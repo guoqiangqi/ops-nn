@@ -79,10 +79,12 @@ private:
         uint32_t aliged = BYTE_ALIGNMENT / sizeof(T); // todo: 可能向32对齐性能更好。
         uint32_t baseCols = this->cols / batchCores; // batch上的core需要处理的列数
         uint32_t extraCols = this->cols % batchCores; // batch上的core需要处理的额外列数
-        // 重新划分，以让整块列数对齐
-        baseCols = ((baseCols + aliged - 1) / aliged) * aliged;
-        batchCores = this->cols / baseCols;
-        extraCols = this->cols - batchCores * baseCols;
+        if (baseCols > 0) {
+            // 重新划分，以让整块列数对齐
+            baseCols = ((baseCols + aliged - 1) / aliged) * aliged;
+            batchCores = this->cols / baseCols;
+            extraCols = this->cols - batchCores * baseCols;
+        }
         
         // 处理每个batch
         for (uint32_t i = 0; i < this->batchSize; i++) {
@@ -113,10 +115,12 @@ private:
         uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
         uint32_t baseRows = this->rows / batchCores;
         uint32_t extraRows = this->rows % batchCores;
-        // 重新划分，以让整块行数对齐
-        baseRows = ((baseRows + aliged - 1) / aliged) * aliged;
-        batchCores = this->rows / baseRows;
-        extraRows = this->rows - batchCores * baseRows;
+        if (baseRows > 0) {
+            // 重新划分，以让整块行数对齐
+            baseRows = ((baseRows + aliged - 1) / aliged) * aliged;
+            batchCores = this->rows / baseRows;
+            extraRows = this->rows - batchCores * baseRows;
+        }
         
         // 处理每个batch
         for (uint32_t i = 0; i < this->batchSize; i++) {

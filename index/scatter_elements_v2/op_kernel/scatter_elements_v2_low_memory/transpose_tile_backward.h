@@ -100,10 +100,12 @@ private:
         uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
         uint32_t baseCols = this->cols / usedCores;
         uint32_t extraCols = this->cols % usedCores;
-        // 重新划分，以让整块列数对齐
-        baseCols = ((baseCols + aliged - 1) / aliged) * aliged; // 防止分核后列太少，用不完的核可以去transpose下一个输入tensor
-        usedCores = this->cols / baseCols;
-        extraCols = this->cols - usedCores * baseCols;
+        if (baseCols > 0) {
+            // 重新划分，以让整块列数对齐
+            baseCols = ((baseCols + aliged - 1) / aliged) * aliged; // 防止分核后列太少，用不完的核可以去transpose下一个输入tensor
+            usedCores = this->cols / baseCols;
+            extraCols = this->cols - usedCores * baseCols;
+        }
 
         for (uint32_t j = 0; j <= usedCores; j++) {
             if (j == usedCores && extraCols == 0) {
@@ -126,10 +128,12 @@ private:
         uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
         uint32_t baseRows = this->rows / usedCores;
         uint32_t extraRows = this->rows % usedCores;
-        // 重新划分，以让整块行数对齐
-        baseRows = ((baseRows + aliged - 1) / aliged) * aliged;
-        usedCores = this->rows / baseRows;
-        extraRows = this->rows - usedCores * baseRows;
+        if (baseRows > 0) {
+            // 重新划分，以让整块行数对齐
+            baseRows = ((baseRows + aliged - 1) / aliged) * aliged;
+            usedCores = this->rows / baseRows;
+            extraRows = this->rows - usedCores * baseRows;
+        }
         
         for (uint32_t j = 0; j <= usedCores; j++) {
             if (j == usedCores && extraRows == 0) {
