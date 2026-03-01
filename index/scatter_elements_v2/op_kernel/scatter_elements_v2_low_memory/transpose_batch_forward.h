@@ -61,8 +61,8 @@ public:
     }
 
     __aicore__ inline void Process() {
-        this->InitGatherIndices();
-        this->PIPE_V_S();
+        // this->InitGatherIndices();
+        // this->PIPE_V_S();
         if (this->cols >= this->rows) {
             this->ProcessByColumns();
         } else {
@@ -146,24 +146,24 @@ private:
     }
 
 private:
-    __aicore__ inline void InitGatherIndices() {
-        // rows = 128, cols = 128
-        uint32_t taskRows = BASE_TILE_SIZE;
-        uint32_t taskCols = BASE_TILE_SIZE;
-        auto offsetLocal = this->gatherIndices.template ReinterpretCast<int32_t>();
-        Duplicate(offsetLocal, 0, taskRows * taskCols);
-        PipeBarrier<PIPE_V>();
-        CreateVecIndex(offsetLocal, 0, taskRows);
-        PipeBarrier<PIPE_V>();
-        Muls(offsetLocal, offsetLocal, (int32_t)(taskCols * sizeof(U)), taskRows);
-        PipeBarrier<PIPE_V>();
-        for (uint64_t i = 1; i < taskCols; i++) {
-            Add(offsetLocal[i * taskRows], offsetLocal[i * taskRows], offsetLocal, taskRows);
-            PipeBarrier<PIPE_V>();
-            Adds(offsetLocal[i * taskRows], offsetLocal[i * taskRows], (int32_t)(i * sizeof(U)), taskRows);
-            PipeBarrier<PIPE_V>();
-        }
-    }
+    // __aicore__ inline void InitGatherIndices() {
+    //     // rows = 128, cols = 128
+    //     uint32_t taskRows = BASE_TILE_SIZE;
+    //     uint32_t taskCols = BASE_TILE_SIZE;
+    //     auto offsetLocal = this->gatherIndices.template ReinterpretCast<int32_t>();
+    //     Duplicate(offsetLocal, 0, taskRows * taskCols);
+    //     PipeBarrier<PIPE_V>();
+    //     CreateVecIndex(offsetLocal, 0, taskRows);
+    //     PipeBarrier<PIPE_V>();
+    //     Muls(offsetLocal, offsetLocal, (int32_t)(taskCols * sizeof(U)), taskRows);
+    //     PipeBarrier<PIPE_V>();
+    //     for (uint64_t i = 1; i < taskCols; i++) {
+    //         Add(offsetLocal[i * taskRows], offsetLocal[i * taskRows], offsetLocal, taskRows);
+    //         PipeBarrier<PIPE_V>();
+    //         Adds(offsetLocal[i * taskRows], offsetLocal[i * taskRows], (int32_t)(i * sizeof(U)), taskRows);
+    //         PipeBarrier<PIPE_V>();
+    //     }
+    // }
 
     __aicore__ inline void GetNextCore(uint32_t* coreId) {
         *coreId += 1;
@@ -199,7 +199,7 @@ private:
                 // 从全局内存加载当前块到ub
                 this->LoadDataToUb(srcOffset, rowSize, colSize);
                 this->PIPE_MTE2_S();
-                this->DoTranspose(BASE_TILE_SIZE); // 无论有多少数据，都是做128 * 128的转置
+                this->DoTranspose(); // 无论有多少数据，都是做128 * 128的转置
                 this->PIPE_V_S();
                 // 存储当前块到全局内存
                 this->StoreDataToGm(dstOffset, rowSize, colSize);
@@ -255,17 +255,72 @@ private:
         }
     }
 
-    __aicore__ inline void DoTranspose(uint32_t rowSize) {
-        uint32_t leftRows = rowSize / 2;
-        uint32_t rightRows = rowSize - leftRows;
-        if (leftRows > 0) {
-            Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndices, 0, leftRows * BASE_TILE_SIZE);
-            PipeBarrier<PIPE_V>();
+    __aicore__ inline void DoTranspose() {
+        if constexpr (is_same<U, float>::value || is_same<U, int32_t>::value) {
+            LocalTensor<float> dstLocal = this->dstUbLocal.template ReinterpretCast<float>();
+            LocalTensor<float> srcLocal = this->srcUbLocal.template ReinterpretCast<float>();
+            this->TransposeFloat(dstLocal, srcLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
+        } else if constexpr (is_same<U, half>::value) {
+            LocalTensor<half> dstLocal = this->dstUbLocal.template ReinterpretCast<half>();
+            LocalTensor<half> srcLocal = this->srcUbLocal.template ReinterpretCast<half>();
+            this->TransposeHalf(dstLocal, srcLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
         }
-        if (rightRows > 0) {
-            auto start = leftRows * BASE_TILE_SIZE;
-            auto nums = rightRows * BASE_TILE_SIZE;
-            Gather(this->dstUbLocal[start], this->srcUbLocal, this->gatherIndices[start], 0, nums);
+    }
+
+    __aicore__ inline void TransposeFloat(
+        LocalTensor<float>& dstLocal, LocalTensor<float>& srcLocal, const uint64_t& h, const uint64_t& w)
+    {
+        uint64_t srcList[HALF_BYTE_ALIGNMENT];
+        uint64_t dstList[HALF_BYTE_ALIGNMENT];
+        uint64_t hAlign = (h + HALF_BYTE_ALIGNMENT - 1) / HALF_BYTE_ALIGNMENT * HALF_BYTE_ALIGNMENT;
+        uint64_t blockNum = BYTE_ALIGNMENT / sizeof(float);
+        uint64_t wAlign = (w + blockNum - 1) / blockNum * blockNum;
+        uint64_t blockPerTransLen = HALF_BYTE_ALIGNMENT / blockNum;
+
+        for (size_t j = 0; j < hAlign / HALF_BYTE_ALIGNMENT; j++) {
+            for (size_t i = 0; i < HALF_BYTE_ALIGNMENT; i++) {
+                srcList[i] = (uint64_t)(srcLocal[j * HALF_BYTE_ALIGNMENT * wAlign + i * wAlign].GetPhyAddr());
+                dstList[i] =
+                    (uint64_t)(dstLocal[j * HALF_BYTE_ALIGNMENT + i / blockPerTransLen * hAlign + i % blockPerTransLen * blockNum]
+                                   .GetPhyAddr());
+            }
+            TransDataTo5HDParams transDataParams;
+            transDataParams.repeatTimes = wAlign / blockNum;
+            if (transDataParams.repeatTimes == 1) {
+                transDataParams.srcRepStride = 0;
+                transDataParams.dstRepStride = 0;
+            } else {
+                transDataParams.srcRepStride = 1;
+                transDataParams.dstRepStride = hAlign;
+            }
+            TransDataTo5HD<float>(dstList, srcList, transDataParams);
+        }
+    }
+
+    __aicore__ inline void TransposeHalf(
+        LocalTensor<half>& dstLocal, LocalTensor<half>& srcLocal, const uint64_t& h, const uint64_t& w)
+    {
+        uint64_t srcList[HALF_BYTE_ALIGNMENT];
+        uint64_t dstList[HALF_BYTE_ALIGNMENT];
+        uint64_t hAlign = (h + HALF_BYTE_ALIGNMENT - 1) / HALF_BYTE_ALIGNMENT * HALF_BYTE_ALIGNMENT;
+        uint64_t blockNum = BYTE_ALIGNMENT / sizeof(half);
+        uint64_t wAlign = (w + blockNum - 1) / blockNum * blockNum;
+
+        for (size_t j = 0; j < hAlign / HALF_BYTE_ALIGNMENT; j++) {
+            for (size_t i = 0; i < HALF_BYTE_ALIGNMENT; i++) {
+                srcList[i] = (uint64_t)(srcLocal[j * HALF_BYTE_ALIGNMENT * wAlign + i * wAlign].GetPhyAddr());
+                dstList[i] = (uint64_t)(dstLocal[j * HALF_BYTE_ALIGNMENT + i * hAlign].GetPhyAddr());
+            }
+            TransDataTo5HDParams transDataParams;
+            transDataParams.repeatTimes = wAlign / blockNum;
+            if (transDataParams.repeatTimes == 1) {
+                transDataParams.srcRepStride = 0;
+                transDataParams.dstRepStride = 0;
+            } else {
+                transDataParams.srcRepStride = 1;
+                transDataParams.dstRepStride = hAlign;
+            }
+            TransDataTo5HD<half>(dstList, srcList, transDataParams);
         }
     }
 
