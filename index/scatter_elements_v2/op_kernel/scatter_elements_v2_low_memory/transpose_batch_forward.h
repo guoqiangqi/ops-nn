@@ -61,8 +61,6 @@ public:
     }
 
     __aicore__ inline void Process() {
-        // this->InitGatherIndices();
-        // this->PIPE_V_S();
         if (this->cols >= this->rows) {
             this->ProcessByColumns();
         } else {
@@ -146,25 +144,6 @@ private:
     }
 
 private:
-    // __aicore__ inline void InitGatherIndices() {
-    //     // rows = 128, cols = 128
-    //     uint32_t taskRows = BASE_TILE_SIZE;
-    //     uint32_t taskCols = BASE_TILE_SIZE;
-    //     auto offsetLocal = this->gatherIndices.template ReinterpretCast<int32_t>();
-    //     Duplicate(offsetLocal, 0, taskRows * taskCols);
-    //     PipeBarrier<PIPE_V>();
-    //     CreateVecIndex(offsetLocal, 0, taskRows);
-    //     PipeBarrier<PIPE_V>();
-    //     Muls(offsetLocal, offsetLocal, (int32_t)(taskCols * sizeof(U)), taskRows);
-    //     PipeBarrier<PIPE_V>();
-    //     for (uint64_t i = 1; i < taskCols; i++) {
-    //         Add(offsetLocal[i * taskRows], offsetLocal[i * taskRows], offsetLocal, taskRows);
-    //         PipeBarrier<PIPE_V>();
-    //         Adds(offsetLocal[i * taskRows], offsetLocal[i * taskRows], (int32_t)(i * sizeof(U)), taskRows);
-    //         PipeBarrier<PIPE_V>();
-    //     }
-    // }
-
     __aicore__ inline void GetNextCore(uint32_t* coreId) {
         *coreId += 1;
         if (*coreId == this->coreNums) {
