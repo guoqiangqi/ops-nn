@@ -154,12 +154,12 @@ private:
         PipeBarrier<PIPE_V>();
         CreateVecIndex(offsetLocal, 0, taskRows);
         PipeBarrier<PIPE_V>();
-        Muls(offsetLocal, offsetLocal, (int32_t)(taskCols * sizeof(U)), taskRows);
+        Muls(offsetLocal, offsetLocal, (int32_t)(taskCols * sizeof(T)), taskRows);
         PipeBarrier<PIPE_V>();
         for (uint64_t i = 1; i < taskCols; i++) {
             Add(offsetLocal[i * taskRows], offsetLocal[i * taskRows], offsetLocal, taskRows);
             PipeBarrier<PIPE_V>();
-            Adds(offsetLocal[i * taskRows], offsetLocal[i * taskRows], (int32_t)(i * sizeof(U)), taskRows);
+            Adds(offsetLocal[i * taskRows], offsetLocal[i * taskRows], (int32_t)(i * sizeof(T)), taskRows);
             PipeBarrier<PIPE_V>();
         }
     }
@@ -270,7 +270,7 @@ private:
             static_cast<uint32_t>(this->rows * sizeof(U) - rowSize * sizeof(U)), // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为字节
             0
         };
-        DataCopyPad(this->srcGm[dstOffset], dstUbLocalU, dstCopyParams);
+        DataCopyPad(this->dstGm[dstOffset], dstUbLocalU, dstCopyParams);
     }
 
     __aicore__ inline void PIPE_V_S() {
