@@ -62,6 +62,10 @@ public:
         this->cols = cols;
     }
 
+    __aicore__ inline void SetCoreId(uint32_t& coreId) {
+        this->coreId = coreId;
+    }
+
     __aicore__ inline void SetCoreNums(uint32_t coreNums) {
         this->coreNums = coreNums;
     }
@@ -91,7 +95,6 @@ private:
         baseCols = ((baseCols + aliged - 1) / aliged) * aliged;
         batchCores = this->cols / baseCols;
         extraCols = this->cols - batchCores * baseCols;
-        uint32_t coreId = 0;
         
         // 处理每个batch
         for (uint32_t i = 0; i < this->batchSize; i++) {
@@ -126,7 +129,6 @@ private:
         baseRows = ((baseRows + aliged - 1) / aliged) * aliged;
         batchCores = this->rows / baseRows;
         extraRows = this->rows - batchCores * baseRows;
-        uint32_t coreId = 0;
         
         // 处理每个batch
         for (uint32_t i = 0; i < this->batchSize; i++) {
@@ -365,6 +367,7 @@ private:
     uint32_t rows;
     uint32_t cols;
     uint32_t coreNums;
+    uint32_t& coreId;
     
     LocalTensor<U> srcUbLocal;
     LocalTensor<U> dstUbLocal;

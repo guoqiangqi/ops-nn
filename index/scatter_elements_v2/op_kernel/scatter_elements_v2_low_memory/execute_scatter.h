@@ -56,6 +56,9 @@ public:
         this->updatesGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(updates));
         this->indicesGm.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(indices));
         this->workspace = workspace;
+        this->x = x;
+        this->indices = indices;
+        this->updates = updates;
 
         this->batchSize = tilingData->batchSize;
         this->xDim0 = tilingData->xDim0;
@@ -87,7 +90,79 @@ public:
         if (this->batchSize == 1) {
             this->ProcessMiddleDimBatchSizeOne();
         } else {
-            // this->ProcessMiddleDimBatchSizeN();
+            this->ProcessMiddleDimBatchSizeN();
+        }
+    }
+
+    __aicore__ inline void ProcessMiddleDimBatchSizeN() {
+        // 三维场景
+        // if (this->batchSize > 5) {
+        if (false) {
+            // batchSize分成5份，每份内的batch作为1块
+        } else {
+            // 单个batch就是1块
+            uint32_t coreId = 0;
+            for (uint32_t i = 0; i < this->batchSize; i++) {
+                using Q = typename std::conditional<
+                    std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
+                    half,
+                    float
+                >::type;
+                GlobalTensor<Q> xDstGm;
+                GlobalTensor<int32_t> indicesDstGm;
+                GlobalTensor<Q> updatesDstGm;
+                xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ Q*>(this->workspace));
+                indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + this->xDim1 * this->xDim0 * sizeof(Q)));
+                updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ Q*>(this->workspace + this->xDim1 * this->xDim0 * sizeof(Q) +
+                                                                     this->indicesDim1 * this->indicesDim0 * sizeof(int32_t)));
+                GlobalTensor<Q> xSrcGm;
+                GlobalTensor<int32_t> indicesSrcGm;
+                GlobalTensor<Q> updatesSrcGm;
+                xSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->x) + i * this->xDim1 * this->xDim0);
+                indicesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(this->indices) + i * this->indicesDim1 * this->indicesDim0);
+                updatesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->updates) + i * this->updatesDim1 * this->updatesDim0);
+
+                ScatterElementsV2NS::ScatterElementsBatchTranspose<T, Q, 0> transposeVarBatchForward; // 用于转置var到workspace
+                ScatterElementsV2NS::ScatterElementsBatchTranspose<T, Q, 0> transposeUpdatesBatchForward; // 用于转置updates到workspace
+                ScatterElementsV2NS::ScatterElementsBatchTranspose<U, int32_t, 0> transposeIndicesBatchForward; // 用于转置indices
+                ScatterElementsV2NS::ScatterElementsBatchTranspose<Q, T, 1> transposeDataBatchBackward; // 用于将var从workspace转置回来
+                ScatterElementsV2NS::ScatterElementsMteBase<Q, int32_t> scatterElementsMteBase; // 用于scatter
+
+                transposeVarBatchForward.Init(xSrcGm, xDstGm, this->allUbLocal);
+                transposeVarBatchForward.SetCoreId(coreId);
+                transposeVarBatchForward.SetShape(1, this->xDim0, this->xDim1);
+                transposeVarBatchForward.SetCoreNums(this->coreNums);
+                transposeVarBatchForward.Process();
+
+                transposeUpdatesBatchForward.Init(updatesSrcGm, updatesDstGm, this->allUbLocal);
+                transposeUpdatesBatchForward.SetCoreId(coreId);
+                transposeUpdatesBatchForward.SetShape(1, this->updatesDim0, this->updatesDim1);
+                transposeUpdatesBatchForward.SetCoreNums(this->coreNums);
+                transposeUpdatesBatchForward.Process();
+                
+                transposeIndicesBatchForward.Init(indicesSrcGm, indicesDstGm, this->allUbLocal);
+                transposeIndicesBatchForward.SetCoreId(coreId);
+                transposeIndicesBatchForward.SetShape(1, this->indicesDim0, this->indicesDim1);
+                transposeIndicesBatchForward.SetCoreNums(this->coreNums);
+                transposeIndicesBatchForward.Process();
+
+                SyncAll();
+                scatterElementsMteBase.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
+                scatterElementsMteBase.SetXInfo(this->xDim0, this->xDim1);
+                scatterElementsMteBase.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
+                scatterElementsMteBase.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
+                scatterElementsMteBase.SetCoreNums(this->coreNums);
+                scatterElementsMteBase.Process();
+                SyncAll();
+                coreId = 0;
+                transposeDataBatchBackward.Init(xDstGm, xSrcGm, this->allUbLocal);
+                transposeDataBatchBackward.SetCoreId(coreId);
+                transposeDataBatchBackward.SetShape(1, this->xDim1, this->xDim0);
+                transposeDataBatchBackward.SetCoreNums(this->coreNums);
+                transposeDataBatchBackward.Process();
+
+
+            }
         }
     }
 
@@ -96,8 +171,13 @@ public:
         auto targetParts = this->indicesDim1 / this->coreNums; // 一份coreNum，可切成多少份
         targetParts = targetParts > 0 ? targetParts : 1;
         targetParts = targetParts > 5 ? 5 : targetParts;
-        auto partSize = this->indicesDim1 / targetParts; // 每个part的大小
+        auto partSize = this->indicesDim1 / targetParts; // 每个part的大小，todo: 分核之后不一定是16
         auto extraSize = this->indicesDim1 % targetParts; // 额外的大小
+
+        // 内存降低不多，但可以使mtebase并行度更高
+        partSize = 16 * this->coreNums;
+        targetParts = this->indicesDim1 / partSize;
+        extraSize = this->indicesDim1 % partSize;
         
         using Q = typename std::conditional<
             std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
@@ -162,6 +242,11 @@ private:
     GlobalTensor<T> xGm;
     GlobalTensor<T> updatesGm;
     GlobalTensor<U> indicesGm;
+
+    GM_ADDR x;
+    GM_ADDR indices;
+    GM_ADDR updates;
+
     uint32_t batchSize;
     uint64_t xDim0 = 0; // x.shape[0]
     uint64_t xDim1 = 0; // x.shape[1]
