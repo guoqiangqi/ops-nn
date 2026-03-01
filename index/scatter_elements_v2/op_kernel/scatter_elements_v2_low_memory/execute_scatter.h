@@ -190,7 +190,7 @@ public:
         ScatterElementsV2NS::TransposeTileBackward<Q, T> transposeDataTileBackward; // 用于将var从workspace转置回来
         ScatterElementsV2NS::ScatterElementsMteBase<Q, int32_t> scatterElementsMteBase; // 用于scatter
 
-        uint32_t coreId = 0;
+        uint32_t coreId = 0; // todo: 改成指针
         for (uint32_t i = 0; i <= targetParts; i++) {
             if (i == targetParts && extraSize == 0) {
                 break;

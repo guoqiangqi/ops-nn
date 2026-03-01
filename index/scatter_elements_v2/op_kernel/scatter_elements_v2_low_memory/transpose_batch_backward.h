@@ -41,8 +41,8 @@ public:
         this->allUbLocal = allUbLocal;
         // 分配ub空间
         this->srcUbLocal = this->allUbLocal.template ReinterpretCast<T>(); // 在有需要时原地cast
-        this->dstUbLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(T)].template ReinterpretCast<U>();
-        this->gatherIndices = this->allUbLocal[CACHE_CAPACITY * sizeof(T) + CACHE_CAPACITY * sizeof(U)].template ReinterpretCast<uint32_t>();
+        this->dstUbLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(T)].template ReinterpretCast<T>();
+        this->gatherIndices = this->allUbLocal[CACHE_CAPACITY * sizeof(T) + CACHE_CAPACITY * sizeof(T)].template ReinterpretCast<uint32_t>();
     }
 
     __aicore__ inline void SetShape(uint32_t batchSize, uint32_t rows, uint32_t cols) {
