@@ -17,9 +17,10 @@
 #define EXECUTE_SCATTER_H
 #include <type_traits>
 #include "scatter_elements_v2_mte_base.h"
-#include "scatter_elements_v2_transpose.h"
 #include "transpose_tile_forward.h"
 #include "transpose_tile_backward.h"
+#include "transpose_batch_forward.h"
+#include "transpose_batch_backward.h"
 
 namespace ScatterElementsV2NS {
 using namespace AscendC;
@@ -101,8 +102,8 @@ public:
             // batchSize分成5份，每份内的batch作为1块
         } else {
             // 单个batch就是1块
-            uint32_t coreId = 0;
             for (uint32_t i = 0; i < this->batchSize; i++) {
+                uint32_t coreId = 0;
                 using Q = typename std::conditional<
                     std::is_same<T, int32_t>::value,
                     int32_t,
@@ -152,9 +153,9 @@ public:
 
                 SyncAll();
                 scatterElementsMteBase.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
-                scatterElementsMteBase.SetXInfo(this->xDim0, this->xDim1);
-                scatterElementsMteBase.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
-                scatterElementsMteBase.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
+                scatterElementsMteBase.SetXInfo(this->xDim1, this->xDim0);
+                scatterElementsMteBase.SetIndicesInfo(this->indicesDim1, this->indicesDim0);
+                scatterElementsMteBase.SetUpdatesInfo(this->updatesDim1, this->updatesDim0);
                 scatterElementsMteBase.SetCoreNums(this->coreNums);
                 scatterElementsMteBase.Process();
                 SyncAll();
@@ -164,6 +165,7 @@ public:
                 transposeDataBatchBackward.SetShape(1, this->xDim1, this->xDim0);
                 transposeDataBatchBackward.SetCoreNums(this->coreNums);
                 transposeDataBatchBackward.Process();
+                SyncAll();
             }
         }
     }
@@ -228,6 +230,7 @@ public:
             // 最后转置回来
             coreId = 0;
             EXECUTE_TRANSPOSE_OPERATION(transposeDataTileBackward, xDstGm, this->xGm, tileSize, this->xDim0, i * partSize, this->xDim1);
+            SyncAll();
         }
 
     }
