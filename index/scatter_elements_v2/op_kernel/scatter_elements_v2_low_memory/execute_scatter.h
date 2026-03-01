@@ -104,9 +104,13 @@ public:
             uint32_t coreId = 0;
             for (uint32_t i = 0; i < this->batchSize; i++) {
                 using Q = typename std::conditional<
-                    std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
-                    half,
-                    float
+                    std::is_same<T, int32_t>::value,
+                    int32_t,
+                    typename std::conditional<
+                        std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
+                        half,
+                        float
+                    >::type
                 >::type;
                 GlobalTensor<Q> xDstGm;
                 GlobalTensor<int32_t> indicesDstGm;
@@ -180,9 +184,13 @@ public:
         extraSize = this->indicesDim1 % partSize;
         
         using Q = typename std::conditional<
-            std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
-            half,
-            float
+            std::is_same<T, int32_t>::value,
+            int32_t,
+            typename std::conditional<
+                std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
+                half,
+                float
+            >::type
         >::type;
         ScatterElementsV2NS::TransposeTileForward<T, Q> transposeVarTileForward; // 用于转置var到workspace
         ScatterElementsV2NS::TransposeTileForward<T, Q> transposeUpdatesTileForward; // 用于转置updates到workspace
