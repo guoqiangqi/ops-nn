@@ -126,10 +126,10 @@ public:
                 indicesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(this->indices) + i * this->indicesDim1 * this->indicesDim0);
                 updatesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->updates) + i * this->updatesDim1 * this->updatesDim0);
 
-                ScatterElementsV2NS::ScatterElementsBatchTranspose<T, Q, 0> transposeVarBatchForward; // 用于转置var到workspace
-                ScatterElementsV2NS::ScatterElementsBatchTranspose<T, Q, 0> transposeUpdatesBatchForward; // 用于转置updates到workspace
-                ScatterElementsV2NS::ScatterElementsBatchTranspose<U, int32_t, 0> transposeIndicesBatchForward; // 用于转置indices
-                ScatterElementsV2NS::ScatterElementsBatchTranspose<Q, T, 1> transposeDataBatchBackward; // 用于将var从workspace转置回来
+                ScatterElementsV2NS::TransposeBatchForward<T, Q> transposeVarBatchForward; // 用于转置var到workspace
+                ScatterElementsV2NS::TransposeBatchForward<T, Q> transposeUpdatesBatchForward; // 用于转置updates到workspace
+                ScatterElementsV2NS::TransposeBatchForward<U, int32_t> transposeIndicesBatchForward; // 用于转置indices
+                ScatterElementsV2NS::TransposeBatchBackward<Q, T> transposeDataBatchBackward; // 用于将var从workspace转置回来
                 ScatterElementsV2NS::ScatterElementsMteBase<Q, int32_t> scatterElementsMteBase; // 用于scatter
 
                 transposeVarBatchForward.Init(xSrcGm, xDstGm, this->allUbLocal);
@@ -164,8 +164,6 @@ public:
                 transposeDataBatchBackward.SetShape(1, this->xDim1, this->xDim0);
                 transposeDataBatchBackward.SetCoreNums(this->coreNums);
                 transposeDataBatchBackward.Process();
-
-
             }
         }
     }
