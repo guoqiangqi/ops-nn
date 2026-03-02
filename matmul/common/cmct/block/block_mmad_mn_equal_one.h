@@ -98,11 +98,7 @@ public:
             }
             uint64_t blockOffsetB = dataCopyMode_ ? j * shapeMN_ * baseK_ : j * baseK_;
             if (m_ == 1) {
-                CopyInB(bGlobal[blockOffsetB], ubLocal_[ubOffsetB[j & 0x1]]);
             } else {
-                CopyInB(aGlobal[blockOffsetB], ubLocal_[ubOffsetB[j & 0x1]]);
-            }
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(j & 0x1);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(j & 0x1);
             AivProcess(ubOffsetA[j & 0x1], ubOffsetB[j & 0x1], ubOffsetC);
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(j & 0x1);
