@@ -84,7 +84,7 @@ public:
     TPipe& pipe_;
     const Pool3DGradNCDHWTilingData& tilingData_;
     TQue<QuePosition::VECIN, BUFFER_NUM> gradQue_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> argmaxQue_;
+    TBuf<QuePosition::VECCALC> argmaxQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outputQue_;
     TBuf<QuePosition::VECCALC> helpBuf_;
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
@@ -205,6 +205,13 @@ public:
     int64_t forwardWAxisIndex_ = 0;
     int64_t wOutputReal_ = 0;
 
+    int64_t dArgmaxActualStart = 0;
+    int64_t dArgmaxActualEnd = 0;
+    int64_t hArgmaxActualStart = 0;
+    int64_t hArgmaxActualEnd = 0;
+    int64_t wArgmaxActualStart = 0;
+    int64_t wArgmaxActualEnd = 0;
+
     bool IS_PAD = false;
 
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
@@ -235,11 +242,10 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     if (IS_PAD) {
         pipe_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
     }
-    pipe_.InitBuffer(argmaxQue_, BUFFER_NUM, tilingData_.argmaxBufferSize);
+    pipe_.InitBuffer(argmaxQue_, tilingData_.argmaxBufferSize);
     pipe_.InitBuffer(outputQue_, BUFFER_NUM, outputBufferSize_);
     pipe_.InitBuffer(gradQue_, BUFFER_NUM, gradBufferSize_);
     pipe_.InitBuffer(helpBuf_, HELP_BUFFER);
-    pipe_.InitBuffer(inputQue_, BUFFER_NUM, tilingData_.inputBufferSize);   //初始化长度待修改
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -262,8 +268,10 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     LocalTensor<computeType> yLocal = outputQue_.AllocTensor<computeType>();
     Duplicate(yLocal, computeType(0), calCount);
     LocalTensor<TYPE_ORIG_X> gradLocal = gradQue_.DeQue<TYPE_ORIG_X>();
-    LocalTensor<TYPE_ARGMAX> argmaxLocal = argmaxQue_.DeQue<TYPE_ARGMAX>();
+    LocalTensor<TYPE_ARGMAX> argmaxLocal = argmaxQue_.Get<TYPE_ARGMAX>();
+
     //UB
+    Duplicate(argmaxLocal, TYPE_ARGMAX(0), tilingData_.argmaxBufferSize / sizeof(TYPE_ARGMAX));
     __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
     __local_mem__ TYPE_ORIG_X* gradAddr = (__local_mem__ TYPE_ORIG_X*)gradLocal.GetPhyAddr();
     __local_mem__ TYPE_ARGMAX* argmaxAddr = (__local_mem__ TYPE_ARGMAX*)argmaxLocal.GetPhyAddr();
@@ -271,32 +279,34 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     uint32_t hConcurrentCount = hArgmaxActual_ / curHProBatchSize_;
     uint32_t dConcurrentCount = dArgmaxActual_ / curDProBatchSize_;
 
-// 组合
-    if (wOutputActual_ * RATIO > vlT2_ && wConcurrentCount * DOUBLE * sizeof(TYPE_ARGMAX) > V_REG_SIZE) {
-        SingleRowGather(computeAddr, argmaxAddr);
-        singleLineProcessVF(yAddr, gradAddr, argmaxAddr);
-    } else if (hOutputActual_ * wOutputActual_ * RATIO > vlT2_ && wConcurrentCount * hConcurrentCount * DOUBLE * sizeof(TYPE_ARGMAX) > V_REG_SIZE) {
-        MultiRowGather(computeAddr, argmaxAddr);
-        multipleLineHwProcessVF(yAddr, gradAddr, argmaxAddr);
-    } else if( dOutputActual_ * hOutputActual_ * wOutputActual_ * RATIO > vlT2_ && wConcurrentCount * hConcurrentCount * dConcurrentCount * DOUBLE * sizeof(TYPE_ARGMAX) > V_REG_SIZE) {
-        MultiDepGather(computeAddr, argmaxAddr);
-        multipleLineDhwProcessVF(yAddr, gradAddr, argmaxAddr);
+    if (wOutputActual_ * RATIO > vlT2_) {
+        SingleRowGather(computeAddr,argmaxAddr);
+    } else if (hOutputActual_ * wOutputActual_ * RATIO > vlT2_) {
+        MultiRowGather(computeAddr,argmaxAddr);
+    } else if( dOutputActual_ * hOutputActual_ * wOutputActual_ * RATIO > vlT2_){
+        MultiDepGather(computeAddr,argmaxAddr);
     }else {
         MultiNcGather(computeAddr, argmaxAddr);
+    } 
+
+    if (wConcurrentCount * DOUBLE * sizeof(TYPE_ARGMAX) > V_REG_SIZE) {
+        singleLineProcessVF(yAddr, gradAddr, argmaxAddr);
+    } else if (wConcurrentCount * hConcurrentCount * DOUBLE * sizeof(TYPE_ARGMAX) > V_REG_SIZE) {
+        multipleLineHwProcessVF(yAddr, gradAddr, argmaxAddr);
+    } else if(wConcurrentCount * hConcurrentCount * dConcurrentCount * DOUBLE * sizeof(TYPE_ARGMAX) > V_REG_SIZE) {
+        multipleLineDhwProcessVF(yAddr, gradAddr, argmaxAddr);
+    } else {   
         LocalTensor<uint32_t> helpTensor = helpBuf_.Get<uint32_t>();
         __local_mem__ uint32_t* helpAddr = (__local_mem__ uint32_t*)helpTensor.GetPhyAddr();
         multipleLineProcessVF2(yAddr, gradAddr, argmaxAddr, helpAddr);
     }
 
-// gather
     inputQue_.FreeTensor(inputLocal);
-// scatter
     if constexpr (std::negation<std::is_same<TYPE_ORIG_X, float>>::value) {
         Cast(yLocal.ReinterpretCast<TYPE_ORIG_X>(), yLocal, RoundMode::CAST_RINT, calCount);
     }
     outputQue_.EnQue(yLocal);
     gradQue_.FreeTensor(gradLocal);
-    argmaxQue_.FreeTensor(argmaxLocal);
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -374,12 +384,12 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
     wOutputAligned_ =
         (wOutputActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
-    int64_t dArgmaxActualStart = PStart(dAxisIndex_ * dOutputInner_, padD_, kernelD_, dilationD_, strideD_);            //当处理的大窗口大小
-    int64_t dArgmaxActualEnd = PEnd(dAxisIndex_ * dOutputInner_ + dOutputActual_ - 1, padD_, strideD_, dArgmax_);
-    int64_t hArgmaxActualStart = PStart(hAxisIndex_ * hOutputInner_, padH_, kernelH_, dilationH_, strideH_);
-    int64_t hArgmaxActualEnd = PEnd(hAxisIndex_ * hOutputInner_ + hOutputActual_ - 1, padH_, strideH_, hArgmax_);
-    int64_t wArgmaxActualStart = PStart(wAxisIndex_ * wOutputInner_, padW_, kernelW_, dilationW_, strideW_);
-    int64_t wArgmaxActualEnd = PEnd(wAxisIndex_ * wOutputInner_ + wOutputActual_ - 1, padW_, strideW_, wArgmax_);
+    dArgmaxActualStart = PStart(dAxisIndex_ * dOutputInner_, padD_, kernelD_, dilationD_, strideD_);            //当处理的大窗口大小
+    dArgmaxActualEnd = PEnd(dAxisIndex_ * dOutputInner_ + dOutputActual_ - 1, padD_, strideD_, dArgmax_);
+    hArgmaxActualStart = PStart(hAxisIndex_ * hOutputInner_, padH_, kernelH_, dilationH_, strideH_);
+    hArgmaxActualEnd = PEnd(hAxisIndex_ * hOutputInner_ + hOutputActual_ - 1, padH_, strideH_, hArgmax_);
+    wArgmaxActualStart = PStart(wAxisIndex_ * wOutputInner_, padW_, kernelW_, dilationW_, strideW_);
+    wArgmaxActualEnd = PEnd(wAxisIndex_ * wOutputInner_ + wOutputActual_ - 1, padW_, strideW_, wArgmax_);
     wArgmaxActual_ = wArgmaxActualEnd - wArgmaxActualStart;
     wArgmaxAligned_ =
         (wArgmaxActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
@@ -436,17 +446,17 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         int64_t tRelBoundDistance =
             hArgmaxActualStart * tilingData_.hStride - tilingData_.padH;
         int64_t dRelBoundDistance = hArgmaxActualStart * tilingData_.hStride +
-                                       (hOutputActual_ - 1) * tilingData_.hStride + tilingData_.hKernel -
+                                       (hOutputReal_- 1) * tilingData_.hStride + tilingData_.hKernel -
                                        tilingData_.hOutput - tilingData_.padH;
         int64_t lRelBoundDistance =
             wArgmaxActualStart * tilingData_.wStride - tilingData_.padW;
         int64_t rRelBoundDistance = wArgmaxActualStart * tilingData_.wStride +
-                                       (wOutputActual_ - 1) * tilingData_.wStride + tilingData_.wKernel -
+                                       (wOutputReal_- 1) * tilingData_.wStride + tilingData_.wKernel -
                                        tilingData_.wOutput - tilingData_.padW;
         int64_t frontRelBoundDistance =
             dArgmaxActualStart * tilingData_.dStride - tilingData_.padD;
         int64_t backRelBoundDistance = dArgmaxActualStart * tilingData_.dStride +
-                                       (dOutputActual_ - 1) * tilingData_.dStride + tilingData_.dKernel -
+                                       (dOutputReal_ - 1) * tilingData_.dStride + tilingData_.dKernel -
                                        tilingData_.dOutput - tilingData_.padD;
         leftOffsetToInputLeft_ = lRelBoundDistance >= 0 ? 0 : -lRelBoundDistance;
         rightOffsetToInputRight_ = rRelBoundDistance >= 0 ? rRelBoundDistance : 0;
@@ -490,8 +500,10 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     DataCopyPad(gradLocal, gradGm_[argmaxGmOffset], copyOutParamT1, paramsT1);      //输入梯度
 
     LoopModeParams loopModeParamsT2;
+    int64_t wInputActualAlignedNoPadTmp;
     if (IS_PAD){
         int64_t wInputActualAlignedNoPad = CeilDivision(wInputActualNoPad_, BLOCK_SIZE / sizeof(TYPE_ORIG_X)) * (BLOCK_SIZE / sizeof(TYPE_ORIG_X));
+        wInputActualAlignedNoPadTmp = wInputActualAlignedNoPad;
         loopModeParamsT2.loop1Size = highAxisActual_;
         loopModeParamsT2.loop2Size = dInputActualNoPad_;
         loopModeParamsT2.loop1SrcStride = tilingData_.dOutput * tilingData_.hOutput * tilingData_.wOutput * sizeof(TYPE_ORIG_X); 
@@ -571,7 +583,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         ScalarCompute(loopNum);
         if (hArgmaxActual_ <= 0 || wArgmaxActual_ <= 0 || dArgmaxActual_ <= 0) {
             ProcessNoArgmaxBlock();
-            return;
+            continue;
         }
         CopyIn();
         Compute();
