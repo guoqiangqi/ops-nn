@@ -70,9 +70,11 @@ protected:
     {
         OP_LOGI(context_->GetNodeName(), "BatchNormV3RARBlockSplitRTiling IsCapable: enter IsCapable function to judge.");
         if (format != FORMAT_NCHW && format != FORMAT_NCDHW) {
+            OP_LOGI(context_->GetNodeName(), "BatchNormV3RARBlockSplitRTiling IsCapable: format:%s.", ge::TypeUtils::FormatToAscendString(format).GetString());
             return false;
         }
         if (a * NUM_TWO >= static_cast<int64_t>(aicoreParams_.blockDim)) {
+            OP_LOGI(context_->GetNodeName(), "BatchNormV3RARBlockSplitRTiling IsCapable: a * NUM_TWO:%lu, aicoreParams_.blockDim: %lu.", a * NUM_TWO, aicoreParams_.blockDim);
             return false;
         }
         OP_LOGI(

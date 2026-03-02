@@ -356,6 +356,7 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::CheckOutputShapeValid()
             return ge::GRAPH_FAILED;
         }
     }
+    OP_LOGI(context_->GetNodeName(), "CheckOutputShapeValid success.");
 
     return ge::GRAPH_SUCCESS;
 }
