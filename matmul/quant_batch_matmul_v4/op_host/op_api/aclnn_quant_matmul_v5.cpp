@@ -978,6 +978,9 @@ aclnnStatus aclnnQuantMatmulV5GetWorkspaceSize(const aclTensor *x1, const aclTen
     TupleQuant quantTuple = std::tie(x1Scale, x2Scale, yScale, x1Offset,
                                      x2Offset, yOffset, bias, groupSize, interfaceType);
     TupleAttr attrTuple = std::tie(transposeX1, transposeX2);
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        CHECK_RET(x2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ, false);
+    }
     auto ret = aclnnQuantMatmulGetWorkspaceSizeCommonProcess(inputTuple, quantTuple, attrTuple, out,
                                                              uniqueExecutor.get());
 
