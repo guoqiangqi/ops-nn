@@ -197,7 +197,7 @@ __global__ __aicore__ void fused_mat_mul(
     using bLayout = std::conditional_t<bTran, layout::ColumnMajor, layout::RowMajor>;
 
     if constexpr (API_LEVEL == MAT_MUL_BASIC_LEVEL) { // 基础API
-        if constexpr (OPTYPE == F_OPTYPE_NONE) || (OPTYPE == F_OPTYPE_16CAST32) { // 新增16cast32场景
+        if constexpr ((OPTYPE == F_OPTYPE_NONE) || (OPTYPE == F_OPTYPE_16CAST32)) { // 新增16cast32场景
             if constexpr (BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_SINGLE_BIAS) {
                 if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
                     GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3IterBatchBasicTilingData, tilingData, tilingGM);
