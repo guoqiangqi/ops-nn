@@ -37,30 +37,6 @@ constexpr uint32_t ALL_UB_SIZE = 16384 * 3 * 4; // 192 kb
         obj.Process(); \
     } while(0)
 
-// 宏函数：执行scatter操作
-#define EXECUTE_SCATTER_OPERATION(obj, xGm, indicesGm, updatesGm, size, dim0) \
-    do { \
-        obj.Init(xGm, indicesGm, updatesGm, this->allUbLocal); \
-        obj.SetXInfo(size, dim0); \
-        obj.SetIndicesInfo(size, this->indicesDim0); \
-        obj.SetUpdatesInfo(size, this->updatesDim0); \
-        obj.SetCoreNums(this->coreNums); \
-        obj.Process(); \
-    } while(0)
-
-// 宏函数：执行scatter elements操作
-#define EXECUTE_SCATTER_ELEMENTS_OPERATION(obj) \
-    do { \
-        obj.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal); \
-        obj.SetMode(this->mode); \
-        obj.SetUpdatesIsScalar(this->updatesIsScalar); \
-        obj.SetXInfo(this->xDim0, this->xDim1); \
-        obj.SetIndicesInfo(this->indicesDim0, this->indicesDim1); \
-        obj.SetUpdatesInfo(this->updatesDim0, this->updatesDim1); \
-        obj.SetCoreNums(this->coreNums); \
-        obj.Process(); \
-    } while(0)
-
 template <typename T, typename U>
 class ExecuteScatter {
 public:
@@ -145,7 +121,7 @@ public:
                 ScatterElementsV2NS::TransposeBatchForward<T, Q> transposeUpdatesBatchForward; // 用于转置updates到workspace
                 ScatterElementsV2NS::TransposeBatchForward<U, int32_t> transposeIndicesBatchForward; // 用于转置indices
                 ScatterElementsV2NS::TransposeBatchBackward<Q, T> transposeDataBatchBackward; // 用于将var从workspace转置回来
-                ScatterElementsV2NS::ScatterElementsMteBase<Q, int32_t> scatterElementsMteBase; // 用于scatter
+                ScatterElementsV2NS::ScatterElementsTwoDims<Q, int32_t> scatterElementsTwoDims;
 
                 transposeVarBatchForward.Init(xSrcGm, xDstGm, this->allUbLocal);
                 transposeVarBatchForward.SetCoreId(&coreId);
@@ -166,12 +142,15 @@ public:
                 transposeIndicesBatchForward.Process();
 
                 SyncAll();
-                scatterElementsMteBase.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
-                scatterElementsMteBase.SetXInfo(this->xDim1, this->xDim0);
-                scatterElementsMteBase.SetIndicesInfo(this->indicesDim1, this->indicesDim0);
-                scatterElementsMteBase.SetUpdatesInfo(this->updatesDim1, this->updatesDim0);
-                scatterElementsMteBase.SetCoreNums(this->coreNums);
-                scatterElementsMteBase.Process();
+                scatterElementsTwoDims.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
+                scatterElementsTwoDims.SetMode(this->mode);
+                scatterElementsTwoDims.SetUpdatesIsScalar(this->updatesIsScalar);
+                scatterElementsTwoDims.SetXInfo(this->xDim1, this->xDim0);
+                scatterElementsTwoDims.SetIndicesInfo(this->indicesDim1, this->indicesDim0);
+                scatterElementsTwoDims.SetUpdatesInfo(this->updatesDim1, this->updatesDim0);
+                scatterElementsTwoDims.SetCoreNums(this->coreNums);
+                scatterElementsTwoDims.Process();
+
                 SyncAll();
                 coreId = 0;
                 transposeDataBatchBackward.Init(xDstGm, xSrcGm, this->allUbLocal);
@@ -210,7 +189,7 @@ public:
         ScatterElementsV2NS::TransposeTileForward<T, Q> transposeUpdatesTileForward; // 用于转置updates到workspace
         ScatterElementsV2NS::TransposeTileForward<U, int32_t> transposeIndicesTileForward; // 用于转置indices
         ScatterElementsV2NS::TransposeTileBackward<Q, T> transposeDataTileBackward; // 用于将var从workspace转置回来
-        ScatterElementsV2NS::ScatterElementsMteBase<Q, int32_t> scatterElementsMteBase; // 用于scatter
+        ScatterElementsV2NS::ScatterElementsTwoDims<Q, int32_t> scatterElementsTwoDims;
 
         uint32_t coreId = 0; // todo: 改成指针
         for (uint32_t i = 0; i <= targetParts; i++) {
@@ -237,8 +216,14 @@ public:
             SyncAll(); // todo: tiling里需要做相应的设置
             
             // 最后scatter
-            EXECUTE_SCATTER_OPERATION(scatterElementsMteBase, xDstGm, indicesDstGm, updatesDstGm, tileSize, this->xDim0);
-            
+            scatterElementsTwoDims.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
+            scatterElementsTwoDims.SetMode(this->mode);
+            scatterElementsTwoDims.SetUpdatesIsScalar(this->updatesIsScalar);
+            scatterElementsTwoDims.SetXInfo(tileSize, this->xDim0);
+            scatterElementsTwoDims.SetIndicesInfo(tileSize, this->indicesDim0);
+            scatterElementsTwoDims.SetUpdatesInfo(tileSize, this->updatesDim0);
+            scatterElementsTwoDims.SetCoreNums(this->coreNums);
+            scatterElementsTwoDims.Process();
             SyncAll();
             
             // 最后转置回来
@@ -252,7 +237,14 @@ public:
     __aicore__ inline void ProcessLastDim() {
         if constexpr (std::is_same<T, bool>::value || std::is_same<T, float>::value || std::is_same<T, int32_t>::value) {
             ScatterElementsTwoDims<T, U> scatterElementsTwoDims;
-            EXECUTE_SCATTER_ELEMENTS_OPERATION(scatterElementsTwoDims);
+            scatterElementsTwoDims.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal);
+            scatterElementsTwoDims.SetMode(this->mode);
+            scatterElementsTwoDims.SetUpdatesIsScalar(this->updatesIsScalar);
+            scatterElementsTwoDims.SetXInfo(this->xDim0, this->xDim1);
+            scatterElementsTwoDims.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
+            scatterElementsTwoDims.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
+            scatterElementsTwoDims.SetCoreNums(this->coreNums);
+            scatterElementsTwoDims.Process();
         }
     }
 
