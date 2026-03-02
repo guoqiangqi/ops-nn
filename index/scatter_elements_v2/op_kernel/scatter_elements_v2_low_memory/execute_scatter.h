@@ -17,6 +17,7 @@
 #define EXECUTE_SCATTER_H
 #include <type_traits>
 #include "scatter_elements_v2_mte_base.h"
+#include "scatter_elements_two_dims.h"
 #include "transpose_tile_forward.h"
 #include "transpose_tile_backward.h"
 #include "transpose_batch_forward.h"
@@ -236,14 +237,15 @@ public:
     }
 
     __aicore__ inline void ProcessLastDim() {
-        batchSize = 1;
-        ScatterElementsMteBase<T, U> scatterElementsMteBase;
-        scatterElementsMteBase.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal);
-        scatterElementsMteBase.SetXInfo(this->xDim0, this->xDim1);
-        scatterElementsMteBase.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
-        scatterElementsMteBase.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
-        scatterElementsMteBase.SetCoreNums(this->coreNums);
-        scatterElementsMteBase.Process();
+        ScatterElementsTwoDims<T, U> scatterElementsTwoDims;
+        scatterElementsTwoDims.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal);
+        scatterElementsTwoDims.SetMode(this->mode);
+        scatterElementsTwoDims.SetUpdatesIsScalar(this->updatesIsScalar);
+        scatterElementsTwoDims.SetXInfo(this->xDim0, this->xDim1);
+        scatterElementsTwoDims.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
+        scatterElementsTwoDims.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
+        scatterElementsTwoDims.SetCoreNums(this->coreNums);
+        scatterElementsTwoDims.Process();
     }
 
 private:
