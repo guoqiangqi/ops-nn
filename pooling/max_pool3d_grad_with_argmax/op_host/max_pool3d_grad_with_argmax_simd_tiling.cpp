@@ -72,7 +72,7 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::InitializationVars()
 
 bool MaxPool3DGradWithArgmaxNCDHWTiling::IsCapable()
 {
-    return true;
+    return false;
     // InitializationVars();
     // if(inputData.inputFormat != ge::Format::FORMAT_NCDHW)
     // {
