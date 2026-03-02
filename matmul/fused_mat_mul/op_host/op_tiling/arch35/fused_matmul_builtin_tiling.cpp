@@ -44,12 +44,12 @@ static const std::vector<std::vector<ge::DataType>> DTYPE_SUPPORT_LIST_DAV_3510 
     {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_BF16},
     {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT}};
 
-static const std::vector<std::vector<ge::DataType>> 16CAST32_DTYPE_SUPPORT_LIST = {
+static const std::vector<std::vector<ge::DataType>> CAST32_DTYPE_SUPPORT_LIST = {
     // x1,              x2,             y,               bias            x3
-    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT32, ge::DT_FLOAT16, ge::DT_FLOAT16},
-    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT32, ge::DT_FLOAT, ge::DT_FLOAT16},
-    {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT32, ge::DT_BF16, ge::DT_BF16},
-    {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT32, ge::DT_FLOAT, ge::DT_BF16}};
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT16},
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16},
+    {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_BF16},
+    {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16}};
 
 inline void GetDtype(const gert::TilingContext& context, MatMulV3Args& args, NpuArch npuArch)
 {
@@ -88,7 +88,7 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
     // check dtype
     auto supportList = (npuArch == NpuArch::DAV_3510) ? DTYPE_SUPPORT_LIST_DAV_3510 : DTYPE_SUPPORT_LIST_RESERVED;
     if (opType == "16cast32") {
-        supportList = 16CAST32_DTYPE_SUPPORT_LIST;
+        supportList = CAST32_DTYPE_SUPPORT_LIST;
     }
     for (auto& supported : supportList) {
         if (std::equal(dtype.begin(), dtype.end(), supported.begin())) {
