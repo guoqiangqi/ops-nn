@@ -16,21 +16,17 @@
 #ifndef IFMR_TILLING_DATA_H
 #define IFMR_TILLING_DATA_H
 
-#include "register/tilingdata_base.h"
-   
-namespace optiling {
-    constexpr int16_t SEARCH_RANGE_MAX_DIM_SIZE = 2;
-    BEGIN_TILING_DATA_DEF(IfmrTilingData)
-    TILING_DATA_FIELD_DEF(float, minPercentile);
-    TILING_DATA_FIELD_DEF(float, maxPercentile);
-    TILING_DATA_FIELD_DEF_ARR(float, SEARCH_RANGE_MAX_DIM_SIZE, searchRange);
-    TILING_DATA_FIELD_DEF(float, searchStep);
-    TILING_DATA_FIELD_DEF(uint32_t, withOffset);
-    TILING_DATA_FIELD_DEF(uint32_t, quantBits);
-    TILING_DATA_FIELD_DEF(uint32_t, dataLength);
-    TILING_DATA_FIELD_DEF(uint32_t, cumsumLength);
-    END_TILING_DATA_DEF;
+#include <cstdint>
 
-    REGISTER_TILING_DATA_CLASS(IFMR, IfmrTilingData)
+struct IfmrTilingData {
+    float minPercentile;
+    float maxPercentile;
+    float searchRange[2];
+    float searchStep;
+    uint32_t withOffset;
+    uint32_t quantBits;
+    uint32_t dataLength;
+    uint32_t cumsumLength;
 }
+
 #endif
