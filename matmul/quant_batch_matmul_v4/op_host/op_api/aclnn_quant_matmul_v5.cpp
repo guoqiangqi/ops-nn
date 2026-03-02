@@ -978,6 +978,14 @@ aclnnStatus aclnnQuantMatmulV5GetWorkspaceSize(const aclTensor *x1, const aclTen
     TupleQuant quantTuple = std::tie(x1Scale, x2Scale, yScale, x1Offset,
                                      x2Offset, yOffset, bias, groupSize, interfaceType);
     TupleAttr attrTuple = std::tie(transposeX1, transposeX2);
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        CHECK_RET(
+            weight->GetStorageFormat() == op::Format::FORMAT_ND,
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "In DAV_3510, aclnnQuantMatmulV5 not support FORMAT_FRACTAL_NZ and only support FORMAT_ND."),
+            return ACLNN_ERR_PARAM_INVALIDfalse);
+    }
     auto ret = aclnnQuantMatmulGetWorkspaceSizeCommonProcess(inputTuple, quantTuple, attrTuple, out,
                                                              uniqueExecutor.get());
 
