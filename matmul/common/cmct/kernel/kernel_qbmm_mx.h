@@ -298,20 +298,26 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
         AscendC::Te::MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.pertokenScaleGmAddr)),
         layoutScaleA);
 
-    // TODO: 考虑分支
+    // TODO: 临时实现，当前无法写分支归一后续处理
     auto layoutB = AscendC::Te::MakeNDLayout<BType>(params.problemShape.k, params.problemShape.n);
     auto layoutScaleB = AscendC::Te::MakeScaleBNDLayout<fp8_e8m0_t>(
         Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2, params.problemShape.n);
-    // if constexpr(transB) {
-    //     auto layoutB = AscendC::Te::MakeColumnMajorLayout<BType>(params.problemShape.k, params.problemShape.n);
-    //     auto layoutScaleB = AscendC::Te::MakeScaleBDNLayout<fp8_e8m0_t>(
-    //         Cmct::Gemm::CeilDiv(params.problemShape.k, 32), params.problemShape.n);
-    // }
+
+    auto layoutBTrans = AscendC::Te::MakeDNLayout<BType>(params.problemShape.k, params.problemShape.n);
+    auto layoutScaleBTrans = AscendC::Te::MakeScaleBDNLayout<fp8_e8m0_t>(
+        Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2, params.problemShape.n);
+
     auto gmGlobalB =
         AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr((__gm__ BType*)params.mmadParams.bGmAddr), layoutB);
     auto gmGlobalScaleB = AscendC::Te::MakeTensor(
         AscendC::Te::MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.scaleGmAddr)),
         layoutScaleB);
+
+    auto gmGlobalBTrans =
+        AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr((__gm__ BType*)params.mmadParams.bGmAddr), layoutBTrans);
+    auto gmGlobalScaleBTrans = AscendC::Te::MakeTensor(
+        AscendC::Te::MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.scaleGmAddr)),
+        layoutScaleBTrans);
     while (bs.GetTileIdx(blockIdx)) {
         BlockShape singleShape =
             bs.template GetBlockShape<QuantBatchMatmul::QuantMode::MX_PERGROUP_MODE,
@@ -336,32 +342,38 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
         auto gmBlockScaleA = gmGlobalScaleA(
             AscendC::Te::MakeCoord(Get<QuantBatchMatmul::IDX_M_TILEIDX>(blockIdx) * params.qbmmParams.baseM, 0),
             AscendC::Te::MakeShape(Get<MNK_M>(singleShape), Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2));
-        // auto gmBlockScaleB = gmGlobalScaleB(
-        //     AscendC::Te::MakeCoord(0, Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN),
-        //     AscendC::Te::MakeShape(Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2, Get<MNK_N>(singleShape)));
-        // auto gmBlockScaleB = gmGlobalScaleB(
-        //     AscendC::Te::MakeCoord(
-        //         AscendC::Te::MakeCoord(0, 0),
-        //         AscendC::Te::MakeCoord(Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN, 0)),
-        //     AscendC::Te::MakeShape(
-        //         AscendC::Te::MakeShape(1, Cmct::Gemm::CeilDiv(params.problemShape.k, 64)),
-        //         AscendC::Te::MakeShape(Get<MNK_N>(singleShape), 2)));
-        // TODO: 不转置时原始shape((n, 1), (2, k/64))，有点反直觉
-        auto gmBlockScaleB = gmGlobalScaleB(
-            AscendC::Te::MakeCoord(
+        // TODO: scaleB转置时的slice方法和不转置不同
+        if (transB) {
+            auto gmBlockScaleB = gmGlobalScaleBTrans(
                 AscendC::Te::MakeCoord(Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN, 0),
-                AscendC::Te::MakeCoord(0, 0)),
-            AscendC::Te::MakeShape(
-                AscendC::Te::MakeShape(Get<MNK_N>(singleShape), 1),
-                AscendC::Te::MakeShape(AscendC::Std::Int<2>{}, Cmct::Gemm::CeilDiv(params.problemShape.k, 64))));
-        mmadOp_(
-            gmBlockA, gmBlockB, gmBlockScaleA, gmBlockScaleB,
-            aGlobal_[Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_)],
-            bGlobal_[Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_)],
-            x1scaleGlobal_[Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(blockOffset_)],
-            x2scaleGlobal_[Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(blockOffset_)],
-            biasGlobal_[Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_)],
-            cGlobal_[Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_)], singleShape);
+                AscendC::Te::MakeShape(Get<MNK_N>(singleShape), Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2));
+            mmadOp_(
+                gmBlockA, gmBlockB, gmBlockScaleA, gmBlockScaleB,
+                aGlobal_[Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_)],
+                bGlobal_[Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_)],
+                x1scaleGlobal_[Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(blockOffset_)],
+                x2scaleGlobal_[Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(blockOffset_)],
+                biasGlobal_[Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_)],
+                cGlobal_[Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_)], singleShape);
+        } else {
+            // TODO: 不转置时原始shape((n, 1), (2, k/64))，有点反直觉
+            auto gmBlockScaleB = gmGlobalScaleB(
+                AscendC::Te::MakeCoord(
+                    AscendC::Te::MakeCoord(Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN, 0),
+                    AscendC::Te::MakeCoord(0, 0)),
+                AscendC::Te::MakeShape(
+                    AscendC::Te::MakeShape(Get<MNK_N>(singleShape), 1),
+                    AscendC::Te::MakeShape(AscendC::Std::Int<2>{}, Cmct::Gemm::CeilDiv(params.problemShape.k, 64))));
+            mmadOp_(
+                gmBlockA, gmBlockB, gmBlockScaleA, gmBlockScaleB,
+                aGlobal_[Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_)],
+                bGlobal_[Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_)],
+                x1scaleGlobal_[Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(blockOffset_)],
+                x2scaleGlobal_[Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(blockOffset_)],
+                biasGlobal_[Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_)],
+                cGlobal_[Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_)], singleShape);
+        }
+
     }
     bs.UpdateNextBatchBlockRoundParams();
 }
