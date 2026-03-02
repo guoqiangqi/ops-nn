@@ -18,6 +18,7 @@
 #include "quant_batch_matmul_v3_block.h"
 #include "quant_batch_matmul_v3_update.h"
 #include "quant_batch_matmul_v3_basic_epilogue.h"
+#include <iostream>
 
 // Catlass header files
 #include "catlass/catlass.hpp"
@@ -27,6 +28,8 @@
 #include "catlass/gemm/dispatch_policy.hpp"
 #include "catlass/gemm/gemm_type.hpp"
 #include "catlass/arch/resource.hpp"
+
+using namespace std;
 
 namespace AscendC {
 
@@ -65,8 +68,24 @@ public:
         InitTilingData(tilingData);
 
         InitGlobalBuffers(x1, x2, scale, bias, pertokenScale, y, workSpace);
+        DumpTensor(xGm_, 0, 128);
+        DumpTensor(weightGm_, 0, 128);
+        DumpTensor(yGm_, 0, 128);
+        DumpTensor(scaleGm_, 0, 128);
+        DumpTensor(pertokenScaleGm_, 0, 128);
+        DumpTensor(mmOutGm_, 0, 128);
+        DumpTensor(biasGmInt32_, 0, 128);
+        DumpTensor(biasGmBf16_, 0, 128);
+        DumpTensor(biasGmFp16_, 0, 128);
+        DumpTensor(biasGmFp32_, 0, 128);
+        
         InitLocalBuffers();
         offsetWorkspaceC_ = BUFFER_NUM * blockIdx_ * baseM_ * baseN_;
+        AscendC::printf("BUFFER_NUM: %d\n", BUFFER_NUM);
+        AscendC::printf("blockIdx_: %d\n", blockIdx_);
+        AscendC::printf("baseM_: %d\n", baseM_);
+        AscendC::printf("baseN_: %d\n", baseN_);
+        AscendC::printf("offsetWorkspaceC_: %d\n", offsetWorkspaceC_);
 
         block_.Init(tilingData);
         update_.template Init<x1Format, x2Format, aTrans, bTrans, x1Type, x2Type>(&tilingData->matmulTiling, block_.params_);
@@ -231,6 +250,7 @@ private:
                                           uint64_t batchIndex, bool &pongSwitch)
     {
         for (uint64_t j = 0; j < block_.realRound_; j++) {
+            cout << "j: " << j << endl;
             // 更新此次基本块的大小和输入输出地址
             update_.template UpdateBlockParamsAndCalcGmOffset<x1Format, x2Format, aTrans, bTrans, x1Type, x2Type>(
                 block_.params_, offset_, mTileIndex, nTileIndex);
@@ -353,11 +373,20 @@ private:
 
     __aicore__ inline void BasicMMCompute(uint32_t baseM, uint32_t baseN, bool isNextMBlockTail, bool isNextNBlockTail, bool isFirstBlock, bool hasNextBlock)
     {
+        cout << "baseM: " << baseM << endl;
+        cout << "baseN: " << baseN << endl;
+        cout << "isNextMBlockTail: " << isNextMBlockTail << endl;
+        cout << "isNextNBlockTail: " << isNextNBlockTail << endl;
+        cout << "isFirstBlock: " << isFirstBlock << endl;
+        cout << "hasNextBlock: " << hasNextBlock << endl;
         // Create gemm coordinates for the current block
         Catlass::GemmCoord actualShape(baseM, baseN, ka_);
 
         uint64_t mBaseTail = m_ - (block_.params_.mTotalCnt - 1) * singleCoreM_;
         uint64_t nBaseTail = n_ - (block_.params_.nTotalCnt - 1) * singleCoreN_;
+
+        cout << "mBaseTail: " << mBaseTail << endl;
+        cout << "nBaseTail: " << nBaseTail << endl;
 
         uint64_t baseMNext = 0;
         uint64_t baseNNext = 0;
@@ -375,6 +404,10 @@ private:
             baseMNext = baseM;
             baseNNext = baseN;
         }
+
+        cout << "baseMNext: " << baseMNext << endl;
+        cout << "baseNNext: " << baseNNext << endl;
+
         Catlass::GemmCoord actualShapeNext(baseMNext, baseNNext, ka_); 
         
         // Create offsets for the current block
@@ -386,10 +419,17 @@ private:
         int64_t gmOffsetA = layoutA_.GetOffset(offsetA) + offset_.offsetA;
         int64_t gmOffsetB = layoutB_.GetOffset(offsetB) + offset_.offsetB;
         int64_t gmOffsetC = layoutC_.GetOffset(offsetC) + offsetWorkspaceC_;
+
+        cout << "gmOffsetA: " << gmOffsetA << endl;
+        cout << "gmOffsetB: " << gmOffsetB << endl;
+        cout << "gmOffsetC: " << gmOffsetC << endl;
         
         // Create empty next block offsets
         int64_t gmOffsetNextA = 0;
         int64_t gmOffsetNextB = 0;
+
+        cout << "gmOffsetNextA: " << gmOffsetNextA << endl;
+        cout << "gmOffsetNextB: " << gmOffsetNextB << endl;
         
         // Call Catlass BlockMmad to perform matrix multiplication
         blockMmad_(
