@@ -241,7 +241,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     if (IS_PAD) {
         pipe_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
     }
-    pipe_.InitBuffer(argmaxBuf_, tilingData_.argmaxBufferSize);
+    pipe_.InitBuffer(argmaxBuff_, tilingData_.argmaxBufferSize);
     pipe_.InitBuffer(outputQue_, BUFFER_NUM, outputBufferSize_);
     pipe_.InitBuffer(gradQue_, BUFFER_NUM, gradBufferSize_);
     pipe_.InitBuffer(helpBuf_, HELP_BUFFER);
@@ -265,7 +265,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     LocalTensor<computeType> yLocal = outputQue_.AllocTensor<computeType>();
     Duplicate(yLocal, computeType(0), calCount);
     LocalTensor<TYPE_ORIG_X> gradLocal = gradQue_.DeQue<TYPE_ORIG_X>();
-    LocalTensor<TYPE_ARGMAX> argmaxLocal = argmaxBuf_.Get<TYPE_ARGMAX>();
+    LocalTensor<TYPE_ARGMAX> argmaxLocal = argmaxBuff_.Get<TYPE_ARGMAX>();
     Duplicate(argmaxLocal, TYPE_ARGMAX(0), tilingData_.argmaxBufferSize / sizeof(TYPE_ARGMAX));
     __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
     __local_mem__ TYPE_ORIG_X* gradAddr = (__local_mem__ TYPE_ORIG_X*)gradLocal.GetPhyAddr();
