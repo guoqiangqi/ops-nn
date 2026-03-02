@@ -15,7 +15,7 @@
 #ifndef __OP_HOST_FUSED_MATMUL_COMMON_H__
 #define __OP_HOST_FUSED_MATMUL_COMMON_H__
 #include <map>
-#include <unordered_set>
+#include <set>
 #include "matmul/fused_mat_mul/op_kernel/arch35/fused_mat_mul_tilingkey.h"
 
 namespace optiling {
@@ -59,7 +59,7 @@ const std::map<std::string, FusedOpType> FUSED_OP_TYPE_MAP = {
     {"gelu_tanh", FusedOpType::GELU_TANH},
     {"relu", FusedOpType::RELU}};
 
-constexpr std::unordered_set<std::string> FusedOpTypeSupportStreamK = {"", "relu", "16cast32"};
+const std::set<std::string> FusedOpTypeSupportStreamK = {"", "relu", "16cast32"};
 
 } // namespace optiling
 #endif // __OP_HOST_FUSED_MATMUL_COMMON_H__

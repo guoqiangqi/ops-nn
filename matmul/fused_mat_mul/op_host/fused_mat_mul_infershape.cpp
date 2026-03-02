@@ -27,10 +27,10 @@ const int kMatmulV2MaxShapeSize = 3;
 const int kFusedMatMulX3Idx = 3;
 const int kOutputIdx = 0;
 
-constexpr std::array<std::string, 7> kAllSupportedOpTypes = {"", "16cast32", "add", "mul", "gelu_erf", 
+const std::array<std::string, 7> kAllSupportedOpTypes = {"", "16cast32", "add", "mul", "gelu_erf", 
     "gelu_tanh", "relu"};
-constexpr std::array<std::string, 5> kSupportedBiasOpTypes = {"", "16cast32", "relu", "add", "mul"};
-constexpr std::array<std::string, 2> kSupportedX3OpTypes = {"add", "mul"};
+const std::array<std::string, 5> kSupportedBiasOpTypes = {"", "16cast32", "relu", "add", "mul"};
+const std::array<std::string, 2> kSupportedX3OpTypes = {"add", "mul"};
 
 template<size_t N>
 bool IsInSupportedOpTypes(const char* fusedOpType, const std::array<std::string, N>& types) {
