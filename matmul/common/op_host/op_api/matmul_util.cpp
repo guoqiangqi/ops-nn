@@ -114,6 +114,7 @@ static inline bool CheckNpuArchIsSupportBf16(void)
 
 static inline bool CheckMMV3NzNzNdSupport(MmOpInfo& mmOpInfo)
 {
+    // 当前切换场景不支持输入self、mat2、bias混精度场景，且输入类型只支持fp16、bf16、fp32
     if (mmOpInfo.ori_info.self_dtype != mmOpInfo.ori_info.mat2_dtype ||
         (mmOpInfo.ori_info.bias_dtype <= DataType::DT_MAX &&
          mmOpInfo.ori_info.self_dtype != mmOpInfo.ori_info.bias_dtype) ||
