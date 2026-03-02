@@ -70,15 +70,14 @@ protected:
     {
         OP_LOGI(context_->GetNodeName(), "BatchNormV3RARBlockSplitRTiling IsCapable: enter IsCapable function to judge.");
         if (format != FORMAT_NCHW && format != FORMAT_NCDHW) {
-            OP_LOGI(context_->GetNodeName(), "BatchNormV3RARBlockSplitRTiling IsCapable: format:%s.", ge::TypeUtils::FormatToAscendString(format).GetString());
             return false;
         }
-        if (a * NUM_TWO >= static_cast<int64_t>(aicoreParams_.blockDim)) {
-            OP_LOGI(context_->GetNodeName(), "BatchNormV3RARBlockSplitRTiling IsCapable: a * NUM_TWO:%lu, aicoreParams_.blockDim: %lu.", a * NUM_TWO, aicoreParams_.blockDim);
+        if (a * NUM_TWO >= static_cast<int64_t>(aicoreParams_.numBlocks)) {
+            OP_LOGI(context_->GetNodeName(),
+                "BatchNormV3RARBlockSplitRTiling IsCapable info: a * NUM_TWO:%lu, aicoreParams_.numBlocks: %lu.", a * NUM_TWO, aicoreParams_.numBlocks);
             return false;
         }
-        OP_LOGI(
-            context_->GetNodeName(),
+        OP_LOGI(context_->GetNodeName(),
             "BatchNormV3RARBlockSplitRTiling IsCapable true! ready to use BatchNormV3RARBlockSplitRTiling (tilingkey: %lu) !",
             TILINGKEY_RAR_BLOCK_SPLIT_R);
         return true;
@@ -188,10 +187,10 @@ ge::graphStatus BatchNormV3RARBlockSplitRTiling::DoOpTiling()
     int64_t blockInner = 0;
 
     // 多核切分R轴：采用均分方式，划分formerCore和tailCore
-    if (r1 < static_cast<int64_t>(aicoreParams_.blockDim)) {
+    if (r1 < static_cast<int64_t>(aicoreParams_.numBlocks)) {
         // R0参与多核切分
         blockSplitAxis = BLOCK_SPLIT_R0_INDEX;
-        int64_t blockOuter = std::min(Ops::Base::FloorDiv(static_cast<int64_t>(aicoreParams_.blockDim), r1), r0);
+        int64_t blockOuter = std::min(Ops::Base::FloorDiv(static_cast<int64_t>(aicoreParams_.numBlocks), r1), r0);
         blockInner = Ops::Base::CeilDiv(r0, blockOuter);
         tailBlockOuter = blockInner * blockOuter - r0;
         formerBlockOuter = blockOuter - tailBlockOuter;
@@ -199,7 +198,7 @@ ge::graphStatus BatchNormV3RARBlockSplitRTiling::DoOpTiling()
     } else {
         // R1即满足多核
         blockSplitAxis = BLOCK_SPLIT_R1_INDEX;
-        blockInner = Ops::Base::CeilDiv(r1, static_cast<int64_t>(aicoreParams_.blockDim));
+        blockInner = Ops::Base::CeilDiv(r1, static_cast<int64_t>(aicoreParams_.numBlocks));
         int64_t blockOuter = Ops::Base::CeilDiv(r1, blockInner);
         tailBlockOuter = blockInner * blockOuter - r1;
         formerBlockOuter = blockOuter - tailBlockOuter;
@@ -239,9 +238,9 @@ ge::graphStatus BatchNormV3RARBlockSplitRTiling::DoOpTiling()
     int64_t betaGammaSize =  Ops::Base::CeilAlign(a, blockSize / weightElemSize) * weightElemSize * BETA_GAMMA_BUFFER_NUM;
 
     int64_t blockDimAlignSize =
-        Ops::Base::CeilAlign(static_cast<int64_t>(aicoreParams_.blockDim), fp32EleNumPerBlock) * FP32_BYTE;
+        Ops::Base::CeilAlign(static_cast<int64_t>(aicoreParams_.numBlocks), fp32EleNumPerBlock) * FP32_BYTE;
     int64_t tmpbuffer3AlignSize =
-        std::max(static_cast<int64_t>(aicoreParams_.blockDim) * patternAAlign,
+        std::max(static_cast<int64_t>(aicoreParams_.numBlocks) * patternAAlign,
                  static_cast<int64_t>(Ops::Base::CeilAlign(FIRST_VCADD_RESULT_MAX_NUM, fp32EleNumPerBlock))) * FP32_BYTE;
     
     OP_LOGI(context_->GetNodeName(), "BatchNormV3RARBlockSplitRTiling DoOpTiling: runningMeanVarSize is %lu !", runningMeanVarSize);
