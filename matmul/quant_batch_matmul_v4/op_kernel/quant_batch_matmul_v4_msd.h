@@ -148,10 +148,10 @@ private:
     xTensor_ = vecInQueueX_.AllocTensor<int8_t>();
     xHighI4Tensor_ = vecOutQueueA1_.AllocTensor<int4b_t>();
     xLowI4Tensor_ = vecOutQueueA2_.AllocTensor<int4b_t>();
-    xHighHalfTensor_ =  tmpBuff_.GetWithOffset<half>(alighKSize_ * sizeof(half), 0);
-    xHighHalfTensor2_ =  tmpBuff_.GetWithOffset<half>(alighKSize_ * sizeof(half), alighKSize_ * sizeof(half));
-    xLowHalfTensor_ =  tmpBuff_.GetWithOffset<half>(alighKSize_ * sizeof(half), 0);
-    xLowHalfTensor2_ =  tmpBuff_.GetWithOffset<half>(alighKSize_ * sizeof(half), alighKSize_ * sizeof(half));
+    xHighHalfTensor_ =  tmpBuff_.GetWithOffset<half>(alignKSize_ * sizeof(half), 0);
+    xHighHalfTensor2_ =  tmpBuff_.GetWithOffset<half>(alignKSize_ * sizeof(half), alignKSize_ * sizeof(half));
+    xLowHalfTensor_ =  tmpBuff_.GetWithOffset<half>(alignKSize_ * sizeof(half), 0);
+    xLowHalfTensor2_ =  tmpBuff_.GetWithOffset<half>(alignKSize_ * sizeof(half), alignKSize_ * sizeof(half));
 
     xLowI16Tensor_ = vecOutQueue0F_.AllocTensor<int16_t>();
     VectorCompute();
