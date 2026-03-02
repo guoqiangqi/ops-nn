@@ -49,8 +49,12 @@ const aclTensor* FusedMatMulNd(
     bool transposeX2, bool enableHf32, const char* fusedOpType, aclOpExecutor* executor)
 {
     L0_DFX(FusedMatMulNd);
+    auto outputDtype = x1->GetDataType();
+    if (std::strcmp(fusedOpType, "16cast32") == 0) {
+        outputDtype = DataType::DT_FLOAT;
+    }
     return FusedMatMulCommon(
-        x1, x2, bias, x3, x1->GetDataType(), Format::FORMAT_ND, Format::FORMAT_ND, transposeX1, transposeX2, enableHf32,
+        x1, x2, bias, x3, outputDtype, Format::FORMAT_ND, Format::FORMAT_ND, transposeX1, transposeX2, enableHf32,
         fusedOpType, executor);
 };
 } // namespace l0op
