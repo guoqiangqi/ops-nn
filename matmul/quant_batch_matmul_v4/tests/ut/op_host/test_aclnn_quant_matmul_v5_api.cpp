@@ -1171,7 +1171,7 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_PERGROUP_4)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_QuantBatchMatmulWeightNz_test, a8w4_weight_nz_case_12)
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, a8w4_weight_nz_case_12)
 {
     // A8W4 msd方案 支持fp16输出
     TensorDesc x1_desc = TensorDesc({1, 8192}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
