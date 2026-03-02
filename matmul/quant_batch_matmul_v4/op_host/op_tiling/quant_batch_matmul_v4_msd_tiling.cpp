@@ -278,7 +278,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeYOffsetInputs()
     return true;
 }
 
-bool QuantBatchMatmulV4MsdTiling::DoOpTiling()
+ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
 {
     OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "unable to get pointer of tiling data"),
@@ -301,10 +301,10 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTiling()
     tilingData_->ubRestBytes = UBRESTBYTES;
     tilingData_->parallNum = cvParallNum;
     if(!SetMatmulTiling()) {
-        return false;
+        return ge::GRAPH_FAILED;
     }
     workspaceSize_ = SYS_WORKSPACE_SIZE + cvParallNum * compileInfo_.aicNum * singleN * singleM * sizeof(int32_t) * EIGHT;
-    return true;
+    return ge::GRAPH_SUCCESS;
 }
 
 bool QuantBatchMatmulV4MsdTiling::SetMatmulTiling()
