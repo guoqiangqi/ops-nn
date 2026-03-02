@@ -37,8 +37,8 @@ constexpr uint32_t ALL_UB_SIZE = 16384 * 3 * 4; // 192 kb
         obj.Process(); \
     } while(0)
 
-// 宏函数：执行转置操作（传递coreId指针）
-#define EXECUTE_TRANSPOSE_OPERATION_PTR(obj, srcGm, dstGm, batchSize, dim0, dim1) \
+// 宏函数：执行转置操作
+#define EXECUTE_TRANSPOSE_BATCH_OPERATION(obj, srcGm, dstGm, batchSize, dim0, dim1) \
     do { \
         obj.Init(srcGm, dstGm, this->allUbLocal); \
         obj.SetCoreId(&coreId); \
@@ -148,14 +148,14 @@ public:
             xSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->x) + tileStart * this->xDim1 * this->xDim0);
             indicesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(this->indices) + tileStart * this->indicesDim1 * this->indicesDim0);
             updatesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->updates) + tileStart * this->updatesDim1 * this->updatesDim0);
-            EXECUTE_TRANSPOSE_OPERATION_PTR(transposeVarBatchForward, xSrcGm, xDstGm, tileBatchSize, this->xDim0, this->xDim1);
-            EXECUTE_TRANSPOSE_OPERATION_PTR(transposeUpdatesBatchForward, updatesSrcGm, updatesDstGm, tileBatchSize, this->updatesDim0, this->updatesDim1);
-            EXECUTE_TRANSPOSE_OPERATION_PTR(transposeIndicesBatchForward, indicesSrcGm, indicesDstGm, tileBatchSize, this->indicesDim0, this->indicesDim1);
+            EXECUTE_TRANSPOSE_BATCH_OPERATION(transposeVarBatchForward, xSrcGm, xDstGm, tileBatchSize, this->xDim0, this->xDim1);
+            EXECUTE_TRANSPOSE_BATCH_OPERATION(transposeUpdatesBatchForward, updatesSrcGm, updatesDstGm, tileBatchSize, this->updatesDim0, this->updatesDim1);
+            EXECUTE_TRANSPOSE_BATCH_OPERATION(transposeIndicesBatchForward, indicesSrcGm, indicesDstGm, tileBatchSize, this->indicesDim0, this->indicesDim1);
             SyncAll();
             EXECUTE_SCATTER_TWO_DIMS_OP(scatterElementsTwoDims, xDstGm, indicesDstGm, updatesDstGm, tileBatchSize);
             SyncAll();
             coreId = 0;
-            EXECUTE_TRANSPOSE_OPERATION_PTR(transposeDataBatchBackward, xDstGm, xSrcGm, tileBatchSize, this->xDim1, this->xDim0);
+            EXECUTE_TRANSPOSE_BATCH_OPERATION(transposeDataBatchBackward, xDstGm, xSrcGm, tileBatchSize, this->xDim1, this->xDim0);
             SyncAll();
         }
     }
