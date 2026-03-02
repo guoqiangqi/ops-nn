@@ -23,7 +23,7 @@ SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
 SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "build-type=" "cov" "noexec" "noaicpu" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test" "static"
    "jit" "pkg" "asan" "make_clean_all" "make_clean" "no_force"
-  "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "dump_cce" "bisheng_flags=" "tiling_key=" "kernel_template_input="
+  "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "dump_cce" "kernel_template_input="
 )
 
 source "./install_deps.sh"
@@ -158,18 +158,14 @@ usage() {
         echo "                           Set ascend third_party package install path, default ./third_party"
         echo "    --oom                  Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
         echo "    --dump_cce             Dump kernel precompiled files (.i) for debugging"
-        echo "    --bisheng_flags=flag1,flag2    Specify bisheng compiler flags (comma-separated for multiple)"
-        echo "    --tiling_key=tilingkey1,tilingkey2      Specify tiling key for kernel precompiled file"
-        echo "    --kernel_template_input=kerneltemplateinput1,kerneltemplateinput2      Specify kernel template input for kernel precompiled file"
+        echo "    --kernel_template_input=kerneltemplateinput1      Specify kernel template input for kernel precompiled file"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --pkg --soc=ascend910b --vendor_name=customize -j16 -O3"
         echo "    bash build.sh --pkg --ops=transpose_batch_mat_mul,fatrelu_mul --build-type=Debug"
         echo "    bash build.sh --pkg --soc=ascend910b --ops=transpose_batch_mat_mul --oom"
         echo "    bash build.sh --pkg --experimental --soc=ascend910b --ops=\${experimental_op}"
-        echo "    bash build.sh --pkg --experimental --soc=ascend910b --ops=add --bisheng_flags=ccec_g,oom"
-        echo "    bash build.sh --pkg --experimental --soc=ascend950 --ops=mat_mul_v3 --tiling_key=000001,020051"
-        echo "    bash build.sh --pkg --experimental --soc=ascend950 --ops=mat_mul_v3 --kernel_template_input="API_LEVEL=MAT_MUL_HIGH_LEVEL;FULL_LOAD=MAT_MUL_NO_FULL_LOAD;MODEL=MAT_MUL_BASIC;L0C2OUT_MODEL=MAT_MUL_ON_THE_FLY" "
+        echo "    bash build.sh --pkg --experimental --soc=ascend950 --ops=mat_mul_v3 --kernel_template_input="API_LEVEL=1;A_TRANS=0;B_TRANS=0;MODEL=0;FULL_LOAD=0;L0C2OUT_MODEL=0""
         return
         ;;
       opkernel)
@@ -182,17 +178,13 @@ usage() {
         echo "    --oom                  Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
         echo "    --dump_cce             Dump kernel precompiled files (.i) for debugging"
         echo "    --no_force             Don't force dependency installation"
-        echo "    --bisheng_flags=flag1,flag2    Specify bisheng compiler flags (comma-separated for multiple)"
-        echo "    --tiling_key=tilingkey1,tilingkey2      Specify tiling (comma-separated for multiple)"
         echo "    --kernel_template_input=kerneltemplateinput1,kerneltemplateinput2      Specify kernel template input for kernel precompiled file"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --opkernel --soc=ascend310p --ops=transpose_batch_mat_mul,fatrelu_mul"
         echo "    bash build.sh --opkernel --soc=ascend310p --ops=transpose_batch_mat_mul,fatrelu_mul --build-type=Debug"
         echo "    bash build.sh --opkernel --soc=ascend310p --ops=transpose_batch_mat_mul,fatrelu_mul --oom"
-        echo "    bash build.sh --opkernel --soc=ascend310p --ops=transpose_batch_mat_mul,fatrelu_mul --bisheng_flags=ccec_g,oom"
-        echo "    bash build.sh --opkernel --soc=ascend950 --ops=transpose_batch_mat_mul,fatrelu_mul --tiling_key=000001,020051"
-        echo "    bash build.sh --pkg --experimental --soc=ascend950 --ops=mat_mul_v3 --kernel_template_input="API_LEVEL=MAT_MUL_HIGH_LEVEL;FULL_LOAD=MAT_MUL_NO_FULL_LOAD;MODEL=MAT_MUL_BASIC;L0C2OUT_MODEL=MAT_MUL_ON_THE_FLY" "
+        echo "    bash build.sh --pkg --experimental --soc=ascend950 --ops=mat_mul_v3 --kernel_template_input="API_LEVEL=1;A_TRANS=0;B_TRANS=0;MODEL=0;FULL_LOAD=0;L0C2OUT_MODEL=0" "
         return
         ;;
       opkernel_aicpu)
@@ -203,13 +195,11 @@ usage() {
         echo "    --ops=op1,op2,...      Compile specified operators (comma-separated for multiple)"
         echo "    --build-type=<Type>    Specify build-type (Type options: Release/Debug), Default:Release"
         echo "    --oom                  Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
-        echo "    --bisheng_flags=flag1,flag2    Specify bisheng compiler flags (comma-separated for multiple)"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --opkernel_aicpu --soc=ascend910b --ops=transpose_batch_mat_mul,fatrelu_mul"
         echo "    bash build.sh --opkernel_aicpu --soc=ascend910b --ops=transpose_batch_mat_mul,fatrelu_mul --build-type=Debug"
         echo "    bash build.sh --opkernel_aicpu --soc=ascend910b --ops=transpose_batch_mat_mul,fatrelu_mul --oom"
-        echo "    bash build.sh --opkernel_aicpu --soc=ascend910b --ops=transpose_batch_mat_mul,fatrelu_mul --bisheng_flags=ccec_g,oom"
         return
         ;;
       test)
@@ -366,9 +356,7 @@ usage() {
   echo "    --genop_aicpu Create the initial directory for AI CPU op, like: --genop_aicpu=op_class/op_name"
   echo "    --oom Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
   echo "    --dump_cce Dump kernel precompiled files (.i) for debugging"
-  echo "    --bisheng_flags Specify bisheng compiler config, like: --bisheng_flags=ccec_g,oom, use ',' to separate different compiler flags"
-  echo "    --tiling_key Specify tiling key, like: --tiling_key=000001,020051"
-  echo "    --kernel_template_input="API_LEVEL=MAT_MUL_HIGH_LEVEL;FULL_LOAD=MAT_MUL_NO_FULL_LOAD;MODEL=MAT_MUL_BASIC;L0C2OUT_MODEL=MAT_MUL_ON_THE_FLY" "
+  echo "    --kernel_template_input="API_LEVEL=1;A_TRANS=0;B_TRANS=0;MODEL=0;FULL_LOAD=0;L0C2OUT_MODEL=0" "
   echo "to be continued ..."
 }
 
@@ -462,20 +450,6 @@ check_param() {
   if $(echo ${USE_CMD} | grep -wq "opkernel_aicpu") && $(echo ${USE_CMD} | grep -wq "jit"); then
     echo "[ERROR] --opkernel_aicpu cannot be used with --jit"
     exit 1
-  fi
-
-  if [ -n "$BISHENG_FLAGS" ]; then
- 	  if [[ "$ENABLE_MSSANITIZER" == "TRUE" || "$ENABLE_OOM" == "TRUE" || "$ENABLE_DUMP_CCE" == "TRUE" ]]; then
- 	    echo "[ERROR] --bisheng_flags= cannot be used with --mssanitizer, --oom, --dump_cce"
- 	    exit 1
- 	  fi
- 	fi
-
-  if [ -n "$TILING_KEY" ]; then
-    if [[ -z "${COMPILED_OPS}" || "$COMPILED_OPS" == *","* ]]; then
-      echo "[ERROR] --tiling_key must be used with --ops= and can only specify a single operator"
-      exit 1
-    fi
   fi
 
   if [ -n "$KERNEL_TEMPLATE_INPUT" ]; then
@@ -621,8 +595,6 @@ checkopts() {
   EXAMPLE_NAME=""
   EXAMPLE_MODE=""
   USE_CMD="$*"
-  BISHENG_FLAGS=""
-  TILING_KEY=""
   KERNEL_TEMPLATE_INPUT=""
 
   BUILD_TYPE="Release"
@@ -795,12 +767,6 @@ checkopts() {
         mssanitizer) ENABLE_MSSANITIZER=FALSE ;;
         oom) ENABLE_OOM=TRUE ;;
         dump_cce) ENABLE_DUMP_CCE=TRUE ;;
-        bisheng_flags=*)
-          BISHENG_FLAGS=${OPTARG#*=}
-          ;;
-        tiling_key=*)
-          TILING_KEY=${OPTARG#*=}
-          ;;
         kernel_template_input=*)
           KERNEL_TEMPLATE_INPUT=${OPTARG#*=}
           ;;
@@ -986,14 +952,10 @@ assemble_cmake_args() {
     CMAKE_ARGS="$CMAKE_ARGS -UASCEND_COMPUTE_UNIT"
   fi
   CMAKE_ARGS="$CMAKE_ARGS -DCANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH}"
-  if [[ "x$TILING_KEY" != "x" ]]; then
-    CMAKE_ARGS="$CMAKE_ARGS -DTILING_KEY=${TILING_KEY}"
-  fi
-  if [[ "x$BISHENG_FLAGS" != "x" ]]; then
-    CMAKE_ARGS="$CMAKE_ARGS -DBISHENG_FLAGS=${BISHENG_FLAGS}"
-  fi
   if [[ "x$KERNEL_TEMPLATE_INPUT" != "x" ]]; then
     CMAKE_ARGS="$CMAKE_ARGS -DKERNEL_TEMPLATE_INPUT=${KERNEL_TEMPLATE_INPUT}"
+    NO_FORCE=TRUE
+    CMAKE_ARGS="$CMAKE_ARGS -DNO_FORCE=${NO_FORCE}"
   fi
 }
 
