@@ -218,8 +218,8 @@ public:
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     void TilingDataPrint() const;
-    bool CacheOpSupport() const;
-    bool CacheOpShapeCheck(size_t realDim, size_t inputDimNum) const;
+    bool CacheOpSupport();
+    bool CacheOpShapeCheck(size_t inputDimNum) const;
     ge::graphStatus RunCacheOpTiling();
     ge::graphStatus SetCacheOpTiling();
 
@@ -620,7 +620,7 @@ bool ScatterElementsV2Tiling::CacheOpShapeCheck(size_t inputDimNum) const {
     return true;
 }
 
-bool ScatterElementsV2Tiling::CacheOpSupport() const {
+bool ScatterElementsV2Tiling::CacheOpSupport() {
     if (tilingContext == nullptr) {
         OP_LOGD("ScatterElementsV2", "tilingContext is nullptr.");
         return false;

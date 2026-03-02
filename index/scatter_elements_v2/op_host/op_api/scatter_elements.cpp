@@ -354,10 +354,10 @@ static bool CheckTaskNums(const aclTensor* data, uint64_t axis, size_t tasks) {
 
 static bool NoTransposePerformanceCheck(const aclTensor* data, const aclTensor* indices,
                                         const aclTensor* updates, uint64_t axis) {
-    // [M, N] 尾轴场景（bool）, M大于10
-    // [M, N] 首轴场景，N > 48
-    // [batch, M, N] data.M * data.N > 32 * 32，但如果indices.M > 10，且indices.M > data.M / 10, 则可以。
-    
+    // [M, N] 尾轴场景（bool）, M大于10，N < 40000
+    // [M, N] 首轴场景，N > 48, M < 40000
+    // [batch, M, N] data.M * data.N > 32 * 32，但如果indices.M > 10，且indices.M > data.M / 10, 则可以。 M < 40000
+
 }
 
 static bool NoTransposeShapeCheck(const aclTensor* data, const aclTensor* indices,
