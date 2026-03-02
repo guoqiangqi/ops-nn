@@ -48,4 +48,4 @@ struct IfmrTilingData {
   (tilingData).quantBits = tilingDataPointer->quantBits;                    \           
   (tilingData).dataLength = tilingDataPointer->dataLength;                  \                       
   (tilingData).cumsumLength = tilingDataPointer->cumsumLength;
-#endif // _FAST_OP_TEST_IFMR_H_
+#endif // TEST_IFMR_H

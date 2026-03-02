@@ -40,19 +40,19 @@ namespace ge {
 */
 
 REG_OP(IFMR)
-  .INPUT(data, TensorType({DT_FLOAT16, DT_FLOAT}))
-  .INPUT(data_min, TensorType({DT_FLOAT16, DT_FLOAT}))
-  .INPUT(data_max, TensorType({DT_FLOAT16, DT_FLOAT}))
-  .INPUT(cumsum, TensorType({DT_INT32}))
-  .OUTPUT(scale, TensorType({DT_FLOAT}))
-  .OUTPUT(offset, TensorType({DT_FLOAT}))
-  .REQUIRED_ATTR(min_percentile, Float)
-  .REQUIRED_ATTR(max_percentile, Float)
-  .REQUIRED_ATTR(search_range, ListFloat)
-  .REQUIRED_ATTR(search_step, Float)
-  .REQUIRED_ATTR(with_offset, Bool)
-  .ATTR(quant_bits, Int, 8)
-  .OP_END_FACTORY_REG(IFMR)
+    .INPUT(data, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(data_min, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(data_max, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(cumsum, TensorType({DT_INT32}))
+    .OUTPUT(scale, TensorType({DT_FLOAT}))
+    .OUTPUT(offset, TensorType({DT_FLOAT}))
+    .REQUIRED_ATTR(min_percentile, Float)
+    .REQUIRED_ATTR(max_percentile, Float)
+    .REQUIRED_ATTR(search_range, ListFloat)
+    .REQUIRED_ATTR(search_step, Float)
+    .REQUIRED_ATTR(with_offset, Bool)
+    .ATTR(quant_bits, Int, 8)
+    .OP_END_FACTORY_REG(IFMR)
 } // namespace ge
 
-#endif // OPS_BUILT_IN_OP_PROTO_INC_IFMR_H_
+#endif // IFMR_PROTO_H

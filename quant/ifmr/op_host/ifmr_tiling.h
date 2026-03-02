@@ -84,4 +84,4 @@ namespace optiling {
     };
 
 }  // namespace optiling
-#endif  // IFMR_TILING_BASE_H
+#endif  // IFMR_TILING_H
