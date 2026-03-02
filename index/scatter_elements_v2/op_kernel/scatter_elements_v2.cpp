@@ -16,7 +16,7 @@
 #include "scatter_elements_v2_310p.h"
 #else
 #include "scatter_elements_v2.h"
-#include "./scatter_elements_v2_low_memory/execute_scatter.h"
+#include "scatter_elements_v2_low_memory/execute_scatter.h"
 #endif
 
 extern "C" __global__ __aicore__ void scatter_elements_v2(
