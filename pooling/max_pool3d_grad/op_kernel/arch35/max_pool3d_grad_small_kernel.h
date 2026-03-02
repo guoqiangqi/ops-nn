@@ -82,10 +82,6 @@ public:
     TPipe& pipe_;
     const Pool3DGradNCDHWTilingData& tilingData_;
     TQue<QuePosition::VECIN, BUFFER_NUM> gradQue_;
-<<<<<<< HEAD
-    TBuf<QuePosition::VECCALC> argmaxQue_;
-=======
->>>>>>> d2e3e17d4 (commit)
     TQue<QuePosition::VECOUT, BUFFER_NUM> outputQue_;
     TBuf<QuePosition::VECCALC> helpBuf_;
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
@@ -403,7 +399,6 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     hAxisArgmaxOffset_ = hArgmaxActualStart * wArgmax_;
     wAxisArgmaxOffset_ = wArgmaxActualStart;
     
-    //forward
     int64_t gradDOuter = dArgmax_ / dArgmaxActual_;
     int64_t gradHOuter = hArgmax_ / hArgmaxActual_;
     int64_t gradWOuter = wArgmax_ / wArgmaxActual_;   
@@ -496,7 +491,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(TYPE_ORIG_X)), 
         static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
 
-    DataCopyPad(gradLocal, gradGm_[argmaxGmOffset], copyOutParamT1, paramsT1);      //输入梯度
+    DataCopyPad(gradLocal, gradGm_[argmaxGmOffset], copyOutParamT1, paramsT1);
 
     LoopModeParams loopModeParamsT2;
     int64_t wInputActualAlignedNoPadTmp;
