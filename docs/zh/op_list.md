@@ -356,23 +356,23 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/prelu_grad_reduce/README.md">prelu_grad_reduce</a></td>
-    <td>✗</td>
+    <td><a href="../../activation/p_relu_grad_reduce/README.md">p_relu_grad_reduce</a></td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对应PRelu的的反向传播梯度实现的vector计算部分。</td>
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/prelu_grad_update/README.md">prelu_grad_update</a></td>
-    <td>✗</td>
+    <td><a href="../../activation/p_relu_grad_update/README.md">p_relu_grad_update</a></td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对应PRelu的的反向传播梯度实现的reduce计算部分。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -2453,6 +2453,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。AddRmsNorm算子将RmsNorm前的Add算子融合起来，减少搬入搬出操作。InplaceAddRmsNorm是一种结合了原位加法和RMS归一化的操作。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
+    <td><a href="../../norm/instance_norm/README.md">instance_norm</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>用于执行Instance Normalization（实例归一化）操作。相比BatchNorm算子，InstanceNorm在每个样本的实例上进行归一化，而不是在整个批次上进行归一化，这使得该函数更适合处理图像等数据。</td>
   </tr>
   <tr>
     <td>norm</td>

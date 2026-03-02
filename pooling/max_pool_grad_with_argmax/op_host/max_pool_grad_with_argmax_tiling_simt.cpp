@@ -16,7 +16,7 @@
 #include <cctype>
 #include <algorithm>
 
-#include "tiling_base/tiling_util.h"
+#include "op_host/tiling_util.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "max_pool_grad_with_argmax_tiling_simt.h"  
 using namespace AscendC;
@@ -62,7 +62,7 @@ uint64_t MaxPoolGradWithArgmaxTilingSIMT::GetTilingKey() const
 ge::graphStatus MaxPoolGradWithArgmaxTilingSIMT::DoOpTiling()
 {   
     OP_LOGD("MaxPoolGradWithArgmax", "MaxPoolGradWithArgmaxTilingSIMT::DoOpTiling()");
-    return SimtBase->DoOpTiling(context_, GetTilingKey());
+    return SimtBase->DoOpTiling(context_);
 }
 
 ge::graphStatus MaxPoolGradWithArgmaxTilingSIMT::PostTiling()
