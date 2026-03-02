@@ -177,8 +177,7 @@ bool Conv3DDXV2InnerProductTiling::CheckC04Enable()
         runInfo_.yFormat != ge::FORMAT_NCDHW || tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK ||
         static_cast<int32_t>(dtypeByteL0b_) != ge::GetSizeByDataType(ge::DT_BF16) ||
         static_cast<uint32_t>(runInfo_.dedy_cout) > C04_COUT_SIZE ||
-        (runInfo_.kernel_h == 1 && runInfo_.kernel_w == 1) || runInfo_.stride_h != 1 ||
-        runInfo_.stride_w != 1 || runInfo_.dilation_h != 1 || runInfo_.dilation_w != 1 ||
+        (runInfo_.kernel_h == 1 && runInfo_.kernel_w == 1) || runInfo_.dilation_h != 1 || runInfo_.dilation_w != 1 ||
         (runInfo_.dedy_h == 1 && runInfo_.dedy_w == 1) || groupConvMode_ == TILING_GROUP_MODE_ENLARGE) { // 先不让 ASKJ_float16_net_ID_0001 走进来
         return false;
     }
@@ -190,6 +189,10 @@ bool Conv3DDXV2InnerProductTiling::CheckC04Enable()
                               static_cast<int64_t>(runInfo_.kernel_h) * runInfo_.kernel_w * C04_COUT_SIZE,
                               static_cast<int64_t>(blockSize_)) *
                           BLOCK_CUBE * dtypeByteL0b_;
+    OP_LOGD(opName_, "YJN---DEBUG---c04HalfUbSize:%ld:",c04HalfUbSize);
+    OP_LOGD(opName_, "YJN---DEBUG---c04HalfUbSize:%ld:",minNdUbSize);
+    OP_LOGD(opName_, "YJN---DEBUG---c04HalfUbSize:%ld:",minNzUbSize);
+
     if (minNdUbSize > c04HalfUbSize || minNzUbSize > c04HalfUbSize) {
         return false;
     }
