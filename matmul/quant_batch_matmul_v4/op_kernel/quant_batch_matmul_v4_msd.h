@@ -228,7 +228,7 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::VectorCompute() {
     WaitFlag<HardEvent::MTE3_V>(EVENT_ID1);
 }
 
-template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool bTrans, bool weightNz = false>
+template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool bTrans = false, bool weightNz = false>
 class QuantBatchMatmulV4Msd
 {
 public:
