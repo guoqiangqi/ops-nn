@@ -25,8 +25,8 @@ using AscendC::Te::DEFAULT_DATA_COPY_TRAIT;
 using AscendC::Te::FRACTAL_FIXED;
 using AscendC::Te::GetCacheModeFromTensor;
 using AscendC::Te::GetEleFromLayout;
-using AscendC::Te::IsDNFormat;
-using AscendC::Te::IsNDFormat;
+using AscendC::Te::IsScaleANDFormat;
+using AscendC::Te::IsScaleBNDFormat;
 using AscendC::Te::IsZZFormat;
 using AscendC::Te::ZeroCoord2DType;
 
@@ -38,18 +38,18 @@ struct CopyScaleGM2L1 {
     {
         // Copy<Tp, traits, T, U>(dst, src, ZeroCoord2DType{});
         if constexpr (IsZZFormat<T>::value) {
-            if constexpr (IsNDFormat<U>::value) {
+            if constexpr (IsScaleANDFormat<U>::value) {
                 CopyScaleADn2nz<Tp, traits, T, U>(dst, src);
             } else {
                 CopyScaleANd2nz<Tp, traits, T, U>(dst, src);  // TODO: 未调
             }
         } else {
-            // TODO: IsNDFormat实现对scaleBND的判断有问题，暂时先去掉
-            // if constexpr (IsNDFormat<U>::value) {
-                CopyScaleBNd2nz<Tp, traits, T, U>(dst, src);  // TODO: layout错误，需重调
-            // } else {
-            //     CopyScaleBDn2nz<Tp, traits, T, U>(dst, src);  // TODO: 未调
-            // }
+            // TODO: IsScaleBNDFormat实现对scaleBND的判断有问题，暂时先去掉
+            if constexpr (IsScaleBNDFormat<U>::value) {
+                CopyScaleBNd2nz<Tp, traits, T, U>(dst, src);
+            } else {
+                CopyScaleBDn2nz<Tp, traits, T, U>(dst, src);  // TODO: 未调
+            }
         }
     }
 
@@ -204,12 +204,12 @@ struct CopyScaleGM2L1 {
 
         uint16_t ndNum = 1;
         uint16_t nValue =
-            GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::ROW, 1>(srcLayout);
-        uint32_t dValue = GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::COLUMN, 0>(srcLayout);
+            GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::COLUMN, 1>(srcLayout);
+        uint32_t dValue = GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::ROW, 0>(srcLayout);
         uint64_t srcNdMatrixStride = 0;
 
         auto srcRowStride =
-            GetEleFromLayout<decltype(srcLayout), AttrInfo::STRIDE, AttrInfo::ROW, 1>(srcLayout) / sizeof(half);
+            GetEleFromLayout<decltype(srcLayout), AttrInfo::STRIDE, AttrInfo::COLUMN, 1>(srcLayout) / sizeof(half);
         uint64_t srcDValue = srcRowStride;
         uint16_t dstNzC0Stride =
             GetEleFromLayout<decltype(dstLayout), AttrInfo::STRIDE, AttrInfo::COLUMN, 1>(dstLayout) / C0_SIZE;

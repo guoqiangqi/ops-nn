@@ -776,10 +776,17 @@ public:
                 // auto gmScaleB = gmBlockScaleB(
                 //     AscendC::Te::MakeCoord(iter0 * kL1_ / 32, 0),
                 //     AscendC::Te::MakeShape(Cmct::Gemm::CeilDiv(curScaleKL1, 32), tileL1L0Param.curN));
+                // auto gmScaleB = gmBlockScaleB(
+                //     AscendC::Te::MakeCoord(AscendC::Te::MakeCoord(0, iter0 * kL1_ / 64), AscendC::Te::MakeCoord(0, 0)),
+                //     AscendC::Te::MakeShape(
+                //         AscendC::Te::MakeShape(1, curScaleKL1 / 64), AscendC::Te::MakeShape(tileL1L0Param.curN, 2)));
+                // TODO: 不转置时原始shape((n, 1), (2, k/64))，有点反直觉
                 auto gmScaleB = gmBlockScaleB(
-                    AscendC::Te::MakeCoord(AscendC::Te::MakeCoord(0, iter0 * kL1_ / 64), AscendC::Te::MakeCoord(0, 0)),
+                    AscendC::Te::MakeCoord(AscendC::Te::MakeCoord(0, 0), AscendC::Te::MakeCoord(0, iter0 * kL1_ / 64)),
                     AscendC::Te::MakeShape(
-                        AscendC::Te::MakeShape(1, curScaleKL1 / 64), AscendC::Te::MakeShape(tileL1L0Param.curN, 2)));
+                        AscendC::Te::MakeShape(tileL1L0Param.curN, 1),
+                        AscendC::Te::MakeShape(AscendC::Std::Int<2>{}, curScaleKL1 / 64)));
+
                 if constexpr (execCopyScaleBL1) {
                     if constexpr (replaceScaleBL1) {
                         copyScaleGM2L1.Call(tensorScaleBL1, gmScaleB);
