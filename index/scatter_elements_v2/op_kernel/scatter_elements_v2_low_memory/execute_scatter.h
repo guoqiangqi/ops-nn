@@ -51,7 +51,7 @@ class ExecuteScatter {
 public:
     __aicore__ inline ExecuteScatter() {}
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR updates,
-                                const ScatterElementsDebugTilingData* tilingData, TPipe* tPipe, GM_ADDR workspace) {
+                                const ScatterElementsV2TilingData* tilingData, TPipe* tPipe, GM_ADDR workspace) {
         this->xGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
         this->updatesGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(updates));
         this->indicesGm.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(indices));
