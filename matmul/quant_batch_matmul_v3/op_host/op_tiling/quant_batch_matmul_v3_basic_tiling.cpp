@@ -1326,11 +1326,11 @@ void QuantBatchMatmulV3BasicTiling::SetMatmulTilingFromBasicTiling()
     tilingData_.matmulTiling.baseM = basicTiling_.baseM;
     tilingData_.matmulTiling.baseN = basicTiling_.baseN;
     tilingData_.matmulTiling.baseK = basicTiling_.baseK;
-    tilingData_.matmulTiling.depthA1 = basicTiling_.depthA1;
+    tilingData_.matmulTiling.depthA1 = basicTiling_.depthA1 / 2;
     tilingData_.matmulTiling.depthB1 = basicTiling_.depthB1;
     tilingData_.matmulTiling.stepM = basicTiling_.stepM;
     tilingData_.matmulTiling.stepN = basicTiling_.stepN;
-    tilingData_.matmulTiling.stepKa = basicTiling_.stepKa;
+    tilingData_.matmulTiling.stepKa = basicTiling_.stepKa / 2;
     tilingData_.matmulTiling.stepKb = basicTiling_.stepKb;
     tilingData_.matmulTiling.iterateOrder = basicTiling_.iterateOrder;
     tilingData_.matmulTiling.dbL0C = basicTiling_.dbL0c;  // 1: off, 2:on
