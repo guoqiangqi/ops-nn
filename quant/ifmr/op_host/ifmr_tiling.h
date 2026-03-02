@@ -79,7 +79,6 @@ namespace optiling {
         void SetIfmrTiling(void);
         void PostTiling(void);
 
-        IfmrTilingData tilingData_;
         IfmrAttrs attrs_;
     };
 
