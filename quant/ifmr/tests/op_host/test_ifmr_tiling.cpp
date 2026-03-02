@@ -24,6 +24,7 @@
 #include "test_cube_util.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
+#include "quant/ifmr/op_kernel/ifmr_tiling_data.h"
 
 struct IFMRCompileInfo {
     int32_t dataNum;
@@ -46,19 +47,7 @@ struct IFMRAttrs {
     std::vector<float> searchRange;
     float searchStep;
     bool withOffset;
-    int64_t quantBits;
-};
- 
-struct IfmrTilingData {
-    float minPercentile;
-    float maxPercentile;
-    float searchRange1;
-    float searchRange2;
-    float searchStep;
-    bool withOffset;
-    int quantBits;
-    int dataLength;
-    int cumsumLength;
+    uint32_t quantBits;
 };
  
 ge::graphStatus IFMRTestCase(vector<vector<int64_t>> input_shapes, vector<vector<int64_t>> output_shapes,
@@ -122,7 +111,6 @@ ge::graphStatus IFMRTestCase(vector<vector<int64_t>> input_shapes, vector<vector
                       .Inputs({const_cast<char *>(compile_info_string.c_str()), reinterpret_cast<void *>(&platformInfo)})
                       .Outputs({&compileInfo})
                       .Build();
-    std::cout << "IFMRTestCase3" << std::endl;
     if (kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init() == false) {
         std::cout << "kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init() is nullptr" << std::endl;
         return ge::GRAPH_FAILED;
@@ -156,23 +144,19 @@ ge::graphStatus IFMRTestCase(vector<vector<int64_t>> input_shapes, vector<vector
                               .TilingData(tilingDataPtr.get())
                               .Workspace(wsSize)
                               .Build();
-    std::cout << "IFMRTestCase5" << std::endl;
     gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
     if (tilingContext->GetPlatformInfo() == nullptr) {
         std::cout << "tilingContext->GetPlatformInfo() is nullptr" << std::endl;
         return ge::GRAPH_FAILED;
     }
-    std::cout << "IFMRTestCase51" << std::endl;
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    std::cout << "IFMRTestCase6" << std::endl;
     auto ret = tilingFunc(tilingContext);
-    auto buf = (IfmrTilingData*)tilingContext->GetRawTilingData()->GetData();
+    auto buf = (IfmrTilingData*)tilingContext->GetTilingData<IfmrTilingData>();
     tilingParam = *buf;
-    std::cout << "IFMRTestCase7" << std::endl;
     return ret;
 }
  
@@ -195,10 +179,10 @@ TEST_F(IFMRTilingTest, run_IFMR_case_0) {
     
     EXPECT_EQ(attrs.minPercentile, tilingdata.minPercentile);
     EXPECT_EQ(attrs.maxPercentile, tilingdata.maxPercentile);
-    EXPECT_EQ(attrs.searchRange[0], tilingdata.searchRange1);
-    EXPECT_EQ(attrs.searchRange[1], tilingdata.searchRange2);
+    EXPECT_EQ(attrs.searchRange[0], tilingdata.searchRange[0]);
+    EXPECT_EQ(attrs.searchRange[1], tilingdata.searchRange[1]);
     EXPECT_EQ(attrs.searchStep, tilingdata.searchStep);
-    EXPECT_EQ(attrs.withOffset, tilingdata.withOffset);
+    EXPECT_EQ((uint32_t)attrs.withOffset, tilingdata.withOffset);
     EXPECT_EQ(attrs.quantBits, tilingdata.quantBits);
 }
  
@@ -221,10 +205,10 @@ TEST_F(IFMRTilingTest, run_IFMR_case_1) {
     
     EXPECT_EQ(attrs.minPercentile, tilingdata.minPercentile);
     EXPECT_EQ(attrs.maxPercentile, tilingdata.maxPercentile);
-    EXPECT_EQ(attrs.searchRange[0], tilingdata.searchRange1);
-    EXPECT_EQ(attrs.searchRange[1], tilingdata.searchRange2);
+    EXPECT_EQ(attrs.searchRange[0], tilingdata.searchRange[0]);
+    EXPECT_EQ(attrs.searchRange[1], tilingdata.searchRange[1]);
     EXPECT_EQ(attrs.searchStep, tilingdata.searchStep);
-    EXPECT_EQ(attrs.withOffset, tilingdata.withOffset);
+    EXPECT_EQ((uint32_t)attrs.withOffset, tilingdata.withOffset);
     EXPECT_EQ(attrs.quantBits, tilingdata.quantBits);
 }
  
@@ -247,10 +231,10 @@ TEST_F(IFMRTilingTest, run_IFMR_case_2) {
     
     EXPECT_EQ(attrs.minPercentile, tilingdata.minPercentile);
     EXPECT_EQ(attrs.maxPercentile, tilingdata.maxPercentile);
-    EXPECT_EQ(attrs.searchRange[0], tilingdata.searchRange1);
-    EXPECT_EQ(attrs.searchRange[1], tilingdata.searchRange2);
+    EXPECT_EQ(attrs.searchRange[0], tilingdata.searchRange[0]);
+    EXPECT_EQ(attrs.searchRange[1], tilingdata.searchRange[1]);
     EXPECT_EQ(attrs.searchStep, tilingdata.searchStep);
-    EXPECT_EQ(attrs.withOffset, tilingdata.withOffset);
+    EXPECT_EQ((uint32_t)attrs.withOffset, tilingdata.withOffset);
     EXPECT_EQ(attrs.quantBits, tilingdata.quantBits);
 }
  
@@ -273,10 +257,10 @@ TEST_F(IFMRTilingTest, run_IFMR_case_3) {
     
     EXPECT_EQ(attrs.minPercentile, tilingdata.minPercentile);
     EXPECT_EQ(attrs.maxPercentile, tilingdata.maxPercentile);
-    EXPECT_EQ(attrs.searchRange[0], tilingdata.searchRange1);
-    EXPECT_EQ(attrs.searchRange[1], tilingdata.searchRange2);
+    EXPECT_EQ(attrs.searchRange[0], tilingdata.searchRange[0]);
+    EXPECT_EQ(attrs.searchRange[1], tilingdata.searchRange[1]);
     EXPECT_EQ(attrs.searchStep, tilingdata.searchStep);
-    EXPECT_EQ(attrs.withOffset, tilingdata.withOffset);
+    EXPECT_EQ((uint32_t)attrs.withOffset, tilingdata.withOffset);
     EXPECT_EQ(attrs.quantBits, tilingdata.quantBits);
 }
  
