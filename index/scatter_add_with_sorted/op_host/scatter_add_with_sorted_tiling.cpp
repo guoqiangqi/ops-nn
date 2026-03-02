@@ -19,7 +19,7 @@
 #include "platform/platform_info.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "scatter_add_with_sorted_tiling.h"
-#include "tiling_base/tiling_util.h"
+#include "op_host/tiling_util.h"
 #include "index/scatter_add_with_sorted/op_host/scatter_add_with_sorted_tiling_base.h"
 
 using namespace std;
