@@ -61,7 +61,7 @@ bool MaxPool3DGradWithArgmaxTilingBaseV35::CheckInputShape()
     const char* data_format = attrs->GetAttrPointer<char>(DATA_FORMAT_ATTR_INDEX);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, data_format);
     std::string data_formatStr = data_format;
-    context_->SetNeedAtomic(true);
+    
     // data_format should be NCDHW or NDHWC
     OP_CHECK_IF(!(data_formatStr == "NCDHW" || data_formatStr == "NDHWC"),
                 OP_LOGE(context_->GetNodeName(), "ATTR data_format is %s ,expect [NDHWC] or [NCDHW].", data_format),
