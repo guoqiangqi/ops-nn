@@ -391,7 +391,7 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
             }
         } else if constexpr (bTrans == false) {
             if constexpr (weightNz == true) {
-                x2Offset = nIdx * baseN_ * ops::Aligned(kSize_, static_assert<uint32_t>(16));
+                x2Offset = nIdx * baseN_ * ops::Aligned(kSize_, uint32_t(16));
             } else if constexpr (weightNz == false) {
                 x2Offset = nIdx * baseN_;
             }
