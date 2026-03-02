@@ -681,8 +681,8 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/leaky_relu/examples/
         - ops/ops-nn/activation/leaky_relu_grad/tests/
         - ops/ops-nn/activation/leaky_relu_grad/examples/
-        - ops/ops-nn/activation/logsigmoid/tests/
-        - ops/ops-nn/activation/logsigmoid/examples/
+        - ops/ops-nn/activation/log_sigmoid/tests/
+        - ops/ops-nn/activation/log_sigmoid/examples/
         - ops/ops-nn/activation/logsigmoid_grad/tests/
         - ops/ops-nn/activation/logsigmoid_grad/examples/
         - ops/ops-nn/activation/logsoftmax_grad/tests/
