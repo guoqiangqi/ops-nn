@@ -45,6 +45,7 @@ protected:
     uint64_t GetTilingKey() const override;
     void SetTilingData();
     void DumpTilingInfo() override;
+    ge::graphStatus PostTiling() override;
     int64_t coreNum_ = 0;
 };
 

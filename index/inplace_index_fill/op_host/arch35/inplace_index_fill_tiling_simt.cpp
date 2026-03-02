@@ -48,6 +48,7 @@ ge::graphStatus InplaceIndexFillTilingSimt::DoOpTiling()
         tilingData_->p = inputData.P;
         tilingData_->n = inputData.N;
         tilingData_->q = inputData.Q;
+        tilingData_->usedCoreNum = 1;   // 空tensor场景核数1
         return ge::GRAPH_SUCCESS;
     }
 
@@ -106,6 +107,14 @@ void InplaceIndexFillTilingSimt::DumpTilingInfo()
     info << "tailBlockData: " << tilingData_->tailBlockData << std::endl;
     info << "threadNum: " << tilingData_->threadNum << std::endl;
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
+}
+
+ge::graphStatus InplaceIndexFillTilingSimt::PostTiling()
+{
+    // 设置blockDim，即参与计算的Vector核数
+    int64_t usedCoreNum = tilingData_->usedCoreNum;
+    context_->SetBlockDim(usedCoreNum);
+    return ge::GRAPH_SUCCESS;
 }
 
 REGISTER_OPS_TILING_TEMPLATE(InplaceIndexFill, InplaceIndexFillTilingSimt, 10);
