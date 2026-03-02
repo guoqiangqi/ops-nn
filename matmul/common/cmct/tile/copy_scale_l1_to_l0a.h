@@ -21,8 +21,8 @@ struct CopyL12L0MxScaleA3510 {
         // Zz -> Zz
         uint16_t mStartPosition = Cmct::Gemm::CeilDiv(AscendC::Std::get<0>(coord), MATMUL_MNK_ALIGN);
         uint16_t kStartPosition = Cmct::Gemm::CeilDiv(AscendC::Std::get<1>(coord), MXFP_DIVISOR_SIZE);
-        auto mStep = AscendC::Std::get<1>(Std::get<0>(dst.Layout().Shape()));
-        auto kStep = AscendC::Std::get<1>(Std::get<1>(dst.Layout().Shape()));
+        auto mStep = AscendC::Std::get<1>(AscendC::Std::get<0>(dst.Layout().Shape()));
+        auto kStep = AscendC::Std::get<1>(AscendC::Std::get<1>(dst.Layout().Shape()));
         auto srcStride = AscendC::Std::get<1>(AscendC::Std::get<1>(src.Layout().Shape()));
         auto dstStride = kStep;
         uint64_t mxDstAddr = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(dst.Data().Get())) / 16;

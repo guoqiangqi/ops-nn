@@ -205,7 +205,7 @@ public:
         mmadParams.n = tileL1L0Param.curN;
         uint64_t l0cOffset = (l0cPingPong_ & 1) * HALF_L0C_SIZE;
         auto layoutL0C = AscendC::Te::MakeL0CLayout(tileL1L0Param.curM, tileL1L0Param.curN);
-        auto tensorL0C = AscendC::Te::MakeTensor(MakeL0CmemPtr((__cc__ float *)(l0cOffset * sizeof(float))), layoutL0C);
+        auto tensorL0C = AscendC::Te::MakeTensor(MakeL0CmemPtr((__cc__ float *)l0cOffset), layoutL0C);
         for (uint64_t iter0 = 0; iter0 < kL1Iter_; ++iter0) {
             uint64_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
             uint64_t scaleL1BufId = scaleLoopCnt_ & 1;
@@ -218,8 +218,8 @@ public:
             // A, B GM->L1
             auto layoutAL1 = AscendC::Te::MakeNzLayout<AType>(tileL1L0Param.curM, tileL1L0Param.curGmAKL1);
             auto layoutBL1 = AscendC::Te::MakeNzLayout<BType>(tileL1L0Param.curGmBKL1, tileL1L0Param.curN);
-            auto tensorAL1 = AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr((__cbuf__ AType *)(l1BufferAOffset_[l1BufId] * sizeof(AType))), layoutAL1);
-            auto tensorBL1 = AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr((__cbuf__ BType *)(l1BufferBOffset_[l1BufId] * sizeof(BType))), layoutBL1);
+            auto tensorAL1 = AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr((__cbuf__ AType *)l1BufferAOffset_[l1BufId]), layoutAL1);
+            auto tensorBL1 = AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr((__cbuf__ BType *)l1BufferBOffset_[l1BufId]), layoutBL1);
             //两种方式：1、先slice再copy；2、不slice，copy时传入coord
             auto gmBlockA = gmA(
                 AscendC::Te::MakeCoord(0, iter0 * kL1_),
@@ -292,8 +292,8 @@ public:
                 // A, B L1->L0
                 auto layoutAL0 = AscendC::Te::MakeNzLayout<AType>(tileL1L0Param.curM, tileL1L0Param.curKL0);
                 auto layoutBL0 = AscendC::Te::MakeZnLayout<BType>(tileL1L0Param.curKL0, tileL1L0Param.curN);
-                auto tensorAL0 = AscendC::Te::MakeTensor(AscendC::Te::MakeL0AmemPtr((__ca__ AType *)(l0Offset * sizeof(AType))), layoutAL0);
-                auto tensorBL0 = AscendC::Te::MakeTensor(AscendC::Te::MakeL0BmemPtr((__cb__ BType *)(l0Offset * sizeof(BType))), layoutBL0);
+                auto tensorAL0 = AscendC::Te::MakeTensor(AscendC::Te::MakeL0AmemPtr((__ca__ AType *)l0Offset), layoutAL0);
+                auto tensorBL0 = AscendC::Te::MakeTensor(AscendC::Te::MakeL0BmemPtr((__cb__ BType *)l0Offset), layoutBL0);
                 auto tensorBlockAL1 = tensorAL1(
                     AscendC::Te::MakeCoord(0, iter1 * baseK_),
                     AscendC::Te::MakeShape(tileL1L0Param.curM, tileL1L0Param.curKL0));
@@ -307,12 +307,22 @@ public:
 
                 // scaleA, scaleB L1->L0
                 // TODO
+                uint64_t offsetScaleL1 = BLOCK_CUBE * (iter0 % (scaleKL1_ / kL1_)) * (kL1_ / MXFP_GROUP_SIZE);
                 auto layoutScaleAL0 = AscendC::Te::MakeZzLayout<fp8_e8m0_t>(tileL1L0Param.curM, Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, MXFP_DIVISOR_SIZE) * 2);
+                auto tensorScaleAL0 = AscendC::Te::MakeTensor(MakeL0AmemPtr((__ca__ fp8_e8m0_t *)(l0Offset)), layoutScaleAL0);
+                auto layoutScaleAL1 = AscendC::Te::MakeZzLayout<fp8_e8m0_t>(tileL1L0Param.curM, Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * 2);
+                auto tensorScaleAL1 = AscendC::Te::MakeTensor(MakeL0AmemPtr((__cbuf__ fp8_e8m0_t *)(l1BufferScaleAOffset_[scaleL1BufId] + offsetScaleL1)), layoutScaleAL1);
+                AscendC::Te::Copy(
+                    AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<Cmct::Gemm::Tile::CopyL12L0MxScaleA3510>>{}, 
+                    tensorScaleAL0, tensorScaleAL1, AscendC::Te::MakeCoord(0, iter1 * baseK_));
+                
                 auto layoutScaleBL0 = AscendC::Te::MakeNnLayout<fp8_e8m0_t>(Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, MXFP_DIVISOR_SIZE) * 2, tileL1L0Param.curN);
-                auto tensorScaleAL0 = AscendC::Te::MakeTensor(MakeL0AmemPtr((__ca__ fp8_e8m0_t *)(l0Offset * sizeof(fp8_e8m0_t))), layoutScaleAL0);
-                auto tensorScaleBL0 = AscendC::Te::MakeTensor(MakeL0BmemPtr((__cb__ fp8_e8m0_t *)(l0Offset * sizeof(fp8_e8m0_t))), layoutScaleBL0);
-                AscendC::Te::Copy(AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<Cmct::Gemm::Tile::CopyL12L0MxScaleA3510, AscendC::Te::LoadDataTraitDefault>>{}, tensorScaleAL0, tensorScaleAL1, AscendC::Te::MakeCoord(0, iter1 * baseK_));
-                AscendC::Te::Copy(AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<Cmct::Gemm::Tile::CopyL12L0MxScaleB3510, AscendC::Te::LoadDataTraitDefault>>{}, tensorScaleBL0, tensorScaleBL1, AscendC::Te::MakeCoord(baseK_ * iter1, 0));
+                auto tensorScaleBL0 = AscendC::Te::MakeTensor(MakeL0BmemPtr((__cb__ fp8_e8m0_t *)(l0Offset)), layoutScaleBL0);
+                auto layoutScaleBL1 = AscendC::Te::MakeNnLayout<fp8_e8m0_t>(Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * 2, tileL1L0Param.curN);
+                auto tensorScaleBL1 = AscendC::Te::MakeTensor(MakeL0BmemPtr((__cbuf__ fp8_e8m0_t *)(l1BufferScaleBOffset_[scaleL1BufId] + offsetScaleL1)), layoutScaleBL1);
+                AscendC::Te::Copy(
+                    AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<Cmct::Gemm::Tile::CopyL12L0MxScaleB3510>>{}, 
+                    tensorScaleBL0, tensorScaleBL1, AscendC::Te::MakeCoord(iter1 * baseK_, 0));
 
                 // TODO
                 // bias L1->L0
@@ -327,8 +337,8 @@ public:
                 // mmad_mx
                 mmadParams.k = Cmct::Gemm::CeilAlign(tileL1L0Param.curKL0, MXFP_DIVISOR_SIZE);
                 mmadParams.unitFlag =
-                    (l1Iter + 1 == kL1Iter_ && iter1 + 1 == kL0Iter) ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION;
-                mmadParams.cmatrixInitVal = (l1Iter == 0 && iter1 == 0 && !isBias_);
+                    (iter0 + 1 == kL1Iter_ && iter1 + 1 == kL0Iter) ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION;
+                mmadParams.cmatrixInitVal = (iter0 == 0 && iter1 == 0 && !isBias_);
                 AscendC::Te::Mad(
  	                 AscendC::Te::MmadAtom<AscendC::Te::MmadTraits<Tile::MmadMx>>{}.with(
  	                     mmadParams.m, mmadParams.k, mmadParams.n, mmadParams.unitFlag, false, mmadParams.cmatrixInitVal),
