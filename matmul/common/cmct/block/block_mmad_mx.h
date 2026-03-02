@@ -696,9 +696,9 @@ public:
         }
     }
 
-    template<typename TensorA, typename TensorB, typename TensorScale>
+    template<typename TensorA, typename TensorB, typename TensorScaleA, typename TensorScaleB>
     __aicore__ inline void operator()(const TensorA& gmBlockA, const TensorB& gmBlockB,
-                                      const TensorScale& gmBlockScaleA,
+                                      const TensorScaleA& gmBlockScaleA, const TensorScaleB& gmBlockScaleB,
                                       AscendC::GlobalTensor<AType> aGlobal,
                                       AscendC::GlobalTensor<BType> bGlobal,
                                       AscendC::GlobalTensor<fp8_e8m0_t> scaleAGlobal,
@@ -707,6 +707,17 @@ public:
                                       AscendC::GlobalTensor<CType> cGlobal,
                                       BlockShape singleShape)
     {
+        // TODO: debug switch
+        constexpr bool execModel = false;
+        constexpr bool execCopyAL1 = true;
+        constexpr bool execCopyBL1 = true;
+        constexpr bool execCopyScaleAL1 = true;
+        constexpr bool execCopyScaleBL1 = true;
+
+        constexpr bool replaceAL1 = true;
+        constexpr bool replaceBL1 = true;
+        constexpr bool replaceScaleAL1 = true;
+        constexpr bool replaceScaleBL1 = true;
         TileL1L0Param tileL1L0Param;
         tileL1L0Param.curM = Get<IDX_M_TILEIDX>(singleShape);
         tileL1L0Param.curN = Get<IDX_N_TILEIDX>(singleShape);
@@ -734,51 +745,91 @@ public:
                     curScaleKL1 = k_ - kL1Offset;
                 }
 
-                auto layoutScaleAL1 = AscendC::Te::MakeNZLayout<half>(
-                    tileL1L0Param.curM, Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE));
+                auto copyScaleGM2L1 =
+                    AscendC::Te::MakeCopy(Cmct::Gemm::Tile::CopyScaleGM2L1{}, AscendC::Te::DataCopyTraitDefault{});
+                // L1上的K需要填完整的K（scaleKL1_），不能是尾块，GM上的填实际大小（可能是尾块）
+                auto layoutScaleAL1 = AscendC::Te::MakeZzLayout<fp8_e8m0_t>(
+                    tileL1L0Param.curM, Cmct::Gemm::CeilDiv(scaleKL1_, 32));
                 auto tensorScaleAL1 = AscendC::Te::MakeTensor(
-                    AscendC::Te::MakeL1memPtr((__cbuf__ half*)l1BufferScaleAOffset_[scaleL1BufId]),
+                    AscendC::Te::MakeL1memPtr((__cbuf__ fp8_e8m0_t*)l1BufferScaleAOffset_[scaleL1BufId]),
                     layoutScaleAL1);
                 auto gmScaleA = gmBlockScaleA(
-                    AscendC::Te::MakeCoord(0, iter0 * kL1_ / MXFP_DIVISOR_SIZE),
-                    AscendC::Te::MakeShape(tileL1L0Param.curM, Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE)));
-                auto copyScaleGM2L1 = AscendC::Te::MakeCopy(Cmct::Gemm::Tile::CopyScaleGM2L1{}, AscendC::Te::DataCopyTraitDefault{});
-                copyScaleGM2L1.Call(tensorScaleAL1, gmScaleA);
+                    AscendC::Te::MakeCoord(0, iter0 * kL1_ / 32),
+                    AscendC::Te::MakeShape(tileL1L0Param.curM, Cmct::Gemm::CeilDiv(curScaleKL1, 32)));
 
-                //CopyInScaleA(scaleAGlobal, scaleAL1Local_[l1BufferScaleAOffset_[scaleL1BufId]], tileL1L0Param.curM,
-                //            scaleKL1_, kL1Offset);
-                CopyInScaleB(scaleBGlobal, scaleBL1Local_[l1BufferScaleBOffset_[scaleL1BufId]], tileL1L0Param.curN,
+                if constexpr (execCopyScaleAL1) {
+                    if constexpr (replaceScaleAL1) {
+                        copyScaleGM2L1.Call(tensorScaleAL1, gmScaleA);
+                    }
+                    if constexpr (execModel || !replaceScaleAL1) {
+                        CopyInScaleA(
+                            scaleAGlobal, scaleAL1Local_[l1BufferScaleAOffset_[scaleL1BufId]], tileL1L0Param.curM,
+                            scaleKL1_, kL1Offset);
+                    }
+                }
+
+                auto layoutScaleBL1 = AscendC::Te::MakeNnLayout<fp8_e8m0_t>(
+                    Cmct::Gemm::CeilDiv(scaleKL1_, 32), tileL1L0Param.curN);
+                auto tensorScaleBL1 = AscendC::Te::MakeTensor(
+                    AscendC::Te::MakeL1memPtr((__cbuf__ fp8_e8m0_t*)l1BufferScaleBOffset_[scaleL1BufId]),
+                    layoutScaleBL1);
+                // auto gmScaleB = gmBlockScaleB(
+                //     AscendC::Te::MakeCoord(iter0 * kL1_ / 32, 0),
+                //     AscendC::Te::MakeShape(Cmct::Gemm::CeilDiv(curScaleKL1, 32), tileL1L0Param.curN));
+                auto gmScaleB = gmBlockScaleB(
+                    AscendC::Te::MakeCoord(AscendC::Te::MakeCoord(0, iter0 * kL1_ / 64), AscendC::Te::MakeCoord(0, 0)),
+                    AscendC::Te::MakeShape(
+                        AscendC::Te::MakeShape(1, curScaleKL1 / 64), AscendC::Te::MakeShape(tileL1L0Param.curN, 2)));
+                if constexpr (execCopyScaleBL1) {
+                    if constexpr (replaceScaleBL1) {
+                        copyScaleGM2L1.Call(tensorScaleBL1, gmScaleB);
+                    }
+                    if constexpr (execModel || !replaceScaleBL1) {
+                        CopyInScaleB(
+                            scaleBGlobal, scaleBL1Local_[l1BufferScaleBOffset_[scaleL1BufId]], tileL1L0Param.curN,
                             kL1Offset);
+                    }
+                }
             }
 
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             biasBufId_ = abL1LoopCnt_ & 1;
             UpdateKL1(tileL1L0Param, iter0);
 
-            auto layoutAL1 = AscendC::Te::MakeNZLayout<AType>(tileL1L0Param.curM, tileL1L0Param.curGmAKL1);
+            auto layoutAL1 = AscendC::Te::MakeNzLayout<AType>(tileL1L0Param.curM, tileL1L0Param.curGmAKL1);
             // TODO: sizeof在mxfp4有问题
             auto tensorAL1 = AscendC::Te::MakeTensor(
                 AscendC::Te::MakeL1memPtr((__cbuf__ AType*)(l1BufferAOffset_[l1BufId] * sizeof(AType))), layoutAL1);
             auto gmA = gmBlockA(
                 AscendC::Te::MakeCoord(0, iter0 * kL1_),
                 AscendC::Te::MakeShape(tileL1L0Param.curM, tileL1L0Param.curGmAKL1));
-            copyGM2L1.Call(tensorAL1, gmA);
-
-            //CopyAInL1(aGlobal, tileL1L0Param, offsetA, offsetAl1, iter0);
+            if constexpr (execCopyAL1) {
+                if constexpr (replaceAL1) {
+                    copyGM2L1.Call(tensorAL1, gmA);
+                }
+                if constexpr (execModel || !replaceAL1) {
+                    CopyAInL1(aGlobal, tileL1L0Param, offsetA, offsetAl1, iter0);
+                }
+            }
             if (isBias_ && iter0 == 0) {
                 CopyInBias(biasGlobal, biasL1Local_[l1BufferBiasOffset_[biasBufId_] / sizeof(BiasType)],
                            tileL1L0Param.curN);
             }
 
-            auto layoutBL1 = AscendC::Te::MakeNZLayout<BType>(tileL1L0Param.curGmBKL1, tileL1L0Param.curN);
+            auto layoutBL1 = AscendC::Te::MakeNzLayout<BType>(tileL1L0Param.curGmBKL1, tileL1L0Param.curN);
             auto tensorBL1 = AscendC::Te::MakeTensor(
                 AscendC::Te::MakeL1memPtr((__cbuf__ BType*)(l1BufferBOffset_[l1BufId] * sizeof(BType))), layoutBL1);
             auto gmB = gmBlockB(
                 AscendC::Te::MakeCoord(iter0 * kL1_, 0),
                 AscendC::Te::MakeShape(tileL1L0Param.curGmBKL1, tileL1L0Param.curN));
-            copyGM2L1.Call(tensorBL1, gmB);
-
-            //CopyBInL1(bGlobal, tileL1L0Param, l1BufId, iter0);
+            if constexpr (execCopyBL1) {
+                if constexpr (replaceBL1) {
+                    copyGM2L1.Call(tensorBL1, gmB);
+                }
+                if constexpr (execModel || !replaceBL1) {
+                    CopyBInL1(bGlobal, tileL1L0Param, l1BufId, iter0);
+                }
+            }
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
 

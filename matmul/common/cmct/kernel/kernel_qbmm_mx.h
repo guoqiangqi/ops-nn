@@ -283,19 +283,35 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
         bs.UpdateTailTile(mTailTile, nTailTile);
     }
 
-    // TODO: layout创建封装函数，根据转置属性写分支创建
-    auto layoutA = AscendC::Te::MakeRowMajorLayout<AType>(params.problemShape.m, params.problemShape.k);
+    auto layoutA = AscendC::Te::MakeNDLayout<AType>(params.problemShape.m, params.problemShape.k);
+    auto layoutScaleA = AscendC::Te::MakeScaleANDLayout<fp8_e8m0_t>(
+        params.problemShape.m, Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2);  // TODO: k / 64 * 2
+    // if constexpr(transA) {
+    //     layoutA = AscendC::Te::MakeDNLayout<AType>(params.problemShape.m, params.problemShape.k);
+    //     layoutScaleA = AscendC::Te::MakeScaleADNLayout<fp8_e8m0_t>(
+    //         params.problemShape.m, Cmct::Gemm::CeilDiv(params.problemShape.k, 32));
+    // }
+
     auto gmGlobalA =
         AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr((__gm__ AType*)params.mmadParams.aGmAddr), layoutA);
-    auto layoutB = AscendC::Te::MakeRowMajorLayout<AType>(params.problemShape.k, params.problemShape.n);
+    auto gmGlobalScaleA = AscendC::Te::MakeTensor(
+        AscendC::Te::MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.pertokenScaleGmAddr)),
+        layoutScaleA);
+
+    // TODO: 考虑分支
+    auto layoutB = AscendC::Te::MakeNDLayout<BType>(params.problemShape.k, params.problemShape.n);
+    auto layoutScaleB = AscendC::Te::MakeScaleBNDLayout<fp8_e8m0_t>(
+        Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2, params.problemShape.n);
+    // if constexpr(transB) {
+    //     auto layoutB = AscendC::Te::MakeColumnMajorLayout<BType>(params.problemShape.k, params.problemShape.n);
+    //     auto layoutScaleB = AscendC::Te::MakeScaleBDNLayout<fp8_e8m0_t>(
+    //         Cmct::Gemm::CeilDiv(params.problemShape.k, 32), params.problemShape.n);
+    // }
     auto gmGlobalB =
         AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr((__gm__ BType*)params.mmadParams.bGmAddr), layoutB);
-
-    auto layoutScaleA = AscendC::Te::MakeRowMajorLayout<half>(
-        params.problemShape.m, Cmct::Gemm::CeilDiv(params.problemShape.k, 64));
-    auto gmGlobalScaleA = AscendC::Te::MakeTensor(
-        AscendC::Te::MakeGMmemPtr(reinterpret_cast<__gm__ half*>(params.mmadParams.pertokenScaleGmAddr)),
-        layoutScaleA);
+    auto gmGlobalScaleB = AscendC::Te::MakeTensor(
+        AscendC::Te::MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.scaleGmAddr)),
+        layoutScaleB);
     while (bs.GetTileIdx(blockIdx)) {
         BlockShape singleShape =
             bs.template GetBlockShape<QuantBatchMatmul::QuantMode::MX_PERGROUP_MODE,
@@ -317,12 +333,21 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
         auto gmBlockB = gmGlobalB(
             AscendC::Te::MakeCoord(0, Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN),
             AscendC::Te::MakeShape(params.problemShape.k, Get<MNK_N>(singleShape)));
-        // TODO: scale的三维shape需要在MakeLayout和slice时保持一致性
         auto gmBlockScaleA = gmGlobalScaleA(
             AscendC::Te::MakeCoord(Get<QuantBatchMatmul::IDX_M_TILEIDX>(blockIdx) * params.qbmmParams.baseM, 0),
-            AscendC::Te::MakeShape(Get<MNK_M>(singleShape), Cmct::Gemm::CeilDiv(params.problemShape.k, 64)));
+            AscendC::Te::MakeShape(Get<MNK_M>(singleShape), Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2));
+        // auto gmBlockScaleB = gmGlobalScaleB(
+        //     AscendC::Te::MakeCoord(0, Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN),
+        //     AscendC::Te::MakeShape(Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2, Get<MNK_N>(singleShape)));
+        auto gmBlockScaleB = gmGlobalScaleB(
+            AscendC::Te::MakeCoord(
+                AscendC::Te::MakeCoord(0, 0),
+                AscendC::Te::MakeCoord(Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN, 0)),
+            AscendC::Te::MakeShape(
+                AscendC::Te::MakeShape(1, Cmct::Gemm::CeilDiv(params.problemShape.k, 64)),
+                AscendC::Te::MakeShape(Get<MNK_N>(singleShape), 2)));
         mmadOp_(
-            gmBlockA, gmBlockB, gmBlockScaleA,
+            gmBlockA, gmBlockB, gmBlockScaleA, gmBlockScaleB,
             aGlobal_[Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_)],
             bGlobal_[Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_)],
             x1scaleGlobal_[Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(blockOffset_)],
