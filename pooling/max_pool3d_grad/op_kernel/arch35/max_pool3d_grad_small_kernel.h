@@ -25,18 +25,16 @@ namespace MaxPool3DSmallKernelNameSpace {
 using namespace AscendC;
 using namespace Pool3DGradNameSpace;
 
-// ==== gather
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr int64_t RATIO = 2;
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 class Pool3DGradSmallKernel {
 public:
-// 公共函数
     __aicore__ inline Pool3DGradSmallKernel(TPipe& pipeIn, const Pool3DGradNCDHWTilingData& tilingData)
         : pipe_(pipeIn), tilingData_(tilingData)
     {}
-// ==== gather
+
     __aicore__ inline void Init(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_ADDR y);
     __aicore__ inline void CopyOut();
     __aicore__ inline void CopyIn();
@@ -84,11 +82,16 @@ public:
     TPipe& pipe_;
     const Pool3DGradNCDHWTilingData& tilingData_;
     TQue<QuePosition::VECIN, BUFFER_NUM> gradQue_;
+<<<<<<< HEAD
     TBuf<QuePosition::VECCALC> argmaxQue_;
+=======
+>>>>>>> d2e3e17d4 (commit)
     TQue<QuePosition::VECOUT, BUFFER_NUM> outputQue_;
     TBuf<QuePosition::VECCALC> helpBuf_;
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
     TBuf<TPosition::VECCALC> inputCalcBuff_;
+    TBuf<TPosition::VECCALC> argmaxBuff_;
+
 
     GlobalTensor<TYPE_ORIG_X> gradGm_;
     GlobalTensor<TYPE_ORIG_X> yGm_;
@@ -210,7 +213,7 @@ public:
     int64_t hArgmaxActualStart = 0;
     int64_t hArgmaxActualEnd = 0;
     int64_t wArgmaxActualStart = 0;
-    int64_t wArgmaxActualEnd = 0;
+    int64_t wArgmaxActualEnd = 0;   
 
     bool IS_PAD = false;
 
@@ -251,7 +254,6 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::Compute()
 {
-// gather
     LocalTensor<TYPE_ORIG_X> inputLocal = inputQue_.DeQue<TYPE_ORIG_X>();
     LocalTensor<TYPE_ORIG_X> caclBuffLocal;
     __local_mem__ TYPE_ORIG_X* inputBuffAddr;
@@ -263,14 +265,11 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         DupAndCopyToCalcBuffer(inputBuffAddr, inputQueAddr);
         computeAddr = inputBuffAddr;
     }
-// scatter 
     uint32_t calCount = outputBufferSize_ / sizeof(computeType);
     LocalTensor<computeType> yLocal = outputQue_.AllocTensor<computeType>();
     Duplicate(yLocal, computeType(0), calCount);
     LocalTensor<TYPE_ORIG_X> gradLocal = gradQue_.DeQue<TYPE_ORIG_X>();
-    LocalTensor<TYPE_ARGMAX> argmaxLocal = argmaxQue_.Get<TYPE_ARGMAX>();
-
-    //UB
+    LocalTensor<TYPE_ARGMAX> argmaxLocal = argmaxBuf_.Get<TYPE_ARGMAX>();
     Duplicate(argmaxLocal, TYPE_ARGMAX(0), tilingData_.argmaxBufferSize / sizeof(TYPE_ARGMAX));
     __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
     __local_mem__ TYPE_ORIG_X* gradAddr = (__local_mem__ TYPE_ORIG_X*)gradLocal.GetPhyAddr();
@@ -446,12 +445,12 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         int64_t tRelBoundDistance =
             hArgmaxActualStart * tilingData_.hStride - tilingData_.padH;
         int64_t dRelBoundDistance = hArgmaxActualStart * tilingData_.hStride +
-                                       (hOutputReal_- 1) * tilingData_.hStride + tilingData_.hKernel -
+                                       (hOutputReal_ - 1) * tilingData_.hStride + tilingData_.hKernel -
                                        tilingData_.hOutput - tilingData_.padH;
         int64_t lRelBoundDistance =
             wArgmaxActualStart * tilingData_.wStride - tilingData_.padW;
         int64_t rRelBoundDistance = wArgmaxActualStart * tilingData_.wStride +
-                                       (wOutputReal_- 1) * tilingData_.wStride + tilingData_.wKernel -
+                                       (wOutputReal_ - 1) * tilingData_.wStride + tilingData_.wKernel -
                                        tilingData_.wOutput - tilingData_.padW;
         int64_t frontRelBoundDistance =
             dArgmaxActualStart * tilingData_.dStride - tilingData_.padD;
