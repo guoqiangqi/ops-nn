@@ -149,30 +149,26 @@ ge::graphStatus MhcSinkhornTiling::DoOpTiling()
 
     int64_t blockFactorAlignX = Ops::Base::CeilAlign(tNormCore_ * n_ * n_, ubBlockX);
     if (blockFactorAlignX * 4  <= ubSize_ / xDtypeSize) { // 一次全搬入，不需要切分
-        tUbFactor_ = Ops::Base::CeilAlign(blockFactorAlignX, n_ * n_);  //正常循环大小（n*n的个数）
+        tUbFactor_ = blockFactorAlignX;
     } else {
         tUbFactor_ = Ops::Base::FloorAlign(ubSize_ / static_cast<int64_t>(4) / xDtypeSize, ubBlockX);
-        tUbFactor_ = Ops::Base::CeilAlign(tUbFactor_, n_ * n_);
     }
 
-    int64_t blockFactorAlignT = Ops::Base::CeilAlign(blockFactorAlignX, n_ * n_);
-    tNormCoreLoop_ = Ops::Base::CeilDiv(blockFactorAlignT, tUbFactor_);
-    tUbFactor_  = Ops::Base::CeilDiv(blockFactorAlignT, tNormCoreLoop_);  //正常循环大小（n*n的个数）
-    tUbFactorTail_ = blockFactorAlignT - (tNormCoreLoop_ - 1) * tUbFactor_;  // 正常核的尾循环大小（n*n的个数）
+    tNormCoreLoop_ = Ops::Base::CeilDiv(blockFactorAlignX, tUbFactor_);
+    tUbFactor_  = Ops::Base::CeilDiv(blockFactorAlignX, tNormCoreLoop_);  //正常循环大小
+    tUbFactorTail_ = blockFactorAlignX - (tNormCoreLoop_ - 1) * tUbFactor_;  // 正常核的尾循环大小
 
     int64_t blockTailAlignX = Ops::Base::CeilAlign(tTailCore_ * n_ * n_, ubBlockX);
     int64_t tTailUbFactor = 0;
     if (blockTailAlignX * 4 <= ubSize_ / xDtypeSize) {
-        tTailUbFactor = Ops::Base::CeilAlign(blockTailAlignX, n_ * n_);
+        tTailUbFactor = blockTailAlignX;
     } else {
         tTailUbFactor = Ops::Base::FloorAlign(ubSize_ / static_cast<int64_t>(4) / xDtypeSize, ubBlockX);
-        tTailUbFactor = Ops::Base::CeilAlign(tTailUbFactor, n_ * n_);
     }
 
-    int64_t blockTailAlignT = Ops::Base::CeilAlign(blockTailAlignX, n_ * n_);
-    tTailCoreLoop_ = Ops::Base::CeilDiv(blockTailAlignT, tTailUbFactor);
-    tTailUbFactor  = Ops::Base::CeilDiv(blockTailAlignT, tTailCoreLoop_);
-    tUbTailTail_ = blockTailAlignT - (tTailCoreLoop_ - 1) * tTailUbFactor;
+    tTailCoreLoop_ = Ops::Base::CeilDiv(blockTailAlignX, tTailUbFactor);
+    tTailUbFactor  = Ops::Base::CeilDiv(blockTailAlignX, tTailCoreLoop_);
+    tUbTailTail_ = blockTailAlignX - (tTailCoreLoop_ - 1) * tTailUbFactor;
 
     SetTilingData();
     return ge::GRAPH_SUCCESS;
@@ -216,7 +212,7 @@ ge::graphStatus MhcSinkhornTiling::PostTiling()
 {
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = ASCENDC_TOOLS_WORKSPACE;   //大小是否需要修改？
+    workspaces[0] = ASCENDC_TOOLS_WORKSPACE;
 
     context_->SetBlockDim(usedCoreNum_);
     context_->SetScheduleMode(1);
