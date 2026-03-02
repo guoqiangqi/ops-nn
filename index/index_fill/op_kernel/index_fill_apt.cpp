@@ -18,24 +18,41 @@
 
 using namespace IndexFill;
 
+static constexpr uint64_t B8  = 1;
+static constexpr uint64_t B16 = 2;
+static constexpr uint64_t B32 = 4;
+static constexpr uint64_t B64 = 8;
+
 template <uint64_t TEMPLATE_MODE, uint64_t DYTPE_MODE>
 __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
     AscendC::printf("------------------------index_fill_apt kernel enter---------");
     AscendC::TPipe tpipe;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(IndexFillTilingData);
+
+    using T = typename std::conditional<
+        sizeof(DTYPE_X) == B64, int64_t,
+        std::conditional<
+            sizeof(DTYPE_X) == B32, int32_t,
+            std::conditional<
+                sizeof(DTYPE_X) == B16, int16_t,
+                std::conditional<sizeof(DTYPE_X) == B8, int8_t, DTYPE_X>
+            >
+        >
+    >::type;
     if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT && DYTPE_MODE == TPL_MODE_DTYPE_B32) {
-        // simt为全功能模板，保底模板
+        // simt为全功能模板
         REGISTER_TILING_FOR_TILINGKEY("TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT && DYTPE_MODE == TPL_MODE_DTYPE_B32", IndexFillSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(IndexFillSimtTilingData, tilingData, tiling);
-        IndexFillSimtImpl<DTYPE_X, DTYPE_INDICES, uint32_t> op(&tilingData, &tpipe);
+        IndexFillSimtImpl<T, DTYPE_INDICES, uint32_t> op(&tilingData, &tpipe);
         op.Init(x, y, indices, value);
-        op.Process((__gm__ DTYPE_Y*)y);
+        op.Process((__gm__ T*)y);
     } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT && DYTPE_MODE == TPL_MODE_DTYPE_B64) {
+        // simt为全功能模板
         REGISTER_TILING_FOR_TILINGKEY("TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT && DYTPE_MODE == TPL_MODE_DTYPE_B64", IndexFillSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(IndexFillSimtTilingData, tilingData, tiling);
-        IndexFillSimtImpl<DTYPE_X, DTYPE_INDICES, uint64_t> op(&tilingData, &tpipe);
+        IndexFillSimtImpl<T, DTYPE_INDICES, uint64_t> op(&tilingData, &tpipe);
         op.Init(x, y, indices, value);
-        op.Process((__gm__ DTYPE_Y*)y);
+        op.Process((__gm__ T*)y);
     }
 }
