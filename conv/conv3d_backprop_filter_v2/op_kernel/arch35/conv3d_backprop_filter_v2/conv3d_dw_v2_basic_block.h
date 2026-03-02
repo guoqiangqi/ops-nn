@@ -124,14 +124,15 @@ public:
             // vector GetBlockIdx() 与 Cube不同，此处注意使用全局变量准确
             return;
         }
-        CalBasicBlock();
+
+        uint64_t basicBlockIdx = block_idx;
+        CalBasicBlock(basicBlockIdx);
         this->dw_.End();
     }
 
 protected:
-    __aicore__ inline void CalBasicBlock()
+    __aicore__ inline void CalBasicBlock(uint64_t& basicBlockIdx)
     {
-        uint64_t basicBlockIdx = block_idx;
         // 主轮的基本块为完整的singleShapeM、singleShapeN、singleShapeK， BatchDout内移，在L0C内累加
         for (uint64_t j = 0; j < this->calRound_; ++j) {
             if (basicBlockIdx >= this->totalCnt_) {
@@ -242,7 +243,9 @@ public:
             // vector GetBlockIdx() 与 Cube不同，此处注意使用全局变量准确
             return;
         }
-        this->CalBasicBlock();
+
+        uint64_t basicBlockIdx = block_idx;
+        this->CalBasicBlock(basicBlockIdx);
         // streamkType != NO_STREAMK_CALC时，才有尾轮的确定性计算
         CalcStreamK(basicBlockIdx);
         this->dw_.End();
