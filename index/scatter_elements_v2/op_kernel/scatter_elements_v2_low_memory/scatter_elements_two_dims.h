@@ -21,6 +21,7 @@
 #include "scatter_elements_v2_mte_base.h"
 namespace ScatterElementsV2NS {
 using namespace AscendC;
+using namespace std;
 
 template <typename T, typename U>
 class ScatterElementsTwoDims {
@@ -77,7 +78,7 @@ public:
         op.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal); \
         op.SetXInfo(this->xDim0, this->xDim1); \
         op.SetIndicesInfo(this->indicesDim0, this->indicesDim1); \
-        op.SetupdatesInfo(this->updatesDim0, this->updatesDim1); \
+        op.SetUpdatesInfo(this->updatesDim0, this->updatesDim1); \
         op.SetCoreNums(this->coreNums); \
         op.Process(); \
     } while(0)

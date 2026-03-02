@@ -20,7 +20,7 @@
 
 namespace ScatterElementsV2NS {
 using namespace AscendC;
-constexpr uint64_t INDICES_LOCAL_LENGTH = 4096;
+constexpr uint64_t INDICES_UB_LENGTH = 4096;
 
 template <typename T, typename U>
 class ScatterElementsMteBase {
@@ -34,7 +34,7 @@ public:
         this->updatesGm = updates;
         // ub内存分配
         this->indicesLocalTensor = allUbLocal.ReinterpretCast<int32_t>();
-        this->updatesLocalTensor = allUbLocal[INDICES_LOCAL_LENGTH * sizeof(U)].ReinterpretCast<T>();
+        this->updatesLocalTensor = allUbLocal[INDICES_UB_LENGTH * sizeof(U)].ReinterpretCast<T>();
     }
 
     __aicore__ inline void SetXInfo(uint64_t xDim0, uint64_t xDim1) {
@@ -218,7 +218,7 @@ public:
         this->tasksLeft = this->coreTasks - tasksBlocks * this->tasksBlockSize;
         // 第二层 索引行切块
         uint64_t aligned = 32 / sizeof(U);
-        this->rowBlockSize = INDICES_LOCAL_LENGTH / this->tasksBlockSize; // 用空间除以行数，得到一次可以搬入多长的索引块。
+        this->rowBlockSize = INDICES_UB_LENGTH / this->tasksBlockSize; // 用空间除以行数，得到一次可以搬入多长的索引块。
         this->rowBlockSize = ((this->rowBlockSize + aligned - 1) / aligned) * aligned;
         this->rowBlocks = this->indicesDim1 / this->rowBlockSize;
         this->rowLeft = this->indicesDim1 - rowBlocks * this->rowBlockSize;

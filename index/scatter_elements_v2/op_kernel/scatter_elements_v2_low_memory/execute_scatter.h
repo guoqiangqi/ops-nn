@@ -48,6 +48,19 @@ constexpr uint32_t ALL_UB_SIZE = 16384 * 3 * 4; // 192 kb
         obj.Process(); \
     } while(0)
 
+// 宏函数：执行scatter elements操作
+#define EXECUTE_SCATTER_ELEMENTS_OPERATION(obj) \
+    do { \
+        obj.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal); \
+        obj.SetMode(this->mode); \
+        obj.SetUpdatesIsScalar(this->updatesIsScalar); \
+        obj.SetXInfo(this->xDim0, this->xDim1); \
+        obj.SetIndicesInfo(this->indicesDim0, this->indicesDim1); \
+        obj.SetUpdatesInfo(this->updatesDim0, this->updatesDim1); \
+        obj.SetCoreNums(this->coreNums); \
+        obj.Process(); \
+    } while(0)
+
 template <typename T, typename U>
 class ExecuteScatter {
 public:
@@ -237,15 +250,10 @@ public:
     }
 
     __aicore__ inline void ProcessLastDim() {
-        ScatterElementsTwoDims<T, U> scatterElementsTwoDims;
-        scatterElementsTwoDims.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal);
-        scatterElementsTwoDims.SetMode(this->mode);
-        scatterElementsTwoDims.SetUpdatesIsScalar(this->updatesIsScalar);
-        scatterElementsTwoDims.SetXInfo(this->xDim0, this->xDim1);
-        scatterElementsTwoDims.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
-        scatterElementsTwoDims.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
-        scatterElementsTwoDims.SetCoreNums(this->coreNums);
-        scatterElementsTwoDims.Process();
+        if constexpr (std::is_same<T, bool>::value || std::is_same<T, float>::value || std::is_same<T, int32_t>::value) {
+            ScatterElementsTwoDims<T, U> scatterElementsTwoDims;
+            EXECUTE_SCATTER_ELEMENTS_OPERATION(scatterElementsTwoDims);
+        }
     }
 
 private:

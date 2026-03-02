@@ -19,6 +19,7 @@
 #include "scatter_elements_v2_cache_scatter_add.h"
 namespace ScatterElementsV2NS {
 using namespace AscendC;
+using namespace std;
 
 template <typename T, typename U>
 class CacheXScatter : public CacheXScatterAddBase<T, U> {
