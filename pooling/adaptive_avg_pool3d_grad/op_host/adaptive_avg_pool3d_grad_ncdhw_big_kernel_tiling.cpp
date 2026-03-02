@@ -56,23 +56,10 @@ void AdaptiveAvgPool3dGradTilingBigKernel::InitializationVars()
 void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
 {
     // TODO: 怎么根据Output计算需要的gradInput的大小
-    // dOutputInner * gradInputD // gradOutputD 先用这个吧 算的有问题这个 d, h, w都有可能少算
-    int64_t dInputInner = Ops::Base::CeilDiv(splitData.dOutputInner * gradInputD, gradOutputD); 
-    // 如果除不尽的情况下 就要考虑overlap时候 上面会少算一行
-    if (gradOutputD % gradInputD != 0) {
-        dInputInner = dInputInner + 1;
-    }
-    OP_LOGD(context_, "dInputInner:%ld", dInputInner);
-    int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner * gradInputH, gradOutputH); 
-    if (gradOutputH % gradInputH != 0) {
-        hInputInner = hInputInner + 1;
-    }
-    OP_LOGD(context_, "hInputInner:%ld", hInputInner);
-    int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner * gradInputW, gradOutputW); 
-    if (gradOutputW % gradInputW != 0) {
-        wInputInner = wInputInner + 1;
-    }
-    OP_LOGD(context_, "wInputInner:%ld", wInputInner);
+    // dOutputInner * gradInputD // gradOutputD 先用这个吧 算的有问题这个 d, h, w都有可能少算 +1才能真正保证
+    int64_t dInputInner = Ops::Base::CeilDiv(splitData.dOutputInner * gradInputD, gradOutputD) + 1;
+    int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner * gradInputH, gradOutputH) + 1;
+    int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner * gradInputW, gradOutputW) + 1; 
 
     // 数据对32B对齐 不需要对齐了 TODO:nonono 整体数据量还是要对32B对齐
     // int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
@@ -258,27 +245,27 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBlockTiling()
 
 void AdaptiveAvgPool3dGradTilingBigKernel::SetTilingData()
 {
-    tilingData->dInput=gradInputD;
-    tilingData->hInput=gradInputH;
-    tilingData->wInput=gradInputW;
-    tilingData->dOutput=gradOutputD;
-    tilingData->hOutput=gradOutputH;
-    tilingData->wOutput=gradOutputW;
-    tilingData->highAxisInner=splitData.highAxisInner;
-    tilingData->highAxisTail=splitData.highAxisTail;
-    tilingData->highAxisOuter=splitData.highAxisOuter;
-    tilingData->dOutputInner=splitData.dOutputInner;
-    tilingData->dOutputTail=splitData.dOutputTail;
-    tilingData->dOutputOuter=splitData.dOutputOuter;
-    tilingData->hOutputInner=splitData.hOutputInner;
-    tilingData->hOutputTail=splitData.hOutputTail;
-    tilingData->hOutputOuter=splitData.hOutputOuter;
-    tilingData->wOutputInner=splitData.wOutputInner;
-    tilingData->wOutputTail=splitData.wOutputTail;
-    tilingData->wOutputOuter=splitData.wOutputOuter;
-    tilingData->normalCoreProcessNum=splitData.normalCoreProcessNum;
-    tilingData->tailCoreProcessNum=splitData.tailCoreProcessNum;
-    tilingData->usedCoreNum=splitData.usedCoreNum;
+    tilingData->dInput=gradInputD; 32
+    tilingData->hInput=gradInputH; 32
+    tilingData->wInput=gradInputW; 32
+    tilingData->dOutput=gradOutputD; 256
+    tilingData->hOutput=gradOutputH; 256
+    tilingData->wOutput=gradOutputW; 256
+    tilingData->highAxisInner=splitData.highAxisInner; 1
+    tilingData->highAxisTail=splitData.highAxisTail; 1
+    tilingData->highAxisOuter=splitData.highAxisOuter; 1
+    tilingData->dOutputInner=splitData.dOutputInner; 1
+    tilingData->dOutputTail=splitData.dOutputTail; 1
+    tilingData->dOutputOuter=splitData.dOutputOuter; 256
+    tilingData->hOutputInner=splitData.hOutputInner; 86
+    tilingData->hOutputTail=splitData.hOutputTail; 84
+    tilingData->hOutputOuter=splitData.hOutputOuter; 3
+    tilingData->wOutputInner=splitData.wOutputInner; 256
+    tilingData->wOutputTail=splitData.wOutputTail; 256
+    tilingData->wOutputOuter=splitData.wOutputOuter; 1
+    tilingData->normalCoreProcessNum=splitData.normalCoreProcessNum; 12
+    tilingData->tailCoreProcessNum=splitData.tailCoreProcessNum; 12
+    tilingData->usedCoreNum=splitData.usedCoreNum; 64
     tilingData->outputBufferSize=splitData.outputBufferSize;
     tilingData->gradInputBufferSize=splitData.gradInputBufferSize;
 }
