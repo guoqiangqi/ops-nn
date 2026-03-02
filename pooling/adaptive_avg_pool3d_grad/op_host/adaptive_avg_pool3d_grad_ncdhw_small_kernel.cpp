@@ -98,9 +98,8 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
     int64_t hInputInner = CalculateUpperBound(splitData.hOutputInner, inputData.hx, inputData.hGrad);
     int64_t wInputInner = CalculateUpperBound(splitData.wOutputInner, inputData.wx, inputData.wGrad);
     int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock); 
-    int64_t wInputInnerAligned = Ops::Base::CeilDiv(wInputInner, baseData.maxDataNumInOneBlock); 
     int64_t inputPlaneSizeDHW = dInputInner * hInputInner * wInputInnerAligned * baseData.inputBytes;   
-    splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeDHW * baseData.inputBytes;
+    splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeDHW;
     //预留一部分空间给平均后的值
     splitData.avgValueBufferSize = inputPlaneSizeDHW;
     int64_t tmpTotalBufferSize = splitData.outputBufferSize + splitData.gradBufferSize + splitData.avgValueBufferSize;
@@ -338,4 +337,4 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingSmallKernel::PostTiling()
 
 REGISTER_TILING_TEMPLATE("AdaptiveAvgPool3dGrad", AdaptiveAvgPool3dGradTilingSmallKernel, 0); 
 
-} // namespace optiling 
+} // namespace optiling  
