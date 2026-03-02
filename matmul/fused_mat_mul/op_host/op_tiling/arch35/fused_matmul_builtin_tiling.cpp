@@ -83,8 +83,7 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
         dtype.push_back(args.x3Type);
     }
 
-    auto attrs = context->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    auto attrs = context.GetAttrs();
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     // check dtype
     auto supportList = (npuArch == NpuArch::DAV_3510) ? DTYPE_SUPPORT_LIST_DAV_3510 : DTYPE_SUPPORT_LIST_RESERVED;
