@@ -1,0 +1,162 @@
+/**
+ * Copyright (c) Huawei Technologies Co., Ltd. 2023-2025. All rights reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/*!
+ * \file sync_batch_norm_gather_stats_tiling_arch35.h
+ * \brief
+ */
+#ifndef SYNC_BATCH_NORM_GATHER_STATS_TILING_ARCH35_H
+#define SYNC_BATCH_NORM_GATHER_STATS_TILING_ARCH35_H
+
+#include "register/op_impl_registry.h"
+#include "register/tilingdata_base.h"
+#include "tiling/tiling_api.h"
+#include "op_host/tiling_base.h"
+
+namespace optiling {
+struct SyncBatchNormGatherStatsCompileInfo {
+    int64_t blockSize = 0;
+    int64_t ubSize = 0;
+    int64_t coreNum = 0;
+};
+
+BEGIN_TILING_DATA_DEF(SyncBatchNormGatherStatsTilingData)
+TILING_DATA_FIELD_DEF(uint64_t, blockDim);
+TILING_DATA_FIELD_DEF(uint64_t, blockFormer);
+TILING_DATA_FIELD_DEF(uint64_t, blockTail); 
+TILING_DATA_FIELD_DEF(uint64_t, nLen); 
+TILING_DATA_FIELD_DEF(uint64_t, cLen);
+TILING_DATA_FIELD_DEF(uint64_t, ubFormer); 
+TILING_DATA_FIELD_DEF(uint64_t, ubTail); 
+TILING_DATA_FIELD_DEF(float, momentum);
+TILING_DATA_FIELD_DEF(float, eps);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(SyncBatchNormGatherStats, SyncBatchNormGatherStatsTilingData)
+
+BEGIN_TILING_DATA_DEF(SyncBatchNormGatherStatsNNotFullLoadTilingData)
+TILING_DATA_FIELD_DEF(int64_t, blockDim);
+TILING_DATA_FIELD_DEF(int64_t, cLen);
+TILING_DATA_FIELD_DEF(int64_t, cFactor);
+TILING_DATA_FIELD_DEF(int64_t, cLoopMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, cTileMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, cLoopTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, cTailTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, nFactor);
+TILING_DATA_FIELD_DEF(int64_t, nLoop);
+TILING_DATA_FIELD_DEF(int64_t, nMainFlodCount);
+TILING_DATA_FIELD_DEF(int64_t, nTail);
+TILING_DATA_FIELD_DEF(int64_t, cacheBufferCount);
+TILING_DATA_FIELD_DEF(int32_t, resultCacheId);
+TILING_DATA_FIELD_DEF(float, momentum);
+TILING_DATA_FIELD_DEF(float, eps);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(SyncBatchNormGatherStats_20001, SyncBatchNormGatherStatsNNotFullLoadTilingData)
+
+class SyncBatchNormGatherStatsTiling : public TilingBaseClass {
+public:
+    explicit SyncBatchNormGatherStatsTiling(gert::TilingContext *context) : TilingBaseClass(context) {
+    }
+
+    void Reset(gert::TilingContext* context) override {
+        TilingBaseClass::Reset(context);
+    }
+    ~SyncBatchNormGatherStatsTiling() override = default;
+
+protected:
+    ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus GetPlatformInfo() override;
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
+
+    bool TotalSumShapeCheck();
+    bool TotalSquareSumShapeCheck();
+    bool SampleCountShapeCheck();
+    bool MeanShapeCheck();
+    bool VarShapeCheck();
+    bool BatchMeanCheck();
+    bool BatchInvstdCheck();
+    bool RunningMeanCheck();
+    bool RunningVarCheck();
+    void PrintTilingData();
+    void SetTilingDataInfo();
+
+    ge::graphStatus DoNNotFullLoadTiling();
+    int64_t FindNearestPower2(const int64_t value);
+    int64_t GetCacheID(const int64_t idx);
+
+private:
+    const char *opName = "SyncBatchNormGatherStats";
+    SyncBatchNormGatherStatsTilingData tilingData;
+    SyncBatchNormGatherStatsNNotFullLoadTilingData nNotFullLoadTilingData;
+    
+    uint64_t totalSumDim0_ = 0;
+    uint64_t totalSumDim1_ = 0;
+    uint64_t totalSquareSumDim0_ = 0;
+    uint64_t totalSquareSumDim1_ = 0;
+    uint64_t sampleCountDim0_ = 0;
+    uint64_t meanDim0_ = 0;
+    uint64_t varDim0_ = 0;
+    uint64_t batchMeanDim0_ = 0;
+    uint64_t batchInvStdDim0_ = 0;
+    uint64_t runningMeanDim0_ = 0;
+    uint64_t runningVarDim0_ = 0;
+    float momentum_ = 0;
+    float eps_ = 0;
+    int64_t nLen = 0;
+    int64_t cLen = 0;
+    int64_t coreNum_ = 0;
+    int64_t ubSize_ = 0;
+    int64_t blockSize_ = 0;
+
+    ge::DataType totalSumDType_{ge::DT_UNDEFINED};
+    ge::DataType totalSquareSumDType_{ge::DT_UNDEFINED};
+    ge::DataType sampleCountDType_{ge::DT_UNDEFINED};
+    ge::DataType meanDType_{ge::DT_UNDEFINED};
+    ge::DataType varDType_{ge::DT_UNDEFINED};
+
+    ge::DataType batchMeanDType_{ge::DT_UNDEFINED};
+    ge::DataType batchInvStdDType_{ge::DT_UNDEFINED};
+    ge::DataType runningMeanDType_{ge::DT_UNDEFINED};
+    ge::DataType runningVarDType_{ge::DT_UNDEFINED};
+
+    int64_t cTileNum_ = 0;
+    int64_t blockFormer = 0;
+    int64_t ubOuter = 0;
+    int64_t ubTail = 0;
+    int64_t blockNum = 0;
+    int64_t blockTail = 0;
+    int64_t workspaceSize_ = 0;
+
+    int64_t nTileNum_ = 0;
+    int64_t nLoop_ = 0;
+    int64_t nTail_ = 0;
+    int64_t basicBlockLoop_ = 0;
+    int64_t mainFoldCount_ = 0;
+    int64_t cacheBufferCount_ = 0;
+    int64_t resultCacheID_ = 0;
+    int64_t cLoopMain_ = 0;
+    int64_t cTailMain_ = 0;
+    int64_t cLoopTail_ = 0;
+    int64_t cTailTail_ = 0;
+};
+}; // namespace optiling
+#endif // SYNC_BATCH_NORM_GATHER_STATS_TILING_H
