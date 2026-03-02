@@ -701,8 +701,15 @@ ge::graphStatus ScatterElementsV2Tiling::SetCacheOpTiling() {
     }
 
     if (batchSize > 1 && realDim == 1) { // 中轴需要转置
-        libApiworkspaceSize += xDim0 * xDim1 * sizeOfVar + indicesDim0 * indicesDim1 * sizeof(int32_t) + updatesDim0 * updatesDim1 * sizeOfVar;
-        // var额外内存、索引额外内存、updates额外内存
+        if (batchSize > 5) {
+            uint32_t targetParts = 5;
+            uint32_t partSize = batchSize / targetParts;
+            libApiworkspaceSize += partSize * (xDim0 * xDim1 * sizeOfVar + indicesDim0 * indicesDim1 * sizeof(int32_t) + updatesDim0 * updatesDim1 * sizeOfVar);
+            // var额外内存、索引额外内存、updates额外内存
+        } else {
+            libApiworkspaceSize += xDim0 * xDim1 * sizeOfVar + indicesDim0 * indicesDim1 * sizeof(int32_t) + updatesDim0 * updatesDim1 * sizeOfVar;
+            // var额外内存、索引额外内存、updates额外内存
+        }
     }
     size_t *currentWorkSpace = tilingContext->GetWorkspaceSizes(1);
     currentWorkSpace[0] = libApiworkspaceSize;
