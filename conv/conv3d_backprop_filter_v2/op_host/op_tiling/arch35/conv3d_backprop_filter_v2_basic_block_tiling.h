@@ -81,7 +81,7 @@ struct BasicBlockTilingParamsArch35 {
     uint32_t dbL1B = 1;
     uint32_t dbL0C = 1;
     uint32_t iterateOrder = 0;
-    uint32_t coreBindDirection = 1;
+    uint32_t coreBindDirection;
     uint32_t streamkType = 1;
     uint32_t coreStreamK = 1;
     int32_t splitWo = 512;

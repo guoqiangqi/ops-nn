@@ -65,6 +65,7 @@ protected:
     uint64_t tailCnt_ = 0;
     uint64_t calRound_ = 0;
     uint64_t singleCoreBatch_ = 1; // 在基本块场景，singleCoreBatch用于表示单核batch
+    bool isSplitKernelHW_ = false;
 
     __aicore__ inline void CalBasicBlockCnt()
     {
@@ -85,12 +86,22 @@ protected:
             this->tailCnt_ = this->totalCnt_ - this->calRound_ * this->usedCoreNum_;
         }
     }
+
+    __aicore__ inline void InitSplitTilingData(const conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData* tilingData)
+    {
+        this->singleShapeM_ = tilingData->basicBlockTiling.singleCoreM;
+        this->singleShapeK_ = tilingData->basicBlockTiling.singleCoreK;
+        this->singleShapeN_ = tilingData->basicBlockTiling.singleCoreN;
+        this->singleCoreBatch_ = tilingData->basicBlockTiling.singleCoreBatchDout;
+        this->isSplitKernelHW_ = tilingData->dwTiling.isSplitKernelHW;
+        this->CalBasicBlockCnt();
+    }
 };
 
 template <typename xType, int xFormat, typename dedyType, int dedyFormat, typename yType, int yFormat>
-class Conv3dDwBasicBlockMNStreamK : public Conv3dDwBasicBlock<xType, xFormat, dedyType, dedyFormat, yType, yFormat> {
+class Conv3dDwBasicBlockMN : public Conv3dDwBasicBlock<xType, xFormat, dedyType, dedyFormat, yType, yFormat> {
 public:
-    __aicore__ inline Conv3dDwBasicBlockMNStreamK()
+    __aicore__ inline Conv3dDwBasicBlockMN()
     {
     };
     __aicore__ inline void Init(
@@ -99,16 +110,12 @@ public:
         const conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData* tilingData)
     {
         this->InitCommonTilingData(tilingData);
-        InitSplitTilingData(tilingData);
+        this->InitSplitTilingData(tilingData);
         // init global buffer
         this->xGm_.SetGlobalBuffer((__gm__ xType*)x);
         this->dedyGm_.SetGlobalBuffer((__gm__ dedyType*)dedy);
         this->yGm_.SetGlobalBuffer((__gm__ yType*)y);
         this->dw_.Init(&(tilingData->dwTiling));
-        // streamk场景，由于需要从l0c搬入GM，在从GM搬入UB,所以需要申请额外GM空间
-        if (this->streamkType_ != NO_STREAMK_CALC) {
-            this->workspaceGm_.SetGlobalBuffer((__gm__ float*)workSpace);
-        }
     }
 
     __aicore__ inline void Process()
@@ -122,20 +129,127 @@ public:
     }
 
 protected:
-    static constexpr uint64_t L0C_SIZE_BY_ELEMENT_IN_FLOAT = AscendC::TOTAL_L0C_SIZE >> 2;
-    static constexpr uint64_t DOUBLE_BUFFER = 2;
-    uint32_t deterAddCoreNum_ = 0;
-    bool isSplitKernelHW_ = false;
-
-    __aicore__ inline void InitSplitTilingData(const conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData* tilingData)
+    __aicore__ inline void CalBasicBlock()
     {
-        this->singleShapeM_ = tilingData->basicBlockTiling.singleCoreM;
-        this->singleShapeK_ = tilingData->basicBlockTiling.singleCoreK;
-        this->singleShapeN_ = tilingData->basicBlockTiling.singleCoreN;
-        this->singleCoreBatch_ = tilingData->basicBlockTiling.singleCoreBatchDout;
-        this->isSplitKernelHW_ = tilingData->dwTiling.isSplitKernelHW;
-        this->CalBasicBlockCnt();
+        uint64_t basicBlockIdx = block_idx;
+        // 主轮的基本块为完整的singleShapeM、singleShapeN、singleShapeK， BatchDout内移，在L0C内累加
+        for (uint64_t j = 0; j < this->calRound_; ++j) {
+            if (basicBlockIdx >= this->totalCnt_) {
+                return;
+            }
+            uint32_t dkIdx = (basicBlockIdx / this->groupCnt_) % this->dkCnt_;
+            this->nCoreIndx_ = (basicBlockIdx / this->groupCnt_ / this->dkCnt_) % this->nCnt_;
+            this->mCoreIndx_ = basicBlockIdx / this->batchDoutNcnt_;
+            this->cinCoreIndx_ = this->nCoreIndx_;
+            uint32_t groupIdx = basicBlockIdx % this->groupCnt_;
+            CalSingleBasicBlock(dkIdx, groupIdx);
+            basicBlockIdx += this->usedCoreNum_;
+        }
     }
+
+    __aicore__ inline void CalSingleBasicBlock(int32_t dkIdx, uint32_t groupIdx)
+    {
+        uint64_t mCoreUse = (this->mCoreIndx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
+        uint64_t nCoreUse = (this->nCoreIndx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
+        uint64_t ciCoreUse = (this->nCoreIndx_ == (this->nCnt_ - 1)) ? this->ciCoreTail_ : this->singleCoreCin_;
+
+        uint64_t totalBatchdout = static_cast<uint64_t>(this->batch_) * this->dout_;
+        // 由于浮点数累加存在精度丢失，针对累加轴超大场景，对batch*dout做切分，在核内分单次计算singleShapeBatch_,完成后fixpip搬出到GM累加，通过多次搬出以降低累加轴
+        uint64_t reduceSegmentsH = 0;
+        uint64_t reduceSegmentsND = 0;
+        CalcReduceSegments(totalBatchdout, this->ho_, this->wo_, reduceSegmentsH, reduceSegmentsND);
+
+        for (uint64_t batchDoutIdx = 0; batchDoutIdx < totalBatchdout; batchDoutIdx += reduceSegmentsND) {
+            uint64_t batchIdx = batchDoutIdx / this->dout_;
+            uint64_t doutIdx = batchDoutIdx - batchIdx * this->dout_;
+            this->singleShapeBatch_ = AscendC::Std::min(totalBatchdout - batchDoutIdx, reduceSegmentsND);
+
+            for (uint64_t hoIdx = 0; hoIdx < this->ho_; hoIdx += reduceSegmentsH) {
+                this->CalcOffset(batchIdx, doutIdx, groupIdx, dkIdx, hoIdx);
+                this->ReCalDkCinSingleCoreShape(doutIdx, groupIdx, dkIdx);
+
+                // AIV无需后续的计算，只需同步基本块basicBlockIdx
+                if ASCEND_IS_AIV {
+                    if (this->group_ == this->realGroup_) {
+                        continue;
+                    }
+                    if (GetSubBlockIdx() > 0) {
+                        continue;
+                    }
+                }
+
+                if (this->singleShapeNInCurrentHo_ == 0 || this->singleShapeMInCurrentHo_ == 0) {
+                    continue;
+                }
+
+                uint64_t batchCoreUse = this->singleShapeBatch_;
+
+                // group>1情况下的处理
+                nCoreUse = nCoreUse > this->singleShapeNInCurrentHo_ ? this->singleShapeNInCurrentHo_ : nCoreUse;
+                mCoreUse = mCoreUse > this->singleShapeMInCurrentHo_ ? this->singleShapeMInCurrentHo_ : mCoreUse;
+                if (this->group_ > 1) {
+                    ciCoreUse = nCoreUse / (this->hk_ * this->wk_);
+                }
+
+                this->dw_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
+                uint64_t singleShapeK = AscendC::Std::min(this->ho_ - hoIdx, reduceSegmentsH) * this->wo_;
+                this->dw_.SetSingleShape(mCoreUse, nCoreUse, singleShapeK, ciCoreUse, batchCoreUse);
+                this->dw_.SetStartIdx(batchDoutIdx, hoIdx, dkIdx);
+                this->dw_.SetFmap(this->xGm_[this->offsetB_]);
+                this->dw_.IterateAll(this->yGm_[this->offsetC_], 1);
+            }
+        }
+    }
+
+    __aicore__ inline void CalcReduceSegments(uint64_t nd, uint64_t ho, uint64_t wo, uint64_t& segmentsH, uint64_t& segmentsND)
+    {
+        const uint64_t segmentsNDH = Ceil(SINGLE_BLOCK_ADD_THRESHOLD, wo);
+        segmentsH = AscendC::Std::min(segmentsNDH, ho);
+        // 对于SplitKernelHW分支，限制H轴切分的大小最大为256，使得padding不会超load3d的限制
+        if (unlikely(this->isSplitKernelHW_)) {
+            segmentsH = AscendC::Std::min(segmentsH, HUGE_PADDING_HO_THRESHOLD);
+        }
+
+        segmentsND = AscendC::Std::min(Ceil(segmentsNDH, segmentsH), nd);
+    }
+};
+
+template <typename xType, int xFormat, typename dedyType, int dedyFormat, typename yType, int yFormat>
+class Conv3dDwBasicBlockMNStreamK : public Conv3dDwBasicBlockMN<xType, xFormat, dedyType, dedyFormat, yType, yFormat> {
+public:
+    __aicore__ inline Conv3dDwBasicBlockMNStreamK()
+    {
+    };
+    __aicore__ inline void Init(
+        GM_ADDR x, GM_ADDR dedy,
+        GM_ADDR y, GM_ADDR workSpace,
+        const conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData* tilingData)
+    {
+        this->InitCommonTilingData(tilingData);
+        this->InitSplitTilingData(tilingData);
+        // init global buffer
+        this->xGm_.SetGlobalBuffer((__gm__ xType*)x);
+        this->dedyGm_.SetGlobalBuffer((__gm__ dedyType*)dedy);
+        this->yGm_.SetGlobalBuffer((__gm__ yType*)y);
+        this->dw_.Init(&(tilingData->dwTiling));
+        // streamk场景，由于需要从l0c搬入GM，在从GM搬入UB,所以需要申请额外GM空间
+        this->workspaceGm_.SetGlobalBuffer((__gm__ float*)workSpace);
+    }
+
+    __aicore__ inline void Process()
+    {
+        if (block_idx >= this->usedCoreNum_) {
+            // vector GetBlockIdx() 与 Cube不同，此处注意使用全局变量准确
+            return;
+        }
+        this->CalBasicBlock();
+        // streamkType != NO_STREAMK_CALC时，才有尾轮的确定性计算
+        CalcStreamK(basicBlockIdx);
+        this->dw_.End();
+    }
+
+protected:
+    uint32_t deterAddCoreNum_ = 0;
 
     __aicore__ inline void SetDeterAddCore4StreamK(uint64_t batchDoutIdx, bool isNoDeter)
     {
@@ -147,55 +261,67 @@ protected:
         this->dw_.SetDeterministicCoreInfo(deterAddCoreNum_, deterAddCoreInx, addCoreStartInx, isNoDeter);
     }
 
-    __aicore__ inline void CalcStreamK(uint64_t basicBlockIdx)
+    __aicore__ inline void CalcIterateCube(uint64_t batchDoutIdx, uint64_t batchdoutCurrentCore, uint32_t groupIdx,
+                                           uint32_t dkIdx, uint64_t kCnt)
     {
-        if (this->tailCnt_ == 0) { return; }
-        // 获取基本块的位置
-        uint64_t batchDoutCnt = Ceil(static_cast<uint64_t>(this->batch_) * this->dout_, this->singleCoreBatch_);
-        uint64_t batchDoutIdx = 0;
-        uint64_t batchIdx = 0;
-        uint64_t doutIdx = 0;
-        uint64_t kCnt = Ceil(this->k_, this->singleShapeK_);
-        this->kCoreIndx_ = 0;
-        deterAddCoreNum_ = kCnt * batchDoutCnt;
-        if (this->streamkType_ == STREAMK_HWOUT) {
-            this->kCoreIndx_ = block_idx % deterAddCoreNum_;
-        } else if (this->streamkType_ == STREAMK_BATCHDOUT) {
-            batchDoutIdx = (block_idx % deterAddCoreNum_) * this->singleCoreBatch_;
-            batchIdx = batchDoutIdx / this->dout_;
-            doutIdx = batchDoutIdx - batchIdx * this->dout_;
-        }
-        uint64_t tailBlockIdx = basicBlockIdx / this->usedCoreNum_ * this->usedCoreNum_ + basicBlockIdx % this->
-                                usedCoreNum_ / deterAddCoreNum_;
-        uint32_t groupIdx = tailBlockIdx % this->groupCnt_;
-        uint32_t dkIdx = (tailBlockIdx / this->groupCnt_) % this->dkCnt_;
-        this->nCoreIndx_ = (tailBlockIdx / this->groupCnt_ / this->dkCnt_) % this->nCnt_;
-        this->mCoreIndx_ = (tailBlockIdx) / this->batchDoutNcnt_;
-        this->cinCoreIndx_ = this->nCoreIndx_;
-        // singleShapeBatch用于表示基本块的batch
-        uint64_t batchDoutTail = static_cast<uint64_t>(this->batch_) * this->dout_ - (batchDoutCnt - 1) * this->
-                                 singleCoreBatch_;
-        uint64_t batchdoutCurrentCore = ((batchDoutIdx / this->singleCoreBatch_) == (batchDoutCnt - 1)) ?
-                                            batchDoutTail :
-                                            this->singleCoreBatch_;
+        uint64_t kCoreTail = this->k_ - (kCnt - 1) * this->singleShapeK_;
+        uint64_t kCoreUse = this->kCoreIndx_ == (kCnt - 1) ? kCoreTail : this->singleShapeK_;
+        uint64_t hoCoreUse = kCoreUse / this->wo_;
 
-        this->singleShapeBatch_ = batchdoutCurrentCore;
+        uint64_t reduceSegmentsH = 0;
+        uint64_t reduceSegmentsND = 0;
 
-        this->CalcOffset(batchIdx, doutIdx, groupIdx, dkIdx);
-        this->ReCalDkCinSingleCoreShape(doutIdx, groupIdx, dkIdx);
-        // 尾块的streamk场景，启动核可能比确定性计算的核多，因此在确定性计算中将不使用的核进行计算跳过，计算跳过也需要发送同步信号
-        // isCompute代表该核不参与计算的基本块，isNoDeter代表该核跳过确定性计算
-        bool isCompute = true;
-        bool isNoDeter = block_idx >= kCnt * batchDoutCnt * this->tailCnt_;
-        if (this->singleShapeNInCurrentHo_ == 0 || this->singleShapeMInCurrentHo_ == 0 || isNoDeter) {
-            isCompute = false;
-        } else {
-            this->dw_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
-            this->dw_.SetStartIdx(batchDoutIdx, this->kCoreIndx_ * this->singleCoreHo_, dkIdx);
-            this->dw_.SetFmap(this->xGm_[this->offsetB_]);
+        this->CalcReduceSegments(batchdoutCurrentCore, hoCoreUse, this->wo_, reduceSegmentsH, reduceSegmentsND);
+
+        this->singleShapeBatch_ = reduceSegmentsND;
+        this->dw_.ctx.singleShapeBatch_ = this->singleShapeBatch_;
+        ConvolutionBackpropFunc::Out2L1ScalarParams out2L1Params;
+        ConvolutionBackpropFunc::Out2L1ScalarParams out2L1ParamsFollow;
+        out2L1ParamsFollow.isLoad2L1A = true;
+        out2L1ParamsFollow.isFreeAL1 = true;
+        out2L1ParamsFollow.isLoad2L1B = true;
+        out2L1ParamsFollow.isFreeBL1 = true;
+        if (!this->dw_.UpdateMNIdx(out2L1Params)) {
+            return;
         }
-        CalcSingleShape(kCnt, isCompute);
-        CalcIterate(batchDoutIdx, batchdoutCurrentCore, groupIdx, dkIdx, isCompute, isNoDeter, kCnt);
+
+        uint64_t hoStartIdx = this->kCoreIndx_ * this->singleCoreHo_;
+
+        for (uint64_t batchdout = 0; batchdout < batchdoutCurrentCore; batchdout += reduceSegmentsND) {
+            uint64_t curbatchDoutIdx = batchDoutIdx + batchdout;
+            uint64_t batchIdx = curbatchDoutIdx / this->dout_;
+            uint64_t doutIdx = curbatchDoutIdx - batchIdx * this->dout_;
+            if (batchdout + reduceSegmentsND > batchdoutCurrentCore) {
+                this->singleShapeBatch_ = batchdoutCurrentCore - batchdout;
+                this->dw_.ctx.singleShapeBatch_ = this->singleShapeBatch_;
+            }
+
+            for (uint64_t hoOffset = 0; hoOffset < hoCoreUse; hoOffset += reduceSegmentsH) {
+                uint64_t hoIdx = hoStartIdx + hoOffset;
+
+                this->CalcOffset(batchIdx, doutIdx, groupIdx, dkIdx, hoIdx);
+                this->ReCalDkCinSingleCoreShape(doutIdx, groupIdx, dkIdx);
+                // isCompute计算了singleShape的整个dout是否在pad内不需要计算
+                // isComputeInner 计算了当前dout是否在pad内不需要计算
+                bool isComputeInner = true;
+                if (this->singleShapeNInCurrentHo_ == 0 || this->singleShapeMInCurrentHo_ == 0) {
+                    isComputeInner = false;
+                } else {
+                    // 每次batchIdx，doutIdx改变，都需要重新计算offsetA，offsetB，但不会影响offsetC
+                    this->dw_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
+                    this->dw_.SetStartIdx(curbatchDoutIdx, hoIdx, dkIdx);
+                    this->dw_.SetFmap(this->xGm_[this->offsetB_]);
+                    this->dw_.SetSingleShapeK(AscendC::Std::min(hoCoreUse - hoOffset, reduceSegmentsH) * this->wo_);
+                }
+                if (isComputeInner) {
+                    this->dw_.Compute(out2L1Params);
+                    // 1: enable atomic add; true: enable sequential write
+                    this->dw_.GetTensorC(this->workspaceGm_[this->offsetCubeWorkSpaceC_], 1, true);
+                }
+                // K方向循环时，L1不驻留，每次都要重新搬入，M,N位置均不变，直接开始计算
+                out2L1Params = out2L1ParamsFollow;
+            }
+        }
     }
 
     __aicore__ inline void CalcSingleShape(uint64_t kCnt, bool isCompute)
@@ -269,174 +395,60 @@ protected:
         }
     }
 
-    __aicore__ inline void CalcIterateCube(uint64_t batchDoutIdx, uint64_t batchdoutCurrentCore, uint32_t groupIdx,
-                                           uint32_t dkIdx, uint64_t kCnt) {
-        uint64_t kCoreTail = this->k_ - (kCnt - 1) * this->singleShapeK_;
-        uint64_t kCoreUse = this->kCoreIndx_ == (kCnt - 1) ? kCoreTail : this->singleShapeK_;
-        uint64_t hoCoreUse = kCoreUse / this->wo_;
-
-        uint64_t reduceSegmentsH = 0;
-        uint64_t reduceSegmentsND = 0;
-
-        CalcReduceSegments(batchdoutCurrentCore, hoCoreUse, this->wo_,
-                           reduceSegmentsH,
-                           reduceSegmentsND);
-
-        this->singleShapeBatch_ = reduceSegmentsND;
-        this->dw_.ctx.singleShapeBatch_ = this->singleShapeBatch_;
-        ConvolutionBackpropFunc::Out2L1ScalarParams out2L1Params;
-        ConvolutionBackpropFunc::Out2L1ScalarParams out2L1ParamsFollow;
-        out2L1ParamsFollow.isLoad2L1A = true;
-        out2L1ParamsFollow.isFreeAL1 = true;
-        out2L1ParamsFollow.isLoad2L1B = true;
-        out2L1ParamsFollow.isFreeBL1 = true;
-        if (!this->dw_.UpdateMNIdx(out2L1Params)) {
-            return;
-        }
-
-        uint64_t hoStartIdx = this->kCoreIndx_ * this->singleCoreHo_;
-
-        for (uint64_t batchdout = 0; batchdout < batchdoutCurrentCore; batchdout += reduceSegmentsND) {
-            uint64_t curbatchDoutIdx = batchDoutIdx + batchdout;
-            uint64_t batchIdx = curbatchDoutIdx / this->dout_;
-            uint64_t doutIdx = curbatchDoutIdx - batchIdx * this->dout_;
-            if (batchdout + reduceSegmentsND > batchdoutCurrentCore) {
-                this->singleShapeBatch_ = batchdoutCurrentCore - batchdout;
-                this->dw_.ctx.singleShapeBatch_ = this->singleShapeBatch_;
-            }
-
-            for (uint64_t hoOffset = 0; hoOffset < hoCoreUse; hoOffset += reduceSegmentsH) {
-                uint64_t hoIdx = hoStartIdx + hoOffset;
-
-                this->CalcOffset(batchIdx, doutIdx, groupIdx, dkIdx, hoIdx);
-                this->ReCalDkCinSingleCoreShape(doutIdx, groupIdx, dkIdx);
-                // isCompute计算了singleShape的整个dout是否在pad内不需要计算
-                // isComputeInner 计算了当前dout是否在pad内不需要计算
-                bool isComputeInner = true;
-                if (this->singleShapeNInCurrentHo_ == 0 || this->singleShapeMInCurrentHo_ == 0) {
-                    isComputeInner = false;
-                } else {
-                    // 每次batchIdx，doutIdx改变，都需要重新计算offsetA，offsetB，但不会影响offsetC
-                    this->dw_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
-                    this->dw_.SetStartIdx(curbatchDoutIdx, hoIdx, dkIdx);
-                    this->dw_.SetFmap(this->xGm_[this->offsetB_]);
-                    this->dw_.SetSingleShapeK(AscendC::Std::min(hoCoreUse - hoOffset, reduceSegmentsH) * this->wo_);
-                }
-                if (isComputeInner) {
-                    this->dw_.Compute(out2L1Params);
-                    // 1: enable atomic add; true: enable sequential write
-                    this->dw_.GetTensorC(this->workspaceGm_[this->offsetCubeWorkSpaceC_], 1, true);
-                }
-                // K方向循环时，L1不驻留，每次都要重新搬入，M,N位置均不变，直接开始计算
-                out2L1Params = out2L1ParamsFollow;
-            }
-        }
-    }
-
-    __aicore__ inline void CalBasicBlock()
+    __aicore__ inline void CalcStreamK(uint64_t basicBlockIdx)
     {
-        uint64_t basicBlockIdx = block_idx;
-        // 主轮的基本块为完整的singleShapeM、singleShapeN、singleShapeK， BatchDout内移，在L0C内累加
-        for (uint64_t j = 0; j < this->calRound_; ++j) {
-            if (basicBlockIdx >= this->totalCnt_) {
-                return;
-            }
-            uint32_t dkIdx = (basicBlockIdx / this->groupCnt_) % this->dkCnt_;
-            this->nCoreIndx_ = (basicBlockIdx / this->groupCnt_ / this->dkCnt_) % this->nCnt_;
-            this->mCoreIndx_ = basicBlockIdx / this->batchDoutNcnt_;
-            this->cinCoreIndx_ = this->nCoreIndx_;
-            uint32_t groupIdx = basicBlockIdx % this->groupCnt_;
-
-            CalSingleBasicBlock(dkIdx, groupIdx);
-
-            basicBlockIdx += this->usedCoreNum_;
+        if (this->tailCnt_ == 0) { return; }
+        // 获取基本块的位置
+        uint64_t batchDoutCnt = Ceil(static_cast<uint64_t>(this->batch_) * this->dout_, this->singleCoreBatch_);
+        uint64_t batchDoutIdx = 0;
+        uint64_t batchIdx = 0;
+        uint64_t doutIdx = 0;
+        uint64_t kCnt = Ceil(this->k_, this->singleShapeK_);
+        this->kCoreIndx_ = 0;
+        deterAddCoreNum_ = kCnt * batchDoutCnt;
+        if (this->streamkType_ == STREAMK_HWOUT) {
+            this->kCoreIndx_ = block_idx % deterAddCoreNum_;
+        } else if (this->streamkType_ == STREAMK_BATCHDOUT) {
+            batchDoutIdx = (block_idx % deterAddCoreNum_) * this->singleCoreBatch_;
+            batchIdx = batchDoutIdx / this->dout_;
+            doutIdx = batchDoutIdx - batchIdx * this->dout_;
         }
-        // streamkType != 0时，才有尾轮的确定性计算
-        if (this->streamkType_ != NO_STREAMK_CALC) {
-            CalcStreamK(basicBlockIdx);
+        uint64_t tailBlockIdx = basicBlockIdx / this->usedCoreNum_ * this->usedCoreNum_ + basicBlockIdx % this->
+                                usedCoreNum_ / deterAddCoreNum_;
+        uint32_t groupIdx = tailBlockIdx % this->groupCnt_;
+        uint32_t dkIdx = (tailBlockIdx / this->groupCnt_) % this->dkCnt_;
+        this->nCoreIndx_ = (tailBlockIdx / this->groupCnt_ / this->dkCnt_) % this->nCnt_;
+        this->mCoreIndx_ = (tailBlockIdx) / this->batchDoutNcnt_;
+        this->cinCoreIndx_ = this->nCoreIndx_;
+        // singleShapeBatch用于表示基本块的batch
+        uint64_t batchDoutTail = static_cast<uint64_t>(this->batch_) * this->dout_ - (batchDoutCnt - 1) * this->
+                                 singleCoreBatch_;
+        uint64_t batchdoutCurrentCore = ((batchDoutIdx / this->singleCoreBatch_) == (batchDoutCnt - 1)) ?
+                                            batchDoutTail :
+                                            this->singleCoreBatch_;
+
+        this->singleShapeBatch_ = batchdoutCurrentCore;
+
+        this->CalcOffset(batchIdx, doutIdx, groupIdx, dkIdx);
+        this->ReCalDkCinSingleCoreShape(doutIdx, groupIdx, dkIdx);
+        // 尾块的streamk场景，启动核可能比确定性计算的核多，因此在确定性计算中将不使用的核进行计算跳过，计算跳过也需要发送同步信号
+        // isCompute代表该核不参与计算的基本块，isNoDeter代表该核跳过确定性计算
+        bool isCompute = true;
+        bool isNoDeter = block_idx >= kCnt * batchDoutCnt * this->tailCnt_;
+        if (this->singleShapeNInCurrentHo_ == 0 || this->singleShapeMInCurrentHo_ == 0 || isNoDeter) {
+            isCompute = false;
+        } else {
+            this->dw_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
+            this->dw_.SetStartIdx(batchDoutIdx, this->kCoreIndx_ * this->singleCoreHo_, dkIdx);
+            this->dw_.SetFmap(this->xGm_[this->offsetB_]);
         }
-    }
-
-    __aicore__ inline void CalSingleBasicBlock(int32_t dkIdx, uint32_t groupIdx)
-    {
-        uint64_t mCoreUse = (this->mCoreIndx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
-        uint64_t nCoreUse = (this->nCoreIndx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
-        uint64_t ciCoreUse = (this->nCoreIndx_ == (this->nCnt_ - 1)) ? this->ciCoreTail_ : this->singleCoreCin_;
-
-        uint64_t totalBatchdout = static_cast<uint64_t>(this->batch_) * this->dout_;
-        // 由于浮点数累加存在精度丢失，针对累加轴超大场景，对batch*dout做切分，在核内分单次计算singleShapeBatch_,完成后fixpip搬出到GM累加，通过多次搬出以降低累加轴
-
-        uint64_t reduceSegmentsH = 0;
-        uint64_t reduceSegmentsND = 0;
-        CalcReduceSegments(
-            totalBatchdout, this->ho_, this->wo_,
-            reduceSegmentsH,
-            reduceSegmentsND);
-
-        for (uint64_t batchDoutIdx = 0; batchDoutIdx < totalBatchdout; batchDoutIdx += reduceSegmentsND) {
-            uint64_t batchIdx = batchDoutIdx / this->dout_;
-            uint64_t doutIdx = batchDoutIdx - batchIdx * this->dout_;
-            this->singleShapeBatch_ = AscendC::Std::min(totalBatchdout - batchDoutIdx, reduceSegmentsND);
-
-            for (uint64_t hoIdx = 0; hoIdx < this->ho_; hoIdx += reduceSegmentsH) {
-                this->CalcOffset(batchIdx, doutIdx, groupIdx, dkIdx, hoIdx);
-                this->ReCalDkCinSingleCoreShape(doutIdx, groupIdx, dkIdx);
-
-                // AIV无需后续的计算，只需同步基本块basicBlockIdx
-                if ASCEND_IS_AIV {
-                    if (this->group_ == this->realGroup_) {
-                        continue;
-                    }
-                    if (GetSubBlockIdx() > 0) {
-                        continue;
-                    }
-                }
-
-                if (this->singleShapeNInCurrentHo_ == 0 || this->singleShapeMInCurrentHo_ == 0) {
-                    continue;
-                }
-
-                uint64_t batchCoreUse = this->singleShapeBatch_;
-
-                // group>1情况下的处理
-                nCoreUse = nCoreUse > this->singleShapeNInCurrentHo_ ? this->singleShapeNInCurrentHo_ : nCoreUse;
-                mCoreUse = mCoreUse > this->singleShapeMInCurrentHo_ ? this->singleShapeMInCurrentHo_ : mCoreUse;
-                if (this->group_ > 1) {
-                    ciCoreUse = nCoreUse / (this->hk_ * this->wk_);
-                }
-
-                this->dw_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
-                uint64_t singleShapeK = AscendC::Std::min(this->ho_ - hoIdx, reduceSegmentsH) * this->wo_;
-                this->dw_.SetSingleShape(mCoreUse, nCoreUse, singleShapeK, ciCoreUse, batchCoreUse);
-                this->dw_.SetStartIdx(batchDoutIdx, hoIdx, dkIdx);
-                this->dw_.SetFmap(this->xGm_[this->offsetB_]);
-                this->dw_.IterateAll(this->yGm_[this->offsetC_], 1);
-            }
-        }
-    }
-
-    __aicore__ inline void CalcReduceSegments(
-        uint64_t nd,
-        uint64_t ho,
-        uint64_t wo,
-        uint64_t& segmentsH,
-        uint64_t& segmentsND)
-    {
-        const uint64_t segmentsNDH = Ceil(SINGLE_BLOCK_ADD_THRESHOLD, wo);
-        segmentsH = AscendC::Std::min(segmentsNDH, ho);
-        
-        // 对于SplitKernelHW分支，限制H轴切分的大小最大为256，使得padding不会超load3d的限制
-        if (unlikely(this->isSplitKernelHW_)) {
-            segmentsH = AscendC::Std::min(segmentsH, HUGE_PADDING_HO_THRESHOLD);
-        }
-
-        segmentsND = AscendC::Std::min(Ceil(segmentsNDH, segmentsH), nd);
+        CalcSingleShape(kCnt, isCompute);
+        CalcIterate(batchDoutIdx, batchdoutCurrentCore, groupIdx, dkIdx, isCompute, isNoDeter, kCnt);
     }
 };
 
 template <typename xType, int xFormat, typename dedyType, int dedyFormat, typename yType, int yFormat>
-class Conv3dDwBasicBlockStreamK : public Conv3dDwBasicBlockMNStreamK<xType, xFormat, dedyType, dedyFormat, yType,
-        yFormat> {
+class Conv3dDwBasicBlockStreamK : public Conv3dDwBasicBlockMNStreamK<xType, xFormat, dedyType, dedyFormat, yType, yFormat> {
 public:
     __aicore__ inline Conv3dDwBasicBlockStreamK()
     {
@@ -454,9 +466,7 @@ public:
         this->yGm_.SetGlobalBuffer((__gm__ yType*)y);
         this->dw_.Init(&(tilingData->dwTiling));
         // streamk场景，由于需要从l0c搬入GM，在从GM搬入UB,所以需要申请额外GM空间
-        if (this->streamkType_ != NO_STREAMK_CALC) {
-            this->workspaceGm_.SetGlobalBuffer((__gm__ float*)workSpace);
-        }
+        this->workspaceGm_.SetGlobalBuffer((__gm__ float*)workSpace);
     }
 
     __aicore__ inline void Process()

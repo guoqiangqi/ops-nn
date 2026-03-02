@@ -47,16 +47,15 @@ __global__ __aicore__ void conv3d_backprop_filter_v2_arch35(GM_ADDR x, GM_ADDR f
     opInitOutput.Process();
     opInitOutput.Destroy();
 
-    if (conv3DDWTemplateId == TPL_STREAM_DFL) {
-        Conv3dDw<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y,
-                 conv3DDWTemplateId> op;
+    if constexpr (conv3DDWTemplateId == TPL_STREAM_DFL) {
+        Conv3dDwBasicBlockMN<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
         op.Init(x, out_backprop, y, user1, &tilingData);
         op.Process();
-    } else if (conv3DDWTemplateId == TPL_STREAM_K) {
+    } else if constexpr (conv3DDWTemplateId == TPL_STREAM_K) {
         Conv3dDwBasicBlockStreamK<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
         op.Init(x, out_backprop, y, user1, &tilingData);
         op.Process();
-    } else if (conv3DDWTemplateId == TPL_MN_STREAM_K) {
+    } else if constexpr (conv3DDWTemplateId == TPL_MN_STREAM_K) {
         Conv3dDwBasicBlockMNStreamK<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
         op.Init(x, out_backprop, y, user1, &tilingData);
         op.Process();
