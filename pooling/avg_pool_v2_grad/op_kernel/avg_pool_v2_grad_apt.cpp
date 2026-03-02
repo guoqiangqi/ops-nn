@@ -53,5 +53,18 @@ __global__ __aicore__ void avg_pool_v2_grad(
             op.Init(input_grad, out_grad);
             op.Process();
         }
+    } else if constexpr (schMode == TPL_NHWC_KERNEL) {    //NHWC
+        REGISTER_TILING_FOR_TILINGKEY("schMode == TPL_NHWC_KERNEL", AvgPoolV2GradNHWCTilingData);
+        if constexpr (isInt32Meet == TPL_INT32){
+            GET_TILING_DATA_WITH_STRUCT(AvgPoolV2GradNHWCTilingData, tilingData, tiling);
+            AvgPoolV2GradNHWCNameSpace::AvgPoolV2GradKernelNHWC<DTYPE_INPUT_GRAD, int32_t, isPad, hasDivsor, isCheckRange, countIncludePad> op(&pipe, &tilingData);
+            op.Init(input_grad, out_grad);
+            op.Process();
+        } else {
+            GET_TILING_DATA_WITH_STRUCT(AvgPoolV2GradNHWCTilingData, tilingData, tiling);
+            AvgPoolV2GradNHWCNameSpace::AvgPoolV2GradKernelNHWC<DTYPE_INPUT_GRAD, int64_t, isPad, hasDivsor, isCheckRange, countIncludePad> op(&pipe, &tilingData);
+            op.Init(input_grad, out_grad);
+            op.Process();
+        }
     }
 }
