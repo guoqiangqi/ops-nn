@@ -102,11 +102,15 @@ protected:
                                 int64_t x1ScaleShapeLen, int64_t x2ScaleShapeLen);
     bool AnalyzeScalePerGroup(const gert::Shape &x1ScaleShape, const gert::Shape &x2ScaleShape,
                               int64_t x1ScaleShapeLen, int64_t x2ScaleShapeLen);
+    bool DoOpTilingPerChannel();
+    bool DoOpTilingPerGroup();
+    uint64_t GetTotalCnt(uint64_t baseM, uint64_t baseN) const;
     QuantBatchMatmulMsdInfo inputParams_;
     const gert::Shape GetShape(const size_t index) const;
     const gert::Shape GetOptionShape(const size_t index) const;
     std::unique_ptr<QuantBatchMatmulV4MsdTilingData> tilingDataManager_;
     QuantBatchMatmulV4MsdTilingData* tilingData_ = nullptr;
+    QuantBatchMatmulV4MsdPerChannel* tilingDataPerChannel_ = nullptr;
     QuantBatchMatmulV4CompileInfo compileInfo_;
     bool compileInfoInit_ = false;
 };

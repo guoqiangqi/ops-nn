@@ -43,6 +43,27 @@ struct alignas(8) QuantBatchMatmulV4MsdTilingData{
 
 #pragma pack(push, 8)
 // 8 means 8 bytes aligned
+struct alignas(8) QuantBatchMatmulV4MsdPerChannelTilingData{
+    uint32_t coreNum;
+    uint32_t mSize;
+    uint32_t kSize;
+    uint32_t nSize;
+    uint32_t parallNum;
+    uint32_t groupSize;
+    uint32_t quantGroupNum;
+    uint32_t l1TileShapeM;
+    uint32_t l1TileShapeN;
+    uint32_t l1TileShapeK;
+    uint32_t l0TileShapeM;
+    uint32_t l0TileShapeN;
+    uint32_t l0TileShapeK;
+    uint32_t vectorBaseM;
+    uint32_t vectorBaseN;
+};
+#pragma pack(pop)
+
+#pragma pack(push, 8)
+// 8 means 8 bytes aligned
 struct alignas(8) QuantBatchMatmulV4PerblockTilingData{
     TCubeTiling matmulTiling;
     L2cacheTileParam tileL2cacheTiling;

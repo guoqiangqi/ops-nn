@@ -26,7 +26,19 @@
 using Ops::NN::Optiling::RecursiveSum;
 using Ops::NN::TilingPrepareForOpCache;
 namespace optiling {
-const std::vector<uint64_t> BASEN = {64, 128, 256, 512};    // baseN切分方案
+static constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128;
+static constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256;
+static constexpr uint64_t MSIZE_INT8_TO_INT4 = 2; // 左矩阵int8转int4的时候，实际矩阵乘mSize是原来的两倍。
+static constexpr uint64_t NUM_DB = 2;
+static constexpr uint64_t INT4_SIZE = 2; // int4 size 为0.5字节，此处为倒数
+const std::vector<uint64_t> BASEM_BASE = {16, 32, 64, 80, 96, 128, 192, 256, 320, 384, 512};
+const std::vector<uint64_t> BASEN_AXIS = {64, 128, 256, 512, 1024};
+const std::vector<uint64_t> INNER_AXIS_ND_BASE = {128, 256, 512, 1024};
+const std::vector<uint64_t> INNER_AXIS_ALL_ND_BASE = {64, 128, 256, 512};
+const std::vector<uint64_t> INNER_AXIS_ALIGN_BASE = {64, 96, 128, 192, 256, 320, 384, 512};
+const std::vector<uint64_t> INNER_AXIS_ALIGN_NZ_BASE = {64, 96, 128, 160, 192, 256, 320, 384, 512};
+// baseM/N from small to large, so baseK from large to small
+const std::vector<uint64_t> K_BASE = {1024, 512, 256, 128, 64, 32};
 
 ge::graphStatus QuantBatchMatmulV4MsdTiling::GetShapeAttrsInfo()
 {
@@ -112,11 +124,13 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeAttrs()
     OP_TILING_CHECK(transposeX2 == nullptr,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "TransposeX2 false can not be nullptr."),
                     return false);
-    OP_TILING_CHECK(*transposeX2 != false,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Unsupported value [%d] for transposeX2, "
-                                                   "Only transposeX2 = false is supported.", *transposeX2),
-                    return false;
-                    );
+    if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
+        OP_TILING_CHECK(*transposeX2 != false,
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Unsupported value [%d] for transposeX2, "
+                                                    "Only transposeX2 = false is supported.", *transposeX2),
+                        return false;
+                        );
+    }
     inputParams_.transB = transposeX2 != nullptr && *transposeX2;
     return true;
 }
@@ -152,28 +166,48 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeDtype()
 
 bool QuantBatchMatmulV4MsdTiling::AnalyzeInputs()
 {
-    auto x1Shape = GetShape(X1_IDX);
-    auto x2Shape = GetShape(X2_IDX);
-    auto x1ShapeLen = x1Shape.GetDimNum();
-    auto x2ShapeLen = x2Shape.GetDimNum();
-    OP_TILING_CHECK(x1ShapeLen !=2 || x2ShapeLen != 2,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input x1 dimension and x2 dimension should equal to 2, but x1 dimension: %zu, x2 dimension: %zu.",
-                                                   x1ShapeLen, x2ShapeLen), return false);
-    auto x1Inner = x1Shape.GetDim(0);
-    auto x1Outer = x1Shape.GetDim(1);
-    auto x2Inner = x2Shape.GetDim(0);
-    auto x2Outer = x2Shape.GetDim(1);
-    OP_TILING_CHECK(x1Outer != x2Inner,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "The size of k dimension in x1[%ld] is not equal to the size of k dimension in x2[%ld].",
-                                                   x1Outer, x2Inner), return false);
-    inputParams_.mSize = x1Inner;
-    inputParams_.kSize = x1Outer;
-    inputParams_.nSize = x2Outer;
-
     auto aFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X1_IDX)->GetStorageFormat()));
     OP_TILING_CHECK(aFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat Only support Nd"), return false);
     auto bFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X2_IDX)->GetStorageFormat()));
-    OP_TILING_CHECK(bFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "bFormat Only support Nd"), return false);
+    if (inputParams_.antiQuantType = QuantBatchMatmulV4QuantType::K_G) {
+        OP_TILING_CHECK(aFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat Only support Nd"), return false);
+    }
+    auto x1Shape = GetShape(X1_IDX);
+    auto x1ShapeLen = x1Shape.GetDimNum();
+    OP_TILING_CHECK(x1ShapeLen !=2,
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input x1 dimension should equal to 2, but x1 dimension: %zu.",
+                                                    x1ShapeLen), return false);
+
+    inputParams_.mSize = x1Shape.GetDim(0);
+    inputParams_.kSize = x1Shape.GetDim(1);
+
+    if (bFormat == ge::FORMAT_FRACTAL_NZ) {
+        inputParams_.weightNz = true;
+        auto x2ScaleShape = GetOptionShape(X2_SCALE_IDX);
+        auto x2ScaleShapeLen = x2ScaleShape.GetDimNum();
+        inputParams_.nSize = x2ScaleShape[x2ScaleShapeLen - 1];
+    } else {
+        inputParams_.weightNz = false;
+        auto x2Shape = GetShape(X2_IDX);
+        auto x2ShapeLen = x2Shape.GetDimNum();
+        OP_TILING_CHECK(x2ShapeLen != 2,
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Inputx2 dimension should equal to 2, but x2 dimension: %zu.",
+                                                        x2ShapeLen), return false);
+        size_t bKSize = 0;
+        size_t bNSize = 0
+        if (inputParams_.transB) {
+            bKSize = x2Shape.GetDim(1);
+            bNSize = x2Shape.GetDim(0);
+        } else {
+            bKSize = x2Shape.GetDim(0);
+            bNSize = x2Shape.GetDim(1);
+        }
+        OP_TILING_CHECK(inputParams_.kSize != static_cast<uint64_t>(bKSize),
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "The size of k dimension in x1[%ld] is not equal to the size of k dimension in x2[%zu].",
+                                                        inputParams_.kSize, bKSize), return false);
+        inputParams_.nSize = bNSize;                                                        
+    }
+
     return AnalyzeScaleInputs() && AnalyzeYOffsetInputs();
 }
 
@@ -263,11 +297,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeYOffsetInputs()
     return true;
 }
 
-ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
-{
-    OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "unable to get pointer of tiling data"),
-                    return ge::GRAPH_FAILED);
+bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerGroup() {
     constexpr uint32_t SYS_WORKSPACE_SIZE = 16U * 1024U * 1024U;
     constexpr uint32_t cvParallNum = 4;
     constexpr uint32_t THIRTY_TWO = 32;
@@ -286,11 +316,11 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
     tilingData_->ubRestBytes = UBRESTBYTES;
     tilingData_->parallNum = cvParallNum;
     if(!SetMatmulTiling()) {
-        return ge::GRAPH_FAILED;
+        return false;
     }
 
     workspaceSize_ = SYS_WORKSPACE_SIZE + cvParallNum * compileInfo_.aicNum * singleN * singleM * sizeof(int32_t) * EIGHT;
-    return ge::GRAPH_SUCCESS;
+    return true;
 }
 
 bool QuantBatchMatmulV4MsdTiling::SetMatmulTiling()
@@ -334,20 +364,169 @@ bool QuantBatchMatmulV4MsdTiling::SetMatmulTiling()
     return true;
 }
 
+bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel() {
+    constexpr uint32_t SYS_WORKSPACE_SIZE = 16U * 1024U * 1024U;
+    constexpr uint32_t cvParallNum = 4;
+    constexpr uint32_t UBCALSIZE = 32U * 256U;
+    tilingDataPerChannel_->coreNum = compileInfo_.aicNum;
+    tilingDataPerChannel_->groupSize = inputParams_.groupSize;
+    tilingDataPerChannel_->kSize = inputParams_.kSize;
+    tilingDataPerChannel_->nSize = inputParams_.nSize;
+    tilingDataPerChannel_->mSize = inputParams_.mSize;
+    if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_C) {
+        tilingDataPerChannel_->quantGroupNum = 1;
+    } else {
+        tilingDataPerChannel_->quantGroupNum = inputParams_.kSize / inputParams_.groupSize;
+    }
+    OP_TILING_CHECK(!CalcL0Tiling(), CUBE_INNER_ERR_REPORT(inputParams_.opName, "CalcL0Tiling failed"), return false);
+    OP_TILING_CHECK(!CalcL1Tiling(), CUBE_INNER_ERR_REPORT(inputParams_.opName, "CalcL1Tiling failed"), return false);
+    tilingDataPerChannel_.vectorBaseN = tilingDataPerChannel_.l1TileShapeN;
+    tilingDataPerChannel_.vectorBaseM = UBCALSIZE / tilingDataPerChannel_.vectorBaseN / NUM_DB;
+    tilingDataPerChannel_.transA = inputParams_.transA;
+    tilingDataPerChannel_.transB = inputParams_.transB;
+    workspaceSize_ = SYS_WORKSPACE_SIZE + cvParallNum * tilingDataPerChannel_->coreNum * tilingDataPerChannel_->l1TileShapeM * tilingDataPerChannel_->l1TileShapeN;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
+{
+    OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "unable to get pointer of tiling data"),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(!DoOpTilingPerGroup(),
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Set A8W4 PerGroup tiling failed"),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(!DoOpTilingPerChannel(),
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Set A8W4 PerChannel tiling failed"),
+                    return ge::GRAPH_FAILED);   
+    return ge::GRAPH_SUCCESS;
+}
+
+
+uint64_t QuantBatchMatmulV3BasicTiling::GetTotalCnt(uint64_t baseM, uint64_t baseN) const
+{
+    uint64_t totalCnt = 1;  // 1 最少核数即最少计算一个base块
+    uint64_t mCnt = ops::CeilDiv(inputParams_.mSize, baseM);     // m方向需要的轮数
+    uint64_t nCnt = ops::CeilDiv(inputParams_.nSize, baseN);  // n方向需要的轮数
+    // 前面保证了shapeSize不超int64
+    totalCnt = mCnt * nCnt;
+    return totalCnt;
+}
+
+bool QuantBatchMatmulV3BasicTiling::GetBaseK(uint64_t baseM, uint64_t baseN)
+{
+    uint64_t baseKa = compileInfo_.l0aSize / baseM / NUM_DB * INT4_SIZE;
+    uint64_t baseKb = compileInfo_.l0bSize / baseN / NUM_DB * INT4_SIZE;
+    uint64_t baseK = std::min(baseKa, baseKb);
+    for (size_t i = 0; i < K_BASE.size(); ++i) {
+        if (baseK >= K_BASE[i]) {
+            tilingDataPerChannel_.l0TileShapeK = K_BASE[i];
+            return true;
+        }
+    }
+    OP_LOGE(inputParams_.opName, "cannot find any baseK when baseM(%lu) and baseN(%lu)", baseM, baseN);
+    return false;
+}
+
+
+bool QuantBatchMatmulV4MsdTiling::Checkl0Size(uint64_t baseM, uint64_t baseN) {
+    if (compileInfo_.l0cSize / baseM / sizeof(int32_t) < baseN) {
+        return false;
+    }
+    if (compileInfo_.l0aSize / baseM / NUM_DB * INT4_SIZE < tilingDataPerChannel_.l0TileShapeK) {
+        return false;
+    }
+    if (compileInfo_.l0bSize / baseN / NUM_DB * INT4_SIZE < tilingDataPerChannel_.l0TileShapeK) {
+        return false;
+    }
+    return true;
+}
+
+bool QuantBatchMatmulV4MsdTiling::SetBase(const std::vector<uint64_t> &mBases, const std::vector<uint64_t> &nBases)
+{
+    // default base in milan
+    tilingDataPerChannel_.l0TileShapeM = BASIC_BLOCK_SIZE_128;
+    tilingDataPerChannel_.l0TileShapeN = BASIC_BLOCK_SIZE_256;
+    if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
+        //当前只支持groupsize为256, l0c上开pingpong，故l0c上basek 为256/2
+        tilingDataPerChannel_.l0TileShapeK = BASIC_BLOCK_SIZE_128;
+    } else {
+        tilingDataPerChannel_.l0TileShapeK = BASIC_BLOCK_SIZE_256;
+    }
+    uint64_t totalCnt = GetTotalCnt(tilingDataPerChannel_.l0TileShapeM, tilingDataPerChannel_.l0TileShapeN);
+    uint64_t baseM = 0;
+    uint64_t baseN = 0;
+    for (size_t i = 0; i < mBases.size(); ++i) {
+        if ((inputParams_.mSize * MSIZE_INT8_TO_INT4 < mBases[i] && i > 0 &&
+             inputParams_.mSize * MSIZE_INT8_TO_INT4 <= mBases[i - 1])) {
+            break;
+        }
+        baseM = mBases[i];
+        for (size_t j = 0; j < nBases.size(); ++j) {
+            baseN = nBases[j];
+            if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_G && (!Checkl0Size(baseM, baseN))) {
+                break;
+            }
+            uint64_t newTotalCnt = GetTotalCnt(baseM, baseN);
+            if (newTotalCnt < totalCnt) {
+                tilingDataPerChannel_.l0TileShapeM = baseM;
+                tilingDataPerChannel_.l0TileShapeN = baseN;
+                totalCnt = newTotalCnt;
+            }
+        }
+    }
+    if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
+        OP_TILING_CHECK(!GetBaseK(tilingDataPerChannel_.l0TileShapeM, tilingDataPerChannel_.l0TileShapeN),
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "GetBaseK failed"), return false);        
+    }
+    return true;
+}
+
+bool QuantBatchMatmulV4MsdTiling::CalcL0Tiling()
+{
+    bool ret = false;
+    ret = SetBase(BASEM_BASE, BASEN_BASE);
+    OP_TILING_CHECK(!ret, CUBE_INNER_ERR_REPORT(inputParams_.opName, "set L0 base failed"), return false);
+    return true;
+}
+
+bool QuantBatchMatmulV4MsdTiling::CalcL1Tiling()
+{
+    tilingDataPerChannel_.l1TileShapeN = tilingDataPerChannel_.l0TileShapeN;
+    tilingDataPerChannel_.l1TileShapeM = tilingDataPerChannel_.l0TileShapeM;
+    tilingDataPerChannel_.l1TileShapeK = tilingDataPerChannel_.l0TileShapeK * NUM_DB;
+    return true;
+}
+
 ge::graphStatus QuantBatchMatmulV4MsdTiling::InstantiateTilingData()
 {
-    if (tilingData_ == nullptr) {
-        tilingDataManager_ = std::make_unique<QuantBatchMatmulV4MsdTilingData>();
-        OP_TILING_CHECK(tilingDataManager_ == nullptr,
-                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "failed to instantiate tilingData_"),
-                        return ge::GRAPH_FAILED);
-        tilingData_ = tilingDataManager_.get();
+    if (inputParams_.antiQuantType = QuantBatchMatmulV4QuantType::K_G) {
+        if (tilingData_ == nullptr) {
+            tilingDataManager_ = std::make_unique<QuantBatchMatmulV4MsdTilingData>();
+            OP_TILING_CHECK(tilingDataManager_ == nullptr,
+                            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "failed to instantiate tilingData_"),
+                            return ge::GRAPH_FAILED);
+            tilingData_ = tilingDataManager_.get();
+        }
+        size_t tilingDataSize = sizeof(QuantBatchMatmulV4MsdTilingData);
+        OP_TILING_CHECK(tilingData_ == nullptr,
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,"tiling data capacity %zu < actual tiling data size %zu",
+                                                        context_->GetRawTilingData()->GetCapacity(),
+                                                        tilingDataSize), return ge::GRAPH_SUCCESS;);
+    } else {
+        if (tilingDataPerChannel_ == nullptr) {
+            tilingDataManager_ = std::make_unique<QuantBatchMatmulV4MsdPerChannelTilingData>();
+            OP_TILING_CHECK(tilingDataManager_ == nullptr,
+                            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "failed to instantiate tilingData_"),
+                            return ge::GRAPH_FAILED);
+            tilingDataPerChannel_ = tilingDataManager_.get();
+        }
+        size_t tilingDataSize = sizeof(QuantBatchMatmulV4MsdPerChannelTilingData);
+        OP_TILING_CHECK(tilingDataPerChannel_ == nullptr,
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,"tiling data capacity %zu < actual tiling data size %zu",
+                                                        context_->GetRawTilingData()->GetCapacity(),
+                                                        tilingDataSize), return ge::GRAPH_SUCCESS;);
     }
-    size_t tilingDataSize = sizeof(QuantBatchMatmulV4MsdTilingData);
-    OP_TILING_CHECK(tilingData_ == nullptr,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,"tiling data capacity %zu < actual tiling data size %zu",
-                                                   context_->GetRawTilingData()->GetCapacity(),
-                                                   tilingDataSize), return ge::GRAPH_SUCCESS;);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -407,32 +586,52 @@ const gert::Shape QuantBatchMatmulV4MsdTiling::GetOptionShape(const size_t index
 
 ge::graphStatus QuantBatchMatmulV4MsdTiling::DoLibApiTiling()
 {
-    size_t tilingDataSize = sizeof(QuantBatchMatmulV4MsdTilingData);
-    context_->SetBlockDim(compileInfo_.aicNum);
-    context_->SetScheduleMode(1);   // 独占全核，设置以后会让所有核空闲以后才启动，有多核同步指令需要做此设置避免影响整网其他算子
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), reinterpret_cast<void *>(tilingData_), tilingDataSize);
+    size_t tilingDataSize = 0;
+    if (inputParams_.antiQuantType = QuantBatchMatmulV4QuantType::K_G) {
+        tilingDataSize = sizeof(QuantBatchMatmulV4MsdTilingData);
+        errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), reinterpret_cast<void *>(tilingData_), tilingDataSize);
+    } else {
+        tilingDataSize = sizeof(QuantBatchMatmulV4MsdPerChannelTilingData);
+        errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), reinterpret_cast<void *>(tilingDataPerChannel_), tilingDataSize);
+    }
     if (ret != EOK){
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
     }
+    context_->SetBlockDim(compileInfo_.aicNum);
+    context_->SetScheduleMode(1);   // 独占全核，设置以后会让所有核空闲以后才启动，有多核同步指令需要做此设置避免影响整网其他算子
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
     PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }
+
 
 void QuantBatchMatmulV4MsdTiling::PrintTilingData() const
 {
     if (CheckLogLevel(OP, DLOG_DEBUG) != 1) {
         return;
     }
-    std::stringstream ss;
-    ss << " CoreNum: " << tilingData_->coreNum << " vBaseM: " << tilingData_->vBaseM
-       << " ubRestBytes: " << tilingData_->ubRestBytes << " parallNum: " << tilingData_->parallNum
-       << " ubCalSize: " << tilingData_->ubCalSize << " mSize: " << tilingData_->mSize
-       << " kSize: " << tilingData_->kSize << " nSize: " << tilingData_->nSize
-       << " groupSize: " << tilingData_->groupSize;
-    OPS_LOG_D(inputParams_.opName, "api tiling: %s", ss.str().c_str());
-    PrintMatmulTilingData();
+    if (inputParams_.antiQuantType = QuantBatchMatmulV4QuantType::K_G) {
+        std::stringstream ss;
+        ss << " CoreNum: " << tilingData_->coreNum << " vBaseM: " << tilingData_->vBaseM
+        << " ubRestBytes: " << tilingData_->ubRestBytes << " parallNum: " << tilingData_->parallNum
+        << " ubCalSize: " << tilingData_->ubCalSize << " mSize: " << tilingData_->mSize
+        << " kSize: " << tilingData_->kSize << " nSize: " << tilingData_->nSize
+        << " groupSize: " << tilingData_->groupSize;
+        OPS_LOG_D(inputParams_.opName, "api tiling: %s", ss.str().c_str());
+        PrintMatmulTilingData();
+    } else {
+        std::stringstream ss;
+        ss << " coreNum: " << tilingData_->coreNum << " mSize: " << tilingData_->mSize
+        << " kSize: " << tilingData_->kSize << " nSize: " << tilingData_->nSize
+        << " parallNum: " << tilingData_->parallNum << " groupSize: " << tilingData_->groupSize
+        << " quantGroupNum: " << tilingData_->quantGroupNum << " l1TileShapeM: " << tilingData_->l1TileShapeM
+        << " l1TileShapeN: " << tilingData_->l1TileShapeN << " l1TileShapeK: " << tilingData_->l1TileShapeK
+        << " l0TileShapeM: " << tilingData_->l0TileShapeM << " l0TileShapeN: " << tilingData_->l0TileShapeN
+        << " l0TileShapeK: " << tilingData_->l0TileShapeK << " vectorBaseM: " << tilingData_->vectorBaseM
+        << " vectorBaseN: " << tilingData_->vectorBaseN << " l1TileShapeM: " << tilingData_->vectorBaseN;
+        OPS_LOG_D(inputParams_.opName, "api tiling: %s", ss.str().c_str());
+    }
 }
 
 void QuantBatchMatmulV4MsdTiling::PrintMatmulTilingData() const
