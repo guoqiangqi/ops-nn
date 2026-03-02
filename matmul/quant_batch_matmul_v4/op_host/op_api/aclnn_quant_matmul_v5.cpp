@@ -426,7 +426,7 @@ static inline bool CheckFormat(const TupleInput &inputTensors, const TupleQuant 
 
     CHECK_RET(x1->GetStorageFormat() == op::Format::FORMAT_ND, false);
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
-        // CHECK_RET(x2->GetStorageFormat() == op::Format::FORMAT_ND, false);
+        CHECK_RET(x2->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }
     CHECK_RET(x2Scale->GetStorageFormat() == op::Format::FORMAT_ND, false);
     if (yScale != nullptr) {
