@@ -75,11 +75,19 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void InplaceIndexFillSimt
 template <typename T_X, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void InplaceIndexFillSimtImpl<T_X, INDEX_TYPE, COM_T>::Process(GM_ADDR x, GM_ADDR indices)
 {
+    // 空tensor
+    COM_T p = tilingData_->p;
+    COM_T q = tilingData_->q;
+    COM_T n = tilingData_->n;   
+    if (p == 0 || n == 0 || q == 0) {
+        return;
+    }
+
     uint32_t curThreadNum = tilingData_->threadNum;
     COM_T indicesNum = tilingData_->indicesNum;
-    COM_T q = tilingData_->q;
+    // COM_T q = tilingData_->q;
     COM_T perBlockData = tilingData_->perBlockData;
-    COM_T n = tilingData_->n;
+    // COM_T n = tilingData_->n;    
 
     COM_T temp = indicesNum * q;
     COM_T magic0 = 0;

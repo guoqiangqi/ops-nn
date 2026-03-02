@@ -42,6 +42,15 @@ ge::graphStatus InplaceIndexFillTilingSimt::DoOpTiling()
     uint64_t dataSize = inputData.totalDataSize;
     uint64_t threadNum = MAX_THREAD_NUM;
 
+    // 空tensor处理
+    if (inputData.P == 0 || inputData.N == 0 || inputData.Q == 0) {
+        // 出现空tensor直接传入pnq，在kernel侧先处理空tesnor情况，出现pnq==0，return
+        tilingData_->p = inputData.P;
+        tilingData_->n = inputData.N;
+        tilingData_->q = inputData.Q;
+        return ge::GRAPH_SUCCESS;
+    }
+
     BlockTiling(dataSize, coreNum_, threadNum);
     tilingData_->threadNum = threadNum; // 先赋值，防止后续循环不进入，线程为0
 
