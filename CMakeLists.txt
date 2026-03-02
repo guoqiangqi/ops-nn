@@ -195,3 +195,11 @@ endif()
 install(DIRECTORY ${OPS_CMCT}/
         DESTINATION ${IMPL_INSTALL_DIR}/common/cmct/
 )
+
+install(DIRECTORY ${OPS_CATLASS}/
+        DESTINATION ${IMPL_INSTALL_DIR}/common/catlass/
+)
+
+install(DIRECTORY ${OPS_TLA}/
+        DESTINATION ${IMPL_INSTALL_DIR}/common/tla/
+)
