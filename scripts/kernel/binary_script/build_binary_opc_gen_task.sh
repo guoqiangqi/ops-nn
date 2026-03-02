@@ -94,11 +94,8 @@ main() {
   echo "[INFO] excute file: $0"
   if [ $# -lt 7 ]; then
     echo "[ERROR] input error"
-    echo "[ERROR] bash $0 {op_type} {soc_version} {output_path} {task_path} {enable_debug} {enable_oom} {enable_dump_cce}"
+    echo "[ERROR] bash $0 {op_type} {soc_version} {output_path} {task_path} {enable_debug} {enable_oom} {enable_dump_cce} {enable_mssanitizer} bisheng_flags={bisheng_flags}"
     exit 1
-  fi
-  if [ $# -eq 8 ]; then
-    local bisheng_flags=$8
   fi
   local workdir=$(
     cd $(dirname $0)
@@ -114,6 +111,8 @@ main() {
   local enable_debug=$5
   local enable_oom=$6
   local enable_dump_cce=$7
+  local enable_mssanitizer=$8
+  local bisheng_flags=$9
   local is_need_gen_opc_info=TRUE
   local python_arg=${HI_PYTHON}
   if [ "${python_arg}" = "" ]; then
@@ -305,7 +304,7 @@ main() {
           fi
         fi
         if [[ "$cmd" == *"dump_cce"* ]]; then
-          cmd="${cmd} --debug_dir=${output_path}/kernel_metas" 
+          cmd="${cmd} --debug_dir=${output_path}/kernel_metas/${op_type}_${i}" 
         fi
         echo "[INFO] op:${op_type} do opc cmd is ${cmd}"
         echo ${cmd} >> ${opc_task_cmd_file}
