@@ -177,7 +177,8 @@ static inline bool CheckShape(const aclTensor* x, const aclTensor* x2, const acl
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "x dimension and x2 dimension should be the same, but x dimension is %d, x2 dimension is %d.",
-            x3->GetViewShape().GetDimNum(), y->GetViewShape().GetDimNum());
+            x->GetViewShape().GetDimNum(), x2->GetViewShape().GetDimNum());
+        return false;
     }
 
     // check dimensions of x and y must be same
@@ -185,7 +186,8 @@ static inline bool CheckShape(const aclTensor* x, const aclTensor* x2, const acl
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "x dimension and x2 dimension should be the same, but x dimension is %d, y dimension is %d.",
-            x3->GetViewShape().GetDimNum(), y->GetViewShape().GetDimNum());
+            x->GetViewShape().GetDimNum(), y->GetViewShape().GetDimNum());
+        return false;
     }
 
     if (x3 != nullptr) {

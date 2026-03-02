@@ -83,7 +83,7 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
         dtype.push_back(args.x3Type);
     }
 
-    auto attrs = context->GetAttrs();
+    auto attrs = context.GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     // check dtype
