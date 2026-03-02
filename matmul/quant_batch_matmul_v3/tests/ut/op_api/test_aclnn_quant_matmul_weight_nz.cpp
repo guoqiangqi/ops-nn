@@ -490,3 +490,4 @@ TEST_F(l2_QuantBatchMatmulWeightNz_test, a4w4_weight_nz_case_12)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
+
