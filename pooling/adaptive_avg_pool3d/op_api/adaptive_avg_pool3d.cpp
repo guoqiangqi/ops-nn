@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -48,7 +48,7 @@ const aclTensor* AdaptiveAvgPool3d(const aclTensor* self, const aclIntArray* out
         outShape.SetDim(size + SUB_DIM_D, (*outputSize)[DIM_D]);
         outShape.SetDim(size + SUB_DIM_H, (*outputSize)[DIM_H]);
         outShape.SetDim(size + SUB_DIM_W, (*outputSize)[DIM_W]); 
-    }else {
+    } else {
         outShape.SetDim(DIM_D + 1, (*outputSize)[DIM_D]);
         outShape.SetDim(DIM_H + 1, (*outputSize)[DIM_H]);
         outShape.SetDim(DIM_W + 1, (*outputSize)[DIM_W]);

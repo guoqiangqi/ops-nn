@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -131,7 +131,7 @@ static bool CheckFormat(const aclTensor* self, const aclTensor* out)
                 op::ToString(self->GetStorageFormat()).GetString());
             return false;
         }
-    }else {
+    } else {
         // 如果输入格式是私有格式，记录日志，直接报错
         if (op::IsPrivateFormat(self->GetStorageFormat())) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format don't support private format.");
@@ -203,13 +203,13 @@ static aclnnStatus DoAdaptiveAvgPool3D(
     const aclTensor* self, const aclIntArray* outputSize, aclTensor* out, aclOpExecutor* executor)
 {
     auto inputReshape = self;
-    if(Ops::NN::AclnnUtil::IsRegbase()){
- 	         auto pool3dResult950 = l0op::AdaptiveAvgPool3d(self, outputSize, executor);
-             CHECK_RET(pool3dResult950 != nullptr, ACLNN_ERR_INNER_NULLPTR);
- 	         auto viewCopyResult = l0op::ViewCopy(pool3dResult950, out, executor);
- 	         CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
- 	         return ACLNN_SUCCESS;
- 	}else {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        auto pool3dResult950 = l0op::AdaptiveAvgPool3d(self, outputSize, executor);
+        CHECK_RET(pool3dResult950 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto viewCopyResult = l0op::ViewCopy(pool3dResult950, out, executor);
+        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        return ACLNN_SUCCESS;
+    } else {
         // 将CDHW格式reshape为1CDHW
         if (self->GetViewShape().GetDimNum() == cdhwShapeSize) {
             op::Shape inputShape = self->GetViewShape();
