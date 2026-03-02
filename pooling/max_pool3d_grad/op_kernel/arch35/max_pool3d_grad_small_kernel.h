@@ -241,7 +241,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     if (IS_PAD) {
         pipe_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
     }
-    pipe_.InitBuffer(argmaxQue_, tilingData_.argmaxBufferSize);
+    pipe_.InitBuffer(argmaxBuf_, tilingData_.argmaxBufferSize);
     pipe_.InitBuffer(outputQue_, BUFFER_NUM, outputBufferSize_);
     pipe_.InitBuffer(gradQue_, BUFFER_NUM, gradBufferSize_);
     pipe_.InitBuffer(helpBuf_, HELP_BUFFER);
