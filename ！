@@ -1,0 +1,14 @@
+aclnnQuantMatmulV5接口与aclnnWeightQuantBatchMatmulV2接口添加NZ场景拦截
+
+# Please enter the commit message for your changes. Lines starting
+# with '#' will be ignored, and an empty message aborts the commit.
+#
+# Date:      Mon Mar 2 11:54:53 2026 +0800
+#
+# On branch DTSInterCeptNzAclnn
+# Your branch is up to date with 'origin/DTSInterCeptNzAclnn'.
+#
+# Changes to be committed:
+#	modified:   matmul/quant_batch_matmul_v4/op_host/op_api/aclnn_quant_matmul_v5.cpp
+#	modified:   matmul/weight_quant_batch_matmul_v2/op_host/op_api/aclnn_weight_quant_batch_matmul_v2.cpp
+#
