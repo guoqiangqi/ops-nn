@@ -101,13 +101,11 @@ private:
     TQue<QuePosition::VECIN, 1> vecInQueueX_;
     TQue<QuePosition::VECOUT, 1> vecOutQueueA1_;
     TQue<QuePosition::VECOUT, 1> vecOutQueueA2_;
-    TQue<QuePosition::VECOUT, 1> vecOutQueueA3_;
-    TQue<QuePosition::VECOUT, 1> vecOutQueueA4_;
-    TQue<QuePosition::VECOUT, 1> vecOutQueueA5_;
     TQue<QuePosition::VECOUT, 1> vecOutQueue0F_;
 
     LocalTensor<int8_t> xTensor_;
     LocalTensor<half> xHighHalfTensor_;
+    LocalTensor<half> xHighHalfTensor2_;
     LocalTensor<half> xLowHalfTensor_;
     LocalTensor<half> xLowHalfTensor2_;
     LocalTensor<int4b_t> xHighI4Tensor_;
@@ -115,6 +113,7 @@ private:
     LocalTensor<int16_t> xLowI16Tensor_;
     GlobalTensor<int8_t> xGlobal_;
     GlobalTensor<int8_t> yGlobal_;
+    TBuf<TPosition::VECCACL> tmpBuff_;
 
     uint32_t kSize_;
     uint32_t blockDim_;
@@ -137,9 +136,7 @@ private:
     pipe_->InitBuffer(vecInQueueX_, 1, alignKSize_ * sizeof(int8_t));
     pipe_->InitBuffer(vecOutQueueA1_, 1, alignKSize_ * sizeof(int4b_t));
     pipe_->InitBuffer(vecOutQueueA2_, 1, alignKSize_ * sizeof(int4b_t));
-    pipe_->InitBuffer(vecOutQueueA3_, 1, alignKSize_ * sizeof(half));
-    pipe_->InitBuffer(vecOutQueueA4_, 1, alignKSize_ * sizeof(half));
-    pipe_->InitBuffer(vecOutQueueA5_, 1, alignKSize_ * sizeof(half));
+    pipe_->InitBuffer(tmpBuff_, alignKSize_ * sizeof(half) * 2);
     constexpr int BUFFER_SIZE_256B = AND_ONE_REPEAT_LENGTH * sizeof(int16_t);
     pipe_->InitBuffer(vecOutQueue0F_, 1, BUFFER_SIZE_256B);
     coreIdx_ = GetBlockIdx();
@@ -151,17 +148,16 @@ private:
     xTensor_ = vecInQueueX_.AllocTensor<int8_t>();
     xHighI4Tensor_ = vecOutQueueA1_.AllocTensor<int4b_t>();
     xLowI4Tensor_ = vecOutQueueA2_.AllocTensor<int4b_t>();
-    xHighHalfTensor_ = vecOutQueueA3_.AllocTensor<half>();
-    xLowHalfTensor_ = vecOutQueueA4_.AllocTensor<half>();
-    xLowHalfTensor2_ = vecOutQueueA5_.AllocTensor<half>();
+    xHighHalfTensor_ =  tmpBuff_.GetWithOffset<half>(alighKSize_ * sizeof(half), 0);
+    xHighHalfTensor2_ =  tmpBuff_.GetWithOffset<half>(alighKSize_ * sizeof(half), alighKSize_ * sizeof(half));
+    xLowHalfTensor_ =  tmpBuff_.GetWithOffset<half>(alighKSize_ * sizeof(half), 0);
+    xLowHalfTensor2_ =  tmpBuff_.GetWithOffset<half>(alighKSize_ * sizeof(half), alighKSize_ * sizeof(half));
+
     xLowI16Tensor_ = vecOutQueue0F_.AllocTensor<int16_t>();
     VectorCompute();
     vecInQueueX_.FreeTensor(xTensor_);
     vecOutQueueA1_.FreeTensor(xHighI4Tensor_);
     vecOutQueueA2_.FreeTensor(xLowI4Tensor_);
-    vecOutQueueA3_.FreeTensor(xHighHalfTensor_);
-    vecOutQueueA4_.FreeTensor(xLowHalfTensor_);
-    vecOutQueueA5_.FreeTensor(xLowHalfTensor2_);
     vecOutQueue0F_.FreeTensor(xLowI16Tensor_);
 }
 
@@ -194,10 +190,10 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::VectorCompute() {
         WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
         Cast(xHighHalfTensor_, xTensor_, AscendC::RoundMode::CAST_NONE, kSize_);
         PipeBarrier<PIPE_V>();
-        Muls(xHighHalfTensor_, xHighHalfTensor_, OneEight, kSize_);
+        Muls(xHighHalfTensor2_, xHighHalfTensor_, OneEight, kSize_);
         PipeBarrier<PIPE_V>();
         WaitFlag<HardEvent::MTE3_V>(EVENT_ID1);
-        Cast(xHighI4Tensor_, xHighHalfTensor_, AscendC::RoundMode::CAST_FLOOR, kSize_);
+        Cast(xHighI4Tensor_, xHighHalfTensor2_, AscendC::RoundMode::CAST_FLOOR, kSize_);
         SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
         WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
         DataCopyUbToGm(yGlobal_[offset], xHighI4Tensor_.ReinterpretCast<int8_t>());
@@ -214,10 +210,10 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::VectorCompute() {
         SetFlag<HardEvent::V_MTE2>(EVENT_ID0);
         Cast(xLowHalfTensor2_.ReinterpretCast<half>(), xLowHalfTensor_.ReinterpretCast<int8_t>(), AscendC::RoundMode::CAST_NONE, kSize_);
         PipeBarrier<PIPE_V>();
-        Adds(xHighHalfTensor_, xLowHalfTensor2_, MINUS_EIGHT, kSize_);
+        Adds(xLowHalfTensor_, xLowHalfTensor2_, MINUS_EIGHT, kSize_);
         PipeBarrier<PIPE_V>();
         WaitFlag<HardEvent::MTE3_V>(EVENT_ID0);
-        Cast(xLowI4Tensor_, xHighHalfTensor_.ReinterpretCast<half>(), AscendC::RoundMode::CAST_NONE, kSize_);
+        Cast(xLowI4Tensor_, xLowHalfTensor_.ReinterpretCast<half>(), AscendC::RoundMode::CAST_NONE, kSize_);
         SetFlag<HardEvent::V_MTE3>(EVENT_ID1);
         WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
         DataCopyUbToGm(yGlobal_[offset + halfKSize], xLowI4Tensor_.ReinterpretCast<int8_t>());
@@ -395,7 +391,7 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
             }
         } else if constexpr (bTrans == false) {
             if constexpr (weightNz == true) {
-                x2Offset = nIdx * baseN_ * kSize_;
+                x2Offset = nIdx * baseN_ * ops::Aligned(kSize_, static_assert<uint32_t>(16));
             } else if constexpr (weightNz == false) {
                 x2Offset = nIdx * baseN_;
             }
@@ -415,13 +411,13 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
         }
         if constexpr (quantType == QuantType::K_C) {
             mmObj_.SetSingleShape(curSingleM, curSingleN, kSize_);
-            mmObj_.SetTensorA(x1Global_[x1Offset], bTrans);
+            mmObj_.SetTensorA(x1Global_[x1Offset]);
             auto weightSlice = x2Global_[x2Offset];
             if (blockDimM_ == 1) {
                 weightSlice.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
             }
-            mmObj_.SetTensorB(weightSlice);
-            mmObj_.SetQuantVector(x2ScaleGlobal_[x2Offset]);
+            mmObj_.SetTensorB(weightSlice, bTrans);
+            mmObj_.SetQuantVector(x2ScaleGlobal_[nIdx * baseN_]);
             mmObj_.Iterate();
             mmObj_.GetTensorC(mmOutGlobal_[workSpaceOffset], 0, true);
         } else {

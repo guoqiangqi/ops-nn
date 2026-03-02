@@ -42,7 +42,7 @@ __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR x2, GM_ADDR
     REGISTER_TILING_DEFAULT(QuantBatchMatmulV4MsdTilingData);
     AscendC::TPipe tPipe;
     constexpr bool weightNz = (WEIGHTNZ == QUANT_BATCH_MATMUL_V4_IS_WEIGHT_NZ) ? true : false;
-    constexpr bool bTrans = (TRANS == QUANT_BATCH_MATMUL_V4_B_TRANS || QUANT_BATCH_MATMUL_V4_ALL_TRANS) ? true : false;
+    constexpr bool bTrans = (TRANS == QUANT_BATCH_MATMUL_V4_B_TRANS || TRANS == QUANT_BATCH_MATMUL_V4_ALL_TRANS) ? true : false;
     #if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
         if constexpr (QUANT_TYPE == QUANT_BATCH_MATMUL_V4_K_C && OPTION_ATTRS == QUANT_BATCH_MATMUL_V4_OPTION_ATTR_NONE && 
                       KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUL_V4_MSD_BASIS) {
