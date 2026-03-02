@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -177,7 +177,7 @@ __aicore__ inline void AdaptivePool3DSimt<VALUE_T, INDICES_T, FORMAT_T, DIV_T>::
                                                                         static_cast<FORMAT_T>(dhw), static_cast<FORMAT_T>(tilingData_->dOutDim), static_cast<FORMAT_T>(tilingData_->hOutDim), static_cast<FORMAT_T>(tilingData_->wOutDim), outputData, indicesData,
                                                                         magicDHW, shiftDHW, magicD, shiftD, magicH, shiftH, magicW, shiftW
                                                                         );
-    }else{
+    } else {
         LocalTensor<DIV_T> SimtParam = paramBuf_.Get<DIV_T>();
         SimtParam.SetValue(0, static_cast<DIV_T>(magicDHW));
         SimtParam.SetValue(1, static_cast<DIV_T>(shiftDHW));
