@@ -22,35 +22,7 @@
 
 #include "quant_batch_matmul_v4_tiling_data.h"
 
-using AscendC::CrossCoreSetFlag;
-using AscendC::CrossCoreWaitFlag;
-using AscendC::DataCopyExtParams;
-using AscendC::DataCopyPadExtParams;
-using AscendC::GetBlockIdx;
-using AscendC::GetTaskRation;
-using AscendC::GlobalTensor;
-using AscendC::int4b_t;
-using AscendC::LocalTensor;
-using AscendC::QuePosition;
-using AscendC::RoundMode;
-using AscendC::TBuf;
-using AscendC::TPipe;
-using AscendC::TPosition;
-using AscendC::TQue;
-using matmul::MatmulType;
-using AscendC::MatmulImpl;
-using AscendC::GetSubBlockIdx;
-using AscendC::SyncAll;
-using AscendC::CacheMode;
-using AscendC::BroadCast;
-using AscendC::PipeBarrier;
-using AscendC::BinaryRepeatParams;
-
-using AscendC::GetBlockNum;
-using AscendC::HardEvent;
-using AscendC::SetFlag;
-using AscendC::WaitFlag;
-
+using namespace AscendC;
 enum class QuantType : std::uint8_t {
     K_C = 5,    //pertoken叠加perchannel
     K_G = 6     //pertoken叠加pergroup
