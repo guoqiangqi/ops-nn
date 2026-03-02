@@ -16,7 +16,7 @@
 #include <gtest/gtest.h>
 #include "log/log.h"
 #include "register/op_impl_registry.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
 #include "kernel_run_context_facker.h"
@@ -129,7 +129,7 @@ void testTiling(gert::StorageShape &x_shape,
     gert::TilingContext *tiling_context =
         holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
-    map<string, string> socversions = {{"Short_SoC_version", "Ascend910B"}};
+    map<string, string> socversions = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
     tiling_context->GetPlatformInfo()->SetPlatformRes("version", socversions); // label:"version" res:socversions
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes(
         "SoCInfo", socInfos);
@@ -927,7 +927,7 @@ void test310PTiling(gert::StorageShape &x_shape,
     gert::TilingContext *tiling_context =
         holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
-    map<string, string> socversions = {{"Short_SoC_version", "Ascend310P"}};
+    map<string, string> socversions = {{"Short_SoC_version", "Ascend310P"}, {"NpuArch", "2202"}};
     tiling_context->GetPlatformInfo()->SetPlatformRes("version", socversions); // label:"version" res:socversions
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes(
         "SoCInfo", socInfos);

@@ -16,7 +16,7 @@
 #define SCATTER_ADD_WITH_SORTED_SIMD_TILING_H
 
 #include "scatter_add_with_sorted_tiling_base.h"
-#include "op_util.h"
+#include "op_api/op_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "util/math_util.h"
 

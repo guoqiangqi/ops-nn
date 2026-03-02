@@ -59,6 +59,9 @@ ge::graphStatus ScatterAddWithSortedSimtTiling::DoOpTiling()
 
 uint64_t ScatterAddWithSortedSimtTiling::GetTilingKey() const
 {
+    if (varShape_[0] * varShape_[1] * indicesNum_ == 0) {
+        return 0;
+    }    
     uint32_t sizeAddrType = ((varShape_[1] * indicesNum_ > INT32_MAX) || (varSize_ > INT32_MAX)) ? 1 : 0;
 
     uint64_t tilingKey = SIMT_SCATTER_ADD_WITH_SORTED_KEY;

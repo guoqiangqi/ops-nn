@@ -38,8 +38,9 @@ static const size_t PENULTIMATE_DIM = 2;
 static const size_t BATCH_TAILENDER_DIM = 3;
 static const size_t NZ_K1_INDEX = 3;
 static const size_t NZ_K1_INDEX_TRANS = 4;
-static const int64_t NZ_K0_VALUE_INT8 = 16;
+static const int64_t NZ_K0_VALUE_INT8_INT4 = 16;
 static const int64_t NZ_K0_VALUE_INT8_TRANS = 32;
+static const int64_t NZ_K0_VALUE_INT4_TRANS = 64;
 static constexpr int64_t OUTPUT_INFER_FAIL = -1L;
 static const int64_t PERGROUP_GROUP_SIZE = 32;
 static const int64_t PERGROUP_GROUPSIZEK_SIZE = 256;
@@ -75,9 +76,9 @@ static const std::initializer_list<op::DataType> X2_INT8_X2_SCALE_TYPE_SUPPORT_L
 static const std::initializer_list<op::DataType> INT8_OUT_TYPE_SUPPORT_LIST = {
     op::DataType::DT_INT8, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_INT32};
 static const std::initializer_list<op::DataType> HIF8_OUT_TYPE_SUPPORT_LIST = {
-    op::DataType::DT_HIFLOAT8, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
+    op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> FP8_OUT_TYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
+    op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> PERTOKEN_FP16_OUT_BIAS_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> PERTOKEN_BF16_OUT_X2SCALE_SUPPORT_LIST = {
@@ -92,8 +93,7 @@ static const std::initializer_list<op::DataType> BIAS_TYPE_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> FP8_AND_HIF8_COMMON_OUT_TYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> FOUR_BIT_FLOAT_INPUT_LIST = {op::DataType::DT_FLOAT4_E2M1,
-                                                                              op::DataType::DT_FLOAT4_E1M2};
+static const std::initializer_list<op::DataType> FOUR_BIT_FLOAT_INPUT_LIST = {op::DataType::DT_FLOAT4_E2M1};
 static const std::initializer_list<op::DataType> EIGHT_BIT_FLOAT_INPUT_LIST = {op::DataType::DT_FLOAT8_E4M3FN,
                                                                                op::DataType::DT_FLOAT8_E5M2};
 static const std::initializer_list<op::DataType> INT32_OUT_X2SCALE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
@@ -238,6 +238,7 @@ static inline bool IsAligned(T num, T factor)
 void QuantMatmulChecker::Init()
 {
     socVersion_ = GetCurrentPlatformInfo().GetSocVersion();
+    npuArch_ = op::GetCurrentPlatformInfo().GetCurNpuArch();
     x1_ = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors_);
     x2_ = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors_);
     x1Scale_ = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors_);
@@ -350,7 +351,9 @@ bool QuantMatmulChecker::CheckShapeForWeightNz() const
     const op::Shape x2Shape = x2_->GetStorageShape();
     auto x2DimNum = x2_->GetStorageShape().GetDimNum();
     int64_t x2K1Dim = transposeX2_ ? x2Shape[x2DimNum - NZ_K1_INDEX_TRANS] : x2Shape[x2DimNum - NZ_K1_INDEX];
-    int64_t aligneValue = transposeX2_ ? NZ_K0_VALUE_INT8_TRANS : NZ_K0_VALUE_INT8;
+    int64_t nz_k0_value_trans = (x1_->GetDataType() == op::DataType::DT_INT32 || x1_->GetDataType() == op::DataType::DT_INT4) ? 
+        NZ_K0_VALUE_INT4_TRANS : NZ_K0_VALUE_INT8_TRANS;
+    int64_t aligneValue = transposeX2_ ? nz_k0_value_trans : NZ_K0_VALUE_INT8_INT4;
     int64_t alignedX1K = ((x1KDim_ + aligneValue - 1) / aligneValue) * aligneValue;
     if (alignedX1K != x2K1Dim * aligneValue) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
@@ -473,8 +476,8 @@ x2 need to satisfy the relationship: ceil(k_x2, 128) == k_x2Scale, actual k_x2 i
     return true;
 }
 
-bool QuantMatmulChecker::ReCalcGroupSize(uint64_t inputSize, uint64_t scaleSize, uint64_t &groupSize,
-                                         const char *dimensionName)
+bool QuantMatmulChecker::ReCalcGroupSize(int64_t inputSize, int64_t scaleSize, int64_t &groupSize,
+                                         const char *dimensionName) const
 {
     if (scaleSize == 0ULL) {
         std::string scaleName = strcmp(dimensionName, "n") == 0 ? "x2Scale(scale)" : "x1Scale(pertokenScale)";
@@ -490,8 +493,8 @@ bool QuantMatmulChecker::ReCalcGroupSize(uint64_t inputSize, uint64_t scaleSize,
                 inputName = "x2";
             }
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "The groupSize in %s dimension is 0 and the %s dimension of %s [%lu] is not divisible by \
-the %s dimension of %s [%lu], the real groupSize in %s dimension can not be inferred.",
+                    "The groupSize in %s dimension is 0 and the %s dimension of %s [%ld] is not divisible by \
+the %s dimension of %s [%ld], the real groupSize in %s dimension can not be inferred.",
                     dimensionName, dimensionName, inputName.c_str(), inputSize, dimensionName, scaleName.c_str(), scaleSize, dimensionName);
             return false;
         }
@@ -516,9 +519,9 @@ bool QuantMatmulChecker::InferGroupSize(int64_t &groupSize)
     auto x2ScaleDimNum = x2Scale->GetViewShape().GetDimNum();
     auto transX1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans_);
     auto transX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans_);
-    uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
-    uint64_t groupSizeN = (static_cast<uint64_t>(groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
-    uint64_t groupSizeM = (static_cast<uint64_t>(groupSize) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
+    int64_t groupSizeK = static_cast<int64_t>(static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE);
+    int64_t groupSizeN = static_cast<int64_t>((static_cast<uint64_t>(groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE);
+    int64_t groupSizeM = static_cast<int64_t>((static_cast<uint64_t>(groupSize) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE);
     auto inputSizeM = transX1 ? x1->GetViewShape().GetDim(x1DimNum - 1) : x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM);
     auto scaleSizeM = 0;
     if (IsMicroScaling(x1Scale, x2Scale)) {
@@ -863,7 +866,7 @@ that of %s is %zu, x1 is %zu",  GetX2ScaleName().c_str(),  GetX2ScaleName().c_st
 
 bool QuantMatmulChecker::CheckGroupSize() const
 {
-    if (socVersion_ != SocVersion::ASCEND950) {
+    if (npuArch_ != NpuArch::DAV_3510) {
         return true;
     }
     uint64_t groupSizeM = (static_cast<uint64_t>(groupSize_) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
@@ -954,7 +957,11 @@ bool QuantMatmulChecker::CheckFormatInt4() const
                 op::ToString(x1_->GetStorageFormat()).GetString());
         return false;
     }
-    if (x2_->GetStorageFormat() != op::Format::FORMAT_ND) {
+    if (isWeightNz_ && x2_->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input x2 only support NZ in a4w4 weightNz scenario, but now is %s.",
+                op::ToString(x2_->GetStorageFormat()).GetString());
+        return false;
+    } else if (!isWeightNz_ && x2_->GetStorageFormat() != op::Format::FORMAT_ND) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input x2 only support ND in a4w4 scenario, but now is %s.",
                 op::ToString(x2_->GetStorageFormat()).GetString());
         return false;
@@ -989,7 +996,7 @@ bool QuantMatmulChecker::CheckFormat() const
 {
     auto x2StorageFormat = ge::GetPrimaryFormat(x2_->GetStorageFormat());
     CHECK_RET(x1_->GetStorageFormat() == op::Format::FORMAT_ND, false);
-    if (socVersion_ == SocVersion::ASCEND310P) {
+    if (npuArch_ == NpuArch::DAV_2002) {
         CHECK_RET(x2_->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ, false);
     } else {
         CHECK_RET(x2StorageFormat == op::Format::FORMAT_ND || x2StorageFormat == op::Format::FORMAT_FRACTAL_NZ, false);
@@ -1377,15 +1384,14 @@ but got %s and %s.",
                 op::ToString(x1_->GetDataType()).GetString(), op::ToString(x2_->GetDataType()).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
-    switch (socVersion_) {
-        case SocVersion::ASCEND910B:
-        case SocVersion::ASCEND910_93:
+    switch (npuArch_) {
+        case NpuArch::DAV_2201:
             CHECK_RET(CheckDtypeOnlyL0c2out() == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
             break;
-        case SocVersion::ASCEND950:
+        case NpuArch::DAV_3510:
             CHECK_RET(CheckDtypeL0c2outOrL0c2ub() == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
             break;
-        case SocVersion::ASCEND310P:
+        case NpuArch::DAV_2002:
             CHECK_RET(CheckDtypeOnlyL0c2ub() == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
             break;
         default:

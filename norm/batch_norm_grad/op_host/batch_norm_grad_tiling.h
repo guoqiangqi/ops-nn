@@ -15,7 +15,7 @@
 
 #ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_BATCH_NORM_GRAD_H_
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_BATCH_NORM_GRAD_H_
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "register/tilingdata_base.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "tiling/tiling_api.h"
@@ -113,7 +113,7 @@ REGISTER_TILING_DATA_CLASS(BatchNormGrad_32000000, BatchNormGradRARRecomputeTili
 BEGIN_TILING_DATA_DEF(BatchNormGradRAFullLoadTilingData)
 TILING_DATA_FIELD_DEF_STRUCT(BatchNormGradBaseTilingData, baseTilingData);
 TILING_DATA_FIELD_DEF_STRUCT(BatchNormGradBinaryAddTilingData, binaryAddTilingData);
-TILING_DATA_FIELD_DEF(int64_t, blockDim);
+TILING_DATA_FIELD_DEF(int64_t, numBlocks);
 TILING_DATA_FIELD_DEF(int64_t, mainBlockFactor);
 TILING_DATA_FIELD_DEF(int64_t, tailBlockFactor);
 TILING_DATA_FIELD_DEF(int64_t, mainBlockCount);
@@ -137,7 +137,7 @@ REGISTER_TILING_DATA_CLASS(BatchNormGrad_20000000, BatchNormGradRAFullLoadTiling
 BEGIN_TILING_DATA_DEF(BatchNormGradRARecomputeTilingData)
 TILING_DATA_FIELD_DEF_STRUCT(BatchNormGradBaseTilingData, baseTilingData);
 TILING_DATA_FIELD_DEF_STRUCT(BatchNormGradBinaryAddTilingData, binaryAddTilingData);
-TILING_DATA_FIELD_DEF(int64_t, blockDim);
+TILING_DATA_FIELD_DEF(int64_t, numBlocks);
 TILING_DATA_FIELD_DEF(int64_t, mainBlockFactor);
 TILING_DATA_FIELD_DEF(int64_t, tailBlockFactor);
 TILING_DATA_FIELD_DEF(int64_t, mainBlockCount);

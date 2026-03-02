@@ -309,6 +309,11 @@ void ScatterAddWithSortedSimdTiling::SetTilingData()
 
 ge::graphStatus ScatterAddWithSortedSimdTiling::DoOpTiling()
 {
+    if (varShape_[0] * varShape_[1] * indicesNum_ == 0) {
+        needCoreNum_ = 1;
+        SetTilingData();
+        return ge::GRAPH_SUCCESS;
+    }
 
     DoBlockTiling();
     DoUBTiling();
@@ -325,6 +330,9 @@ ge::graphStatus ScatterAddWithSortedSimdTiling::DoOpTiling()
 
 uint64_t ScatterAddWithSortedSimdTiling::GetTilingKey() const
 {
+    if (varShape_[0] * varShape_[1] * indicesNum_ == 0) {
+        return 0;
+    }
     if (isDeterminTemplate_) {
         return SIMD_SCATTER_ADD_WITH_SORTED_DETERM_KEY;
     } else if (isUpdateScalar_) {

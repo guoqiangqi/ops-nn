@@ -19,7 +19,7 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
-#include "tiling_base/tiling_util.h"
+#include "op_host/tiling_util.h"
 #include "util/math_util.h"
 
 #include "../op_kernel/arch35/cross_entropy_loss_grad_tiling_data.h"
@@ -66,7 +66,7 @@ private:
     int64_t totalCoreNum = 0;
     uint64_t totalUbSize = 0;
     uint64_t vectorLength = 0;
-    int64_t blockSize = 0;
+    uint64_t blockSize = 0;
     int64_t targetSize = 0;
     int64_t rowVal = 1;
     int64_t colVal = 1;

@@ -17,8 +17,8 @@
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_FOREACH_TILING_COMMON_H_
 
 #include "register/tilingdata_base.h"
-#include "tiling_base/tiling_base.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_base.h"
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 
@@ -35,7 +35,7 @@ struct ForeachCompileInfo {
 };
 
 struct ForeachSoloCompileInfo {
-    int64_t blockDim;
+    int64_t numBlocks;
     uint64_t ubSize;
     platform_ascendc::SocVersion socVersion;
 };

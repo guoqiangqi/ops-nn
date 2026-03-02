@@ -61,6 +61,7 @@ public:
     using Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::A_FORMAT;
     using Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::fixpipeParams;
     using Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::IS_EXTEND_CONV2D;
+    using Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::IS_OPTGROUP_PRELOAD;
 
     ConvGroupCommon<GroupConv2d, Conv2DRunInfo> convCommon;
 
@@ -208,8 +209,7 @@ __aicore__ inline bool GroupConv2d<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYP
     }
 
     DimDataToFill nToFill(this->singleCoreN, this->nIdxStart, this->isNDimTail);
-    isRealDim = convCommon.CalcDimData(this->nBlockNums, conv2dRunInfo->nDim, convCommon.AlignB(coPerGroup, N0),
-                                        coPerGroup, nToFill);
+    isRealDim = convCommon.CalcNDimDataAlign(this->nBlockNums, conv2dRunInfo->nDim, coPerGroup, nToFill);
     if (unlikely(!isRealDim)) {
         return false;
     }
@@ -229,9 +229,7 @@ __aicore__ inline bool GroupConv2d<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYP
     }
 
     DimDataToFill nToFill(singleCoOpt, this->nIdxStart, this->isNDimTail);
-    isRealDim = convCommon.CalcDimData(this->nBlockNums, conv2dRunInfo->nDim,
-                                        convCommon.AlignB(conv2dRunInfo->coutOpt, N0),
-                                        conv2dRunInfo->coutOpt, nToFill);
+    isRealDim = convCommon.CalcNDimDataAlign(this->nBlockNums, conv2dRunInfo->nDim, conv2dRunInfo->coutOpt, nToFill);
     if (unlikely(!isRealDim)) {
         return false;
     }
