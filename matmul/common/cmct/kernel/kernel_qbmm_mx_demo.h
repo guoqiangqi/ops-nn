@@ -268,8 +268,8 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::AddBatchOf
     //}
     auto layoutScaleA = AscendC::Te::MakeScaleANDLayout<fp8_e8m0_t>(params.problemShape.m, Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2);
     auto layoutScaleB = AscendC::Te::MakeScaleBNDLayout<fp8_e8m0_t>(Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2, params.problemShape.n);
-    gmScaleA_ = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.pertokenScaleGmAddr) + Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(blockOffset_)), layoutX1Scale);
-    gmScaleB_ = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.scaleGmAddr) + Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(blockOffset_)), layoutX2Scale);
+    gmScaleA_ = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.pertokenScaleGmAddr) + Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(blockOffset_)), layoutScaleA);
+    gmScaleB_ = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.scaleGmAddr) + Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(blockOffset_)), layoutScaleB);
 }
 
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS
