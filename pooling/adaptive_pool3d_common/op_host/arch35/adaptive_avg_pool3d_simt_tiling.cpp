@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -97,16 +97,10 @@ ge::graphStatus AdaptiveAvgPool3DTilingSimt::DoLibApiTiling()
 
 void AdaptiveAvgPool3DTilingSimt::DumpTilingInfo()
 {
-    std::string str;
-    str += " nDim:" + std::to_string(tilingData_->nDim);
-    str += ", cDim:" + std::to_string(tilingData_->cDim);
-    str += ", dInDim:" + std::to_string(tilingData_->dInDim);
-    str += ", hInDim:" + std::to_string(tilingData_->hInDim);
-    str += ", wInDim:" + std::to_string(tilingData_->wInDim);
-    str += ", dOutDim:" + std::to_string(tilingData_->dOutDim);
-    str += ", hOutDim:" + std::to_string(tilingData_->hOutDim);
-    str += ", wOutDim:" + std::to_string(tilingData_->wOutDim);
-    OP_LOGI(context_, "%s.", str.c_str());
+    OP_LOGI(
+        context_, "AdaptiveAvgPool3d TilingData: nDim: %ld, cDim: %ld, dInDim: %ld, hInDim: %ld, wInDim: %ld, dOutDim: %ld, hOutDim: %ld, wOutDim: %ld.", 
+        tilingData_->nDim, tilingData_->cDim, tilingData_->dInDim, tilingData_->hInDim, tilingData_->wInDim, tilingData_->dOutDim, tilingData_->hOutDim, 
+        tilingData_->wOutDim);
 }
 REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool3d, AdaptiveAvgPool3DTilingSimt, 2);
 }  // namespace optiling
