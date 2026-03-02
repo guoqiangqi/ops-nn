@@ -145,8 +145,8 @@ for name in "${ops_name[@]}"
 do
     rm -rf build
     rm -rf build_out
-    echo "[EXECUTE_COMMAND] bash build.sh --pkg --vendor_name=$name --ops=$name"
-    bash build.sh --pkg --vendor_name=$name --ops=$name --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j16
+    echo "[EXECUTE_COMMAND] bash build.sh --pkg --vendor_name=$name --ops=$name --no_force"
+    bash build.sh --pkg --vendor_name=$name --ops=$name --no_force --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j16
     status=$?
     if [ $status -ne 0 ]; then
         echo "${name} check pkg fail"
