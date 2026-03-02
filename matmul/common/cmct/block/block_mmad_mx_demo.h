@@ -272,12 +272,12 @@ public:
 
             // TODO
             // bias GM->L1
-            /*biasBufId_ = abL1LoopCnt_ & 1;
-            auto layoutBiasL1 = AscendC::Te::MakeZnLayout<BiasType>(1, tileL1L0Param.curN);
-            auto tensorBiasL1 = AscendC::Te::MakeTensor(MakeL1memPtr((__cbuf__ BiasType *)(l1BufferBiasOffset_[biasBufId_] / sizeof(BiasType))), layoutBiasL1);
-            if (isBias_ && iter0 == 0) {
-                Copy(CopyAtom<CopyTraits<CopyGM2L1, DataCopyTraitDefault>>{}, tensorBiasL1, biasGlobal, AscendC::Te::MakeCoord(0, 0));
-            }*/
+            //biasBufId_ = abL1LoopCnt_ & 1;
+            //auto layoutBiasL1 = AscendC::Te::MakeZnLayout<BiasType>(1, tileL1L0Param.curN);
+            //auto tensorBiasL1 = AscendC::Te::MakeTensor(MakeL1memPtr((__cbuf__ BiasType *)(l1BufferBiasOffset_[biasBufId_] / sizeof(BiasType))), layoutBiasL1);
+            //if (isBias_ && iter0 == 0) {
+            //    Copy(CopyAtom<CopyTraits<CopyGM2L1, DataCopyTraitDefault>>{}, tensorBiasL1, biasGlobal, AscendC::Te::MakeCoord(0, 0));
+            //}
 
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
@@ -326,11 +326,11 @@ public:
 
                 // TODO
                 // bias L1->L0
-                /*auto layoutBiasL0 = AscendC::Te::MakeNzLayout<BiasType>(1, tileL1L0Param.curN);
-                auto tensorBiasL0 = AscendC::Te::MakeTensor(MakeBiasmemPtr((BiasType *)(baseN_ * biasBufId_)), layoutBiasL0);
-                if (NeedBias(iter0, iter1)) {
-                    Copy(CopyAtom<CopyTraits<CopyL12L0, LoadDataTraitDefault>>{}, tensorBiasL0, tensorBiasL1, AscendC::Te::MakeCoord(0, 0));
-                }*/
+                //auto layoutBiasL0 = AscendC::Te::MakeNzLayout<BiasType>(1, tileL1L0Param.curN);
+                //auto tensorBiasL0 = AscendC::Te::MakeTensor(MakeBiasmemPtr((BiasType *)(baseN_ * biasBufId_)), layoutBiasL0);
+                //if (NeedBias(iter0, iter1)) {
+                //    Copy(CopyAtom<CopyTraits<CopyL12L0, LoadDataTraitDefault>>{}, tensorBiasL0, tensorBiasL1, AscendC::Te::MakeCoord(0, 0));
+                //}
 
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
