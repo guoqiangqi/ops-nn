@@ -150,7 +150,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeInputs()
     auto aFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X1_IDX)->GetStorageFormat()));
     OP_TILING_CHECK(aFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat Only support Nd"), return false);
     auto bFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X2_IDX)->GetStorageFormat()));
-    if (inputParams_.antiQuantType = QuantBatchMatmulV4QuantType::K_G) {
+    if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
         OP_TILING_CHECK(aFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat Only support Nd"), return false);
     }
     auto x1Shape = GetShape(X1_IDX);
