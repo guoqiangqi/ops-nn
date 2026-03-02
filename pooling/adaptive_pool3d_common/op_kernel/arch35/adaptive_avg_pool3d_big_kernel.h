@@ -136,58 +136,6 @@ __aicore__ inline void CalcDivAndMod(MicroAPI::RegTensor<TINDEX>& totalReg, Micr
     MicroAPI::Sub(modReg, totalReg, tmpReg, maskOne);
 }
 
-// template <typename TINDEX, typename UINDEX, int32_t SPLIT_MODE>
-// __aicore__ inline void CalcRealIndex(MicroAPI::RegTensor<TINDEX>& resIndex, MicroAPI::RegTensor<UINDEX>& index,
-//     TINDEX wInDim, TINDEX inHW, TINDEX curkW, TINDEX curkHW, TINDEX curOffset)
-// {
-//     MicroAPI::MaskReg maskOne = MicroAPI::CreateMask<UINDEX, MicroAPI::MaskPattern::VL1>();
-//     MicroAPI::RegTensor<int32_t> regTmp;
-
-//     // calc index type use int16, need change to int32
-//     if constexpr (IsSameType<UINDEX, int16_t>::value) {
-//         MicroAPI::Cast<int32_t, int16_t, CASTB2TOB4>(regTmp, index, maskOne);
-//     } else {
-//         MicroAPI::Move(regTmp, index, maskOne);
-//     }
-
-//     // output index type use int64, need change to int64
-//     if constexpr (IsSameType<TINDEX, int64_t>::value) {
-//         MicroAPI::Cast<int64_t, int32_t, CASTB4TOB8>(resIndex, regTmp, maskOne);
-//     } else {
-//         MicroAPI::Move(resIndex, regTmp, maskOne);
-//     }
-
-//     if constexpr (SPLIT_MODE == SPLIT_W) {
-//         MicroAPI::Adds(resIndex, resIndex, curOffset, maskOne);
-//     } else if constexpr (SPLIT_MODE == SPLIT_H) {
-//         MicroAPI::RegTensor<TINDEX> regOffset;
-//         MicroAPI::RegTensor<TINDEX> regCurkW;
-//         MicroAPI::RegTensor<TINDEX> regHOffset;
-//         MicroAPI::Duplicate(regOffset, curOffset, maskOne);
-//         MicroAPI::Duplicate(regCurkW, curkW, maskOne);
-//         CalcDivAndMod<TINDEX>(resIndex, regCurkW, regHOffset, resIndex);
-//         MicroAPI::Muls(regHOffset, regHOffset, wInDim, maskOne);
-//         MicroAPI::Add(resIndex, resIndex, regHOffset, maskOne);
-//         MicroAPI::Add(resIndex, resIndex, regOffset, maskOne);
-//     } else {
-//         MicroAPI::RegTensor<TINDEX> regOffset;
-//         MicroAPI::RegTensor<TINDEX> regCurkW;
-//         MicroAPI::RegTensor<TINDEX> regCurkHW;
-//         MicroAPI::RegTensor<TINDEX> regDOffset;
-//         MicroAPI::RegTensor<TINDEX> regHOffset;
-//         MicroAPI::Duplicate(regOffset, curOffset, maskOne);
-//         MicroAPI::Duplicate(regCurkHW, curkHW, maskOne);
-//         MicroAPI::Duplicate(regCurkW, curkW, maskOne);
-//         CalcDivAndMod<TINDEX>(resIndex, regCurkHW, regDOffset, resIndex);
-//         CalcDivAndMod<TINDEX>(resIndex, regCurkW, regHOffset, resIndex);
-//         MicroAPI::Muls(regDOffset, regDOffset, inHW, maskOne);
-//         MicroAPI::Muls(regHOffset, regHOffset, wInDim, maskOne);
-//         MicroAPI::Add(resIndex, resIndex, regDOffset, maskOne);
-//         MicroAPI::Add(resIndex, resIndex, regHOffset, maskOne);
-//         MicroAPI::Add(resIndex, resIndex, regOffset, maskOne);
-//     }
-// }
-
 template <typename T1, typename T2, typename TINDEX>
 __aicore__ inline void UpdateMaxAndIndex(MicroAPI::RegTensor<T2>& res, MicroAPI::RegTensor<TINDEX>& realResIndex,
     const __local_mem__ T1* dstLocalAddr, const __local_mem__ TINDEX* indexLocalAddr, int32_t offset, int32_t isPadValue)
@@ -236,8 +184,8 @@ private:
     __aicore__ inline void ComputeSplitH(int64_t curIdx);
     __aicore__ inline void ComputeSplitW(int64_t curIdx);
     // todo
-    template <int32_t SPLIT_MODE, typename U, typename UINDEX>
-    __aicore__ inline void ComputeMax(LocalTensor<T> xLocal, int64_t localCurIdx, int64_t dataCount,
+    template <int32_t SPLIT_MODE, typename U>
+    __aicore__ inline void ComputeSum(LocalTensor<T> xLocal, int64_t localCurIdx, int64_t dataCount,
                                       int64_t curOffset);
     __aicore__ inline void CopyOutIndices(int64_t copyCount, int64_t offset);
 };
@@ -269,24 +217,8 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::InitOutputBuffer()
 }
 
 //todo
-// template <typename T, typename TINDEX>
-// __aicore__ inline void AdaptiveAvgPool3dBigKernel<T, TINDEX>::CopyOutIndices(int64_t copyCount, int64_t offset)
-// {
-//     event_t eventIdVtoMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-//     SetFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
-//     WaitFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
-//     LocalTensor<TINDEX> indicesLocal = indicesUB_.Get<TINDEX>();
-//     DataCopyExtParams indicesExtParams;
-//     indicesExtParams.blockCount = DIGHT1;
-//     indicesExtParams.blockLen = copyCount * sizeof(TINDEX);
-//     indicesExtParams.srcStride = 0;
-//     indicesExtParams.dstStride = 0;
-//     DataCopyPad(indicesGm_[offset], indicesLocal, indicesExtParams);
-// }
-
-//todo
 template <typename T>
-template <typename U>
+template <int32_t SPLIT_MODE, typename U>
 __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSum(
     LocalTensor<T> xLocal, int64_t localCurIdx, int64_t dataCount, int64_t curOffset)
 {
@@ -317,17 +249,9 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSum(
             MicroAPI::ReduceSum(vd1, vd0, p0);
             MicroAPI::Add(res, res, vd1, sumMask);
         }
-        // calc max value and temp index
-        CalcMaxAndIndex<U, UINDEX>(res, dstIndex, res, resIndex, idxDefaultValue);
-        // calc real indexa
-        CalcRealIndex<TINDEX, UINDEX, SPLIT_MODE>(realResIndex, dstIndex, wInDim, inHW, curkW, curkHW, curOffset);
-        // no split need compare maxUB value and current value
-        if constexpr (SPLIT_MODE != NO_SPLIT) {
-            UpdateMaxAndIndex<T, U, TINDEX>(res, realResIndex, dstLocalAddr, indicesLocalAddr, localCurIdx, idxDefaultValue);
-        }
-
+        
         StoreOneValue<T, U>(dstLocalAddr, res, maskRegMax, localCurIdx);
-        StoreOneValue<TINDEX, TINDEX>(indicesLocalAddr, realResIndex, maskRegIdx, localCurIdx);
+        
     }
 }
 
@@ -342,11 +266,7 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSplitD(int64_t curI
         int32_t curDFactor = dLoop == (dLoops - 1) ? dTail : dFactor;
         AdaptivePool3dBigKernel<T>::CopyIn(inputOffset, this->curkW_, this->curkH_, curDFactor);
         LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
-        if constexpr (IsSameType<T, half>::value) {
-            ComputeMax<SPLIT_D, half, int16_t>(xLocal, curIdx, this->curkHW_ * curDFactor, inputOffset);
-        } else {
-            ComputeMax<SPLIT_D, float, int32_t>(xLocal, curIdx, this->curkHW_ * curDFactor, inputOffset);
-        }
+        ComputeSum<SPLIT_D, float>(xLocal, curIdx, this->curkHW_ * curDFactor, inputOffset);
         inputOffset += curDFactor * this->inHW_;
         this->inputQue_.template FreeTensor<T>(xLocal);
     }
@@ -364,11 +284,7 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSplitH(int64_t curI
             int64_t curHFactor = hLoop == (hLoops - 1) ? hTail : hFactor;
             AdaptivePool3dBigKernel<T>::CopyIn(inputOffset, this->curkW_, curHFactor, DIGHT1);
             LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
-            if constexpr (IsSameType<T, half>::value) {
-                ComputeMax<SPLIT_H, half, int16_t>(xLocal, curIdx, this->curkW_ * curHFactor, inputOffset);
-            } else {
-                ComputeMax<SPLIT_H, float, int32_t>(xLocal, curIdx, this->curkW_ * curHFactor, inputOffset);
-            }
+            ComputeSum<SPLIT_H, float>(xLocal, curIdx, this->curkW_ * curHFactor, inputOffset);
             inputOffset += hFactor * this->tilingData_.wInDim;
             this->inputQue_.template FreeTensor<T>(xLocal);
         }
@@ -389,11 +305,7 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSplitW(int64_t curI
                 int64_t curWFactor = wLoop == (wLoops - 1) ? wTail : wFactor;
                 AdaptivePool3dBigKernel<T>::CopyIn(inputOffset, curWFactor, DIGHT1, DIGHT1);
                 LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
-                if constexpr (IsSameType<T, half>::value) {
-                    ComputeMax<SPLIT_W, half, int16_t>(xLocal, curIdx, curWFactor, inputOffset);
-                } else {
-                    ComputeMax<SPLIT_W, float, int32_t>(xLocal, curIdx, curWFactor, inputOffset);
-                }
+                ComputeSum<SPLIT_W, float>(xLocal, curIdx, curWFactor, inputOffset);
                 inputOffset += curWFactor;
                 this->inputQue_.template FreeTensor<T>(xLocal);
             }
@@ -406,11 +318,7 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::NoSplitProcess(int64_t cur
 {
     AdaptivePool3dBigKernel<T>::CopyIn(this->curInOffset_, this->curkW_, this->curkH_, this->curkD_);
     LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
-    if constexpr (IsSameType<T, half>::value) {
-        ComputeMax<NO_SPLIT, half, int16_t>(xLocal, curIdx, this->curkDHW_, this->curInOffset_);
-    } else {
-        ComputeMax<NO_SPLIT, float, int32_t>(xLocal, curIdx, this->curkDHW_, this->curInOffset_);
-    }
+    ComputeSum<NO_SPLIT, float>(xLocal, curIdx, this->curkDHW_, this->curInOffset_);
     this->inputQue_.template FreeTensor<T>(xLocal);
 }
 
