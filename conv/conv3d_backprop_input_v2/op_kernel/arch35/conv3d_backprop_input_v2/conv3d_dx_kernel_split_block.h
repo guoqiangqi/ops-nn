@@ -318,7 +318,7 @@ protected:
     {
         int32_t clearSize = DivCeil(this->tiling_->batch * this->tiling_->cin * this->tiling_->di * this->tiling_->hi * this->tiling_->wi, GetBlockNum() * MULTIPLE_AIV_TO_AIC);
         uint64_t dstGmOffset = static_cast<uint64_t>(clearSize) * sizeof(yType) * (GetAicBlockIdx() * MULTIPLE_AIV_TO_AIC + GetSubBlockIdx());
-        Fill(workspace[dstGmOffset], clearSize, (yType)(0));
+        AscendC::Fill(workspace[dstGmOffset], clearSize, (yType)(0));
         event_t eventIdMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
         SetFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
         WaitFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
