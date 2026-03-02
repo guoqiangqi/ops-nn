@@ -224,7 +224,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxSimt<VALUE_T, INDICES_T, OFFSET_T,
 template <typename VALUE_T, typename INDICES_T, typename OFFSET_T, int64_t CHANNEL_LAST>
 __aicore__ inline void MaxPool3DGradWithArgmaxSimt<VALUE_T, INDICES_T, OFFSET_T, CHANNEL_LAST>::Process()
 {
-    AscendC::printf("--------------------simd--------------------");
+    AscendC::printf("--------------------simt--------------------");
     LocalTensor<int64_t> simtTilingData = simtTilingDataBuf_.Get<int64_t>();
     LocalTensor<OFFSET_T> simtParam = paramBuf_.Get<OFFSET_T>();
     const int64_t *tilingPtr = reinterpret_cast<const int64_t *>(tilingData_);
