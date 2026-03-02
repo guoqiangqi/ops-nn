@@ -27,6 +27,6 @@ struct IfmrTilingData {
     uint32_t quantBits;
     uint32_t dataLength;
     uint32_t cumsumLength;
-}
+};
 
 #endif

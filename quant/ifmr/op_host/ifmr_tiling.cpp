@@ -225,29 +225,30 @@ ge::graphStatus IfmrTiling::CheckIfmrTilingOutputInfo(void)
 void IfmrTiling::SetIfmrTiling(void)
 {
     OP_LOGD(nodeName_, "[IFMR] SetIfmrTiling start running");
-    tilingData_.set_minPercentile(attrs_.minPercentile);
-    tilingData_.set_maxPercentile(attrs_.maxPercentile);
-    tilingData_.set_searchRange(attrs_.searchRange);
-    tilingData_.set_searchStep(attrs_.searchStep);
-    tilingData_.set_withOffset(attrs_.withOffset);
-    tilingData_.set_quantBits(attrs_.quantBits);
-    tilingData_.set_dataLength(attrs_.dataLength);
-    tilingData_.set_cumsumLength(attrs_.cumsumLength);
+    IfmrTilingData *tilingData = context_->GetTilingData<IfmrTilingData>();
+    (void)memset_s(tilingData, sizeof(IfmrTilingData), 0, sizeof(IfmrTilingData));
+    tilingData->minPercentile = attrs_.minPercentile;
+    tilingData->maxPercentile = attrs_.maxPercentile;
+    tilingData->searchRange[0] = attrs_.searchRange[0];
+    tilingData->searchRange[1] = attrs_.searchRange[1];
+    tilingData->searchStep = attrs_.searchStep;
+    tilingData->withOffset = attrs_.withOffset;
+    tilingData->quantBits = attrs_.quantBits;
+    tilingData->dataLength = attrs_.dataLength;
+    tilingData->cumsumLength = attrs_.cumsumLength;
     OP_LOGI("IFMR", "nodeName: %s, minPercentile: %lf, maxPercentile: %lf, searchRange: [%lf, %lf],\
         searchStep: %lf, withOffset: %d, quantBits: %d, dataLength: %d, cumsumLength: %d",
-        nodeName_, tilingData_.get_minPercentile(), tilingData_.get_maxPercentile(), 
-        tilingData_.get_searchRange()[0], tilingData_.get_searchRange()[1], tilingData_.get_searchStep(),
-        tilingData_.get_withOffset(), tilingData_.get_quantBits(),
-        tilingData_.get_dataLength(), tilingData_.get_cumsumLength());
+        nodeName_, tilingData->minPercentile, tilingData->maxPercentile, 
+        tilingData->searchRange[0], tilingData->searchRange[1], tilingData->searchStep,
+        tilingData->withOffset, tilingData->quantBits,
+        tilingData->dataLength, tilingData->cumsumLength);
     return;
 }
 void IfmrTiling::PostTiling(void)
 {
-    tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->SetTilingKey(0);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     context_->SetBlockDim(ascendcPlatform.GetCoreNumAiv());
-    context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     size_t workspaceSize = static_cast<size_t>(20) * 1024 * 1024; // 16M for AscendC framework, 4M reserved for ifmr op
     workspaces[0] = workspaceSize;

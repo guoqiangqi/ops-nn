@@ -14,6 +14,8 @@
  */
 
 #include "ifmr.h"
+#include "kernel_log.h"
+#include "kernel_tiling/kernel_tiling.h"
 
 using namespace AscendC;
  
