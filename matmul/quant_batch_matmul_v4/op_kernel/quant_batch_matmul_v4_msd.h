@@ -113,7 +113,7 @@ private:
     LocalTensor<int16_t> xLowI16Tensor_;
     GlobalTensor<int8_t> xGlobal_;
     GlobalTensor<int8_t> yGlobal_;
-    TBuf<TPosition::VECCACL> tmpBuff_;
+    TBuf<TPosition::VECCALC> tmpBuff_;
 
     uint32_t kSize_;
     uint32_t blockDim_;
