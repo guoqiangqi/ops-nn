@@ -79,16 +79,15 @@ public:
     using BType = typename BlockMmadBuilder::BType;
     using CType = typename BlockMmadBuilder::CType;
     using TupleShape = Shape<int64_t, int64_t, int64_t, int64_t>;
-    using BatchShape = Shape<uint64_t, uint64_t, uint64_t, uint64_t>;
     using ParamsShape = Shape<uint64_t, uint64_t, uint64_t>;
 
     // ND layout
     using NDLayout = AscendC::Layout<AscendC::Shape<int64_t, int64_t>, AscendC::Stride<int64_t, int64_t>>;
 
     // GM Tensor
-    AscendC::GlobalTensor<AType> aGlobal_;
-    AscendC::GlobalTensor<BType> bGlobal_;
-    AscendC::GlobalTensor<CType> cGlobal_;
+    AscendC::GlobalTensor<float> aGlobal_;
+    AscendC::GlobalTensor<float> bGlobal_;
+    AscendC::GlobalTensor<float> cGlobal_;
 
     // Shape
     TupleShape problemShape_{};
@@ -128,9 +127,9 @@ public:
         b_ = Get<MNK_B>(problemShape_);
 
         // Init GlobalTensor
-        aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType*>(blockMmadParams_.aGmAddr));
-        bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BType*>(blockMmadParams_.bGmAddr));
-        cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ CType*>(blockMmadParams_.cGmAddr));
+        aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.aGmAddr));
+        bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.bGmAddr));
+        cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.cGmAddr));
     }
 
     __aicore__ inline void Run(const Params& params)
@@ -138,49 +137,31 @@ public:
         if ASCEND_IS_AIC {
             return;
         }
-        // // Instantiate mmadOp
-        // BlockMmadOp blockMmadOp;
-        // // Get blockIdx 这里是硬件获得的blockidx
-        // int64_t curBlockIdx = GetCurrentBlockIdx();
-        // // Get BlockNum 这里是rts获得的核数
+        // Instantiate mmadOp
+        BlockMmadOp blockMmadOp;
+        blockMmadOp.Init(problemShape_);
+        // Get blockIdx 这里是硬件获得的blockidx
+        int64_t curBlockIdx = AscendC::GetBlockIdx();
+        // Get BlockNum 这里是rts获得的核数
+        int64_t blockNum = 64;
         // int64_t blockNum = AscendC::GetBlockNum();
-        // // Init
-        // Init(params);
+        // Init
+        Init(params);
 
-        // BlockSchedulerOp bs(params.problemShape, curBlockIdx, blockNum, params.schParams);
-        // int64_t tileNum = bs.GetTileNum();
-        // // 0:batchNum, 1:batchNumLastRound, 2:batchNumLastRoundTail, 3:lastCoreNum
-        // BatchShape batchShape = bs.GetBtachShape(params.schParams);
-        // // 0:usedCoreNum, 1:singleCoreBatch, 2:alignNum
-        // ParamsShape batchParams = bs.GetParams(params.schParams);
-        // uint64_t usedCoreNum = Get<0>(batchParams);
-        // uint64_t singleCoreBatch = Get<1>(batchParams);
-        // uint64_t alignNum = Get<2>(batchParams);
-        // uint64_t batchNum = Get<0>(batchShape);
-        // uint64_t lastCoreNum = Get<3>(batchShape);
-        // for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
-        //     // calculate block-level offset
-        //     uint64_t roundIdx = tileIdx / usedCoreNum;
-        //     uint64_t calBatchNums = roundIdx * batchNum * usedCoreNum;
-        //     bool isLastRound = batchNum >= singleCoreBatch - calBatchNums / usedCoreNum;
-        //     if (isLastRound) {
-        //         batchNum = Get<1>(batchShape);
-        //         calBatchNums += curBlockIdx * batchNum;
-        //         if (curBlockIdx > lastCoreNum) {
-        //             return;
-        //         } else if (curBlockIdx == lastCoreNum) {
-        //             batchNum = Get<2>(batchShape);
-        //             tileIdx = tileNum;
-        //         }
-        //     } else {
-        //         calBatchNums += curBlockIdx * batchNum;
-        //     }
-        //     blockMmadOp.Init(problemShape_, batchNum, alignNum);
-        //     int64_t offsetA = calBatchNums * m_;
-        //     int64_t offsetB = calBatchNums * n_;
-        //     int64_t offsetC = calBatchNums * m_ * n_;
-        //     blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB]);
-        // }
+        BlockSchedulerOp bs(params.problemShape, curBlockIdx, blockNum, params.schParams);
+        TupleShape tailShape = bs.GetTailShape(params.schParams);
+        // todo:魔鬼数字 ====================================
+        int64_t tailMain = n_ == 1 ? Get<2>(tailShape) : Get<0>(tailShape);
+        int64_t tailCnt = n_ == 1 ? Get<3>(tailShape) : Get<1>(tailShape);
+        // todo:尾快剩余n的处理
+        int64_t tileNum = blockNum;
+        // for 循环只有1次，每个核进入一次
+        for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
+            int64_t offsetA = m_ == 1 ? 0 : tileIdx * tailMain;
+            int64_t offsetB = n_ == 1 ? 0 : tileIdx * tailMain;
+            int64_t offsetC = tileIdx * tailMain;
+            blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], tailMain);
+        }
     }
 
     __host_aicore__ static Status CheckShape(const ProblemShape& shape)
