@@ -479,8 +479,8 @@ void QuantBatchMatmulV4MsdTiling::PrintMatmulTilingData() const
 
 bool QuantBatchMatmulV4MsdTiling::IsCapable()
 {
-    OP_TILING_CHECK(inputParams_.kSize > 18432 ,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "K should be less than 18432 on the A8W4 scenario,"
+    OP_TILING_CHECK(inputParams_.kSize > 29576 ,
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "K should be less than 29576 on the A8W4 scenario,"
                                                     "but now is %lu", inputParams_.kSize),
                     return false);
     if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
