@@ -79,7 +79,7 @@ private:
     }
 
     __aicore__ inline void DoRowsScatterAddSliceOneByOne(uint64_t indicesNums, uint64_t taskId) {
-        if constexpr (is_same<T, float>::value || is_same<T, int32_t>::value || is_same<T, half>::value) {
+        if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value || std::is_same<T, half>::value) {
             uint64_t mask[1];
             uint64_t aligned = BLOCK_SIZE / sizeof(T);
             for (uint64_t i = 0; i < indicesNums; i++) {
@@ -140,7 +140,7 @@ private:
     }
 
     __aicore__ inline void DoRowsScatterAddAggOneByOne(uint64_t rowNums, uint64_t updatesBlockLengh, uint64_t xStartRow) {
-        if constexpr (is_same<T, float>::value || is_same<T, int32_t>::value || is_same<T, half>::value) {
+        if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value || std::is_same<T, half>::value) {
             uint64_t mask[1];
             uint64_t aligned = BLOCK_SIZE / sizeof(T);
             for (uint64_t i = 0; i < rowNums; i++) {
@@ -226,7 +226,7 @@ private:
     }
 
     __aicore__ inline void DoRowsScatterAddValueSliceOneByOne(uint64_t indicesNums, uint64_t taskId) {
-        if constexpr (is_same<T, float>::value || is_same<T, int32_t>::value || is_same<T, half>::value) {
+        if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value || std::is_same<T, half>::value) {
             uint64_t mask[1];
             uint64_t aligned = BLOCK_SIZE / sizeof(T);
             for (uint64_t i = 0; i < indicesNums; i++) {
@@ -282,7 +282,7 @@ private:
     }
 
     __aicore__ inline void DoRowsScatterAddValueAggOneByOne(uint64_t rowNums, uint64_t updatesBlockLengh, uint64_t xStartRow) {
-        if constexpr (is_same<T, float>::value || is_same<T, int32_t>::value || is_same<T, half>::value) {
+        if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value || std::is_same<T, half>::value) {
             uint64_t mask[1];
             uint64_t aligned = BLOCK_SIZE / sizeof(T);
             for (uint64_t i = 0; i < rowNums; i++) {

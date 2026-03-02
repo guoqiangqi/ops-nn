@@ -210,15 +210,15 @@ private:
             0
         };
         DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-        if constexpr (is_same<T, float>::value || is_same<T, int32_t>::value) {
+        if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value) {
             DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
         } else {
-            auto srcUbLocalT = is_same<T, int64_t>::value ? 
+            auto srcUbLocalT = std::is_same<T, int64_t>::value ? 
                 this->srcUbLocal.template ReinterpretCast<T>() : // int64->int32时需要借用this->dstUbLocal的空间
                 this->srcUbLocal.template ReinterpretCast<T>()[CACHE_CAPACITY];
             DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
             this->PIPE_MTE2_S();
-            if constexpr (is_same<T, bool>::value) {
+            if constexpr (std::is_same<T, bool>::value) {
                 Cast(this->srcUbLocal, srcUbLocalT.template ReinterpretCast<uint8_t>(), RoundMode::CAST_NONE, CACHE_CAPACITY);
             } else {
                 Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, CACHE_CAPACITY);
@@ -231,11 +231,11 @@ private:
      * @brief 对128 * 128的srcUbLocal中的数据做转置，结果存储到dstUbLocal中
      */
     __aicore__ inline void DoTranspose() {
-        if constexpr (is_same<U, float>::value || is_same<U, int32_t>::value) {
+        if constexpr (std::is_same<U, float>::value || std::is_same<U, int32_t>::value) {
             LocalTensor<float> dstLocal = this->dstUbLocal.template ReinterpretCast<float>();
             LocalTensor<float> srcLocal = this->srcUbLocal.template ReinterpretCast<float>();
             this->TransposeFloat(dstLocal, srcLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
-        } else if constexpr (is_same<U, half>::value) {
+        } else if constexpr (std::is_same<U, half>::value) {
             LocalTensor<half> dstLocal = this->dstUbLocal.template ReinterpretCast<half>();
             LocalTensor<half> srcLocal = this->srcUbLocal.template ReinterpretCast<half>();
             this->TransposeHalf(dstLocal, srcLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);

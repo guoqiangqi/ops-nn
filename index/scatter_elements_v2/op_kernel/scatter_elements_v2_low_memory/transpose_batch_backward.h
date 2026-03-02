@@ -202,11 +202,11 @@ private:
     }
 
     __aicore__ inline void DoTranspose() {
-        if constexpr (is_same<T, float>::value || is_same<T, int32_t>::value) {
+        if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value) {
             LocalTensor<float> dstLocal = this->dstUbLocal.template ReinterpretCast<float>();
             LocalTensor<float> srcLocal = this->srcUbLocal.template ReinterpretCast<float>();
             this->TransposeFloat(dstLocal, srcLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
-        } else if constexpr (is_same<T, half>::value) {
+        } else if constexpr (std::is_same<T, half>::value) {
             LocalTensor<half> dstLocal = this->dstUbLocal.template ReinterpretCast<half>();
             LocalTensor<half> srcLocal = this->srcUbLocal.template ReinterpretCast<half>();
             this->TransposeHalf(dstLocal, srcLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
@@ -272,12 +272,12 @@ private:
 
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize) {
         auto dstUbLocalU = this->dstUbLocal.template ReinterpretCast<U>();
-        if constexpr (is_same<U, half>::value || is_same<U, bfloat16_t>::value ||
-                    is_same<U, uint8_t>::value || is_same<U, int8_t>::value) {
+        if constexpr (std::is_same<U, half>::value || std::is_same<U, bfloat16_t>::value ||
+                    std::is_same<U, uint8_t>::value || std::is_same<U, int8_t>::value) {
             Cast(dstUbLocalU, this->dstUbLocal, RoundMode::CAST_NONE, CACHE_CAPACITY);
             this->PIPE_V_S();
         }
-        if constexpr (is_same<U, bool>::value) {
+        if constexpr (std::is_same<U, bool>::value) {
             // 非0值需要先归1
             // 1. dstUbLocal与0比较大小，结果存入maskLocal
             // 2. dstUbLocal置1

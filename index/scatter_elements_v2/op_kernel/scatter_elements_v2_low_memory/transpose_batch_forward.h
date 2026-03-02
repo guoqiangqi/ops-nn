@@ -199,13 +199,13 @@ private:
             dstStride, // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为32字节
             0
         };
-        if constexpr (is_same<T, float>::value || is_same<T, int32_t>::value) {
+        if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value) {
             // T与U相同
             DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
             DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
         }
-        if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value ||
-                    is_same<T, uint8_t>::value || is_same<T, int8_t>::value) {
+        if constexpr (std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value ||
+                    std::is_same<T, uint8_t>::value || std::is_same<T, int8_t>::value) {
             // T->U
             DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
             auto srcUbLocalT = this->srcUbLocal.template ReinterpretCast<T>()[CACHE_CAPACITY];
@@ -214,7 +214,7 @@ private:
             Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, CACHE_CAPACITY);
             this->PIPE_V_S();
         }
-        if constexpr (is_same<T, bool>::value) {
+        if constexpr (std::is_same<T, bool>::value) {
             // T->uint8->U
             DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
             auto srcUbLocalT = this->srcUbLocal.template ReinterpretCast<T>()[CACHE_CAPACITY];
@@ -223,7 +223,7 @@ private:
             Cast(this->srcUbLocal, srcUbLocalT.template ReinterpretCast<uint8_t>(), RoundMode::CAST_NONE, CACHE_CAPACITY);
             this->PIPE_V_S();
         }
-        if constexpr (is_same<T, int64_t>::value) {
+        if constexpr (std::is_same<T, int64_t>::value) {
             // T->U
             DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
             auto srcUbLocalT = this->srcUbLocal.template ReinterpretCast<T>();
@@ -235,11 +235,11 @@ private:
     }
 
     __aicore__ inline void DoTranspose() {
-        if constexpr (is_same<U, float>::value || is_same<U, int32_t>::value) {
+        if constexpr (std::is_same<U, float>::value || std::is_same<U, int32_t>::value) {
             LocalTensor<float> dstLocal = this->dstUbLocal.template ReinterpretCast<float>();
             LocalTensor<float> srcLocal = this->srcUbLocal.template ReinterpretCast<float>();
             this->TransposeFloat(dstLocal, srcLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
-        } else if constexpr (is_same<U, half>::value) {
+        } else if constexpr (std::is_same<U, half>::value) {
             LocalTensor<half> dstLocal = this->dstUbLocal.template ReinterpretCast<half>();
             LocalTensor<half> srcLocal = this->srcUbLocal.template ReinterpretCast<half>();
             this->TransposeHalf(dstLocal, srcLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
