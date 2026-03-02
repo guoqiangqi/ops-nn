@@ -30,64 +30,7 @@ public:
 private:
     __aicore__ inline void DoScatterAdd() {
         this->GetCoreTasks();
-        if (this->needTranspose) {
-            this->DoColsScatterAdd();
-        } else {
-            this->DoRowsScatterAdd();
-        }
-    }
-
-    __aicore__ inline void DoColsScatterAdd() {
-        this->GetColsXAggParams();
-        for (uint64_t i = 0; i <= this->aggTimes; i++) {
-            if (i == this->aggTimes && this->aggLeftTasks == 0) {
-                break;
-            }
-            uint64_t tasks = (i == this->aggTimes ? this->aggLeftTasks : this->aggTasks);
-            uint64_t startTask = this->coreStartTask + i * this->aggTasks;
-            this->CopyInXCols(startTask, tasks);
-            // 索引直接一行一行搬运即可。因为xDim0不大，tasks就不会很小。完全可以一行一行搬运。
-            for (uint64_t j = 0; j < this->indicesDim0; j++) {
-                // 搬入一行indices及其对应的updates
-                uint64_t mteStart = j * this->indicesDim1 + startTask;
-                this->CopyInIndices(mteStart, tasks);
-                mteStart = j * this->updatesDim1 + startTask;
-                this->CopyInupdates(mteStart, tasks);
-                this->PIPE_MTE2_S();
-                this->ColsScatterAddOneByOne(tasks);
-                this->PIPE_V_S();
-                this->PIPE_S_MTE2();
-            }
-            this->PIPE_V_S();
-            this->PIPE_S_MTE3();
-            this->CopyOutXCols(startTask, tasks);
-        }
-    }
-
-    __aicore__ inline void ColsScatterAddOneByOne(uint64_t tasks) {
-        uint64_t aligned = BLOCK_SIZE / sizeof(T);
-        uint64_t strides = ((tasks + aligned - 1) / aligned) * aligned;
-        if constexpr (is_same<T, float>::value || is_same<T, int32_t>::value) {
-            uint64_t mask[1];
-            for (uint64_t i = 0; i < tasks; i++) {
-                int32_t indexValue = this->indicesLocalTensor.GetValue(i);
-                T value = this->updatesLocalTensor.GetValue(i);
-                int32_t dst = indexValue * strides + i;
-                int32_t dstAligned = (dst / aligned) * aligned;
-                mask[0] = 0b1 << (dst - dstAligned);
-                PipeBarrier<PIPE_V>();
-                Adds(this->xLocalTensor[dstAligned], this->xLocalTensor[dstAligned], value, mask, 1, {1,1,8,8}); // 不支持bool
-                PipeBarrier<PIPE_V>();
-            }
-        } else {
-            for (uint64_t i = 0; i < tasks; i++) {
-                int32_t indexValue = this->indicesLocalTensor.GetValue(i);
-                T value = this->updatesLocalTensor.GetValue(i);
-                int32_t dst = indexValue * strides + i;
-                value += this->xLocalTensor.GetValue(dst);
-                this->xLocalTensor.SetValue(dst, value);
-            }
-        }
+        this->DoRowsScatterAdd();
     }
 
     __aicore__ inline void DoRowsScatterAdd() {
@@ -235,60 +178,7 @@ private:
     __aicore__ inline void DoScatterAddValue() {
         this->updatesValue = this->updatesGm.GetValue(0);
         this->GetCoreTasks();
-        if (this->needTranspose) {
-            this->DoColsScatterAddValue();
-        } else {
-            this->DoRowsScatterAddValue();
-        }
-    }
-
-    __aicore__ inline void DoColsScatterAddValue() {
-        this->GetColsXAggParams();
-        for (uint64_t i = 0; i <= this->aggTimes; i++) {
-            if (i == this->aggTimes && this->aggLeftTasks == 0) {
-                break;
-            }
-            uint64_t trueTasks = (i == this->aggTimes ? this->aggLeftTasks : this->aggTasks);
-            uint64_t startTask = this->coreStartTask + i * this->aggTasks;
-            this->CopyInXCols(startTask, trueTasks);
-            // 索引直接一行一行搬运即可。因为xDim0不大，tasks就不会很小。完全可以一行一行搬运。
-            for (uint64_t j = 0; j < this->indicesDim0; j++) {
-                // 搬入一行indices及其对应的updates
-                uint64_t mteStart = j * this->indicesDim1 + startTask;
-                this->CopyInIndices(mteStart, trueTasks);
-                this->PIPE_MTE2_S();
-                this->ColsScatterAddValueOneByOne(trueTasks);
-                this->PIPE_V_S();
-                this->PIPE_S_MTE2();
-            }
-            this->PIPE_V_S();
-            this->PIPE_S_MTE3();
-            this->CopyOutXCols(startTask, trueTasks);
-        }
-    }
-
-    __aicore__ inline void ColsScatterAddValueOneByOne(uint64_t tasks) {
-        uint64_t aligned = BLOCK_SIZE / sizeof(T);
-        uint64_t strides = ((tasks + aligned - 1) / aligned) * aligned;
-        if constexpr (is_same<T, float>::value || is_same<T, int32_t>::value) {
-            uint64_t mask[1];
-            for (uint64_t i = 0; i < tasks; i++) {
-                int32_t indexValue = this->indicesLocalTensor.GetValue(i);
-                int32_t dst = indexValue * strides + i;
-                int32_t dstAligned = (dst / aligned) * aligned;
-                mask[0] = 0b1 << (dst - dstAligned);
-                PipeBarrier<PIPE_V>();
-                Adds(this->xLocalTensor[dstAligned], this->xLocalTensor[dstAligned], this->updatesValue, mask, 1, {1,1,8,8}); // 不支持bool
-                PipeBarrier<PIPE_V>();
-            }
-        } else {
-            for (uint64_t i = 0; i < tasks; i++) {
-                int32_t indexValue = this->indicesLocalTensor.GetValue(i);
-                int32_t dst = indexValue * strides + i;
-                T value = this->xLocalTensor.GetValue(dst) + this->updatesValue;
-                this->xLocalTensor.SetValue(dst, value);
-            }
-        }
+        this->DoRowsScatterAddValue();
     }
 
     __aicore__ inline void DoRowsScatterAddValue() {

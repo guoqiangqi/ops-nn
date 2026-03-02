@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file scatter_elements_v2_transpose.h
+ * \file transpose_batch_forward.h
  * \brief 完成transpose与cast功能
  * T: float U: float
  * T: int32_t U: int32_t

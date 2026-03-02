@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file scatter_elements_v2_transpose.h
+ * \file transpose_batch_backward.h
  * \brief 完成srcGm -> dstGm的transpose与cast功能，支持以下几种类型的转换
  * T: float U: float
  * T: float U: half

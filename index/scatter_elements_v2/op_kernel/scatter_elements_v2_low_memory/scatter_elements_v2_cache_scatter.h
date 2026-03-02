@@ -30,46 +30,7 @@ public:
 private:
     __aicore__ inline void DoScatter() {
         this->GetCoreTasks();
-        if (this->needTranspose) {
-            this->DoColsScatter();
-        } else {
-            this->DoRowsScatter();
-        }
-    }
-
-    __aicore__ inline void DoColsScatter() {
-        this->GetColsXAggParams();
-        for (uint64_t i = 0; i <= this->aggTimes; i++) {
-            if (i == this->aggTimes && this->aggLeftTasks == 0) {
-                break;
-            }
-            uint64_t nowTasks = (i == this->aggTimes ? this->aggLeftTasks : this->aggTasks);
-            uint64_t startTask = this->coreStartTask + i * this->aggTasks;
-            this->CopyInXCols(startTask, nowTasks);
-            for (uint64_t j = 0; j < this->indicesDim0; j++) {
-                // 搬入一行indices及其对应的updates
-                uint64_t mte2Start = j * this->indicesDim1 + startTask;
-                this->CopyInIndices(mte2Start, nowTasks);
-                mte2Start = j * this->updatesDim1 + startTask;
-                this->CopyInupdates(mte2Start, nowTasks);
-                this->PIPE_MTE2_S();
-                this->ColsScatterOneByOne(nowTasks);
-                this->PIPE_S_MTE2(); // 搬运等待SetValue
-            }
-            this->PIPE_S_MTE3();
-            this->CopyOutXCols(startTask, nowTasks);
-        }
-    }
-
-    __aicore__ inline void ColsScatterOneByOne(uint64_t tasks) {
-        uint64_t aligned = BLOCK_SIZE / sizeof(T);
-        uint64_t strides = ((tasks + aligned - 1) / aligned) * aligned;
-        for (uint64_t i = 0; i < tasks; i++) {
-            int32_t indexValue = this->indicesLocalTensor.GetValue(i);
-            T value = this->updatesLocalTensor.GetValue(i);
-            int32_t dst = indexValue * strides + i;
-            this->xLocalTensor.SetValue(dst, value);
-        }
+        this->DoRowsScatter();
     }
 
     __aicore__ inline void DoRowsScatter() {
@@ -255,43 +216,7 @@ private:
     __aicore__ inline void DoScatterValue() {
         this->updatesValue = this->updatesGm.GetValue(0);
         this->GetCoreTasks();
-        if (this->needTranspose) {
-            this->DoColsScatterValue();
-        } else {
-            this->DoRowsScatterValue();
-        }
-    }
-
-    __aicore__ inline void DoColsScatterValue() {
-        this->GetColsXAggParams();
-        for (uint64_t i = 0; i <= this->aggTimes; i++) {
-            if (i == this->aggTimes && this->aggLeftTasks == 0) {
-                break;
-            }
-            uint64_t taskNums = (i == this->aggTimes ? this->aggLeftTasks : this->aggTasks);
-            uint64_t startTask = this->coreStartTask + i * this->aggTasks;
-            this->CopyInXCols(startTask, taskNums);
-            for (uint64_t j = 0; j < this->indicesDim0; j++) {
-                // 搬入一行indices及其对应的updates
-                uint64_t mteStart = j * this->indicesDim1 + startTask;
-                this->CopyInIndices(mteStart, taskNums);
-                this->PIPE_MTE2_S();
-                this->ColsScatterOneByOne(taskNums);
-                this->PIPE_S_MTE2(); // 搬运等待SetValue
-            }
-            this->PIPE_S_MTE3();
-            this->CopyOutXCols(startTask, taskNums);
-        }
-    }
-
-    __aicore__ inline void ColsScatterOneByOne(uint64_t tasks) {
-        uint64_t aligned = BLOCK_SIZE / sizeof(T);
-        uint64_t strides = ((tasks + aligned - 1) / aligned) * aligned;
-        for (uint64_t i = 0; i < tasks; i++) {
-            int32_t indexValue = this->indicesLocalTensor.GetValue(i);
-            int32_t dst = indexValue * strides + i;
-            this->xLocalTensor.SetValue(dst, this->updatesValue);
-        }
+        this->DoRowsScatterValue();
     }
 
     __aicore__ inline void DoRowsScatterValue() {
@@ -447,7 +372,6 @@ public:
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR updates,
                                 const ScatterElementsV2TilingData* tilingData, TPipe* tPipe) {
-        this->needTranspose = tilingData->needTranspose;
         this->mode = tilingData->mode;
         this->coreNums = tilingData->coreNums;
         this->updatesIsScalar = tilingData->updatesIsScalar;
