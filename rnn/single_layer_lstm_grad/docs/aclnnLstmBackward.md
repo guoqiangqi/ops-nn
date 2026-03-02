@@ -15,6 +15,7 @@
 
 - 算子功能：LSTM的反向传播，计算正向输入input、权重params、初始状态hx的梯度。
 - 计算公式：
+
   <details>
     <summary> 单层LSTM反向传播计算公式</summary>
 
@@ -37,6 +38,7 @@
   </details>
 
   <details>
+
     <summary> 反向传播变量定义</summary>
 
     - 总损失：$L = \sum_{t=1}^{T} L_t$
@@ -45,6 +47,7 @@
   </details>
 
   <details>
+
     <summary> 反向传播算法（时间步 t -> t-1）</summary>
 
     - **初始化**
@@ -56,89 +59,114 @@
     - **循环 $t = T - 1$ 到 $0$**
 
       1.**当前隐藏状态梯度**
+
         $$
         \delta\mathbf{h}_t = \frac{\partial L_t}{\partial \mathbf{h}_t} + \delta\mathbf{h}_{\text{next}}
         $$
 
       2.**当前细胞状态梯度**
+
         $$
         \delta\mathbf{c}_t = \delta\mathbf{h}_t \odot \mathbf{o}_t \odot (1 - \tanh^2(\mathbf{c}_t)) + \delta\mathbf{c}_{\text{next}} \odot \mathbf{f}_{\text{next}}
         $$
 
       3.**门控梯度计算**
+
         $$
         \delta\mathbf{o}_t = \delta\mathbf{h}_t \odot \tanh(\mathbf{c}_t) \odot \mathbf{o}_t \odot (1 - \mathbf{o}_t)
         $$
+
         $$
         \delta\mathbf{g}_t = \delta\mathbf{c}_t \odot \mathbf{i}_t \odot (1 - \mathbf{g}_t^2)
         $$
+
         $$
         \delta\mathbf{i}_t = \delta\mathbf{c}_t \odot \mathbf{g}_t \odot \mathbf{i}_t \odot (1 - \mathbf{i}_t)
         $$
+
         $$
         \delta\mathbf{f}_t = \delta\mathbf{c}_t \odot \mathbf{c}_{t-1} \odot \mathbf{f}_t \odot (1 - \mathbf{f}_t)
         $$
 
       4.**参数梯度累加**
+
         $$
         \frac{\partial L}{\partial \mathbf{W}_f} \mathrel{+}= \delta\mathbf{f}_t \mathbf{z}_t^\top
         $$
+
         $$
         \frac{\partial L}{\partial \mathbf{b}_f} \mathrel{+}= \delta\mathbf{f}_t
         $$
+
         $$
         \frac{\partial L}{\partial \mathbf{W}_i} \mathrel{+}= \delta\mathbf{i}_t \mathbf{z}_t^\top
         $$
+
         $$
         \frac{\partial L}{\partial \mathbf{b}_i} \mathrel{+}= \delta\mathbf{i}_t
         $$
+
         $$
         \frac{\partial L}{\partial \mathbf{W}_g} \mathrel{+}= \delta\mathbf{g}_t \mathbf{z}_t^\top
         $$
+
         $$
         \frac{\partial L}{\partial \mathbf{b}_g} \mathrel{+}= \delta\mathbf{g}_t
         $$
+
         $$
         \frac{\partial L}{\partial \mathbf{W}_o} \mathrel{+}= \delta\mathbf{o}_t \mathbf{z}_t^\top
         $$
+
         $$
         \frac{\partial L}{\partial \mathbf{b}_o} \mathrel{+}= \delta\mathbf{o}_t
         $$
 
       5.**传播到前一时刻**
+
         $$
         \delta\mathbf{z}_t = \mathbf{W}_f^\top \delta\mathbf{f}_t + \mathbf{W}_i^\top \delta\mathbf{i}_t + \mathbf{W}_g^\top \delta\mathbf{g}_t + \mathbf{W}_o^\top \delta\mathbf{o}_t
         $$
+
         $$
         \delta\mathbf{h}_{\text{prev}} = \delta\mathbf{z}_t[1:\dim(\mathbf{h}_{t-1})]
         $$
+
         $$
         \delta\mathbf{c}_{\text{prev}} = \delta\mathbf{c}_t \odot \mathbf{f}_t
         $$
 
       6.**更新传播变量**
+
         $$
         \delta\mathbf{h}_{\text{next}} \leftarrow \delta\mathbf{h}_{\text{prev}}
         $$
+
         $$
         \delta\mathbf{c}_{\text{next}} \leftarrow \delta\mathbf{c}_{\text{prev}}
         $$
+
         $$
         \mathbf{f}_{\text{next}} \leftarrow \mathbf{f}_t
         $$
+
     </details>
 
   <details>
     <summary> 梯度计算原理</summary>
 
     - **细胞状态梯度推导**
+
       $$
       \delta\mathbf{c}_t = \frac{\partial L}{\partial \mathbf{h}_t} \frac{\partial \mathbf{h}_t}{\partial \mathbf{c}_t} + \frac{\partial L}{\partial \mathbf{c}_{t+1}} \frac{\partial \mathbf{c}_{t+1}}{\partial \mathbf{c}_t}
       $$
+
       其中：
+
       $$
       \frac{\partial \mathbf{h}_t}{\partial \mathbf{c}_t} = \mathbf{o}_t \odot (1 - \tanh^2(\mathbf{c}_t))
       $$
+
       $$
       \frac{\partial \mathbf{c}_{t+1}}{\partial \mathbf{c}_t} = \mathbf{f}_{t+1}
       $$
@@ -162,6 +190,7 @@
       $$
       \frac{\partial \mathbf{c}_T}{\partial \mathbf{c}_1} = \prod_{k=2}^{T} \mathbf{f}_k \quad \text{(对角矩阵)}
       $$
+
   </details>
 
   <details>
@@ -265,18 +294,9 @@ aclnnStatus aclnnLstmBackward(
       <td><ul><li>batch_size表示序列组数；time_step表示时间维度；input_size表示输入的特征数量。</li></td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
-      <td>[time_step, batch_size, input_size] 或 [batch_size, time_step, input_size]</td>
-      <td>√</td>
-    </tr>
-    <tr>
-      <td>params</td>
-      <td>输入</td>
-      <td>LSTM每层的权重和偏置张量列表，对应公式中的w与b。</td>
-      <td><ul><li>bidirection为True时 `D = 2`，否则 `D = 1`，hasBiases为True时 `B = 2`，否则 `B = 1`。列表长度为 D * B * num_layers。</li><li>当bidirection和hasBias均为True时排布为：[weight_ih_0, weight_hh_0, bias_ih_0, bias_hh_0, weight_ih_reverse_0, weight_hh_reverse_0, bias_ih_reverse_0, bias_hh_reverse_0]。</li>
-      <li>hasBias为False时无bias项；bidirection为False时无reverse项。</li><li>多层时逐层排布。</li><li>数据类型与input一致。</li></td>
-      <td>FLOAT32、FLOAT16</td>
-      <td>ND</td>
-      <td>weight_ih: [4*hidden_size, cur_input_size]<br>weight_hh: [4*hidden_size, hidden_size]<br>bias: [4*hidden_size]</td>
+      <td><ul>
+      <li>若传入有效batchSizesOptional，为[time_step * batch_size, input_size];
+      <li>若传入空指针batchSizesOptional，为[time_step, batch_size, input_size] 或 [batch_size, time_step, input_size]</td>
       <td>√</td>
     </tr>
     <tr>
@@ -287,6 +307,17 @@ aclnnStatus aclnnLstmBackward(
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>列表内每个tensor shape为[D * num_layers, batch_size, hidden_size]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>params</td>
+      <td>输入</td>
+      <td>LSTM每层的权重和偏置张量列表，对应公式中的w与b。</td>
+      <td><ul><li>bidirection为True时 `D = 2`，否则 `D = 1`，hasBiases为True时 `B = 2`，否则 `B = 1`。列表长度为 D * B * num_layers。</li><li>当bidirection和hasBias均为True时排布为：[weight_ih_0, weight_hh_0, bias_ih_0, bias_hh_0, weight_ih_reverse_0, weight_hh_reverse_0, bias_ih_reverse_0, bias_hh_reverse_0]。</li>
+      <li>hasBias为False时无bias项；bidirection为False时无reverse项。</li><li>多层时逐层排布。</li><li>数据类型与input一致。</li></td>
+      <td>FLOAT32、FLOAT16</td>
+      <td>ND</td>
+      <td>weight_ih: [4*hidden_size, cur_input_size]<br>weight_hh: [4*hidden_size, hidden_size]<br>bias_ih: [4*hidden_size]<br>bias_hh: [4*hidden_size]</td>
       <td>√</td>
     </tr>
     <tr>
@@ -352,7 +383,7 @@ aclnnStatus aclnnLstmBackward(
     <tr>
       <td>o</td>
       <td>输入</td>
-      <td>LSTM政协中每层输出门的激活值。对于公式中的o。</td>
+      <td>LSTM正向中每层输出门的激活值。对于公式中的o。</td>
       <td><ul><li>列表长度为 D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
@@ -540,7 +571,7 @@ aclnnStatus aclnnLstmBackward(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>如果传入参数为aclTensor或aclTensorList，是空指针。</td>
+      <td>如果传入参数为aclTensor或aclTensorList且非batchSizesOptional，是空指针。</td>
     </tr>
     <tr>
       <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
