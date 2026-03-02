@@ -1,5 +1,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "arch35/max_pool3d_grad_small_kernel_impl_scatter.h"
+#include "arch35/max_pool3d_grad_small_kernel_impl_gather.h"
 
 using namespace AscendC;
 using namespace MaxPool3DSmallKernelNameSpace;
