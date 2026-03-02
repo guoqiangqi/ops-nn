@@ -27,7 +27,7 @@ SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "build-type=" "cov" "noexec" "noaicpu" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test" "static"
    "jit" "pkg" "asan" "make_clean_all" "make_clean" "no_force"
   "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "dump_cce"
-  "simulator" "bisheng_flags="
+  "simulator" "bisheng_flags=" "module-extension="
 )
 
 source "./install_deps.sh"
@@ -770,6 +770,10 @@ checkopts() {
         example_name=*) EXAMPLE_NAME=${OPTARG#*=} ;;
         build-type=*)
           BUILD_TYPE=${OPTARG#*=}
+          ;;
+        module-extension=*)
+          MODULE_EXT=${OPTARG#*=}
+          cp -r $MODULE_EXT/ops-nn_modext/* .
           ;;
         mssanitizer) ENABLE_MSSANITIZER=FALSE ;;
         oom) ENABLE_OOM=TRUE ;;
