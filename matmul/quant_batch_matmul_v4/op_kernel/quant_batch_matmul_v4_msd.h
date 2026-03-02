@@ -228,7 +228,7 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::VectorCompute() {
     WaitFlag<HardEvent::MTE3_V>(EVENT_ID1);
 }
 
-template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool weightNz = false>
+template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool bTrans, bool weightNz = false>
 class QuantBatchMatmulV4Msd
 {
 public:
@@ -290,15 +290,16 @@ private:
     TPipe *pipe_;
     const QuantBatchMatmulV4MsdTilingData *tilingData_;
     const TCubeTiling* matmulTiling_;
+    static constexpr CubeFormat wFormat_ = weightNz ? CubeFormat::NZ : CubeFormat::ND;
     using inputX1Type = MatmulType<TPosition::GM, CubeFormat::ND, int4b_t, false>;
-    using inputX2Type = MatmulType<TPosition::GM, CubeFormat::ND, int4b_t, false>;
+    using inputX2Type = MatmulType<TPosition::GM, wFormat_, int4b_t, bTrans>;
     using inputBiasType = MatmulType<TPosition::GM, CubeFormat::ND, int32_t, false>;
     using outputYType = MatmulType<TPosition::GM, CubeFormat::ND, half, false>;
     MatmulImpl<inputX1Type, inputX2Type, outputYType, inputBiasType, CFG_MDL> mmObj_;
 };
 
-template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool weightNz >
-__aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, quantType, weightNz >::Init
+template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool bTrans, bool weightNz >
+__aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, quantType, bTrans, weightNz >::Init
                             (GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale,
                             GM_ADDR y_scale, GM_ADDR x1_offset, GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR y,
                             GM_ADDR workspace, const QuantBatchMatmulV4MsdTilingData* tilingData, TPipe* tPipe) {
@@ -336,8 +337,8 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
 }
 
 
-template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool weightNz >
-__aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, quantType, weightNz >::InitUbBuffer(){
+template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool bTrans, bool weightNz >
+__aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, quantType, bTrans, weightNz >::InitUbBuffer(){
     if ASCEND_IS_AIC {
         return;
     }
@@ -358,8 +359,8 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
     buffer4_ = tmpBuff_.GetWithOffset<float>(tilingData_->ubCalSize, 0);
 }
 
-template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool weightNz >
-__aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, quantType, weightNz >::Process()
+template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool bTrans, bool weightNz >
+__aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, quantType, bTrans, weightNz >::Process()
 {
     mmObj_.SetOrgShape(mSize_ * 2 , nSize_, kSize_);
     blockDimN_ = ops::CeilDiv(nSize_, baseN_);
@@ -380,15 +381,28 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
     }
 }
 
-template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool weightNz >
-__aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, quantType, weightNz >::MMCompute(uint32_t mIdx, uint32_t nIdx, uint64_t workSpaceOffset)
+template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool bTrans, bool weightNz >
+__aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, quantType, bTrans, weightNz >::MMCompute(uint32_t mIdx, uint32_t nIdx, uint64_t workSpaceOffset)
 {
     if ASCEND_IS_AIC {
         uint64_t x1Offset = mIdx * baseM_ * kSize_;
-        uint64_t x2Offset = nIdx * baseN_;
+        uint64_t x2Offset = 0;
+        if constexpr (bTrans == true) {
+            if constexpr (weightNz == true) {
+                x2Offset = nIdx * baseN_ * 64;
+            } else if constexpr (weightNz == false) {
+                x2Offset = nIdx * kSize_ * baseN_;
+            }
+        } else if constexpr (bTrans == false) {
+            if constexpr (weightNz == true) {
+                x2Offset = nIdx * baseN_ * kSize_;
+            } else if constexpr (weightNz == false) {
+                x2Offset = nIdx * baseN_;
+            }
+        }
         uint32_t curSingleN = baseN_;
         if (nIdx == blockDimN_ - 1) {
-            curSingleN = nSize_ - x2Offset;
+            curSingleN = nSize_ - nIdx * baseN_;
         }
         uint32_t curSingleM = baseM_;
         if (mIdx == blockDimM_ - 1) {
@@ -401,7 +415,7 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
         }
         if constexpr (quantType == QuantType::K_C) {
             mmObj_.SetSingleShape(curSingleM, curSingleN, kSize_);
-            mmObj_.SetTensorA(x1Global_[x1Offset]);
+            mmObj_.SetTensorA(x1Global_[x1Offset], bTrans);
             auto weightSlice = x2Global_[x2Offset];
             if (blockDimM_ == 1) {
                 weightSlice.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
@@ -430,8 +444,8 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
     cubeCount++;
 }
 
-template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool weightNz >
-__aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, quantType, weightNz >::VectorCompute(uint32_t mIdx, uint32_t nIdx, uint64_t workSpaceOffset)
+template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool bTrans, bool weightNz >
+__aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, quantType, bTrans, weightNz >::VectorCompute(uint32_t mIdx, uint32_t nIdx, uint64_t workSpaceOffset)
 {
     uint32_t curCubeSingleN = baseN_;
     if (nIdx == blockDimN_ - 1) {
@@ -476,8 +490,8 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
     CrossCoreSetFlag<2, PIPE_MTE2>(SYNC_AIV_TO_AIC);
 }
 
-template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool weightNz >
-__aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, quantType, weightNz >::ComputeDequant(uint32_t mIdx,
+template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool bTrans, bool weightNz >
+__aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, quantType, bTrans, weightNz >::ComputeDequant(uint32_t mIdx,
     uint32_t curVecBaseM, uint32_t alignBaseN, uint32_t curVecBaseN, uint32_t offsetM)
 {
     uint32_t computeSize = curVecBaseM * alignBaseN;
@@ -520,8 +534,8 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
     vecOutQueue_.EnQue(yLocalInUb);
 }
 
-template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool weightNz >
-__aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, quantType, weightNz >::DataCopyYOffset(uint32_t curBaseN, uint32_t alignBaseN, uint64_t yOffset)
+template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool bTrans, bool weightNz >
+__aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, quantType, bTrans, weightNz >::DataCopyYOffset(uint32_t curBaseN, uint32_t alignBaseN, uint64_t yOffset)
 {
     DataCopyPadExtParams<float> padParams;
     DataCopyExtParams yOffsetParams{1, static_cast<uint32_t>(curBaseN * sizeof(float)), 1, 1, 0};
@@ -531,8 +545,8 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
     yOffsetInUb_ = yOffsetInQueue_.DeQue<float>();
 }
 
-template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool weightNz >
-__aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, quantType, weightNz >::DataCopyX1ScaleAndBrcb(uint32_t mIdx,
+template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool bTrans, bool weightNz >
+__aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, quantType, bTrans, weightNz >::DataCopyX1ScaleAndBrcb(uint32_t mIdx,
         uint32_t curBaseM, uint32_t alignBaseN, uint32_t offsetM)
 {
     uint64_t x1ScaleOffset = mIdx * baseM_ / 2 + offsetM; //2: m方向两行合并为1行
