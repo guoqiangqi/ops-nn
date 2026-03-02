@@ -15,7 +15,7 @@
 #include "acl/acl.h"
 #include "aclnnop/aclnn_cast.h"
 #include "aclnnop/aclnn_npu_format_cast.h"
-#include "aclnnop/aclnn_quant_matmul_v5.h"
+#include "aclnnop/aclnn_quant_matmul_weight_nz.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
@@ -142,8 +142,8 @@ int AclnnQuantMatmulV5Test(int32_t deviceId, aclrtStream& stream)
     int64_t groupSize = 32;
     std::vector<int64_t> x1Shape = {m, k};
     std::vector<int64_t> x2Shape = {n, k};
-    std::vector<int64_t> x1ScaleShape = {m, k / groupSize};
-    std::vector<int64_t> x2ScaleShape = {n, k / groupSize};
+    std::vector<int64_t> x1ScaleShape = {m, k / groupSize / 2, 2};
+    std::vector<int64_t> x2ScaleShape = {n, k / groupSize / 2, 2};
     std::vector<int64_t> outShape = {m, n};
     void* x1DeviceAddr = nullptr;
     void* x2DeviceAddr = nullptr;
@@ -262,7 +262,7 @@ int AclnnQuantMatmulV5Test(int32_t deviceId, aclrtStream& stream)
     // 调用aclnnQuantMatmulV5第一段接口
     workspaceSize = 0;
     executor = nullptr;
-    ret = aclnnQuantMatmulV5GetWorkspaceSize(
+    ret = aclnnQuantMatmulWeightNzGetWorkspaceSize(
         x1, x2NzFp4, x1Scale, x2Scale, nullptr, nullptr, nullptr, nullptr, bias, transposeX1, transposeX2, groupSize,
         out, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulV5GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
@@ -275,7 +275,7 @@ int AclnnQuantMatmulV5Test(int32_t deviceId, aclrtStream& stream)
         workspaceAddrPtr.reset(workspaceAddr);
     }
     // 调用aclnnQuantMatmulV5第二段接口
-    ret = aclnnQuantMatmulV5(workspaceAddr, workspaceSize, executor, stream);
+    ret = aclnnQuantMatmulWeightNz(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulV5 failed. ERROR: %d\n", ret); return ret);
 
     // 4. （固定写法）同步等待任务执行结束
