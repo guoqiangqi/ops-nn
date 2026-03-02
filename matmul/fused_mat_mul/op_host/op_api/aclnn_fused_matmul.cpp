@@ -36,12 +36,12 @@ const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_BUILT_IN = {
 static constexpr size_t DIM_LEN_MIN = 2;
 static constexpr size_t DIM_LEN_MAX = 3;
 
-constexpr std::array<std::string, 7> kAllSupportedOpTypes = {"", "16cast32", "add", "mul", "gelu_erf", 
+const std::array<std::string, 7> kAllSupportedOpTypes = {"", "16cast32", "add", "mul", "gelu_erf", 
     "gelu_tanh", "relu"};
-constexpr std::array<std::string, 5> kSupportedBiasOpTypes = {"", "16cast32", "relu", "add", "mul"};
-constexpr std::array<std::string, 5> kSupportedFp32OpTypes = {"", "relu", "add", "mul"};
-constexpr std::array<std::string, 2> kSupportedX3OpTypes = {"add", "mul"};
-constexpr std::array<std::string, 2> kSupportedIn16CastOut32OpTypes = {"16cast32"};
+const std::array<std::string, 5> kSupportedBiasOpTypes = {"", "16cast32", "relu", "add", "mul"};
+const std::array<std::string, 5> kSupportedFp32OpTypes = {"", "relu", "add", "mul"};
+const std::array<std::string, 2> kSupportedX3OpTypes = {"add", "mul"};
+const std::array<std::string, 2> kSupportedIn16CastOut32OpTypes = {"16cast32"};
 
 template<size_t N>
 bool IsInSupportedOpTypes(const char* fusedOpType, const std::array<std::string, N>& types) {
@@ -177,7 +177,8 @@ static inline bool CheckShape(const aclTensor* x, const aclTensor* x2, const acl
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "x dimension and x2 dimension should be the same, but x dimension is %d, x2 dimension is %d.",
-            x3->GetViewShape().GetDimNum(), y->GetViewShape().GetDimNum());
+            x->GetViewShape().GetDimNum(), x2->GetViewShape().GetDimNum());
+        return false;
     }
 
     // check dimensions of x and y must be same
@@ -185,7 +186,8 @@ static inline bool CheckShape(const aclTensor* x, const aclTensor* x2, const acl
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "x dimension and x2 dimension should be the same, but x dimension is %d, y dimension is %d.",
-            x3->GetViewShape().GetDimNum(), y->GetViewShape().GetDimNum());
+            x->GetViewShape().GetDimNum(), y->GetViewShape().GetDimNum());
+        return false;
     }
 
     if (x3 != nullptr) {
