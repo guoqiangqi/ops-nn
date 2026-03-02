@@ -1,9 +1,8 @@
 # 环境部署
 
-
 基于本项目进行[算子调用](../invocation/quick_op_invocation.md)或[算子开发](../develop/aicore_develop_guide.md)之前，请您先参考下面步骤完成基础环境搭建。
 
-环境搭建一般分为如下场景，您可以按需安装：
+注意本文提到的编译态和运行态场景含义如下，请按需安装：
 
 - 编译态：针对仅编译不运行本项目的场景，只需安装前置依赖和CANN toolkit包。
 - 运行态：针对运行本项目的场景（编译运行或纯运行），除了安装前置依赖和CANN toolkit包，还需安装驱动与固件、CANN ops包。
@@ -37,9 +36,27 @@
 
    安装指导详见《[CANN 软件安装指南](https://www.hiascend.com/document/redirect/CannCommunityInstSoftware)》。
 
-## 环境准备（二选一）
+## 环境准备（三选一）
 
- ### 使用Docker部署
+本项目提供了多种部署CANN包的方式，请按需选择。
+
+- WebIDE和Docker环境：提供极简环境搭建，**默认安装最新商发版CANN软件包**（目前是CANN 8.5.0）。
+- 手动安装CANN包：如果您想体验手动安装CANN包或体验最新master分支能力，推荐手动安装。
+
+### 使用WebIDE环境
+
+对于无环境的用户，可直接使用WebIDE开发平台，即“**算子一站式开发平台**”，该平台为您提供在线可直接运行的昇腾环境，环境中已安装必备的软件包，无需手动安装。更多关于开发平台的介绍请参考[LINK](https://gitcode.com/org/cann/discussions/54)。
+
+1. 进入开源项目，单击“`云开发`”按钮，使用已认证过的华为云账号登录。若未注册或认证，请根据页面提示进行注册和认证。
+
+   <img src="../figures/cloudIDE.png" alt="云平台"  width="750px" height="90px">
+
+2. 根据页面提示创建并启动云开发环境，单击“`连接 > WebIDE `”进入算子一站式开发平台，开源项目的资源默认在`/mnt/workspace`目录下。
+
+   <img src="../figures/webIDE.png" alt="云平台"  width="1000px" height="150px">
+
+
+### 使用Docker部署
 
 > **说明：**
 > - Docker镜像是一种高效部署方式，目前仅适用于Atlas A2系列产品，且目前仅适配Ubuntu操作系统。
@@ -76,14 +93,20 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
 | `-v /usr/local/Ascend/driver/version.info:/usr/local/Ascend/driver/version.info` | 挂载驱动版本信息文件。 | |
 | `-v /etc/ascend_install.info:/etc/ascend_install.info` | 挂载CANN软件安装信息文件。 | |
 | `-it` | `-i`（交互式）和 `-t`（分配伪终端）的组合参数。 | |
-| `swr.cn-south-1.myhuaweicloud.com/ascendhub/8.5.0-910b-ubuntu22.04-py3.10-ops-x86` | 指定要运行的Docker镜像。 |请确保此镜像名和标签（tag）与你通过`docker pull`拉取的镜像完全一致。 |
+| `swr.cn-south-1.myhuaweicloud.com/ascendhub/cann:8.5.0-910b-ubuntu22.04-py3.10-ops` | 指定要运行的Docker镜像。 |请确保此镜像名和标签（tag）与你通过`docker pull`拉取的镜像完全一致。 |
 | `bash` | 容器启动后立即执行的命令。 | |
 
 ### 手动安装CANN包
 
 #### 1. 下载软件包
 
-单击[下载链接](https://mirror-centralrepo.devcloud.cn-north-4.huaweicloud.com/artifactory/cann-run-release/software/9.0.0/)，根据实际产品型号和环境架构，获取`Ascend-cann-toolkit_${cann_version}_linux-${arch}.run`、`Ascend-cann-${soc_name}-ops_${cann_version}_linux-${arch}.run`。其中ops包是运行态依赖，若仅编译算子，可以不安装此包。
+请根据下述场景，按需获取`Ascend-cann-toolkit_${cann_version}_linux-${arch}.run`、`Ascend-cann-${soc_name}-ops_${cann_version}_linux-${arch}.run`。
+
+- 场景1：如果您想体验**官网正式发布的CANN包**能力，访问[CANN官网下载中心](https://www.hiascend.com/cann/download)，选择对应版本CANN软件包（仅支持CANN 8.5.0及后续版本），安装指导详见《[CANN 软件安装指南](https://www.hiascend.com/document/redirect/CannCommunityInstSoftware)》。
+
+- 场景2：如果您想体验**master分支最新能力**，单击[下载链接](https://ascend.devcloud.huaweicloud.com/artifactory/cann-run-release/software/master)获取。
+
+注意产品型号和环境架构需与真实环境对应，此外ops包是运行态依赖，若仅编译算子，可以不安装此包。
 
 #### 2. 安装软件包
 1. **安装社区CANN toolkit包**
@@ -139,10 +162,18 @@ source /usr/local/Ascend/cann/set_env.sh
 
 ## 源码下载
 
+通过如下命令下载项目源码，同时安装其他依赖。\$\{tag\_version\}请替换为分支标签名，本源码仓与CANN版本配套关系可参见[release仓库](https://gitcode.com/cann/release-management)。
+
 ```bash
-# 下载项目源码，以master分支为例
-git clone https://gitcode.com/cann/ops-nn.git
+# 下载项目对应分支源码
+git clone -b ${tag_version} https://gitcode.com/cann/ops-nn.git
 # 安装根目录requirements.txt依赖
 cd ops-nn
 pip3 install -r requirements.txt
 ```
+> [!NOTE] 注意
+> gitcode平台在使用HTTPS协议的时候要配置并使用个人访问令牌代替登录密码进行克隆，推送等操作。
+
+若您的编译环境无法访问网络，无法通过`git`指令下载代码，需要在联网环境中下载源码后，手动上传至目标环境。
+- 在联网环境中， 进入[本项目主页](https://gitcode.com/cann/ops-nn)，通过`下载ZIP`或`clone`按钮，根据指导，完成源码下载。
+- 连接至离线环境中，上传源码至您指定的目录下。若下载的为源码压缩包，还需进行解压。

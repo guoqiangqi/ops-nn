@@ -16,7 +16,7 @@
 #include "transpose_quant_batch_mat_mul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "transpose_quant_batch_mat_mul_tiling_strategy.h"
-#include "tiling_base/tiling_key.h"
+#include "op_host/tiling_key.h"
 #include "../../../op_kernel/arch35/transpose_quant_batch_mat_mul_tiling_key.h"
 
 using Ops::NN::MathUtil;
@@ -89,7 +89,8 @@ void TransposeQuantBatchMatMulAswTiling::AdjustBasicBlock()
             nCore = MathUtil::CeilDivision(args_.nValue, static_cast<uint64_t>(tempBaseN));
         }
         uint64_t kValueAlign = ops::CeilAlign(static_cast<uint64_t>(args_.kValue), baseKAlignNum);
-        uint64_t kValueMax = compileInfo_.l0ASize / DB_SIZE / std::max(tempBaseM, tempBaseN);
+        uint64_t kValueMax =
+            ops::FloorDiv(ops::FloorDiv(compileInfo_.l0ASize, DB_SIZE), std::max(tempBaseM, tempBaseN));
         if (kValueMax >= baseKAlignNum) {
             runInfo_.baseM = tempBaseM;
             runInfo_.baseN = tempBaseN;

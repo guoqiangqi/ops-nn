@@ -15,7 +15,12 @@
 
 #ifndef MATMUL_KERNEL_KERNEL_QBMM_MX_H
 #define MATMUL_KERNEL_KERNEL_QBMM_MX_H
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator.h"
+#include "kernel_operator_intf.h"
+#endif
 #include "../utils/common_utils.h"
 #include "../utils/fill_utils.h"
 #include "../utils/quant_batch_matmul_constant.h"
@@ -150,13 +155,13 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::Run(const 
 
     if (params.problemShape.b == 1) {
         ProcessSingleBatch(params, bs, 0, true);
+        if constexpr (isAtomicAdd) {
+ 	        AscendC::SetAtomicNone();
+ 	    }
         return;
     }
 
     ProcessWithBatch(params, bs);
-    if constexpr (isAtomicAdd) {
-        AscendC::SetAtomicNone();
-    }
 }
 
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS

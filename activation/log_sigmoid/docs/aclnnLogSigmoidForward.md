@@ -26,6 +26,7 @@ $$
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnLogSigmoidForwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnLogSigmoidForward”接口执行计算。
+
 ```Cpp
 aclnnStatus aclnnLogSigmoidForwardGetWorkspaceSize(
   const aclTensor*   self,
@@ -48,13 +49,13 @@ aclnnStatus aclnnLogSigmoidForward(
 - **参数说明：**
   
   <table style="undefined;table-layout: fixed; width: 1450px"><colgroup>
-  <col style="width: 171px">
+  <col style="width: 271px">
   <col style="width: 115px">
   <col style="width: 220px">
   <col style="width: 280px">
   <col style="width: 177px">
   <col style="width: 104px">
-  <col style="width: 238px">
+  <col style="width: 138px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -70,7 +71,7 @@ aclnnStatus aclnnLogSigmoidForward(
     </tr></thead>
   <tbody>
       <tr>
-      <td>self</td>
+      <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>待进行LogSigmoidForward计算的入参，公式中的x。</td>
       <td><ul><li>支持空Tensor。</li><li>self与out的shape一致。</li><li>self与out的数据类型一致。</li></ul></td>
@@ -80,7 +81,7 @@ aclnnStatus aclnnLogSigmoidForward(
       <td>√</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>计算的出参，公式中的out。</td>
       <td><ul><li>self与out的shape一致。</li><li>self与out的数据类型一致。</li></ul></td>
@@ -90,7 +91,7 @@ aclnnStatus aclnnLogSigmoidForward(
       <td>√</td>
     </tr>
       <tr>
-      <td>buffer</td>
+      <td>buffer（aclTensor*）</td>
       <td>输出</td>
       <td>用于保存正向计算的中间结果，暂无用。</td>
       <td>-</td>
@@ -100,7 +101,7 @@ aclnnStatus aclnnLogSigmoidForward(
       <td>-</td>
     </tr>
       <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -110,7 +111,7 @@ aclnnStatus aclnnLogSigmoidForward(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -127,7 +128,9 @@ aclnnStatus aclnnLogSigmoidForward(
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+  
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -215,7 +218,7 @@ aclnnStatus aclnnLogSigmoidForward(
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_log_sigmoid.h"
+#include "aclnnop/aclnn_logsigmoid.h"
 
 #define CHECK_RET(cond, return_expr) \
   do {                               \
