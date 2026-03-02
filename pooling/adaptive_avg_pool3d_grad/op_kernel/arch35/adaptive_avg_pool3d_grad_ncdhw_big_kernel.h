@@ -932,11 +932,12 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                             DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, wloopCountTail);
                             AscendC::MicroAPI::DataCopyUnAlign(yAddrUnalign, gradOutputUbValue, u0, wloopCountTail);
                             AscendC::MicroAPI::DataCopyUnAlignPost(yAddrUnalign, u0, wloopCountTail);
+
+                            AscendC::MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
                         }
                     }
                 }
             }
-            AscendC::MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
         } else if (gradKernelH * gradKernelW * DOUBLE * sizeof(INDEX) > V_REG_SIZE) {
             uint32_t vlFullSize = GRADINPUT_ONE_VL;
             uint32_t maxWParaNum = vlFullSize / gradKernelW;
@@ -974,6 +975,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                         GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
                         DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountTail);
                         ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
+
+                        AscendC::MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
                     }
                 } else {
                     __VEC_SCOPE__
@@ -1008,10 +1011,11 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                         GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
                         DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountTail);
                         ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
+
+                        AscendC::MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
                     }
                 }
             }
-            AscendC::MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
         } else if (gradKernelD * gradKernelH * gradKernelW * DOUBLE * sizeof(INDEX) > V_REG_SIZE) {
             uint32_t vlFullSize = GRADINPUT_ONE_VL;
             uint32_t gradKernelHW = gradKernelH * gradKernelW;
@@ -1051,6 +1055,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                     GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
                     DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountTail);
                     ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
+
+                    AscendC::MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
                 }
             } else {
                 __VEC_SCOPE__
@@ -1084,9 +1090,10 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                     GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
                     DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountTail);
                     ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountTail);
+
+                    AscendC::MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
                 }
             }
-            AscendC::MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
         } else {
             INDEX highOffset = gradHightIdx * (dOutputActual_ * hOutputActual_ * wOutputAligned_);
             uint32_t maskCountFull = gradKernelD * gradKernelH * gradKernelW;
@@ -1108,6 +1115,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
                 GatherCopyGradUb2Reg(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
                 DoGradRegAdds(gradOutputUbValue, gradInputValue, yAddr, maskCountFull);
                 ScatterCopyGradReg2Ub(gradOutputUBIdx, gradOutputUbValue, yAddr, maskCountFull);
+
+                AscendC::MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
             }
         }
     } 
