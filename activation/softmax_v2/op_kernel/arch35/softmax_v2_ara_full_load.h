@@ -25,8 +25,7 @@
 #define INFINITY (__builtin_inff())
 #endif
 
-namespace SoftmaxV2Ops
-{
+namespace SoftmaxV2Ops {
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
 
@@ -60,8 +59,7 @@ constexpr uint32_t ROW_SIX_OFFSET = 6;
 constexpr uint32_t ROW_SEVEN_OFFSET = 7;
 
 template <typename T1, typename T2>
-class SoftmaxV2ARA
-{
+class SoftmaxV2ARA {
     static constexpr int32_t BUFFER_NUM = 2;
     static constexpr int32_t BUFFER_DEPTH = 1;
 
@@ -88,8 +86,8 @@ public:
         pipe_->InitBuffer(xQueue_, BUFFER_NUM, xShapeLen * sizeof(T1));
         pipe_->InitBuffer(yQueue_, BUFFER_NUM, xShapeLen * sizeof(float));
 
-        pipe_->InitBuffer(xTmpBuf_,
-                          tilingData_->tileA0Len * (tilingData_->totalRLen + BIN_ADD_PADDING) * sizeof(float));
+        pipe_->InitBuffer(
+            xTmpBuf_, tilingData_->tileA0Len * (tilingData_->totalRLen + BIN_ADD_PADDING) * sizeof(float));
         pipe_->InitBuffer(xReduceBuf_, tilingData_->tileA0Len * sizeof(float));
     }
 
@@ -163,8 +161,9 @@ private:
         yQueue_.EnQue(y);
     }
 
-    __aicore__ inline void VFShiftVector(__local_mem__ float* xTmpLocal, __local_mem__ T1* xLocal, uint16_t curTileRLen,
-                                         uint16_t curTileA0Len, uint16_t loopA0Num)
+    __aicore__ inline void VFShiftVector(
+        __local_mem__ float* xTmpLocal, __local_mem__ T1* xLocal, uint16_t curTileRLen, uint16_t curTileA0Len,
+        uint16_t loopA0Num)
     {
         uint32_t tileA0Len = tilingData_->tileA0Len;
         __VEC_SCOPE__
@@ -197,8 +196,9 @@ private:
         }
     }
 
-    __aicore__ inline void VFReduceSum(__local_mem__ float* xReduceLocal, __local_mem__ float* xTmpLocal,
-                                       __local_mem__ float* yInUb, uint16_t curTileRLen, uint16_t curTileA0Len)
+    __aicore__ inline void VFReduceSum(
+        __local_mem__ float* xReduceLocal, __local_mem__ float* xTmpLocal, __local_mem__ float* yInUb,
+        uint16_t curTileRLen, uint16_t curTileA0Len)
     {
         if (tilingData_->totalRLen <= SCALE_COEF_TWO) {
             SumRLessThan2(xTmpLocal, xReduceLocal, curTileA0Len);
@@ -211,8 +211,8 @@ private:
         }
     }
 
-    __aicore__ inline void SumRLessThan2(__local_mem__ float* xTmpLocal, __local_mem__ float* xReduceLocal,
-                                         uint32_t curTileA0Len)
+    __aicore__ inline void SumRLessThan2(
+        __local_mem__ float* xTmpLocal, __local_mem__ float* xReduceLocal, uint32_t curTileA0Len)
     {
         uint32_t rStride = tilingData_->tileA0Len;
         uint16_t rLoopCount = tilingData_->totalRLen;
@@ -237,8 +237,8 @@ private:
         }
     }
 
-    __aicore__ inline void SumRLessThan4(__local_mem__ float* xTmpLocal, __local_mem__ float* xReduceLocal,
-                                         uint32_t curTileA0Len)
+    __aicore__ inline void SumRLessThan4(
+        __local_mem__ float* xTmpLocal, __local_mem__ float* xReduceLocal, uint32_t curTileA0Len)
     {
         uint32_t remainderOffset = SCALE_COEF_TWO * tilingData_->tileA0Len;
         uint32_t aLength = tilingData_->tileA0Len;
@@ -267,17 +267,18 @@ private:
                 uint32_t aLoopOffset = k * VL_FP32;
                 DataCopy(((__local_mem__ float*)xTmpLocal + validNumInXUb + aLoopOffset), zero, pregLoop);
                 LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                TwoRowAddWithTail(x1, xTmpLocal, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset,
-                                  aLength + aLoopOffset, remainderTailOffset1 + aLoopOffset, rem, nextRow, remNextRow);
+                TwoRowAddWithTail(
+                    x1, xTmpLocal, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset, aLength + aLoopOffset,
+                    remainderTailOffset1 + aLoopOffset, rem, nextRow, remNextRow);
                 DataCopy(((__local_mem__ float*)xReduceLocal + aLoopOffset), x1, pregLoop);
             }
         }
     }
 
-    __aicore__ inline void TwoRowAddWithTail(RegTensor<float>& dst, __local_mem__ float* input, MaskReg& preg,
-                                             uint32_t offset1, uint32_t offset2, uint32_t offset3, uint32_t offset4,
-                                             RegTensor<float>& rem, RegTensor<float>& nextRow,
-                                             RegTensor<float>& remNextRow)
+    __aicore__ inline void TwoRowAddWithTail(
+        RegTensor<float>& dst, __local_mem__ float* input, MaskReg& preg, uint32_t offset1, uint32_t offset2,
+        uint32_t offset3, uint32_t offset4, RegTensor<float>& rem, RegTensor<float>& nextRow,
+        RegTensor<float>& remNextRow)
     {
         DataCopy(dst, ((__local_mem__ float*)(input) + (offset1)));
         DataCopy(rem, ((__local_mem__ float*)(input) + (offset2)));
@@ -288,8 +289,8 @@ private:
         Add(dst, dst, nextRow, preg);
     }
 
-    __aicore__ inline void SumRLessThan8(__local_mem__ float* xTmpLocal, __local_mem__ float* xReduceLocal,
-                                         uint32_t curTileA0Len)
+    __aicore__ inline void SumRLessThan8(
+        __local_mem__ float* xTmpLocal, __local_mem__ float* xReduceLocal, uint32_t curTileA0Len)
     {
         uint32_t remainderOffset = SCALE_COEF_FOUR * tilingData_->tileA0Len;
         uint32_t aLength = tilingData_->tileA0Len;
@@ -323,19 +324,22 @@ private:
                 uint32_t aLoopOffset = k * VL_FP32;
                 DataCopy(((__local_mem__ float*)xTmpLocal + validNumInXUb + aLoopOffset), zero, pregLoop);
                 LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                TwoRowAddWithTail(x1, xTmpLocal, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset,
-                                  aLength + aLoopOffset, remainderTailOffset1 + aLoopOffset, rem, nextRow, remNextRow);
-                TwoRowAddWithTail(x2, xTmpLocal, pregLoop, ROW_TWO_OFFSET * aLength + aLoopOffset,
-                                  remainderTailOffset2 + aLoopOffset, ROW_THREE_OFFSET * aLength + aLoopOffset,
-                                  remainderTailOffset3 + aLoopOffset, rem, nextRow, remNextRow);
+                TwoRowAddWithTail(
+                    x1, xTmpLocal, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset, aLength + aLoopOffset,
+                    remainderTailOffset1 + aLoopOffset, rem, nextRow, remNextRow);
+                TwoRowAddWithTail(
+                    x2, xTmpLocal, pregLoop, ROW_TWO_OFFSET * aLength + aLoopOffset, remainderTailOffset2 + aLoopOffset,
+                    ROW_THREE_OFFSET * aLength + aLoopOffset, remainderTailOffset3 + aLoopOffset, rem, nextRow,
+                    remNextRow);
                 Add(x1, x1, x2, pregLoop);
                 DataCopy(((__local_mem__ float*)xReduceLocal + aLoopOffset), x1, pregLoop);
             }
         }
     }
 
-    __aicore__ inline void SumRMoreThan8(__local_mem__ float* xInUb, __local_mem__ float* yInUb,
-                                         __local_mem__ float* xReduceLocal, uint32_t curTileA0Len)
+    __aicore__ inline void SumRMoreThan8(
+        __local_mem__ float* xInUb, __local_mem__ float* yInUb, __local_mem__ float* xReduceLocal,
+        uint32_t curTileA0Len)
     {
         uint16_t remainderLoopCount = tilingData_->remainderLoopCount;
         uint16_t remainderLoopCountTmp = remainderLoopCount - 1;
@@ -390,95 +394,110 @@ private:
                 for (uint16_t i = 0; i < remainderLoopCountTmp; i++) {
                     uint32_t quotOffset = i * baseLineOffset + aLoopOffset;
                     uint32_t remOffset = i * baseLineOffset + remainderOffset + aLoopOffset;
-                    TwoRowAddWithTail(x1, xInUb, pregLoop, quotOffset, remOffset, quotOffset + aLength,
-                                      remOffset + aLength, rem, nextRow, remNextRow);
-                    TwoRowAddWithTail(x2, xInUb, pregLoop, quotOffset + ROW_TWO_OFFSET * aLength,
-                                      remOffset + ROW_TWO_OFFSET * aLength, quotOffset + ROW_THREE_OFFSET * aLength,
-                                      remOffset + ROW_THREE_OFFSET * aLength, rem, nextRow, remNextRow);
+                    TwoRowAddWithTail(
+                        x1, xInUb, pregLoop, quotOffset, remOffset, quotOffset + aLength, remOffset + aLength, rem,
+                        nextRow, remNextRow);
+                    TwoRowAddWithTail(
+                        x2, xInUb, pregLoop, quotOffset + ROW_TWO_OFFSET * aLength,
+                        remOffset + ROW_TWO_OFFSET * aLength, quotOffset + ROW_THREE_OFFSET * aLength,
+                        remOffset + ROW_THREE_OFFSET * aLength, rem, nextRow, remNextRow);
                     Add(x1, x1, x2, pregLoop);
-                    TwoRowAddWithTail(x3, xInUb, pregLoop, quotOffset + ROW_FOUR_OFFSET * aLength,
-                                      remOffset + ROW_FOUR_OFFSET * aLength, quotOffset + ROW_FIVE_OFFSET * aLength,
-                                      remOffset + ROW_FIVE_OFFSET * aLength, rem, nextRow, remNextRow);
-                    TwoRowAddWithTail(x4, xInUb, pregLoop, quotOffset + ROW_SIX_OFFSET * aLength,
-                                      remOffset + ROW_SIX_OFFSET * aLength, quotOffset + ROW_SEVEN_OFFSET * aLength,
-                                      remOffset + ROW_SEVEN_OFFSET * aLength, rem, nextRow, remNextRow);
+                    TwoRowAddWithTail(
+                        x3, xInUb, pregLoop, quotOffset + ROW_FOUR_OFFSET * aLength,
+                        remOffset + ROW_FOUR_OFFSET * aLength, quotOffset + ROW_FIVE_OFFSET * aLength,
+                        remOffset + ROW_FIVE_OFFSET * aLength, rem, nextRow, remNextRow);
+                    TwoRowAddWithTail(
+                        x4, xInUb, pregLoop, quotOffset + ROW_SIX_OFFSET * aLength,
+                        remOffset + ROW_SIX_OFFSET * aLength, quotOffset + ROW_SEVEN_OFFSET * aLength,
+                        remOffset + ROW_SEVEN_OFFSET * aLength, rem, nextRow, remNextRow);
                     Add(x3, x3, x4, pregLoop);
                     Add(x1, x1, x3, pregLoop);
                     DataCopy(((__local_mem__ float*)yInUb + i * aLength + aLoopOffset), x1, pregLoop);
                 }
                 // 前半部分为8行，后半部分可能不足8行
                 {
-                    TwoRowAddWithTail(x1, xInUb, pregLoop, quotientTailOffset + aLoopOffset,
-                                      remainderTailOffset0 + aLoopOffset, quotientTailOffset + aLength + aLoopOffset,
-                                      remainderTailOffset1 + aLoopOffset, rem, nextRow, remNextRow);
-                    TwoRowAddWithTail(x2, xInUb, pregLoop, quotientTailOffset + ROW_TWO_OFFSET * aLength + aLoopOffset,
-                                      remainderTailOffset2 + aLoopOffset,
-                                      quotientTailOffset + ROW_THREE_OFFSET * aLength + aLoopOffset,
-                                      remainderTailOffset3 + aLoopOffset, rem, nextRow, remNextRow);
+                    TwoRowAddWithTail(
+                        x1, xInUb, pregLoop, quotientTailOffset + aLoopOffset, remainderTailOffset0 + aLoopOffset,
+                        quotientTailOffset + aLength + aLoopOffset, remainderTailOffset1 + aLoopOffset, rem, nextRow,
+                        remNextRow);
+                    TwoRowAddWithTail(
+                        x2, xInUb, pregLoop, quotientTailOffset + ROW_TWO_OFFSET * aLength + aLoopOffset,
+                        remainderTailOffset2 + aLoopOffset,
+                        quotientTailOffset + ROW_THREE_OFFSET * aLength + aLoopOffset,
+                        remainderTailOffset3 + aLoopOffset, rem, nextRow, remNextRow);
                     Add(x1, x1, x2, pregLoop);
-                    TwoRowAddWithTail(x3, xInUb, pregLoop, quotientTailOffset + ROW_FOUR_OFFSET * aLength + aLoopOffset,
-                                      remainderTailOffset4 + aLoopOffset,
-                                      quotientTailOffset + ROW_FIVE_OFFSET * aLength + aLoopOffset,
-                                      remainderTailOffset5 + aLoopOffset, rem, nextRow, remNextRow);
-                    TwoRowAddWithTail(x4, xInUb, pregLoop, quotientTailOffset + ROW_SIX_OFFSET * aLength + aLoopOffset,
-                                      remainderTailOffset6 + aLoopOffset,
-                                      quotientTailOffset + ROW_SEVEN_OFFSET * aLength + aLoopOffset,
-                                      remainderTailOffset7 + aLoopOffset, rem, nextRow, remNextRow);
+                    TwoRowAddWithTail(
+                        x3, xInUb, pregLoop, quotientTailOffset + ROW_FOUR_OFFSET * aLength + aLoopOffset,
+                        remainderTailOffset4 + aLoopOffset,
+                        quotientTailOffset + ROW_FIVE_OFFSET * aLength + aLoopOffset,
+                        remainderTailOffset5 + aLoopOffset, rem, nextRow, remNextRow);
+                    TwoRowAddWithTail(
+                        x4, xInUb, pregLoop, quotientTailOffset + ROW_SIX_OFFSET * aLength + aLoopOffset,
+                        remainderTailOffset6 + aLoopOffset,
+                        quotientTailOffset + ROW_SEVEN_OFFSET * aLength + aLoopOffset,
+                        remainderTailOffset7 + aLoopOffset, rem, nextRow, remNextRow);
                     Add(x3, x3, x4, pregLoop);
                     Add(x1, x1, x3, pregLoop);
-                    DataCopy(((__local_mem__ float*)yInUb + (remainderLoopCount - 1) * aLength + aLoopOffset), x1,
-                             pregLoop);
+                    DataCopy(
+                        ((__local_mem__ float*)yInUb + (remainderLoopCount - 1) * aLength + aLoopOffset), x1, pregLoop);
                 }
                 // 剩余的前半部分，一次for循环，处理8行
                 for (uint16_t i = 0; i < quotientLoopCount; i++) {
                     uint32_t baseOffset = (remainderLoopCount + i) * baseLineOffset + aLoopOffset;
                     TwoRowAdd(x1, xInUb, pregLoop, baseOffset, baseOffset + aLength, nextRow);
-                    TwoRowAdd(x2, xInUb, pregLoop, baseOffset + ROW_TWO_OFFSET * aLength,
-                              baseOffset + ROW_THREE_OFFSET * aLength, nextRow);
+                    TwoRowAdd(
+                        x2, xInUb, pregLoop, baseOffset + ROW_TWO_OFFSET * aLength,
+                        baseOffset + ROW_THREE_OFFSET * aLength, nextRow);
                     Add(x1, x1, x2, pregLoop);
-                    TwoRowAdd(x3, xInUb, pregLoop, baseOffset + ROW_FOUR_OFFSET * aLength,
-                              baseOffset + ROW_FIVE_OFFSET * aLength, nextRow);
-                    TwoRowAdd(x4, xInUb, pregLoop, baseOffset + ROW_SIX_OFFSET * aLength,
-                              baseOffset + ROW_SEVEN_OFFSET * aLength, nextRow);
+                    TwoRowAdd(
+                        x3, xInUb, pregLoop, baseOffset + ROW_FOUR_OFFSET * aLength,
+                        baseOffset + ROW_FIVE_OFFSET * aLength, nextRow);
+                    TwoRowAdd(
+                        x4, xInUb, pregLoop, baseOffset + ROW_SIX_OFFSET * aLength,
+                        baseOffset + ROW_SEVEN_OFFSET * aLength, nextRow);
                     Add(x3, x3, x4, pregLoop);
                     Add(x1, x1, x3, pregLoop);
-                    DataCopy(((__local_mem__ float*)yInUb + (remainderLoopCount + i) * aLength + aLoopOffset), x1,
-                             pregLoop);
+                    DataCopy(
+                        ((__local_mem__ float*)yInUb + (remainderLoopCount + i) * aLength + aLoopOffset), x1, pregLoop);
                 }
                 LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                BinaryAddVF((__local_mem__ float*)yInUb, aLength, aLoopOffset, binaryAddKLoop, binaryAddInnerLoop,
-                            binaryAddLastLoop, pregLoop, x1, x2, x3, x4);
+                BinaryAddVF(
+                    (__local_mem__ float*)yInUb, aLength, aLoopOffset, binaryAddKLoop, binaryAddInnerLoop,
+                    binaryAddLastLoop, pregLoop, x1, x2, x3, x4);
                 DataCopy(x1, ((__local_mem__ float*)yInUb + aLoopOffset));
                 DataCopy(((__local_mem__ float*)xReduceLocal + aLoopOffset), x1, pregLoop);
             }
         }
     }
 
-    __aicore__ inline void TwoRowAdd(RegTensor<float>& dst, __local_mem__ float* input, MaskReg& preg, uint32_t offset1,
-                                     uint32_t offset2, RegTensor<float>& nextRow)
+    __aicore__ inline void TwoRowAdd(
+        RegTensor<float>& dst, __local_mem__ float* input, MaskReg& preg, uint32_t offset1, uint32_t offset2,
+        RegTensor<float>& nextRow)
     {
         DataCopy(dst, ((__local_mem__ float*)(input) + (offset1)));
         DataCopy(nextRow, ((__local_mem__ float*)(input) + (offset2)));
         Add(dst, dst, nextRow, preg);
     }
 
-    __aicore__ inline void BinaryAddVF(__local_mem__ float* binaryAddTmpAddr, uint32_t rLoopStride, uint32_t offset,
-                                       uint16_t binaryAddKLoop, uint16_t binaryAddInnerLoop, uint16_t binaryAddLastLoop,
-                                       MaskReg& pregLoop, RegTensor<float>& x1, RegTensor<float>& x2,
-                                       RegTensor<float>& x3, RegTensor<float>& x4)
+    __aicore__ inline void BinaryAddVF(
+        __local_mem__ float* binaryAddTmpAddr, uint32_t rLoopStride, uint32_t offset, uint16_t binaryAddKLoop,
+        uint16_t binaryAddInnerLoop, uint16_t binaryAddLastLoop, MaskReg& pregLoop, RegTensor<float>& x1,
+        RegTensor<float>& x2, RegTensor<float>& x3, RegTensor<float>& x4)
     {
         uint16_t curBinaryAddInnerLoop = binaryAddInnerLoop;
         for (uint16_t i = 0; i < binaryAddKLoop; i++) {
             curBinaryAddInnerLoop = curBinaryAddInnerLoop / ROW_FOUR_OFFSET;
             for (uint16_t j = 0; j < curBinaryAddInnerLoop; j++) {
                 DataCopy(x1, ((__local_mem__ float*)binaryAddTmpAddr + (j * ROW_FOUR_OFFSET) * rLoopStride + offset));
-                DataCopy(x2,
-                         ((__local_mem__ float*)binaryAddTmpAddr + (j * ROW_FOUR_OFFSET + 1) * rLoopStride + offset));
+                DataCopy(
+                    x2, ((__local_mem__ float*)binaryAddTmpAddr + (j * ROW_FOUR_OFFSET + 1) * rLoopStride + offset));
                 Add(x1, x1, x2, pregLoop);
-                DataCopy(x3, ((__local_mem__ float*)binaryAddTmpAddr +
-                              (j * ROW_FOUR_OFFSET + ROW_TWO_OFFSET) * rLoopStride + offset));
-                DataCopy(x4, ((__local_mem__ float*)binaryAddTmpAddr +
-                              (j * ROW_FOUR_OFFSET + ROW_THREE_OFFSET) * rLoopStride + offset));
+                DataCopy(
+                    x3, ((__local_mem__ float*)binaryAddTmpAddr + (j * ROW_FOUR_OFFSET + ROW_TWO_OFFSET) * rLoopStride +
+                         offset));
+                DataCopy(
+                    x4, ((__local_mem__ float*)binaryAddTmpAddr +
+                         (j * ROW_FOUR_OFFSET + ROW_THREE_OFFSET) * rLoopStride + offset));
                 Add(x3, x3, x4, pregLoop);
                 Add(x1, x1, x3, pregLoop);
                 DataCopy(((__local_mem__ float*)binaryAddTmpAddr + j * rLoopStride + offset), x1, pregLoop);
@@ -494,9 +513,9 @@ private:
         }
     }
 
-    __aicore__ inline void VFCalculateOutput(__local_mem__ float* yLocal, __local_mem__ float* xTmpLocal,
-                                             __local_mem__ float* xReduceLocal, uint16_t curTileRLen,
-                                             uint16_t curTileA0Len, uint16_t loopA0Num)
+    __aicore__ inline void VFCalculateOutput(
+        __local_mem__ float* yLocal, __local_mem__ float* xTmpLocal, __local_mem__ float* xReduceLocal,
+        uint16_t curTileRLen, uint16_t curTileA0Len, uint16_t loopA0Num)
     {
         uint32_t tileA0Len = tilingData_->tileA0Len;
         __VEC_SCOPE__
@@ -521,7 +540,7 @@ private:
                     // copy out
                     if constexpr (IsSameType<T2, float>::value) {
                         DataCopy(((__local_mem__ float*)yLocal) + xOffset, yReg, pregMask);
-                    } else {  // fp16、bf16
+                    } else { // fp16、bf16
                         RegTensor<T2> xFp16;
                         Cast<T2, float, castTraitFp32ToFp16>(xFp16, yReg, pregMask);
                         DataCopy<T2, StoreDist::DIST_PACK_B32>(((__local_mem__ T2*)yLocal) + xOffset, xFp16, pregMask);
@@ -531,12 +550,12 @@ private:
         }
     }
 
-    __aicore__ inline void LoadTensorForDtypeT1(__local_mem__ T1* src, RegTensor<float>& dst, MaskReg& preg,
-                                                uint32_t offset)
+    __aicore__ inline void LoadTensorForDtypeT1(
+        __local_mem__ T1* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
     {
         if constexpr (IsSameType<T1, float>::value) {
             DataCopy<float, LoadDist::DIST_NORM>(dst, (__local_mem__ float*)src + offset);
-        } else {  // fp16、bf16
+        } else { // fp16、bf16
             RegTensor<T1> xFp16;
             DataCopy<T1, LoadDist::DIST_UNPACK_B16>(xFp16, ((__local_mem__ T1*)src + offset));
             Cast<float, T1, castTraitFp16ToFp32>(dst, xFp16, preg);
@@ -569,6 +588,6 @@ private:
     GlobalTensor<T2> yGm_;
     GlobalTensor<T1> xGm_;
 };
-}  // namespace SoftmaxV2Ops
+} // namespace SoftmaxV2Ops
 
 #endif
