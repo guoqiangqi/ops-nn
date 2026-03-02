@@ -51,6 +51,7 @@ private:
             this->PIPE_S_MTE3();
             this->CopyOutXRows(startTask, tasks);
         }
+        this->PIPE_MTE3_S();
     }
 
     __aicore__ inline void DoRowsScatterAddSliceIndices(uint64_t startTask, uint64_t tasks) {
@@ -199,6 +200,7 @@ private:
             this->PIPE_S_MTE3();
             this->CopyOutXRows(startTask, tasks);
         }
+        this->PIPE_MTE3_S();
     }
 
     __aicore__ inline void DoRowsScatterAddValueSliceIndices(uint64_t startTask, uint64_t tasks) {

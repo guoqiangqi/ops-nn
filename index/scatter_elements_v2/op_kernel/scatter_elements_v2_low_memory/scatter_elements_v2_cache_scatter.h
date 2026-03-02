@@ -50,6 +50,7 @@ private:
             this->PIPE_S_MTE3();
             this->CopyOutXRows(startTask, tasks);
         }
+        this->PIPE_MTE3_S();
     }
 
     __aicore__ inline void DoRowsScatterSliceIndices(uint64_t startTask, uint64_t tasks) {
@@ -236,6 +237,7 @@ private:
             this->PIPE_S_MTE3();
             this->CopyOutXRows(startTask, tasks);
         }
+        this->PIPE_MTE3_S();
     }
 
     __aicore__ inline void DoRowsScatterValueSliceIndices(uint64_t startTask, uint64_t tasks) {
@@ -363,97 +365,6 @@ private:
     }
 private:
     T updatesValue = 0;
-};
-
-template <typename T, typename U>
-class ScatterElementsTwoDims {
-public:
-    __aicore__ inline ScatterElementsTwoDims() {}
-
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR updates,
-                                const ScatterElementsV2TilingData* tilingData, TPipe* tPipe) {
-        this->mode = tilingData->mode;
-        this->coreNums = tilingData->coreNums;
-        this->updatesIsScalar = tilingData->updatesIsScalar;
-        this->xDim0 = tilingData->xDim0;
-        this->xDim1 = tilingData->xDim1;
-        this->indicesDim0 = tilingData->indicesDim0;
-        this->indicesDim1 = tilingData->indicesDim1;
-        this->updatesDim0 = tilingData->updatesDim0;
-        this->updatesDim1 = tilingData->updatesDim1;
-
-        this->xGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
-        this->updatesGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(updates));
-        this->indicesGm.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(indices));
-
-        TPipe* pipe = tPipe;
-        TBuf<TPosition::VECCALC> allUbBuf;
-        pipe->InitBuffer(allUbBuf, ALL_UB_SIZE);
-        this->allUbLocal = allUbBuf.Get<uint8_t>();
-    }
-
-    __aicore__ inline void Process() {
-        this->DoScatterElements();
-    }
-private:
-    __aicore__ inline void DoScatterElements() {
-        if (this->mode == 0 && this->updatesIsScalar) {
-            CacheXScatterValue<T, U> op;
-            op.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal);
-            op.SetXInfo(this->xDim0, this->xDim1);
-            op.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
-            op.SetupdatesInfo(this->updatesDim0, this->updatesDim1);
-            op.SetCoreNums(this->coreNums);
-            op.SetTranspose(this->needTranspose);
-            op.Process();
-        }
-        if (this->mode == 1 && this->updatesIsScalar) {
-            CacheXScatterAddValue<T, U> op;
-            op.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal);
-            op.SetXInfo(this->xDim0, this->xDim1);
-            op.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
-            op.SetupdatesInfo(this->updatesDim0, this->updatesDim1);
-            op.SetCoreNums(this->coreNums);
-            op.SetTranspose(this->needTranspose);
-            op.Process();
-        }
-        if (this->mode == 0 && !this->updatesIsScalar) {
-            CacheXScatter<T, U> op;
-            op.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal);
-            op.SetXInfo(this->xDim0, this->xDim1);
-            op.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
-            op.SetupdatesInfo(this->updatesDim0, this->updatesDim1);
-            op.SetCoreNums(this->coreNums);
-            op.SetTranspose(this->needTranspose);
-            op.Process();
-        }
-        if (this->mode == 1 && !this->updatesIsScalar) {
-            CacheXScatterAdd<T, U> op;
-            op.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal);
-            op.SetXInfo(this->xDim0, this->xDim1);
-            op.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
-            op.SetupdatesInfo(this->updatesDim0, this->updatesDim1);
-            op.SetCoreNums(this->coreNums);
-            op.SetTranspose(this->needTranspose);
-            op.Process();
-        }
-    }
-
-private:
-    LocalTensor<uint8_t> allUbLocal;
-    GlobalTensor<U> indicesGm;
-    GlobalTensor<T> updatesGm;
-    GlobalTensor<T> xGm;
-    bool needTranspose = false;
-    int32_t mode = 0;
-    int32_t coreNums = 0;
-    bool updatesIsScalar = false;
-    uint64_t xDim0 = 0;
-    uint64_t xDim1 = 0;
-    uint64_t indicesDim0 = 0;
-    uint64_t indicesDim1 = 0;
-    uint64_t updatesDim0 = 0;
-    uint64_t updatesDim1 = 0;
 };
 }
 #endif

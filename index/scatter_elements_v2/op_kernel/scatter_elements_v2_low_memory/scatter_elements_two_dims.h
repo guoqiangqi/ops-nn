@@ -10,7 +10,7 @@
 
 /*!
  * \file scatter_elements_two_dims.h
- * \brief 完成二维，且在尾轴上的scatter_elements操作
+ * \brief 完成二维，且在尾轴上的scatter_elements操作。T: float half, int32_t，不需要转置的场景只有bool能进来
  */
 
 #ifndef SCATTER_ELEMENTS_TWO_DIMS_H
