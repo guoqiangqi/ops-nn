@@ -18,7 +18,6 @@
 #include "quant_batch_matmul_v3_block.h"
 #include "quant_batch_matmul_v3_update.h"
 #include "quant_batch_matmul_v3_basic_epilogue.h"
-#include <iostream>
 
 // Catlass header files
 #include "catlass/catlass.hpp"
@@ -28,8 +27,6 @@
 #include "catlass/gemm/dispatch_policy.hpp"
 #include "catlass/gemm/gemm_type.hpp"
 #include "catlass/arch/resource.hpp"
-
-using namespace std;
 
 namespace AscendC {
 
@@ -81,11 +78,11 @@ public:
         
         InitLocalBuffers();
         offsetWorkspaceC_ = BUFFER_NUM * blockIdx_ * baseM_ * baseN_;
-        AscendC::printf("BUFFER_NUM: %d\n", BUFFER_NUM);
-        AscendC::printf("blockIdx_: %d\n", blockIdx_);
-        AscendC::printf("baseM_: %d\n", baseM_);
-        AscendC::printf("baseN_: %d\n", baseN_);
-        AscendC::printf("offsetWorkspaceC_: %d\n", offsetWorkspaceC_);
+        AscendC::printf("BUFFER_NUM: %ld\n", BUFFER_NUM);
+        AscendC::printf("blockIdx_: %ld\n", blockIdx_);
+        AscendC::printf("baseM_: %ld\n", baseM_);
+        AscendC::printf("baseN_: %ld\n", baseN_);
+        AscendC::printf("offsetWorkspaceC_: %ld\n", offsetWorkspaceC_);
 
         block_.Init(tilingData);
         update_.template Init<x1Format, x2Format, aTrans, bTrans, x1Type, x2Type>(&tilingData->matmulTiling, block_.params_);
@@ -250,7 +247,7 @@ private:
                                           uint64_t batchIndex, bool &pongSwitch)
     {
         for (uint64_t j = 0; j < block_.realRound_; j++) {
-            cout << "j: " << j << endl;
+            AscendC::printf("j: %ld\n", j);
             // 更新此次基本块的大小和输入输出地址
             update_.template UpdateBlockParamsAndCalcGmOffset<x1Format, x2Format, aTrans, bTrans, x1Type, x2Type>(
                 block_.params_, offset_, mTileIndex, nTileIndex);
@@ -373,20 +370,21 @@ private:
 
     __aicore__ inline void BasicMMCompute(uint32_t baseM, uint32_t baseN, bool isNextMBlockTail, bool isNextNBlockTail, bool isFirstBlock, bool hasNextBlock)
     {
-        cout << "baseM: " << baseM << endl;
-        cout << "baseN: " << baseN << endl;
-        cout << "isNextMBlockTail: " << isNextMBlockTail << endl;
-        cout << "isNextNBlockTail: " << isNextNBlockTail << endl;
-        cout << "isFirstBlock: " << isFirstBlock << endl;
-        cout << "hasNextBlock: " << hasNextBlock << endl;
+        AscendC::printf("baseM: %ld\n", baseM);
+        AscendC::printf("baseN: %ld\n", baseN);
+        AscendC::printf("isNextMBlockTail: %ld\n", isNextMBlockTail);
+        AscendC::printf("isNextNBlockTail: %ld\n", isNextNBlockTail);
+        AscendC::printf("isFirstBlock: %ld\n", isFirstBlock);
+        AscendC::printf("hasNextBlock: %ld\n", hasNextBlock);
+
         // Create gemm coordinates for the current block
         Catlass::GemmCoord actualShape(baseM, baseN, ka_);
 
         uint64_t mBaseTail = m_ - (block_.params_.mTotalCnt - 1) * singleCoreM_;
         uint64_t nBaseTail = n_ - (block_.params_.nTotalCnt - 1) * singleCoreN_;
 
-        cout << "mBaseTail: " << mBaseTail << endl;
-        cout << "nBaseTail: " << nBaseTail << endl;
+        AscendC::printf("mBaseTail: %ld\n", mBaseTail);
+        AscendC::printf("nBaseTail: %ld\n", nBaseTail);
 
         uint64_t baseMNext = 0;
         uint64_t baseNNext = 0;
@@ -405,8 +403,8 @@ private:
             baseNNext = baseN;
         }
 
-        cout << "baseMNext: " << baseMNext << endl;
-        cout << "baseNNext: " << baseNNext << endl;
+        AscendC::printf("baseMNext: %ld\n", baseMNext);
+        AscendC::printf("baseNNext: %ld\n", baseNNext);
 
         Catlass::GemmCoord actualShapeNext(baseMNext, baseNNext, ka_); 
         
@@ -420,16 +418,16 @@ private:
         int64_t gmOffsetB = layoutB_.GetOffset(offsetB) + offset_.offsetB;
         int64_t gmOffsetC = layoutC_.GetOffset(offsetC) + offsetWorkspaceC_;
 
-        cout << "gmOffsetA: " << gmOffsetA << endl;
-        cout << "gmOffsetB: " << gmOffsetB << endl;
-        cout << "gmOffsetC: " << gmOffsetC << endl;
+        AscendC::printf("gmOffsetA: %ld\n", gmOffsetA);
+        AscendC::printf("gmOffsetB: %ld\n", gmOffsetB);
+        AscendC::printf("gmOffsetC: %ld\n", gmOffsetC);
         
         // Create empty next block offsets
         int64_t gmOffsetNextA = 0;
         int64_t gmOffsetNextB = 0;
 
-        cout << "gmOffsetNextA: " << gmOffsetNextA << endl;
-        cout << "gmOffsetNextB: " << gmOffsetNextB << endl;
+        AscendC::printf("gmOffsetNextA: %ld\n", gmOffsetNextA);
+        AscendC::printf("gmOffsetNextB: %ld\n", gmOffsetNextB);
         
         // Call Catlass BlockMmad to perform matrix multiplication
         blockMmad_(
