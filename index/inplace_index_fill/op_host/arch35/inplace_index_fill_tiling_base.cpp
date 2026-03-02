@@ -16,7 +16,7 @@
 
 #include "inplace_index_fill_tiling_base.h"
 #include "log/log.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 // 定义一个宏，简化错误处理

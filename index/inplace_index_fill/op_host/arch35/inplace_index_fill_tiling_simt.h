@@ -16,7 +16,7 @@
 #ifndef INPLACE_INDEX_FILL_TILING_SIMT_H_
 #define INPLACE_INDEX_FILL_TILING_SIMT_H_
 
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "register/tilingdata_base.h"
 #include "inplace_index_fill_tiling_base.h"
 #include "index/inplace_index_fill/op_kernel/arch35/inplace_index_fill_struct.h"

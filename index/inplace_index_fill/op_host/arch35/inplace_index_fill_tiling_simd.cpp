@@ -17,7 +17,7 @@
 
 
 #include "inplace_index_fill_tiling_simd.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling
 {

@@ -16,7 +16,7 @@
 
 #include "inplace_index_fill_tiling_simt.h"
 #include "log/log.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 bool InplaceIndexFillTilingSimt::IsCapable()
