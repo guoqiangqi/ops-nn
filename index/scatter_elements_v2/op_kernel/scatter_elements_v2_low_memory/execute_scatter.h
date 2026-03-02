@@ -37,6 +37,29 @@ constexpr uint32_t ALL_UB_SIZE = 16384 * 3 * 4; // 192 kb
         obj.Process(); \
     } while(0)
 
+// 宏函数：执行转置操作（传递coreId指针）
+#define EXECUTE_TRANSPOSE_OPERATION_PTR(obj, srcGm, dstGm, batchSize, dim0, dim1) \
+    do { \
+        obj.Init(srcGm, dstGm, this->allUbLocal); \
+        obj.SetCoreId(&coreId); \
+        obj.SetShape(batchSize, dim0, dim1); \
+        obj.SetCoreNums(this->coreNums); \
+        obj.Process(); \
+    } while(0)
+
+// 宏函数：执行scatter two dims操作
+#define EXECUTE_SCATTER_TWO_DIMS_OP(obj, xDstGm, indicesDstGm, updatesDstGm, tileBatchSize) \
+    do { \
+        obj.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal); \
+        obj.SetMode(this->mode); \
+        obj.SetUpdatesIsScalar(this->updatesIsScalar); \
+        obj.SetXInfo(this->xDim1 * tileBatchSize, this->xDim0); \
+        obj.SetIndicesInfo(this->indicesDim1 * tileBatchSize, this->indicesDim0); \
+        obj.SetUpdatesInfo(this->updatesDim1 * tileBatchSize, this->updatesDim0); \
+        obj.SetCoreNums(this->coreNums); \
+        obj.Process(); \
+    } while(0)
+
 template <typename T, typename U>
 class ExecuteScatter {
 public:
@@ -89,78 +112,50 @@ public:
         uint32_t targetParts = this->batchSize > 5 ? 5 : this->batchSize;
         uint32_t partSize = this->batchSize / targetParts;
         uint32_t extraBatch = this->batchSize % targetParts;
+
+        using Q = typename std::conditional<
+            std::is_same<T, int32_t>::value,
+            int32_t,
+            typename std::conditional<
+                std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
+                half,
+                float
+            >::type
+        >::type;
+        GlobalTensor<Q> xDstGm;
+        GlobalTensor<int32_t> indicesDstGm;
+        GlobalTensor<Q> updatesDstGm;
+        xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ Q*>(this->workspace));
+        indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + partSize * this->xDim1 * this->xDim0 * sizeof(Q)));
+        updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ Q*>(this->workspace + (partSize * this->xDim1 * this->xDim0 * sizeof(Q) +
+                                                                    this->indicesDim1 * this->indicesDim0 * sizeof(int32_t))));
+        GlobalTensor<T> xSrcGm;
+        GlobalTensor<U> indicesSrcGm;
+        GlobalTensor<T> updatesSrcGm;
+        ScatterElementsV2NS::TransposeBatchForward<T, Q> transposeVarBatchForward; // 用于转置var到workspace
+        ScatterElementsV2NS::TransposeBatchForward<T, Q> transposeUpdatesBatchForward; // 用于转置updates到workspace
+        ScatterElementsV2NS::TransposeBatchForward<U, int32_t> transposeIndicesBatchForward; // 用于转置indices
+        ScatterElementsV2NS::TransposeBatchBackward<Q, T> transposeDataBatchBackward; // 用于将var从workspace转置回来
+        ScatterElementsV2NS::ScatterElementsTwoDims<Q, int32_t> scatterElementsTwoDims;
+
         for (uint32_t i = 0; i <= targetParts; i++) {
             if (i == targetParts && extraBatch == 0) {
                 break;
             }
             uint32_t tileBatchSize = (i == targetParts ? extraBatch : partSize);
             uint32_t tileStart = i * partSize;
-
             uint32_t coreId = 0;
-            using Q = typename std::conditional<
-                std::is_same<T, int32_t>::value,
-                int32_t,
-                typename std::conditional<
-                    std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
-                    half,
-                    float
-                >::type
-            >::type;
-            GlobalTensor<Q> xDstGm;
-            GlobalTensor<int32_t> indicesDstGm;
-            GlobalTensor<Q> updatesDstGm;
-            xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ Q*>(this->workspace));
-            indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + partSize * this->xDim1 * this->xDim0 * sizeof(Q)));
-            updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ Q*>(this->workspace + partSize * (this->xDim1 * this->xDim0 * sizeof(Q) +
-                                                                    this->indicesDim1 * this->indicesDim0 * sizeof(int32_t))));
-            GlobalTensor<T> xSrcGm;
-            GlobalTensor<U> indicesSrcGm;
-            GlobalTensor<T> updatesSrcGm;
             xSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->x) + tileStart * this->xDim1 * this->xDim0);
             indicesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(this->indices) + tileStart * this->indicesDim1 * this->indicesDim0);
             updatesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->updates) + tileStart * this->updatesDim1 * this->updatesDim0);
-
-            ScatterElementsV2NS::TransposeBatchForward<T, Q> transposeVarBatchForward; // 用于转置var到workspace
-            ScatterElementsV2NS::TransposeBatchForward<T, Q> transposeUpdatesBatchForward; // 用于转置updates到workspace
-            ScatterElementsV2NS::TransposeBatchForward<U, int32_t> transposeIndicesBatchForward; // 用于转置indices
-            ScatterElementsV2NS::TransposeBatchBackward<Q, T> transposeDataBatchBackward; // 用于将var从workspace转置回来
-            ScatterElementsV2NS::ScatterElementsTwoDims<Q, int32_t> scatterElementsTwoDims;
-
-            transposeVarBatchForward.Init(xSrcGm, xDstGm, this->allUbLocal);
-            transposeVarBatchForward.SetCoreId(&coreId);
-            transposeVarBatchForward.SetShape(tileBatchSize, this->xDim0, this->xDim1);
-            transposeVarBatchForward.SetCoreNums(this->coreNums);
-            transposeVarBatchForward.Process();
-
-            transposeUpdatesBatchForward.Init(updatesSrcGm, updatesDstGm, this->allUbLocal);
-            transposeUpdatesBatchForward.SetCoreId(&coreId);
-            transposeUpdatesBatchForward.SetShape(tileBatchSize, this->updatesDim0, this->updatesDim1);
-            transposeUpdatesBatchForward.SetCoreNums(this->coreNums);
-            transposeUpdatesBatchForward.Process();
-            
-            transposeIndicesBatchForward.Init(indicesSrcGm, indicesDstGm, this->allUbLocal);
-            transposeIndicesBatchForward.SetCoreId(&coreId);
-            transposeIndicesBatchForward.SetShape(tileBatchSize, this->indicesDim0, this->indicesDim1);
-            transposeIndicesBatchForward.SetCoreNums(this->coreNums);
-            transposeIndicesBatchForward.Process();
-
+            EXECUTE_TRANSPOSE_OPERATION_PTR(transposeVarBatchForward, xSrcGm, xDstGm, tileBatchSize, this->xDim0, this->xDim1);
+            EXECUTE_TRANSPOSE_OPERATION_PTR(transposeUpdatesBatchForward, updatesSrcGm, updatesDstGm, tileBatchSize, this->updatesDim0, this->updatesDim1);
+            EXECUTE_TRANSPOSE_OPERATION_PTR(transposeIndicesBatchForward, indicesSrcGm, indicesDstGm, tileBatchSize, this->indicesDim0, this->indicesDim1);
             SyncAll();
-            scatterElementsTwoDims.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
-            scatterElementsTwoDims.SetMode(this->mode);
-            scatterElementsTwoDims.SetUpdatesIsScalar(this->updatesIsScalar);
-            scatterElementsTwoDims.SetXInfo(this->xDim1 * tileBatchSize, this->xDim0);
-            scatterElementsTwoDims.SetIndicesInfo(this->indicesDim1 * tileBatchSize, this->indicesDim0);
-            scatterElementsTwoDims.SetUpdatesInfo(this->updatesDim1 * tileBatchSize, this->updatesDim0);
-            scatterElementsTwoDims.SetCoreNums(this->coreNums);
-            scatterElementsTwoDims.Process();
-
+            EXECUTE_SCATTER_TWO_DIMS_OP(scatterElementsTwoDims, xDstGm, indicesDstGm, updatesDstGm, tileBatchSize);
             SyncAll();
             coreId = 0;
-            transposeDataBatchBackward.Init(xDstGm, xSrcGm, this->allUbLocal);
-            transposeDataBatchBackward.SetCoreId(&coreId);
-            transposeDataBatchBackward.SetShape(tileBatchSize, this->xDim1, this->xDim0);
-            transposeDataBatchBackward.SetCoreNums(this->coreNums);
-            transposeDataBatchBackward.Process();
+            EXECUTE_TRANSPOSE_OPERATION_PTR(transposeDataBatchBackward, xDstGm, xSrcGm, tileBatchSize, this->xDim1, this->xDim0);
             SyncAll();
         }
     }
@@ -172,11 +167,6 @@ public:
         targetParts = targetParts > 5 ? 5 : targetParts;
         auto partSize = this->indicesDim1 / targetParts; // 每个part的大小，todo: 分核之后不一定是16
         auto extraSize = this->indicesDim1 % targetParts; // 额外的大小
-
-        // 内存降低不多，但可以使mtebase并行度更高
-        partSize = 16 * this->coreNums;
-        targetParts = this->indicesDim1 / partSize;
-        extraSize = this->indicesDim1 % partSize;
         
         using Q = typename std::conditional<
             std::is_same<T, int32_t>::value,
