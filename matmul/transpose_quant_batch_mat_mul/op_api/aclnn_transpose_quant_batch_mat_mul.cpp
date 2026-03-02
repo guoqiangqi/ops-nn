@@ -268,7 +268,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulGetWorkspaceSize(
     // 入参检查
     auto ret = CheckParams(x1, x2, x1Scale, x2Scale, out, dtype, permX1, permX2, permY, batchSplitFactor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-
+    std::cout <<"jgx_groupSize"<<groupSize<<std::endl;
     // 空tensor 处理
     if (x1->IsEmpty() || x2->IsEmpty()) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Not support empty tensor!");
