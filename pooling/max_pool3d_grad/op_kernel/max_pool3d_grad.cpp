@@ -17,26 +17,26 @@ __global__ __aicore__ void max_pool3d_grad(
     if constexpr (INDEX_DTYPE == TPL_INT32 && IS_CHECK_RANGE == 1) {
         REGISTER_TILING_DEFAULT(Pool3DGradNCDHWTilingData);
         GET_TILING_DATA_WITH_STRUCT(Pool3DGradNCDHWTilingData, tilingData, tiling);
-        Pool3DGradSmallKernel<DTYPE_ORIG_X, int32_t, int32_t, true> op(&pipe, &tilingData);
-        op.Init(orig_x, grad, grads, y);
+        Pool3DGradSmallKernel<DTYPE_ORIG_X, int32_t, int32_t, true> op(pipe, tilingData);
+        op.Init(orig_x, orig_y, grads, y);
         op.Process();
     } else if (INDEX_DTYPE == TPL_INT64 && IS_CHECK_RANGE == 1) {
         REGISTER_TILING_DEFAULT(Pool3DGradNCDHWTilingData);
         GET_TILING_DATA_WITH_STRUCT(Pool3DGradNCDHWTilingData, tilingData, tiling);
-        Pool3DGradSmallKernel<DTYPE_ORIG_X, int64_t, int64_t, true> op(&pipe, &tilingData);
-        op.Init(orig_x, grad, grads, y);
+        Pool3DGradSmallKernel<DTYPE_ORIG_X, int64_t, int64_t, true> op(pipe, tilingData);
+        op.Init(orig_x, orig_y, grads, y);
         op.Process();
     }  else if (INDEX_DTYPE == TPL_INT32 && IS_CHECK_RANGE == 0) {
         REGISTER_TILING_DEFAULT(Pool3DGradNCDHWTilingData);
         GET_TILING_DATA_WITH_STRUCT(Pool3DGradNCDHWTilingData, tilingData, tiling);
-        Pool3DGradSmallKernel<DTYPE_ORIG_X, int32_t, int32_t, false> op(&pipe, &tilingData);
-        op.Init(orig_x, grad, grads, y);
+        Pool3DGradSmallKernel<DTYPE_ORIG_X, int32_t, int32_t, false> op(pipe, tilingData);
+        op.Init(orig_x, orig_y, grads, y);
         op.Process();        
     }  else if (INDEX_DTYPE == TPL_INT64 && IS_CHECK_RANGE == 0) {
         REGISTER_TILING_DEFAULT(Pool3DGradNCDHWTilingData);
         GET_TILING_DATA_WITH_STRUCT(Pool3DGradNCDHWTilingData, tilingData, tiling);
-        Pool3DGradSmallKernel<DTYPE_ORIG_X, int64_t, int64_t, false> op(&pipe, &tilingData);
-        op.Init(orig_x, grad, grads, y);
+        Pool3DGradSmallKernel<DTYPE_ORIG_X, int64_t, int64_t, false> op(pipe, tilingData);
+        op.Init(orig_x, orig_y, grads, y);
         op.Process();        
     }    
 }
