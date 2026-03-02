@@ -115,7 +115,8 @@ static inline bool CheckNpuArchIsSupportBf16(void)
 static inline bool CheckMMV3NzNzNdSupport(MmOpInfo& mmOpInfo)
 {
     if (mmOpInfo.ori_info.self_dtype != mmOpInfo.ori_info.mat2_dtype ||
-        mmOpInfo.ori_info.self_dtype != mmOpInfo.ori_info.bias_dtype ||
+        (mmOpInfo.ori_info.bias_dtype <= DataType::DT_MAX &&
+         mmOpInfo.ori_info.self_dtype != mmOpInfo.ori_info.bias_dtype) ||
         ALIGN_UNIT_MAP.find(mmOpInfo.ori_info.self_dtype) == ALIGN_UNIT_MAP.end()) {
         return false;
     }
