@@ -32,13 +32,13 @@ __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value,
 
     using T = typename std::conditional<
         sizeof(DTYPE_X) == B64, int64_t,
-        std::conditional<
+        typename std::conditional<
             sizeof(DTYPE_X) == B32, int32_t,
-            std::conditional<
+            typename std::conditional<
                 sizeof(DTYPE_X) == B16, int16_t,
-                std::conditional<sizeof(DTYPE_X) == B8, int8_t, DTYPE_X>
-            >
-        >
+                typename std::conditional<sizeof(DTYPE_X) == B8, int8_t, DTYPE_X>::type
+            >::type
+        >::type
     >::type;
     if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT && DYTPE_MODE == TPL_MODE_DTYPE_B32) {
         // simt为全功能模板
