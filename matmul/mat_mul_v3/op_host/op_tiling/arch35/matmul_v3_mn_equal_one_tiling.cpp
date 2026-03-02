@@ -41,6 +41,17 @@ bool MatMulV3MNEqOneTiling::IsCapable()
 
 ge::graphStatus MatMulV3MNEqOneTiling::DoOpTiling()
 {
+    uint64_t m = args_.mValue;
+    uint64_t n = args_.nValue;
+    uint64_t useCoreNum = compileInfo_.aivNum;
+    // m=1&&n=1按照n=1处理
+    if (n == 1) {
+        runInfo_.tailInfo.nTailMain = m / useCoreNum;
+        runInfo_.tailInfo.nCnt = m % useCoreNum;
+    } else {
+        runInfo_.tailInfo.mTailMain = n / useCoreNum;
+        runInfo_.tailInfo.mCnt = n % useCoreNum;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
