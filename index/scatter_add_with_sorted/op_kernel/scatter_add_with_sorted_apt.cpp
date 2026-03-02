@@ -12,11 +12,12 @@
 * \file scatter_add_with_sorted_apt.cpp
 * \brief scatter_add_with_sorted_apt.cpp
 */
-#include "arch35/scatter_add_with_sorted_struct.h" 
+#include "arch35/scatter_add_with_sorted_struct.h"
 #include "arch35/scatter_add_with_sorted_simd.h"
-#include "arch35/scatter_add_with_sorted_simd_determ.h" 
-#include "arch35/scatter_add_with_sorted_determ_workspace.h" 
-#include "arch35/scatter_add_with_sorted_simt.h" 
+#include "arch35/scatter_add_with_sorted_simd_determ.h"
+#include "arch35/scatter_add_with_sorted_determ_workspace.h"
+#include "arch35/scatter_add_with_sorted_simt.h"
+ #include "arch35/scatter_add_with_sorted_simt_determ.h"
 
 using namespace AscendC;
 using namespace ScatterAddWithSorted;
@@ -28,6 +29,8 @@ using namespace ScatterAddWithSorted;
 #define SIMT_SCATTER_ADD_WITH_SORTET_ADDR32_SCALAR  30001
 #define SIMT_SCATTER_ADD_WITH_SORTET_ADDR64_TENSOR  30010
 #define SIMT_SCATTER_ADD_WITH_SORTET_ADDR64_SCALAR  30011
+#define SIMT_SCATTER_ADD_WITH_SORTET_ADDR32_DETERM  30100
+#define SIMT_SCATTER_ADD_WITH_SORTET_ADDR64_DETERM  30110
 
 
 template <typename T, typename U>
@@ -52,9 +55,8 @@ __aicore__ inline void invokeTemplateSimdDetermWorkspace(
 extern "C" __global__ __aicore__ void scatter_add_with_sorted(GM_ADDR var, GM_ADDR updates, GM_ADDR indices, GM_ADDR pos, GM_ADDR y,
                                                 GM_ADDR workspace, GM_ADDR tiling)
 {
-    REGISTER_TILING_DEFAULT(ScatterAddWithSortedSimdTilingData);
-    REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 20001", ScatterAddWithSortedSimdTilingData);    
-
+    // REGISTER_TILING_DEFAULT(ScatterAddWithSortedSimdTilingData);
+    // REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 20001", ScatterAddWithSortedSimdTilingData);    
     TPipe pipe;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
 
@@ -72,7 +74,6 @@ extern "C" __global__ __aicore__ void scatter_add_with_sorted(GM_ADDR var, GM_AD
         GET_TILING_DATA_WITH_STRUCT(ScatterAddWithSortedSimdTilingData, tilingData, tiling);
         invokeTemplateSimdDeterm<DTYPE_VAR, DTYPE_SORTED_INDEX>(var, updates, indices, pos, y, workspace, &tilingData, pipe);
         invokeTemplateSimdDetermWorkspace<DTYPE_VAR, DTYPE_SORTED_INDEX>(var, y, workspace, &tilingData, pipe);
-
     } else if (TILING_KEY_IS(SIMT_SCATTER_ADD_WITH_SORTET_ADDR32_TENSOR)) {
         GET_TILING_DATA_WITH_STRUCT(ScatterAddWithSortedSimtTilingData, tilingData, tiling);
         ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint32_t, false> op(tilingData);
@@ -92,6 +93,16 @@ extern "C" __global__ __aicore__ void scatter_add_with_sorted(GM_ADDR var, GM_AD
         GET_TILING_DATA_WITH_STRUCT(ScatterAddWithSortedSimtTilingData, tilingData, tiling);
         ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint64_t, true> op(tilingData);
         op.Init(var, updates, indices, pos);
+        op.Process();
+    }   else if (TILING_KEY_IS(SIMT_SCATTER_ADD_WITH_SORTET_ADDR32_DETERM)) {
+        GET_TILING_DATA_WITH_STRUCT(ScatterAddWithSortedSimtTilingData, tilingData, tiling);
+        ScatterAddWithSortedDetermSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint32_t> op(tilingData);
+        op.Init(var, updates, indices, pos, workspace);
+        op.Process();
+    } else if (TILING_KEY_IS(SIMT_SCATTER_ADD_WITH_SORTET_ADDR64_DETERM)) {
+        GET_TILING_DATA_WITH_STRUCT(ScatterAddWithSortedSimtTilingData, tilingData, tiling);
+        ScatterAddWithSortedDetermSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint64_t> op(tilingData);
+        op.Init(var, updates, indices, pos, workspace);
         op.Process();
     }
 }
