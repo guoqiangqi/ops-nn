@@ -49,6 +49,7 @@ option(ENABLE_COVERAGE "Enable coverage" OFF)
 option(ENABLE_MSSANITIZER "Enable mssanitizer mode" OFF)
 option(ENABLE_OOM "Enable oom mode" OFF)
 option(ENABLE_DUMP_CCE "Enable dump_cce mode" OFF)
+option(NO_AICPU "Disable aicpu" OFF)
 option(OP_HOST_UT "Enable ophost ut" OFF)
 option(OP_API_UT "Enable opapi ut" OFF)
 option(OP_GRAPH_UT "Enable graph ut" OFF)
@@ -95,6 +96,7 @@ endif()
 set(CMAKE_CXX_STANDARD
     17
     CACHE STRING "c++17 is needed for this project")
+include(cmake/third_party/opbase.cmake) # 放在dependencies.cmake前面
 include(cmake/dependencies.cmake)
 include(cmake/third_party/nlohmann_json.cmake)
 include(cmake/third_party/abseil-cpp.cmake)
@@ -105,10 +107,16 @@ include(cmake/opbuild.cmake)
 include(cmake/third_party/eigen.cmake)
 include(cmake/intf_pub_linux.cmake)
 include(cmake/modules/Finddlog.cmake)
+include(cmake/version.cmake)
 
 if(ENABLE_CUSTOM AND ENABLE_ASC_BUILD)
   include(cmake/custom_kernel.cmake)
 endif()
+
+if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+  check_pkg_build_deps("ops-nn")
+endif()
+add_version_info_targets()
 
 if(ENABLE_TEST)
   # ut common dependencies
