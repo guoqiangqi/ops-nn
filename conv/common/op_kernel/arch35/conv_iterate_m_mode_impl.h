@@ -70,7 +70,7 @@ __aicore__ inline void FirstIterateImplMMode(Intf *self)
     CalcCoDirectionVar<Intf>(self);
 
     if (Intf::groupOptPreloadFlag) {
-        LoadAL1BaseMoudle<Intf>(self);
+        LoadAL1BaseModule<Intf>(self);
         self->ctx.loadAL1Flag = true;
     }
 }

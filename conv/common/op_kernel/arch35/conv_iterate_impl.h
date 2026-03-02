@@ -168,7 +168,7 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadFmapIter(Intf *self, Temp
                 self->ctx.queueAL1.FreeTensor(self->ctx.al1);
             }
             if (!UpdateItersByFmap(self, tempIters, updateIterByFmapTag)) {
-                LoadAL1BaseMoudle<Intf>(self, tempIters);
+                LoadAL1BaseModule<Intf>(self, tempIters);
             }
         }
         if ((self->ctx.ddr2l0LoopK % self->ctx.multiKAL1 == 0 &&
@@ -222,7 +222,7 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreload(Intf *self)
     }
     if (self->ctx.loadAL1Flag || !self->ctx.kAL1fullload) {
         self->ctx.kAL1Iter = 0;
-        LoadAL1BaseMoudle<Intf>(self);
+        LoadAL1BaseModule<Intf>(self);
         if (self->ctx.kAL1fullload) {
             self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
             self->ctx.loadAL0Flag = true;
@@ -263,7 +263,7 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKFmapPreload(Intf *self)
     }
     if (self->ctx.loadAL1Flag || !self->ctx.kAL1fullload) {
         self->ctx.kAL1Iter = 0;
-        LoadAL1BaseMoudle<Intf>(self);
+        LoadAL1BaseModule<Intf>(self);
         if (self->ctx.kAL1fullload) {
             self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
             self->ctx.loadAL0Flag = true;
@@ -374,7 +374,7 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceGroupOptFmapPreload(Intf *self)
     if (self->ctx.loadAL1Flag && !tempIters.endTag) {
         self->ctx.kAL1Iter = 0;
         self->ctx.mAL1UpdateFlag = true;
-        LoadAL1BaseMoudle<Intf>(self, tempIters);
+        LoadAL1BaseModule<Intf>(self, tempIters);
     }
     self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
     self->ctx.loadAL0Flag = true;

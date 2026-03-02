@@ -153,7 +153,7 @@ __aicore__ inline uint64_t CalcCurrentML0HWMode(Intf *self)
 }
 
 template <class Intf>
-__aicore__ inline void LoadAL1BaseMoudle(Intf *self)
+__aicore__ inline void LoadAL1BaseModule(Intf *self)
 {
     self->ctx.al1 = self->ctx.queueAL1.template AllocTensor<typename Intf::FmapT>();
     if constexpr (Intf::isDmaFlag) {
@@ -167,7 +167,7 @@ __aicore__ inline void LoadAL1BaseMoudle(Intf *self)
 }
 
 template <class Intf>
-__aicore__ inline void LoadAL1BaseMoudle(Intf *self, TempIters& tempIters)
+__aicore__ inline void LoadAL1BaseModule(Intf *self, TempIters& tempIters)
 {
     self->ctx.al1 = self->ctx.queueAL1.template AllocTensor<typename Intf::FmapT>();
     if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
@@ -240,7 +240,7 @@ template <class Intf>
 __aicore__ inline void LoadAL1Moudle(Intf *self)
 {
     self->ctx.kAL1Iter = self->ctx.kIter / self->ctx.multiKAL1;
-    LoadAL1BaseMoudle<Intf>(self);
+    LoadAL1BaseModule<Intf>(self);
 }
 
 template <class Intf>
