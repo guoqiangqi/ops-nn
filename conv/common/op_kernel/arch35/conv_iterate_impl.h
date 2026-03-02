@@ -367,8 +367,12 @@ __aicore__ void Iterate<Intf, ImplType>::UpdateNextGroupOptIters(Intf *self, Tem
 template <class Intf, uint32_t ImplType>
 __aicore__ void Iterate<Intf, ImplType>::ReduceGroupOptFmapPreload(Intf *self)
 {
+    uint64_t curWiLoadL1 = self->ctx.orgWi;
+    if (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE)) {
+        curWiLoadL1 = self->ctx.orgWi <= self->ctx.convTiling->woL1 ? self->ctx.orgWi : self->ctx.convTiling->woL1;
+    }
     self->ctx.loadAl1Ins.SetLoad3dFMatrixForOptPreload(self->ctx.convTiling->padLeft, self->ctx.convTiling->padRight,
-                                                       self->ctx.orgWi);
+                                                       curWiLoadL1);
     TempIters tempIters;
     UpdateNextGroupOptIters(self, tempIters);
     if (self->ctx.loadAL1Flag && !tempIters.endTag) {

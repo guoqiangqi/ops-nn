@@ -235,7 +235,9 @@ public:
         UpdatePaddingHiWiAL1();
         UpdatePadIdxAL1(woAL1Iter, hoAL1Iter);
         UpdateHiWiAL1();
-        this->SetLoad3dFMatrix(padLeftL1, padRightL1, this->padTopL1, this->hiLoadL1, wiLoadL1);
+        if constexpr (!Intf::groupOptPreloadFlag) {
+            this->SetLoad3dFMatrix(padLeftL1, padRightL1, this->padTopL1, this->hiLoadL1, wiLoadL1);
+        }
 
         if (this->allPadFlag) {
             this->SetPadData();
