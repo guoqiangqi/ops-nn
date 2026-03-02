@@ -175,7 +175,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeInputs()
                         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Inputx2 dimension should equal to 2, but x2 dimension: %zu.",
                                                         x2ShapeLen), return false);
         size_t bKSize = 0;
-        size_t bNSize = 0
+        size_t bNSize = 0;
         if (inputParams_.transB) {
             bKSize = x2Shape.GetDim(1);
             bNSize = x2Shape.GetDim(0);
