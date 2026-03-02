@@ -234,4 +234,5 @@ __aicore__ inline void MatMulUnAlignedKernelDeterministicSplitK(GM_ADDR aGM, GM_
         return;
     }
 }
+
 #endif // __OP_KERNEL_MATMUL_V3_H__
