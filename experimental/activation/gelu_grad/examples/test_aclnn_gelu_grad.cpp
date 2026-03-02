@@ -88,12 +88,16 @@ int main() {
   std::vector<float> selfHostData = {0, 1, 2, 3, 4, 5, 6, 7};
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 2b7c0cc0312dcdc74888e92fe7179224beb5cf0c
   std::vector<float> gradOutputHostData = {1, 1, 1, 1, 1, 1, 1, 1};
   std::vector<float> gradInputHostData = {0, 0, 0, 0, 0, 0, 0, 0};
 
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
+<<<<<<< HEAD
 =======
   std::vector<int> gradOutputHostData = {1, 1, 1, 1, 1, 1, 1, 1};
   std::vector<int> gradInputHostData = {0, 0, 0, 0, 0, 0, 0, 0};
@@ -110,6 +114,8 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
 >>>>>>> 5063fe5d3 ([chg][normal]1.修改test文件中的输出变量类型)
+=======
+>>>>>>> 2b7c0cc0312dcdc74888e92fe7179224beb5cf0c
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(gradInputHostData, gradInputShape, &gradInputDeviceAddr, aclDataType::ACL_FLOAT, &gradInput);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
