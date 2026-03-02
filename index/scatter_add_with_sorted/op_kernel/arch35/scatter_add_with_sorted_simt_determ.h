@@ -47,13 +47,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERM) inline void ScatterAddWit
         if (varRow < 0 || varRow >= varFirstDimSize) {   // 跳过无效索引
             continue;
         }
-        if (indiceRow != startIndices) {
+
+        bool isCoreFirstIndices = indiceRow == startIndices;
+        if (!isCoreFirstIndices) {
             if (varRow == sortedIndices[indiceRow - 1]) { // 当前线程对应索引与前一个索引相同，由前一个线程处理
                 continue;
             }
         }
-
-        bool isCoreFirstIndices = indiceRow == startIndices;
         if constexpr (!isStartRowCore) {
             if (isCoreFirstIndices && varRow == sortedIndices[startIndices - 1]) {  // 判断头索引与前一个核的尾索引是否相同
                 flag1 = 1;
@@ -258,8 +258,8 @@ template<typename T, typename U, typename ADDR_T>
 __aicore__ inline void ScatterAddWithSortedDetermSIMT<T, U, ADDR_T>::ProcessSimtStep2()
 {
     uint32_t blockIdx = blockIdx_;
-    uint32_t sumWorkspaceEnd = blockNum_ * TWO * tilingData_.varShape[1];
     uint32_t totalCol = static_cast<uint32_t>(tilingData_.varShape[1]);
+    uint32_t sumWorkspaceEnd = blockNum_ * TWO * totalCol;
     uint32_t magic = 0;
     uint32_t shift = 0;
     GetUintDivMagicAndShift(magic, shift, totalCol);
