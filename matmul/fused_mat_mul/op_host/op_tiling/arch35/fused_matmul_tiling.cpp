@@ -36,14 +36,17 @@ constexpr uint64_t ALIGN_NUM = 16;
 constexpr uint64_t WORKSPACE_SIZE = 1024;
 
 // NpuArch, built-in, others
+const std::array<std::string, 5> kBasicApiSupportFusedOpTypes = {"", "relu", "add", "mul", "16cast32"};
+
 const std::unordered_map<NpuArch, std::array<std::vector<std::string>, 2>> NpuArchFusedOpSupport = {
     {NpuArch::DAV_3510,
      std::array<std::vector<std::string>, 2>{
-         std::vector<std::string>{"", "relu", "add", "mul",}, std::vector<std::string>{"gelu_erf", "gelu_tanh"}}},
+         std::vector<std::string>(kBasicApiSupportFusedOpTypes.begin(), kBasicApiSupportFusedOpTypes.end()),
+         std::vector<std::string>{"gelu_erf", "gelu_tanh"}}},
     {NpuArch::DAV_RESV,
      std::array<std::vector<std::string>, 2>{std::vector<std::string>{"relu"}, std::vector<std::string>{}}}};
 
-const std::initializer_list<std::string> FusedOpTypeSupportF32 = {"", "relu", "add", "mul"};
+const std::array<std::string, 5> FusedOpTypeSupportF32 = kBasicApiSupportFusedOpTypes;
 
 const std::vector<std::vector<ge::DataType>> DavidDtypeSupportListB16 = {
     // x1,              x2,             bias,              x3,           y

@@ -36,23 +36,36 @@ const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_BUILT_IN = {
 static constexpr size_t DIM_LEN_MIN = 2;
 static constexpr size_t DIM_LEN_MAX = 3;
 
-bool IsBuiltInScene(const char* fusedOpType)
-{
-    return std::strcmp(fusedOpType, "") == 0 || std::strcmp(fusedOpType, "relu") == 0 ||
-           std::strcmp(fusedOpType, "add") == 0 || std::strcmp(fusedOpType, "mul") == 0;
+constexpr std::array<std::string, 7> kAllSupportedOpTypes = {"", "16cast32", "add", "mul", "gelu_erf", 
+    "gelu_tanh", "relu"};
+constexpr std::array<std::string, 5> kSupportedBiasOpTypes = {"", "16cast32", "relu", "add", "mul"};
+constexpr std::array<std::string, 5> kSupportedFp32OpTypes = {"", "relu", "add", "mul"};
+constexpr std::array<std::string, 2> kSupportedX3OpTypes = {"add", "mul"};
+constexpr std::array<std::string, 2> kSupportedIn16CastOut32OpTypes = {"16cast32"};
+
+template<size_t N>
+bool IsInSupportedOpTypes(const char* fusedOpType, const std::array<std::string, N>& types) {
+    if (!fusedOpType) {
+        return false;
+    }
+    for (const auto& type : types) {
+        if (strcmp(fusedOpType, type.c_str()) == 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // 校验fusedOpType是否合法
 bool CheckFusedOpType(const char* fusedOpType)
 {
-    if (std::strcmp(fusedOpType, "") != 0 && std::strcmp(fusedOpType, "add") != 0 &&
-        std::strcmp(fusedOpType, "mul") != 0 && std::strcmp(fusedOpType, "gelu_erf") != 0 &&
-        std::strcmp(fusedOpType, "gelu_tanh") != 0 && std::strcmp(fusedOpType, "relu") != 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fusedOpType must be in the type of /add/mul/gelu_erf/gelu_tanh/relu");
+    if (!IsInSupportedOpTypes(fusedOpType, kAllSupportedOpTypes)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fusedOpType must be in the type of /16cast32/add/mul/gelu_erf/gelu_tanh/relu");
         return false;
     }
     return true;
 }
+
 // 校验是否为空指针
 bool CheckNotNull(
     const aclTensor* x, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3, const char* fusedOpType,
@@ -60,19 +73,24 @@ bool CheckNotNull(
 {
     OP_CHECK_NULL(x, return false);
     OP_CHECK_NULL(x2, return false);
-    if (bias != nullptr && !IsBuiltInScene(fusedOpType)) {
+    if (bias != nullptr && !IsInSupportedOpTypes(fusedOpType, kSupportedBiasOpTypes)) {
         OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "bias is not supported right now");
         return false;
     }
-    if (std::strcmp(fusedOpType, "add") == 0 || std::strcmp(fusedOpType, "mul") == 0) {
+    if (IsInSupportedOpTypes(fusedOpType, kSupportedX3OpTypes)) {
         OP_CHECK_NULL(x3, return false);
     }
     OP_CHECK_NULL(y, return false);
     return true;
 }
 
-static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType)
-{
+static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType, const char* fusedOpType)
+{   
+    // 16cast32场景cubeMathType只支持keepDtype
+    if (IsInSupportedOpTypes(fusedOpType, kSupportedIn16CastOut32OpTypes) && cubeMathType != KEEP_DTYPE) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "CubeMathType must be KEEP_DTYPE when in 16cast32 scene.");
+        return false;
+    }
     bool selfFloat = self->GetDataType() == DataType::DT_FLOAT;
     bool mat2Float = mat2->GetDataType() == DataType::DT_FLOAT;
     auto promoteType = selfFloat || mat2Float ? DataType::DT_FLOAT : self->GetDataType();
@@ -114,18 +132,24 @@ static bool CheckDtypeValid(
     const aclTensor* x, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3, const char* fusedOpType,
     const aclTensor* y)
 {
-    auto dtypeSupportList = IsBuiltInScene(fusedOpType) ? DTYPE_SUPPORT_LIST_BUILT_IN : DTYPE_SUPPORT_LIST;
+    auto dtypeSupportList =
+        IsInSupportedOpTypes(fusedOpType, kSupportedFp32OpTypes) ? DTYPE_SUPPORT_LIST_BUILT_IN : DTYPE_SUPPORT_LIST;
     // 检查x的数据类型是否在fusedmatmul算子的支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(x, dtypeSupportList, return false);
     // 检查x2的数据类型是否在fusedmatmul算子的支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(x2, dtypeSupportList, return false);
-    // 检查y的数据类型是否在fusedmatmul算子的支持列表内
-    OP_CHECK_DTYPE_NOT_SUPPORT(y, dtypeSupportList, return false);
-
     // x和x2数据类型必须一样
     OP_CHECK_DTYPE_NOT_MATCH(x2, x->GetDataType(), return false);
-    // x和y数据类型必须一样
-    OP_CHECK_DTYPE_NOT_MATCH(y, x->GetDataType(), return false);
+    if (IsInSupportedOpTypes(fusedOpType, kSupportedIn16CastOut32OpTypes)) {
+        // y fp32 x1=x2=fp16|bf16
+        std::initializer_list<op::DataType> biasDtypeSupportList{op::DataType::DT_FLOAT};
+        OP_CHECK_DTYPE_NOT_SUPPORT(y, biasDtypeSupportList, return false);
+    } else {
+        // 检查y的数据类型是否在fusedmatmul算子的支持列表内
+        OP_CHECK_DTYPE_NOT_SUPPORT(y, dtypeSupportList, return false);
+        // x和y数据类型必须一样
+        OP_CHECK_DTYPE_NOT_MATCH(y, x->GetDataType(), return false);
+    }
     if (bias != nullptr) {
         std::initializer_list<op::DataType> biasDtypeSupportList{x->GetDataType(), op::DataType::DT_FLOAT};
         OP_CHECK_DTYPE_NOT_SUPPORT(bias, biasDtypeSupportList, return false);
@@ -208,7 +232,7 @@ static aclnnStatus CheckParams(
     CHECK_RET(CheckFormat(x, x2, bias, x3, y), ACLNN_ERR_PARAM_INVALID);
 
     // 5. 检查cubeMathType
-    CHECK_RET(CheckMathType(x, x2, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckMathType(x, x2, cubeMathType, fusedOpType), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
@@ -238,6 +262,10 @@ static const aclTensor* BuildFusedMatMulGraph(
     }
     // 解析当前规格matmulop支持的dtype、format能力
     MmOpInfo mmOpInfo = GetMatmulOpInfo(x, x2, cubeMathType);
+    // 输出fp32
+    if (IsInSupportedOpTypes(fusedOpType, kSupportedIn16CastOut32OpTypes)) {
+        mmOpInfo.ori_info.output_dtype = DataType::DT_FLOAT;
+    }
     // 左输入非连续转连续
     auto selfCastOut = x;
     bool selfCastRes =

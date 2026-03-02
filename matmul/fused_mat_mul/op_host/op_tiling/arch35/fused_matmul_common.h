@@ -58,5 +58,7 @@ const std::map<std::string, FusedOpType> FUSED_OP_TYPE_MAP = {
     {"gelu_tanh", FusedOpType::GELU_TANH},
     {"relu", FusedOpType::RELU}};
 
+constexpr std::unordered_set<std::string> FusedOpTypeSupportStreamK = {"", "relu", "16cast32"};
+
 } // namespace optiling
 #endif // __OP_HOST_FUSED_MATMUL_COMMON_H__
