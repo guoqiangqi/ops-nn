@@ -138,7 +138,7 @@ ge::graphStatus MhcSinkhornTiling::DoOpTiling()
     OP_LOGD(opName_, "MhcSinkhorn tiling DoOpTiling.");
     //普通核和尾核大小计算
     tNormCore_ = Ops::Base::CeilDiv(T_, totalCoreNum_);
-    usedCoreNum_ = Ops::Base::CeilDiv(totalCoreNum_, tNormCore_);
+    usedCoreNum_ = Ops::Base::CeilDiv(T_, tNormCore_);
     tTailCore_ = T_ - tNormCore_ * (usedCoreNum_ - 1);
 
     //核内切分
@@ -235,7 +235,7 @@ void MhcSinkhornTiling::DumpTilingInfo()
     info << "\n out_flag: " << out_flag_;
     info << "\n T: " << T_;
     info << "\n n: " << n_;
-    info << "\n tilingKey_: " << tilingKey_;
+    info << "\n tilingKey_: " << GetTilingKey();
     info << "\n usedCoreNum: " << usedCoreNum_;
     info << "\n tNormCoreLoop: " << tNormCoreLoop_;
     info << "\n tUbFactor: " << tUbFactor_;
