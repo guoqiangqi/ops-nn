@@ -209,11 +209,11 @@ public:
         for (uint64_t iter0 = 0; iter0 < kL1Iter_; ++iter0) {
             uint64_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
             uint64_t scaleL1BufId = scaleLoopCnt_ & 1;
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             tileL1L0Param.curGmBKL1 = (iter0 + 1 == kL1Iter_) ? (k_ - iter0 * kL1_) : kL1_;
             tileL1L0Param.curPadBKL1 = Cmct::Gemm::CeilAlign(tileL1L0Param.curGmBKL1, MXFP_DIVISOR_SIZE);
             tileL1L0Param.curGmAKL1 = tileL1L0Param.curGmBKL1;
             tileL1L0Param.curPadAKL1 = tileL1L0Param.curPadBKL1;  // pad to 64 align
-            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
 
             // A, B GM->L1
             auto layoutAL1 = AscendC::Te::MakeNzLayout<AType>(tileL1L0Param.curM, tileL1L0Param.curGmAKL1);
@@ -292,17 +292,17 @@ public:
                 // A, B L1->L0
                 auto layoutAL0 = AscendC::Te::MakeNzLayout<AType>(tileL1L0Param.curM, tileL1L0Param.curKL0);
                 auto layoutBL0 = AscendC::Te::MakeZnLayout<BType>(tileL1L0Param.curKL0, tileL1L0Param.curN);
-                auto tensorAL0 = AscendC::Te::MakeTensor(MakeL0AmemPtr((__ca__ AType *)(l0Offset * sizeof(AType))), layoutAL0);
-                auto tensorBL0 = AscendC::Te::MakeTensor(MakeL0BmemPtr((__cb__ BType *)(l0Offset * sizeof(BType))), layoutBL0);
+                auto tensorAL0 = AscendC::Te::MakeTensor(AscendC::Te::MakeL0AmemPtr((__ca__ AType *)(l0Offset * sizeof(AType))), layoutAL0);
+                auto tensorBL0 = AscendC::Te::MakeTensor(AscendC::Te::MakeL0BmemPtr((__cb__ BType *)(l0Offset * sizeof(BType))), layoutBL0);
                 auto tensorBlockAL1 = tensorAL1(
                     AscendC::Te::MakeCoord(0, iter1 * baseK_),
                     AscendC::Te::MakeShape(tileL1L0Param.curM, tileL1L0Param.curKL0));
-                AscendC::Te::Copy(AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<AscendC::Te::CopyL12L0, AscendC::Te::DataCopyTraitDefault>>{}, tensorAL0, tensorBlockAL1);
+                AscendC::Te::Copy(AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<AscendC::Te::CopyL12L0, AscendC::Te::LoadDataTraitDefault>>{}, tensorAL0, tensorBlockAL1);
                 //AscendC::Te::Copy(CopyAtom<CopyTraits<CopyL12L0, LoadDataTraitDefault>>{}, tensorAL0, tensorAL1, AscendC::Te::MakeCoord(0, iter1 * baseK_));
                 auto tensorBlockBL1 = tensorBL1(
                     AscendC::Te::MakeCoord(iter1 * baseK_, 0),
                     AscendC::Te::MakeShape(tileL1L0Param.curKL0, tileL1L0Param.curN));
-                AscendC::Te::Copy(AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<AscendC::Te::CopyL12L0, AscendC::Te::DataCopyTraitDefault>>{}, tensorBL0, tensorBlockBL1);
+                AscendC::Te::Copy(AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<AscendC::Te::CopyL12L0, AscendC::Te::LoadDataTraitDefault>>{}, tensorBL0, tensorBlockBL1);
                 //AscendC::Te::Copy(CopyAtom<CopyTraits<CopyL12L0, LoadDataTraitDefault>>{}, tensorBL0, tensorBL1, AscendC::Te::MakeCoord(iter1 * baseK_, 0));
 
                 // scaleA, scaleB L1->L0
