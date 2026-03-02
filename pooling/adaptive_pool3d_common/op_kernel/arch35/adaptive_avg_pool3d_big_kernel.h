@@ -80,7 +80,7 @@ __aicore__ inline void LoadXLocalToReg(const __local_mem__ void* srcAddr, MicroA
 template <typename T>
 __aicore__ inline void PadZeroToLocalMem(const __local_mem__ void* dstAddr, uint32_t padNum, uint32_t offset, T padValue)
 {
-    MicroAPI::RegTensor<T> vReg;
+    MicroAPI::RegTensor<T> vReg; 
     MicroAPI::UnalignReg uReg;
     MicroAPI::Duplicate(vReg, padValue);
     auto addr = (__local_mem__ T*)dstAddr + offset;
