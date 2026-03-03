@@ -138,6 +138,7 @@ public:
         if ASCEND_IS_AIC {
             return;
         }
+        Init(params);
         // Instantiate mmadOp
         BlockMmadOp blockMmadOp;
         // Get blockIdx 这里是硬件获得的blockidx
