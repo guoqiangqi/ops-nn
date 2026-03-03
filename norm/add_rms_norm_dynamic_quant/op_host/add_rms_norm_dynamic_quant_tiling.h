@@ -55,6 +55,7 @@ TILING_DATA_FIELD_DEF(uint64_t, powerSplit);
 TILING_DATA_FIELD_DEF(uint64_t, powerLoop);
 TILING_DATA_FIELD_DEF(uint64_t, mPerCore);
 TILING_DATA_FIELD_DEF(uint64_t, mLastCore);
+TILING_DATA_FIELD_DEF(bool, hasBeta);
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);
 END_TILING_DATA_DEF;
@@ -205,6 +206,7 @@ struct AddRmsNormDynamicQuantRegbaseTilingParams {
     uint32_t quantBufCnt{0};
     bool hasSmoothScale1{false};
     bool hasSmoothScale2{false};
+    bool hasBeta{false};
     bool hasY2Scale2{false};
     bool needGetCompileInfo{false};
     bool needRun{true};
