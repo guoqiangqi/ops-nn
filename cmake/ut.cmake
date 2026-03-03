@@ -406,6 +406,8 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/cmct/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
             COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/catlass
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/3rdparty/catlass/include/catlass/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/catlass
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tla
+            COMMAND cp -r ${PROJECT_SOURCE_DIR}/3rdparty/catlass/include/tla/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tla
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/conv/common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common
             COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/inc/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
