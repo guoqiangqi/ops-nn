@@ -561,6 +561,16 @@ static inline bool MaxDimCheck(int64_t x1DimNum, int64_t x2DimNum, const op::Sha
     return true;
 }
 
+static inline int64_t SelectNzK0Value(op::DataType dataType) {
+    switch (dataType) {
+        case op::DataType::DT_INT4:
+            return NZ_K0_VALUE_INT4_TRANS;
+        default:
+            return NZ_K0_VALUE_INT8_TRANS;
+    }
+    return NZ_K0_VALUE_INT8_TRANS;
+}
+
 static inline bool CheckShapeForWeightNz(const aclTensor *x1, const aclTensor *x2, bool transposeX1, bool transposeX2) {
     const op::Shape x1Shape = x1->GetViewShape();
     const op::Shape x2Shape = x2->GetStorageShape();
@@ -568,7 +578,7 @@ static inline bool CheckShapeForWeightNz(const aclTensor *x1, const aclTensor *x
     auto x2DimNum = x2->GetStorageShape().GetDimNum();
     int64_t x1KDim = transposeX1 ? x1Shape[x1DimNum - PENULTIMATE_DIM] : x1Shape[x1DimNum - 1];
     int64_t x2K1Dim = transposeX2 ? x2Shape[x2DimNum - NZ_K1_INDEX_TRANS] : x2Shape[x2DimNum - NZ_K1_INDEX];
-    int64_t nz_k0_value_trans = x1->GetDataType() == op::DataType::DT_INT4 ? NZ_K0_VALUE_INT4_TRANS : NZ_K0_VALUE_INT8_TRANS;
+    int64_t nz_k0_value_trans = SelectNzK0Value(x1->GetDataType());
     int64_t roundValue = transposeX2 ? nz_k0_value_trans : NZ_K0_VALUE_BMM_BLOCK_NUM;
     int64_t x1KDimRound = ((x1KDim + roundValue - 1) / roundValue) * roundValue;
     if (x1KDimRound != x2K1Dim * roundValue) {
@@ -1687,8 +1697,7 @@ static op::Shape GetWeightNzShape(const aclTensor *input, bool transpose)
     int64_t n = transpose ? input->GetViewShape().GetDim(viewDimNum - LAST_SECOND_DIM_INDEX)
         : input->GetViewShape().GetDim(viewDimNum - 1);
 
-    int64_t nz_k0_value_trans =
-        input->GetDataType() == op::DataType::DT_INT4 ? NZ_K0_VALUE_INT4_TRANS : NZ_K0_VALUE_INT8_TRANS;
+    int64_t nz_k0_value_trans = SelectNzK0Value(input->GetDataType());
     int64_t k1 = transpose ? CeilDiv(k, nz_k0_value_trans) : CeilDiv(k, NZ_K0_VALUE_BMM_BLOCK_NUM);
     int64_t n1 = transpose ? CeilDiv(n, NZ_K0_VALUE_BMM_BLOCK_NUM) : CeilDiv(n, nz_k0_value_trans);
 
