@@ -74,7 +74,7 @@ public:
         this->coreNums = coreNums;
     }
 
-    __aicore__ inline void SetCoreId(uint32_t coreId) {
+    __aicore__ inline void SetCoreId(uint32_t* coreId) {
         this->coreId = coreId;
     }
 
@@ -89,10 +89,10 @@ public:
     }
 
 private:
-    __aicore__ inline void GetNextCore(uint32_t& coreId) {
-        coreId += 1;
-        if (coreId == this->coreNums) {
-            coreId = 0;
+    __aicore__ inline void GetNextCore(uint32_t* coreId) {
+        *coreId += 1;
+        if (*coreId == this->coreNums) {
+            *coreId = 0;
         }
     }
 
@@ -116,7 +116,7 @@ private:
             uint64_t transposeCols = j == usedCores ? extraCols : baseCols; // 要处理的列数
             uint64_t transposeStartCol = j * baseCols; // 要处理的起始列
             this->GetNextCore(this->coreId); // 获取下一个核，用于处理当前块
-            if (GetBlockIdx() != this->coreId) {
+            if (GetBlockIdx() != *this->coreId) {
                 continue;
             }
             // 当前核处理当前块
@@ -147,7 +147,7 @@ private:
             uint64_t transposeCols = this->tileCols; // 要处理的列数
             uint64_t transposeStartCol = 0; // 要处理的起始列(在this->startCol的基础上)
             this->GetNextCore(this->coreId); // 获取下一个核，用于处理当前块
-            if (GetBlockIdx() != this->coreId) {
+            if (GetBlockIdx() != *this->coreId) {
                 continue;
             }
             // 当前核处理当前块
@@ -345,7 +345,7 @@ private:
     uint32_t cols = 0; // 原始矩阵的列数
     uint32_t tileCols = 0; // 本块要转置的列数（本块要转置的行数就是rows）
     uint32_t coreNums = 0;
-    uint32_t coreId = 0;
+    uint32_t* coreId = nullptr;
     uint32_t tileStartCol = 0; // 本块要转置的起始列
     
     LocalTensor<U> srcUbLocal;

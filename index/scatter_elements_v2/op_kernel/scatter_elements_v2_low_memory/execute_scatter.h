@@ -29,7 +29,7 @@ constexpr uint32_t ALL_UB_SIZE = 16384 * 3 * 4; // 192 kb
 // 宏函数：执行转置操作
 #define EXECUTE_TRANSPOSE_OPERATION(obj, srcGm, dstGm, dim0, dim1, start, size) \
     do { \
-        obj.SetCoreId(coreId); \
+        obj.SetCoreId(&coreId); \
         obj.Init(srcGm, dstGm, this->allUbLocal); \
         obj.SetShape(dim0, dim1, start, size); \
         obj.SetCoreNums(this->coreNums); \
@@ -181,7 +181,6 @@ public:
         ScatterElementsV2NS::TransposeTileBackward<Q, T> transposeDataTileBackward; // 用于将var从workspace转置回来
         ScatterElementsV2NS::ScatterElementsTwoDims<Q, int32_t> scatterElementsTwoDims;
 
-        uint32_t coreId = 0; // todo: 改成指针
         for (uint32_t i = 0; i <= targetParts; i++) {
             if (i == targetParts && extraSize == 0) {
                 break;
@@ -194,6 +193,7 @@ public:
             indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + partSize * this->xDim0 * sizeof(Q)));
             updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ Q*>(this->workspace + partSize * this->xDim0 * sizeof(Q) +
                                                                      partSize * this->indicesDim0 * sizeof(int32_t)));
+            uint32_t coreId = 0;
             // 先转置var
             EXECUTE_TRANSPOSE_OPERATION(transposeVarTileForward, this->xGm, xDstGm, this->xDim0, this->xDim1, i * partSize, tileSize);
             
