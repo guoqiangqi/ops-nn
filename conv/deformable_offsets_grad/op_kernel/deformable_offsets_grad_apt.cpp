@@ -9,31 +9,29 @@
  */
 
 /*!
- * \file deformable_offsets.cpp
- * \brief deformable_offsets kernel main
+ * \file deformable_offsets_grad.cpp
+ * \brief deformable_offsets_grad kernel main
  */
+#include "arch35/deformable_offsets_grad.h"
 
-#include "arch35/deformable_offsets.h"
+#define TILING_KEY_SIMIT_MODE_INT32 1000
+#define TILING_KEY_SIMIT_MODE_INT64 1001
 
-#define TILING_SIMT_INT32 1000 // 输入和输出的shape乘积都在int32表示范围内
-#define TILING_SIMT_INT64 1001 // 输入和输出的shape乘积都在int64表示范围内
-
-using namespace DeformableOffsets;
-using namespace AscendC;
-
-extern "C" __global__ __aicore__ void deformable_offsets(
-    GM_ADDR x, GM_ADDR offsets, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+using namespace DeformableOffsetsGrad;
+extern "C" __global__ __aicore__ void deformable_offsets_grad(
+    GM_ADDR grad, GM_ADDR x, GM_ADDR offsets, GM_ADDR grad_x, GM_ADDR grad_offsets, GM_ADDR workspace, GM_ADDR tiling)
 {
     GET_TILING_DATA(tilingData, tiling);
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    if (TILING_KEY_IS(TILING_SIMT_INT32)) {
-        DeformableOffset<DTYPE_X, int32_t, uint32_t> deformableOffsetObject;
-        deformableOffsetObject.Init(x, offsets, y, workspace, &tilingData);
-        deformableOffsetObject.Process();
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
+    if (TILING_KEY_IS(TILING_KEY_SIMIT_MODE_INT32)) {
+        DeformableOffsetsGrad::DeformableOffsetGrad<DTYPE_GRAD, int32_t> DeformableOffsetGradObject;
+        DeformableOffsetGradObject.Init(grad, x, offsets, grad_x, grad_offsets, &tilingData);
+        DeformableOffsetGradObject.Process();
     }
-    if (TILING_KEY_IS(TILING_SIMT_INT64)) {
-        DeformableOffset<DTYPE_X, int64_t, uint64_t> deformableOffsetObject;
-        deformableOffsetObject.Init(x, offsets, y, workspace, &tilingData);
-        deformableOffsetObject.Process();
+    if (TILING_KEY_IS(TILING_KEY_SIMIT_MODE_INT64)) {
+        DeformableOffsetsGrad::DeformableOffsetGrad<DTYPE_GRAD, int64_t> DeformableOffsetGradObject;
+        DeformableOffsetGradObject.Init(grad, x, offsets, grad_x, grad_offsets, &tilingData);
+        DeformableOffsetGradObject.Process();
     }
+    return;
 }
