@@ -549,7 +549,7 @@ static bool NoTransposeShapeCheck(const aclTensor* data, const aclTensor* indice
     if (updatesShape.GetDimNum() == 0) {
         OP_LOGD("ScatterElementsV2 updates is scalar Tensor.");
         updatesShape = indicesShape;
-        if (data->GetDataType() == op::DataType::DT_BFLOAT16) {
+        if (data->GetDataType() == op::DataType::DT_BF16) {
             return false;
         }
     }
