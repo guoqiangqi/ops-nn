@@ -88,8 +88,8 @@ private:
             if (j == usedCores && extraRows == 0) {
                 break;
             }
-            uint64_t transposeRows = j == usedCores ? extraRows : baseRows; // 要处理的行数
             uint64_t transposeStartRow = j * baseRows; // 要处理的起始行
+            uint64_t transposeRows = j == usedCores ? extraRows : baseRows; // 要处理的行数
             uint64_t transposeCols = this->cols; // 要处理的列数
             uint64_t transposeStartCol = 0;
             this->GetNextCore(this->coreId); // 获取下一个核，用于处理当前块
@@ -116,13 +116,13 @@ private:
                 break;
             }
             uint64_t transposeCols = j == usedCores ? extraCols : baseCols; // 要处理的列数
-            uint64_t transposeStartCol = j * baseCols; // 要处理的起始列
+            uint64_t transposeColStart = j * baseCols; // 要处理的起始列
             this->GetNextCore(this->coreId); // 获取下一个核，用于处理当前块
             if (GetBlockIdx() != *this->coreId) {
                 continue;
             }
             // 当前核处理当前块
-            this->DoTileTranspose(transposeStartCol, transposeCols, 0, this->rows);
+            this->DoTileTranspose(transposeColStart, transposeCols, 0, this->rows);
         }
     }
 
@@ -140,7 +140,7 @@ private:
             if (rowBlockIdx == rowBlocks && rowLeft == 0) {
                 break;
             }
-            uint32_t rowSize = (rowBlockIdx == rowBlocks ? rowLeft : BASE_TILE_SIZE); 
+            uint32_t rowNums = (rowBlockIdx == rowBlocks ? rowLeft : BASE_TILE_SIZE); 
             for (uint32_t colBlockIdx = 0; colBlockIdx <= colBlocks; colBlockIdx++) {
                 if (colBlockIdx == colBlocks && colLeft == 0) {
                     break;
@@ -154,12 +154,12 @@ private:
                                       this->tileStartCol + startRow + rowBlockIdx * BASE_TILE_SIZE;
 
                 // 从全局内存加载当前块到ub
-                this->LoadDataToUb(srcOffset, rowSize, colSize, this->cols);
+                this->LoadDataToUb(srcOffset, rowNums, colSize, this->cols);
                 PIPE_MTE2_S();
                 this->DoTranspose();
                 PIPE_V_S();
                 // 存储当前块到全局内存
-                this->StoreDataToGm(dstOffset, rowSize, colSize);
+                this->StoreDataToGm(dstOffset, rowNums, colSize);
                 PIPE_MTE3_S();
             }
         }
@@ -174,8 +174,8 @@ private:
      */
     __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
         INIT_DATA_COPY_PARAMS(copyParams, rowSize, colSize, rowLength)
-        DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-        DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
+        DataCopyPadExtParams<T> padParam{true, 0, 0, 0};
+        DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParam);
     }
 
     /**
