@@ -282,11 +282,20 @@ protected:
     PlatformInfo platformInfo_;
 
 private:
+    struct TensorInfo {
+        std::vector<int64_t> shape;
+        ge::Format format;
+        ge::DataType dtype;
+    };
     Conv3dBackpropV2TBETilingData tbeTiling_ = {};
     TilingBestBaseBlock GetBestBaseBlock(uint32_t baseBlockId);
     bool AnalyzeFuseDtype(const bool f16flag, const ge::DataType outputBackpropDtype,
         const ge::DataType filterDtype, const ge::DataType yDtype) const;
     bool CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t l0Pbuffer = DB_ON);
+    void DebugShape(const int64_t index, std::vector<int64_t>& inputShape, bool isInput);
+    bool PrintInputsAttrs();
+    TensorInfo GetTensorInfo(int64_t index, bool isInput, int64_t dimCount);
+    std::vector<int64_t> GetAttrVector(int attrIndex, int expectedSize, const char* attrName);
 };
 
 } // namespace Conv

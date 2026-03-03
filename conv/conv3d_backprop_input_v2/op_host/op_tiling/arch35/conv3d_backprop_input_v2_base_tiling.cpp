@@ -214,6 +214,96 @@ ge::graphStatus Conv3DBackpropInputV2TilingArch35::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+template <typename T>
+std::string DebugString(const std::vector<T>& v) {
+  std::ostringstream oss;
+  oss << "[";
+  if (v.size() > 0) {
+    for (size_t i = 0; i < v.size() - 1; ++i) {
+      oss << v[i] << ", ";
+    }
+    oss << v[v.size() - 1];
+  }
+  oss << "]";
+  return oss.str();
+}
+
+void Conv3DBackpropInputV2TilingArch35::DebugShape(const int64_t index, std::vector<int64_t>& inputShape, bool isInput){
+    auto InputGeShape = isInput ? context_->GetInputShape(index)->GetStorageShape() : context_->GetOutputShape(index)->GetStorageShape();
+    inputShape.reserve(5);
+    for (int i = 0; i < 5; ++i) inputShape.push_back(InputGeShape.GetDim(i));
+}
+
+Conv3DBackpropInputV2TilingArch35::TensorInfo Conv3DBackpropInputV2TilingArch35::GetTensorInfo(int64_t index, bool isInput, int64_t dimCount) {
+    TensorInfo info;
+    auto tensor = isInput ? context_->GetInputDesc(index) : context_->GetOutputDesc(index);
+    OP_CHECK_IF(tensor == nullptr, OP_LOGE(context_->GetNodeName(), "get tensor desc from context fail."), return info);
+    
+    if (dimCount == 1) {
+        info.shape = {context_->GetInputShape(index)->GetStorageShape().GetDim(0)};
+    } else {
+        DebugShape(index, info.shape, isInput);
+    }
+    info.format = tensor->GetOriginFormat();
+    info.dtype = tensor->GetDataType();
+    return info;
+}
+
+std::vector<int64_t> Conv3DBackpropInputV2TilingArch35::GetAttrVector(int attrIndex, int expectedSize, const char* attrName) {
+    auto attrs = context_->GetAttrs();
+    const auto attr = attrs->GetAttrPointer<gert::ContinuousVector>(attrIndex);
+    OP_CHECK_IF(attr == nullptr, OP_LOGE(context_->GetNodeName(), "get %s from context fail.", attrName), return {});
+    OP_CHECK_IF(attr->GetSize() != expectedSize, OP_LOGE(context_->GetNodeName(), "%s of context dim len is invalid.", attrName), return {});
+    
+    const auto data = static_cast<const int64_t *>(attr->GetData());
+    return std::vector<int64_t>(data, data + expectedSize);
+}
+
+bool Conv3DBackpropInputV2TilingArch35::PrintInputsAttrs(){
+    const auto op_name = context_->GetNodeName();
+    size_t weight_index = (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) ? 2 : 1;
+    size_t dedy_x_index = (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) ? 1 : 2;
+    auto inputSizeInfo = GetTensorInfo(INPUT_SIZE_INDEX, true, 1);
+    auto weightInfo = GetTensorInfo(weight_index, true, 5);
+    auto dedyInfo = GetTensorInfo(dedy_x_index, true, 5);
+    auto outputInfo = GetTensorInfo(Y_INDEX, false, 5);
+
+    OP_LOGD(op_name, "input_size shape: %s, format: %s, dtype: %s; filter shape: %s, format: %s, dtype: %s; out_backprop/x shape: %s, format: %s, dtype: %s; y shape: %s, format: %s, dtype: %s;", 
+            DebugString(inputSizeInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(inputSizeInfo.format).c_str(), 
+            ge::TypeUtils::DataTypeToSerialString(inputSizeInfo.dtype).c_str(),
+            DebugString(weightInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(weightInfo.format).c_str(), 
+            ge::TypeUtils::DataTypeToSerialString(weightInfo.dtype).c_str(),
+            DebugString(dedyInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(dedyInfo.format).c_str(), 
+            ge::TypeUtils::DataTypeToSerialString(dedyInfo.dtype).c_str(),
+            DebugString(outputInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(outputInfo.format).c_str(), 
+            ge::TypeUtils::DataTypeToSerialString(outputInfo.dtype).c_str()
+    );
+    
+    auto stridesShape = GetAttrVector(0, 5, "strides");
+    auto padsShape = GetAttrVector(1, 6, "pads");
+    auto dilationsShape = GetAttrVector(2, 5, "dilations");
+    
+    auto attrs = context_->GetAttrs();
+    const auto groups = attrs->GetAttrPointer<int64_t>(3);
+    size_t enable_hf32_index = (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) ? 7 : 5;
+    const auto enableHf32 = attrs->GetAttrPointer<bool>(enable_hf32_index);
+    OP_CHECK_IF(groups == nullptr, OP_LOGE(op_name, "get groups from context fail."), return false);
+    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2){
+        auto output_paddingShape = GetAttrVector(5, 5, "output_padding");
+        const auto offset = attrs->GetAttrPointer<bool>(6);
+        OP_LOGD(op_name, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d, output_padding: %s, offset_x: %ld", 
+        DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(), 
+        *groups, *enableHf32, DebugString(output_paddingShape).c_str(), *offset);
+
+    } else {
+        OP_LOGD(op_name, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d.", 
+        DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(), 
+        *groups, *enableHf32);
+    }
+
+    return true;
+}
+
 ge::graphStatus Conv3DBackpropInputV2TilingArch35::DoLibApiTiling()
 {
     SetDxTilingFromTbeTiling();
@@ -1068,6 +1158,7 @@ void Conv3DBackpropInputV2TilingArch35::PrintTilingData()
        << " enableVecTrans: " << static_cast<uint32_t>(tiling.enableVecTrans)
        << " kSCoutFullLoad: " << ksTiling.kSCoutFullLoad << " kSUseWorkSpace: " << ksTiling.kSUseWorkSpace;
     OP_LOGD(opName_, "api tiling: %s", ss.str().c_str());
+    PrintInputsAttrs();
 }
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DBackpropInputV2TilingArch35, 102);
