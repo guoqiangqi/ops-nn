@@ -16,6 +16,7 @@ from functools import reduce
 import numpy as np
 import torch
 
+
 class IfmrAlgNpu():
     def __init__(self, bins_num=512,
                  min_percentile=0.999999,
@@ -42,15 +43,15 @@ class IfmrAlgNpu():
 
         # process
         data = data.astype(np.float32)
-        data_shape=data.shape
-        data_type=data.dtype
+        data_shape = data.shape
+        data_type = data.dtype
         # 数据预处理
         data_max = np.max(data)
         data_min = np.min(data)
-        if data_min>0:
+        if data_min > 0:
             data_min = 0
-        if data_max<0:
-            data_max =0
+        if data_max < 0:
+            data_max = 0
         data_num = reduce(lambda x, y: x * y, data_shape)
         data_max = np.array([data_max], dtype=data_type)
         data_min = np.array([data_min], dtype=data_type)
@@ -86,13 +87,13 @@ class IfmrAlgNpu():
             quant_data_list = (quant_data_list - offset[i]) * scale[i]
             loss = np.sum(np.square(quant_data_list - data_list))
             loss_list[i] = loss
-        # print('loss_list:\n', loss_list)
 
         index = np.unravel_index(np.argmin(loss_list), loss_list.shape)
         best_scale = scale[index]
         best_offset = offset[index]
 
         return best_scale, best_offset
+
 
 def gen_golden_data_simple(shape, min, max,
     bins_num=512, min_percentile=0.999999, max_percentile=0.999999,
