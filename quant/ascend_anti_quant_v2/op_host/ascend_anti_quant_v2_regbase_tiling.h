@@ -102,6 +102,7 @@ private:
     int32_t blockAxis_{-1};
     int64_t blockFactor_{-1};
     int64_t blockTailFactor_{-1};
+    int32_t ubAxis_{-1};
     int64_t baseN_{1};
     int64_t baseLen_{1};
     uint64_t tilingKey_{0};

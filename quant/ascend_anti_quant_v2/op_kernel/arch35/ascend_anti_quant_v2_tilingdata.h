@@ -20,6 +20,7 @@ class AscendAntiQuantV2TilingData {
 public:
     int64_t numCore;
     int64_t blockAxis;
+    int32_t ubAxis;
     int64_t dim0;
     int64_t dim1;
     int64_t dim2;
