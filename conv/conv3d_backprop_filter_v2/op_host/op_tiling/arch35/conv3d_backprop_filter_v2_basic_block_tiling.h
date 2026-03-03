@@ -197,6 +197,8 @@ protected:
 
     void PrintBasickBlockTilingData();
 
+    bool PrintInputsAttrs();
+
     void SetBasicBlockAttrsTiling();
 
     void ShrinkBaseBlock();

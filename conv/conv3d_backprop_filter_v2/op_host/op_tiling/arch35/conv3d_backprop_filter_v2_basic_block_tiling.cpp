@@ -25,6 +25,7 @@
 #include "common/op_host/op_tiling/math_util.h"
 #include "conv/conv3d_backprop_filter_v2/op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_data.h"
 #include "conv/conv3d_backprop_filter_v2/op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_key.h"
+#include "conv/common/op_host/op_tiling/convbp_tiling_debug_util.h"
 
 using Ops::NN::Optiling::RecursiveSum;
 
@@ -32,6 +33,8 @@ namespace {
 constexpr size_t Y_INDEX = 2;
 constexpr size_t FILTER_INDEX = 0;
 constexpr size_t OUTPUT_BP_INDEX = 0;
+const int32_t kConv3DbpDim = 5;
+const int32_t kPadsDim = 6;
 } // namespace
 
 namespace Ops {
@@ -1154,6 +1157,40 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintTilingData()
         << " splitWoSize: " << tiling.splitWo << " isSplitKernelHW: " << tiling.isSplitKernelHW
         << " singleCoreBatch: " << tiling.singleCoreBatch << " singleCoreCin: " << tiling.singleCoreCin;
     OP_LOGI(opName_, "api tiling: %s", ss.str().c_str());
+    PrintInputsAttrs();
+}
+
+bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(){
+    const auto op_name = context_->GetNodeName();
+    auto inputInfo = GetTensorInfo(context_, 0, true, kConv3DbpDim); // dw x idx 0
+    auto filterSizesInfo = GetTensorInfo(context_, 1, true, 1); // dw filter_size idx 1, dim 1
+    auto outBackpropInfo = GetTensorInfo(context_, 2, true, kConv3DbpDim); // dw dedy idx 2
+    auto outputInfo = GetTensorInfo(context_, 0, false, kConv3DbpDim); // dw output idx 0
+
+    OP_LOGD(op_name, "input shape: %s, format: %s, dtype: %s; filter_sizes shape: %s, format: %s, dtype: %s; out_backprop shape: %s, format: %s, dtype: %s; output shape: %s, format: %s, dtype: %s;", 
+            DebugString(inputInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(inputInfo.format).c_str(), 
+            ge::TypeUtils::DataTypeToSerialString(inputInfo.dtype).c_str(),
+            DebugString(filterSizesInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(filterSizesInfo.format).c_str(), 
+            ge::TypeUtils::DataTypeToSerialString(filterSizesInfo.dtype).c_str(),
+            DebugString(outBackpropInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(outBackpropInfo.format).c_str(), 
+            ge::TypeUtils::DataTypeToSerialString(outBackpropInfo.dtype).c_str(),
+            DebugString(outputInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(outputInfo.format).c_str(), 
+            ge::TypeUtils::DataTypeToSerialString(outputInfo.dtype).c_str()
+            );
+
+    auto stridesShape = GetAttrVector(context_, 0, kConv3DbpDim, "strides"); // stride idx 0
+    auto padsShape = GetAttrVector(context_, 1, kPadsDim, "pads"); // pads idx 1
+    auto dilationsShape = GetAttrVector(context_, 2, kConv3DbpDim, "dilations"); // dilation idx 2
+
+    auto attrs = context_->GetAttrs();
+    const auto groups = attrs->GetAttrPointer<int64_t>(3); // groups idx 3
+    const auto enableHf32 = attrs->GetAttrPointer<bool>(5); // enable_hf32 idx 5
+    OP_CHECK_IF(groups == nullptr, OP_LOGE(op_name, "get groups from context fail."), return false);
+
+    OP_LOGD(op_name, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d.", 
+            DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(), 
+            *groups, *enableHf32);
+    return true;
 }
 
 void Conv3DDWV2BasicBlockTilingArch35::PrintBasickBlockTilingData()
