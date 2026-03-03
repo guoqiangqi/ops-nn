@@ -149,8 +149,8 @@ public:
         // Init
         Init(params);
 
-        BlockSchedulerOp bs(params.problemShape, curBlockIdx, blockNum, params.schParams);
-        TupleShape tailShape = bs.GetTailShape(params.schParams);
+        BlockSchedulerOp bs(params.problemShape, params.schParams);
+        // TupleShape tailShape = bs.GetTailShape(params.schParams);
         // todo:魔鬼数字 ====================================
         int64_t tailMain = 1;
         // int64_t tailMain = n_ == 1 ? Get<2>(tailShape) : Get<0>(tailShape);
