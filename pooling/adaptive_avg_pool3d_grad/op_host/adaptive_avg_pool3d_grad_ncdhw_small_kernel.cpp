@@ -93,7 +93,7 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
     int64_t outputPlaneSizeDHW = splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
     splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeDHW * FLOAT32_SIZE; 
     //计算根据input计算出单次搬运窗口个数所需要的buffer
-    //需要计算这块y_grad的tile会写到input的哪些区域  
+    //需要计算这块y_grad的tile会写到input的哪些区域    
     int64_t dInputInner = CalculateUpperBound(splitData.dOutputInner, inputData.dx, inputData.dGrad);
     int64_t hInputInner = CalculateUpperBound(splitData.hOutputInner, inputData.hx, inputData.hGrad);
     int64_t wInputInner = CalculateUpperBound(splitData.wOutputInner, inputData.wx, inputData.wGrad);
@@ -292,9 +292,9 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::PrintSplitData() const
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::SetTilingData()
 {
-    tilingData->dGrad=inputData.dGrad;
-    tilingData->hGrad=inputData.hGrad;
-    tilingData->wGrad=inputData.wGrad;
+    tilingData->dInput=inputData.dGrad;
+    tilingData->hInput=inputData.hGrad;
+    tilingData->wInput=inputData.wGrad;
     tilingData->dOutput=inputData.dX;
     tilingData->hOutput=inputData.hX;
     tilingData->wOutput=inputData.wX;
@@ -315,7 +315,6 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::SetTilingData()
     tilingData->usedCoreNum=splitData.usedCoreNum;
     tilingData->outputBufferSize=splitData.outputBufferSize;
     tilingData->gradBufferSize=splitData.gradBufferSize;
-    tilingData->argmaxBufferSize=splitData.avgValueBufferSize;
 }
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingSmallKernel::DoOpTiling()
