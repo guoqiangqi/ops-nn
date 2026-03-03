@@ -62,9 +62,8 @@ public:
         return usedCoreNum_;
     }
 
-    __aicore__ inline int64_t GetTileNum()
-    {
-        return useAllCoreNum_;
+        return loopK_ * usedCoreNum_;
+>>>>>>> cdbeda123 (重写tiling)
     }
 
     __aicore__ inline int64_t GetLoopK()
