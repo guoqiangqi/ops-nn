@@ -643,8 +643,8 @@ ge::graphStatus AscendAntiQuantV2Regbase::WriteTilingData()
 
     OP_LOGD(
         context_->GetNodeName(),
-        "actCoreNum:%ld, blockAxis:%d, blockFactor:%ld, blockTailFactor:%ld, baseN:%ld, baseLen:%ld",
-        actCoreNum_, blockAxis_, blockFactor_, blockTailFactor_, baseN_, baseLen_);
+        "actCoreNum:%ld, blockAxis:%d, blockUnion:%ld, blockFactor:%ld, blockTailFactor:%ld, ubAxis:%d, baseN:%ld, baseLen:%ld",
+        actCoreNum_, blockAxis_, blockUnion_, blockFactor_, blockTailFactor_, ubAxis_, baseN_, baseLen_);
 
     int64_t shape0 = xInputShape_.GetDim(g_FirstShapeDim);
     int64_t shape1 = xInputShape_.GetDim(g_SecondShapeDim);
@@ -652,6 +652,8 @@ ge::graphStatus AscendAntiQuantV2Regbase::WriteTilingData()
 
     tilingData.numCore = actCoreNum_;
     tilingData.blockAxis = blockAxis_;
+    tilingData_->ubAxis = static_cast<int64_t>(ubAxis_);
+    tilingData_->blockUnion = blockUnion_;
     tilingData.dim0 = shape0;
     tilingData.dim1 = shape1;
     tilingData.dim2 = shape2;
