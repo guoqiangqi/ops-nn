@@ -106,7 +106,7 @@ private:
             sreg0 = static_cast<uint32_t>(count);
             for (uint16_t i = 0; i < loopTimes; ++i) {
                 pMask = AscendC::MicroAPI::UpdateMask<float>(sreg0);
-
+                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
                 AscendC::MicroAPI::DataCopy(expReg, (__local_mem__ float*)dst + i * VL_FP32);
                 AscendC::MicroAPI::Div<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
                     outReg, expReg, sumDupReg, pMask);
