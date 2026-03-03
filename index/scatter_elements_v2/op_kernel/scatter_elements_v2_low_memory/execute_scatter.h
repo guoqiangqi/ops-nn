@@ -253,23 +253,6 @@ public:
 
     template <typename SrcT, typename DstT>
     __aicore__ inline void MoveSrcToDst(GlobalTensor<SrcT> srcGm, GlobalTensor<DstT> dstGm) {
-        // LocalTensor<SrcT> srcUbLocal = this->allUbLocal.template ReinterpretCast<SrcT>();
-        // DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(SrcT)), 0, 0, 0};
-        // DataCopyPadExtParams<SrcT> padParams{true, 0, 0, 0};
-        // DataCopyPad(srcUbLocal, srcGm, copyParams, padParams);
-        // PIPE_MTE2_S();
-        // LocalTensor<DstT> dstUbLocal = this->allUbLocal[128].template ReinterpretCast<DstT>();
-        // if constexpr(std::is_same<SrcT, bool>::value) {
-        //     Cast(dstUbLocal, srcUbLocal.template ReinterpretCast<uint8_t>(), RoundMode::CAST_NONE, 1);
-        // }else if constexpr (!std::is_same<SrcT, DstT>::value) {
-        //     Cast(dstUbLocal, srcUbLocal, RoundMode::CAST_NONE, 1);
-        // } else {
-        //     DataCopy(dstUbLocal, srcUbLocal, 1);
-        // }
-        // PIPE_V_S();
-        // DataCopyExtParams copyParamsMte{1, static_cast<uint32_t>(sizeof(DstT)), 0, 0, 0};
-        // DataCopyPad(dstGm, dstUbLocal, copyParamsMte);
-        // PIPE_MTE3_S();
         if constexpr (std::is_same<SrcT, bool>::value || std::is_same<SrcT, uint8_t>::value) {
             SrcT srcValue = srcGm.GetValue(0);
             dstGm.SetValue(0, static_cast<DstT>(static_cast<int32_t>(srcValue)));
