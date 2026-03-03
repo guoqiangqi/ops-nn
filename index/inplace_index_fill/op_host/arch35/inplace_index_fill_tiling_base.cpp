@@ -16,7 +16,7 @@
 
 #include "inplace_index_fill_tiling_base.h"
 #include "log/log.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 // 定义一个宏，简化错误处理
@@ -120,11 +120,6 @@ ge::graphStatus InplaceIndexFillTilingBase::GetShapeAttrsInfo()
         OP_LOGE(context_->GetNodeName(), "dim index out of range, please check."), return ge::GRAPH_FAILED);
     // dim处理
     auto curDim = dim_ >= 0 ? dim_ : dim_ + xDim;
-    // 上述已进行dim范围判断，负值处理后无需额外判断
-    // // dim越界判定
-    // OP_CHECK_IF(curDim >= xDim, 
-    //             OP_LOGE(context_->GetNodeName(), "The dim value is out of bounds: dim is %d, range is [0, %d).", curDim, xDim), 
-    //             return ge::GRAPH_FAILED);
     inputData.dim = curDim;
     inputData.N = xShape.GetDim(curDim);
     CalculatePQ(xShape, curDim, xDim, inputData);
@@ -219,13 +214,6 @@ static ge::graphStatus InplaceIndexFillTilingArch35(gert::TilingContext* context
 
 ge::graphStatus Tiling4InplaceIndexFillArch35(gert::TilingContext* context_)
 {
-    // OP_LOGD("InplaceIndexFillTiling", "Enter Tiling4InplaceIndexFillArch35");
-    // if (context_ == nullptr) {
-    //     OP_LOGE("InplaceIndexFillTiling", "Tiling context is nullptr");
-    //     return ge::GRAPH_FAILED;
-    // }
-
-    // OP_LOGD(context, "Enter ascendc InplaceIndexFillTiling");
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context_);
 }
 

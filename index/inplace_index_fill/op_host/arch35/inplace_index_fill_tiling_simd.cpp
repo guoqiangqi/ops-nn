@@ -17,7 +17,7 @@
 
 
 #include "inplace_index_fill_tiling_simd.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling
 {
@@ -88,6 +88,15 @@ void InplaceIndexFillTilingSimd::UBTiling()
 
 ge::graphStatus InplaceIndexFillTilingSimd::DoOpTiling()
 {
+      // 空tensor处理
+    if (inputData.P == 0 || inputData.N == 0 || inputData.Q == 0) {
+        // 出现空tensor直接传入pnq，在kernel侧先处理空tesnor情况，出现pnq==0，return
+        tilingData_->p = inputData.P;
+        tilingData_->n = inputData.N;
+        tilingData_->q = inputData.Q;
+        tilingData_->usedCoreNum = 1;   // 空tensor场景核数1
+        return ge::GRAPH_SUCCESS;
+    }
  	BlockTiling();
     UBTiling();
  	SetTilingData();

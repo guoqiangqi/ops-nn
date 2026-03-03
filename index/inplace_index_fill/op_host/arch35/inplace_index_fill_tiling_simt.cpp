@@ -13,13 +13,12 @@
  * \file inplace_index_fill_tiling_simt.cpp
  * \brief
  */
- 
+
 #include "inplace_index_fill_tiling_simt.h"
 #include "log/log.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 
-namespace optiling
-{
+namespace optiling {
 bool InplaceIndexFillTilingSimt::IsCapable()
 {
     return true;
@@ -32,9 +31,9 @@ void InplaceIndexFillTilingSimt::BlockTiling(uint64_t dataSize, uint64_t numCore
     uint64_t usedCoreNum = (dataSize + perBlockData - 1) / perBlockData;
     uint64_t tailBlockData = dataSize - (usedCoreNum - 1) * perBlockData;
 
-    tilingData_->perBlockData = perBlockData;
     tilingData_->usedCoreNum = usedCoreNum;
-    tilingData_->tailBlockData = tailBlockData;    
+    tilingData_->perBlockData = perBlockData;
+    tilingData_->tailBlockData = tailBlockData;
 }
 
 ge::graphStatus InplaceIndexFillTilingSimt::DoOpTiling()
@@ -42,29 +41,40 @@ ge::graphStatus InplaceIndexFillTilingSimt::DoOpTiling()
     coreNum_ = coreNum;
     uint64_t dataSize = inputData.totalDataSize;
     uint64_t threadNum = MAX_THREAD_NUM;
-    
+
+    // 空tensor处理
+    if (inputData.P == 0 || inputData.N == 0 || inputData.Q == 0) {
+        // 出现空tensor直接传入pnq，在kernel侧先处理空tesnor情况，出现pnq==0，return
+        tilingData_->p = inputData.P;
+        tilingData_->n = inputData.N;
+        tilingData_->q = inputData.Q;
+        tilingData_->usedCoreNum = 1;   // 空tensor场景核数1
+        return ge::GRAPH_SUCCESS;
+    }
+
     BlockTiling(dataSize, coreNum_, threadNum);
-    tilingData_->threadNum = threadNum; // 先赋值
+    tilingData_->threadNum = threadNum; // 先赋值，防止后续循环不进入，线程为0
 
     while (tilingData_->usedCoreNum <= coreNum_ / 2 && threadNum > MIN_THREAD_NUM) {
         threadNum /= 2;
-        tilingData_->threadNum = threadNum; 
+        tilingData_->threadNum = threadNum;
 
+        // 打印查看线程获取情况，后续删掉
         std::ostringstream info;
         info << "threadNum: " << threadNum << std::endl;
         info << "tilingData_->threadNum: " << tilingData_->threadNum << std::endl;
         OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 
-        BlockTiling(dataSize, tilingData_->usedCoreNum, threadNum);
+        BlockTiling(dataSize, coreNum_, threadNum);
     }
 
     SetTilingData();
-    
+
     return ge::GRAPH_SUCCESS;
 }
 
 uint64_t InplaceIndexFillTilingSimt::GetTilingKey() const
-{   
+{
     uint64_t totalDataSize = tilingData_->totalDataSize;
     if (totalDataSize > INT32_MAX) {
         return TILING_KEY_SIMT_INT64;
@@ -74,12 +84,12 @@ uint64_t InplaceIndexFillTilingSimt::GetTilingKey() const
 
 void InplaceIndexFillTilingSimt::SetTilingData()
 {
-    tilingData_->totalDataSize = inputData.totalDataSize;
+    tilingData_->tilingKeySimt = GetTilingKey();
     tilingData_->p = inputData.P;
     tilingData_->n = inputData.N;
     tilingData_->q = inputData.Q;
     tilingData_->indicesNum = inputData.indicesNum;
-    tilingData_->tilingKeySimt = GetTilingKey();
+    tilingData_->totalDataSize = inputData.totalDataSize;
     usedCoreNum = tilingData_->usedCoreNum;
 }
 
@@ -99,5 +109,13 @@ void InplaceIndexFillTilingSimt::DumpTilingInfo()
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 
-REGISTER_OPS_TILING_TEMPLATE(InplaceIndexFill, InplaceIndexFillTilingSimt, 10);
+ge::graphStatus InplaceIndexFillTilingSimt::PostTiling()
+{
+    // 设置blockDim，即参与计算的Vector核数
+    int64_t usedCoreNum = tilingData_->usedCoreNum;
+    context_->SetBlockDim(usedCoreNum);
+    return ge::GRAPH_SUCCESS;
 }
+
+REGISTER_OPS_TILING_TEMPLATE(InplaceIndexFill, InplaceIndexFillTilingSimt, 10);
+} // namespace optiling

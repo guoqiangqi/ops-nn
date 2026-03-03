@@ -281,6 +281,11 @@ const aclTensor* TransBmm2Mm(
     OP_LOGI("Hit bmm2mm scenario.");
     auto x1Bmm2Mm = l0op::Reshape(x1, {-1, x1->GetViewShape().GetDim(x1->GetViewShape().GetDimNum() - 1)}, executor);
     auto x2Bmm2Mm = l0op::Reshape(x2, {-1, x2->GetViewShape().GetDim(x2->GetViewShape().GetDimNum() - 1)}, executor);
+    auto x2StorageShape = x2->GetStorageShape();
+    if (x2->GetStorageFormat() == ge::FORMAT_FRACTAL_NZ) {
+        x2Bmm2Mm->SetStorageShape(x2StorageShape);
+        x2Bmm2Mm = l0op::ReFormat(x2Bmm2Mm, op::Format::FORMAT_FRACTAL_NZ);
+    }
     const aclTensor* mmOut = l0op::MatMulV3Nd(x1Bmm2Mm, x2Bmm2Mm, bias, adjX1, adjX2, offsetX, opImplModeEnum, executor);
     CHECK_RET(mmOut != nullptr, nullptr);
     auto outShapeIntArray = GetOutputSize(x1, x2, adjX1, adjX2, executor);
@@ -746,7 +751,7 @@ static aclnnStatus GetBatchMatmulOpInfo(
 bool CheckDtypeValidWeightNz(const aclTensor* self, const aclTensor* mat2, const aclTensor* out)
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch != NpuArch::DAV_2201) {
+    if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510)) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "batchmatmulweightnz is unsupported in this npu arch");
@@ -806,6 +811,7 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrs(
         // 刷新oriShape
         mat2Cast = executor->CreateView(
             mat2, mat2->GetViewShape(), mat2->GetStorageShape(), mat2->GetViewStrides(), mat2->GetViewOffset());
+        CHECK_RET(mat2Cast != nullptr, nullptr);
         mat2Cast = SetTensorToNDFormat(mat2Cast);
     } else {
         mat2Cast = l0op::Cast(mat2, matmulOpInfo.support_info.mat2_dtype, executor);
@@ -1088,8 +1094,9 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
         selfCast = executor->CreateView(
             self, self->GetViewShape(), self->GetStorageShape(), self->GetViewStrides(), self->GetViewOffset());
         selfCast = SetTensorToNDFormat(selfCast);
+        CHECK_RET(selfCast != nullptr, nullptr);
     } else {
-        auto selfCast = l0op::Cast(self, matmulOpInfo.support_info.self_dtype, executor);
+        selfCast = l0op::Cast(self, matmulOpInfo.support_info.self_dtype, executor);
         CHECK_RET(selfCast != nullptr, nullptr);
     }
     auto mat2Cast = mat2;
@@ -1097,6 +1104,7 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
         // 刷新oriShape
         mat2Cast = executor->CreateView(
             mat2, mat2->GetViewShape(), mat2->GetStorageShape(), mat2->GetViewStrides(), mat2->GetViewOffset());
+        CHECK_RET(mat2Cast != nullptr, nullptr);
         mat2Cast = SetTensorToNDFormat(mat2Cast);
     } else {
         mat2Cast = l0op::Cast(mat2, matmulOpInfo.support_info.mat2_dtype, executor);
@@ -1124,7 +1132,7 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
     }
     auto selfTransdata = selfReshape;
     if (static_cast<int32_t>(nonContinousMode) < static_cast<int32_t>(NonContiguousMode::AB_NON_CONTINUOUS)) {
-        auto selfTransdata = l0op::TransData(selfReshape, matmulOpInfo.support_info.self_format, 0, executor);
+        selfTransdata = l0op::TransData(selfReshape, matmulOpInfo.support_info.self_format, 0, executor);
         CHECK_RET(selfTransdata != nullptr, nullptr);
     }
     auto mat2Transdata = mat2Reshape;
@@ -1156,7 +1164,7 @@ const aclTensor* ExecBmmOpV2(
     return ExecBmmOpWithBiasV2(self, mat2, nullptr, out, cubeMathType, executor, isBaddbmm);
 }
 
-const bool checkFusedmm(
+bool checkFusedmm(
     const aclTensor* bias, const aclTensor* self, const aclTensor* mat2, const aclScalar* alpha, const aclScalar* beta,
     int8_t cubeMathType, bool& isNeedSwapInnerTwoDim)
 {
@@ -1221,6 +1229,7 @@ const aclTensor* ExecFusedmmOp(
     mat2Cast = executor->CreateView(
         contiguousMat2, contiguousMat2->GetViewShape(), contiguousMat2->GetStorageShape(),
         contiguousMat2->GetViewStrides(), contiguousMat2->GetViewOffset());
+    CHECK_RET(mat2Cast != nullptr, nullptr);
     mat2Cast = SetTensorToNDFormat(mat2Cast);
 
     // 处理self
