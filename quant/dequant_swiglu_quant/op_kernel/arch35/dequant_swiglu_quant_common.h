@@ -20,6 +20,7 @@
     #include "basic_api/kernel_vec_intf.h"
 #else
     #include "kernel_operator.h"
+#endif
 
 namespace DequantSwigluQuantV35Ops {
 using namespace AscendC;

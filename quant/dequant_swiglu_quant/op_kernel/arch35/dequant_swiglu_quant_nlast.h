@@ -21,6 +21,7 @@
     #include "basic_api/kernel_vec_intf.h"
 #else
     #include "kernel_operator.h"
+#endif
 #include "dequant_swiglu_quant_common.h"
 
 namespace DequantSwigluQuantV35Ops {
