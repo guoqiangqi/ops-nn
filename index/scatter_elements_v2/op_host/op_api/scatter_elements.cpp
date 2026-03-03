@@ -380,11 +380,15 @@ static void CalculateDimsForMiddleAxis(const aclTensor* data, const aclTensor* i
     auto indicesShape = indices->GetViewShape();
     auto dataDimNum = dataShape.GetDimNum();
     
-    dims.batchSize = dataShape.GetDim(0);
-    for (size_t i = 1; i < axis; i++) {
-        dims.dataM *= dataShape.GetDim(i);
-        dims.indicesM *= indicesShape.GetDim(i);
+    // batchSize是indices在axis前面轴的乘积
+    for (size_t i = 0; i < axis; i++) {
+        dims.batchSize *= indicesShape.GetDim(i);
     }
+    // dataM是dataShape在axis轴上的值
+    dims.dataM = dataShape.GetDim(axis);
+    // indicesM是indicesShape在axis轴上的值
+    dims.indicesM = indicesShape.GetDim(axis);
+    // dataN和indicesN是axis后面轴的乘积
     for (size_t i = axis + 1; i < dataDimNum; i++) {
         dims.dataN *= dataShape.GetDim(i);
         dims.indicesN *= indicesShape.GetDim(i);
@@ -423,8 +427,8 @@ static bool CheckFirstAxisPerformance(const DimsInfo& dims) {
 }
 
 static bool CheckMiddleAxisPerformance(const DimsInfo& dims) {
-    if (!((dims.dataM * dims.dataN > 32 * 32 || dims.indicesM >= dims.dataM / 10) && dims.dataM < 40000)) {
-        OP_LOGD("ScatterElementsV2 No Transpose when axis in mid not support data.M * data.N > 32 * 32 || indices.M > data.M / 10 || data.M > 40000.");
+    if (!(dims.batchSize <= 5 && (dims.dataM * dims.dataN > 32 && dims.indicesM >= dims.dataM / 2 && dims.indicesN > 48))) {
+        OP_LOGD("ScatterElementsV2 No Transpose when axis in mid not support data.M * data.N > 32 * 32 && indices.M > data.M / 2 && indices.N > 48.");
         return false;
     }
     return true;
