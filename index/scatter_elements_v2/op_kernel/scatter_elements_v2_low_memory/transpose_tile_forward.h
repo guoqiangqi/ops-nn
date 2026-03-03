@@ -24,6 +24,7 @@
 #ifndef TRANSPOSE_TILE_FORWARD_H
 #define TRANSPOSE_TILE_FORWARD_H
 #include "common.h"
+#include "transpose_tile_base.h"
 
 namespace ScatterElementsV2NS {
 using namespace AscendC;
@@ -47,8 +48,6 @@ public:
         // 分配ub空间
         this->srcUbLocal = this->allUbLocal.template ReinterpretCast<U>(); // 在有需要时原地cast
         this->dstUbLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U)].template ReinterpretCast<U>();
-        this->gatherIndices = this->allUbLocal[CACHE_CAPACITY * sizeof(int32_t) + CACHE_CAPACITY * sizeof(int32_t)].template ReinterpretCast<uint32_t>();
-        // gatherIndices固定使用后面的1/3 UB
     }
     
     /**
@@ -65,13 +64,8 @@ public:
         this->tileCols = tileCols;
     }
 
-    __aicore__ inline void SetCoreNums(uint32_t coreNums) {
-        this->coreNums = coreNums;
-    }
-
-    __aicore__ inline void SetCoreId(uint32_t* coreId) {
-        this->coreId = coreId;
-    }
+    TRANSPOSE_TILE_SET_CORE_NUMS()
+    TRANSPOSE_TILE_SET_CORE_ID()
 
     __aicore__ inline void Process() {
         if (this->tileCols >= this->rows) { // 该块transpose时，列数大于等于行数，按列分核
@@ -82,12 +76,7 @@ public:
     }
 
 private:
-    __aicore__ inline void GetNextCore(uint32_t* coreId) {
-        *coreId += 1;
-        if (*coreId == this->coreNums) {
-            *coreId = 0;
-        }
-    }
+    TRANSPOSE_TILE_GET_NEXT_CORE()
 
     __aicore__ inline void CoreSplitByColumns() {
         uint64_t usedCores = this->coreNums;
@@ -268,7 +257,6 @@ private:
     
     LocalTensor<U> srcUbLocal;
     LocalTensor<U> dstUbLocal;
-    LocalTensor<uint32_t> gatherIndices;
 };
 }
 
