@@ -1025,7 +1025,7 @@ const aclTensor* ExecBmmOpWithBiasV2(
             op::Strides strides = self->GetViewStrides();
             const size_t size = strides.size();
             std::swap(strides[size - LAST_DIM], strides[size - NUM_TWO]);
-            const_cast<aclTensor*>(contiguousSelf)->SetViewStrides(strides);
+            const_case<aclTensor*>(contiguousSelf)->SetViewStrides(strides);
             transposeSelf = true;
         }
     } else {
