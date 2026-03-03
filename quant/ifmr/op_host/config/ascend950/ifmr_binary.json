@@ -1,5 +1,7 @@
 {
     "op_type": "IFMR",
+    "optional_input_mode": "gen_placeholder",
+    "optional_output_mode": "gen_placeholder",
     "op_list": [
       {
         "bin_filename": "IFMR_float16_with_offset",
