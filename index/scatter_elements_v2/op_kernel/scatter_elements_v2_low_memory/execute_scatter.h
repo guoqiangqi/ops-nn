@@ -154,9 +154,7 @@ public:
             if (!this->updatesIsScalar) {
                 EXECUTE_TRANSPOSE_BATCH_OPERATION(transposeUpdatesBatchForward, updatesSrcGm, updatesDstGm, tileBatchSize, this->updatesDim0, this->updatesDim1);
             } else {
-                T value = updatesSrcGm.GetValue(0);
-                updatesDstGm.SetValue(0, static_cast<Q>(value));
-                PipeBarrier<PIPE_ALL>();
+                this->MoveSrcToDst<T, Q>(updatesSrcGm, updatesDstGm);
             }
             EXECUTE_TRANSPOSE_BATCH_OPERATION(transposeIndicesBatchForward, indicesSrcGm, indicesDstGm, tileBatchSize, this->indicesDim0, this->indicesDim1);
 
@@ -216,9 +214,7 @@ public:
             if (!this->updatesIsScalar) {
                 EXECUTE_TRANSPOSE_OPERATION(transposeUpdatesTileForward, this->updatesGm, updatesDstGm, this->updatesDim0, this->updatesDim1, i * partSize, tileSize);
             } else {
-                T value = this->updatesGm.GetValue(0);
-                updatesDstGm.SetValue(0, static_cast<Q>(value));
-                PipeBarrier<PIPE_ALL>();
+                this->MoveSrcToDst<T, Q>(this->updatesGm, updatesDstGm);
             }
             SyncAll(); // todo: tiling里需要做相应的设置
             
@@ -253,6 +249,21 @@ public:
             scatterElementsTwoDims.SetCoreNums(this->coreNums);
             scatterElementsTwoDims.Process();
         }
+    }
+
+    template <typename SrcT, typename DstT>
+    __aicore__ inline void MoveSrcToDst(GlobalTensor<SrcT> srcGm, GlobalTensor<DstT> dstGm) {
+        LocalTensor<SrcT> srcUbLocal = this->allUbLocal.template ReinterpretAs<SrcT>();
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(SrcT)), 0, 0, 0};
+        DataCopyPadExtParams<SrcT> padParams{true, 0, 0, 0};
+        DataCopyPad(srcUbLocal, dstGm, copyParams, padParams);
+        PIPE_MTE2_S();
+        LocalTensor<DstT> dstUbLocal = this->allUbLocal[128].template ReinterpretAs<DstT>();
+        Cast(dstUbLocal, srcUbLocal, RoundMode::CAST_NONE, 1);
+        PIPE_V_S();
+        DataCopyExtParams copyParamsMte{1, static_cast<uint32_t>(sizeof(DstT)), 0, 0, 0};
+        DataCopyPad(dstGm, dstUbLocal, copyParamsMte);
+        PIPE_MTE3_S();
     }
 
 private:
