@@ -151,7 +151,9 @@ public:
             updatesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->updates) + tileStart * this->updatesDim1 * this->updatesDim0);
 
             EXECUTE_TRANSPOSE_BATCH_OPERATION(transposeVarBatchForward, xSrcGm, xDstGm, tileBatchSize, this->xDim0, this->xDim1);
-            EXECUTE_TRANSPOSE_BATCH_OPERATION(transposeUpdatesBatchForward, updatesSrcGm, updatesDstGm, tileBatchSize, this->updatesDim0, this->updatesDim1);
+            if (!this->updatesIsScalar) {
+                EXECUTE_TRANSPOSE_BATCH_OPERATION(transposeUpdatesBatchForward, updatesSrcGm, updatesDstGm, tileBatchSize, this->updatesDim0, this->updatesDim1);
+            }
             EXECUTE_TRANSPOSE_BATCH_OPERATION(transposeIndicesBatchForward, indicesSrcGm, indicesDstGm, tileBatchSize, this->indicesDim0, this->indicesDim1);
 
             SyncAll();
@@ -207,8 +209,9 @@ public:
             EXECUTE_TRANSPOSE_OPERATION(transposeIndicesTileForward, this->indicesGm, indicesDstGm, this->indicesDim0, this->indicesDim1, i * partSize, tileSize);
             
             // 最后转置updates
-            EXECUTE_TRANSPOSE_OPERATION(transposeUpdatesTileForward, this->updatesGm, updatesDstGm, this->updatesDim0, this->updatesDim1, i * partSize, tileSize);
-            
+            if (!this->updatesIsScalar) {
+                EXECUTE_TRANSPOSE_OPERATION(transposeUpdatesTileForward, this->updatesGm, updatesDstGm, this->updatesDim0, this->updatesDim1, i * partSize, tileSize);
+            }
             SyncAll(); // todo: tiling里需要做相应的设置
             
             // 最后scatter
