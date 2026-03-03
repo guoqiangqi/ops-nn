@@ -32,10 +32,10 @@ bool MatMulV3MNEqOneTiling::IsCapable()
         return false;
     }
     // limit of ub size
-    uint64_t limitMN = compileInfo_.ubSize / args_.aDtypeSize / NUM_THREE;
-    if (args_.kValue > limitMN) {
-        return false;
-    }
+    // uint64_t limitMN = compileInfo_.ubSize / args_.aDtypeSize / NUM_THREE;
+    // if (args_.kValue > limitMN) {
+    //     return false;
+    // }
     return true;
 }
 
@@ -43,16 +43,16 @@ ge::graphStatus MatMulV3MNEqOneTiling::DoOpTiling()
 {
     uint64_t m = args_.mValue;
     uint64_t n = args_.nValue;
+    uint64_t k = args_.kValue;
     uint64_t useCoreNum = compileInfo_.aivNum;
+    // 暂时不考虑尾快 暂时固定BASE_MN BASE_K 后面根据ub空间大小来设置
+    uint64_t blockCount = n == 1 ? m / useCoreNum : n / useCoreNum;
+    uint64_t loopMN = blockCount / BASE_MN;
+    uint64_t loopK = k / BASE_K;
+    runInfo_.oneInfo.blockCount = blockCount;
+    runInfo_.oneInfo.loopMN = loopMN;
+    runInfo_.oneInfo.loopK = loopK;
     runInfo_.usedCoreNum = useCoreNum;
-    // m=1&&n=1按照n=1处理
-    if (n == 1) {
-        runInfo_.tailInfo.nTailMain = m / useCoreNum;
-        runInfo_.tailInfo.nCnt = m % useCoreNum;
-    } else {
-        runInfo_.tailInfo.mTailMain = n / useCoreNum;
-        runInfo_.tailInfo.mCnt = n % useCoreNum;
-    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -72,7 +72,7 @@ uint64_t MatMulV3MNEqOneTiling::GetTilingKey() const
 
 ge::graphStatus MatMulV3MNEqOneTiling::GetTilingData(TilingResult& tiling) const
 {
-    return GetTilingDataImpl<MatMulV3BasicTilingData>(tiling);
+    return GetTilingDataImpl<MatMulV3MNEqOneBasicTilingData>(tiling);
 }
 }
 }
