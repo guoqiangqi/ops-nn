@@ -229,10 +229,11 @@ actual dtype is %s.", op::ToString(out->GetDataType()).GetString());
                     op::ToString(out->GetDataType()).GetString());
             return false;
         }
-        if (out->GetDataType() == op::DataType::DT_FLOAT16 && scale->GetDataType() != op::DataType::DT_FLOAT) {
+        if (out->GetDataType() == op::DataType::DT_FLOAT16 && (scale->GetDataType() != op::DataType::DT_FLOAT
+            || scale->GetDataType() != op::DataType::DT_UINT64)) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "When pertokenScaleOptional is not nullptr, out dtype is FLOAT16, scale dtype should be FLOAT, \
-actual dtype is %s.", op::ToString(scale->GetDataType()).GetString());
+                    "When pertokenScaleOptional is not nullptr, out dtype is FLOAT16, scale dtype should be FLOAT \
+or UINT64, actual dtype is %s.", op::ToString(scale->GetDataType()).GetString());
             return false;
         }
     } else {
