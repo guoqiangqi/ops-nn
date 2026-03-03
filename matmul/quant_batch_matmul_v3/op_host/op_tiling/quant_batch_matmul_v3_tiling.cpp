@@ -1524,7 +1524,7 @@ static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext *context
         OP_LOGD("NO_OP_NAME", "Adaptive sliding window tiling process.");
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     } else if (IsSocVersionArch20Pertoken(context)) {
-        return QuantBatchMatmulPertolenArch20(context).DoTiling();
+        return QuantBatchMatmulPertokenArch20(context).DoTiling();
     } else {  
         std::vector<int32_t> registerList = {0, 1};
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);

@@ -16,7 +16,7 @@
 #ifndef __OP_HOST_QUANT_BATCH_MAT_MUL_V3_TILING_ARCH20_H__
 #define __OP_HOST_QUANT_BATCH_MAT_MUL_V3_TILING_ARCH20_H__
 
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "tiling/tiling_api.h"
 #include "../../op_kernel/quant_batch_matmul_v3_kernel_tiling_data.h"
 
@@ -24,10 +24,10 @@ namespace optiling {
 
 bool IsSocVersionArch20Pertoken(gert::TilingContext* context);
 
-class QuantBatchMatmulPertolenArch20 {
+class QuantBatchMatmulPertokenArch20 {
 public:
-    explicit QuantBatchMatmulPertolenArch20(gert::TilingContext* context) : context_(context){}
-    ~QuantBatchMatmulPertolenArch20() = default;
+    explicit QuantBatchMatmulPertokenArch20(gert::TilingContext* context) : context_(context){}
+    ~QuantBatchMatmulPertokenArch20() = default;
     ge::graphStatus DoTiling();
     ge::graphStatus PostTiling();
     QuantMatmulPertokenTilingDataArch20 qbmmTilingDataArch20_{};

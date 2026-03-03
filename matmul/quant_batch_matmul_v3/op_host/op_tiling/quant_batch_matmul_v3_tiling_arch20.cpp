@@ -10,7 +10,7 @@
  */
 
 /*!
- * \file qunat_batch_matmul_v3_tiling_arch20.cpp
+ * \file quant_batch_matmul_v3_tiling_arch20.cpp
  * \brief
  */
 
@@ -30,7 +30,7 @@ constexpr uint32_t CONST_256 = 256;
 
 bool IsSocVersionArch20Pertoken(gert::TilingContext* context)
 {
-    OP_TILING_CHECK(context == nullptr, OP_LOGE(context->GetNodeName(), "context is nullptr"), return false);
+    OP_TILING_CHECK(context == nullptr, OP_LOGE("Arch20Pertoken: ", "context is nullptr"), return false);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     auto npuArch = ascendcPlatform.GetCurNpuArch();
     if (npuArch == NpuArch::DAV_2002 && context->GetInputDesc(3) != nullptr && context->GetInputDesc(5) != nullptr) {
@@ -76,7 +76,7 @@ uint64_t Swizzl(PpTilingDataType& tilingData)
     return swizzlDirect;
 }
 
-ge::graphStatus QuantBatchMatmulPertolenArch20::PostTiling()
+ge::graphStatus QuantBatchMatmulPertokenArch20::PostTiling()
 {
     size_t tilingDataSize = sizeof(QuantMatmulPertokenTilingDataArch20);
     errno_t ret = memcpy_s(
@@ -93,7 +93,7 @@ ge::graphStatus QuantBatchMatmulPertolenArch20::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus QuantBatchMatmulPertolenArch20::DoTiling()
+ge::graphStatus QuantBatchMatmulPertokenArch20::DoTiling()
 {
     auto aShape = context_->GetInputShape(0)->GetOriginShape();
     auto bShape = context_->GetInputShape(1)->GetOriginShape();

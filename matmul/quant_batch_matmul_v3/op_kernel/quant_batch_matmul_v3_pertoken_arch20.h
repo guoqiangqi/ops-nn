@@ -20,6 +20,7 @@
 
 #include "quant_batch_matmul_v3_kernel_tiling_data.h"
 #include "../transpose_batch_mat_mul/utils/common.h"
+#include "../transpose_batch_mat_mul/utils/common_func.h"
 #include "../transpose_batch_mat_mul/utils/mem.h"
 #include "../transpose_batch_mat_mul/utils/iterator.h"
 #include "../transpose_batch_mat_mul/utils/utils.h"
@@ -32,40 +33,9 @@ namespace PpMatMulNS {
 constexpr uint32_t L0AB_PINGPONG_BUFFER_LEN_INT8 = 32768;
 constexpr uint32_t BLOCK_SIZE_16 = 16;
 constexpr uint32_t BLOCK_SIZE_32 = 32;
-constexpr uint32_t CUBE_MATRIX_SIZE_256 = 256;
-constexpr uint32_t CUBE_MATRIX_SIZE_512 = 16 * 32;
 constexpr uint32_t L1_PINGPONG_BUFFER_LEN_INT8 = 131072;
-constexpr uint32_t L1_DESCALE_BUFFER_LEN = 40960;
-constexpr uint32_t L1_BIAS_BUFFER_LEN = 20480;
-constexpr uint32_t CONST_1 = 1;
-constexpr uint32_t CONST_4 = 4;
-constexpr uint32_t CONST_32 = 32;
-constexpr uint32_t CONST_64 = 64;
-constexpr uint32_t CONST_128 = 128;
-constexpr uint32_t CONST_256 = 256;
 constexpr uint32_t MAX_NUMEL_INST_B32 = 255 * 64;
 constexpr uint32_t UB_SCALE_BLOCK_SIZE = 8;
-
-__aicore__ __force_inline__ uint32_t CeilDiv(const uint32_t dividend, const uint32_t divisor)
-{
-    if (divisor == 0) {
-        return UINT32_MAX;
-    }
-    return (dividend + divisor - 1) / divisor;
-}
-
-__aicore__ __force_inline__ uint32_t RoundUp(const uint32_t val, const uint32_t align)
-{
-    if (align == 0) {
-        return UINT32_MAX;
-    }
-    return (val + align - 1) / align * align;
-}
-
-__aicore__ __force_inline__ uint32_t Min(const uint32_t a, const uint32_t b)
-{
-    return a < b ? a : b;
-}
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
 
@@ -623,5 +593,7 @@ private:
 };
 
 #endif
+
 } // namespace PpMatMulNS
+
 #endif
