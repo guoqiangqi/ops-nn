@@ -57,7 +57,6 @@ static const std::initializer_list<op::DataType> Y_SCALE_SUPPORT_LIST = {op::Dat
 static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST = {op::DataType::DT_UINT64};
 static const std::initializer_list<op::DataType> Y_OFFSET_SUPPORT_LIST = {op::DataType::DT_FLOAT};
-static const std::initializer_list<op::Format> DATA_FORMAT_LIST = {op::Format::FORMAT_ND, op::Format::FORMAT_FRACTAL_NZ};
 
 static inline bool isA8W4Float(const aclTensor *x1, const aclTensor *x2) {
     return (std::find(EIGHT_BIT_FLOAT_INPUT_LIST.begin(), EIGHT_BIT_FLOAT_INPUT_LIST.end(), x1->GetDataType()) !=
@@ -427,8 +426,7 @@ static inline bool CheckFormat(const TupleInput &inputTensors, const TupleQuant 
 
     CHECK_RET(x1->GetStorageFormat() == op::Format::FORMAT_ND, false);
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
-        CHECK_RET(std::find(DATA_FORMAT_LIST.begin(), DATA_FORMAT_LIST.end(),
-            x2->GetStorageFormat()) != DATA_FORMAT_LIST.end(), false);
+        CHECK_RET(x2->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }
     CHECK_RET(x2Scale->GetStorageFormat() == op::Format::FORMAT_ND, false);
     if (yScale != nullptr) {
