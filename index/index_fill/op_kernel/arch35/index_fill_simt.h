@@ -174,7 +174,7 @@ template <typename T, typename INDEX_TYPE, typename COM_T>
     for (COM_T i = threadIdx; i < total_num; i += threadNum) {
         COM_T sliceId = Simt::UintDiv(i, magic, shift);
         COM_T innerId = i - (sliceId * slice_size);
-        COM_T nIdx = indices[sliceId];
+        INDEX_TYPE nIdx = static_cast<INDEX_TYPE>(indices[sliceId]);
         nIdx = nIdx >= 0 ? nIdx : nIdx + n;
         if (nIdx < 0 && nIdx >= n) {
             continue;
