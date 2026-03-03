@@ -437,7 +437,7 @@ static const bool CheckMatmulV3Support(
            CheckAscendCScenario2(x1, x2, mmOpInfo, transposeX1, transposeX2) || enableForceGrpAccForFp32;
 }
 
-static const bool CheckSupportInfoFormatNzNzNd(MmOpInfo& mmOpInfo)
+static const bool CheckSupportInfoFormatNzNzNd(const MmOpInfo& mmOpInfo)
 {
     return mmOpInfo.support_info.self_format == ge::FORMAT_FRACTAL_NZ &&
            mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ &&
