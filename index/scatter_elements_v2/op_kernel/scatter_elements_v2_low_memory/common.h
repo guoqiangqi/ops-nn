@@ -119,5 +119,22 @@ __aicore__ inline void TransposeHalf(
     }
 }
 
+// 宏定义：Scatter Elements信息设置方法
+#define SCATTER_ELEMENTS_SET_INFO_METHODS() \
+    __aicore__ inline void SetXInfo(uint64_t xDim0, uint64_t xDim1) { \
+        this->xDim0 = xDim0; \
+        this->xDim1 = xDim1; \
+    } \
+    __aicore__ inline void SetIndicesInfo(uint64_t indicesDim0, uint64_t indicesDim1) { \
+        this->indicesDim0 = indicesDim0; \
+        this->indicesDim1 = indicesDim1; \
+    } \
+    __aicore__ inline void SetUpdatesInfo(uint64_t updatesDim0, uint64_t updatesDim1) { \
+        this->updatesDim0 = updatesDim0; \
+        this->updatesDim1 = updatesDim1; \
+    } \
+    __aicore__ inline void SetCoreNums(int32_t coreNums) { \
+        this->coreNums = coreNums; \
+    }
 }
 #endif

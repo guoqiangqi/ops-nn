@@ -44,24 +44,7 @@ public:
         this->updatesIsScalar = updatesIsScalar;
     }
 
-    __aicore__ inline void SetXInfo(uint64_t xDim0, uint64_t xDim1) {
-        this->xDim0 = xDim0;
-        this->xDim1 = xDim1;
-    }
-
-    __aicore__ inline void SetIndicesInfo(uint64_t indicesDim0, uint64_t indicesDim1) {
-        this->indicesDim0 = indicesDim0;
-        this->indicesDim1 = indicesDim1;
-    }
-
-    __aicore__ inline void SetUpdatesInfo(uint64_t updatesDim0, uint64_t updatesDim1) {
-        this->updatesDim0 = updatesDim0;
-        this->updatesDim1 = updatesDim1;
-    }
-
-    __aicore__ inline void SetCoreNums(int32_t coreNums) {
-        this->coreNums = coreNums;
-    }
+    SCATTER_ELEMENTS_SET_INFO_METHODS()
 
     __aicore__ inline void Process() {
         if (this->xDim1 < X_LOCAL_LENGTH) {
