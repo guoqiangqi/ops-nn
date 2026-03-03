@@ -259,7 +259,9 @@ public:
         DataCopyPad(srcUbLocal, dstGm, copyParams, padParams);
         PIPE_MTE2_S();
         LocalTensor<DstT> dstUbLocal = this->allUbLocal[128].template ReinterpretCast<DstT>();
-        Cast(dstUbLocal, srcUbLocal, RoundMode::CAST_NONE, 1);
+        if constexpr (!std::is_same<SrcT, DstT>::value) {
+            Cast(dstUbLocal, srcUbLocal, RoundMode::CAST_NONE, 1);
+        }
         PIPE_V_S();
         DataCopyExtParams copyParamsMte{1, static_cast<uint32_t>(sizeof(DstT)), 0, 0, 0};
         DataCopyPad(dstGm, dstUbLocal, copyParamsMte);
