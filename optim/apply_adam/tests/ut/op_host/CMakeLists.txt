@@ -1,0 +1,8 @@
+message(STATUS "=== Debug: start ops.optim.apply_adam.tests.ut.op_host.CMakeLists.txt ")
+set(TILING_DIR arch35)
+message(STATUS "=== Debug: CURRENT_DIRS =${CURRENT_DIRS} ")
+file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
+if(UT_TEST_ALL OR OP_HOST_UT)
+    add_modules_ut_sources(HOSTNAME ${OP_TILING_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+    add_modules_ut_sources(HOSTNAME ${OP_INFERSHAPE_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+endif()
