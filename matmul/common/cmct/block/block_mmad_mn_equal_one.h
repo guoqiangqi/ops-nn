@@ -64,8 +64,18 @@ public:
         AscendC::DataCopyPadExtParams<float> copyPadParams{false, 0, 0, 0};
         // m = 1 或者 m != 1但是A未转置 都是搬一行
         if (m_ == 1 || !transA_) {
-            AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(k_ * sizeof(float)), 0, 0, 0};
-            AscendC::DataCopyPad(aubLocal, aGlobal, copyParams, copyPadParams);
+            AscendC::MultiCopyParams<float, 2> ndDmaParams;
+            ndDmaParams.loopInfo.loopSrcStride[0] = 1;
+            ndDmaParams.loopInfo.loopSrcStride[1] = 0;
+            ndDmaParams.loopInfo.loopDstStride[0] = 1;
+            ndDmaParams.loopInfo.loopDstStride[1] = static_cast<uint32_t>(k_);
+            ndDmaParams.loopInfo.loopSize[0] = static_cast<uint32_t>(k_);
+            ndDmaParams.loopInfo.loopSize[1] = static_cast<uint32_t>(8);
+            ndDmaParams.loopInfo.loopLpSize[0] = 0;
+            ndDmaParams.loopInfo.loopLpSize[1] = 0;
+            ndDmaParams.loopInfo.loopRpSize[0] = 0;
+            ndDmaParams.loopInfo.loopRpSize[1] = 0;
+            AscendC::DataCopy(aubLocal, aGlobal, ndDmaParams);
         } else {
             uint32_t srcStride = static_cast<uint32_t>((m_ - 1) * sizeof(float));
             AscendC::DataCopyExtParams copyParams{static_cast<uint16_t>(k_), static_cast<uint32_t>(sizeof(float)), srcStride, 0, 0};
@@ -81,9 +91,18 @@ public:
             AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(k_ * sizeof(float)), 0, 0, 0};
             AscendC::DataCopyPad(bubLocal, bGlobal, copyParams, copyPadParams);
         } else {
-            uint32_t srcStride = static_cast<uint32_t>((n_ - 1) * sizeof(float));
-            AscendC::DataCopyExtParams copyParams{static_cast<uint16_t>(k_), static_cast<uint32_t>(sizeof(float)), srcStride, 0, 0};
-            AscendC::DataCopyPad(bubLocal, bGlobal, copyParams, copyPadParams);
+            AscendC::MultiCopyParams<float, 2> ndDmaParams;
+            ndDmaParams.loopInfo.loopSrcStride[0] = 1;
+            ndDmaParams.loopInfo.loopSrcStride[1] = static_cast<uint32_t>(n_);
+            ndDmaParams.loopInfo.loopDstStride[0] = static_cast<uint32_t>(k_);
+            ndDmaParams.loopInfo.loopDstStride[1] = 1;
+            ndDmaParams.loopInfo.loopSize[0] = static_cast<uint32_t>(8);
+            ndDmaParams.loopInfo.loopSize[1] = static_cast<uint32_t>(k_);
+            ndDmaParams.loopInfo.loopLpSize[0] = 0;
+            ndDmaParams.loopInfo.loopLpSize[1] = 0;
+            ndDmaParams.loopInfo.loopRpSize[0] = 0;
+            ndDmaParams.loopInfo.loopRpSize[1] = 0;
+            AscendC::DataCopy(bubLocal, bGlobal, ndDmaParams);
         }
     }
 
@@ -93,19 +112,19 @@ public:
         AscendC::LocalTensor<float> bubLocal = ubLocal_[ubOffsetB];
         AscendC::LocalTensor<float> cubLocal = ubLocal_[ubOffsetC];
         AscendC::LocalTensor<float> outLocal = ubLocal_[ubOffsetOut];
-        int32_t calCount = static_cast<int32_t>(k_);
+        int32_t calCount = static_cast<int32_t>(8 * k_);
         AscendC::Mul(cubLocal, aubLocal, bubLocal, calCount);
         constexpr bool isReuse = true;
-        uint32_t shape[] = {1, static_cast<uint32_t>(k_)};
+        uint32_t shape[] = {8, static_cast<uint32_t>(k_)};
         AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, isReuse>(outLocal, cubLocal, shape, true);
     }
 
-    __aicore__ inline void CopyOut(const AscendC::GlobalTensor<float>& cGlobal, const AscendC::LocalTensor<float>& cubLocal,
+    __aicore__ inline void CopyOut(const AscendC::GlobalTensor<float>& cGlobal, const AscendC::LocalTensor<float>& outubLocal,
                                    const uint64_t tailMain)
     {
-        uint32_t blockLen = static_cast<uint32_t>(tailMain * sizeof(float));
+        uint32_t blockLen = static_cast<uint32_t>(8 * tailMain * sizeof(float));
         AscendC::DataCopyExtParams copyParams{1, blockLen, 0, 0, 0};
-        AscendC::DataCopyPad(cGlobal, cubLocal, copyParams);
+        AscendC::DataCopyPad(cGlobal, outubLocal, copyParams);
     }
 
     __aicore__ inline void operator()(const AscendC::GlobalTensor<float>& cGlobal,
@@ -116,11 +135,13 @@ public:
         // todo : n=1场景 非对齐 PINGPONG
         uint64_t ubOffsetAPing = 0;
         CopyInA(aGlobal, ubLocal_[ubOffsetAPing]);
-        uint64_t ubOffsetBPing = k_ + ubOffsetAPing;
-        uint64_t ubOffsetCPing = k_ + ubOffsetBPing;
-        uint64_t ubOffsetOutPing = k_ + ubOffsetCPing;
+        uint64_t ubOffsetBPing = 8*k_ + ubOffsetAPing;
+        uint64_t ubOffsetCPing = 8*k_ + ubOffsetBPing;
+        uint64_t ubOffsetOutPing = 8*k_ + ubOffsetCPing;
         for (uint64_t i = 0; i < tailMain; ++i) {
             CopyInB(bGlobal[i], ubLocal_[ubOffsetBPing]);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0x0);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0x0);
             AivProcess(ubOffsetAPing, ubOffsetBPing, ubOffsetCPing, ubOffsetOutPing+i);
         }
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0x0);
@@ -132,6 +153,8 @@ private:
     constexpr static uint16_t DIMENSION_M = 0;
     constexpr static uint16_t DIMENSION_N = 1;
     constexpr static uint16_t DIMENSION_K = 2;
+    // constexpr static uint64_t BASE_N = 8;
+    // constexpr static uint64_t BASE_BLOCK = BASE_N * ;
     AscendC::LocalTensor<float> ubLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
 };
 } // namespace Block
