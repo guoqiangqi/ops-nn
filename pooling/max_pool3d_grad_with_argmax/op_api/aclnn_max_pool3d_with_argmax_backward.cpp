@@ -114,10 +114,10 @@ static bool CheckFormat(
         return false;
     }
 
-    if (self->GetViewShape().GetDimNum() != CDHW_DIMS && self->GetViewShape().GetDimNum() != NCDHW_DIMS) {
+    if (gradOutput->GetViewShape().GetDimNum() != CDHW_DIMS && gradOutput->GetViewShape().GetDimNum() != NCDHW_DIMS) {
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "4D or 5D tensor expected for self but got dim num:%zu",
-            self->GetViewShape().GetDimNum());
+            ACLNN_ERR_PARAM_INVALID, "4D or 5D tensor expected for gradOutput but got dim num:%zu",
+            gradOutput->GetViewShape().GetDimNum());
         return false;
     }
 
@@ -128,17 +128,17 @@ static bool CheckFormat(
         return false;
     }
 
-    if (gradOutput->GetViewShape().GetDimNum() != CDHW_DIMS && gradOutput->GetViewShape().GetDimNum() != NCDHW_DIMS) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "4D or 5D tensor expected for gradOutput but got dim num:%zu",
-            gradOutput->GetViewShape().GetDimNum());
-        return false;
-    }
-
     if (indices->GetViewShape().GetDimNum() != CDHW_DIMS && indices->GetViewShape().GetDimNum() != NCDHW_DIMS) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "4D or 5D tensor expected for indices but got dim num:%zu",
             indices->GetViewShape().GetDimNum());
+        return false;
+    }
+
+    if (self->GetViewShape().GetDimNum() != CDHW_DIMS && self->GetViewShape().GetDimNum() != NCDHW_DIMS) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "4D or 5D tensor expected for self but got dim num:%zu",
+            self->GetViewShape().GetDimNum());
         return false;
     }
 
@@ -331,7 +331,7 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackwardGetWorkspaceSize(
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto gradOutputContiguous = l0op::Contiguous(gradOutput, uniqueExecutor.get());
+    auto gradOutputContiguous = l0op::Contiguous(gradOutput, uniqueExecutor.get());git
     CHECK_RET(gradOutputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // If it's 4D, it needs to be expanded to 5D before calling the MaxPool3dGradWithArgMax interface.
