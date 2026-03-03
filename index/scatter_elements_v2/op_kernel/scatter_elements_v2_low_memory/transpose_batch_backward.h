@@ -30,7 +30,7 @@ using namespace AscendC;
 using namespace std;
 
 template <typename T, typename U>
-class TransposeBatchBackward {
+class TransposeBatchBackward : public TransposeBatchBase<T, U> {
 public:
     __aicore__ inline TransposeBatchBackward() {}
 
@@ -41,7 +41,6 @@ public:
         // 分配ub空间
         this->srcUbLocal = this->allUbLocal.template ReinterpretCast<T>(); // 在有需要时原地cast
         this->dstUbLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(T)].template ReinterpretCast<T>();
-        this->gatherIndices = this->allUbLocal[CACHE_CAPACITY * sizeof(T) + CACHE_CAPACITY * sizeof(T)].template ReinterpretCast<uint32_t>();
     }
 
     TRANSPOSE_BATCH_SET_SHAPE()
@@ -123,18 +122,8 @@ private:
     }
 
 private:
-    GlobalTensor<T> srcGm;
-    GlobalTensor<U> dstGm;
-    LocalTensor<uint8_t> allUbLocal;
-    uint32_t batchSize;
-    uint32_t rows;
-    uint32_t cols;
-    uint32_t coreNums;
-    uint32_t* coreId;
-    
     LocalTensor<T> srcUbLocal;
     LocalTensor<T> dstUbLocal;
-    LocalTensor<uint32_t> gatherIndices;
 };
 }
 #endif

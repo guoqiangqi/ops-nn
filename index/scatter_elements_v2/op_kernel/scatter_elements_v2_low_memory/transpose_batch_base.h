@@ -10,13 +10,30 @@
 
 /*!
  * \file transpose_batch_base.h
- * \brief Transpose Batch操作的宏函数定义
+ * \brief Transpose Batch操作的基类和宏函数定义
  */
 
 #ifndef TRANSPOSE_BATCH_BASE_H
 #define TRANSPOSE_BATCH_BASE_H
+#include "common.h"
 
 namespace ScatterElementsV2NS {
+using namespace AscendC;
+using namespace std;
+
+template <typename T, typename U>
+class TransposeBatchBase {
+protected:
+    GlobalTensor<T> srcGm;
+    GlobalTensor<U> dstGm;
+    LocalTensor<uint8_t> allUbLocal;
+    uint32_t batchSize;
+    uint32_t rows;
+    uint32_t cols;
+    uint32_t coreNums;
+    uint32_t* coreId;
+};
+
 
 #define TRANSPOSE_BATCH_SET_SHAPE() \
     __aicore__ inline void SetShape(uint32_t batchSize, uint32_t rows, uint32_t cols) { \
