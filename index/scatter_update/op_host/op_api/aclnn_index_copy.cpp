@@ -269,6 +269,7 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
     dim = dim >= 0 ? dim : dim + selfRef->GetViewShape().GetDimNum();
     selfRefReShape = selfContiguous;
   }
+  CHECK_RET(selfRefReShape != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   const aclTensor* indexReShape = nullptr;
   if (index->GetViewShape().IsScalar()) {
@@ -276,6 +277,7 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
   } else {
     indexReShape = indexContiguous;
   }
+  CHECK_RET(indexReShape != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   const aclTensor* sourceReShape = nullptr;
   if (source->GetViewShape().IsScalar()) {
@@ -283,6 +285,7 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
   } else {
     sourceReShape = sourceContiguous;
   }
+  CHECK_RET(sourceReShape != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   // 当前scatterupdate算子不支持指定dim做copy，需要使用transpose
   const aclTensor* kernelOut = nullptr;
@@ -293,13 +296,16 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
   } else {
     // 先做transpose再调用ScatterUpdate算子
     auto selfTransposed = TransposeBySpecifiedAxis(selfRefReShape, dim, uniqueExecutor.get());
+    CHECK_RET(selfTransposed != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto sourceTransposed = TransposeBySpecifiedAxis(sourceReShape, dim, uniqueExecutor.get());
+    CHECK_RET(sourceTransposed != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto transposedKernelOut =
         l0op::ScatterUpdate(selfTransposed, indexReShape, sourceTransposed, uniqueExecutor.get(), false);
     CHECK_RET(transposedKernelOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     kernelOut = TransposeBySpecifiedAxis(transposedKernelOut, dim, uniqueExecutor.get());
+    CHECK_RET(kernelOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
   }
 
   // 固定写法，将计算结果拷贝到输出outRef上
