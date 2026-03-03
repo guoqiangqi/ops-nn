@@ -858,6 +858,7 @@ aclnnStatus aclnnInplaceScatterGetWorkspaceSize(
 
     L2_DFX_PHASE_1(aclnnInplaceScatter, DFX_IN(selfRef, dim, index, src, reduce), DFX_OUT(selfRef));
     auto out = const_cast<aclTensor*>(selfRef);
+    std::cout << "do inplaceScatterGetWorkspaceSize" << std::endl;
     return ExecScatterGetWorkspaceSize(selfRef, dim, index, src, reduce, out, workspaceSize, executor);
 }
 
