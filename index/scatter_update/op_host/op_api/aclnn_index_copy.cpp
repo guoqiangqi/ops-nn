@@ -229,6 +229,57 @@ static const aclTensor* TransposeBySpecifiedAxis(const aclTensor* self, int64_t 
   return selfTransposed;
 }
 
+static inline aclnnStatus ContiguousParams(aclTensor* selfRef, const aclTensor* index,
+                                           const aclTensor* source, aclOpExecutor* uniqueExecutor,
+                                           const aclTensor* selfContiguous, const aclTensor* indexContiguous, const aclTensor* sourceContiguous) {
+    // 将输入selfRef转换成连续的tensor
+    selfContiguous = l0op::Contiguous(selfRef, uniqueExecutor);
+    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 将输入index转换成连续的tensor
+    indexContiguous = l0op::Contiguous(index, uniqueExecutor);
+    CHECK_RET(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 将输入source转换成连续的tensor
+    sourceContiguous = l0op::Contiguous(source, uniqueExecutor);
+    CHECK_RET(sourceContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    return ACLNN_SUCCESS;
+}
+
+static inline aclnnStatus ReshapeParams(aclTensor* selfRef, int64_t& dim, const aclTensor* index,
+                                        const aclTensor* source, aclOpExecutor* uniqueExecutor, op::Shape rowVector,
+                                        const aclTensor* selfContiguous, const aclTensor* indexContiguous, const aclTensor* sourceContiguous) {
+    // 当前scatterupdate aicpu算子不支持传入0维tensor，需要做reshape处理
+    const aclTensor* selfRefReShape = nullptr;
+    if (selfRef->GetViewShape().IsScalar()) {
+      dim = 0;
+      selfRefReShape = l0op::Reshape(selfContiguous, rowVector, uniqueExecutor);
+    } else {
+      dim = dim >= 0 ? dim : dim + selfRef->GetViewShape().GetDimNum();
+      selfRefReShape = selfContiguous;
+    }
+    CHECK_RET(selfRefReShape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    const aclTensor* indexReShape = nullptr;
+    if (index->GetViewShape().IsScalar()) {
+      indexReShape = l0op::Reshape(indexContiguous, rowVector, uniqueExecutor);
+    } else {
+      indexReShape = indexContiguous;
+    }
+    CHECK_RET(indexReShape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    const aclTensor* sourceReShape = nullptr;
+    if (source->GetViewShape().IsScalar()) {
+      sourceReShape = l0op::Reshape(sourceContiguous, rowVector, uniqueExecutor);
+    } else {
+      sourceReShape = sourceContiguous;
+    }
+    CHECK_RET(sourceReShape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    return ACLNN_SUCCESS;
+}
+
 aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const aclTensor* index,
                                           const aclTensor* source, aclTensor* outRef,
                                           uint64_t* workspaceSize, aclOpExecutor** executor) {
@@ -246,43 +297,16 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
     return ACLNN_SUCCESS;
   }
 
-  // 将输入selfRef转换成连续的tensor
-  auto selfContiguous = l0op::Contiguous(selfRef, uniqueExecutor.get());
-  CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-  // 将输入index转换成连续的tensor
-  auto indexContiguous = l0op::Contiguous(index, uniqueExecutor.get());
-  CHECK_RET(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-  // 将输入source转换成连续的tensor
-  auto sourceContiguous = l0op::Contiguous(source, uniqueExecutor.get());
-  CHECK_RET(sourceContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  const aclTensor* selfContiguous = nullptr;
+  const aclTensor* indexContiguous = nullptr;
+  const aclTensor* sourceContiguous = nullptr;
+  auto contiguousRet = ContiguousParams(selfRef, index, source, uniqueExecutor.get(), selfContiguous, indexContiguous, sourceContiguous);
+  CHECK_RET(contiguousRet == ACLNN_SUCCESS, contiguousRet);
 
   op::Shape rowVector;
   rowVector.AppendDim(-1);
-  // 当前scatterupdate aicpu算子不支持传入0维tensor，需要做reshape处理
-  const aclTensor* selfRefReShape = nullptr;
-  if (selfRef->GetViewShape().IsScalar()) {
-    dim = 0;
-    selfRefReShape = l0op::Reshape(selfContiguous, rowVector, uniqueExecutor.get());
-  } else {
-    dim = dim >= 0 ? dim : dim + selfRef->GetViewShape().GetDimNum();
-    selfRefReShape = selfContiguous;
-  }
-
-  const aclTensor* indexReShape = nullptr;
-  if (index->GetViewShape().IsScalar()) {
-    indexReShape = l0op::Reshape(indexContiguous, rowVector, uniqueExecutor.get());
-  } else {
-    indexReShape = indexContiguous;
-  }
-
-  const aclTensor* sourceReShape = nullptr;
-  if (source->GetViewShape().IsScalar()) {
-    sourceReShape = l0op::Reshape(sourceContiguous, rowVector, uniqueExecutor.get());
-  } else {
-    sourceReShape = sourceContiguous;
-  }
+  auto reshapeRet = ReshapeParams(selfRef, dim, index, source, uniqueExecutor.get(), rowVector, selfContiguous, indexContiguous, sourceContiguous);
+  CHECK_RET(reshapeRet == ACLNN_SUCCESS, reshapeRet);
 
   // 当前scatterupdate算子不支持指定dim做copy，需要使用transpose
   const aclTensor* kernelOut = nullptr;
@@ -293,13 +317,16 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
   } else {
     // 先做transpose再调用ScatterUpdate算子
     auto selfTransposed = TransposeBySpecifiedAxis(selfRefReShape, dim, uniqueExecutor.get());
+    CHECK_RET(selfTransposed != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto sourceTransposed = TransposeBySpecifiedAxis(sourceReShape, dim, uniqueExecutor.get());
+    CHECK_RET(sourceTransposed != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto transposedKernelOut =
         l0op::ScatterUpdate(selfTransposed, indexReShape, sourceTransposed, uniqueExecutor.get(), false);
     CHECK_RET(transposedKernelOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     kernelOut = TransposeBySpecifiedAxis(transposedKernelOut, dim, uniqueExecutor.get());
+    CHECK_RET(kernelOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
   }
 
   // 固定写法，将计算结果拷贝到输出outRef上
