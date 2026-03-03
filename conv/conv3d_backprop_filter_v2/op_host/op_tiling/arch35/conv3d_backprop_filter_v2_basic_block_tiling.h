@@ -197,9 +197,34 @@ protected:
 
     void PrintBasickBlockTilingData();
 
+    void PrintInputsAttrs();
+
     void SetBasicBlockAttrsTiling();
 
     void ShrinkBaseBlock();
+
+private:
+    struct TensorInfo {
+        std::vector<int64_t> shape;
+        ge::Format format;
+        ge::DataType dtype;
+    };
+    void DebugShape(const int64_t index, std::vector<int64_t>& inputShape);
+    TensorInfo GetTensorInfo(int64_t index, bool isInput, int64_t dimCount);
+    std::vector<int64_t> GetAttrVector(int attrIndex, int expectedSize, const char* attrName);
+    template <typename T>
+    std::string DebugString(const std::vector<T>& v) {
+        std::ostringstream oss;
+        oss << "[";
+        if (v.size() > 0) {
+            for (size_t i = 0; i < v.size() - 1; ++i) {
+                oss << v[i] << ", ";
+            }
+            oss << v[v.size() - 1];
+        }
+        oss << "]";
+        return oss.str();
+    }
 
     void ShrinkBlockBaseMN();
 
