@@ -137,6 +137,7 @@ public:
         if ASCEND_IS_AIC {
             return;
         }
+        Init(params);
         // Instantiate mmadOp
         BlockMmadOp blockMmadOp;
         blockMmadOp.Init(problemShape_);
@@ -151,15 +152,16 @@ public:
         BlockSchedulerOp bs(params.problemShape, curBlockIdx, blockNum, params.schParams);
         TupleShape tailShape = bs.GetTailShape(params.schParams);
         // todo:魔鬼数字 ====================================
-        int64_t tailMain = n_ == 1 ? Get<2>(tailShape) : Get<0>(tailShape);
-        int64_t tailCnt = n_ == 1 ? Get<3>(tailShape) : Get<1>(tailShape);
+        int64_t tailMain = 1;
+        // int64_t tailMain = n_ == 1 ? Get<2>(tailShape) : Get<0>(tailShape);
+        // int64_t tailCnt = n_ == 1 ? Get<3>(tailShape) : Get<1>(tailShape);
         // todo:尾快剩余n的处理
         int64_t tileNum = blockNum;
         // for 循环只有1次，每个核进入一次
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
-            int64_t offsetA = m_ == 1 ? 0 : tileIdx * tailMain;
-            int64_t offsetB = n_ == 1 ? 0 : tileIdx * tailMain;
-            int64_t offsetC = tileIdx * tailMain;
+            int64_t offsetA = m_ == 1 ? 0 : tileIdx * tailMain * 8;
+            int64_t offsetB = n_ == 1 ? 0 : tileIdx * tailMain * 8;
+            int64_t offsetC = tileIdx * tailMain * 8;
             blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], tailMain);
         }
     }
