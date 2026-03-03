@@ -3,7 +3,7 @@
 #include <random>
 #include <algorithm>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_modulate_grad.h"
+#include "aclnnop/aclnn_modulate_backward.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
