@@ -137,7 +137,13 @@ function(gen_opgraph_symbol)
         $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
         $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
       )
-      
+      merge_graph_headers(TARGET merge_ops_proto OUT_DIR ${ASCEND_GRAPH_CONF_DST})
+      add_dependencies(${OPGRAPH_NAME} merge_ops_proto)
+      target_sources( 
+        ${OPGRAPH_NAME} 
+        PRIVATE 
+        ${ASCEND_GRAPH_CONF_DST}/ops_proto_nn.cpp 
+      )
       target_link_libraries(
         ${OPGRAPH_NAME}
         PRIVATE $<BUILD_INTERFACE:intf_pub_cxx17>
@@ -255,13 +261,12 @@ function(gen_cust_proto_symbol)
   endif()
   npu_op_library(cust_proto GRAPH)
 
-  set(NEED_LINK_ES OFF)
+  gen_es_nn_lib_ready_cust()
   if(TARGET ${GRAPH_PLUGIN_NAME}_obj)
     unset(GRAPH_SOURCE)
     get_target_property(GRAPH_SOURCE ${GRAPH_PLUGIN_NAME}_obj SOURCES)
     if(GRAPH_SOURCE)
       # 添加obj依赖es
-      gen_es_nn_lib_ready_cust()
       add_dependencies(${GRAPH_PLUGIN_NAME}_obj
         build_es_math
         build_es_nn
@@ -271,7 +276,6 @@ function(gen_cust_proto_symbol)
         es_math
         es_nn
       )
-      set(NEED_LINK_ES ON)
     endif()
   endif()
   
@@ -289,22 +293,20 @@ function(gen_cust_proto_symbol)
     ge_compiler
     )
 
-  if(NEED_LINK_ES)
-    add_dependencies(cust_proto build_es_math build_es_nn)
+  add_dependencies(cust_proto build_es_math build_es_nn)
 
-    target_link_directories(cust_proto
-      PRIVATE
-        ${CMAKE_BINARY_DIR}/es_packages/lib64
-        ${ES_LIB_INSTALL_DIR}
-    )
-    target_link_libraries(cust_proto
-      PRIVATE
-        -Wl,--no-as-needed
-        es_math
-        es_nn
-        -Wl,--as-needed
-    )
-  endif()
+  target_link_directories(cust_proto
+    PRIVATE
+      ${CMAKE_BINARY_DIR}/es_packages/lib64
+      ${ES_LIB_INSTALL_DIR}
+  )
+  target_link_libraries(cust_proto
+    PRIVATE
+      -Wl,--no-as-needed
+      es_math
+      es_nn
+      -Wl,--as-needed
+  )
   file(GLOB_RECURSE proto_headers ${ASCEND_AUTOGEN_PATH}/*_proto.h)
   install(
     FILES ${proto_headers}
