@@ -342,6 +342,8 @@ static aclnnStatus DoMaxPool3D(
     const aclIntArray* dilation = aclCreateIntArray(dilationArr.data(), dilationArr.size());
     bool ceilMode = false;
     std::string dataFormat = "NCDHW";
+    aclTensor outResult;
+    aclTensor indicesResult;
     if (Ops::NN::AclnnUtil::IsRegbase()){
         auto indicesDtype = indices->GetDataType();
         auto [outResult, indicesResult] =
