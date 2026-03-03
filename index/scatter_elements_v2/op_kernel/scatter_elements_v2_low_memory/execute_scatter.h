@@ -155,7 +155,7 @@ public:
             EXECUTE_TRANSPOSE_BATCH_OPERATION(transposeIndicesBatchForward, indicesSrcGm, indicesDstGm, tileBatchSize, this->indicesDim0, this->indicesDim1);
 
             SyncAll();
-            EXECUTE_SCATTER_ELEMENTS_TWO_DIMS(scatterElementsTwoDims, xDstGm, indicesDstGm, updatesDstGm, tileBatchSize)
+            EXECUTE_SCATTER_ELEMENTS_TWO_DIMS(scatterElementsTwoDims, xDstGm, indicesDstGm, updatesDstGm, tileBatchSize);
 
             SyncAll();
             coreId = 0;
