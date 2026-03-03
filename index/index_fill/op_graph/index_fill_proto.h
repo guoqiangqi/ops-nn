@@ -25,7 +25,7 @@ namespace ge {
 * In Atlas A2 Training Series Product/Atlas 800I A2 Inference Product/A200I A2 Box Heterogeneous Component or Atlas A3 Training Series 
 * Product/Atlas A3 Inference Series Product, a tensor of type float16, float32, bfloat16, int64, int32, bool can be supported. \n
 * In Ascend 950 AI Processor, a tensor of type float16, float32, bfloat16, int64, int32, bool, int8, uint8, int16, double can be supported. \n
-* @li indices: A tensor, indices of input tensor to fill in. Must be one of the following types:
+* @li indices: A tensor, which equivalent to a vector or scalar. indices of input tensor to fill in. Must be one of the following types:
 *     int32, int64. \n
 * @li val: The value to fill with. It's a scalar or a one-dimensional tensor with only one element. 
 * In Atlas A2 Training Series Product/Atlas 800I A2 Inference Product/A200I A2 Box Heterogeneous Component or Atlas A3 Training Series 
@@ -44,6 +44,7 @@ namespace ge {
 * @li The input x and output y must have same shape.
 * @li The data type of element in tensor x may be same with the data type of input val, or may be different. If the types diff, 
 * the data type of val must be convertible to the data type of element in tensor x.
+* @li The input indices must be either a 1D tensor (equivalent to vector) or a 0D tensor (equivalent to scalar).
 *
 */
 
