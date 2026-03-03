@@ -20,7 +20,6 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "quant_matmul_reduce_sum_tiling_data.h"
 
-#define __aicore__
 
 #pragma pack()
 

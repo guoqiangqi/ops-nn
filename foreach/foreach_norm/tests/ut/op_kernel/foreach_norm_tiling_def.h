@@ -18,7 +18,6 @@
 
 #include <cstdint>
 
-#define __aicore__
 
 constexpr uint16_t MAX_TENSOR_CONT_NORM = 256;
 constexpr uint16_t MAX_CORE_CONT_NORM = 64;
