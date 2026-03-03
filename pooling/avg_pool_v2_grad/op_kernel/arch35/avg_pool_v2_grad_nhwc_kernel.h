@@ -1133,8 +1133,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                             (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
                             wGradActual, wFullBatchCount, cOutputActual, cOutputAligned);
                         GenRepeatIndicesWithLoop<T3, Trait>(
-                            initialWRegIdx, wFullBatchCount, cOutputActual, wProBatchSize);
-                        GenRepeatIndices<T3, Trait>(initialHRegIdx, hProBatchSize, wFullBatchCount * cOutputActual);
+                            initialWRegIdx, 1, cOutputActual, wProBatchSize);
+                        GenRepeatIndices<T3, Trait>(initialHRegIdx, hProBatchSize, cOutputActual);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                         AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdx, wGradOffset, allMaskT3);
                         AscendC::MicroAPI::Muls(tmplWRegIdx, tmplWRegIdx, strideW, allMaskT3);
