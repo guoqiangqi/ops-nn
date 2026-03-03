@@ -54,7 +54,7 @@ TEST_F(l2_index_copy_test, Ascend950PR_9598_aclnnIndexCopy_base_case_1) {
 
   auto selfTensorDesc =
       TensorDesc(selfShape, selfDtype, selfFormat).Value(vector<int32_t>{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
-  auto indexTensorDesc = TensorDesc(indexShape, indexDtype, indexFormat).Value(vector<int32_t>{0, 4, 2});
+  auto indexTensorDesc = TensorDesc(indexShape, indexDtype, indexFormat).Value(vector<int32_t>{0, 3, 2});
   auto sourceTensorDesc =
       TensorDesc(sourceShape, sourceDtype, sourceFormat).Value(vector<int32_t>{1, 2, 3, 4, 5, 6, 7, 8, 9});
   auto outTensorDesc =
@@ -86,7 +86,7 @@ TEST_F(l2_index_copy_test, aclnnIndexCopy_base_case_2) {
   auto selfTensorDesc =
       TensorDesc(selfShape, selfDtype, selfFormat)
           .Value(vector<float>{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0});
-  auto indexTensorDesc = TensorDesc(indexShape, indexDtype, indexFormat).Value(vector<int32_t>{0, 4, 2});
+  auto indexTensorDesc = TensorDesc(indexShape, indexDtype, indexFormat).Value(vector<int32_t>{0, 3, 2});
   auto sourceTensorDesc = TensorDesc(sourceShape, sourceDtype, sourceFormat)
                               .Value(vector<float>{1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0});
   auto outTensorDesc =
@@ -177,7 +177,7 @@ TEST_F(l2_index_copy_test, Ascend950PR_9598_aclnnIndexCopy_base_case_2) {
   auto selfTensorDesc =
       TensorDesc(selfShape, selfDtype, selfFormat)
           .Value(vector<float>{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0});
-  auto indexTensorDesc = TensorDesc(indexShape, indexDtype, indexFormat).Value(vector<int32_t>{0, 4, 2});
+  auto indexTensorDesc = TensorDesc(indexShape, indexDtype, indexFormat).Value(vector<int32_t>{0, 3, 2});
   auto sourceTensorDesc = TensorDesc(sourceShape, sourceDtype, sourceFormat)
                               .Value(vector<float>{1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0});
   auto outTensorDesc =
