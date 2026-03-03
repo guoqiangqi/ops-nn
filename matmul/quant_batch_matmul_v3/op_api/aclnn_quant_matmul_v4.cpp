@@ -1212,10 +1212,13 @@ static aclTensor* ConvertTensorToInt4(const aclTensor* input, aclOpExecutor* exe
 {
     // 将int32的输入dtype修改为int4, 同时ViewShape和ViewStrides也从int32修改为int4所对应的。
     auto viewShape = input->GetViewShape();
+    auto stroageShape = input->GetStorageShape();
     auto viewShapeDim = viewShape.GetDimNum();
     viewShape[viewShapeDim - 1] = viewShape[viewShapeDim - 1] * INT4_NUMS_IN_INT32;
     auto inputTemp = executor->CreateView(input, viewShape, input->GetViewOffset());
     inputTemp->SetDataType(DataType::DT_INT4);
+    stroageShape[stroageShape.GetDimNum() - 1] = NZ_K0_VALUE_INT4_TRANS;
+    inputTemp->SetStorageShape(stroageShape);
     OP_LOGD("The conversion from int32 to int4 is completed.");
     return inputTemp;
 }
