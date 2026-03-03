@@ -32,8 +32,8 @@ const std::array<std::string, 7> kAllSupportedOpTypes = {"", "16cast32", "add", 
 const std::array<std::string, 5> kSupportedBiasOpTypes = {"", "16cast32", "relu", "add", "mul"};
 const std::array<std::string, 2> kSupportedX3OpTypes = {"add", "mul"};
 
-template<size_t N>
-bool IsInSupportedOpTypes(const char* fusedOpType, const std::array<std::string, N>& types) {
+template<size_t M>
+bool IsInSupportedOpTypes(const char* fusedOpType, const std::array<std::string, M>& types) {
     if (!fusedOpType) {
         return false;
     }
@@ -77,7 +77,7 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
         return ge::GRAPH_FAILED);
     // OpType合法性校验
     OP_CHECK_IF(
-        IsInSupportedOpTypes(fused_op_type, kAllSupportedOpTypes),
+        !IsInSupportedOpTypes(fused_op_type, kAllSupportedOpTypes),
         CUBE_INNER_ERR_REPORT(
             op_name, "fusedOpType must be in the type of ''/16cast32/add/mul/gelu_erf/gelu_tanh/relu"),
         return ge::GRAPH_FAILED);
