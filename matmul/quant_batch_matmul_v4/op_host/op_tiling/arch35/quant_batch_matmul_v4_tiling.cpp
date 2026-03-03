@@ -482,18 +482,19 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeShapeSize(const gert::StorageShape* x1
         OP_TILING_CHECK(inputParams_.kSize != kBSize, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
             "kA[%lu] is not equal kB[%lu]", inputParams_.kSize, kBSize), return false);
     } else if (x2ShapeDimSize == VALID_WEIGHT_NZ_DIM_NUM) {
-        uint32_t n0Idx = inputParams_.transB ? DIM_INDEX_2 : DIM_INDEX_3;
-        uint32_t n1Idx = inputParams_.transB ? DIM_INDEX_1 : DIM_INDEX_0;
-        // (n1, k1, k0, n0) or (k1, n1, n0, k0)
-        uint64_t n1 = x2Shape->GetStorageShape().GetDim(n1Idx);
-        uint64_t n0 = x2Shape->GetStorageShape().GetDim(n0Idx);
-        // 当x2数据类型是float32, 并且最后1维是n0时, 最后一维扩大8倍
-        OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(X2_INDEX));
-        if (context_->GetInputDesc(X2_INDEX)->GetDataType() == ge::DT_FLOAT && !inputParams_.transB) {
-            n0 *= B4_IN_B32_NUMS;
-        }
+        // uint32_t n0Idx = inputParams_.transB ? DIM_INDEX_2 : DIM_INDEX_3;
+        // uint32_t n1Idx = inputParams_.transB ? DIM_INDEX_1 : DIM_INDEX_0;
+        // // (n1, k1, k0, n0) or (k1, n1, n0, k0)
+        // uint64_t n1 = x2Shape->GetStorageShape().GetDim(n1Idx);
+        // uint64_t n0 = x2Shape->GetStorageShape().GetDim(n0Idx);
+        // // 当x2数据类型是float32, 并且最后1维是n0时, 最后一维扩大8倍
+        // OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(X2_INDEX));
+        // if (context_->GetInputDesc(X2_INDEX)->GetDataType() == ge::DT_FLOAT && !inputParams_.transB) {
+        //     n0 *= B4_IN_B32_NUMS;
+        // }
 
-        inputParams_.nSize = n1 * n0;
+        // inputParams_.nSize = n1 * n0;
+        inputParams_.nSize = x2Shape->GetOriginShape().GetDim(inputParams_.transB ? DIM_INDEX_0 : DIM_INDEX_1);
     }
     OP_TILING_CHECK(inputParams_.mSize < MIN_SHAPE_SIZE,
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
@@ -530,8 +531,8 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeBiasShape(const gert::StorageShape* bi
                     return false);
     OP_TILING_CHECK(biasStorageShape.GetDim(DIM_INDEX_0) != VALID_BIAS_SHAPE_SIZE ||
                         static_cast<size_t>(biasStorageShape.GetDim(DIM_INDEX_1)) != inputParams_.nSize,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "bias shape only support [1, n], input is %s",
-                                                    Ops::Base::ToString(biasStorageShape).c_str()),
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "bias shape only support [1, %ld], input is %s",
+                                                    inputParams_.nSize, Ops::Base::ToString(biasStorageShape).c_str()),
                     return false);
     return true;
 }
