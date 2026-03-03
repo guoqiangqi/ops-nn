@@ -63,6 +63,7 @@ struct DeformableConv2dBackwardParams {
   const bool transposed;
   const bool modulated;
   const int64_t groups;
+  const int64_t deformable_groups;
   const aclIntArray *kernelSize;
 };
 
