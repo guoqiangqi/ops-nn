@@ -50,5 +50,63 @@ __aicore__ inline void PIPE_S_MTE2() {
     SetFlag<HardEvent::S_MTE2>(eventIDSToMTE2);
     WaitFlag<HardEvent::S_MTE2>(eventIDSToMTE2);
 }
+
+__aicore__ inline void TransposeFloat(
+        LocalTensor<float>& dstLocal, LocalTensor<float>& srcLocal, const uint64_t& h, const uint64_t& w)
+{
+    uint64_t srcList[HALF_BYTE_ALIGNMENT];
+    uint64_t dstList[HALF_BYTE_ALIGNMENT];
+    uint64_t hAlign = (h + HALF_BYTE_ALIGNMENT - 1) / HALF_BYTE_ALIGNMENT * HALF_BYTE_ALIGNMENT;
+    uint64_t blockNum = BYTE_ALIGNMENT / sizeof(float);
+    uint64_t wAlign = (w + blockNum - 1) / blockNum * blockNum;
+    uint64_t blockPerTransLen = HALF_BYTE_ALIGNMENT / blockNum;
+
+    for (size_t j = 0; j < hAlign / HALF_BYTE_ALIGNMENT; j++) {
+        for (size_t i = 0; i < HALF_BYTE_ALIGNMENT; i++) {
+            srcList[i] = (uint64_t)(srcLocal[j * HALF_BYTE_ALIGNMENT * wAlign + i * wAlign].GetPhyAddr());
+            dstList[i] =
+                (uint64_t)(dstLocal[j * HALF_BYTE_ALIGNMENT + i / blockPerTransLen * hAlign + i % blockPerTransLen * blockNum]
+                                .GetPhyAddr());
+        }
+        TransDataTo5HDParams transDataParams;
+        transDataParams.repeatTimes = wAlign / blockNum;
+        if (transDataParams.repeatTimes == 1) {
+            transDataParams.srcRepStride = 0;
+            transDataParams.dstRepStride = 0;
+        } else {
+            transDataParams.srcRepStride = 1;
+            transDataParams.dstRepStride = hAlign;
+        }
+        TransDataTo5HD<float>(dstList, srcList, transDataParams);
+    }
+}
+
+__aicore__ inline void TransposeHalf(
+        LocalTensor<half>& dstLocal, LocalTensor<half>& srcLocal, const uint64_t& h, const uint64_t& w)
+{
+    uint64_t srcList[HALF_BYTE_ALIGNMENT];
+    uint64_t dstList[HALF_BYTE_ALIGNMENT];
+    uint64_t hAlign = (h + HALF_BYTE_ALIGNMENT - 1) / HALF_BYTE_ALIGNMENT * HALF_BYTE_ALIGNMENT;
+    uint64_t blockNum = BYTE_ALIGNMENT / sizeof(half);
+    uint64_t wAlign = (w + blockNum - 1) / blockNum * blockNum;
+
+    for (size_t j = 0; j < hAlign / HALF_BYTE_ALIGNMENT; j++) {
+        for (size_t i = 0; i < HALF_BYTE_ALIGNMENT; i++) {
+            srcList[i] = (uint64_t)(srcLocal[j * HALF_BYTE_ALIGNMENT * wAlign + i * wAlign].GetPhyAddr());
+            dstList[i] = (uint64_t)(dstLocal[j * HALF_BYTE_ALIGNMENT + i * hAlign].GetPhyAddr());
+        }
+        TransDataTo5HDParams transDataParams;
+        transDataParams.repeatTimes = wAlign / blockNum;
+        if (transDataParams.repeatTimes == 1) {
+            transDataParams.srcRepStride = 0;
+            transDataParams.dstRepStride = 0;
+        } else {
+            transDataParams.srcRepStride = 1;
+            transDataParams.dstRepStride = hAlign;
+        }
+        TransDataTo5HD<half>(dstList, srcList, transDataParams);
+    }
+}
+
 }
 #endif

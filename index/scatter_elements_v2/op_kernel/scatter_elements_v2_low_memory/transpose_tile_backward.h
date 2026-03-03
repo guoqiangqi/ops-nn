@@ -218,68 +218,11 @@ private:
         if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value) {
             LocalTensor<float> dstLocal = this->dstUbLocal.template ReinterpretCast<float>();
             LocalTensor<float> srcLocal = this->srcUbLocal.template ReinterpretCast<float>();
-            this->TransposeFloat(dstLocal, srcLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
+            TransposeFloat(dstLocal, srcLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
         } else if constexpr (std::is_same<T, half>::value) {
             LocalTensor<half> dstLocal = this->dstUbLocal.template ReinterpretCast<half>();
             LocalTensor<half> srcLocal = this->srcUbLocal.template ReinterpretCast<half>();
-            this->TransposeHalf(dstLocal, srcLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
-        }
-    }
-
-    __aicore__ inline void TransposeFloat(
-        LocalTensor<float>& dstLocal, LocalTensor<float>& srcLocal, const uint64_t& h, const uint64_t& w)
-    {
-        uint64_t srcList[HALF_BYTE_ALIGNMENT];
-        uint64_t dstList[HALF_BYTE_ALIGNMENT];
-        uint64_t hAlign = (h + HALF_BYTE_ALIGNMENT - 1) / HALF_BYTE_ALIGNMENT * HALF_BYTE_ALIGNMENT;
-        uint64_t blockNum = BYTE_ALIGNMENT / 4;
-        uint64_t wAlign = (w + blockNum - 1) / blockNum * blockNum;
-        uint64_t blockPerTransLen = HALF_BYTE_ALIGNMENT / blockNum;
-
-        for (size_t j = 0; j < hAlign / HALF_BYTE_ALIGNMENT; j++) {
-            for (size_t i = 0; i < HALF_BYTE_ALIGNMENT; i++) {
-                srcList[i] = (uint64_t)(srcLocal[j * HALF_BYTE_ALIGNMENT * wAlign + i * wAlign].GetPhyAddr());
-                dstList[i] =
-                    (uint64_t)(dstLocal[j * HALF_BYTE_ALIGNMENT + i / blockPerTransLen * hAlign + i % blockPerTransLen * blockNum]
-                                   .GetPhyAddr());
-            }
-            TransDataTo5HDParams transDataParams;
-            transDataParams.repeatTimes = wAlign / blockNum;
-            if (transDataParams.repeatTimes == 1) {
-                transDataParams.srcRepStride = 0;
-                transDataParams.dstRepStride = 0;
-            } else {
-                transDataParams.srcRepStride = 1;
-                transDataParams.dstRepStride = hAlign;
-            }
-            TransDataTo5HD<float>(dstList, srcList, transDataParams);
-        }
-    }
-
-    __aicore__ inline void TransposeHalf(
-        LocalTensor<half>& dstLocal, LocalTensor<half>& srcLocal, const uint64_t& h, const uint64_t& w)
-    {
-        uint64_t srcList[HALF_BYTE_ALIGNMENT];
-        uint64_t dstList[HALF_BYTE_ALIGNMENT];
-        uint64_t hAlign = (h + HALF_BYTE_ALIGNMENT - 1) / HALF_BYTE_ALIGNMENT * HALF_BYTE_ALIGNMENT;
-        uint64_t blockNum = BYTE_ALIGNMENT / 2;
-        uint64_t wAlign = (w + blockNum - 1) / blockNum * blockNum;
-
-        for (size_t j = 0; j < hAlign / HALF_BYTE_ALIGNMENT; j++) {
-            for (size_t i = 0; i < HALF_BYTE_ALIGNMENT; i++) {
-                srcList[i] = (uint64_t)(srcLocal[j * HALF_BYTE_ALIGNMENT * wAlign + i * wAlign].GetPhyAddr());
-                dstList[i] = (uint64_t)(dstLocal[j * HALF_BYTE_ALIGNMENT + i * hAlign].GetPhyAddr());
-            }
-            TransDataTo5HDParams transDataParams;
-            transDataParams.repeatTimes = wAlign / blockNum;
-            if (transDataParams.repeatTimes == 1) {
-                transDataParams.srcRepStride = 0;
-                transDataParams.dstRepStride = 0;
-            } else {
-                transDataParams.srcRepStride = 1;
-                transDataParams.dstRepStride = hAlign;
-            }
-            TransDataTo5HD<half>(dstList, srcList, transDataParams);
+            TransposeHalf(dstLocal, srcLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
         }
     }
 
