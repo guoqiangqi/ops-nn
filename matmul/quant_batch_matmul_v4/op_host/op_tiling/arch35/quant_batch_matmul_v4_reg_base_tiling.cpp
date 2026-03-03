@@ -41,10 +41,10 @@ bool QuantBatchMatmulV4RegBase::IsCapable()
 
 bool QuantBatchMatmulV4RegBase::CustomCheck() const
 {
-    OP_CHECK_IF(inputParams_.kSize % K_ALIGN_SIZE > 0,
-             VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                             "Invalid params, kSize only support aligned to 64, but kSize is %lu.", inputParams_.kSize),
-             return false);
+    OP_CHECK_IF(inputParams_.kSize % GROUP_ALIGN_SIZE > 0,
+              VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
+                                              "Invalid params, kSize only support aligned to 32, but kSize is %lu.", inputParams_.kSize),
+              return false);
 
     OP_CHECK_IF((inputParams_.cDtype != ge::DT_BF16) && (inputParams_.cDtype != ge::DT_FLOAT16),
              VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Invalid params, output only support DT_BF16 or DT_FLOAT16."),
@@ -77,10 +77,10 @@ bool QuantBatchMatmulV4RegBase::CustomCheck() const
                  VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
                                                  "Invalid params, groupSize must be 32 aligned, groupSize: %lu.",
                                                  inputParams_.groupSize), return false);
-        // A8W4 Nz场景要求n为32B对齐
-        OP_CHECK_IF(inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && inputParams_.nSize % N_ALIGN_SIZE > 0,
+        // A8W4 Nz场景要求n为8对齐
+        OP_CHECK_IF(inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && inputParams_.nSize % 8 > 0,
                 VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                                "Invalid params, nSize only support aligned to 64 when weight format is NZ, but nSize is %lu.",
+                                                "Invalid params, nSize only support aligned to 8 when weight format is NZ, but nSize is %lu.",
                                                 inputParams_.nSize), return false);
     } else {
         OP_LOGE(inputParams_.opName,
