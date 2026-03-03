@@ -44,6 +44,7 @@ namespace {
 static constexpr int INDEX_X1_IN_MANDTORY_TUPLE = 0;
 static constexpr int INDEX_X2_IN_MANDTORY_TUPLE = 1;
 static constexpr int INDEX_SCALE_IN_MANDTORY_TUPLE = 2;
+static constexpr int INDEX_PERTOKENSCALE_IN_MANDTORY_TUPLE = 3;
 static constexpr int INDEX_OFFSET_IN_OPTIONAL_TUPLE = 0;
 static constexpr int INDEX_PERTOKEN_IN_OPTIONAL_TUPLE = 1;
 static constexpr int INDEX_BIAS_IN_OPTIONAL_TUPLE = 2;
@@ -90,6 +91,8 @@ static const size_t MX_SCALE_DIM_NUM = 3;
 
 static const std::initializer_list<op::DataType> IN_TYPE_SUPPORT_LIST = {op::DataType::DT_INT4,
                                                                          op::DataType::DT_INT8};
+static const std::initializer_list<op::DataType> INT4_TYPE_SUPPORT_LIST = {op::DataType::DT_INT4,
+                                                                         op::DataType::DT_INT32};
 static const std::initializer_list<op::DataType> OUT_TYPE_SUPPORT_LIST = {op::DataType::DT_INT8,
                                                                           op::DataType::DT_FLOAT16,
                                                                           op::DataType::DT_BF16,
@@ -114,6 +117,16 @@ static inline bool isMxfp8Nz(const aclTensor* x1, const aclTensor* x2, const acl
 {
     return x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN && x2->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN
      && scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
+}
+
+static inline bool isA8W4Msd(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+    const aclTensor* perTokenScale, const aclTensor* yOffset)
+{
+    return x1->GetDataType() == op::DataType::DT_INT8
+        && std::find(INT4_TYPE_SUPPORT_LIST.begin(), INT4_TYPE_SUPPORT_LIST.end(), x2->GetDataType()) != INT4_TYPE_SUPPORT_LIST.end()
+        && scale->GetDataType() == op::DataType::DT_UINT64
+        && perTokenScale->GetDataType() == op::DataType::DT_FLOAT
+        && yOffset->GetDataType() == op::DataType::DT_FLOAT;
 }
 
 static inline bool CheckNotNull(TupleTensor mandatoryTensors, const aclTensor *out) {
@@ -1749,13 +1762,15 @@ bool checkNotSupportParam(
     auto& x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto& x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto& scale = std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
+    auto& pertokenScale = std::get<INDEX_PERTOKENSCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
 
     if (x1Offset != nullptr && x1Offset->GetViewShape().GetShapeSize() != 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Current version do not support x1Offset.");
         return false;
     }
 
-    if (yOffset != nullptr && yOffset->GetViewShape().GetShapeSize() != 0) {
+    if (yOffset != nullptr && yOffset->GetViewShape().GetShapeSize() != 0
+        && !isA8W4Msd(x1, x2, scale, pertokenScale, yOffset)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Current version do not support yOffset.");
         return false;
     }
@@ -1883,7 +1898,7 @@ aclnnStatus aclnnQuantMatmulWeightNzGetWorkspaceSize(const aclTensor *x1, const 
                           groupSize),
                    DFX_OUT(out));
 
-    if (!checkNotSupportParam(std::tie(x1, x2, x2Scale), yScale, x1Offset, yOffset, groupSize)) {
+    if (!checkNotSupportParam(std::tie(x1, x2, x2Scale, x1Scale), yScale, x1Offset, yOffset, groupSize)) {
         return ACLNN_ERR_PARAM_INVALID;
     }
     auto ret = CheckWeightNzParamsDAV3510(x1, x2, out);
