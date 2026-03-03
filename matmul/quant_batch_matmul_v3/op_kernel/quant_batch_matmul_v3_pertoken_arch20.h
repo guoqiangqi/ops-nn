@@ -19,13 +19,13 @@
 #endif
 
 #include "quant_batch_matmul_v3_kernel_tiling_data.h"
-#include "utils/common.h"
-#include "utils/mem.h"
-#include "utils/mma.h"
+#include "../transpose_batch_mat_mul/utils/common.h"
+#include "../transpose_batch_mat_mul/utils/mem.h"
+#include "../transpose_batch_mat_mul/utils/mma.h"
 
-#include "utils/iterator.h"
-#include "utils/utils.h"
-#include "utils/simd.h"
+#include "../transpose_batch_mat_mul/utils/iterator.h"
+#include "../transpose_batch_mat_mul/utils/utils.h"
+#include "../transpose_batch_mat_mul/utils/simd.h"
 
 #define __force_inline__ inline __attribute__((always_inline))  
 
@@ -73,7 +73,7 @@ __aicore__ __force_inline__ uint32_t Min(const uint32_t a, const uint32_t b)
 
 template <
     uint32_t SWIZZL_DIR, bool BiasFlag, CubeFormat FormatA = CubeFormat::NZ,
-    CubeFormat FormatB = CubeFormat::NZ, CubeFormat FormatY = CubeFormat::ND, 
+    CubeFormat FormatB = CubeFormat::NZ, CubeFormat FormatY = CubeFormat::NZ, 
     typename IN_DTYPE = int8_t, typename DESCALE_TYPE = float,
     typename BIAS_TYPE = int32_t, typename OUT_TYPE = half>
 class QuantBatchMatMulPertokenArch20 {
@@ -119,11 +119,6 @@ public:
         l0_b_ping = buf.GetBuffer<BufferType::ASCEND_L0B, IN_DTYPE>(0);
         l0_b_pong = buf.GetBuffer<BufferType::ASCEND_L0B, IN_DTYPE>(L0AB_PINGPONG_BUFFER_LEN_INT8);
 
-        /*
-         * ubSize 分配 前8k用于dequant
-         * 后面196k 用于做Matmul输出以及类型转换
-         * 剩余空间给bias
-         * */
         ub_scale = buf.GetBuffer<BufferType::ASCEND_UB, DESCALE_TYPE>(0);
         ub_c = buf.GetBuffer<BufferType::ASCEND_UB, half>(0 + 8 * 1024);
         ub_a_temp = buf.GetBuffer<BufferType::ASCEND_UB, IN_DTYPE>(8 * 1024 + 64 * 1024);
@@ -233,7 +228,6 @@ public:
             } else {
                 offset_a = batch_m_k_offset + m_idx * m0_ * BLOCK_SIZE_32;
             }
-            // uint64_t offset_a = batch_m_k_offset + m_idx * m0_ * BLOCK_SIZE_32;
             uint64_t offset_b = batch_k_n_offset + n_idx * n0_ * BLOCK_SIZE_32;
             uint64_t offset_pertoken_scalar = m_idx * m0_;
 
@@ -292,8 +286,6 @@ public:
                             b_idx * m_org_up * k_org_up + (k_idx + 1) * k0_ * m_org_up + m_idx * m0_ * BLOCK_SIZE_32;
                     }
 
-                    // offset_a_next =
-                    //     b_idx * m_org_up * k_org_up + (k_idx + 1) * k0_ * m_org_up + m_idx * m0_ * BLOCK_SIZE_32;
                     offset_b_next =
                         b_idx * n_org_up * k_org_up + (k_idx + 1) * k0_ * n_org_up + n_idx * n0_ * BLOCK_SIZE_32;
                     AscendC::LocalTensor<IN_DTYPE> l1_buf_a_next = (1 - l1_ping_pong) ? l1_a_ping : l1_a_pong;
@@ -398,35 +390,6 @@ public:
 
                     AscendC::PipeBarrier<PIPE_M>();
                     SET_FLAG(M, MTE1, l0_event);
-
-                    // if (k_idx == 0 && k_part_idx == 0) {
-                    //     if constexpr (BiasFlag){
-                    //         WAIT_FLAG(MTE2, V, EVENT_ID0);
-                    //         for (uint32_t i = 0; i < n_round / BLOCK_SIZE_16; i++) {
-                    //             for (uint32_t j = 0; j < m_round / BLOCK_SIZE_16; j++) {
-                    //                 AscendC::BroadCastVecToMM(
-                    //                     l0c[i * m_round * BLOCK_SIZE_16 + j * BLOCK_SIZE_16 * BLOCK_SIZE_16],
-                    //                     ub_bias[i * BLOCK_SIZE_16], 1, 1, 0, 0);
-                    //             }
-                    //         }
-
-                    //         SET_FLAG(V, MTE2, EVENT_ID0);
-                    //         SET_FLAG(V, M, EVENT_ID1);
-                    //         WAIT_FLAG(V, M, EVENT_ID1);
-                    //         init_c = 0;
-                    //     } else {
-                    //         init_c = 1;
-                    //     }
-                    //     WAIT_FLAG(V, M, EVENT_ID0);
-                    // }
-                    // AscendC::PipeBarrier<PIPE_M>();
-                    // mmad<ArchType::ASCEND_V200, IN_DTYPE, IN_DTYPE, int32_t, false>(l0c, l0_a, l0_b,
-                    //                                                                 m_mmad_actual, // m
-                    //                                                                 n_actual,      // n
-                    //                                                                 k0_actual,     // k
-                    //                                                                 init_c         // cmatrixInitVal
-                    // );
-                    // SET_FLAG(M, MTE1, l0_event);
                 }
                 l1_ping_pong = 1 - l1_ping_pong;
             }
@@ -608,7 +571,7 @@ public:
     }
 
 public:
-    AsdopsBuffer<ArchType::ASCEND_V200> buf;
+    OnChipBuffer<ArchType::ASCEND_V200> buf;
 
 private:
     AscendC::GlobalTensor<IN_DTYPE> gm_a;

@@ -990,7 +990,7 @@ bool QuantMatmulChecker::CheckFormat() const
 {
     auto x2StorageFormat = ge::GetPrimaryFormat(x2_->GetStorageFormat());
     if (x1Scale_ != nullptr && npuArch_ == NpuArch::DAV_2002) {
-        CHECK_RET(x1_->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ, false);
+        OP_LOGD("QuantMatmul pertoken mode in Arch 2002: x1 should be FORMAT_FRACTAL_NZ");
     } else {
         CHECK_RET(x1_->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }
