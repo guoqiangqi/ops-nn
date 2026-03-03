@@ -83,23 +83,22 @@
 
 1. **编译ops-nn包**
 
-    进入项目根目录，执行如下编译命令：
+   进入项目根目录，执行如下编译命令：
 
-    ```bash
-    # 编译除experimental贡献目录外的所有算子
-    bash build.sh --pkg [--jit] --soc=${soc_version}
-    # 编译experimental贡献目录下的所有算子
-    # bash build.sh --pkg --experimental [--jit] --soc=${soc_version}
-    ```
-    - --jit（可选）：设置后表示不编译算子二进制文件，如需使用aclnn调用算子，该选项无需设置。
-    - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2系列产品使用"ascend910b"（默认），Atlas A3系列产品使用"ascend910_93"，Ascend 950PR/Ascend 950DT产品使用"ascend950"。
-    - --experimental（可选）：表示编译experimental贡献目录下的算子。
+   ```bash
+   # 编译除experimental贡献目录外的所有算子
+   bash build.sh --pkg --soc=${soc_version}
+   # 编译experimental贡献目录下的所有算子
+   # bash build.sh --pkg --experimental --soc=${soc_version}
+   ```
+   - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2系列产品使用"ascend910b"（默认），Atlas A3系列产品使用"ascend910_93"，Ascend 950PR/Ascend 950DT产品使用"ascend950"。
+   - --experimental（可选）：表示编译experimental贡献目录下的算子。
 
-    若提示如下信息，说明编译成功。
+   若提示如下信息，说明编译成功。
 
-    ```bash
-    Self-extractable archive "cann-${soc_name}-ops-nn_${cann_version}_linux-${arch}.run" successfully created.
-    ```
+   ```bash
+   Self-extractable archive "cann-${soc_name}-ops-nn_${cann_version}_linux-${arch}.run" successfully created.
+   ```
 
    \$\{soc\_name\}表示NPU型号名称，即\$\{soc\_version\}删除“ascend”后剩余的内容。编译成功后，run包存放于build_out目录下。
 
