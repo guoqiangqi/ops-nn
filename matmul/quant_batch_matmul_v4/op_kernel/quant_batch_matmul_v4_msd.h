@@ -339,7 +339,7 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
     while (curBlock < curCount) {
         uint32_t mIdx = curBlock / blockDimN_;
         uint32_t nIdx = curBlock % blockDimN_;
-        workSpaceOffset_ = MM_BASE_BLOCK_OFFSET * (coreIdx_ + (cubeCount % tilingData_->parallNum) * tilingData_->coreNum);
+        workSpaceOffset_ = baseM_ * baseN_ * (coreIdx_ + (cubeCount % tilingData_->parallNum) * tilingData_->coreNum);
         MMCompute(mIdx, nIdx, workSpaceOffset_);
 
         if ASCEND_IS_AIV {
