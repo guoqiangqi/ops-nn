@@ -255,7 +255,8 @@ private:
     AscendC::LocalTensor<AccumDtype> ubProd_;
 
     uint32_t numCore_{0};
-    uint32_t numBatch_{0};
+    uint32_t numBatchA_{0};
+    uint32_t numBatchB_{0};
     uint32_t m_{0};
     uint32_t k_{0};
     uint32_t n_{0};
@@ -293,7 +294,8 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
     __gm__ uint8_t* __restrict__ workspace,
     const GemmV3TilingData& tilingData)
 {
-    numBatch_ = tilingData.numBatch;
+    numBatchA_ = tilingData.numBatchA;
+    numBatchB_ = tilingData.numBatchB;
     m_ = tilingData.m;
     k_ = tilingData.k;
     n_ = tilingData.n;
@@ -400,6 +402,8 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
     uint16_t cvPingPongFlag = 0;
     for (uint64_t loopIdx = coreIdx_; loopIdx < coreLoop_; loopIdx += numCore_) {
         uint64_t batchIdx = loopIdx / (tileDim_.m * tileDim_.n);
+        uint64_t batchIdxA = numBatchA_ == 1 ? 0 : batchIdx;
+        uint64_t batchIdxB = numBatchB_ == 1 ? 0 : batchIdx;
         MatCoord tileIdx{0};
         GetBlockIdx(loopIdx, tileIdx);
         uint64_t shuffleK = enShuffleK_ ? (coreIdx_ % tileDim_.k) : 0;
@@ -412,14 +416,14 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
 
         if (loopIdx == coreIdx_) {
             event_t eventTileA = pingPongFlag_ ? EVENT_ID0 : EVENT_ID1;
-            uint64_t offsetA = GetOffsetA(batchIdx, tileIdx.m, tileIdx.k);
+            uint64_t offsetA = GetOffsetA(batchIdxA, tileIdx.m, tileIdx.k);
             LocalTensor l1BufA = pingPongFlag_ ? l1BaseA_ : l1BaseA_[L1_PINGPONG_BUFFER_LEN];
             WaitFlag<HardEvent::MTE1_MTE2>(eventTileA);
             CopyTileA(l1BufA, gmA_[offsetA], mTileActual, mTileRound, kTileActual, kTileRound);
             SetFlag<HardEvent::MTE2_MTE1>(eventTileA);
 
             event_t eventTileB = pingPongFlag_ ? EVENT_ID2 : EVENT_ID3;
-            uint64_t offsetB = GetOffsetB(batchIdx, tileIdx.k, tileIdx.n);
+            uint64_t offsetB = GetOffsetB(batchIdxB, tileIdx.k, tileIdx.n);
             LocalTensor l1BufB = pingPongFlag_ ? l1BaseB_ : l1BaseB_[L1_PINGPONG_BUFFER_LEN];
             WaitFlag<HardEvent::MTE1_MTE2>(eventTileB);
             CopyTileB(l1BufB, gmB_[offsetB], kTileActual, kTileRound, nTileActual, nTileRound);
@@ -435,14 +439,14 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
                 uint64_t kTileRound = RoundUp<CONST_16>(kTileActual);
 
                 event_t eventTileA = (1 - pingPongFlag_) ? EVENT_ID0 : EVENT_ID1;
-                uint64_t offsetA = GetOffsetA(batchIdx, tileIdx.m, shuffleK);
+                uint64_t offsetA = GetOffsetA(batchIdxA, tileIdx.m, shuffleK);
                 LocalTensor l1BufA = (1 - pingPongFlag_) ? l1BaseA_ : l1BaseA_[L1_PINGPONG_BUFFER_LEN];
                 WaitFlag<HardEvent::MTE1_MTE2>(eventTileA);
                 CopyTileA(l1BufA, gmA_[offsetA], mTileActual, mTileRound, kTileActual, kTileRound);
                 SetFlag<HardEvent::MTE2_MTE1>(eventTileA);
 
                 event_t eventTileB = (1 - pingPongFlag_) ? EVENT_ID2 : EVENT_ID3;
-                uint64_t offsetB = GetOffsetB(batchIdx, shuffleK, tileIdx.n);
+                uint64_t offsetB = GetOffsetB(batchIdxB, shuffleK, tileIdx.n);
                 LocalTensor l1BufB = (1 - pingPongFlag_) ? l1BaseB_ : l1BaseB_[L1_PINGPONG_BUFFER_LEN];
                 WaitFlag<HardEvent::MTE1_MTE2>(eventTileB);
                 CopyTileB(l1BufB, gmB_[offsetB], kTileActual, kTileRound, nTileActual, nTileRound);
@@ -451,6 +455,8 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
 
             if (tileIdx.k == tileDim_.k - 1 && loopIdx + numCore_ < coreLoop_) {
                 uint64_t batchIdx = (loopIdx + numCore_) / (tileDim_.m * tileDim_.n);
+                uint64_t batchIdxA = numBatchA_ == 1 ? 0 : batchIdx;
+                uint64_t batchIdxB = numBatchB_ == 1 ? 0 : batchIdx;
                 MatCoord tileIdx{0};
                 GetBlockIdx(loopIdx + numCore_, tileIdx);
                 uint64_t shuffleK = enShuffleK_ ? (coreIdx_ % tileDim_.k) : 0;
@@ -462,14 +468,14 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
                 uint64_t kTileRound = RoundUp<CONST_16>(kTileActual);
 
                 event_t eventTileA = (1 - pingPongFlag_) ? EVENT_ID0 : EVENT_ID1;
-                uint64_t offsetA = GetOffsetA(batchIdx, tileIdx.m, shuffleK);
+                uint64_t offsetA = GetOffsetA(batchIdxA, tileIdx.m, shuffleK);
                 LocalTensor l1BufA = (1 - pingPongFlag_) ? l1BaseA_ : l1BaseA_[L1_PINGPONG_BUFFER_LEN];
                 WaitFlag<HardEvent::MTE1_MTE2>(eventTileA);
                 CopyTileA(l1BufA, gmA_[offsetA], mTileActual, mTileRound, kTileActual, kTileRound);
                 SetFlag<HardEvent::MTE2_MTE1>(eventTileA);
 
                 event_t eventTileB = (1 - pingPongFlag_) ? EVENT_ID2 : EVENT_ID3;
-                uint64_t offsetB = GetOffsetB(batchIdx, shuffleK, tileIdx.n);
+                uint64_t offsetB = GetOffsetB(batchIdxB, shuffleK, tileIdx.n);
                 LocalTensor l1BufB = (1 - pingPongFlag_) ? l1BaseB_ : l1BaseB_[L1_PINGPONG_BUFFER_LEN];
                 WaitFlag<HardEvent::MTE1_MTE2>(eventTileB);
                 CopyTileB(l1BufB, gmB_[offsetB], kTileActual, kTileRound, nTileActual, nTileRound);
