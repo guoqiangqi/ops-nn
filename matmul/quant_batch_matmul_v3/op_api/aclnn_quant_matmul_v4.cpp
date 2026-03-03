@@ -1225,7 +1225,7 @@ static void InputPreProcessA4W4(const aclTensor *&x1, const aclTensor *&x2, bool
         isA4W4 = true;
         x2 = ConvertTensorToInt4(x2, executor);
     }
-    isA4W4 = isA4W4 || x1->GetDataType() == DataType::DT_INT4 || x2->GetDataType() == DataType::DT_INT4;
+    isA4W4 = isA4W4 || (x1->GetDataType() == DataType::DT_INT4 && x2->GetDataType() == DataType::DT_INT4);
 }
 
 static aclnnStatus WeightNZCaseProcess(const aclTensor *&x2, bool &transposeX2, aclOpExecutor *executor) {
