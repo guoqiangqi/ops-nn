@@ -295,8 +295,11 @@ private:
      */
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize) {
         auto dstUbLocalU = this->dstUbLocal.template ReinterpretCast<U>();
-        if constexpr (std::is_same<U, half>::value || std::is_same<U, bfloat16_t>::value ||
-                    std::is_same<U, uint8_t>::value || std::is_same<U, int8_t>::value) {
+        if constexpr (std::is_same<U, half>::value || std::is_same<U, bfloat16_t>::value) {
+            Cast(dstUbLocalU, this->dstUbLocal, RoundMode::CAST_RINT, colSize * BASE_TILE_SIZE);
+            this->PIPE_V_S();
+        }
+        if constexpr (std::is_same<U, uint8_t>::value || std::is_same<U, int8_t>::value) {
             Cast(dstUbLocalU, this->dstUbLocal, RoundMode::CAST_NONE, colSize * BASE_TILE_SIZE);
             this->PIPE_V_S();
         }
