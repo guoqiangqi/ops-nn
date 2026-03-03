@@ -303,8 +303,10 @@ public:
             }
             abL1LoopCnt_++;
         }
+        AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 1);
+        AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 1);
         // C L0C->GM
-        AscendC::Te::Copy(AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<AscendC::Te::CopyL0C2GM, AscendC::Te::FixpipeTraitDefault>>{}, gmC, tensorL0C, AscendC::Te::MakeCoord(0, 0));
+        AscendC::Te::Copy(AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<AscendC::Te::CopyL0C2GM, AscendC::Te::FixpipeTraitDefault>>{}, gmC, tensorL0C);
         if (enableL0cPingPong_) {
             l0cPingPong_++;
         }
