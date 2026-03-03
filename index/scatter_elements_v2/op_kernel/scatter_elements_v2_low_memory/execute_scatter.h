@@ -29,7 +29,7 @@ constexpr uint32_t ALL_UB_SIZE = 16384 * 3 * 4; // 192 kb
 // 宏函数：执行转置操作
 #define EXECUTE_TRANSPOSE_OPERATION(obj, srcGm, dstGm, dim0, dim1, start, size) \
     do { \
-        obj.SetCoreId(coreId); \
+        obj.SetCoreId(&coreId); \
         obj.Init(srcGm, dstGm, this->allUbLocal); \
         obj.SetShape(dim0, dim1, start, size); \
         obj.SetCoreNums(this->coreNums); \
