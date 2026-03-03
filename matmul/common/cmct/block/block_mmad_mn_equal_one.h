@@ -78,6 +78,7 @@ public:
     {
         // 这些地址偏移可以在tiling侧算好
         uint64_t ubOffsetAPing = 0;
+<<<<<<< HEAD
         uint64_t ubOffsetBPing = baseMN_ * baseK_ + ubOffsetAPing;
         uint64_t ubOffsetAPong = baseMN_ * baseK_ + ubOffsetBPing;
         uint64_t ubOffsetBPong = baseMN_ * baseK_ + ubOffsetAPong;
@@ -107,26 +108,27 @@ public:
         if (dataCopyMode_) {
             uint32_t shape[] = {static_cast<uint32_t>(baseK_), static_cast<uint32_t>(baseMN_)};
             AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, isReuse>(
-                ubLocal_[ubOffsetOut], ubLocal_[ubOffsetC], shape, true);
         } else {
             uint32_t shape[] = {static_cast<uint32_t>(baseMN_), static_cast<uint32_t>(baseK_)};
             AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, isReuse>(
                 ubLocal_[ubOffsetOut], ubLocal_[ubOffsetC], shape, true);
-        }
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0x0);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0x0);
-        CopyOut(cGlobal, ubLocal_[ubOffsetOut]);
-        AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(0x0);
-    }
-
+=======
+        CopyInA(aGlobal, ubLocal_[ubOffsetAPing]);
+        uint64_t ubOffsetBPing = 8*k_ + ubOffsetAPing;
+        uint64_t ubOffsetCPing = 8*k_ + ubOffsetBPing;
 private:
     constexpr static uint16_t DIMENSION_M = 0;
     constexpr static uint16_t DIMENSION_N = 1;
     constexpr static uint16_t DIMENSION_K = 2;
+<<<<<<< HEAD
     constexpr static uint16_t DIMENSION_BLOCK_K = 0;
     constexpr static uint16_t DIMENSION_BLOCK_MN = 1;
     constexpr static uint16_t DIMENSION_BASE_K = 2;
     constexpr static uint16_t DIMENSION_BASE_MN = 3;
+=======
+    // constexpr static uint64_t BASE_N = 8;
+    // constexpr static uint64_t BASE_BLOCK = BASE_N * ;
+>>>>>>> 6f9d50aa8 (实现一版不切k 切n=8 shape=[1,64,512])
     AscendC::LocalTensor<float> ubLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
 };
 } // namespace Block
