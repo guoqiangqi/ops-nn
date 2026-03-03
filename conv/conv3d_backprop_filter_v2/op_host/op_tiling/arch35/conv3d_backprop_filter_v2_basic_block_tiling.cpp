@@ -1154,6 +1154,85 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintTilingData()
         << " splitWoSize: " << tiling.splitWo << " isSplitKernelHW: " << tiling.isSplitKernelHW
         << " singleCoreBatch: " << tiling.singleCoreBatch << " singleCoreCin: " << tiling.singleCoreCin;
     OP_LOGI(opName_, "api tiling: %s", ss.str().c_str());
+    PrintInputsAttrs();
+}
+
+template <typename T>
+std::string DebugString(const std::vector<T>& v) {
+    std::ostringstream oss;
+    oss << "[";
+    if (v.size() > 0) {
+        for (size_t i = 0; i < v.size() - 1; ++i) {
+            oss << v[i] << ", ";
+        }
+        oss << v[v.size() - 1];
+    }
+    oss << "]";
+    return oss.str();
+}
+
+void Conv3DDWV2BasicBlockTilingArch35::DebugShape(const int64_t index, std::vector<int64_t>& inputShape){
+    auto InputGeShape = context_->GetInputShape(index)->GetStorageShape();
+    inputShape.reserve(5);
+    for (int i = 0; i < 5; ++i) inputShape.push_back(InputGeShape.GetDim(i));
+}
+
+Conv3DDWV2BasicBlockTilingArch35::TensorInfo Conv3DDWV2BasicBlockTilingArch35::GetTensorInfo(int64_t index, bool isInput, int64_t dimCount) {
+    TensorInfo info;
+    auto tensor = isInput ? context_->GetInputDesc(index) : context_->GetOutputDesc(index);
+    OP_CHECK_IF(tensor == nullptr, OP_LOGE(context_->GetNodeName(), "get tensor desc from context fail."), return info);
+    
+    if (dimCount == 1) {
+        info.shape = {context_->GetInputShape(index)->GetStorageShape().GetDim(0)};
+    } else {
+        DebugShape(index, info.shape);
+    }
+    info.format = tensor->GetOriginFormat();
+    info.dtype = tensor->GetDataType();
+    return info;
+}
+
+std::vector<int64_t> Conv3DDWV2BasicBlockTilingArch35::GetAttrVector(int attrIndex, int expectedSize, const char* attrName) {
+    auto attrs = context_->GetAttrs();
+    const auto attr = attrs->GetAttrPointer<gert::ContinuousVector>(attrIndex);
+    OP_CHECK_IF(attr == nullptr, OP_LOGE(context_->GetNodeName(), "get %s from context fail.", attrName), return {});
+    OP_CHECK_IF(attr->GetSize() != expectedSize, OP_LOGE(context_->GetNodeName(), "%s of context dim len is invalid.", attrName), return {});
+    
+    const auto data = static_cast<const int64_t *>(attr->GetData());
+    return std::vector<int64_t>(data, data + expectedSize);
+}
+
+bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(){
+    const auto op_name = context_->GetNodeName();
+    auto inputInfo = GetTensorInfo(0, true, 5);
+    auto filterSizesInfo = GetTensorInfo(1, true, 1);
+    auto outBackpropInfo = GetTensorInfo(2, true, 5);
+    auto outputInfo = GetTensorInfo(0, false, 5);
+
+    OP_LOGD(op_name, "input shape: %s, format: %s, dtype: %s; filter_sizes shape: %s, format: %s, dtype: %s; out_backprop shape: %s, format: %s, dtype: %s; output shape: %s, format: %s, dtype: %s;", 
+            DebugString(inputInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(inputInfo.format).c_str(), 
+            ge::TypeUtils::DataTypeToSerialString(inputInfo.dtype).c_str(),
+            DebugString(filterSizesInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(filterSizesInfo.format).c_str(), 
+            ge::TypeUtils::DataTypeToSerialString(filterSizesInfo.dtype).c_str(),
+            DebugString(outBackpropInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(outBackpropInfo.format).c_str(), 
+            ge::TypeUtils::DataTypeToSerialString(outBackpropInfo.dtype).c_str(),
+            DebugString(outputInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(outputInfo.format).c_str(), 
+            ge::TypeUtils::DataTypeToSerialString(outputInfo.dtype).c_str()
+            );
+    
+    auto stridesShape = GetAttrVector(0, 5, "strides");
+    auto padsShape = GetAttrVector(1, 6, "pads");
+    auto dilationsShape = GetAttrVector(2, 5, "dilations");
+    
+    auto attrs = context_->GetAttrs();
+    const auto groups = attrs->GetAttrPointer<int64_t>(3);
+    const auto enableHf32 = attrs->GetAttrPointer<bool>(5);
+    OP_CHECK_IF(groups == nullptr, OP_LOGE(op_name, "get groups from context fail."), return false);
+
+    OP_LOGD(op_name, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d.", 
+            DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(), 
+            *groups, *enableHf32);
+    return true;
 }
 
 void Conv3DDWV2BasicBlockTilingArch35::PrintBasickBlockTilingData()
