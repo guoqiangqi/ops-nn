@@ -44,6 +44,7 @@ ge::graphStatus MatMulV3MNEqOneTiling::DoOpTiling()
     uint64_t m = args_.mValue;
     uint64_t n = args_.nValue;
     uint64_t useCoreNum = compileInfo_.aivNum;
+    runInfo_.usedCoreNum = useCoreNum;
     // m=1&&n=1按照n=1处理
     if (n == 1) {
         runInfo_.tailInfo.nTailMain = m / useCoreNum;
