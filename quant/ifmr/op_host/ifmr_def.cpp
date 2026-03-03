@@ -58,11 +58,9 @@ public:
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true);
+            .NeedCheckSupportFlag(false);
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };

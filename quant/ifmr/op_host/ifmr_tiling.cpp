@@ -279,6 +279,8 @@ ge::graphStatus IfmrTiling::IfmrTilingFunc(void)
 
 static ge::graphStatus TilingForIfmr(gert::TilingContext* context)
 {
+    OP_TILING_CHECK(context == nullptr, VECTOR_INNER_ERR_REPORT_TILIING("IFMR", "context should not be nullptr."),
+                return ge::GRAPH_FAILED);
     IfmrTiling tiling(context);
     return tiling.IfmrTilingFunc();
 }

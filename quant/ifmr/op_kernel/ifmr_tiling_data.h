@@ -23,7 +23,7 @@ struct IfmrTilingData {
     float maxPercentile;
     float searchRange[2];
     float searchStep;
-    uint32_t withOffset;
+    bool withOffset;
     uint32_t quantBits;
     uint32_t dataLength;
     uint32_t cumsumLength;
