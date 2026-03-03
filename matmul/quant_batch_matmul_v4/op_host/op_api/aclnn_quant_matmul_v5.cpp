@@ -472,8 +472,8 @@ static inline bool CheckScaleX1Shape(const TupleQuant& quantTensors, int64_t x1M
         }
     } else if (IsMicroScaling(x1Scale, x2Scale)) {
         // 2: x1Scale (m, k / GroupSize / 2, 2)
-        if (x1Scale->GetViewShape().GetDim(0) != x1MDim || x1Scale->GetViewShape().GetDim(1) != (groupDim / 2UL) ||
-            x1Scale->GetViewShape().GetDim(2) != 2UL) {
+        if (x1Scale->GetViewShape().GetDim(0) != x1MDim || x1Scale->GetViewShape().GetDim(1) != (groupDim / 2L) ||
+            x1Scale->GetViewShape().GetDim(2) != 2L) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID, "The x1Scale shape must be [%ld, %ld, 2] for MxA8W4,which are [%ld, %ld, %ld]",
                 x1MDim, (groupDim / 2), x1Scale->GetViewShape().GetDim(0), x1Scale->GetViewShape().GetDim(1),
@@ -508,8 +508,8 @@ static inline bool CheckScaleX2Shape(const TupleQuant& quantTensors, int64_t x2N
         }
     } else if (IsMicroScaling(x1Scale, x2Scale)) {
         // x2Scale: (n, k / groupSize / 2, 2)
-        if (x2Scale->GetViewShape().GetDim(0) != x2NDim || x2Scale->GetViewShape().GetDim(1) != (groupDim / 2UL) ||
-            x2Scale->GetViewShape().GetDim(2) != 2UL) {
+        if (x2Scale->GetViewShape().GetDim(0) != x2NDim || x2Scale->GetViewShape().GetDim(1) != (groupDim / 2L) ||
+            x2Scale->GetViewShape().GetDim(2) != 2L) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID, "The x2scale shape must be [%ld, %ld, 2], which are [%ld, %ld, %ld]", x2NDim,
                 (groupDim / 2), x2Scale->GetViewShape().GetDim(0), x2Scale->GetViewShape().GetDim(1),
