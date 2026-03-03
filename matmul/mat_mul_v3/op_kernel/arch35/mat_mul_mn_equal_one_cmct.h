@@ -19,7 +19,7 @@
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/kernel/kernel_matmul_mn_equal_one.h"
-#include "block_scheduler_aswt.h"
+#include "block_scheduler_one.h"
 
 namespace MatmulV3Advanced {
 using namespace Cmct;
@@ -27,7 +27,7 @@ using namespace Cmct::Gemm;
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT>
 __aicore__ inline void MatMulMNEqualOneActKernel(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR yGM, GM_ADDR workspaceGM,
-    const MatMulV3BasicTilingData& tilingData, int64_t batch = 0)
+    const MatMulV3MNEqOneBasicTilingData& tilingData, int64_t batch = 0)
 {
     // 定义L1和L0的TileShape
     using L1TileShape = AscendC::Shape<_0, _0, _0>;
@@ -44,7 +44,7 @@ __aicore__ inline void MatMulMNEqualOneActKernel(
     using LayoutC = C_LAYOUT;
 
     // 定义scheduler类型 来自block_scheduler_policy.h
-    using BlockScheduler = BuiltInAswtScheduler<>;
+    using BlockScheduler = BuiltInOneScheduler<>;
 
     // 定义MMAD类型
     using BlockMmad = Block::BlockMmadBuilder<
