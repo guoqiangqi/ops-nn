@@ -17,8 +17,8 @@
 #define __SOFTMAX_V3_TILLING_DATA_H__
 
 struct SoftmaxV3TilingData {
-    int64_t totalLength;
-    int64_t tileNum;
+    int64_t tileLength = 0;
+    int64_t rowsPerCore = 0;
     // 扩展其他tilling参数
 };
 #endif

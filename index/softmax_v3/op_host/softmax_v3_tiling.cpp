@@ -1,12 +1,18 @@
-#include "softmax_v3_tiling.h"
 #include "register/op_def_registry.h"
+#include "op_host/tiling_templates_registry.h"
+#include "../op_kernel/softmax_v3_tiling_data.h"
 
 namespace optiling {
 const uint32_t BLOCK_DIM = 32;
 static ge::graphStatus TilingFunc(gert::TilingContext* context)
 {
+    SoftmaxV3TilingData* tiling;
+    tiling = context->GetTilingData<SoftmaxV3TilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(SoftmaxV3TilingData), 0, sizeof(SoftmaxV3TilingData)) != EOK,
+        OP_LOGE(context->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
 
-    SoftmaxV3TilingData tiling;
     const gert::StorageShape* input_shape = context->GetInputShape(0);
 
     // Extract shape dimensions for 2D tensor
@@ -18,19 +24,15 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     // Calculate rows per core
     uint32_t rowsPerCore = nRows / BLOCK_DIM;
 
-    tiling.set_tileLength(nCols);
-    tiling.set_rowsPerCore(rowsPerCore);
+    tiling->tileLength = nCols;
+    tiling->rowsPerCore = rowsPerCore;
 
-    tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
-    context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
-
-    size_t *currentWorkspace = context->GetWorkspaceSizes(1);
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     currentWorkspace[0] = 0;
 
     return ge::GRAPH_SUCCESS;
 }
-}
-
+} // namespace optiling
 
 namespace ge {
 static ge::graphStatus InferShape(gert::InferShapeContext* context)
@@ -40,39 +42,10 @@ static ge::graphStatus InferShape(gert::InferShapeContext* context)
     *y_shape = *x1_shape;
     return GRAPH_SUCCESS;
 }
-static ge::graphStatus InferDataType(gert::InferDataTypeContext *context)
+static ge::graphStatus InferDataType(gert::InferDataTypeContext* context)
 {
-const auto inputDataType = context->GetInputDataType(0);
-context->SetOutputDataType(0, inputDataType);
-return ge::GRAPH_SUCCESS;
+    const auto inputDataType = context->GetInputDataType(0);
+    context->SetOutputDataType(0, inputDataType);
+    return ge::GRAPH_SUCCESS;
 }
-}
-
-
-namespace ops {
-class SoftmaxV3 : public OpDef {
-public:
-    explicit SoftmaxV3(const char* name) : OpDef(name)
-    {
-        this->Input("x")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND});
-        this->Output("y")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND});
-
-        this->SetInferShape(ge::InferShape).SetInferDataType(ge::InferDataType);
-
-        this->AICore()
-            .SetTiling(optiling::TilingFunc);
-        this->AICore().AddConfig("ascend910b");
-
-    }
-};
-
-OP_ADD(SoftmaxV3);
-}
+} // namespace ge
