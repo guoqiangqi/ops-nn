@@ -62,6 +62,8 @@ public:
         result += ", indicesNum: " + std::to_string(indicesNum);
         result += ", coreNum: " + std::to_string(coreNum);
         result += ", usedCoreNum: " + std::to_string(usedCoreNum);
+        result += ", simdUsedCoreNum: " + std::to_string(simdUsedCoreNum);
+        result += ", simtUsedCoreNum: " + std::to_string(simtUsedCoreNum);
         result += ", frontCoreNum: " + std::to_string(frontCoreNum);
         result += ", blockSize: " + std::to_string(blockSize);
         result += ", tailBlockSize: " + std::to_string(tailBlockSize);
