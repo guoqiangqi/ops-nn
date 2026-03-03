@@ -616,12 +616,12 @@ static bool BaseCheck(const aclTensor* data, const aclTensor* indices, const acl
 
 bool SupportNoTranspose(const aclTensor* data, const aclTensor* indices, const aclTensor* updates,
                         int64_t axis, const std::string& reduction) {
-    auto dataShape = data->GetViewShape();
-    int64_t dataDimNum = static_cast<int64_t>(dataShape.GetDimNum());
-    axis = axis >= 0 ? axis : axis + dataDimNum;
     if (!BaseCheck(data, indices, updates, reduction)) {
         return false;
     }
+    auto dataShape = data->GetViewShape();
+    int64_t dataDimNum = static_cast<int64_t>(dataShape.GetDimNum());
+    axis = axis >= 0 ? axis : axis + dataDimNum;
     if (!NoTransposeShapeCheck(data, indices, updates, static_cast<uint64_t>(axis))) {
         return false;
     }
