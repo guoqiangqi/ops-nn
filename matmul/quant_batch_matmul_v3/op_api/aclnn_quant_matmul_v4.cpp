@@ -1756,13 +1756,12 @@ static const aclTensor *SetTensorToNZFormat(const aclTensor *input, op::Shape &s
 }
 
 bool checkNotSupportParam(
-    TupleTensor mandatoryTensors, const aclTensor* yScale, const aclTensor* x1Offset, const aclTensor* yOffset,
-    int64_t groupSize)
+    TupleTensor mandatoryTensors, const aclTensor* pertokenScale, const aclTensor* yScale, const aclTensor* x1Offset,
+    const aclTensor* yOffset, int64_t groupSize)
 {
     auto& x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto& x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto& scale = std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
-    auto& pertokenScale = std::get<INDEX_PERTOKENSCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
 
     if (x1Offset != nullptr && x1Offset->GetViewShape().GetShapeSize() != 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Current version do not support x1Offset.");
@@ -1898,7 +1897,7 @@ aclnnStatus aclnnQuantMatmulWeightNzGetWorkspaceSize(const aclTensor *x1, const 
                           groupSize),
                    DFX_OUT(out));
 
-    if (!checkNotSupportParam(std::tie(x1, x2, x2Scale, x1Scale), yScale, x1Offset, yOffset, groupSize)) {
+    if (!checkNotSupportParam(std::tie(x1, x2, x2Scale), x1Scale, yScale, x1Offset, yOffset, groupSize)) {
         return ACLNN_ERR_PARAM_INVALID;
     }
     auto ret = CheckWeightNzParamsDAV3510(x1, x2, out);
