@@ -17,7 +17,7 @@
 #define DEQUANT_SWIGLU_QUANT_NLAST_H
 
 #include "kernel_tiling/kernel_tiling.h"
-#if ASC_DEVKIT_MAJOR >=9
+#if ASC_DEVKIT_MAJOR >= 9
     #include "basic_api/kernel_vec_intf.h"
 #else
     #include "kernel_operator.h"
