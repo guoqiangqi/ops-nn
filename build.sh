@@ -164,8 +164,8 @@ usage() {
         echo "    --dump_cce             Dump kernel precompiled files (.i) for debugging"
         echo "    --bisheng_flags=ccec_g,oom"
         echo "                           Specify bisheng compiler flags (comma-separated for multiple)"
-        echo "    --kernel_template_input=kerneltemplateinput1"
-        echo "                           Specify kernel template input for kernel precompiled file"
+        echo "    --kernel_template_input="args0=args0;args1=args1;args3=args3""
+        echo "                           Specify kernel template input arguments (semicolon-separated for multiple)"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --pkg --soc=ascend910b --vendor_name=customize -j16 -O3"
@@ -188,8 +188,8 @@ usage() {
         echo "    --bisheng_flags=ccec_g,oom"
         echo "                           Specify bisheng compiler flags (comma-separated for multiple)"
         echo "    --no_force             Don't force dependency installation"
-        echo "    --kernel_template_input=kerneltemplateinput1"
-        echo "                           Specify kernel template input for kernel precompiled file"
+        echo "    --kernel_template_input="args0=args0;args1=args1;args3=args3""
+        echo "                           Specify kernel template input arguments (semicolon-separated for multiple)"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --opkernel --soc=ascend310p --ops=transpose_batch_mat_mul,fatrelu_mul"
@@ -369,7 +369,8 @@ usage() {
   echo "    --oom Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
   echo "    --dump_cce Dump kernel precompiled files (.i) for debugging"
   echo "    --bisheng_flags Specify bisheng compiler config, like: --bisheng_flags=ccec_g,oom, use ',' to separate different compiler flags"
-  echo "    --kernel_template_input Specify compiler config, like : --kernel_template_input="API_LEVEL=1;A_TRANS=0;B_TRANS=0;MODEL=0;FULL_LOAD=0;L0C2OUT_MODEL=0", can only specify a single kernel template input"
+  echo "    --kernel_template_input Specify kernel template input arguments, like: --kernel_template_input="args0=args0;args1=args1;args3=args3""
+  echo "                                                                                                  Use ';' to separate different kernel template args, can only specify a single kernel template input"
   echo "to be continued ..."
 }
 
