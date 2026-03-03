@@ -20,12 +20,6 @@
 namespace ScatterElementsV2NS {
 using namespace AscendC;
 using namespace std;
-constexpr uint64_t X_LOCAL_LENGTH = 40000;
-constexpr uint64_t INDICES_LOCAL_LENGTH = 2048; // index is int32
-constexpr uint64_t UINT_32_MAX = 4294967295;
-constexpr uint64_t UINT_16_MAX = 65535;
-constexpr uint64_t BLOCK_SIZE = 32;
-constexpr uint64_t MTE_UPDATES_MODE = 2; // updates dimvalue超过indices，但仍批量搬运
 
 template <typename T, typename U>
 class CacheXScatterAddBase {

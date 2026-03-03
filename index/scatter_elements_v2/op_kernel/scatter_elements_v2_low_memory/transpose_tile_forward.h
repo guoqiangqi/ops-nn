@@ -28,11 +28,6 @@
 namespace ScatterElementsV2NS {
 using namespace AscendC;
 using namespace std;
-constexpr uint32_t CACHE_CAPACITY = 16384;
-constexpr uint32_t BYTE_ALIGNMENT = 32;
-constexpr uint32_t HALF_BYTE_ALIGNMENT = 16;
-constexpr uint32_t BASE_TILE_SIZE = 128;
-constexpr uint32_t HALF_TILE_SIZE = 64;
 
 template <typename T, typename U>
 class TransposeTileForward {

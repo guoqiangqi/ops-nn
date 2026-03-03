@@ -19,6 +19,17 @@
 #include "kernel_operator.h"
 
 namespace ScatterElementsV2NS {
+constexpr uint32_t CACHE_CAPACITY = 16384;
+constexpr uint32_t BYTE_ALIGNMENT = 32;
+constexpr uint32_t HALF_BYTE_ALIGNMENT = 16;
+constexpr uint32_t BASE_TILE_SIZE = 128;
+constexpr uint32_t HALF_TILE_SIZE = 64;
+
+constexpr uint64_t X_LOCAL_LENGTH = 40000;
+constexpr uint64_t INDICES_LOCAL_LENGTH = 2048; // index is int32
+constexpr uint64_t BLOCK_SIZE = 32;
+constexpr uint64_t MTE_UPDATES_MODE = 2; // updates dimvalue超过indices，但仍批量搬运
+
 using namespace AscendC;
 // cpu等待vector计算单元完成计算
 __aicore__ inline void PIPE_V_S() {
