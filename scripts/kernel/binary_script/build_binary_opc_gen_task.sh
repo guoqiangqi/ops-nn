@@ -112,7 +112,7 @@ main() {
   local enable_oom=$6
   local enable_dump_cce=$7
   local enable_mssanitizer=$8
-  local bisheng_flags=$9
+  local bisheng_flags="${9#*=}"
   local kernel_template_input="${10#*=}"
   local is_need_gen_opc_info=TRUE
   local python_arg=${HI_PYTHON}

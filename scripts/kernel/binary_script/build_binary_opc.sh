@@ -43,11 +43,11 @@ main() {
     }
   fi
 
-  result=$(bash build_binary_opc_gen_task.sh $op_type $soc_version $output_path $task_path $enable_debug $enable_oom $dump_cce $enable_mssanitizer $bisheng_flags kernel_template_input=$kernel_template_input)
+  result=$(bash build_binary_opc_gen_task.sh $op_type $soc_version $output_path $task_path $enable_debug $enable_oom $dump_cce $enable_mssanitizer bisheng_flags=$bisheng_flags kernel_template_input=$kernel_template_input)
   local gen_res=$?
   if [ $gen_res -ne 0 ]; then
     echo -e "[ERROR] [$op_type]build_binary_opc_gen_task failed with ErrorCode[$gen_res]."
-    echo -e "Command executed: build_binary_opc_gen_task.sh $op_type $soc_version $output_path $task_path $enable_debug $enable_oom $dump_cce $enable_mssanitizer $bisheng_flags kernel_template_input=$kernel_template_input"
+    echo -e "Command executed: build_binary_opc_gen_task.sh $op_type $soc_version $output_path $task_path $enable_debug $enable_oom $dump_cce $enable_mssanitizer bisheng_flags=$bisheng_flags kernel_template_input=$kernel_template_input"
     echo -e "Error output: \n $result"
     return
   fi
