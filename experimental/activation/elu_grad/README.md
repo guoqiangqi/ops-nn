@@ -1,31 +1,28 @@
-# SwishGrad
+# EluGrad
 
-##  产品支持情况
+## 产品支持情况
 
-| 产品 | 是否支持 |
-| ---- | :----:|
-|Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件|√|
+
+| 产品                                                               | 是否支持 |
+| ------------------------------------------------------------------ | :------: |
+| Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件 |    √    |
 
 ## 功能说明
 
-- 算子功能：求swish函数梯度。
-
+- 算子功能：求elu函数梯度。
 - 计算公式：
 
 $$
-y = sigmoid(scale*x) + x*sigmoid(scale*x)
-$$
-$$
-sigmoid = sigmoid*(1 - sigmoid)
+y = (min(activations,0) + 1) * grads
 $$
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 980px"><colgroup>
+<table style="undefined;table-layout: fixed; width: 820px"><colgroup>
   <col style="width: 100px">
   <col style="width: 150px">
-  <col style="width: 280px">
-  <col style="width: 330px">
+  <col style="width: 190px">
+  <col style="width: 260px">
   <col style="width: 120px">
   </colgroup>
   <thead>
@@ -38,55 +35,44 @@ $$
     </tr></thead>
   <tbody>
     <tr>
-      <td>grad</td>
+      <td>grads</td>
       <td>输入</td>
-      <td>待进行SwishGrad计算的入参，公式中的grad。</td>
-      <td>fp16、fp32、bf16</td>
-      <td>ND,FRACTAL_NZ,NC1HWC0</td>
-    </tr>  
-    <tr>  
-    <tr>
-      <td>x</td>
-      <td>输入</td>
-      <td>待进行SwishGrad计算的入参，公式中的x。</td>
-      <td>fp16、fp32、bf16</td>
-      <td>ND,FRACTAL_NZ,NC1HWC0</td>
+      <td>对应Elu操作的反向传播梯度</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
     </tr>
     <tr>
-      <td>scale</td>
+      <td>activations</td>
       <td>输入</td>
-      <td>待进行SwishGrad计算的入参，公式中的scale。</td>
-      <td>fp32</td>
-      <td>1</td>
-    </tr>  
+      <td>与"grads"具有相同的类型、格式和形状。对应Elu操作的输出值。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+    </tr>
     <tr>
       <td>y</td>
-      <td>输入</td>
-      <td>待进行SwishGrad计算的入参, 暂时不参与运算。</td>
-      <td>fp16、fp32、bf16</td>
-      <td>ND,FRACTAL_NZ,NC1HWC0</td>
-    </tr>
-    <tr>
-      <td>grad_x</td>
       <td>输出</td>
-      <td>待进行SwishGrad计算的出参，公式中的输出。</td>
-      <td>fp16、fp32、bf16</td>
-      <td>ND,FRACTAL_NZ,NC1HWC0</td>
+      <td>公式中的输出张量</td>
+      <td>同grads</td>
+      <td>ND</td>
     </tr>
   </tbody></table>
+
+
+
+## 调用说明
+
+| 调用方式   | 样例代码           | 说明                                         |
+| ---------------- | --------------------------- | --------------------------------------------------- |
+| 图模式 | [test_geir_elu_backward.cpp](examples/test_geir_elu_backward.cpp)  | 通过[算子IR](op_graph/elu_grad_proto.h)构图方式调用EluGrad算子。         |
+
 
 ## 约束说明
 
 无
 
-## 调用说明
-
-| 调用方式 | 调用样例                                                                   | 说明                                                           |
-|--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_swish_grad.cpp](./examples/test_aclnn_swish_grad.cpp) | 通过[test_aclnn_swish_grad](./docs/aclnnSwishBackward.md)接口方式调用SwishGrad算子。 |
-
 ## 贡献说明
 
-| 贡献者 | 贡献方 | 贡献算子 | 贡献时间 | 贡献内容 |
-| ---- | ---- | ---- | ---- | ---- |
-| ilovescrapy | 个人开发者 | SwishGrad | 2025/12/23 | SwishGrad算子适配开源仓 |
+
+| 贡献者      | 贡献方     | 贡献算子  | 贡献时间   | 贡献内容                |
+| ----------- | ---------- | --------- | ---------- | ----------------------- |
+| ilovescrapy | 个人开发者 | EluGrad | 2025/12/23 | EluGrad算子适配开源仓 |
