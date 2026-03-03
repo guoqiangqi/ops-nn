@@ -46,6 +46,19 @@ constexpr uint32_t ALL_UB_SIZE = 16384 * 3 * 4; // 192 kb
         obj.Process(); \
     } while(0)
 
+// 宏函数：执行scatter操作
+#define EXECUTE_SCATTER_ELEMENTS_TWO_DIMS(obj, xGm, indicesGm, updatesGm, tileBatchSize) \
+    do { \
+        obj.Init(xGm, indicesGm, updatesGm, this->allUbLocal); \
+        obj.SetMode(this->mode); \
+        obj.SetUpdatesIsScalar(this->updatesIsScalar); \
+        obj.SetXInfo(this->xDim1 * tileBatchSize, this->xDim0); \
+        obj.SetIndicesInfo(this->indicesDim1 * tileBatchSize, this->indicesDim0); \
+        obj.SetUpdatesInfo(this->updatesDim1 * tileBatchSize, this->updatesDim0); \
+        obj.SetCoreNums(this->coreNums); \
+        obj.Process(); \
+    } while(0)
+
 template <typename T, typename U>
 class ExecuteScatter {
 public:
@@ -142,14 +155,7 @@ public:
             EXECUTE_TRANSPOSE_BATCH_OPERATION(transposeIndicesBatchForward, indicesSrcGm, indicesDstGm, tileBatchSize, this->indicesDim0, this->indicesDim1);
 
             SyncAll();
-            scatterElementsTwoDims.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
-            scatterElementsTwoDims.SetMode(this->mode);
-            scatterElementsTwoDims.SetUpdatesIsScalar(this->updatesIsScalar);
-            scatterElementsTwoDims.SetXInfo(this->xDim1 * tileBatchSize, this->xDim0);
-            scatterElementsTwoDims.SetIndicesInfo(this->indicesDim1 * tileBatchSize, this->indicesDim0);
-            scatterElementsTwoDims.SetUpdatesInfo(this->updatesDim1 * tileBatchSize, this->updatesDim0);
-            scatterElementsTwoDims.SetCoreNums(this->coreNums);
-            scatterElementsTwoDims.Process();
+            EXECUTE_SCATTER_ELEMENTS_TWO_DIMS(scatterElementsTwoDims, xDstGm, indicesDstGm, updatesDstGm, tileBatchSize)
 
             SyncAll();
             coreId = 0;
