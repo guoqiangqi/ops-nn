@@ -572,8 +572,10 @@ static bool MoeIndicesExpandCheck(const aclTensor* indices, int64_t axis, int64_
 
 static bool BaseCheck(const aclTensor* data, const aclTensor* indices, const aclTensor* updates,
                       const std::string& reduction) {
+    std::cout << "baseCheck111" << std::endl;
     // 非null，非空
     if (data == nullptr || indices == nullptr || updates == nullptr) {
+        std::cout << "baseCheck222" << std::endl;
         OP_LOGD("ScatterElementsV2 No Transpose not support nullptr");
         return false;
     }
