@@ -423,7 +423,7 @@ static bool CheckFirstAxisPerformance(const DimsInfo& dims) {
 }
 
 static bool CheckMiddleAxisPerformance(const DimsInfo& dims) {
-    if (!((dims.dataM * dims.dataN > 32 * 32 || dims.indicesM >= dims.dataM / 10) && dims.dataM < 40000)) {
+    if (!((dims.dataM * dims.dataN > 32 * 32 || dims.indicesM >= dims.dataM) && dims.dataM < 40000)) {
         OP_LOGD("ScatterElementsV2 No Transpose when axis in mid not support data.M * data.N > 32 * 32 || indices.M > data.M / 10 || data.M > 40000.");
         return false;
     }

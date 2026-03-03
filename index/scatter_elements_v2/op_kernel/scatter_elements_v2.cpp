@@ -36,8 +36,9 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
 #else
     if (TILING_KEY_IS(0)) {
         // 显存优化分支
+        GM_ADDR userspace = GetUserWorkspace(workspace);
         ScatterElementsV2NS::ExecuteScatter<DTYPE_VAR, DTYPE_INDICES> op;
-        op.Init(var, indices, updates, &tiling_data, &pipe, workspace);
+        op.Init(var, indices, updates, &tiling_data, &pipe, userspace);
         op.Process();
     } else if (TILING_KEY_IS(1)) {
         KernelScatterElementsV2<DTYPE_VAR, DTYPE_INDICES, 1> op;
