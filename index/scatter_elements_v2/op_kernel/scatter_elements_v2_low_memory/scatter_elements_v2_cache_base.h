@@ -166,5 +166,26 @@ protected:
     uint64_t aggTimes = 0; // coreTasks行，需要聚集多少次
     uint64_t aggLeftTasks = 0; // 剩余的任务行
 };
+
+#define LOAD_CACHE_8(cache, address, offset) \
+    cache[0] = *(address + offset + 0); \
+    cache[1] = *(address + offset + 1); \
+    cache[2] = *(address + offset + 2); \
+    cache[3] = *(address + offset + 3); \
+    cache[4] = *(address + offset + 4); \
+    cache[5] = *(address + offset + 5); \
+    cache[6] = *(address + offset + 6); \
+    cache[7] = *(address + offset + 7);
+
+#define LOAD_CACHE_8_WITH_BASE(cache, address, base, offset) \
+    cache[0] = *(address + base + offset + 0); \
+    cache[1] = *(address + base + offset + 1); \
+    cache[2] = *(address + base + offset + 2); \
+    cache[3] = *(address + base + offset + 3); \
+    cache[4] = *(address + base + offset + 4); \
+    cache[5] = *(address + base + offset + 5); \
+    cache[6] = *(address + base + offset + 6); \
+    cache[7] = *(address + base + offset + 7);
+
 }
 #endif

@@ -89,23 +89,8 @@ private:
         // 处理8的倍数部分（向量化处理）
         for (uint64_t i = 0; i < staticTimes; i++) {
             uint64_t baseOffset = i * 8;
-            indicesCache[0] = *(indicesUbAddress + baseOffset + 0);
-            indicesCache[1] = *(indicesUbAddress + baseOffset + 1);
-            indicesCache[2] = *(indicesUbAddress + baseOffset + 2);
-            indicesCache[3] = *(indicesUbAddress + baseOffset + 3);
-            indicesCache[4] = *(indicesUbAddress + baseOffset + 4);
-            indicesCache[5] = *(indicesUbAddress + baseOffset + 5);
-            indicesCache[6] = *(indicesUbAddress + baseOffset + 6);
-            indicesCache[7] = *(indicesUbAddress + baseOffset + 7);
-
-            updatesCache[0] = *(updatesUbAddress + baseOffset + 0);
-            updatesCache[1] = *(updatesUbAddress + baseOffset + 1);
-            updatesCache[2] = *(updatesUbAddress + baseOffset + 2);
-            updatesCache[3] = *(updatesUbAddress + baseOffset + 3);
-            updatesCache[4] = *(updatesUbAddress + baseOffset + 4);
-            updatesCache[5] = *(updatesUbAddress + baseOffset + 5);
-            updatesCache[6] = *(updatesUbAddress + baseOffset + 6);
-            updatesCache[7] = *(updatesUbAddress + baseOffset + 7);
+            LOAD_CACHE_8(indicesCache, indicesUbAddress, baseOffset)
+            LOAD_CACHE_8(updatesCache, updatesUbAddress, baseOffset)
             
             for (uint64_t k = 0; k < 8; k++) {
                 int32_t indexValue = indicesCache[k];
@@ -173,23 +158,8 @@ private:
             uint64_t staticTimes = this->indicesDim1 / 8;
             for (uint64_t j = 0; j < staticTimes; j++) {
                 uint64_t baseOffset = j * 8;
-                indicesCache[0] = *(indicesUbAddress + indexBase + baseOffset + 0);
-                indicesCache[1] = *(indicesUbAddress + indexBase + baseOffset + 1);
-                indicesCache[2] = *(indicesUbAddress + indexBase + baseOffset + 2);
-                indicesCache[3] = *(indicesUbAddress + indexBase + baseOffset + 3);
-                indicesCache[4] = *(indicesUbAddress + indexBase + baseOffset + 4);
-                indicesCache[5] = *(indicesUbAddress + indexBase + baseOffset + 5);
-                indicesCache[6] = *(indicesUbAddress + indexBase + baseOffset + 6);
-                indicesCache[7] = *(indicesUbAddress + indexBase + baseOffset + 7);
-
-                updatesCache[0] = *(updatesUbAddress + updatesBase + baseOffset + 0);
-                updatesCache[1] = *(updatesUbAddress + updatesBase + baseOffset + 1);
-                updatesCache[2] = *(updatesUbAddress + updatesBase + baseOffset + 2);
-                updatesCache[3] = *(updatesUbAddress + updatesBase + baseOffset + 3);
-                updatesCache[4] = *(updatesUbAddress + updatesBase + baseOffset + 4);
-                updatesCache[5] = *(updatesUbAddress + updatesBase + baseOffset + 5);
-                updatesCache[6] = *(updatesUbAddress + updatesBase + baseOffset + 6);
-                updatesCache[7] = *(updatesUbAddress + updatesBase + baseOffset + 7);
+                LOAD_CACHE_8_WITH_BASE(indicesCache, indicesUbAddress, indexBase, baseOffset)
+                LOAD_CACHE_8_WITH_BASE(updatesCache, updatesUbAddress, updatesBase, baseOffset)
                 for (uint64_t k = 0; k < 8; k++) {
                     int32_t indexValue = indicesCache[k];
                     T value = updatesCache[k];
@@ -274,14 +244,7 @@ private:
         // 处理8的倍数部分（向量化处理）
         for (uint64_t i = 0; i < staticTimes; i++) {
             uint64_t baseOffset = i * 8;
-            indicesCache[0] = *(indicesUbAddress + baseOffset + 0);
-            indicesCache[1] = *(indicesUbAddress + baseOffset + 1);
-            indicesCache[2] = *(indicesUbAddress + baseOffset + 2);
-            indicesCache[3] = *(indicesUbAddress + baseOffset + 3);
-            indicesCache[4] = *(indicesUbAddress + baseOffset + 4);
-            indicesCache[5] = *(indicesUbAddress + baseOffset + 5);
-            indicesCache[6] = *(indicesUbAddress + baseOffset + 6);
-            indicesCache[7] = *(indicesUbAddress + baseOffset + 7);
+            LOAD_CACHE_8(indicesCache, indicesUbAddress, baseOffset)
             
             // 批量设置相同的值
             for (uint64_t k = 0; k < 8; k++) {
@@ -339,14 +302,7 @@ private:
             // 处理8的倍数部分（向量化处理）
             for (uint64_t j = 0; j < staticTimes; j++) {
                 uint64_t baseOffset = j * 8;
-                indicesCache[0] = *(indicesUbAddress + indexBase + baseOffset + 0);
-                indicesCache[1] = *(indicesUbAddress + indexBase + baseOffset + 1);
-                indicesCache[2] = *(indicesUbAddress + indexBase + baseOffset + 2);
-                indicesCache[3] = *(indicesUbAddress + indexBase + baseOffset + 3);
-                indicesCache[4] = *(indicesUbAddress + indexBase + baseOffset + 4);
-                indicesCache[5] = *(indicesUbAddress + indexBase + baseOffset + 5);
-                indicesCache[6] = *(indicesUbAddress + indexBase + baseOffset + 6);
-                indicesCache[7] = *(indicesUbAddress + indexBase + baseOffset + 7);
+                LOAD_CACHE_8_WITH_BASE(indicesCache, indicesUbAddress, indexBase, baseOffset)
                 
                 // 批量设置相同的值
                 for (uint64_t k = 0; k < 8; k++) {

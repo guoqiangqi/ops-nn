@@ -64,9 +64,6 @@ public:
         this->tileCols = tileCols;
     }
 
-    TRANSPOSE_TILE_SET_CORE_NUMS()
-    TRANSPOSE_TILE_SET_CORE_ID()
-
     __aicore__ inline void Process() {
         if (this->tileCols >= this->rows) { // 该块transpose时，列数大于等于行数，按列分核
             this->CoreSplitByColumns();
@@ -75,21 +72,18 @@ public:
         }
     }
 
+    TRANSPOSE_TILE_SET_CORE_NUMS()
+    TRANSPOSE_TILE_SET_CORE_ID()
+
 private:
     TRANSPOSE_TILE_GET_NEXT_CORE()
 
     __aicore__ inline void CoreSplitByColumns() {
         uint64_t usedCores = this->coreNums;
         // 按列分核
-        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
-        uint32_t baseCols = this->tileCols / usedCores;
-        uint32_t extraCols = this->tileCols % usedCores;
-        if (baseCols > 0) {
-            // 重新划分，以让整块列数对齐
-            baseCols = ((baseCols + aliged - 1) / aliged) * aliged; // 防止分核后列太少，用不完的核可以去transpose下一个输入tensor
-            usedCores = this->tileCols / baseCols;
-            extraCols = this->tileCols - usedCores * baseCols;
-        }
+        uint32_t baseCols;
+        uint32_t extraCols;
+        CALC_ALIGNED_BASE_EXTRA(this->tileCols, usedCores, baseCols, extraCols)
 
         for (uint32_t j = 0; j <= usedCores; j++) {
             if (j == usedCores && extraCols == 0) {
@@ -110,15 +104,9 @@ private:
         uint64_t usedCores = this->coreNums;
         
         // 按行分核，以复用this->ProcessTask为主要设计思路
-        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
-        uint32_t baseRows = this->rows / usedCores;
-        uint32_t extraRows = this->rows % usedCores;
-        // 重新划分，以让整块行数对齐
-        if (baseRows > 0) {
-            baseRows = ((baseRows + aliged - 1) / aliged) * aliged;
-            usedCores = this->rows / baseRows;
-            extraRows = this->rows - usedCores * baseRows;
-        }
+        uint32_t baseRows;
+        uint32_t extraRows;
+        CALC_ALIGNED_BASE_EXTRA(this->rows, usedCores, baseRows, extraRows)
         
         for (uint32_t j = 0; j <= usedCores; j++) {
             if (j == usedCores && extraRows == 0) {

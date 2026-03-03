@@ -54,21 +54,6 @@ private:
     TRANSPOSE_BATCH_GET_NEXT_CORE()
     TRANSPOSE_BATCH_PROCESS_TASK()
 
-    __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize) {
-        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
-        uint32_t colSizeAligned = (colSize + aliged - 1) / aliged * aliged;
-        uint32_t dstStride = (BASE_TILE_SIZE - colSizeAligned) / aliged;
-        DataCopyExtParams copyParams{
-            static_cast<uint16_t>(rowSize),
-            static_cast<uint32_t>(colSize * sizeof(T)),
-            static_cast<uint32_t>(this->cols * sizeof(T) - colSize * sizeof(T)), // 源数据上前一块数据的尾，到下一块数据的头的字节数
-            dstStride, // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为32字节
-            0
-        };
-        DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-        DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
-    }
-
     __aicore__ inline void DoTranspose() {
         if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value) {
             LocalTensor<float> dstLocal = this->dstUbLocal.template ReinterpretCast<float>();
@@ -119,6 +104,21 @@ private:
             0
         };
         DataCopyPad(this->dstGm[dstOffset], dstUbLocalU, dstCopyParams);
+    }
+
+    __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize) {
+        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
+        uint32_t colSizeAligned = (colSize + aliged - 1) / aliged * aliged;
+        uint32_t dstStride = (BASE_TILE_SIZE - colSizeAligned) / aliged;
+        DataCopyExtParams copyParams{
+            static_cast<uint16_t>(rowSize),
+            static_cast<uint32_t>(colSize * sizeof(T)),
+            static_cast<uint32_t>(this->cols * sizeof(T) - colSize * sizeof(T)), // 源数据上前一块数据的尾，到下一块数据的头的字节数
+            dstStride, // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为32字节
+            0
+        };
+        DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+        DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
     }
 
 private:

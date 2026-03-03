@@ -36,6 +36,15 @@ namespace ScatterElementsV2NS {
         } \
     }
 
-}
+#define CALC_ALIGNED_BASE_EXTRA(size, usedCores, base, extra) \
+    uint32_t aliged = BYTE_ALIGNMENT / sizeof(T); \
+    base = size / usedCores; \
+    extra = size % usedCores; \
+    if (base > 0) { \
+        base = ((base + aliged - 1) / aliged) * aliged; \
+        usedCores = size / base; \
+        extra = size - usedCores * base; \
+    }
 
+}
 #endif

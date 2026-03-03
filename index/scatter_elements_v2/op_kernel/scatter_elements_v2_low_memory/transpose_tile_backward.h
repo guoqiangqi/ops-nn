@@ -82,15 +82,9 @@ private:
     __aicore__ inline void CoreSplitByColumns() {
         uint64_t usedCores = this->coreNums;
         // 按列分核
-        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
-        uint32_t baseCols = this->cols / usedCores;
-        uint32_t extraCols = this->cols % usedCores;
-        if (baseCols > 0) {
-            // 重新划分，以让整块列数对齐
-            baseCols = ((baseCols + aliged - 1) / aliged) * aliged; // 防止分核后列太少，用不完的核可以去transpose下一个输入tensor
-            usedCores = this->cols / baseCols;
-            extraCols = this->cols - usedCores * baseCols;
-        }
+        uint32_t baseCols;
+        uint32_t extraCols;
+        CALC_ALIGNED_BASE_EXTRA(this->cols, usedCores, baseCols, extraCols)
 
         for (uint32_t j = 0; j <= usedCores; j++) {
             if (j == usedCores && extraCols == 0) {
@@ -110,15 +104,9 @@ private:
     __aicore__ inline void CoreSplitByRows() {
         uint64_t usedCores = this->coreNums;
         
-        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
-        uint32_t baseRows = this->rows / usedCores;
-        uint32_t extraRows = this->rows % usedCores;
-        if (baseRows > 0) {
-            // 重新划分，以让整块行数对齐
-            baseRows = ((baseRows + aliged - 1) / aliged) * aliged;
-            usedCores = this->rows / baseRows;
-            extraRows = this->rows - usedCores * baseRows;
-        }
+        uint32_t baseRows;
+        uint32_t extraRows;
+        CALC_ALIGNED_BASE_EXTRA(this->rows, usedCores, baseRows, extraRows)
         
         for (uint32_t j = 0; j <= usedCores; j++) {
             if (j == usedCores && extraRows == 0) {
