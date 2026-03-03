@@ -151,7 +151,7 @@ const std::tuple<aclTensor*, aclTensor*> DeformableOffsetsGrad(const aclTensor *
                                                               const aclIntArray *pads, const aclIntArray *kernel_size,
                                                               const aclIntArray *dilations, bool modulated,
                                                               int64_t deformable_groups,
-                                                              aclOpExecutor *executor)
+                                                              aclOpExecutor *executor);
                                                               
 // Conv3dBackpropInput
 // 1971 6HD->FZ with Bf16/FP16
