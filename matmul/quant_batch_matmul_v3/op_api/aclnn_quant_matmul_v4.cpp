@@ -568,7 +568,6 @@ static inline int64_t SelectNzK0Value(op::DataType dataType) {
         default:
             return NZ_K0_VALUE_INT8_TRANS;
     }
-    return NZ_K0_VALUE_INT8_TRANS;
 }
 
 static inline bool CheckShapeForWeightNz(const aclTensor *x1, const aclTensor *x2, bool transposeX1, bool transposeX2) {
