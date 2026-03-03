@@ -15,8 +15,7 @@
 
 #ifndef SCATTER_ELEMENTS_CACHE_BASE_H
 #define SCATTER_ELEMENTS_CACHE_BASE_H
-#include "kernel_tiling/kernel_tiling.h"
-#include "kernel_operator.h"
+#include "common.h"
 
 namespace ScatterElementsV2NS {
 using namespace AscendC;
@@ -121,14 +120,14 @@ protected:
         DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
         uint64_t src = startTask * this->xDim1;
         DataCopyPad(this->xLocalTensor, this->xGm[src], copyParams, padParams);
-        this->PIPE_MTE2_S();
+        PIPE_MTE2_S();
     }
 
     __aicore__ inline void CopyOutXRows(uint64_t startTask, uint64_t tasks) {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(tasks * this->xDim1 * sizeof(T)), 0, 0, 0};
         uint64_t dst = startTask * this->xDim1;
         DataCopyPad(this->xGm[dst], this->xLocalTensor, copyParams);
-        this->PIPE_MTE3_S();
+        PIPE_MTE3_S();
     }
 
     __aicore__ inline void CopyInIndices(uint64_t mteStart, uint64_t mteNums) { // 入参单位都是元素
@@ -141,36 +140,6 @@ protected:
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(mteNums * sizeof(T)), 0, 0, 0};
         DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
         DataCopyPad(this->updatesLocalTensor, this->updatesGm[mteStart], copyParams, padParams);
-    }
-
-    __aicore__ inline void PIPE_V_S() {
-        event_t eventIDVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        SetFlag<HardEvent::V_S>(eventIDVToS);
-        WaitFlag<HardEvent::V_S>(eventIDVToS);
-    }
-
-    __aicore__ inline void PIPE_MTE2_S() {
-        event_t eventIDMTE2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-        SetFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
-        WaitFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
-    }
-
-    __aicore__ inline void PIPE_MTE3_S() {
-        event_t eventIDMTE3ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
-        SetFlag<HardEvent::MTE3_S>(eventIDMTE3ToS);
-        WaitFlag<HardEvent::MTE3_S>(eventIDMTE3ToS);
-    }
-
-    __aicore__ inline void PIPE_S_MTE3() {
-        event_t eventIDSToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
-        SetFlag<HardEvent::S_MTE3>(eventIDSToMTE3);
-        WaitFlag<HardEvent::S_MTE3>(eventIDSToMTE3);
-    }
-
-    __aicore__ inline void PIPE_S_MTE2() {
-        event_t eventIDSToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE2));
-        SetFlag<HardEvent::S_MTE2>(eventIDSToMTE2);
-        WaitFlag<HardEvent::S_MTE2>(eventIDSToMTE2);
     }
 
     __aicore__ inline void GetRowsXAggParams() {

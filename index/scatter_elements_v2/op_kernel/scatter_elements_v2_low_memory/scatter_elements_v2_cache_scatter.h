@@ -48,10 +48,10 @@ private:
             } else {
                 this->DoRowsScatterAggIndices(startTask, tasks);
             }
-            this->PIPE_S_MTE3();
+            PIPE_S_MTE3();
             this->CopyOutXRows(startTask, tasks);
         }
-        this->PIPE_MTE3_S();
+        PIPE_MTE3_S();
     }
 
     __aicore__ inline void DoRowsScatterSliceIndices(uint64_t startTask, uint64_t tasks) {
@@ -69,10 +69,10 @@ private:
                 this->CopyInIndices(mteStart, nums);
                 mteStart = (startTask + j) * this->updatesDim1 + i * INDICES_LOCAL_LENGTH;
                 this->CopyInupdates(mteStart, nums);
-                this->PIPE_MTE2_S();
+                PIPE_MTE2_S();
                 // 处理每个索引
                 this->DoRowsScatterSliceOneByOne(nums, j);
-                this->PIPE_S_MTE2();
+                PIPE_S_MTE2();
             }
         }
     }
@@ -141,10 +141,10 @@ private:
             this->CopyInIndices(mteStart, taskNums * this->indicesDim1);
             mteStart = (startTask + i * mteNums) * this->updatesDim1;
             this->CopyInupdatesRows(mteStart, taskNums, rowMteMode);
-            this->PIPE_MTE2_S();
+            PIPE_MTE2_S();
             // 处理搬入的索引行
             this->ScatterRowsInUb(taskNums, rowMteMode, i * mteNums);
-            this->PIPE_S_MTE2();
+            PIPE_S_MTE2();
         }
     }
 
@@ -235,10 +235,10 @@ private:
             } else {
                 this->DoRowsScatterValueAggIndices(startTask, tasks);
             }
-            this->PIPE_S_MTE3();
+            PIPE_S_MTE3();
             this->CopyOutXRows(startTask, tasks);
         }
-        this->PIPE_MTE3_S();
+        PIPE_MTE3_S();
     }
 
     __aicore__ inline void DoRowsScatterValueSliceIndices(uint64_t startTask, uint64_t tasks) {
@@ -254,10 +254,10 @@ private:
             for (uint64_t j = 0; j < tasks; j++) {
                 uint64_t mteStart = (startTask + j) * this->indicesDim1 + i * INDICES_LOCAL_LENGTH;
                 this->CopyInIndices(mteStart, nowNums);
-                this->PIPE_MTE2_S();
+                PIPE_MTE2_S();
                 // 处理每个索引
                 this->DoRowsScatterSliceOneByOne(nowNums, j);
-                this->PIPE_S_MTE2();
+                PIPE_S_MTE2();
             }
         }
     }
@@ -314,10 +314,10 @@ private:
             uint64_t trueNums = (i == mteTimes ? leftNums : mteNums);
             uint64_t mteStart = (startTask + i * mteNums) * this->indicesDim1;
             this->CopyInIndices(mteStart, trueNums * this->indicesDim1);
-            this->PIPE_MTE2_S();
+            PIPE_MTE2_S();
             // 处理搬入的索引行
             this->ScatterRowsInUb(trueNums, rowMteMode, i * mteNums);
-            this->PIPE_S_MTE2();
+            PIPE_S_MTE2();
         }
     }
 

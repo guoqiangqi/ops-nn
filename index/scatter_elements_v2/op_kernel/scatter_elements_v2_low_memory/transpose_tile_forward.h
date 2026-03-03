@@ -23,8 +23,8 @@
 
 #ifndef TRANSPOSE_TILE_FORWARD_H
 #define TRANSPOSE_TILE_FORWARD_H
-#include "kernel_tiling/kernel_tiling.h"
-#include "kernel_operator.h"
+#include "common.h"
+
 namespace ScatterElementsV2NS {
 using namespace AscendC;
 using namespace std;
@@ -79,8 +79,6 @@ public:
     }
 
     __aicore__ inline void Process() {
-        // this->InitGatherIndices();
-        // this->PIPE_V_S();
         if (this->tileCols >= this->rows) { // 该块transpose时，列数大于等于行数，按列分核
             this->CoreSplitByColumns();
         } else {
@@ -181,12 +179,12 @@ private:
                 uint32_t dstOffset = ((startCol + colBlockIdx * BASE_TILE_SIZE) * this->rows + rowBlockIdx * BASE_TILE_SIZE + startRow); // tileStartCol不参与计算
                 // 从全局内存加载当前块到ub
                 this->LoadDataToUb(srcOffset, rowSize, colSize, this->cols);
-                this->PIPE_MTE2_S();
+                PIPE_MTE2_S();
                 this->DoTranspose();
-                this->PIPE_V_S();
+                PIPE_V_S();
                 // 存储当前块到全局内存
                 this->StoreDataToGm(dstOffset, rowSize, colSize);
-                this->PIPE_MTE3_S();
+                PIPE_MTE3_S();
             }
         }
     }
@@ -217,13 +215,13 @@ private:
                 this->srcUbLocal.template ReinterpretCast<T>() : // int64->int32时需要借用this->dstUbLocal的空间
                 this->srcUbLocal.template ReinterpretCast<T>()[CACHE_CAPACITY];
             DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
-            this->PIPE_MTE2_S();
+            PIPE_MTE2_S();
             if constexpr (std::is_same<T, bool>::value) {
                 Cast(this->srcUbLocal, srcUbLocalT.template ReinterpretCast<uint8_t>(), RoundMode::CAST_NONE, CACHE_CAPACITY);
             } else {
                 Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, CACHE_CAPACITY);
             }
-            this->PIPE_V_S();
+            PIPE_V_S();
         }
     }
 
@@ -319,24 +317,6 @@ private:
         DataCopyPad(this->dstGm[dstOffset], this->dstUbLocal[0], dstCopyParams);
     }
 
-    // cpu等待vector计算单元完成计算
-    __aicore__ inline void PIPE_V_S() {
-        event_t eventIDVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        SetFlag<HardEvent::V_S>(eventIDVToS);
-        WaitFlag<HardEvent::V_S>(eventIDVToS);
-    }
-    // cpu等待MTE2搬运单元完成搬运
-    __aicore__ inline void PIPE_MTE2_S() {
-        event_t eventIDMTE2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-        SetFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
-        WaitFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
-    }
-    // cpu等待MTE3搬运单元完成搬运
-    __aicore__ inline void PIPE_MTE3_S() {
-        event_t eventIDMTE3ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
-        SetFlag<HardEvent::MTE3_S>(eventIDMTE3ToS);
-        WaitFlag<HardEvent::MTE3_S>(eventIDMTE3ToS);
-    }
 private:
     GlobalTensor<T> srcGm;
     GlobalTensor<U> dstGm;
