@@ -1014,7 +1014,7 @@ const aclTensor* ExecBmmOpWithBiasV2(
     auto reformatOut = l0op::ReFormat(out, op::Format::FORMAT_ND);
     CHECK_RET(reformatOut != nullptr, nullptr);
 
-    auto contiguousSelf = reformatSelf;
+    std::unique_ptr<aclTensor> contiguousSelf(new aclTensor(*reformatSelf));
     auto contiguousMat2 = reformatMat2;
 
     if (nonContinousMode == NonContiguousMode::AB_NON_CONTINUOUS) {
@@ -1025,7 +1025,7 @@ const aclTensor* ExecBmmOpWithBiasV2(
             op::Strides strides = self->GetViewStrides();
             const size_t size = strides.size();
             std::swap(strides[size - LAST_DIM], strides[size - NUM_TWO]);
-            const_cast<aclTensor*>(contiguousSelf)->SetViewStrides(strides);
+            contiguousSelf->SetViewStrides(strides);
             transposeSelf = true;
         }
     } else {

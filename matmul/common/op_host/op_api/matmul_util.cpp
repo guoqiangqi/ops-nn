@@ -438,7 +438,7 @@ static const bool CheckMatmulV3Support(
            (mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ && mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT);
 }
 
-static const bool CheckSupportInfoFormatNzNzNd(MmOpInfo& mmOpInfo)
+static const bool CheckSupportInfoFormatNzNzNd(const MmOpInfo& mmOpInfo)
 {
     return mmOpInfo.support_info.self_format == ge::FORMAT_FRACTAL_NZ &&
            mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ &&
