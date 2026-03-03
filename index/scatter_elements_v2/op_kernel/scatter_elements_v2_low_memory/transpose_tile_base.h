@@ -46,5 +46,17 @@ namespace ScatterElementsV2NS {
         extra = size - usedCores * base; \
     }
 
+#define INIT_DATA_COPY_PARAMS(copyParams, rowSize, colSize, rowLength) \
+    uint32_t aliged = BYTE_ALIGNMENT / sizeof(T); \
+    uint32_t colSizeAligned = (colSize + aliged - 1) / aliged * aliged; \
+    uint32_t dstStride = (BASE_TILE_SIZE - colSizeAligned) / aliged; \
+    DataCopyExtParams copyParams{ \
+        static_cast<uint16_t>(rowSize), \
+        static_cast<uint32_t>(colSize * sizeof(T)), \
+        static_cast<uint32_t>(rowLength * sizeof(T) - colSize * sizeof(T)), \
+        dstStride, \
+        0 \
+    };
+
 }
 #endif

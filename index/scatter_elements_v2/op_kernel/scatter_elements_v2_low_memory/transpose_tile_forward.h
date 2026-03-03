@@ -169,16 +169,7 @@ private:
      * @param rowLength 输入Tensor一行的元素数，单位为元素，等于this->cols
      */
     __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
-        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
-        uint32_t colSizeAligned = (colSize + aliged - 1) / aliged * aliged;
-        uint32_t dstStride = (BASE_TILE_SIZE - colSizeAligned) / aliged;
-        DataCopyExtParams copyParams{
-            static_cast<uint16_t>(rowSize),
-            static_cast<uint32_t>(colSize * sizeof(T)),
-            static_cast<uint32_t>(rowLength * sizeof(T) - colSize * sizeof(T)), // src上前一块的尾，到下一块的头之间的距离，单位为字节
-            dstStride, // dst上前一块数据的尾，到下一块数据的头的距离，单位为32字节
-            0
-        };
+        INIT_DATA_COPY_PARAMS(copyParams, rowSize, colSize, rowLength)
         DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
         if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value) {
             DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);

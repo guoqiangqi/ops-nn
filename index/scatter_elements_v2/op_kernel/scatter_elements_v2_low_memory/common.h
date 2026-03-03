@@ -79,16 +79,16 @@ __aicore__ inline void TransposeFloat(
                 (uint64_t)(dstLocal[j * HALF_BYTE_ALIGNMENT + i / blockPerTransLen * hAlign + i % blockPerTransLen * blockNum]
                                 .GetPhyAddr());
         }
-        TransDataTo5HDParams transDataParams;
-        transDataParams.repeatTimes = wAlign / blockNum;
-        if (transDataParams.repeatTimes == 1) {
-            transDataParams.srcRepStride = 0;
-            transDataParams.dstRepStride = 0;
+        TransDataTo5HDParams transDataParamsFloat;
+        transDataParamsFloat.repeatTimes = wAlign / blockNum;
+        if (transDataParamsFloat.repeatTimes == 1) {
+            transDataParamsFloat.srcRepStride = 0;
+            transDataParamsFloat.dstRepStride = 0;
         } else {
-            transDataParams.srcRepStride = 1;
-            transDataParams.dstRepStride = hAlign;
+            transDataParamsFloat.srcRepStride = 1;
+            transDataParamsFloat.dstRepStride = hAlign;
         }
-        TransDataTo5HD<float>(dstList, srcList, transDataParams);
+        TransDataTo5HD<float>(dstList, srcList, transDataParamsFloat);
     }
 }
 
@@ -106,16 +106,16 @@ __aicore__ inline void TransposeHalf(
             srcList[i] = (uint64_t)(srcLocal[j * HALF_BYTE_ALIGNMENT * wAlign + i * wAlign].GetPhyAddr());
             dstList[i] = (uint64_t)(dstLocal[j * HALF_BYTE_ALIGNMENT + i * hAlign].GetPhyAddr());
         }
-        TransDataTo5HDParams transDataParams;
-        transDataParams.repeatTimes = wAlign / blockNum;
-        if (transDataParams.repeatTimes == 1) {
-            transDataParams.srcRepStride = 0;
-            transDataParams.dstRepStride = 0;
+        TransDataTo5HDParams transDataParamsHalf;
+        transDataParamsHalf.repeatTimes = wAlign / blockNum;
+        if (transDataParamsHalf.repeatTimes == 1) {
+            transDataParamsHalf.srcRepStride = 0;
+            transDataParamsHalf.dstRepStride = 0;
         } else {
-            transDataParams.srcRepStride = 1;
-            transDataParams.dstRepStride = hAlign;
+            transDataParamsHalf.srcRepStride = 1;
+            transDataParamsHalf.dstRepStride = hAlign;
         }
-        TransDataTo5HD<half>(dstList, srcList, transDataParams);
+        TransDataTo5HD<half>(dstList, srcList, transDataParamsHalf);
     }
 }
 
