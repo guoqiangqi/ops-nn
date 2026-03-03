@@ -46,7 +46,7 @@
         {
           "name": "reduction",
           "dtype": "string",
-          "value": "mean"
+          "value": "ALL"
         }
       ]
     },
@@ -95,7 +95,7 @@
         {
           "name": "reduction",
           "dtype": "string",
-          "value": "none"
+          "value": "ALL"
         }
       ]
     },
@@ -144,7 +144,7 @@
         {
           "name": "reduction",
           "dtype": "string",
-          "value": "mean"
+          "value": "ALL"
         }
       ]
     }
