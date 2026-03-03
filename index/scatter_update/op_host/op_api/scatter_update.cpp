@@ -18,6 +18,7 @@
 #include "opdev/aicpu/aicpu_task.h"
 #include "op_api/aclnn_util.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include <iostream>
 
 using namespace op;
 namespace l0op {
@@ -38,12 +39,16 @@ static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST_950 =
   op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E8M0, op::DataType::DT_FLOAT8_E4M3FN};
 
 static bool IsAiCoreSupport(const aclTensor* self) {
+  //std::cout<< "testxdxdscaterisai" << std::endl;
   if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
       GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) {
+        //std::cout<< "testxdxdscaterisai1" << std::endl;
     return CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_910B);
   } else if (Ops::NN::AclnnUtil::IsRegbase()) {
+    //std::cout<< "testxdxdscaterisai2" << std::endl;
     return CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_950);
   } else {
+    //std::cout<< "testxdxdscaterisai3" << std::endl;
     return CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST);
   }
 }
@@ -51,32 +56,44 @@ static bool IsAiCoreSupport(const aclTensor* self) {
 // AiCore的执行逻辑
 inline void ScatterUpdateAiCore(const aclTensor* self, const aclTensor* indices, const aclTensor* updates,
                                 bool useLocking, aclOpExecutor* executor) {
+  //std::cout<< "testxdxdscater11" << std::endl;
   L0_DFX(ScatterUpdateAiCore, self, indices, updates, useLocking);
+  //std::cout<< "testxdxdscater12" << std::endl;
   auto retAicore =
     ADD_TO_LAUNCHER_LIST_AICORE(ScatterUpdate, OP_INPUT(self, indices, updates), OP_OUTPUT(self), OP_ATTR(useLocking));
+    //std::cout<< "testxdxdscater13" << std::endl;
   OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(retAicore != ACLNN_SUCCESS, return,
                                        "ScatterUpdate add to aicore launch list failed.");
+  //std::cout<< "testxdxdscater14" << std::endl;
 }
 
 // AiCPU的执行逻辑
 inline const aclTensor* ScatterUpdateAiCPU(const aclTensor* self, const aclTensor* indices, const aclTensor* updates,
                                      bool useLocking, aclOpExecutor* executor) {
+  //std::cout<< "testxdxdscater21" << std::endl;
   L0_DFX(ScatterUpdateAiCPU, self, indices, updates, useLocking);
 
+  //std::cout<< "testxdxdscater22" << std::endl;
   static internal::AicpuTaskSpace space("ScatterUpdate", ge::DEPEND_IN_SHAPE, true);
+  //std::cout<< "testxdxdscater23" << std::endl;
   space.SetRef(0);
   auto ret = ADD_TO_LAUNCHER_LIST_AICPU(ScatterUpdate, OP_ATTR_NAMES({ "Tindices", "T", "use_locking" }),
                                         OP_INPUT(self, indices, updates), OP_OUTPUT(self),
                                         OP_ATTR(indices->GetDataType(), updates->GetDataType(), useLocking));
+  //std::cout<< "testxdxdscater24" << std::endl;
   CHECK_RET(ret == ACLNN_SUCCESS, nullptr);
+  //std::cout<< "testxdxdscater25" << std::endl;
   return self;
 }
 
 const aclTensor* ScatterUpdate(const aclTensor* self, const aclTensor* indices, const aclTensor* updates,
                                aclOpExecutor* executor, bool useLocking) {
+  //std::cout<< "testxdxdscater" << std::endl;                         
   if (IsAiCoreSupport(self)) {
+    //std::cout<< "testxdxdscaterif" << std::endl;
     ScatterUpdateAiCore(self, indices, updates, useLocking, executor);
   } else {
+    //std::cout<< "testxdxdscaterelse" << std::endl;
     return ScatterUpdateAiCPU(self, indices, updates, useLocking, executor);
   }
   return self;
