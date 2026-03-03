@@ -24,10 +24,10 @@ namespace optiling {
 
 bool IsSocVersionArch20Pertoken(gert::TilingContext* context);
 
-class QuantBatchMatmulPertolenArch20 {
+class QuantBatchMatmulPertokenArch20 {
 public:
-    explicit QuantBatchMatmulPertolenArch20(gert::TilingContext* context) : context_(context){}
-    ~QuantBatchMatmulPertolenArch20() = default;
+    explicit QuantBatchMatmulPertokenArch20(gert::TilingContext* context) : context_(context){}
+    ~QuantBatchMatmulPertokenArch20() = default;
     ge::graphStatus DoTiling();
     ge::graphStatus PostTiling();
     QuantMatmulPertokenTilingDataArch20 qbmmTilingDataArch20_{};

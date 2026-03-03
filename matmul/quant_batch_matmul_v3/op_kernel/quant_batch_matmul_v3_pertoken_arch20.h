@@ -32,17 +32,7 @@ namespace PpMatMulNS {
 constexpr uint32_t L0AB_PINGPONG_BUFFER_LEN_INT8 = 32768;
 constexpr uint32_t BLOCK_SIZE_16 = 16;
 constexpr uint32_t BLOCK_SIZE_32 = 32;
-constexpr uint32_t CUBE_MATRIX_SIZE_256 = 256;
-constexpr uint32_t CUBE_MATRIX_SIZE_512 = 16 * 32;
 constexpr uint32_t L1_PINGPONG_BUFFER_LEN_INT8 = 131072;
-constexpr uint32_t L1_DESCALE_BUFFER_LEN = 40960;
-constexpr uint32_t L1_BIAS_BUFFER_LEN = 20480;
-constexpr uint32_t CONST_1 = 1;
-constexpr uint32_t CONST_4 = 4;
-constexpr uint32_t CONST_32 = 32;
-constexpr uint32_t CONST_64 = 64;
-constexpr uint32_t CONST_128 = 128;
-constexpr uint32_t CONST_256 = 256;
 constexpr uint32_t MAX_NUMEL_INST_B32 = 255 * 64;
 constexpr uint32_t UB_SCALE_BLOCK_SIZE = 8;
 
