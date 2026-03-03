@@ -1,12 +1,11 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
- * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
- * the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #ifndef __QUANT_BATCH_MATMUL_V3_PERTOKEN_ARCH30_H__
@@ -158,6 +157,24 @@ public:
             n_idx = tile_block_idx * swizzl_cnt_ + in_tile_block_idx % n_col;
         }
     }
+
+    __aicore__ __force_inline__ mmad(
+        AscendC::LocalTensor<int32_t> l0cTensor, AscendC::LocalTensor<IN_DTYPE> l0aTensor,
+        AscendC::LocalTensor<IN_DTYPE> l0bTensor, uint32_t mTileActual, uint32_t nTileActual, uint32_t kPartActual,
+        bool initC, uint8_t unitFlag = 0)
+    {
+        AscendC::Mmad(
+            l0cTensor, // C
+            l0aTensor, // A
+            l0bTensor, // B
+            AscendC::MmadParams(
+                mTileActual, // m
+                nTileActual, // n
+                kPartActual, // k
+                unitFlag,    // unitFlag
+                false,       // cmatrixSource
+                initC));     // cmatrixInitVal
+    };
 
     __aicore__ __force_inline__ void Process()
     {
@@ -328,44 +345,13 @@ public:
                             SET_FLAG(V, MTE2, EVENT_ID0);
                             SET_FLAG(V, M, EVENT_ID1);
                             WAIT_FLAG(V, M, EVENT_ID1);
-                            AscendC::Mmad(
-                                l0c,  // C
-                                l0_a, // A
-                                l0_b, // B
-                                AscendC::MmadParams(
-                                    m_mmad_actual, // m
-                                    n_actual,      // n
-                                    k0_actual,     // k
-                                    0,             // unitFlag
-                                    false,         // cmatrixSource
-                                    false));       // cmatrixInitVal
-
+                            mmad(l0c, l0_a, l0_b, m_mmad_actual, n_actual, k0_actual, false);
                         } else {
-                            AscendC::Mmad(
-                                l0c,  // C
-                                l0_a, // A
-                                l0_b, // B
-                                AscendC::MmadParams(
-                                    m_mmad_actual, // m
-                                    n_actual,      // n
-                                    k0_actual,     // k
-                                    0,             // unitFlag
-                                    false,         // cmatrixSource
-                                    init_c));      // cmatrixInitVal
+                            mmad(l0c, l0_a, l0_b, m_mmad_actual, n_actual, k0_actual, init_c);
                         }
                         WAIT_FLAG(V, M, EVENT_ID0);
                     } else {
-                        AscendC::Mmad(
-                            l0c,  // C
-                            l0_a, // A
-                            l0_b, // B
-                            AscendC::MmadParams(
-                                m_mmad_actual, // m
-                                n_actual,      // n
-                                k0_actual,     // k
-                                0,             // unitFlag
-                                false,         // cmatrixSource
-                                init_c));      // cmatrixInitVal
+                        mmad(l0c, l0_a, l0_b, m_mmad_actual, n_actual, k0_actual, init_c);
                     }
 
                     AscendC::PipeBarrier<PIPE_M>();
