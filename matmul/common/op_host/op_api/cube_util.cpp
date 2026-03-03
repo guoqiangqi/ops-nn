@@ -118,6 +118,21 @@ bool CheckCubeMathTypeForMm(const op::DataType cubeTensorDtype, int8_t cubeMathT
     }
 }
 
+bool CheckCubeMathTypeForAddMm(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias,
+    const aclTensor* out, int8_t cubeMathType)
+{   
+    if (cubeMathType != USE_FP32_ADDMM) {
+        return true;
+    }
+    // 平台校验
+    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_2201) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "current platform not support cubeMathType = 5: USE_FP32_ADDMM.");
+        return false;
+    }
+}
+
 // 根据promote type + cubemathtype的组合算出最终算子应用的dtype
 DataType CalcPromoteTypeCubemathtype(const DataType cubeTensorPromoteType, int8_t cubeMathType) {
     bool cubeSupportFp32Flag = IsCubeSupportFp32();

@@ -55,6 +55,8 @@ private:
     pp_matmul::MatMulInfo& params_;
     pp_matmul::HardwareInfo& hwInfo_;
     pp_matmul::PpMatmulDefaultTilingData& tilingData_;
+    uint32_t numBatchA_{0};
+    uint32_t numBatchB_{0};
     float alpha_{0.0f};
     float beta_{0.0f};
 };

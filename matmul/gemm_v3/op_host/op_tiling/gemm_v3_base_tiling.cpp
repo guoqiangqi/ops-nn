@@ -47,10 +47,14 @@ static ge::graphStatus GetInputDims(const gert::Shape& shapeA, const gert::Shape
         return ge::GRAPH_FAILED;
     }
 
-    if (shapeA.GetDimNum() == MIN_NUM_DIM) {
+    if (shapeA.GetDimNum() == MIN_NUM_DIM && shapeB.GetDimNum() == MIN_NUM_DIM) {
+        numBatchA_ = 1ULL;
+        numBatchB_ = 1ULL;
         params.batchSize = 1ULL;
     } else {
-        params.batchSize = shapeA.GetDim(0);
+        numBatchA_ = shapeA.GetDim(0);
+        numBatchB_ = shapeB.GetDim(0);
+        params.batchSize = std:max(numBatchA_, numBatchB_);
     }
 
     int64_t ka = shapeA.GetDim(params.transA ? shapeA.GetDimNum() - SECOND_LAST_DIM_OFFSET
@@ -155,7 +159,8 @@ ge::graphStatus GemmV3BaseTiling::PostTiling()
     workspaces[0] = workspaceSize_;
 
     auto tilingPtr = static_cast<GemmV3TilingData*>(context_->GetRawTilingData()->GetData());
-    tilingPtr->numBatch = tilingData_.opShape.batchSize;
+    tilingPtr->numBatchA = numBatchA_;
+    tilingPtr->numBatchB = numBatchB_;
     tilingPtr->m = tilingData_.opShape.m;
     tilingPtr->k = tilingData_.opShape.k;
     tilingPtr->n = tilingData_.opShape.n;
