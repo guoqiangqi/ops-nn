@@ -77,30 +77,6 @@ public:
     }
 
 private:
-    TRANSPOSE_TILE_GET_NEXT_CORE()
-
-    __aicore__ inline void CoreSplitByColumns() {
-        uint64_t usedCores = this->coreNums;
-        // 按列分核
-        uint32_t baseCols;
-        uint32_t extraCols;
-        CALC_ALIGNED_BASE_EXTRA(this->cols, usedCores, baseCols, extraCols)
-
-        for (uint32_t j = 0; j <= usedCores; j++) {
-            if (j == usedCores && extraCols == 0) {
-                break;
-            }
-            uint64_t transposeCols = j == usedCores ? extraCols : baseCols; // 要处理的列数
-            uint64_t transposeStartCol = j * baseCols; // 要处理的起始列
-            this->GetNextCore(this->coreId); // 获取下一个核，用于处理当前块
-            if (GetBlockIdx() != *this->coreId) {
-                continue;
-            }
-            // 当前核处理当前块
-            this->DoTileTranspose(transposeStartCol, transposeCols, 0, this->rows);
-        }
-    }
-
     __aicore__ inline void CoreSplitByRows() {
         uint64_t usedCores = this->coreNums;
         
@@ -124,6 +100,30 @@ private:
             this->DoTileTranspose(transposeStartCol, transposeCols, transposeStartRow, transposeRows);
         }
         
+    }
+
+    TRANSPOSE_TILE_GET_NEXT_CORE()
+
+    __aicore__ inline void CoreSplitByColumns() {
+        uint64_t usedCores = this->coreNums;
+        // 按列分核
+        uint32_t baseCols;
+        uint32_t extraCols;
+        CALC_ALIGNED_BASE_EXTRA(this->cols, usedCores, baseCols, extraCols)
+
+        for (uint32_t j = 0; j <= usedCores; j++) {
+            if (j == usedCores && extraCols == 0) {
+                break;
+            }
+            uint64_t transposeCols = j == usedCores ? extraCols : baseCols; // 要处理的列数
+            uint64_t transposeStartCol = j * baseCols; // 要处理的起始列
+            this->GetNextCore(this->coreId); // 获取下一个核，用于处理当前块
+            if (GetBlockIdx() != *this->coreId) {
+                continue;
+            }
+            // 当前核处理当前块
+            this->DoTileTranspose(transposeStartCol, transposeCols, 0, this->rows);
+        }
     }
 
     __aicore__ inline void DoTileTranspose(uint32_t startCol, uint32_t taskCols, uint32_t startRow, uint32_t taskRows) {
@@ -179,22 +179,6 @@ private:
     }
 
     /**
-     * @brief 对128 * 128的srcUbLocal中的数据做转置，结果存储到dstUbLocal中
-     * @param colSize 转置后的行数。gather到colSize * BASE_TILE_SIZE个元素
-     */
-    __aicore__ inline void DoTranspose() {
-        if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value) {
-            LocalTensor<float> dstLocal = this->dstUbLocal.template ReinterpretCast<float>();
-            LocalTensor<float> srcLocal = this->srcUbLocal.template ReinterpretCast<float>();
-            TransposeFloat(dstLocal, srcLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
-        } else if constexpr (std::is_same<T, half>::value) {
-            LocalTensor<half> dstLocal = this->dstUbLocal.template ReinterpretCast<half>();
-            LocalTensor<half> srcLocal = this->srcUbLocal.template ReinterpretCast<half>();
-            TransposeHalf(dstLocal, srcLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
-        }
-    }
-
-    /**
      * @brief 将dstUbLocal中colSize * rowSize（中间有气泡）的数据块搬运到全局内存
      * @param dstOffset 全局内存中要存储数据的起始地址，单位为元素
      * @param rowSize 128中有rowSize个元素有效
@@ -238,6 +222,22 @@ private:
             0
         };
         DataCopyPad(this->dstGm[dstOffset], dstUbLocalU, dstCopyParams);
+    }
+
+    /**
+     * @brief 对128 * 128的srcUbLocal中的数据做转置，结果存储到dstUbLocal中
+     * @param colSize 转置后的行数。gather到colSize * BASE_TILE_SIZE个元素
+     */
+    __aicore__ inline void DoTranspose() {
+        if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value) {
+            LocalTensor<float> dstUbLocal = this->dstUbLocal.template ReinterpretCast<float>();
+            LocalTensor<float> srcUbLocal = this->srcUbLocal.template ReinterpretCast<float>();
+            TransposeFloat(dstUbLocal, srcUbLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
+        } else if constexpr (std::is_same<T, half>::value) {
+            LocalTensor<half> dstUbLocal = this->dstUbLocal.template ReinterpretCast<half>();
+            LocalTensor<half> srcUbLocal = this->srcUbLocal.template ReinterpretCast<half>();
+            TransposeHalf(dstUbLocal, srcUbLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
+        }
     }
 
 private:

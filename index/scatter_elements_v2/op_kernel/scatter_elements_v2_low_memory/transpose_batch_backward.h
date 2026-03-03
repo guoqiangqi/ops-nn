@@ -43,10 +43,10 @@ public:
         this->dstUbLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(T)].template ReinterpretCast<T>();
     }
 
+    TRANSPOSE_BATCH_PROCESS()
     TRANSPOSE_BATCH_SET_SHAPE()
     TRANSPOSE_BATCH_SET_CORE_ID()
     TRANSPOSE_BATCH_SET_CORE_NUMS()
-    TRANSPOSE_BATCH_PROCESS()
 
 private:
     TRANSPOSE_BATCH_PROCESS_BY_COLUMNS()
@@ -109,12 +109,12 @@ private:
     __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize) {
         uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
         uint32_t colSizeAligned = (colSize + aliged - 1) / aliged * aliged;
-        uint32_t dstStride = (BASE_TILE_SIZE - colSizeAligned) / aliged;
+        uint32_t dstGmStride = (BASE_TILE_SIZE - colSizeAligned) / aliged;
         DataCopyExtParams copyParams{
             static_cast<uint16_t>(rowSize),
             static_cast<uint32_t>(colSize * sizeof(T)),
             static_cast<uint32_t>(this->cols * sizeof(T) - colSize * sizeof(T)), // 源数据上前一块数据的尾，到下一块数据的头的字节数
-            dstStride, // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为32字节
+            dstGmStride, // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为32字节
             0
         };
         DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
