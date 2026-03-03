@@ -120,13 +120,12 @@ static inline bool isMxfp8Nz(const aclTensor* x1, const aclTensor* x2, const acl
 }
 
 static inline bool isA8W4Msd(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
-    const aclTensor* perTokenScale, const aclTensor* yOffset)
+    const aclTensor* perTokenScale)
 {
     return x1->GetDataType() == op::DataType::DT_INT8
         && std::find(INT4_TYPE_SUPPORT_LIST.begin(), INT4_TYPE_SUPPORT_LIST.end(), x2->GetDataType()) != INT4_TYPE_SUPPORT_LIST.end()
         && scale->GetDataType() == op::DataType::DT_UINT64
-        && perTokenScale->GetDataType() == op::DataType::DT_FLOAT
-        && yOffset->GetDataType() == op::DataType::DT_FLOAT;
+        && perTokenScale->GetDataType() == op::DataType::DT_FLOAT;
 }
 
 static inline bool CheckNotNull(TupleTensor mandatoryTensors, const aclTensor *out) {
@@ -329,6 +328,7 @@ static inline bool CheckDtypeValid(TupleTensor mandatoryTensors, TupleOptional o
     auto x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto scale = std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
+    auto pertokenScale = std::get<INDEX_PERTOKEN_IN_OPTIONAL_TUPLE>(optionalTensors);
     auto offset = std::get<INDEX_OFFSET_IN_OPTIONAL_TUPLE>(optionalTensors);
     auto bias = std::get<INDEX_BIAS_IN_OPTIONAL_TUPLE>(optionalTensors);
     OP_CHECK_DTYPE_NOT_SUPPORT(x1, IN_TYPE_SUPPORT_LIST, return false);
@@ -340,7 +340,7 @@ static inline bool CheckDtypeValid(TupleTensor mandatoryTensors, TupleOptional o
     OP_CHECK_DTYPE_NOT_SUPPORT(out, OUT_TYPE_SUPPORT_LIST, return false);
 
     // 无芯片差异的公共校验
-    if (x1->GetDataType() != x2->GetDataType()) {
+    if (!isA8W4Msd(x1, x2, scale, pertokenScale) && x1->GetDataType() != x2->GetDataType()) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1 and x2 dtype should be same, actual x1 dtype is %s and x2 dtype is %s.",
                 op::ToString(x1->GetDataType()).GetString(), op::ToString(x2->GetDataType()).GetString());
         return false;
@@ -1769,7 +1769,7 @@ bool checkNotSupportParam(
     }
 
     if (yOffset != nullptr && yOffset->GetViewShape().GetShapeSize() != 0
-        && !isA8W4Msd(x1, x2, scale, pertokenScale, yOffset)) {
+        && !isA8W4Msd(x1, x2, scale, pertokenScale)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Current version do not support yOffset.");
         return false;
     }
