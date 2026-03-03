@@ -153,6 +153,10 @@ public:
             EXECUTE_TRANSPOSE_BATCH_OPERATION(transposeVarBatchForward, xSrcGm, xDstGm, tileBatchSize, this->xDim0, this->xDim1);
             if (!this->updatesIsScalar) {
                 EXECUTE_TRANSPOSE_BATCH_OPERATION(transposeUpdatesBatchForward, updatesSrcGm, updatesDstGm, tileBatchSize, this->updatesDim0, this->updatesDim1);
+            } else {
+                T value = updatesSrcGm.GetValue(0);
+                updatesDstGm.SetValue(0, static_cast<Q>(value));
+                PipeBarrier<PIPE_ALL>();
             }
             EXECUTE_TRANSPOSE_BATCH_OPERATION(transposeIndicesBatchForward, indicesSrcGm, indicesDstGm, tileBatchSize, this->indicesDim0, this->indicesDim1);
 
@@ -211,6 +215,10 @@ public:
             // 最后转置updates
             if (!this->updatesIsScalar) {
                 EXECUTE_TRANSPOSE_OPERATION(transposeUpdatesTileForward, this->updatesGm, updatesDstGm, this->updatesDim0, this->updatesDim1, i * partSize, tileSize);
+            } else {
+                T value = this->updatesGm.GetValue(0);
+                updatesDstGm.SetValue(0, static_cast<Q>(value));
+                PipeBarrier<PIPE_ALL>();
             }
             SyncAll(); // todo: tiling里需要做相应的设置
             
