@@ -393,18 +393,18 @@ static bool NoTransposePerformanceCheck(const aclTensor* data, const aclTensor* 
     OP_LOGD("NoTransposePerformanceCheck, indicesN: %u.", indicesN);
 
     // [M, N] 尾轴场景（bool）, M大于10，N < 40000
-    if (axis == dataDimNum - 1 && !(dataN <= 40000 && indicesM >= 10)) {
+    if (axis == dataDimNum - 1 && !(dataN < 40000 && indicesM >= 10)) {
         OP_LOGD("ScatterElementsV2 No Transpose when axis = dataDimNum - 1 not support M > 40000 or N < 10.");
         return false;
     }
     // [M, N] 首轴场景，N > 48, M < 40000 && transpose耗时占比不能太大
-    if (axis == 0 && !(dataM <= 40000 && indicesN >= 48 && indicesM >= dataM / 256)) {
+    if (axis == 0 && !(dataM < 40000 && indicesN >= 48 && indicesM >= dataM / 256)) {
         OP_LOGD("ScatterElementsV2 No Transpose when realDim = %d, only support N > 48.", axis);
         return false;
     }
     // [batch, M, N] data.M * data.N > 32 * 32，但如果indices.M > 10，且indices.M > data.M / 10, 则可以。 M < 40000
     if (axis != 0 && axis != dataDimNum - 1) {
-        if (!(dataM * dataN > 32 * 32 || indicesM >= dataM / 10) || dataM > 40000) {
+        if (!(dataM * dataN > 32 * 32 || indicesM >= dataM / 10) || dataM >= 40000) {
             OP_LOGD("ScatterElementsV2 No Transpose when axis in mid not support data.M * data.N > 32 * 32 || indices.M > data.M / 10 || data.M > 40000.");
             return false;
         }
