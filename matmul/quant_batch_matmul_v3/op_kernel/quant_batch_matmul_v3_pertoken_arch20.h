@@ -20,6 +20,7 @@
 
 #include "quant_batch_matmul_v3_kernel_tiling_data.h"
 #include "../transpose_batch_mat_mul/utils/common.h"
+#include "../transpose_batch_mat_mul/utils/common_func.h"
 #include "../transpose_batch_mat_mul/utils/mem.h"
 #include "../transpose_batch_mat_mul/utils/iterator.h"
 #include "../transpose_batch_mat_mul/utils/utils.h"
@@ -30,42 +31,12 @@
 namespace PpMatMulNS {
 
 constexpr uint32_t L0AB_PINGPONG_BUFFER_LEN_INT8 = 32768;
+constexpr uint32_t CONST_8 = 8;
 constexpr uint32_t BLOCK_SIZE_16 = 16;
 constexpr uint32_t BLOCK_SIZE_32 = 32;
-constexpr uint32_t CUBE_MATRIX_SIZE_256 = 256;
-constexpr uint32_t CUBE_MATRIX_SIZE_512 = 16 * 32;
 constexpr uint32_t L1_PINGPONG_BUFFER_LEN_INT8 = 131072;
-constexpr uint32_t L1_DESCALE_BUFFER_LEN = 40960;
-constexpr uint32_t L1_BIAS_BUFFER_LEN = 20480;
-constexpr uint32_t CONST_1 = 1;
-constexpr uint32_t CONST_4 = 4;
-constexpr uint32_t CONST_32 = 32;
-constexpr uint32_t CONST_64 = 64;
-constexpr uint32_t CONST_128 = 128;
-constexpr uint32_t CONST_256 = 256;
 constexpr uint32_t MAX_NUMEL_INST_B32 = 255 * 64;
 constexpr uint32_t UB_SCALE_BLOCK_SIZE = 8;
-
-__aicore__ __force_inline__ uint32_t CeilDiv(const uint32_t dividend, const uint32_t divisor)
-{
-    if (divisor == 0) {
-        return UINT32_MAX;
-    }
-    return (dividend + divisor - 1) / divisor;
-}
-
-__aicore__ __force_inline__ uint32_t RoundUp(const uint32_t val, const uint32_t align)
-{
-    if (align == 0) {
-        return UINT32_MAX;
-    }
-    return (val + align - 1) / align * align;
-}
-
-__aicore__ __force_inline__ uint32_t Min(const uint32_t a, const uint32_t b)
-{
-    return a < b ? a : b;
-}
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
 
@@ -136,10 +107,10 @@ public:
                 dstTensor,                       // dst
                 srcTensor,                       // src
                 1,                               // nTileActual
-                RoundUp(1, BLOCK_SIZE_16),       // nTileCeil
+                RoundUp<BLOCK_SIZE_16>(1),       // nTileCeil
                 1,                               // nVal
                 k_round,                         // dTileActual
-                RoundUp(k_round, BLOCK_SIZE_16), // dTileCeil
+                RoundUp<BLOCK_SIZE_16>(k_round), // dTileCeil
                 k_round);                        // dVal
         } else {
             if constexpr (FormatA == CubeFormat::ND) {
@@ -154,8 +125,8 @@ public:
                 }
             } else {
                 gm_to_l1<ArchType::ASCEND_V200, IN_DTYPE, DataFormat::NZ, DataFormat::NZ>(
-                    dstTensor, srcTensor, m_actual, m_round, RoundUp(m_, BLOCK_SIZE_16), k_actual, k_round,
-                    RoundUp(k_, BLOCK_SIZE_32));
+                    dstTensor, srcTensor, m_actual, m_round, RoundUp<BLOCK_SIZE_16>(m_), k_actual, k_round,
+                    RoundUp<BLOCK_SIZE_32>(k_));
             }
         }
     }
@@ -207,14 +178,14 @@ public:
             GetIdx(loop_idx, m_idx, n_idx);
             uint32_t m_actual = (m_idx == (m_loop_ - 1)) ? (m_ - m_idx * m0_) : m0_;
             uint32_t n_actual = (n_idx == (n_loop_ - 1)) ? (n_ - n_idx * n0_) : n0_;
-            uint32_t m_round = RoundUp(m_actual, 16);
-            uint32_t n_round = RoundUp(n_actual, 16);
+            uint32_t m_round = RoundUp<BLOCK_SIZE_16>(m_actual);
+            uint32_t n_round = RoundUp<BLOCK_SIZE_16>(n_actual);
             uint32_t k_actual = (k_loop_ == 1) ? k_ : k0_;
-            uint32_t k_round = RoundUp(k_actual, BLOCK_SIZE_32);
+            uint32_t k_round = RoundUp<BLOCK_SIZE_32>(k_actual);
 
-            uint32_t m_org_up = RoundUp(m_, BLOCK_SIZE_16);
-            uint32_t n_org_up = RoundUp(n_, BLOCK_SIZE_16);
-            uint32_t k_org_up = RoundUp(k_, BLOCK_SIZE_32);
+            uint32_t m_org_up = RoundUp<BLOCK_SIZE_16>(m_);
+            uint32_t n_org_up = RoundUp<BLOCK_SIZE_16>(n_);
+            uint32_t k_org_up = RoundUp<BLOCK_SIZE_32>(k_);
 
             uint64_t batch_m_k_offset = b_idx * m_org_up * k_org_up;
             uint64_t batch_k_n_offset = b_idx * n_org_up * k_org_up;
@@ -266,7 +237,7 @@ public:
 
             for (uint32_t k_idx = 0; k_idx < k_loop_; ++k_idx) {
                 uint32_t k_actual = (k_idx == k_loop_ - 1) ? k_ - k_idx * k0_ : k0_;
-                uint32_t k_round = RoundUp(k_actual, BLOCK_SIZE_32);
+                uint32_t k_round = RoundUp<BLOCK_SIZE_32>(k_actual);
 
                 AscendC::LocalTensor<IN_DTYPE> l1_a = l1_ping_pong ? l1_a_ping : l1_a_pong;
                 AscendC::LocalTensor<IN_DTYPE> l1_b = l1_ping_pong ? l1_b_ping : l1_b_pong;
@@ -290,7 +261,7 @@ public:
                     event_t l1_b_event_next = (1 - l1_ping_pong) ? EVENT_ID2 : EVENT_ID3;
 
                     uint32_t k_actual_next = ((k_idx + 1) == last_kloop) ? (k_ - (k_idx + 1) * k0_) : k0_;
-                    uint32_t k_round_next = RoundUp(k_actual_next, BLOCK_SIZE_32);
+                    uint32_t k_round_next = RoundUp<BLOCK_SIZE_32>(k_actual_next);
 
                     WAIT_FLAG(MTE1, MTE2, l1_a_event_next);
                     CopyTileA(l1_buf_a_next, gm_a[offset_a_next], m_actual, m_round, k_actual_next, k_round_next);
@@ -303,7 +274,7 @@ public:
                     SET_FLAG(MTE2, MTE1, l1_b_event_next);
                 }
 
-                uint32_t k_part_loop = CeilDiv(k_actual, k_part_len);
+                uint32_t k_part_loop = CeilDiv<uint32_t>(k_actual, k_part_len);
                 for (uint32_t k_part_idx = 0; k_part_idx < k_part_loop; ++k_part_idx) {
                     uint32_t k0_round = k_part_idx < k_part_loop - 1 ? k_part_len : k_round - k_part_idx * k_part_len;
                     uint32_t k0_actual = k_part_idx < k_part_loop - 1 ? k_part_len : k_actual - k_part_idx * k_part_len;
@@ -426,7 +397,7 @@ public:
             WAIT_FLAG(MTE2, V, EVENT_ID0);
 
             // broc x2Scale
-            Brcb(ub_pertoken_scale_calc, ub_pertoken_scale, CeilDiv(m_round, 8), {2, 16});
+            Brcb(ub_pertoken_scale_calc, ub_pertoken_scale, CeilDiv<CONST_8>(m_round), {2, 16});
             AscendC::DataCopy(
                 ub_pertoken_scale_calc[8], ub_pertoken_scale_calc, AscendC::DataCopyParams(m_round, 1, 1, 1));
 
@@ -623,5 +594,7 @@ private:
 };
 
 #endif
+
 } // namespace PpMatMulNS
+
 #endif
