@@ -790,7 +790,7 @@ static inline bool CheckA8W4ScaleX2Shape(
         if (x2ScaleNDim != groupDimN || x2ScaleGroupDim != groupDimK / 2 || x2Scale->GetViewShape().GetDim(2) != 2) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID, "The x2scale shape must be [%ld, %ld, 2], which are [%ld, %ld, %ld]",
-                groupDimN, groupDimK, x2ScaleNDim, x2ScaleGroupDim, x2Scale->GetViewShape().GetDim(2));
+                groupDimN, groupDimK / 2, x2ScaleNDim, x2ScaleGroupDim, x2Scale->GetViewShape().GetDim(2));
             return false;
         }
     } else if (x2ScaleNDim != groupDimN || x2ScaleGroupDim != groupDimK) {

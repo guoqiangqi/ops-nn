@@ -508,12 +508,10 @@ static inline bool CheckScaleX2Shape(const TupleQuant& quantTensors, int64_t x2N
         }
     } else if (IsMicroScaling(x1Scale, x2Scale)) {
         // x2Scale: (n, k / groupSize / 2, 2)
-        if (x2Scale->GetViewShape().GetDim(0) != x2NDim || x2Scale->GetViewShape().GetDim(1) != (groupDim / 2UL) ||
-            x2Scale->GetViewShape().GetDim(2) != 2UL) {
+       if (x2ScaleNDim != x2NDim || x2ScaleGroupDim != groupDim / 2 || x2Scale->GetViewShape().GetDim(2) != 2) {
             OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "The x2scale shape must be [%ld, %ld, 2], which are [%ld, %ld, %ld]", x2NDim,
-                (groupDim / 2), x2Scale->GetViewShape().GetDim(0), x2Scale->GetViewShape().GetDim(1),
-                x2Scale->GetViewShape().GetDim(2));
+                ACLNN_ERR_PARAM_INVALID, "The x2scale shape must be [%ld, %ld, 2], which are [%ld, %ld, %ld]",
+                x2NDim, groupDim / 2, x2ScaleNDim, x2ScaleGroupDim, x2Scale->GetViewShape().GetDim(2));
             return false;
         }
     } else {
@@ -978,14 +976,6 @@ aclnnStatus aclnnQuantMatmulV5GetWorkspaceSize(const aclTensor *x1, const aclTen
     TupleQuant quantTuple = std::tie(x1Scale, x2Scale, yScale, x1Offset,
                                      x2Offset, yOffset, bias, groupSize, interfaceType);
     TupleAttr attrTuple = std::tie(transposeX1, transposeX2);
-    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
-        CHECK_RET(
-            weight->GetStorageFormat() == op::Format::FORMAT_ND,
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID,
-                "In DAV_3510, aclnnQuantMatmulV5 not support FORMAT_FRACTAL_NZ and only support FORMAT_ND."),
-            return ACLNN_ERR_PARAM_INVALIDfalse);
-    }
     auto ret = aclnnQuantMatmulGetWorkspaceSizeCommonProcess(inputTuple, quantTuple, attrTuple, out,
                                                              uniqueExecutor.get());
 
