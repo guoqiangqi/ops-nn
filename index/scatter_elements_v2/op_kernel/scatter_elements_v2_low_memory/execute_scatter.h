@@ -274,7 +274,7 @@ public:
             SrcT srcValue = srcGm.GetValue(0);
             dstGm.SetValue(0, static_cast<DstT>(static_cast<int32_t>(srcValue)));
             PipeBarrier<PIPE_ALL>();
-        } else {
+        } else if constexpr (!std::is_same<SrcT, bfloat16_t>::value) {
             SrcT srcValue = srcGm.GetValue(0);
             dstGm.SetValue(0, static_cast<DstT>(srcValue));
             PipeBarrier<PIPE_ALL>();
