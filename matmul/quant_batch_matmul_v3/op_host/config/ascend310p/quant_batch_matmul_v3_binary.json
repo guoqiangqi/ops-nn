@@ -184,7 +184,7 @@
                     "name": "y",
                     "index": 0,
                     "dtype": "float16",
-                    "format": "ND",
+                    "format": "FRACTAL_NZ",
                     "paramType": "required",
                     "shape": [
                         -2
