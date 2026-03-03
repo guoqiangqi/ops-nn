@@ -45,6 +45,9 @@ static constexpr size_t EXPECTED_DIM = 3;
 static constexpr size_t EXPECTED_SCALE_DIM = 1;
 static constexpr int TQBMM_VALID_K = 512;
 static constexpr int TQBMM_VALID_N = 128;
+static const uint64_t GROUP_M_OFFSET = 32;
+static const uint64_t GROUP_N_OFFSET = 16;
+static const uint64_t GROUP_MNK_BIT_SIZE = 0xFFFF;
 
 inline static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* out)
 {
@@ -161,6 +164,28 @@ static bool CheckShapeValid(
     return CheckScaleValid(x1Scale, x2Scale, M, N);
 }
 
+static inline bool validGroupSize(uint64_t groupSizeM, uint64_t groupSizeN)
+{
+    return (groupSizeM == 0 && groupSizeN == 0) || (groupSizeM == 1 && groupSizeN == 1);
+}
+
+static inline bool InferGroupSize(int64_t& groupSize)
+{
+    uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
+    uint64_t groupSizeN = (static_cast<uint64_t>(groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
+    uint64_t groupSizeM = (static_cast<uint64_t>(groupSize) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
+    if (!validGroupSize(groupSizeM, groupSizeN)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The valid groupSizeM and groupSizeN must be 0 or 1, actual groupSizeM [%lu], groupSizeN [%lu]!",
+                groupSizeM, groupSizeN);
+        return false;
+    }
+    OP_LOGD("Infered groupSize: groupSizeM: %lu, groupSizeN: %lu, groupSizeK: %lu.", groupSizeM, groupSizeN,
+            groupSizeK);
+    groupSize = groupSizeK;
+    return true;
+}
+
 inline static aclnnStatus CheckParams(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale, aclTensor* out,
     int32_t dtype, const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY,
@@ -203,7 +228,7 @@ inline static aclnnStatus CheckParams(
 
 static const aclTensor* BuildTransposeQuantBatchMatMulGraph(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale, int32_t dtype,
-    int32_t groupSize, const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY,
+    int64_t groupSize, const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY,
     int32_t batchSplitFactor, aclOpExecutor* executor)
 {
     // 连续性转换
@@ -252,7 +277,7 @@ static const aclTensor* BuildTransposeQuantBatchMatMulGraph(
 
 aclnnStatus aclnnTransposeQuantBatchMatMulGetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* x1Scale, const aclTensor* x2Scale,
-    const int32_t dtype, const int32_t groupSize, const aclIntArray* permX1, const aclIntArray* permX2,
+    const int32_t dtype, int64_t groupSize, const aclIntArray* permX1, const aclIntArray* permX2,
     const aclIntArray* permY, const int32_t batchSplitFactor, aclTensor* out, uint64_t* workspaceSize,
     aclOpExecutor** executor)
 {
@@ -268,7 +293,6 @@ aclnnStatus aclnnTransposeQuantBatchMatMulGetWorkspaceSize(
     // 入参检查
     auto ret = CheckParams(x1, x2, x1Scale, x2Scale, out, dtype, permX1, permX2, permY, batchSplitFactor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-
     // 空tensor 处理
     if (x1->IsEmpty() || x2->IsEmpty()) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Not support empty tensor!");
@@ -280,7 +304,10 @@ aclnnStatus aclnnTransposeQuantBatchMatMulGetWorkspaceSize(
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Not support bias!");
         return ACLNN_ERR_PARAM_INVALID;
     }
-
+    if(InferGroupSize(groupSize)){
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The group_size is invalid!");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     // 构建matmul计算图
     const aclTensor* tbmmOut = nullptr;
     tbmmOut = BuildTransposeQuantBatchMatMulGraph(

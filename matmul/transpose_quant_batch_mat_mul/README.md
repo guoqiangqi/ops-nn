@@ -83,7 +83,7 @@
     <td>groupSize</td>
     <td>输入</td>
     <td>用于指定量化分组大小，预留参数，当前仅支持配置为0，其他取值不生效。</td>
-    <td>INT32</td>
+    <td>INT64</td>
     <td>-</td>
   </tr>
   <tr>

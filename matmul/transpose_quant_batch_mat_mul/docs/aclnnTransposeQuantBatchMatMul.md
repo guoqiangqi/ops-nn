@@ -170,7 +170,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
           <li>当前配置非0取值不生效。</li>
         </ul>
         </td>
-        <td>INT32</td>
+        <td>INT64</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
