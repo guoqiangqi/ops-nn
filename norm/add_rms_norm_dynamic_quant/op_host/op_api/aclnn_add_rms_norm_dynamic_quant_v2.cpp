@@ -45,6 +45,17 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST_Y
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE = {
     op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
+static const std::initializer_list<op::DataType> ASCEND950_DTYPE_SUPPORT_LIST_Y_SCALE = {
+    op::DataType::DT_INT8, op::DataType::DT_HIFLOAT8, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN};
+
+static bool IsSocVersion950()
+{
+    if (op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND950) {
+        return true;
+    }
+    return false;
+}
+
 static bool checkLastDimCompatibility(const aclTensor* outTensor, int64_t xLastDim)
 {
     auto outDtype = outTensor->GetDataType();
@@ -52,9 +63,7 @@ static bool checkLastDimCompatibility(const aclTensor* outTensor, int64_t xLastD
 
     OP_LOGD("checkLastDimCompatibility,c_shape:%s,xlastdim %d", op::ToString(outShape).GetString(),xLastDim);
 
-    if (outDtype == op::DataType::DT_INT8|| outDtype == op::DataType::DT_INT4){   
-      return true;
-    } else {
+    if (outDtype == op::DataType::DT_INT32) {
         bool isInt32 = (outDtype == op::DataType::DT_INT32);
         if (isInt32) {
             int64_t outDimNum = static_cast<int64_t>(outShape.GetDimNum());
@@ -72,6 +81,8 @@ static bool checkLastDimCompatibility(const aclTensor* outTensor, int64_t xLastD
                     xLastDim, outLastDim),
                 return false);
         }
+        return true;
+    } else {
         return true;
     }
 }
@@ -95,9 +106,13 @@ static bool CheckDtypeValid(
     if (nullptr != smoothScale2Optional) {
         OP_CHECK_DTYPE_NOT_SUPPORT(smoothScale2Optional, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     }
-
-    OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, ASCEND910B_DTYPE_SUPPORT_LIST_Y_SCALE, return false); // Mandatory output
-    OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, ASCEND910B_DTYPE_SUPPORT_LIST_Y_SCALE, return false);
+    if(IsSocVersion950()){
+        OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, ASCEND950_DTYPE_SUPPORT_LIST_Y_SCALE, return false); // Mandatory output
+        OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, ASCEND950_DTYPE_SUPPORT_LIST_Y_SCALE, return false);
+    }else{
+        OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, ASCEND910B_DTYPE_SUPPORT_LIST_Y_SCALE, return false); // Mandatory output
+        OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, ASCEND910B_DTYPE_SUPPORT_LIST_Y_SCALE, return false);
+    }
 
     int64_t xDimNum = static_cast<int64_t>(x1->GetViewShape().GetDimNum());
     int64_t xLastDim = x1->GetViewShape().GetDim(xDimNum - 1);
@@ -291,6 +306,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
 
     // 支持空tensor
     bool hasEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty();
+    bool hasReduceEmptyTensor = gamma->IsEmpty();
     if (hasEmptyTensor) {
         OP_LOGW("Got empty tensor in aclnnAddRmsNormQuantV2!");
         *workspaceSize = 0;
@@ -310,6 +326,23 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
     auto s1Cont = ContiguousTensor(smoothScale1Optional, uniqueExecutor.get());
     auto s2Cont = ContiguousTensor(smoothScale2Optional, uniqueExecutor.get());
     auto zCont = ContiguousTensor(betaOptional, uniqueExecutor.get());
+
+    if (Ops::NN::AclnnUtil::IsRegbase() && hasReduceEmptyTensor) {
+        int32_t dstType = y1Out->GetDataType();
+        auto addRmsNormQuantOuts = l0op::AddRmsNormDynamicQuant(
+            x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, nullptr, epsilon, nullptr, dstType, scale1Out,
+            scale2Out, uniqueExecutor.get());
+        aclTensor* y1ComputeOut = std::get<AddRmsNormDynamicQuantV2ACLNN::IDX_0>(addRmsNormQuantOuts);
+        aclTensor* y2ComputeOut = std::get<AddRmsNormDynamicQuantV2ACLNN::IDX_1>(addRmsNormQuantOuts);
+        aclTensor* xComputeOut = std::get<AddRmsNormDynamicQuantV2ACLNN::IDX_2>(addRmsNormQuantOuts);
+        CHECK_RET(
+            y1ComputeOut != nullptr && y2ComputeOut != nullptr && xComputeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+        uniqueExecutor.ReleaseTo(executor);
+        OP_LOGD("Finish empty tensor aclnnAddRmsNormQuantV2GetWorkspaceSize.");
+        return ACLNN_SUCCESS;
+    }
 
     ret = ComputeAddRmsNormDynamicQuantV2(
         x1Cont, x2Cont, gammaCont, s1Cont, s2Cont, zCont, epsilon, outputMask, y1Out, y2Out, xOut, scale1Out, scale2Out,
