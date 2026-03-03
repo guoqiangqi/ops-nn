@@ -17,7 +17,11 @@
 #define DEQUANT_SWIGLU_QUANT_NLAST_H
 
 #include "kernel_tiling/kernel_tiling.h"
+#if ASC_DEVKIT_MAJOR >=9
+#include "basic_api/kernel_vec_intf.h"
+#else
 #include "kernel_operator.h"
+#endif
 #include "dequant_swiglu_quant_common.h"
 
 namespace DequantSwigluQuantV35Ops {
@@ -672,3 +676,4 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
 
 }  // namespace DequantSwigluQuantV35Ops
 #endif  // DEQUANT_SWIGLU_QUANT_NLAST_H
+
