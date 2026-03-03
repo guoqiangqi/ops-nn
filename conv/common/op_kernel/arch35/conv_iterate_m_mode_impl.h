@@ -246,6 +246,7 @@ __aicore__ inline bool IterateL0NFirstMMode(Intf *self)
 
     self->ctx.mL0Iter++;
     self->ctx.loadAL0Flag = true;
+
     if (self->ctx.mL0Iter == self->ctx.l12l0LoopM) {
         self->ctx.mL0Iter = 0;
     } else {
