@@ -1139,7 +1139,7 @@ static inline bool TensorContiguousProcess(const aclTensor *&contiguousTensor, b
     }
     bool isNZTensor = static_cast<ge::Format>(
         ge::GetPrimaryFormat(contiguousTensor->GetStorageFormat())) == op::Format::FORMAT_FRACTAL_NZ;
-    auto stroageShape = contiguousTensor->GetStorageShape();
+    auto storageShape = contiguousTensor->GetStorageShape();
     auto transposeFlag = IsTransposeLastTwoDims(contiguousTensor);
     // swap tensor if its viewshape not satisfy request shape without adding a transpose node
     if (transposeFlag) {
@@ -1150,7 +1150,7 @@ static inline bool TensorContiguousProcess(const aclTensor *&contiguousTensor, b
         contiguousTensor = l0op::Contiguous(contiguousTensor, executor);
     }
     if (isNZTensor) {
-        contiguousTensor->SetStorageShape(stroageShape); //对NZ的场景需要用原NZshape刷新
+        contiguousTensor->SetStorageShape(storageShape); //对NZ的场景需要用原NZshape刷新
     }
     CHECK_RET(contiguousTensor != nullptr, false);
     return true;
@@ -1217,13 +1217,15 @@ static aclTensor* ConvertTensorToInt4(const aclTensor* input, aclOpExecutor* exe
 {
     // 将int32的输入dtype修改为int4, 同时ViewShape和ViewStrides也从int32修改为int4所对应的。
     auto viewShape = input->GetViewShape();
-    auto stroageShape = input->GetStorageShape();
+    auto storageShape = input->GetStorageShape();
     auto viewShapeDim = viewShape.GetDimNum();
     viewShape[viewShapeDim - 1] = viewShape[viewShapeDim - 1] * INT4_NUMS_IN_INT32;
     auto inputTemp = executor->CreateView(input, viewShape, input->GetViewOffset());
     inputTemp->SetDataType(DataType::DT_INT4);
-    stroageShape[stroageShape.GetDimNum() - 1] = NZ_K0_VALUE_INT4_TRANS;
-    inputTemp->SetStorageShape(stroageShape);
+    storageShape[storageShape.GetDimNum() - 1] = NZ_K0_VALUE_INT4_TRANS;
+    storageShape[storageShape.GetDimNum() - MIN_DIM_NUM_NZ] = viewShape[viewShapeDim - 1] *
+        INT4_NUMS_IN_INT32 / NZ_K0_VALUE_INT4_TRANS;
+    inputTemp->SetStorageShape(storageShape);
     OP_LOGD("The conversion from int32 to int4 is completed.");
     return inputTemp;
 }
