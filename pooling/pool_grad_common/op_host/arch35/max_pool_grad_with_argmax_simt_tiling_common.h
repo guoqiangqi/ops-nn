@@ -22,7 +22,7 @@ namespace optiling {
 
 class MaxPoolGradWithArgmaxSIMTTilingCommon{
 public:
-    explicit MaxPoolGradWithArgmaxSIMTTilingCommon(MaxPoolGradWithArgmaxInputInfoCommon* input)
+    explicit MaxPoolGradWithArgmaxSIMTTilingCommon(PoolGradInputInfoCommon* input)
             :inputData(input)
     {
     }
@@ -31,7 +31,7 @@ public:
 
 private: 
     void SetTilingData(gert::TilingContext* context);
-    MaxPoolGradWithArgmaxInputInfoCommon* inputData;
+    PoolGradInputInfoCommon* inputData;
     MaxPoolGradWithArgmaxHardwareInfo hardWare;
 };
 
