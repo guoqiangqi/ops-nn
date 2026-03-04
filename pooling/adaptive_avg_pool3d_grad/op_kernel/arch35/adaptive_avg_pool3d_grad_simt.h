@@ -25,7 +25,7 @@
 using namespace AscendC;
 
 namespace AdaptiveAvgPool3dGradOp {
-constexpr static uint32_t THREAD_DIM = 1024;
+constexpr static uint32_t THREAD_DIM = 512;
 constexpr static uint32_t TILING_DATA_NUM = 8;
 constexpr static uint32_t SIMT_PARAMS_NUM = 32;
 constexpr static uint32_t MAGIC_C_IDX = 0;
