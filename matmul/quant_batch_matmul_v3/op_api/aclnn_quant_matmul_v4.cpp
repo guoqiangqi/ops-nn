@@ -65,6 +65,7 @@ static const int NZ_K1_INDEX_TRANS = 4;
 static const int NZ_STORAGE_PENULTIMATE_DIM = 16;
 static const int NZ_STORAGE_LAST_DIM = 32;
 static const int64_t NZ_K0_VALUE_BMM_BLOCK_NUM = 16;
+static const int64_t NZ_K0_VALUE_INT32_TRANS = 8;
 static const int64_t NZ_K0_VALUE_INT8_TRANS = 32;
 static const int64_t NZ_K0_VALUE_INT4_TRANS = 64;
 static constexpr int64_t OUTPUT_INFER_FAIL = -1L;
@@ -590,6 +591,8 @@ static inline int64_t SelectNzK0Value(op::DataType dataType) {
     switch (dataType) {
         case op::DataType::DT_INT4:
             return NZ_K0_VALUE_INT4_TRANS;
+        case op::DataType::DT_INT32:
+            return NZ_K0_VALUE_INT32_TRANS;
         default:
             return NZ_K0_VALUE_INT8_TRANS;
     }
