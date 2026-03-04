@@ -49,7 +49,7 @@ __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value,
     if (TILING_KEY_IS(INDEX_FILL_SIMD_TILING_KEY)) {
         REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 10000", IndexFillSimdTilingData);
         GET_TILING_DATA_WITH_STRUCT(IndexFillSimdTilingData, tilingData, tiling);
-        IndexFillSimdImpl<xType, DTYPE_INDICES> op(tilingData, tpipe);
+        IndexFillSimdImpl<T, DTYPE_INDICES> op(tilingData, tpipe);
         op.Init(x, indices, value, y, workspace);
         op.Process();
     } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT && DYTPE_MODE == TPL_MODE_DTYPE_B32) {
