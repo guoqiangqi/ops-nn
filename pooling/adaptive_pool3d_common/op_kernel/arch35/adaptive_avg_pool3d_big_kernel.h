@@ -20,7 +20,7 @@
 namespace AdaptivePool3d{
 using namespace AscendC;
 
-template <typename T>
+template <typename T, typename U>
 __aicore__ inline void StoreOneValue(const __local_mem__ void* dstAddr, MicroAPI::RegTensor<U>& srcReg,
                                        MicroAPI::MaskReg& maskReg, uint32_t offset)
 {
@@ -40,7 +40,7 @@ __aicore__ inline void StoreOneValue(const __local_mem__ void* dstAddr, MicroAPI
     }
 }
 
-template <typename T>
+template <typename T, typename U>
 __aicore__ inline void LoadOneValue(const __local_mem__ void* srcAddr, MicroAPI::RegTensor<U>& dstReg,
                                       MicroAPI::MaskReg& preg, uint32_t offset)
 {
