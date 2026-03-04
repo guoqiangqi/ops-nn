@@ -44,7 +44,6 @@ namespace {
 static constexpr int INDEX_X1_IN_MANDTORY_TUPLE = 0;
 static constexpr int INDEX_X2_IN_MANDTORY_TUPLE = 1;
 static constexpr int INDEX_SCALE_IN_MANDTORY_TUPLE = 2;
-static constexpr int INDEX_PERTOKENSCALE_IN_MANDTORY_TUPLE = 3;
 static constexpr int INDEX_OFFSET_IN_OPTIONAL_TUPLE = 0;
 static constexpr int INDEX_PERTOKEN_IN_OPTIONAL_TUPLE = 1;
 static constexpr int INDEX_BIAS_IN_OPTIONAL_TUPLE = 2;
