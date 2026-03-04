@@ -272,15 +272,22 @@ private:
 
     __aicore__ inline void CopyInX1INT8(uint32_t kidx, uint32_t midx, uint32_t curAivM) {
         // CopyIn X1
-        // Copy INT4 as INT8
         // [m, k]
         uint32_t X1_offset = offset_.offsetA + kidx * groupSizeK_ +
                              (subBlockIdx_ * maxAivM_ + ubCalcM_ * midx) * block_.matmulTilingData_->Ka;
         uint16_t blockCount = curAivM;
+        uint16_t dstGap = 0;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        // INT8: 1 byte per element, no packing
+        uint16_t blockLen = groupSizeK_ / DATA_BLOCK_LEN;
+        uint16_t srcGap = (block_.matmulTilingData_->Ka - groupSizeK_) / DATA_BLOCK_LEN;
+        DataCopy(X1INT8, x1Global_[X1_offset], {blockCount, blockLen, srcGap, dstGap});
+#else
+        // INT4: 2 elements per byte, copy packed as INT8
         uint16_t blockLen = groupSizeK_ / 2 / DATA_BLOCK_LEN;
         uint16_t srcGap = (block_.matmulTilingData_->Ka - groupSizeK_) / 2 / DATA_BLOCK_LEN;
-        uint16_t dstGap = 0;
         DataCopy(X1INT8, x1Global_[X1_offset >> 1], {blockCount, blockLen, srcGap, dstGap});
+#endif
         SetFlag<HardEvent::MTE2_V>(eX1_);
         WaitFlag<HardEvent::MTE2_V>(eX1_);
     }
@@ -289,10 +296,19 @@ private:
     {
         CopyInX1INT8(kidx, midx, curAivM);
         uint8_t dstRepeatStride = 8UL;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        // INT8→half: src stride = 4*32B = 128B = 128 INT8 elements per repeat
+        uint8_t srcRepeatStride1 = 4UL;
+        Cast<half, int8_t, false>(
+            X1Half, X1INT8, RoundMode::CAST_NONE, /*mask*/ 0UL, /*repeatTime*/ (groupSizeK_ / 128) * curAivM,
+            {1, 1, dstRepeatStride, srcRepeatStride1});
+#else
+        // INT4→half: src stride = 2*32B = 64B = 128 INT4 elements per repeat
         uint8_t srcRepeatStride1 = 2UL;
         Cast<half, int4b_t, false>(
             X1Half, X1INT4, RoundMode::CAST_NONE, /*mask*/ 0UL, /*repeatTime*/ srcRepeatStride1 * curAivM,
             {1, 1, dstRepeatStride, srcRepeatStride1});
+#endif
         PipeBarrier<PIPE_V>();
         uint8_t srcRepeatStride2 = 4UL;
         Cast<float, half, false>(
@@ -429,18 +445,25 @@ private:
     __aicore__ inline void CubeProcess(uint32_t CurAicM, uint32_t CurAicN, uint32_t kidx)
     {
         if (kidx % stepka_ == 0) {
-            // INT4也要按照INT8搬
             WaitFlag<HardEvent::MTE1_MTE2>(eAL1_12_);
             Nd2NzParams nd2nzParamsA;
             nd2nzParamsA.ndNum = 1;
-            nd2nzParamsA.srcDValue = block_.matmulTilingData_->Ka >> 1;
             nd2nzParamsA.srcNdMatrixStride = 0;
             nd2nzParamsA.dstNzNStride = 1;
             nd2nzParamsA.dstNzMatrixStride = 0;
             nd2nzParamsA.dstNzC0Stride = CeilAlign(CurAicM, ALIGN_UNIT_16);
             nd2nzParamsA.nValue = CurAicM;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+            // INT8: 1 byte per element
+            nd2nzParamsA.srcDValue = block_.matmulTilingData_->Ka;
+            nd2nzParamsA.dValue = stepka_ * groupSizeK_;
+            DataCopy(aL1_.template ReinterpretCast<int8_t>(), x1Global_[offset_.offsetA + kidx * groupSizeK_], nd2nzParamsA);
+#else
+            // INT4: 2 elements per byte, addresses are halved
+            nd2nzParamsA.srcDValue = block_.matmulTilingData_->Ka >> 1;
             nd2nzParamsA.dValue = (stepka_ * groupSizeK_) >> 1;
             DataCopy(aL1_.template ReinterpretCast<int8_t>(), x1Global_[(offset_.offsetA + kidx * groupSizeK_) >> 1], nd2nzParamsA);
+#endif
             SetFlag<HardEvent::MTE2_MTE1>(eAL1_21_);
             WaitFlag<HardEvent::MTE2_MTE1>(eAL1_21_);
         }
@@ -448,14 +471,22 @@ private:
             WaitFlag<HardEvent::MTE1_MTE2>(eBL1_12_);
             Nd2NzParams nd2nzParamsB;
             nd2nzParamsB.ndNum = 1;
-            nd2nzParamsB.srcDValue = block_.matmulTilingData_->Ka >> 1;
             nd2nzParamsB.srcNdMatrixStride = 0;
             nd2nzParamsB.dstNzNStride = 1;
             nd2nzParamsB.dstNzMatrixStride = 0;
             nd2nzParamsB.dstNzC0Stride = CeilAlign(CurAicN, ALIGN_UNIT_16);
             nd2nzParamsB.nValue = CurAicN;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+            // INT8: 1 byte per element
+            nd2nzParamsB.srcDValue = block_.matmulTilingData_->Ka;
+            nd2nzParamsB.dValue = stepkb_ * groupSizeK_;
+            DataCopy(bL1_.template ReinterpretCast<int8_t>(), x2Global_[offset_.offsetB + kidx * groupSizeK_], nd2nzParamsB);
+#else
+            // INT4: 2 elements per byte, addresses are halved
+            nd2nzParamsB.srcDValue = block_.matmulTilingData_->Ka >> 1;
             nd2nzParamsB.dValue = (stepkb_ * groupSizeK_) >> 1;
             DataCopy(bL1_.template ReinterpretCast<int8_t>(), x2Global_[(offset_.offsetB + kidx * groupSizeK_) >> 1], nd2nzParamsB);
+#endif
             SetFlag<HardEvent::MTE2_MTE1>(eBL1_21_);
             WaitFlag<HardEvent::MTE2_MTE1>(eBL1_21_);
         }
