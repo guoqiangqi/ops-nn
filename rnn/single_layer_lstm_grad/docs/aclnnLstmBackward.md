@@ -495,7 +495,7 @@ aclnnStatus aclnnLstmBackward(
       <td><ul><li>shape与input一致。</li><li>数据类型与input一致。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
-      <td>[time_step, batch_size, input_size] 或 [batch_size, time_step, input_size]</td>
+      <td>-</td>
       <td>√</td>
     </tr>
     <tr>
