@@ -13,7 +13,6 @@
  * \brief
  */
 #include "register/op_def_registry.h"
-#include "softmax_v3_tiling.cpp"
 
 namespace ops {
 class SoftmaxV3 : public OpDef {
@@ -32,9 +31,15 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND});
 
         OpAICoreConfig aicoreConfig;
-        aicoreConfig.ExtendCfgInfo("opFile.value", "softmax_v3_apt");
+        aicoreConfig.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true)
+            .ExtendCfgInfo("opFile.value", "softmax_v3_apt");
         this->AICore().AddConfig("ascend950", aicoreConfig);
-        this->AICore().SetTiling(optiling::TilingFunc);
+        this->AICore().AddConfig("mc62cm12a", aicoreConfig);
     }
 };
 
