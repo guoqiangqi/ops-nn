@@ -64,6 +64,11 @@ protected:
                         const gert::StorageShape *pertokenShape) const;
     bool ExtraInputCheck() const;
     bool LogicXOR(bool cond1, bool cond2) const;
+    bool CheckNZSceneNoOnesInLastTwoDims(const gert::Shape &weightShape) const;
+    bool CheckInnerAxisGreaterThanTwo(const std::vector<int64_t> &dimValueOfMKN,
+                                      const gert::Shape & weightShape) const;
+    bool CheckMXFP4Constraints(const std::vector<int64_t> &dimValueOfMKN,
+                               const gert::Shape & weightShape) const;
 };
 }  // namespace optiling
 #endif  // QUANT_BATCH_MATMUL_V3_CHECKER_H
