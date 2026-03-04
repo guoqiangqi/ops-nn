@@ -66,42 +66,42 @@
       <td>属性</td>
       <td>最小初始化百分位数。</td>
       <td>FLOAT</td>
-      <td>ND</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>max_percentile</td>
       <td>属性</td>
       <td>最大初始化百分位数。</td>
       <td>FLOAT</td>
-      <td>ND</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>search_range</td>
       <td>属性</td>
       <td>搜索范围。</td>
       <td>LISTFLOAT</td>
-      <td>ND</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>search_step</td>
       <td>属性</td>
       <td>搜索步长。</td>
       <td>FLOAT</td>
-      <td>ND</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>with_offset</td>
       <td>属性</td>
       <td>是否使用偏移量。</td>
       <td>BOOL</td>
-      <td>ND</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>quant_bits</td>
       <td>属性</td>
       <td>量化位数，可选属性，默认值为8。</td>
       <td>INT</td>
-      <td>ND</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>scale</td>
