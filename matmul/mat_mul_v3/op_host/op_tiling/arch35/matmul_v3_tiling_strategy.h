@@ -36,8 +36,7 @@ constexpr int32_t BASE = 999;
 
 const static std::map<NpuArch, std::vector<int32_t>> MatMulV3PrioritiesMap = {
     {NpuArch::DAV_3510,
-     {strategy::MATMUL_INPUT_K_EQUAL_ZERO, strategy::MN_EQUAL_ONE, strategy::BASIC_STREAM_K, strategy::STREAM_K, strategy::BASIC_ASWT,
-      strategy::FULL_LOAD_BASE}},
+     {strategy::MATMUL_INPUT_K_EQUAL_ZERO, strategy::MN_EQUAL_ONE, strategy::BASIC_STREAM_K, strategy::STREAM_K, strategy::BASIC_ASWT}},
     {NpuArch::DAV_RESV, {strategy::BASIC_ASWT, strategy::FULL_LOAD_BASE}}, // supportMmadS8S4平台
 };
 
