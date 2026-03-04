@@ -3113,7 +3113,7 @@ static aclnnStatus CalculateDeformableConv2dBackward(
     OP_CHECK_NULL(params.stride, return ACLNN_ERR_INNER_NULLPTR);
     OP_CHECK_NULL(params.dilation, return ACLNN_ERR_INNER_NULLPTR);
     // bp_outputTensor.gradInput
-    auto deformableResult = l0op::DeformableOffsetsGrad(
+    auto deformableResult = l0op::DeformableOffsetsGradNHWC(
         bp_resultTensor.gradInput, inputTensor.input, offsetOriContiguous, params.stride, params.padding,
         params.kernelSize, params.dilation, params.modulated, params.deformable_groups, executor);
     const aclTensor* gradInput = std::get<0>(deformableResult);
