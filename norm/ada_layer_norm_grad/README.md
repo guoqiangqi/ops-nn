@@ -17,6 +17,11 @@
 - 算子功能：[AdaLayerNorm](../ada_layer_norm/README.md)的反向传播。用于计算输入张量的梯度，以便在反向传播过程中更新模型参数。 
 - 计算公式：
   
+  正向：
+  $$
+  out = LayerNorm(x)\times(1+scale)+shift
+  $$
+  反向：
   $$
   z = (input - mean) \times rstd
   $$
@@ -53,14 +58,14 @@
   gradBiasOut = \sum_{reduce\_axis\_0,1}gradOut \times (1 + scale)
   $$
 
-  其中，N为进行归一化计算的轴的维度，即归一化轴维度的大小。
+  其中，N为进行归一化计算的轴的维度，即归一化轴维度的大小；reduce_axis_0,1表示第0维和第一维度进行归约求和，对应后续shape中的B和S维度。
 
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
   <col style="width: 170px">
   <col style="width: 170px">
-  <col style="width: 352px">
+  <col style="width: 850px">
   <col style="width: 213px">
   <col style="width: 100px">
   </colgroup>
@@ -76,41 +81,41 @@
     <tr>
       <td>dy</td>
       <td>输入</td>
-      <td>反向计算的梯度张量，对应计算公式中的`gradOut`。与输入x的数据类型相同。shape与x的shape相等，为[B, S, H]。</td>
+      <td>反向计算的梯度张量，对应计算公式中的`gradOut`。<br>与输入x的数据类型相同。<br>shape与x的shape相等，为[B, S, H]，其中B支持0-6维。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>正向计算的首个输入，对应计算公式中的`input`。与输入`dy`的数据类型相同。shape与`dy`的shape相等，为[B, S, H]。</td>
+      <td>正向计算的首个输入，对应计算公式中的`input`。<br>与输入`dy`的数据类型相同。shape与`dy`的shape相等，为[B, S, H]，其中B支持0-6维。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>rstd</td>
       <td>输入</td>
-      <td>表示`x`的标准差的倒数，对应计算公式中的`rstd`。与输入mean的数据类型相同且位宽不低于输入`x`的数据类型位宽。shape与`mean`的shape相等，为[B, H]。</td>
+      <td>表示`x`的标准差的倒数，对应计算公式中的`rstd`。<br>与输入mean的数据类型相同且位宽不低于输入`x`的数据类型位宽。<br>shape与`mean`的shape相等，为[B, H, 1]，最后一维固定为1，其他维度与`x`一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>mean</td>
       <td>输入</td>
-      <td>表示`x`的均值，对应计算公式中的`mean`。与输入`rstd`的数据类型相同且位宽不低于输入`x`的数据类型位宽。shape与`rstd`的shape相等，为[B, H]。</td>
+      <td>表示`x`的均值，对应计算公式中的`mean`。<br>与输入`rstd`的数据类型相同且位宽不低于输入`x`的数据类型位宽。shape与`rstd`的shape相等，为[B, H, 1]。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
         <tr>
       <td>scale</td>
       <td>输入</td>
-      <td>表示自适应缩放张量，对应公式中的`scale`。</td>
+      <td>表示自适应缩放张量，对应公式中的`scale`。<br>数据类型与`dy`的数据类型一致。<br>shape为[B, H]或[B, 1, H]，其中B支持0-6维，维度数量和大小与`dy`中的B保持一致，H与`dy`中H维一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     <tr>
       <td>gamma</td>
       <td>输入</td>
-      <td>表示权重张量，对应公式中的`weightOptional`。</td>
+      <td>表示权重张量，对应公式中的`weightOptional`。<br>shape为[H]，H与`dy`中H维一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -118,49 +123,42 @@
         <tr>
       <td>beta</td>
       <td>输入</td>
-      <td>表示偏置张量，对应公式中的`biasOptional`。</td>
+      <td>表示偏置张量，对应公式中的`biasOptional`。<br>shape为[H]，H与`dy`中H维一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>output_mask</td>
-      <td>可选属性</td>
-      <td><ul><li>表示输出的掩码，长度固定为3，取值为true时表示对应位置的输出非空。</li><li>默认值为{true, true, true}。</li></ul></td>
-      <td>LISTBOOL</td>
-      <td>-</td>
-    </tr>
-    <tr>
       <td>pd_x</td>
       <td>输出</td>
-      <td>表示反向传播的输出梯度，由`output_mask`的第0个元素控制是否输出，对应计算公式中的`gradInputOut`。`output_mask`第0个元素为true时会进行输出，与输入x的数据类型相同，shape与`x`的shape相等，</td>
+      <td>表示反向传播的输出梯度，对应计算公式中的`gradInputOut`。与输入x的数据类型相同，shape与`x`的shape相等，</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>pd_scale</td>
       <td>输出</td>
-      <td>表示反向传播自适应缩放系数的梯度，由`output_mask`的第1个元素控制是否输出，对应计算公式中的`gradScaleOut`。`output_mask`第1个元素为true时会进行输出，与输入`scale`的数据类型相同，shape与`pd_shift`的shape相等。</td>
+      <td>表示反向传播自适应缩放系数的梯度，对应计算公式中的`gradScaleOut`。与输入`scale`的数据类型相同，shape与`scale`的shape相等。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>pd_shift</td>
       <td>输出</td>
-      <td>表示反向传播自适应偏移系数的梯度，由`output_mask`的第2个元素控制是否输出，对应计算公式中的`gradShiftOut`。`output_mask`第2个元素为true时会进行输出，与输入`shift`的数据类型相同，shape与`pd_scale`的shape相等。</td>
+      <td>表示反向传播自适应偏移系数的梯度，对应计算公式中的`gradShiftOut`。与输入`shift`的数据类型相同，shape与`pd_scale`的shape相等。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>pd_gamma</td>
       <td>输出</td>
-      <td>表示反向传播权重的梯度，由`output_mask`的第3个元素控制是否输出，对应计算公式中的`gradWeightOut`。`output_mask`第3个元素为true时会进行输出，与输入`gamma`的数据类型相同，shape与`pd_beta`的shape相等。</td>
+      <td>表示反向传播权重的梯度，对应计算公式中的`gradWeightOut`。与输入`gamma`的数据类型相同，shape与`gamma`的shape相等。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>pd_beta</td>
       <td>输出</td>
-      <td>表示反向传播偏置的梯度，由`output_mask`的第4个元素控制是否输出，对应计算公式中的`gradBiasOut`。`output_mask`第4个元素为true时会进行输出，与输入`gamma`的数据类型相同。shape与`pd_gamma`的shape相等。</td>
+      <td>表示反向传播偏置的梯度，对应计算公式中的`gradBiasOut`。与输入`gamma`的数据类型相同。shape与`pd_gamma`的shape相等。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
