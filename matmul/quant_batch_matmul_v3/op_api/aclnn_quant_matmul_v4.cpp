@@ -128,12 +128,12 @@ static inline bool isMxfp8Nz(const aclTensor* x1, const aclTensor* x2, const acl
 }
 
 static inline bool isA8W4Msd(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
-    const aclTensor* perTokenScale)
+    const aclTensor* pertokenScale)
 {
     return x1->GetDataType() == op::DataType::DT_INT8
         && std::find(INT4_TYPE_SUPPORT_LIST.begin(), INT4_TYPE_SUPPORT_LIST.end(), x2->GetDataType()) != INT4_TYPE_SUPPORT_LIST.end()
         && scale->GetDataType() == op::DataType::DT_UINT64
-        && perTokenScale->GetDataType() == op::DataType::DT_FLOAT;
+        && (pertokenScale != nullptr && pertokenScale->GetDataType() == op::DataType::DT_FLOAT);
 }
 
 static inline bool CheckNotNull(TupleTensor mandatoryTensors, const aclTensor *out) {
@@ -635,7 +635,7 @@ static inline bool CheckShapeInt4(const aclTensor *x1, const aclTensor *x2, bool
     std::tie(x1KDim, x1MDim, x2KDim, x2NDim) = GetX1X2DimValue(x1, x2, transposeX1, transposeX2);
     if (!IsAligned<int64_t>(x1KDim, INT4_NUMS_IN_INT8)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "x1_k should be a positive even number in a4w4 senario, but now x1_k is %ld.", x1KDim);
+                "x1_k should be a positive even number in a4w4/a8w4 senario, but now x1_k is %ld.", x1KDim);
         return false;
     }
     if (transposeX2 && !IsAligned<int64_t>(x2KDim, INT4_NUMS_IN_INT8)) {
@@ -650,15 +650,15 @@ static inline bool CheckShapeInt4(const aclTensor *x1, const aclTensor *x2, bool
     }
     if (transposeX1) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "TransposeX1 should be false in a4w4 senario, but now is true.");
+                "TransposeX1 should be false in a4w4/a8w4 senario, but now is true.");
         return false;
     }
     if (x2->GetViewShape().GetDimNum() != X2_FIXED_DIM_NUM_A4W4) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2 should be 2-d in a4w4, but is %zu.", x2->GetViewShape().GetDimNum());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2 should be 2-d in a4w4/a8w4, but is %zu.", x2->GetViewShape().GetDimNum());
         return false;
     }
     if (bias != nullptr && bias->GetViewShape().GetDimNum() != 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Bias should be 1-d in a4w4, but is %zu.", bias->GetViewShape().GetDimNum());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Bias should be 1-d in a4w4/a8w4, but is %zu.", bias->GetViewShape().GetDimNum());
         return false;
     }
     return true;
@@ -684,7 +684,7 @@ static inline bool CheckShape(TupleTensor &mandatoryTensors, TupleOptional &opti
     int64_t x2NDim;
     std::tie(x1KDim, x1MDim, x2KDim, x2NDim) = GetX1X2DimValue(x1, x2, transposeX1, transposeX2);
 
-    if (isA4W4 && !CheckShapeInt4(x1, x2, transposeX1, transposeX2, bias)) {
+    if ((isA4W4 || isA8W4Msd(x1, x2, scale, pertokenScaleOptional)) && !CheckShapeInt4(x1, x2, transposeX1, transposeX2, bias)) {
         return false;
     }
 
