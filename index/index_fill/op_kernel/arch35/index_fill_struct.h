@@ -19,6 +19,26 @@
 #include <string>
 
 namespace IndexFill {
+
+constexpr uint64_t B8  = 1;
+constexpr uint64_t B16 = 2;
+constexpr uint64_t B32 = 4;
+constexpr uint64_t B64 = 8;
+
+template <typename T>
+struct ComputeTypeGet {
+    using type = typename std::conditional<
+        sizeof(T) == B64, int64_t,
+        typename std::conditional<
+            sizeof(T) == B32, int32_t,
+            typename std::conditional<
+                sizeof(T) == B16, int16_t,
+                typename std::conditional<sizeof(T) == B8, int8_t, T>::type
+            >::type
+        >::type
+    >::type;
+};
+
 class IndexFillTilingData {
 public:
     uint32_t coreNum = 0;
@@ -71,6 +91,28 @@ public:
         result += ", loopsPerTailCore: " + std::to_string(loopsPerTailCore);
         return result;
     }
+};
+
+class IndexFillSimdTilingData {
+public:
+    int64_t p;
+    int64_t n;
+    int64_t q;
+    bool splitQ;
+    int64_t usedCoreNum;
+    uint64_t perCorePreBlockNum;
+    uint64_t tailBlockNum;
+    uint64_t usedCoreNumQ;
+    uint64_t blockFactorQ;
+    uint64_t blockTailQ;
+    uint64_t blockFactorUbBufferMask;
+    uint64_t blockFactorTileNumQ;
+    uint64_t blockFactorUbFactorQ;
+    uint64_t blockFactorUbTailQ;
+    uint64_t blockTailUbBufferMask;
+    uint64_t blockTailTileNumQ;
+    uint64_t blockTailUbFactorQ;
+    uint64_t blockTailUbTailQ;
 };
 
 } // namespace IndexFill
