@@ -23,13 +23,13 @@
 #define __aicore__ [aicore]
 #endif
 
-#include "gemm_v3_tiling_data.h"
-#include "kernel_tensor.h"
 #include "../transpose_batch_mat_mul/utils/common.h"
 #include "../transpose_batch_mat_mul/utils/iterator.h"
 #include "../transpose_batch_mat_mul/utils/mem.h"
 #include "../transpose_batch_mat_mul/utils/mma.h"
 #include "../transpose_batch_mat_mul/utils/utils.h"
+#include "gemm_v3_tiling_data.h"
+#include "kernel_tensor.h"
 
 namespace PpMatMulNS {
 
