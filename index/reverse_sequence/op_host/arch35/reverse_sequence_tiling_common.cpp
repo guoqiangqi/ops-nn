@@ -41,6 +41,7 @@ static constexpr int64_t TYPE_ASB = 5;
 static constexpr int64_t TYPE_SAB = 6;
 static constexpr int64_t TYPE_BAS = 7;
 static constexpr int64_t TYPE_OTHER = 8;
+static constexpr int64_t TYPE_A1SBA = 9;
 
 static const std::set<ge::DataType> X_DTYPES = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_INT8, ge::DT_UINT8,
                                                    ge::DT_INT16, ge::DT_UINT16, ge::DT_INT32, ge::DT_INT64,
