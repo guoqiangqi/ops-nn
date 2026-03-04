@@ -62,7 +62,6 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_UINT_SEL(FORMAT_MODE, ASCENDC_TPL_UI_LIST, TPL_DATA_FORMAT_MODE_0)
     ),
 );
-
 class AdaptivePool3DSimtTilingData {
 public:
     int64_t nDim = 0;
