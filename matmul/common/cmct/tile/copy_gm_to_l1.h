@@ -35,7 +35,6 @@ struct CopyScaleGM2L1 {
     template <typename Tp, const Tp& traits, typename T, typename U>
     __aicore__ inline static void Copy(const T& dst, const U& src)
     {
-        // Copy<Tp, traits, T, U>(dst, src, ZeroCoord2DType{});
         if constexpr (IsZZFormat<T>::value) {
             if constexpr (IsScaleANDFormat<U>::value) {
                 CopyScaleADn2nz<Tp, traits, T, U>(dst, src);
@@ -43,7 +42,6 @@ struct CopyScaleGM2L1 {
                 CopyScaleANd2nz<Tp, traits, T, U>(dst, src); // TODO: 未调
             }
         } else {
-            // TODO: IsScaleBNDFormat实现对scaleBND的判断有问题，暂时先去掉
             if constexpr (IsScaleBNDFormat<U>::value) {
                 CopyScaleBNd2nz<Tp, traits, T, U>(dst, src);
             } else {
@@ -51,19 +49,6 @@ struct CopyScaleGM2L1 {
             }
         }
     }
-
-    // template <typename Tp, const Tp& traits, typename T, typename U, typename Coord>
-    // __aicore__ inline static void Copy(const T& dst, const U& src, const Coord& coord)
-    // {
-    //     // TODO: scale搬运的指令映射时反着来的
-    //     if constexpr (IsNDFormat<U>::value && IsNZFormat<T>::value) {
-    //         CopyGmToCbufMultiDn2nzBase dn2nz;
-    //         dn2nz.Run<traits, T, U, Coord>(dst, src, coord);
-    //     } else if constexpr (IsDNFormat<U>::value && IsNZFormat<T>::value) {
-    //         CopyGmToCbufMultiNd2nzBase nd2nz;
-    //         nd2nz.Run<traits, T, U, Coord>(dst, src, coord);
-    //     }
-    // }
 
     template <typename Tp, const Tp& traits, typename T, typename U>
     __aicore__ inline static void CopyScaleADn2nz(const T& dst, const U& src)
@@ -74,38 +59,14 @@ struct CopyScaleGM2L1 {
         auto dstLayout = dst.Layout();
         auto srcLayout = src.Layout(); // shape: 1,m,1,k/32, stride: 0,m,0,1
 
-        uint16_t dnNum = 1;
-        // TODO: 注意nValue和的dValue数据类型
-        uint32_t nValue = AscendC::Te::CeilDivision(
-            GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::COLUMN, 1>(srcLayout), MX_SCALE_K0);
+        uint16_t nValue =
+            GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::COLUMN, 1>(srcLayout) / MX_SCALE_K0;
         uint32_t dValue = GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::ROW, 1>(srcLayout);
-        uint64_t srcDnMatrixStride = 0;
-
-        uint32_t srcRowStride = AscendC::Te::CeilDivision(
-            GetEleFromLayout<decltype(srcLayout), AttrInfo::STRIDE, AttrInfo::ROW, 1>(srcLayout), MX_SCALE_K0);
-        uint64_t srcDValue = srcRowStride;
+        uint64_t srcDValue =
+            GetEleFromLayout<decltype(srcLayout), AttrInfo::STRIDE, AttrInfo::ROW, 1>(srcLayout) / MX_SCALE_K0;
         uint16_t dstNzC0Stride =
             GetEleFromLayout<decltype(dstLayout), AttrInfo::STRIDE, AttrInfo::ROW, 1>(dstLayout) / C0_SIZE;
-        uint16_t dstNzNStride = 1;
-        uint32_t dstNzMatrixStride = 0;
-
-        uint64_t loop1SrcStride = srcDValue * sizeof(half);
-        uint64_t loop4SrcStride = srcDnMatrixStride * sizeof(half);
-
-        uint16_t loop2DstStride = dstNzNStride;  // loop2_dst_stride = dst_nz_n_stride
-        uint16_t loop3DstStride = dstNzC0Stride; // loop3_dst_stride = dst_nz_c0_Stride
-        // loop4_dst_stride: dst_nz_matrix_stride * size_of_dst_type / C0_size
-        uint16_t loop4DstStride = static_cast<uint16_t>(dstNzMatrixStride * sizeof(half) / C0_SIZE);
-
-        uint8_t cacheMode = GetCacheModeFromTensor(src.Data().Get());
-        uint64_t mte2NzPara = static_cast<uint64_t>(loop4DstStride) << 48; // MTE2_NZ_PARA[63:48]
-        mte2NzPara |= static_cast<uint64_t>(loop3DstStride) << 32;         // MTE2_NZ_PARA[47:32]
-        mte2NzPara |= static_cast<uint64_t>(loop2DstStride) << 16;         // MTE2_NZ_PARA[31:16]
-        mte2NzPara |= static_cast<uint64_t>(dnNum);                        // MTE2_NZ_PARA[15:0]
-        set_mte2_nz_para(mte2NzPara); // CCE: store parameters for DN2NZ DMA instructions
-        copy_gm_to_cbuf_multi_dn2nz(
-            (__cbuf__ half*)dst.Data().Get(), (__gm__ half*)src.Data().Get(), 0, loop1SrcStride, cacheMode, nValue,
-            dValue, loop4SrcStride, false);
+        CopyGmToCbufDn2nz<Tp, traits, T, U>(dst, src, nValue, dValue, srcDValue, dstNzC0Stride);
     }
 
     template <typename Tp, const Tp& traits, typename T, typename U>
@@ -117,36 +78,14 @@ struct CopyScaleGM2L1 {
         auto dstLayout = dst.Layout();
         auto srcLayout = src.Layout(); // shape: 1,m,2,k/64, stride: 0,2,1,2*m
 
-        uint16_t ndNum = 1;
         uint16_t nValue = GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::COLUMN, 1>(srcLayout);
         uint32_t dValue = GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::ROW, 1>(srcLayout);
-        uint64_t srcNdMatrixStride = 0;
 
-        auto srcRowStride =
+        uint64_t srcDValue =
             GetEleFromLayout<decltype(srcLayout), AttrInfo::STRIDE, AttrInfo::COLUMN, 1>(srcLayout) / MX_SCALE_K0;
-        uint64_t srcDValue = srcRowStride;
         uint16_t dstNzC0Stride =
             GetEleFromLayout<decltype(dstLayout), AttrInfo::STRIDE, AttrInfo::ROW, 1>(dstLayout) / C0_SIZE;
-        uint16_t dstNzNStride = 1;
-        uint32_t dstNzMatrixStride = 0;
-
-        uint64_t loop1SrcStride = srcDValue * sizeof(half);
-        uint64_t loop4SrcStride = srcNdMatrixStride * sizeof(half);
-
-        uint16_t loop2DstStride = dstNzNStride;  // loop2_dst_stride = dst_nz_n_stride
-        uint16_t loop3DstStride = dstNzC0Stride; // loop3_dst_stride = dst_nz_c0_Stride
-        // loop4_dst_stride: dst_nz_matrix_stride * size_of_dst_type / C0_size
-        uint16_t loop4DstStride = static_cast<uint16_t>(dstNzMatrixStride * sizeof(half) / C0_SIZE);
-
-        uint8_t cacheMode = GetCacheModeFromTensor(src.Data().Get());
-        uint64_t mte2NzPara = static_cast<uint64_t>(loop4DstStride) << 48; // MTE2_NZ_PARA[63:48]
-        mte2NzPara |= static_cast<uint64_t>(loop3DstStride) << 32;         // MTE2_NZ_PARA[47:32]
-        mte2NzPara |= static_cast<uint64_t>(loop2DstStride) << 16;         // MTE2_NZ_PARA[31:16]
-        mte2NzPara |= static_cast<uint64_t>(ndNum);                        // MTE2_NZ_PARA[15:0]
-        set_mte2_nz_para(mte2NzPara); // CCE: store parameters for ND2NZ DMA instructions
-        copy_gm_to_cbuf_multi_nd2nz(
-            (__cbuf__ half*)dst.Data().Get(), (__gm__ half*)src.Data().Get(), 0, loop1SrcStride, cacheMode, nValue,
-            dValue, loop4SrcStride, false);
+        CopyGmToCbufNd2nz<Tp, traits, T, U>(dst, src, nValue, dValue, srcDValue, dstNzC0Stride);
     }
 
     template <typename Tp, const Tp& traits, typename T, typename U>
@@ -158,18 +97,42 @@ struct CopyScaleGM2L1 {
         auto dstLayout = dst.Layout(); // shape: 2,k/64,16,n/16, stride: 1,32,2,(k/32)*16
         auto srcLayout = src.Layout(); // shape: 1,k/32,1,n stride: 0,1,0,k/32
 
-        uint16_t dnNum = 1;
         // TODO: 注意nValue和的dValue数据类型
-        uint32_t dValue = GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::COLUMN, 1>(srcLayout);
-        uint32_t nValue = AscendC::Te::CeilDivision(
-            GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::ROW, 1>(srcLayout), MX_SCALE_K0);
-
-        uint64_t srcDnMatrixStride = 0;
-
-        uint64_t srcDValue = AscendC::Te::CeilDivision(
-            GetEleFromLayout<decltype(srcLayout), AttrInfo::STRIDE, AttrInfo::COLUMN, 1>(srcLayout), MX_SCALE_K0);
+        uint16_t dValue = GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::COLUMN, 1>(srcLayout);
+        uint32_t nValue =
+            GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::ROW, 1>(srcLayout) / MX_SCALE_K0;
+        uint64_t srcDValue =
+            GetEleFromLayout<decltype(srcLayout), AttrInfo::STRIDE, AttrInfo::COLUMN, 1>(srcLayout) / MX_SCALE_K0;
         uint16_t dstNzC0Stride =
             GetEleFromLayout<decltype(dstLayout), AttrInfo::STRIDE, AttrInfo::COLUMN, 1>(dstLayout) / C0_SIZE;
+        CopyGmToCbufDn2nz<Tp, traits, T, U>(dst, src, nValue, dValue, srcDValue, dstNzC0Stride);
+    }
+
+    template <typename Tp, const Tp& traits, typename T, typename U>
+    __aicore__ inline static void CopyScaleBNd2nz(const T& dst, const U& src)
+    {
+        using type = typename U::elementType;
+        static_assert(AscendC::Std::is_same_v<type, __gm__ fp8_e8m0_t>, "The data type is not supported.");
+
+        auto dstLayout = dst.Layout();
+        auto srcLayout = src.Layout(); // shape: 2,k/64,1,n, stride: 1,2*n,0,2
+
+        uint16_t nValue = GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::ROW, 1>(srcLayout);
+        uint32_t dValue = GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::COLUMN, 1>(srcLayout);
+
+        uint64_t srcDValue =
+            GetEleFromLayout<decltype(srcLayout), AttrInfo::STRIDE, AttrInfo::ROW, 1>(srcLayout) / MX_SCALE_K0;
+        uint16_t dstNzC0Stride =
+            GetEleFromLayout<decltype(dstLayout), AttrInfo::STRIDE, AttrInfo::COLUMN, 1>(dstLayout) / C0_SIZE;
+        CopyGmToCbufNd2nz<Tp, traits, T, U>(dst, src, nValue, dValue, srcDValue, dstNzC0Stride);
+    }
+
+    template <typename Tp, const Tp& traits, typename T, typename U>
+    __aicore__ inline static void CopyGmToCbufDn2nz(
+        const T& dst, const U& src, uint16_t nValue, uint32_t dValue, uint64_t srcDValue, uint16_t dstNzC0Stride)
+    {
+        uint16_t dnNum = 1;
+        uint64_t srcDnMatrixStride = 0;
         uint16_t dstNzNStride = 1;
         uint32_t dstNzMatrixStride = 0;
 
@@ -193,23 +156,12 @@ struct CopyScaleGM2L1 {
     }
 
     template <typename Tp, const Tp& traits, typename T, typename U>
-    __aicore__ inline static void CopyScaleBNd2nz(const T& dst, const U& src)
+    __aicore__ inline static void CopyGmToCbufNd2nz(
+        const T& dst, const U& src, uint16_t nValue, uint32_t dValue, uint64_t srcDValue, uint16_t dstNzC0Stride)
     {
-        using type = typename U::elementType;
-        static_assert(AscendC::Std::is_same_v<type, __gm__ fp8_e8m0_t>, "The data type is not supported.");
-
-        auto dstLayout = dst.Layout();
-        auto srcLayout = src.Layout(); // shape: 2,k/64,1,n, stride: 1,2*n,0,2
-
         uint16_t ndNum = 1;
-        uint16_t nValue = GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::ROW, 1>(srcLayout);
-        uint32_t dValue = GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::COLUMN, 1>(srcLayout);
         uint64_t srcNdMatrixStride = 0;
 
-        uint64_t srcDValue = AscendC::Te::CeilDivision(
-            GetEleFromLayout<decltype(srcLayout), AttrInfo::STRIDE, AttrInfo::ROW, 1>(srcLayout), MX_SCALE_K0);
-        uint16_t dstNzC0Stride =
-            GetEleFromLayout<decltype(dstLayout), AttrInfo::STRIDE, AttrInfo::COLUMN, 1>(dstLayout) / C0_SIZE;
         uint16_t dstNzNStride = 1;
         uint32_t dstNzMatrixStride = 0;
 

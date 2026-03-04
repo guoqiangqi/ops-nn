@@ -749,13 +749,15 @@ public:
                     AscendC::Te::MakeCopy(Cmct::Gemm::Tile::CopyScaleGM2L1{}, AscendC::Te::DataCopyTraitDefault{});
                 // L1上的K需要填完整的K（scaleKL1_），不能是尾块，GM上的填实际大小（可能是尾块）
                 auto layoutScaleAL1 = AscendC::Te::MakeZzLayout<fp8_e8m0_t>(
-                    tileL1L0Param.curM, Cmct::Gemm::CeilDiv(scaleKL1_, 32));
+                    tileL1L0Param.curM, Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_GROUP_SIZE));
                 auto tensorScaleAL1 = AscendC::Te::MakeTensor(
                     AscendC::Te::MakeL1memPtr((__cbuf__ fp8_e8m0_t*)l1BufferScaleAOffset_[scaleL1BufId]),
                     layoutScaleAL1);
                 auto gmScaleA = gmBlockScaleA(
-                    AscendC::Te::MakeCoord(0, iter0 * kL1_ / 32),
-                    AscendC::Te::MakeShape(tileL1L0Param.curM, Cmct::Gemm::CeilDiv(curScaleKL1, 32)));
+                    AscendC::Te::MakeCoord(0, iter0 * kL1_ / MXFP_GROUP_SIZE),
+                    AscendC::Te::MakeShape(
+                        tileL1L0Param.curM,
+                        Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE));
 
                 if constexpr (execCopyScaleAL1) {
                     if constexpr (replaceScaleAL1) {
@@ -769,14 +771,16 @@ public:
                 }
 
                 auto layoutScaleBL1 = AscendC::Te::MakeNnLayout<fp8_e8m0_t>(
-                    Cmct::Gemm::CeilDiv(scaleKL1_, 32), tileL1L0Param.curN);
+                    Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_GROUP_SIZE), tileL1L0Param.curN);
                 auto tensorScaleBL1 = AscendC::Te::MakeTensor(
                     AscendC::Te::MakeL1memPtr((__cbuf__ fp8_e8m0_t*)l1BufferScaleBOffset_[scaleL1BufId]),
                     layoutScaleBL1);
                 // TODO: scaleB转置时的slice方法和不转置不同
                 auto gmScaleB = gmBlockScaleB(
-                    AscendC::Te::MakeCoord(iter0 * kL1_ / 32, 0),
-                    AscendC::Te::MakeShape(Cmct::Gemm::CeilDiv(curScaleKL1, 32), tileL1L0Param.curN));
+                    AscendC::Te::MakeCoord(iter0 * kL1_ / MXFP_GROUP_SIZE, 0),
+                    AscendC::Te::MakeShape(
+                        Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE,
+                        tileL1L0Param.curN));
 
                 if constexpr (execCopyScaleBL1) {
                     if constexpr (replaceScaleBL1) {
