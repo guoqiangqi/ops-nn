@@ -113,8 +113,7 @@ ge::graphStatus IndexFillSimdTiling::GetWorkspaceSize()
     uint32_t sysWorkspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = (inputData.N * sizeof(int8_t)) +
-                          sysWorkspace; // workspace上申请额外申请一片内存，用于存放索引位图;每个核对应一份位图.
+    currentWorkspace[0] = (inputData.N * sizeof(int8_t)) + sysWorkspace; // workspace上申请额外申请一片内存，用于存放索引位图
 
     // 涉及到核间同步，需要设置该模式.
     context_->SetScheduleMode(1);
