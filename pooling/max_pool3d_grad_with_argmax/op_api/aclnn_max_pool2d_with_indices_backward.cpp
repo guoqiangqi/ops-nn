@@ -472,20 +472,6 @@ static aclnnStatus CheckParams(
     return ACLNN_SUCCESS;
 }
 
-// static inline const aclTensor* View3Das4D(const aclTensor* input, aclOpExecutor* executor)
-// {
-//     // NCL -> unsqueeze -> reformat -> NCHW
-//     // unsqueeze input into 4D
-//     const int64_t dim = 0;
-//     auto unsqueezedInput = l0op::UnsqueezeNd(input, dim, executor);
-//     CHECK_RET(unsqueezedInput != nullptr, nullptr);
-//     // reformat to NCHW
-//     auto reformatInput = l0op::ReFormat(unsqueezedInput, op::Format::FORMAT_NCHW);
-//     CHECK_RET(reformatInput != nullptr, nullptr);
-
-//     return reformatInput;
-// }
-
 static inline const aclTensor* View4Das3D(const aclTensor* input, const op::Format& format, aclOpExecutor* executor)
 {
     // NCHW -> squeeze -> reformat -> NCL
