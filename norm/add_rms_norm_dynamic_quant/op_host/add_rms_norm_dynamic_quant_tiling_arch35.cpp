@@ -527,7 +527,6 @@ void AddRmsNormDynamicQuantRegbaseTiling::SetTilingData()
     tilingData.set_powerLoop(tilingParams.powerLoop);
     tilingData.set_mPerCore(tilingParams.mPerCore);
     tilingData.set_mLastCore(tilingParams.mLastCore);
-    tilingData.set_hasBeta(tilingParams.hasBeta);
     tilingData.set_epsilon(tilingParams.epsilon);
     tilingData.set_avgFactor(tilingParams.avgFactor);
 }
@@ -538,12 +537,12 @@ void AddRmsNormDynamicQuantRegbaseTiling::PrintTilingData()
         nodeName.c_str(),
         "TilingData numM: %lu, numN: %lu, baseM: %lu, baseN: %lu, "
         "baseNDtypeAlign: %lu, baseNReduceAlign: %lu, powerSplit: %lu, powerLoop: %lu, "
-        "mPerCore: %lu, mLastCore: %lu, hasBeta: %d"
+        "mPerCore: %lu, mLastCore: %lu"
         "epsilon: %f, avgFactor: %f.",
         tilingData.get_numM(), tilingData.get_numN(), tilingData.get_baseM(), tilingData.get_baseN(),
         tilingData.get_baseNDtypeAlign(), tilingData.get_baseNReduceAlign(), tilingData.get_powerSplit(),
-        tilingData.get_powerLoop(), tilingData.get_mPerCore(), tilingData.get_mLastCore(), tilingData.get_hasBeta(),
-        tilingData.get_epsilon(), tilingData.get_avgFactor());
+        tilingData.get_powerLoop(), tilingData.get_mPerCore(), tilingData.get_mLastCore(), tilingData.get_epsilon(),
+        tilingData.get_avgFactor());
 }
 
 ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::DoLibApiTiling()
@@ -580,8 +579,10 @@ uint64_t AddRmsNormDynamicQuantRegbaseTiling::GetTilingKey() const
     uint64_t tilingKey = TILING_OFFSET_REGBASE;
     tilingKey += TILING_OFFSET_HAS_QUANT *
                  ((tilingParams.hasSmoothScale1 << SMOOTH_SCALE1_BIN_OFFSET) | tilingParams.hasSmoothScale2);
+    if(tilingParams.hasBeta){
+        tilingKey += TILING_HAS_BETA;
+    }
     tilingKey += tilingParams.tilingType;
-
     if (!tilingParams.needRun) {
         tilingKey = TILING_KEY_UNRUN;
     }
