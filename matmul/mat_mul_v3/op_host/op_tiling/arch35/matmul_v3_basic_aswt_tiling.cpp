@@ -28,6 +28,12 @@ MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3BasicAswtTiling, DAV_3510, BASIC_A
 
 bool MatMulV3BasicAswtTiling::IsCapable()
 {
+    uint64_t mCore = MathUtil::CeilDivision(args_.mValue, BASIC_BLOCK_SIZE_256);
+    uint64_t nCore = MathUtil::CeilDivision(args_.nValue, BASIC_BLOCK_SIZE_256);
+    if (mCore * nCore > compileInfo_.aicNum) {
+        OP_LOGD(args_.opName, "mCnt_[%lu] and nCnt_[%lu] is not enter in matmulv3 basic api", mCore, nCore);
+        return false;
+    }
     OP_LOGI(args_.opName, "operator launched with BasicAswt module.");
     return true;
 }
