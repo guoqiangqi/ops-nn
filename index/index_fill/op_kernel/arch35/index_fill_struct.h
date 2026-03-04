@@ -73,6 +73,28 @@ public:
     }
 };
 
+class IndexFillSimdTilingData {
+public:
+    int64_t p;
+    int64_t n;
+    int64_t q;
+    bool splitQ;
+    int64_t usedCoreNum;
+    uint64_t perCorePreBlockNum;
+    uint64_t tailBlockNum;
+    uint64_t usedCoreNumQ;
+    uint64_t blockFactorQ;
+    uint64_t blockTailQ;
+    uint64_t blockFactorUbBufferMask;
+    uint64_t blockFactorTileNumQ;
+    uint64_t blockFactorUbFactorQ;
+    uint64_t blockFactorUbTailQ;
+    uint64_t blockTailUbBufferMask;
+    uint64_t blockTailTileNumQ;
+    uint64_t blockTailUbFactorQ;
+    uint64_t blockTailUbTailQ;
+};
+
 } // namespace IndexFill
 
 #endif //INDEX_FILL_STRUCT_H
