@@ -62,7 +62,7 @@ const aclTensor* View5Das3D(const aclTensor* input, const op::Format& format, ac
     CHECK_RET(squeezedInput != nullptr, nullptr);
     // squeeze out into 3D
     auto squeezedInput3D = l0op::SqueezeNd(squeezedInput, static_cast<int64_t>(0), executor);
-    CHECK_RET(squeezedInput != nullptr, nullptr);
+    CHECK_RET(squeezedInput3D != nullptr, nullptr);
     // reformat to NCL
     auto reformatInput = l0op::ReFormat(squeezedInput3D, format);
     CHECK_RET(reformatInput != nullptr, nullptr);
