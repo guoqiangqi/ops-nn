@@ -1653,7 +1653,7 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor man
     const aclTensor* reformatedYScale = GetNDFormat(yScale);
 
     ret = CheckParams(std::tie(reformatedX1, reformatedX2, reformatedScale),
-                      std::tie(offset, reformatedpertokenScaleOptional, reformatedBias, reformatedYScale, groupSize),
+                      std::tie(offset, reformatedpertokenScaleOptional, reformatedBias, reformatedYScale, yOffset, groupSize),
                       std::tie(transposeX1, transposeX2), isA4W4, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     auto castedScale = ProcessScaleTensor(reformatedScale);
