@@ -2207,8 +2207,8 @@ aclnnStatus NpuArchMatMulRuleBase::GetUpperDtype(
     }
     std::cout<<"333333333"<<std::endl;
     std::cout<<"result.logMessage" << result.logMessage <<std::endl;
-    std::cout<<"(result.logMessage != nullptr)" << result.logMessage != nullptr <<std::endl;
-    std::cout<<" strlen(result.logMessage) > 0" <<  strlen(result.logMessage) > 0 <<std::endl;
+    std::cout<<"(result.logMessage != nullptr)" <<( result.logMessage != nullptr) <<std::endl;
+    std::cout<<" strlen(result.logMessage) > 0" <<  (strlen(result.logMessage) > 0 )<<std::endl;
     if (result.logMessage != nullptr && strlen(result.logMessage) > 0) {
         OP_LOGW("%s", result.logMessage);
     }
