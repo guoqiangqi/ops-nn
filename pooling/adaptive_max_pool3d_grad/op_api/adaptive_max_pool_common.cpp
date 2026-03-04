@@ -113,7 +113,7 @@ bool CheckShapeSame(
     return true;
 }
 
-bool CheckDtypeValid(
+static bool CheckDtypeValid(
     const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, const aclTensor* gradInput)
 {
     OP_CHECK_DTYPE_NOT_SAME(self, gradOutput, return false);
