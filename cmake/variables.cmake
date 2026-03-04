@@ -17,6 +17,7 @@ set(OPSTATIC_NAME cann_${PKG_NAME}_static)
 set(OPAPI_NAME opapi_${PKG_NAME})
 set(OPGRAPH_NAME opgraph_${PKG_NAME})
 set(ONNX_PLUGIN_NAME op_${PKG_NAME}_onnx_plugin)
+set(FIXPIPE_PLUGIN_NAME fixpipe_${PKG_NAME}_util)
 set(GRAPH_PLUGIN_NAME graph_plugin_${PKG_NAME})
 set(VENDOR_PACKAGE_NAME ${VENDOR_NAME}_nn)
 
@@ -178,6 +179,8 @@ set(OP_PROTO_INCLUDE
   ${OPS_NN_DIR}/conv
   ${OPS_NN_DIR}/vfusion
   ${OPS_NN_DIR}/common/inc
+  ${ASCEND_DIR}/opp/built-in/op_graph/inc
+  ${ASCEND_DIR}/include
 )
 
 set(AICPU_INCLUDE
