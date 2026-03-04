@@ -48,6 +48,7 @@ constexpr uint32_t BASIC_BLOCK_SIZE_64 = 64;
 constexpr uint32_t SPLIT_M_K = 1;
 constexpr uint32_t SPLIT_N_K = 2;
 constexpr uint32_t SPLIT_M_N = 3;
+constexpr uint32_t SPLIT_M_N_STREAMK = 4;
 constexpr uint32_t NO_STREAMK_CALC = 0;
 constexpr uint32_t STREAMK_BATCHDOUT = 1;
 constexpr uint32_t STREAMK_HWOUT = 2;
@@ -253,7 +254,7 @@ void Conv3DDWV2BasicBlockTiling::UpdateStreamK()
     if (context_->GetInputDesc(X_INDEX)->GetStorageFormat() == ge::FORMAT_NCDHW) {
         return;
     }
-    if (blockTiling_.coreBindDirection != SPLIT_M_N) {
+    if (blockTiling_.coreBindDirection != SPLIT_M_N_STREAMK) {
         return;
     }
 
@@ -289,7 +290,8 @@ void Conv3DDWV2BasicBlockTiling::UpdateStreamK()
 
 void Conv3DDWV2BasicBlockTiling::InitBaseMNK()
 {
-    if (blockTiling_.coreBindDirection == SPLIT_M_N) {
+    if (blockTiling_.coreBindDirection == SPLIT_M_N || 
+        blockTiling_.coreBindDirection == SPLIT_M_N_STREAMK) {
         // 不切K算法主要是MTE1 Bound场景，L0A搬运效率是L0B两倍以上，优先让L0A填满
         if (mmInfo_.mValue > BASIC_BLOCK_SIZE_128) {
             blockTiling_.blockBaseM = BASIC_BLOCK_SIZE_256;
@@ -441,7 +443,7 @@ void Conv3DDWV2BasicBlockTiling::MultiCoreSplitK()
 void Conv3DDWV2BasicBlockTiling::MultiCoreSplitMN()
 {
     blockTiling_.iterateOrder = mmInfo_.mValue > mmInfo_.nValue ? 1 : 0;
-    blockTiling_.coreBindDirection = SPLIT_M_N;
+    blockTiling_.coreBindDirection = context_->GetDeterministic() ? SPLIT_M_N_STREAMK : SPLIT_M_N;
     InitBaseMNK();
 
     // 默认策略，一侧pingpong全载后驻留，另一侧pingpong交替载入
@@ -473,7 +475,7 @@ void Conv3DDWV2BasicBlockTiling::MultiCoreSplitMN()
 
     UpdateSingleCoreInfo();
     if (blockTiling_.totalCnt < blockTiling_.usedCoreNum) {
-        if (context_->GetDeterministic()) {
+        if (blockTiling_.coreBindDirection == SPLIT_M_N_STREAMK) {
             blockTiling_.usedCoreNum = blockTiling_.totalCnt > blockTiling_.usedCoreNum / 2 ?
                                         blockTiling_.totalCnt : blockTiling_.usedCoreNum;
         } else {

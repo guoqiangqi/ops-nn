@@ -38,10 +38,6 @@ public:
         Conv3dDw<xType, xFormat, dedyType, dedyFormat, yType, yFormat>::InitTilingData(tilingData);
         this->usedCoreNum_ = tilingData->basicBlockTiling.usedCoreNum;
         this->coreBindOrder_ = tilingData->basicBlockTiling.coreBindOrder;
-        this->streamkType_ = tilingData->basicBlockTiling.streamkType;
-        this->coreStreamK_ = tilingData->basicBlockTiling.coreStreamK;
-        this->streamkWorkspaceSize_ = static_cast<uint64_t>(tilingData->basicBlockTiling.singleCoreM) *
-                                      static_cast<uint64_t>(tilingData->basicBlockTiling.singleCoreN);
 #if __CCE_AICORE__ == 220
         if constexpr (xFormat == FORMAT_NCDHW) { // Transdata Merge
             // Initialize the size of each GM space.
@@ -118,9 +114,6 @@ protected:
     static constexpr uint64_t ONE_BLOCK_SIZE = 32;
     uint64_t usedCoreNum_;
     uint64_t coreBindOrder_;
-    uint32_t streamkType_ = NO_STREAMK_CALC;
-    uint32_t coreStreamK_ = 0;
-    uint64_t streamkWorkspaceSize_ = 0;
     uint64_t gmPingOffset = 0;
     uint64_t gmPongOffset = 0;
     uint64_t blockFactor = 2;
@@ -675,8 +668,15 @@ public:
 protected:
     static constexpr uint8_t SYNC_MODE0 = 0;
     static constexpr uint8_t SYNC_MODE2 = 2;
+    uint32_t streamkType_ = NO_STREAMK_CALC;
+    uint32_t coreStreamK_ = 0;
+    uint64_t streamkWorkspaceSize_ = 0;
 
     __aicore__ inline void InitSplitTilingData(const Conv3DBackpropFilterV2TilingData* tilingData) {
+        this->streamkType_ = tilingData->basicBlockTiling.streamkType;
+        this->coreStreamK_ = tilingData->basicBlockTiling.coreStreamK;
+        this->streamkWorkspaceSize_ = static_cast<uint64_t>(tilingData->basicBlockTiling.singleCoreM) *
+                                      static_cast<uint64_t>(tilingData->basicBlockTiling.singleCoreN);
         this->singleShapeM_ = tilingData->basicBlockTiling.singleCoreM;
         this->singleShapeK_ = this->k_;
         this->singleShapeN_ = tilingData->basicBlockTiling.singleCoreN;
