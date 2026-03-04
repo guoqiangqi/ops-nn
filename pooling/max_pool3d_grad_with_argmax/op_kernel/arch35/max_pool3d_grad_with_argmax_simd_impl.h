@@ -140,6 +140,12 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
     const T3 wOutScalar  = T3(wOutput);
     const T3 hwOutScalar = T3(hOutput_ * wOutput_);
 
+    uint32_t magicHW, magicW;
+    uint32_t shiftHW, shiftW;
+
+    GetUintDivMagicAndShift<uint32_t>(magicHW, shiftHW, hwOutScalar);
+    GetUintDivMagicAndShift<uint32_t>(magicW, shiftW, wOutScalar);
+
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
@@ -212,7 +218,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                                 hwOutputConstReg, wOutputConstReg,
                                 curDIndex, curHIndex, curWIndex,
                                 wOutputAligned, highOutputOffset, hOutputActual,
-                                zeroConstReg, dMaxReg, hMaxReg, wMaxReg);
+                                zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
+                                magicHW, shiftHW, magicW, shiftW);
                         }
                     }
 
@@ -226,7 +233,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             hwOutputConstReg, wOutputConstReg,
                             curDIndex, curHIndex, curWIndex,
                             wOutputAligned, highOutputOffset, hOutputActual,
-                            zeroConstReg, dMaxReg, hMaxReg, wMaxReg);
+                            zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
+                            magicHW, shiftHW, magicW, shiftW);
                     }
 
                     // -------- tail --------
@@ -241,7 +249,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             hwOutputConstReg, wOutputConstReg,
                             curDIndex, curHIndex, curWIndex,
                             wOutputAligned, highOutputOffset, hOutputActual,
-                            zeroConstReg, dMaxReg, hMaxReg, wMaxReg);
+                            zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
+                            magicHW, shiftHW, magicW, shiftW);
                     }
                 }
             }
@@ -315,13 +324,20 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
         static_cast<int64_t>(hRemainBatchCount) *
         static_cast<int64_t>(hProBatchSize) *
         wArgmaxAligned_i64;
+    
+    uint32_t magicHW, magicW, magicWFull;
+    uint32_t shiftHW, shiftW, shiftWFull;
+
+    GetUintDivMagicAndShift<uint32_t>(magicHW, shiftHW, hwOutScalar);
+    GetUintDivMagicAndShift<uint32_t>(magicW, shiftW, wOutScalar);
+    GetUintDivMagicAndShift<uint32_t>(magicWFull, shiftWFull, wFullBatchCount);
 
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
         AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndexOne;
         DhwGenInitial2DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
-                               wArgmaxAligned, wFullBatchCount);
+                               wArgmaxAligned, wFullBatchCount, magicWFull, shiftWFull);
         DhwGen2DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize, wArgmaxAligned);
         AscendC::MicroAPI::MaskReg allMask =
             AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
@@ -394,7 +410,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                                 hwOutputConstReg, wOutputConstReg,
                                 curDIndex, curHIndex, curWIndex,
                                 hOutputActual, wOutputAligned, outputBaseH,
-                                zeroConstReg, wMaxReg, hMaxReg, dMaxReg);
+                                zeroConstReg, wMaxReg, hMaxReg, dMaxReg,
+                                magicHW, shiftHW, magicW, shiftW);
                         }
 
                         const int64_t wTailBase = hProBase + wArgmaxTailBase;
@@ -406,7 +423,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                                 hwOutputConstReg, wOutputConstReg,
                                 curDIndex, curHIndex, curWIndex,
                                 hOutputActual, wOutputAligned, outputBaseH,
-                                zeroConstReg, wMaxReg, hMaxReg, dMaxReg);
+                                zeroConstReg, wMaxReg, hMaxReg, dMaxReg,
+                                magicHW, shiftHW, magicW, shiftW);
                         }
                     }
                 }
@@ -453,7 +471,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             hwOutputConstReg, wOutputConstReg,
                             curDIndex, curHIndex, curWIndex,
                             hOutputActual, wOutputAligned, outputBaseH,
-                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg);
+                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg,
+                            magicHW, shiftHW, magicW, shiftW);
                     }
 
                     const int64_t wTailBase = hProBase + wArgmaxTailBase;
@@ -465,7 +484,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             hwOutputConstReg, wOutputConstReg,
                             curDIndex, curHIndex, curWIndex,
                             hOutputActual, wOutputAligned, outputBaseH,
-                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg);
+                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg,
+                            magicHW, shiftHW, magicW, shiftW);
                     }
                 }
             }
@@ -511,7 +531,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             hwOutputConstReg, wOutputConstReg,
                             curDIndex, curHIndex, curWIndex,
                             hOutputActual, wOutputAligned, outputBaseH,
-                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg);
+                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg,
+                            magicHW, shiftHW, magicW, shiftW);
                     }
 
                     const int64_t wTailBase = hProBase + wArgmaxTailBase;
@@ -523,7 +544,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             hwOutputConstReg, wOutputConstReg,
                             curDIndex, curHIndex, curWIndex,
                             hOutputActual, wOutputAligned, outputBaseH,
-                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg);
+                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg,
+                            magicHW, shiftHW, magicW, shiftW);
                     }
                 }
             }
@@ -586,10 +608,10 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
     uint32_t mask6 = dRemainBatchCount * 1 * wFullBatchCount;
     uint32_t mask7 = dRemainBatchCount * 1 * 1;
 
-    uint32_t mask8 = 1 * hwFullBatchCount;
-    uint32_t mask9 = 1 * hFullBatchCount * 1;
-    uint32_t mask10 = 1 * 1 * wFullBatchCount;
-    uint32_t mask11 = 1 * 1 * 1;
+    uint32_t mask8 = hwFullBatchCount;
+    uint32_t mask9 = hFullBatchCount;
+    uint32_t mask10 = wFullBatchCount;
+    uint32_t mask11 = 1;
 
     const int64_t wArgmaxAligned_i64 = wArgmaxAligned;
     const int64_t hArgmaxActual_i64  = static_cast<int64_t>(hArgmaxActual);
@@ -619,6 +641,19 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
     const T3 wOutScalar  = T3(wOutput);
     const T3 hwOutScalar = T3(wOutput * hOutput);
 
+    uint32_t magicHW, magicW;
+    uint32_t shiftHW, shiftW;
+
+    GetUintDivMagicAndShift<uint32_t>(magicHW, shiftHW, hwOutScalar);
+    GetUintDivMagicAndShift<uint32_t>(magicW, shiftW, wOutScalar);
+
+    uint32_t magicInitiaHW, magicInitiaH, magicInitiaW, magicInitia;
+    uint32_t shiftInitiaHW, shiftInitiaH, shiftInitiaW, shiftInitia;
+    GetUintDivMagicAndShift<uint32_t>(magicInitiaHW, shiftInitiaHW, hFullBatchCount * wFullBatchCount);
+    GetUintDivMagicAndShift<uint32_t>(magicInitiaH, shiftInitiaH, hFullBatchCount);
+    GetUintDivMagicAndShift<uint32_t>(magicInitiaW, shiftInitiaW, wFullBatchCount);
+    GetUintDivMagicAndShift<uint32_t>(magicInitia, shiftInitia, 1);
+
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndex;
@@ -628,15 +663,17 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
         AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndex;
         AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndexOne;
         GenInitial3DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndex, dProBatchSize, hProBatchSize, wProBatchSize,
-                            hFullBatchCount, hArgmaxActual, wFullBatchCount, wArgmaxAligned);
+                            hFullBatchCount, hArgmaxActual, wFullBatchCount, wArgmaxAligned,
+                            magicInitiaHW, shiftInitiaHW, magicInitiaW, shiftInitiaW);
         Gen3DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexOne, dProBatchSize, hProBatchSize, wArgmaxAligned,
-                      hFullBatchCount, hArgmaxActual);
+                      hFullBatchCount, hArgmaxActual, magicInitiaH, shiftInitiaH);
         GenInitial3DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexDw, dProBatchSize, hProBatchSize, wProBatchSize,
-                            1, hArgmaxActual, wFullBatchCount, wArgmaxAligned);
+                            1, hArgmaxActual, wFullBatchCount, wArgmaxAligned,
+                            magicInitiaW, shiftInitiaW, magicInitiaW, shiftInitiaW);
         Gen3DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexOneDw, dProBatchSize, hProBatchSize, wArgmaxAligned,
-                      1, hArgmaxActual);
+                      1, hArgmaxActual, magicInitia, shiftInitia);
         DhwGenInitial2DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize, hProBatchSize,
-                               wArgmaxAligned, wFullBatchCount);
+                               wArgmaxAligned, wFullBatchCount, magicInitiaW, shiftInitiaW);
         DhwGen2DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndexOne, hProBatchSize, wArgmaxAligned);
         AscendC::MicroAPI::MaskReg allMask =
             AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
@@ -696,7 +733,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                                 hwOutputConstReg, wOutputConstReg,
                                 curDIndex, curHIndex, curWIndex,
                                 hOutputActual, wOutputAligned, highOutputOffset,
-                                zeroConstReg, wMaxReg, hMaxReg, dMaxReg);
+                                zeroConstReg, wMaxReg, hMaxReg, dMaxReg,
+                                magicHW, shiftHW, magicW, shiftW);
                         }
 
                         const int64_t wTail = hBase + wTailBase;
@@ -708,7 +746,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                                 hwOutputConstReg, wOutputConstReg,
                                 curDIndex, curHIndex, curWIndex,
                                 hOutputActual, wOutputAligned, highOutputOffset,
-                                zeroConstReg, wMaxReg, hMaxReg, dMaxReg);
+                                zeroConstReg, wMaxReg, hMaxReg, dMaxReg,
+                                magicHW, shiftHW, magicW, shiftW);
                         }
                     }
                 }
@@ -750,7 +789,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                                 hwOutputConstReg, wOutputConstReg,
                                 curDIndex, curHIndex, curWIndex,
                                 hOutputActual, wOutputAligned, highOutputOffset,
-                                zeroConstReg, wMaxReg, hMaxReg, dMaxReg);
+                                zeroConstReg, wMaxReg, hMaxReg, dMaxReg,
+                                magicHW, shiftHW, magicW, shiftW);
                         }
 
                         const int64_t wTail = hBase + wTailBase;
@@ -762,7 +802,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                                 hwOutputConstReg, wOutputConstReg,
                                 curDIndex, curHIndex, curWIndex,
                                 hOutputActual, wOutputAligned, highOutputOffset,
-                                zeroConstReg, wMaxReg, hMaxReg, dMaxReg);
+                                zeroConstReg, wMaxReg, hMaxReg, dMaxReg,
+                                magicHW, shiftHW, magicW, shiftW);
                         }
                     }
                 }
@@ -808,7 +849,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             hwOutputConstReg, wOutputConstReg,
                             curDIndex, curHIndex, curWIndex,
                             hOutputActual, wOutputAligned, highOutputOffset,
-                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg);
+                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg,
+                            magicHW, shiftHW, magicW, shiftW);
                     }
 
                     const int64_t wTail = hBase + wTailBase;
@@ -820,7 +862,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             hwOutputConstReg, wOutputConstReg,
                             curDIndex, curHIndex, curWIndex,
                             hOutputActual, wOutputAligned, highOutputOffset,
-                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg);
+                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg,
+                            magicHW, shiftHW, magicW, shiftW);
                     }
                 }
             }
@@ -862,7 +905,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             hwOutputConstReg, wOutputConstReg,
                             curDIndex, curHIndex, curWIndex,
                             hOutputActual, wOutputAligned, highOutputOffset,
-                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg);
+                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg,
+                            magicHW, shiftHW, magicW, shiftW);
                     }
 
                     const int64_t wTail = hBase + wTailBase;
@@ -874,7 +918,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             hwOutputConstReg, wOutputConstReg,
                             curDIndex, curHIndex, curWIndex,
                             hOutputActual, wOutputAligned, highOutputOffset,
-                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg);
+                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg,
+                            magicHW, shiftHW, magicW, shiftW);
                     }
                 }
             }
@@ -919,7 +964,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             hwOutputConstReg, wOutputConstReg,
                             curDIndex, curHIndex, curWIndex,
                             hOutputActual, wOutputAligned, highOutputOffset,
-                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg);
+                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg,
+                            magicHW, shiftHW, magicW, shiftW);
                     }
 
                     const int64_t wTail = hBase + wTailBase;
@@ -931,7 +977,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             hwOutputConstReg, wOutputConstReg,
                             curDIndex, curHIndex, curWIndex,
                             hOutputActual, wOutputAligned, highOutputOffset,
-                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg);
+                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg,
+                            magicHW, shiftHW, magicW, shiftW);
                     }
                 }
             }
@@ -973,7 +1020,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             hwOutputConstReg, wOutputConstReg,
                             curDIndex, curHIndex, curWIndex,
                             hOutputActual, wOutputAligned, highOutputOffset,
-                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg);
+                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg,
+                            magicHW, shiftHW, magicW, shiftW);
                     }
 
                     const int64_t wTail = hBase + wTailBase;
@@ -985,7 +1033,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             hwOutputConstReg, wOutputConstReg,
                             curDIndex, curHIndex, curWIndex,
                             hOutputActual, wOutputAligned, highOutputOffset,
-                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg);
+                            zeroConstReg, wMaxReg, hMaxReg, dMaxReg,
+                            magicHW, shiftHW, magicW, shiftW);
                     }
                 }
             }
@@ -1069,8 +1118,30 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
     const uint32_t cnt_hw  = hFullBatchCount * wFullBatchCount;
     const uint32_t cnt_h   = hFullBatchCount;
     const uint32_t cnt_w   = wFullBatchCount;
+
     const T3 wOutScalar  = T3(wOutput);
     const T3 hwOutScalar = T3(wOutput_ * hOutput_);
+
+    uint32_t magicHW, magicW;
+    uint32_t shiftHW, shiftW;
+
+    GetUintDivMagicAndShift<uint32_t>(magicHW, shiftHW, hwOutScalar);
+    GetUintDivMagicAndShift<uint32_t>(magicW, shiftW, wOutScalar);
+
+    uint32_t magicInitiaDHW, magicInitiaHW, magicInitiaW, magicInitiaDH, magicInitiaH;
+    uint32_t shiftInitiaDHW, shiftInitiaHW, shiftInitiaW, shiftInitiaDH, shiftInitiaH;
+    GetUintDivMagicAndShift<uint32_t>(magicInitiaDHW, shiftInitiaDHW, dFullBatchCount * hFullBatchCount * wFullBatchCount);
+    GetUintDivMagicAndShift<uint32_t>(magicInitiaHW, shiftInitiaHW, hFullBatchCount * wFullBatchCount);
+    GetUintDivMagicAndShift<uint32_t>(magicInitiaW, shiftInitiaW, wFullBatchCount);
+
+    GetUintDivMagicAndShift<uint32_t>(magicInitiaDH, shiftInitiaDH, dFullBatchCount * hFullBatchCount);
+    GetUintDivMagicAndShift<uint32_t>(magicInitiaH, shiftInitiaH, hFullBatchCount);
+
+    uint32_t magicInitiaDW, magicInitiaD, magicInitia;
+    uint32_t shiftInitiaDW, shiftInitiaD, shiftInitia;
+    GetUintDivMagicAndShift<uint32_t>(magicInitiaDW, shiftInitiaDW, dFullBatchCount * wFullBatchCount);
+    GetUintDivMagicAndShift<uint32_t>(magicInitiaD, shiftInitiaD, dFullBatchCount);
+    GetUintDivMagicAndShift<uint32_t>(magicInitia, shiftInitia, 1);
 
     __VEC_SCOPE__
     {
@@ -1083,19 +1154,26 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
         AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndex;
         AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndexOne;
         GenInitial4DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initial4DRegIndex, wProBatchSize, hProBatchSize,
-                            wArgmaxAligned, wFullBatchCount, hFullBatchCount, dFullBatchCount, depthStride, highStride);
+                            wArgmaxAligned, wFullBatchCount, hFullBatchCount, dFullBatchCount, depthStride, highStride,
+                            magicInitiaDHW, shiftInitiaDHW, magicInitiaHW, shiftInitiaHW, magicInitiaW, shiftInitiaW);
         Gen4DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial4DRegIndexOne, hProBatchSize, wArgmaxAligned,
-                      hFullBatchCount, dFullBatchCount, depthStride, highStride);
+                      hFullBatchCount, dFullBatchCount, depthStride, highStride,
+                      magicInitiaDH, shiftInitiaDH, magicInitiaH, shiftInitiaH);
         GenInitial4DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initial4DRegIndexDW, wProBatchSize, hProBatchSize,
-                            wArgmaxAligned, wFullBatchCount, 1, dFullBatchCount, depthStride, highStride);
+                            wArgmaxAligned, wFullBatchCount, 1, dFullBatchCount, depthStride, highStride,
+                            magicInitiaDW, shiftInitiaDW, magicInitiaW, shiftInitiaW);
         Gen4DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial4DRegIndexOneHD, hProBatchSize, wArgmaxAligned,
-                      1, dFullBatchCount, depthStride, highStride);
+                      1, dFullBatchCount, depthStride, highStride,
+                      magicInitiaD, shiftInitiaD, magicInitia, shiftInitia);
         GenInitial3DHighIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndex, highStride, wProBatchSize, hProBatchSize,
-                                wArgmaxAligned, wFullBatchCount, hFullBatchCount);
+                                wArgmaxAligned, wFullBatchCount, hFullBatchCount,
+                                magicInitiaHW, shiftInitiaHW, magicInitiaW, shiftInitiaW);
         Gen3DHighIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexOne, highStride, hProBatchSize, wArgmaxAligned,
-                          hFullBatchCount);
+                          hFullBatchCount,
+                          magicInitiaH, shiftInitiaH);
         GenInitial2DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize, dArgmaxActual * hArgmaxActual,
-                            wArgmaxAligned, wFullBatchCount);
+                            wArgmaxAligned, wFullBatchCount,
+                            magicInitiaW, shiftInitiaW);
         Gen2DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndexOne, dArgmaxActual * hArgmaxActual, wArgmaxAligned);
         AscendC::MicroAPI::MaskReg allMask =
             AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
@@ -1151,7 +1229,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             curDIndex, curHIndex, curWIndex,
                             wOutputAligned, highOutputOffset,
                             hOutputActual, zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                            highOutputPlaneActual, cnt_dhw, helpAddr);
+                            highOutputPlaneActual, cnt_dhw, helpAddr,
+                            magicHW, shiftHW, magicW, shiftW,
+                            magicInitiaDHW, shiftInitiaDHW);
                     }
                 }
 
@@ -1187,7 +1267,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             curDIndex, curHIndex, curWIndex,
                             wOutputAligned, highOutputOffset,
                             hOutputActual, zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                            highOutputPlaneActual, cnt_dh, helpAddr);
+                            highOutputPlaneActual, cnt_dh, helpAddr,
+                            magicHW, shiftHW, magicW, shiftW,
+                            magicInitiaDH, shiftInitiaDH);
                     }
                 }
             }
@@ -1236,7 +1318,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             curDIndex, curHIndex, curWIndex,
                             wOutputAligned, highOutputOffset,
                             hOutputActual, zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                            highOutputPlaneActual, cnt_dw, helpAddr);
+                            highOutputPlaneActual, cnt_dw, helpAddr,
+                            magicHW, shiftHW, magicW, shiftW,
+                            magicInitiaDW, shiftInitiaDW);
                     }
                 }
 
@@ -1271,7 +1355,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             curDIndex, curHIndex, curWIndex,
                             wOutputAligned, highOutputOffset,
                             hOutputActual, zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                            highOutputPlaneActual, cnt_d, helpAddr);
+                            highOutputPlaneActual, cnt_d, helpAddr,
+                            magicHW, shiftHW, magicW, shiftW,
+                            magicInitiaD, shiftInitiaD);
                     }
                 }
             }
@@ -1319,7 +1405,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             curDIndex, curHIndex, curWIndex,
                             wOutputAligned, highOutputOffset,
                             hOutputActual, zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                            highOutputPlaneActual, cnt_hw, helpAddr);
+                            highOutputPlaneActual, cnt_hw, helpAddr,
+                            magicHW, shiftHW, magicW, shiftW,
+                            magicInitiaHW, shiftInitiaHW);
                     }
                 }
 
@@ -1354,7 +1442,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             curDIndex, curHIndex, curWIndex,
                             wOutputAligned, highOutputOffset,
                             hOutputActual, zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                            highOutputPlaneActual, cnt_h, helpAddr);
+                            highOutputPlaneActual, cnt_h, helpAddr,
+                            magicHW, shiftHW, magicW, shiftW,
+                            magicInitiaH, shiftInitiaH);
                     }
                 }
             }
@@ -1402,7 +1492,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             curDIndex, curHIndex, curWIndex,
                             wOutputAligned, highOutputOffset,
                             hOutputActual, zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                            highOutputPlaneActual, cnt_w, helpAddr);
+                            highOutputPlaneActual, cnt_w, helpAddr,
+                            magicHW, shiftHW, magicW, shiftW,
+                            magicInitiaW, shiftInitiaW);
                     }
                 }
 
@@ -1437,7 +1529,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                             curDIndex, curHIndex, curWIndex,
                             wOutputAligned, highOutputOffset,
                             hOutputActual, zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                            highOutputPlaneActual, 1, helpAddr);
+                            highOutputPlaneActual, 1, helpAddr,
+                            magicHW, shiftHW, magicW, shiftW,
+                            magicInitia, shiftInitia);
                     }
                 }
             }
@@ -1484,7 +1578,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                         curDIndex, curHIndex, curWIndex,
                         wOutputAligned, highOutputOffset,
                         hOutputActual, zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                        highOutputPlaneActual, cnt_dhw, helpAddr);
+                        highOutputPlaneActual, cnt_dhw, helpAddr,
+                        magicHW, shiftHW, magicW, shiftW,
+                        magicInitiaDHW, shiftInitiaDHW);
                 }
             }
 
@@ -1519,7 +1615,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                         curDIndex, curHIndex, curWIndex,
                         wOutputAligned, highOutputOffset,
                         hOutputActual, zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                        highOutputPlaneActual, cnt_dh, helpAddr);
+                        highOutputPlaneActual, cnt_dh, helpAddr,
+                        magicHW, shiftHW, magicW, shiftW,
+                        magicInitiaDH, shiftInitiaDH);
                 }
             }
         }
@@ -1562,7 +1660,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                         curDIndex, curHIndex, curWIndex,
                         wOutputAligned, highOutputOffset,
                         hOutputActual, zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                        highOutputPlaneActual, cnt_dw, helpAddr);
+                        highOutputPlaneActual, cnt_dw, helpAddr,
+                        magicHW, shiftHW, magicW, shiftW,
+                        magicInitiaDW, shiftInitiaDW);
                 }
             }
 
@@ -1597,7 +1697,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                         curDIndex, curHIndex, curWIndex,
                         wOutputAligned, highOutputOffset,
                         hOutputActual, zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                        highOutputPlaneActual, cnt_d, helpAddr);
+                        highOutputPlaneActual, cnt_d, helpAddr,
+                        magicHW, shiftHW, magicW, shiftW,
+                        magicInitiaD, shiftInitiaD);
                 }
             }
         }
@@ -1641,7 +1743,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                         curDIndex, curHIndex, curWIndex,
                         wOutputAligned, highOutputOffset,
                         hOutputActual, zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                        highOutputPlaneActual, cnt_hw, helpAddr);
+                        highOutputPlaneActual, cnt_hw, helpAddr,
+                        magicHW, shiftHW, magicW, shiftW,
+                        magicInitiaHW, shiftInitiaHW);
                 }
             }
 
@@ -1677,7 +1781,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                         curDIndex, curHIndex, curWIndex,
                         wOutputAligned, highOutputOffset,
                         hOutputActual, zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                        highOutputPlaneActual, cnt_h, helpAddr);
+                        highOutputPlaneActual, cnt_h, helpAddr,
+                        magicHW, shiftHW, magicW, shiftW,
+                        magicInitiaH, shiftInitiaH);
                 }
             }
         }
@@ -1721,7 +1827,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                         curDIndex, curHIndex, curWIndex,
                         wOutputAligned, highOutputOffset,
                         hOutputActual, zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                        highOutputPlaneActual, cnt_w, helpAddr);
+                        highOutputPlaneActual, cnt_w, helpAddr,
+                        magicHW, shiftHW, magicW, shiftW,
+                        magicInitiaW, shiftInitiaW);
                 }
             }
 
@@ -1757,7 +1865,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_R
                         curDIndex, curHIndex, curWIndex,
                         wOutputAligned, highOutputOffset,
                         hOutputActual, zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                        highOutputPlaneActual, 1, helpAddr);
+                        highOutputPlaneActual, 1, helpAddr,
+                        magicHW, shiftHW, magicW, shiftW,
+                        magicInitia, shiftInitia);
                 }
             }
         }
