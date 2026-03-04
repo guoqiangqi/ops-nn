@@ -22,6 +22,8 @@
 #include "index_fill_tiling_simd.h"
 #include "index_fill_tiling_common.h"
 
+#define INDEX_FILL_SIMD_TILING_KEY           10000
+
 namespace optiling {
 constexpr uint64_t BUFFER_NUM = 2;
 constexpr uint64_t DCACHE_SIZE_SIMT = 32 * 1024;
