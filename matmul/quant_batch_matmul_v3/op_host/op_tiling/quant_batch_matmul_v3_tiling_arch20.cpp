@@ -27,7 +27,7 @@ namespace optiling {
 constexpr uint32_t CONST_128 = 128;
 constexpr uint32_t CONST_256 = 256;
 
-bool IsSocVersionArch20Pertoken(gert::TilingContext* context)
+bool IsSocVersionArch20Pertoken(const gert::TilingContext* context)
 {
     OP_TILING_CHECK(context == nullptr, OP_LOGE("Arch20Pertoken: ", "context is nullptr"), return false);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
@@ -39,10 +39,10 @@ bool IsSocVersionArch20Pertoken(gert::TilingContext* context)
 }
 
 template <typename PpTilingDataType>
-uint64_t Swizzl(PpTilingDataType& tilingData)
+uint64_t Swizzle(PpTilingDataType& tilingData)
 {
-    uint64_t swizzlDirect = 0UL;
-    uint64_t swizzlCount = 1UL;
+    uint64_t swizzleDirect = 0UL;
+    uint64_t swizzleCount = 1UL;
     float m0 = tilingData.m0;
     float n0 = tilingData.n0;
     float m = tilingData.m;
@@ -55,24 +55,24 @@ uint64_t Swizzl(PpTilingDataType& tilingData)
         float cost;
         // B0 + A < A0 + B
         if (i * n0 + m < m0 * c + n) {
-            swizzlDirect = 1UL; // Nz
+            swizzleDirect = 1UL; // Nz
             cost = n0 * i + m0 * c;
             if (cost <= mincost) {
                 mincost = cost;
-                swizzlCount = i;
+                swizzleCount = i;
             }
         } else {
-            swizzlDirect = 0UL; // Zn
+            swizzleDirect = 0UL; // Zn
             cost = m0 * i + n0 * c;
             if (cost < mincost) {
                 mincost = cost;
-                swizzlCount = i;
+                swizzleCount = i;
             }
         }
     }
-    tilingData.swizzlDirect = swizzlDirect;
-    tilingData.swizzlCount = swizzlCount;
-    return swizzlDirect;
+    tilingData.swizzleDirect = swizzleDirect;
+    tilingData.swizzleCount = swizzleCount;
+    return swizzleDirect;
 }
 
 ge::graphStatus QuantBatchMatmulPertokenArch20::PostTiling()
@@ -140,13 +140,12 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::DoTiling()
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
 
     qbmmTilingDataArch20_.blockDim = std::min(qbmmTilingDataArch20_.coreLoop, static_cast<uint32_t>(ascendcPlatform.GetCoreNumAic()));
-    Swizzl<QuantMatmulPertokenTilingDataArch20>(qbmmTilingDataArch20_);
+    Swizzle<QuantMatmulPertokenTilingDataArch20>(qbmmTilingDataArch20_);
     uint64_t TRANS = 1;                // B trans
     uint64_t KERNEL_TEMPLATE_TYPE = 1; // basic
     uint64_t IS_PERTOKEN = 1;          // pertoken
     uint64_t OPTION_ATTRS = 0;
     tilingKey_ = GET_TPL_TILING_KEY(TRANS, KERNEL_TEMPLATE_TYPE, IS_PERTOKEN, OPTION_ATTRS);
-
     ge::graphStatus ret = PostTiling();
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
