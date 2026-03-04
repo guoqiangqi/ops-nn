@@ -16,6 +16,8 @@
 #define MAX_POOL_GRAD_WITH_ARGMAX_STRUCT_H
 
 #include <cstdint>
+#include "kernel_tiling/kernel_tiling.h"
+#include "ascendc/host_api/tiling/template_argument.h"
 
 namespace MaxPoolGradWithArgmaxNHWCNameSpace {
 class MaxPoolGradWithArgmaxNHWCTilingCommonData {

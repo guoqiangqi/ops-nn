@@ -57,7 +57,7 @@ static inline int64_t DivRtn(int64_t x, int64_t y)
     return q;
 }
 
-static bool CheckGradShape(const MaxPoolGradWithArgmaxInputInfoCommon& inputData)
+static bool CheckGradShape(const PoolGradInputInfoCommon& inputData)
 {
     int64_t tmpH = inputData.hX + 2 * inputData.hPad - inputData.hDilation * (inputData.hKernel - 1) - 1;
     if (inputData.ceilMode) {
@@ -91,7 +91,7 @@ static bool CheckGradShape(const MaxPoolGradWithArgmaxInputInfoCommon& inputData
     return true;
 }
 
-static inline bool IsGreaterThanInt32Max(const MaxPoolGradWithArgmaxInputInfoCommon& inputData)
+static inline bool IsGreaterThanInt32Max(const PoolGradInputInfoCommon& inputData)
 {
     if (inputData.indexDtype == ge::DataType::DT_INT32) {
         return false;
