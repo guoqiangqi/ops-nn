@@ -774,28 +774,15 @@ public:
                     AscendC::Te::MakeL1memPtr((__cbuf__ fp8_e8m0_t*)l1BufferScaleBOffset_[scaleL1BufId]),
                     layoutScaleBL1);
                 // TODO: scaleB转置时的slice方法和不转置不同
-                if constexpr(transB) {
-                    auto gmScaleB = gmBlockScaleB(
-                        AscendC::Te::MakeCoord(0, iter0 * kL1_ / 32),
-                        AscendC::Te::MakeShape(tileL1L0Param.curN, Cmct::Gemm::CeilDiv(curScaleKL1, 32)));
-                    if constexpr (execCopyScaleBL1 && replaceScaleBL1) {
-                        copyScaleGM2L1.Call(tensorScaleBL1, gmScaleB);
-                    }
-
-                } else {
-                    // TODO: 不转置时原始shape((n, 1), (2, k/64))，有点反直觉
-                    auto gmScaleB = gmBlockScaleB(
-                        AscendC::Te::MakeCoord(
-                            AscendC::Te::MakeCoord(0, 0), AscendC::Te::MakeCoord(0, iter0 * kL1_ / 64)),
-                        AscendC::Te::MakeShape(
-                            AscendC::Te::MakeShape(tileL1L0Param.curN, 1),
-                            AscendC::Te::MakeShape(AscendC::Std::Int<2>{}, curScaleKL1 / 64)));
-                    if constexpr (execCopyScaleBL1 && replaceScaleBL1) {
-                        copyScaleGM2L1.Call(tensorScaleBL1, gmScaleB);
-                    }
-                }
+                auto gmScaleB = gmBlockScaleB(
+                    AscendC::Te::MakeCoord(iter0 * kL1_ / 32, 0),
+                    AscendC::Te::MakeShape(Cmct::Gemm::CeilDiv(curScaleKL1, 32), tileL1L0Param.curN));
 
                 if constexpr (execCopyScaleBL1) {
+                    if constexpr (replaceScaleBL1) {
+                        copyScaleGM2L1.Call(tensorScaleBL1, gmScaleB);
+                    }
+
                     if constexpr (execModel || !replaceScaleBL1) {
                         CopyInScaleB(
                             scaleBGlobal, scaleBL1Local_[l1BufferScaleBOffset_[scaleL1BufId]], tileL1L0Param.curN,

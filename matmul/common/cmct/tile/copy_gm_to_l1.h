@@ -156,21 +156,21 @@ struct CopyScaleGM2L1 {
         using type = typename U::elementType;
         static_assert(AscendC::Std::is_same_v<type, __gm__ fp8_e8m0_t>, "The data type is not supported.");
 
-        auto dstLayout = dst.Layout();
-        auto srcLayout = src.Layout();
+        auto dstLayout = dst.Layout();  // shape: 2,k/64,16,n/16, stride: 1,32,2,(k/32)*16
+        auto srcLayout = src.Layout();  // shape: 1,k/32,1,n stride: 0,1,0,k/32
 
         uint16_t dnNum = 1;
         // TODO: 注意nValue和的dValue数据类型
+        uint32_t dValue = GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::COLUMN, 1>(srcLayout);
         uint32_t nValue =
-            GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::COLUMN, 1>(srcLayout);
-        uint32_t dValue = GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::ROW, 1>(srcLayout);
+            GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::ROW, 1>(srcLayout) / sizeof(half);
+
         uint64_t srcDnMatrixStride = 0;
 
-        uint32_t srcRowStride =
-            GetEleFromLayout<decltype(srcLayout), AttrInfo::STRIDE, AttrInfo::ROW, 1>(srcLayout) / sizeof(half);
-        uint64_t srcDValue = srcRowStride;
+        uint64_t srcDValue =
+            GetEleFromLayout<decltype(srcLayout), AttrInfo::STRIDE, AttrInfo::COLUMN, 1>(srcLayout) / sizeof(half);
         uint16_t dstNzC0Stride =
-            GetEleFromLayout<decltype(dstLayout), AttrInfo::STRIDE, AttrInfo::ROW, 1>(dstLayout) / sizeof(half);
+            GetEleFromLayout<decltype(dstLayout), AttrInfo::STRIDE, AttrInfo::COLUMN, 1>(dstLayout) / C0_SIZE;
         uint16_t dstNzNStride = 1;
         uint32_t dstNzMatrixStride = 0;
 
@@ -200,17 +200,16 @@ struct CopyScaleGM2L1 {
         static_assert(AscendC::Std::is_same_v<type, __gm__ fp8_e8m0_t>, "The data type is not supported.");
 
         auto dstLayout = dst.Layout();
-        auto srcLayout = src.Layout();
+        auto srcLayout = src.Layout(); // shape: 2,k/64,1,n, stride: 1,2*n,0,2
 
         uint16_t ndNum = 1;
         uint16_t nValue =
-            GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::COLUMN, 1>(srcLayout);
-        uint32_t dValue = GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::ROW, 0>(srcLayout);
+            GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::ROW, 1>(srcLayout);
+        uint32_t dValue = GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::COLUMN, 1>(srcLayout);
         uint64_t srcNdMatrixStride = 0;
 
-        auto srcRowStride =
-            GetEleFromLayout<decltype(srcLayout), AttrInfo::STRIDE, AttrInfo::COLUMN, 1>(srcLayout) / sizeof(half);
-        uint64_t srcDValue = srcRowStride;
+        uint64_t srcDValue =
+            GetEleFromLayout<decltype(srcLayout), AttrInfo::STRIDE, AttrInfo::ROW, 1>(srcLayout) / sizeof(half);
         uint16_t dstNzC0Stride =
             GetEleFromLayout<decltype(dstLayout), AttrInfo::STRIDE, AttrInfo::COLUMN, 1>(dstLayout) / C0_SIZE;
         uint16_t dstNzNStride = 1;

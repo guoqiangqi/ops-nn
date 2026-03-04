@@ -345,8 +345,8 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
         // TODO: scaleB转置时的slice方法和不转置不同
         if (transB) {
             auto gmBlockScaleB = gmGlobalScaleBTrans(
-                AscendC::Te::MakeCoord(Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN, 0),
-                AscendC::Te::MakeShape(Get<MNK_N>(singleShape), Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2));
+                AscendC::Te::MakeCoord(0, Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN),
+                AscendC::Te::MakeShape(Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2, Get<MNK_N>(singleShape)));
             mmadOp_(
                 gmBlockA, gmBlockB, gmBlockScaleA, gmBlockScaleB,
                 aGlobal_[Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_)],
@@ -356,14 +356,9 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
                 biasGlobal_[Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_)],
                 cGlobal_[Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_)], singleShape);
         } else {
-            // TODO: 不转置时原始shape((n, 1), (2, k/64))，有点反直觉
             auto gmBlockScaleB = gmGlobalScaleB(
-                AscendC::Te::MakeCoord(
-                    AscendC::Te::MakeCoord(Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN, 0),
-                    AscendC::Te::MakeCoord(0, 0)),
-                AscendC::Te::MakeShape(
-                    AscendC::Te::MakeShape(Get<MNK_N>(singleShape), 1),
-                    AscendC::Te::MakeShape(AscendC::Std::Int<2>{}, Cmct::Gemm::CeilDiv(params.problemShape.k, 64))));
+                AscendC::Te::MakeCoord(0, Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN),
+                AscendC::Te::MakeShape(Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2, Get<MNK_N>(singleShape)));
             mmadOp_(
                 gmBlockA, gmBlockB, gmBlockScaleA, gmBlockScaleB,
                 aGlobal_[Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_)],
