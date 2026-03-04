@@ -517,11 +517,12 @@ ge::graphStatus GetAvgPoolV2GradShapeAttrsInfo(gert::TilingContext *context, Avg
                     VECTOR_INNER_ERR_REPORT_TILIING(context, "CheckGradShape fail."),
                     return ge::GRAPH_FAILED);
 
-    if (IsGreaterThanInt32Max(inputData, commInfo)) {
-        inputData.isInt32Meet = 0;
-    } else {
-        inputData.isInt32Meet = ONE;
-    }
+    // if (IsGreaterThanInt32Max(inputData, commInfo)) {
+    //     inputData.isInt32Meet = 0;
+    // } else {
+    //     inputData.isInt32Meet = ONE;
+    // }
+    inputData.isInt32Meet = 0;
 
     if (!inputData.divisorOverride) {
         inputData.hasDivisor = 0;
