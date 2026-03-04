@@ -212,6 +212,7 @@ public:
         Init(params);
 
         BlockSchedulerOp bs(params.problemShape, curBlockIdx, blockNum, params.schParams, isFp32, isNdFormat);
+        bs.EnableSplitSingleK();
         if (bs.GetBL2CacheDisable()) {
             bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
         }

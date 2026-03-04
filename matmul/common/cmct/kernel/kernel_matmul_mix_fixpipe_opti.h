@@ -157,7 +157,6 @@ public:
             curBlockIdx /= AscendC::GetTaskRation();
         }
         BlockSchedulerOp bs(params.problemShape, curBlockIdx, blockNum, params.schParams);
-        bs.DisableSplitSingleK();
         int64_t tileNum = bs.GetTileNum();
         TupleShape tileL1 = bs.GetTileL1Shape();
         TupleShape tileL0 = bs.GetTileL0Shape();
