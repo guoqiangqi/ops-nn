@@ -116,6 +116,12 @@ static inline bool isMxfp8Nz(const aclTensor* x1, const aclTensor* x2, const acl
      && scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
 }
 
+static inline bool isMxfp4Nz(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale)
+{
+    return x1->GetDataType() == op::DataType::DT_FLOAT4_E2M1FN && x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1FN
+     && scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
+}
+
 static inline bool CheckNotNull(TupleTensor mandatoryTensors, const aclTensor *out) {
     auto x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
@@ -406,7 +412,7 @@ static inline bool CheckDimRange(const aclTensor *x1, const aclTensor *x2, const
     OP_CHECK_MIN_DIM(out, MIN_DIM_NUM_ND, return false);
     OP_CHECK_MAX_DIM(x1, MAX_DIM_NUM_ND, return false);
     OP_CHECK_MAX_DIM(out, MAX_DIM_NUM_ND, return false);
-    int64_t expectScaleDim = isMxfp8Nz(x1, x2, scale) ? MX_SCALE_DIM_NUM : 1;
+    int64_t expectScaleDim = isMxfp8Nz(x1, x2, scale) || isMxfp4Nz(x1, x2, scale) ? MX_SCALE_DIM_NUM : 1;
     OP_CHECK_WRONG_DIMENSION(scale, expectScaleDim, return false);
     OP_LOGD("QuantMatmul check dim-num range success");
     return true;
@@ -919,7 +925,7 @@ static aclnnStatus CheckParamsDAV3510(TupleTensor mandatoryTensors, TupleOptiona
 
     int64_t groupSizeReal = groupSize;
     auto& scale = std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
-    if (isMxfp8Nz(x1, x2, scale)) {
+    if (isMxfp8Nz(x1, x2, scale) || isMxfp4Nz(x1, x2, scale)) {
         QuantMatmulChecker qmmV3Checker(inputTensors, quantTensors, boolsTrans, out);
         qmmV3Checker.Init();
         CHECK_RET(qmmV3Checker.InferGroupSize(groupSizeReal), ACLNN_ERR_PARAM_INVALID);
@@ -1754,7 +1760,7 @@ bool checkNotSupportParam(
         return false;
     }
 
-    if (!(isA8W4Float(x1, x2) || isMxfp8Nz(x1, x2, scale))) {
+    if (!(isA8W4Float(x1, x2) || isMxfp8Nz(x1, x2, scale) || isMxfp4Nz(x1, x2, scale))) {
         if (yScale != nullptr && yScale->GetViewShape().GetShapeSize() != 0) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Current version do not support yScale.");
             return false;
