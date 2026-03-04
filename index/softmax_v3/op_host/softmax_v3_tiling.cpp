@@ -1,18 +1,17 @@
-#include "register/op_def_registry.h"
+#include "log/log.h"
+#include "util/math_util.h"
+#include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
-#include "../op_kernel/softmax_v3_tiling_data.h"
+#include "softmax_v3/op_kernel/softmax_v3_tiling_data.h"
+#include "softmax_v3/op_kernel/softmax_v3_tiling_key.h"
 
 namespace optiling {
 const uint32_t BLOCK_DIM = 32;
-static ge::graphStatus TilingFunc(gert::TilingContext* context)
-{
-    SoftmaxV3TilingData* tiling;
-    tiling = context->GetTilingData<SoftmaxV3TilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(SoftmaxV3TilingData), 0, sizeof(SoftmaxV3TilingData)) != EOK,
-        OP_LOGE(context->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
+struct SoftmaxV3CompileInfo {};
 
+static ge::graphStatus SoftmaxV3TilingFunc(gert::TilingContext* context)
+{
+    SoftmaxV3TilingData tiling;
     const gert::StorageShape* input_shape = context->GetInputShape(0);
 
     // Extract shape dimensions for 2D tensor
@@ -24,28 +23,39 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     // Calculate rows per core
     uint32_t rowsPerCore = nRows / BLOCK_DIM;
 
-    tiling->tileLength = nCols;
-    tiling->rowsPerCore = rowsPerCore;
+    tiling.tileLength = nCols;
+    tiling.rowsPerCore = rowsPerCore;
+
+    auto rawTilingData = context->GetRawTilingData();
+
+    // 检查tiling数据大小是否超过容量
+    OP_CHECK_IF(
+        sizeof(tiling) > rawTilingData->GetCapacity(),
+        OP_LOGE(
+            context->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu", sizeof(tiling),
+            rawTilingData->GetCapacity()),
+        return ge::GRAPH_FAILED);
+
+    // 将tiling数据复制到上下文
+    auto capSize = rawTilingData->GetCapacity();
+    void* ptrData = rawTilingData->GetData();
+    OP_CHECK_IF(
+        memcpy_s(ptrData, capSize, static_cast<void*>(&tiling), sizeof(tiling)) != 0,
+        OP_LOGE(context->GetNodeName(), "Set tiling data is failed!"), return ge::GRAPH_FAILED);
+    rawTilingData->SetDataSize(sizeof(tiling));
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     currentWorkspace[0] = 0;
 
     return ge::GRAPH_SUCCESS;
 }
-} // namespace optiling
 
-namespace ge {
-static ge::graphStatus InferShape(gert::InferShapeContext* context)
+static ge::graphStatus TilingParseForSoftmaxV3([[maybe_unused]] gert::TilingParseContext* context)
 {
-    const gert::Shape* x1_shape = context->GetInputShape(0);
-    gert::Shape* y_shape = context->GetOutputShape(0);
-    *y_shape = *x1_shape;
-    return GRAPH_SUCCESS;
-}
-static ge::graphStatus InferDataType(gert::InferDataTypeContext* context)
-{
-    const auto inputDataType = context->GetInputDataType(0);
-    context->SetOutputDataType(0, inputDataType);
+    // 当前不需要特殊解析逻辑
     return ge::GRAPH_SUCCESS;
 }
-} // namespace ge
+
+// Tiling注册入口
+IMPL_OP_OPTILING(SoftmaxV3).Tiling(SoftmaxV3TilingFunc).TilingParse<SoftmaxV3CompileInfo>(TilingParseForSoftmaxV3);
+} // namespace optiling

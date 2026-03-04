@@ -31,15 +31,8 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND});
 
         OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(false)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "softmax_v3_apt");
+        aicoreConfig.DynamicShapeSupportFlag(true).ExtendCfgInfo("opFile.value", "softmax_v3_apt");
         this->AICore().AddConfig("ascend950", aicoreConfig);
-        this->AICore().AddConfig("mc62cm12a", aicoreConfig);
     }
 };
 
