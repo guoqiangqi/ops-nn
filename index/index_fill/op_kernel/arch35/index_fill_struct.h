@@ -19,6 +19,12 @@
 #include <string>
 
 namespace IndexFill {
+
+constexpr uint64_t B8  = 1;
+constexpr uint64_t B16 = 2;
+constexpr uint64_t B32 = 4;
+constexpr uint64_t B64 = 8;
+
 template <typename T>
 struct ComputeTypeGet {
     using type = typename std::conditional<

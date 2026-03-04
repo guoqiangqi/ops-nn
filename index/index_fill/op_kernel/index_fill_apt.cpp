@@ -21,11 +21,6 @@
 
 using namespace IndexFill;
 
-static constexpr uint64_t B8  = 1;
-static constexpr uint64_t B16 = 2;
-static constexpr uint64_t B32 = 4;
-static constexpr uint64_t B64 = 8;
-
 template <uint64_t TEMPLATE_MODE, uint64_t DYTPE_MODE>
 __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
     AscendC::printf("------------------------index_fill_apt kernel enter---------");
