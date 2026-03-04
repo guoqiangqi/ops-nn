@@ -142,8 +142,8 @@ static inline bool isA8W4Msd(const aclTensor* x1, const aclTensor* x2, const acl
     if (scale->GetDataType() != op::DataType::DT_UINT64) {
         return false;
     }
-    
-    if (pertokenScale != nullptr && pertokenScale->GetDataType() == op::DataType::DT_FLOAT) {
+
+    if (pertokenScale == nullptr || pertokenScale->GetDataType() != op::DataType::DT_FLOAT) {
         return false;
     }
 
