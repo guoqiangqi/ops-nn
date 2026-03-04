@@ -75,6 +75,7 @@ public:
         n_loop_ = tilingData->nLoop;
         core_loop_ = tilingData->coreLoop;
         swizzl_cnt_ = tilingData->swizzlCount;
+        BiasWithBatch = tilingData->biasWithBatch;
 
         l1_a_ping = buf.GetBuffer<BufferType::ASCEND_CB, IN_DTYPE>(0);
         l1_a_pong = buf.GetBuffer<BufferType::ASCEND_CB, IN_DTYPE>(L1_PINGPONG_BUFFER_LEN_INT8);
@@ -231,8 +232,9 @@ public:
 
             if constexpr (BiasFlag) {
                 WAIT_FLAG(V, MTE2, EVENT_ID0);
+                uint32_t bias_offset = BiasWithBatch ? b_idx * n_ + n_idx * n0_ : n_idx * n0_;
                 gm_to_ub<ArchType::ASCEND_V200, BIAS_TYPE>(
-                    ub_bias, gm_bias[b_idx * n_ + n_idx * n0_],
+                    ub_bias, gm_bias[bias_offset],
                     0,           // sid
                     1,           // nBurst
                     n_round / 8, // lenBurst
@@ -363,7 +365,7 @@ public:
             WAIT_FLAG(V, MTE2, EVENT_ID1);
             // copy x1Scale
             gm_to_ub<ArchType::ASCEND_V200, DESCALE_TYPE>(
-                ub_scale, gm_scale[b_idx * n_ + n_idx * n0_],
+                ub_scale, gm_scale[n_idx * n0_],
                 0,                             // sid
                 1,                             // nBurst
                 n_round / UB_SCALE_BLOCK_SIZE, // lenBurst
@@ -577,6 +579,7 @@ private:
     uint32_t n_loop_{0};
     uint32_t core_loop_{0};
     uint32_t swizzl_cnt_{0};
+    bool BiasWithBatch{false};
 };
 
 #endif
