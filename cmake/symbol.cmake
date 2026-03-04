@@ -124,6 +124,7 @@ function(gen_opgraph_symbol)
   add_library(
     ${OPGRAPH_NAME} SHARED
     $<$<TARGET_EXISTS:${GRAPH_PLUGIN_NAME}_obj>:$<TARGET_OBJECTS:${GRAPH_PLUGIN_NAME}_obj>>
+    $<$<TARGET_EXISTS:${FIXPIPE_PLUGIN_NAME}_obj>:$<TARGET_OBJECTS:${FIXPIPE_PLUGIN_NAME}_obj>>
     $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
     $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
   )
@@ -166,7 +167,6 @@ function(gen_opgraph_symbol)
         es_math
         es_nn
       )
-
       target_link_libraries(
         ${OPGRAPH_NAME}
         PRIVATE 
@@ -427,6 +427,31 @@ function(gen_onnx_plugin_symbol)
 
 endfunction()
 
+# function(gen_fixpipe_util)
+#   add_library(
+#     ${FIXPIPE_PLUGIN_NAME} SHARED
+#     $<$<TARGET_EXISTS:${FIXPIPE_PLUGIN_NAME}_obj>:$<TARGET_OBJECTS:${FIXPIPE_PLUGIN_NAME}_obj>>
+#   )
+
+#   target_link_libraries(
+#     ${FIXPIPE_PLUGIN_NAME}
+#     PRIVATE $<BUILD_INTERFACE:intf_pub_cxx14>
+#             c_sec
+#             -Wl,--no-as-needed
+#             register
+#             -Wl,--as-needed
+#             -Wl,--whole-archive
+#             rt2_registry_static
+#             -Wl,--no-whole-archive
+#     )
+
+#   install(
+#     TARGETS ${FIXPIPE_PLUGIN_NAME}
+#     LIBRARY DESTINATION ${OPGRAPH_LIB_INSTALL_DIR}
+#     )
+
+# endfunction()
+
 function(gen_norm_symbol)
   gen_ophost_symbol()
 
@@ -435,6 +460,8 @@ function(gen_norm_symbol)
   gen_opapi_symbol()
 
   gen_onnx_plugin_symbol()
+
+  # gen_fixpipe_util()
 endfunction()
 
 function(gen_cust_symbol)
