@@ -101,6 +101,7 @@ builtin_dirs=()
 experimental_dirs=()
 force_jit="false"
 pr_file="pr_filelist.txt"
+THREAD_NUM="-j16"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         -force_jit)
@@ -117,6 +118,19 @@ while [[ $# -gt 0 ]]; do
             else
                 echo "-pr_file use default value: $pr_file"
             fi
+            shift
+            ;;
+        -j)
+            if [[ ${2+x} && -n "$2" && "$2" != --* ]]; then
+                THREAD_NUM="-j$2"
+                shift
+            else
+                echo "-j use default value: 16"
+            fi
+            shift
+            ;;
+        -j*)
+            THREAD_NUM="$1"
             shift
             ;;
         *)
