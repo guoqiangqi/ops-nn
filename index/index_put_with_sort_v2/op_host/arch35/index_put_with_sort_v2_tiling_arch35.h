@@ -22,22 +22,6 @@
 namespace optiling {
 constexpr size_t MAX_DIM_NUM = 8;
 
-BEGIN_TILING_DATA_DEF(IndexPutWithSortV2TilingData)
-  TILING_DATA_FIELD_DEF(int64_t, nonIndexedDimNum);
-  TILING_DATA_FIELD_DEF(int64_t, indexedDimSize);
-  TILING_DATA_FIELD_DEF(int64_t, nonIndexedDimSize);
-  TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_DIM_NUM, nonIdxedStride);
-  TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_DIM_NUM, nonIdxedSelfStride);
-  TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_DIM_NUM, nonIdxedValueStride);
-  TILING_DATA_FIELD_DEF(int64_t, idxedValueStride);
-  TILING_DATA_FIELD_DEF(int64_t, indexedThreadNum);
-  TILING_DATA_FIELD_DEF(int64_t, nonIndexedThreadNum);
-  
-
-END_TILING_DATA_DEF;
-
-REGISTER_TILING_DATA_CLASS(IndexPutWithSortV2, IndexPutWithSortV2TilingData);
-
 class IndexPutWithSortV2Tiling : public Ops::NN::Optiling::TilingBaseClass
 {
 public:
@@ -57,7 +41,6 @@ protected:
     ge::graphStatus PostTiling() override;
 
 private:
-    IndexPutWithSortV2TilingData tilingData_;
     uint32_t selfDimNum_;
     uint32_t indexedDimNum_{0};
     uint32_t nonIndexedDimNum_{0};

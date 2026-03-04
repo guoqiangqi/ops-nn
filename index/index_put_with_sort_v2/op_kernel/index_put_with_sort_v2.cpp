@@ -16,6 +16,7 @@
 #include "kernel_operator.h"
 #include "arch35/index_put_with_sort_v2.h"
 
+template<bool ACCUMULATE, bool ALL_INDEXED, bool INDEXED_BLOCK_MODE>
 extern "C" __global__ __aicore__ void index_put_with_sort_v2(GM_ADDR self, GM_ADDR linearIndex,
     GM_ADDR posIdx, GM_ADDR values, GM_ADDR output, GM_ADDR workSpace, GM_ADDR tiling) {
     if (workSpace == nullptr) {
