@@ -10,6 +10,9 @@
 
 #include "aclnn_adaptive_max_pool2d_backward.h"
 #include "adaptive_max_pool3d_backward.h"
+#include "level0/max_pool3d_grad_with_argmax.h"
+#include "opdev/framework_op.h"
+#include "aclnn_kernels/cast.h"
 #include "pooling/pool_3d_common/op_api/pool_3d_util.h"
 #include "adaptive_max_pool_common.h"
 using namespace op;
