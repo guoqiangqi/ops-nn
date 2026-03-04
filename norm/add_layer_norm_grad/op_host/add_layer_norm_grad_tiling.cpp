@@ -174,11 +174,12 @@ void AddLayerNormGradTilingImpl(
                 actualAvailUb /
                 ((coexistFp16TensorInput16WithN + COEXIST_FP16_TENSOR_INPUT16_ONLY_D) * SIZE_OF_BF16_FP16 +
                  (coexistFp32TensorInput16WithN + COEXIST_FP32_TENSOR_INPUT16_ONLY_D) * sizeof(float));
-            tilingStruct.dInnerLength = ROUND_DOWN(tilingStruct.dInnerLength, BLOCK_NUMBER_FP16); // 4656
+            tilingStruct.dInnerLength = ROUND_DOWN(tilingStruct.dInnerLength, BLOCK_NUMBER_FP16); // 4656 test
         }
     } else {
         cutDPath = true;
         tilingStruct.nAvailInUb = 1;
+
         tilingStruct.dInnerLength = REDUCE_AXIS_IN_UB_MAX;
     }
 }
@@ -409,7 +410,7 @@ static void CalNInUb(const uint32_t blockNumberTdtype, TilingStruct& tilingStruc
 
     tilingStruct.roundUpNumLastDim = ROUND_UP(tilingStruct.numLastDim, blockNumberTdtype);
     tilingStruct.roundUp1Dtype = ROUND_UP(1, BLOCK_NUMBER);
-    tilingStruct.roundUpNumLastDimFloat = (static_cast<uint64_t>(tilingStruct.numLastDim) + BLOCK_NUMBER -1) / BLOCK_NUMBER * BLOCK_NUMBER * sizeof(float);
+    tilingStruct.roundUpNumLastDimFloat = ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER) * sizeof(float);
 }
 
 void SetTiling(
