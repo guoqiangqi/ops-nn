@@ -52,7 +52,7 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingSimt::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-bool AdaptiveAvgPool3dGradTilingSimt::NeedInt64(int64_t isize, int64_t osize)
+bool AdaptiveAvgPool3dGradTilingSimt::NeedInt64(int64_t isize, int64_t osize) const
 {
     return static_cast<int64_t>(isize) * static_cast<int64_t>(osize) > MAX_INT32;
 }
