@@ -27,16 +27,26 @@ namespace ge {
 * One input, including:
 * @li x: A Tensor. Must be one of the following data types:
 *     float16, bfloat16, float32. \n
+* For Non-Ascend 950 AI Processor: Support Format: [NDHWC].
+* For Ascend 950 AI Processor: Support format: [DHWC, NDHWC, CDHW, NCDHW].
 
 * @par Attributes:
 * @li output_size: A required list of 3 ints
 *    specifying the size (D,H,W) of the output tensor. \n
 
 * @par Outputs:
-* @li y: A Tensor. Has the same data type as "x" \n
+* @li y: A Tensor. Has the same data type and the same format as "x" \n
 
 * @li data_format: An optional string, Specify the data format of the input and
-* output data. With the default format "NDHWC" . \n
+* output data. either "NDHWC"(default), or "NCDHW" . \n
+* For Non-Ascend 950 AI Processor: Only Support "NDHWC". 
+* For Ascend 950 AI Processor: Supported "NDHWC", and "NCDHW".
+
+* @attention Constraints:
+* @li data_format: A string specifying the data layout. 
+*     - "NDHWC": Input/output tensors are in format [NDHwC] (5D) or [DHWC] (4D).
+*     - "NCDHW": Input/output tensors are in format [NCDHW] (5D) or [CDHW] (4D).
+*     Note: 4D formats are only supported on Ascend 950 AI Processor.
 
 * @par Third-party framework compatibility
 * Compatible with the Pytorch operator AdaptiveAvgPool3d.
