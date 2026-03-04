@@ -313,11 +313,12 @@ bool QuantBatchMatmulV3Checker::CheckDtypesInRange() const
 bool QuantBatchMatmulV3Checker::CheckDtype4WeightNz() const
 {
     OP_TILING_CHECK(
-        !(inputParams_.aDtype == ge::DT_INT8 ||
+        !(inputParams_.aDtype == ge::DT_INT8 || inputParams_.aDtype == ge::DT_FLOAT4_E2M1 || 
           (inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN && inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN)),
         CUBE_INNER_ERR_REPORT(
             inputParams_.opName,
-            "When format of x2 is FRACTAL_NZ, input dtype must be INT8/FLOAT8_E4M3FN, actual x1 is %s, x2 is %s.",
+            "When format of x2 is FRACTAL_NZ, input dtype must be INT8/FLOAT8_E4M3FN/FLOAT8_E2M1, \
+actual x1 is %s, x2 is %s.",
             ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
             ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
         return false);
@@ -728,18 +729,100 @@ but it is %zu while n is %lu.",
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::ExtraInputCheck() const
+bool QuantBatchMatmulV3Checker::CheckInnerAxisGreaterThanTwo(const std::vector<int64_t> &dimValueOfMKN) const
 {
-    bool isInt8Input = !(inputParams_.aDtype == ge::DT_HIFLOAT8 || inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN ||
-                         inputParams_.aDtype == ge::DT_FLOAT8_E5M2);
-    bool isFp4Input = inputParams_.aDtype == ge::DT_FLOAT4_E2M1;
+
+   // x1的内轴（dimValueOfMKN[0]）和 x2的内轴（dimValueOfMKN[2]）
+   auto x1Inner = dimValueOfMKN[0];
+   auto x2Inner = dimValueOfMKN[2];
+
+   if (x1Inner <= 2) {
+       CUBE_INNER_ERR_REPORT(
+           inputParams_.opName,
+           "When input dtype is FLOAT4_E2M1, x1 inner axis must be greater than 2, actual is %ld. ",
+           x1Inner);
+       return false;
+   }
+
+   if (x2Inner <= 2) {
+       CUBE_INNER_ERR_REPORT(
+           inputParams_.opName,
+           "When input dtype is FLOAT4_E2M1, x2 inner axis must be greater than 2, actual is %ld. ",
+           x2Inner);
+       return false;
+   }
+
+   return true;
+}
+
+/**
+* @brief 检查NZ场景下K、N后两维是否有1（不支持场景）
+* @param weightShape 权重张量形状（x2）
+* @return true 检查通过（支持），false 检查失败（不支持）
+*
+* 约束：nz场景：k, n后两维有1的场景不支持NZ
+* torch.contiguous对于含1的不改变stride, transpose信息无法通过stride判断
+*/
+bool QuantBatchMatmulV3Checker::CheckNZSceneNoOnesInLastTwoDims(
+   const gert::Shape &weightShape) const
+{
+   // 仅对NZ格式和MXFP4数据类型进行检查
+   if (inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ ||
+       inputParams_.aDtype != ge::DT_FLOAT4_E2M1) {
+       return true;
+   }
+
+   auto dimNum = weightShape.GetDimNum();
+   if (dimNum < 2) {
+       return true;
+   }
+
+   // 获取最后两个维度的值
+   auto lastDim = weightShape.GetDim(dimNum - 1);
+   auto secondLastDim = weightShape.GetDim(dimNum - 2);
+
+   if (lastDim == 1 || secondLastDim == 1) {
+       CUBE_INNER_ERR_REPORT(
+           inputParams_.opName,
+           "When format is FRACTAL_NZ and dtype is FLOAT4_E2M1, "
+           "the last two dimensions of weight shape cannot contain 1. "
+           "Actual shape last two dims: [%ld, %ld].",
+           secondLastDim, lastDim);
+       return false;
+   }
+
+   return true;
+}
+
+bool QuantBatchMatmulV3Checker::CheckMXFP4Constraints() const
+{
     OP_TILING_CHECK(
-        inputParams_.isMxPerGroup && isFp4Input && (inputParams_.transA || !inputParams_.transB),
+        inputParams_.isMxPerGroup && isFp4Input && inputParams_.transA,
         CUBE_INNER_ERR_REPORT(inputParams_.opName,
                               "When scale is FLOAT8_E8M0 and inputs are FLOAT4, only support trans_a false and trans_b \
 true, actual [%s, %s].",
                               inputParams_.transA ? "true" : "false", inputParams_.transB ? "true" : "false"),
         return false);
+    // 1. 内轴大于2检查
+    if (!CheckInnerAxisGreaterThanTwo(dimValueOfMKN)) {
+        return false;
+    }
+
+    // 2. NZ场景后两维不含1检查
+    if (!CheckNZSceneNoOnesInLastTwoDims(weightShape)) {
+        return false;
+    }
+}
+
+bool QuantBatchMatmulV3Checker::ExtraInputCheck() const
+{
+    bool isInt8Input = !(inputParams_.aDtype == ge::DT_HIFLOAT8 || inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN ||
+                         inputParams_.aDtype == ge::DT_FLOAT8_E5M2);
+    bool isFp4Input = inputParams_.aDtype == ge::DT_FLOAT4_E2M1;
+    if (isFp4Input) {
+        OP_TILING_CHECK(CheckMXFP4Constraints(),
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckMXFP4Constraints failed."), return false);
+    }
 
     OP_TILING_CHECK(!isInt8Input && context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Not support offset with input dtype(%s) yet.",
