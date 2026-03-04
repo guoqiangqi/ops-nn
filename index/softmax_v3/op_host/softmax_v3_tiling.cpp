@@ -3,7 +3,7 @@
 
 namespace optiling {
 const uint32_t BLOCK_DIM = 32;
-static ge::graphStatus TilingFunc(gert::TilingContext* context)
+static ge::graphStatus TilingFuncSoftmaxV3(gert::TilingContext* context)
 {
     SoftmaxV3TilingData tiling;
     const gert::StorageShape* input_shape = context->GetInputShape(0);
@@ -28,4 +28,6 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
 
     return ge::GRAPH_SUCCESS;
 }
+
+IMPL_OP_OPTILING(SoftmaxV3).Tiling(TilingFuncSoftmaxV3);
 } // namespace optiling
