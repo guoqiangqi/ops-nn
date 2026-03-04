@@ -36,16 +36,7 @@ __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value,
         return;
     }
 
-    using T = typename std::conditional<
-        sizeof(DTYPE_X) == B64, int64_t,
-        typename std::conditional<
-            sizeof(DTYPE_X) == B32, int32_t,
-            typename std::conditional<
-                sizeof(DTYPE_X) == B16, int16_t,
-                typename std::conditional<sizeof(DTYPE_X) == B8, int8_t, DTYPE_X>::type
-            >::type
-        >::type
-    >::type;
+    using T = typename IndexFill::ComputeTypeGet<DTYPE_X>::type;
     if (TILING_KEY_IS(INDEX_FILL_SIMD_TILING_KEY)) {
         REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 10000", IndexFillSimdTilingData);
         GET_TILING_DATA_WITH_STRUCT(IndexFillSimdTilingData, tilingData, tiling);

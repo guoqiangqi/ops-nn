@@ -19,6 +19,20 @@
 #include <string>
 
 namespace IndexFill {
+template <typename T>
+struct ComputeTypeGet {
+    using type = typename std::conditional<
+        sizeof(T) == B64, int64_t,
+        typename std::conditional<
+            sizeof(T) == B32, int32_t,
+            typename std::conditional<
+                sizeof(T) == B16, int16_t,
+                typename std::conditional<sizeof(T) == B8, int8_t, T>::type
+            >::type
+        >::type
+    >::type;
+};
+
 class IndexFillTilingData {
 public:
     uint32_t coreNum = 0;
