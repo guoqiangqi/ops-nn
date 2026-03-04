@@ -148,6 +148,7 @@ endif()
 
 if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
   add_subdirectory(common)
+  add_subdirectory(common/graph_fusion)
 endif()
 
 add_category_subdirectory()
