@@ -715,7 +715,7 @@ public:
         constexpr bool execCopyScaleBL1 = true;
 
         constexpr bool replaceAL1 = true;
-        constexpr bool replaceBL1 = !transB;
+        constexpr bool replaceBL1 = true;
         constexpr bool replaceScaleAL1 = true;
         constexpr bool replaceScaleBL1 = true;
         TileL1L0Param tileL1L0Param;
@@ -815,18 +815,35 @@ public:
                            tileL1L0Param.curN);
             }
 
-            auto layoutBL1 = AscendC::Te::MakeNzLayout<BType>(tileL1L0Param.curGmBKL1, tileL1L0Param.curN);
-            auto tensorBL1 = AscendC::Te::MakeTensor(
-                AscendC::Te::MakeL1memPtr((__cbuf__ BType*)(l1BufferBOffset_[l1BufId] * sizeof(BType))), layoutBL1);
-            auto gmB = gmBlockB(
-                AscendC::Te::MakeCoord(iter0 * kL1_, 0),
-                AscendC::Te::MakeShape(tileL1L0Param.curGmBKL1, tileL1L0Param.curN));
-            if constexpr (execCopyBL1) {
-                if constexpr (replaceBL1) {
-                    copyGM2L1.Call(tensorBL1, gmB);
+            if constexpr(transB) {
+                auto layoutBL1 = AscendC::Te::MakeZnLayout<BType>(tileL1L0Param.curGmBKL1, tileL1L0Param.curN);
+                auto tensorBL1 = AscendC::Te::MakeTensor(
+                    AscendC::Te::MakeL1memPtr((__cbuf__ BType*)(l1BufferBOffset_[l1BufId] * sizeof(BType))), layoutBL1);
+                auto gmB = gmBlockB(
+                    AscendC::Te::MakeCoord(iter0 * kL1_, 0),
+                    AscendC::Te::MakeShape(tileL1L0Param.curGmBKL1, tileL1L0Param.curN));
+                if constexpr (execCopyBL1) {
+                    if constexpr (replaceBL1) {
+                        copyGM2L1.Call(tensorBL1, gmB);
+                    }
+                    if constexpr (execModel || !replaceBL1) {
+                        CopyBInL1(bGlobal, tileL1L0Param, l1BufId, iter0);
+                    }
                 }
-                if constexpr (execModel || !replaceBL1) {
-                    CopyBInL1(bGlobal, tileL1L0Param, l1BufId, iter0);
+            } else {
+                auto layoutBL1 = AscendC::Te::MakeNzLayout<BType>(tileL1L0Param.curGmBKL1, tileL1L0Param.curN);
+                auto tensorBL1 = AscendC::Te::MakeTensor(
+                    AscendC::Te::MakeL1memPtr((__cbuf__ BType*)(l1BufferBOffset_[l1BufId] * sizeof(BType))), layoutBL1);
+                auto gmB = gmBlockB(
+                    AscendC::Te::MakeCoord(iter0 * kL1_, 0),
+                    AscendC::Te::MakeShape(tileL1L0Param.curGmBKL1, tileL1L0Param.curN));
+                if constexpr (execCopyBL1) {
+                    if constexpr (replaceBL1) {
+                        copyGM2L1.Call(tensorBL1, gmB);
+                    }
+                    if constexpr (execModel || !replaceBL1) {
+                        CopyBInL1(bGlobal, tileL1L0Param, l1BufId, iter0);
+                    }
                 }
             }
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);

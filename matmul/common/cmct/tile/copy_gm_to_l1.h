@@ -21,8 +21,6 @@
 using AscendC::Te::AttrInfo;
 using AscendC::Te::C0_SIZE;
 using AscendC::Te::DataCopyTrait;
-using AscendC::Te::DEFAULT_DATA_COPY_TRAIT;
-using AscendC::Te::FRACTAL_FIXED;
 using AscendC::Te::GetCacheModeFromTensor;
 using AscendC::Te::GetEleFromLayout;
 using AscendC::Te::IsScaleANDFormat;
@@ -117,18 +115,18 @@ struct CopyScaleGM2L1 {
         static_assert(AscendC::Std::is_same_v<type, __gm__ fp8_e8m0_t>, "The data type is not supported.");
 
         auto dstLayout = dst.Layout();
-        auto srcLayout = src.Layout();
+        auto srcLayout = src.Layout(); // shape: 1,m,2,k/64, stride: 0,2,1,2*m
 
         uint16_t ndNum = 1;
-        uint16_t nValue = AscendC::Te::CeilDivision(
-            GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::ROW, 1>(srcLayout), MX_SCALE_K0);
-        uint32_t dValue = GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::COLUMN, 1>(srcLayout);
+        uint16_t nValue = GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::COLUMN, 1>(srcLayout);
+        uint32_t dValue = GetEleFromLayout<decltype(srcLayout), AttrInfo::SHAPE, AttrInfo::ROW, 1>(srcLayout);
         uint64_t srcNdMatrixStride = 0;
 
-        auto srcRowStride = GetEleFromLayout<decltype(srcLayout), AttrInfo::STRIDE, AttrInfo::ROW, 1>(srcLayout);
+        auto srcRowStride =
+            GetEleFromLayout<decltype(srcLayout), AttrInfo::STRIDE, AttrInfo::COLUMN, 1>(srcLayout) / MX_SCALE_K0;
         uint64_t srcDValue = srcRowStride;
         uint16_t dstNzC0Stride =
-            GetEleFromLayout<decltype(dstLayout), AttrInfo::STRIDE, AttrInfo::COLUMN, 1>(dstLayout);
+            GetEleFromLayout<decltype(dstLayout), AttrInfo::STRIDE, AttrInfo::ROW, 1>(dstLayout) / C0_SIZE;
         uint16_t dstNzNStride = 1;
         uint32_t dstNzMatrixStride = 0;
 

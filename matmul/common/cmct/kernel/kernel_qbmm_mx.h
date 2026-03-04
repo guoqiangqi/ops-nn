@@ -336,14 +336,14 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
         auto gmBlockA = gmGlobalA(
             AscendC::Te::MakeCoord(Get<QuantBatchMatmul::IDX_M_TILEIDX>(blockIdx) * params.qbmmParams.baseM, 0),
             AscendC::Te::MakeShape(Get<MNK_M>(singleShape), params.problemShape.k));
-        auto gmBlockB = gmGlobalB(
-            AscendC::Te::MakeCoord(0, Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN),
-            AscendC::Te::MakeShape(params.problemShape.k, Get<MNK_N>(singleShape)));
         auto gmBlockScaleA = gmGlobalScaleA(
             AscendC::Te::MakeCoord(Get<QuantBatchMatmul::IDX_M_TILEIDX>(blockIdx) * params.qbmmParams.baseM, 0),
             AscendC::Te::MakeShape(Get<MNK_M>(singleShape), Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2));
         // TODO: scaleB转置时的slice方法和不转置不同
         if (transB) {
+            auto gmBlockB = gmGlobalBTrans(
+                AscendC::Te::MakeCoord(0, Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN),
+                AscendC::Te::MakeShape(params.problemShape.k, Get<MNK_N>(singleShape)));
             auto gmBlockScaleB = gmGlobalScaleBTrans(
                 AscendC::Te::MakeCoord(0, Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN),
                 AscendC::Te::MakeShape(Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2, Get<MNK_N>(singleShape)));
@@ -356,6 +356,9 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
                 biasGlobal_[Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_)],
                 cGlobal_[Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_)], singleShape);
         } else {
+            auto gmBlockB = gmGlobalB(
+                AscendC::Te::MakeCoord(0, Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN),
+                AscendC::Te::MakeShape(params.problemShape.k, Get<MNK_N>(singleShape)));
             auto gmBlockScaleB = gmGlobalScaleB(
                 AscendC::Te::MakeCoord(0, Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN),
                 AscendC::Te::MakeShape(Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2, Get<MNK_N>(singleShape)));
