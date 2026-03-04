@@ -290,9 +290,9 @@ public:
 
     // 初步推导后的类型及兼容记录
     struct PromoteResult {
-        op::DataType type;
-        bool isError;
-        const char* logMessage;
+        op::DataType type = FP32;
+        bool isError = true;
+        const char* logMessage = nullptr;
 
         constexpr PromoteResult(op::DataType dataType, bool err, const char* msg) : type(dataType), isError(err), logMessage(msg) {}
     };
