@@ -25,6 +25,8 @@
 #define INDEX_FILL_SIMD_TILING_KEY           10000
 
 namespace optiling {
+using namespace IndexFill;
+
 constexpr uint64_t BUFFER_NUM = 2;
 constexpr uint64_t DCACHE_SIZE_SIMT = 32 * 1024;
 constexpr uint64_t SPLITQ_SIZE = 2048;
