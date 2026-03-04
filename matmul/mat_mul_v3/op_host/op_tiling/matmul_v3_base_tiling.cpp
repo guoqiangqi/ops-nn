@@ -2409,6 +2409,7 @@ bool MatmulV3BaseTiling::CheckSingleCoreSplitKEdgeCases(const MatmulV3RunInfo &t
 bool MatmulV3BaseTiling::DoSingleCoreSplitKTiling()
 {
     return false;
+    OP_LOGI(args_.opName, "MatMulV3 tiling Skip!!!");
     if (!compileInfo_.supportL0c2out || compileInfo_.supportL12BtBf16 || !IsSupportSingleCoreSplitK()) {
         OP_LOGI(args_.opName, "MatMulV3 tiling not support SingleCoreSplitK.");
         return false;
@@ -2612,7 +2613,6 @@ bool MatmulV3BaseTiling::DoDeterministicMultiCoreSplitKTiling()
     return false;
     OP_LOGI(args_.opName, "MatMulV3 tiling Skip!!!");
 
-    OP_LOGI(args_.opName, "MatMulV3 tiling Skip!!!");
     if (compileInfo_.supportL12BtBf16 || !SupportMultiSplitK()) {
         return false;
     }
