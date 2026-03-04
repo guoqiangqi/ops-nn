@@ -45,7 +45,7 @@
 
 void MaxPoolGradWithArgmaxTilingCommon::PrintInputData() const
  {
-    OP_LOGD("MaxPoolGradWithArgmaxTilingCommon", "[MaxPoolGradWithArgmax] PrintInputData start running");
+    OP_LOGD("PoolGradTilingCommon", "[PoolGrad] PrintInputData start running");
  
      std::ostringstream info;
      info << "inputData.hPad: " << inputData.hPad << std::endl;
@@ -70,7 +70,7 @@ void MaxPoolGradWithArgmaxTilingCommon::PrintInputData() const
      info << "inputData.inputFormat: " << inputData.inputFormat << std::endl;
      info << "inputData.isInt32Meet: " << inputData.isInt32Meet << std::endl;
  
-    OP_LOGI("MaxPoolGradWithArgmaxBase", "%s", info.str().c_str());
+    OP_LOGI("PoolGradBase", "%s", info.str().c_str());
  }
   
  ge::graphStatus MaxPoolGradWithArgmaxTilingCommon::GetShapeAttrsInfo() {

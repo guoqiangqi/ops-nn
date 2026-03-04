@@ -37,31 +37,6 @@ using Ops::NN::Optiling::TilingBaseClass;
 static const gert::Shape g_vec_1_shape = {1};
 static constexpr size_t WS_SYS_SIZE = static_cast<size_t>(16 * 1024 * 1024);
 
-struct MaxPoolGradWithArgmaxInputInfoCommon {
-    int64_t hPad{0};
-    int64_t wPad{0};
-    int64_t hStride{1};
-    int64_t wStride{1};
-    int64_t hKernel{1};
-    int64_t wKernel{1};
-    int64_t hDilation{1};
-    int64_t wDilation{1};
-    int64_t nX{1};
-    int64_t cX{1};
-    int64_t hX{1};
-    int64_t wX{1};
-    int64_t nGrad{1};
-    int64_t cGrad{1};
-    int64_t hGrad{1};
-    int64_t wGrad{1};
-    bool ceilMode{false};
-    int64_t gradShapeSize{0};
-    ge::DataType inputDtype{ge::DataType::DT_FLOAT};
-    ge::DataType indexDtype{ge::DataType::DT_INT32};
-    int64_t isInt32Meet{1};
-    ge::Format inputFormat{ge::Format::FORMAT_NHWC};
-};
-
 struct MaxPoolGradWithArgmaxHardwareInfo {
     int64_t coreNum{0};
     int64_t ubSize{0};
@@ -92,11 +67,11 @@ protected:
     void PrintInputData() const;
 
 public : 
-    MaxPoolGradWithArgmaxInputInfoCommon inputData;
+    PoolGradInputInfoCommon inputData;
     MaxPoolGradWithArgmaxHardwareInfo hardwareData;
 };
  
- static bool CheckGradShape(const MaxPoolGradWithArgmaxInputInfoCommon& inputData,const std::string padModeStr)
+ static bool CheckGradShape(const PoolGradInputInfoCommon& inputData,const std::string padModeStr)
  {
     int64_t tmpHGrad, tmpWGrad;
     if (padModeStr == "VALID") {
@@ -109,7 +84,7 @@ public :
 
     if (tmpHGrad != inputData.hGrad || tmpWGrad != inputData.wGrad || inputData.nX != inputData.nGrad ||
         inputData.cX != inputData.cGrad) {
-        std::string s = "MaxPoolGradWithArgmax";
+        std::string s = "PoolGrad";
         OP_LOGE(s, "grad shape expected n:[%ld], c:[%ld], h:[%ld], w:[%ld], but got n:[%ld], c:[%ld], h:[%ld], w:[%ld]",
                 inputData.nX, inputData.cX, tmpHGrad, tmpWGrad, inputData.nGrad, inputData.cGrad, inputData.hGrad,
                 inputData.wGrad);
@@ -118,10 +93,5 @@ public :
     return true;
  }
 
- static inline bool IsGreaterThanInt32MaxNHWC(const MaxPoolGradWithArgmaxInputInfoCommon& inputData)
- {
-     int64_t planeSize = inputData.hX * inputData.wX * inputData.cX;
-     return planeSize > static_cast<int64_t>(INT32_MAX);
- }
 }  // namespace optiling
 #endif
