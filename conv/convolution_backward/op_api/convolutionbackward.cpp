@@ -2254,13 +2254,13 @@ const aclTensor *Conv3DBackpropInput(ConvolutionBackwardInputTensor &inputTensor
 
 OP_TYPE_REGISTER(DeformableOffsetsGrad);
 
-const std::tuple<aclTensor*, aclTensor*> DeformableOffsetsGrad(const aclTensor *grad_output, const aclTensor *input,
+const std::tuple<aclTensor*, aclTensor*> DeformableOffsetsGradNHWC(const aclTensor *grad_output, const aclTensor *input,
                                                               const aclTensor *offsets, const aclIntArray *stride,
                                                               const aclIntArray *pads, const aclIntArray *kernel_size,
                                                               const aclIntArray *dilations, bool modulated,
                                                               int64_t deformable_groups,
                                                               aclOpExecutor *executor) {
-  L0_DFX(DeformableOffsetsGrad, grad_output, input, offsets);
+  L0_DFX(DeformableOffsetsGradNHWC, grad_output, input, offsets);
   const char *data_foramt = "NHWC";
   auto grad_x = executor->AllocTensor(input->GetStorageShape(), input->GetOriginalShape(), DataType::DT_FLOAT,
                                       input->GetStorageFormat(), input->GetOriginalFormat());

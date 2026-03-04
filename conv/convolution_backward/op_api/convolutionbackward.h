@@ -146,7 +146,7 @@ const aclTensor *Conv3DBackpropInputBf162Bf16(const aclTensor *input, const aclT
 const aclTensor *Conv3DBackpropFilter(ConvolutionBackwardInputTensor &inputTensor, ConvolutionBackwardParams &params,
                                       aclOpExecutor *executor, bool use_hf32);
 
-const std::tuple<aclTensor*, aclTensor*> DeformableOffsetsGrad(const aclTensor *grad_output, const aclTensor *input,
+const std::tuple<aclTensor*, aclTensor*> DeformableOffsetsGradNHWC(const aclTensor *grad_output, const aclTensor *input,
                                                               const aclTensor *offsets, const aclIntArray *stride,
                                                               const aclIntArray *pads, const aclIntArray *kernel_size,
                                                               const aclIntArray *dilations, bool modulated,
