@@ -22,27 +22,17 @@ static constexpr int64_t IDX_0 = 0;
 
 static ge::graphStatus InferShapeSoftmaxV3(gert::InferShapeContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeSoftmaxV3");
-
-    // get input shapes
-    const gert::Shape* xShape = context->GetInputShape(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
-
-    // get output shapes
-    gert::Shape* yShape = context->GetOutputShape(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
-
-    // 填充输出shape大小
-    auto xShapeSize = xShape->GetDimNum();
-    yShape->SetDimNum(xShapeSize);
-    for (size_t i = 0; i < xShapeSize; i++) {
-        int64_t dim = xShape->GetDim(i);
-        yShape->SetDim(i, dim);
-    }
-
-    OP_LOGD(context->GetNodeName(), "End to do InferShapeSoftmaxV3");
+    const gert::Shape* x1_shape = context->GetInputShape(0);
+    gert::Shape* y_shape = context->GetOutputShape(0);
+    *y_shape = *x1_shape;
     return GRAPH_SUCCESS;
 }
+static ge::graphStatus InferDataTypeSoftmaxV3(gert::InferDataTypeContext* context)
+{
+    const auto inputDataType = context->GetInputDataType(0);
+    context->SetOutputDataType(0, inputDataType);
+    return ge::GRAPH_SUCCESS;
+}
 
-IMPL_OP_INFERSHAPE(SoftmaxV3).InferShape(InferShapeSoftmaxV3);
+IMPL_OP_INFERSHAPE(SoftmaxV3).InferShape(InferShapeSoftmaxV3).InferDataType(InferDataTypeSoftmaxV3);
 } // namespace ops
