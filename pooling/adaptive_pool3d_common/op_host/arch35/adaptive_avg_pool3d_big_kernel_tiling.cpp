@@ -18,14 +18,10 @@
 namespace optiling {
 
 static constexpr int64_t ADAPTIVE_AVG_POOL3D_BIG_KERNEL_THERSHOLD = 128;  // iscaptable
-static constexpr int64_t KERNEL_CALC_COUNT_THERSHOLD = 10000;
-static constexpr int64_t BIG_KERNEL_TILING_KEY = 2000;
 static constexpr int64_t UB_MAX_INDICES_USE_COUNT = 1024;
 static constexpr int64_t BUFFER_NUM = 2;
 static constexpr int64_t FLOAT16_BYTPES = 2;
 static constexpr int64_t FLOAT32_BYTPES = 4;
-static constexpr int64_t INT32_MAX_SUPPORT_VALUE = 2147483647UL;
-static constexpr int64_t MULTI_NO_SPILT_COPY_FLAG = 1;
 
 ge::graphStatus AdaptiveAvgPool3dBigKernelTiling::CheckOutputDtypeInfo()
 {
@@ -57,7 +53,7 @@ bool AdaptiveAvgPool3dBigKernelTiling::IsCapable()
 
 uint64_t AdaptiveAvgPool3dBigKernelTiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(TPL_MODE_1, TPL_DYTPE_0, TPL_MULTI_MODE_0, , TPL_DATA_FORMAT_MODE_1);
+    return GET_TPL_TILING_KEY(TPL_MODE_1, TPL_DYTPE_0, TPL_MULTI_MODE_0, TPL_DATA_FORMAT_MODE_1);
 }
 
 void AdaptiveAvgPool3dBigKernelTiling::DoBlockTiling()
@@ -121,7 +117,7 @@ void AdaptiveAvgPool3dBigKernelTiling::SetTilingData()
 ge::graphStatus AdaptiveAvgPool3dBigKernelTiling::DoOpTiling()
 {
     OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool3dBigKernelTiling DoOpTiling start.");
-    OP_CHECK_IF(GetIndexDtypeInfo() != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(CheckOutputDtypeInfo() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "AdaptiveMaxPool3d indices dtype unexpected"), return ge::GRAPH_FAILED);
     DoBlockTiling();
     SetTilingData();
