@@ -39,6 +39,7 @@ void ScatterAddWithSortedSimtTiling::SetTilingData()
     tilingData_ = context_->GetTilingData<ScatterAddWithSortedSimtTilingData>();
     tilingData_->varShape[0] = varShape_[0];
     tilingData_->varShape[1] = varShape_[1];
+    tilingData_->indicesNum = indicesNum_;
     tilingData_->normBlockIndices = normBlockIndices_;
     tilingData_->tailBlockIndices = tailBlockIndices_;
     tilingData_->usedCoreNum = usedCoreNum_;
