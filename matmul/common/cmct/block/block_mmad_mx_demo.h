@@ -34,21 +34,24 @@ using namespace AscendC;
 using namespace AscendC::Te;
 using namespace Cmct::Gemm::QuantBatchMatmul;
 
-template <class DispatchPolicy_, class L1TileShape_, class L0TileShape_, class AType_, class LayoutA_, class BType_,
-          class LayoutB_, class CType_, class LayoutC_, class BiasType_, class LayoutBias_, class TileCopy_,
-          class Enable = void>
+template <
+    class DispatchPolicy_, class L1TileShape_, class L0TileShape_, class AType_, class LayoutA_, class BType_,
+    class LayoutB_, class CType_, class LayoutC_, class BiasType_, class LayoutBias_, class TileCopy_,
+    class Enable = void>
 class BlockMmadMxDEMO {
     static_assert(AscendC::Std::always_false_v<DispatchPolicy_>, "Should not be here!");
 };
 
-template <class DispatchPolicy_, class L1TileShape_, class L0TileShape_, class AType_, class LayoutA_, class BType_,
-          class LayoutB_, class CType_, class LayoutC_, class BiasType_, class LayoutBias_, class TileCopy_>
-class BlockMmadMxDEMO<DispatchPolicy_, L1TileShape_, L0TileShape_, AType_, LayoutA_, BType_, LayoutB_, CType_, LayoutC_,
-                BiasType_, LayoutBias_, TileCopy_,
-                AscendC::Std::enable_if_t<
-                    AscendC::Std::is_base_of_v<MatmulWithScale<>, DispatchPolicy_> ||
-                    AscendC::Std::is_base_of_v<MatmulWithScale<AscendC::Shape<_0, _0, _0, _0>, A_FULL_LOAD_MODE>,
-                                               DispatchPolicy_>>> {
+template <
+    class DispatchPolicy_, class L1TileShape_, class L0TileShape_, class AType_, class LayoutA_, class BType_,
+    class LayoutB_, class CType_, class LayoutC_, class BiasType_, class LayoutBias_, class TileCopy_>
+class BlockMmadMxDEMO<
+    DispatchPolicy_, L1TileShape_, L0TileShape_, AType_, LayoutA_, BType_, LayoutB_, CType_, LayoutC_, BiasType_,
+    LayoutBias_, TileCopy_,
+    AscendC::Std::enable_if_t<
+        AscendC::Std::is_base_of_v<MatmulWithScale<>, DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<
+            MatmulWithScale<AscendC::Shape<_0, _0, _0, _0>, A_FULL_LOAD_MODE>, DispatchPolicy_>>> {
 public:
     using AType = AType_;
     using BType = BType_;
@@ -139,8 +142,9 @@ public:
     }
 
 public:
-    __aicore__ inline void Init(const TupleShape &problemShape, const BlockShape &l0TileShape,
-                                const L1Params &l1Params, bool isBias, bool dbL0C)
+    __aicore__ inline void Init(
+        const TupleShape& problemShape, const BlockShape& l0TileShape, const L1Params& l1Params, bool isBias,
+        bool dbL0C)
     {
         m_ = Get<IDX_M_IDX>(problemShape);
         n_ = Get<IDX_N_IDX>(problemShape);
@@ -165,8 +169,7 @@ public:
             // 4 buffer: L1 space is : A0A2|B0B2|AScale0|BScale0|bias0|...|A1A3|B1B3|AScale1|BScale1|bias1|...
             uint64_t l1Offset = (AscendC::TOTAL_L1_SIZE >> 1) * (bufferId & 1);
             l1BufferAOffset_[bufferId] = l1Offset + aL1OneBuffer_ * (bufferId >> 1);
-            l1BufferBOffset_[bufferId] =
-                l1Offset + aL1OneBuffer_ * (l1BufNum_ >> 1) + bL1OneBuffer_ * (bufferId >> 1);
+            l1BufferBOffset_[bufferId] = l1Offset + aL1OneBuffer_ * (l1BufNum_ >> 1) + bL1OneBuffer_ * (bufferId >> 1);
         }
         for (int32_t bufferId = 0; bufferId < SCALE_BUFFER_NUM; bufferId++) {
             l1BufferScaleAOffset_[bufferId] = l1BufferBOffset_[bufferId] + bL1OneBuffer_ * (l1BufNum_ >> 1);
@@ -176,20 +179,18 @@ public:
         kL1Iter_ = CeilDiv(k_, kL1_);
     }
 
-    template<typename TensorA, typename TensorB, typename TensorScaleA, typename TensorScaleB, typename TensorBias, typename TensorC>
-    __aicore__ inline void operator()(TensorA gmA,
-                                      TensorB gmB,
-                                      TensorScaleA gmScaleA,
-                                      TensorScaleB gmScaleB,
-                                      TensorBias gmBias,
-                                      TensorC gmC,
-                                      BlockShape singleShape)
+    template <
+        typename TensorA, typename TensorB, typename TensorScaleA, typename TensorScaleB, typename TensorBias,
+        typename TensorC>
+    __aicore__ inline void operator()(
+        TensorA gmA, TensorB gmB, TensorScaleA gmScaleA, TensorScaleB gmScaleB, TensorBias gmBias, TensorC gmC,
+        BlockShape singleShape)
     {
         auto curM = Get<IDX_M_TILEIDX>(singleShape);
         auto curN = Get<IDX_N_TILEIDX>(singleShape);
         uint64_t l0cOffset = (l0cPingPong_ & 1) * HALF_L0C_SIZE;
         auto layoutL0C = AscendC::Te::MakeL0CLayout(curM, curN);
-        auto tensorL0C = AscendC::Te::MakeTensor(MakeL0CmemPtr((__cc__ float *)l0cOffset), layoutL0C);
+        auto tensorL0C = AscendC::Te::MakeTensor(MakeL0CmemPtr((__cc__ float*)l0cOffset), layoutL0C);
         for (uint64_t iter0 = 0; iter0 < kL1Iter_; ++iter0) {
             uint64_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
             uint64_t scaleL1BufId = scaleLoopCnt_ & 1;
@@ -201,17 +202,21 @@ public:
             // A, B GM->L1
             auto layoutAL1 = AscendC::Te::MakeNzLayout<AType>(curM, curGmAKL1);
             auto layoutBL1 = AscendC::Te::MakeNzLayout<BType>(curGmBKL1, curN);
-            auto tensorAL1 = AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr((__cbuf__ AType *)l1BufferAOffset_[l1BufId]), layoutAL1);
-            auto tensorBL1 = AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr((__cbuf__ BType *)l1BufferBOffset_[l1BufId]), layoutBL1);
-            //先slice再copy
-            auto gmBlockA = gmA(
-                AscendC::Te::MakeCoord(0, iter0 * kL1_),
-                AscendC::Te::MakeShape(curM, curGmAKL1));
-            AscendC::Te::Copy(AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<AscendC::Te::CopyGM2L1, AscendC::Te::DataCopyTraitDefault>>{}, tensorAL1, gmBlockA);
-            auto gmBlockB = gmB(
-                AscendC::Te::MakeCoord(iter0 * kL1_, 0),
-                AscendC::Te::MakeShape(curGmBKL1, curN));
-            AscendC::Te::Copy(AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<AscendC::Te::CopyGM2L1, AscendC::Te::DataCopyTraitDefault>>{}, tensorBL1, gmBlockB);
+            auto tensorAL1 = AscendC::Te::MakeTensor(
+                AscendC::Te::MakeL1memPtr((__cbuf__ AType*)l1BufferAOffset_[l1BufId]), layoutAL1);
+            auto tensorBL1 = AscendC::Te::MakeTensor(
+                AscendC::Te::MakeL1memPtr((__cbuf__ BType*)l1BufferBOffset_[l1BufId]), layoutBL1);
+            // 先slice再copy
+            auto gmBlockA = gmA(AscendC::Te::MakeCoord(0, iter0 * kL1_), AscendC::Te::MakeShape(curM, curGmAKL1));
+            AscendC::Te::Copy(
+                AscendC::Te::CopyAtom<
+                    AscendC::Te::CopyTraits<AscendC::Te::CopyGM2L1, AscendC::Te::DataCopyTraitDefault>>{},
+                tensorAL1, gmBlockA);
+            auto gmBlockB = gmB(AscendC::Te::MakeCoord(iter0 * kL1_, 0), AscendC::Te::MakeShape(curGmBKL1, curN));
+            AscendC::Te::Copy(
+                AscendC::Te::CopyAtom<
+                    AscendC::Te::CopyTraits<AscendC::Te::CopyGM2L1, AscendC::Te::DataCopyTraitDefault>>{},
+                tensorBL1, gmBlockB);
 
             // scaleA, scaleB GM->L1
             uint64_t kL1Offset = iter0 * kL1_;
@@ -224,21 +229,33 @@ public:
                 }
 
                 // L1上的K需要填完整的K（scaleKL1_），不能是尾块，GM上的填实际大小（可能是尾块）
-                auto layoutScaleAL1 = AscendC::Te::MakeZzLayout<fp8_e8m0_t>(curM, Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * 2);
-                auto tensorScaleAL1 = AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr((__cbuf__ fp8_e8m0_t *)l1BufferScaleAOffset_[scaleL1BufId]), layoutScaleAL1);
+                auto layoutScaleAL1 =
+                    AscendC::Te::MakeZzLayout<fp8_e8m0_t>(curM, Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * 2);
+                auto tensorScaleAL1 = AscendC::Te::MakeTensor(
+                    AscendC::Te::MakeL1memPtr((__cbuf__ fp8_e8m0_t*)l1BufferScaleAOffset_[scaleL1BufId]),
+                    layoutScaleAL1);
                 auto gmBlockScaleA = gmScaleA(
                     AscendC::Te::MakeCoord(0, iter0 * kL1_ / 32),
                     AscendC::Te::MakeShape(curM, Cmct::Gemm::CeilDiv(curScaleKL1, 32)));
-                AscendC::Te::Copy(AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<Cmct::Gemm::Tile::CopyScaleGM2L1, AscendC::Te::DataCopyTraitDefault>>{}, tensorScaleAL1, gmScaleA);
+                AscendC::Te::Copy(
+                    AscendC::Te::CopyAtom<
+                        AscendC::Te::CopyTraits<Cmct::Gemm::Tile::CopyScaleGM2L1, AscendC::Te::DataCopyTraitDefault>>{},
+                    tensorScaleAL1, gmScaleA);
 
-                auto layoutScaleBL1 = AscendC::Te::MakeNnLayout<fp8_e8m0_t>(Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * 2, curN);
-                auto tensorScaleBL1 = AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr((__cbuf__ fp8_e8m0_t *)l1BufferScaleBOffset_[scaleL1BufId]), layoutScaleBL1);
+                auto layoutScaleBL1 =
+                    AscendC::Te::MakeNnLayout<fp8_e8m0_t>(Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * 2, curN);
+                auto tensorScaleBL1 = AscendC::Te::MakeTensor(
+                    AscendC::Te::MakeL1memPtr((__cbuf__ fp8_e8m0_t*)l1BufferScaleBOffset_[scaleL1BufId]),
+                    layoutScaleBL1);
                 auto gmBlockScaleB = gmScaleB(
                     AscendC::Te::MakeCoord(AscendC::Te::MakeCoord(0, 0), AscendC::Te::MakeCoord(0, iter0 * kL1_ / 64)),
                     AscendC::Te::MakeShape(
                         AscendC::Te::MakeShape(curN, 1),
                         AscendC::Te::MakeShape(AscendC::Std::Int<2>{}, curScaleKL1 / 64)));
-                AscendC::Te::Copy(AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<Cmct::Gemm::Tile::CopyScaleGM2L1, AscendC::Te::DataCopyTraitDefault>>{}, tensorScaleBL1, gmScaleB);
+                AscendC::Te::Copy(
+                    AscendC::Te::CopyAtom<
+                        AscendC::Te::CopyTraits<Cmct::Gemm::Tile::CopyScaleGM2L1, AscendC::Te::DataCopyTraitDefault>>{},
+                    tensorScaleBL1, gmScaleB);
             }
 
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
@@ -254,50 +271,69 @@ public:
                 // A, B L1->L0
                 auto layoutAL0 = AscendC::Te::MakeNzLayout<AType>(curM, curKL0);
                 auto layoutBL0 = AscendC::Te::MakeZnLayout<BType>(curKL0, curN);
-                auto tensorAL0 = AscendC::Te::MakeTensor(AscendC::Te::MakeL0AmemPtr((__ca__ AType *)l0Offset), layoutAL0);
-                auto tensorBL0 = AscendC::Te::MakeTensor(AscendC::Te::MakeL0BmemPtr((__cb__ BType *)l0Offset), layoutBL0);
-                auto tensorBlockAL1 = tensorAL1(
-                    AscendC::Te::MakeCoord(0, iter1 * baseK_),
-                    AscendC::Te::MakeShape(curM, curKL0));
-                AscendC::Te::Copy(AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<AscendC::Te::CopyL12L0, AscendC::Te::LoadDataTraitDefault>>{}, tensorAL0, tensorBlockAL1);
-                auto tensorBlockBL1 = tensorBL1(
-                    AscendC::Te::MakeCoord(iter1 * baseK_, 0),
-                    AscendC::Te::MakeShape(curKL0, curN));
-                AscendC::Te::Copy(AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<AscendC::Te::CopyL12L0, AscendC::Te::LoadData2BTrait>>{}, tensorBL0, tensorBlockBL1);
+                auto tensorAL0 =
+                    AscendC::Te::MakeTensor(AscendC::Te::MakeL0AmemPtr((__ca__ AType*)l0Offset), layoutAL0);
+                auto tensorBL0 =
+                    AscendC::Te::MakeTensor(AscendC::Te::MakeL0BmemPtr((__cb__ BType*)l0Offset), layoutBL0);
+                auto tensorBlockAL1 =
+                    tensorAL1(AscendC::Te::MakeCoord(0, iter1 * baseK_), AscendC::Te::MakeShape(curM, curKL0));
+                AscendC::Te::Copy(
+                    AscendC::Te::CopyAtom<
+                        AscendC::Te::CopyTraits<AscendC::Te::CopyL12L0, AscendC::Te::LoadDataTraitDefault>>{},
+                    tensorAL0, tensorBlockAL1);
+                auto tensorBlockBL1 =
+                    tensorBL1(AscendC::Te::MakeCoord(iter1 * baseK_, 0), AscendC::Te::MakeShape(curKL0, curN));
+                AscendC::Te::Copy(
+                    AscendC::Te::CopyAtom<
+                        AscendC::Te::CopyTraits<AscendC::Te::CopyL12L0, AscendC::Te::LoadData2BTrait>>{},
+                    tensorBL0, tensorBlockBL1);
 
                 // scaleA, scaleB L1->L0
                 auto coordScaleKL1 = (iter0 % (scaleKL1_ / kL1_)) * Cmct::Gemm::CeilDiv(kL1_, MXFP_DIVISOR_SIZE) * 2;
-                auto layoutScaleAL0 = AscendC::Te::MakeZzLayout<fp8_e8m0_t>(curM, Cmct::Gemm::CeilDiv(curKL0, MXFP_DIVISOR_SIZE) * 2);
-                auto tensorScaleAL0 = AscendC::Te::MakeTensor(AscendC::Te::MakeL0AmemPtr((__ca__ fp8_e8m0_t *)(l0Offset)), layoutScaleAL0);
-                auto layoutScaleAL1 = AscendC::Te::MakeZzLayout<fp8_e8m0_t>(curM, Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * 2);
-                auto tensorScaleAL1 = AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr((__cbuf__ fp8_e8m0_t *)l1BufferScaleAOffset_[scaleL1BufId]), layoutScaleAL1);
+                auto layoutScaleAL0 =
+                    AscendC::Te::MakeZzLayout<fp8_e8m0_t>(curM, Cmct::Gemm::CeilDiv(curKL0, MXFP_DIVISOR_SIZE) * 2);
+                auto tensorScaleAL0 =
+                    AscendC::Te::MakeTensor(AscendC::Te::MakeL0AmemPtr((__ca__ fp8_e8m0_t*)(l0Offset)), layoutScaleAL0);
+                auto layoutScaleAL1 =
+                    AscendC::Te::MakeZzLayout<fp8_e8m0_t>(curM, Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * 2);
+                auto tensorScaleAL1 = AscendC::Te::MakeTensor(
+                    AscendC::Te::MakeL1memPtr((__cbuf__ fp8_e8m0_t*)l1BufferScaleAOffset_[scaleL1BufId]),
+                    layoutScaleAL1);
                 auto tensorBlockScaleAL1 = tensorScaleAL1(
                     AscendC::Te::MakeCoord(0, coordScaleKL1),
                     AscendC::Te::MakeShape(curM, Cmct::Gemm::CeilDiv(kL1_, MXFP_DIVISOR_SIZE) * 2));
                 AscendC::Te::Copy(
-                    AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<Cmct::Gemm::Tile::CopyL12L0MxScaleA3510>>{}, 
+                    AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<Cmct::Gemm::Tile::CopyL12L0MxScaleA3510>>{},
                     tensorScaleAL0, tensorBlockScaleAL1, AscendC::Te::MakeCoord(0, iter1 * baseK_));
-                
-                auto layoutScaleBL0 = AscendC::Te::MakeNnLayout<fp8_e8m0_t>(Cmct::Gemm::CeilDiv(curKL0, MXFP_DIVISOR_SIZE) * 2, curN);
-                auto tensorScaleBL0 = AscendC::Te::MakeTensor(AscendC::Te::MakeL0BmemPtr((__cb__ fp8_e8m0_t *)(l0Offset)), layoutScaleBL0);
-                auto layoutScaleBL1 = AscendC::Te::MakeNnLayout<fp8_e8m0_t>(Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * 2, curN);
-                auto tensorScaleBL1 = AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr((__cbuf__ fp8_e8m0_t *)l1BufferScaleBOffset_[scaleL1BufId]), layoutScaleBL1);
+
+                auto layoutScaleBL0 =
+                    AscendC::Te::MakeNnLayout<fp8_e8m0_t>(Cmct::Gemm::CeilDiv(curKL0, MXFP_DIVISOR_SIZE) * 2, curN);
+                auto tensorScaleBL0 =
+                    AscendC::Te::MakeTensor(AscendC::Te::MakeL0BmemPtr((__cb__ fp8_e8m0_t*)(l0Offset)), layoutScaleBL0);
+                auto layoutScaleBL1 =
+                    AscendC::Te::MakeNnLayout<fp8_e8m0_t>(Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * 2, curN);
+                auto tensorScaleBL1 = AscendC::Te::MakeTensor(
+                    AscendC::Te::MakeL1memPtr((__cbuf__ fp8_e8m0_t*)l1BufferScaleBOffset_[scaleL1BufId]),
+                    layoutScaleBL1);
                 auto tensorBlockScaleBL1 = tensorScaleBL1(
                     AscendC::Te::MakeCoord(coordScaleKL1, 0),
                     AscendC::Te::MakeShape(Cmct::Gemm::CeilDiv(kL1_, MXFP_DIVISOR_SIZE) * 2, curN));
                 AscendC::Te::Copy(
-                    AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<Cmct::Gemm::Tile::CopyL12L0MxScaleB3510>>{}, 
+                    AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<Cmct::Gemm::Tile::CopyL12L0MxScaleB3510>>{},
                     tensorScaleBL0, tensorBlockScaleBL1, AscendC::Te::MakeCoord(iter1 * baseK_, 0));
 
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
                 // mmad_mx
-                uint8_t mmadUnitFlag = (iter0 + 1 == kL1Iter_ && iter1 + 1 == kL0Iter) ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION;
+                uint8_t mmadUnitFlag =
+                    (iter0 + 1 == kL1Iter_ && iter1 + 1 == kL0Iter) ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION;
                 bool mmadCmatrixInitVal = (iter0 == 0 && iter1 == 0 && !isBias_);
                 AscendC::Te::Mad(
- 	                 AscendC::Te::MmadAtom<AscendC::Te::MmadTraits<Tile::MmadMx>>{}.with(
- 	                     static_cast<uint16_t>(curM), static_cast<uint16_t>(Cmct::Gemm::CeilAlign(curKL0, MXFP_DIVISOR_SIZE)), static_cast<uint16_t>(curN), 
-                         mmadUnitFlag, false, mmadCmatrixInitVal), tensorL0C, tensorAL0, tensorBL0);
+                    AscendC::Te::MmadAtom<AscendC::Te::MmadTraits<Tile::MmadMx>>{}.with(
+                        static_cast<uint16_t>(curM),
+                        static_cast<uint16_t>(Cmct::Gemm::CeilAlign(curKL0, MXFP_DIVISOR_SIZE)),
+                        static_cast<uint16_t>(curN), mmadUnitFlag, false, mmadCmatrixInitVal),
+                    tensorL0C, tensorAL0, tensorBL0);
                 AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
                 l0PingPong_++;
             }
@@ -310,7 +346,9 @@ public:
             abL1LoopCnt_++;
         }
         // C L0C->GM
-        AscendC::Te::Copy(AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<AscendC::Te::CopyL0C2GM, AscendC::Te::FixpipeTraitDefault>>{}, gmC, tensorL0C);
+        AscendC::Te::Copy(
+            AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<AscendC::Te::CopyL0C2GM, AscendC::Te::FixpipeTraitDefault>>{},
+            gmC, tensorL0C);
         if (enableL0cPingPong_) {
             l0cPingPong_++;
         }
@@ -325,15 +363,14 @@ private:
     uint64_t bL1OneBuffer_ = 0UL;
     uint64_t scaleAL1OneBuffer_ = 0UL;
     uint64_t scaleBL1OneBuffer_ = 0UL;
-    uint64_t l1BufferAOffset_[4] = {0UL}; // default 4 buffer
-    uint64_t l1BufferBOffset_[4] = {0UL}; // default 4 buffer
+    uint64_t l1BufferAOffset_[4] = {0UL};      // default 4 buffer
+    uint64_t l1BufferBOffset_[4] = {0UL};      // default 4 buffer
     uint64_t l1BufferScaleAOffset_[2] = {0UL}; // default 2 buffer
     uint64_t l1BufferScaleBOffset_[2] = {0UL}; // default 2 buffer
-    uint64_t l1BufferBiasOffset_[2] = {0UL}; // default 2 buffer
+    uint64_t l1BufferBiasOffset_[2] = {0UL};   // default 2 buffer
 };
-}  // namespace Block
-}  // namespace Gemm
-}  // namespace Cmct
+} // namespace Block
+} // namespace Gemm
+} // namespace Cmct
 
 #endif
-
