@@ -85,7 +85,7 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
   if(module_sources)
     foreach(file ${module_sources})
       get_filename_component(PARENT_DIR ${file} DIRECTORY)
-      get_filename_component(PARENT_DIR ${DIRECTORY} DIRECTORY)
+      get_filename_component(PARENT_DIR ${PARENT_DIR} DIRECTORY)
       get_filename_component(_op_name ${PARENT_DIR} NAME)
       list(APPEND in_srcs ${file})
       file(GLOB out_src_with_ver ${out_src_path}/${file_prefix}_${_op_name}_v*.cpp)
