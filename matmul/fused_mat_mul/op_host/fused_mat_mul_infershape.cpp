@@ -27,18 +27,18 @@ const int kMatmulV2MaxShapeSize = 3;
 const int kFusedMatMulX3Idx = 3;
 const int kOutputIdx = 0;
 
-const std::array<std::string, 7> kAllSupportedOpTypes = {"", "16cast32", "add", "mul", "gelu_erf", 
+const std::array<const char*, 7> kAllSupportedOpTypes = {"", "16cast32", "add", "mul", "gelu_erf", 
     "gelu_tanh", "relu"};
-const std::array<std::string, 5> kSupportedBiasOpTypes = {"", "16cast32", "relu", "add", "mul"};
-const std::array<std::string, 2> kSupportedX3OpTypes = {"add", "mul"};
+const std::array<const char*, 5> kSupportedBiasOpTypes = {"", "16cast32", "relu", "add", "mul"};
+const std::array<const char*, 2> kSupportedX3OpTypes = {"add", "mul"};
 
 template<size_t M>
-bool IsInSupportedOpTypes(const char* fusedOpType, const std::array<std::string, M>& types) {
+bool IsInSupportedOpTypes(const char* fusedOpType, const std::array<const char*, M>& types) {
     if (!fusedOpType) {
         return false;
     }
     for (const auto& type : types) {
-        if (strcmp(fusedOpType, type.c_str()) == 0) {
+        if (strcmp(fusedOpType, type) == 0) {
             return true;
         }
     }
