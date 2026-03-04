@@ -54,16 +54,16 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingSimt::PostTiling()
 
 bool AdaptiveAvgPool3dGradTilingSimt::NeedInt64(int64_t isize, int64_t osize)
 {
-    return isize * osize > MAX_INT32;
+    return static_cast<int64_t>(isize) * static_cast<int64_t>(osize) > MAX_INT32;
 }
 uint64_t AdaptiveAvgPool3dGradTilingSimt::GetTilingKey() const
 {
     int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
     bool needInt64 = (outDataCount > static_cast<int64_t>(MAX_INT32) || 
-                      needInt64(inputData.dX, inputData.dGrad) ||
-                      needInt64(inputData.hX, inputData.hGrad) ||
-                      needInt64(inputData.wX, inputData.wGrad));
-    uint32_t idxDtype = needInt64 ? TPL_INT32 : TPL_INT64;
+                      NeedInt64(inputData.dX, inputData.dGrad) ||
+                      NeedInt64(inputData.hX, inputData.hGrad) ||
+                      NeedInt64(inputData.wX, inputData.wGrad));
+    uint32_t idxDtype = needInt64 ? TPL_INT64 : TPL_INT32;
     uint32_t isChannelLast = (inputData.inputFormat == ge::Format::FORMAT_NDHWC) ? 1 : 0;
     uint32_t isSimt = 1;
     uint32_t isCheckRange = 0;
