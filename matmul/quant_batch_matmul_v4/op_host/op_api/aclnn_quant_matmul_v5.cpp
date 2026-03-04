@@ -794,6 +794,9 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput &inputTensors, TupleQuant &qu
     } else {
         CHECK_RET(TensorContiguousProcess(x2Scale, tempTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
     }
+    if (IsFp4Input(x1, x2)) {
+        CHECK_RET(CheckKDimValueFp4MicroScalingV5(x1, x2), ACLNN_ERR_PARAM_NULLPTR);
+    }
     CHECK_RET(TensorContiguousProcess(bias, tempTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(TensorContiguousProcess(x2Offset, tempTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
     if (yScale != nullptr) {
@@ -810,6 +813,26 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput &inputTensors, TupleQuant &qu
     }
     A4W4CaseProcess(x1, x2, executor);
     return ACLNN_SUCCESS;
+}
+
+static bool CheckKDimValueFp4MicroScalingV5(const aclTensor *x1, const aclTensor *x2) {
+    if (IsFp4Input(x1, x2)) {
+        // fp4内轴偶数校验
+        if (x1KDim_ % MICRO_SCALING_ALIGN_NUM != 0 || x2KDim_ % MICRO_SCALING_ALIGN_NUM != 0) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In mx quantification and x1 and x2 are FLOAT4_E2M1, \
+matrix multiplication is (batchX1, m, k) @ transpose(batchX2, n, k) = (batch, m, n). \
+The k-dimension of x1 and x2 should both be even number, actual they are %ld and %ld.", x1KDim_, x2KDim_);
+            return false;
+        }
+        // fp4内轴大于2校验
+        if (x1KDim_ <= 2 || x2KDim_ <= 2) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In mx quantification and x1 and x2 are FLOAT4_E2M1, \
+matrix multiplication is (batchX1, m, k) @ transpose(batchX2, n, k) = (batch, m, n). \
+The k-dimension of x1 and x2 should both be greater than 2, actual they are %ld and %ld.", x1KDim_, x2KDim_);
+            return false;
+        }
+    }
+    return true;
 }
 
 static aclTensor* ProcessScaleTensor(const aclTensor *scale) {
