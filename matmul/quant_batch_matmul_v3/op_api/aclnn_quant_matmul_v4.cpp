@@ -130,10 +130,24 @@ static inline bool isMxfp8Nz(const aclTensor* x1, const aclTensor* x2, const acl
 static inline bool isA8W4Msd(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
     const aclTensor* pertokenScale)
 {
-    return x1->GetDataType() == op::DataType::DT_INT8
-        && std::find(INT4_TYPE_SUPPORT_LIST.begin(), INT4_TYPE_SUPPORT_LIST.end(), x2->GetDataType()) != INT4_TYPE_SUPPORT_LIST.end()
-        && scale->GetDataType() == op::DataType::DT_UINT64
-        && (pertokenScale != nullptr && pertokenScale->GetDataType() == op::DataType::DT_FLOAT);
+    if (x1->GetDataType() != op::DataType::DT_INT8) {
+        return false;
+    }
+
+    if (std::find(INT4_TYPE_SUPPORT_LIST.begin(), INT4_TYPE_SUPPORT_LIST.end(),
+        x2->GetDataType()) == INT4_TYPE_SUPPORT_LIST.end()) {
+        return false;
+    }
+
+    if (scale->GetDataType() != op::DataType::DT_UINT64) {
+        return false;
+    }
+    
+    if (pertokenScale != nullptr && pertokenScale->GetDataType() == op::DataType::DT_FLOAT) {
+        return false;
+    }
+
+    return true;
 }
 
 static inline bool CheckNotNull(TupleTensor mandatoryTensors, const aclTensor *out) {
