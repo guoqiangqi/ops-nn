@@ -7,13 +7,51 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include "aclnn_adaptive_max_pool3d_backward.h"
+#include "adaptive_max_pool3d_backward.h"
+#include "level0/max_pool3d_grad_with_argmax.h"
+#include "level0/unsqueeze.h"
+#include "level0/squeeze.h"
+#include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/common/op_error_check.h"
+#include "aclnn_kernels/transdata.h"
+#include "opdev/op_log.h"
+#include "opdev/op_dfx.h"
+#include "opdev/common_types.h"
+#include "opdev/data_type_utils.h"
+#include "opdev/format_utils.h"
+#include "opdev/make_op_executor.h"
+#include "opdev/platform.h"
+#include "opdev/framework_op.h"
+#include "pooling/pool_3d_common/op_api/pool_3d_util.h"
 #include "adaptive_max_pool_common.h"
-
-using namespace Ops::NN;
 using namespace op;
 
-namespace Ops {
-namespace NN {
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+static const std::initializer_list<DataType> NULL_DTYPE_SUPPORT_LIST = {};
+static const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST = {
+    DataType::DT_BF16, DataType::DT_FLOAT16, DataType::DT_FLOAT};
+static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_INT32, op::DataType::DT_INT64};
+
+static const size_t NCL_DIMS = 3;
+static const size_t CDHW_DIMS = 4;
+static const size_t NCDHW_DIMS = 5;
+
+const int W_DIM = -1;
+const int H_DIM = -2;
+const int D_DIM = -3;
+static const int64_t hDimIndexFromLast = 2;
+static const int64_t SPATIAL_DIM_NUM = 3;
+static const int64_t KERNEL_SIZE_DIM_NUM = SPATIAL_DIM_NUM;
+static const int64_t STRIDE_DIM_NUM = SPATIAL_DIM_NUM;
+static const int64_t PADDING_DIM_NUM = SPATIAL_DIM_NUM;
+static const int64_t DILATION_DIM_NUM = SPATIAL_DIM_NUM;
+
+const int64_t MAX_INT32 = 2147483647;
 
 bool CheckNotNullPtr(
     const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, aclTensor* gradInput)
@@ -91,9 +129,9 @@ aclnnStatus CheckParams(
 {
     CHECK_RET(CheckNotNullPtr(gradOutput, self, indices, gradInput), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckDtypeValid(gradOutput, self, indices, gradInput), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckFormat(gradOutput, self, indices, gradInput), ACLNN_ERR_PARAM_INVALID);
+    // CHECK_RET(CheckFormat(gradOutput, self, indices, gradInput), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShapeSame(gradOutput, self, indices, gradInput), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckSelfShapeSupport(self), ACLNN_ERR_PARAM_INVALID);
+    // CHECK_RET(CheckSelfShapeSupport(self), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
@@ -154,5 +192,6 @@ static const aclTensor* selectLevelZeroOperation(
     return nullptr;
 }
 
-}  // namespace Ops
-}  // namespace NN
+#ifdef __cplusplus
+}
+#endif

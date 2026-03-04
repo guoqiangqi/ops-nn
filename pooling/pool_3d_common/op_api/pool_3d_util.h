@@ -8,20 +8,24 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#ifndef POOL_3D_H_
+#define POOL_3D_H_
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
 #include "opdev/platform.h"
+#include "opdev/format_utils.h"
 
-using namespace Ops::NN;
-using namespace op;
-
-namespace Ops {
-namespace NN {
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 const aclTensor* View3Das5D(const aclTensor* input, aclOpExecutor* executor);
 const aclTensor* View4Das5D(const aclTensor* input, aclOpExecutor* executor);
 const aclTensor* View5Das3D(const aclTensor* input, const op::Format& format, aclOpExecutor* executor);
 const aclTensor* View5Das4D(const aclTensor* input, const op::Format& format, aclOpExecutor* executor);
-const aclTensor* View3Das4D(const aclTensor* input, aclOpExecutor* executor)
-}  // namespace Ops
-}  // namespace NN
+const aclTensor* View3Das4D(const aclTensor* input, aclOpExecutor* executor);
+#ifdef __cplusplus
+}
+#endif
+
+#endif
