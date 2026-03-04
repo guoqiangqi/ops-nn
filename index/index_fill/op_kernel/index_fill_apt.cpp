@@ -13,15 +13,13 @@
  * \brief
  */
 #include "arch35/index_fill_simt.h"
+#include "arch35/index_fill_simd.h"
 #include "arch35/index_fill_tiling_key.h"
 #include "arch35/index_fill_struct.h"
 
-using namespace IndexFill;
+#define INDEX_FILL_SIMD_TILING_KEY           10000
 
-static constexpr uint64_t B8  = 1;
-static constexpr uint64_t B16 = 2;
-static constexpr uint64_t B32 = 4;
-static constexpr uint64_t B64 = 8;
+using namespace IndexFill;
 
 template <uint64_t TEMPLATE_MODE, uint64_t DYTPE_MODE>
 __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
@@ -33,17 +31,14 @@ __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value,
         return;
     }
 
-    using T = typename std::conditional<
-        sizeof(DTYPE_X) == B64, int64_t,
-        typename std::conditional<
-            sizeof(DTYPE_X) == B32, int32_t,
-            typename std::conditional<
-                sizeof(DTYPE_X) == B16, int16_t,
-                typename std::conditional<sizeof(DTYPE_X) == B8, int8_t, DTYPE_X>::type
-            >::type
-        >::type
-    >::type;
-    if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT && DYTPE_MODE == TPL_MODE_DTYPE_B32) {
+    using T = typename IndexFill::ComputeTypeGet<DTYPE_X>::type;
+    if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMD) {
+        REGISTER_TILING_FOR_TILINGKEY("TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMD", IndexFillSimdTilingData);
+        GET_TILING_DATA_WITH_STRUCT(IndexFillSimdTilingData, tilingData, tiling);
+        IndexFillSimdImpl<T, DTYPE_INDICES> op(tilingData, tpipe);
+        op.Init(x, indices, value, y, workspace);
+        op.Process();
+    } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT && DYTPE_MODE == TPL_MODE_DTYPE_B32) {
         // simt为全功能模板
         REGISTER_TILING_FOR_TILINGKEY("TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT && DYTPE_MODE == TPL_MODE_DTYPE_B32", IndexFillSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(IndexFillSimtTilingData, tilingData, tiling);
