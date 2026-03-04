@@ -43,11 +43,14 @@ static const std::initializer_list<op::DataType> x2_SCALE_SUPPORT_LIST = {DataTy
 static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_BF16};
 static constexpr size_t EXPECTED_DIM = 3;
 static constexpr size_t EXPECTED_SCALE_DIM = 1;
+static constexpr size_t EXPECTED_MX_SCALE_DIM = 4;
 static constexpr int TQBMM_VALID_K = 512;
 static constexpr int TQBMM_VALID_N = 128;
 static const uint64_t GROUP_M_OFFSET = 32;
 static const uint64_t GROUP_N_OFFSET = 16;
 static const uint64_t GROUP_MNK_BIT_SIZE = 0xFFFF;
+static const int64_t SUPPORTED_GROUP_SIZE = 32;
+static const int64_t NUM_TWO = 2;
 
 inline static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* out)
 {
@@ -55,6 +58,14 @@ inline static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const 
     OP_CHECK_NULL(x2, return false);
     OP_CHECK_NULL(out, return false);
     return true;
+}
+
+static inline bool IsMicroScaling(const aclTensor *x1Scale, const aclTensor *x2Scale) {
+    if (x1Scale == nullptr) {
+        return false;
+    }
+    return x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
+           x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
 }
 
 inline static bool CheckDtypeValid(
@@ -75,16 +86,28 @@ inline static bool CheckDtypeValid(
     return true;
 }
 
-inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2Scale, int64_t M, int64_t N)
+inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2Scale, int64_t batch,int64_t M, int64_t N, int64_t K)
 {
+    bool isMxFp = IsMicroScaling(x1Scale, x2Scale);
+    int64_t numGroup = MathUtil::CeilDivision(MathUtil::CeilDivision(K, SUPPORTED_GROUP_SIZE),NUM_TWO);
     // x1Scale
     if (x1Scale != nullptr) {
         OP_LOGD("X1Scale %s", op::ToString(x1Scale->GetViewShape()).GetString());
         auto dimTensorScale = x1Scale->GetViewShape().GetDimNum();
-        int64_t scaleDim0 = x1Scale->GetViewShape().GetDim(0);
-        if (dimTensorScale != EXPECTED_SCALE_DIM || scaleDim0 != M) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim of x1Scale != 1 or x1Scale dim 0 != M");
-            return false;
+        if (isMxFp) {
+            if (dimTensorScale != EXPECTED_MX_SCALE_DIM || x1Scale->GetViewShape().GetDim(0) != M ||
+                x1Scale->GetViewShape().GetDim(1) != batch ||
+                x1Scale->GetViewShape().GetDim(2) != numGroup ||
+                x1Scale->GetViewShape().GetDim(3) != 2UL){
+                    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "MXFp8 Dim of x1ScaleDim != 4 or The x2scale shape must be [%ld, %ld, 2], which are [%ld, %ld, %ld]", x2NDim,
+                (groupDim / 2), x2Scale->GetViewShape().GetDim(0), x2Scale->GetViewShape().GetDim(1),
+                x2Scale->GetViewShape().GetDim(2));
+                }
+        } else {
+            if (dimTensorScale != EXPECTED_SCALE_DIM || x1Scale->GetViewShape().GetDim(0) != M) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim of x1Scale != 1 or x1Scale dim 0 != M");
+                return false;
+            }
         }
     }
     // x2Scale
@@ -138,6 +161,7 @@ static bool CheckShapeValid(
     op::Shape x2Shape = x2->GetViewShape();
     int64_t x1KDim = x1->GetViewShape().GetDim((*permX1)[2]);
     int64_t x2KDim = x2->GetViewShape().GetDim((*permX2)[1]);
+    int64_t batch = x1->GetViewShape().GetDim((*permX1)[0]);
     int64_t M = x1->GetViewShape().GetDim((*permX1)[1]);
     int64_t K = x2->GetViewShape().GetDim((*permX2)[1]);
     int64_t N = x2->GetViewShape().GetDim((*permX2)[2]);
@@ -161,7 +185,7 @@ static bool CheckShapeValid(
         return false;
     }
 
-    return CheckScaleValid(x1Scale, x2Scale, M, N);
+    return CheckScaleValid(x1Scale, x2Scale, batch, M, N, K);
 }
 
 static inline bool validGroupSize(uint64_t groupSizeM, uint64_t groupSizeN)
