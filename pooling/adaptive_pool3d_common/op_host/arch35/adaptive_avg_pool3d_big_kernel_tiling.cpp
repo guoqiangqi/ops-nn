@@ -46,35 +46,18 @@ bool AdaptiveAvgPool3dBigKernelTiling::IsCapable()
 {
     // 按照搬运对齐的大小全载UB 和 kernelW<=16, 判断是否走当前模板
     OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool3dBigKernelTiling IsCapable check.");
-    int64_t kernelDMax = CalKernelSize(input_.dIn, input_.dOut);
-    int64_t kernelHMax = CalKernelSize(input_.hIn, input_.hOut);
-    int64_t kernelWMax = CalKernelSize(input_.wIn, input_.wOut);
+    uint64_t kernelDMax = CalKernelSizeOneDimMax(input_.dIn, input_.dOut);
+    uint64_t kernelHMax = CalKernelSizeOneDimMax(input_.hIn, input_.hOut);
+    uint64_t kernelWMax = CalKernelSizeOneDimMax(input_.wIn, input_.wOut);
     avgBigKernelInfo.kernelMaxDHW = kernelDMax * kernelHMax * kernelWMax;
     bool isCapable = avgBigKernelInfo.kernelMaxDHW >= ADAPTIVE_AVG_POOL3D_BIG_KERNEL_THERSHOLD;
     OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool3dBigKernelTiling IsCapable check: %s", isCapable ? "true" : "false");
     return isCapable;
 }
 
-int64_t AdaptiveAvgPool3dBigKernelTiling::CalKernelSize(int64_t inSize, int64_t outSize)
-{
-    // 计算kernel的max值
-    int64_t kernelSize = 1;
-    outSize = outSize == 0 ? 1 : outSize;
-    if (outSize > KERNEL_CALC_COUNT_THERSHOLD) {
-        return (inSize + outSize - 1) / outSize + 1; // 防止计算时间过长
-    }
-    for (int64_t i = 0; i < outSize; i++) {
-        auto kernelLeft = (i * inSize) / outSize; //floor
-        auto kernelRight = ((i + 1) * inSize + outSize - 1) / outSize; //ceil
-        auto kernelCurrent = kernelRight - kernelLeft;
-        kernelSize = kernelCurrent > kernelSize ? kernelCurrent : kernelSize;
-    }
-    return kernelSize;
-}
-
 uint64_t AdaptiveAvgPool3dBigKernelTiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(TPL_MODE_1, TPL_DYTPE_0, TPL_MULTI_MODE_0);
+    return GET_TPL_TILING_KEY(TPL_MODE_1, TPL_DYTPE_0, TPL_MULTI_MODE_0, , TPL_DATA_FORMAT_MODE_1);
 }
 
 void AdaptiveAvgPool3dBigKernelTiling::DoBlockTiling()
@@ -127,10 +110,10 @@ void AdaptiveAvgPool3dBigKernelTiling::SetTilingData()
     tilingData->dOutDim = input_.dOut;
     tilingData->hOutDim = input_.hOut;
     tilingData->wOutDim = input_.wOut;
-    tilingData->coreNums = avgBigKernelInfo.coreNums;
-    tilingData->totalIdx = avgBigKernelInfo.totalIdx;
     tilingData->blockFactor = avgBigKernelInfo.blockFactor;
     tilingData->blockTail = avgBigKernelInfo.blockTail;
+    tilingData->totalIdx = avgBigKernelInfo.totalIdx;
+    tilingData->coreNums = avgBigKernelInfo.coreNums;
     tilingData->maxCount = avgBigKernelInfo.maxCount;
     tilingData->batchCount = avgBigKernelInfo.batchCount;
 }
