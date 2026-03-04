@@ -38,38 +38,40 @@ namespace optiling {
 namespace gemm_v3 {
 static ge::graphStatus GetInputDims(const gert::Shape& shapeA, const gert::Shape& shapeB, pp_matmul::MatMulInfo& params)
 {
-    if (shapeA.GetDimNum() < MIN_NUM_DIM) {
-        OP_LOGE(params.opName, "illegal number of A dim: (%zu)", shapeA.GetDimNum());
+    size_t numDimA = shapeA.GetDimNum();
+    size_t numDimB = shapeB.GetDimNum();
+    if (numDimA < MIN_NUM_DIM) {
+        OP_LOGE(params.opName, "illegal number of A dim: (%zu)", numDimA);
         return ge::GRAPH_FAILED;
     }
-    if (shapeB.GetDimNum() < MIN_NUM_DIM) {
-        OP_LOGE(params.opName, "illegal number of B dim: (%zu)", shapeB.GetDimNum());
+    if (numDimB < MIN_NUM_DIM) {
+        OP_LOGE(params.opName, "illegal number of B dim: (%zu)", numDimB);
+        return ge::GRAPH_FAILED;
+    }
+    if (numDimA != numDimB) {
+        OP_LOGE(params.opName, "A and B dimension mismatch: %zu vs %zu.", numDimA, numDimB);
         return ge::GRAPH_FAILED;
     }
 
-    if (shapeA.GetDimNum() == MIN_NUM_DIM && shapeB.GetDimNum() == MIN_NUM_DIM) {
+    if (numDimA == MIN_NUM_DIM) {
         numBatchA_ = 1ULL;
         numBatchB_ = 1ULL;
         params.batchSize = 1ULL;
     } else {
         numBatchA_ = shapeA.GetDim(0);
         numBatchB_ = shapeB.GetDim(0);
-        params.batchSize = std:max(numBatchA_, numBatchB_);
+        params.batchSize = std : max(numBatchA_, numBatchB_);
     }
 
-    int64_t ka = shapeA.GetDim(params.transA ? shapeA.GetDimNum() - SECOND_LAST_DIM_OFFSET
-                                             : shapeA.GetDimNum() - LAST_DIM_OFFSET);
-    int64_t kb = shapeB.GetDim(params.transB ? shapeB.GetDimNum() - LAST_DIM_OFFSET
-                                             : shapeB.GetDimNum() - SECOND_LAST_DIM_OFFSET);
+    int64_t ka = shapeA.GetDim(params.transA ? numDimA - SECOND_LAST_DIM_OFFSET : numDimA - LAST_DIM_OFFSET);
+    int64_t kb = shapeB.GetDim(params.transB ? numDimB - LAST_DIM_OFFSET : numDimB - SECOND_LAST_DIM_OFFSET);
     if (ka != kb) {
         OP_LOGE(params.opName, "unequal input kDim values: k_left[%ld], k_right[%ld]", ka, kb);
         return ge::GRAPH_FAILED;
     }
     params.k = ka;
-    params.m = shapeA.GetDim(params.transA ? shapeA.GetDimNum() - LAST_DIM_OFFSET
-                                           : shapeA.GetDimNum() - SECOND_LAST_DIM_OFFSET);
-    params.n = shapeB.GetDim(params.transB ? shapeB.GetDimNum() - SECOND_LAST_DIM_OFFSET
-                                           : shapeB.GetDimNum() - LAST_DIM_OFFSET);
+    params.m = shapeA.GetDim(params.transA ? numDimA - LAST_DIM_OFFSET : numDimA - SECOND_LAST_DIM_OFFSET);
+    params.n = shapeB.GetDim(params.transB ? numDimB - SECOND_LAST_DIM_OFFSET : numDimB - LAST_DIM_OFFSET);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -136,7 +138,8 @@ uint64_t GemmV3BaseTiling::GetTilingKey() const { return tilingKey_; }
 
 ge::graphStatus GemmV3BaseTiling::GetWorkspaceSize()
 {
-    workspaceSize_ = NUM_BUFFER * tilingData_.opShape.m0 * tilingData_.opShape.n0 * tilingData_.blockDim;
+    workspaceSize_ =
+        NUM_BUFFER * tilingData_.opShape.m0 * tilingData_.opShape.n0 * tilingData_.blockDim * sizeof(float);
     OP_LOGD(params_.opName, "workspaceSize: %llu", workspaceSize_);
     return ge::GRAPH_SUCCESS;
 }
