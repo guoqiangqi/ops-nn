@@ -641,9 +641,16 @@
     {"name":"ReduceSum", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ReduceAny", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"MaxPoolWithArgmax", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
+<<<<<<< HEAD
     {"name":"MaxPoolWithArgmaxV3", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name":"MaxPoolGradWithArgmaxV3", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name":"KlDivLossGrad", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
+=======
+    {"name":"MaxPoolGrad", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
+    {"name":"MaxPoolWithArgmaxV3", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
+    {"name":"MaxPoolGradWithArgmaxV3", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
+    {"name":"KlDivLossGrad", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
+>>>>>>> 00005bcfe... dev max_pool_grad
     {"name":"MaxPoolGradWithArgmax", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"GetPaddingOffset", "compute_units": ["ascend910b", "ascend910_93", "ascend310p"], "auto_sync": true},
     {"name":"MemSetV2", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
