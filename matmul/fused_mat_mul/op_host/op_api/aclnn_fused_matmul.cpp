@@ -36,20 +36,20 @@ const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_BUILT_IN = {
 static constexpr size_t DIM_LEN_MIN = 2;
 static constexpr size_t DIM_LEN_MAX = 3;
 
-const std::array<std::string, 7> kAllSupportedOpTypes = {"", "16cast32", "add", "mul", "gelu_erf", 
+const std::array<const char*, 7> kAllSupportedOpTypes = {"", "16cast32", "add", "mul", "gelu_erf", 
     "gelu_tanh", "relu"};
-const std::array<std::string, 5> kSupportedBiasOpTypes = {"", "16cast32", "relu", "add", "mul"};
-const std::array<std::string, 5> kSupportedFp32OpTypes = {"", "relu", "add", "mul"};
-const std::array<std::string, 2> kSupportedX3OpTypes = {"add", "mul"};
-const std::array<std::string, 2> kSupportedIn16CastOut32OpTypes = {"16cast32"};
+const std::array<const char*, 5> kSupportedBiasOpTypes = {"", "16cast32", "relu", "add", "mul"};
+const std::array<const char*, 5> kSupportedFp32OpTypes = {"", "relu", "add", "mul"};
+const std::array<const char*, 2> kSupportedX3OpTypes = {"add", "mul"};
+const std::array<const char*, 2> kSupportedIn16CastOut32OpTypes = {"16cast32"};
 
 template<size_t N>
-bool IsInSupportedOpTypes(const char* fusedOpType, const std::array<std::string, N>& types) {
+bool IsInSupportedOpTypes(const char* fusedOpType, const std::array<const char*, N>& types) {
     if (!fusedOpType) {
         return false;
     }
     for (const auto& type : types) {
-        if (strcmp(fusedOpType, type.c_str()) == 0) {
+        if (strcmp(fusedOpType, type) == 0) {
             return true;
         }
     }
