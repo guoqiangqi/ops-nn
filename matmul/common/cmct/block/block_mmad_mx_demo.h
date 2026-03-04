@@ -309,8 +309,6 @@ public:
             }
             abL1LoopCnt_++;
         }
-        AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 1);
-        AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 1);
         // C L0C->GM
         AscendC::Te::Copy(AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<AscendC::Te::CopyL0C2GM, AscendC::Te::FixpipeTraitDefault>>{}, gmC, tensorL0C);
         if (enableL0cPingPong_) {
