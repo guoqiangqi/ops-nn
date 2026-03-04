@@ -63,6 +63,7 @@ public:
     bool isSlice_{false};
     bool isNdFormat_{true};
     bool isFp32_{false};
+    bool enableSplitSingleK_{false};
     bool isSplitSingleK_{false};
     int64_t blkK_{0};
     int64_t splitSingleKRound_{0};
@@ -142,7 +143,8 @@ public:
         isSlice_ = srcNdStride_ != 1 && sliceM_ != 0;
         blkK_ = k_;
         // 连续且非全载场景切K
-        if (!isSlice_ && isFp32_ && !isHf32_ && isNdFormat_ && k_ > FP32_SPLIT_K_THRESHOLD && FullLoadMode_ == 0) {
+        if (!isSlice_ && isFp32_ && !isHf32_ && isNdFormat_ && k_ > FP32_SPLIT_K_THRESHOLD && 
+            FullLoadMode_ == 0 && enableSplitSingleK_) {
             isSplitSingleK_ = true;
             splitSingleK_ = FP32_SPLIT_K_THRESHOLD;
             if (k_ % FP32_SPLIT_K_THRESHOLD == 0) {
@@ -168,9 +170,9 @@ public:
         tailWindow_ = mTileNum_ - mainRow_ * mainWindow_;
     }
 
-    __aicore__ inline void DisableSplitSingleK()
+    __aicore__ inline void EnableSplitSingleK()
     {
-        isSplitSingleK_ = false;
+        enableSplitSingleK_ = true;
     }
 
     __aicore__ inline int64_t GetTileNum()
