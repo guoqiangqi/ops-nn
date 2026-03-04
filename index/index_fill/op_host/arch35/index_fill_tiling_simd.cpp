@@ -122,7 +122,9 @@ ge::graphStatus IndexFillSimdTiling::GetWorkspaceSize()
 
 uint64_t IndexFillSimdTiling::GetTilingKey() const
 {
-    return INDEX_FILL_SIMD_TILING_KEY;
+    uint64_t templateMode = static_cast<uint64_t>(TPL_MODE_TEMPLATE_SIMD);
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(templateMode);
+    return tilingKey;
 }
 
 void IndexFillSimdTiling::SetTilingData()

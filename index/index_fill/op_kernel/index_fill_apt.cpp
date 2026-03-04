@@ -32,8 +32,8 @@ __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value,
     }
 
     using T = typename IndexFill::ComputeTypeGet<DTYPE_X>::type;
-    if (TILING_KEY_IS(INDEX_FILL_SIMD_TILING_KEY)) {
-        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 10000", IndexFillSimdTilingData);
+    if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMD) {
+        REGISTER_TILING_FOR_TILINGKEY("TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMD", IndexFillSimdTilingData);
         GET_TILING_DATA_WITH_STRUCT(IndexFillSimdTilingData, tilingData, tiling);
         IndexFillSimdImpl<T, DTYPE_INDICES> op(tilingData, tpipe);
         op.Init(x, indices, value, y, workspace);
