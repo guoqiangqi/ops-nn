@@ -26,6 +26,7 @@
 #include "../tile/copy_scale_l1_to_l0a.h"
 #include "../tile/copy_scale_l1_to_l0b.h"
 #include "../tile/copy_gm_to_l1.h"
+#include "../tile/copy_l0c_to_gm.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -347,7 +348,7 @@ public:
         }
         // C L0C->GM
         AscendC::Te::Copy(
-            AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<AscendC::Te::CopyL0C2GM, AscendC::Te::FixpipeTraitDefault>>{},
+            AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<AscendC::Te::CopyL0C2GM, AscendC::Te::MxFixpipeTrait>>{},
             gmC, tensorL0C);
         if (enableL0cPingPong_) {
             l0cPingPong_++;
