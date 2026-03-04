@@ -27,6 +27,8 @@ constexpr size_t LAST_FIRST_DIM_INDEX = 1;
 constexpr size_t DIM_NUM_TWO = 2;
 constexpr size_t SCALE_THREE_DIM = 3;
 constexpr size_t BIAS_THREE_DIM = 3;
+static const std::initializer_list<ge::DataType> LOW_FLOAT_INPUT_LIST = {ge::DT_HIFLOAT8, ge::DT_FLOAT8_E4M3FN,
+    ge::DT_FLOAT8_E5M2, ge::DT_FLOAT4_E2M1};
 }
 
 namespace optiling {
@@ -313,20 +315,22 @@ bool QuantBatchMatmulV3Checker::CheckDtypesInRange() const
 bool QuantBatchMatmulV3Checker::CheckDtype4WeightNz() const
 {
     OP_TILING_CHECK(
-        !(inputParams_.aDtype == ge::DT_INT8 ||
+        !(inputParams_.aDtype == ge::DT_INT8 || inputParams_.aDtype == ge::DT_FLOAT4_E2M1 || 
           (inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN && inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN)),
         CUBE_INNER_ERR_REPORT(
             inputParams_.opName,
-            "When format of x2 is FRACTAL_NZ, input dtype must be INT8/FLOAT8_E4M3FN, actual x1 is %s, x2 is %s.",
+            "When format of x2 is FRACTAL_NZ, input dtype must be INT8/FLOAT8_E4M3FN/FLOAT4_E2M1, \
+actual x1 is %s, x2 is %s.",
             ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
             ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
         return false);
     OP_TILING_CHECK(
-        (inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN && inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN) &&
+        ((inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN && inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN) ||
+         (inputParams_.aDtype == ge::DT_FLOAT4_E2M1 && inputParams_.bDtype == ge::DT_FLOAT4_E2M1))&&
             !(inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 && inputParams_.perTokenScaleDtype == ge::DT_FLOAT8_E8M0),
         CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                              "When format of x2 is FRACTAL_NZ and input dtype is FLOAT8_E4M3FN, scale and \
-pertokenScale are FLOAT8_E8M0, actual scale is %s, pertokenScale is %s.",
+                              "When format of x2 is FRACTAL_NZ and input dtype is FLOAT8_E4M3FN or FLOAT4_E2M1, scale \
+and pertokenScale are FLOAT8_E8M0, actual scale is %s, pertokenScale is %s.",
                               ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
                               ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str()),
         return false);
@@ -578,7 +582,78 @@ actual is [%ld].",
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckInputValidInMxPerGroupMode(const gert::Shape& scaleShape,
+bool QuantBatchMatmulV3Checker::CheckKAxisGreaterThanTwo() const
+{
+   if (inputParams_.kSize <= 2) {
+       CUBE_INNER_ERR_REPORT(
+           inputParams_.opName,
+           "When input dtype is FLOAT4_E2M1, k axis must be greater than 2, actual is %ld. ",
+           inputParams_.kSize);
+       return false;
+   }
+   return true;
+}
+
+bool QuantBatchMatmulV3Checker::CheckNZSceneNoOnesInLastTwoDims(const gert::Shape &weightShape) const
+{
+   // 仅对NZ格式和MXFP4数据类型进行检查
+   if (inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ || inputParams_.aDtype != ge::DT_FLOAT4_E2M1) {
+       return true;
+   }
+
+   auto dimNum = weightShape.GetDimNum();
+   if (dimNum < 2) {
+       return true;
+   }
+
+   // 获取最后两个维度的值
+   auto lastDim = weightShape.GetDim(dimNum - 1);
+   auto secondLastDim = weightShape.GetDim(dimNum - 2);
+
+   if (lastDim == 1 || secondLastDim == 1) {
+       CUBE_INNER_ERR_REPORT(
+           inputParams_.opName,
+           "When format is FRACTAL_NZ and dtype is FLOAT4_E2M1, the last two dimensions of weight shape cannot \
+contain 1. Actual shape last two dims: [%ld, %ld].",
+           secondLastDim, lastDim);
+       return false;
+   }
+
+   return true;
+}
+
+bool QuantBatchMatmulV3Checker::CheckInnerAxisIsEven(const std::vector<int64_t> &dimValueOfMKN) const
+{
+    OP_TILING_CHECK(dimValueOfMKN[2] % 2 != 0 || dimValueOfMKN[0] % 2 != 0,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                          "The x1 inner[%ld] or x2 inner[%ld] is not even \
+number when input type is FLOAT4.",
+                                          dimValueOfMKN[0], dimValueOfMKN[2]), return false);
+    return true;
+}
+
+bool QuantBatchMatmulV3Checker::CheckMXFP4Constraints(const std::vector<int64_t> &dimValueOfMKN, 
+                                                      const gert::Shape &weightShape) const
+{
+    // 1. K大于2检查
+    if (!CheckKAxisGreaterThanTwo()) {
+        return false;
+    }
+    // 2. 内轴大于为偶数检查
+    if (!CheckInnerAxisIsEven(dimValueOfMKN)) {
+        return false;
+    }
+
+    // 3. NZ场景后两维不含1检查
+    if (!CheckNZSceneNoOnesInLastTwoDims(weightShape)) {
+        return false;
+    }
+
+    return true;
+}
+
+bool QuantBatchMatmulV3Checker::CheckInputValidInMxPerGroupMode(const gert::Shape& weightShape,
+                                                                const gert::Shape& scaleShape,
                                                                 const gert::StorageShape *pertokenShape,
                                                                 const std::vector<int64_t> &dimValueOfMKN) const
 {
@@ -604,18 +679,10 @@ but pertoken is null.");
     OP_TILING_CHECK(!MxScaleShapeCheck(scaleShape),
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "The scale shape check failed."), return false);
     bool isFp4Input = inputParams_.aDtype == ge::DT_FLOAT4_E2M1;
-    OP_TILING_CHECK(isFp4Input && (dimValueOfMKN[2] % 2 != 0 || dimValueOfMKN[0] % 2 != 0),
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                          "The x1 inner[%ld] or x2 inner[%ld] is not even \
-number when input type is FLOAT4.",
-                                          dimValueOfMKN[0], dimValueOfMKN[2]), return false);
-    // To determine if x2 k dim ceil div 32 is an even number, divide it by 2 in mxfp4 case
-    OP_TILING_CHECK(isFp4Input && ops::CeilDiv(inputParams_.kSize, MX_GROUP_SIZE) % 2 != 0,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                          "When scale dtype is FLOAT8_E8M0 and inputs are FLOAT4, x2 k dimension size \
-ceil div 32 must be even, actual is %lu.",
-                                          ops::CeilDiv(inputParams_.kSize, MX_GROUP_SIZE)),
-                    return false);
+    if (isFp4Input) {
+        OP_TILING_CHECK(CheckMXFP4Constraints(dimValueOfMKN, weightShape),
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckMXFP4Constraints failed."), return false);
+    }
     return true;
 }
 
@@ -728,20 +795,12 @@ but it is %zu while n is %lu.",
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::ExtraInputCheck() const
+bool QuantBatchMatmulV3Checker::ExtraInputCheck(const gert::Shape &weightShape) const
 {
-    bool isInt8Input = !(inputParams_.aDtype == ge::DT_HIFLOAT8 || inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN ||
-                         inputParams_.aDtype == ge::DT_FLOAT8_E5M2);
-    bool isFp4Input = inputParams_.aDtype == ge::DT_FLOAT4_E2M1;
-    OP_TILING_CHECK(
-        inputParams_.isMxPerGroup && isFp4Input && (inputParams_.transA || !inputParams_.transB),
-        CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                              "When scale is FLOAT8_E8M0 and inputs are FLOAT4, only support trans_a false and trans_b \
-true, actual [%s, %s].",
-                              inputParams_.transA ? "true" : "false", inputParams_.transB ? "true" : "false"),
-        return false);
+    bool isFloatInput = std::find(LOW_FLOAT_INPUT_LIST.begin(), LOW_FLOAT_INPUT_LIST.end(), inputParams_.aDtype)
+                            == LOW_FLOAT_INPUT_LIST.end();
 
-    OP_TILING_CHECK(!isInt8Input && context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr,
+    OP_TILING_CHECK(isFloatInput && context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Not support offset with input dtype(%s) yet.",
                                           ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str()),
                     return false);
@@ -845,10 +904,10 @@ bool QuantBatchMatmulV3Checker::CheckShape(const std::vector<gert::Shape *> &man
         return false;
     }
     if ((!CheckInputValidInPerblockMode(scaleShape, pertokenShape, x1Shape, x2Shape) ||
-         !CheckInputValidInMxPerGroupMode(scaleShape, pertokenShape, dimValueOfMKN))) {
+         !CheckInputValidInMxPerGroupMode(x2Shape, scaleShape, pertokenShape, dimValueOfMKN))) {
         return false;
     }
-    if (!ExtraInputCheck()) {
+    if (!ExtraInputCheck(x2Shape)) {
         return false;
     }
     return true;
