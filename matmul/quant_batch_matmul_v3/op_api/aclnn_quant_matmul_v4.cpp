@@ -49,6 +49,7 @@ static constexpr int INDEX_PERTOKEN_IN_OPTIONAL_TUPLE = 1;
 static constexpr int INDEX_BIAS_IN_OPTIONAL_TUPLE = 2;
 static constexpr int INDEX_Y_SCALE_IN_OPTIONAL_TUPLE = 3;
 static constexpr int INDEX_GROUP_SIZE_IN_OPTIONAL_TUPLE = 4;
+static constexpr int INDEX_Y_OFFSET_IN_OPTIONAL_TUPLE = 5;
 static constexpr int INDEX_OUT_IN_TUPLE = 2;
 static constexpr int INDEX_ISA4W4_IN_BOOL_TUPLE = 2;
 static constexpr size_t LAST_SECOND_DIM_INDEX = 2;
@@ -1608,6 +1609,7 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor man
     auto &pertokenScaleOptional = std::get<INDEX_PERTOKEN_IN_OPTIONAL_TUPLE>(optionalTensors);
     auto &bias = std::get<INDEX_BIAS_IN_OPTIONAL_TUPLE>(optionalTensors);
     auto &yScale = std::get<INDEX_Y_SCALE_IN_OPTIONAL_TUPLE>(optionalTensors);
+    auto &yOffset = std::get<INDEX_Y_OFFSET_IN_OPTIONAL_TUPLE>(optionalTensors);
     int64_t groupSize = std::get<INDEX_GROUP_SIZE_IN_OPTIONAL_TUPLE>(optionalTensors);
     bool &transposeX1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(boolsTrans);
     bool &transposeX2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(boolsTrans);
@@ -1686,9 +1688,10 @@ aclnnStatus aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor *x1, const aclTen
     auto uniqueExecutor = CREATE_EXECUTOR();
     const aclTensor *tempPtr = nullptr;
     const aclTensor *tempYScalePtr = nullptr;
+    const aclTensor *tempYOffsetPtr = nullptr;
     int64_t groupSize = 0;
     auto ret = aclnnQuantMatmulGetWorkspaceSizeCommonProcess(std::tie(x1, x2, scale),
-                                                             std::tie(offset, tempPtr, bias, tempYScalePtr, groupSize),
+                                                             std::tie(offset, tempPtr, bias, tempYScalePtr, groupSize, tempYOffsetPtr),
                                                              std::tie(transposeX1, transposeX2),
                                                              out, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -1705,9 +1708,10 @@ aclnnStatus aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor *x1, const aclTen
     L2_DFX_PHASE_1(aclnnQuantMatmulV4, DFX_IN(x1, x2, scale, offset, pertokenScaleOptional, bias), DFX_OUT(out));
     auto uniqueExecutor = CREATE_EXECUTOR();
     const aclTensor *tempYScalePtr = nullptr;
+    const aclTensor *tempYOffsetPtr = nullptr;
     int64_t groupSize = 0;
     auto ret = aclnnQuantMatmulGetWorkspaceSizeCommonProcess(
-        std::tie(x1, x2, scale), std::tie(offset, pertokenScaleOptional, bias, tempYScalePtr, groupSize),
+        std::tie(x1, x2, scale), std::tie(offset, pertokenScaleOptional, bias, tempYScalePtr, groupSize, tempYOffsetPtr),
         std::tie(transposeX1, transposeX2), out, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
@@ -1946,7 +1950,7 @@ affinity format.");
     auto uniqueExecutor = CREATE_EXECUTOR();
     x2 = SetTensorToNZFormat(x2, weightNzShape, uniqueExecutor.get());
     ret = aclnnQuantMatmulGetWorkspaceSizeCommonProcess(
-        std::tie(x1, x2, x2Scale), std::tie(x2Offset, x1Scale, bias, yScale, groupSize),
+        std::tie(x1, x2, x2Scale), std::tie(x2Offset, x1Scale, bias, yScale, groupSize, yOffset),
         std::tie(transposeX1, transposeX2), out, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
