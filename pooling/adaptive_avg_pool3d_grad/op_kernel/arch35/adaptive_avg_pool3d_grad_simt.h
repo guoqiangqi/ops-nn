@@ -62,80 +62,78 @@ private:
 };
 
 template <typename OFFSET_T>
-__aicore__ inline static OFFSET_T FloorDivMul(OFFSET_T numerator, OFFSET_T mulFactor, OFFSET_T divisorMagic, OFFSET_T divisorShift)
+__aicore__ inline static OFFSET_T FloorDivMul(OFFSET_T numerator, OFFSET_T mulFactor, uint64_t divisorMagic, uint64_t divisorShift)
 {
-    using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
-    DIV_T wideNumerator = static_cast<DIV_T>(numerator) * static_cast<DIV_T>(mulFactor); //（n*m）/div
-    DIV_T quotient = Simt::UintDiv<DIV_T>(wideNumerator, static_cast<DIV_T>(divisorMagic), static_cast<DIV_T>(divisorShift));
+    uint64_t wideNumerator = static_cast<uint64_t>(numerator) * static_cast<uint64_t>(mulFactor); //（n*m）/div
+    uint64_t quotient = Simt::UintDiv<uint64_t>(wideNumerator, divisorMagic, divisorShift);
     return static_cast<OFFSET_T>(quotient);
 }
 
 template <typename OFFSET_T>
-__aicore__ inline static OFFSET_T CeilDivMul(OFFSET_T numerator, OFFSET_T mulFactor, OFFSET_T ceilAddend, OFFSET_T divisorMagic, OFFSET_T divisorShift)
+__aicore__ inline static OFFSET_T CeilDivMul(OFFSET_T numerator, OFFSET_T mulFactor, OFFSET_T ceilAddend, uint64_t divisorMagic, uint64_t divisorShift)
 {
-    using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
-    DIV_T wideNumerator = static_cast<DIV_T>(numerator) * static_cast<DIV_T>(mulFactor) + static_cast<DIV_T>(ceilAddend);  //（n*m+div-1）/div
-    DIV_T quotient = Simt::UintDiv<DIV_T>(wideNumerator, static_cast<DIV_T>(divisorMagic), static_cast<DIV_T>(divisorShift)); 
+    uint64_t wideNumerator = static_cast<uint64_t>(numerator) * static_cast<uint64_t>(mulFactor) + static_cast<uint64_t>(ceilAddend);  //（n*m+div-1）/div
+    uint64_t quotient = Simt::UintDiv<uint64_t>(wideNumerator, divisorMagic, divisorShift); 
     return static_cast<OFFSET_T>(quotient);
 }
 //floor((index * osize) / isize) --输入映射到覆盖到输出坐标范围的起点 
 template <typename OFFSET_T>
 __aicore__ inline static OFFSET_T StartIndexIn2Out(OFFSET_T inIdx, OFFSET_T osize, 
-                                         OFFSET_T magicIsize, OFFSET_T shiftIsize)
+                                         uint64_t magicIsize, uint64_t shiftIsize)
 {
     return FloorDivMul<OFFSET_T>(inIdx, osize, magicIsize, shiftIsize);
 }
 //(ceil(inIdx + 1) * osize / isize)
 template <typename OFFSET_T>
-__aicore__ inline static OFFSET_T EndIndexIn2Out(OFFSET_T inIdx, OFFSET_T isize, OFFSET_T osize, OFFSET_T magicIsize,
-                                       OFFSET_T shiftIsize)
+__aicore__ inline static OFFSET_T EndIndexIn2Out(OFFSET_T inIdx, OFFSET_T isize, OFFSET_T osize, uint64_t magicIsize,
+                                       uint64_t shiftIsize)
 {
     return CeilDivMul<OFFSET_T>(inIdx + 1, osize, isize - 1, magicIsize, shiftIsize);
 }
 //floor((index * isize) / osize) --每个输出oh对应的h区间
 template <typename OFFSET_T>
 __aicore__ inline static OFFSET_T StartIndexOut2In(OFFSET_T outIdx, OFFSET_T isize,
-                                         OFFSET_T magicOsize, OFFSET_T shiftOsize)
+                                         uint64_t magicOsize, uint64_t shiftOsize)
 {
     return FloorDivMul<OFFSET_T>(outIdx, isize, magicOsize, shiftOsize);
 }
 //(ceil(inIdx + 1) * isize / osize)    
 template <typename OFFSET_T>
 __aicore__ inline static OFFSET_T EndIndexOut2In(OFFSET_T outIdx, OFFSET_T osize, OFFSET_T isize,
-                                         OFFSET_T magicOsize, OFFSET_T shiftOsize)
+                                         uint64_t magicOsize, uint64_t shiftOsize)
 {
     return CeilDivMul<OFFSET_T>(outIdx + 1, isize, osize - 1, magicOsize, shiftOsize);
 }
 
 template <typename VALUE_T, typename OFFSET_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGradNcdhw(
-    __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const OFFSET_T nDims, const OFFSET_T cDims,
+    __ubuf__ uint64_t* simtParams, const __gm__ VALUE_T* gradY, const OFFSET_T nDims, const OFFSET_T cDims,
     const OFFSET_T inD, const OFFSET_T inH, const OFFSET_T inW,
     const OFFSET_T outD, const OFFSET_T outH, const OFFSET_T outW,
     __gm__ VALUE_T* gradX)
 {
-    OFFSET_T magicC = simtParams[MAGIC_C_IDX];
-    OFFSET_T shiftC = simtParams[MAGIC_C_IDX + 1];
-    OFFSET_T magicInD = simtParams[MAGIC_IN_D_IDX];
-    OFFSET_T shiftInD = simtParams[MAGIC_IN_D_IDX + 1];
-    OFFSET_T magicInH = simtParams[MAGIC_IN_H_IDX];
-    OFFSET_T shiftInH = simtParams[MAGIC_IN_H_IDX + 1];
-    OFFSET_T magicInW = simtParams[MAGIC_IN_W_IDX];
-    OFFSET_T shiftInW = simtParams[MAGIC_IN_W_IDX + 1];
+    uint64_t magicC = simtParams[MAGIC_C_IDX];
+    uint64_t shiftC = simtParams[MAGIC_C_IDX + 1];
+    uint64_t magicInD = simtParams[MAGIC_IN_D_IDX];
+    uint64_t shiftInD = simtParams[MAGIC_IN_D_IDX + 1];
+    uint64_t magicInH = simtParams[MAGIC_IN_H_IDX];
+    uint64_t shiftInH = simtParams[MAGIC_IN_H_IDX + 1];
+    uint64_t magicInW = simtParams[MAGIC_IN_W_IDX];
+    uint64_t shiftInW = simtParams[MAGIC_IN_W_IDX + 1];
 
-    OFFSET_T magicIsizeD = simtParams[MAGIC_ISIZE_D_IDX];
-    OFFSET_T shiftIsizeD = simtParams[MAGIC_ISIZE_D_IDX + 1];
-    OFFSET_T magicIsizeH = simtParams[MAGIC_ISIZE_H_IDX];
-    OFFSET_T shiftIsizeH = simtParams[MAGIC_ISIZE_H_IDX + 1];
-    OFFSET_T magicIsizeW = simtParams[MAGIC_ISIZE_W_IDX];
-    OFFSET_T shiftIsizeW = simtParams[MAGIC_ISIZE_W_IDX + 1];
+    uint64_t magicIsizeD = simtParams[MAGIC_ISIZE_D_IDX];
+    uint64_t shiftIsizeD = simtParams[MAGIC_ISIZE_D_IDX + 1];
+    uint64_t magicIsizeH = simtParams[MAGIC_ISIZE_H_IDX];
+    uint64_t shiftIsizeH = simtParams[MAGIC_ISIZE_H_IDX + 1];
+    uint64_t magicIsizeW = simtParams[MAGIC_ISIZE_W_IDX];
+    uint64_t shiftIsizeW = simtParams[MAGIC_ISIZE_W_IDX + 1];
 
-    OFFSET_T magicOsizeD = simtParams[MAGIC_OSIZE_D_IDX];
-    OFFSET_T shiftOsizeD = simtParams[MAGIC_OSIZE_D_IDX + 1];
-    OFFSET_T magicOsizeH = simtParams[MAGIC_OSIZE_H_IDX];
-    OFFSET_T shiftOsizeH = simtParams[MAGIC_OSIZE_H_IDX + 1];
-    OFFSET_T magicOsizeW = simtParams[MAGIC_OSIZE_W_IDX];
-    OFFSET_T shiftOsizeW = simtParams[MAGIC_OSIZE_W_IDX + 1];
+    uint64_t magicOsizeD = simtParams[MAGIC_OSIZE_D_IDX];
+    uint64_t shiftOsizeD = simtParams[MAGIC_OSIZE_D_IDX + 1];
+    uint64_t magicOsizeH = simtParams[MAGIC_OSIZE_H_IDX];
+    uint64_t shiftOsizeH = simtParams[MAGIC_OSIZE_H_IDX + 1];
+    uint64_t magicOsizeW = simtParams[MAGIC_OSIZE_W_IDX];
+    uint64_t shiftOsizeW = simtParams[MAGIC_OSIZE_W_IDX + 1];
 
     using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
 
@@ -187,33 +185,33 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
 
 template <typename VALUE_T, typename OFFSET_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGradNdhwc(
-    __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const OFFSET_T nDims, const OFFSET_T cDims,
+    __ubuf__ uint64_t* simtParams, const __gm__ VALUE_T* gradY, const OFFSET_T nDims, const OFFSET_T cDims,
     const OFFSET_T inD, const OFFSET_T inH, const OFFSET_T inW,
     const OFFSET_T outD, const OFFSET_T outH, const OFFSET_T outW,
     __gm__ VALUE_T* gradX)
 {
-    OFFSET_T magicC = simtParams[MAGIC_C_IDX];
-    OFFSET_T shiftC = simtParams[MAGIC_C_IDX + 1];
-    OFFSET_T magicInD = simtParams[MAGIC_IN_D_IDX];
-    OFFSET_T shiftInD = simtParams[MAGIC_IN_D_IDX + 1];
-    OFFSET_T magicInH = simtParams[MAGIC_IN_H_IDX];
-    OFFSET_T shiftInH = simtParams[MAGIC_IN_H_IDX + 1];
-    OFFSET_T magicInW = simtParams[MAGIC_IN_W_IDX];
-    OFFSET_T shiftInW = simtParams[MAGIC_IN_W_IDX + 1];
+    uint64_t magicC = simtParams[MAGIC_C_IDX];
+    uint64_t shiftC = simtParams[MAGIC_C_IDX + 1];
+    uint64_t magicInD = simtParams[MAGIC_IN_D_IDX];
+    uint64_t shiftInD = simtParams[MAGIC_IN_D_IDX + 1];
+    uint64_t magicInH = simtParams[MAGIC_IN_H_IDX];
+    uint64_t shiftInH = simtParams[MAGIC_IN_H_IDX + 1];
+    uint64_t magicInW = simtParams[MAGIC_IN_W_IDX];
+    uint64_t shiftInW = simtParams[MAGIC_IN_W_IDX + 1];
 
-    OFFSET_T magicIsizeD = simtParams[MAGIC_ISIZE_D_IDX];
-    OFFSET_T shiftIsizeD = simtParams[MAGIC_ISIZE_D_IDX + 1];
-    OFFSET_T magicIsizeH = simtParams[MAGIC_ISIZE_H_IDX];
-    OFFSET_T shiftIsizeH = simtParams[MAGIC_ISIZE_H_IDX + 1];
-    OFFSET_T magicIsizeW = simtParams[MAGIC_ISIZE_W_IDX];
-    OFFSET_T shiftIsizeW = simtParams[MAGIC_ISIZE_W_IDX + 1];
+    uint64_t magicIsizeD = simtParams[MAGIC_ISIZE_D_IDX];
+    uint64_t shiftIsizeD = simtParams[MAGIC_ISIZE_D_IDX + 1];
+    uint64_t magicIsizeH = simtParams[MAGIC_ISIZE_H_IDX];
+    uint64_t shiftIsizeH = simtParams[MAGIC_ISIZE_H_IDX + 1];
+    uint64_t magicIsizeW = simtParams[MAGIC_ISIZE_W_IDX];
+    uint64_t shiftIsizeW = simtParams[MAGIC_ISIZE_W_IDX + 1];
 
-    OFFSET_T magicOsizeD = simtParams[MAGIC_OSIZE_D_IDX];
-    OFFSET_T shiftOsizeD = simtParams[MAGIC_OSIZE_D_IDX + 1];
-    OFFSET_T magicOsizeH = simtParams[MAGIC_OSIZE_H_IDX];
-    OFFSET_T shiftOsizeH = simtParams[MAGIC_OSIZE_H_IDX + 1];
-    OFFSET_T magicOsizeW = simtParams[MAGIC_OSIZE_W_IDX];
-    OFFSET_T shiftOsizeW = simtParams[MAGIC_OSIZE_W_IDX + 1];
+    uint64_t magicOsizeD = simtParams[MAGIC_OSIZE_D_IDX];
+    uint64_t shiftOsizeD = simtParams[MAGIC_OSIZE_D_IDX + 1];
+    uint64_t magicOsizeH = simtParams[MAGIC_OSIZE_H_IDX];
+    uint64_t shiftOsizeH = simtParams[MAGIC_OSIZE_H_IDX + 1];
+    uint64_t magicOsizeW = simtParams[MAGIC_OSIZE_W_IDX];
+    uint64_t shiftOsizeW = simtParams[MAGIC_OSIZE_W_IDX + 1];
 
     using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
     DIV_T count = nDims * inD * inH * inW * cDims;
@@ -268,81 +266,80 @@ __aicore__ inline void AdaptiveAvgPool3dGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST
     x_.SetGlobalBuffer((__gm__ VALUE_T *)(x));
     xGrad_.SetGlobalBuffer((__gm__ VALUE_T *)(xGrad));
     pipe_->InitBuffer(simtTilingDataBuf_, TILING_DATA_NUM * sizeof(int64_t));
-    pipe_->InitBuffer(paramBuf_, SIMT_PARAMS_NUM * sizeof(OFFSET_T));
+    pipe_->InitBuffer(paramBuf_, SIMT_PARAMS_NUM * sizeof(uint64_t));
 }
 
 template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST>
 __aicore__ inline void AdaptiveAvgPool3dGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST>::Process()
 {
     LocalTensor<int64_t> simtTilingData = simtTilingDataBuf_.Get<int64_t>();
-    LocalTensor<OFFSET_T> simtParam = paramBuf_.Get<OFFSET_T>();
+    LocalTensor<uint64_t> simtParam = paramBuf_.Get<uint64_t>();
     const int64_t *tilingPtr = reinterpret_cast<const int64_t *>(tilingData_);
     for (uint32_t i = 0; i < TILING_DATA_NUM; ++i) {
         simtTilingData.SetValue(i, tilingPtr[i]);
     }
 
-    using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
-    DIV_T magicC = 0, shiftC = 0;
-    DIV_T magicInD = 0, shiftInD = 0;
-    DIV_T magicInH = 0, shiftInH = 0;
-    DIV_T magicInW = 0, shiftInW = 0;
+    uint64_t magicC = 0, shiftC = 0;
+    uint64_t magicInD = 0, shiftInD = 0;
+    uint64_t magicInH = 0, shiftInH = 0;
+    uint64_t magicInW = 0, shiftInW = 0;
 
-    DIV_T magicIsizeD = 0, shiftIsizeD = 0;
-    DIV_T magicIsizeH = 0, shiftIsizeH = 0;
-    DIV_T magicIsizeW = 0, shiftIsizeW = 0;
+    uint64_t magicIsizeD = 0, shiftIsizeD = 0;
+    uint64_t magicIsizeH = 0, shiftIsizeH = 0;
+    uint64_t magicIsizeW = 0, shiftIsizeW = 0;
 
-    DIV_T magicOsizeD = 0, shiftOsizeD = 0;
-    DIV_T magicOsizeH = 0, shiftOsizeH = 0;
-    DIV_T magicOsizeW = 0, shiftOsizeW = 0;
+    uint64_t magicOsizeD = 0, shiftOsizeD = 0;
+    uint64_t magicOsizeH = 0, shiftOsizeH = 0;
+    uint64_t magicOsizeW = 0, shiftOsizeW = 0;
 
-    GetUintDivMagicAndShift<DIV_T>(magicC, shiftC, simtTilingData(1));
-    GetUintDivMagicAndShift<DIV_T>(magicInD, shiftInD, simtTilingData(2));
-    GetUintDivMagicAndShift<DIV_T>(magicInH, shiftInH, simtTilingData(3));
-    GetUintDivMagicAndShift<DIV_T>(magicInW, shiftInW, simtTilingData(4));
-    GetUintDivMagicAndShift<DIV_T>(magicIsizeD, shiftIsizeD, simtTilingData(2));
-    GetUintDivMagicAndShift<DIV_T>(magicIsizeH, shiftIsizeH, simtTilingData(3));
-    GetUintDivMagicAndShift<DIV_T>(magicIsizeW, shiftIsizeW, simtTilingData(4));
+    GetUintDivMagicAndShift<uint64_t>(magicC, shiftC, simtTilingData(1));
+    GetUintDivMagicAndShift<uint64_t>(magicInD, shiftInD, simtTilingData(2));
+    GetUintDivMagicAndShift<uint64_t>(magicInH, shiftInH, simtTilingData(3));
+    GetUintDivMagicAndShift<uint64_t>(magicInW, shiftInW, simtTilingData(4));
+    GetUintDivMagicAndShift<uint64_t>(magicIsizeD, shiftIsizeD, simtTilingData(2));
+    GetUintDivMagicAndShift<uint64_t>(magicIsizeH, shiftIsizeH, simtTilingData(3));
+    GetUintDivMagicAndShift<uint64_t>(magicIsizeW, shiftIsizeW, simtTilingData(4));
 
-    GetUintDivMagicAndShift<DIV_T>(magicOsizeD, shiftOsizeD, simtTilingData(5));
-    GetUintDivMagicAndShift<DIV_T>(magicOsizeH, shiftOsizeH, simtTilingData(6));
-    GetUintDivMagicAndShift<DIV_T>(magicOsizeW, shiftOsizeW, simtTilingData(7));
+    GetUintDivMagicAndShift<uint64_t>(magicOsizeD, shiftOsizeD, simtTilingData(5));
+    GetUintDivMagicAndShift<uint64_t>(magicOsizeH, shiftOsizeH, simtTilingData(6));
+    GetUintDivMagicAndShift<uint64_t>(magicOsizeW, shiftOsizeW, simtTilingData(7));
 
-    simtParam.SetValue(MAGIC_C_IDX, static_cast<OFFSET_T>(magicC));
-    simtParam.SetValue(MAGIC_C_IDX + 1, static_cast<OFFSET_T>(shiftC));
+    simtParam.SetValue(MAGIC_C_IDX, magicC);
+    simtParam.SetValue(MAGIC_C_IDX + 1, shiftC);
 
-    simtParam.SetValue(MAGIC_IN_D_IDX, static_cast<OFFSET_T>(magicInD));
-    simtParam.SetValue(MAGIC_IN_D_IDX + 1, static_cast<OFFSET_T>(shiftInD));
-    simtParam.SetValue(MAGIC_IN_H_IDX, static_cast<OFFSET_T>(magicInH));
-    simtParam.SetValue(MAGIC_IN_H_IDX + 1, static_cast<OFFSET_T>(shiftInH));
-    simtParam.SetValue(MAGIC_IN_W_IDX, static_cast<OFFSET_T>(magicInW));
-    simtParam.SetValue(MAGIC_IN_W_IDX + 1, static_cast<OFFSET_T>(shiftInW));
+    simtParam.SetValue(MAGIC_IN_D_IDX, magicInD);
+    simtParam.SetValue(MAGIC_IN_D_IDX + 1, shiftInD);
+    simtParam.SetValue(MAGIC_IN_H_IDX, magicInH);
+    simtParam.SetValue(MAGIC_IN_H_IDX + 1, shiftInH);
+    simtParam.SetValue(MAGIC_IN_W_IDX, magicInW);
+    simtParam.SetValue(MAGIC_IN_W_IDX + 1, shiftInW);
 
-    simtParam.SetValue(MAGIC_ISIZE_D_IDX, static_cast<OFFSET_T>(magicIsizeD));
-    simtParam.SetValue(MAGIC_ISIZE_D_IDX + 1, static_cast<OFFSET_T>(shiftIsizeD));
-    simtParam.SetValue(MAGIC_ISIZE_H_IDX, static_cast<OFFSET_T>(magicIsizeH));
-    simtParam.SetValue(MAGIC_ISIZE_H_IDX + 1, static_cast<OFFSET_T>(shiftIsizeH));
-    simtParam.SetValue(MAGIC_ISIZE_W_IDX, static_cast<OFFSET_T>(magicIsizeW));
-    simtParam.SetValue(MAGIC_ISIZE_W_IDX + 1, static_cast<OFFSET_T>(shiftIsizeW));
+    simtParam.SetValue(MAGIC_ISIZE_D_IDX, magicIsizeD);
+    simtParam.SetValue(MAGIC_ISIZE_D_IDX + 1, shiftIsizeD);
+    simtParam.SetValue(MAGIC_ISIZE_H_IDX, magicIsizeH);
+    simtParam.SetValue(MAGIC_ISIZE_H_IDX + 1, shiftIsizeH);
+    simtParam.SetValue(MAGIC_ISIZE_W_IDX, magicIsizeW);
+    simtParam.SetValue(MAGIC_ISIZE_W_IDX + 1, shiftIsizeW);
 
 
-    simtParam.SetValue(MAGIC_OSIZE_D_IDX, static_cast<OFFSET_T>(magicOsizeD));
-    simtParam.SetValue(MAGIC_OSIZE_D_IDX + 1, static_cast<OFFSET_T>(shiftOsizeD));
-    simtParam.SetValue(MAGIC_OSIZE_H_IDX, static_cast<OFFSET_T>(magicOsizeH));
-    simtParam.SetValue(MAGIC_OSIZE_H_IDX + 1, static_cast<OFFSET_T>(shiftOsizeH));
-    simtParam.SetValue(MAGIC_OSIZE_W_IDX, static_cast<OFFSET_T>(magicOsizeW));
-    simtParam.SetValue(MAGIC_OSIZE_W_IDX + 1, static_cast<OFFSET_T>(shiftOsizeW));
+    simtParam.SetValue(MAGIC_OSIZE_D_IDX, magicOsizeD);
+    simtParam.SetValue(MAGIC_OSIZE_D_IDX + 1, shiftOsizeD);
+    simtParam.SetValue(MAGIC_OSIZE_H_IDX, magicOsizeH);
+    simtParam.SetValue(MAGIC_OSIZE_H_IDX + 1, shiftOsizeH);
+    simtParam.SetValue(MAGIC_OSIZE_W_IDX, magicOsizeW);
+    simtParam.SetValue(MAGIC_OSIZE_W_IDX + 1, shiftOsizeW);
     DataSyncBarrier<MemDsbT::UB>();
     auto gradData = (__gm__ VALUE_T *)yGrad_.GetPhyAddr();
     auto outputData = (__gm__ VALUE_T *)xGrad_.GetPhyAddr();
 
     if constexpr (CHANNEL_LAST == 1) {
         Simt::VF_CALL<AdaptiveAvgPool3dGradNdhwc<VALUE_T, OFFSET_T>>(
-            Simt::Dim3(THREAD_DIM), (__ubuf__ OFFSET_T *)simtParam.GetPhyAddr(), gradData, simtTilingData(0),
+            Simt::Dim3(THREAD_DIM), (__ubuf__ uint64_t *)simtParam.GetPhyAddr(), gradData, simtTilingData(0),
             simtTilingData(1), simtTilingData(2), simtTilingData(3), simtTilingData(4), simtTilingData(5),
             simtTilingData(6), simtTilingData(7), outputData);
     } else {
         Simt::VF_CALL<AdaptiveAvgPool3dGradNcdhw<VALUE_T, OFFSET_T>>(
-            Simt::Dim3(THREAD_DIM), (__ubuf__ OFFSET_T *)simtParam.GetPhyAddr(), gradData, simtTilingData(0),
+            Simt::Dim3(THREAD_DIM), (__ubuf__ uint64_t *)simtParam.GetPhyAddr(), gradData, simtTilingData(0),
             simtTilingData(1), simtTilingData(2), simtTilingData(3), simtTilingData(4), simtTilingData(5),
             simtTilingData(6), simtTilingData(7), outputData);
     }
