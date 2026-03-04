@@ -46,6 +46,8 @@ static ge::graphStatus SoftmaxV3TilingFunc(gert::TilingContext* context)
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     currentWorkspace[0] = 0;
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(TPL_SCH_MODE_0);
+    context->SetTilingKey = tilingKey;
 
     return ge::GRAPH_SUCCESS;
 }
