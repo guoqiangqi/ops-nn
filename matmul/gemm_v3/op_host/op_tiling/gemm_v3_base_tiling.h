@@ -16,7 +16,7 @@
 #ifndef GEMM_V3_BASE_TILING_H
 #define GEMM_V3_BASE_TILING_H
 #include "../../../transpose_batch_mat_mul/op_host/op_tiling/pp_matmul_default.h"
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 
 namespace optiling {
 namespace gemm_v3 {
