@@ -2193,19 +2193,30 @@ aclnnStatus NpuArchMatMulRuleBase::GetUpperDtype(
     op::DataType typeB = matB->GetDataType();
     OP_LOGD("The input dtype is %s and %s", op::ToString(typeA).GetString(), op::ToString(typeB).GetString());
     OP_LOGD("The cubeMathType is %d", static_cast<int32_t>(cubeMathType));
+    std::cout<<"000000000000"<<std::endl;
     int inputCase = GetInputCase(typeA, typeB);
-
+    std::cout<<"111111111111111"<<std::endl;
+    std::cout<<"inputCase" << inputCase << std::endl;
     PromoteResult result = GetUpperDtypeByLookUpTable(inputCase, cubeMathType);
+    std::cout<<"22222222222"<<std::endl;
+    std::cout<<"result.isError" << (result.isError ? "true" : "false") <<std::endl;
     // process result
     if (result.isError) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s", result.logMessage);
         return ACLNN_ERR_PARAM_INVALID;
     }
+    std::cout<<"333333333"<<std::endl;
+    std::cout<<"result.logMessage" << result.logMessage <<std::endl;
+    std::cout<<"(result.logMessage != nullptr)" << result.logMessage != nullptr <<std::endl;
+    std::cout<<" strlen(result.logMessage) > 0" <<  strlen(result.logMessage) > 0 <<std::endl;
     if (result.logMessage != nullptr && strlen(result.logMessage) > 0) {
         OP_LOGW("%s", result.logMessage);
     }
     // 返回推导类型
+    std::cout<<"444444444444"<<std::endl;
+    std::cout<<"result.type" << op::ToString(result.type).GetString() <<std::endl;
     upperDtype = result.type;
+    std::cout<<"555555555555"<<std::endl;
     return ACLNN_SUCCESS;
 }
 
