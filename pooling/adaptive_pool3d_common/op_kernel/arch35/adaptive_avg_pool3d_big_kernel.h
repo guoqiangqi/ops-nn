@@ -89,80 +89,18 @@ __aicore__ inline void PadZeroToLocalMem(const __local_mem__ void* dstAddr, uint
     MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
 }
 
-template <typename T, typename UINDEX>
-__aicore__ inline void CalcMaxAndIndex(MicroAPI::RegTensor<U>& dstMax, MicroAPI::RegTensor<UINDEX>& dstIndex,
-    MicroAPI::RegTensor<U>& srcMax, MicroAPI::RegTensor<UINDEX>& srcIndex, UINDEX idxDefaultValue)
-{
-    // select first max value or last nan from one reg
-    MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
-    MicroAPI::MaskReg maskRegNotNan;
-    MicroAPI::MaskReg maskRegNan;
-    MicroAPI::RegTensor<U> vRegMaxNotNan;
-    MicroAPI::RegTensor<U> vRegMaxNotNanAll;
-    MicroAPI::RegTensor<UINDEX> uIndexReg;
-    // calc last nan index
-    MicroAPI::Duplicate(uIndexReg, idxDefaultValue);
-    MicroAPI::Compare<U, CMPMODE::NE>(maskRegNan, srcMax, srcMax, maskAll); // nan mask
-    MicroAPI::Select(uIndexReg, srcIndex, uIndexReg, maskRegNan);
-    MicroAPI::ReduceMax(uIndexReg, uIndexReg, maskAll);
-
-    // calc not nan max value and index
-    MicroAPI::Compare<U, CMPMODE::EQ>(maskRegNotNan, srcMax, srcMax, maskAll);
-    MicroAPI::ReduceMax(vRegMaxNotNan, srcMax, maskRegNotNan); 
-    MicroAPI::Duplicate(vRegMaxNotNanAll, vRegMaxNotNan, maskAll);
-    MicroAPI::Compare<U, CMPMODE::EQ>(maskRegNotNan, srcMax, vRegMaxNotNanAll, maskAll);
-    MicroAPI::ReduceMin(dstIndex, srcIndex, maskRegNotNan);
-
-    // compare nanIndex and -1 to get mask, select index
-    MicroAPI::CompareScalar<UINDEX, CMPMODE::NE>(maskRegNan, uIndexReg, idxDefaultValue, maskAll);
-    MicroAPI::Select(dstIndex, uIndexReg, dstIndex, maskRegNan);
-    MicroAPI::ReduceMax(dstMax, srcMax, maskAll);
-
-    // all value in the kernel is -inf
-    MicroAPI::CompareScalar<UINDEX, CMPMODE::EQ>(maskRegNotNan, dstIndex, idxDefaultValue, maskAll);
-    MicroAPI::Duplicate(uIndexReg, static_cast<UINDEX>(0));
-    MicroAPI::Select(dstIndex, uIndexReg, dstIndex, maskRegNotNan);
-}
-
-template <typename TINDEX>
-__aicore__ inline void CalcDivAndMod(MicroAPI::RegTensor<TINDEX>& totalReg, MicroAPI::RegTensor<TINDEX>& divisorReg,
-    MicroAPI::RegTensor<TINDEX>& divReg, MicroAPI::RegTensor<TINDEX>& modReg)
-{
-    MicroAPI::MaskReg maskOne = MicroAPI::CreateMask<TINDEX, MicroAPI::MaskPattern::VL1>();
-    MicroAPI::RegTensor<TINDEX> tmpReg;
-
-    MicroAPI::Div(divReg, totalReg, divisorReg, maskOne);
-    MicroAPI::Mul(tmpReg, divReg, divisorReg, maskOne);
-    MicroAPI::Sub(modReg, totalReg, tmpReg, maskOne);
-}
-
-template <typename T1, typename T2, typename TINDEX>
-__aicore__ inline void UpdateMaxAndIndex(MicroAPI::RegTensor<T2>& res, MicroAPI::RegTensor<TINDEX>& realResIndex,
-    const __local_mem__ T1* dstLocalAddr, const __local_mem__ TINDEX* indexLocalAddr, int32_t offset, int32_t isPadValue)
+template <typename T, typename U>
+__aicore__ inline void UpdateAvg(MicroAPI::RegTensor<U>& res, const __local_mem__ T* dstLocalAddr, int32_t offset)
 {
     // get data from local mem
-    MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<T2, MicroAPI::MaskPattern::ALL>();
-    MicroAPI::MaskReg notNanMaskReg;
-    MicroAPI::MaskReg nanMaskReg;
-    MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<T2, MicroAPI::MaskPattern::VL1>();
-    MicroAPI::MaskReg maskOne = MicroAPI::CreateMask<TINDEX, MicroAPI::MaskPattern::VL1>();
-    MicroAPI::RegTensor<T2> lastRes;
-    MicroAPI::RegTensor<TINDEX> lastResIndex;
+    MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::VL1>();
+    MicroAPI::RegTensor<U> lastRes;
 
     // get last res from local mem
-    LoadOneValue<T1, T2>(dstLocalAddr, lastRes, pregOne, offset);
-    LoadOneValue<TINDEX, TINDEX>(indexLocalAddr, lastResIndex, maskOne, offset);
+    LoadOneValue<T, U>(dstLocalAddr, lastRes, pregOne, offset);
 
-    // calc last max value and mask
-    MicroAPI::Compare<T2, CMPMODE::NE>(nanMaskReg, res, res, maskAll);
-    MicroAPI::Compare<T2, CMPMODE::GT>(notNanMaskReg, res, lastRes, maskAll);
-    MicroAPI::MaskXor(notNanMaskReg, notNanMaskReg, nanMaskReg, maskAll);
-    MicroAPI::Select(res, res, lastRes, notNanMaskReg);
-
-    // calc last index
-    MicroAPI::CompareScalar<TINDEX, CMPMODE::EQ>(nanMaskReg, lastResIndex, isPadValue, maskAll);
-    MicroAPI::Select(lastResIndex, realResIndex, lastResIndex, nanMaskReg);
-    MicroAPI::Select(realResIndex, realResIndex, lastResIndex, notNanMaskReg); 
+    //calc sum
+    MicroAPI::Add(res, res, lastRes, pregOne);
     MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_LOAD, MicroAPI::MemType::VEC_STORE>();
 }
 
@@ -183,11 +121,9 @@ private:
     __aicore__ inline void ComputeSplitD(int64_t curIdx);
     __aicore__ inline void ComputeSplitH(int64_t curIdx);
     __aicore__ inline void ComputeSplitW(int64_t curIdx);
-    // todo
     template <int32_t SPLIT_MODE, typename U>
     __aicore__ inline void ComputeSum(LocalTensor<T> xLocal, int64_t localCurIdx, int64_t dataCount,
                                       int64_t curOffset);
-    __aicore__ inline void CopyOutIndices(int64_t copyCount, int64_t offset);
 };
 
 template <typename T>
@@ -203,11 +139,11 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::InitOutputBuffer()
     uint32_t maxVfCount = platform::GetVRegSize() / sizeof(T);
     uint16_t repeatMaxTimes = ops::CeilDiv(static_cast<uint32_t>(maxOutCount), maxVfCount);
 
-    T zero = T(0);
+    T zeroValue = T(0);
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<T> avgReg;
-        MicroAPI::Duplicate(avgReg, zero);
+        MicroAPI::Duplicate(avgReg, zeroValue);
         for (uint16_t i = 0; i < repeatMaxTimes; i++) {
             MicroAPI::MaskReg maxMask = MicroAPI::UpdateMask<T>(maxOutCount);
             MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<T>(i, maxVfCount);
@@ -226,7 +162,7 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSum(
     __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
     __local_mem__ T* dstLocalAddr = (__local_mem__ T*)outputLocal.GetPhyAddr();
     
-    U minValue = U(0);
+    U zeroValue = U(0);
     uint32_t repeatCount = platform::GetVRegSize() / sizeof(U); //一个vf需要的次数
     uint16_t repeatTimes = ops::CeilDiv(static_cast<uint32_t>(dataCount), repeatCount); //上取整，获取repeatCount的整数倍
     uint32_t totalNum = repeatTimes * repeatCount;
@@ -234,14 +170,14 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSum(
 
     __VEC_SCOPE__
     {
-        PadZeroToLocalMem<T>(xLocalAddr, fillNum, dataCount, minValue); //填充0
+        PadZeroToLocalMem<T>(xLocalAddr, fillNum, dataCount, zeroValue); //填充0
         MicroAPI::RegTensor<U> vd0;
         MicroAPI::RegTensor<U> vd1;
         MicroAPI::RegTensor<U> res;
+        MicroAPI::RegTensor<U> disiv;
         MicroAPI::MaskReg sumMask = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::VL1>();
-        MicroAPI::MaskReg maskRegAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::Duplicate(res, minValue);
-        // copyin xLocal to reg, calc max reg and index
+        MicroAPI::Duplicate(res, zeroValue);
+        MicroAPI::Duplicate(disiv, static_cast<U>(dataCount));
         for (uint16_t i = 0; i < repeatTimes; i++) {
             MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(totalNum); //一次处理数量
             MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(i, repeatCount); //搬运偏移
@@ -249,9 +185,11 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSum(
             MicroAPI::ReduceSum(vd1, vd0, p0);
             MicroAPI::Add(res, res, vd1, sumMask);
         }
-        
-        StoreOneValue<T, U>(dstLocalAddr, res, maskRegMax, localCurIdx);
-        
+        MicroAPI::Div(res, res, disiv, sumMask);
+        if constexpr (SPLIT_MODE != NO_SPLIT) {
+            UpdateAvg<T, U>(res, dstLocalAddr, localCurIdx);
+        }
+        StoreOneValue<T, U>(dstLocalAddr, res, sumMask, localCurIdx);
     }
 }
 
@@ -378,7 +316,6 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::Process()
         curLocalIdx++;
         if (curLocalIdx == BATCH_COPYOUT_COUNT) {
             AdaptivePool3dBigKernel<T>::CopyOut(curLocalIdx, outputOffset);
-            CopyOutIndices(curLocalIdx, outputOffset);
             InitOutputBuffer();
             outputOffset = outIdx + 1;
             curLocalIdx = 0;
@@ -386,7 +323,6 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::Process()
     }
     if (curLocalIdx != 0) {
         AdaptivePool3dBigKernel<T>::CopyOut(curLocalIdx, outputOffset);
-        CopyOutIndices(curLocalIdx, outputOffset);
     }
 }
 } // namespace AdaptivePool3d
