@@ -25,15 +25,16 @@
 #include "opdev/platform.h"
 #include "opdev/framework_op.h"
 #include "pooling/pool_3d_common/op_api/pool_3d_util.h"
+#include "adaptive_max_pool_common.h"
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-static const std::initializer_list<DataType> NULL_DTYPE_SUPPORT_LIST = {};
-static const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST = {
-    DataType::DT_BF16, DataType::DT_FLOAT16, DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT32};
+// static const std::initializer_list<DataType> NULL_DTYPE_SUPPORT_LIST = {};
+// static const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST = {
+//     DataType::DT_BF16, DataType::DT_FLOAT16, DataType::DT_FLOAT};
+// static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT32};
 
 static const size_t CDHW_DIMS = 4;
 static const size_t NCDHW_DIMS = 5;
@@ -48,7 +49,7 @@ const int D_DIM = -3;
 // static const int64_t PADDING_DIM_NUM = SPATIAL_DIM_NUM;
 // static const int64_t DILATION_DIM_NUM = SPATIAL_DIM_NUM;
 
-// const int64_t MAX_INT32 = 2147483647;
+const int64_t MAX_INT32 = 2147483647;
 
 // static bool CheckNotNullPtr(
 //     const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, aclTensor* gradInput)
@@ -177,8 +178,8 @@ static bool CheckFormat(
 
 static bool CheckSelfShapeSupport(const aclTensor* self)
 {   
-    const auto& selfDimNum = selfShape.GetDimNum();
     const auto& selfShape = self->GetViewShape();
+    const auto& selfDimNum = selfShape.GetDimNum();
     const auto& selfDimD = selfShape.GetDim(selfDimNum + D_DIM);
     const auto& selfDimW = selfShape.GetDim(selfDimNum + W_DIM);
     const auto& selfDimH = selfShape.GetDim(selfDimNum + H_DIM);
@@ -205,19 +206,19 @@ static bool CheckSelfShapeSupport(const aclTensor* self)
 //     return ACLNN_SUCCESS;
 // }
 
-static inline const aclTensor* View4Das5D(const aclTensor* input, aclOpExecutor* executor)
-{
-    // CDHW -> unsqueeze -> reformat -> NCDHW
-    // unsqueeze input into 5D
-    const int64_t dim = 0; // Unsqueeze at dimension 0
-    auto unsqueezedInput = l0op::UnsqueezeNd(input, dim, executor);
-    CHECK_RET(unsqueezedInput != nullptr, nullptr);
-    // reformat to NCDHW
-    auto reformatInput = l0op::ReFormat(unsqueezedInput, op::Format::FORMAT_NCDHW);
-    CHECK_RET(reformatInput != nullptr, nullptr);
+// static inline const aclTensor* View4Das5D(const aclTensor* input, aclOpExecutor* executor)
+// {
+//     // CDHW -> unsqueeze -> reformat -> NCDHW
+//     // unsqueeze input into 5D
+//     const int64_t dim = 0; // Unsqueeze at dimension 0
+//     auto unsqueezedInput = l0op::UnsqueezeNd(input, dim, executor);
+//     CHECK_RET(unsqueezedInput != nullptr, nullptr);
+//     // reformat to NCDHW
+//     auto reformatInput = l0op::ReFormat(unsqueezedInput, op::Format::FORMAT_NCDHW);
+//     CHECK_RET(reformatInput != nullptr, nullptr);
 
-    return reformatInput;
-}
+//     return reformatInput;
+// }
 
 // static inline const aclTensor* View5Das4D(const aclTensor* input, const op::Format& format, aclOpExecutor* executor)
 // {
@@ -304,6 +305,8 @@ aclnnStatus aclnnAdaptiveMaxPool3dBackwardGetWorkspaceSize(
     // Сhecking parameters
     auto ret = CheckParams(gradOutput, self, indices, gradInput);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    CHECK_RET(CheckSelfShapeSupport(self), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckFormat(gradOutput, self, indices, gradInput), ACLNN_ERR_PARAM_INVALID);
 
     // Check whether the tensor is empty (the operator does not support empty tensors)
     if (gradOutput->IsEmpty() || self->IsEmpty() || indices->IsEmpty()) {

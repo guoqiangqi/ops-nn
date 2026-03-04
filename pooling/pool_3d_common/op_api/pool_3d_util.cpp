@@ -8,13 +8,23 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "level0/unsqueeze.h"
+#include "level0/squeeze.h"
+#include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/common/op_error_check.h"
+#include "aclnn_kernels/transdata.h"
+#include "opdev/op_log.h"
+#include "opdev/op_dfx.h"
+#include "opdev/common_types.h"
+#include "opdev/data_type_utils.h"
+#include "opdev/format_utils.h"
+#include "opdev/make_op_executor.h"
+#include "opdev/platform.h"
 #include "pool_3d_util.h"
 
-using namespace Ops::NN;
-using namespace op;
-
-namespace Ops {
-namespace NN {
+#ifdef __cplusplus
+extern "C" {
+#endif
 const aclTensor* View3Das5D(const aclTensor* input, aclOpExecutor* executor)
 {
     // CHW -> unsqueeze -> reformat -> NCDHW
@@ -89,5 +99,6 @@ const aclTensor* View3Das4D(const aclTensor* input, aclOpExecutor* executor)
     return reformatInput;
 }
 
-}  // namespace Ops
-}  // namespace NN
+#ifdef __cplusplus
+}
+#endif

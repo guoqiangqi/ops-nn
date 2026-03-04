@@ -11,21 +11,14 @@
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
 #include "opdev/platform.h"
+#include "opdev/data_type_utils.h"
+#include "opdev/format_utils.h"
+#include "opdev/make_op_executor.h"
+#include "opdev/framework_op.h"
 
-using namespace Ops::NN;
-using namespace op;
-
-namespace Ops {
-namespace NN {
-
-const int64_t SPATIAL_DIM_NUM = 3;
-const int64_t KERNEL_SIZE_DIM_NUM = SPATIAL_DIM_NUM;
-const int64_t STRIDE_DIM_NUM = SPATIAL_DIM_NUM;
-const int64_t PADDING_DIM_NUM = SPATIAL_DIM_NUM;
-const int64_t DILATION_DIM_NUM = SPATIAL_DIM_NUM;
-
-const int64_t MAX_INT32 = 2147483647;
-
+#ifdef __cplusplus
+extern "C" {
+#endif
 bool CheckNotNullPtr(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, aclTensor* gradInput);
 const std::initializer_list<op::DataType> GetDtypeSupportListBySocVersion();
 bool CheckShapeSame(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, const aclTensor* gradInput);
@@ -34,5 +27,6 @@ aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* self, cons
 static const aclTensor* selectLevelZeroOperation(
     const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, aclTensor* /* gradInput */,
     aclOpExecutor* executor);
-}  // namespace Ops
-}  // namespace NN
+#ifdef __cplusplus
+}
+#endif

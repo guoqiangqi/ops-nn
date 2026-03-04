@@ -32,11 +32,11 @@ using namespace op;
 extern "C" {
 #endif
 
-static const std::initializer_list<DataType> NULL_DTYPE_SUPPORT_LIST = {};
-static const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST = {
-    DataType::DT_BF16, DataType::DT_FLOAT16, DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_INT32, op::DataType::DT_INT64};
+// static const std::initializer_list<DataType> NULL_DTYPE_SUPPORT_LIST = {};
+// static const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST = {
+//     DataType::DT_BF16, DataType::DT_FLOAT16, DataType::DT_FLOAT};
+// static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST = {
+//     op::DataType::DT_INT32, op::DataType::DT_INT64};
 
 static const size_t NCL_DIMS = 3;
 static const size_t CDHW_DIMS = 4;
@@ -46,11 +46,11 @@ const int W_DIM = -1;
 const int H_DIM = -2;
 const int D_DIM = -3;
 static const int64_t hDimIndexFromLast = 2;
-static const int64_t SPATIAL_DIM_NUM = 3;
-static const int64_t KERNEL_SIZE_DIM_NUM = SPATIAL_DIM_NUM;
-static const int64_t STRIDE_DIM_NUM = SPATIAL_DIM_NUM;
-static const int64_t PADDING_DIM_NUM = SPATIAL_DIM_NUM;
-static const int64_t DILATION_DIM_NUM = SPATIAL_DIM_NUM;
+// static const int64_t SPATIAL_DIM_NUM = 3;
+// static const int64_t KERNEL_SIZE_DIM_NUM = SPATIAL_DIM_NUM;
+// static const int64_t STRIDE_DIM_NUM = SPATIAL_DIM_NUM;
+// static const int64_t PADDING_DIM_NUM = SPATIAL_DIM_NUM;
+// static const int64_t DILATION_DIM_NUM = SPATIAL_DIM_NUM;
 
 const int64_t MAX_INT32 = 2147483647;
 
@@ -239,31 +239,31 @@ static const aclTensor* View4Das3D(const aclTensor* input, aclOpExecutor* execut
     return reformatInput;
 }
 
-static inline const aclTensor* View4Das5D(const aclTensor* input, aclOpExecutor* executor)
-{
-    // NCWH -> unsqueeze -> reformat -> NCDHW
-    // unsqueeze input into 5D
-    auto unsqueezedInput = l0op::UnsqueezeNd(input, hDimIndexFromLast, executor);
-    CHECK_RET(unsqueezedInput != nullptr, nullptr);
-    // reformat to NCDHW
-    auto reformatInput = l0op::ReFormat(unsqueezedInput, op::Format::FORMAT_NCDHW);
-    CHECK_RET(reformatInput != nullptr, nullptr);
+// static inline const aclTensor* View4Das5D(const aclTensor* input, aclOpExecutor* executor)
+// {
+//     // NCWH -> unsqueeze -> reformat -> NCDHW
+//     // unsqueeze input into 5D
+//     auto unsqueezedInput = l0op::UnsqueezeNd(input, hDimIndexFromLast, executor);
+//     CHECK_RET(unsqueezedInput != nullptr, nullptr);
+//     // reformat to NCDHW
+//     auto reformatInput = l0op::ReFormat(unsqueezedInput, op::Format::FORMAT_NCDHW);
+//     CHECK_RET(reformatInput != nullptr, nullptr);
 
-    return reformatInput;
-}
+//     return reformatInput;
+// }
 
-static inline const aclTensor* View5Das4D(const aclTensor* input, const op::Format& format, aclOpExecutor* executor)
-{
-    // NCDHW -> squeeze -> reformat -> NCHW
-    // squeeze out into 4D
-    auto squeezedInput = l0op::SqueezeNd(input, hDimIndexFromLast, executor);
-    CHECK_RET(squeezedInput != nullptr, nullptr);
-    // reformat to CDHW
-    auto reformatInput = l0op::ReFormat(squeezedInput, format);
-    CHECK_RET(reformatInput != nullptr, nullptr);
+// static inline const aclTensor* View5Das4D(const aclTensor* input, const op::Format& format, aclOpExecutor* executor)
+// {
+//     // NCDHW -> squeeze -> reformat -> NCHW
+//     // squeeze out into 4D
+//     auto squeezedInput = l0op::SqueezeNd(input, hDimIndexFromLast, executor);
+//     CHECK_RET(squeezedInput != nullptr, nullptr);
+//     // reformat to CDHW
+//     auto reformatInput = l0op::ReFormat(squeezedInput, format);
+//     CHECK_RET(reformatInput != nullptr, nullptr);
 
-    return reformatInput;
-}
+//     return reformatInput;
+// }
 
 // static const aclTensor* selectLevelZeroOperation(
 //     const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, [[maybe_unused]]aclTensor* gradInput,
@@ -335,7 +335,9 @@ aclnnStatus aclnnAdaptiveMaxPool2dBackwardGetWorkspaceSize(
 
     auto ret = CheckParams(gradOutput, self, indices, gradInput);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-
+    CHECK_RET(CheckFormat(gradOutput, self, indices, gradInput), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckSelfShapeSupport(self), ACLNN_ERR_PARAM_INVALID);
+    
     if (gradOutput->IsEmpty() || self->IsEmpty() || indices->IsEmpty()) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
