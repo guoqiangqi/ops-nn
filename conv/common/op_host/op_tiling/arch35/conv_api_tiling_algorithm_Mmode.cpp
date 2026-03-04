@@ -925,6 +925,7 @@ void ConvTilingAlgorithmMmode::CalFormulaicInnerBatch()
     }
     tilingIns_->innerBatch = static_cast<uint32_t>(min(min(innerBatchLimit1, innerBatchLimit2),
         min(innerBatchLimit3, innerBatchLimit4)));
+    // Distribute batchs as evenly as possible across each core.
     tilingIns_->innerBatch = min(tilingIns_->innerBatch,
         static_cast<uint32_t>(CeilDiv(static_cast<uint64_t>(tilingIns_->shapeInfo.singleBatch),
         CeilDiv(static_cast<uint64_t>(tilingIns_->shapeInfo.singleBatch), tilingIns_->innerBatch))));
