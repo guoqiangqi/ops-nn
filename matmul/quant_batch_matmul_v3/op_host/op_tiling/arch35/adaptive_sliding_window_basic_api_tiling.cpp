@@ -91,7 +91,7 @@ bool AdaptiveSlidingWindowBasicAPITiling::IsCapable()
     return (((inputParams_.isDoubleScale && !inputParams_.isPerChannel) || isCubePerTensor || isCubePerChannel ||
              inputParams_.isPerBlock) &&
             inputParams_.bFormat == ge::FORMAT_ND) ||
-           isMxfp8;
+           isMxfp8 || isMxfp4;
 }
 
 uint64_t AdaptiveSlidingWindowBasicAPITiling::GetBatchCoreCnt() const
