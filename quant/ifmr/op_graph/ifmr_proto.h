@@ -24,19 +24,19 @@ namespace ge {
 * @li cumsum: A Tensor of cumsum bin of data . \n
 
 * @par Attributes:
-* @li min_percentile: min init percentile.
-* @li max_percentile: max init percentile.
-* @li search_range: search range.
-* @li search_step: step size of searching.
-* @li with_offset: whether using offset .
-* @li quant_bits: bits of quant, an optional attr, default value is 8. \n
+* @li min_percentile: Min init percentile.
+* @li max_percentile: Max init percentile.
+* @li search_range: Search range.
+* @li search_step: Step size of searching.
+* @li with_offset: Whether using offset.
+* @li quant_bits: Bits of quant, an optional attr, default value is 8. \n
 
 * @par Outputs:
-* @li scale: optimal scale.
-* @li offset: optimal offset . \n
+* @li scale: Optimal scale.
+* @li offset: Optimal offset. \n
 
 * @par Third-party framework compatibility
-* Compatible with mindspore
+* Compatible with mindspore.
 */
 
 REG_OP(IFMR)
