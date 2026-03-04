@@ -272,7 +272,6 @@
     {"name":"ResizeNearestNeighborV2", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ResizeNearestNeighborV2Grad", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"DeformableOffsets", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
-    {"name":"DeformableOffsetsGrad", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ResizeLinear", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ResizeLinearGrad", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ResizeBicubicV2", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
