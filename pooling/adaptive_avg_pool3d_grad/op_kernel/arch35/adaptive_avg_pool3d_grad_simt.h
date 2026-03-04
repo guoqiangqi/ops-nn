@@ -65,32 +65,18 @@ template <typename OFFSET_T>
 __aicore__ inline static OFFSET_T FloorDivMul(OFFSET_T numerator, OFFSET_T mulFactor, OFFSET_T divisorMagic, OFFSET_T divisorShift)
 {
     using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
-    if constexpr (std::is_same<OFFSET_T, int32_t>::value) {
-        uint64_t wideNumerator = static_cast<uint64_t>(static_cast<uint32_t>(numerator)) * static_cast<uint64_t>(static_cast<uint32_t>(mulFactor)); //（n*m）/div
-        uint64_t quotient = Simt::UintDiv<uint64_t>(wideNumerator, static_cast<uint64_t>(static_cast<uint32_t>(divisorMagic)), static_cast<uint64_t>(static_cast<uint32_t>(divisorShift)));
-        return static_cast<OFFSET_T>(quotient);
-    } else {
-        DIV_T wideNumerator = static_cast<DIV_T>(numerator) * static_cast<DIV_T>(mulFactor); //（n*m）/div
-        DIV_T quotient = Simt::UintDiv<DIV_T>(wideNumerator, static_cast<DIV_T>(divisorMagic), static_cast<DIV_T>(divisorShift));
-        return static_cast<OFFSET_T>(quotient);
-    }
-    
+    DIV_T wideNumerator = static_cast<DIV_T>(numerator) * static_cast<DIV_T>(mulFactor); //（n*m）/div
+    DIV_T quotient = Simt::UintDiv<DIV_T>(wideNumerator, static_cast<DIV_T>(divisorMagic), static_cast<DIV_T>(divisorShift));
+    return static_cast<OFFSET_T>(quotient);
 }
 
 template <typename OFFSET_T>
 __aicore__ inline static OFFSET_T CeilDivMul(OFFSET_T numerator, OFFSET_T mulFactor, OFFSET_T ceilAddend, OFFSET_T divisorMagic, OFFSET_T divisorShift)
 {
     using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
-    if constexpr (std::is_same<OFFSET_T, int32_t>::value) {
-        uint64_t wideNumerator = static_cast<uint64_t>(static_cast<uint32_t>(numerator)) * static_cast<uint64_t>(static_cast<uint32_t>(mulFactor)) + static_cast<uint64_t>(static_cast<uint32_t>(ceilAddend));  //（n*m+div-1）/div
-        uint64_t quotient = Simt::UintDiv<uint64_t>(wideNumerator, static_cast<uint64_t>(static_cast<uint32_t>(divisorMagic)), static_cast<uint64_t>(static_cast<uint32_t>(divisorShift))); 
-        return static_cast<OFFSET_T>(quotient);
-    } else {
-        DIV_T wideNumerator = static_cast<DIV_T>(numerator) * static_cast<DIV_T>(mulFactor) + static_cast<DIV_T>(ceilAddend);  //（n*m+div-1）/div
-        DIV_T quotient = Simt::UintDiv<DIV_T>(wideNumerator, static_cast<DIV_T>(divisorMagic), static_cast<DIV_T>(divisorShift)); 
-        return static_cast<OFFSET_T>(quotient);
-    }
-    
+    DIV_T wideNumerator = static_cast<DIV_T>(numerator) * static_cast<DIV_T>(mulFactor) + static_cast<DIV_T>(ceilAddend);  //（n*m+div-1）/div
+    DIV_T quotient = Simt::UintDiv<DIV_T>(wideNumerator, static_cast<DIV_T>(divisorMagic), static_cast<DIV_T>(divisorShift)); 
+    return static_cast<OFFSET_T>(quotient);
 }
 //floor((index * osize) / isize) --输入映射到覆盖到输出坐标范围的起点 
 template <typename OFFSET_T>
