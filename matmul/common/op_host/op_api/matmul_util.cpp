@@ -2380,7 +2380,7 @@ aclnnStatus DefaultMatMulRule::PromoteDtype(const aclTensor* matA, const aclTens
         mmOpInfo.ori_info.self_dtype = matA->GetDataType();
         mmOpInfo.ori_info.mat2_dtype = matB->GetDataType();
         mmOpInfo.ori_info.output_dtype = out->GetDataType();
-        mOpInfo.ori_info.bias_dtype = DataType::DT_UNDEFINED;
+        mmOpInfo.ori_info.bias_dtype = DataType::DT_UNDEFINED;
         if (bias != nullptr){
             mmOpInfo.ori_info.bias_dtype = bias->GetDataType();
         }
