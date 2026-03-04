@@ -41,7 +41,7 @@ bool BatchMatMulV3AswBasicTiling::IsCapable()
 {
     bool isEqualBatch = batchInfo_->batchA0 == batchInfo_->batchB0 && batchInfo_->batchA1 == batchInfo_->batchB1 &&
                         batchInfo_->batchA2 == batchInfo_->batchB2 && batchInfo_->batchA3 == batchInfo_->batchB3;
-    if (!isEqualBatch) {
+    if (args_.hasBias || !isEqualBatch) {
         return false;
     }
     bool isSupportType = (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
