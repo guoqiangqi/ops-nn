@@ -19,6 +19,26 @@
 #include <string>
 
 namespace IndexFill {
+
+constexpr uint64_t B8  = 1;
+constexpr uint64_t B16 = 2;
+constexpr uint64_t B32 = 4;
+constexpr uint64_t B64 = 8;
+
+template <typename T>
+struct ComputeTypeGet {
+    using type = typename std::conditional<
+        sizeof(T) == B64, int64_t,
+        typename std::conditional<
+            sizeof(T) == B32, int32_t,
+            typename std::conditional<
+                sizeof(T) == B16, int16_t,
+                typename std::conditional<sizeof(T) == B8, int8_t, T>::type
+            >::type
+        >::type
+    >::type;
+};
+
 class IndexFillTilingData {
 public:
     uint32_t coreNum = 0;
@@ -71,6 +91,30 @@ public:
         result += ", loopsPerTailCore: " + std::to_string(loopsPerTailCore);
         return result;
     }
+};
+
+class IndexFillSimdTilingData {
+public:
+    int64_t p;
+    int64_t n;
+    int64_t q;
+    int64_t indicesNum;
+    int64_t splitQ;
+    int64_t usedCoreNum;
+    int64_t blockFactorPN;
+    int64_t usedCoreNumPN;
+    int64_t tailBlockNumPN;                // 表示前tailBlockNumPN个核，多处理一个block.
+    int64_t usedCoreNumQ;
+    int64_t blockFactorQ;                  // AICore核分布可以看成是(corePN, coreQ)两个维度的分布。blockFactorQ表示将Q按照coreQ分核,每个核要处理的大小
+    int64_t blockTailQ;
+    int64_t blockFactorUbBufferMask;
+    int64_t blockFactorTileNumQ;
+    int64_t blockFactorUbFactorQ;          // 核内切分，每次Q搬运的个数
+    int64_t blockFactorUbTailQ;
+    int64_t blockTailUbBufferMask;
+    int64_t blockTailTileNumQ;
+    int64_t blockTailUbFactorQ;
+    int64_t blockTailUbTailQ;
 };
 
 } // namespace IndexFill
