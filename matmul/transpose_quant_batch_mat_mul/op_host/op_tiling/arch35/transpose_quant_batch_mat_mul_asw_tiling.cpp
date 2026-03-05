@@ -35,9 +35,7 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
     runInfo_.baseN = ops::CeilAlign(runInfo_.baseN, L1_ALIGN_SIZE);
     uint64_t baseKDefaultSize = BASIC_BLOCK_SIZE_128;
     runInfo_.baseK = ops::CeilAlign(std::min(baseKDefaultSize, args_.kValue), CUBE_REDUCE_BLOCK);
-    if (compileInfo_.aivNum >= (compileInfo_.aicNum * NUM_TWO)) {
-        AdjustBasicBlock();
-    }
+    AdjustBasicBlock();
     runInfo_.singleCoreM = runInfo_.baseM;
     runInfo_.singleCoreN = runInfo_.baseN;
 
@@ -45,13 +43,19 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+bool TransposeQuantBatchMatMulAswTiling::IsCapable()
+{
+    if (compileInfo_.aivNum < compileInfo_.aicNum * NUM_TWO) {
+        op_LOGE("TransposeQuantBatchMatMul is not supported for aivNum < aicNum *2");
+        return false;
+    }
+}
+
 void TransposeQuantBatchMatMulAswTiling::AdjustBasicBlock()
 {
     uint64_t baseMAlignNum = args_.isATrans ? L2_ALIGN_SIZE : CUBE_BLOCK;
     uint64_t baseNAlignNum = args_.isBTrans ? CUBE_BLOCK : L2_ALIGN_SIZE;
-    uint64_t baseKAlignNum = (args_.isATrans && ! args_.isBTrans) ?
-                                 BASIC_BLOCK_SIZE_32:
-                                 L2_ALIGN_SIZE;
+    uint64_t baseKAlignNum = (args_.isATrans && !args_.isBTrans) ? BASIC_BLOCK_SIZE_32 : L2_ALIGN_SIZE;
     uint64_t mMaxtile = MathUtil::CeilDivision(args_.mValue, baseMAlignNum);
     uint64_t nMaxtile = MathUtil::CeilDivision(args_.nValue, baseNAlignNum);
     uint64_t tempBaseM = runInfo_.baseM;
