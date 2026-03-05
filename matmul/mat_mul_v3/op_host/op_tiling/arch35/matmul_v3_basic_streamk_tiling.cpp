@@ -144,7 +144,7 @@ MatMulV3L0C2Out MatMulV3BasicStreamKTiling::GetL0C2OutFlag() const
     auto iter = (GetL0C2OutFlagFuncMap.find(compileInfo_.npuArch) == GetL0C2OutFlagFuncMap.end()) ?
                     GetL0C2OutFlagDefault :
                     GetL0C2OutFlagFuncMap.at(compileInfo_.npuArch);
-    return iter(compileInfo_, args_);
+    return iter(args_);
 }
 
 bool MatMulV3BasicStreamKTiling::IsCapable()

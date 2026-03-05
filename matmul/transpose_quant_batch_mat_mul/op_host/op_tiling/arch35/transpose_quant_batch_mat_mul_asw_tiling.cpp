@@ -49,6 +49,7 @@ bool TransposeQuantBatchMatMulAswTiling::IsCapable()
         OP_LOGE("TransposeQuantBatchMatMul is not supported for aivNum < aicNum *2");
         return false;
     }
+    return true;
 }
 
 void TransposeQuantBatchMatMulAswTiling::AdjustBasicBlock()
