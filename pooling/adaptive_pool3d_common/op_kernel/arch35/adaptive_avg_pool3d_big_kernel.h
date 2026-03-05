@@ -26,6 +26,8 @@ __aicore__ inline void StoreOneValue(const __local_mem__ void* dstAddr, MicroAPI
 {
     auto addr = (__local_mem__ T*)dstAddr + offset;
     if constexpr (IsSameType<T, half>::value) {
+        MicroAPI::RegTensor<half> regfp16;
+        MicroAPI::Cast<half, float, CASTB4TOB2>(regfp16, srcReg, maskReg);
         MicroAPI::DataCopy<half, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(addr, srcReg, maskReg);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         MicroAPI::RegTensor<bfloat16_t> regBf16;
@@ -50,7 +52,9 @@ __aicore__ inline void LoadOneValue(const __local_mem__ void* srcAddr, MicroAPI:
         MicroAPI::DataCopy<bfloat16_t, MicroAPI::LoadDist::DIST_BRC_B16>(regBf16, addr);
         MicroAPI::Cast<float, bfloat16_t, CASTB2TOB4>(dstReg, regBf16, preg);
     } else if constexpr (IsSameType<T, half>::value) {
-        MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_BRC_B16>(dstReg, addr);
+        MicroAPI::RegTensor<half> regfp16;
+        MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_BRC_B16>(regfp16, addr);
+        MicroAPI::Cast<float, half, CASTB2TOB4>(dstReg, regfp16, preg);
     } else if constexpr (sizeof(T) == DIGHT4) {
         MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_BRC_B32>(dstReg, addr);
     } else {
