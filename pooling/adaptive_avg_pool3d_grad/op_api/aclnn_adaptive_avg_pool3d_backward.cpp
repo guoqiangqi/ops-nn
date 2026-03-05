@@ -74,7 +74,7 @@ static bool CheckInputOutDims(const aclTensor* gradOutput, const aclTensor* self
         return false;
     }
 
-    for (size_t i = 0; i < selfDimNum; i++) {
+    for (size_t i = Ops::NN::AclnnUtil::IsRegbase() ? 1 : 0; i < selfDimNum; i++) {
         if (selfShape.GetDim(i) <= 0) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID, "self'dims is invalid, self No.[%lu] dim is not bigger than [%d].", i + 1, 0);
@@ -164,6 +164,7 @@ static bool CheckFormat(const aclTensor* gradOutput, const aclTensor* self, cons
     }
     // 如果输入格式是私有格式，记录日志，直接报错
     if (op::IsPrivateFormat(gradOutput->GetStorageFormat())) {
+        printf("wyh invalid format\n");
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support NCDHW、ND.");
         return false;
     }
@@ -313,9 +314,21 @@ static aclnnStatus DoCommonAdaptiveAvgPool3dBackward(
     return ACLNN_SUCCESS;
 }
 
+
+static aclnnStatus Do950CommonAdaptiveAvgPool3dBackward(
+    const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, aclOpExecutor* executor)
+{
+    std::cout << "wyh-debug: Do950CommonAdaptiveAvgPool3dBackward\n";
+    auto poolResult = l0op::AdaptiveAvgPool3dGrad(gradOutput, self, executor);
+    CHECK_RET(poolResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto viewCopyResult = l0op::ViewCopy(poolResult, out, executor);
+    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
 static aclnnStatus SelectAdaptiveAvgPool3dBackward(
     const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, aclOpExecutor* executor)
 {
+    std::cout << "wyh-debug: 进入SelectAdaptiveAvgPool3dBackward函数\n";
     op::Shape gradOutputShape = gradOutput->GetViewShape();
     auto gradOutputDimNum = gradOutputShape.GetDimNum();
     int64_t dValue = gradOutputShape.GetDim(gradOutputDimNum - D_DIM_INDEX_FROM_LAST);
@@ -324,6 +337,10 @@ static aclnnStatus SelectAdaptiveAvgPool3dBackward(
     if (dValue == 1 && hValue == 1 && wValue == 1) {
         return DoAllOneAdapativeAvgPool3dBackward(gradOutput, self, out, executor);
     }
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        std::cout << "wyh-debug 进入ASCEND950\n";
+        return Do950CommonAdaptiveAvgPool3dBackward(gradOutput, self, out, executor);
+    } 
     return DoCommonAdaptiveAvgPool3dBackward(gradOutput, self, out, executor);
 }
 
@@ -355,7 +372,14 @@ aclnnStatus aclnnAdaptiveAvgPool3dBackwardGetWorkspaceSize(
     // 固定写法，将输入self转换成连续的tensor
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    op::Shape outShape = gradOutput->GetViewShape();
 
+    op::Shape selfShape = self->GetViewShape();
+    size_t dimNum = selfShape.GetDimNum();
+    std::cout << "wyh-debug shape\n";
+    OP_LOGI("aclnnAdaptiveAvgPool3dBackwardGetWorkspaceSize", "wyh-debug NCDHW: grad(%lu,%lu,%lu,%lu,%lu), x(%lu,%lu,%lu,%lu,%lu)", 
+        outShape.GetDim(DIM_0), outShape.GetDim(DIM_1), outShape.GetDim(DIM_2), outShape.GetDim(DIM_3), outShape.GetDim(DIM_4),
+        selfShape.GetDim(DIM_0), selfShape.GetDim(DIM_1), selfShape.GetDim(DIM_2), selfShape.GetDim(DIM_3), selfShape.GetDim(DIM_4));
     auto rets = SelectAdaptiveAvgPool3dBackward(gradOutputContiguous, selfContiguous, out, uniqueExecutor.get());
     CHECK_RET(rets == ACLNN_SUCCESS, rets);
 
