@@ -1,0 +1,108 @@
+/**
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/*!
+ * \file avg_pool_big_kernel_nhwc_tiling.h
+ * \brief big kernel imply for pool_3d ndhwc format
+ */
+
+#ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_AVG_POOL_BIG_KERNEL_NHWC_TILING_H_
+#define AIR_CXX_RUNTIME_V2_OP_IMPL_AVG_POOL_BIG_KERNEL_NHWC_TILING_H_
+
+#include <array>
+
+#include "register/op_def_registry.h"
+#include "tiling/tiling_api.h"
+#include "tiling/tiling_base.h"
+#include "op_tiling_util.h"
+#include "runtime/runtime2_util.h"
+#include "auto_tiling_rt2.h"
+#include "register/op_compile_info_base.h"
+#include "pooling/avg_pool/op_host/avg_pool_tiling_common.h"
+#include "pooling/avg_pool/op_kernel/arch35/avg_pool_struct.h"
+
+namespace optiling
+{
+class AvgPoolCommonNHWCBigKernelTiling : public TilingBaseClass
+{
+public:
+    explicit AvgPoolCommonNHWCBigKernelTiling(gert::TilingContext* context) : TilingBaseClass(context)
+    {
+    }
+
+    ~AvgPoolCommonNHWCBigKernelTiling() override
+    {
+    }
+
+protected:
+    void DoUBTiling();
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    void DumpTilingInfo() override;
+    void SetTilingData();
+
+public:
+    uint64_t totalCoreNum_ = 1;
+    uint64_t ubSize_ = 0;
+    AvgPoolInputInfo inputData_;
+    ge::DataType dtype_ = ge::DataType::DT_FLOAT;
+    int64_t totalIdx_{0};
+    int64_t blockFactor_{0};
+    int64_t blockTail_{0};
+    int64_t coreNums_{0};
+    int64_t inUbSize_{0};
+    int64_t outUbSize_{0};
+    int64_t isSigOut_{0};
+    int64_t tilingMode_{0};
+    int64_t onceOutNum_{1};
+};
+
+class AvgPoolNHWCBigKernelTiling : public AvgPoolCommonNHWCBigKernelTiling
+{
+public:
+    explicit AvgPoolNHWCBigKernelTiling(gert::TilingContext* context) : AvgPoolCommonNHWCBigKernelTiling(context)
+    {
+    }
+    ~AvgPoolNHWCBigKernelTiling() override
+    {
+    }
+
+private:
+    ge::graphStatus GetPlatformInfo() override;
+    ge::graphStatus GetShapeAttrsInfo() override;
+};
+
+class AvgPoolV2NHWCBigKernelTiling : public AvgPoolCommonNHWCBigKernelTiling
+{
+public:
+    explicit AvgPoolV2NHWCBigKernelTiling(gert::TilingContext* context) : AvgPoolCommonNHWCBigKernelTiling(context)
+    {
+    }
+    ~AvgPoolV2NHWCBigKernelTiling() override
+    {
+    }
+
+private:
+    ge::graphStatus GetPlatformInfo() override;
+    ge::graphStatus GetShapeAttrsInfo() override;
+};
+}  // namespace optiling
+
+#endif
