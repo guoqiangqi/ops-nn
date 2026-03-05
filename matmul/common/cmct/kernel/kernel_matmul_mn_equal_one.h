@@ -78,6 +78,7 @@ public:
     using AType = typename BlockMmadBuilder::AType;
     using BType = typename BlockMmadBuilder::BType;
     using CType = typename BlockMmadBuilder::CType;
+    using BlockInfo = Shape<bool, bool, bool>;
     using TupleShape = Shape<int64_t, int64_t, int64_t, int64_t>;
     using ParamsShape = Shape<uint64_t, uint64_t, uint64_t>;
 
@@ -140,29 +141,46 @@ public:
         Init(params);
         // Instantiate mmadOp
         BlockMmadOp blockMmadOp;
-        blockMmadOp.Init(problemShape_);
         // Get blockIdx 这里是硬件获得的blockidx
         int64_t curBlockIdx = AscendC::GetBlockIdx();
         // Get BlockNum 这里是rts获得的核数
-        int64_t blockNum = 64;
-        // int64_t blockNum = AscendC::GetBlockNum();
+        int64_t blockNum = AscendC::GetBlockNum();
         // Init
         Init(params);
 
         BlockSchedulerOp bs(params.problemShape, params.schParams);
+        BlockInfo blockInfo = bs.GetBlockInfo();
+        bool transA = Get<0>(blockInfo);
+        bool transB = Get<1>(blockInfo);
+        bool hasBias = Get<2>(blockInfo);
+        blockMmadOp.Init(problemShape_, transA, transB, hasBias);
         // TupleShape tailShape = bs.GetTailShape(params.schParams);
         // todo:魔鬼数字 ====================================
-        int64_t tailMain = 1;
+        int64_t loopK = bs.GetLoopK();
+        int64_t loopMN = bs.GetLoopMN();
+        int64_t baseMN = bs.GetBaseMN();
         // int64_t tailMain = n_ == 1 ? Get<2>(tailShape) : Get<0>(tailShape);
         // int64_t tailCnt = n_ == 1 ? Get<3>(tailShape) : Get<1>(tailShape);
         // todo:尾快剩余n的处理
         int64_t tileNum = blockNum;
+        int64_t loopOffsetA;
+        int64_t loopOffsetB;
+        if (n_!=1 && !transB) {
+            loopOffsetA = loopMN * baseMN;
+        } else if (n_!=1 && transB){
+            loopOffsetA = n_ * baseMN;
+        }
+        if (m_!=1 && !transA) {
+            loopOffsetB = loopMN * baseMN;
+        } else if (m_!=1 && transA){
+            loopOffsetB = n_ * baseMN;
+        }
         // for 循环只有1次，每个核进入一次
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
-            int64_t offsetA = m_ == 1 ? 0 : tileIdx * tailMain * 8;
-            int64_t offsetB = n_ == 1 ? 0 : tileIdx * tailMain * 8;
-            int64_t offsetC = tileIdx * tailMain * 8;
-            blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], tailMain);
+            int64_t offsetA = m_ == 1 ? 0 : tileIdx * loopOffsetA;
+            int64_t offsetB = n_ == 1 ? 0 : tileIdx * loopOffsetB;
+            int64_t offsetC = tileIdx * loopMN * baseMN;
+            blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], loopMN);
         }
     }
 
