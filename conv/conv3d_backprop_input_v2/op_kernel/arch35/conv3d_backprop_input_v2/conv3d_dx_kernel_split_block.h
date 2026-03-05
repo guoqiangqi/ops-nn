@@ -288,7 +288,7 @@ protected:
             this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0);  // 1 means atomic add
         }
     }
- 
+
     __aicore__ inline void CalBasicBlock()
     {
         uint64_t blockIdx = GetAicBlockIdx();

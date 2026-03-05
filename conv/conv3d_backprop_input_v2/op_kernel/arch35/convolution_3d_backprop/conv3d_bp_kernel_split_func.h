@@ -395,14 +395,14 @@ struct IterateAllForKernelSplit {
             }
             if ASCEND_IS_AIC {                
                 if (self->ctx.rearrangeWIndex_ == 0) {
-                    CrossCoreCWaitVForKS<Intf>(self);                        
+                    CrossCoreCWaitVForKS<Intf>(self);
                 }
                 if (self->ctx.tiling_->wk != 1 || self->ctx.tiling_->hk != 1 || self->ctx.rearrangeWIndex_ == 0) {
                     self->template GetTensorC<sync>(output, enAtomic);
                 }
                 if (self->ctx.rearrangeWIndex_ == self->ctx.tiling_->strideW - 1) {
                     CrossCoreCSeitVForKS<Intf>(self);
-                }                
+                }
             }
             if ASCEND_IS_AIV {
                 if (GetSubBlockIdx() != 0) {
