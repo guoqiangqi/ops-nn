@@ -15,19 +15,35 @@
 
 #define ENABLE_L2_CACHE
 #include "weight_quant_batch_matmul_v2_constant.h"
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator.h"
+#include "kernel_operator_intf.h"
+#endif
 #include "lib/matmul_intf.h"
 #include "arch35/weight_quant_batch_matmul_v2_arch35_tiling_key.h"
 #include "arch35/weight_quant_batch_matmul_v2_arch35_tiling_data.h"
 
 #if !defined(__DAV_310R6__) && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
-#if defined(A16) && (defined(WQBMMV2_S4) || defined(F4) || defined(WQBMMV2_S8))
+#if defined(A16) && (defined(WQBMMV2_S4) || defined(F4) || (defined(WQBMMV2_S8) && defined(WEIGHT_ND)))
 #include "arch35/weight_quant_batch_matmul_v2_reg_base.h"
+#endif
+#if defined(A16) && defined(WQBMMV2_S8) && !defined(WEIGHT_ND)
+#ifndef DTYPE_BIAS
+#if defined(ORIG_DTYPE_X) && defined(DT_FLOAT16) && ORIG_DTYPE_X == DT_FLOAT16
+#define DTYPE_BIAS DTYPE_X
+#else
+#define DTYPE_BIAS float
+#endif
+#endif
+#include "weight_quant_batch_matmul_v2_custom_weight_nz.h"
 #endif
 
 #include "arch35/n_first/weight_quant_batch_matmul_v2_basic_block_controller.h"
 
-#if defined(A16) && (defined(WQBMMV2_S4) || defined(WQBMMV2_S8) || defined(WEIGHT_F8_INPUT) || defined(MICROSCALING))
+#if defined(A16) && (defined(WQBMMV2_S4) || (defined(WQBMMV2_S8) && defined(WEIGHT_ND)) || defined(WEIGHT_F8_INPUT) || \
+    defined(MICROSCALING))
 #include "arch35/cmct_convertor.h"
 using WeightQuantBatchMatmulV2::InvokeKernel;
 #endif
@@ -44,6 +60,12 @@ using WeightQuantBatchMatmulV2::InvokeKernel;
 
 using namespace WeightQuantBatchMatmulV2;
 using namespace WeightQuantBatchMatmulV2::Arch35;
+
+constexpr MatmulConfigMode configMode = MatmulConfigMode::CONFIG_NORM;
+constexpr MatmulBatchParams batchParams{false, BatchMode::BATCH_LESS_THAN_L1, false, BatchOutMode::MULTI_BATCH};
+constexpr MatmulConfig MM_CFG_MULTI_BATCH = GetMMConfig<configMode>(batchParams);
+constexpr MatmulBatchParams batchParamsNoBatchOut{false, BatchMode::BATCH_LESS_THAN_L1, false, BatchOutMode::SINGLE_BATCH};
+constexpr MatmulConfig MM_CFG_MULTI_BATCH_NO_BATCH_OUT = GetMMConfig<configMode>(batchParamsNoBatchOut);
 
 #if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
 static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIGS[] = {
@@ -80,6 +102,16 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFI
             x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn,  \
             &tPipe);                                                                                              \
         op.Process();                                                                                             \
+    } while (0)
+
+#define INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(templateClass, ...)                                                      \
+    do {                                                                                                         \
+        GET_TILING_DATA_WITH_STRUCT(WeightQuantBatchMatmulV2TilingData, tilingDataIn, tiling);                   \
+        templateClass<DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, __VA_ARGS__> op;                               \
+        op.Init(                                                                                                 \
+            x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn, \
+            &tPipe);                                                                                             \
+        op.Process();                                                                                            \
     } while (0)
 #endif
 
@@ -126,17 +158,24 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(
     REGISTER_TILING_DEFAULT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams);
     using DtypeBias = AscendC::Std::conditional_t<IS_BIAS_FP32, float, DTYPE_X>;
     static constexpr QuantType antiquantType = static_cast<QuantType>(ANTIQUANT_TYPE);
+    static constexpr QuantType quantType = static_cast<QuantType>(QUANT_TYPE);
     if constexpr (SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ANTI_REG_SCSC) {
-#if defined(A16) && (defined(WQBMMV2_S4) || defined(F4) || defined(WQBMMV2_S8))
+#if defined(A16) && (defined(WQBMMV2_S4) || defined(F4) || (defined(WQBMMV2_S8) && defined(WEIGHT_ND)))
         INVOKE_WEIGHT_QUANT_BMM_OP_REG_BASE_IMPL(
             DtypeBias, WeightQuantBatchMatmulV2RegBaseKernel, TRANS_A, TRANS_B, HAS_ANTIQUANT_OFFSET, antiquantType,
             IS_WEIGHT_NZ);
 #endif
-    } else {
-#if defined(A16) && (defined(WQBMMV2_S4) || defined(WQBMMV2_S8) || defined(WEIGHT_F8_INPUT) || defined(MICROSCALING))
+    } else if (SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_TAIL_RESPLIT || SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_BASIC_BLOCK) {
+#if defined(A16) && (defined(WQBMMV2_S4) || (defined(WQBMMV2_S8) && defined(WEIGHT_ND)) || defined(WEIGHT_F8_INPUT) || defined(MICROSCALING))
         InvokeKernel<
             TEMPLATE_CUSTOM, TRANS_A, TRANS_B, ANTIQUANT_TYPE, HAS_ANTIQUANT_OFFSET, IS_BIAS_FP32, IS_WEIGHT_NZ>(
             KERNEL_PARAMS);
+#endif
+    } else if (SUB_ALGORITHM == WQBMMV2_SUB_ALGO_CUSTOM_BACKWARD_COMPATIBLE) {
+#if defined(A16) && defined(WQBMMV2_S8) && !defined(WEIGHT_ND)
+        INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
+            WeightQuantBatchMatmulV2CustomWeightNzKernel, TRANS_A, TRANS_B, antiquantType, HAS_ANTIQUANT_OFFSET,
+            quantType);
 #endif
     }
 #elif defined(__DAV_310R6__)
@@ -249,10 +288,16 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(
                                             false, QuantType::PER_TENSOR);
     } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ITERATE_BATCH && ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_TENSOR) {
         INVOKE_WEIGHT_QUANT_BMM_ITERBATCH_IMPL(WeightQuantBatchMatmulV2IterBatchKernel, static_cast<bool>(TRANS_A), static_cast<bool>(TRANS_B), QuantType::PER_TENSOR,
-                                            false, QuantType::PER_TENSOR);
+                                            false, QuantType::PER_TENSOR, MM_CFG_MULTI_BATCH);
     } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ITERATE_BATCH && ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL) {
         INVOKE_WEIGHT_QUANT_BMM_ITERBATCH_IMPL(WeightQuantBatchMatmulV2IterBatchKernel, static_cast<bool>(TRANS_A), static_cast<bool>(TRANS_B), QuantType::PER_CHANNEL,
-                                            false, QuantType::PER_TENSOR);
+                                            false, QuantType::PER_TENSOR, MM_CFG_MULTI_BATCH);
+    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ITERATE_BATCH_NO_BATCH_OUT && ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_TENSOR) {
+        INVOKE_WEIGHT_QUANT_BMM_ITERBATCH_IMPL(WeightQuantBatchMatmulV2IterBatchKernel, static_cast<bool>(TRANS_A), static_cast<bool>(TRANS_B), QuantType::PER_TENSOR,
+                                            false, QuantType::PER_TENSOR, MM_CFG_MULTI_BATCH_NO_BATCH_OUT);
+    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ITERATE_BATCH_NO_BATCH_OUT && ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL) {
+        INVOKE_WEIGHT_QUANT_BMM_ITERBATCH_IMPL(WeightQuantBatchMatmulV2IterBatchKernel, static_cast<bool>(TRANS_A), static_cast<bool>(TRANS_B), QuantType::PER_CHANNEL,
+                                            false, QuantType::PER_TENSOR, MM_CFG_MULTI_BATCH_NO_BATCH_OUT);
     }
 #endif
 #endif

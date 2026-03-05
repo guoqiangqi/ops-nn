@@ -20,7 +20,7 @@
 #include "matmul/common/op_host/math_util.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "op_cache_tiling.h"
-#include "tiling_base/tiling_key.h"
+#include "op_host/tiling_key.h"
 #include "../../op_kernel/quant_batch_matmul_v4_tiling_key.h"
 
 using Ops::NN::Optiling::RecursiveSum;
@@ -81,15 +81,21 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::CheckContext()
 bool QuantBatchMatmulV4MsdTiling::AnalyzeAttrs()
 {
     auto attrs = context_->GetAttrs();
-    const int64_t *groupSizePtr = attrs->GetAttrPointer<int64_t>(GROUP_SIZE_IDX);
-    OP_TILING_CHECK(groupSizePtr == nullptr,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size can not be nullptr."),
-                    return false);
-    inputParams_.groupSize = static_cast<uint64_t>(*groupSizePtr);
-    OP_TILING_CHECK(inputParams_.groupSize != 256,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size only support group k 256 on the A8W4 scenario, actual group sizeN is [%lu]", inputParams_.groupSize),
-                    return false);
-
+    auto x1ScaleShape = GetOptionShape(X1_SCALE_IDX);
+    auto x2ScaleShape = GetOptionShape(X2_SCALE_IDX);
+    if (x1ScaleShape.GetDimNum() == 1 && x2ScaleShape.GetDimNum() == 1) {
+        inputParams_.antiQuantType = QuantBatchMatmulV4QuantType::K_C;
+    } else {
+        inputParams_.antiQuantType = QuantBatchMatmulV4QuantType::K_G;
+        const int64_t *groupSizePtr = attrs->GetAttrPointer<int64_t>(GROUP_SIZE_IDX);
+        OP_TILING_CHECK(groupSizePtr == nullptr,
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size can not be nullptr."),
+                        return false);
+        inputParams_.groupSize = static_cast<uint64_t>(*groupSizePtr);
+        OP_TILING_CHECK(inputParams_.groupSize != 256,
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size only support group k 256 on the A8W4 scenario, actual group sizeN is [%lu]", inputParams_.groupSize),
+                        return false);
+    }
     // check transposeX1
     auto transposeX1 = attrs->GetAttrPointer<bool>(TRANSPOSE_X1_IDX);
     OP_TILING_CHECK(transposeX1 == nullptr,
@@ -106,11 +112,6 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeAttrs()
     OP_TILING_CHECK(transposeX2 == nullptr,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "TransposeX2 false can not be nullptr."),
                     return false);
-    OP_TILING_CHECK(*transposeX2 != false,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Unsupported value [%d] for transposeX2, "
-                                                   "Only transposeX2 = false is supported.", *transposeX2),
-                    return false;
-                    );
     inputParams_.transB = transposeX2 != nullptr && *transposeX2;
     return true;
 }
@@ -146,38 +147,76 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeDtype()
 
 bool QuantBatchMatmulV4MsdTiling::AnalyzeInputs()
 {
-    auto x1Shape = GetShape(X1_IDX);
-    auto x2Shape = GetShape(X2_IDX);
-    auto x1ShapeLen = x1Shape.GetDimNum();
-    auto x2ShapeLen = x2Shape.GetDimNum();
-    OP_TILING_CHECK(x1ShapeLen !=2 || x2ShapeLen != 2,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input x1 dimension and x2 dimension should equal to 2, but x1 dimension: %zu, x2 dimension: %zu.",
-                                                   x1ShapeLen, x2ShapeLen), return false);
-    auto x1Inner = x1Shape.GetDim(0);
-    auto x1Outer = x1Shape.GetDim(1);
-    auto x2Inner = x2Shape.GetDim(0);
-    auto x2Outer = x2Shape.GetDim(1);
-    OP_TILING_CHECK(x1Outer != x2Inner,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "The size of k dimension in x1[%ld] is not equal to the size of k dimension in x2[%ld].",
-                                                   x1Outer, x2Inner), return false);
-    inputParams_.mSize = x1Inner;
-    inputParams_.kSize = x1Outer;
-    inputParams_.nSize = x2Outer;
-
     auto aFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X1_IDX)->GetStorageFormat()));
     OP_TILING_CHECK(aFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat Only support Nd"), return false);
     auto bFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X2_IDX)->GetStorageFormat()));
-    OP_TILING_CHECK(bFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "bFormat Only support Nd"), return false);
+    if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
+        OP_TILING_CHECK(aFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat Only support Nd"), return false);
+    }
+    auto x1Shape = GetShape(X1_IDX);
+    auto x1ShapeLen = x1Shape.GetDimNum();
+    OP_TILING_CHECK(x1ShapeLen !=2,
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input x1 dimension should equal to 2, but x1 dimension: %zu.",
+                                                    x1ShapeLen), return false);
+
+    inputParams_.mSize = x1Shape.GetDim(0);
+    inputParams_.kSize = x1Shape.GetDim(1);
+
+    if (bFormat == ge::FORMAT_FRACTAL_NZ) {
+        inputParams_.weightNz = true;
+        auto x2ScaleShape = GetOptionShape(X2_SCALE_IDX);
+        auto x2ScaleShapeLen = x2ScaleShape.GetDimNum();
+        inputParams_.nSize = x2ScaleShape[x2ScaleShapeLen - 1];
+    } else {
+        inputParams_.weightNz = false;
+        auto x2Shape = GetShape(X2_IDX);
+        auto x2ShapeLen = x2Shape.GetDimNum();
+        OP_TILING_CHECK(x2ShapeLen != 2,
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Inputx2 dimension should equal to 2, but x2 dimension: %zu.",
+                                                        x2ShapeLen), return false);
+        size_t bKSize = 0;
+        size_t bNSize = 0;
+        if (inputParams_.transB) {
+            bKSize = x2Shape.GetDim(1);
+            bNSize = x2Shape.GetDim(0);
+        } else {
+            bKSize = x2Shape.GetDim(0);
+            bNSize = x2Shape.GetDim(1);
+        }
+        OP_TILING_CHECK(inputParams_.kSize != static_cast<uint64_t>(bKSize),
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "The size of k dimension in x1[%ld] is not equal to the size of k dimension in x2[%zu].",
+                                                        inputParams_.kSize, bKSize), return false);
+        inputParams_.nSize = bNSize;                                                        
+    }
+
     return AnalyzeScaleInputs() && AnalyzeYOffsetInputs();
 }
 
-bool QuantBatchMatmulV4MsdTiling::AnalyzeScaleInputs()
-{
-    auto x1ScaleShape = GetOptionShape(X1_SCALE_IDX);
-    auto x2ScaleShape = GetOptionShape(X2_SCALE_IDX);
-    auto x1ScaleShapeLen = x1ScaleShape.GetDimNum();
+bool QuantBatchMatmulV4MsdTiling::AnalyzeScalePerChannel(const gert::Shape &x1ScaleShape, const gert::Shape &x2ScaleShape,
+                                                       int64_t x1ScaleShapeLen, int64_t x2ScaleShapeLen) {
+    OP_TILING_CHECK(x1ScaleShapeLen != 1,
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input x1Scale dimension should equal to 1, but x1Scale dimension %lu", x1ScaleShapeLen),
+                    return false);
+    auto x1ScaleShapeSize = x1ScaleShape.GetDim(0);
+    OP_TILING_CHECK(static_cast<uint64_t>(x1ScaleShapeSize) != inputParams_.mSize,
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x1Scale size should equal to mSize %zu, but x1Scale inner dim is %ld",
+                                                   inputParams_.mSize, x1ScaleShapeSize),
+                    return false);
+    OP_TILING_CHECK(x2ScaleShapeLen != 1,
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input x2Scale dimension should equal to 1, but x2Scale dimension is %lu", x2ScaleShapeLen),
+                    return false);
+    auto x2ScaleShapeSize = x2ScaleShape.GetDim(0);
+    OP_TILING_CHECK(static_cast<uint64_t>(x2ScaleShapeSize) != inputParams_.nSize,
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x2Scale size should equal to nSize %zu, but x2Scale outer dim is %ld",
+                                                   inputParams_.nSize, x2ScaleShapeSize),
+                    return false);
+    return true;
+}
+
+bool QuantBatchMatmulV4MsdTiling::AnalyzeScalePerGroup(const gert::Shape &x1ScaleShape, const gert::Shape &x2ScaleShape,
+                                                       int64_t x1ScaleShapeLen, int64_t x2ScaleShapeLen) {
     OP_TILING_CHECK(x1ScaleShapeLen != 2,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input x1Scale dimension should equal to 2, but x1Scale dimension %zu", x1ScaleShapeLen),
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input x1Scale dimension should equal to 2, but x1Scale dimension %lu", x1ScaleShapeLen),
                     return false);
     auto x1ScaleShapeInner = x1ScaleShape.GetDim(0);
     auto x1ScaleShapeOuter = x1ScaleShape.GetDim(1);
@@ -189,9 +228,8 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeScaleInputs()
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x1Scale outer dim should equal to 1, but x1Scale outer dim is %ld",
                                                     x1ScaleShapeOuter),
                     return false);
-    auto x2ScaleShapeLen = x2ScaleShape.GetDimNum();
     OP_TILING_CHECK(x2ScaleShapeLen != 2,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input x2Scale dimension should equal to 2, but x2Scale dimension is %zu", x2ScaleShapeLen),
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input x2Scale dimension should equal to 2, but x2Scale dimension is %lu", x2ScaleShapeLen),
                     return false);
     auto x2ScaleShapeInner = x2ScaleShape.GetDim(0);
     auto x2ScaleShapeOuter = x2ScaleShape.GetDim(1);
@@ -203,6 +241,24 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeScaleInputs()
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x2Scale outer dim should equal to nSize %zu, but x2Scale outer dim is %ld",
                                                    inputParams_.nSize, x2ScaleShapeOuter),
                     return false);
+    return true;
+}
+
+bool QuantBatchMatmulV4MsdTiling::AnalyzeScaleInputs()
+{
+    auto x1ScaleShape = GetOptionShape(X1_SCALE_IDX);
+    auto x2ScaleShape = GetOptionShape(X2_SCALE_IDX);
+    auto x1ScaleShapeLen = x1ScaleShape.GetDimNum();
+    auto x2ScaleShapeLen = x2ScaleShape.GetDimNum();
+    if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_C) {
+        OP_TILING_CHECK(!AnalyzeScalePerChannel(x1ScaleShape, x2ScaleShape, x1ScaleShapeLen, x2ScaleShapeLen),
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "A8W4 perchannel scale check failed"),
+                        return false);
+    } else {
+        OP_TILING_CHECK(!AnalyzeScalePerGroup(x1ScaleShape, x2ScaleShape, x1ScaleShapeLen, x2ScaleShapeLen),
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "A8W4 pergroup scale check failed"),
+                        return false);
+    }
     return true;
 }
 
@@ -247,7 +303,6 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
     if(!SetMatmulTiling()) {
         return ge::GRAPH_FAILED;
     }
-
     workspaceSize_ = SYS_WORKSPACE_SIZE + cvParallNum * compileInfo_.aicNum * singleN * singleM * sizeof(int32_t) * EIGHT;
     return ge::GRAPH_SUCCESS;
 }
@@ -272,7 +327,11 @@ bool QuantBatchMatmulV4MsdTiling::SetMatmulTiling()
     InitPlatformInfo(&compileInfo_, platformInfo);
     matmul_tiling::MultiCoreMatmulTiling mm(platformInfo);
     mm.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_INT4, false);
-    mm.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_INT4, false);
+    if (inputParams_.weightNz) {
+        mm.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::NZ, matmul_tiling::DataType::DT_INT4, inputParams_.transB);      
+    } else {
+        mm.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_INT4, inputParams_.transB);        
+    }
     mm.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_FLOAT16);
     mm.SetBias(false);
     mm.SetOrgShape(baseM, inputParams_.nSize, inputParams_.kSize);
@@ -420,18 +479,26 @@ void QuantBatchMatmulV4MsdTiling::PrintMatmulTilingData() const
 
 bool QuantBatchMatmulV4MsdTiling::IsCapable()
 {
-    OP_TILING_CHECK(inputParams_.kSize > 18432 ,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "K should be less than 18432 on the A8W4 scenario,"
+    OP_TILING_CHECK(inputParams_.kSize > 29576 ,
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "K should be less than 29576 on the A8W4 scenario,"
                                                     "but now is %lu", inputParams_.kSize),
                     return false);
-    OP_TILING_CHECK(inputParams_.kSize % inputParams_.groupSize != 0 ,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "K should be divisible by groupSizek, but now k = %lu,"
-                                                    "groupSize is %lu", inputParams_.kSize, inputParams_.groupSize),
-                    return false);
-    OP_TILING_CHECK(inputParams_.groupSize != 256 ,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "groupSize should be 256, but now groupSize = %lu",
-                                                    inputParams_.groupSize),
-                    return false);
+    if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
+        OP_TILING_CHECK(inputParams_.kSize % inputParams_.groupSize != 0 ,
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "K should be divisible by groupSizek, but now k = %lu,"
+                                                        "groupSize is %lu", inputParams_.kSize, inputParams_.groupSize),
+                        return false);
+        OP_TILING_CHECK(inputParams_.groupSize != 256 ,
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "A8W4 pergroup groupSize should be 256, but now groupSize = %lu",
+                                                        inputParams_.groupSize),
+                        return false);        
+    } else {
+        OP_TILING_CHECK(inputParams_.groupSize != 0,
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "A8W4 perchannel groupSize should be 0, but now groupSize = %lu",
+                                                        inputParams_.groupSize),
+                        return false);
+    }
+
     return true;
 }
 
@@ -452,7 +519,7 @@ void QuantBatchMatmulV4MsdTiling::Reset()
     inputParams_.x1ScaleDtype = ge::DT_FLOAT;
     inputParams_.x2ScaleDtype = ge::DT_UINT64;
     inputParams_.yOffsetDtype = ge::DT_FLOAT;
-    inputParams_.antiQuantType = QuantBatchMatmulV4QuantType::MX;
+    inputParams_.antiQuantType = QuantBatchMatmulV4QuantType::K_C;
     inputParams_.opName = nullptr;
 }
 
