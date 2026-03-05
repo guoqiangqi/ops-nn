@@ -32,7 +32,7 @@ public:
     ~FusedQuantMatMulChecker() = default;
     bool CheckShape(const std::vector<gert::Shape *> &mandtoryShape,
                     const std::vector<const gert::StorageShape *> &optionalInputShape,
-                    const std::vector<int64_t> &dimValueOfMKN) const;
+                    const std::vector<int64_t> &dimValueOfMKN) const override;
 
 protected:
     uint32_t GetX1Idx() const override { return X1_INDEX_FQMM; }
@@ -45,7 +45,7 @@ protected:
     bool CheckShapeInRangeForOptionalInputs(const gert::StorageShape *scaleShape, const gert::StorageShape *biasShape,
                                             const gert::StorageShape *offsetShape) const;
     bool CheckDimValue(const gert::StorageShape *scaleShape, const gert::StorageShape *biasShape,
-                       const gert::StorageShape *offsetShape, const std::vector<int64_t> &DimValueOfMKN) const;
+                       const gert::StorageShape *offsetShape, const std::vector<int64_t> &dimValueOfMKN) const;
 };
 } // namespace optiling
 #endif // FUSED_QUANT_MATMUL_CHECKER_H
