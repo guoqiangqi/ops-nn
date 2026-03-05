@@ -15,7 +15,7 @@
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "index_put_with_sort_v2_tiling_arch35.h"
-
+#include "index/index_put_with_sort_v2/op_kernel/arch35/index_put_with_sort_v2_struct.h"
 namespace optiling
 {
 using namespace Ops::NN::OpTiling;
@@ -209,6 +209,14 @@ void IndexPutWithSortV2Tiling::LogTilingResult()
     OP_LOGI(OP_NAME, "indexedDimSize_: %ld, nonIndexedDimSize_: %ld", indexedDimSize_, nonIndexedDimSize_);
 }
 
+template<typename T>
+void CopyArray(T &arrSrc, T &arrDst, uint8_t count)
+{
+    for (uint8_t i = 0; i < count; i++) {
+        arrDst[i] = arrSrc[i];
+    }
+}
+
 void IndexPutWithSortV2Tiling::SetTilingData()
 {
     IndexPutWithSortV2TilingData* tilingData =
@@ -216,9 +224,9 @@ void IndexPutWithSortV2Tiling::SetTilingData()
     tilingData->nonIndexedDimNum = static_cast<int64_t>(nonIndexedDimNum_);
     tilingData->indexedDimSize = indexedDimSize_;
     tilingData->nonIndexedDimSize = nonIndexedDimSize_;
-    tilingData->nonIdxedStride = nonIdxedStride_;
-    tilingData->nonIdxedSelfStride = nonIdxedSelfStride_;
-    tilingData->nonIdxedValueStride = nonIdxedValueStride_;
+    CopyArray(nonIdxedStride_, tilingData->nonIdxedStride, MAX_DIM_NUM);
+    CopyArray(nonIdxedSelfStride_, tilingData->nonIdxedSelfStride, MAX_DIM_NUM);
+    CopyArray(nonIdxedValueStride_, tilingData->nonIdxedValueStride, MAX_DIM_NUM);
     tilingData->idxedValueStride = idxedValueStride_;
     tilingData->indexedThreadNum = indexedThreadNum_;
     tilingData->nonIndexedThreadNum = nonIndexedThreadNum_;

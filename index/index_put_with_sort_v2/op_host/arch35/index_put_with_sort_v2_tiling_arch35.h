@@ -54,9 +54,9 @@ private:
     int64_t nonIdxedStride_[MAX_DIM_NUM] = {1, 1, 1, 1, 1, 1, 1, 1};
     int64_t nonIdxedSelfStride_[MAX_DIM_NUM] = {1, 1, 1, 1, 1, 1, 1, 1};
     int64_t nonIdxedValueStride_[MAX_DIM_NUM] = {1, 1, 1, 1, 1, 1, 1, 1};
-    bool isContinous_;
-    bool accumulate_;
-    bool indexedBlockMode_;
+    uint32_t isContinous_;
+    uint32_t accumulate_;
+    uint32_t indexedBlockMode_;
     int64_t idxedValueStride_;
     int64_t indexedThreadNum_;
     int64_t nonIndexedThreadNum_;
@@ -66,7 +66,7 @@ private:
     ge::graphStatus CheckInputsShape();
     ge::graphStatus CheckInputsDtypeAndFormat();
     ge::graphStatus CheckShapesEqual(gert::Shape& shape0, gert::Shape& shape1);
-    bool IsIndexedContinous(const int64_t* arr, int64_t size);
+    uint32_t IsIndexedContinous(const int64_t* arr, int64_t size);
     void CalcSelfAndValueStride(int64_t* selfStride, int64_t* valueStride);
     void CalcNonIndexedStride(int64_t* selfStride, int64_t* valueStride);
     void CalcThreadNum();

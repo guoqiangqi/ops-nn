@@ -15,19 +15,19 @@
 #ifndef OPS_BUILD_IN_OP_TILING_RUNTIME_INDEX_PUT_WITH_SORT_V2_ARCH35_H
 #define OPS_BUILD_IN_OP_TILING_RUNTIME_INDEX_PUT_WITH_SORT_V2_ARCH35_H
 
-#include "register/op_impl_registry.h"
 #include "op_host/tiling_base.h"
-#include "register/tilingdata_base.h"
+#include "op_host/tiling_templates_registry.h"
+#include "op_host/tiling_util.h"
 
 namespace optiling {
 constexpr size_t MAX_DIM_NUM = 8;
 
 END_TILING_DATA_DEF;
 
-class IndexPutWithSortV2Tiling : public Ops::NN::Optiling::TilingBaseClass
+class IndexPutWithSortV2SIMDTiling : public Ops::NN::Optiling::TilingBaseClass
 {
 public:
-    explicit IndexPutWithSortV2Tiling(gert::TilingContext* context) : TilingBaseClass(context)
+    explicit IndexPutWithSortV2SIMDTiling(gert::TilingContext* context) : TilingBaseClass(context)
     {
     }
 
@@ -43,7 +43,6 @@ protected:
     ge::graphStatus PostTiling() override;
 
 private:
-    IndexPutWithSortV2SIMDTilingData tilingData_;
     uint32_t selfDimNum_;
     uint32_t indexedDimNum_{0};
     uint32_t nonIndexedDimNum_{0};
@@ -72,6 +71,7 @@ private:
     int64_t colLoop_ = 0;
 
     int64_t xTypeSize_ = 0;
+    int64_t xCastDtypeSize_ = 0;
     int64_t indicesTypeSize_ = 0;
 
     int64_t rowBlockFactor_ = 1;
