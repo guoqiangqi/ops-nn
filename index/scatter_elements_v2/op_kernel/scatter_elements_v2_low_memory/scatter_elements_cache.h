@@ -151,7 +151,7 @@ private:
         if constexpr (std::is_same<T, V>::value) {
             dstUbLocal = this->xLocalTensor;
         } else {
-            dstUbLocal = this->xLocalTensor.template ReinterpretCast<T>()[X_LOCAL_LENGTH / 2];
+            dstUbLocal = this->xLocalTensor[X_LOCAL_LENGTH / 2].template ReinterpretCast<T>();
         }
         DataCopyPad(dstUbLocal, this->xGm[src], copyParams, padParams);
         PIPE_MTE2_S();
@@ -190,7 +190,7 @@ private:
         if constexpr (std::is_same<T, V>::value) {
             updatesUbLocal = this->updatesLocalTensor;
         } else {
-            updatesUbLocal = this->updatesLocalTensor.template ReinterpretCast<T>()[INDICES_LOCAL_LENGTH / 2];
+            updatesUbLocal = this->updatesLocalTensor[INDICES_LOCAL_LENGTH / 2].template ReinterpretCast<T>();
         }
 
         DataCopyPad(updatesUbLocal, this->updatesGm[mteStart], copyParams, padParams);
