@@ -33,6 +33,22 @@ ASCENDC_TPL_SEL(
 )
 
 
+class IndexPutWithSortV2SmidTilingData {
+public:
+    int64_t nonIndexedDimNum = 0;
+    int64_t indexedDimSize = 0;
+    int64_t nonIndexedDimSize = 0;
+    int64_t indicesFactor = 0;
+    int64_t ubFactor = 0;
+    int64_t colLoop = 0;
+    int64_t rowBlockFactor = 0;
+    int64_t rowUseCoreNum = 0;
+    int64_t rowTailBlockFactor = 0;
+    int64_t colBlockFactor = 0;
+    int64_t colUseCoreNum = 0;
+    int64_t colTailBlockFactor = 0;
+};
+
 class IndexPutWithSortV2TilingData {
 public:
   int64_t nonIndexedDimNum = 0;

@@ -66,14 +66,15 @@ private:
 
     int64_t inOutUb_ = 0;
     int64_t castUb_ = 0;
-    int64_t indicesFactor_ = 0;
-    int64_t ubFactor_ = 0;
-    int64_t colLoop_ = 0;
 
+    ge::DataType xDataType_;
     int64_t xTypeSize_ = 0;
     int64_t xCastDtypeSize_ = 0;
     int64_t indicesTypeSize_ = 0;
 
+    int64_t indicesFactor_ = 0;
+    int64_t ubFactor_ = 0;
+    int64_t colLoop_ = 0;
     int64_t rowBlockFactor_ = 1;
     int64_t rowUseCoreNum_ = 1;
     int64_t rowTailBlockFactor_ = 1;
