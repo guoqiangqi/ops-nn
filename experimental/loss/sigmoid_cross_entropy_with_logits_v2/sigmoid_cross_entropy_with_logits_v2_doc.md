@@ -22,7 +22,11 @@ sigmoid_cross_entropy_with_logits_v2.py
 - 支持动态shape/动态格式，依赖shape_util提供的variable_shape及分类调度。
 
 SigmoidCrossEntropyWithLogitsV2算子TBE版本的整体流程图如下图所示：
+<<<<<<< HEAD
 ![exported_image.png](https://raw.gitcode.com/qianxun0121/image/blobs/f2c7d4451287d7b2819580f42ee2bbd6cabb6de3/tbe1.png 'exported_image.png')
+=======
+![exported_image.png](https://raw.gitcode.com/qianxun0121/image/raw/main/tbe.png 'exported_image.png')
+>>>>>>> e3e7a1c8b4d3d0ab7d0ca9c49ebc5dbfd3a2695c
 
 # 2需求分析
 ## 2.1 外部组件依赖
@@ -35,12 +39,21 @@ SigmoidCrossEntropyWithLogitsV2算子TBE版本的整体流程图如下图所示�
 |:---:|:---:|:---:|:---:|:---:|:---:|
 | predict | 必选输入 | float16/float32/bfloat16 | ND/NC1HWC0/NDC1HWC0 | 任意形状（支持动态形状/动态秩） | 预测logits张量 |
 | target | 必选输入 | float16/float32/bfloat16 | 同predict | 同predict | 目标张量，与predict对齐 |
+<<<<<<< HEAD
 | weight | 可选输入 | float16/float32/bfloat16 | 标量或可广播形状 | 同predict | 样本权重，可按元素广播 |
 | pos_weight | 可选输入 | float16/float32/bfloat16 | 标量或可广播形状 | 同predict | 正样本权重，仅作用于target=1分量 |
 | loss | 必选输出 | float32 | 同predict | 与predict同shape | 逐元素交叉熵loss |
 | reduction | 可选属性 | str | --- | --- | none/sum/mean，当前仅支持none，none表示不做任何操作 |
 #### 2）相关约束
 - predict/target/weight/pos_weight形状必须一致；weight/pos_weight暂不做广播处理。  
+=======
+| weight | 可选输入 | float16/float32/bfloat16 | 标量或可广播形状 | 与predict可广播 | 样本权重，可按元素广播 |
+| pos_weight | 可选输入 | float16/float32/bfloat16 | 标量或可广播形状 | 与predict可广播 | 正样本权重，仅作用于target=1分量 |
+| loss | 必选输出 | float32 | 同predict | 与predict同shape | 逐元素交叉熵loss |
+| reduction | 可选属性 | str | --- | --- | none/sum/mean，当前仅支持none，none表示不做任何操作 |
+#### 2）相关约束
+- predict/target形状必须一致；weight/pos_weight需可广播到predict形状。  
+>>>>>>> e3e7a1c8b4d3d0ab7d0ca9c49ebc5dbfd3a2695c
 - reduction仅影响框架侧后处理，AscendC核不在内核内做规约。
 
 # 3 需求详细设计
@@ -67,7 +80,11 @@ bigCoreDataNum = （（everyCoreBlockNum + 1） * BLOCK_SIZE） / inputBytes // 
 5. 每核分块数：smallTileNum = smallCoreDataNum / tileDataNum，finalSmallTileNum = （smallCoreDataNum % tileDataNum == 0） ? smallTileNum : smallTileNum + 1；big核同理。各核按tileDataNum循环搬运predict/target，weight/pos_weight按需广播后参与计算。
 #### 3）tilingkey规划策略
 采用标准化模板：tilingKey = GET_TPL_TILING_KEY（0），BlockDim设置为最终核心数，保证核间分配一致。
+<<<<<<< HEAD
 数据检测：仅支持float32/float16/bfloat16；predict/target/weight/pos_weight形状必须一致,weight/pos_weight暂不做广播处理，否则返回不支持。
+=======
+数据检测：仅支持float32/float16/bfloat16；predict与target形状必须一致；weight/pos_weight需可广播到predict形状，否则返回不支持。
+>>>>>>> e3e7a1c8b4d3d0ab7d0ca9c49ebc5dbfd3a2695c
 
 ### 3.2.2 kernel侧设计：
 #### 3.2.2.1 Kernel侧实现描述
@@ -79,7 +96,11 @@ Kernel分为Init与Process阶段，Process包含数据搬入（CopyIn）、核�
 - 绑定predict/target/weight/pos_weight（可选）和输出loss的GM地址。
 
 2. Process计算阶段  
+<<<<<<< HEAD
 - CopyIn：按tileDataNum从GM搬运predict/target到UB；若存在weight/pos_weight，按tile范围搬入UB；双Buffer交替。  
+=======
+- CopyIn：按tileDataNum从GM搬运predict/target到UB；若存在weight/pos_weight，按tile范围广播后搬入UB；双Buffer交替。  
+>>>>>>> e3e7a1c8b4d3d0ab7d0ca9c49ebc5dbfd3a2695c
 - Compute：
   - 若平台支持，fp16/bf16输入先Cast到fp32，保持中间计算稳定；
   - 计算max_val = max（-x, 0），log_term = log（exp（-max_val） + exp（-x - max_val）） + max_val；
@@ -88,10 +109,17 @@ Kernel分为Init与Process阶段，Process包含数据搬入（CopyIn）、核�
 - CopyOut：将当前tile的loss写回GM，对应predict同shape位置。
 
 #### 3.2.2.2 AscendC实现流程图
+<<<<<<< HEAD
 ![exported_image（1）.png](https://raw.gitcode.com/qianxun0121/image/blobs/ef18cb034491e0a0acf82a90e7f7df7fc490dc8b/ascend1.png 'exported_image（1）.png')
 
 #### 3.2.2.3 AscendC实现与TBE差异
 - AscendC按tile循环执行逐元素计算；TBE由向量算子自动调度。  
+=======
+![exported_image（1）.png](https://raw.gitcode.com/qianxun0121/image/raw/main/AscendC.png 'exported_image（1）.png')
+
+#### 3.2.2.3 AscendC实现与TBE差异
+- AscendC按tile循环执行逐元素计算并手动广播可选权重；TBE由向量算子自动调度。  
+>>>>>>> e3e7a1c8b4d3d0ab7d0ca9c49ebc5dbfd3a2695c
 - 平台支持时全流程fp32中间计算，较TBE等价或更稳定；不支持时退化为fp16/bf16计算。  
 - reduction依旧在框架侧完成，内核只产出逐元素loss，与TBE保持一致。
 
@@ -103,7 +131,11 @@ Kernel分为Init与Process阶段，Process包含数据搬入（CopyIn）、核�
 | Atlas 800I/T A2 | √ |
 
 ## 3.4算子约束限制
+<<<<<<< HEAD
 - predict/target/weight/pos_weight形状必须一致；weight/pos_weight暂不做广播处理。 
+=======
+- 不支持对predict/target做额外广播；weight/pos_weight需能广播到predict。  
+>>>>>>> e3e7a1c8b4d3d0ab7d0ca9c49ebc5dbfd3a2695c
 - reduction在内核外完成；若上层未触发规约，输出即为逐元素loss。  
 - dtype超出float16/float32/bfloat16直接报错。
 
