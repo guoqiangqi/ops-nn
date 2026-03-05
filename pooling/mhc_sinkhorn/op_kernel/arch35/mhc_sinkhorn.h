@@ -24,7 +24,7 @@
 namespace MhcSinkhorn {
 using namespace AscendC;
 
-constexpr int64_t MASK_BUFFER_SIZE = 256;
+constexpr int64_t MASK_BUFFER_SIZE = 64;
 constexpr uint32_t MASK_4 = 0b00000000000000001111111111111111;
 constexpr uint32_t MASK_6 = 0b00000000111111111111111111111111;
 constexpr uint32_t MASK_8 = 0b11111111111111111111111111111111;
@@ -139,7 +139,7 @@ __aicore__ inline void MhcSinkhornSimd::CalcSoftmax(
         MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_E2B_B32>(sumReg, maxAddr);
         MicroAPI::Div(softmaxReg, softmaxReg, sumReg, maskReg);
 
-        MicroAPI::DataCopyScatter(inputAddr, softmaxReg, (MicroAPI::RegTensor<uint32_t>&)(indexReg), maskReg);
+        MicroAPI::DataCopyScatter(outputAddr, softmaxReg, (MicroAPI::RegTensor<uint32_t>&)(indexReg), maskReg);
     }
 }
 
@@ -182,7 +182,7 @@ __aicore__ inline void MhcSinkhornSimd::CalcCol(
         MicroAPI::Adds(sumReg, sumReg, eps, maskReg);
         MicroAPI::Div(resReg, gatherReg, sumReg, maskReg);
 
-        MicroAPI::DataCopyScatter(inputAddr, resReg, (MicroAPI::RegTensor<uint32_t>&)(indexReg), maskReg);
+        MicroAPI::DataCopyScatter(outputAddr, resReg, (MicroAPI::RegTensor<uint32_t>&)(indexReg), maskReg);
     }
 }
 
@@ -224,7 +224,7 @@ __aicore__ inline void MhcSinkhornSimd::CalcRow(
         MicroAPI::Adds(sumReg, sumReg, eps, maskReg);
         MicroAPI::Div(resReg, gatherReg, sumReg, maskReg);
 
-        MicroAPI::DataCopyScatter(inputAddr, resReg, (MicroAPI::RegTensor<uint32_t>&)(indexReg), maskReg);
+        MicroAPI::DataCopyScatter(outputAddr, resReg, (MicroAPI::RegTensor<uint32_t>&)(indexReg), maskReg);
     }
 }
 
@@ -276,15 +276,15 @@ __aicore__ inline void MhcSinkhornSimd::Process()
         for (uint16_t i = 0; i < repeatTimes; i++) {
             for (uint16_t j = 0; j < n_; j++) {
                 auto curInputAddr = inputAddr + i * repeatSize + j * n_;
-                auto curOutputAddr = outputAddr;
+                auto curOutputAddr = outputAddr + i * repeatSize + j * n_;
                 CalcSoftmax(curInputAddr, curOutputAddr, maskAddr, maxAddr, static_cast<uint32_t>(dataLen), static_cast<uint32_t>(n_));
             }
         }
 
          for (uint16_t i = 0; i < repeatTimes; i++) {
             for (uint16_t j = 0; j < n_; j++) {
-                auto curInputAddrCol = inputAddr + i * repeatSize + j;
-                auto curOutputAddrCol = outputAddr;
+                auto curInputAddrCol = outputAddr + i * repeatSize + j;
+                auto curOutputAddrCol = outputAddr + i * repeatSize + j;
                 CalcCol(curInputAddrCol, curOutputAddrCol, maskAddr, maxAddr, static_cast<uint32_t>(dataLen), static_cast<uint32_t>(n_), tilingData_.eps);
             }
         }
@@ -292,9 +292,9 @@ __aicore__ inline void MhcSinkhornSimd::Process()
         for (int64_t iter = 0; iter < tilingData_.num_iters - 1; iter++) {
             for (uint16_t i = 0; i < repeatTimes; i++) {
                 for (uint16_t j = 0; j < n_; j++) {
-                    auto curInputAddrRow = inputAddr + i * repeatSize + j * n_;
+                    auto curInputAddrRow = outputAddr + i * repeatSize + j * n_;
                     auto curOutputAddrRow = outputAddr + i * repeatSize + j * n_;
-                    auto curInputAddrCol = inputAddr + i * repeatSize + j;
+                    auto curInputAddrCol = outputAddr + i * repeatSize + j;
                     auto curOutputAddrCol = outputAddr + i * repeatSize + j;
                     CalcRow(
                         curInputAddrRow, curOutputAddrRow, maskAddr, maxAddr, static_cast<uint32_t>(dataLen), static_cast<uint32_t>(n_), tilingData_.eps);
@@ -306,7 +306,9 @@ __aicore__ inline void MhcSinkhornSimd::Process()
 
         inputQue_.EnQue<float>(inputLocal);
         inputLocal = inputQue_.DeQue<float>();
-        DataCopyPad(y_[inputOffset], inputLocal, dataCopyExtParams);
+        outputQue_.EnQue<float>(outputLocal);
+        outputLocal = outputQue_.DeQue<float>();
+        DataCopyPad(y_[inputOffset], outputLocal, dataCopyExtParams);
     }
 
     inputQue_.FreeTensor<float>(inputLocal);
