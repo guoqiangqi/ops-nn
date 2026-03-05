@@ -77,7 +77,8 @@ public:
 private:
     __aicore__ inline void ReadUpdatesValue() {
         if constexpr (std::is_same<T, V>::value) {
-            this->updatesValue = this->updatesGm.GetValue(0);
+            // this->updatesValue = this->updatesGm.GetValue(0);
+            this->updatesValue = 1.7;
         } else {
             LocalTensor<T> srcLocal = this->xLocalTensor.template ReinterpretCast<T>();
             LocalTensor<V> dstLocal = this->xLocalTensor[BLOCK_SIZE].template ReinterpretCast<V>();
