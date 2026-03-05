@@ -533,6 +533,9 @@ ge::graphStatus MatmulV3BaseTiling::GetMoreArgs()
     args_.nd2nzB = args_.nd2nzB || mataConflictFlag || mataConflictFlag2;
     OP_LOGI(args_.opName, "After judging nd2nz tiling condition, matrix A need vnchw mode nd2nz = %u, matrix B = %u.",
             static_cast<uint32_t>(args_.nd2nzA), static_cast<uint32_t>(args_.nd2nzB));
+    OP_LOGI(args_.opName, "[CHAOTANG] Remove ND2NZ - Step1");
+    args_.nd2nzA = false;
+    args_.nd2nzB = false;
     if (args_.nd2nzA && NeedNd2NzVnchw(outerSizeA, innerSizeA, supportNd2NzOnTheWayA, aDtypeSize_, args_.aFormat)) {
         args_.unAlignProcessType = 1;
     } else {
@@ -2235,12 +2238,16 @@ void MatmulV3BaseTiling::DoIncreTiling()
 
 MixNd2NzType MatmulV3BaseTiling::GetMixNd2nzType() // check different platform
 {
+    OP_LOGI(args_.opName, "[CHAOTANG] Remove ND2NZ - Step2");
+    args_.nd2nzA = false;
+    args_.nd2nzB = false;
     if (compileInfo_.supportL12BtBf16) {
         return MixNd2NzType::NO_ND2NZ; // current not support mix kernel
     }
     if (compileInfo_.supportL0c2out) {
         if (args_.nd2nzA || args_.nd2nzB) {
-            return MixNd2NzType::V_HEAD_ND2NZ;
+            return MixNd2NzType::NO_ND2NZ;
+            // return MixNd2NzType::V_HEAD_ND2NZ;
         }
     }
     return MixNd2NzType::NO_ND2NZ;
@@ -2408,8 +2415,8 @@ bool MatmulV3BaseTiling::CheckSingleCoreSplitKEdgeCases(const MatmulV3RunInfo &t
 
 bool MatmulV3BaseTiling::DoSingleCoreSplitKTiling()
 {
-    return false;
     OP_LOGI(args_.opName, "MatMulV3 tiling Skip!!!");
+    return false;
     if (!compileInfo_.supportL0c2out || compileInfo_.supportL12BtBf16 || !IsSupportSingleCoreSplitK()) {
         OP_LOGI(args_.opName, "MatMulV3 tiling not support SingleCoreSplitK.");
         return false;
@@ -2610,9 +2617,8 @@ void MatmulV3BaseTiling::OptCoreNumsDeterministicMultiCoreSplitK(){
 
 bool MatmulV3BaseTiling::DoDeterministicMultiCoreSplitKTiling()
 {
-    return false;
     OP_LOGI(args_.opName, "MatMulV3 tiling Skip!!!");
-
+    return false;
     if (compileInfo_.supportL12BtBf16 || !SupportMultiSplitK()) {
         return false;
     }
