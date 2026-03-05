@@ -15,7 +15,7 @@
 
 #ifndef SCATTER_ELEMENTS_CACHE_H
 #define SCATTER_ELEMENTS_CACHE_H
-#include "scatter_elements_v2_cache_base.h"
+#include "common.h"
 
 namespace ScatterElementsV2NS {
 using namespace AscendC;
@@ -66,13 +66,29 @@ public:
 
     __aicore__ inline void Process() {
         if constexpr (IsScalar) {
-            
+            this->ReadUpdatesValue();
         }
         this->GetCoreTasks();
         this->DoRowsScatterElements();
     }
 
 private:
+    __aicore__ inline void ReadUpdatesValue() {
+        if constexpr (std::is_same<T, V>) {
+            this->updatesValue = this->updatesGm.GetValue(0);
+        } else {
+            LocalTensor<T> srcLocal = this->xLocalTensor.template ReinterpretCast<T>();
+            LocalTensor<V> dstLocal = this->xLocalTensor[BLOCK_SIZE].template ReinterpretCast<V>();
+
+            DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
+            DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+            DataCopyPad(srcLocal[0], this->updatesGm[0], copyParams, padParams);
+            PIPE_MTE2_S();
+            Cast(dstLocal[0], srcLocal[0], RoundMode::CAST_NONE, 1);
+            PIPE_V_S();
+            this->updatesValue = dstLocal.GetValue(0);
+        }
+    }
     /*
      * \brief 按索引行数分核，最终计算出每个核分到的任务数和起始任务
      */
@@ -246,16 +262,16 @@ private:
                 }
                 PIPE_MTE2_S();
                 // 处理每个索引
-                this->DoRowsScatterElementsSliceOneByOne(indicesNums, j);
+                this->DoScatterElementsOneByOne(0, indicesNums, 0, j * this->xDim1);
                 PIPE_S_MTE2();
             }
         }
     }
 
-    __aicore__ inline void DoRowsScatterElementsSliceOneByOne(uint64_t indicesNums, uint64_t taskId) {
-        auto indicesUbAddress = reinterpret_cast<__ubuf__ U *>(this->indicesLocalTensor.GetPhyAddr(0));
-        auto updatesUbAddress = reinterpret_cast<__ubuf__ V *>(this->updatesLocalTensor.GetPhyAddr(0));
-        auto xUbAddress = reinterpret_cast<__ubuf__ V *>(this->xLocalTensor.GetPhyAddr(0));
+    __aicore__ inline void DoScatterElementsOneByOne(uint64_t indicesStart, uint64_t indicesNums, uint64_t updatesStart, uint64_t xStart) {
+        auto indicesUbAddress = reinterpret_cast<__ubuf__ U *>(this->indicesLocalTensor.GetPhyAddr(indicesStart));
+        auto updatesUbAddress = reinterpret_cast<__ubuf__ V *>(this->updatesLocalTensor.GetPhyAddr(updatesStart));
+        auto xUbAddress = reinterpret_cast<__ubuf__ V *>(this->xLocalTensor.GetPhyAddr(xStart));
         U indicesCache[8];
         V updatesCache[8];
         uint64_t staticTimes = indicesNums / 8;
@@ -287,11 +303,10 @@ private:
                 if constexpr (!IsScalar) {
                     value = updatesCache[k];
                 }
-                uint32_t dst = taskId * this->xDim1 + indexValue;
                 if constexpr (MODE == 0) {
-                    *(xUbAddress + dst) = value;
+                    *(xUbAddress + indexValue) = value;
                 } else {
-                    *(xUbAddress + dst) += value;
+                    *(xUbAddress + indexValue) += value;
                 }
             }
         }
@@ -303,11 +318,10 @@ private:
             if constexpr (!IsScalar) {
                 value = *(updatesUbAddress + i);
             }
-            uint32_t dst = taskId * this->xDim1 + indexValue;
             if constexpr (MODE == 0) {
-                *(xUbAddress + dst) = value;
+                *(xUbAddress + indexValue) = value;
             } else {
-                *(xUbAddress + dst) += value;
+                *(xUbAddress + indexValue) += value;
             }
         }
     }
@@ -330,7 +344,6 @@ private:
             mteStart = (startTask + i * mteNums) * this->updatesDim1;
             this->CopyInupdatesRows(mteStart, nums, rowMteMode);
             PIPE_MTE2_S();
-            // 处理搬入的索引行
             this->ScatterElementsRowsInUb(nums, rowMteMode, i * mteNums);
             PIPE_S_MTE2();
         }
@@ -339,80 +352,26 @@ private:
     __aicore__ inline void ScatterElementsRowsInUb(uint64_t rowNums, uint64_t rowMteMode, uint64_t xStartRow) {
         if (rowMteMode == 0 || rowMteMode == MTE_UPDATES_MODE) {
             // indices updates one to one
-            this->DoRowsScatterElementsAggOneByOne(rowNums, this->updatesDim1, xStartRow);
+            for (uint64_t i = 0; i < rowNums; i++) {
+                for (uint64_t j = 0; j < this->indicesDim1; j++) {
+                    DoScatterElementsOneByOne(i * this->indicesDim1, this->indicesDim1,
+                                              i * this->updatesDim1, (xStartRow + i) * this->xDim1);
+                }
+            }
         } else if (rowMteMode == 1) {
             // updates是循环搬运上来的，中间有气泡
-            uint64_t aligned = 32 / sizeof(T); // todo: 对齐到32字节，之前是按照8字节对齐，bool有个精度问题，需要验证下是否已经解决
-            uint64_t indicesDim1Aligned = ((this->indicesDim1 + aligned - 1) / aligned) * aligned;
-            this->DoRowsScatterElementsAggOneByOne(rowNums, indicesDim1Aligned, xStartRow);
-        }
-    }
+            uint64_t aligned = BLOCK_SIZE / sizeof(T);
+            uint64_t updatesUbSize = ((this->indicesDim1 + aligned - 1) / aligned) * aligned;
 
-    __aicore__ inline void DoRowsScatterElementsAggOneByOne(uint64_t rowNums, uint64_t updatesBlockLengh, uint64_t xStartRow) {
-        auto indicesUbAddress = reinterpret_cast<__ubuf__ U *>(this->indicesLocalTensor.GetPhyAddr(0));
-        auto updatesUbAddress = reinterpret_cast<__ubuf__ V *>(this->updatesLocalTensor.GetPhyAddr(0));
-        auto xUbAddress = reinterpret_cast<__ubuf__ V *>(this->xLocalTensor.GetPhyAddr(0));
-        U indicesCache[8];
-        V updatesCache[8];
-        for (uint64_t i = 0; i < rowNums; i++) {
-            for (uint64_t j = 0; j < this->indicesDim1; j++) {
-                uint64_t staticTimes = this->indicesDim1 / 8;
-                uint64_t offsetIndices = i * this->indicesDim1;
-                uint64_t offsetUpdates = i * updatesBlockLengh;
-                // 处理8的倍数部分（向量化处理）
-                for (uint64_t i = 0; i < staticTimes; i++) {
-                    offsetIndices += i * 8;
-                    indicesCache[0] = *(indicesUbAddress + offsetIndices + 0);
-                    indicesCache[1] = *(indicesUbAddress + offsetIndices + 1);
-                    indicesCache[2] = *(indicesUbAddress + offsetIndices + 2);
-                    indicesCache[3] = *(indicesUbAddress + offsetIndices + 3);
-                    indicesCache[4] = *(indicesUbAddress + offsetIndices + 4);
-                    indicesCache[5] = *(indicesUbAddress + offsetIndices + 5);
-                    indicesCache[6] = *(indicesUbAddress + offsetIndices + 6);
-                    indicesCache[7] = *(indicesUbAddress + offsetIndices + 7);
-                    if constexpr (!IsScalar) {
-                        offsetUpdates += i * 8;
-                        updatesCache[0] = *(updatesUbAddress + offsetUpdates + 0);
-                        updatesCache[1] = *(updatesUbAddress + offsetUpdates + 1);
-                        updatesCache[2] = *(updatesUbAddress + offsetUpdates + 2);
-                        updatesCache[3] = *(updatesUbAddress + offsetUpdates + 3);
-                        updatesCache[4] = *(updatesUbAddress + offsetUpdates + 4);
-                        updatesCache[5] = *(updatesUbAddress + offsetUpdates + 5);
-                        updatesCache[6] = *(updatesUbAddress + offsetUpdates + 6);
-                        updatesCache[7] = *(updatesUbAddress + offsetUpdates + 7);
-                    }
-                    // ub上做scatterElements
-                    for (uint64_t k = 0; k < 8; k++) {
-                        int32_t indexValue = indicesCache[k];
-                        T value = this->updatesValue;
-                        if constexpr (!IsScalar) {
-                            value = updatesCache[k];
-                        }
-                        uint32_t dst = (xStartRow + i) * this->xDim1 + indexValue;
-                        if constexpr (MODE == 0) {
-                            *(xUbAddress + dst) = value;
-                        } else {
-                            *(xUbAddress + dst) += value;
-                        }
-                    }
-                }
-                // 处理剩余部分（少于8个元素）
-                for (uint64_t i = staticTimes * 8; i < this->indicesDim1; i++) {
-                    int32_t indexValue = *(indicesUbAddress + offsetIndices + i);
-                    T value = this->updatesValue;
-                    if constexpr (!IsScalar) {
-                        value = *(updatesUbAddress + offsetUpdates + i);
-                    }
-                    uint32_t dst = (xStartRow + i) * this->xDim1 + indexValue;
-                    if constexpr (MODE == 0) {
-                        *(xUbAddress + dst) = value;
-                    } else {
-                        *(xUbAddress + dst) += value;
-                    }
+            for (uint64_t i = 0; i < rowNums; i++) {
+                for (uint64_t j = 0; j < this->indicesDim1; j++) {
+                    DoScatterElementsOneByOne(i * this->indicesDim1, this->indicesDim1,
+                                              i * updatesUbSize, (xStartRow + i) * this->xDim1);
                 }
             }
         }
     }
+
 private:
     LocalTensor<U> indicesLocalTensor;
     LocalTensor<V> updatesLocalTensor;
@@ -431,7 +390,6 @@ private:
     uint64_t updatesDim1 = 0; // updates.shape[1]
     uint64_t coreStartTask = 0; // 核分到的起始任务，每个任务为1行或1列
     uint64_t coreTasks = 0; // 核分到的行数
-    // 索引多行一起搬入时的参数:
     uint64_t aggTasks = 0; // 一次搬入的任务
     uint64_t aggTimes = 0; // coreTasks行，需要聚集多少次
     uint64_t aggLeftTasks = 0; // 剩余的任务行
