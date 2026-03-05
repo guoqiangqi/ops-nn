@@ -65,10 +65,10 @@ ge::graphStatus AdaLayerNormGradWorkspaceTiling::DoOpTiling()
     } else {
         colAlignM = CeilDiv(static_cast<int64_t>(commonParams.colSize), LNG_B16_ALIGN_FACTOR) * LNG_B16_ALIGN_FACTOR;
     }
-    batch_ = static_cast<int64_t>(commonParams.batchSize);
-    seq_ = static_cast<int64_t>(commonParams.seqSize);
-    row_ = static_cast<int64_t>(commonParams.rowSize);
-    col_ = static_cast<int64_t>(commonParams.colSize);
+    int64_t batch_ = static_cast<int64_t>(commonParams.batchSize);
+    int64_t seq_ = static_cast<int64_t>(commonParams.seqSize);
+    int64_t row_ = static_cast<int64_t>(commonParams.rowSize);
+    int64_t col_ = static_cast<int64_t>(commonParams.colSize);
 
     td_.set_batch(batch_);
     td_.set_seq(seq_);
