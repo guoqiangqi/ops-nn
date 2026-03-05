@@ -64,7 +64,7 @@ bool CheckNotNullPtr(
     return true;
 }
 
-const std::initializer_list<op::DataType> GetDtypeSupportListBySocVersion()
+static const std::initializer_list<op::DataType> GetDtypeSupportListBySocVersion()
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     switch (socVersion) {
