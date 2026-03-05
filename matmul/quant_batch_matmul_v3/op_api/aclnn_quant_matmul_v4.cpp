@@ -369,7 +369,8 @@ static inline bool CheckDtypeValid(TupleTensor mandatoryTensors, TupleOptional o
 
     // 无芯片差异的公共校验
     if (!isA8W4Msd(x1, x2, scale, pertokenScale) && x1->GetDataType() != x2->GetDataType()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1 and x2 dtype should be same, actual x1 dtype is %s and x2 dtype is %s.",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In non-A8W4 case, x1 and x2 dtype should be same, \
+        actual x1 dtype is %s and x2 dtype is %s.",
                 op::ToString(x1->GetDataType()).GetString(), op::ToString(x2->GetDataType()).GetString());
         return false;
     }
