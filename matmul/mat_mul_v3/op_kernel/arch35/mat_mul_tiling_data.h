@@ -175,7 +175,7 @@ struct MatMulV3MNEqOneBasicTilingData{
     uint32_t blockCount = 1;
     uint32_t loopK = 1;
     uint32_t loopMN = 1;
-    uint32_t baseMN = 8;
+    uint32_t baseMN = 16;
     uint32_t baseK = 1024;
     bool hasBias = false;
     bool isATrans = false;
