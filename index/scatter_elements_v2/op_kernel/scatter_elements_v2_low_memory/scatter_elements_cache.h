@@ -109,38 +109,38 @@ private:
     }
 
     __aicore__ inline void CopyInupdatesRows(uint64_t mteStart, uint64_t nums, uint64_t rowMteMode) {
-        LocalTensor<T> dstUbLocal;
-        if constexpr (std::is_same<T, V>) {
-            dstUbLocal = this->updatesLocalTensor;
-        } else {
-            dstUbLocal = this->updatesLocalTensor.template ReinterpretCast<T>()[INDICES_LOCAL_LENGTH / 2];
-        }
+        // LocalTensor<T> dstUbLocal;
+        // if constexpr (std::is_same<T, V>) {
+        //     dstUbLocal = this->updatesLocalTensor;
+        // } else {
+        //     dstUbLocal = this->updatesLocalTensor.template ReinterpretCast<T>()[INDICES_LOCAL_LENGTH / 2];
+        // }
 
-        if (rowMteMode == 1) {
-            DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->indicesDim1 * sizeof(T)), 0, 0, 0};
-            DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-            uint64_t aligned = BLOCK_SIZE / sizeof(T);
-            uint64_t indicesDim1Aligned = ((this->indicesDim1 + aligned - 1) / aligned) * aligned;
-            for (uint64_t i = 0; i < nums; i++) {
-                DataCopyPad(dstUbLocal[i * indicesDim1Aligned], this->updatesGm[mteStart + i * this->updatesDim1], copyParams, padParams);
-            }
-        } else {
-            DataCopyExtParams copyParams{1, static_cast<uint32_t>(nums * this->updatesDim1 * sizeof(T)), 0, 0, 0};
-            DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-            DataCopyPad(dstUbLocal, this->updatesGm[mteStart], copyParams, padParams);
-        }
+        // if (rowMteMode == 1) {
+        //     DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->indicesDim1 * sizeof(T)), 0, 0, 0};
+        //     DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+        //     uint64_t aligned = BLOCK_SIZE / sizeof(T);
+        //     uint64_t indicesDim1Aligned = ((this->indicesDim1 + aligned - 1) / aligned) * aligned;
+        //     for (uint64_t i = 0; i < nums; i++) {
+        //         DataCopyPad(dstUbLocal[i * indicesDim1Aligned], this->updatesGm[mteStart + i * this->updatesDim1], copyParams, padParams);
+        //     }
+        // } else {
+        //     DataCopyExtParams copyParams{1, static_cast<uint32_t>(nums * this->updatesDim1 * sizeof(T)), 0, 0, 0};
+        //     DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+        //     DataCopyPad(dstUbLocal, this->updatesGm[mteStart], copyParams, padParams);
+        // }
 
-        PIPE_MTE2_S();
-        if constexpr (!std::is_same<T, V>) {
-            if (rowMteMode == 1) {
-                uint64_t aligned = BLOCK_SIZE / sizeof(T);
-                uint64_t indicesDim1Aligned = ((this->indicesDim1 + aligned - 1) / aligned) * aligned;
-                Cast(this->updatesLocalTensor, dstUbLocal, RoundMode::CAST_NONE, nums * indicesDim1Aligned);
-            } else {
-                Cast(this->updatesLocalTensor, dstUbLocal, RoundMode::CAST_NONE, nums * this->updatesDim1);
-            }
-            PIPE_V_S();
-        }
+        // PIPE_MTE2_S();
+        // if constexpr (!std::is_same<T, V>) {
+        //     if (rowMteMode == 1) {
+        //         uint64_t aligned = BLOCK_SIZE / sizeof(T);
+        //         uint64_t indicesDim1Aligned = ((this->indicesDim1 + aligned - 1) / aligned) * aligned;
+        //         Cast(this->updatesLocalTensor, dstUbLocal, RoundMode::CAST_NONE, nums * indicesDim1Aligned);
+        //     } else {
+        //         Cast(this->updatesLocalTensor, dstUbLocal, RoundMode::CAST_NONE, nums * this->updatesDim1);
+        //     }
+        //     PIPE_V_S();
+        // }
     }
 
     __aicore__ inline void CopyInXRows(uint64_t startTask, uint64_t tasks) {
