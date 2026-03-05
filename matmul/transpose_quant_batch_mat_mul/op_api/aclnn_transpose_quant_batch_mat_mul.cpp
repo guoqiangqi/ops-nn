@@ -29,6 +29,7 @@
 
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
+#include "matmul/common/op_host/math_util.h"
 
 using namespace std;
 using namespace op;
@@ -43,11 +44,14 @@ static const std::initializer_list<op::DataType> x2_SCALE_SUPPORT_LIST = {DataTy
 static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_BF16};
 static constexpr size_t EXPECTED_DIM = 3;
 static constexpr size_t EXPECTED_SCALE_DIM = 1;
+static constexpr size_t EXPECTED_MX_SCALE_DIM = 4;
 static constexpr int TQBMM_VALID_K = 512;
 static constexpr int TQBMM_VALID_N = 128;
 static const uint64_t GROUP_M_OFFSET = 32;
 static const uint64_t GROUP_N_OFFSET = 16;
 static const uint64_t GROUP_MNK_BIT_SIZE = 0xFFFF;
+static const int64_t SUPPORTED_GROUP_SIZE = 32;
+static const int64_t NUM_TWO = 2;
 
 inline static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* out)
 {
@@ -55,6 +59,14 @@ inline static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const 
     OP_CHECK_NULL(x2, return false);
     OP_CHECK_NULL(out, return false);
     return true;
+}
+
+static inline bool IsMicroScaling(const aclTensor *x1Scale, const aclTensor *x2Scale) {
+    if (x1Scale == nullptr) {
+        return false;
+    }
+    return x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
+           x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
 }
 
 inline static bool CheckDtypeValid(
@@ -75,26 +87,45 @@ inline static bool CheckDtypeValid(
     return true;
 }
 
-inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2Scale, int64_t M, int64_t N)
+inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2Scale, int64_t batch, int64_t M,
+                                   int64_t N, int64_t K, const aclIntArray* permX2)
 {
+    bool isMxFp = IsMicroScaling(x1Scale, x2Scale);
+    int64_t numGroup = MathUtil::CeilDivision(MathUtil::CeilDivision(K, SUPPORTED_GROUP_SIZE), NUM_TWO);
     // x1Scale
     if (x1Scale != nullptr) {
         OP_LOGD("X1Scale %s", op::ToString(x1Scale->GetViewShape()).GetString());
         auto dimTensorScale = x1Scale->GetViewShape().GetDimNum();
-        int64_t scaleDim0 = x1Scale->GetViewShape().GetDim(0);
-        if (dimTensorScale != EXPECTED_SCALE_DIM || scaleDim0 != M) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim of x1Scale != 1 or x1Scale dim 0 != M");
-            return false;
+        if (isMxFp) {
+            if (dimTensorScale != EXPECTED_MX_SCALE_DIM || x1Scale->GetViewShape().GetDim(0) != M ||
+                x1Scale->GetViewShape().GetDim(1) != batch || x1Scale->GetViewShape().GetDim(2) != numGroup ||
+                x1Scale->GetViewShape().GetDim(3) != NUM_TWO) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "MXFp8 Dim of x1ScaleDim != 4 or The x1scale shape invaild");
+            }
+        } else {
+            if (dimTensorScale != EXPECTED_SCALE_DIM || x1Scale->GetViewShape().GetDim(0) != M) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim of x1Scale != 1 or x1Scale dim 0 != M");
+                return false;
+            }
         }
     }
     // x2Scale
     if (x2Scale != nullptr) {
         OP_LOGD("X2Scale %s", op::ToString(x2Scale->GetViewShape()).GetString());
         auto dimTensorScale = x2Scale->GetViewShape().GetDimNum();
-        int64_t scaleDim0 = x2Scale->GetViewShape().GetDim(0);
-        if (dimTensorScale != EXPECTED_SCALE_DIM || scaleDim0 != N) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim of x2Scale != 1 or x2Scale dim 0 != N");
-            return false;
+        if (isMxFp) {
+            int64_t scaleN = x1Scale->GetViewShape().GetDim((*permX2)[2]);
+            int64_t scaleGroupNum = x1Scale->GetViewShape().GetDim((*permX2)[1]);
+            if (dimTensorScale != EXPECTED_MX_SCALE_DIM || x1Scale->GetViewShape().GetDim(0) != batch || scaleN != N ||
+                scaleGroupNum != numGroup || x1Scale->GetViewShape().GetDim(3) != NUM_TWO) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "MXFp8 Dim of x2ScaleDim != 4 or The x2scale shape invaild");
+            }
+        } else {
+            int64_t scaleDim0 = x2Scale->GetViewShape().GetDim(0);
+            if (dimTensorScale != EXPECTED_SCALE_DIM || scaleDim0 != N) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim of x2Scale != 1 or x2Scale dim 0 != N");
+                return false;
+            }
         }
     }
     return true;
@@ -138,6 +169,7 @@ static bool CheckShapeValid(
     op::Shape x2Shape = x2->GetViewShape();
     int64_t x1KDim = x1->GetViewShape().GetDim((*permX1)[2]);
     int64_t x2KDim = x2->GetViewShape().GetDim((*permX2)[1]);
+    int64_t batch = x1->GetViewShape().GetDim((*permX1)[0]);
     int64_t M = x1->GetViewShape().GetDim((*permX1)[1]);
     int64_t K = x2->GetViewShape().GetDim((*permX2)[1]);
     int64_t N = x2->GetViewShape().GetDim((*permX2)[2]);
@@ -161,23 +193,24 @@ static bool CheckShapeValid(
         return false;
     }
 
-    return CheckScaleValid(x1Scale, x2Scale, M, N);
+    return CheckScaleValid(x1Scale, x2Scale, batch, M, N, K, permX2);
 }
 
-static inline bool validGroupSize(uint64_t groupSizeM, uint64_t groupSizeN)
+static inline bool validGroupSize(uint64_t groupSizeM, uint64_t groupSizeN, uint64_t groupSizeK)
 {
-    return (groupSizeM == 0 && groupSizeN == 0) || (groupSizeM == 1 && groupSizeN == 1);
+    return (groupSizeM == 0 || groupSizeM == 1) && (groupSizeN == 0 || groupSizeN == 1) &&
+           groupSizeK == SUPPORTED_GROUP_SIZE;
 }
 
-static inline bool InferGroupSize(int64_t& groupSize)
+static inline bool InferGroupSize(int64_t& groupSize, const aclTensor* x1Scale, const aclTensor* x2Scale)
 {
     uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
     uint64_t groupSizeN = (static_cast<uint64_t>(groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
     uint64_t groupSizeM = (static_cast<uint64_t>(groupSize) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
-    if (!validGroupSize(groupSizeM, groupSizeN)) {
+    if (!validGroupSize(groupSizeM, groupSizeN, groupSizeK)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The valid groupSizeM and groupSizeN must be 0 or 1, actual groupSizeM [%lu], groupSizeN [%lu]!",
-                groupSizeM, groupSizeN);
+                "The valid groupSizeM and groupSizeN must be 0 or 1,the valid groupSizeK must be 32.", groupSizeM,
+                groupSizeN);
         return false;
     }
     OP_LOGD("Infered groupSize: groupSizeM: %lu, groupSizeN: %lu, groupSizeK: %lu.", groupSizeM, groupSizeN,
@@ -304,7 +337,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulGetWorkspaceSize(
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Not support bias!");
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if(InferGroupSize(groupSize)){
+    if(InferGroupSize(groupSize, x1Scale, x2Scale)){
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The group_size is invalid!");
         return ACLNN_ERR_PARAM_INVALID;
     }
