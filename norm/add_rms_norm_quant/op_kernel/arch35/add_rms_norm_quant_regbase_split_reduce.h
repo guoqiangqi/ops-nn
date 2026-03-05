@@ -55,7 +55,7 @@ public:
         blockIdx_ = GetBlockIdx();
 
         CalBlockTail();
-        InitBuffer(x1, x2, gamma, scales1, scales2, zeroPoints1, zeroPoints2, y1, y2, x);
+        InitBuffer(x1, x2, gamma, beta, scales1, scales2, zeroPoints1, zeroPoints2, y1, y2, x);
     }
 
     __aicore__ inline void CalBlockTail()
@@ -64,7 +64,7 @@ public:
         nCnt_ = CeilDiv(numN_, baseN_);
         tailN_ = numN_ - (nCnt_ - 1) * baseN_;
 
-        tailNDtypeAlign_ = CeilAlign(tailN_, BLOCK_SIZE / sizeof(T_X));
+        tailNDtypeAlign_ = CeilAlign(static_cast<uint64_t>(tailN_), static_cast<uint64_t>(BLOCK_SIZE / sizeof(T_X)));
         baseNB8Align_ = CeilAlign(baseN_, B8_BLOCK_NUM);
         uint64_t reduceBufLen = baseNReduceAlign_ / (2 * V_LENGTH);
         reduceBufAlign_ = CeilAlign(reduceBufLen, B32_BLOCK_NUM);
@@ -338,11 +338,20 @@ private:
             y2Local = outQueueY2_.AllocTensor<T_Y>();
         }
 
-        ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, divMode_>(
-            y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mIdx, baseNDtypeAlign_);
-        if constexpr (HAS_Y2) {
-            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, divMode_>(
-                y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mIdx, baseNDtypeAlign_);
+        if (divMode_) {
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, true>(
+                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mIdx, baseNDtypeAlign_);
+            if constexpr (HAS_Y2) {
+                ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, true>(
+                    y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mIdx, baseNDtypeAlign_);
+            }
+        } else {
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, false>(
+                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mIdx, baseNDtypeAlign_);
+            if constexpr (HAS_Y2) {
+                ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, false>(
+                    y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mIdx, baseNDtypeAlign_);
+            }
         }
 
         inQueueX1_.FreeTensor(x1Local);

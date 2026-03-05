@@ -37,8 +37,8 @@ public:
     }
 
     __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
-        GM_ADDR zeroPoints2, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, const AddRmsNormQuantRegbaseTilingData* tilingData)
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
+        GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, const AddRmsNormQuantRegbaseTilingData* tilingData)
     {
         numM = tilingData->numM;
         numN = tilingData->numN;
@@ -70,7 +70,7 @@ public:
         blockIdx = GetBlockIdx();
 
         CalBlockTail();
-        InitBuffer(x1, x2, gamma, beta, scales1, scales2, zeroPoints1, zeroPoints2, y1, y2, x);
+        InitBuffer(x1, x2, gamma, scales1, scales2, zeroPoints1, zeroPoints2, beta, y1, y2, x);
     }
 
     __aicore__ inline void CalBlockTail()
@@ -81,8 +81,8 @@ public:
     }
 
     __aicore__ inline void InitBuffer(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
-        GM_ADDR zeroPoints2, GM_ADDR y1, GM_ADDR y2, GM_ADDR x)
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
+        GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x)
     {
         uint64_t gmOffset = blockIdx * mPerCore * numN;
         uint64_t gmLen = mCore * numN;
@@ -90,17 +90,11 @@ public:
         x2Gm.SetGlobalBuffer((__gm__ T_X*)x2 + gmOffset, gmLen);
         y1Gm.SetGlobalBuffer((__gm__ T_Y*)y1 + gmOffset, gmLen);
         xGm.SetGlobalBuffer((__gm__ T_X*)x + gmOffset, gmLen);
-        gammaGm.SetGlobalBuffer((__gm__ T_X*)gamma, numN);
-        if constexpr (HAS_BETA) {
-            betaGm.SetGlobalBuffer((__gm__ T_X*)beta, numN);
-        }
-        scales1Gm.SetGlobalBuffer((__gm__ T_SCALES*)scales1, numN);
-
         // gamma + scales1
+        gammaGm.SetGlobalBuffer((__gm__ T_X*)gamma, numN);
+        scales1Gm.SetGlobalBuffer((__gm__ T_SCALES*)scales1, numN);
+        
         int64_t preloadDataSize = xGammaAlign * sizeof(T_X) + scalesAlign * sizeof(T_SCALES);
-        if constexpr (HAS_BETA) {
-            preloadDataSize = preloadDataSize + xGammaAlign * sizeof(T_X);
-        }
         if constexpr (HAS_SCALE2) {
             scales2Gm.SetGlobalBuffer((__gm__ T_SCALES*)scales2, numN);
             preloadDataSize = preloadDataSize + scalesAlign * sizeof(T_SCALES);
@@ -112,6 +106,10 @@ public:
         if constexpr (HAS_ZEROPOINTS2) {
             zeroPoints2Gm.SetGlobalBuffer((__gm__ T_ZEROPOINTS*)zeroPoints2, numN);
             preloadDataSize = preloadDataSize + zeroPointsAlign * sizeof(T_ZEROPOINTS);
+        }
+        if constexpr (HAS_BETA) {
+            betaGm.SetGlobalBuffer((__gm__ T_X*)beta, numN);
+            preloadDataSize = preloadDataSize + xGammaAlign * sizeof(T_X);
         }
         if constexpr (HAS_Y2) {
             y2Gm.SetGlobalBuffer((__gm__ T_Y*)y2 + gmOffset, gmLen);
@@ -204,13 +202,6 @@ private:
         copyInParamsGamma.dstStride = 0;
         DataCopyPad(gammaLocal, gammaGm, copyInParamsGamma, dataCopyPadExtParamsGamma);
 
-        // LocalTensor<T_X> betaLocal
-        if constexpr (HAS_BETA) {
-            betaLocal = otherLocal[localOffset].ReinterpretCast<T_X>();
-            localOffset = localOffset + xGammaAlign * sizeof(T_X);
-            DataCopyPad(betaLocal, betaGm, copyInParamsGamma, dataCopyPadExtParamsGamma);
-        }
-
         // LocalTensor<T_SCALES> scales1Local;
         scales1Local = otherLocal[localOffset].ReinterpretCast<T_SCALES>();
         localOffset = localOffset + scalesAlign * sizeof(T_SCALES);
@@ -238,25 +229,32 @@ private:
         copyInParamszeroPoints.srcStride = 0;
         copyInParamszeroPoints.dstStride = 0;
                 
-        if (HAS_SCALE2) {
+        if constexpr (HAS_SCALE2) {
             // LocalTensor<T_SCALES> scales2Local;
             scales2Local = otherLocal[localOffset].ReinterpretCast<T_SCALES>();
             localOffset = localOffset + scalesAlign * sizeof(T_SCALES);
             DataCopyPad(scales2Local, scales2Gm, copyInParamsScales, dataCopyPadExtParamsScales);
         }
 
-        if (HAS_ZEROPOINTS1) {
+        if constexpr (HAS_ZEROPOINTS1) {
             // LocalTensor<T_ZEROPOINTS> zeroPoints1Local;
             zeroPoints1Local = otherLocal[localOffset].ReinterpretCast<T_ZEROPOINTS>();
             localOffset = localOffset + zeroPointsAlign * sizeof(T_ZEROPOINTS);
             DataCopyPad(zeroPoints1Local, zeroPoints1Gm, copyInParamszeroPoints, dataCopyPadExtParamszeroPoints);
         }
 
-        if (HAS_ZEROPOINTS2) {
+        if constexpr (HAS_ZEROPOINTS2) {
             // LocalTensor<T_ZEROPOINTS> zeroPoints2Local;
             zeroPoints2Local = otherLocal[localOffset].ReinterpretCast<T_ZEROPOINTS>();
             localOffset = localOffset + zeroPointsAlign * sizeof(T_ZEROPOINTS);
             DataCopyPad(zeroPoints2Local, zeroPoints2Gm, copyInParamszeroPoints, dataCopyPadExtParamszeroPoints);
+        }
+
+        if constexpr (HAS_BETA) {
+            // LocalTensor<T_X> betaLocal
+            betaLocal = otherLocal[localOffset].ReinterpretCast<T_X>();
+            localOffset = localOffset + xGammaAlign * sizeof(T_X);
+            DataCopyPad(betaLocal, betaGm, copyInParamsGamma, dataCopyPadExtParamsGamma);
         }
 
     }
@@ -641,14 +639,11 @@ __aicore__ inline void StoreTensorForDtypeTOut(
         __local_mem__ float* xAddr = (__ubuf__ float*)xLocal.GetPhyAddr();
         __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __local_mem__ T_X* gammaAddr = (__ubuf__ T_X*)gammaLocal.GetPhyAddr();
-        __local_mem__ T_X* betaAddr;
-        if constexpr (HAS_BETA) {
-            betaAddr = (__ubuf__ T_X*)betaLocal.GetPhyAddr();
-        }
         __local_mem__ T_SCALES* scales1Addr = (__ubuf__ T_SCALES*)scales1Local.GetPhyAddr();
         __local_mem__ T_SCALES* scales2Addr;
         __local_mem__ T_ZEROPOINTS* zeroPoints1Addr;
         __local_mem__ T_ZEROPOINTS* zeroPoints2Addr;
+        __local_mem__ T_X* betaAddr;
         __local_mem__ T_Y* y1Addr = (__ubuf__ T_Y*)y1Local.GetPhyAddr();
         __local_mem__ T_Y* y2Addr;
 
@@ -660,6 +655,9 @@ __aicore__ inline void StoreTensorForDtypeTOut(
         }
         if constexpr(HAS_ZEROPOINTS2) {
             zeroPoints2Addr = (__ubuf__ T_ZEROPOINTS*)zeroPoints2Local.GetPhyAddr();
+        }
+        if constexpr (HAS_BETA) {
+            betaAddr = (__ubuf__ T_X*)betaLocal.GetPhyAddr();
         }       
         if constexpr((HAS_Y2)) {
             y2Addr = (__ubuf__ T_Y*)y2Local.GetPhyAddr();
@@ -689,7 +687,7 @@ __aicore__ inline void StoreTensorForDtypeTOut(
                         Add(mul2Reg, mul2Reg, betaReg, pregCurLoop);
                     }
                     LoadTensorForDtypeTIn(scales1Addr, scales1Reg, pregCurLoop, j * vectorLenB32);
-                    if constexpr(divMode) {
+                    if (divMode) {
                         Div(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop); 
                     } else {
                         Mul(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop); 
@@ -705,7 +703,7 @@ __aicore__ inline void StoreTensorForDtypeTOut(
                     if constexpr(HAS_Y2) {
                         if constexpr(HAS_SCALE2) {
                             LoadTensorForDtypeTIn(scales2Addr, scales2Reg, pregCurLoop, j * vectorLenB32);
-                            if constexpr(divMode) {
+                            if (divMode) {
                                 Div(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop); 
                             } else {
                                 Mul(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop); 
