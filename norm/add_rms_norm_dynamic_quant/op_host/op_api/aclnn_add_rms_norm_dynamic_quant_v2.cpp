@@ -98,13 +98,14 @@ static bool CheckDtypeValid(
     if (nullptr != smoothScale2Optional) {
         OP_CHECK_DTYPE_NOT_SUPPORT(smoothScale2Optional, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     }
-    if(Ops::NN::AclnnUtil::IsRegbase()){
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, ASCEND950_DTYPE_SUPPORT_LIST_Y_SCALE, return false); // Mandatory output
         OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, ASCEND950_DTYPE_SUPPORT_LIST_Y_SCALE, return false);
-    }else{
+    } else {
         OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, ASCEND910B_DTYPE_SUPPORT_LIST_Y_SCALE, return false); // Mandatory output
         OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, ASCEND910B_DTYPE_SUPPORT_LIST_Y_SCALE, return false);
     }
+    OP_CHECK_DTYPE_NOT_SAME(y1Out, y2Out, return false);
 
     int64_t xDimNum = static_cast<int64_t>(x1->GetViewShape().GetDimNum());
     int64_t xLastDim = x1->GetViewShape().GetDim(xDimNum - 1);
@@ -140,7 +141,7 @@ static bool CheckFlag(
             return false;
         }
     } else if (outputMask != nullptr && outputMask->Size() != OUTPUT_MASK_LEN) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The length of outputMask must be 2, bug got %zu.", outputMask->Size());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The length of outputMask must be 2, but got %zu.", outputMask->Size());
         return false;
     } else {
         // 老场景不支持只有smooth2
@@ -297,7 +298,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 支持空tensor
-    bool hasEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty();
+    bool hasEmptyTensor = x1->IsEmpty() || x2->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty();
     bool hasReduceEmptyTensor = gamma->IsEmpty();
     if (hasEmptyTensor) {
         OP_LOGW("Got empty tensor in aclnnAddRmsNormQuantV2!");
