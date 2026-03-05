@@ -30,10 +30,10 @@ using namespace AscendC;
 #define TILING_KEY_UNRUN 199
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
-#define INIT_AND_PROCESS_WORKSPACE                                                                              \
-    do {                                                                                                        \
-        op.Init(x1, x2, gamma, smooathScale1, smooathScale2, y1, y2, x, scale1, scale2, workspace, tilingData); \
-        op.Process();                                                                                           \
+#define INIT_AND_PROCESS_WORKSPACE                                                                                    \
+    do {                                                                                                              \
+        op.Init(x1, x2, gamma, smooathScale1, smooathScale2, beta, y1, y2, x, scale1, scale2, workspace, tilingData); \
+        op.Process();                                                                                                 \
     } while (0)
 #else
 #define INIT_AND_PROCESS_WORKSPACE                                                                                 \
