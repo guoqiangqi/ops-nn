@@ -357,10 +357,8 @@ private:
         if (rowMteMode == 0 || rowMteMode == MTE_UPDATES_MODE) {
             // indices updates one to one
             for (uint64_t i = 0; i < rowNums; i++) {
-                for (uint64_t j = 0; j < this->indicesDim1; j++) {
-                    DoScatterElementsOneByOne(i * this->indicesDim1, this->indicesDim1,
-                                              i * this->updatesDim1, (xStartRow + i) * this->xDim1);
-                }
+                DoScatterElementsOneByOne(i * this->indicesDim1, this->indicesDim1,
+                                          i * this->updatesDim1, (xStartRow + i) * this->xDim1);
             }
         } else if (rowMteMode == 1) {
             // updates是循环搬运上来的，中间有气泡
@@ -368,10 +366,8 @@ private:
             uint64_t updatesUbSize = ((this->indicesDim1 + aligned - 1) / aligned) * aligned;
 
             for (uint64_t i = 0; i < rowNums; i++) {
-                for (uint64_t j = 0; j < this->indicesDim1; j++) {
-                    DoScatterElementsOneByOne(i * this->indicesDim1, this->indicesDim1,
-                                              i * updatesUbSize, (xStartRow + i) * this->xDim1);
-                }
+                DoScatterElementsOneByOne(i * this->indicesDim1, this->indicesDim1,
+                                          i * updatesUbSize, (xStartRow + i) * this->xDim1);
             }
         }
     }
