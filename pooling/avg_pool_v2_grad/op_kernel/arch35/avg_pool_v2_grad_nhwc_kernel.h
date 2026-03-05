@@ -972,31 +972,24 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
     uint32_t strideH = static_cast<uint32_t>(tilingData_->hStride);
     uint32_t strideW = static_cast<uint32_t>(tilingData_->wStride);
 
-    // 256B / 4B = 64
     uint16_t computeSize = V_REG_SIZE / sizeof(float);
-    // 64
+
     uint16_t concurrencyCount = computeSize / cOutputActual;
 
-    // 1
     uint16_t hProBatchSize = curHProBatchSize_;
-    // 1
+
     uint16_t wProBatchSize = curWProBatchSize_;
     int64_t hOutput = tilingData_->hOutput;
     int64_t wOutput = tilingData_->wOutput;
 
-    // input_grad w 向一个批次有多少个块
-    // 1
     uint32_t wFullBatchCount = wGradActual / wProBatchSize;
-    // input_grad h 向一个批次有多少个块
+
     uint16_t hFullBatchCount = hGradActual / hProBatchSize;
-    // input_grad w 方向整批次后剩余的尾块
+
     uint16_t wRemainTail = wGradActual % wProBatchSize;
 
-    // input_grad reg 一次能处理多少行完整的并行批次
-    // 64
     uint16_t hConcurrentCount = concurrencyCount / wFullBatchCount;
 
-    // h 方向的并行批次需要 reg 循环多少次才能处理完
     uint16_t blockConcurrentCount = hFullBatchCount / hConcurrentCount;
     uint16_t hRemain = hGradActual - blockConcurrentCount * hConcurrentCount * hProBatchSize;
 
@@ -1087,13 +1080,6 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                         AscendC::MicroAPI::MaskReg allMaskT3 =
                             AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
 
-                        // GenInitial3DIndices(
-                        //     (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
-                        //     wGradActual, wFullBatchCount, cOutputActual, cOutputAligned);
-                        // GenRepeatIndicesWithLoop<T3, Trait>(
-                        //     initialWRegIdx, wFullBatchCount, cOutputActual, wProBatchSize);
-                        // GenRepeatIndices<T3, Trait>(initialHRegIdx, hProBatchSize, wFullBatchCount * cOutputActual);
-
                         AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
                         AscendC::MicroAPI::DataCopy(initialHRegIdx, helpAddrT3);
                         AscendC::MicroAPI::DataCopy(initialWRegIdx, helpAddrT3 + INDEX_TWO * V_REG_SIZE / sizeof(T3));
@@ -1162,12 +1148,6 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                             AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                         AscendC::MicroAPI::MaskReg allMaskT3 =
                             AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
-
-                        // GenInitial3DIndices(
-                        //     (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
-                        //     wGradActual, wFullBatchCount, cOutputActual, cOutputAligned);
-                        // GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdx, 1, cOutputActual, wProBatchSize);
-                        // GenRepeatIndices<T3, Trait>(initialHRegIdx, hProBatchSize, cOutputActual);
 
                         AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
                         AscendC::MicroAPI::DataCopy(
@@ -1243,12 +1223,7 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                         AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                     AscendC::MicroAPI::MaskReg allMaskT3 =
                         AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
-                    // GenInitial3DIndices(
-                    //     (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
-                    //     wGradActual, wFullBatchCount, cOutputActual, cOutputAligned);
-                    // GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdx, wFullBatchCount, cOutputActual,
-                    // wProBatchSize); GenRepeatIndices<T3, Trait>(initialHRegIdx, hProBatchSize, wFullBatchCount *
-                    // cOutputActual);
+
                     AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
                     AscendC::MicroAPI::DataCopy(initialHRegIdx, helpAddrT3);
                     AscendC::MicroAPI::DataCopy(initialWRegIdx, helpAddrT3 + INDEX_TWO * V_REG_SIZE / sizeof(T3));
@@ -1317,11 +1292,6 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                     AscendC::MicroAPI::MaskReg allMaskT3 =
                         AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
 
-                    // GenInitial3DIndices(
-                    //     (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
-                    //     wGradActual, wFullBatchCount, cOutputActual, cOutputAligned);
-                    // GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdx, 1, cOutputActual, wProBatchSize);
-                    // GenRepeatIndices<T3, Trait>(initialHRegIdx, hProBatchSize, cOutputActual);
                     AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
                     AscendC::MicroAPI::DataCopy(
                         initialHRegIdxOne, helpAddrT3 + INDEX_TWO * INDEX_TWO * V_REG_SIZE / sizeof(T3));
@@ -1400,12 +1370,6 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                     AscendC::MicroAPI::MaskReg allMaskT3 =
                         AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
 
-                    // GenInitial3DIndices(
-                    //     (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
-                    //     wGradActual, wFullBatchCount, cOutputActual, cOutputAligned);
-                    // GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdx, wFullBatchCount, cOutputActual,
-                    // wProBatchSize); GenRepeatIndices<T3, Trait>(initialHRegIdx, hProBatchSize, wFullBatchCount *
-                    // cOutputActual);
                     AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
                     AscendC::MicroAPI::DataCopy(initialHRegIdx, helpAddrT3);
                     AscendC::MicroAPI::DataCopy(initialWRegIdx, helpAddrT3 + INDEX_TWO * V_REG_SIZE / sizeof(T3));
@@ -1476,13 +1440,6 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                         AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                     AscendC::MicroAPI::MaskReg allMaskT3 =
                         AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
-
-                    // GenInitial3DIndices(
-                    //     (AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
-                    //     wGradActual, wFullBatchCount, cOutputActual, cOutputAligned);
-                    // GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdx, wFullBatchCount, cOutputActual,
-                    // wProBatchSize); GenRepeatIndices<T3, Trait>(initialHRegIdx, hProBatchSize, wFullBatchCount *
-                    // cOutputActual);
 
                     AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
                     AscendC::MicroAPI::DataCopy(initialHRegIdx, helpAddrT3);
