@@ -1,0 +1,75 @@
+# -----------------------------------------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# -----------------------------------------------------------------------------------------------------------
+#!/bin/bash
+print_msg() {
+    msg=$1
+    date_time=`date +%Y-%m-%d/%H.%M.%S`
+    echo "[INFO]$date_time: $msg"
+}
+
+do_test() {
+    soc_version=$1
+    op_type=$2
+    op_class=$(find $framework_path -type d -name "${op_type}")
+    print_msg "op_type:$op_type"
+    print_msg "op_class:$op_class"
+    # case_path="${framework_path}/rdv_case/${soc_version}/ttk/${op_type}"
+    # cd $case_path
+    # for case_csv in *.csv; do
+    #     if [ -f "$case_csv" ]; then
+    #         testcase_name=${case_csv%.csv}
+    #         case_csv_path="$case_path/$case_csv"
+    #         echo "testcase_name:${testcase_name}"
+    #         echo "case_csv:$case_csv"
+    #         cd $ttk_path
+    #         echo "bash run.sh $case_csv_path ${testcase_name}_result.csv -c=true -d=false --proc-no-reuse --overflow-mode=1 > ${testcase_name}_run.log"
+    #         bash run.sh $case_csv_path ${testcase_name}_result.csv -c=true -d=false --proc-no-reuse --overflow-mode=1 > ${testcase_name}_run.log
+    #         mkdir -p $framework_path/CI_rdv/log/${op_type}/${testcase_name}
+    #         cp $ttk_path/*.csv $framework_path/CI_rdv/log/${op_type}/${testcase_name}
+    #         cp $ttk_path/*.log $framework_path/CI_rdv/log/${op_type}/${testcase_name}
+    #         rm -f $ttk_path/*.csv
+    #         rm -f $ttk_path/*.log
+    #     fi
+    # done
+}
+
+check_res() {
+    soc_version=$1
+    op_type=$2
+    cd $ttk_path/
+    python3 $framework_path/scripts/check_ttk_res.py $soc_version $op_type $framework_path/CI_rdv/log/
+}
+
+framework_path=$(cd "$(dirname "$0")";cd ../../; pwd)
+log_path=$framework_path/scripts/ci/log
+optest_path="/home/opstest/ttk"
+
+print_msg "start run rdv test"
+if [ $# -ge 2 ]; then
+    soc_version=$1
+    op_type_list=$2
+
+elif [ $# -eq 0 ]; then
+    soc_version=milan
+    op_type_list="mat_mul_v3"
+else
+    echo "Usage: bash run_ci_rdv.sh [soc_version] [op_type_list]"
+    echo "Example: bash run_ci_rdv.sh milan mat_mul_v3"
+    echo "Example: bash run_ci_rdv.sh milan mat_mul_v3,conv2d_v2"
+    exit
+fi
+
+echo "soc_version:$soc_version"
+echo "op_type_list:$op_type_list"
+IFS=',' read -r -a op_type_array <<< "$op_type_list"
+for op_type in "${op_type_array[@]}"; do
+    do_test "$soc_version" "$op_type"
+    check_res "$soc_version" "$op_type"
+done
