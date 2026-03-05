@@ -611,9 +611,12 @@ aclnnStatus aclnnQuantMatmulV5(
       - transposeX2为true时维度为：（n，k），要求k为偶数。
       - transposeX2为false时维度为：（k，n），要求n为偶数。
     - 数据类型为INT32时，每个INT32数据存放8个INT4数据，
-      - 当前仅支持2维ND格式。
-      - transposeX2为true时维度为：（n，ceil(k / 8)），要求k为8的倍数。
-      - transposeX2为false时维度为：（k，ceil(n / 8)），要求n为8的倍数。
+      - ND格式下：
+        - transposeX2为true时维度为：（n，ceil(k / 8)），要求k为8的倍数。
+        - transposeX2为false时维度为：（k，ceil(n / 8)），要求n为8的倍数。
+      - 当x1为INT8时，支持NZ格式：
+        - transposeX2为true时维度为：（k1，n1，n0，k0），其中k0 = 8，n0 = 16，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 64） = k1。
+        - transposeX2为false时维度为：（n1，k1，k0，n0），其中k0 = 16，n0 = 8，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 16） = k1。
       - 可使用aclnnConvertWeightToINT4Pack接口完成x2从INT32（1个int32在0~3bit位存储1个int4）到INT32（1个int32存储8个int4）或INT4（1个int4表示1个int4）的数据格式转换，具体参见[aclnnConvertWeightToINT4Pack接口](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)。
   - x1Scale的约束：数据格式支持ND，shape是1维（t，），t = m，其中m与x1的m一致。
   - x2Scale的约束：数据格式支持ND，shape是1维（t，），t = 1或n，其中n与x2的n一致。
@@ -748,8 +751,8 @@ aclnnStatus aclnnQuantMatmulV5(
     |G-B量化|<li>非转置：(batch, m, k)</li><li>转置：(batch, k, m)</li>|<li>非转置：(batch, k, n)</li><li>转置：(batch, n, k)</li>|<li>非转置：(batch, m, ceil(k / 128))</li><li>转置：(batch, ceil(k / 128), m)</li>|<li>非转置：(batch, ceil(k / 128), ceil(n / 128))</li><li>转置：(batch, ceil(n / 128), ceil(k / 128))</li>|null|[1, 128, 128]|4303356032|
   - 注：上表中gsM、gsK和gsN分别表示groupSizeM、groupSizeK和groupSizeN。
   - G-B量化和B-B量化场景下，x1和x1Scale的转置属性需要保持一致，x2和x2Scale的转置属性需要保持一致。
-  - G-B量化下，INT8 量化场景支持可选bias，其余场景不支持。
-  - B-B量化场景下，不支持bias。
+  - G-B量化场景下，仅INT8输入支持bias，其余场景不支持bias。
+  - B-B量化场景下，不支持int8输入，且不支持bias。
 
   </details>
 
@@ -770,7 +773,7 @@ aclnnStatus aclnnQuantMatmulV5(
     |-------|--------|--------|--------|--------|-------------|-------------|------------|---------------------------------------|--|--|
     |mx 全量化|FLOAT8_E4M3FN/ FLOAT8_E5M2|FLOAT8_E4M3FN/ FLOAT8_E5M2|<li>非转置：(batch, m, k)</li><li>转置：(batch, k, m)</li>|<li>非转置：(batch, k, n)</li><li>转置：(batch, n, k)</li>|<li>非转置：(m, ceil(k / 64), 2)</li><li>转置：(ceil(k / 64), m, 2)</li>|<li>非转置：(ceil(k / 64), n, 2)</li><li>转置：(n, ceil(k / 64), 2)</li>|(n,)或(batch, 1, n)|null|[1, 1, 32]|4295032864|
     |mx 全量化|FLOAT4_E2M1|FLOAT4_E2M1|(batch, m, k)|(batch, n, k)|(m, ceil(k / 64), 2)|(n, ceil(k / 64), 2)|(n,)或(batch, 1, n)|null|[1, 1, 32]|4295032864|
-    |mx 伪量化|FLOAT8_E4M3FN|FLOAT4_E2M1|(m, k)|(n, k)|(m, ceil(k / 32))|(n, ceil(k / 32))|(1，n)|null|[0, 0, 32]/[1, 1, 32]|32/4295032864|
+    |mx 伪量化|FLOAT8_E4M3FN|FLOAT4_E2M1|(m, k)|(n, k)|(m, ceil(k / 64), 2)|(n, ceil(k / 64), 2)|(1，n)|null|[0, 0, 32]/[1, 1, 32]|32/4295032864|
 
   - mx全量化场景下，当x2数据类型为FLOAT8_E4M3FN/FLOAT8_E5M2时，x1和x1Scale的转置属性需要保持一致，x2和x2Scale的转置属性需要保持一致。
   - mx全量化场景下，当x2数据类型为FLOAT4_E2M1时，仅支持transposeX1为false且transposeX2为true，要求k为偶数且ceil(k / 32)为偶数。
