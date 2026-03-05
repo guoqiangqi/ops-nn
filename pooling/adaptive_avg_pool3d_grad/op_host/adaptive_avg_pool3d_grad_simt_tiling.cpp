@@ -63,7 +63,7 @@ uint64_t AdaptiveAvgPool3dGradTilingSimt::GetTilingKey() const
                       NeedInt64(inputData.dX, inputData.dGrad) ||
                       NeedInt64(inputData.hX, inputData.hGrad) ||
                       NeedInt64(inputData.wX, inputData.wGrad));
-    uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT64 : TPL_INT32;
+    uint32_t idxDtype = outDataCount > static_cast<int64_t>(MAX_INT32) ? TPL_INT64 : TPL_INT32;
     uint32_t isChannelLast = (inputData.inputFormat == ge::Format::FORMAT_NDHWC) ? 1 : 0;
     uint32_t isSimt = 1;
     uint32_t isCheckRange = 0;
