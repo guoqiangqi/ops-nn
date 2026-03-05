@@ -302,16 +302,14 @@ private:
             for (uint64_t k = 0; k < 8; k++) {
                 int32_t indexValue = indicesCache[k];
                 V value = this->updatesValue;
-                if constexpr (!IsScalar) {
+                // if constexpr (!IsScalar) {
                     value = updatesCache[k];
-                }
-                if constexpr (MODE == 0) {
-                    // *(xUbAddress + indexValue) = value;
-                    this->xLocalTensor.SetValue(xStart + indexValue, value);
-                } else {
-                    // *(xUbAddress + indexValue) += value;
-                    this->xLocalTensor.SetValue(xStart + indexValue, this->xLocalTensor.GetValue(xStart + indexValue) + value);
-                }
+                // }
+                // if constexpr (MODE == 0) {
+                    *(xUbAddress + indexValue) = value;
+                // } else {
+                //     *(xUbAddress + indexValue) += value;
+                // }
             }
         }
         
