@@ -2481,6 +2481,30 @@ constexpr int weight_DMA = 511;
 constexpr int CONV_2D_DIMS_NUM = 4;
 constexpr uint32_t CONV_1D_DIMS = 3;
 constexpr uint32_t CONV_2D_DIMS = 4;
+const size_t CONV2D_WHITE_LIST_CASE_SIZE = 18;
+
+struct Conv2DPrarams {
+  const aclTensor *input;
+  const aclTensor *weight;
+  const aclIntArray *stride;
+  const aclIntArray *padding;
+  const aclIntArray *dilation;
+  int groups;
+};
+
+const vector<vector<int64_t>> CONV2D_WHITE_LIST =
+{
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1600, 5072,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1,               // stide
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+};
+
 static bool isNotDMAFromPad(bool isDMASpec, const aclIntArray* padding)
 {
     if (padding->Size() == CONV_2D_PAD_DIM) {
@@ -2653,6 +2677,46 @@ void GetConvolutionOpFormatC04(struct ConvolutionOpInfo& opInfo)
     opInfo.biasFormat = Format::FORMAT_ND;
 }
 
+static void AddAclIntArrayToCaseInfo(const aclIntArray &seg, vector<int64_t> &caseInfo)
+{
+  size_t len = seg.Size();
+  for (size_t i = 0; i < len; i++) {
+    caseInfo.push_back(seg[i]);
+  }
+}
+
+static void AddTensorShapeToCaseInfo(const aclTensor &seg, vector<int64_t> &caseInfo)
+{
+  auto segShape = seg.GetViewShape();
+  size_t dimNum = segShape.GetDimNum();
+  for (size_t i=0; i < dimNum; i++) {
+    caseInfo.push_back(segShape.GetDim(i));
+  }
+}
+
+static void ConstructCaseInfo(const Conv2DPrarams &params, vector<int64_t> &caseInfo)
+{
+  caseInfo.reserve(CONV2D_WHITE_LIST_CASE_SIZE);
+  auto inputDataType = params.input->GetDataType();
+  caseInfo.push_back(static_cast<int64_t>(inputDataType));
+  AddTensorShapeToCaseInfo(*(params.input), caseInfo);
+  AddTensorShapeToCaseInfo(*(params.weight), caseInfo);
+  AddAclIntArrayToCaseInfo(*(params.stride), caseInfo);
+  AddAclIntArrayToCaseInfo(*(params.padding), caseInfo);
+  AddAclIntArrayToCaseInfo(*(params.dilation), caseInfo);
+  caseInfo.push_back(params.groups);
+}
+
+static bool IsConv2DWhiteListCase(const vector<int64_t> &caseInfo, const vector<vector<int64_t>> &whiteList)
+{
+  for (auto it = whiteList.begin(); it != whiteList.end(); ++it) {
+    if (*it == caseInfo) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // 更新convolution所需要的dtype format
 void GetConvOpInfo(
     const aclTensor* input, const aclTensor* weight, const aclTensor* bias, aclTensor* output,
@@ -2663,12 +2727,18 @@ void GetConvOpInfo(
     // 支持C04 + NCHW + 非transposed的场景
     op::Shape inputSpecialShape = op::Shape({320, 3, 224, 224}); // 客户专用场景
     op::Shape weightSpecialShape = op::Shape({768, 3, 32, 32});  // 客户专用场景
-    if ((weight->GetViewShape() == weightSpecialShape) && (input->GetViewShape() == inputSpecialShape) &&
+    vector<int64_t> caseInfo2d;
+    Conv2DPrarams params = {input, weight, stride, padding, dilation, static_cast<int>(groups)};
+    ConstructCaseInfo(params, caseInfo2d);
+    bool isConv2DWhiteListCase = IsConv2DWhiteListCase(caseInfo2d, CONV2D_WHITE_LIST);
+
+    if (!isConv2DWhiteListCase && (weight->GetViewShape() == weightSpecialShape) && (input->GetViewShape() == inputSpecialShape) &&
         CanSwitchC04InF16Scene(opInfo) &&
         CanSwitchC04(input, weight, bias, output, stride, padding, dilation, groups, transposed)) {
         OP_LOGD("Entering float16 C04 branch");
         GetConvolutionOpFormatC04(opInfo);
     } else if (
+        !isConv2DWhiteListCase &&
         CanSwitchC04InBF16Scene(opInfo) &&
         CanSwitchC04(input, weight, bias, output, stride, padding, dilation, groups, transposed)) {
         OP_LOGD("Entering bfloat16 C04 branch");
