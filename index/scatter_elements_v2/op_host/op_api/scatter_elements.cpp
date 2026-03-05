@@ -475,10 +475,10 @@ static bool CheckDimsEqualInRange(const gert::Shape& dataShape, const gert::Shap
 }
 
 static bool CheckTwoDimShape(const aclTensor* data, uint64_t axis, size_t dataDimNum) {
-    if (axis == dataDimNum - 1 && data->GetDataType() != op::DataType::DT_BOOL) {
-        OP_LOGD("ScatterElementsV2 No Transpose when axis = dataDimNum - 1, only support bool type.");
-        return false;
-    }
+    // if (axis == dataDimNum - 1 && data->GetDataType() != op::DataType::DT_BOOL) {
+    //     OP_LOGD("ScatterElementsV2 No Transpose when axis = dataDimNum - 1, only support bool type.");
+    //     return false;
+    // }
     return true;
 }
 
@@ -494,10 +494,10 @@ static bool CheckMultiDimFirstAxis(const gert::Shape& dataShape, const gert::Sha
 static bool CheckMultiDimLastAxis(const aclTensor* data, const gert::Shape& dataShape, 
                                    const gert::Shape& indicesShape, const gert::Shape& updatesShape, 
                                    size_t dataDimNum) {
-    if (data->GetDataType() != op::DataType::DT_BOOL) {
-        OP_LOGD("ScatterElementsV2 No Transpose when axis = dataDimNum - 1, only support bool type.");
-        return false;
-    }
+    // if (data->GetDataType() != op::DataType::DT_BOOL) {
+    //     OP_LOGD("ScatterElementsV2 No Transpose when axis = dataDimNum - 1, only support bool type.");
+    //     return false;
+    // }
     if (!CheckDimsEqualInRange(dataShape, indicesShape, updatesShape, 1, dataDimNum - 1)) {
         OP_LOGD("ScatterElementsV2 No Transpose when axis = dataDimNum - 1, only support var、indices、updates dim equal.");
         return false;

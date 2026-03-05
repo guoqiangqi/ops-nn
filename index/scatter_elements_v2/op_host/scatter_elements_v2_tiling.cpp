@@ -582,12 +582,21 @@ bool ScatterElementsV2Tiling::CacheOpSupport() {
 
     const int* dim = (attrs->GetAttrPointer<int>(0));
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, dim);
-    auto inputShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
-    auto inputDimNum = inputShape.GetDimNum();
+    auto indicesShape = tilingContext->GetInputShape(INPUT_1)->GetStorageShape();
+    auto inputDimNum = indicesShape.GetDimNum();
     realDim = (*dim < 0 ? *dim + inputDimNum : *dim);
-    // 尾轴场景且非bool类型输入，不支持
-    if (realDim == inputDimNum - 1 && inputDtype != ge::DT_BOOL) {
-        OP_LOGD("ScatterElementsV2", "Low memory when realDim = -1, only support bool dtype.");
+    // 尾轴场景任务数小于coreNums，不支持
+    size_t tasks = 1;
+    for (uint32_t i = 0; i < inputDimNum; ++i) {
+        if (i != realDim) {
+            tasks *= indicesShape.GetDim(i);
+        }
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
+    auto platfCoreNums = ascendcPlatform.GetCoreNumAiv();
+    if (realDim == inputDimNum - 1 && tasks < platfCoreNums && inputDtype != ge::DT_BOOL) {
+    // if (true) {
+        OP_LOGD("ScatterElementsV2", "Low memory when realDim = -1, only support tasks >= %lu.", platfCoreNums);
         return false;
     }
     return true;
@@ -596,9 +605,7 @@ bool ScatterElementsV2Tiling::CacheOpSupport() {
 void ScatterElementsV2Tiling::SetTilingData(ScatterElementsV2TilingData& tiling) {
     tiling.set_batchSize(batchSize);
     tiling.set_realDim(realDim);
-    tiling.set_mode(mode);
     tiling.set_coreNums(usedCoreNum);
-    tiling.set_updatesIsScalar(updatesIsScalar);
     tiling.set_xDim0(xDim0);
     tiling.set_xDim1(xDim1);
     tiling.set_indicesDim0(indicesDim0);
@@ -655,7 +662,20 @@ ge::graphStatus ScatterElementsV2Tiling::SetCacheOpTiling() {
     currentWorkSpace[0] = calculateResult;
     
     tilingContext->SetBlockDim(usedCoreNum);
-    tilingContext->SetTilingKey(0);
+    if (mode == 0 && !updatesIsScalar) { // 000
+        tilingContext->SetTilingKey(0);
+        OP_LOGD(tilingContext, "scatterElementsV2 tilingKey: %lu.", 0);
+    } else if (mode == 1 && !updatesIsScalar) { // 100
+        tilingContext->SetTilingKey(100);
+        OP_LOGD(tilingContext, "scatterElementsV2 tilingKey: %lu.", 100);
+    } else if (mode == 0 && updatesIsScalar) { // 010
+        tilingContext->SetTilingKey(10);
+        OP_LOGD(tilingContext, "scatterElementsV2 tilingKey: %lu.", 10);
+    } else if (mode == 1 && updatesIsScalar) { // 110
+        tilingContext->SetTilingKey(110);
+        OP_LOGD(tilingContext, "scatterElementsV2 tilingKey: %lu.", 110);
+    }
+    tilingContext->SetScheduleMode(1); // kernel内涉及SyncAll()
     tiling.SaveToBuffer(tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
     tilingContext->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
     return ge::GRAPH_SUCCESS;

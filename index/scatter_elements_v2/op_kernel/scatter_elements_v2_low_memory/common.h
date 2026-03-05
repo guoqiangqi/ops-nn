@@ -26,7 +26,7 @@ constexpr uint32_t BASE_TILE_SIZE = 128;
 constexpr uint32_t HALF_TILE_SIZE = 64;
 
 constexpr uint64_t X_LOCAL_LENGTH = 40000;
-constexpr uint64_t INDICES_LOCAL_LENGTH = 2048; // index is int32
+constexpr uint64_t INDICES_LOCAL_LENGTH = 2048;
 constexpr uint64_t BLOCK_SIZE = 32;
 constexpr uint64_t MTE_UPDATES_MODE = 2; // updates dimvalue超过indices，但仍批量搬运
 
@@ -60,6 +60,12 @@ __aicore__ inline void PIPE_S_MTE2() {
     event_t eventIDSToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE2));
     SetFlag<HardEvent::S_MTE2>(eventIDSToMTE2);
     WaitFlag<HardEvent::S_MTE2>(eventIDSToMTE2);
+}
+// V等待cpu完成计算
+__aicore__ inline void PIPE_S_V() {
+    event_t eventIDSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+    SetFlag<HardEvent::S_V>(eventIDSToV);
+    WaitFlag<HardEvent::S_V>(eventIDSToV);
 }
 
 __aicore__ inline void TransposeFloat(

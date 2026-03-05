@@ -166,7 +166,7 @@ public:
             if (!this->updatesIsScalar) {
                 EXECUTE_TRANSPOSE_BATCH_OPERATION(transposeUpdatesBatchForward, updatesSrcGm, updatesDstGm, tileBatchSize, this->updatesDim0, this->updatesDim1);
             } else {
-                this->MoveSrcToDst<T, Q>(updatesSrcGm, updatesDstGm);
+                this->MoveSrcToDst<T, Q>(updatesSrcGm, updatesDstGm, &coreId);
             }
             EXECUTE_TRANSPOSE_BATCH_OPERATION(transposeIndicesBatchForward, indicesSrcGm, indicesDstGm, tileBatchSize, this->indicesDim0, this->indicesDim1);
 
@@ -222,7 +222,7 @@ public:
             if (!this->updatesIsScalar) {
                 EXECUTE_TRANSPOSE_OPERATION(transposeUpdatesTileForward, this->updatesGm, updatesDstGm, this->updatesDim0, this->updatesDim1, i * partSize, tileSize);
             } else {
-                this->MoveSrcToDst<T, Q>(this->updatesGm, updatesDstGm);
+                this->MoveSrcToDst<T, Q>(this->updatesGm, updatesDstGm, &coreId);
             }
             SyncAll(); // todo: tiling里需要做相应的设置
             
@@ -260,15 +260,32 @@ public:
     }
 
     template <typename SrcT, typename DstT>
-    __aicore__ inline void MoveSrcToDst(GlobalTensor<SrcT> srcGm, GlobalTensor<DstT> dstGm) {
-        if constexpr (std::is_same<SrcT, bool>::value || std::is_same<SrcT, uint8_t>::value) {
-            SrcT srcValue = srcGm.GetValue(0);
-            dstGm.SetValue(0, static_cast<DstT>(static_cast<int32_t>(srcValue)));
-            PipeBarrier<PIPE_ALL>();
-        } else if constexpr (!std::is_same<SrcT, bfloat16_t>::value) {
-            SrcT srcValue = srcGm.GetValue(0);
-            dstGm.SetValue(0, static_cast<DstT>(srcValue));
-            PipeBarrier<PIPE_ALL>();
+    __aicore__ inline void MoveSrcToDst(GlobalTensor<SrcT> srcGm, GlobalTensor<DstT> dstGm, uint32_t* coreId) {
+        *coreId += 1;
+        if (*coreId >= this->coreNums) {
+            *coreId = 0;
+        }
+        if (GetBlockIdx() == *coreId) {
+            // if constexpr (std::is_same<SrcT, bool>::value || std::is_same<SrcT, uint8_t>::value) {
+            //     SrcT srcValue = srcGm.GetValue(0);
+            //     dstGm.SetValue(0, static_cast<DstT>(static_cast<int32_t>(srcValue)));
+            //     PipeBarrier<PIPE_ALL>();
+            // } else if constexpr (!std::is_same<SrcT, bfloat16_t>::value) {
+            //     SrcT srcValue = srcGm.GetValue(0);
+            //     dstGm.SetValue(0, static_cast<DstT>(srcValue));
+            //     PipeBarrier<PIPE_ALL>();
+            // }
+            LocalTensor<SrcT> srcLocal = this->allUbLocal.template ReinterpretCast<SrcT>();
+            LocalTensor<DstT> dstLocal = this->allUbLocal[128].template ReinterpretCast<DstT>();
+
+            DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(SrcT)), 0, 0, 0};
+            DataCopyPadExtParams<SrcT> padParams{true, 0, 0, 0};
+            DataCopyPad(srcLocal[0], srcGm[0], copyParams, padParams);
+            PIPE_MTE2_S();
+            Cast(dstLocal[0], srcLocal[0], RoundMode::CAST_NONE, 1);
+            PIPE_V_S();
+            
+
         }
     }
 
