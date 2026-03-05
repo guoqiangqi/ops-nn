@@ -422,7 +422,7 @@ protected:
         mergebatchTilingBasicData.batchL0 = runInfo_.mergeBatchL0;
         mergebatchTilingBasicData.baseK = runInfo_.baseK;
         mergebatchTilingBasicData.kL1 = runInfo_.stepKa * runInfo_.baseK;
-        mergebatchTilingBasicData.isHf32 = args_.isHf32
+        mergebatchTilingBasicData.isHf32 = args_.isHf32;
         mergebatchTilingBasicData.l2CacheDisable =
             SetDisableL2cache(args_.mValue, mergebatchTilingBasicData.kL1, mergebatchTilingBasicData.kL1, args_.nValue);
         return ge::GRAPH_SUCCESS; 
