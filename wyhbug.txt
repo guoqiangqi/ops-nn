@@ -1,0 +1,8 @@
+[ERROR] TBE(608502,python3):2026-03-10-19:59:42.238.258 [log_utils.py:183][plog_print] [ascend950]  cube_te /home/w00927714/Ascend_310/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/impl/ops_legacy/dynamic/../ascendc/avg_pool_v2/avg_pool_v2_apt.cpp:24:10: fatal error: '../avg_pool/op_kernel/arch35/avg_pool_nhwc_small_kernel.h' file not found
+#include "../avg_pool/op_kernel/arch35/avg_pool_nhwc_small_kernel.h"
+         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+1 error generated.
+[2026-03-10 19:59:42] [ERROR] [ascend950] cube_te /home/w00927714/Ascend_310/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/impl/ops_legacy/dynamic/../ascendc/avg_pool_v2/avg_pool_v2_apt.cpp:24:10: fatal error: '../avg_pool/op_kernel/arch35/avg_pool_nhwc_small_kernel.h' file not found
+#include "../avg_pool/op_kernel/arch35/avg_pool_nhwc_small_kernel.h"
+         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+1 error generated.
