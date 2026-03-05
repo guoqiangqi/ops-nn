@@ -133,7 +133,7 @@ aclnnStatus CheckParams(
     return ACLNN_SUCCESS;
 }
 
-static const aclTensor* selectLevelZeroOperation(
+const aclTensor* selectLevelZeroOperation(
     const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, aclTensor* /* gradInput */,
     aclOpExecutor* executor)
 {
