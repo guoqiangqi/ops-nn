@@ -306,11 +306,11 @@ private:
                     value = updatesCache[k];
                 }
                 if constexpr (MODE == 0) {
-                    // *(xUbAddress + indexValue) = value;
-                    this->xLocalTensor.SetValue(xStart + indexValue, value);
+                    *(xUbAddress + indexValue) = value;
+                    // this->xLocalTensor.SetValue(xStart + indexValue, value);
                 } else {
-                    // *(xUbAddress + indexValue) += value;
-                    this->xLocalTensor.SetValue(xStart + indexValue, this->xLocalTensor.GetValue(xStart + indexValue) + value);
+                    *(xUbAddress + indexValue) += value;
+                    // this->xLocalTensor.SetValue(xStart + indexValue, this->xLocalTensor.GetValue(xStart + indexValue) + value);
                 }
             }
         }
