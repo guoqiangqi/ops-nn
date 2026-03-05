@@ -13,6 +13,13 @@
  * \brief
  */
 
+#ifndef MATMUL_BLOCK_BLOCK_MMAD_MERGEBATCH_H
+#define MATMUL_BLOCK_BLOCK_MMAD_MERGEBATCH_H
+#include "./block_mmad.h"
+#include "../utils/layout_utils.h"
+#include "../utils/tuple_utils.h"
+#include "../policy/dispatch_policy.h"
+
 namespace Cmct {
 namespace Gemm {
 namespace Block {
