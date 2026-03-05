@@ -2305,15 +2305,21 @@ NpuArchMatMulRuleBase::PromoteResult Dav2201MatMulRule::GetUpperDtypeByLookUpTab
         static constexpr const char*  WARN5 = "The inputs are BF16 and FP16 with cubeMathType ALLOW_FP32_DOWN_PRECISION.";
 
         static constexpr const char*  WARN6 = "The inputs are BF16 and FP32 with cubeMathType USE_FP16, BF16 will be cast to FP16 for computation.";
-
+        OP_LOGD("WRNS");
+        OP_LOGD("FP16FP32_KEEP_DTYPE is %d , cubeMathType is %d ", static_cast<int32_t>(FP16FP32_KEEP_DTYPE), static_cast<int32_t>(cubeMathType));
         if (FP16FP32_KEEP_DTYPE == cubeMathType) {
+            OP_LOGD("FP16FP32_KEEP_DTYPE-1");
             if (npuArch_ != NpuArch::DAV_2201) {
+                OP_LOGD("FP16FP32_KEEP_DTYPE00000");
                 return {FP32, true, "Unsupported cubeMathType(FP16FP32_KEEP_DTYPE) for Cube"};
             } else {
+                OP_LOGD("FP16FP32_KEEP_DTYPE111111111");
                 // cubeMathType为KEEP_DTYPE时保持一致
                 cubeMathType = KEEP_DTYPE;
             }
+            OP_LOGD("FP16FP32_KEEP_DTYPE2222222");
         }
+        OP_LOGD("FP16FP32_KEEP_DTYPE333333333");
         static constexpr NpuArchMatMulRuleBase::PromoteResult promoteResultTable[][6] = {
             /* cubeMathType:   KEEP_DTYPE,            ALLOW_FP32_DOWN_P,    USE_FP16,              USE_HF32,            FORCE_GRP_ACC_FOR_FP32,  USE_HIGH_PREC_MODE */
             /*0: FP32+FP32*/ {{FP32, false, ""},     {FP32, false, ""},    {FP16, false, ""},     {FP32, false, ""},    {FP32, false, ""},       {FP32, false, ""}},
