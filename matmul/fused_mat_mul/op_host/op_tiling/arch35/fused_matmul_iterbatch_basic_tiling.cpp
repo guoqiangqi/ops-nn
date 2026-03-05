@@ -20,13 +20,10 @@
 namespace optiling {
 namespace fused_matmul {
 using strategy::ITER_BATCH_BASICAPI;
-MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulIterBatchApiTiling, ASCEND950, ITER_BATCH_BASICAPI);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulIterBatchApiTiling, DAV_3510, ITER_BATCH_BASICAPI);
 
 bool FusedMatMulIterBatchApiTiling::IsCapable()
 {
-    if (args_.batchInfo->batchC <= 1) {
-        return false;
-    }
     bool status = BatchMatMulV3IterBatchBasicApiTiling::IsCapable();
     if (!status) {
         OP_LOGD(args_.opName, "IterBatch model is not supported for this shape");

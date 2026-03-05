@@ -16,7 +16,7 @@
 #include "batch_mat_mul_v3/op_kernel/batch_mat_mul_v3_tiling_key.h"
 #include "util/math_util.h"
 #include "log/log.h"
-#include "tiling_base/tiling_key.h"
+#include "op_host/tiling_key.h"
 #include "error_util.h"
 #include "op_cache_tiling.h"
 #include "runtime_kb_api.h"
@@ -935,7 +935,7 @@ static void UpdateUsedCoreNum(uint64_t batchC, uint64_t aicNum, BatchMatmulTilin
 
 void BatchMatmulV3BaseTiling::DoL1FullLoadTiling()
 {
-    if (compileInfo_.socVersion == platform_ascendc::SocVersion::ASCEND310P ||
+    if (compileInfo_.npuArch == NpuArch::DAV_2002 ||
         std::string(context_->GetNodeType()) == "TransposeBatchMatMul") {
         return;  // currently not support weight NZ
     }

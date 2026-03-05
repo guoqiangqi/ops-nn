@@ -22,7 +22,7 @@
 #include "tiling/tiling_api.h"
 #include "quant_batch_matmul_v4_compile_info.h"
 #include "quant_batch_matmul_v4_tiling_info.h"
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
@@ -98,6 +98,10 @@ protected:
     bool AnalyzeDtype();
     bool AnalyzeInputs();
     bool SetMatmulTiling();
+    bool AnalyzeScalePerChannel(const gert::Shape &x1ScaleShape, const gert::Shape &x2ScaleShape,
+                                int64_t x1ScaleShapeLen, int64_t x2ScaleShapeLen);
+    bool AnalyzeScalePerGroup(const gert::Shape &x1ScaleShape, const gert::Shape &x2ScaleShape,
+                              int64_t x1ScaleShapeLen, int64_t x2ScaleShapeLen);
     QuantBatchMatmulMsdInfo inputParams_;
     const gert::Shape GetShape(const size_t index) const;
     const gert::Shape GetOptionShape(const size_t index) const;
