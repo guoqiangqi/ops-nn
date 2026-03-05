@@ -34,6 +34,8 @@ using namespace std;
 template <typename T, typename U, typename V, const uint32_t MODE, const bool IsScalar>
 class ScatterElementsCacheOp {
 public:
+    __aicore__ inline ScatterElementsCacheOp() {}
+
     __aicore__ inline void Init(GlobalTensor<T>& x, GlobalTensor<U>& indices,
                                 GlobalTensor<T>& updates, LocalTensor<uint8_t>& allUbLocal) {
         this->xGm = x;

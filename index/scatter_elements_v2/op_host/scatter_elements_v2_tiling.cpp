@@ -596,9 +596,7 @@ bool ScatterElementsV2Tiling::CacheOpSupport() {
 void ScatterElementsV2Tiling::SetTilingData(ScatterElementsV2TilingData& tiling) {
     tiling.set_batchSize(batchSize);
     tiling.set_realDim(realDim);
-    tiling.set_mode(mode);
     tiling.set_coreNums(usedCoreNum);
-    tiling.set_updatesIsScalar(updatesIsScalar);
     tiling.set_xDim0(xDim0);
     tiling.set_xDim1(xDim1);
     tiling.set_indicesDim0(indicesDim0);
@@ -655,7 +653,15 @@ ge::graphStatus ScatterElementsV2Tiling::SetCacheOpTiling() {
     currentWorkSpace[0] = calculateResult;
     
     tilingContext->SetBlockDim(usedCoreNum);
-    tilingContext->SetTilingKey(0);
+    if (mode == 0 && !isScalar) { // 000
+        tilingContext->SetTilingKey(0);
+    } else if (mode == 1 && !isScalar) { // 100
+        tilingContext->SetTilingKey(100);
+    } else if (mode == 0 && isScalar) { // 010
+        tilingContext->SetTilingKey(10);
+    } else if (mode == 1 && isScalar) { // 110
+        tilingContext->SetTilingKey(110);
+    }
     tilingContext->SetScheduleMode(1); // kernel内涉及SyncAll()
     tiling.SaveToBuffer(tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
     tilingContext->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
