@@ -76,21 +76,20 @@ public:
 
 private:
     __aicore__ inline void ReadUpdatesValue() {
-        if constexpr (std::is_same<T, V>::value) {
-            // this->updatesValue = this->updatesGm.GetValue(0);
-            this->updatesValue = 1.7;
-        } else {
-            LocalTensor<T> srcLocal = this->xLocalTensor.template ReinterpretCast<T>();
-            LocalTensor<V> dstLocal = this->xLocalTensor[BLOCK_SIZE].template ReinterpretCast<V>();
+        LocalTensor<T> srcLocal = this->xLocalTensor.template ReinterpretCast<T>();
+        LocalTensor<V> dstLocal = this->xLocalTensor[BLOCK_SIZE].template ReinterpretCast<V>();
 
-            DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
-            DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-            DataCopyPad(srcLocal[0], this->updatesGm[0], copyParams, padParams);
-            PIPE_MTE2_S();
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
+        DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+        DataCopyPad(srcLocal[0], this->updatesGm[0], copyParams, padParams);
+        PIPE_MTE2_S();
+        if constexpr (std::is_same<T, V>::value) {
+            this->updatesValue = srcLocal.GetValue(0);
+        } else {
             Cast(dstLocal[0], srcLocal[0], RoundMode::CAST_NONE, 1);
             PIPE_V_S();
             this->updatesValue = dstLocal.GetValue(0);
-        }
+        }  
     }
     /*
      * \brief 按索引行数分核，最终计算出每个核分到的任务数和起始任务
