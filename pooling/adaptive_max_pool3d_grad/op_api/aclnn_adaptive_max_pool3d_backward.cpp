@@ -26,11 +26,11 @@ extern "C" {
 static const size_t CDHW_DIMS = 4;
 static const size_t NCDHW_DIMS = 5;
 
-const int W_DIM = -1;
-const int H_DIM = -2;
-const int D_DIM = -3;
+static const int W_DIM = -1;
+static const int H_DIM = -2;
+static const int D_DIM = -3;
 
-const int64_t MAX_INT32 = 2147483647;
+static const int64_t MAX_INT32 = 2147483647;
 
 static bool CheckFormat(
     const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, const aclTensor* gradInput)
@@ -144,16 +144,16 @@ aclnnStatus aclnnAdaptiveMaxPool3dBackwardGetWorkspaceSize(
     const bool isSelf4D = self->GetViewShape().GetDimNum() == CDHW_DIMS;
 
     auto gradOutputUnsqueezed =
-        isSelf4D ? View4Das5D(gradOutputContiguous, uniqueExecutor.get()) :
+        isSelf4D ? ViewCDHWas5D(gradOutputContiguous, uniqueExecutor.get()) :
                    l0op::ReFormat(gradOutputContiguous, op::Format::FORMAT_NCDHW, uniqueExecutor.get());
     CHECK_RET(gradOutputUnsqueezed != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto selfUnsqueezed = isSelf4D ? View4Das5D(selfContiguous, uniqueExecutor.get()) :
+    auto selfUnsqueezed = isSelf4D ? ViewCDHWas5D(selfContiguous, uniqueExecutor.get()) :
                                      l0op::ReFormat(selfContiguous, op::Format::FORMAT_NCDHW, uniqueExecutor.get());
     CHECK_RET(selfUnsqueezed != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto indicesUnsqueezed = isSelf4D ?
-                                 View4Das5D(indicesContiguous, uniqueExecutor.get()) :
+                                 ViewCDHWas5D(indicesContiguous, uniqueExecutor.get()) :
                                  l0op::ReFormat(indicesContiguous, op::Format::FORMAT_NCDHW, uniqueExecutor.get());
     CHECK_RET(indicesUnsqueezed != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -162,7 +162,7 @@ aclnnStatus aclnnAdaptiveMaxPool3dBackwardGetWorkspaceSize(
     CHECK_RET(gradInputResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     const op::Format& dstFormat = gradInput->GetStorageFormat();
-    auto gradResultSqueezed = isSelf4D ? View5Das4D(gradInputResult, dstFormat, uniqueExecutor.get()) :
+    auto gradResultSqueezed = isSelf4D ? View5DasCDHW(gradInputResult, dstFormat, uniqueExecutor.get()) :
                                          l0op::ReFormat(gradInputResult, dstFormat, uniqueExecutor.get());
     CHECK_RET(gradResultSqueezed != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(CheckReduceOutShape(gradResultSqueezed, gradInput), ACLNN_ERR_PARAM_INVALID);

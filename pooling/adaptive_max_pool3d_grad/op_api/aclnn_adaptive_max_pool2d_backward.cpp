@@ -26,13 +26,11 @@ extern "C" {
 
 static const size_t NCL_DIMS = 3;
 static const size_t CDHW_DIMS = 4;
-static const size_t NCDHW_DIMS = 5;
 
-const int W_DIM = -1;
-const int H_DIM = -2;
-const int D_DIM = -3;
-static const int64_t hDimIndexFromLast = 2;
-const int64_t MAX_INT32 = 2147483647;
+static const int W_DIM = -1;
+static const int H_DIM = -2;
+
+static const int64_t MAX_INT32 = 2147483647;
 
 static bool CheckFormat(
     const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, const aclTensor* gradInput)

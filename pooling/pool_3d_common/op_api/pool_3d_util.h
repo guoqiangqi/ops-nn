@@ -24,6 +24,8 @@ const aclTensor* View4Das5D(const aclTensor* input, aclOpExecutor* executor);
 const aclTensor* View5Das3D(const aclTensor* input, const op::Format& format, aclOpExecutor* executor);
 const aclTensor* View5Das4D(const aclTensor* input, const op::Format& format, aclOpExecutor* executor);
 const aclTensor* View3Das4D(const aclTensor* input, aclOpExecutor* executor);
+const aclTensor* ViewCDHWas5D(const aclTensor* input, aclOpExecutor* executor);
+const aclTensor* View5DasCDHW(const aclTensor* input, const op::Format& format, aclOpExecutor* executor);
 #ifdef __cplusplus
 }
 #endif

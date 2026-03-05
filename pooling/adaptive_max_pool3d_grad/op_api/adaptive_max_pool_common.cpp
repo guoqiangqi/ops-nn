@@ -37,21 +37,15 @@ static const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST = {
 static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_INT64};
 
-static const size_t NCL_DIMS = 3;
 static const size_t CDHW_DIMS = 4;
-static const size_t NCDHW_DIMS = 5;
 
-const int W_DIM = -1;
-const int H_DIM = -2;
-const int D_DIM = -3;
-static const int64_t hDimIndexFromLast = 2;
+static const int D_DIM = -3;
+
 static const int64_t SPATIAL_DIM_NUM = 3;
 static const int64_t KERNEL_SIZE_DIM_NUM = SPATIAL_DIM_NUM;
 static const int64_t STRIDE_DIM_NUM = SPATIAL_DIM_NUM;
 static const int64_t PADDING_DIM_NUM = SPATIAL_DIM_NUM;
 static const int64_t DILATION_DIM_NUM = SPATIAL_DIM_NUM;
-
-const int64_t MAX_INT32 = 2147483647;
 
 bool CheckNotNullPtr(
     const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, aclTensor* gradInput)
