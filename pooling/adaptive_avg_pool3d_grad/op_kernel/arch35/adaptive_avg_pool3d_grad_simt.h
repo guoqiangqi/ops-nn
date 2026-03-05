@@ -78,7 +78,7 @@ __aicore__ inline static OFFSET_T CeilDivMul(OFFSET_T numerator, OFFSET_T mulFac
     DIV_T quotient = Simt::UintDiv<DIV_T>(wideNumerator, static_cast<DIV_T>(divisorMagic), static_cast<DIV_T>(divisorShift)); 
     return static_cast<OFFSET_T>(quotient);
 }
-//floor((index * osize) / isize) --输入映射到覆盖到输出坐标范围的起点 
+//floor((index * osize) / isize) --输入映射到覆盖到输出坐标范围的起点   
 template <typename OFFSET_T>
 __aicore__ inline static OFFSET_T StartIndexIn2Out(OFFSET_T inIdx, OFFSET_T osize, 
                                          OFFSET_T magicIsize, OFFSET_T shiftIsize)
