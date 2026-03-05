@@ -59,15 +59,15 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
 - **参数说明：**
 
   </style>
-  <table class="tg" style="undefined;table-layout: fixed; width: 1268px"><colgroup>
+  <table class="tg" style="undefined;table-layout: fixed; width: 1447px"><colgroup>
   <col style="width: 267px">
-  <col style="width: 87px">
-  <col style="width: 274px">
-  <col style="width: 193px">
-  <col style="width: 118px">
-  <col style="width: 113px">
-  <col style="width: 108px">
-  <col style="width: 108px">
+  <col style="width: 120px">
+  <col style="width: 300px">
+  <col style="width: 250px">
+  <col style="width: 125px">
+  <col style="width: 115px">
+  <col style="width: 125px">
+  <col style="width: 145px">
   </colgroup>
   <thead>
     <tr>
@@ -116,7 +116,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">标签平滑系数，用于缓解过拟合。</td>
       <td class="tg-0pky">当前只支持0。</td>
-      <td class="tg-0pky">-</td>
+      <td class="tg-0pky">FLOAT</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
@@ -258,7 +258,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
         <tr>
           <td>workspaceSize</td>
           <td>输入</td>
-          <td>在Device侧申请的workspace大小，由第一段接口aclnnBinaryCrossEntropyBackwardGetWorkspaceSize获取。</td>
+          <td>在Device侧申请的workspace大小，由第一段接口aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize获取。</td>
         </tr>
         <tr>
           <td>executor</td>

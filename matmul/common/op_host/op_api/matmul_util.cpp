@@ -114,14 +114,14 @@ static inline bool CheckNpuArchIsSupportBf16(void)
 
 static inline bool CheckMMV3NzNzNdSupport(MmOpInfo& mmOpInfo)
 {
+    // 当前切换场景不支持输入self、mat2、bias混精度场景，且输入类型只支持fp16、bf16、fp32
     if (mmOpInfo.ori_info.self_dtype != mmOpInfo.ori_info.mat2_dtype ||
+        (mmOpInfo.ori_info.bias_dtype <= DataType::DT_MAX &&
+         mmOpInfo.support_info.self_dtype != mmOpInfo.support_info.bias_dtype) ||
         ALIGN_UNIT_MAP.find(mmOpInfo.ori_info.self_dtype) == ALIGN_UNIT_MAP.end()) {
         return false;
     }
-    auto it = ALIGN_UNIT_MAP.find(mmOpInfo.ori_info.self_dtype);
-    uint64_t alignUnit = it->second;
-    return (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) &&
-           (mmOpInfo.shapeInfo.nDim % alignUnit == 0);
+    return (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201);
 }
 
 static bool CheckDtypeValid(
@@ -434,7 +434,8 @@ static const bool CheckMatmulV3Support(
     bool enableForceGrpAccForFp32 =
         opImplModeEnum == 0x4 && mmOpInfo.shapeInfo.kDim >= 2048 && mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT;
     return CheckAscendCScenario(x1, x2, bias, mmOpInfo, transposeX1, transposeX2) ||
-           CheckAscendCScenario2(x1, x2, mmOpInfo, transposeX1, transposeX2) || enableForceGrpAccForFp32;
+           CheckAscendCScenario2(x1, x2, mmOpInfo, transposeX1, transposeX2) || enableForceGrpAccForFp32 ||
+           (mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ && mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT);
 }
 
 static const bool CheckSupportInfoFormatNzNzNd(MmOpInfo& mmOpInfo)
@@ -995,8 +996,10 @@ MmOpInfo GetMatmulOpInfo(const aclTensor* self, const aclTensor* mat2, int8_t cu
     return mmOpInfo;
 }
 
-aclnnStatus CreateMatmulOpInfo(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias,
-            const aclTensor* out, int8_t cubeMathType, MmOpInfo& mmOpInfo, bool isSelfSlice = false){
+aclnnStatus CreateMatmulOpInfo(
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType,
+    MmOpInfo& mmOpInfo, bool isSelfSlice = false)
+{
     // 获取m、k、n轴的大小
     op::Shape selfShape = self->GetViewShape();
     op::Shape mat2Shape = mat2->GetViewShape();
