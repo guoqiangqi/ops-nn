@@ -1,0 +1,223 @@
+/**
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/*!
+ * \file test_avg_pool_regbase_tiling.cpp
+ * \brief
+ */
+
+#include <iostream>
+#include <fstream>
+#include <vector>
+#include <gtest/gtest.h>
+#include "op_log.h"
+#include "register/op_tiling_registry.h"
+#include "test_common.h"
+#include "pad_ops.h"
+#include "array_ops.h"
+#include "common/utils/ut_op_util.h"
+#include "op_tiling/op_tiling_util.h"
+#include "common_unittest.h"
+#include "runtime/avg_pool/avg_pool_common_nhwc_small_kernel_tiling.h"
+#include "kernel_run_context_facker.h"
+#include "test_cube_util.h"
+#include "experiment_ops.h"
+#include "exe_graph/runtime/storage_format.h"
+#include "exe_graph/runtime/storage_shape.h"
+#include "op_tiling/cube_tiling.h"
+
+using namespace ut_util;
+using namespace std;
+using namespace ge;
+
+struct AvgPoolTilingParseInfo: optiling::CubeTilingCommonParseInfo {
+    int64_t stridesH = 0;
+    int64_t stridesW = 0;
+    int64_t kSizeH = 0;
+    int64_t kSizeW = 0;
+    int64_t filter = 0;
+    int64_t ub_ele = 0;
+    int64_t core_num = 0;
+    int64_t ksize_h = 0;
+    int64_t ksize_w = 0;
+    int64_t strides_h = 0;
+    int64_t strides_w = 0;
+    int64_t padding = 0;
+};
+
+class AvgPoolRegbaseTiling : public testing::Test {
+ protected:
+  static void SetUpTestCase() {
+    std::cout << "AvgPoolRegbaseTiling SetUp" << std::endl;
+  }
+
+  static void TearDownTestCase() {
+    std::cout << "AvgPoolRegbaseTiling TearDown" << std::endl;
+  }
+};
+
+static void ExecuteTestCase(gert::StorageShape xShape,
+                            gert::StorageShape yShape, std::vector<int64_t> ksize,
+                            std::vector<int64_t> strides, std::string padding_mode,
+                            std::string data_format, ge::DataType dtype,
+                            uint64_t except_tilingkey, std::string expect) {
+  dlog_setlevel(0, 0, 0);
+
+  string compile_info_string = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false,
+                          "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true,
+                          "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "CORE_NUM": 64}
+                          })";
+  map<string, string> soc_infos;
+  map<string, string> aicore_spec;
+  map<string, string> intrinsics;
+  GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+  std::map<std::string, std::string> soc_version_infos = { { "Short_SoC_version", "Ascend910_95" } };
+
+  // platform info
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  // compile info
+  AvgPoolTilingParseInfo compile_info;
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+  // tilingParseFunc simulate
+  auto kernel_holder =
+      gert::KernelRunContextFaker()
+          .KernelIONum(2, 1)
+          .Inputs({const_cast<char*>("{}"), reinterpret_cast<void*>(&platform_info)})
+          .Outputs({&compile_info})
+          .Build();
+
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                          intrinsics);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+  // tilingFunc simulate
+  auto param = gert::TilingData::CreateCap(4096);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+  ASSERT_NE(param, nullptr);
+  auto holder = gert::TilingContextFaker()
+                    .SetOpType(op_type)
+                    .NodeIoNum(1, 1)
+                    .IrInstanceNum({1})
+                    .InputShapes({&xShape})
+                    .OutputShapes({&yShape})
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeAttrs({{"ksize", ge::AnyValue::CreateFrom<std::vector<int64_t>>(ksize)},
+                                {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                                {"padding", ge::AnyValue::CreateFrom<std::string>(padding_mode)},
+                                {"data_format", ge::AnyValue::CreateFrom<std::string>(data_format)}
+                                })
+                    .TilingData(param.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+  ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+  holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+  // workspaces nullptr return failed
+  EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+  auto tiling_key = tiling_context->GetTilingKey();
+  ASSERT_EQ(tiling_key, except_tilingkey);
+  auto tilingData = tiling_context->GetRawTilingData();
+  ASSERT_NE(tilingData, nullptr);
+  dlog_setlevel(0, 3, 0);
+  auto tiling_data_result = to_string<int64_t>(tilingData->GetData(), tilingData->GetDataSize());
+  std::cout<<tiling_data_result<<std::endl;
+  EXPECT_EQ(tiling_data_result, expect);
+}
+
+TEST_F(AvgPoolRegbaseTiling, AvgPoolRegbaseTiling_NHWC_Test0) {
+  gert::StorageShape xShape = {{1,4,256,128}, {1,4,256,128}};
+  gert::StorageShape yShape = {{1, 4, 4, 128}, {1, 4, 4, 128}};
+  std::vector<int64_t> ksize = {1, 1, 64, 1};
+  std::vector<int64_t> strides = {1, 1, 64, 1};
+  std::vector<int64_t> pads = {0, 0, 0, 0};
+  ge::DataType dtype = ge::DT_FLOAT;
+
+  std::string data_format = "NHWC";
+  std::string padding_mode = "VALID";
+  uint64_t except_tilingkey = 222220;
+  std::string expect = "4 256 1 4 4 64 1 64 1 0 0 0 0 0 16 1 1 1 1 4 4 128 8192 128 1001 2 1 1 64 0 10 ";
+  ExecuteTestCase(xShape, yShape, ksize, strides, padding_mode, data_format, dtype, except_tilingkey, expect);
+}
+
+TEST_F(AvgPoolRegbaseTiling, AvgPoolRegbaseTiling_NHWC_Test1) {
+  gert::StorageShape xShape = {{1,4,256,128}, {1,4,256,128}};
+  gert::StorageShape yShape = {{1, 4, 64, 128}, {1, 4, 64, 128}};
+  std::vector<int64_t> ksize = {1, 1, 4, 1};
+  std::vector<int64_t> strides = {1, 1, 4, 1};
+  std::vector<int64_t> pads = {0, 0, 0, 0};
+  ge::DataType dtype = ge::DT_FLOAT;
+
+  std::string data_format = "NHWC";
+  std::string padding_mode = "VALID";
+  uint64_t except_tilingkey = 222220;
+  std::string expect = "4 256 1 4 64 4 1 4 1 0 0 0 0 1 0 1 1 4 1 4 16 128 2048 512 1001 2 1 1 4 0 10 ";
+  ExecuteTestCase(xShape, yShape, ksize, strides, padding_mode, data_format, dtype, except_tilingkey, expect);
+}
+
+TEST_F(AvgPoolRegbaseTiling, AvgPoolRegbaseTiling_NHWC_Test2) {
+  gert::StorageShape xShape = {{264,4,255,2}, {264,4,252,2}};
+  gert::StorageShape yShape = {{264, 4, 128, 2}, {264, 4, 128, 2}};
+  std::vector<int64_t> ksize = {1, 1, 2, 1};
+  std::vector<int64_t> strides = {1, 1, 2, 1};
+  ge::DataType dtype = ge::DT_FLOAT;
+
+  std::string data_format = "NHWC";
+  std::string padding_mode = "SAME";
+  uint64_t except_tilingkey = 211111;
+  std::string expect = "4 256 1 4 129 2 1 2 1 0 1 1 4 1 1 8 1 4 17 128 2048 1024 1001 2 1 1 ";
+  ExecuteTestCase(xShape, yShape, ksize, strides, padding_mode, data_format, dtype, except_tilingkey, expect);
+}
+
+TEST_F(AvgPoolRegbaseTiling, AvgPoolRegbaseTiling_NHWC_Test3) {
+  gert::StorageShape xShape = {{1,4,256,2}, {1,4,256,2}};
+  gert::StorageShape yShape = {{1, 4, 64, 2}, {1, 4, 64, 2}};
+  std::vector<int64_t> ksize = {1, 1, 4, 1};
+  std::vector<int64_t> strides = {1, 1, 4, 1};
+  ge::DataType dtype = ge::DT_FLOAT;
+
+  std::string data_format = "NHWC";
+  std::string padding_mode = "SAME";
+  bool global_pooling = false;
+  uint64_t except_tilingkey = 200001;
+  std::string expect = "4 256 1 4 64 4 1 4 1 0 0 0 0 0 4 1 1 64 1 4 1 2 512 128 0 2 1 2 4 0 10 ";
+  ExecuteTestCase(xShape, yShape, ksize, strides, padding_mode, data_format, dtype, except_tilingkey, expect);
+}
