@@ -151,7 +151,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
         DIV_T n = Simt::UintDiv(temp3, static_cast<DIV_T>(magicC), static_cast<DIV_T>(shiftC));  //n = (index/(inw * inH * inD * cDims))
         DIV_T c = temp3 - n * static_cast<DIV_T>(cDims); //c = (index/(inw * inH * inD * cDims))
         //对于一个输入点找出哪些输出窗口覆盖它
-        OFFSET_T odStarts = StartIndexIn2Out<OFFSET_T>(d, outD, magicIsizeD, shiftIsizeD);
+        OFFSET_T odStarts = StartIndexIn2Out<OFFSET_T>(d, outD, magicIsizeD, shiftIsizeD); //outD(grad)=4.inD=10
         OFFSET_T odEnds = EndIndexIn2Out<OFFSET_T>(d, inD, outD, magicIsizeD, shiftIsizeD);
         OFFSET_T ohStarts = StartIndexIn2Out<OFFSET_T>(h, outH, magicIsizeH, shiftIsizeH);
         OFFSET_T ohEnds = EndIndexIn2Out<OFFSET_T>(h, inH, outH, magicIsizeH, shiftIsizeH);

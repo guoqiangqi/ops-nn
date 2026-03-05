@@ -17,6 +17,7 @@
 
 #include "mat_mul_asw_block.h"
 #include "mm_extension_interface/mm_custom_mm_policy.h"
+#include "../mat_mul_v3_common.h"
 
 namespace MatmulV3Advanced {
 using namespace AscendC;
