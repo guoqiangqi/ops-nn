@@ -288,7 +288,7 @@ private:
             indicesCache[5] = *(indicesUbAddress + baseOffset + 5);
             indicesCache[6] = *(indicesUbAddress + baseOffset + 6);
             indicesCache[7] = *(indicesUbAddress + baseOffset + 7);
-            if constexpr (!IsScalar) {
+            // if constexpr (!IsScalar) {
                 updatesCache[0] = *(updatesUbAddress + baseOffset + 0);
                 updatesCache[1] = *(updatesUbAddress + baseOffset + 1);
                 updatesCache[2] = *(updatesUbAddress + baseOffset + 2);
@@ -297,19 +297,19 @@ private:
                 updatesCache[5] = *(updatesUbAddress + baseOffset + 5);
                 updatesCache[6] = *(updatesUbAddress + baseOffset + 6);
                 updatesCache[7] = *(updatesUbAddress + baseOffset + 7);
-            }
+            // }
             // ub上做scatterElements
             for (uint64_t k = 0; k < 8; k++) {
                 int32_t indexValue = indicesCache[k];
                 V value = this->updatesValue;
-                if constexpr (!IsScalar) {
+                // if constexpr (!IsScalar) {
                     value = updatesCache[k];
-                }
-                if constexpr (MODE == 0) {
+                // }
+                // if constexpr (MODE == 0) {
                     *(xUbAddress + indexValue) = value;
-                } else {
-                    *(xUbAddress + indexValue) += value;
-                }
+                // } else {
+                    // *(xUbAddress + indexValue) += value;
+                // }
             }
         }
         
