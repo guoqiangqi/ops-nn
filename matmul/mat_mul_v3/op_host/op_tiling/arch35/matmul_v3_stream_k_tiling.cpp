@@ -91,21 +91,21 @@ const static std::map<NpuArch, CheckStreamKDPSKTilingFunc> CheckStreamKDPSKTilin
 };
 
 // ------------------------------ GetL0C2OutFlag -------------------------------------------//
-MatMulV3L0C2Out GetL0C2OutFlagDefault(const MatmulV3CompileInfo & /* compileInfo */, const MatMulV3Args & /* args */)
+MatMulV3L0C2Out GetL0C2OutFlagDefault(const MatMulV3Args & /* args */)
 {
     return MatMulV3L0C2Out::ON_THE_FLY;
 }
 
-MatMulV3L0C2Out GetL0C2OutFlagDav3510(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args)
+MatMulV3L0C2Out GetL0C2OutFlagDav3510(const MatMulV3Args &args)
 {
     if (args.nValue > BASIC_BLOCK_SIZE_64 && args.nValue % BASIC_BLOCK_SIZE_16 != 0 && args.mValue > NUM_TWO &&
-        args.mValue * args.nValue >= BASIC_BLOCK_SIZE_256 && (compileInfo.aivNum >= (compileInfo.aicNum * NUM_TWO))) {
+        args.mValue * args.nValue >= BASIC_BLOCK_SIZE_256) {
         return MatMulV3L0C2Out::ND_FIXPIPE_1_2;
     }
     return MatMulV3L0C2Out::ON_THE_FLY;
 }
 
-using GetL0C2OutFlagFunc = MatMulV3L0C2Out (*)(const MatmulV3CompileInfo &, const MatMulV3Args &);
+using GetL0C2OutFlagFunc = MatMulV3L0C2Out (*)(const MatMulV3Args &);
 
 const static std::map<NpuArch, GetL0C2OutFlagFunc> GetL0C2OutFlagFuncMap = {
     {NpuArch::DAV_3510, GetL0C2OutFlagDav3510},
@@ -154,6 +154,10 @@ bool MatMulV3StreamKTiling::IsCapable()
     }
     if (MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
         OP_LOGD(args_.opName, "NonContiguous self does not support StreamK");
+        return false;
+    }
+    if (compileInfo_.aivNum < (compileInfo_.aicNum * NUM_TWO)) {
+        OP_LOGD(args_.opName, "streamk only support aivNum >= aicNum * 2");
         return false;
     }
     return (CheckStreamKSKTiling() || CheckStreamKDPSKTiling());
