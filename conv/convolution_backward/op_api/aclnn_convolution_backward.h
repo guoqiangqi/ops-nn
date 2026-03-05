@@ -117,6 +117,26 @@ ACLNN_API aclnnStatus aclnnConvolutionBackward(void* workspace, uint64_t workspa
 ACLNN_API aclnnStatus aclnnConvTbcBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
                                            const aclrtStream stream);
 
+ ACLNN_API aclnnStatus aclnnDeformableConv2dBackwardGetWorkspaceSize(const aclTensor *input_ori,
+                                                               const aclTensor *grad_output_ori,
+ 	                                                           const aclTensor *offset_out_ori,
+ 	                                                           const aclTensor *weight_ori,
+ 	                                                           const aclTensor *offset_ori,
+ 	                                                           int64_t groups,
+ 	                                                           int64_t deformable_groups,
+ 	                                                           bool modulated,
+ 	                                                           const aclIntArray *kernel_size,
+ 	                                                           const aclIntArray *stride,
+ 	                                                           const aclIntArray *padding,
+ 	                                                           const aclIntArray *dilation,
+ 	                                                           aclTensor *gradInput,
+ 	                                                           aclTensor *gradWeight,
+ 	                                                           aclTensor *gradBias,
+ 	                                                           aclTensor *gradOffset,
+ 	                                                           uint64_t *workspaceSize,
+ 	                                                           aclOpExecutor **executor);
+ 	 
+ACLNN_API aclnnStatus aclnnDeformableConv2dBackward(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream);
 #ifdef __cplusplus
 }
 #endif
