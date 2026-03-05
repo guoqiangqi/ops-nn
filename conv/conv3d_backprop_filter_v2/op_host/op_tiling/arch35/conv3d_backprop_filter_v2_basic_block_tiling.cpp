@@ -304,7 +304,7 @@ void Conv3DDWV2BasicBlockTilingArch35::InitBaseBlock()
     if (blockTiling_.blockBaseM * blockTiling_.blockBaseN * DB_ON * C04_COUT_SIZE <= platformInfo_.l0c_size) {
         blockTiling_.dbL0C = DB_ON;
     }
-
+    OP_LOGD(opName_, "zzybaseN is: [%lu]", blockTiling_.blockBaseN);
     blockTiling_.blockBaseK = GetBaseK(blockTiling_.blockBaseM, blockTiling_.blockBaseN);
 }
 

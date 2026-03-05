@@ -757,6 +757,9 @@ struct IterateAll {
     {
         if (self->ctx.tiling_->group == self->ctx.tiling_->realGroup) {
             while (self->template Iterate<sync>()) {
+                if ASCEND_IS_AIC {
+                    CrossCoreWaitFlag(9);
+                }
                 self->template GetTensorC<sync>(output, enAtomic);
             }
         } else {
