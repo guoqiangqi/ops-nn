@@ -70,6 +70,15 @@ __aicore__ inline constexpr uint32_t GetVRegSize()
 #else
     return 256U;
 #endif
+
+__aicore__ inline void FastDivImpl(MicroAPI::RegTensor<uint32_t>& res, MicroAPI::RegTensor<uint32_t>& src, MicroAPI::RegTensor<uint32_t>& magic, int16_t shift, MicroAPI::MaskReg &mask) 
+{
+    AscendC::MicroAPI::RegTensor<uint32_t> tmp;
+    AscendC::MicroAPI::Mull(tmp, res, src, magic, mask);
+    AscendC::MicroAPI::Add(tmp, src, res, mask);
+    AscendC::MicroAPI::ShiftRights(res, tmp, shift, mask);
+}
+
 }
 template <typename T2, typename T3>
 __aicore__ inline MicroAPI::MaskReg GenT2Mask(uint32_t& maskCount)
