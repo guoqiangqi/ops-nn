@@ -126,6 +126,7 @@ uint64_t IndexFillSimdTiling::GetTilingKey() const
 {
     uint64_t templateMode = static_cast<uint64_t>(TPL_MODE_TEMPLATE_SIMD);
     uint64_t dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B32);
+    uint64_t totalDataSize = inputData.numel;
     if (totalDataSize > INT32_MAX) {
         dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B64);
     }
