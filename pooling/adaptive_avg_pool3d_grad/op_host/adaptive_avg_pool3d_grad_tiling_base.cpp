@@ -115,12 +115,10 @@ ge::graphStatus AdaptiveAvgPool3dGradTiling::Init()
     OP_CHECK_IF(
         yGradShape.GetDimNum() != Y_GRAD_DIMS,
         OP_LOGE(nodeName, "Check yGrad shape failed, the dims of yGrad not equal 4."), return ge::GRAPH_FAILED);
-
     auto const xShapeVal = context->GetInputShape(1)->GetStorageShape();
     OP_CHECK_IF(
         (xShapeVal.GetDimNum() != X_DIMS_4 && xShapeVal.GetDimNum() != X_DIMS_5),
         OP_LOGE(nodeName, "Check yGrad shape failed, the dims of yGrad not equal 4 or 5."), return ge::GRAPH_FAILED);
-
     auto const yGradDtype = context->GetInputDesc(0)->GetDataType();
     OP_CHECK_IF(
         GetDataTypeKey(yGradDtype) == false,
