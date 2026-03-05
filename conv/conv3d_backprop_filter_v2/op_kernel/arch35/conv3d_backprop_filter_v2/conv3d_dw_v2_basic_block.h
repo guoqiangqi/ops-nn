@@ -362,7 +362,7 @@ protected:
 
         uint64_t totalBatchdout = static_cast<uint64_t>(this->batch_) * this->dout_;
         // 由于浮点数累加存在精度丢失，针对累加轴超大场景，对batch*dout做切分，在核内分单次计算singleShapeBatch_,完成后fixpip搬出到GM累加，通过多次搬出以降低累加轴
-        uint64_t lastOffsetC = UINT64_MAX;
+        //uint64_t lastOffsetC = UINT64_MAX;
         uint64_t reduceSegmentsH = 0;
         uint64_t reduceSegmentsND = 0;
         CalcReduceSegments(
@@ -407,8 +407,9 @@ protected:
                 this->dw_.SetSingleShape(mCoreUse, nCoreUse, singleShapeK, ciCoreUse, batchCoreUse);
                 this->dw_.SetStartIdx(batchDoutIdx, hoIdx, dkIdx);
                 this->dw_.SetFmap(this->xGm_[this->offsetB_]);
-                this->dw_.IterateAll(this->yGm_[this->offsetC_], static_cast<uint8_t>(lastOffsetC == this->offsetC_));
-                lastOffsetC = this->offsetC_;
+                //this->dw_.IterateAll(this->yGm_[this->offsetC_], static_cast<uint8_t>(lastOffsetC == this->offsetC_));
+                this->dw_.IterateAll(this->yGm_[this->offsetC_], 1);
+                //lastOffsetC = this->offsetC_;
             }
         }
     }
