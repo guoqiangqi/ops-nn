@@ -390,22 +390,25 @@ struct IterateAllForKernelSplit {
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic)
     {
         while (self->template Iterate<sync>()) {
-            if ASCEND_IS_AIC {
-                if (self->ctx.rearrangeWIndex_ == 0 && self->ctx.rearrangeHIndex_ == 0) {
-                    CrossCoreCWaitVForKS<Intf>(self);
+            if (unlikely(self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1 && self->ctx.rearrangeHIndex_ != 0)) {
+                continue;
+            }
+            if ASCEND_IS_AIC {                
+                if (self->ctx.rearrangeWIndex_ == 0) {
+                    CrossCoreCWaitVForKS<Intf>(self);                        
                 }
-                if (self->ctx.rearrangeWIndex_ == 0 && self->ctx.rearrangeHIndex_ == 0) {
+                if (self->ctx.tiling_->wk != 1 || self->ctx.tiling_->hk != 1 || self->ctx.rearrangeWIndex_ == 0) {
                     self->template GetTensorC<sync>(output, enAtomic);
                 }
-                if (self->ctx.rearrangeWIndex_ == self->ctx.tiling_->strideW - 1 && self->ctx.rearrangeHIndex_ == 0) {
+                if (self->ctx.rearrangeWIndex_ == self->ctx.tiling_->strideW - 1) {
                     CrossCoreCSeitVForKS<Intf>(self);
-                }
+                }                
             }
             if ASCEND_IS_AIV {
                 if (GetSubBlockIdx() != 0) {
                     continue;
                 }
-                if (self->ctx.rearrangeWIndex_ == self->ctx.tiling_->strideW - 1 && self->ctx.rearrangeHIndex_ == 0) {
+                if (self->ctx.rearrangeWIndex_ == self->ctx.tiling_->strideW - 1) {
                     CrossCoreVWaitCForKS<Intf>(self);
                     if (self->ctx.needComputeFlag_) {
                         self->template VecPostProcess<sync>(output, enAtomic);
