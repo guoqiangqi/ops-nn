@@ -52,18 +52,9 @@ public:
         loopK_ = params.tilingData->loopK;
         tailMN_ = params.tilingData->tailMN;
         hasBias_ = params.tilingData->hasBias;
-        m_ = shape.m;
         n_ = shape.n;
         k_ = shape.k;
-    }
-
-    __aicore__ inline int64_t GetRealBlockNum()
-    {
-        return usedCoreNum_;
-    }
-
         return loopK_ * usedCoreNum_;
->>>>>>> cdbeda123 (重写tiling)
     }
 
     __aicore__ inline int64_t GetLoopK()
@@ -79,6 +70,16 @@ public:
     __aicore__ inline bool GetBias()
     {
         return hasBias_;
+    }
+
+    __aicore__ inline int64_t GetBaseMN()
+    {
+        return baseMN_;
+    }
+
+    __aicore__ inline BlockInfo GetBlockInfo()
+    {
+        return {isATrans_, isBTrans_, hasBias_};
     }
 };
 
