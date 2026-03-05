@@ -1,0 +1,55 @@
+/**
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/*!
+ * \file avgpool_tiling_common.h
+ * \brief
+ */
+
+#ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_AVG_POOL_TILING_COMMON_H_
+#define AIR_CXX_RUNTIME_V2_OP_IMPL_AVG_POOL_TILING_COMMON_H_
+
+#include <array>
+
+#include "register/op_def_registry.h"
+#include "tiling/tiling_api.h"
+#include "tiling/tiling_base.h"
+#include "runtime/runtime2_util.h"
+#include "auto_tiling_rt2.h"
+#include "register/op_compile_info_base.h"
+#include "avg_pool_common.h"
+#include "cube_tiling_runtime.h"
+
+namespace optiling
+{
+ 
+struct AvgPoolCommon {
+    int64_t nDim; 
+    int64_t cDim; 
+    int64_t hDim; 
+    int64_t wDim; 
+    std::string padModeStr;
+};
+
+ge::graphStatus Tiling4AvgPoolRegBase(gert::TilingContext* context);
+
+ge::graphStatus GetAvgPoolPlatformInfo(gert::TilingContext *context, uint64_t& ubSize, uint64_t& coreNum);
+
+ge::graphStatus GetAvgPoolShapeAttrsInfo(gert::TilingContext *context, AvgPoolInputInfo& inputData);
+
+}  // namespace optiling
+ 
+#endif
