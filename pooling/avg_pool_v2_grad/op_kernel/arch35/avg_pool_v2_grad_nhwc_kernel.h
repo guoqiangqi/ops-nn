@@ -1326,7 +1326,7 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                     AscendC::MicroAPI::DataCopy(
                         initialHRegIdxOne, helpAddrT3 + INDEX_TWO * INDEX_TWO * V_REG_SIZE / sizeof(T3));
                     AscendC::MicroAPI::DataCopy(
-                        initialWRegIdxOne, helpAddrT3 + INDEX_THREE * INDEX_TWO * INDEX_TWO * V_REG_SIZE / sizeof(T3));
+                        initialWRegIdxOne, helpAddrT3 + INDEX_THREE * INDEX_TWO * V_REG_SIZE / sizeof(T3));
 
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdxOne, wGradOffset, allMaskT3);
