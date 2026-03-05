@@ -11,7 +11,6 @@
 import pandas as pd
 import sys
 import os
-from get_case_cmd import SOC_SUPPORT, OP_SUPPORT, HAS_DEV
 
 def convert_float_check(value):
     try:
@@ -21,17 +20,15 @@ def convert_float_check(value):
         return False
 
 class rdv_op_checker:
-    def __init__(self, soc_version, op_type, log_path):
+    def __init__(self, soc_version, op_class, op_type, log_path):
         self.soc_version = soc_version
+        self.op_class = op_class
         self.op_type = op_type
         self.log_path = log_path
-        self.is_model = False
         self.ttk_relust = dict()
         self.ttk_perf_benchmark = dict()
-
-        self.rdv_case_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rdv_case", self.soc_version, "ttk", self.op_type)
-        self.perf_benchmark_path = os.path.join(self.rdv_case_path, "perf")
-        self.perf_csv_list = self.__get_perf_csv()
+        self.case_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                                      self.op_class, self.op_type, "tests", "st")
         self.case_list = self.__get_case_list()
 
     #遍历本地原来pre下的csv,加入列表
@@ -60,15 +57,12 @@ class rdv_op_checker:
 
     def __get_case_list(self):
         case_list = list()
-        for root, dirs, files in os.walk(self.rdv_case_path):
+        for root, dirs, files in os.walk(self.case_path):
             # 只遍历当前目录
-            if root == self.rdv_case_path:
+            if root == self.case_path:
                 for csv_name in files:
                     if csv_name.endswith('.csv'):
-                        if self.is_model:
-                            case_list = case_list + self.__get_enabled_case_with_csv(os.path.join(self.rdv_case_path, csv_name))
-                        else:
-                            case_list.append(csv_name.split(".")[0])
+                        case_list.append(csv_name.split(".")[0])
         return case_list
 
     def __check_log(self):
@@ -91,8 +85,7 @@ class rdv_op_checker:
                     file.close()
 
     def __save_res_csv(self):
-        column_names = ["testcase_name", "precision_status", "bin_perf", "cst_perf", 
-                        "perf_check", "perf_expect", "perf_range"]
+        column_names = ["testcase_name", "precision_status", "bin_perf", "cst_perf"]
         ttk_result = list()
         for testcase_name, metrics in self.ttk_relust.items():
             row = {"testcase_name": testcase_name}
@@ -111,44 +104,6 @@ class rdv_op_checker:
             self.ttk_relust[testcase_name] = {"precision_status": precision_status,
                                                "bin_perf": bin_perf,
                                                "cst_perf": cst_perf}
-            
-    def __get_ttk_perf_benchmark(self):
-        for csv_name in self.perf_csv_list:
-            csv_file = os.path.join(self.perf_benchmark_path, csv_name)
-            df = pd.read_csv(csv_file)
-            testcase_names = df['testcase_name'].tolist()
-            for index, testcase_name in enumerate(testcase_names):
-                testcase_perf_expect = df.at[index, "perf_expect"]
-                testcase_perf_range = df.at[index, "perf_range"]
-                self.ttk_perf_benchmark[testcase_name] = {"perf_expect": testcase_perf_expect,
-                                                           "perf_range": testcase_perf_range}
-
-    def __check_op_perf_result(self):
-        self.__get_ttk_perf_benchmark()
-        for testcase_name in self.ttk_relust:
-            self.ttk_relust[testcase_name]["perf_check"] = "NO CHECK"
-            self.ttk_relust[testcase_name]["perf_expect"] = "NO CHECK"
-            self.ttk_relust[testcase_name]["perf_range"] = "NO CHECK"
-            if self.ttk_perf_benchmark.get(testcase_name):
-                ttk_bin_perf = self.ttk_relust[testcase_name].get("bin_perf")
-                ttk_cst_perf = self.ttk_relust[testcase_name].get("cst_perf")
-                perf_expect = self.ttk_perf_benchmark[testcase_name].get("perf_expect")
-                perf_range = self.ttk_perf_benchmark[testcase_name].get("perf_range")
-                perf_check = "FAIL"
-                if ttk_bin_perf and convert_float_check(ttk_bin_perf):
-                    if perf_expect / ttk_bin_perf > (1 - perf_range):
-                        perf_check = "PASS"
-                    self.ttk_relust[testcase_name]["perf_check"] = perf_check
-                    self.ttk_relust[testcase_name]["perf_expect"] = perf_expect
-                    self.ttk_relust[testcase_name]["perf_range"] = perf_range
-                elif ttk_cst_perf and convert_float_check(ttk_cst_perf):
-                    if perf_expect / ttk_cst_perf > (1 - perf_range):
-                        perf_check = "PASS"
-                    self.ttk_relust[testcase_name]["perf_check"] = perf_check
-                    self.ttk_relust[testcase_name]["perf_expect"] = perf_expect
-                    self.ttk_relust[testcase_name]["perf_range"] = perf_range
-
-
 
     def check_result(self):
         if not self.__check():
