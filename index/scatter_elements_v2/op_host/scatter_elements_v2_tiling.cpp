@@ -582,12 +582,20 @@ bool ScatterElementsV2Tiling::CacheOpSupport() {
 
     const int* dim = (attrs->GetAttrPointer<int>(0));
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, dim);
-    auto inputShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
-    auto inputDimNum = inputShape.GetDimNum();
+    auto indicesShape = tilingContext->GetInputShape(INPUT_1)->GetStorageShape();
+    auto inputDimNum = indicesShape.GetDimNum();
     realDim = (*dim < 0 ? *dim + inputDimNum : *dim);
-    // 尾轴场景且非bool类型输入，不支持
-    if (realDim == inputDimNum - 1 && inputDtype != ge::DT_BOOL) {
-        OP_LOGD("ScatterElementsV2", "Low memory when realDim = -1, only support bool dtype.");
+    // 尾轴场景任务数小于coreNums，不支持
+    size_t tasks = 1;
+    for (uint32_t i = 0; i < inputDimNum; ++i) {
+        if (i != realDim) {
+            tasks *= indicesShape.GetDim(i);
+        }
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
+    auto platfCoreNums = ascendcPlatform.GetCoreNumAiv();
+    if (realDim == inputDimNum - 1 && tasks < platfCoreNums) {
+        OP_LOGD("ScatterElementsV2", "Low memory when realDim = -1, only support tasks >= %lu.", platfCoreNums);
         return false;
     }
     return true;
