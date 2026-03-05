@@ -538,6 +538,11 @@ void IndexNonContinuousTiling::GenNonContinuousTilingKey() {
     if (idxDtype == ge::DT_INT64) {
         tilingKey += IDX_TYPE_TILING_KEY_WEIGHT;
     }
+
+    if (inputDimNum_ == tensorNum_ && inputDimNum_ != 1) {
+        tilingKey += IS_PERF_TILING_KEY; // +1000
+    }
+
     tilingKey_ = tilingKey + NON_CONTIG_OFFSET;
     OP_LOGI("IndexPutV2NonContinuous", "Non-Continuous tiling key: %lu", tilingKey_);
 }
