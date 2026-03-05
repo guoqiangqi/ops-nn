@@ -32,7 +32,7 @@ public:
     ~FusedQuantMatMulChecker() = default;
     bool CheckShape(const std::vector<gert::Shape *> &mandtoryShape,
                     const std::vector<const gert::StorageShape *> &optionalInputShape,
-                    const std::vector<int64_t> &dimValueOfMKN) const override;
+                    const std::vector<int64_t> &dimValueOfMKN) const;
 
 protected:
     uint32_t GetX1Idx() const override { return X1_INDEX_FQMM; }

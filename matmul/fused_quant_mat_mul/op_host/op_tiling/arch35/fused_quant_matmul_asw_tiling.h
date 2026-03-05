@@ -47,7 +47,7 @@ protected:
     bool CheckDtype() const override;
     bool CheckShape(const std::vector<gert::Shape *> &mandtoryShape,
                     const std::vector<const gert::StorageShape *> &optionalInputShape,
-                    const std::vector<int64_t> &dimValueOfMKN) const override;
+                    const std::vector<int64_t> &dimValueOfMKN) const;
     bool AnalyzeX2TableAttr(const gert::StorageShape *x2TableShape) const;
     bool CheckUnsupportedOptionInputs();
     ge::graphStatus CheckContext() override;
