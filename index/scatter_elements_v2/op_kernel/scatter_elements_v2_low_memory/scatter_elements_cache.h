@@ -306,9 +306,9 @@ private:
                     value = updatesCache[k];
                 }
                 if constexpr (MODE == 0) {
-                    *(xUbAddress + indexValue) = value;
+                    // *(xUbAddress + indexValue) = value;
                 } else {
-                    *(xUbAddress + indexValue) += value;
+                    // *(xUbAddress + indexValue) += value;
                 }
             }
         }
@@ -321,9 +321,9 @@ private:
                 value = *(updatesUbAddress + i);
             }
             if constexpr (MODE == 0) {
-                *(xUbAddress + indexValue) = value;
+                // *(xUbAddress + indexValue) = value;
             } else {
-                *(xUbAddress + indexValue) += value;
+                // *(xUbAddress + indexValue) += value;
             }
         }
     }
