@@ -928,31 +928,31 @@ static bool CheckFormatValid(const aclTensor *input,
 {
     auto inputFormat = batchSizes == nullptr ? Format::FORMAT_NCL : Format::FORMAT_ND;
     if (input->GetStorageFormat() != inputFormat) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input format only support ND");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input format only support ND/NCL");
         return false;
     }
-    if (dy->GetStorageFormat() != Format::FORMAT_NCL) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dy format only support ND");
+    if (dy->GetStorageFormat() != inputFormat) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dy format only support ND/NCL");
         return false;
     }
     if (dh->GetStorageFormat() != Format::FORMAT_NCL) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dh format only support ND");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dh format only support NCL");
         return false;
     }
     if (dc->GetStorageFormat() != Format::FORMAT_NCL) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dc format only support ND");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dc format only support NCL");
         return false;
     }
     if (dx->GetStorageFormat() != inputFormat) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dx format only support ND");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dx format only support ND/NCL");
         return false;
     }
     if (dhPrev->GetStorageFormat() != Format::FORMAT_NCL) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dhPrev format only support ND");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dhPrev format only support NCL");
         return false;
     }
     if (dcPrev->GetStorageFormat() != Format::FORMAT_NCL) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dcPrev format only support ND");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dcPrev format only support NCL");
         return false;
     }
     if (batchSizes != nullptr && batchSizes->GetStorageFormat() != Format::FORMAT_ND) {
