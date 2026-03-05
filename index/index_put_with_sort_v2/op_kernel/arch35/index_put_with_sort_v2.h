@@ -18,10 +18,11 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "index_put_with_sort_v2_struct.h"
 
 namespace AscendC
 {
-constexpr size_t MAX_DIM_NUM = 8;
+static constexpr size_t MAX_DIM_NUM = 8;
 constexpr size_t TILING_NUM = 36;
 constexpr size_t NON_INDEXED_DIM_SIZE_OFFSET = 2;
 constexpr size_t NON_IDXED_STRIDE_OFFSET = 3;

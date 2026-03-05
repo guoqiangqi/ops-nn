@@ -15,28 +15,13 @@
 #ifndef OPS_BUILD_IN_OP_TILING_RUNTIME_INDEX_PUT_WITH_SORT_V2_ARCH35_H
 #define OPS_BUILD_IN_OP_TILING_RUNTIME_INDEX_PUT_WITH_SORT_V2_ARCH35_H
 
-#include "register/op_impl_registry.h"
 #include "op_host/tiling_base.h"
-#include "register/tilingdata_base.h"
+#include "op_host/tiling_templates_registry.h"
+#include "op_host/tiling_util.h"
+#include "util/math_util.h"
 
 namespace optiling {
 constexpr size_t MAX_DIM_NUM = 8;
-
-BEGIN_TILING_DATA_DEF(IndexPutWithSortV2TilingData)
-  TILING_DATA_FIELD_DEF(int64_t, nonIndexedDimNum);
-  TILING_DATA_FIELD_DEF(int64_t, indexedDimSize);
-  TILING_DATA_FIELD_DEF(int64_t, nonIndexedDimSize);
-  TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_DIM_NUM, nonIdxedStride);
-  TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_DIM_NUM, nonIdxedSelfStride);
-  TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_DIM_NUM, nonIdxedValueStride);
-  TILING_DATA_FIELD_DEF(int64_t, idxedValueStride);
-  TILING_DATA_FIELD_DEF(int64_t, indexedThreadNum);
-  TILING_DATA_FIELD_DEF(int64_t, nonIndexedThreadNum);
-  
-
-END_TILING_DATA_DEF;
-
-REGISTER_TILING_DATA_CLASS(IndexPutWithSortV2, IndexPutWithSortV2TilingData);
 
 class IndexPutWithSortV2Tiling : public Ops::NN::Optiling::TilingBaseClass
 {
@@ -57,7 +42,6 @@ protected:
     ge::graphStatus PostTiling() override;
 
 private:
-    IndexPutWithSortV2TilingData tilingData_;
     uint32_t selfDimNum_;
     uint32_t indexedDimNum_{0};
     uint32_t nonIndexedDimNum_{0};
@@ -71,9 +55,9 @@ private:
     int64_t nonIdxedStride_[MAX_DIM_NUM] = {1, 1, 1, 1, 1, 1, 1, 1};
     int64_t nonIdxedSelfStride_[MAX_DIM_NUM] = {1, 1, 1, 1, 1, 1, 1, 1};
     int64_t nonIdxedValueStride_[MAX_DIM_NUM] = {1, 1, 1, 1, 1, 1, 1, 1};
-    bool isContinous_;
-    bool accumulate_;
-    bool indexedBlockMode_;
+    uint32_t isContinous_;
+    uint32_t accumulate_;
+    uint32_t indexedBlockMode_;
     int64_t idxedValueStride_;
     int64_t indexedThreadNum_;
     int64_t nonIndexedThreadNum_;
