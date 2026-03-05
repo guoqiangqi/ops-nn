@@ -1963,7 +1963,9 @@ aclnnStatus aclnnQuantMatmulWeightNzGetWorkspaceSize(const aclTensor *x1, const 
     ret = preProcessTensor(x1, x2, x1Scale, x2Scale);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    transposeX2 = GetTransposeAttrValue(x2, transposeX2, false);
+    if (!isA8W4Int(x1, x2)) {
+        transposeX2 = GetTransposeAttrValue(x2, transposeX2, false);
+    }
 
     op::Shape weightNzShape = GetWeightNzShape(x2, transposeX2);
     if (!CheckWeightNzStorageShape(weightNzShape, x2->GetStorageShape())) {
