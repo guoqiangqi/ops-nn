@@ -37,9 +37,12 @@ public:
     int64_t blockCount_{0};
     int64_t loopK_{0};
     int64_t loopMN_{0};
+    int64_t baseMN_{0};
+    bool isATrans_{false};
+    bool isBTrans_{false};
+    bool hasBias_{false};
 
-    using BlockShape = Shape<int64_t, int64_t, int64_t, int64_t>;
-    using BlockCoord = Coord<int64_t, int64_t, int64_t, int64_t>;
+    using BlockInfo = Shape<bool, bool, bool>;
     using ProblemShape = ProblemShape_;
 
     struct Params {
@@ -52,6 +55,10 @@ public:
         blockCount_ = params.tilingData->blockCount;
         loopK_ = params.tilingData->loopK;
         loopMN_ = params.tilingData->loopMN;
+        isATrans_ = params.tilingData->isATrans;
+        isBTrans_ = params.tilingData->isBTrans;
+        hasBias_ = params.tilingData->hasBias;
+        baseMN_ = params.tilingData->baseMN;
         m_ = shape.m;
         n_ = shape.n;
         k_ = shape.k;
@@ -70,6 +77,16 @@ public:
     __aicore__ inline int64_t GetLoopMN()
     {
         return loopMN_;
+    }
+
+    __aicore__ inline int64_t GetLoopBaseMN()
+    {
+        return baseMN_;
+    }
+
+    __aicore__ inline BlockInfo GetBlockInfo()
+    {
+        return {isATrans_, isBTrans_, hasBias_};
     }
 };
 
