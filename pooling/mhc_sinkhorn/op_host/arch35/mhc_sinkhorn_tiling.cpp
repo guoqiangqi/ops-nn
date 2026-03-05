@@ -152,11 +152,11 @@ ge::graphStatus MhcSinkhornTiling::DoOpTiling()
         tUbFactor_ = blockFactorAlignX;
     } else {
         tUbFactor_ = Ops::Base::FloorAlign(ubSize_ / static_cast<int64_t>(4) / xDtypeSize, ubBlockX);
+        tUbFactor_ = Ops::Base::FloorAlign(tUbFactor_, n_ * n_);
     }
 
     tNormCoreLoop_ = Ops::Base::CeilDiv(blockFactorAlignX, tUbFactor_);
-    tUbFactor_  = Ops::Base::CeilDiv(blockFactorAlignX, tNormCoreLoop_);  //正常循环大小
-    tUbFactorTail_ = blockFactorAlignX - (tNormCoreLoop_ - 1) * tUbFactor_;  // 正常核的尾循环大小
+    tUbFactorTail_ = blockFactorAlignX - (tNormCoreLoop_ - 1) * tUbFactor_;  // 正常核的尾循环大小（n*n的个数）
 
     int64_t blockTailAlignX = Ops::Base::CeilAlign(tTailCore_ * n_ * n_, ubBlockX);
     int64_t tTailUbFactor = 0;
@@ -164,10 +164,10 @@ ge::graphStatus MhcSinkhornTiling::DoOpTiling()
         tTailUbFactor = blockTailAlignX;
     } else {
         tTailUbFactor = Ops::Base::FloorAlign(ubSize_ / static_cast<int64_t>(4) / xDtypeSize, ubBlockX);
+        tTailUbFactor = Ops::Base::FloorAlign(tTailUbFactor, n_ * n_);
     }
 
     tTailCoreLoop_ = Ops::Base::CeilDiv(blockTailAlignX, tTailUbFactor);
-    tTailUbFactor  = Ops::Base::CeilDiv(blockTailAlignX, tTailCoreLoop_);
     tUbTailTail_ = blockTailAlignX - (tTailCoreLoop_ - 1) * tTailUbFactor;
 
     SetTilingData();
