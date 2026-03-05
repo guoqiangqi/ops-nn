@@ -34,14 +34,13 @@ using namespace op;
 extern "C" {
 #endif
 
-constexpr size_t NORMALIZE_LEN = 5;
 constexpr size_t MAX_DIM_LEN = 8;
 constexpr size_t GRAD_INPUT_INDEX = 0;
 constexpr size_t GRAD_SCALE_INDEX = 1;
 constexpr size_t GRAD_SHIFT_INDEX = 2;
 constexpr size_t GRAD_WEIGHT_INDEX = 3;
 constexpr size_t GRAD_BIAS_INDEX = 4;
-constexpr size_t LEAST_NORMALIZED_SHAPE_LEN = 1;
+constexpr size_t NORMALIZED_SHAPE_LEN = 1;
 constexpr size_t GRAD_OUT_NUM = 5;
 constexpr size_t X_OUT_NUM = 2;
 constexpr size_t BETA_GAMMAX_NUM = 2;
@@ -153,13 +152,14 @@ static bool CheckShape(
     OP_CHECK_MAX_DIM(shift, MAX_DIM_LEN, return false);
 
     // 1.检查norm轴是否固定为1维
-    if (normalizedShape->Size() > 1) {
+    if (normalizedShape->Size() != NORMALIZED_SHAPE_LEN) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "Expected aclnnAdaLayerNormBackward normalizedShape len [%zu] to not be greater than [%zu] but check failed.",
-            normalizedShape->Size(), 1);
+            "Expected aclnnAdaLayerNormBackward normalizedShape len [%zu] to not be equal to [%zu] but check failed.",
+            normalizedShape->Size(), NORMALIZED_SHAPE_LEN);
         return false;
     }
+    // 2.检查输出维度是否超过最大维度8
     if (gradInputOut != nullptr) {
         OP_CHECK_MAX_DIM(gradInputOut, MAX_DIM_LEN, return false);
     }
@@ -176,16 +176,9 @@ static bool CheckShape(
         OP_CHECK_MAX_DIM(gradShiftOut, MAX_DIM_LEN, return false);
     }
 
-    // 2.检查normalizedShape的长度是否大于等于1
-    if (normalizedShape->Size() < LEAST_NORMALIZED_SHAPE_LEN) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Expected aclnnAdaLayerNorm normalizedShape len [%zu] to be greater than [%zu] but check failed.",
-            normalizedShape->Size(), LEAST_NORMALIZED_SHAPE_LEN);
-        return false;
-    }
-    // 3.检查input维度是否不小于normalizedShape的长度
-    OP_CHECK_MIN_DIM(input, normalizedShape->Size(), return false);
+    // 3.检查input维度是否大于normalizedShape的长度
+    OP_CHECK_MIN_DIM(input, NORMALIZED_SHAPE_LEN + 1, return false);
+
     // 4.检查input和normalizedShape间的约束关系
     if (!CheckShapeEqual(input, normalizedShape)) {
         return false;

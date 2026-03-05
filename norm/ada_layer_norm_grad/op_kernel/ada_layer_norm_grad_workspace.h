@@ -82,7 +82,7 @@ public:
                 (__gm__ float*)workspace + wsLenPerBlock * GetBlockIdx() + (2 * curBlockBatchRowNum + 3) * colAlign, colAlign);//同中间结果workspace，大小colalign
 
             // clear workspace and pdGamma/pdBeta outputs
-            int64_t wsLen = colAlign * colNumOfScale;
+            int64_t wsLen = colAlign * curBlockBatchRowNum;
             InitOutput<float>(dGammaWorkspaceGM, colAlign, 0.0);//只初始化前两个workspace
             InitOutput<float>(dBetaWorkspaceGM, colAlign, 0.0);
             InitOutput<float>(dScaleWorkspaceGM, wsLen, 0.0);

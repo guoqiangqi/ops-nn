@@ -26,7 +26,7 @@
   $$
 
   反向：
-  
+
   $$
   z = (input - mean) \times rstd
   $$
@@ -105,7 +105,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
   <col style="width: 170px">
   <col style="width: 120px">
   <col style="width: 271px">
-  <col style="width: 400px">
+  <col style="width: 430px">
   <col style="width: 223px">
   <col style="width: 101px">
   <col style="width: 190px">
@@ -217,7 +217,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td>gradInputOut（aclTensor*）</td>
       <td>输出</td>
       <td>可选输出，表示反向传播的输出梯度，对应计算公式中的`gradInputOut`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>输出条件为对应的Tensor指针非空，与输入input的数据类型相同。</li><li>shape与input的shape相等，为[B, S, H]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>当gradInputOut（aclTensor*）指针不为空指针时输出，与输入input的数据类型相同。</li><li>shape与input的shape相等，为[B, S, H]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -227,7 +227,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td>gradScaleOut（aclTensor*）</td>
       <td>输出</td>
       <td>可选输出，表示反向传播自适应缩放系数的梯度，对应计算公式中的`gradWeightOut`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>输出条件为对应的Tensor指针非空，与输入scale的数据类型相同。</li><li>shape与scale的shape相等，为[B, H]或[B, 1, H]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>gradScaleOut（aclTensor*）指针不为空指针时输出，与输入scale的数据类型相同。</li><li>shape与scale的shape相等，为[B, H]或[B, 1, H]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -237,7 +237,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td>gradShiftOut（aclTensor*）</td>
       <td>输出</td>
       <td>可选输出，表示反向传播自适应偏移系数的梯度，对应计算公式中的`gradBiasOut`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>输出条件为对应的Tensor指针非空，与输入scale的数据类型相同。</li><li>shape与gradScaleOut的shape相等，为[B, H]或[B, 1, H]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>gradShiftOut（aclTensor*）指针不为空指针时输出，与输入scale的数据类型相同。</li><li>shape与gradScaleOut的shape相等，为[B, H]或[B, 1, H]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -247,7 +247,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td>gradWeightOut（aclTensor*）</td>
       <td>输出</td>
       <td>可选输出，表示反向传播归一化缩放系数的梯度，对应计算公式中的`gradWeightOut`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>输出条件为对应的Tensor指针非空，与输入weightOptional的数据类型相同。</li><li>shape与gradBiasOut的shape相等，为[H]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>gradWeightOut（aclTensor*）指针不为空指针时输出，与输入weightOptional的数据类型相同。</li><li>shape与gradBiasOut的shape相等，为[H]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -257,7 +257,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td>gradBiasOut（aclTensor*）</td>
       <td>输出</td>
       <td>可选输出，表示反向传播归一化偏置系数的梯度，对应计算公式中的`gradBiasOut`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>输出条件为对应的Tensor指针非空，与输入weightOptional的数据类型相同。</li><li>shape与gradWeightOut的shape相等，为[H]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>gradBiasOut（aclTensor*）指针不为空指针时输出，与输入weightOptional的数据类型相同。</li><li>shape与gradWeightOut的shape相等，为[H]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -311,15 +311,15 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td>传入的gradOut、input、normalizedShape、mean、rstd、scale、shift为空指针。</td>
     </tr>
    <tr>
-      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="11">161002</td>
+      <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="12">161002</td>
       <td>gradOut、input、mean、rstd、scale、shift、weightOptional（非空时）或biasOptional（非空时）的数据类型不在支持范围内。</td>
     </tr>
     <tr>
       <td>gradOut的shape与input的shape不相等。</td>
     </tr>
     <tr>
-      <td>normalizedShape维度小于1维。</td>
+      <td>normalizedShape维度不为1维。</td>
     </tr>
     <tr>
       <td>mean的shape乘积与input从第0轴到第len(input) - len(normalizedShape)轴的乘积不相等。</td>
@@ -331,19 +331,22 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td>scale的shape与shift的shape不相等。</td>
     </tr>
     <tr>
+      <td>scale的shape与input的shape除S维度之外乘积不相等（S为[B, S, H]中的S维度）。</td>
+    </tr>
+    <tr>
       <td>weightOptional非空且shape与normalizedShape不相等。</td>
     </tr>
     <tr>
       <td>biasOptional非空且shape与normalizedShape不相等。</td>
     </tr>
     <tr>
-      <td>input的维度小于normalizedShape的维度。</td>
+      <td>input的维度小于等于normalizedShape的维度。</td>
     </tr>
     <tr>
       <td>input的shape与normalizedShape右对齐时对应维度shape不相等。</td>
     </tr>
     <tr>
-      <td> gradOut，input，mean，rstd，scale，shift，weightOptional（非空时），biasOptional（非空时），gradInputOut（非空时），gradScaleOut（非空时），gradShiftOut（非空时），gradWeightOut（非空时），gradBiasOut（非空时）的shape维度超过8维或者小于1维。</td>
+      <td> gradOut，input，mean，rstd，scale，shift，weightOptional（非空时），biasOptional（非空时），gradInputOut（非空时），gradScaleOut（非空时），gradShiftOut（非空时），gradWeightOut（非空时），gradBiasOut（非空时）的shape维度与输入相等或与对应维度乘积不相等。</td>
     </tr>
   </tbody></table>
 
