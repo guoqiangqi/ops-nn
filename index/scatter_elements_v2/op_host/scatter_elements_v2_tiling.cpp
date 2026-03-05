@@ -655,12 +655,16 @@ ge::graphStatus ScatterElementsV2Tiling::SetCacheOpTiling() {
     tilingContext->SetBlockDim(usedCoreNum);
     if (mode == 0 && !updatesIsScalar) { // 000
         tilingContext->SetTilingKey(0);
+        OP_LOGD(tilingContext, "scatterElementsV2 tilingKey: %lu.", 0);
     } else if (mode == 1 && !updatesIsScalar) { // 100
         tilingContext->SetTilingKey(100);
+        OP_LOGD(tilingContext, "scatterElementsV2 tilingKey: %lu.", 100);
     } else if (mode == 0 && updatesIsScalar) { // 010
         tilingContext->SetTilingKey(10);
+        OP_LOGD(tilingContext, "scatterElementsV2 tilingKey: %lu.", 10);
     } else if (mode == 1 && updatesIsScalar) { // 110
         tilingContext->SetTilingKey(110);
+        OP_LOGD(tilingContext, "scatterElementsV2 tilingKey: %lu.", 110);
     }
     tilingContext->SetScheduleMode(1); // kernel内涉及SyncAll()
     tiling.SaveToBuffer(tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
