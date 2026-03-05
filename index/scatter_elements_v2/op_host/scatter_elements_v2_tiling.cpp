@@ -594,7 +594,8 @@ bool ScatterElementsV2Tiling::CacheOpSupport() {
     }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
     auto platfCoreNums = ascendcPlatform.GetCoreNumAiv();
-    if (realDim == inputDimNum - 1 && tasks < platfCoreNums) {
+    // if (realDim == inputDimNum - 1 && tasks < platfCoreNums) {
+    if (true) {
         OP_LOGD("ScatterElementsV2", "Low memory when realDim = -1, only support tasks >= %lu.", platfCoreNums);
         return false;
     }
