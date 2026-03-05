@@ -2193,19 +2193,35 @@ aclnnStatus NpuArchMatMulRuleBase::GetUpperDtype(
     op::DataType typeB = matB->GetDataType();
     OP_LOGD("The input dtype is %s and %s", op::ToString(typeA).GetString(), op::ToString(typeB).GetString());
     OP_LOGD("The cubeMathType is %d", static_cast<int32_t>(cubeMathType));
+    OP_LOGD("000000000000");
     int inputCase = GetInputCase(typeA, typeB);
-
+    OP_LOGD("111111111111111");
+    std::cout<<"inputCase" << inputCase << std::endl;
     PromoteResult result = GetUpperDtypeByLookUpTable(inputCase, cubeMathType);
+    OP_LOGD("22222222222");
+    OP_LOGD("result.isError %s ", (result.isError ? "true" : "false"));
+    std::cout<<"result.isError" << (result.isError ? "true" : "false") <<std::endl;
     // process result
     if (result.isError) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s", result.logMessage);
         return ACLNN_ERR_PARAM_INVALID;
     }
+    OP_LOGD("333333333");
+    OP_LOGD("result.logMessage %s ", result.logMessage);
+    OP_LOGD(" strlen(result.logMessage) > 0 is %d ", static_cast<int32_t>((strlen(result.logMessage) > 0 )));
+
+    std::cout<<"result.logMessage" << result.logMessage <<std::endl;
+    std::cout<<"(result.logMessage != nullptr)" <<( result.logMessage != nullptr) <<std::endl;
+    std::cout<<" strlen(result.logMessage) > 0" <<  (strlen(result.logMessage) > 0 )<<std::endl;
     if (result.logMessage != nullptr && strlen(result.logMessage) > 0) {
         OP_LOGW("%s", result.logMessage);
     }
     // 返回推导类型
+    OP_LOGD("444444444444");
+    OP_LOGD("The input dtype is %s and %s", op::ToString(result.type).GetString());
+    std::cout<<"result.type" << op::ToString(result.type).GetString() <<std::endl;
     upperDtype = result.type;
+    std::cout<<"555555555555"<<std::endl;
     return ACLNN_SUCCESS;
 }
 
@@ -2289,16 +2305,21 @@ NpuArchMatMulRuleBase::PromoteResult Dav2201MatMulRule::GetUpperDtypeByLookUpTab
         static constexpr const char*  WARN5 = "The inputs are BF16 and FP16 with cubeMathType ALLOW_FP32_DOWN_PRECISION.";
 
         static constexpr const char*  WARN6 = "The inputs are BF16 and FP32 with cubeMathType USE_FP16, BF16 will be cast to FP16 for computation.";
-
+        OP_LOGD("WRNS");
+        OP_LOGD("FP16FP32_KEEP_DTYPE is %d , cubeMathType is %d ", static_cast<int32_t>(FP16FP32_KEEP_DTYPE), static_cast<int32_t>(cubeMathType));
         if (FP16FP32_KEEP_DTYPE == cubeMathType) {
+            OP_LOGD("FP16FP32_KEEP_DTYPE-1");
             if (npuArch_ != NpuArch::DAV_2201) {
+                OP_LOGD("FP16FP32_KEEP_DTYPE00000");
                 return {FP32, true, "Unsupported cubeMathType(FP16FP32_KEEP_DTYPE) for Cube"};
             } else {
+                OP_LOGD("FP16FP32_KEEP_DTYPE111111111");
                 // cubeMathType为KEEP_DTYPE时保持一致
                 cubeMathType = KEEP_DTYPE;
             }
+            OP_LOGD("FP16FP32_KEEP_DTYPE2222222");
         }
-
+        OP_LOGD("FP16FP32_KEEP_DTYPE333333333");
         static constexpr NpuArchMatMulRuleBase::PromoteResult promoteResultTable[][6] = {
             /* cubeMathType:   KEEP_DTYPE,            ALLOW_FP32_DOWN_P,    USE_FP16,              USE_HF32,            FORCE_GRP_ACC_FOR_FP32,  USE_HIGH_PREC_MODE */
             /*0: FP32+FP32*/ {{FP32, false, ""},     {FP32, false, ""},    {FP16, false, ""},     {FP32, false, ""},    {FP32, false, ""},       {FP32, false, ""}},
@@ -2308,7 +2329,7 @@ NpuArchMatMulRuleBase::PromoteResult Dav2201MatMulRule::GetUpperDtypeByLookUpTab
             /*4: FP16+BF16*/ {{FP32, false, WARN1},  {FP32, false, WARN5}, {FP16, false, WARN3},  {FP32, false, WARN4}, {FP32, false, ""},       {FP32, false, ""}},
             /*5: BF16+BF16*/ {{BF16, false, ""},     {BF16, false, ""},    {BF16, false, WARN2},  {BF16, false, WARN0}, {BF16, false, ""},       {BF16, false, ""}}
         };
-
+        OP_LOGD("inputCase is %d , cubeMathType is %d ", static_cast<int32_t>(inputCase), static_cast<int32_t>(cubeMathType));
         return promoteResultTable[inputCase][cubeMathType];
 }
 
