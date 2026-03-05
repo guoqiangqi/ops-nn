@@ -65,7 +65,7 @@ template <typename OFFSET_T>
 __aicore__ inline static OFFSET_T FloorDivMul(OFFSET_T numerator, OFFSET_T mulFactor, OFFSET_T divisorMagic, OFFSET_T divisorShift)
 {
     using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
-    DIV_T wideNumerator = static_cast<DIV_T>(numerator) * static_cast<DIV_T>(mulFactor); //（n*m）/div
+    uint64_t wideNumerator = static_cast<uint64_t>(numerator) * static_cast<uint64_t>(mulFactor); //（n*m）/div
     DIV_T quotient = Simt::UintDiv<DIV_T>(wideNumerator, static_cast<DIV_T>(divisorMagic), static_cast<DIV_T>(divisorShift));
     return static_cast<OFFSET_T>(quotient);
 }
@@ -74,7 +74,7 @@ template <typename OFFSET_T>
 __aicore__ inline static OFFSET_T CeilDivMul(OFFSET_T numerator, OFFSET_T mulFactor, OFFSET_T ceilAddend, OFFSET_T divisorMagic, OFFSET_T divisorShift)
 {
     using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
-    DIV_T wideNumerator = static_cast<DIV_T>(numerator) * static_cast<DIV_T>(mulFactor) + static_cast<DIV_T>(ceilAddend);  //（n*m+div-1）/div
+    uint64_t wideNumerator = static_cast<uint64_t>(numerator) * static_cast<uint64_t>(mulFactor) + static_cast<uint64_t>(ceilAddend);  //（n*m+div-1）/div
     DIV_T quotient = Simt::UintDiv<DIV_T>(wideNumerator, static_cast<DIV_T>(divisorMagic), static_cast<DIV_T>(divisorShift)); 
     return static_cast<OFFSET_T>(quotient);
 }
