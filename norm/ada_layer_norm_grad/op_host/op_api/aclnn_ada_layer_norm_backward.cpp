@@ -137,7 +137,7 @@ static bool CheckShapeEqual(const aclTensor* input, const aclIntArray* normalize
     }
     return true;
 }
-//TODO:是否需要增加ada的偏移shiftMSA
+
 static bool CheckShape(
     const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* rstd,
     const aclTensor* mean, const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, 
@@ -152,11 +152,12 @@ static bool CheckShape(
     OP_CHECK_MAX_DIM(scale, MAX_DIM_LEN, return false);
     OP_CHECK_MAX_DIM(shift, MAX_DIM_LEN, return false);
 
-    if (normalizedShape->Size() > MAX_DIM_LEN) {
+    // 1.检查norm轴是否固定为1维
+    if (normalizedShape->Size() > 1) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "Expected aclnnAdaLayerNormBackward normalizedShape len [%zu] to not be greater than [%zu] but check failed.",
-            normalizedShape->Size(), MAX_DIM_LEN);
+            normalizedShape->Size(), 1);
         return false;
     }
     if (gradInputOut != nullptr) {
@@ -206,13 +207,13 @@ static bool CheckShape(
             return false;
         }
     }
-    // 7.校验scale与shift的shape是否相等
+    // 7.校验scale与shift的shape是否相等，并校验scale的shape是否正确
     OP_CHECK_SHAPE_NOT_EQUAL(scale, shift, return false);
     if (scale->GetViewShape().GetShapeSize() != BH) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "Expected aclnnAdaLayerNormBackward scale shape size %s to be equal to %ld but check failed.",
-            ToString(scale->GetViewShape()).GetString(), N);
+            ToString(scale->GetViewShape()).GetString(), BH);
         return false;
     }
 
@@ -227,7 +228,7 @@ static bool CheckShape(
             ToString(mean->GetViewShape()).GetString(), M);
         return false;
     }
-    // 9.校验输出shape间的关系
+    // 10.校验输出shape间的关系
     if (gradInputOut != nullptr) {
         OP_CHECK_SHAPE_NOT_EQUAL(gradInputOut, input, return false);
     }
@@ -324,22 +325,6 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
     // 提前检查参数是否为空指针，防止input为空指针时获取input的shape报错
     CHECK_RET(CheckNotNull(gradOut, input, normalizedShape, mean, rstd, scale, shift), ACLNN_ERR_PARAM_NULLPTR);
 
-    if (gradInputOut != nullptr) {
-        OP_CHECK_NULL(gradInputOut, return ACLNN_ERR_PARAM_NULLPTR);
-    }
-    if (gradScaleOut != nullptr) {
-        OP_CHECK_NULL(gradScaleOut, return ACLNN_ERR_PARAM_NULLPTR);
-    }
-    if (gradShiftOut != nullptr) {
-        OP_CHECK_NULL(gradShiftOut, return ACLNN_ERR_PARAM_NULLPTR);
-    }
-    if (gradWeightOut != nullptr) {
-        OP_CHECK_NULL(gradWeightOut, return ACLNN_ERR_PARAM_NULLPTR);
-    }
-    if (gradBiasOut != nullptr) {
-        OP_CHECK_NULL(gradBiasOut, return ACLNN_ERR_PARAM_NULLPTR);
-    }
-
     // 根据input_shape和normalizedShape的关系进行校验和后处理
     auto inputShape = input->GetViewShape();
     int64_t inputDim = inputShape.GetDimNum();
@@ -353,7 +338,7 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
     for (int64_t index = beginAxis; index < inputDim; index++) {
         N *= inputShape.GetDim(index);
     }
-    int64_t BH = inputShape.GetDim(0) * N;
+    int64_t BH = (M * N) / inputShape.GetDim(beginAxis - 1);
     // 固定写法，参数检查
     auto ret = CheckParams(
         gradOut, input, normalizedShape, rstd, mean, scale, shift, weightOptional, biasOptional, gradInputOut,

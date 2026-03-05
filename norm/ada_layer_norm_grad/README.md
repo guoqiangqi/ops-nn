@@ -58,14 +58,14 @@
   gradBiasOut = \sum_{reduce\_axis\_0,1}gradOut \times (1 + scale)
   $$
 
-  其中，N为进行归一化计算的轴的维度，即归一化轴维度的大小；reduce_axis_0,1表示第0维和第一维度进行归约求和，对应后续shape中的B和S维度。
+  其中，N为进行归一化计算的轴的维度，即归一化轴维度的大小；'reduce_axis_0,1'表示第0维和第1维度进行归约求和。
 
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
   <col style="width: 170px">
   <col style="width: 170px">
-  <col style="width: 850px">
+  <col style="width: 352px">
   <col style="width: 213px">
   <col style="width: 100px">
   </colgroup>
@@ -81,41 +81,41 @@
     <tr>
       <td>dy</td>
       <td>输入</td>
-      <td>反向计算的梯度张量，对应计算公式中的`gradOut`。<br>与输入x的数据类型相同。<br>shape与x的shape相等，为[B, S, H]，其中B支持0-6维。</td>
+      <td>反向计算的梯度张量，对应计算公式中的`gradOut`。与输入x的数据类型相同。shape与x的shape相等，为[B, S, H]，其中B支持0-6维。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>正向计算的首个输入，对应计算公式中的`input`。<br>与输入`dy`的数据类型相同。shape与`dy`的shape相等，为[B, S, H]，其中B支持0-6维。</td>
+      <td>正向计算的首个输入，对应计算公式中的`input`。与输入`dy`的数据类型相同。shape与`dy`的shape相等，为[B, S, H]，其中B支持0-6维。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>rstd</td>
       <td>输入</td>
-      <td>表示`x`的标准差的倒数，对应计算公式中的`rstd`。<br>与输入mean的数据类型相同且位宽不低于输入`x`的数据类型位宽。<br>shape与`mean`的shape相等，为[B, H, 1]，最后一维固定为1，其他维度与`x`一致。</td>
+      <td>表示`x`的标准差的倒数，对应计算公式中的`rstd`。与输入mean的数据类型相同且位宽不低于输入`x`的数据类型位宽。shape与`mean`的shape相等，为[B, H, 1]，最后一维固定为1，其他维度与`x`一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>mean</td>
       <td>输入</td>
-      <td>表示`x`的均值，对应计算公式中的`mean`。<br>与输入`rstd`的数据类型相同且位宽不低于输入`x`的数据类型位宽。shape与`rstd`的shape相等，为[B, H, 1]。</td>
+      <td>表示`x`的均值，对应计算公式中的`mean`。与输入`rstd`的数据类型相同且位宽不低于输入`x`的数据类型位宽。shape与`rstd`的shape相等，为[B, H, 1]。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
         <tr>
       <td>scale</td>
       <td>输入</td>
-      <td>表示自适应缩放张量，对应公式中的`scale`。<br>数据类型与`dy`的数据类型一致。<br>shape为[B, H]或[B, 1, H]，其中B支持0-6维，维度数量和大小与`dy`中的B保持一致，H与`dy`中H维一致。</td>
+      <td>表示自适应缩放张量，对应公式中的`scale`。数据类型与`dy`的数据类型一致。shape为[B, H]或[B, 1, H]，其中B支持0-6维，维度数量和大小与`dy`中的B保持一致，H与`dy`中H维一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     <tr>
       <td>gamma</td>
       <td>输入</td>
-      <td>表示权重张量，对应公式中的`weightOptional`。<br>shape为[H]，H与`dy`中H维一致。</td>
+      <td>表示权重张量，对应公式中的`weightOptional`。shape为[H]，H与`dy`中H维一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -123,7 +123,7 @@
         <tr>
       <td>beta</td>
       <td>输入</td>
-      <td>表示偏置张量，对应公式中的`biasOptional`。<br>shape为[H]，H与`dy`中H维一致。</td>
+      <td>表示偏置张量，对应公式中的`biasOptional`。shape为[H]，H与`dy`中H维一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>

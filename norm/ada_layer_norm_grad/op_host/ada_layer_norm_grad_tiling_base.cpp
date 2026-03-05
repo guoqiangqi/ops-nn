@@ -167,7 +167,7 @@ ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
     // fuse dims
     int64_t row = 1;
     int64_t col = 1;
-    int64_t batch = dyShape.GetDim(0);
+    int64_t seq = dyShape.GetDim(dyDimNum - gammaDimNum - 1);
     for (int64_t i = 0; i < dyDimNum; i++) {
         OP_CHECK_IF(
             (dyShape.GetDim(i) <= 0),
@@ -188,34 +188,14 @@ ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
             col *= dyShape.GetDim(i);
         }
     }
-    int64_t seq = row / batch;
+    int64_t batch = row / seq;
 
-    // get attr
-    auto attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    auto outputMask = attrs->GetAttrPointer<gert::ContinuousVector>(0);
-    if (outputMask == nullptr) {
-        commonParams.pdxIsRequire = true;
-        commonParams.pdgammaIsRequire = true;
-        commonParams.pdbetaIsRequire = true;
-        commonParams.pdscaleIsRequire = true;
-        commonParams.pdshiftIsRequire = true;
-    } else {
-        OP_CHECK_IF(
-            (outputMask->GetSize() != GRAD_OUT_NUM),
-            OP_LOGE(
-                context_->GetNodeName(), "The length of output_mask must be 5, but it is %zu now.",
-                outputMask->GetSize()),
-            return ge::GRAPH_FAILED);
-        auto outputMaskData = static_cast<const bool*>(outputMask->GetData());
-        commonParams.pdxIsRequire = static_cast<bool>(outputMaskData[OUTPUT_IDX_ZERO]);
-        commonParams.pdscaleIsRequire = static_cast<bool>(outputMaskData[OUTPUT_IDX_ONE]);
-        commonParams.pdshiftIsRequire = static_cast<bool>(outputMaskData[OUTPUT_IDX_TWO]);
-        commonParams.pdgammaIsRequire = static_cast<bool>(outputMaskData[OUTPUT_IDX_THREE]);
-        commonParams.pdbetaIsRequire = static_cast<bool>(outputMaskData[OUTPUT_IDX_FOUR]);
+    commonParams.pdxIsRequire = true;
+    commonParams.pdgammaIsRequire = true;
+    commonParams.pdbetaIsRequire = true;
+    commonParams.pdscaleIsRequire = true;
+    commonParams.pdshiftIsRequire = true;
 
-    }
-    
     // check input dtype
     OP_CHECK_IF(
         InputDtypeCheck(context_, commonParams.dyDtype, commonParams.xDtype, commonParams.rstdDtype,

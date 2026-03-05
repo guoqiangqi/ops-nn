@@ -63,6 +63,8 @@ public:
         workspaceGMOri.SetGlobalBuffer((__gm__ float*)workspace, wsLenPerBlock * tilingData->blockNum);//每一个block需要两行用于存储pdbeta和pdgamma，全部block需要的存储元素总数blocknum*colAlignV*2
 
         if (GetBlockIdx() < tilingData->blockNum) {
+            int64_t blockStartBatchIdx = ( GetBlockIdx() * tilingData->blockFormer) / tilingData->seq;
+
             int64_t scaleBufferBytes = (GetBlockIdx() != tilingData->blockNum - 1) ? tilingData->blockFormerScaleBufferBytes : tilingData->blockTailScaleBufferBytes;
             dyInTensorGM_.SetGlobalBuffer((__gm__ T*)dy + formerBlockLength * GetBlockIdx(), curBlockLength);
             xInTensorGM_.SetGlobalBuffer((__gm__ T*)x + formerBlockLength * GetBlockIdx(), curBlockLength);
@@ -71,7 +73,7 @@ public:
             gammaInTensorGM_.SetGlobalBuffer((__gm__ U*)gamma, tilingData->col);
             //新增输入
             betaInTensorGM_.SetGlobalBuffer((__gm__ U*)beta, tilingData->col);
-            scaleInTensorGM_.SetGlobalBuffer((__gm__ T*)scale, tilingData->batch * tilingData->col);//需要进一步适配，大小和起始地址均需重新计算
+            scaleInTensorGM_.SetGlobalBuffer((__gm__ T*)scale + blockStartBatchIdx * tilingData->col, (curRowsNum / tilingData->seq) * tilingData->col);//需要进一步适配，大小和起始地址均需重新计算
             
        
             // init gm outputs
@@ -120,9 +122,8 @@ public:
             int64_t tailRowsNum = (GetBlockIdx() == tilingData->blockNum - 1) ? tilingData->ubTailOfTailBlock :
                                                                                 tilingData->ubTailOfFormerBlock;//最后一次循环行数（尾部行数）
             int64_t blockStartRow = GetBlockIdx() * tilingData->blockFormer;
-            
+            blockStartBatch_ = (blockStartRow) / tilingData->seq;
             // pre process
-            blockStartBatch_ = blockStartRow / tilingData->seq;
             CopyInGamma(tilingData);
             CopyInBeta(tilingData);
             CopyInPhase0(tilingData);
@@ -193,10 +194,7 @@ private:
                 tilingData->colAlignV);//精度转换，转为计算时所需类型
             PipeBarrier<PIPE_V>();//阻塞相同流水，PIPE_V为流水类别
         }
-        buffer9_ = queue9_.AllocTensor<float>();
-        Duplicate(buffer9_, static_cast<float>(0.0), tilingData->colAlignV);
-        buffer10_ = queue10_.AllocTensor<float>();
-        Duplicate(buffer10_, static_cast<float>(0.0), tilingData->colAlignV);
+        
     }
     __aicore__ inline void CopyInGamma(const AdaLayerNormGradTilingDataCommon* tilingData)
     {
@@ -219,9 +217,15 @@ private:
         if constexpr (!IsSameType<U, float>::value) {
             Cast(
                 buffer3_, buffer3_.ReinterpretCast<U>()[tilingData->colAlignM], RoundMode::CAST_NONE,
-                tilingData->colAlignV);//精度转换，转为计算时所需类型
-            PipeBarrier<PIPE_V>();//阻塞相同流水，PIPE_V为流水类别
+                tilingData->colAlignV);
+            PipeBarrier<PIPE_V>();
         }
+        buffer9_ = queue9_.AllocTensor<float>();
+        Duplicate(buffer9_, static_cast<float>(0.0), tilingData->colAlignV);
+        buffer10_ = queue10_.AllocTensor<float>();
+        Duplicate(buffer10_, static_cast<float>(0.0), tilingData->colAlignV);
+        buffer11_ = tmpTensor0_.Get<float>();
+        buffer12_ = tmpTensor1_.Get<float>();
     }
 
     __aicore__ inline void CopyInPhase0(const AdaLayerNormGradTilingDataCommon* tilingData)
@@ -248,13 +252,12 @@ private:
         intriParams.dstStride = 0;
         if constexpr (IsSameType<T, float>::value) {
             DataCopyPad(
-                buffer5_.ReinterpretCast<T>(), scaleInTensorGM_[blockStartBatch_ * tilingData->col],
+                buffer5_.ReinterpretCast<T>(), scaleInTensorGM_,
                 intriParams, padParams);
         } else {
-            //TODO:内存偏移
             DataCopyPad(
                 buffer5_.ReinterpretCast<T>()[ScaleReRowNum_ * tilingData->colAlignM],
-                scaleInTensorGM_[blockStartBatch_ * tilingData->col], intriParams, padParams);
+                scaleInTensorGM_, intriParams, padParams);
         }
         queue5_.EnQue(buffer5_);
     }
@@ -263,14 +266,13 @@ private:
     {
         // cast scale to buffer5_
         buffer5_ = queue5_.DeQue<float>();
+
         if constexpr (!IsSameType<T, float>::value) {
-            Cast(
-                buffer5_, buffer5_.ReinterpretCast<T>()[ScaleReRowNum_ * tilingData->colAlignM], RoundMode::CAST_NONE,
-                tilingData->colAlignV);//精度转换，转为计算时所需类型
-            PipeBarrier<PIPE_V>();//阻塞相同流水，PIPE_V为流水类别
+            CastToFloat(
+                buffer5_, buffer11_, ScaleReRowNum_, tilingData, ScaleReRowNum_ * tilingData->colAlignM);
+            PipeBarrier<PIPE_V>();
         }
         // set reduce init value
-
         buffer7_ = queue7_.AllocTensor<float>();
         Duplicate(buffer7_, static_cast<float>(0.0), ScaleReRowNum_ * tilingData->colAlignV);
         buffer8_ = queue8_.AllocTensor<float>();
@@ -283,8 +285,7 @@ private:
         Adds(buffer5_, buffer5_, static_cast<float>(1.0), ScaleReRowNum_ * tilingData->colAlignV);//1+scale
         PipeBarrier<PIPE_V>();
         
-        buffer11_ = tmpTensor0_.Get<float>();
-        buffer12_ = tmpTensor1_.Get<float>();
+        
     }
 
     __aicore__ inline void CopyInPhase1(
@@ -325,7 +326,7 @@ private:
         // reduce0 = reduce dy to tensor8
         buffer1_ = queue1_.DeQue<float>();
         if constexpr (!IsSameType<T, float>::value) {
-            CastToFloat(buffer1_, buffer11_, curRowsNum, tilingData);//若数据不为float时，需对齐计算精度为深精度
+            CastToFloat(buffer1_, buffer11_, curRowsNum, tilingData, tilingData->wholeBufferElemNums);//若数据不为float时，需对齐计算精度为深精度
         }
         PipeBarrier<PIPE_V>();//阻塞PIPE_V类别流水，等待精度对齐
         NlastBatchReduceSum(buffer8_, buffer1_, curRowsNum, startRow, tilingData);//reduce dy to buffer8
@@ -397,7 +398,7 @@ private:
         buffer0_ = queue0_.DeQue<float>();
         // sub_0 = x - block_broadcast_2 to buffer0_
         if constexpr (!IsSameType<T, float>::value) {
-            CastToFloat(buffer0_, buffer11_, curRowsNum, tilingData);
+            CastToFloat(buffer0_, buffer11_, curRowsNum, tilingData, tilingData->wholeBufferElemNums);
         }
         PipeBarrier<PIPE_V>();
         BinElemWithInlinedLastBrcFP32(buffer0_, buffer0_, buffer12_, curRowsNum, tilingData, Sub);//x-μ
@@ -441,7 +442,7 @@ private:
         //(x-mean)*rstd
         BinElemWithInlinedLastBrcFP32(buffer0_, buffer0_, buffer12_, curRowsNum, tilingData, Mul);
         PipeBarrier<PIPE_V>();
-        
+
         //(1+scale)*dy*(x-mean)*rstd
         Mul(buffer11_, buffer6_, buffer0_, curRowsNum * tilingData->colAlignV);
         PipeBarrier<PIPE_V>();
@@ -492,8 +493,8 @@ private:
 
         //Σdy*gamma*(1+scale)*(x-mean)*rstd(列规约)
         LastReduceSum(buffer2_, buffer1_, buffer11_, curRowsNum, tilingData);
-        queue1_.FreeTensor(buffer1_);
         PipeBarrier<PIPE_V>();
+        queue1_.FreeTensor(buffer1_);
 
         //1/N*Σdy*gamma*(1+scale)*(x-mean)*rstd
         Muls(buffer2_, buffer2_, coff_, curRowsNum);
@@ -503,17 +504,18 @@ private:
         BlockBroadcast<float>(buffer11_, buffer2_, curRowsNum);
         queue2_.FreeTensor(buffer2_);
         PipeBarrier<PIPE_V>();
-        
+
         //(x-mean)*rstd*1/N*Σdy*gamma*(1+scale)*(x-mean)*rstd
         BinElemWithInlinedLastBrcFP32(buffer0_, buffer0_, buffer11_,curRowsNum, tilingData, Mul);
         PipeBarrier<PIPE_V>();
+
         //dy*gamma*(1+scale)-1/N*Σdy*gamma(1+scale)-(x-mean)*rstd*1/N*Σdy*gamma*(1+scale)*(x-mean)*rstd
         Sub(buffer6_, buffer6_, buffer0_, curRowsNum * tilingData->colAlignV);
+        
         PipeBarrier<PIPE_V>();
         queue0_.FreeTensor(buffer0_);
 
-        //rstd * (dy*gamma*(1+scale)-1/N*Σdy*gamma-(x-mean)*rstd*1/N*Σdy*gamma*(1+scale)*(x-mean)*rstd) 
-
+        //rstd * (dy*gamma*(1+scale)-1/N*Σdy*gamma-(x-mean)*rstd*1/N*Σdy*gamma*(1+scale)*(x-mean)*rstd)
         BinElemWithInlinedLastBrcFP32(buffer6_, buffer6_, buffer12_, curRowsNum, tilingData, Mul);
         PipeBarrier<PIPE_V>();
         // cast 
@@ -521,7 +523,6 @@ private:
             CastToB16(buffer6_, buffer11_, curRowsNum, tilingData);
         }
         
-
         queue6_.EnQue(buffer6_);
         // printf("ComputePhase4 done\n");
     }
@@ -664,11 +665,11 @@ __aicore__ inline void CopyOutPhase2Deterministic(const AdaLayerNormGradTilingDa
 
     __aicore__ inline void CastToFloat(
         const LocalTensor<float>& buffer, const LocalTensor<float>& tmpBuffer, const int64_t curRowsNum,
-        const AdaLayerNormGradTilingDataCommon* tilingData)
+        const AdaLayerNormGradTilingDataCommon* tilingData, const int64_t bufferElemNums)
     {
         if (tilingData->colAlignM == tilingData->colAlignV || tilingData->colAlignV == tilingData->col) {
             Cast(
-                buffer, buffer.ReinterpretCast<T>()[tilingData->wholeBufferElemNums], RoundMode::CAST_NONE,
+                buffer, buffer.ReinterpretCast<T>()[bufferElemNums], RoundMode::CAST_NONE,
                 curRowsNum * tilingData->colAlignV);
         } else {
             DataCopyParams copyIntriParams;
@@ -677,7 +678,7 @@ __aicore__ inline void CopyOutPhase2Deterministic(const AdaLayerNormGradTilingDa
             copyIntriParams.srcStride = 0;
             copyIntriParams.dstStride = 0;
             DataCopy(
-                tmpBuffer.ReinterpretCast<T>(), buffer.ReinterpretCast<T>()[tilingData->wholeBufferElemNums],
+                tmpBuffer.ReinterpretCast<T>(), buffer.ReinterpretCast<T>()[bufferElemNums],
                 copyIntriParams);
             PipeBarrier<PIPE_V>();
             int64_t formerColLoops = tilingData->colAlignV / COMMON_B32_REPEAT_SIZE;
@@ -1062,10 +1063,10 @@ private:
     GlobalTensor<U> betaInTensorGM_;
 
     GlobalTensor<T> pdXOutTensorGM_;
-    GlobalTensor<U> pdGammaOutTensorGM;
-    GlobalTensor<U> pdBetaOutTensorGM;
     GlobalTensor<T> pdScaleOutTensorGM;
     GlobalTensor<T> pdShiftOutTensorGM;
+    GlobalTensor<U> pdGammaOutTensorGM;
+    GlobalTensor<U> pdBetaOutTensorGM;
     GlobalTensor<float> workspaceGM;
     GlobalTensor<float> workspaceGMOri;
 

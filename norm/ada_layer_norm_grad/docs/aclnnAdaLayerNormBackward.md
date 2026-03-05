@@ -20,10 +20,13 @@
 
 - 计算公式：
   正向：
+
   $$
   out = LayerNorm(x)\times(1+scale)+shift
   $$
+
   反向：
+  
   $$
   z = (input - mean) \times rstd
   $$
