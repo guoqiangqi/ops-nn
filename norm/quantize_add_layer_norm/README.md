@@ -151,6 +151,10 @@
     </tr>
   </tbody></table>
 
+- Kirin X90/Kirin 9030 处理器系列产品: 不支持BFLOAT16。
+  - scales 仅支持FLOAT,不支持FLOAT16、BFLOAT16
+
+
 ## 约束说明
 
 无
