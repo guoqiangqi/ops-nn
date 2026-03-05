@@ -52,22 +52,33 @@ check_res() {
 
 framework_path=$(cd "$(dirname "$0")";cd ../../; pwd)
 log_path=$framework_path/scripts/ci/log
-ttk_path="/home/opstest/ttk"
 rm -r $log_path/*
 
+ttk_path=$framework_path/build/third_party/opstest/ttk
+if [ -d "$st_path" ]; then
+    print_msg "ttk_path:$ttk_path"
+else
+    print_msg "ttk_path does not exist, please check if the path is correct."
+    echo "check ttk_path failed" > $log_path/result.log
+    exit 1
+fi
+
 print_msg "start run rdv test"
-if [ $# -ge 2 ]; then
+
+if [ $# -ge 0 ]; then
+    soc_version="milan"
+    op_type_list="mat_mul_v3"
+elif [ $# -eq 1 ]; then
+    soc_version=$1
+    op_type_list="mat_mul_v3"
+elif [ $# -eq 2 ]; then
     soc_version=$1
     op_type_list=$2
-
-elif [ $# -eq 0 ]; then
-    soc_version=milan
-    op_type_list="mat_mul_v3"
 else
     echo "Usage: bash run_ci_rdv.sh [soc_version] [op_type_list]"
     echo "Example: bash run_ci_rdv.sh milan mat_mul_v3"
     echo "Example: bash run_ci_rdv.sh milan mat_mul_v3,conv2d_v2"
-    exit
+    exit 1
 fi
 
 echo "soc_version:$soc_version"
