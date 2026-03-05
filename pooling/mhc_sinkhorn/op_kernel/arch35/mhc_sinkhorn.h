@@ -24,17 +24,15 @@
 namespace MhcSinkhorn {
 using namespace AscendC;
 
-constexpr int64_t MASK_BUFFER_SIZE = 64;
-constexpr uint32_t MASK_4 = 0b10001000100010000000000000000000;
-constexpr uint32_t MASK_6 = 0b10001000100010001000100000000000;
-constexpr uint32_t MASK_8 = 0b10001000100010001000100010001000;
+constexpr int64_t MASK_BUFFER_SIZE = 256;
+constexpr uint32_t MASK_4 = 0b00000000000000001111111111111111;
+constexpr uint32_t MASK_6 = 0b00000000111111111111111111111111;
+constexpr uint32_t MASK_8 = 0b11111111111111111111111111111111;
 constexpr int64_t MASK_NUM = 8;
 constexpr int64_t INDEX_BLOCK_LEN = 8;
+constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t MAX_BUFFER_SIZE = 256;
 constexpr int64_t DOUBLE_BUFFER = 2;
-
-// static constexpr MicroAPI::ReduceSpecificMode sprMode = {
-//     MicroAPI::MaskMergeMode::ZEROING, MicroAPI::DistributionPos::DATABLOCK_DISCRETE};
 
 class MhcSinkhornSimd {
 public:
@@ -82,10 +80,10 @@ __aicore__ inline void MhcSinkhornSimd::Init(GM_ADDR h_res, GM_ADDR y, GM_ADDR n
     tUbFactor_ = tilingData_.tUbFactor;
     n_ = tilingData_.n;
     T_ = tilingData_.T;
-    pipe_.InitBuffer(inputQue_, DOUBLE_BUFFER, tUbFactor_ * sizeof(float));
-    pipe_.InitBuffer(outputQue_, DOUBLE_BUFFER, tUbFactor_ * sizeof(float));
     pipe_.InitBuffer(maskBuffer_, MASK_BUFFER_SIZE);
     pipe_.InitBuffer(maxBuffer_, MAX_BUFFER_SIZE);
+    pipe_.InitBuffer(inputQue_, DOUBLE_BUFFER, tUbFactor_ * sizeof(float));
+    pipe_.InitBuffer(outputQue_, DOUBLE_BUFFER, tUbFactor_ * sizeof(float));
     loop_ = tilingData_.tNormCoreLoop;
     tailLoopSize_ = tilingData_.tUbFactorTail;      // 尾循环处理的数量
     if (blockIdx_ == tilingData_.usedCoreNum - 1) { //  尾核
@@ -94,7 +92,7 @@ __aicore__ inline void MhcSinkhornSimd::Init(GM_ADDR h_res, GM_ADDR y, GM_ADDR n
     }
 }
 
-// 计算max并存入maxtensor
+// CalcSoftmax
 __aicore__ inline void MhcSinkhornSimd::CalcSoftmax(
     __local_mem__ float* inputAddr, __local_mem__ float* outputAddr, __local_mem__ uint32_t* maskAddr,
     __local_mem__ float* maxAddr, uint32_t dataLen, uint32_t n)
@@ -115,27 +113,29 @@ __aicore__ inline void MhcSinkhornSimd::CalcSoftmax(
         MicroAPI::RegTensor<int32_t> tmpReg1;
         MicroAPI::RegTensor<int32_t> tmpReg2;
         MicroAPI::RegTensor<int32_t> tmpReg3;
-        MicroAPI::MaskReg indexMask = MicroAPI::UpdateMask<uint32_t>(dataLen);
+        MicroAPI::MaskReg dataCopyMaskReg = MicroAPI::UpdateMask<uint32_t>(dataLen);
 
-        MicroAPI::Duplicate(duplicateReg1, INDEX_BLOCK_LEN);
+        MicroAPI::Duplicate(duplicateReg1, static_cast<int32_t>(INDEX_BLOCK_LEN));
         MicroAPI::Duplicate(duplicateReg2, static_cast<int32_t>(n * n));
         MicroAPI::Arange(orderReg, static_cast<int32_t>(0));
-        MicroAPI::Div(tmpReg1, orderReg, duplicateReg1, indexMask);
-        MicroAPI::Mul(tmpReg2, tmpReg1, duplicateReg1, indexMask);
-        MicroAPI::Sub(tmpReg2, orderReg, tmpReg2, indexMask);
-        MicroAPI::Mul(tmpReg3, tmpReg1, duplicateReg2, indexMask);
-        MicroAPI::Add(indexReg, tmpReg2, tmpReg3, indexMask);
-        MicroAPI::DataCopyGather(gatherReg, inputAddr, (MicroAPI::RegTensor<uint32_t>&)(indexReg), indexMask);
+        MicroAPI::Div(tmpReg1, orderReg, duplicateReg1, maskReg);
+        MicroAPI::Mul(tmpReg2, tmpReg1, duplicateReg1, maskReg);
+        MicroAPI::Sub(tmpReg2, orderReg, tmpReg2, maskReg);
+        MicroAPI::Mul(tmpReg3, tmpReg1, duplicateReg2, maskReg);
+        MicroAPI::Add(indexReg, tmpReg2, tmpReg3, maskReg);
+        MicroAPI::DataCopyGather(gatherReg, inputAddr, (MicroAPI::RegTensor<uint32_t>&)(indexReg), maskReg);
 
         MicroAPI::ReduceMaxWithDataBlock(maxReg, gatherReg, maskReg);
-        MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM>(maxAddr, maxReg, maskReg);
+        MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM>(maxAddr, maxReg, dataCopyMaskReg);
+        MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
         MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_E2B_B32>(maxReg, maxAddr);
 
         MicroAPI::Sub(softmaxReg, gatherReg, maxReg, maskReg);
         MicroAPI::Exp(softmaxReg, softmaxReg, maskReg);
 
         MicroAPI::ReduceSumWithDataBlock(sumReg, softmaxReg, maskReg);
-        MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM>(maxAddr, sumReg, maskReg);
+        MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM>(maxAddr, sumReg, dataCopyMaskReg);
+        MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
         MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_E2B_B32>(sumReg, maxAddr);
         MicroAPI::Div(softmaxReg, softmaxReg, sumReg, maskReg);
 
@@ -162,24 +162,25 @@ __aicore__ inline void MhcSinkhornSimd::CalcCol(
         MicroAPI::RegTensor<int32_t> tmpReg1;
         MicroAPI::RegTensor<int32_t> tmpReg2;
         MicroAPI::RegTensor<int32_t> tmpReg3;
-        MicroAPI::MaskReg indexMask = MicroAPI::UpdateMask<uint32_t>(dataLen);
+        MicroAPI::MaskReg dataCopyMaskReg = MicroAPI::UpdateMask<uint32_t>(dataLen);
 
         MicroAPI::Duplicate(duplicateReg1, INDEX_BLOCK_LEN);
         MicroAPI::Duplicate(duplicateReg2, static_cast<int32_t>(n * n));
         MicroAPI::Arange(orderReg, static_cast<int32_t>(0));
-        MicroAPI::Div(tmpReg1, orderReg, duplicateReg1, indexMask);
-        MicroAPI::Mul(tmpReg2, tmpReg1, duplicateReg1, indexMask);
-        MicroAPI::Sub(tmpReg2, orderReg, tmpReg2, indexMask);
-        MicroAPI::Muls(tmpReg2, tmpReg2, n, indexMask);
-        MicroAPI::Mul(tmpReg3, tmpReg1, duplicateReg2, indexMask);
-        MicroAPI::Add(indexReg, tmpReg2, tmpReg3, indexMask);
-        MicroAPI::DataCopyGather(gatherReg, inputAddr, (MicroAPI::RegTensor<uint32_t>&)(indexReg), indexMask);
+        MicroAPI::Div(tmpReg1, orderReg, duplicateReg1, maskReg);
+        MicroAPI::Mul(tmpReg2, tmpReg1, duplicateReg1, maskReg);
+        MicroAPI::Sub(tmpReg2, orderReg, tmpReg2, maskReg);
+        MicroAPI::Muls(tmpReg2, tmpReg2, static_cast<int32_t>(n), maskReg);
+        MicroAPI::Mul(tmpReg3, tmpReg1, duplicateReg2, maskReg);
+        MicroAPI::Add(indexReg, tmpReg2, tmpReg3, maskReg);
+        MicroAPI::DataCopyGather(gatherReg, inputAddr, (MicroAPI::RegTensor<uint32_t>&)(indexReg), maskReg);
 
         MicroAPI::ReduceSumWithDataBlock(sumReg, gatherReg, maskReg);
-        MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM>(maxAddr, sumReg, maskReg);
+        MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM>(maxAddr, sumReg, dataCopyMaskReg);
+        MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
         MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_E2B_B32>(sumReg, maxAddr);
         MicroAPI::Adds(sumReg, sumReg, eps, maskReg);
-        MicroAPI::Div(resReg, sumReg, gatherReg, maskReg);
+        MicroAPI::Div(resReg, gatherReg, sumReg, maskReg);
 
         MicroAPI::DataCopyScatter(inputAddr, resReg, (MicroAPI::RegTensor<uint32_t>&)(indexReg), maskReg);
     }
@@ -204,23 +205,24 @@ __aicore__ inline void MhcSinkhornSimd::CalcRow(
         MicroAPI::RegTensor<int32_t> tmpReg1;
         MicroAPI::RegTensor<int32_t> tmpReg2;
         MicroAPI::RegTensor<int32_t> tmpReg3;
-        MicroAPI::MaskReg indexMask = MicroAPI::UpdateMask<uint32_t>(dataLen);
+        MicroAPI::MaskReg dataCopyMaskReg = MicroAPI::UpdateMask<uint32_t>(dataLen);
 
         MicroAPI::Duplicate(duplicateReg1, INDEX_BLOCK_LEN);
         MicroAPI::Duplicate(duplicateReg2, static_cast<int32_t>(n * n));
         MicroAPI::Arange(orderReg, static_cast<int32_t>(0));
-        MicroAPI::Div(tmpReg1, orderReg, duplicateReg1, indexMask);
-        MicroAPI::Mul(tmpReg2, tmpReg1, duplicateReg1, indexMask);
-        MicroAPI::Sub(tmpReg2, orderReg, tmpReg2, indexMask);
-        MicroAPI::Mul(tmpReg3, tmpReg1, duplicateReg2, indexMask);
-        MicroAPI::Add(indexReg, tmpReg2, tmpReg3, indexMask);
-        MicroAPI::DataCopyGather(gatherReg, inputAddr, (MicroAPI::RegTensor<uint32_t>&)(indexReg), indexMask);
+        MicroAPI::Div(tmpReg1, orderReg, duplicateReg1, maskReg);
+        MicroAPI::Mul(tmpReg2, tmpReg1, duplicateReg1, maskReg);
+        MicroAPI::Sub(tmpReg2, orderReg, tmpReg2, maskReg);
+        MicroAPI::Mul(tmpReg3, tmpReg1, duplicateReg2, maskReg);
+        MicroAPI::Add(indexReg, tmpReg2, tmpReg3, maskReg);
+        MicroAPI::DataCopyGather(gatherReg, inputAddr, (MicroAPI::RegTensor<uint32_t>&)(indexReg), maskReg);
 
         MicroAPI::ReduceSumWithDataBlock(sumReg, gatherReg, maskReg);
-        MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM>(maxAddr, sumReg, maskReg);
+        MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM>(maxAddr, sumReg, dataCopyMaskReg);
+        MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
         MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_E2B_B32>(sumReg, maxAddr);
         MicroAPI::Adds(sumReg, sumReg, eps, maskReg);
-        MicroAPI::Div(resReg, sumReg, gatherReg, maskReg);
+        MicroAPI::Div(resReg, gatherReg, sumReg, maskReg);
 
         MicroAPI::DataCopyScatter(inputAddr, resReg, (MicroAPI::RegTensor<uint32_t>&)(indexReg), maskReg);
     }
@@ -228,19 +230,29 @@ __aicore__ inline void MhcSinkhornSimd::CalcRow(
 
 __aicore__ inline void MhcSinkhornSimd::Process()
 {
+    if (blockIdx_ >= tilingData_.usedCoreNum) {
+        return;
+    }
+
     LocalTensor<float> inputLocal = inputQue_.AllocTensor<float>();
     LocalTensor<float> outputLocal = outputQue_.AllocTensor<float>();
     LocalTensor<uint32_t> maskLocal = maskBuffer_.Get<uint32_t>();
     LocalTensor<float> maxLocal = maxBuffer_.Get<float>();
 
     for (int64_t i = 0; i < loop_; i++) {
-        int64_t inputOffset = (blockIdx_ * tilingData_.tNormCore + i * tUbFactor_) * n_ * n_;
-        uint32_t loopSize = (i == loop_ - 1) ? tailLoopSize_ * n_ * n_ : tUbFactor_ * n_ * n_;
+        int64_t inputOffset = (blockIdx_ * tilingData_.tNormCore * n_ * n_ + i * tUbFactor_);
+        uint32_t loopSize = (i == loop_ - 1) ? tailLoopSize_ : tUbFactor_;
 
         //  copyin
         DataCopyPadExtParams<float> dataCopyPadExtParams{false, 0, 0, 0};
         DataCopyExtParams dataCopyExtParams{1, static_cast<uint32_t>(loopSize * sizeof(float)), 0, 0, 0};
         DataCopyPad(inputLocal, hRes_[inputOffset], dataCopyExtParams, dataCopyPadExtParams);
+        inputQue_.EnQue<float>(inputLocal);
+
+        inputLocal = inputQue_.DeQue<float>();
+        auto MTE2ToVEventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+        SetFlag<HardEvent::MTE2_V>(MTE2ToVEventID);
+        WaitFlag<HardEvent::MTE2_V>(MTE2ToVEventID);
 
         // softmax
         uint32_t mask = 0;
@@ -253,42 +265,53 @@ __aicore__ inline void MhcSinkhornSimd::Process()
         }
         Duplicate(maskLocal, mask, MASK_NUM);
 
-        uint32_t repeatSize = platform::GetVRegSize() / sizeof(float);
-        repeatSize *= n_;
+        uint32_t repeatSize = platform::GetVRegSize() / BLOCK_SIZE * n_ * n_;
         uint16_t repeatTimes = ops::CeilDiv(loopSize, repeatSize);
         __local_mem__ float* inputAddr = (__local_mem__ float*)inputLocal.GetPhyAddr();
         __local_mem__ float* outputAddr = (__local_mem__ float*)outputLocal.GetPhyAddr();
         __local_mem__ uint32_t* maskAddr = (__local_mem__ uint32_t*)maskLocal.GetPhyAddr();
         __local_mem__ float* maxAddr = (__local_mem__ float*)maxLocal.GetPhyAddr();
 
+        auto dataLen = loopSize / n_ / n_;
         for (uint16_t i = 0; i < repeatTimes; i++) {
             for (uint16_t j = 0; j < n_; j++) {
                 auto curInputAddr = inputAddr + i * repeatSize + j * n_;
-                auto curOutputAddr = outputAddr + i * repeatSize + j * n_;
-                CalcSoftmax(curInputAddr, curOutputAddr, maskAddr, maxAddr, repeatSize, static_cast<uint32_t>(n_));
+                auto curOutputAddr = outputAddr;
+                CalcSoftmax(curInputAddr, curOutputAddr, maskAddr, maxAddr, static_cast<uint32_t>(dataLen), static_cast<uint32_t>(n_));
             }
         }
 
-        for (int64_t iter = 0; iter < tilingData_.num_iters; iter++) {
+         for (uint16_t i = 0; i < repeatTimes; i++) {
+            for (uint16_t j = 0; j < n_; j++) {
+                auto curInputAddrCol = inputAddr + i * repeatSize + j;
+                auto curOutputAddrCol = outputAddr;
+                CalcCol(curInputAddrCol, curOutputAddrCol, maskAddr, maxAddr, static_cast<uint32_t>(dataLen), static_cast<uint32_t>(n_), tilingData_.eps);
+            }
+        }
+
+        for (int64_t iter = 0; iter < tilingData_.num_iters - 1; iter++) {
             for (uint16_t i = 0; i < repeatTimes; i++) {
                 for (uint16_t j = 0; j < n_; j++) {
-                    auto curInputAddrCol = inputAddr + i * repeatSize + n_;
-                    auto curOutputAddrCol = outputAddr + i * repeatSize + n_;
                     auto curInputAddrRow = inputAddr + i * repeatSize + j * n_;
                     auto curOutputAddrRow = outputAddr + i * repeatSize + j * n_;
-                    CalcCol(
-                        curInputAddrCol, curOutputAddrCol, maskAddr, maxAddr, repeatSize, static_cast<uint32_t>(n_), tilingData_.eps);
+                    auto curInputAddrCol = inputAddr + i * repeatSize + j;
+                    auto curOutputAddrCol = outputAddr + i * repeatSize + j;
                     CalcRow(
-                        curInputAddrCol, curOutputAddrCol, maskAddr, maxAddr, repeatSize, static_cast<uint32_t>(n_), tilingData_.eps);
+                        curInputAddrRow, curOutputAddrRow, maskAddr, maxAddr, static_cast<uint32_t>(dataLen), static_cast<uint32_t>(n_), tilingData_.eps);
+                    CalcCol(
+                        curInputAddrCol, curOutputAddrCol, maskAddr, maxAddr, static_cast<uint32_t>(dataLen), static_cast<uint32_t>(n_), tilingData_.eps);
                 }
             }
         }
+
+        inputQue_.EnQue<float>(inputLocal);
+        inputLocal = inputQue_.DeQue<float>();
         DataCopyPad(y_[inputOffset], inputLocal, dataCopyExtParams);
     }
+
     inputQue_.FreeTensor<float>(inputLocal);
     outputQue_.FreeTensor<float>(outputLocal);
 }
-
 } // namespace MhcSinkhorn
 
 #endif
