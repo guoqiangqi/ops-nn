@@ -56,6 +56,7 @@ bool AdaptiveAvgPool3dGradTilingSimt::NeedInt64(int64_t isize, int64_t osize) co
 {
     return static_cast<int64_t>(isize) * static_cast<int64_t>(osize) > MAX_INT32;
 }
+
 uint64_t AdaptiveAvgPool3dGradTilingSimt::GetTilingKey() const
 {
     int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
