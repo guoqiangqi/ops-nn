@@ -71,7 +71,7 @@ public:
             this->ReadUpdatesValue();
         }
         this->GetCoreTasks();
-        this->DoRowsScatterElements();
+        // this->DoRowsScatterElements();
     }
 
 private:

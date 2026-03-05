@@ -39,7 +39,7 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
         GM_ADDR userspace = GetUserWorkspace(workspace);
         ScatterElementsV2NS::ExecTransposeAndScatterElements<DTYPE_VAR, DTYPE_INDICES, 0, false> op;
         op.Init(var, indices, updates, &tiling_data, &pipe, userspace);
-        // op.Process();
+        op.Process();
     } else if (TILING_KEY_IS(10)) { //010 替换+scatter value
         // 显存优化分支
         GM_ADDR userspace = GetUserWorkspace(workspace);
