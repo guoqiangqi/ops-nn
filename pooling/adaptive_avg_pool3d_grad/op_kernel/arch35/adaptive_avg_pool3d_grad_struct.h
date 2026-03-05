@@ -83,6 +83,7 @@ struct AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35 {
     int64_t tailCoreProcessNum = 0;
     int64_t usedCoreNum = 0;
     int64_t outputBufferSize = 0;
+    int64_t avgValueBufferSize = 0;
     int64_t gradBufferSize = 0;
 };
 } // namespace AdaptiveAvgPool3dGradOp
