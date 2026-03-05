@@ -656,6 +656,7 @@ ge::graphStatus ScatterElementsV2Tiling::SetCacheOpTiling() {
     
     tilingContext->SetBlockDim(usedCoreNum);
     tilingContext->SetTilingKey(0);
+    tilingContext->SetScheduleMode(1); // kernel内涉及SyncAll()
     tiling.SaveToBuffer(tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
     tilingContext->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
     return ge::GRAPH_SUCCESS;
