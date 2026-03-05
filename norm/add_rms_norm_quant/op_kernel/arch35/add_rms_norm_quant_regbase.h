@@ -245,17 +245,17 @@ private:
         }
 
         if (divMode_) {
-            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, true, HAS_BETA>(
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, true>(
                 y1Local, xOutLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mInnerIdx, baseNDtypeAlign_);
             if constexpr (HAS_Y2) {
-                ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, true, HAS_BETA>(
+                ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, true>(
                     y2Local, xOutLocal, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mInnerIdx, baseNDtypeAlign_);
             }
         } else {
-            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, false, HAS_BETA>(
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, false>(
                 y1Local, xOutLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mInnerIdx, baseNDtypeAlign_);
             if constexpr (HAS_Y2) {
-                ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, false, HAS_BETA>(
+                ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, false>(
                     y2Local, xOutLocal, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mInnerIdx, baseNDtypeAlign_);
             }
         }
