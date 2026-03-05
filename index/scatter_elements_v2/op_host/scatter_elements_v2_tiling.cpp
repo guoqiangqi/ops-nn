@@ -653,13 +653,13 @@ ge::graphStatus ScatterElementsV2Tiling::SetCacheOpTiling() {
     currentWorkSpace[0] = calculateResult;
     
     tilingContext->SetBlockDim(usedCoreNum);
-    if (mode == 0 && !isScalar) { // 000
+    if (mode == 0 && !updatesIsScalar) { // 000
         tilingContext->SetTilingKey(0);
-    } else if (mode == 1 && !isScalar) { // 100
+    } else if (mode == 1 && !updatesIsScalar) { // 100
         tilingContext->SetTilingKey(100);
-    } else if (mode == 0 && isScalar) { // 010
+    } else if (mode == 0 && updatesIsScalar) { // 010
         tilingContext->SetTilingKey(10);
-    } else if (mode == 1 && isScalar) { // 110
+    } else if (mode == 1 && updatesIsScalar) { // 110
         tilingContext->SetTilingKey(110);
     }
     tilingContext->SetScheduleMode(1); // kernel内涉及SyncAll()
