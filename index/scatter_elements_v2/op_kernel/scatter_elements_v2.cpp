@@ -16,7 +16,7 @@
 #include "scatter_elements_v2_310p.h"
 #else
 #include "scatter_elements_v2.h"
-#include "scatter_elements_v2_low_memory/execute_scatter.h"
+#include "scatter_elements_v2_low_memory/exec_transpose_and_scatter_elements.h"
 #endif
 
 extern "C" __global__ __aicore__ void scatter_elements_v2(
@@ -34,13 +34,38 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
     }
 #endif
 #else
-    if (TILING_KEY_IS(0)) {
+    if (TILING_KEY_IS(0)) { //000 替换+scatter
         // 显存优化分支
         GM_ADDR userspace = GetUserWorkspace(workspace);
-        ScatterElementsV2NS::ExecuteScatter<DTYPE_VAR, DTYPE_INDICES> op;
+        ScatterElementsV2NS::ExecTransposeAndScatterElements<DTYPE_VAR, DTYPE_INDICES, 0, false> op;
         op.Init(var, indices, updates, &tiling_data, &pipe, userspace);
         op.Process();
+    } else if (TILING_KEY_IS(10)) { //010 替换+scatter value
+        // 显存优化分支
+        GM_ADDR userspace = GetUserWorkspace(workspace);
+        ScatterElementsV2NS::ExecTransposeAndScatterElements<DTYPE_VAR, DTYPE_INDICES, 0, true> op;
+        op.Init(var, indices, updates, &tiling_data, &pipe, userspace);
+        op.Process();
+    } else if (TILING_KEY_IS(100)) { //100 累加+scatter
+        // 显存优化分支
+        if constexpr (std::is_same<DTYPE_VAR, int32_t>::value || std::is_same<DTYPE_VAR, float>::value ||
+                      std::is_same<DTYPE_VAR, half>::value || std::is_same<DTYPE_VAR, bfloat16_t>::value) {
+            GM_ADDR userspace = GetUserWorkspace(workspace);
+            ScatterElementsV2NS::ExecTransposeAndScatterElements<DTYPE_VAR, DTYPE_INDICES, 1, false> op;
+            op.Init(var, indices, updates, &tiling_data, &pipe, userspace);
+            op.Process();
+        }
+    } else if (TILING_KEY_IS(110)) { //110 累加+scatter value
+        // 显存优化分支
+        if constexpr (std::is_same<DTYPE_VAR, int32_t>::value || std::is_same<DTYPE_VAR, float>::value ||
+                      std::is_same<DTYPE_VAR, half>::value || std::is_same<DTYPE_VAR, bfloat16_t>::value) {
+            GM_ADDR userspace = GetUserWorkspace(workspace);
+            ScatterElementsV2NS::ExecTransposeAndScatterElements<DTYPE_VAR, DTYPE_INDICES, 1, true> op;
+            op.Init(var, indices, updates, &tiling_data, &pipe, userspace);
+            op.Process();
+        }
     } else if (TILING_KEY_IS(1)) {
+        // 原始分支，仅支持尾轴场景，需要在算子外部做transpose
         KernelScatterElementsV2<DTYPE_VAR, DTYPE_INDICES, 1> op;
         op.Init(tilingDevice, &pipe, var, indices, updates);
         if (tilingDevice->modeFlag == 1) {
@@ -49,6 +74,7 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
             op.ProcessScatter();
         }
     } else if (TILING_KEY_IS(2)) {
+        // 原始分支，仅支持尾轴场景，需要在算子外部做transpose
         KernelScatterElementsV2<DTYPE_VAR, DTYPE_INDICES, 2> op;
         op.Init(tilingDevice, &pipe, var, indices, updates);
         if (tilingDevice->modeFlag == 1) {

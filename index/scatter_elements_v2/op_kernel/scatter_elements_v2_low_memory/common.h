@@ -26,7 +26,7 @@ constexpr uint32_t BASE_TILE_SIZE = 128;
 constexpr uint32_t HALF_TILE_SIZE = 64;
 
 constexpr uint64_t X_LOCAL_LENGTH = 40000;
-constexpr uint64_t INDICES_LOCAL_LENGTH = 2048; // index is int32
+constexpr uint64_t INDICES_LOCAL_LENGTH = 2048;
 constexpr uint64_t BLOCK_SIZE = 32;
 constexpr uint64_t MTE_UPDATES_MODE = 2; // updates dimvalue超过indices，但仍批量搬运
 
@@ -60,6 +60,12 @@ __aicore__ inline void PIPE_S_MTE2() {
     event_t eventIDSToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE2));
     SetFlag<HardEvent::S_MTE2>(eventIDSToMTE2);
     WaitFlag<HardEvent::S_MTE2>(eventIDSToMTE2);
+}
+// V等待cpu完成计算
+__aicore__ inline void PIPE_S_V() {
+    event_t eventIDSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+    SetFlag<HardEvent::S_V>(eventIDSToV);
+    WaitFlag<HardEvent::S_V>(eventIDSToV);
 }
 
 __aicore__ inline void TransposeFloat(
@@ -118,23 +124,5 @@ __aicore__ inline void TransposeHalf(
         TransDataTo5HD<half>(dstList, srcList, transDataParamsHalf);
     }
 }
-
-// 宏定义：Scatter Elements信息设置方法
-#define SCATTER_ELEMENTS_SET_INFO_METHODS() \
-    __aicore__ inline void SetXInfo(uint64_t xDim0, uint64_t xDim1) { \
-        this->xDim0 = xDim0; \
-        this->xDim1 = xDim1; \
-    } \
-    __aicore__ inline void SetIndicesInfo(uint64_t indicesDim0, uint64_t indicesDim1) { \
-        this->indicesDim0 = indicesDim0; \
-        this->indicesDim1 = indicesDim1; \
-    } \
-    __aicore__ inline void SetUpdatesInfo(uint64_t updatesDim0, uint64_t updatesDim1) { \
-        this->updatesDim0 = updatesDim0; \
-        this->updatesDim1 = updatesDim1; \
-    } \
-    __aicore__ inline void SetCoreNums(int32_t coreNums) { \
-        this->coreNums = coreNums; \
-    }
 }
 #endif
