@@ -44,7 +44,7 @@ __aicore__ inline void MatMulMNEqualOneActKernel(
     using LayoutC = C_LAYOUT;
 
     // 定义scheduler类型 来自block_scheduler_policy.h
-    using BlockScheduler = BuiltInOneScheduler<>;
+    using BlockScheduler = BuiltInOneScheduler;
 
     // 定义MMAD类型
     using BlockMmad = Block::BlockMmadBuilder<
