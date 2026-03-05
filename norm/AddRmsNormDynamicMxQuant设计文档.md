@@ -3,7 +3,7 @@
 ## 1. 概述
 
 ### 
-本次生成任务只针对（R全载模板+FP8Mx量化）的tiling部分,由于shape输入shape抽象为[A, R]，代码生成只有尾轴量化场景。beta为可选输入，Rstd为可选输出。AddRmsNormDynamicMxQuant Tiling测切分逻辑可参照add_rms_norm_tiling_arch35.cpp的全载切分。生成算子在./norm目录下新增算子文件夹。
+本次生成任务只针对（R全载模板+FP8Mx量化）的tiling部分,由于shape输入shape抽象为[A, R]，代码生成只有尾轴量化场景。beta为可选输入，Rstd为可选输出。生成算子在./norm目录下新增算子文件夹。
 
 
 ### 1.1 算子功能
@@ -89,19 +89,16 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
 
 #### 数据类型组合
 
-| x1/x2/gamma/beta | yOut | mxscaleOut | rstdOut | xOut |
-|-------------|------|------------|---------|------|
-| FLOAT16 | FLOAT4_E2M1 | FLOAT8_E8M0 | FLOAT32 | FLOAT16 |
-| FLOAT16 | FLOAT4_E1M2 | FLOAT8_E8M0 | FLOAT32 | FLOAT16 |
-| FLOAT16 | FLOAT8_E4M3FN | FLOAT8_E8M0 | FLOAT32 | FLOAT16 |
-| FLOAT16 | FLOAT8_E5M2 | FLOAT8_E8M0 | FLOAT32 | FLOAT16 |
-| BFLOAT16 | FLOAT4_E2M1 | FLOAT8_E8M0 | FLOAT32 | BFLOAT16 |
-| BFLOAT16 | FLOAT4_E1M2 | FLOAT8_E8M0 | FLOAT32 | BFLOAT16 |
-| BFLOAT16 | FLOAT8_E4M3FN | FLOAT8_E8M0 | FLOAT32 | BFLOAT16 |
-| BFLOAT16 | FLOAT8_E5M2 | FLOAT8_E8M0 | FLOAT32 | BFLOAT16 |
-
 | x1/x2 |gamma/beta| yOut | mxscaleOut | rstdOut | xOut |
-|-------|----------|------|------------|---------|------|
+|-------------|------|------------|---------|------|
+| FLOAT16 |FLOAT16| FLOAT4_E2M1 | FLOAT8_E8M0 | FLOAT32 | FLOAT16 |
+| FLOAT16 |FLOAT16| FLOAT4_E1M2 | FLOAT8_E8M0 | FLOAT32 | FLOAT16 |
+| FLOAT16 |FLOAT16| FLOAT8_E4M3FN | FLOAT8_E8M0 | FLOAT32 | FLOAT16 |
+| FLOAT16 |FLOAT16| FLOAT8_E5M2 | FLOAT8_E8M0 | FLOAT32 | FLOAT16 |
+| BFLOAT16 |BFLOAT16| FLOAT4_E2M1 | FLOAT8_E8M0 | FLOAT32 | BFLOAT16 |
+| BFLOAT16 |BFLOAT16| FLOAT4_E1M2 | FLOAT8_E8M0 | FLOAT32 | BFLOAT16 |
+| BFLOAT16 |BFLOAT16| FLOAT8_E4M3FN | FLOAT8_E8M0 | FLOAT32 | BFLOAT16 |
+| BFLOAT16 |BFLOAT16| FLOAT8_E5M2 | FLOAT8_E8M0 | FLOAT32 | BFLOAT16 |
 | FLOAT16 |FLOAT32| FLOAT4_E2M1 | FLOAT8_E8M0 | FLOAT32 | FLOAT16 |
 | FLOAT16 |FLOAT32|FLOAT4_E1M2 | FLOAT8_E8M0 | FLOAT32 | FLOAT16 |
 | FLOAT16 |FLOAT32|FLOAT8_E4M3FN | FLOAT8_E8M0 | FLOAT32 | FLOAT16 |
@@ -143,6 +140,7 @@ AddRmsNormDynamicMxQuant Tiling测切分逻辑可参照add_rms_norm_tiling_arch3
 #### 3.1.2 UB 空间规划
 
 ```
+Buffer分配严格按照下列方式：
 总UB空间分配: InQue + OutQue + TmpBuffer
 ├── x1_Q: DoubleBuffer_2 * R_Align * xSize * A        // 输入x1
 ├── x2_Q: DoubleBuffer_2 * R_Align * xSize * A        // 输入x2 
