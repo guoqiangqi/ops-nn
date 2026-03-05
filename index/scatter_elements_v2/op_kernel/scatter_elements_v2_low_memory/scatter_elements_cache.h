@@ -71,7 +71,7 @@ public:
             this->ReadUpdatesValue();
         }
         this->GetCoreTasks();
-        // this->DoRowsScatterElements();
+        this->DoRowsScatterElements();
     }
 
 private:
@@ -356,8 +356,8 @@ private:
             // indices updates one to one
             for (uint64_t i = 0; i < rowNums; i++) {
                 for (uint64_t j = 0; j < this->indicesDim1; j++) {
-                    DoScatterElementsOneByOne(i * this->indicesDim1, this->indicesDim1,
-                                              i * this->updatesDim1, (xStartRow + i) * this->xDim1);
+                    // DoScatterElementsOneByOne(i * this->indicesDim1, this->indicesDim1,
+                    //                           i * this->updatesDim1, (xStartRow + i) * this->xDim1);
                 }
             }
         } else if (rowMteMode == 1) {
