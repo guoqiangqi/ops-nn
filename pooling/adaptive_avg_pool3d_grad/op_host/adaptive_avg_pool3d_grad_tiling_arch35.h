@@ -133,7 +133,7 @@ protected:
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
     uint64_t GetTilingKey() const override;
-    // bool NeedInt64(int64_t isize, int64_t osize) const;
+    bool NeedInt64(int64_t isize, int64_t osize) const;
 };
 
 }  // namespace optiling
