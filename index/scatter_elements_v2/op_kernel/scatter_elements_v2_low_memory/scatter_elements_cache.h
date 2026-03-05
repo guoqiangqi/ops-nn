@@ -144,37 +144,37 @@ private:
     }
 
     __aicore__ inline void CopyInXRows(uint64_t startTask, uint64_t tasks) {
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(tasks * this->xDim1 * sizeof(T)), 0, 0, 0};
-        DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-        uint64_t src = startTask * this->xDim1;
-        LocalTensor<T> dstUbLocal;
-        if constexpr (std::is_same<T, V>) {
-            dstUbLocal = this->xLocalTensor;
-        } else {
-            dstUbLocal = this->xLocalTensor.template ReinterpretCast<T>()[X_LOCAL_LENGTH / 2];
-        }
-        DataCopyPad(dstUbLocal, this->xGm[src], copyParams, padParams);
-        PIPE_MTE2_S();
-        if constexpr (!std::is_same<T, V>) {
-            Cast(this->xLocalTensor, dstUbLocal, RoundMode::CAST_NONE, tasks * this->xDim1);
-            PIPE_V_S();
-        }
+        // DataCopyExtParams copyParams{1, static_cast<uint32_t>(tasks * this->xDim1 * sizeof(T)), 0, 0, 0};
+        // DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+        // uint64_t src = startTask * this->xDim1;
+        // LocalTensor<T> dstUbLocal;
+        // if constexpr (std::is_same<T, V>) {
+        //     dstUbLocal = this->xLocalTensor;
+        // } else {
+        //     dstUbLocal = this->xLocalTensor.template ReinterpretCast<T>()[X_LOCAL_LENGTH / 2];
+        // }
+        // DataCopyPad(dstUbLocal, this->xGm[src], copyParams, padParams);
+        // PIPE_MTE2_S();
+        // if constexpr (!std::is_same<T, V>) {
+        //     Cast(this->xLocalTensor, dstUbLocal, RoundMode::CAST_NONE, tasks * this->xDim1);
+        //     PIPE_V_S();
+        // }
     }
 
     __aicore__ inline void CopyOutXRows(uint64_t startTask, uint64_t tasks) {
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(tasks * this->xDim1 * sizeof(T)), 0, 0, 0};
-        uint64_t dst = startTask * this->xDim1;
-        LocalTensor<T> srcUbLocal;
-        if constexpr (std::is_same<T, V>) {
-            srcUbLocal = this->xLocalTensor;
-        } else {
-            srcUbLocal = this->xLocalTensor.template ReinterpretCast<T>();
-            Cast(srcUbLocal, this->xLocalTensor, RoundMode::CAST_RINT, tasks * this->xDim1);
-            PIPE_V_S();
-        }
+        // DataCopyExtParams copyParams{1, static_cast<uint32_t>(tasks * this->xDim1 * sizeof(T)), 0, 0, 0};
+        // uint64_t dst = startTask * this->xDim1;
+        // LocalTensor<T> srcUbLocal;
+        // if constexpr (std::is_same<T, V>) {
+        //     srcUbLocal = this->xLocalTensor;
+        // } else {
+        //     srcUbLocal = this->xLocalTensor.template ReinterpretCast<T>();
+        //     Cast(srcUbLocal, this->xLocalTensor, RoundMode::CAST_RINT, tasks * this->xDim1);
+        //     PIPE_V_S();
+        // }
 
-        DataCopyPad(this->xGm[dst], srcUbLocal, copyParams);
-        PIPE_MTE3_S();
+        // DataCopyPad(this->xGm[dst], srcUbLocal, copyParams);
+        // PIPE_MTE3_S();
     }
 
     __aicore__ inline void CopyInIndices(uint64_t mteStart, uint64_t mteNums) { // 入参单位都是元素
@@ -184,21 +184,21 @@ private:
     }
 
     __aicore__ inline void CopyInupdates(uint64_t mteStart, uint16_t mteNums) { // 入参单位都是元素
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(mteNums * sizeof(T)), 0, 0, 0};
-        DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-        LocalTensor<T> updatesUbLocal;
-        if constexpr (std::is_same<T, V>) {
-            updatesUbLocal = this->updatesLocalTensor;
-        } else {
-            updatesUbLocal = this->updatesLocalTensor.template ReinterpretCast<T>()[INDICES_LOCAL_LENGTH / 2];
-        }
+        // DataCopyExtParams copyParams{1, static_cast<uint32_t>(mteNums * sizeof(T)), 0, 0, 0};
+        // DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+        // LocalTensor<T> updatesUbLocal;
+        // if constexpr (std::is_same<T, V>) {
+        //     updatesUbLocal = this->updatesLocalTensor;
+        // } else {
+        //     updatesUbLocal = this->updatesLocalTensor.template ReinterpretCast<T>()[INDICES_LOCAL_LENGTH / 2];
+        // }
 
-        DataCopyPad(updatesUbLocal, this->updatesGm[mteStart], copyParams, padParams);
-        PIPE_MTE2_S();
-        if constexpr (!std::is_same<T, V>) {
-            Cast(this->updatesLocalTensor, updatesUbLocal, RoundMode::CAST_NONE, mteNums);
-            PIPE_V_S();
-        }
+        // DataCopyPad(updatesUbLocal, this->updatesGm[mteStart], copyParams, padParams);
+        // PIPE_MTE2_S();
+        // if constexpr (!std::is_same<T, V>) {
+        //     Cast(this->updatesLocalTensor, updatesUbLocal, RoundMode::CAST_NONE, mteNums);
+        //     PIPE_V_S();
+        // }
     }
 
     __aicore__ inline void GetRowsIndicesAggParams(uint64_t& mteNums, uint64_t& rowMteMode) {
