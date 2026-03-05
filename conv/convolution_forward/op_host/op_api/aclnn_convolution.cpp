@@ -2732,7 +2732,8 @@ void GetConvOpInfo(
     ConstructCaseInfo(params, caseInfo2d);
     bool isConv2DWhiteListCase = IsConv2DWhiteListCase(caseInfo2d, CONV2D_WHITE_LIST);
 
-    if (!isConv2DWhiteListCase && (weight->GetViewShape() == weightSpecialShape) && (input->GetViewShape() == inputSpecialShape) &&
+    if (!isConv2DWhiteListCase && (weight->GetViewShape() == weightSpecialShape) &&
+        (input->GetViewShape() == inputSpecialShape) &&
         CanSwitchC04InF16Scene(opInfo) &&
         CanSwitchC04(input, weight, bias, output, stride, padding, dilation, groups, transposed)) {
         OP_LOGD("Entering float16 C04 branch");
