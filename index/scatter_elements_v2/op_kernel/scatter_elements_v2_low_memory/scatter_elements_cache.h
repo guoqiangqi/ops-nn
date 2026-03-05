@@ -301,7 +301,7 @@ private:
             // ub上做scatterElements
             for (uint64_t k = 0; k < 8; k++) {
                 int32_t indexValue = indicesCache[k];
-                T value = this->updatesValue;
+                V value = this->updatesValue;
                 if constexpr (!IsScalar) {
                     value = updatesCache[k];
                 }
@@ -316,7 +316,7 @@ private:
         // 处理剩余部分（少于8个元素）
         for (uint64_t i = staticTimes * 8; i < indicesNums; i++) {
             int32_t indexValue = *(indicesUbAddress + i);
-            T value = this->updatesValue;
+            V value = this->updatesValue;
             if constexpr (!IsScalar) {
                 value = *(updatesUbAddress + i);
             }
