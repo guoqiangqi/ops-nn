@@ -317,14 +317,14 @@ private:
         for (uint64_t i = staticTimes * 8; i < indicesNums; i++) {
             int32_t indexValue = *(indicesUbAddress + i);
             V value = this->updatesValue;
-            if constexpr (!IsScalar) {
+            // if constexpr (!IsScalar) {
                 value = *(updatesUbAddress + i);
-            }
-            if constexpr (MODE == 0) {
+            // }
+            // if constexpr (MODE == 0) {
                 *(xUbAddress + indexValue) = value;
-            } else {
-                *(xUbAddress + indexValue) += value;
-            }
+            // } else {
+                // *(xUbAddress + indexValue) += value;
+            // }
         }
     }
 
