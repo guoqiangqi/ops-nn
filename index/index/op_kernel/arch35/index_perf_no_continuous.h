@@ -21,12 +21,19 @@
 #include "op_kernel/math_util.h"
 #include "kernel_operator_list_tensor_intf.h"
 
+template <typename T>
 struct SimtParams {
     uint64_t indexedStride[4][4] = {{0, 0, 0, 0}, {0, 0, 0, 0},
                                         {0, 0, 0, 0}, {0, 0, 0, 0}};
     int64_t indexShape[4] = {0, 0, 0, 0};
     int64_t xShape[4] = {0, 0, 0, 0};
     int64_t xStride[4] = {0, 0, 0, 0};
+    bool isIndexPut_{false};
+    int32_t valueDimNum_{0};
+    T valueShift_[8];
+    T valueM_[8];
+    uint64_t valueStride_[8];
+    uint64_t valueViewStride_[8];
 };
 
 namespace Index {
@@ -45,16 +52,18 @@ constexpr uint32_t LIST_INDEX_ONE = 1;
 constexpr uint32_t LIST_INDEX_TWO = 2;
 constexpr uint32_t LIST_INDEX_THREE = 3;
 
-template <typename T, typename P, typename T2, int IdxDim>
+template <typename T, typename F, typename P, typename T2, int IdxDim>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim2Compute(
     __gm__ T* outputGm_, __gm__ T* inputXGm_, __gm__ P* indexTensor0, __gm__ P* indexTensor1,
-    __ubuf__ SimtParams *simtParamsPtr_, uint64_t outputLength)
+    __ubuf__ SimtParams<T2> *simtParamsPtr_, uint64_t outputLength)
 {
     for (T2 i = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx(); i < outputLength;
          i = i + Simt::GetBlockNum() * Simt::GetThreadNum()) {
         T2 indexDim[NOCON_IDX_MAX_DIM_NUM] = {0, 0, 0, 0};
         T2 offset = i;
         T2 inputIndex = 0;
+        T2 index = simtParamsPtr_->isIndexPut_ == false ? i : 0;
+        T2 length = i;
         for (uint32_t j = 0; j < IdxDim; j++) {
             T2 stride = 1;
             for (uint32_t k = j + 1; k < IdxDim; k++) {
@@ -83,20 +92,30 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
         }
 
         inputIndex = indexValue1 * simtParamsPtr_->xStride[LIST_INDEX_ZERO] + indexValue2 * simtParamsPtr_->xStride[LIST_INDEX_ONE];
-        outputGm_[i] = inputXGm_[inputIndex];
+        
+        if (simtParamsPtr_->isIndexPut_) {
+            for (uint32_t j = 0; j < simtParamsPtr_->valueDimNum_; j++) {
+                T2 valueFactor = AscendC::Simt::UintDiv(length, simtParamsPtr_->valueM_[j], simtParamsPtr_->valueShift_[j]);
+                length = length - simtParamsPtr_->valueViewStride_[j] * valueFactor;
+                index += valueFactor * simtParamsPtr_->valueStride_[j];
+            }
+        }
+        F()(outputGm_, inputXGm_, index, inputIndex);
     }
 }
 
-template <typename T, typename P, typename T2, int IdxDim>
+template <typename T, typename F, typename P, typename T2, int IdxDim>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim3Compute(
     __gm__ T* outputGm_, __gm__ T* inputXGm_, __gm__ P* indexTensor0, __gm__ P* indexTensor1,
-    __gm__ P* indexTensor2, __ubuf__ SimtParams *simtParamsPtr_, uint64_t outputLength)
+    __gm__ P* indexTensor2, __ubuf__ SimtParams<T2> *simtParamsPtr_, uint64_t outputLength)
 {
     for (T2 i = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx(); i < outputLength;
          i = i + Simt::GetBlockNum() * Simt::GetThreadNum()) {
         T2 indexDim[NOCON_IDX_MAX_DIM_NUM] = {0, 0, 0, 0};
         T2 offset = i;
         T2 inputIndex = 0;
+        T2 index = simtParamsPtr_->isIndexPut_ == false ? i : 0;
+        T2 length = i;
         for (uint32_t j = 0; j < IdxDim; j++) {
             T2 stride = 1;
             for (uint32_t k = j + 1; k < IdxDim; k++) {
@@ -135,14 +154,22 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
 
         inputIndex = indexValue1 * simtParamsPtr_->xStride[LIST_INDEX_ZERO] + indexValue2 * simtParamsPtr_->xStride[LIST_INDEX_ONE] +
                      indexValue3 * simtParamsPtr_->xStride[LIST_INDEX_TWO];
-        outputGm_[i] = inputXGm_[inputIndex];
+        
+        if (simtParamsPtr_->isIndexPut_) {
+            for (uint32_t j = 0; j < simtParamsPtr_->valueDimNum_; j++) {
+                T2 valueFactor = AscendC::Simt::UintDiv(length, simtParamsPtr_->valueM_[j], simtParamsPtr_->valueShift_[j]);
+                length = length - simtParamsPtr_->valueViewStride_[j] * valueFactor;
+                index += valueFactor * simtParamsPtr_->valueStride_[j];
+            }
+        }
+        F()(outputGm_, inputXGm_, index, inputIndex);
     }
 }
 
-template <typename T, typename P, typename T2, int IdxDim>
+template <typename T, typename F, typename P, typename T2, int IdxDim>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim4Compute(
     __gm__ T* outputGm_, __gm__ T* inputXGm_, __gm__ P* indexTensor0, __gm__ P* indexTensor1,
-    __gm__ P* indexTensor2, __gm__ P* indexTensor3, __ubuf__ SimtParams *simtParamsPtr_,
+    __gm__ P* indexTensor2, __gm__ P* indexTensor3, __ubuf__ SimtParams<T2> *simtParamsPtr_,
     uint64_t outputLength)
 {
     for (T2 i = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx(); i < outputLength;
@@ -150,6 +177,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
         T2 indexDim[NOCON_IDX_MAX_DIM_NUM] = {0, 0, 0, 0};
         T2 offset = i;
         T2 inputIndex = 0;
+        T2 index = simtParamsPtr_->isIndexPut_ == false ? i : 0;
+        T2 length = i;
         for (uint32_t j = 0; j < IdxDim; j++) {
             T2 stride = 1;
             for (uint32_t k = j + 1; k < IdxDim; k++) {
@@ -197,16 +226,24 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
 
         inputIndex = indexValue1 * simtParamsPtr_->xStride[LIST_INDEX_ZERO] + indexValue2 * simtParamsPtr_->xStride[LIST_INDEX_ONE] +
                      indexValue3 * simtParamsPtr_->xStride[LIST_INDEX_TWO] + indexValue4 * simtParamsPtr_->xStride[LIST_INDEX_THREE];
-        outputGm_[i] = inputXGm_[inputIndex];
+        
+        if (simtParamsPtr_->isIndexPut_) {
+            for (uint32_t j = 0; j < simtParamsPtr_->valueDimNum_; j++) {
+                T2 valueFactor = AscendC::Simt::UintDiv(length, simtParamsPtr_->valueM_[j], simtParamsPtr_->valueShift_[j]);
+                length = length - simtParamsPtr_->valueViewStride_[j] * valueFactor;
+                index += valueFactor * simtParamsPtr_->valueStride_[j];
+            }
+        }
+        F()(outputGm_, inputXGm_, index, inputIndex);
     }
 }
 
-template <typename T, typename P, typename T2>
+template <typename T, typename F, typename P, typename T2>
 class KernelIndexNoContiguousPerf {
 public:
     __aicore__ inline KernelIndexNoContiguousPerf(TPipe& pipe)
     : pipe_(pipe){};
-    __aicore__ inline void Init(GM_ADDR output, GM_ADDR inputX, GM_ADDR indices, IndexNonContinuousTilingData tilingData);
+    __aicore__ inline void Init(GM_ADDR output, GM_ADDR inputX, GM_ADDR indices, IndexNonContinuousTilingData tilingData, GM_ADDR value = nullptr);
     __aicore__ inline void Process();
     __aicore__ inline __gm__ P* GetInputTensorAddr(GM_ADDR indices, uint16_t index);
     __aicore__ inline void ComputeParameter(IndexNonContinuousTilingData tilingData);
@@ -218,31 +255,39 @@ private:
     TBuf<TPosition::VECCALC> Buf_;
 
     GM_ADDR indices_ = nullptr;
-    __ubuf__ SimtParams *simtParamsPtr_;
+    __ubuf__ SimtParams<T2> *simtParamsPtr_;
 
     uint64_t outputLength_ = 0;
     uint64_t indexedDimNum_ = 0;
     uint64_t inputDimNum_ = 0;
+    bool isIndexPut_{false};
+    uint32_t valueDimNum_{0};
 };
 
-template <typename T, typename P, typename T2>
+template <typename T, typename F, typename P, typename T2>
 __aicore__ inline void KernelIndexNoContiguousPerf<T, P, T2>::Init(
-    GM_ADDR output, GM_ADDR inputX, GM_ADDR indices, IndexNonContinuousTilingData tilingData)
+    GM_ADDR output, GM_ADDR inputX, GM_ADDR indices, IndexNonContinuousTilingData tilingData, GM_ADDR value)
 {
     uint32_t blockSize = Ops::Base::GetUbBlockSize();
-    inputXGm_.SetGlobalBuffer((__gm__ T*)(inputX));
+    if (value != nullptr) {
+        isIndexPut_ = true;
+        inputXGm_.SetGlobalBuffer((__gm__ T*)(value));
+    } else {
+        inputXGm_.SetGlobalBuffer((__gm__ T*)(inputX));
+    }
     outputGm_.SetGlobalBuffer((__gm__ T*)(output));
-    pipe_.InitBuffer(Buf_, Ops::Base::CeilAlign(sizeof(SimtParams), static_cast<uint64_t>(blockSize)));
+    pipe_.InitBuffer(Buf_, Ops::Base::CeilAlign(sizeof(SimtParams<T2>), static_cast<uint64_t>(blockSize)));
     LocalTensor<int64_t> simtParamsUb = Buf_.Get<int64_t>();
-    simtParamsPtr_ = (__ubuf__ SimtParams*)simtParamsUb.GetPhyAddr();
+    simtParamsPtr_ = (__ubuf__ SimtParams<T2>*)simtParamsUb.GetPhyAddr();
     indices_ = indices;
     outputLength_ = tilingData.outputLength;
     indexedDimNum_ = tilingData.indexedDimNum;
     inputDimNum_ = tilingData.inputDimNum;
+    valueDimNum_ = tilingData.valueDimNum;
     ComputeParameter(tilingData);
 }
 
-template <typename T, typename P, typename T2>
+template <typename T, typename F, typename P, typename T2>
 __aicore__ inline void KernelIndexNoContiguousPerf<T, P, T2>::ComputeParameter(IndexNonContinuousTilingData tilingData)
 {
     for (uint16_t i = 0; i < indexedDimNum_; i++) {
@@ -256,9 +301,24 @@ __aicore__ inline void KernelIndexNoContiguousPerf<T, P, T2>::ComputeParameter(I
         simtParamsPtr_->xShape[i] = tilingData.xShape[i];
         simtParamsPtr_->xStride[i] = tilingData.xStride[i];
     }
+    
+    if (isIndexPut_) {
+        simtParamsPtr_->isIndexPut_ = true;
+        simtParamsPtr_->valueDimNum_ = valueDimNum_;
+        T2 viewStride = 1;
+        for (int32_t i = valueDimNum_ - 1; i >= 0; --i) {
+            T2 m, shift;
+            GetUintDivMagicAndShift(m, shift, viewStride);
+            simtParamsPtr_->valueViewStride_[i] = viewStride;
+            simtParamsPtr_->valueM_[i] = m;
+            simtParamsPtr_->valueShift_[i] = shift;
+            simtParamsPtr_->valueStride_[i] = tilingData.valueStride[i];
+            viewStride *= tilingData.valueShape[i];
+        }
+    }
 }
 
-template <typename T, typename P, typename T2>
+template <typename T, typename F, typename P, typename T2>
 __aicore__ inline __gm__ P* KernelIndexNoContiguousPerf<T, P, T2>::GetInputTensorAddr(GM_ADDR indices, uint16_t index)
 {
     __gm__ uint64_t* dataAddr = reinterpret_cast<__gm__ uint64_t*>(indices);
@@ -268,7 +328,7 @@ __aicore__ inline __gm__ P* KernelIndexNoContiguousPerf<T, P, T2>::GetInputTenso
     return reinterpret_cast<__gm__ P*>(*(tensorPtr + index));
 }
 
-template <typename T, typename P, typename T2>
+template <typename T, typename F, typename P, typename T2>
 __aicore__ inline void KernelIndexNoContiguousPerf<T, P, T2>::Process()
 {
     // get dynamci input tensor
@@ -276,41 +336,41 @@ __aicore__ inline void KernelIndexNoContiguousPerf<T, P, T2>::Process()
     __gm__ P* indexTensor1 = GetInputTensorAddr(indices_, LIST_INDEX_ONE);
     if (inputDimNum_ == INPUTDIMNUMTWO) {
         if (indexedDimNum_ == INDEX_DIM_NUM_ONE) {
-            AscendC::Simt::VF_CALL<SimtDim2Compute<T, P, T2, INDEX_DIM_NUM_ONE>>(
+            AscendC::Simt::VF_CALL<SimtDim2Compute<T, F, P, T2, INDEX_DIM_NUM_ONE>>(
                 AscendC::Simt::Dim3{USED_THREAD}, (__gm__ T*)outputGm_.GetPhyAddr(), (__gm__ T*)inputXGm_.GetPhyAddr(),
                 indexTensor0, indexTensor1, simtParamsPtr_, outputLength_);
         } else if (indexedDimNum_ == INDEX_DIM_NUM_TWO) {
-            AscendC::Simt::VF_CALL<SimtDim2Compute<T, P, T2, INDEX_DIM_NUM_TWO>>(
+            AscendC::Simt::VF_CALL<SimtDim2Compute<T, F, P, T2, INDEX_DIM_NUM_TWO>>(
                 AscendC::Simt::Dim3{USED_THREAD}, (__gm__ T*)outputGm_.GetPhyAddr(), (__gm__ T*)inputXGm_.GetPhyAddr(),
                 indexTensor0, indexTensor1, simtParamsPtr_, outputLength_);
         } else if (indexedDimNum_ == INDEX_DIM_NUM_THREE) {
-            AscendC::Simt::VF_CALL<SimtDim2Compute<T, P, T2, INDEX_DIM_NUM_THREE>>(
+            AscendC::Simt::VF_CALL<SimtDim2Compute<T, F, P, T2, INDEX_DIM_NUM_THREE>>(
                 AscendC::Simt::Dim3{USED_THREAD}, (__gm__ T*)outputGm_.GetPhyAddr(), (__gm__ T*)inputXGm_.GetPhyAddr(),
                 indexTensor0, indexTensor1, simtParamsPtr_, outputLength_);
         } else if (indexedDimNum_ == INDEX_DIM_NUM_FOUR) {
-            AscendC::Simt::VF_CALL<SimtDim2Compute<T, P, T2, INDEX_DIM_NUM_FOUR>>(
+            AscendC::Simt::VF_CALL<SimtDim2Compute<T, F, P, T2, INDEX_DIM_NUM_FOUR>>(
                 AscendC::Simt::Dim3{USED_THREAD}, (__gm__ T*)outputGm_.GetPhyAddr(), (__gm__ T*)inputXGm_.GetPhyAddr(),
                 indexTensor0, indexTensor1, simtParamsPtr_, outputLength_);
         }
     } else if (inputDimNum_ == INPUTDIMNUMTHREE) {
         if (indexedDimNum_ == INDEX_DIM_NUM_ONE) {
             __gm__ P* indexTensor2 = GetInputTensorAddr(indices_, LIST_INDEX_TWO);
-            AscendC::Simt::VF_CALL<SimtDim3Compute<T, P, T2, INDEX_DIM_NUM_ONE>>(
+            AscendC::Simt::VF_CALL<SimtDim3Compute<T, F, P, T2, INDEX_DIM_NUM_ONE>>(
                 AscendC::Simt::Dim3{USED_THREAD}, (__gm__ T*)outputGm_.GetPhyAddr(), (__gm__ T*)inputXGm_.GetPhyAddr(),
                 indexTensor0, indexTensor1, indexTensor2, simtParamsPtr_, outputLength_);
         } else if (indexedDimNum_ == INDEX_DIM_NUM_TWO) {
             __gm__ P* indexTensor2 = GetInputTensorAddr(indices_, LIST_INDEX_TWO);
-            AscendC::Simt::VF_CALL<SimtDim3Compute<T, P, T2, INDEX_DIM_NUM_TWO>>(
+            AscendC::Simt::VF_CALL<SimtDim3Compute<T, F, P, T2, INDEX_DIM_NUM_TWO>>(
                 AscendC::Simt::Dim3{USED_THREAD}, (__gm__ T*)outputGm_.GetPhyAddr(), (__gm__ T*)inputXGm_.GetPhyAddr(),
                 indexTensor0, indexTensor1, indexTensor2, simtParamsPtr_, outputLength_);
         } else if (indexedDimNum_ == INDEX_DIM_NUM_THREE) {
             __gm__ P* indexTensor2 = GetInputTensorAddr(indices_, LIST_INDEX_TWO);
-            AscendC::Simt::VF_CALL<SimtDim3Compute<T, P, T2, INDEX_DIM_NUM_THREE>>(
+            AscendC::Simt::VF_CALL<SimtDim3Compute<T, F, P, T2, INDEX_DIM_NUM_THREE>>(
                 AscendC::Simt::Dim3{USED_THREAD}, (__gm__ T*)outputGm_.GetPhyAddr(), (__gm__ T*)inputXGm_.GetPhyAddr(),
                 indexTensor0, indexTensor1, indexTensor2, simtParamsPtr_, outputLength_);
         } else if (indexedDimNum_ == INDEX_DIM_NUM_FOUR) {
             __gm__ P* indexTensor2 = GetInputTensorAddr(indices_, LIST_INDEX_TWO);
-            AscendC::Simt::VF_CALL<SimtDim3Compute<T, P, T2, INDEX_DIM_NUM_FOUR>>(
+            AscendC::Simt::VF_CALL<SimtDim3Compute<T, F, P, T2, INDEX_DIM_NUM_FOUR>>(
                 AscendC::Simt::Dim3{USED_THREAD}, (__gm__ T*)outputGm_.GetPhyAddr(), (__gm__ T*)inputXGm_.GetPhyAddr(),
                 indexTensor0, indexTensor1, indexTensor2, simtParamsPtr_, outputLength_);
         }
@@ -318,25 +378,25 @@ __aicore__ inline void KernelIndexNoContiguousPerf<T, P, T2>::Process()
         if (indexedDimNum_ == INDEX_DIM_NUM_ONE) {
             __gm__ P* indexTensor2 = GetInputTensorAddr(indices_, LIST_INDEX_TWO);
             __gm__ P* indexTensor3 = GetInputTensorAddr(indices_, LIST_INDEX_THREE);
-            AscendC::Simt::VF_CALL<SimtDim4Compute<T, P, T2, INDEX_DIM_NUM_ONE>>(
+            AscendC::Simt::VF_CALL<SimtDim4Compute<T, F, P, T2, INDEX_DIM_NUM_ONE>>(
                 AscendC::Simt::Dim3{USED_THREAD}, (__gm__ T*)outputGm_.GetPhyAddr(), (__gm__ T*)inputXGm_.GetPhyAddr(),
                 indexTensor0, indexTensor1, indexTensor2, indexTensor3, simtParamsPtr_, outputLength_);
         } else if (indexedDimNum_ == INDEX_DIM_NUM_TWO) {
             __gm__ P* indexTensor2 = GetInputTensorAddr(indices_, LIST_INDEX_TWO);
             __gm__ P* indexTensor3 = GetInputTensorAddr(indices_, LIST_INDEX_THREE);
-            AscendC::Simt::VF_CALL<SimtDim4Compute<T, P, T2, INDEX_DIM_NUM_TWO>>(
+            AscendC::Simt::VF_CALL<SimtDim4Compute<T, F, P, T2, INDEX_DIM_NUM_TWO>>(
                 AscendC::Simt::Dim3{USED_THREAD}, (__gm__ T*)outputGm_.GetPhyAddr(), (__gm__ T*)inputXGm_.GetPhyAddr(),
                 indexTensor0, indexTensor1, indexTensor2, indexTensor3, simtParamsPtr_, outputLength_);
         } else if (indexedDimNum_ == INDEX_DIM_NUM_THREE) {
             __gm__ P* indexTensor2 = GetInputTensorAddr(indices_, LIST_INDEX_TWO);
             __gm__ P* indexTensor3 = GetInputTensorAddr(indices_, LIST_INDEX_THREE);
-            AscendC::Simt::VF_CALL<SimtDim4Compute<T, P, T2, INDEX_DIM_NUM_THREE>>(
+            AscendC::Simt::VF_CALL<SimtDim4Compute<T, F, P, T2, INDEX_DIM_NUM_THREE>>(
                 AscendC::Simt::Dim3{USED_THREAD}, (__gm__ T*)outputGm_.GetPhyAddr(), (__gm__ T*)inputXGm_.GetPhyAddr(),
                 indexTensor0, indexTensor1, indexTensor2, indexTensor3, simtParamsPtr_, outputLength_);
         } else if (indexedDimNum_ == INDEX_DIM_NUM_FOUR) {
             __gm__ P* indexTensor2 = GetInputTensorAddr(indices_, LIST_INDEX_TWO);
             __gm__ P* indexTensor3 = GetInputTensorAddr(indices_, LIST_INDEX_THREE);
-            AscendC::Simt::VF_CALL<SimtDim4Compute<T, P, T2, INDEX_DIM_NUM_FOUR>>(
+            AscendC::Simt::VF_CALL<SimtDim4Compute<T, F, P, T2, INDEX_DIM_NUM_FOUR>>(
                 AscendC::Simt::Dim3{USED_THREAD}, (__gm__ T*)outputGm_.GetPhyAddr(), (__gm__ T*)inputXGm_.GetPhyAddr(),
                 indexTensor0, indexTensor1, indexTensor2, indexTensor3, simtParamsPtr_, outputLength_);
         }
