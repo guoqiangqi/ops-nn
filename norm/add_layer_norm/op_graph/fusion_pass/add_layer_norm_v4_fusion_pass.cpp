@@ -162,6 +162,7 @@ bool IsAdd1ShapeDataTypeValid(const GNode& add1_node, const AscendString& add1_n
 
     const auto add1_input0_shape = add1_input_0_tensor_desc.GetShape();
     const auto add1_input1_shape = add1_input_1_tensor_desc.GetShape();
+
     if (add1_input0_shape.GetDimNum() < add1_input1_shape.GetDimNum()) {
         OPS_LOG_D(kPassName.c_str(), "%s only support dim of bias smaller than dim of x.", add1_node_name.GetString());
         return false;

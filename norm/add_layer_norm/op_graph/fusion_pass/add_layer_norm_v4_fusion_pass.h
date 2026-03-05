@@ -7,9 +7,10 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+ #include "ge/fusion/pass/pattern_fusion_pass.h"
+
 #ifndef NN_ADD_LAYER_NORM_V4_FUSION_PASS_H
 #define NN_ADD_LAYER_NORM_V4_FUSION_PASS_H
-#include "ge/fusion/pass/pattern_fusion_pass.h"
 
 namespace ops {
 using namespace ge;
