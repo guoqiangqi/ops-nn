@@ -17,27 +17,30 @@ print_msg() {
 do_test() {
     soc_version=$1
     op_type=$2
-    op_class=$(find $framework_path -type d -name "${op_type}")
+    code_path=$(find $framework_path -type d -name "${op_type}")
     print_msg "op_type:$op_type"
     print_msg "op_class:$op_class"
-    # case_path="${framework_path}/rdv_case/${soc_version}/ttk/${op_type}"
-    # cd $case_path
-    # for case_csv in *.csv; do
-    #     if [ -f "$case_csv" ]; then
-    #         testcase_name=${case_csv%.csv}
-    #         case_csv_path="$case_path/$case_csv"
-    #         echo "testcase_name:${testcase_name}"
-    #         echo "case_csv:$case_csv"
-    #         cd $ttk_path
-    #         echo "bash run.sh $case_csv_path ${testcase_name}_result.csv -c=true -d=false --proc-no-reuse --overflow-mode=1 > ${testcase_name}_run.log"
-    #         bash run.sh $case_csv_path ${testcase_name}_result.csv -c=true -d=false --proc-no-reuse --overflow-mode=1 > ${testcase_name}_run.log
-    #         mkdir -p $framework_path/CI_rdv/log/${op_type}/${testcase_name}
-    #         cp $ttk_path/*.csv $framework_path/CI_rdv/log/${op_type}/${testcase_name}
-    #         cp $ttk_path/*.log $framework_path/CI_rdv/log/${op_type}/${testcase_name}
-    #         rm -f $ttk_path/*.csv
-    #         rm -f $ttk_path/*.log
-    #     fi
-    # done
+    st_path=$code_path/test/st/
+    if [ -d "$st_path" ]; then
+        cd $st_path
+        for case_csv in *.csv; do
+            if [ -f "$case_csv" ]; then
+                testcase_name=${case_csv%.csv}
+                case_csv_path="$case_path/$case_csv"
+                echo "testcase_name:${testcase_name}"
+                echo "case_csv:$case_csv"
+                cd $ttk_path
+                bash run.sh $case_csv_path ${testcase_name}_result.csv -c=true -d=false --proc-no-reuse --overflow-mode=1 > ${testcase_name}_run.log
+                mkdir -p $log_path/${op_type}/${testcase_name}
+                cp $ttk_path/*.csv $log_path/${op_type}/${testcase_name}
+                cp $ttk_path/*.log $log_path/${op_type}/${testcase_name}
+                rm -f $ttk_path/*.csv
+                rm -f $ttk_path/*.log
+            fi
+        done
+    else
+        print_msg "No st test cases for op_type:$op_type"
+    fi
 }
 
 check_res() {
@@ -49,7 +52,8 @@ check_res() {
 
 framework_path=$(cd "$(dirname "$0")";cd ../../; pwd)
 log_path=$framework_path/scripts/ci/log
-optest_path="/home/opstest/ttk"
+ttk_path="/home/opstest/ttk"
+rm -r $log_path/*
 
 print_msg "start run rdv test"
 if [ $# -ge 2 ]; then
