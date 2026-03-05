@@ -18,6 +18,7 @@
 #include "transpose_quant_batch_mat_mul_tiling_strategy.h"
 #include "op_host/tiling_key.h"
 #include "../../../op_kernel/arch35/transpose_quant_batch_mat_mul_tiling_key.h"
+#include "matmul/common/op_host/math_util.h"
 
 using Ops::NN::MathUtil;
 namespace optiling {
@@ -46,7 +47,7 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
 bool TransposeQuantBatchMatMulAswTiling::IsCapable()
 {
     if (compileInfo_.aivNum < compileInfo_.aicNum * NUM_TWO) {
-        OP_LOGE("TransposeQuantBatchMatMul is not supported for aivNum < aicNum *2");
+        OP_LOGE(args_.opName,"TransposeQuantBatchMatMul is not supported for aivNum < aicNum *2");
         return false;
     }
     return true;
