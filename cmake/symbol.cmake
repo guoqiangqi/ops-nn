@@ -34,6 +34,7 @@ function(gen_ophost_symbol)
             tiling_api
             -Wl,--no-whole-archive
             -Wl,-Bsymbolic
+            $<$<CONFIG:Release>:-s>
             unified_dlog
     )
 
@@ -149,6 +150,7 @@ function(gen_opgraph_symbol)
                 rt2_registry_static
                 -Wl,--no-whole-archive
                 -Wl,-Bsymbolic
+                $<$<CONFIG:Release>:-s>
                 ge_compiler
                 es_math
                 es_nn
@@ -195,6 +197,7 @@ function(gen_opapi_symbol)
   target_link_libraries(
     ${OPAPI_NAME}
     PUBLIC $<BUILD_INTERFACE:intf_pub_cxx17>
+    $<$<CONFIG:Release>:-s>
     PRIVATE c_sec nnopbase $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:opapi_math>>
     )
 
