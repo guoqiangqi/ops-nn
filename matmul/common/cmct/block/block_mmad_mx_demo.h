@@ -25,7 +25,7 @@
 #include "../tile/tile_mmad_mx.h"
 #include "../tile/copy_scale_l1_to_l0a.h"
 #include "../tile/copy_scale_l1_to_l0b.h"
-#include "../tile/copy_gm_to_l1.h"
+#include "../tile/copy_scale_gm_to_l1.h"
 #include "../tile/copy_l0c_to_gm.h"
 
 namespace Cmct {
@@ -231,32 +231,31 @@ public:
 
                 // L1上的K需要填完整的K（scaleKL1_），不能是尾块，GM上的填实际大小（可能是尾块）
                 auto layoutScaleAL1 =
-                    AscendC::Te::MakeZzLayout<fp8_e8m0_t>(curM, Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * 2);
+                    AscendC::Te::MakeZzLayout<fp8_e8m0_t>(curM, Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_GROUP_SIZE));
                 auto tensorScaleAL1 = AscendC::Te::MakeTensor(
                     AscendC::Te::MakeL1memPtr((__cbuf__ fp8_e8m0_t*)l1BufferScaleAOffset_[scaleL1BufId]),
                     layoutScaleAL1);
                 auto gmBlockScaleA = gmScaleA(
-                    AscendC::Te::MakeCoord(0, iter0 * kL1_ / 32),
-                    AscendC::Te::MakeShape(curM, Cmct::Gemm::CeilDiv(curScaleKL1, 32)));
+                    AscendC::Te::MakeCoord(0, iter0 * kL1_ / MXFP_GROUP_SIZE),
+                    AscendC::Te::MakeShape(
+                        curM, Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE));
+
                 AscendC::Te::Copy(
-                    AscendC::Te::CopyAtom<
-                        AscendC::Te::CopyTraits<Cmct::Gemm::Tile::CopyScaleGM2L1, AscendC::Te::DataCopyTraitDefault>>{},
-                    tensorScaleAL1, gmScaleA);
+                    AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<Cmct::Gemm::Tile::CopyScaleGM2L1>>{}, tensorScaleAL1,
+                    gmScaleA);
 
                 auto layoutScaleBL1 =
-                    AscendC::Te::MakeNnLayout<fp8_e8m0_t>(Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * 2, curN);
+                    AscendC::Te::MakeNnLayout<fp8_e8m0_t>(Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_GROUP_SIZE), curN);
                 auto tensorScaleBL1 = AscendC::Te::MakeTensor(
                     AscendC::Te::MakeL1memPtr((__cbuf__ fp8_e8m0_t*)l1BufferScaleBOffset_[scaleL1BufId]),
                     layoutScaleBL1);
                 auto gmBlockScaleB = gmScaleB(
-                    AscendC::Te::MakeCoord(AscendC::Te::MakeCoord(0, 0), AscendC::Te::MakeCoord(0, iter0 * kL1_ / 64)),
+                    AscendC::Te::MakeCoord(iter0 * kL1_ / MXFP_GROUP_SIZE, 0),
                     AscendC::Te::MakeShape(
-                        AscendC::Te::MakeShape(curN, 1),
-                        AscendC::Te::MakeShape(AscendC::Std::Int<2>{}, curScaleKL1 / 64)));
+                        Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE, curN));
                 AscendC::Te::Copy(
-                    AscendC::Te::CopyAtom<
-                        AscendC::Te::CopyTraits<Cmct::Gemm::Tile::CopyScaleGM2L1, AscendC::Te::DataCopyTraitDefault>>{},
-                    tensorScaleBL1, gmScaleB);
+                    AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<Cmct::Gemm::Tile::CopyScaleGM2L1>>{}, tensorScaleBL1,
+                    gmScaleB);
             }
 
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
