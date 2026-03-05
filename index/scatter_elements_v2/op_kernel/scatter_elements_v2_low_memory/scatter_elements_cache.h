@@ -89,7 +89,7 @@ private:
             Cast(dstLocal[0], srcLocal[0], RoundMode::CAST_NONE, 1);
             PIPE_V_S();
             this->updatesValue = dstLocal.GetValue(0);
-        }  
+        }
     }
     /*
      * \brief 按索引行数分核，最终计算出每个核分到的任务数和起始任务
@@ -344,7 +344,9 @@ private:
             uint64_t mteStart = (startTask + i * mteNums) * this->indicesDim1;
             this->CopyInIndices(mteStart, nums * this->indicesDim1);
             mteStart = (startTask + i * mteNums) * this->updatesDim1;
-            this->CopyInupdatesRows(mteStart, nums, rowMteMode);
+            if constexpr (!IsScalar) {
+                this->CopyInupdatesRows(mteStart, nums, rowMteMode);
+            }
             PIPE_MTE2_S();
             this->ScatterElementsRowsInUb(nums, rowMteMode, i * mteNums);
             PIPE_S_MTE2();
