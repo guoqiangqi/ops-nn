@@ -11,7 +11,7 @@
 #include "adaptive_avg_pool2d_assist_matrix.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
-#include "shape_op.h"
+#include "pooling/adaptive_avg_pool3d/op_api/shape_op.h"
 #include "level0/adaptive_avg_pool3d.h"
 #include "level0/mul.h"
 #include "level0/reduce_mean.h"
