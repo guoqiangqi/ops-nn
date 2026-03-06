@@ -585,6 +585,7 @@ static bool MoeIndicesExpandCheck(const aclTensor* indices, int64_t axis, int64_
 
 static bool BaseCheck(const aclTensor* data, const aclTensor* indices, const aclTensor* updates,
                       const std::string& reduction) {
+    // todo：索引取值范围超21亿也得拦截（当前拦截的是4万）
     // 非null，非空
     if (data == nullptr || indices == nullptr || updates == nullptr) {
         OP_LOGD("ScatterElementsV2 No Transpose not support nullptr");
