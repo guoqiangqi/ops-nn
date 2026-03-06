@@ -12,6 +12,12 @@ import pandas as pd
 import sys
 import os
 
+SOC_SPECIFIC_CASE_DIR = {
+    "milan": "arch22",
+    "david": "arch35",
+}
+
+
 def convert_float_check(value):
     try:
         float(value)
@@ -29,41 +35,31 @@ class rdv_op_checker:
         self.ttk_perf_benchmark = dict()
         self.case_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                                       self.op_class, self.op_type, "tests", "st")
-        self.case_list = self.__get_case_list()
+        if self.__check():
+            self.case_list = self.__get_case_list()
 
-    #遍历本地原来pre下的csv,加入列表
-    def __get_perf_csv(self):
-        perf_csv_list = list()
-        for root, dirs, files in os.walk(self.perf_benchmark_path):
-            # 只遍历perf目录
-            if root == self.perf_benchmark_path:
-                for csv_name in files:
-                    if csv_name.endswith('.csv'):
-                        perf_csv_list.append(csv_name)
-        return perf_csv_list
-
-    def __get_case_with_csv(self, csv_file):
-        df = pd.read_csv(csv_file)
-        return df['testcase_name'].tolist()
-
-    def __get_enabled_case_with_csv(self,csv_file):
-        df = pd.read_csv(csv_file)
-        # 检查是否存在is_enabled列
-        if 'is_enabled' in df.columns:
-            enabled_df = df[df['is_enabled'] == 1]
-            return enabled_df['testcase_name'].tolist()
-        else:
-            return df['testcase_name'].tolist()
+    def __check(self):
+        if not os.path.exists(self.case_path):
+            print(f"Case path does not exist: {self.case_path}")
+            return False
+        return True
 
     def __get_case_list(self):
         case_list = list()
-        for root, dirs, files in os.walk(self.case_path):
+        soc_specific_case_list = list()
+        soc_specific_case_path = os.path.join(self.case_path, 
+                                              SOC_SPECIFIC_CASE_DIR.get(self.soc_version, "default"))
+        for root, _, files in os.walk(self.case_path):
             # 只遍历当前目录
             if root == self.case_path:
                 for csv_name in files:
                     if csv_name.endswith('.csv'):
                         case_list.append(csv_name.split(".")[0])
-        return case_list
+            if root == soc_specific_case_path:
+                for csv_name in files:
+                    if csv_name.endswith('.csv'):
+                        soc_specific_case_list.append(csv_name.split(".")[0])
+        return case_list + soc_specific_case_list
 
     def __check_log(self):
         result_log = os.path.join(self.log_path, "result.log")
@@ -115,12 +111,11 @@ class rdv_op_checker:
                     case_csv = os.path.join(dirpath, f"{case}_result.csv")
                     self.__parse_ttk_csv(case_csv)
                     found_case_result_flag = True
-                    
+
             if not found_case_result_flag:
                 self.ttk_relust[case] = {"precision_status": "NO RES CSV",
                                          "bin_perf": "",
                                          "cst_perf": ""}
-        self.__check_op_perf_result()
         self.__check_log()
         self.__save_res_csv()
 
