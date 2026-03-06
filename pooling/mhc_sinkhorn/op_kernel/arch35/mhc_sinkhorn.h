@@ -44,7 +44,7 @@ public:
 private:
     __aicore__ inline void CalcSoftmax(
     __local_mem__ float* inputAddr, __local_mem__ float* outputAddr, __local_mem__ uint32_t* maskAddr,
-    __local_mem__ float* maxAddr, uint32_t dataLen, uint32_t n);
+    __local_mem__ float* maxAddr, uint32_t dataLen, uint32_t n, float eps);
     __aicore__ inline void CalcCol(
     __local_mem__ float* inputAddr, __local_mem__ float* outputAddr, __local_mem__ uint32_t* maskAddr,
     __local_mem__ float* maxAddr, uint32_t dataLen, uint32_t n, float eps);
@@ -95,7 +95,7 @@ __aicore__ inline void MhcSinkhornSimd::Init(GM_ADDR h_res, GM_ADDR y, GM_ADDR n
 // CalcSoftmax
 __aicore__ inline void MhcSinkhornSimd::CalcSoftmax(
     __local_mem__ float* inputAddr, __local_mem__ float* outputAddr, __local_mem__ uint32_t* maskAddr,
-    __local_mem__ float* maxAddr, uint32_t dataLen, uint32_t n)
+    __local_mem__ float* maxAddr, uint32_t dataLen, uint32_t n, float eps)
 {
     __VEC_SCOPE__
     {
@@ -138,8 +138,10 @@ __aicore__ inline void MhcSinkhornSimd::CalcSoftmax(
         MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
         MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_E2B_B32>(sumReg, maxAddr);
         MicroAPI::Div(softmaxReg, softmaxReg, sumReg, maskReg);
+        MicroAPI::Adds(softmaxReg, softmaxReg, eps, maskReg);
 
         MicroAPI::DataCopyScatter(outputAddr, softmaxReg, (MicroAPI::RegTensor<uint32_t>&)(indexReg), maskReg);
+        MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
     }
 }
 
@@ -183,6 +185,7 @@ __aicore__ inline void MhcSinkhornSimd::CalcCol(
         MicroAPI::Div(resReg, gatherReg, sumReg, maskReg);
 
         MicroAPI::DataCopyScatter(outputAddr, resReg, (MicroAPI::RegTensor<uint32_t>&)(indexReg), maskReg);
+        MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
     }
 }
 
@@ -225,6 +228,7 @@ __aicore__ inline void MhcSinkhornSimd::CalcRow(
         MicroAPI::Div(resReg, gatherReg, sumReg, maskReg);
 
         MicroAPI::DataCopyScatter(outputAddr, resReg, (MicroAPI::RegTensor<uint32_t>&)(indexReg), maskReg);
+        MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
     }
 }
 
@@ -239,9 +243,20 @@ __aicore__ inline void MhcSinkhornSimd::Process()
     LocalTensor<uint32_t> maskLocal = maskBuffer_.Get<uint32_t>();
     LocalTensor<float> maxLocal = maxBuffer_.Get<float>();
 
+    uint32_t mask = 0;
+    if (n_ == 4) {
+        mask = MASK_4;
+    } else if (n_ == 6) {
+        mask = MASK_6;
+    } else if (n_ == 8) {
+        mask = MASK_8;
+    }
+    Duplicate(maskLocal, mask, MASK_NUM);
+
     for (int64_t i = 0; i < loop_; i++) {
         int64_t inputOffset = (blockIdx_ * tilingData_.tNormCore * n_ * n_ + i * tUbFactor_);
         uint32_t loopSize = (i == loop_ - 1) ? tailLoopSize_ : tUbFactor_;
+        loopSize = loopSize / (n_ * n_) * (n_ * n_);
 
         //  copyin
         DataCopyPadExtParams<float> dataCopyPadExtParams{false, 0, 0, 0};
@@ -253,17 +268,6 @@ __aicore__ inline void MhcSinkhornSimd::Process()
         auto MTE2ToVEventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(MTE2ToVEventID);
         WaitFlag<HardEvent::MTE2_V>(MTE2ToVEventID);
-
-        // softmax
-        uint32_t mask = 0;
-        if (n_ == 4) {
-            mask = MASK_4;
-        } else if (n_ == 6) {
-            mask = MASK_6;
-        } else if (n_ == 8) {
-            mask = MASK_8;
-        }
-        Duplicate(maskLocal, mask, MASK_NUM);
 
         uint32_t repeatSize = platform::GetVRegSize() / BLOCK_SIZE * n_ * n_;
         uint16_t repeatTimes = ops::CeilDiv(loopSize, repeatSize);
@@ -277,9 +281,12 @@ __aicore__ inline void MhcSinkhornSimd::Process()
             for (uint16_t j = 0; j < n_; j++) {
                 auto curInputAddr = inputAddr + i * repeatSize + j * n_;
                 auto curOutputAddr = outputAddr + i * repeatSize + j * n_;
-                CalcSoftmax(curInputAddr, curOutputAddr, maskAddr, maxAddr, static_cast<uint32_t>(dataLen), static_cast<uint32_t>(n_));
+                CalcSoftmax(curInputAddr, curOutputAddr, maskAddr, maxAddr, static_cast<uint32_t>(dataLen), static_cast<uint32_t>(n_), tilingData_.eps);
             }
         }
+
+        outputQue_.EnQue<float>(outputLocal);
+        outputLocal = outputQue_.DeQue<float>();
 
          for (uint16_t i = 0; i < repeatTimes; i++) {
             for (uint16_t j = 0; j < n_; j++) {
@@ -289,25 +296,38 @@ __aicore__ inline void MhcSinkhornSimd::Process()
             }
         }
 
+        outputQue_.EnQue<float>(outputLocal);
+        outputLocal = outputQue_.DeQue<float>();
+
         for (int64_t iter = 0; iter < tilingData_.num_iters - 1; iter++) {
             for (uint16_t i = 0; i < repeatTimes; i++) {
                 for (uint16_t j = 0; j < n_; j++) {
                     auto curInputAddrRow = outputAddr + i * repeatSize + j * n_;
                     auto curOutputAddrRow = outputAddr + i * repeatSize + j * n_;
-                    auto curInputAddrCol = outputAddr + i * repeatSize + j;
-                    auto curOutputAddrCol = outputAddr + i * repeatSize + j;
                     CalcRow(
                         curInputAddrRow, curOutputAddrRow, maskAddr, maxAddr, static_cast<uint32_t>(dataLen), static_cast<uint32_t>(n_), tilingData_.eps);
+                }
+                
+                outputQue_.EnQue<float>(outputLocal);
+                outputLocal = outputQue_.DeQue<float>();
+
+                for (uint16_t j = 0; j < n_; j++) {
+                    auto curInputAddrCol = outputAddr + i * repeatSize + j;
+                    auto curOutputAddrCol = outputAddr + i * repeatSize + j;
                     CalcCol(
                         curInputAddrCol, curOutputAddrCol, maskAddr, maxAddr, static_cast<uint32_t>(dataLen), static_cast<uint32_t>(n_), tilingData_.eps);
                 }
+
+                outputQue_.EnQue<float>(outputLocal);
+                outputLocal = outputQue_.DeQue<float>();
             }
         }
 
-        inputQue_.EnQue<float>(inputLocal);
-        inputLocal = inputQue_.DeQue<float>();
         outputQue_.EnQue<float>(outputLocal);
         outputLocal = outputQue_.DeQue<float>();
+        auto VToMTE3EventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(VToMTE3EventID);
+        WaitFlag<HardEvent::V_MTE3>(VToMTE3EventID);
         DataCopyPad(y_[inputOffset], outputLocal, dataCopyExtParams);
     }
 
