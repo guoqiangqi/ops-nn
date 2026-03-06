@@ -13,8 +13,8 @@ import sys
 import os
 
 SOC_SPECIFIC_CASE_DIR = {
-    "milan": "arch22",
-    "david": "arch35",
+    "ascend910b": "arch22",
+    "ascend950": "arch35",
 }
 
 

@@ -9,8 +9,10 @@
 # -----------------------------------------------------------------------------------------------------------
 #!/bin/bash
 
+SUPPORT_COMPUTE_UNIT_SHORT=("ascend031" "ascend035" "ascend310b" "ascend310p" "ascend910_93" "ascend950" "ascend910b" "ascend910" "kirinx90" "kirin9030" "mc62cm12a")
+
 declare -A SOC_TO_ARCH
-SOC_TO_ARCH=(["milan"]="arch22" ["david"]="arch35" )
+SOC_TO_ARCH=(["ascend910b"]="arch22" ["ascend950"]="arch35" )
 
 print_msg() {
     msg=$1
@@ -85,7 +87,7 @@ fi
 print_msg "start run rdv test"
 
 if [ $# -ge 0 ]; then
-    soc_version="milan"
+    soc_version="ascend910b"
     op_name_list="mat_mul_v3"
 elif [ $# -eq 1 ]; then
     soc_version=$1
@@ -95,8 +97,8 @@ elif [ $# -eq 2 ]; then
     op_name_list=$2
 else
     echo "Usage: bash run_ci_rdv.sh [soc_version] [op_name_list]"
-    echo "Example: bash run_ci_rdv.sh milan mat_mul_v3"
-    echo "Example: bash run_ci_rdv.sh milan mat_mul_v3,conv2d_v2"
+    echo "Example: bash run_ci_rdv.sh ascend910b mat_mul_v3"
+    echo "Example: bash run_ci_rdv.sh ascend910b mat_mul_v3,conv2d_v2"
     exit 1
 fi
 
