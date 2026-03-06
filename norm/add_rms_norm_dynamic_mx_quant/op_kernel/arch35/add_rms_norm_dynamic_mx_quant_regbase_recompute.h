@@ -32,6 +32,8 @@ constexpr static uint32_t AR_RECOMPUTE_SUM_LEN = BLOCK_SIZE / sizeof(float);
 template <typename T, typename U, bool CeilExp>
 class KernelRecompute {
 public:
+    using NormT = typename NormOutTypeMap<T>::type;
+
     __aicore__ inline KernelRecompute(TPipe* pipe) : pPipe(pipe) {}
 
     __aicore__ inline void Init(
@@ -95,7 +97,7 @@ public:
         // For FP4: vfComputeDataFP4 writes dataLoopNum*2*OUT_ELE_NUM_ONE_BLK bytes per call via DIST_PACK4_B32
         // (minimum 2*64=128 bytes when dataLoopNum=1). When baseNAlign/2 < 128 (e.g., baseN=64 -> 32 bytes),
         // the actual write exceeds the nominal buffer size, causing UB overflow.
-        // Note: normOut is always bfloat16_t in this kernel.
+        // normOut stored as NormT: half when T=half (enables fp32 VF path), bf16 otherwise
         uint64_t yBufPerTile;
         if (isFp4) {
             uint32_t vlForBF16_r = VL_SIZE / sizeof(bfloat16_t);
@@ -117,8 +119,8 @@ public:
             CeilAlign(baseScaleAlign * sizeof(uint8_t), static_cast<uint64_t>(BLOCK_SIZE)));
         pPipe->InitBuffer(outQueueXOut, DOUBLE_BUFFER_NUM, baseNAlign * sizeof(T));
         pPipe->InitBuffer(xFp32Buf, baseNAlign * sizeof(float));
-        // normOut always stored as bf16 (VF functions require 16-bit data via DIST_DINTLV_B16)
-        pPipe->InitBuffer(normOutBuf, baseNAlign * sizeof(bfloat16_t));
+        // normOut stored as NormT: half when T=half (enables fp32 VF path), bf16 otherwise
+        pPipe->InitBuffer(normOutBuf, baseNAlign * sizeof(NormT));
         pPipe->InitBuffer(maxExpBuf, CeilAlign(baseScaleAlign * sizeof(uint16_t), static_cast<uint64_t>(BLOCK_SIZE)));
         pPipe->InitBuffer(invScaleBuf, CeilAlign(baseScaleAlign * sizeof(uint16_t), static_cast<uint64_t>(BLOCK_SIZE)));
 
@@ -585,8 +587,8 @@ private:
                 outQueueXOut.FreeTensor(xOutDeque);
             }
 
-            // RmsNorm: normOut = gamma * add_out * rstd (+ beta if present), stored as bf16
-            LocalTensor<bfloat16_t> normOutLocal = normOutBuf.Get<bfloat16_t>();
+            // RmsNorm: normOut = gamma * add_out * rstd (+ beta if present), stored as NormT
+            LocalTensor<NormT> normOutLocal = normOutBuf.Get<NormT>();
             ComputeNormTile(fp32Local, gammaLocal, betaLocal, normOutLocal, rstdLocal, rowIndex, curTileCols);
 
             inQueueGamma.FreeTensor(gammaLocal);
@@ -708,13 +710,13 @@ private:
 
     __aicore__ inline void ComputeNormTile(
         LocalTensor<float>& fp32Local, LocalTensor<T>& gammaLocal,
-        LocalTensor<T>& betaLocal, LocalTensor<bfloat16_t>& normOutLocal,
+        LocalTensor<T>& betaLocal, LocalTensor<NormT>& normOutLocal,
         LocalTensor<float>& rstdLocal, uint32_t rowIndex, uint64_t tileCols)
     {
         __local_mem__ float* fp32Addr = (__local_mem__ float*)fp32Local.GetPhyAddr();
         __local_mem__ T* gammaAddr = (__local_mem__ T*)gammaLocal.GetPhyAddr();
         __local_mem__ T* betaAddr = hasBeta ? (__local_mem__ T*)betaLocal.GetPhyAddr() : nullptr;
-        __local_mem__ bfloat16_t* normOutAddr = (__local_mem__ bfloat16_t*)normOutLocal.GetPhyAddr();
+        __local_mem__ NormT* normOutAddr = (__local_mem__ NormT*)normOutLocal.GetPhyAddr();
         __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdLocal.GetPhyAddr();
 
         uint32_t elemCount = static_cast<uint32_t>(tileCols);
@@ -740,22 +742,22 @@ private:
                     LoadTensorForDtypeTIn<T>(betaAddr, betaReg, pregLoop, off);
                     Add(normReg, normReg, betaReg, pregLoop);
                 }
-                StoreTensorForDtypeTOut<bfloat16_t>(normOutAddr, normReg, pregLoop, off);
+                StoreTensorForDtypeTOut<NormT>(normOutAddr, normReg, pregLoop, off);
             }
         }
     }
 
     __aicore__ inline void MxQuantizeTile(
-        LocalTensor<bfloat16_t>& normOutLocal, LocalTensor<uint8_t>& yLocal,
+        LocalTensor<NormT>& normOutLocal, LocalTensor<uint8_t>& yLocal,
         LocalTensor<uint8_t>& mxscaleLocal, uint64_t tileCols,
         uint64_t tileScaleNum, uint64_t tileScaleAlign)
     {
-        __local_mem__ bfloat16_t* normOutAddr = (__local_mem__ bfloat16_t*)normOutLocal.GetPhyAddr();
+        __local_mem__ NormT* normOutAddr = (__local_mem__ NormT*)normOutLocal.GetPhyAddr();
         __local_mem__ uint8_t* mxscaleAddr = (__local_mem__ uint8_t*)mxscaleLocal.GetPhyAddr();
         __local_mem__ uint16_t* maxExpAddr = (__local_mem__ uint16_t*)maxExpBuf.Get<uint16_t>().GetPhyAddr();
         __local_mem__ uint16_t* invScaleAddr = (__local_mem__ uint16_t*)invScaleBuf.Get<uint16_t>().GetPhyAddr();
 
-        uint32_t vlForT = VL_SIZE / sizeof(bfloat16_t);
+        uint32_t vlForT = VL_SIZE / sizeof(NormT);
         uint32_t numVRegBlocks = VL_SIZE / BLOCK_SIZE;
 
         uint16_t expLowerBound = GetExpLowerBound<U>();
@@ -776,23 +778,23 @@ private:
             } else {
                 invMax = FP8_E5M2_INV_MAX;
             }
-            vfComputeMaxExpCeilAlg<bfloat16_t, U>(normOutAddr, maxExpAddr, xElemNum, maxExpLoopNum, vlForT, numVRegBlocks);
-            vfComputeScaleCeilAlg<bfloat16_t, U>(maxExpAddr, (__ubuf__ uint16_t*)mxscaleAddr, invScaleAddr,
+            vfComputeMaxExpCeilAlg<NormT, U>(normOutAddr, maxExpAddr, xElemNum, maxExpLoopNum, vlForT, numVRegBlocks);
+            vfComputeScaleCeilAlg<NormT, U>(maxExpAddr, (__ubuf__ uint16_t*)mxscaleAddr, invScaleAddr,
                 scaleElemNum, validScaleElemNum, scaleLoopNum, vlForT, invMax);
         } else {
             // quant_alg=0: standard floor-log2
-            vfComputeMaxExp<bfloat16_t, U>(normOutAddr, maxExpAddr, xElemNum, maxExpLoopNum, vlForT, numVRegBlocks);
-            vfComputeScale<bfloat16_t, U>(maxExpAddr, (__ubuf__ uint16_t*)mxscaleAddr, invScaleAddr,
+            vfComputeMaxExp<NormT, U>(normOutAddr, maxExpAddr, xElemNum, maxExpLoopNum, vlForT, numVRegBlocks);
+            vfComputeScale<NormT, U>(maxExpAddr, (__ubuf__ uint16_t*)mxscaleAddr, invScaleAddr,
                 scaleElemNum, validScaleElemNum, scaleLoopNum, vlForT, expLowerBound);
         }
 
         // Quantize data
         if constexpr (IsSameType<U, fp4x2_e2m1_t>::value || IsSameType<U, fp4x2_e1m2_t>::value) {
             __local_mem__ uint8_t* yAddr = (__local_mem__ uint8_t*)yLocal.GetPhyAddr();
-            vfComputeDataFP4<bfloat16_t, U>(normOutAddr, invScaleAddr, yAddr, xElemNum, dataLoopNum, vlForT, numVRegBlocks, roundMode);
+            vfComputeDataFP4<NormT, U>(normOutAddr, invScaleAddr, yAddr, xElemNum, dataLoopNum, vlForT, numVRegBlocks, roundMode);
         } else {
             __local_mem__ int8_t* yAddr = (__local_mem__ int8_t*)yLocal.GetPhyAddr();
-            vfComputeDataFP8<bfloat16_t, U>(normOutAddr, invScaleAddr, yAddr, xElemNum, dataLoopNum, vlForT, numVRegBlocks);
+            vfComputeDataFP8<NormT, U>(normOutAddr, invScaleAddr, yAddr, xElemNum, dataLoopNum, vlForT, numVRegBlocks);
         }
     }
 

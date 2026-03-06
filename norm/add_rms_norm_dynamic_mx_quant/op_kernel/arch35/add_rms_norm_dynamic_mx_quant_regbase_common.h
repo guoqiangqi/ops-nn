@@ -47,6 +47,15 @@ using RmsNorm::DOUBLE_BUFFER_NUM;
 using RmsNorm::is_same;
 using RmsNorm::ONCE_VECTOR_SIZE;
 
+// Map input dtype T to normOut storage dtype:
+//   T = half       → NormT = half       (preserves fp16 precision, VF takes fp32 multiply path)
+//   T = bfloat16_t → NormT = bfloat16_t (unchanged)
+//   T = float      → NormT = bfloat16_t (VF needs 16-bit input, downcast to bf16)
+template <typename T>
+struct NormOutTypeMap { using type = bfloat16_t; };
+template <>
+struct NormOutTypeMap<half> { using type = half; };
+
 // ===================== Platform constants =====================
 constexpr static uint32_t BLOCK_SIZE = platform::GetUbBlockSize();
 constexpr static uint32_t VL_FP32 = platform::GetVRegSize() / sizeof(float);
