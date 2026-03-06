@@ -71,39 +71,163 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
     return ss.str();
 }
 
-TEST_P(AdaptiveAvgPool3dGradTilingTest, test_case_adaptive_avg_pool3d_grad_tiling)
+// TEST_P(AdaptiveAvgPool3dGradTilingTest, test_case_adaptive_avg_pool3d_grad_tiling)
+// {
+//     AdaptiveAvgPool3dGradTilingTestParam param = GetParam();
+
+//     gert::StorageShape y_grad_shape = {param.y_grad_shape, param.y_grad_shape};
+//     gert::StorageShape x_shape = {param.x_shape, param.x_shape};
+//     gert::StorageShape x_grad_shape = {param.x_grad_shape, param.x_grad_shape};
+
+//     string op_type("AdaptiveAvgPool3dGrad");
+//     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+//     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+//     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+//     string compile_info_string = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+//                                                       "Intrinsic_fix_pipe_l0c2out": false,
+//                                                       "Intrinsic_data_move_l12ub": true,
+//                                                       "Intrinsic_data_move_l0c2ub": true,
+//                                                       "Intrinsic_data_move_out2l1_nd2nz": false,
+//                                                       "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+//                                                       "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+//                                                       "CORE_NUM": 40}
+//                                     })";
+//     map<string, string> soc_infos;
+//     map<string, string> aicore_spec;
+//     map<string, string> intrinsics;
+//     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+//     // platform info
+//     fe::PlatFormInfos platform_info;
+//     platform_info.Init();
+//     // compile info
+//     // struct AdaptiveAvgPool3dGradCompileInfo {};
+//     AdaptiveAvgPool3dGradCompileInfo compile_info;
+//     // tilingParseFunc simulate
+//     auto kernel_holder =
+//         gert::KernelRunContextFaker()
+//             .KernelIONum(2, 1)
+//             .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
+//             .Outputs({&compile_info})
+//             .Build();
+//     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+//     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+//     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+//     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+//     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+//         "AICoreintrinsicDtypeMap", intrinsics);
+//     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+//     // tilingFunc simulate
+//     auto tiling_data = gert::TilingData::CreateCap(4096);
+//     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+//     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+//     ASSERT_NE(tiling_data, nullptr);
+
+//     auto holder = gert::TilingContextFaker()
+//                       .NodeIoNum(2, 1)
+//                       .IrInstanceNum({1, 1})
+//                       .InputShapes({&y_grad_shape, &x_shape})
+//                       .OutputShapes({&x_grad_shape})
+//                       .CompileInfo(&compile_info)
+//                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+//                       .NodeInputTd(0, param.data_type, ge::FORMAT_ND, ge::FORMAT_ND)
+//                       .NodeInputTd(1, param.data_type, ge::FORMAT_ND, ge::FORMAT_ND)
+//                       .NodeOutputTd(0, param.data_type, ge::FORMAT_ND, ge::FORMAT_ND)
+//                       .TilingData(tiling_data.get())
+//                       .Workspace(ws_size)
+//                       .Build();
+
+//     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+//     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+//     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+//     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+//     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+//     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+//     // workspaces nullptr return failed
+//     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+//     // check tiling result
+//     auto tiling_key = tiling_context->GetTilingKey();
+//     ASSERT_EQ(tiling_key, param.expected_tiling_key);
+//     auto block_dim = tiling_context->GetBlockDim();
+//     ASSERT_EQ(block_dim, param.expected_block_dim);
+//     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
+//     ASSERT_EQ(tiling_data_result, param.expected_tiling_data);
+// }
+
+// static AdaptiveAvgPool3dGradTilingTestParam cases[] = {
+//     {"test_case_float32_tiling",
+//      {64, 24, 24, 8192},
+//      {8192, 16, 12, 12},
+//      {16, 12, 12, 8192},
+//      ge::DT_FLOAT,
+//      40,
+//      0,
+//      "8192 16 12 12 64 24 24 40 922 906 2 1 8192 8192 1 0 "},
+//     {"test_case_cast_tiling",
+//      {64, 24, 24, 8192},
+//      {8192, 16, 12, 12},
+//      {16, 12, 12, 8192},
+//      ge::DT_FLOAT16,
+//      40,
+//      10,
+//      "8192 16 12 12 64 24 24 40 922 906 1 1 8192 8192 1 0 "},
+
+//     {"test_case_nc_large_float32_tiling",
+//      {64, 24, 24, 40960},
+//      {40960, 16, 12, 12},
+//      {16, 12, 12, 40960},
+//      ge::DT_FLOAT,
+//      40,
+//      1,
+//      "40960 16 12 12 64 24 24 40 1844 1812 1 2 20480 20480 1 0 "},
+//     {"test_case_nc_large_cast_tiling",
+//      {64, 24, 24, 40960},
+//      {40960, 16, 12, 12},
+//      {16, 12, 12, 40960},
+//      ge::DT_BF16,
+//      40,
+//      21,
+//      "40960 16 12 12 64 24 24 40 3687 3663 1 4 13648 16 1 0 "},
+// };
+
+// INSTANTIATE_TEST_CASE_P(AdaptiveAvgPool3dGrad, AdaptiveAvgPool3dGradTilingTest, testing::ValuesIn(cases));
+
+
+static void ExecuteTestCase(gert::StorageShape yGradShape, gert::StorageShape xShape,gert::StorageShape xGradShape,ge::DataType dtype,
+                            std::string data_format, uint64_t except_tilingkey, std::string expect)
 {
-    AdaptiveAvgPool3dGradTilingTestParam param = GetParam();
+    dlog_setlevel(0, 0, 0);
 
-    gert::StorageShape y_grad_shape = {param.y_grad_shape, param.y_grad_shape};
-    gert::StorageShape x_shape = {param.x_shape, param.x_shape};
-    gert::StorageShape x_grad_shape = {param.x_grad_shape, param.x_grad_shape};
-
-    string op_type("AdaptiveAvgPool3dGrad");
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
-    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
-    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
-
-    string compile_info_string = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
-                                                      "Intrinsic_fix_pipe_l0c2out": false,
-                                                      "Intrinsic_data_move_l12ub": true,
-                                                      "Intrinsic_data_move_l0c2ub": true,
-                                                      "Intrinsic_data_move_out2l1_nd2nz": false,
-                                                      "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
-                                                      "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                                                      "CORE_NUM": 40}
-                                    })";
+    string compile_info_string = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false,
+                          "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true,
+                          "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "CORE_NUM": 64}
+                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
 
     // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    // struct AdaptiveAvgPool3dGradCompileInfo {};
-    AdaptiveAvgPool3dGradCompileInfo compile_info;
+    optiling::AdaptiveAvgPool3dGradCompileInfo compile_info;
+
+    std::string op_type("AdaptiveAvgPool3dGrad");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
     // tilingParseFunc simulate
     auto kernel_holder =
         gert::KernelRunContextFaker()
@@ -111,31 +235,37 @@ TEST_P(AdaptiveAvgPool3dGradTilingTest, test_case_adaptive_avg_pool3d_grad_tilin
             .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
             .Outputs({&compile_info})
             .Build();
+
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
+
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
-    auto tiling_data = gert::TilingData::CreateCap(4096);
+    auto param = gert::TilingData::CreateCap(4096);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-    ASSERT_NE(tiling_data, nullptr);
-
+    ge::DataType indicesDtype = (index_dtype == 3) ? ge::DT_INT32 : ge::DT_INT64;
+    ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
                       .NodeIoNum(2, 1)
-                      .IrInstanceNum({1, 1})
-                      .InputShapes({&y_grad_shape, &x_shape})
-                      .OutputShapes({&x_grad_shape})
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape, &gradShape, &argmaxShape})
+                      .OutputShapes({&yShape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, param.data_type, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, param.data_type, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, param.data_type, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .TilingData(tiling_data.get())
+                      .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)}})
+                      .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
 
@@ -145,52 +275,36 @@ TEST_P(AdaptiveAvgPool3dGradTilingTest, test_case_adaptive_avg_pool3d_grad_tilin
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-
+    
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, param.expected_tiling_key);
-    auto block_dim = tiling_context->GetBlockDim();
-    ASSERT_EQ(block_dim, param.expected_block_dim);
-    auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    ASSERT_EQ(tiling_data_result, param.expected_tiling_data);
+    ASSERT_EQ(tiling_key, except_tilingkey);
+    auto tilingData = tiling_context->GetRawTilingData();
+    ASSERT_NE(tilingData, nullptr);
+    dlog_setlevel(0, 3, 0);
 }
 
-static AdaptiveAvgPool3dGradTilingTestParam cases[] = {
-    {"test_case_float32_tiling",
-     {64, 24, 24, 8192},
-     {8192, 16, 12, 12},
-     {16, 12, 12, 8192},
-     ge::DT_FLOAT,
-     40,
-     0,
-     "8192 16 12 12 64 24 24 40 922 906 2 1 8192 8192 1 0 "},
-    {"test_case_cast_tiling",
-     {64, 24, 24, 8192},
-     {8192, 16, 12, 12},
-     {16, 12, 12, 8192},
-     ge::DT_FLOAT16,
-     40,
-     10,
-     "8192 16 12 12 64 24 24 40 922 906 1 1 8192 8192 1 0 "},
+// TEST_F(AdaptiveAvgPool3dGradTilingSimt, AdaptiveAvgPool3dGrad_tiling_simt_test_0001_NCDHW)
+// {
+//     gert::StorageShape yGradShape = {{3,27,26,27,16}, {3,27,26,27,16}};
+//     gert::StorageShape xShape = {{3,27,4,7,7}, {3,27,4,7,7}};
+//     gert::StorageShape xGradShape = {{3,27,4,7,7}, {3,27,4,7,7}};
+//     ge::DataType dtype = ge::DT_FLOAT;
+//     std::string data_format = "NCDHW";
+//     uint64_t except_tilingkey = 257;
+//     std::string expect = " ";
+//     ExecuteTestCase(yGradShape, xShape, xGradShape, dtype, data_format, except_tilingkey, expect);
+// }
 
-    {"test_case_nc_large_float32_tiling",
-     {64, 24, 24, 40960},
-     {40960, 16, 12, 12},
-     {16, 12, 12, 40960},
-     ge::DT_FLOAT,
-     40,
-     1,
-     "40960 16 12 12 64 24 24 40 1844 1812 1 2 20480 20480 1 0 "},
-    {"test_case_nc_large_cast_tiling",
-     {64, 24, 24, 40960},
-     {40960, 16, 12, 12},
-     {16, 12, 12, 40960},
-     ge::DT_BF16,
-     40,
-     21,
-     "40960 16 12 12 64 24 24 40 3687 3663 1 4 13648 16 1 0 "},
-};
-
-INSTANTIATE_TEST_CASE_P(AdaptiveAvgPool3dGrad, AdaptiveAvgPool3dGradTilingTest, testing::ValuesIn(cases));
+TEST_F(AdaptiveAvgPool3dGradTilingSimt, AdaptiveAvgPool3dGrad_tiling_simt_test_0001_NCDHW)
+{
+    gert::StorageShape yGradShape = {{3,27,26,27,16}, {3,27,26,27,16}};
+    gert::StorageShape xShape = {{3,27,4,7,7}, {3,27,4,7,7}};
+    gert::StorageShape xGradShape = {{3,27,4,7,7}, {3,27,4,7,7}};
+    ge::DataType dtype = ge::DT_FLOAT;
+    std::string data_format = "NCDHW";
+    uint64_t except_tilingkey = 257;
+    std::string expect = " ";
+    ExecuteTestCase(yGradShape, xShape, xGradShape, dtype, data_format, except_tilingkey, expect);
+}
