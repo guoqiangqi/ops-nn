@@ -149,6 +149,7 @@ function(gen_opgraph_symbol)
         PRIVATE $<BUILD_INTERFACE:intf_pub_cxx17>
                 c_sec
                 -Wl,--no-as-needed
+                es_math
                 register
                 -Wl,--as-needed
                 -Wl,--whole-archive
@@ -156,7 +157,6 @@ function(gen_opgraph_symbol)
                 -Wl,--no-whole-archive
                 -Wl,-Bsymbolic
                 ge_compiler
-                es_math
                 es_nn
                 unified_dlog
                 ascendalog
