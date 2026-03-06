@@ -10,7 +10,7 @@
  */
 
 /*!
- * \file max_pool3d_grad_with_argmax_simd_tiling.cpp
+ * \file max_pool3d_grad_small_kernel_tiling.cpp
  * \brief
  */
 #include "platform/platform_info.h"

@@ -259,7 +259,6 @@ ge::graphStatus MaxPool3DGradTilingBase::SetAttrParams()
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     int32_t kSizeDimNum = attrs->GetListInt(KSIZE_ATTR_INDEX)->GetSize();
     int32_t stridesDimNum = attrs->GetListInt(STRIDES_ATTR_INDEX)->GetSize();
-    int32_t padsDimNum = attrs->GetListInt(PADS_ATTR_INDEX)->GetSize();
     auto kSizeVector = attrs->GetListInt(KSIZE_ATTR_INDEX)->GetData();
     auto stridesVector = attrs->GetListInt(STRIDES_ATTR_INDEX)->GetData();
     inputData.dKernel = kSizeVector[D_ATTR_INDEX];
@@ -327,20 +326,23 @@ ge::graphStatus MaxPool3DGradTilingBase::CheckInputValid()
                         "Attr size invalid, padSize should smaller than ((kernelSize - 1) * dilation + 1) / 2."),
                 return ge::GRAPH_FAILED);
     // check 3
-    // Check outerDim invaild
-    int64_t doExpected, hoExpected, woExpected;
-    if (inputData.ceilMode) {
-        doExpected = Ops::Base::CeilDiv((inputData.dX + NUM_TWO * pDTop + sd - dilationD * (kd - 1) - 1), sd);
-        hoExpected = Ops::Base::CeilDiv((inputData.hX + NUM_TWO * pHTop + sh - dilationH * (kh - 1) - 1), sh);
-        woExpected = Ops::Base::CeilDiv((inputData.wX + NUM_TWO * pWTop + sw - dilationW * (kw - 1) - 1), sw);
-    } else {
-        doExpected = (inputData.dX + NUM_TWO * pDTop + sd - dilationD * (kd - 1) - 1) / sd;
-        hoExpected = (inputData.hX + NUM_TWO * pHTop + sh - dilationH * (kh - 1) - 1) / sh;
-        woExpected = (inputData.wX + NUM_TWO * pWTop + sw - dilationW * (kw - 1) - 1) / sw;
+    // Check outerDim invalid
+    auto attrs = context_->GetAttrs();
+    const char* padMode = attrs->GetAttrPointer<char>(PADDING_ATTR_INDEX);
+    std::string padModeStr = padMode;
+    int64_t doExpected = 0;
+    int64_t hoExpected = 0;
+    int64_t woExpected = 0;
+    if (padModeStr == "VALID") {
+      doExpected = (inputData.dX - inputData.dKernel + inputData.dStride) / inputData.dStride;
+      hoExpected = (inputData.hX - inputData.hKernel + inputData.hStride) / inputData.hStride;
+      woExpected = (inputData.wX - inputData.wKernel + inputData.wStride) / inputData.wStride;
+    } else if (padModeStr == "SAME") {
+      doExpected = (inputData.dX + inputData.dStride -1) / inputData.dStride;
+      hoExpected = (inputData.hX + inputData.hStride -1) / inputData.hStride;
+      woExpected = (inputData.wX + inputData.wStride -1) / inputData.wStride;
     }
-    doExpected = ((doExpected - 1) * sd >= inputData.dX + pDTop) ? doExpected - 1 : doExpected;
-    hoExpected = ((hoExpected - 1) * sh >= inputData.hX + pHTop) ? hoExpected - 1 : hoExpected;
-    woExpected = ((woExpected - 1) * sw >= inputData.wX + pWTop) ? woExpected - 1 : woExpected;
+
     OP_CHECK_IF(
         (doExpected <= 0) || (doExpected != inputData.dGrad) || (hoExpected <= 0) || (hoExpected != inputData.hGrad) ||
             (woExpected <= 0) || (woExpected != inputData.wGrad),
