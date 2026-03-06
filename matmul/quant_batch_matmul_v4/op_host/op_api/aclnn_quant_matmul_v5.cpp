@@ -27,6 +27,7 @@
 #include "opdev/platform.h"
 #include "aclnn_quant_matmul_v5.h"
 #include "quant_matmul_common_check.h"
+#include <climits>
 
 using namespace op;
 using Ops::NN::SwapLastTwoDimValue;
@@ -39,6 +40,7 @@ static const size_t YOFFSET_DIM = 1;
 static const size_t SUPPORTED_K_ALIGN_NUM_INT4 = 2;
 static const size_t MX_SCALE_MAX_DIM = 3;
 static const size_t PENULTIMATE_DIM = 2;
+static const size_t MAX_X1_DIM = 3;
 static const int64_t SUPPORTED_GROUP_SIZE = 32;
 static const int64_t MAX_SHAPE_SIZE__A8W4_INT = 18432;
 static const int64_t SUPPORTED_GROUP_SIZE_A8W4_INT = 256;
@@ -190,7 +192,7 @@ static inline bool CheckInputAttrExistence(const TupleAttr &boolsTrans, int64_t 
 }
 
 static inline bool CheckInputExistence(TupleInput &inputTensors, TupleQuant &quantTensors,
-                                       const aclTensor *out, bool& isA8W4) {
+                                       const aclTensor *out, bool& isA8W4, bool& isA4W4) {
     auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
     auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
     auto x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
@@ -204,6 +206,7 @@ static inline bool CheckInputExistence(TupleInput &inputTensors, TupleQuant &qua
     OP_CHECK_NULL(x2Scale, return false);
     OP_CHECK_NULL(out, return false);
     isA8W4 = isA8W4Float(x1, x2) || isA8W4Int(x1, x2);
+    isA4W4 = IsA4W4Int(x1, x2);
     // 不支持参数
     if (!isA8W4 && yScale != nullptr && !yScale->IsEmpty()) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Do not support yScale now, yScale should be empty tensor or nullptr.");
@@ -338,6 +341,40 @@ static inline bool CheckDimRangeA8W4(TupleInput& inputTensors, TupleQuant& quant
     return true;
 }
 
+static inline bool CheckDimRangeA4W4(TupleInput& inputTensors, TupleQuant& quantTensors, const aclTensor* out)
+{
+    auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
+    auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
+    auto bias = std::get<INDEX_BIAS_IN_QUANT_TUPLE>(quantTensors);
+    auto x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
+
+    if (x1->GetViewShape().GetDimNum() > MAX_X1_DIM || x1->GetViewShape().GetDimNum() < MAX_SCALE_DIM) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of x1 should be 2~3. Actual x1 dimension: %zu.", x1->GetViewShape().GetDimNum());
+        return false;                       
+    }
+    if (x2->GetViewShape().GetDimNum() != MAX_SCALE_DIM) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of x2 should be 2. Actual x2 dimension: %zu.", x2->GetViewShape().GetDimNum());
+        return false;                
+    }
+    if (bias != nullptr && bias->GetViewShape().GetDimNum() > MAX_X1_DIM) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of bias should be 1~3. Actual bias dimension: %zu.", bias->GetViewShape().GetDimNum());
+        return false;                        
+    }
+    if (x2Scale->GetViewShape().GetDimNum() != MAX_SCALE_DIM) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of x2Scale should be 2. Actual x2Scale dimension: %zu.", x2Scale->GetViewShape().GetDimNum());
+        return false;                    
+    }
+    if (out->GetViewShape().GetDimNum() != MAX_SCALE_DIM) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of y should be 2. Actual y dimension: %zu.", out->GetViewShape().GetDimNum());
+        return false;                       
+    }
+    OP_LOGD("QuantMatmul check dimension range success.");
+    return true;
+}
+
+
 static bool CheckDtype(const TupleInput &inputTensors, const TupleQuant &quantTensors,
                        const aclTensor *out) {
     auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
@@ -410,6 +447,34 @@ static bool CheckDtypeA8W4Int(const TupleInput &inputTensors, const TupleQuant &
     OP_CHECK_DTYPE_NOT_SUPPORT(x1Scale, X1_SCALE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, X2_SCALE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(yOffset, Y_OFFSET_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(out, Y_SUPPORT_LIST, return false);
+
+    return true;
+}
+static bool CheckDtypeA4W4(const TupleInput &inputTensors, const TupleQuant &quantTensors, const aclTensor *out) {
+    auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
+    auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
+    auto x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto bias = std::get<INDEX_BIAS_IN_QUANT_TUPLE>(quantTensors);
+    auto yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto yOffset = std::get<INDEX_Y_OFFSET_IN_QUANT_TUPLE>(quantTensors);
+
+    if (x1Scale != nullptr || !x1Scale->IsEmpty()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In A4W4 mode, x1Scale only support empty tensor or nullptr.");
+        return false;
+    }
+    if (x2Scale == nullptr || x2Scale->IsEmpty()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2Scale does not support empty tensor or nullptr.");
+        return false;
+    }
+    if (x2Scale->GetDataType() == DataType::DT_INT64) {
+        (void)const_cast<aclTensor *>(x2Scale)->SetDataType(op::DataType::DT_UINT64);
+    }
+
+    OP_CHECK_DTYPE_NOT_SUPPORT(x1, EIGHT_BIT_INT_INPUT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(x2, FOUR_BIT_INT_INPUT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, X2_SCALE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(out, Y_SUPPORT_LIST, return false);
 
     return true;
@@ -673,6 +738,22 @@ static inline aclnnStatus CheckParamsA8W4Int(const TupleInput &inputTensors, con
     return ACLNN_SUCCESS;
 }
 
+static inline aclnnStatus CheckParamsA4W4(const TupleInput &inputTensors, const TupleQuant &quantTensors, 
+                                          const TupleAttr &boolsTrans, const aclTensor *out) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+        // 1. 校验dtype是否符合要求
+        CHECK_RET(CheckDtypeA4W4(inputTensors, quantTensors, out), ACLNN_ERR_PARAM_INVALID);
+        // 2. 检查format是否符合要求
+        CHECK_RET(CheckFormat(inputTensors, quantTensors, out), ACLNN_ERR_PARAM_INVALID);
+        // 3. 检查shape是否符合要求
+        CHECK_RET(CheckShape(inputTensors, quantTensors, boolsTrans, out), ACLNN_ERR_PARAM_INVALID);
+    } else {
+        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "A8W4 only Support socversion 910_95");
+        return ACLNN_ERR_RUNTIME_ERROR;
+    }
+    return ACLNN_SUCCESS;
+}
+
 static aclnnStatus CheckParams(const QuantMatmulChecker& qmmV3Checker, bool isA8W4I, bool isA8W4F)
 {
     if (isA8W4I) {
@@ -681,6 +762,10 @@ static aclnnStatus CheckParams(const QuantMatmulChecker& qmmV3Checker, bool isA8
     }
     if (isA8W4F) {
         return CheckParamsA8W4Float(
+            qmmV3Checker.inputTensors_, qmmV3Checker.quantTensors_, qmmV3Checker.boolsTrans_, qmmV3Checker.out_);
+    }
+    if (isA4W4) {
+        return CheckParamsA4W4(
             qmmV3Checker.inputTensors_, qmmV3Checker.quantTensors_, qmmV3Checker.boolsTrans_, qmmV3Checker.out_);
     }
     aclnnStatus ret = qmmV3Checker.CheckParams();
@@ -765,7 +850,7 @@ static inline bool MxScaleContiguousProcess(const aclTensor *&mxScaleTensor, acl
 
 static aclnnStatus PreMatmulCalcProcess(TupleInput &inputTensors, TupleQuant &quantTensors,
                                         TupleAttr &boolsTrans, const aclTensor *out,
-                                        bool& isA8W4, aclOpExecutor *executor) {
+                                        bool& isA8W4, bool& isA4W4, aclOpExecutor *executor) {
     auto &x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
     auto &x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
     auto &x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
@@ -778,7 +863,7 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput &inputTensors, TupleQuant &qu
     bool &transposeX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans);
 
     CHECK_RET(executor != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-    CHECK_RET(CheckInputExistence(inputTensors, quantTensors, out, isA8W4), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckInputExistence(inputTensors, quantTensors, out, isA8W4, isA4W4), ACLNN_ERR_PARAM_NULLPTR);
 
     bool tempTransposeValue = false;
     CHECK_RET(TensorContiguousProcess(x1, transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
@@ -805,6 +890,8 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput &inputTensors, TupleQuant &qu
         bool isA8W4INT = isA8W4Int(x1, x2);
         CHECK_RET(CheckInputAttrExistence(boolsTrans, groupSize, x2, quantTensors, isA8W4INT), ACLNN_ERR_PARAM_INVALID);
         CHECK_RET(CheckDimRangeA8W4(inputTensors, quantTensors, out), ACLNN_ERR_PARAM_INVALID);
+    } else if (isA4W4) {
+        CHECK_RET(CheckDimRangeA4W4(inputTensors, quantTensors, out), ACLNN_ERR_PARAM_INVALID);
     } else {
         CHECK_RET(CheckDimRange(inputTensors, quantTensors, out), ACLNN_ERR_PARAM_INVALID);
     }
@@ -872,6 +959,7 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     bool &transposeX1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans);
     bool &transposeX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans);
     bool isA8W4 = false;
+    bool isA4W4 = false;
     bool isA8W4F = isA8W4Float(x1, x2);
     if (isA8W4F) {
         CHECK_RET(A8W4InferGroupSize(groupSize), ACLNN_ERR_PARAM_INVALID);
@@ -896,7 +984,7 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
             }
         }
     }
-    auto ret = PreMatmulCalcProcess(inputTensors, quantTensors, boolsTrans, out, isA8W4, executor);
+    auto ret = PreMatmulCalcProcess(inputTensors, quantTensors, boolsTrans, out, isA8W4, isA4W4, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     auto reformatedX1 = SetTensorToNDFormat(x1);
@@ -939,7 +1027,7 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     qmmV3Checker.Init();
     bool isA4W4PergroupNonSymmetric =
         qmmV3Checker.IsA4W4PergroupNonSymmetric(groupSizeK) && CheckFormat(inputTensors, quantTensors, out);
-    ret = CheckParams(qmmV3Checker, isA8W4I, isA8W4F);
+    ret = CheckParams(qmmV3Checker, isA8W4I, isA8W4F, isA4W4);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     const aclTensor *matmulRet = nullptr;
