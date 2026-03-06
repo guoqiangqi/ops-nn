@@ -15,8 +15,8 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "/arch35/adaptive_avg_pool2d_simt.h"
-#include "/arch35/adaptive_pool2d_tiling_struct.h"
+#include "arch35/adaptive_avg_pool2d_simt.h"
+#include "arch35/adaptive_pool2d_tiling_struct.h"
 
 template <uint64_t TEMPLATE_MODE, uint64_t DYTPE_MODE, uint64_t MULTI_MODE, uint64_t FORMAT_MODE>
 __global__ __aicore__ void adaptive_avg_pool2d(
