@@ -45,6 +45,7 @@ constexpr size_t DIM2 = 2;
 constexpr size_t DIM3 = 3;
 constexpr size_t DIM4 = 4;
 
+using Ops::NN::Optiling::TilingBaseClass;
 class AdaptiveAvgPool3dGradTiling : public TilingBaseClass
 {
 public:
