@@ -710,7 +710,7 @@ protected:
                 basicBlockIdx = block_idx * calRound + tailCnt;
             }
         } else {
-            basicBlockIdx = block_idx;
+            basicBlockIdx = block_idx * calRound;
         }
 
         uint64_t batchDoutIndex = 0;
@@ -772,7 +772,7 @@ protected:
             }
         } else {
             // streamK 只处理尾轮，主轮只做完整轮次
-            basicBlockIdx = block_idx;
+            basicBlockIdx = block_idx * calRound;
         }
 
         //1:M*K 行优先绑核，2:M*K 列优先绑核
