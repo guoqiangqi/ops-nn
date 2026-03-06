@@ -25,7 +25,7 @@
 using namespace AscendC;
 
 constexpr uint64_t ALIGN_SIZE = 32;
-constexpr uint32_t TILE_ELEMS = 16 * 1024u;
+constexpr uint64_t TILE_ELEMS = 16 * 1024u;
 constexpr uint32_t ELEM_ALIGN = 64u;
 
 class QbmmInt4ToInt8Preprocess {
@@ -109,9 +109,9 @@ __aicore__ inline void QbmmInt4ToInt8Preprocess::Init(GM_ADDR x1In, GM_ADDR x2In
 
     blockLength_ = elemEnd - elemStart;
 
-    uint32_t tileSize = DequantBmm::Min(blockLength_, static_cast<uint64_t>(TILE_ELEMS));
-    uint32_t alignUb = DequantBmm::Align(tileSize, ELEM_ALIGN);
-    ubLength_ = DequantBmm::Max(ELEM_ALIGN, alignUb);
+    uint64_t tileSize = DequantBmm::Min(blockLength_, TILE_ELEMS);
+    uint64_t alignUb = DequantBmm::Align(tileSize, static_cast<uint64_t>(ELEM_ALIGN));
+    ubLength_ = DequantBmm::Max(ELEM_ALIGN, static_cast<uint32_t>(alignUb));
 
     // ---- bind global buffers to this core's slice ----
     if (isX1Core_) {
@@ -131,15 +131,15 @@ __aicore__ inline void QbmmInt4ToInt8Preprocess::Init(GM_ADDR x1In, GM_ADDR x2In
 
 __aicore__ inline void QbmmInt4ToInt8Preprocess::Process()
 {
-    if (blockLength_ <= 0) return;
+    if (blockLength_ == 0) return;
 
     uint64_t loopCount = DequantBmm::CeilDiv(blockLength_, static_cast<uint64_t>(ubLength_));
-    for (uint64_t i = 0; i < loopCount; i++) {
-        uint32_t remaining  = blockLength_ - ubLength_ * i;
-        uint32_t currentNum = DequantBmm::Min(remaining, ubLength_);
+    for (uint32_t i = 0; i < loopCount; i++) {
+        uint64_t remaining  = blockLength_ - ubLength_ * i;
+        uint32_t currentNum = DequantBmm::Min(static_cast<uint32_t>(remaining), ubLength_);
 
         currentNum = DequantBmm::FloorAlign(currentNum, ELEM_ALIGN);
-        if (currentNum <= 0) break;
+        if (currentNum == 0) break;
 
         CopyIn(i, currentNum);
         Compute(currentNum);
