@@ -138,7 +138,7 @@ uint64_t GemmV3BaseTiling::GetTilingKey() const { return tilingKey_; }
 
 ge::graphStatus GemmV3BaseTiling::GetWorkspaceSize()
 {
-    auto platformInfo = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
+    auto platformInfo = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     workspaceSize_ =
         NUM_BUFFER * tilingData_.opShape.m0 * tilingData_.opShape.n0 * tilingData_.blockDim * sizeof(float) +
         platformInfo.GetLibApiWorkSpaceSize();
