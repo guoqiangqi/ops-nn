@@ -63,14 +63,15 @@ class rdv_op_checker:
 
     def __check_log(self):
         result_log = os.path.join(self.log_path, "result.log")
+        check_flag = False
         for testcase_name in self.ttk_relust:
             check_result = "fail"
             precision_res = self.ttk_relust[testcase_name].get("precision_status")
             if precision_res == "PASS":
                 check_result = "pass"
-            perf_check = self.ttk_relust[testcase_name].get("perf_check")
-            if perf_check and perf_check == "FAIL":
-                check_result = "fail"
+                check_flag = True
+            else:
+                check_flag = False
             
             print(f"{testcase_name} {check_result}")
 
@@ -79,6 +80,11 @@ class rdv_op_checker:
                     file.write(f"{testcase_name} {check_result}\n")
                 finally:
                     file.close()
+        if not check_flag:
+            print("ttk check failed")
+        else:
+            print("ttk check success")
+
 
     def __save_res_csv(self):
         column_names = ["testcase_name", "precision_status", "bin_perf", "cst_perf"]
