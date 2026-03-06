@@ -20,16 +20,14 @@ using namespace op;
 extern "C" {
 #endif
 
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT};
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
 
 static constexpr size_t DIM_ONE = 1;
 static constexpr size_t DIM_TWO = 2;
 static constexpr size_t DIM_THREE = 3;
 static constexpr size_t MAX_DIM = 8;
 
-static bool CheckNotNull(const aclTensor* x, const aclTensor* output, const aclTensor* normOut,
-    const aclTensor* sumOut)
+static bool CheckNotNull(const aclTensor* x, const aclTensor* output, const aclTensor* normOut, const aclTensor* sumOut)
 {
     OP_CHECK_NULL(x, return false);
     OP_CHECK_NULL(output, return false);
@@ -39,8 +37,7 @@ static bool CheckNotNull(const aclTensor* x, const aclTensor* output, const aclT
 }
 
 static bool CheckDtypeValid(
-    const aclTensor* x, const aclTensor* output, const aclTensor* normOut,
-    const aclTensor* sumOut)
+    const aclTensor* x, const aclTensor* output, const aclTensor* normOut, const aclTensor* sumOut)
 {
     // 检查x的数据类型是否在算子的支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(x, DTYPE_SUPPORT_LIST, return false);
@@ -66,8 +63,8 @@ static bool CheckFormat(const aclTensor* self, const aclTensor* out)
 }
 
 static bool CheckShape(
-    const aclTensor* x, const aclTensor* output, const aclTensor* normOut,
-    const aclTensor* sumOut)
+    const aclTensor* x, const aclTensor* output, const aclTensor* normOut, const aclTensor* sumOut, int64_t numIters,
+    int64_t outFlag)
 {
     if (x->IsEmpty()) {
         return true;
@@ -76,17 +73,31 @@ static bool CheckShape(
     OP_CHECK_SHAPE_NOT_EQUAL(x, output, return false);
     // 最大维度限制
     OP_CHECK_MAX_DIM(x, MAX_DIM, return false);
-    
+
+    // numIters在1~100范围内
+    if (numIters <= 0 || numIters > 100) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "numIters value error, numIters must in 1 to 100, but got numIters = %ld .",
+            numIters);
+        return false;
+    }
+
+    // outFlag为0或1
+    if (outFlag != 0 || outFlag != 1) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "outFlag value error, outFlag must be 0 or 1, but got outFlag = %ld .", outFlag);
+        return false;
+    }
+
     // 维度必须是3或4
     auto xShape = x->GetViewShape();
     auto xDim = xShape.GetDimNum();
     if (xDim != 3 && xDim != 4) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Dim value error, input dim must be 3 or 4, but got Dim = %ld .", xDim);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim value error, input dim must be 3 or 4, but got Dim = %ld .", xDim);
         return false;
     }
 
-    // n0 = n1 n = 4,6,8
+    // n0等于n1 且n为4,6,8
     int64_t n0 = 0;
     int64_t n1 = 0;
     if (xDim == 3) {
@@ -105,7 +116,6 @@ static bool CheckShape(
     return true;
 }
 
-
 static inline aclnnStatus CheckParams(
     const aclTensor* x, int64_t outFlag, float eps, int64_t numIters, const aclTensor* output, const aclTensor* normOut,
     const aclTensor* sumOut)
@@ -117,7 +127,7 @@ static inline aclnnStatus CheckParams(
     CHECK_RET(CheckDtypeValid(x, output, normOut, sumOut), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查输入形状是否满足
-    CHECK_RET(CheckShape(x, output, normOut, sumOut), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShape(x, output, normOut, sumOut, numIters, outFlag), ACLNN_ERR_PARAM_INVALID);
 
     // 4. 检查输入输出format是否一致
     CHECK_RET(CheckFormat(x, output), ACLNN_ERR_PARAM_INVALID);
