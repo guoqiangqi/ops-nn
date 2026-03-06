@@ -290,7 +290,7 @@ ge::graphStatus Tiling4GroupedDynamicMxQuant(gert::TilingContext *context)
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus TilingPrepare4GroupedDynamicMxQuant(gert::TilingParseContext *context)
+ge::graphStatus TilingPrepare4GroupedDynamicMxQuant(const gert::TilingParseContext *context)
 {
     OP_LOGD(context->GetNodeName(), "TilingPrepare4GroupedDynamicMxQuant entering.");
     return ge::GRAPH_SUCCESS;

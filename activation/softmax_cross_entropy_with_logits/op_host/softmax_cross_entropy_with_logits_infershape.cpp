@@ -63,7 +63,7 @@ static bool GetInputsDimsForScewl(const size_t& input_features_dim_num, const si
 }
 
 static bool ScewlCheckInputsDims(const size_t& input_features_dim_num, const size_t& input_labels_dim_num,
-                                 ScewlInputsDims& inputs_dims, gert::InferShapeContext *context) {
+                                 ScewlInputsDims& inputs_dims, const gert::InferShapeContext *context) {
   if (input_features_dim_num == 4 && input_labels_dim_num == 4) {  // 4 dims inputs
     OP_LOGI(context->GetNodeName(),
             "after complete, input_features_dim is [%ld, %ld, %ld, %ld]",

@@ -79,15 +79,15 @@ public:
 private:
     ge::graphStatus CheckInputDtype();
     ge::graphStatus CheckInputShape();
-    bool IsElewiseShape(const gert::Shape& shape1, const gert::Shape& shape2);
+    bool IsElewiseShape(const gert::Shape& shape1, const gert::Shape& shape2) const;
 
     ge::graphStatus CalTilingData();
     ge::graphStatus CalTilingDataRSplit();
     ge::graphStatus DoDimCollapse();
     void GetTilingKey();
     void FillTilingData();
-    void PrintTilingData();
-    int64_t GetMod(int64_t l_value, int64_t r_value);
+    void PrintTilingData() const;
+    int64_t GetMod(int64_t l_value, int64_t r_value) const;
 
 private:
     BaseTilingData baseTiling_;
@@ -128,7 +128,7 @@ ge::graphStatus SoftmaxCrossEntropyWithLogitsRegbaseTiling::CheckInputDtype()
     return ge::GRAPH_SUCCESS;
 }
 
-bool SoftmaxCrossEntropyWithLogitsRegbaseTiling::IsElewiseShape(const gert::Shape& shape1, const gert::Shape& shape2)
+bool SoftmaxCrossEntropyWithLogitsRegbaseTiling::IsElewiseShape(const gert::Shape& shape1, const gert::Shape& shape2) const
 {
     if (shape1.GetDimNum() != shape2.GetDimNum()) {
         return false;
@@ -142,7 +142,7 @@ bool SoftmaxCrossEntropyWithLogitsRegbaseTiling::IsElewiseShape(const gert::Shap
     return true;
 }
 
-int64_t SoftmaxCrossEntropyWithLogitsRegbaseTiling::GetMod(int64_t l_value, int64_t r_value) {
+int64_t SoftmaxCrossEntropyWithLogitsRegbaseTiling::GetMod(int64_t l_value, int64_t r_value) const {
     if (r_value == 0) {
         return l_value;
     }
@@ -297,7 +297,7 @@ void SoftmaxCrossEntropyWithLogitsRegbaseTiling::FillTilingData()
     tilingData_->labelsBrcDim = labelsBrcDim;
 }
 
-void SoftmaxCrossEntropyWithLogitsRegbaseTiling::PrintTilingData()
+void SoftmaxCrossEntropyWithLogitsRegbaseTiling::PrintTilingData() const
 {
     auto nodeName = context_->GetNodeName();
     OP_LOGD(nodeName, "SoftmaxCrossEntropyWithLogits regbase tiling data begin print.");
