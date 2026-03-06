@@ -9,15 +9,15 @@
  */
 
 /*!
- * \file swi_glu_mx_quant.cpp
+ * \file swiglu_mx_quant.cpp
  * \brief Kernel entry point for SwiGLU + MX quantization operator
  */
 
-#include "swi_glu_mx_quant_regbase.h"
+#include "swiglu_mx_quant_regbase.h"
 #include "kernel_tiling/kernel_tiling.h"
 
 using namespace AscendC;
-extern "C" __global__ __aicore__ void swi_glu_mx_quant(GM_ADDR x_gm, GM_ADDR y_gm, GM_ADDR scale_gm,
+extern "C" __global__ __aicore__ void swiglu_mx_quant(GM_ADDR x_gm, GM_ADDR y_gm, GM_ADDR scale_gm,
                                                          GM_ADDR workspace, GM_ADDR tiling)
 {
     GET_TILING_DATA(tiling_data, tiling);
@@ -31,11 +31,11 @@ extern "C" __global__ __aicore__ void swi_glu_mx_quant(GM_ADDR x_gm, GM_ADDR y_g
     if (TILING_KEY_IS(100)) {
         // activate_dim=-1, axis=-1 scenario
         if (dst_type == 2) {  // FP8_E4M3FN
-            SwiGluMxQuant::SwiGluMxQuantRegbase<half, float, fp8_e4m3fn_t> op;
+            SwigluMxQuant::SwigluMxQuantRegbase<half, float, fp8_e4m3fn_t> op;
             op.Init(x_gm, y_gm, scale_gm, workspace, &tiling_data);
             op.Process();
         } else if (dst_type == 3) {  // FP8_E5M2
-            SwiGluMxQuant::SwiGluMxQuantRegbase<half, float, fp8_e5m2_t> op;
+            SwigluMxQuant::SwigluMxQuantRegbase<half, float, fp8_e5m2_t> op;
             op.Init(x_gm, y_gm, scale_gm, workspace, &tiling_data);
             op.Process();
         } else {

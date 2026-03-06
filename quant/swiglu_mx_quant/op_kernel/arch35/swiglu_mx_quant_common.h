@@ -9,16 +9,16 @@
  */
 
 /*!
- * \file swi_glu_mx_quant_common.h
+ * \file swiglu_mx_quant_common.h
  * \brief Common definitions and utilities for SwiGLU + MX quantization
  */
 
-#ifndef SWI_GLU_MX_QUANT_COMMON_H
-#define SWI_GLU_MX_QUANT_COMMON_H
+#ifndef SWIGLU_MX_QUANT_COMMON_H
+#define SWIGLU_MX_QUANT_COMMON_H
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-namespace SwiGluMxQuant {
+namespace SwigluMxQuant {
 
 // Constants
 constexpr int64_t BASIC_X = 256;         // Basic block size in -1 axis
@@ -237,5 +237,5 @@ __aicore__ inline void ComputeMxQuantKernelOCP(
     ASCENDC_ASSERT(false, { "ComputeMxQuantKernelOCP: Not implemented yet. Use Max Only algorithm (scaleAlg=1) instead." });
 }
 
-} // namespace SwiGluMxQuant
-#endif // SWI_GLU_MX_QUANT_COMMON_H
+} // namespace SwigluMxQuant
+#endif // SWIGLU_MX_QUANT_COMMON_H

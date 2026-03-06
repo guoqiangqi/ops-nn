@@ -9,17 +9,17 @@
  */
 
 /*!
- * \file swi_glu_mx_quant_regbase.h
+ * \file swiglu_mx_quant_regbase.h
  * \brief Regbase implementation for SwiGLU + MX quantization (activate_dim=-1, axis=-1)
  */
 
-#ifndef SWI_GLU_MX_QUANT_REGBASE_H
-#define SWI_GLU_MX_QUANT_REGBASE_H
+#ifndef SWIGLU_MX_QUANT_REGBASE_H
+#define SWIGLU_MX_QUANT_REGBASE_H
 
-#include "swi_glu_mx_quant_common.h"
+#include "swiglu_mx_quant_common.h"
 #include "kernel_tiling/kernel_tiling.h"
 
-namespace SwiGluMxQuant {
+namespace SwigluMxQuant {
 
 // Regbase class for SwiGLU + MX Quantization
 // T: Input data type (half, bfloat16_t)
@@ -27,13 +27,13 @@ namespace SwiGluMxQuant {
 // QuantT: Quantized output type (fp8_e4m3fn_t, fp8_e5m2_t, etc.)
 // IsTailAxis: Whether axis is the last axis (true for axis=-1)
 template <typename T, typename ComputeT, typename QuantT, bool IsTailAxis>
-class SwiGluMxQuantRegbase {
+class SwigluMxQuantRegbase {
 public:
-    __aicore__ inline SwiGluMxQuantRegbase() = default;
-    __aicore__ inline ~SwiGluMxQuantRegbase() = default;
+    __aicore__ inline SwigluMxQuantRegbase() = default;
+    __aicore__ inline ~SwigluMxQuantRegbase() = default;
 
     __aicore__ inline void Init(GM_ADDR x_gm, GM_ADDR y_gm, GM_ADDR scale_gm,
-                                GM_ADDR workspace_gm, const SwiGluMxQuantTilingData* tiling,
+                                GM_ADDR workspace_gm, const SwigluMxQuantTilingData* tiling,
                                 AscendC::TPipe* pipe)
     {
         x_gm_.SetGlobalBuffer((__gm__ T*)x_gm);
@@ -48,11 +48,15 @@ public:
         pipe_->InitBuffer(out_queue_scale_, 1, tiling_->get_maxBasicNumUbDimY() * tiling_->get_maxBasicNumUbDimX() * BASIC_X / BLOCK_SIZE * sizeof(float));
 
         // Initialize tmp buffers according to new UB allocation scheme
-        // group_reserve: 512 × sizeof(int64_t) = 4096 bytes (pre-reserved for future inputs)
-        pipe_->InitBuffer(group_reserve_queue_, 1, 512 * sizeof(int64_t));
+        // group_reserve: 32 bytes (fixed size, pre-reserved for future group input)
+        // TODO: group input is reserved for future use, currently not processed
+        pipe_->InitBuffer(group_reserve_queue_, 1, 32);
 
         // reciprocal_scale: 8 × sizeof(half) = 16 bytes (8 quantization blocks, stored as FP16)
         pipe_->InitBuffer(reciprocal_scale_queue_, 1, 8 * sizeof(half));
+
+        // max_exp: 8 × sizeof(int16_t) = 16 bytes (max exponent for OCP algorithm)
+        pipe_->InitBuffer(max_exp_queue_, 1, 8 * sizeof(int16_t));
     }
 
     __aicore__ inline void Process()
@@ -87,9 +91,10 @@ private:
         LocalTensor<QuantT> y_local = out_queue_y_.AllocTensor<QuantT>();
         LocalTensor<float> scale_local = out_queue_scale_.AllocTensor<float>();
         LocalTensor<half> reciprocal_scale_local = reciprocal_scale_queue_.AllocTensor<half>();
+        LocalTensor<int16_t> max_exp_local = max_exp_queue_.AllocTensor<int16_t>();
 
-        // Allocate intermediate buffer for SwiGLU output
-        LocalTensor<ComputeT> act_local = pipe_->AllocTensor<ComputeT>();
+        // Allocate intermediate buffer for SwiGLU output (FP16, not FP32)
+        LocalTensor<T> act_local = pipe_->AllocTensor<T>();
         act_local.SetAlignedBuffer(count / 2);
 
         // Split input into gate and hidden (half each along activate_dim=-1)
@@ -97,20 +102,21 @@ private:
         __ubuf__ T* x_addr = (__ubuf__ T*)x_local.GetPhyAddr();
         __ubuf__ T* gate_addr = x_addr;
         __ubuf__ T* hidden_addr = x_addr + count / 2;
-        __ubuf__ ComputeT* act_addr = (__ubuf__ ComputeT*)act_local.GetPhyAddr();
+        __ubuf__ T* act_addr = (__ubuf__ T*)act_local.GetPhyAddr();
 
         // Step 1: Compute SwiGLU activation
         ComputeSwigluKernel(gate_addr, hidden_addr, act_addr, count / 2);
 
         // Step 2: Quantize the result
         int64_t output_count = count / 2;
-        QuantizeCompute(act_local, y_local, scale_local, reciprocal_scale_local, output_count);
+        QuantizeCompute(act_local, y_local, scale_local, reciprocal_scale_local, max_exp_local, output_count);
 
         // Free intermediate buffer
         pipe_->FreeTensor(act_local);
 
         out_queue_y_.EnQue<QuantT>(y_local);
         out_queue_scale_.EnQue<float>(scale_local);
+        max_exp_queue_.FreeTensor(max_exp_local);
         reciprocal_scale_queue_.FreeTensor(reciprocal_scale_local);
 
         in_queue_x_.FreeTensor(x_local);
@@ -124,7 +130,8 @@ private:
     }
 
     __aicore__ inline void QuantizeCompute(LocalTensor<T> input, LocalTensor<QuantT> output,
-                                          LocalTensor<float> scale, LocalTensor<float> reciprocal_scale,
+                                          LocalTensor<float> scale, LocalTensor<half> reciprocal_scale,
+                                          LocalTensor<int16_t> max_exp,
                                           int64_t axisSize)
     {
         // Get round mode from tiling
@@ -180,7 +187,7 @@ private:
     GlobalTensor<T> x_gm_;
     GlobalTensor<QuantT> y_gm_;
     GlobalTensor<float> scale_gm_;
-    const SwiGluMxQuantTilingData* tiling_;
+    const SwigluMxQuantTilingData* tiling_;
     AscendC::TPipe* pipe_;
 
     AscendC::TQue<AscendC::QuePosition::VECIN, 1> in_queue_x_;
@@ -188,9 +195,10 @@ private:
     AscendC::TQue<AscendC::QuePosition::VECOUT, 1> out_queue_scale_;
 
     // Tmp buffers for UB allocation
-    AscendC::TQue<AscendC::QuePosition::VECIN, 1> group_reserve_queue_;   // 512 × int64_t, reserved for future inputs
+    AscendC::TQue<AscendC::QuePosition::VECIN, 1> group_reserve_queue_;   // 32 bytes, reserved for future inputs
     AscendC::TQue<AscendC::QuePosition::VECIN, 1> reciprocal_scale_queue_; // 8 × half (FP16), reciprocal of scale
+    AscendC::TQue<AscendC::QuePosition::VECIN, 1> max_exp_queue_;         // 8 × int16_t, max exponent for OCP
 };
 
-} // namespace SwiGluMxQuant
-#endif // SWI_GLU_MX_QUANT_REGBASE_H
+} // namespace SwigluMxQuant
+#endif // SWIGLU_MX_QUANT_REGBASE_H

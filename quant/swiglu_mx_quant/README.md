@@ -1,11 +1,11 @@
-# swi_glu_mx_quant
+# swiglu_mx_quant
 
 ## 产品支持情况
 
 | 产品                                                         |  是否支持   |
 | :----------------------------------------------------------- |:-------:|
 | <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×    |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ×    |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×    |
 | <term>Atlas 推理系列产品</term>                             |    ×    |
@@ -17,7 +17,7 @@
 
 ### 算子功能
 
-**swi_glu_mx_quant** 是一个融合算子，实现了 SwiGLU 激活函数与动态块量化的组合计算。该算子先对输入计算 SwiGLU 激活函数，然后对结果进行基于块的动态量化，输出低精度的 FP4/FP8 张量和对应的缩放因子。
+**swiglu_mx_quant** 是一个融合算子，实现了 SwiGLU 激活函数与动态块量化的组合计算。该算子先对输入计算 SwiGLU 激活函数，然后对结果进行基于块的动态量化，输出低精度的 FP4/FP8 张量和对应的缩放因子。
 
 **计算流程**:
 
@@ -67,7 +67,7 @@ $$
 | 算子 | 量化类型 | 输出类型 | 使用场景 |
 |------|----------|----------|----------|
 | swi_glu_quant | 静态/动态 INT8/INT4 | INT8, INT4 | MoE 场景 |
-| swi_glu_mx_quant | 动态 FP4/FP8 | FP4_E2M1, FP4_E1M2, FP8_E4M3FN, FP8_E5M2 | 通用场景 |
+| swiglu_mx_quant | 动态 FP4/FP8 | FP4_E2M1, FP4_E1M2, FP8_E4M3FN, FP8_E5M2 | 通用场景 |
 
 ## 参数说明
 
@@ -76,6 +76,7 @@ $$
 | 参数名 | 输入/输出 | 描述 | 数据类型 | 数据格式 |
 |--------|-----------|------|----------|----------|
 | x | 输入 | 输入张量，在 dim 维度上的尺寸必须是 2 的倍数 | FLOAT16, BFLOAT16 | ND (1-7维) |
+| group | 可选输入 | 预留参数 | int32, int64 | ND (1维) |
 
 ### 输出参数
 
@@ -130,10 +131,10 @@ scale_shape = scale_shape + [2]  # 最后一维扩展为 2（实部和虚部）
 
 ### 数据类型约束
 
-| 输入类型 | 支持的输出类型 |
+| x输入类型 | 可选group输入类型 |支持的输出类型 |
 |----------|----------------|
-| FLOAT16  | FP4_E2M1, FP4_E1M2, FP8_E4M3FN, FP8_E5M2 |
-| BFLOAT16 | FP4_E2M1, FP4_E1M2, FP8_E4M3FN, FP8_E5M2 |
+| FLOAT16  | INT32, INT64  | FP4_E2M1, FP4_E1M2, FP8_E4M3FN, FP8_E5M2 |
+| BFLOAT16 | INT32, INT64  | FP4_E2M1, FP4_E1M2, FP8_E4M3FN, FP8_E5M2 |
 
 ### 舍入模式约束
 
@@ -161,30 +162,30 @@ SwiGLU 输出 act:  [batch, seq_len, hidden_dim]
 ### 目录结构
 
 ```
-swi_glu_mx_quant/
+swiglu_mx_quant/
 ├── README.md                               # 本文档
 ├── CMakeLists.txt                          # 主构建配置
 ├── docs/                                   # 文档目录
-│   └── aclnnSwiGluMxQuant.md              # API 文档
+│   └── aclnnSwigluMxQuant.md              # API 文档
 ├── op_graph/                               # 图模式定义
 │   ├── CMakeLists.txt
-│   └── swi_glu_mx_quant_proto.h           # 算子原型定义
+│   └── swiglu_mx_quant_proto.h           # 算子原型定义
 ├── op_host/                                # 主机端实现
 │   ├── CMakeLists.txt
-│   ├── swi_glu_mx_quant_def.cpp           # 算子定义
-│   ├── swi_glu_mx_quant_infershape.cpp    # 形状推断
+│   ├── swiglu_mx_quant_def.cpp           # 算子定义
+│   ├── swiglu_mx_quant_infershape.cpp    # 形状推断
 │   └── arch35/
-│       ├── swi_glu_mx_quant_tiling_arch35.cpp   # Tiling 实现
-│       └── swi_glu_mx_quant_tiling_arch35.h    # Tiling 数据结构
+│       ├── swiglu_mx_quant_tiling_arch35.cpp   # Tiling 实现
+│       └── swiglu_mx_quant_tiling_arch35.h    # Tiling 数据结构
 ├── op_kernel/                              # 核算子实现
-│   ├── swi_glu_mx_quant.cpp               # Kernel 入口（TilingKey 分发）
+│   ├── swiglu_mx_quant.cpp               # Kernel 入口（TilingKey 分发）
 │   └── arch35/
-│       ├── swi_glu_mx_quant_common.h      # 公共头文件
-│       ├── swi_glu_mx_quant_regbase.h     # Regbase 主实现
-│       ├── swi_glu_mx_quant_not_tail_axis.h  # 非尾轴实现
-│       └── swi_glu_mx_quant_tail_axis.h      # 尾轴实现
+│       ├── swiglu_mx_quant_common.h      # 公共头文件
+│       ├── swiglu_mx_quant_regbase.h     # Regbase 主实现
+│       ├── swiglu_mx_quant_not_tail_axis.h  # 非尾轴实现
+│       └── swiglu_mx_quant_tail_axis.h      # 尾轴实现
 └── examples/                               # 示例代码
-    └── test_aclnn_swi_glu_mx_quant.cpp   # ACLNN 调用示例
+    └── test_aclnn_swiglu_mx_quant.cpp   # ACLNN 调用示例
 ```
 
 ### 计算流程图
@@ -196,7 +197,7 @@ swi_glu_mx_quant/
 #### TilingData 数据结构
 
 ```cpp
-BEGIN_TILING_DATA_DEF(SwiGluMxQuantTilingData)
+BEGIN_TILING_DATA_DEF(SwigluMxQuantTilingData)
     // 基础参数
     TILING_DATA_FIELD_DEF(int64_t, totalCoreNum);         // 总核数
     TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);          // 实际使用核数
@@ -213,6 +214,7 @@ BEGIN_TILING_DATA_DEF(SwiGluMxQuantTilingData)
     TILING_DATA_FIELD_DEF(int64_t, maxBasicNumUbDimY);           // Ub切分因子在-2轴上包含的基本块个数
     TILING_DATA_FIELD_DEF(int64_t, ubLoopPerRow);           // 非全载场景下，每一行需要的UB循环次数。全载场景不生效，保持初始化值0
     TILING_DATA_FIELD_DEF(int64_t, ubTailPerRow);           // 非全载场景下，最后一次UB循环处理的元素个数。全载场景不生效，保持初始化值0
+    TILING_DATA_FIELD_DEF(int64_t, isFullLoad);   // 是否为全载场景
 
     // 核间切分参数
     TILING_DATA_FIELD_DEF(int64_t, frontCoreBasicNumDimY);      // 前端核在-2轴方向的基本块数量
@@ -277,21 +279,22 @@ tilingkey = 100 + activateDimIndex * 10 + axisIndex
 ##### 核内 UB 切分策略
 
 **容量计算**（基于 Ascend 950, avaliableUB = totalUBSize - reversedUBSize - group_reserve, Regbase 模式）:
+group_reserve 表示预留给新增输入的buffer，固定为32 bytes
 
 ```
 示例：axis = -1 时的UB空间占用即核内切分
 
-单次处理 p * 1 * 256 个输出y元素的资源占用 (FP16 → FP8)，swiglu中间结果使用fp32暂存，reciprocal_scale中间结果使用fp16暂存:
+单次处理 p * 1 * 256 个输出y元素的资源占用 (FP16 → FP8)，swiglu中间结果，reciprocal_scale中间结果使用与x相同类型暂存:
 
 结果buffer:
   y_fp8_ub[256]     │ p × 256 × 1 = 256p bytes (FP8 量化输出)
-  scale_fp32_ub[8]  │ p ×  8 × 1 = 8p bytes (8 个量化块的缩放因子)
+  scale_fp32_ub[8]  │ p × 8 × 1 = 8p bytes (8 个量化块的缩放因子)
 
 
 tmp buffer：
-  group_reserve[512] | 512 × Sizeof(int64_t)  (预留给新增输入的buffer，shape固定为512)
-  reciprocal_scale[8] | p ×  8 × 2 = 16p bytes (8 个量化块的缩放因子的倒数，使用fp16类型保存)
-  act_fp32_ub[256]  │ p × 256 × 4 = 1024p bytes   (SwiGLU 结果，fp32类型，用于量化)
+  reciprocal_scale[8] | p × 8 × 2 = 16p bytes (8 个量化块的缩放因子的倒数，使用fp16类型保存)
+  max_exp[8] | p × 8 × 2 = 16p bytes (OCP算法下的指数，使用int16类型保存)
+  act_fp32_ub[256]  │ p × 256 × 2 = 512p bytes   (SwiGLU 结果，fp16类型，用于量化)
     计算阶段 (SwiGLU，全部在 VF 寄存器完成):
     Cast FP16→FP32     (VF 寄存器，零 UB 占用)
     gate/hidden       (VF 寄存器视图)
@@ -302,9 +305,9 @@ tmp buffer：
 输入buffer:
   x_fp16_ub[512]    │ p × 512 × 2 = 1024p bytes   (从 GM 读取)
 
-单次总计: 2328p bytes
+单次总计: 1832p bytes
 
-UB 内最大同时处理 ubTotalBasicBlock = Ops::Base::FloorDiv(avaliableUB, 2328) 个基本块
+UB 内最大同时处理 ubTotalBasicBlock = Ops::Base::FloorDiv(avaliableUB, 1832) 个基本块
 输出y的每一行内包含 basicPerRow = Ops::Base::CeilDiv(H, basicx) 个基本块
 输出y的每一列内包含 basicPerCol = Ops::Base::CeilDiv(B × S, basicy) 个基本块
 如果 ubTotalBasicBlock ≥ basicPerRow： 
@@ -329,13 +332,14 @@ UB 内最大同时处理 ubTotalBasicBlock = Ops::Base::FloorDiv(avaliableUB, 23
 
 ```
 示例：axis = -1 时的核间切分
-frontCoreBasicNumDimY = Ops::Base::CeilDiv(basicPerCol, totalCoreNum)
-usedCoreNum = Ops::Base::CeilDiv(basicPerCol, frontCoreBasicNumDimY)
-frontCoreLoopTimes = Ops::Base::CeilDiv(frontCoreBasicNumDimY, maxBasicNumUbDimY)
-frontCoreLastLoopBasicNum = frontCoreBasicNumDimY - (frontCoreLoopTimes - 1) × maxBasicNumUbDimY
-tailCoreBasicNumDimY = basicPerCol - (usedCoreNum - 1) × frontCoreBasicNumDimY
+usedCoreNum = std::min(basicPerCol, totalCoreNum)
+tailCoreBasicNumDimY = Ops::Base::Floor(basicPerCol, usedCoreNum)
 tailCoreLoopTimes = Ops::Base::CeilDiv(tailCoreBasicNumDimY, maxBasicNumUbDimY)
 tailCoreLastLoopBasicNum = tailCoreBasicNumDimY - (tailCoreLoopTimes - 1) × maxBasicNumUbDimY
+frontCoreNum = basicPerCol % usedCoreNum
+frontCoreBasicNumDimY = tailCoreBasicNumDimY + 1
+frontCoreLoopTimes = Ops::Base::CeilDiv(frontCoreBasicNumDimY, maxBasicNumUbDimY)
+frontCoreLastLoopBasicNum = frontCoreBasicNumDimY - (frontCoreLoopTimes - 1) × maxBasicNumUbDimY
 ```
 
 ### Kernel 实现（Regbase）
@@ -446,11 +450,11 @@ SwiGLU: sigmoid(gate) * gate * hidden
 **核心思路**
  - kernel中仅根据tilingdata中的内存分配参数计算地址偏移，并描述计算逻辑，全载场景与非全载场景的区别隐含在tilingdata中，不显式区分计算函数
  - 代码实现思路严格按照示例结构。如果示例结构存在缺失需要告知我
- - `__VEC_SCOPE__` 内的计算逻辑在swi_glu_mx_quant_common.h中实现，并通过 `VF_CALL` 的方式调用
+ - `__VEC_SCOPE__` 内的计算逻辑在swiglu_mx_quant_common.h中实现，并通过 `VF_CALL` 的方式调用
 
 ```cpp
 template <typename T, typename ComputeT, typename QuantT, bool IsTailAxis>
-class SwiGluMxQuantRegbase {
+class SwigluMxQuantRegbase {
 public:
     __aicore__ inline void Init(GM_ADDR x_gm, GM_ADDR y_gm, GM_ADDR scale_gm,
                                 GM_ADDR workspace_gm, const Tiling* tiling, TPipe* tPipe);
@@ -562,7 +566,7 @@ __aicore__ inline void ComputeMxQuant(
 ### ACLNN 调用  
 
 ```cpp
-// 参考 examples/test_aclnn_swi_glu_mx_quant.cpp
+// 参考 examples/test_aclnn_swiglu_mx_quant.cpp
 #include "aclnn_op.h"
 
 // 创建输入输出 Tensor
@@ -579,7 +583,7 @@ int64_t blockSize = 32;        // 块大小
 int64_t scaleAlg = 0;          // OCP/cuBLAS 算法
 
 // 调用算子
-aclnnStatus status = aclnnSwiGluMxQuant(
+aclnnStatus status = aclnnSwigluMxQuant(
     x, dim, axis, roundMode, dstType, blockSize, scaleAlg,
     y, scale,
     workspace, workspaceSize,
@@ -596,7 +600,7 @@ from te import tvm
 
 # 定义算子
 x = tvm.placeholder(shape, dtype='float16', name='x')
-y, scale = swi_glu_mx_quant(
+y, scale = swiglu_mx_quant(
     x,
     dim=-1,
     axis=-1,

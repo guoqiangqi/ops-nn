@@ -13,33 +13,33 @@
 #include "kernel_run_context_facker.h"
 #include "ut_op_common.h"
 #include "register/tilingdata_base.h"
-#include "op_host/arch35/swi_glu_mx_quant_tiling_arch35.h"
-#include "../../../../op_graph/swi_glu_mx_quant_proto.h"
+#include "op_host/arch35/swiglu_mx_quant_tiling_arch35.h"
+#include "../../../../op_graph/swiglu_mx_quant_proto.h"
 
 using namespace optiling;
 
 namespace {
-class SwiGluMxQuantTilingTest : public testing::Test {
+class SwigluMxQuantTilingTest : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
-        std::cout << "SwiGluMxQuantTilingTest SetUp" << std::endl;
+        std::cout << "SwigluMxQuantTilingTest SetUp" << std::endl;
     }
 
     static void TearDownTestCase()
     {
-        std::cout << "SwiGluMxQuantTilingTest TearDown" << std::endl;
+        std::cout << "SwigluMxQuantTilingTest TearDown" << std::endl;
     }
 };
 
-TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_case_full_load)
+TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_case_full_load)
 {
     // Test case: full-load scenario
     // Input: [8, 128, 8192], Output: [8, 128, 4096]
     // Assume UB can fit entire row: basicNumDimY >= 1
-    auto context_holder = TilingContextFaker<SwiGluMxQuantTilingData>()
+    auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
         .NodeIoNum(1, 2)  // 1 input, 2 outputs
-        .TilingData<SwiGluMxQuantTilingData>()
+        .TilingData<SwigluMxQuantTilingData>()
         .InputShape(0, {8, 128, 8192}, ge::DT_FLOAT16)
         .OutputShape(0, {8, 128, 4096}, ge::DT_FLOAT8_E4M3FN)
         .OutputShape(1, {8, 128, 129, 2}, ge::DT_FLOAT8_E8M0)
@@ -53,7 +53,7 @@ TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_case_full_load)
 
     auto context = context_holder.GetContext();
 
-    SwiGluMxQuantTiling tiling(context);
+    SwigluMxQuantTiling tiling(context);
     EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.IsCapable(), true);
@@ -77,14 +77,14 @@ TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_case_full_load)
     EXPECT_EQ(tilingData.get_tilingKey(), 100);
 }
 
-TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_case_non_full_load)
+TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_case_non_full_load)
 {
     // Test case: non-full-load scenario
     // Input: [2, 1024, 16384], Output: [2, 1024, 8192]
     // Assume UB cannot fit entire row: need multiple loops per row
-    auto context_holder = TilingContextFaker<SwiGluMxQuantTilingData>()
+    auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
         .NodeIoNum(1, 2)
-        .TilingData<SwiGluMxQuantTilingData>()
+        .TilingData<SwigluMxQuantTilingData>()
         .InputShape(0, {2, 1024, 16384}, ge::DT_FLOAT16)
         .OutputShape(0, {2, 1024, 8192}, ge::DT_FLOAT8_E4M3FN)
         .OutputShape(1, {2, 1024, 257, 2}, ge::DT_FLOAT8_E8M0)
@@ -98,7 +98,7 @@ TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_case_non_full_load)
 
     auto context = context_holder.GetContext();
 
-    SwiGluMxQuantTiling tiling(context);
+    SwigluMxQuantTiling tiling(context);
     EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.IsCapable(), true);
@@ -113,12 +113,12 @@ TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_case_non_full_load)
     EXPECT_EQ(tilingData.get_tilingKey(), 100);
 }
 
-TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_case_fp8_e5m2)
+TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_case_fp8_e5m2)
 {
     // Test case: FP8_E5M2 output type
-    auto context_holder = TilingContextFaker<SwiGluMxQuantTilingData>()
+    auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
         .NodeIoNum(1, 2)
-        .TilingData<SwiGluMxQuantTilingData>()
+        .TilingData<SwigluMxQuantTilingData>()
         .InputShape(0, {4, 256, 4096}, ge::DT_BF16)
         .OutputShape(0, {4, 256, 2048}, ge::DT_FLOAT8_E5M2)
         .OutputShape(1, {4, 256, 65, 2}, ge::DT_FLOAT8_E8M0)
@@ -132,7 +132,7 @@ TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_case_fp8_e5m2)
 
     auto context = context_holder.GetContext();
 
-    SwiGluMxQuantTiling tiling(context);
+    SwigluMxQuantTiling tiling(context);
     EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.IsCapable(), true);
@@ -145,12 +145,12 @@ TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_case_fp8_e5m2)
     EXPECT_EQ(tilingData.get_scaleAlg(), 1);
 }
 
-TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_error_invalid_activate_dim)
+TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_error_invalid_activate_dim)
 {
     // Test case: invalid activate_dim (not -1 or -2)
-    auto context_holder = TilingContextFaker<SwiGluMxQuantTilingData>()
+    auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
         .NodeIoNum(1, 2)
-        .TilingData<SwiGluMxQuantTilingData>()
+        .TilingData<SwigluMxQuantTilingData>()
         .InputShape(0, {4, 256, 4096}, ge::DT_FLOAT16)
         .OutputShape(0, {4, 256, 2048}, ge::DT_FLOAT8_E4M3FN)
         .OutputShape(1, {4, 256, 65, 2}, ge::DT_FLOAT8_E8M0)
@@ -164,18 +164,18 @@ TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_error_invalid_activate_dim)
 
     auto context = context_holder.GetContext();
 
-    SwiGluMxQuantTiling tiling(context);
+    SwigluMxQuantTiling tiling(context);
     EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.IsCapable(), false);  // Should fail capability check
 }
 
-TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_error_invalid_block_size)
+TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_error_invalid_block_size)
 {
     // Test case: invalid blockSize (not 32)
-    auto context_holder = TilingContextFaker<SwiGluMxQuantTilingData>()
+    auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
         .NodeIoNum(1, 2)
-        .TilingData<SwiGluMxQuantTilingData>()
+        .TilingData<SwigluMxQuantTilingData>()
         .InputShape(0, {4, 256, 4096}, ge::DT_FLOAT16)
         .OutputShape(0, {4, 256, 2048}, ge::DT_FLOAT8_E4M3FN)
         .OutputShape(1, {4, 256, 65, 2}, ge::DT_FLOAT8_E8M0)
@@ -189,19 +189,19 @@ TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_error_invalid_block_size)
 
     auto context = context_holder.GetContext();
 
-    SwiGluMxQuantTiling tiling(context);
+    SwigluMxQuantTiling tiling(context);
     EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.IsCapable(), false);  // Should fail capability check
 }
 
 // 新增：参数范围验证测试
-TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_param_range_activate_dim_valid)
+TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_param_range_activate_dim_valid)
 {
     // Test case: valid activate_dim = -1
-    auto context_holder = TilingContextFaker<SwiGluMxQuantTilingData>()
+    auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
         .NodeIoNum(1, 2)
-        .TilingData<SwiGluMxQuantTilingData>()
+        .TilingData<SwigluMxQuantTilingData>()
         .InputShape(0, {4, 256, 4096}, ge::DT_FLOAT16)
         .OutputShape(0, {4, 256, 2048}, ge::DT_FLOAT8_E4M3FN)
         .OutputShape(1, {4, 256, 65, 2}, ge::DT_FLOAT8_E8M0)
@@ -215,18 +215,18 @@ TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_param_range_activate_dim_va
 
     auto context = context_holder.GetContext();
 
-    SwiGluMxQuantTiling tiling(context);
+    SwigluMxQuantTiling tiling(context);
     EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.IsCapable(), true);  // Should pass
 }
 
-TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_param_range_activate_dim_invalid)
+TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_param_range_activate_dim_invalid)
 {
     // Test case: invalid activate_dim = -3 (not in [-1, -2])
-    auto context_holder = TilingContextFaker<SwiGluMxQuantTilingData>()
+    auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
         .NodeIoNum(1, 2)
-        .TilingData<SwiGluMxQuantTilingData>()
+        .TilingData<SwigluMxQuantTilingData>()
         .InputShape(0, {4, 256, 4096}, ge::DT_FLOAT16)
         .OutputShape(0, {4, 256, 2048}, ge::DT_FLOAT8_E4M3FN)
         .OutputShape(1, {4, 256, 65, 2}, ge::DT_FLOAT8_E8M0)
@@ -240,18 +240,18 @@ TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_param_range_activate_dim_in
 
     auto context = context_holder.GetContext();
 
-    SwiGluMxQuantTiling tiling(context);
+    SwigluMxQuantTiling tiling(context);
     EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.IsCapable(), false);  // Should fail
 }
 
-TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_param_range_axis_valid)
+TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_param_range_axis_valid)
 {
     // Test case: valid axis = -2
-    auto context_holder = TilingContextFaker<SwiGluMxQuantTilingData>()
+    auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
         .NodeIoNum(1, 2)
-        .TilingData<SwiGluMxQuantTilingData>()
+        .TilingData<SwigluMxQuantTilingData>()
         .InputShape(0, {4, 256, 4096}, ge::DT_FLOAT16)
         .OutputShape(0, {4, 256, 2048}, ge::DT_FLOAT8_E4M3FN)
         .OutputShape(1, {4, 256, 65, 2}, ge::DT_FLOAT8_E8M0)
@@ -265,19 +265,19 @@ TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_param_range_axis_valid)
 
     auto context = context_holder.GetContext();
 
-    SwiGluMxQuantTiling tiling(context);
+    SwigluMxQuantTiling tiling(context);
     EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
     // 注意：虽然 axis=-2 在范围内，但当前实现仅支持 axis=-1
     // 这里测试参数范围验证，不是测试实现支持
 }
 
-TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_param_range_axis_invalid)
+TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_param_range_axis_invalid)
 {
     // Test case: invalid axis = 0 (not in [-1, -2])
-    auto context_holder = TilingContextFaker<SwiGluMxQuantTilingData>()
+    auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
         .NodeIoNum(1, 2)
-        .TilingData<SwiGluMxQuantTilingData>()
+        .TilingData<SwigluMxQuantTilingData>()
         .InputShape(0, {4, 256, 4096}, ge::DT_FLOAT16)
         .OutputShape(0, {4, 256, 2048}, ge::DT_FLOAT8_E4M3FN)
         .OutputShape(1, {4, 256, 65, 2}, ge::DT_FLOAT8_E8M0)
@@ -291,21 +291,21 @@ TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_param_range_axis_invalid)
 
     auto context = context_holder.GetContext();
 
-    SwiGluMxQuantTiling tiling(context);
+    SwigluMxQuantTiling tiling(context);
     EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.IsCapable(), false);  // Should fail
 }
 
-TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_param_range_dst_type_valid)
+TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_param_range_dst_type_valid)
 {
     // Test case: valid dst_type values (0-3)
     std::vector<int64_t> valid_dst_types = {0, 1, 2, 3};  // FP4_E2M1, FP4_E1M2, FP8_E4M3FN, FP8_E5M2
 
     for (auto dst_type : valid_dst_types) {
-        auto context_holder = TilingContextFaker<SwiGluMxQuantTilingData>()
+        auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
             .NodeIoNum(1, 2)
-            .TilingData<SwiGluMxQuantTilingData>()
+            .TilingData<SwigluMxQuantTilingData>()
             .InputShape(0, {4, 256, 4096}, ge::DT_FLOAT16)
             .OutputShape(0, {4, 256, 2048}, ge::DT_FLOAT8_E4M3FN)
             .OutputShape(1, {4, 256, 65, 2}, ge::DT_FLOAT8_E8M0)
@@ -319,19 +319,19 @@ TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_param_range_dst_type_valid)
 
         auto context = context_holder.GetContext();
 
-        SwiGluMxQuantTiling tiling(context);
+        SwigluMxQuantTiling tiling(context);
         EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
         EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
         EXPECT_EQ(tiling.IsCapable(), true);  // All valid dst_type should pass
     }
 }
 
-TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_param_range_dst_type_invalid)
+TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_param_range_dst_type_invalid)
 {
     // Test case: invalid dst_type = 4 (not in [0-3])
-    auto context_holder = TilingContextFaker<SwiGluMxQuantTilingData>()
+    auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
         .NodeIoNum(1, 2)
-        .TilingData<SwiGluMxQuantTilingData>()
+        .TilingData<SwigluMxQuantTilingData>()
         .InputShape(0, {4, 256, 4096}, ge::DT_FLOAT16)
         .OutputShape(0, {4, 256, 2048}, ge::DT_FLOAT8_E4M3FN)
         .OutputShape(1, {4, 256, 65, 2}, ge::DT_FLOAT8_E8M0)
@@ -345,7 +345,7 @@ TEST_F(SwiGluMxQuantTilingTest, SwiGluMxQuant_tiling_param_range_dst_type_invali
 
     auto context = context_holder.GetContext();
 
-    SwiGluMxQuantTiling tiling(context);
+    SwigluMxQuantTiling tiling(context);
     EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.IsCapable(), false);  // Should fail

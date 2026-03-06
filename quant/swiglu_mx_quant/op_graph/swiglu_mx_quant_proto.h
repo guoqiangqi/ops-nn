@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file swi_glu_mx_quant_proto.h
+ * \file swiglu_mx_quant_proto.h
  * \brief SwiGLU activation function combined with dynamic block-wise MX quantization
  */
 
-#ifndef QUANT_SWI_GLU_MX_QUANT_PROTO_H_
-#define QUANT_SWI_GLU_MX_QUANT_PROTO_H_
+#ifndef QUANT_SWIGLU_MX_QUANT_PROTO_H_
+#define QUANT_SWIGLU_MX_QUANT_PROTO_H_
 
 #include "graph/operator_reg.h"
 
@@ -29,6 +29,8 @@ namespace ge {
 * @li x: An input tensor. Must be one of the following types: float16, bfloat16.
 * The size of the dimension specified by activate_dim must be divisible by 2.
 * Supports 1-7 dimensional tensors.
+* @li group: An optional tensor for reserved parameter. Must be one of the following types: int32, int64.
+* This parameter is reserved for future use and is not currently used in computation.
 
 * @par Attributes:
 * @li activate_dim: An optional int. Dimension along which to split input for SwiGLU.
@@ -67,8 +69,9 @@ namespace ge {
 * @par Third-party framework compatibility
 * It is a custom operator. It has no corresponding operator in Caffe, ONNX, TensorFlow, or PyTorch.
 */
-REG_OP(SwiGluMxQuant)
+REG_OP(SwigluMxQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(group, TensorType({DT_INT32, DT_INT64}))
     .OUTPUT(y, TensorType({DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))
     .OUTPUT(scale, TensorType({DT_FLOAT8_E8M0}))
     .ATTR(activate_dim, Int, -1)
@@ -77,8 +80,8 @@ REG_OP(SwiGluMxQuant)
     .ATTR(dst_type, Int, 0)
     .ATTR(blockSize, Int, 32)
     .ATTR(scale_alg, Int, 0)
-    .OP_END_FACTORY_REG(SwiGluMxQuant)
+    .OP_END_FACTORY_REG(SwigluMxQuant)
 
 } // namespace ge
 
-#endif // QUANT_SWI_GLU_MX_QUANT_PROTO_H_
+#endif // QUANT_SWIGLU_MX_QUANT_PROTO_H_

@@ -18,26 +18,26 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "platform/platform_info.h"
-#include "../../../op_graph/swi_glu_mx_quant_proto.h"
+#include "../../../op_graph/swiglu_mx_quant_proto.h"
 
 namespace {
-class SwiGluMxQuantTest : public testing::Test {
+class SwigluMxQuantTest : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
-        std::cout << "SwiGluMxQuantTest SetUp" << std::endl;
+        std::cout << "SwigluMxQuantTest SetUp" << std::endl;
     }
 
     static void TearDownTestCase()
     {
-        std::cout << "SwiGluMxQuantTest TearDown" << std::endl;
+        std::cout << "SwigluMxQuantTest TearDown" << std::endl;
     }
 };
 
-TEST_F(SwiGluMxQuantTest, SwiGluMxQuant_infershape_case_0_fp16_to_fp8_e4m3)
+TEST_F(SwigluMxQuantTest, SwigluMxQuant_infershape_case_0_fp16_to_fp8_e4m3)
 {
     // Test case: input [batch=8, seq_len=128, hidden_dim*2=8192], output [8, 128, 4096]
-    ge::op::SwiGluMxQuant op;
+    ge::op::SwigluMxQuant op;
     op.UpdateInputDesc("x", create_desc({8, 128, 8192}, ge::DT_FLOAT16));
     op.SetAttr("activate_dim", -1);
     op.SetAttr("axis", -1);
@@ -56,10 +56,10 @@ TEST_F(SwiGluMxQuantTest, SwiGluMxQuant_infershape_case_0_fp16_to_fp8_e4m3)
     EXPECT_EQ(outputScale.GetShape().GetDims(), expectedScaleShape);
 }
 
-TEST_F(SwiGluMxQuantTest, SwiGluMxQuant_infershape_case_1_bf16_to_fp8_e5m2)
+TEST_F(SwigluMxQuantTest, SwigluMxQuant_infershape_case_1_bf16_to_fp8_e5m2)
 {
     // Test case: input [4, 64, 2048], output [4, 64, 1024]
-    ge::op::SwiGluMxQuant op;
+    ge::op::SwigluMxQuant op;
     op.UpdateInputDesc("x", create_desc({4, 64, 2048}, ge::DT_BF16));
     op.SetAttr("activate_dim", -1);
     op.SetAttr("axis", -1);
@@ -78,10 +78,10 @@ TEST_F(SwiGluMxQuantTest, SwiGluMxQuant_infershape_case_1_bf16_to_fp8_e5m2)
     EXPECT_EQ(outputScale.GetShape().GetDims(), expectedScaleShape);
 }
 
-TEST_F(SwiGluMxQuantTest, SwiGluMxQuant_infershape_case_dynamic_shape)
+TEST_F(SwigluMxQuantTest, SwigluMxQuant_infershape_case_dynamic_shape)
 {
     // Test case: dynamic shape [-2]
-    ge::op::SwiGluMxQuant op;
+    ge::op::SwigluMxQuant op;
     op.UpdateInputDesc("x", create_desc({-2}, ge::DT_FLOAT16));
     op.SetAttr("activate_dim", -1);
     op.SetAttr("axis", -1);
@@ -100,10 +100,10 @@ TEST_F(SwiGluMxQuantTest, SwiGluMxQuant_infershape_case_dynamic_shape)
     EXPECT_EQ(outputScale.GetShape().GetDims(), expectedScaleShape);
 }
 
-TEST_F(SwiGluMxQuantTest, SwiGluMxQuant_infershape_case_unknown_dim)
+TEST_F(SwigluMxQuantTest, SwigluMxQuant_infershape_case_unknown_dim)
 {
     // Test case: unknown dimension [-1, -1]
-    ge::op::SwiGluMxQuant op;
+    ge::op::SwigluMxQuant op;
     op.UpdateInputDesc("x", create_desc({-1, -1}, ge::DT_FLOAT16));
     op.SetAttr("activate_dim", -1);
     op.SetAttr("axis", -1);
@@ -122,10 +122,10 @@ TEST_F(SwiGluMxQuantTest, SwiGluMxQuant_infershape_case_unknown_dim)
     EXPECT_EQ(outputScale.GetShape().GetDims(), expectedScaleShape);
 }
 
-TEST_F(SwiGluMxQuantTest, SwiGluMxQuant_infershape_error_invalid_activate_dim)
+TEST_F(SwigluMxQuantTest, SwigluMxQuant_infershape_error_invalid_activate_dim)
 {
     // Test case: activate_dim dimension not divisible by 2
-    ge::op::SwiGluMxQuant op;
+    ge::op::SwigluMxQuant op;
     op.UpdateInputDesc("x", create_desc({4, 64, 1023}, ge::DT_FLOAT16));  // 1023 not divisible by 2
     op.SetAttr("activate_dim", -1);
     op.SetAttr("axis", -1);
@@ -137,10 +137,10 @@ TEST_F(SwiGluMxQuantTest, SwiGluMxQuant_infershape_error_invalid_activate_dim)
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
 }
 
-TEST_F(SwiGluMxQuant_infer_dtype_test)
+TEST_F(SwigluMxQuant_infer_dtype_test)
 {
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("SwiGluMxQuant"), nullptr);
-    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("SwiGluMxQuant")->infer_datatype;
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("SwigluMxQuant"), nullptr);
+    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("SwigluMxQuant")->infer_datatype;
 
     if (data_type_func != nullptr) {
         ge::DataType input_ref = ge::DT_FLOAT16;

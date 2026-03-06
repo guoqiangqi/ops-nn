@@ -8,5 +8,5 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-message(STATUS "=== Debug: start ops.nn.swi_glu_mx_quant.kernel.CMakeLists.txt ")
-add_modules_sources(KERNELNAME ${OPKERNEL_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE swi_glu_mx_quant)
+message(STATUS "=== Debug: start ops.fusedop.swiglu_mx_quant.graph_plugin.CMakeLists.txt ")
+add_graph_plugin_sources()

@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file swi_glu_mx_quant_infershape.cpp
+ * \file swiglu_mx_quant_infershape.cpp
  * \brief Shape inference for SwiGLU + MX quantization operator
  */
 
@@ -21,35 +21,35 @@
 using namespace ge;
 
 namespace {
-constexpr size_t SWI_GLU_MX_QUANT_IN_X = 0;
-constexpr size_t SWI_GLU_MX_QUANT_OUT_Y = 0;
-constexpr size_t SWI_GLU_MX_QUANT_OUT_SCALE = 1;
-constexpr size_t SWI_GLU_MX_QUANT_ATTR_ACTIVATE_DIM = 0;
-constexpr size_t SWI_GLU_MX_QUANT_ATTR_AXIS = 1;
-constexpr size_t SWI_GLU_MX_QUANT_ATTR_DST_TYPE = 3;
-constexpr size_t SWI_GLU_MX_QUANT_ATTR_BLOCK_SIZE = 4;
+constexpr size_t SWIGLU_MX_QUANT_IN_X = 0;
+constexpr size_t SWIGLU_MX_QUANT_OUT_Y = 0;
+constexpr size_t SWIGLU_MX_QUANT_OUT_SCALE = 1;
+constexpr size_t SWIGLU_MX_QUANT_ATTR_ACTIVATE_DIM = 0;
+constexpr size_t SWIGLU_MX_QUANT_ATTR_AXIS = 1;
+constexpr size_t SWIGLU_MX_QUANT_ATTR_DST_TYPE = 3;
+constexpr size_t SWIGLU_MX_QUANT_ATTR_BLOCK_SIZE = 4;
 constexpr size_t SPLIT_NUM = 2;
 }  // namespace
 
 namespace ops {
 
-static ge::graphStatus InferShapeForSwiGluMxQuant(gert::InferShapeContext* context)
+static ge::graphStatus InferShapeForSwigluMxQuant(gert::InferShapeContext* context)
 {
-    auto x_shape = context->GetInputShape(SWI_GLU_MX_QUANT_IN_X);
+    auto x_shape = context->GetInputShape(SWIGLU_MX_QUANT_IN_X);
     OPS_CHECK_NULL_WITH_CONTEXT(context, x_shape);
-    auto y_shape = context->GetOutputShape(SWI_GLU_MX_QUANT_OUT_Y);
+    auto y_shape = context->GetOutputShape(SWIGLU_MX_QUANT_OUT_Y);
     OPS_CHECK_NULL_WITH_CONTEXT(context, y_shape);
-    auto scale_shape = context->GetOutputShape(SWI_GLU_MX_QUANT_OUT_SCALE);
+    auto scale_shape = context->GetOutputShape(SWIGLU_MX_QUANT_OUT_SCALE);
     OPS_CHECK_NULL_WITH_CONTEXT(context, scale_shape);
 
     auto attrs = context->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
 
-    auto activate_dim_ptr = attrs->GetAttrPointer<int64_t>(SWI_GLU_MX_QUANT_ATTR_ACTIVATE_DIM);
+    auto activate_dim_ptr = attrs->GetAttrPointer<int64_t>(SWIGLU_MX_QUANT_ATTR_ACTIVATE_DIM);
     OPS_CHECK_NULL_WITH_CONTEXT(context, activate_dim_ptr);
-    auto axis_ptr = attrs->GetAttrPointer<int64_t>(SWI_GLU_MX_QUANT_ATTR_AXIS);
+    auto axis_ptr = attrs->GetAttrPointer<int64_t>(SWIGLU_MX_QUANT_ATTR_AXIS);
     OPS_CHECK_NULL_WITH_CONTEXT(context, axis_ptr);
-    auto block_size_ptr = attrs->GetAttrPointer<int64_t>(SWI_GLU_MX_QUANT_ATTR_BLOCK_SIZE);
+    auto block_size_ptr = attrs->GetAttrPointer<int64_t>(SWIGLU_MX_QUANT_ATTR_BLOCK_SIZE);
     OPS_CHECK_NULL_WITH_CONTEXT(context, block_size_ptr);
 
     auto activate_dim = *activate_dim_ptr;
@@ -60,7 +60,7 @@ static ge::graphStatus InferShapeForSwiGluMxQuant(gert::InferShapeContext* conte
     int64_t dim_num = static_cast<int64_t>(x_shape->GetDimNum());
 
     if (Ops::Base::IsUnknownRank(*x_shape)) {
-        OP_LOGD("SwiGluMxQuant", "Input has unknown rank, no need check.");
+        OP_LOGD("SwigluMxQuant", "Input has unknown rank, no need check.");
         *y_shape = *x_shape;
         *scale_shape = *x_shape;
         return ge::GRAPH_SUCCESS;
@@ -74,7 +74,7 @@ static ge::graphStatus InferShapeForSwiGluMxQuant(gert::InferShapeContext* conte
 
     // Validate activate_dim
     if (activate_dim_norm < 0 || activate_dim_norm >= dim_num) {
-        OP_LOGE("SwiGluMxQuant", "The value of attr [activate_dim] must be in the range [-%ld, %ld], but got [%ld].",
+        OP_LOGE("SwigluMxQuant", "The value of attr [activate_dim] must be in the range [-%ld, %ld], but got [%ld].",
                 dim_num, dim_num - 1, activate_dim);
         return ge::GRAPH_FAILED;
     }
@@ -82,7 +82,7 @@ static ge::graphStatus InferShapeForSwiGluMxQuant(gert::InferShapeContext* conte
     // Validate activate_dim dimension is divisible by 2
     if (x_shape->GetDim(activate_dim_norm) != -1 &&
         x_shape->GetDim(activate_dim_norm) % SPLIT_NUM != 0) {
-        OP_LOGE("SwiGluMxQuant", "The dimension [%ld] at activate_dim must be divisible by 2, but got [%ld].",
+        OP_LOGE("SwigluMxQuant", "The dimension [%ld] at activate_dim must be divisible by 2, but got [%ld].",
                 activate_dim_norm, x_shape->GetDim(activate_dim_norm));
         return ge::GRAPH_FAILED;
     }
@@ -103,7 +103,7 @@ static ge::graphStatus InferShapeForSwiGluMxQuant(gert::InferShapeContext* conte
 
     // Validate axis
     if (axis_norm < 0 || axis_norm >= y_dim_num) {
-        OP_LOGE("SwiGluMxQuant", "The value of attr [axis] must be in the range [-%ld, %ld], but got [%ld].",
+        OP_LOGE("SwigluMxQuant", "The value of attr [axis] must be in the range [-%ld, %ld], but got [%ld].",
                 y_dim_num, y_dim_num - 1, axis);
         return ge::GRAPH_FAILED;
     }
@@ -120,20 +120,22 @@ static ge::graphStatus InferShapeForSwiGluMxQuant(gert::InferShapeContext* conte
 
     // Add new dimension at the end for packed storage (real/imaginary parts)
     // scale.shape = scale.shape + [2]
-    scale_shape->AddDim(2);
+    int64_t old_dim_num = scale_shape->GetDimNum();
+    scale_shape->SetDimNum(old_dim_num + 1);
+    scale_shape->SetDim(old_dim_num, 2);
 
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataTypeForSwiGluMxQuant(gert::InferDataTypeContext* context)
+static ge::graphStatus InferDataTypeForSwigluMxQuant(gert::InferDataTypeContext* context)
 {
     // y and scale data types are determined by dst_type attribute and fixed to FLOAT8_E8M0
     // No need to infer from input
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(SwiGluMxQuant)
-    .InferShape(InferShapeForSwiGluMxQuant)
-    .InferDataType(InferDataTypeForSwiGluMxQuant);
+IMPL_OP_INFERSHAPE(SwigluMxQuant)
+    .InferShape(InferShapeForSwigluMxQuant)
+    .InferDataType(InferDataTypeForSwigluMxQuant);
 
 }  // namespace ops
