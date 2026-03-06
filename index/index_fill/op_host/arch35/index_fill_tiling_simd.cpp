@@ -126,8 +126,8 @@ uint64_t IndexFillSimdTiling::GetTilingKey() const
 {
     uint64_t templateMode = static_cast<uint64_t>(TPL_MODE_TEMPLATE_SIMD);
     uint64_t dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B32);
-    uint64_t totalDataSize = inputData.numel;
-    if (totalDataSize > INT32_MAX) {
+    uint64_t indicesNum = inputData.indicesNum;
+    if (indicesNum > INT32_MAX) {
         dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B64);
     }
     const uint64_t tilingKey = GET_TPL_TILING_KEY(templateMode, dTypeMode);
@@ -140,6 +140,7 @@ void IndexFillSimdTiling::SetTilingData()
     tilingData->p = static_cast<int64_t>(inputData.P);
     tilingData->n = static_cast<int64_t>(inputData.N);
     tilingData->q = static_cast<int64_t>(inputData.Q);
+    tilingData->indicesNum = static_cast<int64_t>(inputData.indicesNum);
     tilingData->splitQ = static_cast<bool>(splitQ_);
     tilingData->usedCoreNum = static_cast<int64_t>(usedCoreNum_);
     tilingData->perCorePreBlockNum = static_cast<int64_t>(perCorePreBlockNum_);
