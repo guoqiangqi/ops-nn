@@ -108,7 +108,9 @@ static inline bool CheckMatmul(const aclTensor* self, const aclTensor* mat1, con
     OP_CHECK_WRONG_DIMENSION(mat2, 2, return false);
 
     if ((mat1->GetViewShape())[1] != (mat2->GetViewShape())[0]) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis of the two inputs are different.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The k-axis of the two inputs are different, the k-axis of mat1 is %d, the k-axis of mat2 is %d.",
+                (mat1->GetViewShape())[1], (mat2->GetViewShape())[0]);
         return false;
     }
 
@@ -399,17 +401,27 @@ static inline bool CheckMatmulWeightNz(const aclTensor* mat1, const aclTensor* m
         return false;
     }
 
-    if (mat1->GetViewShape().GetDimNum() != 2 || mat2->GetViewShape().GetDimNum() != 2) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dim of mat1 and mat2 should be 2.");
+    op::Shape mat1Shape = mat1->GetViewShape();
+    op::Shape mat2Shape = mat2->GetViewShape();
+    if (mat1Shape.GetDimNum() != 2 || mat2Shape.GetDimNum() != 2) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "The dim of mat1 and mat2 should be 2, but actually mat1 is %d, mat2 is %d.",
+            mat1Shape.GetDimNum(), mat2Shape.GetDimNum());
         return false;
     }
-    if ((mat1->GetViewShape())[1] != (mat2->GetViewShape())[0]) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis of the two inputs are different.");
+    if (mat1Shape[1] != mat2Shape[0]) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "The k-axis of the two inputs are different, the k-axis of mat1 is %d, the k-axis of mat2 is %d."
+            mat1Shape[1], mat2Shape[0]);
         return false;
     }
-
-    if ((mat2->GetViewShape())[0] == 1 || (mat2->GetViewShape())[1] == 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis or n-axis can not be 1.");
+    if (mat2Shape[0] == 1 || mat2Shape[1] == 1) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "The k-axis or n-axis can not be 1, k-axis is %d, n-axis is %d".
+            mat2Shape[0], mat2Shape[1]);
         return false;
     }
 
