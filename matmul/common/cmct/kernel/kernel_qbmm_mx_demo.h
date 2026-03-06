@@ -38,6 +38,54 @@ using namespace Cmct::Gemm;
 using namespace AscendC;
 using namespace AscendC::Te;
 
+template<typename T>
+struct MyMakeNDLayout {
+__aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
+{
+    return AscendC::Te::MakeNDLayout<T>(row, column);
+}
+};
+
+template<typename T>
+struct MyMakeDNLayout {
+__aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
+{
+    return AscendC::Te::MakeDNLayout<T>(row, column);
+}
+};
+
+template<typename T>
+struct MyMakeScaleANDLayout {
+__aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
+{
+    return AscendC::Te::MakeScaleANDLayout<T>(row, column);
+}
+};
+
+template<typename T>
+struct MyMakeScaleADNLayout {
+__aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
+{
+    return AscendC::Te::MakeScaleADNLayout<T>(row, column);
+}
+};
+
+template<typename T>
+struct MyMakeScaleBNDLayout {
+__aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
+{
+    return AscendC::Te::MakeScaleBNDLayout<T>(row, column);
+}
+};
+
+template<typename T>
+struct MyMakeScaleBDNLayout {
+__aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
+{
+    return AscendC::Te::MakeScaleBDNLayout<T>(row, column);
+}
+};
+
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS
 class QuantMmBatchMX {
 public:
@@ -68,6 +116,11 @@ public:
     // x1,x2,x1Scale,x2Scale,bias,y
     using BlockOffset = AscendC::Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
     using BlockSchedulerParams = typename BlockSchedulerOp::Params;
+
+    using MakeLayoutA = AscendC::Std::conditional_t<transA, MyMakeDNLayout<AType>, MyMakeNDLayout<AType>>;
+    using MakeLayoutB = AscendC::Std::conditional_t<transB, MyMakeDNLayout<BType>, MyMakeNDLayout<BType>>;
+    using MakeLayoutScaleA = AscendC::Std::conditional_t<transA, MyMakeScaleADNLayout<fp8_e8m0_t>, MyMakeScaleANDLayout<fp8_e8m0_t>>;
+    using MakeLayoutScaleB = AscendC::Std::conditional_t<transB, MyMakeScaleBDNLayout<fp8_e8m0_t>, MyMakeScaleBNDLayout<fp8_e8m0_t>>;
 
     struct QBMMTiling {
         uint32_t batchA1;
@@ -110,25 +163,12 @@ private:
     __aicore__ inline void ProcessSingleBatch(
         const Params& params, BlockSchedulerOp& bs, uint64_t batchCnt, bool isTailRound);
 
-    template <typename TensorA, typename TensorB, typename TensorScaleA, typename TensorScaleB>
-    __aicore__ inline void ProcessSingleBatch(
-        const Params& params, BlockSchedulerOp& bs, uint64_t batchCnt, bool isTailRound, const TensorA& gmA,
-        const TensorB& gmB, const TensorScaleA& gmScaleA, const TensorScaleB& gmScaleB);
     __aicore__ inline void ProcessWithBatch(const Params& params, BlockSchedulerOp& bs);
     __aicore__ inline TupleShape ToShapeTuple(const ProblemShape& problemShape)
     {
         return {problemShape.m, problemShape.n, problemShape.k};
     }
     __aicore__ inline void AddBatchOffset(const Params& params);
-
-    __aicore__ inline decltype(auto) MakeTensorA(const Params& params);
-    __aicore__ inline decltype(auto) MakeTransTensorA(const Params& params);
-    __aicore__ inline decltype(auto) MakeTensorScaleA(const Params& params);
-    __aicore__ inline decltype(auto) MakeTransTensorScaleA(const Params& params);
-    __aicore__ inline decltype(auto) MakeTensorB(const Params& params);
-    __aicore__ inline decltype(auto) MakeTransTensorB(const Params& params);
-    __aicore__ inline decltype(auto) MakeTensorScaleB(const Params& params);
-    __aicore__ inline decltype(auto) MakeTransTensorScaleB(const Params& params);
 
 private:
     BlockMmad mmadOp_;
@@ -260,48 +300,23 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::AddBatchOf
     }
 }
 
-#define MAKE_MX_TENSOR(gmA, gmScaleA, gmB, gmScaleB, layoutAName, layoutBName)                                        \
-    auto layoutA = AscendC::Te::Make##layoutAName##Layout<AType>(params.problemShape.m, params.problemShape.k);       \
-    auto layoutScaleA = AscendC::Te::MakeScaleA##layoutAName##Layout<fp8_e8m0_t>(                                     \
-        params.problemShape.m, Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2);                                   \
-    auto layoutB = AscendC::Te::Make##layoutBName##Layout<BType>(params.problemShape.k, params.problemShape.n);       \
-    auto layoutScaleB = AscendC::Te::MakeScaleBNDLayout<fp8_e8m0_t>(                                                  \
-        Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2, params.problemShape.n);                                   \
-    auto gmA = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr((__gm__ AType*)params.mmadParams.aGmAddr), layoutA); \
-    auto gmScaleA = AscendC::Te::MakeTensor(                                                                          \
-        AscendC::Te::MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.pertokenScaleGmAddr)),       \
-        layoutScaleA);                                                                                                \
-    auto gmB = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr((__gm__ BType*)params.mmadParams.bGmAddr), layoutB); \
-    auto gmScaleB = AscendC::Te::MakeTensor(                                                                          \
-        AscendC::Te::MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.scaleGmAddr)), layoutScaleB)
-
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSingleBatch(
     const Params& params, BlockSchedulerOp& bs, uint64_t restBatch, bool isTailRound)
 {
-    // 由于底层代码要对layout做静态判断，转置和不转置场景下的layout和tensor的类型不同，无法在强类型语言下写归一逻辑
-    // TODO: block需要适配，当前只有一个分支可以编译
-    if constexpr(!transA && !transB) {
-        MAKE_MX_TENSOR(gmA, gmScaleA, gmB, gmScaleB, ND, ND);
-        ProcessSingleBatch(params, bs, restBatch, isTailRound, gmA, gmB, gmScaleA, gmScaleB);
-    } else if constexpr(!transA && transB) {
-        MAKE_MX_TENSOR(gmA, gmScaleA, gmB, gmScaleB, ND, DN);
-        ProcessSingleBatch(params, bs, restBatch, isTailRound, gmA, gmB, gmScaleA, gmScaleB);
-    } else if constexpr(transA && !transB) {
-        MAKE_MX_TENSOR(gmA, gmScaleA, gmB, gmScaleB, DN, ND);
-        ProcessSingleBatch(params, bs, restBatch, isTailRound, gmA, gmB, gmScaleA, gmScaleB);
-    } else if constexpr(transA && transB) {
-        MAKE_MX_TENSOR(gmA, gmScaleA, gmB, gmScaleB, DN, DN);
-        ProcessSingleBatch(params, bs, restBatch, isTailRound, gmA, gmB, gmScaleA, gmScaleB);
-    }
-}
-
-QBMM_MX_KERNEL_CLASS_TEM_PARAMS
-template <typename TensorA, typename TensorB, typename TensorScaleA, typename TensorScaleB>
-__aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSingleBatch(
-    const Params& params, BlockSchedulerOp& bs, uint64_t restBatch, bool isTailRound, const TensorA& gmA,
-    const TensorB& gmB, const TensorScaleA& gmScaleA, const TensorScaleB& gmScaleB)
-{
+    auto layoutA = MakeLayoutA::Execute(params.problemShape.m, params.problemShape.k);
+    auto layoutScaleA =
+        MakeLayoutScaleA::Execute(params.problemShape.m, Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2);
+    auto layoutB = MakeLayoutB::Execute(params.problemShape.k, params.problemShape.n);
+    auto layoutScaleB =
+        MakeLayoutScaleB::Execute(Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2, params.problemShape.n);
+    auto gmA = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr((__gm__ AType*)params.mmadParams.aGmAddr), layoutA);
+    auto gmScaleA = AscendC::Te::MakeTensor(
+        AscendC::Te::MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.pertokenScaleGmAddr)),
+        layoutScaleA);
+    auto gmB = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr((__gm__ BType*)params.mmadParams.bGmAddr), layoutB);
+    auto gmScaleB = AscendC::Te::MakeTensor(
+        AscendC::Te::MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.scaleGmAddr)), layoutScaleB);
     auto layoutBias = AscendC::Te::MakeNDLayout<BiasType>(1L, params.problemShape.n);
     auto gmBias = AscendC::Te::MakeTensor(
         AscendC::Te::MakeGMmemPtr(reinterpret_cast<__gm__ BiasType*>(params.mmadParams.biasGmAddr)), layoutBias);
