@@ -36,7 +36,7 @@ namespace ge {
 * @li scale_alg: An optional int. The algorithm for the scale in quantization. Defaults to 0.
 * @li round_mode: An optional string. Defaults to "rint".
 * @li dst_type: An optional int. Declare the output y dtype. Support FLOAT4_E2M1, FLOAT4_E1M2,
-* FLOAT8_E4M3FN or FLOAT8_E5M2. Defaults to FLOAT8_E4M3FN (36).
+* FLOAT8_E4M3FN or FLOAT8_E5M2. Defaults to FLOAT4_E2M1 (40).
 
 * @par Outputs:
 * @li y: Quantized output tensor. Same shape as x1.
@@ -65,7 +65,7 @@ REG_OP(AddRmsNormDynamicMxQuant)
     .ATTR(epsilon, Float, 1e-6)
     .ATTR(scale_alg, Int, 0)
     .ATTR(round_mode, String, "rint")
-    .ATTR(dst_type, Int, 36)
+    .ATTR(dst_type, Int, 40)
     .OP_END_FACTORY_REG(AddRmsNormDynamicMxQuant)
 
 } // namespace ge

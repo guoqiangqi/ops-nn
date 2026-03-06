@@ -21,11 +21,11 @@ static constexpr int GAMMA_IDX = 2;
 static constexpr int BETA_IDX = 3;
 
 static constexpr int Y_IDX = 0;
-static constexpr int MXSCALE_IDX = 1;
-static constexpr int RSTD_IDX = 2;
-static constexpr int X_IDX = 3;
+static constexpr int X_IDX = 1;
+static constexpr int MXSCALE_IDX = 2;
+static constexpr int RSTD_IDX = 3;
 
-static constexpr int ATTR_INDEX_OF_DST_TYPE = 2;
+static constexpr int ATTR_INDEX_OF_DST_TYPE = 3;
 static constexpr int64_t MX_BLOCK_SIZE = 32;
 
 using namespace ge;
@@ -90,17 +90,16 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     }
     mxscaleShape->SetDim(mxscaleDimNum - 1, mxscaleLastDim);
 
-    // rstd shape (optional): batch dims only (reduce gamma dims)
+    // rstd shape (optional): same dims as x1, trailing gamma dims set to 1
     gert::Shape* rstdShape = context->GetOutputShape(RSTD_IDX);
     if (rstdShape != nullptr) {
-        if (x1DimNum > gammaDimNum) {
-            rstdShape->SetDimNum(x1DimNum - gammaDimNum);
-            for (size_t i = 0; i < x1DimNum - gammaDimNum; i++) {
+        rstdShape->SetDimNum(x1DimNum);
+        for (size_t i = 0; i < x1DimNum; i++) {
+            if (i < x1DimNum - gammaDimNum) {
                 rstdShape->SetDim(i, x1Shape->GetDim(i));
+            } else {
+                rstdShape->SetDim(i, 1);
             }
-        } else {
-            rstdShape->SetDimNum(1);
-            rstdShape->SetDim(0, 1);
         }
     }
 
@@ -111,7 +110,7 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
 static graphStatus InferDataType4AddRmsNormDynamicMxQuant(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context, "Begin to do InferDataType4AddRmsNormDynamicMxQuant");
-    ge::DataType yDtype = ge::DT_FLOAT8_E4M3FN;
+    ge::DataType yDtype = ge::DT_FLOAT4_E2M1;
     auto* attrs = context->GetAttrs();
     if (attrs != nullptr) {
         const int64_t* pDstDtype = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_OF_DST_TYPE);
