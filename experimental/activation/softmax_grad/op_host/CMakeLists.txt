@@ -7,3 +7,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 #/
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE softmax_grad ACLNNTYPE aclnn_exclude)
+include_directories(
+    # 把 tiling 相关头文件的实际目录加入搜索路径
+    ${CMAKE_SOURCE_DIR}/common/inc/op_host
+)
+add_compile_definitions(
+    tiling_base=${CMAKE_SOURCE_DIR}/common/inc/op_host
+)
