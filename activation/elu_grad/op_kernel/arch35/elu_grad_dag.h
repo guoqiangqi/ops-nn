@@ -19,12 +19,11 @@
 #include "atvoss/util/vec.h"
 #include "atvoss/util/placeholder.h"
 
-using namespace Ops::Base;
-
 const int COMPARE_MODE_LT = 0;
 const int SELECT_MODE_T_T = 2;
 template <typename T>
 struct EluGradDag {
+    using namespace Ops::Base;
     // 通过Compute构造计算图
     // y = (min(activation, 0) + 1) * grads
     using ConstValue = MAKE_CONST(float, 0.0);
