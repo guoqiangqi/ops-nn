@@ -38,7 +38,6 @@ const int64_t ASCEND_WORKSPACE = 16777216; // 16 * 1024 * 1024
 static constexpr float NEG_ONE = -1.0f;
 static constexpr float ZERO = 0.0;
 
-
 ge::graphStatus SwishTiling::CalcInputDtype()
 {
     OP_LOGD(tilingContext->GetNodeName(), "SwishTiling CalcInputDtype enter.");
@@ -95,9 +94,9 @@ ge::graphStatus SwishTiling::SetAttr()
 
     attrScale = scale;
 
-    if (scale == NEG_ONE) {
+    if (IsFloatEqual(scale, NEG_ONE)) {
         attrWork = static_cast<uint64_t>(TPL_SCALE_NEG_ONE);
-    } else if (scale == ZERO) {
+    } else if (IsFloatEqual(scale, ZERO)) {
         attrWork = static_cast<uint64_t>(TPL_SCALE_ZERO);
     } else {
         attrWork = static_cast<uint64_t>(TPL_SCALE_OTHER);
