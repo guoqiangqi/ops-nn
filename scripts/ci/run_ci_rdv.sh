@@ -29,13 +29,11 @@ do_ttk_test() {
                 echo "testcase_name:${testcase_name}"
                 echo "case_csv:$case_csv"
                 cd $ttk_path
-                echo "bash run.sh $case_csv_path ${testcase_name}_result.csv -c=true -d=false --proc-no-reuse --overflow-mode=1 > ${testcase_name}_run.log"
+                echo "cd $ttk_path; bash run.sh $case_csv_path ${testcase_name}_result.csv -c=true -d=false --proc-no-reuse --overflow-mode=1 > ${testcase_name}_run.log"
                 bash run.sh $case_csv_path ${testcase_name}_result.csv -c=true -d=false --proc-no-reuse --overflow-mode=1 > ${testcase_name}_run.log
                 mkdir -p $log_path/${op_type}/${testcase_name}
-                echo "$log_path/${op_type}/${testcase_name}"
                 cp $ttk_path/*.csv $log_path/${op_type}/${testcase_name}
                 cp $ttk_path/*.log $log_path/${op_type}/${testcase_name}
-                ll $log_path/${op_type}/${testcase_name}
                 rm -f $ttk_path/*.csv
                 rm -f $ttk_path/*.log
             fi
@@ -68,7 +66,7 @@ check_res() {
     soc_version=$1
     op_type=$2
     cd $ttk_path/
-    python3 $framework_path/scripts/ci/check_ttk_res.py $soc_version $op_type $framework_path/CI_rdv/log/
+    python3 $framework_path/scripts/ci/check_ttk_res.py $soc_version $op_type $framework_path/scripts/ci/log/
 }
 
 framework_path=$(cd "$(dirname "$0")";cd ../../; pwd)
