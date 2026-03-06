@@ -17,6 +17,8 @@
 #define EXECUTE_TRANSPOSE_AND_SCATTER_H
 #include <type_traits>
 #include "scatter_elements.h"
+#include "transpose_tile_forward.h"
+#include "transpose_tile_backward.h"
 
 
 namespace ScatterElementsV2NS {

@@ -24,13 +24,18 @@
 #ifndef TRANSPOSE_TILE_FORWARD_H
 #define TRANSPOSE_TILE_FORWARD_H
 #include "common.h"
-#include "transpose_tile_base.h"
 
 namespace ScatterElementsV2NS {
 using namespace AscendC;
 using namespace std;
 
-template <typename T, typename U>
+/**
+ * @brief 完成var/indices/updates向workspace的转置，有需要的话可以在转置过程中进行cast操作
+ * @tparam T 待转置Tensor的数据类型（GM上）
+ * @tparam U UB上执行transpose的Tensor的数据类型
+ * @tparam Q 转置后的Tensor的数据类型（GM上）
+**/
+template <typename T, typename U, typename Q>
 class TransposeTileForward {
 public:
     __aicore__ inline TransposeTileForward() {}
@@ -41,7 +46,7 @@ public:
      * @param dstGm 切块转置后的起始地址
      * @param allUbLocal 所有ub本地内存
      */
-    __aicore__ inline void Init(GlobalTensor<T>& srcGm, GlobalTensor<U>& dstGm, LocalTensor<uint8_t>& allUbLocal) {
+    __aicore__ inline void Init(GlobalTensor<T>& srcGm, GlobalTensor<Q>& dstGm, LocalTensor<uint8_t>& allUbLocal) {
         this->srcGm = srcGm;
         this->dstGm = dstGm;
         this->allUbLocal = allUbLocal;
@@ -72,18 +77,33 @@ public:
         }
     }
 
-    TRANSPOSE_TILE_SET_CORE_NUMS()
-    TRANSPOSE_TILE_SET_CORE_ID()
+    __aicore__ inline void SetCoreNums(uint32_t coreNums) {
+        this->coreNums = coreNums;
+    }
+
+    __aicore__ inline void SetCoreId(uint32_t* coreId) {
+        this->coreId = coreId;
+    }
 
 private:
-    TRANSPOSE_TILE_GET_NEXT_CORE()
+    __aicore__ inline void GetNextCore(uint32_t* coreId) {
+        *coreId += 1;
+        if (*coreId == this->coreNums) {
+            *coreId = 0;
+        }
+    }
 
     __aicore__ inline void CoreSplitByColumns() {
         uint64_t usedCores = this->coreNums;
         // 按列分核
-        uint32_t baseCols;
-        uint32_t extraCols;
-        CALC_ALIGNED_BASE_EXTRA(this->tileCols, usedCores, baseCols, extraCols)
+        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
+        uint32_t baseCols = this->tileCols / usedCores;
+        uint32_t extraCols = this->tileCols % usedCores;
+        if (baseCols > 0) {
+            baseCols = ((baseCols + aliged - 1) / aliged) * aliged;
+            usedCores = this->tileCols / baseCols;
+            extraCols = this->tileCols - usedCores * baseCols;
+        }
 
         for (uint32_t j = 0; j <= usedCores; j++) {
             if (j == usedCores && extraCols == 0) {
@@ -102,11 +122,15 @@ private:
 
     __aicore__ inline void CoreSplitByRows() {
         uint64_t usedCores = this->coreNums;
-        
         // 按行分核，以复用this->ProcessTask为主要设计思路
-        uint32_t baseRows;
-        uint32_t extraRows;
-        CALC_ALIGNED_BASE_EXTRA(this->rows, usedCores, baseRows, extraRows)
+        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
+        uint32_t baseRows = this->rows / usedCores;
+        uint32_t extraRows = this->rows % usedCores;
+        if (baseRows > 0) {
+            baseRows = ((baseRows + aliged - 1) / aliged) * aliged;
+            usedCores = this->rows / baseRows;
+            extraRows = this->rows - usedCores * baseRows;
+        }
         
         for (uint32_t j = 0; j <= usedCores; j++) {
             if (j == usedCores && extraRows == 0) {
@@ -169,7 +193,17 @@ private:
      * @param rowLength 输入Tensor一行的元素数，单位为元素，等于this->cols
      */
     __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
-        INIT_DATA_COPY_PARAMS(copyParams, rowSize, colSize, rowLength)
+        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
+        uint32_t colSizeAligned = (colSize + aliged - 1) / aliged * aliged;
+        uint32_t dstStride = (BASE_TILE_SIZE - colSizeAligned) / aliged;
+        DataCopyExtParams copyParams{
+            static_cast<uint16_t>(rowSize),
+            static_cast<uint32_t>(colSize * sizeof(T)),
+            static_cast<uint32_t>(rowLength * sizeof(T) - colSize * sizeof(T)),
+            dstStride,
+            0
+        };
+
         DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
         if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value) {
             DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
@@ -210,22 +244,39 @@ private:
      * @param colSize 要存储的列数
      */
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize) {
-        uint32_t aliged = BYTE_ALIGNMENT / sizeof(U);
+        LocalTensor<Q> srcLocalQ;
+        if constexpr (!std::is_same<U, Q>::value) {
+            auto srcLocalU = this->srcUbLocal.template ReinterpretCast<U>();
+            DataCopy(srcLocalU, this->dstUbLocal, colSize * BASE_TILE_SIZE);
+            PIPE_V_S();
+            srcLocalQ = this->dstUbLocal.template ReinterpretCast<Q>();
+            // srcLocalU -> srcLocalQ: fp32->fp16/bf16、int32->int64、half->int8/uint8/bool
+            if constexpr (!std::is_same<Q, bool>::value) {
+                Cast(srcLocalQ, srcLocalU, RoundMode::CAST_RINT, colSize * BASE_TILE_SIZE);
+            } else {
+                Cast(srcLocalQ.template ReinterpretCast<uint8_t>(), srcLocalU, RoundMode::CAST_RINT, colSize * BASE_TILE_SIZE);
+            }
+            PIPE_V_S();
+        } else {
+            srcLocalQ = this->dstUbLocal;
+        }
+
+        uint32_t aliged = BYTE_ALIGNMENT / sizeof(Q);
         uint32_t rowSizeAligned = (rowSize + aliged - 1) / aliged * aliged;
         uint32_t srcUbStride = (BASE_TILE_SIZE - rowSizeAligned) / aliged;
         DataCopyExtParams dstCopyParams{
             static_cast<uint16_t>(colSize),
-            static_cast<uint32_t>(rowSize * sizeof(U)),
+            static_cast<uint32_t>(rowSize * sizeof(Q)),
             srcUbStride, // 源数据前一块数据的尾，到下一块数据的头的距离，单位为32字节
-            static_cast<uint32_t>(this->rows * sizeof(U) - rowSize * sizeof(U)), // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为字节
+            static_cast<uint32_t>(this->rows * sizeof(Q) - rowSize * sizeof(Q)), // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为字节
             0
         };
-        DataCopyPad(this->dstGm[dstOffset], this->dstUbLocal[0], dstCopyParams);
+        DataCopyPad(this->dstGm[dstOffset], srcLocalQ, dstCopyParams);
     }
 
 private:
     GlobalTensor<T> srcGm;
-    GlobalTensor<U> dstGm;
+    GlobalTensor<Q> dstGm;
     LocalTensor<uint8_t> allUbLocal;
     uint32_t rows = 0; // 原始矩阵的行数
     uint32_t cols = 0; // 原始矩阵的列数
