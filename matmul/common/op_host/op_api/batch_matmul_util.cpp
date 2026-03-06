@@ -1287,27 +1287,36 @@ const aclTensor* ExecGemmV3WithAlphaBetaOp(
 {   
     auto transposeSelf = Ops::NN::IsTransposeLastTwoDims(self);
     auto transposeMat2 = Ops::NN::IsTransposeLastTwoDims(mat2);
+    // reformat, 转成ND
+    auto reformatSelf = self;
+    reformatSelf = l0op::ReFormat(self, op::Format::FORMAT_ND);
     // 左输入非连续转连续
-    auto contiguousSelf = self;
+    auto contiguousSelf = reformatSelf;
     if (transposeSelf) {
-        contiguousSelf = executor->CreateView(self, SwapLastTwoDimValue(self->GetViewShape()), self->GetViewOffset());
+        contiguousSelf = executor->CreateView(reformatSelf, SwapLastTwoDimValue(reformatSelf->GetViewShape()), reformatSelf->GetViewOffset());
     } else {
-        contiguousSelf = l0op::Contiguous(self, executor);
+        contiguousSelf = l0op::Contiguous(reformatSelf, executor);
     }
     CHECK_RET(contiguousSelf != nullptr, nullptr);
+    // reformat, 转成ND
+    auto reformatMat2 = mat2;
+    reformatMat2 = l0op::ReFormat(mat2, op::Format::FORMAT_ND);
     // 右输入非连续转连续
-    auto contiguousMat2 = mat2;
+    auto contiguousMat2 = reformatMat2;
     if (transposeMat2) {
         contiguousMat2 =
-            executor->CreateView(mat2, SwapLastTwoDimValue(mat2->GetViewShape()), mat2->GetViewOffset());
+            executor->CreateView(reformatMat2, SwapLastTwoDimValue(reformatMat2->GetViewShape()), reformatMat2->GetViewOffset());
     } else {
-        contiguousMat2 = l0op::Contiguous(mat2, executor);
+        contiguousMat2 = l0op::Contiguous(reformatMat2, executor);
     }
     CHECK_RET(contiguousMat2 != nullptr, nullptr);
 
-    // bias非连续转连续以及转换dtype
-    auto contiguousBias = bias;
-    contiguousBias = l0op::Contiguous(bias, executor);
+    // bias非连续转连续
+    // reformat, 转成ND
+    auto reformatBias = bias;
+    reformatBias = l0op::ReFormat(bias, op::Format::FORMAT_ND);
+    auto contiguousBias = reformatBias;
+    contiguousBias = l0op::Contiguous(reformatBias, executor);
     CHECK_RET(contiguousBias != nullptr, nullptr);
     
     // 执行GemmV3NdWithAlphaBeta l0接口

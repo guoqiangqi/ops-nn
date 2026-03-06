@@ -676,7 +676,7 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
                 AscendC::PipeBarrier<PIPE_V>();
                 AscendC::Muls<AccumDtype, false>(ubSum_[i * VEC_ITER_NUMEL], // dst
                                                  ubSum_[i * VEC_ITER_NUMEL], // src
-                                                 alpha_,                     // scalar
+                                                 beta_,                     // scalar
                                                  (uint64_t)0,                // mask (disabled)
                                                  (uint8_t)VEC_ITER_REPEAT,   // repeat
                                                  AscendC::UnaryRepeatParams(1, 1, 8, 8));
@@ -702,7 +702,7 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
             for (uint32_t i = 0; i < count; ++i) {
                 AscendC::Axpy<AccumDtype, AccumDtype, false>(ubSum_[i * VEC_ITER_NUMEL],  // dst
                                                              ubProd_[i * VEC_ITER_NUMEL], // src0
-                                                             beta_,                       // src1
+                                                             alpha_,                       // src1
                                                              (uint64_t)0,                 // mask (disabled)
                                                              VEC_ITER_REPEAT,             // repeat
                                                              AscendC::UnaryRepeatParams(1, 1, 8, 8));
