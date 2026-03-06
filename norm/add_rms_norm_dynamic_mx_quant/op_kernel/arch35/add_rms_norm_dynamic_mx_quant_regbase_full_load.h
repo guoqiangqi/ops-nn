@@ -24,6 +24,8 @@ using namespace AscendC;
 template <typename T, typename U, bool CeilExp>
 class KernelFullLoad {
 public:
+    using NormT = typename NormOutTypeMap<T>::type;
+
     __aicore__ inline KernelFullLoad(TPipe* pipe) : pPipe(pipe) {}
 
     __aicore__ inline void Init(
@@ -100,8 +102,8 @@ public:
         pPipe->InitBuffer(outQueueYScale, DOUBLE_BUFFER_NUM, scaleUbStride * rowFactor);
         pPipe->InitBuffer(outQueueXOut, DOUBLE_BUFFER_NUM, numColAlign * sizeof(T) * rowFactor);
         pPipe->InitBuffer(xFp32Buf, numColAlign * sizeof(float) * rowFactor);
-        // normOut always stored as bf16 (VF functions require 16-bit data via DIST_DINTLV_B16)
-        pPipe->InitBuffer(normOutBuf, numColAlign * sizeof(bfloat16_t) * rowFactor);
+        // normOut stored as NormT: half when T=half (enables fp32 VF path), bf16 otherwise
+        pPipe->InitBuffer(normOutBuf, numColAlign * sizeof(NormT) * rowFactor);
         pPipe->InitBuffer(maxExpBuf, CeilDiv(scaleNumAlign * sizeof(uint16_t), static_cast<uint64_t>(BLOCK_SIZE)) * BLOCK_SIZE);
         pPipe->InitBuffer(invScaleBuf, CeilDiv(scaleNumAlign * sizeof(uint16_t), static_cast<uint64_t>(BLOCK_SIZE)) * BLOCK_SIZE);
         pPipe->InitBuffer(rstdBuf, rstdUbSize);
@@ -176,8 +178,8 @@ private:
         // Step 5: CalculateRstd
         CalculateRstd(rstdLocal, curRows);
 
-        // Step 6: RmsNorm -> normOut (always bf16 for VF compatibility)
-        LocalTensor<bfloat16_t> normOutLocal = normOutBuf.Get<bfloat16_t>();
+        // Step 6: RmsNorm -> normOut (NormT: half for fp16 input, bf16 otherwise)
+        LocalTensor<NormT> normOutLocal = normOutBuf.Get<NormT>();
         CalculateNormOut(xFp32Local, gammaLocal, betaLocal, normOutLocal, rstdLocal, curRows);
 
         // Step 7: MX Quantize normOut -> y + mxscale
@@ -340,13 +342,13 @@ private:
 
     __aicore__ inline void CalculateNormOut(
         LocalTensor<float>& xFp32Local, LocalTensor<T>& gammaLocal,
-        LocalTensor<T>& betaLocal, LocalTensor<bfloat16_t>& normOutLocal,
+        LocalTensor<T>& betaLocal, LocalTensor<NormT>& normOutLocal,
         LocalTensor<float>& rstdLocal, uint32_t curRows)
     {
         __local_mem__ float* xFp32Addr = (__local_mem__ float*)xFp32Local.GetPhyAddr();
         __local_mem__ T* gammaAddr = (__local_mem__ T*)gammaLocal.GetPhyAddr();
         __local_mem__ T* betaAddr = hasBeta ? (__local_mem__ T*)betaLocal.GetPhyAddr() : nullptr;
-        __local_mem__ bfloat16_t* normOutAddr = (__local_mem__ bfloat16_t*)normOutLocal.GetPhyAddr();
+        __local_mem__ NormT* normOutAddr = (__local_mem__ NormT*)normOutLocal.GetPhyAddr();
         __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdLocal.GetPhyAddr();
 
         uint32_t colCount = numCol;
@@ -372,22 +374,22 @@ private:
                         LoadTensorForDtypeTIn<T>(betaAddr, betaReg, pregLoop, off);
                         Add(normReg, normReg, betaReg, pregLoop);
                     }
-                    StoreTensorForDtypeTOut<bfloat16_t>(normOutAddr + row * numColAlign, normReg, pregLoop, off);
+                    StoreTensorForDtypeTOut<NormT>(normOutAddr + row * numColAlign, normReg, pregLoop, off);
                 }
             }
         }
     }
 
     __aicore__ inline void MxQuantize(
-        LocalTensor<bfloat16_t>& normOutLocal, LocalTensor<uint8_t>& yLocal,
+        LocalTensor<NormT>& normOutLocal, LocalTensor<uint8_t>& yLocal,
         LocalTensor<uint8_t>& mxscaleLocal, uint32_t curRows)
     {
-        __local_mem__ bfloat16_t* normOutAddr = (__local_mem__ bfloat16_t*)normOutLocal.GetPhyAddr();
+        __local_mem__ NormT* normOutAddr = (__local_mem__ NormT*)normOutLocal.GetPhyAddr();
         __local_mem__ uint8_t* mxscaleAddr = (__local_mem__ uint8_t*)mxscaleLocal.GetPhyAddr();
         __local_mem__ uint16_t* maxExpAddr = (__local_mem__ uint16_t*)maxExpBuf.Get<uint16_t>().GetPhyAddr();
         __local_mem__ uint16_t* invScaleAddr = (__local_mem__ uint16_t*)invScaleBuf.Get<uint16_t>().GetPhyAddr();
 
-        uint32_t vlForT = VL_SIZE / sizeof(bfloat16_t);
+        uint32_t vlForT = VL_SIZE / sizeof(NormT);
         uint32_t numVRegBlocks = VL_SIZE / BLOCK_SIZE;
 
         uint16_t expLowerBound = GetExpLowerBound<U>();
@@ -401,7 +403,7 @@ private:
             uint16_t scaleLoopNum = static_cast<uint16_t>((scaleElemNum + vlForT - 1) / vlForT);
             uint16_t dataLoopNum = maxExpLoopNum;
 
-            __local_mem__ bfloat16_t* curNormOut = normOutAddr + row * numColAlign;
+            __local_mem__ NormT* curNormOut = normOutAddr + row * numColAlign;
             __local_mem__ uint8_t* curYScale = mxscaleAddr + row * scaleUbStride;
 
             if constexpr (CeilExp) {
@@ -412,13 +414,13 @@ private:
                 } else {
                     invMax = FP8_E5M2_INV_MAX;
                 }
-                vfComputeMaxExpCeilAlg<bfloat16_t, U>(curNormOut, maxExpAddr, xElemNum, maxExpLoopNum, vlForT, numVRegBlocks);
-                vfComputeScaleCeilAlg<bfloat16_t, U>(maxExpAddr, (__ubuf__ uint16_t*)curYScale, invScaleAddr,
+                vfComputeMaxExpCeilAlg<NormT, U>(curNormOut, maxExpAddr, xElemNum, maxExpLoopNum, vlForT, numVRegBlocks);
+                vfComputeScaleCeilAlg<NormT, U>(maxExpAddr, (__ubuf__ uint16_t*)curYScale, invScaleAddr,
                     scaleElemNum, validScaleElemNum, scaleLoopNum, vlForT, invMax);
             } else {
                 // quant_alg=0: standard floor-log2
-                vfComputeMaxExp<bfloat16_t, U>(curNormOut, maxExpAddr, xElemNum, maxExpLoopNum, vlForT, numVRegBlocks);
-                vfComputeScale<bfloat16_t, U>(maxExpAddr, (__ubuf__ uint16_t*)curYScale, invScaleAddr,
+                vfComputeMaxExp<NormT, U>(curNormOut, maxExpAddr, xElemNum, maxExpLoopNum, vlForT, numVRegBlocks);
+                vfComputeScale<NormT, U>(maxExpAddr, (__ubuf__ uint16_t*)curYScale, invScaleAddr,
                     scaleElemNum, validScaleElemNum, scaleLoopNum, vlForT, expLowerBound);
             }
 
@@ -428,12 +430,12 @@ private:
             // using numColAlign/2 would cause rows to overlap when numColAlign/2 < 128.
             if constexpr (IsSameType<U, fp4x2_e2m1_t>::value || IsSameType<U, fp4x2_e1m2_t>::value) {
                 __local_mem__ uint8_t* curY = (__local_mem__ uint8_t*)yLocal.GetPhyAddr() + row * yUbStride;
-                vfComputeDataFP4<bfloat16_t, U>(curNormOut, invScaleAddr, curY, xElemNum, dataLoopNum, vlForT, numVRegBlocks, roundMode);
+                vfComputeDataFP4<NormT, U>(curNormOut, invScaleAddr, curY, xElemNum, dataLoopNum, vlForT, numVRegBlocks, roundMode);
             } else {
                 // Use yUbStride (fp8WriteStride) not numColAlign: vfComputeDataFP8 writes
                 // 4*OUT_ELE_NUM_ONE_BLK*dataLoopNum bytes, which may exceed numColAlign.
                 __local_mem__ int8_t* curY = (__local_mem__ int8_t*)yLocal.GetPhyAddr() + row * yUbStride;
-                vfComputeDataFP8<bfloat16_t, U>(curNormOut, invScaleAddr, curY, xElemNum, dataLoopNum, vlForT, numVRegBlocks);
+                vfComputeDataFP8<NormT, U>(curNormOut, invScaleAddr, curY, xElemNum, dataLoopNum, vlForT, numVRegBlocks);
             }
         }
     }
