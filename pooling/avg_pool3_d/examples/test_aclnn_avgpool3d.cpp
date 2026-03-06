@@ -184,7 +184,7 @@ int aclnnAvgPool3dTest(int32_t deviceId, aclrtStream& stream) {
 int main() {
   // 1. （固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
-  int32_t deviceId = 0;
+  int32_t deviceId = 1;
   aclrtStream stream;
   auto ret = aclnnAvgPool3dTest(deviceId, stream);
   CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAvgPool3dTest failed. ERROR: %d\n", ret); return ret);
