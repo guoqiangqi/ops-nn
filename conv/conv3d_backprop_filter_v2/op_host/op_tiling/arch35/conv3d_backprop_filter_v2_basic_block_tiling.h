@@ -203,18 +203,6 @@ protected:
 
     void ShrinkBaseBlock();
 
-    struct TensorInfo {
-        std::vector<int64_t> shape;
-        ge::Format format;
-        ge::DataType dtype;
-    };
-    
-    bool DebugShape(const int64_t index, std::vector<int64_t>& inputShape, bool isInput);
-
-    TensorInfo GetTensorInfo(int64_t index, bool isInput, int64_t dimCount);
-
-    std::vector<int64_t> GetAttrVector(int attrIndex, int expectedSize, const char* attrName);
-
     void ShrinkBlockBaseMN();
 
     bool ShrinkBlockBaseK();
