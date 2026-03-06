@@ -24,7 +24,7 @@ const int64_t MAX_INT32 = 2147483647;
 
 bool AdaptiveAvgPool3dGradTilingSimt::IsCapable()
 {
-    return true;
+    return true; //
 }
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingSimt::DoOpTiling()
