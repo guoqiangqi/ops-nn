@@ -17,7 +17,7 @@
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_ADAPATIVE_AVG_POOL2D_SIMT_TILING_H
 
 #include "../op_kernel/arch35/adaptive_pool2d_tiling_struct.h"
-#include "../op_host/arch35/adaptive_pool2d_tiling.h"
+#include "adaptive_pool2d_tiling.h"
 namespace optiling
 {
 class AdaptiveAvgPool2DTilingSimt : public AdaptivePool2dBaseTiling

@@ -26,6 +26,7 @@
 #include "register/op_def_registry.h"
 #include "platform/platform_info.h"
 #include "register/op_impl_registry.h"
+#include <iostream>
 
 using namespace ge;
 using namespace AdaptivePool2DTiling;
@@ -33,6 +34,7 @@ namespace optiling{
     
 bool AdaptiveAvgPool2DTilingSimt::IsCapable()
 {
+    std::cout <<"wxw enter simt simt"<< std::end;
     return true;
 }
 
@@ -55,7 +57,7 @@ ge::graphStatus AdaptiveAvgPool2DTilingSimt::DoOpTiling()
         return ge::GRAPH_FAILED);
     SetTilingData();
 
-    int64_t outputSize = tilingData_->nDim * tilingData_->cDim * tilingData_->dOutDim * tilingData_->hOutDim * tilingData_->wOutDim;
+    int64_t outputSize = tilingData_->nDim * tilingData_->cDim * tilingData_->hOutDim * tilingData_->wOutDim;
     maxDivUseNum_ = std::max({tilingData_->hInDim * tilingData_->hOutDim, tilingData_->wInDim * tilingData_->wOutDim, outputSize});
     maxDivUseNum_ = std::max({maxDivUseNum_, tilingData_->nDim * tilingData_->cDim * tilingData_->hInDim * tilingData_->wInDim});
     int64_t threads = std::min(outputSize, MAX_THREAD_NUM);
