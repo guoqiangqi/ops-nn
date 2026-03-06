@@ -20,22 +20,24 @@ print_msg() {
 
 do_ttk_test() {
     case_path=$1
-    cd $case_path
-    for case_csv in *.csv; do
-        if [ -f "$case_csv" ]; then
-            testcase_name=${case_csv%.csv}
-            case_csv_path="$case_path/$case_csv"
-            echo "testcase_name:${testcase_name}"
-            echo "case_csv:$case_csv"
-            cd $ttk_path
-            bash run.sh $case_csv_path ${testcase_name}_result.csv -c=true -d=false --proc-no-reuse --overflow-mode=1 > ${testcase_name}_run.log
-            mkdir -p $log_path/${op_type}/${testcase_name}
-            cp $ttk_path/*.csv $log_path/${op_type}/${testcase_name}
-            cp $ttk_path/*.log $log_path/${op_type}/${testcase_name}
-            rm -f $ttk_path/*.csv
-            rm -f $ttk_path/*.log
-        fi
-    done
+    if [ -d "$case_path" ]; then
+        cd $case_path
+        for case_csv in *.csv; do
+            if [ -f "$case_csv" ]; then
+                testcase_name=${case_csv%.csv}
+                case_csv_path="$case_path/$case_csv"
+                echo "testcase_name:${testcase_name}"
+                echo "case_csv:$case_csv"
+                cd $ttk_path
+                bash run.sh $case_csv_path ${testcase_name}_result.csv -c=true -d=false --proc-no-reuse --overflow-mode=1 > ${testcase_name}_run.log
+                mkdir -p $log_path/${op_type}/${testcase_name}
+                cp $ttk_path/*.csv $log_path/${op_type}/${testcase_name}
+                cp $ttk_path/*.log $log_path/${op_type}/${testcase_name}
+                rm -f $ttk_path/*.csv
+                rm -f $ttk_path/*.log
+            fi
+        done
+    fi
 }
 
 
