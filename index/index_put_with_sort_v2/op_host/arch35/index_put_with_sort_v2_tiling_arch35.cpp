@@ -174,6 +174,16 @@ ge::graphStatus IndexPutWithSortV2Tiling::GetShapeAttrsInfo()
     }
     isContinous_ = IsIndexedContinous(indexedSizes_, indexedSizesDimNum);
     accumulate_ = *attrs->GetBool(1);
+    
+    for (size_t i = 0; i < selfDimNum_; i++) { // 注意之前要校验selfDimNum_和 indexedSizesDimNum一致
+        if (indexedSizes_[i] == 0) {
+            nonIdxedDims_[nonIndexedDimNum_] = selfDims_[i];
+            nonIndexedDimNum_++;
+            nonIndexedDimSize_ *= selfDims_[i];
+        } else {
+            indexedDimNum_++;
+        }
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -373,18 +383,8 @@ void IndexPutWithSortV2Tiling::CalcThreadNum() {
 
 ge::graphStatus IndexPutWithSortV2Tiling::DoOpTiling()
 {
+    OP_LOGI(context_->GetNodeName(), "IndexPutWithSortV2Tiling DoOpTiling");
     ge::graphStatus result = ge::GRAPH_SUCCESS;
-
-    for (size_t i = 0; i < selfDimNum_; i++) { // 注意之前要校验selfDimNum_和 indexedSizesDimNum一致
-        if (indexedSizes_[i] == 0) {
-            nonIdxedDims_[nonIndexedDimNum_] = selfDims_[i];
-            nonIndexedDimNum_++;
-            nonIndexedDimSize_ *= selfDims_[i];
-        } else {
-            indexedDimNum_++;
-        }
-    }
-
     int64_t selfStride[selfDimNum_];
     for (size_t k = 0; k < selfDimNum_; k++){
         selfStride[k] = 0L;

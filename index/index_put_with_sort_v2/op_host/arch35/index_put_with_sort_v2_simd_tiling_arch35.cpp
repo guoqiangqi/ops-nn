@@ -38,6 +38,7 @@ constexpr int64_t MIN_UB_FOR_INDICES = 8*1024; // 8K;
 
 bool IndexPutWithSortV2SIMDTiling::IsCapable()
 {
+    OP_LOGI(context_->GetNodeName(), "IndexPutWithSortV2SIMDTiling IsCapable isContinous_: %ld, nonIndexedDimSize_: %ld", static_cast<int64_t>(isContinous_), nonIndexedDimSize_);
     return isContinous_ && (nonIndexedDimSize_ > SPLIT_LIMIT);
 }
 
@@ -116,6 +117,7 @@ int64_t IndexPutWithSortV2SIMDTiling::GetInputDtypeSize(ge::DataType dtype){
 
 ge::graphStatus IndexPutWithSortV2SIMDTiling::DoOpTiling()
 {
+    OP_LOGI(context_->GetNodeName(), "IndexPutWithSortV2SIMDTiling DoOpTiling");
     for (size_t i = 0; i < selfDimNum_; i++) { // 注意之前要校验selfDimNum_和 indexedSizesDimNum一致
         if (indexedSizes_[i] == 0) {
             nonIdxedDims_[nonIndexedDimNum_] = selfDims_[i];
