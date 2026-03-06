@@ -31,7 +31,6 @@ __global__ __aicore__ void adaptive_avg_pool2d(
             "TEMPLATE_MODE == TPL_MODE_2 && DYTPE_MODE == TPL_INT32_UINT32 && MULTI_MODE == TPL_MULTI_MODE_0", 
             AdaptivePool2DTiling::AdaptivePool2DSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(AdaptivePool2DTiling::AdaptivePool2DSimtTilingData, tilingData, tiling);
-        return;
         AdaptivePool2DWithSimt::AdaptiveAvgPool2DSimt<DTYPE_X, uint32_t, FORMAT_MODE> op(&pipeBase, &tilingData);
         AscendC::printf("wxw enter apt kernel 1");
         return;
@@ -46,7 +45,7 @@ __global__ __aicore__ void adaptive_avg_pool2d(
         AscendC::printf("wxw enter apt kernel 2");
         return;
         op.Init(x, y);
-     1   op.Process();
+        op.Process();
     }
     return;
 }
