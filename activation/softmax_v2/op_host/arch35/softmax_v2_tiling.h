@@ -22,10 +22,11 @@
 #include <vector>
 #include <exe_graph/runtime/tiling_context.h>
 
-using namespace Ops::NN::Optiling;
-using namespace std;
 namespace optiling
 {
+using namespace Ops::NN::Optiling;
+using namespace std;
+
 // ar小尾轴
 BEGIN_TILING_DATA_DEF(SoftmaxV2ArSmallRTilingData)
 TILING_DATA_FIELD_DEF(int64_t, totalA0Len);     // A轴大小

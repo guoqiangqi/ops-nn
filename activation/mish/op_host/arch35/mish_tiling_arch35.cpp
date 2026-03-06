@@ -18,10 +18,9 @@
 #include "op_host/tiling_util.h"
 #include <iostream>
 
+namespace optiling {
 using namespace ge;
 
-namespace optiling
-{
 const int64_t ASCEND_WORKSPACE = 0;
 constexpr int64_t MAX_DIM_NUM = 8;
 const gert::Shape g_vec_1_shape = {1};
@@ -103,13 +102,13 @@ ge::graphStatus MishTiling::RunTiling()
     ge::graphStatus baseTilingResult = ge::GRAPH_FAILED;
     if (this->outputDtype == ge::DT_FLOAT16) {
         dType = TPL_FP16;
-        baseTilingResult = elewiseBaseTiling.DoTiling<MishDAG<half>::OpDag>(*tiling);
+        baseTilingResult = elewiseBaseTiling.DoTiling<MishOp::MishDAG<half>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_BF16) {
         dType = TPL_BF16;
-        baseTilingResult = elewiseBaseTiling.DoTiling<MishDAG<bfloat16_t>::OpDag>(*tiling);
+        baseTilingResult = elewiseBaseTiling.DoTiling<MishOp::MishDAG<bfloat16_t>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_FLOAT) {
         dType = TPL_FP32;
-        baseTilingResult = elewiseBaseTiling.DoTiling<MishDAG<float>::OpDag>(*tiling);
+        baseTilingResult = elewiseBaseTiling.DoTiling<MishOp::MishDAG<float>::OpDag>(*tiling);
     } else {
         OP_LOGE(tilingContext->GetNodeName(), "output dtype not support");
         return ge::GRAPH_FAILED;
