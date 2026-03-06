@@ -26,7 +26,7 @@ using namespace AscendC;
 
 constexpr int32_t DOUBLE_BUFFER = 2;
 
-template<typename T, typename INDEX_TYPE, typename COM_T, typename COM_T>
+template<typename T, typename INDEX_TYPE, typename COM_T>
 class IndexFillSimdImpl {
 public:
     __aicore__ inline IndexFillSimdImpl(const IndexFillSimdTilingData& tilingData, TPipe& pipe) :
