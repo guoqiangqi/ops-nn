@@ -23,7 +23,7 @@ namespace ge {
 * @brief Applies a 3D adaptive average pooling backward over
 * an input signal composed of several input planes.
 
-* @par Inputs:
+* @par Inputs
 * Two input, including:
 * @li y_grad: A Tensor. Must be one of the following data types:
 *     float16, bfloat16, float32. \n
@@ -31,12 +31,12 @@ namespace ge {
 * @li x: A Tensor. Must be one of the following data types:
 *     float16, bfloat16, float32. \n
 
-* @par Outputs:
-*     x_grad: A Tensor. Has the same data type as "x" \n
+* @par Outputs
+*     x_grad: A Tensor. Has the same data type as "x". \n
 
-* @par Attributes:
+* @par Attributes
 *     data_format: An optional string, Specify the data format of the input and
-* output data. With the default format "NDHWC" . \n
+* output data. With the default format "NDHWC". \n
 * For Ascend 950PR/Ascend 950DT, both "NDHWC" and "NCDHW" are supported. All other platforms support only "NDHWC".
 
 * @par Third-party framework compatibility
