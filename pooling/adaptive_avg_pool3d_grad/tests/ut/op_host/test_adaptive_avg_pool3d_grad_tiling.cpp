@@ -188,7 +188,7 @@ static AdaptiveAvgPool3dGradTilingTestParam cases[] = {
      {3, 27, 4, 7, 7},
      {3, 27, 4, 7, 7},
      ge::DT_BF16,
-     64,
+     16,
      257,
      "3 0 27 0 4 0 7 0 7 0 26 0 27 0 16 0 "},
 };
