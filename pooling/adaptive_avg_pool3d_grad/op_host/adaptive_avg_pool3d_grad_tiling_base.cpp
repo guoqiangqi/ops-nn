@@ -270,4 +270,6 @@ void AdaptiveAvgPool3dGradTiling::PrintTilingData()
     OP_LOGD(context, "End printing");
 }
 
+REGISTER_TILING_TEMPLATE("AdaptiveAvgPool3dGrad", AdaptiveAvgPool3dGradTiling, 10);
+
 } // namespace optiling
