@@ -37,62 +37,62 @@ extern "C" __global__ __aicore__ void embedding(GM_ADDR x, GM_ADDR indices, GM_A
   TPipe pipe;
   if (TILING_KEY_IS(EMBEDDING_NO_CONTIGUOUS_B8_INDEX_SIZE_INT32)) {
     GET_TILING_DATA_WITH_STRUCT(EmbeddingNoContiguousTilingData, tilingData, tiling);
-    EmbeddingKernelNoContiguous<int8_t, int32_t, uint32_t> embeddingOp(&tilingData, &pipe);
+    EmbeddingKernelNoContiguous<int8_t, DTYPE_INDICES, uint32_t> embeddingOp(&tilingData, &pipe);
     embeddingOp.Init(x, indices, y);
     embeddingOp.Process();
   } else if (TILING_KEY_IS(EMBEDDING_NO_CONTIGUOUS_B16_INDEX_SIZE_INT32)) {
     GET_TILING_DATA_WITH_STRUCT(EmbeddingNoContiguousTilingData, tilingData, tiling);
-    EmbeddingKernelNoContiguous<int16_t, int32_t, uint32_t> embeddingOp(&tilingData, &pipe);
+    EmbeddingKernelNoContiguous<int16_t, DTYPE_INDICES, uint32_t> embeddingOp(&tilingData, &pipe);
     embeddingOp.Init(x, indices, y);
     embeddingOp.Process();
   } else if (TILING_KEY_IS(EMBEDDING_NO_CONTIGUOUS_B32_INDEX_SIZE_INT32)) {
     GET_TILING_DATA_WITH_STRUCT(EmbeddingNoContiguousTilingData, tilingData, tiling);
-    EmbeddingKernelNoContiguous<int32_t, int32_t, uint32_t> embeddingOp(&tilingData, &pipe);
+    EmbeddingKernelNoContiguous<int32_t, DTYPE_INDICES, uint32_t> embeddingOp(&tilingData, &pipe);
     embeddingOp.Init(x, indices, y);
     embeddingOp.Process();
   } else if (TILING_KEY_IS(EMBEDDING_NO_CONTIGUOUS_B64_INDEX_SIZE_INT32)) {
     GET_TILING_DATA_WITH_STRUCT(EmbeddingNoContiguousTilingData, tilingData, tiling);
-    EmbeddingKernelNoContiguous<int64_t, int32_t, uint32_t> embeddingOp(&tilingData, &pipe);
+    EmbeddingKernelNoContiguous<int64_t, DTYPE_INDICES, uint32_t> embeddingOp(&tilingData, &pipe);
     embeddingOp.Init(x, indices, y);
     embeddingOp.Process();
   } else if (TILING_KEY_IS(EMBEDDING_NO_CONTIGUOUS_B8_INDEX_SIZE_INT64)) {
     GET_TILING_DATA_WITH_STRUCT(EmbeddingNoContiguousTilingData, tilingData, tiling);
-    EmbeddingKernelNoContiguous<int8_t, int32_t, uint64_t> embeddingOp(&tilingData, &pipe);
+    EmbeddingKernelNoContiguous<int8_t, DTYPE_INDICES, uint64_t> embeddingOp(&tilingData, &pipe);
     embeddingOp.Init(x, indices, y);
     embeddingOp.Process();
   } else if (TILING_KEY_IS(EMBEDDING_NO_CONTIGUOUS_B16_INDEX_SIZE_INT64)) {
     GET_TILING_DATA_WITH_STRUCT(EmbeddingNoContiguousTilingData, tilingData, tiling);
-    EmbeddingKernelNoContiguous<int16_t, int32_t, uint64_t> embeddingOp(&tilingData, &pipe);
+    EmbeddingKernelNoContiguous<int16_t, DTYPE_INDICES, uint64_t> embeddingOp(&tilingData, &pipe);
     embeddingOp.Init(x, indices, y);
     embeddingOp.Process();
   } else if (TILING_KEY_IS(EMBEDDING_NO_CONTIGUOUS_B32_INDEX_SIZE_INT64)) {
     GET_TILING_DATA_WITH_STRUCT(EmbeddingNoContiguousTilingData, tilingData, tiling);
-    EmbeddingKernelNoContiguous<int32_t, int32_t, uint64_t> embeddingOp(&tilingData, &pipe);
+    EmbeddingKernelNoContiguous<int32_t, DTYPE_INDICES, uint64_t> embeddingOp(&tilingData, &pipe);
     embeddingOp.Init(x, indices, y);
     embeddingOp.Process();
   } else if (TILING_KEY_IS(EMBEDDING_NO_CONTIGUOUS_B64_INDEX_SIZE_INT64)) {
     GET_TILING_DATA_WITH_STRUCT(EmbeddingNoContiguousTilingData, tilingData, tiling);
-    EmbeddingKernelNoContiguous<int64_t, int32_t, uint64_t> embeddingOp(&tilingData, &pipe);
+    EmbeddingKernelNoContiguous<int64_t, DTYPE_INDICES, uint64_t> embeddingOp(&tilingData, &pipe);
     embeddingOp.Init(x, indices, y);
     embeddingOp.Process();
   } else if (TILING_KEY_IS(SIMT_TWO_DIM_B8_INDEX_SIZE_32_TILING_KEY)) {
     GET_TILING_DATA_PTR_WITH_STRUCT(EmbeddingTilingDataSimtTwoDim, tilingData, tiling);
-    EmbeddingSimtTwoDim<int8_t, int32_t, uint32_t> embeddingOp;
+    EmbeddingSimtTwoDim<int8_t, DTYPE_INDICES, uint32_t> embeddingOp;
     embeddingOp.Init(x, indices, y, tilingData);
     embeddingOp.Process();
   } else if (TILING_KEY_IS(SIMT_TWO_DIM_B16_INDEX_SIZE_32_TILING_KEY)) {
     GET_TILING_DATA_PTR_WITH_STRUCT(EmbeddingTilingDataSimtTwoDim, tilingData, tiling);
-    EmbeddingSimtTwoDim<int16_t, int32_t, uint32_t> embeddingOp;
+    EmbeddingSimtTwoDim<int16_t, DTYPE_INDICES, uint32_t> embeddingOp;
     embeddingOp.Init(x, indices, y, tilingData);
     embeddingOp.Process();
   } else if (TILING_KEY_IS(SIMT_TWO_DIM_B32_INDEX_SIZE_32_TILING_KEY)) {
     GET_TILING_DATA_PTR_WITH_STRUCT(EmbeddingTilingDataSimtTwoDim, tilingData, tiling);
-    EmbeddingSimtTwoDim<int32_t, int32_t, uint32_t> embeddingOp;
+    EmbeddingSimtTwoDim<int32_t, DTYPE_INDICES, uint32_t> embeddingOp;
     embeddingOp.Init(x, indices, y, tilingData);
     embeddingOp.Process();
   } else if (TILING_KEY_IS(SIMT_TWO_DIM_B64_INDEX_SIZE_32_TILING_KEY)) {
     GET_TILING_DATA_PTR_WITH_STRUCT(EmbeddingTilingDataSimtTwoDim, tilingData, tiling);
-    EmbeddingSimtTwoDim<int64_t, int32_t, uint32_t> embeddingOp;
+    EmbeddingSimtTwoDim<int64_t, DTYPE_INDICES, uint32_t> embeddingOp;
     embeddingOp.Init(x, indices, y, tilingData);
     embeddingOp.Process();
   }
