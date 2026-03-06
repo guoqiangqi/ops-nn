@@ -36,7 +36,7 @@ static constexpr uint64_t NUM_BUFFER = 2;
 
 namespace optiling {
 namespace gemm_v3 {
-static ge::graphStatus GetInputDims(const gert::Shape& shapeA, const gert::Shape& shapeB, pp_matmul::MatMulInfo& params)
+ge::graphStatus GemmV3BaseTiling::GetInputDims(const gert::Shape& shapeA, const gert::Shape& shapeB, pp_matmul::MatMulInfo& params)
 {
     size_t numDimA = shapeA.GetDimNum();
     size_t numDimB = shapeB.GetDimNum();
@@ -60,7 +60,7 @@ static ge::graphStatus GetInputDims(const gert::Shape& shapeA, const gert::Shape
     } else {
         numBatchA_ = shapeA.GetDim(0);
         numBatchB_ = shapeB.GetDim(0);
-        params.batchSize = std : max(numBatchA_, numBatchB_);
+        params.batchSize = std::max(numBatchA_, numBatchB_);
     }
 
     int64_t ka = shapeA.GetDim(params.transA ? numDimA - SECOND_LAST_DIM_OFFSET : numDimA - LAST_DIM_OFFSET);
