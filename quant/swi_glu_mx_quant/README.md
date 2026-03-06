@@ -22,7 +22,7 @@
 **计算流程**:
 
 ```
-输入 x ──→ SwiGLU 激活 ──→ 动态块量化 ──→ 输出 y + mxscale
+输入 x ──→ SwiGLU 激活 ──→ 动态块量化 ──→ 输出 y + scale
 ```
 
 **阶段 1：SwiGLU 激活函数**
@@ -40,8 +40,8 @@ act = swish * hidden               # 门控线性单元
 ```
 # 将 act 按 axis 维度的 blockSize 分块
 for each block in act沿axis维度的分块:
-    mxscale[block_idx] = max(abs(block))  # 计算块内最大值作为缩放因子
-    y[block_idx] = block / mxscale[block_idx]  # 量化到目标低精度类型
+    scale[block_idx] = max(abs(block))  # 计算块内最大值作为缩放因子
+    y[block_idx] = block / scale[block_idx]  # 量化到目标低精度类型
 ```
 
 **组合公式**:
@@ -51,8 +51,8 @@ $$
 \text{gate}, \text{hidden} &= \text{split}(x, \text{dim}=dim) \\
 \text{swish} &= \sigma(\text{gate}) \odot \text{gate} \\
 \text{act} &= \text{swish} \odot \text{hidden} \\
-\text{mxscale}_i &= \max_{j \in \text{block}_i}(|\text{act}_j|) \\
-y_i &= \text{Cast}_{\text{dst\_type}}(\text{act}_i / \text{mxscale}_i)
+\text{scale}_i &= \max_{j \in \text{block}_i}(|\text{act}_j|) \\
+y_i &= \text{Cast}_{\text{dst\_type}}(\text{act}_i / \text{scale}_i)
 \end{aligned}
 $$
 
@@ -82,9 +82,9 @@ $$
 | 参数名 | 输入/输出 | 描述 | 数据类型 | 数据格式 |
 |--------|-----------|------|----------|----------|
 | y | 输出 | 量化后的输出张量，形状为 SwiGLU 输出的一半（沿 dim 维度） | FLOAT4_E2M1, FLOAT4_E1M2, FLOAT8_E4M3FN, FLOAT8_E5M2 | ND |
-| mxscale | 输出 | 每个量化块的缩放因子 | FLOAT8_E8M0 | ND |
+| scale | 输出 | 每个量化块的缩放因子 | FLOAT8_E8M0 | ND |
 
-**mxscale 形状计算**:
+**scale 形状计算**:
 
 ```
 假设:
@@ -93,22 +93,22 @@ $$
 - blockSize = 块大小（默认 32）
 
 则:
-mxscale_shape = act_shape
-mxscale_shape[axis] = ceil(act_shape[axis] / blockSize)
-mxscale_shape[-1] = (mxscale_shape[-1] + 1) // 2  # 打包存储
-mxscale_shape = mxscale_shape + [2]  # 最后一维扩展为 2（实部和虚部）
+scale_shape = act_shape
+scale_shape[axis] = ceil(act_shape[axis] / blockSize)
+scale_shape[-1] = (scale_shape[-1] + 1) // 2  # 打包存储
+scale_shape = scale_shape + [2]  # 最后一维扩展为 2（实部和虚部）
 ```
 
 ### 属性参数
 
 | 属性名 | 类型 | 默认值 | 范围 | 描述 |
 |--------|------|--------|------|------|
-| dim | INT64 | -1 | [-rank, rank-1] | SwiGLU 的分割维度，在此维度上将输入均分为两部分 |
-| axis | INT64 | -1 | [-rank, rank-1] | 量化轴，沿此维度进行分块量化 |
-| roundMode | STRING | "rint" | "rint", "floor", "round" | 舍入模式，用于量化时的类型转换 |
-| dstType | INT64 | 0 | 0-3 | 目标量化类型：0=FP4_E2M1, 1=FP4_E1M2, 2=FP8_E4M3FN, 3=FP8_E5M2 |
+| activate_dim | INT64 | -1 | [-1, -2] | SwiGLU 的分割维度，在此维度上将输入均分为两部分 |
+| axis | INT64 | -1 | [-1, -2] | 量化轴，沿此维度进行分块量化 |
+| dst_type | INT64 | 0 | 0-3 | 目标量化类型：0=FP4_E2M1, 1=FP4_E1M2, 2=FP8_E4M3FN, 3=FP8_E5M2 |
+| round_mode | STRING | "rint" | "rint", "floor", "round" | 舍入模式，用于量化时的类型转换 |
 | blockSize | INT64 | 32 | 仅支持32 | 必须是 32 |
-| scaleAlg | INT64 | 0 | 0-1 | 缩放算法：0=OCP/cuBLAS（使用最大值和次大值），1=Max Only（仅使用最大值） |
+| scale_alg | INT64 | 0 | 0-1 | 缩放算法：0=OCP/cuBLAS（使用最大值和次大值），1=Max Only（仅使用最大值） |
 
 ## 约束说明
 
@@ -117,9 +117,16 @@ mxscale_shape = mxscale_shape + [2]  # 最后一维扩展为 2（实部和虚部
 | 约束项 | 约束条件 |
 |--------|----------|
 | 输入维度 | 支持 1-7 维张量 |
-| dim 维度尺寸 | 在 dim 指定维度上的尺寸必须能被 2 整除 |
+| activate_dim 维度尺寸 | 在 dim 指定维度上的尺寸必须能被 2 整除 |
 | 块大小 | blockSize 必须是 32 |
+| activate_dim 值 | 必须为-1轴或-2轴（转为负索引判断是否为倒数第一或第二根轴） |
+| axis 值 | 必须为-1轴或-2轴（转为负索引判断是否为倒数第一或第二根轴） |
 | FP4 输出 | 当 dstType 为 FP4 类型时，最后一维必须能被 2 整除（用于打包存储） |
+
+**注意**：
+- **当前实现限制**：仅支持 `activate_dim = -1` 且 `axis = -1` 且 `blockSize = 32` 的场景。
+- **TilingKey 设计**：当前仅实现 `TilingKey = 100`（对应 activate_dim=-1, axis=-1 组合）。
+- **未来扩展**：其他 TilingKey 组合（101, 110, 111）将根据需求添加支持。
 
 ### 数据类型约束
 
@@ -142,11 +149,11 @@ mxscale_shape = mxscale_shape + [2]  # 最后一维扩展为 2（实部和虚部
 假设输入形状为 `[batch, seq_len, hidden_dim * 2]`，`dim=-1`，`axis=-1`，`blockSize=32`：
 
 ```
-输入 x:           [batch, seq_len, hidden_dim * 2]
+输入 x:           [batch, seq_len, hidden_dim * 2] (简写为B, S, 2H)
 SwiGLU 输出 act:  [batch, seq_len, hidden_dim]
 量化块数量:       ceil(hidden_dim / 32)
-输出 y:           [batch, seq_len, hidden_dim]
-输出 mxscale:     [batch, seq_len, (ceil(hidden_dim/32)+1)//2, 2]
+输出 y:           [batch, seq_len, hidden_dim] (B, S, H)
+输出 scale:     [batch, seq_len, (ceil(hidden_dim/32)+1)//2, 2]
 ```
 
 ## 实现方案
@@ -170,7 +177,6 @@ swi_glu_mx_quant/
 │       ├── swi_glu_mx_quant_tiling_arch35.cpp   # Tiling 实现
 │       └── swi_glu_mx_quant_tiling_arch35.h    # Tiling 数据结构
 ├── op_kernel/                              # 核算子实现
-│   ├── CMakeLists.txt
 │   ├── swi_glu_mx_quant.cpp               # Kernel 入口（TilingKey 分发）
 │   └── arch35/
 │       ├── swi_glu_mx_quant_common.h      # 公共头文件
@@ -181,6 +187,10 @@ swi_glu_mx_quant/
     └── test_aclnn_swi_glu_mx_quant.cpp   # ACLNN 调用示例
 ```
 
+### 计算流程图
+
+### Buffer 分配策略
+
 ### Tiling 设计
 
 #### TilingData 数据结构
@@ -190,78 +200,143 @@ BEGIN_TILING_DATA_DEF(SwiGluMxQuantTilingData)
     // 基础参数
     TILING_DATA_FIELD_DEF(int64_t, totalCoreNum);         // 总核数
     TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);          // 实际使用核数
-    TILING_DATA_FIELD_DEF(int64_t, blockDim);             // Block 维度
-
-    // SwiGLU 相关参数
-    TILING_DATA_FIELD_DEF(int64_t, splitDim);             // 分割维度
-    TILING_DATA_FIELD_DEF(int64_t, halfSize);             // 分割后的大小
-
-    // 量化相关参数
-    TILING_DATA_FIELD_DEF(int64_t, axis);                 // 量化轴
-    TILING_DATA_FIELD_DEF(int64_t, blockSize);            // 块大小
-    TILING_DATA_FIELD_DEF(int64_t, blockSizeNumInAxis);   // 轴上块数
-    TILING_DATA_FIELD_DEF(int64_t, isTailAxis);           // 是否尾轴
-    TILING_DATA_FIELD_DEF(int64_t, roundMode);            // 舍入模式
-    TILING_DATA_FIELD_DEF(int64_t, dstType);              // 目标类型
-    TILING_DATA_FIELD_DEF(int64_t, scaleAlg);             // 缩放算法
-
-    // 内存对齐参数
-    TILING_DATA_FIELD_DEF(int64_t, mAlignSize);           // M 轴对齐大小
-    TILING_DATA_FIELD_DEF(int64_t, nAlignSize);           // N 轴对齐大小
 
     // 数据形状信息
-    TILING_DATA_FIELD_DEF(int64_t, inputM);               // 输入 M 维度
-    TILING_DATA_FIELD_DEF(int64_t, inputN);               // 输入 N 维度
-    TILING_DATA_FIELD_DEF(int64_t, inputK);               // 输入 K 维度（split 后）
+    TILING_DATA_FIELD_DEF(int64_t, inputDimX);               // 输入x的-1轴维度
+    TILING_DATA_FIELD_DEF(int64_t, inputDimY);               // 输入x的-2轴维度
+    TILING_DATA_FIELD_DEF(int64_t, outputDimX);               // 输出y的-1轴维度
+
+    // 内存分配参数
+    TILING_DATA_FIELD_DEF(int64_t, basicX);           // 基本块-1轴方向元素个数
+    TILING_DATA_FIELD_DEF(int64_t, basicY);           // 基本块-2轴方向元素个数
+    TILING_DATA_FIELD_DEF(int64_t, maxBasicNumUbDimX);           // Ub切分因子在-1轴上包含的基本块个数
+    TILING_DATA_FIELD_DEF(int64_t, maxBasicNumUbDimY);           // Ub切分因子在-2轴上包含的基本块个数
+    TILING_DATA_FIELD_DEF(int64_t, ubLoopPerRow);           // 非全载场景下，每一行需要的UB循环次数。全载场景不生效，保持初始化值0
+    TILING_DATA_FIELD_DEF(int64_t, ubTailPerRow);           // 非全载场景下，最后一次UB循环处理的元素个数。全载场景不生效，保持初始化值0
+
+    // 核间切分参数
+    TILING_DATA_FIELD_DEF(int64_t, frontCoreBasicNumDimY);      // 前端核在-2轴方向的基本块数量
+    TILING_DATA_FIELD_DEF(int64_t, frontCoreLoopTimes);         // 前端核的循环次数
+    TILING_DATA_FIELD_DEF(int64_t, frontCoreLastLoopBasicNum);  // 前端核最后一次循环的基本块数量
+    TILING_DATA_FIELD_DEF(int64_t, tailCoreBasicNumDimY);       // 尾端核在-2轴方向的基本块数量
+    TILING_DATA_FIELD_DEF(int64_t, tailCoreLoopTimes);          // 尾端核的循环次数
+    TILING_DATA_FIELD_DEF(int64_t, tailCoreLastLoopBasicNum);   // 尾端核最后一次循环的基本块数量
+
+    // SwiGLU 相关参数
+    TILING_DATA_FIELD_DEF(int64_t, activateLeft);         // swiGlu左激活或右激活，预留参数
+    TILING_DATA_FIELD_DEF(int64_t, swiGluMode);           // 使用swiGlu或变体swiGlu，预留参数
+    TILING_DATA_FIELD_DEF(int64_t, clampLimit);           // 使用swiGlu变体时的截断值，预留参数
+    TILING_DATA_FIELD_DEF(int64_t, gluAlpha);             // 使用swiGlu变体时的alpha，预留参数
+    TILING_DATA_FIELD_DEF(int64_t, gluBias);              // 使用swiGlu变体时的bias，预留参数
+
+    // 量化相关参数
+    TILING_DATA_FIELD_DEF(int64_t, dstType);              // 目标类型
+    TILING_DATA_FIELD_DEF(int64_t, roundMode);            // 舍入模式
+    TILING_DATA_FIELD_DEF(int64_t, blockSize);            // 块大小
+    TILING_DATA_FIELD_DEF(int64_t, scaleAlg);             // 缩放算法
 
     // TilingKey
     TILING_DATA_FIELD_DEF(uint64_t, tilingKey);
-
-    // 优化标志
-    TILING_DATA_FIELD_DEF(int64_t, useDoubleBuffer);      // 是否使用双缓冲
-    TILING_DATA_FIELD_DEF(int64_t, useFusion);            // 是否使用融合优化
 END_TILING_DATA_DEF
 ```
 
-### TilingKey 设计
+#### TilingKey 设计
 
-#### 编码规则
-
-```
-┌────────┬────────┬────────┬────────┬────────┬────────┐
-│ Bit 63-60 │ Bit 59-56 │ Bit 55-52 │ Bit 51-48 │ Bit 47-44 │ Bit 43-0 │
-│ 数据类型  │ 量化类型  │ 轴类型    │ 舍入模式  │ 策略标志  │ 保留      │
-└────────┴────────┴────────┴────────┴────────┴────────┘
-```
-
-- **Bit 63-60**: 输入数据类型（1=FP16, 2=BF16）
-- **Bit 59-56**: 量化输出类型（0=FP4_E2M1, 1=FP4_E1M2, 2=FP8_E4M3FN, 3=FP8_E5M2）
-- **Bit 55-52**: 轴类型（0=尾轴, 1=非尾轴）
-- **Bit 51-48**: 舍入模式（0=rint, 1=floor, 2=round）
-- **Bit 47-44**: 策略标志（0=基础, 1=融合优化, 2=高性能）
-- **Bit 43-0**: 保留
-
-#### 枚举定义示例
+根据activate_dim和axis组合：
 
 ```cpp
-enum class SwiGluMxQuantTilingKey : uint64_t {
-    // FP16 输入 + FP4_E2M1 输出
-    FP16_FP4_E2M1_TAIL_AXIS_RINT_BASE = 0x1000000000000000,
-    FP16_FP4_E2M1_NOT_TAIL_AXIS_RINT_BASE = 0x1010000000000000,
-
-    // FP16 输入 + FP8_E4M3FN 输出 + 融合优化
-    FP16_FP8_E4M3FN_TAIL_AXIS_RINT_FUSION = 0x1021000000000000,
-    FP16_FP8_E4M3FN_NOT_TAIL_AXIS_RINT_FUSION = 0x1022000000000000,
-
-    // BF16 输入
-    BF16_FP4_E2M1_TAIL_AXIS_RINT_BASE = 0x2000000000000000,
-    BF16_FP8_E4M3FN_NOT_TAIL_AXIS_RINT_FUSION = 0x2022000000000000,
-
-    // ... 更多组合
-};
+// 100 - 占位
+// activateDimIndex - 0表示-1轴激活，1表示-2轴激活
+// axisIndex - 0表示-1轴量化，1表示-2轴量化
+tilingkey = 100 + activateDimIndex * 10 + axisIndex
 ```
 
+**TilingKey 组合表**：
+| TilingKey | activate_dim | axis | 说明 | 支持状态 |
+|-----------|--------------|------|------|----------|
+| 100 | -1 | -1 | 尾轴激活 + 尾轴量化 | ✅ 当前实现 |
+| 101 | -1 | -2 | 尾轴激活 + 倒数第二轴量化 | ⏸️ 计划中 |
+| 110 | -2 | -1 | 倒数第二轴激活 + 尾轴量化 | ⏸️ 计划中 |
+| 111 | -2 | -2 | 倒数第二轴激活 + 倒数第二轴量化 | ⏸️ 计划中 |
+
+**当前实现说明**：
+- 仅实现 `TilingKey = 100`（最常用场景）
+- 其他组合将在后续版本中根据需求添加
+- binary.json 配置目前只需包含 `TilingKey=100` 的场景
+
 #### tiling切分策略
+
+**设计原则**: 优先进行 UB 切分，保证 UB 利用率，尽量减少核间通信。
+
+**切分粒度**:
+- **基本块**: basicy × basicx 个输出元素（对应 2 × basicy × basicx 个输入元素）。当axis=-1时，基本块为1 × 256
+- **UB 切分**: 每次处理 p × basicy × basicx 个输出元素
+- **核间切分**: 沿 B 轴（batch）或 B+S 轴混合切分。当activate_dim=-1时，按照B+S轴混合切分
+
+
+##### 核内 UB 切分策略
+
+**容量计算**（基于 Ascend 950, avaliableUB = totalUBSize - reversedUBSize - group_reserve, Regbase 模式）:
+
+```
+示例：axis = -1 时的UB空间占用即核内切分
+
+单次处理 p * 1 * 256 个输出y元素的资源占用 (FP16 → FP8)，swiglu中间结果使用fp32暂存，reciprocal_scale中间结果使用fp16暂存:
+
+结果buffer:
+  y_fp8_ub[256]     │ p × 256 × 1 = 256p bytes (FP8 量化输出)
+  scale_fp32_ub[8]  │ p ×  8 × 1 = 8p bytes (8 个量化块的缩放因子)
+
+
+tmp buffer：
+  group_reserve[512] | 512 × Sizeof(int64_t)  (预留给新增输入的buffer，shape固定为512)
+  reciprocal_scale[8] | p ×  8 × 2 = 16p bytes (8 个量化块的缩放因子的倒数，使用fp16类型保存)
+  act_fp32_ub[256]  │ p × 256 × 4 = 1024p bytes   (SwiGLU 结果，fp32类型，用于量化)
+    计算阶段 (SwiGLU，全部在 VF 寄存器完成):
+    Cast FP16→FP32     (VF 寄存器，零 UB 占用)
+    gate/hidden       (VF 寄存器视图)
+    Sigmoid           (VF 寄存器)
+    swish = sigmoid * gate  (VF 寄存器)
+    act = swish * hidden    (结果写入 UB)
+
+输入buffer:
+  x_fp16_ub[512]    │ p × 512 × 2 = 1024p bytes   (从 GM 读取)
+
+单次总计: 2328p bytes
+
+UB 内最大同时处理 ubTotalBasicBlock = Ops::Base::FloorDiv(avaliableUB, 2328) 个基本块
+输出y的每一行内包含 basicPerRow = Ops::Base::CeilDiv(H, basicx) 个基本块
+输出y的每一列内包含 basicPerCol = Ops::Base::CeilDiv(B × S, basicy) 个基本块
+如果 ubTotalBasicBlock ≥ basicPerRow： 
+    此时单行可以一次性放入UB，称为全载场景
+    maxBasicNumUbDimX = basicPerRow
+    maxBasicNumUbDimY = Ops::Base::FloorDiv(ubTotalBasicBlock, basicPerRow)
+    ubLoopPerRow = 1
+    ubTailPerRow = 0
+否则
+    单行无法一次性放入UB，称为非全载场景
+    maxBasicNumUbDimX = ubTotalBasicBlock
+    maxBasicNumUbDimY = 1
+    ubLoopPerRow = Ops::Base::CeilDiv(basicPerRow, maxBasicNumUbDimX)
+    ubTailPerRow = H - (ubLoopPerRow - 1) × maxBasicNumUbDimX × basicx
+```
+
+##### 核间切分策略
+
+**切分方法**
+采用优先分核策略，B × S 合轴分核
+每行最多只有1核处理
+
+```
+示例：axis = -1 时的核间切分
+frontCoreBasicNumDimY = Ops::Base::CeilDiv(basicPerCol, totalCoreNum)
+usedCoreNum = Ops::Base::CeilDiv(basicPerCol, frontCoreBasicNumDimY)
+frontCoreLoopTimes = Ops::Base::CeilDiv(frontCoreBasicNumDimY, maxBasicNumUbDimY)
+frontCoreLastLoopBasicNum = frontCoreBasicNumDimY - (frontCoreLoopTimes - 1) × maxBasicNumUbDimY
+tailCoreBasicNumDimY = basicPerCol - (usedCoreNum - 1) × frontCoreBasicNumDimY
+tailCoreLoopTimes = Ops::Base::CeilDiv(tailCoreBasicNumDimY, maxBasicNumUbDimY)
+tailCoreLastLoopBasicNum = tailCoreBasicNumDimY - (tailCoreLoopTimes - 1) × maxBasicNumUbDimY
+```
 
 ### Kernel 实现（Regbase）
 
@@ -283,62 +358,181 @@ enum class SwiGluMxQuantTilingKey : uint64_t {
                      │
                      ▼
 ┌─────────────────────────────────────────────────────────────┐
-│  2. SwiGLU 计算                                               │
-│     a. Split: 将 x 在 dim 维度分为 gate 和 hidden              │
-│     b. Sigmoid: sigmoid(gate)                                │
-│     c. Multiply 1: sigmoid(gate) * gate                      │
-│     d. Multiply 2: swish * hidden                            │
+│  2. SwiGLU 计算，在VF_CALL内部用regbase实现                              │  
+│     a. View: 将 x 在 dim 维度通过view offset 分为 gate 和 hidden         │
+│     b. Swiglu: 使用微指令API实现 (gate / (1 + e^(-gate))) * hidden 计算  │
 │     → 结果保留在 UB，不写回全局内存                            │
 └────────────────────┬────────────────────────────────────────┘
                      │
                      ▼
 ┌─────────────────────────────────────────────────────────────┐
-│  3. 动态块量化                                                │
+│  3. 动态块量化，在VF_CALL内部用regbase实现                      │
 │     a. 按 axis 维度的 blockSize 分块                           │
 │     b. 对每个块:                                               │
-│        - 计算最大值作为缩放因子 mxscale                        │
+│        - 计算最大值作为缩放因子 scale                        │
 │        - 将块内元素除以缩放因子                                │
 │        - 转换到目标低精度类型                                  │
-│     c. 输出量化的 y 和 mxscale                                │
+│     c. 输出量化的 y 和 scale                                │
 └────────────────────┬────────────────────────────────────────┘
                      │
                      ▼
 ┌─────────────────────────────────────────────────────────────┐
 │  4. 数据输出                                                  │
-│     将量化的 y 和 mxscale 写回全局内存                         │
+│     将量化的 y 和 scale 写回全局内存                         │
 └─────────────────────────────────────────────────────────────┘
 ```
 
+**计算流程** (Regbase 链式，N=16 示例):
+
+```cpp
+// 1. 读取输入 (GM → UB)
+DataCopy(x_fp16_ub, x_gm, 16*512);  // 8192 FP16 元素
+
+// 2. SwiGLU 计算 (全部在 VF 寄存器完成)
+for (int i = 0; i < 16; ++i) {
+    auto x_slice = x_fp16_ub[i*512 : (i+1)*512];
+
+    // Cast FP16 → FP32 (VF 寄存器)
+    auto x_fp32 = Cast(x_slice);
+
+    // 创建视图
+    auto gate = x_fp32[0:256];
+    auto hidden = x_fp32[256:512];
+
+    // SwiGLU 链式计算 (VF 寄存器)
+    auto temp = Sigmoid(gate);         // temp = sigmoid(gate) 实际实现时使用微指令API拼接
+    temp = temp * gate;                // temp = swish
+    auto act = temp * hidden;          // act = SwiGLU 结果
+
+    // 保存结果到 UB
+    act_fp32_ub[i*256 : (i+1)*256] = act;
+}
+
+// 3. 量化计算 (按 32 元素分块)
+for (int i = 0; i < 16*8; ++i) {  // 128 个量化块
+    auto block = act_fp32_ub[i*32 : (i+1)*32];
+
+    // 计算缩放因子
+    scale_fp32_ub[i] = ReduceMax(Abs(block));
+
+    // 量化
+    block = block / scale_fp32_ub[i];
+    y_fp8_ub[i*32 : (i+1)*32] = Cast(block, FP8);
+}
+
+// 4. 写回输出 (UB → GM)
+DataCopy(y_gm, y_fp8_ub, 16*256);
+DataCopy(scale_gm, scale_fp32_ub, 16*8);
+```
+
+**单次迭代数据流**:
+
+```
+输入:  x[S×512] (GM → UB)
+         ↓
+SwiGLU: sigmoid(gate) * gate * hidden
+         ↓
+  act[S×256] (FP32)
+         ↓
+量化:   按 32 元素分块，计算每块的 max 作为 scale
+        act / scale, 转换为 FP8
+         ↓
+输出:  y[S×256] (UB → GM)
+       scale[S×8] (UB → GM)
+```
+
 #### 核心实现模板
+
+**核心思路**
+ - kernel中仅根据tilingdata中的内存分配参数计算地址偏移，并描述计算逻辑，全载场景与非全载场景的区别隐含在tilingdata中，不显式区分计算函数
+ - 代码实现思路严格按照示例结构。如果示例结构存在缺失需要告知我
+ - `__VEC_SCOPE__` 内的计算逻辑在swi_glu_mx_quant_common.h中实现，并通过 `VF_CALL` 的方式调用
 
 ```cpp
 template <typename T, typename ComputeT, typename QuantT, bool IsTailAxis>
 class SwiGluMxQuantRegbase {
 public:
-    __aicore__ inline void Init(GM_ADDR x_gm, GM_ADDR y_gm, GM_ADDR mxscale_gm,
+    __aicore__ inline void Init(GM_ADDR x_gm, GM_ADDR y_gm, GM_ADDR scale_gm,
                                 GM_ADDR workspace_gm, const Tiling* tiling, TPipe* tPipe);
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void SwiGLUCompute(LocalTensor<T> gate, LocalTensor<T> hidden,
+    __aicore__ inline void CopyIn(GlobalTensor<T> x);
+    __aicore__ inline void ComputeSwiglu(LocalTensor<T> gate, LocalTensor<T> hidden,
                                          LocalTensor<T> out);
     __aicore__ inline void QuantizeCompute(LocalTensor<T> input, LocalTensor<QuantT> output,
-                                          LocalTensor<float> mxscale, int64_t axisSize);
-    __aicore__ inline void ComputeMaxScale(LocalTensor<T> block, LocalTensor<float>& scale);
+                                          LocalTensor<float> scale, int64_t axisSize);
+    __aicore__ inline void ComputeMxQuant(LocalTensor<T> block, LocalTensor<float>& scale);
+    __aicore__ inline void CopyOut(LocalTensor<T> y, LocalTensor<T> scale);
 
     // 数据成员
     GlobalTensor<T> x_gm_;
     GlobalTensor<QuantT> y_gm_;
-    GlobalTensor<float> mxscale_gm_;
+    GlobalTensor<float> scale_gm_;
     LocalTensor<T> x_ub_;
     LocalTensor<T> swi_glu_ub_;
     LocalTensor<QuantT> y_ub_;
-    LocalTensor<float> mxscale_ub_;
+    LocalTensor<float> scale_ub_;
     LocalTensor<ComputeT> compute_ub_;
     const Tiling* tiling_;
     TPipe* pipe_;
 };
 ```
+
+SwiGLU 实现（公式参考 swi_glu）
+```cpp
+template <typename T>
+__aicore__ inline void ComputeSwiglu(
+    __local_mem__ T* a, __local_mem__ T* b,
+    __local_mem__ T* out, uint32_t count)
+{
+    uint32_t VL = AscendC::VECTOR_REG_WIDTH / sizeof(float);
+    uint16_t loopNum = (count + VL - 1) / VL;
+    uint32_t sreg = count;
+
+    __VEC_SCOPE__
+    {
+        RegTensor<float> vregA, vregB, vregSigmoid, vregOut;
+        RegTensor<T> vregT;
+        MaskReg mask;
+
+        for (uint16_t i = 0; i < loopNum; i++) {
+            mask = UpdateMask<float>(sreg);
+            // Cast to fp32 for sigmoid computation
+            DataCopy<T, LoadDist::DIST_UNPACK_B16>(vregT, a + i * VL);
+            Cast<float, T, CAST_B16_TO_B32>(vregA, vregT, mask);
+
+            // Compute sigmoid
+            Sigmoid(vregSigmoid, vregA, mask);
+
+            // Multiply with B
+            DataCopy<T, LoadDist::DIST_UNPACK_B16>(vregT, b + i * VL);
+            Cast<float, T, CAST_B16_TO_B32>(vregB, vregT, mask);
+            Mul(vregOut, vregSigmoid, vregB, mask);
+
+            // Cast back and store
+            Cast<T, float, CAST_B32_TO_B16>(vregT, vregOut, mask);
+            DataCopy<T, StoreDist::DIST_PACK_B32>(out + i * VL, vregT, mask);
+        }
+    }
+}
+```
+
+MX 量化实现（参考 dynamic_mx_quant）
+```cpp
+template <typename T, typename DstT>
+__aicore__ inline void ComputeMxQuant(
+    __local_mem__ T* in, __local_mem__ DstT* out,
+    __local_mem__ float* scale, uint32_t count,
+    uint32_t blockSize, uint32_t scaleAlg)
+{
+    // 计算每个 block 的 scale
+    // 对每个 block 进行量化
+    // 使用 Fixpipe 进行格式转换
+}
+```
+
+### 代码结构
 
 ### 性能优化策略
 
@@ -365,7 +559,7 @@ private:
 
 ## 调用说明
 
-### ACLNN 调用
+### ACLNN 调用  
 
 ```cpp
 // 参考 examples/test_aclnn_swi_glu_mx_quant.cpp
@@ -374,7 +568,7 @@ private:
 // 创建输入输出 Tensor
 aclTensor* x = ...;    // 输入: [batch, seq_len, hidden_dim * 2], FLOAT16/BF16
 aclTensor* y = ...;    // 输出: [batch, seq_len, hidden_dim], FP4/FP8
-aclTensor* mxscale = ...; // 输出: [batch, seq_len, ceil(hidden_dim/32)+1)//2, 2], FLOAT8_E8M0
+aclTensor* scale = ...; // 输出: [batch, seq_len, ceil(hidden_dim/32)+1)//2, 2], FLOAT8_E8M0
 
 // 设置属性
 int64_t dim = -1;              // 默认最后一维分割
@@ -387,7 +581,7 @@ int64_t scaleAlg = 0;          // OCP/cuBLAS 算法
 // 调用算子
 aclnnStatus status = aclnnSwiGluMxQuant(
     x, dim, axis, roundMode, dstType, blockSize, scaleAlg,
-    y, mxscale,
+    y, scale,
     workspace, workspaceSize,
     executorStream);
 ```
@@ -402,7 +596,7 @@ from te import tvm
 
 # 定义算子
 x = tvm.placeholder(shape, dtype='float16', name='x')
-y, mxscale = swi_glu_mx_quant(
+y, scale = swi_glu_mx_quant(
     x,
     dim=-1,
     axis=-1,
