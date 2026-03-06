@@ -196,7 +196,7 @@ public:
     void SetTilingData();
     void SetTilingKey();
     void PrintTilingData();
-    RoundModeList GetRoundMode(const std::string& roundMode);
+    RoundModeList GetRoundMode(const std::string& roundMode) const;
     void CalScaleSize(const gert::Shape& inputShape);
     ge::graphStatus CalShapeAlign(int64_t& nAlignNum);
 

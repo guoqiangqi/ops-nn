@@ -20,6 +20,7 @@
 #include "atvoss/util/vec.h"
 #include "atvoss/util/placeholder.h"
 
+namespace MishOp {
 using namespace Ops::Base;
 const int CAST_MODE_NONE = 0;
 const int CAST_MODE_RINT = 1;
@@ -120,4 +121,5 @@ struct MishDAG {
     using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
- #endif  // CANN_CUSTOM_OPS_MISH_DAG_H
+} // namespace MishOp
+#endif  // CANN_CUSTOM_OPS_MISH_DAG_H
