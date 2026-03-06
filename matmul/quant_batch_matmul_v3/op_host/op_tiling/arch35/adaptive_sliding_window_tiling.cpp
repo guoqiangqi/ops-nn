@@ -185,7 +185,7 @@ bool AdaptiveSlidingWindowTiling::CheckCoreNum() const
     auto aivNum = compileInfo_.aivNum;
     bool isScaleVecPostProcess = inputParams_.isPerChannel &&
                                  !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64);
-    if ((isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ || inputParams_.isPerBlock) && aivNum != CORE_RATIO * aicNum) {
+    if ((isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ || inputParams_.isPerBlock || isW4A4Int_) && aivNum != CORE_RATIO * aicNum) {
         OP_LOGE(inputParams_.opName, "For mix template, aicNum:aivNum should be 1:2, actual aicNum: %u, aivNum: %u.", aicNum, aivNum);
         return false;
     }
