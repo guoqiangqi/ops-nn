@@ -25,9 +25,12 @@ bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
     base->InitializationVars(context_, ubSize_, coreNum_);
     if (inputData.inputFormat != ge::Format::FORMAT_NCDHW)
     {
+        OP_LOGE("IsCapable", "inputFormat error");
         return false;
     }
     if(inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
+        OP_LOGE("IsCapable", "dDilation:%ld,  hDilation:%ld,  wDilation:%ld",
+                inputData.dDilation, inputData.hDilation, inputData.wDilation);
         return false;
     }
     bool ksizeCheck = true;
@@ -42,6 +45,8 @@ bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
     base->GetSplitData().hOutputInner = 1;
     base->GetSplitData().wOutputInner = std::min(inputData.wX, base->GetBaseData().proDataNumInOneBeatT2);
     base->DoBufferCalculate();
+    OP_LOGE("IsCapable", "ksizeCheck:%d,  totalBufferSize:%ld,  availableUb:%ld",
+            ksizeCheck, base->GetSplitData().totalBufferSize, base->GetBaseData().availableUb);
     return ksizeCheck && base->GetSplitData().totalBufferSize <= base->GetBaseData().availableUb;
 }
 
