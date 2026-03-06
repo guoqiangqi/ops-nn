@@ -12,7 +12,7 @@
  * \file ctc_loss_v2_grad_def.cpp
  * \brief ctc_loss_v2_grad_def
  */
-#include <cstdint>
+
 #include "register/op_def_registry.h"
 
 namespace ops {
@@ -62,7 +62,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .ExtendCfgInfo("opFile.value", "ctc_loss_v2_grad_apt");
-        this->AICore().AddConfig("ascend910_95", aicoreConfig);
+        this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
 OP_ADD(CTCLossV2Grad);

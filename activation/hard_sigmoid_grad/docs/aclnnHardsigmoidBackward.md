@@ -1,11 +1,17 @@
 # aclnnHardsigmoidBackward
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/hard_sigmoid_grad)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     √    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -37,13 +43,13 @@ aclnnStatus aclnnHardsigmoidBackward(
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 1470px"><colgroup>
-  <col style="width: 171px">
+  <col style="width: 271px">
   <col style="width: 115px">
   <col style="width: 220px">
   <col style="width: 300px">
   <col style="width: 177px">
   <col style="width: 104px">
-  <col style="width: 238px">
+  <col style="width: 138px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -59,7 +65,7 @@ aclnnStatus aclnnHardsigmoidBackward(
     </tr></thead>
   <tbody>
     <tr>
-      <td>gradOutput</td>
+      <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
       <td>计算入参。</td>
       <td><ul><li>支持空Tensor。</li><li>gradOutput与self、out的shape一致。</li></ul></td>
@@ -69,7 +75,7 @@ aclnnStatus aclnnHardsigmoidBackward(
       <td>√</td>
     </tr>
     <tr>
-      <td>self</td>
+      <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>计算入参。</td>
       <td><ul><li>支持空Tensor。</li><li>gradOutput与self、out的shape一致。</li></ul></td>
@@ -79,7 +85,7 @@ aclnnStatus aclnnHardsigmoidBackward(
       <td>√</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>为self的梯度值，公式中的grad\_input。</td>
       <td><ul><li>gradOutput与self、out的shape一致。</li><li>数据类型需要是self与gradOutput推导之后可转换的数据类型（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</li></ul></td>
@@ -89,7 +95,7 @@ aclnnStatus aclnnHardsigmoidBackward(
       <td>√</td>
     </tr>
       <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -99,7 +105,7 @@ aclnnStatus aclnnHardsigmoidBackward(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -110,11 +116,15 @@ aclnnStatus aclnnHardsigmoidBackward(
     </tr>
    </tbody>
   </table>
+  
+   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
 
 - **返回值：**
-
+  
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -183,10 +193,10 @@ aclnnStatus aclnnHardsigmoidBackward(
       <td>指定执行任务的Stream。</td>
     </tr>
   </tbody>
-  </table>
+  </table>  
 
 - **返回值：**
-
+  
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明

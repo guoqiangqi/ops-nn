@@ -306,7 +306,7 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/logsoftmax_grad/README.md">logsoftmax_grad</a></td>
+    <td><a href="../../activation/log_softmax_grad/README.md">logsoftmax_grad</a></td>
     <td>✗</td>
     <td>✓</td>
     <td>✓</td>
@@ -316,7 +316,7 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/logsoftmax_v2/README.md">logsoftmax_v2</a></td>
+    <td><a href="../../activation/log_softmax_v2/README.md">logsoftmax_v2</a></td>
     <td>✗</td>
     <td>✓</td>
     <td>✓</td>
@@ -356,23 +356,23 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/prelu_grad_reduce/README.md">prelu_grad_reduce</a></td>
-    <td>✗</td>
+    <td><a href="../../activation/p_relu_grad_reduce/README.md">p_relu_grad_reduce</a></td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对应PRelu的的反向传播梯度实现的vector计算部分。</td>
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/prelu_grad_update/README.md">prelu_grad_update</a></td>
-    <td>✗</td>
+    <td><a href="../../activation/p_relu_grad_update/README.md">p_relu_grad_update</a></td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对应PRelu的的反向传播梯度实现的reduce计算部分。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -754,16 +754,26 @@
     <td>AI Core</td>
     <td>实现卷积功能，支持 1D 卷积、2D 卷积、3D 卷积，同时支持转置卷积、空洞卷积、分组卷积。</td>
   </tr>
-   <tr>	 
-     <td>conv</td>
-     <td><a href="../../conv/deformable_conv2d/README.md">deformable_conv2d</a></td>
-     <td>✓</td>	 
-     <td>✓</td>	 
-     <td>✓</td>	 
-     <td>✗</td>	 
-     <td>AI Core</td>	 
-     <td>实现卷积功能，支持2D卷积，同时支持可变形卷积、分组卷积。</td>
-   </tr>
+  <tr>
+    <td>conv</td>
+    <td><a href="../../conv/deformable_conv2d/README.md">deformable_conv2d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>实现卷积功能，支持2D卷积，同时支持可变形卷积、分组卷积。</td>
+  </tr>
+  <tr>
+    <td>conv</td>
+    <td><a href="../../conv/deformable_offsets/README.md">deformable_offsets</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>用于计算变形卷积（Deformable Convolution）输出的函数。通过引入偏移参数offsets，使得卷积核在输入特征图上的位置可以动态调整，从而适配不规则的集合变化。</td>
+  </tr>
   <tr>
     <td>foreach</td>
     <td><a href="../../foreach/foreach_abs/README.md">foreach_abs</a></td>
@@ -1366,6 +1376,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/embedding_dense_grad/README.md">embedding_dense_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现Embedding的反向计算，将相同索引indices对应grad的一行累加到out上。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/embedding_dense_grad_v2/README.md">embedding_dense_grad_v2</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1412,7 +1432,7 @@
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对于输入张量 self 和 输入张量 indices，将数据切片收集到输出张量out中。</td>
   </tr>
   <tr>
     <td>index</td>
@@ -1576,6 +1596,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/scatter/README.md">scatter</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>将tensor updates中的值按指定的轴axis和索引indices逐个更新tensor data中的值。该算子为自定义算子语义，无对应的TensorFlow或PyTorch接口。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/scatter_add/README.md">scatter_add</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1666,6 +1696,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/top_k_top_p_sample_v2/README.md">top_k_top_p_sample</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>根据输入词频logits、topK/topP/minP采样参数、随机采样权重分布q，进行topK-topP-minP-sample采样计算。当输入isNeedSampleResult为false时，输出每个batch的最大词频logitsSelectIdx，以及topK-topP-minP采样后的词频分布logitsTopKPSelect；当输入isNeedSampleResult为true时，输出topK-topP-minP采样后的中间计算结果logitsIdx和logitsSortMasked，其中logitsSortMasked为词频logits经过topK-topP-minP采样计算后的中间结果，logitsIdx为logitsSortMasked在logits中对应的索引。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/unique_consecutive/README.md">unique_consecutive</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1687,22 +1727,22 @@
   <tr>
     <td>loss</td>
     <td><a href="../../loss/binary_cross_entropy/README.md">binary_cross_entropy</a></td>
-    <td>✗</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>计算x和y的二元交叉熵。</td>
   </tr>
   <tr>
     <td>loss</td>
     <td><a href="../../loss/binary_cross_entropy_grad/README.md">binary_cross_entropy_grad</a></td>
-    <td>✗</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>求二元交叉熵反向传播的梯度值。</td>
   </tr>
   <tr>
     <td>loss</td>
@@ -1922,7 +1962,7 @@
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>计算输入logits与标签target之间的BCELoss损失</td>
   </tr>
   <tr>
     <td>loss</td>
@@ -1996,6 +2036,16 @@
   </tr>
   <tr>
     <td>matmul</td>
+    <td><a href="../../matmul/dual_level_quant_batch_matmul/README.md">dual_level_quant_batch_matmul</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>完成二级量化mxfp4的矩阵乘计算。</td>
+  </tr>
+  <tr>
+    <td>matmul</td>
     <td><a href="../../matmul/fused_mat_mul/README.md">fused_mat_mul</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2003,6 +2053,16 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>矩阵乘与通用向量计算融合。</td>
+  </tr>
+  <tr>
+    <td>matmul</td>
+    <td><a href="../../matmul/fused_quant_mat_mul/README.md">fused_quant_mat_mul</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>量化矩阵乘与通用向量计算融合。</td>
   </tr>
   <tr>
     <td>matmul</td>
@@ -2093,6 +2153,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>完成张量x1与张量x2的矩阵乘计算。仅支持三维的Tensor传入。Tensor支持转置，转置序列根据传入的序列进行变更。permX1代表张量x1的转置序列，permX2代表张量x2的转置序列，序列值为0的是batch维度，其余两个维度做矩阵乘法。</td>
+  </tr>
+  <tr>
+    <td>matmul</td>
+    <td><a href="../../matmul/transpose_quant_batch_mat_mul/README.md">transpose_quant_batch_mat_mul</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>完成张量x1与张量x2量化的矩阵乘计算。仅支持三维的Tensor传入。Tensor支持转置，转置序列根据传入的序列进行变更。permX1代表张量x1的转置序列，permX2代表张量x2的转置序列，序列值为0的是batch维度，其余两个维度做矩阵乘法。</td>
   </tr>
   <tr>
     <td>matmul</td>
@@ -2237,10 +2307,10 @@
   <tr>
     <td>norm</td>
     <td><a href="../../norm/batch_norm_grad_v3/README.md">batch_norm_grad_v3</a></td>
-    <td>✗</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
@@ -2326,6 +2396,16 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/group_norm_silu_quant/README.md">group_norm_silu_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>x</td>
+    <td>AI Core</td>
+    <td>计算输入self的组归一化，均值meanOut，标准差的倒数rstdOut，以及对silu的输出进行量化的结果out。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/group_norm_silu/README.md">group_norm_silu</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2386,13 +2466,33 @@
   </tr>
   <tr>
     <td>norm</td>
-    <td><a href="../../norm/kv_rms_norm_rope_cache/README.md">kv_rms_norm_rope_cache</a></td>
+    <td><a href="../../norm/instance_norm/README.md">instance_norm</a></td>
     <td>✓</td>
     <td>✓</td>
-    <td>✓</td>
+    <td>✗</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>对输入张量(kv)的尾轴，拆分出左半边用于rms_norm计算，右半边用于rope计算，再将计算结果分别scatter到两块cache中。</td>
+    <td>用于执行Instance Normalization（实例归一化）操作。相比BatchNorm算子，InstanceNorm在每个样本的实例上进行归一化，而不是在整个批次上进行归一化，这使得该函数更适合处理图像等数据。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
+    <td><a href="../../norm/instance_norm_v3/README.md">instance_norm_v3</a></td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
+    <td><a href="../../norm/layer_norm_grad/README.md">layer_norm_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>LayerNorm的反向传播。用于计算输入张量的梯度，以便在反向传播过程中更新模型参数。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -2403,6 +2503,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>LayerNormV4的反向传播。用于计算输入张量的梯度，以便在反向传播过程中更新模型参数。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
+    <td><a href="../../norm/layer_norm_v3/README.md">layer_norm_v3</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对指定层进行均值为0、标准差为1的归一化计算。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -2422,7 +2532,7 @@
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>返回给定张量的矩阵范数或者向量范数。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -2450,7 +2560,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✓</td>
+    <td>✗</td>
     <td>AI Core</td>
     <td>将输入Tensor执行一个反量化的计算，再根据输入的weight、bias、epsilon执行归一化，最后根据输出的outputScale以及outputZeroPoint执行量化。</td>
   </tr>
@@ -2462,7 +2572,7 @@
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>返回给定张量的矩阵范数或者向量范数。</td>
+    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -2494,6 +2604,16 @@
     <td>AI Core</td>
     <td>RmsNorm算子是大模型常用的标准化操作，相比LayerNorm算子，其去掉了减去均值的部分。RmsNormQuant算子将RmsNorm算子以及RmsNorm后的Quantize算子融合起来，减少搬入搬出操作。</td>
   </tr>
+    <tr>
+    <td>norm</td>
+    <td><a href="../../norm/rms_norm_quant_v2/README.md">rms_norm_quant_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>RmsNorm算子是大模型常用的标准化操作，相比LayerNorm算子，其去掉了减去均值的部分。RmsNormQuantV2算子将RmsNorm算子以及RmsNorm归一化的输出给到1个或2个Quantize算子融合起来，减少搬入搬出操作。</td>
+  </tr>
   <tr>
     <td>norm</td>
     <td><a href="../../norm/sync_batch_norm_backward_elemt/README.md">sync_batch_norm_backward_elemt</a></td>
@@ -2523,16 +2643,6 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
-  </tr>
-  <tr>
-    <td>norm</td>
-    <td><a href="../../norm/layer_norm_v3/README.md">layer_norm_v3</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>对指定层进行均值为0、标准差为1的归一化计算。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -2826,6 +2936,26 @@
   </tr>
   <tr>
     <td>quant</td>
+    <td><a href="../../quant/dynamic_dual_level_mx_quant/README.md">dynamic_dual_level_mx_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>通过给定的level0BlockSize和level1BlockSize将输入进行两次划分，以数据块为粒度，进行目的数据类型为FLOAT4类的MX二级量化。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/grouped_dynamic_block_quant/README.md">grouped_dynamic_block_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>根据传入的分组索引的起始值对各个group以基本块的粒度进行量化，并输出量化参数scale。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
     <td><a href="../../quant/grouped_dynamic_mx_quant/README.md">grouped_dynamic_mx_quant</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2943,6 +3073,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>完成量化计算参数scale数据类型的转换，将FLOAT32的数据类型转换为硬件需要的UINT64类型。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/ifmr/README.md">ifmr</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>输入特征图重建的量化方法。</td>
   </tr>
    <tr>
     <td>rnn</td>

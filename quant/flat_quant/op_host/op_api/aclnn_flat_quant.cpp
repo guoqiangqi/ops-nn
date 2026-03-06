@@ -156,6 +156,11 @@ static bool CheckDim(
     auto p2Shape = kroneckerP2->GetViewShape();
     auto outShape = out->GetViewShape();
     auto quantScaleShape = quantScale->GetViewShape();
+    if (out->GetDataType() == op::DataType::DT_INT32 || out->GetDataType() == op::DataType::DT_INT4) {
+        OP_CHECK(
+            quantScaleShape.GetDimNum() == 1, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantScaleShape dim should be 1."),
+            return false);
+    }
     OP_CHECK(
         p1Shape.GetDimNum() == P_DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP1 tensor should be 2D."),
         return false);
@@ -223,6 +228,21 @@ static bool CheckShape(const aclTensor *x, const aclTensor *kroneckerP1, const a
     return true;
 }
 
+static bool CheckFormat(const aclTensor* x, const aclTensor* out, const aclTensor* quantScale)
+{
+    auto xFormat = x->GetStorageFormat();
+    auto outFormat = out->GetStorageFormat();
+    auto quantScaleFormat = quantScale->GetStorageFormat();
+    bool noSupportFormat =
+        ((xFormat == Format::FORMAT_FRACTAL_NZ) || (outFormat == Format::FORMAT_FRACTAL_NZ) ||
+         (quantScaleFormat == Format::FORMAT_FRACTAL_NZ));
+    if (noSupportFormat) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, " op [flat_quant] currently only supports ND format.");
+        return false;
+    }
+    return true;
+}
+
 static bool CheckNotNull(const aclTensor *x, const aclTensor *kroneckerP1, const aclTensor *kroneckerP2,
     const aclTensor *out, const aclTensor *quantScale)
 {
@@ -272,6 +292,7 @@ static aclnnStatus CheckParams(const aclTensor *x, const aclTensor *kroneckerP1,
     CHECK_RET(CheckNotNull(x, kroneckerP1, kroneckerP2, out, quantScale), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckDtypeValid(x, kroneckerP1, kroneckerP2, out, quantScale), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(x, kroneckerP1, kroneckerP2, out, quantScale), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckFormat(x, out, quantScale), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 }; // namespace
@@ -316,7 +337,7 @@ aclnnStatus aclnnFlatQuantGetWorkspaceSize(const aclTensor *x, const aclTensor *
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     auto outResult = l0op::ViewCopy(outTensor, out, uniqueExecutor.get());
-    CHECK_RET(outResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(outResult != nullptr, ACLNN_ERR_PARAM_INVALID);
     auto scaleResult = l0op::ViewCopy(quantScaleTensor, quantScale, uniqueExecutor.get());
     CHECK_RET(scaleResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 

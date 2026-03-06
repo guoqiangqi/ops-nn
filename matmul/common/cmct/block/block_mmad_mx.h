@@ -17,6 +17,7 @@
 #define MATMUL_BLOCK_MMAD_MX_QUANT_H
 #include "../utils/layout_utils.h"
 #include "../utils/common_utils.h"
+#include "../utils/quant_batch_matmul_constant.h"
 #include "../utils/tuple_utils.h"
 #include "../policy/dispatch_policy.h"
 #include "..//tile/tile_copy.h"
@@ -25,6 +26,7 @@ namespace Cmct {
 namespace Gemm {
 namespace Block {
 using namespace AscendC;
+using namespace Cmct::Gemm::QuantBatchMatmul;
 
 struct TileL1L0Param {
     uint64_t curM = 0;
@@ -79,6 +81,7 @@ public:
     uint64_t baseN_{16};
     uint64_t baseK_{16};
     bool isBias_{false};
+    static constexpr CubeFormat formatB = TagToFormat<LayoutB>::format;
     static constexpr bool transA = TagToTrans<LayoutA>::value;
     static constexpr bool transB = TagToTrans<LayoutB>::value;
     constexpr static uint64_t HALF_L0_SIZE = L0A_SIZE / DOUBLE_BUFFER_COUNT / sizeof(AType);
@@ -90,14 +93,8 @@ public:
     constexpr static uint64_t MXFP_GROUP_SIZE = 32UL;
     constexpr static uint64_t MXFP_DIVISOR_SIZE = 64UL;
     constexpr static uint64_t MXFP_MULTI_BASE_SIZE = 2;
-    constexpr static uint64_t IDX_M_TILE_IDX = 0UL;
-    constexpr static uint64_t IDX_N_TILE_IDX = 1UL;
-    constexpr static uint64_t IDX_M_IDX = 0UL;
-    constexpr static uint64_t IDX_N_IDX = 1UL;
-    constexpr static uint64_t IDX_K_IDX = 2UL;
     constexpr static uint64_t SCALE_BUFFER_NUM = 2;
     constexpr static uint64_t EVEN_FACTOR = 2UL;
-    constexpr static uint64_t B8_MIN_STEP = 2UL;
     // Set unitflag state: 3 = final accumulation, 2 = non-final accumulation
     constexpr static uint32_t FINAL_ACCUMULATION = 3;
     constexpr static uint32_t NON_FINAL_ACCUMULATION = 2;
@@ -242,6 +239,32 @@ public:
         AscendC::DataCopy(bl1Local, bGlobal, nd2nzParams);
     }
 
+    __aicore__ inline void CopyInB1WeightNz(const AscendC::GlobalTensor<BType> &bGlobal,
+                                            const AscendC::LocalTensor<BType> &bl1Local,
+                                            const TileL1L0Param &tileL1L0Param)
+    {
+        AscendC::GlobalTensor<uint8_t> bGlobalUInt8;
+        bGlobalUInt8.SetGlobalBuffer((__gm__ uint8_t *)bGlobal.GetPhyAddr());
+        auto bl1LocalUint8 = bl1Local.template ReinterpretCast<uint8_t>();
+
+        AscendC::DataCopyExtParams dataCopyParams;
+        AscendC::DataCopyPadExtParams<uint8_t> padParams;
+        if constexpr (transB) {
+            dataCopyParams.blockCount = Cmct::Gemm::CeilDiv(tileL1L0Param.curGmBKL1, C0_SIZE);
+            dataCopyParams.blockLen = tileL1L0Param.curAlignN * C0_SIZE;
+            dataCopyParams.srcStride =
+                (Cmct::Gemm::CeilAlign(n_, AscendC::BLOCK_CUBE) - tileL1L0Param.curAlignN) * C0_SIZE;
+            dataCopyParams.dstStride = 0;
+        } else {
+            int64_t curGmBKL1NZ = Cmct::Gemm::CeilAlign(tileL1L0Param.curGmBKL1, AscendC::BLOCK_CUBE);
+            dataCopyParams.blockCount = tileL1L0Param.curAlignN / C0_SIZE;
+            dataCopyParams.blockLen = curGmBKL1NZ * C0_SIZE;
+            dataCopyParams.srcStride = (Cmct::Gemm::CeilAlign(k_, AscendC::BLOCK_CUBE) - curGmBKL1NZ) * C0_SIZE;
+            dataCopyParams.dstStride = tileL1L0Param.curPadBKL1 - curGmBKL1NZ;
+        }
+        AscendC::DataCopyPad(bl1LocalUint8, bGlobalUInt8, dataCopyParams, padParams);
+    }
+
     __aicore__ inline void InitA1(const AscendC::LocalTensor<AType> &al1Local, TileL1L0Param &tileL1L0Param)
     {
         AscendC::LocalTensor<half> al1LocalHalf = al1Local.template ReinterpretCast<half>();
@@ -292,9 +315,16 @@ public:
             uint64_t kAlign = Cmct::Gemm::CeilDiv(tileL1L0Param.curGmBKL1, C0_SIZE) * AscendC::BLOCK_CUBE;
             offset = tileL1L0Param.curAlignN * kAlign;
         } else {
-            if (tileL1L0Param.curPadBKL1 == tileL1L0Param.curGmBKL1) {
-                return;
+            if constexpr (formatB == CubeFormat::NZ) {
+                if (tileL1L0Param.curPadBKL1 == Cmct::Gemm::CeilAlign(tileL1L0Param.curGmBKL1, AscendC::BLOCK_CUBE)) {
+                    return;
+                }
+            } else {
+                if (tileL1L0Param.curPadBKL1 == tileL1L0Param.curGmBKL1) {
+                    return;
+                }
             }
+            // when format of B is NZ, we reuse code for ND even though we initialize unnecessary extra space
             uint64_t n1 = Cmct::Gemm::CeilDiv(tileL1L0Param.curAlignN, C0_SIZE);
             offset = tileL1L0Param.curGmBKL1 * AscendC::BLOCK_CUBE;
             initConstValueParams.repeatTimes = n1;
@@ -308,6 +338,7 @@ public:
     __aicore__ inline void CopyInBias(const AscendC::GlobalTensor<BiasType> &biasGlobal,
                                       const AscendC::LocalTensor<BiasType> &cl1Local, uint64_t curNL1)
     {
+        // No need to add sync flag for bias L1 loading because bias loading operation can be covered by A/B/ScaleA/ScaleB load.
         AscendC::DataCopyPadParams padParams;
         // 单位为Byte
         AscendC::DataCopyParams biasParam{1, static_cast<uint16_t>(curNL1 * sizeof(BiasType)), 0, 0};
@@ -615,9 +646,15 @@ public:
     __aicore__ inline void CopyBInL1(AscendC::GlobalTensor<BType> bGlobal, TileL1L0Param tileL1L0Param, uint64_t l1BufId,
                                      uint64_t l1Iter)
     {
-        uint64_t offsetB = transB ? l1Iter * kL1_ : l1Iter * kL1_ * n_;
         InitB1(bL1Local_[l1BufferBOffset_[l1BufId]], tileL1L0Param);
-        CopyInB1(bGlobal[offsetB], bL1Local_[l1BufferBOffset_[l1BufId]], tileL1L0Param);
+        if constexpr (formatB == CubeFormat::NZ) {
+            uint64_t offsetB =
+                transB ? l1Iter * kL1_ * Cmct::Gemm::CeilAlign(n_, AscendC::BLOCK_CUBE) : l1Iter * kL1_ * C0_SIZE;
+            CopyInB1WeightNz(bGlobal[offsetB], bL1Local_[l1BufferBOffset_[l1BufId]], tileL1L0Param);
+        } else {
+            uint64_t offsetB = transB ? l1Iter * kL1_ : l1Iter * kL1_ * n_;
+            CopyInB1(bGlobal[offsetB], bL1Local_[l1BufferBOffset_[l1BufId]], tileL1L0Param);
+        }
     }
 
     __aicore__ inline void Iterate(TileL1L0Param &tileL1L0Param, MmadParams &mmadParams, uint64_t l1Iter, uint64_t l1BufId,
@@ -666,8 +703,8 @@ public:
                                       BlockShape singleShape)
     {
         TileL1L0Param tileL1L0Param;
-        tileL1L0Param.curM = Get<IDX_M_TILE_IDX>(singleShape);
-        tileL1L0Param.curN = Get<IDX_N_TILE_IDX>(singleShape);
+        tileL1L0Param.curM = Get<IDX_M_TILEIDX>(singleShape);
+        tileL1L0Param.curN = Get<IDX_N_TILEIDX>(singleShape);
         GetAlignMN(tileL1L0Param);
         AscendC::MmadParams mmadParams;
         mmadParams.m = tileL1L0Param.curM;
@@ -730,13 +767,8 @@ private:
     }
 
 private:
-    constexpr static uint16_t INPUT_BUFFER_FLAG_0 = 0;
-    constexpr static uint16_t INPUT_BUFFER_FLAG_1 = 1;
-    constexpr static uint16_t INPUT_BUFFER_FLAG_2 = 2;
-    constexpr static uint16_t INPUT_BUFFER_FLAG_3 = 3;
     constexpr static uint16_t SCALE_BUFFER_FLAG_0 = 4;
     constexpr static uint16_t SCALE_BUFFER_FLAG_1 = 5;
-    constexpr static int32_t BT_SIZE = 4096;
     uint16_t biasBufId_ = 0;
     uint64_t biasL1OneBuffer_ = 0UL;
     uint64_t aL1OneBuffer_ = 0UL;

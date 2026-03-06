@@ -19,7 +19,7 @@
 #include <util/math_util.h>
 #include <register/op_impl_registry.h>
 #include <graph/utils/type_utils.h>
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
 #include "conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.h"
 
@@ -29,8 +29,8 @@ namespace Conv {
 
 bool Conv3DDXV2KernelSplitFullLoadTiling::IsCapable()
 {
-    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
-        platform_ascendc::SocVersion::ASCEND910_95 &&
+    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch !=
+        NpuArch::DAV_3510 &&
         !IsSocVersionFuse(context_)) {
         return false;
     }
@@ -91,7 +91,7 @@ void Conv3DDXV2KernelSplitFullLoadTiling::InitBaseMNK(L0TilingParams& l0Params)
 
     l0Params.baseM = BASIC_BLOCK_SIZE_256;
     l0Params.baseN = BASIC_BLOCK_SIZE_256;
-    l0Params.baseK = BASIC_BLOCK_SIZE_128 / dtypeByte_;
+    l0Params.baseK = BASIC_BLOCK_SIZE_128 / dtypeByteL0b_;
 
     AdjustBaseMNK(l0Params, tilingRunInfo_);
 }
@@ -102,7 +102,7 @@ void Conv3DDXV2KernelSplitFullLoadTiling::AdjustBaseMNK(L0TilingParams& l0Params
     uint32_t baseN = l0Params.baseN;
     uint32_t baseK = l0Params.baseK;
     // only support al0Pbuffer = bl0Pbuffer = 2
-    uint32_t l0abMaxNum = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByte_;
+    uint32_t l0abMaxNum = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByteL0a_;
     uint32_t l0cMaxNum = platformInfo_.l0_c_size / l0Params.cl0Pbuffer / ge::GetSizeByDataType(ge::DT_FLOAT);
     uint64_t alingedMValue = Ops::Base::CeilAlign(tilingRunInfo.mValue, static_cast<uint64_t>(tilingRunInfo_.m0));
 

@@ -11,36 +11,48 @@
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 
-
 ## 功能说明
 
 - 接口功能：将GeluV2与DynamicQuant/AscendQuantV2进行融合，对输入的数据self进行Gelu激活后，对激活的结果进行量化，输出量化后的结果。
 
 - 计算公式：
+
 1. 先计算gelu计算得到geluOut
+
   - approximate = tanh
+
   $$
   geluOut=Gelu(self)=self × Φ(self)=0.5 * self * (1 + Tanh( \sqrt{2 / \pi} * (self + 0.044715 * self^{3})))
   $$
+
   - approximate = none
+
   $$
    geluOut=Gelu(self)=self × Φ(self)=0.5 * self *[1 + erf(self/\sqrt{2})]
   $$
+
 2. 再对geluOut进行量化操作
+
   - quant_mode = static
+
   $$
   y = round\_to\_dst\_type(geluOut * inputScaleOptional + inputOffsetOptional, round\_mode)
   $$
+
   - quant_mode = dynamic
+
     $$
     geluOut = geluOut * inputScaleOptional
     $$
+
     $$
     Max = max(abs(geluOut))
     $$
+
     $$
     outScaleOptional = Max/maxValue
     $$
+    
     $$
     y = round\_to\_dst\_type(geluOut / outScaleOptional, round\_mode)
     $$
@@ -57,6 +69,7 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnGeluQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGeluQuant”接口执行计算。
+
 ```Cpp
 aclnnStatus aclnnGeluQuantGetWorkspaceSize(
     const aclTensor* self,
@@ -85,13 +98,13 @@ aclnnStatus aclnnGeluQuant(
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 1500px"><colgroup>
-  <col style="width: 201px">
+  <col style="width: 301px">
   <col style="width: 115px">
   <col style="width: 200px">
   <col style="width: 320px">
   <col style="width: 177px">
   <col style="width: 104px">
-  <col style="width: 238px">
+  <col style="width: 138px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -107,7 +120,7 @@ aclnnStatus aclnnGeluQuant(
     </tr></thead>
    <tbody>
       <tr>
-      <td>self</td>
+      <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入self。</td>
       <td><ul><li>不支持空Tensor。</li><li>quantMode为"dynamic"时shape支持2-8维。</li><li>quantMode为"static"时shape支持1-8维。</li></ul></td>
@@ -117,7 +130,7 @@ aclnnStatus aclnnGeluQuant(
       <td>√</td>
     </tr>
      <tr>
-      <td>inputScaleOptional</td>
+      <td>inputScaleOptional（aclTensor*）</td>
       <td>输入</td>
       <td>算子的输入，公式中的inputScaleOptional。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape仅支持1维，大小只能是self的尾轴维度大小或1。</li><li>当quantMode为static的时候为必选输入，为dynamic的时候为可选输入。</li></ul></td>
@@ -126,7 +139,7 @@ aclnnStatus aclnnGeluQuant(
       <td>1</td>
       <td>√</td>
     </tr>
-      <td>inputOffsetOptional</td>
+      <td>inputOffsetOptional（aclTensor*）</td>
       <td>输入</td>
       <td>算子的可选输入，公式中的inputOffsetOptional。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape仅支持1维，与inputScaleOptional的dtype和shape保持一致。</li><li>当quantMode为dynamic时，inputScaleOptional不输入的情况下，offset不输入。</li></ul></td>
@@ -136,7 +149,7 @@ aclnnStatus aclnnGeluQuant(
       <td>√</td>
     </tr>
       <tr>
-      <td>approximate</td>
+      <td>approximate（char*）</td>
       <td>输入</td>
       <td>公式中的approximate，gelu激活函数的模式。</td>
       <td>approximate仅支持{"none", "tanh"}。</td>
@@ -146,7 +159,7 @@ aclnnStatus aclnnGeluQuant(
       <td>-</td>
     </tr>
        <tr>
-      <td>quantMode</td>
+      <td>quantMode（char*）</td>
       <td>输入</td>
       <td>公式中的quantMode，量化的模式。</td>
       <td>quantMode仅支持{"static", "dynamic"}, 分别对应量化模式为静态量化和动态量化。</td>
@@ -156,7 +169,7 @@ aclnnStatus aclnnGeluQuant(
       <td>-</td>
     </tr>
        <tr>
-      <td>roundMode</td>
+      <td>roundMode（char*）</td>
       <td>输入</td>
       <td>公式中的approximate，gelu激活函数的模式。</td>
       <td><ul><li>支持{"rint", "round", "hybrid"}模式。</li><li>dstType为2/35/36，对应的数据类型为INT8/FLOAT8_E4M3FN/FLOAT8_E5M2时，仅支持{"rint"}。</li><li>dstType为34，对应的数据类型为HIFLOAT8，支持{"round", "hybrid"}。</li></ul></td>
@@ -166,17 +179,17 @@ aclnnStatus aclnnGeluQuant(
       <td>-</td>
     </tr>
       <tr>
-      <td>dstType</td>
+      <td>dstType（int64_t）</td>
       <td>输入</td>
       <td>公式中的dst_type。</td>
       <td>指定数据转换后y的类型，输入范围为{2, 34, 35, 36}，分别对应输出y的数据类型为{2: INT8, 34: HIFLOAT8, 35: FLOAT8_E5M2, 36: FLOAT8_E4M3FN}。</td>
-      <td>INT64</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
       <tr>
-      <td>y</td>
+      <td>y（aclTensor*）</td>
       <td>输出</td>
       <td>激活后输出量化后的对应结果，公式中的y。</td>
       <td><ul><li>不支持空Tensor。</li><li>数据类型需与dstType对应。</li><li>与self的shape大小保持一致。</li></ul></td>
@@ -186,7 +199,7 @@ aclnnStatus aclnnGeluQuant(
       <td>√</td>
     </tr>
       <tr>
-      <td>outScaleOptional</td>
+      <td>outScaleOptional（aclTensor*）</td>
       <td>输出</td>
       <td>动态量化的量化尺度，公式中的outScaleOptional。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape比self维度少1维。</li><li>维度大小与self除了最后一个维度外的大小一致。</li><li>当quantMode为static时，outScaleOptional输出应该为空指针。</li></ul></td>
@@ -196,7 +209,7 @@ aclnnStatus aclnnGeluQuant(
       <td>√</td>
     </tr>
        <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -206,7 +219,7 @@ aclnnStatus aclnnGeluQuant(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -221,7 +234,9 @@ aclnnStatus aclnnGeluQuant(
 - **返回值：**
 
 aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
 第一段接口会完成入参校验，出现以下场景时报错：
+
 <table style="undefined;table-layout: fixed; width: 1048px"><colgroup>
 <col style="width: 319px">
 <col style="width: 108px">
@@ -252,7 +267,6 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
 </tbody>
 </table>
 
- 
 ## aclnnGeluQuant
 
 - **参数说明：**
@@ -302,8 +316,8 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
 
 - inputScaleOptional的数据类型与self的类型一致，或者在类型不一致时采用精度更高的类型。
 
-
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
   
 ```Cpp

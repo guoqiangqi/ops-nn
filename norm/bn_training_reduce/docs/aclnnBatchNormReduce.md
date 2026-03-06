@@ -1,11 +1,18 @@
 # aclnnBatchNormReduce
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/bn_training_reduce)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+
 
 ## 功能说明
 
@@ -23,9 +30,9 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnBatchNormReduceGetWorkspaceSize”接口获取入参并根据计算流程所需workspace大小，再调用“aclnnBatchNormReduce”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnBatchNormReduceGetWorkspaceSize”接口获取入参并根据计算流程所需workspace大小，再调用“aclnnBatchNormReduce”接口执行计算。
 
-```cpp
+```Cpp
 aclnnStatus aclnnBatchNormReduceGetWorkspaceSize(
   const aclTensor *x,
   aclTensor       *sum,
@@ -34,7 +41,7 @@ aclnnStatus aclnnBatchNormReduceGetWorkspaceSize(
   aclOpExecutor   **executor)
 ```
 
-```cpp
+```Cpp
 aclnnStatus aclnnBatchNormReduce(
   void          *workspace,
   uint64_t       workspaceSize,
@@ -68,7 +75,7 @@ aclnnStatus aclnnBatchNormReduce(
       </tr></thead>
     <tbody>
     <tr>
-      <td>x</td>
+      <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>表示需要求和的源数据张量。对应公式中的`x`。</td>
       <td>支持空Tensor。</td>
@@ -78,7 +85,7 @@ aclnnStatus aclnnBatchNormReduce(
       <td>√</td>
     </tr>
     <tr>
-      <td>sum</td>
+      <td>sum（aclTensor*）</td>
       <td>输出</td>
       <td>表示求和的输出Tensor，对应公式中的`sum`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要与输入`x`的第二维的值一致。</li></ul></td>
@@ -88,7 +95,7 @@ aclnnStatus aclnnBatchNormReduce(
       <td>√</td>
     </tr>
     <tr>
-      <td>squareSum</td>
+      <td>squareSum（aclTensor*）</td>
       <td>输出</td>
       <td>表示求平方和的输出Tensort，对应公式中的`squareSum`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要与输入`x`的第二维的值一致。</li></ul></td>
@@ -98,7 +105,7 @@ aclnnStatus aclnnBatchNormReduce(
       <td>√</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -108,7 +115,7 @@ aclnnStatus aclnnBatchNormReduce(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -119,12 +126,12 @@ aclnnStatus aclnnBatchNormReduce(
     </tr>
   </tbody>
   </table>
-
+  
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
-
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -199,7 +206,7 @@ aclnnStatus aclnnBatchNormReduce(
 
 - **返回值**：
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -208,7 +215,7 @@ aclnnStatus aclnnBatchNormReduce(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

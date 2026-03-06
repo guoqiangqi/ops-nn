@@ -4,21 +4,28 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+|  <term>Kirin X90 处理器系列产品</term> | √ |
+|  <term>Kirin 9030 处理器系列产品</term> | √ |
+
 
 ## 功能说明
 
 - 算子功能：对输入的两个张量列表执行逐元素相减运算，并可以通过alpha参数调整相减系数。
 
 - 计算公式：
-
+ 
   $$
   x1 = [{x1_0}, {x1_1}, ... {x1_{n-1}}]\\
   x2 = [{x2_0}, {x2_1}, ... {x2_{n-1}}]\\
   y = [{y_0}, {y_1}, ... {y_{n-1}}]\\
   $$
-
+  
   $$
   y_i = x1_i-{x2_i}*alpha (i=0,1,...n-1)
   $$
@@ -59,7 +66,7 @@
       <td>alpha</td>
       <td>输入</td>
       <td>表示进行相减运算的第二个输入的系数，对应公式中的`alpha`。元素个数为1。</td>
-      <td>FLOAT32、FLOAT16、INT32、BFLOAT16、DOUBLE、INT64</td><!--V2新增了DOUBLE、INT64；aclnn都没有BF16-->
+      <td>FLOAT32、FLOAT16、INT32、BFLOAT16、DOUBLE、INT64</td>
       <td>ND</td>
     </tr>
     <tr>

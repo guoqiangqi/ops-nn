@@ -1,11 +1,18 @@
 # aclnnSyncBatchNormGatherStats
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/sync_batch_norm_gather_stats)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+
 
 ## 功能说明
 
@@ -14,27 +21,27 @@
 
 - 计算公式：
 
-     $$
-     batchMean = \frac{\sum^N_{i=0}{totalSum[i]}}{\sum^N_{i=0}{sampleCount[i]}}
-     $$
+  $$
+  batchMean = \frac{\sum^N_{i=0}{totalSum[i]}}{\sum^N_{i=0}{sampleCount[i]}}
+  $$
 
-     $$
-     batchVar = \frac{\sum^N_{i=0}{totalSquareSum[i]}}{\sum^N_{i=0}{sampleCount[i]}} - batchMean^2
-     $$
+  $$
+  batchVar = \frac{\sum^N_{i=0}{totalSquareSum[i]}}{\sum^N_{i=0}{sampleCount[i]}} - batchMean^2
+  $$
 
-     $$
-     batchInvstd = \frac{1}{\sqrt{batchVar + ε}}
-     $$
+  $$
+  batchInvstd = \frac{1}{\sqrt{batchVar + ε}}
+  $$
 
-     $$
-     runningMean = runningMean*(1-momentum) + momentum*batchMean
-     $$
+  $$
+  runningMean = runningMean*(1-momentum) + momentum*batchMean
+  $$
 
-     $$
-     runningVar = runningVar*(1-momentum) + momentum*(batchVar* \frac{\sum^N_{i=0}
-     {sampleCount[i]}}{\sum^N_{i=0}{sampleCount[i]}-1})
-     $$
-
+  $$
+  runningVar = runningVar*(1-momentum) + momentum*(batchVar*   \frac{\sum^N_{i=0}
+  {sampleCount[i]}}{\sum^N_{i=0}{sampleCount[i]}-1})
+  $$
+  
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnSyncBatchNormGatherStatsGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnSyncBatchNormGatherStats”接口执行计算。
@@ -89,7 +96,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
   </tr></thead>
     <tbody>
     <tr>
-        <td>totalSum</td>
+        <td>totalSum（aclTensor*）</td>
         <td>输入</td>
         <td>表示各设备的通道特征和，对应公式中的totalSum。</td>
         <td>第一维必须大于0。</td>
@@ -99,7 +106,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
         <td>√</td>
     </tr>
     <tr>
-        <td>totalSquareSum</td>
+        <td>totalSquareSum（aclTensor*）</td>
         <td>输入</td>
         <td>表示各设备的通道特征平方，对应公式中的totalSquareSum。</td>
         <td><ul><li>第一维必须大于0。</li><li>shape与totalSum相同。</li></ul></td>
@@ -109,7 +116,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
         <td>√</td>
     </tr>
     <tr>
-        <td>sampleCount</td>
+        <td>sampleCount（aclTensor*）</td>
         <td>输入</td>
         <td>表示各设备的样本计数，对应公式中的sampleCount。</td>
         <td><ul><li>第一维必须大于0。</li><li>shape与totalSum的第一维一致。</li></ul></td>
@@ -119,7 +126,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
         <td>√</td>
     </tr>
     <tr>
-        <td>mean</td>
+        <td>mean（aclTensor*）</td>
         <td>输入</td>
         <td>表示计算过程中的均值，对应公式中的runningMean。</td>
         <td><ul><li>支持空Tensor。</li><li>shape与totalSum的第二维一致。</li></ul></td>
@@ -129,7 +136,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
         <td>√</td>
     </tr>
     <tr>
-        <td>variance</td>
+        <td>variance（aclTensor*）</td>
         <td>输入</td>
         <td>表示计算过程中的方差，对应公式中的runningVar。</td>
         <td><ul><li>支持空Tensor。</li><li>shape与totalSum的第二维一致。</li></ul></td>
@@ -139,27 +146,27 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
         <td>√</td>
     </tr>
     <tr>
-        <td>momentum</td>
+        <td>momentum（float）</td>
         <td>输入</td>
         <td>runningMean和runningVar的指数平滑参数。</td>
         <td>-</td>
-        <td>FLOAT</td>
+        <td>-</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
     </tr>
     <tr>
-        <td>eps</td>
+        <td>eps（float）</td>
         <td>输入</td>
         <td>用于防止产生除0的偏移。</td>
         <td>-</td>
-        <td>FLOAT</td>
+        <td>-</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
     </tr>
     <tr>
-        <td>batchMean</td>
+        <td>batchMean（aclTensor*）</td>
         <td>输出</td>
         <td>表示全局批均值，对应公式中的batchMean。</td>
         <td><ul><li>第一维必须大于0。</li></ul></td>
@@ -169,7 +176,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
         <td>√</td>
     </tr>
     <tr>
-        <td>batchInvstd</td>
+        <td>batchInvstd（aclTensor*）</td>
         <td>输出</td>
         <td>表示标准差倒数，对应公式中的batchInvstd。</td>
         <td><ul><li>第一维必须大于0。</li></ul></td>
@@ -179,7 +186,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
         <td>√</td>
     </tr>
     <tr>
-        <td>workspaceSize</td>
+        <td>workspaceSize（uint64_t*）</td>
         <td>输出</td>
         <td>返回需要在Device侧申请的workspace大小。</td>
         <td>-</td>
@@ -189,7 +196,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
         <td>-</td>
     </tr>
     <tr>
-        <td>executor</td>
+        <td>executor（aclOpExecutor**）</td>
         <td>输出</td>
         <td>返回op执行器，包含了算子计算流程。</td>
         <td>-</td>
@@ -211,9 +218,9 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
   第一段接口会完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
- 	<col style="width: 268px">
- 	<col style="width: 140px">
- 	<col style="width: 762px">
+  <col style="width: 268px">
+  <col style="width: 140px">
+  <col style="width: 762px">
   </colgroup>
   <thead>
     <tr>
@@ -362,13 +369,13 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 构造输入与输出，需要根据API的接口自定义构造
-  std::vector<int64_t> totalSumShape = {1, 2};
-  std::vector<int64_t> totalSquareSumShape = {1, 2};
-  std::vector<int64_t> sampleCountShape = {1};
-  std::vector<int64_t> meanShape = {2};
-  std::vector<int64_t> varShape = {2};
-  std::vector<int64_t> batchMeanShape = {2};
-  std::vector<int64_t> batchInvstdShape = {2};
+  std::vector<int64_t> totalSumShape = {1, 2}; 
+  std::vector<int64_t> totalSquareSumShape = {1, 2}; 
+  std::vector<int64_t> sampleCountShape = {1}; 
+  std::vector<int64_t> meanShape = {2}; 
+  std::vector<int64_t> varShape = {2}; 
+  std::vector<int64_t> batchMeanShape = {2}; 
+  std::vector<int64_t> batchInvstdShape = {2}; 
   void* totalSumDeviceAddr = nullptr;
   void* totalSquareSumDeviceAddr = nullptr;
   void* sampleCountDeviceAddr = nullptr;
@@ -383,12 +390,12 @@ int main() {
   aclTensor* var = nullptr;
   aclTensor* batchMean = nullptr;
   aclTensor* batchInvstd = nullptr;
-  std::vector<float> totalSumData = {300, 400};
-  std::vector<float> totalSquareSumData = {300, 400};
+  std::vector<float> totalSumData = {300, 400}; 
+  std::vector<float> totalSquareSumData = {300, 400}; 
   std::vector<int32_t> sampleCountData = {400};
-  std::vector<float> meanData = {400, 400};
-  std::vector<float> varData = {400, 400};
-  std::vector<float> batchMeanData = {0, 0};
+  std::vector<float> meanData = {400, 400}; 
+  std::vector<float> varData = {400, 400}; 
+  std::vector<float> batchMeanData = {0, 0}; 
   std::vector<float> batchInvstdData = {0, 0};
   float momentum = 1e-1;
   float eps = 1e-5;

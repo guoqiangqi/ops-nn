@@ -14,7 +14,7 @@
  */
 
 #include "conv3d_base_tiling.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "register/op_def_registry.h"
 #include "error_util.h"
 #include "conv/common/op_host/op_tiling/conv_tiling_templates_registry.h"
@@ -26,7 +26,7 @@ using namespace optiling::conv_ops_tiling;
 namespace optiling {
 
 CONV_REGISTER_TILING_TEMPLATE(Conv3DV2, Conv3dBaseTiling,
-    static_cast<int32_t>(platform_ascendc::SocVersion::ASCEND910B), 0);
+    static_cast<int32_t>(NpuArch::DAV_2201), 0);
 
 static ge::graphStatus Conv3DV2TilingFunc(gert::TilingContext* context)
 {

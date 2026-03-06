@@ -1,12 +1,17 @@
 # aclnnSilu
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/swish)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-| <term>Ascend 950PR/Ascend 950DT</term> |√|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     √    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -32,9 +37,9 @@ aclnnStatus aclnnSiluGetWorkspaceSize(
 
 ```Cpp
 aclnnStatus aclnnSilu(
-  void*           workspace,
-  uint64_t        workspaceSize,
-  aclOpExecutor*  executor,
+  void*           workspace, 
+  uint64_t        workspaceSize, 
+  aclOpExecutor*  executor, 
   aclrtStream     stream)
 ```
 
@@ -43,13 +48,13 @@ aclnnStatus aclnnSilu(
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 1390px"><colgroup>
-  <col style="width: 171px">
+  <col style="width: 271px">
   <col style="width: 115px">
   <col style="width: 200px">
   <col style="width: 240px">
   <col style="width: 177px">
   <col style="width: 104px">
-  <col style="width: 238px">
+  <col style="width: 138px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -65,7 +70,7 @@ aclnnStatus aclnnSilu(
     </tr></thead>
   <tbody>
     <tr>
-      <td>self</td>
+      <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>待进行Silu计算的入参，公式中的输入self。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与out一致。</li></ul></td>
@@ -75,7 +80,7 @@ aclnnStatus aclnnSilu(
       <td>√</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>计算的出参，公式中的out。</td>
       <td>数据类型和shape需要与self一致。</td>
@@ -85,7 +90,7 @@ aclnnStatus aclnnSilu(
       <td>√</td>
     </tr>
        <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -95,7 +100,7 @@ aclnnStatus aclnnSilu(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -106,11 +111,15 @@ aclnnStatus aclnnSilu(
     </tr>
   </tbody>
   </table>
+  
+   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -181,7 +190,6 @@ aclnnStatus aclnnSilu(
   </tbody>
   </table>
 
-
 - **返回值：**
 
     aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -192,7 +200,9 @@ aclnnStatus aclnnSilu(
   - aclnnSilu默认确定性实现。
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>

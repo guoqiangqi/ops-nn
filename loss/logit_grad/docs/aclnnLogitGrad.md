@@ -1,11 +1,17 @@
 # aclnnLogitGrad
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/logit_grad)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>     |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
@@ -17,7 +23,7 @@
 
 $$
 dx_i=
-\begin{cases}
+\begin{cases} 
 NaN, & \text{if } x < \text0 \text{ or } x > 1 ,eps <0 \\
 0, & \text{if } x < \text{eps} \text{ or } x > 1 - \text{eps},eps \geq 0 \\
 \frac{dy_i}{x_i \cdot (1 - x_i)}, & \text{if } \text{eps} \leq x_i \leq 1 - \text{eps} \\
@@ -30,19 +36,19 @@ $$
 
 ```Cpp
 aclnnStatus aclnnLogitGradGetWorkspaceSize(
-  const aclTensor *x,
-  const aclTensor *dy,
-  double           eps,
-  const aclTensor *out,
-  uint64_t        *workspaceSize,
+  const aclTensor *x, 
+  const aclTensor *dy, 
+  double           eps, 
+  const aclTensor *out, 
+  uint64_t        *workspaceSize, 
   aclOpExecutor  **executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnLogitGrad(
-  void            *workspace,
-  uint64_t         workspaceSize,
-  aclOpExecutor   *executor,
+  void            *workspace, 
+  uint64_t         workspaceSize, 
+  aclOpExecutor   *executor, 
   aclrtStream      stream)
 ```
 
@@ -51,13 +57,13 @@ aclnnStatus aclnnLogitGrad(
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 1400px"><colgroup>
-  <col style="width: 171px">
+  <col style="width: 271px">
   <col style="width: 115px">
   <col style="width: 200px">
   <col style="width: 250px">
   <col style="width: 177px">
   <col style="width: 104px">
-  <col style="width: 238px">
+  <col style="width: 138px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -73,7 +79,7 @@ aclnnStatus aclnnLogitGrad(
     </tr></thead>
   <tbody>
     <tr>
-      <td>x</td>
+      <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>输入的张量，公式中的x。</td>
       <td>支持空Tensor。</td>
@@ -83,7 +89,7 @@ aclnnStatus aclnnLogitGrad(
       <td>√</td>
     </tr>
       <tr>
-      <td>dy</td>
+      <td>dy（aclTensor*）</td>
       <td>输入</td>
       <td>正向输出结果的梯度，公式中的dy。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型、数据格式和shape与输入x保持一致。</li></ul></td>
@@ -93,17 +99,17 @@ aclnnStatus aclnnLogitGrad(
       <td>√</td>
     </tr>
       <tr>
-      <td>eps</td>
+      <td>eps（double）</td>
       <td>输入</td>
       <td>输入input的epsilon限制边界，防止除0错误，公式中的eps。</td>
       <td>建议值-1。</td>
-      <td>DOUBLE</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>输出张量，公式中的输出dx。</td>
       <td>输出的数据类型、数据格式和shape与输入x保持一致。</td>
@@ -113,7 +119,7 @@ aclnnStatus aclnnLogitGrad(
       <td>√</td>
     </tr>
      <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -123,7 +129,7 @@ aclnnStatus aclnnLogitGrad(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -138,7 +144,9 @@ aclnnStatus aclnnLogitGrad(
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">

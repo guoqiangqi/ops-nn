@@ -13,7 +13,6 @@
  * \brief softplus def
  */
 
-#include <cstdint>
 #include "register/op_def_registry.h"
 
 namespace ops {
@@ -40,7 +39,7 @@ class Softplus : public OpDef {
                 .NeedCheckSupportFlag(false)
                 .PrecisionReduceFlag(true)
                 .ExtendCfgInfo("opFile.value", "softplus_apt");
-            this->AICore().AddConfig("ascend910_95", aicoreConfig);
+            this->AICore().AddConfig("ascend950", aicoreConfig);
             this->AICore().AddConfig("mc62cm12a", aicoreConfig);
         }
 };

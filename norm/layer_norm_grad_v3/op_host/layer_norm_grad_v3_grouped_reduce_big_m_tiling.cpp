@@ -179,15 +179,9 @@ ge::graphStatus LayerNormGradV3GroupedReduceBigMTiling::DoOpTiling()
 
 ge::graphStatus LayerNormGradV3GroupedReduceBigMTiling::GetWorkspaceSize()
 {
-    auto platformInfo = context_->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    int64_t ascendcWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-
-    constexpr int64_t DEFAULT_WORKSPACE_SIZE = 32 * 1024 * 1024;
+    constexpr int64_t DEFAULT_WORKSPACE_SIZE = 16 * 1024 * 1024;
     constexpr int64_t NUM_TWO = 2;
-    int64_t wsSize = commonParams.coreNum * commonParams.colSize * NUM_TWO + DEFAULT_WORKSPACE_SIZE;
-    wsSize += ascendcWorkspaceSize;
+    int64_t wsSize = commonParams.coreNum * commonParams.colSize * NUM_TWO * sizeof(float) + DEFAULT_WORKSPACE_SIZE;
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     if (workspaces == nullptr) {
         return ge::GRAPH_FAILED;
@@ -198,8 +192,8 @@ ge::graphStatus LayerNormGradV3GroupedReduceBigMTiling::GetWorkspaceSize()
 
 ge::graphStatus LayerNormGradV3GroupedReduceBigMTiling::PostTiling()
 {
-    int64_t blockDim = commonParams.coreNum;
-    context_->SetBlockDim(blockDim);
+    int64_t numBlocks = commonParams.coreNum;
+    context_->SetBlockDim(numBlocks);
     context_->SetScheduleMode(1); // Set to batch mode, all cores start simultaneously
     td_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(td_.GetDataSize());

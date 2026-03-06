@@ -21,6 +21,7 @@ class SiluGrad : public testing::Test {
     std::cout << "SiluGrad SetUp" << std::endl;
   }
 
+
   static void TearDownTestCase() {
     std::cout << "SiluGrad TearDown" << std::endl;
   }
@@ -31,9 +32,9 @@ TEST_F(SiluGrad, siluGrad_test1)
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend910_95";
-    optiCompilationInfo.soc_version = "Ascend910_95";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910_95"] = platformInfo;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("SiluGrad")->infer_shape;

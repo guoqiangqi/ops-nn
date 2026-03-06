@@ -16,6 +16,15 @@
 namespace RmsNorm {
 using namespace AscendC;
 
+
+/**
+ * Get the block size of unified buffer in bytes
+ */
+__aicore__ inline constexpr uint32_t GetUbBlockSize()
+{
+    return 32U;
+}
+
 /**
  * Get the size of vector registers in bytes
  */
@@ -62,6 +71,9 @@ constexpr int32_t MOV_2 = 2;
 constexpr int32_t MOV_4 = 4;
 constexpr int32_t MOV_8 = 8;
 constexpr int32_t MOV_16 = 16;
+constexpr int32_t ADD_RMS_NORM_MODE = 1;
+constexpr int32_t PRE_RMS_NORM_MODE = 2;
+constexpr int32_t POST_RMS_NORM_MODE = 3;
 
 template <typename T>
 __aicore__ inline T CeilDiv(T x, T y)
@@ -157,7 +169,7 @@ __aicore__ inline void ReduceSumFP32(
     if (g_coreType == AIV) {
         WholeReduceSum<float, false>(dst_local, work_local, MASK_PLACEHOLDER, 1, 0, 1, 0);
     }
-#elif !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#elif !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     WholeReduceSum<float, false>(dst_local, work_local, MASK_PLACEHOLDER, 1, 1, 1, DEFAULT_REPEAT_STRIDE);
 #endif
     PipeBarrier<PIPE_V>();
@@ -220,7 +232,7 @@ __aicore__ inline void BlockReduceSumFP32(
 template <typename T, typename U, typename R>
 __aicore__ inline void DataCopyCustom(const U& dstTensor, const R& srcTensor, const uint32_t count)
 {
-#if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     DataCopyParams copyParams;
     copyParams.blockLen = count * sizeof(T);
     copyParams.blockCount = 1;

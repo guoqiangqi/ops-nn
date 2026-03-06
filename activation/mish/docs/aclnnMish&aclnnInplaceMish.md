@@ -1,11 +1,17 @@
 # aclnnMish&aclnnInplaceMish
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/mish)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -61,13 +67,13 @@ aclnnStatus aclnnInplaceMish(
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 1360px"><colgroup>
-  <col style="width: 111px">
+  <col style="width: 211px">
   <col style="width: 115px">
   <col style="width: 220px">
   <col style="width: 250px">
   <col style="width: 177px">
   <col style="width: 104px">
-  <col style="width: 238px">
+  <col style="width: 138px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -83,7 +89,7 @@ aclnnStatus aclnnInplaceMish(
     </tr></thead>
   <tbody>
       <tr>
-      <td>self</td>
+      <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>输入的张量，公式中的输入self。</td>
       <td><ul><li>数据类型和shape与out相同。</li><li>支持空Tensor。</li></ul></td>
@@ -93,7 +99,7 @@ aclnnStatus aclnnInplaceMish(
       <td>√</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>表示激活函数的输出，公式中的输出out。</td>
       <td><ul><li>数据类型和shape与self相同。</li><li>数据格式需要与self一致。</li></ul></td>
@@ -103,7 +109,7 @@ aclnnStatus aclnnInplaceMish(
       <td>√</td>
     </tr>
      <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -113,7 +119,7 @@ aclnnStatus aclnnInplaceMish(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -124,11 +130,15 @@ aclnnStatus aclnnInplaceMish(
     </tr>
   </tbody>
   </table>
+  
+   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -210,13 +220,13 @@ aclnnStatus aclnnInplaceMish(
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 1370px"><colgroup>
-  <col style="width: 171px">
+  <col style="width: 271px">
   <col style="width: 115px">
   <col style="width: 220px">
   <col style="width: 200px">
   <col style="width: 177px">
   <col style="width: 104px">
-  <col style="width: 238px">
+  <col style="width: 138px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -232,7 +242,7 @@ aclnnStatus aclnnInplaceMish(
     </tr></thead>
   <tbody>
       <tr>
-      <td>selfRef</td>
+      <td>selfRef（aclTensor*）</td>
       <td>输入输出</td>
       <td>公式中的self与out。</td>
       <td>支持空Tensor。</td>
@@ -242,7 +252,7 @@ aclnnStatus aclnnInplaceMish(
       <td>√</td>
     </tr>
       <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -252,7 +262,7 @@ aclnnStatus aclnnInplaceMish(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -263,11 +273,15 @@ aclnnStatus aclnnInplaceMish(
     </tr>
   </tbody>
   </table>
+  
+   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -345,6 +359,7 @@ aclnnStatus aclnnInplaceMish(
   - aclnnMish&aclnnInplaceMish默认确定性实现。
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 **aclnnMish接口调用示例：**
@@ -482,7 +497,9 @@ int main() {
   return 0;
 }
 ```
+
 **aclnnInplaceMish接口调用示例：**
+
 ```Cpp
 #include <iostream>
 #include <vector>
@@ -607,4 +624,3 @@ int main() {
   return 0;
 }
 ```
-

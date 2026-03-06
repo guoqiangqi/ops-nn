@@ -13,7 +13,6 @@
  * \brief swish_grad def
  */
 
-#include <cstdint>
 #include "register/op_def_registry.h"
 
 namespace ops {
@@ -50,7 +49,7 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "swish_grad_apt");
-        this->AICore().AddConfig("ascend910_95", aicoreConfig);
+        this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
 

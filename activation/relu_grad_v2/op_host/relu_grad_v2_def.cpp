@@ -13,7 +13,6 @@
  * \brief relu_grad_v2
  */
 
-#include <cstdint>
 #include "register/op_def_registry.h"
 
 namespace ops {
@@ -47,7 +46,7 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "relu_grad_v2_apt");
-        this->AICore().AddConfig("ascend910_95", aicoreConfig);
+        this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
 

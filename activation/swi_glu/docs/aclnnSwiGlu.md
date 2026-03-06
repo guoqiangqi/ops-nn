@@ -14,15 +14,20 @@
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
+
 - 接口功能：Swish门控线性单元激活函数，实现x的SwiGlu计算。  
+
 - 计算公式：  
+
   <p style="text-align: center">
   out<sub>i</sub> = SwiGlu(x<sub>i</sub>)=Swish(A<sub>i</sub>)*B<sub>i</sub>
   </p>
   其中，A<sub>i</sub>表示x<sub>i</sub>按指定dim维度一分为二的前半部分张量，B<sub>i</sub>表示x<sub>i</sub>按指定dim维度一分为二的后半部分张量。
 
 ## 函数原型
+
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnSwiGluGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwiGlu”接口执行计算。
+
 ```Cpp
 aclnnStatus aclnnSwiGluGetWorkspaceSize(
   const aclTensor *x,
@@ -45,13 +50,13 @@ aclnnStatus aclnnSwiGlu(
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 1420px"><colgroup>
-  <col style="width: 171px">
+  <col style="width: 271px">
   <col style="width: 115px">
   <col style="width: 200px">
   <col style="width: 270px">
   <col style="width: 177px">
   <col style="width: 104px">
-  <col style="width: 238px">
+  <col style="width: 138px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -67,7 +72,7 @@ aclnnStatus aclnnSwiGlu(
     </tr></thead>
   <tbody>
     <tr>
-      <td>x</td>
+      <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>表示待计算的数据，公式中的x<sub>i</sub>。</td>
       <td><ul><li>支持空Tensor。</li><li>维度必须大于0且shape必须在入参dim对应维度上是偶数。</li></ul></td>
@@ -77,17 +82,17 @@ aclnnStatus aclnnSwiGlu(
       <td>×</td>
     </tr>
       <tr>
-      <td>dim</td>
+      <td>dim（int64_t）</td>
       <td>输入</td>
       <td>需要进行切分的维度序号，对x相应轴进行对半切分。</td>
       <td>取值范围为[-x.dim(), x.dim()-1]。</td>
-      <td>INT64</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>表示计算结果，公式中的out<sub>i</sub>。</td>
       <td>数据类型与计算输入x的类型一致。</td>
@@ -97,7 +102,7 @@ aclnnStatus aclnnSwiGlu(
       <td>×</td>
     </tr>
      <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -107,7 +112,7 @@ aclnnStatus aclnnSwiGlu(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -121,11 +126,12 @@ aclnnStatus aclnnSwiGlu(
   
     - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。shape不支持非64字节对齐。不支持空Tensor。
   
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -153,7 +159,6 @@ aclnnStatus aclnnSwiGlu(
       <td>dim不在取值范围内。</td>
     </tr>
   </tbody></table>
-
 
 ## aclnnSwiGlu
 
@@ -193,7 +198,6 @@ aclnnStatus aclnnSwiGlu(
     </tr>
   </tbody>
   </table>
-
 
 - **返回值：**
 
@@ -287,7 +291,7 @@ int main() {
                                     23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42,
                                     43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63};
   std::vector<float> outHostData = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-    
+
   int dim = -1;
   // 创建x aclTensor
   ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);

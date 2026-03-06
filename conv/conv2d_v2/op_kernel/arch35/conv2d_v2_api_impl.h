@@ -40,6 +40,7 @@ public:
     CONV_REG_IMPL(Config, ConvFunc, SetBias);
     CONV_REG_IMPL(Config, ConvFunc, SetScale);
     CONV_REG_IMPL(Config, ConvFunc, SetFixpipeParams);
+    CONV_REG_IMPL(Config, Conv2dFunc, SetOrgBatch);
     CONV_REG_IMPL(Config, Conv2dFunc, SetOrgFmapShape);
     CONV_REG_IMPL(Config, Conv2dFunc, SetOrgWeightShape);
     CONV_REG_IMPL(Config, Conv2dFunc, SetOrgOutputShape);
@@ -94,7 +95,8 @@ public:
         CopyOutTools1 copyOutIns1;
 
         // normal: <A1, 1>, <B1, 1>; preload: <A1, 2>, <B1, 2>
-        TQue<QuePosition::A1, static_cast<int8_t>(Intf::kPreLoadAFlag || Intf::kPreLoadABFlag) + 1> queueAL1; // AL1
+        TQue<QuePosition::A1, static_cast<int8_t>(Intf::kPreLoadAFlag ||
+            Intf::kPreLoadABFlag || Intf::groupOptPreloadFlag) + 1> queueAL1; // AL1
         TQue<QuePosition::B1, static_cast<int8_t>(Intf::kPreLoadBFlag || Intf::kPreLoadABFlag) + 1> queueBL1; // BL1
 
         // Used in opt group mode(groups > 1)
@@ -107,19 +109,23 @@ public:
         Conv2dFunc::C04LoadGM2UBTools<Intf> c04LoadGm2UBTools;
         Conv2dFunc::C04TransFractalZC04Tools<Intf> c04TransFractalZC04Tools;
         Conv2dFunc::C04LoadUB2L1Tools<Intf> c04LoadUB2L1Tools;
+        Conv2dFunc::C04ProcessTools<Intf> c04ProcessTools;
 
         // Used in weight ub trans mode
         Conv2dFunc::WeightLoadGM2UBTools<Intf> weightUbLoadGM2UBTools;
         Conv2dFunc::WeightND2NZTools<Intf> weightUbTransND2NZTools;
         Conv2dFunc::WeightUB2L1Tools<Intf> weightUbLoadUB2L1Tools;
+        Conv2dFunc::WeightUbProcessTools<Intf> weightUbProcessTools;
 
         // Used in dma mode
         Conv2dFunc::DmaLoadGM2UBTools<Intf> dmaLoadGM2UBTools;
         Conv2dFunc::DmaUB2L1Tools<Intf> dmaLoadUB2L1Tools;
+        Conv2dFunc::DmaProcessTools<Intf> dmaProcessTools;
+
         TBuf<TPosition::A1> aL1TBuf;
         TBuf<TPosition::VECIN> ubBuf;
         LocalTensor<typename Intf::FmapT> img2ColTensor;
- 
+
         uint16_t aL1LoadTimes = 0;
         uint16_t vecCi1Iter = 0;
         uint16_t maxVecCi1Iter = 0;
@@ -130,7 +136,7 @@ public:
         uint16_t maxVecKwIter = 0;
         uint16_t vecKwLoopTimes = 0;
         uint16_t ddr2l1LoopKA = 0;
- 
+
         uint32_t ciTail = 0;
         uint32_t currentHoL1xWoL1Align = 0;
         uint32_t currentCi1Ub = 0;

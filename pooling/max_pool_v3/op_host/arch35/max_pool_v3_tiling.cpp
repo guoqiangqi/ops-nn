@@ -13,7 +13,7 @@
  * \brief
  */
 
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "max_pool_v3_tiling.h"
 
 namespace optiling {
@@ -38,5 +38,9 @@ ge::graphStatus TilingPrepare4MaxPoolV3(gert::TilingParseContext* context)
 }
 
 IMPL_OP_OPTILING(MaxPoolV3).Tiling(Tiling4MaxPoolV3).TilingParse<MaxPoolV3CompileInfo>(TilingPrepare4MaxPoolV3);
+IMPL_OP_OPTILING(MaxPoolV2)
+    .TilingInputsDataDependency({INPUT_KSIZE_IDX, INPUT_STRIDES_IDX})
+    .Tiling(Tiling4MaxPoolV3)
+    .TilingParse<MaxPoolV3CompileInfo>(TilingPrepare4MaxPoolV3);
 
 } // namespace optiling

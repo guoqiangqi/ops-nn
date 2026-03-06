@@ -14,13 +14,16 @@
  */
 
 #include "batch_norm_grad_v3_tiling.h"
-#include "op_util.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_api/op_util.h"
+#include "op_host/tiling_templates_registry.h"
+#include "op_host/tiling_util.h"
 #include "batch_norm_grad_v3_base_tiling.h"
 
 using namespace ge;
 
 namespace optiling {
+using namespace Ops::NN::OpTiling;
+
 class BatchNormGradV3FullLoadTiling : public BatchNormGradV3Base {
 public:
     explicit BatchNormGradV3FullLoadTiling(gert::TilingContext* context) : BatchNormGradV3Base(context)
@@ -30,7 +33,7 @@ public:
 protected:
     bool IsCapable() override
     {
-        if (socVersion == platform_ascendc::SocVersion::ASCEND910_95) {
+        if (IsRegbaseSocVersion(context_)) {
             return false;
         }
 
@@ -61,11 +64,11 @@ private:
 
 ge::graphStatus BatchNormGradV3FullLoadTiling::DoOpTiling()
 {
-    uint64_t eachCoreChannel = std::ceil((float)fusedALen_ / aicoreParams_.blockDim); // 每个核处理的channel个数
+    uint64_t eachCoreChannel = std::ceil(static_cast<float>(fusedALen_) / aicoreParams_.numBlocks); // 每个核处理的channel个数
     if (eachCoreChannel == 0) {
         return ge::GRAPH_FAILED;
     }
-    needCoreNum = std::ceil((float)fusedALen_ / eachCoreChannel);                    // 需要总核数
+    needCoreNum = std::ceil(static_cast<float>(fusedALen_) / eachCoreChannel);                    // 需要总核数
     uint64_t eachCoreChannelTail = fusedALen_ - (needCoreNum - 1) * eachCoreChannel; // 尾块
 
     uint64_t ubTensorRelateChannelBlock = 0;

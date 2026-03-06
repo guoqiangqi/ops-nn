@@ -19,6 +19,7 @@
 
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/op_api_def.h"
+#include "op_api/aclnn_util.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 
@@ -31,7 +32,7 @@ static const std::initializer_list<op::DataType> ASCEND_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_UINT8, op::DataType::DT_INT8, op::DataType::DT_INT16,   op::DataType::DT_INT32,
     op::DataType::DT_INT64, op::DataType::DT_BOOL, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
 
-static const std::initializer_list<op::DataType> ASCEND910_95_DTYPE_SUPPORT_LIST_SELF = {
+static const std::initializer_list<op::DataType> ASCEND950_DTYPE_SUPPORT_LIST_SELF = {
     op::DataType::DT_UINT8, op::DataType::DT_INT8,   op::DataType::DT_INT16,   op::DataType::DT_INT32,
     op::DataType::DT_INT64, op::DataType::DT_BOOL,   op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT,
     op::DataType::DT_BF16,  op::DataType::DT_UINT16, op::DataType::DT_UINT32,  op::DataType::DT_UINT64};
@@ -43,8 +44,8 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST =
 
 static const std::initializer_list<DataType> GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910_95) {
-        return ASCEND910_95_DTYPE_SUPPORT_LIST_SELF;
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        return ASCEND950_DTYPE_SUPPORT_LIST_SELF;
     }
     if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
         GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
@@ -242,7 +243,7 @@ static const aclTensor* InitializeTensor(const aclTensor* x, aclOpExecutor* exec
 static const aclTensor* IntToTensor(int64_t repeats, aclOpExecutor* executor)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion != SocVersion::ASCEND910_95) {
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
         auto repeatsScalar = executor->AllocScalar(repeats);
         auto repeatsTensor = executor->ConvertToTensor(repeatsScalar, op::DataType::DT_INT64);
         auto baseShape = getBaseShape(executor);
@@ -662,10 +663,6 @@ aclnnStatus aclnnRepeatInterleaveTensorGetWorkspaceSize(
         return ACLNN_SUCCESS;
     }
 
-    bool needCastInt32 = repeats->GetDataType() == op::DataType::DT_INT32;
-    repeats = CastIfNeeded(repeats, needCastInt32, op::DataType::DT_INT64, uniqueExecutor.get());
-    CHECK_RET(repeats != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
     // repeats size转换为tensor
     int64_t repeatsSize = GetTensorElementsNum(repeats);
     op::Shape selfShape = {repeatsSize};
@@ -677,6 +674,10 @@ aclnnStatus aclnnRepeatInterleaveTensorGetWorkspaceSize(
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto repeatsContiguous = InitializeTensor(repeats, uniqueExecutor.get());
+    CHECK_RET(repeatsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    bool needCastInt32 = repeats->GetDataType() == op::DataType::DT_INT32;
+    repeatsContiguous = CastIfNeeded(repeatsContiguous, needCastInt32, op::DataType::DT_INT64, uniqueExecutor.get());
     CHECK_RET(repeatsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto repeatInterleaveOut =

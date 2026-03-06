@@ -18,7 +18,7 @@
 
 #include <log/log.h>
 #include "../common/conv_backprop_filter_context_utils.h"
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "tbe_tiling_api.h"
 #include "../../../op_kernel/arch32/conv3d_backprop_filter_v2_tiling_data.h"
 
@@ -118,6 +118,7 @@ protected:
     void PrintTilingData();
 
     bool enableDeterministic_ = false;
+    int32_t deterministicGroupDim_ = 1;
     uint32_t libApiWorkSpaceSize_ = 0;
     uint32_t coreNum_ = 1;
     ge::DataType aDtype_ = ge::DT_FLOAT16;

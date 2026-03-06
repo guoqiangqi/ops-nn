@@ -7,6 +7,12 @@
 | <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+| <term>Atlas 推理系列产品</term>                             |    ×     |
+| <term>Atlas 训练系列产品</term>                              |    ×     |
+| <term>Kirin X90 处理器系列产品</term> | √ |
+| <term>Kirin 9030 处理器系列产品</term> | √ |
+
 
 ## 功能说明
 
@@ -239,5 +245,3 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | - | 通过[aclnnAddLayerNormQuant](docs/aclnnAddLayerNormQuant.md)接口方式调用AddLayerNormQuant算子。 |
 | 图模式 | [test_geir_add_layer_norm_quant](examples/test_geir_add_layer_norm_quant.cpp)  | 通过[算子IR](op_graph/add_layer_norm_quant_proto.h)构图方式调用AddLayerNormQuant算子。         |
-
-<!--[test_geir_add_layer_norm_quant](examples/test_geir_add_layer_norm_quant.cpp)-->

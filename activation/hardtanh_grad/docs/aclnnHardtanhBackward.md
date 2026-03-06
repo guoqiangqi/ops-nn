@@ -34,6 +34,7 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnHardtanhBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnHardtanhBackward”接口执行计算。
+
 ```Cpp
 aclnnStatus aclnnHardtanhBackwardGetWorkspaceSize(
   const aclTensor* gradOutput,
@@ -57,11 +58,11 @@ aclnnStatus aclnnHardtanhBackward(
 
 - **参数说明：**
 
-<table style="undefined;table-layout: fixed; width: 1312px"><colgroup>
-  <col style="width: 158px">
+<table style="undefined;table-layout: fixed; width: 1412px"><colgroup>
+  <col style="width: 258px">
   <col style="width: 120px">
-  <col style="width: 333px">
-  <col style="width: 137px">
+  <col style="width: 233px">
+  <col style="width: 237px">
   <col style="width: 212px">
   <col style="width: 100px">
   <col style="width: 107px">
@@ -81,7 +82,7 @@ aclnnStatus aclnnHardtanhBackward(
   </thead>
   <tbody>
     <tr>
-      <td>gradOutput</td>
+      <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
       <td>反向传播过程中上一步输出的梯度，公式中的grad_output。</td>
       <td><ul>
@@ -95,7 +96,7 @@ aclnnStatus aclnnHardtanhBackward(
       <td>√</td>
     </tr>
     <tr>
-      <td>self</td>
+      <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>正向的输入数据，公式中的self。</td>
       <td><ul>
@@ -109,7 +110,7 @@ aclnnStatus aclnnHardtanhBackward(
       <td>√</td>
     </tr>
       <tr>
-      <td>min</td>
+      <td>min（aclScalar*）</td>
       <td>输入</td>
       <td>线性范围的下限，公式中的min。</td>
       <td>-</td>
@@ -119,7 +120,7 @@ aclnnStatus aclnnHardtanhBackward(
       <td>-</td>
     </tr>
       <tr>
-      <td>max</td>
+      <td>max（aclScalar*）</td>
       <td>输入</td>
       <td>线性范围的上限，公式中的max。</td>
       <td>-</td>
@@ -129,7 +130,7 @@ aclnnStatus aclnnHardtanhBackward(
       <td>-</td>
     </tr>
      <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>计算得到的梯度结果。</td>
       <td><ul>
@@ -143,7 +144,7 @@ aclnnStatus aclnnHardtanhBackward(
       <td>√</td>
     </tr>
       <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -153,7 +154,7 @@ aclnnStatus aclnnHardtanhBackward(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -170,7 +171,9 @@ aclnnStatus aclnnHardtanhBackward(
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 1150px"><colgroup>
   <col style="width: 283px">
   <col style="width: 118px">

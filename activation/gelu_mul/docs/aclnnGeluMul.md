@@ -1,11 +1,17 @@
 # aclnnGeluMul
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/gelu_mul)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
@@ -14,7 +20,7 @@
   将输入Tensor按照最后一个维度分为左右两个Tensor：x1和x2，对左边的x1进行Gelu计算，将计算结果与x2相乘。
 
 - 计算公式：
-
+  
   给定输入张量 `input`，最后一维的长度为 `2d`，函数 `GeluMul` 进行以下计算：
 
   1. 将 `input` 分割为两部分：
@@ -42,7 +48,7 @@
      $$
 
   3. 最终输出是x1和x2的逐元素乘积：
-
+  
      $$
      \text{out} = x_1 \times x_2
      $$
@@ -50,6 +56,7 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnGeluMulGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnGeluMul”接口执行计算。
+
 ```Cpp
 aclnnStatus aclnnGeluMulGetWorkspaceSize(
   const aclTensor *input,
@@ -72,13 +79,13 @@ aclnnStatus aclnnGeluMul(
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 1460px"><colgroup>
-  <col style="width: 201px">
+  <col style="width: 301px">
   <col style="width: 115px">
   <col style="width: 200px">
   <col style="width: 280px">
   <col style="width: 177px">
   <col style="width: 104px">
-  <col style="width: 238px">
+  <col style="width: 138px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -94,7 +101,7 @@ aclnnStatus aclnnGeluMul(
     </tr></thead>
    <tbody>
       <tr>
-      <td>input</td>
+      <td>input（aclTensor*）</td>
       <td>输入</td>
       <td>输入的张量，公式中的input。</td>
       <td><ul><li>支持空Tensor。</li><li>最后一维值为偶数且小于等于1024。</li><li>其他维度的乘积小于等于200000。</li></ul></td>
@@ -104,7 +111,7 @@ aclnnStatus aclnnGeluMul(
       <td>√</td>
     </tr>
       <tr>
-      <td>approximateOptional</td>
+      <td>approximateOptional（char*）</td>
       <td>输入</td>
       <td>Gelu计算的模式。</td>
       <td>只支持“none”和“tanh”，分别对应Gelu的erf模式和tanh模式，输入为空指针时为“none”。</td>
@@ -114,7 +121,7 @@ aclnnStatus aclnnGeluMul(
       <td>-</td>
     </tr>
       <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>输出的张量，公式中的out。</td>
       <td><ul><li>输出的数据类型与输入保持一致。</li><li>输出shape和输入shape其他维度一致。</li><li>最后一维的值为输入shape最后一维值的二分之一。</li></ul></td>
@@ -124,7 +131,7 @@ aclnnStatus aclnnGeluMul(
       <td>√</td>
     </tr>
        <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -134,7 +141,7 @@ aclnnStatus aclnnGeluMul(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -149,7 +156,9 @@ aclnnStatus aclnnGeluMul(
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+  
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -355,6 +364,7 @@ int main() {
 
   // 5. 获取输出的值，将device侧内存上的结果复制至host侧，需要根据具体API的接口定义修改
   PrintOutResult(outShape, &outDeviceAddr);
+
 
   // 6. 释放aclTensor和aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensor(input);

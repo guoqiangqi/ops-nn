@@ -23,9 +23,12 @@
   logsoftmax\left ( {{x}_{i}} \right )=log\left ( {\frac {{e}^{{x}_{i}}}   {\sum ^{n-1}_{j=0} {{e}^{{x}_{j}}}}} \right )
   $$
 
+  实际计算时，会使用减去输入最大值和直接计算对数差值的方式防止浮点数运算的溢出和下溢问题，保证数值计算的稳定性。
+
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnLogSoftmaxGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnLogSoftmax”接口执行计算。
+
 ```Cpp
 aclnnStatus aclnnLogSoftmaxGetWorkspaceSize(
   const aclTensor* self,
@@ -48,13 +51,13 @@ aclnnStatus aclnnLogSoftmax(
 - **参数说明：**
   
   <table style="undefined;table-layout: fixed; width: 1430px"><colgroup>
-  <col style="width: 171px">
+  <col style="width: 271px">
   <col style="width: 115px">
   <col style="width: 200px">
   <col style="width: 280px">
   <col style="width: 177px">
   <col style="width: 104px">
-  <col style="width: 238px">
+  <col style="width: 138px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -70,7 +73,7 @@ aclnnStatus aclnnLogSoftmax(
     </tr></thead>
   <tbody>
       <tr>
-      <td>self</td>
+      <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>待进行LogSoftmax计算的入参，公式中的x。</td>
       <td>支持空Tensor。</td>
@@ -80,17 +83,17 @@ aclnnStatus aclnnLogSoftmax(
       <td>√</td>
     </tr>
       <tr>
-      <td>dim</td>
+      <td>dim（int64_t）</td>
       <td>输入</td>
       <td>需要做Logsoftmax的轴。</td>
       <td>-</td>
-      <td>INT64</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>计算的出参。</td>
       <td><ul><li>数据类型是self可转化的数据类型。</li><li>输出shape应该与输入shape一致。</li></ul></td>
@@ -100,7 +103,7 @@ aclnnStatus aclnnLogSoftmax(
       <td>√</td>
     </tr>
        <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -110,7 +113,7 @@ aclnnStatus aclnnLogSoftmax(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -127,7 +130,9 @@ aclnnStatus aclnnLogSoftmax(
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -209,6 +214,7 @@ aclnnStatus aclnnLogSoftmax(
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>
@@ -341,4 +347,3 @@ int main() {
   return 0;
 }
 ```
-

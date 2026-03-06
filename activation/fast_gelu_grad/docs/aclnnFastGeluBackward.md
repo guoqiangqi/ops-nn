@@ -14,6 +14,7 @@
 | <term>Atlas 训练系列产品</term>                              |    ×     |
 
 ## 功能说明
+
 [FastGelu](../../fast_gelu/docs/aclnnFastGelu.md)的反向计算。
 FastGeluBackward定义如下：
 
@@ -47,13 +48,13 @@ aclnnStatus aclnnFastGeluBackward(
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 1450px"><colgroup>
-  <col style="width: 171px">
+  <col style="width: 271px">
   <col style="width: 115px">
   <col style="width: 220px">
   <col style="width: 280px">
   <col style="width: 177px">
   <col style="width: 104px">
-  <col style="width: 238px">
+  <col style="width: 138px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -69,7 +70,7 @@ aclnnStatus aclnnFastGeluBackward(
     </tr></thead>
   <tbody>
        <tr>
-      <td>gradOutput</td>
+      <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
       <td>反向传播的梯度数据，公式中的dy。</td>
       <td><ul><li>与self、gradInput的数据格式一致。</li><li>与self、gradInput的shape一致。</li><li>与self、gradInput的数据类型一致。</li></ul></td>
@@ -79,7 +80,7 @@ aclnnStatus aclnnFastGeluBackward(
       <td>√</td>
     </tr>
       <tr>
-      <td>self</td>
+      <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>表示输入张量，与正向的self相同，公式中的x。</td>
       <td><ul><li>与gradOutput、gradInput的数据格式一致。</li><li>与gradOutput、gradInput的shape一致。</li><li>与gradOutput、gradInput的数据类型一致。</li></ul></td>
@@ -89,7 +90,7 @@ aclnnStatus aclnnFastGeluBackward(
       <td>√</td>
     </tr>
     <tr>
-      <td>gradInput</td>
+      <td>gradInput（aclTensor*）</td>
       <td>输出</td>
       <td>表示输出张量，公式中的dx。</td>
       <td><ul><li>与gradOutput、self的数据格式一致。</li><li>与gradOutput、self的shape一致。</li><li>与gradOutput、self的数据类型一致。</li></ul></td>
@@ -99,7 +100,7 @@ aclnnStatus aclnnFastGeluBackward(
       <td>√</td>
     </tr>
      <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -109,7 +110,7 @@ aclnnStatus aclnnFastGeluBackward(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -121,11 +122,12 @@ aclnnStatus aclnnFastGeluBackward(
   </tbody>
   </table>
 
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+  
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -159,7 +161,6 @@ aclnnStatus aclnnFastGeluBackward(
       <td>self的shape维度大于8维。</td>
     </tr>
   </tbody></table>
-
 
 ## aclnnFastGeluBackward
 
@@ -199,7 +200,6 @@ aclnnStatus aclnnFastGeluBackward(
     </tr>
   </tbody>
   </table>
-
 
 - **返回值：**
 

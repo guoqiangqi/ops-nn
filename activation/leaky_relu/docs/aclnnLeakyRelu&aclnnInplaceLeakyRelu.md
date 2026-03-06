@@ -64,19 +64,18 @@ aclnnStatus aclnnInplaceLeakyRelu(
   aclrtStream     stream)
 ```
 
-
 ## aclnnLeakyReluGetWorkspaceSize
 
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 1310px"><colgroup>
-  <col style="width: 111px">
+  <col style="width: 211px">
   <col style="width: 115px">
   <col style="width: 220px">
   <col style="width: 200px">
   <col style="width: 177px">
   <col style="width: 104px">
-  <col style="width: 238px">
+  <col style="width: 138px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -92,7 +91,7 @@ aclnnStatus aclnnInplaceLeakyRelu(
     </tr></thead>
   <tbody>
       <tr>
-      <td>self</td>
+      <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>待进行LeakyRelu激活函数的入参，公式中的self。</td>
       <td><ul><li>shape支持0到8维，shape需要与out一致。</li><li>支持空Tensor。</li></ul></td>
@@ -102,7 +101,7 @@ aclnnStatus aclnnInplaceLeakyRelu(
       <td>√</td>
     </tr>
     <tr>
-      <td>negativeSlope</td>
+      <td>negativeSlope（aclScalar*）</td>
       <td>输入</td>
       <td>表示self < 0时的斜率，公式中的negativeSlope。</td>
       <td>-</td>
@@ -112,7 +111,7 @@ aclnnStatus aclnnInplaceLeakyRelu(
       <td>-</td>
     </tr>
       <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>待进行LeakyRelu激活函数的出参。</td>
       <td>out的数据类型需要是self可转换的数据类型（参见<a href="../../../docs/zh/context/互转换关系.md" target="_blank">互转换关系</a>）。</td>
@@ -122,7 +121,7 @@ aclnnStatus aclnnInplaceLeakyRelu(
       <td>√</td>
     </tr>
      <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -132,7 +131,7 @@ aclnnStatus aclnnInplaceLeakyRelu(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -145,12 +144,13 @@ aclnnStatus aclnnInplaceLeakyRelu(
   </table>
   
    - <term>Atlas 训练系列产品</term>：FLOAT、FLOAT16、DOUBLE。
- 
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -184,7 +184,6 @@ aclnnStatus aclnnInplaceLeakyRelu(
       <td>out的shape与self不一致。</td>
     </tr>
   </tbody></table>
-
 
 ## aclnnLeakyRelu
 
@@ -225,7 +224,6 @@ aclnnStatus aclnnInplaceLeakyRelu(
   </tbody>
   </table>
 
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -235,13 +233,13 @@ aclnnStatus aclnnInplaceLeakyRelu(
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 1420px"><colgroup>
-  <col style="width: 171px">
+  <col style="width: 271px">
   <col style="width: 115px">
   <col style="width: 220px">
   <col style="width: 250px">
   <col style="width: 177px">
   <col style="width: 104px">
-  <col style="width: 238px">
+  <col style="width: 138px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -257,7 +255,7 @@ aclnnStatus aclnnInplaceLeakyRelu(
     </tr></thead>
   <tbody>
       <tr>
-      <td>selfRef</td>
+      <td>selfRef（aclTensor*）</td>
       <td>输入输出</td>
       <td>即公式中的self与out。</td>
       <td>支持空Tensor。</td>
@@ -267,7 +265,7 @@ aclnnStatus aclnnInplaceLeakyRelu(
       <td>√</td>
     </tr>
       <tr>
-      <td>negativeSlope</td>
+      <td>negativeSlope（aclScalar*）</td>
       <td>输入</td>
       <td>表示self < 0时的斜率，公式中的negativeSlope。</td>
       <td>-</td>
@@ -277,7 +275,7 @@ aclnnStatus aclnnInplaceLeakyRelu(
       <td>-</td>
     </tr>
       <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -287,7 +285,7 @@ aclnnStatus aclnnInplaceLeakyRelu(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -301,11 +299,12 @@ aclnnStatus aclnnInplaceLeakyRelu(
   
    - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE。
 
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -330,7 +329,6 @@ aclnnStatus aclnnInplaceLeakyRelu(
       <td>selfRef的数据类型不在支持的范围之内。</td>
     </tr>
   </tbody></table>
-
 
 ## aclnnInplaceLeakyRelu
 
@@ -370,7 +368,6 @@ aclnnStatus aclnnInplaceLeakyRelu(
     </tr>
   </tbody>
   </table>
-
 
 - **返回值：**
 
@@ -527,6 +524,7 @@ int main() {
 ```
 
 **aclnnInplaceLeakyRelu示例代码：**
+
 ```Cpp
 #include <iostream>
 #include <vector>
@@ -654,4 +652,3 @@ int main() {
   return 0;
 }
 ```
-

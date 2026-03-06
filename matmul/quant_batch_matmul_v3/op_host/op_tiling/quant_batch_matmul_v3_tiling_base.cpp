@@ -64,7 +64,6 @@ const std::map<ge::DataType, std::vector<BasicQuantMode>> X2_QUANT_MODE_MAP =
     {ge::DT_FLOAT8_E5M2, {BasicQuantMode::PERTENSOR_MODE, BasicQuantMode::PERCHANNEL_MODE,
         BasicQuantMode::PERBLOCK_MODE, BasicQuantMode::MX_PERGROUP_MODE}},
     {ge::DT_FLOAT4_E2M1, {BasicQuantMode::MX_PERGROUP_MODE}},
-    {ge::DT_FLOAT4_E1M2, {BasicQuantMode::MX_PERGROUP_MODE}},
     {ge::DT_HIFLOAT8, {BasicQuantMode::PERTENSOR_MODE, BasicQuantMode::PERCHANNEL_MODE, BasicQuantMode::PERBLOCK_MODE}},
     {ge::DT_INT8, {BasicQuantMode::PERTENSOR_MODE, BasicQuantMode::PERCHANNEL_MODE}},
 
@@ -77,7 +76,6 @@ const std::map<ge::DataType, std::vector<BasicQuantMode>> X1_QUANT_MODE_MAP =
     {ge::DT_FLOAT8_E5M2, {BasicQuantMode::PERTENSOR_MODE, BasicQuantMode::PERTOKEN_MODE,
         BasicQuantMode::PERBLOCK_MODE, BasicQuantMode::MX_PERGROUP_MODE}},
     {ge::DT_FLOAT4_E2M1, {BasicQuantMode::MX_PERGROUP_MODE}},
-    {ge::DT_FLOAT4_E1M2, {BasicQuantMode::MX_PERGROUP_MODE}},
     {ge::DT_HIFLOAT8, {BasicQuantMode::PERTENSOR_MODE, BasicQuantMode::PERTOKEN_MODE, BasicQuantMode::PERBLOCK_MODE}},
     {ge::DT_INT8, {BasicQuantMode::PERTENSOR_MODE, BasicQuantMode::PERTOKEN_MODE}},
 
@@ -128,7 +126,7 @@ ge::graphStatus QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo()
 
     OP_TILING_CHECK(!AnalyzeAttrs() || !AnalyzeDtype() || !AnalyzeInputs(),
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to analyze context info."),
-                    return ge::GRAPH_FAILED);
+                    return ge::GRAPH_PARAM_INVALID);
     auto transA_str = inputParams_.transA ? "true" : "false";
     auto transB_str = inputParams_.transB ? "true" : "false";
     auto hasBias_str = inputParams_.hasBias ? "true" : "false";
@@ -344,6 +342,87 @@ the dimension of x2 must be 2."), return false);
     return true;
 }
 
+bool QuantBatchMatmulV3TilingBase::CheckStorageShape4WeightNz(const gert::Shape &x2StorageShape,
+                                                              size_t &x2StorageDim) const
+{
+    std::set<uint64_t> weightStorageLastDims = {WEIGHTNZ_STORAGE_LAST_DIM_32, WEIGHTNZ_STORAGE_LAST_DIM_64}; 
+    OP_TILING_CHECK(
+        weightStorageLastDims.find(x2StorageShape[x2StorageDim - LAST_FIRST_DIM_INDEX]) == weightStorageLastDims.end(),
+        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                              "When format of x2 is FRACTAL_NZ, the last first dim of x2 should be 32 for int8 \
+                              and 64 for int4, actual is %lld.",
+                              x2StorageShape[x2StorageDim - LAST_FIRST_DIM_INDEX]),
+        return false);
+    OP_TILING_CHECK(x2StorageShape[x2StorageDim - LAST_SECOND_DIM_INDEX] != WEIGHTNZ_STORAGE_PENULTIMATE_DIM,
+                    CUBE_INNER_ERR_REPORT(
+                        inputParams_.opName,
+                        "When format of x2 is FRACTAL_NZ, the last second dim of x2 should be 16, actual is %lld.",
+                        x2StorageShape[x2StorageDim - LAST_SECOND_DIM_INDEX]),
+                    return false);
+    auto x2StorageLastThirdDim = static_cast<uint64_t>(x2StorageShape[x2StorageDim - LAST_THIRD_DIM_INDEX]);
+    auto x2StorageLastFourthDim = static_cast<uint64_t>(x2StorageShape[x2StorageDim - LAST_FOURTH_DIM_INDEX]);
+    if (!inputParams_.transB) {
+        OP_TILING_CHECK(!CheckStorageShape4WeightNzDimAlignment(inputParams_.kSize, inputParams_.nSize,
+            x2StorageLastThirdDim, x2StorageLastFourthDim),
+            CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                "Dim check does not pass, please read the error report above"),
+            return false;
+        );
+    } else {
+        OP_TILING_CHECK(!CheckStorageShape4WeightNzDimAlignment(inputParams_.nSize, inputParams_.kSize,
+            x2StorageLastThirdDim, x2StorageLastFourthDim),
+            CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                "Dim check does not pass, please read the error report above"),
+            return false;
+        );
+    }
+    return true;
+}
+
+bool QuantBatchMatmulV3TilingBase::CheckStorageShape4WeightNzDimAlignment(uint64_t innerDim, uint64_t outerDim,
+    uint64_t x2StorageLastThirdDim, uint64_t x2StorageLastFourthDim) const
+{
+    bool isNotLastThirdDimAligned = (x2StorageLastThirdDim != ops::CeilDiv(innerDim, WEIGHTNZ_STORAGE_PENULTIMATE_DIM));
+    bool isNotLastFourthDimAligned = (x2StorageLastFourthDim != ops::CeilDiv(outerDim, WEIGHTNZ_STORAGE_LAST_DIM_32)) &&
+            (x2StorageLastFourthDim != ops::CeilDiv(outerDim, WEIGHTNZ_STORAGE_LAST_DIM_64));
+    OP_TILING_CHECK(isNotLastThirdDimAligned,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+            "When format of x2 is FRACTAL_NZ, the last third dim of x2 should be ceil(k/16) = %lu, actual is %lu.",
+                ops::CeilDiv(innerDim, WEIGHTNZ_STORAGE_PENULTIMATE_DIM),
+                x2StorageLastThirdDim),
+            return false);
+    OP_TILING_CHECK(
+        isNotLastFourthDimAligned,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+            "When format of x2 is FRACTAL_NZ, the last fourth dim of x2 should be ceil(n/32) \
+                = %lu for int8, or ceil(n/64) = %lu for int4, actual is %lu.",
+                ops::CeilDiv(outerDim, WEIGHTNZ_STORAGE_LAST_DIM_32),
+                ops::CeilDiv(outerDim, WEIGHTNZ_STORAGE_LAST_DIM_64),
+                x2StorageLastFourthDim),
+        return false);
+    return true;
+}
+
+bool QuantBatchMatmulV3TilingBase::CheckShape4WeightNz() const
+{
+    OP_TILING_CHECK(1 == inputParams_.kSize || 1 == inputParams_.nSize,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "When format of x2 is FRACTAL_NZ, n or k cannot be 1."),
+                    return false);
+
+    const gert::Shape x2StorageShape = context_->GetInputShape(GetX2Idx())->GetStorageShape();
+    auto x2StorageDim = x2StorageShape.GetDimNum();
+    OP_TILING_CHECK(
+        x2StorageDim > WEIGHTNZ_STORAGE_MAX_DIM || x2StorageDim < WEIGHTNZ_STORAGE_MIN_DIM,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                              "When format of x2 is FRACTAL_NZ, the dim of storage shape should be 4-8, actual is %zu.",
+                              x2StorageDim),
+        return false);
+    if (!CheckStorageShape4WeightNz(x2StorageShape, x2StorageDim)) {
+        return false;
+    }
+    return true;
+}
+
 bool QuantBatchMatmulV3TilingBase::IsMicroScaling() const
 {
     return inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0;
@@ -514,6 +593,9 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
     OP_TILING_CHECK(!InferOutBatchDim(x1Shape, x2Shape),
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Batch dimension can not be broadcasted."), return false);
     if (!SetQuantMode(scaleShape, pertokenShape)) {
+        return false;
+    }
+    if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && !CheckShape4WeightNz()) {
         return false;
     }
     if (!isTilingOut_ && !CheckShape(mandtoryShape, biasShape, pertokenShape, dimValueOfMKN)) {
@@ -735,7 +817,8 @@ bool QuantBatchMatmulV3TilingBase::SetPlatformInfoForTiling()
     auto platformInfoPtr = context_->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     aicoreParams_.aicNum = compileInfo_.aicNum;
-    if (ascendcPlatform.GetSocVersion() != platform_ascendc::SocVersion::KIRINX90) {
+    if (ascendcPlatform.GetSocVersion() != platform_ascendc::SocVersion::KIRINX90 &&
+        ascendcPlatform.GetSocVersion() != platform_ascendc::SocVersion::KIRIN9030) {
         OP_LOGE_IF(compileInfo_.l2Size <= 0, false, inputParams_.opName, "l2Size <= 0");
     }
     // 纠正L2实际物理大小

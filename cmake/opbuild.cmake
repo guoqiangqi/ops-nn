@@ -1,10 +1,10 @@
 # ----------------------------------------------------------------------------
-# This program is free software, you can redistribute it and/or modify.
-# Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+# Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 # ######################################################################################################################
@@ -84,14 +84,19 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
   set(out_headers)
   if(module_sources)
     foreach(file ${module_sources})
-      get_filename_component(name_without_ext ${file} NAME_WE)
-      string(REGEX REPLACE "_def$" "" _op_name ${name_without_ext})
+      # 用***def.cpp文件的上上级目录名作为_op_name更准确，因为可能出现非标准命名的***def.cpp
+      get_filename_component(PARENT_DIR ${file} DIRECTORY)
+      get_filename_component(PARENT_DIR ${PARENT_DIR} DIRECTORY)
+      get_filename_component(_op_name ${PARENT_DIR} NAME)
       list(APPEND in_srcs ${file})
       file(GLOB out_src_with_ver ${out_src_path}/${file_prefix}_${_op_name}_v*.cpp)
       file(GLOB out_headers_with_ver ${out_src_path}/${file_prefix}_${_op_name}_v*.h)
       list(APPEND out_srcs ${out_src_path}/${file_prefix}_${_op_name}.cpp ${out_src_with_ver})
       list(APPEND out_headers ${out_src_path}/${file_prefix}_${_op_name}.h ${out_headers_with_ver})
     endforeach()
+    # 当一个算子对应多个***def.cpp文件时，out_srcs和out_headers会出现同名元素，因此做去重处理
+    list(REMOVE_DUPLICATES out_srcs)
+    list(REMOVE_DUPLICATES out_headers)
   endif()
   # opbuild_gen_aclnn/opbuild_gen_aclnnInner/opbuild_gen_aclnnExc
   gen_opbuild_target(
@@ -117,7 +122,9 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
     add_parent_path("${ACLNNINNER_EXTRA_HEADERS}" PARENT_ACLNNINNER_EXTRA_HEADERS)
 
     set(${opbuild_out_srcs} ${ori_out_srcs} ${out_srcs} ${PARENT_ACLNN_EXTRA_SRCS} ${PARENT_ACLNNINNER_EXTRA_SRCS} PARENT_SCOPE)
-    set(${opbuild_out_headers} ${ori_out_headers} ${out_headers} ${PARENT_ACLNN_EXTRA_HEADERS} ${PARENT_ACLNNINNER_EXTRA_HEADERS} PARENT_SCOPE)
+    if("${prefix}" STREQUAL "aclnn")
+      set(${opbuild_out_headers} ${ori_out_headers} ${out_headers} ${PARENT_ACLNN_EXTRA_HEADERS} ${PARENT_ACLNNINNER_EXTRA_HEADERS} PARENT_SCOPE)
+    endif()
   endif()
 endfunction()
 
@@ -162,7 +169,7 @@ function(gen_aclnn_with_opdef)
   gen_aclnn_master_header(${aclnn_master_header_name} "${aclnn_master_header}" "${opbuild_out_headers}")
 
   # 将头文件安装到packages/vendors/vendor_name/op_api/include
-  if(ENABLE_PACKAGE)
+  if(ENABLE_PACKAGE AND NOT NO_ACLNN)
     install(FILES ${opbuild_out_headers} DESTINATION ${ACLNN_INC_INSTALL_DIR} OPTIONAL)
     install(FILES ${aclnn_master_header} DESTINATION ${ACLNN_INC_INSTALL_DIR} OPTIONAL)
     install(FILES ${opbuild_out_headers} DESTINATION ${ACLNN_OP_INC_INSTALL_DIR} OPTIONAL)
@@ -185,6 +192,9 @@ function(gen_aclnn_with_opdef)
   endif()
   if(TARGET opbuild_gen_aclnnInner)
     list(APPEND dependency_list opbuild_gen_aclnnInner)
+    if(TARGET ${OPHOST_NAME}_opapi_obj)
+      add_dependencies(${OPHOST_NAME}_opapi_obj opbuild_gen_aclnnInner)
+    endif()
   endif()
   if(TARGET opbuild_gen_aclnnExc)
     list(APPEND dependency_list opbuild_gen_aclnnExc)

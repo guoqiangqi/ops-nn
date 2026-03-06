@@ -17,14 +17,14 @@
 #define CONV3D_BP_UTIL_ADVANCE_H
 
 #include "kernel_utils.h"
-#include "kernel_operator.h"
+#include "basic_api/kernel_basic_intf.h"
 
 static __aicore__ inline uint64_t GetAicBlockIdx()
 {
     if ASCEND_IS_AIV {
 #if defined(__DAV_310R6__)
         int64_t blockIdx = AscendC::GetBlockIdx();
-#elif defined(__DAV_C310__)
+#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
         int64_t blockIdx = AscendC::GetBlockIdx() >> 1;
 #endif
         return blockIdx;

@@ -1,11 +1,18 @@
 # aclnnHardswishBackwardV2
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/hard_swish_grad_v2)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
+
 ## 功能说明
 
 - 接口功能：[aclnnHardswish](../../hard_swish/docs/aclnnHardswish&aclnnInplaceHardswish.md)的反向传播，完成张量self的梯度计算。
@@ -52,13 +59,13 @@ aclnnStatus aclnnHardswishBackwardV2(
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 1400px"><colgroup>
-  <col style="width: 171px">
+  <col style="width: 271px">
   <col style="width: 115px">
   <col style="width: 200px">
   <col style="width: 250px">
   <col style="width: 177px">
   <col style="width: 104px">
-  <col style="width: 238px">
+  <col style="width: 138px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -74,7 +81,7 @@ aclnnStatus aclnnHardswishBackwardV2(
     </tr></thead>
   <tbody>
     <tr>
-      <td>gradOutput</td>
+      <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
       <td>表示输入张量，公式中的输入gradOutput。</td>
       <td>-</td>
@@ -84,7 +91,7 @@ aclnnStatus aclnnHardswishBackwardV2(
       <td>√</td>
     </tr>
     <tr>
-      <td>self</td>
+      <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>输入数据。公式中的self。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要与gradOutput、out相同。</li></ul></td>
@@ -94,7 +101,7 @@ aclnnStatus aclnnHardswishBackwardV2(
       <td>√</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>表示输出张量，公式中的out。</td>
       <td>-</td>
@@ -104,7 +111,7 @@ aclnnStatus aclnnHardswishBackwardV2(
       <td>√</td>
     </tr>
        <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -114,7 +121,7 @@ aclnnStatus aclnnHardswishBackwardV2(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -125,11 +132,15 @@ aclnnStatus aclnnHardswishBackwardV2(
     </tr>
     </tbody>
   </table>
+  
+   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -163,7 +174,6 @@ aclnnStatus aclnnHardswishBackwardV2(
       <td>out和self的shape不同。</td>
     </tr
   </tbody></table>
-
 
 ## aclnnHardswishBackwardV2
 
@@ -203,7 +213,6 @@ aclnnStatus aclnnHardswishBackwardV2(
     </tr>
   </tbody>
   </table>
-
 
 - **返回值：**
 

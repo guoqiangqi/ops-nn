@@ -1,11 +1,17 @@
 # aclnnShrink
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/shrink)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     √    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
@@ -22,6 +28,7 @@
   $$
 
 ## 函数原型
+
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnShrinkGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnShrink”接口执行计算。
 
 ```Cpp
@@ -36,9 +43,9 @@ aclnnStatus aclnnShrinkGetWorkspaceSize(
 
 ```Cpp
 aclnnStatus aclnnShrink(
-  void*          workspace,
-  uint64_t       workspaceSize,
-  aclOpExecutor* executor,
+  void*          workspace, 
+  uint64_t       workspaceSize, 
+  aclOpExecutor* executor, 
   aclrtStream    stream)
 ```
 
@@ -47,13 +54,13 @@ aclnnStatus aclnnShrink(
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 1380px"><colgroup>
-  <col style="width: 171px">
+  <col style="width: 271px">
   <col style="width: 115px">
   <col style="width: 200px">
   <col style="width: 230px">
   <col style="width: 177px">
   <col style="width: 104px">
-  <col style="width: 238px">
+  <col style="width: 138px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -69,17 +76,17 @@ aclnnStatus aclnnShrink(
     </tr></thead>
   <tbody>
     <tr>
-      <td>self</td>
+      <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>表示待转换的目标张量，公式中的self。</td>
       <td>支持空Tensor。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>-</td>
       <td>√</td>
     </tr>
      <tr>
-      <td>lambd</td>
+      <td>lambd（aclScalar*）</td>
       <td>输入</td>
       <td>表示转换过程中用于判断self大小的阈值，公式中的lambd。</td>
       <td>取值为非负数。</td>
@@ -89,7 +96,7 @@ aclnnStatus aclnnShrink(
       <td>-</td>
     </tr>
      <tr>
-      <td>bias</td>
+      <td>bias（aclScalar*）</td>
       <td>输入</td>
       <td>表示转换过程中添加到目标张量的偏差值，公式中的bias。</td>
       <td>取值为任意实数。</td>
@@ -99,17 +106,17 @@ aclnnStatus aclnnShrink(
       <td>-</td>
     </tr>
      <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>输出目标张量，公式中的out。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要与self一致。</li></ul></td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>-</td>
       <td>√</td>
     </tr>
        <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -119,7 +126,7 @@ aclnnStatus aclnnShrink(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -130,12 +137,13 @@ aclnnStatus aclnnShrink(
     </tr>
   </tbody>
   </table>
-
-
+  
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -207,7 +215,7 @@ aclnnStatus aclnnShrink(
   </table>
 
 - **返回值：**
-
+  
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
@@ -218,6 +226,7 @@ aclnnStatus aclnnShrink(
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>
@@ -363,4 +372,3 @@ int main() {
   return 0;
 }
 ```
-

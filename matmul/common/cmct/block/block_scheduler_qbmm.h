@@ -183,14 +183,15 @@ public:
         }
     }
 
-    template <QuantBatchMatmul::QuantMode aQuantMode, QuantBatchMatmul::QuantMode bQuantMode>
+    template <QuantBatchMatmul::QuantMode aQuantMode, QuantBatchMatmul::QuantMode bQuantMode,
+              CubeFormat formatB = CubeFormat::ND>
     __aicore__ inline BlockShape GetBlockShape(BlockCoord blockCoord)
     {
         int64_t singleCoreM = baseM_;
         int64_t singleCoreN = baseN_;
         CalSingleCoreShapeByCoord(singleCoreM, singleCoreN, blockCoord);
 
-        if (totalTailTile_ == 1 || roundIdx_ != round_ - 1) {
+        if (totalTailTile_ == 1 || roundIdx_ < round_) {
             return {singleCoreM, singleCoreN, 0, 0};
         }
 
@@ -211,6 +212,15 @@ public:
                 CeilPowerOfTwo(singleCoreNSplit);
             }
         }
+
+        if constexpr (formatB == CubeFormat::NZ) {
+            if constexpr (!TransB_) { 
+                singleCoreNSplit = Cmct::Gemm::CeilAlign(singleCoreNSplit, C0_SIZE_B8);
+            } else {
+                singleCoreNSplit = Cmct::Gemm::CeilAlign(singleCoreNSplit, AscendC::BLOCK_CUBE);
+            }
+        }
+
         int64_t mSplitIdx = (blockIdx_ % totalTailTile_) % mTailTile_;
         int64_t nSplitIdx = (blockIdx_ % totalTailTile_) / mTailTile_;
         mSplitAddrOffset_ = mSplitIdx * singleCoreMSplit;
@@ -227,11 +237,6 @@ public:
     {
         return {static_cast<uint32_t>(mBaseNormCnt_), static_cast<uint32_t>(mBaseTailMain_),
                 static_cast<uint32_t>(nBaseNormCnt_), static_cast<uint32_t>(nBaseTailMain_)};
-    }
-
-    __aicore__ inline void IncrementRoundIdx()
-    {
-        roundIdx_++;
     }
 
     __aicore__ inline void UpdateNextBatchBlockRoundParams()
@@ -276,7 +281,7 @@ public:
         if (rowIdx & 1) {
             Get<MNK_N>(blockCoord) = nCnt_ - 1 - Get<MNK_N>(blockCoord);
         }
-
+        roundIdx_++;
         return true;
     }
 };

@@ -89,6 +89,10 @@ public:
         if (self_->ctx.convTiling->biasFullLoadFlag) {
             offset = self_->ctx.nBL1Iter * self_->ctx.convTiling->nBL1 +
                      self_->ctx.nL0Iter * self_->ctx.convTiling->nL0;
+            if constexpr (Intf::groupOptPreloadFlag) {
+                offset += self_->ctx.groupOptIter * self_->ctx.convTiling->orgCo / self_->ctx.convTiling->groups *
+                          self_->ctx.convTiling->enlarge;
+            }
         }
 
         // fixed-point multiplication should set cvt_mode = 2 and fix_val, which is encapsulated by basic api.
@@ -192,7 +196,11 @@ private:
     __aicore__ inline void SetMmadParams(MmadParams &mmadParams)
     {
         if constexpr (Intf::ConvParam::innerBatch == static_cast<int8_t>(ConvInnerBatch::KERNEL_1X1_MULTI_BATCH)) {
-            mmadParams.m = self_->ctx.innerBatch * currentML0_;
+            if constexpr (Intf::formatOutput == ConvFormat::NCHW && Intf::c04Flag) {
+                mmadParams.m = self_->ctx.innerBatch * AlignB(C04_CIN_SIZE * currentML0_, Intf::k0) / C04_CIN_SIZE;
+            } else {
+                mmadParams.m = self_->ctx.innerBatch * currentML0_;
+            }            
         } else {
             mmadParams.m = currentML0_;
         }

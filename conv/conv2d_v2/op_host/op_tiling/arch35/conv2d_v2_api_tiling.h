@@ -39,7 +39,7 @@ struct Conv2DBasicBlockTilingParams {
     BoundType boundType = BoundType::INVALID;
 };
 
-struct Conv2DBasicBlockDim {
+struct Conv2DBasicNumBlocks {
     uint32_t fDim = 0;
     uint32_t nDim = 0;
     uint32_t batchDim = 0;
@@ -65,7 +65,7 @@ struct Conv2DBasicBlockMinLoadStrategy {
 // multiple inheritance
 struct Conv2DBasicBlockInfo :
     public Conv2DBasicBlockTilingParams,
-    public Conv2DBasicBlockDim,
+    public Conv2DBasicNumBlocks,
     public Conv2DBasicBlockMinLoadStrategy
 {};
 
@@ -98,6 +98,7 @@ public:
     void SetOffsetx(int8_t offsetx);
     void SetC04Flag(bool isC04Enable);
     void SetRoundMode(int8_t roundMode);
+    void SetDisContinuousFlag(bool disContinuous);
     void SetOutputOrder(int8_t outOrder);
     void SetTilingAlgorithmType(int8_t tilingAlgorithmType);
     bool GetCoreBindingDecisionFactor(Conv2DBasicBlockInfo& conv2DBasicBlockInfo);
@@ -147,8 +148,7 @@ private:
     bool CheckBBmodeLimits(Conv2DBasicBlockInfo& conv2DBasicBlockInfo);
     void PrintConv2DBasicBlockInfoPhase1(const Conv2DBasicBlockInfo& conv2DBasicBlockInfo) const;
     void PrintConv2DBasicBlockInfoPhase2(const Conv2DBasicBlockInfo& conv2DBasicBlockInfo) const;
-    uint32_t GetVecNumBySoc() const;
-    bool CheckL1SizeLimitsKernelFullLoad();
+    bool CheckL1SizeLimitsKernelFullLoad(bool isC04);
 };
 } // namespace conv_tiling
 

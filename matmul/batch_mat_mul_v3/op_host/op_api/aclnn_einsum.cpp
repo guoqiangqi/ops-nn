@@ -46,28 +46,29 @@ static const std::initializer_list<op::DataType> ASCEND310P_DTYPE_SUPPORT_LIST =
     op::DataType::DT_UINT16, op::DataType::DT_UINT32, op::DataType::DT_UINT64
 };
 
-static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> DAV_2201_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT,
     op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64,
     op::DataType::DT_UINT16, op::DataType::DT_UINT32, op::DataType::DT_UINT64
 };
 
 static const std::initializer_list<DataType>& GetDtypeSupportList() {
-    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-      GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
-        return ASCEND910B_DTYPE_SUPPORT_LIST;
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    if ((npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510)) {
+        return DAV_2201_DTYPE_SUPPORT_LIST;
     } else {
         return ASCEND310P_DTYPE_SUPPORT_LIST;
     }
 }
 
 // define 回调函数类型
-typedef aclnnStatus (*callback)(const aclTensorList *tensors, aclTensor *output, uint64_t *workspaceSize, aclOpExecutor **executor);
+using callback =
+    aclnnStatus (*)(const aclTensorList *tensors, aclTensor *output, uint64_t *workspaceSize, aclOpExecutor **executor);
 
-typedef struct {
+struct EinsumCallBack{
     std::string equation;
     callback einsumFunc;
-} EinsumCallBack;
+};
 
 aclnnStatus CheckABCDxABCED2ABCE(const aclTensorList *tensors, const aclTensor *output) {
     auto const &tensor0Shape = (*tensors)[0]->GetViewShape();
@@ -99,7 +100,7 @@ aclnnStatus CheckABCDxABCED2ABCE(const aclTensorList *tensors, const aclTensor *
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    for (uint64_t i = 0; i < tensor0Shape.GetDimNum(); i++) {
+    for (size_t i = 0; i < tensor0Shape.GetDimNum(); i++) {
         if (tensor0Shape.GetDim(i) == DIM_ZERO) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "tensor0 shape dim%ld [0] should not be zero", i);
             return ACLNN_ERR_PARAM_INVALID;
@@ -128,8 +129,7 @@ aclnnStatus HandleABCDxABCED2ABCE(const aclTensorList *tensors, aclTensor *outpu
     auto ret = CheckABCDxABCED2ABCE(tensors, output);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    auto cubeMathType = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-                         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) ? 0 : g_useFP16;
+    auto cubeMathType = (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) ? 0 : g_useFP16;
 
     auto tensor0Contigous = l0op::Contiguous((*tensors)[0], uniqueExecutor.get());
     auto tensor1Contigous = l0op::Contiguous((*tensors)[1], uniqueExecutor.get());
@@ -243,10 +243,10 @@ static void EquationUnification(std::string &equation) {
   size_t indice = 0;
   for (auto &dim_shape : equation) {
     if (isalpha(dim_shape)) {
-      if (normalize_map.find(dim_shape) == normalize_map.end()) {
-        normalize_map[dim_shape] = 'a' + indice;
-        indice++;
-      }
+        if (normalize_map.find(dim_shape) == normalize_map.end()) {
+            normalize_map[dim_shape] = static_cast<char>(static_cast<unsigned char>('a') + indice);
+            indice++;
+        }
       dim_shape = normalize_map[dim_shape];
     }
   }

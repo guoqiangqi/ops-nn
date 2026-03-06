@@ -1,10 +1,10 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -138,7 +138,7 @@ public:
     __aicore__ inline void InitTiling(const LayerNormV4MergeNTilingData *__restrict tilingData) {
         // load tiling data
         colSize = tilingData->colSize;
-        blockDim = tilingData->blockDim;
+        numBlocks = tilingData->numBlocks;
         rowSize = tilingData->rowSize;
         eps = tilingData->eps;
         coefficient = tilingData->coefficient;
@@ -271,7 +271,7 @@ private:
     float value = 0.0;
 
     // tilingData
-    uint32_t blockDim = 0;
+    uint32_t numBlocks = 0;
     uint32_t rowSize = 0;
     uint32_t colSize = 0;
     float eps = 0.0;

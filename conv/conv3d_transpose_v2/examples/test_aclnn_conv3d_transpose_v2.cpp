@@ -176,6 +176,7 @@ int aclnnConvolutionTest(int32_t deviceId, aclrtStream& stream)
     CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     workspaceAddrPtr.reset(workspaceAddr);
   }
+
   // 调用aclnnConvolution第二段接口
   ret = aclnnConvolution(workspaceAddr, workspaceSize, executor, stream);
   CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvolution failed. ERROR: %d\n", ret); return ret);

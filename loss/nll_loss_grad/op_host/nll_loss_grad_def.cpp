@@ -16,7 +16,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-static constexpr int32_t DEFAULT_IGNORE_IDX = -100;
+static constexpr int64_t DEFAULT_IGNORE_IDX = -100;
 class NLLLossGrad : public OpDef {
  public:
   explicit NLLLossGrad(const char* name) : OpDef(name) {
@@ -77,7 +77,7 @@ class NLLLossGrad : public OpDef {
         .DynamicShapeSupportFlag(true)
         .NeedCheckSupportFlag(false)
         .ExtendCfgInfo("opFile.value", "nll_loss_grad_apt");
-    this->AICore().AddConfig("ascend910_95", aicore_config);
+    this->AICore().AddConfig("ascend950", aicore_config);
   }
 };
 
