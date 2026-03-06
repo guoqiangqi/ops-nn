@@ -66,7 +66,7 @@ __aicore__ inline static uint64_t Div(uint64_t value, uint64_t factor)
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace)
+__aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace)
 {
     if (GetBlockIdx() >= GetBlockNum()) {
         return;
@@ -250,7 +250,7 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::Process()
     }
     uint64_t n = tilingData_.n;
     COM_T indicesNum = static_cast<COM_T>(tilingData_.indicesNum);
-    AscendC::Simt::VF_CALL<IndexFillSimdImpl<T, INDEX_TYPE>::IndexFillSimtMaskFill>(
+    AscendC::Simt::VF_CALL<IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::IndexFillSimtMaskFill>(
         AscendC::Simt::Dim3(THREAD_NUM), blockIdx_, blockNum_, (__gm__ INDEX_TYPE*)(indicesGm_.GetPhyAddr()), (__gm__ int8_t*)(maskGm_.GetPhyAddr()), indicesNum, n);
     SyncAll();
     // 打印maskGm信息
