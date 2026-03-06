@@ -78,5 +78,4 @@ function(add_custom_kernel_library ascendc_kernels)
         endforeach()
         add_dependencies(ascendc_kernels_lib_copy_kernel_srcs ascendc_kernel_src_copy)
     endif()
-    set(${ascendc_kernels} ascendc_kernels_lib PARENT_SCOPE)
-endfunction()
+    set(${ascendc_kernels} ascendc_kernels_lib P
