@@ -184,29 +184,29 @@ private:
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(mteNums * sizeof(U)), 0, 0, 0};
         DataCopyPadExtParams<U> padParams{true, 0, 0, 0};
         DataCopyPad(this->indicesLocalTensor, this->indicesGm[mteStart], copyParams, padParams);
-        // // linear indices
-        // PIPE_MTE2_S();
-        // LocalTensor<int32_t> indicesInt32;
-        // if constexpr (!std::is_same<U, int32_t>::value) {
-        //     Cast(this->indicesLocalTensor.template ReinterpretCast<int32_t>(), this->indicesLocalTensor, RoundMode::CAST_NONE, mteNums);
-        //     PipeBarrier<PIPE_V>();
-        //     indicesInt32 = this->indicesLocalTensor[INDICES_LOCAL_LENGTH / 2].template ReinterpretCast<int32_t>();
-        //     DataCopy(indicesInt32, this->indicesLocalTensor.template ReinterpretCast<int32_t>(), mteNums);
-        //     PipeBarrier<PIPE_V>();
-        // } else {
-        //     indicesInt32 = this->indicesLocalTensor;
-        // }
-        // // 以下代码用于负数索引转正数
-        // // 左移31位，负数索引结果为-1，正数索引结果为0
-        // LocalTensor<int32_t> indicesTemp = this->indicesLocalTensor.template ReinterpretCast<int32_t>();
-        // ShiftRight(indicesTemp, indicesInt32, 31, static_cast<int>(mteNums));
-        // PipeBarrier<PIPE_V>();
-        // // 乘以边界值
-        // Muls(indicesTemp, indicesTemp, static_cast<int>(this->xDim1), static_cast<int>(mteNums));
-        // PipeBarrier<PIPE_V>();
-        // // 负数索引加上边界值
-        // Sub(indicesInt32, indicesInt32, indicesTemp, static_cast<int>(mteNums));
-        // PIPE_V_S();
+        // linear indices
+        PIPE_MTE2_S();
+        LocalTensor<int32_t> indicesInt32;
+        if constexpr (!std::is_same<U, int32_t>::value) {
+            Cast(this->indicesLocalTensor.template ReinterpretCast<int32_t>(), this->indicesLocalTensor, RoundMode::CAST_NONE, mteNums);
+            PipeBarrier<PIPE_V>();
+            indicesInt32 = this->indicesLocalTensor[INDICES_LOCAL_LENGTH / 2].template ReinterpretCast<int32_t>();
+            DataCopy(indicesInt32, this->indicesLocalTensor.template ReinterpretCast<int32_t>(), mteNums);
+            PipeBarrier<PIPE_V>();
+        } else {
+            indicesInt32 = this->indicesLocalTensor;
+        }
+        // 以下代码用于负数索引转正数
+        // 右移31位，负数索引结果为1，正数索引结果为0
+        LocalTensor<int32_t> indicesTemp = this->indicesLocalTensor.template ReinterpretCast<int32_t>();
+        ShiftRight(indicesTemp, indicesInt32, 31, static_cast<int>(mteNums));
+        PipeBarrier<PIPE_V>();
+        // 乘以边界值
+        Muls(indicesTemp, indicesTemp, static_cast<int>(this->xDim1), static_cast<int>(mteNums));
+        PipeBarrier<PIPE_V>();
+        // 负数索引加上边界值
+        Add(indicesInt32, indicesInt32, indicesTemp, static_cast<int>(mteNums));
+        PIPE_V_S();
     }
 
     __aicore__ inline void CopyInupdates(uint64_t mteStart, uint16_t mteNums) { // 入参单位都是元素
