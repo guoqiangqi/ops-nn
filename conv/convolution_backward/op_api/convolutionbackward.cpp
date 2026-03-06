@@ -1637,7 +1637,7 @@ bool IsConv3DBackpropFilterV2(const ConvBackpropParams &params) {
     deterministicValue = 0;
   }
   if (static_cast<bool>(deterministicValue)) {
-    return IsConv3DBackpropFilterToV2WithDeterministic(params);
+    return true; //IsConv3DBackpropFilterToV2WithDeterministic(params);
   }
 
   return CheckV2BasicBlockSupport(params);

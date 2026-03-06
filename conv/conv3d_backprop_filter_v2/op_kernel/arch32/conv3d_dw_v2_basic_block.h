@@ -671,6 +671,7 @@ protected:
     uint32_t streamkType_ = NO_STREAMK_CALC;
     uint32_t coreStreamK_ = 0;
     uint64_t streamkWorkspaceSize_ = 0;
+    uint32_t channelSize_ = 0;
 
     __aicore__ inline void InitSplitTilingData(const Conv3DBackpropFilterV2TilingData* tilingData) {
         this->streamkType_ = tilingData->basicBlockTiling.streamkType;
@@ -680,6 +681,7 @@ protected:
         this->singleShapeM_ = tilingData->basicBlockTiling.singleCoreM;
         this->singleShapeK_ = this->k_;
         this->singleShapeN_ = tilingData->basicBlockTiling.singleCoreN;
+        this->channelSize_ = tilingData->dwTiling.channelSize;
     }
 
     __aicore__ inline void CalBasicBlock() {
@@ -966,10 +968,7 @@ protected:
                         this->dw_.SetFmap(this->xGm_[this->offsetB_]);
 #if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
                         this->offsetWorkspaceC_ = block_idx * this->streamkWorkspaceSize_;
-                        while (this->dw_.Iterate()) {
-                            this->dw_.GetTensorC(this->workspaceGm_[this->offsetWorkspaceC_], enAtomic, false);
-                        }
-                        this->dw_.ctx.isFirstIter_ = true;
+                        this->dw_.IterateAllDeterministic(this->workspaceGm_[this->offsetWorkspaceC_], enAtomic);
                         enAtomic = 1U;
 #else
                         this->dw_.IterateAll(this->yGm_[this->offsetC_], 1);
@@ -996,7 +995,11 @@ protected:
 
                     uint64_t reducerCore = tailBlockIdx * this->coreStreamK_;
                     if (block_idx == reducerCore && GetSubBlockIdx() == 0) {
-                        ReduceStreamKToY(mCoreUse, nCoreUse, tailBlockIdx);
+                        if (mCnt == 1) {
+                            ReduceStreamKToY<false>(mCoreUse, nCoreUse, tailBlockIdx);
+                        } else {
+                            ReduceStreamKToY<true>(mCoreUse, nCoreUse, tailBlockIdx);
+                        }
                     }
                 }
             }
@@ -1095,10 +1098,7 @@ protected:
                     this->dw_.SetFmap(this->xGm_[this->offsetB_]);
 #if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
                     this->offsetWorkspaceC_ = block_idx * this->streamkWorkspaceSize_;
-                    while (this->dw_.Iterate()) {
-                        this->dw_.GetTensorC(this->workspaceGm_[this->offsetWorkspaceC_], enAtomic, false);
-                    }
-                    this->dw_.ctx.isFirstIter_ = true;
+                    this->dw_.IterateAllDeterministic(this->workspaceGm_[this->offsetWorkspaceC_], enAtomic);
                     enAtomic = 1U;
 #else
                     this->dw_.IterateAll(this->yGm_[this->offsetC_], 1);
@@ -1125,7 +1125,11 @@ protected:
 
                 uint64_t reducerCore = tailBlockIdx * this->coreStreamK_;
                 if (block_idx == reducerCore && GetSubBlockIdx() == 0) {
-                    ReduceStreamKToY(mCoreUse, nCoreUse, tailBlockIdx);
+                    if (mCnt == 1) {
+                        ReduceStreamKToY<false>(mCoreUse, nCoreUse, tailBlockIdx);
+                    } else {
+                        ReduceStreamKToY<true>(mCoreUse, nCoreUse, tailBlockIdx);
+                    }
                 }
             }
         }
@@ -1133,6 +1137,7 @@ protected:
     }
 
 #if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
+    template <bool isSplitM = false>
     __aicore__ inline void ReduceStreamKToY(uint64_t mCoreUse, uint64_t nCoreUse, uint64_t tailBlockIdx)
     {
         if (mCoreUse == 0 || nCoreUse == 0) {
@@ -1142,17 +1147,20 @@ protected:
         LocalTensor<yType> ubSrc1 = this->tmpBuf_.template Get<yType>();
         LocalTensor<yType> ubSrc2 = ubSrc1[this->dataSize_];
         uint64_t processed = 0;
+        uint64_t curOffsetC = this->offsetC_;
         uint64_t baseCore = tailBlockIdx * this->coreStreamK_;
+        uint64_t perDataSize = !isSplitM ? this->dataSize_ : 
+                                Ceil(mCoreUse, this->channelSize_) *  this->channelSize_ * this->channelSize_;
+        uint64_t alignedM = this->cout1G_ * this->channelSize_;
         TEventID eventIdMte2ToV = GetTPipePtr()->FetchEventID<HardEvent::MTE2_V>();
         TEventID eventIdVToMte2 = GetTPipePtr()->FetchEventID<HardEvent::V_MTE2>();
 
         TEventID eventIdMte3ToMte2 = GetTPipePtr()->FetchEventID<HardEvent::MTE3_MTE2>();
         TEventID eventIdVToMte3 = GetTPipePtr()->FetchEventID<HardEvent::V_MTE3>();
         while (processed < totalSize) {
-            uint64_t curSize = (totalSize - processed) < this->dataSize_ ? (totalSize - processed) : this->dataSize_;
-
-            DataCopy(ubSrc1, this->yGm_[this->offsetC_ + processed], curSize);
-            for (uint32_t coreIdx = 0; coreIdx < this->coreStreamK_; ++coreIdx) {
+            uint64_t curSize = (totalSize - processed) < perDataSize ? (totalSize - processed) : perDataSize;
+            DataCopy(ubSrc1, this->workspaceGm_[baseCore * this->streamkWorkspaceSize_ + processed], curSize);
+            for (uint32_t coreIdx = 1; coreIdx < this->coreStreamK_; ++coreIdx) {
                 uint64_t srcCore = baseCore + coreIdx;
                 uint64_t srcOffset = srcCore * this->streamkWorkspaceSize_ + processed;
                 DataCopy(ubSrc2, this->workspaceGm_[srcOffset], curSize);
@@ -1164,8 +1172,15 @@ protected:
             }
             SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
             WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
-            DataCopy(this->yGm_[this->offsetC_ + processed], ubSrc1, curSize);
+            DataCopy(this->yGm_[curOffsetC], ubSrc1, curSize);
+            
             processed += curSize;
+            if constexpr (!isSplitM) {
+                curOffsetC = this->offsetC_ + processed;
+            } else {
+                curOffsetC += alignedM * this->channelSize_;
+            }
+
             SetFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
             WaitFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
         }
