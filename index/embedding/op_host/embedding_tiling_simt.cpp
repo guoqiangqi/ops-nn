@@ -101,6 +101,7 @@ void EmbeddingTilingBase::Reset()
 
 ge::graphStatus EmbeddingTilingBase::GetPlatformInfo()
 {
+    AscendC::PRINTF("============wsunmoon simt tiling ==============");                                                               
     auto platformInfo = context_->GetPlatformInfo();
     if (platformInfo == nullptr) {
         auto compileInfoPtr = reinterpret_cast<const EmbeddingCompileInfo*>(context_->GetCompileInfo());

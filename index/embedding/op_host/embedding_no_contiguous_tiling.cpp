@@ -33,6 +33,7 @@ bool EmbeddingNoContiguousTiling::IsCapable()
     // x and indices dimNum is 2
     if ((!IsContiguous(xShape_, xStride_) || !IsContiguous(indicesShape_, indicesStride_)) &&
         xShape_.GetDimNum() == SUPPORT_DIM && indicesShape_.GetDimNum() == SUPPORT_DIM) {
+        AscendC::PRINTF("============wsunmoon nocontiguous tiling ==============");                                                               
         return true;
     }
     return false;

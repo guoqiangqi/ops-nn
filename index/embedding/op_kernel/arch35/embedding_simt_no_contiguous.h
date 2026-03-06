@@ -54,6 +54,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void Compute
     COM_T indicesDim1Size, COM_T indicesDim0Stride, COM_T indicesDim1Stride, COM_T gatherSize, COM_T innerSize,
     COM_T xDim0Stride, COM_T xDim1Stride)
 {
+    AscendC::PRINTF("============wsunmoon nocontiguous kernel ==============");                                                               
     for (COM_T index = static_cast<COM_T>(Simt::GetThreadIdx()); index < curIndicesNum;
          index += static_cast<COM_T>(Simt::GetThreadNum())) {
         COM_T idsIndex = indicesBase + index;
