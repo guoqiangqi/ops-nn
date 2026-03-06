@@ -197,7 +197,7 @@ protected:
 
     void PrintBasickBlockTilingData();
 
-    void PrintInputsAttrs();
+    bool PrintInputsAttrs();
 
     void SetBasicBlockAttrsTiling();
 

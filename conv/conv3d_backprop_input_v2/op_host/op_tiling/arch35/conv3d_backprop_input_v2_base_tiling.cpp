@@ -245,7 +245,7 @@ bool Conv3DBackpropInputV2TilingArch35::PrintInputsAttrs(){
     const auto enableHf32 = attrs->GetAttrPointer<bool>(enable_hf32_index);
     OP_CHECK_IF(groups == nullptr, OP_LOGE(op_name, "get groups from context fail."), return false);
     if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2){
-        auto output_paddingShape = GetAttrVector(5, 5, "output_padding");
+        auto output_paddingShape = GetAttrVector(context_, 5, 5, "output_padding");
         const auto offset = attrs->GetAttrPointer<bool>(6);
         OP_LOGD(op_name, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d, output_padding: %s, offset_x: %ld", 
         DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(), 
