@@ -175,10 +175,10 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
     }
 
     // // 12 经验值，wi较小时kernel拆分性能较差
-    // if (!kSCoutFullLoad_ && (runInfo_.dedx_w < 12 ||
-    //                          (runInfo_.dedx_w <= BLOCK_CUBE && kernelSplitPara_.splitHiWi <= BASIC_BLOCK_SIZE_256))) {
-    //     return false; // wi 大于10小于16时，需要M方向足够大, 才能体现kernel拆分的优势
-    // }
+    if (!kSCoutFullLoad_ && (runInfo_.dedx_w < 8 ||
+                             (runInfo_.dedx_w < BLOCK_CUBE && kernelSplitPara_.splitHiWi <= BASIC_BLOCK_SIZE_256))) {
+        return false; // wi 大于10小于16时，需要M方向足够大, 才能体现kernel拆分的优势
+    }
     if (kSCoutFullLoad_ && runInfo_.dedx_w <= TWO_U32) {
         return false; //全载时wi小于等于2性能不佳，且易触发问题
     } 
@@ -250,10 +250,10 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
         return false; // kernelsplit only support fmap_format and output_format NCDHW
     }
 
-    // bool isPadAlign = (runInfo_.pad_u == runInfo_.pad_d && runInfo_.pad_l == runInfo_.pad_r);
-    // if (!isPadAlign) {
-    //     return false;
-    // }
+    bool isPadAlign = (runInfo_.pad_u == runInfo_.pad_d && runInfo_.pad_l == runInfo_.pad_r);
+    if (!isPadAlign) {
+        return false;
+    }
 
     constexpr uint32_t bestBaseMN = 256; // kernel拆分M N最优基本块
     uint64_t mValue = static_cast<uint64_t>(runInfo_.dedx_w) * runInfo_.dedx_h;
@@ -265,14 +265,12 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
     constexpr uint32_t splitKernelSize2 = 2;    // 2:当前支持kernel等于2, stride等于2的kernel拆分
     constexpr uint32_t splitKernelSize3 = 3;    // 3:当前支持kernel等于3, stride等于2的kernel拆分
     constexpr uint32_t splitKernelSize4 = 4;    // 4:当前支持kernel等于4, stride等于2的kernel拆分
-    constexpr uint32_t splitKernelSize5 = 5;    // 5:当前支持kernel等于5, stride等于2的kernel拆分
     bool isEnableKernelSplitFlag1 = (runInfo_.kernel_w == splitKernelSize2 && runInfo_.kernel_h == splitKernelSize2);
     bool isEnableKernelSplitFlag2 = (runInfo_.kernel_w == splitKernelSize3 && runInfo_.kernel_h == splitKernelSize3);
     bool isEnableKernelSplitFlag3 = (runInfo_.kernel_w == splitKernelSize4 && runInfo_.kernel_h == splitKernelSize4);
-    bool isEnableKernelSplitFlag4 = (runInfo_.kernel_w == splitKernelSize5 && runInfo_.kernel_h == splitKernelSize5);
 
     if (runInfo_.stride_w == kernelSplitStrideVal && runInfo_.stride_h == kernelSplitStrideVal &&
-        (isEnableKernelSplitFlag1 || isEnableKernelSplitFlag2 || isEnableKernelSplitFlag3 || isEnableKernelSplitFlag4)) {
+        (isEnableKernelSplitFlag1 || isEnableKernelSplitFlag2 || isEnableKernelSplitFlag3)) {
         SetParamForKernelSplit(false);
         return CheckKernelSplitHWEnable(isEnableKernelSplitFlag1, kernelSplitStrideVal, bestBaseMN);
     } else if (runInfo_.stride_h >= kernelSplitStrideVal && runInfo_.kernel_h >= kernelSplitStrideVal) {
