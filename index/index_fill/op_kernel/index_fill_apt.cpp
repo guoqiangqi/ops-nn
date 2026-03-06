@@ -32,10 +32,16 @@ __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value,
     }
 
     using T = typename IndexFill::ComputeTypeGet<DTYPE_X>::type;
-    if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMD) {
-        REGISTER_TILING_FOR_TILINGKEY("TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMD", IndexFillSimdTilingData);
+    if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMD && DYTPE_MODE == TPL_MODE_DTYPE_B32) {
+        REGISTER_TILING_FOR_TILINGKEY("TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMD && DYTPE_MODE == TPL_MODE_DTYPE_B32", IndexFillSimdTilingData);
         GET_TILING_DATA_WITH_STRUCT(IndexFillSimdTilingData, tilingData, tiling);
-        IndexFillSimdImpl<T, DTYPE_INDICES> op(tilingData, tpipe);
+        IndexFillSimdImpl<T, DTYPE_INDICES, uint32_t> op(tilingData, tpipe);
+        op.Init(x, indices, value, y, workspace);
+        op.Process();
+    } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMD && DYTPE_MODE == TPL_MODE_DTYPE_B64) {
+        REGISTER_TILING_FOR_TILINGKEY("TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMD && DYTPE_MODE == TPL_MODE_DTYPE_B64", IndexFillSimdTilingData);
+        GET_TILING_DATA_WITH_STRUCT(IndexFillSimdTilingData, tilingData, tiling);
+        IndexFillSimdImpl<T, DTYPE_INDICES, uint64_t> op(tilingData, tpipe);
         op.Init(x, indices, value, y, workspace);
         op.Process();
     } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT && DYTPE_MODE == TPL_MODE_DTYPE_B32) {

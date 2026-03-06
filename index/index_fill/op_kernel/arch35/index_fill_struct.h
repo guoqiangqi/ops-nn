@@ -98,6 +98,7 @@ public:
     int64_t p;
     int64_t n;
     int64_t q;
+    int64_t indicesNum;
     bool splitQ;
     int64_t usedCoreNum;
     uint64_t perCorePreBlockNum;
