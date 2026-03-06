@@ -211,6 +211,10 @@ private:
         PipeBarrier<PIPE_V>();
         // 负数索引加上边界值
         Sub(indicesInt32, indicesInt32, indicesTemp, static_cast<int>(mteNums));
+        PipeBarrier<PIPE_V>();
+        if constexpr (std::is_same<U, int64_t>::value) {
+            Cast(this->indicesLocalTensor, indicesInt32, RoundMode::CAST_NONE, mteNums);
+        }
         PIPE_V_S();
     }
 
