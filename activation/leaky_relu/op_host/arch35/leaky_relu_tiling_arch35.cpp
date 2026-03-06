@@ -95,19 +95,19 @@ ge::graphStatus LeakyReluTiling::RunTiling()
     if (this->outputDtype == ge::DT_FLOAT16) {
         dType = static_cast<uint64_t>(TPL_FP16);
         // fp16需要cast成fp32处理
-        OP_CHECK_IF(eleBaseTiling.DoTiling<LeakyReluCastDag<half>::OpDag>(tiling->baseTiling) != ge::GRAPH_SUCCESS,
+        OP_CHECK_IF(eleBaseTiling.DoTiling<LeakyReluOp::LeakyReluCastDag<half>::OpDag>(tiling->baseTiling) != ge::GRAPH_SUCCESS,
                         OP_LOGE(tilingContext->GetNodeName(), "do tiling failed for fp16"),
                         return ge::GRAPH_FAILED);
     } else if (this->outputDtype == ge::DT_BF16) {
         dType = static_cast<uint64_t>(TPL_BF16);
         // bf16需要cast成fp32处理
-        OP_CHECK_IF(eleBaseTiling.DoTiling<LeakyReluCastDag<half>::OpDag>(tiling->baseTiling) != ge::GRAPH_SUCCESS,
+        OP_CHECK_IF(eleBaseTiling.DoTiling<LeakyReluOp::LeakyReluCastDag<half>::OpDag>(tiling->baseTiling) != ge::GRAPH_SUCCESS,
                         OP_LOGE(tilingContext->GetNodeName(), "do tiling failed for bf16"),
                         return ge::GRAPH_FAILED);
     } else if (this->outputDtype == ge::DT_FLOAT) {
         // fp32直接使用原生DAG
         dType = static_cast<uint64_t>(TPL_FP32);
-        OP_CHECK_IF(eleBaseTiling.DoTiling<LeakyReluDag<float>::OpDag>(tiling->baseTiling) != ge::GRAPH_SUCCESS,
+        OP_CHECK_IF(eleBaseTiling.DoTiling<LeakyReluOp::LeakyReluDag<float>::OpDag>(tiling->baseTiling) != ge::GRAPH_SUCCESS,
                         OP_LOGE(tilingContext->GetNodeName(), "do tiling failed for fp32"),
                         return ge::GRAPH_FAILED);
     } else {
