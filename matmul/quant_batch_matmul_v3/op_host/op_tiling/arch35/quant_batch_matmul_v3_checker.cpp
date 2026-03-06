@@ -75,9 +75,10 @@ bool QuantBatchMatmulV3Checker::CheckABDtypes() const
     if (context_->GetOptionalInputDesc(GetPertokenIdx()) == nullptr ||
         context_->GetOptionalInputShape(GetPertokenIdx()) == nullptr) {
         OP_TILING_CHECK(!(inputParams_.aDtype == ge::DT_INT8 || inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN ||
-                            inputParams_.aDtype == ge::DT_FLOAT8_E5M2 || inputParams_.aDtype == ge::DT_HIFLOAT8) ||
+                            inputParams_.aDtype == ge::DT_FLOAT8_E5M2 || inputParams_.aDtype == ge::DT_HIFLOAT8
+                            || inputParams_.aDtype == ge::DT_INT4) ||
                             !(inputParams_.bDtype == ge::DT_INT8 || inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN ||
-                                inputParams_.bDtype == ge::DT_FLOAT8_E5M2 || inputParams_.bDtype == ge::DT_HIFLOAT8),
+                                inputParams_.bDtype == ge::DT_FLOAT8_E5M2 || inputParams_.bDtype == ge::DT_HIFLOAT8 || inputParams_.aDtype == ge::DT_INT4),
                         CUBE_INNER_ERR_REPORT(
                             inputParams_.opName,
                             "Input dtypes should be INT8/FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8, actual are %s and %s.",
@@ -182,7 +183,7 @@ bool QuantBatchMatmulV3Checker::CheckBiasDtype() const
 {
     auto biasDesc = context_->GetOptionalInputDesc(GetBiasIdx());
     OP_TILING_CHECK(
-        biasDesc != nullptr && inputParams_.biasDtype != ge::DT_FLOAT && inputParams_.aDtype != ge::DT_INT8,
+        biasDesc != nullptr && inputParams_.biasDtype != ge::DT_FLOAT && inputParams_.aDtype != ge::DT_INT8 && inputParams_.aDtype != ge::DT_INT4,
         CUBE_INNER_ERR_REPORT(
             inputParams_.opName,
             "When input dtype is not INT8, bias dtype should be FLOAT, actual dtype is %s.",
