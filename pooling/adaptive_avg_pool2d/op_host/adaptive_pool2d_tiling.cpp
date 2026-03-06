@@ -49,6 +49,7 @@ uint64_t AdaptivePool2dBaseTiling::CalKernelSizeOneDimMax(uint64_t inSize, uint6
 
 ge::graphStatus AdaptivePool2dBaseTiling::GetShapeAttrsInfo()
 {
+    std::cout <<"wxw enter GetShapeAttrsInfo"<< std::endl;
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
