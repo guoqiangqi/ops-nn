@@ -26,6 +26,7 @@
 
 using namespace ge;
 using namespace SoftplusOp;
+using namespace Ops::Base;
 
 namespace optiling {
 constexpr uint64_t SOFTPLUS_TILING_KEY_ELEMENTWISE = 101;
