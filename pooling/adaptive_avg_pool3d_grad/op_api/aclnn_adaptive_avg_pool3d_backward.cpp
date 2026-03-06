@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -318,7 +318,6 @@ static aclnnStatus DoCommonAdaptiveAvgPool3dBackward(
 static aclnnStatus Do950CommonAdaptiveAvgPool3dBackward(
     const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, aclOpExecutor* executor)
 {
-    std::cout << "wyh-debug: Do950CommonAdaptiveAvgPool3dBackward\n";
     auto poolResult = l0op::AdaptiveAvgPool3dGrad(gradOutput, self, executor);
     CHECK_RET(poolResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto viewCopyResult = l0op::ViewCopy(poolResult, out, executor);
@@ -338,7 +337,6 @@ static aclnnStatus SelectAdaptiveAvgPool3dBackward(
         return DoAllOneAdapativeAvgPool3dBackward(gradOutput, self, out, executor);
     }
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        std::cout << "wyh-debug 进入ASCEND950\n";
         return Do950CommonAdaptiveAvgPool3dBackward(gradOutput, self, out, executor);
     } 
     return DoCommonAdaptiveAvgPool3dBackward(gradOutput, self, out, executor);
@@ -376,10 +374,6 @@ aclnnStatus aclnnAdaptiveAvgPool3dBackwardGetWorkspaceSize(
 
     op::Shape selfShape = self->GetViewShape();
     size_t dimNum = selfShape.GetDimNum();
-    std::cout << "wyh-debug shape\n";
-    OP_LOGI("aclnnAdaptiveAvgPool3dBackwardGetWorkspaceSize", "wyh-debug NCDHW: grad(%lu,%lu,%lu,%lu,%lu), x(%lu,%lu,%lu,%lu,%lu)", 
-        outShape.GetDim(DIM_0), outShape.GetDim(DIM_1), outShape.GetDim(DIM_2), outShape.GetDim(DIM_3), outShape.GetDim(DIM_4),
-        selfShape.GetDim(DIM_0), selfShape.GetDim(DIM_1), selfShape.GetDim(DIM_2), selfShape.GetDim(DIM_3), selfShape.GetDim(DIM_4));
     auto rets = SelectAdaptiveAvgPool3dBackward(gradOutputContiguous, selfContiguous, out, uniqueExecutor.get());
     CHECK_RET(rets == ACLNN_SUCCESS, rets);
 

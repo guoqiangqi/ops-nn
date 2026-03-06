@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -46,25 +46,12 @@ const aclTensor* AdaptiveAvgPool3dGrad(const aclTensor* gradOutput, const aclTen
     op::Shape outShape = gradOutput->GetViewShape();
     op::Shape selfShape = self->GetViewShape();
     size_t dimNum = selfShape.GetDimNum();
-    std::cout << "wyh-debug shape\n";
-    if (dimNum == 4) {
-        OP_LOGI("AdaptiveAvgPool3dGrad", "wyh-debug NCDHW: grad(%lu,%lu,%lu,%lu), x(%lu,%lu,%lu,%lu)", 
-            outShape.GetDim(DIM_0), outShape.GetDim(DIM_1), outShape.GetDim(DIM_2), outShape.GetDim(DIM_3),
-            selfShape.GetDim(DIM_0), selfShape.GetDim(DIM_1), selfShape.GetDim(DIM_2), selfShape.GetDim(DIM_3));
-    } else {
-        OP_LOGI("AdaptiveAvgPool3dGrad", "wyh-debug NCDHW: grad(%lu,%lu,%lu,%lu,%lu), x(%lu,%lu,%lu,%lu,%lu)", 
-            outShape.GetDim(DIM_0), outShape.GetDim(DIM_1), outShape.GetDim(DIM_2), outShape.GetDim(DIM_3), outShape.GetDim(DIM_4),
-            selfShape.GetDim(DIM_0), selfShape.GetDim(DIM_1), selfShape.GetDim(DIM_2), selfShape.GetDim(DIM_3), selfShape.GetDim(DIM_4));     
-    }
-
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         outShape.SetDim(DIM_1, selfShape.GetDim(DIM_1));
         outShape.SetDim(DIM_2, selfShape.GetDim(DIM_2));
         outShape.SetDim(DIM_3, selfShape.GetDim(DIM_3));
         outShape.SetDim(DIM_4, selfShape.GetDim(DIM_4));
-        // 修改4维设定
         if (dimNum == 5) {
-            std::cout << "wyh-debug AdaptiveAvgPool3dGrad, dimNum = 5, set 0 dim \n";
             outShape.SetDim(DIM_0, selfShape.GetDim(DIM_0));
         }
     } else {

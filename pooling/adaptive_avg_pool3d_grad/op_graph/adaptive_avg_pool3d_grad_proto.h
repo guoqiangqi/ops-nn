@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -24,22 +24,29 @@ namespace ge {
 * an input signal composed of several input planes.
 
 * @par Inputs:
-* One input, including:
+* Two input, including:
 * @li y_grad: A Tensor. Must be one of the following data types:
 *     float16, bfloat16, float32. \n
 * For Ascend 950PR/Ascend 950DT: Support Format: [NDHWC, NCDHW].
 
+<<<<<<< HEAD
 * @par Inputs:
 * One input, including:
-* @li x: A Tensor. Must be one of the following data types:
-*     float16, bfloat16, float32. \n
-* For Ascend 950PR/Ascend 950DT: Support Format: [NDHWC, NCDHW].
-
+=======
 * @par Outputs:
+<<<<<<< HEAD
 * @li x_grad: A Tensor. Has the same data type and the same format as "x" \n
 
 * @li data_format: An optional string, Specify the data format of the input and
 * output data. With the default format "NDHWC" . \n
+=======
+*     x_grad: A Tensor. Has the same data type as "x" \n
+
+* @par Attributes:
+*     data_format: An optional string, Specify the data format of the input and
+* output data. With the default format "NDHWC" . \n
+* For Ascend 950PR/Ascend 950DT: Supported "NDHWC", and "NCDHW".
+>>>>>>> pr_1498
 
 * @par Third-party framework compatibility
 * Compatible with the Pytorch operator AdaptiveAvgPool3dGrad.

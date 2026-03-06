@@ -64,17 +64,7 @@ static ge::graphStatus CheckInputValidity(gert::InferShapeContext* context,
     // 3. 校验NC维度一致性
     uint32_t cPosIdx = (dataFormatStr == "NDHWC") ? xDimNum - 1 : xDimNum - 4;
     uint64_t xNDim = (xDimNum == CDHW_DIM_NUM) ? 1 : xShape->GetDim(0);
-    uint64_t gradNDim = (gradDimNum == CDHW_DIM_NUM) ? 1 : gradShape->GetDim(0);
-    
-    OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", 
-            "wyh-debug: xDimNum(%lu), cPosIdx(%lu), gradNDim(%lu), xNDim(%lu)", 
-            xDimNum, cPosIdx, gradNDim, xNDim);
-
-    OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", 
-            "wyh-debug: ygrad(%lu,%lu,%lu,%lu,%lu), x(%lu,%lu,%lu,%lu,%lu)",  
-            gradShape->GetDim(0),gradShape->GetDim(1),gradShape->GetDim(2),gradShape->GetDim(3),gradShape->GetDim(4),
-            xShape->GetDim(0),xShape->GetDim(1),xShape->GetDim(2),xShape->GetDim(3),xShape->GetDim(4));
-    
+    uint64_t gradNDim = (gradDimNum == CDHW_DIM_NUM) ? 1 : gradShape->GetDim(0);    
     uint64_t xCDim = xShape->GetDim(cPosIdx);
     uint64_t gradCDim = gradShape->GetDim(cPosIdx);
     OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", 
@@ -97,7 +87,6 @@ namespace ops {
 static ge::graphStatus InferShape4AdaptiveAvgPool3dGrad(gert::InferShapeContext* context)
 {
     // input 1: y_grad shape
-    OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", "wyh-debug: enter infershape");
     const gert::Shape* gradShape = context->GetInputShape(Y_GRAD_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
 
@@ -118,16 +107,17 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3dGrad(gert::InferShapeContext*
     OP_CHECK_NULL_WITH_CONTEXT(context, dataFormat);
     std::string dataFormatStr = dataFormat;
 
+    // 未知rank处理
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", "entering IsUnknownRank");
+        Ops::Base::SetUnknownRank(*xGradShape);
+        return ge::GRAPH_SUCCESS;
+    }
+
     // 维度数赋值
     size_t xDimNum = xShape->GetDimNum();
     xGradShape->SetDimNum(xDimNum);
 
-    // 未知rank处理
-    if (Ops::Base::IsUnknownRank(*xShape)) {
-        OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", "wyh-debug: entering IsUnknownRank");
-        Ops::Base::SetUnknownRank(*xGradShape);
-        return ge::GRAPH_SUCCESS;
-    }
     fe::PlatformInfo platform_info;
     fe::OptionalInfo optional_info;
     OP_CHECK_IF(
@@ -145,13 +135,9 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3dGrad(gert::InferShapeContext*
 
     // 输出shape赋值+0维度校验
     for (size_t i = 0; i < xDimNum; ++i) {
-        OP_CHECK_IF(xShape->GetDim(i) == 0,
-                    OP_LOGE(context->GetNodeName(), "Input x shape dim %lu is 0.", i), 
-                    return GRAPH_FAILED);
         xGradShape->SetDim(i, xShape->GetDim(i));
     }
 
-    OP_LOGI("InferShape4AdaptiveAvgPool3dGrad", "wyh-debug: about to success");
     return GRAPH_SUCCESS;
 }
 
@@ -172,9 +158,7 @@ static graphStatus InferDtype4AdaptiveAvgPool3dGrad(gert::InferDataTypeContext* 
                         xDataType),
                 return ge::GRAPH_FAILED);
     
-    context->SetOutputDataType(X_GRAD_INDEX, xDataType);
-    OP_LOGI("InferDtype4AdaptiveAvgPool3dGrad", "wyh-debug:  data type checked");
-    
+    context->SetOutputDataType(X_GRAD_INDEX, xDataType);    
     return GRAPH_SUCCESS;
 }
 
