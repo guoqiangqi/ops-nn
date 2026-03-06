@@ -110,7 +110,6 @@ const aclTensor* ViewCDHWas5D(const aclTensor* input, aclOpExecutor* executor)
      auto reformatInput = l0op::ReFormat(unsqueezedInput, op::Format::FORMAT_NCDHW); 
      CHECK_RET(reformatInput != nullptr, nullptr); 
  
- 
      return reformatInput; 
  } 
  
@@ -125,7 +124,6 @@ const aclTensor* View5DasCDHW(const aclTensor* input, const op::Format& format, 
      // reformat to CDHW 
      auto reformatInput = l0op::ReFormat(squeezedInput, format); 
      CHECK_RET(reformatInput != nullptr, nullptr); 
- 
  
      return reformatInput; 
  }
