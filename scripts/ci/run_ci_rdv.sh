@@ -55,7 +55,7 @@ log_path=$framework_path/scripts/ci/log
 rm -r $log_path/*
 
 ttk_path=$framework_path/build/third_party/opstest/ttk
-if [ -d "$st_path" ]; then
+if [ -d "$ttk_path" ]; then
     print_msg "ttk_path:$ttk_path"
 else
     print_msg "ttk_path does not exist, please check if the path is correct."
