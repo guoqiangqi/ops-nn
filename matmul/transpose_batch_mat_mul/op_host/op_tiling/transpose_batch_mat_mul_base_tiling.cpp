@@ -48,7 +48,7 @@ constexpr uint64_t DEFAULT_SIZE = 32;
 constexpr uint64_t NUM_TWO = 2;
 constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128;
 constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256;
-constexpr uint64_t kSupportedInnerAxis = 65536;
+constexpr int64_t kSupportedInnerAxis = 65536;
 }  // namespace
 
 
@@ -612,7 +612,6 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::GetShape()
     }
     OP_LOGI(args_.opName, "transA: %lu, transB: %lu", transA_, transB_);
 
-    uint64_t dtypeSize = GetSizeByDataType(args_.aType);
     uint64_t input_batch = batchInfo_.batchC;
     uint64_t input_k = args_.kValue;
     uint64_t input_n = args_.nValue;

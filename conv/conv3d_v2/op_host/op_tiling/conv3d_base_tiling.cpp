@@ -97,7 +97,7 @@ void Conv3dBaseTiling::GetConv3DParasHf32Mode(const uint32_t enableHf32Idx, uint
     return;
 }
 
-bool Conv3dBaseTiling::Is3DFp32InputFp32Output()
+bool Conv3dBaseTiling::Is3DFp32InputFp32Output() const
 {
     // HF32 is only applicable when fmap/weight/output(/bias) are all FP32.
     // Use GE context dtypes directly so this check is valid before descInfo_/flagInfo_ are synced.
@@ -186,7 +186,7 @@ std::vector<int64_t> Conv3dBaseTiling::ExtractOriginOutputShape()
     return shape;
 }
 
-bool Conv3dBaseTiling::ExtractPadList(std::vector<int64_t> &padList)
+bool Conv3dBaseTiling::ExtractPadList(std::vector<int64_t> &padList) const
 {
     auto padPtr = context_->GetAttrs()->GetListInt(ATTR_PAD_INDEX);
     if (padPtr == nullptr) {
@@ -250,7 +250,7 @@ bool Conv3dBaseTiling::ExtractDilationList(std::vector<int64_t> &dilationList)
     return true;
 }
 
-bool Conv3dBaseTiling::ExtractBiasShape(std::vector<int64_t> &biasShape)
+bool Conv3dBaseTiling::ExtractBiasShape(std::vector<int64_t> &biasShape) const
 {
     auto biasShapePtr = context_->GetOptionalInputShape(INPUT_BIAS_INDEX);
     if (biasShapePtr == nullptr) {
@@ -263,7 +263,7 @@ bool Conv3dBaseTiling::ExtractBiasShape(std::vector<int64_t> &biasShape)
     return true;
 }
 
-bool Conv3dBaseTiling::ExtractScaleShape(std::vector<int64_t> &scaleShape)
+bool Conv3dBaseTiling::ExtractScaleShape(std::vector<int64_t> &scaleShape) const
 {
     auto scaleShapePtr = context_->GetOptionalInputShape(INPUT_SCALE_INDEX);
     if (scaleShapePtr == nullptr) {
@@ -276,7 +276,7 @@ bool Conv3dBaseTiling::ExtractScaleShape(std::vector<int64_t> &scaleShape)
     return true;
 }
 
-int64_t Conv3dBaseTiling::ExtractGroups()
+int64_t Conv3dBaseTiling::ExtractGroups() const
 {
     auto groupPtr = context_->GetAttrs()->GetInt(ATTR_GROUP_INDEX);
     return (groupPtr != nullptr) ? *groupPtr : 1;
@@ -725,9 +725,9 @@ void Conv3dBaseTiling::SetAdditionalTilingInfo()
     tilingData_.conv3dApiTiling.kL0xorgCoAlignN0 = tilingData_.conv3dApiTiling.kL0 * AlignUp(tilingData_.conv3dApiTiling.orgCo, n0);
     tilingData_.conv3dApiTiling.mAL1DivmL0 = CeilDiv(tilingData_.conv3dApiTiling.mAL1, tilingData_.conv3dApiTiling.mL0);
     tilingData_.conv3dApiTiling.nBL1DivnL0 = CeilDiv(tilingData_.conv3dApiTiling.nBL1, tilingData_.conv3dApiTiling.nL0);
-    tilingData_.conv3dApiTiling.cin1InAL1 = ci0HkWk == 0 ? 0 : tilingData_.conv3dApiTiling.kAL1 / ci0HkWk;
+    tilingData_.conv3dApiTiling.cin1InAL1 = tilingData_.conv3dApiTiling.kAL1 / ci0HkWk;
     tilingData_.conv3dApiTiling.kAL1Tail = kAL1Tail;
-    tilingData_.conv3dApiTiling.cin1InAL1Tail = ci0HkWk == 0 ? 0 : kAL1Tail / ci0HkWk;
+    tilingData_.conv3dApiTiling.cin1InAL1Tail = kAL1Tail / ci0HkWk;
     tilingData_.conv3dApiTiling.KBL1Divk0 = tilingData_.conv3dApiTiling.kBL1 / k0;
     tilingData_.conv3dApiTiling.kBL1Tail = kBL1Tail;
     tilingData_.conv3dApiTiling.KBL1TailDivk0 = kBL1Tail / k0;
