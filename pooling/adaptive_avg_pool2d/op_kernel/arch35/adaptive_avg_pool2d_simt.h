@@ -59,7 +59,7 @@ template <typename X_T, typename DIV_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(USE_THREAD_NUM) inline void AdaptiveAvgPool2DNcSimtCompute(__gm__ X_T* x, __gm__ X_T* y,
     __ubuf__ AdaptivePool2DTiling::AdaptivePool2DSimtTilingData* tilingData, __ubuf__ DIV_T* uintDivData)
 {
-    DIV_T outputSize = tilingData->nDim * tilingData->cDim * tilingData->dOutDim * tilingData->hOutDim * tilingData->wOutDim;
+    DIV_T outputSize = tilingData->nDim * tilingData->cDim * 1 * tilingData->hOutDim * tilingData->wOutDim;
     for (DIV_T idxOut = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx(); idxOut < outputSize;
         idxOut += Simt::GetBlockNum() * Simt::GetThreadNum()) {
         DIV_T divW = Simt::UintDiv<DIV_T>(idxOut, uintDivData[IDX0], uintDivData[IDX1]);
@@ -67,17 +67,17 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USE_THREAD_NUM) inline void AdaptiveAvgPool2
         DIV_T divD = Simt::UintDiv<DIV_T>(divH, uintDivData[IDX4], uintDivData[IDX5]);
         DIV_T curWOutIdx = idxOut - divW * tilingData->wOutDim;
         DIV_T curHOutIdx = divW - divH * tilingData->hOutDim;
-        DIV_T curDOutIdx = divH - divD * tilingData->dOutDim;
+        DIV_T curDOutIdx = divH - divD * 1;
 
-        DIV_T startInD = CalStartIdx<DIV_T>(curDOutIdx, uintDivData[IDX4], uintDivData[IDX5], tilingData->dInDim);
-        DIV_T endInD = CalEndIdx<DIV_T>(curDOutIdx, uintDivData[IDX4], uintDivData[IDX5], tilingData->dInDim, tilingData->dOutDim);
+        DIV_T startInD = CalStartIdx<DIV_T>(curDOutIdx, uintDivData[IDX4], uintDivData[IDX5], 1);
+        DIV_T endInD = CalEndIdx<DIV_T>(curDOutIdx, uintDivData[IDX4], uintDivData[IDX5], 1, 1);
         DIV_T startInH = CalStartIdx<DIV_T>(curHOutIdx, uintDivData[IDX2], uintDivData[IDX3], tilingData->hInDim);
         DIV_T endInH = CalEndIdx<DIV_T>(curHOutIdx, uintDivData[IDX2], uintDivData[IDX3], tilingData->hInDim, tilingData->hOutDim);
         DIV_T startInW = CalStartIdx<DIV_T>(curWOutIdx, uintDivData[IDX0], uintDivData[IDX1], tilingData->wInDim);
         DIV_T endInW = CalEndIdx<DIV_T>(curWOutIdx, uintDivData[IDX0], uintDivData[IDX1], tilingData->wInDim, tilingData->wOutDim);
 
         DIV_T windowsSize = (endInD - startInD) * (endInH - startInH) * (endInW - startInW);
-        auto curX = x + divD * tilingData->dInDim * tilingData->hInDim * tilingData->wInDim;
+        auto curX = x + divD * 1 * tilingData->hInDim * tilingData->wInDim;
         float sum = 0;
         for (DIV_T dIdx = startInD; dIdx < endInD; ++dIdx) {
             for (DIV_T hIdx = startInH; hIdx < endInH; ++hIdx) {
@@ -95,7 +95,7 @@ template <typename X_T, typename DIV_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(USE_THREAD_NUM) inline void AdaptiveAvgPool2DNdSimtCompute(__gm__ X_T* x, __gm__ X_T* y,
     __ubuf__ AdaptivePool2DTiling::AdaptivePool2DSimtTilingData* tilingData, __ubuf__ DIV_T* uintDivData)
 {
-    DIV_T outputSize = tilingData->nDim * tilingData->cDim * tilingData->dOutDim * tilingData->hOutDim * tilingData->wOutDim;
+    DIV_T outputSize = tilingData->nDim * tilingData->cDim * 1 * tilingData->hOutDim * tilingData->wOutDim;
     for (DIV_T idxOut = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx(); idxOut < outputSize;
         idxOut += Simt::GetBlockNum() * Simt::GetThreadNum()) {
         DIV_T divC = Simt::UintDiv<DIV_T>(idxOut, uintDivData[IDX6], uintDivData[IDX7]);
@@ -105,17 +105,17 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USE_THREAD_NUM) inline void AdaptiveAvgPool2
         DIV_T curCOutIdx = idxOut - divC * tilingData->cDim;
         DIV_T curWOutIdx = divC - divW * tilingData->wOutDim;
         DIV_T curHOutIdx = divW - divH * tilingData->hOutDim;
-        DIV_T curDOutIdx = divH - divD * tilingData->dOutDim;
+        DIV_T curDOutIdx = divH - divD * 1;
 
-        DIV_T startInD = CalStartIdx<DIV_T>(curDOutIdx, uintDivData[IDX4], uintDivData[IDX5], tilingData->dInDim);
-        DIV_T endInD = CalEndIdx<DIV_T>(curDOutIdx, uintDivData[IDX4], uintDivData[IDX5], tilingData->dInDim, tilingData->dOutDim);
+        DIV_T startInD = CalStartIdx<DIV_T>(curDOutIdx, uintDivData[IDX4], uintDivData[IDX5], 1);
+        DIV_T endInD = CalEndIdx<DIV_T>(curDOutIdx, uintDivData[IDX4], uintDivData[IDX5], 1, 1);
         DIV_T startInH = CalStartIdx<DIV_T>(curHOutIdx, uintDivData[IDX2], uintDivData[IDX3], tilingData->hInDim);
         DIV_T endInH = CalEndIdx<DIV_T>(curHOutIdx, uintDivData[IDX2], uintDivData[IDX3], tilingData->hInDim, tilingData->hOutDim);
         DIV_T startInW = CalStartIdx<DIV_T>(curWOutIdx, uintDivData[IDX0], uintDivData[IDX1], tilingData->wInDim);
         DIV_T endInW = CalEndIdx<DIV_T>(curWOutIdx, uintDivData[IDX0], uintDivData[IDX1], tilingData->wInDim, tilingData->wOutDim);
 
         DIV_T windowsSize = (endInD - startInD) * (endInH - startInH) * (endInW - startInW);
-        auto curX = x + divD * tilingData->dInDim * tilingData->hInDim * tilingData->wInDim * tilingData->cDim;
+        auto curX = x + divD * 1 * tilingData->hInDim * tilingData->wInDim * tilingData->cDim;
         float sum = 0;
         for (DIV_T dIdx = startInD; dIdx < endInD; ++dIdx) {
             for (DIV_T hIdx = startInH; hIdx < endInH; ++hIdx) {
