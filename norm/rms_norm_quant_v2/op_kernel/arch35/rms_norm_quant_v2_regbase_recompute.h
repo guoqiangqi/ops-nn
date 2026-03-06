@@ -16,6 +16,7 @@
 #define RMS_NORM_QUANT_V2_REBASE_REDUCE_H_
 
 #include "rms_norm_quant_v2_regbase_common.h"
+#include "../../../norm_common/op_kernel/square_reduce_sum.h"
 
 namespace RmsNormQuantV2 {
 // T_X:          x, gamma, beta
@@ -115,7 +116,8 @@ public:
         pipe_->InitBuffer(rstdBuf_, Aligned(static_cast<int64_t>(baseM_ * sizeof(float)), BLOCK_SIZE));
         pipe_->InitBuffer(
             cacheBuf_,
-            Aligned(static_cast<int64_t>((resultCacheID_ + NUM_ONE) * sizeof(float)) * AR_RECOMPUTE_SUM_LEN, BLOCK_SIZE));
+            Aligned(
+                static_cast<int64_t>((resultCacheID_ + NUM_ONE) * sizeof(float)) * AR_RECOMPUTE_SUM_LEN, BLOCK_SIZE));
         pipe_->InitBuffer(binaryAddBuf_, Aligned(static_cast<int64_t>(VL_FP32 * NUM_TWO * sizeof(float)), BLOCK_SIZE));
         pipe_->InitBuffer(xFp32TmpBuf_, baseN_ * sizeof(float));
     }
@@ -691,50 +693,13 @@ private:
     __aicore__ inline void CalculateSquareReduceSumLessThanVL(
         __local_mem__ float* xFp32Tmp, __local_mem__ float* xReduceUb, uint32_t reduceNum)
     {
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x;
-            RegTensor<float> vMean;
-            RegTensor<float> rstdReg;
-            RegTensor<float> onesReg;
-
-            uint32_t sreg0 = reduceNum;
-            MaskReg pregLoop = UpdateMask<float>(sreg0);
-            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-            Duplicate(onesReg, float(1.0), pregOne);
-
-            LoadTensorForDtypeTIn<float>(xFp32Tmp, x, pregLoop, 0);
-            ReduceSum(vMean, x, pregLoop);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceUb, vMean, pregOne);
-        }
+        NormCommon::SquareReduceSum::SquareReduceSumSingleRowLessThanVL(xFp32Tmp, xReduceUb, reduceNum);
     }
 
     __aicore__ inline void CalculateSquareReduceSumLessThanTwoVL(
         __local_mem__ float* xFp32Tmp, __local_mem__ float* xReduceUb, uint32_t reduceNum)
     {
-        uint32_t tailLen = reduceNum - VL_FP32;
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x;
-            RegTensor<float> xFold;
-            RegTensor<float> sumReg;
-            RegTensor<float> vMean;
-            RegTensor<float> rstdReg;
-            RegTensor<float> onesReg;
-
-            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-            MaskReg pregTail = UpdateMask<float>(tailLen);
-            Duplicate(onesReg, float(1.0), pregOne);
-
-            LoadTensorForDtypeTIn<float>(xFp32Tmp, x, pregFull, 0);
-            LoadTensorForDtypeTIn<float>(xFp32Tmp + VL_FP32, xFold, pregTail, 0);
-            ShiftLefts((RegTensor<uint32_t>&)xFold, (RegTensor<uint32_t>&)xFold, static_cast<int16_t>(0), pregTail);
-            Add(sumReg, x, xFold, pregFull);
-            ReduceSum(vMean, sumReg, pregFull);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceUb, vMean, pregOne);
-        }
+        NormCommon::SquareReduceSum::SquareReduceSumSingleRowLessThanTwoVL(xFp32Tmp, xReduceUb, reduceNum);
     }
 
     template <int32_t LAST_LOOP_NUMS>
@@ -927,8 +892,8 @@ private:
 
     TBuf<TPosition::VECCALC> rstdBuf_;
     TBuf<TPosition::VECCALC> binaryAddBuf_; // 整块 ub 二分累加
-    TBuf<TPosition::VECCALC> cacheBuf_; // ub间 二分累加 需要的 cache buff, 最大值为 32B * log2(powerSplit)
-    TBuf<TPosition::VECCALC> xFp32TmpBuf_; // 长度 baseN_ , float
+    TBuf<TPosition::VECCALC> cacheBuf_;     // ub间 二分累加 需要的 cache buff, 最大值为 32B * log2(powerSplit)
+    TBuf<TPosition::VECCALC> xFp32TmpBuf_;  // 长度 baseN_ , float
 
     // Tiling data
     int64_t numN_{0};
