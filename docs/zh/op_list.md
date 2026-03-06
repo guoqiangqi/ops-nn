@@ -3125,6 +3125,16 @@
     <td>基础循环神经网络 (Recurrent Neural Network) 算子，用于处理序列数据。它通过隐藏状态传递时序信息，适合处理具有时间/顺序依赖性的数据， 仅支持单层RNN。</td>
   </tr>
   <tr>
+    <td>unsorted_segment_sum</td>
+    <td><a href="../../index/unsorted_segment_sum/README.md">unsorted_segment_sum</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>unsorted_segment_sum主要功能是对一个张量分段求和。</td>
+  </tr>
+  <tr>
     <td>vfusion</td>
     <td><a href="../../vfusion/multi_scale_deformable_attention_grad/README.md">multi_scale_deformable_attention_grad</a></td>
     <td>✓</td>
