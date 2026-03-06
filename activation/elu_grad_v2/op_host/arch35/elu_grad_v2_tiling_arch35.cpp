@@ -174,17 +174,17 @@ ge::graphStatus EluGradV2Tiling::RunTiling()
     status = SetTilingData(this->isResult);
     OP_CHECK_IF(status == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "SetTilingData failed"), return ge::GRAPH_FAILED);
     if (dType == static_cast<uint64_t>(EluGradV2_TPL_FP16)) {
-        status = elewiseBaseTiling.DoTiling<EluGradV2IsResultOp<half>::OpDag>(tiling->baseTiling);
+        status = elewiseBaseTiling.DoTiling<EluGradV2Op::EluGradV2IsResultOp<half>::OpDag>(tiling->baseTiling);
     } else if(dType == static_cast<uint64_t>(EluGradV2_TPL_BF16)) {
-        status = elewiseBaseTiling.DoTiling<EluGradV2IsResultOp<bfloat16_t>::OpDag>(tiling->baseTiling);
+        status = elewiseBaseTiling.DoTiling<EluGradV2Op::EluGradV2IsResultOp<bfloat16_t>::OpDag>(tiling->baseTiling);
     } else if(dType == static_cast<uint64_t>(EluGradV2_TPL_FP32)) {
-        status = elewiseBaseTiling.DoTiling<EluGradV2IsResultOp<float>::OpDag>(tiling->baseTiling);
+        status = elewiseBaseTiling.DoTiling<EluGradV2Op::EluGradV2IsResultOp<float>::OpDag>(tiling->baseTiling);
     } else if (dType == static_cast<uint64_t>(EluGradV2_TPL_FP16_N)) {
-        status = elewiseBaseTiling.DoTiling<EluGradV2NoResultOp<half>::OpDag>(tiling->baseTiling);
+        status = elewiseBaseTiling.DoTiling<EluGradV2Op::EluGradV2NoResultOp<half>::OpDag>(tiling->baseTiling);
     } else if(dType == static_cast<uint64_t>(EluGradV2_TPL_BF16_N)) {
-        status = elewiseBaseTiling.DoTiling<EluGradV2NoResultOp<bfloat16_t>::OpDag>(tiling->baseTiling);
+        status = elewiseBaseTiling.DoTiling<EluGradV2Op::EluGradV2NoResultOp<bfloat16_t>::OpDag>(tiling->baseTiling);
     } else if(dType == static_cast<uint64_t>(EluGradV2_TPL_FP32_N)) {
-        status = elewiseBaseTiling.DoTiling<EluGradV2NoResultOp<float>::OpDag>(tiling->baseTiling);
+        status = elewiseBaseTiling.DoTiling<EluGradV2Op::EluGradV2NoResultOp<float>::OpDag>(tiling->baseTiling);
     } else {
         OP_LOGE(tilingContext->GetNodeName(), "elewiseBaseTiling DoTiling failed.");
         return ge::GRAPH_FAILED;

@@ -19,6 +19,7 @@
 #include "atvoss/util/vec.h"
 #include "atvoss/util/placeholder.h"
 
+namespace EluGradV2Op {
 using namespace Ops::Base;
 
 const int COMPARE_MODE_LE = 3;
@@ -79,4 +80,6 @@ struct EluGradV2NoResultOp {
     using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
+} // namespace EluGradV2Op
+
 #endif  // CANN_CUSTOM_OPS_ELU_GRAD_V2_DAG_H
