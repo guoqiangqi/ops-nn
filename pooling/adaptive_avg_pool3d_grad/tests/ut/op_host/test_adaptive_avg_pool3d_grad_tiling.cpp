@@ -126,11 +126,10 @@ static void ExecuteTestCase(gert::StorageShape yGradShape, gert::StorageShape xS
     auto param = gert::TilingData::CreateCap(4096);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-    ge::DataType indicesDtype = (index_dtype == 3) ? ge::DT_INT32 : ge::DT_INT64;
     ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
-                      .NodeIoNum(3, 1)
+                      .NodeIoNum(2, 1)
                       .IrInstanceNum({1})
                       .InputShapes({&xShape, &gradShape, &argmaxShape})
                       .OutputShapes({&yShape})
@@ -138,7 +137,6 @@ static void ExecuteTestCase(gert::StorageShape yGradShape, gert::StorageShape xS
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(2, indicesDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)}})
                       .TilingData(param.get())
