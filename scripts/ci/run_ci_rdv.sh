@@ -8,36 +8,52 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 #!/bin/bash
+
+declare -A SOC_TO_ARCH
+SOC_TO_ARCH=(["milan"]="arch22" ["david"]="arch35" )
+
 print_msg() {
     msg=$1
     date_time=`date +%Y-%m-%d/%H.%M.%S`
     echo "[INFO]$date_time: $msg"
 }
 
+do_ttk_test() {
+    case_path=$1
+    cd $case_path
+    for case_csv in *.csv; do
+        if [ -f "$case_csv" ]; then
+            testcase_name=${case_csv%.csv}
+            case_csv_path="$case_path/$case_csv"
+            echo "testcase_name:${testcase_name}"
+            echo "case_csv:$case_csv"
+            cd $ttk_path
+            bash run.sh $case_csv_path ${testcase_name}_result.csv -c=true -d=false --proc-no-reuse --overflow-mode=1 > ${testcase_name}_run.log
+            mkdir -p $log_path/${op_type}/${testcase_name}
+            cp $ttk_path/*.csv $log_path/${op_type}/${testcase_name}
+            cp $ttk_path/*.log $log_path/${op_type}/${testcase_name}
+            rm -f $ttk_path/*.csv
+            rm -f $ttk_path/*.log
+        fi
+    done
+}
+
+
 do_test() {
     soc_version=$1
     op_type=$2
     code_path=$(find $framework_path -type d -name "${op_type}")
     print_msg "op_type:$op_type"
-    print_msg "op_class:$op_class"
-    st_path=$code_path/test/st/
+    st_path=$code_path/tests/st/
+    echo "st_path:$st_path"
     if [ -d "$st_path" ]; then
-        cd $st_path
-        for case_csv in *.csv; do
-            if [ -f "$case_csv" ]; then
-                testcase_name=${case_csv%.csv}
-                case_csv_path="$case_path/$case_csv"
-                echo "testcase_name:${testcase_name}"
-                echo "case_csv:$case_csv"
-                cd $ttk_path
-                bash run.sh $case_csv_path ${testcase_name}_result.csv -c=true -d=false --proc-no-reuse --overflow-mode=1 > ${testcase_name}_run.log
-                mkdir -p $log_path/${op_type}/${testcase_name}
-                cp $ttk_path/*.csv $log_path/${op_type}/${testcase_name}
-                cp $ttk_path/*.log $log_path/${op_type}/${testcase_name}
-                rm -f $ttk_path/*.csv
-                rm -f $ttk_path/*.log
-            fi
-        done
+        do_ttk_test $st_path
+        if [[ "${SOC_TO_ARCH[${soc_version}]}x" == "x" ]]; then
+            print_msg "No specific case with soc_version:$soc_version"
+        else
+            specific_st_path=$code_path/tests/${SOC_TO_ARCH[${soc_version}]}
+            do_ttk_test $specific_st_path
+        fi
     else
         print_msg "No st test cases for op_type:$op_type"
     fi
@@ -47,7 +63,7 @@ check_res() {
     soc_version=$1
     op_type=$2
     cd $ttk_path/
-    python3 $framework_path/scripts/check_ttk_res.py $soc_version $op_type $framework_path/CI_rdv/log/
+    python3 $framework_path/scripts/ci/check_ttk_res.py $soc_version $op_type $framework_path/CI_rdv/log/
 }
 
 framework_path=$(cd "$(dirname "$0")";cd ../../; pwd)
