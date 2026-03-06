@@ -26,6 +26,7 @@ constexpr int64_t INDEX_ATTR_ROUND_MODE = 1;
 constexpr int64_t INDEX_ATTR_DST_DTYPE = 2;
 constexpr int64_t INDEX_ATTR_BLOCK_SIZE = 3;
 constexpr int64_t INDEX_ATTR_SCALE_ALG = 4;
+constexpr int64_t INDEX_ATTR_DST_DTYPE_MAX = 5;
 constexpr int64_t BYTES_OF_INPUT_TYPE = 2;
 constexpr int64_t MAX_BYTES_OF_OUTPUT_TYPE = 1;
 constexpr int64_t DIGIT_TEN_THOUSAND = 10000;
@@ -206,13 +207,31 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicMxQuan
     OP_CHECK_NULL_WITH_CONTEXT(context, attrScaleAlg);
     tilingParam.scaleAlg = static_cast<int64_t>(*attrScaleAlg);
     OP_CHECK_IF(
-        tilingParam.scaleAlg < 0 || tilingParam.scaleAlg > 1,
-        OP_LOGE(context->GetNodeName(), "The scaleAlg[%ld] should be 0 or 1, please check.", tilingParam.scaleAlg),
+        tilingParam.scaleAlg < 0 || tilingParam.scaleAlg > 2,
+        OP_LOGE(
+            context->GetNodeName(), "The scaleAlg[%ld] should be one of {0, 1, 2}, please check.",
+            tilingParam.scaleAlg),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         tilingParam.scaleAlg == 1 && Y_SUPPORT_DTYPE_FP4_SET.count(yDtype) != 0,
-        OP_LOGE(context->GetNodeName(), "When y's data type is FLOAT4_E2M1/FLOAT4_E1M2, scaleAlg must be set to 0."),
+        OP_LOGE(context->GetNodeName(), "When y's data type is FLOAT4_E2M1/FLOAT4_E1M2, scaleAlg must be 0 or 2."),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        tilingParam.scaleAlg == 2 && Y_SUPPORT_DTYPE_FP8_SET.count(yDtype) != 0,
+        OP_LOGE(context->GetNodeName(), "When y's data type is FLOAT8_E4M3/FLOAT8_E5M2, scaleAlg must be 0 or 1."),
+        return ge::GRAPH_FAILED);
+
+    auto* attrDstTypeMax = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_DST_DTYPE_MAX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrDstTypeMax);
+    tilingParam.dstTypeMax = static_cast<int64_t>(*attrDstTypeMax);
+    OP_CHECK_IF(
+        tilingParam.dstTypeMax < 0 || (tilingParam.dstTypeMax > 0 && tilingParam.dstTypeMax < 6) ||
+            tilingParam.dstTypeMax > 12,
+        OP_LOGE(
+            context->GetNodeName(), "The dstTypeMax[%ld] should be one of [6,12] or equal 0, please check.",
+            tilingParam.dstTypeMax),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -870,13 +889,13 @@ ge::graphStatus Tiling4DynamicMxQuant(gert::TilingContext* context)
     bool isOptimizable = IsOptForNotLastQuantAxis(context, tilingParam);
     // 进入性能优化模板判断
     if (isOptimizable) {
-        DynamicMxQuantOptimzieTiling regbaseTiling(context);
+        DynamicMxQuantOptimzieTiling regbaseTiling(context, tilingParam);
         return regbaseTiling.DoTiling();
-    } else {
-        OP_CHECK_IF(
-            DoTiling(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "Dotiling failed."),
-            return ge::GRAPH_FAILED);
     }
+
+    OP_CHECK_IF(
+        DoTiling(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "Dotiling failed."),
+        return ge::GRAPH_FAILED);
 
     DynamicMxQuantTilingData tilingData;
     if (tilingParam.tailAxisOptimize) {
