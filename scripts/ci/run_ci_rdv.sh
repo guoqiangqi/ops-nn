@@ -29,6 +29,7 @@ do_ttk_test() {
                 echo "testcase_name:${testcase_name}"
                 echo "case_csv:$case_csv"
                 cd $ttk_path
+                echo "bash run.sh $case_csv_path ${testcase_name}_result.csv -c=true -d=false --proc-no-reuse --overflow-mode=1 > ${testcase_name}_run.log"
                 bash run.sh $case_csv_path ${testcase_name}_result.csv -c=true -d=false --proc-no-reuse --overflow-mode=1 > ${testcase_name}_run.log
                 mkdir -p $log_path/${op_type}/${testcase_name}
                 cp $ttk_path/*.csv $log_path/${op_type}/${testcase_name}
