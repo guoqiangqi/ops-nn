@@ -19,6 +19,7 @@
 #include "kernel_utils.h"
 #include "../rms_norm_base.h"
 #include "../../norm_common/reduce_common_regbase.h"
+#include "../../norm_common/op_kernel/rms_norm_tile_utils.h"
 
 namespace RmsNorm {
 using namespace AscendC;
@@ -704,20 +705,7 @@ __aicore__ inline void ReduceSumImpl(
     LocalTensor<float>& dstLocal, LocalTensor<float>& srcLocal, LocalTensor<float>& workLocal, uint32_t offset,
     uint32_t count, uint32_t powerSplit)
 {
-    uint32_t remainTile = count - powerSplit;
-    uint32_t remainSreg = remainTile;
-    uint32_t remainRepeats = remainTile / (2 * V_LENGTH);
-
-    uint32_t masterTile = powerSplit - remainTile;
-    uint32_t masterSreg = masterTile;
-    uint16_t masterRepeats = masterTile / (2 * V_LENGTH);
-
-    uint32_t mergeTile = powerSplit / (2 * V_LENGTH);
-    uint32_t mergeSreg = mergeTile;
-    uint32_t mergeRepeats = mergeTile / (2 * V_LENGTH);
-
-    uint32_t meanTile = mergeRepeats == 0 ? mergeTile : mergeRepeats;
-    uint32_t meanSreg = meanTile;
+    auto params = ComputeTileParams(count, powerSplit);
 
     __local_mem__ float* mainAddr = (__ubuf__ float*)srcLocal.GetPhyAddr();
     __local_mem__ float* tailAddr = (__ubuf__ float*)srcLocal.GetPhyAddr() + int64_t(powerSplit);
@@ -732,8 +720,8 @@ __aicore__ inline void ReduceSumImpl(
         MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
         MaskReg pregLoop;
 
-        for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
-            pregLoop = UpdateMask<float>(remainSreg);
+        for (uint16_t i = 0; i < (uint16_t)params.remainRepeats; ++i) {
+            pregLoop = UpdateMask<float>(params.remainSreg);
             DataCopy(mainA, mainAddr + (i * 2 + 0) * V_LENGTH);
             DataCopy(mainB, mainAddr + (i * 2 + 1) * V_LENGTH);
             DataCopy(tailA, tailAddr + (i * 2 + 0) * V_LENGTH);
@@ -745,17 +733,17 @@ __aicore__ inline void ReduceSumImpl(
             ReduceSum(vMean, mainA, pregLoop);
             DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vMean, pregMerge);
         }
-        for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
-            pregLoop = UpdateMask<float>(masterSreg);
+        for (uint16_t i = 0; i < (uint16_t)params.masterRepeats; ++i) {
+            pregLoop = UpdateMask<float>(params.masterSreg);
             DataCopy(mainA, masterAddr + (i * 2 + 0) * V_LENGTH);
             DataCopy(mainB, masterAddr + (i * 2 + 1) * V_LENGTH);
             Add(mainA, mainA, mainB, pregLoop);
             ReduceSum(vMean, mainA, pregLoop);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + remainRepeats + i, vMean, pregMerge);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + params.remainRepeats + i, vMean, pregMerge);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-        for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
-            pregLoop = UpdateMask<float>(mergeSreg);
+        for (uint16_t i = 0; i < (uint16_t)params.mergeRepeats; ++i) {
+            pregLoop = UpdateMask<float>(params.mergeSreg);
             DataCopy(mainA, workAddr + (i * 2 + 0) * V_LENGTH);
             DataCopy(mainB, workAddr + (i * 2 + 1) * V_LENGTH);
             Add(mainA, mainA, mainB, pregLoop);
@@ -764,7 +752,7 @@ __aicore__ inline void ReduceSumImpl(
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         {
-            pregLoop = UpdateMask<float>(meanSreg);
+            pregLoop = UpdateMask<float>(params.meanSreg);
             DataCopy(mainA, workAddr + 0);
             ReduceSum(vMean, mainA, pregLoop);
             DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstAddr + offset, vMean, pregMerge);
@@ -864,20 +852,7 @@ __aicore__ inline void ComputeFormerImplV1(
     LocalTensor<T>& xLocal, LocalTensor<float>& xFp32, LocalTensor<float>& workLocal, LocalTensor<float>& rstdLocal,
     float avgFactor, float epsilon, uint32_t offset, uint32_t count, uint32_t powerSplit)
 {
-    uint32_t remainTile = count - powerSplit;
-    uint32_t remainSreg = remainTile;
-    uint16_t remainRepeats = remainTile / (2 * V_LENGTH);
-
-    uint32_t masterTile = powerSplit - remainTile;
-    uint32_t masterSreg = masterTile;
-    uint16_t masterRepeats = masterTile / (2 * V_LENGTH);
-
-    uint32_t mergeTile = powerSplit / (2 * V_LENGTH);
-    uint32_t mergeSreg = mergeTile;
-    uint16_t mergeRepeats = mergeTile / (2 * V_LENGTH);
-
-    uint32_t meanTile = mergeRepeats == 0 ? mergeTile : mergeRepeats;
-    uint32_t meanSreg = meanTile;
+    auto params = ComputeTileParams(count, powerSplit);
 
     __local_mem__ T* mainAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
     __local_mem__ T* tailAddr = (__ubuf__ T*)xLocal.GetPhyAddr() + int64_t(powerSplit);
@@ -898,8 +873,8 @@ __aicore__ inline void ComputeFormerImplV1(
         MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
         MaskReg pregLoop;
 
-        for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
-            pregLoop = UpdateMask<float>(remainSreg);
+        for (uint16_t i = 0; i < (uint16_t)params.remainRepeats; ++i) {
+            pregLoop = UpdateMask<float>(params.remainSreg);
             LoadForHandleRemainV1(
                 mainAddr, tailAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA, mainB, tailA, tailB,
                 pregLoop, xFp32MainAddr, xFp32TailAddr);
@@ -909,17 +884,17 @@ __aicore__ inline void ComputeFormerImplV1(
             ReduceSum(vMean, mainA, pregLoop);
             DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vMean, pregMerge);
         }
-        for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
-            pregLoop = UpdateMask<float>(masterSreg);
+        for (uint16_t i = 0; i < (uint16_t)params.masterRepeats; ++i) {
+            pregLoop = UpdateMask<float>(params.masterSreg);
             LoadForHandleMasterV1(
                 masterAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA, mainB, pregLoop, xFp32MasterAddr);
             Add(mainA, mainA, mainB, pregLoop);
             ReduceSum(vMean, mainA, pregLoop);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + remainRepeats + i, vMean, pregMerge);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + params.remainRepeats + i, vMean, pregMerge);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-        for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
-            pregLoop = UpdateMask<float>(mergeSreg);
+        for (uint16_t i = 0; i < (uint16_t)params.mergeRepeats; ++i) {
+            pregLoop = UpdateMask<float>(params.mergeSreg);
             DataCopy(mainA, workAddr + (i * 2 + 0) * V_LENGTH);
             DataCopy(mainB, workAddr + (i * 2 + 1) * V_LENGTH);
             Add(mainA, mainA, mainB, pregLoop);
@@ -928,7 +903,7 @@ __aicore__ inline void ComputeFormerImplV1(
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         {
-            pregLoop = UpdateMask<float>(meanSreg);
+            pregLoop = UpdateMask<float>(params.meanSreg);
             DataCopy(mainA, workAddr + 0);
             ReduceSum(vMean, mainA, pregLoop);
             Muls(vMean, vMean, avgFactor, pregMerge);
@@ -1254,20 +1229,7 @@ __aicore__ inline void ComputeFormerImplV2(
     LocalTensor<float>& dstLocal, LocalTensor<T>& xLocal, LocalTensor<float>& workLocal, uint32_t offset,
     uint32_t count, uint32_t powerSplit)
 {
-    uint32_t remainTile = count - powerSplit;
-    uint32_t remainSreg = remainTile;
-    uint16_t remainRepeats = remainTile / (2 * V_LENGTH);
-
-    uint32_t masterTile = powerSplit - remainTile;
-    uint32_t masterSreg = masterTile;
-    uint16_t masterRepeats = masterTile / (2 * V_LENGTH);
-
-    uint32_t mergeTile = powerSplit / (2 * V_LENGTH);
-    uint32_t mergeSreg = mergeTile;
-    uint16_t mergeRepeats = mergeTile / (2 * V_LENGTH);
-
-    uint32_t meanTile = mergeRepeats == 0 ? mergeTile : mergeRepeats;
-    uint32_t meanSreg = meanTile;
+    auto params = ComputeTileParams(count, powerSplit);
 
     __local_mem__ T* mainAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
     __local_mem__ T* tailAddr = (__ubuf__ T*)xLocal.GetPhyAddr() + int64_t(powerSplit);
@@ -1283,8 +1245,8 @@ __aicore__ inline void ComputeFormerImplV2(
         MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
         MaskReg pregLoop;
 
-        for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
-            pregLoop = UpdateMask<float>(remainSreg);
+        for (uint16_t i = 0; i < (uint16_t)params.remainRepeats; ++i) {
+            pregLoop = UpdateMask<float>(params.remainSreg);
             LoadForHandleRemainV2(
                 mainAddr, tailAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA, mainB, tailA, tailB,
                 pregLoop);
@@ -1294,16 +1256,16 @@ __aicore__ inline void ComputeFormerImplV2(
             ReduceSum(vMean, mainA, pregLoop);
             DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vMean, pregMerge);
         }
-        for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
-            pregLoop = UpdateMask<float>(masterSreg);
+        for (uint16_t i = 0; i < (uint16_t)params.masterRepeats; ++i) {
+            pregLoop = UpdateMask<float>(params.masterSreg);
             LoadForHandleMasterV2(masterAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA, mainB, pregLoop);
             Add(mainA, mainA, mainB, pregLoop);
             ReduceSum(vMean, mainA, pregLoop);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + remainRepeats + i, vMean, pregMerge);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + params.remainRepeats + i, vMean, pregMerge);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-        for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
-            pregLoop = UpdateMask<float>(mergeSreg);
+        for (uint16_t i = 0; i < (uint16_t)params.mergeRepeats; ++i) {
+            pregLoop = UpdateMask<float>(params.mergeSreg);
             DataCopy(mainA, workAddr + (i * 2 + 0) * V_LENGTH);
             DataCopy(mainB, workAddr + (i * 2 + 1) * V_LENGTH);
             Add(mainA, mainA, mainB, pregLoop);
@@ -1312,7 +1274,7 @@ __aicore__ inline void ComputeFormerImplV2(
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         {
-            pregLoop = UpdateMask<float>(meanSreg);
+            pregLoop = UpdateMask<float>(params.meanSreg);
             DataCopy(mainA, workAddr + 0);
             ReduceSum(vMean, mainA, pregLoop);
             DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstAddr + offset, vMean, pregMerge);
