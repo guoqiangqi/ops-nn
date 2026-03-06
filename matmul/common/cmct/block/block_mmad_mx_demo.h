@@ -35,6 +35,22 @@ using namespace AscendC;
 using namespace AscendC::Te;
 using namespace Cmct::Gemm::QuantBatchMatmul;
 
+template<typename T>
+struct MyMakeNzLayout {
+__aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
+{
+    return AscendC::Te::MakeNzLayout<T>(row, column);
+}
+};
+
+template<typename T>
+struct MyMakeZnLayout {
+__aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
+{
+    return AscendC::Te::MakeNzLayout<T>(row, column);  // TODO: 改成MakeZnLayout
+}
+};
+
 template <
     class DispatchPolicy_, class L1TileShape_, class L0TileShape_, class AType_, class LayoutA_, class BType_,
     class LayoutB_, class CType_, class LayoutC_, class BiasType_, class LayoutBias_, class TileCopy_,
@@ -95,6 +111,10 @@ public:
     // Set unitflag state: 3 = final accumulation, 2 = non-final accumulation
     constexpr static uint32_t FINAL_ACCUMULATION = 3;
     constexpr static uint32_t NON_FINAL_ACCUMULATION = 2;
+
+    using MakeLayoutAL1 = AscendC::Std::conditional_t<transA, MyMakeZnLayout<AType>, MyMakeNzLayout<AType>>;
+    using MakeLayoutBL1 = AscendC::Std::conditional_t<transB, MyMakeZnLayout<BType>, MyMakeNzLayout<BType>>;
+
     uint64_t abL1LoopCnt_{0};
     uint64_t scaleLoopCnt_{0};
     uint64_t l0PingPong_{0};
@@ -201,8 +221,8 @@ public:
             auto curGmAKL1 = curGmBKL1;
 
             // A, B GM->L1
-            auto layoutAL1 = AscendC::Te::MakeNzLayout<AType>(curM, curGmAKL1);
-            auto layoutBL1 = AscendC::Te::MakeNzLayout<BType>(curGmBKL1, curN);
+            auto layoutAL1 = MakeLayoutAL1::Execute(curM, curGmAKL1);
+            auto layoutBL1 = MakeLayoutBL1::Execute(curGmBKL1, curN);
             auto tensorAL1 = AscendC::Te::MakeTensor(
                 AscendC::Te::MakeL1memPtr((__cbuf__ AType*)l1BufferAOffset_[l1BufId]), layoutAL1);
             auto tensorBL1 = AscendC::Te::MakeTensor(
@@ -283,10 +303,17 @@ public:
                     tensorAL0, tensorBlockAL1);
                 auto tensorBlockBL1 =
                     tensorBL1(AscendC::Te::MakeCoord(iter1 * baseK_, 0), AscendC::Te::MakeShape(curKL0, curN));
-                AscendC::Te::Copy(
-                    AscendC::Te::CopyAtom<
-                        AscendC::Te::CopyTraits<AscendC::Te::CopyL12L0, AscendC::Te::LoadData2BTrait>>{},
-                    tensorBL0, tensorBlockBL1);
+                if constexpr(transB) {  // TODO: 后续asc自动推导后删除通过trait传递转置属性
+                    AscendC::Te::Copy(
+                        AscendC::Te::CopyAtom<
+                            AscendC::Te::CopyTraits<AscendC::Te::CopyL12L0, AscendC::Te::LoadDataTraitDefault>>{},
+                        tensorBL0, tensorBlockBL1);
+                } else {
+                    AscendC::Te::Copy(
+                        AscendC::Te::CopyAtom<
+                            AscendC::Te::CopyTraits<AscendC::Te::CopyL12L0, AscendC::Te::LoadData2BTrait>>{},
+                        tensorBL0, tensorBlockBL1);
+                }
 
                 // scaleA, scaleB L1->L0
                 auto coordScaleKL1 = (iter0 % (scaleKL1_ / kL1_)) * Cmct::Gemm::CeilDiv(kL1_, MXFP_DIVISOR_SIZE) * 2;
