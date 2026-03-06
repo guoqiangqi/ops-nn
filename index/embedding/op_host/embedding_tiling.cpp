@@ -14,7 +14,7 @@
  */
 #include "embedding_tiling_simt.h"
 #include "embedding_no_contiguous_tiling.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 
 using Ops::NN::Optiling::TilingRegistry;
 namespace optiling {

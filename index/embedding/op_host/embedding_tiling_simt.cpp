@@ -13,7 +13,7 @@
  * \brief
  */
 #include "embedding_tiling_simt.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 
 using Ops::NN::Optiling::TilingRegistry;
 namespace optiling {
