@@ -23,9 +23,10 @@
 
 #include <iostream>
 
+namespace optiling {
 using namespace HardtanhGradOp;
-namespace optiling
-{
+using namespace Ops::Base;
+
 const uint64_t ASCEND_WORKSPACE = 16777216;
 const std::int32_t ATTR_HARDTANH_GRAD_MINVAL_POS = 0;
 const std::int32_t ATTR_HARDTANH_GRAD_MAXVAL_POS = 1;
