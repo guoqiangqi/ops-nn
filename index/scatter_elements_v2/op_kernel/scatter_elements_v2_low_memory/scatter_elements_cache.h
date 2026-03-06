@@ -47,7 +47,7 @@ public:
         // ub内存分配
         this->xLocalTensor = allUbLocal.ReinterpretCast<V>();
         this->indicesLocalTensor = allUbLocal[X_LOCAL_LENGTH * sizeof(V)].ReinterpretCast<U>();
-        this->updatesLocalTensor = allUbLocal[X_LOCAL_LENGTH * sizeof(V) + INDICES_LOCAL_LENGTH * sizeof(U)].ReinterpretCast<V>();
+        this->updatesLocalTensor = allUbLocal[X_LOCAL_LENGTH * sizeof(V) + INDICES_LOCAL_LENGTH * sizeof(int64_t)].ReinterpretCast<V>();
     }
 
     __aicore__ inline void SetXInfo(uint64_t xDim0, uint64_t xDim1) {
@@ -198,7 +198,12 @@ private:
         }
         // 以下代码用于负数索引转正数
         // 右移31位，负数索引结果为1，正数索引结果为0
-        LocalTensor<int32_t> indicesTemp = this->indicesLocalTensor.template ReinterpretCast<int32_t>();
+        LocalTensor<int32_t> indicesTemp;
+        if constexpr (std::is_same<U, int32_t>::value) {
+            indicesTemp = this->indicesLocalTensor[INDICES_LOCAL_LENGTH];
+        } else {
+            indicesTemp = this->indicesLocalTensor.template ReinterpretCast<int32_t>();
+        }
         ShiftRight(indicesTemp, indicesInt32, 31, static_cast<int>(mteNums));
         PipeBarrier<PIPE_V>();
         // 乘以边界值
