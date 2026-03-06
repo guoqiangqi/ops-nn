@@ -34,7 +34,7 @@ SoftMarginLoss算子（TBE）实现路径和相关API路径
 
 SoftMarginLoss算子TBE版本的整体流程图如下图所示：
 
-![soft_margin_loss算子tbe整体流程图.png](https://raw.gitcode.com/user-images/assets/9278719/dfdf9fd2-6faf-419d-bc0b-6b7be2cc98c1/soft_margin_loss算子tbe整体流程图.png 'soft_margin_loss算子tbe整体流程图.png')
+![soft_margin_loss算子tbe整体流程图.png](https://raw.gitcode.com/user-images/assets/9278719/241b2272-ce44-496c-979e-bd9efdacc49c/soft_margin_loss算子tbe整体流程图.png 'soft_margin_loss算子tbe整体流程图.png')
 
 # 2 需求分析
 
