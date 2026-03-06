@@ -45,7 +45,7 @@ constexpr size_t DIM2 = 2;
 constexpr size_t DIM3 = 3;
 constexpr size_t DIM4 = 4;
 
-class AdaptiveAvgPool3dGradTiling
+class AdaptiveAvgPool3dGradTiling : public TilingBaseClass
 {
 public:
     explicit AdaptiveAvgPool3dGradTiling(gert::TilingContext* tilingContext) : context(tilingContext) {};
