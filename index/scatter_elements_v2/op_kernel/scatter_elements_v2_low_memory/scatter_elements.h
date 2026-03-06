@@ -56,7 +56,7 @@ public:
     __aicore__ inline void Process() {
         if (this->xDim1 < X_LOCAL_LENGTH) {
             // this->DoCacheScatterElements();
-            if constexpr (std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value) {
+            if constexpr ((std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value) && MODE == 1) {
                 ScatterElementsCacheOp<T, U, float, MODE, IsScalar> op;
                 op.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal);
                 op.SetXInfo(this->xDim0, this->xDim1);

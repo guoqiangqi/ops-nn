@@ -28,8 +28,11 @@ using namespace std;
  * \tparam V: dtype of x in ub
  * \tparam MODE: scatter_elements mode, 0: scatter_elements, 1: scatter_add_elements
  * \tparam IsScalar: whether updates is scalar
+ *  MODE = 1
  *  T: half/bfloat16 V: float
  *  T: float32/int32/uint8/int8/bool V: T
+ *  MODE = 0
+ *  T = V
  */
 template <typename T, typename U, typename V, const uint32_t MODE, const bool IsScalar>
 class ScatterElementsCacheOp {
@@ -113,7 +116,7 @@ private:
         if constexpr (std::is_same<T, V>::value) {
             dstUbLocal = this->updatesLocalTensor;
         } else {
-            dstUbLocal = this->updatesLocalTensor.template ReinterpretCast<T>()[INDICES_LOCAL_LENGTH / 2];
+            dstUbLocal = this->updatesLocalTensor[INDICES_LOCAL_LENGTH / 2].template ReinterpretCast<T>(); // todo：未验证就挪了[INDICES_LOCAL_LENGTH / 2]到前面
         }
 
         if (rowMteMode == 1) {
