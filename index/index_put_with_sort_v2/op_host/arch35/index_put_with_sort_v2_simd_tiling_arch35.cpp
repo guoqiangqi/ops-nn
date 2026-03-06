@@ -162,6 +162,8 @@ ge::graphStatus IndexPutWithSortV2SIMDTiling::DoOpTiling()
         colLoop_ = (nonIndexedDimSize_ + ubFactor_ - 1 ) / ubFactor_;
     }
 
+    SetTilingData();
+    LogTilingResult();
     return ge::GRAPH_SUCCESS;
 }
 
