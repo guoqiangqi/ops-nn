@@ -33,7 +33,7 @@ __global__ __aicore__ void adaptive_avg_pool2d(
         GET_TILING_DATA_WITH_STRUCT(AdaptivePool2DTiling::AdaptivePool2DSimtTilingData, tilingData, tiling);
         return;
         AdaptivePool2DWithSimt::AdaptiveAvgPool2DSimt<DTYPE_X, uint32_t, FORMAT_MODE> op(&pipeBase, &tilingData);
-        AscendC::print("wxw enter apt kernel 1");
+        AscendC::printf("wxw enter apt kernel 1");
         return;
         op.Init(x, y);
         op.Process();
@@ -43,10 +43,10 @@ __global__ __aicore__ void adaptive_avg_pool2d(
             AdaptivePool2DTiling::AdaptivePool2DSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(AdaptivePool2DTiling::AdaptivePool2DSimtTilingData, tilingData, tiling);
         AdaptivePool2DWithSimt::AdaptiveAvgPool2DSimt<DTYPE_X, uint64_t, FORMAT_MODE> op(&pipeBase, &tilingData);
-        AscendC::print("wxw enter apt kernel 2");
+        AscendC::printf("wxw enter apt kernel 2");
         return;
         op.Init(x, y);
-        op.Process();
+     1   op.Process();
     }
     return;
 }
