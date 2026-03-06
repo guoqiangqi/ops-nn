@@ -55,11 +55,6 @@ enum Reduction
     End
 };
 
-// static const char* REDUCTION_NONE = "none";
-// static const char* REDUCTION_MEAN = "mean";
-// static const char* REDUCTION_SUM = "sum";
-// static const char* REDUCTION_BATCHMEAN = "batchmean";
-
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
@@ -132,21 +127,6 @@ static aclnnStatus CheckParams(
 
     return ACLNN_SUCCESS;
 }
-
-// static const char* GetReductionStr(int64_t reduction)
-// {
-//     if (reduction == None) {
-//         return REDUCTION_NONE;
-//     } else if (reduction == Mean) {
-//         return REDUCTION_MEAN;
-//     } else if (reduction == Sum) {
-//         return REDUCTION_SUM;
-//     } else if (reduction == Batchmean) {
-//         return REDUCTION_BATCHMEAN;
-//     } else {
-//         return REDUCTION_NONE;
-//     }
-// }
 
 static const aclTensor* BroadcastTensor(const aclTensor* self, const op::Shape broadcastShape, aclOpExecutor* executor)
 {
@@ -253,8 +233,6 @@ aclnnStatus aclnnKlDivTargetBackwardGetWorkspaceSize(
     CHECK_RET(targetBroadcast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 进行计算
-    // auto grad = l0op::KlDivLossGrad(
-    //     gradOutputCasted, selfBroadcast, targetCasted, GetReductionStr(reduction), logTarget, uniqueExecutor.get());
     const aclTensor* grad = nullptr;
     auto oneScalar = uniqueExecutor.get()->AllocScalar(1.0);
     auto oneTensor = uniqueExecutor.get()->ConvertToTensor(oneScalar, promoteType);
