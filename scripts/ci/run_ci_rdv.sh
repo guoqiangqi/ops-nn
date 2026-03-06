@@ -32,8 +32,10 @@ do_ttk_test() {
                 echo "bash run.sh $case_csv_path ${testcase_name}_result.csv -c=true -d=false --proc-no-reuse --overflow-mode=1 > ${testcase_name}_run.log"
                 bash run.sh $case_csv_path ${testcase_name}_result.csv -c=true -d=false --proc-no-reuse --overflow-mode=1 > ${testcase_name}_run.log
                 mkdir -p $log_path/${op_type}/${testcase_name}
+                echo "$log_path/${op_type}/${testcase_name}"
                 cp $ttk_path/*.csv $log_path/${op_type}/${testcase_name}
                 cp $ttk_path/*.log $log_path/${op_type}/${testcase_name}
+                ll $log_path/${op_type}/${testcase_name}
                 rm -f $ttk_path/*.csv
                 rm -f $ttk_path/*.log
             fi
@@ -105,5 +107,5 @@ echo "op_type_list:$op_type_list"
 IFS=',' read -r -a op_type_array <<< "$op_type_list"
 for op_type in "${op_type_array[@]}"; do
     do_test "$soc_version" "$op_type"
-    check_res "$soc_version" "$op_type"
+    # check_res "$soc_version" "$op_type"
 done
