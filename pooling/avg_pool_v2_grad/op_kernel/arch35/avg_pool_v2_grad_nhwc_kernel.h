@@ -1425,8 +1425,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                     AscendC::MicroAPI::RegTensor<int32_t> hIndexReg;
                     AscendC::MicroAPI::RegTensor<int32_t> divisorReg;
 
-                    AscendC::MicroAPI::RegTensor<T3, Trait> initialWRegIdx;
-                    AscendC::MicroAPI::RegTensor<T3, Trait> initialHRegIdx;
+                    AscendC::MicroAPI::RegTensor<T3, Trait> initialWRegIdxOne;
+                    AscendC::MicroAPI::RegTensor<T3, Trait> initialHRegIdxOne;
                     AscendC::MicroAPI::RegTensor<T3, Trait> tmplWRegIdx;
                     AscendC::MicroAPI::RegTensor<T3, Trait> outWStart;
                     AscendC::MicroAPI::RegTensor<T3, Trait> outHStart;
@@ -1442,14 +1442,16 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                         AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
 
                     AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
-                    AscendC::MicroAPI::DataCopy(initialHRegIdx, helpAddrT3);
-                    AscendC::MicroAPI::DataCopy(initialWRegIdx, helpAddrT3 + INDEX_TWO * V_REG_SIZE / sizeof(T3));
+                    AscendC::MicroAPI::DataCopy(
+                        initialHRegIdxOne, helpAddrT3 + INDEX_TWO * INDEX_TWO * V_REG_SIZE / sizeof(T3));
+                    AscendC::MicroAPI::DataCopy(
+                        initialWRegIdxOne, helpAddrT3 + INDEX_THREE * INDEX_TWO * V_REG_SIZE / sizeof(T3));
 
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
-                    AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdx, wGradOffset, allMaskT3);
+                    AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdxOne, wGradOffset, allMaskT3);
                     AscendC::MicroAPI::Muls(tmplWRegIdx, tmplWRegIdx, strideW, allMaskT3);
 
-                    AscendC::MicroAPI::Adds(outHStart, initialHRegIdx, hGradOffset, allMaskT3);
+                    AscendC::MicroAPI::Adds(outHStart, initialHRegIdxOne, hGradOffset, allMaskT3);
                     AscendC::MicroAPI::Muls(outHStart, outHStart, strideH, allMaskT3);
                     GenDivisor<T3, Trait, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
                         divisorReg, tmplWRegIdx, outHStart, zeroConstRegT, hOutput, wOutput, padH, padW, padDownH,
