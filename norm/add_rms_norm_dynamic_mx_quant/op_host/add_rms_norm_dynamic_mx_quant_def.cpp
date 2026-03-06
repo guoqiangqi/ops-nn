@@ -101,6 +101,12 @@ public:
             .Format(formatND)
             .UnknownShapeFormat(formatND)
             .AutoContiguous();
+        this->Output("x")
+            .ParamType(REQUIRED)
+            .DataType(xDataType)
+            .Format(formatND)
+            .UnknownShapeFormat(formatND)
+            .AutoContiguous();
         this->Output("mxscale")
             .ParamType(REQUIRED)
             .DataType(mxscaleDataType)
@@ -108,74 +114,19 @@ public:
             .UnknownShapeFormat(formatND)
             .AutoContiguous();
         this->Output("rstd")
-            .ParamType(OPTIONAL)
-            .DataType(rstdDataType)
-            .Format(formatND)
-            .UnknownShapeFormat(formatND)
-            .AutoContiguous();
-        this->Output("x")
             .ParamType(REQUIRED)
-            .DataType(xDataType)
+            .DataType(rstdDataType)
             .Format(formatND)
             .UnknownShapeFormat(formatND)
             .AutoContiguous();
 
         // Attributes
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-6);
+        this->Attr("scale_alg").AttrType(OPTIONAL).Int(0);     // default: standard MX
         this->Attr("round_mode").AttrType(OPTIONAL).String("rint");
         this->Attr("dst_type").AttrType(OPTIONAL).Int(36);     // default: FP8_E4M3FN
-        this->Attr("quant_alg").AttrType(OPTIONAL).Int(0);     // default: standard MX
 
-        // Only Ascend 950 series supported (DynamicMxQuant requirement)
         OpAICoreConfig config950;
-        config950.Input("x1")
-            .ParamType(REQUIRED)
-            .DataType(xDataType)
-            .Format(formatND)
-            .UnknownShapeFormat(formatND)
-            .AutoContiguous();
-        config950.Input("x2")
-            .ParamType(REQUIRED)
-            .DataType(xDataType)
-            .Format(formatND)
-            .UnknownShapeFormat(formatND)
-            .AutoContiguous();
-        config950.Input("gamma")
-            .ParamType(REQUIRED)
-            .DataType(gammaDataType)
-            .Format(formatND)
-            .UnknownShapeFormat(formatND)
-            .AutoContiguous();
-        config950.Input("beta")
-            .ParamType(OPTIONAL)
-            .DataType(gammaDataType)
-            .Format(formatND)
-            .UnknownShapeFormat(formatND)
-            .AutoContiguous();
-        config950.Output("y")
-            .ParamType(REQUIRED)
-            .DataType(yDataType)
-            .Format(formatND)
-            .UnknownShapeFormat(formatND)
-            .AutoContiguous();
-        config950.Output("mxscale")
-            .ParamType(REQUIRED)
-            .DataType(mxscaleDataType)
-            .Format(formatND)
-            .UnknownShapeFormat(formatND)
-            .AutoContiguous();
-        config950.Output("rstd")
-            .ParamType(OPTIONAL)
-            .DataType(rstdDataType)
-            .Format(formatND)
-            .UnknownShapeFormat(formatND)
-            .AutoContiguous();
-        config950.Output("x")
-            .ParamType(REQUIRED)
-            .DataType(xDataType)
-            .Format(formatND)
-            .UnknownShapeFormat(formatND)
-            .AutoContiguous();
         config950.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true);

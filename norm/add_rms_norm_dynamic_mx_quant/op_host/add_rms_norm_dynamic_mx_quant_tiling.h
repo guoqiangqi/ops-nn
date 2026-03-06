@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file add_rms_norm_dynamic_mx_quant_tiling.h
+ * \file add_rms_norm_dynamic_mx_quant_tiling_arch35.h
  * \brief
  */
 #ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_DYNAMIC_MX_QUANT_TILING_H
@@ -86,6 +86,8 @@ public:
     bool CheckInputShapeValue();
     bool CheckInputDtype();
     bool CheckOutputDtype();
+    bool CheckMxQuantParams();
+    bool CheckMxScaleShape();
 
     // Tiling computation
     ge::graphStatus SetInputParams();

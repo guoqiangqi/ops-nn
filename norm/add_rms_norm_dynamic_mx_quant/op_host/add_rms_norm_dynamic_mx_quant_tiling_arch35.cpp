@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file add_rms_norm_dynamic_mx_quant_tiling.cpp
+ * \file add_rms_norm_dynamic_mx_quant_tiling_arch35.cpp
  * \brief R-full-load tiling for AddRmsNormDynamicMxQuant (tail-axis MX quantization)
  */
 
@@ -64,6 +64,10 @@ constexpr int64_t DST_TYPE_E5M2 = 35;
 constexpr int64_t DST_TYPE_E4M3FN = 36;
 constexpr int64_t DST_TYPE_E2M1 = 40;
 constexpr int64_t DST_TYPE_E1M2 = 41;
+
+// DynamicMxQuant dtype sets for validation
+const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP4_SET = {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2};
+const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP8_SET = {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
 
 MxRoundMode AddRmsNormDynamicMxQuantTiling::ParseRoundMode(const std::string& roundMode)
 {
@@ -243,6 +247,119 @@ bool AddRmsNormDynamicMxQuantTiling::CheckOutputDtype()
     return true;
 }
 
+bool AddRmsNormDynamicMxQuantTiling::CheckMxQuantParams()
+{
+    OP_LOGD(nodeName.c_str(), "Enter CheckMxQuantParams.");
+    auto attrs = context_->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+
+    // 1. round_mode校验：必须为 rint/floor/round 之一
+    const char* roundModeStr = attrs->GetAttrPointer<char>(ROUND_MODE_ATTR_INDEX);
+    if (roundModeStr != nullptr) {
+        std::string rmStr(roundModeStr);
+        MxRoundMode rm = ParseRoundMode(rmStr);
+        if (rm != MxRoundMode::RINT && rm != MxRoundMode::FLOOR && rm != MxRoundMode::ROUND) {
+            OP_LOGE(nodeName.c_str(),
+                    "Invalid round_mode: %s, round_mode should be one of {rint, floor, round}.", roundModeStr);
+            return false;
+        }
+        // FP8输出类型仅支持rint
+        if (Y_SUPPORT_DTYPE_FP8_SET.count(yDtype_) != 0 && rm != MxRoundMode::RINT) {
+            OP_LOGE(nodeName.c_str(),
+                    "When output y's data type is FLOAT8_E4M3FN/FLOAT8_E5M2, round_mode only supports rint.");
+            return false;
+        }
+    }
+
+    // 2. dst_type校验：必须与y的dtype对应
+    const int64_t* dstTypePtr = attrs->GetAttrPointer<int64_t>(DST_TYPE_ATTR_INDEX);
+    if (dstTypePtr != nullptr) {
+        int64_t dstType = *dstTypePtr;
+        if ((yDtype_ == ge::DT_FLOAT4_E2M1 && dstType != DST_TYPE_E2M1) ||
+            (yDtype_ == ge::DT_FLOAT4_E1M2 && dstType != DST_TYPE_E1M2) ||
+            (yDtype_ == ge::DT_FLOAT8_E4M3FN && dstType != DST_TYPE_E4M3FN) ||
+            (yDtype_ == ge::DT_FLOAT8_E5M2 && dstType != DST_TYPE_E5M2)) {
+            OP_LOGE(nodeName.c_str(),
+                    "y's data type and dst_type is not corresponded. "
+                    "FLOAT4_E2M1/FLOAT4_E1M2/FLOAT8_E4M3FN/FLOAT8_E5M2 correspond to dst_type: 40/41/36/35.");
+            return false;
+        }
+    }
+
+    // 3. quant_alg校验：必须为0或1，FP4仅支持0
+    const int64_t* quantAlgPtr = attrs->GetAttrPointer<int64_t>(QUANT_ALG_ATTR_INDEX);
+    if (quantAlgPtr != nullptr) {
+        int64_t quantAlg = *quantAlgPtr;
+        if (quantAlg < 0 || quantAlg > 1) {
+            OP_LOGE(nodeName.c_str(), "The quant_alg[%ld] should be 0 or 1.", quantAlg);
+            return false;
+        }
+        if (quantAlg == 1 && Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
+            OP_LOGE(nodeName.c_str(),
+                    "When y's data type is FLOAT4_E2M1/FLOAT4_E1M2, quant_alg must be set to 0.");
+            return false;
+        }
+    }
+
+    // 4. FP4输出时，x的最后一维必须为偶数
+    if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
+        const gert::Shape x1Shape = context_->GetInputShape(X1_INDEX)->GetStorageShape();
+        size_t lastDim = x1Shape.GetDimNum() - 1;
+        if (x1Shape.GetDim(lastDim) % NUM_TWO != 0) {
+            OP_LOGE(nodeName.c_str(),
+                    "When output y's data type is FLOAT4_E2M1/FLOAT4_E1M2, "
+                    "the last axis of x should be even, but got %ld.",
+                    x1Shape.GetDim(lastDim));
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool AddRmsNormDynamicMxQuantTiling::CheckMxScaleShape()
+{
+    OP_LOGD(nodeName.c_str(), "Enter CheckMxScaleShape.");
+    const gert::StorageShape* x1ShapePtr = context_->GetInputShape(X1_INDEX);
+    const gert::StorageShape* mxscaleShapePtr = context_->GetOutputShape(MXSCALE_INDEX);
+    OP_CHECK_IF(mxscaleShapePtr == nullptr, OP_LOGE(nodeName.c_str(), "mxscale output shape is null."), return false);
+
+    const gert::Shape x1Shape = x1ShapePtr->GetStorageShape();
+    const gert::Shape mxscaleShape = mxscaleShapePtr->GetStorageShape();
+    size_t xRank = x1Shape.GetDimNum();
+
+    // mxscale rank必须等于x rank（只针对尾轴，不像通用DynamicMxQuant那样 rank+1）
+    if (mxscaleShape.GetDimNum() != xRank) {
+        OP_LOGE(nodeName.c_str(),
+                "Output mxscale rank[%zu] should be equal to x rank[%zu].",
+                mxscaleShape.GetDimNum(), xRank);
+        return false;
+    }
+
+    // batch维度必须一致
+    for (size_t i = 0; i < xRank - 1; i++) {
+        if (mxscaleShape.GetDim(i) != x1Shape.GetDim(i)) {
+            OP_LOGE(nodeName.c_str(),
+                    "mxscale shape dim[%zu]=%ld should match x1 shape dim[%zu]=%ld.",
+                    i, mxscaleShape.GetDim(i), i, x1Shape.GetDim(i));
+            return false;
+        }
+    }
+
+    // 量化轴（尾轴）shape: CeilAlign(CeilDiv(R, 32), 2)
+    int64_t R = x1Shape.GetDim(xRank - 1);
+    int64_t expectedLastDim = Ops::Base::CeilAlign(
+        Ops::Base::CeilDiv(R, static_cast<int64_t>(BLOCK_SIZE_32)), static_cast<int64_t>(NUM_TWO));
+    if (mxscaleShape.GetDim(xRank - 1) != expectedLastDim) {
+        OP_LOGE(nodeName.c_str(),
+                "mxscale last dim[%ld] should be CeilAlign(CeilDiv(R=%ld, 32), 2) = %ld.",
+                mxscaleShape.GetDim(xRank - 1), R, expectedLastDim);
+        return false;
+    }
+
+    return true;
+}
+
 ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetInputParams()
 {
     OP_LOGD(nodeName.c_str(), "Enter SetInputParams.");
@@ -418,6 +535,8 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::GetShapeAttrsInfo()
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckInputDtype(), OP_LOGE(nodeName.c_str(), "Input dtype invalid."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckOutputDtype(), OP_LOGE(nodeName.c_str(), "Output dtype invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckMxQuantParams(), OP_LOGE(nodeName.c_str(), "MX quant params invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckMxScaleShape(), OP_LOGE(nodeName.c_str(), "MxScale shape invalid."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(nodeName.c_str(), "SetInputParams failed."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
