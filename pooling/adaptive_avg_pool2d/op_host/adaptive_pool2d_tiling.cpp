@@ -119,8 +119,9 @@ ge::graphStatus AdaptivePool2dBaseTiling::GetShapeAttrsInfo()
     OP_CHECK_IF(
         outputSize[0] <= 0 || outputSize[1] <= 0,
         OP_LOGE(nodeName, "the value of outputsize should > 0"), return ge::GRAPH_FAILED);
-    input_.dOut = realOutDims[0];
-    input_.hOut = realOutDims[1];
+    input_.hOut = realOutDims[0];
+    input_.wOut = realOutDims[1];
+
     OP_CHECK_IF(
         outputSize[0] <= 0 || outputSize[1] <= 0,
         OP_LOGE(nodeName, "the value of outputsize should > 0"), return ge::GRAPH_FAILED);
