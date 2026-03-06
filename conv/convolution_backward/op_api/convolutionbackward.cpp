@@ -1648,6 +1648,16 @@ bool IsInputTransdataWhiteListCase(const ConvBackpropParams &params) {
   if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
     return false;
   }
+
+  int64_t deterministicValue = 0;
+  rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
+  if (retRts != RT_ERROR_NONE) {
+    deterministicValue = 0;
+  }
+  if (static_cast<bool>(deterministicValue)) {
+    return false;
+  }
+
   vector<int64_t> caseInfo;
   ConstructCaseInfo(params, caseInfo);
   return IsConv3DV2WhiteListCase(caseInfo, CONV3D_BACKPROP_FILTER_V2_TRANSDATA_MERGE_WHITE_LIST);
