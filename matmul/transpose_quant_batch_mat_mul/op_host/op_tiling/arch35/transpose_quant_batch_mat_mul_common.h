@@ -36,6 +36,7 @@ constexpr size_t PERM_Y_IDX = 4;
 constexpr size_t ATTR_NUM = 6;
 constexpr size_t ALLOW_DIM = 3;
 constexpr size_t EXPECTED_SCALE_DIM = 1;
+constexpr size_t EXPECTED_MX_SCALE_DIM = 4;
 constexpr size_t TQBMM_VALID_K = 512;
 constexpr size_t TQBMM_VALID_N = 128;
 constexpr uint64_t  L1_ALIGN_SIZE = 32;
@@ -47,6 +48,9 @@ constexpr uint64_t NUM_HALF = 2;
 constexpr uint64_t BASEM_BASEN_RATIO = 2;
 constexpr uint32_t DOUBLE_CORE_NUM = 2;
 constexpr uint64_t BASEK_LIMIT = 4095;
+constexpr int64_t SUPPORTED_GROUP_SIZE = 32;
+constexpr int64_t NUM_TWO = 2;
+constexpr int64_t NUM_THREE = 3;
 } // namespace transpose_quant_batch_mat_mul_advanced
 } // namespace optiling
 #endif // __OP_HOST_TRANSPOSE_QUANT_BATCH_MAT_MUL_COMMON_H__

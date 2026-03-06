@@ -52,6 +52,7 @@ static const uint64_t GROUP_N_OFFSET = 16;
 static const uint64_t GROUP_MNK_BIT_SIZE = 0xFFFF;
 static const int64_t SUPPORTED_GROUP_SIZE = 32;
 static const int64_t NUM_TWO = 2;
+static const int64_t NUM_THREE = 3;
 
 inline static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* out)
 {
@@ -98,8 +99,8 @@ inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2
         auto dimTensorScale = x1Scale->GetViewShape().GetDimNum();
         if (isMxFp) {
             if (dimTensorScale != EXPECTED_MX_SCALE_DIM || x1Scale->GetViewShape().GetDim(0) != M ||
-                x1Scale->GetViewShape().GetDim(1) != batch || x1Scale->GetViewShape().GetDim(2) != numGroup ||
-                x1Scale->GetViewShape().GetDim(3) != NUM_TWO) {
+                x1Scale->GetViewShape().GetDim(1) != batch || x1Scale->GetViewShape().GetDim(NUM_TWO) != numGroup ||
+                x1Scale->GetViewShape().GetDim(NUM_THREE) != NUM_TWO) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "MXFp8 Dim of x1ScaleDim != 4 or The x1scale shape invaild");
             }
         } else {
@@ -114,10 +115,10 @@ inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2
         OP_LOGD("X2Scale %s", op::ToString(x2Scale->GetViewShape()).GetString());
         auto dimTensorScale = x2Scale->GetViewShape().GetDimNum();
         if (isMxFp) {
-            int64_t scaleN = x1Scale->GetViewShape().GetDim((*permX2)[2]);
-            int64_t scaleGroupNum = x1Scale->GetViewShape().GetDim((*permX2)[1]);
-            if (dimTensorScale != EXPECTED_MX_SCALE_DIM || x1Scale->GetViewShape().GetDim(0) != batch || scaleN != N ||
-                scaleGroupNum != numGroup || x1Scale->GetViewShape().GetDim(3) != NUM_TWO) {
+            int64_t scaleN = x2Scale->GetViewShape().GetDim((*permX2)[NUM_TWO]);
+            int64_t scaleGroupNum = x2Scale->GetViewShape().GetDim((*permX2)[1]);
+            if (dimTensorScale != EXPECTED_MX_SCALE_DIM || x2Scale->GetViewShape().GetDim(0) != batch || scaleN != N ||
+                scaleGroupNum != numGroup || x2Scale->GetViewShape().GetDim(NUM_THREE) != NUM_TWO) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "MXFp8 Dim of x2ScaleDim != 4 or The x2scale shape invaild");
             }
         } else {

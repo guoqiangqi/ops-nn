@@ -23,9 +23,9 @@ using namespace TransposeQuantBatchMatMulAdvanced;
 using namespace AscendC;
 using namespace matmul;
 
-#ifndef DTYPE_BIAS
+#undef DTYPE_BIAS
 #define DTYPE_BIAS half
-#endif
+// #endif
 
 #define DTYPE_LOC_LOCAL float
 
@@ -66,7 +66,6 @@ __global__ __aicore__ void transpose_quant_batch_mat_mul(GM_ADDR aGM, GM_ADDR bG
     GM_ADDR user = GetUserWorkspace(workspaceGM);
     REGISTER_TILING_DEFAULT(BatchMatMulV3TilingData);
     GET_TILING_DATA(tilingData, tilingGM);
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     TQBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, TransposeQuantBatchMatMulAdvanced::TransposeQuantBatchMatMulAswKernel,
                                   TransposeQuantBatchMatMulAdvanced::TransposeQuantBatchMatMulAswBlock,
                                   MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG);
