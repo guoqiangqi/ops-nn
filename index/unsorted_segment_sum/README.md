@@ -76,4 +76,4 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| 图模式调用 | [test_geir_unsorted_segment_sum](example/test_geir_unsorted_segment_sum.cpp.cpp) | 通过[算子IR](op_graph/unsorted_segment_sum_proto.h)构图方式调用UnsortedSegmentSum算子。 |
+| 图模式调用 | [test_geir_unsorted_segment_sum](example/test_geir_unsorted_segment_sum.cpp) | 通过[算子IR](op_graph/unsorted_segment_sum_proto.h)构图方式调用UnsortedSegmentSum算子。 |
