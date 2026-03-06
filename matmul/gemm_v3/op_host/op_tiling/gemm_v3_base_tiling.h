@@ -47,6 +47,8 @@ protected:
     // 7、保存Tiling数据
     ge::graphStatus PostTiling() override;
 
+    ge::graphStatus GetInputDims(const gert::Shape& shapeA, const gert::Shape& shapeB, pp_matmul::MatMulInfo& params);
+
 private:
     bool InitParams();
 

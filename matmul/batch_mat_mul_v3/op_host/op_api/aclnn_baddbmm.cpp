@@ -353,7 +353,12 @@ std::shared_ptr<MatmulGraphImpl> CreateBaddbmmGraphImpl(
 aclnnStatus aclnnBaddbmmGetWorkspaceSize(
     const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2, const aclScalar* beta,
     const aclScalar* alpha, aclTensor* out, int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)
-{
+{   
+    const char* envUseFp32Addmm = std::getenv("USE_FP32_ADDMM");
+    if (envUseFp32Addmm != nullptr && strcmp(envUseFp32Addmm, "1") == 0) {
+        cubeMathType = USE_FP32_ADDMM;
+    }
+    
     L2_DFX_PHASE_1(aclnnBaddbmm, DFX_IN(self, batch1, batch2, beta, alpha, cubeMathType), DFX_OUT(out));
     // 参数检查
     auto ret = CheckInputParams(self, batch1, batch2, beta, alpha, out, cubeMathType);

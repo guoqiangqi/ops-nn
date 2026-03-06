@@ -602,6 +602,148 @@ template <uint32_t swizzleDirect,
 __aicore__ FORCE_INLINE void
 GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, formatA, formatB>::RunVector()
 {
+#ifdef __DAV_C220_VEC__
+    using namespace AscendC;
+    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+    uint16_t cvPingPongFlag = 0;
+    for (uint64_t loopIdx = coreIdx_; loopIdx < coreLoop_; loopIdx += numCore_) {
+        uint64_t batchIdx = loopIdx / (tileDim_.m * tileDim_.n);
+        MatCoord tileIdx{0};
+        GetBlockIdx(loopIdx, tileIdx);
+        uint64_t mTileActual = (tileIdx.m == (tileDim_.m - 1)) ? (m_ - tileIdx.m * mTile_) : mTile_;
+        uint64_t nTileActual = (tileIdx.n == (tileDim_.n - 1)) ? (n_ - tileIdx.n * nTile_) : nTile_;
+        uint64_t nRound = RoundUp<CONST_16>(nTileActual);
+        uint32_t prodDstGap = (nRound - nTileActual) * sizeof(AccumDtype) >= CONST_32 ? 1 : 0;
+        uint64_t mTileHalf = (mTileActual + 1) / 2;
+        uint64_t mTileHalfActual = (AscendC::GetSubBlockIdx() == 0) ? mTileHalf : (mTileActual - mTileHalf);
+        uint64_t offsetCy = batchIdx * m_ * n_ + tileIdx.m * mTile_ * n_ + tileIdx.n * nTile_ +
+                            AscendC::GetSubBlockIdx() * mTileHalf * n_;
+        uint64_t numel = mTileHalfActual * nRound;
+        uint64_t count = CeilDiv<VEC_ITER_NUMEL>(numel);
+        if (mTileHalfActual != 0) {
+            WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+            CopyGmToUbufAlign<OutDtype>(ubC_,                                  // dst
+                                        gmC_[offsetCy],                        // src
+                                        0,                                     // sid
+                                        mTileHalfActual,                       // nBurst
+                                        nTileActual * sizeof(OutDtype),        // lenBurst
+                                        0,                                     // leftPaddingNum
+                                        0,                                     // rightPaddingNum
+                                        (n_ - nTileActual) * sizeof(OutDtype), // srcGap
+                                        0);                                    // dstGap
+            SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
+            for (uint32_t i = 0; i < count; ++i) {
+                AscendC::Cast<AccumDtype, OutDtype, false>(ubSum_[i * VEC_ITER_NUMEL],
+                                                           ubC_[i * VEC_ITER_NUMEL],
+                                                           AscendC::RoundMode::CAST_NONE,
+                                                           (uint64_t)0,
+                                                           VEC_ITER_REPEAT,
+                                                           AscendC::UnaryRepeatParams(1, 1, 8, 4));
+                AscendC::PipeBarrier<PIPE_V>();
+                AscendC::Muls<AccumDtype, false>(ubSum_[i * VEC_ITER_NUMEL], // dst
+                                                 ubSum_[i * VEC_ITER_NUMEL], // src
+                                                 beta_,                     // scalar
+                                                 (uint64_t)0,                // mask (disabled)
+                                                 (uint8_t)VEC_ITER_REPEAT,   // repeat
+                                                 AscendC::UnaryRepeatParams(1, 1, 8, 8));
+                AscendC::PipeBarrier<PIPE_V>();
+            }
+        }
+        AscendC::CrossCoreWaitFlag(C_NOTIFY_V + cvPingPongFlag);
+        if (mTileHalfActual != 0) {
+            uint64_t offsetWorkspace = static_cast<uint64_t>(mTile_) * nTile_ * cvPingPongFlag +
+                                       AscendC::GetSubBlockIdx() * mTileHalf * nTileActual;
+            CopyGmToUbufAlign<AccumDtype>(ubProd_,                          // dst
+                                          gmWorkspace_[offsetWorkspace],    // src
+                                          0,                                // sid
+                                          mTileHalfActual,                  // nBurst
+                                          nTileActual * sizeof(AccumDtype), // lenBurst
+                                          0,                                // leftPaddingNum
+                                          0,                                // rightPaddingNum
+                                          0,                                // srcGap
+                                          prodDstGap);                      // dstGap
+            AscendC::CrossCoreSetFlag<INTRA_BLOCK_SYNC, PIPE_MTE2>(V_NOTIFY_C + cvPingPongFlag);
+            SetFlag<HardEvent::MTE2_V>(EVENT_ID1);
+            WaitFlag<HardEvent::MTE2_V>(EVENT_ID1);
+            for (uint32_t i = 0; i < count; ++i) {
+                AscendC::Axpy<AccumDtype, AccumDtype, false>(ubSum_[i * VEC_ITER_NUMEL],  // dst
+                                                             ubProd_[i * VEC_ITER_NUMEL], // src0
+                                                             alpha_,                       // src1
+                                                             (uint64_t)0,                 // mask (disabled)
+                                                             VEC_ITER_REPEAT,             // repeat
+                                                             AscendC::UnaryRepeatParams(1, 1, 8, 8));
+                AscendC::PipeBarrier<PIPE_V>();
+                AscendC::Cast<OutDtype, AccumDtype, false>(ubY_[i * VEC_ITER_NUMEL],      // dst
+                                                           ubSum_[i * VEC_ITER_NUMEL],    // src
+                                                           AscendC::RoundMode::CAST_RINT, // mode
+                                                           (uint64_t)0,                   // mask (disabled)
+                                                           VEC_ITER_REPEAT,               // repeat
+                                                           AscendC::UnaryRepeatParams(1, 1, 4, 8));
+                AscendC::PipeBarrier<PIPE_V>();
+            }
+            SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
+            WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
+            CopyUbufToGmAlign(gmY_[offsetCy],                         // dst
+                              ubY_,                                   // src
+                              0,                                      // sid
+                              mTileHalfActual,                        // nBurst
+                              nTileActual * sizeof(OutDtype),         // lenBurst
+                              0,                                      // leftPaddingNum
+                              0,                                      // rightPaddingNum
+                              0,                                      // srcGap
+                              (n_ - nTileActual) * sizeof(OutDtype)); // dstGap
+            SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+        } else {
+            AscendC::CrossCoreSetFlag<INTRA_BLOCK_SYNC, PIPE_MTE2>(V_NOTIFY_C + cvPingPongFlag);
+        }
+        cvPingPongFlag = (cvPingPongFlag + 1) & 0b1;
+    }
+    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+#endif
+}
+
+template <uint32_t swizzleDirect,
+          bool transA,
+          bool transB,
+          typename InDtype,
+          typename OutDtype,
+          typename AccumDtype,
+          DataFormat formatA,
+          DataFormat formatB>
+__aicore__ FORCE_INLINE void
+GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, formatA, formatB>::InitBufferCube(
+    const OcBuffer& buf)
+{
+#ifdef __DAV_C220_CUBE__
+    l1BaseA_ = buf.template GetBuffer<BufferType::ASCEND_CB, InDtype>(0);
+    l1BaseB_ = buf.template GetBuffer<BufferType::ASCEND_CB, InDtype>(RoundUp<256>(mTile_ * kTile_ * sizeof(InDtype)));
+    l0BaseA_ = buf.template GetBuffer<BufferType::ASCEND_L0A, InDtype>(0);
+    l0BaseB_ = buf.template GetBuffer<BufferType::ASCEND_L0B, InDtype>(0);
+#endif
+}
+
+template <uint32_t swizzleDirect,
+          bool transA,
+          bool transB,
+          typename InDtype,
+          typename OutDtype,
+          typename AccumDtype,
+          DataFormat formatA,
+          DataFormat formatB>
+__aicore__ FORCE_INLINE void
+GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, formatA, formatB>::InitBufferVector(
+    const OcBuffer& buf)
+{
+#ifdef __DAV_C220_VEC__
+    uint64_t sizeUbProd = 65536;
+    uint64_t sizeUbSum = 65536;
+    uint64_t sizeUbC = 32768;
+    ubProd_ = buf.template GetBuffer<BufferType::ASCEND_UB, AccumDtype>(0);
+    ubSum_ = buf.template GetBuffer<BufferType::ASCEND_UB, AccumDtype>(sizeUbProd);
+    ubC_ = buf.template GetBuffer<BufferType::ASCEND_UB, OutDtype>(sizeUbProd + sizeUbSum);
+    ubY_ = buf.template GetBuffer<BufferType::ASCEND_UB, OutDtype>(sizeUbProd + sizeUbSum + sizeUbC);
+#endif
 }
 } // namespace PpMatMulNS
 #endif // GEMM_V3_BASE_KERNEL_H
