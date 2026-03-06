@@ -203,14 +203,14 @@ private:
         } else {
             indicesTemp = this->indicesLocalTensor.template ReinterpretCast<int32_t>();
         }
-        // 右移31位，负数索引结果为1，正数索引结果为0
+        // 右移31位，负数索引结果为-1，正数索引结果为0
         ShiftRight(indicesTemp, indicesInt32, 31, static_cast<int>(mteNums));
         PipeBarrier<PIPE_V>();
         // 乘以边界值
         Muls(indicesTemp, indicesTemp, static_cast<int>(this->xDim1), static_cast<int>(mteNums));
         PipeBarrier<PIPE_V>();
         // 负数索引加上边界值
-        // Add(indicesInt32, indicesInt32, indicesTemp, static_cast<int>(mteNums));
+        Sub(indicesInt32, indicesInt32, indicesTemp, static_cast<int>(mteNums));
         PIPE_V_S();
     }
 
