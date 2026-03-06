@@ -62,7 +62,7 @@ ge::graphStatus InferShapeForGemmV3(InferShapeContext* context)
         "gemmv3 a_shape: %s, b_shape: %s, c_shape:%s, transpose_a: %d, transpose_b: %d, enable_hf32: %d",
         Shape2String(*shape_a).c_str(), Shape2String(*shape_b).c_str(), Shape2String(*shape_c).c_str(), *trans_a,
         *trans_b, *enable_hf32);
-    if (shape_a->GetDimNum() == kMatmulV2MinShapeSize) {// gemmv3或者addmm的shape校验
+    if (dtype_c == ge::DT_FLOAT) {
         OP_CHECK_IF(
             (shape_a->GetDimNum() != kMatmulV2MinShapeSize || shape_b->GetDimNum() != kMatmulV2MinShapeSize ||
             shape_c->GetDimNum() != kMatmulV2MinShapeSize),
@@ -70,20 +70,30 @@ ge::graphStatus InferShapeForGemmV3(InferShapeContext* context)
                 op_name, "gemmv3 input dim num[%zu] [%zu] [%zu]is not 2!", shape_a->GetDimNum(), shape_b->GetDimNum(),
                 shape_c->GetDimNum()),
             return ge::GRAPH_FAILED);
-    } else if (shape_a->GetDimNum() == kAddmmMaxShapeSize) {
-        OP_CHECK_IF(
-            (shape_a->GetDimNum() != kAddmmMaxShapeSize || shape_b->GetDimNum() != kAddmmMaxShapeSize ||
-            shape_c->GetDimNum() != kAddmmMaxShapeSize),
-            CUBE_INNER_ERR_REPORT(
-                op_name, "gemmv3 input x1、x2、self dim num[%zu] [%zu] [%zu]is not 3 in baddbmm!", shape_a->GetDimNum(), shape_b->GetDimNum(),
-                shape_c->GetDimNum()),
-            return ge::GRAPH_FAILED);
     } else {
-        OP_CHECK_IF(
-            shape_a->GetDimNum() != kAddmmMaxShapeSize && shape_a->GetDimNum() != kMatmulV2MinShapeSize,
-            CUBE_INNER_ERR_REPORT(
-                op_name, "unsupport gemmv3 input x1 dim num[%zu], it should be 2 or 3!", shape_a->GetDimNum()),
-            return ge::GRAPH_FAILED);
+        if (shape_a->GetDimNum() == kMatmulV2MinShapeSize) { // addmm校验
+            OP_CHECK_IF(
+                (shape_a->GetDimNum() != kMatmulV2MinShapeSize || shape_b->GetDimNum() != kMatmulV2MinShapeSize ||
+                shape_c->GetDimNum() != kMatmulV2MinShapeSize),
+                CUBE_INNER_ERR_REPORT(
+                    op_name, "addmm input dim num[%zu] [%zu] [%zu]is not 2!", shape_a->GetDimNum(), shape_b->GetDimNum(),
+                    shape_c->GetDimNum()),
+                return ge::GRAPH_FAILED);
+        } else if (shape_a->GetDimNum() == kAddmmMaxShapeSize) { // baddbmm校验
+            OP_CHECK_IF(
+                (shape_a->GetDimNum() != kAddmmMaxShapeSize || shape_b->GetDimNum() != kAddmmMaxShapeSize ||
+                shape_c->GetDimNum() != kAddmmMaxShapeSize),
+                CUBE_INNER_ERR_REPORT(
+                    op_name, "baddbmm input x1、x2、self dim num[%zu] [%zu] [%zu]is not 3!", shape_a->GetDimNum(), shape_b->GetDimNum(),
+                    shape_c->GetDimNum()),
+                return ge::GRAPH_FAILED);
+        } else {
+            OP_CHECK_IF(
+                shape_a->GetDimNum() != kAddmmMaxShapeSize && shape_a->GetDimNum() != kMatmulV2MinShapeSize,
+                CUBE_INNER_ERR_REPORT(
+                    op_name, "unsupport addmm/baddbmm input x1 dim num[%zu], it should be 2 or 3!", shape_a->GetDimNum()),
+                return ge::GRAPH_FAILED);
+        }
     }
     
     size_t idx_m = static_cast<size_t>(*trans_a);
