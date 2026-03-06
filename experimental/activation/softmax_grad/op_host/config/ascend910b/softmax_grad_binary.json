@@ -1,0 +1,117 @@
+{
+    "op_type": "SoftmaxGrad",
+    "op_list": [
+      {
+        "bin_filename": "SoftmaxGrad_87f2c59159404568b86172bec22803bf",
+        "inputs": [
+          {
+            "name": "softmax",
+            "index": 0,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2],
+            "format_match_mode": "FormatAgnostic"
+          },
+          {
+            "name": "grad_softmax",
+            "index": 1,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ],
+        "attrs": [
+          { "name": "axes", "dtype": "listInt", "value": [-1] }
+        ],
+        "outputs": [
+          {
+            "name": "grad_x",
+            "index": 0,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ]
+      },
+      {
+        "bin_filename": "SoftmaxGrad_8ec2cc1ee4464060ab9e5b8b522a82ec",
+        "inputs": [
+          {
+            "name": "softmax",
+            "index": 0,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2],
+            "format_match_mode": "FormatAgnostic"
+          },
+          {
+            "name": "grad_softmax",
+            "index": 1,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ],
+        "attrs": [
+          { "name": "axes", "dtype": "listInt", "value": [-1] }       
+        ],
+        "outputs": [
+          {
+            "name": "grad_x",
+            "index": 0,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ]
+      },
+      {
+        "bin_filename": "SoftmaxGrad_46a1b0b394924929a263feeaccbacd64",
+        "inputs": [
+          {
+            "name": "softmax",
+            "index": 0,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2],
+            "format_match_mode": "FormatAgnostic"
+          },
+          {
+            "name": "grad_softmax",
+            "index": 1,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ],
+        "attrs": [
+          { "name": "axes", "dtype": "listInt", "value": [-1] }
+        ],
+        "outputs": [
+          {
+            "name": "grad_x",
+            "index": 0,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ]
+      }
+    ]
+  }
+  

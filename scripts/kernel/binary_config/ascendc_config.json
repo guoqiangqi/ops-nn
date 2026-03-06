@@ -339,11 +339,19 @@
     {"name":"SwiGluQuant", "compute_units": ["ascend910_93", "ascend910b", "ascend950", "kirinx90", "kirin9030"], "auto_sync": true},
     {"name":"DeepNorm", "compute_units": ["ascend910_93", "ascend910b", "ascend310p", "ascend950", "kirinx90", "kirin9030"], "auto_sync" : false},
     {"name":"DeepNormGrad", "compute_units": ["ascend910b", "ascend910_93", "ascend310p"], "auto_sync" : false},
+<<<<<<< HEAD
+    {"name":"SoftmaxV2", "compute_units": ["ascend910_95"], "auto_sync": false, "impl_mode": ""},
+    {"name":"LogSoftmaxV2", "compute_units": ["ascend910_95"], "auto_sync": false, "impl_mode": ""},
+    {"name":"SoftmaxGrad", "compute_units": ["ascend910b"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend910_95": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
+    {"name":"LogSoftmaxGrad", "compute_units": ["ascend910_95"], "auto_sync": false, "impl_mode": ""},
+    {"name":"MoeGatingTopK", "compute_units": ["ascend910b", "ascend910_93", "ascend910_95"], "auto_sync" : false},
+=======
     {"name": "SoftmaxV2", "compute_units": ["ascend950", "mc62cm12a"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name": "LogSoftmaxV2", "compute_units": ["ascend950", "mc62cm12a"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name": "SoftmaxGrad", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name": "LogSoftmaxGrad", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"MoeGatingTopK", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync" : false},
+>>>>>>> master
     {"name":"MoeGatingTopKSoftmax", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : false},
     {"name":"MoeGatingTopKSoftmaxV2", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync" : {"ascend910b": false, "ascend910_93": false, "ascend950": true}},
     {"name":"GeGluGradV2", "compute_units": ["ascend950", "ascend910_93", "ascend910b", "ascend310p"], "auto_sync" : true, "compile_options": {"ascend310p":["-mllvm -cce-aicore-jump-expand=true"], "ascend950": ["--cce-simd-vf-fusion=true", "-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
