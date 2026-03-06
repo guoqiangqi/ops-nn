@@ -413,14 +413,14 @@ static inline bool CheckMatmulWeightNz(const aclTensor* mat1, const aclTensor* m
     if (mat1Shape[1] != mat2Shape[0]) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "The k-axis of the two inputs are different, the k-axis of mat1 is %d, the k-axis of mat2 is %d."
+            "The k-axis of the two inputs are different, the k-axis of mat1 is %d, the k-axis of mat2 is %d.",
             mat1Shape[1], mat2Shape[0]);
         return false;
     }
     if (mat2Shape[0] == 1 || mat2Shape[1] == 1) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "The k-axis or n-axis can not be 1, k-axis is %d, n-axis is %d".
+            "The k-axis or n-axis can not be 1, k-axis is %d, n-axis is %d",
             mat2Shape[0], mat2Shape[1]);
         return false;
     }
