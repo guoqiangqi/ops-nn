@@ -37,7 +37,7 @@ static constexpr uint64_t WORKSPACE_SIZE = 32;
 const int64_t ASCEND_WORKSPACE = 16777216; // 16 * 1024 * 1024
 static constexpr float NEG_ONE = -1.0f;
 static constexpr float ZERO = 0.0;
-
+static constexpr float EPSILON = 1e-6f;
 
 ge::graphStatus SwishTiling::CalcInputDtype()
 {
@@ -95,9 +95,9 @@ ge::graphStatus SwishTiling::SetAttr()
 
     attrScale = scale;
 
-    if (scale == NEG_ONE) {
+    if (std::abs(scale - NEG_ONE) <= std::numeric_limits<float>::epsilon()) {
         attrWork = static_cast<uint64_t>(TPL_SCALE_NEG_ONE);
-    } else if (scale == ZERO) {
+    } else if (std::abs(scale - ZERO) <= std::numeric_limits<float>::epsilon()) {
         attrWork = static_cast<uint64_t>(TPL_SCALE_ZERO);
     } else {
         attrWork = static_cast<uint64_t>(TPL_SCALE_OTHER);
