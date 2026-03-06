@@ -1,0 +1,23 @@
+#进入环境后 安装ssh，下面的命令是设置docker内root用户密码，有需要自行修改
+yum install -y openssh-server passwd # 如果是ubuntu，没有yum，可以用apt（参照下面的代码段）
+sed -i 's/#PermitRootLogin prohibit-password/PermitRootLogin yes/' /etc/ssh/sshd_config
+sed -i 's/#Port 22/Port 22/' /etc/ssh/sshd_config
+echo 'root:root' | chpasswd 
+ssh-keygen -A
+/usr/sbin/sshd #启动SSH服务
+
+# 可能用到的命令参考
+1. cat /etc/os-release — 查看操作系统版本                                                                                                  
+2. which sshd — 检查 sshd 是否已安装                                                                                                       
+3. systemctl status sshd — 检查 SSH 服务状态
+4. dpkg -l openssh-server — 检查 openssh-server 包是否已安装                                                                               
+5. apt-get update — 更新软件包索引                                                                                                         
+6. apt-get install -y openssh-server — 安装 SSH 服务                                                                                       
+7. service ssh start — 启动 SSH 服务
+8. service ssh status — 确认服务已启动
+9. echo "root:root" | chpasswd — 设置 root 密码为 root
+10. 编辑 /etc/ssh/sshd_config：
+ - PermitRootLogin yes — 允许 root 登录
+ - PasswordAuthentication yes — 允许密码认证
+11. service ssh restart — 重启 SSH 服务使配置生效
+12. service ssh status — 确认服务正常运行

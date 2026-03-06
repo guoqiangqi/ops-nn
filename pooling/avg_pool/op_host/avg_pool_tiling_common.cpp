@@ -1,17 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -22,7 +16,7 @@
 #include "tiling/tiling_templates_registry.h"
 #include "op_log.h"
 #include "error_util.h"
-#include "op_tiling_util.h"
+//#include "op_tiling_util.h"
 #include "graph/utils/op_desc_utils.h"
 #include "platform/platform_info.h"
 #include "avg_pool_tiling_common.h"
@@ -63,12 +57,12 @@ static bool IsInvalidPaddingMode(std::string padMode)
 static ge::graphStatus CheckShape(gert::TilingContext* context, gert::Shape& inputShape, gert::Shape& outputShape,
                         const ge::Format& inputFormat)
 {
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         inputShape.GetDimNum() != NCHW_DIMS,
         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "AvgPool: input shape dim = %zu, should be equal 4",
                                         inputShape.GetDimNum()),
         return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         outputShape.GetDimNum() != NCHW_DIMS,
         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "AvgPool: output shape dim = %zu, should be equal 4",
                                         outputShape.GetDimNum()),
@@ -76,13 +70,13 @@ static ge::graphStatus CheckShape(gert::TilingContext* context, gert::Shape& inp
     if (inputShape.GetShapeSize() == 0 && outputShape.GetShapeSize() == 0) {
         return ge::GRAPH_SUCCESS;
     }
-    OP_TILING_CHECK(inputShape.GetShapeSize() <= 0,
+    OP_CHECK_IF(inputShape.GetShapeSize() <= 0,
                     VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
                                                     "AvgPool: input shape size %ld less than zero failed",
                                                     inputShape.GetShapeSize()),
                     return ge::GRAPH_FAILED);
 
-    OP_TILING_CHECK(outputShape.GetShapeSize() <= 0,
+    OP_CHECK_IF(outputShape.GetShapeSize() <= 0,
                     VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
                                                     "AvgPool: output shape size %ld less than zero failed",
                                                     outputShape.GetShapeSize()),
@@ -94,14 +88,14 @@ static ge::graphStatus CheckShape(gert::TilingContext* context, gert::Shape& inp
         nDim = MP_AVG_2D_DIM_ZERO;
         cDim = MP_AVG_2D_DIM_THREE;
     }
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         inputShape.GetDim(nDim) != outputShape.GetDim(nDim),
         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
                                         "AvgPool: the size of dim-n should be equal in inputShape and outShape, but get input [%ld], output [%ld]",
             inputShape.GetDim(nDim), outputShape.GetDim(nDim)),
         return ge::GRAPH_FAILED);
     
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         inputShape.GetDim(cDim) != outputShape.GetDim(cDim),
         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
                                         "AvgPool: the size of dim-c should be equal in inputShape and outShape, but get input [%ld], output [%ld]",
@@ -126,11 +120,11 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, AvgPoolInp
         return ge::GRAPH_FAILED;
     }
     inputData.dtypeSize = ge::GetSizeByDataType(dtype);
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         inputData.dtypeSize <= 0,
         VECTOR_INNER_ERR_REPORT_TILIING(context, "inputData.dtypeSize must be greater than 0, dtypeSize: %ld", inputData.dtypeSize),
         return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(CheckShape(context, inputShape, outShape, inputData.inputFormat) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(CheckShape(context, inputShape, outShape, inputData.inputFormat) != ge::GRAPH_SUCCESS,
                     VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "AvgPool: check shape failed"),
                     return ge::GRAPH_FAILED);
     if (inputData.inputFormat == ge::Format::FORMAT_NCHW) {
@@ -163,7 +157,7 @@ static ge::graphStatus GetStrideInfo(gert::TilingContext* context, const gert::R
     auto stride = runtimeAttrs->GetListInt(STRIDE_POS);
     OPS_CHECK_NULL_WITH_CONTEXT(context, stride);
     auto strideDim = stride->GetSize();
-    OP_TILING_CHECK(strideDim != ONE_DIMS && strideDim != HW_DIMS && strideDim != NCHW_DIMS,
+    OP_CHECK_IF(strideDim != ONE_DIMS && strideDim != HW_DIMS && strideDim != NCHW_DIMS,
                     VECTOR_INNER_ERR_REPORT_TILIING(context, "AvgPool: stride must have %d, %d, or %d elements ",
                                                     ONE_DIMS, HW_DIMS, NCHW_DIMS),
                     return ge::GRAPH_FAILED);
@@ -181,7 +175,7 @@ static ge::graphStatus GetStrideInfo(gert::TilingContext* context, const gert::R
         wStride = stride->GetData()[commInfo.wDim];
     }
     inputData.stride = {hStride, wStride};
-    OP_TILING_CHECK(hStride <= 0 || wStride <= 0,
+    OP_CHECK_IF(hStride <= 0 || wStride <= 0,
                     VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
                         "AvgPool: The stride of the H and W dimensions should be greater than 0, not support [%ld, %ld]",
                          hStride, wStride),
@@ -195,7 +189,7 @@ static ge::graphStatus GetKernelKsizeInfo(gert::TilingContext* context, const ge
     auto kernelSize = runtimeAttrs->GetListInt(KERNEL_POS);
     OPS_CHECK_NULL_WITH_CONTEXT(context, kernelSize);
     auto kSizeDim = kernelSize->GetSize();
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         kSizeDim != ONE_DIMS && kSizeDim != HW_DIMS && kSizeDim != NCHW_DIMS,
         VECTOR_INNER_ERR_REPORT_TILIING(context, "AvgPool: kernel_size must have %d, %d, or %d elements ", 
                                         ONE_DIMS, HW_DIMS, NCHW_DIMS),
@@ -214,7 +208,7 @@ static ge::graphStatus GetKernelKsizeInfo(gert::TilingContext* context, const ge
     }
     inputData.kernelSize = {hKernelSize, wKernelSize};
     
-    OP_TILING_CHECK(hKernelSize <= 0 || wKernelSize <= 0,
+    OP_CHECK_IF(hKernelSize <= 0 || wKernelSize <= 0,
                     VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
                         "AvgPool: The ksize of the H and W dimensions should be greater than 0, not support [%ld, %ld]",
                         hKernelSize, wKernelSize),
@@ -252,7 +246,7 @@ static ge::graphStatus GetAttrsInfo(gert::TilingContext* context, const gert::Ru
     const char* padMode = runtimeAttrs->GetAttrPointer<char>(PADDING_POS);
     OPS_CHECK_NULL_WITH_CONTEXT(context, padMode);
     commInfo.padModeStr = padMode;
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         IsInvalidPaddingMode(commInfo.padModeStr),
         VECTOR_INNER_ERR_REPORT_TILIING(context, "AvgPool: not support padmode %s", commInfo.padModeStr.c_str()),
         return ge::GRAPH_FAILED);
@@ -356,26 +350,26 @@ ge::graphStatus GetAvgPoolShapeAttrsInfo(gert::TilingContext* context, AvgPoolIn
     auto runtimeAttrs = context->GetAttrs();
     AvgPoolCommon commInfo;
     OPS_CHECK_NULL_WITH_CONTEXT(context, runtimeAttrs);
-    OP_TILING_CHECK(GetAttrsInfo(context, runtimeAttrs, inputData, commInfo) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(GetAttrsInfo(context, runtimeAttrs, inputData, commInfo) != ge::GRAPH_SUCCESS,
                     VECTOR_INNER_ERR_REPORT_TILIING(context, "GetAttrsInfo fail."), 
                     return ge::GRAPH_FAILED);
     
-    OP_TILING_CHECK(GetShapeAndDtype(context, inputData, commInfo) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(GetShapeAndDtype(context, inputData, commInfo) != ge::GRAPH_SUCCESS,
                     VECTOR_INNER_ERR_REPORT_TILIING(context, "GetShapeAndDtype fail."), 
                     return ge::GRAPH_FAILED);
     
-    OP_TILING_CHECK(GetKernelKsizeInfo(context, runtimeAttrs, inputData, commInfo) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(GetKernelKsizeInfo(context, runtimeAttrs, inputData, commInfo) != ge::GRAPH_SUCCESS,
                     VECTOR_INNER_ERR_REPORT_TILIING(context, "GetKernelKsizeInfo fail."), 
                     return ge::GRAPH_FAILED);
     
-    OP_TILING_CHECK(GetStrideInfo(context, runtimeAttrs, inputData, commInfo) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(GetStrideInfo(context, runtimeAttrs, inputData, commInfo) != ge::GRAPH_SUCCESS,
                     VECTOR_INNER_ERR_REPORT_TILIING(context, "GetStrideInfo fail."), 
                     return ge::GRAPH_FAILED);
     
-    OP_TILING_CHECK(GetPadInfo(context, runtimeAttrs, inputData, commInfo) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(GetPadInfo(context, runtimeAttrs, inputData, commInfo) != ge::GRAPH_SUCCESS,
                     VECTOR_INNER_ERR_REPORT_TILIING(context, "GetPadInfo fail."), 
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(CheckOutPutShape(context, inputData, commInfo) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(CheckOutPutShape(context, inputData, commInfo) != ge::GRAPH_SUCCESS,
                     VECTOR_INNER_ERR_REPORT_TILIING(context, "CheckOutPutShape fail."), 
                     return ge::GRAPH_FAILED);
 
@@ -395,7 +389,7 @@ ge::graphStatus GetAvgPoolPlatformInfo(gert::TilingContext* context, uint64_t& u
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
     ubSize = static_cast<uint64_t>(ubSizePlatform);
     
-    OP_TILING_CHECK(coreNum == 0, 
+    OP_CHECK_IF(coreNum == 0, 
                     CUBE_INNER_ERR_REPORT(context, "coreNum is 0"), 
                     return ge::GRAPH_FAILED);
 
