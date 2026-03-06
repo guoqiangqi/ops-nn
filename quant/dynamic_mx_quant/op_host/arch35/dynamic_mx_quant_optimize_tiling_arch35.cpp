@@ -510,7 +510,7 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::CheckShape()
     return ge::GRAPH_SUCCESS;
 }
 
-RoundModeList DynamicMxQuantOptimzieTiling::GetRoundMode(const std::string& roundMode)
+RoundModeList DynamicMxQuantOptimzieTiling::GetRoundMode(const std::string& roundMode) const
 {
     if (roundMode == "rint") {
         return RoundModeList::MODE_RINT;
