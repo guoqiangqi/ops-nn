@@ -21,7 +21,7 @@
 #include "atvoss/util/dfx.h"
 #include "../inc/platform.h"
 
-using namespace EluNs;
+using namespace EluOp;
 using namespace Ops::Base;
 using namespace AscendC;
 KERNEL_API void elu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)

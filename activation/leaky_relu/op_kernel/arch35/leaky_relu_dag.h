@@ -18,6 +18,7 @@
 #include "atvoss/util/vec.h"
 #include "atvoss/util/placeholder.h"
 
+namespace LeakyReluOp {
 using namespace AscendC;
 using namespace Ops::Base;
 template <typename U, typename T = float>
@@ -40,5 +41,5 @@ struct LeakyReluCastDag {
     using Outputs = Elems<OpCopyOut>;
     using OpDag = DAGSch<Outputs>;
 };
-
-#endif //ASCENDC_LEAKY_RELU_DAG_H_
+} // namespace LeakyReluOp
+#endif // ASCENDC_LEAKY_RELU_DAG_H_
