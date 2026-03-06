@@ -168,6 +168,6 @@ TEST_F(AdaptiveAvgPool3dGradTiling, AdaptiveAvgPool3dGrad_tiling_simt_test_0001_
     std::string data_format = "NCDHW";
     uint64_t except_tilingkey = 258;
     std::string expect = " ";
-    ExecuteTestCase(yGradShape, xShape, xGradShape, yShape, dtype, index_dtype, data_format, except_tilingkey, expect);
+    ExecuteTestCase(yGradShape, xShape, xGradShape, dtype, data_format, except_tilingkey, expect);
 }
 
