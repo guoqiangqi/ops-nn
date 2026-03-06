@@ -1602,7 +1602,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>将tensor updates中的值按指定的轴axis和索引indices逐个更新tensor data中的值。该算子为自定义算子语义，无对应的TensorFlow或PyTorch接口。</td>
+    <td>将tensor updates中的值按指定的轴axis和索引indices逐个更新tensor data中的值。</td>
   </tr>
   <tr>
     <td>index</td>
