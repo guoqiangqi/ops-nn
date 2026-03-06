@@ -40,7 +40,7 @@ namespace ge {
 * For Ascend 950PR/Ascend 950DT, both "NDHWC" and "NCDHW" are supported. All other platforms support only "NDHWC".
 
 * @par Third-party framework compatibility
-* Compatible with the Pytorch operator AdaptiveAvgPool3dGrad.
+* Compatible with the PyTorch operator AdaptiveAvgPool3dGrad.
 */
 REG_OP(AdaptiveAvgPool3dGrad)
     .INPUT(y_grad, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
