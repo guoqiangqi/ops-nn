@@ -57,12 +57,19 @@ struct AdaptiveAvgPool3dGradCompileInfo {
 
 REGISTER_TILING_DATA_CLASS(AdaptiveAvgPool3dGrad, AdaptiveAvgPool3dGradTilingData);
 
-class AdaptiveAvgPool3dGradTilingLegacy : public Ops::NN::Optiling::TilingBaseClass {
+class AdaptiveAvgPool3dGradTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit AdaptiveAvgPool3dGradTilingLegacy(gert::TilingContext* context)
-        : Ops::NN::Optiling::TilingBaseClass(context)
+    explicit AdaptiveAvgPool3dGradTiling(gert::TilingContext* tilingContext)
+        : Ops::NN::Optiling::TilingBaseClass(tilingContext), context(tilingContext)
     {}
-    ~AdaptiveAvgPool3dGradTilingLegacy() override = default;
+    ~AdaptiveAvgPool3dGradTiling() override = default;
+
+    ge::graphStatus Init();
+    void SetBaseTilingData();
+    ge::graphStatus GetWorkspaceSize() override;
+    void PrintTilingData();
+    void CalTilingKey(uint32_t ubSize);
+    bool GetDataTypeKey(ge::DataType dataType);
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
@@ -70,53 +77,50 @@ protected:
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override;
-    ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
     uint64_t GetTilingKey() const override;
 
 private:
-    bool GetDataTypeKey(ge::DataType dataType);
-    void CalTilingPolicy();
-    void SetBaseTilingData();
-    void PrintTilingData() const;
+    AdaptiveAvgPool3dGradTilingData TilingData;
+    gert::TilingContext* context = nullptr;
+    int64_t sysWorkspaceSize = 16L * 1024L * 1024L;
+    int64_t useWorkspaceSize = 0;
+    int64_t blockBytes = 32;
+    int64_t dataAlign = 4;
+    int64_t yGradDSize = 4;
+    uint32_t coreNum = 48;
+    int64_t dOut = 1;
+    int64_t hOut = 1;
+    int64_t wOut = 1;
+    int64_t dIn = 1;
+    int64_t hIn = 1;
+    int64_t wIn = 1;
+    int64_t ncNum = 1;
+    int64_t ncAlign = 1;
+    int64_t yGradNum = 0;
+    int64_t taskCoreUsed = 0;
 
-private:
-    AdaptiveAvgPool3dGradTilingData tilingData_;
+    int64_t yNumPerCalc = 0;
+    int64_t taskNum = 0;
+    int64_t taskNumPerCore = 0;
+    int64_t taskNumLastCore = 0;
+    int64_t indexCalcCoreUsed = 0;
+    int64_t indexNumPerCore = 0;
+    int64_t indexNumLastCore = 0;
+    int64_t kW = 0;
+    int64_t kH = 0;
+    int64_t kD = 0;
+    int64_t tilingKey = 0;
 
-    uint32_t coreNum_ = 48;
-    int64_t sysWorkspaceSize_ = 16L * 1024L * 1024L;
-    int64_t useWorkspaceSize_ = 0;
-    int64_t ubSize_ = 0;
+    int64_t perCalcSize = 0;
+    int64_t ncSliceNum = 0;
+    int64_t ncAlignSliceLength = 0;
+    int64_t ncAlignSliceTail = 0;
 
-    int64_t blockBytes_ = 32;
-    int64_t dataAlign_ = 4;
-    int64_t yGradDSize_ = 4;
-
-    int64_t dOut_ = 1;
-    int64_t hOut_ = 1;
-    int64_t wOut_ = 1;
-    int64_t dIn_ = 1;
-    int64_t hIn_ = 1;
-    int64_t wIn_ = 1;
-    int64_t ncNum_ = 1;
-    int64_t ncAlign_ = 1;
-
-    int64_t yNumPerCalc_ = 0;
-    int64_t taskNum_ = 0;
-    int64_t taskCoreUsed_ = 0;
-    int64_t taskNumPerCore_ = 0;
-    int64_t taskNumLastCore_ = 0;
-
-    int64_t perCalcSize_ = 0;
-    int64_t ncSliceNum_ = 0;
-    int64_t ncAlignSliceLength_ = 0;
-    int64_t ncAlignSliceTail_ = 0;
-
-    int64_t isAtomicAdd_ = 1;
-    int64_t deterministicFlag_ = 0;
-    int64_t tilingKey_ = 0;
+    int64_t isAtomicAdd = 1;
+    int64_t deterministicFlag = 0;
 };
 
-}  // namespace optiling
+} // namespace optiling
 
 #endif
