@@ -138,8 +138,10 @@ uint64_t GemmV3BaseTiling::GetTilingKey() const { return tilingKey_; }
 
 ge::graphStatus GemmV3BaseTiling::GetWorkspaceSize()
 {
+    auto platformInfo = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
     workspaceSize_ =
-        NUM_BUFFER * tilingData_.opShape.m0 * tilingData_.opShape.n0 * tilingData_.blockDim * sizeof(float);
+        NUM_BUFFER * tilingData_.opShape.m0 * tilingData_.opShape.n0 * tilingData_.blockDim * sizeof(float) +
+        platformInfo.GetLibApiWorkSpaceSize();
     OP_LOGD(params_.opName, "workspaceSize: %llu", workspaceSize_);
     return ge::GRAPH_SUCCESS;
 }
