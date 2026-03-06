@@ -399,6 +399,7 @@ function(gen_onnx_plugin_symbol)
             -Wl,--whole-archive
             rt2_registry_static
             -Wl,--no-whole-archive
+            $<$<CONFIG:Release>:-s>
     )
 
   install(
