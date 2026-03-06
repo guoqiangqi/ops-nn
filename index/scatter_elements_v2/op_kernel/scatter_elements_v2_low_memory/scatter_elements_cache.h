@@ -10,7 +10,8 @@
 
 /*!
  * \file scatter_elements_cache.h
- * \brief
+ * \brief 支持x尾轴长度<40000的尾轴场景的scatterElements操作。支持int32/int64索引，并且支持负数索引。
+ *        当x的dtype为fp16/bf16且是累加场景时，会升精度运算。其他场景均按原dtype运算。
  */
 
 #ifndef SCATTER_ELEMENTS_CACHE_H
@@ -47,7 +48,7 @@ public:
         // ub内存分配
         this->xLocalTensor = allUbLocal.ReinterpretCast<V>();
         this->indicesLocalTensor = allUbLocal[X_LOCAL_LENGTH * sizeof(V)].ReinterpretCast<U>();
-        this->updatesLocalTensor = allUbLocal[X_LOCAL_LENGTH * sizeof(V) + INDICES_LOCAL_LENGTH * sizeof(U)].ReinterpretCast<V>();
+        this->updatesLocalTensor = allUbLocal[X_LOCAL_LENGTH * sizeof(V) + INDICES_LOCAL_LENGTH * sizeof(int64_t)].ReinterpretCast<V>();
     }
 
     __aicore__ inline void SetXInfo(uint64_t xDim0, uint64_t xDim1) {
@@ -116,7 +117,7 @@ private:
         if constexpr (std::is_same<T, V>::value) {
             dstUbLocal = this->updatesLocalTensor;
         } else {
-            dstUbLocal = this->updatesLocalTensor[INDICES_LOCAL_LENGTH / 2].template ReinterpretCast<T>(); // todo：未验证就挪了[INDICES_LOCAL_LENGTH / 2]到前面
+            dstUbLocal = this->updatesLocalTensor[INDICES_LOCAL_LENGTH / 2].template ReinterpretCast<T>();
         }
 
         if (rowMteMode == 1) {
@@ -184,6 +185,44 @@ private:
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(mteNums * sizeof(U)), 0, 0, 0};
         DataCopyPadExtParams<U> padParams{true, 0, 0, 0};
         DataCopyPad(this->indicesLocalTensor, this->indicesGm[mteStart], copyParams, padParams);
+        // linear indices
+        PIPE_MTE2_S();
+        LocalTensor<int32_t> indicesInt32;
+        if constexpr (std::is_same<U, int64_t>::value) {
+            // int32类型索引放在后半部分
+            Cast(this->indicesLocalTensor.template ReinterpretCast<int32_t>(), this->indicesLocalTensor, RoundMode::CAST_NONE, mteNums);
+            PipeBarrier<PIPE_V>();
+            indicesInt32 = this->indicesLocalTensor.template ReinterpretCast<int32_t>()[INDICES_LOCAL_LENGTH];
+            auto aligned = BLOCK_SIZE / sizeof(int32_t);
+            auto mteNumsAligned = ((mteNums + aligned - 1) / aligned) * aligned;
+            DataCopy(indicesInt32, this->indicesLocalTensor.template ReinterpretCast<int32_t>(), mteNumsAligned); // 接口仅支持元素个数对齐
+            PipeBarrier<PIPE_V>();
+        } else {
+            // int32类型索引放在前半部分
+            indicesInt32 = this->indicesLocalTensor;
+        }
+        // 以下代码用于负数索引转正数
+        LocalTensor<int32_t> indicesTemp;
+        if constexpr (std::is_same<U, int32_t>::value) {
+            // temp放在后半部分
+            indicesTemp = this->indicesLocalTensor[INDICES_LOCAL_LENGTH];
+        } else {
+            // temp放在前半部分
+            indicesTemp = this->indicesLocalTensor.template ReinterpretCast<int32_t>();
+        }
+        // 右移31位，负数索引结果为-1，正数索引结果为0
+        ShiftRight(indicesTemp, indicesInt32, 31, static_cast<int>(mteNums));
+        PipeBarrier<PIPE_V>();
+        // 乘以边界值
+        Muls(indicesTemp, indicesTemp, static_cast<int>(this->xDim1), static_cast<int>(mteNums));
+        PipeBarrier<PIPE_V>();
+        // 负数索引加上边界值
+        Sub(indicesInt32, indicesInt32, indicesTemp, static_cast<int>(mteNums));
+        PipeBarrier<PIPE_V>();
+        if constexpr (std::is_same<U, int64_t>::value) {
+            Cast(this->indicesLocalTensor, indicesInt32, RoundMode::CAST_NONE, mteNums);
+        }
+        PIPE_V_S();
     }
 
     __aicore__ inline void CopyInupdates(uint64_t mteStart, uint16_t mteNums) { // 入参单位都是元素

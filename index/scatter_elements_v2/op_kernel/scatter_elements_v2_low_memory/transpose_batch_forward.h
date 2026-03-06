@@ -11,52 +11,162 @@
 /*!
  * \file transpose_batch_forward.h
  * \brief 完成transpose与cast功能
- * T: float U: float
- * T: int32_t U: int32_t
- * T: half U: float
- * T: bf16 U: float
- * T: uint8 U: half
- * T: int8 U: half
- * T: bool U: half
- * T: int64 U: int32
+ * T: float U: float Q: float
+ * T: int32_t U: int32_t Q: int32_t
+ * T: half U: half Q: half/float
+ * T: bf16 U: float Q: bf16/float
+ * T: uint8 U: half Q: uint8
+ * T: int8 U: half Q: int8
+ * T: bool U: half Q: bool
+ * T: int64 U: int32 Q: int32
  */
 
 #ifndef TRANSPOSE_BATCH_FORWARD_H
 #define TRANSPOSE_BATCH_FORWARD_H
-#include "transpose_tile_forward.h"
-#include "transpose_batch_base.h"
+#include "common.h"
 
 namespace ScatterElementsV2NS {
 using namespace AscendC;
 using namespace std;
 
-template <typename T, typename U>
-class TransposeBatchForward : public TransposeBatchBase<T, U> {
+template <typename T, typename U, typename Q>
+class TransposeBatchForward {
 public:
     __aicore__ inline TransposeBatchForward() {}
 
-    __aicore__ inline void Init(GlobalTensor<T>& srcGm, GlobalTensor<U>& dstGm, LocalTensor<uint8_t>& allUbLocal) {
+    __aicore__ inline void Init(GlobalTensor<T>& srcGm, GlobalTensor<Q>& dstGm,
+                                LocalTensor<uint8_t>& allUbLocal) {
         this->srcGm = srcGm;
         this->dstGm = dstGm;
         this->allUbLocal = allUbLocal;
         // 分配ub空间
         this->srcUbLocal = this->allUbLocal.template ReinterpretCast<U>(); // 在有需要时原地cast
-        this->dstUbLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U)].template ReinterpretCast<U>();
+        auto dstUbLocalStart = this->allUbLocal[CACHE_CAPACITY * sizeof(U)];
+        this->dstUbLocal = dstUbLocalStart.template ReinterpretCast<U>();
     }
 
-    TRANSPOSE_BATCH_SET_SHAPE()
-    TRANSPOSE_BATCH_SET_CORE_ID()
-    TRANSPOSE_BATCH_SET_CORE_NUMS()
-    TRANSPOSE_BATCH_PROCESS()
+    __aicore__ inline void SetShape(uint32_t batchSize, uint32_t rows, uint32_t cols) {
+        this->batchSize = batchSize;
+        this->rows = rows;
+        this->cols = cols;
+    }
+
+    __aicore__ inline void SetCoreId(uint32_t* coreId) {
+        this->coreId = coreId;
+    }
+
+    __aicore__ inline void SetCoreNums(uint32_t coreNums) {
+        this->coreNums = coreNums;
+    }
+
+    __aicore__ inline void Process() {
+        if (this->cols >= this->rows) {
+            this->ProcessByColumns();
+        } else {
+            this->ProcessByRows();
+        }
+    }
 
 private:
-    TRANSPOSE_BATCH_PROCESS_BY_COLUMNS()
-    TRANSPOSE_BATCH_PROCESS_BY_ROWS()
-    TRANSPOSE_BATCH_GET_NEXT_CORE()
-    TRANSPOSE_BATCH_PROCESS_TASK()
+    __aicore__ inline void ProcessTask(uint32_t startCol, uint32_t taskCols, uint32_t batchSrcGm, 
+                                       uint32_t batchDstGm, uint32_t startRow, uint32_t taskRows) {
+        uint32_t colBlocks = taskCols / BASE_TILE_SIZE;
+        uint32_t colLeft = taskCols % BASE_TILE_SIZE;
+        uint32_t rowBlocks = taskRows / BASE_TILE_SIZE;
+        uint32_t rowLeft = taskRows % BASE_TILE_SIZE;
+        for (uint32_t rowBlockIdx = 0; rowBlockIdx <= rowBlocks; rowBlockIdx++) {
+            if (rowBlockIdx == rowBlocks && rowLeft == 0) {
+                break;
+            }
+            uint32_t rowSize = (rowBlockIdx == rowBlocks ? rowLeft : BASE_TILE_SIZE);
+            for (uint32_t colBlockIdx = 0; colBlockIdx <= colBlocks; colBlockIdx++) {
+                if (colBlockIdx == colBlocks && colLeft == 0) {
+                    break;
+                }
+                uint32_t colSize = (colBlockIdx == colBlocks ? colLeft : BASE_TILE_SIZE);
+                uint32_t srcOffset = (batchSrcGm + (startRow + rowBlockIdx * BASE_TILE_SIZE) * this->cols + 
+                                      startCol + colBlockIdx * BASE_TILE_SIZE);
+                uint32_t dstOffset = (batchDstGm + (startCol + colBlockIdx * BASE_TILE_SIZE) * this->rows + 
+                                      rowBlockIdx * BASE_TILE_SIZE + startRow);
+                this->LoadDataToUb(srcOffset, rowSize, colSize);
+                PIPE_MTE2_S();
+                this->DoTranspose();
+                PIPE_V_S();
+                this->StoreDataToGm(dstOffset, rowSize, colSize);
+                PIPE_MTE3_S();
+            }
+        }
+    }
+
+    __aicore__ inline void GetNextCore(uint32_t* coreId) {
+        *coreId += 1;
+        if (*coreId == this->coreNums) {
+            *coreId = 0;
+        }
+    }
+
+    __aicore__ inline void ProcessByRows() {
+        uint64_t batchCores = this->coreNums / this->batchSize;
+        batchCores = batchCores > 0 ? batchCores : 1;
+        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
+        uint32_t baseRows = this->rows / batchCores;
+        uint32_t extraRows = this->rows % batchCores;
+        if (baseRows > 0) {
+            baseRows = ((baseRows + aliged - 1) / aliged) * aliged;
+            batchCores = this->rows / baseRows;
+            extraRows = this->rows - batchCores * baseRows;
+        }
+        for (uint32_t i = 0; i < this->batchSize; i++) {
+            uint32_t batchSrcGm = i * this->rows * this->cols;
+            uint32_t batchDstGm = i * this->cols * this->rows;
+            for (uint32_t j = 0; j <= batchCores; j++) {
+                if (j == batchCores && extraRows == 0) {
+                    break;
+                }
+                uint64_t transposeRows = j == batchCores ? extraRows : baseRows;
+                uint64_t transposeStartRow = j * baseRows;
+                uint64_t transposeCols = this->cols;
+                uint64_t transposeStartCol = 0;
+                this->GetNextCore(this->coreId);
+                if (GetBlockIdx() != *this->coreId) {
+                    continue;
+                }
+                this->ProcessTask(transposeStartCol, transposeCols, batchSrcGm, batchDstGm,
+                                  transposeStartRow, transposeRows);
+            }
+        }
+    }
+
+    __aicore__ inline void ProcessByColumns() {
+        uint64_t batchCores = this->coreNums / this->batchSize;
+        batchCores = batchCores > 0 ? batchCores : 1;
+        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
+        uint32_t baseCols = this->cols / batchCores;
+        uint32_t extraCols = this->cols % batchCores;
+        if (baseCols > 0) {
+            baseCols = ((baseCols + aliged - 1) / aliged) * aliged;
+            batchCores = this->cols / baseCols;
+            extraCols = this->cols - batchCores * baseCols;
+        }
+        for (uint32_t i = 0; i < this->batchSize; i++) {
+            uint32_t batchSrcGm = i * this->rows * this->cols;
+            uint32_t batchDstGm = i * this->cols * this->rows;
+            for (uint32_t j = 0; j <= batchCores; j++) {
+                if (j == batchCores && extraCols == 0) {
+                    break;
+                }
+                uint64_t transposeCols = j == batchCores ? extraCols : baseCols;
+                uint64_t transposeStartCol = j * baseCols;
+                this->GetNextCore(this->coreId);
+                if (GetBlockIdx() != *this->coreId) {
+                    continue;
+                }
+                this->ProcessTask(transposeStartCol, transposeCols, batchSrcGm, batchDstGm, 0, this->rows);
+            }
+        }
+    }
 
     __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize) {
-        
         uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
         uint32_t colSizeAligned = (colSize + aliged - 1) / aliged * aliged;
         uint32_t dstStride = (BASE_TILE_SIZE - colSizeAligned) / aliged;
@@ -67,53 +177,53 @@ private:
             dstStride, // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为32字节
             0
         };
-        if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value) {
-            // T与U相同
-            DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+        DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+        if constexpr (std::is_same<T, U>::value) {
             DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
-        }
-        if constexpr (std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value ||
-                    std::is_same<T, uint8_t>::value || std::is_same<T, int8_t>::value) {
-            // T->U
-            DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-            auto srcUbLocalT = this->srcUbLocal.template ReinterpretCast<T>()[CACHE_CAPACITY];
+        } else {
+            auto srcUbLocalT = std::is_same<T, int64_t>::value ? 
+                this->srcUbLocal.template ReinterpretCast<T>() : // int64->int32时需要借用this->dstUbLocal的空间
+                this->srcUbLocal.template ReinterpretCast<T>()[CACHE_CAPACITY];
             DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
             PIPE_MTE2_S();
-            Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, CACHE_CAPACITY);
-            PIPE_V_S();
-        }
-        if constexpr (std::is_same<T, bool>::value) {
-            // T->uint8->U
-            DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-            auto srcUbLocalT = this->srcUbLocal.template ReinterpretCast<T>()[CACHE_CAPACITY];
-            DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
-            PIPE_MTE2_S();
-            Cast(this->srcUbLocal, srcUbLocalT.template ReinterpretCast<uint8_t>(), RoundMode::CAST_NONE, CACHE_CAPACITY);
-            PIPE_V_S();
-        }
-        if constexpr (std::is_same<T, int64_t>::value) {
-            // T->U
-            DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-            auto srcUbLocalT = this->srcUbLocal.template ReinterpretCast<T>();
-            DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
-            PIPE_MTE2_S();
-            Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, CACHE_CAPACITY);
+            if constexpr (std::is_same<T, bool>::value) {
+                Cast(this->srcUbLocal, srcUbLocalT.template ReinterpretCast<uint8_t>(), RoundMode::CAST_NONE, rowSize * BASE_TILE_SIZE);
+            } else {
+                Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, rowSize * BASE_TILE_SIZE);
+            }
             PIPE_V_S();
         }
     }
 
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize) {
-        uint32_t aliged = BYTE_ALIGNMENT / sizeof(U);
+        LocalTensor<Q> srcLocalQ;
+        if constexpr (!std::is_same<U, Q>::value) {
+            auto srcLocalU = this->srcUbLocal.template ReinterpretCast<U>();
+            DataCopy(srcLocalU, this->dstUbLocal, colSize * BASE_TILE_SIZE);
+            PIPE_V_S();
+            srcLocalQ = this->dstUbLocal.template ReinterpretCast<Q>();
+            // srcLocalU -> srcLocalQ: fp32->fp16/bf16、int32->int64、half->int8/uint8/bool
+            if constexpr (!std::is_same<Q, bool>::value) {
+                Cast(srcLocalQ, srcLocalU, RoundMode::CAST_RINT, colSize * BASE_TILE_SIZE);
+            } else {
+                Cast(srcLocalQ.template ReinterpretCast<uint8_t>(), srcLocalU, RoundMode::CAST_RINT, colSize * BASE_TILE_SIZE);
+            }
+            PIPE_V_S();
+        } else {
+            srcLocalQ = this->dstUbLocal;
+        }
+
+        uint32_t aliged = BYTE_ALIGNMENT / sizeof(Q);
         uint32_t rowSizeAligned = (rowSize + aliged - 1) / aliged * aliged;
-        uint32_t srcStrideUb = (BASE_TILE_SIZE - rowSizeAligned) / aliged;
+        uint32_t srcUbStride = (BASE_TILE_SIZE - rowSizeAligned) / aliged;
         DataCopyExtParams dstCopyParams{
             static_cast<uint16_t>(colSize),
-            static_cast<uint32_t>(rowSize * sizeof(U)),
-            srcStrideUb, // 源数据前一块数据的尾，到下一块数据的头的距离，单位为32字节
-            static_cast<uint32_t>(this->rows * sizeof(U) - rowSize * sizeof(U)), // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为字节
+            static_cast<uint32_t>(rowSize * sizeof(Q)),
+            srcUbStride, // 源数据前一块数据的尾，到下一块数据的头的距离，单位为32字节
+            static_cast<uint32_t>(this->rows * sizeof(Q) - rowSize * sizeof(Q)), // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为字节
             0
         };
-        DataCopyPad(this->dstGm[dstOffset], this->dstUbLocal[0], dstCopyParams);
+        DataCopyPad(this->dstGm[dstOffset], srcLocalQ, dstCopyParams);
     }
 
     __aicore__ inline void DoTranspose() {
@@ -121,7 +231,7 @@ private:
             LocalTensor<float> dstUbLocal = this->dstUbLocal.template ReinterpretCast<float>();
             LocalTensor<float> srcUbLocal = this->srcUbLocal.template ReinterpretCast<float>();
             TransposeFloat(dstUbLocal, srcUbLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
-        } else if constexpr (std::is_same<U, half>::value) {
+        } else if constexpr (std::is_same<U, half>::value || std::is_same<U, bfloat16_t>::value) {
             LocalTensor<half> dstUbLocal = this->dstUbLocal.template ReinterpretCast<half>();
             LocalTensor<half> srcUbLocal = this->srcUbLocal.template ReinterpretCast<half>();
             TransposeHalf(dstUbLocal, srcUbLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
@@ -131,6 +241,15 @@ private:
 private:
     LocalTensor<U> srcUbLocal;
     LocalTensor<U> dstUbLocal;
+
+    GlobalTensor<T> srcGm;
+    GlobalTensor<Q> dstGm;
+    LocalTensor<uint8_t> allUbLocal;
+    uint32_t batchSize;
+    uint32_t rows;
+    uint32_t cols;
+    uint32_t coreNums;
+    uint32_t* coreId;
 };
 }
 #endif
