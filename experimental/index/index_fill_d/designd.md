@@ -34,19 +34,6 @@ IndexFillD 算子（TBE）实现路径和相关 API 路径：
 
 - **维度与索引约束**：填充维度 `dim` 范围为 `[-ndim, ndim)`（`ndim` 为输入张量维度数），填充索引 `index` 需在 `dim` 维度的合法范围内。
 
-IndexFillD 算子 TBE 版本的整体流程图（核心逻辑）：
-
-```mermaid
-flowchart TD
-    A["输入：self, dim, index, value, inplace"] --> B["参数校验（dim/index合法性）"]
-    B --> C["负索引转正（dim/index）"]
-    C --> D["生成辅助张量assist1/assist2"]
-    D --> E["逐元素计算：assist1>0?assist2:self"]
-    E --> F{"inplace?"}
-    F -- 是 --> G["覆盖输入张量self"]
-    F -- 否 --> H["输出独立张量"]
-    G & H --> I["输出结果"]
-```
 
 ## 2 需求分析
 
@@ -243,16 +230,17 @@ Kernel 侧基于 Ascend C 实现，分为 `Init` 初始化阶段和 `Process` �
 4. **尾部数据处理**：处理剩余未对齐的尾部数据（`cur_data_num % ub_data_num`），执行一次 `CopyIn→Compute→CopyOut`；
 
 5. **原位操作处理**：若 `inplace=True`，将 `y_gm` 结果覆盖至 `x_gm`（输入张量），释放独立输出内存。
+### 3.3 Ascend C实现流程图
+![ac indexfilld.png](https://raw.gitcode.com/user-images/assets/9344609/fddc6be8-60f6-4d18-a2c7-cc321fc09c83/ac_indexfilld.png 'ac indexfilld.png')
 
-
-### 3.3 支持硬件
+### 3.4 支持硬件
 
 |支持的芯片版本|涉及勾选|
 |---|---|
 |香橙派OrangePi Alpro|-|
 |Atlas 200I/500 A2推理产品|-|
 |Atlas 800I/T A2|√|
-### 3.4 算子约束限制
+### 3.5 算子约束限制
 
 1. **数据类型**：输入张量 `self` 仅支持 float16、float32、bool，填充值 `value` 类型需与 `self` 一致。
 
@@ -263,4 +251,3 @@ Kernel 侧基于 Ascend C 实现，分为 `Init` 初始化阶段和 `Process` �
 4. **形状约束**：支持动态形状/动态秩输入，输出形状与输入严格一致，不支持广播或维度变化。
 
 5. **硬件约束**：仅支持 Atlas 800I/T A2 芯片，依赖 Ascend C 对 AI Core 向量化指令的支持。
-> （注：文档部分内容可能由 AI 生成）
