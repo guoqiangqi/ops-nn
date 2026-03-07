@@ -1791,6 +1791,7 @@ uint64_t MatmulV3BaseTiling::GetTotalSize(uint64_t m, uint64_t k, uint64_t n, ui
 }
 
 bool MatmulV3BaseTiling::DoBL1FullloadWithFixpipeTiling() {
+    return false;
     if (!NeedSolveFixBound()) {
         return false;
     }
