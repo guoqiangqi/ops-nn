@@ -24,7 +24,7 @@
 
 using namespace AscendC;
 
-constexpr uint64_t ALIGN_SIZE = 32;
+constexpr uint64_t ALIGN_SIZE = 128;
 constexpr uint64_t TILE_ELEMS = 16 * 1024u;
 constexpr uint32_t ELEM_ALIGN = 64u;
 
