@@ -77,6 +77,11 @@ public:
         return baseMN_;
     }
 
+    __aicore__ inline int64_t GetBaseK()
+    {
+        return baseK_;
+    }
+
     __aicore__ inline BlockInfo GetBlockInfo()
     {
         return {isATrans_, isBTrans_, hasBias_};
