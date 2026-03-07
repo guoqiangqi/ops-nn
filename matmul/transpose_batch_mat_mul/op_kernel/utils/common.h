@@ -26,4 +26,4 @@
 #define FORCE_INLINE inline __attribute__((always_inline))
 #endif
 
-#endif
+#endif // INCLUDE_KERNEL_UTILS_COMMON_H
