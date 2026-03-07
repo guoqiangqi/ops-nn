@@ -20,6 +20,7 @@
 #include "error_util.h"
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_templates_registry.h"
+#include "op_host/adaptive_avg_pool2d_simt_tiling.h"
 #include "adaptive_avg_pool2d_simt_tiling.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "platform/platform_ascendc.h"
@@ -67,7 +68,7 @@ ge::graphStatus AdaptiveAvgPool2DTilingSimt::DoOpTiling()
 
 uint64_t AdaptiveAvgPool2DTilingSimt::GetTilingKey() const
 {
-    uint64_t divMode = static_cast<uint64_t>(maxDivUseNum_) < MAX_INT32 ? TPL_INT32_UINT32 : TPL_INT64_UINT64;
+    uint64_t divMode = static_cast<uint64_t>(maxDivUseNum_) < MAX_INT32 ? TPL_UINT32 : TPL_UINT64;
     uint64_t is_simt = 1;
     return GET_TPL_TILING_KEY(divMode, is_simt);
 }
