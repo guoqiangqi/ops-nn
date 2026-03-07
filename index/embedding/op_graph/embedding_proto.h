@@ -24,16 +24,15 @@ namespace ge {
 * @brief According to the indices, return the embedding vectors. \n
 
 * @par Inputs:
-* Four inputs, including:
-* @li x: A required Tensor.Must be one of the following types: float16, float32,
-bfloat16, int8, uint8, int16, uint16, complex64, complex32.
+* @li x: A required Tensor.Must be one of the following types: complex64, complex32, double, float32,
+* float16, int16, int32, int64, int8, uint16, uint32, uint64, uint8, bool, bfloat16.
 * @li indices: A required Tensor. A index Tensor. Must be one of the following types: int32, int64.
 
 * @par Outputs:
 * y: The embedded output tensor. Has the same type and format as input "x".
 
 * @attention Constraints:
-* @li Based on whether all the 1s in indexed_sizes are consecutive, it is categorized into a continuous axis scenario and
+* Based on whether all the 1s in indexed_sizes are consecutive, it is categorized into a continuous axis scenario and
 a non-continuous axis scenario.
 */
 REG_OP(Embedding)
