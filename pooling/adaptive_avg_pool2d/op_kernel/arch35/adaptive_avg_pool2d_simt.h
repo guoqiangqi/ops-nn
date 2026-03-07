@@ -144,7 +144,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool2dNch
 } 
 
 template <typename VALUE_T, typename OFFSET_T>
-__aicore__ inline void AdaptiveAvgPool2dSimt<VALUE_T, OFFSET_T, CHANNEL_LAST>::Init(GM_ADDR x, GM_ADDR y)
+__aicore__ inline void AdaptiveAvgPool2dSimt<VALUE_T, OFFSET_T>::Init(GM_ADDR x, GM_ADDR y)
 {
     x_.SetGlobalBuffer((__gm__ VALUE_T *)(x));
     y_.SetGlobalBuffer((__gm__ VALUE_T *)(y));
@@ -153,7 +153,7 @@ __aicore__ inline void AdaptiveAvgPool2dSimt<VALUE_T, OFFSET_T, CHANNEL_LAST>::I
 }
 
 template <typename VALUE_T, typename OFFSET_T>
-__aicore__ inline void AdaptiveAvgPool2dSimt<VALUE_T, OFFSET_T, CHANNEL_LAST>::Process()
+__aicore__ inline void AdaptiveAvgPool2dSimt<VALUE_T, OFFSET_T>::Process()
 {
     LocalTensor<int64_t> simtTilingData = simtTilingDataBuf_.Get<int64_t>();
     LocalTensor<OFFSET_T> simtParam = paramBuf_.Get<OFFSET_T>();
