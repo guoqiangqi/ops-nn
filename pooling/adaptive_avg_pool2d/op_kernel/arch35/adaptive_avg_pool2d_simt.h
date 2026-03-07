@@ -146,61 +146,61 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool2dNch
 template <typename VALUE_T, typename OFFSET_T>
 __aicore__ inline void AdaptiveAvgPool2dSimt<VALUE_T, OFFSET_T>::Init(GM_ADDR x, GM_ADDR y)
 {
-    x_.SetGlobalBuffer((__gm__ VALUE_T *)(x));
-    y_.SetGlobalBuffer((__gm__ VALUE_T *)(y));
-    pipe_->InitBuffer(simtTilingDataBuf_, TILING_DATA_NUM * sizeof(int64_t));
-    pipe_->InitBuffer(paramBuf_, SIMT_PARAMS_NUM * sizeof(OFFSET_T));
+    // x_.SetGlobalBuffer((__gm__ VALUE_T *)(x));
+    // y_.SetGlobalBuffer((__gm__ VALUE_T *)(y));
+    // pipe_->InitBuffer(simtTilingDataBuf_, TILING_DATA_NUM * sizeof(int64_t));
+    // pipe_->InitBuffer(paramBuf_, SIMT_PARAMS_NUM * sizeof(OFFSET_T));
 }
 
 template <typename VALUE_T, typename OFFSET_T>
 __aicore__ inline void AdaptiveAvgPool2dSimt<VALUE_T, OFFSET_T>::Process()
 {
-    LocalTensor<int64_t> simtTilingData = simtTilingDataBuf_.Get<int64_t>();
-    LocalTensor<OFFSET_T> simtParam = paramBuf_.Get<OFFSET_T>();
-    const int64_t *tilingPtr = reinterpret_cast<const int64_t *>(tilingData_);
-    for (uint32_t i = 0; i < TILING_DATA_NUM; ++i) {
-        simtTilingData.SetValue(i, tilingPtr[i]);
-    }
+    // LocalTensor<int64_t> simtTilingData = simtTilingDataBuf_.Get<int64_t>();
+    // LocalTensor<OFFSET_T> simtParam = paramBuf_.Get<OFFSET_T>();
+    // const int64_t *tilingPtr = reinterpret_cast<const int64_t *>(tilingData_);
+    // for (uint32_t i = 0; i < TILING_DATA_NUM; ++i) {
+    //     simtTilingData.SetValue(i, tilingPtr[i]);
+    // }
 
-    using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
-    DIV_T magicC = 0, shiftC = 0;
+    // using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
+    // DIV_T magicC = 0, shiftC = 0;
 
-    DIV_T magicIsizeH = 0, shiftIsizeH = 0;
-    DIV_T magicIsizeW = 0, shiftIsizeW = 0;
+    // DIV_T magicIsizeH = 0, shiftIsizeH = 0;
+    // DIV_T magicIsizeW = 0, shiftIsizeW = 0;
 
-    DIV_T magicOsizeH = 0, shiftOsizeH = 0;
-    DIV_T magicOsizeW = 0, shiftOsizeW = 0;
+    // DIV_T magicOsizeH = 0, shiftOsizeH = 0;
+    // DIV_T magicOsizeW = 0, shiftOsizeW = 0;
 
-    GetUintDivMagicAndShift<DIV_T>(magicC, shiftC, simtTilingData(1));
+    // GetUintDivMagicAndShift<DIV_T>(magicC, shiftC, simtTilingData(1));
    
-    GetUintDivMagicAndShift<DIV_T>(magicIsizeH, shiftIsizeH, simtTilingData(2));
-    GetUintDivMagicAndShift<DIV_T>(magicIsizeW, shiftIsizeW, simtTilingData(3));
+    // GetUintDivMagicAndShift<DIV_T>(magicIsizeH, shiftIsizeH, simtTilingData(2));
+    // GetUintDivMagicAndShift<DIV_T>(magicIsizeW, shiftIsizeW, simtTilingData(3));
 
-    GetUintDivMagicAndShift<DIV_T>(magicOsizeH, shiftOsizeH, simtTilingData(4));
-    GetUintDivMagicAndShift<DIV_T>(magicOsizeW, shiftOsizeW, simtTilingData(5));
+    // GetUintDivMagicAndShift<DIV_T>(magicOsizeH, shiftOsizeH, simtTilingData(4));
+    // GetUintDivMagicAndShift<DIV_T>(magicOsizeW, shiftOsizeW, simtTilingData(5));
 
-    simtParam.SetValue(MAGIC_C_IDX, static_cast<OFFSET_T>(magicC));
-    simtParam.SetValue(MAGIC_C_IDX + 1, static_cast<OFFSET_T>(shiftC));
+    // simtParam.SetValue(MAGIC_C_IDX, static_cast<OFFSET_T>(magicC));
+    // simtParam.SetValue(MAGIC_C_IDX + 1, static_cast<OFFSET_T>(shiftC));
 
-    simtParam.SetValue(MAGIC_ISIZE_H_IDX, static_cast<OFFSET_T>(magicIsizeH));
-    simtParam.SetValue(MAGIC_ISIZE_H_IDX + 1, static_cast<OFFSET_T>(shiftIsizeH));
-    simtParam.SetValue(MAGIC_ISIZE_W_IDX, static_cast<OFFSET_T>(magicIsizeW));
-    simtParam.SetValue(MAGIC_ISIZE_W_IDX + 1, static_cast<OFFSET_T>(shiftIsizeW));
+    // simtParam.SetValue(MAGIC_ISIZE_H_IDX, static_cast<OFFSET_T>(magicIsizeH));
+    // simtParam.SetValue(MAGIC_ISIZE_H_IDX + 1, static_cast<OFFSET_T>(shiftIsizeH));
+    // simtParam.SetValue(MAGIC_ISIZE_W_IDX, static_cast<OFFSET_T>(magicIsizeW));
+    // simtParam.SetValue(MAGIC_ISIZE_W_IDX + 1, static_cast<OFFSET_T>(shiftIsizeW));
 
-    simtParam.SetValue(MAGIC_OSIZE_H_IDX, static_cast<OFFSET_T>(magicOsizeH));
-    simtParam.SetValue(MAGIC_OSIZE_H_IDX + 1, static_cast<OFFSET_T>(shiftOsizeH));
-    simtParam.SetValue(MAGIC_OSIZE_W_IDX, static_cast<OFFSET_T>(magicOsizeW));
-    simtParam.SetValue(MAGIC_OSIZE_W_IDX + 1, static_cast<OFFSET_T>(shiftOsizeW));
-    DataSyncBarrier<MemDsbT::UB>();
-    auto xData = (__gm__ VALUE_T *)x_.GetPhyAddr();
-    auto yData = (__gm__ VALUE_T *)y_.GetPhyAddr();
+    // simtParam.SetValue(MAGIC_OSIZE_H_IDX, static_cast<OFFSET_T>(magicOsizeH));
+    // simtParam.SetValue(MAGIC_OSIZE_H_IDX + 1, static_cast<OFFSET_T>(shiftOsizeH));
+    // simtParam.SetValue(MAGIC_OSIZE_W_IDX, static_cast<OFFSET_T>(magicOsizeW));
+    // simtParam.SetValue(MAGIC_OSIZE_W_IDX + 1, static_cast<OFFSET_T>(shiftOsizeW));
+    // DataSyncBarrier<MemDsbT::UB>();
+    // auto xData = (__gm__ VALUE_T *)x_.GetPhyAddr();
+    // auto yData = (__gm__ VALUE_T *)y_.GetPhyAddr();
 
-    Simt::VF_CALL<AdaptiveAvgPool2dNchw<VALUE_T, OFFSET_T>>(
-        Simt::Dim3(THREAD_DIM), (__ubuf__ OFFSET_T *)simtParam.GetPhyAddr(), 
-        xData, yData, 
-        simtTilingData(0), simtTilingData(1), 
-        simtTilingData(2), simtTilingData(3), 
-        simtTilingData(4), simtTilingData(5));
+    // Simt::VF_CALL<AdaptiveAvgPool2dNchw<VALUE_T, OFFSET_T>>(
+    //     Simt::Dim3(THREAD_DIM), (__ubuf__ OFFSET_T *)simtParam.GetPhyAddr(), 
+    //     xData, yData, 
+    //     simtTilingData(0), simtTilingData(1), 
+    //     simtTilingData(2), simtTilingData(3), 
+    //     simtTilingData(4), simtTilingData(5));
     
 }
 
