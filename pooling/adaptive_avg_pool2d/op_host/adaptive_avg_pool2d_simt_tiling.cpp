@@ -30,7 +30,7 @@
 
 using namespace ge;
 namespace optiling{
-    
+using namespace AdaptiveAvgPool2dOp;
 bool AdaptiveAvgPool2DTilingSimt::IsCapable()
 {
     std::cout <<"wxw enter simt simt"<< std::endl;
