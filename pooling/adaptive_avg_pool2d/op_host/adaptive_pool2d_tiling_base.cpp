@@ -20,32 +20,32 @@ using namespace std;
 
 namespace optiling {
 
-ge::graphStatus AdaptivePool2dBaseTiling::GetAndCheckIndicesDtype()
-{
-    return ge::GRAPH_SUCCESS;
-}
+// ge::graphStatus AdaptivePool2dBaseTiling::GetAndCheckIndicesDtype()
+// {
+//     return ge::GRAPH_SUCCESS;
+// }
 
-ge::graphStatus AdaptivePool2dBaseTiling::GetAndCheckDataFormat()
-{
-    return ge::GRAPH_SUCCESS;
-}
+// ge::graphStatus AdaptivePool2dBaseTiling::GetAndCheckDataFormat()
+// {
+//     return ge::GRAPH_SUCCESS;
+// }
 
-uint64_t AdaptivePool2dBaseTiling::CalKernelSizeOneDimMax(uint64_t inSize, uint64_t outSize)
-{
-    // 计算kernel size的max值
-    uint64_t kernelSize = 1;
-    outSize = outSize == 0 ? 1 : outSize;
-    if (outSize > KERNEL_CALC_COUNT_THERSHOLD) {
-        return (inSize + outSize - 1) / outSize + 1;
-    }
-    for (uint64_t i = 0; i < outSize; i++) {
-        auto kernelLeft = (i * inSize) / outSize;
-        auto kernelRight = ((i + 1) * inSize + outSize - 1) / outSize;
-        auto kernelCurrent = kernelRight - kernelLeft;
-        kernelSize = kernelCurrent > kernelSize ? kernelCurrent : kernelSize;
-    }
-    return kernelSize;
-}
+// uint64_t AdaptivePool2dBaseTiling::CalKernelSizeOneDimMax(uint64_t inSize, uint64_t outSize)
+// {
+//     // 计算kernel size的max值
+//     uint64_t kernelSize = 1;
+//     outSize = outSize == 0 ? 1 : outSize;
+//     if (outSize > KERNEL_CALC_COUNT_THERSHOLD) {
+//         return (inSize + outSize - 1) / outSize + 1;
+//     }
+//     for (uint64_t i = 0; i < outSize; i++) {
+//         auto kernelLeft = (i * inSize) / outSize;
+//         auto kernelRight = ((i + 1) * inSize + outSize - 1) / outSize;
+//         auto kernelCurrent = kernelRight - kernelLeft;
+//         kernelSize = kernelCurrent > kernelSize ? kernelCurrent : kernelSize;
+//     }
+//     return kernelSize;
+// }
 
 ge::graphStatus AdaptivePool2dBaseTiling::GetShapeAttrsInfo()
 {
