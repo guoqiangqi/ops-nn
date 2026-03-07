@@ -38,6 +38,7 @@ public:
     int64_t loopK_{0};
     int64_t loopMN_{0};
     int64_t baseMN_{0};
+    int64_t baseK_{0};
     bool isATrans_{false};
     bool isBTrans_{false};
     bool hasBias_{false};
@@ -52,21 +53,16 @@ public:
     __aicore__ inline BlockSchedulerOneBuiltIn(const ProblemShape& shape, const Params& params)
     {
         usedCoreNum_ = params.tilingData->usedCoreNum;
-        blockCount_ = params.tilingData->blockCount;
         loopK_ = params.tilingData->loopK;
         loopMN_ = params.tilingData->loopMN;
         isATrans_ = params.tilingData->isATrans;
         isBTrans_ = params.tilingData->isBTrans;
         hasBias_ = params.tilingData->hasBias;
         baseMN_ = params.tilingData->baseMN;
+        baseK_ = params.tilingData->baseK;
         m_ = shape.m;
         n_ = shape.n;
         k_ = shape.k;
-    }
-
-    __aicore__ inline int64_t GetTileNum()
-    {
-        return loopK_ * usedCoreNum_;
     }
 
     __aicore__ inline int64_t GetLoopK()
@@ -82,6 +78,11 @@ public:
     __aicore__ inline int64_t GetBaseMN()
     {
         return baseMN_;
+    }
+
+    __aicore__ inline int64_t GetBaseK()
+    {
+        return baseK_;
     }
 
     __aicore__ inline BlockInfo GetBlockInfo()
