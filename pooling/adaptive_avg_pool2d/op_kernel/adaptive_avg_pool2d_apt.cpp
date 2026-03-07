@@ -19,7 +19,7 @@
 using namespace AdaptiveAvgPool2dOp;
 template <uint64_t DIV_MODE = TPL_UINT32, uint64_t IS_SIMT = 0>
 __global__ __aicore__ void adaptive_avg_pool2d(
-    GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr || g_coreType == AIC) {
         return;

@@ -55,93 +55,93 @@ private:
     TBuf<TPosition::VECCALC> paramBuf_;
 };
 
-template <typename OFFSET_T>
-__aicore__ inline static OFFSET_T FloorDivMul(OFFSET_T numerator, OFFSET_T mulFactor, OFFSET_T divisorMagic, OFFSET_T divisorShift)
-{
-    using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
-    DIV_T wideNumerator = static_cast<DIV_T>(numerator) * static_cast<DIV_T>(mulFactor); //（n*m）/div
-    DIV_T quotient = Simt::UintDiv<DIV_T>(wideNumerator, static_cast<DIV_T>(divisorMagic), static_cast<DIV_T>(divisorShift));
-    return static_cast<OFFSET_T>(quotient);
-}
+// template <typename OFFSET_T>
+// __aicore__ inline static OFFSET_T FloorDivMul(OFFSET_T numerator, OFFSET_T mulFactor, OFFSET_T divisorMagic, OFFSET_T divisorShift)
+// {
+//     using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
+//     DIV_T wideNumerator = static_cast<DIV_T>(numerator) * static_cast<DIV_T>(mulFactor); //（n*m）/div
+//     DIV_T quotient = Simt::UintDiv<DIV_T>(wideNumerator, static_cast<DIV_T>(divisorMagic), static_cast<DIV_T>(divisorShift));
+//     return static_cast<OFFSET_T>(quotient);
+// }
 
-//floor((index * osize) / isize) --输入映射到覆盖到输出坐标范围的起点   
-template <typename OFFSET_T>
-__aicore__ inline static OFFSET_T StartIndexIn2Out(OFFSET_T inIdx, OFFSET_T osize, 
-                                         OFFSET_T magicIsize, OFFSET_T shiftIsize)
-{
-    return FloorDivMul<OFFSET_T>(inIdx, osize, magicIsize, shiftIsize);
-}
+// //floor((index * osize) / isize) --输入映射到覆盖到输出坐标范围的起点   
+// template <typename OFFSET_T>
+// __aicore__ inline static OFFSET_T StartIndexIn2Out(OFFSET_T inIdx, OFFSET_T osize, 
+//                                          OFFSET_T magicIsize, OFFSET_T shiftIsize)
+// {
+//     return FloorDivMul<OFFSET_T>(inIdx, osize, magicIsize, shiftIsize);
+// }
 
-template <typename OFFSET_T>
-__aicore__ inline static OFFSET_T CeilDivMul(OFFSET_T numerator, OFFSET_T mulFactor, OFFSET_T ceilAddend, OFFSET_T divisorMagic, OFFSET_T divisorShift)
-{
-    using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
-    DIV_T wideNumerator = static_cast<DIV_T>(numerator) * static_cast<DIV_T>(mulFactor) + static_cast<DIV_T>(ceilAddend);  //（n*m+div-1）/div
-    DIV_T quotient = Simt::UintDiv<DIV_T>(wideNumerator, static_cast<DIV_T>(divisorMagic), static_cast<DIV_T>(divisorShift)); 
-    return static_cast<OFFSET_T>(quotient);
-}
+// template <typename OFFSET_T>
+// __aicore__ inline static OFFSET_T CeilDivMul(OFFSET_T numerator, OFFSET_T mulFactor, OFFSET_T ceilAddend, OFFSET_T divisorMagic, OFFSET_T divisorShift)
+// {
+//     using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
+//     DIV_T wideNumerator = static_cast<DIV_T>(numerator) * static_cast<DIV_T>(mulFactor) + static_cast<DIV_T>(ceilAddend);  //（n*m+div-1）/div
+//     DIV_T quotient = Simt::UintDiv<DIV_T>(wideNumerator, static_cast<DIV_T>(divisorMagic), static_cast<DIV_T>(divisorShift)); 
+//     return static_cast<OFFSET_T>(quotient);
+// }
 
-//(ceil(inIdx + 1) * osize / isize)
-template <typename OFFSET_T>
-__aicore__ inline static OFFSET_T EndIndexIn2Out(OFFSET_T inIdx, OFFSET_T isize, OFFSET_T osize, OFFSET_T magicIsize,
-                                       OFFSET_T shiftIsize)
-{
-    return CeilDivMul<OFFSET_T>(inIdx + 1, osize, isize - 1, magicIsize, shiftIsize);
-}
+// //(ceil(inIdx + 1) * osize / isize)
+// template <typename OFFSET_T>
+// __aicore__ inline static OFFSET_T EndIndexIn2Out(OFFSET_T inIdx, OFFSET_T isize, OFFSET_T osize, OFFSET_T magicIsize,
+//                                        OFFSET_T shiftIsize)
+// {
+//     return CeilDivMul<OFFSET_T>(inIdx + 1, osize, isize - 1, magicIsize, shiftIsize);
+// }
 
-template <typename VALUE_T, typename OFFSET_T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool2dNchw(
-    __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* x,  __gm__ VALUE_T* y, 
-    const OFFSET_T nDims, const OFFSET_T cDims,
-    const OFFSET_T inH, const OFFSET_T inW,
-    const OFFSET_T outH, const OFFSET_T outW
-   )
-{
-    OFFSET_T magicC = simtParams[MAGIC_C_IDX];
-    OFFSET_T shiftC = simtParams[MAGIC_C_IDX + 1];
+// template <typename VALUE_T, typename OFFSET_T>
+// __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool2dNchw(
+//     __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* x,  __gm__ VALUE_T* y, 
+//     const OFFSET_T nDims, const OFFSET_T cDims,
+//     const OFFSET_T inH, const OFFSET_T inW,
+//     const OFFSET_T outH, const OFFSET_T outW
+//    )
+// {
+//     OFFSET_T magicC = simtParams[MAGIC_C_IDX];
+//     OFFSET_T shiftC = simtParams[MAGIC_C_IDX + 1];
 
-    OFFSET_T magicIsizeH = simtParams[MAGIC_ISIZE_H_IDX];
-    OFFSET_T shiftIsizeH = simtParams[MAGIC_ISIZE_H_IDX + 1];
-    OFFSET_T magicIsizeW = simtParams[MAGIC_ISIZE_W_IDX];
-    OFFSET_T shiftIsizeW = simtParams[MAGIC_ISIZE_W_IDX + 1];
+//     OFFSET_T magicIsizeH = simtParams[MAGIC_ISIZE_H_IDX];
+//     OFFSET_T shiftIsizeH = simtParams[MAGIC_ISIZE_H_IDX + 1];
+//     OFFSET_T magicIsizeW = simtParams[MAGIC_ISIZE_W_IDX];
+//     OFFSET_T shiftIsizeW = simtParams[MAGIC_ISIZE_W_IDX + 1];
 
-    OFFSET_T magicOsizeH = simtParams[MAGIC_OSIZE_H_IDX];
-    OFFSET_T shiftOsizeH = simtParams[MAGIC_OSIZE_H_IDX + 1];
-    OFFSET_T magicOsizeW = simtParams[MAGIC_OSIZE_W_IDX];
-    OFFSET_T shiftOsizeW = simtParams[MAGIC_OSIZE_W_IDX + 1];
+//     OFFSET_T magicOsizeH = simtParams[MAGIC_OSIZE_H_IDX];
+//     OFFSET_T shiftOsizeH = simtParams[MAGIC_OSIZE_H_IDX + 1];
+//     OFFSET_T magicOsizeW = simtParams[MAGIC_OSIZE_W_IDX];
+//     OFFSET_T shiftOsizeW = simtParams[MAGIC_OSIZE_W_IDX + 1];
 
-    using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
+//     using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
 
-    DIV_T count = nDims * cDims * inH * inW;
-    for (DIV_T index = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx(); index < count;
-         index += Simt::GetBlockNum() * Simt::GetThreadNum()) {
-        DIV_T temp1 = Simt::UintDiv(index, static_cast<DIV_T>(magicInW), static_cast<DIV_T>(shiftInW)); 
-        DIV_T w = index - temp1 * static_cast<DIV_T>(inW);      //w= index % inW
-        DIV_T temp2 = Simt::UintDiv(temp1, static_cast<DIV_T>(magicInH), static_cast<DIV_T>(shiftInH)); 
-        DIV_T h = temp1 - temp2 * static_cast<DIV_T>(inH);      //h = (index / inw) % inH
-        DIV_T n = Simt::UintDiv(temp2, static_cast<DIV_T>(magicC), static_cast<DIV_T>(shiftC));  //n = (index/(inw * inH * cDims))
-        DIV_T c = temp2 - n * static_cast<DIV_T>(cDims); //c = (index/(inw * inH)) % cDims
+//     DIV_T count = nDims * cDims * inH * inW;
+//     for (DIV_T index = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx(); index < count;
+//          index += Simt::GetBlockNum() * Simt::GetThreadNum()) {
+//         DIV_T temp1 = Simt::UintDiv(index, static_cast<DIV_T>(magicInW), static_cast<DIV_T>(shiftInW)); 
+//         DIV_T w = index - temp1 * static_cast<DIV_T>(inW);      //w= index % inW
+//         DIV_T temp2 = Simt::UintDiv(temp1, static_cast<DIV_T>(magicInH), static_cast<DIV_T>(shiftInH)); 
+//         DIV_T h = temp1 - temp2 * static_cast<DIV_T>(inH);      //h = (index / inw) % inH
+//         DIV_T n = Simt::UintDiv(temp2, static_cast<DIV_T>(magicC), static_cast<DIV_T>(shiftC));  //n = (index/(inw * inH * cDims))
+//         DIV_T c = temp2 - n * static_cast<DIV_T>(cDims); //c = (index/(inw * inH)) % cDims
         
-        OFFSET_T hStarts = StartIndexIn2Out<OFFSET_T>(h, inH, magicIsizeH, shiftIsizeH);
-        OFFSET_T hEnds = EndIndexIn2Out<OFFSET_T>(h, inH, outH, magicIsizeH, shiftIsizeH);
-        OFFSET_T wStarts = StartIndexIn2Out<OFFSET_T>(w, inW, magicIsizeW, shiftIsizeW);
-        OFFSET_T wEnds = EndIndexIn2Out<OFFSET_T>(w, inW, outW, magicIsizeW, shiftIsizeW);
-        //遍历所有可能覆盖这个input点的输出窗口
-        OFFSET_T kH = hEnds - hStarts;
-        OFFSET_T kW = wEnds - wStarts;
-        OFFSET_T div = kH * kW;
-        float gradient = 0.0f;
-        for (OFFSET_T hIndex = hStarts; oh < hEnds; ++oh) {
-            for (OFFSET_T wIndex = wStarts; ow < wEnds; ++ow) {
-                //输出一维索引
-                DIV_T outputIdx = n * cDims * inH * inW + c * inH * inW +
-                                  h * inW + c;
-                gradient += static_cast<float>(x[outputIdx]) / static_cast<float>(kH) / static_cast<float>(kW);
-            }
-        }
-        y[index] = static_cast<VALUE_T>(gradient);
-    }
-} 
+//         OFFSET_T hStarts = StartIndexIn2Out<OFFSET_T>(h, inH, magicIsizeH, shiftIsizeH);
+//         OFFSET_T hEnds = EndIndexIn2Out<OFFSET_T>(h, inH, outH, magicIsizeH, shiftIsizeH);
+//         OFFSET_T wStarts = StartIndexIn2Out<OFFSET_T>(w, inW, magicIsizeW, shiftIsizeW);
+//         OFFSET_T wEnds = EndIndexIn2Out<OFFSET_T>(w, inW, outW, magicIsizeW, shiftIsizeW);
+//         //遍历所有可能覆盖这个input点的输出窗口
+//         OFFSET_T kH = hEnds - hStarts;
+//         OFFSET_T kW = wEnds - wStarts;
+//         OFFSET_T div = kH * kW;
+//         float gradient = 0.0f;
+//         for (OFFSET_T hIndex = hStarts; oh < hEnds; ++oh) {
+//             for (OFFSET_T wIndex = wStarts; ow < wEnds; ++ow) {
+//                 //输出一维索引
+//                 DIV_T outputIdx = n * cDims * inH * inW + c * inH * inW +
+//                                   h * inW + c;
+//                 gradient += static_cast<float>(x[outputIdx]) / static_cast<float>(kH) / static_cast<float>(kW);
+//             }
+//         }
+//         y[index] = static_cast<VALUE_T>(gradient);
+//     }
+// } 
 
 template <typename VALUE_T, typename OFFSET_T>
 __aicore__ inline void AdaptiveAvgPool2dSimt<VALUE_T, OFFSET_T>::Init(GM_ADDR x, GM_ADDR y)
