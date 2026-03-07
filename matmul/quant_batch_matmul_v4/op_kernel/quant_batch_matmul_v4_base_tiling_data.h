@@ -9,12 +9,12 @@
  */
 
 /* !
- * \file quant_batch_matmul_v4_tiling_data.h
+ * \file quant_batch_matmul_v4_base_tiling_data.h
  * \brief
  */
 
-#ifndef QUANT_BATCH_MATMUL_V4_TILING_DATA_H
-#define QUANT_BATCH_MATMUL_V4_TILING_DATA_H
+#ifndef QUANT_BATCH_MATMUL_V4_BASE_TILING_DATA_H
+#define QUANT_BATCH_MATMUL_V4_BASE_TILING_DATA_H
 
 #include <cstdint>
 #include "kernel_tiling/kernel_tiling.h"
@@ -23,7 +23,7 @@
 #include "../quant_batch_matmul_v3/quant_batch_matmul_v3_kernel_tiling_data.h"
 #else
 #include "../../quant_batch_matmul_v3/op_kernel/quant_batch_matmul_v3_kernel_tiling_data.h"
-#endif
+#endif  // QUANT_BATCH_MATMUL_V4_BASE_TILING_DATA_H
 
 #pragma pack(push, 8)
 // 8 means 8 bytes aligned

@@ -15,7 +15,7 @@
 #include <cstring>
 
 #include "kernel_tiling/kernel_tiling.h"
-#include "quant_batch_matmul_v4_tiling_data.h"
+#include "quant_batch_matmul_v4_base_tiling_data.h"
 
 #ifdef __CCE_KT_TEST__
 #include "kernel_log.h"

@@ -69,7 +69,7 @@ ge::graphStatus QuantBatchMatmulV4TilingFunc(gert::TilingContext *context)
         vector<int32_t> regitserList = {LUT_PRIORITY};
         return TilingRegistry::GetInstance().DoTilingImpl(context, regitserList);
     }
-    std::vector<int32_t> registerList = {BASIC_PERBLOCK_PRIORITY, PERGROUP_950_PRIORITY, BASIC_PRIORITY};
+    std::vector<int32_t> registerList = {BASIC_PERBLOCK_PRIORITY, PERGROUP_950_PRIORITY, optiling::BASIC_PRIORITY};
     return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
 }
 

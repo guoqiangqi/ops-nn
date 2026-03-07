@@ -17,6 +17,7 @@
 
 #include "../../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_basic_tiling.h"
 #include "quant_batch_matmul_v4_tiling.h"
+#include "../quant_batch_matmul_v4_tiling_info.h"
 // #include "../quant_batch_matmul_v4_tiling_info.h"
 
 namespace optiling {

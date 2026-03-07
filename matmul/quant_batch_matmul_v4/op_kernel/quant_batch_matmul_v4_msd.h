@@ -20,7 +20,7 @@
 #include "kernel_operator_intf.h"
 #include "lib/matmul_intf.h"
 
-#include "quant_batch_matmul_v4_tiling_data.h"
+#include "quant_batch_matmul_v4_base_tiling_data.h"
 
 using namespace AscendC;
 enum class QuantType : std::uint8_t {
