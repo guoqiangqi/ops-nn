@@ -38,6 +38,7 @@ public:
     int64_t loopK_{0};
     int64_t loopMN_{0};
     int64_t baseMN_{0};
+    int64_t baseK_{0};
     bool isATrans_{false};
     bool isBTrans_{false};
     bool hasBias_{false};
@@ -64,11 +65,6 @@ public:
         k_ = shape.k;
     }
 
-    __aicore__ inline int64_t GetTileNum()
-    {
-        return loopK_ * usedCoreNum_;
-    }
-
     __aicore__ inline int64_t GetLoopK()
     {
         return loopK_;
@@ -82,6 +78,11 @@ public:
     __aicore__ inline int64_t GetBaseMN()
     {
         return baseMN_;
+    }
+
+    __aicore__ inline int64_t GetBaseK()
+    {
+        return baseK_;
     }
 
     __aicore__ inline BlockInfo GetBlockInfo()

@@ -150,37 +150,31 @@ public:
 
         BlockSchedulerOp bs(params.problemShape, params.schParams);
         BlockInfo blockInfo = bs.GetBlockInfo();
+        // todo:魔鬼数字 ====================================
         bool transA = Get<0>(blockInfo);
         bool transB = Get<1>(blockInfo);
         bool hasBias = Get<2>(blockInfo);
-        blockMmadOp.Init(problemShape_, transA, transB, hasBias);
-        // TupleShape tailShape = bs.GetTailShape(params.schParams);
-        // todo:魔鬼数字 ====================================
+        int64_t baseMN = bs.GetBaseMN();
+        int64_t baseK = bs.GetBaseK();
         int64_t loopK = bs.GetLoopK();
         int64_t loopMN = bs.GetLoopMN();
-        int64_t baseMN = bs.GetBaseMN();
-        // int64_t tailMain = n_ == 1 ? Get<2>(tailShape) : Get<0>(tailShape);
-        // int64_t tailCnt = n_ == 1 ? Get<3>(tailShape) : Get<1>(tailShape);
+        int64_t blockShapeMN = loopMN * baseMN;
+        int64_t blockShapeK = loopK * baseK;
+        TupleShape blockShape = {blockShapeK, blockShapeMN, baseK, baseMN};
+        blockMmadOp.Init(problemShape_, blockShape, loopK, loopMN, transA, transB, hasBias);
         // todo:尾快剩余n的处理
         int64_t tileNum = blockNum;
-        int64_t loopOffsetA;
-        int64_t loopOffsetB;
-        if (n_!=1 && transB) {
-            loopOffsetB = n_ * baseMN;
-        } else {
-            loopOffsetB = loopMN * baseMN;
-        }
-        if (m_!=1 && !transA) {
-            loopOffsetA = n_ * baseMN;
-        } else {
-            loopOffsetA = loopMN * baseMN;
+        int64_t loopOffsetA = blockShapeMN;
+        int64_t loopOffsetB = blockShapeMN;
+        if (m_ == 1 && transB){
+            loopOffsetB = blockShapeMN * loopK * baseK;
         }
         // for 循环只有1次，每个核进入一次
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
             int64_t offsetA = m_ == 1 ? 0 : tileIdx * loopOffsetA;
             int64_t offsetB = n_ == 1 ? 0 : tileIdx * loopOffsetB;
-            int64_t offsetC = tileIdx * loopMN * baseMN;
-            blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], loopMN);
+            int64_t offsetC = tileIdx * blockShapeMN;
+            blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB]);
         }
     }
 
