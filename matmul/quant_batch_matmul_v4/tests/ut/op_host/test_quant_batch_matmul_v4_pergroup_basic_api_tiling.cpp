@@ -96,7 +96,27 @@ static ge::graphStatus RunPergroupBasicApiCase(const PergroupBasicApiShapeGuardC
     std::map<std::string, std::string> aicoreSpec;
     std::map<std::string, std::string> intrinsics;
     std::map<std::string, std::string> version;
-    GetPlatFormInfos(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics, version);
+    if (param.socVersion == "Ascend910B") {
+        socInfos["socVersion"] = "Ascend910B";
+        aicoreSpec["CORE_NUM"] = "24";
+        aicoreSpec["cube_core_cnt"] = "24";
+        aicoreSpec["vector_core_cnt"] = "48";
+        aicoreSpec["L1_SIZE"] = "524032";
+        aicoreSpec["L0A_SIZE"] = "65536";
+        aicoreSpec["L0B_SIZE"] = "65536";
+        aicoreSpec["L0C_SIZE"] = "131072";
+        aicoreSpec["UB_SIZE"] = "196352";
+    } else {
+        socInfos["socVersion"] = "Ascend950";
+        aicoreSpec["CORE_NUM"] = "32";
+        aicoreSpec["cube_core_cnt"] = "32";
+        aicoreSpec["vector_core_cnt"] = "64";
+        aicoreSpec["L1_SIZE"] = "524288";
+        aicoreSpec["L0A_SIZE"] = "65536";
+        aicoreSpec["L0B_SIZE"] = "65536";
+        aicoreSpec["L0C_SIZE"] = "262144";
+        aicoreSpec["UB_SIZE"] = "253952";
+    }
     if (param.socVersion == "Ascend950") {
         intrinsics["Intrinsic_mmad"] = "s8s4";
     }

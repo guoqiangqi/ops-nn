@@ -93,13 +93,14 @@ constexpr double FREQUENCY_v100 = 1.6;
 constexpr double HBM_BANDWIDTH_V100 = 1.6;
 constexpr double L2_BANDWIDTH_V100 = 5.4;
 
-enum class QuantType : uint32_t {
+enum class QuantType : uint32_t
+{
     NONE = 0,
     PER_TENSOR = 1,
     PER_CHANNEL = 2,
     PER_GROUP = 3,
     MX = 4,
-    PER_TILE = 5
+    PER_TILE = 5,
     INT4_ASYMMETRICAL = 6
 };
 

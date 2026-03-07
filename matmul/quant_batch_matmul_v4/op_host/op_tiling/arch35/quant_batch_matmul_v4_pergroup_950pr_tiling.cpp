@@ -13,6 +13,8 @@
  */
 
 #include "quant_batch_matmul_v4_pergroup_950pr_tiling.h"
+#include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_key.h"
+#include <algorithm>
 
 #include "error_util.h"
 #include "graph/utils/type_utils.h"
@@ -26,7 +28,108 @@ constexpr uint64_t GROUP_MKN_BIT_SIZE = 0xFFFF;
 constexpr int ALIGN1024 = 1024;
 constexpr int ALIGN256 = 256;
 constexpr int64_t GROUP_SIZE_K = 256;
+constexpr uint64_t L2_REAL_SIZE = 168;  // B4真实的L2Size大小
+constexpr uint64_t L2_FAKE_SIZE = 96;   // B4被上层修改后的L2Size大小
 } // namespace
+
+const gert::Shape QuantBatchMatmulV4Pergroup950PrTiling::GetShape(const size_t index)
+{
+    return context_->GetInputShape(index)->GetStorageShape();
+}
+
+const gert::Shape QuantBatchMatmulV4Pergroup950PrTiling::GetOptionShape(const size_t index)
+{
+    return context_->GetOptionalInputShape(index)->GetStorageShape();
+}
+
+ge::graphStatus QuantBatchMatmulV4Pergroup950PrTiling::CalcDequantTiling(uint32_t baseM, uint32_t baseN, uint32_t groupSizeK)
+{
+    uint64_t ubSize = aicoreParams_.ubSize;
+    uint64_t elesize = ubSize / sizeof(float);
+    uint64_t aivM = ops::CeilDiv(baseM, 2U);
+    constexpr uint64_t ALIGN8 = 8UL;
+
+    elesize -= aivM * baseN;
+    elesize -= ops::CeilAlign(aivM, ALIGN8);
+    elesize -= ops::CeilAlign(aivM, ALIGN8) * ALIGN8;
+
+    uint32_t ubCalcN = baseN;
+    constexpr double NUM_UB_CALC_N_FACTOR = 3.5;
+    elesize -= static_cast<uint64_t>(NUM_UB_CALC_N_FACTOR * ubCalcN);
+    elesize -= ops::CeilAlign(aivM, ALIGN8);
+
+    constexpr double NUM_GROUP_SIZE_K_FACTOR = 1.5;
+    uint32_t ubCalcM = elesize / (4U * ubCalcN + static_cast<uint32_t>(NUM_GROUP_SIZE_K_FACTOR * groupSizeK));
+    tilingData_.params.ubCalcN = ubCalcN;
+    tilingData_.params.ubCalcM = ubCalcM;
+    OP_LOGD(inputParams_.opName, "UbTiling ubCalcM: %u, ubCalcN: %u, groupSizeK: %u", ubCalcM, ubCalcN, groupSizeK);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus QuantBatchMatmulV4Pergroup950PrTiling::DoOpTiling()
+{
+    isUbQuant_ = true;
+    InitCompileInfo();
+    SetTransAttr(trans_);
+    OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfoForTiling fail");
+
+    auto *platformInfoPtr = context_->GetPlatformInfo();
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    bool is950pr = (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510);
+
+    auto savedADtype = inputParams_.aDtype;
+    auto savedBDtype = inputParams_.bDtype;
+    if (is950pr) {
+        inputParams_.aDtype = ge::DT_INT8;
+        inputParams_.bDtype = ge::DT_INT8;
+    }
+
+    OP_LOGE_IF(!DoBasicTiling(), ge::GRAPH_FAILED, inputParams_.opName, "DoBasicTiling failed.");
+
+    constexpr uint32_t BASE_M = 128;
+    constexpr uint32_t BASE_N = 256;
+    constexpr uint32_t DEPTH_A1 = 8;
+    constexpr uint32_t DEPTH_B1 = 8;
+    constexpr uint32_t DB_L0C = 1;
+    constexpr uint32_t DB_L0A = 2;
+    constexpr uint32_t DB_L0B = 2;
+
+    basicTiling_.baseM = BASE_M;
+    basicTiling_.baseN = BASE_N;
+    basicTiling_.depthA1 = DEPTH_A1;
+    basicTiling_.depthB1 = DEPTH_B1;
+    basicTiling_.dbL0c = DB_L0C;
+    tilingData_.matmulTiling.dbL0A = DB_L0A;
+    tilingData_.matmulTiling.dbL0B = DB_L0B;
+
+    if (is950pr) {
+        uint32_t l1Size = aicoreParams_.l1Size;
+        uint32_t stepK = l1Size / (2U * (BASE_M + BASE_N) * inputParams_.groupSizeK);
+        stepK = std::max(1U, stepK);
+        basicTiling_.stepKa = stepK;
+        basicTiling_.stepKb = stepK;
+        OP_LOGD(inputParams_.opName, "950PR int8 tiling: groupSizeK=%u, stepK=%u, l1Size=%u",
+                inputParams_.groupSizeK, stepK, l1Size);
+    } else {
+        constexpr uint32_t STEP_KA = 4;
+        constexpr uint32_t STEP_KB = 4;
+        basicTiling_.stepKa = STEP_KA;
+        basicTiling_.stepKb = STEP_KB;
+    }
+
+    basicTiling_.baseK = inputParams_.groupSizeK;
+    QuantBatchMatmulV3BasicTiling::DoL2CacheTiling();
+
+    inputParams_.aDtype = savedADtype;
+    inputParams_.bDtype = savedBDtype;
+    if (basicTiling_.mTileCntl2 == 1UL && basicTiling_.nTileCntl2 == 1UL) {
+        basicTiling_.mTileBlock = ops::CeilDiv(inputParams_.mSize, basicTiling_.baseM);
+        basicTiling_.nTileBlock = ops::CeilDiv(inputParams_.nSize, basicTiling_.baseN);
+    }
+    basicTiling_.usedCoreNum = std::min(basicTiling_.usedCoreNum, basicTiling_.mTileBlock * basicTiling_.nTileBlock);
+    tilingData_.params.groupSizeK = inputParams_.groupSizeK;
+    return CalcDequantTiling(basicTiling_.baseM, basicTiling_.baseN, inputParams_.groupSizeK);
+}
 
 ge::graphStatus QuantBatchMatmulV4Pergroup950PrTiling::CheckContext()
 {
@@ -172,10 +275,28 @@ bool QuantBatchMatmulV4Pergroup950PrTiling::AnalyzeInputs()
 
     auto biasShapePtr = GetBiasShape(BIAS_IDX);
     inputParams_.hasBias = (biasShapePtr != nullptr);
-    inputParamsPergroup_.antiQuantType = QuantBatchMatmulV4QuantType::PER_GROUP;
+    // inputParamsPergroup_.antiQuantType = QuantBatchMatmulV4QuantType::PER_GROUP;
 
     AnalyzeBatchInfo(context_->GetInputShape(0)->GetOriginShape(), context_->GetInputShape(1)->GetOriginShape());
     (void)InferOutBatchDim(x1Shape, x2Shape);
+    return true;
+}
+
+bool QuantBatchMatmulV4Pergroup950PrTiling::SetPlatformInfoForTiling()
+{
+    if (!compileInfoInit_) {
+        InitCompileInfo();
+    }
+    OP_LOGE_IF(compileInfo_.aicNum <= 0, false, inputParams_.opName, "coreNum <= 0");
+    aicoreParams_.aicNum = compileInfo_.aicNum;
+    OP_LOGE_IF(compileInfo_.l2Size <= 0, false, inputParams_.opName, "l2Size <= 0");
+    compileInfo_.l2Size = compileInfo_.l2Size == L2_FAKE_SIZE * MB_SIZE ? L2_REAL_SIZE * MB_SIZE : compileInfo_.l2Size;
+    inputParams_.libApiWorkSpaceSize = compileInfo_.workspaceNum;
+    aicoreParams_.ubSize = compileInfo_.ubSize;
+    aicoreParams_.l1Size = compileInfo_.l1Size;
+    aicoreParams_.l0aSize = compileInfo_.l0aSize;
+    aicoreParams_.l0cSize = compileInfo_.l0cSize;
+    aicoreParams_.blockDim = 0;
     return true;
 }
 
@@ -319,22 +440,14 @@ bool QuantBatchMatmulV4Pergroup950PrTiling::CheckPergroupShape()
 uint64_t QuantBatchMatmulV4Pergroup950PrTiling::GetTilingKey() const
 {
     uint64_t trans = (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
-    KernelTemplateType kernelType = KernelTemplateType::LUT_ASW;
+    matmul_v4::KernelTemplateType kernelType = matmul_v4::KernelTemplateType::LUT_ASW;
     return GET_TPL_TILING_KEY(
-        trans, static_cast<uint64_t>(QuantType::INT4_ASYMMETRICAL), static_cast<uint64_t>(false),
+        trans, static_cast<uint64_t>(matmul_v4::QuantType::INT4_ASYMMETRICAL), static_cast<uint64_t>(false),
         static_cast<uint64_t>(false), static_cast<uint64_t>(kernelType));
 }
 
 ge::graphStatus QuantBatchMatmulV4Pergroup950PrTiling::GetWorkspaceSize()
 {
-    // 先复用原 pergroup workspace 计算，后续按 950PR 需求在此函数增量调整。
-    workspaceSize_ = inputParams_.libApiWorkSpaceSize;
- 	     if (isW4A4Int_) {
- 	         uint64_t aInt8Size = inputParams_.mSize * inputParams_.kSize;
- 	         uint64_t bInt8Size = inputParams_.kSize * inputParams_.nSize;
- 	         uint64_t convertWorkspaceSize = ops::CeilAlign(aInt8Size, (uint64_t)BASIC_BLOCK_SIZE_128) + ops::CeilAlign(bInt8Size, (uint64_t)BASIC_BLOCK_SIZE_128);
- 	         workspaceSize_ += convertWorkspaceSize;
- 	     }
     return QuantBatchMatmulV3Tiling::GetWorkspaceSize();
 }
 
