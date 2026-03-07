@@ -177,11 +177,31 @@ private:
         AscendC::LocalTensor<float> inputLocal = inQueueX.DeQue<float>();
         AscendC::LocalTensor<float> sumLocal = sumBuf.Get<float>();
         AscendC::LocalTensor<float> cntLocal = cntBuf.Get<float>();
-
+        uint16_t loopTimes = (channels + VL_FP32 - 1) / VL_FP32;
+        __local_mem__ float* input = (__local_mem__ float*)inputLocal.GetPhyAddr();
+        __local_mem__ float* sum = (__local_mem__ float*)sumLocal.GetPhyAddr();
+        __local_mem__ float* cnt = (__local_mem__ float*)cntLocal.GetPhyAddr();
         uint32_t offset = w * channels;
-        AscendC::Add(sumLocal[offset], sumLocal[offset], inputLocal, channels);
-        AscendC::Adds(cntLocal[offset], cntLocal[offset], 1.0f, channels);
-
+        __VEC_SCOPE__
+        {
+            AscendC::MicroAPI::RegTensor<float> inputReg;
+            AscendC::MicroAPI::RegTensor<float> sumReg;
+            AscendC::MicroAPI::RegTensor<float> cntReg;
+            AscendC::MicroAPI::MaskReg pMask;
+            uint32_t sreg0 = static_cast<uint32_t>(channels);
+            for (uint16_t i = 0; i < loopTimes; ++i) {
+                pMask = AscendC::MicroAPI::UpdateMask<float>(sreg0);
+                AscendC::MicroAPI::DataCopy(inputReg, (__local_mem__ float*)input + i * VL_FP32);
+                AscendC::MicroAPI::DataCopy(sumReg, (__local_mem__ float*)sum + offset + i * VL_FP32);
+                AscendC::MicroAPI::DataCopy(cntReg, (__local_mem__ float*)cnt + offset + i * VL_FP32);
+                AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
+                    sumReg, sumReg, inputReg, pMask);
+                AscendC::MicroAPI::Adds<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
+                    cntReg, cntReg, 1.0f, pMask);
+                AscendC::MicroAPI::DataCopy((__local_mem__ float*)sum + i * VL_FP32, sumReg, pMask);
+                AscendC::MicroAPI::DataCopy((__local_mem__ float*)cnt + i * VL_FP32, cntReg, pMask);
+            }
+        }
         inQueueX.FreeTensor(inputLocal);
     }
 
@@ -190,8 +210,27 @@ private:
         AscendC::LocalTensor<float> sumLocal = sumBuf.Get<float>();
         AscendC::LocalTensor<float> cntLocal = cntBuf.Get<float>();
         AscendC::LocalTensor<float> outputLocal = outQueue.AllocTensor<float>();
-
-        AscendC::Div(outputLocal, sumLocal, cntLocal, windowsPerLoad * channels);
+        __local_mem__ float* output = (__local_mem__ float*)outputLocal.GetPhyAddr();
+        __local_mem__ float* sum = (__local_mem__ float*)sumLocal.GetPhyAddr();
+        __local_mem__ float* cnt = (__local_mem__ float*)cntLocal.GetPhyAddr();
+        uint16_t loopTimes = (windowsPerLoad * channels + VL_FP32 - 1) / VL_FP32;
+        __VEC_SCOPE__
+        {
+            AscendC::MicroAPI::RegTensor<float> outputReg;
+            AscendC::MicroAPI::RegTensor<float> sumReg;
+            AscendC::MicroAPI::RegTensor<float> cntReg;
+            AscendC::MicroAPI::MaskReg pMask;
+            uint32_t sreg0 = static_cast<uint32_t>(windowsPerLoad * channels);
+            for (uint16_t i = 0; i < loopTimes; ++i) {
+                pMask = AscendC::MicroAPI::UpdateMask<float>(sreg0);
+                AscendC::MicroAPI::DataCopy(outputReg, (__local_mem__ float*)output + i * VL_FP32);
+                AscendC::MicroAPI::DataCopy(sumReg, (__local_mem__ float*)sum + i * VL_FP32);
+                AscendC::MicroAPI::DataCopy(cntReg, (__local_mem__ float*)cnt + i * VL_FP32);
+                AscendC::MicroAPI::Div<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
+                    outputReg, sumReg, cntReg, pMask);
+                AscendC::MicroAPI::DataCopy((__local_mem__ float*)output + i * VL_FP32, outputReg, pMask);
+            }
+        }
 
         outQueue.EnQue(outputLocal);
     }
