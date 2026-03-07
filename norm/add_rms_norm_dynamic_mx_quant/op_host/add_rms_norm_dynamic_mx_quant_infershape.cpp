@@ -27,6 +27,7 @@ static constexpr int INPUT_GAMMA_IDX = 2;
 static constexpr int OUTPUT_Y_IDX = 0;
 static constexpr int OUTPUT_MXSCALE_IDX = 1;
 static constexpr int OUTPUT_X_IDX = 2;
+static constexpr int OUTPUT_RSTD_IDX = 3;
 static constexpr int ATTR_INDEX_OF_DST_TYPE = 1;
 static constexpr int64_t MX_BLOCK_SIZE = 32;
 
@@ -115,6 +116,21 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
         }
     }
 
+    // rstd shape (OPTIONAL): [batch_dims...] = x1 leading dims excluding last gammaDimNum dims
+    gert::Shape* rstdShape = context->GetOutputShape(OUTPUT_RSTD_IDX);
+    if (rstdShape != nullptr) {
+        size_t gammaDimNum = gammaShape->GetDimNum();
+        size_t rstdDimNum = (x1DimNum > gammaDimNum) ? (x1DimNum - gammaDimNum) : 1;
+        rstdShape->SetDimNum(rstdDimNum);
+        if (x1DimNum > gammaDimNum) {
+            for (size_t i = 0; i < rstdDimNum; i++) {
+                rstdShape->SetDim(i, x1Shape->GetDim(i));
+            }
+        } else {
+            rstdShape->SetDim(0, 1);
+        }
+    }
+
     OP_LOGD(context, "End to do InferShape4AddRmsNormDynamicMxQuant");
     return GRAPH_SUCCESS;
 }
@@ -141,6 +157,7 @@ static graphStatus InferDataType4AddRmsNormDynamicMxQuant(gert::InferDataTypeCon
     context->SetOutputDataType(OUTPUT_Y_IDX, yDtype);
     context->SetOutputDataType(OUTPUT_MXSCALE_IDX, ge::DT_FLOAT8_E8M0);
     context->SetOutputDataType(OUTPUT_X_IDX, context->GetInputDataType(INPUT_X1_IDX));
+    context->SetOutputDataType(OUTPUT_RSTD_IDX, ge::DT_FLOAT);
 
     OP_LOGD(context, "End to do InferDataType4AddRmsNormDynamicMxQuant");
     return GRAPH_SUCCESS;

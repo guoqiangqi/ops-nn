@@ -46,6 +46,7 @@ TILING_DATA_FIELD_DEF(int64_t, quantAlg);         // scale algorithm (0=floor-lo
 TILING_DATA_FIELD_DEF(uint64_t, isFp4);           // 1 if dst_type is FP4 (E2M1/E1M2), 0 otherwise
 TILING_DATA_FIELD_DEF(int64_t, roundMode);         // 0=rint, 1=floor, 2=round
 TILING_DATA_FIELD_DEF(uint64_t, hasBeta);          // 1 if optional beta input present, 0 otherwise
+TILING_DATA_FIELD_DEF(uint64_t, hasRstd);          // 1 if optional rstd output present, 0 otherwise
 END_TILING_DATA_DEF;
 
 // Recompute TilingData: hidden_size exceeds UB, split along column
@@ -71,6 +72,7 @@ TILING_DATA_FIELD_DEF(int64_t, quantAlg);         // scale algorithm
 TILING_DATA_FIELD_DEF(uint64_t, isFp4);           // 1 if dst_type is FP4, 0 otherwise
 TILING_DATA_FIELD_DEF(int64_t, roundMode);         // 0=rint, 1=floor, 2=round
 TILING_DATA_FIELD_DEF(uint64_t, hasBeta);          // 1 if optional beta input present, 0 otherwise
+TILING_DATA_FIELD_DEF(uint64_t, hasRstd);          // 1 if optional rstd output present, 0 otherwise
 END_TILING_DATA_DEF;
 
 // Base TilingData: used only for base REGISTER_TILING_DATA_CLASS lookup (must be unique name)
@@ -98,6 +100,7 @@ TILING_DATA_FIELD_DEF(int64_t, quantAlg);
 TILING_DATA_FIELD_DEF(uint64_t, isFp4);
 TILING_DATA_FIELD_DEF(int64_t, roundMode);
 TILING_DATA_FIELD_DEF(uint64_t, hasBeta);
+TILING_DATA_FIELD_DEF(uint64_t, hasRstd);
 END_TILING_DATA_DEF;
 
 // ===================== TilingKey constants =====================
@@ -149,6 +152,7 @@ constexpr uint64_t BETA_INDEX = 3;
 constexpr uint64_t Y_INDEX = 0;
 constexpr uint64_t MXSCALE_INDEX = 1;
 constexpr uint64_t X_INDEX = 2;
+constexpr uint64_t RSTD_INDEX = 3;
 constexpr uint64_t EPS_ATTR_INDEX = 0;
 constexpr uint64_t DST_TYPE_ATTR_INDEX = 1;
 constexpr uint64_t QUANT_ALG_ATTR_INDEX = 2;
