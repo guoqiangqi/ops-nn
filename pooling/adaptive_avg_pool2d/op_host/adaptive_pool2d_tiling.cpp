@@ -25,11 +25,11 @@ static ge::graphStatus Tiling4AdaptiveAvgPool2d(gert::TilingContext* context)
 
 static ge::graphStatus TilingPrepare4AdaptiveAvgPool2d(gert::TilingParseContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Enter TilingPrepare4MaxPool3DGradWithArgmax.");
+    OP_LOGD(context->GetNodeName(), "Enter TilingPrepare4AdaptiveAvgPool2d.");
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(context, "platformInfoPtr is null"), return ge::GRAPH_FAILED);
 
-    auto compileInfoPtr = context->GetCompiledInfo<Tiling4MaxPool3DGradWithArgmaxCompileInfo>();
+    auto compileInfoPtr = context->GetCompiledInfo<AdaptiveAvgPool2dCompileInfo>();
     OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context, "compileInfoPtr is null"), return ge::GRAPH_FAILED);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
