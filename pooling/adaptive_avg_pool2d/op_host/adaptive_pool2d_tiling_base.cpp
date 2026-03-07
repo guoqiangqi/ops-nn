@@ -25,10 +25,10 @@ namespace optiling {
 //     return ge::GRAPH_SUCCESS;
 // }
 
-// ge::graphStatus AdaptivePool2dBaseTiling::GetAndCheckDataFormat()
-// {
-//     return ge::GRAPH_SUCCESS;
-// }
+ge::graphStatus AdaptivePool2dBaseTiling::GetAndCheckDataFormat()
+{
+    return ge::GRAPH_SUCCESS;
+}
 
 // uint64_t AdaptivePool2dBaseTiling::CalKernelSizeOneDimMax(uint64_t inSize, uint64_t outSize)
 // {

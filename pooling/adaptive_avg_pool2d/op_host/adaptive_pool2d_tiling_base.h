@@ -91,7 +91,7 @@ protected:
     uint64_t GetTilingKey() const override;
     void DumpTilingInfo() override;
     // ge::graphStatus GetAndCheckIndicesDtype();
-    // ge::graphStatus GetAndCheckDataFormat();
+    ge::graphStatus GetAndCheckDataFormat();
     // uint64_t CalKernelSizeOneDimMax(uint64_t inSize, uint64_t outSize);
 };
 
