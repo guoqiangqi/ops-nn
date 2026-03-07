@@ -58,6 +58,9 @@ static const std::initializer_list<op::DataType> Y_SUPPORT_LIST = {op::DataType:
 static const std::initializer_list<op::DataType> Y_SCALE_SUPPORT_LIST = {op::DataType::DT_UINT64};
 static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST = {op::DataType::DT_UINT64};
+static const std::initializer_list<op::DataType> A4W4_X2_SCALE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
+                                                                               op::DataType::DT_BF16,
+                                                                               op::DataType::DT_UINT64};
 static const std::initializer_list<op::DataType> Y_OFFSET_SUPPORT_LIST = {op::DataType::DT_FLOAT};
 
 static inline bool isA8W4Float(const aclTensor *x1, const aclTensor *x2) {
@@ -454,6 +457,7 @@ static bool CheckDtypeA8W4Int(const TupleInput &inputTensors, const TupleQuant &
 
     return true;
 }
+
 static bool CheckDtypeA4W4(const TupleInput &inputTensors, const TupleQuant &quantTensors, const aclTensor *out) {
     auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
     auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
@@ -463,10 +467,6 @@ static bool CheckDtypeA4W4(const TupleInput &inputTensors, const TupleQuant &qua
     auto yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto yOffset = std::get<INDEX_Y_OFFSET_IN_QUANT_TUPLE>(quantTensors);
 
-    if (x1Scale != nullptr || !x1Scale->IsEmpty()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In A4W4 mode, x1Scale only support empty tensor or nullptr.");
-        return false;
-    }
     if (x2Scale == nullptr || x2Scale->IsEmpty()) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2Scale does not support empty tensor or nullptr.");
         return false;
@@ -475,9 +475,12 @@ static bool CheckDtypeA4W4(const TupleInput &inputTensors, const TupleQuant &qua
         (void)const_cast<aclTensor *>(x2Scale)->SetDataType(op::DataType::DT_UINT64);
     }
 
-    OP_CHECK_DTYPE_NOT_SUPPORT(x1, EIGHT_BIT_INT_INPUT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(x1, FOUR_BIT_INT_INPUT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x2, FOUR_BIT_INT_INPUT_LIST, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, X2_SCALE_SUPPORT_LIST, return false);
+    if (x1Scale != nullptr) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(x1Scale, X1_SCALE_SUPPORT_LIST, return false);
+    }
+    OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, A4W4_X2_SCALE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(out, Y_SUPPORT_LIST, return false);
 
     return true;
