@@ -24,12 +24,4 @@
 #define FORCE_INLINE inline __attribute__((always_inline))
 #endif
 
-namespace PpMatMulNS {
-struct MatCoord {
-    uint64_t m{0};
-    uint64_t k{0};
-    uint64_t n{0};
-};
-} // namespace PpMatMulNS
-
 #endif // INCLUDE_KERNEL_UTILS_COMMON_H
