@@ -352,28 +352,31 @@ static inline bool CheckDimRangeA4W4(TupleInput& inputTensors, TupleQuant& quant
 
     if (x1->GetViewShape().GetDimNum() > MAX_X1_DIM || x1->GetViewShape().GetDimNum() < MAX_SCALE_DIM) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of x1 should be 2~3. Actual x1 dimension: %zu.", x1->GetViewShape().GetDimNum());
-        return false;                       
+        return false;
     }
     if (x2->GetViewShape().GetDimNum() != MAX_SCALE_DIM) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of x2 should be 2. Actual x2 dimension: %zu.", x2->GetViewShape().GetDimNum());
-        return false;                
+        return false;
     }
     if (bias != nullptr && bias->GetViewShape().GetDimNum() > MAX_X1_DIM) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of bias should be 1~3. Actual bias dimension: %zu.", bias->GetViewShape().GetDimNum());
-        return false;                        
+        return false;
     }
-    if (x2Scale->GetViewShape().GetDimNum() != MAX_SCALE_DIM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of x2Scale should be 2. Actual x2Scale dimension: %zu.", x2Scale->GetViewShape().GetDimNum());
-        return false;                    
+    if (x1Scale != nullptr && x1Scale->GetViewShape().GetDimNum() != MIN_SCALE_DIM) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of x1Scale should be 1. Actual x1Scale dimension: %zu.", x1Scale->GetViewShape().GetDimNum());
+        return false;
+    }
+    if (x2Scale != nullptr && x2Scale->GetViewShape().GetDimNum() != MIN_SCALE_DIM) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of x2Scale should be 1. Actual x2Scale dimension: %zu.", x2Scale->GetViewShape().GetDimNum());
+        return false;
     }
     if (out->GetViewShape().GetDimNum() != MAX_SCALE_DIM) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of y should be 2. Actual y dimension: %zu.", out->GetViewShape().GetDimNum());
-        return false;                       
+        return false;
     }
     OP_LOGD("QuantMatmul check dimension range success.");
     return true;
 }
-
 
 static bool CheckDtype(const TupleInput &inputTensors, const TupleQuant &quantTensors,
                        const aclTensor *out) {
@@ -754,7 +757,7 @@ static inline aclnnStatus CheckParamsA4W4(const TupleInput &inputTensors, const 
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus CheckParams(const QuantMatmulChecker& qmmV3Checker, bool isA8W4I, bool isA8W4F)
+static aclnnStatus CheckParams(const QuantMatmulChecker& qmmV3Checker, bool isA8W4I, bool isA8W4F, bool isA4W4)
 {
     if (isA8W4I) {
         return CheckParamsA8W4Int(
