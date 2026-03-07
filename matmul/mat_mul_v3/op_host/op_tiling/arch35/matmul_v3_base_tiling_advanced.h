@@ -438,7 +438,8 @@ protected:
         mnEqOneBasicTilingData.m = args_.mValue;
         mnEqOneBasicTilingData.n = args_.nValue;
         mnEqOneBasicTilingData.k = args_.kValue;
-        mnEqOneBasicTilingData.blockCount = runInfo_.oneInfo.blockCount;
+        mnEqOneBasicTilingData.baseK = runInfo_.oneInfo.baseK;
+        mnEqOneBasicTilingData.baseMN = runInfo_.oneInfo.baseMN;
         mnEqOneBasicTilingData.loopMN = runInfo_.oneInfo.loopMN;
         mnEqOneBasicTilingData.loopK = runInfo_.oneInfo.loopK;
         mnEqOneBasicTilingData.isATrans = args_.isATrans;
