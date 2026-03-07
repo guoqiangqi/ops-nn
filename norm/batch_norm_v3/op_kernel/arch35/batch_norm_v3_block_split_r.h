@@ -150,8 +150,13 @@ public:
             batchRstdQueue.EnQue(localVarTensor);
             localMeanTensor = batchMeanQueue.template DeQue<float>();
             localVarTensor = batchRstdQueue.template DeQue<float>();
-            DataCopy(meanWsp[aLoopOffset], localMeanTensor, currentAAlign);
-            DataCopy(varWsp[aLoopOffset], localVarTensor, currentAAlign);
+            DataCopyExtParams copyInParams;
+            copyInParams.blockCount = 1;
+            copyInParams.blockLen = currentAAlign;
+            copyInParams.srcStride = 0;
+            copyInParams.dstStride = 0;
+            DataCopyPad(meanWsp[aLoopOffset], localMeanTensor, copyInParams);
+            DataCopyPad(varWsp[aLoopOffset], localVarTensor, copyInParams);
             batchMeanQueue.FreeTensor(localMeanTensor);
             batchRstdQueue.FreeTensor(localVarTensor);
         }
