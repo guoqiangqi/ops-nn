@@ -42,52 +42,57 @@ const gert::Shape QuantBatchMatmulV4PergroupTiling::GetOptionShape(const size_t 
 
 ge::graphStatus QuantBatchMatmulV4PergroupTiling::CalcDequantTiling(uint32_t baseM, uint32_t baseN, uint32_t groupSizeK)
 {
-    // 非对称版本
+    // 非对称版本 UB tiling 计算
     // X1Scale * X2Scale @ (X1@X2 - X1@X2Offset)
-    // X1Scale BaseM / 2 -> load
-    // X2Scale BaseN -> load
-    // X2Offset BaseN -> load
-    // ub中累加 BaseM * BaseN
-    // 计算X1[baseM, groupsizeK] @ X2Offset[baseN]
-    // X1@int4 ubCalcM * 256 -> load
-    // X1@fp32 ubCalcM * 256
-    // rowsum(X1@fp32) ubCalcM *1
-    // bcast rowsum ubCalcM * 256
-    // mul X2Offset ubCalcM * 256
-    // load X1@X2 ubCalcM * 256
-    // cast X1@X2 ubCalcM * 256
-    // (X1@X2 - X1@X2Offset) : ubCalcM * 256
+    //
+    // kernel UB 布局（参见 quant_batch_matmul_v4_pergroup.h InitLocalBuffers）：
+    //   dequantAccu [AivM, ubCalcN] float32   常驻 (K方向累加)
+    //   dequantOut  [AivM, ubCalcN] yType      与dequantAccu复用
+    //   X1Scale     [AivM]          float32    常驻
+    //   X1BrcbScale [AivM, 8]       float32    常驻
+    //   mmOut       [ubCalcM, ubCalcN] int32   随 ubCalcM 分配
+    //   mmOutFp32   [ubCalcM, ubCalcN] float32 随 ubCalcM 分配
+    //   X2Scale     [ubCalcN]       float32    常驻N
+    //   bias        [ubCalcN]       float32    常驻N
+    //   X2Offset    [ubCalcN]       float32    常驻N
+    //   X2OffsetFP16[ubCalcN]       half       常驻N (0.5*ubCalcN float32)
+    //   X1RowSum    [AivM]          float32    随 ubCalcM (对齐后按常驻计)
+    //   X1BCast     [ubCalcM, ubCalcN] float32 随 ubCalcM 分配
+    //   X1BCastMulX2Offset [ubCalcM, ubCalcN] float32 随 ubCalcM 分配
+    //
+    //   X1Fp32/X1INT8/X1INT4 共用同一块内存 [ubCalcM, groupSizeK] float32
+    //   X1Half                             [ubCalcM, groupSizeK/2] float32空间
+    //
+    // groupSizeK 在 int4/int8 场景均为 256（element count 不变）
+    // numGroupSizeK 始终为 1.5: X1Fp32(1.0*K float32) + X1Half(0.5*K float32)
 
     uint64_t ubSize = aicoreParams_.ubSize;
-    // 常驻L1
     uint64_t elesize = ubSize / sizeof(float);
     uint64_t AivM = ops::CeilDiv(baseM, 2U);
-    // K方向累加结果常驻L1
-    elesize -= (AivM) * baseN;
-    // X1 scale [AivM] brcb [AivM, 8]
     uint64_t align8 = 8UL;
+
+    // 常驻项：K方向累加结果 dequantAccu [AivM, baseN]
+    elesize -= AivM * baseN;
+    // X1 scale [AivM] 及 brcb [AivM, 8]
     elesize -= ops::CeilAlign(AivM, align8);
     elesize -= ops::CeilAlign(AivM, align8) * align8;
 
-    // 非对齐前处理方案 A@X2offset 常驻L1
     // N 方向不切
     uint32_t ubCalcN = baseN;
-    // bias baseN X2 Scale baseN X2 offset FP32 baseN X2 offset BF16 BASEN
-    float_t numUbCalcN = 3.5;
+    // 常驻N项: X2Scale(1) + bias(1) + X2Offset fp32(1) + X2OffsetFP16(0.5) = 3.5 * ubCalcN
+    float_t numUbCalcN = 3.5F;
     elesize -= static_cast<uint64_t>(numUbCalcN * ubCalcN);
+    // X1RowSum [AivM]（对齐，按常驻计入）
     elesize -= ops::CeilAlign(AivM, align8);
-    // MulX2Scale ubCalcM*baseN mmout ubCalcM*baseN CastFP32 ubCalcM*baseN
-    // X1 @ INT4 X1 @ FP32 ubCalcM * groupsizeK
-    // X1 @ Half ubCalcM * groupsizeK // 2
-    // rowsum ubCalcM
-    // bcast ubCalcM * baseN
-    // Mul ubCalcM * baseN
-    // 2MN + MK + M + 2MN = ubres
-    float_t numGroupSizeK = 1.5;
-    uint32_t ubCalcM = elesize / (4 * ubCalcN + numGroupSizeK * groupSizeK);
+
+    // 随 ubCalcM 分配的项（每个 ubCalcM 行）：
+    //   mmOut(1) + mmOutFp32(1) + X1BCast(1) + X1BCastMulX2Offset(1)  = 4 * ubCalcN float32/行
+    //   X1Fp32/X1INT8/X1INT4共用(1.0) + X1Half(0.5)                  = 1.5 * groupSizeK float32/行
+    constexpr float_t NUM_GROUP_SIZE_K = 1.5F;
+    uint32_t ubCalcM = elesize / (4U * ubCalcN + NUM_GROUP_SIZE_K * groupSizeK);
     tilingData_.params.ubCalcN = ubCalcN;
     tilingData_.params.ubCalcM = ubCalcM;
-    OP_LOGD(inputParams_.opName, "UbTiling ubCalcM: %u,  ubCalcM: %u", ubCalcM, ubCalcN);
+    OP_LOGD(inputParams_.opName, "UbTiling ubCalcM: %u, ubCalcN: %u, groupSizeK: %u", ubCalcM, ubCalcN, groupSizeK);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -97,30 +102,66 @@ ge::graphStatus QuantBatchMatmulV4PergroupTiling::DoOpTiling()
     InitCompileInfo();
     SetTransAttr(trans_);
     OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfoForTiling fail");
-    OP_LOGE_IF(!DoBasicTiling(), ge::GRAPH_FAILED, inputParams_.opName, "DoBasicTiling failed.");\
+
+    // 950PR (DAV_3510) cube 不支持 int4 矩阵乘，vec 侧先将 int4 cast 成 int8，再送 cube 计算。
+    // DoBasicTiling（CalcL0/CalcL1）及 DoL2CacheTiling 内部均通过
+    // GetSizeWithDataType / GetShapeWithDataType 感知元素物理大小，须以 int8（1B/elem）为准。
+    // 校验路径（AnalyzeDtype）保留原始 DT_INT4；此处临时覆盖仅作用于 tiling 计算期间。
+    auto* platformInfoPtr = context_->GetPlatformInfo();
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    bool is950pr = (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510);
+
+    auto savedADtype = inputParams_.aDtype;
+    auto savedBDtype = inputParams_.bDtype;
+    if (is950pr) {
+        inputParams_.aDtype = ge::DT_INT8;
+        inputParams_.bDtype = ge::DT_INT8;
+    }
+
+    OP_LOGE_IF(!DoBasicTiling(), ge::GRAPH_FAILED, inputParams_.opName, "DoBasicTiling failed.");
 
     constexpr uint32_t BASE_M = 128;
     constexpr uint32_t BASE_N = 256;
     constexpr uint32_t DEPTH_A1 = 8;
     constexpr uint32_t DEPTH_B1 = 8;
-    constexpr uint32_t STEP_KA = 4;
-    constexpr uint32_t STEP_KB = 4;
     constexpr uint32_t DB_L0C = 1;
     constexpr uint32_t DB_L0A = 2;
     constexpr uint32_t DB_L0B = 2;
 
     basicTiling_.baseM = BASE_M;
     basicTiling_.baseN = BASE_N;
-    basicTiling_.baseK = inputParams_.groupSizeK;
     basicTiling_.depthA1 = DEPTH_A1;
     basicTiling_.depthB1 = DEPTH_B1;
-    basicTiling_.stepKa = STEP_KA;
-    basicTiling_.stepKb = STEP_KB;
     basicTiling_.dbL0c = DB_L0C;
     tilingData_.matmulTiling.dbL0A = DB_L0A;
     tilingData_.matmulTiling.dbL0B = DB_L0B;
 
+    if (is950pr) {
+        // 950PR: int8 元素 1 字节，L1 = 2*(BASE_M + BASE_N)*groupSizeK*stepK <= l1Size
+        // groupSizeK / baseK / tilingData.params.groupSizeK 均保持 256 不变（element count 不变）。
+        // UB 侧：X1INT8 load 的 256B 在 X1Fp32 ubCalcM*256*4B 空间内完全容纳，CalcDequantTiling 参数不变。
+        uint32_t l1Size = aicoreParams_.l1Size;
+        uint32_t stepK = l1Size / (2U * (BASE_M + BASE_N) * inputParams_.groupSizeK);
+        stepK = std::max(1U, stepK);
+        basicTiling_.stepKa = stepK;
+        basicTiling_.stepKb = stepK;
+        OP_LOGD(inputParams_.opName, "950PR int8 tiling: groupSizeK=%u, stepK=%u, l1Size=%u",
+                inputParams_.groupSizeK, stepK, l1Size);
+    } else {
+        // A2/A3: int4 元素 0.5 字节，stepK=4 时 L1=192KB，A2 L1=1MB 完全满足
+        constexpr uint32_t STEP_KA = 4;
+        constexpr uint32_t STEP_KB = 4;
+        basicTiling_.stepKa = STEP_KA;
+        basicTiling_.stepKb = STEP_KB;
+    }
+
+    basicTiling_.baseK = inputParams_.groupSizeK;
+
     QuantBatchMatmulV3BasicTiling::DoL2CacheTiling();
+
+    // 恢复原始 dtype；CalcDequantTiling 等后续逻辑不感知物理元素大小，不受影响
+    inputParams_.aDtype = savedADtype;
+    inputParams_.bDtype = savedBDtype;
     if (basicTiling_.mTileCntl2 == 1UL && basicTiling_.nTileCntl2 == 1UL) {
         basicTiling_.mTileBlock = ops::CeilDiv(inputParams_.mSize, basicTiling_.baseM);
         basicTiling_.nTileBlock = ops::CeilDiv(inputParams_.nSize, basicTiling_.baseN);

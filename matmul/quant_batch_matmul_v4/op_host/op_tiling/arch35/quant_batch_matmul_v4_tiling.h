@@ -100,6 +100,7 @@ enum class QuantType : uint32_t {
     PER_GROUP = 3,
     MX = 4,
     PER_TILE = 5
+    INT4_ASYMMETRICAL = 6
 };
 
 enum class KernelTemplateType : uint32_t {
