@@ -51,6 +51,13 @@ static const std::vector<ge::DataType> mxscaleDataType = {
     ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0
 };
 
+// Output rstd dtype: always float32
+static const std::vector<ge::DataType> rstdDataType = {
+    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT
+};
+
 // Format: all ND
 static const std::vector<ge::Format> formatList = {
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
@@ -101,6 +108,11 @@ public:
             .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+        this->Output("rstd")
+            .ParamType(OPTIONAL)
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-6);
         this->Attr("dst_type").AttrType(OPTIONAL).Int(40);  // default: FP4_E2M1
@@ -145,6 +157,11 @@ public:
         config950.Output("x")
             .ParamType(REQUIRED)
             .DataType(xDataType)
+            .Format(formatList)
+            .UnknownShapeFormat(formatList);
+        config950.Output("rstd")
+            .ParamType(OPTIONAL)
+            .DataType(rstdDataType)
             .Format(formatList)
             .UnknownShapeFormat(formatList);
         config950.DynamicCompileStaticFlag(true)

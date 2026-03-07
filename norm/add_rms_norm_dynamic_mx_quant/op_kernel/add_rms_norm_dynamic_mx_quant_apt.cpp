@@ -32,7 +32,7 @@ using namespace AddRmsNormDynamicMxQuant;
 
 extern "C" __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta,
-    GM_ADDR y, GM_ADDR mxscale, GM_ADDR x,
+    GM_ADDR y, GM_ADDR mxscale, GM_ADDR x, GM_ADDR rstd,
     GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
@@ -48,37 +48,37 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(
         // Full-load + FP4_E2M1, quant_alg=0
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantFullLoadTilingData, tilingData, tiling);
         KernelFullLoad<DTYPE_X1, fp4x2_e2m1_t, false> op(&pipe);
-        op.Init(x1, x2, gamma, beta, y, mxscale, x, &tilingData);
+        op.Init(x1, x2, gamma, beta, y, mxscale, x, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(1001)) {
         // Full-load + FP4_E1M2, quant_alg=0
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantFullLoadTilingData, tilingData, tiling);
         KernelFullLoad<DTYPE_X1, fp4x2_e1m2_t, false> op(&pipe);
-        op.Init(x1, x2, gamma, beta, y, mxscale, x, &tilingData);
+        op.Init(x1, x2, gamma, beta, y, mxscale, x, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(1002)) {
         // Full-load + FP8_E4M3FN, quant_alg=0
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantFullLoadTilingData, tilingData, tiling);
         KernelFullLoad<DTYPE_X1, fp8_e4m3fn_t, false> op(&pipe);
-        op.Init(x1, x2, gamma, beta, y, mxscale, x, &tilingData);
+        op.Init(x1, x2, gamma, beta, y, mxscale, x, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(1003)) {
         // Full-load + FP8_E5M2, quant_alg=0
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantFullLoadTilingData, tilingData, tiling);
         KernelFullLoad<DTYPE_X1, fp8_e5m2_t, false> op(&pipe);
-        op.Init(x1, x2, gamma, beta, y, mxscale, x, &tilingData);
+        op.Init(x1, x2, gamma, beta, y, mxscale, x, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(1004)) {
         // Full-load + FP8_E4M3FN, quant_alg=1 (ceil exponent)
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantFullLoadTilingData, tilingData, tiling);
         KernelFullLoad<DTYPE_X1, fp8_e4m3fn_t, true> op(&pipe);
-        op.Init(x1, x2, gamma, beta, y, mxscale, x, &tilingData);
+        op.Init(x1, x2, gamma, beta, y, mxscale, x, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(1005)) {
         // Full-load + FP8_E5M2, quant_alg=1 (ceil exponent)
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantFullLoadTilingData, tilingData, tiling);
         KernelFullLoad<DTYPE_X1, fp8_e5m2_t, true> op(&pipe);
-        op.Init(x1, x2, gamma, beta, y, mxscale, x, &tilingData);
+        op.Init(x1, x2, gamma, beta, y, mxscale, x, rstd, &tilingData);
         op.Process();
     }
     // ===================== Recompute keys =====================
@@ -86,37 +86,37 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(
         // Recompute + FP4_E2M1, quant_alg=0
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantRecomputeTilingData, tilingData, tiling);
         KernelRecompute<DTYPE_X1, fp4x2_e2m1_t, false> op(&pipe);
-        op.Init(x1, x2, gamma, beta, y, mxscale, x, &tilingData);
+        op.Init(x1, x2, gamma, beta, y, mxscale, x, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(2001)) {
         // Recompute + FP4_E1M2, quant_alg=0
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantRecomputeTilingData, tilingData, tiling);
         KernelRecompute<DTYPE_X1, fp4x2_e1m2_t, false> op(&pipe);
-        op.Init(x1, x2, gamma, beta, y, mxscale, x, &tilingData);
+        op.Init(x1, x2, gamma, beta, y, mxscale, x, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(2002)) {
         // Recompute + FP8_E4M3FN, quant_alg=0
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantRecomputeTilingData, tilingData, tiling);
         KernelRecompute<DTYPE_X1, fp8_e4m3fn_t, false> op(&pipe);
-        op.Init(x1, x2, gamma, beta, y, mxscale, x, &tilingData);
+        op.Init(x1, x2, gamma, beta, y, mxscale, x, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(2003)) {
         // Recompute + FP8_E5M2, quant_alg=0
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantRecomputeTilingData, tilingData, tiling);
         KernelRecompute<DTYPE_X1, fp8_e5m2_t, false> op(&pipe);
-        op.Init(x1, x2, gamma, beta, y, mxscale, x, &tilingData);
+        op.Init(x1, x2, gamma, beta, y, mxscale, x, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(2004)) {
         // Recompute + FP8_E4M3FN, quant_alg=1 (ceil exponent)
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantRecomputeTilingData, tilingData, tiling);
         KernelRecompute<DTYPE_X1, fp8_e4m3fn_t, true> op(&pipe);
-        op.Init(x1, x2, gamma, beta, y, mxscale, x, &tilingData);
+        op.Init(x1, x2, gamma, beta, y, mxscale, x, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(2005)) {
         // Recompute + FP8_E5M2, quant_alg=1 (ceil exponent)
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantRecomputeTilingData, tilingData, tiling);
         KernelRecompute<DTYPE_X1, fp8_e5m2_t, true> op(&pipe);
-        op.Init(x1, x2, gamma, beta, y, mxscale, x, &tilingData);
+        op.Init(x1, x2, gamma, beta, y, mxscale, x, rstd, &tilingData);
         op.Process();
     }
 

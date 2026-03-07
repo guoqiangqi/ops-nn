@@ -328,6 +328,7 @@ int main()
         mxscaleShape = {numRows, scaleDim};
     }
     std::vector<int64_t> xOutShape   = {numRows, numCols};
+    std::vector<int64_t> rstdShape   = {numRows};
     std::vector<int64_t> betaShape   = {numCols};
 
     int64_t xShapeSize     = GetShapeSize(xShape);
@@ -599,6 +600,14 @@ int main()
                                 static_cast<size_t>(numRows * numColAlign_host * xOutElemBytes));
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
+    // rstd: float32, one value per row, aligned to 32 bytes
+    void* rstdDeviceAddr = nullptr;
+    aclTensor* rstdTensor = nullptr;
+    size_t rstdAllocBytes = ((static_cast<size_t>(numRows) * sizeof(float) + 31) / 32) * 32;
+    ret = CreateOutputAclTensor(rstdShape, sizeof(float), &rstdDeviceAddr,
+                                aclDataType::ACL_FLOAT, &rstdTensor, rstdAllocBytes);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
     // -----------------------------------------------------------------------
     // 6. Call aclnn API (two-stage: GetWorkspaceSize + Execute)
     // -----------------------------------------------------------------------
@@ -609,6 +618,7 @@ int main()
         x1Tensor, x2Tensor, gammaTensor, betaTensor,
         epsilon, dstType, quantAlg, roundMode,
         yTensor, mxscaleTensor, xOutTensor,
+        rstdTensor,
         &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
         LOG_PRINT("aclnnAddRmsNormDynamicMxQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
@@ -668,6 +678,22 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS,
         LOG_PRINT("copy x_out from device to host failed. ERROR: %d\n", ret); return ret);
     SaveBinaryFile("output_x.bin", xOutHostData.data(), static_cast<size_t>(xOutBytesAligned));
+
+    // rstd: copy back float32 values
+    std::vector<uint8_t> rstdHostData(rstdAllocBytes);
+    ret = aclrtMemcpy(rstdHostData.data(), rstdAllocBytes,
+                      rstdDeviceAddr, rstdAllocBytes,
+                      ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS,
+        LOG_PRINT("copy rstd from device to host failed. ERROR: %d\n", ret); return ret);
+    SaveBinaryFile("output_rstd.bin", rstdHostData.data(), static_cast<size_t>(numRows * sizeof(float)));
+
+    // Print rstd values
+    LOG_PRINT("\n--- rstd (float32) ---\n");
+    const float* rstdFloats = reinterpret_cast<const float*>(rstdHostData.data());
+    for (int64_t i = 0; i < numRows; i++) {
+        LOG_PRINT("  rstd[%ld] = %.8f\n", i, rstdFloats[i]);
+    }
 
     // Print a few output values for quick inspection
     const char* yTypeStr = isFp4 ? (dstType == 40 ? "fp4_e2m1" : "fp4_e1m2") :

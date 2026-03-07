@@ -38,7 +38,7 @@ public:
 
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta,
-        GM_ADDR y, GM_ADDR mxscale, GM_ADDR xOut,
+        GM_ADDR y, GM_ADDR mxscale, GM_ADDR xOut, GM_ADDR rstdOut,
         const AddRmsNormDynamicMxQuantRecomputeTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
@@ -60,6 +60,7 @@ public:
         isFp4 = tiling->isFp4;
         roundMode = tiling->roundMode;
         hasBeta = tiling->hasBeta;
+        hasRstd = tiling->hasRstd;
 
         uint64_t coreRows = (GetBlockIdx() < GetBlockNum() - 1) ? mPerCore : mLastCore;
         coreRowCount = coreRows;
@@ -92,6 +93,9 @@ public:
         mxscaleGm.SetGlobalBuffer((__gm__ uint8_t*)mxscale + GetBlockIdx() * mPerCore * scaleNumAlign,
             coreRows * scaleNumAlign);
         xOutGm.SetGlobalBuffer((__gm__ T*)xOut + GetBlockIdx() * mPerCore * numN, coreRows * numN);
+        if (hasRstd) {
+            rstdGm.SetGlobalBuffer((__gm__ float*)rstdOut + GetBlockIdx() * mPerCore, coreRows);
+        }
 
         // Init buffers for tile processing.
         // For FP4: vfComputeDataFP4 writes dataLoopNum*2*OUT_ELE_NUM_ONE_BLK bytes per call via DIST_PACK4_B32
@@ -169,6 +173,12 @@ public:
             // CalculateRstd: Convert sum_sq to rstd for all rows in this batch
             CalculateRstd(rstdLocal, curM);
 
+            // CopyOut rstd (optional)
+            if (hasRstd) {
+                uint64_t rstdGmOffset = static_cast<uint64_t>(batch) * baseM;
+                CopyOutRstd(rstdLocal, rstdGmOffset, curM);
+            }
+
             // Pass 2: Recompute add, apply RmsNorm + MX quant, copy out
             for (uint32_t row = 0; row < curM; row++) {
                 uint64_t gmRowOffset = (batch * baseM + row) * numN;
@@ -179,6 +189,14 @@ public:
     }
 
 private:
+    __aicore__ inline void CopyOutRstd(LocalTensor<float>& rstdLocal, uint64_t gmOffset, uint32_t curRows)
+    {
+        uint32_t rstdBytes = curRows * sizeof(float);
+        uint32_t rstdBytesAlign = CeilDiv(rstdBytes, static_cast<uint32_t>(BLOCK_SIZE)) * BLOCK_SIZE;
+        DataCopyExtParams copyParams{1, rstdBytesAlign, 0, 0, 0};
+        DataCopyPad(rstdGm[gmOffset], rstdLocal, copyParams);
+    }
+
     // ===================== Pass 1: Square-sum accumulation =====================
 
     __aicore__ inline void ComputeOneLineSquareSum(
@@ -823,6 +841,7 @@ private:
     GlobalTensor<uint8_t> yGm;
     GlobalTensor<uint8_t> mxscaleGm;
     GlobalTensor<T> xOutGm;
+    GlobalTensor<float> rstdGm;
 
     uint64_t numM;
     uint64_t numN;
@@ -847,6 +866,7 @@ private:
     uint64_t isFp4;
     int64_t roundMode;
     uint64_t hasBeta;
+    uint64_t hasRstd;
 };
 
 } // namespace AddRmsNormDynamicMxQuant

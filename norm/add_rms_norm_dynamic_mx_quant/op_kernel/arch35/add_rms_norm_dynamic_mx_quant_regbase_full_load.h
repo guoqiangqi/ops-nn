@@ -30,7 +30,7 @@ public:
 
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta,
-        GM_ADDR y, GM_ADDR mxscale, GM_ADDR xOut,
+        GM_ADDR y, GM_ADDR mxscale, GM_ADDR xOut, GM_ADDR rstdOut,
         const AddRmsNormDynamicMxQuantFullLoadTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
@@ -47,6 +47,7 @@ public:
         isFp4 = tiling->isFp4;
         roundMode = tiling->roundMode;
         hasBeta = tiling->hasBeta;
+        hasRstd = tiling->hasRstd;
 
         rowWork = (GetBlockIdx() < GetBlockNum() - 1) ? blockFactor : numRow - (GetBlockNum() - 1) * blockFactor;
 
@@ -87,6 +88,9 @@ public:
             rowWork * scaleUbStride);
         xOutGm.SetGlobalBuffer((__gm__ T*)xOut + GetBlockIdx() * blockFactor * numColAlign,
             rowWork * numColAlign);
+        if (hasRstd) {
+            rstdGm.SetGlobalBuffer((__gm__ float*)rstdOut + GetBlockIdx() * blockFactor, rowWork);
+        }
 
         uint64_t rstdUbSize = CeilDiv(rowFactor, static_cast<uint64_t>(VL_FP32)) * VL_FP32 * sizeof(float);
         uint16_t binAddQuotientLoop = (binAddQuotient + VL_FP32 - 1) / VL_FP32;
@@ -177,6 +181,11 @@ private:
 
         // Step 5: CalculateRstd
         CalculateRstd(rstdLocal, curRows);
+
+        // Step 5.5: CopyOut rstd (optional)
+        if (hasRstd) {
+            CopyOutRstd(rstdLocal, rowStart, curRows);
+        }
 
         // Step 6: RmsNorm -> normOut (NormT: half for fp16 input, bf16 otherwise)
         LocalTensor<NormT> normOutLocal = normOutBuf.Get<NormT>();
@@ -440,6 +449,15 @@ private:
         }
     }
 
+    __aicore__ inline void CopyOutRstd(LocalTensor<float>& rstdLocal, uint64_t rowStart, uint32_t curRows)
+    {
+        // rstd: one float per row, tightly packed. curRows * sizeof(float) bytes.
+        uint32_t rstdBytes = curRows * sizeof(float);
+        uint32_t rstdBytesAlign = CeilDiv(rstdBytes, static_cast<uint32_t>(BLOCK_SIZE)) * BLOCK_SIZE;
+        DataCopyExtParams copyParams{1, rstdBytesAlign, 0, 0, 0};
+        DataCopyPad(rstdGm[rowStart], rstdLocal, copyParams);
+    }
+
     __aicore__ inline void CopyOutXOut(uint64_t rowStart, uint32_t curRows)
     {
         LocalTensor<T> xOutLocal = outQueueXOut.DeQue<T>();
@@ -500,6 +518,7 @@ private:
     GlobalTensor<uint8_t> yGm;
     GlobalTensor<uint8_t> mxscaleGm;
     GlobalTensor<T> xOutGm;
+    GlobalTensor<float> rstdGm;
 
     uint64_t numRow;
     uint64_t numCol;
@@ -515,6 +534,7 @@ private:
     uint64_t isFp4;
     int64_t roundMode;
     uint64_t hasBeta;
+    uint64_t hasRstd;
     // yUbStride: actual UB/GM bytes per row for the y output buffer.
     // FP4: max(numColAlign/2, dataLoopNum*2*OUT_ELE_NUM_ONE_BLK) = fp4WriteStride (128B multiple)
     // FP8: dataLoopNum*4*OUT_ELE_NUM_ONE_BLK = fp8WriteStride (256B multiple, >= numColAlign)

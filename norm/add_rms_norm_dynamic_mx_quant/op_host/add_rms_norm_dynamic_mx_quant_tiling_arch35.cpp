@@ -87,6 +87,9 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
     // Detect optional beta input
     bool hasBeta = (context->GetInputShape(BETA_INDEX) != nullptr);
 
+    // Detect optional rstd output
+    bool hasRstd = (context->GetOutputShape(RSTD_INDEX) != nullptr);
+
     // Get attrs
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
@@ -226,6 +229,7 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
         tiling.set_isFp4(isFp4 ? 1 : 0);
         tiling.set_roundMode(roundMode);
         tiling.set_hasBeta(hasBeta ? 1 : 0);
+        tiling.set_hasRstd(hasRstd ? 1 : 0);
 
         uint32_t tilingKey = SelectTilingKey(dstType, quantAlg, true);
 
@@ -348,6 +352,7 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
         tiling.set_isFp4(isFp4 ? 1 : 0);
         tiling.set_roundMode(roundMode);
         tiling.set_hasBeta(hasBeta ? 1 : 0);
+        tiling.set_hasRstd(hasRstd ? 1 : 0);
 
         uint32_t tilingKey = SelectTilingKey(dstType, quantAlg, false);
 
