@@ -24,9 +24,11 @@
 
 using namespace AscendC;
 
-constexpr uint64_t ALIGN_SIZE = 128;
-constexpr uint64_t TILE_ELEMS = 16 * 1024u;
-constexpr uint32_t ELEM_ALIGN = 64u;
+namespace {
+constexpr uint64_t ALIGN_SIZE_128 = 128;
+constexpr uint64_t TILE_ELEMS_16K = 16 * 1024u;
+constexpr uint32_t ELEM_ALIGN_64 = 64u;
+}
 
 class QbmmInt4ToInt8Preprocess {
 public:
@@ -76,7 +78,7 @@ __aicore__ inline void QbmmInt4ToInt8Preprocess::Init(GM_ADDR x1In, GM_ADDR x2In
     uint64_t x2TotalElems = batchC * k * n;
 
     x1Out_ = workspace;
-    x2Out_ = workspace + DequantBmm::Align(x1TotalElems * sizeof(int8_t), ALIGN_SIZE);
+    x2Out_ = workspace + DequantBmm::Align(x1TotalElems * sizeof(int8_t), ALIGN_SIZE_128);
 
     // ---- core assignment by m:n ratio ----
     uint64_t totalCores = tilingData_->matmulTiling.usedCoreNum;
@@ -96,22 +98,22 @@ __aicore__ inline void QbmmInt4ToInt8Preprocess::Init(GM_ADDR x1In, GM_ADDR x2In
     uint64_t groupCores = isX1Core_ ? coresForX1   : coresForX2;
     uint64_t localId    = isX1Core_ ? coreIdx       : coreIdx - coresForX1;
 
-    uint64_t totalBlocks = DequantBmm::Align(totalElems, static_cast<uint64_t>(ELEM_ALIGN));
-    uint64_t numChunks = totalBlocks / ELEM_ALIGN;
+    uint64_t totalBlocks = DequantBmm::Align(totalElems, static_cast<uint64_t>(ELEM_ALIGN_64));
+    uint64_t numChunks = totalBlocks / ELEM_ALIGN_64;
     uint64_t baseChunks = numChunks / groupCores;
     uint64_t remainChunks = numChunks % groupCores;
 
     uint64_t chunkStart = localId * baseChunks + DequantBmm::Min(localId, remainChunks);
     uint64_t chunkEnd = chunkStart + baseChunks + (localId < remainChunks ? 1u : 0u);
 
-    uint64_t elemStart = chunkStart * ELEM_ALIGN;
-    uint64_t elemEnd   = chunkEnd * ELEM_ALIGN;
+    uint64_t elemStart = chunkStart * ELEM_ALIGN_64;
+    uint64_t elemEnd   = chunkEnd * ELEM_ALIGN_64;
 
     blockLength_ = elemEnd - elemStart;
 
-    uint64_t tileSize = DequantBmm::Min(blockLength_, TILE_ELEMS);
-    uint64_t alignUb = DequantBmm::Align(tileSize, static_cast<uint64_t>(ELEM_ALIGN));
-    ubLength_ = DequantBmm::Max(ELEM_ALIGN, static_cast<uint32_t>(alignUb));
+    uint64_t tileSize = DequantBmm::Min(blockLength_, TILE_ELEMS_16K);
+    uint64_t alignUb = DequantBmm::Align(tileSize, static_cast<uint64_t>(ELEM_ALIGN_64));
+    ubLength_ = DequantBmm::Max(ELEM_ALIGN_64, static_cast<uint32_t>(alignUb));
 
     // ---- bind global buffers to this core's slice ----
     if (isX1Core_) {
@@ -138,7 +140,7 @@ __aicore__ inline void QbmmInt4ToInt8Preprocess::Process()
         uint64_t remaining  = blockLength_ - ubLength_ * i;
         uint32_t currentNum = DequantBmm::Min(static_cast<uint32_t>(remaining), ubLength_);
 
-        currentNum = DequantBmm::FloorAlign(currentNum, ELEM_ALIGN);
+        currentNum = DequantBmm::FloorAlign(currentNum, ELEM_ALIGN_64);
         if (currentNum == 0) break;
 
         CopyIn(i, currentNum);
