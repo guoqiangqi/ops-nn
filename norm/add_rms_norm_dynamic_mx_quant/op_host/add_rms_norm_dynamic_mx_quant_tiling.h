@@ -66,6 +66,8 @@ enum class MxRoundMode : int64_t {
     CEIL = 2,
     TRUNC = 3,
     RINT = 4,
+    HYBRID = 5,
+    UNDEFINED = -1,
 };
 
 // Tiling class using TilingBaseClass pattern
@@ -141,7 +143,7 @@ private:
     float epsilon_{1e-6};
     float avgFactor_{0.0};
     int64_t roundMode_{4};        // default: RINT
-    int64_t dstType_{36};         // default: FP8_E4M3FN
+    int64_t dstType_{40};         // default: FP4_E2M1
     int64_t scaleAlg_{0};         // default: standard MX
 
     // MX Quant derived params

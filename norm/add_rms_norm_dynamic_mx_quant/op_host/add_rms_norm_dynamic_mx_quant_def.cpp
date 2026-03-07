@@ -124,7 +124,7 @@ public:
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-6);
         this->Attr("scale_alg").AttrType(OPTIONAL).Int(0);     // default: standard MX
         this->Attr("round_mode").AttrType(OPTIONAL).String("rint");
-        this->Attr("dst_type").AttrType(OPTIONAL).Int(36);     // default: FP8_E4M3FN
+        this->Attr("dst_type").AttrType(OPTIONAL).Int(40);     // default: FP4_E2M1
 
         OpAICoreConfig config950;
         config950.DynamicCompileStaticFlag(true)

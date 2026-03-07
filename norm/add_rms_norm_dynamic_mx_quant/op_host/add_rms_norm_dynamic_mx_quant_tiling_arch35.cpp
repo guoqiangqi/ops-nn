@@ -71,14 +71,14 @@ const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP8_SET = {ge::DT_FLOAT8_E4M3FN, ge
 
 MxRoundMode AddRmsNormDynamicMxQuantTiling::ParseRoundMode(const std::string& roundMode)
 {
-    if (roundMode == "round") {
+    if (roundMode == "rint") {
+        return MxRoundMode::RINT;
+    } else if (roundMode == "round") {
         return MxRoundMode::ROUND;
     } else if (roundMode == "floor") {
         return MxRoundMode::FLOOR;
-    } else if (roundMode == "rint") {
-        return MxRoundMode::RINT;
     }
-    return MxRoundMode::RINT;
+    return MxRoundMode::UNDEFINED;
 }
 
 uint64_t AddRmsNormDynamicMxQuantTiling::GetYBufPerRow(uint64_t numCol, int64_t dstType)
@@ -255,21 +255,24 @@ bool AddRmsNormDynamicMxQuantTiling::CheckMxQuantParams()
 
     // 1. round_mode校验：必须为 rint/floor/round 之一
     const char* roundModeStr = attrs->GetAttrPointer<char>(ROUND_MODE_ATTR_INDEX);
-    if (roundModeStr != nullptr) {
-        std::string rmStr(roundModeStr);
-        MxRoundMode rm = ParseRoundMode(rmStr);
-        if (rm != MxRoundMode::RINT && rm != MxRoundMode::FLOOR && rm != MxRoundMode::ROUND) {
-            OP_LOGE(nodeName.c_str(),
-                    "Invalid round_mode: %s, round_mode should be one of {rint, floor, round}.", roundModeStr);
-            return false;
-        }
-        // FP8输出类型仅支持rint
-        if (Y_SUPPORT_DTYPE_FP8_SET.count(yDtype_) != 0 && rm != MxRoundMode::RINT) {
-            OP_LOGE(nodeName.c_str(),
-                    "When output y's data type is FLOAT8_E4M3FN/FLOAT8_E5M2, round_mode only supports rint.");
-            return false;
-        }
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context_, roundModeStr);
+    std::string rmStr(roundModeStr);
+    MxRoundMode rm = ParseRoundMode(rmStr);
+
+    OP_CHECK_IF(
+        (rm == MxRoundMode::UNDEFINED),
+        OP_LOGE(nodeName.c_str(),
+                "invalid round_mode:%s; round_mode should be one of {rint, floor, round}", roundModeStr),
+        return false);
+
+    // FP8输出类型仅支持rint
+    OP_CHECK_IF(
+        (Y_SUPPORT_DTYPE_FP8_SET.count(yDtype_) != 0 && rm != MxRoundMode::RINT),
+        OP_LOGE(nodeName.c_str(),
+                "When output y's data type is FLOAT8_E4M3FN/FLOAT8_E5M2, round_mode:[%s] only support rint, "
+                "please check.",
+                roundModeStr),
+        return false);
 
     // 2. dst_type校验：必须与y的dtype对应
     const int64_t* dstTypePtr = attrs->GetAttrPointer<int64_t>(DST_TYPE_ATTR_INDEX);
