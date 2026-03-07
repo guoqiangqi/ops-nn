@@ -145,6 +145,7 @@ MatmulBaseUnalignedNKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG
                    params_, rsvdCnt);
         SetFlag<HardEvent::V_MTE3>(static_cast<event_t>(pingPongId));
         WaitFlag<HardEvent::V_MTE3>(static_cast<event_t>(pingPongId));
+        PipeBarrier<PIPE_ALL>();
         DataCopy<C_T>(this->cGlobal_[this->block_.offset_.offsetC + dstOffset], ubTensor[ubOffset],
                       AlignUp(vecM * this->block_.matmulTilingData_->matmulTiling.N, c0Size_));
         SetFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(pingPongId));
