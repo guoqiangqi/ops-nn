@@ -31,13 +31,15 @@ bool MatMulV3MNEqOneTiling::IsCapable()
     if (args_.mValue != 1UL && args_.nValue != 1UL) {
         return false;
     }
-    // m >= 1024 || n >= 1024
-    if (args_.mValue < BASE_K && args_.nValue < BASE_K) {
+    if (args_.mValue == 1UL &&
+        (args_.nValue < BASIC_BLOCK_K_1024_BYTE || args_.nValue % BASIC_BLOCK_K_1024_BYTE != 0)) {
         return false;
     }
-    // limit of ub size
-    // uint64_t limitMN = compileInfo_.ubSize / args_.aDtypeSize / NUM_THREE;
-    if (args_.kValue % BASE_K != 0) {
+    if (args_.nValue == 1UL &&
+        (args_.mValue < BASIC_BLOCK_K_1024_BYTE || args_.mValue % BASIC_BLOCK_K_1024_BYTE != 0)) {
+        return false;
+    }
+    if (args_.kValue % BASE_K != 0 || args_.kValue < BASIC_BLOCK_K_1024_BYTE) {
         return false;
     }
     return true;
@@ -49,14 +51,15 @@ ge::graphStatus MatMulV3MNEqOneTiling::DoOpTiling()
     uint64_t n = args_.nValue;
     uint64_t k = args_.kValue;
     uint64_t useCoreNum = compileInfo_.aivNum;
-    // 仅考虑K循环 N分多核
-    uint64_t baseMN = n == 1 ? m / useCoreNum : n / useCoreNum;
-    uint64_t baseK = LIMIT_UB / baseMN;
-    // uint64_t loopMN = blockCount / BASE_MN;
-    uint64_t loopK = k / BASE_K;
+    uint64_t baseTmpMN = n == 1 ? m / useCoreNum : n / useCoreNum;
+    uint64_t baseMN = baseTmpMN > BASE_MN ? BASE_MN : baseTmpMN;
+    uint64_t baseTmpK = LIMIT_UB / baseMN;
+    uint64_t baseK = baseTmpK > BASE_K ? baseTmpK : BASE_K;
+    uint64_t loopMN = n == 1 ? m / baseMN : n / baseMN;
+    uint64_t loopK = k / baseK;
     runInfo_.oneInfo.baseMN = baseMN;
     runInfo_.oneInfo.baseK = baseK;
-    runInfo_.oneInfo.loopMN = 1;
+    runInfo_.oneInfo.loopMN = loopMN;
     runInfo_.oneInfo.loopK = loopK;
     runInfo_.usedCoreNum = useCoreNum;
     return ge::GRAPH_SUCCESS;
