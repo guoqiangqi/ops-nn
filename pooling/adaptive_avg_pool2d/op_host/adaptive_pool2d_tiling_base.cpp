@@ -13,7 +13,7 @@
  * \brief
  */
 
-#include "adaptive_pool2d_tiling.h"
+#include "adaptive_pool2d_tiling_base.h"
 
 using Ops::NN::Optiling::TilingRegistry;
 using namespace std;

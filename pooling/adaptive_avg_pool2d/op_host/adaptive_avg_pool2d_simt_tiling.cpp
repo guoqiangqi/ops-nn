@@ -20,7 +20,6 @@
 #include "error_util.h"
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_templates_registry.h"
-#include "op_host/adaptive_avg_pool2d_simt_tiling.h"
 #include "adaptive_avg_pool2d_simt_tiling.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "platform/platform_ascendc.h"
