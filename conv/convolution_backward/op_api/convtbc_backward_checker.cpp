@@ -187,11 +187,11 @@ aclnnStatus ConvTbcBackwardChecker::CheckTbcParams() {
           return ACLNN_ERR_PARAM_INVALID);
 
       OP_CHECK(
-          outputTensor_.gradBias->GetDataType() == inputTensor_.gradOutput->GetDataType(),
+          outputTensor_.gradBias->GetDataType() == inputTensor_.bias->GetDataType(),
           OP_LOGE(
               ACLNN_ERR_INNER_NULLPTR, "gradBias data type[%s] should be equal to gradOutput data type[%s]",
               op::ToString(outputTensor_.gradBias->GetDataType()).GetString(),
-              op::ToString(inputTensor_.gradOutput->GetDataType()).GetString()),
+              op::ToString(inputTensor_.bias->GetDataType()).GetString()),
           return ACLNN_ERR_PARAM_INVALID);
     }
     return ACLNN_SUCCESS;
