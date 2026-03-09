@@ -538,28 +538,30 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
                 SetFlag<HardEvent::MTE1_M>(eventFrag);
                 WaitFlag<HardEvent::MTE1_M>(eventFrag);
 
-                bool init_c = (tileIdx.k == 0 && fragIdx.k == 0);
+                bool initC = (tileIdx.k == 0 && fragIdx.k == 0);
                 uint8_t unitFlag = (fragIdx.k == (fragDim_.k - 1) && tileIdx.k == (tileDim_.k - 1)) ? UNIT_FLAG_MODE_3
                                                                                                     : UNIT_FLAG_MODE_2;
 
                 if (m_ != 1 && mTileActual == 1 && transA) {
-                    Mad(l0BaseC_,    // c
-                        l0BufA,      // a
-                        l0BufB,      // b
-                        CONST_16,    // mTileActual
-                        nTileActual, // nTileActual
-                        kFragActual, // kTileActual
-                        init_c,      // initC
-                        unitFlag);   // unitFlag
+                    AscendC::Mmad(l0BaseC_,                        // C
+                                  l0BufA,                          // A
+                                  l0BufB,                          // B
+                                  AscendC::MmadParams(CONST_16,    // m
+                                                      nTileActual, // n
+                                                      kFragActual, // k
+                                                      unitFlag,    // unitFlag
+                                                      false,       // cmatrixSource
+                                                      initC));    // cmatrixInitVal
                 } else {
-                    Mad(l0BaseC_,    // c
-                        l0BufA,      // a
-                        l0BufB,      // b
-                        mTileActual, // mTileActual
-                        nTileActual, // nTileActual
-                        kFragActual, // kTileActual
-                        init_c,      // initC
-                        unitFlag);   // unitFlag
+                    AscendC::Mmad(l0BaseC_,                        // C
+                                  l0BufA,                          // A
+                                  l0BufB,                          // B
+                                  AscendC::MmadParams(mTileActual, // m
+                                                      nTileActual, // n
+                                                      kFragActual, // k
+                                                      unitFlag,    // unitFlag
+                                                      false,       // cmatrixSource
+                                                      initC));     // cmatrixInitVal
                 }
 
                 PipeBarrier<PIPE_M>();
