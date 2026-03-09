@@ -81,8 +81,6 @@ ge::graphStatus MaxPoolGradTiling::PostTiling()
 void MaxPoolGradTiling::DumpTilingInfo()
 {
     std::string str;
-    str += " threadNums:" + std::to_string(tilingData_->threadNums);
-    str += " blockNums:" + std::to_string(tilingData_->blockNums);
     str += " nDim:" + std::to_string(tilingData_->nDim);
     str += " cDim:" + std::to_string(tilingData_->cDim);
     str += " hInDim:" + std::to_string(tilingData_->hInDim);
@@ -98,8 +96,6 @@ void MaxPoolGradTiling::DumpTilingInfo()
     str += " dilationH:" + std::to_string(tilingData_->dilationH);
     str += " dilationW:" + std::to_string(tilingData_->dilationW);
     str += " ceilMode:" + std::to_string(tilingData_->ceilMode);
-    str += " idxDtype:" + std::to_string(tilingData_->idxDtype);
-    str += " isChannelLast:" + std::to_string(tilingData_->isChannelLast);
     OP_LOGI(context_, "%s", str.c_str());
 }
 
