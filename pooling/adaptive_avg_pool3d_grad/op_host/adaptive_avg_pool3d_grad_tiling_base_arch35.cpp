@@ -146,14 +146,15 @@ void AdaptiveAvgPool3dGradTilingBaseV35::SetOtherInputParams()
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingBaseV35::GetShapeAttrsInfo()
 {
+    if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
+        // Skip the current template
+        return ge::GRAPH_PARAM_INVALID;
+    }
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto socVersion = ascendcPlatform.GetSocVersion();
-    if (socVersion != platform_ascendc::SocVersion::ASCEND950) {
-        // Skip the current template
-        return ge::GRAPH_PARAM_INVALID;
-    }
+
     OP_LOGD(context_->GetNodeName(), "Enter AdaptiveAvgPool3dGradTilingBaseV35 GetShapeAttrsInfo.");
     OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckInputDtype(), OP_LOGE(context_->GetNodeName(), "The input dtype is invalid."),
                 return ge::GRAPH_FAILED);
