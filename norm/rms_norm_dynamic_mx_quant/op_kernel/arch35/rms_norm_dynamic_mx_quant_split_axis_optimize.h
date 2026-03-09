@@ -23,9 +23,8 @@ namespace RmsNormDynamicMxQuantNs {
 
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
-using namespace optiling;
 
-constexpr uint32_t CeilDiv(uint32_t a, uint32_t b)
+constexpr uint64_t CeilDiv(uint64_t a, uint64_t b)
 {
     return (a + b - 1) / b;
 }
@@ -58,7 +57,7 @@ public:
         curM = (curBlockIdx < tiling->usedCoreNum - 1) ? mPerCore : mLastCore;
         mOffset = curBlockIdx * mPerCore;
 
-        numNAlign = CeilDiv(numN, V_LENGTH) * V_LENGTH;
+        numNAlign = CeilDiv(numN, VF_LEN_FP32) * VF_LEN_FP32;
 
         xGm.SetGlobalBuffer((__gm__ T_X*)x + mOffset * numN, curM * numN);
         gammaGm.SetGlobalBuffer((__gm__ T_GAMMA*)gamma, numN);
@@ -173,7 +172,7 @@ private:
             hasBeta ? (__local_mem__ T_GAMMA*)betaLocal.GetPhyAddr() + colOffset : nullptr;
         __local_mem__ float* xNormAddr = (__local_mem__ float*)xNormLocal.GetPhyAddr();
 
-        uint32_t loops = (curUbFactor + V_LENGTH - 1) / V_LENGTH;
+        uint32_t loops = (curUbFactor + VF_LEN_FP32 - 1) / VF_LEN_FP32;
 
         __VEC_SCOPE__
         {
@@ -188,21 +187,21 @@ private:
             for (uint16_t i = 0; i < loops; ++i) {
                 maskReg = UpdateMask<float>(sreg);
 
-                DataCopy<T_X, LoadDist::DIST_UNPACK_B16>(xReg, xAddr + i * V_LENGTH);
+                DataCopy<T_X, LoadDist::DIST_UNPACK_B16>(xReg, xAddr + i * VF_LEN_FP32);
                 Cast<float, T_X, CAST_B16_TO_B32>(xFp32Reg, xReg, maskReg);
 
                 Mul(xSqReg, xFp32Reg, xFp32Reg, maskReg);
 
-                for (uint32_t j = 0; j < V_LENGTH; ++j) {
-                    if (i * V_LENGTH + j < curUbFactor) {
-                        float sqVal = xNormLocal.GetValue(i * V_LENGTH + j);
-                        uint32_t blockIdx = (colOffset + i * V_LENGTH + j) / BLOCK_SIZE;
+                for (uint32_t j = 0; j < VF_LEN_FP32; ++j) {
+                    if (i * VF_LEN_FP32 + j < curUbFactor) {
+                        float sqVal = xNormLocal.GetValue(i * VF_LEN_FP32 + j);
+                        uint32_t blockIdx = (colOffset + i * VF_LEN_FP32 + j) / BLOCK_SIZE;
                         float prevSum = sumSqLocal.GetValue(blockIdx);
                         sumSqLocal.SetValue(blockIdx, prevSum + sqVal);
                     }
                 }
 
-                sreg = sreg > V_LENGTH ? sreg - V_LENGTH : 0;
+                sreg = sreg > VF_LEN_FP32 ? sreg - VF_LEN_FP32 : 0;
             }
         }
     }

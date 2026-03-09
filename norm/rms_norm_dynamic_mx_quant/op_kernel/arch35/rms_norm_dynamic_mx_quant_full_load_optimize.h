@@ -24,7 +24,6 @@ namespace RmsNormDynamicMxQuantNs {
 
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
-using namespace optiling;
 
 constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr uint32_t BLOCK_ALIGN = 32;
@@ -56,7 +55,7 @@ public:
         curM = (curBlockIdx < tiling->usedCoreNum - 1) ? mPerCore : mLastCore;
         mOffset = curBlockIdx * mPerCore;
 
-        numNAlign = (numN + V_LENGTH - 1) / V_LENGTH * V_LENGTH;
+        numNAlign = (numN + VF_LEN_FP32 - 1) / VF_LEN_FP32 * VF_LEN_FP32;
         numBlocks = (numN + BLOCK_SIZE - 1) / BLOCK_SIZE;
 
         xGm.SetGlobalBuffer((__gm__ T_X*)x + mOffset * numN, curM * numN);
@@ -167,7 +166,7 @@ private:
         __local_mem__ float* xNormAddr = (__local_mem__ float*)xNormLocal.GetPhyAddr();
         __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdLocal.GetPhyAddr();
 
-        uint32_t loops = (numN + V_LENGTH - 1) / V_LENGTH;
+        uint32_t loops = (numN + VF_LEN_FP32 - 1) / VF_LEN_FP32;
 
         __VEC_SCOPE__
         {
@@ -185,13 +184,13 @@ private:
             for (uint16_t i = 0; i < loops; ++i) {
                 maskReg = UpdateMask<float>(sreg);
 
-                DataCopy<T_X, LoadDist::DIST_UNPACK_B16>(xReg, xAddr + i * V_LENGTH);
+                DataCopy<T_X, LoadDist::DIST_UNPACK_B16>(xReg, xAddr + i * VF_LEN_FP32);
                 Cast<float, T_X, CAST_B16_TO_B32>(xFp32Reg, xReg, maskReg);
 
                 Mul(xSqReg, xFp32Reg, xFp32Reg, maskReg);
                 Add(sumSqReg, sumSqReg, xSqReg, maskReg);
 
-                sreg = sreg > V_LENGTH ? sreg - V_LENGTH : 0;
+                sreg = sreg > VF_LEN_FP32 ? sreg - VF_LEN_FP32 : 0;
             }
 
             ReduceSum(tmpReg, sumSqReg, allMask);
@@ -210,8 +209,8 @@ private:
             for (uint16_t i = 0; i < loops; ++i) {
                 maskReg = UpdateMask<float>(sreg);
 
-                DataCopy<T_X, LoadDist::DIST_UNPACK_B16>(xReg, xAddr + i * V_LENGTH);
-                DataCopy<T_GAMMA, LoadDist::DIST_UNPACK_B16>(gammaReg, gammaAddr + i * V_LENGTH);
+                DataCopy<T_X, LoadDist::DIST_UNPACK_B16>(xReg, xAddr + i * VF_LEN_FP32);
+                DataCopy<T_GAMMA, LoadDist::DIST_UNPACK_B16>(gammaReg, gammaAddr + i * VF_LEN_FP32);
                 Cast<float, T_X, CAST_B16_TO_B32>(xFp32Reg, xReg, maskReg);
                 Cast<float, T_GAMMA, CAST_B16_TO_B32>(gammaFp32Reg, gammaReg, maskReg);
 
@@ -219,14 +218,14 @@ private:
                 Mul(xNormReg, xNormReg, gammaFp32Reg, maskReg);
 
                 if (hasBeta) {
-                    DataCopy<T_GAMMA, LoadDist::DIST_UNPACK_B16>(betaReg, betaAddr + i * V_LENGTH);
+                    DataCopy<T_GAMMA, LoadDist::DIST_UNPACK_B16>(betaReg, betaAddr + i * VF_LEN_FP32);
                     Cast<float, T_GAMMA, CAST_B16_TO_B32>(betaFp32Reg, betaReg, maskReg);
                     Add(xNormReg, xNormReg, betaFp32Reg, maskReg);
                 }
 
-                DataCopy(xNormAddr + i * V_LENGTH, xNormReg, maskReg);
+                DataCopy(xNormAddr + i * VF_LEN_FP32, xNormReg, maskReg);
 
-                sreg = sreg > V_LENGTH ? sreg - V_LENGTH : 0;
+                sreg = sreg > VF_LEN_FP32 ? sreg - VF_LEN_FP32 : 0;
             }
         }
     }

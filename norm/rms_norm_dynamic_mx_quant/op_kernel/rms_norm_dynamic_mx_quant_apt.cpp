@@ -34,22 +34,22 @@ extern "C" __global__ __aicore__ void rms_norm_dynamic_mx_quant(
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 
     if (TILING_KEY_IS(TILING_KEY_FULL_LOAD_GENERAL)) {
-        GET_TILING_DATA(RmsNormDynamicMxQuantFullLoadGeneralTilingData, tilingData);
+        GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantFullLoadGeneralTilingData, tilingData, tiling);
         RmsNormDynamicMxQuantFullLoadGeneral<DTYPE_X, DTYPE_GAMMA> op;
         op.Init(x, gamma, beta, y, mxscale, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FULL_LOAD_OPTIMIZE)) {
-        GET_TILING_DATA(RmsNormDynamicMxQuantFullLoadOptimizeTilingData, tilingData);
+        GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantFullLoadOptimizeTilingData, tilingData, tiling);
         RmsNormDynamicMxQuantFullLoadOptimize<DTYPE_X, DTYPE_GAMMA> op;
         op.Init(x, gamma, beta, y, mxscale, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_SPLIT_AXIS_GENERAL)) {
-        GET_TILING_DATA(RmsNormDynamicMxQuantSplitAxisGeneralTilingData, tilingData);
+        GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantSplitAxisGeneralTilingData, tilingData, tiling);
         RmsNormDynamicMxQuantSplitAxisGeneral<DTYPE_X, DTYPE_GAMMA> op;
         op.Init(x, gamma, beta, y, mxscale, rstd, workspace, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_SPLIT_AXIS_OPTIMIZE)) {
-        GET_TILING_DATA(RmsNormDynamicMxQuantSplitAxisOptimizeTilingData, tilingData);
+        GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantSplitAxisOptimizeTilingData, tilingData, tiling);
         RmsNormDynamicMxQuantSplitAxisOptimize<DTYPE_X, DTYPE_GAMMA> op;
         op.Init(x, gamma, beta, y, mxscale, rstd, workspace, &tilingData);
         op.Process();
