@@ -29,9 +29,8 @@
 #include <iostream>
 
 using namespace ge;
-using namespace AdaptivePool2DTiling;
 namespace optiling{
-    
+using namespace AdaptiveAvgPool2dOp;
 bool AdaptiveAvgPool2DTilingSimt::IsCapable()
 {
     std::cout <<"wxw enter simt simt"<< std::endl;
@@ -40,11 +39,10 @@ bool AdaptiveAvgPool2DTilingSimt::IsCapable()
 
 void AdaptiveAvgPool2DTilingSimt::SetTilingData()
 {
-    
+    tilingData_->nDim = input_.nIn;
     tilingData_->cDim = input_.cIn;
     tilingData_->hInDim = input_.hIn;
     tilingData_->wInDim = input_.wIn;
-    tilingData_->nDim = input_.nIn;
     tilingData_->hOutDim = input_.hOut;
     tilingData_->wOutDim = input_.wOut;
 }
@@ -69,9 +67,9 @@ ge::graphStatus AdaptiveAvgPool2DTilingSimt::DoOpTiling()
 
 uint64_t AdaptiveAvgPool2DTilingSimt::GetTilingKey() const
 {
-    uint64_t formatMode = input_.dataFormat == ge::Format::FORMAT_NCHW ? TPL_DATA_FORMAT_MODE_0 : TPL_DATA_FORMAT_MODE_1;
-    uint64_t divMode = static_cast<uint64_t>(maxDivUseNum_) < MAX_INT32 ? TPL_INT32_UINT32 : TPL_INT64_UINT64;
-    return GET_TPL_TILING_KEY(TPL_MODE_2, divMode, TPL_MULTI_MODE_0, formatMode);
+    uint64_t divMode = static_cast<uint64_t>(maxDivUseNum_) < MAX_INT32 ? TPL_UINT32 : TPL_UINT64;
+    uint64_t is_simt = 1;
+    return GET_TPL_TILING_KEY(divMode, is_simt);
 }
 
 ge::graphStatus AdaptiveAvgPool2DTilingSimt::PostTiling()
