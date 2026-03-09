@@ -37,16 +37,23 @@ struct SwigluMxQuantCompileInfo {
 
 // TilingParam structure
 struct SwigluMxQuantTilingParam {
-    int64_t totalCoreNum{0};
     int64_t ubSize{0};
     uint32_t vfLen{0};
     uint32_t workspaceSize{0};
+    bool activateLeft{false};
     int64_t activateDim{-1};
+    int64_t swigluMode{0};
+    float clampLimit{7.0f};
+    float gluAlpha{1.702f};
+    float gluBias{1.0f};
     int64_t axis{-1};
-    int64_t roundMode{0};
-    int64_t dstType{0};
+    int64_t dstType{40};
+    int64_t roundMode{4};  // MODE_RINT
     int64_t blockSize{32};
     int64_t scaleAlg{0};
+    float maxDtypeValue{0.0f};
+    int64_t groupMode{0};
+    int64_t groupIndexType{0};  // 0=不存在, 1=int32, 2=int64
     int64_t inputDimX{0};
     int64_t inputDimY{0};
     int64_t outputDimX{0};
@@ -58,7 +65,7 @@ struct SwigluMxQuantTilingParam {
     int64_t ubTailPerRow{0};
     int64_t isFullLoad{0};
     int64_t usedCoreNum{0};
-    int64_t tilingKey{100};
+    int64_t tilingKey{1000};  // Updated base value to 1000
 
     // Inter-core split parameters
     int64_t frontCoreNum{0};
@@ -84,9 +91,9 @@ enum class RoundModeList {
 // Static helper function declarations
 static ge::graphStatus CheckDtype(const gert::TilingContext* context);
 static ge::graphStatus GetAttr(const gert::TilingContext* context, SwigluMxQuantTilingParam& tilingParam);
-static ge::graphStatus CheckShape(const gert::TilingContext* context, const SwigluMxQuantTilingParam& tilingParam);
+static ge::graphStatus CheckShape(const gert::TilingContext* context);
 static ge::graphStatus SetTilingParams(const gert::TilingContext* context, SwigluMxQuantTilingParam& tilingParam);
-static void SetTilingData(const gert::TilingContext* context, const SwigluMxQuantTilingParam& tilingParam,
+static void SetTilingData(const SwigluMxQuantTilingParam& tilingParam,
                    SwigluMxQuantTilingData& tilingData);
 static void SetTilingKey(SwigluMxQuantTilingParam& tilingParam);
 static void PrintTilingData(const gert::TilingContext* context, const SwigluMxQuantTilingData& tilingData);

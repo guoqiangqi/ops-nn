@@ -25,7 +25,7 @@ public:
         // 输入 x: FLOAT16, BFLOAT16
         // 输入 group: INT32, INT64（可选）
         // 输出 y: FP4_E2M1, FP4_E1M2, FP8_E4M3FN, FP8_E5M2
-        // 输出 scale: FLOAT8_E8M0
+        // 输出 mxscale: FLOAT8_E8M0
         // 所有输入输出支持 Format: ND
         //
         // 组合方式：
@@ -36,13 +36,13 @@ public:
         this->Input("x")
             .ParamType(REQUIRED)
             .DataType({
-                // x=FLOAT16, group=INT32, y的4种
+                // x=FLOAT16, group_index=INT32, y的4种
                 ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
-                // x=FLOAT16, group=INT64, y的4种
+                // x=FLOAT16, group_index=INT64, y的4种
                 ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
-                // x=BFLOAT16, group=INT32, y的4种
+                // x=BFLOAT16, group_index=INT32, y的4种
                 ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16,
-                // x=BFLOAT16, group=INT64, y的4种
+                // x=BFLOAT16, group_index=INT64, y的4种
                 ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16
             })
             .Format({
@@ -59,7 +59,7 @@ public:
             })
             .AutoContiguous();
 
-        this->Input("group")
+        this->Input("group_index")
             .ParamType(OPTIONAL)
             .DataType({
                 // 对应 x=FLOAT16 的8种组合
@@ -107,10 +107,10 @@ public:
                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
             });
 
-        this->Output("scale")
+        this->Output("mxscale")
             .ParamType(REQUIRED)
             .DataType({
-                // 对应16种组合，scale都是FLOAT8_E8M0
+                // 对应16种组合，mxscale都是FLOAT8_E8M0
                 ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0,
                 ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0,
                 ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0,
@@ -129,29 +129,18 @@ public:
                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
             });
 
-        this->Attr("activate_dim")
-            .AttrType(OPTIONAL)
-            .Int(-1);
-
-        this->Attr("axis")
-            .AttrType(OPTIONAL)
-            .Int(-1);
-
-        this->Attr("round_mode")
-            .AttrType(OPTIONAL)
-            .String("rint");
-
-        this->Attr("dst_type")
-            .AttrType(OPTIONAL)
-            .Int(0);
-
-        this->Attr("blockSize")
-            .AttrType(OPTIONAL)
-            .Int(32);
-
-        this->Attr("scale_alg")
-            .AttrType(OPTIONAL)
-            .Int(0);
+        this->Attr("activate_left").AttrType(OPTIONAL).Bool(false);
+        this->Attr("activate_dim").AttrType(OPTIONAL).Int(-1);
+        this->Attr("swiglu_mode").AttrType(OPTIONAL).Int(0);
+        this->Attr("clamp_limit").AttrType(OPTIONAL).Float(7.0f);
+        this->Attr("glu_alpha").AttrType(OPTIONAL).Float(1.702f);
+        this->Attr("glu_bias").AttrType(OPTIONAL).Float(1.0f);
+        this->Attr("axis").AttrType(OPTIONAL).Int(-1);
+        this->Attr("dst_type").AttrType(OPTIONAL).Int(40);
+        this->Attr("round_mode").AttrType(OPTIONAL).String("rint");
+        this->Attr("scale_alg").AttrType(OPTIONAL).Int(0);
+        this->Attr("max_dtype_value").AttrType(OPTIONAL).Float(0.0f);
+        this->Attr("group_mode").AttrType(OPTIONAL).Int(0);
 
         // Ascend 950 (arch35) configuration using Regbase
         OpAICoreConfig regbaseCfg;

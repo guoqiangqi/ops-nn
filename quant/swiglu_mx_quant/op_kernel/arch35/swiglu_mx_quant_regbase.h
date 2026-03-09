@@ -17,7 +17,7 @@
 #define SWIGLU_MX_QUANT_REGBASE_H
 
 #include "swiglu_mx_quant_common.h"
-#include "kernel_tiling/kernel_tiling.h"
+#include "kernel_operator.h"
 
 namespace SwigluMxQuant {
 
@@ -32,20 +32,21 @@ public:
     __aicore__ inline SwigluMxQuantRegbase() = default;
     __aicore__ inline ~SwigluMxQuantRegbase() = default;
 
-    __aicore__ inline void Init(GM_ADDR x_gm, GM_ADDR y_gm, GM_ADDR scale_gm,
+    __aicore__ inline void Init(GM_ADDR x_gm, GM_ADDR group_index_gm, GM_ADDR y_gm, GM_ADDR mxscale_gm,
                                 GM_ADDR workspace_gm, const SwigluMxQuantTilingData* tiling,
                                 AscendC::TPipe* pipe)
     {
         x_gm_.SetGlobalBuffer((__gm__ T*)x_gm);
+        group_index_gm_.SetGlobalBuffer((__gm__ int32_t*)group_index_gm);  // Reserved for future use
         y_gm_.SetGlobalBuffer((__gm__ QuantT*)y_gm);
-        scale_gm_.SetGlobalBuffer((__gm__ float*)scale_gm);
+        mxscale_gm_.SetGlobalBuffer((__gm__ float*)mxscale_gm);
         tiling_ = tiling;
         pipe_ = pipe;
 
         // Initialize pipe buffers
         pipe_->InitBuffer(in_queue_x_, 1, tiling_->get_maxBasicNumUbDimY() * tiling_->get_maxBasicNumUbDimX() * BASIC_X * 2 * sizeof(T));
         pipe_->InitBuffer(out_queue_y_, 1, tiling_->get_maxBasicNumUbDimY() * tiling_->get_maxBasicNumUbDimX() * BASIC_X * sizeof(QuantT));
-        pipe_->InitBuffer(out_queue_scale_, 1, tiling_->get_maxBasicNumUbDimY() * tiling_->get_maxBasicNumUbDimX() * BASIC_X / BLOCK_SIZE * sizeof(float));
+        pipe_->InitBuffer(out_queue_mxscale_, 1, tiling_->get_maxBasicNumUbDimY() * tiling_->get_maxBasicNumUbDimX() * BASIC_X / BLOCK_SIZE * sizeof(float));
 
         // Initialize tmp buffers according to new UB allocation scheme
         // group_reserve: 32 bytes (fixed size, pre-reserved for future group input)
@@ -64,17 +65,18 @@ public:
         int64_t total_elements = tiling_->get_inputDimX() * tiling_->get_inputDimY() * 2;
         int64_t processed = 0;
 
-        while (processed < total_elements) {
-            // Calculate how many elements to process this iteration
-            int64_t basic_per_iter = tiling_->get_maxBasicNumUbDimY() * tiling_->get_maxBasicNumUbDimX() * BASIC_X * 2;
-            int64_t elements_this_iter = std::min(basic_per_iter, total_elements - processed);
+        // while (processed < total_elements) {
+        //     // Calculate how many elements to process this iteration
+        //     int64_t basic_per_iter = tiling_->get_maxBasicNumUbDimY() * tiling_->get_maxBasicNumUbDimX() * BASIC_X * 2;
+        //     int64_t elements_this_iter = std::min(basic_per_iter, total_elements - processed);
 
-            CopyIn(processed, elements_this_iter);
-            Compute(elements_this_iter);
-            CopyOut(processed, elements_this_iter);
+        //     CopyIn(processed, elements_this_iter);
+        //     Compute(elements_this_iter);
+        //     CopyOut(processed, elements_this_iter);
 
-            processed += elements_this_iter;
-        }
+        //     processed += elements_this_iter;
+        // }
+        return;
     }
 
 private:
@@ -89,7 +91,7 @@ private:
     {
         LocalTensor<T> x_local = in_queue_x_.DeQue<T>();
         LocalTensor<QuantT> y_local = out_queue_y_.AllocTensor<QuantT>();
-        LocalTensor<float> scale_local = out_queue_scale_.AllocTensor<float>();
+        LocalTensor<float> mxscale_local = out_queue_mxscale_.AllocTensor<float>();
         LocalTensor<half> reciprocal_scale_local = reciprocal_scale_queue_.AllocTensor<half>();
         LocalTensor<int16_t> max_exp_local = max_exp_queue_.AllocTensor<int16_t>();
 
@@ -109,13 +111,13 @@ private:
 
         // Step 2: Quantize the result
         int64_t output_count = count / 2;
-        QuantizeCompute(act_local, y_local, scale_local, reciprocal_scale_local, max_exp_local, output_count);
+        QuantizeCompute(act_local, y_local, mxscale_local, reciprocal_scale_local, max_exp_local, output_count);
 
         // Free intermediate buffer
         pipe_->FreeTensor(act_local);
 
         out_queue_y_.EnQue<QuantT>(y_local);
-        out_queue_scale_.EnQue<float>(scale_local);
+        out_queue_mxscale_.EnQue<float>(mxscale_local);
         max_exp_queue_.FreeTensor(max_exp_local);
         reciprocal_scale_queue_.FreeTensor(reciprocal_scale_local);
 
@@ -130,7 +132,7 @@ private:
     }
 
     __aicore__ inline void QuantizeCompute(LocalTensor<T> input, LocalTensor<QuantT> output,
-                                          LocalTensor<float> scale, LocalTensor<half> reciprocal_scale,
+                                          LocalTensor<float> mxscale, LocalTensor<half> reciprocal_scale,
                                           LocalTensor<int16_t> max_exp,
                                           int64_t axisSize)
     {
@@ -147,7 +149,7 @@ private:
             ComputeMxQuantKernelOCP<T, QuantT, roundMode>(
                 input.GetDataPtr(),
                 output.GetDataPtr(),
-                scale.GetDataPtr(),
+                mxscale.GetDataPtr(),
                 reciprocal_scale.GetDataPtr(),
                 axisSize,
                 tiling_->get_blockSize()
@@ -157,7 +159,7 @@ private:
             ComputeMxQuantKernelMax<T, QuantT, roundMode>(
                 input.GetDataPtr(),
                 output.GetDataPtr(),
-                scale.GetDataPtr(),
+                mxscale.GetDataPtr(),
                 reciprocal_scale.GetDataPtr(),
                 axisSize,
                 tiling_->get_blockSize()
@@ -168,31 +170,32 @@ private:
     __aicore__ inline void CopyOut(int64_t offset, int64_t count)
     {
         LocalTensor<QuantT> y_local = out_queue_y_.DeQue<QuantT>();
-        LocalTensor<float> scale_local = out_queue_scale_.DeQue<float>();
+        LocalTensor<float> mxscale_local = out_queue_mxscale_.DeQue<float>();
 
         // Copy output y
         int64_t output_offset = offset / 2;  // SwiGLU halves the dimension
         DataCopy(y_gm_[output_offset], y_local, count / 2);
 
-        // Copy output scale
-        int64_t scale_offset = offset / 2 / BLOCK_SIZE;
-        int64_t scale_count = (count / 2 + BLOCK_SIZE - 1) / BLOCK_SIZE;
-        DataCopy(scale_gm_[scale_offset], scale_local, scale_count);
+        // Copy output mxscale
+        int64_t mxscale_offset = offset / 2 / BLOCK_SIZE;
+        int64_t mxscale_count = (count / 2 + BLOCK_SIZE - 1) / BLOCK_SIZE;
+        DataCopy(mxscale_gm_[mxscale_offset], mxscale_local, mxscale_count);
 
         out_queue_y_.FreeTensor(y_local);
-        out_queue_scale_.FreeTensor(scale_local);
+        out_queue_mxscale_.FreeTensor(mxscale_local);
     }
 
 private:
     GlobalTensor<T> x_gm_;
+    GlobalTensor<int32_t> group_index_gm_;  // Reserved for future use
     GlobalTensor<QuantT> y_gm_;
-    GlobalTensor<float> scale_gm_;
+    GlobalTensor<float> mxscale_gm_;
     const SwigluMxQuantTilingData* tiling_;
     AscendC::TPipe* pipe_;
 
     AscendC::TQue<AscendC::QuePosition::VECIN, 1> in_queue_x_;
     AscendC::TQue<AscendC::QuePosition::VECOUT, 1> out_queue_y_;
-    AscendC::TQue<AscendC::QuePosition::VECOUT, 1> out_queue_scale_;
+    AscendC::TQue<AscendC::QuePosition::VECOUT, 1> out_queue_mxscale_;
 
     // Tmp buffers for UB allocation
     AscendC::TQue<AscendC::QuePosition::VECIN, 1> group_reserve_queue_;   // 32 bytes, reserved for future inputs

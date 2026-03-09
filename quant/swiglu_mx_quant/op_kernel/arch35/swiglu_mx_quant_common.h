@@ -17,7 +17,6 @@
 #define SWIGLU_MX_QUANT_COMMON_H
 
 #include "kernel_operator.h"
-#include "kernel_tiling/kernel_tiling.h"
 namespace SwigluMxQuant {
 
 // Constants

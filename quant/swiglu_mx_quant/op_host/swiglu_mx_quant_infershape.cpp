@@ -24,11 +24,20 @@ namespace {
 constexpr size_t SWIGLU_MX_QUANT_IN_X = 0;
 constexpr size_t SWIGLU_MX_QUANT_OUT_Y = 0;
 constexpr size_t SWIGLU_MX_QUANT_OUT_SCALE = 1;
-constexpr size_t SWIGLU_MX_QUANT_ATTR_ACTIVATE_DIM = 0;
-constexpr size_t SWIGLU_MX_QUANT_ATTR_AXIS = 1;
-constexpr size_t SWIGLU_MX_QUANT_ATTR_DST_TYPE = 3;
-constexpr size_t SWIGLU_MX_QUANT_ATTR_BLOCK_SIZE = 4;
+constexpr size_t SWIGLU_MX_QUANT_ATTR_ACTIVATE_LEFT = 0;
+constexpr size_t SWIGLU_MX_QUANT_ATTR_ACTIVATE_DIM = 1;
+constexpr size_t SWIGLU_MX_QUANT_ATTR_SWIGLU_MODE = 2;
+constexpr size_t SWIGLU_MX_QUANT_ATTR_CLAMP_LIMIT = 3;
+constexpr size_t SWIGLU_MX_QUANT_ATTR_GLU_ALPHA = 4;
+constexpr size_t SWIGLU_MX_QUANT_ATTR_GLU_BIAS = 5;
+constexpr size_t SWIGLU_MX_QUANT_ATTR_AXIS = 6;
+constexpr size_t SWIGLU_MX_QUANT_ATTR_DST_TYPE = 7;
+constexpr size_t SWIGLU_MX_QUANT_ATTR_ROUND_MODE = 8;
+constexpr size_t SWIGLU_MX_QUANT_ATTR_SCALE_ALG = 9;
+constexpr size_t SWIGLU_MX_QUANT_ATTR_MAX_DTYPE_VALUE = 10;
+constexpr size_t SWIGLU_MX_QUANT_ATTR_GROUP_MODE = 11;
 constexpr size_t SPLIT_NUM = 2;
+constexpr int64_t BLOCK_SIZE = 32;  // 固定块大小，不再作为属性
 }  // namespace
 
 namespace ops {
@@ -49,12 +58,10 @@ static ge::graphStatus InferShapeForSwigluMxQuant(gert::InferShapeContext* conte
     OPS_CHECK_NULL_WITH_CONTEXT(context, activate_dim_ptr);
     auto axis_ptr = attrs->GetAttrPointer<int64_t>(SWIGLU_MX_QUANT_ATTR_AXIS);
     OPS_CHECK_NULL_WITH_CONTEXT(context, axis_ptr);
-    auto block_size_ptr = attrs->GetAttrPointer<int64_t>(SWIGLU_MX_QUANT_ATTR_BLOCK_SIZE);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, block_size_ptr);
 
     auto activate_dim = *activate_dim_ptr;
     auto axis = *axis_ptr;
-    auto block_size = *block_size_ptr;
+    // block_size 固定为 32，不再作为属性读取
 
     // Handle negative indices
     int64_t dim_num = static_cast<int64_t>(x_shape->GetDimNum());
@@ -93,7 +100,7 @@ static ge::graphStatus InferShapeForSwigluMxQuant(gert::InferShapeContext* conte
         y_shape->SetDim(activate_dim_norm, x_shape->GetDim(activate_dim_norm) / SPLIT_NUM);
     }
 
-    // Step 2: Compute scale shape (quantization scale factors)
+    // Step 2: Compute mxscale shape (quantization scale factors)
     // Normalize axis for y shape (after SwiGLU)
     int64_t axis_norm = axis;
     int64_t y_dim_num = static_cast<int64_t>(y_shape->GetDimNum());
@@ -108,18 +115,18 @@ static ge::graphStatus InferShapeForSwigluMxQuant(gert::InferShapeContext* conte
         return ge::GRAPH_FAILED;
     }
 
-    // Calculate scale shape
+    // Calculate mxscale shape
     *scale_shape = *y_shape;
 
-    // scale.shape[axis] = ceil(y.shape[axis] / blockSize)
+    // mxscale.shape[axis] = ceil(y.shape[axis] / blockSize)
     if (y_shape->GetDim(axis_norm) != -1) {
         int64_t y_axis_dim = y_shape->GetDim(axis_norm);
-        int64_t scale_axis_dim = (y_axis_dim + block_size - 1) / block_size;
-        scale_shape->SetDim(axis_norm, scale_axis_dim);
+        int64_t mxscale_axis_dim = (y_axis_dim + BLOCK_SIZE - 1) / BLOCK_SIZE;
+        scale_shape->SetDim(axis_norm, mxscale_axis_dim);
     }
 
     // Add new dimension at the end for packed storage (real/imaginary parts)
-    // scale.shape = scale.shape + [2]
+    // mxscale.shape = mxscale.shape + [2]
     int64_t old_dim_num = scale_shape->GetDimNum();
     scale_shape->SetDimNum(old_dim_num + 1);
     scale_shape->SetDim(old_dim_num, 2);
@@ -129,7 +136,8 @@ static ge::graphStatus InferShapeForSwigluMxQuant(gert::InferShapeContext* conte
 
 static ge::graphStatus InferDataTypeForSwigluMxQuant(gert::InferDataTypeContext* context)
 {
-    // y and scale data types are determined by dst_type attribute and fixed to FLOAT8_E8M0
+    (void)context;  // Unused parameter, required by framework interface
+    // y and mxscale data types are determined by dst_type attribute and fixed to FLOAT8_E8M0
     // No need to infer from input
     return ge::GRAPH_SUCCESS;
 }

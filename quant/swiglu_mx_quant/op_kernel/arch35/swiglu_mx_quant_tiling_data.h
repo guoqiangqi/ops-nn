@@ -22,10 +22,8 @@
 #include <cstdint>
 #endif
 
-#pragma pack(push, 8)
 struct SwigluMxQuantTilingData {
     // Basic parameters
-    uint64_t totalCoreNum;         // Total number of cores
     uint64_t usedCoreNum;          // Actual number of cores used
 
     // Data shape information
@@ -51,22 +49,20 @@ struct SwigluMxQuantTilingData {
     uint64_t tailCoreLoopTimes;          // Tail core: loop times
     uint64_t tailCoreLastLoopBasicNum;   // Tail core: basic blocks in last loop
 
-    // SwiGLU related parameters
+    // SwiGLU related parameters (reserved, using float type as per README)
     uint64_t activateLeft;         // SwiGLU left/right activation (reserved)
     uint64_t swiGluMode;           // SwiGLU or variant mode (reserved)
-    uint64_t clampLimit;           // Clamp limit for SwiGLU variant (reserved)
-    uint64_t gluAlpha;             // Alpha for SwiGLU variant (reserved)
-    uint64_t gluBias;              // Bias for SwiGLU variant (reserved)
+    float clampLimit;              // Clamp limit for SwiGLU variant (reserved, float)
+    float gluAlpha;                // Alpha for SwiGLU variant (reserved, float)
+    float gluBias;                 // Bias for SwiGLU variant (reserved, float)
 
     // Quantization related parameters
     uint64_t dstType;              // Target quantization type
     uint64_t roundMode;            // Rounding mode
     uint64_t blockSize;            // Block size for quantization
-    uint64_t scaleAlg;             // Scale algorithm (0=OCP/cuBLAS, 1=Max Only)
-
-    // TilingKey
-    uint64_t tilingKey;
+    uint64_t scaleAlg;             // Scale algorithm (0=OCP, 1=cuBLAS, 2=RNE)
+    float maxDtypeValue;           // Maximum dtype value (reserved, used when scale_alg=2 and dst_type=FP4_E1M2)
+    uint64_t groupMode;            // Group index mode (0=count, 1=cumsum)
 };
-#pragma pack(pop)
 
 #endif // SWIGLU_MX_QUANT_TILING_DATA_H
