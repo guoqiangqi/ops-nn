@@ -67,7 +67,7 @@ uint64_t MatMulV3MNEqOneTiling::GetTilingKey() const
 {
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
-    return tilingKey.SetTrans(false, false)
+    return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
         .SetModel(MatMulV3Model::MN_EQUAL_ONE)
