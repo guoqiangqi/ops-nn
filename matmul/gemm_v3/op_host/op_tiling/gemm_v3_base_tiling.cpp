@@ -36,42 +36,42 @@ static constexpr uint64_t NUM_BUFFER = 2;
 
 namespace optiling {
 namespace gemm_v3 {
-ge::graphStatus GemmV3BaseTiling::GetInputDims(const gert::Shape& shapeA, const gert::Shape& shapeB, pp_matmul::MatMulInfo& params)
+ge::graphStatus GemmV3BaseTiling::GetInputDims(const gert::Shape& shapeA, const gert::Shape& shapeB)
 {
     size_t numDimA = shapeA.GetDimNum();
     size_t numDimB = shapeB.GetDimNum();
     if (numDimA < MIN_NUM_DIM) {
-        OP_LOGE(params.opName, "illegal number of A dim: (%zu)", numDimA);
+        OP_LOGE(params_.opName, "illegal number of A dim: (%zu)", numDimA);
         return ge::GRAPH_FAILED;
     }
     if (numDimB < MIN_NUM_DIM) {
-        OP_LOGE(params.opName, "illegal number of B dim: (%zu)", numDimB);
+        OP_LOGE(params_.opName, "illegal number of B dim: (%zu)", numDimB);
         return ge::GRAPH_FAILED;
     }
     if (numDimA != numDimB) {
-        OP_LOGE(params.opName, "A and B dimension mismatch: %zu vs %zu.", numDimA, numDimB);
+        OP_LOGE(params_.opName, "A and B dimension mismatch: %zu vs %zu.", numDimA, numDimB);
         return ge::GRAPH_FAILED;
     }
 
     if (numDimA == MIN_NUM_DIM) {
         numBatchA_ = 1ULL;
         numBatchB_ = 1ULL;
-        params.batchSize = 1ULL;
+        params_.batchSize = 1ULL;
     } else {
         numBatchA_ = shapeA.GetDim(0);
         numBatchB_ = shapeB.GetDim(0);
-        params.batchSize = std::max(numBatchA_, numBatchB_);
+        params_.batchSize = std::max(numBatchA_, numBatchB_);
     }
 
-    int64_t ka = shapeA.GetDim(params.transA ? numDimA - SECOND_LAST_DIM_OFFSET : numDimA - LAST_DIM_OFFSET);
-    int64_t kb = shapeB.GetDim(params.transB ? numDimB - LAST_DIM_OFFSET : numDimB - SECOND_LAST_DIM_OFFSET);
+    int64_t ka = shapeA.GetDim(params_.transA ? numDimA - SECOND_LAST_DIM_OFFSET : numDimA - LAST_DIM_OFFSET);
+    int64_t kb = shapeB.GetDim(params_.transB ? numDimB - LAST_DIM_OFFSET : numDimB - SECOND_LAST_DIM_OFFSET);
     if (ka != kb) {
-        OP_LOGE(params.opName, "unequal input kDim values: k_left[%ld], k_right[%ld]", ka, kb);
+        OP_LOGE(params_.opName, "unequal input kDim values: k_left[%ld], k_right[%ld]", ka, kb);
         return ge::GRAPH_FAILED;
     }
-    params.k = ka;
-    params.m = shapeA.GetDim(params.transA ? numDimA - LAST_DIM_OFFSET : numDimA - SECOND_LAST_DIM_OFFSET);
-    params.n = shapeB.GetDim(params.transB ? numDimB - SECOND_LAST_DIM_OFFSET : numDimB - LAST_DIM_OFFSET);
+    params_.k = ka;
+    params_.m = shapeA.GetDim(params_.transA ? numDimA - LAST_DIM_OFFSET : numDimA - SECOND_LAST_DIM_OFFSET);
+    params_.n = shapeB.GetDim(params_.transB ? numDimB - SECOND_LAST_DIM_OFFSET : numDimB - LAST_DIM_OFFSET);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -206,7 +206,7 @@ bool GemmV3BaseTiling::InitParams()
     OP_LOGD(params_.opName, "params_.transA: %d", params_.transA);
     OP_LOGD(params_.opName, "params_.transB: %d", params_.transB);
 
-    if (GetInputDims(shapeA, shapeB, params_) != ge::GRAPH_SUCCESS) {
+    if (GetInputDims(shapeA, shapeB) != ge::GRAPH_SUCCESS) {
         return false;
     }
 
