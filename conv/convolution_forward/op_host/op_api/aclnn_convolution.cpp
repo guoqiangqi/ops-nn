@@ -1369,7 +1369,9 @@ private:
             return true;
         }
 
-        if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, " padBinaryValid GetSocVersion %d", GetCurrentPlatformInfo().GetSocVersion());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, " padBinaryValid GetCurNpuArch %d", GetCurrentPlatformInfo().GetCurNpuArch());
+        if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
             return true;
         }
 
