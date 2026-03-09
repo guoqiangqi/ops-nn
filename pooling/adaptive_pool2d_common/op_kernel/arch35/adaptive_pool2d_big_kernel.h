@@ -57,7 +57,7 @@ template <typename T>
 class AdaptivePool2dBigKernel
 {
 public:
-    __aicore__ inline AdaptivePool2dBigKernel(const AdaptivePool2DTiling::AdaptivePool2dBigKernelTilingData &tilingData, TPipe &pipe) :
+    __aicore__ inline AdaptivePool2dBigKernel(const AdaptivePool2dBigKernelTilingData &tilingData, TPipe &pipe) :
         tilingData_(tilingData), pipe_(pipe) {};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y);
     __aicore__ inline void CopyIn(int64_t offset, int64_t blockLen, int64_t blockCount);
