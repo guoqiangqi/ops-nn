@@ -62,8 +62,11 @@ protected:
     bool CheckShapeInBoundary(const gert::Shape &shape, uint32_t shapeIdx) const;
     bool BiasShapeCheck(const gert::Shape &biasShape, const gert::Shape &scaleShape,
                         const gert::StorageShape *pertokenShape) const;
-    bool ExtraInputCheck() const;
+    bool ExtraInputCheck(const gert::Shape &weightShape) const;
     bool LogicXOR(bool cond1, bool cond2) const;
+    bool CheckNZSceneNoOnesInLastTwoDims(const gert::Shape &weightShape) const;
+    bool CheckKAxisGreaterThanTwo() const;
+    bool CheckMXFP4Constraints(const gert::Shape &weightShape) const;
 };
 }  // namespace optiling
 #endif  // QUANT_BATCH_MATMUL_V3_CHECKER_H

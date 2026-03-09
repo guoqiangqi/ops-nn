@@ -328,7 +328,7 @@ public:
     {
         if constexpr (layoutB == CubeFormat::NZ) {
             if constexpr (isTransB) {
-                Get<1>(offset) = nOffset * C0_SIZE_B8;
+                Get<1>(offset) = nOffset * 64;
             } else {
                 Get<1>(offset) = nOffset * CeilDiv(k, AscendC::BLOCK_CUBE) * AscendC::BLOCK_CUBE;
             }
