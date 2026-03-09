@@ -19,7 +19,7 @@ aclnnStatus aclnnSwigluMxQuantGetWorkspaceSize(
   int64_t          scaleAlg,
   double           maxDtypeValue,
   const aclTensor *yOut,
-  const aclTensor *scaleOut,
+  const aclTensor *mxscaleOut,
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
 ```
@@ -39,7 +39,7 @@ REG_OP(SwigluMxQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(group_index, TensorType({DT_INT32, DT_INT64}))
     .OUTPUT(y, TensorType({DT_FP8_E4M3FN, DT_FP8_E5M2, DT_FP4X2_E2M1, DT_FP4X2_E1M2}))
-    .OUTPUT(scale, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))
+    .OUTPUT(mxscale, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))
     .ATTR(activate_left, Bool, false)
     .ATTR(activate_dim, Int, -1)
     .ATTR(swiglu_mode, Int, 0)
