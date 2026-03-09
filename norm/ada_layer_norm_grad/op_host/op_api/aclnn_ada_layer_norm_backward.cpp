@@ -47,7 +47,7 @@ constexpr size_t BETA_GAMMAX_NUM = 2;
 constexpr int64_t MIN_GRAD_REDUCE_AXIS = 1024;
 constexpr int64_t MAX_GRAD_REDUCE_AXIS = 4096;
 
-// 根据API定义，需要列出所能支持的所有dtype
+// 根据API定义，列出所能支持的所有dtype
 static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT16, DataType::DT_FLOAT, DataType::DT_BF16};
 
@@ -323,8 +323,6 @@ static aclnnStatus GenOutWithMask(const aclTensor* tempOut, const aclTensor* out
 }
 
 
-//调用前置操作、一个L2可能对应多个L0
-
 aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
     const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* rstd, const aclTensor* mean, 
     const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, const aclTensor* biasOptional,
@@ -349,19 +347,20 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
     int64_t beginAxis = inputDim - normDim;
     int64_t M = 1;
     int64_t N = 1;
+
     for (int64_t index = 0; index < beginAxis; index++) {
         M *= inputShape.GetDim(index);
     }
     for (int64_t index = beginAxis; index < inputDim; index++) {
         N *= inputShape.GetDim(index);
     }
+    
     // 固定写法，参数检查
     auto ret = CheckParams(
         gradOut, input, normalizedShape, rstd, mean, scale, shift, weightOptional, biasOptional, gradInputOut,
         gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut, M, N);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 按照你原来代码中的索引顺序检查
     if (gradInputOut == nullptr &&
         gradWeightOut == nullptr &&
         gradBiasOut == nullptr &&
@@ -373,26 +372,13 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
     }
 
     // 空tensor场景处理
-    if (M <= 0 || N <= 0) {
-        // 处理 gradScaleOut：如果提供了且 M <= 0，设置为空张量
-        if (gradScaleOut != nullptr && M <= 0) {
-            ret = op::ProcessEmptyTensorWithValue(gradScaleOut, 0, uniqueExecutor.get());
-            CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-        }
+    if (M <= 0 || N <= 0 || scaleShapeSize) {
         
-        // 处理 gradShiftOut：如果提供了且 M <= 0，设置为空张量
-        if (gradShiftOut != nullptr && M <= 0) {
-            ret = op::ProcessEmptyTensorWithValue(gradShiftOut, 0, uniqueExecutor.get());
-            CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-        }
-        
-        // 处理 gradWeightOut：如果提供了且 M <= 0，设置为空张量
         if (gradWeightOut != nullptr && M <= 0) {
             ret = op::ProcessEmptyTensorWithValue(gradWeightOut, 0, uniqueExecutor.get());
             CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
         }
-        
-        // 处理 gradBiasOut：如果提供了且 M <= 0，设置为空张量
+    
         if (gradBiasOut != nullptr && M <= 0) {
             ret = op::ProcessEmptyTensorWithValue(gradBiasOut, 0, uniqueExecutor.get());
             CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
