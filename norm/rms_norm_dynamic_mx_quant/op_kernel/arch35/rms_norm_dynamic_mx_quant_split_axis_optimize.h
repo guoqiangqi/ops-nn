@@ -17,7 +17,6 @@
 #define RMS_NORM_DYNAMIC_MX_QUANT_SPLIT_AXIS_OPTIMIZE_H
 
 #include "kernel_operator.h"
-#include "../../op_host/arch35/rms_norm_dynamic_mx_quant_tiling_arch35.h"
 #include "rms_norm_dynamic_mx_quant_common.h"
 
 namespace RmsNormDynamicMxQuantNs {
