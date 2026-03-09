@@ -38,13 +38,11 @@ public:
     uint64_t m_;
     uint64_t n_;
     uint64_t k_;
-    uint64_t blockShapeK_;
-    uint64_t blockShapeMN_;
-    uint64_t baseK_;
-    uint64_t baseMN_;
-    uint64_t loopK_;
-    uint64_t loopMN_;
-    uint64_t shapeMN_;
+    uint64_t baseK_{256};
+    uint64_t baseMN_{16};
+    uint64_t loopK_{1};
+    uint64_t loopMN_{2};
+    uint64_t shapeMN_{n_};
     bool hasBias_{false};
     bool dataCopyMode_{false};
 
@@ -65,22 +63,15 @@ public:
     }
 
 public:
-    __aicore__ inline void Init(
-        const TupleShape& shape, const TupleShape& blockShape, int64_t loopK, int64_t loopMN, bool hasBias,
-        bool dataCopyMode)
+    __aicore__ inline void Init(const TupleShape& shape, int64_t loopK, bool hasBias, bool dataCopyMode)
     {
         m_ = Get<DIMENSION_M>(shape);
         n_ = Get<DIMENSION_N>(shape);
         k_ = Get<DIMENSION_K>(shape);
-        blockShapeK_ = Get<DIMENSION_BLOCK_K>(blockShape);
-        blockShapeMN_ = Get<DIMENSION_BLOCK_MN>(blockShape);
-        baseK_ = Get<DIMENSION_BASE_K>(blockShape) / 2;
-        baseMN_ = Get<DIMENSION_BASE_MN>(blockShape);
         loopK_ = loopK * 2;
-        loopMN_ = loopMN;
-        shapeMN_ = m_ == 1 ? n_ : m_;
         hasBias_ = hasBias;
         dataCopyMode_ = dataCopyMode;
+        shapeMN_ = m_ == 1 ? n_ : m_;
     }
 
     __aicore__ inline void CopyInA(

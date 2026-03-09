@@ -158,28 +158,24 @@ public:
         bool hasBias = bs.GetBias();
         int64_t baseMN = 32;
         int64_t baseK = 512;
-        int64_t blockShapeMN = loopMN * baseMN;
-        int64_t blockShapeK = loopK * baseK;
-        TupleShape blockShape = {blockShapeK, blockShapeMN, baseK, baseMN};
         bool dataCopyMode = false;
         if ((m_ == 1 && !transB) || (n_ == 1 && transA)) {
             dataCopyMode = true;
         }
-        blockMmadOp.Init(problemShape_, blockShape, loopK, loopMN, hasBias, dataCopyMode);
+        blockMmadOp.Init(problemShape_, loopK, hasBias, dataCopyMode);
         // todo:尾快剩余n的处理
-        int64_t loopOffsetA = blockShapeMN;
-        int64_t loopOffsetB = blockShapeMN;
+        int64_t loopOffsetA = baseMN;
+        int64_t loopOffsetB = baseMN;
         if (m_ == 1 && transB) {
-            loopOffsetB = blockShapeMN * blockShapeK;
+            loopOffsetB = baseMN * k_;
         }
         if (n_ == 1 && !transA) {
-            loopOffsetA = blockShapeMN * blockShapeK;
+            loopOffsetA = baseMN * k_;
         }
-        // for 循环只有1次，每个核进入一次
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
             int64_t offsetA = m_ == 1 ? 0 : tileIdx * loopOffsetA;
             int64_t offsetB = n_ == 1 ? 0 : tileIdx * loopOffsetB;
-            int64_t offsetC = tileIdx * blockShapeMN;
+            int64_t offsetC = tileIdx * baseMN;
             blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB]);
         }
     }
