@@ -344,7 +344,14 @@ private:
                 if constexpr (MODE == 0) {
                     *(xUbAddress + indexValue) = value;
                 } else {
-                    *(xUbAddress + indexValue) += value;
+                    // *(xUbAddress + indexValue) += value;
+                    uint32_t dst = xStart + indexValue;
+                    uint64_t aligned = BLOCK_SIZE / sizeof(V);
+                    int32_t dstAligned = (dst / aligned) * aligned;
+                    uint64_t mask[1];
+                    mask[0] = 0b1 << (dst - dstAligned);
+                    Adds(this->xLocalTensor[dstAligned], this->xLocalTensor[dstAligned], value, mask, 1, {1,1,8,8});
+                    PipeBarrier<PIPE_V>();
                 }
             }
         }
