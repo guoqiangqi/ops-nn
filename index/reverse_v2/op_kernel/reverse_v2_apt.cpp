@@ -77,25 +77,21 @@
      TPipe pipe;
      KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
      if (TILING_KEY_IS(TENSOR_MOVE_ONE_BYTE)) {
-         AscendC::PRINTF("======TENSOR_MOVE_ONE_BYTE===========");
          GET_TILING_DATA_WITH_STRUCT(ReverseV2TensorMoveTilingData, tilingData, tiling);
          ReverseV2::ReverseV2TensorMoveKernel<int8_t> op;
          op.Init(x, y, nullptr, tilingData);
          op.Process();
      } else if (TILING_KEY_IS(TENSOR_MOVE_TWO_BYTE)) {
-         AscendC::PRINTF("======TENSOR_MOVE_TWO_BYTE===========");
          GET_TILING_DATA_WITH_STRUCT(ReverseV2TensorMoveTilingData, tilingData, tiling);
          ReverseV2::ReverseV2TensorMoveKernel<int16_t> op;
          op.Init(x, y, nullptr, tilingData);
          op.Process();
      } else if (TILING_KEY_IS(TENSOR_MOVE_FOUR_BYTE)) {
-         AscendC::PRINTF("======TENSOR_MOVE_FOUR_BYTE===========");
          GET_TILING_DATA_WITH_STRUCT(ReverseV2TensorMoveTilingData, tilingData, tiling);
          ReverseV2::ReverseV2TensorMoveKernel<int32_t> op;
          op.Init(x, y, nullptr, tilingData);
          op.Process();
      } else if (TILING_KEY_IS(TENSOR_MOVE_EIGHT_BYTE)) {
-         AscendC::PRINTF("======TENSOR_MOVE_EIGHT_BYTE===========");
          GET_TILING_DATA_WITH_STRUCT(ReverseV2TensorMoveTilingData, tilingData, tiling);
          ReverseV2::ReverseV2TensorMoveKernel<int64_t> op;
          op.Init(x, y, nullptr, tilingData);
@@ -644,7 +640,6 @@
                 op.Process();
             }
         } else if (TILING_KEY_IS(REVERSE_V2_SIMD_TILING_KEY)) {
-            AscendC::PRINTF("======REVERSE_V2_SIMD_TILING_KEY===========");
             ReverseV2Simd op;
             op.Init(x, y, &tilingData, &pipe);
             op.Process();

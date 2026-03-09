@@ -87,7 +87,6 @@ private:
 __aicore__ inline void ReverseV2Simd::Init(GM_ADDR x, GM_ADDR y, const ReverseV2TilingData4AscendC* tilingData,
                                            TPipe* pipe)
 {
-    printf("===========ReverseV2Simd========");
     pipe_ = pipe;
     tilingData_ = tilingData;
     xGm_.SetGlobalBuffer((__gm__ int8_t*)x);
@@ -378,4 +377,4 @@ __aicore__ inline void ReverseV2Simd::AreaReverse(__local_mem__ int8_t* xPtr, __
 
 }  // namespace ReverseV2
 
-#endif  // ASCENDC_REVERSE_V2_H
+#endif  // ASCENDC_REVERSE_V2_SIMD_H
