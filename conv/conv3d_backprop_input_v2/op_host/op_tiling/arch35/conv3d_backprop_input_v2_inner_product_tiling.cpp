@@ -483,7 +483,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
         uint64_t singleCoreUsrSpaceSize =Ops::Base::CeilAlign(tilingData_.conv3DDxTiling.singleCoreM, static_cast<uint64_t>(tilingData_.conv3DDxTiling.baseM)) *
                                           Ops::Base::CeilAlign(static_cast<uint64_t>(tilingData_.conv3DDxTiling.singleCoreCin), static_cast<uint64_t>(tilingData_.conv3DDxTiling.baseN)) *
                                           tilingData_.conv3DDxTiling.singleCoreDin *
-                                          dtypeByte_;
+                                          dtypeByteL0b_;
         uint64_t usrSpaceSizeForTilingHk = tilingData_.params.coreNum * singleCoreUsrSpaceSize;
         workspaces[0] += usrSpaceSizeForTilingHk;
         OP_LOGD(opName_, "Enable tiling Hk, usrSpaceSize = %ld", usrSpaceSizeForTilingHk);
