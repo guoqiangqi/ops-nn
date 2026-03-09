@@ -184,7 +184,7 @@ __aicore__ inline void MseLossCustom<T>::Compute(uint32_t computeLen)
     PipeBarrier<PIPE_ALL>();
     DataCopyExtParams copyParams;
     copyParams.blockCount = 1;
-    copyParams.blockLen = static_cast<uint32_t>(sizeof(int64_t));
+    copyParams.blockLen = static_cast<uint32_t>(sizeof(T));
     // AscendC::DataCopyPad(workspaceGm[this->programId], sharedLocal, copyParams);
     AscendC::DataCopyPad(inputOriGm[this->programId], sharedLocal, copyParams);
 
