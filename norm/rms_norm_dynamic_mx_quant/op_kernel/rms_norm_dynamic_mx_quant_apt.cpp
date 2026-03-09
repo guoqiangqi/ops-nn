@@ -1,0 +1,56 @@
+/**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file rms_norm_dynamic_mx_quant_apt.cpp
+ * \brief rms_norm_dynamic_mx_quant kernel entry
+ */
+
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
+#include "arch35/rms_norm_dynamic_mx_quant_full_load_base.h"
+#include "arch35/rms_norm_dynamic_mx_quant_full_load_optimize.h"
+#include "arch35/rms_norm_dynamic_mx_quant_split_axis_base.h"
+#include "arch35/rms_norm_dynamic_mx_quant_split_axis_optimize.h"
+#include "rms_norm_dynamic_mx_quant_struct.h"
+
+using namespace AscendC;
+using namespace RmsNormDynamicMxQuantNs;
+
+constexpr uint64_t TILING_KEY_FULL_LOAD_BASE = 1UL;
+constexpr uint64_t TILING_KEY_FULL_LOAD_OPTIMIZE = 2UL;
+constexpr uint64_t TILING_KEY_SPLIT_AXIS_BASE = 3UL;
+constexpr uint64_t TILING_KEY_SPLIT_AXIS_OPTIMIZE = 4UL;
+
+extern "C" __global__ __aicore__ void rms_norm_dynamic_mx_quant(
+    GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mxscale, GM_ADDR rstd,
+    GM_ADDR workspace, GM_ADDR tiling)
+{
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantTilingData, tilingData, tiling);
+
+    if (TILING_KEY_IS(TILING_KEY_FULL_LOAD_BASE)) {
+        RmsNormDynamicMxQuantFullLoadBase<DTYPE_X, DTYPE_GAMMA> op;
+        op.Init(x, gamma, beta, y, mxscale, rstd, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_FULL_LOAD_OPTIMIZE)) {
+        RmsNormDynamicMxQuantFullLoadOptimize<DTYPE_X, DTYPE_GAMMA> op;
+        op.Init(x, gamma, beta, y, mxscale, rstd, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_SPLIT_AXIS_BASE)) {
+        RmsNormDynamicMxQuantSplitAxisBase<DTYPE_X, DTYPE_GAMMA> op;
+        op.Init(x, gamma, beta, y, mxscale, rstd, workspace, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_SPLIT_AXIS_OPTIMIZE)) {
+        RmsNormDynamicMxQuantSplitAxisOptimize<DTYPE_X, DTYPE_GAMMA> op;
+        op.Init(x, gamma, beta, y, mxscale, rstd, workspace, &tilingData);
+        op.Process();
+    }
+}
