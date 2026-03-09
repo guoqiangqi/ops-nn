@@ -1,0 +1,53 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/* !
+ * \file max_pool3d_grad_struct.h
+ * \brief max_pool3d_grad_struct
+ */
+
+ #ifndef MAX_POOL3D_GRAD_STRUCT_H_
+ #define MAX_POOL3D_GRAD_STRUCT_H_
+
+ #include <cstdint>
+ #include "kernel_tiling/kernel_tiling.h"
+ #include "ascendc/host_api/tiling/template_argument.h"
+
+namespace MaxPool3DGradOp {
+
+struct MaxPool3DGradSimtTilingData {
+    int64_t nDim = 0;
+    int64_t cDim = 0;
+    int64_t dInDim = 0;
+    int64_t hInDim = 0;
+    int64_t wInDim = 0;
+    int64_t dOutDim = 0;
+    int64_t hOutDim = 0;
+    int64_t wOutDim = 0;
+    int64_t kSizeD = 0;
+    int64_t kSizeH = 0;
+    int64_t kSizeW = 0;
+    int64_t stridesD = 0;
+    int64_t stridesH = 0;
+    int64_t stridesW = 0;
+    int64_t padD = 0;
+    int64_t padH = 0;
+    int64_t padW = 0;
+    int64_t dilationD = 1;
+    int64_t dilationH = 1;
+    int64_t dilationW = 1;
+    int64_t ceilMode = 0;
+    int64_t threadNums = 1;
+    int64_t blockNums = 1;
+    int64_t idxDtype = 1;
+    int64_t isChannelLast = 1;
+};
+} // namespace MaxPool3DGradOp
+#endif // MAX_POOL3D_GRAD_STRUCT_H_
