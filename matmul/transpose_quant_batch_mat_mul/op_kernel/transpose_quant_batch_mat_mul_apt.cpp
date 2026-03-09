@@ -23,17 +23,7 @@ using namespace TransposeQuantBatchMatMulAdvanced;
 using namespace AscendC;
 using namespace matmul;
 
-#undef DTYPE_BIAS
-#define DTYPE_BIAS half
-// #endif
-
 #define DTYPE_LOC_LOCAL float
-
-#undef DTYPE_PERTOKEN_SCALE
-#define DTYPE_PERTOKEN_SCALE float
-
-#undef DTYPE_SCALE
-#define DTYPE_SCALE float
 
 #ifndef FORMAT_FRACTAL_NZ
 #define FORMAT_FRACTAL_NZ
@@ -48,7 +38,7 @@ constexpr MatmulConfig MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG =
 
 #define TQBMM_IMPL_CLASS_COMMON_TRNAS(transposeX1, transposeX2, templateClass, ...)                                    \
     do {                                                                                                               \
-        templateClass<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_PERTOKEN_SCALE, DTYPE_Y, transposeX1,         \
+        templateClass<DTYPE_X1, DTYPE_X2, DTYPE_X2_SCALE, DTYPE_BIAS, DTYPE_X1_SCALE, DTYPE_Y, transposeX1,         \
                       transposeX2, DTYPE_LOC_LOCAL, __VA_ARGS__>                                                       \
             op;                                                                                                        \
         op.Init(aGM, bGM, x2_scaleGM, x1_scaleGM, cGM, user, &tilingData, &pipe);                                      \
@@ -61,7 +51,7 @@ __global__ __aicore__ void transpose_quant_batch_mat_mul(GM_ADDR aGM, GM_ADDR bG
                                                          GM_ADDR tilingGM)
 {
     constexpr bool aTran = false;
-    constexpr bool bTran = false;
+    constexpr bool bTran = (PERM_X2 == 1);
     TPipe pipe;
     GM_ADDR user = GetUserWorkspace(workspaceGM);
     REGISTER_TILING_DEFAULT(BatchMatMulV3TilingData);

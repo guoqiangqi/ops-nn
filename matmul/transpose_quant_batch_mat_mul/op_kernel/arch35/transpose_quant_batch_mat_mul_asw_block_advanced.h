@@ -47,13 +47,20 @@ struct ASWTilingParam {
     uint64_t index;
 };
 
+template <typename T>
+__aicore__ inline constexpr bool IsMxType()
+{
+    return AscendC::IsSameType<T, AscendC::fp8_e8m0_t>::value;
+}
+
 class TransposeQuantBatchMatMulAswBlock {
 public:
     __aicore__ inline TransposeQuantBatchMatMulAswBlock() {}
     __aicore__ inline void Init(const BatchMatMulV3TilingData* tilingData, uint32_t blockIdx);
     __aicore__ inline void UpdateBasicIndex(uint64_t roundIdx);
     __aicore__ inline void UpdateBlockParams(uint64_t roundIdx);
-    __aicore__ inline void CalcGMOffset();
+    template  <bool bTrans>
+    __aicore__ inline void CalcGMOffset(bool isMxType);
 
 public:
     ASWTilingParam params_;
@@ -62,6 +69,7 @@ public:
 
 private:
     const uint64_t WINDOW_LEN = 4;
+    static constexpr int32_t MXFP_MULTI_BASE_SIZE = 2;
     static constexpr uint64_t CUBE_BLOCK = 16UL;
     uint32_t blockIdx_;
 };
@@ -101,7 +109,6 @@ __aicore__ inline void TransposeQuantBatchMatMulAswBlock::UpdateBasicIndex(uint6
         params_.mIndex = params_.mainRow * params_.mCoreNum + tailIndex % params_.mTailCoreNum;
         params_.nIndex = (tailIndex / params_.mTailCoreNum) % params_.nCnt;
     }
-
     if (rowIdx & 1) {
         params_.nIndex = params_.nCnt - 1 - params_.nIndex;
     }
@@ -114,8 +121,8 @@ __aicore__ inline void TransposeQuantBatchMatMulAswBlock::UpdateBlockParams(uint
     params_.singleCoreN =
         params_.nIndex != (params_.nCnt - 1UL) ? tilingData_->matMulTilingData.tCubeTiling.baseN : params_.nBaseTail;
 }
-
-__aicore__ inline void TransposeQuantBatchMatMulAswBlock::CalcGMOffset()
+template  <bool bTrans>
+__aicore__ inline void TransposeQuantBatchMatMulAswBlock::CalcGMOffset(bool isMxType)
 {
     uint64_t mOffset = params_.mIndex * tilingData_->matMulTilingData.tCubeTiling.baseM;
     uint64_t nOffset = params_.nIndex * tilingData_->matMulTilingData.tCubeTiling.baseN;
@@ -126,8 +133,24 @@ __aicore__ inline void TransposeQuantBatchMatMulAswBlock::CalcGMOffset()
                       nOffset;
     offset_.offsetC = mOffset * tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.N +
                       offset_.batchOffset * tilingData_->matMulTilingData.tCubeTiling.N + nOffset;
-    offset_.offsetPerTokenScale = mOffset;
-    offset_.offsetScale = nOffset;
+    if (isMxType) {
+        int32_t pertokenScaleK = MXFP_MULTI_BASE_SIZE;
+        int32_t scaleK = MXFP_MULTI_BASE_SIZE;
+        pertokenScaleK *=
+            CeilDiv(static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.Ka), MXFP_DIVISOR_SIZE);
+        if constexpr (bTrans) {
+            scaleK *= CeilDiv(static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.Ka), MXFP_DIVISOR_SIZE);
+        }
+        offset_.offsetPerTokenScale =
+            mOffset * tilingData_->cBatchDimAll * pertokenScaleK + offset_.batchOffset * pertokenScaleK;
+        offset_.offsetScale =
+            offset_.batchOffset * tilingData_->matMulTilingData.tCubeTiling.N * MXFP_MULTI_BASE_SIZE *
+                CeilDiv(static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.Ka), MXFP_DIVISOR_SIZE) +
+            nOffset * scaleK;
+    } else {
+        offset_.offsetPerTokenScale = mOffset;
+        offset_.offsetScale = nOffset;
+    }
 }
 
 } // namespace TransposeQuantBatchMatMulAdvanced
