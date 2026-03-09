@@ -48,7 +48,7 @@ private:
     __aicore__ inline void CopyOutFirstStep(int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen);
     __aicore__ inline void ComputeFirstStep(int64_t rowLen, int64_t colLen);
 private:
-    TPipe *Ppipe_;
+    TPipe *pipe_;
     const IndexPutWithSortV2TilingData *tiling_;
     AscendC::GlobalTensor<SELF_TYPE> outputGm_;
     AscendC::GlobalTensor<IDX_TYPE> indicesGm_;
@@ -133,7 +133,7 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
         indexGmOfst -= 1;
         CopyIn<IDX_TYPE>(indexTmpLocal, indicesGm_[indexGmOfst], indexLen);
     }
-    CopyIn<int32_t>(posidxLocal, posIdxGm_[posidxGmOfst], rowlen);
+    CopyIn<int32_t>(posidxLocal, posIdxGm_[posidxGmOfst], rowLen);
     valueQue_.EnQue(valueLocal);
     indexQue_.EnQue(indexLocal);
     posidxQue_.EnQue(posidxLocal);
@@ -225,9 +225,9 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
                 if (!isRowLoopEnd) {
                     
                 } else {
-
+                   int64_t valueSumWsOfset = 
+                   int64_t indexWsOfset = 
                 }
-
             }
             repeatCount = 0;
         }
