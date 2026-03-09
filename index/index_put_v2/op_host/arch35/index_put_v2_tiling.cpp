@@ -23,6 +23,8 @@ namespace optiling {
 using namespace Ops::Base;
 using Ops::NN::Optiling::TilingRegistry;
 
+REGISTER_OPS_TILING_TEMPLATE(IndexPutV2Simt, IndexSimtTiling, 10);
+
 static ge::graphStatus Tiling4IndexPutV2(gert::TilingContext* context)
 {
   OP_LOGD(context->GetNodeName(), "Tiling4IndexPutV2 rt2.0 is running.");
