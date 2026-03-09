@@ -16,11 +16,11 @@
 // #ifndef ADAPTIVE_AVG_POOL2D_SIMT_H
 // #define ADAPTIVE_AVG_POOL2D_SIMT_H
 
-// #include "kernel_operator.h"
-// #include "../inc/load_store_utils.h"
-// #include "../inc/platform.h"
-// #include "../inc/kernel_utils.h"
-// #include "../../adaptive_pool2d_common/arch35/adaptive_avg_pool2d_struct.h"
+#include "kernel_operator.h"
+#include "../inc/load_store_utils.h"
+#include "../inc/platform.h"
+#include "../inc/kernel_utils.h"
+#include "../../adaptive_pool2d_common/arch35/adaptive_avg_pool2d_struct.h"
 
 // using namespace AscendC;
 
