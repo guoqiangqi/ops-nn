@@ -34,7 +34,7 @@ template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, t
 class IndexPutWithSortV2Kernel {
 private:
     __aicore__ inline IndexPutWithSortV2Kernel(TPipe *pipe, const IndexPutWithSortV2TilingData *tilingData)
-        : Ppipe_(pipe), tiling_(tilingData)
+        : Ppipe_(pipe), tilingData_(tilingData)
     {}
 
     __aicore__ inline void Init(GM_ADDR self, GM_ADDR sortIndices, GM_ADDR posIdx, GM_ADDR values,
@@ -49,7 +49,7 @@ private:
     __aicore__ inline void ComputeFirstStep(int64_t rowLen, int64_t colLen);
 private:
     TPipe *pipe_;
-    const IndexPutWithSortV2TilingData *tiling_;
+    const IndexPutWithSortV2TilingData *tilingData_;
     AscendC::GlobalTensor<SELF_TYPE> outputGm_;
     AscendC::GlobalTensor<IDX_TYPE> indicesGm_;
     AscendC::GlobalTensor<int32_t> posIdxGm_;
@@ -99,7 +99,7 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
     valuesTempSumWsGm_.SetGlobalBuffer((__gm__ CAST_TYPE*)workspace, valueTmpCols * blockNum_ * TWO);
     auto indexSumStartAddr = (__gm__ CAST_TYPE*)workspace + valueTmpCols * blockNum_ * TWO;
     indexSumWsGm_.SetGlobalBuffer((__gm__ IDX_TYPE*)indexSumStartAddr, blockNum_ * indexBlockNum);
-    InitGlobalMemory(indexSumGm_[blockId_ * indexBlockNum], indexBlockNum, IDX_TYPE(-1));
+    InitGlobalMemory(indexSumWsGm_[blockId_ * indexBlockNum], indexBlockNum, IDX_TYPE(-1));
 }
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
