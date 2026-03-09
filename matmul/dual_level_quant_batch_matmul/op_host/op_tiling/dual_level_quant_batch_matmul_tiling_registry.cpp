@@ -38,15 +38,23 @@ static ge::graphStatus DualLevelQuantBatchMatmulTilingFunc(gert::TilingContext* 
     NpuArch npuArch = NpuArch::DAV_RESV;
 
     auto* compileInfoPtr = reinterpret_cast<const DualLevelQuantBatchMatmulCompileInfo*>(context->GetCompileInfo());
+    uint32_t aicNum = 0;
+    uint32_t aivNum = 0;
     if (compileInfoPtr == nullptr) {
         auto platformInfoPtr = context->GetPlatformInfo();
         OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "platformInfoPtr is null");
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
         npuArch = ascendcPlatform.GetCurNpuArch();
+        aicNum = ascendcPlatform.GetCoreNumAic();
+        aivNum = ascendcPlatform.GetCoreNumAiv();
     } else {
         npuArch = compileInfoPtr->npuArch;
+        aicNum = compileInfoPtr->aivNum;
+        aivNum = compileInfoPtr->aicNum;
     }
     OP_LOGE_IF(npuArch != NpuArch::DAV_3510, ge::GRAPH_FAILED, context->GetNodeName(), "Platform not supported");
+    OP_LOGE_IF(aivNum != 2 * aicNum, ge::GRAPH_FAILED, context->GetNodeName(),
+               "aicNum:aivNum should be 1:2, actual aicNum: %u, aivNum: %u.", aicNum, aivNum);
     return TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
@@ -63,6 +71,7 @@ static ge::graphStatus TilingParseForDualLevelQuantBatchMatmul(gert::TilingParse
     compileInfoPtr->aivNum = ascendcPlatform.GetCoreNumAiv();
     compileInfoPtr->aicNum = ascendcPlatform.GetCoreNumAic();
     OP_LOGE_IF(compileInfoPtr->aicNum == 0, ge::GRAPH_FAILED, context->GetNodeName(), "aicNum is 0");
+    OP_LOGE_IF(compileInfoPtr->aivNum == 0, ge::GRAPH_FAILED, context->GetNodeName(), "aivNum is 0");
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfoPtr->l1Size);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfoPtr->l0cSize);
