@@ -10,6 +10,7 @@
 
 #include "adaptive_avg_pool2d_assist_matrix.h"
 #include "adaptive_avg_pool3d.h"
+#include "adaptive_avg_pool2d.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "shape_op.h"
@@ -29,6 +30,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -115,6 +117,16 @@ static bool CheckInputOutputShape(const aclTensor* self, const aclTensor* out)
                 ACLNN_ERR_PARAM_INVALID, "Out_shape[%lu]: %ld should equal to input_shape[%lu]: %ld", i, outputShape.GetDim(i),
                 i, inputShape.GetDim(i));
             return false;
+        }
+    }
+    // hw_dim should bigger than 0
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        for (size_t i = outputDimNum - 2 ; i < inputDimNum; i++) {
+            if (inputShape.GetDim(i) <= 0) {
+                OP_LOGE(
+                    ACLNN_ERR_PARAM_INVALID, "self'dims is invalid, self No.[%lu] dim is not bigger than [%d].", i + 1, 0);
+                return false;
+            }
         }
     }
     return true;
@@ -236,7 +248,13 @@ static aclnnStatus DoReduceMean(const aclTensor* self, aclTensor* out, aclOpExec
 static aclnnStatus DoAdaptiveAvgPool2D(
     const aclTensor* self, const aclIntArray* outputSize, aclTensor* out, aclOpExecutor* executor)
 {
-    if (IsSocVersion910B_310P()) {
+    if(Ops::NN::AclnnUtil::IsRegbase()){
+        auto pool2dResult950 = l0op::AdaptiveAvgPool2d(self, outputSize, executor);
+        CHECK_RET(pool2dResult950 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto viewCopyResult = l0op::ViewCopy(pool2dResult950, out, executor);
+        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        return ACLNN_SUCCESS;
+ 	} else if (IsSocVersion910B_310P()) {
         // 将2d参数转换为3d可以使用的参数
         int64_t newOutputSizeData[] = {1, (*outputSize)[0], (*outputSize)[1]};
         aclIntArray* newOutputSize = executor->AllocIntArray(newOutputSizeData, 3);
