@@ -78,44 +78,29 @@ public:
         targetParts = targetParts > 20 ? 20 : targetParts; // 限制使用5%额外内存
         auto partSize = this->indicesDim1 / targetParts; // 每个part的大小
         auto extraSize = this->indicesDim1 % targetParts; // 额外的大小
-        
-        using Q = typename std::conditional<
-            (MODE == 1),
-            typename std::conditional<
-                std::is_same<T, int32_t>::value,
-                int32_t,
-                float
-            >::type,
-            T
-        >::type;
+
         using V = typename std::conditional<
                   std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
                   half,
                   T
                   >::type;
-        using W = typename std::conditional<
-                  std::is_same<Q, int8_t>::value || std::is_same<Q, uint8_t>::value || std::is_same<Q, bool>::value,
-                  half,
-                  Q
-                  >::type;
-
-        ScatterElementsV2NS::TransposeTileForward<T, V, Q> transposeVarTileForward;
-        ScatterElementsV2NS::TransposeTileForward<T, V, Q> transposeUpdatesTileForward;
+        ScatterElementsV2NS::TransposeTileForward<T, V, T> transposeVarTileForward;
+        ScatterElementsV2NS::TransposeTileForward<T, V, T> transposeUpdatesTileForward;
         ScatterElementsV2NS::TransposeTileForward<U, int32_t, int32_t> transposeIndicesTileForward;
-        ScatterElementsV2NS::TransposeTileBackward<Q, W, T> transposeDataTileBackward;
-        ScatterElementsV2NS::ScatterElements<Q, int32_t, MODE, IsScalar> scatterElements;
+        ScatterElementsV2NS::TransposeTileBackward<T, V, T> transposeDataTileBackward;
+        ScatterElementsV2NS::ScatterElements<T, int32_t, MODE, IsScalar> scatterElements;
 
         for (uint32_t i = 0; i <= targetParts; i++) {
             if (i == targetParts && extraSize == 0) {
                 break;
             }
             auto tileSize = (i == targetParts) ? extraSize : partSize;
-            GlobalTensor<Q> xDstGm;
+            GlobalTensor<T> xDstGm;
             GlobalTensor<int32_t> indicesDstGm;
-            GlobalTensor<Q> updatesDstGm;
-            xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ Q*>(this->workspace));
-            indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + partSize * this->xDim0 * sizeof(Q)));
-            updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ Q*>(this->workspace + partSize * this->xDim0 * sizeof(Q) +
+            GlobalTensor<T> updatesDstGm;
+            xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace));
+            indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + partSize * this->xDim0 * sizeof(T)));
+            updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + partSize * this->xDim0 * sizeof(T) +
                                                                      partSize * this->indicesDim0 * sizeof(int32_t)));
             uint32_t coreId = 0;
             // 转置var
