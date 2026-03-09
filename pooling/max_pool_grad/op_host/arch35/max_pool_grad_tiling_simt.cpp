@@ -21,6 +21,7 @@
 #include "../../pool_grad_common/op_kernel/arch35/pool_grad_struct_common.h"
 
 using namespace ge;
+using namespace PoolGradNameSpace;
 namespace optiling {
 static constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
 
