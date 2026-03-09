@@ -48,16 +48,22 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
         op.Process();
     } else if (TILING_KEY_IS(100)) { //100 累加+scatter
         // 显存优化分支
-        GM_ADDR userspace = GetUserWorkspace(workspace);
-        ScatterElementsV2NS::ExecTransposeAndScatterElements<DTYPE_VAR, DTYPE_INDICES, 1, false> op;
-        op.Init(var, indices, updates, &tiling_data, &pipe, userspace);
-        op.Process();
+        if constexpr (std::is_same<DTYPE_VAR, int32_t>::value || std::is_same<DTYPE_VAR, float>::value ||
+                      std::is_same<DTYPE_VAR, half>::value || std::is_same<DTYPE_VAR, bfloat16_t>::value) {
+            GM_ADDR userspace = GetUserWorkspace(workspace);
+            ScatterElementsV2NS::ExecTransposeAndScatterElements<DTYPE_VAR, DTYPE_INDICES, 1, false> op;
+            op.Init(var, indices, updates, &tiling_data, &pipe, userspace);
+            op.Process();
+        }
     } else if (TILING_KEY_IS(110)) { //110 累加+scatter value
         // 显存优化分支
-        GM_ADDR userspace = GetUserWorkspace(workspace);
-        ScatterElementsV2NS::ExecTransposeAndScatterElements<DTYPE_VAR, DTYPE_INDICES, 1, true> op;
-        op.Init(var, indices, updates, &tiling_data, &pipe, userspace);
-        op.Process();
+        if constexpr (std::is_same<DTYPE_VAR, int32_t>::value || std::is_same<DTYPE_VAR, float>::value ||
+                      std::is_same<DTYPE_VAR, half>::value || std::is_same<DTYPE_VAR, bfloat16_t>::value) {
+            GM_ADDR userspace = GetUserWorkspace(workspace);
+            ScatterElementsV2NS::ExecTransposeAndScatterElements<DTYPE_VAR, DTYPE_INDICES, 1, true> op;
+            op.Init(var, indices, updates, &tiling_data, &pipe, userspace);
+            op.Process();
+        }
     } else if (TILING_KEY_IS(1)) {
         // 原始分支，仅支持尾轴场景，需要在算子外部做transpose
         KernelScatterElementsV2<DTYPE_VAR, DTYPE_INDICES, 1> op;

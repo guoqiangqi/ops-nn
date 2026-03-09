@@ -57,10 +57,99 @@ public:
     
     __aicore__ inline void Process() {
         if (this->dim == 1) {
-            
+            this->ProcessMiddleDim();
         } else {
             this->ProcessLastDim();
         }
+    }
+
+    __aicore__ inline void ProcessMiddleDim() {
+        if (this->batchSize == 1) {
+            this->ProcessMiddleDimBatchSizeOne();
+        } else {
+            
+        }
+    }
+
+    __aicore__ inline void ProcessMiddleDimBatchSizeOne() {
+        // 二维场景，先分块，再转置，再scatter，再转置回来
+        auto targetParts = this->indicesDim1 / this->coreNums;
+        targetParts = targetParts > 0 ? targetParts : 1;
+        targetParts = targetParts > 20 ? 20 : targetParts; // 限制使用5%额外内存
+        auto partSize = this->indicesDim1 / targetParts; // 每个part的大小
+        auto extraSize = this->indicesDim1 % targetParts; // 额外的大小
+        
+        using Q = typename std::conditional<
+            (MODE == 1),
+            typename std::conditional<
+                std::is_same<T, int32_t>::value,
+                int32_t,
+                float
+            >::type,
+            T
+        >::type;
+
+        ScatterElementsV2NS::TransposeTileForward<T, Q> transposeVarTileForward;
+        ScatterElementsV2NS::TransposeTileForward<T, Q> transposeUpdatesTileForward;
+        ScatterElementsV2NS::TransposeTileForward<U, int32_t> transposeIndicesTileForward;
+        ScatterElementsV2NS::TransposeTileBackward<Q, T> transposeDataTileBackward;
+        ScatterElementsV2NS::ScatterElements<T, int32_t, MODE, IsScalar> scatterElements;
+
+        for (uint32_t i = 0; i <= targetParts; i++) {
+            if (i == targetParts && extraSize == 0) {
+                break;
+            }
+            auto tileSize = (i == targetParts) ? extraSize : partSize;
+            GlobalTensor<Q> xDstGm;
+            GlobalTensor<int32_t> indicesDstGm;
+            GlobalTensor<Q> updatesDstGm;
+            xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ Q*>(this->workspace));
+            indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + partSize * this->xDim0 * sizeof(Q)));
+            updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ Q*>(this->workspace + partSize * this->xDim0 * sizeof(Q) +
+                                                                     partSize * this->indicesDim0 * sizeof(int32_t)));
+            uint32_t coreId = 0;
+            // 转置var
+            transposeVarTileForward.SetCoreId(&coreId);
+            transposeVarTileForward.Init(this->xGm, xDstGm, this->allUbLocal);
+            transposeVarTileForward.SetShape(this->xDim0, this->xDim1, i * partSize, tileSize);
+            transposeVarTileForward.SetCoreNums(this->coreNums);
+            transposeVarTileForward.Process();
+            // 转置indices
+            transposeIndicesTileForward.SetCoreId(&coreId);
+            transposeIndicesTileForward.Init(this->indicesGm, this->indicesDstGm, this->allUbLocal);
+            transposeIndicesTileForward.SetShape(this->indicesDim0, this->indicesDim1, i * partSize, tileSize);
+            transposeIndicesTileForward.SetCoreNums(this->coreNums);
+            transposeIndicesTileForward.Process();
+
+            // 转置updates
+            if constexpr (!IsScalar) {
+                transposeUpdatesTileForward.SetCoreId(&coreId);
+                transposeUpdatesTileForward.Init(this->updatesGm, updatesDstGm, this->updatesDim0, this->updatesDim1, i * partSize, tileSize);
+                transposeUpdatesTileForward.SetCoreNums(this->coreNums);
+                transposeUpdatesTileForward.Process();
+            } else {
+                this->MoveSrcToDst<T, Q>(this->updatesGm, updatesDstGm, &coreId);
+            }
+            SyncAll();
+            
+            // 执行scatter
+            scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
+            scatterElements.SetXInfo(tileSize, this->xDim0);
+            scatterElements.SetIndicesInfo(tileSize, this->indicesDim0);
+            scatterElements.SetUpdatesInfo(tileSize, this->updatesDim0);
+            scatterElements.SetCoreNums(this->coreNums);
+            scatterElements.Process();
+            SyncAll();
+            
+            // 转置回来
+            coreId = 0;
+            transposeDataTileBackward.SetCoreId(&coreId);
+            transposeDataTileBackward.Init(xDstGm, this->xGm, tileSize, this->xDim0, i * partSize, this->xDim1);
+            transposeDataTileBackward.SetCoreNums(this->coreNums);
+            transposeDataTileBackward.Process();
+            SyncAll();
+        }
+
     }
 
     __aicore__ inline void ProcessLastDim() {
