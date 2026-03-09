@@ -31,12 +31,12 @@ bool MatMulV3MNEqOneTiling::IsCapable()
     if (args_.mValue != 1UL && args_.nValue != 1UL) {
         return false;
     }
-    if (args_.mValue == 1UL && (args_.nValue < BASE_K || args_.nValue % compileInfo_.aivNum != 0)) {
-        return false;
-    }
-    if (args_.nValue == 1UL && (args_.mValue < BASE_K || args_.mValue % compileInfo_.aivNum != 0)) {
-        return false;
-    }
+    // if (args_.mValue == 1UL && (args_.nValue < BASE_K || args_.nValue % compileInfo_.aivNum != 0)) {
+    //     return false;
+    // } 
+    // if (args_.nValue == 1UL && (args_.mValue < BASE_K || args_.mValue % compileInfo_.aivNum != 0)) {
+    //     return false;
+    // }
     if (args_.kValue % BASE_K != 0) {
         return false;
     }
@@ -45,18 +45,19 @@ bool MatMulV3MNEqOneTiling::IsCapable()
 
 ge::graphStatus MatMulV3MNEqOneTiling::DoOpTiling()
 {
+    // 仅考虑K循环 N根据BASE_MN分多核 不再切分
     uint64_t m = args_.mValue;
     uint64_t n = args_.nValue;
     uint64_t k = args_.kValue;
-    uint64_t useCoreNum = compileInfo_.aivNum;
-    // 仅考虑K循环 N分多核
-    uint64_t baseMN = n == 1 ? m / useCoreNum : n / useCoreNum;
-    uint64_t baseK = LIMIT_UB / baseMN;
-    uint64_t loopK = k / baseK;
-    runInfo_.oneInfo.baseMN = baseMN;
-    runInfo_.oneInfo.baseK = baseK;
-    runInfo_.oneInfo.loopMN = 1;
+    // 按照BASE_MN=32切分需要使用的总核数
+    uint64_t useAllCoreNum = m == 1 ? ops::CeilDiv(n, BASE_MN) : ops::CeilDiv(m, BASE_MN);
+    // 尾核需要处理的MN方向个数
+    uint64_t tailMN =  m == 1 ? n % BASE_MN : m % BASE_MN;
+    uint64_t useCoreNum = useAllCoreNum >= compileInfo_.aivNum ? compileInfo_.aivNum : useAllCoreNum;
+    uint64_t loopK = k / BASE_K;
+    runInfo_.oneInfo.tailMN = tailMN;
     runInfo_.oneInfo.loopK = loopK;
+    runInfo_.oneInfo.useAllCoreNum = useAllCoreNum;
     runInfo_.usedCoreNum = useCoreNum;
     return ge::GRAPH_SUCCESS;
 }

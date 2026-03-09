@@ -434,16 +434,10 @@ protected:
 
     virtual ge::graphStatus GetTilingDataProcess(MatMulV3MNEqOneBasicTilingData &mnEqOneBasicTilingData) const
     {
+        mnEqOneBasicTilingData.useAllCoreNum = runInfo_.oneInfo.useAllCoreNum;
         mnEqOneBasicTilingData.usedCoreNum = runInfo_.usedCoreNum;
-        mnEqOneBasicTilingData.m = args_.mValue;
-        mnEqOneBasicTilingData.n = args_.nValue;
-        mnEqOneBasicTilingData.k = args_.kValue;
-        mnEqOneBasicTilingData.baseK = runInfo_.oneInfo.baseK;
-        mnEqOneBasicTilingData.baseMN = runInfo_.oneInfo.baseMN;
-        mnEqOneBasicTilingData.loopMN = runInfo_.oneInfo.loopMN;
+        mnEqOneBasicTilingData.tailMN = runInfo_.oneInfo.tailMN;
         mnEqOneBasicTilingData.loopK = runInfo_.oneInfo.loopK;
-        mnEqOneBasicTilingData.isATrans = args_.isATrans;
-        mnEqOneBasicTilingData.isBTrans = args_.isBTrans;
         mnEqOneBasicTilingData.hasBias = args_.hasBias;
         return ge::GRAPH_SUCCESS;
     }

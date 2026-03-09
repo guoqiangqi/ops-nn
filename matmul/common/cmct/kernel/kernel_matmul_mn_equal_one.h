@@ -138,7 +138,6 @@ public:
         if ASCEND_IS_AIC {
             return;
         }
-        Init(params);
         // Instantiate mmadOp
         BlockMmadOp blockMmadOp;
         // Get blockIdx 这里是硬件获得的blockidx
@@ -149,15 +148,16 @@ public:
         Init(params);
 
         BlockSchedulerOp bs(params.problemShape, params.schParams);
-        BlockInfo blockInfo = bs.GetBlockInfo();
-        // todo:魔鬼数字 ====================================
-        bool transA = Get<0>(blockInfo);
-        bool transB = Get<1>(blockInfo);
-        bool hasBias = Get<2>(blockInfo);
-        int64_t baseMN = bs.GetBaseMN();
-        int64_t baseK = bs.GetBaseK();
+        int64_t realBlockNum = bs.GetRealBlockNum();
+        if (curBlockIdx >= realBlockNum) {
+            return;
+        }
+        int64_t tileNum = bs.GetTileNum();
         int64_t loopK = bs.GetLoopK();
-        int64_t loopMN = bs.GetLoopMN();
+        int64_t tileMN = bs.GetTailMN();
+        bool hasBias = bs.GetBias();
+        int64_t baseMN = 32;
+        int64_t baseK = 512;
         int64_t blockShapeMN = loopMN * baseMN;
         int64_t blockShapeK = loopK * baseK;
         TupleShape blockShape = {blockShapeK, blockShapeMN, baseK, baseMN};
@@ -167,7 +167,6 @@ public:
         }
         blockMmadOp.Init(problemShape_, blockShape, loopK, loopMN, hasBias, dataCopyMode);
         // todo:尾快剩余n的处理
-        int64_t tileNum = blockNum;
         int64_t loopOffsetA = blockShapeMN;
         int64_t loopOffsetB = blockShapeMN;
         if (m_ == 1 && transB) {
