@@ -119,6 +119,19 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::GetTilingData(TilingResult& 
 
 ge::graphStatus TransposeQuantBatchMatMulAswTiling::GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const
 {
+    if (x1Scale!=null && x1Scale->GetDataType() == ge::DT_FLOAT8_E8M0) {
+        tilingData_.matmulTiling.mxTypePara =
+            (SCALER_FACTOR_MIN << SCALER_FACTOR_N_BIT) + (SCALER_FACTOR_MIN << SCALER_FACTOR_M_BIT);
+        tilingData_.matmulTiling.mxTypePara += (SCALER_FACTOR_DEFAULT << SCALER_FACTOR_B_BIT) + SCALER_FACTOR_DEFAULT;
+        // if (basicTiling_.scaleFactorA >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorA <= SCALER_FACTOR_MAX &&
+        //     basicTiling_.scaleFactorB >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorB <= SCALER_FACTOR_MAX) {
+        //     tilingData_.matmulTiling.mxTypePara +=
+        //         (basicTiling_.scaleFactorB << SCALER_FACTOR_B_BIT) + basicTiling_.scaleFactorA;
+        // } else {
+        //     tilingData_.matmulTiling.mxTypePara +=
+        //         (SCALER_FACTOR_DEFAULT << SCALER_FACTOR_B_BIT) + SCALER_FACTOR_DEFAULT;
+        // }
+    }
     tilingData.batchSplitFactor = batchSplitFactor_;
     return MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
 }
