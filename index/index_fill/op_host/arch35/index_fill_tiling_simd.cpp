@@ -36,6 +36,7 @@ constexpr uint64_t SIMD_RESERVED_SIZE = static_cast<uint64_t>(8) * 1024;
 
 bool IndexFillSimdTiling::IsCapable()
 {
+    OP_LOGE(context_->GetNodeName(), "IndexFill simd IsCapable enter, Q is: %llu, dtypeSize: %llu", inputData.Q, inputData.dtypeSize);
     if (inputData.Q * inputData.dtypeSize <= SIMD_THRESHPLD) {
         return false;
     }
@@ -131,12 +132,14 @@ uint64_t IndexFillSimdTiling::GetTilingKey() const
         dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B64);
     }
     const uint64_t tilingKey = GET_TPL_TILING_KEY(templateMode, dTypeMode);
+    inputData.tilingKey = tilingKey;
     return tilingKey;
 }
 
 void IndexFillSimdTiling::SetTilingData()
 {
     IndexFill::IndexFillSimdTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimdTilingData>();
+    tilingData->tilingKey = static_cast<int64_t>(inputData.tilingKey);
     tilingData->p = static_cast<int64_t>(inputData.P);
     tilingData->n = static_cast<int64_t>(inputData.N);
     tilingData->q = static_cast<int64_t>(inputData.Q);

@@ -95,6 +95,7 @@ public:
 
 class IndexFillSimdTilingData {
 public:
+    int64_t tilingKey;
     int64_t p;
     int64_t n;
     int64_t q;
