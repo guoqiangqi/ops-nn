@@ -131,7 +131,7 @@ uint64_t IndexFillSimdTiling::GetTilingKey() const
     if (indicesNum > INT32_MAX) {
         dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B64);
     }
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(templateMode, dTypeMode);
+    uint64_t tilingKey = GET_TPL_TILING_KEY(templateMode, dTypeMode);
     inputData.tilingKey = tilingKey;
     return tilingKey;
 }
