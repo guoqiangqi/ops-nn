@@ -67,6 +67,7 @@ PatternUniqPtr MakePatternForLayernormV3(bool make_cast1_as_output)
 {
     std::string pattern_name = make_cast1_as_output ? "PatternForLayernormV3S2" : "PatternForLayernormV3S1";
     auto graph_builder = es::EsGraphBuilder(pattern_name.c_str());
+    
     auto [x1,x2,gamma,beta,bias] = graph_builder.CreateInputs<5>();
     auto add1 = x2 + bias;
     auto add2 = x1 + add1;
