@@ -33,24 +33,24 @@ public:
         // init gm inputs
         pipe = pipeIn;
         seq = tilingData->seq;
-        int64_t formerBlockLength = tilingData->blockFormer * tilingData->col;//前驱块元素数
+        int64_t formerBlockLength = tilingData->blockFormer * tilingData->col;
         int64_t curRowsNum =
-            (GetBlockIdx() != tilingData->blockNum - 1) ? tilingData->blockFormer : tilingData->blockTail;//若非尾block。rownum为blockformer
+            (GetBlockIdx() != tilingData->blockNum - 1) ? tilingData->blockFormer : tilingData->blockTail;
 
         int64_t curBlockBatchRowNum = curRowsNum / seq;
         int64_t blockBatchOffset = tilingData->blockFormer / seq;
         int64_t blockStartBatch = blockBatchOffset * tilingData->col;
 
-        int64_t curBlockLength = curRowsNum * tilingData->col;//当前block的元素数
+        int64_t curBlockLength = curRowsNum * tilingData->col;
         int64_t curBlockBatchLength = curBlockBatchRowNum * tilingData->col;
-        colAlign = tilingData->colAlignV;//采用向量列对齐（16）
+        colAlign = tilingData->colAlignV;
 
-        int64_t wsLenPerBlock = colAlign * (WORKSPACE_NUM + 2 * blockBatchOffset);//
+        int64_t wsLenPerBlock = colAlign * (WORKSPACE_NUM + 2 * blockBatchOffset);
 
 
         pdGammaOutTensorGM.SetGlobalBuffer((__gm__ U*)pdGamma, tilingData->col);
         pdBetaOutTensorGM.SetGlobalBuffer((__gm__ U*)pdBeta, tilingData->col);
-        workspaceGMOri.SetGlobalBuffer((__gm__ float*)workspace, wsLenPerBlock * (tilingData->blockNum - 1) + curBlockBatchRowNum * colAlign);//全局缓冲区，对尾核特殊处理
+        workspaceGMOri.SetGlobalBuffer((__gm__ float*)workspace, wsLenPerBlock * (tilingData->blockNum - 1) + curBlockBatchRowNum * colAlign);
 
         if (GetBlockIdx() < tilingData->blockNum) {
             dyInTensorGM.SetGlobalBuffer((__gm__ T*)dy + formerBlockLength * GetBlockIdx(), curBlockLength);
@@ -58,7 +58,7 @@ public:
             rstdInTensorGM.SetGlobalBuffer((__gm__ float*)rstd + tilingData->blockFormer * GetBlockIdx(), curRowsNum);
             meanInTensorGM.SetGlobalBuffer((__gm__ float*)mean + tilingData->blockFormer * GetBlockIdx(), curRowsNum);
             scaleInTensorGM.SetGlobalBuffer((__gm__ T*)scale + blockStartBatch, curBlockBatchLength);
-            gammaInTensorGM.SetGlobalBuffer((__gm__ U*)gamma, tilingData->col);//与数据总列对齐，后续广播为diag（可理解为某一行输入中的元素关注度由放缩系数控制，所以与列对齐）
+            gammaInTensorGM.SetGlobalBuffer((__gm__ U*)gamma, tilingData->col);
             betaInTensorGM.SetGlobalBuffer((__gm__ U*)beta, tilingData->col);
             // init gm outputs
             pdXOutTensorGM.SetGlobalBuffer((__gm__ T*)pdX + formerBlockLength * GetBlockIdx(), curBlockLength);
@@ -66,8 +66,7 @@ public:
             pdShiftOutTensorGM.SetGlobalBuffer((__gm__ T*)pdShift + blockStartBatch, curBlockBatchLength);
 
             // init workspace
-            colLen = tilingData->col;//赋值成员变量，保存实际列数
-            //当前核心完整工作缓冲区
+            colLen = tilingData->col;
             dGammaWorkspaceGM.SetGlobalBuffer(
                 (__gm__ float*)workspace + wsLenPerBlock * GetBlockIdx(), colAlign);
             dBetaWorkspaceGM.SetGlobalBuffer(
@@ -77,13 +76,13 @@ public:
             dShiftWorkspaceGM.SetGlobalBuffer(
                 (__gm__ float*)workspace + wsLenPerBlock * GetBlockIdx() + (curBlockBatchRowNum + 2) * colAlign, curBlockBatchRowNum * colAlign);
             mul1WorkspaceGM.SetGlobalBuffer(
-                (__gm__ float*)workspace + wsLenPerBlock * GetBlockIdx() + (2 * curBlockBatchRowNum + 2) * colAlign, colAlign);//中间乘法结果workspace
+                (__gm__ float*)workspace + wsLenPerBlock * GetBlockIdx() + (2 * curBlockBatchRowNum + 2) * colAlign, colAlign);
             mul3WorkspaceGM.SetGlobalBuffer(
-                (__gm__ float*)workspace + wsLenPerBlock * GetBlockIdx() + (2 * curBlockBatchRowNum + 3) * colAlign, colAlign);//同中间结果workspace，大小colalign
+                (__gm__ float*)workspace + wsLenPerBlock * GetBlockIdx() + (2 * curBlockBatchRowNum + 3) * colAlign, colAlign);
 
             // clear workspace and pdGamma/pdBeta outputs
             int64_t wsLen = colAlign * curBlockBatchRowNum;
-            InitOutput<float>(dGammaWorkspaceGM, colAlign, 0.0);//只初始化前两个workspace
+            InitOutput<float>(dGammaWorkspaceGM, colAlign, 0.0);
             InitOutput<float>(dBetaWorkspaceGM, colAlign, 0.0);
             InitOutput<float>(dScaleWorkspaceGM, wsLen, 0.0);
             InitOutput<float>(dShiftWorkspaceGM, wsLen, 0.0);
@@ -99,7 +98,7 @@ public:
             }
             PipeBarrier<PIPE_ALL>();
             // init queues
-            int64_t bufferSize = tilingData->ubFormer * sizeof(float);//列数
+            int64_t bufferSize = tilingData->ubFormer * sizeof(float);
             pipe.InitBuffer(queIn0, 1, bufferSize);
             pipe.InitBuffer(queIn1, 1, bufferSize);
             pipe.InitBuffer(queIn2, 1, bufferSize);

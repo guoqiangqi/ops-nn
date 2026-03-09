@@ -41,17 +41,12 @@ public:
         GM_ADDR pdGamma, GM_ADDR pdBeta, GM_ADDR workspace, const AdaLayerNormGradTilingDataCommon* tilingData, TPipe& pipeIn)
     {
         // init gm inputs
-        // printf("blockFormer:%d,blockTail:%d,blockNum:%d\n",tilingData->blockFormer, tilingData->blockTail, tilingData->blockNum);
-        // printf("ubformer:%d,ubTailOfFormerBlock:%d, ubTailOfTailBlock:%d\n", tilingData->ubFormer, tilingData->ubTailOfFormerBlock, tilingData->ubTailOfTailBlock);
-        // printf("ubLoopOfFormerBlock:%d, ubLoopOfTailBlock:%d\n", tilingData->ubLoopOfFormerBlock, tilingData->ubLoopOfTailBlock);
-        // printf("wholeBufferBytes:%d,lastRBufferBytes:%d,NlastRBufferBytes:%d, lastBrcbBufferBytes:%d\n",tilingData->wholeBufferBytes, 
-        // tilingData->lastRBufferBytes, tilingData->nlastRBufferBytes, tilingData->lastBrcbBufferBytes);
-        // printf("row:%d, col:%d, colM:%d, colV:%d, seq:%d, batch:%d\n", tilingData->row, tilingData->col, tilingData->colAlignM, tilingData->colAlignV, tilingData->seq, tilingData->batch);
+
         pipe = pipeIn;
         int64_t curRowsNum =
             (GetBlockIdx() != tilingData->blockNum - 1) ? tilingData->blockFormer : tilingData->blockTail;
-        int64_t formerBlockLength = tilingData->blockFormer * tilingData->col;//计算内存偏移量
-        int64_t curBlockLength = curRowsNum * tilingData->col;//dy和x的
+        int64_t formerBlockLength = tilingData->blockFormer * tilingData->col;
+        int64_t curBlockLength = curRowsNum * tilingData->col;
         int64_t wsLenPerBlock = tilingData->colAlignV * COMMON_CONSTANT_TWO;//workspace_per_block
 
         //分配四个参数的梯度GM空间
@@ -60,7 +55,7 @@ public:
         //新增输出
         pdScaleOutTensorGM.SetGlobalBuffer((__gm__ T*)pdScale, tilingData->batch * tilingData->col);
         pdShiftOutTensorGM.SetGlobalBuffer((__gm__ T*)pdShift, tilingData->batch * tilingData->col);
-        workspaceGMOri.SetGlobalBuffer((__gm__ float*)workspace, wsLenPerBlock * tilingData->blockNum);//每一个block需要两行用于存储pdbeta和pdgamma，全部block需要的存储元素总数blocknum*colAlignV*2
+        workspaceGMOri.SetGlobalBuffer((__gm__ float*)workspace, wsLenPerBlock * tilingData->blockNum);
 
         if (GetBlockIdx() < tilingData->blockNum) {
             int64_t blockStartBatchIdx = ( GetBlockIdx() * tilingData->blockFormer) / tilingData->seq;
@@ -73,14 +68,14 @@ public:
             gammaInTensorGM_.SetGlobalBuffer((__gm__ U*)gamma, tilingData->col);
             //新增输入
             betaInTensorGM_.SetGlobalBuffer((__gm__ U*)beta, tilingData->col);
-            scaleInTensorGM_.SetGlobalBuffer((__gm__ T*)scale + blockStartBatchIdx * tilingData->col, (curRowsNum / tilingData->seq) * tilingData->col);//需要进一步适配，大小和起始地址均需重新计算
+            scaleInTensorGM_.SetGlobalBuffer((__gm__ T*)scale + blockStartBatchIdx * tilingData->col, (curRowsNum / tilingData->seq) * tilingData->col);
             
        
             // init gm outputs
             pdXOutTensorGM_.SetGlobalBuffer((__gm__ T*)pdX + formerBlockLength * GetBlockIdx(), curBlockLength);
 
             // init workspace
-            workspaceGM.SetGlobalBuffer((__gm__ float*)workspace + wsLenPerBlock * GetBlockIdx(), wsLenPerBlock);//每个block需要的结果存储大小和指针偏移
+            workspaceGM.SetGlobalBuffer((__gm__ float*)workspace + wsLenPerBlock * GetBlockIdx(), wsLenPerBlock);
             // clear pdGamma/pdBeta outputs
             if constexpr (!isDeterministic) {
                 if (GetBlockIdx() == 0) {
@@ -179,7 +174,7 @@ private:
         intriParams.blockCount = 1;
         intriParams.blockLen = tilingData->col * sizeof(U);
         intriParams.srcStride = 0;
-        intriParams.dstStride = 0;//stride：数据块间隔
+        intriParams.dstStride = 0;
         if constexpr (IsSameType<U, float>::value) {
             DataCopyPad(buffer4_.ReinterpretCast<U>(), betaInTensorGM_, intriParams, padParams);
         } else {
@@ -191,8 +186,8 @@ private:
         if constexpr (!IsSameType<U, float>::value) {
             Cast(
                 buffer4_, buffer4_.ReinterpretCast<U>()[tilingData->colAlignM], RoundMode::CAST_NONE,
-                tilingData->colAlignV);//精度转换，转为计算时所需类型
-            PipeBarrier<PIPE_V>();//阻塞相同流水，PIPE_V为流水类别
+                tilingData->colAlignV);
+            PipeBarrier<PIPE_V>();
         }
         
     }
@@ -205,7 +200,7 @@ private:
         intriParams.blockCount = 1;
         intriParams.blockLen = tilingData->col * sizeof(U);
         intriParams.srcStride = 0;
-        intriParams.dstStride = 0;//stride：数据块间隔
+        intriParams.dstStride = 0;
         if constexpr (IsSameType<U, float>::value) {
             DataCopyPad(buffer3_.ReinterpretCast<U>(), gammaInTensorGM_, intriParams, padParams);
         } else {
@@ -239,13 +234,13 @@ private:
         ScaleReEleNum_ = ScaleReRowNum_ * tilingData->col;
 
         if (likely(tilingData->colAlignV == tilingData->col)) {
-            intriParams.blockCount = 1;//列数对齐，一次性拷贝
+            intriParams.blockCount = 1;
             intriParams.blockLen = ScaleReEleNum_ * sizeof(T);
         } else {
 
-            intriParams.blockCount = ScaleReRowNum_;//列数未对齐，每行单独拷贝
+            intriParams.blockCount = ScaleReRowNum_;
             intriParams.blockLen = tilingData->col * sizeof(T);
-            padParams.isPad = true;//需要填充
+            padParams.isPad = true;
             padParams.rightPadding = tilingData->colAlignM - tilingData->col;
         }
         intriParams.srcStride = 0;
@@ -262,7 +257,7 @@ private:
         queue5_.EnQue(buffer5_);
     }
 
-    __aicore__ inline void ComputePhase0(const AdaLayerNormGradTilingDataCommon* tilingData)//深精度对齐
+    __aicore__ inline void ComputePhase0(const AdaLayerNormGradTilingDataCommon* tilingData)
     {
         // cast scale to buffer5_
         buffer5_ = queue5_.DeQue<float>();
@@ -292,31 +287,31 @@ private:
         const int64_t outerIdx, const int64_t curRowsNum, const AdaLayerNormGradTilingDataCommon* tilingData)
     {
         // copy_in dy to buffer1_
-        buffer1_ = queue1_.AllocTensor<float>();//分配UB缓冲
+        buffer1_ = queue1_.AllocTensor<float>();
         DataCopyPadParams padParams{false, 0, 0, 0};
         DataCopyParams intriParams;
         if (likely(tilingData->colAlignV == tilingData->col)) {
             intriParams.blockCount = 1;
-            intriParams.blockLen = curRowsNum * tilingData->col * sizeof(T);//无需对齐时，一个连续块，直接算块总大小
+            intriParams.blockLen = curRowsNum * tilingData->col * sizeof(T);
         } else {
-            intriParams.blockCount = curRowsNum;//当前需处理行数
-            intriParams.blockLen = tilingData->col * sizeof(T);//当前列的大小
-            padParams.isPad = true;//需要填充
-            padParams.rightPadding = tilingData->colAlignM - tilingData->col;//选择右填充，填充元素个数为（基准对齐数-实际列数）
+            intriParams.blockCount = curRowsNum;
+            intriParams.blockLen = tilingData->col * sizeof(T);
+            padParams.isPad = true;
+            padParams.rightPadding = tilingData->colAlignM - tilingData->col;
         }
-        intriParams.srcStride = 0;//连续
+        intriParams.srcStride = 0;
         intriParams.dstStride = 0;
         if constexpr (IsSameType<T, float>::value) {
             DataCopyPad(
                 buffer1_.ReinterpretCast<T>(), dyInTensorGM_[tilingData->ubFormer * tilingData->col * outerIdx],
-                intriParams, padParams);//为float时，直接计算src偏移后进行copy
+                intriParams, padParams);
         } else {
             DataCopyPad(
                 buffer1_.ReinterpretCast<T>()[tilingData->wholeBufferElemNums],
                 dyInTensorGM_[tilingData->ubFormer * tilingData->col * outerIdx], intriParams, padParams);
-        }//不为float时，dst计算偏移colAlignM*ubFormer，因为为FB16或者half时，元素数量为float的两倍，所以偏移数量为float时的数量
+        }
 
-        queue1_.EnQue(buffer1_);//入列
+        queue1_.EnQue(buffer1_);
     }
 
     __aicore__ inline void ComputePhase1(
@@ -326,9 +321,9 @@ private:
         // reduce0 = reduce dy to tensor8
         buffer1_ = queue1_.DeQue<float>();
         if constexpr (!IsSameType<T, float>::value) {
-            CastToFloat(buffer1_, buffer11_, curRowsNum, tilingData, tilingData->wholeBufferElemNums);//若数据不为float时，需对齐计算精度为深精度
+            CastToFloat(buffer1_, buffer11_, curRowsNum, tilingData, tilingData->wholeBufferElemNums);
         }
-        PipeBarrier<PIPE_V>();//阻塞PIPE_V类别流水，等待精度对齐
+        PipeBarrier<PIPE_V>();
         NlastBatchReduceSum(buffer8_, buffer1_, curRowsNum, startRow, tilingData);//reduce dy to buffer8
         PipeBarrier<PIPE_V>();
         
@@ -354,11 +349,10 @@ private:
     {
         // block_broadcast_2 mean to buffer13_
         buffer2_ = queue2_.DeQue<float>();
-        BlockBroadcast<float>(buffer12_, buffer2_, curRowsNum);//用Brcb进行广播（每次取八个数，填充到结果张量的8个datablock中）
+        BlockBroadcast<float>(buffer12_, buffer2_, curRowsNum);
         
         queue2_.FreeTensor(buffer2_);
         PipeBarrier<PIPE_V>();
-        // printf("ComputePhase2 done\n");
     }
 
     __aicore__ inline void CopyInPhase3(
@@ -389,7 +383,6 @@ private:
                 xInTensorGM_[tilingData->ubFormer * tilingData->col * outerIdx], intriParams, padParams);
         }
         queue0_.EnQue(buffer0_);
-        // printf("CopyInPhase3 done\n");
     }
 
     __aicore__ inline void ComputePhase3(
@@ -403,7 +396,6 @@ private:
         PipeBarrier<PIPE_V>();
         BinElemWithInlinedLastBrcFP32(buffer0_, buffer0_, buffer12_, curRowsNum, tilingData, Sub);//x-μ
         PipeBarrier<PIPE_V>();
-        // printf("ComputePhase3 done\n");
     }
 
     __aicore__ inline void CopyInPhase4(
@@ -418,8 +410,7 @@ private:
         intriParams.srcStride = 0;
         intriParams.dstStride = 0;
         DataCopyPad(buffer2_, rstdInTensorGM_[tilingData->ubFormer * outerIdx], intriParams, padParams);
-        queue2_.EnQue(buffer2_);//将rstd入queue2
-        // printf("CopyInPhase4 done\n");
+        queue2_.EnQue(buffer2_);
     }
 
     __aicore__ inline void ComputePhase4(
@@ -524,7 +515,6 @@ private:
         }
         
         queue6_.EnQue(buffer6_);
-        // printf("ComputePhase4 done\n");
     }
 
     __aicore__ inline void CopyOutPhase0(
@@ -549,13 +539,11 @@ private:
             pdXOutTensorGM_[tilingData->ubFormer * tilingData->col * outerIdx], buffer6_.ReinterpretCast<T>(),
             intriParams);
         queue6_.FreeTensor(buffer6_);
-        // printf("CopyOutPhase0 done\n");
     }
 
 
 __aicore__ inline void CopyOutPhase1Deterministic(const AdaLayerNormGradTilingDataCommon* tilingData)
     {
-        // printf("CopyOutPhase1Deterministic start\n");
         if constexpr (!IsSameType<T, float>::value) {
             PipeBarrier<PIPE_V>();
             CastToB16(buffer7_, buffer11_, ScaleReRowNum_, tilingData);
@@ -587,9 +575,7 @@ __aicore__ inline void CopyOutPhase1Deterministic(const AdaLayerNormGradTilingDa
         queue8_.EnQue(buffer8_);
         buffer8_ = queue8_.DeQue<float>();
         DataCopyPad(pdShiftOutTensorGM[blockStartBatch_ * tilingData->col], buffer8_.ReinterpretCast<T>(), intriParams);
-        queue8_.FreeTensor(buffer8_);
-        // printf("CopyOutPhase1Deterministic done\n");
-        
+        queue8_.FreeTensor(buffer8_);    
     }
 
 
@@ -800,7 +786,7 @@ __aicore__ inline void CopyOutPhase2Deterministic(const AdaLayerNormGradTilingDa
         Brcb(dst, src, (curRowsNum + COMMON_CONSTANT_EIGHT - 1) / COMMON_CONSTANT_EIGHT, {1, COMMON_CONSTANT_EIGHT});
     }
 
-    __aicore__ inline void BinElemWithInlinedLastBrcFP32(//行操作
+    __aicore__ inline void BinElemWithInlinedLastBrcFP32(
         const LocalTensor<float>& dst, const LocalTensor<float>& src0, const LocalTensor<float>& src1,
         const int64_t curRowsNum, const AdaLayerNormGradTilingDataCommon* tilingData,
         void (*func)(
@@ -815,8 +801,8 @@ __aicore__ inline void CopyOutPhase2Deterministic(const AdaLayerNormGradTilingDa
         BinaryRepeatParams intriParams;
         intriParams.dstBlkStride = 1;
         intriParams.src0BlkStride = 1;
-        intriParams.src1BlkStride = 0;//8个块重叠（将一个块广播为8个块（64个数）用于计算）  用于rstd和mean时，一个块存某一行的均值或方差倒数
-        intriParams.dstRepStride = tilingData->colAlignV / COMMON_CONSTANT_EIGHT;//每次跳一行
+        intriParams.src1BlkStride = 0;
+        intriParams.dstRepStride = tilingData->colAlignV / COMMON_CONSTANT_EIGHT;
         intriParams.src0RepStride = tilingData->colAlignV / COMMON_CONSTANT_EIGHT;
         intriParams.src1RepStride = 1;
         for (int64_t i = 0; i < repeatLoops; i++) {
@@ -929,11 +915,10 @@ __aicore__ inline void CopyOutPhase2Deterministic(const AdaLayerNormGradTilingDa
         const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum,
         const AdaLayerNormGradTilingDataCommon* tilingData)
     {
-        //将2D矩阵按行归约，结果累加到1D向量dst[colAlignV]
-        int64_t formerColLoops = tilingData->colAlignV / COMMON_B32_REPEAT_SIZE;//一次最多处理64个元素、按64列分块
-        int64_t remainderCol = tilingData->colAlignV - formerColLoops * COMMON_B32_REPEAT_SIZE;//除64余数
-        int64_t repeatLoops = curRowsNum / COMMON_MAX_REPEAT;//重复计算loop，一次最大重复255，一个周期执行一次计算，但一个操作的重复执行最多支持255次，超过需要重新计数（最多累计进行此操作255）
-        int64_t remainderRepeat = curRowsNum - repeatLoops * COMMON_MAX_REPEAT;//除255余数
+        int64_t formerColLoops = tilingData->colAlignV / COMMON_B32_REPEAT_SIZE;
+        int64_t remainderCol = tilingData->colAlignV - formerColLoops * COMMON_B32_REPEAT_SIZE;
+        int64_t repeatLoops = curRowsNum / COMMON_MAX_REPEAT;
+        int64_t remainderRepeat = curRowsNum - repeatLoops * COMMON_MAX_REPEAT;
         BinaryRepeatParams intriParams;
         intriParams.dstBlkStride = 1;
         intriParams.src0BlkStride = 1;
@@ -942,9 +927,9 @@ __aicore__ inline void CopyOutPhase2Deterministic(const AdaLayerNormGradTilingDa
         intriParams.src0RepStride = tilingData->colAlignV / COMMON_CONSTANT_EIGHT;
         intriParams.src1RepStride = 0;
         for (int64_t i = 0; i < repeatLoops; i++) {
-            int64_t repeatOffset = i * COMMON_MAX_REPEAT * tilingData->colAlignV;//repeat之间的下标偏移量，一个完整repeat涉及元素255*colAlignV
+            int64_t repeatOffset = i * COMMON_MAX_REPEAT * tilingData->colAlignV;
             for (int64_t j = 0; j < formerColLoops; j++) {
-                int64_t colOffset = j * COMMON_B32_REPEAT_SIZE;//每次计算64个元素，即每次输入64个元素，每次计算之间的下标偏移量为64
+                int64_t colOffset = j * COMMON_B32_REPEAT_SIZE;
                 Add(dst[colOffset], src[repeatOffset + colOffset], dst[colOffset], COMMON_B32_REPEAT_SIZE,
                     COMMON_MAX_REPEAT, intriParams);
             }
@@ -970,7 +955,7 @@ __aicore__ inline void CopyOutPhase2Deterministic(const AdaLayerNormGradTilingDa
         }
     }
 
-    __aicore__ inline void LastReduceSum(//列归约，沿行求和
+    __aicore__ inline void LastReduceSum(
         const LocalTensor<float>& dst, const LocalTensor<float>& src, const LocalTensor<float>& tmp,
         const int64_t curRowsNum, const AdaLayerNormGradTilingDataCommon* tilingData)
     {
@@ -1008,8 +993,8 @@ __aicore__ inline void CopyOutPhase2Deterministic(const AdaLayerNormGradTilingDa
             intriParams.dstRepStride = COMMON_CONSTANT_EIGHT;
             intriParams.src0RepStride = COMMON_CONSTANT_EIGHT;
             intriParams.src1RepStride = tilingData->colAlignV / COMMON_CONSTANT_EIGHT;
-            for (int64_t i = 1; i < formerColLoops; i++) {//i从1开始，避开copy时候tmp已存储src的前八个块数据
-                Add(tmp, tmp, src[i * COMMON_B32_REPEAT_SIZE], COMMON_B32_REPEAT_SIZE, curRowsNum, intriParams);//每次计算8个块（64个元素）长度的和，迭代次数：当前行数
+            for (int64_t i = 1; i < formerColLoops; i++) {
+                Add(tmp, tmp, src[i * COMMON_B32_REPEAT_SIZE], COMMON_B32_REPEAT_SIZE, curRowsNum, intriParams);
                 PipeBarrier<PIPE_V>();
             }
             if (likely(remainderCol != 0)) {
