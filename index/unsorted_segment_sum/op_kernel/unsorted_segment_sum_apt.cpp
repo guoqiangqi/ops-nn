@@ -25,7 +25,7 @@
 #include "arch35/uss_simd_split_col.h"
 #include "arch35/unsorted_segment_add.h"
 #include "arch35/unsorted_segment_sort_simt.h"
-#include "arch35/unsorted_segment_sum_deterministic_big_innerdim_tiling.h"
+#include "arch35/uss_deterministic_big_innerdim.h"
 
 using namespace AscendC;
 using namespace UnsortedSegmentSum;
