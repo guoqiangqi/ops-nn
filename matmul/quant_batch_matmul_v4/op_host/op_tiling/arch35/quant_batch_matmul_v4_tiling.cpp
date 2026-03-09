@@ -264,9 +264,9 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeDtype()
             ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
         return false);
     // check y dtype
-    OP_TILING_CHECK(inputParams_.cDtype != ge::DT_BF16,
+    OP_TILING_CHECK(inputParams_.cDtype != ge::DT_BF16 && inputParams_.cDtype != ge::DT_FLOAT16,
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-        "Unsupported data type [%s] for Y. Only DT_BF16 is supported.",
+        "Unsupported data type [%s] for Y. DT_BF16 and DT_FLOAT16 are supported.",
         ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
         return false);
     if (inputParams_.antiQuantType != QuantType::MX) {
@@ -494,8 +494,12 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeShapeSize(const gert::StorageShape* x1
         if (context_->GetInputDesc(X2_INDEX)->GetDataType() == ge::DT_FLOAT && !inputParams_.transB) {
             n0 *= B4_IN_B32_NUMS;
         }
-
-        inputParams_.nSize = n1 * n0;
+        auto x2Shape = context_->GetInputShape(X2_INDEX);
+        auto x2OriginShape = x2Shape.GetOriginShape();
+        auto x2ShapeDimSize = x2OriginShape.GetDimNum();
+        inputParams_.nSize = static_cast<uint64_t>(
+            inputParams_.transB ? x2OriginShape.GetDim(x2ShapeDimSize - MATMUL_SHAPE_DIM_NUM) :
+                                  x2OriginShape.GetDim(x2ShapeDimSize - 1)); // - 1: 表示尾轴为n轴
     }
     OP_TILING_CHECK(inputParams_.mSize < MIN_SHAPE_SIZE,
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
