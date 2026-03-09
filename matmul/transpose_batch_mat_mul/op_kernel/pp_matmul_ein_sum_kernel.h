@@ -58,7 +58,7 @@ public:
         tdim.k = tilingData->kLoop;
         tdim.n = tilingData->nLoop;
         core_loop = tilingData->coreLoop;
-        swizzle_cnt = tilingData->swizzlCount;
+        swizzle_cnt = tilingData->swizzleCount;
         en_shuffle_k = tilingData->enShuffleK;
 
         OnChipBuffer<ArchType::ASCEND_V220> buf;
@@ -85,7 +85,7 @@ public:
             }
             tidx.m = tile_block_idx * swizzle_cnt + in_tile_block_idx % n_row;
             tidx.n = in_tile_block_idx / n_row;
-            if (tile_block_idx % 2 != 0) {
+            if (tile_block_idx % CONST_2 != 0) {
                 tidx.n = tdim.n - tidx.n - 1;
             }
         } else if constexpr (SwizzleDirect == 1) { // Nz
@@ -99,7 +99,7 @@ public:
             }
             tidx.m = in_tile_block_idx / n_col;
             tidx.n = tile_block_idx * swizzle_cnt + in_tile_block_idx % n_col;
-            if (tile_block_idx % 2 != 0) {
+            if (tile_block_idx % CONST_2 != 0) {
                 tidx.m = tdim.m - tidx.m - 1;
             }
         }
@@ -168,7 +168,7 @@ public:
                     CopyGmToCbuf<DataFormat::ND, DataFormat::ND>(l1_buf_a,       // dst
                                  gm_a[offset_a], // src
                                  1,              // nTileActual
-                                 16,             // nTileCeil
+                                 CONST_16,       // nTileCeil
                                  1,              // nVal
                                  k_actual,       // kTileActual
                                  k_round,        // kTileCeil
@@ -196,7 +196,7 @@ public:
                 }
                 SET_FLAG(MTE2, MTE1, event_id);
                 // *** load matrix B to L1
-                WaitFlag<HardEvent::MTE1_MTE2>(event_id + 2);
+                WaitFlag<HardEvent::MTE1_MTE2>(event_id + CONST_2);
                 if constexpr (FormatB != DataFormat::NZ) {
                     if (TB) {
                         CopyGmToCbuf<DataFormat::ND, DataFormat::NZ>(l1_buf_b,       // dst
@@ -238,7 +238,7 @@ public:
                                         RoundUp16(n));             // dVal
                     }
                 }
-                SET_FLAG(MTE2, MTE1, event_id + 2);
+                SET_FLAG(MTE2, MTE1, event_id + CONST_2);
             }
 
             for (tidx.k = 0; tidx.k < tdim.k; ++tidx.k) {
@@ -315,7 +315,7 @@ public:
                     SET_FLAG(MTE2, MTE1, event_id_next);
 
                     // *** load matrix B to L1
-                    WaitFlag<HardEvent::MTE1_MTE2>(event_id_next + 2);
+                    WaitFlag<HardEvent::MTE1_MTE2>(event_id_next + CONST_2);
                     if constexpr (FormatB != DataFormat::NZ) {
                         if (TB) {
                             CopyGmToCbuf<DataFormat::ND, DataFormat::NZ>(l1_buf_b_next,       // dst
@@ -357,7 +357,7 @@ public:
                                             RoundUp16(n));                  // dVal
                         }
                     }
-                    SET_FLAG(MTE2, MTE1, event_id_next + 2);
+                    SET_FLAG(MTE2, MTE1, event_id_next + CONST_2);
                 }
 
                 if (tidx.k == tdim.k - 1 && loop_idx + num_core < core_loop) {
@@ -430,7 +430,7 @@ public:
                     SET_FLAG(MTE2, MTE1, event_id_next);
 
                     // *** load matrix B to L1
-                    WaitFlag<HardEvent::MTE1_MTE2>(event_id_next + 2);
+                    WaitFlag<HardEvent::MTE1_MTE2>(event_id_next + CONST_2);
                     if constexpr (FormatB != DataFormat::NZ) {
                         if (TB) {
                             CopyGmToCbuf<DataFormat::ND, DataFormat::NZ>(l1_buf_b_next,       // dst
@@ -472,7 +472,7 @@ public:
                                             RoundUp16(n));                  // dVal
                         }
                     }
-                    SET_FLAG(MTE2, MTE1, event_id_next + 2);
+                    SET_FLAG(MTE2, MTE1, event_id_next + CONST_2);
                 }
 
                 MatCoord fidx{0};
@@ -527,7 +527,7 @@ public:
 
                     // *** load matrix B from L1 to L0B
                     if (fidx.k == 0) {
-                        WAIT_FLAG(MTE2, MTE1, event_id + 2);
+                        WAIT_FLAG(MTE2, MTE1, event_id + CONST_2);
                     }
                     if (TB) {
                         LoadCbufToCb(l0b_buf,                                 // l0Tensor
@@ -563,7 +563,7 @@ public:
                         }
                     }
                     if (fidx.k == fdim.k - 1) {
-                        SET_FLAG(MTE1, MTE2, event_id + 2);
+                        SET_FLAG(MTE1, MTE2, event_id + CONST_2);
                     }
 
                     SET_FLAG(MTE1, M, mte1_mad_event_id);
