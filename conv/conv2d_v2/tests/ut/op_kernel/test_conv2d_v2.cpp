@@ -170,7 +170,7 @@ void TestSimpleKernel(const std::vector<uint64_t>& inputShape, const std::vector
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 16);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(sizeof(Conv2DTilingData));
 
-    memset(workspace, 0, workspaceSize);
+    memcpy_s(workspace, 0, workspaceSize, 0);
 
     Conv2DTilingData* tilingData = reinterpret_cast<Conv2DTilingData*>(tiling);
     SetTilingData(tilingData, inputShape, weightShape, outputShape, pads, strides, dilations);
