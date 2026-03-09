@@ -17,7 +17,6 @@
 #include "error_util.h"
 #include "max_pool_grad_tiling_simt.h"
 #include "op_host/tiling_util.h"
-#include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 
 using namespace ge;
