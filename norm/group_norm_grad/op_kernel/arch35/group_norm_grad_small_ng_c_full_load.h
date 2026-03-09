@@ -222,7 +222,7 @@ __aicore__ inline void GroupNormGradSmallNGCFullLoad<T, U>::ComputeStage1(int32_
     if (this->dxIsRequire_) {
         float sum1 = 0;
         float sum2 = 0;
-        uint32_t channelIdx = (taskIdx % this->G_) * this->C_G_;
+        uint64_t channelIdx = (taskIdx % this->G_) * this->C_G_;
         uint32_t baseOffset = taskIdx * this->eleNumPerG_;
         uint32_t ubCapEleNum = CeilAlign(static_cast<uint32_t>(this->eleNumPerC_), this->elemTPerBlock_);
         this->LoadDataToUb(this->inQueGamma_, this->tBufGamma_, this->gammaGm_, channelIdx, this->C_G_);
