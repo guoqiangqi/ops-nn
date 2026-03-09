@@ -189,7 +189,7 @@ private:
         PIPE_MTE2_S();
         LocalTensor<int32_t> indicesInt32;
         if constexpr (!std::is_same<U, int32_t>::value) {
-            Cast(this->indicesLocalTensor.template ReinterpretCast<int32_t>(), this->indicesLocalTensor, RoundMode::CAST_NONE, mteNums);
+            Cast(this->indicesLocalTensor.template ReinterpretCast<int32_t>(), this->indicesLocalTensor, RoundMode::CAST_RINT, mteNums);
             PipeBarrier<PIPE_V>();
             indicesInt32 = this->indicesLocalTensor[INDICES_LOCAL_LENGTH / 2].template ReinterpretCast<int32_t>();
             DataCopy(indicesInt32, this->indicesLocalTensor.template ReinterpretCast<int32_t>(), mteNums);
