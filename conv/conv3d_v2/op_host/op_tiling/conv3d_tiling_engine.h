@@ -135,8 +135,8 @@ public:
                            uint32_t doDim, uint32_t groupDim);
     void NumBlocksFactorMix(uint32_t orgDim, std::vector<uint32_t> &inputRange,
                            const std::vector<uint32_t> &mixRange);
-    void NumBlocksRangesFilter(uint32_t orgDim, std::vector<uint32_t> &inputRange);
-    void GetNumBlocksRangeforGroupRange(std::vector<uint32_t> &groupRange);
+    void NumBlocksRangesFilter(uint32_t orgDim, std::vector<uint32_t> &inputRange) const;
+    void GetNumBlocksRangeforGroupRange(std::vector<uint32_t> &groupRange) const;
     void GetConv3DRunInfo(Ops::NN::Conv3dV2::Conv3DV2TilingData &tilingdata);
 
     // Checks and computations (return bool for success/failure)
@@ -150,7 +150,7 @@ public:
     bool InitOutputOrder();
     uint64_t CalcMinL1LoadSize(uint8_t outputOrder);
     bool CheckInputLimitsHwMode();
-    bool CheckDims(const std::vector<int64_t>& shape);
+    bool CheckDims(const std::vector<int64_t>& shape) const;
     bool CheckValidFormatCombo(Conv3dApiTiling::ConvFormat expectFmap,
                                Conv3dApiTiling::ConvFormat expectWeight,
                                Conv3dApiTiling::ConvFormat expectOut,

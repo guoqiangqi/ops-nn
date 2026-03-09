@@ -114,7 +114,7 @@ aclnnStatus aclnnConvolutionBackward(
     <tr>
       <td>gradOutput</td>
       <td>输入</td>
-      <td>输出张量y对L的梯度。</a></td>
+      <td>输出张量y对L的梯度。</td>
       <td>  
        <ul><li>支持空Tensor。</li>
        <li>数据类型与input、weight满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推关系</a>和<a href="#约束说明" target="_blank">约束说明</a>）。</li>
@@ -298,7 +298,7 @@ aclnnStatus aclnnConvolutionBackward(
        <ul><li>支持空Tensor。</li>
        <li>数据格式需要与weight一致。</li>
       </td>
-      <td>FLOAT、FLOAT16、BFLOAT16、</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>NCL、NCHW、NCDHW</td>
       <td>-</td>
       <td>×</td>
@@ -514,7 +514,7 @@ aclnnStatus aclnnConvolutionBackward(
    <tr>
      <th scope="row">stride约束</th>
      <td>
-        1d、2d和3d transposed=false场景，各个值都应该大于等于1。1d、2d和3d transposed=true场景，strideD应该在[1,1000000]的范围内，strideH、strideW应该在[1,63]的范围内。
+        1d、2d和3d transposed=false场景，各个值都应该大于等于1。1d、2d和3d transposed=true场景，strideD应该在[1,1000000]的范围内，strideH、strideW应该在[1,2147483646]的范围内。
      </td>
      <td>
         3d transposed=false场景，strideD应该大于等于1，strideH、strideW应该在[1,63]的范围内。1d和2d transposed=false场景，各个值都应该大于等于1。
@@ -524,7 +524,7 @@ aclnnStatus aclnnConvolutionBackward(
    <tr>
      <th scope="row">padding约束</th>
      <td>
-        1d、2d和3d transposed=false场景，各个值都应该大于等于0。1d、2d和3d transposed=true场景，paddingD应该在[0,1000000]的范围内，paddingH、paddingW应该在[0,255]的范围内。
+        1d、2d和3d transposed=false场景，各个值都应该大于等于0。1d、2d和3d transposed=true场景，paddingD应该在[0,1000000]的范围内，paddingH、paddingW应该在[0,2147483646]的范围内。
      </td>
      <td>
         3d transposed=false场景，paddingD应该大于等于0，paddingH、paddingW应该在[0,255]的范围内。1d和2d transposed=false场景，各个值都应该在[0,255]的范围内。
@@ -534,7 +534,7 @@ aclnnStatus aclnnConvolutionBackward(
    <tr>
      <th scope="row">dilation约束</th>
      <td>
-        1d、2d和3d transposed=false场景，各个值都应该大于等于1。1d、2d和3d transposed=true场景，dilationD应该在[1,1000000]的范围内，dilationH、dilationW应该在[1,255]的范围内。
+        1d、2d和3d transposed=false场景，各个值都应该大于等于1。1d、2d和3d transposed=true场景，dilationD应该在[1,1000000]的范围内，dilationH、dilationW应该在[1,2147483646]的范围内。
      </td>
      <td>
         1d、2d和3d transposed=false场景，各个值都应该在[1,255]的范围内。
@@ -556,7 +556,7 @@ aclnnStatus aclnnConvolutionBackward(
    <tr>
      <th scope="row">cubeMathType说明</th>
      <td colspan="2">
-        <ul><li>枚举值为0：暂无说明。</li>
+        <ul><li>枚举值为0：暂无约束。</li>
         <li>枚举值为1：当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不做处理。</li>
         <li>枚举值为2：当输入是BFLOAT16时不支持该选项。当输入为其他数据类型时不做处理。</li>
         <li>枚举值为3：当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不做处理。</li>
@@ -565,7 +565,7 @@ aclnnStatus aclnnConvolutionBackward(
      <td>
         <ul><li>枚举值为0：当输入是FLOAT，Cube计算单元暂不支持，取0时会报错。</li>
         <li>枚举值为1：当输入是FLOAT，转换为FLOAT16计算。当输入为其他数据类型时不做处理。</li>
-        <li>枚举值为2：暂无说明。</li>
+        <li>枚举值为2：暂无约束。</li>
         <li>枚举值为3：当输入是FLOAT，Cube计算单元暂不支持。</li>
         </ul>
      </td>

@@ -20,7 +20,7 @@
  */
 #include "reverse_v2_tiling.h"
 #include "reverse_v2_tiling_arch35.h"
-#include "tiling_base/tiling_util.h"
+#include "op_host/tiling_util.h"
 
 namespace optiling {
 static constexpr int64_t THRESHOLD_64 = 64;
