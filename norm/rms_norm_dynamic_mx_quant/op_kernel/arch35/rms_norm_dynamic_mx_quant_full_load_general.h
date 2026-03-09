@@ -23,7 +23,6 @@ namespace RmsNormDynamicMxQuantNs {
 
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
-using namespace optiling;
 
 template <typename T_X, typename T_GAMMA, typename T_Y>
 class KernelRmsNormDynamicMxQuantFullLoadGeneral {
