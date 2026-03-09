@@ -16,8 +16,10 @@
 #ifndef INDEX_PUT_WITH_SORT_V2_H
 #define INDEX_PUT_WITH_SORT_V2_H
 
+#include <type_traits>
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "op_kernel/platform_util.h"
 
 namespace AscendC
 {
@@ -28,12 +30,18 @@ constexpr size_t NON_IDXED_STRIDE_OFFSET = 3;
 constexpr size_t NON_IDXED_SELF_STRIDE_OFFSET = 11;
 constexpr size_t NON_IDXED_VALUE_STRIDE_OFFSET = 19;
 constexpr size_t IDXED_VALUE_STRIDE = 27;
-constexpr int32_t THREAD_NUM_FULL = 1024;
+constexpr int32_t THREAD_NUM_FULL = 512;
 constexpr int32_t THREAD_NUM_HALF = 512;
 
-template<typename TX, typename TIDX, bool ACCUMULATE, bool ALL_INDEXED, bool INDEXED_BLOCK_MODE>
-__aicore__ __attribute__((always_inline)) inline void SimtIndexPutV2(__gm__ TX* output, __gm__ TIDX* sortIndices,
-    __gm__ int32_t* posIdx, __gm__ TX* values, __ubuf__ int64_t* tilingUb) {
+template <typename T>
+struct calcParams {
+    T shift_[MAX_DIM_NUM] = {0};
+    T m_[MAX_DIM_NUM] = {0};
+};
+
+template <typename TX, typename TIDX, bool ACCUMULATE, bool ALL_INDEXED, bool INDEXED_BLOCK_MODE, typename INDEX_CALC_TYPE, uint16_t LAUNCH_BOUND_LIMIT>
+__simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtIndexPutV2(__gm__ TX* output, __gm__ TIDX* sortIndices,
+    __gm__ int32_t* posIdx, __gm__ TX* values, __ubuf__ int64_t* tilingUb, __ubuf__ calcParams<INDEX_CALC_TYPE>* calcParamsPtr) {
     const auto& nonIndexedDimNum = tilingUb[0];
     const auto& indexedDimSize = tilingUb[1];
     const auto& nonIndexedDimSize = tilingUb[NON_INDEXED_DIM_SIZE_OFFSET];
@@ -42,7 +50,7 @@ __aicore__ __attribute__((always_inline)) inline void SimtIndexPutV2(__gm__ TX* 
     __ubuf__ int64_t* nonIdxedValueStride = tilingUb + NON_IDXED_VALUE_STRIDE_OFFSET;
     const auto& idxedValueStride = tilingUb[IDXED_VALUE_STRIDE];
     // 动态计算外层循环起始位置和步长
-    int64_t outerStart, outerStep;
+    INDEX_CALC_TYPE outerStart, outerStep;
     if constexpr (INDEXED_BLOCK_MODE) {
         outerStart = Simt::GetBlockIdx() * Simt::GetThreadNum<0>() + Simt::GetThreadIdx<0>();
         outerStep = Simt::GetBlockNum() * Simt::GetThreadNum<0>();
@@ -50,28 +58,33 @@ __aicore__ __attribute__((always_inline)) inline void SimtIndexPutV2(__gm__ TX* 
         outerStart = Simt::GetThreadIdx<0>();
         outerStep = Simt::GetThreadNum<0>();
     }
-for (int64_t idxedIdx = outerStart; idxedIdx < indexedDimSize; idxedIdx += outerStep) {
-        int64_t curIdxedIdx = idxedIdx;
-        int64_t idxedSelfIdx = sortIndices[curIdxedIdx];
+    #pragma unroll
+    for (INDEX_CALC_TYPE idxedIdx = outerStart; idxedIdx < indexedDimSize; idxedIdx += outerStep) {
+        INDEX_CALC_TYPE curIdxedIdx = idxedIdx;
+        INDEX_CALC_TYPE idxedSelfIdx = sortIndices[curIdxedIdx];
         if (curIdxedIdx != 0) {
-            int64_t idxedSelfIdxPre = sortIndices[curIdxedIdx - 1];
+            INDEX_CALC_TYPE idxedSelfIdxPre = sortIndices[curIdxedIdx - 1];
             if (idxedSelfIdxPre == idxedSelfIdx) {
                 continue;
             }
         }
-
-        do {  // 注意accumulate的区别，False为只执行第一次
-            int64_t idxedValueIdx = posIdx[curIdxedIdx] * idxedValueStride;
-
-            if constexpr (ALL_INDEXED) {
-                if constexpr (ACCUMULATE) {
-                    output[idxedSelfIdx] += values[idxedValueIdx];
-                } else {
-                    output[idxedSelfIdx] = values[idxedValueIdx];
-                }
+        using AccumT = std::conditional_t<std::is_same_v<TX, half> || std::is_same_v<TX, bfloat16_t>, float, TX>;
+        AccumT res = 0;
+		if constexpr (ALL_INDEXED) {
+			do {
+				INDEX_CALC_TYPE idxedValueIdx = posIdx[curIdxedIdx] * idxedValueStride;
+				res += static_cast<AccumT>(values[idxedValueIdx]);
+			} while (ACCUMULATE && ++curIdxedIdx < indexedDimSize &&
+					 sortIndices[curIdxedIdx] == idxedSelfIdx);
+			if constexpr (ACCUMULATE) {
+                output[idxedSelfIdx] = static_cast<TX>(res + static_cast<AccumT>(output[idxedSelfIdx]));
             } else {
-                // 动态计算内层循环起始位置和步长
-                int64_t innerStart, innerStep;
+                output[idxedSelfIdx] = static_cast<TX>(res);
+            }
+		} else {
+            do {
+                INDEX_CALC_TYPE idxedValueIdx = posIdx[curIdxedIdx] * idxedValueStride;
+                INDEX_CALC_TYPE innerStart, innerStep;
                 if constexpr (INDEXED_BLOCK_MODE) {
                     innerStart = Simt::GetThreadIdx<1>();
                     innerStep = Simt::GetThreadNum<1>();
@@ -79,54 +92,32 @@ for (int64_t idxedIdx = outerStart; idxedIdx < indexedDimSize; idxedIdx += outer
                     innerStart = Simt::GetBlockIdx() * Simt::GetThreadNum<1>() + Simt::GetThreadIdx<1>();
                     innerStep = Simt::GetBlockNum() * Simt::GetThreadNum<1>();
                 }
-                for (int64_t k = innerStart; k < nonIndexedDimSize; k += innerStep) {
-                    int64_t nonIdxedSelfIdx = 0;
-                    int64_t nonIdxedValueIdx = 0;
-                    int64_t remaining = k;
+                for (INDEX_CALC_TYPE k = innerStart; k < nonIndexedDimSize; k += innerStep) {
+                    INDEX_CALC_TYPE nonIdxedSelfIdx = 0;
+                    INDEX_CALC_TYPE nonIdxedValueIdx = 0;
+                    INDEX_CALC_TYPE remaining = k;
 
                     // 将一维索引k分解为多维索引
-                    for (int64_t i = 0; i < nonIndexedDimNum; i++) {
-                        const int64_t idxI = remaining / nonIdxedStride[i]; // 当前维度索引
-                        remaining %= nonIdxedStride[i]; // 剩余索引
+                    #pragma unroll
+                    for (INDEX_CALC_TYPE i = 0; i < nonIndexedDimNum; i++) {
+                        const INDEX_CALC_TYPE idxI = AscendC::Simt::UintDiv(remaining, calcParamsPtr->m_[i], calcParamsPtr->shift_[i]);
+                        remaining = remaining - idxI * nonIdxedStride[i]; // 剩余索引
                         nonIdxedSelfIdx += idxI * nonIdxedSelfStride[i]; // 累加内存偏移
                         nonIdxedValueIdx += idxI * nonIdxedValueStride[i];
                     }
+                    res = static_cast<AccumT>(values[idxedValueIdx + nonIdxedValueIdx]);
                     if constexpr (ACCUMULATE) {
-                        output[idxedSelfIdx + nonIdxedSelfIdx] += values[idxedValueIdx + nonIdxedValueIdx];
+                        output[idxedSelfIdx + nonIdxedSelfIdx] = static_cast<TX>(res + static_cast<AccumT>(output[idxedSelfIdx + nonIdxedSelfIdx]));
                     } else {
-                        output[idxedSelfIdx + nonIdxedSelfIdx] = values[idxedValueIdx + nonIdxedValueIdx];
+                        output[idxedSelfIdx + nonIdxedSelfIdx] = static_cast<TX>(res);
                     }
                 }
-            }
-
-            if constexpr (ACCUMULATE == false) {
-                break;
-            }
-            curIdxedIdx++;
-            if (curIdxedIdx == indexedDimSize) {
-                break;
-            }
-        } while (sortIndices[curIdxedIdx] == idxedSelfIdx);
+		    } while (ACCUMULATE && ++curIdxedIdx < indexedDimSize && sortIndices[curIdxedIdx] == idxedSelfIdx);
+        }
     }
 }
 
-template <typename TX, typename TIDX, bool ACCUMULATE, bool ALL_INDEXED, bool INDEXED_BLOCK_MODE>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_FULL) inline void SimtIndexPutV2Normal(
-    __gm__ TX* output, __gm__ TIDX* sortIndices, __gm__ int32_t* posIdx, __gm__ TX* values, __ubuf__ int64_t* tilingUb)
-{
-    SimtIndexPutV2<TX, TIDX, ACCUMULATE, ALL_INDEXED, INDEXED_BLOCK_MODE>(
-        output, sortIndices, posIdx, values, tilingUb);
-}
-
-template <typename TX, typename TIDX, bool ACCUMULATE, bool ALL_INDEXED, bool INDEXED_BLOCK_MODE>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_HALF) inline void SimtIndexPutV2Half(
-    __gm__ TX* output, __gm__ TIDX* sortIndices, __gm__ int32_t* posIdx, __gm__ TX* values, __ubuf__ int64_t* tilingUb)
-{
-    SimtIndexPutV2<TX, TIDX, ACCUMULATE, ALL_INDEXED, INDEXED_BLOCK_MODE>(
-        output, sortIndices, posIdx, values, tilingUb);
-}
-
-template<typename TX, typename TIDX, bool ACCUMULATE, bool ALL_INDEXED, bool INDEXED_BLOCK_MODE>
+template <typename TX, typename TIDX, bool ACCUMULATE, bool ALL_INDEXED, bool INDEXED_BLOCK_MODE, typename INDEX_CALC_TYPE>
 class IndexPutWithSortV2Kernel {
 public:
     __aicore__ inline IndexPutWithSortV2Kernel(TPipe *pipe, const IndexPutWithSortV2TilingData *tilingData)
@@ -142,6 +133,7 @@ public:
         valuesGm_.SetGlobalBuffer((__gm__ TX *)values);
 
         Ppipe_->InitBuffer(tilingBuf_, TILING_NUM * sizeof(int64_t));
+        Ppipe_->InitBuffer(Buf_, sizeof(calcParams<INDEX_CALC_TYPE>));
     }
 
     __aicore__ inline void Process()
@@ -153,19 +145,27 @@ public:
 
         LocalTensor<int64_t> tilingUb = tilingBuf_.Get<int64_t>();
         const int64_t* tilingP = reinterpret_cast<const int64_t*>(tiling_);
+        #pragma unroll
         for (size_t i = 0; i < TILING_NUM; i++) {
             tilingUb.SetValue(i, tilingP[i]);
         }
         __ubuf__ int64_t *tilingUbAddr = (__ubuf__ int64_t *)tilingUb.GetPhyAddr();
-        if constexpr(ALL_INDEXED) {
-            Simt::VF_CALL<SimtIndexPutV2Normal<TX, TIDX, ACCUMULATE, ALL_INDEXED, INDEXED_BLOCK_MODE>>(
-                Simt::Dim3{tiling_->indexedThreadNum, tiling_->nonIndexedThreadNum, 1}, output, sortIndices, posIdx,
-                values, tilingUbAddr);
-        } else {
-            Simt::VF_CALL<SimtIndexPutV2Half<TX, TIDX, ACCUMULATE, ALL_INDEXED, INDEXED_BLOCK_MODE>>(
-                Simt::Dim3{tiling_->indexedThreadNum, tiling_->nonIndexedThreadNum, 1}, output, sortIndices, posIdx,
-                values, tilingUbAddr);
+        __ubuf__ int64_t* nonIdxedStride = tilingUbAddr + NON_IDXED_STRIDE_OFFSET;
+
+        LocalTensor<INDEX_CALC_TYPE> calcParamsUb = Buf_.Get<INDEX_CALC_TYPE>();
+        __ubuf__ calcParams<INDEX_CALC_TYPE>* calcParamsPtr = (__ubuf__ calcParams<INDEX_CALC_TYPE>*)calcParamsUb.GetPhyAddr();
+        int64_t nonIndexedDimNum = tilingUbAddr[0];
+        #pragma unroll
+        for (int64_t i = 0; i < nonIndexedDimNum; i++) {
+            INDEX_CALC_TYPE m{0}, shift{0};
+            INDEX_CALC_TYPE divisor = static_cast<INDEX_CALC_TYPE>(nonIdxedStride[i]);
+            AscendC::GetUintDivMagicAndShift(m, shift, divisor);
+            calcParamsPtr->m_[i] = m, calcParamsPtr->shift_[i] = shift;
         }
+        constexpr uint16_t THREAD_NUM_LIMIT = ALL_INDEXED ? THREAD_NUM_FULL : THREAD_NUM_HALF;
+        Simt::VF_CALL<SimtIndexPutV2<TX, TIDX, ACCUMULATE, ALL_INDEXED, INDEXED_BLOCK_MODE, INDEX_CALC_TYPE, THREAD_NUM_LIMIT>>(
+                        Simt::Dim3{tiling_->indexedThreadNum, tiling_->nonIndexedThreadNum, 1}, output, sortIndices, posIdx,
+                        values, tilingUbAddr, calcParamsPtr);
     }
 
 private:
@@ -177,7 +177,7 @@ private:
     GlobalTensor<TX> valuesGm_;
 
     TBuf<TPosition::VECCALC> tilingBuf_;
+    TBuf<TPosition::VECCALC> Buf_;
 };
 }  // namespace AscendC
-
 #endif // INDEX_PUT_WITH_SORT_V2_H
