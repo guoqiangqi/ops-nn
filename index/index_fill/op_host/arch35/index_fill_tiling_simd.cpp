@@ -56,7 +56,7 @@ void IndexFillSimdTiling::CalcUsedCoreNum()
     // q较大时需要切分q，计算切分q所需要的分核数，且一定是p*n较小的场景
     while (usedCoreNum_ * usedCoreNumQ_ < coreNum_ / 2 &&
            Ops::Base::CeilAlign(inputData.Q, usedCoreNumQ_) * inputData.dtypeSize >= SPLITQ_SIZE) {
-        splitQ_ = true;
+        splitQ_ = 1;
         usedCoreNumQ_ += 1;
     }
     blockFactorQ_ = Ops::Base::CeilDiv(inputData.Q, usedCoreNumQ_);
@@ -142,7 +142,7 @@ void IndexFillSimdTiling::SetTilingData()
     tilingData->n = static_cast<int64_t>(inputData.N);
     tilingData->q = static_cast<int64_t>(inputData.Q);
     tilingData->indicesNum = static_cast<int64_t>(inputData.indicesNum);
-    tilingData->splitQ = static_cast<bool>(splitQ_);
+    tilingData->splitQ = static_cast<int64_t>(splitQ_);
     tilingData->usedCoreNum = static_cast<int64_t>(usedCoreNum_);
     tilingData->perCorePreBlockNum = static_cast<int64_t>(perCorePreBlockNum_);
     tilingData->tailBlockNum = static_cast<int64_t>(tailBlockNum_);
