@@ -124,7 +124,7 @@ public:
                 transposeUpdatesTileForward.SetCoreNums(this->coreNums);
                 transposeUpdatesTileForward.Process();
             } else {
-                
+                updatesDstGm = this->updatesGm;
             }
             SyncAll();
             
