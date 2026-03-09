@@ -47,6 +47,7 @@ ge::graphStatus MaxPoolGradTiling::DoLibApiTiling()
     tilingData_->ceilMode = inputData.ceilMode;
 
     outputDataCount = tilingData_->nDim * tilingData_->cDim * tilingData_->hOutDim * tilingData_->wOutDim;
+    int64_t threads = std::min(outputDataCount, MAX_THREAD_NUM);
     int64_t blockNum = Ops::Base::CeilDiv(outputDataCount, threads);
     blockNum = std::min(blockNum, static_cast<int64_t>(hardwareData.coreNum));
     context_->SetBlockDim(blockNum);
@@ -55,7 +56,7 @@ ge::graphStatus MaxPoolGradTiling::DoLibApiTiling()
 
 uint64_t MaxPoolGradTiling::GetTilingKey() const
 {
-    int64_t planeSize = (inputData.inputFormat = ge::Format::FORMAT_NHWC) ? inputData.cX * inputData.hX * inputData.wX : inputData.hX * inputData.wX
+    int64_t planeSize = (inputData.inputFormat == ge::Format::FORMAT_NHWC) ? inputData.cX * inputData.hX * inputData.wX : inputData.hX * inputData.wX;
     int64_t outDataCount = inputData.nX * inputData.cX * inputData.hX * inputData.wX;
     uint32_t idxDtype = planeSize <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
     uint32_t isBiggerThanInt32 = outDataCount > static_cast<int64_t>(MAX_INT32) ? TPL_INT32 :TPL_INT64;
