@@ -37,7 +37,7 @@ using Ops::NN::Optiling::TilingBaseClass;
 static const gert::Shape g_vec_1_shape = {1};
 static constexpr size_t WS_SYS_SIZE = static_cast<size_t>(16 * 1024 * 1024);
 
-struct MaxPoolGradWithArgmaxInputInfoCommon {
+struct PoolGradInputInfoCommon {
     int64_t hPad{0};
     int64_t wPad{0};
     int64_t hStride{1};
@@ -92,11 +92,11 @@ protected:
     void PrintInputData() const;
 
 public : 
-    MaxPoolGradWithArgmaxInputInfoCommon inputData;
+    PoolGradInputInfoCommon inputData;
     MaxPoolGradWithArgmaxHardwareInfo hardwareData;
 };
  
- static bool CheckGradShape(const MaxPoolGradWithArgmaxInputInfoCommon& inputData,const std::string padModeStr)
+ static bool CheckGradShape(const PoolGradInputInfoCommon& inputData,const std::string padModeStr)
  {
     int64_t tmpHGrad, tmpWGrad;
     if (padModeStr == "VALID") {
@@ -118,7 +118,7 @@ public :
     return true;
  }
 
- static inline bool IsGreaterThanInt32MaxNHWC(const MaxPoolGradWithArgmaxInputInfoCommon& inputData)
+ static inline bool IsGreaterThanInt32MaxNHWC(const PoolGradInputInfoCommon& inputData)
  {
      int64_t planeSize = inputData.hX * inputData.wX * inputData.cX;
      return planeSize > static_cast<int64_t>(INT32_MAX);
