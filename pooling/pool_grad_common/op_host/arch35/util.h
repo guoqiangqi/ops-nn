@@ -12,7 +12,7 @@
  * \file util.h
  * \brief
  */
-#include "pool_grad_struct_common.h"
+#include "max_pool_grad_with_argmax_tiling_common.h"
 
 #ifndef POOL_GRAD_COMMON_UTIL_H
 #define POOL_GRAD_COMMON_UTIL_H

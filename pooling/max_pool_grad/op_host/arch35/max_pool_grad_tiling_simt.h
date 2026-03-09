@@ -19,14 +19,11 @@
 #include <array>
 #include "log/log.h"
 #include "register/op_impl_registry.h"
-#include "register/tilingdata_base.h"
-#include "tiling_base/tiling_base.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "util/math_util.h"
+#include "max_pool_grad_tiling.h"
 #include "../../pool__common/op_host/arch32/max_pool_grad_tiling_constants.h"
-#include "register/op_def_registry.h"
-#include "tiling/tiling_api.h"
-#include "op_common/op_host/util/platform_util.h"
+#include "../../pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
 
 using namespace MaxPoolGradOp;
 namespace optiling
@@ -53,8 +50,8 @@ protected:
     void DumpTilingInfo() override;
 
 private:
-    PoolSimtTilingData* tilingData_ = 
-        context_->GetTilingData<PoolSimtTilingData>();
+    MaxPoolGradWithArgmaxSimtTilingCommonData* tilingData_ = 
+        context_->GetTilingData<MaxPoolGradWithArgmaxSimtTilingCommonData>();
     int64_t outShapeSize = 0;
     int64_t outputDataCount = 0;
     int64_t coreNum = 0;
