@@ -121,7 +121,7 @@ public:
             transposeVarTileForward.Process();
             // 转置indices
             transposeIndicesTileForward.SetCoreId(&coreId);
-            transposeIndicesTileForward.Init(this->indicesGm, this->indicesDstGm, this->allUbLocal);
+            transposeIndicesTileForward.Init(this->indicesGm, indicesDstGm, this->allUbLocal);
             transposeIndicesTileForward.SetShape(this->indicesDim0, this->indicesDim1, i * partSize, tileSize);
             transposeIndicesTileForward.SetCoreNums(this->coreNums);
             transposeIndicesTileForward.Process();
