@@ -28,7 +28,7 @@ using namespace MaxPoolGradWithArgmaxNHWCNameSpace;
 namespace optiling
 {
 constexpr int64_t MAX_THREAD_NUM = 256;
-class MaxPoolGradTiling : public Ops::NN::Optiling::MaxPoolGradTilingBase {
+class MaxPoolGradTiling : public MaxPoolGradTilingBase {
 public:
     explicit MaxPoolGradTiling(gert::TilingContext* context) : MaxPoolGradTilingBase(context)
     {

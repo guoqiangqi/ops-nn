@@ -49,12 +49,9 @@ ge::graphStatus MaxPoolGradTiling::DoLibApiTiling()
     tilingData_->ceilMode = inputData.ceilMode;
 
     outputDataCount = tilingData_->nDim * tilingData_->cDim * tilingData_->hOutDim * tilingData_->wOutDim;
-    int64_t threads = std::min(outputDataCount, MAX_THREAD_NUM);
     int64_t blockNum = Ops::Base::CeilDiv(outputDataCount, threads);
     blockNum = std::min(blockNum, static_cast<int64_t>(hardwareData.coreNum));
     context_->SetBlockDim(blockNum);
-    tilingData_->threadNums = threads;
-    tilingData_->blockNums = blockNum;
     return ge::GRAPH_SUCCESS;
 }
 

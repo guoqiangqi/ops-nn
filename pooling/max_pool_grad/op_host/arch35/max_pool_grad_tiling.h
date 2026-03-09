@@ -23,7 +23,7 @@
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
-using namespace PoolGradNameSpace;
+using namespace MaxPoolGradWithArgmaxNHWCNameSpace;
 
 class MaxPoolGradTilingBase : public MaxPoolGradWithArgmaxTilingCommon {
 public:
