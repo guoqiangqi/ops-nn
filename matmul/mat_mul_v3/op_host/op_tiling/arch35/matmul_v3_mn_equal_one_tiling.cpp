@@ -31,12 +31,15 @@ bool MatMulV3MNEqOneTiling::IsCapable()
     if (args_.mValue != 1UL && args_.nValue != 1UL) {
         return false;
     }
-    // if (args_.mValue == 1UL && (args_.nValue < BASE_K || args_.nValue % compileInfo_.aivNum != 0)) {
-    //     return false;
-    // } 
-    // if (args_.nValue == 1UL && (args_.mValue < BASE_K || args_.mValue % compileInfo_.aivNum != 0)) {
-    //     return false;
-    // }
+    if (args_.aDtypeSize != sizeof(float) || args_.bDtypeSize != sizeof(float)) {
+        return false;
+    }
+    if (args_.mValue == 1UL && (args_.nValue < BASE_K || args_.nValue % BASE_MN != 0)) {
+        return false;
+    } 
+    if (args_.nValue == 1UL && (args_.mValue < BASE_K || args_.mValue % BASE_MN != 0)) {
+        return false;
+    }
     if (args_.kValue % BASE_K != 0) {
         return false;
     }
@@ -67,7 +70,7 @@ uint64_t MatMulV3MNEqOneTiling::GetTilingKey() const
 {
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
-    return tilingKey.SetTrans(false, false)
+    return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
         .SetModel(MatMulV3Model::MN_EQUAL_ONE)
