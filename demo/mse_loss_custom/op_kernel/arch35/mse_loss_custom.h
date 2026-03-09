@@ -70,6 +70,7 @@ private:
     GlobalTensor<T> targetGm;
     GlobalTensor<T> outputGm;
     GlobalTensor<T> workspaceGm;
+    GlobalTensor<T> inputOriGm;
 
     uint32_t usedCoreNum;
     uint32_t elementsPerCore;
@@ -103,6 +104,7 @@ __aicore__ inline void MseLossCustom<T>::Init(
     targetGm.SetGlobalBuffer((__gm__ T*)target_ptr + start, elementsPerCore);
     outputGm.SetGlobalBuffer((__gm__ T*)output_ptr, 1);
     workspaceGm.SetGlobalBuffer((__gm__ T*)workspace_ptr, this->usedCoreNum);
+    inputOriGm.SetGlobalBuffer((__gm__ T*)input_ptr, this->usedCoreNum);
 
     pipe.InitBuffer(inQueueX, 1, this->tileSize * sizeof(T));
     pipe.InitBuffer(inQueueY, 1, this->tileSize * sizeof(T));
@@ -183,7 +185,8 @@ __aicore__ inline void MseLossCustom<T>::Compute(uint32_t computeLen)
     DataCopyExtParams copyParams;
     copyParams.blockCount = 1;
     copyParams.blockLen = static_cast<uint32_t>(sizeof(int64_t));
-    AscendC::DataCopyPad(workspaceGm[this->programId], sharedLocal, copyParams);
+    // AscendC::DataCopyPad(workspaceGm[this->programId], sharedLocal, copyParams);
+    AscendC::DataCopyPad(inputOriGm[this->programId], sharedLocal, copyParams);
 
     inQueueX.FreeTensor(inputLocal);
     inQueueY.FreeTensor(targetLocal);
@@ -272,8 +275,8 @@ __aicore__ inline void MseLossCustom<T>::CopyIn2()
 {
     AscendC::LocalTensor<float> workspaceLocal = workspaceInQueue.AllocTensor<float>();
 
-    AscendC::DataCopy(workspaceLocal, workspaceGm[0], this->usedCoreNum);
-
+    // AscendC::DataCopy(workspaceLocal, workspaceGm[0], this->usedCoreNum);
+    AscendC::DataCopy(workspaceLocal, inputOriGm[0], this->usedCoreNum);
     workspaceInQueue.EnQue(workspaceLocal);
 }
 
