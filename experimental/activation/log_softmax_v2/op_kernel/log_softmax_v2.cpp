@@ -78,7 +78,7 @@ __aicore__ inline void ProcessLogSoftmaxInternal(GM_ADDR input, GM_ADDR out, con
         if (shape[1] <= SMALL_AXIS_LIMIT) {
             int size = MAX_L1_WORKSPACE / shape[1];
             size = (int(size / DEFAULT_ALIGN_BLOCK)) * DEFAULT_ALIGN_BLOCK;
-            size = std::min((int)MAX_CHUNK_SIZE, size);
+            size = mmin((int)MAX_CHUNK_SIZE, size);
             
             op.Init(input, out, shape[1], shape[2], 1);
             int chunk = ((shape[2] + size - 1) / size);

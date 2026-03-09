@@ -168,10 +168,6 @@ bool VerifyResult(const std::vector<float>& actual, const std::vector<float>& ex
   for (size_t i = 0; i < actual.size(); i++) {
     float error = std::abs(actual[i] - expected[i]) / std::max(std::abs(actual[i]), std::abs(expected[i]));
     if (error > tolerance) {
-      if (errorCount < 10) { // 只打印前10个错误
-        LOG_PRINT("Mismatch at index %ld: actual=%f, expected=%f, error=%f\n", 
-                 i, actual[i], expected[i], error);
-      }
       errorCount++;
       allCorrect = false;
     }
@@ -181,11 +177,8 @@ bool VerifyResult(const std::vector<float>& actual, const std::vector<float>& ex
   }
   
   if (allCorrect) {
-    LOG_PRINT("✓ All results are correct! Max error: %f\n", maxError);
-  } else {
-    LOG_PRINT("✗ Found %d errors out of %ld elements. Max error: %f\n", 
-             errorCount, actual.size(), maxError);
-  }
+    LOG_PRINT("✓ All results are correct!\n");
+  } 
   
   return allCorrect;
 }

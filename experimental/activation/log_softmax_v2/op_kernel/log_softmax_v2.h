@@ -72,7 +72,6 @@ __aicore__ inline int mmin(int a, int b)
 class LogSoftmax {
 public:
     __aicore__ inline LogSoftmax() {}
-
     __aicore__ inline void Init(GM_ADDR input, GM_ADDR out, int m, int n)
     {
         this->inputGm.SetGlobalBuffer((__gm__ float *)input);
@@ -195,14 +194,12 @@ public:
             inQueue.FreeTensor(inputLocal);
             outQueue.EnQue(outLocal);
             outQueue.DeQue<float>();
-
             copyParamsOut.blockCount = lines;
             DataCopyPad(outGm[offset], outLocal, copyParamsOut);
             offset += lines * n;
             outQueue.FreeTensor(outLocal);
         }
     }
-
 #else
     __aicore__ inline void Process1(int start, int end)
     {
@@ -287,7 +284,6 @@ private:
 class LogSoftmaxCol {
 public:
     __aicore__ inline LogSoftmaxCol() {}
-
     __aicore__ inline void Init(GM_ADDR input, GM_ADDR out, int m, int n, int flag)
     {
         this->inputGm.SetGlobalBuffer((__gm__ float *)input);
@@ -875,7 +871,6 @@ private:
 class LogSoftmaxHalfCol {
 public:
     __aicore__ inline LogSoftmaxHalfCol() {}
-
     __aicore__ inline void Init(GM_ADDR input, GM_ADDR out, int m, int n, int flag)
     {
         this->inputGm.SetGlobalBuffer((__gm__ half *)input);
@@ -1049,7 +1044,6 @@ public:
             }
         }
     }
-
     __aicore__ inline void Process1(int start, int end)
     {
         LocalTensor<float> workLocal = workQueue.Get<float>();
@@ -1058,7 +1052,6 @@ public:
         LocalTensor<float> newmax = workLocal[LogSoftmaxConst::ONE_TWENTY_EIGHT];
         LocalTensor<float> expsum = workLocal[LogSoftmaxConst::ONE_NINETY_TWO];
         LocalTensor<float> expmax = workLocal[LogSoftmaxConst::TWO_FIFTY_SIX];
-        if (coliters == 1) {
             for (int i = start; i != end; i++) {
                 int batch = i / rowiters;
                 int index = i % rowiters;
@@ -1072,31 +1065,6 @@ public:
                 DataCopyPadExtParams<half> padParams{false, 0, 0, 0};
 
                 DataCopyPad(inputLocal, inputGm[batch * m * n + index * LogSoftmaxConst::SIXTY_FOUR], copyParams, padParams);
-                inQueue.EnQue(inputLocal);
-                inputLocal = inQueue.DeQue<half>();
-
-                LocalTensor<half> outLocal = outQueue.AllocTensor<half>();
-                Duplicate(outLocal[LogSoftmaxConst::ONE_TWENTY_EIGHT], LogSoftmaxConst::HALF_NEG_INF, LogSoftmaxConst::SIXTY_FOUR);
-                Max(outLocal[LogSoftmaxConst::ONE_TWENTY_EIGHT], inputLocal, outLocal[LogSoftmaxConst::ONE_TWENTY_EIGHT],
-                    LogSoftmaxConst::SIXTY_FOUR, static_cast<uint8_t>(coltail), {1, 1, 1, 0, 4, 0});
-
-                Cast(newmax, outLocal[LogSoftmaxConst::ONE_TWENTY_EIGHT], RoundMode::CAST_NONE, LogSoftmaxConst::SIXTY_FOUR);
-                Cast(workLocal1, inputLocal, RoundMode::CAST_NONE, coltail * LogSoftmaxConst::SIXTY_FOUR);
-
-                Sub(workLocal1, workLocal1, newmax, LogSoftmaxConst::SIXTY_FOUR, static_cast<uint8_t>(coltail), {1, 1, 1, 8, 8, 0});
-
-                Exp(workLocal1, workLocal1, coltail * LogSoftmaxConst::SIXTY_FOUR);
-
-                Duplicate(expsum, 0.0f, LogSoftmaxConst::SIXTY_FOUR);
-                Add(expsum, workLocal1, expsum, LogSoftmaxConst::SIXTY_FOUR, static_cast<uint8_t>(coltail), {1, 1, 1, 0, 8, 0});
-
-                Ln(expsum, expsum, LogSoftmaxConst::SIXTY_FOUR);
-                Add(expsum, expsum, newmax, LogSoftmaxConst::SIXTY_FOUR);
-                Cast(workLocal1, inputLocal, RoundMode::CAST_NONE, coltail * LogSoftmaxConst::SIXTY_FOUR);
-
-                Sub(workLocal1, workLocal1, expsum, LogSoftmaxConst::SIXTY_FOUR, static_cast<uint8_t>(coltail), {1, 1, 1, 8, 8, 0});
-
-                Cast(outLocal, workLocal1, RoundMode::CAST_RINT, coltail * LogSoftmaxConst::SIXTY_FOUR);
 
                 outQueue.EnQue(outLocal);
                 outQueue.DeQue<half>();
@@ -1187,7 +1155,6 @@ public:
             }
         }
     }
-
     __aicore__ inline void Process2(int start, int end)
     {
         LocalTensor<float> workLocal = workQueue.Get<float>();
@@ -1398,7 +1365,6 @@ private:
 class LogSoftmaxBf16 {
 public:
     __aicore__ inline LogSoftmaxBf16() {}
-
     __aicore__ inline void Init(GM_ADDR input, GM_ADDR out, int m, int n)
     {
         this->inputGm.SetGlobalBuffer((__gm__ bfloat16_t *)input);
@@ -1531,7 +1497,6 @@ private:
 class LogSoftmaxBF16Col {
 public:
     __aicore__ inline LogSoftmaxBF16Col() {}
-
     __aicore__ inline void Init(GM_ADDR input, GM_ADDR out, int m, int n, int flag)
     {
         this->inputGm.SetGlobalBuffer((__gm__ bfloat16_t *)input);
@@ -1704,7 +1669,6 @@ public:
             }
         }
     }
-
     __aicore__ inline void Process1(int start, int end)
     {
         LocalTensor<float> workLocal0 = workQueue.Get<float>();
@@ -1859,7 +1823,6 @@ public:
             }
         }
     }
-
     __aicore__ inline void Process2(int batch, int start, int end)
     {
         LocalTensor<float> workLocal = workQueue.Get<float>();
@@ -1945,7 +1908,6 @@ public:
             }
         }
     }
-
     __aicore__ inline void Process4(int batch, int start, int end, int chunk)
     {
         LocalTensor<float> workLocal = workQueue.Get<float>();
