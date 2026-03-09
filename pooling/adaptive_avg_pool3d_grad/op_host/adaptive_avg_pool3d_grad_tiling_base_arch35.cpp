@@ -146,8 +146,9 @@ void AdaptiveAvgPool3dGradTilingBaseV35::SetOtherInputParams()
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingBaseV35::GetShapeAttrsInfo()
 {
-    if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
-        // Skip the current template
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    auto socVersion = ascendcPlatform.GetSocVersion();
+    if (!socVersion == platform_ascendc::SocVersion::ASCEND950) {
         return ge::GRAPH_PARAM_INVALID;
     }
     auto platformInfo = context_->GetPlatformInfo();
