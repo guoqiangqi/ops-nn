@@ -1077,6 +1077,69 @@ static bool IsIndexPutV2Scene()
   return false;
 }
 
+// 判断是否为 SIMD 模板的准入场景：masks 为 [1,1,...,1,0,0,...,0] 且非索引轴长度 >= 256B
+static bool IsIndexPutV2PartialScene(const aclTensor* selfRef, FVector<int64_t, DIMLIMIT>& masks, const bool accumulate)
+{
+    // 1、校验数据类型
+    std::set<ge::DataType> supportType = {ge::DT_BOOL, ge::DT_INT8, ge::DT_UINT8, ge::DT_FLOAT16,  
+                                          ge::DT_BF16, ge::DT_INT32, ge::DT_FLOAT, ge::DT_INT64};
+    std::set<ge::DataType> atomicAddSupportType = {ge::DT_INT8, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT32, ge::DT_FLOAT};
+    auto selfDtype = selfRef->GetDataType();
+    if (accumulate) {
+        if (atomicAddSupportType.find(selfDtype) == atomicAddSupportType.end()) {  // 累加场景支持五种数据类型
+            return false;
+        }
+    } else {
+        if (supportType.find(selfDtype) == supportType.end()) {    // 替换场景支持八种数据类型
+            return false;
+        }
+    }
+
+    // 2、校验是否为部分连续索引场景
+    int64_t selfDimNum = selfRef->GetViewShape().GetDimNum();
+    while (masks.size() < selfDimNum) {
+        masks.emplace_back(0);
+    }
+    int64_t masksSize = static_cast<int64_t>(masks.size());
+
+    // masks 长度不足时，不足部分视为 0（非索引轴），先补齐判断
+    // 找到第一个 0 的位置
+    int64_t firstZeroPos = masksSize;
+    for (int64_t i = 0; i < masksSize; i++) {
+        if (masks[i] == 0) {
+            firstZeroPos = i;
+            break;
+        }
+    }
+    // 3、必须有索引轴（firstZeroPos > 0）且有非索引轴（firstZeroPos < selfDimNum）
+    if (firstZeroPos == 0 || firstZeroPos >= selfDimNum) {
+        return false;
+    }
+    // 检查 0 之前全为 1
+    for (int64_t i = 0; i < firstZeroPos; i++) {
+        if (masks[i] != 1) {
+            return false;
+        }
+    }
+    // 检查 0 之后全为 0
+    for (int64_t i = firstZeroPos; i < masksSize; i++) {
+        if (masks[i] != 0) {
+            return false;
+        }
+    }
+
+    // 计算非索引轴长度（元素数 × 数据类型大小）是否 >= 256B
+    int64_t nonIndexedLength = 1;
+    for (int64_t i = firstZeroPos; i < selfDimNum; i++) {
+        nonIndexedLength *= selfRef->GetViewShape().GetDim(i);
+    }
+    int64_t dtypeSize = GetSizeByDataType(selfRef->GetDataType());
+    if (nonIndexedLength * dtypeSize < 256) {
+        return false;
+    }
+    return true;
+}
+
 aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
                                               const aclTensorList *indices,
                                               const aclTensor *values,
@@ -1164,12 +1227,14 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
       if (retRts != RT_ERROR_NONE) {
           deterministicValue = 0;
       }
+      bool isPartialScene = IsIndexPutV2PartialScene(selfRef, masks, accumulate);
+      OP_LOGD("isPartialScene is %d", static_cast<int32_t>(isPartialScene));
       bool disDeterministicHighPrecision =
-          accumulate && deterministicValue == 0 &&
+          !isPartialScene && accumulate && deterministicValue == 0 &&
           (selfRef->GetDataType() == op::DataType::DT_FLOAT16 || selfRef->GetDataType() == op::DataType::DT_BF16 ||
            selfRef->GetDataType() == op::DataType::DT_INT8 || selfRef->GetDataType() == op::DataType::DT_UINT8);
       bool DeterministicHighPrecision =
-          accumulate && deterministicValue == 1 &&
+          !isPartialScene && accumulate && deterministicValue == 1 &&
           (selfRef->GetDataType() == op::DataType::DT_FLOAT16 || selfRef->GetDataType() == op::DataType::DT_BF16);
       if (disDeterministicHighPrecision || DeterministicHighPrecision) {
           OP_LOGD("Begin cast fp16, bf16 to fp32");
