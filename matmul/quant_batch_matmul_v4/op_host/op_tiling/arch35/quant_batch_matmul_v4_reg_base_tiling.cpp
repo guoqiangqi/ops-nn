@@ -78,9 +78,9 @@ bool QuantBatchMatmulV4RegBase::CustomCheck() const
                                                  "Invalid params, groupSize must be 32 aligned, groupSize: %lu.",
                                                  inputParams_.groupSize), return false);
         // A8W4 Nz场景要求n为8对齐
-        OP_CHECK_IF(inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && inputParams_.nSize % 8 > 0,
+        OP_CHECK_IF(inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && inputParams_.nSize % N_ALIGN_SIZE > 0,
                 VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                                "Invalid params, nSize only support aligned to 8 when weight format is NZ, but nSize is %lu.",
+                                                "Invalid params, nSize support aligned to 8 when weight format is NZ, but nSize is %lu.",
                                                 inputParams_.nSize), return false);
     } else {
         OP_LOGE(inputParams_.opName,
