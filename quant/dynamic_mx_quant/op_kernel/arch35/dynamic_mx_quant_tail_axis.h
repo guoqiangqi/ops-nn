@@ -590,14 +590,14 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U>::ComputeScale(
         AscendC::MicroAPI::RegTensor<uint16_t> vdMaxExp;
 
         //新增：尾数位处理相关寄存器
-        AscendC::MicroAPI::RegTensor<uint16_t> vdBf16Data;
-        AscendC::MicroAPI::RegTensor<uint16_t> vdMantissa; 
-        AscendC::MicroAPI::RegTensor<uint16_t> vdMantissaThresh;
-        AscendC::MicroAPI::Duplicate(vdMantissaThresh, MANTISSA_THRESHOLD);
-        AscendC::MicroAPI::RegTensor<uint16_t> vdMantissaRemain;
-        AscendC::MicroAPI::RegTensor<uint16_t> vdRemainZero;
-        AscendC::MicroAPI::Duplicate(vdMantissaRemain, vdRemainZero);
-        AscendC::MicroAPI::RegTensor<uint16_t> vdOne;
+        AscendC::MicroAPI::RegTensor<uint16_t> vdBf16Data;    //存储完整BF16数据
+        AscendC::MicroAPI::RegTensor<uint16_t> vdMantissa;    //尾数位
+        AscendC::MicroAPI::RegTensor<uint16_t> vdMantissaThresh;  //尾数阈值（0x66）
+        AscendC::MicroAPI::Duplicate(vdMantissaThresh, MANTISSA_THRESHOLD);  
+        AscendC::MicroAPI::RegTensor<uint16_t> vdMantissaRemain;  //尾数剩余未
+        AscendC::MicroAPI::RegTensor<uint16_t> vdRemainZero;  //剩余位全0标识
+        AscendC::MicroAPI::Duplicate(vdMantissaRemain, vdRemainZero);  
+        AscendC::MicroAPI::RegTensor<uint16_t> vdOne;  //用于指数+1
         AscendC::MicroAPI::Duplicate(vdOne, 1);
         
         //新增掩码：尾数>1.75的掩码、剩余位非零的掩码、目标值7/6的掩码
@@ -644,8 +644,11 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U>::ComputeScale(
 
             //新增核心逻辑：判断尾数位>1.75并调整指数
             if (dst_max_value_ == 7 || dst_max_value_ == 6) {
+                //步骤一：提取BF16尾数位（7位）
                 AscendC::MicroAPI::And(vdMantissa, vdBf16Data, BF16_MANTISSA_MASK, preMaskScale);
+                //步骤2：判断尾数位>0x60（对应1.75）
                 AscendC::MicroAPI::Compare<uint16_t, CMPMODE::GT>(mantissaGt175Mask, vdMantissa, vdMantissaThresh, preMaskScale);
+
                 AscendC::MicroAPI::And(vdMantissaRemain, vdMantissa, MANTISSA_REMAIN_MASK, preMaskScale);
                 AscendC::MicroAPI::Compare<uint16_t, CMPMODE::NE>(mantissaRemainNonZeroMask, vdMantissaRemain, vdRemainZero, preMaskScale);
                 AscendC::MicroAPI::AndMask(dstMaxValueMask, mantissaGt175Mask, mantissaRemainNonZeroMask);
