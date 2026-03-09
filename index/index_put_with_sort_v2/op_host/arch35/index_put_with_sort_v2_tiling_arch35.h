@@ -18,6 +18,7 @@
 #include "register/op_impl_registry.h"
 #include "op_host/tiling_base.h"
 #include "register/tilingdata_base.h"
+#include "../../op_kernel/arch35/index_put_with_sort_v2_struct.h"
 
 namespace optiling {
 constexpr size_t MAX_DIM_NUM = 8;
@@ -32,8 +33,6 @@ BEGIN_TILING_DATA_DEF(IndexPutWithSortV2TilingData)
   TILING_DATA_FIELD_DEF(int64_t, idxedValueStride);
   TILING_DATA_FIELD_DEF(int64_t, indexedThreadNum);
   TILING_DATA_FIELD_DEF(int64_t, nonIndexedThreadNum);
-  
-
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(IndexPutWithSortV2, IndexPutWithSortV2TilingData);
@@ -63,6 +62,8 @@ private:
     uint32_t nonIndexedDimNum_{0};
     int64_t indexedDimSize_{1};
     int64_t nonIndexedDimSize_{1};
+    
+    int64_t inputLength_ = 0;
 
     int64_t selfDims_[MAX_DIM_NUM] = {0};
     int64_t indexedSizes_[MAX_DIM_NUM] = {0};  // 看需不需要类成员
