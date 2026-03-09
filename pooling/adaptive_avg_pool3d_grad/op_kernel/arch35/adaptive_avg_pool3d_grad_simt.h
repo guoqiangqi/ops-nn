@@ -276,6 +276,29 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
     }
 }
 
+template <int64_t CHANNEL_LAST, typename VALUE_T, typename OFFSET_T>
+__aicore__ inline void LaunchAdaptiveAvgPool3dGradSimtKernel(
+    __ubuf__ OFFSET_T* simtParams,
+    const __gm__ VALUE_T* gradY,
+    OFFSET_T nDims,
+    OFFSET_T cDims,
+    OFFSET_T inD,
+    OFFSET_T inH,
+    OFFSET_T inW,
+    OFFSET_T outD,
+    OFFSET_T outH,
+    OFFSET_T outW,
+    __gm__ VALUE_T* gradX)
+{
+    if constexpr (CHANNEL_LAST == 1) {
+        Simt::VF_CALL<AdaptiveAvgPool3dGradNdhwc<VALUE_T, OFFSET_T>>(
+            Simt::Dim3(THREAD_DIM), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
+    } else {
+        Simt::VF_CALL<AdaptiveAvgPool3dGradNcdhw<VALUE_T, OFFSET_T>>(
+            Simt::Dim3(THREAD_DIM), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
+    }
+}
+
 template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST>
 __aicore__ inline void AdaptiveAvgPool3dGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST>::Init(
     GM_ADDR yGrad, GM_ADDR x, GM_ADDR xGrad)
@@ -338,7 +361,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST
     simtParam.SetValue(MAGIC_IN_W_IDX, static_cast<OFFSET_T>(magicInW));
     simtParam.SetValue(MAGIC_IN_W_IDX + 1, static_cast<OFFSET_T>(shiftInW));
 
-    // isize 与 in 语义相同，直接复用同一组 magic/shift
     simtParam.SetValue(MAGIC_ISIZE_D_IDX, static_cast<OFFSET_T>(magicInD));
     simtParam.SetValue(MAGIC_ISIZE_D_IDX + 1, static_cast<OFFSET_T>(shiftInD));
     simtParam.SetValue(MAGIC_ISIZE_H_IDX, static_cast<OFFSET_T>(magicInH));
@@ -358,35 +380,18 @@ __aicore__ inline void AdaptiveAvgPool3dGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST
     auto gradData = (__gm__ VALUE_T *)yGrad_.GetPhyAddr();
     auto outputData = (__gm__ VALUE_T *)xGrad_.GetPhyAddr();
 
-    if constexpr (CHANNEL_LAST == 1) {
-        Simt::VF_CALL<AdaptiveAvgPool3dGradNdhwc<VALUE_T, OFFSET_T>>(
-            Simt::Dim3(THREAD_DIM),
-            (__ubuf__ OFFSET_T *)simtParam.GetPhyAddr(),
-            gradData,
-            static_cast<OFFSET_T>(nDims),
-            static_cast<OFFSET_T>(cDims),
-            static_cast<OFFSET_T>(inD),
-            static_cast<OFFSET_T>(inH),
-            static_cast<OFFSET_T>(inW),
-            static_cast<OFFSET_T>(outD),
-            static_cast<OFFSET_T>(outH),
-            static_cast<OFFSET_T>(outW),
-            outputData);
-    } else {
-        Simt::VF_CALL<AdaptiveAvgPool3dGradNcdhw<VALUE_T, OFFSET_T>>(
-            Simt::Dim3(THREAD_DIM),
-            (__ubuf__ OFFSET_T *)simtParam.GetPhyAddr(),
-            gradData,
-            static_cast<OFFSET_T>(nDims),
-            static_cast<OFFSET_T>(cDims),
-            static_cast<OFFSET_T>(inD),
-            static_cast<OFFSET_T>(inH),
-            static_cast<OFFSET_T>(inW),
-            static_cast<OFFSET_T>(outD),
-            static_cast<OFFSET_T>(outH),
-            static_cast<OFFSET_T>(outW),
-            outputData);
-    }
+    LaunchAdaptiveAvgPool3dGradSimtKernel<CHANNEL_LAST, VALUE_T, OFFSET_T>(
+        (__ubuf__ OFFSET_T *)simtParam.GetPhyAddr(),
+        gradData,
+        static_cast<OFFSET_T>(nDims),
+        static_cast<OFFSET_T>(cDims),
+        static_cast<OFFSET_T>(inD),
+        static_cast<OFFSET_T>(inH),
+        static_cast<OFFSET_T>(inW),
+        static_cast<OFFSET_T>(outD),
+        static_cast<OFFSET_T>(outH),
+        static_cast<OFFSET_T>(outW),
+        outputData);
 }
 
 } // namespace AdaptiveAvgPool3dGradOp
