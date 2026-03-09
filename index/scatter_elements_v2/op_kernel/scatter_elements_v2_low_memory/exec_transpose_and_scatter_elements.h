@@ -98,7 +98,7 @@ public:
         ScatterElementsV2NS::TransposeTileForward<T, V, Q> transposeUpdatesTileForward;
         ScatterElementsV2NS::TransposeTileForward<U, int32_t, int32_t> transposeIndicesTileForward;
         ScatterElementsV2NS::TransposeTileBackward<Q, V, T> transposeDataTileBackward;
-        ScatterElementsV2NS::ScatterElements<T, int32_t, MODE, IsScalar> scatterElements;
+        ScatterElementsV2NS::ScatterElements<Q, int32_t, MODE, IsScalar> scatterElements;
 
         for (uint32_t i = 0; i <= targetParts; i++) {
             if (i == targetParts && extraSize == 0) {
