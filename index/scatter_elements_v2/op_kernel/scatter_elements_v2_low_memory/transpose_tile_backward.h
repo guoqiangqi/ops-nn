@@ -204,7 +204,7 @@ private:
             0
         };
         DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-        if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value) {
+        if constexpr (std::is_same<T, U>::value) {
             DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
         } else {
             auto srcUbLocalT = std::is_same<T, int64_t>::value ? 

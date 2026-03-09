@@ -93,11 +93,16 @@ public:
                   half,
                   T
                   >::type;
+        using W = typename std::conditional<
+                  std::is_same<Q, int8_t>::value || std::is_same<Q, uint8_t>::value || std::is_same<Q, bool>::value,
+                  half,
+                  Q
+                  >::type;
 
         ScatterElementsV2NS::TransposeTileForward<T, V, Q> transposeVarTileForward;
         ScatterElementsV2NS::TransposeTileForward<T, V, Q> transposeUpdatesTileForward;
         ScatterElementsV2NS::TransposeTileForward<U, int32_t, int32_t> transposeIndicesTileForward;
-        ScatterElementsV2NS::TransposeTileBackward<Q, V, T> transposeDataTileBackward;
+        ScatterElementsV2NS::TransposeTileBackward<Q, W, T> transposeDataTileBackward;
         ScatterElementsV2NS::ScatterElements<Q, int32_t, MODE, IsScalar> scatterElements;
 
         for (uint32_t i = 0; i <= targetParts; i++) {
