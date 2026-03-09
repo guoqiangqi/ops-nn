@@ -177,6 +177,97 @@ static aclIntArray* GetBroadcastShapeLossBackward(const op::Shape broadcastShape
     return executor->AllocIntArray(tensorShape.data(), tensorSize);
 }
 
+static const aclTensor* ComputeGradForKlDiv(
+    const aclTensor* targetBroadcast, const aclTensor* selfCasted, 
+    const aclTensor* gradOutputCasted, bool logTarget, aclOpExecutor* executor)
+{
+    auto oneScalar = executor->AllocScalar(1.0);
+    auto oneTensor = executor->ConvertToTensor(oneScalar, op::DataType::DT_FLOAT);
+    if (!logTarget) {
+        const float LOG_BASE = -1.0f;
+        const float LOG_SCALE = 1.0f;
+        const float LOG_SHIFT = 0.0f;
+        auto logOut = l0op::Log(targetBroadcast, LOG_BASE, LOG_SCALE, LOG_SHIFT, executor);
+        auto logPlusOne = l0op::Add(logOut, oneTensor, executor);
+        auto termSubSelf = l0op::Sub(logPlusOne, selfCasted, executor);
+        return l0op::Mul(gradOutputCasted, termSubSelf, executor);
+    } else {
+        auto expOut = l0op::Exp(targetBroadcast, executor);
+        auto logPlusOne = l0op::Add(targetBroadcast, oneTensor, executor);
+        auto termSubSelf = l0op::Sub(logPlusOne, selfCasted, executor);
+        auto mulExp = l0op::Mul(expOut, termSubSelf, executor);
+        return l0op::Mul(gradOutputCasted, mulExp, executor);
+    }
+}
+
+static aclnnStatus ExecuteKlDivTargetBackward(
+    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target, int64_t reduction, bool logTarget,
+    aclTensor* out, aclOpExecutor* executor)
+{
+    auto promoteType = op::DataType::DT_FLOAT; 
+ 
+    // 固定写法，将输入gradOutput转换成连续的tensor	 
+    auto gradOutputContiguous = l0op::Contiguous(gradOutput, executor);	 
+    CHECK_RET(gradOutputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);	 
+ 
+    // 将输入gradoutput的数据类型转换成隐式数据类型，根据具体算子语义按需调用 
+    auto gradOutputCasted = l0op::Cast(gradOutputContiguous, promoteType, executor); 
+    CHECK_RET(gradOutputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR); 
+
+    // 固定写法，将输入self转换成连续的tensor	 
+    auto selfContiguous = l0op::Contiguous(self, executor);	 
+    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+ 
+    // 将输入self的数据类型转换成隐式数据类型，根据具体算子语义按需调用 
+    auto selfCasted = l0op::Cast(selfContiguous, promoteType, executor); 
+    CHECK_RET(selfCasted != nullptr, ACLNN_ERR_INNER_NULLPTR); 
+ 
+    // 固定写法，将输入target转换成连续的tensor	 
+    auto targetContiguous = l0op::Contiguous(target, executor);	 
+    CHECK_RET(targetContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);	 
+ 
+    // 将输入target的数据类型转换成隐式数据类型，根据具体算子语义按需调用	 
+    auto targetCasted = l0op::Cast(targetContiguous, promoteType, executor);	 
+    CHECK_RET(targetCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    op::Shape broadcastShape;
+    BroadcastInferShape(target->GetViewShape(), self->GetViewShape(), broadcastShape);
+
+    // 判断self是否需要进行broadcast
+    auto targetBroadcast = BroadcastTensor(targetCasted, broadcastShape, executor);
+    CHECK_RET(targetBroadcast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 进行计算
+    auto grad = ComputeGradForKlDiv(targetBroadcast, selfCasted, gradOutputCasted, logTarget, executor);
+    CHECK_RET(grad != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    if (reduction == Mean) {
+        auto totalElementScalar = executor->AllocScalar(GetElementNum(grad->GetViewShape()));
+        auto totalElementTensor = executor->ConvertToTensor(totalElementScalar, promoteType);
+        grad = l0op::Div(grad, totalElementTensor, executor);
+        CHECK_RET(grad != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else if (reduction == Batchmean){
+        auto batchSizeScalar = executor->AllocScalar(grad->GetViewShape()[0]);
+        auto batchSizeTensor = executor->ConvertToTensor(batchSizeScalar, promoteType);
+        grad = l0op::Div(grad, batchSizeTensor, executor);
+        CHECK_RET(grad != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+    
+    // 根据grad的shape是否与out的shape相同，判断是否需要reduce
+    auto gradReduce = ReduceSumTensor(grad, out->GetViewShape(), executor);
+    CHECK_RET(gradReduce != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 固定写法，将计算结果转换成输出out的数据类型
+    auto castOut = l0op::Cast(gradReduce, out->GetDataType(), executor);
+    CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
+    auto viewCopyResult = l0op::ViewCopy(castOut, out, executor);
+    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    return ACLNN_SUCCESS;
+}
+
 aclnnStatus aclnnKlDivTargetBackwardGetWorkspaceSize(
     const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target, int64_t reduction, bool logTarget,
     aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
@@ -199,98 +290,8 @@ aclnnStatus aclnnKlDivTargetBackwardGetWorkspaceSize(
         return ACLNN_SUCCESS;
     }
 
-    auto promoteType = op::DataType::DT_FLOAT; 
- 
-    // 固定写法，将输入gradOutput转换成连续的tensor	 
-    auto gradOutputContiguous = l0op::Contiguous(gradOutput, uniqueExecutor.get());	 
-    CHECK_RET(gradOutputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);	 
- 
-    // 将输入gradoutput的数据类型转换成隐式数据类型，根据具体算子语义按需调用 
-    auto gradOutputCasted = l0op::Cast(gradOutputContiguous, promoteType, uniqueExecutor.get()); 
-    CHECK_RET(gradOutputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR); 
-
-    // 固定写法，将输入self转换成连续的tensor	 
-    auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());	 
-    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
- 
-    // 将输入self的数据类型转换成隐式数据类型，根据具体算子语义按需调用 
-    auto selfCasted = l0op::Cast(selfContiguous, promoteType, uniqueExecutor.get()); 
-    CHECK_RET(selfCasted != nullptr, ACLNN_ERR_INNER_NULLPTR); 
- 
-    // 固定写法，将输入target转换成连续的tensor	 
-    auto targetContiguous = l0op::Contiguous(target, uniqueExecutor.get());	 
-    CHECK_RET(targetContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);	 
- 
-    // 将输入target的数据类型转换成隐式数据类型，根据具体算子语义按需调用	 
-    auto targetCasted = l0op::Cast(targetContiguous, promoteType, uniqueExecutor.get());	 
-    CHECK_RET(targetCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    op::Shape broadcastShape;
-    BroadcastInferShape(target->GetViewShape(), self->GetViewShape(), broadcastShape);
-
-    // 判断self是否需要进行broadcast
-    auto targetBroadcast = BroadcastTensor(targetCasted, broadcastShape, uniqueExecutor.get());
-    CHECK_RET(targetBroadcast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // 进行计算
-    const aclTensor* grad = nullptr;
-    auto oneScalar = uniqueExecutor.get()->AllocScalar(1.0);
-    auto oneTensor = uniqueExecutor.get()->ConvertToTensor(oneScalar, promoteType);
-    if (!logTarget) {
-        const float LOG_BASE = -1.0f;
-        const float LOG_SCALE = 1.0f;
-        const float LOG_SHIFT = 0.0f;
-        auto logOut = l0op::Log(targetBroadcast, LOG_BASE, LOG_SCALE, LOG_SHIFT, uniqueExecutor.get());
-        CHECK_RET(logOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        auto logPlusOne = l0op::Add(logOut, oneTensor, uniqueExecutor.get());
-        CHECK_RET(logPlusOne != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        auto termSubSelf = l0op::Sub(logPlusOne, selfCasted, uniqueExecutor.get());
-        CHECK_RET(termSubSelf != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        grad = l0op::Mul(gradOutputCasted, termSubSelf, uniqueExecutor.get());
-        CHECK_RET(grad != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    } else {
-        auto expOut = l0op::Exp(targetBroadcast, uniqueExecutor.get());
-        CHECK_RET(expOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        auto logPlusOne = l0op::Add(targetBroadcast, oneTensor, uniqueExecutor.get());
-        CHECK_RET(logPlusOne != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        auto termSubSelf = l0op::Sub(logPlusOne, selfCasted, uniqueExecutor.get());
-        CHECK_RET(termSubSelf != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        auto mulExp = l0op::Mul(expOut, termSubSelf, uniqueExecutor.get());
-        CHECK_RET(mulExp != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        grad = l0op::Mul(gradOutputCasted, mulExp, uniqueExecutor.get());
-        CHECK_RET(grad != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    }
-
-    if (reduction == Mean) {
-        auto totalElementScalar = uniqueExecutor.get()->AllocScalar(GetElementNum(grad->GetViewShape()));
-        auto totalElementTensor = uniqueExecutor.get()->ConvertToTensor(totalElementScalar, promoteType);
-        grad = l0op::Div(grad, totalElementTensor, uniqueExecutor.get());
-        CHECK_RET(grad != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    } else if (reduction == Batchmean){
-        auto batchSizeScalar = uniqueExecutor.get()->AllocScalar(grad->GetViewShape()[0]);
-        auto batchSizeTensor = uniqueExecutor.get()->ConvertToTensor(batchSizeScalar, promoteType);
-        grad = l0op::Div(grad, batchSizeTensor, uniqueExecutor.get());
-        CHECK_RET(grad != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    }
-    
-    // 根据grad的shape是否与out的shape相同，判断是否需要reduce
-    auto gradReduce = ReduceSumTensor(grad, out->GetViewShape(), uniqueExecutor.get());
-    CHECK_RET(gradReduce != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // 固定写法，将计算结果转换成输出out的数据类型
-    auto castOut = l0op::Cast(gradReduce, out->GetDataType(), uniqueExecutor.get());
-    CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
-    auto viewCopyResult = l0op::ViewCopy(castOut, out, uniqueExecutor.get());
-    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    ret = ExecuteKlDivTargetBackward(gradOutput, self, target, reduction, logTarget, out, uniqueExecutor.get());
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
