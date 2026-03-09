@@ -129,7 +129,8 @@ public:
             // 转置updates
             if constexpr (!IsScalar) {
                 transposeUpdatesTileForward.SetCoreId(&coreId);
-                transposeUpdatesTileForward.Init(this->updatesGm, updatesDstGm, this->updatesDim0, this->updatesDim1, i * partSize, tileSize);
+                transposeUpdatesTileForward.Init(this->updatesGm, updatesDstGm, this->allUbLocal);
+                transposeUpdatesTileForward.SetShape(this->updatesDim0, this->updatesDim1, i * partSize, tileSize);
                 transposeUpdatesTileForward.SetCoreNums(this->coreNums);
                 transposeUpdatesTileForward.Process();
             } else {
@@ -149,7 +150,8 @@ public:
             // 转置回来
             coreId = 0;
             transposeDataTileBackward.SetCoreId(&coreId);
-            transposeDataTileBackward.Init(xDstGm, this->xGm, tileSize, this->xDim0, i * partSize, this->xDim1);
+            transposeDataTileBackward.Init(xDstGm, this->xGm, this->allUbLocal);
+            transposeDataTileBackward.SetShape(tileSize, this->xDim0, i * partSize, this->xDim1);
             transposeDataTileBackward.SetCoreNums(this->coreNums);
             transposeDataTileBackward.Process();
             SyncAll();
