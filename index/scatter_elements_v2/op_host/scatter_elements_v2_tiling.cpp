@@ -631,19 +631,19 @@ void ScatterElementsV2Tiling::LogTilingData() {
 size_t ScatterElementsV2Tiling::CalculateWorkspaceSize() {
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
     size_t libApiworkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    auto sizeOfVar = 4;
     auto inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
-    if (ge::DT_INT8 == inputDtype || ge::DT_UINT8 == inputDtype || ge::DT_BOOL == inputDtype) {
-        sizeOfVar = 2;
-    }
+
+    auto sizeOfVar = ge::GetSizeByDataType(inputDtype);
+    OP_LOGD(tilingContext, "sizeOfVar: %lu.", sizeOfVar);
 
     if (batchSize == 1 && realDim == 1) { // 首轴需要转置
         auto targetParts = indicesDim1 / usedCoreNum;
         targetParts = targetParts > 0 ? targetParts : 1;
         targetParts = targetParts > 5 ? 5 : targetParts;
         auto partSize = indicesDim1 / targetParts;
-        libApiworkspaceSize += partSize * xDim0 * sizeOfVar + partSize * indicesDim0 * sizeof(int32_t) + 
-                               partSize * updatesDim0 * sizeOfVar;
+        libApiworkspaceSize += partSize * xDim0 * sizeOfVar;
+        libApiworkspaceSize += partSize * indicesDim0 * sizeof(int32_t);
+        libApiworkspaceSize += partSize * updatesDim0 * sizeOfVar * (!this->updatesIsScalar);
     }
     if (batchSize > 1 && realDim == 1) { // 中轴需要转置
         libApiworkspaceSize += xDim0 * xDim1 * sizeOfVar + indicesDim0 * indicesDim1 * sizeof(int32_t) +
