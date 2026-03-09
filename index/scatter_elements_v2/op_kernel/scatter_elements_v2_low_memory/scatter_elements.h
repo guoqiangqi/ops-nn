@@ -64,14 +64,6 @@ public:
                 op.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
                 op.SetCoreNums(this->coreNums);
                 op.Process();
-            } else if constexpr ((std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value) && MODE == 0) {
-                ScatterElementsCacheOp<T, U, half, MODE, IsScalar> op;
-                op.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal);
-                op.SetXInfo(this->xDim0, this->xDim1);
-                op.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
-                op.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
-                op.SetCoreNums(this->coreNums);
-                op.Process();
             } else {
                 ScatterElementsCacheOp<T, U, T, MODE, IsScalar> op;
                 op.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal);
