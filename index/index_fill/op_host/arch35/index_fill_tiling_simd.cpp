@@ -131,15 +131,13 @@ uint64_t IndexFillSimdTiling::GetTilingKey() const
     if (indicesNum > INT32_MAX) {
         dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B64);
     }
-    uint64_t tilingKey = GET_TPL_TILING_KEY(templateMode, dTypeMode);
-    inputData.tilingKey = tilingKey;
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(templateMode, dTypeMode);
     return tilingKey;
 }
 
 void IndexFillSimdTiling::SetTilingData()
 {
     IndexFill::IndexFillSimdTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimdTilingData>();
-    tilingData->tilingKey = static_cast<int64_t>(inputData.tilingKey);
     tilingData->p = static_cast<int64_t>(inputData.P);
     tilingData->n = static_cast<int64_t>(inputData.N);
     tilingData->q = static_cast<int64_t>(inputData.Q);
@@ -159,6 +157,7 @@ void IndexFillSimdTiling::SetTilingData()
     tilingData->blockTailTileNumQ = static_cast<int64_t>(blockTailTileNumQ_);
     tilingData->blockTailUbFactorQ = static_cast<int64_t>(blockTailUbFactorQ_);
     tilingData->blockTailUbTailQ = static_cast<int64_t>(blockTailUbTailQ_);
+    tilingData->tilingKey = GetTilingKey();
 }
 
 void IndexFillSimdTiling::DumpTilingInfo()
