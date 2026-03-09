@@ -1,0 +1,273 @@
+# 介绍
+
+1. **任务目标**：在已有的代码仓库中，将先前存放在统一路径中的算子相关文件进行迁移或复制到算子自己的目录下。
+
+2. **文档说明：**本文档以ops/math/目录下的is_finite算子举例，将原文件位置，新文件位置用代码仓中相对路径来表示。
+3. **行为定义：**
+   1. 拷贝：保留原文件内容，新增文件，将原文件内容复制到新文件中。
+   2. 迁移：将原文件移动到新文件位置，不新增文件。
+4. **注意事项：**
+   1. 原位置的代码，在头文件引用中可能使用相对路径，改变位置后需要修改引用的头文件路径来适配。
+      1. 举例：
+         1. 原：#**include** "runtime/avg_pool/avg_pool_tiling_common.h"
+         2. 新：\#**include** "avg_pool_tiling_common.h"
+   2. 对于算子自己目录下的代码，将所有相对路径的头文件引用改为绝对引用：
+      1. 举例：
+         1. 原： \#**include** "../avg_pool/avg_pool_simt_tiling.h"
+         2. 新：\#**include** "pooling/avg_pool_v2/op_host/avg_pool_v2_tiling_common.h"
+5. 如果某个类别搜索不到原文件，说明该算子并未提供此内容，可以跳过。
+6. **输出内容：**
+   1. 将代码按规则整理完毕，并且输出一篇文档，描述你的操作记录（文件移动，头文件修改）
+
+# **DOCS**
+
+|              | 路径                                                         | 备注 |
+| ------------ | ------------------------------------------------------------ | ---- |
+| **原文件**   | ops/cann/ops/built-in/op_api/doc/zh/context/aclnnApplyRotaryPosEmb.md |      |
+| **新文件**   | ops/fusedop/apply_rotary_pos_emb/docs/aclnnApplyRotaryPosEmb.md |      |
+| **变更说明** | aclnn资料，**拷贝** 至**算子类别/算子名/docs**目录下         |      |
+
+# OP_GRAPH
+
+|              | 路径                                                         | 备注 |
+| ------------ | ------------------------------------------------------------ | ---- |
+| **原文件**   | ops/built-in/op_proto/inc/math_ops.h                         |      |
+| **新文件**   | ops/math/is_finite/graph_plugin/is_finite_proto.h            |      |
+| **变更说明** | 算子原型文件，从原算子注册的头文件 **拷贝** 原型至 **算子类别/****算子名/graph_plugin/,** 并新建 **_proto.h文件** |      |
+| **原文件**   | ops/built-in/op_proto/runtime/is_finite.cc                   |      |
+| **新文件**   | asl/ops/cann/ops/math/is_finite/graph_plugin/is_finite_graph_plugin.cpp |      |
+| **变更说明** | 算子inferdtype文件，从原来rt2.0的InferShape文件中剥离InferDType(如果有)的逻辑，迁移到graph_plugin目录，文件以graph_plugin.cpp结尾 |      |
+
+- 如何搜索你正在处理的算子，的proto文件在哪个位置？
+  - 在op_proto目录下搜索：REG_OP(算子名)
+    - 将算子名替换为当前的算子名，注意格式为去除下划线的格式，比如`avg_pool `算子，在`REG_OP`中为 `AvgPool`
+
+# **OPHOST**
+
+## 信息库文件
+
+|              | 路径                                                         | 备注 |
+| ------------ | ------------------------------------------------------------ | ---- |
+| **原文件**   | ops/built-in/op_host/is_finite.cpp                           |      |
+| **新文件**   | ops/math/is_finite/op_host/is_finite_def.cpp                 |      |
+| **变更说明** | 算子信息库文件，迁移至 **算子类别/**算子名/op_host**/，文件命名以** _def.cpp结尾 |      |
+
+## **Tiling文件**
+
+## 第一部分
+
+| **原文件**   | ops/built-in/op_tiling/runtime/is_finite/is_finite_tiling.cpp 或ops/built-in/op_tiling/runtime/is_finite.cpp 等tiling文件 |      |
+| ------------ | ------------------------------------------------------------ | ---- |
+| **新文件**   | ops/math/is_finite/op_host/is_finite_tiling.cpp              |      |
+| **变更说明** | 算子Tiling文件，迁移至 **算子类别/****算子名/op_host/**，命名以**_tiling.cpp**结尾, 仅迁移runtime2.0 |      |
+| **原文件**   | ops/built-in/op_tiling/runtime/is_finite/is_finite_tiling.h  |      |
+| **新文件**   | ops/math/is_finite/op_host/is_finite_tiling.h                |      |
+| **变更说明** | 算子Tiling头文件，重命名并迁移至 **算子类别/****算子名/op_host/**，以**_tiling.h**结尾 |      |
+
+## 第二部分（大部分情况下没有）
+
+| **原文件**   | ops/built-in/op_tiling/runtime/elementwise_template/is_finite_regbase_optiling.cc 或ops/built-in/op_tiling/runtime/is_finite_david_tiling 等david平台芯片 |      |
+| ------------ | ------------------------------------------------------------ | ---- |
+| **新文件**   | ops/math/is_finite/op_host/is_finite_tiling_arch35.cpp       |      |
+| **变更说明** | 算子David平台Tiling文件，重命名并迁移至 **算子类别/****算子名/op_host/**， 命名以**_tiling_arch35.cpp**结尾 |      |
+| **原文件**   | ops/built-in/op_tiling/runtime/elementwise_template/is_finite_regbase_optiling.h |      |
+| **新文件**   | ops/math/is_finite/op_host/is_finite_tiling_arch35.h         |      |
+| **变更说明** | 算子David平台头文件，相关头文件迁移至 **算子类别/****算子名/op_host/**，按所属架构命名，以**_arch35.h**结尾 |      |
+
+## InferShape
+
+| **原文件**   | ops/built-in/op_proto/runtime/is_finite.cc                   |                                         |
+| ------------ | ------------------------------------------------------------ | --------------------------------------- |
+| **新文件**   | ops/math/is_finite/op_host/is_finite_infershape.cpp          |                                         |
+| **变更说明** | 算子InferShape文件，迁移至 **算子类别/****算子名/op_host/**，命名以**_infershape.cpp**结尾, 仅迁移runtime2.0，保留InferShape部分 | 如果没有RT2.0，需将RT1.0需要修改为RT2.0 |
+
+- RT2.0 中文件内容包含 **IMPL_OP_INFERSHAPE**
+- 文件迁移过来后
+
+# **ACLNN(算子目录下，op_api目录与op_host同一层级)**  
+
+| **原文件**   | ops/built-in/op_api/src/level2/aclnn_isfinite.cpp            |                                                              |
+| ------------ | ------------------------------------------------------------ | ------------------------------------------------------------ |
+| **新文件**   | ops/math/is_finite/op_host/op_api/aclnn_is_finite.cpp        |                                                              |
+| **变更说明** | 算子L2文件，迁移至  **算子类别/****算子名/op_host/op_api** 子目录，命名以**aclnn_**开始 |                                                              |
+| **原文件**   | ops/built-in/op_api/inc/level2/aclnn_isfinite.h              |                                                              |
+| **新文件**   | ops/math/is_finite/op_host/op_api/aclnn_is_finite.h          |                                                              |
+| **变更说明** | 算子L2头文件，**拷贝**至  **算子类别/****算子名/op_host/op_api** 子目录，命名以**aclnn_**开始 | 先拷贝头文件到新目录，修改OppOpApi.xml，再删除老路径下头文件 |
+| **原文件**   | ops/built-in/op_api/src/level0/isfinite.cpp                  |                                                              |
+| **新文件**   | ops/math/is_finite/op_host/op_api/is_finite.cpp              |                                                              |
+| **变更说明** | 算子L0文件，重命名并迁移至**算子类别/****算子名/op_host/op_api** 子目录并保持功能命名 | 基础L0可能被其他L2使用，此种场景可以先拷贝头文件到新目录，待所有使用该L0的L2 include路径都修改后，删除老路径下头文件 |
+
+# CONFIG
+
+|              | 路径                                                         |      |
+| ------------ | ------------------------------------------------------------ | ---- |
+| **原文件**   | ops/built-in/kernel/binary_config/ascend310p/IsFinite/is_finite.json |      |
+| **新文件**   | ops/math/is_finite/op_host/config/ascend310p/is_finite_binary.json |      |
+| **变更说明** | 配置文件按功能模块迁移至 **算子类别/算子名/op_host/config** 下对应芯片的目录下，以**_binary.json**结尾，同时从binary_simplified_key_mode.ini剥离算子的simplify_key配置到同路径的**_simplified_key.ini**文件 |      |
+| **原文件**   | ops/built-in/kernel/binary_config/ascend910_93/IsFinite/is_finite.json |      |
+| **新文件**   | ops/math/is_finite/op_host/config/ascend910_93/is_finite_binary.json |      |
+| **变更说明** | 配置文件按功能模块迁移至 **算子类别/算子名/op_host/config** 下对应芯片的目录下，以**_binary.json**结尾，同时从binary_simplified_key_mode.ini剥离算子的simplify_key配置到同路径的**_simplified_key.ini**文件 |      |
+| **原文件**   | ops/built-in/kernel/binary_config/ascend910_95/IsFinite/is_finite.json |      |
+| **新文件**   | ops/math/is_finite/op_host/config/ascend910_95/is_finite_binary.json |      |
+| **变更说明** | 配置文件按功能模块迁移至 **算子类别/算子名/op_host/config** 下对应芯片的目录下，以**_binary.json**结尾，同时从binary_simplified_key_mode.ini剥离算子的simplify_key配置到同路径的**_simplified_key.ini**文件 |      |
+| **原文件**   | ops/built-in/kernel/binary_config/ascend910b/IsFinite/is_finite.json |      |
+| **新文件**   | ops/math/is_finite/op_host/config/ascend910b/is_finite_binary.json |      |
+| **变更说明** | 配置文件按功能模块迁移至 **算子类别/算子名/op_host/config** 下对应芯片的目录下，以**_binary.json**结尾，同时从binary_simplified_key_mode.ini剥离算子的simplify_key配置到同路径的**_simplified_key.ini**文件 |      |
+
+
+
+# OP_KERNEL
+
+| **原文件**   | ops/built-in/tbe/impl/ascendc/is_finite/is_finite.cpp        |      |
+| ------------ | ------------------------------------------------------------ | ---- |
+| **新文件**   | ops/math/is_finite/op_kernel/is_finite.cpp                   |      |
+| **变更说明** | 算子kernel实现文件，从 tbe 目录迁移至 **算子类别/****算子名/op_kernel** 目录 |      |
+
+
+
+# TESTS
+
+| **原文件**   | ops/built-in/tests/ut/ops_test/IsFinite/test_is_finite_proto.cpp |      |
+| ------------ | ------------------------------------------------------------ | ---- |
+| **新文件**   | ops/math/is_finite/tests/ut/ op_host /test_is_finite_infershape.cpp |      |
+| **变更说明** | InferShape的ut测试文件，迁移至 **算子类别/****算子名/tests/ut/op_host/** 测试目录，按功能命名，**_infershape.cpp结尾** |      |
+| **原文件**   | ops/built-in/tests/ut/op_tiling_test/test_is_finite_tiling.cpp |      |
+| **新文件**   | ops/math/is_finite/tests/ut/ op_host /test_is_finite_tiling.cpp |      |
+| **变更说明** | Tiling的ut测试文件，迁移至 **算子类别/****算子名/tests/ut/op_host/** 测试目录，按功能命名，**_tiling.cpp结尾** |      |
+| **原文件**   | ops/built-in/tests/ut/op_api_test/ut/l2/aclnnIsFinite/test_isfinite.cpp |      |
+| **新文件**   | ops/math/is_finite/tests/ut/op_host/op_api/test_aclnn_is_finite.cpp |      |
+| **变更说明** | L2的ut测试文件，迁移至 **算子类别/****算子名/tests/ut/op_host/op_api** 测试目录，按功能命名，**test_aclnn_** |      |
+| **原文件**   | ops/built-in/tests/ut/op_api_test/ut/l0/test_isfinite.cpp    |      |
+| **新文件**   | ops/math/is_finite/tests/ut/op_host/op_api/test_is_finite.cpp |      |
+| **变更说明** | L0的ut测试文件，迁移至 **算子类别/****算子名/tests/ut/op_host/op_api** 测试目录，按功能命名 |      |
+| **原文件**   | ops/built-in/tests/ut/fast_op_test/is_finite/test_is_finite_regbase.cpp |      |
+| **新文件**   | ops/math/is_finite/tests/ut/op_kernel/test_is_finite.cpp     |      |
+| **变更说明** | FastOp的ut测试文件，迁移至 **算子类别/****算子名/tests/ut/op_kernel** 测试目录，按功能命名 |      |
+
+# EXAMPLES
+
+
+
+
+
+# **is_finite迁移后整体路径示例**
+
+ops/math/is_finite/
+
+├── op_host
+
+│  ├── config //所有涉及到的芯片平台都需要迁移(IsFinite只有4个芯片)
+
+│  │  ├── ascend310p
+
+│  │  │  ├── is_finite_binary.json
+
+│  │  │  └── is_finite_simplified_key.ini # 源自binary_simplified_key_mode.ini配置，对应算子配置移到此处并在原文件中删除相应配置
+
+│  │  ├── ascend910_93
+
+│  │  │  ├── is_finite_binary.json
+
+│  │  │  └── is_finite_simplified_key.ini
+
+│  │  ├── ascend910_95
+
+│  │  │  ├── is_finite_binary.json
+
+│  │  │  └── is_finite_simplified_key.ini
+
+│  │  └── ascend910b
+
+│  │    ├── is_finite_binary.json
+
+│  │    └── is_finite_simplified_key.ini
+
+│  ├── op_api
+
+│  │  ├── aclnn_is_finite.cpp
+
+│  │  ├── aclnn_is_finite.h
+
+│  │  ├── CMakeLists.txt
+
+│  │  └── is_finite.cpp
+
+│  ├── is_finite_def.cpp # 源自原op_host下的信息库定义
+
+│  ├── is_finite_infershape.cpp # 源自原op_proto下runtime中infer定义，只要rt2.0实现，如果需要1.0的功能需要在此处补齐
+
+│  ├── is_finite_tiling.cpp # 源自原op_tiling下的rt2.0实现，有多少迁多少，只要rt2.0实现，如果需要1.0的功能需要在此处补齐，无arch后缀命名，默认为arch32
+
+│  ├── is_finite_tiling.h
+
+│  ├── is_finite_tiling_arch35.cpp
+
+│  └── is_finite_tiling_arch35.h
+
+├── op_kernel
+
+│  ├── arch35
+
+│  │  ├── is_finite_dag.h
+
+│  │  └── is_finite_struct.h
+
+│  ├── is_finite_apt.cpp
+
+│  ├── is_finite.cpp # 源自/impl/ascendc/is_finite中的is_finite.cpp
+
+│  └── is_finite.h # 源自/impl/ascendc/is_finite中的is_finite.h
+
+├── tests
+
+│  ├── ut # 源自/built-in/tests/ut目录下对应的用例，文件存放目录参考ops/math/is_finite/，用例增加后缀做功能区分
+
+│  │  ├── graph_plugin
+
+│  │  │  ├── fusion_pass
+
+│  │  │  │  └── CMakeLists.txt
+
+│  │  │  └── CMakeLists.txt
+
+│  │  ├── op_host
+
+│  │  │  ├── op_api
+
+│  │  │  │  ├── CMakeLists.txt
+
+│  │  │  │  └── test_aclnn_is_finite.cpp  # opapi用例，L2命名：test_aclnn_is_finite.cpp 
+
+│  │  │  ├── test_is_finite_infershape.cpp  # infer用例
+
+│  │  │  └── test_is_finite_tiling.cpp # tiling用例
+
+│  │  └── op_kernel
+
+│  │    ├── CMakeLists.txt
+
+│  │    ├── is_finite_data
+
+│  │    │  ├── compare_data.py
+
+│  │    │  ├── gen_data.py
+
+│  │    │  └── is_finite_tiling.h
+
+│  │    └──test_is_finite_arch35.cpp  # kernel算子用例
+
+│  │    └── test_is_finite.cpp
+
+│  └── CMakeLists.txt
+
+└── graph_plugin
+
+│  ├── CMakeLists.txt
+
+│  ├── is_finite_proto.h
+
+│  ├── is_finite_graph_plugin.cpp
+
+│  └── fusion_pass
+
+│    └── .gitkeep  // 此目录下存放fusion_pass相关文件
