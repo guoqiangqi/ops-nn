@@ -20,7 +20,8 @@
  */
 #include "reverse_v2_tiling.h"
 #include "reverse_v2_tiling_arch35.h"
-#include "tiling_base/tiling_util.h"
+#include "op_host/tiling_util.h"
+#include "op_api/op_util.h"
 
 namespace optiling {
 static constexpr int64_t THRESHOLD_64 = 64;
@@ -68,6 +69,13 @@ bool GetAxisToReverseRunInfo(const gert::TilingContext* context, const gert::Sha
   }
 
   return true;
+}
+
+inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseContext* context) {
+  auto json_str = context->GetCompiledJson();
+  OPS_CHECK_NULL_WITH_CONTEXT_RET(context, json_str, nullptr);
+  std::unique_ptr<nlohmann::json> parsed_object_cinfo(new nlohmann::json(nlohmann::json::parse(json_str)));
+  return parsed_object_cinfo;
 }
 
 bool GetTilingCoreNum(const gert::TilingParseContext* context, uint32_t& core_num) {
@@ -378,7 +386,7 @@ static ge::graphStatus Tiling4ReverseV2(gert::TilingContext* context) {
 static ge::graphStatus TilingPrepareReverseV2ForAscendC(gert::TilingParseContext *context)
 {
     OP_LOGD(context->GetNodeName(), "TilingPrepareReverseV2ForAscendC entering.");
-    auto compileInfo = reinterpret_cast<const ReverseV2CompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompiledInfo<ReverseV2CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
@@ -396,7 +404,7 @@ static ge::graphStatus TilingPrepareReverseV2ForAscendC(gert::TilingParseContext
 
 static ge::graphStatus TilingPrepare4ReverseV2(gert::TilingParseContext* context) {
   OP_LOGD(context->GetNodeName(), "begin to do TilingPrepare4ReverseV2");
-  auto compile_info = reinterpret_cast<const ReverseV2CompileInfo*>(context->GetCompileInfo());
+  auto compile_info = context->GetCompiledInfo<ReverseV2CompileInfo>();
   OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
   if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
       return TilingPrepareReverseV2ForAscendC(context);

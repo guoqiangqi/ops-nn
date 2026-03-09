@@ -75,13 +75,6 @@ bool ReadCompileItem(const nlohmann::json& all_vars, const std::string& name, T&
   return true;
 }
 
-inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseContext* context) {
-  auto json_str = context->GetCompiledJson();
-  OPS_CHECK_NULL_WITH_CONTEXT_RET(context, json_str, nullptr);
-  std::unique_ptr<nlohmann::json> parsed_object_cinfo(new nlohmann::json(nlohmann::json::parse(json_str)));
-  return parsed_object_cinfo;
-}
-
 struct ResizeV2TilingData {
   int64_t tiling_key;
   std::array<int64_t, MAX_REVERSE_LEN - 1> inner_shape_array{};
