@@ -44,7 +44,7 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetPlatformInfo()
 {
     auto platformInfoPtr = context_->GetPlatformInfo();
     if (platformInfoPtr == nullptr) {
-        auto compileInfo = context_->GetCompiledInfo<RmsNormDynamicMxQuantCompileInfo>();
+        auto compileInfo = context_->GetCompileInfo<RmsNormDynamicMxQuantCompileInfo>();
         OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
         totalCoreNum_ = compileInfo->coreNum;
         ubSize_ = compileInfo->ubSize;
