@@ -17,13 +17,14 @@
 #define RMS_NORM_DYNAMIC_MX_QUANT_SPLIT_AXIS_GENERAL_H
 
 #include "kernel_operator.h"
-#include "../rms_norm_dynamic_mx_quant_struct.h"
+#include "../../op_host/arch35/rms_norm_dynamic_mx_quant_tiling_arch35.h"
 #include "rms_norm_dynamic_mx_quant_common.h"
 
 namespace RmsNormDynamicMxQuantNs {
 
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
+using namespace optiling;
 
 constexpr uint32_t CeilDiv(uint32_t a, uint32_t b)
 {
@@ -38,13 +39,12 @@ public:
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mxscale, GM_ADDR rstd, GM_ADDR workspace,
-        const RmsNormDynamicMxQuantTilingData* tiling)
+        const RmsNormDynamicMxQuantSplitAxisGeneralTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
 
         numM = tiling->numM;
         numN = tiling->numN;
-        blockDim = tiling->blockDim;
         mPerCore = tiling->mPerCore;
         mLastCore = tiling->mLastCore;
         epsilon = tiling->epsilon;
@@ -55,7 +55,7 @@ public:
         ubLoop = tiling->ubLoop;
 
         curBlockIdx = GetBlockIdx();
-        curM = (curBlockIdx < blockDim - 1) ? mPerCore : mLastCore;
+        curM = (curBlockIdx < tiling->usedCoreNum - 1) ? mPerCore : mLastCore;
         mOffset = curBlockIdx * mPerCore;
 
         numNAlign = CeilDiv(numN, V_LENGTH) * V_LENGTH;
@@ -66,7 +66,7 @@ public:
         mxscaleGm.SetGlobalBuffer((__gm__ uint8_t*)mxscale + mOffset * numBlocks, curM * numBlocks);
 
         if (workspace != nullptr) {
-            workspaceGm.SetGlobalBuffer((__gm__ float*)workspace, blockDim * numBlocks);
+            workspaceGm.SetGlobalBuffer((__gm__ float*)workspace, tiling->usedCoreNum * numBlocks);
         }
 
         if (isOutputRstd && rstd != nullptr) {
@@ -271,7 +271,6 @@ private:
     uint64_t numN;
     uint64_t numNAlign;
     uint64_t numBlocks;
-    uint64_t blockDim;
     uint64_t mPerCore;
     uint64_t mLastCore;
     uint64_t curM;
