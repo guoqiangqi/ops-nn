@@ -116,7 +116,7 @@ ge::graphStatus InferDataTypeForRmsNormDynamicMxQuant(gert::InferDataTypeContext
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeForRmsNormDynamicMxQuant");
     auto attrsPtr = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
-    const int32_t* dstDtype = attrsPtr->GetAttrPointer<int32_t>(INDEX_ATTR_DST_TYPE);
+    const int64_t* dstDtype = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_DST_TYPE);
     OP_CHECK_NULL_WITH_CONTEXT(context, dstDtype);
     ge::DataType outDtype = static_cast<ge::DataType>(*dstDtype);
     OP_CHECK_IF(
