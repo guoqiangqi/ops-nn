@@ -20,7 +20,7 @@
 #include "../inc/load_store_utils.h"
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
-#include "../adaptive_pool2d_common/arch35/adaptive_avg_pool2d_struct.h"
+#include "../../adaptive_pool2d_common/arch35/adaptive_avg_pool2d_struct.h"
 
 using namespace AscendC;
 
