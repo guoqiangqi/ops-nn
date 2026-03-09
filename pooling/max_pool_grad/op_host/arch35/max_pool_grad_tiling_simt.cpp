@@ -22,7 +22,6 @@
 #include "register/op_impl_registry.h"
 
 using namespace ge;
-
 namespace optiling {
 static constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
 
@@ -52,7 +51,7 @@ ge::graphStatus MaxPoolGradTiling::DoLibApiTiling()
     outputDataCount = tilingData_->nDim * tilingData_->cDim * tilingData_->hOutDim * tilingData_->wOutDim;
     int64_t threads = std::min(outputDataCount, MAX_THREAD_NUM);
     int64_t blockNum = Ops::Base::CeilDiv(outputDataCount, threads);
-    blockNum = std::min(blockNum, static_cast<int64_t>(coreNum));
+    blockNum = std::min(blockNum, static_cast<int64_t>(hardwareData.coreNum));
     context_->SetBlockDim(blockNum);
     tilingData_->threadNums = threads;
     tilingData_->blockNums = blockNum;
@@ -76,9 +75,9 @@ ge::graphStatus MaxPoolGradTiling::PostTiling()
     int64_t outDataCount = inputData.nX * inputData.cX * inputData.hX * inputData.wX;
     int64_t threads = std::min(outDataCount, MAX_THREAD_NUM);
     int64_t blockNum = Ops::Base::CeilDiv(outDataCount, threads);
-    blockNum = std::min(blockNum, static_cast<int64_t>(coreNum));
+    blockNum = std::min(blockNum, static_cast<int64_t>(hardwareData.coreNum));
     context_->SetBlockDim(blockNum);
-    context_->SetLocalMemorySize(ubSize - DCACHE_SIZE);
+    context_->SetLocalMemorySize(hardwareData.ubSize - DCACHE_SIZE);
     return ge::GRAPH_SUCCESS;
 }
 

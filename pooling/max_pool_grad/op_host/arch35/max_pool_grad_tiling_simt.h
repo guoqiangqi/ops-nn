@@ -24,15 +24,13 @@
 #include "max_pool_grad_tiling.h"
 #include "../../pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
 
-using namespace MaxPoolGradOp;
+using namespace MaxPoolGradWithArgmaxNHWCNameSpace;
 namespace optiling
 {
 constexpr int64_t MAX_THREAD_NUM = 256;
-constexpr size_t WS_SYS_SIZE = 16 * 1024 * 1024;
-
-class MaxPoolGradTiling : public Ops::NN::Optiling::TilingBaseClass {
+class MaxPoolGradTiling : public Ops::NN::Optiling::MaxPoolGradTilingBase {
 public:
-    explicit MaxPoolGradTiling(gert::TilingContext* context) : TilingBaseClass(context)
+    explicit MaxPoolGradTiling(gert::TilingContext* context) : MaxPoolGradTilingBase(context)
     {
     }
 
@@ -53,8 +51,6 @@ private:
         context_->GetTilingData<MaxPoolGradWithArgmaxSimtTilingCommonData>();
     int64_t outShapeSize = 0;
     int64_t outputDataCount = 0;
-    int64_t coreNum = 0;
-    int64_t ubSize = 0;
     ge::DataType dtype = ge::DataType::DT_FLOAT;
 };
 
