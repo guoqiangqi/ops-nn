@@ -478,6 +478,17 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
             opName_, "Enable vector transpose weight matrix before cube, usrSpaceSize = %ld", usrSpaceSizeForVecTrans);
     }
 
+    // 为超大Kernel开辟额外的workspace
+    if (tilingRunInfo_.tilingHkWkMode == TILING_HK && tilingRunInfo_.tilingHkWkMode == TILING_HK_WK) {
+        uint64_t singleCoreUsrSpaceSize =Ops::Base::CeilAlign(tilingData_.conv3DDxTiling.singleCoreM, static_cast<uint64_t>(tilingData_.conv3DDxTiling.baseM)) *
+                                          Ops::Base::CeilAlign(static_cast<uint64_t>(tilingData_.conv3DDxTiling.singleCoreCin), static_cast<uint64_t>(tilingData_.conv3DDxTiling.baseN)) *
+                                          tilingData_.conv3DDxTiling.singleCoreDin *
+                                          dtypeByte_;
+        uint64_t usrSpaceSizeForTilingHk = tilingData_.params.coreNum * singleCoreUsrSpaceSize;
+        workspaces[0] += usrSpaceSizeForTilingHk;
+        OP_LOGD(opName_, "Enable tiling Hk, usrSpaceSize = %ld", usrSpaceSizeForTilingHk);
+    }
+
     return ge::GRAPH_SUCCESS;
 }
 
