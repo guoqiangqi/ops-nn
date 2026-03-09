@@ -233,9 +233,8 @@ ge::graphStatus MaxPoolGradTilingBase::SetAttrParams()
     int32_t stridesDimNum = attrs->GetListInt(STRIDES_ATTR_INDEX)->GetSize();
     auto kSizeVector = attrs->GetListInt(KSIZE_ATTR_INDEX)->GetData();
     auto stridesVector = attrs->GetListInt(STRIDES_ATTR_INDEX)->GetData();
-    inputData.dKernel = kSizeVector[D_ATTR_INDEX];
-    inputData.hKernel = (kSizeDimNum == 1) ? inputData.dKernel : kSizeVector[H_ATTR_INDEX];
-    inputData.wKernel = (kSizeDimNum == 1) ? inputData.dKernel : kSizeVector[W_ATTR_INDEX];
+    inputData.hKernel = kSizeVector[H_ATTR_INDEX];
+    inputData.wKernel = (kSizeDimNum == 1) ? inputData.hKernel : kSizeVector[W_ATTR_INDEX];
     if (stridesDimNum == 0) {
         inputData.hStride = inputData.hKernel;
         inputData.wStride = inputData.wKernel;

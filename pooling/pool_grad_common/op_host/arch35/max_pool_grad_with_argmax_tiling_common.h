@@ -37,6 +37,7 @@ using Ops::NN::Optiling::TilingBaseClass;
 static const gert::Shape g_vec_1_shape = {1};
 static constexpr size_t WS_SYS_SIZE = static_cast<size_t>(16 * 1024 * 1024);
 constexpr int64_t MAX_INT32 = 2147483647;
+static constexpr int64_t DIGIT_TWO = 2;
 
 struct MaxPoolGradWithArgmaxHardwareInfo {
     int64_t coreNum{0};

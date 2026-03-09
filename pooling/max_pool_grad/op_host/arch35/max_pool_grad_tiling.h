@@ -33,7 +33,8 @@ public:
     {}
 
     const std::string nodeName = "MaxPoolGrad";
-    MaxPoolGradWithArgmaxSimtTilingCommonData* tilingData_ = context_->GetTilingData<MaxPoolGradWithArgmaxSimtTilingCommonData>();
+    MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData* tilingData_ = 
+        context_->GetTilingData<MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData>();
     PoolGradInputInfoCommon inputData;
     int64_t coreNum_{0};
     int64_t ubSize_{0};

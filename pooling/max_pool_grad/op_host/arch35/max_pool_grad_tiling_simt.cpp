@@ -16,10 +16,9 @@
 #include <algorithm>
 #include "error_util.h"
 #include "max_pool_grad_tiling_simt.h"
-#include "platform/platform_ascendc.h"
-#include "register/op_def_registry.h"
 #include "op_host/tiling_util.h"
-#include "register/op_impl_registry.h"
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 
 using namespace ge;
 namespace optiling {
@@ -57,7 +56,7 @@ ge::graphStatus MaxPoolGradTiling::DoLibApiTiling()
 
 uint64_t MaxPoolGradTiling::GetTilingKey() const
 {
-    int64_t planeSize = (inputData.inputFormat = ge::Format::FORMAT_NHWC) ? = inputData.cX * inputData.hX * inputData.wX : inputData.hX * inputData.wX
+    int64_t planeSize = (inputData.inputFormat = ge::Format::FORMAT_NHWC) ? inputData.cX * inputData.hX * inputData.wX : inputData.hX * inputData.wX
     int64_t outDataCount = inputData.nX * inputData.cX * inputData.hX * inputData.wX;
     uint32_t idxDtype = planeSize <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
     uint32_t isBiggerThanInt32 = outDataCount > static_cast<int64_t>(MAX_INT32) ? TPL_INT32 :TPL_INT64;
