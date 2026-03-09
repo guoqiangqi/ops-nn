@@ -161,40 +161,6 @@ static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, i
     return CheckCubeMathTypeForMm(promoteType, cubeMathType);
 }
 
-static inline bool CheckInputParamsForGemmV3BaseKernel(AclnnAddmmTensor& addmmTensor)
-{
-    auto mat1Dtype = addmmTensor.mat1->GetDataType();
-    auto mat2Dtype = addmmTensor.mat2->GetDataType();
-    auto selfDtype = addmmTensor.self->GetDataType();
-    if (mat1Dtype != ge::DT_FLOAT16 && mat1Dtype != ge::DT_BF16) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Unsupported mat1 dtype: %s.", op::ToString(mat1Dtype).GetString());
-        return false;
-    }
-    if (mat2Dtype != ge::DT_FLOAT16 && mat2Dtype != ge::DT_BF16) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Unsupported mat2 dtype: %s.", op::ToString(mat2Dtype).GetString());
-        return false;
-    }
-    if (selfDtype != ge::DT_FLOAT16 && selfDtype != ge::DT_BF16) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Unsupported self dtype: %s.", op::ToString(selfDtype).GetString());
-        return false;
-    }
-    if (mat1Dtype != mat2Dtype) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "mat1 dtype (%s) and mat2 dtype (%s) are not the same.",
-                op::ToString(mat1Dtype).GetString(),
-                op::ToString(mat2Dtype).GetString());
-        return false;
-    }
-
-    if (mat1Dtype != selfDtype) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "mat1 dtype (%s) and self dtype (%s) are not the same.",
-                op::ToString(mat1Dtype).GetString(),
-                op::ToString(selfDtype).GetString());
-        return false;
-    }
-}
-
 static aclnnStatus CheckInputParams(AclnnAddmmTensor& addmmTensor, int8_t cubeMathType)
 {
     // 1. 检查参数是否为空指针
@@ -217,7 +183,9 @@ static aclnnStatus CheckInputParams(AclnnAddmmTensor& addmmTensor, int8_t cubeMa
     CHECK_RET(CheckOutShape(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out), ACLNN_ERR_PARAM_INVALID);
 
     // 6. 检查是否满足GemmV3BaseKernel条件。
-    CHECK_RET(cubeMathType != USE_FP32_ADDMM || CheckInputParamsForGemmV3BaseKernel(addmmTensor), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(
+        CheckCubeMathTypeForAddMm(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.self, addmmTensor.out, cubeMathType),
+        ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
@@ -525,11 +493,31 @@ static bool ProcessEmptyTensor(
 
 // =============================================================================================================================
 
+std::string ShapeToString(const gert::Shape& shape) {
+    std::ostringstream oss;
+    oss << "[";
+    if (shape.GetDimNum() > 0) {
+        for (size_t i = 0; i < shape.GetDimNum() - 1; ++i) {
+            oss << shape.GetDim(i) << ",";
+        }
+        oss << shape.GetDim(shape.GetDimNum() - 1);
+    }
+    oss << "]";
+    return oss.str();
+
+}
+
 class AddmmMatmulGraph : public Ops::NN::MatmulGraphImpl{
 public:
     using MatmulGraphImpl::MatmulGraphImpl;
 
     aclnnStatus Impl() override{
+        if (CheckGemmV3WithAlphaBeta(bias, matA, matB, alpha, beta, cubeMathType)) {
+            auto outGemmV3 = ExecGemmV3WithAlphaBetaOp(bias, matA, matB, alpha, beta, cubeMathType, executor);
+            CHECK_RET(outGemmV3 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            convOut = outGemmV3;
+            return ACLNN_SUCCESS;
+        }
         // 执行 Muls: out1 = beta * bias
         const aclTensor* out1 = MulsProcess(bias, beta, executor);
         CHECK_RET(out1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
