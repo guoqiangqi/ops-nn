@@ -185,8 +185,8 @@ __aicore__ inline void MseLossCustom<T>::Compute(uint32_t computeLen)
     DataCopyExtParams copyParams;
     copyParams.blockCount = 1;
     copyParams.blockLen = static_cast<uint32_t>(sizeof(T));
-    // AscendC::DataCopyPad(workspaceGm[this->programId], sharedLocal, copyParams);
-    AscendC::DataCopyPad(inputOriGm[this->programId], sharedLocal, copyParams);
+    AscendC::DataCopyPad(workspaceGm[this->programId], sharedLocal, copyParams);
+    // AscendC::DataCopyPad(inputOriGm[this->programId], sharedLocal, copyParams);
 
     inQueueX.FreeTensor(inputLocal);
     inQueueY.FreeTensor(targetLocal);
@@ -275,8 +275,8 @@ __aicore__ inline void MseLossCustom<T>::CopyIn2()
 {
     AscendC::LocalTensor<float> workspaceLocal = workspaceInQueue.AllocTensor<float>();
 
-    // AscendC::DataCopy(workspaceLocal, workspaceGm[0], this->usedCoreNum);
-    AscendC::DataCopy(workspaceLocal, inputOriGm[0], this->usedCoreNum);
+    AscendC::DataCopy(workspaceLocal, workspaceGm[0], this->usedCoreNum);
+    // AscendC::DataCopy(workspaceLocal, inputOriGm[0], this->usedCoreNum);
     workspaceInQueue.EnQue(workspaceLocal);
 }
 

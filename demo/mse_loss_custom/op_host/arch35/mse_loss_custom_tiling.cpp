@@ -88,7 +88,7 @@ static ge::graphStatus MseLossCustomTilingFunc(gert::TilingContext* context)
     context->SetScheduleMode(1);
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    size_t requiredWorkspaceBytes = 20L * 1024L * 1024L + BLOCK_DIM * sizeof(float);
+    size_t requiredWorkspaceBytes = 16L * 1024L * 1024L + BLOCK_DIM * sizeof(float);
     currentWorkspace[0] = requiredWorkspaceBytes;
 
     return ge::GRAPH_SUCCESS;
