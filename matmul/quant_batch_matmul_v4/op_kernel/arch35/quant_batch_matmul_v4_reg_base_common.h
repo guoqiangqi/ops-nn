@@ -727,7 +727,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
         params.outDimOffset =
             AscendC::ONE_BLOCK_SIZE - params.innerExtend * params.repeatStride * AscendC::ONE_BLOCK_SIZE;
         params.outerStrideScale = CeilAlign(params.innerExtend * OFFSET_8, AscendC::BLOCK_CUBE);
-        params.outerStrideWeight = bubKLen >> 1;
+        params.outerStrideWeight = CeilAlign(bubKLen >> 1, 32);
         params.maskWeight = bubKLen;
         params.offsetBaseAddr = offsetBaseAddr1_;
         params.scaleBaseAddr = scaleBaseAddr1_;
