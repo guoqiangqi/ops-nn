@@ -35,62 +35,43 @@ using namespace ge;
 using namespace ut_util;
 
 namespace {
-class Conv3dv2Tiling : public testing::Test {
-    protected:
-      static void SetUpTestCase() {}
-      static void TearDownTestCase() {}
+uint64_t L1_SIZE = 524288;
+uint64_t L0A_SIZE = 65536;
+uint64_t L0B_SIZE = 65536;
+uint64_t L0C_SIZE = 262144;
+uint64_t SIZE_4096 = 4096;
+uint64_t AICORE_NUM = 32;
+uint64_t N0_SIZE = 16;
+uint64_t M0_SIZE = 16;
+uint64_t C0_SIZE = 32;
+uint64_t C04_SIZE = 8;
+uint64_t DTYPESIZE_2 = 2;
+uint64_t DTYPESIZE_4 = 4;
+uint64_t DTYPESIZE_8 = 8;
+uint64_t NUM_2 = 2;
+uint64_t NUM_3 = 3;
+uint64_t NUM_4 = 4;
+uint64_t NUM_5 = 5;
+uint64_t DIM_2 = 2;
+uint64_t DIM_3 = 3;
+uint64_t DIM_4 = 4;
+uint64_t DIM_5 = 5;
+
+struct ConvShape {
+    uint64_t inputV;
+    uint64_t kernelV;
+    uint64_t padone;
+    uint64_t padtwo;
+    uint64_t dilationV;
+    uint64_t strideV;
 };
 
-uint64_t InferDoForConv3dV2(uint64_t inputDi, uint64_t singlekD, uint64_t padHead, uint64_t padTail, uint64_t dilationD, uint64_t strideD)
-{
-    return (inputDi + padHead + padTail - dilationD * (singlekD - 1) - 1) / strideD + 1;
-}
-
-uint64_t InferHoForConv3dV2(uint64_t inputHiL1, uint64_t singlekH, uint64_t padTop, uint64_t padBottom, uint64_t dilationH, uint64_t strideH)
-{
-    return (inputHiL1 + padTop + padBottom - dilationH * (singlekH - 1) - 1) / strideH + 1;
-}
-
-uint64_t InferWoForConv3dV2(uint64_t inputWiL1, uint64_t singlekW, uint64_t padLeft, uint64_t padRight, uint64_t dilationW, uint64_t strideW)
-{
-    return (inputWiL1 + padLeft + padRight - dilationW * (singlekW - 1) - 1) / strideW + 1;
-}
-
-int64_t InferHiL1ForConv3dV2(uint64_t inputHoL1, int64_t hi, uint64_t singlekH, uint64_t dilationH, uint64_t strideH)
-{
-    int64_t khDilated = (singlekH - 1) * dilationH + 1;
-    int64_t tmpHiL1 = (inputHoL1 - 1) * strideH + khDilated;
-    if (tmpHiL1 > hi) {
-        tmpHiL1 = hi;
-    }
-
-    return tmpHiL1;
-}
-
-int64_t InferWiL1ForConv3dV2(uint64_t inputWoL1, int64_t wi, uint64_t singlekW, uint64_t dilationW, uint64_t strideW)
-{
-    int64_t kwDilated = (singlekW - 1) * dilationW + 1;
-    int64_t tmpWiL1 = (inputWoL1 - 1) * strideW + kwDilated;
-    if (tmpWiL1 > wi) {
-        tmpWiL1 = wi;
-    }
-
-    return tmpWiL1;
-}
-
-uint64_t CeilDivForConv3dV2(uint64_t a, uint64_t b)
-{
-    return (a + b - 1) / b;
-}
-
-uint64_t gcd(uint64_t a, uint64_t b) { // Get the greatest common divisor of a and b
-    while (b != 0) {
-        uint64_t temp = a % b;
-        a = b;
-        b = temp;
-    }
-    return a;
-}
+struct DtypeSize {
+    uint32_t fMapDtypeSize;
+    uint32_t weightDtypeSize;
+    uint32_t biasDtypeSize;
+    uint32_t scaleDtypeSize;
+};
 
 struct TilingParam {
     // api tilingdata
@@ -234,88 +215,175 @@ struct TilingParam {
     uint8_t hasBias;
 };
 
-uint64_t CalcConv3dUsdL1Size(TilingParam &tilingData,
-                       uint32_t featuremapDtyeSize,
-                       uint32_t weightDtyeSize,
-                       uint64_t n0,
-                       uint32_t outputOrder,
-                       int8_t pbAL1,
-                       int8_t pbBL1,
-                       int64_t padCompensationValue,
-                       bool hasBias,
-                       bool hasQuantScale,
-                       bool isC04Flag=false)
+struct PadModeParams {
+    const string padMode;
+    uint32_t strideD;
+    uint32_t strideH;
+    uint32_t strideW;
+    uint32_t dilationD;
+    uint32_t dilationH;
+    uint32_t dilationW;
+    int64_t batch;
+    int64_t cin;
+    int64_t di;
+    int64_t hi;
+    int64_t wi;
+    int64_t cout;
+    int64_t kD;
+    int64_t kH;
+    int64_t kW;
+};
+
+struct PadRes {
+    uint32_t& padh;
+    uint32_t& padt;
+    uint32_t& padu;
+    uint32_t& padd;
+    uint32_t& padl;
+    uint32_t& padr;
+};
+
+struct Conv3dTestParams {
+    vector<int64_t> fmShape;
+    vector<int64_t> weightShape;
+    vector<uint32_t> pads;
+    vector<uint32_t> strides;
+    vector<uint32_t> dilations;
+    ge::DataType dtype;
+    uint32_t isHasBias = 1;
+    uint32_t groups = 1;
+    int64_t fixBatcho = 0;
+    int64_t fixDo = 0;
+    int64_t fixHo = 0;
+    int64_t fixWo = 0;
+    bool isErrorCaseFlag = false;
+    string padMode = "SPECIFIC";
+    bool enableHf32 = false;
+    ge::Format format = ge::Format::FORMAT_NCDHW;
+    ge::Format outformat = ge::Format::FORMAT_NCDHW;
+    bool isConv3dDequant=false;
+    bool hasScale = false;
+    ge::DataType biasDtypeIn = ge::DT_FLOAT16;
+    ge::DataType outputDtypeIn = ge::DT_FLOAT16;
+    ge::DataType scaleDtypeIn = ge::DT_FLOAT16;
+};
+
+uint64_t InferOut(ConvShape convShape)
 {
-    uint32_t biasDtyeSize = 0;
-    uint32_t scaleDtyeSize = 0;
-	if(hasBias) {
-		if(hasQuantScale) {
-      biasDtyeSize = 4; // biasdetype is int32 for int8; biasdetype is fp32 for hif8/fp8
-		}
-		else {
-			biasDtyeSize = featuremapDtyeSize; // biasdtype is same as fmdtype for fp32/hf32/fp16/bf16
-		}
-	}
-	if(hasQuantScale) {
-		scaleDtyeSize = 8; // scaleDtye is int64/uint64 for int8/hif8/fp8
-	}
-    uint64_t curl1Size = 0;
-    uint64_t al1Size = 0;
-    uint64_t bl1Size = 0;
+    if (convShape.strideV == 0) {
+        return 0;
+    }
+    return (convShape.inputV + convShape.padone + convShape.padtwo - convShape.dilationV * (convShape.kernelV - 1) - 1) / convShape.strideV + 1;
+}
+
+int64_t InferHiL1ForConv3dV2(uint64_t inputHoL1, int64_t hi, uint64_t singlekH, uint64_t dilationH, uint64_t strideH)
+{
+    int64_t khDilated = (singlekH - 1) * dilationH + 1;
+    int64_t tmpHiL1 = (inputHoL1 - 1) * strideH + khDilated;
+    if (tmpHiL1 > hi) {
+        tmpHiL1 = hi;
+    }
+
+    return tmpHiL1;
+}
+
+int64_t InferWiL1ForConv3dV2(uint64_t inputWoL1, int64_t wi, uint64_t singlekW, uint64_t dilationW, uint64_t strideW)
+{
+    int64_t kwDilated = (singlekW - 1) * dilationW + 1;
+    int64_t tmpWiL1 = (inputWoL1 - 1) * strideW + kwDilated;
+    if (tmpWiL1 > wi) {
+        tmpWiL1 = wi;
+    }
+
+    return tmpWiL1;
+}
+
+uint64_t CeilDivForConv3dV2(uint64_t a, uint64_t b)
+{
+    return (a + b - 1) / b;
+}
+
+uint64_t gcd(uint64_t a, uint64_t b) { // Get the greatest common divisor of a and b
+    while (b != 0) {
+        uint64_t temp = a % b;
+        a = b;
+        b = temp;
+    }
+    return a;
+}
+
+uint64_t CalcConv3dMmodeUsdL1Size(TilingParam &tilingData, DtypeSize dtypeSize, bool hasBias, bool hasQuantScale)
+{
     uint64_t biasL1Size = 0;
     uint64_t scaleL1Size = 0;
+    uint64_t pBuffer = tilingData.pBufferFlag;
+    int8_t pbAL1 = (pBuffer & 0x08) >> NUM_3;
+    int8_t pbBL1 = (pBuffer & 0x10) >> NUM_4;
+    uint64_t hoAL1Tmp = tilingData.hoL1 / tilingData.orgWo + NUM_2;
+    uint64_t hiL1Tmp = min((hoAL1Tmp - 1) * tilingData.strideH + (tilingData.kernelH - 1) / tilingData.dilationH + 1, tilingData.orgHi);
+    uint64_t al1Size = hiL1Tmp * tilingData.orgWi * (tilingData.kAL1 / (tilingData.kernelH * tilingData.kernelW)) * (pbAL1 + 1) * dtypeSize.fMapDtypeSize;
+    uint64_t bl1Size = tilingData.nBL1 * tilingData.kBL1 * (pbBL1 + 1) * dtypeSize.weightDtypeSize;
+    if (hasBias) {
+        if (tilingData.biasFullLoadFlag == 1) {
+            biasL1Size = CeilDivForConv3dV2(tilingData.singleCoreCo, N0_SIZE) * N0_SIZE * dtypeSize.biasDtypeSize;
+        } else { // tilingData.biasFullLoadFlag == 0
+            biasL1Size = tilingData.nL0 * dtypeSize.biasDtypeSize;
+        }
+    }
+    if (hasQuantScale) {
+        if (tilingData.fixpParamsFullLoadFlag) {
+            scaleL1Size = CeilDivForConv3dV2(tilingData.singleCoreCo, N0_SIZE) * N0_SIZE * dtypeSize.scaleDtypeSize;
+        } else {
+            scaleL1Size = tilingData.nL0 * dtypeSize.scaleDtypeSize;
+        }
+    }
+    return al1Size + bl1Size + biasL1Size + scaleL1Size;
+}
+
+uint64_t CalcConv3dHWmodeUsdL1Size(TilingParam &tilingData, DtypeSize dtypeSize, bool hasBias, bool hasQuantScale)
+{
+    uint64_t biasL1Size = 0;
+    uint64_t scaleL1Size = 0;
+    uint64_t pBuffer = tilingData.pBufferFlag;
+    int8_t pbAL1 = (pBuffer & 0x08) >> NUM_3;
+    uint64_t hiL1 = InferWiL1ForConv3dV2(tilingData.hoL1, tilingData.orgHi, tilingData.kernelH, tilingData.dilationH, tilingData.strideH);
+    uint64_t wiL1 = InferWiL1ForConv3dV2(tilingData.woL1, tilingData.orgWi, tilingData.kernelW, tilingData.dilationW_api, tilingData.strideW_api);
+    uint64_t al1Size = hiL1 * wiL1 * (tilingData.kAL1 / (tilingData.kernelH * tilingData.kernelW)) * (pbAL1 + 1) * dtypeSize.fMapDtypeSize;
+    uint64_t bl1Size = tilingData.nBL1 * tilingData.kBL1 * dtypeSize.weightDtypeSize;
+    if (hasBias) {
+        if (tilingData.biasFullLoadFlag) {
+            biasL1Size = CeilDivForConv3dV2(tilingData.singleCoreCo, N0_SIZE) * N0_SIZE * dtypeSize.biasDtypeSize;
+        } else {
+            biasL1Size = tilingData.nBL1 * dtypeSize.biasDtypeSize;
+        }
+    }
+    if (hasQuantScale) {
+        if (tilingData.fixpParamsFullLoadFlag) {
+            scaleL1Size = CeilDivForConv3dV2(tilingData.singleCoreCo, N0_SIZE) * N0_SIZE * dtypeSize.scaleDtypeSize;
+        } else {
+            scaleL1Size = tilingData.nBL1 * dtypeSize.scaleDtypeSiz;
+        }
+    }
+    return al1Size + bl1Size + biasL1Size + scaleL1Size;
+}
+
+uint64_t CalcConv3dUsdL1Size(TilingParam &tilingData, DtypeSize dtypeSize, bool hasBias, bool hasQuantScale)
+{
+    int32_t outputOrder = tilingData.singleCoreWo == 0 && tilingData.woL1 == 0;
+    uint64_t curl1Size = 0;
     if (outputOrder == 1) { // Mmode
-        uint64_t hoAL1Tmp = tilingData.hoL1 / tilingData.orgWo + 2;
-        uint64_t hiL1Tmp = min((hoAL1Tmp - 1) * tilingData.strideH + (tilingData.kernelH - 1) / tilingData.dilationH + 1, tilingData.orgHi);
-        al1Size = hiL1Tmp * tilingData.orgWi * (tilingData.kAL1 / (tilingData.kernelH * tilingData.kernelW)) * (pbAL1 + 1) * featuremapDtyeSize;
-        bl1Size = tilingData.nBL1 * tilingData.kBL1 * (pbBL1 + 1) * weightDtyeSize;
-        if (hasBias) {
-            if (tilingData.biasFullLoadFlag == 1) {
-                biasL1Size = CeilDivForConv3dV2(tilingData.singleCoreCo, n0) * n0 * biasDtyeSize;
-            } else { // tilingData.biasFullLoadFlag == 0
-                biasL1Size = tilingData.nL0 * biasDtyeSize;
-            }
-        }
-        if (hasQuantScale) {
-            if (tilingData.fixpParamsFullLoadFlag) {
-                scaleL1Size = CeilDivForConv3dV2(tilingData.singleCoreCo, n0) * n0 * scaleDtyeSize;
-            } else {
-                scaleL1Size = tilingData.nL0 * scaleDtyeSize;
-            }
-        }
-        curl1Size = al1Size + bl1Size + biasL1Size + scaleL1Size;
+        curl1Size = CalcConv3dMmodeUsdL1Size(tilingData, dtypeSize, hasBias, hasQuantScale);
     } else { // HWmode
-        uint64_t hiL1 = InferWiL1ForConv3dV2(tilingData.hoL1, tilingData.orgHi, tilingData.kernelH, tilingData.dilationH, tilingData.strideH);
-        uint64_t wiL1 = InferWiL1ForConv3dV2(tilingData.woL1, tilingData.orgWi, tilingData.kernelW, tilingData.dilationW_api, tilingData.strideW_api);
-        al1Size = hiL1 * wiL1 * (tilingData.kAL1 / (tilingData.kernelH * tilingData.kernelW)) * (pbAL1 + 1) * featuremapDtyeSize;
-        if (isC04Flag) {
-            al1Size = CeilDivForConv3dV2(hiL1 * wiL1 * 4 * featuremapDtyeSize, 32) * 32 * (pbAL1 + 1);
-        }
-        bl1Size = tilingData.nBL1 * tilingData.kBL1 * weightDtyeSize;
-        if (hasBias) {
-            if (tilingData.biasFullLoadFlag) {
-                biasL1Size = CeilDivForConv3dV2(tilingData.singleCoreCo, n0) * n0 * biasDtyeSize;
-            } else {
-                biasL1Size = tilingData.nBL1 * biasDtyeSize;
-            }
-        }
-        if (hasQuantScale) {
-            if (tilingData.fixpParamsFullLoadFlag) {
-                scaleL1Size = CeilDivForConv3dV2(tilingData.singleCoreCo, n0) * n0 * scaleDtyeSize;
-            } else {
-                scaleL1Size = tilingData.nBL1 * scaleDtyeSize;
-            }
-        }
-        curl1Size = al1Size + bl1Size + biasL1Size + scaleL1Size;
+        curl1Size = CalcConv3dHWmodeUsdL1Size(tilingData, dtypeSize, hasBias, hasQuantScale);
     }
 
     return curl1Size;
 }
 
 uint64_t CalcConv3dUsdL0ASize(TilingParam &tilingData,
-                        uint32_t outputOrder,
-                        uint32_t featuremapDtyeSize,
-                        int8_t pbAL0)
+                              uint32_t outputOrder,
+                              uint32_t featuremapDtyeSize,
+                              int8_t pbAL0)
 {
     uint64_t curl0aSize = 0;
     if (outputOrder == 0) {
@@ -327,126 +395,98 @@ uint64_t CalcConv3dUsdL0ASize(TilingParam &tilingData,
 }
 
 uint64_t CalcConv3dUsdL0BSize(TilingParam &tilingData,
-                        uint32_t weightDtyeSize,
-                        int8_t pbBL0)
+                              uint32_t weightDtyeSize,
+                              int8_t pbBL0)
 {
     return tilingData.nL0 * tilingData.kL0 * (pbBL0 + 1) * weightDtyeSize;
 }
 
-uint64_t CalcConv3dUsdL0CSize(TilingParam &tilingData,
-					              uint32_t outputOrder,
-                        int8_t pbCL0)
+uint64_t CalcConv3dUsdL0CSize(TilingParam &tilingData, uint32_t outputOrder, int8_t pbCL0)
 {
     uint64_t curl0cSize = 0;
-    uint32_t mmadDtypeSize = 4;
     if (outputOrder == 0) {
-        curl0cSize = tilingData.hoL0 * tilingData.woL0 * tilingData.nL0 * (pbCL0 + 1) * mmadDtypeSize;
+        curl0cSize = tilingData.hoL0 * tilingData.woL0 * tilingData.nL0 * (pbCL0 + 1) * DTYPESIZE_4;
     } else {
-        curl0cSize = tilingData.hoL0 * tilingData.nL0 * (pbCL0 + 1) * mmadDtypeSize;
+        curl0cSize = tilingData.hoL0 * tilingData.nL0 * (pbCL0 + 1) * DTYPESIZE_4;
     }
     return curl0cSize;
 }
 
-void CheckHWModeTilingDataValidForConv3dV2(TilingParam &tilingData, uint64_t m0, uint64_t n0, uint64_t k0, bool isC04Flag)
+void CheckHWModeTilingDataValidForConv3dV2(TilingParam &tilingData, uint64_t k0)
 {
-        // K direction check
-        EXPECT_GE(tilingData.kL0, k0);
-        EXPECT_LE(tilingData.kL0, std::min(tilingData.kAL1, tilingData.kBL1));
-        EXPECT_EQ(tilingData.kL0 % k0, 0);
+    // K direction check
+    EXPECT_GE(tilingData.kL0, k0);
+    EXPECT_LE(tilingData.kL0, std::min(tilingData.kAL1, tilingData.kBL1));
+    EXPECT_EQ(tilingData.kL0 % k0, 0);
 
-        // N direction check
-        EXPECT_GE(tilingData.nL0, n0);
-        EXPECT_GE(tilingData.nBL1, tilingData.nL0);
-        EXPECT_LE(tilingData.nBL1, CeilDivForConv3dV2(CeilDivForConv3dV2(tilingData.singleCoreCo, n0) * n0, tilingData.nL0) * tilingData.nL0);
-        EXPECT_EQ(tilingData.nL0 % n0, 0);
-        uint32_t nBL1DivCheck = 0;
-        if (tilingData.nBL1 % tilingData.nL0 == 0 ||
-            tilingData.nBL1 == CeilDivForConv3dV2(tilingData.singleCoreCo, n0) * n0) {
-            nBL1DivCheck = 1;
-        }
-        EXPECT_EQ(nBL1DivCheck, 1);
+    // N direction check
+    EXPECT_GE(tilingData.nL0, N0_SIZE);
+    EXPECT_GE(tilingData.nBL1, tilingData.nL0);
+    EXPECT_LE(tilingData.nBL1, CeilDivForConv3dV2(CeilDivForConv3dV2(tilingData.singleCoreCo, N0_SIZE) * N0_SIZE, tilingData.nL0) * tilingData.nL0);
+    EXPECT_EQ(tilingData.nL0 % N0_SIZE, 0);
+    uint32_t nBL1DivCheck = 0;
+    if (tilingData.nBL1 % tilingData.nL0 == 0 ||
+        tilingData.nBL1 == CeilDivForConv3dV2(tilingData.singleCoreCo, N0_SIZE) * N0_SIZE) {
+        nBL1DivCheck = 1;
+    }
+    EXPECT_EQ(nBL1DivCheck, 1);
 
-        // W direction check
-        EXPECT_GE(tilingData.woL0, m0);
-        EXPECT_GE(tilingData.woL1, tilingData.woL0);
-        EXPECT_LE(tilingData.woL1,
-            CeilDivForConv3dV2(CeilDivForConv3dV2(tilingData.singleCoreWo, m0) * m0, tilingData.woL0) * tilingData.woL0);
-        EXPECT_EQ(tilingData.woL0 % m0, 0);
-        if (tilingData.woL0 < CeilDivForConv3dV2(tilingData.orgWo, m0) * m0) {
-            // woL0 does not reach the upper limit, thus hoL0 must be 1.
-            EXPECT_EQ(tilingData.hoL0, 1);
-        }
-        if (tilingData.hoL0 > 1) {
-            EXPECT_EQ(tilingData.woL0, CeilDivForConv3dV2(tilingData.orgWo, m0) * m0);
-            EXPECT_EQ(tilingData.woL1, CeilDivForConv3dV2(tilingData.orgWo, m0) * m0);
-        }
+    // W direction check
+    EXPECT_GE(tilingData.woL0, M0_SIZE);
+    EXPECT_GE(tilingData.woL1, tilingData.woL0);
+    EXPECT_LE(tilingData.woL1,
+        CeilDivForConv3dV2(CeilDivForConv3dV2(tilingData.singleCoreWo, M0_SIZE) * M0_SIZE, tilingData.woL0) * tilingData.woL0);
+    EXPECT_EQ(tilingData.woL0 % M0_SIZE, 0);
+    if (tilingData.woL0 < CeilDivForConv3dV2(tilingData.orgWo, M0_SIZE) * M0_SIZE) {
+        // woL0 does not reach the upper limit, thus hoL0 must be 1.
+        EXPECT_EQ(tilingData.hoL0, 1);
+    }
+    if (tilingData.hoL0 > 1) {
+        EXPECT_EQ(tilingData.woL0, CeilDivForConv3dV2(tilingData.orgWo, M0_SIZE) * M0_SIZE);
+        EXPECT_EQ(tilingData.woL1, CeilDivForConv3dV2(tilingData.orgWo, M0_SIZE) * M0_SIZE);
+    }
 
-        // H direction check
-        uint32_t hoL1DivCheck = 0;
-        EXPECT_GE(tilingData.hoL0, 1);
-        EXPECT_GE(tilingData.hoL1, tilingData.hoL0);
-        EXPECT_LE(tilingData.hoL1, tilingData.singleCoreHo);
-        uint32_t hoL1Check = 0;
-        if (tilingData.hoL1 % tilingData.hoL0 == 0 || tilingData.hoL1 == tilingData.singleCoreHo) {
-            hoL1Check = 1;
-        }
-        EXPECT_EQ(hoL1Check, 1);
+    // H direction check
+    uint32_t hoL1DivCheck = 0;
+    EXPECT_GE(tilingData.hoL0, 1);
+    EXPECT_GE(tilingData.hoL1, tilingData.hoL0);
+    EXPECT_LE(tilingData.hoL1, tilingData.singleCoreHo);
+    uint32_t hoL1Check = 0;
+    if (tilingData.hoL1 % tilingData.hoL0 == 0 || tilingData.hoL1 == tilingData.singleCoreHo) {
+        hoL1Check = 1;
+    }
+    EXPECT_EQ(hoL1Check, 1);
 
-        if (isC04Flag) {
-            EXPECT_EQ(tilingData.kAL1, CeilDivForConv3dV2(4 * tilingData.kernelH * tilingData.kernelW, k0) * k0);
-            EXPECT_EQ(tilingData.kBL1, CeilDivForConv3dV2(4 * tilingData.kernelH * tilingData.kernelW, k0) * k0);
-            if (tilingData.orgHi > 1) {
-                // w fullload in L1
-                EXPECT_EQ(tilingData.woL1, CeilDivForConv3dV2(tilingData.orgWo, m0) * m0);
-            }
-            // if tilingData.orgHi == 1, process is same as NO_C04_SITUATION
-            // fmap fullload in L1, woL1 == AlignB(tilingIns_->shapeInfo.singleWo, tilingIns_->cubeInfo.m0)
-            // woL1 may not be able to divide woL0 exactly
-        } else {
-            EXPECT_LE(tilingData.kAL1, CeilDivForConv3dV2(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelH * tilingData.kernelW * tilingData.kernelD);
-            EXPECT_LE(tilingData.kBL1, CeilDivForConv3dV2(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelH * tilingData.kernelW * tilingData.kernelD);
-            EXPECT_EQ(tilingData.kAL1 % (k0 * tilingData.kernelH * tilingData.kernelW), 0);
-            EXPECT_EQ(tilingData.kBL1 % (k0 * tilingData.kernelH * tilingData.kernelW), 0);
-            uint32_t kAL1DivCheck = 0;
-            if (tilingData.kAL1 % tilingData.kL0 == 0 ||
-                tilingData.kAL1 == CeilDivForConv3dV2(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelH * tilingData.kernelW) {
-                kAL1DivCheck = 1;
-            }
-            EXPECT_EQ(kAL1DivCheck, 1);
-            uint32_t kBL1DivCheck = false;
-            if (tilingData.kBL1 % tilingData.kL0 == 0 ||
-                tilingData.kBL1 == CeilDivForConv3dV2(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelH * tilingData.kernelW) {
-                kBL1DivCheck = true;
-            }
-            EXPECT_EQ(kBL1DivCheck, 1);
-
-            // No woL1 % woL0 check
-            // In fmap fullload situation, woL1 is not obtained by magnifying, thus woL1 may not be able to divide woL0 exactly
-            // In fmap fullload situation, since woL1 needs to align to m0, thus woL1 may be not equal to singleCoreWo
-        }
+    EXPECT_LE(tilingData.kAL1, CeilDivForConv3dV2(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelH * tilingData.kernelW * tilingData.kernelD);
+    EXPECT_LE(tilingData.kBL1, CeilDivForConv3dV2(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelH * tilingData.kernelW * tilingData.kernelD);
+    EXPECT_EQ(tilingData.kAL1 % (k0 * tilingData.kernelH * tilingData.kernelW), 0);
+    EXPECT_EQ(tilingData.kBL1 % (k0 * tilingData.kernelH * tilingData.kernelW), 0);
+    uint32_t kAL1DivCheck = 0;
+    if (tilingData.kAL1 % tilingData.kL0 == 0 ||
+        tilingData.kAL1 == CeilDivForConv3dV2(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelH * tilingData.kernelW) {
+        kAL1DivCheck = 1;
+    }
+    EXPECT_EQ(kAL1DivCheck, 1);
+    bool kBL1DivCheck = false;
+    if (tilingData.kBL1 % tilingData.kL0 == 0 ||
+        tilingData.kBL1 == CeilDivForConv3dV2(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelH * tilingData.kernelW) {
+        kBL1DivCheck = true;
+    }
+    EXPECT_EQ(kBL1DivCheck, true);
 }
 
 void CheckValidTilingData(TilingParam &tilingData,
-                          uint64_t m0,
-                          uint64_t n0,
                           uint64_t k0,
-                          uint32_t weightDtypeSize,
-                          uint32_t featuremapDtypeSize,
-						  uint32_t biasDtypeSize,
-						  uint32_t mmadDtypeSize,
-                          uint64_t l1Size,
-                          uint64_t l0aSize,
-                          uint64_t l0bSize,
-                          uint64_t l0cSize,
-                          bool hasBias,
+                          DtypeSize dtypeSize,
                           uint64_t tilingKey,
                           bool isConv3dDequant)
 {
+    bool hasBias = tilingData.hasBias == 1 || tilingData.hasBias_api == 1;
     int32_t outputOrder = tilingData.singleCoreWo == 0 && tilingData.woL1 == 0;
     if (isConv3dDequant) {
       ASSERT_GT(tilingData.mUB, 0);
       ASSERT_GT(tilingData.nUB, 0);
-      EXPECT_EQ(tilingData.nUB % n0, 0);
+      EXPECT_EQ(tilingData.nUB % N0_SIZE, 0);
     }
     // check size
     uint64_t pBuffer = tilingData.pBufferFlag;
@@ -455,11 +495,10 @@ void CheckValidTilingData(TilingParam &tilingData,
     int8_t pbCL0 = (pBuffer & 0x04) >> 2;
     int8_t pbAL1 = (pBuffer & 0x08) >> 3;
     int8_t pbBL1 = (pBuffer & 0x10) >> 4;
-    uint64_t multi_nBL1max = CeilDivForConv3dV2(CeilDivForConv3dV2(tilingData.singleCoreCo, n0) * n0, tilingData.nL0);
-    uint64_t multi_mAL1max = CeilDivForConv3dV2(CeilDivForConv3dV2(tilingData.singleCoreHo, m0) * m0, tilingData.hoL0);
-    uint64_t mL0max = min(l0aSize / (k0 * (pbAL0 + 1) * featuremapDtypeSize), l0cSize / (n0 * (pbCL0 + 1) * mmadDtypeSize));
-    uint64_t nL0max = min(l0bSize / (k0 * (pbBL0 + 1) * weightDtypeSize), l0cSize / (m0 * (pbCL0 + 1) * mmadDtypeSize));
-
+    uint64_t multi_nBL1max = CeilDivForConv3dV2(CeilDivForConv3dV2(tilingData.singleCoreCo, N0_SIZE) * N0_SIZE, tilingData.nL0);
+    uint64_t multi_mAL1max = CeilDivForConv3dV2(CeilDivForConv3dV2(tilingData.singleCoreHo, M0_SIZE) * M0_SIZE, tilingData.hoL0);
+    uint64_t mL0max = min(L0A_SIZE / (k0 * (pbAL0 + 1) * dtypeSize.fMapDtypeSize), L0C_SIZE / (N0_SIZE * (pbCL0 + 1) * DTYPESIZE_4));
+    uint64_t nL0max = min(L0B_SIZE / (k0 * (pbBL0 + 1) * dtypeSize.weightDtypeSize), L0C_SIZE / (M0_SIZE * (pbCL0 + 1) * DTYPESIZE_4));
 
     if (outputOrder == 1) {
       ASSERT_GT(tilingData.kAL1, 0);
@@ -473,175 +512,201 @@ void CheckValidTilingData(TilingParam &tilingData,
       EXPECT_LE(tilingData.hoL1, multi_mAL1max * tilingData.hoL0);
       EXPECT_LE(tilingData.kAL1, tilingData.kernelD * tilingData.kernelH * tilingData.kernelW * CeilDivForConv3dV2(tilingData.orgCi, k0) * k0);
       EXPECT_LE(tilingData.kBL1, tilingData.kernelD * tilingData.kernelH * tilingData.kernelW * CeilDivForConv3dV2(tilingData.orgCi, k0) * k0);
-      EXPECT_LE(tilingData.hoL0, CeilDivForConv3dV2(mL0max, m0) * m0);
-      EXPECT_LE(tilingData.nL0, CeilDivForConv3dV2(nL0max, n0) * n0);
+      EXPECT_LE(tilingData.hoL0, CeilDivForConv3dV2(mL0max, M0_SIZE) * M0_SIZE);
+      EXPECT_LE(tilingData.nL0, CeilDivForConv3dV2(nL0max, N0_SIZE) * N0_SIZE);
       EXPECT_LE(tilingData.kL0, gcd(CeilDivForConv3dV2(tilingData.kAL1, k0), CeilDivForConv3dV2(tilingData.kBL1, k0)) * k0);
 
       EXPECT_EQ(tilingData.kAL1 % k0, 0);
       EXPECT_EQ(tilingData.kBL1 % k0, 0);
-      EXPECT_EQ(tilingData.nBL1 % n0, 0);
-      EXPECT_EQ(tilingData.woL1 % m0, 0);
-      EXPECT_EQ(tilingData.nL0 % n0, 0);
+      EXPECT_EQ(tilingData.nBL1 % N0_SIZE, 0);
+      EXPECT_EQ(tilingData.woL1 % M0_SIZE, 0);
+      EXPECT_EQ(tilingData.nL0 % N0_SIZE, 0);
       EXPECT_EQ(tilingData.kL0 % k0, 0);
-      EXPECT_EQ(tilingData.woL0 % m0, 0);
+      EXPECT_EQ(tilingData.woL0 % M0_SIZE, 0);
 
       EXPECT_EQ(tilingData.kAL1 % tilingData.kL0, 0);
       EXPECT_EQ(tilingData.kBL1 % tilingData.kL0, 0);
     } else if (outputOrder == 0) {
-      bool isC04Flag = false;
-      CheckHWModeTilingDataValidForConv3dV2(tilingData, m0, n0, k0, isC04Flag);
+      CheckHWModeTilingDataValidForConv3dV2(tilingData, k0);
     }
 
-    EXPECT_LE(CalcConv3dUsdL1Size(tilingData, featuremapDtypeSize, weightDtypeSize, n0, outputOrder, pbAL1, pbBL1, 0, hasBias, false, false), l1Size);
-    EXPECT_LE(CalcConv3dUsdL0ASize(tilingData, outputOrder, featuremapDtypeSize, pbAL0), l0aSize);
-    EXPECT_LE(CalcConv3dUsdL0BSize(tilingData, weightDtypeSize, pbBL0), l0bSize);
-    EXPECT_LE(CalcConv3dUsdL0CSize(tilingData, outputOrder, pbCL0), l0cSize);
+    EXPECT_LE(CalcConv3dUsdL1Size(tilingData, dtypeSize.fMapDtypeSize, dtypeSize.weightDtypeSize, N0_SIZE, outputOrder, pbAL1, pbBL1, 0, hasBias, false, false), L1_SIZE);
+    EXPECT_LE(CalcConv3dUsdL0ASize(tilingData, outputOrder, dtypeSize.fMapDtypeSize, pbAL0), L0A_SIZE);
+    EXPECT_LE(CalcConv3dUsdL0BSize(tilingData, dtypeSize.weightDtypeSize, pbBL0), L0B_SIZE);
+    EXPECT_LE(CalcConv3dUsdL0CSize(tilingData, outputOrder, pbCL0), L0C_SIZE);
 }
 
-void GetOriPadFromPadMode(const string& padMode, uint32_t& padh, uint32_t& padt, uint32_t& padu, uint32_t& padd,
-  uint32_t& padl, uint32_t& padr, uint32_t strideD, uint32_t strideH, uint32_t strideW,
-  uint32_t dilationD, uint32_t dilationH, uint32_t dilationW, int64_t batch, int64_t cin, int64_t di, int64_t hi, int64_t wi,
-  int64_t cout, int64_t kD, int64_t kH, int64_t kW)
+void GetOriPadFromPadMode(PadModeParams padModeParams, PadRes& padRes)
 {
+    std::string padMode = padModeParams.padMode;
+    uint32_t strideD = padModeParams.strideD;
+    uint32_t strideH = padModeParams.strideH;
+    uint32_t strideW = padModeParams.strideW;
+    uint32_t dilationD = padModeParams.dilationD;
+    uint32_t dilationH = padModeParams.dilationH;
+    uint32_t dilationW = padModeParams.dilationW;
+    int64_t batch = padModeParams.batch;
+    int64_t cin = padModeParams.cin;
+    int64_t di = padModeParams.di;
+    int64_t hi = padModeParams.hi;
+    int64_t wi = padModeParams.wi;
+    int64_t cout = padModeParams.cout;
+    int64_t kD = padModeParams.kD;
+    int64_t kH = padModeParams.kH;
+    int64_t kW = padModeParams.kW;
+
     if (padMode == "SPECIFIC") {
         return;
     }
 
     if (padMode == "VALID") {
-        padh = 0;
-        padt = 0;
-        padu = 0;
-        padd = 0;
-        padl = 0;
-        padr = 0;
+        padRes.padh = 0;
+        padRes.padt = 0;
+        padRes.padu = 0;
+        padRes.padd = 0;
+        padRes.padl = 0;
+        padRes.padr = 0;
         return;
     } else {
         auto padD = (CeilDivForConv3dV2(di, strideD) - 1) * strideD + dilationD * (kD - 1) - di + 1;
         auto padH = (CeilDivForConv3dV2(hi, strideH) - 1) * strideH + dilationH * (kH - 1) - hi + 1;
         auto padW = (CeilDivForConv3dV2(wi, strideW) - 1) * strideW + dilationW * (kW - 1) - wi + 1;
         if (padMode == "SAME" || padMode == "SAME_UPPER") {
-            padt = CeilDivForConv3dV2(padD, 2);
-            padh = padD - padt;
-            padd = CeilDivForConv3dV2(padH, 2);
-            padu = padH - padd;
-            padr = CeilDivForConv3dV2(padW, 2);
-            padl = padW - padr;
+            padRes.padt = CeilDivForConv3dV2(padD, NUM_2);
+            padRes.padh = padD - padRes.padt;
+            padRes.padd = CeilDivForConv3dV2(padH, NUM_2);
+            padRes.padu = padH - padRes.padd;
+            padRes.padr = CeilDivForConv3dV2(padW, NUM_2);
+            padRes.padl = padW - padRes.padr;
         } else {
             // padMode is "SAME_LOWER"
-            padh = CeilDivForConv3dV2(padD, 2);
-            padt = padD - padh;
-            padu = CeilDivForConv3dV2(padH, 2);
-            padd = padH - padu;
-            padl = CeilDivForConv3dV2(padW, 2);
-            padr = padW - padl;
+            padRes.padh = CeilDivForConv3dV2(padD, NUM_2);
+            padRes.padt = padD - padRes.padh;
+            padRes.padu = CeilDivForConv3dV2(padH, NUM_2);
+            padRes.padd = padH - padRes.padu;
+            padRes.padl = CeilDivForConv3dV2(padW, NUM_2);
+            padRes.padr = padW - padRes.padl;
         }
     }
     return;
 }
 
-void Conv3DV2TestCase(vector<int64_t> fmShape, vector<int64_t> weightShape,
-                    vector<uint32_t> pads, vector<uint32_t> strides, vector<uint32_t> dilations, ge::DataType dtype,
-                    uint32_t isHasBias = 1, uint32_t groups = 1, int64_t fixBatcho = 0, int64_t fixDo = 0, int64_t fixHo = 0,
-                    int64_t fixWo = 0, bool isErrorCaseFlag = false, string padMode = "SPECIFIC", bool enableHf32 = false,
-                    ge::Format format = ge::Format::FORMAT_NCDHW,
-                    ge::Format outformat = ge::Format::FORMAT_NCDHW,
-                    bool isConv3dDequant=false, bool hasScale = false, ge::DataType biasDtypeIn = ge::DT_FLOAT16,
-                    ge::DataType outputDtypeIn = ge::DT_FLOAT16, ge::DataType scaleDtypeIn = ge::DT_FLOAT16) {
-	uint32_t  mmadDtypesize = 4;//mmadDtype is FLOAT32 in develop4
+void Conv3DV2TestCase(Conv3dTestParams conv3dTestParams) {
+    vector<int64_t> fmShape = conv3dTestParams.fmShape;
+    vector<int64_t> weightShape = conv3dTestParams.weightShape;
+    vector<uint32_t> pads = conv3dTestParams.pads;
+    vector<uint32_t> strides = conv3dTestParams.strides;
+    vector<uint32_t> dilations = conv3dTestParams.dilations;
+    ge::DataType dtype = conv3dTestParams.dtype;
+    uint32_t isHasBias = conv3dTestParams.isHasBias;
+    uint32_t groups = conv3dTestParams.groups;
+    int64_t fixBatcho = conv3dTestParams.fixBatcho;
+    int64_t fixDo = conv3dTestParams.fixDo;
+    int64_t fixHo = conv3dTestParams.fixHo;
+    int64_t fixWo = conv3dTestParams.fixWo;
+    bool isErrorCaseFlag = conv3dTestParams.isErrorCaseFlag;
+    string padMode = conv3dTestParams.padMode;
+    bool enableHf32 = conv3dTestParams.enableHf32;
+    ge::Format format = conv3dTestParams.format;
+    ge::Format outformat = conv3dTestParams.outformat;
+    bool isConv3dDequant = conv3dTestParams.isConv3dDequant;
+    bool hasScale = conv3dTestParams.hasScale;
+    ge::DataType biasDtypeIn = conv3dTestParams.biasDtypeIn;
+    ge::DataType outputDtypeIn = conv3dTestParams.outputDtypeIn;
+    ge::DataType scaleDtypeIn = conv3dTestParams.scaleDtypeIn;
 
-  bool hasBias = (isHasBias == 1);
-	uint32_t padh = pads[0];
-  uint32_t padt = pads[1];
-  uint32_t padu = pads[2];
-  uint32_t padd = pads[3];
-  uint32_t padl = pads[4];
-  uint32_t padr = pads[5];
-  uint32_t strideD = strides[0];
-  uint32_t strideH = strides[1];
-  uint32_t strideW = strides[2];
-  uint32_t dilationD = dilations[0];
-  uint32_t dilationH = dilations[1];
-  uint32_t dilationW = dilations[2];
-  int64_t cout = weightShape[0];
-  int64_t kD = weightShape[1];
-  int64_t kH = weightShape[2];
-  int64_t kW = weightShape[3];
-  int64_t batch = fmShape[0];
-  int64_t cin = fmShape[1];
-  int64_t di = fmShape[2];
-  int64_t hi = fmShape[3];
-  int64_t wi = fmShape[4];
-  GetOriPadFromPadMode(padMode, padh, padt, padu, padd, padl, padr, strideD, strideH, strideW,
-    dilationD, dilationH, dilationW, batch, cin, di, hi, wi, cout, kD, kH, kW);
-  int64_t Do = InferDoForConv3dV2(di, kD, padh, padt, dilationD, strideD);
-  int64_t ho = InferHoForConv3dV2(hi, kH, padu, padd, dilationH, strideH);
-  int64_t wo = InferWoForConv3dV2(wi, kW, padl, padr, dilationW, strideW);
-  int64_t batcho = batch;
-  if (fixBatcho != 0) {
-    batcho = fixBatcho;
-  }
-  if (fixDo != 0) {
-    Do = fixDo;
-  }
-  if (fixHo != 0) {
-    ho = fixHo;
-  }
-  if (fixWo != 0) {
-    wo = fixWo;
-  }
-  ge::Format fmapFormat = ge::FORMAT_NCDHW;
-  ge::Format weightFormat = ge::FORMAT_NCDHW;
-  ge::Format outputFormat = ge::FORMAT_NCDHW;
-  gert::StorageShape featuremap = {{batch, cin, di, hi, wi}, {batch, cin, di, hi, wi}};
-  gert::StorageShape weight = {{cout, cin / groups, kD, kH, kW}, {cout, cin / groups, kD, kH, kW}};
-  gert::StorageShape bias = {{cout}, {cout}};
-  gert::StorageShape scale = {{cout}, {cout}};
-  gert::StorageShape offset_w;
-  gert::StorageShape output = {{batcho, cout, Do, ho, wo}, {batcho, cout, Do, ho, wo}};
-  if (format == ge::FORMAT_NDHWC) {
-    fmapFormat = ge::FORMAT_NDHWC;
-    weightFormat = ge::FORMAT_DHWCN;
-    outputFormat = ge::FORMAT_NDHWC;
-    featuremap = {{batch, di, hi, wi, cin}, {batch, di, hi, wi, cin}};
-    weight = {{kD, kH, kW, cin / groups, cout}, {kD, kH, kW, cin / groups, cout}};
-    output = {{batcho, Do, ho, wo, cout}, {batch, Do, ho, wo, cout}};
-  }
-  if (outformat == ge::FORMAT_NDHWC) {
-    outputFormat = ge::FORMAT_NDHWC;
-    output = {{batcho, Do, ho, wo, cout}, {batch, Do, ho, wo, cout}};
-  }
-  // 对于可选输入，不传时用nullptr占位
-  std::vector<void*> input_shape_ref;
-	if(hasBias) {
-		input_shape_ref = {&featuremap, &weight, &bias};
-	} else {
-		input_shape_ref = {&featuremap, &weight, nullptr};
-	}
+    bool hasBias = (isHasBias == 1);
+    uint32_t padh = pads[0];
+    uint32_t padt = pads[1];
+    uint32_t padu = pads[DIM_2];
+    uint32_t padd = pads[DIM_3];
+    uint32_t padl = pads[DIM_4];
+    uint32_t padr = pads[DIM_5];
+    uint32_t strideD = strides[0];
+    uint32_t strideH = strides[1];
+    uint32_t strideW = strides[DIM_2];
+    uint32_t dilationD = dilations[0];
+    uint32_t dilationH = dilations[1];
+    uint32_t dilationW = dilations[DIM_2];
+    int64_t cout = weightShape[0];
+    int64_t kD = weightShape[1];
+    int64_t kH = weightShape[DIM_2];
+    int64_t kW = weightShape[DIM_3];
+    int64_t batch = fmShape[0];
+    int64_t cin = fmShape[1];
+    int64_t di = fmShape[DIM_2];
+    int64_t hi = fmShape[DIM_3];
+    int64_t wi = fmShape[DIM_4];
+    PadModeParams padModeParams = {padMode, strideD, strideH, strideW,
+        dilationD, dilationH, dilationW, batch, cin, di, hi, wi, cout, kD, kH, kW};
+    PadRes PadRes = {padh, padt, padu, padd, padl, padr};
+    GetOriPadFromPadMode(padModeParams, PadRes);
+    ConvShape convShapeDo = {di, kD, padh, padt, dilationD, strideD};
+    ConvShape convShapeHo = {hi, kH, padu, padd, dilationH, strideH};
+    ConvShape convShapeWo = {wi, kW, padl, padr, dilationW, strideW};
+    int64_t Do = InferOut(convShapeDo);
+    int64_t ho = InferOut(convShapeHo);
+    int64_t wo = InferOut(convShapeWo);
+    int64_t batcho = batch;
+    if (fixBatcho != 0) {
+        batcho = fixBatcho;
+    }
+    if (fixDo != 0) {
+        Do = fixDo;
+    }
+    if (fixHo != 0) {
+        ho = fixHo;
+    }
+    if (fixWo != 0) {
+        wo = fixWo;
+    }
+    ge::Format fmapFormat = ge::FORMAT_NCDHW;
+    ge::Format weightFormat = ge::FORMAT_NCDHW;
+    ge::Format outputFormat = ge::FORMAT_NCDHW;
+    gert::StorageShape featuremap = {{batch, cin, di, hi, wi}, {batch, cin, di, hi, wi}};
+    gert::StorageShape weight = {{cout, cin / groups, kD, kH, kW}, {cout, cin / groups, kD, kH, kW}};
+    gert::StorageShape bias = {{cout}, {cout}};
+    gert::StorageShape scale = {{cout}, {cout}};
+    gert::StorageShape offset_w;
+    gert::StorageShape output = {{batcho, cout, Do, ho, wo}, {batcho, cout, Do, ho, wo}};
+    if (format == ge::FORMAT_NDHWC) {
+        fmapFormat = ge::FORMAT_NDHWC;
+        weightFormat = ge::FORMAT_DHWCN;
+        outputFormat = ge::FORMAT_NDHWC;
+        featuremap = {{batch, di, hi, wi, cin}, {batch, di, hi, wi, cin}};
+        weight = {{kD, kH, kW, cin / groups, cout}, {kD, kH, kW, cin / groups, cout}};
+        output = {{batcho, Do, ho, wo, cout}, {batch, Do, ho, wo, cout}};
+    }
+    if (outformat == ge::FORMAT_NDHWC) {
+        outputFormat = ge::FORMAT_NDHWC;
+        output = {{batcho, Do, ho, wo, cout}, {batch, Do, ho, wo, cout}};
+    }
+    // 对于可选输入，不传时用nullptr占位
+    std::vector<void*> input_shape_ref;
+    if(hasBias) {
+        input_shape_ref = {&featuremap, &weight, &bias};
+    } else {
+        input_shape_ref = {&featuremap, &weight, nullptr};
+    }
 
-	if(hasScale) {
-		input_shape_ref.push_back(&scale);
-	} else {
-    input_shape_ref.push_back(nullptr);
-  }
+    if(hasScale) {
+        input_shape_ref.push_back(&scale);
+    } else {
+        input_shape_ref.push_back(nullptr);
+    }
 
     std::vector<void*> output_shapes_ref = {&output};
     std::vector<int64_t> strides_ref = {1, 1, strideD, strideH, strideW};
     std::vector<int64_t> pads_ref = {padh, padt, padu, padd, padl, padr};
     std::vector<int64_t> dilations_ref = {1, 1, dilationD, dilationH, dilationW};
     if (format == ge::FORMAT_NDHWC) {
-      strides_ref = {1, strideD, strideH, strideW, 1};
-      dilations_ref = {1, dilationD, dilationH, dilationW, 1};
+        strides_ref = {1, strideD, strideH, strideW, 1};
+        dilations_ref = {1, dilationD, dilationH, dilationW, 1};
     }
 
     std::string op_type = "Conv3DV2";
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
-
-	uint64_t L1_SIZE = 524288;
-    uint64_t L0a_SIZE = 65536;
-    uint64_t L0b_SIZE = 65536;
-    uint64_t L0c_SIZE = 262144;
-    uint64_t aicoreNum = 32;
 
     string compile_info_string = R"({"hardware_info": 
       {"BT_SIZE": 4096, "load3d_constraints": "1", "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
@@ -659,33 +724,33 @@ void Conv3DV2TestCase(vector<int64_t> fmShape, vector<int64_t> weightShape,
     platform_info.Init();
     optiling::conv_ops_tiling::ConvTilingParseInfo compile_info;
 
-    auto tilingDataPtr = gert::TilingData::CreateCap(4096);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto tilingDataPtr = gert::TilingData::CreateCap(SIZE_4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(SIZE_4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
     ASSERT_NE(tilingDataPtr, nullptr);
 
-    std::map<ge::DataType, uint32_t> k0Map = {{ge::DT_FLOAT16, 16}, {ge::DT_FLOAT, 8}, {ge::DT_INT8, 32}, {ge::DT_BF16, 16}, {ge::DT_HIFLOAT8, 32}};
-    std::map<ge::DataType, uint32_t> dtypesizeMap = {{ge::DT_FLOAT16, 2}, {ge::DT_FLOAT, 4}, {ge::DT_INT8, 1}, {ge::DT_BF16, 2}, {ge::DT_HIFLOAT8, 1}};
-    uint64_t m0 = 16;
-    uint64_t k0 = k0Map.at(dtype);
-    uint64_t n0 = 16;
+    std::map<ge::DataType, uint32_t> dtypesizeMap = {
+        {ge::DT_FLOAT16, DTYPESIZE_2}, {ge::DT_FLOAT, DTYPESIZE_4},
+        {ge::DT_INT8, 1}, {ge::DT_BF16, DTYPESIZE_2}, {ge::DT_HIFLOAT8, 1}};
 
     uint32_t featuremapDtypeSize = dtypesizeMap.at(dtype);
-	  uint32_t weightDtypeSize = dtypesizeMap.at(dtype);
-	  uint32_t biasDtypeSize = dtypesizeMap.at(dtype);
-	  ge::DataType fmapDype = dtype;
+    uint32_t weightDtypeSize = dtypesizeMap.at(dtype);
+    uint32_t biasDtypeSize = dtypesizeMap.at(dtype);
+    uint64_t k0 = C0_SIZE / featuremapDtypeSize;
+    ge::DataType fmapDype = dtype;
     ge::DataType weightDtype = dtype;
     ge::DataType biasDtype = dtype == DT_HIFLOAT8 ? ge::DT_FLOAT : dtype;
     ge::DataType outputDtype = dtype;
     ge::DataType scaleDtype = dtype;
     if (isConv3dDequant) {
-      biasDtype = biasDtypeIn;
-      outputDtype = outputDtypeIn;
-      scaleDtype = scaleDtypeIn;
-      outputFormat = outformat;
+        biasDtype = biasDtypeIn;
+        outputDtype = outputDtypeIn;
+        scaleDtype = scaleDtypeIn;
+        outputFormat = outformat;
     }
+    uint32_t scaleDtypeSize = dtypesizeMap.at(scaleDtype);
     auto holder = gert::TilingContextFaker().SetOpType(op_type)
-                                            .NodeIoNum(4, 1)
+                                            .NodeIoNum(NUM_4, 1)
                                             .IrInstanceNum({1, 1, 1, 1})
                                             .InputShapes(input_shape_ref)
                                             .OutputShapes(output_shapes_ref)
@@ -693,8 +758,8 @@ void Conv3DV2TestCase(vector<int64_t> fmShape, vector<int64_t> weightShape,
                                             .PlatformInfo(reinterpret_cast<char *>(&platform_info))
                                             .NodeInputTd(0, fmapDype, fmapFormat, fmapFormat)
                                             .NodeInputTd(1, weightDtype, weightFormat, weightFormat)
-                                            .NodeInputTd(2, biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                                            .NodeInputTd(3, scaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                                            .NodeInputTd(DIM_2, biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                                            .NodeInputTd(DIM_3, scaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                                             .NodeOutputTd(0, outputDtype, outputFormat, outputFormat)
                                             .NodeAttrs({
                                                 {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides_ref)},
@@ -717,36 +782,51 @@ void Conv3DV2TestCase(vector<int64_t> fmShape, vector<int64_t> weightShape,
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    if (isErrorCaseFlag == false) {
-      EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-	    auto buf = (TilingParam*)tiling_context->GetRawTilingData()->GetData();
-      TilingParam tilingParam = *buf;
-      uint64_t tilingKey = tiling_context->GetTilingKey();
-      EXPECT_LE(tilingParam.batchDim * tilingParam.doDim * tilingParam.hoDim * tilingParam.nDim, aicoreNum);
-      EXPECT_GE(tilingParam.batchDim, 1);
-      EXPECT_GE(tilingParam.doDim, 1);
-      EXPECT_GE(tilingParam.hoDim, 1);
-	    EXPECT_GE(tilingParam.nDim, 1);
-	    if((tilingParam.batchDim >= 1) && (tilingParam.doDim >= 1) && (tilingParam.hoDim >= 1) && (tilingParam.nDim >= 1)) {
-		    CheckValidTilingData(tilingParam, m0, n0, k0, weightDtypeSize, featuremapDtypeSize, biasDtypeSize,
-          mmadDtypesize, L1_SIZE, L0a_SIZE, L0b_SIZE, L0c_SIZE, hasBias, tilingKey, isConv3dDequant);
-	    }
-    } else {
+    if (isErrorCaseFlag) {
         EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+        return;
+    }
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    auto buf = (TilingParam*)tiling_context->GetRawTilingData()->GetData();
+    TilingParam tilingParam = *buf;
+    uint64_t tilingKey = tiling_context->GetTilingKey();
+    EXPECT_LE(tilingParam.batchDim * tilingParam.doDim * tilingParam.hoDim * tilingParam.nDim, AICORE_NUM);
+    EXPECT_GE(tilingParam.batchDim, 1);
+    EXPECT_GE(tilingParam.doDim, 1);
+    EXPECT_GE(tilingParam.hoDim, 1);
+    EXPECT_GE(tilingParam.nDim, 1);
+    if((tilingParam.batchDim >= 1) && (tilingParam.doDim >= 1) && (tilingParam.hoDim >= 1) && (tilingParam.nDim >= 1)) {
+        DtypeSize dtypeSize = {featuremapDtypeSize, weightDtypeSize, biasDtypeSize, scaleDtypeSize};
+        CheckValidTilingData(tilingParam, k0, dtypeSize, tilingKey, isConv3dDequant);
     }
 }
 } // namespace
+
+class Conv3dv2Tiling : public testing::Test {
+    protected:
+      static void SetUpTestCase() {}
+      static void TearDownTestCase() {}
+};
+
+TEST_F(Conv3dv2Tiling, run_conv3dv2_case_cache_1) {
+    for (int i = 0; i < NUM_10; i++) {
+        Conv3DV2TestCase({1,1,1,256,1}, {1,1,255,1}, {0,0,0,0,0,0}, {1,1,1}, {1,1,1}, ge::DT_BF16, 1);
+    }
+}
+
+class Conv3dParameterizedTest : public ::testing::TestWithParam<Conv3dTestParams> {};
+TEST_P(Conv3dParameterizedTest, RunConv3DCase) {
+    Conv3DV2TestCase(GetParam());
+}
+INSTANTIATE_TEST_CASE_P(NewConv3dCases, Conv3dNewCasesTest, ::testing::Values(
+    Conv3dTestParams{{2,1,1,256,1}, {1,1,255,1}, {0,0,0,0,0,0}, {1,1,1}, {1,1,1}, ge::DT_BF16, 1, 1, 0, 0, 0, 0, false, "SPECIFIC", false, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW, false, false, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
+))
 
 TEST_F(Conv3dv2Tiling, run_conv3dv2_case_cache_init) {
   Conv3DV2TestCase({2,1,1,256,1}, {1,1,255,1}, {0,0,0,0,0,0}, {1,1,1}, {1,1,1}, ge::DT_BF16, 1);
 }
 TEST_F(Conv3dv2Tiling, run_conv3dv2_case_cache_0) {
   Conv3DV2TestCase({1,1,1,256,1}, {1,1,255,1}, {0,0,0,0,0,0}, {1,1,1}, {1,1,1}, ge::DT_BF16, 1);
-}
-TEST_F(Conv3dv2Tiling, run_conv3dv2_case_cache_1) {
-  for (int i = 0; i < 10; i++) {
-    Conv3DV2TestCase({1,1,1,256,1}, {1,1,255,1}, {0,0,0,0,0,0}, {1,1,1}, {1,1,1}, ge::DT_BF16, 1);
-  }
 }
 
 TEST_F(Conv3dv2Tiling, run_conv3dv2_case_7) {
