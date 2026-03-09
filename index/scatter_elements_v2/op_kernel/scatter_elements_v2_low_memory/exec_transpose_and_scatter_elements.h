@@ -133,7 +133,7 @@ public:
                 transposeUpdatesTileForward.SetCoreNums(this->coreNums);
                 transposeUpdatesTileForward.Process();
             } else {
-                this->MoveSrcToDst<T, Q>(this->updatesGm, updatesDstGm, &coreId);
+                
             }
             SyncAll();
             
