@@ -75,7 +75,7 @@ public:
         // 二维场景，先分块，再转置，再scatter，再转置回来
         auto targetParts = this->indicesDim1 / this->coreNums;
         targetParts = targetParts > 0 ? targetParts : 1;
-        targetParts = targetParts > 5 ? 5 : targetParts; // 限制使用5%额外内存
+        targetParts = targetParts > 5 ? 5 : targetParts; // 限制使用20%额外内存
         auto partSize = this->indicesDim1 / targetParts; // 每个part的大小
         auto extraSize = this->indicesDim1 % targetParts; // 额外的大小
 
@@ -128,14 +128,14 @@ public:
             }
             SyncAll();
             
-            // 执行scatter
-            scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
-            scatterElements.SetXInfo(tileSize, this->xDim0);
-            scatterElements.SetIndicesInfo(tileSize, this->indicesDim0);
-            scatterElements.SetUpdatesInfo(tileSize, this->updatesDim0);
-            scatterElements.SetCoreNums(this->coreNums);
-            scatterElements.Process();
-            SyncAll();
+            // // 执行scatter
+            // scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
+            // scatterElements.SetXInfo(tileSize, this->xDim0);
+            // scatterElements.SetIndicesInfo(tileSize, this->indicesDim0);
+            // scatterElements.SetUpdatesInfo(tileSize, this->updatesDim0);
+            // scatterElements.SetCoreNums(this->coreNums);
+            // scatterElements.Process();
+            // SyncAll();
             
             // 转置回来
             coreId = 0;
