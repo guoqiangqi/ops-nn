@@ -494,8 +494,7 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeShapeSize(const gert::StorageShape* x1
         if (context_->GetInputDesc(X2_INDEX)->GetDataType() == ge::DT_FLOAT && !inputParams_.transB) {
             n0 *= B4_IN_B32_NUMS;
         }
-        auto x2Shape = context_->GetInputShape(X2_INDEX);
-        auto x2OriginShape = x2Shape.GetOriginShape();
+        auto x2OriginShape = context_->GetInputShape(X2_INDEX)->GetOriginShape();
         auto x2ShapeDimSize = x2OriginShape.GetDimNum();
         inputParams_.nSize = static_cast<uint64_t>(
             inputParams_.transB ? x2OriginShape.GetDim(x2ShapeDimSize - MATMUL_SHAPE_DIM_NUM) :
