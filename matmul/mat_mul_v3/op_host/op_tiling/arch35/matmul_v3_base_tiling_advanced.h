@@ -434,6 +434,9 @@ protected:
 
     virtual ge::graphStatus GetTilingDataProcess(MatMulV3MNEqOneBasicTilingData &mnEqOneBasicTilingData) const
     {
+        mnEqOneBasicTilingData.m = args_.mValue;
+        mnEqOneBasicTilingData.n = args_.nValue;
+        mnEqOneBasicTilingData.k = args_.kValue;
         mnEqOneBasicTilingData.useAllCoreNum = runInfo_.oneInfo.useAllCoreNum;
         mnEqOneBasicTilingData.usedCoreNum = runInfo_.usedCoreNum;
         mnEqOneBasicTilingData.tailMN = runInfo_.oneInfo.tailMN;
