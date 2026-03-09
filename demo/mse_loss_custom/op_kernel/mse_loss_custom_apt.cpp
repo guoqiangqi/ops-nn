@@ -15,12 +15,6 @@
 
 #include "arch35/mse_loss_custom.h"
 
-enum class MseLossCustomTilingKey : uint32_t
-{
-    TILING_KEY_EXAMPLE_FLOAT = 0,
-    TILING_KEY_EXAMPLE_INT32 = 1,
-};
-
 template <uint32_t schMode>
 __global__ __aicore__ void mse_loss_custom(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -28,7 +22,7 @@ __global__ __aicore__ void mse_loss_custom(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_A
     GET_TILING_DATA_WITH_STRUCT(MseLossCustomTilingData, tilingData, tiling);
 
     // 场景1
-    if constexpr (schMode == static_cast<uint32_t>(MseLossCustomTilingKey::TILING_KEY_EXAMPLE_FLOAT)) {
+    if constexpr (schMode == static_cast<uint32_t>(ELEMENTWISE_TPL_SCH_MODE_0)) {
         NsMseLossCustom::MseLossCustom<float> op; // 算子kernel实例获取
         op.Init(x, y, z, workspace, &tilingData); // 算子kernel实例初始化
         op.Process();                             // 算子kernel实例执行

@@ -107,10 +107,10 @@ __aicore__ inline void MseLossCustom<T>::Init(
     pipe.InitBuffer(inQueueX, 1, this->tileSize * sizeof(T));
     pipe.InitBuffer(inQueueY, 1, this->tileSize * sizeof(T));
     pipe.InitBuffer(outQueue, 1, this->tileSize * sizeof(T));
-    pipe.InitBuffer(workspaceInQueue, 1, this->usedCoreNum * sizeof(float)); // for loading workspace in core 0
-    pipe.InitBuffer(workspaceOutQueue, 1, this->tileSize * sizeof(float));
+    pipe.InitBuffer(workspaceInQueue, 1, this->usedCoreNum * sizeof(T)); // for loading workspace in core 0
+    pipe.InitBuffer(workspaceOutQueue, 1, this->tileSize * sizeof(T));
     pipe.InitBuffer(diffBuf, this->tileSize * sizeof(T));
-    pipe.InitBuffer(sharedBuf, this->tileSize * sizeof(float));
+    pipe.InitBuffer(sharedBuf, this->tileSize * sizeof(T));
 }
 
 template <typename T>
@@ -128,6 +128,7 @@ __aicore__ inline void MseLossCustom<T>::Process()
         Compute(this->tailSize);
     }
 
+    AscendC::SyncAll();
     if (this->programId == 0) {
         CopyIn2();
         Compute2();
@@ -178,7 +179,11 @@ __aicore__ inline void MseLossCustom<T>::Compute(uint32_t computeLen)
 
     VFComputeMseLoss(inputLocal, targetLocal, diffLocal, computeLen);
     VFComputeReduce(diffLocal, sharedLocal, computeLen);
-    AscendC::DataCopy(workspaceGm[this->programId], sharedLocal, 1);
+    PipeBarrier<PIPE_ALL>();
+    DataCopyExtParams copyParams;
+    copyParams.blockCount = 1;
+    copyParams.blockLen = static_cast<uint32_t>(sizeof(int64_t));
+    AscendC::DataCopyPad(workspaceGm[this->programId], sharedLocal, copyParams);
 
     inQueueX.FreeTensor(inputLocal);
     inQueueY.FreeTensor(targetLocal);
@@ -250,8 +255,10 @@ __aicore__ inline void MseLossCustom<T>::VFComputeReduce(
         }
 
         // Horizontal reduction using ReduceSum
-        AscendC::MicroAPI::ReduceSum(tempSumReg, sumReg, pMask);
-        AscendC::MicroAPI::DataCopy((__local_mem__ T*)shared, tempSumReg, pMask);
+        AscendC::MicroAPI::MaskReg maskAll =
+            AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::MicroAPI::ReduceSum(tempSumReg, sumReg, maskAll);
+        AscendC::MicroAPI::DataCopy((__local_mem__ T*)shared, tempSumReg, maskAll);
         // Accumulate the reduced sum to local sum
         // Store tempSumReg back to a temp buffer and read the first element
         // __local_mem__ T tempBuf[64]; // Temporary buffer for reduction result
@@ -265,7 +272,7 @@ __aicore__ inline void MseLossCustom<T>::CopyIn2()
 {
     AscendC::LocalTensor<float> workspaceLocal = workspaceInQueue.AllocTensor<float>();
 
-    AscendC::DataCopy(workspaceLocal, workspaceGm[0], 16);
+    AscendC::DataCopy(workspaceLocal, workspaceGm[0], this->usedCoreNum);
 
     workspaceInQueue.EnQue(workspaceLocal);
 }
@@ -278,11 +285,14 @@ __aicore__ inline void MseLossCustom<T>::Compute2()
     AscendC::LocalTensor<float> outputLocal = outQueue.AllocTensor<float>();
 
     // Reduce sum across all cores
-    AscendC::ReduceSum(sharedLocal, workspaceLocal, sharedLocal, 16);
+    AscendC::ReduceSum(sharedLocal, workspaceLocal, sharedLocal, this->usedCoreNum);
     float sumSq = sharedLocal.GetValue(0);
 
     // Compute mean - remove static_cast as it's not allowed between float and uint
-    float mse = sumSq / this->totalElements;
+    float mse = sumSq;
+    if (this->reductionMode == 0) {
+        mse = sumSq / this->totalElements;
+    }
 
     outputLocal.SetValue(0, mse);
 
@@ -293,9 +303,12 @@ __aicore__ inline void MseLossCustom<T>::Compute2()
 template <typename T>
 __aicore__ inline void MseLossCustom<T>::CopyOut2()
 {
-    AscendC::LocalTensor<float> outputLocal = outQueue.DeQue<float>();
+    AscendC::LocalTensor<T> outputLocal = outQueue.DeQue<T>();
 
-    AscendC::DataCopy(outputGm[0], outputLocal, 1);
+    DataCopyExtParams copyParams;
+    copyParams.blockCount = 1;
+    copyParams.blockLen = static_cast<uint32_t>(sizeof(T));
+    AscendC::DataCopyPad(outputGm[0], outputLocal, copyParams);
 
     outQueue.FreeTensor(outputLocal);
 }
