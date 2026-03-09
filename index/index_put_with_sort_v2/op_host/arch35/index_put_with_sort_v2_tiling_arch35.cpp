@@ -12,6 +12,7 @@
  * \brief IndexPutWithSortV2 regbase tiling file
  */
 
+#include "op_host/tiling_templates_registry.h"
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "index_put_with_sort_v2_tiling_arch35.h"
@@ -19,6 +20,7 @@
 namespace optiling
 {
 using namespace Ops::NN::OpTiling;
+using Ops::NN::Optiling::TilingRegistry;
 
 constexpr int64_t INPUT_NUM = 4;
 constexpr int64_t OUTPUT_NUM = 1;
@@ -29,13 +31,10 @@ constexpr int64_t INPUT_INDEX_1 = 1;
 constexpr int64_t INPUT_INDEX_2 = 2;
 constexpr int64_t INPUT_INDEX_3 = 3;
 constexpr int64_t INPUT_INDEX_4 = 4;
-constexpr uint32_t DCACHE_SIZE = 32768;
+constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = 16777216;
-constexpr int32_t THREAD_NUM_FULL = 1024;
-constexpr int32_t THREAD_NUM_HALF = 512;
-constexpr int64_t TILING_KEY_ACCUMULATE_TRUE = 1;
-constexpr int64_t TILING_KEY_ALL_INDEXED_TRUE = 10;
-constexpr int64_t TILING_KEY_INDEXED_BLOCK_MODE_TRUE = 100;
+constexpr int32_t THREAD_NUM_FULL = 2048;
+constexpr int32_t THREAD_NUM_HALF = 1024;
 
 const std::string OP_NAME = "IndexPutWithSortV2";
 
@@ -87,6 +86,7 @@ ge::graphStatus IndexPutWithSortV2Tiling::CheckInputsShape()
        OP_LOGE(context_->GetNodeName(), "self shape contains zero.");
         return ge::GRAPH_FAILED;
     }
+    inputLength_ = storageShape0.GetShapeSize();
 
     // check linear_index
     inputShape = context_->GetInputShape(INPUT_INDEX_1);
@@ -183,17 +183,11 @@ uint64_t IndexPutWithSortV2Tiling::GetTilingKey() const
 
 ge::graphStatus IndexPutWithSortV2Tiling::PostTiling()
 {
-    tilingKey_ = 0;
-    if (accumulate_) {
-        tilingKey_ += TILING_KEY_ACCUMULATE_TRUE;
-    }
-    if (nonIndexedDimSize_ == 1) {
-        tilingKey_ += TILING_KEY_ALL_INDEXED_TRUE;
-    }
-    if (indexedBlockMode_) {
-        tilingKey_ += TILING_KEY_INDEXED_BLOCK_MODE_TRUE;
-    }
-    context_->SetBlockDim(aivCoreNum_);
+	bool ACCUMULATE = accumulate_, ALL_INDEXED = (nonIndexedDimSize_ == 1),
+        INDEXED_BLOCK_MODE = indexedBlockMode_, TENSOR_SCALE = inputLength_ > INT32_MAX;
+	tilingKey_ = GET_TPL_TILING_KEY(ACCUMULATE, ALL_INDEXED, INDEXED_BLOCK_MODE, TENSOR_SCALE);
+
+	context_->SetBlockDim(aivCoreNum_);
     context_->SetLocalMemorySize(maxUbSize_ - DCACHE_SIZE);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
@@ -235,11 +229,7 @@ void IndexPutWithSortV2Tiling::SetTilingData()
 
 void IndexPutWithSortV2Tiling::CalcSelfAndValueStride(int64_t* selfStride, int64_t* valueStride)
 {
-    int64_t valueReshapeDims[nonIndexedDimNum_ + 1U];
-    for (int64_t k = 0; k < nonIndexedDimNum_ + 1U; k++){
-        valueReshapeDims[k] = 0L;
-    }
-
+    std::vector<int64_t> valueReshapeDims(nonIndexedDimNum_ + 1U, 0);
     if (isContinous_) {
         size_t j = 0;  // value
         bool noWriteIndexd = true;
@@ -285,7 +275,7 @@ void IndexPutWithSortV2Tiling::CalcNonIndexedStride(int64_t* selfStride, int64_t
     }
 
     // 计算value的indexedSizes
-    int64_t indexedValueSizes[nonIndexedDimNum_ + 1U];
+    std::vector<int64_t> indexedValueSizes(nonIndexedDimNum_ + 1U);
     for (int64_t k = 0; k < nonIndexedDimNum_ + 1U; k++){
         indexedValueSizes[k] = 0L;
     }
@@ -380,17 +370,10 @@ ge::graphStatus IndexPutWithSortV2Tiling::DoOpTiling()
         }
     }
 
-    int64_t selfStride[selfDimNum_];
-    for (size_t k = 0; k < selfDimNum_; k++){
-        selfStride[k] = 0L;
-    }
-
-    int64_t valueStride[nonIndexedDimNum_ + 1U];
-    for (int64_t k = 0; k < nonIndexedDimNum_ + 1U; k++){
-        valueStride[k] = 0L;
-    }
-    CalcSelfAndValueStride(selfStride, valueStride);
-    CalcNonIndexedStride(selfStride, valueStride);
+    std::vector<int64_t> selfStride(selfDimNum_, 0);
+    std::vector<int64_t> valueStride(nonIndexedDimNum_ + 1U, 0);
+    CalcSelfAndValueStride(selfStride.data(), valueStride.data());
+    CalcNonIndexedStride(selfStride.data(), valueStride.data());
     CalcThreadNum();
     if (indexedThreadNum_ <= 0 || nonIndexedThreadNum_ <= 0) {
         OP_LOGE(context_->GetNodeName(), "ThreadNum result less than zero.");
@@ -401,27 +384,24 @@ ge::graphStatus IndexPutWithSortV2Tiling::DoOpTiling()
     return result;
 }
 
+REGISTER_OPS_TILING_TEMPLATE(IndexPutWithSortV2, IndexPutWithSortV2Tiling, 10);
+
+
+struct IndexPutWithSortV2CompileInfo {};
+
 static ge::graphStatus Tiling4IndexPutWithSortV2(gert::TilingContext* context) {
-    // IndexPutWithSortV2TilingData tiling;
-
-    // calc Tiling Factor
-    bool isRegbase = IsRegbaseSocVersion(context) ? true : false;
-    if (isRegbase) {
-        OP_LOGD(context->GetNodeName(), "IndexPutWithSortV2 tiling start");
-        IndexPutWithSortV2Tiling indexPutWithSortV2Tiling(context);
-        return indexPutWithSortV2Tiling.DoTiling();
-    }
-
-    return ge::GRAPH_SUCCESS;
+    OP_LOGD(context->GetNodeName(), "Tiling4IndexPutWithSortV2 rt2.0 is running.");
+    auto compile_info = static_cast<const IndexPutWithSortV2CompileInfo*>(context->GetCompileInfo());
+    OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
+    OP_LOGD(context->GetNodeName(), "Tiling4IndexPutWithSortV2 dsl compile_info is Null, running Simt tiling.");
+    return TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
 static ge::graphStatus TilingPrepare4IndexPutWithSortV2(gert::TilingParseContext* context) {
     return ge::GRAPH_SUCCESS;
 }
 
-struct RmsNormCompileInfo {};
 IMPL_OP_OPTILING(IndexPutWithSortV2)
     .Tiling(Tiling4IndexPutWithSortV2)
-    .TilingParse<RmsNormCompileInfo>(TilingPrepare4IndexPutWithSortV2);
-
+    .TilingParse<IndexPutWithSortV2CompileInfo>(TilingPrepare4IndexPutWithSortV2);
 }  // namespace optiling
