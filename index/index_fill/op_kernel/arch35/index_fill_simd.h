@@ -144,10 +144,10 @@ __aicore__ inline int8_t IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::GetMask(uint64
         } else {
             //拷贝部分索引
             if (endPIdx == startPIdx) {
-                copyLen = min(endNIdx - startNIdx + 1, tilingData_.blockFactorUbBufferMask);
+                copyLen = min(static_cast<uint64_t>(endNIdx - startNIdx + 1), static_cast<uint64_t>(tilingData_.blockFactorUbBufferMask));
                 indicesOffsetBase_ = startNIdx;
             } else {
-                copyLen = min(tilingData_.n - startNIdx, tilingData_.blockFactorUbBufferMask);
+                copyLen = min(static_cast<uint64_t>(tilingData_.n - startNIdx), static_cast<uint64_t>(tilingData_.blockFactorUbBufferMask));
                 indicesOffsetBase_ = startNIdx;
             }
         }
