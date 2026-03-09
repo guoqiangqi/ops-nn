@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file adaptive_pool2d_tiling_base.cpp
+ * \file adaptive_pool2d_tiling.cpp
  * \brief
  */
 
-#include "adaptive_pool2d_tiling_base.h"
+#include "adaptive_pool2d_tiling.h"
 
 using Ops::NN::Optiling::TilingRegistry;
 using namespace std;
