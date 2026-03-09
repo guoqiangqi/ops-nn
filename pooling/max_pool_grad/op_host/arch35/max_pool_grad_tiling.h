@@ -18,6 +18,7 @@
 
 #include "../../../pool_grad_common/op_kernel/arch35/pool_grad_struct_common.h"
 #include "../../../pool_grad_common/op_host/arch35/max_pool_grad_with_argmax_tiling_common.h"
+#include "../../../pool_grad_common/op_host/arch35/max_pool_grad_with_argmax_struct_common.h"
 #include "../../../pool_grad_common/op_host/arch35/util.h"
 #include "register/op_def_registry.h"
 
