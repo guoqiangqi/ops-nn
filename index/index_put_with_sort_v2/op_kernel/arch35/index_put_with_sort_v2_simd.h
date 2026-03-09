@@ -38,7 +38,7 @@ private:
     {}
 
     __aicore__ inline void Init(GM_ADDR self, GM_ADDR sortIndices, GM_ADDR posIdx, GM_ADDR values,
-        GM_ADDR output);
+        GM_ADDR output, GM_ADDR workspace);
 
 private:
     __aicore__ inline void ProcessFirstStep(void);
@@ -72,13 +72,14 @@ private:
     int64_t rowUseCoreNum_{0};
     int64_t colUseCoreNum_{0};
     int64_t indexFactor_{0};
+    int64_t rowBlockFactor_{0};
 
-    bool 
+    int64_t lastLoopIdxCount_{0};
 };
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
 __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::Init(GM_ADDR self, GM_ADDR sortIndices, 
-            GM_ADDR posIdx, GM_ADDR values, GM_ADDR output)
+            GM_ADDR posIdx, GM_ADDR values, GM_ADDR output, GM_ADDR workspace)
 {
     outputGm_.SetGlobalBuffer((__gm__ SELF_TYPE *)output);
     indicesGm_.SetGlobalBuffer((__gm__ IDX_TYPE *)sortIndices);
@@ -90,9 +91,7 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
     rowUseCoreNum_ = tilingData_.rowUseCoreNum;
     colUseCoreNum_ = tilingData_.colUseCoreNum;
     indexFactor_ = tilingData_.indicesFactor - TWO;
-
-    valueFactorAlignFp32_ = ops::CeilAlign(tilingData_.ubFactor_ * sizeof(SELF_TYPE), UB_AGLIN_VALUE) / sizeof(SELF_TYPE);
-    vCastAlignFp32_ = ops::CeilAlign(tilingData_.ubFactor_ * sizeof(CAST_TYPE), UB_AGLIN_VALUE) / sizeof(CAST_TYPE);
+    rowBlockFactor_ = (blockId_ == blockNum_ - 1) ? tilingData_.rowTailBlockFactor : tilingData_.rowBlockFactor;
 
     auto valueTmpCols = ops::CeilAlign(tilingData_.nonIndexedDimSize * sizeof(CAST_TYPE), UB_BLOCK);
     auto indexBlockNum = IDX_BLOCK / sizeof(IDX_TYPE);
@@ -163,7 +162,8 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
     int64_t blockRow = blockId_ / colUseCoreNum_;
     int64_t blockCol = blockId_ % colUseCoreNum_; 
     uint16_t loopCnt = (colLen + vfLen - 1) / vfLen;
-    int repeatCount = 0;
+    int64_t repeatCount = 0;
+    int64_t idxCount = lastLoopIdxCount_;
 
     Duplicate(valueSumLocal, (SELF_TYPE)0, tilingData_.ubFactor);
     for (uint64_t row = 0; row < rowLen; row++) {
@@ -173,7 +173,7 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
         repeatCount++;                  //统计相同索引重复度，如果需要cast，相同索引完成累加后cast回去
         if (curIndex != nextIndex || row == rowLen - 1) {
             preIndex = indexLocal(row - repeatCount + 1);
-            for (int k = 0; k < repeatCount; k++) {
+            for (int64_t k = 0; k < repeatCount; k++) {
                 if ((rowIdx == 0 && row == 0) || preIndex != curIndex) {         //索引第一次出现或者每个核的第一次循环需要初始化累加空间
                     if constexpr (IS_CAST) {
                         Duplicate(castLocal, (CAST_TYPE)0, tilingData_.ubFactor);
@@ -222,11 +222,16 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
                     SetAtomicNone();
                 }
             } else {
-                if (!isRowLoopEnd) {
+                if (!isRowLoopEnd) {        //非最后一次循环
                     
-                } else {
-                   int64_t valueSumWsOfset = 
-                   int64_t indexWsOfset = 
+                } else {     //最后一次循环
+                    if (idxCount == rowBlockFactor_) {  //整核索引一致
+
+                    } else if (rowIdx == 0) {
+
+                    }
+                    int64_t valueSumWsOfset = 
+                    int64_t indexWsOfset = 
                 }
             }
             repeatCount = 0;
