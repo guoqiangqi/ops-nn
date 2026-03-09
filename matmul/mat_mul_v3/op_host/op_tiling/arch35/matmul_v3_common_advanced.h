@@ -126,10 +126,9 @@ struct BatchMatMulV3ToMulInfo {
 };
 
 struct MatMulV3MNEqualOneInfo {
+    uint64_t useAllCoreNum = 1UL;
     uint64_t loopK = 1UL;
-    uint64_t loopMN = 1UL;
-    uint64_t baseK = 1UL;
-    uint64_t baseMN = 1UL;
+    uint64_t tailMN = 0UL;
 };
 
 struct MatMulV3RunInfo {

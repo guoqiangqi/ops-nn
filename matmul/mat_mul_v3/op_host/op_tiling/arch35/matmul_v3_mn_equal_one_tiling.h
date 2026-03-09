@@ -35,8 +35,8 @@ protected:
 
     ge::graphStatus GetTilingData(TilingResult &tiling) const override;
 private:
-    static constexpr uint64_t BASE_K = 1024;
-    static constexpr uint64_t BASE_MN = 16;
+    static constexpr uint64_t BASE_K = 512;
+    static constexpr uint64_t BASE_MN = 32;
     static constexpr uint64_t LIMIT_UB = 16384;
 };
 } // namespace matmul_v3
