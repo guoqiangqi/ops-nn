@@ -95,7 +95,6 @@ public:
 
 class IndexFillSimdTilingData {
 public:
-    int64_t tilingKey;
     int64_t p;
     int64_t n;
     int64_t q;
@@ -103,7 +102,7 @@ public:
     int64_t splitQ;
     int64_t usedCoreNum;
     int64_t perCorePreBlockNum;
-    int64_t tailBlockNum;
+    int64_t tailBlockNum;                // 表示前tailBlockNum个核，多处理一个block.
     int64_t usedCoreNumQ;
     int64_t blockFactorQ;                // 核间切分Q,每个核处理的大小
     int64_t blockTailQ;

@@ -157,7 +157,6 @@ void IndexFillSimdTiling::SetTilingData()
     tilingData->blockTailTileNumQ = static_cast<int64_t>(blockTailTileNumQ_);
     tilingData->blockTailUbFactorQ = static_cast<int64_t>(blockTailUbFactorQ_);
     tilingData->blockTailUbTailQ = static_cast<int64_t>(blockTailUbTailQ_);
-    tilingData->tilingKey = GetTilingKey();
 }
 
 void IndexFillSimdTiling::DumpTilingInfo()
