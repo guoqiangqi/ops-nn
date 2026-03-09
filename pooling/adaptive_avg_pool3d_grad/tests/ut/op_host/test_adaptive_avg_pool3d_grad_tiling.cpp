@@ -114,7 +114,7 @@ void TestAdaptiveAvgPool3dGradTiling(
     // tilingFunc simulate
     auto tilingData = gert::TilingData::CreateCap(4096);
     auto workspaceSizeHoler = gert::ContinuousVector::Create<size_t>(4096);
-    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHoler.get());
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHoler.get());  
     ASSERT_NE(tilingData, nullptr);
 
     auto holder = gert::TilingContextFaker()

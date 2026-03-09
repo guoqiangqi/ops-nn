@@ -45,10 +45,63 @@ constexpr size_t DIM2 = 2;
 constexpr size_t DIM3 = 3;
 constexpr size_t DIM4 = 4;
 
+class AdaptiveAvgPool3dGradTiling
+{
+public:
+    explicit AdaptiveAvgPool3dGradTiling(gert::TilingContext* tilingContext) : context(tilingContext) {};
+    ge::graphStatus Init();
+    void SetBaseTilingData();
+    ge::graphStatus GetWorkspaceSize();
+    void PrintTilingData();
+    void CalTilingKey(uint32_t ubSize);
+    bool GetDataTypeKey(ge::DataType dataType);
+
+private:
+    AdaptiveAvgPool3dGradTilingData TilingData;
+    gert::TilingContext* context = nullptr;
+    int64_t sysWorkspaceSize = 16L * 1024L * 1024L;
+    int64_t useWorkspaceSize = 0;
+    int64_t blockBytes = 32;
+    int64_t dataAlign = 4;
+    int64_t yGradDSize = 4;
+    uint32_t coreNum = 48;
+    int64_t dOut = 1;
+    int64_t hOut = 1;
+    int64_t wOut = 1;
+    int64_t dIn = 1;
+    int64_t hIn = 1;
+    int64_t wIn = 1;
+    int64_t ncNum = 1;
+    int64_t ncAlign = 1;
+    int64_t yGradNum = 0;
+    int64_t taskCoreUsed = 0;
+
+    int64_t yNumPerCalc = 0;
+    int64_t taskNum = 0;
+    int64_t taskNumPerCore = 0;
+    int64_t taskNumLastCore = 0;
+    int64_t indexCalcCoreUsed = 0;
+    int64_t indexNumPerCore = 0;
+    int64_t indexNumLastCore = 0;
+    int64_t kW = 0;
+    int64_t kH = 0;
+    int64_t kD = 0;
+    int64_t tilingKey = 0;
+
+    int64_t perCalcSize = 0;
+    int64_t ncSliceNum = 0;
+    int64_t ncAlignSliceLength = 0;
+    int64_t ncAlignSliceTail = 0;
+
+    int64_t isAtomicAdd = 1;
+    int64_t deterministicFlag = 0;
+};
+
 ge::graphStatus AdaptiveAvgPool3dGradTiling::Init()
 {
     OP_LOGD(context, "AdaptiveAvgPool3dGrad tiling starts running");
     auto nodeName = context->GetNodeName();
+
     auto compileInfo = static_cast<const AdaptiveAvgPool3dGradCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     uint32_t totalUBSize = static_cast<uint32_t>(compileInfo->ubSizePlatForm);
@@ -63,14 +116,17 @@ ge::graphStatus AdaptiveAvgPool3dGradTiling::Init()
     OP_CHECK_IF(
         yGradShape.GetDimNum() != Y_GRAD_DIMS,
         OP_LOGE(nodeName, "Check yGrad shape failed, the dims of yGrad not equal 4."), return ge::GRAPH_FAILED);
+
     auto const xShapeVal = context->GetInputShape(1)->GetStorageShape();
     OP_CHECK_IF(
         (xShapeVal.GetDimNum() != X_DIMS_4 && xShapeVal.GetDimNum() != X_DIMS_5),
         OP_LOGE(nodeName, "Check yGrad shape failed, the dims of yGrad not equal 4 or 5."), return ge::GRAPH_FAILED);
+
     auto const yGradDtype = context->GetInputDesc(0)->GetDataType();
     OP_CHECK_IF(
         GetDataTypeKey(yGradDtype) == false,
         OP_LOGE(nodeName, "The dtype of input must be in [float32, float16, bfloat16]."), return ge::GRAPH_FAILED);
+
     dOut = yGradShape.GetDim(DIM0);
     hOut = yGradShape.GetDim(DIM1);
     wOut = yGradShape.GetDim(DIM2);
