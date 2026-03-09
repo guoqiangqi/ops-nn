@@ -238,53 +238,5 @@ protected:
     size_t tilingDataSize_ = sizeof(qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams);
     std::unique_ptr<QuantBatchMatmulV4CompileInfo> compileInfoPtr_;
 };
-
-class QuantBatchMatmulV4RegBase : public QuantBatchMatmulV4TilingBase {
-public:
-    explicit QuantBatchMatmulV4RegBase(gert::TilingContext *context)
-        : QuantBatchMatmulV4TilingBase(context)
-    {
-        tilingSolver_.Init();
-    }
-    ~QuantBatchMatmulV4RegBase() override = default;
-
-protected:
-    bool IsCapable() override;
-    void SetBubTiling();
-    void GetBubTilingA8W4(int64_t &nBubSize, int64_t &kBubSize) const;
-    void GetBubTilingA8W4BySize(int64_t &nBubSize, int64_t &kBubSize,
-        int64_t &kBl1Size, int64_t &nBl1Size) const;
-    bool CustomCheck() const;
-    ge::graphStatus DoOpTiling() override;
-    ge::graphStatus DoLibApiTiling() override
-    {
-        return ge::GRAPH_SUCCESS;
-    }
-    uint64_t GetTilingKey() const override;
-    ge::graphStatus GetWorkspaceSize() override;
-    void SetMatmulTiling();
-    bool CalcUBSize(uint64_t vecSingleN, uint64_t vecSingleK) const override
-    {
-        (void) vecSingleN;
-        (void) vecSingleK;
-        return true;
-    }
-
-    bool SetQuantType(const gert::StorageShape *quantScaleShape, const gert::StorageShape *quantOffsetShape) override
-    {
-        (void) quantScaleShape;
-        (void) quantOffsetShape;
-        return true;
-    }
-    void UpdateL1Tiling(uint64_t minKL1AL1Size, uint64_t minKL1BL1Size,
-                        uint64_t fullLoadAl1Size, uint64_t fullLoadBl1Size, uint64_t minKL1);
-    uint64_t GetGroupNumBub(uint64_t kDimSzie) const;
-    uint64_t GetBubSize(uint64_t bubN, uint64_t bubD, bool isWeightNz) const;
-    void PrintCVTilingData(const bool debugLevel) const;
-    ge::graphStatus PostTiling() override;
-    bool CheckCoreNum() const override;
-
-    QuantBatchMatmulV4BasicBlockTiling tilingSolver_;
-};
 }  // namespace optiling
 #endif  // QUANT_BATCH_MATMUL_V4_TILING_H

@@ -821,6 +821,4 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::InstantiateTilingData()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4RegBase, BASIC_PRIORITY);
-
 }  // namespace optiling
