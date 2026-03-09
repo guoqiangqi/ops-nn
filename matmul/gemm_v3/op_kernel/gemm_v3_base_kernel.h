@@ -26,7 +26,6 @@
 #include "../transpose_batch_mat_mul/utils/common.h"
 #include "../transpose_batch_mat_mul/utils/iterator.h"
 #include "../transpose_batch_mat_mul/utils/mem.h"
-#include "../transpose_batch_mat_mul/utils/mma.h"
 #include "../transpose_batch_mat_mul/utils/utils.h"
 #include "../transpose_batch_mat_mul/pp_matmul_common.h"
 #include "gemm_v3_tiling_data.h"
@@ -42,6 +41,31 @@ template <uint32_t swizzleDirect,
           DataFormat formatA = DataFormat::ND,
           DataFormat formatB = DataFormat::ND>
 class GemmV3BaseKernel {
+    static constexpr uint8_t UNIT_FLAG_MODE_2 = 2;
+    static constexpr uint8_t UNIT_FLAG_MODE_3 = 3;
+    static constexpr uint8_t NUM_BUFFER = 2;
+    static constexpr uint8_t C_NOTIFY_V = 0;
+    static constexpr uint8_t V_NOTIFY_C = 2;
+    static constexpr uint8_t INTRA_BLOCK_SYNC = 2;
+    static constexpr uint32_t L0_PINGPONG_BUFFER_LEN = 16384;
+    static constexpr uint32_t L1_PINGPONG_BUFFER_LEN = 131072;
+    static constexpr uint32_t CONST_16 = 16;
+    static constexpr uint32_t CONST_32 = 32;
+    static constexpr uint32_t CONST_256 = 256;
+    static constexpr uint32_t VEC_ITER_REPEAT = 128;
+    static constexpr uint32_t VEC_ITER_NUMEL = VEC_ITER_REPEAT * 64;
+
+    using OcBuffer = OnChipBuffer<ArchType::ASCEND_V220>;
+    template <typename Dtype>
+    using CopyGmToUbufAlign = gm_to_ub_align<ArchType::ASCEND_V220, Dtype>;
+    using CopyUbufToGmAlign = ub_to_gm_align<ArchType::ASCEND_V220, OutDtype>;
+    template <DataFormat srcFormat, DataFormat dstFormat>
+    using CopyGmToCbuf = gm_to_l1<ArchType::ASCEND_V220, InDtype, srcFormat, dstFormat>;
+    using LoadCbufToCaVec = l1_to_l0_a<ArchType::ASCEND_V220, InDtype, false, DataFormat::VECTOR, DataFormat::VECTOR>;
+    using LoadCbufToCa = l1_to_l0_a<ArchType::ASCEND_V220, InDtype, transA, DataFormat::ZN, DataFormat::ZZ>;
+    using LoadCbufToCb = l1_to_l0_b<ArchType::ASCEND_V220, InDtype, transB, DataFormat::ZN, DataFormat::NZ>;
+    using CopyCcToGm = l0c_to_gm<ArchType::ASCEND_V220, DataFormat::ND, AccumDtype, AccumDtype>;
+
 public:
     __aicore__ explicit GemmV3BaseKernel(){};
     __aicore__ FORCE_INLINE void Init(__gm__ uint8_t* __restrict__ a,
