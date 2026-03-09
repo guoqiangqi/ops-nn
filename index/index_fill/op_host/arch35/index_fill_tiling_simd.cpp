@@ -66,12 +66,14 @@ void IndexFillSimdTiling::CalcUsedCoreNum()
 
 void IndexFillSimdTiling::CalcUBBlock()
 {
+    OP_LOGE(context_->GetNodeName(), "-----CalcUBBlock enter 01---");
     ubSize_ = ubSize_ - SIMD_RESERVED_SIZE - DCACHE_SIZE_SIMT;
     uint64_t ubBlock = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_));
     uint64_t ubBlockQ = ubBlock / inputData.dtypeSize;
 
     uint64_t blockFactorAlignQ = Ops::Base::CeilAlign(blockFactorQ_, ubBlockQ);
     uint64_t blockFactorAlignMask = Ops::Base::CeilAlign(inputData.N, ubBlock / ge::GetSizeByDataType(ge::DT_INT8));
+    OP_LOGE(context_->GetNodeName(), "-----CalcUBBlock enter 02, blockFactorAlignQ:%llu, blockFactorAlignMask:%llu", blockFactorAlignQ, blockFactorAlignMask);
     if (blockFactorAlignQ * 3 + blockFactorAlignMask <= ubSize_) { // 一次全搬入，不需要切分
         blockFactorUbBufferMask_ = blockFactorAlignMask;
         blockFactorUbFactorQ_ = blockFactorAlignQ;
@@ -82,9 +84,11 @@ void IndexFillSimdTiling::CalcUBBlock()
             blockFactorUbFactorQ_ = Ops::Base::CeilAlign(Ops::Base::CeilAlign(blockFactorAlignQ, static_cast<uint64_t>(2)), ubBlockQ);
         }
     }
+    OP_LOGE(context_->GetNodeName(), "-----CalcUBBlock enter 03---");
     blockFactorTileNumQ_ = Ops::Base::CeilDiv(blockFactorAlignQ, blockFactorUbFactorQ_);
     blockFactorUbFactorQ_ = Ops::Base::CeilDiv(blockFactorAlignQ, blockFactorTileNumQ_);
     blockFactorUbTailQ_ = blockFactorAlignQ - (blockFactorTileNumQ_ - 1) * blockFactorUbFactorQ_;
+    OP_LOGE(context_->GetNodeName(), "-----CalcUBBlock enter 04---");
 
     uint64_t blockTailAlignQ = Ops::Base::CeilAlign(blockTailQ_, ubBlockQ);
     uint64_t blockTailAlignMask = Ops::Base::CeilAlign(inputData.N, ubBlock / ge::GetSizeByDataType(ge::DT_INT8));
@@ -98,15 +102,22 @@ void IndexFillSimdTiling::CalcUBBlock()
             blockTailUbFactorQ_ = Ops::Base::CeilAlign(Ops::Base::CeilAlign(blockTailAlignQ, static_cast<uint64_t>(2)), ubBlockQ);
         }
     }
+
+    OP_LOGE(context_->GetNodeName(), "-----CalcUBBlock enter 05---");
     blockTailTileNumQ_ = Ops::Base::CeilDiv(blockTailAlignQ, blockTailUbFactorQ_);
     blockTailUbFactorQ_ = Ops::Base::CeilDiv(blockTailAlignQ, blockTailTileNumQ_);
     blockTailUbTailQ_ = blockTailAlignQ - (blockTailTileNumQ_ - 1) * blockTailUbFactorQ_;
+
+    OP_LOGE(context_->GetNodeName(), "-----CalcUBBlock enter 06---");
 }
 
 ge::graphStatus IndexFillSimdTiling::DoOpTiling()
 {
+    OP_LOGE(context_->GetNodeName(), "-----DoOpTiling enter---");
     CalcUsedCoreNum();
+    OP_LOGE(context_->GetNodeName(), "-----CalcUsedCoreNum exit---");
     CalcUBBlock();
+    OP_LOGE(context_->GetNodeName(), "-----CalcUBBlock exit---");
     SetTilingData();
     return ge::GRAPH_SUCCESS;
 }
