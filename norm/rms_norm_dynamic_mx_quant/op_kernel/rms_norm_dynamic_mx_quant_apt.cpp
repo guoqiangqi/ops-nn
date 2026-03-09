@@ -16,9 +16,9 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "arch35/rms_norm_dynamic_mx_quant_full_load_base.h"
-#include "arch35/rms_norm_dynamic_mx_quant_full_load_optimize.h"
-#include "arch35/rms_norm_dynamic_mx_quant_split_axis_base.h"
-#include "arch35/rms_norm_dynamic_mx_quant_split_axis_optimize.h"
+// #include "arch35/rms_norm_dynamic_mx_quant_full_load_optimize.h"
+// #include "arch35/rms_norm_dynamic_mx_quant_split_axis_base.h"
+// #include "arch35/rms_norm_dynamic_mx_quant_split_axis_optimize.h"
 #include "rms_norm_dynamic_mx_quant_struct.h"
 
 using namespace AscendC;
@@ -40,7 +40,7 @@ extern "C" __global__ __aicore__ void rms_norm_dynamic_mx_quant(
         RmsNormDynamicMxQuantFullLoadBase<DTYPE_X, DTYPE_GAMMA> op;
         op.Init(x, gamma, beta, y, mxscale, rstd, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_FULL_LOAD_OPTIMIZE)) {
+    }/* else if (TILING_KEY_IS(TILING_KEY_FULL_LOAD_OPTIMIZE)) {
         RmsNormDynamicMxQuantFullLoadOptimize<DTYPE_X, DTYPE_GAMMA> op;
         op.Init(x, gamma, beta, y, mxscale, rstd, &tilingData);
         op.Process();
@@ -52,5 +52,5 @@ extern "C" __global__ __aicore__ void rms_norm_dynamic_mx_quant(
         RmsNormDynamicMxQuantSplitAxisOptimize<DTYPE_X, DTYPE_GAMMA> op;
         op.Init(x, gamma, beta, y, mxscale, rstd, workspace, &tilingData);
         op.Process();
-    }
+    }*/
 }
