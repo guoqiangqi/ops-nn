@@ -311,15 +311,21 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td>传入的gradOut、input、normalizedShape、mean、rstd、scale、shift为空指针。</td>
     </tr>
    <tr>
-      <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="12">161002</td>
+      <td rowspan="14">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="14">161002</td>
       <td>gradOut、input、mean、rstd、scale、shift、weightOptional（非空时）或biasOptional（非空时）的数据类型不在支持范围内。</td>
     </tr>
     <tr>
-      <td>gradOut的shape与input的shape不相等。</td>
+      <td>input的维度小于2。</td>
     </tr>
     <tr>
       <td>normalizedShape维度不为1维。</td>
+    </tr>
+    <tr>
+      <td>input的shape与normalizedShape右对齐时对应维度shape不相等。</td>
+    </tr>
+    <tr>
+      <td>gradOut的shape与input的shape不相等。</td>
     </tr>
     <tr>
       <td>mean的shape乘积与input从第0轴到第len(input) - len(normalizedShape)轴的乘积不相等。</td>
@@ -328,10 +334,16 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td>rstd的shape乘积与input从第0根轴到第len(input) - len(normalizedShape)轴的乘积不相等。</td>
     </tr>
     <tr>
-      <td>scale的shape与shift的shape不相等。</td>
+      <td>scale的shape不等于[B, 1, H]或[B, H]。</td>
     </tr>
     <tr>
-      <td>scale的shape与input的shape除S维度之外乘积不相等（S为[B, S, H]中的S维度）。</td>
+      <td>shift的shape不等于[B, 1, H]或[B, H]。</td>
+    </tr>
+    <tr>
+      <td>gradScaleOut（非空时）shape与scale不相等。</td>
+    </tr>
+    <tr>
+      <td>gradShiftOut（非空时）shape与shift不相等。</td>
     </tr>
     <tr>
       <td>weightOptional非空且shape与normalizedShape不相等。</td>
@@ -340,13 +352,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td>biasOptional非空且shape与normalizedShape不相等。</td>
     </tr>
     <tr>
-      <td>input的维度小于等于normalizedShape的维度。</td>
-    </tr>
-    <tr>
-      <td>input的shape与normalizedShape右对齐时对应维度shape不相等。</td>
-    </tr>
-    <tr>
-      <td> gradOut，input，mean，rstd，scale，shift，weightOptional（非空时），biasOptional（非空时），gradInputOut（非空时），gradScaleOut（非空时），gradShiftOut（非空时），gradWeightOut（非空时），gradBiasOut（非空时）的shape维度与输入相等或与对应维度乘积不相等。</td>
+      <td> gradOut，input，mean，rstd，scale，shift，weightOptional（非空时），biasOptional（非空时），gradInputOut（非空时），gradScaleOut（非空时），gradShiftOut（非空时），gradWeightOut（非空时），gradBiasOut（非空时）的shape维度大于8维。</td>
     </tr>
   </tbody></table>
 
@@ -480,6 +486,7 @@ int main()
     std::vector<int64_t> xShape = {2, 2, 2};
     std::vector<int64_t> meanShape = {2, 2};
     std::vector<int64_t> scaleShape = {2, 2};
+    std::vector<int64_t> shiftShape = {2, 2};
     std::vector<int64_t> normShape = {2};
     void* dyDeviceAddr = nullptr;
     void* xDeviceAddr = nullptr;
@@ -539,10 +546,10 @@ int main()
     ret = CreateAclTensor(meanHostData, meanShape, &meanDeviceAddr, aclDataType::ACL_FLOAT, &mean);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建scale aclTensor
-    ret = CreateAclTensor(scaleHostData, meanShape, &scaleDeviceAddr, aclDataType::ACL_FLOAT, &scale);
+    ret = CreateAclTensor(scaleHostData, scaleShape, &scaleDeviceAddr, aclDataType::ACL_FLOAT, &scale);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建shift aclTensor
-    ret = CreateAclTensor(shiftHostData, meanShape, &shiftDeviceAddr, aclDataType::ACL_FLOAT, &shift);
+    ret = CreateAclTensor(shiftHostData, shiftShape, &shiftDeviceAddr, aclDataType::ACL_FLOAT, &shift);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建weight aclTensor
     ret = CreateAclTensor(weightHostData, normShape, &weightDeviceAddr, aclDataType::ACL_FLOAT, &weight);
@@ -554,10 +561,10 @@ int main()
     ret = CreateAclTensor(outHostData, xShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建ds aclTensor
-    ret = CreateAclTensor(dsHostData, meanShape, &dsDeviceAddr, aclDataType::ACL_FLOAT, &ds);
+    ret = CreateAclTensor(dsHostData, scaleShape, &dsDeviceAddr, aclDataType::ACL_FLOAT, &ds);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建dt aclTensor
-    ret = CreateAclTensor(dtHostData, meanShape, &dtDeviceAddr, aclDataType::ACL_FLOAT, &dt);
+    ret = CreateAclTensor(dtHostData, shiftShape, &dtDeviceAddr, aclDataType::ACL_FLOAT, &dt);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建dw aclTensor
     ret = CreateAclTensor(dwHostData, normShape, &dwDeviceAddr, aclDataType::ACL_FLOAT, &dw);
@@ -599,7 +606,7 @@ int main()
         LOG_PRINT("out result[%ld] is: %f\n", i, resultData[i]);
     }
 
-    auto size1 = GetShapeSize(meanShape);
+    auto size1 = GetShapeSize(scaleShape);
     std::vector<float> resultData1(size1, 0);
     ret = aclrtMemcpy(
         resultData1.data(), resultData1.size() * sizeof(resultData1[0]), dsDeviceAddr, size1 * sizeof(resultData1[0]),
@@ -609,7 +616,7 @@ int main()
         LOG_PRINT("ds result[%ld] is: %f\n", i, resultData1[i]);
     }
 
-    auto size2 = GetShapeSize(meanShape);
+    auto size2 = GetShapeSize(shiftShape);
     std::vector<float> resultData2(size2, 0);
     ret = aclrtMemcpy(
         resultData2.data(), resultData2.size() * sizeof(resultData2[0]), dtDeviceAddr, size2 * sizeof(resultData2[0]),

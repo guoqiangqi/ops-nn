@@ -141,7 +141,7 @@ static bool CheckShape(
     const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* rstd,
     const aclTensor* mean, const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, 
     const aclTensor* biasOptional, const aclTensor* gradInputOut, const aclTensor* gradScaleOut, const aclTensor* gradShiftOut, 
-    const aclTensor* gradWeightOut, const aclTensor* gradBiasOut, int64_t M, int64_t N, int64_t BH)
+    const aclTensor* gradWeightOut, const aclTensor* gradBiasOut, int64_t M, int64_t N)
 {
     // 1.检查输入维度是否小于8维
     OP_CHECK_MAX_DIM(gradOut, MAX_DIM_LEN, return false);
@@ -201,12 +201,41 @@ static bool CheckShape(
         }
     }
     // 7.校验scale与shift的shape是否相等，并校验scale的shape是否正确
-    OP_CHECK_SHAPE_NOT_EQUAL(scale, shift, return false);
-    if (scale->GetViewShape().GetShapeSize() != BH) {
+    int64_t inputDim = input->GetViewShape().GetDimNum();
+
+    op::Shape xShape = inputTensor.x->GetViewShape();
+    int64_t S = xShape[inputDim - 2];
+    int64_t H = xShape[inputDim - 1];
+    int64_t B = 1;
+    op::Shape expectShape1;
+    op::Shape expectShape2;
+
+    for (int64_t i = 0; i < inputDim - 2; i++) {
+        expectShape1.AppendDim(xShape[i]);
+        expectShape2.AppendDim(xShape[i]);
+        B *= xShape[i];
+    }
+    expectShape1.AppendDim(1);
+    expectShape1.AppendDim(H);
+    expectShape2.AppendDim(H);
+    OP_CHECK(B > 0 && S > 0 && H > 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input sizes should greater than 0."), return false);
+
+    op::Shape shiftShape = shift->GetViewShape();
+    op::Shape scaleShape = scale->GetViewShape();
+
+    if (scaleShape != expectShape1 && scaleShape != expectShape2) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "Expected aclnnAdaLayerNormBackward scale shape size %s to be equal to %ld but check failed.",
-            ToString(scale->GetViewShape()).GetString(), BH);
+            "Expected aclnnAdaLayerNormBackward scale shape size %s to be equal to %s or %s but check failed.",
+            ToString(scale->GetViewShape()).GetString(), ToString(expectShape1).GetString(), ToString(expectShape2).GetString());
+        return false;
+    }
+
+    if (shiftShape != expectShape1 && shiftShape != expectShape2) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "Expected aclnnAdaLayerNormBackward shift shape size %s to be equal to %s or %s but check failed.",
+            ToString(scale->GetViewShape()).GetString(), ToString(expectShape1).GetString(), ToString(expectShape2).GetString());
         return false;
     }
 
@@ -221,9 +250,20 @@ static bool CheckShape(
             ToString(mean->GetViewShape()).GetString(), M);
         return false;
     }
+
     // 10.校验输出shape间的关系
     if (gradInputOut != nullptr) {
         OP_CHECK_SHAPE_NOT_EQUAL(gradInputOut, input, return false);
+    }
+
+    // 如果提供了 gradScaleOut，检查其形状大小是否等于输入
+    if (gradScaleOut != nullptr) {
+        OP_CHECK_SHAPE_NOT_EQUAL(gradScaleOut, scale, return false);
+    }
+
+    // 如果提供了 gradShiftOut，检查其形状大小是否等于输入
+    if (gradShiftOut != nullptr) {
+        OP_CHECK_SHAPE_NOT_EQUAL(gradShiftOut, shift, return false);
     }
 
     // 如果提供了 gradWeightOut，检查其形状大小是否等于 N
@@ -244,24 +284,6 @@ static bool CheckShape(
         return false;
     }
 
-    // 如果提供了 gradScaleOut，检查其形状大小是否等于 BH
-    if (gradScaleOut != nullptr && gradScaleOut->GetViewShape().GetShapeSize() != BH) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Expected aclnnAdaLayerNormBackward gradScaleOut shape size [%s] to be equal to [%ld] but check failed.",
-            ToString(gradScaleOut->GetViewShape()).GetString(), BH);
-        return false;
-    }
-
-    // 如果提供了 gradShiftOut，检查其形状大小是否等于 BH
-    if (gradShiftOut != nullptr && gradShiftOut->GetViewShape().GetShapeSize() != BH) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Expected aclnnAdaLayerNormBackward gradShiftOut shape size [%s] to be equal to [%ld] but check failed.",
-            ToString(gradShiftOut->GetViewShape()).GetString(), BH);
-        return false;
-    }
-
     return true;
 }
 
@@ -269,7 +291,7 @@ static aclnnStatus CheckParams(
     const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* rstd, const aclTensor* mean, 
     const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, const aclTensor* biasOptional, 
     aclTensor* gradInputOut, aclTensor* gradScaleOut, aclTensor* gradShiftOut, aclTensor* gradWeightOut, aclTensor* gradBiasOut,
-    int64_t M, int64_t N, int64_t BH)
+    int64_t M, int64_t N)
 {
     // 1. 检查数据类型是否在API支持的数据类型范围之内
     CHECK_RET(
@@ -279,7 +301,7 @@ static aclnnStatus CheckParams(
     CHECK_RET(
         CheckShape(
             gradOut, input, normalizedShape, rstd, mean, scale, shift, weightOptional, biasOptional, gradInputOut,
-            gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut, M, N, BH),
+            gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut, M, N),
         ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
@@ -331,11 +353,10 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
     for (int64_t index = beginAxis; index < inputDim; index++) {
         N *= inputShape.GetDim(index);
     }
-    int64_t BH = (M * N) / inputShape.GetDim(beginAxis - 1);
     // 固定写法，参数检查
     auto ret = CheckParams(
         gradOut, input, normalizedShape, rstd, mean, scale, shift, weightOptional, biasOptional, gradInputOut,
-        gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut, M, N, BH);
+        gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut, M, N);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 按照你原来代码中的索引顺序检查
@@ -388,9 +409,10 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
     CHECK_RET(meanContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto rstdContiguous = l0op::Contiguous(rstd, uniqueExecutor.get());
     CHECK_RET(rstdContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    //scale
     auto scaleContiguous = l0op::Contiguous(scale, uniqueExecutor.get());
     CHECK_RET(scaleContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto shiftContiguous = l0op::Contiguous(shift, uniqueExecutor.get());
+    CHECK_RET(shiftContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // 构造新的weightContiguous
     const aclTensor* weightContiguous = nullptr;
     if (weightOptional) {
@@ -417,9 +439,9 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
 
 
     // 进行AdaLayerNorm反向计算，根据平台决定使用合一算子或拆分算子
-    bool gradV3Compute = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
+    bool gradCompute = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
                          GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93;
-    if (gradV3Compute) {
+    if (gradCompute) {
         OP_LOGD("Entering into ada_layer_norm_grad Func.");
         // AdaLayerNormGrad只支持fp32 rstd mean输入，如果不是fp32先转fp32
         auto rstdContiguousFp32 = l0op::Cast(rstdContiguous, DataType::DT_FLOAT, uniqueExecutor.get());
@@ -429,14 +451,13 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
         
         std::array<aclTensor*, GRAD_OUT_NUM> gradRes = l0op::AdaLayerNormGrad(//调用L0接口
             gradOutContiguous, inputContiguous, rstdContiguousFp32, meanContiguousFp32, scaleContiguous,
-            weightContiguous, biasContiguous, uniqueExecutor.get());
+            shiftContiguous, weightContiguous, biasContiguous, uniqueExecutor.get());
         // 根据指针处理输出
         GenOutWithMask(gradRes[GRAD_INPUT_INDEX], gradInputOut, true, uniqueExecutor.get());
         GenOutWithMask(gradRes[GRAD_SCALE_INDEX], gradScaleOut, true, uniqueExecutor.get());
         GenOutWithMask(gradRes[GRAD_SHIFT_INDEX], gradShiftOut, true, uniqueExecutor.get());
         GenOutWithMask(gradRes[GRAD_WEIGHT_INDEX], gradWeightOut, gradWeightOut != nullptr, uniqueExecutor.get());
         GenOutWithMask(gradRes[GRAD_BIAS_INDEX], gradBiasOut, gradBiasOut != nullptr, uniqueExecutor.get());
-
     }
 
     // 固定写法，获取计算过程中需要使用的workspace大小

@@ -23,15 +23,15 @@ OP_TYPE_REGISTER(AdaLayerNormGrad);
 
 const std::array<aclTensor*, GRAD_OUT_NUM> AdaLayerNormGrad(
     const aclTensor* gradOut, const aclTensor* input, const aclTensor* rstd, const aclTensor* mean,
-    const aclTensor* scale, const aclTensor* weight, 
+    const aclTensor* scale, const aclTensor* shift, const aclTensor* weight, 
     const aclTensor* bias,  aclOpExecutor* executor)
 {
     L0_DFX(AdaLayerNormGrad, gradOut, input, rstd, mean, scale, weight, bias);
     auto gradInputOut = executor->AllocTensor(input->GetViewShape(), input->GetDataType(), Format::FORMAT_ND);
-    auto gradScale = executor->AllocTensor(scale->GetViewShape(), input->GetDataType(), Format::FORMAT_ND);
-    auto gradShift = executor->AllocTensor(scale->GetViewShape(), input->GetDataType(), Format::FORMAT_ND);
+    auto gradScale = executor->AllocTensor(scale->GetViewShape(), scale->GetDataType(), Format::FORMAT_ND);
+    auto gradShift = executor->AllocTensor(shift->GetViewShape(), shift->GetDataType(), Format::FORMAT_ND);
     auto gradWeight = executor->AllocTensor(weight->GetViewShape(), weight->GetDataType(), Format::FORMAT_ND);
-    auto gradBias = executor->AllocTensor(weight->GetViewShape(), weight->GetDataType(), Format::FORMAT_ND);
+    auto gradBias = executor->AllocTensor(bias->GetViewShape(), bias->GetDataType(), Format::FORMAT_ND);
 
 
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
