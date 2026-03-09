@@ -43,7 +43,7 @@ struct IndexFillInputInfo {
     uint64_t Q = 0;
     int64_t  numel = 0;             // numel表示number of element
     uint64_t indicesNum = 0;        // 索引tensor长度
-    uint32_t tilingKey = 0;
+    uint64_t tilingKey = 0;
     ge::DataType dtype;
     uint64_t dtypeSize = 0;
     int64_t frontCoreNum;           // 前frontCoreNum个核每个多处理一个block分片
