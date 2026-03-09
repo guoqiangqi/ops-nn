@@ -205,7 +205,7 @@ private:
         };
 
         DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-        if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value) {
+        if constexpr (std::is_same<T, U>::value) {
             DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
         } else {
             auto srcUbLocalT = std::is_same<T, int64_t>::value ? 
@@ -230,7 +230,7 @@ private:
             LocalTensor<float> dstLocal = this->dstUbLocal.template ReinterpretCast<float>();
             LocalTensor<float> srcLocal = this->srcUbLocal.template ReinterpretCast<float>();
             TransposeFloat(dstLocal, srcLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
-        } else if constexpr (std::is_same<U, half>::value) {
+        } else if constexpr (std::is_same<U, half>::value || std::is_same<U, bfloat16_t>::value) {
             LocalTensor<half> dstLocal = this->dstUbLocal.template ReinterpretCast<half>();
             LocalTensor<half> srcLocal = this->srcUbLocal.template ReinterpretCast<half>();
             TransposeHalf(dstLocal, srcLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);

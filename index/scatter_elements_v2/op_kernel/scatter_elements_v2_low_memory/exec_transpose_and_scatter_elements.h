@@ -67,7 +67,7 @@ public:
         if (this->batchSize == 1) {
             this->ProcessMiddleDimBatchSizeOne();
         } else {
-            
+
         }
     }
 
@@ -88,11 +88,16 @@ public:
             >::type,
             T
         >::type;
+        using V = typename std::conditional<
+                  std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
+                  half,
+                  T
+                  >::type;
 
-        ScatterElementsV2NS::TransposeTileForward<T, Q> transposeVarTileForward;
-        ScatterElementsV2NS::TransposeTileForward<T, Q> transposeUpdatesTileForward;
-        ScatterElementsV2NS::TransposeTileForward<U, int32_t> transposeIndicesTileForward;
-        ScatterElementsV2NS::TransposeTileBackward<Q, T> transposeDataTileBackward;
+        ScatterElementsV2NS::TransposeTileForward<T, V, Q> transposeVarTileForward;
+        ScatterElementsV2NS::TransposeTileForward<T, V, Q> transposeUpdatesTileForward;
+        ScatterElementsV2NS::TransposeTileForward<U, int32_t, int32_t> transposeIndicesTileForward;
+        ScatterElementsV2NS::TransposeTileBackward<Q, V, T> transposeDataTileBackward;
         ScatterElementsV2NS::ScatterElements<T, int32_t, MODE, IsScalar> scatterElements;
 
         for (uint32_t i = 0; i <= targetParts; i++) {

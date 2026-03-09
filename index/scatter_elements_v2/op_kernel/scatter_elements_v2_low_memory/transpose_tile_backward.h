@@ -267,7 +267,7 @@ private:
             LocalTensor<float> dstUbLocal = this->dstUbLocal.template ReinterpretCast<float>();
             LocalTensor<float> srcUbLocal = this->srcUbLocal.template ReinterpretCast<float>();
             TransposeFloat(dstUbLocal, srcUbLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
-        } else if constexpr (std::is_same<U, half>::value) {
+        } else if constexpr (std::is_same<U, half>::value || std::is_same<U, bfloat16_t>::value) {
             LocalTensor<half> dstUbLocal = this->dstUbLocal.template ReinterpretCast<half>();
             LocalTensor<half> srcUbLocal = this->srcUbLocal.template ReinterpretCast<half>();
             TransposeHalf(dstUbLocal, srcUbLocal, BASE_TILE_SIZE, BASE_TILE_SIZE);
