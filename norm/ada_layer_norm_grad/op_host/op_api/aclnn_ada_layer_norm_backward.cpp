@@ -203,17 +203,17 @@ static bool CheckShape(
     // 7.校验scale与shift的shape是否相等，并校验scale的shape是否正确
     int64_t inputDim = input->GetViewShape().GetDimNum();
 
-    op::Shape xShape = input->GetViewShape();
-    int64_t S = xShape[inputDim - 2];
-    int64_t H = xShape[inputDim - 1];
+    op::Shape inputShape = input->GetViewShape();
+    int64_t S = inputShape[inputDim - 2];
+    int64_t H = inputShape[inputDim - 1];
     int64_t B = 1;
     op::Shape expectShape1;
     op::Shape expectShape2;
 
     for (int64_t i = 0; i < inputDim - 2; i++) {
-        expectShape1.AppendDim(xShape[i]);
-        expectShape2.AppendDim(xShape[i]);
-        B *= xShape[i];
+        expectShape1.AppendDim(inputShape[i]);
+        expectShape2.AppendDim(inputShape[i]);
+        B *= inputShape[i];
     }
     expectShape1.AppendDim(1);
     expectShape1.AppendDim(H);
@@ -243,11 +243,13 @@ static bool CheckShape(
     OP_CHECK_SHAPE_NOT_EQUAL(gradOut, input, return false);
     // 9.校验mean和rstd的shape是否相等
     OP_CHECK_SHAPE_NOT_EQUAL(mean, rstd, return false);
-    if (mean->GetViewShape().GetShapeSize() != M) {
+    inputShape[inputDim - 1] = 1;
+
+    if (mean->GetViewShape() != inputShape) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "Expected aclnnAdaLayerNormBackward mean shape size %s to be equal to %ld but check failed.",
-            ToString(mean->GetViewShape()).GetString(), M);
+            "Expected aclnnAdaLayerNormBackward mean shape size %s to be equal to %s but check failed.",
+            ToString(mean->GetViewShape()).GetString(), ToString(inputShape).GetString());
         return false;
     }
 
