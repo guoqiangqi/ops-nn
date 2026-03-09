@@ -30,20 +30,15 @@ template <
 >
 class BlockSchedulerOneBuiltIn {
 public:
-    int64_t usedCoreNum_{0};
     int64_t m_{0};
     int64_t n_{0};
     int64_t k_{0};
-    int64_t blockCount_{0};
+    int64_t useAllCoreNum_{0};
+    int64_t usedCoreNum_{0};
     int64_t loopK_{0};
-    int64_t loopMN_{0};
-    int64_t baseMN_{0};
-    int64_t baseK_{0};
-    bool isATrans_{false};
-    bool isBTrans_{false};
+    int64_t tailMN_{0};
     bool hasBias_{false};
 
-    using BlockInfo = Shape<bool, bool, bool>;
     using ProblemShape = ProblemShape_;
 
     struct Params {
@@ -52,17 +47,24 @@ public:
 public:
     __aicore__ inline BlockSchedulerOneBuiltIn(const ProblemShape& shape, const Params& params)
     {
+        useAllCoreNum_ = params.tilingData->useAllCoreNum;
         usedCoreNum_ = params.tilingData->usedCoreNum;
         loopK_ = params.tilingData->loopK;
-        loopMN_ = params.tilingData->loopMN;
-        isATrans_ = params.tilingData->isATrans;
-        isBTrans_ = params.tilingData->isBTrans;
+        tailMN_ = params.tilingData->tailMN;
         hasBias_ = params.tilingData->hasBias;
-        baseMN_ = params.tilingData->baseMN;
-        baseK_ = params.tilingData->baseK;
         m_ = shape.m;
         n_ = shape.n;
         k_ = shape.k;
+    }
+
+    __aicore__ inline int64_t GetRealBlockNum()
+    {
+        return usedCoreNum_;
+    }
+
+    __aicore__ inline int64_t GetTileNum()
+    {
+        return useAllCoreNum_;
     }
 
     __aicore__ inline int64_t GetLoopK()
@@ -70,24 +72,14 @@ public:
         return loopK_;
     }
 
-    __aicore__ inline int64_t GetLoopMN()
+    __aicore__ inline int64_t GetTailMN()
     {
-        return loopMN_;
+        return tailMN_;
     }
 
-    __aicore__ inline int64_t GetBaseMN()
+    __aicore__ inline bool GetBias()
     {
-        return baseMN_;
-    }
-
-    __aicore__ inline int64_t GetBaseK()
-    {
-        return baseK_;
-    }
-
-    __aicore__ inline BlockInfo GetBlockInfo()
-    {
-        return {isATrans_, isBTrans_, hasBias_};
+        return hasBias_;
     }
 };
 
