@@ -14,6 +14,7 @@
  */
 
 #include "adaptive_avg_pool3d_grad_tiling.h"
+#include "op_host/tiling_util.h"
 
 namespace optiling {
 
