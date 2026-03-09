@@ -682,6 +682,7 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U>::Compute(
 
     uint16_t loopNum = (totalCountInUB + vlForHalfNumber_ * DIGIT_TWO - 1) / (vlForHalfNumber_ * DIGIT_TWO);
     uint16_t loopNumScale = (totalScaleInUB + vlForHalfNumber_ - 1) / vlForHalfNumber_;
+    uint16_t loopNumScale4NV = (totalScaleInUB + vlForFloat32Number_ - 1) / vlForFloat32Number_;
 
     auto srcAddr = reinterpret_cast<__ubuf__ T*>(inLocal.GetPhyAddr());
     auto maxExpAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
@@ -694,11 +695,18 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U>::Compute(
 
     LocalTensor<int8_t> outLocal = outQueue_.AllocTensor<int8_t>();
     auto outLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(outLocal.GetPhyAddr());
-
+    if (scaleAlg_ == 0) {
+        ComputeMaxExp(srcAddr, maxExpAddr, totalCountInUB, loopNum);
+        ComputeScale(maxExpAddr, mxScaleLocalAddr, halfScaleLocalAddr, totalScaleInUB, loopNumScale);
+    } else if (scaleAlg_ == 2) {
+        ComputeMaxExpcuBLAS(srcAddr, maxExpAddr, totalCountInUB, loopNum);
+        ComputeScalecuBLAS(maxExpAddr, mxScaleLocalAddr, halfScaleLocalAddr, totalScaleInUB, loopNumScale4NV);
+    }
+    /*
     ComputeMaxExp(srcAddr, maxExpAddr, totalCountInUB, loopNum);
 
     maxExpAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
-    ComputeScale(maxExpAddr, mxScaleLocalAddr, halfScaleLocalAddr, totalScaleInUB, loopNumScale);
+    ComputeScale(maxExpAddr, mxScaleLocalAddr, halfScaleLocalAddr, totalScaleInUB, loopNumScale); */
 
     srcAddr = reinterpret_cast<__ubuf__ T*>(inLocal.GetPhyAddr());
     halfScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(halfScaleLocal.GetPhyAddr());
