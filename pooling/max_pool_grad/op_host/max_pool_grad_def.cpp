@@ -46,7 +46,7 @@ public:
             .UnknownShapeFormat({ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW});
         this->Attr("ksize").AttrType(REQUIRED).ListInt();
         this->Attr("strides").AttrType(REQUIRED).ListInt();
-        this->Attr("padding").AttrType(OPTIONAL).String("SAME");
+        this->Attr("padding").AttrType(OPTIONAL).String();
         this->Attr("data_format").AttrType(OPTIONAL).String("NCHW");
 
         OpAICoreConfig aicore_config;

@@ -9,7 +9,7 @@
   */
 
 /*!
- * \file max_pool_grad_with_argmax_tiling.h
+ * \file max_pool_grad_tiling.h
  * \brief
  */
 

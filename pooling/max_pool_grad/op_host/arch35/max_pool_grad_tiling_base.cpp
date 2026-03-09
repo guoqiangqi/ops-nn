@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file max_pool_grad_with_argmax_tiling_base_arch35.cpp
+ * \file max_pool_grad_tiling_base.cpp
  * \brief
  */
 
