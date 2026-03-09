@@ -1,13 +1,18 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
  */
-
 /*!
  * \file avg_pool_apt.cpp
  * \brief avg_pool implied
@@ -16,14 +21,14 @@
 #include <cstdint>
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "pooling/avg_pool/op_kernel/arch35/avg_pool_nhwc_small_kernel.h"
-#include "pooling/avg_pool/op_kernel/arch35/avg_pool_nhwc_small_kernel_pad.h"
-#include "pooling/avg_pool/op_kernel/arch35/avg_pool_nchw_small_kernel_pad.h"
-#include "pooling/avg_pool/op_kernel/arch35/avg_pool_simt.h"
-#include "pooling/avg_pool/op_kernel/arch35/avg_pool_nchw_small_kernel.h"
-#include "pooling/avg_pool/op_kernel/arch35/avg_pool_big_kernel_nhwc.h"
-#include "pooling/avg_pool/op_kernel/arch35/avg_pool_big_kernel.h"
-#include "pooling/avg_pool/op_kernel/arch35/avg_pool_struct.h"
+#include "../avg_pool/arch35/avg_pool_nhwc_small_kernel.h"
+#include "../avg_pool/arch35/avg_pool_nhwc_small_kernel_pad.h"
+#include "../avg_pool/arch35/avg_pool_nchw_small_kernel_pad.h"
+#include "../avg_pool/arch35/avg_pool_simt.h"
+#include "../avg_pool/arch35/avg_pool_nchw_small_kernel.h"
+#include "../avg_pool/arch35/avg_pool_big_kernel_nhwc.h"
+#include "../avg_pool/arch35/avg_pool_big_kernel.h"
+#include "../avg_pool/arch35/avg_pool_struct.h"
 
 #define AVG_POOL_TILING_KEY_SIMT_NCHW_INT32 911100
 #define AVG_POOL_TILING_KEY_SIMT_NHWC_INT32 911101

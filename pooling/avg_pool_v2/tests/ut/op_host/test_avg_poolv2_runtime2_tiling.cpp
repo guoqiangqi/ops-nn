@@ -1,0 +1,209 @@
+#include <iostream>
+#include <fstream>
+#include <vector>
+#include <nlohmann/json.hpp>
+#include <gtest/gtest.h>
+#include "array_ops.h"
+#include "nn_pooling_ops.h"
+#include "graph/compute_graph.h"
+#include "graph/graph.h"
+#include "graph/utils/graph_utils.h"
+#include "graph/utils/op_desc_utils.h"
+#include "common_unittest.h"
+#include "register/op_tiling_registry.h"
+#include "common/utils/ut_op_util.h"
+#include "exe_graph/runtime/storage_format.h"
+#include "exe_graph/runtime/storage_shape.h"
+#include "register/op_impl_registry.h"
+#include "kernel_run_context_facker.h"
+#include "op_tiling/cube_tiling.h"
+
+using namespace std;
+using namespace ge;
+using namespace op;
+using namespace gert;
+using namespace optiling;
+
+struct AvgPoolV2TilingParseInfo: CubeTilingCommonParseInfo {
+    int64_t stridesH = 0;
+    int64_t stridesW = 0;
+};
+
+struct AvgPoolV2TilingRuntime2TestParam {
+    string caseName;
+    string opType;
+    string compileInfo;
+
+    // input of op tiling
+    initializer_list<int64_t> xOriginShape;
+    Format xOriginFormat;
+    initializer_list<int64_t> xStorageShape;
+    Format xStorageFormat;
+    initializer_list<int64_t> yOriginShape;
+    Format yOriginFormat;
+    initializer_list<int64_t> yStorageShape;
+    Format yStorageFormat;
+    
+    vector<int64_t> ksize;
+    vector<int64_t> strides;
+    string paddingMode;
+    vector<int64_t> pads;
+    string dataFormat;
+
+    bool globalPooling;
+    bool ceilMode;
+    bool exclusive;
+
+    // output
+    uint32_t blockDim = 0;
+    uint64_t tilingKey = 0;
+    string tilingData;
+
+    bool result;
+};
+
+class AvgPoolV2TilingRunTime2 : public testing::TestWithParam<AvgPoolV2TilingRuntime2TestParam> {
+ protected:
+  static void SetUpTestCase() {
+    std::cout << "AvgPoolV2TilingRunTime2 SetUp" << std::endl;
+  }
+
+  static void TearDownTestCase() {
+    std::cout << "AvgPoolV2TilingRunTime2 TearDown" << std::endl;
+  }
+};
+
+static string TilingData2Str(const gert::TilingData *tilingData) {
+  auto data = tilingData->GetData();
+  string result;
+  for (size_t i = 0; i < tilingData->GetDataSize(); i += sizeof(int32_t)) {
+    result += std::to_string((reinterpret_cast<const int32_t *>(tilingData->GetData())[i / sizeof(int32_t)]));
+    result += " ";
+  }
+
+  return result;
+}
+
+TEST_P(AvgPoolV2TilingRunTime2, general_cases) {
+    AvgPoolV2TilingRuntime2TestParam param = GetParam();
+    cout << "run case " << param.caseName << endl;
+
+    // get function
+    ASSERT_NE(OpImplRegistry::GetInstance().GetOpImpl(param.opType.c_str()), nullptr);
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(param.opType.c_str())->tiling;
+    auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(param.opType.c_str())->tiling_parse;
+
+    AvgPoolV2TilingParseInfo opInfo;
+    auto kernelHolder = gert::KernelRunContextFaker()
+        .KernelIONum(1, 1)
+        .Inputs({const_cast<char *>(param.compileInfo.c_str())})
+        .Outputs({&opInfo})
+        .Build();
+    ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), GRAPH_SUCCESS);
+
+    StorageShape xShape = {param.xOriginShape, param.xStorageShape};
+    StorageShape yShape = {param.yOriginShape, param.yStorageShape};
+    vector<pair<string, AnyValue>> attrsPairs = {
+        make_pair("ksize", AnyValue::CreateFrom<vector<int64_t>>(param.ksize)),
+        make_pair("strides", AnyValue::CreateFrom<vector<int64_t>>(param.strides)),
+        make_pair("padding_mode", AnyValue::CreateFrom<string>(param.paddingMode)),
+        make_pair("pads", AnyValue::CreateFrom<vector<int64_t>>(param.pads)),
+        make_pair("data_format", AnyValue::CreateFrom<string>(param.dataFormat)),
+        make_pair("global_pooling", AnyValue::CreateFrom<bool>(param.globalPooling)),
+        make_pair("ceil_mode", AnyValue::CreateFrom<bool>(param.ceilMode)),
+        make_pair("exclusive", AnyValue::CreateFrom<bool>(param.exclusive)),
+        };
+    auto tilingData = gert::TilingData::CreateCap(2048);
+    auto holder = gert::TilingContextFaker()
+        .NodeIoNum(1, 1)
+        .IrInstanceNum({1})
+        .InputShapes({&xShape})
+        .OutputShapes({&yShape})
+        .NodeAttrs(attrsPairs)
+        .NodeInputTd(0, DT_FLOAT16, param.xOriginFormat, param.xStorageFormat)
+        .NodeOutputTd(0, DT_FLOAT16, param.yOriginFormat, param.yStorageFormat)
+        .CompileInfo(&opInfo)
+        .TilingData(tilingData.get())
+        .Build();
+
+    TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
+    if (param.result) {
+        ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+    } else {
+        ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED);
+        return;
+    }
+
+    auto tilingKey = tilingContext->GetTilingKey();
+    auto blockDim = tilingContext->GetBlockDim();
+    string outputTilingData = TilingData2Str(tilingContext->GetRawTilingData());
+
+    ASSERT_EQ(tilingKey, param.tilingKey);
+    ASSERT_EQ(blockDim, param.blockDim);
+    ASSERT_EQ(outputTilingData, param.tilingData.c_str());
+}
+
+static AvgPoolV2TilingRuntime2TestParam general_cases_params[] = {
+    {
+        "AvgPoolV2_tiling_dynamic_nhwc", "AvgPoolV2",
+        R"({"_pattern": "Convolution", "push_status": 0, "tiling_type": "dynamic_tiling", "repo_seeds": {}, "repo_range": {}, "cost_range": {"10000": [1, 10, 10, 25, 10, 25]}, "block_dim": {"10000": 2}, "strides_h" : 60, "strides_w" : 60, "_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}, "_custom_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}})",
+        {1, 16, 16, 32}, Format::FORMAT_NHWC,
+        {1, 16, 16, 32}, Format::FORMAT_NHWC,
+        {1, 16, 16, 64}, Format::FORMAT_NHWC,
+        {1, 16, 16, 64}, Format::FORMAT_NHWC,
+        {1, 2, 2, 1}, {1, 1, 1, 1}, "VALID", {1, 1, 1, 1}, "NHWC", false, false, true,
+        2, 10000, "1 16 16 16 16 ", true
+    },
+    {
+        "AvgPoolV2_tiling_dynamic_nc1hwc0", "AvgPoolV2",
+        R"({"_pattern": "Convolution", "push_status": 0, "tiling_type": "dynamic_tiling", "repo_seeds": {}, "repo_range": {}, "cost_range": {"10000": [1, 10, 10, 25, 10, 25]}, "block_dim": {"10000": 2}, "strides_h" : 60, "strides_w" : 60, "_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}, "_custom_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}})",
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 2, 16, 16, 16}, Format::FORMAT_NC1HWC0,
+        {1, 64, 16, 16}, Format::FORMAT_NCHW,
+        {1, 4, 16, 16, 16}, Format::FORMAT_NC1HWC0,
+        {1, 2, 2, 1}, {1, 1, 1, 1}, "VALID", {1, 1, 1, 1}, "NCHW", false, false, true,
+        2, 10000, "1 16 16 16 16 ", true
+    },
+    {
+        "AvgPoolV2_tiling_dynamic_batch_n", "AvgPoolV2",
+        R"({"_pattern": "Convolution", "push_status": 0, "tiling_type": "dynamic_tiling", "repo_seeds": {"10000": 1}, "tiling_range":{"10000":[1,3]},"block_dim": {"10000": 8}, "strides_h" : 60, "strides_w" : 60, "_vars": {"10000": ["batch_n"]}, "_custom_vars": {"10000": ["batch_n"]}})",
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 2, 16, 16, 16}, Format::FORMAT_NC1HWC0,
+        {1, 64, 16, 16}, Format::FORMAT_NCHW,
+        {1, 4, 16, 16, 16}, Format::FORMAT_NC1HWC0,
+        {1, 2, 2, 1}, {1, 1, 1, 1}, "VALID", {1, 1, 1, 1}, "NCHW", false, false, true,
+        8, 10000, "1 ", true
+    },
+    {
+        "AvgPoolV2_tiling_dynamic_None", "AvgPoolV2",
+        R"({"_pattern": "Convolution", "push_status": 0, "tiling_type": "default_tiling", "default_range": {"10000": [1, 2147483647, 16, 16, 16, 16]}, "block_dim": {"10000": 1}, "strides_h" : 60, "strides_w" : 60, "_vars": {"10000": ["batch_n"]}, "_custom_vars": {"10000": ["batch_n"]}})",
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 2, 16, 16, 16}, Format::FORMAT_NC1HWC0,
+        {1, 64, 16, 16}, Format::FORMAT_NCHW,
+        {1, 4, 16, 16, 16}, Format::FORMAT_NC1HWC0,
+        {1, 2, 2, 1}, {1, 1, 1, 1}, "VALID", {1, 1, 1, 1}, "NCHW", false, false, true,
+        1, 10000, "1 ", true
+    },
+    {
+        "AvgPoolV2_tiling_dynamic_invalidFormat", "AvgPoolV2",
+        R"({"_pattern": "Convolution", "push_status": 0, "tiling_type": "dynamic_tiling", "repo_seeds": {}, "repo_range": {}, "cost_range": {"10000": [1, 10, 10, 25, 10, 25]}, "block_dim": {"10000": 2}, "strides_h" : 60, "strides_w" : 60, "_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}, "_custom_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}})",
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 16, 16, 64}, Format::FORMAT_NHWC,
+        {1, 16, 16, 64}, Format::FORMAT_NHWC,
+        {1, 2, 2, 1}, {1, 1, 1, 1}, "VALID", {1, 1, 1, 1}, "UNKNOWN", false, false, true,
+        2, 10000, "1 16 16 16 16 ", false
+    },
+    {
+        "AvgPoolV2_tiling_dynamic_invalidStride", "AvgPoolV2",
+        R"({"_pattern": "Convolution", "push_status": 0, "tiling_type": "dynamic_tiling", "repo_seeds": {}, "repo_range": {}, "cost_range": {"10000": [1, 10, 10, 25, 10, 25]}, "block_dim": {"10000": 2}, "strides_h" : 64, "strides_w" : 64, "_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}, "_custom_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}})",
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 2, 16, 16, 16}, Format::FORMAT_NC1HWC0,
+        {1, 64, 16, 16}, Format::FORMAT_NCHW,
+        {1, 4, 16, 16, 16}, Format::FORMAT_NC1HWC0,
+        {1, 2, 2, 1}, {1, 1, 1, 1}, "VALID", {1, 1, 1, 1}, "NCHW", false, false, true,
+        2, 10000, "1 16 16 16 16 ", false
+    },
+};
+
+INSTANTIATE_TEST_CASE_P(AvgPoolV2, AvgPoolV2TilingRunTime2, testing::ValuesIn(general_cases_params));

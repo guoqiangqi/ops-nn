@@ -13,7 +13,7 @@
  * \brief
  */
 
-#include "inc/platform.h"
+#include "op_kernel/platform_util.h" // #include "inc/platform.h"
 #include "external/exe_graph/runtime/shape.h"
 #include "tiling/tiling_templates_registry.h"
 #include "op_log.h"
