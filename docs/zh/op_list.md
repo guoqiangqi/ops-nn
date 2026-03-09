@@ -1676,6 +1676,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/tf_scatter_add/README.md">tf_scatter_add</a></td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/top_k_top_p_sample/README.md">top_k_top_p_sample</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3063,6 +3073,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>完成量化计算参数scale数据类型的转换，将FLOAT32的数据类型转换为硬件需要的UINT64类型。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/ifmr/README.md">ifmr</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>输入特征图重建的量化方法。</td>
   </tr>
    <tr>
     <td>rnn</td>

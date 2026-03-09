@@ -18,7 +18,7 @@
 
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "adaptive_pool3d_tiling.h"
@@ -69,7 +69,6 @@ public:
     ge::graphStatus PostTiling() override;
 
 private:
-    uint64_t CalKernelMax(uint64_t inputSize, uint64_t outputSize);
     uint64_t CalOccupySize();
     void CalMaxUbSplitSize();
     void CalUbBlockFactor();
