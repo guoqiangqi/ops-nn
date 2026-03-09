@@ -24,7 +24,7 @@ namespace Cmct {
 namespace Gemm {
 namespace Block {
 
-template <class ProblemShape_, class L1TileShape_, class L0TileShape_, uint64_t FullLoadMode_, bool TransA_, bool TransB_>
+template <class ProblemShape_, class L1TileShape_, class L0TileShape_, uint64_t FullLoadMode_, bool TransA_, bool TransB_, class AType_>
 class BlockSchedulerQuantBatchMatmulV3 {
 public:
     int64_t m_{0};
@@ -59,6 +59,7 @@ public:
     using BlockShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
     using ProblemShape = ProblemShape_;
+    using AType = AType_;
 
     constexpr static uint64_t A_FULL_LOAD_MODE = 1;
 
@@ -199,6 +200,12 @@ public:
 
         int64_t singleCoreMSplit = Cmct::Gemm::CeilDiv(singleCoreM, mTailTile_);
         int64_t singleCoreNSplit = Cmct::Gemm::CeilDiv(singleCoreN, nTailTile_);
+        if (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value && singleCoreMSplit % EVEN_NUMBER != 0) {
+            singleCoreMSplit += 1;
+        }
+        if (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value && singleCoreNSplit % EVEN_NUMBER != 0) {
+            singleCoreNSplit += 1;
+        }
         if constexpr (
             (aQuantMode == QuantBatchMatmul::QuantMode::PERGROUP_MODE ||
              aQuantMode == QuantBatchMatmul::QuantMode::PERBLOCK_MODE) &&
@@ -216,8 +223,10 @@ public:
         }
 
         if constexpr (formatB == CubeFormat::NZ) {
-            if constexpr (!TransB_) { 
-                singleCoreNSplit = Cmct::Gemm::CeilAlign(singleCoreNSplit, C0_SIZE_B8);
+            int64_t c0Size = 
+                AscendC::IsSameType<AType, fp4x2_e2m1_t>::value ? C0_SIZE_B4 : C0_SIZE_B8;
+            if constexpr (!TransB_) {
+                singleCoreNSplit = Cmct::Gemm::CeilAlign(singleCoreNSplit, c0Size);
             } else {
                 singleCoreNSplit = Cmct::Gemm::CeilAlign(singleCoreNSplit, AscendC::BLOCK_CUBE);
             }
@@ -300,16 +309,16 @@ public:
     }
 };
 
-template <class ProblemShape_, class L1TileShape_, class L0TileShape_, bool TransA_, bool TransB_>
+template <class ProblemShape_, class L1TileShape_, class L0TileShape_, bool TransA_, bool TransB_, class AType_>
 struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, Cmct::Gemm::QuantBatchMatmulV3Scheduler<>,
-                              TransA_, TransB_> {
-    using SchedulerOp = BlockSchedulerQuantBatchMatmulV3<ProblemShape_, L1TileShape_, L0TileShape_, 0, TransA_, TransB_>;
+                              TransA_, TransB_, AType_> {
+    using SchedulerOp = BlockSchedulerQuantBatchMatmulV3<ProblemShape_, L1TileShape_, L0TileShape_, 0, TransA_, TransB_, AType_>;
 };
 
-template <class ProblemShape_, class L1TileShape_, class L0TileShape_, bool TransA_, bool TransB_>
+template <class ProblemShape_, class L1TileShape_, class L0TileShape_, bool TransA_, bool TransB_, class AType_>
 struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, Cmct::Gemm::QuantBatchMatmulV3Scheduler<A_FULL_LOAD_MODE>,
-                              TransA_, TransB_> {
-    using SchedulerOp = BlockSchedulerQuantBatchMatmulV3<ProblemShape_, L1TileShape_, L0TileShape_, A_FULL_LOAD_MODE, TransA_, TransB_>;
+                              TransA_, TransB_, AType_> {
+    using SchedulerOp = BlockSchedulerQuantBatchMatmulV3<ProblemShape_, L1TileShape_, L0TileShape_, A_FULL_LOAD_MODE, TransA_, TransB_, AType_>;
 };
 }  // namespace Block
 }  // namespace Gemm
