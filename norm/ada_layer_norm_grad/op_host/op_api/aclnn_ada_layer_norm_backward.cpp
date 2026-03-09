@@ -203,7 +203,7 @@ static bool CheckShape(
     // 7.校验scale与shift的shape是否相等，并校验scale的shape是否正确
     int64_t inputDim = input->GetViewShape().GetDimNum();
 
-    op::Shape xShape = inputTensor.x->GetViewShape();
+    op::Shape xShape = input->GetViewShape();
     int64_t S = xShape[inputDim - 2];
     int64_t H = xShape[inputDim - 1];
     int64_t B = 1;
