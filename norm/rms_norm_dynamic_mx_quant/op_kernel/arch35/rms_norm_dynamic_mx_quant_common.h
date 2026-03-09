@@ -79,7 +79,7 @@ __aicore__ inline void CalcMxQuantElement(RegTensor<float>& in, RegTensor<int32_
     Duplicate(negZero, NEG_ZERO);
     CompareScalar<int32_t, CMPMODE::EQ>(zeroNegMask, (RegTensor<int32_t>&)in, NEG_ZERO, mask);
 
-    if constexpr (IsSame<outType, fp4x2_e2m1_t>::value) {
+    if constexpr (IsSameType<outType, fp4x2_e2m1_t>::value) {
         RegTensor<int32_t> exp1;
         RegTensor<int32_t> exp2;
         And(exp1, (RegTensor<int32_t>&)in, maxEle, mask);
@@ -124,7 +124,7 @@ __aicore__ inline void CalcMxQuantElementWithScale(
 
     Mul(in, in, (RegTensor<float>&)scaleReprocal, mask);
 
-    if constexpr (IsSame<outType, fp8_e4m3fn_t>::value || IsSame<outType, fp8_e5m2_t>::value) {
+    if constexpr (IsSameType<outType, fp8_e4m3fn_t>::value || IsSameType<outType, fp8_e5m2_t>::value) {
         Cast<outType, float, castTrait>(y, in, mask);
     } else {
         CalcMxQuantElement<roundMode, outType>(in, maxEle, mask);
@@ -186,7 +186,7 @@ __aicore__ inline void ComputeMxQuantBlock(
         Compare<int32_t, CMPMODE::NE>(infMask, expMaxRegTensor, maxEleRegTensor, p0);
         Compare<int32_t, CMPMODE::NE>(zeroMask, expMaxRegTensor, zeroRegTensor, p0);
 
-        if constexpr (IsSame<outType, fp4x2_e2m1_t>::value) {
+        if constexpr (IsSameType<outType, fp4x2_e2m1_t>::value) {
             Compare<int32_t, CMPMODE::LE>(invalidDataMask, expMaxRegTensor, fp4MaxExpRegTensor, p0);
             Select<int32_t>(expMaxRegTensor, fp4MaxExpRegTensor, expMaxRegTensor, invalidDataMask);
             Sub(expMaxRegTensor, expMaxRegTensor, fp4MaxExpRegTensor, p0);
@@ -229,7 +229,7 @@ __aicore__ inline void ComputeMxQuantBlock(
         Compare<int32_t, CMPMODE::NE>(infMask, expMaxRegTensor, maxEleRegTensor, p1);
         Compare<int32_t, CMPMODE::NE>(zeroMask, expMaxRegTensor, zeroRegTensor, p1);
 
-        if constexpr (IsSame<outType, fp4x2_e2m1_t>::value) {
+        if constexpr (IsSameType<outType, fp4x2_e2m1_t>::value) {
             Compare<int32_t, CMPMODE::LE>(invalidDataMask, expMaxRegTensor, fp4MaxExpRegTensor, p1);
             Select<int32_t>(expMaxRegTensor, fp4MaxExpRegTensor, expMaxRegTensor, invalidDataMask);
             Sub(expMaxRegTensor, expMaxRegTensor, fp4MaxExpRegTensor, p1);
