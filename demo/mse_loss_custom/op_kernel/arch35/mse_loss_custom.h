@@ -33,9 +33,11 @@ constexpr uint32_t BUFFER_NUM = 2;
 template <typename T>
 class MseLossCustom {
 public:
-    __aicore__ inline MseLossCustom() {}
+    __aicore__ inline MseLossCustom()
+    {}
 
-    __aicore__ inline void Init(GM_ADDR input_ptr, GM_ADDR target_ptr, GM_ADDR output_ptr, MseLossCustomTilingData* tiling_data);
+    __aicore__ inline void Init(
+        GM_ADDR input_ptr, GM_ADDR target_ptr, GM_ADDR output_ptr, const MseLossCustomTilingData* tiling_data);
     __aicore__ inline void Process();
 
 private:
@@ -44,10 +46,9 @@ private:
     __aicore__ inline void CopyOut(uint32_t idx, uint32_t copyLen);
     __aicore__ inline void CopyOutTail(uint32_t offset, uint32_t copyLen);
     __aicore__ inline void Compute(uint32_t computeLen);
-    __aicore__ inline void VFComputeMseLoss(const AscendC::LocalTensor<T>& inputLocal,
-                                            const AscendC::LocalTensor<T>& targetLocal,
-                                            const AscendC::LocalTensor<T>& diffLocal,
-                                            uint32_t count);
+    __aicore__ inline void VFComputeMseLoss(
+        const AscendC::LocalTensor<T>& inputLocal, const AscendC::LocalTensor<T>& targetLocal,
+        const AscendC::LocalTensor<T>& diffLocal, uint32_t count);
     __aicore__ inline void VFComputeReduce(const AscendC::LocalTensor<T>& diffLocal, uint32_t count);
 
 private:
@@ -56,11 +57,11 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueY;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueue;
     TBuf<QuePosition::VECCALC> diffBuf;
-    
+
     GlobalTensor<T> inputGm;
     GlobalTensor<T> targetGm;
     GlobalTensor<T> outputGm;
-    
+
     uint32_t elementsPerCore;
     uint32_t tileSize;
     uint32_t innerLoops;
@@ -71,7 +72,8 @@ private:
 };
 
 template <typename T>
-__aicore__ inline void MseLossCustom<T>::Init(GM_ADDR input_ptr, GM_ADDR target_ptr, GM_ADDR output_ptr, MseLossCustomTilingData* tiling_data)
+__aicore__ inline void MseLossCustom<T>::Init(
+    GM_ADDR input_ptr, GM_ADDR target_ptr, GM_ADDR output_ptr, const MseLossCustomTilingData* tiling_data)
 {
     this->elementsPerCore = tiling_data->elementsPerCore;
     this->tileSize = tiling_data->tileSize;
@@ -82,10 +84,10 @@ __aicore__ inline void MseLossCustom<T>::Init(GM_ADDR input_ptr, GM_ADDR target_
     this->localSum = 0.0f;
 
     uint32_t start = elementsPerCore * AscendC::GetBlockIdx();
-    
-    inputGm.SetGlobalBuffer((__gm__ T *)input_ptr + start, elementsPerCore);
-    targetGm.SetGlobalBuffer((__gm__ T *)target_ptr + start, elementsPerCore);
-    outputGm.SetGlobalBuffer((__gm__ T *)output_ptr, 1);
+
+    inputGm.SetGlobalBuffer((__gm__ T*)input_ptr + start, elementsPerCore);
+    targetGm.SetGlobalBuffer((__gm__ T*)target_ptr + start, elementsPerCore);
+    outputGm.SetGlobalBuffer((__gm__ T*)output_ptr, 1);
 
     pipe.InitBuffer(inQueueX, 1, this->tileSize * sizeof(T));
     pipe.InitBuffer(inQueueY, 1, this->tileSize * sizeof(T));
@@ -97,7 +99,7 @@ template <typename T>
 __aicore__ inline void MseLossCustom<T>::Process()
 {
     this->localSum = 0.0f;
-    
+
     for (uint32_t i = 0; i < this->innerLoops; ++i) {
         CopyIn(i, this->tileSize);
         Compute(this->tileSize);
@@ -107,12 +109,12 @@ __aicore__ inline void MseLossCustom<T>::Process()
         CopyInTail(this->innerLoops * this->tileSize, this->tailSize);
         Compute(this->tailSize);
     }
-    
+
     // Final reduction and output
-    if (this->reductionMode == 0) {  // mean
+    if (this->reductionMode == 0) { // mean
         float totalSum = this->localSum / static_cast<float>(this->totalElements);
         outputGm.SetValue(0, totalSum);
-    } else if (this->reductionMode == 1) {  // sum
+    } else if (this->reductionMode == 1) { // sum
         outputGm.SetValue(0, this->localSum);
     }
 }
@@ -133,12 +135,12 @@ __aicore__ inline void MseLossCustom<T>::CopyInTail(uint32_t offset, uint32_t co
 {
     AscendC::LocalTensor<T> inputLocal = inQueueX.AllocTensor<T>();
     AscendC::LocalTensor<T> targetLocal = inQueueY.AllocTensor<T>();
-    AscendC::DataCopyPad(inputLocal, inputGm[offset], 
-                         AscendC::DataCopyParams{1, static_cast<uint16_t>(copyLen * sizeof(T)), 0, 0},
-                         AscendC::DataCopyPadParams{false, 0, 0, 0});
-    AscendC::DataCopyPad(targetLocal, targetGm[offset], 
-                         AscendC::DataCopyParams{1, static_cast<uint16_t>(copyLen * sizeof(T)), 0, 0},
-                         AscendC::DataCopyPadParams{false, 0, 0, 0});
+    AscendC::DataCopyPad(
+        inputLocal, inputGm[offset], AscendC::DataCopyParams{1, static_cast<uint16_t>(copyLen * sizeof(T)), 0, 0},
+        AscendC::DataCopyPadParams{false, 0, 0, 0});
+    AscendC::DataCopyPad(
+        targetLocal, targetGm[offset], AscendC::DataCopyParams{1, static_cast<uint16_t>(copyLen * sizeof(T)), 0, 0},
+        AscendC::DataCopyPadParams{false, 0, 0, 0});
     inQueueX.EnQue(inputLocal);
     inQueueY.EnQue(targetLocal);
 }
@@ -149,32 +151,31 @@ __aicore__ inline void MseLossCustom<T>::Compute(uint32_t computeLen)
     AscendC::LocalTensor<T> inputLocal = inQueueX.DeQue<T>();
     AscendC::LocalTensor<T> targetLocal = inQueueY.DeQue<T>();
     AscendC::LocalTensor<T> diffLocal = diffBuf.Get<T>();
-    
+
     VFComputeMseLoss(inputLocal, targetLocal, diffLocal, computeLen);
     VFComputeReduce(diffLocal, computeLen);
-    
+
     inQueueX.FreeTensor(inputLocal);
     inQueueY.FreeTensor(targetLocal);
 }
 
 template <typename T>
-__aicore__ inline void MseLossCustom<T>::VFComputeMseLoss(const AscendC::LocalTensor<T>& inputLocal,
-                                                          const AscendC::LocalTensor<T>& targetLocal,
-                                                          const AscendC::LocalTensor<T>& diffLocal,
-                                                          uint32_t count)
+__aicore__ inline void MseLossCustom<T>::VFComputeMseLoss(
+    const AscendC::LocalTensor<T>& inputLocal, const AscendC::LocalTensor<T>& targetLocal,
+    const AscendC::LocalTensor<T>& diffLocal, uint32_t count)
 {
     if (count <= 0) {
         return;
     }
 
-    uint16_t loopTimes = ops::CeilDiv(static_cast<uint32_t>(count * sizeof(T)),
-                                      static_cast<uint32_t>(platform::GetVRegSize()));
+    uint16_t loopTimes =
+        ops::CeilDiv(static_cast<uint32_t>(count * sizeof(T)), static_cast<uint32_t>(platform::GetVRegSize()));
 
     __local_mem__ T* src1 = (__local_mem__ T*)inputLocal.GetPhyAddr();
     __local_mem__ T* src2 = (__local_mem__ T*)targetLocal.GetPhyAddr();
     __local_mem__ T* dst = (__local_mem__ T*)diffLocal.GetPhyAddr();
 
-    __VEC_SCOPE__ 
+    __VEC_SCOPE__
     {
         AscendC::MicroAPI::RegTensor<T> inputReg;
         AscendC::MicroAPI::RegTensor<T> targetReg;
@@ -200,12 +201,12 @@ __aicore__ inline void MseLossCustom<T>::VFComputeReduce(const AscendC::LocalTen
         return;
     }
 
-    uint16_t loopTimes = ops::CeilDiv(static_cast<uint32_t>(count * sizeof(T)),
-                                      static_cast<uint32_t>(platform::GetVRegSize()));
+    uint16_t loopTimes =
+        ops::CeilDiv(static_cast<uint32_t>(count * sizeof(T)), static_cast<uint32_t>(platform::GetVRegSize()));
 
     __local_mem__ T* src = (__local_mem__ T*)diffLocal.GetPhyAddr();
 
-    __VEC_SCOPE__ 
+    __VEC_SCOPE__
     {
         AscendC::MicroAPI::RegTensor<T> diffReg;
         AscendC::MicroAPI::RegTensor<T> sumReg;
@@ -220,12 +221,12 @@ __aicore__ inline void MseLossCustom<T>::VFComputeReduce(const AscendC::LocalTen
             AscendC::MicroAPI::DataCopy(diffReg, (__local_mem__ T*)src + i * VL_FP32);
             AscendC::MicroAPI::Add(sumReg, sumReg, diffReg, pMask);
         }
-        
+
         // Horizontal reduction using ReduceSum
         AscendC::MicroAPI::ReduceSum(tempSumReg, sumReg, pMask);
         // Accumulate the reduced sum to local sum
         // Store tempSumReg back to a temp buffer and read the first element
-        __local_mem__ T tempBuf[64];  // Temporary buffer for reduction result
+        __local_mem__ T tempBuf[64]; // Temporary buffer for reduction result
         AscendC::MicroAPI::DataCopy(tempBuf, tempSumReg, pMask);
         this->localSum += tempBuf[0];
     }
