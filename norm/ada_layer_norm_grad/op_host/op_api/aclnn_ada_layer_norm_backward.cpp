@@ -372,8 +372,8 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
     }
 
     // 空tensor场景处理
-    if (M <= 0 || N <= 0 || scaleShapeSize) {
-        
+    if (M <= 0 || N <= 0) {
+
         if (gradWeightOut != nullptr && M <= 0) {
             ret = op::ProcessEmptyTensorWithValue(gradWeightOut, 0, uniqueExecutor.get());
             CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
