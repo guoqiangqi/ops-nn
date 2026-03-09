@@ -632,8 +632,8 @@ size_t ScatterElementsV2Tiling::CalculateWorkspaceSize() {
     size_t libApiworkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     auto inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
 
-    auto sizeOfVar = ge::GetSizeByDataType(inputDtype);
-    OP_LOGD(tilingContext, "sizeOfVar: %lu.", sizeOfVar);
+    int32_t sizeOfVar = ge::GetSizeByDataType(inputDtype);
+    OP_LOGD(tilingContext, "sizeOfVar: %d.", sizeOfVar);
 
     if (batchSize == 1 && realDim == 1) { // 首轴需要转置
         auto targetParts = indicesDim1 / usedCoreNum;
