@@ -59,25 +59,25 @@ static ge::graphStatus CheckShape(gert::TilingContext* context, gert::Shape& inp
 {
     OP_CHECK_IF(
         inputShape.GetDimNum() != NCHW_DIMS,
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "AvgPool: input shape dim = %zu, should be equal 4",
+        OP_LOGE(context->GetNodeName(), "AvgPool: input shape dim = %zu, should be equal 4",
                                         inputShape.GetDimNum()),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         outputShape.GetDimNum() != NCHW_DIMS,
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "AvgPool: output shape dim = %zu, should be equal 4",
+        OP_LOGE(context->GetNodeName(), "AvgPool: output shape dim = %zu, should be equal 4",
                                         outputShape.GetDimNum()),
         return ge::GRAPH_FAILED);
     if (inputShape.GetShapeSize() == 0 && outputShape.GetShapeSize() == 0) {
         return ge::GRAPH_SUCCESS;
     }
     OP_CHECK_IF(inputShape.GetShapeSize() <= 0,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
+                    OP_LOGE(context->GetNodeName(),
                                                     "AvgPool: input shape size %ld less than zero failed",
                                                     inputShape.GetShapeSize()),
                     return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(outputShape.GetShapeSize() <= 0,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
+                    OP_LOGE(context->GetNodeName(),
                                                     "AvgPool: output shape size %ld less than zero failed",
                                                     outputShape.GetShapeSize()),
                     return ge::GRAPH_FAILED);
@@ -90,14 +90,14 @@ static ge::graphStatus CheckShape(gert::TilingContext* context, gert::Shape& inp
     }
     OP_CHECK_IF(
         inputShape.GetDim(nDim) != outputShape.GetDim(nDim),
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
+        OP_LOGE(context->GetNodeName(),
                                         "AvgPool: the size of dim-n should be equal in inputShape and outShape, but get input [%ld], output [%ld]",
             inputShape.GetDim(nDim), outputShape.GetDim(nDim)),
         return ge::GRAPH_FAILED);
     
     OP_CHECK_IF(
         inputShape.GetDim(cDim) != outputShape.GetDim(cDim),
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
+        OP_LOGE(context->GetNodeName(),
                                         "AvgPool: the size of dim-c should be equal in inputShape and outShape, but get input [%ld], output [%ld]",
                                         inputShape.GetDim(cDim), outputShape.GetDim(cDim)),
         return ge::GRAPH_FAILED);  
@@ -116,16 +116,16 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, AvgPoolInp
     OPS_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     auto dtype = inputDesc->GetDataType();
     if (IsInvalidType(dtype)) {
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "AvgPool: invalid dtype");
+        OP_LOGE(context->GetNodeName(), "AvgPool: invalid dtype");
         return ge::GRAPH_FAILED;
     }
     inputData.dtypeSize = ge::GetSizeByDataType(dtype);
     OP_CHECK_IF(
         inputData.dtypeSize <= 0,
-        VECTOR_INNER_ERR_REPORT_TILIING(context, "inputData.dtypeSize must be greater than 0, dtypeSize: %ld", inputData.dtypeSize),
+        OP_LOGE(context, "inputData.dtypeSize must be greater than 0, dtypeSize: %ld", inputData.dtypeSize),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckShape(context, inputShape, outShape, inputData.inputFormat) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "AvgPool: check shape failed"),
+                    OP_LOGE(context->GetNodeName(), "AvgPool: check shape failed"),
                     return ge::GRAPH_FAILED);
     if (inputData.inputFormat == ge::Format::FORMAT_NCHW) {
         commInfo.nDim = MP_AVG_2D_DIM_ZERO;
@@ -142,7 +142,7 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, AvgPoolInp
         inputData.batches = inputShape.GetDim(commInfo.nDim);
         inputData.channels = inputShape.GetDim(commInfo.cDim);
     } else {
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
+        OP_LOGE(context->GetNodeName(),
                                         "AvgPool: only support NCHW and NHWC, not support format.");
         return ge::GRAPH_FAILED;
     }
@@ -158,7 +158,7 @@ static ge::graphStatus GetStrideInfo(gert::TilingContext* context, const gert::R
     OPS_CHECK_NULL_WITH_CONTEXT(context, stride);
     auto strideDim = stride->GetSize();
     OP_CHECK_IF(strideDim != ONE_DIMS && strideDim != HW_DIMS && strideDim != NCHW_DIMS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context, "AvgPool: stride must have %d, %d, or %d elements ",
+                    OP_LOGE(context, "AvgPool: stride must have %d, %d, or %d elements ",
                                                     ONE_DIMS, HW_DIMS, NCHW_DIMS),
                     return ge::GRAPH_FAILED);
 
@@ -176,7 +176,7 @@ static ge::graphStatus GetStrideInfo(gert::TilingContext* context, const gert::R
     }
     inputData.stride = {hStride, wStride};
     OP_CHECK_IF(hStride <= 0 || wStride <= 0,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
+                    OP_LOGE(context->GetNodeName(),
                         "AvgPool: The stride of the H and W dimensions should be greater than 0, not support [%ld, %ld]",
                          hStride, wStride),
                     return ge::GRAPH_FAILED); 
@@ -191,7 +191,7 @@ static ge::graphStatus GetKernelKsizeInfo(gert::TilingContext* context, const ge
     auto kSizeDim = kernelSize->GetSize();
     OP_CHECK_IF(
         kSizeDim != ONE_DIMS && kSizeDim != HW_DIMS && kSizeDim != NCHW_DIMS,
-        VECTOR_INNER_ERR_REPORT_TILIING(context, "AvgPool: kernel_size must have %d, %d, or %d elements ", 
+        OP_LOGE(context, "AvgPool: kernel_size must have %d, %d, or %d elements ", 
                                         ONE_DIMS, HW_DIMS, NCHW_DIMS),
         return ge::GRAPH_FAILED);
     int64_t hKernelSize = 1;
@@ -209,7 +209,7 @@ static ge::graphStatus GetKernelKsizeInfo(gert::TilingContext* context, const ge
     inputData.kernelSize = {hKernelSize, wKernelSize};
     
     OP_CHECK_IF(hKernelSize <= 0 || wKernelSize <= 0,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
+                    OP_LOGE(context->GetNodeName(),
                         "AvgPool: The ksize of the H and W dimensions should be greater than 0, not support [%ld, %ld]",
                         hKernelSize, wKernelSize),
                     return ge::GRAPH_FAILED); 
@@ -234,7 +234,7 @@ static ge::graphStatus GetPadInfo(gert::TilingContext* context, const gert::Runt
         
         inputData.pad = {topPad, bottomPad, leftPad, rightPad};
     } else {
-        VECTOR_INNER_ERR_REPORT_TILIING(context, "AvgPool: not support padmode %s", commInfo.padModeStr.c_str());
+        OP_LOGE(context, "AvgPool: not support padmode %s", commInfo.padModeStr.c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -248,7 +248,7 @@ static ge::graphStatus GetAttrsInfo(gert::TilingContext* context, const gert::Ru
     commInfo.padModeStr = padMode;
     OP_CHECK_IF(
         IsInvalidPaddingMode(commInfo.padModeStr),
-        VECTOR_INNER_ERR_REPORT_TILIING(context, "AvgPool: not support padmode %s", commInfo.padModeStr.c_str()),
+        OP_LOGE(context, "AvgPool: not support padmode %s", commInfo.padModeStr.c_str()),
         return ge::GRAPH_FAILED);
     inputData.ceilMode = false;
     inputData.countIncludePad = false;
@@ -263,7 +263,7 @@ static ge::graphStatus GetAttrsInfo(gert::TilingContext* context, const gert::Ru
     } else if (inputFormatStr == "NHWC") {
         inputData.inputFormat = ge::Format::FORMAT_NHWC;
     } else {
-        VECTOR_INNER_ERR_REPORT_TILIING(context, 
+        OP_LOGE(context, 
             "AvgPool: only support NCHW and NHWC, not support format %s",
             inputFormatStr.c_str());
         return ge::GRAPH_FAILED;
@@ -278,7 +278,7 @@ static ge::graphStatus CheckOutPutShapeForValid(gert::TilingContext* context, Av
     int64_t expectedW = (inputData.inputShape[W_DIM] - inputData.kernelSize[W_DIM] + inputData.stride[W_DIM]) / 
                         inputData.stride[W_DIM];
     if (inputData.outShape[H_DIM] != expectedH || inputData.outShape[W_DIM] != expectedW) {
-        VECTOR_INNER_ERR_REPORT_TILIING(context,
+        OP_LOGE(context,
                                         "AvgPool: when padmode is VALID, the outputshape in \
 h-dim and w-dim should be [%ld] [%ld], but got [%ld] [%ld]",
                                         expectedH, expectedW, inputData.outShape[H_DIM],
@@ -293,7 +293,7 @@ static ge::graphStatus CheckOutPutShapeForSame(gert::TilingContext* context, Avg
     int64_t expectedH = (inputData.inputShape[H_DIM] + inputData.stride[H_DIM] - 1) / inputData.stride[H_DIM];
     int64_t expectedW = (inputData.inputShape[W_DIM] + inputData.stride[W_DIM] - 1) / inputData.stride[W_DIM];
     if (inputData.outShape[H_DIM] != expectedH || inputData.outShape[W_DIM] != expectedW) {
-        VECTOR_INNER_ERR_REPORT_TILIING(context,
+        OP_LOGE(context,
                                         "AvgPool: when padmode is SAME, the outputshape in \
 h-dim and w-dim should be [%ld] [%ld], but got [%ld] [%ld]",
                                         expectedH, expectedW, inputData.outShape[H_DIM],
@@ -311,7 +311,7 @@ static ge::graphStatus CheckOutPutShape(gert::TilingContext* context, AvgPoolInp
     } else if (commInfo.padModeStr == "SAME") {
         return CheckOutPutShapeForSame(context, inputData);
     }
-    VECTOR_INNER_ERR_REPORT_TILIING(context, 
+    OP_LOGE(context, 
                                     "AvgPool: unsupported pad mode [%s], only VALID and SAME are supported", 
                                     commInfo.padModeStr.c_str());
     return ge::GRAPH_FAILED;
@@ -351,26 +351,26 @@ ge::graphStatus GetAvgPoolShapeAttrsInfo(gert::TilingContext* context, AvgPoolIn
     AvgPoolCommon commInfo;
     OPS_CHECK_NULL_WITH_CONTEXT(context, runtimeAttrs);
     OP_CHECK_IF(GetAttrsInfo(context, runtimeAttrs, inputData, commInfo) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context, "GetAttrsInfo fail."), 
+                    OP_LOGE(context, "GetAttrsInfo fail."), 
                     return ge::GRAPH_FAILED);
     
     OP_CHECK_IF(GetShapeAndDtype(context, inputData, commInfo) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context, "GetShapeAndDtype fail."), 
+                    OP_LOGE(context, "GetShapeAndDtype fail."), 
                     return ge::GRAPH_FAILED);
     
     OP_CHECK_IF(GetKernelKsizeInfo(context, runtimeAttrs, inputData, commInfo) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context, "GetKernelKsizeInfo fail."), 
+                    OP_LOGE(context, "GetKernelKsizeInfo fail."), 
                     return ge::GRAPH_FAILED);
     
     OP_CHECK_IF(GetStrideInfo(context, runtimeAttrs, inputData, commInfo) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context, "GetStrideInfo fail."), 
+                    OP_LOGE(context, "GetStrideInfo fail."), 
                     return ge::GRAPH_FAILED);
     
     OP_CHECK_IF(GetPadInfo(context, runtimeAttrs, inputData, commInfo) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context, "GetPadInfo fail."), 
+                    OP_LOGE(context, "GetPadInfo fail."), 
                     return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckOutPutShape(context, inputData, commInfo) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context, "CheckOutPutShape fail."), 
+                    OP_LOGE(context, "CheckOutPutShape fail."), 
                     return ge::GRAPH_FAILED);
 
     if (!inputData.divisorOverride || !inputData.countIncludePad) {
