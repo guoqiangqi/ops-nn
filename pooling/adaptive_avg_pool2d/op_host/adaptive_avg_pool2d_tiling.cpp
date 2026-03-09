@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file adaptive_pool2d_tiling.cpp
+ * \file adaptive_avg_pool2d_tiling.cpp
  * \brief
  */
 #include <iostream>
 
-#include "adaptive_pool2d_tiling.h"
+#include "adaptive_avg_pool2d_tiling.h"
 using Ops::NN::Optiling::TilingRegistry;
 namespace optiling {
 

@@ -14,7 +14,7 @@
  */
 
 #include "arch35/adaptive_avg_pool2d_simt.h"
-#include "arch35/adaptive_avg_pool2d_struct.h"
+#include "../adaptive_pool2d_common/arch35/adaptive_avg_pool2d_struct.h"
 
 using namespace AdaptiveAvgPool2dOp;
 template <uint64_t DIV_MODE = TPL_UINT32, uint64_t IS_SIMT = 0>

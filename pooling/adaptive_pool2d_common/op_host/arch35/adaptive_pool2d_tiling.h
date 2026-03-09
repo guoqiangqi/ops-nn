@@ -27,7 +27,6 @@
 #include "op_host/tiling_templates_registry.h"
 #include "util/math_util.h"
 #include "op_host/tiling_util.h"
-#include "adaptive_pool2d_tiling.h"
 
 using namespace std;
 

@@ -25,14 +25,6 @@
 #include "util/math_util.h"
 
 namespace optiling {
-BEGIN_TILING_DATA_DEF(AdaptiveAvgPool2dTilingData)
-TILING_DATA_FIELD_DEF(uint64_t, dimN);
-TILING_DATA_FIELD_DEF(uint64_t, dimC);
-TILING_DATA_FIELD_DEF(uint64_t, inH);
-TILING_DATA_FIELD_DEF(uint64_t, inW);
-TILING_DATA_FIELD_DEF(uint64_t, outH);
-TILING_DATA_FIELD_DEF(uint64_t, outW);
-END_TILING_DATA_DEF;
 
 struct AdaptiveAvgPool2dCompileInfo {
     int32_t totalCoreNum = 0;
@@ -40,7 +32,6 @@ struct AdaptiveAvgPool2dCompileInfo {
     uint64_t ubSizePlatForm = 0;
 };
 
-REGISTER_TILING_DATA_CLASS(AdaptiveAvgPool2d, AdaptiveAvgPool2dTilingData)
 } // namespace optiling
 
 #endif // OPS_BUILD_IN_OP_TILING_RUNTIME_ADAPTIVE_AVG_POOL3D_TILING_H_
