@@ -91,6 +91,7 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf *self, LocalTensor<typen
                     continue;
                 }
             } else {
+                self->ctx.isValidHk_ = self->ctx.isValidHk_ || false;
                 printf("hk-> self->ctx.isValidHk_:%d", self->ctx.isValidHk_);
                 self->ctx.curHoIdx_ -= self->ctx.tiling_->dilationH; // 不计算时仍需更新curHoIdx，且需要跳过空洞部分
                 continue;
@@ -103,6 +104,7 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf *self, LocalTensor<typen
 
             for (int64_t curWkIdx = 0; curWkIdx < wkIter; curWkIdx++) {
                 if (!ComputeForWkLoop<Intf>(self, kwDilation, woExpand, woStartIdx, curWkIdx)) {
+                    self->ctx.isValidHk_ = self->ctx.isValidHk_ || false;
                     printf("wk-> self->ctx.isValidHk_:%d", self->ctx.isValidHk_);
                     continue;
                 }
