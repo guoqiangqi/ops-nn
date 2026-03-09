@@ -19,11 +19,12 @@
 #include <stdint.h>
 
 struct MseLossCustomTilingData {
-    uint32_t elementsPerCore;  // 每个核处理的元素数量
-    uint32_t tileSize;         // Tile大小（建议2048，32字节对齐）
-    uint32_t innerLoops;       // 完整tile的循环次数
-    uint32_t tailSize;         // 尾部剩余元素数（可能非对齐）
-    uint32_t totalElements;    // 总元素数量
-    uint32_t reductionMode;    // 0: mean, 1: sum, 2: none
+    uint32_t usedCoreNum;
+    uint32_t elementsPerCore; // 每个核处理的元素数量
+    uint32_t tileSize;        // Tile大小（建议2048，32字节对齐）
+    uint32_t innerLoops;      // 完整tile的循环次数
+    uint32_t tailSize;        // 尾部剩余元素数（可能非对齐）
+    uint32_t totalElements;   // 总元素数量
+    uint32_t reductionMode;   // 0: mean, 1: sum, 2: none
 };
 #endif
