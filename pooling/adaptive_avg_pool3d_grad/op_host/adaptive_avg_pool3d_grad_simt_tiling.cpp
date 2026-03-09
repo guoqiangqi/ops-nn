@@ -24,7 +24,7 @@ const int64_t MAX_INT32 = 2147483647;
 
 bool AdaptiveAvgPool3dGradTilingSimt::IsCapable()
 {
-    return true; //
+    return true; 
 }
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingSimt::DoOpTiling()
@@ -67,7 +67,7 @@ uint64_t AdaptiveAvgPool3dGradTilingSimt::GetTilingKey() const
     uint32_t isChannelLast = (inputData.inputFormat == ge::Format::FORMAT_NDHWC) ? 1 : 0;
     uint32_t isSimt = 1;
     uint32_t isCheckRange = 0;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange); //
+    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange);
 }
 
 REGISTER_TILING_TEMPLATE("AdaptiveAvgPool3dGrad", AdaptiveAvgPool3dGradTilingSimt, 50);
