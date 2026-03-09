@@ -57,6 +57,16 @@ public:
         return loopK_ * usedCoreNum_;
     }
 
+    __aicore__ inline int64_t GetRealBlockNum()
+    {
+        return usedCoreNum_;
+    }
+
+    __aicore__ inline int64_t GetTileNum()
+    {
+        return useAllCoreNum_;
+    }
+
     __aicore__ inline int64_t GetLoopK()
     {
         return loopK_;
@@ -72,19 +82,9 @@ public:
         return hasBias_;
     }
 
-    __aicore__ inline int64_t GetBaseMN()
+    __aicore__ inline bool GetBias()
     {
-        return baseMN_;
-    }
-
-    __aicore__ inline int64_t GetBaseK()
-    {
-        return baseK_;
-    }
-
-    __aicore__ inline BlockInfo GetBlockInfo()
-    {
-        return {isATrans_, isBTrans_, hasBias_};
+        return hasBias_;
     }
 };
 
