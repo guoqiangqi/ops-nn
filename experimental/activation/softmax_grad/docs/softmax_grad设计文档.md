@@ -395,9 +395,9 @@ flowchart TD
    - 这样可以简化 kernel 实现，避免在 AICore 中处理复杂的广播索引。
 
 2. **多轴归约**
-   - TBE 允许 `axes` 为任意组合（不要求在存储维上连续），并直接在该列表上做 `reduce_sum`。:contentReference[oaicite:12]{index=12}  
-   - L0 实现仍然支持 `axes` 为多轴列表，但在 C++ tiling 中要求 **映射到存储维后的轴是一段连续区间**。`ComputeNAndDFromShapeAndAxes` 会把这段区间内所有维度的尺寸乘起来折叠到 `lastDimSize`，其余维度乘积作为 `batchSize`，从而在 Ascend C 内核中依旧以二维 `[batchSize, lastDimSize]` 的形式完成归约。  
-   - 对于不满足“连续轴”约束的复杂场景，可以退回 TBE 实现或由上层图做改写。
+   - TBE 允许 `axes` 为任意组合（不要求在存储维上连续），并直接在该列表上做 `reduce_sum`。
+   - Ascend C 实现同样支持 `axes` 为任意组合。Host 侧在 C++ tiling 中完成 `axes` 的规范化、format 映射以及逻辑归约域构造；对于物理上非连续的多轴组合，会额外生成地址映射或步长描述，内核据此完成统一归约计算。
+   - 因此，Ascend C 与 TBE 在 `axes` 能力边界上保持一致，差异主要体现在实现方式上：TBE 在表达式层直接描述多轴归约，而 Ascend C 通过 tiling + kernel 的方式完成等价语义的多轴归约。 
 
 3. **dtype 支持范围**
    - TBE 仅支持 FP16/FP32；
