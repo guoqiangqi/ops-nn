@@ -25,9 +25,6 @@ ge::graphStatus AdaptiveAvgPool3dGradTiling::GetShapeAttrsInfo()
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto socVersion = ascendcPlatform.GetSocVersion();
-    if (socVersion == platform_ascendc::SocVersion::ASCEND950) {
-        return ge::GRAPH_PARAM_INVALID;
-    }
 
     return ge::GRAPH_SUCCESS;
 }
