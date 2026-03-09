@@ -30,7 +30,7 @@ public:
     {
     }
 private:
-    bool splitQ_ = false;
+    uint64_t splitQ_ = 0;
     uint64_t perCorePreBlockNum_;
     uint64_t tailBlockNum_;
     uint64_t usedCoreNumQ_;

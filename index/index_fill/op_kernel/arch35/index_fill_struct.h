@@ -100,21 +100,21 @@ public:
     int64_t n;
     int64_t q;
     int64_t indicesNum;
-    bool splitQ;
+    int64_t splitQ;
     int64_t usedCoreNum;
-    uint64_t perCorePreBlockNum;
-    uint64_t tailBlockNum;
-    uint64_t usedCoreNumQ;
-    uint64_t blockFactorQ;
-    uint64_t blockTailQ;
-    uint64_t blockFactorUbBufferMask;
-    uint64_t blockFactorTileNumQ;
-    uint64_t blockFactorUbFactorQ;
-    uint64_t blockFactorUbTailQ;
-    uint64_t blockTailUbBufferMask;
-    uint64_t blockTailTileNumQ;
-    uint64_t blockTailUbFactorQ;
-    uint64_t blockTailUbTailQ;
+    int64_t perCorePreBlockNum;
+    int64_t tailBlockNum;
+    int64_t usedCoreNumQ;
+    int64_t blockFactorQ;                // 核间切分Q,每个核处理的大小
+    int64_t blockTailQ;
+    int64_t blockFactorUbBufferMask;
+    int64_t blockFactorTileNumQ;
+    int64_t blockFactorUbFactorQ;        // 核内切分，每次Q搬运的个数
+    int64_t blockFactorUbTailQ;
+    int64_t blockTailUbBufferMask;
+    int64_t blockTailTileNumQ;
+    int64_t blockTailUbFactorQ;
+    int64_t blockTailUbTailQ;
 };
 
 } // namespace IndexFill
