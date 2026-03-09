@@ -59,8 +59,7 @@ class AdaptiveAvgPool3dGradTiling
 public:
     explicit AdaptiveAvgPool3dGradTiling(gert::TilingContext* tilingContext) : context(tilingContext) {};
     ge::graphStatus Init();
-    void SetBaseTilingData();
-    ge::graphStatus GetWorkspaceSize();
+    ge::graphStatus RunKernelTiling();
     void PrintTilingData();
     void CalTilingKey(uint32_t ubSize);
     bool GetDataTypeKey(ge::DataType dataType);

@@ -45,8 +45,6 @@ constexpr size_t DIM2 = 2;
 constexpr size_t DIM3 = 3;
 constexpr size_t DIM4 = 4;
 
-
-
 ge::graphStatus AdaptiveAvgPool3dGradTiling::Init()
 {
     OP_LOGD(context, "AdaptiveAvgPool3dGrad tiling starts running");
@@ -146,8 +144,9 @@ void AdaptiveAvgPool3dGradTiling::CalTilingKey(uint32_t ubSize)
     context->SetTilingKey(tilingKey);
 }
 
-void AdaptiveAvgPool3dGradTiling::SetBaseTilingData()
+ge::graphStatus AdaptiveAvgPool3dGradTiling::RunKernelTiling()
 {
+    context->SetBlockDim(coreNum);
     TilingData.set_ncNum(ncNum);
     TilingData.set_dIn(dIn);
     TilingData.set_hIn(hIn);
@@ -164,17 +163,12 @@ void AdaptiveAvgPool3dGradTiling::SetBaseTilingData()
     TilingData.set_ncAlignSliceTail(ncAlignSliceTail);
     TilingData.set_isAtomicAdd(isAtomicAdd);
     TilingData.set_deterministicFlag(deterministicFlag);
-}
-
-ge::graphStatus AdaptiveAvgPool3dGradTiling::GetWorkspaceSize()
-{
-    context->SetBlockDim(coreNum);
-    TilingData.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
-    context->GetRawTilingData()->SetDataSize(TilingData.GetDataSize());
     size_t* workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
     workspaces[0] = static_cast<size_t>(useWorkspaceSize) + static_cast<size_t>(sysWorkspaceSize) +
                     static_cast<size_t>(sysWorkspaceSize);
+    TilingData.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
+    context->GetRawTilingData()->SetDataSize(TilingData.GetDataSize());
     return ge::GRAPH_SUCCESS;
 }
 
