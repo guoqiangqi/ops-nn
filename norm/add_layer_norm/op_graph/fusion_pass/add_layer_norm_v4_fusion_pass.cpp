@@ -146,7 +146,7 @@ bool IsBeginNormAxisRight(const std::unique_ptr<MatchResult>& match_result)
     }
     TensorDesc add2_input0_tensor_desc;
     add2_node.node.GetInputDesc(0, add2_input0_tensor_desc);
-    if (begin_norm_axis != -1 && begin_norm_axis != ((int64_t)add2_input0_tensor_desc.GetShape().GetDimNum() - 1)) {
+    if (begin_norm_axis != -1 && begin_norm_axis != (static_cast<int64_t>(add2_input0_tensor_desc.GetShape().GetDimNum()) - 1)) {
         OPS_LOG_D(kPassName.c_str(), "Attr begin_norm_axis must be -1 or last axis, not change.");
         return false;
     }
@@ -162,7 +162,6 @@ bool IsAdd1ShapeDataTypeValid(const GNode& add1_node, const AscendString& add1_n
 
     const auto add1_input0_shape = add1_input_0_tensor_desc.GetShape();
     const auto add1_input1_shape = add1_input_1_tensor_desc.GetShape();
-
     if (add1_input0_shape.GetDimNum() < add1_input1_shape.GetDimNum()) {
         OPS_LOG_D(kPassName.c_str(), "%s only support dim of bias smaller than dim of x.", add1_node_name.GetString());
         return false;
