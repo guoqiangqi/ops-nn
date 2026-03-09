@@ -12,6 +12,7 @@ aclnnStatus aclnnSwigluMxQuantGetWorkspaceSize(
   double           clampLimit,
   double           gluAlpha,
   double           gluBias,
+  int64_t          groupMode,
   int64_t          axis,
   int64_t          dstType,
   char            *roundModeOptional,
@@ -45,6 +46,7 @@ REG_OP(SwigluMxQuant)
     .ATTR(clamp_limit, Float, 7.0)
     .ATTR(glu_alpha, Float, 1.702)
     .ATTR(glu_bias, Float, 1.0)
+    .ATTR(group_mode, Int, 0)
     .ATTR(axis, Int, -1)
     .ATTR(dst_type, Int, DT_FP4X2_E2M1)
     .ATTR(round_mode, String, "rint")
