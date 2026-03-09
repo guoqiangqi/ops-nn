@@ -12,16 +12,13 @@
  * \file util.h
  * \brief
  */
-#include "max_pool_grad_with_argmax_tiling_common.h"
 
 #ifndef POOL_GRAD_COMMON_UTIL_H
 #define POOL_GRAD_COMMON_UTIL_H
 
-static const gert::Shape g_vec_1_shape = {1};
-constexpr int64_t MAX_INT32 = 2147483647;
-static constexpr int64_t DIGIT_TWO = 2;
-static constexpr size_t WS_SYS_SIZE = static_cast<size_t>(16 * 1024 * 1024);
+#include "max_pool_grad_with_argmax_tiling_common.h"
 
+namespace optiling {
 static inline bool IsGreaterThanInt32MaxNCHW(const PoolGradInputInfoCommon& inputData)
 {
     int64_t cubeSize = inputData.hX * inputData.wX;
@@ -40,5 +37,6 @@ static bool IsInvalidPaddingModeWithCalculated(std::string padMode)
     const std::set<std::string> supportedPadModeList = {"SAME", "VALID", "CALCULATED"};
     bool padModeInValid = (supportedPadModeList.count(padMode) == 0);
     return padModeInValid;
+}
 }
 #endif

@@ -68,6 +68,7 @@ struct MaxPoolGradWithArgmaxHardwareInfo {
 };
 
 struct MaxPoolGradWithArgmaxCompileInfo {
+    platform_ascendc::SocVersion socVersion;
     uint64_t coreNum;
     uint64_t ubSize;
 };

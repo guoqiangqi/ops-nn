@@ -17,14 +17,9 @@
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_MAX_POOL_GRAD_WITH_AGRMAX_TILING_H_
 
 #include "../../../pool_grad_common/op_kernel/arch35/pool_grad_struct_common.h"
+#include "../../../pool_grad_common/op_host/arch35/max_pool_grad_with_argmax_tiling_common.h"
 #include "../../../pool_grad_common/op_host/arch35/util.h"
-#include "register/op_impl_registry.h"
-#include "register/tilingdata_base.h"
-#include "op_host/tiling_base.h"
-#include "util/math_util.h"
 #include "register/op_def_registry.h"
-#include "tiling/tiling_api.h"
-#include "op_common/op_host/util/platform_util.h"
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
@@ -38,7 +33,7 @@ public:
     {}
 
     const std::string nodeName = "MaxPoolGrad";
-    PoolSimtTilingData* tilingData_ = context_->GetTilingData<PoolSimtTilingData>();
+    MaxPoolGradWithArgmaxSimtTilingCommonData* tilingData_ = context_->GetTilingData<MaxPoolGradWithArgmaxSimtTilingCommonData>();
     PoolGradInputInfoCommon inputData;
     int64_t coreNum_{0};
     int64_t ubSize_{0};
