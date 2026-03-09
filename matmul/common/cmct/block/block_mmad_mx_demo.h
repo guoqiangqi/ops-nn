@@ -48,6 +48,8 @@ struct MyMakeZnLayout {
 __aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
 {
     return AscendC::Te::MakeNzLayout<T>(row, column);  // TODO: 改成MakeZnLayout
+    // TODO mxfp4
+    // return AscendC::Te::MakeZnLayout<T>(row, column);
 }
 };
 
@@ -98,6 +100,7 @@ public:
     static constexpr CubeFormat formatB = TagToFormat<LayoutB>::format;
     static constexpr bool transA = TagToTrans<LayoutA>::value;
     static constexpr bool transB = TagToTrans<LayoutB>::value;
+    // u8 element
     constexpr static uint64_t HALF_L0_SIZE = L0A_SIZE / DOUBLE_BUFFER_COUNT / sizeof(AType);
     constexpr static uint64_t HALF_L0C_SIZE = AscendC::TOTAL_L0C_SIZE / DOUBLE_BUFFER_COUNT / sizeof(float);
     constexpr static int32_t C0_SIZE = AscendC::AuxGetC0Size<AType>();
@@ -179,11 +182,20 @@ public:
         l1BufNum_ = l1Params.l1BufNum;
         enableL0cPingPong_ = dbL0C;
         bL1OneBuffer_ = baseN_ * kL1_;
+        if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+            bL1OneBuffer_ = (baseN_ * kL1_) >> 1;
+        }
         scaleBL1OneBuffer_ = baseN_ * Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE;
+        if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+            scaleBL1OneBuffer_ = (baseN_ * Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE) >> 1;
+        }
         if (isBias_) {
             biasL1OneBuffer_ = baseN_ * sizeof(BiasType);
         }
         aL1OneBuffer_ = baseM_ * Cmct::Gemm::Align(kL1_, MXFP_DIVISOR_SIZE);
+        if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+            aL1OneBuffer_ = (baseM_ * Cmct::Gemm::Align(kL1_, MXFP_DIVISOR_SIZE)) >> 1;
+        }
         scaleAL1OneBuffer_ = baseM_ * Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE;
         for (int32_t bufferId = 0; bufferId < l1BufNum_; bufferId++) {
             // 2 buffer: L1 space is : A0|B0|AScale0|BScale0|bias0|...|A1|B1|AScale1|BScale1|bias1|...
@@ -193,7 +205,12 @@ public:
             l1BufferBOffset_[bufferId] = l1Offset + aL1OneBuffer_ * (l1BufNum_ >> 1) + bL1OneBuffer_ * (bufferId >> 1);
         }
         for (int32_t bufferId = 0; bufferId < SCALE_BUFFER_NUM; bufferId++) {
-            l1BufferScaleAOffset_[bufferId] = l1BufferBOffset_[bufferId] + bL1OneBuffer_ * (l1BufNum_ >> 1);
+            // u8 element
+            if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+                l1BufferScaleAOffset_[bufferId] = l1BufferBOffset_[bufferId] + (bL1OneBuffer_ << 1) * (l1BufNum_ >> 1);
+            } else {
+                l1BufferScaleAOffset_[bufferId] = l1BufferBOffset_[bufferId] + bL1OneBuffer_ * (l1BufNum_ >> 1);
+            }
             l1BufferScaleBOffset_[bufferId] = l1BufferScaleAOffset_[bufferId] + scaleAL1OneBuffer_;
             l1BufferBiasOffset_[bufferId] = l1BufferScaleBOffset_[bufferId] + scaleBL1OneBuffer_;
         }
@@ -284,7 +301,7 @@ public:
             uint64_t kL0Iter = Cmct::Gemm::CeilDiv(curGmBKL1, baseK_);
             for (uint16_t iter1 = 0; iter1 < kL0Iter; ++iter1) {
                 auto curKL0 = (iter1 * baseK_ + baseK_ > curPadKL1) ? (curPadKL1 - iter1 * baseK_) : baseK_;
-                // Load data to L0 and open DB
+                // Load data to L0 and open DB(unit: B8)
                 uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 0x1);
                 AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
 
