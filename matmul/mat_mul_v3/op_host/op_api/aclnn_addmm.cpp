@@ -166,15 +166,15 @@ static inline bool CheckInputParamsForGemmV3BaseKernel(AclnnAddmmTensor& addmmTe
     auto mat1Dtype = addmmTensor.mat1->GetDataType();
     auto mat2Dtype = addmmTensor.mat2->GetDataType();
     auto selfDtype = addmmTensor.self->GetDataType();
-    if (mat1Dtype != ge::DT_FLOAT16 || mat1Dtype != ge::DT_BF16) {
+    if (mat1Dtype != ge::DT_FLOAT16 && mat1Dtype != ge::DT_BF16) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Unsupported mat1 dtype: %s.", op::ToString(mat1Dtype).GetString());
         return false;
     }
-    if (mat2Dtype != ge::DT_FLOAT16 || mat2Dtype != ge::DT_BF16) {
+    if (mat2Dtype != ge::DT_FLOAT16 && mat2Dtype != ge::DT_BF16) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Unsupported mat2 dtype: %s.", op::ToString(mat2Dtype).GetString());
         return false;
     }
-    if (selfDtype != ge::DT_FLOAT16 || selfDtype != ge::DT_BF16) {
+    if (selfDtype != ge::DT_FLOAT16 && selfDtype != ge::DT_BF16) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Unsupported self dtype: %s.", op::ToString(selfDtype).GetString());
         return false;
     }
@@ -216,6 +216,8 @@ static aclnnStatus CheckInputParams(AclnnAddmmTensor& addmmTensor, int8_t cubeMa
     // 5. 检查out必须和mat1@mat2的shape一致
     CHECK_RET(CheckOutShape(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out), ACLNN_ERR_PARAM_INVALID);
 
+    // 6. 检查是否满足GemmV3BaseKernel条件。
+    CHECK_RET(cubeMathType != USE_FP32_ADDMM || CheckInputParamsForGemmV3BaseKernel(addmmTensor), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
