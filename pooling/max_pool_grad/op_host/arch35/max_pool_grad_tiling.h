@@ -30,16 +30,16 @@ namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
 using namespace PoolGradNameSpace;
 
-class MaxPoolGradTilingBase : public TilingBaseClass {
+class MaxPoolGradTilingBase : public MaxPoolGradWithArgmaxTilingCommon {
 public:
-    explicit MaxPoolGradTilingBase(gert::TilingContext* context) : TilingBaseClass(context)
+    explicit MaxPoolGradTilingBase(gert::TilingContext* context) : MaxPoolGradWithArgmaxTilingCommon(context)
     {}
     ~MaxPoolGradTilingBase() override
     {}
 
     const std::string nodeName = "MaxPoolGrad";
-    PoolGradNCDHWTilingData* tilingData_ = context_->GetTilingData<PoolGradNCDHWTilingData>();
-    PoolGradNCDHWInputInfo inputData;
+    PoolSimtTilingData* tilingData_ = context_->GetTilingData<PoolSimtTilingData>();
+    PoolGradInputInfoCommon inputData;
     int64_t coreNum_{0};
     int64_t ubSize_{0};
 
@@ -55,34 +55,8 @@ public:
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
-    ge::graphStatus GetPlatformInfo() override;
-    bool IsCapable() override;
-    ge::graphStatus DoOpTiling() override;
-    ge::graphStatus DoLibApiTiling() override;
-    ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
     uint64_t GetTilingKey() const override;
-};
-
-class MaxPoolGradNCDHWSmallKernelTiling : public MaxPoolGradTilingBase {
-public:
-    explicit MaxPoolGradNCDHWSmallKernelTiling(gert::TilingContext* context)
-        : MaxPoolGradTilingBase(context)
-    {
-        base = new PoolGradNCDHWSmallKernelCommonTiling(&inputData);
-    }
-
-    ~MaxPoolGradNCDHWSmallKernelTiling()
-    {
-        delete base;
-    }
-private:
-    PoolGradNCDHWSmallKernelCommonTiling* base;
-    uint64_t GetTilingKey() const override;
-    bool IsCapable() override;
-    ge::graphStatus DoOpTiling() override;
-    ge::graphStatus PostTiling() override;
-
 };
 }  // namespace optiling
 

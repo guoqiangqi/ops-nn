@@ -46,12 +46,6 @@ constexpr uint32_t MAX_BLOCK_COUNT = 4095;
 constexpr size_t NC_DIM_NUM = 2;
 constexpr size_t NCHW_DIM_NUM = 4;
 
-static inline bool IsGreaterThanInt32Max(const PoolGradNCDHWInputInfo& inputData)
-{
-    int64_t cubeSize = inputData.hX * inputData.wX;
-    return cubeSize > static_cast<int64_t>(INT32_MAX);
-}
-
 bool MaxPoolGradTilingBase::CheckInputShape()
 {
     const gert::StorageShape* x1Shape = context_->GetInputShape(X1_INDEX);
@@ -291,22 +285,14 @@ ge::graphStatus MaxPoolGradTilingBase::CheckInputValid()
                 return ge::GRAPH_FAILED);
     // check 3
     // Check outerDim invaild
-    int64_t hoExpected, woExpected;
-    if (inputData.ceilMode) {
-        hoExpected = Ops::Base::CeilDiv((inputData.hX + NUM_TWO * pHTop + sh - dilationH * (kh - 1) - 1), sh);
-        woExpected = Ops::Base::CeilDiv((inputData.wX + NUM_TWO * pWTop + sw - dilationW * (kw - 1) - 1), sw);
-    } else {
-        hoExpected = (inputData.hX + NUM_TWO * pHTop + sh - dilationH * (kh - 1) - 1) / sh;
-        woExpected = (inputData.wX + NUM_TWO * pWTop + sw - dilationW * (kw - 1) - 1) / sw;
-    }
-    hoExpected = ((hoExpected - 1) * sh >= inputData.hX + pHTop) ? hoExpected - 1 : hoExpected;
-    woExpected = ((woExpected - 1) * sw >= inputData.wX + pWTop) ? woExpected - 1 : woExpected;
-    OP_CHECK_IF(
-        (doExpected <= 0) || (doExpected != inputData.dGrad) || (hoExpected <= 0) || (hoExpected != inputData.hGrad) ||
-            (woExpected <= 0) || (woExpected != inputData.wGrad),
-        OP_LOGE(context_->GetNodeName(), "OuterDim size invalid, doExpected: %ld, hoExpected: %ld, woExpected: %ld.",
-                doExpected, hoExpected, woExpected),
-        return ge::GRAPH_FAILED);
+    auto attrs = context_->GetAttrs();
+    const char* padMode = attrs->GetAttrPointer<char>(PADDING_ATTR_INDEX);
+    std::string padModeStr = padMode;
+    
+    OP_TILING_CHECK(
+       !CheckGradShape(inputData, padModeStr),
+       VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "MaxPoolGrad: grad shape is invalid"),
+       return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -314,7 +300,7 @@ ge::graphStatus MaxPoolGradTilingBase::CheckInputValid()
 void MaxPoolGradTilingBase::SetOtherInputParams()
 {
     inputData.inputDtype = context_->GetInputDesc(X1_INDEX)->GetDataType();
-    inputData.isInt32Meet = IsGreaterThanInt32Max(inputData) ? 1 : 0;
+    inputData.isInt32Meet = IsGreaterThanInt32MaxNCHW(inputData) ? 1 : 0;
 }
 
 ge::graphStatus MaxPoolGradTilingBase::GetShapeAttrsInfo()

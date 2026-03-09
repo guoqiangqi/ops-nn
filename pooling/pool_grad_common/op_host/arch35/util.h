@@ -12,6 +12,7 @@
  * \file util.h
  * \brief
  */
+#include "pool_grad_struct_common.h"
 
 #ifndef POOL_GRAD_COMMON_UTIL_H
 #define POOL_GRAD_COMMON_UTIL_H
@@ -20,6 +21,12 @@ static const gert::Shape g_vec_1_shape = {1};
 constexpr int64_t MAX_INT32 = 2147483647;
 static constexpr int64_t DIGIT_TWO = 2;
 static constexpr size_t WS_SYS_SIZE = static_cast<size_t>(16 * 1024 * 1024);
+
+static inline bool IsGreaterThanInt32MaxNCHW(const PoolGradInputInfoCommon& inputData)
+{
+    int64_t cubeSize = inputData.hX * inputData.wX;
+    return cubeSize > static_cast<int64_t>(INT32_MAX);
+}
 
 static bool IsInvalidPaddingMode(std::string padMode)
 {
