@@ -62,10 +62,14 @@ const std::vector<std::vector<ConvDtype>> SUPPORTED_CONV2D_TYPES_WITHOUT_BIAS = 
     {ConvDtype::FLOAT32, ConvDtype::FLOAT32, ConvDtype::FLOAT32},
     {ConvDtype::BFLOAT16, ConvDtype::BFLOAT16, ConvDtype::BFLOAT16}
 };
-uint64_t InferHo(uint64_t inputHi, uint64_t kH, uint64_t padTop, uint64_t padBottom, uint64_t dilationH, uint64_t strideH);
-uint64_t InferWo(uint64_t inputWi, uint64_t kW, uint64_t padLeft, uint64_t padRight, uint64_t dilationW, uint64_t strideW);
-uint64_t InferHi(uint64_t inputHo, uint64_t kH, uint64_t padTop, uint64_t padBottom, uint64_t dilationH, uint64_t strideH);
-uint64_t InferWi(uint64_t inputWo, uint64_t kW, uint64_t padLeft, uint64_t padRight, uint64_t dilationW, uint64_t strideW);
+uint64_t InferHo(uint64_t inputHi, uint64_t kH, uint64_t padTop,
+    uint64_t padBottom, uint64_t dilationH, uint64_t strideH);
+uint64_t InferWo(uint64_t inputWi, uint64_t kW, uint64_t padLeft,
+    uint64_t padRight, uint64_t dilationW, uint64_t strideW);
+uint64_t InferHi(uint64_t inputHo, uint64_t kH, uint64_t padTop,
+    uint64_t padBottom, uint64_t dilationH, uint64_t strideH);
+uint64_t InferWi(uint64_t inputWo, uint64_t kW, uint64_t padLeft,
+    uint64_t padRight, uint64_t dilationW, uint64_t strideW);
 int64_t InferHiL1(uint64_t inputHoL1, int64_t hi, uint64_t singlekH, uint64_t dilationH, uint64_t strideH);
 int64_t InferWiL1(uint64_t inputWoL1, int64_t wi, uint64_t singlekW, uint64_t dilationW, uint64_t strideW);
 

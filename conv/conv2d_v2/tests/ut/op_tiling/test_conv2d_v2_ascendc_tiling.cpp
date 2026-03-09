@@ -28,1624 +28,1611 @@
 #include "test_cube_util.h"
 #include "../../../../common/op_host/op_tiling/arch35/conv_base_utils.h"
 #include "../../../../common/op_host/op_tiling/arch35/conv_base.h"
+#include "test_conv2d_v2_ascendc_utils_tiling.h"
 
 using namespace std;
 using namespace ge;
 using namespace ut_util;
 
 namespace {
-uint64_t L1_Size = 524288;
-uint64_t n0 = 16;
-uint64_t mAL1_min = 16;
-uint64_t m0 = 16;
-uint64_t C0_SIZE = 32;
-bool dma_flag = false;
-
 class Conv2dv2Tiling : public testing::Test {
-    protected:
+   protected:
       static void SetUpTestCase() {}
       static void TearDownTestCase() {}
 };
 
-uint64_t InferHo(uint64_t inputHiL1, uint64_t singlekH, uint64_t padTop, uint64_t padBottom, uint64_t dilationH, uint64_t strideH)
-{
-    return (inputHiL1 + padTop + padBottom - dilationH * (singlekH - 1) - 1) / strideH + 1;
-}
-
-uint64_t InferWo(uint64_t inputWiL1, uint64_t singlekW, uint64_t padLeft, uint64_t padRight, uint64_t dilationW, uint64_t strideW)
-{
-    return (inputWiL1 + padLeft + padRight - dilationW * (singlekW - 1) - 1) / strideW + 1;
-}
-
-int64_t InferHiL1(uint64_t inputHoL1, int64_t hi, uint64_t singlekH, uint64_t dilationH, uint64_t strideH)
-{
-    int64_t khDilated = (singlekH - 1) * dilationH + 1;
-    int64_t tmpHiL1 = (inputHoL1 - 1) * strideH + khDilated;
-    if (tmpHiL1 > hi) {
-        tmpHiL1 = hi;
-    }
-
-    return tmpHiL1;
-}
-
-int64_t InferWiL1(uint64_t inputWoL1, int64_t wi, uint64_t singlekW, uint64_t dilationW, uint64_t strideW)
-{
-    int64_t kwDilated = (singlekW - 1) * dilationW + 1;
-    int64_t tmpWiL1 = (inputWoL1 - 1) * strideW + kwDilated;
-    if (tmpWiL1 > wi) {
-        tmpWiL1 = wi;
-    }
-
-    return tmpWiL1;
-}
-
-uint64_t ConvCeilDiv(uint64_t a, uint64_t b)
-{
-    return (a + b - 1) / b;
-}
-
-uint64_t ConvGcd(uint64_t a, uint64_t b) {
-    while (b != 0) {
-        uint64_t temp = a % b;
-        a = b;
-        b = temp;
-    }
-    return a;
-}
-
-uint64_t ConvAlignB(uint64_t a, uint64_t b)
-{
-    if (b == 0) {
-        return 0;
-    }
-    return ((a + b - 1) / b) * b;
-}
-
 struct TilingParam {
-    // api tilingdata
-    uint64_t orgHi;
-    uint64_t orgWi;
-    uint64_t orgHo;
-    uint64_t orgWo;
-    uint64_t oriHinxWin;
-    uint64_t singleCoreBatch;
-    uint64_t singleCoreHo;
-    uint64_t singleCoreWo;
-    uint32_t orgCi;
-    uint32_t orgCo;
-    uint32_t singleCoreCi;
-    uint32_t singleCoreCo;
-    uint32_t hoL1;
-    uint32_t woL1;
-    uint32_t kAL1;
-    uint32_t kBL1;
-    uint32_t khL1;
-    uint32_t kwL1;
-    uint32_t nBL1;
-    uint32_t hoL0;
-    uint32_t woL0;
-    uint32_t kL0;
-    uint32_t nL0;
-    uint32_t pBufferFlag;
-    uint32_t groups_api;
-    uint32_t enlarge_api;
-    uint32_t singleCoreGroups;
-    uint32_t singleCoreGroupOpt;
-    uint32_t bUbNStep;
-    uint32_t bUbKStep;
-    uint32_t khUb;
-    uint32_t kwUb;
-    uint32_t kernelHxkernelW;
-    uint32_t kernelHxkernelWxkernelD;
-    uint32_t aL1SpaceSize;
-    uint32_t multiNBL1;
-    uint32_t cinAInCore;
-    uint32_t cinATailInCore;
-    uint32_t cinBInCore;
-    uint32_t cinBTailInCore;
-    uint32_t mStep;
-    uint32_t kStep;
-    uint32_t nStep;
-    uint32_t fmapKStride;
-    uint32_t weightKStride;
-    uint32_t cinOffsetBlockInGM;
-    uint32_t coutOffsetBlock;
-    uint32_t nL1DivBlockSize;
-    uint32_t kernelH;
-    uint32_t kernelW;
-    uint32_t strideH_api;
-    uint32_t strideW_api;
-    uint32_t dilationH_api;
-    uint32_t dilationW_api;
-    uint32_t padTop_api;
-    uint32_t padBottom;
-    uint32_t padLeft_api;
-    uint32_t padRight;
-    uint32_t innerBatch;
-    uint8_t iterateMNOrder;
-    uint8_t biasFullLoadFlag;
-    uint8_t fixpParamsFullLoadFlag;
-    uint8_t hf32Enable;
-    uint8_t hf32TransMode;
-    uint8_t hasBias_api;
-    uint8_t hasScale;
-    uint8_t dualOutput;
-    uint8_t quantMode0;
-    uint8_t reluMode0;
-    uint8_t clipMode0;
-    uint8_t quantMode1;
-    uint8_t reluMode1;
-    uint8_t clipMode1;
-    int8_t offsetx;
-    int8_t roundMode;
-    // ops tilingdata
-    uint64_t hin;
-    uint64_t win;
-    uint64_t hout;
-    uint64_t wout;
-    uint32_t batch;
-    uint32_t cin;
-    uint32_t cout;
-    uint32_t kh;
-    uint32_t kw;
-    uint32_t batchDim;
-    uint32_t groupDim;
-    uint32_t nDim;
-    uint32_t hoDim;
-    uint32_t woDim;
-    uint32_t strideH;
-    uint32_t strideW;
-    uint32_t dilationH;
-    uint32_t dilationW;
-    uint32_t padTop;
-    uint32_t padLeft;
-    uint32_t groups;
-    uint32_t enlarge;
-    uint32_t cinOpt;
-    uint32_t coutOpt;
-    uint32_t groupOpt;
-    uint8_t hasBias;
+   // api tilingdata
+   uint64_t orgHi;
+   uint64_t orgWi;
+   uint64_t orgHo;
+   uint64_t orgWo;
+   uint64_t oriHinxWin;
+   uint64_t singleCoreBatch;
+   uint64_t singleCoreHo;
+   uint64_t singleCoreWo;
+   uint32_t orgCi;
+   uint32_t orgCo;
+   uint32_t singleCoreCi;
+   uint32_t singleCoreCo;
+   uint32_t hoL1;
+   uint32_t woL1;
+   uint32_t kAL1;
+   uint32_t kBL1;
+   uint32_t khL1;
+   uint32_t kwL1;
+   uint32_t nBL1;
+   uint32_t hoL0;
+   uint32_t woL0;
+   uint32_t kL0;
+   uint32_t nL0;
+   uint32_t pBufferFlag;
+   uint32_t groups_api;
+   uint32_t enlarge_api;
+   uint32_t singleCoreGroups;
+   uint32_t singleCoreGroupOpt;
+   uint32_t bUbNStep;
+   uint32_t bUbKStep;
+   uint32_t khUb;
+   uint32_t kwUb;
+   uint32_t kernelHxkernelW;
+   uint32_t kernelHxkernelWxkernelD;
+   uint32_t aL1SpaceSize;
+   uint32_t multiNBL1;
+   uint32_t cinAInCore;
+   uint32_t cinATailInCore;
+   uint32_t cinBInCore;
+   uint32_t cinBTailInCore;
+   uint32_t mStep;
+   uint32_t kStep;
+   uint32_t nStep;
+   uint32_t fmapKStride;
+   uint32_t weightKStride;
+   uint32_t cinOffsetBlockInGM;
+   uint32_t coutOffsetBlock;
+   uint32_t nL1DivBlockSize;
+   uint32_t kernelH;
+   uint32_t kernelW;
+   uint32_t strideH_api;
+   uint32_t strideW_api;
+   uint32_t dilationH_api;
+   uint32_t dilationW_api;
+   uint32_t padTop_api;
+   uint32_t padBottom;
+   uint32_t padLeft_api;
+   uint32_t padRight;
+   uint32_t innerBatch;
+   uint8_t iterateMNOrder;
+   uint8_t biasFullLoadFlag;
+   uint8_t fixpParamsFullLoadFlag;
+   uint8_t hf32Enable;
+   uint8_t hf32TransMode;
+   uint8_t hasBias_api;
+   uint8_t hasScale;
+   uint8_t dualOutput;
+   uint8_t quantMode0;
+   uint8_t reluMode0;
+   uint8_t clipMode0;
+   uint8_t quantMode1;
+   uint8_t reluMode1;
+   uint8_t clipMode1;
+   int8_t offsetx;
+   int8_t roundMode;
+   // ops tilingdata
+   uint64_t hin;
+   uint64_t win;
+   uint64_t hout;
+   uint64_t wout;
+   uint32_t batch;
+   uint32_t cin;
+   uint32_t cout;
+   uint32_t kh;
+   uint32_t kw;
+   uint32_t batchDim;
+   uint32_t groupDim;
+   uint32_t nDim;
+   uint32_t hoDim;
+   uint32_t woDim;
+   uint32_t strideH;
+   uint32_t strideW;
+   uint32_t dilationH;
+   uint32_t dilationW;
+   uint32_t padTop;
+   uint32_t padLeft;
+   uint32_t groups;
+   uint32_t enlarge;
+   uint32_t cinOpt;
+   uint32_t coutOpt;
+   uint32_t groupOpt;
+   uint8_t hasBias;
 };
 
-bool isConv1dFlag(uint64_t Hi, uint64_t Hk, uint64_t dilationH, uint64_t strideH, int64_t padTop, int64_t padBottom, bool hasScale, bool isC04Mode)
+bool isConv1dFlag(uint64_t Hi, uint64_t Hk, uint64_t dilationH, uint64_t strideH,
+                  int64_t padTop, int64_t padBottom, bool isC04Mode)
 {
-    if (isC04Mode) {
-        return false;
-    }
-    if (Hi == 1 && Hk == 1 && strideH == 1 && dilationH == 1 &&
-        padTop == 0 && padBottom == 0) {
-        return true;
-    }
-    return false;
+   if (isC04Mode) {
+      return false;
+   }
+   if (Hi == 1 && Hk == 1 && strideH == 1 && dilationH == 1 &&
+      padTop == 0 && padBottom == 0) {
+      return true;
+   }
+   return false;
 }
 
 uint64_t CalcMinUsedL1SizeInMsplitMode(TilingParam &tilingData, uint32_t kAL1min, uint32_t kBL1min,
   uint32_t fMapDtypeSize, uint32_t biasDtypeSize, uint32_t weightDtypeSize, uint32_t scaleDtypeSize, bool hasScale)
 {
-    uint64_t nBL1min = n0;
-    uint64_t biasUsedL1Size = tilingData.hasBias_api ? ConvAlignB(nBL1min * biasDtypeSize, 32) : 0;
-    uint64_t scaleUsedL1Size = hasScale ? ConvAlignB(nBL1min * scaleDtypeSize, 32) : 0;
-    uint64_t weightUsedL1Size = ConvAlignB(kBL1min * nBL1min * weightDtypeSize, 32);
-    uint64_t hoAL1min = std::min(m0 / tilingData.orgWo + 2, tilingData.orgHo);
-    uint64_t hiAL1min = InferHiL1(hoAL1min, tilingData.orgHi, tilingData.kernelH, tilingData.dilationH_api, tilingData.strideH_api);
-    uint64_t fmapUsedL1Size = ConvAlignB(hiAL1min * tilingData.orgWi * kAL1min * fMapDtypeSize, 32);
-    uint64_t minL1LoadSize = biasUsedL1Size + fmapUsedL1Size + weightUsedL1Size + scaleUsedL1Size;
-    return minL1LoadSize;
+   uint64_t nBL1min = CUBE_N0;
+   uint64_t biasUsedL1Size = tilingData.hasBias_api ? ConvAlignB(nBL1min * biasDtypeSize, 32) : 0;
+   uint64_t scaleUsedL1Size = hasScale ? ConvAlignB(nBL1min * scaleDtypeSize, 32) : 0;
+   uint64_t weightUsedL1Size = ConvAlignB(kBL1min * nBL1min * weightDtypeSize, 32);
+   uint64_t hoAL1min = std::min(CUBE_M0 / tilingData.orgWo + 2, tilingData.orgHo);
+   uint64_t hiAL1min = InferHiL1(hoAL1min, tilingData.orgHi, tilingData.kernelH,
+                                 tilingData.dilationH_api, tilingData.strideH_api);
+   uint64_t fmapUsedL1Size = ConvAlignB(hiAL1min * tilingData.orgWi * kAL1min * fMapDtypeSize, 32);
+   uint64_t minL1LoadSize = biasUsedL1Size + fmapUsedL1Size + weightUsedL1Size + scaleUsedL1Size;
+   return minL1LoadSize;
 }
 
 uint64_t CalcMinUsedL1SizeInHWsplitMode(TilingParam &tilingData, uint32_t kAL1min, uint32_t kBL1min, uint32_t wiAL1min,
   uint32_t fMapDtypeSize, uint32_t biasDtypeSize, uint32_t weightDtypeSize, uint32_t scaleDtypeSize, bool hasScale)
 {
-    uint64_t nBL1min = n0;
-    uint64_t biasUsedL1Size = tilingData.hasBias_api ? ConvAlignB(nBL1min * biasDtypeSize, 32) : 0;
-    uint64_t scaleUsedL1Size = hasScale ? ConvAlignB(nBL1min * scaleDtypeSize, 32) : 0;
-    uint64_t weightUsedL1Size = ConvAlignB(kBL1min * nBL1min * weightDtypeSize, 32);
-    uint64_t hoAL1min = tilingData.orgWo < m0 ? ConvCeilDiv(m0, tilingData.orgWo) : 1;
-    uint64_t hiAL1min = InferHiL1(hoAL1min, tilingData.orgHi, tilingData.kernelH, tilingData.dilationH_api, tilingData.strideH_api);
-    uint64_t fmapUsedL1Size = ConvAlignB(hiAL1min * wiAL1min * kAL1min * fMapDtypeSize, 32);
+   uint64_t nBL1min = CUBE_N0;
+   uint64_t biasUsedL1Size = tilingData.hasBias_api ? ConvAlignB(nBL1min * biasDtypeSize, 32) : 0;
+   uint64_t scaleUsedL1Size = hasScale ? ConvAlignB(nBL1min * scaleDtypeSize, 32) : 0;
+   uint64_t weightUsedL1Size = ConvAlignB(kBL1min * nBL1min * weightDtypeSize, 32);
+   uint64_t hoAL1min = tilingData.orgWo < CUBE_M0 ? ConvCeilDiv(CUBE_M0, tilingData.orgWo) : 1;
+   uint64_t hiAL1min = InferHiL1(hoAL1min, tilingData.orgHi, tilingData.kernelH,
+                                 tilingData.dilationH_api, tilingData.strideH_api);
+   uint64_t fmapUsedL1Size = ConvAlignB(hiAL1min * wiAL1min * kAL1min * fMapDtypeSize, 32);
 
-    uint64_t minL1LoadSize = biasUsedL1Size + scaleUsedL1Size + fmapUsedL1Size + weightUsedL1Size;
-    return minL1LoadSize;
+   uint64_t minL1LoadSize = biasUsedL1Size + scaleUsedL1Size + fmapUsedL1Size + weightUsedL1Size;
+   return minL1LoadSize;
 }
 
 bool CheckL1SizeLimitsInHWsplitMode(TilingParam &tilingData,
   uint32_t fMapDtypeSize, uint32_t biasDtypeSize, uint32_t weightDtypeSize, uint32_t scaleDtypeSize, bool hasScale)
 {
-    // require hiL1 * wiL1 >= m0
-    uint64_t woAL1min = m0;
-    uint32_t k0 = 32 / fMapDtypeSize;
-    uint64_t wiAL1min = InferWiL1(woAL1min, tilingData.orgWi, tilingData.kernelW, tilingData.dilationW, tilingData.strideW);
-    uint64_t usdL1SizeUnderMinHWtiling = CalcMinUsedL1SizeInHWsplitMode(tilingData, k0, tilingData.kernelH * tilingData.kernelW * k0, wiAL1min,
+   // require hiL1 * wiL1 >= CUBE_M0
+   uint64_t woAL1min = CUBE_M0;
+   uint32_t k0 = CUBE_C0_SIZE / fMapDtypeSize;
+   uint64_t wiAL1min = InferWiL1(woAL1min, tilingData.orgWi, tilingData.kernelW,
+      tilingData.dilationW, tilingData.strideW);
+   uint64_t usdL1SizeUnderMinHWtiling = CalcMinUsedL1SizeInHWsplitMode(tilingData, k0,
+      tilingData.kernelH * tilingData.kernelW * k0, wiAL1min,
       fMapDtypeSize, biasDtypeSize, weightDtypeSize, scaleDtypeSize, hasScale);
-    if (usdL1SizeUnderMinHWtiling > 524288) {
-        return false;
-    }
-    return true;
+   if (usdL1SizeUnderMinHWtiling > MEM_SIZE_512K) {
+      return false;
+   }
+   return true;
 }
  
 bool CheckL1SizeLimitsInMsplitMode(TilingParam &tilingData,
   uint32_t fMapDtypeSize, uint32_t biasDtypeSize, uint32_t weightDtypeSize, uint32_t scaleDtypeSize, bool hasScale)
 {
-    uint32_t k0 = 32 / fMapDtypeSize;
-    uint64_t usdL1SizeUnderMinMtiling = CalcMinUsedL1SizeInMsplitMode(tilingData, k0, tilingData.kernelH * tilingData.kernelW * k0,
-      fMapDtypeSize, biasDtypeSize, weightDtypeSize, scaleDtypeSize, hasScale);
-    if (usdL1SizeUnderMinMtiling > 524288) {
-        return false;
-    }
-    return true;
+   uint32_t k0 = CUBE_C0_SIZE / fMapDtypeSize;
+   uint64_t usdL1SizeUnderMinMtiling = CalcMinUsedL1SizeInMsplitMode(tilingData, k0,
+      tilingData.kernelH * tilingData.kernelW * k0, fMapDtypeSize, biasDtypeSize,
+      weightDtypeSize, scaleDtypeSize, hasScale);
+   if (usdL1SizeUnderMinMtiling > MEM_SIZE_512K) {
+      return false;
+   }
+   return true;
 }
 
 bool CheckC04L1SizeLimitsInHWsplitMode(TilingParam &tilingData,
   uint32_t fMapDtypeSize, uint32_t biasDtypeSize, uint32_t weightDtypeSize, uint32_t scaleDtypeSize, bool hasScale)
 {
-    // c04 require wi fulload L1
-    uint32_t k0 = 32 / fMapDtypeSize;
-    uint64_t usdL1SizeUnderMinHWtiling = CalcMinUsedL1SizeInHWsplitMode(tilingData, 4, ConvAlignB(
-        4 * tilingData.kernelH * tilingData.kernelW, k0), tilingData.orgWi,
-        fMapDtypeSize, biasDtypeSize, weightDtypeSize, scaleDtypeSize, hasScale);
-    if (usdL1SizeUnderMinHWtiling > 524288) {
-        return false;
-    }
-    return true;
+   // c04 require wi fulload L1
+   uint32_t k0 = CUBE_C0_SIZE / fMapDtypeSize;
+   uint64_t usdL1SizeUnderMinHWtiling = CalcMinUsedL1SizeInHWsplitMode(tilingData, 4, ConvAlignB(
+      4 * tilingData.kernelH * tilingData.kernelW, k0), tilingData.orgWi,
+      fMapDtypeSize, biasDtypeSize, weightDtypeSize, scaleDtypeSize, hasScale);
+   if (usdL1SizeUnderMinHWtiling > MEM_SIZE_512K) {
+      return false;
+   }
+   return true;
 }
  
 bool CheckC04L1SizeLimitsInMsplitMode(TilingParam &tilingData,
   uint32_t fMapDtypeSize, uint32_t biasDtypeSize, uint32_t weightDtypeSize, uint32_t scaleDtypeSize, bool hasScale)
 {
-    uint32_t k0 = 32 / fMapDtypeSize;
-    uint64_t c04UsdL1SizeUnderMinMtiling = CalcMinUsedL1SizeInMsplitMode(tilingData, 4, ConvAlignB(4 * tilingData.kernelH * tilingData.kernelW, k0),
+   uint32_t k0 = CUBE_C0_SIZE / fMapDtypeSize;
+   uint64_t c04UsdL1SizeUnderMinMtiling = CalcMinUsedL1SizeInMsplitMode(tilingData, 4,
+      ConvAlignB(4 * tilingData.kernelH * tilingData.kernelW, k0),
       fMapDtypeSize, biasDtypeSize, weightDtypeSize, scaleDtypeSize, hasScale);
-    if (c04UsdL1SizeUnderMinMtiling > 524288) {
-        return false;
-    }
-    return true;
+   if (c04UsdL1SizeUnderMinMtiling > MEM_SIZE_512K) {
+      return false;
+   }
+   return true;
 }
 
 // M split mode return 1, HW split mode retun 0, M and HW split mode both fail return -1
-int32_t GetSplitMode(TilingParam &tilingData, uint32_t featuremapDtyeSize, uint32_t weightDtypeSize, bool hasScale, bool isC04Mode)
+int32_t GetSplitMode(TilingParam &tilingData, uint32_t featuremapDtyeSize, uint32_t weightDtypeSize,
+                     bool hasScale, bool isC04Mode)
 {
-	uint32_t biasDtyeSize = 0;
-  uint32_t scaleDtyeSize = 0;
-	if (tilingData.hasBias) {
-		if (hasScale) {
-			biasDtyeSize = 4; // biasdetype is int32 for int8; biasdetype is fp32 for hif8/fp8
-		}
-		else {
-			biasDtyeSize = featuremapDtyeSize; // biasdtype is same as fmdtype for fp32/hf32/fp16/bf16
-		}
-	}
-	if (hasScale) {
-		scaleDtyeSize = 8; // scaleDtye is int64/uint64 for int8/hif8/fp8
-	}
-  bool MsplitModeL1LimitCheckRes = false;
-  bool HWsplitModeL1LimitCheckRes = false;
-  if (isC04Mode) {
-    MsplitModeL1LimitCheckRes = CheckC04L1SizeLimitsInMsplitMode(tilingData, featuremapDtyeSize, biasDtyeSize, weightDtypeSize, scaleDtyeSize, hasScale);
-    HWsplitModeL1LimitCheckRes = CheckC04L1SizeLimitsInHWsplitMode(tilingData, featuremapDtyeSize, biasDtyeSize, weightDtypeSize, scaleDtyeSize, hasScale);
-  } else {
-    MsplitModeL1LimitCheckRes = CheckL1SizeLimitsInMsplitMode(tilingData, featuremapDtyeSize, biasDtyeSize, weightDtypeSize, scaleDtyeSize, hasScale);
-    HWsplitModeL1LimitCheckRes = CheckL1SizeLimitsInHWsplitMode(tilingData, featuremapDtyeSize, biasDtyeSize, weightDtypeSize, scaleDtyeSize, hasScale);
-  }
-  if (isConv1dFlag(tilingData.orgHi, tilingData.kernelH, tilingData.dilationH, tilingData.strideH, tilingData.padTop, tilingData.padBottom, hasScale, false)) {
+   uint32_t biasDtyeSize = 0;
+   uint32_t scaleDtyeSize = 0;
+   if (tilingData.hasBias) {
+      if (hasScale) {
+         biasDtyeSize = 4; // biasdetype is int32 for int8; biasdetype is fp32 for hif8/fp8
+      } else {
+         biasDtyeSize = featuremapDtyeSize; // biasdtype is same as fmdtype for fp32/hf32/fp16/bf16
+      }
+   }
+   if (hasScale) {
+      scaleDtyeSize = 8; // scaleDtye is int64/uint64 for int8/hif8/fp8
+   }
+   bool MsplitModeL1LimitCheckRes = false;
+   bool HWsplitModeL1LimitCheckRes = false;
+   if (isC04Mode) {
+      MsplitModeL1LimitCheckRes = CheckC04L1SizeLimitsInMsplitMode(tilingData, featuremapDtyeSize, biasDtyeSize,
+         weightDtypeSize, scaleDtyeSize, hasScale);
+      HWsplitModeL1LimitCheckRes = CheckC04L1SizeLimitsInHWsplitMode(tilingData, featuremapDtyeSize, biasDtyeSize,
+         weightDtypeSize, scaleDtyeSize, hasScale);
+   } else {
+      MsplitModeL1LimitCheckRes = CheckL1SizeLimitsInMsplitMode(tilingData, featuremapDtyeSize, biasDtyeSize,
+         weightDtypeSize, scaleDtyeSize, hasScale);
+      HWsplitModeL1LimitCheckRes = CheckL1SizeLimitsInHWsplitMode(tilingData, featuremapDtyeSize, biasDtyeSize,
+         weightDtypeSize, scaleDtyeSize, hasScale);
+   }
+   bool isConv1d = isConv1dFlag(tilingData.orgHi, tilingData.kernelH, tilingData.dilationH,
+      tilingData.strideH, tilingData.padTop, tilingData.padBottom, hasScale, false);
+   if (isConv1d) {
       MsplitModeL1LimitCheckRes = false; // only hw split mode in conv1d
-  }
+   }
 
-	if(MsplitModeL1LimitCheckRes && HWsplitModeL1LimitCheckRes) {
-		return 1;
-	}
-	if(!MsplitModeL1LimitCheckRes && HWsplitModeL1LimitCheckRes) {
-		return 0;
-	}
-	if(MsplitModeL1LimitCheckRes && !HWsplitModeL1LimitCheckRes) {
-		return 1;
-	}
-	if(!MsplitModeL1LimitCheckRes && !HWsplitModeL1LimitCheckRes) {
-		return -1;
-	}
+   if(MsplitModeL1LimitCheckRes && HWsplitModeL1LimitCheckRes) {
+      return 1;
+   }
+   if(!MsplitModeL1LimitCheckRes && HWsplitModeL1LimitCheckRes) {
+      return 0;
+   }
+   if(MsplitModeL1LimitCheckRes && !HWsplitModeL1LimitCheckRes) {
+      return 1;
+   }
+   if(!MsplitModeL1LimitCheckRes && !HWsplitModeL1LimitCheckRes) {
+      return -1;
+   }
+   return 0;
 }
 
 uint64_t CalcUsdL1Size(TilingParam &tilingData,
-					   uint32_t featuremapDtyeSize,
-					   uint32_t weightDtyeSize,
-					   uint64_t n0,
-					   uint32_t outputOrder,
+                       uint32_t featuremapDtyeSize,
+                       uint32_t weightDtyeSize,
+                       uint32_t outputOrder,
                        int8_t pbAL1,
                        int8_t pbBL1,
                        int64_t padCompensationValue,
-					   bool hasBias,
-					   bool hasQuantScale,
-					   bool isC04Flag)
+                       bool hasBias,
+                       bool hasQuantScale,
+                       bool isC04Flag)
 {
-    
-    uint32_t biasDtyeSize = 0;
-    uint32_t scaleDtyeSize = 0;
-	if(hasBias) {
-		if(hasQuantScale) {
-      biasDtyeSize = 4; // biasdetype is int32 for int8; biasdetype is fp32 for hif8/fp8
-		}
-		else {
-			biasDtyeSize = featuremapDtyeSize; // biasdtype is same as fmdtype for fp32/hf32/fp16/bf16
-		}
-	}
-	if(hasQuantScale) {
-		scaleDtyeSize = 8; // scaleDtye is int64/uint64 for int8/hif8/fp8
-	}
-    uint64_t curl1Size = 0;
-    uint64_t al1Size = 0;
-    uint64_t bl1Size = 0;
-    uint64_t biasL1Size = 0;
-    uint64_t scaleL1Size = 0;
-    if (outputOrder == 1) { // Mmode
-        uint64_t mL1Max = tilingData.hoL1 < tilingData.singleCoreHo ? tilingData.hoL1 : tilingData.singleCoreHo;
-        uint64_t hoAL1Tmp = min(mL1Max / tilingData.orgWo + 2, tilingData.orgHo);
-        uint64_t hiL1Tmp = min((hoAL1Tmp - 1) * tilingData.strideH + (tilingData.kernelH - 1) / tilingData.dilationH + 1, tilingData.orgHi);
-        al1Size = hiL1Tmp * tilingData.orgWi * (tilingData.kAL1 / (tilingData.kernelH * tilingData.kernelW)) * (pbAL1 + 1) * featuremapDtyeSize;
-        bl1Size = tilingData.nBL1 * tilingData.kBL1 * (pbBL1 + 1) * weightDtyeSize;
-        if (hasBias) {
-            if (tilingData.biasFullLoadFlag == 1) {
-                biasL1Size = ConvCeilDiv(tilingData.singleCoreCo, n0) * n0 * biasDtyeSize;
-            } else { // tilingData.biasFullLoadFlag == 0
-                biasL1Size = tilingData.nL0 * biasDtyeSize;
-            }
-        }
-        if (hasQuantScale) {
-            if (tilingData.fixpParamsFullLoadFlag) {
-                scaleL1Size = ConvCeilDiv(tilingData.singleCoreCo, n0) * n0 * scaleDtyeSize;
-            } else {
-                scaleL1Size = tilingData.nL0 * scaleDtyeSize;
-            }
-        }
-        curl1Size = al1Size + bl1Size + biasL1Size + scaleL1Size;
-    } else { // HWmode
-        uint64_t hiL1 = InferHiL1(tilingData.hoL1, tilingData.orgHi, tilingData.kernelH, tilingData.dilationH, tilingData.strideH);
-        uint64_t wiL1 = InferWiL1(tilingData.woL1, tilingData.orgWi, tilingData.kernelW, tilingData.dilationW, tilingData.strideW);
-        al1Size = hiL1 * wiL1 * (tilingData.kAL1 / (tilingData.kernelH * tilingData.kernelW)) * (pbAL1 + 1) * featuremapDtyeSize;
-        if (isC04Flag) {
-            al1Size = ConvCeilDiv(hiL1 * wiL1 * 4 * featuremapDtyeSize, 32) * 32 * (pbAL1 + 1);
-        }
-        bl1Size = tilingData.nBL1 * tilingData.kBL1 * weightDtyeSize;
-        if (hasBias) {
-            if (tilingData.biasFullLoadFlag) {
-                biasL1Size = ConvCeilDiv(tilingData.singleCoreCo, n0) * n0 * biasDtyeSize;
-            } else {
-                biasL1Size = tilingData.nBL1 * biasDtyeSize;
-            }
-        }
-        if (hasQuantScale) {
-            if (tilingData.fixpParamsFullLoadFlag) {
-                scaleL1Size = ConvCeilDiv(tilingData.singleCoreCo, n0) * n0 * scaleDtyeSize;
-            } else {
-                scaleL1Size = tilingData.nBL1 * scaleDtyeSize;
-            }
-        }
-        curl1Size = al1Size + bl1Size + biasL1Size + scaleL1Size;
+   uint32_t biasDtyeSize = 0;
+   uint32_t scaleDtyeSize = 0;
+   if(hasBias) {
+      if (hasQuantScale) {
+         biasDtyeSize = 4; // biasdetype is int32 for int8; biasdetype is fp32 for hif8/fp8
+      } else {
+         biasDtyeSize = featuremapDtyeSize; // biasdtype is same as fmdtype for fp32/hf32/fp16/bf16
+      }
+   }
+   if(hasQuantScale) {
+      scaleDtyeSize = 8; // scaleDtye is int64/uint64 for int8/hif8/fp8
+   }
+   uint64_t curl1Size = 0;
+   uint64_t al1Size = 0;
+   uint64_t bl1Size = 0;
+   uint64_t biasL1Size = 0;
+   uint64_t scaleL1Size = 0;
+   if (outputOrder == 1) { // Mmode
+      uint64_t mL1Max = tilingData.hoL1 < tilingData.singleCoreHo ? tilingData.hoL1 : tilingData.singleCoreHo;
+      uint64_t hoAL1Tmp = min(mL1Max / tilingData.orgWo + 2, tilingData.orgHo);
+      uint64_t hiL1Tmp = min((hoAL1Tmp - 1) * tilingData.strideH + (tilingData.kernelH - 1) / tilingData.dilationH + 1,
+         tilingData.orgHi);
+      al1Size = hiL1Tmp * tilingData.orgWi * (tilingData.kAL1 / (tilingData.kernelH * tilingData.kernelW)) *
+         (pbAL1 + 1) * featuremapDtyeSize;
+      bl1Size = tilingData.nBL1 * tilingData.kBL1 * (pbBL1 + 1) * weightDtyeSize;
+      if (hasBias) {
+         if (tilingData.biasFullLoadFlag == 1) {
+            biasL1Size = ConvCeilDiv(tilingData.singleCoreCo, CUBE_N0) * CUBE_N0 * biasDtyeSize;
+         } else { // tilingData.biasFullLoadFlag == 0
+            biasL1Size = tilingData.nL0 * biasDtyeSize;
+         }
+      }
+      if (hasQuantScale) {
+         if (tilingData.fixpParamsFullLoadFlag) {
+            scaleL1Size = ConvCeilDiv(tilingData.singleCoreCo, CUBE_N0) * CUBE_N0 * scaleDtyeSize;
+         } else {
+            scaleL1Size = tilingData.nL0 * scaleDtyeSize;
+         }
+      }
+      curl1Size = al1Size + bl1Size + biasL1Size + scaleL1Size;
     }
 
-    return curl1Size;
+   if (outputOrder == 0) { // HWmode
+      uint64_t hiL1 = InferHiL1(tilingData.hoL1, tilingData.orgHi, tilingData.kernelH,
+         tilingData.dilationH, tilingData.strideH);
+      uint64_t wiL1 = InferWiL1(tilingData.woL1, tilingData.orgWi, tilingData.kernelW,
+         tilingData.dilationW, tilingData.strideW);
+      al1Size = hiL1 * wiL1 * (tilingData.kAL1 / (tilingData.kernelH * tilingData.kernelW)) *
+         (pbAL1 + 1) * featuremapDtyeSize;
+      if (isC04Flag) {
+         al1Size = ConvCeilDiv(hiL1 * wiL1 * 4 * featuremapDtyeSize, 32) * 32 * (pbAL1 + 1);
+      }
+      bl1Size = tilingData.nBL1 * tilingData.kBL1 * weightDtyeSize;
+      if (hasBias) {
+         if (tilingData.biasFullLoadFlag) {
+            biasL1Size = ConvCeilDiv(tilingData.singleCoreCo, CUBE_N0) * CUBE_N0 * biasDtyeSize;
+         } else {
+            biasL1Size = tilingData.nBL1 * biasDtyeSize;
+         }
+      }
+      if (hasQuantScale) {
+         if (tilingData.fixpParamsFullLoadFlag) {
+            scaleL1Size = ConvCeilDiv(tilingData.singleCoreCo, CUBE_N0) * CUBE_N0 * scaleDtyeSize;
+         } else {
+            scaleL1Size = tilingData.nBL1 * scaleDtyeSize;
+         }
+      }
+      curl1Size = al1Size + bl1Size + biasL1Size + scaleL1Size;
+   }
+
+   return curl1Size;
 }
 
 uint64_t CalcUsdL0ASize(TilingParam &tilingData,
-					   uint32_t outputOrder,
-					   uint32_t featuremapDtyeSize,
-                       int8_t pbAL0)
+                        uint32_t outputOrder,
+                        uint32_t featuremapDtyeSize,
+                        int8_t pbAL0)
 {
-    uint64_t curl0aSize = 0;
-    if (outputOrder == 0) {
-        curl0aSize = tilingData.hoL0 * tilingData.woL0 * tilingData.kL0 * (pbAL0 + 1) * featuremapDtyeSize;
-    } else {
-        curl0aSize = tilingData.hoL0 * tilingData.kL0 * (pbAL0 + 1) * featuremapDtyeSize;
-    }
-    return curl0aSize;
+   uint64_t curl0aSize = 0;
+   if (outputOrder == 0) {
+      curl0aSize = tilingData.hoL0 * tilingData.woL0 * tilingData.kL0 * (pbAL0 + 1) * featuremapDtyeSize;
+   } else {
+      curl0aSize = tilingData.hoL0 * tilingData.kL0 * (pbAL0 + 1) * featuremapDtyeSize;
+   }
+   return curl0aSize;
 }
 
 uint64_t CalcUsdL0BSize(TilingParam &tilingData,
-					   uint32_t weightDtyeSize,
-                       int8_t pbBL0)
+                        uint32_t weightDtyeSize,
+                        int8_t pbBL0)
 {
-    return tilingData.nL0 * tilingData.kL0 * (pbBL0 + 1) * weightDtyeSize;
+   return tilingData.nL0 * tilingData.kL0 * (pbBL0 + 1) * weightDtyeSize;
 }
 
 uint64_t CalcUsdL0CSize(TilingParam &tilingData,
-					   uint32_t outputOrder,
-                       int8_t pbCL0)
+                        uint32_t outputOrder,
+                        int8_t pbCL0)
 {
-    uint64_t curl0cSize = 0;
-    uint32_t mmadDtypeSize = 4;
-    if (outputOrder == 0) {
-        curl0cSize = tilingData.hoL0 * tilingData.woL0 * tilingData.nL0 * (pbCL0 + 1) * mmadDtypeSize;
-    } else {
-        curl0cSize = tilingData.hoL0 * tilingData.nL0 * (pbCL0 + 1) * mmadDtypeSize;
-    }
-    return curl0cSize;
+   uint64_t curl0cSize = 0;
+   uint32_t mmadDtypeSize = 4;
+   if (outputOrder == 0) {
+      curl0cSize = tilingData.hoL0 * tilingData.woL0 * tilingData.nL0 * (pbCL0 + 1) * mmadDtypeSize;
+   } else {
+      curl0cSize = tilingData.hoL0 * tilingData.nL0 * (pbCL0 + 1) * mmadDtypeSize;
+   }
+   return curl0cSize;
 }
 
 void GetInitBasicBlockMN(TilingParam &tilingData, uint64_t& basicBlockM, uint64_t& basicBlockN)
 {
-    constexpr uint32_t BASICBLOCK_BOUNDARY_VALUE_64 = 64;
-    constexpr uint32_t BASICBLOCK_BOUNDARY_VALUE_128 = 128;
-    constexpr uint32_t BASICBLOCK_INIT_VALUE_64 = 64;
-    constexpr uint32_t BASICBLOCK_INIT_VALUE_128 = 128;
-    constexpr uint32_t BASICBLOCK_INIT_VALUE_256 = 256;
-    constexpr uint32_t BASICBLOCK_INIT_VALUE_512 = 512;
-    constexpr uint32_t BASICBLOCK_INIT_VALUE_1024 = 1024;
-    
-    uint64_t howo = tilingData.hout * tilingData.wout;
-    if (tilingData.cout <= BASICBLOCK_BOUNDARY_VALUE_64) {
-        basicBlockM = BASICBLOCK_INIT_VALUE_1024;
-        basicBlockN = BASICBLOCK_INIT_VALUE_64;
-    } else if (tilingData.cout > BASICBLOCK_BOUNDARY_VALUE_64
-        && tilingData.cout <= BASICBLOCK_BOUNDARY_VALUE_128) {
-        basicBlockM = BASICBLOCK_INIT_VALUE_512;
-        basicBlockN = BASICBLOCK_INIT_VALUE_128;
-    } else if (howo <= BASICBLOCK_BOUNDARY_VALUE_64) {
-        basicBlockM = BASICBLOCK_INIT_VALUE_64;
-        basicBlockN = BASICBLOCK_INIT_VALUE_1024;
-    } else if (howo > BASICBLOCK_BOUNDARY_VALUE_64
-        && howo <= BASICBLOCK_BOUNDARY_VALUE_128) {
-        basicBlockM = BASICBLOCK_INIT_VALUE_128;
-        basicBlockN = BASICBLOCK_INIT_VALUE_512;
-    } else {
-        basicBlockM = BASICBLOCK_INIT_VALUE_256;
-        basicBlockN = BASICBLOCK_INIT_VALUE_256;
-    }
+   uint64_t howo = tilingData.hout * tilingData.wout;
+   if (tilingData.cout <= BASICBLOCK_BOUNDARY_VALUE_64) {
+      basicBlockM = BASICBLOCK_INIT_VALUE_1024;
+      basicBlockN = BASICBLOCK_INIT_VALUE_64;
+   } else if (tilingData.cout > BASICBLOCK_BOUNDARY_VALUE_64
+      && tilingData.cout <= BASICBLOCK_BOUNDARY_VALUE_128) {
+      basicBlockM = BASICBLOCK_INIT_VALUE_512;
+      basicBlockN = BASICBLOCK_INIT_VALUE_128;
+   } else if (howo <= BASICBLOCK_BOUNDARY_VALUE_64) {
+      basicBlockM = BASICBLOCK_INIT_VALUE_64;
+      basicBlockN = BASICBLOCK_INIT_VALUE_1024;
+   } else if (howo > BASICBLOCK_BOUNDARY_VALUE_64
+      && howo <= BASICBLOCK_BOUNDARY_VALUE_128) {
+      basicBlockM = BASICBLOCK_INIT_VALUE_128;
+      basicBlockN = BASICBLOCK_INIT_VALUE_512;
+   } else {
+      basicBlockM = BASICBLOCK_INIT_VALUE_256;
+      basicBlockN = BASICBLOCK_INIT_VALUE_256;
+   }
 }
 
 bool CmpFirstAdjustMnTile(TilingParam &tilingData, int64_t& mTile, int64_t& nTile,
-                            int64_t availableL1Size, uint64_t basicBlockM, uint64_t basicBlockN,
-                            int64_t fMapDtypeSize, int64_t weightDtypeSize, vector<int64_t> pads)
+                          int64_t availableL1Size, uint64_t basicBlockM, uint64_t basicBlockN,
+                          int64_t fMapDtypeSize, int64_t weightDtypeSize, vector<int64_t> pads)
 {
-    int64_t k0 = 32 / fMapDtypeSize;
-    int64_t maxHiWiL1 = availableL1Size / fMapDtypeSize / k0 / 2;
-    int64_t padTop = pads[0];
-    int64_t padBottom = pads[1];
-    if (maxHiWiL1 <= 0) {
-        return false;
-    }
-    int64_t maxhiL1 = maxHiWiL1 / static_cast<int64_t>(tilingData.win);
-    if (maxhiL1 <= 2) {
-        return false;
-    }
-    int64_t hoMax = 0;
-    int64_t padCompensationValue = 0;
-	if (basicBlockM >= tilingData.wout * tilingData.hout) { // L1 can full load M direction
-        padCompensationValue = padTop + padBottom;
-        hoMax = (maxhiL1 + padCompensationValue -
-            static_cast<int64_t>(tilingData.dilationH) *
-            (static_cast<int64_t>(tilingData.kh) - 1) - 1) /
-            static_cast<int64_t>(tilingData.strideH) + 1;
-    } else {
-        padCompensationValue = max(padTop, padBottom);
-        hoMax = (maxhiL1 + padCompensationValue - static_cast<int64_t>(tilingData.dilationH) *
-		    (static_cast<int64_t>(tilingData.kh) - 1) - 1) /
-            static_cast<int64_t>(tilingData.strideH) + 1;
-    }
+   int64_t k0 = CUBE_C0_SIZE / fMapDtypeSize;
+   int64_t maxHiWiL1 = availableL1Size / fMapDtypeSize / k0 / 2;
+   int64_t padTop = pads[0];
+   int64_t padBottom = pads[1];
+   if (maxHiWiL1 <= 0) {
+      return false;
+   }
+   int64_t maxhiL1 = maxHiWiL1 / static_cast<int64_t>(tilingData.win);
+   if (maxhiL1 <= 2) {
+      return false;
+   }
+   int64_t hoMax = 0;
+   int64_t padCompensationValue = 0;
+   if (basicBlockM >= tilingData.wout * tilingData.hout) { // L1 can full load M direction
+      padCompensationValue = padTop + padBottom;
+      hoMax = (maxhiL1 + padCompensationValue -
+         static_cast<int64_t>(tilingData.dilationH) * (static_cast<int64_t>(tilingData.kh) - 1) - 1) /
+         static_cast<int64_t>(tilingData.strideH) + 1;
+   } else {
+      padCompensationValue = max(padTop, padBottom);
+      hoMax = (maxhiL1 + padCompensationValue - static_cast<int64_t>(tilingData.dilationH) *
+         (static_cast<int64_t>(tilingData.kh) - 1) - 1) / static_cast<int64_t>(tilingData.strideH) + 1;
+   }
 	if (hoMax <= 0) {
-        return false;
+      return false;
 	}
-    int64_t maxHoWoL1 = hoMax * static_cast<int64_t>(tilingData.wout);
-    int64_t cmpM = tilingData.hout * tilingData.wout;
-    int64_t cmpN = availableL1Size / weightDtypeSize / 2 / k0 / tilingData.kh / tilingData.kw;
-    mTile = min(min(cmpM, maxHoWoL1), static_cast<int64_t>(basicBlockM));
-    nTile = min(min(static_cast<int64_t>(tilingData.cout), cmpN), static_cast<int64_t>(basicBlockN));
-    if (tilingData.groupOpt == 0) {
-        nTile = ConvCeilDiv(nTile, tilingData.groups);
-    } else if (tilingData.groupOpt != 0) {
-        nTile = ConvCeilDiv(nTile, tilingData.groups) * tilingData.enlarge;
-    }
-    int64_t m0 = 16;
-    int64_t n0 = 16;
-    mTile = mTile / m0 * m0;
-    nTile = nTile / n0 * n0;
-    if (mTile < m0 || nTile < n0) {
-        return false;
-    }
-    return true;
+   int64_t maxHoWoL1 = hoMax * static_cast<int64_t>(tilingData.wout);
+   int64_t cmpM = tilingData.hout * tilingData.wout;
+   int64_t cmpN = availableL1Size / weightDtypeSize / 2 / k0 / tilingData.kh / tilingData.kw;
+   mTile = min(min(cmpM, maxHoWoL1), static_cast<int64_t>(basicBlockM));
+   nTile = min(min(static_cast<int64_t>(tilingData.cout), cmpN), static_cast<int64_t>(basicBlockN));
+   if (tilingData.groupOpt == 0) {
+      nTile = ConvCeilDiv(nTile, tilingData.groups);
+   } else if (tilingData.groupOpt != 0) {
+      nTile = ConvCeilDiv(nTile, tilingData.groups) * tilingData.enlarge;
+   }
+   mTile = mTile / CUBE_M0 * CUBE_M0;
+   nTile = nTile / CUBE_N0 * CUBE_N0;
+   if (mTile < CUBE_M0 || nTile < CUBE_N0) {
+      return false;
+   }
+   return true;
 }
 
-void SelectMmodeAlgorithm(TilingParam &tilingData, bool& mBasicBlockModeFlag, uint64_t aicoreNum, uint32_t featuremapDtyeSize,
-                        uint32_t weightDtyeSize, vector<int64_t> pads, bool hasBias, bool hasScale)
+void SelectMmodeAlgorithm(TilingParam &tilingData, bool& mBasicBlockModeFlag,
+                          uint32_t featuremapDtyeSize, uint32_t weightDtyeSize,
+                          vector<int64_t> pads, bool hasBias, bool hasScale)
 {
-    mBasicBlockModeFlag = false;
-    uint64_t basicBlockM = 0;
-    uint64_t basicBlockN = 0;
-    GetInitBasicBlockMN(tilingData, basicBlockM, basicBlockN);
-    uint64_t mCut = ConvCeilDiv(tilingData.wout * tilingData.hout, basicBlockM);
-    uint64_t nCut = ConvCeilDiv(tilingData.cout, basicBlockN);
-    uint64_t group = tilingData.groups;
-    if (tilingData.groupOpt != 0) {
-        group = tilingData.groupOpt;
-    }
-    if (mCut * nCut * tilingData.batch * group <= aicoreNum) {
-        return;
-    }
-    int64_t biasSize = 0;
-    int64_t scaleSize = 0;
-    if (hasBias) {
-        biasSize = featuremapDtyeSize; // for fp32/hf32/fp16/bf16
-        if (hasScale) {
-            biasSize = 4; // bias dtype is fp32 for int8/fp8/hif8
-        }
-    }
-    if (hasScale) {
-        scaleSize = 8; // scale dtype is uint64/int64 for int8/fp8/hif8
-    }
-    int64_t availableL1Size = L1_Size - biasSize - scaleSize;
-    int64_t mTile = 0;
-    int64_t nTile = 0;
-    if (!CmpFirstAdjustMnTile(tilingData, mTile, nTile, availableL1Size,basicBlockM,
-                            basicBlockN, featuremapDtyeSize, weightDtyeSize, pads)) {
-        return;
-    }
-    mBasicBlockModeFlag = true;
-    return;
+   mBasicBlockModeFlag = false;
+   uint64_t basicBlockM = 0;
+   uint64_t basicBlockN = 0;
+   GetInitBasicBlockMN(tilingData, basicBlockM, basicBlockN);
+   uint64_t mCut = ConvCeilDiv(tilingData.wout * tilingData.hout, basicBlockM);
+   uint64_t nCut = ConvCeilDiv(tilingData.cout, basicBlockN);
+   uint64_t group = tilingData.groups;
+   if (tilingData.groupOpt != 0) {
+      group = tilingData.groupOpt;
+   }
+   if (mCut * nCut * tilingData.batch * group <= aicoreNum) {
+      return;
+   }
+   int64_t biasSize = 0;
+   int64_t scaleSize = 0;
+   if (hasBias) {
+      biasSize = featuremapDtyeSize; // for fp32/hf32/fp16/bf16
+      if (hasScale) {
+         biasSize = 4; // bias dtype is fp32 for int8/fp8/hif8
+      }
+   }
+   if (hasScale) {
+      scaleSize = 8; // scale dtype is uint64/int64 for int8/fp8/hif8
+   }
+   int64_t availableL1Size = MEM_SIZE_512K - biasSize - scaleSize;
+   int64_t mTile = 0;
+   int64_t nTile = 0;
+   if (!CmpFirstAdjustMnTile(tilingData, mTile, nTile, availableL1Size,basicBlockM,
+                             basicBlockN, featuremapDtyeSize, weightDtyeSize, pads)) {
+      return;
+   }
+   mBasicBlockModeFlag = true;
+   return;
 }
 
-void CheckHWModeTilingDataValidForConv2d(TilingParam &tilingData, uint64_t m0, uint64_t n0, uint64_t k0, bool isC04Flag)
+void CheckHWModeTilingDataValidForConv2d(TilingParam &tilingData, uint64_t CUBE_M0, uint64_t CUBE_N0,
+   uint64_t k0, bool isC04Flag, bool dma_flag)
 {
-    // K direction check
-    EXPECT_GE(tilingData.kL0, k0);
-    EXPECT_LE(tilingData.kL0, std::min(tilingData.kAL1, tilingData.kBL1));
-    EXPECT_EQ(tilingData.kL0 % k0, 0);
-    
-    // N direction check
-    EXPECT_GE(tilingData.nL0, n0);
-    EXPECT_GE(tilingData.nBL1, tilingData.nL0);
-    EXPECT_LE(tilingData.nBL1, ConvCeilDiv(ConvCeilDiv(tilingData.singleCoreCo, n0) * n0, tilingData.nL0) * tilingData.nL0);
-    EXPECT_EQ(tilingData.nL0 % n0, 0);
-    uint32_t nBL1DivCheck = 0;
-    if (tilingData.nBL1 % tilingData.nL0 == 0 ||
-        tilingData.nBL1 == ConvCeilDiv(tilingData.singleCoreCo, n0) * n0) {
-        nBL1DivCheck = 1;
-    }
-    EXPECT_EQ(nBL1DivCheck, 1);
-    
-    // W direction check
-    EXPECT_GE(tilingData.woL0, m0);
-    EXPECT_GE(tilingData.woL1, tilingData.woL0);
-    EXPECT_LE(tilingData.woL1, 
-        ConvCeilDiv(ConvCeilDiv(tilingData.singleCoreWo, m0) * m0, tilingData.woL0) * tilingData.woL0);
-    if (tilingData.woL0 != tilingData.woL1) {
-        EXPECT_EQ(tilingData.woL0 % m0, 0);
-    }
-    if (tilingData.woL0 < tilingData.orgWo) {
-        // woL0 does not reach the upper limit, thus hoL0 must be 1.
-        EXPECT_EQ(tilingData.hoL0, 1);
-    }
-    if (tilingData.hoL0 > 1 && !(dma_flag && tilingData.groups > 1)) {
-        EXPECT_EQ(tilingData.woL0, tilingData.orgWo);
-        EXPECT_EQ(tilingData.woL1, tilingData.orgWo);
-    }
+   // K direction check
+   EXPECT_GE(tilingData.kL0, k0);
+   EXPECT_LE(tilingData.kL0, std::min(tilingData.kAL1, tilingData.kBL1));
+   EXPECT_EQ(tilingData.kL0 % k0, 0);
+   
+   // N direction check
+   EXPECT_GE(tilingData.nL0, CUBE_N0);
+   EXPECT_GE(tilingData.nBL1, tilingData.nL0);
+   EXPECT_LE(tilingData.nBL1,
+      ConvCeilDiv(ConvCeilDiv(tilingData.singleCoreCo, CUBE_N0) * CUBE_N0, tilingData.nL0) * tilingData.nL0);
+   EXPECT_EQ(tilingData.nL0 % CUBE_N0, 0);
+   uint32_t nBL1DivCheck = 0;
+   if (tilingData.nBL1 % tilingData.nL0 == 0 ||
+      tilingData.nBL1 == ConvCeilDiv(tilingData.singleCoreCo, CUBE_N0) * CUBE_N0) {
+      nBL1DivCheck = 1;
+   }
+   EXPECT_EQ(nBL1DivCheck, 1);
+   
+   // W direction check
+   EXPECT_GE(tilingData.woL0, CUBE_M0);
+   EXPECT_GE(tilingData.woL1, tilingData.woL0);
+   EXPECT_LE(tilingData.woL1, 
+      ConvCeilDiv(ConvCeilDiv(tilingData.singleCoreWo, CUBE_M0) * CUBE_M0, tilingData.woL0) * tilingData.woL0);
+   if (tilingData.woL0 != tilingData.woL1) {
+      EXPECT_EQ(tilingData.woL0 % CUBE_M0, 0);
+   }
+   if (tilingData.woL0 < tilingData.orgWo) {
+      // woL0 does not reach the upper limit, thus hoL0 must be 1.
+      EXPECT_EQ(tilingData.hoL0, 1);
+   }
+   if (tilingData.hoL0 > 1 && !(dma_flag && tilingData.groups > 1)) {
+      EXPECT_EQ(tilingData.woL0, tilingData.orgWo);
+      EXPECT_EQ(tilingData.woL1, tilingData.orgWo);
+   }
 
-    // H direction check
-    uint32_t hoL1DivCheck = 0;
-    EXPECT_GE(tilingData.hoL0, 1);
-    EXPECT_GE(tilingData.hoL1, tilingData.hoL0);
-    EXPECT_LE(tilingData.hoL1, tilingData.singleCoreHo);
-    uint32_t hoL1Check = 0;
-    if (tilingData.hoL1 % tilingData.hoL0 == 0 || tilingData.hoL1 == tilingData.singleCoreHo) {
-        hoL1Check = 1;
-    }
-    EXPECT_EQ(hoL1Check, 1);
+   // H direction check
+   uint32_t hoL1DivCheck = 0;
+   EXPECT_GE(tilingData.hoL0, 1);
+   EXPECT_GE(tilingData.hoL1, tilingData.hoL0);
+   EXPECT_LE(tilingData.hoL1, tilingData.singleCoreHo);
+   uint32_t hoL1Check = 0;
+   if (tilingData.hoL1 % tilingData.hoL0 == 0 || tilingData.hoL1 == tilingData.singleCoreHo) {
+      hoL1Check = 1;
+   }
+   EXPECT_EQ(hoL1Check, 1);
 
-    if (isC04Flag) {
-        EXPECT_EQ(tilingData.kAL1, ConvCeilDiv(4 * tilingData.kernelH * tilingData.kernelW, k0) * k0);
-        EXPECT_EQ(tilingData.kBL1, ConvCeilDiv(4 * tilingData.kernelH * tilingData.kernelW, k0) * k0);
-        if (tilingData.orgHi > 1) {
-            // w fullload in L1
-            EXPECT_EQ(tilingData.woL1, ConvCeilDiv(tilingData.orgWo, m0) * m0);
-        }
-        // if tilingData.orgHi == 1, process is same as NO_C04_SITUATION
-        // fmap fullload in L1, woL1 == AlignB(tilingIns_->shapeInfo.singleWo, tilingIns_->cubeInfo.m0)
-        // woL1 may not be able to divide woL0 exactly
-    } else if (dma_flag && tilingData.groups > 1) {
-        EXPECT_EQ(tilingData.kAL1 % (k0 * tilingData.khL1 * tilingData.kwL1), 0);
-        EXPECT_EQ(tilingData.kBL1 % (k0 * tilingData.khL1 * tilingData.kwL1), 0);
-    } else {
-        EXPECT_LE(tilingData.kAL1, ConvCeilDiv(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelH * tilingData.kernelW);
-        // Mmode KBL1 iter when Cin is Max, will multi kd in some case. This is a loose validation condition.
-        EXPECT_LE(tilingData.kBL1, ConvCeilDiv(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelHxkernelWxkernelD);
-        EXPECT_EQ(tilingData.kAL1 % (k0 * tilingData.kernelH * tilingData.kernelW), 0);
-        EXPECT_EQ(tilingData.kBL1 % (k0 * tilingData.kernelH * tilingData.kernelW), 0);
-        uint32_t kAL1DivCheck = 0;
-        if (tilingData.kAL1 % tilingData.kL0 == 0 ||
-            tilingData.kAL1 == ConvCeilDiv(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelH * tilingData.kernelW) {
-            kAL1DivCheck = 1;
-        }
-        EXPECT_EQ(kAL1DivCheck, 1);
-        uint32_t kBL1DivCheck = false;
-        if (tilingData.kBL1 % tilingData.kL0 == 0 ||
-            tilingData.kBL1 == ConvCeilDiv(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelH * tilingData.kernelW ||
-            tilingData.kBL1 == ConvCeilDiv(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelHxkernelWxkernelD) {
-            kBL1DivCheck = true;
-        }
-        EXPECT_EQ(kBL1DivCheck, 1);
-
-        // No woL1 % woL0 check
-        // In fmap fullload situation, woL1 is not obtained by magnifying, thus woL1 may not be able to divide woL0 exactly
-        // In fmap fullload situation, since woL1 needs to align to m0, thus woL1 may be not equal to singleCoreWo
-    }
+   if (isC04Flag) {
+      EXPECT_EQ(tilingData.kAL1, ConvCeilDiv(4 * tilingData.kernelH * tilingData.kernelW, k0) * k0);
+      EXPECT_EQ(tilingData.kBL1, ConvCeilDiv(4 * tilingData.kernelH * tilingData.kernelW, k0) * k0);
+      if (tilingData.orgHi > 1) {
+         EXPECT_EQ(tilingData.woL1, ConvCeilDiv(tilingData.orgWo, CUBE_M0) * CUBE_M0);
+      }
+   } else if (dma_flag && tilingData.groups > 1) {
+      EXPECT_EQ(tilingData.kAL1 % (k0 * tilingData.khL1 * tilingData.kwL1), 0);
+      EXPECT_EQ(tilingData.kBL1 % (k0 * tilingData.khL1 * tilingData.kwL1), 0);
+   } else {
+      EXPECT_LE(tilingData.kAL1,
+            ConvCeilDiv(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelH * tilingData.kernelW);
+      EXPECT_LE(tilingData.kBL1, ConvCeilDiv(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelHxkernelWxkernelD);
+      EXPECT_EQ(tilingData.kAL1 % (k0 * tilingData.kernelH * tilingData.kernelW), 0);
+      EXPECT_EQ(tilingData.kBL1 % (k0 * tilingData.kernelH * tilingData.kernelW), 0);
+      uint32_t kAL1DivCheck = 0;
+      if (tilingData.kAL1 % tilingData.kL0 == 0 ||
+         tilingData.kAL1 == ConvCeilDiv(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelH * tilingData.kernelW) {
+         kAL1DivCheck = 1;
+      }
+      EXPECT_EQ(kAL1DivCheck, 1);
+      uint32_t kBL1DivCheck = false;
+      if (tilingData.kBL1 % tilingData.kL0 == 0 ||
+         tilingData.kBL1 == ConvCeilDiv(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelH * tilingData.kernelW ||
+         tilingData.kBL1 == ConvCeilDiv(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelHxkernelWxkernelD) {
+         kBL1DivCheck = true;
+      }
+      EXPECT_EQ(kBL1DivCheck, 1);
+   }
 }
 
-void CheckGroupsTiling(TilingParam &tilingData, uint64_t n0, uint64_t tilingKey)
+void CheckGroupsTiling(TilingParam &tilingData, uint64_t tilingKey)
 {
-    int32_t groupMode = tilingData.enlarge > 0 ? 2 : 1;
-    uint64_t realCo = 0;
-    if (groupMode == 1) {
-        realCo = tilingData.cout / tilingData.groups;
-    } else if (groupMode == 2) {
-        realCo = tilingData.coutOpt;
-        
-    }
-    EXPECT_LE(tilingData.nDim, ConvCeilDiv(realCo, n0));
+   int32_t groupMode = tilingData.enlarge > 0 ? 2 : 1;
+   uint64_t realCo = 0;
+   if (groupMode == 1) {
+      realCo = tilingData.cout / tilingData.groups;
+   } else if (groupMode == 2) {
+      realCo = tilingData.coutOpt;
+   }
+   EXPECT_LE(tilingData.nDim, ConvCeilDiv(realCo, CUBE_N0));
 }
 
 void CheckValidTilingData(TilingParam &tilingData,
-                          uint64_t m0,
-                          uint64_t n0,
-                          uint64_t k0,
-                          uint32_t weightDtyeSize,
-                          uint32_t featuremapDtyeSize,
-                          std::vector<int64_t> pads,
-                          uint64_t l1Size,
-                          uint64_t l0aSize,
-                          uint64_t l0bSize,
-                          uint64_t l0cSize,
-                          bool hasBias,
-                          bool hasScale,
-						  uint64_t tilingKey,
-                          uint64_t aicoreNum)
+                           uint64_t k0,
+                           uint32_t weightDtyeSize,
+                           uint32_t featuremapDtyeSize,
+                           std::vector<int64_t> pads,
+                           bool hasBias,
+                           bool hasScale,
+                           uint64_t tilingKey)
 {
-    bool isC04Flag = (tilingData.bUbNStep > 0 && tilingData.bUbKStep == 0) ? true : false;
-    dma_flag = (tilingKey & 0x4000) >> 14;
-    if (tilingData.groups > 1) {
-        CheckGroupsTiling(tilingData, n0, tilingKey);
-        if (dma_flag) {
-          EXPECT_TRUE((tilingKey & 0x400) >> 10);
-        }
-    }
-    uint64_t pBuffer = tilingData.pBufferFlag;
-    int8_t pbAL0 = pBuffer & 0x01;
-    int8_t pbBL0 = (pBuffer & 0x02) >> 1;
-    int8_t pbCL0 = (pBuffer & 0x04) >> 2;
-    int8_t pbAL1 = (pBuffer & 0x08) >> 3;
-    int8_t pbBL1 = (pBuffer & 0x10) >> 4;
-	  uint64_t nBL1 = tilingData.multiNBL1 * tilingData.nL0;
-	  int32_t outputOrder = tilingData.singleCoreWo == 0 && tilingData.woL1 == 0;
-    bool mBasicBlockModeFlag = false;
-    int64_t padCompensationValue = 0;
-    int64_t padTop = pads[0];
-    int64_t padBottom = pads[1];
-    int32_t splitModeFromCmp = GetSplitMode(tilingData, featuremapDtyeSize, weightDtyeSize, hasScale, isC04Flag);
-    // EXPECT_EQ(splitModeFromCmp, outputOrder);
-    if (outputOrder == 1) {
-        SelectMmodeAlgorithm(tilingData, mBasicBlockModeFlag, aicoreNum,
-        featuremapDtyeSize, weightDtyeSize, pads, hasBias, hasScale); // determine m-mode formulation algorithm or basic block algorithm
-    }
-    if (mBasicBlockModeFlag) {
-        if (tilingData.hoL0 >= tilingData.wout * tilingData.hout) {
+   bool isC04Flag = (tilingData.bUbNStep > 0 && tilingData.bUbKStep == 0) ? true : false;
+   bool dma_flag = (tilingKey & 0x4000) >> 14;
+   if (tilingData.groups > 1) {
+      CheckGroupsTiling(tilingData, tilingKey);
+      if (dma_flag) {
+         EXPECT_TRUE((tilingKey & 0x400) >> 10);
+      }
+   }
+   uint64_t pBuffer = tilingData.pBufferFlag;
+   int8_t pbAL0 = pBuffer & 0x01;
+   int8_t pbBL0 = (pBuffer & 0x02) >> 1;
+   int8_t pbCL0 = (pBuffer & 0x04) >> 2;
+   int8_t pbAL1 = (pBuffer & 0x08) >> 3;
+   int8_t pbBL1 = (pBuffer & 0x10) >> 4;
+   uint64_t nBL1 = tilingData.multiNBL1 * tilingData.nL0;
+   int32_t outputOrder = tilingData.singleCoreWo == 0 && tilingData.woL1 == 0;
+   bool mBasicBlockModeFlag = false;
+   int64_t padCompensationValue = 0;
+   int64_t padTop = pads[0];
+   int64_t padBottom = pads[1];
+   int32_t splitModeFromCmp = GetSplitMode(tilingData, featuremapDtyeSize, weightDtyeSize, hasScale, isC04Flag);
+   if (outputOrder == 1) {
+      SelectMmodeAlgorithm(tilingData, mBasicBlockModeFlag, featuremapDtyeSize,
+         weightDtyeSize, pads, hasBias, hasScale);
+   }
+   if (mBasicBlockModeFlag) {
+      if (tilingData.hoL0 >= tilingData.wout * tilingData.hout) {
             padCompensationValue = padTop + padBottom;
-        } else {
+      } else {
             padCompensationValue = max(padTop, padBottom);
-        }
-    }
+      }
+   }
 
-    EXPECT_LE(CalcUsdL1Size(tilingData, featuremapDtyeSize, weightDtyeSize, n0, outputOrder, pbAL1, pbBL1, padCompensationValue, hasBias, hasScale, isC04Flag), l1Size);
-    EXPECT_LE(CalcUsdL0ASize(tilingData, outputOrder, featuremapDtyeSize, pbAL0), l0aSize);
-    EXPECT_LE(CalcUsdL0BSize(tilingData, weightDtyeSize, pbBL0), l0bSize);
-    EXPECT_LE(CalcUsdL0CSize(tilingData, outputOrder, pbCL0), l0cSize);
-	
-    if (outputOrder == 1) {
-        EXPECT_GT(tilingData.kAL1, 0);
-        EXPECT_GT(tilingData.kBL1, 0);
-        EXPECT_GT(tilingData.hoL1, 0);
-        EXPECT_GT(nBL1, 0);
-        EXPECT_GT(tilingData.hoL0, 0);
-        EXPECT_GT(tilingData.kL0, 0);
-        EXPECT_GT(tilingData.nL0, 0);
+   EXPECT_LE(CalcUsdL1Size(tilingData, featuremapDtyeSize, weightDtyeSize,
+      outputOrder, pbAL1, pbBL1, padCompensationValue, hasBias, hasScale, isC04Flag), MEM_SIZE_512K);
+   EXPECT_LE(CalcUsdL0ASize(tilingData, outputOrder, featuremapDtyeSize, pbAL0), MEM_SIZE_64K);
+   EXPECT_LE(CalcUsdL0BSize(tilingData, weightDtyeSize, pbBL0), MEM_SIZE_64K);
+   EXPECT_LE(CalcUsdL0CSize(tilingData, outputOrder, pbCL0), MEM_SIZE_256K);
+   
+   if (outputOrder == 1) {
+      EXPECT_GT(tilingData.kAL1, 0);
+      EXPECT_GT(tilingData.kBL1, 0);
+      EXPECT_GT(tilingData.hoL1, 0);
+      EXPECT_GT(nBL1, 0);
+      EXPECT_GT(tilingData.hoL0, 0);
+      EXPECT_GT(tilingData.kL0, 0);
+      EXPECT_GT(tilingData.nL0, 0);
 
-        EXPECT_EQ(tilingData.kAL1 % k0, 0);
-        EXPECT_EQ(tilingData.nBL1 % n0, 0);
-        EXPECT_EQ(tilingData.nL0 % n0, 0);
-        EXPECT_EQ(tilingData.kL0 % k0, 0);
-        if (!mBasicBlockModeFlag) { // only check m-mode/hw-mode formulation algorithm
-            EXPECT_EQ(tilingData.kAL1 % tilingData.kL0, 0);
-            EXPECT_EQ(tilingData.kBL1 % tilingData.kL0, 0);
-        }
-		    uint32_t mmadDtypeSize = 4; // if bf16 fp16 fp32 hf32 in cube is 4, int8 in cube is int32, hif8 / fp8 in cube is fp32
-        EXPECT_LE(tilingData.nBL1, ConvCeilDiv(ConvCeilDiv(tilingData.singleCoreCo, n0) * n0, tilingData.nL0) * tilingData.nL0);
-        EXPECT_LE(tilingData.hoL1, ConvCeilDiv(ConvCeilDiv(tilingData.singleCoreHo, m0) * m0, tilingData.hoL0) * tilingData.hoL0);
-        EXPECT_LE(tilingData.kAL1, tilingData.kernelH * tilingData.kernelW * ConvCeilDiv(tilingData.cin, k0) * k0);
-        EXPECT_LE(tilingData.kBL1, tilingData.kernelH * tilingData.kernelW * ConvCeilDiv(tilingData.cin, k0) * k0);
-        EXPECT_LE(tilingData.hoL0, ConvCeilDiv(std::min(l0aSize / (k0 * (pbAL0 + 1) * featuremapDtyeSize), l0cSize / (n0 * (pbCL0 + 1) * mmadDtypeSize)), m0) * m0);
-        EXPECT_LE(tilingData.nL0, ConvCeilDiv(std::min(l0bSize / (k0 * (pbBL0 + 1) * weightDtyeSize), l0cSize / (m0 * (pbCL0 + 1) * mmadDtypeSize)), n0) * n0);
-        if (!mBasicBlockModeFlag) { // only check m-mode formulation algorithm
-            EXPECT_LE(tilingData.kL0, ConvGcd(ConvCeilDiv(tilingData.kAL1, k0), ConvCeilDiv(tilingData.kBL1, k0)) * k0);
-        }
-        EXPECT_EQ(tilingData.woL1, 0);
-        EXPECT_EQ(tilingData.woL0, 0);
-        EXPECT_EQ(tilingData.singleCoreWo, 0);
-        EXPECT_EQ(tilingData.hoL1 % m0, 0);
-    }
+      EXPECT_EQ(tilingData.kAL1 % k0, 0);
+      EXPECT_EQ(tilingData.nBL1 % CUBE_N0, 0);
+      EXPECT_EQ(tilingData.nL0 % CUBE_N0, 0);
+      EXPECT_EQ(tilingData.kL0 % k0, 0);
+      if (!mBasicBlockModeFlag) { // only check m-mode/hw-mode formulation algorithm
+         EXPECT_EQ(tilingData.kAL1 % tilingData.kL0, 0);
+         EXPECT_EQ(tilingData.kBL1 % tilingData.kL0, 0);
+      }
+      uint32_t mmadDtypeSize = 4;
+      EXPECT_LE(tilingData.nBL1,
+         ConvCeilDiv(ConvCeilDiv(tilingData.singleCoreCo, CUBE_N0) * CUBE_N0, tilingData.nL0) * tilingData.nL0);
+      EXPECT_LE(tilingData.hoL1,
+         ConvCeilDiv(ConvCeilDiv(tilingData.singleCoreHo, CUBE_M0) * CUBE_M0, tilingData.hoL0) * tilingData.hoL0);
+      EXPECT_LE(tilingData.kAL1, tilingData.kernelH * tilingData.kernelW * ConvCeilDiv(tilingData.cin, k0) * k0);
+      EXPECT_LE(tilingData.kBL1, tilingData.kernelH * tilingData.kernelW * ConvCeilDiv(tilingData.cin, k0) * k0);
+      EXPECT_LE(tilingData.hoL0,
+         ConvCeilDiv(std::min(MEM_SIZE_64K / (k0 * (pbAL0 + 1) * featuremapDtyeSize),
+         MEM_SIZE_256K / (CUBE_N0 * (pbCL0 + 1) * mmadDtypeSize)), CUBE_M0) * CUBE_M0);
+      EXPECT_LE(tilingData.nL0,
+         ConvCeilDiv(std::min(MEM_SIZE_64K / (k0 * (pbBL0 + 1) * weightDtyeSize),
+         MEM_SIZE_256K / (CUBE_M0 * (pbCL0 + 1) * mmadDtypeSize)), CUBE_N0) * CUBE_N0);
+      if (!mBasicBlockModeFlag) { // only check m-mode formulation algorithm
+         EXPECT_LE(tilingData.kL0, ConvGcd(ConvCeilDiv(tilingData.kAL1, k0), ConvCeilDiv(tilingData.kBL1, k0)) * k0);
+      }
+      EXPECT_EQ(tilingData.woL1, 0);
+      EXPECT_EQ(tilingData.woL0, 0);
+      EXPECT_EQ(tilingData.singleCoreWo, 0);
+      EXPECT_EQ(tilingData.hoL1 % CUBE_M0, 0);
+   }
 
-    if (outputOrder == 0) {
-        CheckHWModeTilingDataValidForConv2d(tilingData, m0, n0, k0, isC04Flag);
-    }
+   if (outputOrder == 0) {
+      CheckHWModeTilingDataValidForConv2d(tilingData, CUBE_M0, CUBE_N0, k0, isC04Flag, dma_flag);
+   }
 }
 
 void GetOriPadFromPadModeConv2D(const string& padMode, uint32_t& padu, uint32_t& padd,
-  uint32_t& padl, uint32_t& padr, uint32_t strideH, uint32_t strideW,
-  uint32_t dilationH, uint32_t dilationW, int64_t batch, int64_t cin, int64_t hi, int64_t wi,
-  int64_t cout, int64_t kH, int64_t kW)
+   uint32_t& padl, uint32_t& padr, uint32_t strideH, uint32_t strideW,
+   uint32_t dilationH, uint32_t dilationW, int64_t batch, int64_t cin, int64_t hi, int64_t wi,
+   int64_t cout, int64_t kH, int64_t kW)
 {
-    if (padMode == "SPECIFIC") {
-        return;
-    }
+   if (padMode == "SPECIFIC") {
+      return;
+   }
 
-    if (padMode == "VALID") {
-        padu = 0;
-        padd = 0;
-        padl = 0;
-        padr = 0;
-        return;
-    } else {
-        auto padH = (ConvCeilDiv(hi, strideH) - 1) * strideH + dilationH * (kH - 1) - hi + 1;
-        auto padW = (ConvCeilDiv(wi, strideW) - 1) * strideW + dilationW * (kW - 1) - wi + 1;
-        if (padMode == "SAME" || padMode == "SAME_UPPER") {
-            padd = ConvCeilDiv(padH, 2);
-            padu = padH - padd;
-            padr = ConvCeilDiv(padW, 2);
-            padl = padW - padr;
-        } else {
-            // padMode is "SAME_LOWER"
-            padu = ConvCeilDiv(padH, 2);
-            padd = padH - padu;
-            padl = ConvCeilDiv(padW, 2);
-            padr = padW - padl;
-        }
-    }
-    return;
+   if (padMode == "VALID") {
+      padu = 0;
+      padd = 0;
+      padl = 0;
+      padr = 0;
+      return;
+   } else {
+      auto padH = (ConvCeilDiv(hi, strideH) - 1) * strideH + dilationH * (kH - 1) - hi + 1;
+      auto padW = (ConvCeilDiv(wi, strideW) - 1) * strideW + dilationW * (kW - 1) - wi + 1;
+      if (padMode == "SAME" || padMode == "SAME_UPPER") {
+         padd = ConvCeilDiv(padH, 2);
+         padu = padH - padd;
+         padr = ConvCeilDiv(padW, 2);
+         padl = padW - padr;
+      } else {
+         // padMode is "SAME_LOWER"
+         padu = ConvCeilDiv(padH, 2);
+         padd = padH - padu;
+         padl = ConvCeilDiv(padW, 2);
+         padr = padW - padl;
+      }
+   }
+   return;
 }
 
 void Conv2DTestCase(vector<int64_t> fmShape, vector<int64_t> weightShape,
-                    vector<uint32_t> pads, vector<uint32_t> strides, vector<uint32_t> dilations, ge::DataType dtype,
-                    uint32_t isHasBias = 1, uint32_t isHasScale = 0, bool enableHf32Mode = false, uint32_t groups = 1,
+                    vector<uint32_t> pads, vector<uint32_t> strides,
+                    vector<uint32_t> dilations, ge::DataType dtype,
+                    uint32_t isHasBias = 1, uint32_t isHasScale = 0,
+                    bool enableHf32Mode = false, uint32_t groups = 1,
                     string padMode = "SPECIFIC",
-                    bool isErrorCaseFlag = false, string format = "NCHW") {
-    bool hasBias = isHasBias == 1;
-    bool hasScale = isHasScale == 1;
+                    bool isErrorCaseFlag = false, string format = "NCHW")
+{
+   bool hasBias = isHasBias == 1;
+   bool hasScale = isHasScale == 1;
+   uint32_t padu = pads[0];
+   uint32_t padd = pads[1];
+   uint32_t padl = pads[2];
+   uint32_t padr = pads[3];
+   uint32_t strideH = strides[0];
+   uint32_t strideW = strides[1];
+   uint32_t dilationH = dilations[0];
+   uint32_t dilationW = dilations[1];
+   int64_t cout = weightShape[0];
+   int64_t kH = weightShape[1];
+   int64_t kW = weightShape[2];
+   int64_t batch = fmShape[0];
+   int64_t cin = fmShape[1];
+   int64_t hi = fmShape[2];
+   int64_t wi = fmShape[3];
+   GetOriPadFromPadModeConv2D(padMode, padu, padd, padl, padr, strideH, strideW,
+      dilationH, dilationW, batch, cin, hi, wi, cout, kH, kW);
+   int64_t ho = InferHo(hi, kH, padu, padd, dilationH, strideH);
+   int64_t wo = InferWo(wi, kW, padl, padr, dilationW, strideW);
+   EXPECT_GE(ho, 1);
+   EXPECT_GE(wo, 1);
 
-    uint32_t padu = pads[0];
-    uint32_t padd = pads[1];
-    uint32_t padl = pads[2];
-    uint32_t padr = pads[3];
-    uint32_t strideH = strides[0];
-    uint32_t strideW = strides[1];
-    uint32_t dilationH = dilations[0];
-    uint32_t dilationW = dilations[1];
-    int64_t cout = weightShape[0];
-    int64_t kH = weightShape[1];
-    int64_t kW = weightShape[2];
-    int64_t batch = fmShape[0];
-    int64_t cin = fmShape[1];
-    int64_t hi = fmShape[2];
-    int64_t wi = fmShape[3];
-    GetOriPadFromPadModeConv2D(padMode, padu, padd, padl, padr, strideH, strideW,
-        dilationH, dilationW, batch, cin, hi, wi, cout, kH, kW);
-    int64_t ho = InferHo(hi, kH, padu, padd, dilationH, strideH);
-    int64_t wo = InferWo(wi, kW, padl, padr, dilationW, strideW);
-    EXPECT_GE(ho, 1);
-    EXPECT_GE(wo, 1);
+   ge::Format fmapFormat = ge::FORMAT_NCHW;
+   ge::Format weightFormat = ge::FORMAT_NCHW;
+   ge::Format outputFormat = ge::FORMAT_NCHW;
 
-    ge::Format fmapFormat = ge::FORMAT_NCHW;
-    ge::Format weightFormat = ge::FORMAT_NCHW;
-    ge::Format outputFormat = ge::FORMAT_NCHW;
+   gert::StorageShape featuremap = {{batch, cin, hi, wi}, {batch, cin, hi, wi}};
+   gert::StorageShape weight = {{cout, cin / groups, kH, kW}, {cout, cin / groups, kH, kW}};
+   gert::StorageShape bias = {{cout}, {cout}};
+   gert::StorageShape quantScale = {{cout}, {cout}};
+   gert::StorageShape offset_w;
+   gert::StorageShape output = {{batch, cout, ho, wo}, {batch, cout, ho, wo}};
 
-    gert::StorageShape featuremap = {{batch, cin, hi, wi}, {batch, cin, hi, wi}};
-    gert::StorageShape weight = {{cout, cin / groups, kH, kW}, {cout, cin / groups, kH, kW}};
-    gert::StorageShape bias = {{cout}, {cout}};
-    gert::StorageShape quantScale = {{cout}, {cout}};
-    gert::StorageShape offset_w;
-    gert::StorageShape output = {{batch, cout, ho, wo}, {batch, cout, ho, wo}};
-
-    if (format == "NHWC") {
+   if (format == "NHWC") {
       fmapFormat = ge::FORMAT_NHWC;
       weightFormat = ge::FORMAT_HWCN;
       outputFormat = ge::FORMAT_NHWC;
-
       featuremap = {{batch, hi, wi, cin}, {batch, hi, wi, cin}};
       weight = {{kH, kW, cin / groups, cout}, {kH, kW, cin / groups, cout}};
       output = {{batch, ho, wo, cout}, {batch, ho, wo, cout}};
-    }
-
-    // 对于可选输入，不传时用nullptr占位
-    std::vector<void*> input_shape_ref;
-
-   if (hasBias) {
-         input_shape_ref = {&featuremap, &weight, &bias, nullptr};
-   } else {
-         input_shape_ref = {&featuremap, &weight, nullptr, nullptr};
    }
-    std::vector<void*> output_shapes_ref = {&output};
-    std::vector<int64_t> strides = {1, 1, strideH, strideW};
-    std::vector<int64_t> pads = {padu, padd, padl, padr};
-    std::vector<int64_t> dilations = {1, 1, dilationH, dilationW};
 
-    if (format == "NHWC") {
+   // 对于可选输入，不传时用nullptr占位
+   std::vector<void*> input_shape_ref;
+   if (hasBias) {
+      input_shape_ref = {&featuremap, &weight, &bias, nullptr};
+   } else {
+      input_shape_ref = {&featuremap, &weight, nullptr, nullptr};
+   }
+   std::vector<void*> output_shapes_ref = {&output};
+   std::vector<int64_t> strides = {1, 1, strideH, strideW};
+   std::vector<int64_t> pads = {padu, padd, padl, padr};
+   std::vector<int64_t> dilations = {1, 1, dilationH, dilationW};
+
+   if (format == "NHWC") {
       strides = {1, strideH, strideW, 1};
       dilations = {1, dilationH, dilationW, 1};
-    }
+   }
 
-    std::string op_type = "Conv2DV2";
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
-    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
-    uint64_t L1_SIZE = 524288;
-    uint64_t L0a_SIZE = 65536;
-    uint64_t L0b_SIZE = 65536;
-    uint64_t L0c_SIZE = 262144;
-    uint64_t bt_SIZE = 4096;
-    uint64_t fb_SIZE = 4096;
-    uint64_t aicoreNum = 32;
+   std::string op_type = "Conv2DV2";
+   ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+   auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+   string compile_info_string = R"({"hardware_info": 
+      {"BT_SIZE": 4096, "load3d_constraints": "1", "Intrinsic_fix_pipe_l0c2out": false,
+      "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true,
+      "Intrinsic_data_move_out2l1_nd2nz": false, "UB_SIZE": 253952,
+      "L2_SIZE": 134217728, "MEM_SIZE_512K": MEM_SIZE_512K, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "FB_SIZE": 4096,
+      "BT_SIZE": 4096, "L0C_SIZE": 262144, "CORE_NUM": 32, "cube_core_cnt": 32, "vector_core_cnt": 64,
+      "core_type_list": "CubeCore,VectorCore"}})";
+   map<string, string> soc_infos;
+   map<string, string> aicore_spec;
+   map<string, string> intrinsics;
+   GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+   map<string, string> soc_version_infos = {{"NpuArch", "3510"}};
+   aicore_spec.insert({"fb0_size", "4096"});
+   fe::PlatFormInfos platform_info;
+   platform_info.Init();
+   optiling::conv_ops_tiling::ConvTilingParseInfo compile_info;
 
-    string compile_info_string = R"({"hardware_info": 
-      {"BT_SIZE": 4096, "load3d_constraints": "1", "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
-       "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false, "UB_SIZE": 253952,
-       "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "FB_SIZE": 4096,
-       "BT_SIZE": 4096, "L0C_SIZE": 262144, "CORE_NUM": 32, "cube_core_cnt": 32, "vector_core_cnt": 64,
-       "core_type_list": "CubeCore,VectorCore"}})";
-    map<string, string> soc_infos;
-    map<string, string> aicore_spec;
-    map<string, string> intrinsics;
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
-    map<string, string> soc_version_infos = {{"NpuArch", "3510"}};
-    aicore_spec.insert({"fb0_size", "4096"});
-    fe::PlatFormInfos platform_info;
-    platform_info.Init();
-    optiling::conv_ops_tiling::ConvTilingParseInfo compile_info;
+   auto tilingDataPtr = gert::TilingData::CreateCap(MEM_SIZE_4K);
+   auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(MEM_SIZE_4K);
+   auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+   ASSERT_NE(tilingDataPtr, nullptr);
 
-    auto tilingDataPtr = gert::TilingData::CreateCap(4096);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
-    ASSERT_NE(tilingDataPtr, nullptr);
+   std::map<ge::DataType, uint32_t> dtypesizeMap = {
+      {ge::DT_FLOAT16, 2}, {ge::DT_FLOAT, 4}, {ge::DT_INT8, 1},
+      {ge::DT_BF16, 2}, {ge::DT_HIFLOAT8, 1}, {ge::DT_FLOAT8_E4M3FN, 1}};
 
-    std::map<ge::DataType, uint32_t> k0Map = {{ge::DT_FLOAT16, 16}, {ge::DT_FLOAT, 8}, {ge::DT_INT8, 32}, {ge::DT_BF16, 16}, {ge::DT_HIFLOAT8, 32}, {ge::DT_FLOAT8_E4M3FN, 32}};
-    std::map<ge::DataType, uint32_t> dtypesizeMap = {{ge::DT_FLOAT16, 2}, {ge::DT_FLOAT, 4}, {ge::DT_INT8, 1}, {ge::DT_BF16, 2}, {ge::DT_HIFLOAT8, 1}, {ge::DT_FLOAT8_E4M3FN, 1}};
-    uint64_t m0 = 16;
-    uint64_t k0 = k0Map.at(dtype);
-    uint64_t n0 = 16;
-    uint32_t weightDtyeSize = dtypesizeMap.at(dtype);
-    uint32_t featuremapDtyeSize = dtypesizeMap.at(dtype);
-    ge::DataType bias_dtype = (!hasScale && dtype == ge::DT_HIFLOAT8) ? ge::DT_FLOAT : dtype;
+   uint32_t weightDtyeSize = dtypesizeMap.at(dtype);
+   uint32_t featuremapDtyeSize = dtypesizeMap.at(dtype);
+   uint64_t k0 = CUBE_C0_SIZE / featuremapDtyeSize;
+   ge::DataType bias_dtype = (!hasScale && dtype == ge::DT_HIFLOAT8) ? ge::DT_FLOAT : dtype;
+   auto holder = gert::TilingContextFaker().SetOpType(op_type)
+                                          .NodeIoNum(4, 1)
+                                          .IrInstanceNum({1, 1, 1, 1})
+                                          .InputShapes(input_shape_ref)
+                                          .OutputShapes(output_shapes_ref)
+                                          .CompileInfo(&compile_info)
+                                          .PlatformInfo(reinterpret_cast<char *>(&platform_info))
+                                          .NodeInputTd(0, dtype, fmapFormat, fmapFormat)
+                                          .NodeInputTd(1, dtype, weightFormat, weightFormat)
+                                          .NodeInputTd(2, bias_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                                          .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                                          .NodeOutputTd(0, dtype, outputFormat, outputFormat)
+                                          .NodeAttrs({
+                                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
+                                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
+                                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(format)},
+                                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>(padMode)},
+                                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(enableHf32Mode)}
+                                          })
+                                          .TilingData(tilingDataPtr.get())
+                                          .Workspace(ws_size)
+                                          .Build();
 
-    auto holder = gert::TilingContextFaker().SetOpType(op_type)
-                                                .NodeIoNum(4, 1)
-                                                .IrInstanceNum({1, 1, 1, 1})
-                                                .InputShapes(input_shape_ref)
-                                                .OutputShapes(output_shapes_ref)
-                                                .CompileInfo(&compile_info)
-                                                .PlatformInfo(reinterpret_cast<char *>(&platform_info))
-                                                .NodeInputTd(0, dtype, fmapFormat, fmapFormat)
-                                                .NodeInputTd(1, dtype, weightFormat, weightFormat)
-                                                .NodeInputTd(2, bias_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                                                .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                                .NodeOutputTd(0, dtype, outputFormat, outputFormat)
-                                                .NodeAttrs({
-                                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
-                                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
-                                                  {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
-                                                  {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
-                                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(format)},
-                                                  {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                                                  {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>(padMode)},
-                                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(enableHf32Mode)}
-                                                  })
-                                                .TilingData(tilingDataPtr.get())
-                                                .Workspace(ws_size)
-                                                .Build();
-
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-	
-    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    
-    if (isErrorCaseFlag == false) {
+   gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+   ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+   holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+   holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+   holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+   holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+   holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+   
+   if (isErrorCaseFlag == false) {
       EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
       auto buf = (TilingParam*)tiling_context->GetRawTilingData()->GetData();
       TilingParam tilingParam = *buf;
       uint64_t tilingKey = tiling_context->GetTilingKey();
-      // printf("tilingKey is equal to %lu\n", tilingKey);
-      EXPECT_LE(tilingParam.batchDim * tilingParam.hoDim * tilingParam.nDim * tilingParam.groupDim, aicoreNum);
+      EXPECT_LE(tilingParam.batchDim * tilingParam.hoDim * tilingParam.nDim * tilingParam.groupDim, AIC_NUM);
       EXPECT_GE(tilingParam.batchDim, 1);
       EXPECT_GE(tilingParam.hoDim, 1);
       EXPECT_GE(tilingParam.nDim, 1);
       EXPECT_GE(tilingParam.groupDim, 1);
       if (tilingParam.batchDim > 0 && tilingParam.hoDim > 0 && tilingParam.nDim > 0 && tilingParam.groupDim > 0) {
-        CheckValidTilingData(tilingParam, m0, n0, k0, weightDtyeSize, featuremapDtyeSize, pads, L1_SIZE, L0a_SIZE, L0b_SIZE, L0c_SIZE, hasBias, hasScale, tilingKey, compile_info.aicoreNum);
+      CheckValidTilingData(tilingParam, k0, weightDtyeSize, featuremapDtyeSize, pads, hasBias, hasScale, tilingKey);
       }
-    } else {
+   } else {
       EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
-    }
-
+   }
 }
-} // namespace
+}
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_cache_init) {
-  Conv2DTestCase({2,640,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
  
 TEST_F(Conv2dv2Tiling, run_conv2d_case_cache_0) {
-  Conv2DTestCase({1,1,1,16}, {16,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({1,1,1,16}, {16,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
  
 TEST_F(Conv2dv2Tiling, run_conv2d_case_cache_1) {
-  for  (int i = 0; i < 10; i++) {
-  Conv2DTestCase({1,1,1,16}, {16,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
-  }
+   for (int i = 0; i < 10; i++) {
+      Conv2DTestCase({1,1,1,16}, {16,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   }
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_0) {
-  Conv2DTestCase({1,1,1,16}, {16,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({1,1,1,16}, {16,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_1) {
-  Conv2DTestCase({2,1280,36,28}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1280,36,28}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_2) {
-  Conv2DTestCase({2,640,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_3) {
-  Conv2DTestCase({2,640,28,36}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,28,36}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_4) {
-  Conv2DTestCase({2,320,144,112}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,320,144,112}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_5) {
-  Conv2DTestCase({2,320,152,104}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,320,152,104}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_6) {
-  Conv2DTestCase({2,1920,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1920,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_7) {
-  Conv2DTestCase({2,640,20,48}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,20,48}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_8) {
-  Conv2DTestCase({2,2560,38,26}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,2560,38,26}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_9) {
-  Conv2DTestCase({2,2560,38,26}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,2560,38,26}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_10) {
-  Conv2DTestCase({2,1920,36,28}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1920,36,28}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_11) {
-  Conv2DTestCase({2,1280,72,56}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1280,72,56}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_12) {
-  Conv2DTestCase({2,960,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,960,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_13) {
-  Conv2DTestCase({2,640,144,112}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,144,112}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_14) {
-  Conv2DTestCase({2,640,144,112}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,144,112}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_15) {
-  Conv2DTestCase({2,1920,26,38}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1920,26,38}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_16) {
-  Conv2DTestCase({2,640,76,52}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,76,52}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_17) {
-  Conv2DTestCase({2,960,52,76}, {640,3,3}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,960,52,76}, {640,3,3}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_18) {
-  Conv2DTestCase({2,640,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_19) {
-  Conv2DTestCase({2,640,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_20) {
-  Conv2DTestCase({2,640,26,38}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,26,38}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_21) {
-  Conv2DTestCase({2,640,80,192}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,80,192}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_22) {
-  Conv2DTestCase({2,640,38,26}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,38,26}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_23) {
-  Conv2DTestCase({2,2560,28,36}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,2560,28,36}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_24) {
-  Conv2DTestCase({2,960,112,144}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,960,112,144}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_25) {
-  Conv2DTestCase({2,1280,20,48}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1280,20,48}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_26) {
-  Conv2DTestCase({2,1280,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1280,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_27) {
-  Conv2DTestCase({2,640,112,144}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,112,144}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_28) {
-  Conv2DTestCase({2,320,104,152}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,320,104,152}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_29) {
-  Conv2DTestCase({2,640,144,112}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,144,112}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_30) {
-  Conv2DTestCase({2,960,76,52}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,960,76,52}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_31) {
-  Conv2DTestCase({2,2560,36,28}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,2560,36,28}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_32) {
-  Conv2DTestCase({2,320,76,52}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,320,76,52}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_33) {
-  Conv2DTestCase({2,640,152,104}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,152,104}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_34) {
-  Conv2DTestCase({2,1280,72,56}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1280,72,56}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_35) {
-  Conv2DTestCase({2,1280,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1280,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_36) {
-  Conv2DTestCase({2,640,80,192}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,80,192}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_37) {
-  Conv2DTestCase({2,2560,26,38}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,2560,26,38}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_38) {
-  Conv2DTestCase({2,2560,26,38}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,2560,26,38}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_39) {
-  Conv2DTestCase({2,1280,26,38}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1280,26,38}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_40) {
-  Conv2DTestCase({2,320,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,320,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_41) {
-  Conv2DTestCase({2,320,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,320,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_42) {
-  Conv2DTestCase({2,1280,52,76}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1280,52,76}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_43) {
-  Conv2DTestCase({2,640,104,152}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,104,152}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_44) {
-  Conv2DTestCase({2,1280,28,36}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1280,28,36}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_45) {
-  Conv2DTestCase({2,1280,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1280,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_46) {
-  Conv2DTestCase({2,960,104,152}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,960,104,152}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_47) {
-  Conv2DTestCase({2,320,104,152}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,320,104,152}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_48) {
-  Conv2DTestCase({2,1920,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1920,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_49) {
-  Conv2DTestCase({2,2560,38,26}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,2560,38,26}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_50) {
-  Conv2DTestCase({2,960,80,192}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,960,80,192}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_51) {
-  Conv2DTestCase({2,1920,72,56}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1920,72,56}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_52) {
-  Conv2DTestCase({2,320,144,112}, {4,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,320,144,112}, {4,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_53) {
-  Conv2DTestCase({2,1920,76,52}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1920,76,52}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_54) {
-  Conv2DTestCase({2,960,112,144}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,960,112,144}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_55) {
-  Conv2DTestCase({2,960,144,112}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,960,144,112}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_56) {
-  Conv2DTestCase({2,960,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,960,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_57) {
-  Conv2DTestCase({2,1920,28,36}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1920,28,36}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_58) {
-  Conv2DTestCase({2,960,76,52}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,960,76,52}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_59) {
-  Conv2DTestCase({2,1920,52,76}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1920,52,76}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_60) {
-  Conv2DTestCase({2,1280,38,26}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1280,38,26}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_61) {
-  Conv2DTestCase({2,960,56,72}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,960,56,72}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_62) {
-  Conv2DTestCase({2,960,152,104}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,960,152,104}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_63) {
-  Conv2DTestCase({2,640,104,152}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,104,152}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_64) {
-  Conv2DTestCase({2,2560,36,28}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,2560,36,28}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_65) {
-  Conv2DTestCase({2,1280,40,96}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1280,40,96}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_66) {
-  Conv2DTestCase({2,1920,28,36}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1920,28,36}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_67) {
-  Conv2DTestCase({2,320,80,192}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,320,80,192}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_68) {
-  Conv2DTestCase({2,640,104,152}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,104,152}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_69) {
-  Conv2DTestCase({2,1920,20,48}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1920,20,48}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_70) {
-  Conv2DTestCase({2,320,112,144}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,320,112,144}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_71) {
-  Conv2DTestCase({2,1920,36,28}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1920,36,28}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_72) {
-  Conv2DTestCase({2,960,40,96}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,960,40,96}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_73) {
-  Conv2DTestCase({2,960,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,960,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_74) {
-  Conv2DTestCase({2,320,112,144}, {4,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,320,112,144}, {4,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_75) {
-  Conv2DTestCase({2,960,72,56}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,960,72,56}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_76) {
-  Conv2DTestCase({2,2560,20,48}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,2560,20,48}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_77) {
-  Conv2DTestCase({2,960,152,104}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,960,152,104}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_78) {
-  Conv2DTestCase({4,3,1152,896}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,3,1152,896}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_79) {
-  Conv2DTestCase({2,960,144,112}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,960,144,112}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_80) {
-  Conv2DTestCase({2,1920,76,52}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1920,76,52}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_81) {
-  Conv2DTestCase({2,320,152,104}, {4,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,320,152,104}, {4,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_82) {
-  Conv2DTestCase({4,3,1024,1024}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,3,1024,1024}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_83) {
-  Conv2DTestCase({2,1920,26,38}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1920,26,38}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_84) {
-  Conv2DTestCase({2,2560,28,36}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,2560,28,36}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_86) {
-  Conv2DTestCase({4,128,1152,896}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,1152,896}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_87) {
-  Conv2DTestCase({2,1280,52,76}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1280,52,76}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_88) {
-  Conv2DTestCase({4,128,897,1153}, {128,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,897,1153}, {128,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_89) {
-  Conv2DTestCase({2,1280,56,72}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1280,56,72}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_90) {
-  Conv2DTestCase({2,640,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_91) {
-  Conv2DTestCase({2,640,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_92) {
-  Conv2DTestCase({2,960,104,152}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,960,104,152}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_93) {
-  Conv2DTestCase({2,960,40,96}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,960,40,96}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_94) {
-  Conv2DTestCase({4,128,448,576}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,448,576}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_95) {
-  Conv2DTestCase({2,1920,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1920,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_97) {
-  Conv2DTestCase({4,128,1153,897}, {128,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,1153,897}, {128,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_98) {
-  Conv2DTestCase({2,2560,20,48}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,2560,20,48}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_99) {
-  Conv2DTestCase({2,1920,38,26}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1920,38,26}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_100) {
-  Conv2DTestCase({2,640,112,144}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,112,144}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_101) {
-  Conv2DTestCase({4,128,1025,1025}, {128,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,1025,1025}, {128,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_102) {
-  Conv2DTestCase({2,1280,40,96}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1280,40,96}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_103) {
-  Conv2DTestCase({2,1280,76,52}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1280,76,52}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_104) {
-  Conv2DTestCase({4,3,896,1152}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,3,896,1152}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_105) {
-  Conv2DTestCase({2,640,152,104}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,152,104}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_106) {
-  Conv2DTestCase({2,960,80,192}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,960,80,192}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_107) {
-  Conv2DTestCase({4,128,576,448}, {256,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,576,448}, {256,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_108) {
-  Conv2DTestCase({2,1280,56,72}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1280,56,72}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_109) {
-  Conv2DTestCase({2,640,152,104}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,152,104}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_110) {
-  Conv2DTestCase({4,256,512,512}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,256,512,512}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_112) {
-  Conv2DTestCase({2,640,36,28}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,36,28}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_113) {
-  Conv2DTestCase({2,640,40,96}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,40,96}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_114) {
-  Conv2DTestCase({4,3,832,1216}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,3,832,1216}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_115) {
-  Conv2DTestCase({4,128,544,480}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,544,480}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_116) {
-  Conv2DTestCase({4,128,544,480}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,544,480}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_117) {
-  Conv2DTestCase({2,320,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,320,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_118) {
-  Conv2DTestCase({2,320,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,320,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_119) {
-  Conv2DTestCase({4,3,1088,960}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,3,1088,960}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_120) {
-  Conv2DTestCase({4,128,544,480}, {256,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,544,480}, {256,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_121) {
-  Conv2DTestCase({2,1280,40,96}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1280,40,96}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_122) {
-  Conv2DTestCase({2,1920,20,48}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1920,20,48}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_123) {
-  Conv2DTestCase({4,128,1216,832}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,1216,832}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_124) {
-  Conv2DTestCase({4,256,208,304}, {512,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,256,208,304}, {512,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_125) {
-  Conv2DTestCase({4,128,833,1217}, {128,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,833,1217}, {128,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_126) {
-  Conv2DTestCase({2,1280,76,52}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1280,76,52}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_127) {
-  Conv2DTestCase({4,256,609,417}, {256,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,256,609,417}, {256,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_128) {
-  Conv2DTestCase({4,3,896,1152}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,3,896,1152}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_129) {
-  Conv2DTestCase({4,256,416,608}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,256,416,608}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_130) {
-  Conv2DTestCase({2,1280,76,52}, {640,3,3}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1280,76,52}, {640,3,3}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_131) {
-  Conv2DTestCase({4,128,896,1152}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,896,1152}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_132) {
-  Conv2DTestCase({4,256,288,224}, {512,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,256,288,224}, {512,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_133) {
-  Conv2DTestCase({4,256,288,224}, {512,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,256,288,224}, {512,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_134) {
-  Conv2DTestCase({4,128,608,416}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,608,416}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_135) {
-  Conv2DTestCase({2,1920,56,72}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1920,56,72}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_136) {
-  Conv2DTestCase({4,512,304,208}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,512,304,208}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_137) {
-  Conv2DTestCase({4,128,1024,1024}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,1024,1024}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_138) {
-  Conv2DTestCase({4,256,608,416}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,256,608,416}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_139) {
-  Conv2DTestCase({2,640,112,144}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,112,144}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_140) {
-  Conv2DTestCase({4,128,416,608}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,416,608}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_141) {
-  Conv2DTestCase({4,256,256,256}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,256,256,256}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_142) {
-  Conv2DTestCase({4,256,417,609}, {256,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,256,417,609}, {256,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_143) {
-  Conv2DTestCase({2,1920,40,96}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1920,40,96}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_144) {
-  Conv2DTestCase({4,128,448,576}, {256,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,448,576}, {256,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_145) {
-  Conv2DTestCase({4,512,112,144}, {8,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,512,112,144}, {8,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_146) {
-  Conv2DTestCase({4,256,449,577}, {256,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,256,449,577}, {256,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_147) {
-  Conv2DTestCase({4,128,1217,833}, {128,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,1217,833}, {128,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_148) {
-  Conv2DTestCase({2,1920,40,96}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,1920,40,96}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_149) {
-  Conv2DTestCase({4,512,144,112}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,512,144,112}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_150) {
-  Conv2DTestCase({4,256,224,288}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,256,224,288}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_151) {
-  Conv2DTestCase({2,640,80,192}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({2,640,80,192}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_152) {
-  Conv2DTestCase({4,256,576,448}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,256,576,448}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_153) {
-  Conv2DTestCase({4,512,152,104}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,512,152,104}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_154) {
-  Conv2DTestCase({4,512,144,112}, {8,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,512,144,112}, {8,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_155) {
-  Conv2DTestCase({4,256,288,224}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,256,288,224}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_156) {
-  Conv2DTestCase({4,3,1216,832}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,3,1216,832}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_157) {
-  Conv2DTestCase({4,128,832,1216}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,832,1216}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_158) {
-  Conv2DTestCase({4,256,544,480}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,256,544,480}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_159) {
-  Conv2DTestCase({4,512,128,128}, {8,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,512,128,128}, {8,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_160) {
-  Conv2DTestCase({4,128,1088,960}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,1088,960}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_161) {
-  Conv2DTestCase({4,4,112,144}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,4,112,144}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_162) {
-  Conv2DTestCase({4,256,448,576}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,256,448,576}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_163) {
-  Conv2DTestCase({4,512,104,152}, {8,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,512,104,152}, {8,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_164) {
-  Conv2DTestCase({4,256,304,208}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,256,304,208}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_165) {
-  Conv2DTestCase({4,4,104,152}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,4,104,152}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_166) {
-  Conv2DTestCase({4,128,576,448}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,576,448}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_167) {
-  Conv2DTestCase({4,512,289,225}, {512,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,512,289,225}, {512,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_168) {
-  Conv2DTestCase({4,512,209,305}, {512,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,512,209,305}, {512,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_169) {
-  Conv2DTestCase({4,320,144,112}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,320,144,112}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_170) {
-  Conv2DTestCase({4,512,112,144}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,512,112,144}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_171) {
-  Conv2DTestCase({4,320,112,144}, {320,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,320,112,144}, {320,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_172) {
-  Conv2DTestCase({4,128,512,512}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,512,512}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_173) {
-  Conv2DTestCase({4,512,305,209}, {512,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,512,305,209}, {512,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_174) {
-  Conv2DTestCase({4,256,545,481}, {256,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,256,545,481}, {256,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_175) {
-  Conv2DTestCase({4,128,1089,961}, {128,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,128,1089,961}, {128,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_176) {
-  Conv2DTestCase({4,320,128,128}, {320,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,320,128,128}, {320,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_177) {
-  Conv2DTestCase({4,512,128,128}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,512,128,128}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_178) {
-  Conv2DTestCase({4,512,256,256}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,512,256,256}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_179) {
-  Conv2DTestCase({4,256,208,304}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,256,208,304}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_180) {
-  Conv2DTestCase({4,320,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,320,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_181) {
-  Conv2DTestCase({4,512,136,120}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,512,136,120}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_182) {
-  Conv2DTestCase({4,512,272,240}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,512,272,240}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_183) {
-  Conv2DTestCase({4,512,208,304}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,512,208,304}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_184) {
-  Conv2DTestCase({4,640,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,640,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_185) {
-  Conv2DTestCase({4,512,136,120}, {8,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,512,136,120}, {8,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_186) {
-  Conv2DTestCase({4,512,224,288}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,512,224,288}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_187) {
-  Conv2DTestCase({4,640,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,640,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_188) {
-  Conv2DTestCase({4,640,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,640,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_189) {
-  Conv2DTestCase({4,640,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,640,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_190) {
-  Conv2DTestCase({4,4,128,128}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,4,128,128}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_191) {
-  Conv2DTestCase({4,512,152,104}, {8,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,512,152,104}, {8,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_192) {
-  Conv2DTestCase({4,512,288,224}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,512,288,224}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_193) {
-  Conv2DTestCase({4,320,64,64}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,320,64,64}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_194) {
-  Conv2DTestCase({4,320,136,120}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,320,136,120}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_195) {
-  Conv2DTestCase({4,512,104,152}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,512,104,152}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_196) {
-  Conv2DTestCase({4,640,76,52}, {640,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,640,76,52}, {640,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_197) {
-  Conv2DTestCase({4,320,128,128}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,320,128,128}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_198) {
-  Conv2DTestCase({4,4,136,120}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,4,136,120}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_199) {
-  Conv2DTestCase({4,640,52,76}, {640,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,640,52,76}, {640,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_200) {
-  Conv2DTestCase({4,320,152,104}, {320,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,320,152,104}, {320,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_201) {
-  Conv2DTestCase({4,4,144,112}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,4,144,112}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_202) {
-  Conv2DTestCase({4,640,32,32}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,640,32,32}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_203) {
-  Conv2DTestCase({4,320,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,320,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_204) {
-  Conv2DTestCase({4,320,104,152}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,320,104,152}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_205) {
-  Conv2DTestCase({4,256,272,240}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,256,272,240}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_206) {
-  Conv2DTestCase({4,1280,28,36}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,1280,28,36}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_207) {
-  Conv2DTestCase({4,320,64,64}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,320,64,64}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_208) {
-  Conv2DTestCase({4,320,136,120}, {320,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,320,136,120}, {320,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_209) {
-  Conv2DTestCase({4,8,112,144}, {8,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,8,112,144}, {8,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_210) {
-  Conv2DTestCase({4,640,68,60}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,640,68,60}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_211) {
-  Conv2DTestCase({4,320,104,152}, {320,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,320,104,152}, {320,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_212) {
-  Conv2DTestCase({4,320,72,56}, {640,3,3}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,320,72,56}, {640,3,3}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_213) {
-  Conv2DTestCase({4,640,56,72}, {640,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,640,56,72}, {640,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_214) {
-  Conv2DTestCase({4,640,76,52}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,640,76,52}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_215) {
-  Conv2DTestCase({4,8,136,120}, {8,3,3}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,8,136,120}, {8,3,3}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_216) {
-  Conv2DTestCase({4,640,72,56}, {640,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,640,72,56}, {640,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_217) {
-  Conv2DTestCase({4,640,64,64}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,640,64,64}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_218) {
-  Conv2DTestCase({4,4,152,104}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,4,152,104}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_219) {
-  Conv2DTestCase({4,640,34,30}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,640,34,30}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_220) {
-  Conv2DTestCase({4,320,112,144}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,320,112,144}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_221) {
-  Conv2DTestCase({4,1280,38,26}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,1280,38,26}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_222) {
-  Conv2DTestCase({4,640,28,36}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({4,640,28,36}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_case_223) {
    Conv2DTestCase({4,320,152,104}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
@@ -1792,40 +1779,52 @@ TEST_F(Conv2dv2Tiling, run_conv2d_gencase_20) {
    Conv2DTestCase({28,66,9,12766}, {29,5,43}, {37,38,39,40}, {7,8}, {11,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_gencase_58) {
-   Conv2DTestCase({134217712,1,1,1}, {1,1,1}, {1,1,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
+   Conv2DTestCase({134217712,1,1,1}, {1,1,1}, {1,1,0,0}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_gencase_59) {
-   Conv2DTestCase({1,1,134217712,1}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
+   Conv2DTestCase({1,1,134217712,1}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_gencase_60) {
-   Conv2DTestCase({1,1,1,134217712}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
+   Conv2DTestCase({1,1,1,134217712}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_gencase_61) {
-   Conv2DTestCase({134217712,1,1,1}, {1,1,1}, {1,1,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
+   Conv2DTestCase({134217712,1,1,1}, {1,1,1}, {1,1,0,0}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_gencase_62) {
-   Conv2DTestCase({1,1,134217712,1}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
+   Conv2DTestCase({1,1,134217712,1}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_gencase_63) {
-   Conv2DTestCase({1,1,1,134217712}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
+   Conv2DTestCase({1,1,1,134217712}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_gencase_64) {
-   Conv2DTestCase({67108832,1,1,1}, {1,1,1}, {1,1,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
+   Conv2DTestCase({67108832,1,1,1}, {1,1,1}, {1,1,0,0}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_gencase_65) {
-   Conv2DTestCase({1,1,67108832,1}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
+   Conv2DTestCase({1,1,67108832,1}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_gencase_66) {
-   Conv2DTestCase({1,1,1,67108832}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
+   Conv2DTestCase({1,1,1,67108832}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_gencase_67) {
-   Conv2DTestCase({67108832,1,1,1}, {1,1,1}, {1,1,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
+   Conv2DTestCase({67108832,1,1,1}, {1,1,1}, {1,1,0,0}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_gencase_68) {
-   Conv2DTestCase({1,1,67108832,1}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
+   Conv2DTestCase({1,1,67108832,1}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_gencase_69) {
-   Conv2DTestCase({1,1,1,67108832}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
+   Conv2DTestCase({1,1,1,67108832}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
 }
 TEST_F(Conv2dv2Tiling, run_conv2d_gencase_70) {
    Conv2DTestCase({15,14,55,88}, {13,11,9}, {4,5,3,2}, {12,8}, {4,3}, ge::DT_FLOAT16, 1);
@@ -2102,15 +2101,18 @@ TEST_F(Conv2dv2Tiling, run_conv2d_gencase_228) {
 }
 
 TEST_F(Conv2dv2Tiling, run_conv_bound_CO_b16) {
- Conv2DTestCase({2,1280,36,28}, {134217712,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
+   Conv2DTestCase({2,1280,36,28}, {134217712,3,3}, {1,1,1,1}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true);
 }
 
 TEST_F(Conv2dv2Tiling, run_conv_bound_CO_b8) {
- Conv2DTestCase({1,1280,32,32}, {67108832,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 0, false, 1, "SPECIFIC", true);
+   Conv2DTestCase({1,1280,32,32}, {67108832,3,3}, {1,1,1,1}, {1,1}, {1,1},
+      ge::DT_INT8, 1, 0, false, 1, "SPECIFIC", true);
 }
 
 TEST_F(Conv2dv2Tiling, run_conv_bound_CO_b32) {
- Conv2DTestCase({2,1280,36,28}, {268435448,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT, 1, 0, false, 1, "SPECIFIC", true);
+   Conv2DTestCase({2,1280,36,28}, {268435448,3,3}, {1,1,1,1}, {1,1}, {1,1},
+      ge::DT_FLOAT, 1, 0, false, 1, "SPECIFIC", true);
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_MorHWsplit_case1) {
@@ -2201,14 +2203,14 @@ TEST_F(Conv2dv2Tiling, run_conv2d_case_BasicBlockAlgo_6) { // return in (mCut * 
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_BasicBlockAlgo_7) { //return in (maxHiWiL1 <= 0)
-   Conv2DTestCase({1,32,64,64}, {524288,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({1,32,64,64}, {MEM_SIZE_512K,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 
-TEST_F(Conv2dv2Tiling, run_conv2d_case_BasicBlockAlgo_8) { //return in (mTile < m0 || nTile < n0)
+TEST_F(Conv2dv2Tiling, run_conv2d_case_BasicBlockAlgo_8) { //return in (mTile < CUBE_M0 || nTile < CUBE_N0)
    Conv2DTestCase({36,32,3,3}, {32,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 
-TEST_F(Conv2dv2Tiling, run_conv2d_case_BasicBlockAlgo_9) { //return in (mTile < m0 || nTile < n0)
+TEST_F(Conv2dv2Tiling, run_conv2d_case_BasicBlockAlgo_9) { //return in (mTile < CUBE_M0 || nTile < CUBE_N0)
    Conv2DTestCase({36,32,32,32}, {3,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 
@@ -2249,7 +2251,7 @@ TEST_F(Conv2dv2Tiling, run_conv2d_case_BasicBlockAlgo_perf_21076) {
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_BasicBlockAlgo_perf_21077) { // Normal interception
- Conv2DTestCase({1,320,128,128},{320,1,1},{1,1,1,1},{1,1},{1,1}, ge::DT_FLOAT16, 1);
+   Conv2DTestCase({1,320,128,128},{320,1,1},{1,1,1,1},{1,1},{1,1}, ge::DT_FLOAT16, 1);
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_BasicBlockAlgo_perf_21000) {
@@ -2489,139 +2491,176 @@ TEST_F(Conv2dv2Tiling, run_conv1d_HWsplit_hif8_group_case2) {
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_padMode_valid) {
-   Conv2DTestCase({1,1,256,256}, {1,3,4}, {9999,9999,9999,9999}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "VALID");
+   Conv2DTestCase({1,1,256,256}, {1,3,4}, {9999,9999,9999,9999}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "VALID");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_padMode_same) {
-   Conv2DTestCase({1,1,256,256}, {1,3,4}, {9999,9999,9999,9999}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SAME");
+   Conv2DTestCase({1,1,256,256}, {1,3,4}, {9999,9999,9999,9999}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SAME");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_padMode_sameUpper) {
-   Conv2DTestCase({1,1,256,256}, {1,3,4}, {9999,9999,9999,9999}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SAME_UPPER");
+   Conv2DTestCase({1,1,256,256}, {1,3,4}, {9999,9999,9999,9999}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SAME_UPPER");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_padMode_sameLower) {
-   Conv2DTestCase({1,1,256,256}, {1,3,4}, {9999,9999,9999,9999}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SAME_LOWER");
+   Conv2DTestCase({1,1,256,256}, {1,3,4}, {9999,9999,9999,9999}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SAME_LOWER");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_fp16) {
-   Conv2DTestCase({1,2,3,16}, {16,2,7}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", false, "NHWC");
+   Conv2DTestCase({1,2,3,16}, {16,2,7}, {0,0,0,0}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", false, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_bf16) {
-   Conv2DTestCase({1,2,3,16}, {16,2,7}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_BF16, 1, 0, false, 1, "SPECIFIC", false, "NHWC");
+   Conv2DTestCase({1,2,3,16}, {16,2,7}, {0,0,0,0}, {1,1}, {1,1},
+      ge::DT_BF16, 1, 0, false, 1, "SPECIFIC", false, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_fp32) {
-   Conv2DTestCase({1,2,3,16}, {16,2,7}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT, 1, 0, false, 1, "SPECIFIC", false, "NHWC");
+   Conv2DTestCase({1,2,3,16}, {16,2,7}, {0,0,0,0}, {1,1}, {1,1},
+      ge::DT_FLOAT, 1, 0, false, 1, "SPECIFIC", false, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_hf32) {
-   Conv2DTestCase({1,2,3,16}, {16,2,7}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT, 1, 0, true, 1, "SPECIFIC", false, "NHWC");
+   Conv2DTestCase({1,2,3,16}, {16,2,7}, {0,0,0,0}, {1,1}, {1,1},
+      ge::DT_FLOAT, 1, 0, true, 1, "SPECIFIC", false, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_soc_unsupport) {
-   Conv2DTestCase({1,2,3,16}, {16,2,7}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", false, "NHWC");
+   Conv2DTestCase({1,2,3,16}, {16,2,7}, {0,0,0,0}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", false, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_group_support) {
-   Conv2DTestCase({4,64,64,64}, {32,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 2, "SPECIFIC", false, "NHWC");
+   Conv2DTestCase({4,64,64,64}, {32,3,3}, {1,1,1,1}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 2, "SPECIFIC", false, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_C04_not_support) {
-   Conv2DTestCase({4,3,64,64}, {32,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", false, "NHWC");
+   Conv2DTestCase({4,3,64,64}, {32,3,3}, {1,1,1,1}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", false, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_NHWC_hif8_not_support) {
-   Conv2DTestCase({1,20,3,1000}, {20,3,30}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_HIFLOAT8, 1, 0, false, 1, "SPECIFIC", true, "NHWC");
+   Conv2DTestCase({1,20,3,1000}, {20,3,30}, {0,0,0,0}, {1,1}, {1,1},
+      ge::DT_HIFLOAT8, 1, 0, false, 1, "SPECIFIC", true, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv1d_NHWC_hif8_not_support) {
-   Conv2DTestCase({1,20,1,1000000}, {20,1,30}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_HIFLOAT8, 1, 0, false, 1, "SPECIFIC", true, "NHWC");
+   Conv2DTestCase({1,20,1,1000000}, {20,1,30}, {0,0,0,0}, {1,1}, {1,1},
+      ge::DT_HIFLOAT8, 1, 0, false, 1, "SPECIFIC", true, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_NHWC_case_padMode_valid) {
-   Conv2DTestCase({1,1,256,256}, {1,3,4}, {9999,9999,9999,9999}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "VALID", false, "NHWC");
+   Conv2DTestCase({1,1,256,256}, {1,3,4}, {9999,9999,9999,9999}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "VALID", false, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_NHWC_case_padMode_same) {
-   Conv2DTestCase({1,1,256,256}, {1,3,4}, {9999,9999,9999,9999}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SAME", false, "NHWC");
+   Conv2DTestCase({1,1,256,256}, {1,3,4}, {9999,9999,9999,9999}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SAME", false, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_NHWC_case_padMode_sameUpper) {
-   Conv2DTestCase({1,1,256,256}, {1,3,4}, {9999,9999,9999,9999}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SAME_UPPER", false, "NHWC");
+   Conv2DTestCase({1,1,256,256}, {1,3,4}, {9999,9999,9999,9999}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SAME_UPPER", false, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_NHWC_case_padMode_sameLower) {
-   Conv2DTestCase({1,1,256,256}, {1,3,4}, {9999,9999,9999,9999}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SAME_LOWER", false, "NHWC");
+   Conv2DTestCase({1,1,256,256}, {1,3,4}, {9999,9999,9999,9999}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SAME_LOWER", false, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_exceed_fixpipe_instr_limit) {
-   Conv2DTestCase({1,2,3,180000}, {160000,2,7}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true, "NHWC");
+   Conv2DTestCase({1,2,3,180000}, {160000,2,7}, {0,0,0,0}, {1,1}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", true, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_dma_groups_1) {
-   Conv2DTestCase({4,35,224,224}, {765,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 5, "SPECIFIC", false, "NHWC");
+   Conv2DTestCase({4,35,224,224}, {765,32,79}, {3,3,3,3}, {32,32}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 5, "SPECIFIC", false, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_dma_groups_2) {
-   Conv2DTestCase({4,32,224,224}, {768,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 2, "SPECIFIC", false, "NHWC");
+   Conv2DTestCase({4,32,224,224}, {768,32,79}, {3,3,3,3}, {32,32}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 2, "SPECIFIC", false, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_dma_groups_3) {
-   Conv2DTestCase({4,32,224,224}, {768,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 4, "SPECIFIC", false, "NHWC");
+   Conv2DTestCase({4,32,224,224}, {768,32,79}, {3,3,3,3}, {32,32}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 4, "SPECIFIC", false, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_dma_groups_4) {
-   Conv2DTestCase({4,32,224,224}, {768,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 8, "SPECIFIC", false, "NHWC");
+   Conv2DTestCase({4,32,224,224}, {768,32,79}, {3,3,3,3}, {32,32}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 8, "SPECIFIC", false, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_dma_groups_5) {
-   Conv2DTestCase({4,32,224,224}, {768,32,79}, {65,65,65,65}, {32,32}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 8, "SPECIFIC", false, "NHWC");
+   Conv2DTestCase({4,32,224,224}, {768,32,79}, {65,65,65,65}, {32,32}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 8, "SPECIFIC", false, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_dma_groups_6) {
-   Conv2DTestCase({4,35,224,224}, {765,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_FLOAT, 1, 0, false, 5, "SPECIFIC", false, "NHWC");
+   Conv2DTestCase({4,35,224,224}, {765,32,79}, {3,3,3,3}, {32,32}, {1,1},
+      ge::DT_FLOAT, 1, 0, false, 5, "SPECIFIC", false, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_dma_groups_7) {
-   Conv2DTestCase({4,35,224,224}, {765,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_BF16, 1, 0, false, 5, "SPECIFIC", false, "NHWC");
+   Conv2DTestCase({4,35,224,224}, {765,32,79}, {3,3,3,3}, {32,32}, {1,1},
+      ge::DT_BF16, 1, 0, false, 5, "SPECIFIC", false, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NCHW_dma_groups_1) {
-   Conv2DTestCase({4,35,224,224}, {765,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_HIFLOAT8, 1, 0, false, 5, "SPECIFIC", false, "NCHW");
+   Conv2DTestCase({4,35,224,224}, {765,32,79}, {3,3,3,3}, {32,32}, {1,1},
+      ge::DT_HIFLOAT8, 1, 0, false, 5, "SPECIFIC", false, "NCHW");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NCHW_dma_groups_2) {
-   Conv2DTestCase({4,35,224,224}, {765,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 5, "SPECIFIC", false, "NCHW");
+   Conv2DTestCase({4,35,224,224}, {765,32,79}, {3,3,3,3}, {32,32}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 5, "SPECIFIC", false, "NCHW");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NCHW_dma_groups_3) {
-   Conv2DTestCase({4,32,224,224}, {768,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 2, "SPECIFIC", false, "NCHW");
+   Conv2DTestCase({4,32,224,224}, {768,32,79}, {3,3,3,3}, {32,32}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 2, "SPECIFIC", false, "NCHW");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NCHW_dma_groups_4) {
-   Conv2DTestCase({4,32,224,224}, {768,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 4, "SPECIFIC", false, "NCHW");
+   Conv2DTestCase({4,32,224,224}, {768,32,79}, {3,3,3,3}, {32,32}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 4, "SPECIFIC", false, "NCHW");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NCHW_dma_groups_5) {
-   Conv2DTestCase({4,32,224,224}, {768,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 8, "SPECIFIC", false, "NCHW");
+   Conv2DTestCase({4,32,224,224}, {768,32,79}, {3,3,3,3}, {32,32}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 8, "SPECIFIC", false, "NCHW");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NCHW_dma_groups_6) {
-   Conv2DTestCase({4,32,224,224}, {768,32,79}, {65,65,65,65}, {32,32}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 8, "SPECIFIC", false, "NCHW");
+   Conv2DTestCase({4,32,224,224}, {768,32,79}, {65,65,65,65}, {32,32}, {1,1},
+      ge::DT_FLOAT16, 1, 0, false, 8, "SPECIFIC", false, "NCHW");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NCHW_dma_groups_7) {
-   Conv2DTestCase({4,35,224,224}, {765,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_FLOAT, 1, 0, false, 5, "SPECIFIC", false, "NCHW");
+   Conv2DTestCase({4,35,224,224}, {765,32,79}, {3,3,3,3}, {32,32}, {1,1},
+      ge::DT_FLOAT, 1, 0, false, 5, "SPECIFIC", false, "NCHW");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NCHW_dma_groups_8) {
-   Conv2DTestCase({4,35,224,224}, {765,32,79}, {3,3,3,3}, {32,32}, {1,1}, ge::DT_BF16, 1, 0, false, 5, "SPECIFIC", false, "NCHW");
+   Conv2DTestCase({4,35,224,224}, {765,32,79}, {3,3,3,3}, {32,32}, {1,1},
+      ge::DT_BF16, 1, 0, false, 5, "SPECIFIC", false, "NCHW");
 }
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NCHW_MMode_groups) {
- 	Conv2DTestCase({1,6,142,132}, {6,3,3}, {0,0,0,0}, {56,56}, {1,1}, ge::DT_HIFLOAT8, 0, 0, false, 6, "SPECIFIC", false, "NCHW");
-} 	 
+   Conv2DTestCase({1,6,142,132}, {6,3,3}, {0,0,0,0}, {56,56}, {1,1},
+      ge::DT_HIFLOAT8, 0, 0, false, 6, "SPECIFIC", false, "NCHW");
+}
+
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NCHW_opt_groups) {
- 	Conv2DTestCase({1,40,29,595}, {80,11,11}, {4,4,5,5}, {43,15}, {1,44}, ge::DT_BF16, 0, 0, false, 2, "SPECIFIC", false, "NCHW");
+   Conv2DTestCase({1,40,29,595}, {80,11,11}, {4,4,5,5}, {43,15}, {1,44},
+      ge::DT_BF16, 0, 0, false, 2, "SPECIFIC", false, "NCHW");
 }
