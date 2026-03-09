@@ -633,6 +633,13 @@ size_t ScatterElementsV2Tiling::CalculateWorkspaceSize() {
     auto inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
 
     int32_t sizeOfVar = ge::GetSizeByDataType(inputDtype);
+    if (inputDtype == ge::DT_FLOAT || inputDtype == ge::DT_INT32) {
+        sizeOfVar = SIZE_OF_FP32;
+    } else if (inputDtype == ge::DT_FLOAT16 || inputDtype == ge::DT_BF16) {
+        sizeOfVar = SIZE_OF_FP16;
+    } else if (inputDtype == ge::DT_UINT8 || inputDtype == ge::DT_INT8 || inputDtype == ge::DT_BOOL) {
+        sizeOfVar = SIZE_OF_UINT8;
+    }
     OP_LOGD(tilingContext, "sizeOfVar: %d.", sizeOfVar);
 
     if (batchSize == 1 && realDim == 1) { // 首轴需要转置
