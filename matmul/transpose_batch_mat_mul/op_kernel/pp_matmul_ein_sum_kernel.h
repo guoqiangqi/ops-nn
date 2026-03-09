@@ -19,8 +19,6 @@
 #ifdef __CCE_KT_TEST__
 #include "stub_def.h"
 #include "stub_fun.h"
-#else
-#define __aicore__ [aicore]
 #endif
 #include "utils/common_func.h"
 #include "utils/common.h"
@@ -60,7 +58,7 @@ public:
         tdim.k = tilingData->kLoop;
         tdim.n = tilingData->nLoop;
         core_loop = tilingData->coreLoop;
-        swizzle_cnt = tilingData->swizzlCount;
+        swizzle_cnt = tilingData->swizzleCount;
         en_shuffle_k = tilingData->enShuffleK;
 
         OnChipBuffer<ArchType::ASCEND_V220> buf;

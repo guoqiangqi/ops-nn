@@ -58,7 +58,6 @@ public:
         zeroPointsDtypeSize = blockSize / sizeof(T_ZEROPOINTS);
         yDtypeSize = blockSize / sizeof(T_Y);
 
-
         // dtype align
         xGammaAlign = CeilDiv(baseN, static_cast<int64_t>(xDtypeSize)) * static_cast<int64_t>(xDtypeSize);
         scalesAlign = CeilDiv(baseN, static_cast<int64_t>(scalesDtypeSize)) * static_cast<int64_t>(scalesDtypeSize);
@@ -178,7 +177,6 @@ public:
                 outQueueY2.EnQue<T_Y>(y2Local);
             }
             CopyOutY(gmOffset, realM);
-
         }
         inQueueOther.FreeTensor(otherLocal);
     }
@@ -720,9 +718,7 @@ __aicore__ inline void StoreTensorForDtypeTOut(
                 }
             }
         }
-        
     }
-
 
 private:
     TPipe* pipe_ = nullptr;
