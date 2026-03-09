@@ -16,7 +16,7 @@
 #define AVG_POOL_COMMON_H_
 
 
-#include "../inc/platform.h"
+#include "op_kernel/platform_util.h" // #include "../inc/platform.h"
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 
