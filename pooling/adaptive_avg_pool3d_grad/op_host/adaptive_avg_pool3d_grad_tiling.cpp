@@ -53,7 +53,7 @@ ge::graphStatus TilingPrepare4AdaptiveAvgPool3dGrad(gert::TilingParseContext* co
 
 static ge::graphStatus TilingFunc4AdaptiveAvgPool3dGrad(gert::TilingContext* context)
 {
-    if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
+    if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
         AdaptiveAvgPool3dGradTiling tilingObject(context);
         if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
             OP_LOGE(context, "Init failed!");
