@@ -507,7 +507,8 @@ public:
         } else {
             loadDataParams.mStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, AscendC::BLOCK_CUBE);
             loadDataParams.kStartPosition = 0;
-            if ((m1 & 1) == 0) {
+            if (((m1 & 1) == 0 && !(AscendC::IsSameType<BType, fp4x2_e2m1_t>::value)) || \
+                (AscendC::IsSameType<BType, fp4x2_e2m1_t>::value && Cmct::Gemm::CeilDiv(tileL1L0Param.curM, AscendC::BLOCK_CUBE) % B4_MIN_STEP == 0)) {
                 loadDataParams.mStep = Cmct::Gemm::CeilAlign(
                     Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, AscendC::BLOCK_CUBE), MXFP_MULTI_BASE_SIZE);
             } else {
@@ -526,7 +527,8 @@ public:
         loadData2DMxParams.dstStride = loadData2DMxParams.yStep;
         AscendC::LoadData(l0aLocal, al1Local, scaleAl1Local, loadDataParams, loadData2DMxParams);
         if constexpr (transA) {
-            if ((m1 & 1) != 0) {
+            if (((m1 & 1) != 0 && !(AscendC::IsSameType<BType, fp4x2_e2m1_t>::value)) || \
+                (AscendC::IsSameType<BType, fp4x2_e2m1_t>::value && Cmct::Gemm::CeilDiv(tileL1L0Param.curM, AscendC::BLOCK_CUBE) % B4_MIN_STEP != 0)) {
                 PipeBarrier<PIPE_MTE1>();
                 LocalTensor<AType> l0a = l0aLocal.template ReinterpretCast<AType>();
                 uint64_t loadTimes =
@@ -561,7 +563,8 @@ public:
         } else {
             loadDataParams.mStartPosition = Cmct::Gemm::CeilDiv(iter * baseK_, AscendC::BLOCK_CUBE);
             loadDataParams.kStartPosition = 0;
-            if ((n1 & 1) == 0) {
+            if (((n1 & 1) == 0 && !(AscendC::IsSameType<BType, fp4x2_e2m1_t>::value)) || \
+                (AscendC::IsSameType<BType, fp4x2_e2m1_t>::value && Cmct::Gemm::CeilDiv(tileL1L0Param.curN, AscendC::BLOCK_CUBE) % B4_MIN_STEP == 0)) {
                 loadDataParams.mStep =
                     Cmct::Gemm::CeilAlign(Cmct::Gemm::CeilDiv(tileL1L0Param.curKL0, AscendC::BLOCK_CUBE), EVEN_FACTOR);
             } else {
@@ -580,7 +583,8 @@ public:
         loadData2DMxParams.dstStride = loadData2DMxParams.yStep;
         AscendC::LoadData(l0bLocal, bl1Local, scaleBl1Local, loadDataParams, loadData2DMxParams);
         if constexpr (!transB) {
-            if ((n1 & 1) != 0) {
+            if (((n1 & 1) != 0 && !(AscendC::IsSameType<BType, fp4x2_e2m1_t>::value)) || \
+                (AscendC::IsSameType<BType, fp4x2_e2m1_t>::value && Cmct::Gemm::CeilDiv(tileL1L0Param.curN, AscendC::BLOCK_CUBE) % B4_MIN_STEP != 0)) {
                 PipeBarrier<PIPE_MTE1>();
                 LocalTensor<BType> l0b = l0bLocal.template ReinterpretCast<BType>();
                 uint64_t loadTimes =

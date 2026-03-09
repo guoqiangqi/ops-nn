@@ -199,6 +199,12 @@ public:
 
         int64_t singleCoreMSplit = Cmct::Gemm::CeilDiv(singleCoreM, mTailTile_);
         int64_t singleCoreNSplit = Cmct::Gemm::CeilDiv(singleCoreN, nTailTile_);
+        if (singleCoreMSplit % 2 != 0) {
+            singleCoreMSplit += 1;
+        }
+        if (singleCoreNSplit % 2 != 0) {
+            singleCoreNSplit += 1;
+        }
         if constexpr (
             (aQuantMode == QuantBatchMatmul::QuantMode::PERGROUP_MODE ||
              aQuantMode == QuantBatchMatmul::QuantMode::PERBLOCK_MODE) &&
@@ -217,7 +223,7 @@ public:
 
         if constexpr (formatB == CubeFormat::NZ) {
             if constexpr (!TransB_) { 
-                singleCoreNSplit = Cmct::Gemm::CeilAlign(singleCoreNSplit, C0_SIZE_B8);
+                singleCoreNSplit = Cmct::Gemm::CeilAlign(singleCoreNSplit, 64);
             } else {
                 singleCoreNSplit = Cmct::Gemm::CeilAlign(singleCoreNSplit, AscendC::BLOCK_CUBE);
             }
