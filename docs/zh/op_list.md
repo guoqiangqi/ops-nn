@@ -1596,16 +1596,6 @@
   </tr>
   <tr>
     <td>index</td>
-    <td><a href="../../index/scatter/README.md">scatter</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>将tensor updates中的值按指定的轴axis和索引indices逐个更新tensor data中的值。该算子为自定义算子语义，无对应的TensorFlow或PyTorch接口。</td>
-  </tr>
-  <tr>
-    <td>index</td>
     <td><a href="../../index/scatter_add/README.md">scatter_add</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1677,6 +1667,16 @@
   <tr>
     <td>index</td>
     <td><a href="../../index/scatter_update/README.md">scatter_update</a></td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/tf_scatter_add/README.md">tf_scatter_add</a></td>
     <td>✗</td>
     <td>✓</td>
     <td>✓</td>
