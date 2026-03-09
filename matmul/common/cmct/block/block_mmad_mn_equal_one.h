@@ -38,13 +38,11 @@ public:
     uint64_t m_;
     uint64_t n_;
     uint64_t k_;
-    uint64_t blockShapeK_;
-    uint64_t blockShapeMN_;
-    uint64_t baseK_;
-    uint64_t baseMN_;
-    uint64_t loopK_;
-    uint64_t loopMN_;
-    uint64_t shapeMN_;
+    uint64_t baseK_{256};
+    uint64_t baseMN_{32};
+    uint64_t loopK_{1};
+    uint64_t loopMN_{1};
+    uint64_t shapeMN_{n_};
     bool hasBias_{false};
     bool dataCopyMode_{false};
 
@@ -65,22 +63,15 @@ public:
     }
 
 public:
-    __aicore__ inline void Init(
-        const TupleShape& shape, const TupleShape& blockShape, int64_t loopK, int64_t loopMN, bool hasBias,
-        bool dataCopyMode)
+    __aicore__ inline void Init(const TupleShape& shape, int64_t loopK, bool hasBias, bool dataCopyMode)
     {
         m_ = Get<DIMENSION_M>(shape);
         n_ = Get<DIMENSION_N>(shape);
         k_ = Get<DIMENSION_K>(shape);
-        blockShapeK_ = Get<DIMENSION_BLOCK_K>(blockShape);
-        blockShapeMN_ = Get<DIMENSION_BLOCK_MN>(blockShape);
-        baseK_ = Get<DIMENSION_BASE_K>(blockShape) / 2;
-        baseMN_ = Get<DIMENSION_BASE_MN>(blockShape);
         loopK_ = loopK * 2;
-        loopMN_ = loopMN;
-        shapeMN_ = m_ == 1 ? n_ : m_;
         hasBias_ = hasBias;
         dataCopyMode_ = dataCopyMode;
+        shapeMN_ = m_ == 1 ? n_ : m_;
     }
 
     __aicore__ inline void CopyInA(
@@ -157,55 +148,48 @@ public:
         // 这些地址偏移可以在tiling侧算好
         uint64_t ubOffsetAPing = 0;
         uint64_t ubOffsetBPing = baseMN_ * baseK_ + ubOffsetAPing;
-        uint64_t ubOffsetCPing = baseMN_ * baseK_ + ubOffsetBPing;
-        uint64_t ubOffsetOutPing = baseMN_ * baseK_ + ubOffsetCPing;
-        uint64_t ubOffsetAPong = baseMN_ + ubOffsetOutPing;
+        uint64_t ubOffsetAPong = baseMN_ * baseK_ + ubOffsetBPing;
         uint64_t ubOffsetBPong = baseMN_ * baseK_ + ubOffsetAPong;
-        uint64_t ubOffsetCPong = baseMN_ * baseK_ + ubOffsetBPong;
-        uint64_t ubOffsetOutPong = baseMN_ * baseK_ + ubOffsetCPong;
+        uint64_t ubOffsetC = baseMN_ * baseK_ + ubOffsetBPong;
+        uint64_t ubOffsetOut = baseMN_ * baseK_ + ubOffsetC;
         uint64_t ubOffsetA[] = {ubOffsetAPing, ubOffsetAPong};
         uint64_t ubOffsetB[] = {ubOffsetBPing, ubOffsetBPong};
-        uint64_t ubOffsetC[] = {ubOffsetCPing, ubOffsetCPong};
-        uint64_t ubOffsetOut[] = {ubOffsetOutPing, ubOffsetOutPong};
         constexpr bool isReuse = true;
 
-        for (uint64_t i = 0; i < loopMN_; ++i) {
-            // k累加地址 ubOffsetC 需要清0
-            AscendC::Duplicate<float>(ubLocal_[ubOffsetC[i & 0x1]], 0, static_cast<int32_t>(baseMN_ * baseK_));
-            for (uint64_t j = 0; j < loopK_; ++j) {
-                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(j & 0x1);
-                if (m_ == 1) {
-                    CopyInA(aGlobal[j * baseK_], ubLocal_[ubOffsetA[j & 0x1]]);
-                } else {
-                    CopyInA(bGlobal[j * baseK_], ubLocal_[ubOffsetA[j & 0x1]]);
-                }
-                uint64_t blockOffsetB = dataCopyMode_ ? blockOffsetB = j* shapeMN_* baseK_ + i* baseMN_ :
-                                                        blockOffsetB = j * baseK_ + i * k_ * baseMN_;
-                if (m_ == 1) {
-                    CopyInB(bGlobal[blockOffsetB], ubLocal_[ubOffsetB[j & 0x1]]);
-                } else {
-                    CopyInB(aGlobal[blockOffsetB], ubLocal_[ubOffsetB[j & 0x1]]);
-                }
-                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(j & 0x1);
-                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(j & 0x1);
-                AivProcess(ubOffsetA[j & 0x1], ubOffsetB[j & 0x1], ubOffsetC[i & 0x1]);
-                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(j & 0x1);
-            }
-            AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(i & 0x1);
-            if (dataCopyMode_) {
-                uint32_t shape[] = {static_cast<uint32_t>(baseK_), static_cast<uint32_t>(baseMN_)};
-                AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, isReuse>(
-                    ubLocal_[ubOffsetOut[i & 0x1]], ubLocal_[ubOffsetC[i & 0x1]], shape, true);
+        // k累加地址 ubOffsetC 需要清0
+        AscendC::Duplicate<float>(ubLocal_[ubOffsetC], 0, static_cast<int32_t>(baseMN_ * baseK_));
+        for (uint64_t j = 0; j < loopK_; ++j) {
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(j & 0x1);
+            if (m_ == 1) {
+                CopyInA(aGlobal[j * baseK_], ubLocal_[ubOffsetA[j & 0x1]]);
             } else {
-                uint32_t shape[] = {static_cast<uint32_t>(baseMN_), static_cast<uint32_t>(baseK_)};
-                AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, isReuse>(
-                    ubLocal_[ubOffsetOut[i & 0x1]], ubLocal_[ubOffsetC[i & 0x1]], shape, true);
+                CopyInA(bGlobal[j * baseK_], ubLocal_[ubOffsetA[j & 0x1]]);
             }
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(i & 0x1);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(i & 0x1);
-            CopyOut(cGlobal[i * baseMN_], ubLocal_[ubOffsetOut[i & 0x1]]);
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(i & 0x1);
+            uint64_t blockOffsetB = dataCopyMode_ ? j * shapeMN_ * baseK_ : j * baseK_;
+            if (m_ == 1) {
+                CopyInB(bGlobal[blockOffsetB], ubLocal_[ubOffsetB[j & 0x1]]);
+            } else {
+                CopyInB(aGlobal[blockOffsetB], ubLocal_[ubOffsetB[j & 0x1]]);
+            }
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(j & 0x1);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(j & 0x1);
+            AivProcess(ubOffsetA[j & 0x1], ubOffsetB[j & 0x1], ubOffsetC);
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(j & 0x1);
         }
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(0x0);
+        if (dataCopyMode_) {
+            uint32_t shape[] = {static_cast<uint32_t>(baseK_), static_cast<uint32_t>(baseMN_)};
+            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, isReuse>(
+                ubLocal_[ubOffsetOut], ubLocal_[ubOffsetC], shape, true);
+        } else {
+            uint32_t shape[] = {static_cast<uint32_t>(baseMN_), static_cast<uint32_t>(baseK_)};
+            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, isReuse>(
+                ubLocal_[ubOffsetOut], ubLocal_[ubOffsetC], shape, true);
+        }
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0x0);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0x0);
+        CopyOut(cGlobal, ubLocal_[ubOffsetOut]);
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(0x0);
     }
 
 private:
