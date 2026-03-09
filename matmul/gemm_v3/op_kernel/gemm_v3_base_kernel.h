@@ -26,7 +26,6 @@
 #include "../transpose_batch_mat_mul/utils/common.h"
 #include "../transpose_batch_mat_mul/utils/iterator.h"
 #include "../transpose_batch_mat_mul/utils/mem.h"
-#include "../transpose_batch_mat_mul/utils/mma.h"
 #include "../transpose_batch_mat_mul/utils/utils.h"
 #include "../transpose_batch_mat_mul/pp_matmul_common.h"
 #include "gemm_v3_tiling_data.h"
@@ -71,7 +70,6 @@ class GemmV3BaseKernel {
     using LoadCbufToCaVec = l1_to_l0_a<ArchType::ASCEND_V220, InDtype, false, DataFormat::VECTOR, DataFormat::VECTOR>;
     using LoadCbufToCa = l1_to_l0_a<ArchType::ASCEND_V220, InDtype, transA, DataFormat::ZN, DataFormat::ZZ>;
     using LoadCbufToCb = l1_to_l0_b<ArchType::ASCEND_V220, InDtype, transB, DataFormat::ZN, DataFormat::NZ>;
-    using Mad = mmad<ArchType::ASCEND_V220, InDtype, InDtype, AccumDtype, false>;
     using CopyCcToGm = l0c_to_gm<ArchType::ASCEND_V220, DataFormat::ND, AccumDtype, AccumDtype>;
 
 public:
