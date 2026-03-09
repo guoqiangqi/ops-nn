@@ -15,6 +15,8 @@
 
 #include "rms_norm_dynamic_mx_quant_tiling_arch35.h"
 #include "tiling_base/tiling_templates_registry.h"
+#include "tiling/platform/platform_ascendc.h"
+#include "register/op_impl_registry.h"
 #include "log/log.h"
 
 using namespace ge;
@@ -27,14 +29,12 @@ RoundModeList RmsNormDynamicMxQuantTilingBase::GetRoundMode(const std::string& r
 {
     if (roundMode == "rint") {
         return RoundModeList::MODE_RINT;
-    } else if (roundMode == "round") {
+    }
+    if (roundMode == "round") {
         return RoundModeList::MODE_ROUND;
-    } else if (roundMode == "floor") {
+    }
+    if (roundMode == "floor") {
         return RoundModeList::MODE_FLOOR;
-    } else if (roundMode == "ceil") {
-        return RoundModeList::MODE_CEIL;
-    } else if (roundMode == "trunc") {
-        return RoundModeList::MODE_TRUNC;
     }
     return RoundModeList::MODE_UNDEFINED;
 }
@@ -62,6 +62,8 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetPlatformInfo()
 
     OP_CHECK_IF(ubSize_ <= 0, OP_LOGE(context_->GetNodeName(), "Failed to get ub size."), return ge::GRAPH_FAILED);
 
+    OP_LOGD(context_->GetNodeName(), "GetPlatformInfo: totalCoreNum: %ld, ubSize: %ld", totalCoreNum_, ubSize_);
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -83,12 +85,24 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckDtype()
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputGammaPtr);
     auto gammaDtype = inputGammaPtr->GetDataType();
     OP_CHECK_IF(
-        GAMMA_SUPPORT_DTYPE_SET.count(gammaDtype) == 0,
+        gammaDtype != xDtype_ && gammaDtype != ge::DT_FLOAT,
         OP_LOGE(
-            context_->GetNodeName(),
-            "Input gamma's data type[%s] only support FLOAT16, BFLOAT16 and FLOAT currently, please check.",
-            Ops::Base::ToString(static_cast<ge::DataType>(gammaDtype)).c_str()),
+            context_->GetNodeName(), "Input gamma's data type[%s] should be same as x[%s] or FLOAT, please check.",
+            Ops::Base::ToString(static_cast<ge::DataType>(gammaDtype)).c_str(),
+            Ops::Base::ToString(static_cast<ge::DataType>(xDtype_)).c_str()),
         return ge::GRAPH_FAILED);
+
+    auto inputBetaPtr = context_->GetOptionalInputDesc(2);
+    if (inputBetaPtr != nullptr) {
+        auto betaDtype = inputBetaPtr->GetDataType();
+        OP_CHECK_IF(
+            betaDtype != gammaDtype,
+            OP_LOGE(
+                context_->GetNodeName(), "Input beta's data type[%s] should be same as gamma[%s], please check.",
+                Ops::Base::ToString(static_cast<ge::DataType>(betaDtype)).c_str(),
+                Ops::Base::ToString(static_cast<ge::DataType>(gammaDtype)).c_str()),
+            return ge::GRAPH_FAILED);
+    }
 
     auto outputYPtr = context_->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputYPtr);
@@ -106,7 +120,7 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckDtype()
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputMxScalePtr);
     auto mxscaleDtype = outputMxScalePtr->GetDataType();
     OP_CHECK_IF(
-        MXSCALE_SUPPORT_DTYPE_SET.count(mxscaleDtype) == 0,
+        mxscaleDtype != ge::DT_FLOAT8_E8M0,
         OP_LOGE(
             context_->GetNodeName(), "Output mxscale's data type[%s] only support FLOAT8_E8M0 currently, please check.",
             Ops::Base::ToString(static_cast<ge::DataType>(mxscaleDtype)).c_str()),
@@ -118,7 +132,7 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckDtype()
         OP_CHECK_NULL_WITH_CONTEXT(context_, outputRstdPtr);
         auto rstdDtype = outputRstdPtr->GetDataType();
         OP_CHECK_IF(
-            RSTD_SUPPORT_DTYPE_SET.count(rstdDtype) == 0,
+            rstdDtype != ge::DT_FLOAT,
             OP_LOGE(
                 context_->GetNodeName(), "Output rstd's data type[%s] only support FLOAT currently, please check.",
                 Ops::Base::ToString(static_cast<ge::DataType>(rstdDtype)).c_str()),
@@ -135,15 +149,16 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetAttr()
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
 
     const float* epsilonPtr = attrs->GetAttrPointer<float>(0);
-    epsilon_ = (epsilonPtr != nullptr) ? *epsilonPtr : epsilon_;
+    epsilon_ = (epsilonPtr != nullptr) ? *epsilonPtr : EPSILON_DEFAULT;
 
     const int64_t* quantAlgPtr = attrs->GetAttrPointer<int64_t>(1);
-    quantAlg_ = (quantAlgPtr != nullptr) ? static_cast<int64_t>(*quantAlgPtr) : quantAlg_;
+    quantAlg_ = (quantAlgPtr != nullptr) ? static_cast<int64_t>(*quantAlgPtr) : QUANT_ALG_DEFAULT;
     OP_CHECK_IF(
-        quantAlg_ < 0 || quantAlg_ > 1,
+        quantAlg_ != 0 && quantAlg_ != 1,
         OP_LOGE(context_->GetNodeName(), "The quant_alg[%ld] should be 0 or 1, please check.", quantAlg_),
         return ge::GRAPH_FAILED);
 
+    // 赞不支持fp4的cublass方案
     OP_CHECK_IF(
         quantAlg_ == 1 && Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0,
         OP_LOGE(context_->GetNodeName(), "When y's data type is FLOAT4_E2M1/FLOAT4_E1M2, quant_alg must be set to 0."),
@@ -156,9 +171,10 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetAttr()
         OP_CHECK_IF(
             roundMode == RoundModeList::MODE_UNDEFINED,
             OP_LOGE(
-                context_->GetNodeName(),
-                "invalid round_mode:%s; round_mode should be one of {rint, round, floor, ceil, trunc}", roundModePtr),
+                context_->GetNodeName(), "invalid round_mode:%s; round_mode should be one of {rint, round, floor}",
+                roundModePtr),
             return ge::GRAPH_FAILED);
+        // y输出为fp8时只支持rint
         OP_CHECK_IF(
             Y_SUPPORT_DTYPE_FP8_SET.count(yDtype_) != 0 && roundMode != RoundModeList::MODE_RINT,
             OP_LOGE(
@@ -166,10 +182,12 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetAttr()
                 "When output y's data type is FLOAT8_E4M3FN/FLOAT8_E5M2, round_mode only support rint, please check."),
             return ge::GRAPH_FAILED);
         roundMode_ = static_cast<int64_t>(roundMode);
+    } else {
+        roundMode_ = ROUND_MODE_DEFAULT;
     }
 
     const int64_t* dstTypePtr = attrs->GetAttrPointer<int64_t>(3);
-    dstType_ = (dstTypePtr != nullptr) ? static_cast<int64_t>(*dstTypePtr) : dstType_;
+    dstType_ = (dstTypePtr != nullptr) ? static_cast<int64_t>(*dstTypePtr) : DST_TYPE_DEFAULT;
     int checkDstType = static_cast<int>(dstType_);
     OP_CHECK_IF(
         (yDtype_ == ge::DT_FLOAT4_E2M1 && checkDstType != 40) ||
@@ -197,8 +215,8 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
     auto xShape = xShapePtr->GetStorageShape();
 
     OP_CHECK_IF(
-        xShape.GetDimNum() < 1 || xShape.GetDimNum() > MAX_DIM_NUM,
-        OP_LOGE(context_->GetNodeName(), "Input x rank[%zu] should be in [1, 7].", xShape.GetDimNum()),
+        xShape.GetDimNum() < 2 || xShape.GetDimNum() > MAX_DIM_NUM,
+        OP_LOGE(context_->GetNodeName(), "Input x rank[%zu] should be in [2, 8].", xShape.GetDimNum()),
         return ge::GRAPH_FAILED);
 
     auto gammaShapePtr = context_->GetInputShape(1);
@@ -219,6 +237,22 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
             xLastDim),
         return ge::GRAPH_FAILED);
 
+    auto betaShapePtr = context_->GetOptionalInputShape(2);
+    if (betaShapePtr != nullptr) {
+        auto betaShape = betaShapePtr->GetStorageShape();
+        OP_CHECK_IF(
+            betaShape.GetDimNum() != 1,
+            OP_LOGE(context_->GetNodeName(), "Input beta rank[%zu] should be 1.", betaShape.GetDimNum()),
+            return ge::GRAPH_FAILED);
+        int64_t betaDim = betaShape.GetDim(betaShape.GetDimNum() - 1);
+        OP_CHECK_IF(
+            betaDim != xLastDim,
+            OP_LOGE(
+                context_->GetNodeName(), "Input beta's last dim[%ld] should be equal to x's last dim[%ld].", betaDim,
+                xLastDim),
+            return ge::GRAPH_FAILED);
+    }
+
     auto yShapePtr = context_->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yShapePtr);
     auto yShape = yShapePtr->GetStorageShape();
@@ -229,6 +263,65 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
             Shape2String(yShape).c_str(), Shape2String(xShape).c_str()),
         return ge::GRAPH_FAILED);
 
+    numM_ = 1;
+    for (size_t i = 0; i < xShape.GetDimNum() - 1; i++) {
+        numM_ *= xShape.GetDim(i);
+    }
+    numN_ = xLastDim;
+    int64_t numBlocks = (numN_ + BLOCK_SIZE - 1) / BLOCK_SIZE;
+
+    auto mxscaleShapePtr = context_->GetOutputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, mxscaleShapePtr);
+    auto mxscaleShape = mxscaleShapePtr->GetStorageShape();
+    OP_CHECK_IF(
+        mxscaleShape.GetDimNum() != xShape.GetDimNum(),
+        OP_LOGE(
+            context_->GetNodeName(), "Output mxscale rank[%zu] should be equal to x rank[%zu].",
+            mxscaleShape.GetDimNum(), xShape.GetDimNum()),
+        return ge::GRAPH_FAILED);
+    for (size_t i = 0; i < xShape.GetDimNum() - 1; i++) {
+        OP_CHECK_IF(
+            mxscaleShape.GetDim(i) != xShape.GetDim(i),
+            OP_LOGE(
+                context_->GetNodeName(), "Output mxscale dim[%zu]=%ld should be equal to x dim[%zu]=%ld.", i,
+                mxscaleShape.GetDim(i), i, xShape.GetDim(i)),
+            return ge::GRAPH_FAILED);
+    }
+    OP_CHECK_IF(
+        mxscaleShape.GetDim(mxscaleShape.GetDimNum() - 1) != numBlocks,
+        OP_LOGE(
+            context_->GetNodeName(), "Output mxscale last dim[%ld] should be equal to (numN + 31) / 32 = %ld.",
+            mxscaleShape.GetDim(mxscaleShape.GetDimNum() - 1), numBlocks),
+        return ge::GRAPH_FAILED);
+
+    auto rstdShapePtr = context_->GetOutputShape(2);
+    if (rstdShapePtr != nullptr) {
+        auto rstdShape = rstdShapePtr->GetStorageShape();
+        OP_CHECK_IF(
+            rstdShape.GetDimNum() != xShape.GetDimNum() - 1 && rstdShape.GetDimNum() != 1,
+            OP_LOGE(
+                context_->GetNodeName(), "Output rstd rank[%zu] should be 1 or %zu.", rstdShape.GetDimNum(),
+                xShape.GetDimNum() - 1),
+            return ge::GRAPH_FAILED);
+        if (rstdShape.GetDimNum() == xShape.GetDimNum() - 1) {
+            for (size_t i = 0; i < xShape.GetDimNum() - 1; i++) {
+                OP_CHECK_IF(
+                    rstdShape.GetDim(i) != xShape.GetDim(i),
+                    OP_LOGE(
+                        context_->GetNodeName(), "Output rstd dim[%zu]=%ld should be equal to x dim[%zu]=%ld.", i,
+                        rstdShape.GetDim(i), i, xShape.GetDim(i)),
+                    return ge::GRAPH_FAILED);
+            }
+        } else {
+            OP_CHECK_IF(
+                rstdShape.GetDim(0) != numM_,
+                OP_LOGE(
+                    context_->GetNodeName(), "Output rstd dim[0]=%ld should be equal to numM=%ld.", rstdShape.GetDim(0),
+                    numM_),
+                return ge::GRAPH_FAILED);
+        }
+    }
+
     if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
         OP_CHECK_IF(
             xLastDim % 2 != 0,
@@ -237,12 +330,6 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
                 "When output y's data type is FLOAT4_E2M1/FLOAT4_E1M2, the last axis should be even, please check."),
             return ge::GRAPH_FAILED);
     }
-
-    numM_ = 1;
-    for (size_t i = 0; i < xShape.GetDimNum() - 1; i++) {
-        numM_ *= xShape.GetDim(i);
-    }
-    numN_ = xLastDim;
 
     return ge::GRAPH_SUCCESS;
 }
@@ -283,5 +370,59 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetShapeAttrsInfo()
 
     return ge::GRAPH_SUCCESS;
 }
+
+// ============== TilingPrepare ==============
+ge::graphStatus TilingPrepareForRmsNormDynamicMxQuant(gert::TilingParseContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "TilingPrepareForRmsNormDynamicMxQuant enter.");
+
+    auto compileInfoPtr = context->GetCompiledInfo<RmsNormDynamicMxQuantCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
+
+    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    OP_CHECK_IF(
+        platformInfoPtr == nullptr, OP_LOGE(context->GetNodeName(), "platformInfoPtr is null"),
+        return ge::GRAPH_FAILED);
+
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    compileInfoPtr->coreNum = ascendcPlatform.GetCoreNumAiv();
+    OP_CHECK_IF(
+        (compileInfoPtr->coreNum <= 0),
+        OP_LOGE(
+            context->GetNodeName(), "Get core num failed, core num: %u",
+            static_cast<uint32_t>(compileInfoPtr->coreNum)),
+        return ge::GRAPH_FAILED);
+
+    uint64_t ubSize = 0;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    compileInfoPtr->ubSize = static_cast<int64_t>(ubSize);
+    OP_CHECK_IF(
+        (compileInfoPtr->ubSize <= 0),
+        OP_LOGE(
+            context->GetNodeName(), "Get ub size failed, ub size: %u", static_cast<uint32_t>(compileInfoPtr->ubSize)),
+        return ge::GRAPH_FAILED);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+// ============== Tiling ==============
+ge::graphStatus TilingForRmsNormDynamicMxQuant(gert::TilingContext* context)
+{
+    if (context == nullptr) {
+        OP_LOGE("RmsNormDynamicMxQuant", "Tiling context is nullptr");
+        return ge::GRAPH_FAILED;
+    }
+    OP_LOGD(context->GetNodeName(), "TilingForRmsNormDynamicMxQuant enter");
+
+    auto compileInfo = context->GetCompileInfo<RmsNormDynamicMxQuantCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+
+    return TilingRegistry::GetInstance().DoTilingImpl(context);
+}
+
+// ============== Register ==============
+IMPL_OP_OPTILING(RmsNormDynamicMxQuant)
+    .Tiling(TilingForRmsNormDynamicMxQuant)
+    .TilingParse<RmsNormDynamicMxQuantCompileInfo>(TilingPrepareForRmsNormDynamicMxQuant);
 
 } // namespace optiling

@@ -30,12 +30,23 @@
 
 namespace optiling {
 
+enum class RoundModeList
+{
+    MODE_ROUND = 0,
+    MODE_FLOOR = 1,
+    MODE_CEIL = 2,
+    MODE_TRUNC = 3,
+    MODE_RINT = 4,
+    MODE_HYBRID = 5,
+    MODE_UNDEFINED = -1,
+};
+
 // ============== Constants ==============
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr int64_t RESERVED_UB_SIZE = 2048;
 constexpr int64_t FULL_LOAD_THRESHOLD = 4096;
-constexpr size_t MAX_DIM_NUM = 7;
+constexpr size_t MAX_DIM_NUM = 8;
 constexpr int64_t N_ALIGN32 = 32;
 constexpr int64_t N_ALIGN64 = 64;
 constexpr int64_t N_ALIGN128 = 128;
@@ -45,6 +56,12 @@ constexpr int64_t BYTES_OF_INPUT_TYPE = 2;
 constexpr int64_t MAX_BYTES_OF_OUTPUT_TYPE = 1;
 constexpr int64_t UINT16_BYTES_SIZE = 2;
 constexpr int64_t UINT8_BYTES_SIZE = 1;
+
+// ============== Attr Default Values ==============
+constexpr float EPSILON_DEFAULT = 1e-6f;
+constexpr int64_t QUANT_ALG_DEFAULT = 0;
+constexpr int64_t ROUND_MODE_DEFAULT = static_cast<int64_t>(RoundModeList::MODE_RINT);
+constexpr int64_t DST_TYPE_DEFAULT = 40;//DT_FLOAT4_E2M1
 
 // ============== Priority ==============
 constexpr int32_t TEMPLATE_FULL_LOAD_GENERAL_PRIORITY = 100;
@@ -67,17 +84,6 @@ const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP4_SET = {ge::DT_FLOAT4_E2M1, ge::
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP8_SET = {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
 const std::set<ge::DataType> MXSCALE_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E8M0};
 const std::set<ge::DataType> RSTD_SUPPORT_DTYPE_SET = {ge::DT_FLOAT};
-
-enum class RoundModeList
-{
-    MODE_ROUND = 0,
-    MODE_FLOOR = 1,
-    MODE_CEIL = 2,
-    MODE_TRUNC = 3,
-    MODE_RINT = 4,
-    MODE_HYBRID = 5,
-    MODE_UNDEFINED = -1,
-};
 
 // ============== TilingData Definitions ==============
 
@@ -278,10 +284,10 @@ protected:
 
     int64_t numM_{0};
     int64_t numN_{0};
-    float epsilon_{1e-6f};
-    int64_t dstType_{40};
-    int64_t quantAlg_{0};
-    int64_t roundMode_{4};
+    float epsilon_{EPSILON_DEFAULT};
+    int64_t dstType_{DST_TYPE_DEFAULT};
+    int64_t quantAlg_{QUANT_ALG_DEFAULT};
+    int64_t roundMode_{ROUND_MODE_DEFAULT};
     int64_t isOutputRstd_{0};
 
     ge::DataType xDtype_{ge::DT_UNDEFINED};
