@@ -193,7 +193,7 @@ private:
             Cast(this->indicesLocalTensor.template ReinterpretCast<int32_t>(), this->indicesLocalTensor, RoundMode::CAST_NONE, mteNums);
             PipeBarrier<PIPE_V>();
             indicesInt32 = this->indicesLocalTensor.template ReinterpretCast<int32_t>()[INDICES_LOCAL_LENGTH];
-            DataCopy(indicesInt32, this->indicesLocalTensor.template ReinterpretCast<int32_t>(), mteNums);
+            DataCopy(indicesInt32, this->indicesLocalTensor.template ReinterpretCast<int32_t>(), INDICES_LOCAL_LENGTH);
             PipeBarrier<PIPE_V>();
         } else {
             // int32类型索引放在前半部分
