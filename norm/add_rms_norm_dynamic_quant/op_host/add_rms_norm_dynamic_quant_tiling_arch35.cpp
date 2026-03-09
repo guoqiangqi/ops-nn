@@ -363,10 +363,12 @@ int64_t AddRmsNormDynamicQuantRegbaseTiling::CalFullLoadBaseM(uint64_t baseN, in
     int64_t vectorLength = Ops::Base::GetVRegSize(context_) / sizeof(float);
     int64_t firstVcaddLength = Ops::Base::CeilDiv(Ops::Base::CeilDiv(tmpPower, vectorLength), blockSize) * blockSize;
     int64_t LastUbSize =
-        tilingParams.maxUbSize - baseNDtypeAlign * tilingParams.xDtypeSize * 2 - // gamma + beta
+        tilingParams.maxUbSize - baseNDtypeAlign * tilingParams.xDtypeSize - // gamma
         tilingParams.quantBufCnt * baseNDtypeAlign * tilingParams.xDtypeSize -   // smoothScale1/smoothScale2
         ALIGN_SPACE;                                                             // Scale1/rstd/xReduceTmp align space
-
+    if(tilingParams.hasBeta){
+        LastUbSize -= baseNDtypeAlign * tilingParams.xDtypeSize; // beta
+    }
     int64_t mutilBaseM = 3 * baseNDtypeAlign * tilingParams.xDtypeSize + // x1/x2/xout
                          baseNDtypeAlign * sizeof(float) +               // xoutTmp
                          DOUBLE_BUFFER * baseNB8Align * sizeof(int8_t) + // y1 * double
@@ -412,7 +414,7 @@ uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUsedSize(
         totalSize += DOUBLE_BUFFER * ubFactorRstd * sizeof(float);            // Scale2 * double
     }
     if(tilingParams.hasBeta){
-        totalSize += baseNDtypeAlign * tilingParams.xDtypeSize;
+        totalSize += baseNDtypeAlign * tilingParams.xDtypeSize;// beta
     }
     return totalSize;
 }

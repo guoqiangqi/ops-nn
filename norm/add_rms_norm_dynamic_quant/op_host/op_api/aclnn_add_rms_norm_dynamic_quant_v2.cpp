@@ -318,7 +318,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
 
     auto s1Cont = ContiguousTensor(smoothScale1Optional, uniqueExecutor.get());
     auto s2Cont = ContiguousTensor(smoothScale2Optional, uniqueExecutor.get());
-    auto zCont = ContiguousTensor(betaOptional, uniqueExecutor.get());
+    auto betaCont = ContiguousTensor(betaOptional, uniqueExecutor.get());
 
     if (Ops::NN::AclnnUtil::IsRegbase() && hasReduceEmptyTensor) {
         int32_t dstType = y1Out->GetDataType();
@@ -338,7 +338,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
     }
 
     ret = ComputeAddRmsNormDynamicQuantV2(
-        x1Cont, x2Cont, gammaCont, s1Cont, s2Cont, zCont, epsilon, outputMask, y1Out, y2Out, xOut, scale1Out, scale2Out,
+        x1Cont, x2Cont, gammaCont, s1Cont, s2Cont, betaCont, epsilon, nullptr, y1Out, y2Out, xOut, scale1Out, scale2Out,
         uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
