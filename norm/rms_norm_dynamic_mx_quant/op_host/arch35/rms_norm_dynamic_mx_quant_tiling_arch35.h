@@ -24,11 +24,15 @@
 #include "register/op_def_registry.h"
 #include "register/tilingdata_base.h"
 #include "tiling_base/tiling_base.h"
+#include "tiling_base/tiling_templates_registry.h"
 #include "tiling/tiling_api.h"
 #include "util/math_util.h"
 #include "tiling/platform/platform_ascendc.h"
 
 namespace optiling {
+
+using Ops::NN::Optiling::TilingBaseClass;
+using Ops::NN::Optiling::TilingRegistry;
 
 enum class RoundModeList
 {
@@ -61,7 +65,7 @@ constexpr int64_t UINT8_BYTES_SIZE = 1;
 constexpr float EPSILON_DEFAULT = 1e-6f;
 constexpr int64_t QUANT_ALG_DEFAULT = 0;
 constexpr int64_t ROUND_MODE_DEFAULT = static_cast<int64_t>(RoundModeList::MODE_RINT);
-constexpr int64_t DST_TYPE_DEFAULT = 40;//DT_FLOAT4_E2M1
+constexpr int64_t DST_TYPE_DEFAULT = 40; // DT_FLOAT4_E2M1
 
 // ============== Priority ==============
 constexpr int32_t TEMPLATE_FULL_LOAD_GENERAL_PRIORITY = 100;
