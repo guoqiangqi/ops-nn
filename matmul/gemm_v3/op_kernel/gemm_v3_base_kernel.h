@@ -26,7 +26,6 @@
 #include "../transpose_batch_mat_mul/utils/common.h"
 #include "../transpose_batch_mat_mul/utils/iterator.h"
 #include "../transpose_batch_mat_mul/utils/mem.h"
-#include "../transpose_batch_mat_mul/utils/mma.h"
 #include "../transpose_batch_mat_mul/utils/utils.h"
 #include "../transpose_batch_mat_mul/pp_matmul_common.h"
 #include "gemm_v3_tiling_data.h"
