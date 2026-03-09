@@ -28,12 +28,9 @@ namespace AdaptiveAvgPool3dGradOp {
 constexpr static uint32_t THREAD_DIM = 512;
 constexpr static uint32_t SIMT_PARAMS_NUM = 32;
 constexpr static uint32_t MAGIC_C_IDX = 0;
-constexpr static uint32_t MAGIC_IN_D_IDX = 2;
-constexpr static uint32_t MAGIC_IN_H_IDX = 4;
-constexpr static uint32_t MAGIC_IN_W_IDX = 6;
-constexpr static uint32_t MAGIC_ISIZE_D_IDX = 8;
-constexpr static uint32_t MAGIC_ISIZE_H_IDX = 10;
-constexpr static uint32_t MAGIC_ISIZE_W_IDX = 12;
+constexpr static uint32_t MAGIC_ISIZE_D_IDX = 2;
+constexpr static uint32_t MAGIC_ISIZE_H_IDX = 4;
+constexpr static uint32_t MAGIC_ISIZE_W_IDX = 6;
 constexpr static uint32_t MAGIC_OSIZE_D_IDX = 14;
 constexpr static uint32_t MAGIC_OSIZE_H_IDX = 16;
 constexpr static uint32_t MAGIC_OSIZE_W_IDX = 18;
@@ -125,12 +122,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
 {
     OFFSET_T magicC = simtParams[MAGIC_C_IDX];
     OFFSET_T shiftC = simtParams[MAGIC_C_IDX + 1];
-    OFFSET_T magicInD = simtParams[MAGIC_IN_D_IDX];
-    OFFSET_T shiftInD = simtParams[MAGIC_IN_D_IDX + 1];
-    OFFSET_T magicInH = simtParams[MAGIC_IN_H_IDX];
-    OFFSET_T shiftInH = simtParams[MAGIC_IN_H_IDX + 1];
-    OFFSET_T magicInW = simtParams[MAGIC_IN_W_IDX];
-    OFFSET_T shiftInW = simtParams[MAGIC_IN_W_IDX + 1];
 
     OFFSET_T magicIsizeD = simtParams[MAGIC_ISIZE_D_IDX];
     OFFSET_T shiftIsizeD = simtParams[MAGIC_ISIZE_D_IDX + 1];
@@ -209,12 +200,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
 {
     OFFSET_T magicC = simtParams[MAGIC_C_IDX];
     OFFSET_T shiftC = simtParams[MAGIC_C_IDX + 1];
-    OFFSET_T magicInD = simtParams[MAGIC_IN_D_IDX];
-    OFFSET_T shiftInD = simtParams[MAGIC_IN_D_IDX + 1];
-    OFFSET_T magicInH = simtParams[MAGIC_IN_H_IDX];
-    OFFSET_T shiftInH = simtParams[MAGIC_IN_H_IDX + 1];
-    OFFSET_T magicInW = simtParams[MAGIC_IN_W_IDX];
-    OFFSET_T shiftInW = simtParams[MAGIC_IN_W_IDX + 1];
 
     OFFSET_T magicIsizeD = simtParams[MAGIC_ISIZE_D_IDX];
     OFFSET_T shiftIsizeD = simtParams[MAGIC_ISIZE_D_IDX + 1];
@@ -353,13 +338,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST
 
     simtParam.SetValue(MAGIC_C_IDX, static_cast<OFFSET_T>(magicC));
     simtParam.SetValue(MAGIC_C_IDX + 1, static_cast<OFFSET_T>(shiftC));
-
-    simtParam.SetValue(MAGIC_IN_D_IDX, static_cast<OFFSET_T>(magicInD));
-    simtParam.SetValue(MAGIC_IN_D_IDX + 1, static_cast<OFFSET_T>(shiftInD));
-    simtParam.SetValue(MAGIC_IN_H_IDX, static_cast<OFFSET_T>(magicInH));
-    simtParam.SetValue(MAGIC_IN_H_IDX + 1, static_cast<OFFSET_T>(shiftInH));
-    simtParam.SetValue(MAGIC_IN_W_IDX, static_cast<OFFSET_T>(magicInW));
-    simtParam.SetValue(MAGIC_IN_W_IDX + 1, static_cast<OFFSET_T>(shiftInW));
 
     simtParam.SetValue(MAGIC_ISIZE_D_IDX, static_cast<OFFSET_T>(magicInD));
     simtParam.SetValue(MAGIC_ISIZE_D_IDX + 1, static_cast<OFFSET_T>(shiftInD));
