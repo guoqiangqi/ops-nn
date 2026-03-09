@@ -18,11 +18,11 @@
 
 #include <type_traits>
 #include "kernel_operator.h"
-#include "../../../adaptive_avg_pool2d/op_kernel/arch35/adaptive_avg_pool2d_struct.h"
+#include "adaptive_avg_pool2d_struct.h"
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
 
-namespace AdaptivePool2d{
+namespace AdaptivePool2dOp{
 using namespace AscendC;
 
 constexpr int32_t USE_BUFFER_NUM = 2;

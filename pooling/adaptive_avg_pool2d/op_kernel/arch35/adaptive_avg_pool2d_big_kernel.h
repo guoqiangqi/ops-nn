@@ -17,7 +17,7 @@
 
 #include "../../../adaptive_pool2d_common/op_kernel/arch35/adaptive_pool2d_big_kernel.h"
 
-namespace AdaptivePool2d{
+namespace AdaptiveAvgPool2dOp{
 using namespace AscendC;
 
 template <typename T, typename U>
