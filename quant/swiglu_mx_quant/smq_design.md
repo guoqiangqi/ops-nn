@@ -58,5 +58,5 @@ REG_OP(SwigluMxQuant)
 # 2.7.8 Torch NPU API与AtenIR定义(PTA接口设计)
 
 ```Python
-  - func: npu_swiglu_mx_quant(Tensor x, *, Tensor? group_index=None, bool activate_left=False, int activate_dim=-1, int swiglu_mode=0, float clamp_limit=7.0, float glu_alpha=1.702, float glu_bias=1.0, int axis=-1, int dst_type=1, int round_mode=0, int scale_alg=0, float max_dtype_value=0) -> (Tensor, Tensor)
+  - func: npu_swiglu_mx_quant(Tensor x, *, Tensor? group_index=None, bool activate_left=False, int activate_dim=-1, int swiglu_mode=0, float clamp_limit=7.0, float glu_alpha=1.702, float glu_bias=1.0, int group_mode=0, int axis=-1, int dst_type=1, int round_mode=0, int scale_alg=0, float max_dtype_value=0) -> (Tensor, Tensor)
 ```
