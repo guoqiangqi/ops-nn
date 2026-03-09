@@ -26,22 +26,23 @@ __global__ __aicore__ void adaptive_avg_pool2d(
         return;
     }
     TPipe pipe;
+    REGISTER_TILING_DEFAULT(AdaptivePool2DSimtTilingData);
     if constexpr (DIV_MODE == TPL_UINT32 && IS_SIMT == 1) {
-        REGISTER_TILING_DEFAULT(AdaptivePool2DSimtTilingData);
+        REGISTER_TILING_FOR_TILINGKEY("IS_SIMT == 1", AdaptivePool2DSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(AdaptivePool2DSimtTilingData, tilingData, tiling);
         AdaptiveAvgPool2dSimt<DTYPE_X, uint32_t> op(&pipe, &tilingData);
         op.Init(x, y);
         op.Process();
     } else if constexpr (DIV_MODE == TPL_UINT64 && IS_SIMT == 1) {
-        REGISTER_TILING_DEFAULT(AdaptivePool2DSimtTilingData);
+        REGISTER_TILING_FOR_TILINGKEY("IS_SIMT == 1", AdaptivePool2DSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(AdaptivePool2DSimtTilingData, tilingData, tiling);
         AdaptiveAvgPool2dSimt<DTYPE_X, uint64_t> op(&pipe, &tilingData);
         op.Init(x, y);
         op.Process();
     } else if constexpr (IS_BIG_KERNEL == 1) {
-        REGISTER_TILING_DEFAULT(AdaptivePool2dBigKernelTilingData);
+        REGISTER_TILING_FOR_TILINGKEY("IS_BIG_KERNEL == 1", AdaptivePool2dBigKernelTilingData);
         GET_TILING_DATA_WITH_STRUCT(AdaptivePool2dBigKernelTilingData, tilingData, tiling);
-        AdaptiveAvgPool2dBigKernel<DTYPE_X> op(&pipe, &tilingData);
+        AdaptiveAvgPool2dBigKernel<DTYPE_X> op(tilingData, pipe);
         op.Init(x, y);
         op.Process();
     }

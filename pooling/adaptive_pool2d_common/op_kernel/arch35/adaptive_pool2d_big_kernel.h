@@ -24,6 +24,7 @@
 
 namespace AdaptivePool2dOp{
 using namespace AscendC;
+using namespace AdaptiveAvgPool2dOp;
 
 constexpr int32_t USE_BUFFER_NUM = 2;
 constexpr int32_t BATCH_COPYOUT_COUNT = 1024;
@@ -82,7 +83,7 @@ protected:
     TQue<QuePosition::VECIN, USE_BUFFER_NUM> inputQue_;
     TBuf<> outputUB_;
     GlobalTensor<T> xGm_, yGm_;
-    const AdaptivePool2DTiling::AdaptivePool2dBigKernelTilingData tilingData_;
+    const AdaptivePool2dBigKernelTilingData tilingData_;
 
     int64_t inHW_ = 1;
     int64_t outHW_ = 1;

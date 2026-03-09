@@ -15,10 +15,11 @@
 #ifndef ADAPTIVE_AVG_POOL2D_BIG_KERNEL_H_
 #define ADAPTIVE_AVG_POOL2D_BIG_KERNEL_H_
 
-#include "../../../adaptive_pool2d_common/op_kernel/arch35/adaptive_pool2d_big_kernel.h"
+#include "../../adaptive_pool2d_common/arch35/adaptive_pool2d_big_kernel.h"
 
 namespace AdaptiveAvgPool2dOp{
 using namespace AscendC;
+using namespace AdaptivePool2dOp;
 
 template <typename T, typename U>
 __aicore__ inline void StoreOneValue(const __local_mem__ void* dstAddr, MicroAPI::RegTensor<U>& srcReg,
@@ -112,7 +113,7 @@ template <typename T>
 class AdaptiveAvgPool2dBigKernel : public AdaptivePool2dBigKernel<T>
 {
 public:
-    __aicore__ inline AdaptiveAvgPool2dBigKernel(const AdaptivePool2DTiling::AdaptivePool2dBigKernelTilingData &tilingData, TPipe &pipe) :
+    __aicore__ inline AdaptiveAvgPool2dBigKernel(const AdaptivePool2dBigKernelTilingData &tilingData, TPipe &pipe) :
         AdaptivePool2dBigKernel<T>(tilingData, pipe) {};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y);
     __aicore__ inline void Process();
@@ -205,7 +206,7 @@ __aicore__ inline void AdaptiveAvgPool2dBigKernel<T>::ComputeSplitH(int64_t curI
     int64_t inputOffset = this->curInOffset_;
     for (int64_t hLoop = 0; hLoop < hLoops; hLoop++) {
         int64_t curHFactor = hLoop == (hLoops - 1) ? hTail : hFactor;
-        AdaptivePool2dBigKernel<T>::CopyIn(inputOffset, this->curkW_, curHFactor, DIGHT1);
+        AdaptivePool2dBigKernel<T>::CopyIn(inputOffset, this->curkW_, curHFactor);
         LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
         ComputeSum<SPLIT_H, float>(xLocal, curIdx, this->curkW_ * curHFactor, inputOffset);
         inputOffset += hFactor * this->tilingData_.wInDim;
@@ -224,7 +225,7 @@ __aicore__ inline void AdaptiveAvgPool2dBigKernel<T>::ComputeSplitW(int64_t curI
         int64_t inputOffset = dOffset + hLoop * this->tilingData_.wInDim;
         for (int64_t wLoop = 0; wLoop < wLoops; wLoop++) {
             int64_t curWFactor = wLoop == (wLoops - 1) ? wTail : wFactor;
-            AdaptivePool2dBigKernel<T>::CopyIn(inputOffset, curWFactor, DIGHT1, DIGHT1);
+            AdaptivePool2dBigKernel<T>::CopyIn(inputOffset, curWFactor, DIGHT1);
             LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
             ComputeSum<SPLIT_W, float>(xLocal, curIdx, curWFactor, inputOffset);
             inputOffset += curWFactor;

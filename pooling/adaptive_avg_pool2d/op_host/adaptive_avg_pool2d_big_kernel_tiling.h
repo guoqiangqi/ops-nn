@@ -21,12 +21,11 @@
 #include "op_host/tiling_base.h"
 #include "util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
-#include "adaptive_pool2d_tiling_base.h"
 #include "../../adaptive_pool2d_common/op_kernel/arch35/adaptive_avg_pool2d_struct.h"
 #include "../../adaptive_pool2d_common/op_host/arch35/adaptive_pool2d_tiling.h"
 
 using namespace std;
-using namespace AdaptivePool2DTiling;
+using namespace AdaptiveAvgPool2dOp;
 
 namespace optiling {
 

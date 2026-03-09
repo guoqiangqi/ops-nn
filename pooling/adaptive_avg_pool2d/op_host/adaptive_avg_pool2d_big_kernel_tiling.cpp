@@ -79,7 +79,6 @@ void AdaptiveAvgPool2dBigKernelTiling::PrintTilingData() const
 {
     std::ostringstream info;
     info << "nc: " << input_.nIn * input_.cIn;
-    info << ", dInDim: " << input_.dIn;
     info << ", hInDim: " << input_.hIn;
     info << ", wInDim: " << input_.wIn;
     info << ", hOutDim: " << input_.hOut;
@@ -97,7 +96,7 @@ void AdaptiveAvgPool2dBigKernelTiling::PrintTilingData() const
 
 void AdaptiveAvgPool2dBigKernelTiling::SetTilingData()
 {
-    AdaptivePool2DTiling::AdaptivePool2dBigKernelTilingData* tilingData = context_->GetTilingData<AdaptivePool2dBigKernelTilingData>();
+    AdaptivePool2dBigKernelTilingData* tilingData = context_->GetTilingData<AdaptivePool2dBigKernelTilingData>();
     tilingData->nc = input_.nIn * input_.cIn;
     tilingData->hInDim = input_.hIn;
     tilingData->wInDim = input_.wIn;
