@@ -128,7 +128,9 @@ ge::graphStatus QuantBatchMatmulV4Pergroup950PrTiling::DoOpTiling()
     }
     basicTiling_.usedCoreNum = std::min(basicTiling_.usedCoreNum, basicTiling_.mTileBlock * basicTiling_.nTileBlock);
     tilingData_.params.groupSizeK = inputParams_.groupSizeK;
-    return CalcDequantTiling(basicTiling_.baseM, basicTiling_.baseN, inputParams_.groupSizeK);
+    auto ret = CalcDequantTiling(basicTiling_.baseM, basicTiling_.baseN, inputParams_.groupSizeK);
+    context_->SetScheduleMode(1);
+    return ret;
 }
 
 ge::graphStatus QuantBatchMatmulV4Pergroup950PrTiling::CheckContext()
