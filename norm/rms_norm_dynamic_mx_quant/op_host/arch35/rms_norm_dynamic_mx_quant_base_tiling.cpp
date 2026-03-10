@@ -214,22 +214,39 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
     OP_CHECK_NULL_WITH_CONTEXT(context_, xShapePtr);
     auto xShape = xShapePtr->GetStorageShape();
 
+    int64_t xShapeDimNum = xShape.GetDimNum();
+
     OP_CHECK_IF(
-        xShape.GetDimNum() < 2 || xShape.GetDimNum() > MAX_DIM_NUM,
-        OP_LOGE(context_->GetNodeName(), "Input x rank[%zu] should be in [2, 8].", xShape.GetDimNum()),
+        xShapeDimNum < 1 || xShapeDimNum > MAX_DIM_NUM,
+        OP_LOGE(context_->GetNodeName(), "Input x rank[%zu] should be in [1, 7].", xShapeDimNum),
         return ge::GRAPH_FAILED);
+
+    int64_t xLastDim = xShape.GetDim(xShapeDimNum - 1);
+
+    numM_ = 1;
+    for (size_t i = 0; i < xShapeDimNum - 1; i++) {
+        numM_ *= xShape.GetDim(i);
+    }
+    numN_ = xLastDim;
+
+    if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
+        OP_CHECK_IF(
+            xLastDim % 2 != 0,
+            OP_LOGE(
+                context_->GetNodeName(),
+                "When output y's data type is FLOAT4_E2M1/FLOAT4_E1M2, the last axis should be even, please check."),
+            return ge::GRAPH_FAILED);
+    }
 
     auto gammaShapePtr = context_->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, gammaShapePtr);
     auto gammaShape = gammaShapePtr->GetStorageShape();
-    int64_t xLastDim = xShape.GetDim(xShape.GetDimNum() - 1);
-    int64_t gammaDim = gammaShape.GetDim(gammaShape.GetDimNum() - 1);
-
     OP_CHECK_IF(
         gammaShape.GetDimNum() != 1,
         OP_LOGE(context_->GetNodeName(), "Input gamma rank[%zu] should be 1.", gammaShape.GetDimNum()),
         return ge::GRAPH_FAILED);
 
+    int64_t gammaDim = gammaShape.GetDim(0);
     OP_CHECK_IF(
         gammaDim != xLastDim,
         OP_LOGE(
@@ -244,7 +261,7 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
             betaShape.GetDimNum() != 1,
             OP_LOGE(context_->GetNodeName(), "Input beta rank[%zu] should be 1.", betaShape.GetDimNum()),
             return ge::GRAPH_FAILED);
-        int64_t betaDim = betaShape.GetDim(betaShape.GetDimNum() - 1);
+        int64_t betaDim = betaShape.GetDim(0);
         OP_CHECK_IF(
             betaDim != xLastDim,
             OP_LOGE(
@@ -263,48 +280,17 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
             Shape2String(yShape).c_str(), Shape2String(xShape).c_str()),
         return ge::GRAPH_FAILED);
 
-    numM_ = 1;
-    for (size_t i = 0; i < xShape.GetDimNum() - 1; i++) {
-        numM_ *= xShape.GetDim(i);
-    }
-    numN_ = xLastDim;
-    int64_t numBlocks = (numN_ + BLOCK_SIZE - 1) / BLOCK_SIZE;
-
-    auto mxscaleShapePtr = context_->GetOutputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, mxscaleShapePtr);
-    auto mxscaleShape = mxscaleShapePtr->GetStorageShape();
-    OP_CHECK_IF(
-        mxscaleShape.GetDimNum() != xShape.GetDimNum(),
-        OP_LOGE(
-            context_->GetNodeName(), "Output mxscale rank[%zu] should be equal to x rank[%zu].",
-            mxscaleShape.GetDimNum(), xShape.GetDimNum()),
-        return ge::GRAPH_FAILED);
-    for (size_t i = 0; i < xShape.GetDimNum() - 1; i++) {
-        OP_CHECK_IF(
-            mxscaleShape.GetDim(i) != xShape.GetDim(i),
-            OP_LOGE(
-                context_->GetNodeName(), "Output mxscale dim[%zu]=%ld should be equal to x dim[%zu]=%ld.", i,
-                mxscaleShape.GetDim(i), i, xShape.GetDim(i)),
-            return ge::GRAPH_FAILED);
-    }
-    OP_CHECK_IF(
-        mxscaleShape.GetDim(mxscaleShape.GetDimNum() - 1) != numBlocks,
-        OP_LOGE(
-            context_->GetNodeName(), "Output mxscale last dim[%ld] should be equal to (numN + 31) / 32 = %ld.",
-            mxscaleShape.GetDim(mxscaleShape.GetDimNum() - 1), numBlocks),
-        return ge::GRAPH_FAILED);
-
     auto rstdShapePtr = context_->GetOutputShape(2);
     if (rstdShapePtr != nullptr) {
         auto rstdShape = rstdShapePtr->GetStorageShape();
         OP_CHECK_IF(
-            rstdShape.GetDimNum() != xShape.GetDimNum() - 1 && rstdShape.GetDimNum() != 1,
+            rstdShape.GetDimNum() != xShapeDimNum - 1 && rstdShape.GetDimNum() != 1,
             OP_LOGE(
                 context_->GetNodeName(), "Output rstd rank[%zu] should be 1 or %zu.", rstdShape.GetDimNum(),
-                xShape.GetDimNum() - 1),
+                xShapeDimNum - 1),
             return ge::GRAPH_FAILED);
-        if (rstdShape.GetDimNum() == xShape.GetDimNum() - 1) {
-            for (size_t i = 0; i < xShape.GetDimNum() - 1; i++) {
+        if (rstdShape.GetDimNum() == xShapeDimNum - 1) {
+            for (size_t i = 0; i < xShapeDimNum - 1; i++) {
                 OP_CHECK_IF(
                     rstdShape.GetDim(i) != xShape.GetDim(i),
                     OP_LOGE(
@@ -322,13 +308,35 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
         }
     }
 
-    if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
-        OP_CHECK_IF(
-            xLastDim % 2 != 0,
-            OP_LOGE(
-                context_->GetNodeName(),
-                "When output y's data type is FLOAT4_E2M1/FLOAT4_E1M2, the last axis should be even, please check."),
-            return ge::GRAPH_FAILED);
+
+
+    auto mxscaleShapePtr = context_->GetOutputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, mxscaleShapePtr);
+    auto mxscaleShape = mxscaleShapePtr->GetStorageShape();
+    OP_CHECK_IF(
+        mxscaleShape.GetDimNum() != xShapeDimNum + 1,
+        OP_LOGE(
+            context_->GetNodeName(), "Output mxscale rank[%zu] should be equal to x rank[%zu] + 1.",
+            mxscaleShape.GetDimNum(), xShapeDimNum),
+        return ge::GRAPH_FAILED);
+
+    int64_t xLastDimAligned = Ops::Base::CeilDiv(xLastDim, MX_BLOCK_SIZE);
+    xShape.SetDim(xShapeDimNum - 1, xLastDimAligned);
+
+    auto newScaleShape = xShape;
+    newScaleShape.SetDim(xLastDim, (xShape.GetDim(xLastDim) + 1) / 2);
+    newScaleShape.AppendDim(2);
+
+    OP_CHECK_IF(
+        newScaleShape != mxscaleShape,
+        OP_LOGE(
+            context->GetNodeName(), "The shape of output mxscale %s is incorrect, correct shape is %s, please check.",
+            Shape2String(mxscaleShape).c_str(), Shape2String(newScaleShape).c_str()),
+        return ge::GRAPH_FAILED);
+
+    scaleSize_ = 1;
+    for (size_t i = 0; i < newScaleShape.GetDimNum(); i++) {
+        scaleSize_ *= newScaleShape.GetDim(i);
     }
 
     return ge::GRAPH_SUCCESS;

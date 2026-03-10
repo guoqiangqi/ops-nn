@@ -46,11 +46,12 @@ enum class RoundModeList
 };
 
 // ============== Constants ==============
+constexpr int64_t MX_BLOCK_SIZE = 32;
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr int64_t RESERVED_UB_SIZE = 2048;
 constexpr int64_t FULL_LOAD_THRESHOLD = 4096;
-constexpr size_t MAX_DIM_NUM = 8;
+constexpr size_t MAX_DIM_NUM = 7;
 constexpr int64_t N_ALIGN32 = 32;
 constexpr int64_t N_ALIGN64 = 64;
 constexpr int64_t N_ALIGN128 = 128;
@@ -289,6 +290,7 @@ protected:
 
     int64_t numM_{0};
     int64_t numN_{0};
+    int64_t scaleSize_{0};
     float epsilon_{EPSILON_DEFAULT};
     int64_t dstType_{DST_TYPE_DEFAULT};
     int64_t quantAlg_{QUANT_ALG_DEFAULT};
