@@ -55,7 +55,7 @@ protected:
     ge::graphStatus GetPlatformInfo() override;
     ge::graphStatus GetShapeAttrsInfo() override;
     void DumpTilingInfo() override;
-    void SetTilingData();
+    void SetTilingData() const;
 
 public:
     ge::DataType dtype = ge::DataType::DT_FLOAT;

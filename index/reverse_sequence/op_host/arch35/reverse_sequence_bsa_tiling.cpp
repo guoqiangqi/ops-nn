@@ -300,11 +300,11 @@ ge::graphStatus ReverseSequenceBSATiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void ReverseSequenceBSATiling::SetTilingData()
+void ReverseSequenceBSATiling::SetTilingData() const
 {
     OP_LOGD("ReverseSequenceBSATiling::SetTilingData begin");
-    ReverseSequence::ReverseSequenceBSATilingData* tilingData =
-        context_->GetTilingData<ReverseSequence::ReverseSequenceBSATilingData>();
+    ReverseSequenceBSATilingData* tilingData =
+        context_->GetTilingData<ReverseSequenceBSATilingData>();
 
     OP_LOGD(context_, "ReverseSequenceBSATiling::SetTilingData begin tiling data :%p, ", tilingData);
     tilingData->bDim = inputData_.inputDim[DIM_B];
@@ -331,8 +331,8 @@ void ReverseSequenceBSATiling::SetTilingData()
 std::string ReverseSequenceBSATiling::TilingDataToString()
 {
     OP_LOGD("ReverseSequenceBSATiling::TilingDataToString begin");
-    ReverseSequence::ReverseSequenceBSATilingData* tilingData =
-        context_->GetTilingData<ReverseSequence::ReverseSequenceBSATilingData>();
+    ReverseSequenceBSATilingData* tilingData =
+            context_->GetTilingData<ReverseSequenceBSATilingData>();
     std::string str = " bDim:" + std::to_string(tilingData->bDim);
     str += " sDim:" + std::to_string(tilingData->sDim);
     str += " aDim:" + std::to_string(tilingData->aDim);
