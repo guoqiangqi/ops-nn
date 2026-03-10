@@ -318,7 +318,7 @@ struct MmadAPrefetchBAntiquantScmc {
 };
 
 template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
-struct MatmulMNEqualOne {
+struct MatmulToMul {
     using ScheduleType = KernelMNEqualOne;
     using SingleShape = SingleCoreShape;
 };
