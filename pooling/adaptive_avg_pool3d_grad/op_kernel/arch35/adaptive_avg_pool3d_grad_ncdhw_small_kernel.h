@@ -586,7 +586,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
     uint32_t repeatD = static_cast<uint32_t>(hOutputActual_ * wOutputAlignF_);
     for (uint32_t kernelIdx = 0; kernelIdx < static_cast<uint32_t>(dOutputActual_); kernelIdx++) {
         int64_t kerDStartIdx = GetStartIndex(dOutputStart_ + kernelIdx, dInput_, dOutput_); 
-        int64_t kerDEndIdx = GetEndIndex(dOutputStart_ + kernelIdx, dInput_, dOutput_); 
+        int64_t kerDEndIdx = GetEndIndex(dOutputStart_ + kernelIdx, dInput_, dOutput_);  
         uint16_t kernelSize = static_cast<uint16_t>(kerDEndIdx - kerDStartIdx);
 
         int64_t kerDOffset = kerDStartIdx - dGradStart_;
