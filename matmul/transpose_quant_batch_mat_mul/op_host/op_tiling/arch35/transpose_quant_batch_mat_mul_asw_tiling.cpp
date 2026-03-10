@@ -47,7 +47,9 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
 bool TransposeQuantBatchMatMulAswTiling::IsCapable()
 {
     if (compileInfo_.aivNum < compileInfo_.aicNum * NUM_TWO) {
-        OP_LOGE(args_.opName,"TransposeQuantBatchMatMul is not supported for aivNum < aicNum *2");
+        OP_LOGE(
+            args_.opName, "TransposeQuantBatchMatMul is not supported for aivNum < aicNum *2.aivNum:%llu,aicNum:%llu",
+            compileInfo_.aivNum, compileInfo_.aicNum);
         return false;
     }
     return true;

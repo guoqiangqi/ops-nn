@@ -37,6 +37,7 @@ bool FusedMatMulAswBasicApiTiling::IsCapable()
         return false;
     }
     if (opType == "add" || opType == "mul") {
+        // when optype is "add" or "mul", aivNum must >= aicNum * 2
         if (compileInfo_.aivNum < (compileInfo_.aicNum * NUM_TWO)) {
             OP_LOGD(args_.opName, "FusedMatMul aswt model only support aivNum >= aicNum *2");
             return false;
