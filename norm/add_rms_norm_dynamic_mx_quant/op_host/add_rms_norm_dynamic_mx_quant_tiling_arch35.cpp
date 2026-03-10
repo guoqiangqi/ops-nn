@@ -25,17 +25,19 @@ constexpr uint64_t X2_INDEX = 1;
 constexpr uint64_t GAMMA_INDEX = 2;
 constexpr uint64_t BETA_INDEX = 3;
 
+constexpr int64_t DIGIT_FOUR = 4;
+
 // Output indices
 constexpr uint64_t Y_INDEX = 0;
-constexpr uint64_t MXSCALE_INDEX = 1;
-constexpr uint64_t RSTD_INDEX = 2;
-constexpr uint64_t X_INDEX = 3;
+constexpr uint64_t X_INDEX = 1;
+constexpr uint64_t MXSCALE_INDEX = 2;
+constexpr uint64_t RSTD_INDEX = 3;
 
 // Attribute indices
 constexpr uint64_t EPS_ATTR_INDEX = 0;
-constexpr uint64_t ROUND_MODE_ATTR_INDEX = 1;
-constexpr uint64_t DST_TYPE_ATTR_INDEX = 2;
-constexpr uint64_t QUANT_ALG_ATTR_INDEX = 3;
+constexpr uint64_t QUANT_ALG_ATTR_INDEX = 1;
+constexpr uint64_t ROUND_MODE_ATTR_INDEX = 2;
+constexpr uint64_t DST_TYPE_ATTR_INDEX = 3;
 
 // Constants
 constexpr uint32_t ULONG_BIT_LEN = 64;
@@ -48,6 +50,7 @@ constexpr uint32_t B16_SIZE = 2;
 constexpr uint32_t NUM_TWO = 2;
 constexpr uint32_t B32_BLOCK_NUM = 8;
 constexpr uint64_t ALIGN_FACTOR_512 = 512;
+constexpr uint64_t COL_ALIGN_NUM = 32;
 constexpr uint64_t UB_RESERVE = 1024;
 constexpr uint32_t DEFAULT_SYS_WORKSPACE = 16 * 1024 * 1024;
 
@@ -215,8 +218,8 @@ bool AddRmsNormDynamicMxQuantTiling::CheckInputDtype()
 
     xDtype_ = x1Dtype;
     gammaDtype_ = gammaDtype;
-    xDtypeSize_ = GetSizeByDataType(x1Dtype);
-    gammaDtypeSize_ = GetSizeByDataType(gammaDtype);
+    xDtypeSize_ = ge::GetSizeByDataType(x1Dtype);
+    gammaDtypeSize_ = ge::GetSizeByDataType(gammaDtype);
     gammaIsFp32_ = (gammaDtype == ge::DT_FLOAT);
     return true;
 }
@@ -415,7 +418,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetInputParams()
     isPad_ = (numCol % blockSize_ != 0) ? 1 : 0;
     tailBlockSize_ = isPad_ ? static_cast<int64_t>(numCol % blockSize_) : blockSize_;
     // mxscale output size per row: CeilAlign(CeilDiv(R, 32), 2) for even-pad
-    mxScaleSize_ = Ops::Base::CeilAlign(blockSizeNumInAxis_, static_cast<int64_t>(NUM_TWO));
+    mxScaleSize_ = numRow_ * Ops::Base::CeilAlign(blockSizeNumInAxis_, static_cast<int64_t>(NUM_TWO));
 
     return ge::GRAPH_SUCCESS;
 }
@@ -427,57 +430,56 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetInputParams()
  *   OutQue: x_Q, rstd_Q, mxscale_Q, y_Q
  *   TmpBuffer: x_tmp, binAdd_tmp, Max_tmp, Half_tmp
  */
-uint64_t AddRmsNormDynamicMxQuantTiling::CalUBTotalSize(uint64_t rowFactor)
+uint64_t AddRmsNormDynamicMxQuantTiling::CalUBTotalSize()
 {
-    uint64_t A = rowFactor;
     uint64_t R = numCol_;
     uint64_t R_Align = numColAlign_;
 
     // y buffer per row (depends on FP4 vs FP8 output)
-    uint64_t yBufPerRow = GetYBufPerRow(R, dstType_);
+    // uint64_t yBufPerRow = GetYBufPerRow(R, dstType_);
 
     // mxscale buffer per row: CeilAlign(CeilDiv(R, 32), 32) * FP8_SIZE
     uint64_t mxscaleBufPerRow = Ops::Base::CeilAlign(
         Ops::Base::CeilDiv(R, static_cast<uint64_t>(BLOCK_SIZE_32)),
-        static_cast<uint64_t>(BLOCK_SIZE_32)) * FP8_SIZE;
+        2) * FP8_SIZE;
 
     // binAdd buffer per row
-    uint64_t vlfp32 = vecLength_;
+    uint64_t vlfp32 = vecLengthFP32_;
     uint64_t ubfp32 = ubBlockSize_ / FP32_SIZE;
     uint64_t binAddBufPerRow = Ops::Base::CeilAlign(
         Ops::Base::CeilDiv(binAddQuotient_, vlfp32), ubfp32) * FP32_SIZE;
 
     // Max_tmp and Half_tmp per row: CeilDiv(R, 32) * B16_SIZE, 32-byte aligned
     uint64_t numBlocks = Ops::Base::CeilDiv(R, static_cast<uint64_t>(BLOCK_SIZE_32));
-    uint64_t maxTmpPerRow = Ops::Base::CeilAlign(
-        numBlocks * B16_SIZE, static_cast<uint64_t>(BLOCK_SIZE_32));
+    uint64_t maxTmpPerRow = Ops::Base::CeilAlign(numBlocks * xDtypeSize_, ubBlockSize_);
     uint64_t halfTmpPerRow = maxTmpPerRow;
 
     // InQue
-    uint64_t x1Buf = DOUBLE_BUFFER * R_Align * xDtypeSize_ * A;
-    uint64_t x2Buf = DOUBLE_BUFFER * R_Align * xDtypeSize_ * A;
-    uint64_t gammaBuf = R_Align * gammaDtypeSize_;
-    uint64_t betaBuf = betaFlag_ * R_Align * gammaDtypeSize_;
+    uint64_t x1Buf = Ops::Base::CeilAlign(DOUBLE_BUFFER * R_Align * xDtypeSize_, ubBlockSize_);
+    uint64_t x2Buf = Ops::Base::CeilAlign(DOUBLE_BUFFER * R_Align * xDtypeSize_, ubBlockSize_);
 
     // OutQue
-    uint64_t xOutBuf = DOUBLE_BUFFER * R_Align * xDtypeSize_ * A;
+    uint64_t yBuf = Ops::Base::CeilAlign(DOUBLE_BUFFER * R_Align, ubBlockSize_);
+    uint64_t xOutBuf = Ops::Base::CeilAlign(DOUBLE_BUFFER * R_Align * xDtypeSize_, ubBlockSize_);
+    uint64_t mxscaleBuf = Ops::Base::CeilAlign(DOUBLE_BUFFER * mxscaleBufPerRow, ubBlockSize_);
     uint64_t rstdBuf = 0;
     if (rstdFlag_) {
-        uint64_t aAlign = Ops::Base::CeilAlign(A, static_cast<uint64_t>(B32_BLOCK_NUM));
-        rstdBuf = DOUBLE_BUFFER * FP32_SIZE * aAlign;
+        uint64_t aAlign = Ops::Base::CeilAlign(A, vlfp32);
+        rstdBuf = Ops::Base::CeilAlign(DOUBLE_BUFFER * FP32_SIZE * aAlign, ubBlockSize_);
     }
-    uint64_t mxscaleBuf = DOUBLE_BUFFER * mxscaleBufPerRow * A;
-    uint64_t yBuf = DOUBLE_BUFFER * yBufPerRow * A;
 
     // TmpBuffer
-    uint64_t xTmpBuf = R_Align * xDtypeSize_ * A;
-    uint64_t binAddBuf = binAddBufPerRow * A;
-    uint64_t maxTmpBuf = maxTmpPerRow * A;
-    uint64_t halfTmpBuf = halfTmpPerRow * A;
+    uint64_t xTmpBuf = Ops::Base::CeilAlign(R_Align * FP32_SIZE, ubBlockSize_); // dui
+    uint64_t binAddBuf = Ops::Base::CeilAlign(binAddBufPerRow, ubBlockSize_);  // dui
+    uint64_t xReduceBuff = Ops::Base::CeilAlign(Ops::Base::CeilAlign(A, vlfp32) * FP32_SIZE, ubBlockSize_);  // dui
 
-    uint64_t total = x1Buf + x2Buf + gammaBuf + betaBuf +
-                     xOutBuf + rstdBuf + mxscaleBuf + yBuf +
-                     xTmpBuf + binAddBuf + maxTmpBuf + halfTmpBuf;
+    uint64_t maxTmpBuf = maxTmpPerRow;
+    uint64_t halfTmpBuf = halfTmpPerRow;
+    uint64_t outTmpBuf = Ops::Base::CeilAlign(R_Align, ubBlockSize_);
+
+    uint64_t total = x1Buf + x2Buf +
+                     yBuf + xOutBuf + mxscaleBuf + rstdBuf +
+                     xTmpBuf + binAddBuf + xReduceBuff + maxTmpBuf + halfTmpBuf + outTmpBuf;
 
     return total;
 }
@@ -486,7 +488,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetTilingParams()
 {
     OP_LOGD(nodeName.c_str(), "Enter SetTilingParams.");
     // R-axis alignment: align to 512 bytes for dtype
-    numColAlign_ = Ops::Base::CeilAlign(numCol_ * xDtypeSize_, ALIGN_FACTOR_512) / xDtypeSize_;
+    numColAlign_ = Ops::Base::CeilAlign(numCol_, COL_ALIGN_NUM);
 
     // Binary add quotient: power of 2 <= numColAlign
     if (numColAlign_ == 0) {
@@ -500,27 +502,26 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetTilingParams()
 
     // Pre-reserve UB for rstd alignment padding
     uint64_t rstdAlignReserve = rstdFlag_ ? (7 * DOUBLE_BUFFER * FP32_SIZE) : 0;
-    uint64_t availableUb = maxUbSize_ - UB_RESERVE - rstdAlignReserve;
+    uint64_t binaryAddElemtMaxLen = vecLengthFP32_ * vecLengthFP32_ * NUM_TWO * NUM_TWO;
+
+    uint64_t gammaBuf = Ops::Base::CeilAlign(numColAlign_ * gammaDtypeSize_, ubBlockSize_);
+    uint64_t betaBuf = Ops::Base::CeilAlign(betaFlag_ * numColAlign_ * gammaDtypeSize_, ubBlockSize_);
+    uint64_t availableUb = maxUbSize_ - gammaBuf - betaBuf;
+    uint64_t rowFactor = 0;
 
     // Try R-full-load: find max rowFactor A that fits in UB
-    // Start with A=1 and check
-    if (CalUBTotalSize(1) > availableUb) {
+    if (availableUb > 0 && numColAlign_ <= binaryAddElemtMaxLen) {
+        rowFactor = availableUb / CalUBTotalSize();
+        Ops::Base::FloorAlign(rowFactor, vecLengthFP32_);
+        rowFactor = rowFactor / DIGIT_FOUR * DIGIT_FOUR;
+    }
+
+    if (rowFactor < 1) {
         OP_LOGE(nodeName.c_str(), "Cannot fit even 1 row in UB for R-full-load. R=%lu.", numCol_);
         return ge::GRAPH_FAILED;
     }
 
-    // Binary search for max rowFactor
-    uint64_t lo = 1;
-    uint64_t hi = mPerCore_;
-    while (lo < hi) {
-        uint64_t mid = lo + (hi - lo + 1) / 2;
-        if (CalUBTotalSize(mid) <= availableUb) {
-            lo = mid;
-        } else {
-            hi = mid - 1;
-        }
-    }
-    rowFactor_ = lo;
+    rowFactor_ = rowFactor;
 
     OP_LOGI(nodeName.c_str(), "R-full-load: rowFactor=%lu, numCol=%lu, numColAlign=%lu.",
             rowFactor_, numCol_, numColAlign_);
@@ -575,7 +576,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::DoOpTiling()
     }
 
     // Get vector/block sizes
-    vecLength_ = Ops::Base::GetVRegSize(context_) / FP32_SIZE;
+    vecLengthFP32_ = Ops::Base::GetVRegSize(context_) / FP32_SIZE;
     ubBlockSize_ = Ops::Base::GetUbBlockSize(context_);
 
     // Multi-core split on A axis
