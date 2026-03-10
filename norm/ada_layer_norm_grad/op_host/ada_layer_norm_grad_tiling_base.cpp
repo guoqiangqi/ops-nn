@@ -202,59 +202,43 @@ static ge::graphStatus ExtraShape(const gert::TilingContext* context_, ParamsAda
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus CheckOutputDtype(const gert::TilingContext* context_, ParamsAdaLayerNormGrad& commonParams){
-    if (commonParams.pdxIsRequire) {
-        auto dxDesc = context_->GetOutputDesc(OUTPUT_IDX_ZERO);
-        OP_CHECK_NULL_WITH_CONTEXT(context_, dxDesc);
-        commonParams.dxDtype = dxDesc->GetDataType();
-        OP_CHECK_IF(
-            (commonParams.dxDtype != commonParams.dyDtype), OP_LOGE(context_->GetNodeName(),
-            "when dx is Require, dx dtype must be the same as dy."),
-            return ge::GRAPH_FAILED);
+static ge::graphStatus GetOutputDtype(const gert::TilingContext* context_, int idx, ge::DataType& dtype) {
+    auto desc = context_->GetOutputDesc(idx);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, desc);
+    dtype = desc->GetDataType();
+    return desc ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
+}
+
+ge::graphStatus CheckOutputDtype(const gert::TilingContext* context_, ParamsAdaLayerNormGrad& params) {
+    const char* nodeName = context_->GetNodeName();
+    
+    // 检查dx/dscale/dshift（与dy类型一致）
+    if (params.pdxIsRequire && GetOutputDtype(context_, OUTPUT_IDX_ZERO, params.dxDtype) == ge::GRAPH_SUCCESS) {
+        OP_CHECK_IF(params.dxDtype != params.dyDtype, OP_LOGE(nodeName, "dx dtype must match dy when required."), return ge::GRAPH_FAILED);
     }
-    if (commonParams.pdscaleIsRequire) {
-        auto dscaleDesc = context_->GetOutputDesc(OUTPUT_IDX_ONE);
-        OP_CHECK_NULL_WITH_CONTEXT(context_, dscaleDesc);
-        commonParams.dscaleDtype = dscaleDesc->GetDataType();
-        OP_CHECK_IF(
-            (commonParams.dscaleDtype != commonParams.dyDtype), OP_LOGE(context_->GetNodeName(),
-            "when dscale is Require, dscale dtype must be the same as dy."),
-            return ge::GRAPH_FAILED);
+    if (params.pdscaleIsRequire && GetOutputDtype(context_, OUTPUT_IDX_ONE, params.dscaleDtype) == ge::GRAPH_SUCCESS) {
+        OP_CHECK_IF(params.dscaleDtype != params.dyDtype, OP_LOGE(nodeName, "dscale dtype must match dy when required."), return ge::GRAPH_FAILED);
     }
-    if (commonParams.pdshiftIsRequire) {
-        auto dshiftDesc = context_->GetOutputDesc(OUTPUT_IDX_TWO);
-        OP_CHECK_NULL_WITH_CONTEXT(context_, dshiftDesc);
-        commonParams.dshiftDtype = dshiftDesc->GetDataType();
-        OP_CHECK_IF(
-            (commonParams.dshiftDtype != commonParams.dyDtype), OP_LOGE(context_->GetNodeName(),
-            "when dshift is Require, dshift dtype must be the same as dy."),
-            return ge::GRAPH_FAILED);
-    }
-    if (commonParams.pdgammaIsRequire) {
-        auto dgammaDesc = context_->GetOutputDesc(OUTPUT_IDX_THREE);
-        OP_CHECK_NULL_WITH_CONTEXT(context_, dgammaDesc);
-        commonParams.dgammaDtype = dgammaDesc->GetDataType();
-        OP_CHECK_IF(
-            (commonParams.dgammaDtype != commonParams.gammaDtype) && (commonParams.dgammaDtype != ge::DataType::DT_FLOAT),OP_LOGE(context_->GetNodeName(), 
-            "when dgamma is Require, dgamma dtype must be the same as gamma or be float32."),
-            return ge::GRAPH_FAILED);
-    }
-    if (commonParams.pdbetaIsRequire) {
-        auto dbetaDesc = context_->GetOutputDesc(OUTPUT_IDX_FOUR);
-        OP_CHECK_NULL_WITH_CONTEXT(context_, dbetaDesc);
-        commonParams.dbetaDtype = dbetaDesc->GetDataType();
-        OP_CHECK_IF(
-            (commonParams.dbetaDtype != commonParams.gammaDtype) && (commonParams.dbetaDtype != ge::DataType::DT_FLOAT), OP_LOGE(context_->GetNodeName(),
-            "when dbeta is Require, dbeta dtype must be the same as gamma or be float32."),
-            return ge::GRAPH_FAILED);
+    if (params.pdshiftIsRequire && GetOutputDtype(context_, OUTPUT_IDX_TWO, params.dshiftDtype) == ge::GRAPH_SUCCESS) {
+        OP_CHECK_IF(params.dshiftDtype != params.dyDtype, OP_LOGE(nodeName, "dshift dtype must match dy when required."), return ge::GRAPH_FAILED);
     }
 
-    if (commonParams.pdgammaIsRequire && commonParams.pdbetaIsRequire) {
-        OP_CHECK_IF(
-            (commonParams.dgammaDtype != commonParams.dbetaDtype), OP_LOGE(context_->GetNodeName(),
-            "when dgamma and pdbeta are Require, dbeta dtype must be the same as dgamma."),
-            return ge::GRAPH_FAILED);
+    // 检查dgamma/dbeta（与gamma一致或为float32）
+    if (params.pdgammaIsRequire && GetOutputDtype(context_, OUTPUT_IDX_THREE, params.dgammaDtype) == ge::GRAPH_SUCCESS) {
+        OP_CHECK_IF((params.dgammaDtype != params.gammaDtype) && (params.dgammaDtype != ge::DataType::DT_FLOAT),
+            OP_LOGE(nodeName, "dgamma dtype must match gamma or be float32 when required."), return ge::GRAPH_FAILED);
     }
+    if (params.pdbetaIsRequire && GetOutputDtype(context_, OUTPUT_IDX_FOUR, params.dbetaDtype) == ge::GRAPH_SUCCESS) {
+        OP_CHECK_IF((params.dbetaDtype != params.gammaDtype) && (params.dbetaDtype != ge::DataType::DT_FLOAT),
+            OP_LOGE(nodeName, "dbeta dtype must match gamma or be float32 when required."), return ge::GRAPH_FAILED);
+    }
+
+    // 检查dgamma和dbeta类型一致性
+    if (params.pdgammaIsRequire && params.pdbetaIsRequire) {
+        OP_CHECK_IF(params.dgammaDtype != params.dbetaDtype,
+            OP_LOGE(nodeName, "dgamma and dbeta dtype must match when both required."), return ge::GRAPH_FAILED);
+    }
+
     return ge::GRAPH_SUCCESS;
 }
 
