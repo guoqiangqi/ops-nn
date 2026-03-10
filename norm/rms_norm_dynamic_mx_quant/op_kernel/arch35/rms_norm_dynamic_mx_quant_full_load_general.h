@@ -25,8 +25,8 @@ using namespace AscendC::MicroAPI;
 
 template <typename T_X, typename T_GAMMA, typename T_Y>
 class KernelRmsNormDynamicMxQuantFullLoadGeneral {
-    static constexpr uint32_t DOUBLE_BUFFER = 2;
-    static constexpr uint32_t BLOCK_ALIGN = 8;
+    static constexpr int64_t DOUBLE_BUFFER = 2;
+    static constexpr int64_t BLOCK_ALIGN = 8;
 
 public:
     __aicore__ inline KernelRmsNormDynamicMxQuantFullLoadGeneral()
@@ -38,118 +38,119 @@ public:
     {
         ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
 
-        numM = tiling->numM;
-        numN = tiling->numN;
-        mPerCore = tiling->mPerCore;
-        mLastCore = tiling->mLastCore;
-        epsilon = tiling->epsilon;
-        isOutputRstd = tiling->isOutputRstd;
-        dstType = tiling->dstType;
-        roundMode = tiling->roundMode;
+        numM_ = tiling->numM;
+        numN_ = tiling->numN;
+        mPerCore_ = tiling->mPerCore;
+        mLastCore_ = tiling->mLastCore;
+        epsilon_ = tiling->epsilon;
+        isOutputRstd_ = tiling->isOutputRstd;
+        dstType_ = tiling->dstType;
+        roundMode_ = tiling->roundMode;
 
-        curBlockIdx = GetBlockIdx();
-        curM = (curBlockIdx < tiling->usedCoreNum - 1) ? mPerCore : mLastCore;
-        mOffset = curBlockIdx * mPerCore;
+        curBlockIdx_ = GetBlockIdx();
+        curM_ = (curBlockIdx_ < tiling->usedCoreNum - 1) ? mPerCore_ : mLastCore_;
+        mOffset_ = curBlockIdx_ * mPerCore_;
 
-        numNAlign = (numN + VF_LEN_FP32 - 1) / VF_LEN_FP32 * VF_LEN_FP32;
-        numBlocks = (numN + BLOCK_SIZE - 1) / BLOCK_SIZE;
+        numNAlign_ = (numN_ + VF_LEN_FP32 - 1) / VF_LEN_FP32 * VF_LEN_FP32;
+        numBlocks_ = (numN_ + BLOCK_SIZE - 1) / BLOCK_SIZE;
 
-        xGm.SetGlobalBuffer((__gm__ T_X*)x + mOffset * numN, curM * numN);
-        gammaGm.SetGlobalBuffer((__gm__ T_GAMMA*)gamma, numN);
-        yGm.SetGlobalBuffer((__gm__ T_Y*)y + mOffset * numN, curM * numN);
-        mxscaleGm.SetGlobalBuffer((__gm__ uint8_t*)mxscale + mOffset * numBlocks, curM * numBlocks);
+        xGm_.SetGlobalBuffer((__gm__ T_X*)x + mOffset_ * numN_, curM_ * numN_);
+        gammaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)gamma, numN_);
+        yGm_.SetGlobalBuffer((__gm__ T_Y*)y + mOffset_ * numN_, curM_ * numN_);
+        mxscaleGm_.SetGlobalBuffer((__gm__ uint8_t*)mxscale + mOffset_ * numBlocks_, curM_ * numBlocks_);
 
-        if (isOutputRstd && rstd != nullptr) {
-            rstdGm.SetGlobalBuffer((__gm__ float*)rstd + mOffset, curM);
-            hasRstdOutput = true;
+        if (isOutputRstd_ && rstd != nullptr) {
+            rstdGm_.SetGlobalBuffer((__gm__ float*)rstd + mOffset_, curM_);
+            hasRstdOutput_ = true;
         }
 
         if (beta != nullptr) {
-            betaGm.SetGlobalBuffer((__gm__ T_GAMMA*)beta, numN);
-            hasBeta = true;
+            betaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)beta, numN_);
+            hasBeta_ = true;
         }
 
-        uint64_t xUbSize = numNAlign * sizeof(T_X) * DOUBLE_BUFFER;
-        uint64_t gammaUbSize = numNAlign * sizeof(T_GAMMA);
-        uint64_t xNormUbSize = numNAlign * sizeof(float);
-        uint64_t rstdUbSize = BLOCK_ALIGN * sizeof(float);
-        uint64_t yUbSize = numNAlign * sizeof(uint8_t);
-        uint64_t mxscaleUbSize = numBlocks * sizeof(uint8_t);
-        uint64_t tmpBufSize = numNAlign * sizeof(float);
+        int64_t xUbSize = numNAlign_ * sizeof(T_X) * DOUBLE_BUFFER;
+        int64_t gammaUbSize = numNAlign_ * sizeof(T_GAMMA);
+        int64_t xNormUbSize = numNAlign_ * sizeof(float);
+        int64_t rstdUbSize = BLOCK_ALIGN * sizeof(float);
+        int64_t yUbSize = numNAlign_ * sizeof(uint8_t);
+        int64_t mxscaleUbSize = numBlocks_ * sizeof(uint8_t);
+        int64_t tmpBufSize = numNAlign_ * sizeof(float);
 
-        pipe.InitBuffer(inQueueX, DOUBLE_BUFFER, xUbSize);
-        pipe.InitBuffer(inQueueGamma, 1, gammaUbSize);
-        pipe.InitBuffer(outQueueY, DOUBLE_BUFFER, yUbSize);
-        pipe.InitBuffer(outQueueMxscale, DOUBLE_BUFFER, mxscaleUbSize);
-        pipe.InitBuffer(xNormBuf, xNormUbSize);
-        pipe.InitBuffer(rstdBuf, rstdUbSize);
-        if (hasBeta) {
-            pipe.InitBuffer(inQueueBeta, 1, gammaUbSize);
+        pipe_.InitBuffer(inQueueX_, DOUBLE_BUFFER, xUbSize);
+        pipe_.InitBuffer(inQueueGamma_, 1, gammaUbSize);
+        pipe_.InitBuffer(outQueueY_, DOUBLE_BUFFER, yUbSize);
+        pipe_.InitBuffer(outQueueMxscale_, DOUBLE_BUFFER, mxscaleUbSize);
+        pipe_.InitBuffer(xNormBuf_, xNormUbSize);
+        pipe_.InitBuffer(rstdBuf_, rstdUbSize);
+        if (hasBeta_) {
+            pipe_.InitBuffer(inQueueBeta_, 1, gammaUbSize);
         }
-        pipe.InitBuffer(tmpBuf, tmpBufSize);
+        pipe_.InitBuffer(tmpBuf_, tmpBufSize);
     }
 
     __aicore__ inline void Process()
     {
         CopyInGamma();
-        LocalTensor<T_GAMMA> gammaLocal = inQueueGamma.DeQue<T_GAMMA>();
+        LocalTensor<T_GAMMA> gammaLocal = inQueueGamma_.DeQue<T_GAMMA>();
         LocalTensor<T_GAMMA> betaLocal;
         if (hasBeta) {
-            betaLocal = inQueueBeta.DeQue<T_GAMMA>();
+            betaLocal = inQueueBeta_.DeQue<T_GAMMA>();
         }
 
-        // for (uint64_t row = 0; row < curM; row++) {
+        // for (int64_t row = 0; row < curM_; row++) {
         //     ProcessRow(row, gammaLocal, betaLocal);
         // }
 
-        inQueueGamma.FreeTensor(gammaLocal);
-        if (hasBeta) {
-            inQueueBeta.FreeTensor(betaLocal);
+        inQueueGamma_.FreeTensor(gammaLocal);
+        if (hasBeta_) {
+            inQueueBeta_.FreeTensor(betaLocal);
         }
     }
 
 private:
     __aicore__ inline void CopyInGamma()
     {
-        LocalTensor<T_GAMMA> gammaLocal = inQueueGamma.AllocTensor<T_GAMMA>();
-        DataCopy(gammaLocal, gammaGm, numN);
-        inQueueGamma.EnQue(gammaLocal);
+        LocalTensor<T_GAMMA> gammaLocal = inQueueGamma_.AllocTensor<T_GAMMA>();
+        DataCopy(gammaLocal, gammaGm_, numN_);
+        inQueueGamma_.EnQue(gammaLocal);
 
-        if (hasBeta) {
-            LocalTensor<T_GAMMA> betaLocal = inQueueBeta.AllocTensor<T_GAMMA>();
-            DataCopy(betaLocal, betaGm, numN);
-            inQueueBeta.EnQue(betaLocal);
+        if (hasBeta_) {
+            LocalTensor<T_GAMMA> betaLocal = inQueueBeta_.AllocTensor<T_GAMMA>();
+            DataCopy(betaLocal, betaGm_, numN_);
+            inQueueBeta_.EnQue(betaLocal);
         }
     }
 
-    // __aicore__ inline void ProcessRow(uint64_t row, LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_GAMMA>& betaLocal)
+    // __aicore__ inline void ProcessRow(int64_t row, LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_GAMMA>&
+    // betaLocal)
     // {
-    //     LocalTensor<T_X> xLocal = inQueueX.AllocTensor<T_X>();
-    //     DataCopy(xLocal, xGm[row * numN], numN);
-    //     inQueueX.EnQue(xLocal);
-    //     inQueueX.DeQue<T_X>();
+    //     LocalTensor<T_X> xLocal = inQueueX_.AllocTensor<T_X>();
+    //     DataCopy(xLocal, xGm_[row * numN_], numN_);
+    //     inQueueX_.EnQue(xLocal);
+    //     inQueueX_.DeQue<T_X>();
 
-    //     LocalTensor<float> xNormLocal = xNormBuf.Get<float>();
-    //     LocalTensor<float> rstdLocal = rstdBuf.Get<float>();
-    //     LocalTensor<float> tmpLocal = tmpBuf.Get<float>();
+    //     LocalTensor<float> xNormLocal = xNormBuf_.Get<float>();
+    //     LocalTensor<float> rstdLocal = rstdBuf_.Get<float>();
+    //     LocalTensor<float> tmpLocal = tmpBuf_.Get<float>();
 
     //     ComputeRmsNormRow(xLocal, gammaLocal, betaLocal, xNormLocal, rstdLocal, tmpLocal);
 
-    //     if (hasRstdOutput) {
-    //         DataCopy(rstdGm[row], rstdLocal, 1);
+    //     if (hasRstdOutput_) {
+    //         DataCopy(rstdGm_[row], rstdLocal, 1);
     //     }
 
-    //     LocalTensor<uint8_t> yLocal = outQueueY.AllocTensor<uint8_t>();
-    //     LocalTensor<uint8_t> mxscaleLocal = outQueueMxscale.AllocTensor<uint8_t>();
+    //     LocalTensor<uint8_t> yLocal = outQueueY_.AllocTensor<uint8_t>();
+    //     LocalTensor<uint8_t> mxscaleLocal = outQueueMxscale_.AllocTensor<uint8_t>();
 
     //     ComputeMxQuantRow(xNormLocal, yLocal, mxscaleLocal);
 
-    //     // DataCopy(yGm[row * numN], yLocal, numN);
-    //     // DataCopy(mxscaleGm[row * numBlocks], mxscaleLocal, numBlocks);
+    //     // DataCopy(yGm_[row * numN_], yLocal, numN_);
+    //     // DataCopy(mxscaleGm_[row * numBlocks_], mxscaleLocal, numBlocks_);
 
-    //     inQueueX.FreeTensor(xLocal);
-    //     outQueueY.FreeTensor(yLocal);
-    //     outQueueMxscale.FreeTensor(mxscaleLocal);
+    //     inQueueX_.FreeTensor(xLocal);
+    //     outQueueY_.FreeTensor(yLocal);
+    //     outQueueMxscale_.FreeTensor(mxscaleLocal);
     // }
 
     // __aicore__ inline void ComputeRmsNormRow(
@@ -158,11 +159,11 @@ private:
     // {
     //     __local_mem__ T_X* xAddr = (__local_mem__ T_X*)xLocal.GetPhyAddr();
     //     __local_mem__ T_GAMMA* gammaAddr = (__local_mem__ T_GAMMA*)gammaLocal.GetPhyAddr();
-    //     __local_mem__ T_GAMMA* betaAddr = hasBeta ? (__local_mem__ T_GAMMA*)betaLocal.GetPhyAddr() : nullptr;
+    //     __local_mem__ T_GAMMA* betaAddr = hasBeta_ ? (__local_mem__ T_GAMMA*)betaLocal.GetPhyAddr() : nullptr;
     //     __local_mem__ float* xNormAddr = (__local_mem__ float*)xNormLocal.GetPhyAddr();
     //     __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdLocal.GetPhyAddr();
 
-    //     uint16_t loops = (numN + VF_LEN_FP32 - 1) / VF_LEN_FP32;
+    //     uint16_t loops = (numN_ + VF_LEN_FP32 - 1) / VF_LEN_FP32;
 
     //     __VEC_SCOPE__
     //     {
@@ -175,7 +176,7 @@ private:
     //         MaskReg vl1Mask = CreateMask<float, MaskPattern::VL1>();
 
     //         Duplicate(sumSqReg, 0.0f);
-    //         uint32_t sreg = numN;
+    //         int64_t sreg = numN_;
 
     //         for (uint16_t i = 0; i < loops; ++i) {
     //             maskReg = UpdateMask<float>(sreg);
@@ -197,15 +198,15 @@ private:
     //         DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdAddr, tmpReg, vl1Mask);
 
     //         DataCopy(tmpReg, rstdAddr);
-    //         Muls(tmpReg, tmpReg, 1.0f / static_cast<float>(numN), vl1Mask);
-    //         Adds(tmpReg, tmpReg, epsilon, vl1Mask);
+    //         Muls(tmpReg, tmpReg, 1.0f / static_cast<float>(numN_), vl1Mask);
+    //         Adds(tmpReg, tmpReg, epsilon_, vl1Mask);
     //         Sqrt(rstdReg, tmpReg, vl1Mask);
     //         DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdAddr, rstdReg, vl1Mask);
 
     //         Duplicate(tmpReg, 1.0f);
     //         Div(rstdReg, tmpReg, rstdReg, vl1Mask);
 
-    //         sreg = numN;
+    //         sreg = numN_;
     //         for (uint16_t i = 0; i < loops; ++i) {
     //             maskReg = UpdateMask<float>(sreg);
 
@@ -222,7 +223,7 @@ private:
     //             Mul(xNormReg, xFp32Reg, rstdReg, maskReg);
     //             Mul(xNormReg, xNormReg, gammaFp32Reg, maskReg);
 
-    //             if (hasBeta) {
+    //             if (hasBeta_) {
     //                 if constexpr (!IsSameType<T_GAMMA, float>::value) {
     //                     DataCopy<T_GAMMA, LoadDist::DIST_UNPACK_B16>(betaReg, betaAddr + i * VF_LEN_FP32);
     //                     Cast<float, T_GAMMA, CAST_B16_TO_B32>(betaFp32Reg, betaReg, maskReg);
@@ -246,9 +247,9 @@ private:
     //     __local_mem__ uint8_t* yAddr = (__local_mem__ uint8_t*)yLocal.GetPhyAddr();
     //     __local_mem__ uint8_t* mxscaleAddr = (__local_mem__ uint8_t*)mxscaleLocal.GetPhyAddr();
 
-    //     if (roundMode == MODE_RINT) {
+    //     if (roundMode_ == MODE_RINT) {
     //         ComputeMxQuantByDstType<RoundMode::CAST_RINT>(xNormAddr, yAddr, mxscaleAddr);
-    //     } else if (roundMode == MODE_ROUND) {
+    //     } else if (roundMode_ == MODE_ROUND) {
     //         ComputeMxQuantByDstType<RoundMode::CAST_ROUND>(xNormAddr, yAddr, mxscaleAddr);
     //     } else {
     //         ComputeMxQuantByDstType<RoundMode::CAST_FLOOR>(xNormAddr, yAddr, mxscaleAddr);
@@ -259,50 +260,52 @@ private:
     // __aicore__ inline void ComputeMxQuantByDstType(
     //     __local_mem__ float* xNormAddr, __local_mem__ uint8_t* yAddr, __local_mem__ uint8_t* mxscaleAddr)
     // {
-    //     if (dstType == DST_TYPE_FP4_E2M1) {
-    //         ComputeMxQuantVectorized<roundModeEnum, fp4x2_e2m1_t>(xNormAddr, yAddr, mxscaleAddr, numN);
-    //     } else if (dstType == DST_TYPE_FP4_E1M2) {
-    //         ComputeMxQuantVectorized<roundModeEnum, fp4x2_e1m2_t>(xNormAddr, yAddr, mxscaleAddr, numN);
-    //     } else if (dstType == DST_TYPE_FP8_E4M3) {
-    //         ComputeMxQuantVectorized<roundModeEnum, fp8_e4m3fn_t>(xNormAddr, yAddr, mxscaleAddr, numN);
+    //     if (dstType_ == DST_TYPE_FP4_E2M1) {
+    //         ComputeMxQuantVectorized<roundModeEnum, fp4x2_e2m1_t>(xNormAddr, yAddr, mxscaleAddr, numN_);
+    //     } else if (dstType_ == DST_TYPE_FP4_E1M2) {
+    //         ComputeMxQuantVectorized<roundModeEnum, fp4x2_e1m2_t>(xNormAddr, yAddr, mxscaleAddr, numN_);
+    //     } else if (dstType_ == DST_TYPE_FP8_E4M3) {
+    //         ComputeMxQuantVectorized<roundModeEnum, fp8_e4m3fn_t>(xNormAddr, yAddr, mxscaleAddr, numN_);
     //     } else {
-    //         ComputeMxQuantVectorized<roundModeEnum, fp8_e5m2_t>(xNormAddr, yAddr, mxscaleAddr, numN);
+    //         ComputeMxQuantVectorized<roundModeEnum, fp8_e5m2_t>(xNormAddr, yAddr, mxscaleAddr, numN_);
     //     }
     // }
 
 private:
-    TPipe pipe;
-    TQue<QuePosition::VECIN, DOUBLE_BUFFER> inQueueX;
-    TQue<QuePosition::VECIN, 1> inQueueGamma;
-    TQue<QuePosition::VECIN, 1> inQueueBeta;
-    TQue<QuePosition::VECOUT, DOUBLE_BUFFER> outQueueY;
-    TQue<QuePosition::VECOUT, DOUBLE_BUFFER> outQueueMxscale;
-    TBuf<TPosition::VECCALC> xNormBuf;
-    TBuf<TPosition::VECCALC> rstdBuf;
-    TBuf<TPosition::VECCALC> tmpBuf;
+    TPipe pipe_;
+    TQue<QuePosition::VECIN, 1> inQueueX_;
+    TQue<QuePosition::VECIN, 1> inQueueGamma_;
+    TQue<QuePosition::VECIN, 1> inQueueBeta_;
+    TQue<QuePosition::VECOUT, 1> outQueueY_;
+    TQue<QuePosition::VECOUT, 1> outQueueRstd_;
+    TQue<QuePosition::VECOUT, 1> outQueueMxscale_;
+    TBuf<TPosition::VECCALC> xNormBuf_;
+    TBuf<TPosition::VECCALC> rstdBuf_;
+    TBuf<TPosition::VECCALC> tmpBuf_;
 
-    GlobalTensor<T_X> xGm;
-    GlobalTensor<T_GAMMA> gammaGm;
-    GlobalTensor<T_GAMMA> betaGm;
-    GlobalTensor<T_Y> yGm;
-    GlobalTensor<uint8_t> mxscaleGm;
-    GlobalTensor<float> rstdGm;
+    GlobalTensor<T_X> xGm_;
+    GlobalTensor<T_GAMMA> gammaGm_;
+    GlobalTensor<T_GAMMA> betaGm_;
+    GlobalTensor<uint8_t> yGm_;
+    GlobalTensor<uint8_t> mxscaleGm_;
+    GlobalTensor<float> rstdGm_;
 
-    uint64_t numM;
-    uint64_t numN;
-    uint64_t numNAlign;
-    uint64_t numBlocks;
-    uint64_t mPerCore;
-    uint64_t mLastCore;
-    uint64_t curM;
-    uint64_t mOffset;
-    uint32_t curBlockIdx;
-    float epsilon;
-    uint32_t isOutputRstd;
-    uint32_t dstType;
-    uint32_t roundMode;
-    bool hasBeta = false;
-    bool hasRstdOutput = false;
+    int64_t numM_;
+    int64_t numN_;
+    int64_t numNAlign_;
+    int64_t numBlocks_;
+    int64_t mPerCore_;
+    int64_t mLastCore_;
+    int64_t curM_;
+    int64_t mOffset_;
+    int64_t curBlockIdx_;
+
+    int64_t isOutputRstd_;
+    int64_t dstType_;
+    int64_t roundMode_;
+    float epsilon_;
+    bool hasBeta_ = false;
+    bool hasRstdOutput_ = false;
 };
 
 } // namespace RmsNormDynamicMxQuantNs
