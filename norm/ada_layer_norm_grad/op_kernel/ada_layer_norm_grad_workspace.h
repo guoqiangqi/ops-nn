@@ -34,19 +34,14 @@ public:
         pipe = pipeIn;
         seq = tilingData->seq;
         int64_t formerBlockLength = tilingData->blockFormer * tilingData->col;
-        int64_t curRowsNum =
-            (GetBlockIdx() != tilingData->blockNum - 1) ? tilingData->blockFormer : tilingData->blockTail;
-
+        int64_t curRowsNum = (GetBlockIdx() != tilingData->blockNum - 1) ? tilingData->blockFormer : tilingData->blockTail;
         int64_t curBlockBatchRowNum = curRowsNum / seq;
         int64_t blockBatchOffset = tilingData->blockFormer / seq;
         int64_t blockStartBatch = blockBatchOffset * tilingData->col;
-
         int64_t curBlockLength = curRowsNum * tilingData->col;
         int64_t curBlockBatchLength = curBlockBatchRowNum * tilingData->col;
         colAlign = tilingData->colAlignV;
-
         int64_t wsLenPerBlock = colAlign * (WORKSPACE_NUM + 2 * blockBatchOffset);
-
 
         pdGammaOutTensorGM.SetGlobalBuffer((__gm__ U*)pdGamma, tilingData->col);
         pdBetaOutTensorGM.SetGlobalBuffer((__gm__ U*)pdBeta, tilingData->col);
@@ -478,7 +473,6 @@ public:
 
     }
 
-
     __aicore__ inline void doLastStep(const AdaLayerNormGradTilingDataWorkspace* tilingData)
     {
         if constexpr (isDeterministic) {
@@ -499,9 +493,6 @@ public:
 
     __aicore__ inline void FinalProcess(int64_t ubIndex, int64_t ubFormer, int64_t calcNum, int64_t blockNum)
     {
-        if constexpr (isDeterministic) {
-            FinalProcessDeterministic(ubIndex, ubFormer, calcNum, blockNum);
-        } else {
             buffer0 = queIn0.AllocTensor<float>();
             buffer1 = queIn1.AllocTensor<float>();
             buffer4 = queOut4.AllocTensor<float>();
@@ -552,47 +543,6 @@ public:
             queIn1.FreeTensor(buffer1);
             queOut4.FreeTensor(buffer4);
             queOut5.FreeTensor(buffer5);
-        }
-    }
-
-    __aicore__ inline void FinalProcessDeterministic(
-        int64_t ubIndex, int64_t ubFormer, int64_t calcNum, int64_t blockNum)
-    {
-        if (GetBlockIdx() == 0) {
-            buffer4 = queOut4.AllocTensor<float>();
-            buffer5 = queOut5.AllocTensor<float>();
-            DataCopyExtParams intriParams = {1, static_cast<uint32_t>(calcNum * sizeof(float)), 0, 0, 0};
-            DataCopyPadExtParams padParams = {false, 0, 0, 0.0f};
-            int64_t offset = ubIndex * ubFormer;
-
-            Duplicate(buffer4, static_cast<float>(0.0), ubFormer);
-            Duplicate(buffer5, static_cast<float>(0.0), ubFormer);
-            for (int64_t i = 0; i < blockNum; i++) {
-                buffer0 = queIn0.AllocTensor<float>();
-                DataCopyPad(
-                    buffer0, dBetaWorkspaceGM[i * colAlign * WORKSPACE_NUM + colAlign + offset], intriParams, padParams);
-                queIn0.EnQue(buffer0);
-                buffer0 = queIn0.DeQue<float>();
-                Add(buffer4, buffer4, buffer0, calcNum);
-                queIn0.FreeTensor(buffer0);
-
-                buffer1 = queIn1.AllocTensor<float>();
-                DataCopyPad(buffer1, dBetaWorkspaceGM[i * colAlign * WORKSPACE_NUM + offset], intriParams, padParams);
-                queIn1.EnQue(buffer1);
-                buffer1 = queIn1.DeQue<float>();
-                Add(buffer5, buffer5, buffer1, calcNum);
-                queIn1.FreeTensor(buffer1);
-            }
-            queOut4.EnQue(buffer4);
-            buffer4 = queOut4.DeQue<float>();
-            DataCopyPad(pdGammaOutTensorGM[offset], buffer4, intriParams);
-
-            queOut5.EnQue(buffer5);
-            buffer5 = queOut5.DeQue<float>();
-            DataCopyPad(pdBetaOutTensorGM[offset], buffer5, intriParams);
-            queOut4.FreeTensor(buffer4);
-            queOut5.FreeTensor(buffer5);
-        }
     }
 
     __aicore__ inline void FinalProcessDeterministicNew(const AdaLayerNormGradTilingDataWorkspace* tilingData)

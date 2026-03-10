@@ -202,33 +202,7 @@ static ge::graphStatus ExtraShape(const gert::TilingContext* context_, ParamsAda
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
-{
-
-    CheckInputShapes(context_);
-
-    GetAllInputDtypes(context_, commonParams);
-
-    //clac shpape
-   OP_CHECK_IF(
-        ExtraShape(context_, commonParams) == ge::GRAPH_FAILED,
-        OP_LOGE(context_->GetNodeName(), "get shape failed."), 
-        return ge::GRAPH_FAILED);
-
-    commonParams.pdxIsRequire = true;
-    commonParams.pdgammaIsRequire = true;
-    commonParams.pdbetaIsRequire = true;
-    commonParams.pdscaleIsRequire = true;
-    commonParams.pdshiftIsRequire = true;
-
-    // check input dtype
-    OP_CHECK_IF(
-        InputDtypeCheck(context_, commonParams.dyDtype, commonParams.xDtype, commonParams.rstdDtype,
-        commonParams.meanDtype, commonParams.scaleDtype, commonParams.gammaDtype, commonParams.betaDtype) == ge::GRAPH_FAILED,
-        OP_LOGE(context_->GetNodeName(), "input dtype check failed."), 
-        return ge::GRAPH_FAILED);
-
-    // check output dtype
+ge::graphStatus CheckOutputDtype(const gert::TilingContext* context_, ParamsAdaLayerNormGrad& commonParams){
     if (commonParams.pdxIsRequire) {
         auto dxDesc = context_->GetOutputDesc(OUTPUT_IDX_ZERO);
         OP_CHECK_NULL_WITH_CONTEXT(context_, dxDesc);
@@ -281,6 +255,35 @@ ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
             "when dgamma and pdbeta are Require, dbeta dtype must be the same as dgamma."),
             return ge::GRAPH_FAILED);
     }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
+{
+    CheckInputShapes(context_);
+    GetAllInputDtypes(context_, commonParams);
+    //clac shpape
+   OP_CHECK_IF(
+        ExtraShape(context_, commonParams) == ge::GRAPH_FAILED,
+        OP_LOGE(context_->GetNodeName(), "get shape failed."), 
+        return ge::GRAPH_FAILED);
+    
+    commonParams.pdxIsRequire = true;
+    commonParams.pdgammaIsRequire = true;
+    commonParams.pdbetaIsRequire = true;
+    commonParams.pdscaleIsRequire = true;
+    commonParams.pdshiftIsRequire = true;
+
+    // check input dtype
+    OP_CHECK_IF(
+        InputDtypeCheck(context_, commonParams.dyDtype, commonParams.xDtype, commonParams.rstdDtype,
+        commonParams.meanDtype, commonParams.scaleDtype, commonParams.gammaDtype, commonParams.betaDtype) == ge::GRAPH_FAILED,
+        OP_LOGE(context_->GetNodeName(), "input dtype check failed."), 
+        return ge::GRAPH_FAILED);
+
+    // check output dtype
+    OP_CHECK_IF(CheckOutputDtype(context_, commonParams)== ge::GRAPH_FAILED, OP_LOGE(context_->GetNodeName(), "output dtype check failed."), 
+        return ge::GRAPH_FAILED);
 
     commonParams.colAlign =
         (commonParams.colSize + B16_BLOCK_ALIGN_NUM - 1) / B16_BLOCK_ALIGN_NUM * B16_BLOCK_ALIGN_NUM;

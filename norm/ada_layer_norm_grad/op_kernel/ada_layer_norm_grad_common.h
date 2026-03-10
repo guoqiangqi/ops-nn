@@ -46,7 +46,6 @@ public:
         int64_t curRowsNum =
             (GetBlockIdx() != tilingData->blockNum - 1) ? tilingData->blockFormer : tilingData->blockTail;
         int64_t formerBlockLength = tilingData->blockFormer * tilingData->col;
-        int64_t curBlockLength = curRowsNum * tilingData->col;
         int64_t wsLenPerBlock = tilingData->colAlignV * COMMON_CONSTANT_TWO;//workspace_per_block
 
         //分配四个参数的梯度GM空间
@@ -61,8 +60,8 @@ public:
             int64_t blockStartBatchIdx = ( GetBlockIdx() * tilingData->blockFormer) / tilingData->seq;
 
             int64_t scaleBufferBytes = (GetBlockIdx() != tilingData->blockNum - 1) ? tilingData->blockFormerScaleBufferBytes : tilingData->blockTailScaleBufferBytes;
-            dyInTensorGM_.SetGlobalBuffer((__gm__ T*)dy + formerBlockLength * GetBlockIdx(), curBlockLength);
-            xInTensorGM_.SetGlobalBuffer((__gm__ T*)x + formerBlockLength * GetBlockIdx(), curBlockLength);
+            dyInTensorGM_.SetGlobalBuffer((__gm__ T*)dy + formerBlockLength * GetBlockIdx(), curRowsNum * tilingData->col);
+            xInTensorGM_.SetGlobalBuffer((__gm__ T*)x + formerBlockLength * GetBlockIdx(), curRowsNum * tilingData->col);
             rstdInTensorGM_.SetGlobalBuffer((__gm__ float*)rstd + tilingData->blockFormer * GetBlockIdx(), curRowsNum);
             meanInTensorGM_.SetGlobalBuffer((__gm__ float*)mean + tilingData->blockFormer * GetBlockIdx(), curRowsNum);
             gammaInTensorGM_.SetGlobalBuffer((__gm__ U*)gamma, tilingData->col);
@@ -72,7 +71,7 @@ public:
             
        
             // init gm outputs
-            pdXOutTensorGM_.SetGlobalBuffer((__gm__ T*)pdX + formerBlockLength * GetBlockIdx(), curBlockLength);
+            pdXOutTensorGM_.SetGlobalBuffer((__gm__ T*)pdX + formerBlockLength * GetBlockIdx(), curRowsNum * tilingData->col);
 
             // init workspace
             workspaceGM.SetGlobalBuffer((__gm__ float*)workspace + wsLenPerBlock * GetBlockIdx(), wsLenPerBlock);

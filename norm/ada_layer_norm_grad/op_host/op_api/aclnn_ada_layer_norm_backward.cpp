@@ -45,6 +45,7 @@ constexpr size_t BETA_GAMMAX_NUM = 2;
 constexpr int64_t MIN_GRAD_REDUCE_AXIS = 1024;
 constexpr int64_t MAX_GRAD_REDUCE_AXIS = 4096;
 
+
 // 根据API定义，列出所能支持的所有dtype
 static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT16, DataType::DT_FLOAT, DataType::DT_BF16};
@@ -121,170 +122,161 @@ static bool CheckShapeEqual(const aclTensor* input, const aclIntArray* normalize
     size_t inputLen = inputShape.GetDimNum();
     size_t normLen = normalizedShape->Size();
     size_t axis = inputLen - normLen;
+    
     for (size_t i = 0; i < normLen; i++) {
         int64_t normDim = *(normalizedShape->GetData() + i);
         int64_t inputDim = inputShape.GetDim(i + axis);
-        if (normDim != inputDim) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID,
+        if (normDim == inputDim) continue;
+        
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "Expected normalized index [%zu] shape [%ld] be equal to tensor index [%zu] shape [%ld], but failed.",
                 i, normDim, i + axis, inputDim);
+        return false;
+    }
+    return true;
+}
+
+static bool CheckTensorMaxDim(const aclTensor* tensor) 
+{
+    if (tensor == nullptr) return true;
+    OP_CHECK_MAX_DIM(tensor, MAX_DIM_LEN, return false);
+    return true;
+}
+
+static bool CheckShapeCompatibility(const aclTensor* tensor, const aclIntArray* normalizedShape)
+{
+    if (tensor == nullptr) return true;
+    
+    OP_CHECK_MAX_DIM(tensor, MAX_DIM_LEN, return false);
+    OP_CHECK_WRONG_DIMENSION(tensor, normalizedShape->Size(), return false);
+    return CheckShapeEqual(tensor, normalizedShape);
+}
+
+static bool ValidateScaleShiftShapes(const aclTensor* input, const aclTensor* scale, const aclTensor* shift)
+{
+    auto inputShape = input->GetViewShape();
+    int64_t inputDim = inputShape.GetDimNum();
+    int64_t B = 1, S = inputShape[inputDim - 2], H = inputShape[inputDim - 1];
+    
+    op::Shape expectShape1, expectShape2;
+    for (int64_t i = 0; i < inputDim - 2; i++) {
+        expectShape1.AppendDim(inputShape[i]);
+        expectShape2.AppendDim(inputShape[i]);
+        B *= inputShape[i];
+    }
+    expectShape1.AppendDim(1).AppendDim(H);
+    expectShape2.AppendDim(H);
+    
+    if (B <= 0 || S <= 0 || H <= 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input sizes should greater than 0.");
+        return false;
+    }
+    
+    auto scaleShape = scale->GetViewShape();
+    auto shiftShape = shift->GetViewShape();
+    
+    auto isShapeValid = [&](const op::Shape& shape) {
+        return shape == expectShape1 || shape == expectShape2;
+    };
+    
+    if (!isShapeValid(scaleShape) || !isShapeValid(shiftShape)) {
+        auto msg = ToString(scale->GetViewShape()).GetString();
+        auto expect1 = ToString(expectShape1).GetString();
+        auto expect2 = ToString(expectShape2).GetString();
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Expected scale/shape shape %s to be %s or %s, but failed.", 
+                msg, expect1, expect2);
+        return false;
+    }
+    return true;
+}
+
+static bool CheckOutputShapes(const aclTensor* gradInputOut, const aclTensor* input,
+                             const aclTensor* gradScaleOut, const aclTensor* scale,
+                             const aclTensor* gradShiftOut, const aclTensor* shift,
+                             const aclTensor* gradWeightOut, const aclTensor* gradBiasOut,
+                             int64_t N)
+{
+    struct OutputCheck {
+        const aclTensor* out;
+        const aclTensor* ref;
+        int64_t expectedSize;
+        const char* name;
+    };
+    
+    OutputCheck checks[] = {
+        {gradInputOut, input, 0, "gradInputOut"},
+        {gradScaleOut, scale, 0, "gradScaleOut"},
+        {gradShiftOut, shift, 0, "gradShiftOut"},
+        {gradWeightOut, nullptr, N, "gradWeightOut"},
+        {gradBiasOut, nullptr, N, "gradBiasOut"}
+    };
+    
+    for (const auto& check : checks) {
+        if (check.out == nullptr) continue;
+        
+        if (check.ref != nullptr) {
+            OP_CHECK_SHAPE_NOT_EQUAL(check.out, check.ref, return false);
+        } else if (check.out->GetViewShape().GetShapeSize() != check.expectedSize) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "Expected %s shape size [%s] to be [%ld], but failed.",
+                    check.name, ToString(check.out->GetViewShape()).GetString(), check.expectedSize);
             return false;
         }
     }
     return true;
 }
 
-static bool CheckShape(
-    const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* rstd,
-    const aclTensor* mean, const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, 
-    const aclTensor* biasOptional, const aclTensor* gradInputOut, const aclTensor* gradScaleOut, const aclTensor* gradShiftOut, 
-    const aclTensor* gradWeightOut, const aclTensor* gradBiasOut, int64_t N)
+static bool CheckShape(const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* rstd,const aclTensor* mean, 
+    const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, const aclTensor* biasOptional, const aclTensor* gradInputOut, 
+    const aclTensor* gradScaleOut, const aclTensor* gradShiftOut, const aclTensor* gradWeightOut, const aclTensor* gradBiasOut, int64_t N)
 {
-    // 1.检查输入维度是否小于8维
-    OP_CHECK_MAX_DIM(gradOut, MAX_DIM_LEN, return false);
-    OP_CHECK_MAX_DIM(input, MAX_DIM_LEN, return false);
-    OP_CHECK_MAX_DIM(mean, MAX_DIM_LEN, return false);
-    OP_CHECK_MAX_DIM(rstd, MAX_DIM_LEN, return false);
-    OP_CHECK_MAX_DIM(scale, MAX_DIM_LEN, return false);
-    OP_CHECK_MAX_DIM(shift, MAX_DIM_LEN, return false);
-
-    // 1.检查norm轴是否固定为1维
+    // 检查基本张量维度
+    for (auto tensor : {gradOut, input, mean, rstd, scale, shift}) {
+        if (!CheckTensorMaxDim(tensor)) return false;
+    }
+    
+    // 检查normalizedShape
     if (normalizedShape->Size() != NORMALIZED_SHAPE_LEN) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Expected aclnnAdaLayerNormBackward normalizedShape len [%zu] to not be equal to [%zu] but check failed.",
-            normalizedShape->Size(), NORMALIZED_SHAPE_LEN);
-        return false;
-    }
-    // 2.检查输出维度是否超过最大维度8
-    if (gradInputOut != nullptr) {
-        OP_CHECK_MAX_DIM(gradInputOut, MAX_DIM_LEN, return false);
-    }
-    if (gradWeightOut != nullptr) {
-        OP_CHECK_MAX_DIM(gradWeightOut, MAX_DIM_LEN, return false);
-    }
-    if (gradBiasOut != nullptr) {
-        OP_CHECK_MAX_DIM(gradBiasOut, MAX_DIM_LEN, return false);
-    }
-    if (gradScaleOut != nullptr) {
-        OP_CHECK_MAX_DIM(gradScaleOut, MAX_DIM_LEN, return false);
-    }
-    if (gradShiftOut != nullptr) {
-        OP_CHECK_MAX_DIM(gradShiftOut, MAX_DIM_LEN, return false);
-    }
-
-    // 3.检查input维度是否大于normalizedShape的长度
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Expected normalizedShape len %zu, but got %zu.",
+                NORMALIZED_SHAPE_LEN, normalizedShape->Size());
+        return false;}
+    
+    // 检查输出张量维度
+    for (auto tensor : {gradInputOut, gradWeightOut, gradBiasOut, gradScaleOut, gradShiftOut}) {
+        if (!CheckTensorMaxDim(tensor)) return false;}
+    
+    // 检查维度约束
     OP_CHECK_MIN_DIM(input, NORMALIZED_SHAPE_LEN + 1, return false);
+    
+    // 检查shape相等性
+    if (!CheckShapeEqual(input, normalizedShape)) return false;
+    
+    // 检查weight和bias
+    if (!CheckShapeCompatibility(weightOptional, normalizedShape)) return false;
+    if (!CheckShapeCompatibility(biasOptional, normalizedShape)) return false;
+    // 检查scale/shift
 
-    // 4.检查input和normalizedShape间的约束关系
-    if (!CheckShapeEqual(input, normalizedShape)) {
-        return false;
-    }
-
-    // 5.校验weight存在时与normalizedShape间的关系
-    if (weightOptional) {
-        OP_CHECK_MAX_DIM(weightOptional, MAX_DIM_LEN, return false);
-        OP_CHECK_WRONG_DIMENSION(weightOptional, normalizedShape->Size(), return false);
-        if (!CheckShapeEqual(weightOptional, normalizedShape)) {
-            return false;
-        }
-    }
-    // 6.校验bias存在时与normalizedShape间的关系
-    if (biasOptional) {
-        OP_CHECK_MAX_DIM(biasOptional, MAX_DIM_LEN, return false);
-        OP_CHECK_WRONG_DIMENSION(biasOptional, normalizedShape->Size(), return false);
-        if (!CheckShapeEqual(biasOptional, normalizedShape)) {
-            return false;
-        }
-    }
-    // 7.校验scale与shift的shape是否相等，并校验scale的shape是否正确
-    int64_t inputDim = input->GetViewShape().GetDimNum();
-
-    op::Shape inputShape = input->GetViewShape();
-    int64_t S = inputShape[inputDim - 2];
-    int64_t H = inputShape[inputDim - 1];
-    int64_t B = 1;
-    op::Shape expectShape1;
-    op::Shape expectShape2;
-
-    for (int64_t i = 0; i < inputDim - 2; i++) {
-        expectShape1.AppendDim(inputShape[i]);
-        expectShape2.AppendDim(inputShape[i]);
-        B *= inputShape[i];
-    }
-    expectShape1.AppendDim(1);
-    expectShape1.AppendDim(H);
-    expectShape2.AppendDim(H);
-    OP_CHECK(B > 0 && S > 0 && H > 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input sizes should greater than 0."), return false);
-
-    op::Shape shiftShape = shift->GetViewShape();
-    op::Shape scaleShape = scale->GetViewShape();
-
-    if (scaleShape != expectShape1 && scaleShape != expectShape2) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Expected aclnnAdaLayerNormBackward scale shape size %s to be equal to %s or %s but check failed.",
-            ToString(scale->GetViewShape()).GetString(), ToString(expectShape1).GetString(), ToString(expectShape2).GetString());
-        return false;
-    }
-
-    if (shiftShape != expectShape1 && shiftShape != expectShape2) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Expected aclnnAdaLayerNormBackward shift shape size %s to be equal to %s or %s but check failed.",
-            ToString(scale->GetViewShape()).GetString(), ToString(expectShape1).GetString(), ToString(expectShape2).GetString());
-        return false;
-    }
-
-    // 8.校验gradOut与input输入是否相等
+    if (!ValidateScaleShiftShapes(input, scale, shift)) return false;
+    // 检查输入输出一致性
+    
     OP_CHECK_SHAPE_NOT_EQUAL(gradOut, input, return false);
-    // 9.校验mean和rstd的shape是否相等
     OP_CHECK_SHAPE_NOT_EQUAL(mean, rstd, return false);
+    
+    // 检查mean shape
+    auto inputShape = input->GetViewShape();
+    int64_t inputDim = inputShape.GetDimNum();
     inputShape[inputDim - 1] = 1;
-
     if (mean->GetViewShape() != inputShape) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Expected aclnnAdaLayerNormBackward mean shape size %s to be equal to %s but check failed.",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected mean shape %s to be %s, but failed.",
             ToString(mean->GetViewShape()).GetString(), ToString(inputShape).GetString());
         return false;
     }
-
-    // 10.校验输出shape间的关系
-    if (gradInputOut != nullptr) {
-        OP_CHECK_SHAPE_NOT_EQUAL(gradInputOut, input, return false);
-    }
-
-    // 如果提供了 gradScaleOut，检查其形状大小是否等于输入
-    if (gradScaleOut != nullptr) {
-        OP_CHECK_SHAPE_NOT_EQUAL(gradScaleOut, scale, return false);
-    }
-
-    // 如果提供了 gradShiftOut，检查其形状大小是否等于输入
-    if (gradShiftOut != nullptr) {
-        OP_CHECK_SHAPE_NOT_EQUAL(gradShiftOut, shift, return false);
-    }
-
-    // 如果提供了 gradWeightOut，检查其形状大小是否等于 N
-    if (gradWeightOut != nullptr && gradWeightOut->GetViewShape().GetShapeSize() != N) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Expected aclnnAdaLayerNormBackward gradWeightOut shape size [%s] to be equal to [%ld] but check failed.",
-            ToString(gradWeightOut->GetViewShape()).GetString(), N);
-        return false;
-    }
-
-    // 如果提供了 gradBiasOut，检查其形状大小是否等于 N
-    if (gradBiasOut != nullptr && gradBiasOut->GetViewShape().GetShapeSize() != N) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Expected aclnnAdaLayerNormBackward gradBiasOut shape size [%s] to be equal to [%ld] but check failed.",
-            ToString(gradBiasOut->GetViewShape()).GetString(), N);
-        return false;
-    }
-
-    return true;
+    
+    // 检查输出shapes
+    return CheckOutputShapes(gradInputOut, input, gradScaleOut, scale, 
+                            gradShiftOut, shift, gradWeightOut, gradBiasOut, N);
 }
 
 static aclnnStatus CheckParams(
@@ -320,6 +312,19 @@ static aclnnStatus GenOutWithMask(const aclTensor* tempOut, const aclTensor* out
     return ACLNN_SUCCESS;
 }
 
+static std::pair<int64_t, int64_t> CalculateMN(const aclTensor* input, const aclIntArray* normalizedShape)
+{
+    auto inputShape = input->GetViewShape();
+    int64_t inputDim = inputShape.GetDimNum();
+    int64_t normDim = normalizedShape->Size();
+    int64_t beginAxis = inputDim - normDim;
+    int64_t M = 1, N = 1;
+
+    for (int64_t i = 0; i < inputDim; i++) {
+        (i < beginAxis ? M : N) *= inputShape.GetDim(i);
+    }
+    return {M, N};
+}
 
 aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
     const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* rstd, const aclTensor* mean, 
@@ -339,20 +344,9 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
     CHECK_RET(CheckNotNull(gradOut, input, normalizedShape, mean, rstd, scale, shift), ACLNN_ERR_PARAM_NULLPTR);
 
     // 根据input_shape和normalizedShape的关系进行校验和后处理
-    auto inputShape = input->GetViewShape();
-    int64_t inputDim = inputShape.GetDimNum();
-    int64_t normDim = normalizedShape->Size();
-    int64_t beginAxis = inputDim - normDim;
-    int64_t M = 1;
-    int64_t N = 1;
 
-    for (int64_t index = 0; index < beginAxis; index++) {
-        M *= inputShape.GetDim(index);
-    }
-    for (int64_t index = beginAxis; index < inputDim; index++) {
-        N *= inputShape.GetDim(index);
-    }
-    
+    auto [M, N] = CalculateMN(input, normalizedShape);
+
     // 固定写法，参数检查
     auto ret = CheckParams(
         gradOut, input, normalizedShape, rstd, mean, scale, shift, weightOptional, biasOptional, gradInputOut,
