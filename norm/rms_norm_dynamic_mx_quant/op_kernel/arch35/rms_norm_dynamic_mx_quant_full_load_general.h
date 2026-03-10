@@ -36,7 +36,9 @@ public:
         GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mxscale, GM_ADDR rstd,
         const RmsNormDynamicMxQuantFullLoadGeneralTilingData* tiling)
     {
-        ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
+#if (__NPU_ARCH__ == 3510)
+        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+#endif
 
         numM_ = tiling->numM;
         numN_ = tiling->numN;
@@ -54,19 +56,38 @@ public:
         numNAlign_ = (numN_ + VF_LEN_FP32 - 1) / VF_LEN_FP32 * VF_LEN_FP32;
         numBlocks_ = (numN_ + BLOCK_SIZE - 1) / BLOCK_SIZE;
 
+        if constexpr (std::is_same<T_Y, fp8_e4m3fn_t>::value) {
+            f8Emax_ = FP8_E4M3_MAX_EXP;
+            dtypeMax = FP8_E4M3_MAX;
+        } else {
+            f8Emax_ = FP8_E5M2_MAX_EXP;
+            dtypeMax = FP8_E5M2_MAX;
+        }
+
+        // TPipe pipe_;
+        // TQue<QuePosition::VECIN, 1> inQueueX_;
+        // TQue<QuePosition::VECIN, 1> inQueueGamma_;
+        // TQue<QuePosition::VECIN, 1> inQueueBeta_;
+        // TQue<QuePosition::VECOUT, 1> outQueueY_;
+        // TQue<QuePosition::VECOUT, 1> outQueueRstd_;
+        // TQue<QuePosition::VECOUT, 1> outQueueMxscale_;
+        // TBuf<TPosition::VECCALC> xNormBuf_;
+        // TBuf<TPosition::VECCALC> rstdBuf_;
+        // TBuf<TPosition::VECCALC> tmpBuf_;
+
         xGm_.SetGlobalBuffer((__gm__ T_X*)x + mOffset_ * numN_, curM_ * numN_);
         gammaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)gamma, numN_);
-        yGm_.SetGlobalBuffer((__gm__ T_Y*)y + mOffset_ * numN_, curM_ * numN_);
+        if (beta != nullptr) {
+            betaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)beta, numN_);
+            hasBeta_ = true;
+        }
+
+        yGm_.SetGlobalBuffer((__gm__ uint8_t*)y + mOffset_ * numN_, curM_ * numN_);
         mxscaleGm_.SetGlobalBuffer((__gm__ uint8_t*)mxscale + mOffset_ * numBlocks_, curM_ * numBlocks_);
 
         if (isOutputRstd_ && rstd != nullptr) {
             rstdGm_.SetGlobalBuffer((__gm__ float*)rstd + mOffset_, curM_);
             hasRstdOutput_ = true;
-        }
-
-        if (beta != nullptr) {
-            betaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)beta, numN_);
-            hasBeta_ = true;
         }
 
         int64_t xUbSize = numNAlign_ * sizeof(T_X) * DOUBLE_BUFFER;
@@ -81,6 +102,8 @@ public:
         pipe_.InitBuffer(inQueueGamma_, 1, gammaUbSize);
         pipe_.InitBuffer(outQueueY_, DOUBLE_BUFFER, yUbSize);
         pipe_.InitBuffer(outQueueMxscale_, DOUBLE_BUFFER, mxscaleUbSize);
+
+
         pipe_.InitBuffer(xNormBuf_, xNormUbSize);
         pipe_.InitBuffer(rstdBuf_, rstdUbSize);
         if (hasBeta_) {
@@ -306,6 +329,11 @@ private:
     float epsilon_;
     bool hasBeta_ = false;
     bool hasRstdOutput_ = false;
+
+
+    uint16_t f8Emax_ = 0;
+    uint32_t dtypeMax = 0;
+
 };
 
 } // namespace RmsNormDynamicMxQuantNs
