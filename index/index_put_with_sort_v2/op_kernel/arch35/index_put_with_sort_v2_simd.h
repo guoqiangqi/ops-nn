@@ -20,7 +20,7 @@
 #include "kernel_operator.h"
 #include "../inc/platform.h"
 #include "index_put_with_sort_v2_common.h"
-
+#include "index_put_with_sort_v2_struct.h"
 namespace IndexPutWithSortV2 {
 using namespace AscendC;
 
@@ -33,7 +33,7 @@ constexpr uint32_t IDX_BLOCK = 128;
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
 class IndexPutWithSortV2SIMDKernel {
 private:
-    __aicore__ inline IndexPutWithSortV2SIMDKernel(TPipe *pipe, const IndexPutWithSortV2TilingData *tilingData)
+    __aicore__ inline IndexPutWithSortV2SIMDKernel(TPipe *pipe, const IndexPutWithSortV2SimdTilingData *tilingData)
         : pipe_(pipe), tilingData_(tilingData)
     {}
 
@@ -195,7 +195,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                     if (preIndex != curIndex && k == 0) {    //索引在全局第一次出现,需要先将src完成累加
                         int64_t selfGmOfst = curIndex * tilingData_.nonIndexedDimSize + blockCol * tilingData_.colBlockFactor
                             + colIdx * tilingData_.ubFactor;
-                        if constexpr (IS_CAST || IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8>::value || 
+                        if constexpr (IS_CAST || IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8_t>::value || 
                                     IsSameType<SELF_TYPE, int64_t>::bool) {
                             CopyIn<SELF_TYPE>(valueLocal, outputGm_[selfGmOfst], colLen);
                             GetSumValue(colLen, vfLen, loopCnt, valueAddr, valueSumAddr, castSumAddr);
@@ -278,7 +278,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     pipe_->InitBuffer(valueQue_, DOUBLE_BUFFER, tilingData_.ubFactor * sizeof(SELF_TYPE));
     pipe_->InitBuffer(valueSumQue_, DOUBLE_BUFFER, tilingData_.ubFactor * sizeof(SELF_TYPE));
     if constexpr (IS_CAST) {
-        pipe_.InitBuffer(valueCastBuff_, tilingData_.ubFactor * HIGH_TYPE);
+        pipe_->InitBuffer(valueCastBuff_, tilingData_.ubFactor * HIGH_TYPE);
     }
 
     int64_t rowLoopDataLen = 0;
