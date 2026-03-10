@@ -228,13 +228,6 @@ public:
         return {baseM_, baseN_, baseK_, 1};
     }
 
-    __aicore__ inline Shape<int64_t, int64_t, int64_t, int64_t> GetTailShape(const Params& params)
-    {
-        return {
-            static_cast<int64_t>(params.tilingData->mTailMain), static_cast<int64_t>(params.tilingData->mTailCnt),
-            static_cast<int64_t>(params.tilingData->nTailMain), static_cast<int64_t>(params.tilingData->nTailCnt)};
-    }
-
     __aicore__ inline int64_t GetBlockNum(ProblemShape shape, int64_t blockNum)
     {
         int64_t tilingBlockNum = 0;
