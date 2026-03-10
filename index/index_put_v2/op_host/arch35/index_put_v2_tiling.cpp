@@ -19,13 +19,14 @@
 #include "op_host/tiling_templates_registry.h"
 
 constexpr size_t INDEX_MASK = 2;
-constexpr size_t INDEX_IDX = 4;
+constexpr size_t INDICES_IDX = 4;
 namespace optiling {
 using namespace Ops::Base;
 using Ops::NN::Optiling::TilingRegistry;
 
 static ge::graphStatus Tiling4IndexPutV2(gert::TilingContext* context)
 {
+  OP_LOGD(context->GetNodeName(), "Start IndexPutV2 Check");
   const int64_t paramIndexedSizesIdx = INDEX_MASK;
   auto const indexedSizes = context->GetInputShape(paramIndexedSizesIdx);
   OP_CHECK_NULL_WITH_CONTEXT(context, indexedSizes);
@@ -43,16 +44,11 @@ static ge::graphStatus Tiling4IndexPutV2(gert::TilingContext* context)
       }
   }
 
-  auto attrs = context->GetAttrs();
-  OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-  auto indexedSizesPtr = attrs->GetListInt(0);
-  for (int64_t i = 0; i < indexedSizesNum; i++) {
-      indexedSizesDim[i] = indexedSizesPtr->GetData()[i];
-  }
-
+  const gert::Tensor* mask_tensor = context->GetInputTensor(INDEX_MASK);
+  const int64_t* mask_arr = mask_tensor->GetData<int64_t>();
   bool fullIndex = true;
   for (int64_t i = 0; i < indexedSizesNum; i++) {
-      if (indexedSizesDim[i] != 1) {
+      if (mask_arr[i] != 1) {
           fullIndex = false;
           break;
       }
@@ -61,10 +57,10 @@ static ge::graphStatus Tiling4IndexPutV2(gert::TilingContext* context)
   if (fullIndex) {
       if (indicesNum != indexedSizesNum) {
           OP_LOGE(context, "dynamic indices num should be equal to the indexedSizesNum, but got [%ld]", indicesNum);
+          return ge::GRAPH_FAILED;
       }
   }
   
-  auto indexedSizesPtr = attrs->GetListInt(0);
   OP_LOGD(context->GetNodeName(), "Tiling4IndexPutV2 rt2.0 is running.");
   auto compile_info = static_cast<const IndexPutV2CompileInfo*>(context->GetCompileInfo());
   OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
