@@ -272,6 +272,9 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::Compute(
             this->template LoadData<calcType>(xAddr, i * vfLen, xRegTensor, p0);
             AscendC::MicroAPI::And(
                 expMaxRegTensor, (AscendC::MicroAPI::RegTensor<calcTypeInt>&)xRegTensor, maxEleRegTensor, p0);
+            if (scaleAlg_ == 2){
+                
+            }
             for (uint16_t j = 1; j < static_cast<uint16_t>(blockCount); j++) {
                 this->template LoadData<calcType>(xAddr, j * dataLen + i * vfLen, xRegTensor, p0);
                 AscendC::MicroAPI::And(
