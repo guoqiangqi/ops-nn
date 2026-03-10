@@ -146,12 +146,14 @@ ge::graphStatus IndexPutWithSortV2SIMDTiling::DoOpTiling()
     auto xTypeSize = GetInputDtypeSize(xDataType_);
     inOutUb_ = Ops::Base::CeilAlign(nonIndexedDimSize_ * xTypeSize, UB_BLOCK);   // 一行输入/输出
     xCastDtypeSize_ = xTypeSize;
-    if ((xTypeSize == B2_SIZE || xDataType_ == ge::DT_INT8 || xDataType_ == ge::DT_UINT8) && accumulate_) { /// bool 不懂，  uin8 ,int8 cast to int32
-        xCastDtypeSize_ = B4_SIZE;
-        castUb_ = inOutUb_ * (B4_SIZE / xTypeSize);
+    int64_t resUb = availableUb - (inOutUb_ * B2_SIZE); // input + output
+    if ((xTypeSize == B2_SIZE || xDataType_ == ge::DT_INT8 || xDataType_ == ge::DT_UINT8) && accumulate_) { // bool 不动，  uin8 ,int8 cast to int32
         isCast_ = true;
+        xCastDtypeSize_ = B4_SIZE;
+        int64_t castUb = inOutUb_ * (B4_SIZE / xTypeSize);
+        resUb = availableUb - (inOutUb_ + castUb * B2_SIZE); // input + output + cast ， 
     }
-    int64_t resUb = availableUb - (inOutUb_  * B2_SIZE + castUb_); // input + output + cast ， 
+    
     if (resUb >= MIN_UB_FOR_INDICES) {
         indicesFactor_ =  Ops::Base::FloorAlign(resUb / B2_SIZE, UB_BLOCK) / indicesTypeSize_;     // indices + pos    100   98
         ubFactor_ = Ops::Base::CeilAlign(nonIndexedDimSize_ * xCastDtypeSize_, UB_BLOCK) / xCastDtypeSize_; 

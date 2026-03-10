@@ -104,15 +104,6 @@ __aicore__ inline void CopyInValueFromWs(int64_t offset, int64_t dataLen)
     valueQue_.EnQue(valueLocal);
 }
 
-template<typename T >
-__aicore__ inline void  CopyOutToGm(LocalTensor<T> &valueLocal, int64_t offset, int64_t dataLen)
-{
-    DataCopyExtParams outParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(dataLen * sizeof(T)), 0, 0, 0 };
-    // SetAtomicAdd<T>();
-    DataCopyPad(outputGm_[offset], valueLocal, outParams);
-    // SetAtomicNone();
-}
-
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
 __aicore__ inline void GetSumValue(int64_t colLen, uint32_t vfLen, uint16_t loopCnt, __local_mem__ SELF_TYPE* valueAddr, __local_mem__ SELF_TYPE* valueSumAddr) {
     __VEC_SCOPE__
@@ -135,7 +126,7 @@ __aicore__ inline void GetSumValue(int64_t colLen, uint32_t vfLen, uint16_t loop
 }
 
 
-template <typename VAR_T, typename IDX_T>
+template <typename VAR_T, typename IDX_T, typename CAST_TYPE>
 __aicore__ inline void ProcessSecondStep(int64_t preAxisIdx)
 {
     if (GetBlockIdx() >= tilingData_.usedCoreNumBefore) {
@@ -149,10 +140,10 @@ __aicore__ inline void ProcessSecondStep(int64_t preAxisIdx)
     GetComputeRangeIdx();
     
     int64_t gmOffset = 128;
-    Duplicate(valueCastBuff_, (SELF_TYPE)0, tilingData_.nonIndexedDimSize_);
+    Duplicate(valueCastBuff_, (CAST_TYPE)0, tilingData_.nonIndexedDimSize_);
     for (int32_t i = 0; i < tiling_->colLoop; i++) {
         for (IDX_T idx = startIdx_ / gmOffset; idx <= endIdx_/gmOffset; idx++) {
-            if (idx == -1) {
+            if (indexSumWsGm_(idx) == -1) {
                 continue;
             }
             
@@ -165,7 +156,9 @@ __aicore__ inline void ProcessSecondStep(int64_t preAxisIdx)
             CastSumValue(); // out
 
             LocalTensor<T> valueLocal = valueSumQue_.DeQue();
-            CopyOutToGm(valueLocal, offset, curUbFactor);
+            DataCopyExtParams outParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(dataLen * sizeof(T)), 0, 0, 0 };
+            // SetAtomicAdd<T>();
+            DataCopyPad(outputGm_[offset], valueLocal, outParams);
             valueSumQue_.FreeTensor(valueLocal);
         } else {
             LocalTensor<T> valueLocal = valueCastBuff_.Get();
