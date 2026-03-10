@@ -30,7 +30,7 @@ struct BasicBlockTilingParams
 {
     uint32_t usedCoreNum = 0;
     uint64_t totalCnt = 0;
-    uint32_t streamkType = 0;
+    uint32_t streamKType = 0;
     uint32_t coreStreamK = 0;
     uint32_t blockBaseM = 128;
     uint32_t blockBaseN = 128;

@@ -227,9 +227,9 @@ void Conv3DDWV2BasicBlockTiling::DoStreamkByBatchDout()
         static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout,
         singleShapeBatchDout);
     if (streamkBatchDim == 1) {
-        blockTiling_.streamkType = NO_STREAMK_CALC;
+        blockTiling_.streamKType = NO_STREAMK_CALC;
     } else {
-        blockTiling_.streamkType = STREAMK_BATCHDOUT;
+        blockTiling_.streamKType = STREAMK_BATCHDOUT;
         blockTiling_.coreStreamK = streamkBatchDim;
     }
 }
@@ -240,16 +240,16 @@ void Conv3DDWV2BasicBlockTiling::DoStreamkByHWout()
     uint64_t singleShapeK = GetSingleShapeKByStreamK();
     uint64_t streamkHWoutDim = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo, singleShapeK);
     if (streamkHWoutDim == 1) {
-        blockTiling_.streamkType = NO_STREAMK_CALC;
+        blockTiling_.streamKType = NO_STREAMK_CALC;
     } else {
-        blockTiling_.streamkType = STREAMK_HWOUT;
+        blockTiling_.streamKType = STREAMK_HWOUT;
         blockTiling_.coreStreamK = streamkHWoutDim;
     }
 }
 
 void Conv3DDWV2BasicBlockTiling::UpdateStreamK()
 {
-    blockTiling_.streamkType = NO_STREAMK_CALC;
+    blockTiling_.streamKType = NO_STREAMK_CALC;
     blockTiling_.coreStreamK = 0;
 
     if (context_->GetInputDesc(X_INDEX)->GetStorageFormat() == ge::FORMAT_NCDHW) {
@@ -276,7 +276,7 @@ void Conv3DDWV2BasicBlockTiling::UpdateStreamK()
         1. 优先选择切BatchDout或者HWout 分核数多者；
         2. 若分核数相同，则选择尾块比例大者；
         3. 若尾块比例相同，则选择切BatchDout，保持HWout连续，对并包、stepk的加载数据量更大。
-        4. 若分核数为1，实际没有分核计算，使能streamkType=0
+        4. 若分核数为1，实际没有分核计算，使能streamKType=0
     */
     if (IsSplitBatchDoutBetter()) {
         DoStreamkByBatchDout();
@@ -284,7 +284,7 @@ void Conv3DDWV2BasicBlockTiling::UpdateStreamK()
         DoStreamkByHWout();
     }
 
-    if (blockTiling_.streamkType == NO_STREAMK_CALC) {
+    if (blockTiling_.streamKType == NO_STREAMK_CALC) {
         blockTiling_.coreStreamK = 0;
     }
 }
@@ -709,7 +709,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTiling::DoLibApiTiling()
     tilingData_.basicBlockTiling.singleCoreN = blockTiling_.singleCoreN;
     tilingData_.basicBlockTiling.singleCoreK = blockTiling_.singleCoreK;
     tilingData_.basicBlockTiling.coreBindOrder = blockTiling_.coreBindOrder;
-    tilingData_.basicBlockTiling.streamkType = blockTiling_.streamkType;
+    tilingData_.basicBlockTiling.streamKType = blockTiling_.streamKType;
     tilingData_.basicBlockTiling.coreStreamK = blockTiling_.coreStreamK;
 
     dwt.singleCoreHo = blockTiling_.singleCoreK / runInfo_.wo;
@@ -742,7 +742,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTiling::GetWorkspaceSize()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     size_t userWorkspaceSize = 0;
 
-    if (context_->GetDeterministic() && blockTiling_.streamkType != NO_STREAMK_CALC) {
+    if (context_->GetDeterministic() && blockTiling_.streamKType != NO_STREAMK_CALC) {
         uint64_t perCoreSize = static_cast<uint64_t>(blockTiling_.singleCoreM) *
             static_cast<uint64_t>(blockTiling_.singleCoreN) * sizeof(int32_t);
         userWorkspaceSize = static_cast<size_t>(perCoreSize) * blockTiling_.usedCoreNum;
@@ -784,7 +784,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTiling::PostTiling()
     }
     context_->SetBlockDim(tilingData_.basicBlockTiling.usedCoreNum);
     context_->GetRawTilingData()->SetDataSize(sizeof(Conv3DBackpropFilterV2TilingData));
-    if (context_->GetDeterministic() && tilingData_.basicBlockTiling.streamkType != NO_STREAMK_CALC) {
+    if (context_->GetDeterministic() && tilingData_.basicBlockTiling.streamKType != NO_STREAMK_CALC) {
         // Set to batch mode, all cores start simultaneously
         context_->SetScheduleMode(1);
     }
@@ -799,7 +799,7 @@ void Conv3DDWV2BasicBlockTiling::PrintBasickBlockTilingData()
     std::stringstream ss;
     ss << " singleCoreM: " << tiling.singleCoreM << " singleCoreN: " << tiling.singleCoreN
         << " singleCoreK: " << tiling.singleCoreK << " coreBindOrder: " << tiling.coreBindOrder
-        << " usedCoreNum: " << tiling.usedCoreNum << " streamkType: " << tiling.streamkType
+        << " usedCoreNum: " << tiling.usedCoreNum << " streamKType: " << tiling.streamKType
         << " coreStreamK: " << tiling.coreStreamK;
 
     OP_LOGD(opName_, "api basic block tiling: %s", ss.str().c_str());

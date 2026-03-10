@@ -648,7 +648,7 @@ public:
                 this->InitTransdataBuffer();
             } else {
 #if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
-                if (this->streamkType_ == NO_STREAMK_CALC) {
+                if (this->streamKType_ == NO_STREAMK_CALC) {
                     return ;
                 }
 #else
@@ -657,7 +657,7 @@ public:
             }
         }
 #if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
-        if (this->streamkType_ != NO_STREAMK_CALC) {
+        if (this->streamKType_ != NO_STREAMK_CALC) {
             this->InitMixCoreBuffer();
         }
 #endif
@@ -668,13 +668,13 @@ public:
 protected:
     static constexpr uint8_t SYNC_MODE0 = 0;
     static constexpr uint8_t SYNC_MODE2 = 2;
-    uint32_t streamkType_ = NO_STREAMK_CALC;
+    uint32_t streamKType_ = NO_STREAMK_CALC;
     uint32_t coreStreamK_ = 0;
     uint64_t streamkWorkspaceSize_ = 0;
     uint32_t channelSize_ = 0;
 
     __aicore__ inline void InitSplitTilingData(const Conv3DBackpropFilterV2TilingData* tilingData) {
-        this->streamkType_ = tilingData->basicBlockTiling.streamkType;
+        this->streamKType_ = tilingData->basicBlockTiling.streamKType;
         this->coreStreamK_ = tilingData->basicBlockTiling.coreStreamK;
         this->streamkWorkspaceSize_ = static_cast<uint64_t>(tilingData->basicBlockTiling.singleCoreM) *
                                       static_cast<uint64_t>(tilingData->basicBlockTiling.singleCoreN);
@@ -702,7 +702,7 @@ protected:
         uint64_t tailCnt = totalCnt - calRound * this->usedCoreNum_;
         uint64_t basicBlockIdx = 0;
 
-        if (this->streamkType_ == NO_STREAMK_CALC) {
+        if (this->streamKType_ == NO_STREAMK_CALC) {
             if (block_idx < tailCnt) {
                 basicBlockIdx = block_idx * calRound + block_idx;
                 ++calRound;
@@ -762,7 +762,7 @@ protected:
         uint64_t tailCnt = totalCnt - calRound * this->usedCoreNum_;
         uint64_t basicBlockIdx = 0;
 
-        if (this->streamkType_ == NO_STREAMK_CALC) {
+        if (this->streamKType_ == NO_STREAMK_CALC) {
             // 拖尾的部分依次分配到前面的核计算，这些核会多算一轮
             if (block_idx < tailCnt) {
                 basicBlockIdx = block_idx * calRound + block_idx;
@@ -851,7 +851,7 @@ protected:
         }
 #endif
 
-        if (this->streamkType_ != NO_STREAMK_CALC) {
+        if (this->streamKType_ != NO_STREAMK_CALC) {
             CalStreamK(totalCnt, calRound, tailCnt, batchDout, mCnt, nCnt, mCoreTail, nCoreTail);
         }
     }
@@ -864,7 +864,7 @@ protected:
             return;
         }
 
-        if (this->streamkType_ != STREAMK_BATCHDOUT && this->streamkType_ != STREAMK_HWOUT) {
+        if (this->streamKType_ != STREAMK_BATCHDOUT && this->streamKType_ != STREAMK_HWOUT) {
             return;
         }
 
@@ -910,7 +910,7 @@ protected:
             mCoreUse = (this->mCoreIndx_ == (mCnt - 1)) ? mCoreTail : this->singleShapeM_;
             nCoreUse = (this->nCoreIndx_ == (nCnt - 1)) ? nCoreTail : this->singleShapeN_;
 
-            if (this->streamkType_ == STREAMK_BATCHDOUT) {
+            if (this->streamKType_ == STREAMK_BATCHDOUT) {
                 streamSingleShapeBatchDout = DivCeil(batchDout, static_cast<uint64_t>(this->coreStreamK_));
                 splitCnt = DivCeil(batchDout, streamSingleShapeBatchDout);
                 if (splitIdx >= splitCnt) {
@@ -948,7 +948,7 @@ protected:
         }
 
         if (isParticipant) {
-            if (this->streamkType_ == STREAMK_BATCHDOUT) {
+            if (this->streamKType_ == STREAMK_BATCHDOUT) {
                 this->singleCoreHo_ = this->singleShapeK_ / this->wo_;
                 this->kCoreIndx_ = 0;
                 this->hoStartIdx_ = 0;
@@ -972,9 +972,9 @@ protected:
 #endif
             if ASCEND_IS_AIC {
                 uint8_t enAtomic = 0;
-                uint64_t loopCount = (this->streamkType_ == STREAMK_BATCHDOUT) ? coreUse : batchDout;
+                uint64_t loopCount = (this->streamKType_ == STREAMK_BATCHDOUT) ? coreUse : batchDout;
                 for (uint64_t index = 0; index < loopCount; ++index) {
-                    if (this->streamkType_ == STREAMK_BATCHDOUT) {
+                    if (this->streamKType_ == STREAMK_BATCHDOUT) {
                         uint64_t globalBatchDoutIndex = splitIdx * streamSingleShapeBatchDout + index;
                         batchIdx = globalBatchDoutIndex / this->dout_;
                         doutIdx = globalBatchDoutIndex - batchIdx * this->dout_;

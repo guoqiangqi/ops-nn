@@ -83,8 +83,8 @@ struct Conv3DBackpropFilterV2Params {
 struct TConv3DDwBasicBlockTiling {
     uint32_t coreBindOrder = 0;
     uint32_t usedCoreNum = 0;
-    uint32_t streamkType = 0;
-    uint32_t coreStreamK = 0;
+    uint32_t streamKType = 0;      // 0: NO_STREAMK_CALC, 1: STREAMK_BATCHDOUT, 2: STREAMK_HWOUT
+    uint32_t coreStreamK = 0;      // Number of K-dimension splits applied per basic block
     uint32_t singleCoreM = 0;
     uint32_t singleCoreN = 0;
     uint64_t singleCoreK = 0;
