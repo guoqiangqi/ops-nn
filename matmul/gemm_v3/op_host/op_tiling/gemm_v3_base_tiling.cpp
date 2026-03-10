@@ -201,8 +201,8 @@ bool GemmV3BaseTiling::InitParams()
     auto shapeA = context_->GetInputShape(INDEX_A)->GetOriginShape();
     auto shapeB = context_->GetInputShape(INDEX_B)->GetOriginShape();
 
-    OP_LOGD(params_.opName, "shapeA: %d", Ops::Base::ToString(shapeA).c_str());
-    OP_LOGD(params_.opName, "shapeB: %d", Ops::Base::ToString(shapeB).c_str());
+    OP_LOGD(params_.opName, "shapeA: %s", Ops::Base::ToString(shapeA).c_str());
+    OP_LOGD(params_.opName, "shapeB: %s", Ops::Base::ToString(shapeB).c_str());
     OP_LOGD(params_.opName, "params_.transA: %d", params_.transA);
     OP_LOGD(params_.opName, "params_.transB: %d", params_.transB);
 
