@@ -209,9 +209,12 @@ aclnnStatus aclnnAddmv(
       <td>传入的self、mat、vec、alpha、beta或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>self和mat、vec的数据类型和数据格式不在支持的范围之内</td>
+    </tr>
+    <tr>
+      <td>alpha和beta不能同时为0。</td>
     </tr>
     <tr>
       <td>self和mat、vec无法做数据类型推导。</td>
