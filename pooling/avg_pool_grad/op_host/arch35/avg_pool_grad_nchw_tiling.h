@@ -17,7 +17,7 @@
 #define AVG_POOL_GRAD_NCHW_TILING_H_
 
 #include "avg_pool_grad_tiling_base.h"
-#include "../../../avg_pool_v2_grad/op_host/arch35/avg_pool_v2_grad_nchw_tiling.h"
+#include "../avg_pool_v2_grad/op_host/arch35/avg_pool_v2_grad_nchw_tiling.h"
 
 namespace optiling {
 

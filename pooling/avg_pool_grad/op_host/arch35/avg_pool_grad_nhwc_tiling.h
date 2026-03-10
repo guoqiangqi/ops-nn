@@ -17,14 +17,14 @@
 #define AVG_POOL_GRAD_NHWC_TILING_H_
 
 #include "avg_pool_grad_tiling_base.h"
-#include "../../../avg_pool_v2_grad/op_host/arch35/avg_pool_v2_grad_nhwc_tiling.h"
+#include "../avg_pool_v2_grad/op_host/arch35/avg_pool_v2_grad_nhwc_tiling.h"
 
 namespace optiling
 {
 
 class AvgPoolGradNHWCTiling : public AvgPoolV2GradCommonNHWCTiling {
 public:
-    explicit AvgPoolGradNHWCTiling(gert::TilingContext* context) : AvgPoolGradCommonNHWCTiling(context)
+    explicit AvgPoolGradNHWCTiling(gert::TilingContext* context) : AvgPoolV2GradCommonNHWCTiling(context)
     {}
     ~AvgPoolGradNHWCTiling() override
     {}

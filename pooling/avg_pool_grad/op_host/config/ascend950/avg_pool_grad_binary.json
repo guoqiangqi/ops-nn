@@ -49,38 +49,13 @@
             "value": null
           },
           {
-            "name": "padding_mode",
+            "name": "padding",
             "dtype": "string",
-            "value": null
-          },
-          {
-            "name": "pads",
-            "dtype": "list_int",
             "value": null
           },
           {
             "name": "data_format",
             "dtype": "string",
-            "value": null
-          },
-          {
-            "name": "global_pooling",
-            "dtype": "bool",
-            "value": null
-          },
-          {
-            "name": "ceil_mode",
-            "dtype": "bool",
-            "value": null
-          },
-          {
-            "name": "exclusive",
-            "dtype": "bool",
-            "value": null
-          },
-          {
-            "name": "divisor_override",
-            "dtype": "int",
             "value": null
           }
         ]
@@ -133,38 +108,13 @@
             "value": null
           },
           {
-            "name": "padding_mode",
+            "name": "padding",
             "dtype": "string",
-            "value": null
-          },
-          {
-            "name": "pads",
-            "dtype": "list_int",
             "value": null
           },
           {
             "name": "data_format",
             "dtype": "string",
-            "value": null
-          },
-          {
-            "name": "global_pooling",
-            "dtype": "bool",
-            "value": null
-          },
-          {
-            "name": "ceil_mode",
-            "dtype": "bool",
-            "value": null
-          },
-          {
-            "name": "exclusive",
-            "dtype": "bool",
-            "value": null
-          },
-          {
-            "name": "divisor_override",
-            "dtype": "int",
             "value": null
           }
         ]
@@ -217,38 +167,13 @@
             "value": null
           },
           {
-            "name": "padding_mode",
+            "name": "padding",
             "dtype": "string",
-            "value": null
-          },
-          {
-            "name": "pads",
-            "dtype": "list_int",
             "value": null
           },
           {
             "name": "data_format",
             "dtype": "string",
-            "value": null
-          },
-          {
-            "name": "global_pooling",
-            "dtype": "bool",
-            "value": null
-          },
-          {
-            "name": "ceil_mode",
-            "dtype": "bool",
-            "value": null
-          },
-          {
-            "name": "exclusive",
-            "dtype": "bool",
-            "value": null
-          },
-          {
-            "name": "divisor_override",
-            "dtype": "int",
             "value": null
           }
         ]
