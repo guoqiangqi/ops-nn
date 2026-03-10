@@ -19,6 +19,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "../inc/platform.h"
+#include "../inc/kernel_utils.h"
 #include "index_put_with_sort_v2_common.h"
 #include "index_put_with_sort_v2_struct.h"
 namespace IndexPutWithSortV2 {
@@ -27,7 +28,7 @@ using namespace AscendC;
 constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr uint32_t TWO = 2;
 constexpr uint32_t HIGH_TYPE = 4;
-constexpr uint32_t UB_BLOCK = 512;
+constexpr uint64_t UB_BLOCK = 512;
 constexpr uint32_t IDX_BLOCK = 128;
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
@@ -197,7 +198,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                         int64_t selfGmOfst = curIndex * tilingData_->nonIndexedDimSize + blockCol * tilingData_->colBlockFactor
                             + colIdx * tilingData_->ubFactor;
                         if constexpr (IS_CAST || IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8_t>::value || 
-                                    IsSameType<SELF_TYPE, int64_t>::bool) {
+                                    IsSameType<SELF_TYPE, bool>::value) {
                             CopyIn<SELF_TYPE>(valueLocal, outputGm_[selfGmOfst], colLen);
                             GetSumValue(colLen, vfLen, loopCnt, valueAddr, valueSumAddr, castSumAddr);
                         }
@@ -300,7 +301,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
         curCoreProcessColCount = tilingData_->colBlockFactor;
     } else {
         int32_t modNum = blockId_ % colUseCoreNum_;
-        curCoreProcessColCount = (modNum == (colUseCoreNum_ - 1)) ? tilingData_->colBlockFactor : tilingData_->tilingData_->colTailBlockFactor;
+        curCoreProcessColCount = (modNum == (colUseCoreNum_ - 1)) ? tilingData_->colBlockFactor : tilingData_->colTailBlockFactor;
     }
     colLoopNum = ops::CeilDiv(curCoreProcessColCount, colLoopDataLen);
     colTailDataLen = curCoreProcessColCount - colLoopDataLen * (rowLoopNum - 1); 
