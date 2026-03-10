@@ -384,7 +384,6 @@ ge::graphStatus IndexPutWithSortV2Tiling::DoOpTiling()
 {
     OP_LOGI(context_->GetNodeName(), "IndexPutWithSortV2Tiling DoOpTiling");
     ge::graphStatus result = ge::GRAPH_SUCCESS;
-
     int64_t selfStride[selfDimNum_];
     for (size_t k = 0; k < selfDimNum_; k++){
         selfStride[k] = 0L;
