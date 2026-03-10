@@ -47,6 +47,7 @@ private:
 
     __aicore__ inline void CopyInIdx(int64_t rowIdx, int64_t rowLen, bool isRowLoopEnd);
     __aicore__ inline void ComputeFirstStep(int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen, bool isRowLoopEnd);
+    
 private:
     TPipe *pipe_;
     const IndexPutWithSortV2SimdTilingData *tilingData_;
@@ -93,12 +94,12 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
 
     blockId_ = GetBlockIdx();
     blockNum_ = GetBlockNum();
-    rowUseCoreNum_ = tilingData_.rowUseCoreNum;
-    colUseCoreNum_ = tilingData_.colUseCoreNum;
-    indexFactor_ = tilingData_.indicesFactor - TWO;
-    rowBlockFactor_ = (blockId_ == blockNum_ - 1) ? tilingData_.rowTailBlockFactor : tilingData_.rowBlockFactor;
+    rowUseCoreNum_ = tilingData_->rowUseCoreNum;
+    colUseCoreNum_ = tilingData_->colUseCoreNum;
+    indexFactor_ = tilingData_->indicesFactor - TWO;
+    rowBlockFactor_ = (blockId_ == blockNum_ - 1) ? tilingData_->rowTailBlockFactor : tilingData_->rowBlockFactor;
 
-    valueTmpCols_ = ops::CeilAlign(tilingData_.nonIndexedDimSize * sizeof(CAST_TYPE), UB_BLOCK) / sizeof(CAST_TYPE);
+    valueTmpCols_ = ops::CeilAlign(tilingData_->nonIndexedDimSize * sizeof(CAST_TYPE), UB_BLOCK) / sizeof(CAST_TYPE);
     indexBlockNum_ = IDX_BLOCK / sizeof(IDX_TYPE);
 
     valuesTempSumWsGm_.SetGlobalBuffer((__gm__ CAST_TYPE*)workspace, valueTmpCols_ * blockNum_ * TWO);
@@ -116,7 +117,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
 
     int64_t blockRow = blockId_ / colUseCoreNum_;
     int64_t blockCol = blockId_ % colUseCoreNum_;    
-    int64_t posidxGmOfst = blockRow * tilingData_.rowBlockFactor + rowIdx * indexFactor_;
+    int64_t posidxGmOfst = blockRow * tilingData_->rowBlockFactor + rowIdx * indexFactor_;
     int64_t indexGmOfst = posidxGmOfst;
     int64_t indexLen = rowLen + 2;      //头尾多搬一个
 
@@ -175,26 +176,26 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
             for (int64_t k = 0; k < repeatCount; k++) {
                 if ((rowIdx == 0 && row == 0) || (curIndex != curPreIndex && k == 0)) {         //index在该核第一次出现或者第一次循环
                     if constexpr (IS_CAST) {
-                        Duplicate(castLocal, (CAST_TYPE)0, tilingData_.ubFactor);
+                        Duplicate(castLocal, (CAST_TYPE)0, tilingData_->ubFactor);
                     } else {
-                        Duplicate(valueSumLocal, (SELF_TYPE)0, tilingData_.ubFactor);
+                        Duplicate(valueSumLocal, (SELF_TYPE)0, tilingData_->ubFactor);
                     }
                 }
 
                 if constexpr (!ACCUMULATE) {
                     if (preIndex != curIndex && k == 0) {
-                        int64_t gmOfset = curIndex * tilingData_.nonIndexedDimSize + blockCol * tilingData_.colBlockFactor
-                                + colIdx * tilingData_.ubFactor;
-                        int64_t valueGmOfst = posidxLocal(row) * tilingData_.nonIndexedDimSize + blockCol * tilingData_.colBlockFactor
-                            + colIdx * tilingData_.ubFactor;
+                        int64_t gmOfset = curIndex * tilingData_->nonIndexedDimSize + blockCol * tilingData_->colBlockFactor
+                                + colIdx * tilingData_->ubFactor;
+                        int64_t valueGmOfst = posidxLocal(row) * tilingData_->nonIndexedDimSize + blockCol * tilingData_->colBlockFactor
+                            + colIdx * tilingData_->ubFactor;
                         CopyIn<SELF_TYPE>(valueLocal, valuesGm_[valueGmOfst], colLen);
                         CopyOut<SELF_TYPE>(outputGm_[gmOfset], valueSumLocal, colLen);
                         break;
                     }
                 } else {
                     if (preIndex != curIndex && k == 0) {    //索引在全局第一次出现,需要先将src完成累加
-                        int64_t selfGmOfst = curIndex * tilingData_.nonIndexedDimSize + blockCol * tilingData_.colBlockFactor
-                            + colIdx * tilingData_.ubFactor;
+                        int64_t selfGmOfst = curIndex * tilingData_->nonIndexedDimSize + blockCol * tilingData_->colBlockFactor
+                            + colIdx * tilingData_->ubFactor;
                         if constexpr (IS_CAST || IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8_t>::value || 
                                     IsSameType<SELF_TYPE, int64_t>::bool) {
                             CopyIn<SELF_TYPE>(valueLocal, outputGm_[selfGmOfst], colLen);
@@ -203,8 +204,8 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                     }
                 }
 
-                int64_t valueGmOfst = posidxLocal(row) * tilingData_.nonIndexedDimSize + blockCol * tilingData_.colBlockFactor
-                    + colIdx * tilingData_.ubFactor;
+                int64_t valueGmOfst = posidxLocal(row) * tilingData_->nonIndexedDimSize + blockCol * tilingData_->colBlockFactor
+                    + colIdx * tilingData_->ubFactor;
                 CopyIn<SELF_TYPE>(valueLocal, valuesGm_[valueGmOfst], colLen);
                 event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
                 SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
@@ -212,7 +213,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                 GetSumValue(colLen, vfLen, loopCnt, valueAddr, valueSumAddr, castSumAddr);
             }
 
-            bool isFullUniqueIdx = (repeatCount + lastLoopRepateCount_) == tilingData_.rowBlockFactor && curIndex == preIndex && curIndex == nextIndex;
+            bool isFullUniqueIdx = (repeatCount + lastLoopRepateCount_) == tilingData_->rowBlockFactor && curIndex == preIndex && curIndex == nextIndex;
             bool isFrontHalf = dupIdxStart_ == 0 && curIndex == preIndex && curIndex != nextIndex;
             bool isReadHalf = isRowLoopEnd && row == rowLen - 1 && curIndex == nextIndex;
 
@@ -220,11 +221,11 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                 int64_t sumWsOfset = 0;
                 int64_t idxWsOfset = 0;
                 if (isFullUniqueIdx || isReadHalf) {
-                    sumWsOfset = (blockId_ * TWO + 1) * valueTmpCols_ + colIdx * tilingData_.ubFactor;
-                    idxWsOfset = (blockId_ * TWO + 1) * indexBlockNum_;
+                    sumWsOfset = (blockRow * TWO + 1) * valueTmpCols_ + colIdx * tilingData_->ubFactor;
+                    idxWsOfset = (blockRow * TWO + 1) * indexBlockNum_;
                 } else {
-                    sumWsOfset = blockId_ * TWO * valueTmpCols_ + colIdx * tilingData_.ubFactor;
-                    idxWsOfset = blockId_ * TWO * indexBlockNum_;
+                    sumWsOfset = blockRow * TWO * valueTmpCols_ + colIdx * tilingData_->ubFactor;
+                    idxWsOfset = blockRow * TWO * indexBlockNum_;
                 }
                 indexSumWsGm_(idxWsOfset) = -1;
                 if constexpr (IS_CAST) {
@@ -236,8 +237,8 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                     CopyOut<CAST_TYPE>(valuesTempSumWsGm_[sumWsOfset], valueSumLocal, colLen);
                 }
             } else if (curIndex != preIndex && curIndex != nextIndex) {
-                int64_t gmOfset = curIndex * tilingData_.nonIndexedDimSize + blockCol * tilingData_.colBlockFactor 
-                        + colIdx * tilingData_.ubFactor;
+                int64_t gmOfset = curIndex * tilingData_->nonIndexedDimSize + blockCol * tilingData_->colBlockFactor 
+                        + colIdx * tilingData_->ubFactor;
                 if constexpr (IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8_t>::value || IsSameType<SELF_TYPE, bool>::value) {        
                     CopyOut<SELF_TYPE>(outputGm_[gmOfset], valueSumLocal, colLen);
                 } else if (IS_CAST) {
@@ -273,12 +274,12 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     if (blockId_ >= blockNum_) {
         return;
     }
-    pipe_->InitBuffer(indexQue_, DOUBLE_BUFFER, tilingData_.indicesFactor * sizeof(IDX_TYPE));
-    pipe_->InitBuffer(posidxQue_, DOUBLE_BUFFER, tilingData_.indicesFactor * sizeof(int32_t));
-    pipe_->InitBuffer(valueQue_, DOUBLE_BUFFER, tilingData_.ubFactor * sizeof(SELF_TYPE));
-    pipe_->InitBuffer(valueSumQue_, DOUBLE_BUFFER, tilingData_.ubFactor * sizeof(SELF_TYPE));
+    pipe_->InitBuffer(indexQue_, DOUBLE_BUFFER, tilingData_->indicesFactor * sizeof(IDX_TYPE));
+    pipe_->InitBuffer(posidxQue_, DOUBLE_BUFFER, tilingData_->indicesFactor * sizeof(int32_t));
+    pipe_->InitBuffer(valueQue_, DOUBLE_BUFFER, tilingData_->ubFactor * sizeof(SELF_TYPE));
+    pipe_->InitBuffer(valueSumQue_, DOUBLE_BUFFER, tilingData_->ubFactor * sizeof(SELF_TYPE));
     if constexpr (IS_CAST) {
-        pipe_->InitBuffer(valueCastBuff_, tilingData_.ubFactor * HIGH_TYPE);
+        pipe_->InitBuffer(valueCastBuff_, tilingData_->ubFactor * HIGH_TYPE);
     }
 
     int64_t rowLoopDataLen = 0;
@@ -291,15 +292,15 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     int64_t colTailDataLen = 0;
 
     rowLoopDataLen = indexFactor_;
-    curCoreProcessRowCount = (blockId_ == blockNum_ - 1) ? tilingData_.rowTailBlockFactor : tilingData_.rowBlockFactor;
+    curCoreProcessRowCount = (blockId_ == blockNum_ - 1) ? tilingData_->rowTailBlockFactor : tilingData_->rowBlockFactor;
     rowLoopNum = ops::CeilDiv(curCoreProcessRowCount, rowLoopDataLen);
     rowTailDataLen = curCoreProcessRowCount - rowLoopDataLen * (rowLoopNum - 1);
-    colLoopDataLen = tilingData_.ubFactor;
+    colLoopDataLen = tilingData_->ubFactor;
     if (colUseCoreNum_ == 1) {
-        curCoreProcessColCount = tilingData_.colBlockFactor;
+        curCoreProcessColCount = tilingData_->colBlockFactor;
     } else {
         int32_t modNum = blockId_ % colUseCoreNum_;
-        curCoreProcessColCount = (modNum == (colUseCoreNum_ - 1)) ? tilingData_.colBlockFactor : tilingData_.tilingData_.colTailBlockFactor;
+        curCoreProcessColCount = (modNum == (colUseCoreNum_ - 1)) ? tilingData_->colBlockFactor : tilingData_->tilingData_->colTailBlockFactor;
     }
     colLoopNum = ops::CeilDiv(curCoreProcessColCount, colLoopDataLen);
     colTailDataLen = curCoreProcessColCount - colLoopDataLen * (rowLoopNum - 1); 
