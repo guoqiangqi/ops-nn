@@ -19,7 +19,7 @@ class GroupNormSwishGrad : public OpDef
 public:
     explicit GroupNormSwishGrad(const char* name) : OpDef(name)
     {
-        this->Input("dy")
+        this->Input("dy") 
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
