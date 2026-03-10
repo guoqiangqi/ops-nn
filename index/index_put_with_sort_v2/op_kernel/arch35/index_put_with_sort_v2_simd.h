@@ -203,7 +203,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                         if constexpr (IS_CAST || IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8_t>::value || 
                                     IsSameType<SELF_TYPE, bool>::value) {
                             CopyIn<SELF_TYPE>(valueLocal, outputGm_[selfGmOfst], colLen);
-                            GetSumValue(valueAddr, valueSumAddr, castSumAddr, colLen, vfLen, loopCnt);
+                            GetSumValue<IS_CAST, SELF_TYPE, CAST_TYPE>(valueAddr, valueSumAddr, castSumAddr, colLen, vfLen, loopCnt);
                         }
                     }
                 }
@@ -214,7 +214,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                 event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
                 SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
                 WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-                GetSumValue(valueAddr, valueSumAddr, castSumAddr, colLen, vfLen, loopCnt);
+                GetSumValue<IS_CAST, SELF_TYPE, CAST_TYPE>(valueAddr, valueSumAddr, castSumAddr, colLen, vfLen, loopCnt);
             }
 
             bool isFullUniqueIdx = (repeatCount + lastLoopRepateCount_) == tilingData_->rowBlockFactor && curIndex == preIndex && curIndex == nextIndex;
