@@ -23,6 +23,7 @@ namespace PpMatMulNS {
 
 constexpr uint32_t L0_PINGPONG_BUFFER_SIZE = 16384;
 constexpr uint32_t L1_PINGPONG_BUFFER_SIZE = 131072;
+constexpr uint32_t CONST_2 = 2;
 constexpr uint32_t CONST_8 = 8;
 constexpr uint32_t CONST_16 = 16;
 constexpr uint32_t CONST_128 = 128;
