@@ -201,7 +201,7 @@ __aicore__ inline void ProcessSecondStep()
         }
 
         if constexpr (IS_CAST) {
-            CastSumValueStep2(); // out
+            CastSumValueStep2(curUbFactor); // out
             LocalTensor<CAST_TYPE> valueLocal = valueSumQue_.DeQue();
             DataCopyExtParams outParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(dataLen * sizeof(T)), 0, 0, 0 };
             DataCopyPad(outputGm_[indexValue_ * tiling_->nonIndexedDimSize_ + colOffset], valueLocal, outParams);
