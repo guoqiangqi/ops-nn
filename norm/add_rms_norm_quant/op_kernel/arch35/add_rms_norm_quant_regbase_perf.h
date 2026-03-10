@@ -353,8 +353,7 @@ __aicore__ inline void StoreTensorForDtypeTOut(
         __local_mem__ T_X* x2InUb = (__local_mem__ T_X*)xLocal2.GetPhyAddr();
         __local_mem__ T_X* xOutInUb = (__local_mem__ T_X*)xLocal.GetPhyAddr();
         __local_mem__ float* xOutTmp = (__local_mem__ float*)xOutTmpLocal.GetPhyAddr();
-        uint32_t sreg = realM * baseNDtypeAlign;
-        uint16_t loopCount = (sreg + V_LENGTH - 1) / V_LENGTH;
+        uint16_t colLoopCount = (baseNDtypeAlign + V_LENGTH - 1) / V_LENGTH;
 
         __VEC_SCOPE__
         {
@@ -362,14 +361,19 @@ __aicore__ inline void StoreTensorForDtypeTOut(
             RegTensor<float> x2;
             RegTensor<float> xSum;
             MaskReg pregLoop;
-            for (uint16_t i = 0; i < loopCount; ++i) {
-                uint32_t offset = i * V_LENGTH;
-                pregLoop = UpdateMask<float>(sreg);
-                LoadTensorForDtypeTIn<T_X>(x1InUb, x1, pregLoop, offset);
-                LoadTensorForDtypeTIn<T_X>(x2InUb, x2, pregLoop, offset);
-                Add(xSum, x1, x2, pregLoop);
-                StoreTensorForDtypeTOut<T_X>(xOutInUb, xSum, pregLoop, offset);
-                DataCopy<float, StoreDist::DIST_NORM_B32>(xOutTmp + offset, xSum, pregLoop);   
+            for (uint16_t i = 0; i < realM; ++i) {
+                uint32_t rowOffset = i * baseNDtypeAlign;
+                uint32_t sreg = baseNDtypeAlign;
+                for (uint16_t j = 0; j < colLoopCount; ++j) {
+                    uint32_t offset = j * V_LENGTH;
+                    pregLoop = UpdateMask<float>(sreg);
+                    LoadTensorForDtypeTIn<T_X>(x1InUb, x1, pregLoop, rowOffset + offset);
+                    LoadTensorForDtypeTIn<T_X>(x2InUb, x2, pregLoop, rowOffset + offset);
+                    Add(xSum, x1, x2, pregLoop);
+                    StoreTensorForDtypeTOut<T_X>(xOutInUb, xSum, pregLoop, rowOffset + offset);
+                    DataCopy<float, StoreDist::DIST_NORM_B32>(xOutTmp + rowOffset + offset, xSum, pregLoop);
+                    sreg -= V_LENGTH;
+                }
             }
         }
     }
