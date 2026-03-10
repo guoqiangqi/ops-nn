@@ -90,12 +90,13 @@ struct SwigluMxQuantTilingResult {
 
 // ==================== Round Mode 枚举 ====================
 enum class RoundModeList {
-    MODE_ROUND = 0,
-    MODE_FLOOR = 1,
-    MODE_CEIL = 2,
-    MODE_TRUNC = 3,
-    MODE_RINT = 4,
-    MODE_HYPER = 5,
+    MODE_RINT = 1,
+    MODE_FLOOR = 2,
+    MODE_CEIL = 3,
+    MODE_ROUND = 4,
+    MODE_TRUNC = 5,
+    MODE_ODD = 6,
+    MODE_HYPER = 7,
     MODE_UNDEFINED = -1,
 };
 
