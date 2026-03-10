@@ -24,11 +24,6 @@ namespace RmsNormDynamicMxQuantNs {
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
 
-constexpr uint64_t CeilDiv(uint64_t a, uint64_t b)
-{
-    return (a + b - 1) / b;
-}
-
 template <typename T_X, typename T_GAMMA, typename T_Y>
 class KernelRmsNormDynamicMxQuantSplitAxisGeneral {
 public:
@@ -183,7 +178,7 @@ private:
                 Mul(xSqReg, xFp32Reg, xFp32Reg, maskReg);
 
                 uint32_t blockIdx = (colOffset + i * VF_LEN_FP32) / BLOCK_SIZE;
-                for (uint32_t j = 0; j < VF_LEN_FP32; ++j) {
+                for (uint16_t j = 0; j < VF_LEN_FP32; ++j) {
                     if (i * VF_LEN_FP32 + j < curUbFactor) {
                         float val = xNormLocal.GetValue(i * VF_LEN_FP32 + j);
                         float sqVal = val * val;
