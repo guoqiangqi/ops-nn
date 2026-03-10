@@ -46,7 +46,7 @@ private:
     AscendC::GlobalTensor<T> yGm_;
     AscendC::GlobalTensor<int8_t> maskGm_;
 
-    TQue<QuePosition::VECIN, DOUBLE_BUFFER> xQueue_;
+    TQueBind<QuePosition::VECIN, QuePosition::VECOUT, DOUBLE_BUFFER> xQueue_;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> valueQueue_;
     TBuf<QuePosition::VECCALC> indicesBuf_;
     TPipe& pipe_;
