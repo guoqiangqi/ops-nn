@@ -104,8 +104,8 @@ mxmxscale_shape = mxmxscale_shape + [2]  # 最后一维扩展为 2（实部和�
 
 | 属性名 | 类型 | 默认值 | 范围 | 描述 |
 |--------|------|--------|------|------|
-| activate_left | Bool | false | [false, true] | 预留参数，表示Swiglu时激活左半部或右半部 |
 | activate_dim | Int | -1 | [-1, -2] | SwiGLU 的分割维度，在此维度上将输入均分为两部分 |
+| activate_left | Bool | false | [false, true] | 预留参数，表示Swiglu时激活左半部或右半部 |
 | swiglu_mode | Int | 0 | [0, 1] | 预留参数，表示Swiglu时是否采用变体计算方式 |
 | clamp_limit | Float | 7.0 | 大于0 | 预留参数，变体Swiglu时生效 |
 | glu_alpha | Float | 1.702 | 无约束 | 预留参数，变体Swiglu时生效 |
@@ -298,15 +298,15 @@ group_reserve 表示预留给新增输入的buffer，固定为32 bytes
 ```
 示例：axis = -1 时的UB空间占用即核内切分
 
-单次处理 p * 1 * 256 个输出y元素的资源占用 (FP16 → FP8)，swiglu中间结果，reciprocal_mxscale中间结果使用与x相同类型暂存:
+单次处理 p 个基本块（p * 1 * 256 个输出y元素）的资源占用 (FP16 → FP8)，swiglu中间结果，reciprocal_mxscale中间结果使用与x相同类型暂存:
 
 结果buffer:
   y_fp8_ub[256]     │ p × 256 × 1 = 256p bytes (FP8 量化输出)
-  mxscale_fp32_ub[8]  │ p × 8 × 1 = 8p bytes (8 个量化块的缩放因子)
+  mxscale_f8_ub[8]  │ p × 8 × 1 = 8p bytes (每个基本块中包含 8 个量化缩放因子)
 
 
 tmp buffer：
-  reciprocal_mxscale[8] | p × 8 × 2 = 16p bytes (8 个量化块的缩放因子的倒数，使用fp16类型保存)
+  reciprocal_mxscale[8] | p × 8 × 2 = 16p bytes (每个基本块中包含 8 个量化的缩放因子的倒数，使用fp16类型保存)
   max_exp[8] | p × 8 × 2 = 16p bytes (OCP算法下的指数，使用int16类型保存)
   act_fp32_ub[256]  │ p × 256 × 2 = 512p bytes   (SwiGLU 结果，fp16类型，用于量化)
     计算阶段 (SwiGLU，全部在 VF 寄存器完成):

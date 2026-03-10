@@ -24,8 +24,8 @@ namespace {
 constexpr size_t SWIGLU_MX_QUANT_IN_X = 0;
 constexpr size_t SWIGLU_MX_QUANT_OUT_Y = 0;
 constexpr size_t SWIGLU_MX_QUANT_OUT_SCALE = 1;
-constexpr size_t SWIGLU_MX_QUANT_ATTR_ACTIVATE_LEFT = 0;
-constexpr size_t SWIGLU_MX_QUANT_ATTR_ACTIVATE_DIM = 1;
+constexpr size_t SWIGLU_MX_QUANT_ATTR_ACTIVATE_DIM = 0;
+constexpr size_t SWIGLU_MX_QUANT_ATTR_ACTIVATE_LEFT = 1;
 constexpr size_t SWIGLU_MX_QUANT_ATTR_SWIGLU_MODE = 2;
 constexpr size_t SWIGLU_MX_QUANT_ATTR_CLAMP_LIMIT = 3;
 constexpr size_t SWIGLU_MX_QUANT_ATTR_GLU_ALPHA = 4;

@@ -129,8 +129,8 @@ public:
                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
             });
 
-        this->Attr("activate_left").AttrType(OPTIONAL).Bool(false);
         this->Attr("activate_dim").AttrType(OPTIONAL).Int(-1);
+        this->Attr("activate_left").AttrType(OPTIONAL).Bool(false);
         this->Attr("swiglu_mode").AttrType(OPTIONAL).Int(0);
         this->Attr("clamp_limit").AttrType(OPTIONAL).Float(7.0f);
         this->Attr("glu_alpha").AttrType(OPTIONAL).Float(1.702f);
