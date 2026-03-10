@@ -27,7 +27,7 @@ constexpr uint32_t THREAD_NUM_DETERM = 1024;
 constexpr uint32_t TWO = 2;
 
 
-template <typename T, typename U, typename ADDR_T, bool isStartRowCore, bool isEndRowCore>
+template <typename T, typename U, typename ADDR_T, bool isStartRowCore, bool isEndRowCore, bool withPos>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERM) inline void ScatterAddWithSortedSimtDetermStep1(
     ADDR_T totalCol, ADDR_T indicesBlockOffset, ADDR_T indicesBlockNum, ADDR_T varFirstDimSize, ADDR_T magic,
     ADDR_T shift, uint32_t blockIdx, __gm__ T* var, __gm__ U* sortedIndices, __gm__ U* pos, __gm__ T* updates,
@@ -68,8 +68,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERM) inline void ScatterAddWit
                 break;
             }
             currentRow = j;
-            sumRes += updates[pos[j] * totalCol + colIdx];
-
+            if constexpr (withPos) {
+                sumRes += updates[pos[j] * totalCol + colIdx];
+            } else {
+                sumRes += updates[j * totalCol + colIdx];
+            }
         }
 
         bool isCoreLastIndices = currentRow == endIndices - 1;
@@ -163,7 +166,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERM) inline void ScatterAddWit
     }
 }
 
-template<typename T, typename U, typename ADDR_T>
+template<typename T, typename U, typename ADDR_T, bool withPos>
 class ScatterAddWithSortedDetermSIMT {
 public:
     __aicore__ inline ScatterAddWithSortedDetermSIMT(const ScatterAddWithSortedSimtTilingData& tilingData)
@@ -191,8 +194,8 @@ private:
     static constexpr U workspaceIndicesDefault_ = -2;
 };
 
-template<typename T, typename U, typename ADDR_T>
-__aicore__ inline void ScatterAddWithSortedDetermSIMT<T, U, ADDR_T>::Init(
+template<typename T, typename U, typename ADDR_T, bool withPos>
+__aicore__ inline void ScatterAddWithSortedDetermSIMT<T, U, ADDR_T, withPos>::Init(
                         GM_ADDR var, GM_ADDR updates, GM_ADDR indices, GM_ADDR pos, GM_ADDR workspace)
 {
     blockIdx_ = GetBlockIdx();
@@ -219,8 +222,8 @@ __aicore__ inline void ScatterAddWithSortedDetermSIMT<T, U, ADDR_T>::Init(
     }
 }
 
-template<typename T, typename U, typename ADDR_T>
-__aicore__ inline void ScatterAddWithSortedDetermSIMT<T, U, ADDR_T>::ProcessSimtStep1()
+template<typename T, typename U, typename ADDR_T, bool withPos>
+__aicore__ inline void ScatterAddWithSortedDetermSIMT<T, U, ADDR_T, withPos>::ProcessSimtStep1()
 {
     uint32_t blockIdx = blockIdx_;
     ADDR_T totalCol = static_cast<ADDR_T>(tilingData_.varShape[1]);
@@ -232,30 +235,30 @@ __aicore__ inline void ScatterAddWithSortedDetermSIMT<T, U, ADDR_T>::ProcessSimt
     GetUintDivMagicAndShift(magic, shift, totalCol);
 
     if (isStartRowCore_ && isEndRowCore_) {
-        Simt::VF_CALL<ScatterAddWithSortedSimtDetermStep1<T, U, ADDR_T, true, true>>(Simt::Dim3(THREAD_NUM_DETERM),
+        Simt::VF_CALL<ScatterAddWithSortedSimtDetermStep1<T, U, ADDR_T, true, true, withPos>>(Simt::Dim3(THREAD_NUM_DETERM),
                 totalCol, indicesBlockOffset, indicesBlockNum, varFirstDimSize, magic, shift, blockIdx,
                 (__gm__ T*)(varGm_.GetPhyAddr()), (__gm__ U*)(indicesGm_.GetPhyAddr()), (__gm__ U*)(posGm_.GetPhyAddr()),
                 (__gm__ T*)(updatesGm_.GetPhyAddr()), (__gm__ T*)(sumWorkspace_.GetPhyAddr()), (__gm__ U*)(indexWorkspace_.GetPhyAddr()));
     } else if (isStartRowCore_ && !isEndRowCore_) {
-        Simt::VF_CALL<ScatterAddWithSortedSimtDetermStep1<T, U, ADDR_T, true, false>>(Simt::Dim3(THREAD_NUM_DETERM),
+        Simt::VF_CALL<ScatterAddWithSortedSimtDetermStep1<T, U, ADDR_T, true, false, withPos>>(Simt::Dim3(THREAD_NUM_DETERM),
                 totalCol, indicesBlockOffset, indicesBlockNum, varFirstDimSize, magic, shift, blockIdx,
                 (__gm__ T*)(varGm_.GetPhyAddr()), (__gm__ U*)(indicesGm_.GetPhyAddr()), (__gm__ U*)(posGm_.GetPhyAddr()),
                 (__gm__ T*)(updatesGm_.GetPhyAddr()), (__gm__ T*)(sumWorkspace_.GetPhyAddr()), (__gm__ U*)(indexWorkspace_.GetPhyAddr()));
     } else if (!isStartRowCore_ && isEndRowCore_) {
-        Simt::VF_CALL<ScatterAddWithSortedSimtDetermStep1<T, U, ADDR_T, false, true>>(Simt::Dim3(THREAD_NUM_DETERM),
+        Simt::VF_CALL<ScatterAddWithSortedSimtDetermStep1<T, U, ADDR_T, false, true, withPos>>(Simt::Dim3(THREAD_NUM_DETERM),
                 totalCol, indicesBlockOffset, indicesBlockNum, varFirstDimSize, magic, shift, blockIdx,
                 (__gm__ T*)(varGm_.GetPhyAddr()), (__gm__ U*)(indicesGm_.GetPhyAddr()), (__gm__ U*)(posGm_.GetPhyAddr()),
                 (__gm__ T*)(updatesGm_.GetPhyAddr()), (__gm__ T*)(sumWorkspace_.GetPhyAddr()), (__gm__ U*)(indexWorkspace_.GetPhyAddr()));
     } else {
-        Simt::VF_CALL<ScatterAddWithSortedSimtDetermStep1<T, U, ADDR_T, false, false>>(Simt::Dim3(THREAD_NUM_DETERM),
+        Simt::VF_CALL<ScatterAddWithSortedSimtDetermStep1<T, U, ADDR_T, false, false, withPos>>(Simt::Dim3(THREAD_NUM_DETERM),
                 totalCol, indicesBlockOffset, indicesBlockNum, varFirstDimSize, magic, shift, blockIdx,
                 (__gm__ T*)(varGm_.GetPhyAddr()), (__gm__ U*)(indicesGm_.GetPhyAddr()), (__gm__ U*)(posGm_.GetPhyAddr()),
                 (__gm__ T*)(updatesGm_.GetPhyAddr()), (__gm__ T*)(sumWorkspace_.GetPhyAddr()), (__gm__ U*)(indexWorkspace_.GetPhyAddr()));
     }
 }
 
-template<typename T, typename U, typename ADDR_T>
-__aicore__ inline void ScatterAddWithSortedDetermSIMT<T, U, ADDR_T>::ProcessSimtStep2()
+template<typename T, typename U, typename ADDR_T, bool withPos>
+__aicore__ inline void ScatterAddWithSortedDetermSIMT<T, U, ADDR_T, withPos>::ProcessSimtStep2()
 {
     uint32_t blockIdx = blockIdx_;
     uint32_t totalCol = static_cast<uint32_t>(tilingData_.varShape[1]);
@@ -269,8 +272,8 @@ __aicore__ inline void ScatterAddWithSortedDetermSIMT<T, U, ADDR_T>::ProcessSimt
             (__gm__ T*)(sumWorkspace_.GetPhyAddr()), (__gm__ U*)(indexWorkspace_.GetPhyAddr()));
 }
 
-template<typename T, typename U, typename ADDR_T>
-__aicore__ inline void ScatterAddWithSortedDetermSIMT<T, U, ADDR_T>::Process()
+template<typename T, typename U, typename ADDR_T, bool withPos>
+__aicore__ inline void ScatterAddWithSortedDetermSIMT<T, U, ADDR_T, withPos>::Process()
 {
     if (blockIdx_ >= tilingData_.usedCoreNum) {
         return;

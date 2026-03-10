@@ -76,34 +76,59 @@ extern "C" __global__ __aicore__ void scatter_add_with_sorted(GM_ADDR var, GM_AD
 
     } else if (TILING_KEY_IS(SIMT_SCATTER_ADD_WITH_SORTET_ADDR32_TENSOR)) {
         GET_TILING_DATA_WITH_STRUCT(ScatterAddWithSortedSimtTilingData, tilingData, tiling);
-        ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint32_t, false> op(tilingData);
-        op.Init(var, updates, indices, pos);
-        op.Process();
+        if (tilingData.withPos) {
+            ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint32_t, false, true> op(tilingData);
+            op.Init(var, updates, indices, pos);
+            op.Process();
+        } else {
+            ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint32_t, false, false> op(tilingData);
+            op.Init(var, updates, indices, pos);
+            op.Process();
+        }
     } else if (TILING_KEY_IS(SIMT_SCATTER_ADD_WITH_SORTET_ADDR32_SCALAR)) {
         GET_TILING_DATA_WITH_STRUCT(ScatterAddWithSortedSimtTilingData, tilingData, tiling);
-        ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint32_t, true> op(tilingData);
+        ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint32_t, true, true> op(tilingData);
         op.Init(var, updates, indices, pos);
         op.Process();
     } else if (TILING_KEY_IS(SIMT_SCATTER_ADD_WITH_SORTET_ADDR64_TENSOR)) {
         GET_TILING_DATA_WITH_STRUCT(ScatterAddWithSortedSimtTilingData, tilingData, tiling);
-        ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint64_t, false> op(tilingData);
-        op.Init(var, updates, indices, pos);
-        op.Process();
+        if (tilingData.withPos) {
+            ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint64_t, false, true> op(tilingData);
+            op.Init(var, updates, indices, pos);
+            op.Process();
+        } else {
+            ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint64_t, false, false> op(tilingData);
+            op.Init(var, updates, indices, pos);
+            op.Process();
+        }
     } else if (TILING_KEY_IS(SIMT_SCATTER_ADD_WITH_SORTET_ADDR64_SCALAR)) {
         GET_TILING_DATA_WITH_STRUCT(ScatterAddWithSortedSimtTilingData, tilingData, tiling);
-        ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint64_t, true> op(tilingData);
+        ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint64_t, true, true> op(tilingData);
         op.Init(var, updates, indices, pos);
         op.Process();
     } else if (TILING_KEY_IS(SIMT_SCATTER_ADD_WITH_SORTET_ADDR32_DETERM)) {
         GET_TILING_DATA_WITH_STRUCT(ScatterAddWithSortedSimtTilingData, tilingData, tiling);
-        ScatterAddWithSortedDetermSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint32_t> op(tilingData);
-        op.Init(var, updates, indices, pos, workspace);
-        op.Process();
+        if (tilingData.withPos) {
+            ScatterAddWithSortedDetermSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint32_t, true> op(tilingData);
+            op.Init(var, updates, indices, pos, workspace);
+            op.Process();
+        } else {
+            ScatterAddWithSortedDetermSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint32_t, false> op(tilingData);
+            op.Init(var, updates, indices, pos, workspace);
+            op.Process(); 
+        }
     } else if (TILING_KEY_IS(SIMT_SCATTER_ADD_WITH_SORTET_ADDR64_DETERM)) {
         GET_TILING_DATA_WITH_STRUCT(ScatterAddWithSortedSimtTilingData, tilingData, tiling);
-        ScatterAddWithSortedDetermSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint64_t> op(tilingData);
-        op.Init(var, updates, indices, pos, workspace);
-        op.Process();
+        if (tilingData.withPos) {
+            ScatterAddWithSortedDetermSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint64_t, true> op(tilingData);
+            op.Init(var, updates, indices, pos, workspace);
+            op.Process();
+        } else {
+            ScatterAddWithSortedDetermSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint64_t, false> op(tilingData);
+            op.Init(var, updates, indices, pos, workspace);
+            op.Process();
+        }
+
     } else if (TILING_KEY_IS(TILING_KEY_0)) {
         return;
     }

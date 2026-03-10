@@ -27,7 +27,7 @@ constexpr uint32_t THREAD_NUM = 1024;
 constexpr uint32_t THREAD_MIN_INDICES_NUM = 10;
 constexpr uint32_t TEN = 10;
 
-template <typename T, typename U, typename ADDR_T, bool isUpdateScalar>
+template <typename T, typename U, typename ADDR_T, bool isUpdateScalar, bool withPos>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ScatterAddWithSortedSimtCompute(
     ADDR_T totalCol, ADDR_T indicesBlockOffset, ADDR_T indicesBlockNum, ADDR_T varFirstDimSize, ADDR_T magic,
     ADDR_T shift, T updateScalarValue, __gm__ T* var, __gm__ U* sortedIndices, __gm__ U* pos, __gm__ T* updates)
@@ -58,7 +58,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ScatterAddWithSorted
             if constexpr (isUpdateScalar) {
                 sumRes += updateScalarValue;
             } else {
-                sumRes += updates[pos[j] * totalCol + colIdx];
+                if constexpr (withPos) {
+                    sumRes += updates[pos[j] * totalCol + colIdx];
+                } else {
+                    sumRes += updates[j * totalCol + colIdx];
+                }
             }
         }
 
@@ -67,7 +71,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ScatterAddWithSorted
     }
 }
 
-template <typename T, typename U, typename ADDR_T, bool isUpdateScalar>
+template <typename T, typename U, typename ADDR_T, bool isUpdateScalar, bool withPos>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ScatterAddWithSortedSimtComputeCutIndices(
     ADDR_T threadIndicesNum, ADDR_T tailThreadRowIndicesNum, ADDR_T indicesBlockOffset, ADDR_T varFirstDimSize,
     T updateScalarValue, __gm__ T* var, __gm__ U* sortedIndices, __gm__ U* pos, __gm__ T* updates)
@@ -98,17 +102,20 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ScatterAddWithSorted
         if constexpr (isUpdateScalar) {
             sumRes += updateScalarValue;
         } else {
-            sumRes += updates[pos[i] * totalCol + colIdx];
+            if constexpr (withPos) {
+                sumRes += updates[pos[i] * totalCol + colIdx];
+            }
+                sumRes += updates[i * totalCol + colIdx];
+
         }
     }
-
     if (varRow >= 0 && varRow < varFirstDimSize) {
         ADDR_T varGmOffset = varRow * totalCol + colIdx;
         Simt::AtomicAdd(var + varGmOffset, sumRes);
     }
 }
 
-template<typename T, typename U, typename ADDR_T, bool isUpdateScalar>
+template<typename T, typename U, typename ADDR_T, bool isUpdateScalar, bool withPos>
 class ScatterAddWithSortedSIMT {
 public:
     __aicore__ inline ScatterAddWithSortedSIMT(const ScatterAddWithSortedSimtTilingData& tilingData)
@@ -128,8 +135,8 @@ private:
     ADDR_T indicesBlockNum_ = 0;
 };
 
-template<typename T, typename U, typename ADDR_T, bool isUpdateScalar>
-__aicore__ inline void ScatterAddWithSortedSIMT<T, U, ADDR_T, isUpdateScalar>::Init(
+template<typename T, typename U, typename ADDR_T, bool isUpdateScalar, bool withPos>
+__aicore__ inline void ScatterAddWithSortedSIMT<T, U, ADDR_T, isUpdateScalar, withPos>::Init(
                         GM_ADDR var, GM_ADDR updates, GM_ADDR indices, GM_ADDR pos)
 {
     blockIdx_ = GetBlockIdx();
@@ -148,8 +155,8 @@ __aicore__ inline void ScatterAddWithSortedSIMT<T, U, ADDR_T, isUpdateScalar>::I
     }
 }
 
-template<typename T, typename U, typename ADDR_T, bool isUpdateScalar>
-__aicore__ inline void ScatterAddWithSortedSIMT<T, U, ADDR_T, isUpdateScalar>::Process()
+template<typename T, typename U, typename ADDR_T, bool isUpdateScalar, bool withPos>
+__aicore__ inline void ScatterAddWithSortedSIMT<T, U, ADDR_T, isUpdateScalar, withPos>::Process()
 {
     if (blockIdx_ >= tilingData_.usedCoreNum) {
         return;
@@ -170,7 +177,7 @@ __aicore__ inline void ScatterAddWithSortedSIMT<T, U, ADDR_T, isUpdateScalar>::P
         ADDR_T magic = 0;
         ADDR_T shift = 0;
         GetUintDivMagicAndShift(magic, shift, totalCol);
-        Simt::VF_CALL<ScatterAddWithSortedSimtCompute<T, U, ADDR_T, isUpdateScalar>>(Simt::Dim3(THREAD_NUM), 
+        Simt::VF_CALL<ScatterAddWithSortedSimtCompute<T, U, ADDR_T, isUpdateScalar, withPos>>(Simt::Dim3(THREAD_NUM), 
                 totalCol, indicesBlockOffset, indicesBlockNum, varFirstDimSize, magic, shift, updateScalarValue,
                 (__gm__ T*)(varGm_.GetPhyAddr()), (__gm__ U*)(indicesGm_.GetPhyAddr()), (__gm__ U*)(posGm_.GetPhyAddr()),
                 (__gm__ T*)(updatesGm_.GetPhyAddr()));
@@ -183,7 +190,7 @@ __aicore__ inline void ScatterAddWithSortedSIMT<T, U, ADDR_T, isUpdateScalar>::P
         threadNumRow = ops::CeilDiv(indicesBlockNum, threadIndicesNum);
         ADDR_T tailThreadRowIndicesNum = indicesBlockNum - threadIndicesNum * (threadNumRow - 1);
     
-        Simt::VF_CALL<ScatterAddWithSortedSimtComputeCutIndices<T, U, ADDR_T, isUpdateScalar>>(
+        Simt::VF_CALL<ScatterAddWithSortedSimtComputeCutIndices<T, U, ADDR_T, isUpdateScalar, withPos>>(
                 Simt::Dim3({static_cast<uint32_t>(totalCol), threadNumRow}), threadIndicesNum, tailThreadRowIndicesNum,
                 indicesBlockOffset, varFirstDimSize, updateScalarValue, (__gm__ T*)(varGm_.GetPhyAddr()),
                 (__gm__ U*)(indicesGm_.GetPhyAddr()), (__gm__ U*)(posGm_.GetPhyAddr()), (__gm__ T*)(updatesGm_.GetPhyAddr()));

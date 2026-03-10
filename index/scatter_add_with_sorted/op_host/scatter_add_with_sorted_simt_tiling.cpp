@@ -43,6 +43,7 @@ void ScatterAddWithSortedSimtTiling::SetTilingData()
     tilingData_->normBlockIndices = normBlockIndices_;
     tilingData_->tailBlockIndices = tailBlockIndices_;
     tilingData_->usedCoreNum = usedCoreNum_;
+    tilingData_->withPos = hasPos_;
 
     return;
 }

@@ -24,6 +24,7 @@ struct ScatterAddWithSortedSimtTilingData
     int64_t normBlockIndices;
     int64_t tailBlockIndices;
     int64_t usedCoreNum;
+    bool withPos;
 };
 struct ScatterAddWithSortedSimdTilingData 
 {  
