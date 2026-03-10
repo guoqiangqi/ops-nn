@@ -498,8 +498,8 @@ public:
     using MatmulGraphImpl::MatmulGraphImpl;
 
     aclnnStatus Impl() override{
-        if (CheckGemmV3WithAlphaBeta(bias, matA, matB, alpha, beta, cubeMathType)) {
-            auto outGemmV3 = ExecGemmV3WithAlphaBetaOp(bias, matA, matB, alpha, beta, cubeMathType, executor);
+        if (CheckGemmV3WithAlphaBeta(bias, matA, matB, cubeMathType)) {
+            auto outGemmV3 = ExecGemmV3WithAlphaBetaOp(bias, matA, matB, alpha, beta, executor);
             CHECK_RET(outGemmV3 != nullptr, ACLNN_ERR_INNER_NULLPTR);
             convOut = outGemmV3;
             return ACLNN_SUCCESS;
