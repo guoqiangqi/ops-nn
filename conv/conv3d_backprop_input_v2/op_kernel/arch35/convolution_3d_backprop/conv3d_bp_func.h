@@ -614,14 +614,14 @@ static __aicore__ inline bool CheckFreeA1ForKernelSplit(Intf *self)
 {
     // kernel拆分HW场景，如果subpad为负数，需要重新加载A矩阵
     if (self->ctx.tiling_->backpropPadUp == 0) {
-        for (int splitIndex =0; splitIndex < self->ctx.tiling_->strideW * ctx.tiling_->strideH; splitIndex++) {
+        for (int splitIndex =0; splitIndex < self->ctx.tiling_->strideW * self->ctx.tiling_->strideH; splitIndex++) {
             if (self->ctx.subPadUpList_[splitIndex] < 0) {
-                return true;
+            return true;
             }
         }
     }
     if (self->ctx.tiling_->backpropPadLeft == 0) {
-        for (int splitIndex =0; splitIndex < self->ctx.tiling_->strideW * ctx.tiling_->strideH; splitIndex++) {
+        for (int splitIndex =0; splitIndex < self->ctx.tiling_->strideW * self->ctx.tiling_->strideH; splitIndex++) {
             if (self->ctx.subPadLeftList_[splitIndex] < 0) {
                 return true;
             }
