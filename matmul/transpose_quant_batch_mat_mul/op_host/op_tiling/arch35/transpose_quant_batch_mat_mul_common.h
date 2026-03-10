@@ -55,7 +55,7 @@ constexpr int64_t SCALER_FACTOR_MIN = 1;
 constexpr uint32_t SCALER_FACTOR_B_BIT = 8;
 constexpr uint32_t SCALER_FACTOR_M_BIT = 16;
 constexpr uint32_t SCALER_FACTOR_N_BIT = 24;
-constexpr uint32_t SCALER_FACTOR_DEFAULT = 24;
+constexpr uint32_t SCALER_FACTOR_DEFAULT = 1;
 } // namespace transpose_quant_batch_mat_mul_advanced
 } // namespace optiling
 #endif // __OP_HOST_TRANSPOSE_QUANT_BATCH_MAT_MUL_COMMON_H__

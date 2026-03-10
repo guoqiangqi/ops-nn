@@ -159,6 +159,12 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scaleGM, GM_ADDR ptScaleGM, GM_ADDR cGM, GM_ADDR workSpace,
     const void* tilingData, TPipe* pipe)
 {
+    pipe_ = pipe;
+    tilingData_ = static_cast<const BatchMatMulV3TilingData*>(tilingData);
+    if ASCEND_IS_AIC {
+        mm.Init(&tilingData_->matMulTilingData.tCubeTiling, pipe);
+        SetOrgShape();
+    }
     if constexpr (TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>()) {
         if ASCEND_IS_AIV {
             return;
@@ -166,14 +172,7 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
         mm.SetSubBlockIdx(0);
         blockIdx_ = AscendC::GetBlockIdx();
         UpdateGlobalAddr(aGM, bGM, scaleGM, ptScaleGM, cGM, workSpace);
-    }
-    pipe_ = pipe;
-    tilingData_ = static_cast<const BatchMatMulV3TilingData*>(tilingData);
-    if ASCEND_IS_AIC {
-        mm.Init(&tilingData_->matMulTilingData.tCubeTiling, pipe);
-        SetOrgShape();
-    }
-    if constexpr (!TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>()) {
+    } else {
         blockIdx_ = AscendC::GetBlockIdx();
         if ASCEND_IS_AIV {
             blockIdx_ = blockIdx_ / AscendC::GetTaskRation();
