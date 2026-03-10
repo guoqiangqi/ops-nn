@@ -27,10 +27,7 @@
 #include "adaptive_max_pool_common.h"
 using namespace op;
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
+namespace AdaptiveMaxPoolCommon {
 static const std::initializer_list<DataType> NULL_DTYPE_SUPPORT_LIST = {};
 static const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST = {
     DataType::DT_BF16, DataType::DT_FLOAT16, DataType::DT_FLOAT};
@@ -183,7 +180,5 @@ const aclTensor* selectLevelZeroOperation(
 
     return nullptr;
 }
-
-#ifdef __cplusplus
 }
 #endif
