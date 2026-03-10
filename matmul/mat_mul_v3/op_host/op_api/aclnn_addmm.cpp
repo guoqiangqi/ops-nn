@@ -128,7 +128,7 @@ static inline bool CheckBroadcast(const aclTensor* self, const aclTensor* mat1, 
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dim of self should be less than 3.");
         return false;
     }
-    if (self->IsEmpty()) {
+    if (self->GetStorageShape().GetDimNum() < 1) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Self can not be empty.");
         return false;
     }
