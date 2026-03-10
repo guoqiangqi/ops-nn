@@ -649,11 +649,12 @@ size_t ScatterElementsV2Tiling::CalculateWorkspaceSize() {
         auto partSize = indicesDim1 / targetParts;
         libApiworkspaceSize += partSize * xDim0 * sizeOfVar;
         libApiworkspaceSize += partSize * indicesDim0 * sizeof(int32_t);
-        libApiworkspaceSize += partSize * updatesDim0 * sizeOfVar * (!this->updatesIsScalar);
+        libApiworkspaceSize += this->updatesIsScalar ? sizeOfVar : partSize * updatesDim0 * sizeOfVar;
     }
     if (batchSize > 1 && realDim == 1) { // 中轴需要转置
-        libApiworkspaceSize += xDim0 * xDim1 * sizeOfVar + indicesDim0 * indicesDim1 * sizeof(int32_t) +
-                               updatesDim0 * updatesDim1 * sizeOfVar;
+        libApiworkspaceSize += xDim0 * xDim1 * sizeOfVar;
+        libApiworkspaceSize += indicesDim0 * indicesDim1 * sizeof(int32_t);
+        libApiworkspaceSize += this->updatesIsScalar ? sizeOfVar : updatesDim0 * updatesDim1 * sizeOfVar;
     }
     return libApiworkspaceSize;
 }
