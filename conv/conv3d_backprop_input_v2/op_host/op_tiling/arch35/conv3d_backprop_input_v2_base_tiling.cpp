@@ -217,7 +217,7 @@ ge::graphStatus Conv3DBackpropInputV2TilingArch35::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-bool Conv3DBackpropInputV2TilingArch35::PrintInputsAttrs(){
+bool Conv3DBackpropInputV2TilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv3DInputV2Tiling& tiling){
     const auto op_name = context_->GetNodeName();
     size_t weight_index = (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) ? 2 : 1; // dx filter idx 1 | transpose filter idx 2
     size_t dedy_x_index = (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) ? 1 : 2; // dx dedy idx 2 | transpose x idx 1
@@ -238,7 +238,8 @@ bool Conv3DBackpropInputV2TilingArch35::PrintInputsAttrs(){
     );
     
     auto stridesShape = GetAttrVector(context_, 0, kConv3DbpDim, "strides"); // strides idx 0
-    auto padsShape = GetAttrVector(context_, 1, kPadsDim, "pads"); // pads idx 1
+    // pads打印需要修改，可能从padding获取
+    std::vector<int64_t> padsShape{tiling.padFront, tiling.padBack, tiling.padUp, tiling.padDown, tiling.padLeft, tiling.padRight};
     auto dilationsShape = GetAttrVector(context_, 2, kConv3DbpDim, "dilations"); // dilation idx 2
     
     auto attrs = context_->GetAttrs();
@@ -1077,6 +1078,7 @@ void Conv3DBackpropInputV2TilingArch35::PrintTilingData()
     conv_bp_v2_kernel::Conv3DBackpropInputV2Params& params = tilingData_.params;
     conv_bp_v2_kernel::TConv3DInputV2KSTiling& ksTiling = tilingData_.conv3DDxKSTiling;
     std::stringstream ss;
+    // 删除shape stride dilation 相关打印 pads下移
     ss << "batchDim: " << params.batchDim << " groupDim: " << params.groupDim
        << " mDim: " << params.mDim << " kDim: " << params.kDim << " nDim: " << params.nDim
        << " dDim: " << params.dDim << " coreNum: " << params.coreNum
@@ -1091,22 +1093,14 @@ void Conv3DBackpropInputV2TilingArch35::PrintTilingData()
        << " enlarge: " << static_cast<uint32_t>(tiling.enlarge)
        << " hf32Flag: " << static_cast<uint32_t>(tiling.hf32Flag)
        << " initOutputFlag: " << static_cast<uint32_t>(tiling.initOutputFlag)
-       << " isBiasFullLoad: " << static_cast<uint32_t>(tiling.isBiasFullLoad) << " batch: " << tiling.batch
+       << " isBiasFullLoad: " << static_cast<uint32_t>(tiling.isBiasFullLoad)
        << " cin: " << tiling.cin << " cout: " << tiling.cout << " cinG: " << tiling.cinG
        << " coutG: " << tiling.coutG << " cout1: " << tiling.cout1 << " cin1: " << tiling.cin1
-       << " cout1G: " << tiling.cout1G << " cin1G: " << tiling.cin1G << " dout: " << tiling.dout
-       << " ho: " << tiling.ho << " wo: " << tiling.wo << " di: " << tiling.di
-       << " hi: " << tiling.hi << " wi: " << tiling.wi << " dk: " << tiling.dk
-       << " hk: " << tiling.hk << " wk: " << tiling.wk << " group: " << tiling.group
-       << " oriGroup: " << tiling.oriGroup << " strideD: " << tiling.strideD
-       << " strideH: " << tiling.strideH << " strideW: " << tiling.strideW
-       << " padFront: " << tiling.padFront << " padBack: " << tiling.padBack
-       << " padUp: " << tiling.padUp << " padDown: " << tiling.padDown
-       << " padLeft: " << tiling.padLeft << " padRight: " << tiling.padRight
+       << " cout1G: " << tiling.cout1G << " cin1G: " << tiling.cin1G  
+       << " group: " << tiling.group << " oriGroup: " << tiling.oriGroup
        << " backpropPadTail: " << tiling.backpropPadTail << " backpropPadUp: " << tiling.backpropPadUp
        << " backpropPadDown: " << tiling.backpropPadDown << " backpropPadLeft: " << tiling.backpropPadLeft
-       << " backpropPadRight: " << tiling.backpropPadRight << " dilationD: " << tiling.dilationD
-       << " dilationH: " << tiling.dilationH << " dilationW: " << tiling.dilationW
+       << " backpropPadRight: " << tiling.backpropPadRight
        << " singleCoreGroup: " << tiling.singleCoreGroup << " singleCoreCout: " << tiling.singleCoreCout
        << " singleCoreCin: " << tiling.singleCoreCin << " singleCoreDin: " << tiling.singleCoreDin
        << " baseM: " << tiling.baseM << " baseK: " << tiling.baseK << " baseN: " << tiling.baseN
@@ -1116,7 +1110,7 @@ void Conv3DBackpropInputV2TilingArch35::PrintTilingData()
        << " enableVecTrans: " << static_cast<uint32_t>(tiling.enableVecTrans)
        << " kSCoutFullLoad: " << ksTiling.kSCoutFullLoad << " kSUseWorkSpace: " << ksTiling.kSUseWorkSpace;
     OP_LOGD(opName_, "api tiling: %s", ss.str().c_str());
-    PrintInputsAttrs();
+    PrintInputsAttrs(tiling);
 }
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DBackpropInputV2TilingArch35, 102);

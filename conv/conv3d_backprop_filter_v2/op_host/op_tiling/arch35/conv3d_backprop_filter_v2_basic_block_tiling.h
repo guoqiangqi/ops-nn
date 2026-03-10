@@ -197,7 +197,7 @@ protected:
 
     void PrintBasickBlockTilingData();
 
-    bool PrintInputsAttrs();
+    bool PrintInputsAttrs(conv_bp_v2_kernel::TConv3DDwTiling& tiling);
 
     void SetBasicBlockAttrsTiling();
 
