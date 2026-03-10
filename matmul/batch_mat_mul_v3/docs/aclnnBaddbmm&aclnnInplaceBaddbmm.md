@@ -397,7 +397,7 @@ aclnnStatus aclnnInplaceBaddbmm(
         <li>2：USE_FP16，支持将输入降精度至FLOAT16计算。</li>
         <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。</li>
         <li>4：FORCE_GRP_ACC_FOR_FP32，支持使用分组累加方式进行计算。</li>
- 	      <li>5：USE_FP32_ADDMM，输入数类型为FLOAT16/BFLOAT16时addmm过程升精度计算。</li></ul>
+        <li>5：USE_FP32_ADDMM，输入数类型为FLOAT16/BFLOAT16时addmm过程升精度计算。</li></ul>
       </td>
       <td>INT8</td>
       <td>-</td>
