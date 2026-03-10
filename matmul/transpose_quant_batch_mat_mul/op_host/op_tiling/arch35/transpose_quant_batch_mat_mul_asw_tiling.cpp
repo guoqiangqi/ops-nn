@@ -131,6 +131,7 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::GetTilingDataProcess(BatchMa
 {
     auto x1Scale = context_->GetOptionalInputDesc(SCALE_X1_IDX);
     if (x1Scale != nullptr && x1Scale->GetDataType() == ge::DT_FLOAT8_E8M0) {
+        std::cout<<"jgx1_tilingData.matMulTilingData.tCubeTiling.mxTypePara:"<<tilingData.matMulTilingData.tCubeTiling.mxTypePara;
         tilingData.matMulTilingData.tCubeTiling.mxTypePara =
             (SCALER_FACTOR_MIN << SCALER_FACTOR_N_BIT) + (SCALER_FACTOR_MIN << SCALER_FACTOR_M_BIT);
         tilingData.matMulTilingData.tCubeTiling.mxTypePara +=
@@ -144,6 +145,7 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::GetTilingDataProcess(BatchMa
         //         (SCALER_FACTOR_DEFAULT << SCALER_FACTOR_B_BIT) + SCALER_FACTOR_DEFAULT;
         // }
     }
+    std::cout<<"jgx2_tilingData.matMulTilingData.tCubeTiling.mxTypePara:"<<tilingData.matMulTilingData.tCubeTiling.mxTypePara;
     tilingData.batchSplitFactor = batchSplitFactor_;
     return MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
 }
