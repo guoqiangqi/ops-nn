@@ -958,10 +958,18 @@ protected:
                 this->kCoreIndx_ = static_cast<uint32_t>(splitIdx);
                 this->hoStartIdx_ = (splitIdx * streamSingleShapeK) / this->wo_;
             }
-            
+#if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
             if ASCEND_IS_AIV {
                 this->CalcOffset(0, 0, groupIdx, dkIdx, true);
+                if (GetSubBlockIdx() == 0) {
+                    InitStreamKWorkspace(this->streamkWorkspaceSize_, static_cast<uint64_t>(block_idx));
+                }
+                CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(this->SYNC_AIV_AIC_FLAG);
             }
+            if ASCEND_IS_AIC {
+                CrossCoreWaitFlag<SYNC_MODE2, PIPE_FIX>(this->SYNC_AIV_AIC_FLAG);
+            }
+#endif
             if ASCEND_IS_AIC {
                 uint8_t enAtomic = 0;
                 uint64_t loopCount = (this->streamkType_ == STREAMK_BATCHDOUT) ? coreUse : batchDout;
@@ -987,7 +995,6 @@ protected:
                     this->dw_.SetFmap(this->xGm_[this->offsetB_]);
 #if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
                     this->offsetWorkspaceC_ = block_idx * this->streamkWorkspaceSize_;
-                    // TODO: this->workspaceGm_未进行刷0，对于padding存在的情况下，确认是否需要刷0
                     this->dw_.IterateAllDeterministic(this->workspaceGm_[this->offsetWorkspaceC_], enAtomic);
                     enAtomic = 1U;
 #else
@@ -1027,6 +1034,25 @@ protected:
     }
 
 #if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
+    __aicore__ inline void InitStreamKWorkspace(uint64_t blockSize, uint64_t coreIdx)
+    {
+        LocalTensor<yType> ubSrc = this->tmpBuf_.template Get<yType>();
+        uint64_t perDataSize = blockSize < this->dataSize_ ? blockSize : this->dataSize_;
+        uint64_t baseOffset = coreIdx * blockSize;
+        uint64_t processed = 0;
+        TEventID eventIdVToMte3 = GetTPipePtr()->FetchEventID<HardEvent::V_MTE3>();
+
+        AscendC::Duplicate<yType>(ubSrc, 0.0f, perDataSize);
+        SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
+        WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
+
+        while (processed < blockSize) {
+            uint64_t curSize = (blockSize - processed) < perDataSize ? (blockSize - processed) : perDataSize;
+            DataCopy(this->workspaceGm_[baseOffset + processed], ubSrc, curSize);
+            processed += curSize;
+        }
+    }
+
     template <bool isSplitM = false>
     __aicore__ inline void ReduceStreamKToY(uint64_t mCoreUse, uint64_t nCoreUse, uint64_t tailBlockIdx)
     {
