@@ -19,6 +19,28 @@ __golden__ = {
 }
 
 
+def due_fp16_overflow(data):
+    """Overflow interception for float16"""
+    data = np.maximum(data, -65504)
+    data = np.minimum(data, 65504)
+    return data
+
+
+def numpy_bfloat16():
+    """Get numpy bfloat16 dtype"""
+    return np.dtype('bfloat16')
+
+
+def numpy_hifloat8():
+    """Get numpy hifloat8 dtype"""
+    return np.dtype('float8_e5m2')
+
+
+def numpy_float8_e4m3fn():
+    """Get numpy float8_e4m3fn dtype"""
+    return np.dtype('float8_e4m3fn')
+
+
 def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,  # inputs
                          strides=None, pads=None, dilations=None, groups=1,  # attributes
                          data_format="NDHWC",  # optional attributes
@@ -133,7 +155,21 @@ def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,  # inputs
         # Output is NCDHW, need to permute back to NDHWC
         y_torch = y_torch.permute(0, 2, 3, 4, 1)
     
+    # Get output dtype from kwargs
+    output_dtype = kwargs.get('output_dtype', x_dtype)
+    
     # Convert output to numpy with appropriate dtype
-    y_out = y_torch.numpy().astype('float32' if x_dtype.name == 'float32' else x_dtype)
+    if output_dtype.name == 'float16':
+        y_out = due_fp16_overflow(y_torch.numpy()).astype(np(np.float16))
+    elif output_dtype.name == 'float32':
+        y_out = y_torch.numpy().astype(np.float32)
+    elif output_dtype.name == 'bfloat16':
+        y_out = due_fp16_overflow(y_torch.numpy()).astype(numpy_bfloat16())
+    elif output_dtype.name == 'hifloat8':
+        y_out = y_torch.numpy().astype(numpy_hifloat8())
+    elif output_dtype.name == 'float8_e4m3fn':
+        y_out = y_torch.numpy().astype(numpy_float8_e4m3fn())
+    else:
+        y_out = y_torch.numpy().astype(output_dtype)
     
     return y_out

@@ -19,6 +19,28 @@ __golden__ = {
 }
 
 
+def due_fp16_overflow(data):
+    """Overflow interception for float16"""
+    data = np.maximum(data, -65504)
+    data = np.minimum(data, 65504)
+    return data
+
+
+def numpy_bfloat16():
+    """Get numpy bfloat16 dtype"""
+    return np.dtype('bfloat16')
+
+
+def numpy_hifloat8():
+    """Get numpy hifloat8 dtype"""
+    return np.dtype('float8_e5m2')
+
+
+def numpy_float8_e4m3fn():
+    """Get numpy float8_e4m3fn dtype"""
+    return np.dtype('float8_e4m3fn')
+
+
 def conv3d_backprop_input_v2_golden(filter, out_backprop,  # inputs
                                        input_size=None, strides=None, pads=None, dilations=None, groups=1,  # attributes
                                        data_format="NDHWC", output_padding=None,  # optional attributes
@@ -161,6 +183,19 @@ def conv3d_backprop_input_v2_golden(filter, out_backprop,  # inputs
     
     # Convert output to numpy with appropriate dtype
     output_dtype = filter_dtype if filter_dtype.name in ['float16', 'float32'] else out_backprop_dtype
-    y_out = y_torch.numpy().astype('float32' if output_dtype.name == 'float32' else output_dtype)
+    
+    # Handle different output dtypes
+    if output_dtype.name == 'float16':
+        y_out = due_fp16_overflow(y_torch.numpy()).astype(np.float16)
+    elif output_dtype.name == 'float32':
+        y_out = y_torch.numpy().astype(np.float32)
+    elif output_dtype.name == 'bfloat16':
+        y_out = due_fp16_overflow(y_torch.numpy()).astype(numpy_bfloat16())
+    elif output_dtype.name == 'hifloat8':
+        y_out = y_torch.numpy().astype(numpy_hifloat8())
+    elif output_dtype.name == 'float8_e4m3fn':
+        y_out = y_torch.numpy().astype(numpy_float8_e4m3fn())
+    else:
+        y_out = y_torch.numpy().astype(output_dtype)
     
     return y_out
