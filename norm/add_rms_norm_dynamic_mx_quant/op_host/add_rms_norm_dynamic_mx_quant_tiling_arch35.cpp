@@ -440,8 +440,7 @@ uint64_t AddRmsNormDynamicMxQuantTiling::CalUBTotalSize()
 
     // mxscale buffer per row: CeilAlign(CeilDiv(R, 32), 32) * FP8_SIZE
     uint64_t mxscaleBufPerRow = Ops::Base::CeilAlign(
-        Ops::Base::CeilDiv(R, static_cast<uint64_t>(BLOCK_SIZE_32)),
-        2) * FP8_SIZE;
+        Ops::Base::CeilDiv(R, static_cast<uint64_t>(BLOCK_SIZE_32)), static_cast<uint64_t>(2)) * FP8_SIZE;
 
     // binAdd buffer per row
     uint64_t vlfp32 = vecLengthFP32_;
@@ -464,14 +463,13 @@ uint64_t AddRmsNormDynamicMxQuantTiling::CalUBTotalSize()
     uint64_t mxscaleBuf = Ops::Base::CeilAlign(DOUBLE_BUFFER * mxscaleBufPerRow, ubBlockSize_);
     uint64_t rstdBuf = 0;
     if (rstdFlag_) {
-        uint64_t aAlign = Ops::Base::CeilAlign(A, vlfp32);
-        rstdBuf = Ops::Base::CeilAlign(DOUBLE_BUFFER * FP32_SIZE * aAlign, ubBlockSize_);
+        rstdBuf = Ops::Base::CeilAlign(DOUBLE_BUFFER * FP32_SIZE, ubBlockSize_);
     }
 
     // TmpBuffer
     uint64_t xTmpBuf = Ops::Base::CeilAlign(R_Align * FP32_SIZE, ubBlockSize_); // dui
     uint64_t binAddBuf = Ops::Base::CeilAlign(binAddBufPerRow, ubBlockSize_);  // dui
-    uint64_t xReduceBuff = Ops::Base::CeilAlign(Ops::Base::CeilAlign(A, vlfp32) * FP32_SIZE, ubBlockSize_);  // dui
+    uint64_t xReduceBuff = Ops::Base::CeilAlign(FP32_SIZE, ubBlockSize_);  // dui
 
     uint64_t maxTmpBuf = maxTmpPerRow;
     uint64_t halfTmpBuf = halfTmpPerRow;
