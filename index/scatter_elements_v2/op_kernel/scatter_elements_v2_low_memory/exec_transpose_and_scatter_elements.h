@@ -19,6 +19,8 @@
 #include "scatter_elements.h"
 #include "transpose_tile_forward.h"
 #include "transpose_tile_backward.h"
+#include "transpose_batch_backward.h"
+#include "transpose_batch_forward.h"
 
 
 namespace ScatterElementsV2NS {
