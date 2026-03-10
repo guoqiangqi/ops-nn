@@ -119,7 +119,7 @@ public:
             transposeVarBatchForward.SetCoreNums(this->coreNums);
             transposeVarBatchForward.Process();
             
-            if (!this->updatesIsScalar) {
+            if constexpr (!IsScalar) {
                 transposeUpdatesBatchForward.Init(updatesSrcGm, updatesDstGm, this->allUbLocal);
                 transposeUpdatesBatchForward.SetCoreId(&coreId);
                 transposeUpdatesBatchForward.SetShape(tileBatchSize, this->updatesDim0, this->updatesDim1);
