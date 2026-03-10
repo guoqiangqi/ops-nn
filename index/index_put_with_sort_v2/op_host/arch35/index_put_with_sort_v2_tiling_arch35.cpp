@@ -407,7 +407,7 @@ ge::graphStatus IndexPutWithSortV2Tiling::DoOpTiling()
 
 REGISTER_OPS_TILING_TEMPLATE(IndexPutWithSortV2, IndexPutWithSortV2Tiling, 10);
 
- ge::graphStatus Tiling4IndexPutWithSortV2(gert::TilingContext* context)
+ge::graphStatus Tiling4IndexPutWithSortV2(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Tiling for IndexPutWithSortV2 is running.");
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
@@ -421,3 +421,4 @@ struct IndexPutWithSortV2CompileInfo {};
 IMPL_OP_OPTILING(IndexPutWithSortV2)
     .Tiling(Tiling4IndexPutWithSortV2)
     .TilingParse<IndexPutWithSortV2CompileInfo>(TilingPrepare4IndexPutWithSortV2);
+}  // namespace optiling
