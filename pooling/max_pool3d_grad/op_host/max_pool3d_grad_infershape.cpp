@@ -53,16 +53,8 @@ inline ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* output_
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus InferShapeForMaxPool3DGrad(gert::InferShapeContext* context)
+ge::graphStatus CheckAttrInfo(gert::InferShapeContext* context)
 {
-    if (context == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-
-    OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPool3DGrad infershape running");
-    auto inputXDesc = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputXDesc);
-
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
 
@@ -108,6 +100,24 @@ ge::graphStatus InferShapeForMaxPool3DGrad(gert::InferShapeContext* context)
     const char* data_format = attrs->GetAttrPointer<char>(DATA_FORMAT_ATTR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, data_format);
 
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus InferShapeForMaxPool3DGrad(gert::InferShapeContext* context)
+{
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+
+    OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPool3DGrad infershape running");
+    auto inputXDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputXDesc);
+
+    auto ret =CheckAttrInfo(context);
+    OP_CHECK_IF(
+        ret != GRAPH_SUCCESS, OP_LOGD("InferShapeForMaxPool3DGrad", "CheckAttrInfo return unsuccess"),
+        return ge::GRAPH_FAILED);
+
     const gert::Shape* xShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
     const gert::Shape* origYShape = context->GetInputShape(1);
@@ -117,9 +127,6 @@ ge::graphStatus InferShapeForMaxPool3DGrad(gert::InferShapeContext* context)
     gert::Shape* yShape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
     size_t xDimNum = xShape->GetDimNum();
-
-    std::string data_format_str = data_format;
-    OP_CHECK_NULL_WITH_CONTEXT(context, data_format);
 
     if (Ops::Base::IsUnknownShape(*xShape) || Ops::Base::IsUnknownShape(*origYShape) || Ops::Base::IsUnknownShape(*gradsShape)) {
         SetAllUnknownDim(xDimNum, yShape);
