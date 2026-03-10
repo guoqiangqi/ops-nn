@@ -295,7 +295,7 @@ ge::graphStatus ReverseSequenceBSATiling::GetWorkspaceSize()
 ge::graphStatus ReverseSequenceBSATiling::PostTiling()
 {
     OP_LOGD("ReverseSequenceBSATiling::PostTiling begin");
-    context_->SetBlockDim(coreNum_);
+    context_->SetBlockDim(usedCoreNum_);
     OP_LOGD("ReverseSequenceBSATiling::PostTiling end");
     return ge::GRAPH_SUCCESS;
 }
@@ -305,9 +305,10 @@ void ReverseSequenceBSATiling::SetTilingData() const
     OP_LOGD("ReverseSequenceBSATiling::SetTilingData begin");
     ReverseSequenceBSATilingData* tilingData =
         context_->GetTilingData<ReverseSequenceBSATilingData>();
-
-    OP_LOGD(context_, "ReverseSequenceBSATiling::SetTilingData begin tiling data :%p, ", tilingData);
+    
+    OP_LOGD(context_, "ReverseSequenceBSATiling::SetTilingData begin tiling data :%p,allocSize:%ld, actualSize:%ld, ", tilingData, context_->GetRawTilingData()->GetCapacity(), tilingSize);
     tilingData->bDim = inputData_.inputDim[DIM_B];
+    OP_LOGD(context_, "ReverseSequenceBSATiling::SetTilingData bDim :%p, ", inputData_.inputDim[DIM_B]);
     tilingData->sDim = inputData_.inputDim[DIM_S];
     tilingData->aDim = inputData_.inputDim[DIM_A];
     tilingData->blockFactor = blockFactor_;
