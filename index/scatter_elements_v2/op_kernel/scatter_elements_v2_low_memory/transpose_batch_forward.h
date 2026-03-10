@@ -51,7 +51,7 @@ public:
     }
 
     __aicore__ inline void SetCoreId(uint32_t* coreId) {
-        this->coreId = coreId
+        this->coreId = coreId;
     }
 
     __aicore__ inline void SetCoreNums(uint32_t coreNums) {

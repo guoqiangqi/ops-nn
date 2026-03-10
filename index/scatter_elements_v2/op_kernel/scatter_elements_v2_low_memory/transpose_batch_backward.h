@@ -194,7 +194,7 @@ private:
             static_cast<uint32_t>(this->rows * sizeof(U) - rowSize * sizeof(U)), // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为字节
             0
         };
-        DataCopyPad(this->dstGm[dstOffset], dstUbLocalU, dstCopyParams);
+        DataCopyPad(this->dstGm[dstOffset], srcLocalQ, dstCopyParams);
     }
 
     __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize) {
