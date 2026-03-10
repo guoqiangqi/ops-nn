@@ -59,6 +59,7 @@ private:
 
     AscendC::GlobalTensor<CAST_TYPE> valuesTempSumWsGm_;
     AscendC::GlobalTensor<IDX_TYPE> indexSumWsGm_;
+    AscendC::GlobalTensor<IDX_TYPE> indexSumInitWsGm_;
 
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> indexQue_;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> posidxQue_;
@@ -106,7 +107,9 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     valuesTempSumWsGm_.SetGlobalBuffer((__gm__ CAST_TYPE*)workspace, valueTmpCols_ * blockNum_ * TWO);
     auto indexSumStartAddr = (__gm__ CAST_TYPE*)workspace + valueTmpCols_ * blockNum_ * TWO;
     indexSumWsGm_.SetGlobalBuffer((__gm__ IDX_TYPE*)indexSumStartAddr, blockNum_ * indexBlockNum_);
-    InitGlobalMemory(indexSumWsGm_[blockId_ * indexBlockNum_], indexBlockNum_, IDX_TYPE(-1));
+    indexSumInitWsGm_.SetGlobalBuffer((__gm__ IDX_TYPE*)indexSumStartAddr + blockId_ * indexBlockNum_, indexBlockNum_);
+    InitGlobalMemory(indexSumInitWsGm_, indexBlockNum_, IDX_TYPE(-1));
+    AscendC::SyncAll();
 }
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>

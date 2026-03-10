@@ -48,7 +48,7 @@ __aicore__ inline void CopyOut(const GlobalTensor<PARAM_T>& dstTensor, const Loc
     DataCopyPad(dstTensor, srcTensor, copyParams);
 }
 
-template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
+template<typename SELF_TYPE, bool IS_CAST, typename CAST_TYPE>
 __aicore__ inline void GetSumValue ( __local_mem__ SELF_TYPE* valueAddr, __local_mem__ SELF_TYPE* valueSumAddr, __local_mem__ CAST_TYPE* castSumAddr, 
     int64_t colLen, uint32_t vfLen, uint16_t loopCnt) {
     __VEC_SCOPE__
@@ -82,7 +82,7 @@ __aicore__ inline void GetSumValue ( __local_mem__ SELF_TYPE* valueAddr, __local
     }  
 }
 
-template<typename SELF_TYPE, bool ACCUMULATE, typename CAST_TYPE>
+template<typename SELF_TYPE, typename CAST_TYPE>
 __aicore__ inline void CastSumValue ( __local_mem__ SELF_TYPE* valueSumAddr, __local_mem__ CAST_TYPE* castSumAddr, 
     int64_t colLen, uint32_t vfLen, uint16_t loopCnt) {
     __VEC_SCOPE__
