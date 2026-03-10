@@ -230,24 +230,24 @@ constexpr CubeFormat format_y = CubeFormat::ND;
             }                                                                  \
         } else if (transA == 1 && transB == 0) {                               \
             if (swizzleDirect == 0) {                                          \
-                GemmV3BaseKernel<0, false, true, DTYPE_A, DTYPE_A, float> op;  \
+                GemmV3BaseKernel<0, true, false, DTYPE_A, DTYPE_A, float> op;  \
                 op.Init(aGM, bGM, cGM, yGM, gmUserWorkspace, tilingData);      \
                 op.RunVector();                                                \
                 op.RunCube();                                                  \
             } else if (swizzleDirect == 1) {                                   \
-                GemmV3BaseKernel<1, false, true, DTYPE_A, DTYPE_A, float> op;  \
+                GemmV3BaseKernel<1, true, false, DTYPE_A, DTYPE_A, float> op;  \
                 op.Init(aGM, bGM, cGM, yGM, gmUserWorkspace, tilingData);      \
                 op.RunVector();                                                \
                 op.RunCube();                                                  \
             }                                                                  \
         } else if (transA == 1 && transB == 1) {                               \
             if (swizzleDirect == 0) {                                          \
-                GemmV3BaseKernel<0, false, true, DTYPE_A, DTYPE_A, float> op;  \
+                GemmV3BaseKernel<0, true, true, DTYPE_A, DTYPE_A, float> op;   \
                 op.Init(aGM, bGM, cGM, yGM, gmUserWorkspace, tilingData);      \
                 op.RunVector();                                                \
                 op.RunCube();                                                  \
             } else if (swizzleDirect == 1) {                                   \
-                GemmV3BaseKernel<1, false, true, DTYPE_A, DTYPE_A, float> op;  \
+                GemmV3BaseKernel<1, true, true, DTYPE_A, DTYPE_A, float> op;   \
                 op.Init(aGM, bGM, cGM, yGM, gmUserWorkspace, tilingData);      \
                 op.RunVector();                                                \
                 op.RunCube();                                                  \

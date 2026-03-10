@@ -781,12 +781,10 @@ bool CheckNonContiguousShapeSupport(MmOpInfo& mmOpInfo)
     return true;
 }
 
-const bool CheckGemmV3WithAlphaBeta(const aclTensor* bias,
-                                    const aclTensor* self,
-                                    const aclTensor* mat2,
-                                    const aclScalar* alpha,
-                                    const aclScalar* beta,
-                                    int8_t cubeMathType)
+bool CheckGemmV3WithAlphaBeta(const aclTensor* bias,
+                              const aclTensor* self,
+                              const aclTensor* mat2,
+                              int8_t cubeMathType)
 {
     // cubeMathType需要为USE_FP32_ADDMM
     if (cubeMathType != USE_FP32_ADDMM) {
@@ -2475,7 +2473,6 @@ const aclTensor* ExecGemmV3WithAlphaBetaOp(const aclTensor* bias,
                                            const aclTensor* mat2,
                                            const aclScalar* alpha,
                                            const aclScalar* beta,
-                                           int8_t cubeMathType,
                                            aclOpExecutor* executor)
 {
     auto transposeSelf = Ops::NN::IsTransposeLastTwoDims(self);
