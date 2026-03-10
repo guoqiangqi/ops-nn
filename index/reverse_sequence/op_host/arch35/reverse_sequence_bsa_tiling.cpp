@@ -76,7 +76,7 @@ void ReverseSequenceBSATiling::InitializationVars()
 
 void ReverseSequenceBSATiling::DoBlockTiling()
 {
-    OP_LOGD("ReverseSequenceBSATiling::DoBlockTiling begin coreNum_:%ld, oneBlockNum_:%ld", coreNum_, oneBlockNum_);
+    OP_LOGD(context_, "ReverseSequenceBSATiling::DoBlockTiling begin coreNum_:%ld, oneBlockNum_:%ld", coreNum_, oneBlockNum_);
     int64_t totalLoop = bLoop_ * sLoop_ * aLoop_;
     blockFactor_ = totalLoop / static_cast<int64_t>(coreNum_);
     blockTail_ = totalLoop - blockFactor_ * static_cast<int64_t>(coreNum_);
@@ -306,7 +306,7 @@ void ReverseSequenceBSATiling::SetTilingData()
     ReverseSequence::ReverseSequenceBSATilingData* tilingData =
         context_->GetTilingData<ReverseSequence::ReverseSequenceBSATilingData>();
 
-    OP_LOGD("ReverseSequenceBSATiling::SetTilingData begin tiling data :%p, ", tilingData);
+    OP_LOGD(context_, "ReverseSequenceBSATiling::SetTilingData begin tiling data :%p, ", tilingData);
     tilingData->bDim = inputData_.inputDim[DIM_B];
     tilingData->sDim = inputData_.inputDim[DIM_S];
     tilingData->aDim = inputData_.inputDim[DIM_A];
