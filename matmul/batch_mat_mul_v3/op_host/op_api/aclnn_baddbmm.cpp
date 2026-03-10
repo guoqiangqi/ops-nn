@@ -269,8 +269,8 @@ public:
             convOut = bmmOut;
             return ACLNN_SUCCESS;
         }
-        if (CheckGemmV3WithAlphaBeta(bias, matA, matB, alpha, beta, cubeMathType)) {
-            const aclTensor* bmmOut = ExecGemmV3WithAlphaBetaOp(bias, matA, matB, alpha, beta, cubeMathType, executor);
+        if (CheckGemmV3WithAlphaBeta(bias, matA, matB, cubeMathType)) {
+            const aclTensor* bmmOut = ExecGemmV3WithAlphaBetaOp(bias, matA, matB, alpha, beta, executor);
             CHECK_RET(bmmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
             convOut = bmmOut;
             return ACLNN_SUCCESS;
