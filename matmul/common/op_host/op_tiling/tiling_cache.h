@@ -73,7 +73,6 @@ class TilingCache {
  private:
   std::map<uint32_t, HashItem> map_;
   uint32_t size_ = 0;
-  Ops::NN::optiling::RWLock rwlock_;
   std::shared_mutex mutex_;
 };
 }  // namespace NN
