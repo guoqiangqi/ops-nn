@@ -36,6 +36,7 @@ namespace ge {
 * @par Outputs:
 * @li x_grad: A Tensor. Has the same data type as "x" \n
 
+* @par Attributes
 * @li data_format: An optional string, Specify the data format of the input and
 * output data. With the default format "NDHWC" . \n
 
