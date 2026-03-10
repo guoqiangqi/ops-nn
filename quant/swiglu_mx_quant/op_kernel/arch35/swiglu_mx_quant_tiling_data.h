@@ -24,45 +24,46 @@
 
 struct SwigluMxQuantTilingData {
     // Basic parameters
-    uint64_t usedCoreNum;          // Actual number of cores used
+    int64_t usedCoreNum;          // Actual number of cores used
 
     // Data shape information
-    uint64_t inputDimX;            // Input x -1 axis dimension
-    uint64_t inputDimY;            // Input x -2 axis dimension
-    uint64_t outputDimX;           // Output y -1 axis dimension
+    int64_t inputDimX;            // Input x -1 axis dimension
+    int64_t inputDimY;            // Input x -2 axis dimension
+    int64_t outputDimX;           // Output y -1 axis dimension
 
     // Memory allocation parameters
-    uint64_t basicX;               // Basic block -1 axis element count
-    uint64_t basicY;               // Basic block -2 axis element count
-    uint64_t maxBasicNumUbDimX;    // Number of basic blocks in -1 axis per UB iteration
-    uint64_t maxBasicNumUbDimY;    // Number of basic blocks in -2 axis per UB iteration
-    uint64_t ubLoopPerRow;         // UB loops per row for non-full-load scenario
-    uint64_t ubTailPerRow;         // Tail elements per row for non-full-load scenario
-    uint64_t isFullLoad;           // Whether it's a full-load scenario (1=full-load, 0=non-full-load)
+    int64_t basicX;               // Basic block -1 axis element count
+    int64_t basicY;               // Basic block -2 axis element count
+    int64_t maxBasicNumUbDimX;    // Number of basic blocks in -1 axis per UB iteration
+    int64_t maxBasicNumUbDimY;    // Number of basic blocks in -2 axis per UB iteration
+    int64_t ubLoopPerRow;         // UB loops per row for non-full-load scenario
+    int64_t ubTailPerRow;         // Tail elements per row for non-full-load scenario
+    int64_t isFullLoad;           // Whether it's a full-load scenario (1=full-load, 0=non-full-load)
 
     // Inter-core split parameters
-    uint64_t frontCoreNum;               // Front cores: number of cores that process one extra block
-    uint64_t frontCoreBasicNumDimY;      // Front cores: basic blocks in -2 axis
-    uint64_t frontCoreLoopTimes;         // Front cores: loop times
-    uint64_t frontCoreLastLoopBasicNum;  // Front cores: basic blocks in last loop
-    uint64_t tailCoreBasicNumDimY;       // Tail core: basic blocks in -2 axis
-    uint64_t tailCoreLoopTimes;          // Tail core: loop times
-    uint64_t tailCoreLastLoopBasicNum;   // Tail core: basic blocks in last loop
+    int64_t frontCoreNum;               // Front cores: number of cores that process one extra block
+    int64_t frontCoreBasicNumDimY;      // Front cores: basic blocks in -2 axis
+    int64_t frontCoreLoopTimes;         // Front cores: loop times
+    int64_t frontCoreLastLoopBasicNum;  // Front cores: basic blocks in last loop
+    int64_t tailCoreBasicNumDimY;       // Tail core: basic blocks in -2 axis
+    int64_t tailCoreLoopTimes;          // Tail core: loop times
+    int64_t tailCoreLastLoopBasicNum;   // Tail core: basic blocks in last loop
 
     // SwiGLU related parameters (reserved, using float type as per README)
-    uint64_t activateLeft;         // SwiGLU left/right activation (reserved)
-    uint64_t swiGluMode;           // SwiGLU or variant mode (reserved)
+    int64_t activateLeft;         // SwiGLU left/right activation (reserved)
+    int64_t swiGluMode;           // SwiGLU or variant mode (reserved)
+
+    // Quantization related parameters
+    int64_t dstType;              // Target quantization type
+    int64_t roundMode;            // Rounding mode
+    int64_t blockSize;            // Block size for quantization
+    int64_t scaleAlg;             // Scale algorithm (0=OCP, 1=cuBLAS, 2=RNE)
+    int64_t groupMode;            // Group index mode (0=count, 1=cumsum)
+    int64_t groupIndexNum;        // Group index number, 0 if group_index not exists, else shape[0] of group_index
     float clampLimit;              // Clamp limit for SwiGLU variant (reserved, float)
     float gluAlpha;                // Alpha for SwiGLU variant (reserved, float)
     float gluBias;                 // Bias for SwiGLU variant (reserved, float)
-
-    // Quantization related parameters
-    uint64_t dstType;              // Target quantization type
-    uint64_t roundMode;            // Rounding mode
-    uint64_t blockSize;            // Block size for quantization
-    uint64_t scaleAlg;             // Scale algorithm (0=OCP, 1=cuBLAS, 2=RNE)
     float maxDtypeValue;           // Maximum dtype value (reserved, used when scale_alg=2 and dst_type=FP4_E1M2)
-    uint64_t groupMode;            // Group index mode (0=count, 1=cumsum)
 };
 
 #endif // SWIGLU_MX_QUANT_TILING_DATA_H

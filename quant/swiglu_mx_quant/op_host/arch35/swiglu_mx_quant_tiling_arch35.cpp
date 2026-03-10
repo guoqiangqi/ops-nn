@@ -233,6 +233,7 @@ static ge::graphStatus ValidateInput(
             inputInfo.inputDimX, inputInfo.inputDimY, inputInfo.outputDimX);
 
     // Detect optional input group_index
+    inputInfo.groupIndexNum = 0;  // 初始值为 0
     auto groupIndexDesc = context->GetOptionalInputDesc(INPUT_GROUP_INDEX);
     if (groupIndexDesc != nullptr) {
         auto groupIndexDtype = groupIndexDesc->GetDataType();
@@ -246,6 +247,16 @@ static ge::graphStatus ValidateInput(
             OP_LOGE(context->GetNodeName(), "group_index has unsupported dtype %d", static_cast<int>(groupIndexDtype));
             return ge::GRAPH_FAILED;
         }
+
+        // 获取 group_index 的 shape 并校验维度必须为 1
+        auto groupIndexShape = context->GetOptionalInputShape(INPUT_GROUP_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context, groupIndexShape);
+        size_t groupIndexDimNum = groupIndexShape->GetStorageShape().GetDimNum();
+        OP_CHECK_IF(groupIndexDimNum != 1,
+            OP_LOGE(context->GetNodeName(), "group_index dimension must be 1, but got %zu", groupIndexDimNum),
+            return ge::GRAPH_FAILED);
+        inputInfo.groupIndexNum = groupIndexShape->GetStorageShape().GetDim(0);
+        OP_LOGI(context->GetNodeName(), "group_index exists with shape[0]=%ld", inputInfo.groupIndexNum);
     } else {
         inputInfo.groupIndexType = 0;
         OP_LOGI(context->GetNodeName(), "group_index does not exist");
@@ -353,45 +364,46 @@ static void FillTilingData(
     SwigluMxQuantTilingData& tilingData)
 {
     // Basic parameters
-    tilingData.usedCoreNum = static_cast<uint64_t>(tilingResult.usedCoreNum);
+    tilingData.usedCoreNum = tilingResult.usedCoreNum;
 
     // Data shape (from inputInfo)
-    tilingData.inputDimX = static_cast<uint64_t>(inputInfo.inputDimX);
-    tilingData.inputDimY = static_cast<uint64_t>(inputInfo.inputDimY);
-    tilingData.outputDimX = static_cast<uint64_t>(inputInfo.outputDimX);
+    tilingData.inputDimX = inputInfo.inputDimX;
+    tilingData.inputDimY = inputInfo.inputDimY;
+    tilingData.outputDimX = inputInfo.outputDimX;
 
     // Memory allocation
-    tilingData.basicX = static_cast<uint64_t>(tilingResult.basicX);
-    tilingData.basicY = static_cast<uint64_t>(tilingResult.basicY);
-    tilingData.maxBasicNumUbDimX = static_cast<uint64_t>(tilingResult.maxBasicNumUbDimX);
-    tilingData.maxBasicNumUbDimY = static_cast<uint64_t>(tilingResult.maxBasicNumUbDimY);
-    tilingData.ubLoopPerRow = static_cast<uint64_t>(tilingResult.ubLoopPerRow);
-    tilingData.ubTailPerRow = static_cast<uint64_t>(tilingResult.ubTailPerRow);
-    tilingData.isFullLoad = static_cast<uint64_t>(tilingResult.isFullLoad);
+    tilingData.basicX = tilingResult.basicX;
+    tilingData.basicY = tilingResult.basicY;
+    tilingData.maxBasicNumUbDimX = tilingResult.maxBasicNumUbDimX;
+    tilingData.maxBasicNumUbDimY = tilingResult.maxBasicNumUbDimY;
+    tilingData.ubLoopPerRow = tilingResult.ubLoopPerRow;
+    tilingData.ubTailPerRow = tilingResult.ubTailPerRow;
+    tilingData.isFullLoad = tilingResult.isFullLoad;
 
     // Inter-core split
-    tilingData.frontCoreNum = static_cast<uint64_t>(tilingResult.frontCoreNum);
-    tilingData.frontCoreBasicNumDimY = static_cast<uint64_t>(tilingResult.frontCoreBasicNumDimY);
-    tilingData.frontCoreLoopTimes = static_cast<uint64_t>(tilingResult.frontCoreLoopTimes);
-    tilingData.frontCoreLastLoopBasicNum = static_cast<uint64_t>(tilingResult.frontCoreLastLoopBasicNum);
-    tilingData.tailCoreBasicNumDimY = static_cast<uint64_t>(tilingResult.tailCoreBasicNumDimY);
-    tilingData.tailCoreLoopTimes = static_cast<uint64_t>(tilingResult.tailCoreLoopTimes);
-    tilingData.tailCoreLastLoopBasicNum = static_cast<uint64_t>(tilingResult.tailCoreLastLoopBasicNum);
+    tilingData.frontCoreNum = tilingResult.frontCoreNum;
+    tilingData.frontCoreBasicNumDimY = tilingResult.frontCoreBasicNumDimY;
+    tilingData.frontCoreLoopTimes = tilingResult.frontCoreLoopTimes;
+    tilingData.frontCoreLastLoopBasicNum = tilingResult.frontCoreLastLoopBasicNum;
+    tilingData.tailCoreBasicNumDimY = tilingResult.tailCoreBasicNumDimY;
+    tilingData.tailCoreLoopTimes = tilingResult.tailCoreLoopTimes;
+    tilingData.tailCoreLastLoopBasicNum = tilingResult.tailCoreLastLoopBasicNum;
 
     // SwiGLU parameters
     tilingData.activateLeft = attrParam.activateLeft ? 1 : 0;
-    tilingData.swiGluMode = static_cast<uint64_t>(attrParam.swigluMode);
+    tilingData.swiGluMode = attrParam.swigluMode;
     tilingData.clampLimit = attrParam.clampLimit;
     tilingData.gluAlpha = attrParam.gluAlpha;
     tilingData.gluBias = attrParam.gluBias;
 
     // Quantization parameters
-    tilingData.dstType = static_cast<uint64_t>(attrParam.dstType);
-    tilingData.roundMode = static_cast<uint64_t>(attrParam.roundMode);
-    tilingData.blockSize = static_cast<uint64_t>(attrParam.blockSize);
-    tilingData.scaleAlg = static_cast<uint64_t>(attrParam.scaleAlg);
+    tilingData.dstType = attrParam.dstType;
+    tilingData.roundMode = attrParam.roundMode;
+    tilingData.blockSize = attrParam.blockSize;
+    tilingData.scaleAlg = attrParam.scaleAlg;
     tilingData.maxDtypeValue = attrParam.maxDtypeValue;
-    tilingData.groupMode = static_cast<uint64_t>(attrParam.groupMode);
+    tilingData.groupMode = attrParam.groupMode;
+    tilingData.groupIndexNum = inputInfo.groupIndexNum;
 }
 
 static void PrintTilingData(

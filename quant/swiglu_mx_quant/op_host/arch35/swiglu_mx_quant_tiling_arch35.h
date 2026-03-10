@@ -42,6 +42,7 @@ struct SwigluMxQuantInputInfo {
     int64_t inputDimY{0};
     int64_t outputDimX{0};
     int64_t groupIndexType{0};  // 0=不存在, 1=int32, 2=int64
+    int64_t groupIndexNum{0};   // group_index 的第0维 shape，不存在时为 0
 };
 
 // ==================== 输出信息 ====================
