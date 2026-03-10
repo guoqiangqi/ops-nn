@@ -33,7 +33,6 @@ namespace optiling{
 using namespace AdaptiveAvgPool2dOp;
 bool AdaptiveAvgPool2DTilingSimt::IsCapable()
 {
-    std::cout <<"wxw enter simt simt"<< std::endl;
     return true;
 }
 
@@ -45,13 +44,6 @@ void AdaptiveAvgPool2DTilingSimt::SetTilingData()
     tilingData_->wInDim = input_.wIn;
     tilingData_->hOutDim = input_.hOut;
     tilingData_->wOutDim = input_.wOut;
-    std::cout << "tilingData_: nDim=" << tilingData_->nDim 
-          << ", cDim=" << tilingData_->cDim 
-          << ", hInDim=" << tilingData_->hInDim 
-          << ", wInDim=" << tilingData_->wInDim 
-          << ", hOutDim=" << tilingData_->hOutDim 
-          << ", wOutDim=" << tilingData_->wOutDim 
-          << std::endl;
 }
 
 ge::graphStatus AdaptiveAvgPool2DTilingSimt::DoOpTiling()
