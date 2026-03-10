@@ -2344,6 +2344,16 @@
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
+    <tr>
+    <td>norm</td>
+    <td><a href="../../norm/confusion_softmax_grad/README.md">confusion_softmax_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>融合算子，将mul、sum、sub三个算子进行融合。</td>
+  </tr>
   <tr>
     <td>norm</td>
     <td><a href="../../norm/deep_norm/README.md">deep_norm</a></td>
