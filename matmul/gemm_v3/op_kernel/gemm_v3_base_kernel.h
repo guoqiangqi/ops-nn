@@ -135,54 +135,24 @@ private:
     {
         if constexpr (formatA == DataFormat::ND) {
             if ((m_ == 1) || (mTileActual == 1 && !transA)) {
-                CopyGmToCbuf<formatA, DataFormat::ND>(dst,         // dst
-                                                      src,         // src
-                                                      mTileActual, // nTileActual
-                                                      mTileAlign,  // nTileCeil
-                                                      m_,          // nVal
-                                                      kTileActual, // dTileActual
-                                                      kTileAlign,  // dTileCeil
-                                                      k_);         // dVal
+                CopyGmToCbuf<formatA, DataFormat::ND>(
+                    dst, src, mTileActual, mTileAlign, m_, kTileActual, kTileAlign, k_);
             } else {
                 if constexpr (transA) {
-                    CopyGmToCbuf<formatA, DataFormat::NZ>(dst,         // dst
-                                                          src,         // src
-                                                          kTileActual, // nTileActual
-                                                          kTileAlign,  // nTileCeil
-                                                          k_,          // nVal
-                                                          mTileActual, // dTileActual
-                                                          mTileAlign,  // dTileCeil
-                                                          m_);         // dVal
+                    CopyGmToCbuf<formatA, DataFormat::NZ>(
+                        dst, src, kTileActual, kTileAlign, k_, mTileActual, mTileAlign, m_);
                 } else {
-                    CopyGmToCbuf<formatA, DataFormat::NZ>(dst,         // dst
-                                                          src,         // src
-                                                          mTileActual, // nTileActual
-                                                          mTileAlign,  // nTileCeil
-                                                          m_,          // nVal
-                                                          kTileActual, // dTileActual
-                                                          kTileAlign,  // dTileCeil
-                                                          k_);         // dVal
+                    CopyGmToCbuf<formatA, DataFormat::NZ>(
+                        dst, src, mTileActual, mTileAlign, m_, kTileActual, kTileAlign, k_);
                 }
             }
         } else {
             if constexpr (transA) {
-                CopyGmToCbuf<formatA, DataFormat::NZ>(dst,         // dst
-                                                      src,         // src
-                                                      kTileActual, // nTileActual
-                                                      kTileAlign,  // nTileCeil
-                                                      kAlign_,     // nVal
-                                                      mTileActual, // dTileActual
-                                                      mTileAlign,  // dTileCeil
-                                                      mAlign_);    // dVal
+                CopyGmToCbuf<formatA, DataFormat::NZ>(
+                    dst, src, kTileActual, kTileAlign, kAlign_, mTileActual, mTileAlign, mAlign_);
             } else {
-                CopyGmToCbuf<formatA, DataFormat::NZ>(dst,         // dst
-                                                      src,         // src
-                                                      mTileActual, // nTileActual
-                                                      mTileAlign,  // nTileCeil
-                                                      mAlign_,     // nVal
-                                                      kTileActual, // dTileActual
-                                                      kTileAlign,  // dTileCeil
-                                                      kAlign_);    // dVal
+                CopyGmToCbuf<formatA, DataFormat::NZ>(
+                    dst, src, mTileActual, mTileAlign, mAlign_, kTileActual, kTileAlign, kAlign_);
             }
         }
     }
@@ -196,43 +166,19 @@ private:
     {
         if constexpr (formatB == DataFormat::ND) {
             if constexpr (transB) {
-                CopyGmToCbuf<formatB, DataFormat::NZ>(dst,         // dst
-                                                      src,         // src
-                                                      nTileActual, // nTileActual
-                                                      nTileAlign,  // nTileCeil
-                                                      n_,          // nVal
-                                                      kTileActual, // dTileActual
-                                                      kTileAlign,  // dTileCeil
-                                                      k_);         // dVal
+                CopyGmToCbuf<formatB, DataFormat::NZ>(
+                    dst, src, nTileActual, nTileAlign, n_, kTileActual, kTileAlign, k_);
             } else {
-                CopyGmToCbuf<formatB, DataFormat::NZ>(dst,         // dst
-                                                      src,         // src
-                                                      kTileActual, // nTileActual
-                                                      kTileAlign,  // nTileCeil
-                                                      k_,          // nVal
-                                                      nTileActual, // dTileActual
-                                                      nTileAlign,  // dTileCeil
-                                                      n_);         // dVal
+                CopyGmToCbuf<formatB, DataFormat::NZ>(
+                    dst, src, kTileActual, kTileAlign, k_, nTileActual, nTileAlign, n_);
             }
         } else {
             if constexpr (transB) {
-                CopyGmToCbuf<formatB, DataFormat::NZ>(dst,         // dst
-                                                      src,         // src
-                                                      nTileActual, // nTileActual
-                                                      nTileAlign,  // nTileCeil
-                                                      nAlign_,     // nVal
-                                                      kTileActual, // dTileActual
-                                                      kTileAlign,  // dTileCeil
-                                                      kAlign_);    // dVal
+                CopyGmToCbuf<formatB, DataFormat::NZ>(
+                    dst, src, nTileActual, nTileAlign, nAlign_, kTileActual, kTileAlign, kAlign_);
             } else {
-                CopyGmToCbuf<formatB, DataFormat::NZ>(dst,         // dst
-                                                      src,         // src
-                                                      kTileActual, // nTileActual
-                                                      kTileAlign,  // nTileCeil
-                                                      kAlign_,     // nVal
-                                                      nTileActual, // dTileActual
-                                                      nTileAlign,  // dTileCeil
-                                                      nAlign_);    // dVal
+                CopyGmToCbuf<formatB, DataFormat::NZ>(
+                    dst, src, kTileActual, kTileAlign, kAlign_, nTileActual, nTileAlign, nAlign_);
             }
         }
     }
@@ -582,7 +528,7 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
                                                       kFragActual, // k
                                                       unitFlag,    // unitFlag
                                                       false,       // cmatrixSource
-                                                      initC));    // cmatrixInitVal
+                                                      initC));     // cmatrixInitVal
                 } else {
                     AscendC::Mmad(l0BaseC_,                        // C
                                   l0BufA,                          // A
@@ -677,7 +623,7 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
                 AscendC::PipeBarrier<PIPE_V>();
                 AscendC::Muls<AccumDtype, false>(ubSum_[i * VEC_ITER_NUMEL], // dst
                                                  ubSum_[i * VEC_ITER_NUMEL], // src
-                                                 beta_,                     // scalar
+                                                 beta_,                      // scalar
                                                  (uint64_t)0,                // mask (disabled)
                                                  (uint8_t)VEC_ITER_REPEAT,   // repeat
                                                  AscendC::UnaryRepeatParams(1, 1, 8, 8));
@@ -703,7 +649,7 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
             for (uint32_t i = 0; i < count; ++i) {
                 AscendC::Axpy<AccumDtype, AccumDtype, false>(ubSum_[i * VEC_ITER_NUMEL],  // dst
                                                              ubProd_[i * VEC_ITER_NUMEL], // src0
-                                                             alpha_,                       // src1
+                                                             alpha_,                      // src1
                                                              (uint64_t)0,                 // mask (disabled)
                                                              VEC_ITER_REPEAT,             // repeat
                                                              AscendC::UnaryRepeatParams(1, 1, 8, 8));
