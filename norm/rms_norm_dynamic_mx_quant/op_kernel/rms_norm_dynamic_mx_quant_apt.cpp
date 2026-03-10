@@ -28,6 +28,8 @@ using namespace RmsNormDynamicMxQuantNs;
 #define TILING_KEY_FULL_LOAD_OPTIMIZE 10000
 #define TILING_KEY_SPLIT_AXIS_OPTIMIZE 20000
 
+#define FLOAT_OVERFLOW_MODE_CTRL 60
+
 extern "C" __global__ __aicore__ void rms_norm_dynamic_mx_quant(
     GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mxscale, GM_ADDR rstd, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -38,10 +40,12 @@ extern "C" __global__ __aicore__ void rms_norm_dynamic_mx_quant(
 #endif
 
     if (TILING_KEY_IS(TILING_KEY_FULL_LOAD_GENERAL)) {
+        if constexpr (std::is_same<DTYPE_Y, fp8_e4m3fn_t>::value ||std::is_same<DTYPE_Y, fp8_e5m2_t>::value ) {//DST_TYPE_FP8_E4M3
         GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantFullLoadGeneralTilingData, tilingData, tiling);
         KernelRmsNormDynamicMxQuantFullLoadGeneral<DTYPE_X, DTYPE_GAMMA, DTYPE_Y> op;
         op.Init(x, gamma, beta, y, mxscale, rstd, &tilingData);
         op.Process();
+        }
     } /*else if (TILING_KEY_IS(TILING_KEY_FULL_LOAD_OPTIMIZE)) {
         GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantFullLoadOptimizeTilingData, tilingData, tiling);
         KernelRmsNormDynamicMxQuantFullLoadOptimize<DTYPE_X, DTYPE_GAMMA, DTYPE_Y> op;
