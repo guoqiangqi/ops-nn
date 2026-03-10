@@ -52,8 +52,6 @@ public:
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
-    ge::graphStatus PostTiling() override;
-    uint64_t GetTilingKey() const override;
 };
 }  // namespace optiling
 
