@@ -3,7 +3,6 @@
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
 #include "../pool_grad_common/arch35/pool_grad_struct_common.h"
-#include "../pool_grad_common/arch35/max_pool_grad_with_argmax_struct_common.h"
 #include "arch35/max_pool_grad_simt.h"
 
 using namespace AscendC;
