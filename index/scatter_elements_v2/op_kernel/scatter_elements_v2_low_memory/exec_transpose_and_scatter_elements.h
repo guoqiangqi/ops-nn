@@ -69,7 +69,85 @@ public:
         if (this->batchSize == 1) {
             this->ProcessMiddleDimBatchSizeOne();
         } else {
+            this->ProcessMiddleDimBatchSizeMore();
+        }
+    }
 
+    __aicore__ inline void ProcessMiddleDimBatchSizeMore() {
+        int32_t targetParts = this->batchSize;
+        uint32_t partSize = this->batchSize / targetParts;
+        uint32_t extraBatch = this->batchSize % targetParts;
+
+        using V = typename std::conditional<
+                  std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
+                  half,
+                  T
+                  >::type;
+        GlobalTensor<V> xDstGm;
+        GlobalTensor<int32_t> indicesDstGm;
+        GlobalTensor<V> updatesDstGm;
+        xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ V*>(this->workspace));
+        indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + partSize * this->xDim1 * this->xDim0 * sizeof(V)));
+        updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ V*>(this->workspace + partSize * (this->xDim1 * this->xDim0 * sizeof(V) +
+                                                                this->indicesDim1 * this->indicesDim0 * sizeof(int32_t))));
+
+        ScatterElementsV2NS::TransposeBatchForward<T, V, T> transposeVarBatchForward;
+        ScatterElementsV2NS::TransposeBatchForward<T, V, T> transposeUpdatesBatchForward;
+        ScatterElementsV2NS::TransposeBatchForward<U, int32_t, int32_t> transposeIndicesBatchForward;
+        ScatterElementsV2NS::TransposeBatchBackward<T, V, T> transposeDataBatchBackward;
+        ScatterElementsV2NS::ScatterElements<T, int32_t, MODE, IsScalar> scatterElements;
+
+        GlobalTensor<T> xSrcGm;
+        GlobalTensor<U> indicesSrcGm;
+        GlobalTensor<T> updatesSrcGm;
+        
+        for (uint32_t i = 0; i <= targetParts; i++) {
+            if (i == targetParts && extraBatch == 0) {
+                break;
+            }
+            uint32_t tileBatchSize = (i == targetParts ? extraBatch : partSize);
+            uint32_t tileStart = i * partSize;
+
+            uint32_t coreId = 0;
+            xSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->x) + tileStart * this->xDim1 * this->xDim0);
+            indicesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(this->indices) + tileStart * this->indicesDim1 * this->indicesDim0);
+            updatesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->updates) + tileStart * this->updatesDim1 * this->updatesDim0);
+            
+            transposeVarBatchForward.Init(xSrcGm, xDstGm, this->allUbLocal);
+            transposeVarBatchForward.SetCoreId(&coreId);
+            transposeVarBatchForward.SetShape(tileBatchSize, this->xDim0, this->xDim1);
+            transposeVarBatchForward.SetCoreNums(this->coreNums);
+            transposeVarBatchForward.Process();
+            
+            if (!this->updatesIsScalar) {
+                transposeUpdatesBatchForward.Init(updatesSrcGm, updatesDstGm, this->allUbLocal);
+                transposeUpdatesBatchForward.SetCoreId(&coreId);
+                transposeUpdatesBatchForward.SetShape(tileBatchSize, this->updatesDim0, this->updatesDim1);
+                transposeUpdatesBatchForward.SetCoreNums(this->coreNums);
+                transposeUpdatesBatchForward.Process();
+            } else {
+                updatesDstGm = this->updatesGm;
+            }
+            transposeIndicesBatchForward.Init(indicesSrcGm, indicesDstGm, this->allUbLocal);
+            transposeIndicesBatchForward.SetCoreId(&coreId);
+            transposeIndicesBatchForward.SetShape(tileBatchSize, this->indicesDim0, this->indicesDim1);
+            transposeIndicesBatchForward.SetCoreNums(this->coreNums);
+            transposeIndicesBatchForward.Process();
+            SyncAll();
+            scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
+            scatterElements.SetXInfo(this->xDim1, this->xDim0);
+            scatterElements.SetIndicesInfo(this->indicesDim1, this->indicesDim0);
+            scatterElements.SetUpdatesInfo(this->updatesDim1, this->updatesDim0);
+            scatterElements.SetCoreNums(this->coreNums);
+            scatterElements.Process();
+            SyncAll();
+            coreId = 0;
+            transposeDataBatchBackward.Init(xDstGm, xSrcGm, this->allUbLocal);
+            transposeDataBatchBackward.SetCoreId(&coreId);
+            transposeDataBatchBackward.SetShape(tileBatchSize, this->xDim1, this->xDim0);
+            transposeDataBatchBackward.SetCoreNums(this->coreNums);
+            transposeDataBatchBackward.Process();
+            SyncAll();
         }
     }
 
