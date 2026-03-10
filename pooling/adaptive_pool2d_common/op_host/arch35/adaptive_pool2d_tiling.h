@@ -56,7 +56,7 @@ struct BaseInput {
     uint64_t ubSize{0};
     ge::DataType xDtype{ge::DT_FLOAT};
     ge::DataType indicesDtype{ge::DT_INT32};
-    ge::Format dataFormat{ge::Format::FORMAT_NDHWC};
+    ge::Format dataFormat{ge::Format::FORMAT_NHWC};
     uint64_t nIn{0};
     uint64_t cIn{0};
     uint64_t hIn{0};

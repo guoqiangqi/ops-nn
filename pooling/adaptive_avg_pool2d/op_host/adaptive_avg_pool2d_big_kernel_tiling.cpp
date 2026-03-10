@@ -45,7 +45,7 @@ bool AdaptiveAvgPool2dBigKernelTiling::IsCapable()
     uint64_t kernelHMax = CalKernelSizeOneDimMax(input_.hIn, input_.hOut);
     uint64_t kernelWMax = CalKernelSizeOneDimMax(input_.wIn, input_.wOut);
     avgBigKernelInfo.kernelMaxHW = kernelHMax * kernelWMax;
-    bool isCapable = avgBigKernelInfo.kernelMaxHW >= ADAPTIVE_AVG_POOL2D_BIG_KERNEL_THERSHOLD;
+    bool isCapable = (avgBigKernelInfo.kernelMaxHW >= ADAPTIVE_AVG_POOL2D_BIG_KERNEL_THERSHOLD) && (input_.dataFormat == ge::Format::FORMAT_NCHW);
     OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool2dBigKernelTiling IsCapable check: %s", isCapable ? "true" : "false");
     return isCapable;
 }
