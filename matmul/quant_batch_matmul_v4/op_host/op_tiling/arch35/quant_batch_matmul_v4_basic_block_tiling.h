@@ -67,7 +67,7 @@ constexpr int64_t BYTE_SIZE = 8;
 constexpr int64_t SCALE_FACTOR_MAX = 2;
 constexpr int64_t K_MTE2_ALIGN_BASE_M_THRESHOLD = 64; // 当baseM大于等于这个值时，优先让KL1对齐到cacheline
 constexpr int64_t K_MTE2_ALIGN_K_THRESHOLD = 4096; // 当原始K大于等于这个值时，优先让KL1对齐到cacheline
-constexpr int64_t BASE_N_THRESHOLD = 128;
+constexpr int64_t BASE_N_THRESHOLD = 64;
 constexpr int64_t BASE_M_THRESHOLD = 64;
 constexpr double EPSILON = 1e-9;
 
