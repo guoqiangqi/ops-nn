@@ -28,7 +28,6 @@ ge::graphStatus AdaptivePool2dBaseTiling::GetAndCheckDataFormat()
 
 ge::graphStatus AdaptivePool2dBaseTiling::GetShapeAttrsInfo()
 {
-    std::cout <<"wxw enter GetShapeAttrsInfo"<< std::endl;
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
