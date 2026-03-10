@@ -493,20 +493,6 @@ static bool ProcessEmptyTensor(
 
 // =============================================================================================================================
 
-std::string ShapeToString(const gert::Shape& shape) {
-    std::ostringstream oss;
-    oss << "[";
-    if (shape.GetDimNum() > 0) {
-        for (size_t i = 0; i < shape.GetDimNum() - 1; ++i) {
-            oss << shape.GetDim(i) << ",";
-        }
-        oss << shape.GetDim(shape.GetDimNum() - 1);
-    }
-    oss << "]";
-    return oss.str();
-
-}
-
 class AddmmMatmulGraph : public Ops::NN::MatmulGraphImpl{
 public:
     using MatmulGraphImpl::MatmulGraphImpl;
