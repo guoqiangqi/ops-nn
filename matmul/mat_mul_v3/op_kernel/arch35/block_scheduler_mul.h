@@ -9,12 +9,12 @@
  */
 
 /* !
- * \file block_scheduler_one.h
+ * \file block_scheduler_mul.h
  * \brief
  */
 
-#ifndef CMCT_BLOCK_SCHEDULER_ONE_BUILTIN_H
-#define CMCT_BLOCK_SCHEDULER_ONE_BUILTIN_H
+#ifndef CMCT_BLOCK_SCHEDULER_MUL_BUILTIN_H
+#define CMCT_BLOCK_SCHEDULER_MUL_BUILTIN_H
 
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/block/block_scheduler_policy.h"
@@ -28,7 +28,7 @@ template <
     class L1TileShape_,
     class L0TileShape_
 >
-class BlockSchedulerOneBuiltIn {
+class BlockSchedulerMulBuiltIn {
 public:
     int64_t m_{0};
     int64_t n_{0};
@@ -42,10 +42,10 @@ public:
     using ProblemShape = ProblemShape_;
 
     struct Params {
-        const MatMulV3MNEqOneBasicTilingData* tilingData;
+        const MatMulToMulBasicTilingData* tilingData;
     };
 public:
-    __aicore__ inline BlockSchedulerOneBuiltIn(const ProblemShape& shape, const Params& params)
+    __aicore__ inline BlockSchedulerMulBuiltIn(const ProblemShape& shape, const Params& params)
     {
         useAllCoreNum_ = params.tilingData->useAllCoreNum;
         usedCoreNum_ = params.tilingData->usedCoreNum;
@@ -93,11 +93,11 @@ struct BlockSchedulerSelector<
     ProblemShape_,
     L1TileShape_,
     L0TileShape_,
-    Cmct::Gemm::BuiltInOneScheduler,
+    Cmct::Gemm::BuiltInMulScheduler,
     TransA_,
     TransB_
 > {
-using SchedulerOp = BlockSchedulerOneBuiltIn<ProblemShape_, L1TileShape_, L0TileShape_>;
+using SchedulerOp = BlockSchedulerMulBuiltIn<ProblemShape_, L1TileShape_, L0TileShape_>;
 };
 
 } // namespace Block
