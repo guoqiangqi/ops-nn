@@ -72,7 +72,7 @@ inline static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2,
     if (x2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
         auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
         auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-        if (npuArch != NpuArch::DAV_2201) {
+        if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510)) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID,
                 "transposebatchmatmulweightnz is unsupported by the current SOC version [%s].",
