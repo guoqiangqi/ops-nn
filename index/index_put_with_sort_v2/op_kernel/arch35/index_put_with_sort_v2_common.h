@@ -49,13 +49,14 @@ __aicore__ inline void CopyOut(const GlobalTensor<PARAM_T>& dstTensor, const Loc
 }
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
-__aicore__ inline void GetSumValue (int64_t colLen, uint32_t vfLen, uint16_t loopCnt, __local_mem__ SELF_TYPE* valueAddr, __local_mem__ SELF_TYPE* valueSumAddr, __local_mem__ CAST_TYPE* castSumAddr) {
+__aicore__ inline void GetSumValue ( __local_mem__ SELF_TYPE* valueAddr, __local_mem__ SELF_TYPE* valueSumAddr, __local_mem__ CAST_TYPE* castSumAddr, 
+    int64_t colLen, uint32_t vfLen, uint16_t loopCnt) {
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::RegTensor<SELF_TYPE> valueReg;
+        AscendC::MicroAPI::RegTensor<SELF_TYPE> valueSumReg;
         AscendC::MicroAPI::RegTensor<CAST_TYPE> valueCastReg;
         AscendC::MicroAPI::RegTensor<CAST_TYPE> castsumReg;
-        AscendC::MicroAPI::RegTensor<CAST_TYPE> valueSumReg;
         AscendC::MicroAPI::MaskReg valueMaskReg;
         for (uint16_t i = 0; i < loopCnt; i++) {
             valueMaskReg = AscendC::MicroAPI::UpdateMask<CAST_TYPE>(colLen);
@@ -67,26 +68,26 @@ __aicore__ inline void GetSumValue (int64_t colLen, uint32_t vfLen, uint16_t loo
                 AscendC::MicroAPI::Cast<CAST_TYPE, SELF_TYPE, castTrait16ToFloat>(valueCastReg, valueReg, valueMaskReg);
                 AscendC::MicroAPI::Add(castsumReg, valueCastReg, castsumReg, valueMaskReg);
                 DataCopy(castSumAddrOfst, castsumReg, valueReg);
-            } else if (IsSameType<SELF_TYPE, int64_t>::bool) {
-                auto valueSumAddrOfst = valueSumAddr + i * vfLen;
-                DataCopy(valueSumReg, valueSumAddrOfst);
-                AscendC::MicroAPI::Or(valueSumReg, valueReg, valueSumReg, valueMaskReg);
-                DataCopy(valueSumAddrOfst, valueSumReg, valueMaskReg);
             } else {
                 auto valueSumAddrOfst = valueSumAddr + i * vfLen;
                 DataCopy(valueSumReg, valueSumAddrOfst);
-                AscendC::MicroAPI::Add(valueSumReg, valueReg, valueSumReg, valueMaskReg);
-                DataCopy(valueSumAddrOfst, valueSumReg, valueMaskReg);
+                if constexpr (IsSameType<SELF_TYPE, int64_t>::bool) {
+                    AscendC::MicroAPI::Or(valueSumReg, valueReg, valueSumReg, valueMaskReg);
+                } else {
+                    AscendC::MicroAPI::Add(valueSumReg, valueReg, valueSumReg, valueMaskReg);
+                }
+                DataCopy(valueSumAddrOfst, valueSumReg, valueMaskReg);             
             }
         }
     }  
 }
 
 template<typename SELF_TYPE, bool ACCUMULATE, typename CAST_TYPE>
-__aicore__ inline void CastSumValue (int64_t colLen, uint32_t vfLen, uint16_t loopCnt, __local_mem__ SELF_TYPE* valueSumAddr, __local_mem__ CAST_TYPE* castSumAddr) {
+__aicore__ inline void CastSumValue ( __local_mem__ SELF_TYPE* valueSumAddr, __local_mem__ CAST_TYPE* castSumAddr, 
+    int64_t colLen, uint32_t vfLen, uint16_t loopCnt) {
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<CAST_TYPE> valueSumReg;
+        AscendC::MicroAPI::RegTensor<SELF_TYPE> valueSumReg;
         AscendC::MicroAPI::RegTensor<CAST_TYPE> valueCastReg;
         AscendC::MicroAPI::MaskReg valueMaskReg;
         for (uint16_t i = 0; i < loopCnt; i++) {
