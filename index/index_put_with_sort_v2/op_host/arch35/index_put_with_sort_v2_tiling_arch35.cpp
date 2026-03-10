@@ -15,7 +15,7 @@
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "index_put_with_sort_v2_tiling_arch35.h"
-
+#include "index/index_put_with_sort_v2/op_kernel/arch35/index_put_with_sort_v2_struct.h"
 namespace optiling
 {
 using namespace Ops::NN::OpTiling;

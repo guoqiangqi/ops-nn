@@ -22,6 +22,7 @@
  	     ASCENDC_TPL_BOOL_DECL(ACCUMULATE, 0, 1),
  	     ASCENDC_TPL_BOOL_DECL(ALL_INDEXED, 0, 1),
  	     ASCENDC_TPL_BOOL_DECL(INDEXED_BLOCK_MODE, 0, 1),
+ 	     ASCENDC_TPL_BOOL_DECL(IS_CAST, 0, 1),
  	     ASCENDC_TPL_BOOL_DECL(KERNEL_SIMD, 0, 1),
  	 );
  	 
@@ -30,18 +31,20 @@
  	         ASCENDC_TPL_BOOL_SEL(ACCUMULATE, 0, 1),
  	         ASCENDC_TPL_BOOL_SEL(ALL_INDEXED, 0, 1),
  	         ASCENDC_TPL_BOOL_SEL(INDEXED_BLOCK_MODE, 0, 1)
+ 	         ASCENDC_TPL_BOOL_DECL(IS_CAST, 0, 1),
  	         ASCENDC_TPL_BOOL_SEL(KERNEL_SIMD, 0)
  	     ),
  	     ASCENDC_TPL_ARGS_SEL(
  	         ASCENDC_TPL_BOOL_SEL(ACCUMULATE, 0, 1),
  	         ASCENDC_TPL_BOOL_SEL(ALL_INDEXED, 0, 1),
  	         ASCENDC_TPL_BOOL_SEL(INDEXED_BLOCK_MODE, 0, 1)
+ 	         ASCENDC_TPL_BOOL_DECL(IS_CAST, 0, 1),
  	         ASCENDC_TPL_BOOL_SEL(KERNEL_SIMD, 1)
  	     ),
  	 )
  	 
  	 
- 	 class IndexPutWithSortV2SmidTilingData {
+ 	 class IndexPutWithSortV2SimdTilingData {
  	 public:
  	     int64_t nonIndexedDimNum = 0;
  	     int64_t indexedDimSize = 0;

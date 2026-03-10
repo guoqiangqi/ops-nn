@@ -31,9 +31,9 @@ constexpr uint32_t UB_BLOCK = 512;
 constexpr uint32_t IDX_BLOCK = 128;
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
-class IndexPutWithSortV2Kernel {
+class IndexPutWithSortV2SIMDKernel {
 private:
-    __aicore__ inline IndexPutWithSortV2Kernel(TPipe *pipe, const IndexPutWithSortV2TilingData *tilingData)
+    __aicore__ inline IndexPutWithSortV2SIMDKernel(TPipe *pipe, const IndexPutWithSortV2TilingData *tilingData)
         : Ppipe_(pipe), tilingData_(tilingData)
     {}
 
@@ -83,7 +83,7 @@ private:
 };
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
-__aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::Init(GM_ADDR self, GM_ADDR sortIndices, 
+__aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::Init(GM_ADDR self, GM_ADDR sortIndices, 
             GM_ADDR posIdx, GM_ADDR values, GM_ADDR output, GM_ADDR workspace)
 {
     outputGm_.SetGlobalBuffer((__gm__ SELF_TYPE *)output);
@@ -108,7 +108,7 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
 }
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
-__aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::CopyInIdx(int64_t rowIdx, int64_t colIdx, 
+__aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::CopyInIdx(int64_t rowIdx, int64_t colIdx, 
     int64_t rowLen, int64_t colLen, bool isRowLoopEnd)
 {
     LocalTensor<SELF_TYPE> valueLocal = valueQue_.AllocTensor<SELF_TYPE>(); 
@@ -143,7 +143,7 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
 }
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
-__aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::ComputeFirstStep(int64_t rowIdx, int64_t colIdx, 
+__aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::ComputeFirstStep(int64_t rowIdx, int64_t colIdx, 
     int64_t rowLen, int64_t colLen, bool isRowLoopEnd)
 {
     LocalTensor<IDX_TYPE> indexLocal = indexQue_.DeQue<IDX_TYPE>();
@@ -184,13 +184,26 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
                         Duplicate(valueSumLocal, (SELF_TYPE)0, tilingData_.ubFactor);
                     }
                 }
-                if (preIndex != curIndex && k == 0) {    //索引第一次出现,需要先将src完成累加
-                    int64_t selfGmOfst = curIndex * tilingData_.nonIndexedDimSize + blockCol * tilingData_.colBlockFactor
-                        + colIdx * tilingData_.ubFactor;
-                    if constexpr (IS_CAST || IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8>::value || 
-                                IsSameType<SELF_TYPE, int64_t>::bool) {
+
+                if constexpr (!ACCUMULATE) {
+                    if (preIndex != curIndex && k == 0) {
+                        int64_t gmOfset = curIndex * tilingData_.nonIndexedDimSize + blockCol * tilingData_.colBlockFactor
+                                + colIdx * tilingData_.ubFactor;
+                        int64_t valueGmOfst = posidxLocal(row) * tilingData_.nonIndexedDimSize + blockCol * tilingData_.colBlockFactor
+                            + colIdx * tilingData_.ubFactor;
                         CopyIn<SELF_TYPE>(valueLocal, valuesGm_[valueGmOfst], colLen);
-                        GetSumValue(colLen, vfLen, loopCnt, valueAddr, valueSumAddr, castSumAddr);
+                        CopyOut<SELF_TYPE>(outputGm_[gmOfset], valueSumLocal, colLen);
+                        break;
+                    }
+                } else {
+                    if (preIndex != curIndex && k == 0) {    //索引第一次出现,需要先将src完成累加
+                        int64_t selfGmOfst = curIndex * tilingData_.nonIndexedDimSize + blockCol * tilingData_.colBlockFactor
+                            + colIdx * tilingData_.ubFactor;
+                        if constexpr (IS_CAST || IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8>::value || 
+                                    IsSameType<SELF_TYPE, int64_t>::bool) {
+                            CopyIn<SELF_TYPE>(valueLocal, valuesGm_[valueGmOfst], colLen);
+                            GetSumValue(colLen, vfLen, loopCnt, valueAddr, valueSumAddr, castSumAddr);
+                        }
                     }
                 }
 
@@ -229,13 +242,13 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
                 int64_t gmOfset = curIndex * tilingData_.nonIndexedDimSize + blockCol * tilingData_.colBlockFactor 
                         + colIdx * tilingData_.ubFactor;
                 if constexpr (IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8>::value) {        
-                    CopyOut<SELF_TYPE>(outputGm_[rowOfset], valueSumLocal, colLen);
+                    CopyOut<SELF_TYPE>(outputGm_[gmOfset], valueSumLocal, colLen);
                 } else if (IS_CAST) {
                     CastSumValue(colLen, vfLen, loopCnt, valueSumAddr, castSumAddr);
-                    CopyOut<SELF_TYPE>(outputGm_[rowOfset], valueSumLocal, colLen);
+                    CopyOut<SELF_TYPE>(outputGm_[gmOfset], valueSumLocal, colLen);
                 } else {
                     SetAtomicAdd<SELF_TYPE>();
-                    CopyOut<SELF_TYPE>(outputGm_[rowOfset], valueSumLocal, colLen);
+                    CopyOut<SELF_TYPE>(outputGm_[gmOfset], valueSumLocal, colLen);
                     SetAtomicNone();
                 }
             }
@@ -258,7 +271,7 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
 }
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
-__aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::ProcessFirstStep(void)
+__aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::ProcessFirstStep(void)
 {
     if (blockId_ >= blockNum_) {
         return;
@@ -314,7 +327,13 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
 }
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
-__aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::Process(void) 
+__aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::ProcessSecondStep(void)
+{
+
+}
+
+template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
+__aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::Process(void) 
 {
     ProcessFirstStep();
     AscendC::SyncAll();
