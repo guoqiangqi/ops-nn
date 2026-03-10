@@ -102,7 +102,7 @@ aclnnStatus aclnnInplaceAddmm(
       <td>数据类型需要与mat1@mat2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</td>
       <td rowspan="2">BFLOAT16、FLOAT16、FLOAT32</td>
       <td rowspan="2">ND</td>
-      <td rowspan="2">1~2</td>
+      <td rowspan="2">0~2</td>
       <td rowspan="2">√</td>
     </tr>
     <tr><td>需要与mat1@mat2满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</td></tr>
@@ -506,6 +506,7 @@ aclnnStatus aclnnInplaceAddmm(
     - aclnnAddmm&aclnnInplaceAddmm默认非一致性实现，支持通过aclrtCtxSetSysParamOpt开启一致性。
     - 例如，在进行矩阵乘时，不同基本块的累加顺序可能不同，这可能会导致相同数据在不同行的计算结果出现细微差异。然而，在开启强一致性计算的情况下，即使在不同的行中，只要输入相同，计算结果也将相同。
 
+- aclnnAddmm的self矩阵仅支持输入标量，不支持输入空tensor。
 
 ## 调用示例
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
