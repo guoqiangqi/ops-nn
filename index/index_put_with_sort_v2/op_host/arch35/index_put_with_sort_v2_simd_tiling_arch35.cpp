@@ -81,6 +81,8 @@ void IndexPutWithSortV2SIMDTiling::SetTilingData()
 
     tilingData->indicesFactor = indicesFactor_;
     tilingData->ubFactor = ubFactor_;
+    tilingData->ubTailFactor = ubTailFactor_;
+    
     tilingData->colLoop = colLoop_;
     tilingData->rowBlockFactor = rowBlockFactor_;
     tilingData->rowUseCoreNum = rowUseCoreNum_;
@@ -147,7 +149,7 @@ ge::graphStatus IndexPutWithSortV2SIMDTiling::DoOpTiling()
     inOutUb_ = Ops::Base::CeilAlign(nonIndexedDimSize_ * xTypeSize, UB_BLOCK);   // 一行输入/输出
     xCastDtypeSize_ = xTypeSize;
     int64_t resUb = availableUb - (inOutUb_ * B2_SIZE); // input + output
-    if ((xTypeSize == B2_SIZE || xDataType_ == ge::DT_INT8 || xDataType_ == ge::DT_UINT8) && accumulate_) { // bool 不动，  uin8 ,int8 cast to int32
+    if (xTypeSize == B2_SIZE && accumulate_) {
         isCast_ = true;
         xCastDtypeSize_ = B4_SIZE;
         int64_t castUb = inOutUb_ * (B4_SIZE / xTypeSize);

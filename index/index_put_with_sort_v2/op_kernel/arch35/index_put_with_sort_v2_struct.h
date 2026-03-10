@@ -51,6 +51,7 @@ public:
     int64_t nonIndexedDimSize = 0;
     int64_t indicesFactor = 0;
     int64_t ubFactor = 0;
+    int64_t ubTailFactor = 0;
     int64_t colLoop = 0;
     int64_t rowBlockFactor = 0;
     int64_t rowUseCoreNum = 0;
