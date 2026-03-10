@@ -35,7 +35,7 @@ public:
 private:
     using xCopyDtype = std::conditional_t<IsSameType<T, int4b_t>::value, uint8_t, T>;
     TPipe pipe_;
-    constexpr static int32_t bufferNum = 1;
+    constexpr static int32_t bufferNum = 2;
     TQue<QuePosition::VECIN, bufferNum> inQueueX_;
     TQue<QuePosition::VECIN, bufferNum> inQueueScale_;
     TQue<QuePosition::VECIN, bufferNum> inQueueOffset_;
