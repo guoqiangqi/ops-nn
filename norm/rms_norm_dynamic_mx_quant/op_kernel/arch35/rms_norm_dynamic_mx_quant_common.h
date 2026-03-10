@@ -119,6 +119,8 @@ __aicore__ inline void CalcMxQuantElementWithScale(
     constexpr static CastTrait castTrait = {RegLayout::ZERO, SatMode::UNKNOWN, MaskMergeMode::ZEROING, roundMode};
     constexpr static CastTrait castTraitFp32ToBf16 = {
         RegLayout::ZERO, SatMode::NO_SAT, MaskMergeMode::ZEROING, roundMode};
+    constexpr static CastTrait castTraitFp32ToFp8 = {
+        RegLayout::ZERO, SatMode::SAT, MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
     RegTensor<bfloat16_t> valueRegTensor;
     RegTensor<outType> y;
@@ -127,16 +129,16 @@ __aicore__ inline void CalcMxQuantElementWithScale(
     Mul(in, in, (RegTensor<float>&)scaleReprocal, mask);
 
     if constexpr (IsSameType<outType, fp8_e4m3fn_t>::value || IsSameType<outType, fp8_e5m2_t>::value) {
-        // Cast<outType, float, castTrait>(y, in, mask);
+        Cast<outType, float, castTraitFp32ToFp8>(y, in, mask);
     } else {
         CalcMxQuantElement<roundMode, outType>(in, maxEle, mask);
         Cast<bfloat16_t, float, castTraitFp32ToBf16>(valueRegTensor, in, mask);
-        // Pack((RegTensor<uint16_t>&)valueRegTensor, (RegTensor<uint32_t>&)valueRegTensor);
+        Pack((RegTensor<uint16_t>&)valueRegTensor, (RegTensor<uint32_t>&)valueRegTensor);
         Cast<outType, bfloat16_t, castTrait>(y, valueRegTensor, mask);
     }
 
-    // Pack(yRegTensor, (RegTensor<uint32_t>&)y);
-    // Pack(out, yRegTensor);
+    Pack(yRegTensor, (RegTensor<uint32_t>&)y);
+    Pack(out, yRegTensor);
 }
 
 template <AscendC::RoundMode roundMode, typename outType>
@@ -198,7 +200,7 @@ __aicore__ inline void ComputeMxQuantBlock(
         Select<int32_t>(mxScaleRegTensor, mxScaleRegTensor, fp8NanRegTensor, infMask);
         Select<int32_t>(mxScaleRegTensor, mxScaleRegTensor, zeroRegTensor, zeroMask);
 
-        // Pack(mxScale, mxScaleRegTensor);
+        Pack(mxScale, (RegTensor<uint16_t>&)mxScaleRegTensor);
 
         if (i == 0) {
             DataCopyUnAlign(mxscaleAddr, mxScale, u1, VF_LEN_FP32);
@@ -241,7 +243,7 @@ __aicore__ inline void ComputeMxQuantBlock(
         Select<int32_t>(mxScaleRegTensor, mxScaleRegTensor, fp8NanRegTensor, infMask);
         Select<int32_t>(mxScaleRegTensor, mxScaleRegTensor, zeroRegTensor, zeroMask);
 
-        // Pack(mxScale, mxScaleRegTensor);
+        Pack(mxScale, (RegTensor<uint16_t>&)mxScaleRegTensor);
 
         if (regLoop == 0) {
             DataCopyUnAlign(mxscaleAddr, mxScale, u1, tailVfLen);
