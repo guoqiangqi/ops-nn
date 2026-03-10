@@ -239,8 +239,8 @@ public:
             auto curGmAKL1 = curGmBKL1;
 
             // A, B GM->L1
-            auto layoutAL1 = MakeLayoutAL1::Execute(curM, curPadAKL1);
-            auto layoutBL1 = MakeLayoutBL1::Execute(curPadBKL1, curN);
+            auto layoutAL1 = MakeLayoutAL1::Execute(curM, curPadKL1);
+            auto layoutBL1 = MakeLayoutBL1::Execute(curPadKL1, curN);
             auto tensorAL1 = AscendC::Te::MakeTensor(
                 AscendC::Te::MakeL1memPtr((__cbuf__ AType*)l1BufferAOffset_[l1BufId]), layoutAL1);
             auto tensorBL1 = AscendC::Te::MakeTensor(
