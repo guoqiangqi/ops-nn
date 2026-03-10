@@ -317,8 +317,8 @@ __aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T, OFFSET_T>::
     auto inputData = (__gm__ VALUE_T*)origx_.GetPhyAddr();
     auto outputData = (__gm__ VALUE_T*)y_.GetPhyAddr();
     auto indicesData = (__gm__ INDICES_T*)argmax_.GetPhyAddr();
-    int64_t totalSize = nbatch * inputChannel * outputDi * outputHeight * outputWidth;
-    if constexpr (Format_T == 0 && !useINT64Index) {
+    int64_t totalSize = nbatch * inputChannel * outputHeight * outputWidth;
+    if constexpr (Format_T == 0 && std::is_same<OFFSET_T, int32_t>::value) {
         uint32_t m_[3] = {1, 1, 1};
         uint32_t shift_[3] = {1, 1, 1};
         GetUintDivMagicAndShift(m_[DIM_0], shift_[DIM_0], static_cast<uint32_t>(outputWidth));
@@ -328,7 +328,7 @@ __aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T, OFFSET_T>::
                                                                         outputWidth, kH, kW, dH, dW, padH, padW,
                                                                         dilationH, dilationW, outputData, indicesData, blockIdx_, blockNum_,
                                                                         m_[DIM_0], shift_[DIM_0], m_[DIM_1], shift_[DIM_1]);
-    } else if constexpr (Format_T == 1 && !useINT64Index) {
+    } else if constexpr (Format_T == 1 && std::is_same<OFFSET_T, int32_t>::value) {
         uint32_t m_[4] = {1, 1, 1, 1};
         uint32_t shift_[4] = {1, 1, 1, 1};
         GetUintDivMagicAndShift(m_[DIM_0], shift_[DIM_0], static_cast<uint32_t>(inputChannel));
@@ -339,7 +339,7 @@ __aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T, OFFSET_T>::
                                                                         outputWidth, kH, kW, dH, dW, padH, padW, 
                                                                         dilationH, dilationW, outputData, indicesData, blockIdx_, blockNum_, m_[DIM_0], shift_[DIM_0],
                                                                         m_[DIM_1], shift_[DIM_1], m_[DIM_2], shift_[DIM_2]);
-    } else if constexpr (Format_T == 0 && useINT64Index) {
+    } else if constexpr (Format_T == 0 && std::is_same<OFFSET_T, int64_t>::value) {
         uint64_t m_[3] = {1, 1, 1};
         uint64_t shift_[3] = {1, 1, 1};
         GetUintDivMagicAndShift(m_[DIM_0], shift_[DIM_0], static_cast<uint64_t>(outputWidth));
@@ -349,7 +349,7 @@ __aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T, OFFSET_T>::
                                                                         outputWidth, kH, kW, dH, dW, padH, padW,
                                                                         dilationH, dilationW, outputData, indicesData, blockIdx_, blockNum_,
                                                                         m_[DIM_0], shift_[DIM_0], m_[DIM_1], shift_[DIM_1]);
-    } else if constexpr (Format_T == 1 && useINT64Index) {
+    } else if constexpr (Format_T == 1 && std::is_same<OFFSET_T, int64_t>::value) {
         uint64_t m_[4] = {1, 1, 1, 1};
         uint64_t shift_[4] = {1, 1, 1, 1};
         GetUintDivMagicAndShift(m_[DIM_0], shift_[DIM_0], static_cast<uint64_t>(inputChannel));
