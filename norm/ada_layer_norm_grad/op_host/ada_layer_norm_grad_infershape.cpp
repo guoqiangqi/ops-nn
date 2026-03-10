@@ -33,8 +33,7 @@ static constexpr int OUTPUT_PD_GAMMA_INDEX = 3;
 static constexpr int OUTPUT_PD_BETA_INDEX = 4;
 
 
-static bool CheckAllNotNull(gert::InferShapeContext* context, 
-                           const std::vector<const gert::Shape*>& shapes) {
+static bool CheckAllNotNull(const std::vector<const gert::Shape*>& shapes) {
     for (auto shape : shapes) {
         if (shape == nullptr) {
             return false;

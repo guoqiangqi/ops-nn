@@ -226,12 +226,10 @@ public:
             PipeBarrier<PIPE_V>();
         }
 
-
         Adds(buffer2, buffer2, 1.0f, calcNum);//1+scale
         PipeBarrier<PIPE_V>();
         
         Adds(buffer1, buffer1, -meanIn, calcNum);//x-mean
-        PipeBarrier<PIPE_V>();
 
         queOut4.EnQue(buffer4);
         buffer4 = queOut4.DeQue<float>();
@@ -244,14 +242,9 @@ public:
         PipeBarrier<PIPE_V>();
         Muls(buffer5, buffer1, rstdIn, calcNum);//(x-mean)*rstd
 
-        event_t event0 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-        SetFlag<HardEvent::MTE3_V>(event0);
-        WaitFlag<HardEvent::MTE3_V>(event0);
-
         buffer4 = queOut4.AllocTensor<float>();
         PipeBarrier<PIPE_V>();
         Mul(buffer4, buffer0, buffer2, calcNum);// dy*(1+scale)
-        PipeBarrier<PIPE_V>();
 
         queOut5.EnQue(buffer5);
         buffer5 = queOut5.DeQue<float>();
@@ -267,19 +260,12 @@ public:
         Mul(buffer2, buffer4, buffer3, calcNum);//(1+scale)*dy*gamma
         PipeBarrier<PIPE_V>();
 
-        event_t event1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-        SetFlag<HardEvent::MTE3_V>(event1);
-        WaitFlag<HardEvent::MTE3_V>(event1);
-
         Mul(buffer4, buffer5, buffer4, calcNum);//(x-mean)*rstd * (1+scale)*dy
         PipeBarrier<PIPE_V>();
 
         Mul(buffer1, buffer3, buffer5, calcNum);//gamma*(x-mean)*rstd
         PipeBarrier<PIPE_V>();
         
-        event_t event2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        SetFlag<HardEvent::V_MTE3>(event2);
-        WaitFlag<HardEvent::V_MTE3>(event2);
         queOut4.EnQue(buffer4);
         buffer4 = queOut4.DeQue<float>();
 
@@ -294,29 +280,19 @@ public:
         Add(buffer1, buffer3, buffer1, calcNum);//gamma*(x-mean)*rstd+beta
         PipeBarrier<PIPE_V>();
 
-        event_t event3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-        SetFlag<HardEvent::MTE3_V>(event3);
-        WaitFlag<HardEvent::MTE3_V>(event3);
         Mul(buffer4, buffer0, buffer1, calcNum);//dy*(gamma*(x-mean)*rstd+beta)
         PipeBarrier<PIPE_V>();
 
-        event_t event4 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        SetFlag<HardEvent::V_MTE3>(event4);
-        WaitFlag<HardEvent::V_MTE3>(event4);
         queOut4.EnQue(buffer4);
         buffer4 = queOut4.DeQue<float>();
         SetAtomicAdd<float>();
         DataCopyPad(dScaleWorkspaceGM[rowOfBatch * colAlign + ubIndex * ubFormer], buffer4, intriParams); // workspace dscale
         SetAtomicNone();
 
-
         PipeBarrier<PIPE_V>();
         Mul(buffer5, buffer2, buffer5, calcNum);//(1+scale)*dy*gamma*(x-mean)*rstd
         PipeBarrier<PIPE_V>();
 
-        event_t event5 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-        SetFlag<HardEvent::MTE3_V>(event5);
-        WaitFlag<HardEvent::MTE3_V>(event5);
         Adds(buffer4, buffer2, 0.0f, calcNum);//(1+scale)*dy*gamma
         PipeBarrier<PIPE_ALL>();
 
