@@ -45,6 +45,9 @@ constexpr uint16_t MAX_EXP_FOR_FP8 = 0x00ff;
 constexpr uint32_t MAX_EXP_FOR_FP8_IN_FP32 = 0x000000ff;
 constexpr uint16_t SPECIAL_VALUE_E2M1 = 0x00ff;
 constexpr uint16_t SPECIAL_VALUE_E1M2 = 0x007f;
+constexpr uint16_t TAIL_BIT_ADD_6 = 0x003F
+constexpr uint16_t TAIL_BIT_ADD_7 = 0x001F
+constexpr uint16_t tailAddValue = (dst_max_value == 6) ? TAIL_BIT_ADD_6 : TAIL_BIT_ADD_7;
 constexpr uint16_t THRESHOLD_E2M1 = 0x0100;
 constexpr uint16_t THRESHOLD_E1M2 = 0x0080;
 constexpr uint16_t NEW_MANTISSA = 0x0008;
