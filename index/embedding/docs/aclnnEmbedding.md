@@ -15,8 +15,7 @@
 
 ## 功能说明
 
-- **接口说明：**把数据集合映射到向量空间，进而将数据进行量化。embedding的二维权重张量为weight(m+1行，n列)，对于任意输入索引张量indices（如1行3列），输出out是一个3行n列的张量。
-- **计算公式：**
+- **接口说明：**把数据集合映射到向量空间，进而将数据进行量化。embedding的二维权重张量为weight(m+1行，n列)，对于任意输入索引张量indices（如1行3列），输出out是一个3行n列的张量, 如下所示：
 
 $$
 \begin{aligned}
@@ -109,7 +108,7 @@ aclnnStatus aclnnEmbedding(
         <td>out</td>
         <td>输出</td>
         <td>嵌入矩阵检索后的结果。</td>
-        <td>dtype需要与weight相同</td>
+        <td>dtype需要与weight相同。</td>
         <td>BF16、FLOAT16、FLOAT、UINT8、INT8、UINT16、INT16、UINT、INT、INT64、UINT64、BOOL、DOUBLE、COMPLEX64、COMPLEX32</td>
         <td>ND</td>
         <td>-</td>

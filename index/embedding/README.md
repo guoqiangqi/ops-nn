@@ -37,7 +37,7 @@ $$
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
+<table style="undefined;table-layout: fixed; width: 1100px"><colgroup>
   <col style="width: 140px">
   <col style="width: 140px">
   <col style="width: 180px">
