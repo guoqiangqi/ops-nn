@@ -275,5 +275,6 @@ static ge::graphStatus LpLossTilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+// tiling注册入口
 IMPL_OP_OPTILING(LpLoss).Tiling(LpLossTilingFunc).TilingParse<LpLossCompileInfo>(TilingParseForLpLoss);
 } // namespace optiling
