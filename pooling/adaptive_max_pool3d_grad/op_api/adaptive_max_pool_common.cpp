@@ -54,8 +54,7 @@ bool CheckNotNullPtr(
     OP_CHECK_NULL(gradInput, return false);
     return true;
 }
-
-static const std::initializer_list<op::DataType> GetDtypeSupportListBySocVersion()
+const std::initializer_list<op::DataType> GetDtypeSupportListBySocVersion()
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     switch (socVersion) {
@@ -104,7 +103,7 @@ bool CheckShapeSame(
     return true;
 }
 
-static bool CheckDtypeValid(
+bool CheckDtypeValid(
     const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, const aclTensor* gradInput)
 {
     OP_CHECK_DTYPE_NOT_SAME(self, gradOutput, return false);
