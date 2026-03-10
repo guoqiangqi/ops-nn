@@ -11,19 +11,28 @@
 #ifndef NN_ADD_LAYER_NORM_FUSION_UTILS_H
 #define NN_ADD_LAYER_NORM_FUSION_UTILS_H
 #include "ge/ge_utils.h"
+#include "graph/types.h"
+#include "graph/tensor.h"
+#include "graph/gnode.h"
+#include "graph/ascend_string.h"
+#include "fusion/subgraph_boundary.h"
+#include "fusion/match_result.h"
+#include "fusion/pass/pattern_fusion_pass.h"
+#include "common/inc/error_util.h"
 
 namespace ops {
-static bool IsScaler(const Shape& shape)
+const int64_t kAddLayerNormInputNum = 5;
+inline bool IsScaler(const Shape& shape)
 {
     return shape.GetDims().size() == 0;
 }
 
-static bool IsDynamicShape(const Shape& shape)
+inline bool IsDynamicShape(const Shape& shape)
 {
     return shape.GetShapeSize() == -1;
 }
 
-static void GetInputsInfo(
+inline void GetInputsInfo(
     const std::vector<SubgraphInput>& subgraph_inputs, std::vector<Shape>& input_shapes,
     std::vector<DataType>& input_dtpyes, std::vector<Format>& input_formats)
 {
@@ -39,7 +48,7 @@ static void GetInputsInfo(
     }
 }
 
-static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs)
+inline Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs)
 {
     OPS_LOG_D(pass_name.c_str(), "Begin infershape for replacements.");
     std::vector<Shape> input_shapes;
@@ -52,7 +61,7 @@ static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<Su
     return GeUtils::InferShape(*replace_graph, input_shapes);
 }
 
-static bool IsAdd2InputValid(
+inline bool IsAdd2InputValid(
     const GNode& add1_node, const GNode& add2_node,
     const AscendString& add1_node_name, const AscendString& add2_node_name, const std::string& pass_name)
 {
@@ -79,7 +88,7 @@ static bool IsAdd2InputValid(
     return true;
 }
 
-static bool IsCast1HasControlEdge(
+inline bool IsCast1HasControlEdge(
     const std::unique_ptr<MatchResult>& match_result, int64_t cast1_capture_idx, const std::string& pass_name)
 {
     NodeIo cast1_node;
@@ -89,15 +98,15 @@ static bool IsCast1HasControlEdge(
     AscendString cast1_node_name;
     cast1_node.node.GetName(cast1_node_name);
     if (cast1_node.node.GetInControlNodes().size() != 0 || cast1_node.node.GetOutControlNodes().size() != 0) {
-        OPS_LOG_D(kPassName.c_str(), "%s node can not have control edge", cast1_node_name.GetString());
+        OPS_LOG_D(pass_name.c_str(), "%s node can not have control edge", cast1_node_name.GetString());
         return true;
     }
     return false;
 }
 
-static void UpdateAddLayerNormFormat(const Format layernorm_node_format, GNode& addlayernorm_node)
+inline void UpdateAddLayerNormFormat(const Format layernorm_node_format, GNode& addlayernorm_node)
 {
-    for (int64_t i = 0; i < 5; i++) {
+    for (int64_t i = 0; i < kAddLayerNormInputNum; i++) {
         TensorDesc addlayernorm_input_desc;
         addlayernorm_node.GetInputDesc(i, addlayernorm_input_desc);
         addlayernorm_input_desc.SetFormat(layernorm_node_format);

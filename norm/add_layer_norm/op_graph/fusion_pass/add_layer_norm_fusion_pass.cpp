@@ -176,8 +176,8 @@ bool IsLayerNormInputValid(
     //check shape
     Shape layer_norm_input1_shape = layer_norm_input1_desc.GetShape();
     Shape layer_norm_input2_shape = layer_norm_input2_desc.GetShape();
-    if ((layer_norm_input1_shape.GetDimNum() != 1) ||
-        !(layer_norm_input1_shape.GetDimNum() == layer_norm_input2_shape.GetDimNum())) {
+    if ((layer_norm_input1_shape.GetDimNum() != 1) || (layer_norm_input2_shape.GetDimNum() != 1) ||
+        (layer_norm_input1_shape.GetDim(0) != layer_norm_input2_shape.GetDim(0))) {
         OPS_LOG_D(
             kPassName.c_str(), "%s only support gamma/beta shape is one dim, and be equal.",
             layer_norm_node_name.GetString());
