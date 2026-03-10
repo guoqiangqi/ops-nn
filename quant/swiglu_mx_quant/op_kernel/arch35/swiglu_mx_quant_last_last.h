@@ -15,9 +15,11 @@
 
 #ifndef SWIGLU_MX_QUANT_LAST_LAST_H
 #define SWIGLU_MX_QUANT_LAST_LAST_H
+#define FLOAT_OVERFLOW_MODE_CTRL 60
 
-#include "swi_glu_mx_quant_common.h"
+#include "swiglu_mx_quant_common.h"
 #include "kernel_operator.h"
+#include "op_kernel/platform_util.h"
 #include "kernel_tiling/kernel_tiling.h"
 
 namespace SwigluMxQuant {
@@ -27,7 +29,7 @@ using namespace AscendC;
 // ComputeT: Computation data type (float)
 // QuantT: Quantized output type (fp8_e4m3fn_t, fp8_e5m2_t, etc.)
 // IsTailAxis: Whether axis is the last axis (true for axis=-1)
-template <typename T, typename U, typename T_IDX, bool isGroupIndex, int toBf16RoundMode, int roundMode>
+template <typename T, typename U, typename T_IDX, bool isGroupIndex>
 class SwigluMxQuantLastLast {
 public:
     __aicore__ inline SwigluMxQuantLastLast(){};
@@ -38,7 +40,7 @@ public:
     __aicore__ inline void Process();
 private:
     __aicore__ inline void Compute(int64_t dim0Size, int64_t dim1Size, int64_t dim1AlignSize, bool isTailDim1);
-    __aicore__ inline void ComputeData(__ubuf__ T* srcAddr, __ubuf__ uint16_t* halfScaleLocalAddr, __ubuf__ int8_t* outLocalAddr, int64_t dim0OnceSize,int64_t dim1OnceSize, int64_t dim1AlignSize);
+    //__aicore__ inline void ComputeData(__ubuf__ T* srcAddr, __ubuf__ uint16_t* halfScaleLocalAddr, __ubuf__ int8_t* outLocalAddr, int64_t dim0OnceSize,int64_t dim1OnceSize, int64_t dim1AlignSize);
     __aicore__ inline void ComputeScale(__local_mem__ T* maxExpAddr, __local_mem__ T* mxScaleLocalAddr, __local_mem__ T* halfScaleLocalAddr, int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t alignDim1Size);
     __aicore__ inline void ComputeVfMaxExpVf(__local_mem__ T* srcAddr, __local_mem__ uint16_t* maxExpAddr, int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t alignDim1Size);
     __aicore__ inline void ComputeVfSwigluV2(__local_mem__ T* x1UbAddr, __local_mem__ T* x2UbAddr, __local_mem__ T* swigluUbAddr, int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t dim1AlignSize, bool isTailDim1);
@@ -89,17 +91,15 @@ private:
     int64_t tailDim1_ = 0; // 1维最后一次循环的尾块大小，肯定小于256 注意这个也是swiglu后的一般的个数
     int64_t groupIndexNum_ = 0; // groupIndex 的shape
 
+    int64_t roundMode_ = 0;    // roundMode 0== rint  1 == round  2 == floor 3 == trunc
+
     // 额外计算的scale，非tilingdata
     int64_t blockOffset_ = 0;
     int64_t blockFactorNum_ = 0;
     int64_t loopTimesDim0_ = 0;
     int64_t tailDim0_ = 0;
     uint16_t f4Emax_ = 0;
-    if constexpr (IsSame<U, fp4x2_e2m1_t>::value) {
-        f4Emax_ = FP4_E2M1_BF16_MAX_EXP;
-    } else {
-        f4Emax_ = FP4_E1M2_MAX_EXP;
-    }
+    
     int64_t outputScaleRowBytes_ = 0;
     // 后面tilingdata暂定
 };
@@ -125,8 +125,8 @@ __aicore__ inline void FP16Convert(AscendC::MicroAPI::RegTensor<half>& output, A
 }
 template <typename T_IDX>
 __aicore__ inline void ReduceAllVf(LocalTensor<T_IDX> &reduceSumUb, LocalTensor<T_IDX> &groupIndexUb, int64_t groupIndexNum_) {
-    uint32_t vfTidx = Ops::Base::GetVRegSize() / sizeof(T_IDX);
-    uint64_t times = groupIndexNum_ / vfTidx;
+    uint32_t vfTidx =256 / sizeof(T_IDX);
+    uint16_t times = groupIndexNum_ / vfTidx;
     uint32_t tailNum = groupIndexNum_ % vfTidx;
     uint16_t tailTimes = tailNum != 0 ? 1 : 0;
     auto dstAddr = (__ubuf__ T_IDX *)reduceSumUb.GetPhyAddr();
@@ -147,20 +147,22 @@ __aicore__ inline void ReduceAllVf(LocalTensor<T_IDX> &reduceSumUb, LocalTensor<
         }
         AscendC::MicroAPI::ReduceSum(reduceSumReg, addReg, mask);
         for (uint16_t j = 0; j < tailTimes; j++) {
-            scendC::MicroAPI::MaskReg maskT = AscendC::MicroAPI::UpdateMask<T_IDX>(tailNum);
+            AscendC::MicroAPI::MaskReg maskT = AscendC::MicroAPI::UpdateMask<T_IDX>(tailNum);
             AscendC::MicroAPI::DataCopy(srcReg, srcAddr1);
             AscendC::MicroAPI::ReduceSum(reduceSumTReg, srcReg, maskT);
             AscendC::MicroAPI::Add(reduceSumReg, reduceSumTReg, reduceSumReg, maskT);
         }
-        AscendC::MicroAPI::MaskReg = CreateMask<T_IDX, MaskPattern::VL1>();
-        AscendC::MicroAPI::DataCopy(dstAddr, reduceSumReg, MaskReg);
+        AscendC::MicroAPI::MaskReg maskOne= CreateMask<T_IDX, AscendC::Reg::MaskPattern::VL1>();
+        AscendC::MicroAPI::DataCopy(dstAddr, reduceSumReg, maskOne);
     }
 }
-template <typename T, typename U, typename T_IDX, bool isGroupIndex, int toBf16RoundMode, int roundMode>
-__aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16RoundMode, roundMode>::Init(GM_ADDR x, GM_ADDR group_index, GM_ADDR y, GM_ADDR mxscale,
+template <typename T, typename U, typename T_IDX, bool isGroupIndex>
+__aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Init(GM_ADDR x, GM_ADDR group_index, GM_ADDR y, GM_ADDR mxscale,
                                 GM_ADDR workspace, const SwigluMxQuantTilingData* __restrict tilingData,
                                 AscendC::TPipe* pipe) {
-
+#if (__NPU_ARCH__ == 3510)
+    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+#endif
     tiling_ = tilingData;
     pipe_ = pipe;
     blockIdx_ = GetBlockIdx();
@@ -173,9 +175,10 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16Ro
     // 开始get tilingData
     dim0Size_ = tiling_->dim0Size;
     dim1Size_ = tiling_->dim1Size;
-    realCoreNum_ =  tiling_->realCoreNum_;
+    realCoreNum_ =  tiling_->realCoreNum;
     factorDim0Size_ = tiling_->factorDim0Size;
     factorDim1Size_ = tiling_->factorDim1Size;
+    roundMode_= tiling_->roundMode;
 
     // Initialize pipe buffers
     pipe_->InitBuffer(inQuex_, 2, factorDim0Size_*factorDim1Size_*2*256*sizeof(T));
@@ -220,8 +223,8 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16Ro
         // 开始计算分核
         blockFactor_ = allNum / realCoreNum_;
         tailBlock_ = allNum % realCoreNum_;
-        bBlockNum = blockFactor_ + 1;
-        tBlockNum = blockFactor_;
+        int64_t bBlockNum = blockFactor_ + 1;
+        int64_t tBlockNum = blockFactor_;
         if (allNum < realCoreNum_) {
             realCoreNum_ = allNum;
             blockFactor_ = 1;
@@ -238,7 +241,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16Ro
     } else {
         blockFactor_ = tiling_->blockFactor;
         tailBlock_ = tiling_->tailBlock;
-        loopTimesBDim0_ = tiling_->loopTimesBDim0_;
+        loopTimesBDim0_ = tiling_->loopTimesBDim0;
         tailBDim0_ = tiling_->tailBDim0;
         loopTimesTDim0_ = tiling_->loopTimesTDim0;
         tailTDim0_ = tiling_->tailTDim0;
@@ -258,7 +261,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16Ro
         tailDim0_ = tailBDim0_;
     } else {
         blockFactorNum_ = blockFactor_;
-        blkStartOffset = tailBlock_ * (blockFactor_ + 1) + (blockIdx_ - tailBlock_) * blockFactorNum_;
+        blockOffset_ = tailBlock_ * (blockFactor_ + 1) + (blockIdx_ - tailBlock_) * blockFactorNum_;
         loopTimesDim0_ = loopTimesTDim0_;
         tailDim0_ = tailTDim0_;
     }
@@ -266,9 +269,14 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16Ro
     if (outputScaleRowBytes_ % 2 != 0) {
         outputScaleRowBytes_ = outputScaleRowBytes_ + 1;
     }
+    if constexpr (IsSame<U, fp4x2_e2m1_t>::value) {
+        f4Emax_ = FP4_E2M1_BF16_MAX_EXP;
+    } else {
+        f4Emax_ = FP4_E1M2_MAX_EXP;
+    }
 }
-template <typename T, typename U, typename T_IDX, bool isGroupIndex, int toBf16RoundMode, int roundMode>
-__aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16RoundMode, roundMode>::Process() {
+template <typename T, typename U, typename T_IDX, bool isGroupIndex>
+__aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Process() {
     // 先做group_index不存在场景，后续再考虑存在的场景
     if (blockIdx_ > realCoreNum_) {
         return;
@@ -278,63 +286,30 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16Ro
     if (dim1AlignSize % 2 != 0) {
         dim1AlignSize = dim1AlignSize + 32;
     }
-    if constexpr(isGroupIndex) {
-        for(int64_t dim0LoopIdx = 0; dim0LoopIdx < loopTimesDim0_; dim0LoopIdx++) {
-            int64_t dim0Size = dim0LoopIdx == loopTimesDim0_ - 1 ? tailDim0_ : factorDim0Size_;
-            for(int64_t dim1LoopIdx = 0; dim1LoopIdx < loopTimesDim1_; dim1LoopIdx++) {
-                dim1Size = dim1LoopIdx == loopTimesDim1_ - 1 ? tailDim1_ : dim1Size;
-                bool isTailDim1 = dim1LoopIdx == loopTimesDim1_ - 1 ? true : false;
-                dim1AlignSize = dim1LoopIdx == loopTimesDim1_ - 1 ? dim1AlignSize : dim1Size;
-                CopyIn(dim0LoopIdx, dim1LoopIdx, dim0Size, dim1Size); // copyin没做pad，在后续vf操作补pad
-                Compute(dim0Size, dim1Size, dim1AlignSize, isTailDim1);
-                CopyOut(dim0LoopIdx, dim1LoopIdx, dim0Size, dim1Size, dim1AlignSize);
-            }
-        }
-    } else {
-        // groupindex存在，核内计算tiling，先allreduce来计算总行数， 注意我们需要在tiling侧明确限定G的大小，例如必须小于1024这种
-        LocalTensor<T_IDX> reduceSumUb = reduceSumBuffer_.Get<T_IDX>();
-        LocalTensor<T_IDX> groupIndexUb = inQuex_.AllocTensor<T_IDX>();
-        DataCopyExtParams copyInParam = {1, 0, 0, 0, 0};
-        DataCopyPadExtParams<T_IDX> copyPadParams = {false, 0, 0, 0};
-        copyInParam.blockLen = groupIndexNum_ * sizeof(T_IDX);
-        DataCopyPad(groupIndexUb, groupIndexGm_[0], copyInParam, copyPadParams);
-        inQuex_.EnQue(groupIndexUb);
-        groupIndexUb = inQuex_.DeQue<T_IDX>();
-        ReduceAllVf<T_IDX>(reduceSumUb, groupIndexUb, groupIndexNum_);
-        event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        SetFlag<HardEvent::V_S>(eventVS);
-        WaitFlag<HardEvent::V_S>(eventVS);
-        T_IDX allNum = reduceSumUb.GetValue(0);
-        // 开始计算分核
-        blockFactor_ = allNum / realCoreNum_;
-        tailBlock_ = allNum % realCoreNum_;
-        bBlockNum = blockFactor_ + 1;
-        tBlockNum = blockFactor_;
-        if (allNum < realCoreNum_) {
-            blockFactor_ = 1;
-            tailBlock_ = 0;
-        }
-        if (tailBlock_ == 0) {
-            bBlockNum = blockFactor_;
-            tBlockNum = blockFactor_;
-        }
 
-        loopTimesBDim0_ = (bBlockNum + factorDim0Size_ - 1) / factorDim0Size_; // 前面的核0维循环次数，也就是tailBlock_个核循环次数
-        tailBDim0_ = bBlockNum - (loopTimesBDim0_ - 1) * factorDim0Size_; // 前面的核0维循环尾块大小，也就是tailBlock_个核循环最后一次处理多少行
-        loopTimesTDim0_ = (tBlockNum + factorDim0Size_ - 1) / factorDim0Size_;; // 后面的核0维循环次数，也就是大于tailBlock_的核循环次数
-        tailTDim0_ = tBlockNum - (loopTimesTDim0_ - 1) * factorDim0Size_; ; //后面的核0维循环尾块，也就是大于tailBlock_的核循环最后一次处理多少数
+    for(int64_t dim0LoopIdx = 0; dim0LoopIdx < loopTimesDim0_; dim0LoopIdx++) {
+        int64_t dim0Size = dim0LoopIdx == loopTimesDim0_ - 1 ? tailDim0_ : factorDim0Size_;
+        for(int64_t dim1LoopIdx = 0; dim1LoopIdx < loopTimesDim1_; dim1LoopIdx++) {
+            dim1Size = dim1LoopIdx == loopTimesDim1_ - 1 ? tailDim1_ : dim1Size;
+            bool isTailDim1 = dim1LoopIdx == loopTimesDim1_ - 1 ? true : false;
+            dim1AlignSize = dim1LoopIdx == loopTimesDim1_ - 1 ? dim1AlignSize : dim1Size;
+            CopyIn(dim0LoopIdx, dim1LoopIdx, dim0Size, dim1Size); // copyin没做pad，在后续vf操作补pad
+            Compute(dim0Size, dim1Size, dim1AlignSize, isTailDim1);
+            CopyOut(dim0LoopIdx, dim1LoopIdx, dim0Size, dim1Size, dim1AlignSize);
+        }
     }
+
 }
 
-template <typename T, typename U, typename T_IDX, bool isGroupIndex, int toBf16RoundMode, int roundMode>
-__aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16RoundMode, roundMode>::Compute(int64_t dim0Size, int64_t dim1Size, int64_t dim1AlignSize, bool isTailDim1) {
+template <typename T, typename U, typename T_IDX, bool isGroupIndex>
+__aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute(int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t dim1AlignSize, bool isTailDim1) {
 
     LocalTensor<T> xlocal = inQuex_.DeQue<T>();
     auto x1UbAddr = (__ubuf__ T *)xlocal.GetPhyAddr();
     auto x2UbAddr = (__ubuf__ T *)xlocal[factorDim0Size_ * factorDim1Size_ * 256].GetPhyAddr();
     LocalTensor<T> swigluUb = swigluBuffer_.Get<T>();
     auto swigluUbAddr = (__ubuf__ T *)swigluUb.GetPhyAddr();
-    if (swigluMode_ == 0 && activateLeft == 0) {
+    if (swigluMode_ == 0 && activateLeft_ == 0) {
         x1UbAddr = (__ubuf__ T *)xlocal[factorDim0Size_ * factorDim1Size_ * 256].GetPhyAddr();
         x2UbAddr = (__ubuf__ T *)xlocal.GetPhyAddr();
     }
@@ -359,43 +334,31 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16Ro
     ComputeScale(maxExpUbAddr, mxScaleLocalAddr, halfScaleLocalAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
     LocalTensor<int8_t> outLocal = outQuey_.AllocTensor<int8_t>();
     auto outLocalAddr = (__ubuf__ uint16_t *)outLocal.GetPhyAddr();
-    ComputeData(swigluUbAddr, halfScaleLocalAddr, outLocalAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
+    if (roundMode_ == 0) { // RINT
+        ComputeData<T, U, RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(swigluUbAddr, halfScaleLocalAddr, outLocalAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
+    } else if (roundMode_ == 1) { //ROUND
+        ComputeData<T, U, RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(swigluUbAddr, halfScaleLocalAddr, outLocalAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
+    } else{ // FLOOR
+        ComputeData<T, U, RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(swigluUbAddr, halfScaleLocalAddr, outLocalAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
+    }
     outQuey_.EnQue(outLocal);
     outQueScale_.EnQue(mxScaleLocal);
 
 }
 
-template <typename T, typename U, typename T_IDX, bool isGroupIndex, int toBf16RoundMode, int roundMode>
-__aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16RoundMode, roundMode>::ComputeData(__ubuf__ T* srcAddr, __ubuf__ uint16_t* halfScaleLocalAddr, __ubuf__ int8_t* outLocalAddr, int64_t dim0OnceSize,int64_t dim1OnceSize, int64_t dim1AlignSize)
+template <typename T, typename U, AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
+__aicore__ inline void ComputeData(__ubuf__ T* srcAddr, __ubuf__ uint16_t* halfScaleLocalAddr, __ubuf__ int8_t* outLocalAddr, int64_t dim0OnceSize,int64_t dim1OnceSize, int64_t dim1AlignSize)
 {
-    uint32_t totalCountInUB = dim0OnceSize * alignDim1Size;
+    uint32_t totalCountInUB = dim0OnceSize * dim1AlignSize;
     uint16_t loopNum = CeilDivision(totalCountInUB, 256);
-    elementAfterReduce_ = 256 / 32 ; // 8
-    roundMode1 = RoundMode::CAST_RINT;
-    toBf16RoundMode1 = RoundMode::CAST_TRUNC;
-    static constexpr AscendC::MicroAPI::CastTrait castTrait = {
+    int64_t elementAfterReduce_ = 256 / 32 ; // 8
+
+    AscendC::MicroAPI::CastTrait castTrait = {
             AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
-            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-    static constexpr AscendC::MicroAPI::CastTrait castTraitHalf2Bf16 = {
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, roundMode};
+    AscendC::MicroAPI::CastTrait castTraitHalf2Bf16 = {
         AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
-    if constexpr(roundMode == 1) { //round
-        //toBf16RoundMode1 = RoundMode::CAST_TRUNC;
-       // roundMode1 = RoundMode::CAST_ROUND;
-        castTrait = {
-            AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
-            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
-    }
-    if constexpr(roundMode == 3) { //floor
-        //toBf16RoundMode1 = RoundMode::CAST_FLOOR;
-        //roundMode1 = RoundMode::CAST_FLOOR;
-        castTrait = {
-            AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
-            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_FLOOR};
-        castTraitHalf2Bf16 = {
-            AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
-            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_FLOOR};
-    }
+        AscendC::MicroAPI::MaskMergeMode::ZEROING, toBf16RoundMode};
     uint16_t specialValue = SPECIAL_VALUE_E1M2;
     if constexpr (IsSame<T, half>::value && IsSame<U, fp4x2_e2m1_t>::value && roundMode == 0) {
         specialValue = SPECIAL_VALUE_E2M1;
@@ -429,10 +392,9 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16Ro
                 halfScaleForMul, halfScaleLocalAddr, elementAfterReduce_);
             
             if constexpr (IsSame<T, half>::value) {
-                if constexpr (roundMode == 0) { //RoundMode::CAST_RINT
+                if constexpr (roundMode == RoundMode::CAST_RINT) //RoundMode::CAST_RINT
                     FP16Convert(vdExp0, vdExp0, dataMask1, specialValue, newMantissaData);
                     FP16Convert(vdExp1, vdExp1, dataMask1, specialValue, newMantissaData);
-
                 }
                 AscendC::MicroAPI::Cast<bfloat16_t, T, castTraitHalf2Bf16>(vdExp0BF16, vdExp0, dataMask1);
                 AscendC::MicroAPI::Cast<bfloat16_t, T, castTraitHalf2Bf16>(vdExp1BF16, vdExp1, dataMask1);
@@ -459,8 +421,8 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16Ro
         }
     }
 }
-template <typename T, typename U, typename T_IDX, bool isGroupIndex, int toBf16RoundMode, int roundMode>
-__aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16RoundMode, roundMode>::ComputeScale(__local_mem__ T* maxExpAddr, __local_mem__ T* mxScaleLocalAddr, __local_mem__ T* halfScaleLocalAddr, int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t alignDim1Size)
+template <typename T, typename U, typename T_IDX, bool isGroupIndex>
+__aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::ComputeScale(__local_mem__ T* maxExpAddr, __local_mem__ T* mxScaleLocalAddr, __local_mem__ T* halfScaleLocalAddr, int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t alignDim1Size)
 {
     uint32_t totalScaleInUB = dim0OnceSize * (alignDim1Size / 32);
     uint16_t loopNumScale = CeilDivision(totalScaleInUB, 128);
@@ -533,8 +495,8 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16Ro
         }
     }
 }
-template <typename T, typename U, typename T_IDX, bool isGroupIndex, int toBf16RoundMode, int roundMode>
-__aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16RoundMode, roundMode>::ComputeVfMaxExpVf(__local_mem__ T* srcAddr, __local_mem__ uint16_t* maxExpAddr, int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t alignDim1Size)
+template <typename T, typename U, typename T_IDX, bool isGroupIndex>
+__aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::ComputeVfMaxExpVf(__local_mem__ T* srcAddr, __local_mem__ uint16_t* maxExpAddr, int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t alignDim1Size)
 {
     uint32_t totalCountInUB = dim0OnceSize * alignDim1Size;
     uint16_t loopNum = CeilDivision(totalCountInUB, 256);
@@ -601,8 +563,8 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16Ro
         AscendC::MicroAPI::DataCopyUnAlignPost(maxExpAddr, u1, 0);
     }
 }
-template <typename T, typename U, typename T_IDX, bool isGroupIndex, int toBf16RoundMode, int roundMode>
-__aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16RoundMode, roundMode>::ComputeVfSwigluV2(__local_mem__ T* x1UbAddr, __local_mem__ T* x2UbAddr, __local_mem__ T* swigluUbAddr, int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t dim1AlignSize, bool isTailDim1) {
+template <typename T, typename U, typename T_IDX, bool isGroupIndex>
+__aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::ComputeVfSwigluV2(__local_mem__ T* x1UbAddr, __local_mem__ T* x2UbAddr, __local_mem__ T* swigluUbAddr, int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t dim1AlignSize, bool isTailDim1) {
     // 这么多scalar计算，是为了在计算swglu时就把pad做了
     uint16_t dim1VfTimes = dim1OnceSize / 128;
     uint16_t dim0VfTimes = static_cast<uint16_t>(dim0OnceSize);
@@ -618,13 +580,13 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16Ro
     float negScalarOne = -1.0f;
     float clampLimt = clampLimt_;
     float negClampLit = -clampLimt_;
-    float negAplha = -glualpha_;
+    float negAplha = -gluAlpha_; 
     float scalarOne = 1.0f;
     float gluBias = gluBias_;
     auto x1UbAddr1 = x1UbAddr;
     auto x2UbAddr1 = x2UbAddr;
     auto swigluUbAddr1 = swigluUbAddr;
-
+    auto swigluUbAddr2 = swigluUbAddr;
     if (isTailDim1 && dim1Tail > 0) {
         alignDim1In = ((dim1OnceSize + 16 -1) / 16) * 16;
         dim1TailTimes = 1;
@@ -670,13 +632,13 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16Ro
                 AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX2F, vregX2, mask); // // 64
 
                 AscendC::MicroAPI::DeInterleave(vregX1DeF, vregX2DeF, vregX1F, vregX2F);
-                AscendC::MicroAPI::Mins(minsReg, vregX1DeF, clampLit, mask);
+                AscendC::MicroAPI::Mins(minsReg, vregX1DeF, clampLimt, mask);
                 AscendC::MicroAPI::Muls(mulsReg, minsReg, negAplha, mask);
                 AscendC::MicroAPI::Exp(expReg, mulsReg, mask);
                 AscendC::MicroAPI::Adds(addsReg, expReg, scalarOne, mask);
                 AscendC::MicroAPI::Div<float, &DIV_MODE>(sigmoidReg, vregX1DeF, addsReg, mask);
 
-                AscendC::MicroAPI::Mins(vregX2DeF, vregX2DeF, clampLit, mask);
+                AscendC::MicroAPI::Mins(vregX2DeF, vregX2DeF, clampLimt, mask);
                 AscendC::MicroAPI::Maxs(vregX2DeF, vregX2DeF, negClampLit, mask);
                 AscendC::MicroAPI::Adds(vregX2DeF, vregX2DeF, gluBias, mask);
 
@@ -696,13 +658,13 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16Ro
                 AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX2F, vregX2, mask1); // // 64
 
                 AscendC::MicroAPI::DeInterleave(vregX1DeF, vregX2DeF, vregX1F, vregX2F);
-                AscendC::MicroAPI::Mins(minsReg, vregX1DeF, clampLit, mask1);
+                AscendC::MicroAPI::Mins(minsReg, vregX1DeF, clampLimt, mask1);
                 AscendC::MicroAPI::Muls(mulsReg, minsReg, negAplha, mask1);
                 AscendC::MicroAPI::Exp(expReg, mulsReg, mask1);
                 AscendC::MicroAPI::Adds(addsReg, expReg, scalarOne, mask1);
                 AscendC::MicroAPI::Div<float, &DIV_MODE>(sigmoidReg, vregX1DeF, addsReg, mask1);
 
-                AscendC::MicroAPI::Mins(vregX2DeF, vregX2DeF, clampLit, mask1);
+                AscendC::MicroAPI::Mins(vregX2DeF, vregX2DeF, clampLimt, mask1);
                 AscendC::MicroAPI::Maxs(vregX2DeF, vregX2DeF, negClampLit, mask1);
                 AscendC::MicroAPI::Adds(vregX2DeF, vregX2DeF, gluBias, mask1);
 
@@ -718,8 +680,8 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16Ro
     }
 }
 
-template <typename T, typename U, typename T_IDX, bool isGroupIndex, int toBf16RoundMode, int roundMode>
-__aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16RoundMode, roundMode>::ComputeVfSwigluV1(__local_mem__ T* x1UbAddr, __local_mem__ T* x2UbAddr, __local_mem__ T* swigluUbAddr, int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t dim1AlignSize, bool isTailDim1) {
+template <typename T, typename U, typename T_IDX, bool isGroupIndex>
+__aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::ComputeVfSwigluV1(__local_mem__ T* x1UbAddr, __local_mem__ T* x2UbAddr, __local_mem__ T* swigluUbAddr, int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t dim1AlignSize, bool isTailDim1) {
     // 这么多scalar计算，是为了在计算swglu时就把pad做了
     uint16_t dim0VfTimes = dim0OnceSize;
     uint16_t dim1VfTimes = dim1OnceSize / 64;
@@ -732,7 +694,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16Ro
     uint32_t alignDim1In = dim1OnceSize;
     uint32_t alignDim1Out = dim1AlignSize;
     auto x1UbAddr1 = x1UbAddr;
-    auto x2UbAddr1 = x2UbAdd;
+    auto x2UbAddr1 = x2UbAddr;
     auto swigluUbAddr1 = swigluUbAddr;
     auto swigluUbAddr2 = swigluUbAddr;
     T numZero = 0;
@@ -813,21 +775,21 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16Ro
         }
     }
 }
-template <typename T, typename U, typename T_IDX, bool isGroupIndex, int toBf16RoundMode, int roundMode>
-__aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16RoundMode, roundMode>::CopyIn(int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t dim0OnceSize, int64_t dim1OnceSize) {
+template <typename T, typename U, typename T_IDX, bool isGroupIndex>
+__aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::CopyIn(int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t dim0OnceSize, int64_t dim1OnceSize) {
 
     LocalTensor<T> xlocal = inQuex_.AllocTensor<T>();
     DataCopyExtParams copyInParam = {0,0,0,0,0};
     DataCopyPadExtParams<T> copyPadParams = {false,0,0,0};
-    copyInParam.blockCout = dim0OnceSize;
+    copyInParam.blockCount = dim0OnceSize;
     copyInParam.blockLen = dim1OnceSize *sizeof(T);
+    int64_t offset = (blockOffset_ + dim0LoopIdx*factorDim0Size_)*dim1Size_ + dim1LoopIdx*factorDim1Size_*256*2;
     if (swigluMode_ == 0) {
         copyInParam.srcStride = (dim1Size_ - dim1OnceSize) * sizeof(T);
-        int64_t offset = (blockOffset_ + dim0LoopIdx*factorDim0Size_)*dim1Size_ + dim1LoopIdx*factorDim1Size_*256*2;
         DataCopyPad(xlocal, xGm_[offset], copyInParam, copyPadParams);
         DataCopyPad(xlocal[factorDim0Size_ * factorDim1Size_ * 256], xGm_[offset+dim1OnceSize], copyInParam, copyPadParams);
     } else {
-        copyInParam.blockCout = dim0OnceSize;
+        copyInParam.blockCount = dim0OnceSize;
         copyInParam.blockLen = dim1OnceSize*2 *sizeof(T);
         copyInParam.srcStride = (dim1Size_ - dim1OnceSize*2) * sizeof(T);
         DataCopyPad(xlocal, xGm_[offset], copyInParam, copyPadParams);
@@ -835,8 +797,8 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16Ro
     inQuex_.EnQue(xlocal);
 }
 
-template <typename T, typename U, typename T_IDX, bool isGroupIndex, int toBf16RoundMode, int roundMode>
-__aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex, toBf16RoundMode, roundMode>::CopyOut(int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t dim1OnceSizeAlgin) {
+template <typename T, typename U, typename T_IDX, bool isGroupIndex>
+__aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::CopyOut(int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t dim1OnceSizeAlgin) {
 
     LocalTensor<uint8_t> mxScaleLocal = outQueScale_.DeQue<uint8_t>();
     LocalTensor<uint8_t> outLocal = outQuey_.DeQue<uint8_t>();

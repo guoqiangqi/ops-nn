@@ -20,6 +20,16 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "op_kernel/math_util.h"
 namespace SwigluMxQuant {
+template <typename Tp, Tp v>
+struct IntegralConstant {
+    static constexpr Tp value = v;
+};
+using trueType = IntegralConstant<bool, true>;
+using falseType = IntegralConstant<bool, false>;
+template <typename, typename>
+struct IsSame : public falseType {};
+template <typename Tp>
+struct IsSame<Tp, Tp> : public trueType {};
 // Constants
 constexpr uint16_t NAN_CUSTOMIZATION = 0x7f81;
 constexpr uint32_t NAN_CUSTOMIZATION_FP32 = 0x7f810000;
@@ -76,6 +86,7 @@ constexpr uint16_t ABS_FOR_UINT16 = 0x7fff;
 constexpr uint32_t MAN_FOR_FP32 = 0x007fffff;
 constexpr float INV_DTYPE_MAX = 0;
 constexpr uint32_t MAN_MASK_FP32 = 0x007fffff;
+constexpr int64_t OUT_ELE_NUM_ONE_BLK = 64;
 static constexpr AscendC::MicroAPI::DivSpecificMode DIV_MODE = {
      AscendC::MicroAPI::MaskMergeMode::ZEROING,
      true};
@@ -90,52 +101,6 @@ constexpr static AscendC::MicroAPI::CastTrait CAST_FP32_TO_FP16_BF16 = {
     AscendC::MicroAPI::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT};
 
-// SwiGLU computation in __VEC_SCOPE__
-// Computes: swish = sigmoid(gate) * gate, act = swish * hidden
-template <typename T>
-__aicore__ inline void ComputeSwigluKernel(
-    __local_mem__ T* gate, __local_mem__ T* hidden,
-    __local_mem__ T* out, uint32_t count)
-{
-    using namespace AscendC::MicroAPI;
-    using ComputeT = float;
-
-    uint32_t VL = AscendC::VECTOR_REG_WIDTH / sizeof(ComputeT);
-    uint16_t loopNum = (count + VL - 1) / VL;
-    uint32_t sreg = count;
-
-    __VEC_SCOPE__
-    {
-        RegTensor<ComputeT> vregGate, vregHidden, vregSigmoid, vregSwish, vregOut;
-        RegTensor<T> vregT;
-        MaskReg mask;
-
-        for (uint16_t i = 0; i < loopNum; i++) {
-            mask = UpdateMask<ComputeT>(sreg);
-
-            // Cast gate to FP32 for sigmoid computation
-            DataCopy<T, LoadDist::DIST_UNPACK_B16>(vregT, gate + i * VL);
-            Cast<ComputeT, T, CAST_B16_TO_B32>(vregGate, vregT, mask);
-
-            // Compute sigmoid(gate)
-            Sigmoid(vregSigmoid, vregGate, mask);
-
-            // Compute swish = sigmoid(gate) * gate
-            Mul(vregSwish, vregSigmoid, vregGate, mask);
-
-            // Cast hidden to FP32
-            DataCopy<T, LoadDist::DIST_UNPACK_B16>(vregT, hidden + i * VL);
-            Cast<ComputeT, T, CAST_B16_TO_B32>(vregHidden, vregT, mask);
-
-            // Compute act = swish * hidden
-            Mul(vregOut, vregSwish, vregHidden, mask);
-
-            // Cast back to T and store
-            Cast<T, ComputeT, CAST_B32_TO_B16>(vregT, vregOut, mask);
-            DataCopy<T, StoreDist::DIST_PACK_B32>(out + i * VL, vregT, mask);
-        }
-    }
-}
 } // namespace SwigluMxQuant
 #endif // SWIGLU_MX_QUANT_COMMON_H
 

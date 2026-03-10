@@ -36,6 +36,7 @@ struct SwigluMxQuantTilingData {
     int64_t loopTimesDim1; // 1维循环次数
     int64_t tailDim1; // 1维最后一次循环的尾块大小，肯定小于256 注意这个也是swiglu后的一般的个数
     int64_t groupIndexNum; // groupIndex 的shape
+    int64_t roundMode; // roundMode属性结果 roundMode 0== rint  1 == round  2 == floor
     float clampLimt; //swiglu 上限值
     float gluBias; // 变体glu的bias
     float gluAlpha; //变体glu的alpha

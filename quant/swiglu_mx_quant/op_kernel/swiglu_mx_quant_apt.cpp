@@ -30,14 +30,6 @@ extern "C" __global__ __aicore__ void swiglu_mx_quant(GM_ADDR x, GM_ADDR group_i
     TPipe pipe;
 
     // Get data type information from tiling
-    // roundMode 0== rint  1 == round  2 == floor 3 == trunc
-    int64_t roundMode = tilingData->roundMode;
-    int64_t toBf16RoundMode = roundMode;
-    if (roundMode == 1 || roundMode == 2) {
-        toBf16RoundMode = 3;
-    }
-    int64_t isGroupIndex = tilingData->isGroupIndex; // 0 不存在 1 存在
-
     // For current implementation: only support FP8_E4M3FN (dst_type=2)
     // with FP16 input and FP32 computation
     if (TILING_KEY_IS(2000)) {
