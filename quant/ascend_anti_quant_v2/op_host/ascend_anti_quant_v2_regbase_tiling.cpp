@@ -795,36 +795,30 @@ void AscendAntiQuantV2Regbase::CalcPerHeadUBFactor(int64_t cacheLineNum)
     // 圈复杂度重构
     if (blockAxis_ == 0) {
         if (shape1 * shape2 <= maxBase) {
-            ubAxis_ = 0;
             baseN_ = shape1;
             baseLen_ = shape2;
         } else if (shape2 <= maxBase) {
-            ubAxis_ = 1;
             if (shape2 == 0) {
                 return;
             }
             baseN_ = maxBase / shape2; // must less than shape1
             baseLen_ = shape2;
         } else {
-            ubAxis_ = static_cast<decltype(ubAxis_)>(g_ThirdShapeDim);
             baseN_ = 1;
             baseLen_ = maxBase;
         }
     } else if (blockAxis_ == 1) {
         if (shape2 <= maxBase) {
-            ubAxis_ = 1;
             if (shape2 == 0) {
                 return;
             }
             baseN_ = std::min(blockFactor_, maxBase / shape2);
             baseLen_ = shape2;
         } else {
-            ubAxis_ = static_cast<decltype(ubAxis_)>(g_ThirdShapeDim);
             baseN_ = 1;
             baseLen_ = maxBase;
         }
     } else {
-        ubAxis_ = static_cast<decltype(ubAxis_)>(g_ThirdShapeDim);
         baseN_ = 1;
         baseLen_ = std::min(blockBase, maxBase);
     }
@@ -861,8 +855,8 @@ ge::graphStatus AscendAntiQuantV2Regbase::WriteTilingData()
 
     OP_LOGD(
         context_->GetNodeName(),
-        "actCoreNum:%ld, blockAxis:%d, blockUnion:%ld, blockFactor:%ld, blockTailFactor:%ld, ubAxis:%d, baseN:%ld, baseLen:%ld",
-        actCoreNum_, blockAxis_, blockUnion_, blockFactor_, blockTailFactor_, ubAxis_, baseN_, baseLen_);
+        "actCoreNum:%ld, blockAxis:%d, blockFactor:%ld, blockTailFactor:%ld, baseN:%ld, baseLen:%ld",
+        actCoreNum_, blockAxis_, blockFactor_, blockTailFactor_, baseN_, baseLen_);
 
     int64_t shape0 = xInputShape_.GetDim(g_FirstShapeDim);
     int64_t shape1 = xInputShape_.GetDim(g_SecondShapeDim);
@@ -871,10 +865,14 @@ ge::graphStatus AscendAntiQuantV2Regbase::WriteTilingData()
     tilingData.numCore = actCoreNum_;
     tilingData.blockAxis = blockAxis_;
 <<<<<<< HEAD
+<<<<<<< HEAD
     tilingData.blockUnion = blockUnion_;
 =======
     tilingData_->ubAxis = static_cast<int64_t>(ubAxis_);
     tilingData_->blockUnion = blockUnion_;
+>>>>>>> add AscendAntiQuantV2
+=======
+    tilingData.blockUnion = blockUnion_;
 >>>>>>> add AscendAntiQuantV2
     tilingData.dim0 = shape0;
     tilingData.dim1 = shape1;
