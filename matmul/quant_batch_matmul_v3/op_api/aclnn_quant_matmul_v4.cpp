@@ -1737,6 +1737,9 @@ aclnnStatus aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor *x1, const aclTen
     L2_DFX_PHASE_1(aclnnQuantMatmulV4, DFX_IN(x1, x2, scale, offset, pertokenScaleOptional, bias, transposeX1, transposeX2), DFX_OUT(out));
     std::cout<<"wmg"<<std::endl;
     std::cout<<"transx1"<<transposeX1<<" transx2"<<transposeX2<<std::endl;
+    if (IsFormatNZ(x2)) {
+        transposeX2 = true;
+    }
     auto uniqueExecutor = CREATE_EXECUTOR();
     const aclTensor *tempYScalePtr = nullptr;
     const aclTensor *tempYOffsetPtr = nullptr;
