@@ -93,7 +93,7 @@ public:
 
     // Tiling computation
     ge::graphStatus SetInputParams();
-    uint64_t CalUBTotalSize(uint64_t rowFactor);
+    uint64_t CalUBTotalSize();
     ge::graphStatus SetTilingParams();
     void SetTilingData();
     void PrintTilingData();
