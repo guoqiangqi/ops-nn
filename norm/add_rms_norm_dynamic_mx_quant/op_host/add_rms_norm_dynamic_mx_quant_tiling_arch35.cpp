@@ -52,7 +52,6 @@ constexpr uint32_t B32_BLOCK_NUM = 8;
 constexpr uint64_t ALIGN_FACTOR_512 = 512;
 constexpr uint64_t COL_ALIGN_NUM = 32;
 constexpr uint64_t UB_RESERVE = 1024;
-constexpr uint32_t DEFAULT_SYS_WORKSPACE = 16 * 1024 * 1024;
 
 // Tiling key encoding
 constexpr uint64_t DTYPE_KEY_FP16 = 1;
@@ -67,6 +66,8 @@ constexpr int64_t DST_TYPE_E5M2 = 35;
 constexpr int64_t DST_TYPE_E4M3FN = 36;
 constexpr int64_t DST_TYPE_E2M1 = 40;
 constexpr int64_t DST_TYPE_E1M2 = 41;
+
+constexpr int64_t WORKSPACE_ALIGN_SIZE = 512;
 
 // DynamicMxQuant dtype sets for validation
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP4_SET = {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2};
@@ -418,7 +419,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetInputParams()
     isPad_ = (numCol % blockSize_ != 0) ? 1 : 0;
     tailBlockSize_ = isPad_ ? static_cast<int64_t>(numCol % blockSize_) : blockSize_;
     // mxscale output size per row: CeilAlign(CeilDiv(R, 32), 2) for even-pad
-    mxScaleSize_ = numRow_ * Ops::Base::CeilAlign(blockSizeNumInAxis_, static_cast<int64_t>(NUM_TWO));
+    mxScaleSize_ = Ops::Base::CeilAlign(blockSizeNumInAxis_, static_cast<int64_t>(NUM_TWO));
 
     return ge::GRAPH_SUCCESS;
 }
@@ -654,41 +655,19 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::PostTiling()
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
 
-    size_t sysWorkSpaceSize = DEFAULT_SYS_WORKSPACE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    currentWorkspace[0] = sysWorkSpaceSize;
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize() + Ops::Base::CeilAlign(mxScaleSize_, WORKSPACE_ALIGN_SIZE);
     return ge::GRAPH_SUCCESS;
 }
 
 uint64_t AddRmsNormDynamicMxQuantTiling::GetTilingKey() const
 {
     // Tiling key encoding:
-    //   千位: input dtype (1=FP16, 2=BF16)
-    //   百位: output quant type (0=E2M1, 1=E1M2, 2=E4M3FN, 3=E5M2)
-    //   十位: gamma is FP32 flag (0 or 1)
-    //   个位: beta flag (0 or 1)
-    uint64_t inputKey = (xDtype_ == ge::DT_BF16) ? DTYPE_KEY_BF16 : DTYPE_KEY_FP16;
-    uint64_t outputKey;
-    switch (dstType_) {
-        case DST_TYPE_E2M1:
-            outputKey = OUT_KEY_E2M1;
-            break;
-        case DST_TYPE_E1M2:
-            outputKey = OUT_KEY_E1M2;
-            break;
-        case DST_TYPE_E4M3FN:
-            outputKey = OUT_KEY_E4M3FN;
-            break;
-        case DST_TYPE_E5M2:
-            outputKey = OUT_KEY_E5M2;
-            break;
-        default:
-            outputKey = OUT_KEY_E4M3FN;
-            break;
-    }
-    uint64_t gammaKey = gammaIsFp32_ ? 1 : 0;
+    //   个位: 尾轴是否是奇数
+    uint64_t isOddKey = numCol_ % 2;
 
-    uint64_t key = inputKey * 1000 + outputKey * 100 + gammaKey * 10 + betaFlag_;
+    uint64_t key = 100 + isOddKey;
     OP_LOGD(nodeName.c_str(), "TilingKey is %lu.", key);
     return key;
 }

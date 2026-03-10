@@ -13,7 +13,8 @@
  * \brief Kernel entry for AddRmsNormDynamicMxQuant (R-full-load + FP8 MX quantization path)
  */
 
-#include "arch35/add_rms_norm_dynamic_mx_quant_regbase.h"
+#include "arch35/add_rms_norm_dynamic_mx_quant_full_load_general.h"
+#include "arch35/add_rms_norm_dynamic_mx_quant_post.h"
 
 using namespace AscendC;
 using namespace AddRmsNormDynamicMxQuant;
@@ -39,16 +40,18 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(
     // FP8 E5M2   output (outputKey=3): keys 1300~1311, 2300~2311
 
     // --- FP16 input + FP8_E4M3FN output ---
-    if (TILING_KEY_IS(1200) || TILING_KEY_IS(1201) || TILING_KEY_IS(1210) || TILING_KEY_IS(1211) ||
-    // --- FP16 input + FP8_E5M2 output ---
-        TILING_KEY_IS(1300) || TILING_KEY_IS(1301) || TILING_KEY_IS(1310) || TILING_KEY_IS(1311) ||
-    // --- BF16 input + FP8_E4M3FN output ---
-        TILING_KEY_IS(2200) || TILING_KEY_IS(2201) || TILING_KEY_IS(2210) || TILING_KEY_IS(2211) ||
-    // --- BF16 input + FP8_E5M2 output ---
-        TILING_KEY_IS(2300) || TILING_KEY_IS(2301) || TILING_KEY_IS(2310) || TILING_KEY_IS(2311)) {
+    if (TILING_KEY_IS(100)) {
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantTilingData, tilingDataIn, tiling);
-        KernelAddRmsNormDynamicMxQuantRegBase<DTYPE_X1> op(&pipe);
-        op.Init(x1, x2, gamma, beta, y, x, mxscale, rstd, &tilingDataIn);
+        KernelAddRmsNormDynamicMxQuantFullLoadGeneral<DTYPE_X1, DTYPE_GAMMA, DTYPE_Y> op(&pipe);
+        op.Init(x1, x2, gamma, beta, y, x, mxscale, mxscale, rstd, &tilingDataIn);
         op.Process();
+    } else if (TILING_KEY_IS(101)) {
+        GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantTilingData, tilingDataIn, tiling);
+        KernelAddRmsNormDynamicMxQuantFullLoadGeneral<DTYPE_X1, DTYPE_GAMMA, DTYPE_Y> op(&pipe);
+        op.Init(x1, x2, gamma, beta, y, x, mxscale, userWS, rstd, &tilingDataIn);
+        op.Process();
+        AddRmsNormDynamicMxQuantPost postOp;
+        postOp.Init(mxScale, userWS, &tilingData);
+        postOp.Process();
     }
 }
