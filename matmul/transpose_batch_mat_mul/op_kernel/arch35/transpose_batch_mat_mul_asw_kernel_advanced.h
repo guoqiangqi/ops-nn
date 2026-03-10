@@ -104,18 +104,40 @@ TransposeBatchMatMulAswKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, MODE, BLOCK_TYP
     if constexpr (MODE == TBMM_MODE::TRANS_BMM_TRANS || MODE == TBMM_MODE::TRANS_BMM_TRANS_TRANS) {
         uint64_t mergeBatchK =
             block_.params_.cBatchDimAll * block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.Kb;
-        mm_.SetOrgShape(block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.M,
-                        block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.N, mergeBatchK,
-                        block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.Kb,
-                        block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.N * block_.params_.cBatchDimAll /
-                            block_.batchSplitFactor_);
+        if constexpr (B_TYPE::format == CubeFormat::NZ) {
+            uint64_t alignedOriN = block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.N;
+            uint64_t c0Size = 16; // NZ格式的C0大小
+            uint64_t alignedKbSize = ((block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.Kb + c0Size - 1) / c0Size) * c0Size;
+            mm_.SetOrgShape(block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.M,
+                            alignedOriN, mergeBatchK, alignedKbSize,
+                            block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.N * block_.params_.cBatchDimAll /
+                                block_.batchSplitFactor_);
+        } else {
+            mm_.SetOrgShape(block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.M,
+                            block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.N, mergeBatchK,
+                            block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.Kb,
+                            block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.N * block_.params_.cBatchDimAll /
+                                block_.batchSplitFactor_);
+        }
     } else if constexpr (MODE == TBMM_MODE::BMM_TRANS || MODE == TBMM_MODE::BMM_TRANS_TRANS) {
-        mm_.SetOrgShape(block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.M,
-                        block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.N,
-                        block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.Kb,
-                        block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.Kb,
-                        block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.N * block_.params_.cBatchDimAll /
-                            block_.batchSplitFactor_);
+        if constexpr (B_TYPE::format == CubeFormat::NZ) {
+            uint64_t alignedOriN = block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.N;
+            uint64_t c0Size = 16; // NZ格式的C0大小
+            uint64_t alignedKbSize = ((block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.Kb + c0Size - 1) / c0Size) * c0Size;
+            mm_.SetOrgShape(block_.params_.cBatchDimAll * block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.M,
+                            alignedOriN,
+                            block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.Ka,
+                            alignedKbSize,
+                            block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.N * block_.params_.cBatchDimAll /
+                                block_.batchSplitFactor_);
+        } else {
+            mm_.SetOrgShape(block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.M,
+                            block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.N,
+                            block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.Kb,
+                            block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.Kb,
+                            block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.N * block_.params_.cBatchDimAll /
+                                block_.batchSplitFactor_);
+        }
     }
 }
 

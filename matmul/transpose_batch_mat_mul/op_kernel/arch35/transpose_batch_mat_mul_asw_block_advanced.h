@@ -62,6 +62,7 @@ struct TBmmAswBlockArgs {
     uint64_t mainRow = 0;
     uint64_t mainWindow = 0;
     uint64_t tailWindow = 0;
+     uint64_t nTileAddrOffset = 0; // NZ格式计算需要的偏移量
 };
 
 class TransposeBatchMatMulAswBlock {
@@ -134,6 +135,8 @@ __aicore__ inline void TransposeBatchMatMulAswBlock::UpdateBlockParams(uint64_t 
 {
     params_.singleCoreM = params_.mCntIndex != (params_.mCnt - 1) ? params_.blockBaseM : params_.mBaseTail;
     params_.singleCoreN = params_.nCntIndex != (params_.nCnt - 1) ? params_.blockBaseN : params_.nBaseTail;
+    // 计算nTileAddrOffset，用于NZ格式的地址偏移计算
+    params_.nTileAddrOffset = params_.nCntIndex * params_.blockBaseN;
 }
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, TBMM_MODE MODE>
@@ -168,16 +171,34 @@ __aicore__ inline void TransposeBatchMatMulAswBlock::CalcGMOffset()
                 batchMatmulTilingData_->matMulTilingData.tCubeTiling.Ka +
             params_.mCntIndex * params_.blockBaseM * batchMatmulTilingData_->matMulTilingData.tCubeTiling.Ka;
     }
-    uint64_t offsetBBatch = totalBmTileIndex *
-                            static_cast<uint64_t>(batchMatmulTilingData_->matMulTilingData.tCubeTiling.N) *
-                            batchMatmulTilingData_->matMulTilingData.tCubeTiling.Kb;
+    if constexpr (B_TYPE::format == CubeFormat::NZ) {
+        // 获取alignedOriN和alignedKbSize参数
+        uint64_t alignedOriN = batchMatmulTilingData_->matMulTilingData.tCubeTiling.N;
+        uint64_t c0Size = 16; // NZ格式的C0大小
+        uint64_t alignedKbSize = ((batchMatmulTilingData_->matMulTilingData.tCubeTiling.Kb + c0Size - 1) / c0Size) * c0Size;
+        
+        uint64_t offsetBBatch = totalBmTileIndex * alignedOriN * alignedKbSize;
+        // false : (b, n1, k1, k0, n0)
+        // true : (b, k1, n1, n0, k0)
+        if constexpr (B_TYPE::isTrans) {
+            offset_.offsetB = offsetBBatch + (params_.nCntIndex * params_.singleCoreN * c0Size) +
+                (params_.nTileAddrOffset * c0Size);
+        } else {
+            offset_.offsetB = offsetBBatch + (params_.nCntIndex * params_.singleCoreN * alignedKbSize) +
+                params_.nTileAddrOffset * alignedKbSize;
+        }
+    } else {
+        uint64_t offsetBBatch = totalBmTileIndex *
+                                static_cast<uint64_t>(batchMatmulTilingData_->matMulTilingData.tCubeTiling.N) *
+                                batchMatmulTilingData_->matMulTilingData.tCubeTiling.Kb;
 
-    offset_.offsetB =
-        B_TYPE::isTrans ?
-            offsetBBatch +
-                (params_.nCntIndex * static_cast<uint64_t>(batchMatmulTilingData_->matMulTilingData.tCubeTiling.Kb) *
-                 params_.blockBaseN) :
-            offsetBBatch + (params_.nCntIndex * params_.blockBaseN);
+        offset_.offsetB =
+            B_TYPE::isTrans ?
+                offsetBBatch +
+                    (params_.nCntIndex * static_cast<uint64_t>(batchMatmulTilingData_->matMulTilingData.tCubeTiling.Kb) *
+                     params_.blockBaseN) :
+                offsetBBatch + (params_.nCntIndex * params_.blockBaseN);
+    }
     offset_.offsetScales =
         totalBmTileIndex * static_cast<uint64_t>(batchMatmulTilingData_->matMulTilingData.tCubeTiling.N) +
         (params_.nCntIndex * params_.blockBaseN);
