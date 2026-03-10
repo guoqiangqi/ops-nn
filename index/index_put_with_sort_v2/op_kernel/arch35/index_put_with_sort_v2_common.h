@@ -71,7 +71,7 @@ __aicore__ inline void GetSumValue ( __local_mem__ SELF_TYPE* valueAddr, __local
             } else {
                 auto valueSumAddrOfst = valueSumAddr + i * vfLen;
                 DataCopy(valueSumReg, valueSumAddrOfst);
-                if constexpr (IsSameType<SELF_TYPE, int64_t>::bool) {
+                if constexpr (IsSameType<SELF_TYPE, bool>::value) {
                     AscendC::MicroAPI::Or(valueSumReg, valueReg, valueSumReg, valueMaskReg);
                 } else {
                     AscendC::MicroAPI::Add(valueSumReg, valueReg, valueSumReg, valueMaskReg);
@@ -94,8 +94,8 @@ __aicore__ inline void CastSumValue ( __local_mem__ SELF_TYPE* valueSumAddr, __l
             valueMaskReg = AscendC::MicroAPI::UpdateMask<CAST_TYPE>(colLen);
             auto castSumAddrOfst = castSumAddr + i * vfLen;
             auto valueSumAddrOfst = valueSumAddr + i * vfLen;
-            DataCopy(castsumReg, castSumAddrOfst);
-            AscendC::MicroAPI::Cast<SELF_TYPE, CAST_TYPE, castTraitFloatTo16>(valueSumReg, castsumReg, valueMaskReg);
+            DataCopy(valueCastReg, castSumAddrOfst);
+            AscendC::MicroAPI::Cast<SELF_TYPE, CAST_TYPE, castTraitFloatTo16>(valueSumReg, valueCastReg, valueMaskReg);
             DataCopy(valueSumAddrOfst, valueSumReg, valueMaskReg);
         }
     }

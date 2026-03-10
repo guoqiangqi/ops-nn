@@ -22,7 +22,7 @@
 #include "index_put_with_sort_v2_common.h"
 
 namespace IndexPutWithSortV2 {
-using namespace AscnedC;
+using namespace AscendC;
 
 constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr uint32_t TWO = 2;
@@ -34,7 +34,7 @@ template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, t
 class IndexPutWithSortV2SIMDKernel {
 private:
     __aicore__ inline IndexPutWithSortV2SIMDKernel(TPipe *pipe, const IndexPutWithSortV2TilingData *tilingData)
-        : Ppipe_(pipe), tilingData_(tilingData)
+        : pipe_(pipe), tilingData_(tilingData)
     {}
 
     __aicore__ inline void Init(GM_ADDR self, GM_ADDR sortIndices, GM_ADDR posIdx, GM_ADDR values,
@@ -45,7 +45,7 @@ private:
     __aicore__ inline void ProcessFirstStep(void);
     __aicore__ inline void ProcessSecondStep(void);
 
-    __aicore__ inline void CopyInIdx(int64_t rowIdx, int64_t colLen, bool isRowLoopEnd);
+    __aicore__ inline void CopyInIdx(int64_t rowIdx, int64_t rowLen, bool isRowLoopEnd);
     __aicore__ inline void ComputeFirstStep(int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen, bool isRowLoopEnd);
 private:
     TPipe *pipe_;
@@ -101,14 +101,14 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     valueTmpCols_ = ops::CeilAlign(tilingData_.nonIndexedDimSize * sizeof(CAST_TYPE), UB_BLOCK) / sizeof(CAST_TYPE);
     indexBlockNum_ = IDX_BLOCK / sizeof(IDX_TYPE);
 
-    valuesTempSumWsGm_.SetGlobalBuffer((__gm__ CAST_TYPE*)workspace, valueTmpCols * blockNum_ * TWO);
+    valuesTempSumWsGm_.SetGlobalBuffer((__gm__ CAST_TYPE*)workspace, valueTmpCols_ * blockNum_ * TWO);
     auto indexSumStartAddr = (__gm__ CAST_TYPE*)workspace + valueTmpCols_ * blockNum_ * TWO;
     indexSumWsGm_.SetGlobalBuffer((__gm__ IDX_TYPE*)indexSumStartAddr, blockNum_ * indexBlockNum_);
     InitGlobalMemory(indexSumWsGm_[blockId_ * indexBlockNum_], indexBlockNum_, IDX_TYPE(-1));
 }
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
-__aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::CopyInIdx(int64_t rowIdx, int64_t colLen, 
+__aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::CopyInIdx(int64_t rowIdx, int64_t rowLen, 
         bool isRowLoopEnd)
 {
     LocalTensor<IDX_TYPE> indexLocal = indexQue_.AllocTensor<IDX_TYPE>();
@@ -197,7 +197,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                             + colIdx * tilingData_.ubFactor;
                         if constexpr (IS_CAST || IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8>::value || 
                                     IsSameType<SELF_TYPE, int64_t>::bool) {
-                            CopyIn<SELF_TYPE>(valueLocal, valuesGm_[valueGmOfst], colLen);
+                            CopyIn<SELF_TYPE>(valueLocal, outputGm_[selfGmOfst], colLen);
                             GetSumValue(colLen, vfLen, loopCnt, valueAddr, valueSumAddr, castSumAddr);
                         }
                     }
@@ -238,7 +238,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
             } else if (curIndex != preIndex && curIndex != nextIndex) {
                 int64_t gmOfset = curIndex * tilingData_.nonIndexedDimSize + blockCol * tilingData_.colBlockFactor 
                         + colIdx * tilingData_.ubFactor;
-                if constexpr (IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8>::value || IsSameType<SELF_TYPE, bool>::value) {        
+                if constexpr (IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8_t>::value || IsSameType<SELF_TYPE, bool>::value) {        
                     CopyOut<SELF_TYPE>(outputGm_[gmOfset], valueSumLocal, colLen);
                 } else if (IS_CAST) {
                     CastSumValue(colLen, vfLen, loopCnt, valueSumAddr, castSumAddr);
@@ -273,10 +273,10 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     if (blockId_ >= blockNum_) {
         return;
     }
-    pipe_.InitBuffer(indexQue_, DOUBLE_BUFFER, tilingData_.indicesFactor * sizeof(IDX_TYPE));
-    pipe_.InitBuffer(posidxQue_, DOUBLE_BUFFER, tilingData_.indicesFactor * sizeof(int32));
-    pipe_.InitBuffer(valueQue_, DOUBLE_BUFFER, tilingData_.ubFactor * sizeof(SELF_TYPE));
-    pipe_.InitBuffer(valueSumQue_, DOUBLE_BUFFER, tilingData_.ubFactor * sizeof(SELF_TYPE));
+    pipe_->InitBuffer(indexQue_, DOUBLE_BUFFER, tilingData_.indicesFactor * sizeof(IDX_TYPE));
+    pipe_->InitBuffer(posidxQue_, DOUBLE_BUFFER, tilingData_.indicesFactor * sizeof(int32_t));
+    pipe_->InitBuffer(valueQue_, DOUBLE_BUFFER, tilingData_.ubFactor * sizeof(SELF_TYPE));
+    pipe_->InitBuffer(valueSumQue_, DOUBLE_BUFFER, tilingData_.ubFactor * sizeof(SELF_TYPE));
     if constexpr (IS_CAST) {
         pipe_.InitBuffer(valueCastBuff_, tilingData_.ubFactor * HIGH_TYPE);
     }
