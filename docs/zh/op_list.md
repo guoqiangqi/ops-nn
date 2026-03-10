@@ -2306,6 +2306,16 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/batch_norm/README.md">batch_norm</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对一个批次的数据做批量归一化处理，正则化之后生成的数据的统计结果为0均值、1标准差。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/batch_norm_elemt/README.md">batch_norm_elemt</a></td>
     <td>✗</td>
     <td>✓</td>
@@ -2343,6 +2353,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+    <tr>
+    <td>norm</td>
+    <td><a href="../../norm/confusion_softmax_grad/README.md">confusion_softmax_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>融合算子，将mul、sum、sub三个算子进行融合。</td>
   </tr>
   <tr>
     <td>norm</td>
