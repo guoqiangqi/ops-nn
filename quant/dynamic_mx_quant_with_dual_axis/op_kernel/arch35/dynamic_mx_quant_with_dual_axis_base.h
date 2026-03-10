@@ -274,7 +274,7 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
             dataLen, blockSize_, xAddr + xOffset, mxScale1Addr + scale1UbOffset,
             mxScale1ReciprocalAddr + scale1ReciprocalOffset, mxScale2Addr + scale2UbOffset,
             mxScale2ReciprocalAddr + scale2ReciprocalOffset);
-
+        PipeBarrier<PIPE_ALL>();
         ComputeYVf(
             dataLen, blockSize_, xAddr + xOffset, mxScale1ReciprocalAddr + scale1ReciprocalOffset,
             mxScale2ReciprocalAddr + scale2ReciprocalOffset, y1Addr + yOffset, y2Addr + yOffset);
