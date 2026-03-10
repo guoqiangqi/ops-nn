@@ -443,7 +443,7 @@ static aclnnStatus CheckTensorX2Ref(const aclTensor* x2Ref)
 }
 
 static aclnnStatus CheckAttrs(
-    const bool transposeX1Attr, const bool transposeX2Attr, const int level0GroupSize, const int level1GroupSize)
+    const bool transposeX1Attr, const bool transposeX2Attr, const int64_t level0GroupSize, const int64_t level1GroupSize)
 {
     OP_CHECK(
         !transposeX1Attr, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x1 is not transposed."),
