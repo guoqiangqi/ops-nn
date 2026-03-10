@@ -784,6 +784,10 @@ ge::graphStatus Conv3DDWV2BasicBlockTiling::PostTiling()
     }
     context_->SetBlockDim(tilingData_.basicBlockTiling.usedCoreNum);
     context_->GetRawTilingData()->SetDataSize(sizeof(Conv3DBackpropFilterV2TilingData));
+    if (context_->GetDeterministic() && tilingData_.basicBlockTiling.streamkType != NO_STREAMK_CALC) {
+        // Set to batch mode, all cores start simultaneously
+        context_->SetScheduleMode(1);
+    }
 
     return ge::GRAPH_SUCCESS;
 }
