@@ -19,12 +19,52 @@
 #include "op_host/tiling_templates_registry.h"
 
 constexpr size_t INDEX_MASK = 2;
+constexpr size_t INDEX_IDX = 4;
 namespace optiling {
 using namespace Ops::Base;
 using Ops::NN::Optiling::TilingRegistry;
 
 static ge::graphStatus Tiling4IndexPutV2(gert::TilingContext* context)
 {
+  const int64_t paramIndexedSizesIdx = INDEX_MASK;
+  auto const indexedSizes = context->GetInputShape(paramIndexedSizesIdx);
+  OP_CHECK_NULL_WITH_CONTEXT(context, indexedSizes);
+  auto const indexedSizesShape = indexedSizes->GetStorageShape();
+  auto const indexedSizesNum = indexedSizesShape.GetDim(0);
+  
+  auto paramIndicesIdx = INDICES_IDX;
+  int32_t indicesNum = 0;
+  for (size_t i = 0; i < MAX_DIM_NUM; ++i) {
+      auto curTensor = context->GetDynamicInputTensor(paramIndicesIdx, i);
+      if (curTensor == nullptr) {
+          // the num of dims that are indexed
+          indicesNum = i;
+          break;
+      }
+  }
+
+  auto attrs = context->GetAttrs();
+  OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+  auto indexedSizesPtr = attrs->GetListInt(0);
+  for (int64_t i = 0; i < indexedSizesNum; i++) {
+      indexedSizesDim[i] = indexedSizesPtr->GetData()[i];
+  }
+
+  bool fullIndex = true;
+  for (int64_t i = 0; i < indexedSizesNum; i++) {
+      if (indexedSizesDim[i] != 1) {
+          fullIndex = false;
+          break;
+      }
+  }
+  // 仅校验全索引场景下tensor数量和
+  if (fullIndex) {
+      if (indicesNum != indexedSizesNum) {
+          OP_LOGE(context, "dynamic indices num should be equal to the indexedSizesNum, but got [%ld]", indicesNum);
+      }
+  }
+  
+  auto indexedSizesPtr = attrs->GetListInt(0);
   OP_LOGD(context->GetNodeName(), "Tiling4IndexPutV2 rt2.0 is running.");
   auto compile_info = static_cast<const IndexPutV2CompileInfo*>(context->GetCompileInfo());
   OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);

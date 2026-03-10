@@ -17,6 +17,7 @@
 
 #include <cstdint>
 namespace optiling {
+uint64_t MAX_DIM_NUM = 8;
 struct IndexPutV2CompileInfo {
   int64_t ub_max_size;
   int64_t x_data_each_block;
@@ -60,5 +61,8 @@ struct IndexPutV2Params {
   int64_t tiling_core_num;
   int64_t mask_dim;
 };
+
+int64_t indexedSizesDim[MAX_DIM_NUM] = {0};
+
 }  // namespace optiling
 #endif  // AIR_CXX_RUNTIME_V2_OP_IMPL_BOUNDING_BOX_DECODE_RUNTIME2_H
