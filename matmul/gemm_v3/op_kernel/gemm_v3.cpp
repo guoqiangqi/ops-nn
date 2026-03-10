@@ -259,7 +259,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         }                                                                      \
     } while (0)
 
-template <int LOADMODE, int SPLITCOREMODE, int FIXOPTI, int MIXND2NZ, int SPECIALOPT, int MEMOPT>
+template <int LOADMODE, int SPLITCOREMODE, int FIXOPTI, int MIXND2NZ, int SPECIALOPT, int FP32ADDMM>
 __global__ __aicore__ void gemm_v3(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR yGM, GM_ADDR workspaceGM, GM_ADDR tilingGM)
 {
@@ -399,7 +399,7 @@ __global__ __aicore__ void gemm_v3(
     GM_ADDR gmUserWorkspace = GetUserWorkspace(workspaceGM);
     if constexpr (LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K &&
                   FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE &&
-                  MEMOPT == MEM_OPT_ENABLE) {
+                  FP32ADDMM == FP32_ADDMM_ENABLE) {
         INVOKE_GEMM_V3_BASE_KERNEL(tilingData.transA, tilingData.transB, tilingData.swizzleDirect);
     }
 }

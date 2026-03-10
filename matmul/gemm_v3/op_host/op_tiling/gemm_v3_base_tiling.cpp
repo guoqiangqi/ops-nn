@@ -129,7 +129,7 @@ ge::graphStatus GemmV3BaseTiling::DoOpTiling()
                                     static_cast<uint64_t>(TilingEnableFixOpti::BASE),
                                     static_cast<uint64_t>(MixNd2NzType::NO_ND2NZ),
                                     static_cast<uint64_t>(TilingEnableSpecialOpti::BASE),
-                                    static_cast<uint64_t>(TilingEnableMemOpt::TRUE));
+                                    static_cast<uint64_t>(TilingEnableFp32Addmm::TRUE));
     return ge::GRAPH_SUCCESS;
 }
 ge::graphStatus GemmV3BaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
