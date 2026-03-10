@@ -83,12 +83,12 @@ public:
                   half,
                   T
                   >::type;
-        GlobalTensor<V> xDstGm;
+        GlobalTensor<T> xDstGm;
         GlobalTensor<int32_t> indicesDstGm;
-        GlobalTensor<V> updatesDstGm;
-        xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ V*>(this->workspace));
-        indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + partSize * this->xDim1 * this->xDim0 * sizeof(V)));
-        updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ V*>(this->workspace + partSize * (this->xDim1 * this->xDim0 * sizeof(V) +
+        GlobalTensor<T> updatesDstGm;
+        xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace));
+        indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + partSize * this->xDim1 * this->xDim0 * sizeof(T)));
+        updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + partSize * (this->xDim1 * this->xDim0 * sizeof(T) +
                                                                 this->indicesDim1 * this->indicesDim0 * sizeof(int32_t))));
 
         ScatterElementsV2NS::TransposeBatchForward<T, V, T> transposeVarBatchForward;
