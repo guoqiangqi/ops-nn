@@ -24,11 +24,6 @@ namespace RmsNormDynamicMxQuantNs {
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
 
-constexpr uint64_t CeilDiv(uint64_t a, uint64_t b)
-{
-    return (a + b - 1) / b;
-}
-
 template <typename T_X, typename T_GAMMA, typename T_Y>
 class KernelRmsNormDynamicMxQuantSplitAxisOptimize {
 public:
@@ -192,7 +187,7 @@ private:
 
                 Mul(xSqReg, xFp32Reg, xFp32Reg, maskReg);
 
-                for (uint32_t j = 0; j < VF_LEN_FP32; ++j) {
+                for (uint16_t j = 0; j < VF_LEN_FP32; ++j) {
                     if (i * VF_LEN_FP32 + j < curUbFactor) {
                         float sqVal = xNormLocal.GetValue(i * VF_LEN_FP32 + j);
                         uint32_t blockIdx = (colOffset + i * VF_LEN_FP32 + j) / BLOCK_SIZE;
@@ -212,39 +207,18 @@ private:
         LocalTensor<uint8_t> yLocal = outQueueY.AllocTensor<uint8_t>();
         LocalTensor<uint8_t> mxscaleLocal = outQueueMxscale.AllocTensor<uint8_t>();
 
-        __VEC_SCOPE__
-        {
-            RegTensor<float> sumSqReg, meanSqReg, rstdReg, tmpReg;
-            MaskReg vl1Mask = CreateMask<float, MaskPattern::VL1>();
-
-            for (uint32_t block = 0; block < numBlocks; ++block) {
-                uint32_t blockStart = block * BLOCK_SIZE;
-                uint32_t blockEnd = (blockStart + BLOCK_SIZE) > numN ? numN : (blockStart + BLOCK_SIZE);
-                uint32_t curBlockSize = blockEnd - blockStart;
-
-                float sumSq = sumSqLocal.GetValue(block);
-
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(&sumSq, sumSqReg, vl1Mask);
-
-                Muls(tmpReg, sumSqReg, 1.0f / static_cast<float>(curBlockSize), vl1Mask);
-                Adds(tmpReg, tmpReg, epsilon, vl1Mask);
-                Sqrt(rstdReg, tmpReg, vl1Mask);
-
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdLocal, rstdReg, vl1Mask);
-
-                float rstdVal;
-                DataCopy(&rstdVal, rstdLocal);
-
-                if (isOutputRstd) {
-                    rstdGm.SetValue(row, rstdVal);
-                }
-            }
-        }
-
         for (uint32_t block = 0; block < numBlocks; ++block) {
             uint32_t blockStart = block * BLOCK_SIZE;
             uint32_t blockEnd = (blockStart + BLOCK_SIZE) > numN ? numN : (blockStart + BLOCK_SIZE);
             uint32_t curBlockSize = blockEnd - blockStart;
+
+            float sumSq = sumSqLocal.GetValue(block);
+            float meanSq = sumSq / static_cast<float>(curBlockSize);
+            float rstdVal = 1.0f / sqrt(meanSq + epsilon);
+
+            if (isOutputRstd) {
+                rstdGm.SetValue(row, rstdVal);
+            }
 
             float maxVal = 0.0f;
             for (uint32_t i = blockStart; i < blockEnd; ++i) {

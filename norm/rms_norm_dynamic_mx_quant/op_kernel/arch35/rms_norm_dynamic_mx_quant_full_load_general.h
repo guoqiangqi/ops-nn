@@ -16,7 +16,6 @@
 #ifndef RMS_NORM_DYNAMIC_MX_QUANT_FULL_LOAD_GENERAL_H
 #define RMS_NORM_DYNAMIC_MX_QUANT_FULL_LOAD_GENERAL_H
 
-#include "kernel_operator.h"
 #include "rms_norm_dynamic_mx_quant_common.h"
 
 namespace RmsNormDynamicMxQuantNs {
@@ -145,8 +144,8 @@ private:
 
         ComputeMxQuantRow(xNormLocal, yLocal, mxscaleLocal);
 
-        DataCopy(yGm[row * numN], yLocal, numN);
-        DataCopy(mxscaleGm[row * numBlocks], mxscaleLocal, numBlocks);
+        // DataCopy(yGm[row * numN], yLocal, numN);
+        // DataCopy(mxscaleGm[row * numBlocks], mxscaleLocal, numBlocks);
 
         inQueueX.FreeTensor(xLocal);
         outQueueY.FreeTensor(yLocal);
@@ -163,7 +162,7 @@ private:
         __local_mem__ float* xNormAddr = (__local_mem__ float*)xNormLocal.GetPhyAddr();
         __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdLocal.GetPhyAddr();
 
-        uint32_t loops = (numN + VF_LEN_FP32 - 1) / VF_LEN_FP32;
+        uint16_t loops = (numN + VF_LEN_FP32 - 1) / VF_LEN_FP32;
 
         __VEC_SCOPE__
         {
