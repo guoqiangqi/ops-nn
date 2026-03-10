@@ -139,7 +139,7 @@ static bool CheckShape(
     const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* rstd,
     const aclTensor* mean, const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, 
     const aclTensor* biasOptional, const aclTensor* gradInputOut, const aclTensor* gradScaleOut, const aclTensor* gradShiftOut, 
-    const aclTensor* gradWeightOut, const aclTensor* gradBiasOut, int64_t M, int64_t N)
+    const aclTensor* gradWeightOut, const aclTensor* gradBiasOut, int64_t N)
 {
     // 1.检查输入维度是否小于8维
     OP_CHECK_MAX_DIM(gradOut, MAX_DIM_LEN, return false);
@@ -291,7 +291,7 @@ static aclnnStatus CheckParams(
     const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape, const aclTensor* rstd, const aclTensor* mean, 
     const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, const aclTensor* biasOptional, 
     aclTensor* gradInputOut, aclTensor* gradScaleOut, aclTensor* gradShiftOut, aclTensor* gradWeightOut, aclTensor* gradBiasOut,
-    int64_t M, int64_t N)
+    int64_t N)
 {
     // 1. 检查数据类型是否在API支持的数据类型范围之内
     CHECK_RET(
@@ -301,7 +301,7 @@ static aclnnStatus CheckParams(
     CHECK_RET(
         CheckShape(
             gradOut, input, normalizedShape, rstd, mean, scale, shift, weightOptional, biasOptional, gradInputOut,
-            gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut, M, N),
+            gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut, N),
         ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
@@ -356,7 +356,7 @@ aclnnStatus aclnnAdaLayerNormBackwardGetWorkspaceSize(
     // 固定写法，参数检查
     auto ret = CheckParams(
         gradOut, input, normalizedShape, rstd, mean, scale, shift, weightOptional, biasOptional, gradInputOut,
-        gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut, M, N);
+        gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut, N);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     if (gradInputOut == nullptr &&

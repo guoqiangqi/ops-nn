@@ -105,18 +105,17 @@ static ge::graphStatus InputDtypeCheck(
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
+static void CheckInputShapes(gert::TilingContext* context_)
 {
-    // check dy and x and pdx shape must be the same
     CheckShapeSame(context_, INPUT_IDX_ZERO, INPUT_IDX_ONE, true, true);
     CheckShapeSame(context_, INPUT_IDX_ZERO, OUTPUT_IDX_ZERO, true, false);
-    // check rstd and mean shape must be the same
     CheckShapeSame(context_, INPUT_IDX_TWO, INPUT_IDX_THREE, true, true);
-    // check gamma and pdbeta and pdgamma shape must be the same
     CheckShapeSame(context_, INPUT_IDX_FOUR, OUTPUT_IDX_ONE, true, false);
     CheckShapeSame(context_, INPUT_IDX_FOUR, OUTPUT_IDX_TWO, true, false);
+}
 
-    // get input
+static bool GetAllInputDtypes(gert::TilingContext* context_, ParamsAdaLayerNormGrad& commonParams)
+{
     auto dyDesc = context_->GetInputDesc(INPUT_IDX_ZERO);
     OP_CHECK_NULL_WITH_CONTEXT(context_, dyDesc);
     commonParams.dyDtype = dyDesc->GetDataType();
@@ -144,7 +143,10 @@ ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
     auto betaDesc = context_->GetInputDesc(INPUT_IDX_SIX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, betaDesc);
     commonParams.betaDtype = betaDesc->GetDataType();
+    return true;
+}
 
+static ge::graphStatus ExtraShape(const gert::TilingContext* context_, ParamsAdaLayerNormGrad& commonParams){
     // get shape
     auto dy = context_->GetInputShape(INPUT_IDX_ZERO);
     OP_CHECK_NULL_WITH_CONTEXT(context_, dy);
@@ -168,11 +170,16 @@ ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
     int64_t row = 1;
     int64_t col = 1;
     int64_t seq = dyShape.GetDim(dyDimNum - gammaDimNum - 1);
+    int64_t batch = 1;
     for (int64_t i = 0; i < dyDimNum; i++) {
         OP_CHECK_IF(
             (dyShape.GetDim(i) <= 0),
             OP_LOGE(context_->GetNodeName(), "Tiling4AdaLayerNormGrad: dy shape contains zero or negative num."),
             return ge::GRAPH_FAILED);
+
+        if (i < dyDimNum - gammaDimNum - 1) {
+            batch *= dyShape.GetDim(i);
+        }
         if (i < dyDimNum - gammaDimNum) {
             row *= dyShape.GetDim(i);
         } else {
@@ -188,7 +195,25 @@ ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
             col *= dyShape.GetDim(i);
         }
     }
-    int64_t batch = row / seq;
+    commonParams.batchSize = batch;
+    commonParams.seqSize = seq;
+    commonParams.colSize = col;
+    commonParams.rowSize = row;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
+{
+
+    CheckInputShapes(context_);
+
+    GetAllInputDtypes(context_, commonParams);
+
+    //clac shpape
+   OP_CHECK_IF(
+        ExtraShape(context_, commonParams) == ge::GRAPH_FAILED,
+        OP_LOGE(context_->GetNodeName(), "get shape failed."), 
+        return ge::GRAPH_FAILED);
 
     commonParams.pdxIsRequire = true;
     commonParams.pdgammaIsRequire = true;
@@ -256,10 +281,7 @@ ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
             "when dgamma and pdbeta are Require, dbeta dtype must be the same as dgamma."),
             return ge::GRAPH_FAILED);
     }
-    commonParams.batchSize = batch;
-    commonParams.seqSize = seq;
-    commonParams.colSize = col;
-    commonParams.rowSize = row;
+
     commonParams.colAlign =
         (commonParams.colSize + B16_BLOCK_ALIGN_NUM - 1) / B16_BLOCK_ALIGN_NUM * B16_BLOCK_ALIGN_NUM;
     commonParams.isDeterministicKey = 1;
