@@ -2,8 +2,8 @@
 #include "../inc/load_store_utils.h"
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
-// #include "../pool_grad_common/op_kernel/arch35/pool_grad_struct_common.h"
-// #include "../pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
+#include "../pool_grad_common/op_kernel/arch35/pool_grad_struct_common.h"
+#include "../pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
 
 template <uint64_t INDEX_DTYPE = TPL_INT32, uint64_t IS_SIMT = 0, uint64_t IS_CHANNEL_LAST = 0, uint64_t IS_BIGGER_THAN_INT32 = 0>
 __global__ __aicore__ void max_pool_grad(
@@ -12,7 +12,7 @@ __global__ __aicore__ void max_pool_grad(
     if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr || g_coreType == AIC) {
         return;
     }
-    TPipe pipe;
+    // TPipe pipe;
     // if constexpr (INDEX_DTYPE == TPL_INT32 && IS_SIMT == 1 && IS_BIGGER_THAN_INT32 == 1) {
     //     REGISTER_TILING_DEFAULT(PoolSimtTilingData);
     //     GET_TILING_DATA_WITH_STRUCT(PoolSimtTilingData, tilingData, tiling);
