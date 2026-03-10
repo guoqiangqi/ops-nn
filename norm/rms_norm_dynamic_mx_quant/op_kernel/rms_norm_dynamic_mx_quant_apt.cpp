@@ -13,12 +13,12 @@
  * \brief rms_norm_dynamic_mx_quant kernel entry
  */
 
-#include "kernel_operator.h"
-#include "kernel_tiling/kernel_tiling.h"
+// #include "kernel_operator.h"
+// #include "kernel_tiling/kernel_tiling.h"
 #include "arch35/rms_norm_dynamic_mx_quant_full_load_general.h"
-#include "arch35/rms_norm_dynamic_mx_quant_full_load_optimize.h"
-#include "arch35/rms_norm_dynamic_mx_quant_split_axis_general.h"
-#include "arch35/rms_norm_dynamic_mx_quant_split_axis_optimize.h"
+// #include "arch35/rms_norm_dynamic_mx_quant_full_load_optimize.h"
+// #include "arch35/rms_norm_dynamic_mx_quant_split_axis_general.h"
+// #include "arch35/rms_norm_dynamic_mx_quant_split_axis_optimize.h"
 
 using namespace AscendC;
 using namespace RmsNormDynamicMxQuantNs;
@@ -35,23 +35,23 @@ extern "C" __global__ __aicore__ void rms_norm_dynamic_mx_quant(
 
     if (TILING_KEY_IS(TILING_KEY_FULL_LOAD_GENERAL)) {
         GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantFullLoadGeneralTilingData, tilingData, tiling);
-        RmsNormDynamicMxQuantFullLoadGeneral<DTYPE_X, DTYPE_GAMMA> op;
+        KernelRmsNormDynamicMxQuantFullLoadGeneral<DTYPE_X, DTYPE_GAMMA, DTYPE_Y> op;
         op.Init(x, gamma, beta, y, mxscale, rstd, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_FULL_LOAD_OPTIMIZE)) {
+    } /*else if (TILING_KEY_IS(TILING_KEY_FULL_LOAD_OPTIMIZE)) {
         GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantFullLoadOptimizeTilingData, tilingData, tiling);
-        RmsNormDynamicMxQuantFullLoadOptimize<DTYPE_X, DTYPE_GAMMA> op;
+        KernelRmsNormDynamicMxQuantFullLoadOptimize<DTYPE_X, DTYPE_GAMMA, DTYPE_Y> op;
         op.Init(x, gamma, beta, y, mxscale, rstd, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_SPLIT_AXIS_GENERAL)) {
         GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantSplitAxisGeneralTilingData, tilingData, tiling);
-        RmsNormDynamicMxQuantSplitAxisGeneral<DTYPE_X, DTYPE_GAMMA> op;
+        KernelRmsNormDynamicMxQuantSplitAxisGeneral<DTYPE_X, DTYPE_GAMMA, DTYPE_Y> op;
         op.Init(x, gamma, beta, y, mxscale, rstd, workspace, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_SPLIT_AXIS_OPTIMIZE)) {
         GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantSplitAxisOptimizeTilingData, tilingData, tiling);
-        RmsNormDynamicMxQuantSplitAxisOptimize<DTYPE_X, DTYPE_GAMMA> op;
+        KernelRmsNormDynamicMxQuantSplitAxisOptimize<DTYPE_X, DTYPE_GAMMA, DTYPE_Y> op;
         op.Init(x, gamma, beta, y, mxscale, rstd, workspace, &tilingData);
         op.Process();
-    }
+    }*/
 }
