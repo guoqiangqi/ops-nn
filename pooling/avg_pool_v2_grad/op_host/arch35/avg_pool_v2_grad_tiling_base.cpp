@@ -70,7 +70,6 @@ static inline bool IsGreaterThanInt32Max(const AvgPoolV2GradInputInfo& inputData
 static ge::graphStatus GetPadInfo(gert::TilingContext* context, const gert::RuntimeAttrs* runtimeAttrs,
                                   AvgPoolV2GradInputInfo& inputData, const AvgPoolV2GradCommon& commInfo)
 {
-
     if (commInfo.padModeStr == "VALID") {
         inputData.pad = {0, 0, 0, 0};  // top, bottom, left, right
     } else if (commInfo.padModeStr == "SAME") {
@@ -136,9 +135,9 @@ static ge::graphStatus GetStrideInfo(gert::TilingContext* context, const gert::R
     auto stride = runtimeAttrs->GetListInt(STRIDE_POS);
     OPS_CHECK_NULL_WITH_CONTEXT(context, stride);
     auto strideDim = stride->GetSize();
-    OP_TILING_CHECK(strideDim != ONE_DIMS && strideDim != HW_DIMS && strideDim != NCHW_DIMS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context, "AvgPoolV2Grad: stride must have %d, %d, or %d elements ",
-                                                    ONE_DIMS, HW_DIMS, NCHW_DIMS),
+    OP_TILING_CHECK(strideDim != ZERO_DIMS &&strideDim != ONE_DIMS && strideDim != HW_DIMS && strideDim != NCHW_DIMS,
+                    VECTOR_INNER_ERR_REPORT_TILIING(context, "AvgPoolV2Grad: stride must have %d, %d, %d, or %d elements ",
+                                                    ZERO_DIMS, ONE_DIMS, HW_DIMS, NCHW_DIMS),
                     return ge::GRAPH_FAILED);
 
     int64_t hStride = ONE;
@@ -152,6 +151,9 @@ static ge::graphStatus GetStrideInfo(gert::TilingContext* context, const gert::R
     } else if (strideDim == NCHW_DIMS) {
         hStride = stride->GetData()[commInfo.hDim];
         wStride = stride->GetData()[commInfo.wDim];
+    } else if (strideDim == ZERO_DIMS) {
+        hStride = inputData.kernelSize[H_DIM];
+        wStride = inputData.kernelSize[W_DIM];
     }
     inputData.stride = {hStride, wStride};
     OP_TILING_CHECK(hStride <= 0 || wStride <= 0,
@@ -454,7 +456,7 @@ ge::graphStatus GetAvgPoolV2GradPlatformInfo(gert::TilingContext* context, uint6
 {
     auto platformPtr = context->GetPlatformInfo();
     if (platformPtr == nullptr) {
-        auto compileInfoPtr = reinterpret_cast<const AvgPoolV2GradCompileInfo*>(context->GetCompileInfo());
+        auto compileInfoPtr = static_cast<const AvgPoolV2GradCompileInfo*>(context->GetCompileInfo());
         OP_TILING_CHECK(
             compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context, "compile info is null"),
             return ge::GRAPH_FAILED);
