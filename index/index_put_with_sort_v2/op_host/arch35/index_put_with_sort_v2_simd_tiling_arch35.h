@@ -43,6 +43,7 @@ protected:
 
     int64_t indicesFactor_ = 0;
     int64_t ubFactor_ = 0;
+    int64_t ubTailFactor_ = 0;
     int64_t colLoop_ = 0;
     int64_t rowBlockFactor_ = 1;
     int64_t rowUseCoreNum_ = 1;

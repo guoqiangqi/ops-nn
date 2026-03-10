@@ -52,13 +52,138 @@ public:
 private:
     TPipe *Ppipe_;
     const IndexPutWithSortV2SimdTilingData *tiling_;
-    GlobalTensor<TX> outputGm_;
-    GlobalTensor<TIDX> indicesGm_;
-    GlobalTensor<int32_t> posIdxGm_;
-    GlobalTensor<TX> valuesGm_;
 
-    TBuf<TPosition::VECCALC> tilingBuf_;
+    AscendC::GlobalTensor<SELF_TYPE> outputGm_;
+    AscendC::GlobalTensor<IDX_TYPE> indicesGm_;
+    AscendC::GlobalTensor<int32_t> posIdxGm_;
+    AscendC::GlobalTensor<SELF_TYPE> valuesGm_;
+
+    AscendC::GlobalTensor<CAST_TYPE> valuesTempSumWsGm_;
+    AscendC::GlobalTensor<IDX_TYPE> indexSumWsGm_;
+
+    TQue<QuePosition::VECIN, DOUBLE_BUFFER> indexQue_;
+    TQue<QuePosition::VECIN, DOUBLE_BUFFER> posidxQue_;
+    TQue<QuePosition::VECIN, DOUBLE_BUFFER> valueQue_;
+    TQue<QuePosition::VECOUT, DOUBLE_BUFFER> valueSumQue_;
+    TBuf<TPosition::VECCALC> valueCastBuff_;
+
+    IDX_T indexValue_=-1;
+    IDX_T startIdx_=-1;
+    IDX_T endIdx_=-1;
 };
+
+template <typename VAR_T, typename IDX_T>
+__aicore__ inline void GetComputeRangeIdx() 
+{
+    int64_t gmOffset = 128;
+    IDX_T afterIdx = (GetBlockIdx() * 2 + 1) * gmOffset;
+    if (indexSumWsGm_(afterIdx) == - 1 ){ // 当前核本身没有起始点
+        return;
+    }
+    IDX_T preCoreAfterIdx = afterIdx - gmOffset * 2;
+    if (preCoreAfterIdx  > 0 && indexSumWsGm_(preCoreAfterIdx) == indexSumWsGm_(afterIdx) ){ // 当前核是中间位置
+        return;
+    }
+    startIdx_ = afterIdx;
+    indexValue_ = indexSumWsGm_(afterIdx);
+    for (IDX_T idx = startIdx_ + gmOffset; idx += gmOffset * 2;idx < gmOffset * 2 * coreNum) {
+        if (indexSumWsGm_(idx) == indexSumWsGm_(afterIdx)) { // 结束于某个核前半部分
+            endIdx_ = idx;
+            break;
+        }
+    }
+}
+
+template<typename T >
+__aicore__ inline void CopyInValueFromWs(int64_t offset, int64_t dataLen)
+{
+    DataCopyExtParams inParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(dataLen * sizeof(T)), 0, 0, 0 };
+    DataCopyPadExtParams<T> padParams = { false, 0, 0, 0 };
+    LocalTensor<T> valueLocal = valueQue_.AllocTensor<T>();
+    DataCopyPad(valueLocal, valuesTempSumWsGm_[offset], inParams, padParams);
+    valueQue_.EnQue(valueLocal);
+}
+
+template<typename T >
+__aicore__ inline void  CopyOutToGm(LocalTensor<T> &valueLocal, int64_t offset, int64_t dataLen)
+{
+    DataCopyExtParams outParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(dataLen * sizeof(T)), 0, 0, 0 };
+    // SetAtomicAdd<T>();
+    DataCopyPad(outputGm_[offset], valueLocal, outParams);
+    // SetAtomicNone();
+}
+
+template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
+__aicore__ inline void GetSumValue(int64_t colLen, uint32_t vfLen, uint16_t loopCnt, __local_mem__ SELF_TYPE* valueAddr, __local_mem__ SELF_TYPE* valueSumAddr) {
+    __VEC_SCOPE__
+    {
+        AscendC::MicroAPI::RegTensor<SELF_TYPE> valueReg;
+        AscendC::MicroAPI::RegTensor<CAST_TYPE> valueCastReg;
+        AscendC::MicroAPI::RegTensor<CAST_TYPE> castsumReg;
+        AscendC::MicroAPI::RegTensor<CAST_TYPE> valueSumReg;
+        AscendC::MicroAPI::MaskReg valueMaskReg;
+        for (uint16_t i = 0; i < loopCnt; i++) {
+            valueMaskReg = AscendC::MicroAPI::UpdateMask<CAST_TYPE>(colLen);
+            auto valueAddrOfst = valueAddr + i * vfLen;
+            DataCopy(valueReg, valueAddrOfst);
+            auto sumAddrOfst = valueSumAddr + i * vfLen;
+            DataCopy(sumReg, sumAddrOfst);
+            AscendC::MicroAPI::Add(sumReg, sumReg, valueReg, valueMaskReg);
+            DataCopy(sumAddrOfst, sumReg, valueMaskReg);
+        }
+    }
+}
+
+
+template <typename VAR_T, typename IDX_T>
+__aicore__ inline void ProcessSecondStep(int64_t preAxisIdx)
+{
+    if (GetBlockIdx() >= tilingData_.usedCoreNumBefore) {
+        return;
+    }
+    SyncAll();
+
+    pipe_.Reset(); //
+    pipe_->InitBuffer(dataQueue_, TILING_NUM * sizeof(int64_t));
+
+    GetComputeRangeIdx();
+    
+    int64_t gmOffset = 128;
+    Duplicate(valueCastBuff_, (SELF_TYPE)0, tilingData_.nonIndexedDimSize_);
+    for (int32_t i = 0; i < tiling_->colLoop; i++) {
+        for (IDX_T idx = startIdx_ / gmOffset; idx <= endIdx_/gmOffset; idx++) {
+            if (idx == -1) {
+                continue;
+            }
+            
+            int64_t curUbFactor = (i == tiling_->colLoop -1) ? tiling_->ubTailFactor_ : tiling_->ubFactor_;
+            int64_t offset = idx * tiling_->nonIndexedDimSize_ + i * tiling_->ubFactor_;
+            CopyInValueFromWs(offset, curUbFactor);  // xvalue
+            GetSumValue();   // castbuf
+        }
+        if(IS_CAST) {
+            CastSumValue(); // out
+
+            LocalTensor<T> valueLocal = valueSumQue_.DeQue();
+            CopyOutToGm(valueLocal, offset, curUbFactor);
+            valueSumQue_.FreeTensor(valueLocal);
+        } else {
+            LocalTensor<T> valueLocal = valueCastBuff_.Get();
+            CopyOutToGm(valueLocal, offset, curUbFactor);
+        }
+    }
+}
+
+
+__aicore__ inline void Process()
+{
+    for (int64_t preAxisIdx = 0; preAxisIdx < tilingData_.preAxis; preAxisIdx++) {
+        ProcessFirstStep(preAxisIdx);
+        AscendC::SyncAll();
+
+        ProcessSecondStep(preAxisIdx);
+        AscendC::SyncAll();
+    }
 }  // namespace AscendC
 
 #endif // INDEX_PUT_WITH_SORT_V2_H

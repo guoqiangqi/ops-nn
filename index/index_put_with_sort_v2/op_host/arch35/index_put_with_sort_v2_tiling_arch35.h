@@ -22,6 +22,7 @@
 
 namespace optiling {
 constexpr size_t MAX_DIM_NUM = 8;
+constexpr size_t CACHELINE_SIZE = 128;
 constexpr int64_t B8_SIZE = 8;
 constexpr int64_t B4_SIZE = 4;
 constexpr int64_t B2_SIZE = 2;

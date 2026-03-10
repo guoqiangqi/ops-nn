@@ -61,7 +61,7 @@ ge::graphStatus IndexPutWithSortV2SIMDTiling::PostTiling()
 
 ge::graphStatus IndexPutWithSortV2SIMDTiling::GetWorkspaceSize()
 {
-    workspaceSize_ = Ops::Base::CeilAlign(nonIndexedDimSize_ * xCastDtypeSize_, UB_BLOCK) * aivCoreNum_ + aivCoreNum_ *128;
+    workspaceSize_ = Ops::Base::CeilAlign(nonIndexedDimSize_ * xCastDtypeSize_, UB_BLOCK) * B2_SIZE * aivCoreNum_ + aivCoreNum_ * CACHELINE_SIZE;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -151,15 +151,17 @@ ge::graphStatus IndexPutWithSortV2SIMDTiling::DoOpTiling()
         xCastDtypeSize_ = B4_SIZE;
         castUb_ = inOutUb_ * (B4_SIZE / xTypeSize);
     }
-    int64_t resUb = availableUb - (inOutUb_ * B2_SIZE + castUb_); // input + output + cast
+    int64_t resUb = availableUb - (inOutUb_ + castUb_ * B2_SIZE); // input + output + cast ， 
     if (resUb >= MIN_UB_FOR_INDICES) {
         indicesFactor_ =  Ops::Base::FloorAlign(resUb / B2_SIZE, UB_BLOCK) / indicesTypeSize_;     // indices + pos    100   98
         ubFactor_ = Ops::Base::CeilAlign(nonIndexedDimSize_ * xCastDtypeSize_, UB_BLOCK) / xCastDtypeSize_; 
         colLoop_ = 1;
+        ubTailFactor_ = nonIndexedDimSize_;
     } else {
         indicesFactor_ =  MIN_UB_FOR_INDICES / B2_SIZE / xCastDtypeSize_;
         ubFactor_ = Ops::Base::FloorAlign((availableUb - MIN_UB_FOR_INDICES), UB_BLOCK) / xCastDtypeSize_; 
         colLoop_ = (nonIndexedDimSize_ + ubFactor_ - 1 ) / ubFactor_;
+        ubTailFactor_ = nonIndexedDimSize_ - colLoop_ * ubFactor_;
     }
 
     SetTilingData();
