@@ -606,6 +606,8 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetFinalResult()
     if (!optionalResults_.empty()) {
         sort(optionalResults_.begin(), optionalResults_.end(), CompareOptionalResult);
         basicBlockParam_ = optionalResults_.front();
+    } else {
+        OP_LOGW(opName_, "The optional results is empty, the last tiling result will be used");
     }
 
     PrintFinalResult(basicBlockParam_, ret);
