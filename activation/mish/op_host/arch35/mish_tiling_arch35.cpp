@@ -19,6 +19,8 @@
 #include <iostream>
 
 using namespace ge;
+using namespace Ops::Base;
+using namespace MishDag1;
 
 namespace optiling
 {
