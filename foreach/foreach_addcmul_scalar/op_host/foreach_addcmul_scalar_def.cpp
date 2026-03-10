@@ -50,14 +50,31 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
+        OpAICoreConfig membaseCfg = GetMembaseConfig();
+        this->AICore().AddConfig("ascend910b", membaseCfg);
+        this->AICore().AddConfig("ascend910_93", membaseCfg);
+
+        OpAICoreConfig regbaseCfg = GetRegbaseConfig();
+        this->AICore().AddConfig("ascend950", regbaseCfg);
+
+        OpAICoreConfig config_kirin = GetKirinCoreConfig();
+        this->AICore().AddConfig("kirinx90", config_kirin);
+        this->AICore().AddConfig("kirin9030", config_kirin);
+    }
+
+private:
+    OpAICoreConfig GetMembaseConfig() const
+    {
         OpAICoreConfig membaseCfg;
         membaseCfg.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .ExtendCfgInfo("opFile.value", "foreach_addcmul_scalar");
-        this->AICore().AddConfig("ascend910b", membaseCfg);
-        this->AICore().AddConfig("ascend910_93", membaseCfg);
+        return membaseCfg;
+    }
 
+    OpAICoreConfig GetRegbaseConfig() const
+    {
         OpAICoreConfig regbaseCfg;
         regbaseCfg.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
@@ -92,14 +109,9 @@ public:
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        this->AICore().AddConfig("ascend950", regbaseCfg);
-
-        OpAICoreConfig config_kirin = GetKirinCoreConfig();
-        this->AICore().AddConfig("kirinx90", config_kirin);
-        this->AICore().AddConfig("kirin9030", config_kirin);
+        return regbaseCfg;
     }
 
-private:
     OpAICoreConfig GetKirinCoreConfig() const
     {
         OpAICoreConfig config_kirin;

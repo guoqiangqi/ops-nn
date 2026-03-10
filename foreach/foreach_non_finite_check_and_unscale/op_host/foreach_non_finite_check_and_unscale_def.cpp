@@ -38,6 +38,20 @@ public:
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
 
+        OpAICoreConfig config310p = Get310pConfig();
+        this->AICore().AddConfig("ascend310p", config310p);
+
+        OpAICoreConfig config_kirin = GetKirinCoreConfig();
+        this->AICore().AddConfig("kirinx90", config_kirin);
+        this->AICore().AddConfig("kirin9030", config_kirin);
+
+        OpAICoreConfig config950 = Get950Config();
+        this->AICore().AddConfig("ascend950", config950);
+    }
+
+private:
+    OpAICoreConfig Get310pConfig() const
+    {
         OpAICoreConfig config310p;
         config310p.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(true)
@@ -60,22 +74,9 @@ public:
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        this->AICore().AddConfig("ascend310p", config310p);
-
-        OpAICoreConfig config_kirin = GetKirinCoreConfig();
-        this->AICore().AddConfig("kirinx90", config_kirin);
-        this->AICore().AddConfig("kirin9030", config_kirin);
-
-        OpAICoreConfig config_910d;
-        config_910d.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(true)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "foreach_non_finite_check_and_unscale_apt");
-        this->AICore().AddConfig("ascend950", config_910d);
+        return config310p;
     }
 
-private:
     OpAICoreConfig GetKirinCoreConfig() const
     {
         OpAICoreConfig config_kirin;
@@ -101,6 +102,17 @@ private:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
         return config_kirin;
+    }
+
+    OpAICoreConfig Get950Config() const
+    {
+        OpAICoreConfig config950;
+        config950.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(true)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .ExtendCfgInfo("opFile.value", "foreach_non_finite_check_and_unscale_apt");
+        return config950;
     }
 };
 
