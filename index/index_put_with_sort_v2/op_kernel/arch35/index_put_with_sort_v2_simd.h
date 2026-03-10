@@ -45,8 +45,7 @@ private:
     __aicore__ inline void ProcessSecondStep(void);
 
     __aicore__ inline void CopyInIdx(int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen, bool isRowEnd);
-    __aicore__ inline void CopyOutFirstStep(int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen);
-    __aicore__ inline void ComputeFirstStep(int64_t rowLen, int64_t colLen);
+    __aicore__ inline void ComputeFirstStep(int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen, bool isRowLoopEnd);
 private:
     TPipe *pipe_;
     const IndexPutWithSortV2TilingData *tilingData_;
@@ -73,6 +72,11 @@ private:
     int64_t colUseCoreNum_{0};
     int64_t indexFactor_{0};
     int64_t rowBlockFactor_{0};
+    int64_t lastLoopRepateCount_{0};
+    int64_t lastLoopPreIndex_{-1};
+    int64_t dupIdxStart_{0};
+    int64_t valueTmpCols_{0};
+    int64_t indexBlockNum_{0};
 
     int64_t lastLoopIdxCount_{0};
 };
@@ -93,47 +97,46 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
     indexFactor_ = tilingData_.indicesFactor - TWO;
     rowBlockFactor_ = (blockId_ == blockNum_ - 1) ? tilingData_.rowTailBlockFactor : tilingData_.rowBlockFactor;
 
-    auto valueTmpCols = ops::CeilAlign(tilingData_.nonIndexedDimSize * sizeof(CAST_TYPE), UB_BLOCK);
-    auto indexBlockNum = IDX_BLOCK / sizeof(IDX_TYPE);
+    valueTmpCols_ = ops::CeilAlign(tilingData_.nonIndexedDimSize * sizeof(CAST_TYPE), UB_BLOCK);
+    indexBlockNum_ = IDX_BLOCK / sizeof(IDX_TYPE);
 
     valuesTempSumWsGm_.SetGlobalBuffer((__gm__ CAST_TYPE*)workspace, valueTmpCols * blockNum_ * TWO);
-    auto indexSumStartAddr = (__gm__ CAST_TYPE*)workspace + valueTmpCols * blockNum_ * TWO;
-    indexSumWsGm_.SetGlobalBuffer((__gm__ IDX_TYPE*)indexSumStartAddr, blockNum_ * indexBlockNum);
-    InitGlobalMemory(indexSumWsGm_[blockId_ * indexBlockNum], indexBlockNum, IDX_TYPE(-1));
+    auto indexSumStartAddr = (__gm__ CAST_TYPE*)workspace + valueTmpCols_ * blockNum_ * TWO;
+    indexSumWsGm_.SetGlobalBuffer((__gm__ IDX_TYPE*)indexSumStartAddr, blockNum_ * indexBlockNum_);
+    InitGlobalMemory(indexSumWsGm_[blockId_ * indexBlockNum_], indexBlockNum_, IDX_TYPE(-1));
 }
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
 __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::CopyInIdx(int64_t rowIdx, int64_t colIdx, 
-    int64_t rowLen, int64_t colLen, bool isRowEnd)
+    int64_t rowLen, int64_t colLen, bool isRowLoopEnd)
 {
     LocalTensor<SELF_TYPE> valueLocal = valueQue_.AllocTensor<SELF_TYPE>(); 
     LocalTensor<IDX_TYPE> indexLocal = indexQue_.AllocTensor<IDX_TYPE>();
     LocalTensor<int32_t> posidxLocal = posidxQue_.AllocTensor<int32_t>();
     LocalTensor<SELF_TYPE> valueSumLocal = valueSumQue_.AllocTensor<SELF_TYPE>();   //存放除cast外累加结果
     LocalTensor<SELF_TYPE> valueLocal = valueQue_.AllocTensor<SELF_TYPE>();      
-    LocalTensor<IDX_TYPE> indexTmpLocal = indexLocal;
 
     int64_t blockRow = blockId_ / colUseCoreNum_;
     int64_t blockCol = blockId_ % colUseCoreNum_;    
     int64_t posidxGmOfst = blockRow * tilingData_.rowBlockFactor + rowIdx * indexFactor_;
-    int64_t indexGmOfst = blockRow * tilingData_.rowBlockFactor + rowIdx * indexFactor_;
+    int64_t indexGmOfst = posidxGmOfst;
     int64_t indexLen = rowLen + 2;      //头尾多搬一个
 
     if ((blockId_ == 0) && (rowIdx == 0)) {     //第一个核的第一次循环，头部少搬一个
         indexLen -= 1;
-        CopyIn<IDX_TYPE>(indexTmpLocal[1], indicesGm_[indexGmOfst], indexLen);
-        indexTmpLocal(0) = -1;
-    } else if ((blockId_ == blockNum_ - 1) && isRowEnd) {       //最后一个核的最后一次循环，尾部少搬一个
+        CopyIn<IDX_TYPE>(indexLocal[1], indicesGm_[indexGmOfst], indexLen);
+        indexLocal(0) = -1;
+    } else if ((blockId_ == blockNum_ - 1) && isRowLoopEnd) {       //最后一个核的最后一次循环，尾部少搬一个
         indexLen -= 1;
         indexGmOfst -= 1;
-        CopyIn<IDX_TYPE>(indexTmpLocal, indicesGm_[indexGmOfst], indexLen);
-        indexTmpLocal(indexLen) = -1;
+        CopyIn<IDX_TYPE>(indexLocal, indicesGm_[indexGmOfst], indexLen);
+        indexLocal(indexLen) = -1;
     } else {                    //其他情况，头尾多搬一个
         indexGmOfst -= 1;
-        CopyIn<IDX_TYPE>(indexTmpLocal, indicesGm_[indexGmOfst], indexLen);
+        CopyIn<IDX_TYPE>(indexLocal, indicesGm_[indexGmOfst], indexLen);
     }
     CopyIn<int32_t>(posidxLocal, posIdxGm_[posidxGmOfst], rowLen);
-    valueQue_.EnQue(valueLocal);
+
     indexQue_.EnQue(indexLocal);
     posidxQue_.EnQue(posidxLocal);
     valueSumQue_.EnQue(valueSumLocal);
@@ -159,42 +162,35 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
         castSumAddr = (__ubuf__ SELF_TYPE*)castLocal.GetPhyAddr();
         vfLen = V_REG_SIZE / sizeof(CAST_TYPE);
     }
+
     int64_t blockRow = blockId_ / colUseCoreNum_;
     int64_t blockCol = blockId_ % colUseCoreNum_; 
     uint16_t loopCnt = (colLen + vfLen - 1) / vfLen;
     int64_t repeatCount = 0;
-    int64_t idxCount = lastLoopIdxCount_;
 
     Duplicate(valueSumLocal, (SELF_TYPE)0, tilingData_.ubFactor);
-    for (uint64_t row = 0; row < rowLen; row++) {
-        int64_t preIndex = -1;
-        int64_t curIndex = indexLocal(row + 1);
-        int64_t nextIndex = indexLocal(row + 2);
+    for (int64_t row = 0; row < rowLen; row++) {
+        IDX_TYPE preIndex = -1;
+        IDX_TYPE curIndex = indexLocal(row + 1);
+        IDX_TYPE nextIndex = indexLocal(row + 2);
         repeatCount++;                  //统计相同索引重复度，如果需要cast，相同索引完成累加后cast回去
         if (curIndex != nextIndex || row == rowLen - 1) {
-            preIndex = indexLocal(row - repeatCount + 1);
+            int64_t idxOfst = rowIdx * tilingData_.indexFactor_;
+            IDX_TYPE curPreIndex = indexLocal(idxOfst + row - repeatCount + 1);
+            preIndex = (lastLoopRepateCount_ == 0) ? curPreIndex : lastLoopPreIndex_;
             for (int64_t k = 0; k < repeatCount; k++) {
-                if ((rowIdx == 0 && row == 0) || preIndex != curIndex) {         //索引第一次出现或者每个核的第一次循环需要初始化累加空间
+                if ((rowIdx == 0 && row == 0) || (curIndex != curPreIndex && k == 0)) {         //index在该核第一次出现或者第一次循环
                     if constexpr (IS_CAST) {
                         Duplicate(castLocal, (CAST_TYPE)0, tilingData_.ubFactor);
                     } else {
                         Duplicate(valueSumLocal, (SELF_TYPE)0, tilingData_.ubFactor);
                     }
                 }
-                if (preIndex != curIndex) {    //索引第一次出现,需要先将src完成累加
+                if (preIndex != curIndex && k == 0) {    //索引第一次出现,需要先将src完成累加
                     int64_t selfGmOfst = curIndex * tilingData_.nonIndexedDimSize + blockCol * tilingData_.colBlockFactor
-                        + colIdx * tilingData_.ubFactor; 
-                    if constexpr (IS_CAST) {
+                        + colIdx * tilingData_.ubFactor;
+                    if constexpr (IS_CAST || IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8>::value) {
                         CopyIn<SELF_TYPE>(valueLocal, valuesGm_[valueGmOfst], colLen);
-                        event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-                        SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-                        WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-                        GetSumValue(colLen, vfLen, loopCnt, valueAddr, valueSumAddr, castSumAddr);
-                    } else if (IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8>::value) {
-                        CopyIn<SELF_TYPE>(valueLocal, valuesGm_[valueGmOfst], colLen);
-                        event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-                        SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-                        WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
                         GetSumValue(colLen, vfLen, loopCnt, valueAddr, valueSumAddr, castSumAddr);
                     }
                 }
@@ -208,7 +204,29 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
                 GetSumValue(colLen, vfLen, loopCnt, valueAddr, valueSumAddr, castSumAddr);
             }
 
-            if (curIndex != preIndex && curIndex != nextIndex) {
+            bool isFullUniqueIdx = (repeatCount + lastLoopRepateCount_) == tilingData_.rowBlockFactor && curIndex == preIndex && curIndex == nextIndex;
+            bool isFrontHalf = dupIdxStart_ == 0 && curIndex == preIndex && curIndex != nextIndex;
+            bool isReadHalf = isRowLoopEnd && row == rowLen - 1 && curIndex == nextIndex;
+
+            if (isFullUniqueIdx || isFrontHalf || isReadHalf) {  //索引重复等于rowBlockFactor + 前半部分 + 后半部分
+                int64_t sumWsOfset = 0;
+                int64_t idxWsOfset = 0;
+                if (isFullUniqueIdx || isReadHalf) {
+                    sumWsOfset = (blockId_ * TWO + 1) * valueTmpCols_ + colIdx * tilingData_.ubFactor;
+                    idxWsOfset = (blockId_ * TWO + 1) * indexBlockNum_;
+                } else {
+                    sumWsOfset = blockId_ * TWO * valueTmpCols_ + colIdx * tilingData_.ubFactor;
+                    idxWsOfset = blockId_ * TWO * indexBlockNum_;
+                }
+                if constexpr (IS_CAST) {
+                    CopyOut<CAST_TYPE>(valuesTempSumWsGm_[sumWsOfset], castLocal, colLen);
+                    event_t eventIdMte3ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
+                    SetFlag<HardEvent::MTE3_S>(eventIdMte3ToS);
+                    WaitFlag<HardEvent::MTE3_S>(eventIdMte3ToS);
+                } else {
+                    CopyOut<CAST_TYPE>(valuesTempSumWsGm_[sumWsOfset], valueSumLocal, colLen);
+                }
+            } else if (curIndex != preIndex && curIndex != nextIndex) {
                 int64_t gmOfset = curIndex * tilingData_.nonIndexedDimSize + blockCol * tilingData_.colBlockFactor 
                         + colIdx * tilingData_.ubFactor;
                 if constexpr (IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8>::value) {        
@@ -221,31 +239,21 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
                     CopyOut<SELF_TYPE>(outputGm_[rowOfset], valueSumLocal, colLen);
                     SetAtomicNone();
                 }
+            } else {    //索引跨循环
+                
+            }
+
+            if (curIndex == nextIndex) {
+                lastLoopRepateCount_ = repeatCount;
+                lastLoopPreIndex_ = preIndex;
             } else {
-                if (!isRowLoopEnd) {        //非最后一次循环
-                    
-                } else {     //最后一次循环
-                    if (idxCount == rowBlockFactor_) {  //整核索引一致
-
-                    } else if (rowIdx == 0) {
-
-                    }
-                    int64_t valueSumWsOfset = 
-                    int64_t indexWsOfset = 
-                }
+                dupIdxStart_ += repeatCount + lastLoopRepateCount_;
+                lastLoopPreIndex_ = -1;
+                lastLoopRepateCount_ = 0;
             }
             repeatCount = 0;
         }
     }
-}
-
-
-
-template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
-__aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::CopyOutFirstStep(int64_t rowIdx, int64_t colIdx, 
-    int64_t rowLen, int64_t colLen)
-{
-
 }
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
