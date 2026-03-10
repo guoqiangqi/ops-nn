@@ -135,12 +135,12 @@ public:
         this->Attr("clamp_limit").AttrType(OPTIONAL).Float(7.0f);
         this->Attr("glu_alpha").AttrType(OPTIONAL).Float(1.702f);
         this->Attr("glu_bias").AttrType(OPTIONAL).Float(1.0f);
+        this->Attr("group_mode").AttrType(OPTIONAL).Int(0);
         this->Attr("axis").AttrType(OPTIONAL).Int(-1);
         this->Attr("dst_type").AttrType(OPTIONAL).Int(40);
         this->Attr("round_mode").AttrType(OPTIONAL).String("rint");
         this->Attr("scale_alg").AttrType(OPTIONAL).Int(0);
         this->Attr("max_dtype_value").AttrType(OPTIONAL).Float(0.0f);
-        this->Attr("group_mode").AttrType(OPTIONAL).Int(0);
 
         // Ascend 950 (arch35) configuration using Regbase
         OpAICoreConfig regbaseCfg;

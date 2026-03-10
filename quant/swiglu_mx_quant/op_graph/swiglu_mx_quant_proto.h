@@ -40,6 +40,8 @@ namespace ge {
 * @li clamp_limit: An optional float. Reserved parameter for clamp limit in SwiGLU variant. Defaults to 7.0.
 * @li glu_alpha: An optional float. Reserved parameter for alpha value in SwiGLU variant. Defaults to 1.702.
 * @li glu_bias: An optional float. Reserved parameter for bias value in SwiGLU variant. Defaults to 1.0.
+* @li group_mode: An optional int. Group index mode. Effective when group_index is provided.
+* 0=count mode, 1=cumsum mode. Defaults to 0.
 * @li axis: An optional int. Axis along which to perform block-wise quantization.
 * Must be -1 or -2. Defaults to -1.
 * @li dst_type: An optional int. Target quantization data type.
@@ -49,8 +51,6 @@ namespace ge {
 * @li scale_alg: An optional int. Algorithm for computing scale factors.
 * 0=OCP, 1=cuBLAS, 2=RNE. Defaults to 0.
 * @li max_dtype_value: An optional float. Reserved parameter for maximum dtype value. Used when scale_alg=2 and dst_type=FP4_E1M2. Defaults to 0.
-* @li group_mode: An optional int. Group index mode. Effective when group_index is provided.
-* 0=count mode, 1=cumsum mode. Defaults to 0.
 
 * @par Outputs:
 * @li y: Quantized output tensor after SwiGLU activation.
@@ -87,12 +87,12 @@ REG_OP(SwigluMxQuant)
     .ATTR(clamp_limit, Float, 7.0f)
     .ATTR(glu_alpha, Float, 1.702f)
     .ATTR(glu_bias, Float, 1.0f)
+    .ATTR(group_mode, Int, 0)
     .ATTR(axis, Int, -1)
     .ATTR(dst_type, Int, 40)
     .ATTR(round_mode, String, "rint")
     .ATTR(scale_alg, Int, 0)
     .ATTR(max_dtype_value, Float, 0.0f)
-    .ATTR(group_mode, Int, 0)
     .OP_END_FACTORY_REG(SwigluMxQuant)
 
 } // namespace ge

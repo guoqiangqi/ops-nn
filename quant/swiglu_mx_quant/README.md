@@ -56,18 +56,70 @@ y_i &= \text{Cast}_{\text{dst\_type}}(\text{act}_i / \text{scale}_i)
 \end{aligned}
 $$
 
-### 融合价值
+## 接口设计
 
-- **减少内存访问**: SwiGLU 的中间结果保留在 UB 缓冲区，直接进行量化，避免写回全局内存
-- **降低启动开销**: 一个算子完成两个操作，减少算子启动次数
-- **提升性能**: 通过融合优化和数据复用，提高整体计算效率
+### ACLNN API接口定义
 
-### 与其他算子的区别
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnSwigluMxQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwigluMxQuant”接口执行计算。
 
-| 算子 | 量化类型 | 输出类型 | 使用场景 |
-|------|----------|----------|----------|
-| swi_glu_quant | 静态/动态 INT8/INT4 | INT8, INT4 | MoE 场景 |
-| swiglu_mx_quant | 动态 FP4/FP8 | FP4_E2M1, FP4_E1M2, FP8_E4M3FN, FP8_E5M2 | 通用场景 |
+```Cpp
+aclnnStatus aclnnSwigluMxQuantGetWorkspaceSize(
+  const aclTensor *x,
+  const aclTensor *groupIndexOptional,
+  int64_t          activateDim,
+  bool             activateLeft,
+  int64_t          swigluMode,
+  double           clampLimit,
+  double           gluAlpha,
+  double           gluBias,
+  int64_t          groupMode,
+  int64_t          axis,
+  int64_t          dstType,
+  char            *roundModeOptional,
+  int64_t          scaleAlg,
+  double           maxDtypeValue,
+  const aclTensor *yOut,
+  const aclTensor *mxscaleOut,
+  uint64_t        *workspaceSize,
+  aclOpExecutor  **executor)
+```
+
+```Cpp
+aclnnStatus aclnnSwigluMxQuant(
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
+  aclrtStream    stream)
+```
+
+### 图模式IR
+
+```Cpp
+REG_OP(SwigluMxQuant)
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(group_index, TensorType({DT_INT32, DT_INT64}))
+    .OUTPUT(y, TensorType({DT_FP8_E4M3FN, DT_FP8_E5M2, DT_FP4X2_E2M1, DT_FP4X2_E1M2}))
+    .OUTPUT(mxscale, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))
+    .ATTR(activate_dim, Int, -1)
+    .ATTR(activate_left, Bool, false)
+    .ATTR(swiglu_mode, Int, 0)
+    .ATTR(clamp_limit, Float, 7.0)
+    .ATTR(glu_alpha, Float, 1.702)
+    .ATTR(glu_bias, Float, 1.0)
+    .ATTR(group_mode, Int, 0)
+    .ATTR(axis, Int, -1)
+    .ATTR(dst_type, Int, DT_FP4X2_E2M1)
+    .ATTR(round_mode, String, "rint")
+    .ATTR(scale_alg, Int, 0)
+    .ATTR(max_dtype_value, Float, 0)
+    .OP_END_FACTORY_REG(SwigluMxQuant)
+```
+
+### Torch NPU API与AtenIR定义(PTA接口设计)
+
+```Python
+  - func: npu_swiglu_mx_quant(Tensor x, *, Tensor? group_index=None, int activate_dim=-1, bool activate_left=False, int swiglu_mode=0, float clamp_limit=7.0, float glu_alpha=1.702, float glu_bias=1.0, int group_mode=0, int axis=-1, int dst_type=1, int round_mode=0, int scale_alg=0, float max_dtype_value=0) -> (Tensor, Tensor)
+```
 
 ## 参数说明
 
@@ -110,12 +162,12 @@ mxmxscale_shape = mxmxscale_shape + [2]  # 最后一维扩展为 2（实部和�
 | clamp_limit | Float | 7.0 | 大于0 | 预留参数，变体Swiglu时生效 |
 | glu_alpha | Float | 1.702 | 无约束 | 预留参数，变体Swiglu时生效 |
 | glu_bias | Float | 1.0 | 无约束 | 预留参数，变体Swiglu时生效 |
+| group_mode | Int | 0 | [0, 1] | group_index存在时生效，表示group_index为count模式或cumsum模式 |
 | axis | Int | -1 | [-1, -2] | 量化轴，沿此维度进行分块量化 |
 | dst_type | Int | DT_FLOAT4_E2M1 | 四种输出类型对应的枚举值 | 目标量化类型：40=FP4_E2M1, 41=FP4_E1M2, 36=FP8_E4M3FN, 35=FP8_E5M2 |
 | round_mode | String | "rint" | "rint", "floor", "round" | 舍入模式，用于量化时的类型转换 |
 | scale_alg | Int | 0 | [0, 1, 2] | 缩放算法：0=OCP，1=cuBLAS, 2=RNE |
 | max_dtype_value | Float | 0 | 无约束 | 预留参数，scale_alg=2且y为FP4_E1M2时生效 |
-| group_mode | Int | 0 | [0, 1] | group_index存在时生效，表示group_index为count模式或cumsum模式 |
 
 ## 约束说明
 
