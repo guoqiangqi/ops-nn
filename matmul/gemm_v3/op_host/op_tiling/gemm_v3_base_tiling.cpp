@@ -180,7 +180,7 @@ ge::graphStatus GemmV3BaseTiling::PostTiling()
     tilingPtr->coreLoop = tilingData_.coreLoop;
     tilingPtr->swizzleCount = tilingData_.swizzlCount;
     tilingPtr->blockDim = tilingData_.blockDim;
-    tilingPtr->swizzleDirect = tilingData_.swizzleDirect;
+    tilingPtr->swizzleDirect = tilingData_.swizzlDirect;
     tilingPtr->splitk = tilingData_.splitk;
     tilingPtr->enShuffleK = tilingData_.enShuffleK;
     tilingPtr->alpha = alpha_;
