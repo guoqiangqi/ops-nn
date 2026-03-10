@@ -39,7 +39,7 @@ template <typename VALUE_T, typename INDICES_T, int64_t Format_T, typename OFFSE
 class MaxPoolGradSIMT
 {
 public:
-    __aicore__ inline MaxPoolGradSIMT(TPipe *pipe, const MaxPoolGradOp::MaxPoolGradTilingData* __restrict__ tilingData)
+    __aicore__ inline MaxPoolGradSIMT(TPipe *pipe, const MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData* __restrict__ tilingData)
      :pipe_(pipe), tilingData_(tilingData) {};
     __aicore__ inline void Init(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grad, GM_ADDR y, GM_ADDR workspace);
     __aicore__ inline void Process();
@@ -53,7 +53,7 @@ private:
     AscendC::GlobalTensor<VALUE_T> grad_;
     AscendC::GlobalTensor<INDICES_T> argmax_;
     AscendC::GlobalTensor<VALUE_T> y_;
-    const MaxPoolGradOp::MaxPoolGradTilingData* tilingData_;
+    const MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData* tilingData_;
     uint32_t blockIdx_ = 0;
     uint32_t blockNum_ = 1;
     TBuf<TPosition::VECCALC> simtTilingDataBuf_;
@@ -135,7 +135,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolNhwc(const in
         FASTDIV_T dim1Idx = Simt::UintDiv(dim0Idx, m1, shift1);
         FASTDIV_T pw = dim0Idx - dim1Idx * outputWidth;
         FASTDIV_T n = Simt::UintDiv(dim1Idx, m2, shift2);
-        FASTDIV_T pd = dim1Idx - n * outputHeight;
+        FASTDIV_T ph = dim1Idx - n * outputHeight;
 
         PROCESS_T hStart = ph * strideH - padH;
         PROCESS_T wStart = pw * strideW - padW;
@@ -149,8 +149,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolNhwc(const in
             wStart += dilationW;
         }
         VAL_T maxVal = AscendC::NumericLimits<VAL_T>::NegativeInfinity();
-        PROCESS_T maxIdx = dStart * height * width + hStart * width + wStart;
-        auto firData = bottomData + (n * dSize * height * width * channels) + c;
+        PROCESS_T maxIdx = hStart * width + wStart;
+        auto firData = bottomData + (n * height * width * channels) + c;
         for (PROCESS_T h = hStart; h < hEnd; h += dilationH) {
             for (PROCESS_T w = wStart; w < wEnd; w += dilationW) {
                 PROCESS_T idxOffset = h * width + w;
@@ -202,7 +202,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolGradNchw(
     OFFSET_T magicC = simtParams[MAGIC_C_IDX];
     OFFSET_T shiftC = simtParams[MAGIC_C_IDX + 1];
     OFFSET_T magicH = simtParams[MAGIC_H_IDX];
-    OFFSET OFFSET_T shiftH = simtParams[MAGIC_H_IDX + 1];
+    OFFSET_T shiftH = simtParams[MAGIC_H_IDX + 1];
     OFFSET_T magicW = simtParams[MAGIC_W_IDX];
     OFFSET_T shiftW = simtParams[MAGIC_W_IDX + 1];
     OFFSET_T magicStrideH = simtParams[MAGIC_STRIDE_H_IDX];
