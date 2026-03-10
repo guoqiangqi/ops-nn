@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file block_mmad_mn_equal_one.h
+ * \file block_mmad_to_mul.h
  * \brief
  */
 
-#ifndef MATMUL_BLOCK_BLOCK_MN_EQUAL_ONE_H
-#define MATMUL_BLOCK_BLOCK_MN_EQUAL_ONE_H
+#ifndef MATMUL_BLOCK_BLOCK_TO_MUL_H
+#define MATMUL_BLOCK_BLOCK_TO_MUL_H
 #include "./block_mmad.h"
 #include "../utils/layout_utils.h"
 #include "../utils/tuple_utils.h"
@@ -26,7 +26,7 @@ namespace Gemm {
 namespace Block {
 template <
     class L1TileShape_, class L0TileShape_, class AType_, class BType_, class CType_, class BiasType_, class TileCopy_>
-class BlockMmad<MatmulMNEqualOne<>, L1TileShape_, L0TileShape_, AType_, BType_, CType_, BiasType_, TileCopy_> {
+class BlockMmad<MatmulToMul<>, L1TileShape_, L0TileShape_, AType_, BType_, CType_, BiasType_, TileCopy_> {
 public:
     using AType = AType_;
     using BType = BType_;
