@@ -16,7 +16,7 @@
 #include "opdev/make_op_executor.h"
 #include "opdev/framework_op.h"
 
-namespace ConvolutionUtil {
+namespace AdaptiveMaxPoolCommon {
 bool CheckNotNullPtr(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, aclTensor* gradInput);
 static const std::initializer_list<op::DataType> GetDtypeSupportListBySocVersion();
 bool CheckShapeSame(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, const aclTensor* gradInput);
