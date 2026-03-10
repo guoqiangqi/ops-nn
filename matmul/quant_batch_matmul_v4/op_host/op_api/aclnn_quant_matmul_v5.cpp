@@ -798,6 +798,9 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput &inputTensors, TupleQuant &qu
     } else {
         CHECK_RET(TensorContiguousProcess(x2Scale, tempTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
     }
+    if (IsFp4Input(x1, x2) && IsMicroScaling(x1Scale, x2Scale)) {
+        CHECK_RET(CheckKDimValueFp4MicroScalingV5(x1, x2), ACLNN_ERR_PARAM_NULLPTR);
+    }
     CHECK_RET(TensorContiguousProcess(bias, tempTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(TensorContiguousProcess(x2Offset, tempTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
     if (yScale != nullptr) {
@@ -814,6 +817,33 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput &inputTensors, TupleQuant &qu
     }
     A4W4CaseProcess(x1, x2, executor);
     return ACLNN_SUCCESS;
+}
+
+static bool CheckKDimValueFp4MicroScalingV5(const aclTensor* x1, const aclTensor* x2)
+{
+    // fp4 ND 内轴偶数校验
+    auto x1DimNum = x1->GetViewShape().GetDimNum();
+    auto x1InnerAxis = x1->GetViewShape().GetDim(x1DimNum - 1);
+    auto x2DimNum = x2->GetViewShape().GetDimNum();
+    auto x2InnerAxis = x2->GetViewShape().GetDim(x2DimNum - 1);
+    if (x1InnerAxis % MICRO_SCALING_ALIGN_NUM != 0 || x2InnerAxis % MICRO_SCALING_ALIGN_NUM != 0) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "In mx quantification and x1 and x2 are FLOAT4_E2M1, the inner axis must be even. However, x1 and x2 have "
+            "inner axes of %ld and %ld now.",
+            x1InnerAxis, x2InnerAxis);
+        return false;
+    }
+    // fp4 k轴大于2校验
+    if (x1KDim_ <= 2 || x2KDim_ <= 2) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "In mx quantification and x1 and x2 are FLOAT4_E2M1, the k-dimension of x1 and x2 should both be greater "
+            "than 2. However, they are % ld and % ld.",
+            x1KDim_, x2KDim_);
+        return false;
+    }
+    return true;
 }
 
 static aclTensor* ProcessScaleTensor(const aclTensor *scale) {
