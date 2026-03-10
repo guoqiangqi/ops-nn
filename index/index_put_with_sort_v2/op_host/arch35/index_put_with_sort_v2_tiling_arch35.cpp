@@ -413,12 +413,12 @@ ge::graphStatus Tiling4IndexPutWithSortV2(gert::TilingContext* context)
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
-static ge::graphStatus TilingPrepare4IndexPutWithSortV2(gert::TilingParseContext* context) {
+static ge::graphStatus TilingPrepare4IndexPutWithSortV2(gert::TilingParseContext* context) 
+{
     return ge::GRAPH_SUCCESS;
 }
 
 struct IndexPutWithSortV2CompileInfo {};
-IMPL_OP_OPTILING(IndexPutWithSortV2)
-    .Tiling(Tiling4IndexPutWithSortV2)
-    .TilingParse<IndexPutWithSortV2CompileInfo>(TilingPrepare4IndexPutWithSortV2);
+IMPL_OP_OPTILING(IndexPutWithSortV2).Tiling(Tiling4IndexPutWithSortV2).TilingParse<IndexPutWithSortV2CompileInfo>(TilingPrepare4IndexPutWithSortV2);
+
 }  // namespace optiling
