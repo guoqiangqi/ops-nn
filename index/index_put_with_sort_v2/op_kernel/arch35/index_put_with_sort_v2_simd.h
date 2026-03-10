@@ -33,16 +33,16 @@ constexpr uint32_t IDX_BLOCK = 128;
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
 class IndexPutWithSortV2SIMDKernel {
-private:
+public:
     __aicore__ inline IndexPutWithSortV2SIMDKernel(TPipe *pipe, const IndexPutWithSortV2SimdTilingData *tilingData)
         : pipe_(pipe), tilingData_(tilingData)
     {}
 
     __aicore__ inline void Init(GM_ADDR self, GM_ADDR sortIndices, GM_ADDR posIdx, GM_ADDR values,
         GM_ADDR output, GM_ADDR workspace);
+    __aicore__ inline void Process(void);
 
 private:
-    __aicore__ inline void Process(void);
     __aicore__ inline void ProcessFirstStep(void);
     __aicore__ inline void ProcessSecondStep(void);
 
@@ -200,7 +200,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                         if constexpr (IS_CAST || IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8_t>::value || 
                                     IsSameType<SELF_TYPE, bool>::value) {
                             CopyIn<SELF_TYPE>(valueLocal, outputGm_[selfGmOfst], colLen);
-                            GetSumValue(colLen, vfLen, loopCnt, valueAddr, valueSumAddr, castSumAddr);
+                            GetSumValue(valueAddr, valueSumAddr, castSumAddr, colLen, vfLen, loopCnt);
                         }
                     }
                 }
@@ -211,17 +211,17 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                 event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
                 SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
                 WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-                GetSumValue(colLen, vfLen, loopCnt, valueAddr, valueSumAddr, castSumAddr);
+                GetSumValue(valueAddr, valueSumAddr, castSumAddr, colLen, vfLen, loopCnt);
             }
 
             bool isFullUniqueIdx = (repeatCount + lastLoopRepateCount_) == tilingData_->rowBlockFactor && curIndex == preIndex && curIndex == nextIndex;
             bool isFrontHalf = dupIdxStart_ == 0 && curIndex == preIndex && curIndex != nextIndex;
-            bool isReadHalf = isRowLoopEnd && row == rowLen - 1 && curIndex == nextIndex;
+            bool isRearHalf = isRowLoopEnd && row == rowLen - 1 && curIndex == nextIndex;
 
-            if (isFullUniqueIdx || isFrontHalf || isReadHalf) {  //索引重复等于rowBlockFactor + 前半部分 + 后半部分
+            if (isFullUniqueIdx || isFrontHalf || isRearHalf) {  //索引重复等于rowBlockFactor + 前半部分 + 后半部分
                 int64_t sumWsOfset = 0;
                 int64_t idxWsOfset = 0;
-                if (isFullUniqueIdx || isReadHalf) {
+                if (isFullUniqueIdx || isRearHalf) {
                     sumWsOfset = (blockRow * TWO + 1) * valueTmpCols_ + colIdx * tilingData_->ubFactor;
                     idxWsOfset = (blockRow * TWO + 1) * indexBlockNum_;
                 } else {
@@ -243,7 +243,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                 if constexpr (IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8_t>::value || IsSameType<SELF_TYPE, bool>::value) {        
                     CopyOut<SELF_TYPE>(outputGm_[gmOfset], valueSumLocal, colLen);
                 } else if (IS_CAST) {
-                    CastSumValue(colLen, vfLen, loopCnt, valueSumAddr, castSumAddr);
+                    CastSumValue(valueSumAddr, castSumAddr, colLen, vfLen, loopCnt);
                     CopyOut<SELF_TYPE>(outputGm_[gmOfset], valueSumLocal, colLen);
                 } else {
                     SetAtomicAdd<SELF_TYPE>();
