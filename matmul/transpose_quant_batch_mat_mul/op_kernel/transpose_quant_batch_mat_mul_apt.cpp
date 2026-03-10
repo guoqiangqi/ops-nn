@@ -25,6 +25,10 @@ using namespace matmul;
 
 #define DTYPE_LOC_LOCAL float
 
+ #ifndef DTYPE_BIAS 
+ #define DTYPE_BIAS half 
+ #endif
+
 #ifndef FORMAT_FRACTAL_NZ
 #define FORMAT_FRACTAL_NZ
 #endif
