@@ -309,7 +309,7 @@ public:
         fixpipeParams.nSize = static_cast<uint16_t>(nInGM);
         fixpipeParams.mSize = static_cast<uint16_t>(mInGM);
         fixpipeParams.dstStride = n_;
-        fixpipeParams.srcStride = CeilAlign(mInGm, BLOCK_CUBE);
+        fixpipeParams.srcStride = CeilAlign(mInGm, AscendC::BLOCK_CUBE);
         fixpipeParams.params = {1, static_cast<uint16_t>(mInGM), static_cast<uint16_t>(nInGM)};
         fixpipeParams.quantPre = QuantMode_t::DEQF16;
         constexpr float FIX_VAL_RECIPROCAL = 1.0f / (1 << 16);
