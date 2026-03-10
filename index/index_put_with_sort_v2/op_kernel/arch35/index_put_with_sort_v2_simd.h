@@ -49,7 +49,7 @@ private:
     __aicore__ inline void ComputeFirstStep(int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen, bool isRowLoopEnd);
 private:
     TPipe *pipe_;
-    const IndexPutWithSortV2TilingData *tilingData_;
+    const IndexPutWithSortV2SimdTilingData *tilingData_;
     AscendC::GlobalTensor<SELF_TYPE> outputGm_;
     AscendC::GlobalTensor<IDX_TYPE> indicesGm_;
     AscendC::GlobalTensor<int32_t> posIdxGm_;
