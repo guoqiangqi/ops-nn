@@ -160,6 +160,7 @@ public:
     }
 
 private:
+    __aicore__ inline void ResetGmAddr(const Params& params);
     __aicore__ inline void ProcessSingleBatch(
         const Params& params, BlockSchedulerOp& bs, uint64_t batchCnt, bool isTailRound);
 
@@ -175,7 +176,12 @@ private:
     TupleShape problemShape_{};
     BlockOffset blockOffset_{0, 0, 0, 0, 0, 0};
 
-    // TODO: 定义gm地址，用于batch间地址更新
+    __gm__ AType* aGmAddr_;
+    __gm__ BType* bGmAddr_;
+    __gm__ CType* cGmAddr_;
+    __gm__ BiasType* biasGmAddr_ = nullptr;  // 可选输入，直接初始化
+    __gm__ fp8_e8m0_t* pertokenScaleGmAddr_;
+    __gm__ fp8_e8m0_t* scaleGmAddr_;
 
     uint64_t blockIdx_;
     uint64_t batchCOffset_{0};
@@ -214,6 +220,25 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::Init(const
             isBiasThreeDim_ = true;
         }
         isBias_ = true;
+    }
+
+    ResetGmAddr(params);
+}
+
+QBMM_MX_KERNEL_CLASS_TEM_PARAMS
+__aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ResetGmAddr(const Params& params)
+{
+    if ASCEND_IS_AIV {
+        return;
+    }
+
+    aGmAddr_ = reinterpret_cast<__gm__ AType*>(params.mmadParams.aGmAddr);
+    bGmAddr_ = reinterpret_cast<__gm__ BType*>(params.mmadParams.bGmAddr);
+    cGmAddr_ = reinterpret_cast<__gm__ CType*>(params.mmadParams.cGmAddr);
+    pertokenScaleGmAddr_ = reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.pertokenScaleGmAddr);
+    scaleGmAddr_ = reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.scaleGmAddr);
+    if (isBias_) {
+        biasGmAddr_ = reinterpret_cast<__gm__ BiasType*>(params.mmadParams.biasGmAddr);
     }
 }
 
@@ -256,6 +281,7 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessWit
                 for (uint64_t b4Index = 0; b4Index < params.qbmmParams.batchC4; ++b4Index) {
                     bool isTailRound =
                         curBatchC * bs.GetTotalCnt() > (totalCnt / AscendC::GetBlockNum()) * AscendC::GetBlockNum();
+                    AddBatchOffset(params);
                     ProcessSingleBatch(params, bs, (params.problemShape.b - curBatchC), isTailRound);
                     curBatchC++;
                     batchCOffset_ += 1;
@@ -279,24 +305,24 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessWit
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::AddBatchOffset(const Params& params)
 {
-    Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_) = batchAOffset_ * params.problemShape.m * params.problemShape.k;
+    ResetGmAddr(params);
+    aGmAddr_ += reinterpret_cast<__gm__ AType*>(params.mmadParams.aGmAddr) + batchAOffset_ * params.problemShape.m * params.problemShape.k;
     if constexpr (FormatB == CubeFormat::NZ) {
         if constexpr (transB) {
-            Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_) =
-                batchBOffset_ * Cmct::Gemm::CeilDiv(params.problemShape.k, C0_SIZE_B8) *
-                Cmct::Gemm::CeilDiv(params.problemShape.n, AscendC::BLOCK_CUBE) * AscendC::BLOCK_CUBE * C0_SIZE_B8;
+            bGmAddr_ += batchBOffset_ * Cmct::Gemm::CeilDiv(params.problemShape.k, C0_SIZE_B8) *
+                        Cmct::Gemm::CeilDiv(params.problemShape.n, AscendC::BLOCK_CUBE) * AscendC::BLOCK_CUBE *
+                        C0_SIZE_B8;
         } else {
-            Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_) =
-                batchBOffset_ * Cmct::Gemm::CeilDiv(params.problemShape.n, C0_SIZE_B8) *
-                Cmct::Gemm::CeilDiv(params.problemShape.k, AscendC::BLOCK_CUBE) * AscendC::BLOCK_CUBE * C0_SIZE_B8;
+            bGmAddr_ += batchBOffset_ * Cmct::Gemm::CeilDiv(params.problemShape.n, C0_SIZE_B8) *
+                        Cmct::Gemm::CeilDiv(params.problemShape.k, AscendC::BLOCK_CUBE) * AscendC::BLOCK_CUBE *
+                        C0_SIZE_B8;
         }
     } else {
-        Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_) =
-            batchBOffset_ * params.problemShape.n * params.problemShape.k;
+        bGmAddr_ += batchBOffset_ * params.problemShape.n * params.problemShape.k;
     }
-    Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_) = batchCOffset_ * params.problemShape.m * params.problemShape.n;
+    cGmAddr_ += batchCOffset_ * params.problemShape.m * params.problemShape.n;
     if (isBiasThreeDim_) {
-        Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_) = batchCOffset_ * params.problemShape.n;
+        biasGmAddr_ += batchCOffset_ * params.problemShape.n;
     }
 }
 
@@ -310,19 +336,14 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
     auto layoutB = MakeLayoutB::Execute(params.problemShape.k, params.problemShape.n);
     auto layoutScaleB =
         MakeLayoutScaleB::Execute(Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2, params.problemShape.n);
-    auto gmA = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr((__gm__ AType*)params.mmadParams.aGmAddr), layoutA);
-    auto gmScaleA = AscendC::Te::MakeTensor(
-        AscendC::Te::MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.pertokenScaleGmAddr)),
-        layoutScaleA);
-    auto gmB = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr((__gm__ BType*)params.mmadParams.bGmAddr), layoutB);
-    auto gmScaleB = AscendC::Te::MakeTensor(
-        AscendC::Te::MakeGMmemPtr(reinterpret_cast<__gm__ fp8_e8m0_t*>(params.mmadParams.scaleGmAddr)), layoutScaleB);
+    auto gmA = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(aGmAddr_), layoutA);
+    auto gmScaleA = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(pertokenScaleGmAddr_), layoutScaleA);
+    auto gmB = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(bGmAddr_), layoutB);
+    auto gmScaleB = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(scaleGmAddr_), layoutScaleB);
     auto layoutBias = AscendC::Te::MakeNDLayout<BiasType>(1L, params.problemShape.n);
-    auto gmBias = AscendC::Te::MakeTensor(
-        AscendC::Te::MakeGMmemPtr(reinterpret_cast<__gm__ BiasType*>(params.mmadParams.biasGmAddr)), layoutBias);
+    auto gmBias = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(biasGmAddr_), layoutBias);
     auto layoutC = AscendC::Te::MakeNDLayout<CType>(params.problemShape.m, params.problemShape.n);
-    auto gmC = AscendC::Te::MakeTensor(
-        AscendC::Te::MakeGMmemPtr(reinterpret_cast<__gm__ CType*>(params.mmadParams.cGmAddr)), layoutC);
+    auto gmC = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(cGmAddr_), layoutC);
 
     BlockCoord blockIdx;
     while (bs.GetTileIdx(blockIdx)) {
@@ -332,7 +353,7 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
         if (Get<MNK_M>(singleShape) <= 0 || Get<MNK_N>(singleShape) <= 0) {
             return;
         }
-        AddBatchOffset(params); // TODO: 应该是多余的，考虑删除：单batch内部无需更新batch的offset
+
         auto gmBlockA =
             gmA(AscendC::Te::MakeCoord(Get<QuantBatchMatmul::IDX_M_TILEIDX>(blockIdx) * params.qbmmParams.baseM, 0L),
                 AscendC::Te::MakeShape(Get<MNK_M>(singleShape), params.problemShape.k));
