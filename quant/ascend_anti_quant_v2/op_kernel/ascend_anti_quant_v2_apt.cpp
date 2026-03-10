@@ -56,7 +56,7 @@ __global__ __aicore__ void ascend_anti_quant_v2(
             op.Init(x, scale, offset, y);
             op.Process();
         }
-    } else if constexpr (perNode == TPL_PER_HEAD) {
+    } else if constexpr (perMode == TPL_PER_HEAD) {
          REGISTER_TILING_DEFAULT(AscendAntiQuantV2TilingData);
          GET_TILING_DATA_WITH_STRUCT(AscendAntiQuantV2TilingData, tilingData, tiling);
          if constexpr (zeroPointsType == TPL_HAS_OFFSET) {

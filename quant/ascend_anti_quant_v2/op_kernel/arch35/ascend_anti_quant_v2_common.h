@@ -44,6 +44,7 @@ protected:
 protected:
     constexpr static int32_t BLOCK_SIZE = GetUbBlockSize();
     constexpr static int64_t INT4_NUMS_IN_INT8_SPACE = 2;
+    constexpr static uint8_t MULTI_COPY_DIM = 2;
     using xCopyDtype = std::conditional_t<IsSameType<T, int4b_t>::value, uint8_t, T>;
 
 protected:

@@ -24,9 +24,9 @@
 #include "util/math_util.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "op_common/op_host/util/platform_util.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "../op_kernel/arch35/ascend_anti_quant_v2_tilingdata.h"
 
 using namespace Ops::NN::Optiling;
@@ -56,14 +56,14 @@ protected:
     void CalcTiling();
     void CalcTilingKey();
     void CalcPerHeadTiling();
-    void CalcPerHeadBlockFactor();
-    void CalcPerHeadUBFactor(int64_t cacheLineNum);
     int64_t CalcMaxBaseLen(int64_t ubSize) const;
     int64_t CalcMaxN(int64_t ubSize, int64_t base) const;
     void CalcPerTensorBlockFactor(int64_t size);
     void CalcPerChannelBlockFactor(int64_t size);
     void CalcPerTensorUBFactor(int64_t numPerCache);
     void CalcPerChannelUBFactor(int64_t numPerCache);
+    void CalcPerHeadBlockFactor();
+    void CalcPerHeadUBFactor(int64_t cacheLineNum);
 
     ge::graphStatus CheckShapeEqual(const gert::Shape& shape1, const gert::Shape& shape2) const;
     ge::graphStatus CheckInputDtype();
@@ -94,7 +94,6 @@ private:
     int32_t blockAxis_{-1};
     int64_t blockFactor_{-1};
     int64_t blockTailFactor_{-1};
-    int32_t ubAxis_{-1};
     int64_t baseN_{1};
     int64_t baseLen_{1};
     uint64_t tilingKey_{0};
