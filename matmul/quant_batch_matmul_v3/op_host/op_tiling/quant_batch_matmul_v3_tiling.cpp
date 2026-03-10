@@ -163,12 +163,12 @@ bool QuantBatchMatmulV3Tiling::CheckDtypeOnOnlyL0c2ub() const
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Bias dtype should be INT32, actual dtype is %s.",
                                           DType2Str(inputParams_.biasDtype).c_str()),
                     return false);
-    auto x1Desc = context_->GetInputDesc(X1_INDEX);
-    auto x1Format = static_cast<ge::Format>(ge::GetPrimaryFormat(x1Desc->GetStorageFormat()));
-    OP_TILING_CHECK(x1Format != ge::Format::FORMAT_ND,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Input x1 format should be ND, actual format is %s",
-                                          ge::TypeUtils::FormatToSerialString(x1Format).c_str()),
-                    return false);
+    // auto x1Desc = context_->GetInputDesc(X1_INDEX);
+    // auto x1Format = static_cast<ge::Format>(ge::GetPrimaryFormat(x1Desc->GetStorageFormat()));
+    // OP_TILING_CHECK(x1Format != ge::Format::FORMAT_ND,
+    //                 CUBE_INNER_ERR_REPORT(inputParams_.opName, "Input x1 format should be ND, actual format is %s",
+    //                                       ge::TypeUtils::FormatToSerialString(x1Format).c_str()),
+    //                 return false);
     auto x2Desc = context_->GetInputDesc(X2_INDEX);
     auto x2Format = static_cast<ge::Format>(ge::GetPrimaryFormat(x2Desc->GetStorageFormat()));
     OP_TILING_CHECK(x2Format != ge::Format::FORMAT_FRACTAL_NZ,
@@ -958,6 +958,21 @@ ge::graphStatus QuantBatchMatmulV3Tiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus TbmmEinsumTilingFunc(gert::TilingContext* context)
+{
+    OP_TILING_CHECK(context == nullptr,
+        CUBE_INNER_ERR_REPORT("TbmmEinsum", "context is null"), return ge::GRAPH_FAILED);
+    size_t sysWorkspaceSize = static_cast<size_t>(24 * 1024 * 1024);  // 24M same as ppmatmul tiling
+    size_t* currentWorkSpace = context->GetWorkspaceSizes(1);
+    currentWorkSpace[0] = sysWorkspaceSize;
+    OP_LOGI(context->GetNodeName(), "TbmmEinsum Tiling start.");
+    optiling::transpose_batch_mat_mul::TransposeBatchMatMulEinsumTiling tbmmEinsumTiling(context);
+    tbmmEinsumTiling.DoTiling();
+    auto res = tbmmEinsumTiling.PostTiling();
+    OP_LOGI(context->GetNodeName(), "TbmmEinsum Tiling end.");
+    return res;
+}
+
 ge::graphStatus QuantBatchMatmulV3Tiling::PostTiling()
 {
     printf("[cwj-log] ================= PostTiling\n");
@@ -993,6 +1008,7 @@ ge::graphStatus QuantBatchMatmulV3Tiling::PostTiling()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;
     PrintTilingParams();
+    TbmmEinsumTilingFunc(context_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -1511,20 +1527,20 @@ REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", QuantBatchMatmulV3IterbatchTiling
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", AdaptiveSlidingWindowBasicAPITiling, 3);
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", AdaptiveSlidingWindowTiling, 4);
 
-static ge::graphStatus TbmmEinsumTilingFunc(gert::TilingContext* context)
-{
-    OP_TILING_CHECK(context == nullptr,
-        CUBE_INNER_ERR_REPORT("TbmmEinsum", "context is null"), return ge::GRAPH_FAILED);
-    size_t sysWorkspaceSize = static_cast<size_t>(24 * 1024 * 1024);  // 24M same as ppmatmul tiling
-    size_t* currentWorkSpace = context->GetWorkspaceSizes(1);
-    currentWorkSpace[0] = sysWorkspaceSize;
-    OP_LOGI(context->GetNodeName(), "TbmmEinsum Tiling start.");
-    optiling::transpose_batch_mat_mul::TransposeBatchMatMulEinsumTiling tbmmEinsumTiling(context);
-    tbmmEinsumTiling.DoTiling();
-    auto res = tbmmEinsumTiling.PostTiling();
-    OP_LOGI(context->GetNodeName(), "TbmmEinsum Tiling end.");
-    return res;
-}
+// static ge::graphStatus TbmmEinsumTilingFunc(gert::TilingContext* context)
+// {
+//     OP_TILING_CHECK(context == nullptr,
+//         CUBE_INNER_ERR_REPORT("TbmmEinsum", "context is null"), return ge::GRAPH_FAILED);
+//     size_t sysWorkspaceSize = static_cast<size_t>(24 * 1024 * 1024);  // 24M same as ppmatmul tiling
+//     size_t* currentWorkSpace = context->GetWorkspaceSizes(1);
+//     currentWorkSpace[0] = sysWorkspaceSize;
+//     OP_LOGI(context->GetNodeName(), "TbmmEinsum Tiling start.");
+//     optiling::transpose_batch_mat_mul::TransposeBatchMatMulEinsumTiling tbmmEinsumTiling(context);
+//     tbmmEinsumTiling.DoTiling();
+//     auto res = tbmmEinsumTiling.PostTiling();
+//     OP_LOGI(context->GetNodeName(), "TbmmEinsum Tiling end.");
+//     return res;
+// }
 
 
 static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext *context)
@@ -1534,7 +1550,7 @@ static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext *context
     // if (true) {
     //     return TbmmEinsumTilingFunc(context);
     // }
-    TbmmEinsumTilingFunc(context);
+    // TbmmEinsumTilingFunc(context);
      if (compileInfoPtr->supportMmadS8S4) {
         vector<int32_t> registerList = {2, 4};
         OP_LOGD("NO_OP_NAME", "Platform support mmad_s8s4.");

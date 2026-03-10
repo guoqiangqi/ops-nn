@@ -38,6 +38,7 @@ void TransposeBatchMatMulEinsumTiling::DoTiling()
 {
     auto inputDType = context_->GetInputDesc(0)->GetDataType();
     matMulInfo_.inDtype = ge::GetSizeByDataType(inputDType);
+    matMulInfo_.isInt8 = true;
     GetHardwareInfo();
     (void)GetMatMulInfo();
     (void)GetTilingKey();
@@ -47,14 +48,14 @@ void TransposeBatchMatMulEinsumTiling::DoTiling()
 
 bool TransposeBatchMatMulEinsumTiling::GetMatMulInfo()
 {
-    OP_TILING_CHECK(
-        hardwareInfo_.socVersion != platform_ascendc::SocVersion::ASCEND910B,
-        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "unsupported platform."), return false);
+    // OP_TILING_CHECK(
+    //     hardwareInfo_.socVersion != platform_ascendc::SocVersion::ASCEND910B,
+    //     CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "unsupported platform."), return false);
     size_t indexA = 0;
     size_t indexB = indexA + static_cast<size_t>(1);
     size_t idxC = 0;
     size_t idx = 0;
-    auto inputAStorageShape = context_->GetInputShape(indexA)->GetStorageShape();
+    auto inputAStorageShape = context_->GetInputShape(indexA)->GetOriginShape();
     auto outputCStorageShape = context_->GetOutputShape(idxC)->GetStorageShape();
     if (inputAStorageShape.GetDimNum() == 2 ) {
         matMulInfo_.batchSize = 1;
@@ -110,25 +111,25 @@ bool TransposeBatchMatMulEinsumTiling::GetTilingKey()
 
 ge::graphStatus TransposeBatchMatMulEinsumTiling::PostTiling()
 {
-    PpMatmulTilingData tilingData;
-    size_t tilingDataSize = sizeof(PpMatmulTilingData);
-    tilingData.batch = ppMatmulDefaultTilingData_.opShape.batchSize;
-    tilingData.m = ppMatmulDefaultTilingData_.opShape.m;
-    tilingData.k = ppMatmulDefaultTilingData_.opShape.k;
-    tilingData.n = ppMatmulDefaultTilingData_.opShape.n;
-    tilingData.m0 = ppMatmulDefaultTilingData_.opShape.m0;
-    tilingData.k0 = ppMatmulDefaultTilingData_.opShape.k0;
-    tilingData.n0 = ppMatmulDefaultTilingData_.opShape.n0;
-    tilingData.mLoop = ppMatmulDefaultTilingData_.mLoop;
-    tilingData.kLoop = ppMatmulDefaultTilingData_.kLoop;
-    tilingData.nLoop = ppMatmulDefaultTilingData_.nLoop;
-    tilingData.coreLoop = ppMatmulDefaultTilingData_.coreLoop;
-    tilingData.swizzlCount = ppMatmulDefaultTilingData_.swizzlCount;
-    tilingData.tilingKey = ppMatmulDefaultTilingData_.tilingKey;
-    tilingData.blockDim = ppMatmulDefaultTilingData_.blockDim;
-    tilingData.swizzlDirect = ppMatmulDefaultTilingData_.swizzlDirect;
-    tilingData.splitk = ppMatmulDefaultTilingData_.splitk;
-    tilingData.enShuffleK = ppMatmulDefaultTilingData_.enShuffleK;
+    QuantBatchMatmulV3TilingData tilingData;
+    size_t tilingDataSize = sizeof(QuantBatchMatmulV3TilingData);
+    tilingData.ppmatmulData.batch = ppMatmulDefaultTilingData_.opShape.batchSize;
+    tilingData.ppmatmulData.m = ppMatmulDefaultTilingData_.opShape.m;
+    tilingData.ppmatmulData.k = ppMatmulDefaultTilingData_.opShape.k;
+    tilingData.ppmatmulData.n = ppMatmulDefaultTilingData_.opShape.n;
+    tilingData.ppmatmulData.m0 = ppMatmulDefaultTilingData_.opShape.m0;
+    tilingData.ppmatmulData.k0 = ppMatmulDefaultTilingData_.opShape.k0;
+    tilingData.ppmatmulData.n0 = ppMatmulDefaultTilingData_.opShape.n0;
+    tilingData.ppmatmulData.mLoop = ppMatmulDefaultTilingData_.mLoop;
+    tilingData.ppmatmulData.kLoop = ppMatmulDefaultTilingData_.kLoop;
+    tilingData.ppmatmulData.nLoop = ppMatmulDefaultTilingData_.nLoop;
+    tilingData.ppmatmulData.coreLoop = ppMatmulDefaultTilingData_.coreLoop;
+    tilingData.ppmatmulData.swizzlCount = ppMatmulDefaultTilingData_.swizzlCount;
+    tilingData.ppmatmulData.tilingKey = ppMatmulDefaultTilingData_.tilingKey;
+    tilingData.ppmatmulData.blockDim = ppMatmulDefaultTilingData_.blockDim;
+    tilingData.ppmatmulData.swizzlDirect = ppMatmulDefaultTilingData_.swizzlDirect;
+    tilingData.ppmatmulData.splitk = ppMatmulDefaultTilingData_.splitk;
+    tilingData.ppmatmulData.enShuffleK = ppMatmulDefaultTilingData_.enShuffleK;
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
         reinterpret_cast<void *>(&tilingData), tilingDataSize);

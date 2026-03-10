@@ -1509,7 +1509,8 @@ static inline aclnnStatus TransdataX1Process(bool isX1TransdataFlag, const aclTe
     bool checkSocLongVersion =
         (socLongVersion == "Ascend910B3" || socLongVersion == "Ascend910B4" || socLongVersion == "Ascend910B4-1");
     auto coreNum = static_cast<int32_t>(GetCurrentPlatformInfo().GetCubeCoreNum());
-    if (isX1TransdataFlag && checkSocLongVersion && coreNum == CORE_NUM_20) {
+    // if (isX1TransdataFlag && checkSocLongVersion && coreNum == CORE_NUM_20) {
+    if (true) {
         auto ret = TransdataForX1(reformatedX1, executor);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
     }

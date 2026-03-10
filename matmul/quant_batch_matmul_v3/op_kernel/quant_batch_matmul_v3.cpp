@@ -454,9 +454,11 @@ public:
             SET_FLAG(V, M, EVENT_ID0);
             SET_FLAG(V, MTE3, EVENT_ID0);
             WAIT_FLAG(V, MTE3, EVENT_ID0);
-            dst_offset = b_idx * m_org_up * n_org_up + n_idx * n0_ * m_org_up + m_idx * m0_ * 16;
-            ub_to_gm<ArchType::ASCEND_V200, OUT_TYPE, DataFormat::NZ, DataFormat::NZ>(gm_c[dst_offset], ub_c, m_round,
-                                                                                      m_round, m_org_up, n_round, n_round, n_org_up);
+            // dst_offset = b_idx * m_org_up * n_org_up + n_idx * n0_ * m_org_up + m_idx * m0_ * 16;
+            // ub_to_gm<ArchType::ASCEND_V200, OUT_TYPE, DataFormat::NZ, DataFormat::NZ>(gm_c[dst_offset], ub_c, m_round,
+            //                                                                           m_round, m_org_up, n_round, n_round, n_org_up);
+            dst_offset = b_idx * m_ * n_ + n_idx * n0_ + m_idx * m0_ * n_;
+            AscendC::DataCopy(gm_c[dst_offset], ub_c, AscendC::Nz2NdParamsFull(1, m_actual, n_round, 1, m_round, n_, 1));
             SET_FLAG(MTE3, V, EVENT_ID0);
         }
         WAIT_FLAG(MTE1, MTE2, EVENT_ID0);
