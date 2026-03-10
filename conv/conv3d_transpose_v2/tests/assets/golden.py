@@ -41,9 +41,10 @@ def numpy_float8_e4m3fn():
     return np.dtype('float8_e4m3fn')
 
 
-def conv3d_transpose_v2_golden(out_backprop, filter, bias=None, offset_w=None,  # inputs
+def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter, # inputs
+                                  bias=None, offset_w=None,  
                                   input_size=None, strides=None, pads=None, dilations=None, groups=1,  # attributes
-                                  data_format="NDHWC", offset_x=0, output_padding=None,  # optional attributes
+                                  data_format="NDHWC", output_padding=None,  # optional attributes
                                   **kwargs):
     '''
     Kernel golden for conv3d_transpose_v2.

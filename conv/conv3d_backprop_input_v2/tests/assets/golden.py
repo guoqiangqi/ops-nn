@@ -41,7 +41,67 @@ def numpy_float8_e4m3fn():
     return np.dtype('float8_e4m3fn')
 
 
-def conv3d_backprop_input_v2_golden(filter, out_backprop,  # inputs
+def ceil_div(a, b):
+    """Ceiling division"""
+    return (a + b - 1) // b
+
+
+def align(value, c0):
+    """Align value to c0"""
+    return ((value + c0 - 1) // c0) * c0
+
+
+def determine_c0(dtype, target_shape=None):
+    """Determine C0 based on dtype and target shape"""
+    if dtype == "float16":
+        return 16
+    elif dtype == "float32":
+        return 16
+    elif dtype == "bfloat16":
+        return 16
+    elif dtype == "int32":
+        return 16
+    elif dtype == "int8":
+        return 32
+    elif dtype == "uint8":
+        return 32
+    elif target_shape and target_shape[-1] > 0:
+        return target_shape[-1]
+    else:
+        return 16
+
+
+def to_NDC1HWC0(data, ori_format, target_shape=None):
+    """Convert from NDHWC/NCDHW to NDC1HWC0 format"""
+    ori_shape = data.shape
+    if len(ori_shape) > 5:
+        raise RuntimeError(f"to_NDC1HWC0 doesn't support {len(ori_shape)}D shape")
+    
+    c0 = determine_c0(data.dtype.name, target_shape)
+    
+    # Get NDCHW dimensions
+    if "D" in ori_format:
+        n, d, c, h, w = ori_shape[ori_format.index("N")], ori_shape[ori_format.index("D")], \
+                           ori_shape[ori_format.index("C")], ori_shape[ori_format.index("H")], \
+                           ori_shape[ori_format.index("W")]
+    else:
+        raise ValueError(f"Unsupported ori_format: {ori_format}")
+    
+    c1 = ceil_div(c, c0)
+    data = data.transpose((ori_format.index("N"), ori_format.index("C"), 
+                             ori_format.index("D"), ori_format.index("H"), ori_format.index("W")))
+    
+    # Pad C dimension to C1*C0
+    num_2_padding_in_cin = c1 * c0 - c
+    zero_padding_array = np.zeros((n, num_2_padding_in_cin, d, h, w), dtype=data.dtype)
+    data = np.concatenate((data, zero_padding_array), axis=1)
+    
+    # Reshape and transpose to NDC1HWC0
+    data = data.reshape((n, c1, c0, d, h, w)).transpose(0, 3, 1, 4, 5, 2)
+    return data
+
+
+def conv3d_backprop_input_v2_golden(input_size_tensor, filter, out_backprop,  # inputs
                                        input_size=None, strides=None, pads=None, dilations=None, groups=1,  # attributes
                                        data_format="NDHWC", output_padding=None,  # optional attributes
                                        **kwargs):
@@ -197,5 +257,16 @@ def conv3d_backprop_input_v2_golden(filter, out_backprop,  # inputs
         y_out = y_torch.numpy().astype(numpy_float8_e4m3fn())
     else:
         y_out = y_torch.numpy().astype(output_dtype)
+    
+    # Handle output format conversion
+    output_format = kwargs.get('output_format', data_format)
+    if output_format == "NDC1HWC0":
+        # Convert to NDC1HWC0 format
+        target_shape = kwargs.get('output_ori_shapes', None)
+        y_out = to_NDC1HWC0(y_out, data_format, target_shape)
+    elif output_format == "NCDHW":
+        # Convert to NCDHW format
+        if data_format == "NDHWC":
+            y_out = y_out.transpose(0, 4, 1, 2, 3)
     
     return y_out
