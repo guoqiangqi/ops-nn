@@ -148,10 +148,11 @@ Buffer分配严格按照下列方式：
 ├── beta_Q: R_Align * gammaSize   // 输入bata
 ├── x_Q: DoubleBuffer_2 * R_Align * xSize * A         // 输出x
 ├── rstd_Q: DoubleBuffer_2 * FP32Size * A_Align             // 输出rstd
-├── mxscale_Q: DoubleBuffer_2 * A * CeilAlign(CeilDiv(R,32),32) * FP8Size         // mxscale输出
+├── mxscale_Q: DoubleBuffer_2 * A * CeilAlign(CeilDiv(R,32),2) * FP8Size         // mxscale输出
 ├── y_Q: DoubleBuffer_2 * R_Align * QuantSize * A  //输出y
 ├── x_tmp: R_Align * xSize * A   //xtmpB
 ├── binAdd_tmp: CeilAlign(CeilDiv(R_Power_Align,64),8) * A * FP32Size // binAddtmpB
+├── xReduce: a_align * fp32size
 ├── Max_tmp: A * CeilDiv(R, 32) * B16Size // maxtmpB
 └── Half_tmp: A * CeilDiv(R, 32) * B16Size // halftmpB 
 

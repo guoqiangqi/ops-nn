@@ -115,7 +115,7 @@ private:
     // Platform
     uint64_t totalCoreNum_{0};
     uint64_t maxUbSize_{0};
-    uint64_t vecLength_{0};       // vector register length (elements of FP32)
+    uint64_t vecLengthFP32_{0};       // vector register length (elements of FP32)
     uint64_t ubBlockSize_{0};     // UB block size in bytes
     bool needGetCompileInfo_{false};
 
