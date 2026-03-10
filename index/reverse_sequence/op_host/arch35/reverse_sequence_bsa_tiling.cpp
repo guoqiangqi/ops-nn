@@ -76,6 +76,7 @@ void ReverseSequenceBSATiling::InitializationVars()
 
 void ReverseSequenceBSATiling::DoBlockTiling()
 {
+    OP_LOGD("ReverseSequenceBSATiling::DoBlockTiling begin coreNum_:%ld, oneBlockNum_:%ld", coreNum_, oneBlockNum_);
     int64_t totalLoop = bLoop_ * sLoop_ * aLoop_;
     blockFactor_ = totalLoop / static_cast<int64_t>(coreNum_);
     blockTail_ = totalLoop - blockFactor_ * static_cast<int64_t>(coreNum_);
@@ -98,6 +99,7 @@ void ReverseSequenceBSATiling::DoBlockTiling()
             inUbSize_ = ubFactorB_ * ubFactorS_ * Ops::Base::CeilAlign(ubFactorA_, oneBlockNum_);
         }
     }
+    OP_LOGD("ReverseSequenceBSATiling::DoUBTilingSingle begin");
 }
 
 int64_t ReverseSequenceBSATiling::CalcBufferSize(int64_t inB, int64_t inS, int64_t inA, bool isSplitB)
@@ -216,6 +218,7 @@ void ReverseSequenceBSATiling::CalcGatherMode()
 
 void ReverseSequenceBSATiling::DoUBTilingSingle()
 {
+    OP_LOGD("ReverseSequenceBSATiling::DoUBTilingSingle begin");
     int64_t oneBatchBuffer = CalcBufferSize(1, inputData_.inputDim[DIM_S], inputData_.inputDim[DIM_A]);
     int64_t oneSeqBuffer = CalcBufferSize(1, 1, inputData_.inputDim[DIM_A]);
     if (oneBatchBuffer <= 0 || oneSeqBuffer <= 0) {
@@ -237,10 +240,12 @@ void ReverseSequenceBSATiling::DoUBTilingSingle()
     }
     // A 不全载
     CalcSplitDimA();
+    OP_LOGD("ReverseSequenceBSATiling::DoUBTilingSingle end");
 }
 
 void ReverseSequenceBSATiling::DoUBTiling()
 {
+    OP_LOGD("ReverseSequenceBSATiling::DoUBTiling begin");
     int64_t ubStep = BLOCK_SPLIT_THRESHOLD / inputData_.xDtypeSize;
     do {
         DoUBTilingSingle();
@@ -249,6 +254,7 @@ void ReverseSequenceBSATiling::DoUBTiling()
         }
         availableUb_ -= ubStep;
     } while (availableUb_ > ubStep);
+    OP_LOGD("ReverseSequenceBSATiling::DoUBTiling end");
 }
 
 ge::graphStatus ReverseSequenceBSATiling::DoOpTiling()
@@ -272,6 +278,7 @@ uint64_t ReverseSequenceBSATiling::GetTilingKey() const
     const uint64_t tilingKey = GET_TPL_TILING_KEY(TEMPLATE_MODE, inputData_.xDtypeSize, 1);
     OP_LOGD(context_->GetNodeName(), "tilingKey is: [%lu]", tilingKey);
     printf("tiling key is :%ld", tilingKey);
+    OP_LOGD("ReverseSequenceBSATiling::GetTilingKey end");
     return tilingKey;
 }
 
@@ -287,15 +294,19 @@ ge::graphStatus ReverseSequenceBSATiling::GetWorkspaceSize()
 
 ge::graphStatus ReverseSequenceBSATiling::PostTiling()
 {
+    OP_LOGD("ReverseSequenceBSATiling::PostTiling begin");
     context_->SetBlockDim(coreNum_);
+    OP_LOGD("ReverseSequenceBSATiling::PostTiling end");
     return ge::GRAPH_SUCCESS;
 }
 
 void ReverseSequenceBSATiling::SetTilingData()
 {
-     ReverseSequence::ReverseSequenceBSATilingData* tilingData =
+    OP_LOGD("ReverseSequenceBSATiling::SetTilingData begin");
+    ReverseSequence::ReverseSequenceBSATilingData* tilingData =
         context_->GetTilingData<ReverseSequence::ReverseSequenceBSATilingData>();
 
+    OP_LOGD("ReverseSequenceBSATiling::SetTilingData begin tiling data :%p, ", tilingData);
     tilingData->bDim = inputData_.inputDim[DIM_B];
     tilingData->sDim = inputData_.inputDim[DIM_S];
     tilingData->aDim = inputData_.inputDim[DIM_A];
@@ -313,11 +324,13 @@ void ReverseSequenceBSATiling::SetTilingData()
     tilingData->splitMode = splitMode_;
     tilingData->gatherUbSize = gatherUbSize_;
     tilingData->dtypeSize = inputData_.xDtypeSize;
+    OP_LOGD("ReverseSequenceBSATiling::SetTilingData end");
 }
 
 
 std::string ReverseSequenceBSATiling::TilingDataToString()
 {
+    OP_LOGD("ReverseSequenceBSATiling::TilingDataToString begin");
     ReverseSequence::ReverseSequenceBSATilingData* tilingData =
         context_->GetTilingData<ReverseSequence::ReverseSequenceBSATilingData>();
     std::string str = " bDim:" + std::to_string(tilingData->bDim);
@@ -337,6 +350,7 @@ std::string ReverseSequenceBSATiling::TilingDataToString()
     str += " splitMode:" + std::to_string(tilingData->splitMode);
     str += " gatherUbSize:" + std::to_string(tilingData->gatherUbSize);
     str += " dtypeSize:" + std::to_string(tilingData->dtypeSize);
+    OP_LOGD("ReverseSequenceBSATiling::TilingDataToString end");
     return str;
 }
 
