@@ -18,7 +18,7 @@
 #include "arch35/mat_mul_asw_kernel.h"
 #include "arch35/mat_mul_tiling_data.h"
 #include "arch35/mat_mul_full_load.h"
-#include "arch35/mat_mul_pingpong_basic_cmct.h"
+
 #if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
 #include "arch35/mat_mul_stream_k_kernel.h"
 #include "arch35/mat_mul_fixpipe_opti.h"
@@ -26,6 +26,8 @@
 #include "arch35/mat_mul_streamk_basic_cmct.h"
 #include "arch35/mat_mul_fixpipe_opti_basic_cmct.h"
 #endif
+
+#include "arch35/mat_mul_pingpong_basic_cmct.h"
 
 using namespace Cmct;
 using namespace Cmct::Gemm;
