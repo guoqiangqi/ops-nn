@@ -179,7 +179,7 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicBlockQ
     auto* attrDstTypeMax = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_DST_DTYPE_MAX);
     OP_CHECK_NULL_WITH_CONTEXT(context, attrDstTypeMax);
     tilingParam.dstTypeMax = static_cast<int64_t>(*attrDstTypeMax);
-    OP_CHECK_IF(DST_TYPE_MAX_SUPPORT_DTYPE.count(tilingParam.attrDstTypeMax) == 0,
+    OP_CHECK_IF(DST_TYPE_MAX_SUPPORT_DTYPE.count(tilingParam.dstTypeMax) == 0,
         OP_LOGE(context, "The dst_type_max is %f but should be 15 or 56 or 224 or 32768, please check.", tilingParam.dstTypeMax),
         return ge::GRAPH_FAILED);
 
