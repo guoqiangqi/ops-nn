@@ -55,6 +55,7 @@ public:
     bool enable;
     std::string prefix;
     uint64_t coreNum;
+    uint64_t aivNum;
 
     uint64_t m;
     uint64_t n;
@@ -188,7 +189,8 @@ static void SetNpuArch(DualLevelQuantBatchMatmulCompileInfo& compileInfo, const 
 }
 
 static void InitPlatformInfo(
-    const std::string& npuArch, gert::TilingContext* tilingContext, string& compileInfoStr, int64_t coreNum = -1)
+    const std::string& npuArch, gert::TilingContext* tilingContext, string& compileInfoStr, int64_t coreNum = -1,
+    int64_t aivNum = -1)
 {
     map<string, string> npuArchInfos = {
         {"SoC_version", npuArch},
@@ -221,10 +223,14 @@ static void InitPlatformInfo(
     GetPlatFormInfos(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics, npuArchInfos);
     aicoreSpec["cube_freq"] = "1650";
 
-    if (coreNum > 0) {
+    if (coreNum >= 0) {
         socInfos["ai_core_cnt"] = std::to_string(coreNum);
         socInfos["cube_core_cnt"] = std::to_string(coreNum);
-        socInfos["vector_core_cnt"] = std::to_string(coreNum * 2);
+        if (aivNum >= 0) {
+            socInfos["vector_core_cnt"] = std::to_string(aivNum);
+        } else {
+            socInfos["vector_core_cnt"] = std::to_string(coreNum * 2);
+        }
     }
 
     ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
@@ -286,6 +292,13 @@ static std::vector<DualLevelQuantBatchMatmulTilingTestParam> GetParams(const std
             param.coreNum = -1;
         } else {
             param.coreNum = stol(coreNum);
+        }
+
+        auto aivNum = testParam[idx++];
+        if (aivNum.empty()) {
+            param.aivNum = 0;
+        } else {
+            param.aivNum = stol(aivNum);
         }
 
         param.m = stol(testParam[idx++]);
@@ -392,7 +405,7 @@ void DualLevelQuantBatchMatmulTilingTestParam::Prepare(DualLevelQuantBatchMatmul
 
     string compileInfoStr;
     gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
-    InitPlatformInfo(npuArch, tilingContext, compileInfoStr, coreNum);
+    InitPlatformInfo(npuArch, tilingContext, compileInfoStr, coreNum, aivNum);
 
     auto kernelHold = gert::KernelRunContextFaker()
                           .KernelIONum(2, 1)
@@ -485,7 +498,7 @@ void DualLevelQuantBatchMatmulTilingTestParam::InvokeTilingFunc(DualLevelQuantBa
 
     string compileInfoStr;
     gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
-    InitPlatformInfo(npuArch, tilingContext, compileInfoStr, coreNum);
+    InitPlatformInfo(npuArch, tilingContext, compileInfoStr, coreNum, aivNum);
 
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     ASSERT_NE(tilingFunc, nullptr);
