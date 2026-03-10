@@ -176,7 +176,6 @@ __aicore__ inline void ProcessSecondStep()
     if (GetBlockIdx() >= tilingData_.usedCoreNumBefore) {
         return;
     }
-    SyncAll();
     pipe_.Reset(); //
     pipe_.InitBuffer(valueQue_, DOUBLE_BUFFER, tilingData_.ubFactor * sizeof(CAST_TYPE));
     pipe_.InitBuffer(valueCastBuff_, DOUBLE_BUFFER, tilingData_.ubFactor * sizeof(CAST_TYPE));
@@ -203,12 +202,12 @@ __aicore__ inline void ProcessSecondStep()
         if constexpr (IS_CAST) {
             CastSumValueStep2(curUbFactor); // out
             LocalTensor<CAST_TYPE> valueLocal = valueSumQue_.DeQue();
-            DataCopyExtParams outParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(dataLen * sizeof(T)), 0, 0, 0 };
+            DataCopyExtParams outParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(dataLen * sizeof(SELF_TYPE)), 0, 0, 0 };
             DataCopyPad(outputGm_[indexValue_ * tiling_->nonIndexedDimSize_ + colOffset], valueLocal, outParams);
             valueSumQue_.FreeTensor(valueLocal);
         } else {
             LocalTensor<CAST_TYPE> valueLocal = valueCastBuff_.Get();
-            DataCopyExtParams outParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(dataLen * sizeof(T)), 0, 0, 0 };
+            DataCopyExtParams outParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(dataLen * sizeof(SELF_TYPE)), 0, 0, 0 };
             PIPE_E<HardEvent::V_MTE3>();
             DataCopyPad(outputGm_[indexValue_ * tiling_->nonIndexedDimSize_ + colOffset], valueLocal, outParams);
         }
