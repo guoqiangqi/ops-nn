@@ -5,6 +5,7 @@
 #include "../pool_grad_common/arch35/pool_grad_struct_common.h"
 #include "../pool_grad_common/arch35/max_pool_grad_with_argmax_struct_common.h"
 
+using namespace AscendC;
 template <uint64_t INDEX_DTYPE = TPL_INT32, uint64_t IS_SIMT = 0, uint64_t IS_CHANNEL_LAST = 0, uint64_t IS_BIGGER_THAN_INT32 = 0>
 __global__ __aicore__ void max_pool_grad(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR grad, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
