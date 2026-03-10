@@ -184,14 +184,14 @@ private:
             srcLocalQ = this->dstUbLocal;
         }
 
-        uint32_t aliged = BYTE_ALIGNMENT / sizeof(U);
+        uint32_t aliged = BYTE_ALIGNMENT / sizeof(Q);
         uint32_t rowSizeAligned = (rowSize + aliged - 1) / aliged * aliged;
         uint32_t srcStride = (BASE_TILE_SIZE - rowSizeAligned) / aliged;
         DataCopyExtParams dstCopyParams{
             static_cast<uint16_t>(colSize),
-            static_cast<uint32_t>(rowSize * sizeof(U)),
+            static_cast<uint32_t>(rowSize * sizeof(Q)),
             srcStride, // 源数据前一块数据的尾，到下一块数据的头的距离，单位为32字节
-            static_cast<uint32_t>(this->rows * sizeof(U) - rowSize * sizeof(U)), // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为字节
+            static_cast<uint32_t>(this->rows * sizeof(Q) - rowSize * sizeof(Q)), // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为字节
             0
         };
         DataCopyPad(this->dstGm[dstOffset], srcLocalQ, dstCopyParams);
