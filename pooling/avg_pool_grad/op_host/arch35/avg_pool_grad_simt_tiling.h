@@ -17,7 +17,7 @@
 #define CANN_AVG_POOL_GRAD_SIMT_TILING_H
 
 #include "avg_pool_grad_tiling_base.h"
-#include "../avg_pool_v2_grad/op_host/arch35/avg_pool_v2_grad_simt_tiling.h"
+#include "../../../avg_pool_v2_grad/op_host/arch35/avg_pool_v2_grad_simt_tiling.h"
 
 namespace optiling {
 
