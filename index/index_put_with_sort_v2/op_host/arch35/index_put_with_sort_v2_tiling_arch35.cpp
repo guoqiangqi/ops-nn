@@ -199,7 +199,6 @@ uint64_t IndexPutWithSortV2Tiling::GetTilingKey() const
 
 ge::graphStatus IndexPutWithSortV2Tiling::PostTiling()
 {
-
     context_->SetBlockDim(aivCoreNum_);
     context_->SetLocalMemorySize(maxUbSize_ - DCACHE_SIZE);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);

@@ -145,15 +145,11 @@ ge::graphStatus IndexPutWithSortV2SIMDTiling::DoOpTiling()
     int64_t availableUb = Ops::Base::FloorAlign(maxUbSize_ / B2_SIZE, static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_)));  // double buff
     auto xTypeSize = GetInputDtypeSize(xDataType_);
     inOutUb_ = Ops::Base::CeilAlign(nonIndexedDimSize_ * xTypeSize, UB_BLOCK);   // 一行输入/输出
-    castUb_ = 0;
     xCastDtypeSize_ = xTypeSize;
-    if (xTypeSize == B2_SIZE || xDataType_ == ge::DT_INT8 || xDataType_ == ge::DT_UINT8) { /// bool 不懂，  uin8 ,int8 cast to int32
+    if ((xTypeSize == B2_SIZE || xDataType_ == ge::DT_INT8 || xDataType_ == ge::DT_UINT8) && accumulate_) { /// bool 不懂，  uin8 ,int8 cast to int32
         xCastDtypeSize_ = B4_SIZE;
         castUb_ = inOutUb_ * (B4_SIZE / xTypeSize);
         isCast_ = true;
-    }
-    if(!accumulate_) {
-        castUb_ = 0;
     }
     int64_t resUb = availableUb - (inOutUb_  * B2_SIZE + castUb_); // input + output + cast ， 
     if (resUb >= MIN_UB_FOR_INDICES) {
