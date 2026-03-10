@@ -1086,6 +1086,12 @@ HPTG5@ops-nn:
         - ops/ops-nn/norm/group_norm_silu/op_host/group_norm_silu_infershape.cpp
         - ops/ops-nn/norm/group_norm_silu/op_host/group_norm_silu_tiling.cpp
         - ops/ops-nn/norm/group_norm_silu/op_host/group_norm_silu_tiling.h
+        - ops/ops-nn/norm/group_norm_swish/op_kernel/arch35
+        - ops/ops-nn/norm/group_norm_swish/op_kernel/group_norm_swish_apt.cpp
+        - ops/ops-nn/norm/group_norm_swish/op_host/config/ascend950/
+        - ops/ops-nn/norm/group_norm_swish/op_host/group_norm_swish_def.cpp
+        - ops/ops-nn/norm/group_norm_swish/README.md
+
       opensource_style: null
       kernel_style: null
     unrelease:
