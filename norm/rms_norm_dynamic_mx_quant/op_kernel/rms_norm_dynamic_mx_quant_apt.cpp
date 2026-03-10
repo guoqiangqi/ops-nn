@@ -33,6 +33,10 @@ extern "C" __global__ __aicore__ void rms_norm_dynamic_mx_quant(
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 
+#if (__NPU_ARCH__ == 3101)
+    int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+#endif
+
     if (TILING_KEY_IS(TILING_KEY_FULL_LOAD_GENERAL)) {
         GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantFullLoadGeneralTilingData, tilingData, tiling);
         KernelRmsNormDynamicMxQuantFullLoadGeneral<DTYPE_X, DTYPE_GAMMA, DTYPE_Y> op;
@@ -54,4 +58,8 @@ extern "C" __global__ __aicore__ void rms_norm_dynamic_mx_quant(
         op.Init(x, gamma, beta, y, mxscale, rstd, workspace, &tilingData);
         op.Process();
     }*/
+
+#if (__NPU_ARCH__ == 3101)
+    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
+#endif
 }
