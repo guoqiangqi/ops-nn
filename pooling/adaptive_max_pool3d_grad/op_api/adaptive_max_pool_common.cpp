@@ -181,4 +181,4 @@ const aclTensor* selectLevelZeroOperation(
     return nullptr;
 }
 }
-#endif
+
