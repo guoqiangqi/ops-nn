@@ -323,7 +323,6 @@ __aicore__ inline void GroupedDynamicBlockQuantLargeBlock<T, U, RMode>::ComputeX
 
         AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<uint16_t>&)vreg2, MAX_EXP_FOR_BF16);
         AscendC::MicroAPI::MaskReg preg0;
-        AscendC::MicroAPI::MaskReg preg2;
         AscendC::MicroAPI::MaskReg maskAll =
             AscendC::MicroAPI::CreateMask<uint16_t, AscendC::MicroAPI::MaskPattern::ALL>();
 
@@ -335,10 +334,8 @@ __aicore__ inline void GroupedDynamicBlockQuantLargeBlock<T, U, RMode>::ComputeX
             AscendC::MicroAPI::And(
                 (AscendC::MicroAPI::RegTensor<uint16_t>&)vreg3, (AscendC::MicroAPI::RegTensor<uint16_t>&)vreg1,
                 (AscendC::MicroAPI::RegTensor<uint16_t>&)vreg2, preg0);
-            AscendC::MicroAPI::CompareScalar<uint16_t, CMPMODE::LT>(
-                preg2, (AscendC::MicroAPI::RegTensor<uint16_t>&)vreg3, infValue_, preg0);
             AscendC::MicroAPI::Max<T, AscendC::MicroAPI::MaskMergeMode::MERGING>(
-                vLocalTmpMaxReg, vLocalTmpMaxReg, vreg3, preg2);
+                vLocalTmpMaxReg, vLocalTmpMaxReg, vreg3, preg0);
         }
         AscendC::MicroAPI::DataCopy(xLocalMaxTmp, vLocalTmpMaxReg, maskAll);
     }
@@ -411,11 +408,7 @@ __aicore__ inline void GroupedDynamicBlockQuantLargeBlock<T, U, RMode>::ComputeO
             AscendC::MicroAPI::Cast<float, T, castTraitT2Float>(vreg4, vreg1, preg0);
             AscendC::MicroAPI::Div<float, &mode>(vreg5, vreg4, vreg2, preg0);
 
-            AscendC::MicroAPI::Muls(vreg3, vreg4, 0.0f, preg0);
-            AscendC::MicroAPI::Compare<float, CMPMODE::NE>(preg1, vreg3, vreg3, preg0);
-            AscendC::MicroAPI::Select(vreg7, vreg4, vreg5, preg1);
-
-            AscendC::MicroAPI::Cast<U, float, castTrait32to8>(outReg, vreg7, preg0);
+            AscendC::MicroAPI::Cast<U, float, castTrait32to8>(outReg, vreg5, preg0);
 
             MicroAPI::DataCopy<U, MicroAPI::StoreDist::DIST_PACK4_B32>(outLocal + i * VL, outReg, preg0);
         }
