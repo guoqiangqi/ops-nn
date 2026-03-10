@@ -235,8 +235,9 @@ public:
             uint64_t scaleL1BufId = scaleLoopCnt_ & 1;
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             auto curGmBKL1 = (iter0 + 1 == kL1Iter_) ? (k_ - iter0 * kL1_) : kL1_;
-            auto curPadKL1 = Cmct::Gemm::CeilAlign(curGmBKL1, MXFP_DIVISOR_SIZE); // pad to 64 align
+            auto curPadBKL1 = Cmct::Gemm::CeilAlign(curGmBKL1, MXFP_DIVISOR_SIZE); // pad to 64 align
             auto curGmAKL1 = curGmBKL1;
+            auto curPadAKL1 = curPadBKL1;
 
             // A, B GM->L1
             auto layoutAL1 = MakeLayoutAL1::Execute(curM, curPadAKL1);
@@ -303,7 +304,7 @@ public:
 
             uint64_t kL0Iter = Cmct::Gemm::CeilDiv(curGmBKL1, baseK_);
             for (uint16_t iter1 = 0; iter1 < kL0Iter; ++iter1) {
-                auto curKL0 = (iter1 * baseK_ + baseK_ > curPadKL1) ? (curPadKL1 - iter1 * baseK_) : baseK_;
+                auto curKL0 = (iter1 * baseK_ + baseK_ > curPadBKL1) ? (curPadBKL1 - iter1 * baseK_) : baseK_;
                 // Load data to L0 and open DB(unit: B8)
                 uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 0x1);
                 AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);

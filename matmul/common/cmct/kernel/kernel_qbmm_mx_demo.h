@@ -306,7 +306,7 @@ QBMM_MX_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::AddBatchOffset(const Params& params)
 {
     ResetGmAddr(params);
-    aGmAddr_ += reinterpret_cast<__gm__ AType*>(params.mmadParams.aGmAddr) + batchAOffset_ * params.problemShape.m * params.problemShape.k;
+    aGmAddr_ += batchAOffset_ * params.problemShape.m * params.problemShape.k;
     if constexpr (FormatB == CubeFormat::NZ) {
         if constexpr (transB) {
             bGmAddr_ += batchBOffset_ * Cmct::Gemm::CeilDiv(params.problemShape.k, C0_SIZE_B8) *
