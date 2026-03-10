@@ -36,10 +36,10 @@ class BlockMmad<
         >> {
 public:
 // supportMmadS8S4平台L0c和biasBt的dtype为int32_t
-#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
-    using L0cType=int32_t;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+    using L0cType = int32_t;
 #else
-    using L0cType=float;
+    using L0cType = float;
 #endif
     using AType = AType_;
     using BType = BType_;
@@ -305,11 +305,11 @@ public:
     {
 // supportMmadS8S4平台兼容
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-        AscendC::FixpipeParamsC310<AscendC::C02Layout::ROW_MAJOR> fixpipeParams;
+        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
         fixpipeParams.nSize = static_cast<uint16_t>(nInGM);
         fixpipeParams.mSize = static_cast<uint16_t>(mInGM);
         fixpipeParams.dstStride = n_;
-        fixpipeParams.srcStride = CeilAlign(mInGm, BLOCK_CUBE);
+        fixpipeParams.srcStride = CeilAlign(mInGM, AscendC::BLOCK_CUBE);
         fixpipeParams.params = {1, static_cast<uint16_t>(mInGM), static_cast<uint16_t>(nInGM)};
         fixpipeParams.quantPre = QuantMode_t::DEQF16;
         constexpr float FIX_VAL_RECIPROCAL = 1.0f / (1 << 16);
@@ -340,8 +340,8 @@ public:
         AscendC::SetFixpipeNz2ndFlag(curIterBatchL0, Align(mInGM, AscendC::BLOCK_CUBE) *	
                                      Align(nInGM, AscendC::BLOCK_CUBE) / AscendC::BLOCK_CUBE, mInGM * nInGM);	
         AscendC::DataCopy(cGlobal, l0c, intriParams);
-    }
 #endif
+    }
 
     __aicore__ inline void CopyOut(
         const AscendC::LocalTensor<C_T>& dstLocal, const AscendC::LocalTensor<L0cType>& l0c, const uint64_t mInGM,

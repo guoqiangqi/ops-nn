@@ -53,10 +53,10 @@ class BlockMmad<
             DispatchPolicy_>>> {
 public:
 // supportMmadS8S4平台L0c和biasBt的dtype为int32_t
-#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
-    using L0cType=int32_t;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+    using L0cType = int32_t;
 #else
-    using L0cType=float;
+    using L0cType = float;
 #endif
     using AType = AType_;
     using BType = BType_;
@@ -422,7 +422,7 @@ public:
     {
 // supportMmadS8S4平台兼容
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-        AscendC::FixpipeParamsC310<AscendC::C02Layout::ROW_MAJOR> fixpipeParams;
+        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
         fixpipeParams.nSize = static_cast<uint16_t>(baseN);
         fixpipeParams.mSize = static_cast<uint16_t>(baseM);
         fixpipeParams.dstStride = n_;
