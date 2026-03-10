@@ -39,7 +39,7 @@ static ge::graphStatus TilingPrepare4MaxPoolGrad(gert::TilingParseContext* conte
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(MaxPoolGrad)
-    .Tiling(Tiling4MaxPoolGrad)
-    .TilingParse<MaxPoolGradWithArgmaxCompileInfo>(TilingPrepare4MaxPoolGrad);
+// IMPL_OP_OPTILING(MaxPoolGrad)
+//     .Tiling(Tiling4MaxPoolGrad)
+//     .TilingParse<MaxPoolGradWithArgmaxCompileInfo>(TilingPrepare4MaxPoolGrad);
 } // namespace optiling
