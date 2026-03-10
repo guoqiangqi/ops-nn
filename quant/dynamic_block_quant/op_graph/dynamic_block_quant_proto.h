@@ -57,6 +57,7 @@ REG_OP(DynamicBlockQuant)
     .ATTR(dst_type, Int, DT_FLOAT8_E5M2)
     .ATTR(row_block_size, Int, 1)
     .ATTR(col_block_size, Int, 128)
+    .ATTR(dst_type_max, Float, 0.0)
     .OP_END_FACTORY_REG(DynamicBlockQuant)
 } // namespace ge
 
