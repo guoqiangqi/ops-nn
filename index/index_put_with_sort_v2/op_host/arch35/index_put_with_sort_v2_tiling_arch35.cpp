@@ -37,8 +37,6 @@ constexpr int64_t TILING_KEY_ACCUMULATE_TRUE = 1;
 constexpr int64_t TILING_KEY_ALL_INDEXED_TRUE = 10;
 constexpr int64_t TILING_KEY_INDEXED_BLOCK_MODE_TRUE = 100;
 
-const std::string OP_NAME = "IndexPutWithSortV2";
-
 ge::graphStatus IndexPutWithSortV2Tiling::GetPlatformInfo()
 {
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());

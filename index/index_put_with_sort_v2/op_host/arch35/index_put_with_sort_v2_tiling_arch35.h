@@ -48,6 +48,7 @@ protected:
 
     ge::DataType xDataType_;
     int64_t indicesTypeSize_ = 0;
+    
     uint32_t selfDimNum_;
     uint32_t indexedDimNum_{0};
     uint32_t nonIndexedDimNum_{0};
