@@ -17,6 +17,9 @@
 #include "arch35/index_put_with_sort_v2.h"
 #include "arch35/index_put_with_sort_v2_simd.h"
 
+using namespace AscendC;
+using namespace IndexPutWithSortV2;
+
 template<bool ACCUMULATE, bool ALL_INDEXED, bool INDEXED_BLOCK_MODE, bool IS_CAST, bool IS_SIMD>
 __global__ __aicore__ void index_put_with_sort_v2(GM_ADDR self, GM_ADDR linearIndex,
     GM_ADDR posIdx, GM_ADDR values, GM_ADDR output, GM_ADDR workSpace, GM_ADDR tiling) {
@@ -39,7 +42,7 @@ __global__ __aicore__ void index_put_with_sort_v2(GM_ADDR self, GM_ADDR linearIn
         GET_TILING_DATA_WITH_STRUCT(IndexPutWithSortV2SimdTilingData, tilingData, tiling);
         if constexpr (ACCUMULATE) {
             if constexpr (IS_CAST) {
-                IndexPutWithSortV2SIMDKernel<DTYPE_SELF, DTYPE_LINEAR_INDEX, ACCUMULATE, IS_CAST, float32> op(&tpipe, &tilingData);
+                IndexPutWithSortV2SIMDKernel<DTYPE_SELF, DTYPE_LINEAR_INDEX, ACCUMULATE, IS_CAST, float> op(&tpipe, &tilingData);
                 op.Init(self, linearIndex, posIdx, values, output);
                 op.Process();
             } else {
