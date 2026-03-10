@@ -214,7 +214,7 @@ public:
         }
 
         if constexpr (formatB == CubeFormat::NZ) {
-            if constexpr (!TransB_) { 
+            if constexpr (!TransB_) {
                 singleCoreNSplit = Cmct::Gemm::CeilAlign(singleCoreNSplit, C0_SIZE_B8);
             } else {
                 singleCoreNSplit = Cmct::Gemm::CeilAlign(singleCoreNSplit, AscendC::BLOCK_CUBE);
@@ -283,6 +283,24 @@ public:
         }
         roundIdx_++;
         return true;
+    }
+
+    __aicore__ inline void GetTileCoord(const BlockCoord& blockCoord, int64_t& mPos, int64_t& nPos)
+    {
+        auto mTileIdx = Get<MNK_M>(blockCoord);
+        auto nTileIdx = Get<MNK_N>(blockCoord);
+        mPos = mTileIdx * baseM_ + mSplitAddrOffset_;
+        nPos = nTileIdx * baseN_ + nSplitAddrOffset_;
+        if constexpr (!TransA_) {
+            if (mTileIdx > mBaseNormCnt_) {
+                mPos -= (mTileIdx - mBaseNormCnt_) * (baseM_ - mBaseTailMain_);
+            }
+        }
+        if constexpr (TransB_) {
+            if (nTileIdx > nBaseNormCnt_) {
+                nPos -= (nTileIdx - nBaseNormCnt_) * (baseN_ - nBaseTailMain_);
+            }
+        }
     }
 };
 

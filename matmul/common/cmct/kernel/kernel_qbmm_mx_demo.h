@@ -346,6 +346,9 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
     auto gmC = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(cGmAddr_), layoutC);
 
     BlockCoord blockIdx;
+    int64_t mPos = 0L;
+    int64_t nPos = 0L;
+    constexpr int64_t kPos = 0L;  // 不切K，所以坐标是0
     while (bs.GetTileIdx(blockIdx)) {
         BlockShape singleShape = bs.template GetBlockShape<
             QuantBatchMatmul::QuantMode::MX_PERGROUP_MODE, QuantBatchMatmul::QuantMode::MX_PERGROUP_MODE, FormatB>(
@@ -354,25 +357,21 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
             return;
         }
 
-        auto gmBlockA =
-            gmA(AscendC::Te::MakeCoord(Get<QuantBatchMatmul::IDX_M_TILEIDX>(blockIdx) * params.qbmmParams.baseM, 0L),
-                AscendC::Te::MakeShape(Get<MNK_M>(singleShape), params.problemShape.k));
-        auto gmBlockB =
-            gmB(AscendC::Te::MakeCoord(0L, Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN),
-                AscendC::Te::MakeShape(params.problemShape.k, Get<MNK_N>(singleShape)));
+        bs.GetTileCoord(blockIdx, mPos, nPos);
+        auto gmBlockA = gmA(
+            AscendC::Te::MakeCoord(mPos, kPos), AscendC::Te::MakeShape(Get<MNK_M>(singleShape), params.problemShape.k));
         auto gmBlockScaleA = gmScaleA(
-            AscendC::Te::MakeCoord(Get<QuantBatchMatmul::IDX_M_TILEIDX>(blockIdx) * params.qbmmParams.baseM, 0L),
+            AscendC::Te::MakeCoord(mPos, kPos),
             AscendC::Te::MakeShape(Get<MNK_M>(singleShape), Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2));
+        auto gmBlockB = gmB(
+            AscendC::Te::MakeCoord(kPos, nPos), AscendC::Te::MakeShape(params.problemShape.k, Get<MNK_N>(singleShape)));
         auto gmBlockScaleB = gmScaleB(
-            AscendC::Te::MakeCoord(0, Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN),
+            AscendC::Te::MakeCoord(kPos, nPos),
             AscendC::Te::MakeShape(Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2, Get<MNK_N>(singleShape)));
-        auto gmBlockBias = gmBias(
-            AscendC::Te::MakeCoord(0L, Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN),
-            AscendC::Te::MakeShape(1L, Get<MNK_N>(singleShape)));
+        auto gmBlockBias =
+            gmBias(AscendC::Te::MakeCoord(0L, nPos), AscendC::Te::MakeShape(1L, Get<MNK_N>(singleShape)));
         auto gmBlockC =
-            gmC(AscendC::Te::MakeCoord(
-                    Get<QuantBatchMatmul::IDX_M_TILEIDX>(blockIdx) * params.qbmmParams.baseM,
-                    Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx) * params.qbmmParams.baseN),
+            gmC(AscendC::Te::MakeCoord(mPos, nPos),
                 AscendC::Te::MakeShape(Get<MNK_M>(singleShape), Get<MNK_N>(singleShape)));
         mmadOp_(gmBlockA, gmBlockB, gmBlockScaleA, gmBlockScaleB, gmBlockBias, gmBlockC, singleShape);
     }
