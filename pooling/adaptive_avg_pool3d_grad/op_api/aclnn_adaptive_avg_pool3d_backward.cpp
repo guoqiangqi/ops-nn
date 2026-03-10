@@ -327,7 +327,6 @@ static aclnnStatus Do950CommonAdaptiveAvgPool3dBackward(
 static aclnnStatus SelectAdaptiveAvgPool3dBackward(
     const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, aclOpExecutor* executor)
 {
-    std::cout << "wyh-debug: 进入SelectAdaptiveAvgPool3dBackward函数\n";
     op::Shape gradOutputShape = gradOutput->GetViewShape();
     auto gradOutputDimNum = gradOutputShape.GetDimNum();
     int64_t dValue = gradOutputShape.GetDim(gradOutputDimNum - D_DIM_INDEX_FROM_LAST);
