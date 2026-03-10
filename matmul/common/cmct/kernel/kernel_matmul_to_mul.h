@@ -29,7 +29,7 @@
 #include "../utils/coord_utils.h"
 #include "../utils/tensor_utils.h"
 #include "../utils/status_utils.h"
-#include "../block/block_mmad_mn_equal_one.h"
+#include "../block/block_mmad_to_mul.h"
 #include "../block/block_mmad_builder.h"
 #include "../block/block_scheduler_utils.h"
 #include "../block/block_scheduler_policy.h"
@@ -41,17 +41,17 @@ namespace Kernel {
 
 template <class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_,
           typename Enable_ = void>
-class KernelMatmulMNEqualOne {
+class KernelMatmulToMul {
     static_assert(AscendC::Std::always_false_v<BlockEpilogue_>,
-                  "KernelMatmulMNEqualOne is not implemented for this BlockEpilogue");
+                  "KernelMatmulToMul is not implemented for this BlockEpilogue");
 };
 
 template <class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_>
-class KernelMatmulMNEqualOne<ProblemShape_, BlockMmadBuilder_, BlockEpilogue_, BlockScheduler_,
+class KernelMatmulToMul<ProblemShape_, BlockMmadBuilder_, BlockEpilogue_, BlockScheduler_,
                              std::enable_if_t<std::is_same_v<BlockEpilogue_, Block::BlockEpilogueEmpty>>> {
 public:
-    __aicore__ inline KernelMatmulMNEqualOne() {}
-    __aicore__ inline ~KernelMatmulMNEqualOne() {}
+    __aicore__ inline KernelMatmulToMul() {}
+    __aicore__ inline ~KernelMatmulToMul() {}
 
     using BlockMmadBuilder = BlockMmadBuilder_;
     using ProblemShape = ProblemShape_;
