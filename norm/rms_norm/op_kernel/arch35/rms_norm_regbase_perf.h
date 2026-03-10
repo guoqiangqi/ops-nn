@@ -239,8 +239,8 @@ namespace RmsNorm {
             __local_mem__ DX* yLocalUbAddr = (__local_mem__ DX*)yLocal.GetPhyAddr();
 
             uint32_t colNum = static_cast<uint32_t>(numCol);
-            uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
-            uint16_t colLoops = static_cast<uint16_t>((numColAlign + VectorLenB32-1) / VectorLenB32);
+            uint32_t curAloops = static_cast<uint32_t>(curUbFactor);
+            uint32_t colLoops = static_cast<uint32_t>((numColAlign + VectorLenB32-1) / VectorLenB32);
             uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
             __VEC_SCOPE__
             {
@@ -253,10 +253,10 @@ namespace RmsNorm {
                 MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
                 MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
 
-                for (uint16_t i = 0; i < curAloops; i++) {
+                for (uint32_t i = 0; i < curAloops; i++) {
                     uint32_t sregElewiseNum = numCol;
                     DataCopy<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + i);
-                    for (uint16_t j = 0; j < colLoops; j++)  {
+                    for (uint32_t j = 0; j < colLoops; j++)  {
                         MaskReg pregCurLoop = UpdateMask<float>(sregElewiseNum);
                         LoadTensorForDtypeTIn(xLocalAddr, xReg, pregCurLoop, (i * colNumAlign + j * VectorLenB32));
                         Mul(mul1Reg, xReg, RstdReg, pregCurLoop);
@@ -272,7 +272,7 @@ namespace RmsNorm {
             uint64_t curUbFactor, uint64_t numCol, uint64_t numColAlign)
         {
             uint32_t colNum = static_cast<uint32_t>(numCol);
-            uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
+            uint32_t curAloops = static_cast<uint32_t>(curUbFactor);
             uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
             __VEC_SCOPE__
             {
@@ -280,11 +280,10 @@ namespace RmsNorm {
                 RegTensor<float> squareReg;
                 RegTensor<float> sumReg;
 
-                // rstd cal
                 MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
                 uint32_t colCountSreg = colNum;
                 MaskReg pregLoop = UpdateMask<float>(colCountSreg);
-                for (uint16_t i = 0; i < curAloops; i++) {
+                for (uint32_t i = 0; i < curAloops; i++) {
                     LoadTensorForDtypeTIn(xLocalAddr, xReg, pregLoop, (i * colNumAlign));
                     Mul(squareReg, xReg, xReg, pregLoop);
                     ReduceSum(sumReg, squareReg, pregLoop);
@@ -299,7 +298,7 @@ namespace RmsNorm {
         {
             uint32_t colNum = static_cast<uint32_t>(numCol);
             uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
-            uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
+            uint32_t curAloops = static_cast<uint32_t>(curUbFactor);
             
             __VEC_SCOPE__
             {
@@ -312,10 +311,9 @@ namespace RmsNorm {
 
                 MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
                 MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-                // 64 CHANGE dtype need check
                 uint32_t colTailSreg = colNum - VectorLenB32;
                 MaskReg pregTail = UpdateMask<float>(colTailSreg);
-                for (uint16_t i = 0; i < curAloops; i++) {
+                for (uint32_t i = 0; i < curAloops; i++) {
                     LoadTensorForDtypeTIn(xLocalAddr, xReg, pregFull, (i * colNumAlign));
                     Mul(squareReg, xReg, xReg, pregFull);
                     LoadTensorForDtypeTIn(xLocalAddr + VectorLenB32, xTailReg, pregTail, (i * colNumAlign));
@@ -335,20 +333,16 @@ namespace RmsNorm {
             uint32_t colNum = static_cast<uint32_t>(numCol);
             uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
             uint32_t colFlodNum = static_cast<uint32_t>(colFlodFactor);
-            uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
+            uint32_t curAloops = static_cast<uint32_t>(curUbFactor);
 
-            // first flod
             uint32_t firstFlodTial = static_cast<uint32_t>(colNum - colFlodFactor);
-            uint16_t firstFlodAddLoops = static_cast<uint16_t>((firstFlodTial + VectorLenB32-1) / VectorLenB32);
-            uint16_t firstFlodWithOutAddLoops = static_cast<uint16_t>((colFlodNum + VectorLenB32-1) / VectorLenB32) - firstFlodAddLoops;
+            uint32_t firstFlodAddLoops = static_cast<uint32_t>((firstFlodTial + VectorLenB32-1) / VectorLenB32);
+            uint32_t firstFlodWithOutAddLoops = static_cast<uint32_t>((colFlodNum + VectorLenB32-1) / VectorLenB32) - firstFlodAddLoops;
 
-            // first vcadd
             uint32_t firstVcaddNum = static_cast<uint32_t>((colFlodFactor + VectorLenB32-1 )/ VectorLenB32);
             uint32_t firstVcaddNumCeilAlign = static_cast<uint32_t>((firstVcaddNum + blockSizeB32-1) / blockSizeB32 * blockSizeB32);
 
-            // second flod
-            // rstd cal
-            uint16_t elewiseLoop = static_cast<uint16_t>((curUbFactor + VectorLenB32-1) / VectorLenB32);
+            uint32_t elewiseLoop = static_cast<uint32_t>((curUbFactor + VectorLenB32-1) / VectorLenB32);
 
             __VEC_SCOPE__
             {
@@ -371,9 +365,9 @@ namespace RmsNorm {
                 MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
                 MaskReg pregLoop;
 
-                for (uint16_t i = 0; i < curAloops; i++) {
+                for (uint32_t i = 0; i < curAloops; i++) {
                     uint32_t sregfirstFlodTial = firstFlodTial;
-                    for (uint16_t j = 0; j < firstFlodAddLoops; j++) {
+                    for (uint32_t j = 0; j < firstFlodAddLoops; j++) {
                         pregLoop = UpdateMask<float>(sregfirstFlodTial);
                         LoadTensorForDtypeTIn(xLocalAddr, xReg1, pregFull, (i * colNumAlign + j * VectorLenB32));
                         Mul(squareReg1, xReg1, xReg1, pregFull);
@@ -384,7 +378,7 @@ namespace RmsNorm {
                         DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                             xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + j), sumReg, pregOne);
                     }
-                    for (uint16_t j = 0; j < static_cast<uint16_t>(firstFlodWithOutAddLoops); j++) {
+                    for (uint32_t j = 0; j < firstFlodWithOutAddLoops; j++) {
                         LoadTensorForDtypeTIn(xLocalAddr + firstFlodAddLoops * VectorLenB32,  xReg3, pregFull, 
                             (i * colNumAlign + j * VectorLenB32));
                         Mul(squareReg3, xReg3, xReg3, pregFull);
@@ -394,12 +388,11 @@ namespace RmsNorm {
                     }
                 }
 
-                // if need a add to last repeat
                 LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
                 if constexpr (LAST_LOOP_NUMS == 1) {
                     uint32_t sregSecondReduce = firstVcaddNum;
                     MaskReg pregLast = UpdateMask<float>(sregSecondReduce);
-                    for (uint16_t i = 0; i < curAloops; i++) {
+                    for (uint32_t i = 0; i < curAloops; i++) {
                         DataCopy(xReg1, xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
                         ReduceSum(sumReg, xReg1, pregLast);
                         DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceTmpLocalUbAddr + i, sumReg, pregOne);
@@ -408,7 +401,7 @@ namespace RmsNorm {
                     uint32_t sregSecondReduce = firstVcaddNum - VectorLenB32;
                     MaskReg pregLast = UpdateMask<float>(sregSecondReduce);
                     RegTensor<float> shiftLeft;
-                    for (uint16_t i = 0; i < curAloops; i++) {
+                    for (uint32_t i = 0; i < curAloops; i++) {
                         DataCopy(xReg1, xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
                         DataCopy(xReg2, xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VectorLenB32));
                         ShiftLefts((RegTensor<uint32_t> &)shiftLeft, (RegTensor<uint32_t> &)xReg2, static_cast<int16_t>(0), pregLast);
