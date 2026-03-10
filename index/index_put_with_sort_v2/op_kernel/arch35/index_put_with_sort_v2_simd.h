@@ -41,6 +41,7 @@ private:
         GM_ADDR output, GM_ADDR workspace);
 
 private:
+    __aicore__ inline void Process(void);
     __aicore__ inline void ProcessFirstStep(void);
     __aicore__ inline void ProcessSecondStep(void);
 
@@ -112,9 +113,7 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
 {
     LocalTensor<SELF_TYPE> valueLocal = valueQue_.AllocTensor<SELF_TYPE>(); 
     LocalTensor<IDX_TYPE> indexLocal = indexQue_.AllocTensor<IDX_TYPE>();
-    LocalTensor<int32_t> posidxLocal = posidxQue_.AllocTensor<int32_t>();
-    LocalTensor<SELF_TYPE> valueSumLocal = valueSumQue_.AllocTensor<SELF_TYPE>();   //存放除cast外累加结果
-    LocalTensor<SELF_TYPE> valueLocal = valueQue_.AllocTensor<SELF_TYPE>();      
+    LocalTensor<int32_t> posidxLocal = posidxQue_.AllocTensor<int32_t>(); 
 
     int64_t blockRow = blockId_ / colUseCoreNum_;
     int64_t blockCol = blockId_ % colUseCoreNum_;    
@@ -149,8 +148,8 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
 {
     LocalTensor<IDX_TYPE> indexLocal = indexQue_.DeQue<IDX_TYPE>();
     LocalTensor<int32_t> posidxLocal = posidxQue_.DeQue<int32_t>();
-    LocalTensor<SELF_TYPE> valueSumLocal = valueSumQue_.DeQue<SELF_TYPE>();   //存放除cast外累加结果
-    LocalTensor<SELF_TYPE> valueLocal = valueQue_.DeQue<SELF_TYPE>();         
+    LocalTensor<SELF_TYPE> valueSumLocal = valueSumQue_.DeQue<SELF_TYPE>();   //存放除cast外累加结果     
+    LocalTensor<SELF_TYPE> valueLocal = valueQue_.AllocTensor<SELF_TYPE>();    
     LocalTensor<CAST_TYPE> castLocal;    //存放cast累加结果
 
     __local_mem__ SELF_TYPE* valueAddr = (__ubuf__ SELF_TYPE*)valueLocal.GetPhyAddr();
@@ -168,7 +167,6 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
     uint16_t loopCnt = (colLen + vfLen - 1) / vfLen;
     int64_t repeatCount = 0;
 
-    Duplicate(valueSumLocal, (SELF_TYPE)0, tilingData_.ubFactor);
     for (int64_t row = 0; row < rowLen; row++) {
         IDX_TYPE preIndex = -1;
         IDX_TYPE curIndex = indexLocal(row + 1);
@@ -189,7 +187,8 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
                 if (preIndex != curIndex && k == 0) {    //索引第一次出现,需要先将src完成累加
                     int64_t selfGmOfst = curIndex * tilingData_.nonIndexedDimSize + blockCol * tilingData_.colBlockFactor
                         + colIdx * tilingData_.ubFactor;
-                    if constexpr (IS_CAST || IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8>::value) {
+                    if constexpr (IS_CAST || IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8>::value || 
+                                IsSameType<SELF_TYPE, int64_t>::bool) {
                         CopyIn<SELF_TYPE>(valueLocal, valuesGm_[valueGmOfst], colLen);
                         GetSumValue(colLen, vfLen, loopCnt, valueAddr, valueSumAddr, castSumAddr);
                     }
@@ -239,8 +238,6 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
                     CopyOut<SELF_TYPE>(outputGm_[rowOfset], valueSumLocal, colLen);
                     SetAtomicNone();
                 }
-            } else {    //索引跨循环
-                
             }
 
             if (curIndex == nextIndex) {
@@ -254,6 +251,10 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
             repeatCount = 0;
         }
     }
+    valueSumQue_.EnQue(valueSumLocal);
+    indexQue_.FreeTensor(indexLocal);
+    posidxQue_.FreeTensor(posidxLocal);
+    valueQue_.FreeTensor(valueLocal);
 }
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
@@ -293,17 +294,32 @@ __aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE,
     colLoopNum = ops::CeilDiv(curCoreProcessColCount, colLoopDataLen);
     colTailDataLen = curCoreProcessColCount - colLoopDataLen * (rowLoopNum - 1); 
 
+    LocalTensor<SELF_TYPE> valueSumLocal = valueSumQue_.AllocTensor<SELF_TYPE>();
     for (uint64_t rowIdx = 0; rowIdx < rowLoopNum - 1; rowIdx++) {
         for (uint64_t colIdx = 0; colIdx < colLoopNum - 1; colIdx++) {
             CopyInIdx(rowIdx, colIdx, rowLoopDataLen, colLoopDataLen, false);
+            ComputeFirstStep(rowIdx, colIdx, rowLoopDataLen, colLoopDataLen, false);
         }
-        CopyInIdx(rowIdx, colIdx, rowLoopDataLen, colLoopDataLen, false);
+        CopyInIdx(rowIdx, colIdx, rowLoopDataLen, colTailDataLen, false);
+        ComputeFirstStep(rowIdx, colIdx, rowLoopDataLen, colTailDataLen, false);
     }
 
     for (uint64_t colIdx = 0; colIdx < colLoopNum - 1; colIdx++) {
         CopyInIdx(rowIdx, colIdx, rowTailDataLen, colLoopDataLen, true);
+        ComputeFirstStep(rowIdx, colIdx, rowTailDataLen, colLoopDataLen, true);
     }
     CopyInIdx(rowIdx, colIdx, rowTailDataLen, colTailDataLen, true);
+    ComputeFirstStep(rowIdx, colIdx, rowTailDataLen, colLoopDataLen, true);
+    valueSumQue_.FreeTensor(valueSumLocal);
+}
+
+template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
+__aicore__ inline void IndexPutWithSortV2Kernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::Process(void) 
+{
+    ProcessFirstStep();
+    AscendC::SyncAll();
+
+    ProcessSecondStep();
 }
 
 
