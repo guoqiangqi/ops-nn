@@ -54,7 +54,7 @@ struct SwigluMxQuantTilingData {
 
     // SwiGLU related parameters (reserved, using float type as per README)
     int64_t activateLeft;         // SwiGLU left/right activation (reserved)
-    int64_t swiGluMode;           // SwiGLU or variant mode (reserved)
+    int64_t swigluMode;           // SwiGLU or variant mode (reserved)
     float clampLimit;              // Clamp limit for SwiGLU variant (reserved, float)
     float gluAlpha;                // Alpha for SwiGLU variant (reserved, float)
     float gluBias;                 // Bias for SwiGLU variant (reserved, float)

@@ -245,7 +245,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Init(GM
         loopTimesTDim0_ = tiling_->tailCoreLoopTimes;
         tailTDim0_ = tiling_->tailCoreLastLoopBasicNum;
     }
-    swigluMode_ = tiling_->swigluMode;
+    swigluMode_ = tiling_->swiGluMode;
     activateLeft_ = tiling_->activateLeft;
     clampLimit_ = tiling_->clampLimit;
     gluBias_ = tiling_->gluBias;

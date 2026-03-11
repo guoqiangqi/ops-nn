@@ -391,7 +391,7 @@ static void FillTilingData(
 
     // SwiGLU parameters
     tilingData->activateLeft = attrParam.activateLeft ? 1 : 0;
-    tilingData->swiGluMode = attrParam.swigluMode;
+    tilingData->swigluMode = attrParam.swigluMode;
     tilingData->clampLimit = attrParam.clampLimit;
     tilingData->gluAlpha = attrParam.gluAlpha;
     tilingData->gluBias = attrParam.gluBias;
@@ -415,13 +415,16 @@ static void PrintTilingData(
         "basicX=%lu, basicY=%lu, maxBasicNumUbDimX=%lu, maxBasicNumUbDimY=%lu, "
         "ubLoopPerRow=%lu, ubTailPerRow=%lu, isFullLoad=%lu, "
         "frontCoreNum=%lu, frontCoreBasicNumDimY=%lu, frontCoreLoopTimes=%lu, frontCoreLastLoopBasicNum=%lu, "
-        "tailCoreBasicNumDimY=%lu, tailCoreLoopTimes=%lu, tailCoreLastLoopBasicNum=%lu",
+        "tailCoreBasicNumDimY=%lu, tailCoreLoopTimes=%lu, tailCoreLastLoopBasicNum=%lu, scaleAlg=%ld, roundmode=%ld, "
+        "groupIndexNum=%ld, swigluMode=%ld, activateLeft=%ld, clampLimit=%f, gluBias=%f, gluAlpha=%f",
         tilingData->usedCoreNum, tilingData->inputDimX, tilingData->inputDimY, tilingData->outputDimX,
         tilingData->basicX, tilingData->basicY, tilingData->maxBasicNumUbDimX, tilingData->maxBasicNumUbDimY,
         tilingData->ubLoopPerRow, tilingData->ubTailPerRow, tilingData->isFullLoad,
         tilingData->frontCoreNum, tilingData->frontCoreBasicNumDimY, tilingData->frontCoreLoopTimes,
         tilingData->frontCoreLastLoopBasicNum,
-        tilingData->tailCoreBasicNumDimY, tilingData->tailCoreLoopTimes, tilingData->tailCoreLastLoopBasicNum);
+        tilingData->tailCoreBasicNumDimY, tilingData->tailCoreLoopTimes, tilingData->tailCoreLastLoopBasicNum,
+        tilingData->scaleAlg, tilingData->tilingData->roundMode, groupIndexNum, tilingData->swigluMode,
+        tilingData->activateLeft, tilingData->clampLimit, tilingData->gluBias, tilingData->gluAlpha);
 }
 
 // ==================== TilingPrepare（获取芯片信息）====================
@@ -465,7 +468,7 @@ ge::graphStatus TilingPrepare4SwigluMxQuant(gert::TilingParseContext* context)
 
 ge::graphStatus Tiling4SwigluMxQuant(gert::TilingContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Tiling4SwigluMxQuant begin.");
+    OP_LOGD(context->GetNodeName(), "!!!!! Tiling4SwigluMxQuant begin.");
 
     // ===== Phase 0: 获取芯片信息 =====
     SwigluMxQuantCompileInfo compileInfo;
@@ -530,7 +533,7 @@ ge::graphStatus Tiling4SwigluMxQuant(gert::TilingContext* context)
 
     PrintTilingData(context, tilingData);
 
-    OP_LOGI(context->GetNodeName(), "Tiling4SwigluMxQuant done. TilingKey=%ld, BlockDim=%ld",
+    OP_LOGI(context->GetNodeName(), "!!!!! Tiling4SwigluMxQuant done. TilingKey=%ld, BlockDim=%ld",
             tilingKey, tilingResult.usedCoreNum);
 
     return ge::GRAPH_SUCCESS;
