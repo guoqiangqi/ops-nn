@@ -308,8 +308,6 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
         }
     }
 
-
-
     auto mxscaleShapePtr = context_->GetOutputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, mxscaleShapePtr);
     auto mxscaleShape = mxscaleShapePtr->GetStorageShape();
@@ -320,11 +318,11 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
             mxscaleShape.GetDimNum(), xShapeDimNum),
         return ge::GRAPH_FAILED);
 
-    int64_t xLastDimAligned = Ops::Base::CeilDiv(xLastDim, MX_BLOCK_SIZE);
-    xShape.SetDim(xShapeDimNum - 1, xLastDimAligned);
+    int64_t xLastDimAligned = Ops::Base::CeilAlign(xLastDim, MX_BLOCK_SIZE);
+    //xShape.SetDim(xShapeDimNum - 1, xLastDimAligned);
 
     auto newScaleShape = xShape;
-    newScaleShape.SetDim(xLastDim, (xShape.GetDim(xLastDim) + 1) / 2);
+    newScaleShape.SetDim(xLastDim, Ops::Base::CeilDiv(xLastDimAligned, 2));
     newScaleShape.AppendDim(2);
 
     OP_CHECK_IF(
