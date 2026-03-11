@@ -30,10 +30,12 @@ constexpr int64_t ROW_ELE_NUM_THRESHOLD = 128;
 constexpr uint64_t BLOCK_SPLIT_THREHOLD = 1024;
 constexpr int64_t UB_RESVERVED_SIZE = 512;
 constexpr int64_t N_BUFFER = 2;
+constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 constexpr uint32_t SIMT_DCACHE_SIZE = 32 * 1024;
 constexpr uint64_t MAX_THREAD_NUM = 2048;
 constexpr uint64_t MIN_THREAD_NUM = 128;
+constexpr uint64_t TWO = 2;
 
 struct IndexFillInputInfo {
     int64_t xDims;

@@ -56,7 +56,7 @@ void IndexFillSimdTiling::CalcUsedCoreNum()
 
     usedCoreNumQ_ = 1;
     // q较大时需要切分q，计算切分q所需要的分核数，且一定是p*n较小的场景
-    while (usedCoreNum_ * usedCoreNumQ_ < coreNum_ / 2 &&
+    while (usedCoreNum_ * usedCoreNumQ_ < coreNum_ / TWO &&
            Ops::Base::CeilAlign(inputData.Q, usedCoreNumQ_) * inputData.dtypeSize >= SPLITQ_SIZE) {
         splitQ_ = 1;
         usedCoreNumQ_ += 1;
@@ -72,19 +72,20 @@ void IndexFillSimdTiling::CalcUBBlock()
     OP_LOGI(context_->GetNodeName(), "-----CalcUBBlock enter 01---");
     ubSize_ = ubSize_ - SIMD_RESERVED_SIZE - DCACHE_SIZE_SIMT;
     uint64_t ubBlock = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_));
-    uint64_t ubBlockQ = ubBlock / inputData.dtypeSize;
+    uint64_t oneBlockNum = ubBlock / inputData.dtypeSize;
 
-    uint64_t blockFactorAlignQ = Ops::Base::CeilAlign(blockFactorQ_, ubBlockQ);
+    uint64_t blockFactorAlignQ = Ops::Base::CeilAlign(blockFactorQ_, oneBlockNum);
     uint64_t blockFactorAlignMask = Ops::Base::CeilAlign(inputData.N, ubBlock / ge::GetSizeByDataType(ge::DT_INT8));
     OP_LOGI(context_->GetNodeName(), "-----CalcUBBlock enter 02, blockFactorAlignQ:%llu, blockFactorAlignMask:%llu", blockFactorAlignQ, blockFactorAlignMask);
-    if (blockFactorAlignQ * 3 + blockFactorAlignMask <= ubSize_) { // 一次全搬入，不需要切分
+    uint64_t nBuffer = static_cast<uint64_t>(DOUBLE_BUFFER + 1);
+    if (blockFactorAlignQ * inputData.dtypeSize * nBuffer + blockFactorAlignMask <= ubSize_) { // 一次全搬入，不需要切分
         blockFactorUbBufferMask_ = blockFactorAlignMask;
         blockFactorUbFactorQ_ = blockFactorAlignQ;
     } else {
         blockFactorUbBufferMask_ = std::min(MAX_MASK_SIZE, blockFactorAlignMask);
-        blockFactorUbFactorQ_ = Ops::Base::FloorAlign((ubSize_ - blockFactorUbBufferMask_) / static_cast<uint64_t>(3), ubBlockQ);
-        if (blockFactorUbFactorQ_ * 2 > blockFactorAlignQ) {
-            blockFactorUbFactorQ_ = Ops::Base::CeilAlign(Ops::Base::CeilAlign(blockFactorAlignQ, static_cast<uint64_t>(2)), ubBlockQ);
+        blockFactorUbFactorQ_ = Ops::Base::FloorAlign((ubSize_ - blockFactorUbBufferMask_) / nBuffer / inputData.dtypeSize, oneBlockNum);
+        if (blockFactorUbFactorQ_ * TWO > blockFactorQ_) {
+            blockFactorUbFactorQ_ = Ops::Base::CeilAlign(Ops::Base::CeilAlign(blockFactorQ_, TWO), oneBlockNum);
         }
     }
 
@@ -94,16 +95,16 @@ void IndexFillSimdTiling::CalcUBBlock()
     blockFactorUbTailQ_ = blockFactorQ_ - (blockFactorTileNumQ_ - 1) * blockFactorUbFactorQ_;
     OP_LOGI(context_->GetNodeName(), "-----CalcUBBlock enter 04---");
 
-    uint64_t blockTailAlignQ = Ops::Base::CeilAlign(blockTailQ_, ubBlockQ);
+    uint64_t blockTailAlignQ = Ops::Base::CeilAlign(blockTailQ_, oneBlockNum);
     uint64_t blockTailAlignMask = Ops::Base::CeilAlign(inputData.N, ubBlock / ge::GetSizeByDataType(ge::DT_INT8));
-    if (blockTailAlignQ * 3 + blockTailAlignMask <= ubSize_) { // 一次全搬入，不需要切分
+    if (blockTailAlignQ * inputData.dtypeSize * nBuffer + blockTailAlignMask <= ubSize_) { // 一次全搬入，不需要切分
         blockTailUbBufferMask_ = blockTailAlignMask;
         blockTailUbFactorQ_ = blockTailAlignQ;
     } else {
         blockTailUbBufferMask_ = std::min(MAX_MASK_SIZE, blockTailAlignMask);
-        blockTailUbFactorQ_ = Ops::Base::FloorAlign((ubSize_ - blockTailUbBufferMask_) / static_cast<uint64_t>(2), ubBlockQ);
-        if (blockTailUbFactorQ_ * 2 > blockTailAlignQ) {
-            blockTailUbFactorQ_ = Ops::Base::CeilAlign(Ops::Base::CeilAlign(blockTailAlignQ, static_cast<uint64_t>(2)), ubBlockQ);
+        blockTailUbFactorQ_ = Ops::Base::FloorAlign((ubSize_ - blockTailUbBufferMask_) / nBuffer / inputData.dtypeSize, oneBlockNum);
+        if (blockTailUbFactorQ_ * TWO > blockTailQ_) {
+            blockTailUbFactorQ_ = Ops::Base::CeilAlign(Ops::Base::CeilAlign(blockTailQ_, TWO), oneBlockNum);
         }
     }
 
