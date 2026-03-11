@@ -114,6 +114,7 @@ public:
     AvgPoolV2GradNCHWSplitInfo splitData;
     uint64_t coreNum = 1;
     uint64_t ubSize = 0;
+    int64_t allGatherCnt = 0;
 };
 
 class AvgPoolV2GradNCHWTiling : public AvgPoolV2GradCommonNCHWTiling {

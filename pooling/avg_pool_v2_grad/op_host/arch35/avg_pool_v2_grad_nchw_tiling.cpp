@@ -411,6 +411,7 @@ void AvgPoolV2GradCommonNCHWTiling::SetTilingData()
     tilingData->hProBatchSize = baseData.hProBatchSize;
     tilingData->wProBatchSize = baseData.wProBatchSize;
     tilingData->divisorOverride = inputData.divisorOverride;
+    tilingData->allGatherCnt = allGatherCnt;
 }
 
 ge::graphStatus AvgPoolV2GradCommonNCHWTiling::DoOpTiling()
@@ -420,7 +421,7 @@ ge::graphStatus AvgPoolV2GradCommonNCHWTiling::DoOpTiling()
     int64_t wBatchCnt = std::min(splitData.wInputInner, inputData.gradShape[W_DIM]) / baseData.wProBatchSize;
     hBatchCnt = hBatchCnt > 1 ? hBatchCnt : 1;
     wBatchCnt = wBatchCnt > 1 ? wBatchCnt : 1;
-    int64_t allGatherCnt = hBatchCnt * wBatchCnt * splitData.highAxisInner;
+    allGatherCnt = hBatchCnt * wBatchCnt * splitData.highAxisInner;
     OP_CHECK_IF(
         allGatherCnt <= baseData.vRegSize / VL_FACTOR / sizeof(float),
         OP_LOGI(

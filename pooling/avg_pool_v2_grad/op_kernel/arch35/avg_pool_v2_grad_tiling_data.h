@@ -125,6 +125,7 @@ public:
     int64_t hProBatchSize = 0;
     int64_t wProBatchSize = 0;
     int64_t divisorOverride = 1;
+    int64_t allGatherCnt = 1;
 };
 } // namespace AvgPoolV2Grad
 #endif // AVG_POOL_V2_GRAD_STRUCT_H
