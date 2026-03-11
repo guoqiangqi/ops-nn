@@ -561,7 +561,7 @@ aclnnStatus aclnnQuantMatmulV5(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnGroupedMatmulV5默认确定性实现。
+  - aclnnQuantMatmulV5默认确定性实现。
 
 <details>
 
