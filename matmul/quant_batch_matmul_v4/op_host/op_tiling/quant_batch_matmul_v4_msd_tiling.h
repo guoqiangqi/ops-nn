@@ -103,6 +103,7 @@ protected:
     bool compileInfoInit_ = false;
 private:
     gert::TilingContext* context;
+    QuantBatchMatmulV4QuantType antiQuantType;
 };
 }   // namespace optiling
 #endif  // QUANT_BATCH_MATMUL_V4_MSD_TILING_H
