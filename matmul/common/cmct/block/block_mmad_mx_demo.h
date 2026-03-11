@@ -48,9 +48,7 @@ template<typename T>
 struct MyMakeZnLayout {
 __aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
 {
-    return AscendC::Te::MakeNzLayout<T>(row, column);  // TODO: 改成MakeZnLayout
-    // TODO mxfp4
-    // return AscendC::Te::MakeZnLayout<T>(row, column);
+    return AscendC::Te::MakeZnLayout<T>(row, column);
 }
 };
 
@@ -395,7 +393,8 @@ public:
         }
         // C L0C->GM
         AscendC::Te::Copy(
-            AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<AscendC::Te::CopyL0C2GM, AscendC::Te::MxFixpipeTrait>>{},
+            AscendC::Te::CopyAtom<
+                AscendC::Te::CopyTraits<AscendC::Te::CopyL0C2GM, AscendC::Te::MxFixpipeTrait<CType>>>{},
             gmC, tensorL0C);
         if (enableL0cPingPong_) {
             l0cPingPong_++;
