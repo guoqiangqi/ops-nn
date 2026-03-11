@@ -115,7 +115,6 @@ ge::graphStatus ReverseSequenceSimtTiling::PostTiling()
 {
     OP_LOGD("ReverseSequenceSimtTiling::PostTiling begin");
     context_->SetBlockDim(usedCoreNums_);
-    context_->SetScheduleMode(1);
     if (inputData.xShapeSize >= INT32_MAX) {
         addrRange_ = 1;
     }
