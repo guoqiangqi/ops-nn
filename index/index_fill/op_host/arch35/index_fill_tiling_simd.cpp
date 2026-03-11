@@ -84,10 +84,11 @@ void IndexFillSimdTiling::CalcUBBlock()
             blockFactorUbFactorQ_ = Ops::Base::CeilAlign(Ops::Base::CeilAlign(blockFactorAlignQ, static_cast<uint64_t>(2)), ubBlockQ);
         }
     }
+
     OP_LOGI(context_->GetNodeName(), "-----CalcUBBlock enter 03---");
-    blockFactorTileNumQ_ = Ops::Base::CeilDiv(blockFactorAlignQ, blockFactorUbFactorQ_);
-    blockFactorUbFactorQ_ = Ops::Base::CeilDiv(blockFactorAlignQ, blockFactorTileNumQ_);
-    blockFactorUbTailQ_ = blockFactorAlignQ - (blockFactorTileNumQ_ - 1) * blockFactorUbFactorQ_;
+    blockFactorUbFactorQ_ = std:min(blockFactorUbFactorQ_, blockFactorQ_);
+    blockFactorTileNumQ_ = Ops::Base::CeilDiv(blockFactorQ_, blockFactorUbFactorQ_);
+    blockFactorUbTailQ_ = blockFactorQ_ - (blockFactorTileNumQ_ - 1) * blockFactorUbFactorQ_;
     OP_LOGI(context_->GetNodeName(), "-----CalcUBBlock enter 04---");
 
     uint64_t blockTailAlignQ = Ops::Base::CeilAlign(blockTailQ_, ubBlockQ);
@@ -104,9 +105,9 @@ void IndexFillSimdTiling::CalcUBBlock()
     }
 
     OP_LOGI(context_->GetNodeName(), "-----CalcUBBlock enter 05---");
-    blockTailTileNumQ_ = Ops::Base::CeilDiv(blockTailAlignQ, blockTailUbFactorQ_);
-    blockTailUbFactorQ_ = Ops::Base::CeilDiv(blockTailAlignQ, blockTailTileNumQ_);
-    blockTailUbTailQ_ = blockTailAlignQ - (blockTailTileNumQ_ - 1) * blockTailUbFactorQ_;
+    blockTailUbFactorQ_ = std::min(blockTailUbFactorQ_, blockTailQ_);
+    blockTailTileNumQ_ = Ops::Base::CeilDiv(blockTailQ_, blockTailUbFactorQ_);
+    blockTailUbTailQ_ = blockTailQ_ - (blockTailTileNumQ_ - 1) * blockTailUbFactorQ_;
 
     OP_LOGI(context_->GetNodeName(), "-----CalcUBBlock enter 06---");
 }

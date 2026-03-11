@@ -223,12 +223,11 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
             int8_t needReplace = GetMask(idx, endIdx);
             if (needReplace) {
                 for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ; i++) {
-                    dstOffset += tilingData_.blockFactorUbFactorQ;
                     CommonCopyOut(yGm_, valLocal, dstOffset, tilingData_.blockFactorUbFactorQ);
+                    dstOffset += tilingData_.blockFactorUbFactorQ;
                 }
             } else {
                 for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ; i++) {
-                    dstOffset += tilingData_.blockFactorUbFactorQ;
                     LocalTensor<T> xLocal = xQueue_.AllocTensor<T>();
                     CommonCopyIn(xLocal, xGm_, dstOffset, tilingData_.blockFactorUbFactorQ);
                     xQueue_.EnQue<T>(xLocal);
@@ -236,6 +235,8 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
                     xLocal = xQueue_.DeQue<T>();
                     CommonCopyOut(yGm_, xLocal, dstOffset, tilingData_.blockFactorUbFactorQ);
                     xQueue_.FreeTensor(xLocal);
+
+                    dstOffset += tilingData_.blockFactorUbFactorQ;
                 }
             }
         }
