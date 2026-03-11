@@ -504,23 +504,11 @@ bool QuantBatchMatmulV4MsdTiling::IsCapable()
 
 void QuantBatchMatmulV4MsdTiling::Reset()
 {
-    inputParams_.transA = false;
-    inputParams_.transB = false;
-    inputParams_.hasAntiQuantOffset = false;
     inputParams_.weightNz = false;
-    inputParams_.groupSize = 0UL;
     inputParams_.libApiWorkSpaceSize = 0U;
-    inputParams_.mSize = 0L;
-    inputParams_.kSize = 0L;
-    inputParams_.nSize = 0L;
-    inputParams_.aDtype = ge::DT_INT8;
-    inputParams_.bDtype = ge::DT_INT4;
-    inputParams_.cDtype = ge::DT_FLOAT16;
-    inputParams_.perTokenScaleDtype = ge::DT_FLOAT;
-    inputParams_.scaleDtype = ge::DT_UINT64;
+    inputParams_.useCoreNum = 0;
     inputParams_.yOffsetDtype = ge::DT_FLOAT;
     inputParams_.antiQuantType = QuantBatchMatmulV4QuantType::K_C;
-    inputParams_.opName = nullptr;
 }
 
 ge::graphStatus QuantBatchMatmulV4MsdTiling::GetPlatformInfo()
