@@ -48,7 +48,7 @@ TILING_DATA_FIELD_DEF(int64_t, isPad);              // whether R needs padding t
 TILING_DATA_FIELD_DEF(int64_t, tailBlockSize);      // last block size if not full
 TILING_DATA_FIELD_DEF(int64_t, mxScaleSize);        // mxscale output size per row
 // Flags
-TILING_DATA_FIELD_DEF(uint32_t, betaFlag);          // whether beta input exists
+TILING_DATA_FIELD_DEF(uint32_t, bettaFlag);          // whether beta input exists
 TILING_DATA_FIELD_DEF(uint32_t, rstdFlag);          // whether rstd output is needed
 END_TILING_DATA_DEF;
 
@@ -154,7 +154,7 @@ private:
     int64_t mxScaleSize_{0};
 
     // Flags
-    uint32_t betaFlag_{0};
+    uint32_t bettaFlag_{0};
     uint32_t rstdFlag_{0};
     bool gammaIsFp32_{false};
 

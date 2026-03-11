@@ -151,7 +151,7 @@ public:
         tailBlockSize = tiling->tailBlockSize;
         mxScaleSize = tiling->mxScaleSize;
 
-        betaFlag = tiling->betaFlag;
+        bettaFlag = tiling->bettaFlag;
         rstdFlag = tiling->rstdFlag;
 
         // === Derived constants ===
@@ -172,7 +172,7 @@ public:
         x1Gm.SetGlobalBuffer((__gm__ T_X*)x1 + blockOffset, rowWork * numCol);
         x2Gm.SetGlobalBuffer((__gm__ T_X*)x2 + blockOffset, rowWork * numCol);
         gammaGm.SetGlobalBuffer((__gm__ T_GAMMA*)gamma, numCol);
-        if (betaFlag != 0) {
+        if (bettaFlag != 0) {
             bettaGm.SetGlobalBuffer((__gm__ T_GAMMA*)beta, numCol);
         }
 
@@ -210,10 +210,10 @@ public:
         // AddRmsNorm buffers
         pPipe->InitBuffer(inQueueX1, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor);
         pPipe->InitBuffer(inQueueX2, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor);
-        if (betaFlag != 0) {
-            pPipe->InitBuffer(inQueueGammaBetta, 1, CeilAlign(numColAlign * sizeof(T_GAMMA)), UB_BLOCK_SIZE);
+        if (bettaFlag != 0) {
+            pPipe->InitBuffer(inQueueGammaBetta, 1, CeilAlign(numCol, UB_BLOCK_SIZE / sizeof(T_GAMMA)) * sizeof(T_GAMMA));
         } else {
-            pPipe->InitBuffer(inQueueGammaBetta, 1, NUM_TWO * CeilAlign(numColAlign * sizeof(T_GAMMA)), UB_BLOCK_SIZE);
+            pPipe->InitBuffer(inQueueGammaBetta, 1, NUM_TWO * CeilAlign(numCol, UB_BLOCK_SIZE / sizeof(T_GAMMA)) * sizeof(T_GAMMA));
         }
 
         pPipe->InitBuffer(outQueueX, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor);
@@ -235,8 +235,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        CopyInGamma();
-        LocalTensor<T_X> gammaLocal = inQueueGammaBetta.DeQue<T_X>();
+        CopyInGammaBetta();
         uint32_t repeatTimes = CeilDiv(rowWork, rowFactor);
         for (uint32_t repeat = 0; repeat < repeatTimes; repeat++) {
             uint64_t offset = repeat * rowFactor * numCol;
@@ -1132,19 +1131,26 @@ private:
         inQueueX2.EnQue(xLocal2);
     }
 
-    __aicore__ inline void CopyInGamma()
+    __aicore__ inline void CopyInGammaBetta()
     {
-        LocalTensor<T_X> gammaLocal = inQueueGammaBetta.AllocTensor<T_X>();
+        LocalTensor<T_GAMMA> gammaBettaLocal = inQueueGammaBetta.AllocTensor<T_GAMMA>();
+
         DataCopyExtParams copyParams{
             static_cast<uint16_t>(1),
-            static_cast<uint32_t>(numCol * sizeof(T_X)),
+            static_cast<uint32_t>(numCol * sizeof(T_GAMMA)),
             static_cast<uint32_t>(0),
             static_cast<uint32_t>(0),
             0
         };
-        DataCopyPadExtParams<T_X> padParams{false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<T_X>(0.0)};
+        DataCopyPadExtParams<T_GAMMA> padParams{false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<T_GAMMA>(0.0)};
+        gammaLocal = gammaBettaLocal;
         DataCopyPad(gammaLocal, gammaGm, copyParams, padParams);
-        inQueueGammaBetta.EnQue(gammaLocal);
+         if (bettaFlag != 0) {
+            bettaLocal = gammaBettaLocal[CeilAlign(numCol, UB_BLOCK_SIZE / sizeof(T_GAMMA))];
+            DataCopyPad(bettaLocal, bettaGm, copyParams, padParams);
+        }
+        inQueueGammaBetta.EnQue(gammaBettaLocal);
+        inQueueGammaBetta.DeQue<T_GAMMA>();
     }
 
     __aicore__ inline void CopyOutX(uint64_t offset, uint32_t curRows, uint32_t colAlign)
@@ -1223,6 +1229,9 @@ private:
     TQue<QuePosition::VECOUT, 1> mxScaleQueue;
     TBuf<TPosition::VECCALC> outBuff;
 
+    LocalTensor<T_GAMMA> gammaLocal;
+    LocalTensor<T_GAMMA> bettaLocal
+
     // GM tensors
     GlobalTensor<T_X> x1Gm;
     GlobalTensor<T_X> x2Gm;
@@ -1254,7 +1263,7 @@ private:
     int64_t tailBlockSize;
     int64_t mxScaleSize;
 
-    uint32_t betaFlag;
+    uint32_t bettaFlag;
     uint32_t rstdFlag;
 
     // MxQuant derived constants

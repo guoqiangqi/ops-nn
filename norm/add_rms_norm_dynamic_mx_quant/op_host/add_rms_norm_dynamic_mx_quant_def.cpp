@@ -125,6 +125,7 @@ public:
         this->Attr("scale_alg").AttrType(OPTIONAL).Int(0);     // default: standard MX
         this->Attr("round_mode").AttrType(OPTIONAL).String("rint");
         this->Attr("dst_type").AttrType(OPTIONAL).Int(40);     // default: FP4_E2M1
+        this->Attr("output_rstd").AttrType(OPTIONAL).Bool(false);     // default: false
 
         OpAICoreConfig config950;
         config950.DynamicCompileStaticFlag(true)
