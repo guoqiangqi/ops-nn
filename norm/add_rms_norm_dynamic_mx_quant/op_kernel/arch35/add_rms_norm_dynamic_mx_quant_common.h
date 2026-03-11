@@ -17,11 +17,13 @@
 #define DYNAMIC_MX_QUANT_COMMON_H
 
 #include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
+#include "kernel_utils.h"
+#include "../inc/platform.h"
+
 namespace AddRmsNormDynamicMxQuant {
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
-using namespace NormCommon;
-using namespace NormCommon::NormCommonRegbase;
 using AscendC::MicroAPI::Add;
 using AscendC::MicroAPI::CreateMask;
 using AscendC::MicroAPI::LoadDist;
@@ -32,14 +34,29 @@ using AscendC::MicroAPI::MemType;
 using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::StoreDist;
 using AscendC::MicroAPI::UpdateMask;
-using NormCommon::V_LENGTH;
-using RmsNorm::castTraitB162B32;
-using RmsNorm::castTraitB322B16;
-using RmsNorm::CeilDiv;
-using RmsNorm::BUFFER_NUM;
-using RmsNorm::DOUBLE_BUFFER_NUM;
-using RmsNorm::is_same;
-using RmsNorm::ONCE_VECTOR_SIZE;
+
+constexpr AscendC::MicroAPI::CastTrait castTraitB162B32 = {
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN,
+};
+
+constexpr AscendC::MicroAPI::CastTrait castTraitB322B16 = {
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT,
+};
+
+template <typename T_X>
+__aicore__ inline T_X CeilDiv(T_X x, T_X y)
+{
+    return y == 0 ? x : (x + y - 1) / y;
+}
+
+template <typename T_X>
+__aicore__ inline T_X CeilAlign(T_X x, T_X y)
+{
+    return y == 0 ? x : (x + y - 1) / y * y;
+}
+
 
 template <typename Tp, Tp v>
 struct IntegralConstant {

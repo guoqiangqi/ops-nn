@@ -23,40 +23,9 @@
 #ifndef ADD_RMS_NORM_DYNAMIC_MX_QUANT_FULL_LOAD_GENERAL_H
 #define ADD_RMS_NORM_DYNAMIC_MX_QUANT_FULL_LOAD_GENERAL_H
 
-#include "kernel_operator.h"
-#include "kernel_tiling/kernel_tiling.h"
-#include "kernel_utils.h"
-#include "../inc/platform.h"
 #include "add_rms_norm_dynamic_mx_quant_common.h"
 
 namespace AddRmsNormDynamicMxQuant {
-using namespace AscendC;
-
-// ============================================================================
-// Constants from AddRmsNorm regbase
-// ============================================================================
-
-template <typename T_X>
-__aicore__ inline T_X CeilDiv(T_X x, T_X y)
-{
-    return y == 0 ? x : (x + y - 1) / y;
-}
-
-template <typename T_X>
-__aicore__ inline T_X CeilAlign(T_X x, T_X y)
-{
-    return y == 0 ? x : (x + y - 1) / y * y;
-}
-
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::MaskPattern;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
-using AscendC::MicroAPI::UpdateMask;
-using AscendC::MicroAPI::CreateMask;
-using AscendC::MicroAPI::LocalMemBar;
-using AscendC::MicroAPI::MemType;
 
 // Platform constants
 constexpr static uint32_t VL_F32 = platform::GetVRegSize() / sizeof(float); // 64
