@@ -91,7 +91,7 @@
           {
             "name": "sorted_index",
             "index": 2,
-            "dtype": "int32",
+            "dtype": "int64",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -101,7 +101,7 @@
           {
             "name": "pos",
             "index": 3,
-            "dtype": "int32",
+            "dtype": "int64",
             "format": "ND",
             "paramType": "optional",
             "shape": [
@@ -125,7 +125,7 @@
           {
             "name": "reduction",
             "dtype": "string",
-            "value": "none"
+            "value": "add"
           }
         ]
       },
@@ -219,7 +219,7 @@
           {
             "name": "sorted_index",
             "index": 2,
-            "dtype": "int32",
+            "dtype": "int64",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -229,7 +229,7 @@
           {
             "name": "pos",
             "index": 3,
-            "dtype": "int32",
+            "dtype": "int64",
             "format": "ND",
             "paramType": "optional",
             "shape": [
@@ -253,7 +253,7 @@
           {
             "name": "reduction",
             "dtype": "string",
-            "value": "none"
+            "value": "add"
           }
         ]
       },
@@ -347,7 +347,7 @@
           {
             "name": "sorted_index",
             "index": 2,
-            "dtype": "int32",
+            "dtype": "int64",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -357,7 +357,7 @@
           {
             "name": "pos",
             "index": 3,
-            "dtype": "int32",
+            "dtype": "int64",
             "format": "ND",
             "paramType": "optional",
             "shape": [
@@ -381,7 +381,7 @@
           {
             "name": "reduction",
             "dtype": "string",
-            "value": "none"
+            "value": "add"
           }
         ]
       },
@@ -475,7 +475,7 @@
           {
             "name": "sorted_index",
             "index": 2,
-            "dtype": "int32",
+            "dtype": "int64",
             "format": "ND",
             "paramType": "required",
             "shape": [
@@ -485,7 +485,7 @@
           {
             "name": "pos",
             "index": 3,
-            "dtype": "int32",
+            "dtype": "int64",
             "format": "ND",
             "paramType": "optional",
             "shape": [
@@ -509,7 +509,7 @@
           {
             "name": "reduction",
             "dtype": "string",
-            "value": "none"
+            "value": "add"
           }
         ]
       }

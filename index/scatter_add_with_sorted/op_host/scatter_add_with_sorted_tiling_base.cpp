@@ -31,7 +31,7 @@ static constexpr int64_t BLOCK_TILING_THRES = 512;
 static constexpr int64_t INNER_ADD_NUM = 128;
 
 
-static const std::set<ge::DataType> INDICES_DTYPE_SET = {ge::DT_INT32};
+static const std::set<ge::DataType> INDICES_DTYPE_SET = {ge::DT_INT32, ge::DT_INT64};
 static const std::set<ge::DataType> VAR_DTYPE_SET = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT32, ge::DT_BF16};
 
 static std::string ToString(std::set<ge::DataType> supportDtypes)
