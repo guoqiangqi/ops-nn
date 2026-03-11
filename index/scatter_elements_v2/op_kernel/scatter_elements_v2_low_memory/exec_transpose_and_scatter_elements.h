@@ -85,6 +85,13 @@ public:
             transposeVarBatchForward.SetShape(this->batchSize, this->xDim0, this->xDim1);
             transposeVarBatchForward.SetCoreNums(this->coreNums);
             transposeVarBatchForward.Process();
+            SyncAll();
+            ScatterElementsV2NS::TransposeBatchBackward<T, V, T> transposeDataBatchBackward;
+            transposeDataBatchBackward.Init(this->updatesGm, this->xGm, this->allUbLocal);
+            transposeDataBatchBackward.SetCoreId(&coreId);
+            transposeDataBatchBackward.SetShape(this->batchSize, this->xDim1, this->xDim0);
+            transposeDataBatchBackward.SetCoreNums(this->coreNums);
+            transposeDataBatchBackward.Process();
         }
     }
 
