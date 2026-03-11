@@ -1298,12 +1298,13 @@ FLOAT8. Actual x1 dtype: %s, x2 dtype: %s.",
                 GetX2OffsetName().c_str());
         return false;
     }
-    if (IsFp4Input(x1_, x2_) && transposeX1_) {
+    // MXFP4 NZ场景下，transposeX1必须为false
+    if (IsFp4Input(x1_, x2_) && ge::GetPrimaryFormat(x2_->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ && transposeX1_) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "Unsupported transpose. When %s and %s are FLOAT8_E8M0 and x1 and x2 are FLOAT4_E2M1, transposeX1 should "
-            "be false. Actual transposeX1: %d.",
-            GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), transposeX1_);
+            "be false. Actual transposeX1: %s.",
+            GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), transposeX1_ ? "true" : "false");
         return false;
     }
     return true;
