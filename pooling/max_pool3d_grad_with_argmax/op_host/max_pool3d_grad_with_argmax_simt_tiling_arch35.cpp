@@ -61,6 +61,7 @@ ge::graphStatus MaxPool3DGradWithArgmaxTilingSimt::PostTiling()
     blockNum = std::min(blockNum, static_cast<int64_t>(coreNum_));
     context_->SetBlockDim(blockNum);
     context_->SetLocalMemorySize(ubSize_ - DCACHE_SIZE);
+    context_->SetNeedAtomic(true);
     return ge::GRAPH_SUCCESS;
 }
 
