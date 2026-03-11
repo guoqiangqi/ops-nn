@@ -78,7 +78,6 @@ public:
     using AType = typename BlockMmadBuilder::AType;
     using BType = typename BlockMmadBuilder::BType;
     using CType = typename BlockMmadBuilder::CType;
-    using BlockInfo = Shape<bool, bool, bool>;
     using TupleShape = Shape<int64_t, int64_t, int64_t, int64_t>;
     using ParamsShape = Shape<uint64_t, uint64_t, uint64_t>;
 
@@ -152,17 +151,19 @@ public:
         if (curBlockIdx >= realBlockNum) {
             return;
         }
+        TupleShape blockInfo = bs.GetBlockInfo();
+        int64_t baseMN = Get<MNK_M>(blockInfo);
+        int64_t tailMN = Get<MNK_N>(blockInfo) == 0 ? baseMN : Get<MNK_N>(blockInfo);
+        int64_t baseK = Get<MNK_K>(blockInfo);
+        int64_t tailK = Get<MNK_B>(blockInfo);
         int64_t tileNum = bs.GetTileNum();
         int64_t loopK = bs.GetLoopK();
-        int64_t tileMN = bs.GetTailMN();
         bool hasBias = bs.GetBias();
-        int64_t baseMN = 32;
-        int64_t baseK = 512;
         bool dataCopyMode = false;
         if ((m_ == 1 && !transB) || (n_ == 1 && transA)) {
             dataCopyMode = true;
         }
-        blockMmadOp.Init(problemShape_, loopK, hasBias, dataCopyMode);
+        blockMmadOp.Init(problemShape_, blockInfo, loopK, hasBias, dataCopyMode);
         // todo:尾快剩余n的处理
         int64_t loopOffsetA = baseMN;
         int64_t loopOffsetB = baseMN;
@@ -173,6 +174,9 @@ public:
             loopOffsetA = baseMN * k_;
         }
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
+            if (tileIdx == tileNum - 1) {
+                blockMmadOp.SetRealMN(tailMN);
+            }
             int64_t offsetA = m_ == 1 ? 0 : tileIdx * loopOffsetA;
             int64_t offsetB = n_ == 1 ? 0 : tileIdx * loopOffsetB;
             int64_t offsetC = tileIdx * baseMN;
