@@ -33,17 +33,19 @@ static ge::graphStatus Tiling4IndexPutV2(gert::TilingContext* context)
   OP_CHECK_NULL_WITH_CONTEXT(context, indexedSizes);
   auto const indexedSizesShape = indexedSizes->GetStorageShape();
   auto const indexedSizesNum = indexedSizesShape.GetDim(0);
+  std::cout << indexedSizesNum << std::endl;
   
   auto paramIndicesIdx = INDICES_IDX;
   int32_t indicesNum = 0;
   for (size_t i = 0; i < MAX_DIM_NUM; ++i) {
       auto curTensor = context->GetDynamicInputTensor(paramIndicesIdx, i);
-      if (curTensor == nullptr) {
+      if (curTensor != nullptr) {
           // the num of dims that are indexed
-          indicesNum = i;
-          break;
+          indicesNum++;
       }
   }
+
+  std::cout << indicesNum << std::endl;
 
   const gert::Tensor* mask_tensor = context->GetInputTensor(INDEX_MASK);
   const int64_t* mask_arr = mask_tensor->GetData<int64_t>();
@@ -57,7 +59,7 @@ static ge::graphStatus Tiling4IndexPutV2(gert::TilingContext* context)
   // 仅校验全索引场景下tensor数量和
   if (fullIndex) {
       if (indicesNum != indexedSizesNum) {
-          OP_LOGE(context, "dynamic indices num should be equal to the indexedSizesNum, but got [%ld]", indicesNum);
+          OP_LOGE(context, "dynamic indices num should be equal to the indexedSizesNum, but got [%d]", indicesNum);
           return ge::GRAPH_FAILED;
       }
   }
