@@ -48,8 +48,8 @@ static __aicore__ inline void CalcSetFmatrixParams(Intf *self, uint32_t fmapH, u
             self->ctx.load3d_.padList[2] = 0;
         }
     } else {
-        self->ctx.load3d_.padList[0] = self->ctx.tiling_->backpropPadLeft;
-        self->ctx.load3d_.padList[1] = self->ctx.tiling_->backpropPadRight;
+        self->ctx.load3d_.padList[0] = self->ctx.tiling_->backpropPadLeft < 0 ? 0 : self->ctx.tiling_->backpropPadLeft;
+        self->ctx.load3d_.padList[1] = self->ctx.tiling_->backpropPadRight < 0 ? 0 : self->ctx.tiling_->backpropPadRight;
         if (self->ctx.curHoIdx_ < 0) {
             self->ctx.load3d_.padList[2] = abs(self->ctx.curHoIdx_);
         } else {
