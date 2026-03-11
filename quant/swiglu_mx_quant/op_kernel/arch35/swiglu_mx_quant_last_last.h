@@ -172,11 +172,11 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Init(GM
         groupIndexGm_.SetGlobalBuffer((__gm__ T_IDX*)group_index);
     }
     // 开始get tilingData
-    dim0Size_ = tiling_->inputDimY;
-    dim1Size_ = tiling_->inputDimX;
+    dim0Size_ = tiling_->inputDim1;
+    dim1Size_ = tiling_->inputDim2;
     realCoreNum_ =  tiling_->usedCoreNum;
-    factorDim0Size_ = tiling_->maxBasicNumUbDimY;
-    factorDim1Size_ = tiling_->maxBasicNumUbDimX;
+    factorDim0Size_ = tiling_->maxBasicNumUbDim1;
+    factorDim1Size_ = tiling_->maxBasicNumUbDim2;
     roundMode_= tiling_->roundMode;
 
     // Initialize pipe buffers
@@ -238,7 +238,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Init(GM
         loopTimesTDim0_ = (tBlockNum + factorDim0Size_ - 1) / factorDim0Size_; // 后面的核0维循环次数，也就是大于tailBlock_的核循环次数
         tailTDim0_ = tBlockNum - (loopTimesTDim0_ - 1) * factorDim0Size_; //后面的核0维循环尾块，也就是大于tailBlock_的核循环最后一次处理多少数
     } else {
-        blockFactor_ = tiling_->tailCoreBasicNumDimY;
+        blockFactor_ = tiling_->tailCoreBasicNumDim1;
         tailBlock_ = tiling_->frontCoreNum;
         loopTimesBDim0_ = tiling_->frontCoreLoopTimes;
         tailBDim0_ = tiling_->frontCoreLastLoopBasicNum;
