@@ -155,23 +155,13 @@ __aicore__ inline void AscendAntiQuantV2PerHeadRegbase<T, T1, T2, U, SqrtMode>::
     int64_t paramOffset)
 {
     auto paramLocal = inQueue.AllocTensor<dtypeCopyIn>();
-    static constexpr AscendC::MultiCopyConfig copyConfig = {false, 0, 0, false};
-    MultiCopyLoopInfo<AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::MULTI_COPY_DIM> multiCopyParams;
-    // src stride info per loop.
-    multiCopyParams.loopSrcStride[0] = 0;
-    multiCopyParams.loopSrcStride[1] = 1;
-    // dst stride info per loop.
-    multiCopyParams.loopDstStride[0] = 1;
-    multiCopyParams.loopDstStride[1] = tilingData_->baseLen;
-    // Loop size per loop.
-    multiCopyParams.loopSize[0] = tilingData_->baseLen;
-    multiCopyParams.loopSize[1] = paramLen;
-    dtypeCopyIn constValue = 0;
-    AscendC::MultiCopyParams<dtypeCopyIn, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::MULTI_COPY_DIM>
-        paramsMain = {multiCopyParams, constValue};
-    AscendC::DataCopy<
-        dtypeCopyIn, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::MULTI_COPY_DIM, copyConfig>(
-        paramLocal, inGm[paramOffset], paramsMain);
+    DataCopyExtParams copyParams;
+    copyParams.blockCount = 1;
+    copyParams.blockLen = paramLen * sizeof(dtypeCopyIn);
+    copyParams.dstStride = 0;
+    copyParams.srcStride = 0;
+    copyParams.rsv = 0;
+    DataCopyPad(paramLocal, inGm[paramOffset], copyParams, {false, 0, 0, 0});
     inQueue.EnQue(paramLocal);
 }
 
@@ -365,11 +355,11 @@ __aicore__ inline void AscendAntiQuantV2PerHeadRegbase<T, T1, T2, U, SqrtMode>::
                 // ld and cast for scale
                 if constexpr (IsSameType<T1, float>::value) {
                     // fp32
-                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
-                        vregFloatS, scaleLocalAddr + i * VL + j * xLocalOffset);
+                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(
+                        vregFloatS, scaleLocalAddr + j);
                 } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
                     // bf16
-                    AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregS, scaleLocalAddr + i * VL + j * xLocalOffset);
+                    AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::LoadDist::DIST_BRC_B16>(vregS, scaleLocalAddr + j);
                     AscendC::MicroAPI::Cast<
                         float, T1, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_BF16_TO_FP32>(
                         vregFloatS, vregS, mask);
@@ -378,11 +368,11 @@ __aicore__ inline void AscendAntiQuantV2PerHeadRegbase<T, T1, T2, U, SqrtMode>::
                 // ld and cast for offset
                 if constexpr (IsSameType<T2, float>::value) {
                     // fp32
-                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
-                        vregFloatO, offsetLocalAddr + i * VL + j * xLocalOffset);
+                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(
+                        vregFloatO, offsetLocalAddr + j);
                 } else if constexpr (IsSameType<T2, bfloat16_t>::value) {
                     // bf16
-                    AscendC::MicroAPI::DataCopy<T2, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregO, offsetLocalAddr + i * VL + j * xLocalOffset);
+                    AscendC::MicroAPI::DataCopy<T2, AscendC::MicroAPI::LoadDist::DIST_BRC_B16>(vregO, offsetLocalAddr + j);
                     AscendC::MicroAPI::Cast<
                         float, T2, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_BF16_TO_FP32>(
                         vregFloatO, vregO, mask);
