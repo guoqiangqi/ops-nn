@@ -41,10 +41,10 @@ TILING_DATA_FIELD_DEF(float, avgFactor);            // 1.0 / R
 // DynamicMxQuant related
 TILING_DATA_FIELD_DEF(int64_t, roundMode);          // rounding mode (0=round, 1=floor, 4=rint)
 TILING_DATA_FIELD_DEF(int64_t, dstType);            // output quant type (35/36/40/41)
-TILING_DATA_FIELD_DEF(int64_t, blockSize);          // MX block size (32)
+TILING_DATA_FIELD_DEF(int64_t, mxBlockSize);          // MX block size (32)
 TILING_DATA_FIELD_DEF(int64_t, scaleAlg);           // scale algorithm (0=standard, 1=cublas)
-TILING_DATA_FIELD_DEF(int64_t, blockSizeNumInAxis); // CeilDiv(R, 32)
-TILING_DATA_FIELD_DEF(int64_t, isPad);              // whether R needs padding to blockSize multiple
+TILING_DATA_FIELD_DEF(int64_t, blockNumInColAxis); // CeilDiv(R, 32)
+TILING_DATA_FIELD_DEF(int64_t, isPad);              // whether R needs padding to mxBlockSize multiple
 TILING_DATA_FIELD_DEF(int64_t, tailBlockSize);      // last block size if not full
 TILING_DATA_FIELD_DEF(int64_t, mxScaleSize);        // mxscale output size per row
 // Flags
@@ -147,7 +147,7 @@ private:
     int64_t scaleAlg_{0};         // default: standard MX
 
     // MX Quant derived params
-    int64_t blockSize_{32};       // MX block size
+    int64_t mxBlockSize_{32};       // MX block size
     int64_t blockSizeNumInAxis_{0};
     int64_t isPad_{0};
     int64_t tailBlockSize_{0};
