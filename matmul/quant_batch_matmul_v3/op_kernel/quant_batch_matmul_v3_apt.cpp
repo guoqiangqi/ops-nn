@@ -14,11 +14,8 @@
  */
 #include "arch35/quant_batch_matmul_v3_tiling_data.h"
 #include "arch35/quant_batch_matmul_v3_apt_tiling_key.h"
-
-#ifndef IS_A4W4I
 #include "arch35/qbmm_cube_on_the_fly.h"
 #include "arch35/qbmm_cube_on_the_fly_al1_full_load.h"
-#endif
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
 #include "arch35/qbmm_cube_on_the_fly_bl1_full_load.h"
@@ -189,17 +186,14 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
     #if defined(ORIG_DTYPE_SCALE) && (ORIG_DTYPE_SCALE == DT_UINT64 || ORIG_DTYPE_SCALE == DT_INT64)
         {
             GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling); 
-            const auto* tilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingData);
-            uint64_t m      = tilingData_->matmulTiling.m;
-            uint64_t n      = tilingData_->matmulTiling.n;
-            uint64_t k      = tilingData_->matmulTiling.k;
-            uint64_t batchC = tilingData_->params.batchC;
-            const auto* tilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams*>(tilingData);
-            uint64_t totalCores = tilingData_->matmulTiling.usedCoreNum;
-
+            uint64_t m      = tilingData.matmulTiling.m;
+            uint64_t n      = tilingData.matmulTiling.n;
+            uint64_t k      = tilingData.matmulTiling.k;
+            uint64_t batchC = tilingData.params.batchC;
+            uint64_t totalCores = GetBlockNum();
 
             QbmmInt4ToInt8Preprocess preprocessOp;
-            preprocessOp.Init(x1, x2, user1, &tilingData, tPipe, m, n, k, batchC, totalCores); 
+            preprocessOp.Init(x1, x2, user1, tPipe, m, n, k, batchC, totalCores); 
             preprocessOp.Process();
 
             SyncAll<false>();
@@ -217,7 +211,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
             uint64_t totalCores = tilingData_->matmulTiling.usedCoreNum;
             
             QbmmInt4ToInt8Preprocess preprocessOp;
-            preprocessOp.Init(x1, x2, user1, &tilingData, tPipe, m, n, k, batchC, totalCores); 
+            preprocessOp.Init(x1, x2, user1, tPipe, m, n, k, batchC, totalCores); 
             preprocessOp.Process();
 
             SyncAll<false>();

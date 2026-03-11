@@ -35,8 +35,8 @@ public:
     __aicore__ inline QbmmInt4ToInt8Preprocess() {}
 
     __aicore__ inline void Init(GM_ADDR x1In, GM_ADDR x2In, GM_ADDR workspace,
-                                const void* tilingData, TPipe& pipe,  uint64_t m,
-                                uint64_t n, uint64_t k, uint64_t batchC, uint64_t totalCores);
+                                TPipe& pipe,  uint64_t m, uint64_t n,
+                                uint64_t k, uint64_t batchC, uint64_t totalCores);
     __aicore__ inline void Process();
 
     __aicore__ inline GM_ADDR GetX1Out() const { return x1Out_; }
@@ -66,8 +66,8 @@ private:
 
 
 __aicore__ inline void QbmmInt4ToInt8Preprocess::Init(GM_ADDR x1In, GM_ADDR x2In, GM_ADDR workspace,
-                                                       const void* tilingData, TPipe& pipe, uint64_t m,
-                                                       uint64_t n, uint64_t k, uint64_t batchC, uint64_t totalCores)
+                                                        TPipe& pipe, uint64_t m, uint64_t n, uint64_t k,
+                                                        uint64_t batchC, uint64_t totalCores)
 {
     uint64_t x1TotalElems = batchC * m * k;
     uint64_t x2TotalElems = batchC * k * n;
