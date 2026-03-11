@@ -285,8 +285,8 @@ def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter, # inputs
         # Add bias
         y_torch = y_torch + bias_torch.view(1, -1, 1, 1, 1)
     
-    # Get output format and dtype from kwargs
-    output_dtype = kwargs.get('output_dtypes')
+    output_dtype = kwargs.get('output_dtypes')[0]
+    output_format = kwargs.get('output_formats')[0]
 
     # Handle different output dtypes
     if output_dtype == 'float16':
@@ -307,10 +307,10 @@ def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter, # inputs
         # Convert to NDC1HWC0 format
         target_shape = kwargs.get('stc_outputs', None)
         out = to_NDC1HWC0(out, data_format, target_shape)
-    if output_formats == "NDHWC":
+    if output_format == "NDHWC":
         # Convert to NDHWC format
         out = out.transpose((0,2,3,4,1))
-    elif output_formats == "DHWCN":
+    elif output_format == "DHWCN":
         # Convert to DHWCN format
         out = out.transpose((2,3,4,1,0))
 

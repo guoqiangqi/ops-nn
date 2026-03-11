@@ -24,7 +24,7 @@ def due_fp16_overflow(data):
     data = np.maximum(data, -65504)
     data = np.minimum(data, 65504)
     return data
-    
+
 
 def numpy_bfloat16():
     try:
@@ -356,8 +356,9 @@ def conv3d_backprop_filter_v2_golden(x, out_backprop,  # inputs
         conv_result = weight.grad.numpy()
     
     # Get output format and dtype from kwargs
-    output_dtype = kwargs.get('output_dtypes')
-
+    output_dtype = kwargs.get('output_dtypes')[0]
+    output_format = kwargs.get('output_formats')[0]
+    
     # Handle different output dtypes
     if output_dtype == 'float16':
         conv_result = due_fp16_overflow(conv_result.numpy()).astype(np.float16)
@@ -377,10 +378,10 @@ def conv3d_backprop_filter_v2_golden(x, out_backprop,  # inputs
         # Convert to NDC1HWC0 format
         target_shape = kwargs.get('stc_outputs', None)
         conv_result = to_NDC1HWC0(conv_result, data_format, target_shape)
-    if output_formats == "NDHWC":
+    if output_format == "NDHWC":
         # Convert to NDHWC format
         conv_result = conv_result.transpose((0,2,3,4,1))
-    elif output_formats == "DHWCN":
+    elif output_format == "DHWCN":
         # Convert to DHWCN format
         conv_result = conv_result.transpose((2,3,4,1,0))
 

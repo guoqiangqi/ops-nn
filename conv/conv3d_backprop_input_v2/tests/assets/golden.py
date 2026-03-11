@@ -290,6 +290,7 @@ def conv3d_backprop_input_v2_golden(input_size_tensor, filter, out_backprop,  # 
     
     # Handle different output dtypes
     output_dtype = kwargs.get('output_dtypes')[0]
+    output_format = kwargs.get('output_formats')[0]
 
     if output_dtype == 'float16':
         y_out = due_fp16_overflow(y_torch.numpy()).astype(np.float16)
@@ -305,7 +306,6 @@ def conv3d_backprop_input_v2_golden(input_size_tensor, filter, out_backprop,  # 
         y_out = y_torch.numpy().astype(output_dtype)
     
     # Handle output format conversion
-    output_format = kwargs.get('output_format', data_format)
     if output_format == "NDC1HWC0":
         # Convert to NDC1HWC0 format
         target_shape = kwargs.get('stc_outputs', None)
@@ -314,5 +314,5 @@ def conv3d_backprop_input_v2_golden(input_size_tensor, filter, out_backprop,  # 
         # Convert to NCDHW format
         if data_format == "NDHWC":
             y_out = y_out.transpose(0, 4, 1, 2, 3)
-    
+
     return y_out

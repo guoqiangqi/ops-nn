@@ -281,7 +281,7 @@ def conv2d_v2_golden(x, filter, bias=None, offset_w=None,  # inputs
             y_out = y_out.transpose(0, 3, 1, 2)
     
     # Get output format and dtype from kwargs
-    output_dtype = kwargs.get('output_dtypes')
+    output_dtype = kwargs.get('output_dtypes')[0]
 
     # Handle different output dtypes
     if output_dtype == 'float16':

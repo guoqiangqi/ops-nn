@@ -198,8 +198,8 @@ def conv3d_v2_golden(x, filter, bias=None, offset_w=None,  # inputs
         pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = pad_val
     
     # Get output format and dtype from kwargs
-    output_format = kwargs.get('output_format', data_format)
     output_dtype = kwargs.get('output_dtypes')[0]
+    output_format = kwargs.get('output_formats')[0]
     short_soc_version = kwargs.get('short_soc_version', '')
     
     # Handle data format
@@ -298,12 +298,10 @@ def conv3d_v2_golden(x, filter, bias=None, offset_w=None,  # inputs
         # Convert to NDC1HWC0 format
         target_shape = kwargs.get('stc_outputs', None)
         out = to_NDC1HWC0(out, data_format, target_shape)
-    if output_formats == "NDHWC":
+    if output_format == "NDHWC":
         # Convert to NDHWC format
         out = out.transpose((0,2,3,4,1))
-    elif output_formats == "DHWCN":
+    elif output_format == "DHWCN":
         # Convert to DHWCN format
         out = out.transpose((2,3,4,1,0))
-    elif output_formats == "NCDHW":
-        out = out.transpose((0,1,2,3,4))
     return out
