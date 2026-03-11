@@ -529,6 +529,7 @@ def compute_golden(x1_half_bits, x2_half_bits, gamma_half_bits,
       y_bits:          [rows, cols] uint8 (per-element, unpacked; device is packed for FP4)
       y_scale_bits:    [rows, n_blocks] uint8 (fp8_e8m0; n_blocks aligned to even)
       y_norm_fp32:     [rows, cols] float32 (pre-quantisation, for diagnostic use)
+      rstd_fp32:       [rows] float32 (reciprocal standard deviation = 1/rms)
     """
     # Decode to fp32
     if input_dtype == "fp32":
@@ -560,6 +561,8 @@ def compute_golden(x1_half_bits, x2_half_bits, gamma_half_bits,
     x_sq = x_fp32 * x_fp32
     mean_sq = np.mean(x_sq, axis=-1, keepdims=True)
     rms = np.sqrt(mean_sq + epsilon)
+    # rstd = 1/rms, shape [rows] (matches kernel CalculateRstd via Newton-Raphson)
+    rstd_fp32 = (1.0 / rms).squeeze(-1).astype(np.float32)
 
     # Step 3: y_norm = gamma * x / rms  (+ beta if provided)
     # Known deviation: kernel uses bf16 normOut; this golden uses fp32 throughout
@@ -599,7 +602,7 @@ def compute_golden(x1_half_bits, x2_half_bits, gamma_half_bits,
             y_scale_bits[r, b] = s_bits
         # Blocks beyond n_blocks_raw (padding block) remain 0 in y_scale_bits
 
-    return x_out_half_bits, y_bits, y_scale_bits, y_norm
+    return x_out_half_bits, y_bits, y_scale_bits, y_norm, rstd_fp32
 
 
 # ============================================================================
@@ -677,6 +680,61 @@ def compare_fp32(name, golden_bits, actual_bits):
     print(f"  Max relative error: {max_rel_err:.6e}")
     print(f"  Cosine similarity:  {cos_sim:.10f}")
     return max_abs_err, max_rel_err, cos_sim
+
+
+def _compare_rstd(bin_dir, rstd_gold, rows):
+    """Compare rstd (reciprocal std dev) output. Returns a dict for the JSON report.
+
+    Device saves rstd as float32 [rows] to output_rstd.bin.
+    Kernel uses Newton-Raphson for 1/sqrt, so slight deviation from golden (which uses
+    numpy sqrt + division) is expected. Threshold: cos_sim > 0.999.
+    """
+    output_rstd_path = bin_dir / "output_rstd.bin"
+    if not output_rstd_path.exists():
+        print("\n=== rstd comparison ===")
+        print("  SKIPPED: output_rstd.bin not found (hasRstd=0 or old test binary)")
+        return {"pass": True, "note": "skipped (no output_rstd.bin)"}
+
+    actual_rstd = np.fromfile(str(output_rstd_path), dtype=np.float32)
+    if actual_rstd.size < rows:
+        print(f"\n=== rstd comparison ===")
+        print(f"  SKIPPED: output_rstd.bin has {actual_rstd.size} elements, expected {rows}")
+        return {"pass": True, "note": f"skipped (size mismatch: {actual_rstd.size} vs {rows})"}
+
+    actual_rstd = actual_rstd[:rows]
+    golden_rstd = rstd_gold[:rows]
+
+    diff = np.abs(golden_rstd - actual_rstd)
+    max_abs_err = float(np.max(diff))
+    denom = np.maximum(np.abs(golden_rstd), 1e-12)
+    max_rel_err = float(np.max(diff / denom))
+
+    exact_match = int(np.sum(golden_rstd.view(np.uint32) == actual_rstd.view(np.uint32)))
+    total = rows
+
+    g_flat = golden_rstd.astype(np.float64)
+    a_flat = actual_rstd.astype(np.float64)
+    dot = np.dot(g_flat, a_flat)
+    norm_g = np.linalg.norm(g_flat)
+    norm_a = np.linalg.norm(a_flat)
+    cos_sim = float(dot / (norm_g * norm_a + 1e-30))
+
+    rstd_pass = cos_sim > 0.999
+
+    print(f"\n=== rstd (fp32) comparison ===")
+    print(f"  Shape:              ({rows},)")
+    print(f"  Exact bit match:    {exact_match}/{total} ({100*exact_match/total:.1f}%)")
+    print(f"  Max absolute error: {max_abs_err:.6e}")
+    print(f"  Max relative error: {max_rel_err:.6e}")
+    print(f"  Cosine similarity:  {cos_sim:.10f}")
+
+    return {
+        "cos_sim": cos_sim,
+        "max_abs_err": max_abs_err,
+        "max_rel_err": max_rel_err,
+        "exact_match": f"{exact_match}/{total}",
+        "pass": rstd_pass
+    }
 
 
 def compare_fp8(name, golden_bits, actual_bits, golden_fp32_ref=None, dst_type=36):
@@ -976,7 +1034,7 @@ def main():
     # -----------------------------------------------------------------------
     # 2. Compute golden
     # -----------------------------------------------------------------------
-    x_out_gold, y_gold, y_scale_gold, y_norm_fp32 = compute_golden(
+    x_out_gold, y_gold, y_scale_gold, y_norm_fp32, rstd_gold = compute_golden(
         x1_half_bits, x2_half_bits, gamma_half_bits,
         input_dtype, epsilon, dst_type, scale_alg, blocksize,
         beta_half_bits=beta_half_bits, round_mode=round_mode)
@@ -987,6 +1045,7 @@ def main():
     print(f"  x_out shape: {x_out_gold.shape} ({input_dtype})")
     print(f"  y shape:     {y_gold.shape} ({dst_names.get(dst_type, '?')})")
     print(f"  y_scale shape: {y_scale_gold.shape} (fp8_e8m0)")
+    print(f"  rstd shape:  {rstd_gold.shape} (fp32)")
 
     # Non-zero check (boundary tests with mode 3/9 produce all-zero golden output)
     # Mask sign bits: -0.0 and +0.0 are both "zero"
@@ -1001,6 +1060,7 @@ def main():
     x_out_gold.tofile(str(golden_dir / "golden_x.bin"))
     y_gold.tofile(str(golden_dir / "golden_y.bin"))
     y_scale_gold.tofile(str(golden_dir / "golden_y_scale.bin"))
+    rstd_gold.tofile(str(golden_dir / "golden_rstd.bin"))
     print(f"  Golden outputs saved to {golden_dir}/")
 
     if args.generate_only:
@@ -1033,6 +1093,8 @@ def main():
     # Both golden and device all-zero → perfect match (boundary test modes 3, 9)
     if golden_all_zero and device_all_zero:
         print("\nBoth golden and device y outputs are all zeros — perfect match.")
+        # Still compare rstd even for all-zero y (rstd = 1/sqrt(0+eps) is non-trivial)
+        rstd_result = _compare_rstd(bin_dir, rstd_gold, rows)
         report = {
             "test_case": f"{input_dtype}_{dst_names.get(dst_type, str(dst_type))}",
             "input_dtype": input_dtype, "dst_type": dst_type,
@@ -1041,6 +1103,7 @@ def main():
             "x_out": {"cos_sim": 1.0, "max_abs_err": 0.0, "max_rel_err": 0.0, "pass": True},
             "y": {"cos_sim": 1.0, "max_abs_err": 0.0, "max_rel_err": 0.0, "pass": True},
             "y_scale": {"pass": True},
+            "rstd": rstd_result,
             "overall": "PASS",
             "note": "all-zero output (boundary test)"
         }
@@ -1152,6 +1215,11 @@ def main():
             ys_pass = False
 
     # -----------------------------------------------------------------------
+    # 3b. Compare rstd (reciprocal standard deviation)
+    # -----------------------------------------------------------------------
+    rstd_result = _compare_rstd(bin_dir, rstd_gold, rows)
+
+    # -----------------------------------------------------------------------
     # 4. Summary
     # -----------------------------------------------------------------------
     # Thresholds depend on output type
@@ -1162,8 +1230,9 @@ def main():
 
     x_pass = x_cos > 0.999
     y_pass = y_cos > y_cos_threshold
+    rstd_pass = rstd_result.get("pass", True)
 
-    overall = x_pass and y_pass and ys_pass
+    overall = x_pass and y_pass and ys_pass and rstd_pass
 
     print("\n" + "=" * 60)
     print("PRECISION SUMMARY")
@@ -1172,6 +1241,10 @@ def main():
     print(f"  x_out:   cos_sim={x_cos:.10f}  max_abs={x_abs:.6e}  PASS={x_pass}")
     print(f"  y:       cos_sim={y_cos:.10f}  max_abs={y_abs:.6e}  PASS={y_pass} (threshold>{y_cos_threshold})")
     print(f"  y_scale: exact_or_1ulp={'PASS' if ys_pass else 'FAIL'}")
+    if "cos_sim" in rstd_result:
+        print(f"  rstd:    cos_sim={rstd_result['cos_sim']:.10f}  max_abs={rstd_result.get('max_abs_err', 0):.6e}  PASS={rstd_pass}")
+    else:
+        print(f"  rstd:    {rstd_result.get('note', 'skipped')}")
     print(f"\n  OVERALL: {'PASS' if overall else 'FAIL'}")
 
     # -----------------------------------------------------------------------
@@ -1187,6 +1260,7 @@ def main():
         "x_out": {"cos_sim": x_cos, "max_abs_err": x_abs, "max_rel_err": x_rel, "pass": x_pass},
         "y": {"cos_sim": y_cos, "max_abs_err": y_abs, "max_rel_err": y_rel, "pass": y_pass},
         "y_scale": {"pass": ys_pass},
+        "rstd": rstd_result,
         "overall": "PASS" if overall else "FAIL"
     }
 

@@ -151,7 +151,14 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
     uint64_t binAddBufferOneline = CeilAlign((binAddQuotient + vlfp32 - 1) / vlfp32, ubfp32);
 
     // Core distribution
-    uint64_t blockFactor = CeilDiv(numRow, static_cast<uint64_t>(numCore));
+    // When hasRstd, each core's rstd GM region must be >= 32 bytes (BLOCK_SIZE) apart,
+    // because DataCopyPad writes a minimum of 32 bytes. With rstd being float32 (4 bytes/row),
+    // blockFactor must be >= 8 to avoid adjacent blocks' DMA writes overlapping.
+    uint32_t effectiveNumCore = numCore;
+    if (hasRstd && numRow < static_cast<uint64_t>(numCore) * 8) {
+        effectiveNumCore = std::max(static_cast<uint32_t>(numRow / 8), 1U);
+    }
+    uint64_t blockFactor = CeilDiv(numRow, static_cast<uint64_t>(effectiveNumCore));
     uint32_t useCoreNum = static_cast<uint32_t>(CeilDiv(numRow, blockFactor));
     context->SetBlockDim(useCoreNum);
 
@@ -164,8 +171,13 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
     uint64_t binaryAddElemtMaxLen = vlfp32 * vlfp32 * NUM_2 * NUM_2;
 
     uint64_t flMxscaleBufSize = CeilAlign(scaleNumAlign, ubBlockSize);
-    uint64_t flMaxExpBufSize = CeilAlign(scaleNumAlign * sizeof(uint16_t), ubBlockSize);
-    uint64_t flInvScaleBufSize = CeilAlign(scaleNumAlign * sizeof(uint16_t), ubBlockSize);
+    // VF functions use POST_MODE_UPDATE DataCopy writing vlForT elements (= vRegSize bytes) per loop.
+    // With scaleLoopNum loops, total write = scaleLoopNum * vRegSize. Size buffers accordingly
+    // to prevent overflow when scaleNumAlign > vlForT (i.e., numCol > 4096).
+    uint64_t vlForNormT_host = vRegSize / 2;  // NormT is always 2 bytes (half or bf16)
+    uint64_t flScaleLoopNum = CeilDiv(scaleNumAlign, vlForNormT_host);
+    uint64_t flMaxExpBufSize = flScaleLoopNum * vRegSize;
+    uint64_t flInvScaleBufSize = flScaleLoopNum * vRegSize;
 
     // FP4 output: y UB stride per row.
     // The kernel's vfComputeDataFP4 writes dataLoopNum*2*OUT_ELE_NUM_ONE_BLK bytes per row via
@@ -196,9 +208,8 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
     uint64_t fullLoadFixedCost =
         numColAlign * curElementByte +                         // gamma (single buffer)
         (hasBeta ? numColAlign * curElementByte : 0) +         // beta (single buffer, optional)
-        flMaxExpBufSize +                                      // maxExp (block-aligned)
-        flInvScaleBufSize +                                    // invScale (block-aligned)
-        binAddBufferOneline * sizeof(float);                   // binAdd work
+        flMaxExpBufSize +                                      // maxExp
+        flInvScaleBufSize;                                     // invScale
 
     int64_t ubAvail = static_cast<int64_t>(ubSize) - UB_RESERVE_BYTES;
     uint64_t rowFactor = 0;
@@ -256,8 +267,10 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
             uint64_t baseScaleAlign = CeilAlign(baseScaleNum, static_cast<uint64_t>(2));
 
             uint64_t mxscaleBufSize = CeilAlign(baseScaleAlign, ubBlockSize);
-            uint64_t maxExpBufSize = CeilAlign(baseScaleAlign * sizeof(uint16_t), ubBlockSize);
-            uint64_t invScaleBufSize = CeilAlign(baseScaleAlign * sizeof(uint16_t), ubBlockSize);
+            uint64_t rcVlForNormT = vRegSize / 2;
+            uint64_t rcScaleLoopNum = CeilDiv(baseScaleAlign, rcVlForNormT);
+            uint64_t maxExpBufSize = rcScaleLoopNum * vRegSize;
+            uint64_t invScaleBufSize = rcScaleLoopNum * vRegSize;
 
             // FP4 output: actual y UB bytes per tile (accounting for DIST_PACK4_B32 minimum write).
             // normOut is always bf16, so vlForBF16=vRegSize/2.
@@ -323,9 +336,13 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
             foldTail = lastTileCols;
         }
 
-        // Core distribution
-        uint64_t mPerCore = CeilDiv(numRow, static_cast<uint64_t>(numCore));
-        uint64_t mLastCore = numRow - (numCore - 1) * mPerCore;
+        // Core distribution (same rstd alignment constraint as FullLoad path)
+        uint32_t recomputeNumCore = numCore;
+        if (hasRstd && numRow < static_cast<uint64_t>(numCore) * 8) {
+            recomputeNumCore = std::max(static_cast<uint32_t>(numRow / 8), 1U);
+        }
+        uint64_t mPerCore = CeilDiv(numRow, static_cast<uint64_t>(recomputeNumCore));
+        uint64_t mLastCore = numRow - (recomputeNumCore - 1) * mPerCore;
         if (mLastCore > mPerCore) {
             mLastCore = mPerCore;
         }

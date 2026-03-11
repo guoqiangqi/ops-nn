@@ -527,9 +527,19 @@ __simd_vf__ inline void vfComputeMaxExpCeilAlg(
 
         DataCopy<T, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_DINTLV_B16>(x0, x1, xAddr, vlForT * 2);
 
-        // Get |x| by masking out sign bit
-        And(abs0, (RegTensor<uint16_t>&)x0, absMask, mask0);
-        And(abs1, (RegTensor<uint16_t>&)x1, absMask, mask1);
+        if constexpr (IsSameType<T, half>::value) {
+            // FP16 path: convert to BF16 first so vfComputeScaleCeilAlg (BF16-domain) works correctly.
+            // Without this, fp16 bit patterns would be misinterpreted as BF16.
+            RegTensor<bfloat16_t> x0BF16, x1BF16;
+            Cast<bfloat16_t, T, traitFP16ToBF16>(x0BF16, x0, mask0);
+            Cast<bfloat16_t, T, traitFP16ToBF16>(x1BF16, x1, mask1);
+            And(abs0, (RegTensor<uint16_t>&)x0BF16, absMask, mask0);
+            And(abs1, (RegTensor<uint16_t>&)x1BF16, absMask, mask1);
+        } else {
+            // BF16 path: get |x| by masking out sign bit directly
+            And(abs0, (RegTensor<uint16_t>&)x0, absMask, mask0);
+            And(abs1, (RegTensor<uint16_t>&)x1, absMask, mask1);
+        }
 
         Max(maxAbs, abs0, abs1, mask0);
         ReduceMaxWithDataBlock(maxAbs, maxAbs, maskAllB16);

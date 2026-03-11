@@ -125,12 +125,21 @@ public:
         pPipe->InitBuffer(xFp32Buf, baseNAlign * sizeof(float));
         // normOut stored as NormT: half when T=half (enables fp32 VF path), bf16 otherwise
         pPipe->InitBuffer(normOutBuf, baseNAlign * sizeof(NormT));
-        pPipe->InitBuffer(maxExpBuf, CeilAlign(baseScaleAlign * sizeof(uint16_t), static_cast<uint64_t>(BLOCK_SIZE)));
-        pPipe->InitBuffer(invScaleBuf, CeilAlign(baseScaleAlign * sizeof(uint16_t), static_cast<uint64_t>(BLOCK_SIZE)));
-
-        // rstd buffer: one float per row in this batch (baseM rows max)
+        // Allocate rstdBuf BEFORE maxExpBuf/invScaleBuf to isolate it from potential
+        // VF function writes that may exceed their nominal buffer boundaries.
         pPipe->InitBuffer(rstdBuf,
             CeilAlign(static_cast<uint64_t>(baseM * sizeof(float)), static_cast<uint64_t>(BLOCK_SIZE)));
+        // VF quantization functions use POST_MODE_UPDATE DataCopy that writes vlForT elements
+        // (= VL_SIZE bytes) per loop iteration. With scaleLoopNum iterations, total write is
+        // scaleLoopNum * VL_SIZE bytes. Size both buffers accordingly to prevent overflow
+        // when baseScaleAlign > vlForT (i.e., baseN > 4096).
+        {
+            uint64_t vlForNormT = static_cast<uint64_t>(VL_SIZE) / sizeof(NormT);
+            uint64_t scaleLoopNum = CeilDiv(static_cast<uint64_t>(baseScaleAlign), vlForNormT);
+            uint64_t vfBufSize = scaleLoopNum * static_cast<uint64_t>(VL_SIZE);
+            pPipe->InitBuffer(maxExpBuf, vfBufSize);
+            pPipe->InitBuffer(invScaleBuf, vfBufSize);
+        }
 
         // Inter-tile binary-add cache buffer: (resultCacheID + 1) entries * AR_RECOMPUTE_SUM_LEN floats
         pPipe->InitBuffer(cacheBuf,

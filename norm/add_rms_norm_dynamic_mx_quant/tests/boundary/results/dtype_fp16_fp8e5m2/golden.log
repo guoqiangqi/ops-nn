@@ -1,0 +1,58 @@
+Reading test metadata from /mnt/workspace/code/ops-nn/norm/add_rms_norm_dynamic_mx_quant/tests/boundary/results/dtype_fp16_fp8e5m2/test_meta.txt
+  AlignedStrides: num_col_align=128, y_ub_stride=256, scale_ub_stride=32
+Parameters: rows=2, cols=128, dst_type=35 (FP8_E5M2), input_dtype=fp16, scale_alg=0
+Loading fp32 source data from binary files...
+
+Golden computation completed.
+  x_out shape: (2, 128) (fp16)
+  y shape:     (2, 128) (FP8_E5M2)
+  y_scale shape: (2, 4) (fp8_e8m0)
+  Golden outputs saved to /mnt/workspace/code/ops-nn/norm/add_rms_norm_dynamic_mx_quant/tests/boundary/results/dtype_fp16_fp8e5m2/golden/
+
+============================================================
+Comparing device outputs with golden reference
+============================================================
+
+=== x_out (residual) (fp16) comparison ===
+  Shape:              (2, 128)
+  Exact bit match:    256/256 (100.0%)
+  Max absolute error: 0.000000e+00
+  Max relative error: 0.000000e+00
+  Cosine similarity:  1.0000000000
+
+=== y (quantised) (fp8_e5m2) comparison ===
+  Shape:              (2, 128)
+  Exact bit match:    256/256 (100.0%)
+  Max absolute error: 0.000000e+00
+  Max relative error: 0.000000e+00
+  Cosine similarity:  1.0000000000
+  Max quant error vs fp32 ref: 5.734314e+04
+
+=== y (quantised) (fp8_e5m2) comparison ===
+  Shape:              (2, 128)
+  Exact bit match:    128/256 (50.0%)
+  Max absolute error: 5.734400e+04
+  Max relative error: 1.000000e+00
+  Cosine similarity:  0.8230218107
+  Max quant error vs fp32 ref: 5.734314e+04
+
+=== y_scale (fp8_e8m0 scale) comparison ===
+  Shape:              (2, 4)
+  Exact bit match:    8/8 (100.0%)
+  Max bit difference: 0 ULP
+  Golden scales:      [3.05175781e-05 1.52587891e-05 3.05175781e-05 3.05175781e-05
+ 6.10351562e-05 3.05175781e-05 3.05175781e-05 3.05175781e-05]
+  Actual scales:      [3.05175781e-05 1.52587891e-05 3.05175781e-05 3.05175781e-05
+ 6.10351562e-05 3.05175781e-05 3.05175781e-05 3.05175781e-05]
+
+============================================================
+PRECISION SUMMARY
+============================================================
+  Test case:   fp16 -> FP8_E5M2
+  x_out:   cos_sim=1.0000000000  max_abs=0.000000e+00  PASS=True
+  y:       cos_sim=1.0000000000  max_abs=0.000000e+00  PASS=True (threshold>0.99)
+  y_scale: exact_or_1ulp=PASS
+
+  OVERALL: PASS
+
+  Report saved to /mnt/workspace/code/ops-nn/norm/add_rms_norm_dynamic_mx_quant/tests/boundary/results/dtype_fp16_fp8e5m2/precision_result.json

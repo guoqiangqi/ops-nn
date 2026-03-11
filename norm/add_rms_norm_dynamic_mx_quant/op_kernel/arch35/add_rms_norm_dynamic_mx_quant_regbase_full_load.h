@@ -39,7 +39,6 @@ public:
         numColAlign = tiling->numColAlign;
         blockFactor = tiling->blockFactor;
         rowFactor = tiling->rowFactor;
-        binAddQuotient = tiling->binAddQuotient;
         scaleNum = tiling->scaleNum;
         scaleNumAlign = tiling->scaleNumAlign;
         epsilon = tiling->epsilon;
@@ -93,8 +92,6 @@ public:
         }
 
         uint64_t rstdUbSize = CeilDiv(rowFactor, static_cast<uint64_t>(VL_FP32)) * VL_FP32 * sizeof(float);
-        uint16_t binAddQuotientLoop = (binAddQuotient + VL_FP32 - 1) / VL_FP32;
-        uint32_t binAddBufLen = (binAddQuotientLoop + BLK_B32 - 1) / BLK_B32 * BLK_B32 * sizeof(float);
 
         pPipe->InitBuffer(inQueueX1, DOUBLE_BUFFER_NUM, numColAlign * sizeof(T) * rowFactor);
         pPipe->InitBuffer(inQueueX2, DOUBLE_BUFFER_NUM, numColAlign * sizeof(T) * rowFactor);
@@ -108,10 +105,20 @@ public:
         pPipe->InitBuffer(xFp32Buf, numColAlign * sizeof(float) * rowFactor);
         // normOut stored as NormT: half when T=half (enables fp32 VF path), bf16 otherwise
         pPipe->InitBuffer(normOutBuf, numColAlign * sizeof(NormT) * rowFactor);
-        pPipe->InitBuffer(maxExpBuf, CeilDiv(scaleNumAlign * sizeof(uint16_t), static_cast<uint64_t>(BLOCK_SIZE)) * BLOCK_SIZE);
-        pPipe->InitBuffer(invScaleBuf, CeilDiv(scaleNumAlign * sizeof(uint16_t), static_cast<uint64_t>(BLOCK_SIZE)) * BLOCK_SIZE);
+        // Allocate rstdBuf BEFORE maxExpBuf/invScaleBuf to isolate it from potential
+        // VF function writes that may exceed their nominal buffer boundaries.
         pPipe->InitBuffer(rstdBuf, rstdUbSize);
-        pPipe->InitBuffer(binAddBufObj, binAddBufLen);
+        // VF quantization functions use POST_MODE_UPDATE DataCopy that writes vlForT elements
+        // (= VL_SIZE bytes) per loop iteration. With scaleLoopNum iterations, total write is
+        // scaleLoopNum * VL_SIZE bytes. Size both buffers accordingly to prevent overflow
+        // when scaleNumAlign > vlForT (i.e., numCol > 4096).
+        {
+            uint64_t vlForNormT = static_cast<uint64_t>(VL_SIZE) / sizeof(NormT);
+            uint64_t scaleLoopNum = CeilDiv(static_cast<uint64_t>(scaleNumAlign), vlForNormT);
+            uint64_t vfBufSize = scaleLoopNum * static_cast<uint64_t>(VL_SIZE);
+            pPipe->InitBuffer(maxExpBuf, vfBufSize);
+            pPipe->InitBuffer(invScaleBuf, vfBufSize);
+        }
     }
 
     __aicore__ inline void Process()
@@ -182,11 +189,6 @@ private:
         // Step 5: CalculateRstd
         CalculateRstd(rstdLocal, curRows);
 
-        // Step 5.5: CopyOut rstd (optional)
-        if (hasRstd) {
-            CopyOutRstd(rstdLocal, rowStart, curRows);
-        }
-
         // Step 6: RmsNorm -> normOut (NormT: half for fp16 input, bf16 otherwise)
         LocalTensor<NormT> normOutLocal = normOutBuf.Get<NormT>();
         CalculateNormOut(xFp32Local, gammaLocal, betaLocal, normOutLocal, rstdLocal, curRows);
@@ -201,6 +203,12 @@ private:
         // Step 8: CopyOut y and mxscale using aligned rowStart
         CopyOutY(rowStart, curRows);
         CopyOutYScale(rowRepeat, curRows);
+
+        // Step 9: CopyOut rstd (placed at end to ensure VEC stores to rstdBuf are committed;
+        // rstdBuf is allocated before maxExpBuf/invScaleBuf to prevent VF overflow corruption)
+        if (hasRstd) {
+            CopyOutRstd(rstdLocal, rowStart, curRows);
+        }
     }
 
     __aicore__ inline void CopyInX(uint64_t offset, uint32_t curRows)
@@ -509,7 +517,6 @@ private:
     TBuf<QuePosition::VECCALC> maxExpBuf;
     TBuf<QuePosition::VECCALC> invScaleBuf;
     TBuf<QuePosition::VECCALC> rstdBuf;
-    TBuf<QuePosition::VECCALC> binAddBufObj;
 
     GlobalTensor<T> xGm1;
     GlobalTensor<T> xGm2;
@@ -526,7 +533,6 @@ private:
     uint64_t blockFactor;
     uint64_t rowFactor;
     uint64_t rowWork;
-    uint64_t binAddQuotient;
     uint64_t scaleNum;
     uint64_t scaleNumAlign;
     float epsilon;
