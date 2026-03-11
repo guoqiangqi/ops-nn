@@ -24,6 +24,57 @@ __golden__ = {
 }
 
 
+def numpy_bfloat16():
+    try:
+        # noinspection PyUnresolvedReferences
+        from ml_dtypes import bfloat16
+    except ModuleNotFoundError:
+        try:
+            # noinspection PyUnresolvedReferences
+            import tensorflow
+            bfloat16 = tensorflow.bfloat16.as_numpy_dtype
+        except ModuleNotFoundError:
+            raise RuntimeError("ml-dtypes or tensorflow is needed to support bfloat16 dtype!!! "
+                               "Please install with `pip3 install ml-dtypes` "
+                               "or `pip3 install tensorflow`")
+    # some older TF version (v1.15.0) bfp16 needs to convert to fp32 to calculate in numpy
+    global BFP16_NEEDS_FP32_FOR_NPY
+    if BFP16_NEEDS_FP32_FOR_NPY is None:
+        test_array = numpy.array([1, 2, 3], dtype=bfloat16)
+        try:
+            numpy.max(test_array)
+        except TypeError:
+            # TypeError: No loop matching the specified signature
+            # and casting was found for ufunc maximum
+            BFP16_NEEDS_FP32_FOR_NPY = True
+        else:
+            BFP16_NEEDS_FP32_FOR_NPY = False
+    return bfloat16
+
+
+def numpy_hifloat8():
+    try:
+        # noinspection PyUnresolvedReferences
+        from en_dtypes import hifloat8
+        return hifloat8
+    except ModuleNotFoundError:
+        raise RuntimeError("en_dtypes is needed to support hifloat8 dtype!!! "
+                           "Please install with `pip3 install en-dtypes`")
+    except ImportError:
+        raise RuntimeError("Please upgrade en_dtypes to v0.0.3 at least to support hifloat8 dtype!!! "
+                           "Command is `pip3 install --upgrade en-dtypes`")
+
+
+def numpy_float8_e4m3fn():
+    try:
+        # noinspection PyUnresolvedReferences
+        from ml_dtypes import float8_e4m3fn
+        return float8_e4m3fn
+    except ModuleNotFoundError:
+        raise RuntimeError("ml_dtypes is needed to support float8_e4m3fn dtype!!! "
+                           "Please install with `pip3 install ml-dtypes`")
+
+
 def ceil_div(a, b):
     return (a + b - 1) // b
 
@@ -117,19 +168,25 @@ def conv3d_v2_golden(x, filter, bias=None, offset_w=None,  # inputs
         pads = [0, 0, 0, 0, 0, 0]
     
     # Parse strides and dilations
-    if len(strides) == 5:
-        stride_d, stride_h, stride_w = strides[1], strides[2], strides[3]
-    elif len(strides) == 3:
-        stride_d, stride_h, stride_w = strides[0], strides[1], strides[2]
+    if isinstance(strides, (list, tuple)):
+        if len(strides) == 5:
+            stride_d, stride_h, stride_w = strides[2], strides[3], strides[4]
+        elif len(strides) == 3:
+            stride_d, stride_h, stride_w = strides[0], strides[1], strides[2]
+        else:
+            stride_d = stride_h = stride_w = strides[0]
     else:
-        stride_d, stride_h, stride_w = int(strides), int(strides), int(strides)
-    
-    if len(dilations) == 5:
-        dilation_d, dilation_h, dilation_w = dilations[1], dilations[2], dilations[3]
-    elif len(dilations) == 3:
-        dilation_d, dilation_h, dilation_w = dilations[0], dilations[1], dilations[2]
+        stride_d = stride_h = stride_w = int(strides)
+
+    if isinstance(dilations, (list, tuple)):
+        if len(dilations) == 5:
+            dilation_d, dilation_h, dilation_w = dilations[2], dilations[3], dilations[4]
+        elif len(dilations) == 3:
+            dilation_d, dilation_h, dilation_w = dilations[0], dilations[1], dilations[2]
+        else:
+            dilation_d = dilation_h = dilation_w = dilations[0]
     else:
-        dilation_d, dilation_h, dilation_w = int(dilations), int(dilations), int(dilations)
+        dilation_d = dilation_h = dilation_w = int(dilations)
     
     # Parse padding
     if len(pads) == 6:
@@ -142,8 +199,7 @@ def conv3d_v2_golden(x, filter, bias=None, offset_w=None,  # inputs
     
     # Get output format and dtype from kwargs
     output_format = kwargs.get('output_format', data_format)
-    output_dtype = kwargs.get('output_dtype', x_dtype)
-    target_shape = kwargs.get('target_shape', None)
+    output_dtype = kwargs.get('output_dtypes')[0]
     short_soc_version = kwargs.get('short_soc_version', '')
     
     # Handle data format
@@ -177,7 +233,7 @@ def conv3d_v2_golden(x, filter, bias=None, offset_w=None,  # inputs
         tensor_x = tf.compat.v1.placeholder(dedx_np.dtype, shape=dedx_np.shape)
         tensor_filter = tf.compat.v1.placeholder(filter_np.dtype, shape=filter_np.shape)
         tf_conv3d_result = tf.compat.v1.nn.conv3d(tensor_x, tensor_filter, strides=[1, stride_d, stride_h, stride_w, 1],
-                                                  padding=padding, data_format="NDHWC",
+                                                  padding=padding, data_format=data_format,
                                                   dilations=[1, dilation_d, dilation_h, dilation_w, 1])
         feed_dict = {tensor_x: dedx_np, tensor_filter: filter_np}
         init_op = tf.compat.v1.global_variables_initializer()
@@ -196,18 +252,9 @@ def conv3d_v2_golden(x, filter, bias=None, offset_w=None,  # inputs
                 sess.run(init_op)
                 out = sess.run(tf_conv3d_result, feed_dict=feed_dict)
                 sess.close()
-        
-        # Convert output to numpy
-        if output_dtype == "float16":
-            out = out.astype(np.float16)
-        elif output_dtype == "bfloat16":
-            out = out.astype(np.bfloat16())
-        elif output_dtype == "float8_e4m3fn":
-            out = out.astype(np.float8_e4m3fn())
-        elif output_dtype == "hifloat8":
-            out = out.astype(np.hifloat8())
-        else:
-            out = out.astype(np.float32)
+        if data_format == "NDHWC":
+            out = out.transpose((0, 2, 3, 4, 1))  # NCDHW
+
     else:
         # Use PyTorch implementation
         # dedx > NCDHW
@@ -233,25 +280,30 @@ def conv3d_v2_golden(x, filter, bias=None, offset_w=None,  # inputs
         # out Shape in Torch is NCDHW
         out = torch.nn.functional.conv3d(input_torch, weight_torch, bias_torch=bias_torch, stride=stridedhw, padding=pad_torch,
                                           dilation=dilationdhw, groups=groups).numpy()
-        out = out.transpose((0, 2, 3, 4, 1))  # NCDHW
-        
-        if output_dtype == "float16":
-            out = out.astype(np.float16)
-        elif output_dtype == "bfloat16":
-            out = out.astype(np.bfloat16())
-        elif output_dtype == "float8_e4m3fn":
-            out = out.astype(np.float8_e4m3fn())
-        elif output_dtype == "hifloat8":
-            out = out.astype(np.hifloat8())
-        else:
-            out = out.astype(np.float32)
+
+    # Convert output to numpy   
+    if output_dtype == "float16":
+        out = out.astype(np.float16)
+    elif output_dtype == "bfloat16":
+        out = out.astype(numpy_bfloat16())
+    elif output_dtype == "float8_e4m3fn":
+        out = out.astype(numpy_float8_e4m3fn())
+    elif output_dtype == "hifloat8":
+        out = out.astype(numpy_hifloat8())
+    else:
+        out = out.astype(np.float32)
     
     # Handle output format conversion if needed
     if output_format == "NDC1HWC0":
-        out = to_NDC1HWC0(out, "NDHWC", target_shape)
-    elif output_format == "NDHWC":
-        out = out.transpose((0, 2, 3, 4, 1))
-    elif output_format == "NCDHW":
-        out = out.transpose((0, 2, 3, 4, 1))
-    
+        # Convert to NDC1HWC0 format
+        target_shape = kwargs.get('stc_outputs', None)
+        out = to_NDC1HWC0(out, data_format, target_shape)
+    if output_formats == "NDHWC":
+        # Convert to NDHWC format
+        out = out.transpose((0,2,3,4,1))
+    elif output_formats == "DHWCN":
+        # Convert to DHWCN format
+        out = out.transpose((2,3,4,1,0))
+    elif output_formats == "NCDHW":
+        out = out.transpose((0,1,2,3,4))
     return out

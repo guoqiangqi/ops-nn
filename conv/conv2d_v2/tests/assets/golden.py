@@ -20,25 +20,61 @@ __golden__ = {
 
 
 def due_fp16_overflow(data):
-    """Overflow interception for float16"""
+    """Overflow interception"""
     data = np.maximum(data, -65504)
     data = np.minimum(data, 65504)
     return data
 
 
 def numpy_bfloat16():
-    """Get numpy bfloat16 dtype"""
-    return np.dtype('bfloat16')
+    try:
+        # noinspection PyUnresolvedReferences
+        from ml_dtypes import bfloat16
+    except ModuleNotFoundError:
+        try:
+            # noinspection PyUnresolvedReferences
+            import tensorflow
+            bfloat16 = tensorflow.bfloat16.as_numpy_dtype
+        except ModuleNotFoundError:
+            raise RuntimeError("ml-dtypes or tensorflow is needed to support bfloat16 dtype!!! "
+                               "Please install with `pip3 install ml-dtypes` "
+                               "or `pip3 install tensorflow`")
+    # some older TF version (v1.15.0) bfp16 needs to convert to fp32 to calculate in numpy
+    global BFP16_NEEDS_FP32_FOR_NPY
+    if BFP16_NEEDS_FP32_FOR_NPY is None:
+        test_array = numpy.array([1, 2, 3], dtype=bfloat16)
+        try:
+            numpy.max(test_array)
+        except TypeError:
+            # TypeError: No loop matching the specified signature
+            # and casting was found for ufunc maximum
+            BFP16_NEEDS_FP32_FOR_NPY = True
+        else:
+            BFP16_NEEDS_FP32_FOR_NPY = False
+    return bfloat16
 
 
 def numpy_hifloat8():
-    """Get numpy hifloat8 dtype"""
-    return np.dtype('float8_e5m2')
+    try:
+        # noinspection PyUnresolvedReferences
+        from en_dtypes import hifloat8
+        return hifloat8
+    except ModuleNotFoundError:
+        raise RuntimeError("en_dtypes is needed to support hifloat8 dtype!!! "
+                           "Please install with `pip3 install en-dtypes`")
+    except ImportError:
+        raise RuntimeError("Please upgrade en_dtypes to v0.0.3 at least to support hifloat8 dtype!!! "
+                           "Command is `pip3 install --upgrade en-dtypes`")
 
 
 def numpy_float8_e4m3fn():
-    """Get numpy float8_e4m3fn dtype"""
-    return np.dtype('float8_e4m3fn')
+    try:
+        # noinspection PyUnresolvedReferences
+        from ml_dtypes import float8_e4m3fn
+        return float8_e4m3fn
+    except ModuleNotFoundError:
+        raise RuntimeError("ml_dtypes is needed to support float8_e4m3fn dtype!!! "
+                           "Please install with `pip3 install ml-dtypes`")
 
 
 def conv2d_v2_golden(x, filter, bias=None, offset_w=None,  # inputs
@@ -220,7 +256,7 @@ def conv2d_v2_golden(x, filter, bias=None, offset_w=None,  # inputs
                     filter_per_group,
                     strides=(stride_h, stride_w),
                     padding=((0, 0), (pad_top, pad_bottom), (pad_left, pad_right), (0, 0)),
-                    data_format="NHWC",
+                    data_format=data_format,
                     use_cudnn_on_gpu=False,
                     dilations=(dilation_h, dilation_w)
                 )
@@ -240,22 +276,25 @@ def conv2d_v2_golden(x, filter, bias=None, offset_w=None,  # inputs
                 y_out = sess.run(output, feed_dict=feed_dict)
         
         # Convert back to original data format if needed
-        if data_format == "NCHW":
+        if data_format == "NHWC":
             # Output is NHWC, need to permute back to NCHW
             y_out = y_out.transpose(0, 3, 1, 2)
     
-    # Convert output to appropriate dtype
-    if output_dtype.name == 'float16':
+    # Get output format and dtype from kwargs
+    output_dtype = kwargs.get('output_dtypes')
+
+    # Handle different output dtypes
+    if output_dtype == 'float16':
         y_out = due_fp16_overflow(y_out).astype(np.float16)
-    elif output_dtype.name == 'float32':
+    elif output_dtype == 'float32':
         y_out = y_out.astype(np.float32)
-    elif output_dtype.name == 'bfloat16':
+    elif output_dtype == 'bfloat16':
         y_out = due_fp16_overflow(y_out).astype(numpy_bfloat16())
-    elif output_dtype.name == 'hifloat8':
+    elif output_dtype == 'hifloat8':
         y_out = y_out.astype(numpy_hifloat8())
-    elif output_dtype.name == 'float8_e4m3fn':
+    elif output_dtype == 'float8_e4m3fn':
         y_out = y_out.astype(numpy_float8_e4m3fn())
     else:
         y_out = y_out.astype(output_dtype)
-    
+
     return y_out
