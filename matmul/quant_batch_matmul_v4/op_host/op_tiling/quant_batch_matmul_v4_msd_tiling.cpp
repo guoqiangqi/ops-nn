@@ -84,9 +84,9 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeAttrs()
     auto x1ScaleShape = GetOptionShape(X1_SCALE_IDX);
     auto x2ScaleShape = GetOptionShape(X2_SCALE_IDX);
     if (x1ScaleShape.GetDimNum() == 1 && x2ScaleShape.GetDimNum() == 1) {
-        antiQuantType = QuantBatchMatmulV4QuantType::K_C;
+        inputParams_.antiQuantType = QuantBatchMatmulV4QuantType::K_C;
     } else {
-        antiQuantType = QuantBatchMatmulV4QuantType::K_G;
+        inputParams_.antiQuantType = QuantBatchMatmulV4QuantType::K_G;
         const int64_t *groupSizePtr = attrs->GetAttrPointer<int64_t>(GROUP_SIZE_IDX);
         OP_TILING_CHECK(groupSizePtr == nullptr,
                         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size can not be nullptr."),
@@ -150,7 +150,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeInputs()
     auto aFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X1_IDX)->GetStorageFormat()));
     OP_TILING_CHECK(aFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat Only support Nd"), return false);
     auto bFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X2_IDX)->GetStorageFormat()));
-    if (antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
+    if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
         OP_TILING_CHECK(aFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat Only support Nd"), return false);
     }
     auto x1Shape = GetShape(X1_IDX);
@@ -250,7 +250,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeScaleInputs()
     auto x2ScaleShape = GetOptionShape(X2_SCALE_IDX);
     auto x1ScaleShapeLen = x1ScaleShape.GetDimNum();
     auto x2ScaleShapeLen = x2ScaleShape.GetDimNum();
-    if (antiQuantType == QuantBatchMatmulV4QuantType::K_C) {
+    if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_C) {
         OP_TILING_CHECK(!AnalyzeScalePerChannel(x1ScaleShape, x2ScaleShape, x1ScaleShapeLen, x2ScaleShapeLen),
                         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "A8W4 perchannel scale check failed"),
                         return false);
@@ -409,7 +409,7 @@ uint64_t QuantBatchMatmulV4MsdTiling::GetTilingKey() const
 {
     uint64_t trans =
         (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
-    return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(antiQuantType), static_cast<uint64_t>(inputParams_.hasAntiQuantOffset),
+    return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(inputParams_.antiQuantType), static_cast<uint64_t>(inputParams_.hasAntiQuantOffset),
                               static_cast<uint64_t>(inputParams_.weightNz), static_cast<uint64_t>(KernelTemplateType::MSD_BASIS));
 }
 
@@ -483,7 +483,7 @@ bool QuantBatchMatmulV4MsdTiling::IsCapable()
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "K should be less than 29576 on the A8W4 scenario,"
                                                     "but now is %lu", inputParams_.kSize),
                     return false);
-    if (antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
+    if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
         OP_TILING_CHECK(inputParams_.kSize % inputParams_.groupSize != 0 ,
                         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "K should be divisible by groupSizek, but now k = %lu,"
                                                         "groupSize is %lu", inputParams_.kSize, inputParams_.groupSize),
@@ -519,7 +519,7 @@ void QuantBatchMatmulV4MsdTiling::Reset()
     inputParams_.perTokenScaleDtype = ge::DT_FLOAT;
     inputParams_.scaleDtype = ge::DT_UINT64;
     inputParams_.yOffsetDtype = ge::DT_FLOAT;
-    antiQuantType = QuantBatchMatmulV4QuantType::K_C;
+    inputParams_.antiQuantType = QuantBatchMatmulV4QuantType::K_C;
     inputParams_.opName = nullptr;
 }
 
