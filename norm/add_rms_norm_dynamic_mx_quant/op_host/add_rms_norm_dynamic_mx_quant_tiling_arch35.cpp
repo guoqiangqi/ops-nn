@@ -656,7 +656,12 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::PostTiling()
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
 
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+
+    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, context_->GetNodeName(), "PlatformInfoPtr is null");
+
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize() + Ops::Base::CeilAlign(mxScaleSize_, WORKSPACE_ALIGN_SIZE);
     return ge::GRAPH_SUCCESS;
 }
