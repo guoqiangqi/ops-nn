@@ -658,7 +658,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::PostTiling()
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
 
-    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    fe::PlatFormInfos* platformInfoPtr = context_->GetPlatformInfo();
     OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, context_->GetNodeName(), "PlatformInfoPtr is null");
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
