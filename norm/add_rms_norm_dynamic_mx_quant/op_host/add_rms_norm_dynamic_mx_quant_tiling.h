@@ -148,7 +148,7 @@ private:
 
     // MX Quant derived params
     int64_t mxBlockSize_{32};       // MX block size
-    int64_t blockSizeNumInAxis_{0};
+    int64_t blockNumInColAxis_{0};
     int64_t isPad_{0};
     int64_t tailBlockSize_{0};
     int64_t mxScaleSize_{0};
