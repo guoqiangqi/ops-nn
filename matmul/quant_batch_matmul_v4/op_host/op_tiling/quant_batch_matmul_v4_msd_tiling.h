@@ -24,6 +24,12 @@
 #include "quant_batch_matmul_v4_tiling_info.h"
 #include "op_host/tiling_base.h"
 
+#include "op_host/tiling_templates_registry.h"
+#include "common/op_host/op_tiling/tiling_type.h"
+#include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_basic_tiling.h"
+#include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling.h"
+
+
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
 
@@ -50,7 +56,8 @@ struct QuantBatchMatmulMsdInfo {
 };
 
 
-class QuantBatchMatmulV4MsdTiling : public QuantBatchMatmulV3BasicTiling {
+class QuantBatchMatmulV4MsdTiling : public QuantBatchMatmulV3BasicTiling
+{
 public:
     explicit QuantBatchMatmulV4MsdTiling(gert::TilingContext* contextIn)
         : QuantBatchMatmulV3BasicTiling(contextIn), context(contextIn)
