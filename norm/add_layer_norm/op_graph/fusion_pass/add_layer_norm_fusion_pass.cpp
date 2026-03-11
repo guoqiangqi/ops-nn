@@ -207,16 +207,16 @@ bool IsLayerNormInputValid(
 
 bool IsAllInputShapeAndDtypeValid(const std::unique_ptr<MatchResult>& match_result)
 {
-    NodeIo add1_output_0;
-    NodeIo add2_output_0;
+    NodeIo add1_out;
+    NodeIo add2_out;
     OP_LOGE_IF(
-        match_result->GetCapturedTensor(kAdd1CaptureIdx, add1_output_0)!= SUCCESS, false, kPassName,
+        match_result->GetCapturedTensor(kAdd1CaptureIdx, add1_out)!= SUCCESS, false, kPassName,
         "Failed to GetCaptrue tensor");
     OP_LOGE_IF(
-        match_result->GetCapturedTensor(kAdd2CaptureIdx, add2_output_0) != SUCCESS, false, kPassName,
+        match_result->GetCapturedTensor(kAdd2CaptureIdx, add2_out) != SUCCESS, false, kPassName,
         "Failed to GetCaptrue tensor");
-    auto add1_node = add1_output_0.node;
-    auto add2_node = add2_output_0.node;
+    auto add1_node = add1_out.node;
+    auto add2_node = add2_out.node;
     AscendString add1_node_name;
     add1_node.GetName(add1_node_name);
     AscendString add2_node_name;
