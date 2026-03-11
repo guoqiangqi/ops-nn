@@ -33,7 +33,7 @@ constexpr int64_t COPY_WITH_DIM_3 = 3;
 class AddRmsNormDynamicMxQuantPost {
 public:
     __aicore__ inline AddRmsNormDynamicMxQuantPost(){};
-    __aicore__ inline void Init(GM_ADDR mxScale, GM_ADDR workspace, const DynamicMxQuantTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR mxScale, GM_ADDR workspace, const AddRmsNormDynamicMxQuantTilingData* tilingData);
     __aicore__ inline void Process();
     __aicore__ inline void CopyIn(int64_t wsGmOffset1, int64_t wsGmOffset2, int64_t blockLen, int64_t blockCount);
     __aicore__ inline void CopyInPaddingZero(
@@ -90,7 +90,7 @@ private:
 };
 
 __aicore__ inline void AddRmsNormDynamicMxQuantPost::Init(
-    GM_ADDR mxScale, GM_ADDR workspace, const DynamicMxQuantTilingData* tilingData)
+    GM_ADDR mxScale, GM_ADDR workspace, const AddRmsNormDynamicMxQuantTilingData* tilingData)
 {
     SyncAll();
     blockIdx_ = GetBlockIdx();
@@ -103,11 +103,11 @@ __aicore__ inline void AddRmsNormDynamicMxQuantPost::Init(
     this->mxScaleGm_.SetGlobalBuffer((__gm__ uint8_t*)(mxScale));
     this->workspaceGm_.SetGlobalBuffer((__gm__ uint8_t*)(workspace));
 
-    isTailAxis_ = tilingData->isTailAxis;
-    mxScaleSize_ = tilingData->mxScaleSize;
-    preAxisSize_ = tilingData->preAxisSize;
-    axisSize_ = tilingData->blockSizeNumInAxis;
-    postAxisSize_ = tilingData->postAxisSize;
+    isTailAxis_ = 1;
+    mxScaleSize_ = tilingData->mxScaleSize * tilingData->numRow;
+    preAxisSize_ = tilingData->numRow;
+    axisSize_ = tilingData->blockNumInColAxis;
+    postAxisSize_ = 1;
 
     if (isTailAxis_ == 0) {
         firstSize_ = (axisSize_ + DIGIT_TWO - 1) / DIGIT_TWO * DIGIT_TWO * preAxisSize_;

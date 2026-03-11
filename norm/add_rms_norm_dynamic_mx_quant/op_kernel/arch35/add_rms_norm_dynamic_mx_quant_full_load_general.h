@@ -250,7 +250,7 @@ private:
         // --- CopyOut rstd ---
         rstdLocal = outQueueRstd.DeQue<float>();
         if (rstdFlag_ != 0) {
-            DataCopyExtParams rstdCopyParams{1, curRows * sizeof(float), 0, 0, 0};
+            DataCopyExtParams rstdCopyParams{1, static_cast<uint32_t>(curRows * sizeof(float)), 0, 0, 0};
             DataCopyPad(rstdGm[rowRepeat * rowFactor_], rstdLocal, rstdCopyParams);
         }
 
@@ -752,7 +752,7 @@ private:
             AscendC::MicroAPI::MaskReg cmpResultSub;
             AscendC::MicroAPI::MaskReg preMaskScale;
             AscendC::MicroAPI::RegTensor<uint16_t> maxExpValue;
-            AscendC::MicroAPI::Duplicate(maxExpValue, f8Emax_);
+            AscendC::MicroAPI::Duplicate(maxExpValue, f8Emax);
             AscendC::MicroAPI::RegTensor<uint16_t> sharedExp;
             AscendC::MicroAPI::RegTensor<uint16_t> scaleValue;
             AscendC::MicroAPI::RegTensor<uint16_t> scaleBias;
@@ -1080,7 +1080,7 @@ private:
         };
         DataCopyPadExtParams<T_X> padParams{false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<T_X>(0.0)};
         if (isPad_ == 1) {
-            padParams.isPad_ = true;
+            padParams.isPad = true;
             padParams.leftPadding = 0;
             if (tailDataCountNotAlign_ > oneBlockCount_) {
                 padParams.rightPadding = oneBlockCount_ - (tailDataCountNotAlign_ - oneBlockCount_);
