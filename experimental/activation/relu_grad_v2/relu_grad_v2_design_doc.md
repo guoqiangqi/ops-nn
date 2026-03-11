@@ -7,25 +7,25 @@
 
 Relu_Grad_V2算子（TBE）实现路径和相关API路径  
 kernel实现：
-/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl/dynamic/reduce_log_sum_exp.py 
+/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl/dynamic/reduce_log_sum_exp.py   
 算子原型：
-/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_proto/inc/reduce_ops.h
+/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_proto/inc/reduce_ops.h  
 算子信息库：
-/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/config/ascend910b/aic-ascend910b-ops-info.json
+/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/config/ascend910b/aic-ascend910b-ops-info.json  
 
 ### 1.2.2 Relu_Grad_V2算子现状分析
-基于ReduceLogSumExp算子TBE版本的功能分析，当前支持的能力如下：  
-输入x支持float16和float32两种数据格式，输入axes支持int32和int64两种数据格式。内部计算精度根据平台能力自适应选择float16或float32。  
-在数值稳定处理方面，在float16计算精度下采用数值稳定算法防止指数计算溢出，实现策略为x = x - 9，然后计算exp(x)，接着进行sum(exp)计算，再进行log(sum)计算，最后通过result = result + 9完成偏移补偿，从而保证float16精度下的计算稳定性。  
-计算表达式实现的核心数学表达式为y = log(sum(exp(x)))，数值稳定版本为y = log(sum(exp(x - max(x)))) + max(x)。TBE实现通过组合基本算子完成：首先通过res_exp = vexp(x)进行指数计算，然后通过reduced = reduce_sum(res_exp, axes, keep_dims)进行沿轴归约求和，最后通过res = vlog(reduced, impl_mode)进行对数计算。  
-平台自适应特性方面，自动检测硬件对float32指数计算的支持能力，优先使用float32保证计算精度，降级到float16确保兼容性，同时支持HIGH_PERFORMANCE和HIGH_PRECISION两种实现模式。  
-形状处理能力支持动态形状和动态秩输入，通过keep_dims参数控制输出形状：keep_dims=true时保留归约维度为1，keep_dims=false时压缩归约维度，自动处理各种维度的归约操作。  
-类型安全保证通过三重类型转换机制确保数据类型一致性：输入类型转换为计算精度类型，中间结果进行类型一致性检查，计算结果转换为输出原始类型。  
+基于 ReluGradV2 算子 TBE 版本的功能分析，当前支持的能力如下：  输入 gradients 支持 float16、float32、int32、int8、uint8、bfloat16 六种数据格式，输入 mask 支持 uint1、uint8 两种数据格式。  
+内部计算精度根据平台指令支持能力和实现模式自适应选择 float16 或 float32。   
+在数值稳定处理方面，因核心为条件选择 / 逐元素乘操作，无指数 / 对数类数值溢出风险；bfloat16 计算精度下通过 round 操作保证精度，int8/uint8 类型下先转换为 float16 完成计算后转回原类型，避免精度损失。  
+计算表达式实现的核心数学表达式为 y = gradients * mask（逐元素，mask=1 保留 gradients，mask=0 置 0），TBE 实现通过组合基本算子完成：首先根据数据类型 / 平台能力对 gradients 做类型转换，然后通过 vsel (mask, gradients, 0) 完成条件选择（或生成 mask 张量后通过 vmul 与 gradients 相乘），最后将计算结果转换为 gradients 原始类型输出。    
+平台自适应特性方面，自动检测硬件对 tik.vcopy、vsel 指令的支持能力（区分 Milan/Tuscany 芯片），优先使用 HIGH_PERFORMANCE 模式（非 Milan 芯片 float32 转 float16 计算提升性能），降级到 HIGH_PRECISION 模式保证计算精度，全芯片兼容 vsel/vmul 基础指令。  
+形状处理能力支持动态形状输入，输入 gradients 和 mask 形状需保持一致，无 keep_dims 参数，输出形状与输入 gradients 完全一致，自动适配 NC1HWC0/ND 等格式的维度处理。    
+类型安全保证通过类型转换机制确保数据类型一致性：输入 gradients 转换为适配指令的计算精度类型，mask 固定为 uint1/uint8 无需转换，中间结果进行类型一致性检查，计算结果转换为 gradients 原始类型输出，同时通过参数校验保证输入类型在支持列表内。
 
-ReduceLogSumExp算子TBE版本的整体流程图如下图所示：
-
-reduce_log_sum_exp_compute接口具体实现如下图所示：
-
+ReluGradV2 算子TBE版本的整体流程图如下图所示：
+![image.png](https://raw.gitcode.com/user-images/assets/9319859/b857931b-0d94-424b-8091-a6819339c987/image.png 'image.png')
+relu_grad_v2_compute接口具体实现如下图所示：
+![image.png](https://raw.gitcode.com/user-images/assets/9319859/d0bdc4a5-0817-4495-8b3d-0d35b4fcbfb2/image.png 'image.png')
 
 
 # 2需求分析
@@ -35,12 +35,13 @@ reduce_log_sum_exp_compute接口具体实现如下图所示：
 适配Aclnn接口和图模式调用。
 ### 2.3.1 算子原型
 #### 1) 原型设计
-| 名称       | 类别       | dtype                  | format | shape                     | 介绍                                                                 |
+| 名称       | 类别       | dtype                  | format |        shape                     | 介绍                                                                 |
 |:---------:|:---------:|:----------------------:|:------:|:------------------------:|:--------------------------------------------------------------------:|
-| x          | 必选输入   | float16/float32 | ND     | 任意形状（支持动态形状/动态秩） | 输入张量，支持动态形状、动态秩，为归约操作的数据源                   |
-| axes       | 必选输入   | int32                  | ND     | 一维向量（支持动态形状）| 指定归约的维度，元素为归约轴索引（支持负数轴，负数轴表示从后往前数的维度） |
-| y          | 必选输出   | float16/float32 | ND     | 归约后形状                | 输出张量，形状由输入x的形状、axes指定的归约维度、keep_dims属性共同决定 |
-| keep_dims  | 可选属性   | bool                   | ---    | ---                      | 是否保留归约维度，默认值为false；若为true，归约维度保留为1，否则剔除  |
+|gradients | 必选输入 | float16/float32/int32/int8/uint8/bfloat16 | NC1HWC0 | 任意形状（支持动态形状）|输入张量，为 ReLU 反向传播的上游梯度，是反向梯度计算的原始数据源   |
+| mask   | 必选输入   | uint1/uint8  | ND     | 与 gradients 形状一致（支持动态形状）| ReLU 正向计算生成的掩码张量，标记输入元素正向激活时保留（1）/ 置 0（0）的位置 |
+|backprops | 必选输出   | float16/float32/int32/int8/uint8/bfloat16 | NC1HWC0 | 与 gradients 形状一致  | ReLU 反向传播的最终梯度结果，由 gradients 和 mask 逐元素条件选择计算得到 |
+| impl_mode| 可选属性   | HIGH_PERFORMANCE/HIGH_PRECISION| ---    | ---                      | 算子实现模式，默认值为 HIGH_PERFORMANCE；HIGH_PERFORMANCE 优先性能，HIGH_PRECISION 优先精度 |
+|kernel_name |	可选属性 |	string |	--- |	--- |	CCE 内核名称，默认值为 "relu_grad_v2"，用于算子编译生成内核的唯一标识 |
 #### 2)相关约束
 无。
 
@@ -50,118 +51,141 @@ Aclnn直调。
 ## 3.2 需求总体设计
 ### 3.2.1  host侧设计：
 #### tiling策略：   
-在归约操作的情况下，在host侧获取输入x的shape大小以及各自的维度信息，得到各维度大小为shapeNum[i]，维度数量为dimNum，归约维度为axes[i]，归约维度数量为axesNum（仅支持int32类型常量axes，排除int64类型）。  
-计算输入数据总大小inputNum，输出数据大小outputDataNum，以及归约循环参数：  
-inputNum = ∏(shapeNum[i]) for i in [0, dimNum-1]  
-reduceNum = ∏(shapeNum[axes[i]]) for i in [0, axesNum-1] // 归约维度总大小  
-outputDataNum = inputNum / reduceNum // 输出总元素数（若结果为0则置1，兼容标量输出场景）  
-对于归约操作，每个输出元素需要处理reduceNum个输入元素进行归约计算。  
+ReluGradV2 为逐元素（Elemwise）算子，无归约操作，核心是基于 mask 对 gradients 做逐元素条件选择计算。在 host 侧获取输入 gradients 的 shape 大小及维度信息（各维度大小为 shapeNum [i]）、维度数量为 dimNum，同时获取 mask 的 shape（需与 gradients 完全一致，不一致则返回错误）；获取 gradients 的数据类型（inputDtype）、mask 的数据类型（maskDtype）。  
+计算输入数据总大小及基础参数：  
+inputNum = ∏(shapeNum [i]) for i in [0, dimNum-1] //gradients 总元素数（mask 与之一致）  
+inputBytes = 对应数据类型字节数（float16=2、float32=4、int32=4、int8=1、uint8=1、bfloat16=2）// 基于 gradients 的 dtype 计算  
+outputDataNum = inputNum // 输出 backprops 总元素数，与 gradients 完全一致对于 Elemwise 操作，每个输出元素仅依赖对应位置的 gradients 和 mask 元素，无跨元素计算逻辑。
 #### 1)分核策略  
-优先使用满核的原则，结合32B内存对齐规则：  
-如果核间能均分，可视作无大小核区分，大核小核数据块一致；  
-如果核间不能均分，需要将余出的数据块分配到前几个核上。  
-输入数据大小计算（基于输出元素数分核，对齐32B内存）：  
-totalOutputBlockNum = (outputDataNum * inputBytes + BLOCK_SIZE - 1) / BLOCK_SIZE // 输出总块数（32B对齐）
-everyCoreOutputBlockNum = totalOutputBlockNum / coreNum // 每个核心基础处理块数
-tailBlockNum = totalOutputBlockNum % coreNum // 需要额外处理块的核数
-smallCoreDataNum = (everyCoreOutputBlockNum * BLOCK_SIZE) / inputBytes // 小核处理元素数
-bigCoreDataNum = ((everyCoreOutputBlockNum + 1) * BLOCK_SIZE) / inputBytes // 大核处理元素数
-前tailBlockNum个核心处理bigCoreDataNum个输出元素，其余核心处理smallCoreDataNum个输出元素。  
-核心数边界约束：若单块数据量（tileDataNum）≥输入总数据量（inputNum），强制核数=1，避免资源浪费；若核心数超过输入总块数（inputLengthAlgin32/BLOCK_SIZE），核数取输入总块数。
+优先使用满核的原则，结合 32B 内存对齐规则（BLOCK_SIZE=32），按高维度优先级拆分数据：
+维度拆分优先级：优先拆分 N 维度，N 维度无法均分则拆分 H 维度，其次为 W、C1 维度；C0 维度（昇腾硬件最小计算粒度）不拆分，保留在单个核心内处理。  
+核数分配规则：  
+计算 32B 对齐的输入总块数：totalInputBlockNum = (inputNum * inputBytes + BLOCK_SIZE - 1) / BLOCK_SIZE  
+核心数边界约束：  
+若单块数据量（BLOCK_SIZE/inputBytes）≥inputNum，强制核数 = 1，避免资源浪费；  
+若可用核心数 coreNum 超过 totalInputBlockNum，核数取 totalInputBlockNum；  
+核间数据分配：  
+everyCoreBlockNum = totalInputBlockNum /coreNum// 每个核心基础处理块数  
+tailBlockNum = totalInputBlockNum % coreNum // 需要额外处理块的核数  
+smallCoreDataNum = (everyCoreBlockNum * BLOCK_SIZE) /inputBytes// 小核处理元素数  
+bigCoreDataNum = ((everyCoreBlockNum + 1) * BLOCK_SIZE) /inputBytes// 大核处理元素数  
+前 tailBlockNum 个核心处理 bigCoreDataNum 个元素，其余核心处理 smallCoreDataNum 个元素；若核间能均分，所有核心处理的数据块大小一致。  
 #### 2)数据分块和内存优化策略
-充分使用UB空间的原则，兼顾Double Buffer机制和不同精度适配：  
-需要考虑不同硬件的UB大小不同、开启double buffer（BUFFER_NUM=2）、不同数据类型（float32/float16）的内存占用，综合考虑单核内切分的大小。  
-根据UB内存大小和数据类型，优化数据搬运和计算效率：  
-1. 获取UB内存大小：ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize)  
-2. 按数据类型分配UB分块数（保证精度要求）：
-   - float32：UB_DATA_NUM_FLOAT=4U（精度1e-4）
-   - float16：UB_DATA_NUM_FLOAT16=8U（精度1e-3）
-3. 计算分块基础参数（兼容不同数据类型）：  
-tileBlockNum = (ubSize / BLOCK_SIZE) / ubDataNumber / BUFFER_NUM // 考虑Double Buffer的单核块数
-tileDataNum = (tileBlockNum * BLOCK_SIZE) / inputBytes // 单核单次处理元素数（inputBytes为数据类型字节数）
-4. 计算32B对齐的输入总长度：
-inputLengthAlgin32 = (((inputNum * inputBytes) + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE
-5. 计算单核分块数量：  
-smallTileNum = (smallCoreDataNum * reduceNum) / tileDataNum // 小核分块数
-finalSmallTileNum = (smallCoreDataNum * reduceNum % tileDataNum == 0) ? smallTileNum : smallTileNum + 1 // 小核最终分块数
-bigTileNum = (bigCoreDataNum * reduceNum) / tileDataNum // 大核分块数
-finalBigTileNum = (bigCoreDataNum * reduceNum % tileDataNum == 0) ? bigTileNum : bigTileNum + 1 // 大核最终分块数
-对于每个核心，按照tileDataNum大小分块处理数据，每次搬运tileDataNum个元素，总共处理reduceNum个元素进行归约计算；若为动态形状（如axes非int32常量、维度为未知值），设置默认分块参数（inputNum/outputDataNum=-1，tileDataNum默认按float32计算）兜底。
+充分使用 UB 空间的原则，兼顾 Double Buffer 机制（BUFFER_NUM=2）、不同精度适配及昇腾 C0 维度对齐规则：需考虑不同硬件的 UB 大小差异、Double Buffer 机制、多数据类型内存占用，以及 C0 对齐规则（float16/bfloat16=C0_16、float32/int32=C0_8、int8/uint8=C0_32），综合优化单核内切分大小。  
+获取 UB 内存大小：ascendcPlatform.GetCoreMemSize (platform_ascendc::CoreMemType::UB, ubSize)  
+按数据类型及 C0 对齐分配 UB 分块数（保证硬件指令兼容性）：  
+float16/bfloat16：UB_DATA_NUM = ubSize / (2 * 16) / BUFFER_NUM // C0=16，单元素 2 字节  
+float32/int32：UB_DATA_NUM = ubSize / (4 * 8) / BUFFER_NUM // C0=8，单元素 4 字节  
+int8/uint8：UB_DATA_NUM = ubSize / (1 * 32) / BUFFER_NUM // C0=32，单元素 1 字节  
+计算分块基础参数（兼容不同数据类型）：  
+tileBlockNum = UB_DATA_NUM // 考虑 Double Buffer 的单核 UB 分块数（基于 C0 对齐）  
+tileDataNum = tileBlockNum * C0_SIZE // 单核单次处理元素数（C0_SIZE 为对应类型的 C0 值）
+计算 32B 对齐的输入总长度：  
+inputLengthAlgin32 = (((inputNum * inputBytes) + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE  
+计算单核分块数量：  
+smallTileNum = smallCoreDataNum /tileDataNum// 小核分块数  
+finalSmallTileNum = (smallCoreDataNum % tileDataNum == 0) ? smallTileNum : smallTileNum + 1 // 小核最终分块数  
+bigTileNum = bigCoreDataNum /tileDataNum// 大核分块数  
+finalBigTileNum = (bigCoreDataNum % tileDataNum == 0) ? bigTileNum : bigTileNum + 1 // 大核最终分块数  
+对于每个核心，按照 tileDataNum 大小分块处理数据：每次从全局内存搬运 tileDataNum 个 gradients 和 mask 元素到 UB（一次加载），在 UB 内完成逐元素条件选择计算后，将 tileDataNum 个 backprops 元素写回全局内存（一次写回）；若为动态形状（维度为未知值），设置默认分块参数（inputNum=-1，tileDataNum 默认按 float16/C0=16 计算）兜底。  
 #### 3)tilingkey规划策略
-由于ReduceLogSumExp算子的计算模式相对固定，结合AscendC标准TilingKey生成规范，采用极简的标准化策略：  
-tilingKey = GET_TPL_TILING_KEY(0) // 基于模板的标准化TilingKey，替代自定义拼接逻辑
-同时需将BlockDim设置为实际使用的核心数（coreNum），保证核数分配正确。
+由于 ReluGradV2 算子为标准 Elemwise 算子，计算模式固定，结合 AscendC 标准 TilingKey 生成规范，采用极简的标准化策略：tilingKey = GET_TPL_TILING_KEY (0) // 基于 Elemwise 模板的标准化 TilingKey，替代自定义拼接逻辑同时需将 BlockDim 设置为实际使用的核心数（coreNum），并在 TilingKey 中补充 C0 对齐粒度、数据类型标识，保证核数分配及分块规则正确。  
 
-数据检测：
-仅支持float32/float16，若输入其他类型（如int64/double/bfloat16），直接返回不支持的错误日志并终止Tiling流程。  
+数据检测：    
+gradients 仅支持 float16/float32/int32/int8/uint8/bfloat16 类型，mask 仅支持 uint1/uint8 类型；  
+若 gradients/mask 为其他类型（如 int64/double/uint16 等），或 gradients 与 mask 形状不一致，直接返回不支持的错误日志并终止 Tiling 流程。  
 
 ### 3.2.2 kernel侧设计：
 #### 3.2.2.1 Kernel侧实现描述
-Kernel侧核心分为`Init`初始化阶段和`Process`计算阶段，其中`Process`阶段严格拆分为**数据搬入（CopyIn）、核心计算（Compute）、数据搬出（CopyOut）** 三个子阶段，整体逻辑与Sqrt标准算子对齐，且完全对齐TBE版数据类型约束（仅支持float16/float32），具体实现如下：  
+Kernel 侧核心分为Init初始化阶段和Process计算阶段，其中Process阶段严格拆分为数据搬入（CopyIn）、核心计算（Compute）、数据搬出（CopyOut） 三个子阶段，整体逻辑与 Elemwise 类标准算子（如 Mul/Select）对齐，且完全对齐 TBE 版数据类型约束（gradients 支持 float16/float32/int32/int8/uint8/bfloat16，mask 支持 uint1/uint8），具体实现如下：    
 
 ##### 1. Init初始化阶段
-- 核心目标：完成输入输出地址绑定、TilingData参数读取、参数合法性校验；
+- 核心目标：完成输入输出地址绑定、TilingData 参数读取、参数合法性校验；  
 - 关键操作：
-  1. 校验输入X、输出Y、TilingData指针非空，若为空则返回GRAPH_FAILED并输出错误日志；
-  2. 校验输入数据类型仅为float16/float32（拒绝bf16，对齐TBE）；
-  3. 从TilingData中读取`inputNum`（输入总元素数）、`outputDataNum`（输出总元素数）、`reduceNum`（单输出归约元素数）、`tileDataNum`（单tile元素数）、`keepDims`（是否保留归约维度）、`dataType`（数据类型）等参数，与Host侧Tiling结果完全对齐；
-  4. 绑定输入X、输出Y的Global Memory（GM）地址，为后续数据搬运做准备。
+  1. 校验输入 gradients、mask，输出 backprops，TilingData 指针非空，若为空则返回 GRAPH_FAILED 并输出错误日志；  
+  2. 校验数据类型合法性（对齐 TBE 版约束）：  
+     - gradients 仅支持 float16/float32/int32/int8/uint8/bfloat16，拒绝 int64/double 等类型；  
+     - mask 仅支持 uint1/uint8，拒绝其他整型 / 浮点型；  
+     - 校验 gradients 与 mask 的 shape 维度、元素数完全一致，不一致则返回错误；  
+  3. 从 TilingData 中读取核心参数（与 Host 侧 Tiling 结果完全对齐）：  
+     - 基础参数：inputNum（gradients 总元素数）、tileDataNum（单 tile 处理元素数）、dataType（gradients 数据类型）、maskType（mask 数据类型）；  
+     - 适配参数：implMode（实现模式：HIGH_PERFORMANCE/HIGH_PRECISION）、coreType（芯片类型：Milan/Tuscany，通过 tik.vcopy 指令支持性判定）、c0Size（对应数据类型的 C0 对齐粒度）；
+  4. 绑定 gradients、mask 的 Global Memory（GM）地址，绑定 backprops 的 GM 写入地址，为后续数据搬运做准备；    
+  5. 初始化 UB 缓冲区（按 Double Buffer 机制分配）：为 gradients、mask、backprops 分别分配 2 组 UB 缓冲区（BUFFER_NUM=2），保证数据搬运与计算流水线并行。  
 
 ##### 2. Process计算阶段
-- 核心目标：按输出元素数循环，每个输出元素对应处理`reduceNum`个输入元素（归约计算），单次处理按`tileDataNum`分块，整体循环逻辑为：  
-  `for (int64_t i = 0; i < outputDataNum_; i++) { CopyIn → Compute → CopyOut }`  
+- 核心目标：按 tileDataNum 分块循环处理所有元素，每个 tile 处理 tileDataNum 个 gradients 和 mask 元素（逐元素条件选择计算），整体循环逻辑为： 
+  `for (int64_t tileIdx = 0; tileIdx < totalTileNum_; tileIdx++) { CopyIn → Compute → CopyOut }`  （注：totalTileNum_ = inputNum_ /tileDataNum_，若无法整除则最后一个 tile 处理剩余元素）  
 - 分阶段详细实现：  
 
 ###### （1）CopyIn数据搬入阶段
-- 核心目标：从GM读取指定范围的输入数据到Unified Buffer（UB），按`tileDataNum`分块；
+- 核心目标：从 GM 读取指定 tile 范围的 gradients 和 mask 数据到 Unified Buffer（UB），按 C0 对齐粒度搬运，兼顾 Double Buffer 流水线；  
 - 关键操作：
-  1. 计算当前输出元素对应的输入数据起始索引：`startIdx = i * reduceNum_`；
-  2. 按`tileDataNum`大小从GM地址`inputX_ + startIdx * sizeof(T)`读取数据到UB，生成`LocalTensor<T>`类型的tile数据；
-  3. 针对不同数据类型设置专属掩码（Mask），用于过滤有效数据：
-     - 输入为fp32（float）：设置mask为`0x80808080u`，通过`GatherMask`读取`tileDataNum`个有效数据；
-     - 输入为fp16（float16）：设置mask为`0x8000u`，通过`GatherMask`读取`tileDataNum`个有效数据。
+  1. 计算当前 tile 的 GM 起始偏移：`tileStartIdx = tileIdx * tileDataNum_`，结束偏移`tileEndIdx = min((tileIdx + 1) * tileDataNum_, inputNum_)`；
+  2. 基于 Double Buffer 机制选择当前可用 UB 缓冲区（BufferA/BufferB），避免数据搬运与计算冲突；  
+  3. 按 C0 对齐粒度从 GM 读取数据到 UB：   
+     读取`tileDataNum_个 gradients `元素到 UB 的 `gradients `缓冲区，数据类型匹配`dataType`；  
+     读取`tileDataNum_`个 `mask `元素到 UB 的 mask 缓冲区，数据类型匹配`maskType`；  
+   4. 针对不同数据类型设置专属掩码（Mask）过滤有效数据（保证 C0 对齐）：  
+	  `float16/bfloat16（C0=16）`：设置` mask `为0x8000u，通过`GatherMask`读取 16 个连续元素为 1 组的有效数据；  
+	  `float32/int32（C0=8）`：设置 `mask `为0x80808080u，通过`GatherMask`读取 8 个连续元素为 1 组的有效数据；  
+	  `int8/uint8（C0=32）`：设置 `mask` 为0x80u，通过`GatherMask`读取 32 个连续元素为 1 组的有效数据；  
 
 ###### （2）Compute核心计算阶段
-- 核心目标：基于TBE版数值稳定策略完成LogSumExp归约计算，严格保证精度要求（fp32→1e-4，fp16→1e-3）；
-- 关键操作（分数据类型适配）：
-  1. **fp16类型**（对齐TBE版数值稳定策略）：
-     - 步骤1：通过`GatherMask`读取`tileDataNum`个有效数据，调用`AscendC::Cast`转换为fp32（保证中间计算精度）；
-     - 步骤2：数值稳定计算（对齐TBE的-9/+9策略）：
-       - 计算`x = x - 9`（避免exp溢出）；
-       - 计算`sum(exp(x))`：遍历tile数据，计算指数并累加求和；
-       - 计算最终归约值：`result = log(sumExp) + 9`；
-     - 步骤3：精度截断（按1e-3精度）：`result = std::round(result * 1000) / 1000`；
-     - 步骤4：调用`AscendC::Cast`将fp32结果转换回fp16；
-  2. **fp32类型**：
-     - 步骤1：通过`GatherMask`读取`tileDataNum`个有效数据，无需类型转换；
-     - 步骤2：数值稳定计算（动态max偏移）：
-       - 计算当前tile数据的最大值`maxVal`：`maxVal = *std::max_element(数据起始地址, 数据结束地址)`；
-       - 计算`sum(exp(x - maxVal))`：遍历tile数据，对每个元素减去`maxVal`后计算指数，累加求和；
-       - 计算最终归约值：`result = maxVal + log(sumExp)`；
-     - 步骤3：精度截断（按1e-4精度）：`result = std::round(result * 10000) / 10000`；
-     - 步骤4：直接保留fp32结果，无类型转换。
+- 核心目标：基于 TBE 版分支逻辑完成逐元素条件选择计算`（backprops = mask?gradients:0）`，适配不同芯片 / 数据类型，保证性能与精度；  
+- 关键操作（分分支适配，对齐 TBE 版计算逻辑）：
+  1. 分支 1：float32 + HIGH_PERFORMANCE 模式 + Tuscany 芯片（非 Milan，无 tik.vcopy 支持）：  
+     - 步骤 1：将 UB 中 float32 的 gradients 转换为 float16（AscendC::Cast<float32, float16>）；  
+	 - 步骤 2：生成 float16 的全 1 / 全 0 张量（AscendC::Broadcast），通过AscendC::Vsel基于 mask 选择 1/0，生成 mask 张量；  
+	 - 步骤 3：将 mask 张量转换回 float32（AscendC::Cast<float16, float32>）；  
+	 - 步骤 4：逐元素相乘（AscendC::Vmul）：backprops_ub = gradients_ub * mask_ub；  
+  2. 分支 2：int32 + Milan 芯片（有 tik.vcopy 支持）：
+	 - 步骤 1：将 UB 中 int32 的 gradients 转换为 float16（AscendC::Cast<int32, float16>）；  
+	 - 步骤 2：生成 float16 的全 1 / 全 0 张量，通过AscendC::Vsel基于 mask 选择 1/0，生成 mask 张量；  
+	 - 步骤 3：将 mask 张量转换回 int32（AscendC::Cast<float16, int32>）；  
+	 - 步骤 4：逐元素相乘（AscendC::Vmul）：backprops_ub = gradients_ub * mask_ub；  
+   3. 分支 3：bfloat16 类型：  
+	  - 步骤 1：将 UB 中 bfloat16 的 gradients 转换为 float32（AscendC::Cast<bfloat16, float32>）；  
+	  - 步骤 2：通过AscendC::Vsel基于 mask 选择 gradients_ub（float32）或 0，生成 backprops_ub；  
+	  - 步骤 3：将结果四舍五入后转换回 bfloat16（AscendC::Round + AscendC::Cast<float32, bfloat16>）；  
+    4. 分支 4：int8/uint8 类型 或 vsel 指令不支持原生类型：  
+	   - 步骤 1：将 UB 中 int8/uint8 的 gradients 转换为 float16（AscendC::Cast<int8/uint8, float16>）；  
+	   - 步骤 2：通过AscendC::Vsel基于 mask 选择 gradients_ub（float16）或 0，生成 backprops_ub；  
+	   - 步骤 3：将结果转换回原类型（AscendC::Cast<float16, int8/uint8>）；  
+    5. 分支 5：通用分支（float16 / 其他兼容场景）：  
+	   - 步骤 1：Milan 芯片：生成与 gradients 同 shape 的 float16 全 0 张量，通过AscendC::Vsel(mask, gradients_ub, zeros_ub)计算；  
+	   - 步骤 2：Tuscany 芯片：直接通过AscendC::Vsel(mask, gradients_ub, 0)计算；  
+    6. 精度校验：对计算结果做边界检查（如 int8 结果在 [-128,127] 范围内），超出则截断并记录日志。  
 
 ###### （3）CopyOut数据搬出阶段
-- 核心目标：将单输出元素的归约结果写入GM的输出地址；
+- 核心目标：将 UB 中计算完成的 tileDataNum 个 backprops 元素写入 GM 的输出地址；  
 - 关键操作：
-  1. 计算输出地址偏移：若`keepDims=true`（保留归约维度），偏移为`outputIdx * sizeof(T)`；若`keepDims=false`，偏移逻辑一致（归约维度已剔除）；
-  2. 从UB将1个归约结果写入GM的输出Y地址（`outputY_ + 偏移`），单次仅拷贝1个数值；
-  3. 校验写入操作是否成功，失败则返回GRAPH_FAILED并输出错误日志。
+  1. 计算当前 `tile `的输出 GM 偏移：`outputOffset = tileStartIdx * sizeof(gradientsType)`；  
+  2. 从 UB 的` backprops `缓冲区将`tileDataNum_`个元素写入 GM 的` backprops `地址`（outputBackprops_ + outputOffset）`；  
+  3. 针对动态形状场景，校验写入字节数与预期一致（动态 shape 时 inputNum=-1，按实际处理元素数写入）；
+  4. 校验写入操作是否成功，失败则返回` GRAPH_FAILED` 并输出错误日志；  
+  5. 切换 `Double Buffer`（当前计算完成的 UB 缓冲区标记为 “可写回”，下一个缓冲区标记为 “可计算”），保证流水线连续。  
 
 ##### 3. 核函数调度与模板化适配
-- 基于`schMode`（调度模式）实现编译期分支选择，与Host侧TilingKey联动：
-  - `schMode=0`（fp32）：实例化`ReduceLogSumExp<float>`类执行计算；
-  - `schMode=1`（fp16）：实例化`ReduceLogSumExp<float16>`类执行计算；
-- 核函数启动时，直接复用Host侧Tiling设置的`BlockDim`（核心数），保证核间数据分配与Host侧分核策略一致。
+- 基于schMode（调度模式）实现编译期分支选择，与 Host 侧 TilingKey、芯片类型联动：  
+  - schMode=0：适配 float16/float32 类型 + Milan 芯片，实例化ReluGradV2<Float16/Float32, Milan>类；
+  - schMode=1：适配 float16/float32 类型 + Tuscany 芯片，实例化ReluGradV2<Float16/Float32, Tuscany>类；
+  - schMode=2：适配 int32/int8/uint8 类型，实例化ReluGradV2<Int32/Int8/Uint8, CoreType>类；
+  - schMode=3：适配 bfloat16 类型，实例化ReluGradV2<BFloat16, CoreType>类；
+- 核函数启动时，直接复用 Host 侧 Tiling 设置的BlockDim（核心数），保证核间数据分配与 Host 侧分核策略一致；  
+- 针对不同芯片的指令支持性，编译期选择指令实现：Milan 芯片使用tik.vcopy相关指令优化数据搬运，Tuscany 芯片使用基础指令兜底。  
 
 #### 3.2.2.2 AscendC实现流程图  
+![image.png](https://raw.gitcode.com/user-images/assets/9319859/cfe6f0d0-065e-4c29-8d33-0585722c5cd4/image.png 'image.png')  
 
 #### 3.2.2.3 AscendC实现流程图与TBE流程图存在差异点和原因
-因为TBE算子reducesum是支持多维axes的reduce操作，且不会受到reduce取数的不连续的影响。因此，在Ascend C的aicore实现中，不能完全按照TBE实现。这里利用cycleNum次循环替代了多维axes的操作，每次进行最后一维的reduce，从而实现从多维降一维。
+因为 TBE 侧 ReluGradV2 的计算分支仅在 compute 函数内通过 api_check_support 做运行时芯片 / 模式判断，底层已隐式处理内存对齐和流水线逻辑，无显式的 Double Buffer 和 C0 对齐粒度约束；因此，在 AscendC 的 aicore 实现流程图中，新增了 Double Buffer 机制（CopyIn/Compute/CopyOut 流水线并行），且所有数据搬运、计算步骤均强制按 C0 对齐粒度（float16=16、float32=8、int8=32）拆分，从而适配昇腾 AICore 底层的 UB 内存模型和 Vector Core 指令要求。
 
-因为AscendC中exp api天然支持float32，因此，当输入数据类型为float16时，不需要考虑+9的偏置，直接使用Cast转换为float32计算即可。
+因为 TBE 侧 ReluGradV2 的核数分配由框架隐式处理，无显式的 32B 内存对齐分核、大核 / 小核数据分配逻辑；因此，在 AscendC 的 Host 侧 Tiling 流程中，新增了基于 32B 内存对齐的满核分核策略（计算 totalInputBlockNum、bigCoreDataNum/smallCoreDataNum），并补充核数边界约束（单块数据≥输入总量则核数 = 1），从而手动实现核间数据均分与余数处理，保证硬件满核利用。
 
-因为TBE的vexp接口仅通过固定偏移±9（FP16_X_SUB）规避float16的exp溢出风险，无动态max偏移优化逻辑；而AscendC为提升float16计算的数值稳定性，在保留TBE±9偏置以对齐核心逻辑的基础上，额外增加了动态max偏移（x-maxVal）计算步骤，TBE版无此优化逻辑。
+因为 TBE 的 vsel/vmul 等基础算子已隐式处理数值边界和精度兜底，仅针对 bfloat16 做 round 操作、整型做类型转换，无指令级精度校验逻辑；而 AscendC 直接调用硬件指令执行计算，因此在 Compute 阶段流程图中，新增了数据精度 / 边界校验步骤（如 int8 结果截断至 [-128,127]），并记录异常日志，从而避免硬件指令执行错误，提升算子鲁棒性。
+
+因为 TBE 侧 ReluGradV2 无编译期分支选择逻辑，仅通过运行时判断 impl_mode / 芯片类型执行不同计算路径；因此，在 AscendC 的 Kernel 侧流程图中，新增了基于 schMode 的编译期分支选择（实例化不同模板类适配数据类型 / 芯片），从而提前剔除冗余分支，提升算子运行时性能，这是 TBE 解释型运行时判断无法实现的编译期优化。
 
 ## 3.3支持硬件
 | 支持的芯片版本 | 涉及勾选 |
