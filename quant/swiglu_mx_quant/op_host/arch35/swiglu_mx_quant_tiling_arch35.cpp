@@ -423,7 +423,7 @@ static void PrintTilingData(
         tilingData->frontCoreNum, tilingData->frontCoreBasicNumDimY, tilingData->frontCoreLoopTimes,
         tilingData->frontCoreLastLoopBasicNum,
         tilingData->tailCoreBasicNumDimY, tilingData->tailCoreLoopTimes, tilingData->tailCoreLastLoopBasicNum,
-        tilingData->scaleAlg, tilingData->tilingData->roundMode, groupIndexNum, tilingData->swigluMode,
+        tilingData->scaleAlg, tilingData->tilingData->roundMode, tilingData->groupIndexNum, tilingData->swigluMode,
         tilingData->activateLeft, tilingData->clampLimit, tilingData->gluBias, tilingData->gluAlpha);
 }
 
