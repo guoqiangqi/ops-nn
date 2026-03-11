@@ -426,13 +426,9 @@ static void PrintTilingData(
 
 // ==================== TilingPrepare（获取芯片信息）====================
 
-ge::graphStatus TilingPrepare4SwigluMxQuant(gert::TilingParseContext* context)
+static ge::graphStatus GetNpuInfo(gert::TilingContext* context, SwigluMxQuantCompileInfo& compileInfo)
 {
-    OP_LOGD(context, "TilingPrepare4SwigluMxQuant begin.");
-
-    // Get CompileInfo from context
-    auto compileInfo = context->GetCompiledInfo<SwigluMxQuantCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    OP_LOGD(context->GetNodeName(), "GetNpuInfo begin.");
 
     // Get platform info
     auto platformInfo = context->GetPlatformInfo();
@@ -441,22 +437,27 @@ ge::graphStatus TilingPrepare4SwigluMxQuant(gert::TilingParseContext* context)
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
 
     // Get core num
-    compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->totalCoreNum <= 0),
+    compileInfo.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
+    OP_CHECK_IF((compileInfo.totalCoreNum <= 0),
         OP_LOGE(context->GetNodeName(), "Failed to get core num."),
         return ge::GRAPH_FAILED);
 
     // Get UB size
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    compileInfo->ubSize = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF((compileInfo->ubSize <= 0),
+    compileInfo.ubSize = static_cast<int64_t>(ubSize);
+    OP_CHECK_IF((compileInfo.ubSize <= 0),
         OP_LOGE(context->GetNodeName(), "Failed to get UB size."),
         return ge::GRAPH_FAILED);
 
     OP_LOGI(context->GetNodeName(), "CompileInfo: totalCoreNum=%ld, ubSize=%ld",
-            compileInfo->totalCoreNum, compileInfo->ubSize);
+            compileInfo.totalCoreNum, compileInfo.ubSize);
 
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus TilingPrepare4SwigluMxQuant(gert::TilingParseContext* context)
+{
     return ge::GRAPH_SUCCESS;
 }
 
@@ -466,11 +467,11 @@ ge::graphStatus Tiling4SwigluMxQuant(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Tiling4SwigluMxQuant begin.");
 
-    // ===== Phase 0: 从 CompileInfo 获取芯片信息 =====
-    auto compileInfoPtr = context->GetCompileInfo<SwigluMxQuantCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
-    OP_LOGI(context->GetNodeName(), "CompileInfo: totalCoreNum=%ld, ubSize=%ld",
-            compileInfoPtr->totalCoreNum, compileInfoPtr->ubSize);
+    // ===== Phase 0: 获取芯片信息 =====
+    SwigluMxQuantCompileInfo compileInfo;
+    OP_CHECK_IF(GetNpuInfo(context, compileInfo) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context->GetNodeName(), "Failed to get NPU info."),
+        return ge::GRAPH_FAILED);
 
     // ===== Phase 1: 校验输入并解析形状 =====
     SwigluMxQuantInputInfo inputInfo;
@@ -495,7 +496,7 @@ ge::graphStatus Tiling4SwigluMxQuant(gert::TilingContext* context)
 
     // ===== Phase 4: Tiling 计算 =====
     SwigluMxQuantTilingResult tilingResult;
-    OP_CHECK_IF(CalculateTiling(*compileInfoPtr, inputInfo, tilingResult) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(CalculateTiling(compileInfo, inputInfo, tilingResult) != ge::GRAPH_SUCCESS,
         OP_LOGE(context->GetNodeName(), "Tiling calculation failed."),
         return ge::GRAPH_FAILED);
 
