@@ -46,14 +46,12 @@ constexpr AscendC::MicroAPI::CastTrait castTraitB322B16 = {
     AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT,
 };
 
-template <typename T_X>
-__aicore__ inline T_X CeilDiv(T_X x, T_X y)
+__aicore__ inline uint64_t CeilDiv(uint64_t x, uint64_t y)
 {
     return y == 0 ? x : (x + y - 1) / y;
 }
 
-template <typename T_X>
-__aicore__ inline T_X CeilAlign(T_X x, T_X y)
+__aicore__ inline uint64_t CeilAlign(uint64_t x, uint64_t y)
 {
     return y == 0 ? x : (x + y - 1) / y * y;
 }
