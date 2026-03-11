@@ -191,11 +191,8 @@ static bool ValidateScaleShiftShapes(const aclTensor* input, const aclTensor* sc
     return true;
 }
 
-static bool CheckOutputShapes(const aclTensor* gradInputOut, const aclTensor* input,
-                             const aclTensor* gradScaleOut, const aclTensor* scale,
-                             const aclTensor* gradShiftOut, const aclTensor* shift,
-                             const aclTensor* gradWeightOut, const aclTensor* gradBiasOut,
-                             int64_t N)
+static bool CheckOutputShapes(const aclTensor* gradInputOut, const aclTensor* input,const aclTensor* gradScaleOut, const aclTensor* scale,
+    const aclTensor* gradShiftOut, const aclTensor* shift,const aclTensor* gradWeightOut, const aclTensor* gradBiasOut, int64_t N)
 {
     struct OutputCheck {
         const aclTensor* out;
@@ -327,11 +324,9 @@ static std::pair<int64_t, int64_t> CalculateMN(const aclTensor* input, const acl
 }
 
 static aclnnStatus CreateContiguousTensorsAndComputeGrad(
-    const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* rstd,
-    const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, 
-    const aclTensor* biasOptional, const aclIntArray* normalizedShape,
-    aclTensor* gradInputOut, aclTensor* gradScaleOut, aclTensor* gradShiftOut,
-    aclTensor* gradWeightOut, aclTensor* gradBiasOut, aclOpExecutor* executor) {
+    const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* rstd, const aclTensor* scale, const aclTensor* shift, 
+    const aclTensor* weightOptional, const aclTensor* biasOptional, const aclIntArray* normalizedShape, aclTensor* gradInputOut, 
+    aclTensor* gradScaleOut, aclTensor* gradShiftOut, aclTensor* gradWeightOut, aclTensor* gradBiasOut, aclOpExecutor* executor) {
     
     // 固定写法，将输入转换成连续的tensor
     auto gradOutContiguous = l0op::Contiguous(gradOut, executor);
@@ -382,7 +377,7 @@ static aclnnStatus CreateContiguousTensorsAndComputeGrad(
         auto meanContiguousFp32 = l0op::Cast(meanContiguous, DataType::DT_FLOAT, executor);
         CHECK_RET(meanContiguousFp32 != nullptr, ACLNN_ERR_INNER_NULLPTR);
         
-        std::array<aclTensor*, GRAD_OUT_NUM> gradRes = l0op::AdaLayerNormGrad(//调用L0接口
+        std::array<aclTensor*, GRAD_OUT_NUM> gradRes = l0op::AdaLayerNormGrad(
             gradOutContiguous, inputContiguous, rstdContiguousFp32, meanContiguousFp32, scaleContiguous,
             shiftContiguous, weightContiguous, biasContiguous, executor);
         // 根据指针处理输出
@@ -392,7 +387,6 @@ static aclnnStatus CreateContiguousTensorsAndComputeGrad(
         GenOutWithMask(gradRes[GRAD_WEIGHT_INDEX], gradWeightOut, gradWeightOut != nullptr, executor);
         GenOutWithMask(gradRes[GRAD_BIAS_INDEX], gradBiasOut, gradBiasOut != nullptr, executor);
     }
-
     return ACLNN_SUCCESS;
 }
 
