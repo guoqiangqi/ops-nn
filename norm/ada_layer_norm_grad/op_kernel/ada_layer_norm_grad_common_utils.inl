@@ -167,58 +167,58 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::BlockBroad
 
 template <typename T, typename U, bool isDeterministic>
 __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::BinElemWithInlinedLastBrcFP32(
-    const LocalTensor<float>& dst, const LocalTensor<float>& src0, const LocalTensor<float>& src1,
-    const int64_t curRowsNum, const AdaLayerNormGradTilingDataCommon* tilingData,
+    const LocalTensor<float>& output, const LocalTensor<float>& input0, const LocalTensor<float>& input1,
+    const int64_t rows, const AdaLayerNormGradTilingDataCommon* tiling,
     void (*func)(
         const LocalTensor<float>&, const LocalTensor<float>&, const LocalTensor<float>&, uint64_t, uint8_t,
         const BinaryRepeatParams&))
 {
-    int64_t formerColLoops = tilingData->colAlignV / COMMON_B32_REPEAT_SIZE;
-    int64_t remainderCol = tilingData->colAlignV - formerColLoops * COMMON_B32_REPEAT_SIZE;
-    int64_t repeatLoops = curRowsNum / COMMON_MAX_REPEAT;
-    int64_t remainderRepeat = curRowsNum - repeatLoops * COMMON_MAX_REPEAT;
+    int64_t colMain = tiling->colAlignV / COMMON_B32_REPEAT_SIZE;
+    int64_t colRemain = tiling->colAlignV - colMain * COMMON_B32_REPEAT_SIZE;
+    int64_t rowMain = rows / COMMON_MAX_REPEAT;
+    int64_t rowRemain = rows - rowMain * COMMON_MAX_REPEAT;
 
-    BinaryRepeatParams intriParams;
-    intriParams.dstBlkStride = 1;
-    intriParams.src0BlkStride = 1;
-    intriParams.src1BlkStride = 0;
-    intriParams.dstRepStride = tilingData->colAlignV / COMMON_CONSTANT_EIGHT;
-    intriParams.src0RepStride = tilingData->colAlignV / COMMON_CONSTANT_EIGHT;
-    intriParams.src1RepStride = 1;
+    BinaryRepeatParams params;
+    params.dstBlkStride = 1;
+    params.src0BlkStride = 1;
+    params.src1BlkStride = 0;
+    params.dstRepStride = tiling->colAlignV / COMMON_CONSTANT_EIGHT;
+    params.src0RepStride = tiling->colAlignV / COMMON_CONSTANT_EIGHT;
+    params.src1RepStride = 1;
 
-    for (int64_t i = 0; i < repeatLoops; i++) {
-        int64_t repeatOffset = i * COMMON_MAX_REPEAT * tilingData->colAlignV;
-        for (int64_t j = 0; j < formerColLoops; j++) {
+    for (int64_t i = 0; i < rowMain; i++) {
+        int64_t rowOffset = i * COMMON_MAX_REPEAT * tiling->colAlignV;
+        for (int64_t j = 0; j < colMain; j++) {
             int64_t colOffset = j * COMMON_B32_REPEAT_SIZE;
             func(
-                dst[repeatOffset + colOffset], src0[repeatOffset + colOffset],
-                src1[i * COMMON_MAX_REPEAT * COMMON_B32_BLOCK_SIZE], COMMON_B32_REPEAT_SIZE,
-                COMMON_MAX_REPEAT, intriParams);
+                output[rowOffset + colOffset], input0[rowOffset + colOffset],
+                input1[i * COMMON_MAX_REPEAT * COMMON_B32_BLOCK_SIZE], COMMON_B32_REPEAT_SIZE,
+                COMMON_MAX_REPEAT, params);
         }
-        if (likely(remainderCol != 0)) {
-            int64_t colOffset = formerColLoops * COMMON_B32_REPEAT_SIZE;
+        if (likely(colRemain != 0)) {
+            int64_t colOffset = colMain * COMMON_B32_REPEAT_SIZE;
             func(
-                dst[repeatOffset + colOffset], src0[repeatOffset + colOffset],
-                src1[i * COMMON_MAX_REPEAT * COMMON_B32_BLOCK_SIZE], remainderCol,
-                COMMON_MAX_REPEAT, intriParams);
+                output[rowOffset + colOffset], input0[rowOffset + colOffset],
+                input1[i * COMMON_MAX_REPEAT * COMMON_B32_BLOCK_SIZE], colRemain,
+                COMMON_MAX_REPEAT, params);
         }
     }
 
-    if (likely(remainderRepeat != 0)) {
-        int64_t repeatOffset = repeatLoops * COMMON_MAX_REPEAT * tilingData->colAlignV;
-        for (int64_t j = 0; j < formerColLoops; j++) {
+    if (likely(rowRemain != 0)) {
+        int64_t rowOffset = rowMain * COMMON_MAX_REPEAT * tiling->colAlignV;
+        for (int64_t j = 0; j < colMain; j++) {
             int64_t colOffset = j * COMMON_B32_REPEAT_SIZE;
             func(
-                dst[repeatOffset + colOffset], src0[repeatOffset + colOffset],
-                src1[repeatLoops * COMMON_MAX_REPEAT * COMMON_B32_BLOCK_SIZE], COMMON_B32_REPEAT_SIZE,
-                remainderRepeat, intriParams);
+                output[rowOffset + colOffset], input0[rowOffset + colOffset],
+                input1[rowMain * COMMON_MAX_REPEAT * COMMON_B32_BLOCK_SIZE], COMMON_B32_REPEAT_SIZE,
+                rowRemain, params);
         }
-        if (likely(remainderCol != 0)) {
-            int64_t colOffset = formerColLoops * COMMON_B32_REPEAT_SIZE;
+        if (likely(colRemain != 0)) {
+            int64_t colOffset = colMain * COMMON_B32_REPEAT_SIZE;
             func(
-                dst[repeatOffset + colOffset], src0[repeatOffset + colOffset],
-                src1[repeatLoops * COMMON_MAX_REPEAT * COMMON_B32_BLOCK_SIZE], remainderCol,
-                remainderRepeat, intriParams);
+                output[rowOffset + colOffset], input0[rowOffset + colOffset],
+                input1[rowMain * COMMON_MAX_REPEAT * COMMON_B32_BLOCK_SIZE], colRemain,
+                rowRemain, params);
         }
     }
 }

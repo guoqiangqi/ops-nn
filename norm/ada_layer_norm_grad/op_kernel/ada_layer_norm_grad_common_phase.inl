@@ -215,29 +215,29 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::CopyInPhas
     const int64_t outerIdx, const int64_t curRowsNum, const AdaLayerNormGradTilingDataCommon* tilingData)
 {
     buffer1_ = queue1_.AllocTensor<float>();
-    DataCopyPadParams padParams{false, 0, 0, 0};
-    DataCopyParams intriParams;
+    DataCopyPadParams padParams_dy{false, 0, 0, 0};
+    DataCopyParams intriParams_dy;
 
     if (likely(tilingData->colAlignV == tilingData->col)) {
-        intriParams.blockCount = 1;
-        intriParams.blockLen = curRowsNum * tilingData->col * sizeof(T);
+        intriParams_dy.blockCount = 1;
+        intriParams_dy.blockLen = curRowsNum * tilingData->col * sizeof(T);
     } else {
-        intriParams.blockCount = curRowsNum;
-        intriParams.blockLen = tilingData->col * sizeof(T);
-        padParams.isPad = true;
-        padParams.rightPadding = tilingData->colAlignM - tilingData->col;
+        intriParams_dy.blockCount = curRowsNum;
+        intriParams_dy.blockLen = tilingData->col * sizeof(T);
+        padParams_dy.isPad = true;
+        padParams_dy.rightPadding = tilingData->colAlignM - tilingData->col;
     }
-    intriParams.srcStride = 0;
-    intriParams.dstStride = 0;
+    intriParams_dy.srcStride = 0;
+    intriParams_dy.dstStride = 0;
 
     if constexpr (IsSameType<T, float>::value) {
         DataCopyPad(
             buffer1_.ReinterpretCast<T>(), dyInTensorGM_[tilingData->ubFormer * tilingData->col * outerIdx],
-            intriParams, padParams);
+            intriParams_dy, padParams_dy);
     } else {
         DataCopyPad(
             buffer1_.ReinterpretCast<T>()[tilingData->wholeBufferElemNums],
-            dyInTensorGM_[tilingData->ubFormer * tilingData->col * outerIdx], intriParams, padParams);
+            dyInTensorGM_[tilingData->ubFormer * tilingData->col * outerIdx], intriParams_dy, padParams_dy);
     }
 
     queue1_.EnQue(buffer1_);
