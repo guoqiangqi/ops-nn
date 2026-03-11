@@ -74,6 +74,7 @@ constexpr static uint32_t UB_BLOCK_SIZE = Ops::Base::GetUbBlockSize();
 // ============================================================================
 constexpr int64_t DOUBLE_BUFFER_NUM = 2;
 constexpr int64_t MX_DIGIT_TWO = 2;
+constexpr int64_t NUM_TWO = 2;
 constexpr int64_t MX_DIGIT_FOUR = 4;
 constexpr int64_t MX_OUT_ELE_NUM_ONE_BLK = 64;
 constexpr int64_t MX_OUT_ELE_NUM_ONE_BLK_FP8 = 32;
@@ -170,10 +171,15 @@ public:
         uint64_t blockOffset = GetBlockIdx() * blockFactor * numCol;
         x1Gm.SetGlobalBuffer((__gm__ T_X*)x1 + blockOffset, rowWork * numCol);
         x2Gm.SetGlobalBuffer((__gm__ T_X*)x2 + blockOffset, rowWork * numCol);
-        gammaGm.SetGlobalBuffer((__gm__ T_X*)gamma, numCol);
+        gammaGm.SetGlobalBuffer((__gm__ T_GAMMA*)gamma, numCol);
+        if (betaFlag != 0) {
+            bettaGm.SetGlobalBuffer((__gm__ T_GAMMA*)beta, numCol);
+        }
 
         xOutGm.SetGlobalBuffer((__gm__ T_X*)x + blockOffset, rowWork * numCol);
-        rstdGm.SetGlobalBuffer((__gm__ float*)rstd + GetBlockIdx() * blockFactor, blockFactor);
+        if (rstdFlag != 0) {
+            rstdGm.SetGlobalBuffer((__gm__ float*)rstd + GetBlockIdx() * blockFactor, blockFactor);
+        }
 
         // FP8 quantized output: y is uint8_t (FP8), mxScale is uint8_t
         yFp8Gm.SetGlobalBuffer((__gm__ uint8_t*)y + blockOffset, rowWork * numCol);
@@ -204,7 +210,11 @@ public:
         // AddRmsNorm buffers
         pPipe->InitBuffer(inQueueX1, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor);
         pPipe->InitBuffer(inQueueX2, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor);
-        pPipe->InitBuffer(inQueueGammaBetta, 1, CeilAlign(numColAlign * sizeof(T_GAMMA)), UB_BLOCK_SIZE);
+        if (betaFlag != 0) {
+            pPipe->InitBuffer(inQueueGammaBetta, 1, CeilAlign(numColAlign * sizeof(T_GAMMA)), UB_BLOCK_SIZE);
+        } else {
+            pPipe->InitBuffer(inQueueGammaBetta, 1, NUM_TWO * CeilAlign(numColAlign * sizeof(T_GAMMA)), UB_BLOCK_SIZE);
+        }
 
         pPipe->InitBuffer(outQueueX, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor);
         pPipe->InitBuffer(outQueueRstd, DOUBLE_BUFFER_NUM, rstdUbSizeAlignSize);

@@ -38,6 +38,7 @@ constexpr uint64_t EPS_ATTR_INDEX = 0;
 constexpr uint64_t QUANT_ALG_ATTR_INDEX = 1;
 constexpr uint64_t ROUND_MODE_ATTR_INDEX = 2;
 constexpr uint64_t DST_TYPE_ATTR_INDEX = 3;
+constexpr uint64_t OUTPUT_RSTD_ATTR_INDEX = 4;
 
 // Constants
 constexpr uint32_t ULONG_BIT_LEN = 64;
@@ -121,15 +122,6 @@ bool AddRmsNormDynamicMxQuantTiling::CheckOptionalInput()
         }
     }
 
-    // Check rstd output
-    const gert::StorageShape* rstdShape = context_->GetOutputShape(RSTD_INDEX);
-    rstdFlag_ = 0;
-    if (rstdShape != nullptr) {
-        int64_t rstdShapeSize = rstdShape->GetStorageShape().GetShapeSize();
-        if (rstdShapeSize > 0) {
-            rstdFlag_ = 1;
-        }
-    }
     return true;
 }
 
@@ -318,6 +310,16 @@ bool AddRmsNormDynamicMxQuantTiling::CheckMxQuantParams()
                     "the last axis of x should be even, but got %ld.",
                     x1Shape.GetDim(lastDim));
             return false;
+        }
+    }
+
+    // 5. OUTPUT_RSTD ATTR校验：设置rstd_flag
+    rstdFlag_ = 0;
+    const bool* outputRstdPtr = attrs->GetAttrPointer<bool>(OUTPUT_RSTD_ATTR_INDEX);
+    if (outputRstdPtr != nullptr) {
+        bool outputRstd = *outputRstdPtr;
+        if (outputRstd == True) {
+            rstdFlag_ = 1;
         }
     }
 
