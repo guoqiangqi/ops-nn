@@ -101,6 +101,8 @@ protected:
     QuantBatchMatmulV4MsdTilingData* tilingData_ = nullptr;
     QuantBatchMatmulV4CompileInfo compileInfo_;
     bool compileInfoInit_ = false;
+private:
+    gert::TilingContext* context;
 };
 }   // namespace optiling
 #endif  // QUANT_BATCH_MATMUL_V4_MSD_TILING_H
