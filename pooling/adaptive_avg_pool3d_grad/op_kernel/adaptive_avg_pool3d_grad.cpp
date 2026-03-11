@@ -14,6 +14,7 @@
  */
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
 #include "arch35/adaptive_avg_pool3d_grad_simt.h"
+#include "arch35/adaptive_avg_pool3d_grad_ncdhw_big_kernel.h"
 #include "arch35/adaptive_avg_pool3d_grad_struct.h"
 #else
 #include "adaptive_avg_pool3d_grad_float.h"
@@ -45,6 +46,19 @@ __global__ __aicore__ void adaptive_avg_pool3d_grad(
         AdaptiveAvgPool3dGradSimt<DTYPE_X, int64_t, IS_CHANNEL_LAST> op(&pipe, &tilingData);
         op.Init(y_grad, x_grad);
         op.Process();
+    }
+    else if constexpr (IS_SIMT == 0 && IS_CHANNEL_LAST == 0) {
+        REGISTER_TILING_FOR_TILINGKEY("IS_SIMT == 0 && IS_CHANNEL_LAST == 0", AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35);
+        GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35, tilingData, tiling);
+        if constexpr (INDEX_DTYPE == TPL_INT32) {
+            AdaptiveAvgPool3dGradNCDHWBigKernel<DTYPE_X, int32_t> op;
+            op.Init(y_grad, x_grad, pipe, tilingData);
+            op.Process();
+        } else {
+            AdaptiveAvgPool3dGradNCDHWBigKernel<DTYPE_X, int64_t> op;
+            op.Init(y_grad, x_grad, pipe, tilingData);
+            op.Process();
+        }
     }
 }
 #else
