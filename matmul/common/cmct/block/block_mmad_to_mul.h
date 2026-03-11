@@ -38,10 +38,11 @@ public:
     uint64_t m_;
     uint64_t n_;
     uint64_t k_;
-    uint64_t baseK_{256};
     uint64_t baseMN_{32};
+    uint64_t realMN_{32};
+    uint64_t baseK_{256};
+    uint64_t tailK_{0};
     uint64_t loopK_{1};
-    uint64_t loopMN_{1};
     uint64_t shapeMN_{n_};
     bool hasBias_{false};
     bool dataCopyMode_{false};
@@ -63,15 +64,25 @@ public:
     }
 
 public:
-    __aicore__ inline void Init(const TupleShape& shape, int64_t loopK, bool hasBias, bool dataCopyMode)
+    __aicore__ inline void Init(
+        const TupleShape& shape, const TupleShape& blockInfo, int64_t loopK, bool hasBias, bool dataCopyMode)
     {
         m_ = Get<DIMENSION_M>(shape);
         n_ = Get<DIMENSION_N>(shape);
         k_ = Get<DIMENSION_K>(shape);
-        loopK_ = loopK * 2;
+        baseMN_ = Get<DIMENSION_BASE_MN>(blockInfo);
+        realMN_ = baseMN_;
+        baseK_ = Get<DIMENSION_BASE_K>(blockInfo) / DOUBLE_BUFFER_NUM;
+        tailK_ = Get<DIMENSION_TAIL_K>(blockInfo) == 0 ? baseK_ : Get<DIMENSION_TAIL_K>(blockInfo);
+        loopK_ = loopK * DOUBLE_BUFFER_NUM;
         hasBias_ = hasBias;
         dataCopyMode_ = dataCopyMode;
         shapeMN_ = m_ == 1 ? n_ : m_;
+    }
+
+    __aicore__ inline void SetRealMN(int64_t realMN)
+    {
+        realMN_ = realMN;
     }
 
     __aicore__ inline void CopyInA(
@@ -136,7 +147,7 @@ public:
     __aicore__ inline void CopyOut(
         const AscendC::GlobalTensor<float>& cGlobal, const AscendC::LocalTensor<float>& outubLocal)
     {
-        uint32_t blockLen = static_cast<uint32_t>(baseMN_ * sizeof(float));
+        uint32_t blockLen = static_cast<uint32_t>(realMN_ * sizeof(float));
         AscendC::DataCopyExtParams copyParams{1, blockLen, 0, 0, 0};
         AscendC::DataCopyPad(cGlobal, outubLocal, copyParams);
     }
@@ -159,6 +170,9 @@ public:
         // k累加地址 ubOffsetC 需要清0
         AscendC::Duplicate<float>(ubLocal_[ubOffsetC], 0, static_cast<int32_t>(baseMN_ * baseK_));
         for (uint64_t j = 0; j < loopK_; ++j) {
+            // if (j == loopK_ - 1) {
+            //     baseK_ = dataCopyMode_ ? tailK_ : CeilAlign(tailK_, ALIGN_NUM);
+            // }
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(j & 0x1);
             if (m_ == 1) {
                 CopyInA(aGlobal[j * baseK_], ubLocal_[ubOffsetA[j & 0x1]]);
@@ -178,11 +192,11 @@ public:
         }
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(0x0);
         if (dataCopyMode_) {
-            uint32_t shape[] = {static_cast<uint32_t>(baseK_), static_cast<uint32_t>(baseMN_)};
+            uint32_t shape[] = {static_cast<uint32_t>(baseK_), static_cast<uint32_t>(realMN_)};
             AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, isReuse>(
                 ubLocal_[ubOffsetOut], ubLocal_[ubOffsetC], shape, true);
         } else {
-            uint32_t shape[] = {static_cast<uint32_t>(baseMN_), static_cast<uint32_t>(baseK_)};
+            uint32_t shape[] = {static_cast<uint32_t>(realMN_), static_cast<uint32_t>(baseK_)};
             AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, isReuse>(
                 ubLocal_[ubOffsetOut], ubLocal_[ubOffsetC], shape, true);
         }
@@ -196,10 +210,12 @@ private:
     constexpr static uint16_t DIMENSION_M = 0;
     constexpr static uint16_t DIMENSION_N = 1;
     constexpr static uint16_t DIMENSION_K = 2;
-    constexpr static uint16_t DIMENSION_BLOCK_K = 0;
-    constexpr static uint16_t DIMENSION_BLOCK_MN = 1;
+    constexpr static uint16_t DIMENSION_BASE_MN = 0;
+    constexpr static uint16_t DIMENSION_TAIL_MN = 1;
     constexpr static uint16_t DIMENSION_BASE_K = 2;
-    constexpr static uint16_t DIMENSION_BASE_MN = 3;
+    constexpr static uint16_t DIMENSION_TAIL_K = 3;
+    constexpr static uint16_t DOUBLE_BUFFER_NUM = 2;
+    constexpr static uint64_t ALIGN_NUM = 8;
     AscendC::LocalTensor<float> ubLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
 };
 } // namespace Block
