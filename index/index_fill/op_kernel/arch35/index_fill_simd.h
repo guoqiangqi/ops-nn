@@ -222,10 +222,12 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
             uint64_t dstOffset = idx * tilingData_.q;
             int8_t needReplace = GetMask(idx, endIdx);
             if (needReplace) {
-                for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ; i++) {
+                for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ - 1; i++) {
                     CommonCopyOut(yGm_, valLocal, dstOffset, tilingData_.blockFactorUbFactorQ);
                     dstOffset += tilingData_.blockFactorUbFactorQ;
                 }
+                // 尾块处理
+                CommonCopyOut(yGm_, valLocal, dstOffset, tilingData_.blockFactorUbTailQ);
             } else {
                 for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ; i++) {
                     LocalTensor<T> xLocal = xQueue_.AllocTensor<T>();
