@@ -43,7 +43,7 @@ constexpr int64_t BYTES_OF_INT16 = 2;
 constexpr int64_t BYTES_OF_FP16 = 2;
 constexpr int64_t BYTES_OF_FP32 = 4;
 constexpr int64_t BYTES_OF_FP8 = 1;
-constexpr int64_t RESERVED_UB_SIZE = 32 * 1024;
+constexpr int64_t RESERVED_UB_SIZE = 32;
 constexpr int64_t BASIC_X = 256;
 constexpr int64_t BASIC_Y = 1;
 constexpr int64_t BLOCK_SIZE = 32;
@@ -219,15 +219,14 @@ static ge::graphStatus ValidateInput(
     OP_CHECK_IF((dimNum < 2),
         OP_LOGE(context->GetNodeName(), "Input dimension must be at least 2, but got %ld.", dimNum),
         return ge::GRAPH_FAILED);
-
+    // reshape逻辑
+    // axis处理
     // Extract dimensions
-    if (dimNum >= 2) {
-        inputInfo.inputDimY = xShape->GetStorageShape().GetDim(dimNum - 2);
-    } else {
-        inputInfo.inputDimY = 1;
-    }
+    inputInfo.inputDimY = xShape->GetStorageShape().GetDim(dimNum - 2);
+
     inputInfo.inputDimX = xShape->GetStorageShape().GetDim(dimNum - 1);
     inputInfo.outputDimX = inputInfo.inputDimX / 2;
+    //校验缺少
 
     OP_LOGI(context->GetNodeName(), "inputDimX=%ld, inputDimY=%ld, outputDimX=%ld",
             inputInfo.inputDimX, inputInfo.inputDimY, inputInfo.outputDimX);
@@ -270,7 +269,7 @@ static ge::graphStatus CalculateTiling(
     const SwigluMxQuantCompileInfo& compileInfo,
     const SwigluMxQuantInputInfo& inputInfo,
     SwigluMxQuantTilingResult& tilingResult)
-{
+{   //没有考虑db
     // Set basic block parameters
     tilingResult.basicX = BASIC_X;
     tilingResult.basicY = BASIC_Y;
@@ -287,7 +286,7 @@ static ge::graphStatus CalculateTiling(
     // - Output y: basicY * basicX * 1 bytes (FP8)
     // - Scale: basicY * basicX / 32 * 4 bytes (FP32)
     int64_t bytesPerIteration = 0;
-    bytesPerIteration += 32;                                    // group_reserve
+    // group_reserve
     bytesPerIteration += tilingResult.basicY * tilingResult.basicX * 2 * BYTES_OF_FP16;  // Input x
     bytesPerIteration += tilingResult.basicY * tilingResult.basicX / BLOCK_SIZE * BYTES_OF_FP16;                     // reciprocal_scale[8]
     bytesPerIteration += tilingResult.basicY * tilingResult.basicX / BLOCK_SIZE * BYTES_OF_INT16;                    // max_exp[8]
@@ -502,6 +501,7 @@ ge::graphStatus Tiling4SwigluMxQuant(gert::TilingContext* context)
 
     // ===== Phase 5: 设置结果 =====
     SwigluMxQuantTilingData tilingData;
+    //先get tilingData_ = context_->GetTilingData<CrossEntropyLossRegBaseTilingData>();
     OP_CHECK_IF((memset_s(&tilingData, sizeof(SwigluMxQuantTilingData), 0, sizeof(SwigluMxQuantTilingData)) != EOK),
         OP_LOGE(context->GetNodeName(), "memset tilingData failed"),
         return ge::GRAPH_FAILED);
@@ -511,6 +511,7 @@ ge::graphStatus Tiling4SwigluMxQuant(gert::TilingContext* context)
     // Set TilingKey and BlockDim
     int64_t tilingKey = CalculateTilingKey(attrParam);
     context->SetTilingKey(tilingKey);
+    // usedCoreNum 有group设置成allcorenum
     context->SetBlockDim(static_cast<uint64_t>(tilingResult.usedCoreNum));
 
     // Set workspace
