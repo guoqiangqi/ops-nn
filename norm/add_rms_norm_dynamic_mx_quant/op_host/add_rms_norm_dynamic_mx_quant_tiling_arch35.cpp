@@ -607,7 +607,7 @@ void AddRmsNormDynamicMxQuantTiling::SetTilingData()
     // DynamicMxQuant fields
     tilingData.set_roundMode(roundMode_);
     tilingData.set_dstType(dstType_);
-    tilingData.set_blockSize(mxBlockSize_);
+    tilingData.set_mxBlockSize(mxBlockSize_);
     tilingData.set_scaleAlg(scaleAlg_);
     tilingData.set_blockNumInColAxis(blockNumInColAxis_);
     tilingData.set_isPad(isPad_);
@@ -631,7 +631,7 @@ void AddRmsNormDynamicMxQuantTiling::PrintTilingData()
             "TilingData roundMode: %ld, dstType: %ld, mxBlockSize: %ld, scaleAlg: %ld, "
             "blockNumInColAxis: %ld, isPad: %ld, tailBlockSize: %ld, mxScaleSize: %ld, "
             "bettaFlag: %u, rstdFlag: %u.",
-            tilingData.get_roundMode(), tilingData.get_dstType(), tilingData.get_blockSize(),
+            tilingData.get_roundMode(), tilingData.get_dstType(), tilingData.get_mxBlockSize(),
             tilingData.get_scaleAlg(), tilingData.get_blockNumInColAxis(),
             tilingData.get_isPad(), tilingData.get_tailBlockSize(), tilingData.get_mxScaleSize(),
             tilingData.get_bettaFlag(), tilingData.get_rstdFlag());
