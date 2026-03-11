@@ -48,7 +48,8 @@ ge::graphStatus MatMulV3ToMulTiling::DoOpTiling()
     uint64_t shapeMN = m == 1 ? n : m;
     // 计算baseMN 向下取对齐才能用满核
     uint64_t tmpMN = ops::FloorDiv(shapeMN, compileInfo_.aivNum);
-    uint64_t baseMN = ops::FloorAlign(tmpMN, ALIGN_8) < BASE_MN ? ops::FloorAlign(tmpMN, ALIGN_8) : BASE_MN;
+    uint64_t baseMN = ops::FloorAlign(tmpMN, ALIGN_NUM) < BASE_MN ? ops::FloorAlign(tmpMN, ALIGN_NUM) : BASE_MN;
+    baseMN = baseMN == 0 ? ALIGN_NUM : baseMN;
     // 尾核需要处理的MN方向个数
     uint64_t tailMN = shapeMN % baseMN;
     // 计算baseK baseMN仅存在8 16 24 32 算出来的baseK一定是8的倍数
@@ -63,13 +64,12 @@ ge::graphStatus MatMulV3ToMulTiling::DoOpTiling()
     runInfo_.toMulInfo.baseMN = baseMN;
     runInfo_.toMulInfo.tailMN = tailMN;
     runInfo_.toMulInfo.baseK = baseK;
-    runInfo_.toMulInfo.tailMN = tailMN;
+    runInfo_.toMulInfo.tailK = tailK;
     runInfo_.toMulInfo.loopK = loopK;
     runInfo_.toMulInfo.useAllCoreNum = useAllCoreNum;
     runInfo_.usedCoreNum = useCoreNum;
     return ge::GRAPH_SUCCESS;
 }
-
 
 uint64_t MatMulV3ToMulTiling::GetTilingKey() const
 {
