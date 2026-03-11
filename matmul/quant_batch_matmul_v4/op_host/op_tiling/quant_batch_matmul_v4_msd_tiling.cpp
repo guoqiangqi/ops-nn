@@ -409,7 +409,7 @@ uint64_t QuantBatchMatmulV4MsdTiling::GetTilingKey() const
 {
     uint64_t trans =
         (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
-    return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(inputParams_.antiQuantType), static_cast<uint64_t>(inputParams_.hasAntiQuantOffset),
+    return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(inputParams_.antiQuantType), uint64_t(0),
                               static_cast<uint64_t>(inputParams_.weightNz), static_cast<uint64_t>(KernelTemplateType::MSD_BASIS));
 }
 
