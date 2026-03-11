@@ -18,10 +18,6 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 
-#ifndef __CCE_AICORE__
-#include <cstdint>
-#endif
-
 struct SwigluMxQuantTilingData {
     // Basic parameters
     int64_t usedCoreNum;          // Actual number of cores used
@@ -29,41 +25,40 @@ struct SwigluMxQuantTilingData {
     // Data shape information
     int64_t inputDimX;            // Input x -1 axis dimension
     int64_t inputDimY;            // Input x -2 axis dimension
-    int64_t outputDimX;           // Output y -1 axis dimension
+    int64_t outputDimX;           // Output y -1 axis dimension 不需要
 
     // Memory allocation parameters
-    int64_t basicX;               // Basic block -1 axis element count
-    int64_t basicY;               // Basic block -2 axis element count
+    int64_t basicX;               // Basic block -1 axis element count  固定死的，后续可以删除不需要
+    int64_t basicY;               // Basic block -2 axis element count  固定死的，后续可以删除不需要
     int64_t maxBasicNumUbDimX;    // Number of basic blocks in -1 axis per UB iteration
     int64_t maxBasicNumUbDimY;    // Number of basic blocks in -2 axis per UB iteration
     int64_t ubLoopPerRow;         // UB loops per row for non-full-load scenario
     int64_t ubTailPerRow;         // Tail elements per row for non-full-load scenario
-    int64_t isFullLoad;           // Whether it's a full-load scenario (1=full-load, 0=non-full-load)
+    int64_t isFullLoad;           // Whether it's a full-load scenario (1=full-load, 0=non-full-load) 不需要
 
     // Inter-core split parameters
     int64_t frontCoreNum;               // Front cores: number of cores that process one extra block
-    int64_t frontCoreBasicNumDimY;      // Front cores: basic blocks in -2 axis
+    int64_t frontCoreBasicNumDimY;      // Front cores: basic blocks in -2 axis  不需要 因为他=tailCoreBasicNumDimY + 1
     int64_t frontCoreLoopTimes;         // Front cores: loop times
     int64_t frontCoreLastLoopBasicNum;  // Front cores: basic blocks in last loop
     int64_t tailCoreBasicNumDimY;       // Tail core: basic blocks in -2 axis
     int64_t tailCoreLoopTimes;          // Tail core: loop times
     int64_t tailCoreLastLoopBasicNum;   // Tail core: basic blocks in last loop
-
-    // SwiGLU related parameters (reserved, using float type as per README)
-    int64_t activateLeft;         // SwiGLU left/right activation (reserved)
-    int64_t swiGluMode;           // SwiGLU or variant mode (reserved)
-
     // Quantization related parameters
-    int64_t dstType;              // Target quantization type
+    int64_t dstType;              // Target quantization type 不需要
     int64_t roundMode;            // Rounding mode
     int64_t blockSize;            // Block size for quantization
     int64_t scaleAlg;             // Scale algorithm (0=OCP, 1=cuBLAS, 2=RNE)
     int64_t groupMode;            // Group index mode (0=count, 1=cumsum)
-    int64_t groupIndexNum;        // Group index number, 0 if group_index not exists, else shape[0] of group_index
+    int64_t groupIndexNum;
+
+    // SwiGLU related parameters (reserved, using float type as per README)
+    int64_t activateLeft;         // SwiGLU left/right activation (reserved)
+    int64_t swigluMode;           // SwiGLU or variant mode (reserved)
     float clampLimit;              // Clamp limit for SwiGLU variant (reserved, float)
     float gluAlpha;                // Alpha for SwiGLU variant (reserved, float)
     float gluBias;                 // Bias for SwiGLU variant (reserved, float)
     float maxDtypeValue;           // Maximum dtype value (reserved, used when scale_alg=2 and dst_type=FP4_E1M2)
+    
 };
-
 #endif // SWIGLU_MX_QUANT_TILING_DATA_H

@@ -427,7 +427,7 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::FillTilingData()
 
     // SwiGLU parameters
     tilingData_->activateLeft = attrParam_.activateLeft ? 1 : 0;
-    tilingData_->swiGluMode = attrParam_.swigluMode;
+    tilingData_->swigluMode = attrParam_.swigluMode;
     tilingData_->clampLimit = attrParam_.clampLimit;
     tilingData_->gluAlpha = attrParam_.gluAlpha;
     tilingData_->gluBias = attrParam_.gluBias;
@@ -440,24 +440,26 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::FillTilingData()
     tilingData_->maxDtypeValue = attrParam_.maxDtypeValue;
     tilingData_->groupMode = attrParam_.groupMode;
     tilingData_->groupIndexNum = inputInfo_.groupIndexNum;
-
     return ge::GRAPH_SUCCESS;
 }
 
 void SwigluMxQuantRegbaseTiling::PrintTilingData() const
 {
     OP_LOGI(context_->GetNodeName(),
-        "TilingData: usedCoreNum=%ld, inputDimX=%ld, inputDimY=%ld, outputDimX=%ld, "
-        "basicX=%ld, basicY=%ld, maxBasicNumUbDimX=%ld, maxBasicNumUbDimY=%ld, "
-        "ubLoopPerRow=%ld, ubTailPerRow=%ld, isFullLoad=%ld, "
-        "frontCoreNum=%ld, frontCoreBasicNumDimY=%ld, frontCoreLoopTimes=%ld, frontCoreLastLoopBasicNum=%ld, "
-        "tailCoreBasicNumDimY=%ld, tailCoreLoopTimes=%ld, tailCoreLastLoopBasicNum=%ld",
+        "TilingData: usedCoreNum=%lu, inputDimX=%lu, inputDimY=%lu, outputDimX=%lu, "
+        "basicX=%lu, basicY=%lu, maxBasicNumUbDimX=%lu, maxBasicNumUbDimY=%lu, "
+        "ubLoopPerRow=%lu, ubTailPerRow=%lu, isFullLoad=%lu, "
+        "frontCoreNum=%lu, frontCoreBasicNumDimY=%lu, frontCoreLoopTimes=%lu, frontCoreLastLoopBasicNum=%lu, "
+        "tailCoreBasicNumDimY=%lu, tailCoreLoopTimes=%lu, tailCoreLastLoopBasicNum=%lu, scaleAlg=%ld, roundMode=%ld, "
+        "groupIndexNum=%ld, swigluMode=%ld, activateLeft=%ld, clampLimit=%f, gluBias=%f, gluAlpha=%f",
         tilingData_->usedCoreNum, tilingData_->inputDimX, tilingData_->inputDimY, tilingData_->outputDimX,
         tilingData_->basicX, tilingData_->basicY, tilingData_->maxBasicNumUbDimX, tilingData_->maxBasicNumUbDimY,
         tilingData_->ubLoopPerRow, tilingData_->ubTailPerRow, tilingData_->isFullLoad,
         tilingData_->frontCoreNum, tilingData_->frontCoreBasicNumDimY, tilingData_->frontCoreLoopTimes,
         tilingData_->frontCoreLastLoopBasicNum,
-        tilingData_->tailCoreBasicNumDimY, tilingData_->tailCoreLoopTimes, tilingData_->tailCoreLastLoopBasicNum);
+        tilingData_->tailCoreBasicNumDimY, tilingData_->tailCoreLoopTimes, tilingData_->tailCoreLastLoopBasicNum,
+        tilingData_->scaleAlg, tilingData_->roundMode, tilingData_->groupIndexNum, tilingData_->swigluMode,
+        tilingData_->activateLeft, tilingData_->clampLimit, tilingData_->gluBias, tilingData_->gluAlpha);
 }
 
 ge::graphStatus SwigluMxQuantRegbaseTiling::SetParams()
