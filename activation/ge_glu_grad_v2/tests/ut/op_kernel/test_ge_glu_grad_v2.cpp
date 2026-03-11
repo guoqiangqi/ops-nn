@@ -78,7 +78,9 @@ protected:
         system("chmod -R 755 ./ge_glu_grad_v2_data/ && rm -rf ./ge_glu_grad_v2_data/*bin");
         std::string genCMD = "cd ./ge_glu_grad_v2_data/ && python3 gen_data.py '" + GetShapesString(shapeInfos) +
                              "' '" + GetShapesString(attrInfos) + "' " + std::to_string(tilingKey);
-        EXPECT_EQ(system(genCMD.c_str()), 0);
+        
+                             std::cout << genCMD << std::endl;
+                             EXPECT_EQ(system(genCMD.c_str()), 0);
         size_t usrWorkspaceSize = 4096;
         uint8_t* usrWorkSpace = (uint8_t*)AscendC::GmAlloc(usrWorkspaceSize);
         size_t tilingSize = sizeof(GeGluGradV2TilingData);
