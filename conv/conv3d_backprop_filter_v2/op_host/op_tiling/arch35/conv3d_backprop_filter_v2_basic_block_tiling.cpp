@@ -33,8 +33,14 @@ namespace {
 constexpr size_t Y_INDEX = 2;
 constexpr size_t FILTER_INDEX = 0;
 constexpr size_t OUTPUT_BP_INDEX = 0;
+constexpr size_t FILTER_SIZE_INDEX = 1;
+const int32_t kFilterSizeDim = 1;
 const int32_t kConv3DbpDim = 5;
 const int32_t kPadsDim = 6;
+const int32_t strideIndex = 0;
+const int32_t dilationIndex = 2;
+const int32_t groupIndex = 3;
+const int32_t enabelHF32Index = 3;
 } // namespace
 
 namespace Ops {
@@ -1154,10 +1160,10 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintTilingData()
 
 bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv3DDwTiling& tiling){
     const auto op_name = context_->GetNodeName();
-    auto inputInfo = GetTensorInfo(context_, 0, true, kConv3DbpDim); // dw x idx 0
-    auto filterSizesInfo = GetTensorInfo(context_, 1, true, 1); // dw filter_size idx 1, dim 1
-    auto outBackpropInfo = GetTensorInfo(context_, 2, true, kConv3DbpDim); // dw dedy idx 2
-    auto outputInfo = GetTensorInfo(context_, 0, false, kConv3DbpDim); // dw output idx 0
+    auto inputInfo = GetTensorInfo(context_, OUTPUT_BP_INDEX, true, kConv3DbpDim);
+    auto filterSizesInfo = GetTensorInfo(context_, FILTER_SIZE_INDEX, true, kFilterSizeDim); // dw filter_size dim 1
+    auto outBackpropInfo = GetTensorInfo(context_, Y_INDEX, true, kConv3DbpDim);
+    auto outputInfo = GetTensorInfo(context_, FILTER_INDEX, false, kConv3DbpDim);
 
     OP_LOGD(op_name, "input shape: %s, format: %s, dtype: %s; filter_sizes shape: %s, format: %s, dtype: %s; out_backprop shape: %s, format: %s, dtype: %s; output shape: %s, format: %s, dtype: %s;", 
             DebugString(inputInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(inputInfo.format).c_str(), 
@@ -1170,14 +1176,14 @@ bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv
             ge::TypeUtils::DataTypeToSerialString(outputInfo.dtype).c_str()
             );
 
-    auto stridesShape = GetAttrVector(context_, 0, kConv3DbpDim, "strides"); // stride idx 0
+    auto stridesShape = GetAttrVector(context_, strideIndex, kConv3DbpDim, "strides"); // stride idx 0
     // pads打印需要修改，可能从padding获取
     std::vector<int64_t> padsShape{tiling.padFront, tiling.padBack, tiling.padUp, tiling.padDown, tiling.padLeft, tiling.padRight};
-    auto dilationsShape = GetAttrVector(context_, 2, kConv3DbpDim, "dilations"); // dilation idx 2
+    auto dilationsShape = GetAttrVector(context_, dilationIndex, kConv3DbpDim, "dilations"); // dilation idx 2
 
     auto attrs = context_->GetAttrs();
-    const auto groups = attrs->GetAttrPointer<int64_t>(3); // groups idx 3
-    const auto enableHf32 = attrs->GetAttrPointer<bool>(5); // enable_hf32 idx 5
+    const auto groups = attrs->GetAttrPointer<int64_t>(groupIndex); // groups idx 3
+    const auto enableHf32 = attrs->GetAttrPointer<bool>(enabelHF32Index); // enable_hf32 idx 5
     OP_CHECK_IF(groups == nullptr, OP_LOGE(op_name, "get groups from context fail."), return false);
 
     OP_LOGD(op_name, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d.", 
