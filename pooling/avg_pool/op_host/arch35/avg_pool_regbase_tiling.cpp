@@ -13,7 +13,7 @@
  * \brief
  */
 
-#include "tiling/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "pooling/avg_pool/op_host/avg_pool_tiling_common.h"
 
 using namespace AscendC;

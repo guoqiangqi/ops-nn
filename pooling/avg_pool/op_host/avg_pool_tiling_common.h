@@ -20,8 +20,8 @@
 
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
-#include "tiling/tiling_base.h"
-#include "runtime/runtime2_util.h"
+#include "op_host/tiling_base.h"
+//#include "runtime/runtime2_util.h"
 #include "auto_tiling_rt2.h"
 #include "register/op_compile_info_base.h"
 #include "avg_pool_common.h"

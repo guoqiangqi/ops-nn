@@ -14,7 +14,7 @@
 */
 
 //#include "op_kernel/platform_util.h" 
-#include "tiling/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "log/log.h"
 #include "avg_pool_big_kernel_tiling.h"
 

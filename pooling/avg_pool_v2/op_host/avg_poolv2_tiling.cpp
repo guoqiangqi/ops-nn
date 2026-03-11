@@ -37,7 +37,7 @@
 #include "register/op_impl_registry.h"
 #include "auto_tiling_context.h"
 #include "avg_pool_v2_tiling_common.h"
-#include "runtime/runtime2_util.h"
+//#include "runtime/runtime2_util.h"
 
 using namespace ge;
 using namespace std;
