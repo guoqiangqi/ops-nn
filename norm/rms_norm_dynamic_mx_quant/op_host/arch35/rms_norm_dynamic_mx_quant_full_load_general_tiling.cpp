@@ -35,6 +35,60 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
     isPad_ = (numN_ % BLOCK_SIZE != 0) ? 1 : 0;
     mxScaleSize_ = numM_ * ((numN_ + BLOCK_SIZE - 1) / BLOCK_SIZE);
 
+    int64_t maxUbAvailable = tilingParam.ubSize / N_BUFFER;
+
+    int64_t doubleBufferMulByte = 1;
+    if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
+        doubleBufferMulByte = 1;
+    } else if (Y_SUPPORT_DTYPE_FP8_SET.count(yDtype_) != 0) {
+        doubleBufferMulByte = 2;
+    }
+
+    bool isPad = false;
+    int64_t tailBlockSize = 0;
+    if (numN_ %MX_BLOCK_SIZE != 0) {
+        isPad = true;
+        tailBlockSize = numN_ - numN_/MX_BLOCK_SIZE * MX_BLOCK_SIZE;
+    }
+
+    int64_t inputSize = Ops::Base::CeilAlign( DIM1_BLOCK_COUNT * MX_BLOCK_SIZE * ge::GetSizeByDataType(xDtype_), BLOCK_SIZE);
+     int64_t ouputdataAndBuffer =
+        (DIM1_BLOCK_COUNT * MX_BLOCK_SIZE + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE * doubleBufferMulByte;
+    int64_t outputScale = (DIM1_BLOCK_COUNT + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE;
+    int64_t buffer = (DIM1_BLOCK_COUNT * ge::GetSizeByDataType(xDtype_) * 2 + BLOCK_SIZE - 1) /
+                     BLOCK_SIZE * BLOCK_SIZE;
+    // 输入的2个字节输出4位
+    int64_t ubFactorDim0TailAxis = maxUbAvailable / (inputSize + ouputdataAndBuffer + outputScale + buffer);
+    ubFactorDim0TailAxis = ubFactorDim0TailAxis / 4 * 4;
+
+    if (ubFactorDim0TailAxis > numM_) {
+        ubFactorDim0TailAxis = numM_;
+    } 
+
+     // 先按照dim0分核
+    int64_t usedCoreNum = min(Ops::Base::CeilDiv(numM_, ubFactorDim0TailAxis), totalCoreNum_);
+    int64_t blockFactorDim0TailAxis =
+        Ops::Base::CeilDiv(Ops::Base::CeilDiv(numM_, ubFactorDim0TailAxis), usedCoreNum);
+
+    usedCoreNum = Ops::Base::CeilDiv(numM_, ubFactorDim0TailAxis * blockFactorDim0TailAxis);
+
+    int64_t tailBlockFactorDim0TailAxis = Ops::Base::CeilDiv(
+        (numM_ - (usedCoreNum - 1) * blockFactorDim0TailAxis * ubFactorDim0TailAxis), ubFactorDim0TailAxis);
+
+    // 尾核最后一轮循环处理的dim0个数
+    int64_t tailUbFactorDim0TailAxis = numM_ - (usedCoreNum - 1) * blockFactorDim0TailAxis * ubFactorDim0TailAxis -
+                                       (tailBlockFactorDim0TailAxis - 1) * ubFactorDim0TailAxis;
+    if (realDim1TailAxis < DIM1_BLOCK_COUNT) {
+        ubFactorDim1TailAxis = realDim1TailAxis;
+    }
+    SetTilingKeyForTail(inputDataType, output1DataType, tilingParam);
+    tilingParam.ubFactorDim0TailAxis = ubFactorDim0TailAxis;
+    tilingParam.ubFactorDim1TailAxis = ubFactorDim1TailAxis;
+    tilingParam.tailUbFactorDim0TailAxis = tailUbFactorDim0TailAxis;
+    tilingParam.usedCoreNum = usedCoreNum;
+    tilingParam.blockFactorDim0TailAxis = blockFactorDim0TailAxis;
+    tilingParam.tailBlockFactorDim0TailAxis = tailBlockFactorDim0TailAxis;
+
     tilingData_.set_totalCoreNum(totalCoreNum_);
     tilingData_.set_usedCoreNum(usedCoreNum_);
     tilingData_.set_numM(numM_);
