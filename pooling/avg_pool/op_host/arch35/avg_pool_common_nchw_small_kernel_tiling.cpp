@@ -12,11 +12,11 @@
  * \file avg_pool_common_nchw_small_kernel_tiling.cpp
  * \brief
  */
-#include "op_kernel/platform_util.h" // #include "inc/platform.h"
+//#include "op_kernel/platform_util.h" // #include "inc/platform.h"
 #include "runtime2_util.h"
 #include "op_tiling_util.h"
 #include "log/log.h"
-#include "op_log.h"
+//#include "op_log.h"
 
 #include "tiling/tiling_templates_registry.h"
 #include "avg_pool_common_nchw_small_kernel_tiling.h"

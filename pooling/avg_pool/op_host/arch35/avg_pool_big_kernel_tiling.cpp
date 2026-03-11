@@ -13,7 +13,7 @@
 * \brief big kernel imply for avg_pool
 */
 
-#include "inc/platform.h"
+//#include "op_kernel/platform_util.h" 
 #include "tiling/tiling_templates_registry.h"
 #include "log/log.h"
 #include "avg_pool_big_kernel_tiling.h"
@@ -115,7 +115,7 @@ ge::graphStatus AvgPoolCommonBigKernelTiling::GetWorkspaceSize()
 {
     uint32_t sysWorkspace = 0;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = sysWorkspace;
 
     return ge::GRAPH_SUCCESS;

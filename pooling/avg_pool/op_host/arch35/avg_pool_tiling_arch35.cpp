@@ -30,7 +30,7 @@
 // #include "op_tiling_util.h"
 
 #include "register/op_impl_registry.h"
-#include "auto_tiling_context.h"
+//#include "auto_tiling_context.h"
 #include "pooling/avg_pool/op_host/avg_pool_tiling_common.h"
 #include "runtime/runtime2_util.h"
 

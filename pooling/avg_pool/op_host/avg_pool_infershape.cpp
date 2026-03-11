@@ -13,7 +13,7 @@
  * \brief
  */
 #include "graph/utils/type_utils.h"
-#include "op_log.h"
+// #include "op_log.h"
 #include "graph/common_error_codes.h"
 #include "register/op_impl_registry.h"
 #include "util/shape_util.h"
