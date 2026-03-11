@@ -16,14 +16,13 @@
 #ifndef TRANSPOSE_BATCH_BACKWARD_H
 #define TRANSPOSE_BATCH_BACKWARD_H
 #include "common.h"
-#include "transpose_batch_base.h"
 
 namespace ScatterElementsV2NS {
 using namespace AscendC;
 using namespace std;
 
 template <typename T, typename U, typename Q>
-class TransposeBatchBackward : public TransposeBatchBase<T, Q> {
+class TransposeBatchBackward {
 public:
     __aicore__ inline TransposeBatchBackward() {}
 
@@ -229,6 +228,15 @@ private:
 private:
     LocalTensor<U> srcUbLocal;
     LocalTensor<U> dstUbLocal;
+
+    GlobalTensor<T> srcGm;
+    GlobalTensor<Q> dstGm;
+    LocalTensor<uint8_t> allUbLocal;
+    uint32_t batchSize;
+    uint32_t rows;
+    uint32_t cols;
+    uint32_t coreNums;
+    uint32_t* coreId;
 };
 }
 #endif
