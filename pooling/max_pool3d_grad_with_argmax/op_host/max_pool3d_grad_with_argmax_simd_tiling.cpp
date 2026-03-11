@@ -73,11 +73,14 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::InitializationVars()
 bool MaxPool3DGradWithArgmaxNCDHWTiling::IsCapable()
 {
     InitializationVars();
-    if(inputData.inputFormat != ge::Format::FORMAT_NCDHW)
-    {
+    int64_t outDataCount = inputData.nGrad * inputData.cGrad * inputData.dGrad * inputData.hGrad * inputData.wGrad;
+    if (outDataCount < 2560) {
         return false;
     }
-    if (baseData.hProBatchSize >= inputData.hGrad && baseData.wProBatchSize >= inputData.wGrad && baseData.dProBatchSize >= inputData.dGrad) {
+    if (inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
+        return false;
+    }
+    if (baseData.hProBatchSize >= inputData.hGrad && baseData.wProBatchSize >= inputData.wGrad && baseData.wProBatchSize >= inputData.wGrad) {
         return false;
     }
     if(inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
