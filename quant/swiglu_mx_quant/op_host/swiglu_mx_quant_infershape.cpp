@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -24,8 +24,8 @@ namespace {
 constexpr size_t SWIGLU_MX_QUANT_IN_X = 0;
 constexpr size_t SWIGLU_MX_QUANT_OUT_Y = 0;
 constexpr size_t SWIGLU_MX_QUANT_OUT_SCALE = 1;
-constexpr size_t SWIGLU_MX_QUANT_ATTR_ACTIVATE_LEFT = 0;
-constexpr size_t SWIGLU_MX_QUANT_ATTR_ACTIVATE_DIM = 1;
+constexpr size_t SWIGLU_MX_QUANT_ATTR_ACTIVATE_DIM = 0;
+constexpr size_t SWIGLU_MX_QUANT_ATTR_ACTIVATE_LEFT = 1;
 constexpr size_t SWIGLU_MX_QUANT_ATTR_SWIGLU_MODE = 2;
 constexpr size_t SWIGLU_MX_QUANT_ATTR_CLAMP_LIMIT = 3;
 constexpr size_t SWIGLU_MX_QUANT_ATTR_GLU_ALPHA = 4;
@@ -136,6 +136,7 @@ static ge::graphStatus InferShapeForSwigluMxQuant(gert::InferShapeContext* conte
 
 static ge::graphStatus InferDataTypeForSwigluMxQuant(gert::InferDataTypeContext* context)
 {
+    (void)context;  // Unused parameter, required by framework interface
     // y and mxscale data types are determined by dst_type attribute and fixed to FLOAT8_E8M0
     // No need to infer from input
     return ge::GRAPH_SUCCESS;

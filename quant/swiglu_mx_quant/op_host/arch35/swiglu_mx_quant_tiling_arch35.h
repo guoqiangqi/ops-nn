@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <vector>
 #include <string>
+#include <set>
 #include "register/op_def_registry.h"
 #include "register/tilingdata_base.h"
 #include "op_host/tiling_base.h"
@@ -27,36 +28,48 @@
 #include "../../op_kernel/arch35/swiglu_mx_quant_tiling_data.h"
 
 namespace optiling {
-using namespace Ops::NN::Optiling;
 
-// CompileInfo structure
+// ==================== CompileInfo（编译时存储芯片信息）====================
 struct SwigluMxQuantCompileInfo {
-    int64_t coreNum = 0;
-    int64_t ubSize = 0;
+    int64_t totalCoreNum{0};    // 总核数
+    int64_t ubSize{0};          // UB 大小
 };
 
-// TilingParam structure
-struct SwigluMxQuantTilingParam {
-    int64_t ubSize{0};
-    uint32_t vfLen{0};
-    uint32_t workspaceSize{0};
-    bool activateLeft{false};
+// ==================== 输入信息 ====================
+struct SwigluMxQuantInputInfo {
+    ge::DataType xDtype{ge::DT_UNDEFINED};
+    int64_t inputDimX{0};
+    int64_t inputDimY{0};
+    int64_t outputDimX{0};
+    int64_t groupIndexType{0};  // 0=不存在, 1=int32, 2=int64
+};
+
+// ==================== 输出信息 ====================
+struct SwigluMxQuantOutputInfo {
+    ge::DataType yDtype{ge::DT_UNDEFINED};
+    ge::DataType mxscaleDtype{ge::DT_UNDEFINED};
+};
+
+// ==================== 属性参数 ====================
+struct SwigluMxQuantAttrParam {
     int64_t activateDim{-1};
+    bool activateLeft{false};
     int64_t swigluMode{0};
     float clampLimit{7.0f};
     float gluAlpha{1.702f};
     float gluBias{1.0f};
     int64_t axis{-1};
     int64_t dstType{40};
-    int64_t roundMode{4};  // MODE_RINT
+    int64_t roundMode{4};       // MODE_RINT
     int64_t blockSize{32};
     int64_t scaleAlg{0};
     float maxDtypeValue{0.0f};
     int64_t groupMode{0};
     int64_t groupIndexType{0};  // 0=不存在, 1=int32, 2=int64
-    int64_t inputDimX{0};
-    int64_t inputDimY{0};
-    int64_t outputDimX{0};
+};
+
+// ==================== Tiling 计算结果 ====================
+struct SwigluMxQuantTilingResult {
     int64_t basicX{256};
     int64_t basicY{1};
     int64_t maxBasicNumUbDimX{0};
@@ -65,9 +78,7 @@ struct SwigluMxQuantTilingParam {
     int64_t ubTailPerRow{0};
     int64_t isFullLoad{0};
     int64_t usedCoreNum{0};
-    int64_t tilingKey{1000};  // Updated base value to 1000
-
-    // Inter-core split parameters
+    // Inter-core split
     int64_t frontCoreNum{0};
     int64_t frontCoreBasicNumDimY{0};
     int64_t frontCoreLoopTimes{0};
@@ -77,7 +88,7 @@ struct SwigluMxQuantTilingParam {
     int64_t tailCoreLastLoopBasicNum{0};
 };
 
-// Round mode enumeration
+// ==================== Round Mode 枚举 ====================
 enum class RoundModeList {
     MODE_ROUND = 0,
     MODE_FLOOR = 1,
@@ -88,23 +99,48 @@ enum class RoundModeList {
     MODE_UNDEFINED = -1,
 };
 
-// Static helper function declarations
-static ge::graphStatus CheckDtype(const gert::TilingContext* context);
-static ge::graphStatus GetAttr(const gert::TilingContext* context, SwigluMxQuantTilingParam& tilingParam);
-static ge::graphStatus CheckShape(const gert::TilingContext* context);
-static ge::graphStatus SetTilingParams(const gert::TilingContext* context, SwigluMxQuantTilingParam& tilingParam);
-static void SetTilingData(const SwigluMxQuantTilingParam& tilingParam,
-                   SwigluMxQuantTilingData& tilingData);
-static void SetTilingKey(SwigluMxQuantTilingParam& tilingParam);
-static void PrintTilingData(const gert::TilingContext* context, const SwigluMxQuantTilingData& tilingData);
-static RoundModeList GetRoundMode(const std::string& roundMode);
+// ==================== 模块函数声明 ====================
 
-// Main tiling function
+// Phase 1: 输入校验
+static ge::graphStatus ValidateInput(
+    const gert::TilingContext* context,
+    SwigluMxQuantInputInfo& inputInfo);
+
+// Phase 2: 属性解析
+static ge::graphStatus ParseAttrs(
+    const gert::TilingContext* context,
+    SwigluMxQuantAttrParam& attrParam);
+
+// Phase 3: 输出校验
+static ge::graphStatus ValidateOutput(
+    const gert::TilingContext* context,
+    SwigluMxQuantOutputInfo& outputInfo);
+
+// Phase 4: Tiling 计算
+static ge::graphStatus CalculateTiling(
+    const SwigluMxQuantCompileInfo& compileInfo,
+    const SwigluMxQuantInputInfo& inputInfo,
+    SwigluMxQuantTilingResult& result);
+
+// Phase 5: 结果设置
+static int64_t CalculateTilingKey(const SwigluMxQuantAttrParam& attrParam);
+
+static void FillTilingData(
+    const SwigluMxQuantAttrParam& attrParam,
+    const SwigluMxQuantInputInfo& inputInfo,
+    const SwigluMxQuantTilingResult& result,
+    SwigluMxQuantTilingData& tilingData);
+
+static void PrintTilingData(
+    const gert::TilingContext* context,
+    const SwigluMxQuantTilingData& tilingData);
+
+// 辅助函数
+static RoundModeList GetRoundModeEnum(const std::string& roundMode);
+
+// ==================== 主函数声明 ====================
 ge::graphStatus Tiling4SwigluMxQuant(gert::TilingContext* context);
-
-// TilingPrepare function
 ge::graphStatus TilingPrepare4SwigluMxQuant(gert::TilingParseContext* context);
 
 } // namespace optiling
 #endif // QUANT_SWIGLU_MX_QUANT_TILING_ARCH35_H
-

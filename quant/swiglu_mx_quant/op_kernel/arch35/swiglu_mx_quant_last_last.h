@@ -69,7 +69,7 @@ private:
     int64_t realCoreNum_ = 0; // 运行的总核数
     int64_t swigluMode_ = 0; // swigluMode 0 是左右激活， 1是奇偶激活
     int64_t activateLeft_ = 0; // 0 表示false，右半部分激活， 1表示true，左半部分激活
-    float clampLimt_ = 0.0f; //swiglu 上限值
+    float clampLimit_ = 0.0f; //swiglu 上限值
     float gluBias_ = 0.0f; // 变体glu的bias
     float gluAlpha_ = 0.0f; //变体glu的alpha
     int64_t scaleAlg_ = 0; // 0表示ocp算法 目前只做0
@@ -79,7 +79,6 @@ private:
     int64_t dim1HalfSize_ = 0; // 和轴后1维一半的大小，也就是swiglu输出dim1的大小 dim1HalfSize_ = N 是否需要这个tilingdata ???
     int64_t factorDim0Size_ = 0; // 和轴后0维基本块大小 基本块大小是按照1* 256个数来的
     int64_t factorDim1Size_ = 0; // 和轴后1维基本块大小  注意基本块是按照N计算的，不是2N， 也就是可以放多少个256个数
-    int64_t isPad_ = 0; // 1维是否需要补pad，也就是是否32个数对齐 是否需要这个tilingdata ??
     int64_t isFullLoad_ = 0; // 1维是否可以全载  是否需要这个tilingdata ??
     int64_t blockFactor_ = 0; // 对dim0分核，每个核处理多少行， 例如行数172，核数realCoreNum_=64，blockFactor_ = 172/ 64
     int64_t tailBlock_ = 0; // 取余的结果，例如核数64， 行数是172，那么blockFactor = 172/ 64 =2， 前44行每个核处理3行，后面20个核每个核处理2行
@@ -88,10 +87,10 @@ private:
     int64_t loopTimesTDim0_ = 0; // 后面的核0维循环次数，也就是大于tailBlock_的核循环次数
     int64_t tailTDim0_ = 0; //后面的核0维循环尾块，也就是大于tailBlock_的核循环最后一次处理多少数
     int64_t loopTimesDim1_ = 0; // 1维循环次数
-    int64_t tailDim1_ = 0; // 1维最后一次循环的尾块大小，肯定小于256 注意这个也是swiglu后的一般的个数
+    int64_t tailDim1_ = 0; // 1维最后一次循环的尾块大小，肯定小于256 注意这个也是swiglu后的一般的个数 这里也是代表一半
     int64_t groupIndexNum_ = 0; // groupIndex 的shape
 
-    int64_t roundMode_ = 0;    // roundMode 0== rint  1 == round  2 == floor 3 == trunc
+    int64_t roundMode_ = 0;    // 1==rint  2==floor  4==round
 
     // 额外计算的scale，非tilingdata
     int64_t blockOffset_ = 0;
@@ -99,7 +98,7 @@ private:
     int64_t loopTimesDim0_ = 0;
     int64_t tailDim0_ = 0;
     uint16_t f4Emax_ = 0;
-    
+
     int64_t outputScaleRowBytes_ = 0;
     // 后面tilingdata暂定
 };
@@ -173,11 +172,11 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Init(GM
         groupIndexGm_.SetGlobalBuffer((__gm__ T_IDX*)group_index);
     }
     // 开始get tilingData
-    dim0Size_ = tiling_->dim0Size;
-    dim1Size_ = tiling_->dim1Size;
-    realCoreNum_ =  tiling_->realCoreNum;
-    factorDim0Size_ = tiling_->factorDim0Size;
-    factorDim1Size_ = tiling_->factorDim1Size;
+    dim0Size_ = tiling_->inputDimY;
+    dim1Size_ = tiling_->inputDimX;
+    realCoreNum_ =  tiling_->usedCoreNum;
+    factorDim0Size_ = tiling_->maxBasicNumUbDimY;
+    factorDim1Size_ = tiling_->maxBasicNumUbDimX;
     roundMode_= tiling_->roundMode;
 
     // Initialize pipe buffers
@@ -239,21 +238,21 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Init(GM
         loopTimesTDim0_ = (tBlockNum + factorDim0Size_ - 1) / factorDim0Size_; // 后面的核0维循环次数，也就是大于tailBlock_的核循环次数
         tailTDim0_ = tBlockNum - (loopTimesTDim0_ - 1) * factorDim0Size_; //后面的核0维循环尾块，也就是大于tailBlock_的核循环最后一次处理多少数
     } else {
-        blockFactor_ = tiling_->blockFactor;
-        tailBlock_ = tiling_->tailBlock;
-        loopTimesBDim0_ = tiling_->loopTimesBDim0;
-        tailBDim0_ = tiling_->tailBDim0;
-        loopTimesTDim0_ = tiling_->loopTimesTDim0;
-        tailTDim0_ = tiling_->tailTDim0;
+        blockFactor_ = tiling_->tailCoreBasicNumDimY;
+        tailBlock_ = tiling_->frontCoreNum;
+        loopTimesBDim0_ = tiling_->frontCoreLoopTimes;
+        tailBDim0_ = tiling_->frontCoreLastLoopBasicNum;
+        loopTimesTDim0_ = tiling_->tailCoreLoopTimes;
+        tailTDim0_ = tiling_->tailCoreLastLoopBasicNum;
     }
     swigluMode_ = tiling_->swigluMode;
     activateLeft_ = tiling_->activateLeft;
-    clampLimt_ = tiling_->clampLimt;
+    clampLimit_ = tiling_->clampLimit;
     gluBias_ = tiling_->gluBias;
     gluAlpha_ = tiling_->gluAlpha;
     scaleAlg_ = tiling_->scaleAlg;
-    loopTimesDim1_ = tiling_->loopTimesDim1;
-    tailDim1_ = tiling_->tailDim1;
+    loopTimesDim1_ = tiling_->ubLoopPerRow;
+    tailDim1_ = tiling_->ubTailPerRow; //注意这个是一半的数
     if (blockIdx_ < tailBlock_) {
         blockFactorNum_ = blockFactor_ + 1;
         blockOffset_ = blockIdx_ * blockFactorNum_;
@@ -265,7 +264,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Init(GM
         loopTimesDim0_ = loopTimesTDim0_;
         tailDim0_ = tailTDim0_;
     }
-    outputScaleRowBytes_ = (dim1Size_ + 32 -1) / 32;
+    outputScaleRowBytes_ = ((dim1Size_/2) + 32 -1) / 32;
     if (outputScaleRowBytes_ % 2 != 0) {
         outputScaleRowBytes_ = outputScaleRowBytes_ + 1;
     }
@@ -282,7 +281,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Process
         return;
     }
     int64_t dim1Size = factorDim1Size_*256;
-    int64_t scaleNum = ((tailDim1_ / 2) + 32 -1) / 32;
+    int64_t scaleNum = (tailDim1_  + 32 -1) / 32;
     int64_t dim1AlignSize = scaleNum * 32;
     if (scaleNum % 2 != 0) {
         dim1AlignSize = dim1AlignSize + 32;
@@ -291,7 +290,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Process
     for(int64_t dim0LoopIdx = 0; dim0LoopIdx < loopTimesDim0_; dim0LoopIdx++) {
         int64_t dim0Size = dim0LoopIdx == loopTimesDim0_ - 1 ? tailDim0_ : factorDim0Size_;
         for(int64_t dim1LoopIdx = 0; dim1LoopIdx < loopTimesDim1_; dim1LoopIdx++) {
-            int64_t dim1SizeNow = dim1LoopIdx == loopTimesDim1_ - 1 ? tailDim1_/ 2 : dim1Size; //注意这里传的都是一半的值
+            int64_t dim1SizeNow = dim1LoopIdx == loopTimesDim1_ - 1 ? tailDim1_ : dim1Size; //注意这里传的都是一半的值
             bool isTailDim1 = dim1LoopIdx == loopTimesDim1_ - 1 ? true : false;
             int64_t dim1AlignSizeNow = dim1LoopIdx == loopTimesDim1_ - 1 ? dim1AlignSize : dim1Size;
             CopyIn(dim0LoopIdx, dim1LoopIdx, dim0Size, dim1SizeNow); // copyin没做pad，在后续vf操作补pad
@@ -409,11 +408,11 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
     ComputeScale(maxExpUbAddr, mxScaleLocalAddr, halfScaleLocalAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
     LocalTensor<int8_t> outLocal = outQuey_.AllocTensor<int8_t>();
     auto outLocalAddr = (__ubuf__ int8_t *)outLocal.GetPhyAddr();
-    if (roundMode_ == 0) { // RINT
+    if (roundMode_ == 1) { // RINT
         ComputeData<T, U, RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(swigluUbAddr, halfScaleLocalAddr, outLocalAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
-    } else if (roundMode_ == 1) { //ROUND
+    } else if (roundMode_ == 4) { //ROUND
         ComputeData<T, U, RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(swigluUbAddr, halfScaleLocalAddr, outLocalAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
-    } else{ // FLOOR
+    } else{ // FLOOR 2
         ComputeData<T, U, RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(swigluUbAddr, halfScaleLocalAddr, outLocalAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
     }
     outQuey_.EnQue(outLocal);
@@ -579,8 +578,8 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
     uint32_t mask3Num = 0;
     T numZero = 0;
     float negScalarOne = -1.0f;
-    float clampLimt = clampLimt_;
-    float negClampLit = -clampLimt_;
+    float clampLimit = clampLimit_;
+    float negClampLimit = -clampLimit_;
     float negAplha = -gluAlpha_; 
     float scalarOne = 1.0f;
     float gluBias = gluBias_;
@@ -633,14 +632,14 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
                 AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX2F, vregX2, mask); // // 64
 
                 AscendC::MicroAPI::DeInterleave(vregX1DeF, vregX2DeF, vregX1F, vregX2F);
-                AscendC::MicroAPI::Mins(minsReg, vregX1DeF, clampLimt, mask);
+                AscendC::MicroAPI::Mins(minsReg, vregX1DeF, clampLimit, mask);
                 AscendC::MicroAPI::Muls(mulsReg, minsReg, negAplha, mask);
                 AscendC::MicroAPI::Exp(expReg, mulsReg, mask);
                 AscendC::MicroAPI::Adds(addsReg, expReg, scalarOne, mask);
                 AscendC::MicroAPI::Div<float, &DIV_MODE>(sigmoidReg, vregX1DeF, addsReg, mask);
 
-                AscendC::MicroAPI::Mins(vregX2DeF, vregX2DeF, clampLimt, mask);
-                AscendC::MicroAPI::Maxs(vregX2DeF, vregX2DeF, negClampLit, mask);
+                AscendC::MicroAPI::Mins(vregX2DeF, vregX2DeF, clampLimit, mask);
+                AscendC::MicroAPI::Maxs(vregX2DeF, vregX2DeF, negClampLimit, mask);
                 AscendC::MicroAPI::Adds(vregX2DeF, vregX2DeF, gluBias, mask);
 
                 AscendC::MicroAPI::Mul(outFReg, sigmoidReg, vregX2DeF, mask);
@@ -659,14 +658,14 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
                 AscendC::MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vregX2F, vregX2, mask1); // // 64
 
                 AscendC::MicroAPI::DeInterleave(vregX1DeF, vregX2DeF, vregX1F, vregX2F);
-                AscendC::MicroAPI::Mins(minsReg, vregX1DeF, clampLimt, mask1);
+                AscendC::MicroAPI::Mins(minsReg, vregX1DeF, clampLimit, mask1);
                 AscendC::MicroAPI::Muls(mulsReg, minsReg, negAplha, mask1);
                 AscendC::MicroAPI::Exp(expReg, mulsReg, mask1);
                 AscendC::MicroAPI::Adds(addsReg, expReg, scalarOne, mask1);
                 AscendC::MicroAPI::Div<float, &DIV_MODE>(sigmoidReg, vregX1DeF, addsReg, mask1);
 
-                AscendC::MicroAPI::Mins(vregX2DeF, vregX2DeF, clampLimt, mask1);
-                AscendC::MicroAPI::Maxs(vregX2DeF, vregX2DeF, negClampLit, mask1);
+                AscendC::MicroAPI::Mins(vregX2DeF, vregX2DeF, clampLimit, mask1);
+                AscendC::MicroAPI::Maxs(vregX2DeF, vregX2DeF, negClampLimit, mask1);
                 AscendC::MicroAPI::Adds(vregX2DeF, vregX2DeF, gluBias, mask1);
 
                 AscendC::MicroAPI::Mul(outFReg, sigmoidReg, vregX2DeF, mask1);
@@ -808,7 +807,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::CopyOut
     copyOutParamData.blockLen = dim1OnceSize / 2; //usedFactorDim1 * blockSize_ / DIGIT_TWO;
     copyOutParamData.srcStride = (dim1OnceSizeAlgin / 2 - copyOutParamData.blockLen) / 32; // ub需要一个block对齐，除以32就是为了计算有多少个block
     copyOutParamData.dstStride = dim1Size_ / 2 - copyOutParamData.blockLen;
-    int64_t offset = (blockOffset_ + dim0LoopIdx*factorDim0Size_)*dim1Size_/2 + dim1LoopIdx*factorDim1Size_*256 / 2;
+    int64_t offset = (blockOffset_ + dim0LoopIdx*factorDim0Size_)*dim1Size_/4 + dim1LoopIdx*factorDim1Size_*256 / 2;
 
     DataCopyPad<uint8_t, PaddingMode::Compact>(yGm_[offset], outLocal, copyOutParamData);
 

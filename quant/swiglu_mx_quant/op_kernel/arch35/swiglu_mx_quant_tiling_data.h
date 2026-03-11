@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -7,38 +7,58 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+
 /*!
  * \file swiglu_mx_quant_tiling_data.h
- * \brief swiglu_mx_quant_tiling_data.h
+ * \brief Tiling data structure for SwiGLU + MX quantization
  */
 
-#ifndef _SWIGLU_MX_QUANT_TILING_DATA_H_
-#define _SWIGLU_MX_QUANT_TILING_DATA_H_
+#ifndef SWIGLU_MX_QUANT_TILING_DATA_H
+#define SWIGLU_MX_QUANT_TILING_DATA_H
+
+#include "kernel_tiling/kernel_tiling.h"
 
 struct SwigluMxQuantTilingData {
-    int64_t realCoreNum; // 运行的总核数
-    int64_t swigluMode; // swigluMode 0 是左右激活， 1是奇偶激活
-    int64_t activateLeft; // 0 表示false，右半部分激活， 1表示true，左半部分激活
-    int64_t scaleAlg; // 0表示ocp算法 目前只做0
-    int64_t dim0Size; // 和轴后0维度大小  和轴后的shape是 M,2N,  dim0Size_ = M
-    int64_t dim1Size; // 和轴后1维度大小 dim1Size_ = 2N
-    int64_t dim1HalfSize; // 和轴后1维一半的大小，也就是swiglu输出dim1的大小 dim1HalfSize_ = N 是否需要这个tilingdata ???
-    int64_t factorDim0Size; // 和轴后0维基本块大小 基本块大小是按照1* 256个数来的
-    int64_t factorDim1Size; // 和轴后1维基本块大小  注意基本块是按照N计算的，不是2N， 也就是可以放多少个256个数
-    int64_t isPad_; // 1维是否需要补pad，也就是是否32个数对齐 是否需要这个tilingdata ??
-    int64_t isFullLoad; // 1维是否可以全载  是否需要这个tilingdata ??
-    int64_t blockFactor; // 对dim0分核，每个核处理多少行， 例如行数172，核数realCoreNum_=64，blockFactor_ = 172/ 64
-    int64_t tailBlock; // 取余的结果，例如核数64， 行数是172，那么blockFactor = 172/ 64 =2， 前44行每个核处理3行，后面20个核每个核处理2行
-    int64_t loopTimesBDim0; // 前面的核0维循环次数，也就是tailBlock_个核循环次数
-    int64_t tailBDim0; // 前面的核0维循环尾块大小，也就是tailBlock_个核循环最后一次处理多少行
-    int64_t loopTimesTDim0; // 后面的核0维循环次数，也就是大于tailBlock_的核循环次数
-    int64_t tailTDim0; //后面的核0维循环尾块，也就是大于tailBlock_的核循环最后一次处理多少数
-    int64_t loopTimesDim1; // 1维循环次数
-    int64_t tailDim1; // 1维最后一次循环的尾块大小，肯定小于256 注意这个也是swiglu后的一般的个数
-    int64_t groupIndexNum; // groupIndex 的shape
-    int64_t roundMode; // roundMode属性结果 roundMode 0== rint  1 == round  2 == floor
-    float clampLimt; //swiglu 上限值
-    float gluBias; // 变体glu的bias
-    float gluAlpha; //变体glu的alpha
+    // Basic parameters
+    int64_t usedCoreNum;          // Actual number of cores used
+
+    // Data shape information
+    int64_t inputDimX;            // Input x -1 axis dimension
+    int64_t inputDimY;            // Input x -2 axis dimension
+    int64_t outputDimX;           // Output y -1 axis dimension 不需要
+
+    // Memory allocation parameters
+    int64_t basicX;               // Basic block -1 axis element count  固定死的，后续可以删除不需要
+    int64_t basicY;               // Basic block -2 axis element count  固定死的，后续可以删除不需要
+    int64_t maxBasicNumUbDimX;    // Number of basic blocks in -1 axis per UB iteration
+    int64_t maxBasicNumUbDimY;    // Number of basic blocks in -2 axis per UB iteration
+    int64_t ubLoopPerRow;         // UB loops per row for non-full-load scenario
+    int64_t ubTailPerRow;         // Tail elements per row for non-full-load scenario
+    int64_t isFullLoad;           // Whether it's a full-load scenario (1=full-load, 0=non-full-load) 不需要
+
+    // Inter-core split parameters
+    int64_t frontCoreNum;               // Front cores: number of cores that process one extra block
+    int64_t frontCoreBasicNumDimY;      // Front cores: basic blocks in -2 axis  不需要 因为他=tailCoreBasicNumDimY + 1
+    int64_t frontCoreLoopTimes;         // Front cores: loop times
+    int64_t frontCoreLastLoopBasicNum;  // Front cores: basic blocks in last loop
+    int64_t tailCoreBasicNumDimY;       // Tail core: basic blocks in -2 axis
+    int64_t tailCoreLoopTimes;          // Tail core: loop times
+    int64_t tailCoreLastLoopBasicNum;   // Tail core: basic blocks in last loop
+    // Quantization related parameters
+    int64_t dstType;              // Target quantization type 不需要
+    int64_t roundMode;            // Rounding mode
+    int64_t blockSize;            // Block size for quantization
+    int64_t scaleAlg;             // Scale algorithm (0=OCP, 1=cuBLAS, 2=RNE)
+    int64_t groupMode;            // Group index mode (0=count, 1=cumsum)
+    int64_t groupIndexNum;
+
+    // SwiGLU related parameters (reserved, using float type as per README)
+    int64_t activateLeft;         // SwiGLU left/right activation (reserved)
+    int64_t swiGluMode;           // SwiGLU or variant mode (reserved)
+    float clampLimit;              // Clamp limit for SwiGLU variant (reserved, float)
+    float gluAlpha;                // Alpha for SwiGLU variant (reserved, float)
+    float gluBias;                 // Bias for SwiGLU variant (reserved, float)
+    float maxDtypeValue;           // Maximum dtype value (reserved, used when scale_alg=2 and dst_type=FP4_E1M2)
+    
 };
-#endif
+#endif // SWIGLU_MX_QUANT_TILING_DATA_H

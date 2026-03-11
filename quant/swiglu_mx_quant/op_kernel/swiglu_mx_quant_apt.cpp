@@ -32,19 +32,19 @@ extern "C" __global__ __aicore__ void swiglu_mx_quant(GM_ADDR x, GM_ADDR group_i
     // Get data type information from tiling
     // For current implementation: only support FP8_E4M3FN (dst_type=2)
     // with FP16 input and FP32 computation
-    if (TILING_KEY_IS(2000)) {
+    if (TILING_KEY_IS(1000)) {
         // activate_dim=-1, axis=-1 group_index不存在
         SwigluMxQuant::SwigluMxQuantLastLast<DTYPE_X, DTYPE_Y, int32_t, false> op;
         op.Init(x, group_index, y, mxscale, usrWorkspace, &tilingData, &pipe);
         op.Process();
     }
-    if (TILING_KEY_IS(2100)) {
+    if (TILING_KEY_IS(1100)) {
         // activate_dim=-1, axis=-1 group_index存在且为int32
         SwigluMxQuant::SwigluMxQuantLastLast<DTYPE_X, DTYPE_Y, int32_t, true> op;
         op.Init(x, group_index,y, mxscale, usrWorkspace, &tilingData, &pipe);
         op.Process();
     }
-    if (TILING_KEY_IS(2200)) {
+    if (TILING_KEY_IS(1200)) {
         // activate_dim=-1, axis=-1 group_index存在且为int64
         SwigluMxQuant::SwigluMxQuantLastLast<DTYPE_X, DTYPE_Y, int64_t, true> op;
         op.Init(x, group_index,y, mxscale, usrWorkspace, &tilingData, &pipe);
