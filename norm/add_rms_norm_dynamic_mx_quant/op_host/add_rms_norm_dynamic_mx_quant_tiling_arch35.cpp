@@ -318,7 +318,7 @@ bool AddRmsNormDynamicMxQuantTiling::CheckMxQuantParams()
     const bool* outputRstdPtr = attrs->GetAttrPointer<bool>(OUTPUT_RSTD_ATTR_INDEX);
     if (outputRstdPtr != nullptr) {
         bool outputRstd = *outputRstdPtr;
-        if (outputRstd == True) {
+        if (outputRstd == true) {
             rstdFlag_ = 1;
         }
     }
