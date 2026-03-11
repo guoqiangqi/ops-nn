@@ -69,29 +69,29 @@ public:
         if (this->batchSize == 1) {
             this->ProcessMiddleDimBatchSizeOne();
         } else {
-            // this->ProcessMiddleDimBatchSizeMore();
-            // x转置到updates上
-            using V = typename std::conditional<
-                  std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
-                  half,
-                  T
-                  >::type;
-            uint32_t coreId = 0;
-            AscendC::PRINTF("batchSize: %u, xDim0: %u, xDim1: %u\n", this->batchSize, this->xDim0, this->xDim1);
+            this->ProcessMiddleDimBatchSizeMore();
+            // 调试代码
+            // using V = typename std::conditional<
+            //       std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
+            //       half,
+            //       T
+            //       >::type;
+            // uint32_t coreId = 0;
+            // AscendC::PRINTF("batchSize: %u, xDim0: %u, xDim1: %u\n", this->batchSize, this->xDim0, this->xDim1);
             
-            ScatterElementsV2NS::TransposeBatchForward<T, V, T> transposeVarBatchForward;
-            transposeVarBatchForward.Init(this->xGm, this->updatesGm, this->allUbLocal);
-            transposeVarBatchForward.SetCoreId(&coreId);
-            transposeVarBatchForward.SetShape(this->batchSize, this->xDim0, this->xDim1);
-            transposeVarBatchForward.SetCoreNums(this->coreNums);
-            transposeVarBatchForward.Process();
-            SyncAll();
-            ScatterElementsV2NS::TransposeBatchBackward<T, V, T> transposeDataBatchBackward;
-            transposeDataBatchBackward.Init(this->updatesGm, this->xGm, this->allUbLocal);
-            transposeDataBatchBackward.SetCoreId(&coreId);
-            transposeDataBatchBackward.SetShape(this->batchSize, this->xDim1, this->xDim0);
-            transposeDataBatchBackward.SetCoreNums(this->coreNums);
-            transposeDataBatchBackward.Process();
+            // ScatterElementsV2NS::TransposeBatchForward<T, V, T> transposeVarBatchForward;
+            // transposeVarBatchForward.Init(this->xGm, this->updatesGm, this->allUbLocal);
+            // transposeVarBatchForward.SetCoreId(&coreId);
+            // transposeVarBatchForward.SetShape(this->batchSize, this->xDim0, this->xDim1);
+            // transposeVarBatchForward.SetCoreNums(this->coreNums);
+            // transposeVarBatchForward.Process();
+            // SyncAll();
+            // ScatterElementsV2NS::TransposeBatchBackward<T, V, T> transposeDataBatchBackward;
+            // transposeDataBatchBackward.Init(this->updatesGm, this->xGm, this->allUbLocal);
+            // transposeDataBatchBackward.SetCoreId(&coreId);
+            // transposeDataBatchBackward.SetShape(this->batchSize, this->xDim1, this->xDim0);
+            // transposeDataBatchBackward.SetCoreNums(this->coreNums);
+            // transposeDataBatchBackward.Process();
         }
     }
 
