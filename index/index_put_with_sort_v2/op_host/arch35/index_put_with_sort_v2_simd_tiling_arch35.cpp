@@ -74,7 +74,7 @@ void IndexPutWithSortV2SIMDTiling::LogTilingResult()
 void IndexPutWithSortV2SIMDTiling::SetTilingData()
 {
     IndexPutWithSortV2SimdTilingData* tilingData =
-        context_->GetTilingData<IndexPutWithSortV2SimdTilingData>();
+    context_->GetTilingData<IndexPutWithSortV2SimdTilingData>();
     tilingData->nonIndexedDimNum = static_cast<int64_t>(nonIndexedDimNum_);
     tilingData->indexedDimSize = indexedDimSize_;
     tilingData->nonIndexedDimSize = nonIndexedDimSize_;
