@@ -101,14 +101,15 @@ public:
     int64_t indicesNum;
     int64_t splitQ;
     int64_t usedCoreNum;
-    int64_t perCorePreBlockNum;
-    int64_t tailBlockNum;                // 表示前tailBlockNum个核，多处理一个block.
+    int64_t blockFactorPN;
+    int64_t usedCoreNumPN;
+    int64_t tailBlockNumPN;                // 表示前tailBlockNumPN个核，多处理一个block.
     int64_t usedCoreNumQ;
-    int64_t blockFactorQ;                // 核间切分Q,每个核处理的大小
+    int64_t blockFactorQ;                  // 核间切分Q,每个核处理的大小
     int64_t blockTailQ;
     int64_t blockFactorUbBufferMask;
     int64_t blockFactorTileNumQ;
-    int64_t blockFactorUbFactorQ;        // 核内切分，每次Q搬运的个数
+    int64_t blockFactorUbFactorQ;          // 核内切分，每次Q搬运的个数
     int64_t blockFactorUbTailQ;
     int64_t blockTailUbBufferMask;
     int64_t blockTailTileNumQ;

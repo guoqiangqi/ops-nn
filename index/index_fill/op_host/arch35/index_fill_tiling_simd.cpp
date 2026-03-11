@@ -45,13 +45,15 @@ bool IndexFillSimdTiling::IsCapable()
 
 void IndexFillSimdTiling::CalcUsedCoreNum()
 {
-    perCorePreBlockNum_ = inputData.P * inputData.N / coreNum_;
-    tailBlockNum_ = inputData.P * inputData.N - perCorePreBlockNum_ * coreNum_;
-    if (perCorePreBlockNum_ > 0) {
-        usedCoreNum_ = coreNum_;
-    } else {
-        usedCoreNum_ = tailBlockNum_;
+    // usedCoreNumPN表示PN两个维度使用的核数.
+    usedCoreNumPN_ = coreNum_;
+    uint64_t pn = inputData.P * inputData.N;
+    blockFactorPN_ = pn / usedCoreNumPN_;
+    tailBlockNumPN_ = pn - blockFactorPN_ * usedCoreNumPN_;
+    if (blockFactorPN_ <= 0) {
+        usedCoreNumPN_ = tailBlockNumPN_;
     }
+
     usedCoreNumQ_ = 1;
     // q较大时需要切分q，计算切分q所需要的分核数，且一定是p*n较小的场景
     while (usedCoreNum_ * usedCoreNumQ_ < coreNum_ / 2 &&
@@ -61,7 +63,8 @@ void IndexFillSimdTiling::CalcUsedCoreNum()
     }
     blockFactorQ_ = Ops::Base::CeilDiv(inputData.Q, usedCoreNumQ_);
     blockTailQ_ = inputData.Q - blockFactorQ_ * (usedCoreNumQ_ - 1);
-    usedCoreNum_ = usedCoreNum_ * usedCoreNumQ_;
+
+    usedCoreNum_ = usedCoreNumPN_ * usedCoreNumQ_;
 }
 
 void IndexFillSimdTiling::CalcUBBlock()
@@ -86,7 +89,7 @@ void IndexFillSimdTiling::CalcUBBlock()
     }
 
     OP_LOGI(context_->GetNodeName(), "-----CalcUBBlock enter 03---");
-    blockFactorUbFactorQ_ = std:min(blockFactorUbFactorQ_, blockFactorQ_);
+    blockFactorUbFactorQ_ = std::min(blockFactorUbFactorQ_, blockFactorQ_);
     blockFactorTileNumQ_ = Ops::Base::CeilDiv(blockFactorQ_, blockFactorUbFactorQ_);
     blockFactorUbTailQ_ = blockFactorQ_ - (blockFactorTileNumQ_ - 1) * blockFactorUbFactorQ_;
     OP_LOGI(context_->GetNodeName(), "-----CalcUBBlock enter 04---");
@@ -156,8 +159,9 @@ void IndexFillSimdTiling::SetTilingData()
     tilingData->indicesNum = static_cast<int64_t>(inputData.indicesNum);
     tilingData->splitQ = static_cast<int64_t>(splitQ_);
     tilingData->usedCoreNum = static_cast<int64_t>(usedCoreNum_);
-    tilingData->perCorePreBlockNum = static_cast<int64_t>(perCorePreBlockNum_);
-    tilingData->tailBlockNum = static_cast<int64_t>(tailBlockNum_);
+    tilingData->blockFactorPN = static_cast<int64_t>(blockFactorPN_);
+    tilingData->usedCoreNumPN = static_cast<int64_t>(usedCoreNumPN_);
+    tilingData->tailBlockNumPN = static_cast<int64_t>(tailBlockNumPN_);
     tilingData->usedCoreNumQ = static_cast<int64_t>(usedCoreNumQ_);
     tilingData->blockFactorQ = static_cast<int64_t>(blockFactorQ_);
     tilingData->blockTailQ = static_cast<int64_t>(blockTailQ_);
@@ -182,8 +186,8 @@ void IndexFillSimdTiling::DumpTilingInfo()
     info << "\n coreNum: " << coreNum_;
     info << "\n dtypeSize: " << inputData.dtypeSize;
     info << "\n usedCoreNum: " << tilingData->usedCoreNum;
-    info << "\n perCorePreBlockNum: " << tilingData->perCorePreBlockNum;
-    info << "\n tailBlockNum: " << tilingData->tailBlockNum;
+    info << "\n blockFactorPN: " << tilingData->blockFactorPN;
+    info << "\n tailBlockNumPN: " << tilingData->tailBlockNumPN;
     info << "\n usedCoreNumQ: " << tilingData->usedCoreNumQ;
     info << "\n blockFactorQ: " << tilingData->blockFactorQ;
     info << "\n blockTailQ: " << tilingData->blockTailQ;

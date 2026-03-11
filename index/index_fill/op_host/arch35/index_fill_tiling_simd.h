@@ -31,9 +31,10 @@ public:
     }
 private:
     uint64_t splitQ_ = 0;
-    uint64_t perCorePreBlockNum_;
-    uint64_t tailBlockNum_;
+    uint64_t blockFactorPN_;
+    uint64_t tailBlockNumPN_;
     uint64_t usedCoreNumQ_;
+    uint64_t usedCoreNumPN_;
     uint64_t blockFactorQ_;
     uint64_t blockTailQ_;
     uint64_t blockFactorUbBufferMask_;

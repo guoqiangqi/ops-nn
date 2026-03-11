@@ -208,12 +208,12 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
     } else {
         uint64_t endIdx = 0;
         uint64_t startIdx = 0;
-        if (blockIdx_ < tilingData_.tailBlockNum) {
-            startIdx = blockIdx_ * (tilingData_.perCorePreBlockNum + 1);
-            endIdx = startIdx + tilingData_.perCorePreBlockNum + 1;
+        if (blockIdx_ < tilingData_.tailBlockNumPN) {
+            startIdx = blockIdx_ * (tilingData_.blockFactorPN + 1);
+            endIdx = startIdx + tilingData_.blockFactorPN + 1;
         } else {
-            startIdx = tilingData_.tailBlockNum * (tilingData_.perCorePreBlockNum + 1) + (blockIdx_ - tilingData_.tailBlockNum) * tilingData_.perCorePreBlockNum;
-            endIdx = startIdx + tilingData_.perCorePreBlockNum;
+            startIdx = tilingData_.tailBlockNumPN * (tilingData_.blockFactorPN + 1) + (blockIdx_ - tilingData_.tailBlockNumPN) * tilingData_.blockFactorPN;
+            endIdx = startIdx + tilingData_.blockFactorPN;
         }
 
         for (uint64_t idx = startIdx; idx < endIdx; idx++) {
