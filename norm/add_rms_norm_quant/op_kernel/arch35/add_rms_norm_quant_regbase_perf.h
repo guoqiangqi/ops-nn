@@ -57,7 +57,6 @@ public:
         zeroPointsDtypeSize = blockSize / sizeof(T_ZEROPOINTS);
         yDtypeSize = blockSize / sizeof(T_Y);
 
-
         // dtype align
         xGammaAlign = CeilDiv(baseN, static_cast<int64_t>(xDtypeSize)) * static_cast<int64_t>(xDtypeSize);
         scalesAlign = CeilDiv(baseN, static_cast<int64_t>(scalesDtypeSize)) * static_cast<int64_t>(scalesDtypeSize);
@@ -173,7 +172,6 @@ public:
                 outQueueY2.EnQue<T_Y>(y2Local);
             }
             CopyOutY(gmOffset, realM);
-
         }
         inQueueOther.FreeTensor(otherLocal);
     }
@@ -244,7 +242,6 @@ private:
             localOffset = localOffset + zeroPointsAlign * sizeof(T_ZEROPOINTS);
             DataCopyPad(zeroPoints2Local, zeroPoints2Gm, copyInParamszeroPoints, dataCopyPadExtParamszeroPoints);
         }
-
     }
     __aicore__ inline void CopyInXMutiMoveAlign(uint64_t gmOffset, uint32_t realM)
     {
@@ -295,8 +292,11 @@ __aicore__ inline void StoreTensorForDtypeTOut(
     } else if constexpr (IsSameType<T_OUT, int8_t>::value) {
         RegTensor<T_OUT> xOut;
         RegTensor<half> xRegFp16;
+        RegTensor<int32_t> xRegInt32;
+        Cast<int32_t, float, castTraitFp322Int32>(xRegInt32, xRegFp32, preg);
+        Cast<float, int32_t, castTraitInt322Fp32>(xRegFp32, xRegInt32, preg);
         Cast<half, float, castTraitFp322Fp16>(xRegFp16, xRegFp32, preg);
-        Cast<int8_t, half, castTraitFp162Int8>(xOut, xRegFp16, preg);
+        Cast<T_OUT, half, castTraitFp162Int8>(xOut, xRegFp16, preg);
         DataCopy<T_OUT, StoreDist::DIST_PACK4_B32>(dst + offset, xOut, preg);
     } else if constexpr (IsSameType<T_OUT, fp8_e4m3fn_t>::value || IsSameType<T_OUT, fp8_e5m2_t>::value) {
         RegTensor<T_OUT> xOut;
@@ -700,9 +700,7 @@ __aicore__ inline void StoreTensorForDtypeTOut(
                 }
             }
         }
-        
     }
-
 
 private:
     TPipe* pipe_ = nullptr;
