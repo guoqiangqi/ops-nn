@@ -163,14 +163,14 @@ ge::graphStatus AvgPoolV2TilingCube(gert::TilingContext* context, const string o
     OP_LOGE_IF(inputDesc == nullptr, GRAPH_FAILED, opType, "Get input failed.");
 
     auto inputShape = context->GetInputShape(X_IDX_AVGPOOLV2);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, inputShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
     auto shapeIn = inputShape->GetStorageShape();
     // Check y shape
     const gert::CompileTimeTensorDesc* OutputDesc = context->GetOutputDesc(OUT_IDX_AVGPOOLV2);
     OP_LOGE_IF(OutputDesc == nullptr, GRAPH_FAILED, opType, "Get output failed.");
 
     auto outShape = context->GetOutputShape(OUT_IDX_AVGPOOLV2);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, outShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
     auto shapeOut = outShape->GetStorageShape();
     if (shapeIn.GetDimNum() == 0 || shapeOut.GetDimNum() == 0) {
         return GRAPH_FAILED;
@@ -250,7 +250,7 @@ bool getParseInfo(const string& opType, const nlohmann::json& opCompileInfo, Avg
     }
     // get tilingKeyList
     for (auto& item: opCompileInfo["_vars"].items()) {
-        OP_TILING_CHECK(!optiling::GetCompileValue(opCompileInfo["_vars"], item.key(), opInfo.varMap),
+        OP_CHECK_IF(!optiling::GetCompileValue(opCompileInfo["_vars"], item.key(), opInfo.varMap),
             CUBE_INNER_ERR_REPORT(opType.c_str(), "AvgPoolV2TilingParseFunc, getParseInfo, get varMap error."),
                                   return false);
         opInfo.tilingKeyList.push_back(item.key());

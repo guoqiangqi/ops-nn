@@ -107,13 +107,13 @@ static ge::graphStatus CheckShape(gert::TilingContext* context, gert::Shape& inp
 static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, AvgPoolInputInfo& inputData, AvgPoolCommon& commInfo)
 {
     auto inputX = context->GetInputShape(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, inputX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
     auto inputShape = ops::EnsureNotScalar(inputX->GetStorageShape());
     auto outX = context->GetOutputShape(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, outX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outX);
     auto outShape = ops::EnsureNotScalar(outX->GetStorageShape());
     auto inputDesc = context->GetInputDesc(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     auto dtype = inputDesc->GetDataType();
     if (IsInvalidType(dtype)) {
         OP_LOGE(context->GetNodeName(), "AvgPool: invalid dtype");
@@ -155,7 +155,7 @@ static ge::graphStatus GetStrideInfo(gert::TilingContext* context, const gert::R
                                     AvgPoolInputInfo& inputData, const AvgPoolCommon& commInfo)
 {
     auto stride = runtimeAttrs->GetListInt(STRIDE_POS);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, stride);
+    OP_CHECK_NULL_WITH_CONTEXT(context, stride);
     auto strideDim = stride->GetSize();
     OP_CHECK_IF(strideDim != ONE_DIMS && strideDim != HW_DIMS && strideDim != NCHW_DIMS,
                     OP_LOGE(context, "AvgPool: stride must have %d, %d, or %d elements ",
@@ -187,7 +187,7 @@ static ge::graphStatus GetKernelKsizeInfo(gert::TilingContext* context, const ge
                                 AvgPoolInputInfo& inputData, const AvgPoolCommon& commInfo)
 {
     auto kernelSize = runtimeAttrs->GetListInt(KERNEL_POS);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, kernelSize);
+    OP_CHECK_NULL_WITH_CONTEXT(context, kernelSize);
     auto kSizeDim = kernelSize->GetSize();
     OP_CHECK_IF(
         kSizeDim != ONE_DIMS && kSizeDim != HW_DIMS && kSizeDim != NCHW_DIMS,
@@ -244,7 +244,7 @@ static ge::graphStatus GetAttrsInfo(gert::TilingContext* context, const gert::Ru
                             AvgPoolInputInfo& inputData, AvgPoolCommon& commInfo)
 {
     const char* padMode = runtimeAttrs->GetAttrPointer<char>(PADDING_POS);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, padMode);
+    OP_CHECK_NULL_WITH_CONTEXT(context, padMode);
     commInfo.padModeStr = padMode;
     OP_CHECK_IF(
         IsInvalidPaddingMode(commInfo.padModeStr),
@@ -349,7 +349,7 @@ ge::graphStatus GetAvgPoolShapeAttrsInfo(gert::TilingContext* context, AvgPoolIn
 {
     auto runtimeAttrs = context->GetAttrs();
     AvgPoolCommon commInfo;
-    OPS_CHECK_NULL_WITH_CONTEXT(context, runtimeAttrs);
+    OP_CHECK_NULL_WITH_CONTEXT(context, runtimeAttrs);
     OP_CHECK_IF(GetAttrsInfo(context, runtimeAttrs, inputData, commInfo) != ge::GRAPH_SUCCESS,
                     OP_LOGE(context, "GetAttrsInfo fail."), 
                     return ge::GRAPH_FAILED);
