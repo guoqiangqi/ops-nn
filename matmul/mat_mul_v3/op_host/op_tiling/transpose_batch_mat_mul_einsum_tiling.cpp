@@ -24,7 +24,9 @@
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
 #include "../../op_kernel/transpose_batch_mat_mul_tiling_key.h"
-#include "../../op_kernel/pp_matmul_fp16_nz_tiling_data.h"
+#include "../../op_kernel/transpose_batch_mat_mul_tiling_data.h"
+
+#include "../../op_kernel/arch310p/pp_matmul_nz_tiling_data.h"
 
 #include <tiling/platform/platform_ascendc.h>
 
