@@ -38,6 +38,7 @@ struct SwigluMxQuantCompileInfo {
 // ==================== 输入信息 ====================
 struct SwigluMxQuantInputInfo {
     ge::DataType xDtype{ge::DT_UNDEFINED};
+    int64_t dimNum{0};              // 输入维度数量
     int64_t inputDimX{0};
     int64_t inputDimY{0};
     int64_t outputDimX{0};
@@ -101,44 +102,41 @@ enum class RoundModeList {
     MODE_UNDEFINED = -1,
 };
 
-// ==================== 模块函数声明 ====================
+// ==================== SwigluMxQuantRegbaseTiling 类定义 ====================
 
-// Phase 1: 输入校验
-static ge::graphStatus ValidateInput(
-    const gert::TilingContext* context,
-    SwigluMxQuantInputInfo& inputInfo);
+class SwigluMxQuantRegbaseTiling
+{
+public:
+    explicit SwigluMxQuantRegbaseTiling(gert::TilingContext* context) : context_(context) {};
 
-// Phase 2: 属性解析
-static ge::graphStatus ParseAttrs(
-    const gert::TilingContext* context,
-    SwigluMxQuantAttrParam& attrParam);
+    ge::graphStatus GetNpuInfo();
+    ge::graphStatus ParseAttrs();
+    ge::graphStatus ValidateInput();
+    ge::graphStatus ValidateOutput();
+    ge::graphStatus CalculateTiling();
+    int64_t CalculateTilingKey();
+    ge::graphStatus FillTilingData();
+    ge::graphStatus SetParams();
+    void PrintTilingData() const;
 
-// Phase 3: 输出校验
-static ge::graphStatus ValidateOutput(
-    const gert::TilingContext* context,
-    SwigluMxQuantOutputInfo& outputInfo);
+private:
+    // Compile info
+    SwigluMxQuantCompileInfo compileInfo_;
 
-// Phase 4: Tiling 计算
-static ge::graphStatus CalculateTiling(
-    const SwigluMxQuantCompileInfo& compileInfo,
-    const SwigluMxQuantInputInfo& inputInfo,
-    SwigluMxQuantTilingResult& result);
+    // Input/Output info
+    SwigluMxQuantInputInfo inputInfo_;
+    SwigluMxQuantOutputInfo outputInfo_;
 
-// Phase 5: 结果设置
-static int64_t CalculateTilingKey(const SwigluMxQuantAttrParam& attrParam);
+    // Attr params
+    SwigluMxQuantAttrParam attrParam_;
 
-static void FillTilingData(
-    const SwigluMxQuantAttrParam& attrParam,
-    const SwigluMxQuantInputInfo& inputInfo,
-    const SwigluMxQuantTilingResult& result,
-    SwigluMxQuantTilingData& tilingData);
+    // Tiling result
+    SwigluMxQuantTilingResult tilingResult_;
 
-static void PrintTilingData(
-    const gert::TilingContext* context,
-    const SwigluMxQuantTilingData& tilingData);
-
-// 辅助函数
-static RoundModeList GetRoundModeEnum(const std::string& roundMode);
+    // Context and tiling data
+    gert::TilingContext* context_ = nullptr;
+    SwigluMxQuantTilingData* tilingData_ = nullptr;
+};
 
 // ==================== 主函数声明 ====================
 ge::graphStatus Tiling4SwigluMxQuant(gert::TilingContext* context);

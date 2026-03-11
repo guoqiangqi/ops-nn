@@ -44,11 +44,11 @@ constexpr int64_t BYTES_OF_FP16 = 2;
 constexpr int64_t BYTES_OF_FP32 = 4;
 constexpr int64_t BYTES_OF_FP8 = 1;
 constexpr int64_t RESERVED_UB_SIZE = 32;
-constexpr int64_t BASIC_X = 256;
-constexpr int64_t BASIC_Y = 1;
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t TILING_KEY_BASE = 1000;
-constexpr size_t INPUT_GROUP_INDEX = 1;
+constexpr int64_t INPUT_GROUP_INDEX = 1;
+
+constexpr int64_t DOUBLE_BUFFER = 2;
 
 // 支持的数据类型集合
 const std::set<ge::DataType> INPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16};
@@ -85,378 +85,408 @@ static RoundModeList GetRoundModeEnum(const std::string& roundMode)
     return RoundModeList::MODE_UNDEFINED;
 }
 
-// ==================== Phase 2: 属性解析 ====================
+// ==================== SwigluMxQuantRegbaseTiling 类方法实现 ====================
 
-static ge::graphStatus ParseAttrs(
-    const gert::TilingContext* context,
-    SwigluMxQuantAttrParam& attrParam)
+ge::graphStatus SwigluMxQuantRegbaseTiling::GetNpuInfo()
 {
-    auto* attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_LOGD(context_->GetNodeName(), "GetNpuInfo begin.");
+
+    // Get platform info
+    auto platformInfo = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+
+    // Get core num
+    compileInfo_.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
+    OP_CHECK_IF((compileInfo_.totalCoreNum <= 0),
+        OP_LOGE(context_->GetNodeName(), "Failed to get core num."),
+        return ge::GRAPH_FAILED);
+
+    // Get UB size
+    uint64_t ubSize = 0;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    compileInfo_.ubSize = static_cast<int64_t>(ubSize);
+    OP_CHECK_IF((compileInfo_.ubSize <= 0),
+        OP_LOGE(context_->GetNodeName(), "Failed to get UB size."),
+        return ge::GRAPH_FAILED);
+
+    OP_LOGI(context_->GetNodeName(), "CompileInfo: totalCoreNum=%ld, ubSize=%ld",
+            compileInfo_.totalCoreNum, compileInfo_.ubSize);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus SwigluMxQuantRegbaseTiling::ParseAttrs()
+{
+    auto* attrs = context_->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
 
     // Get activate_dim (int type)
     auto* attrActivateDim = attrs->GetAttrPointer<int>(INDEX_ATTR_ACTIVATE_DIM);
-    attrParam.activateDim = (attrActivateDim != nullptr) ? static_cast<int64_t>(*attrActivateDim) : -1;
-    OP_LOGD(context->GetNodeName(), "attr activate_dim = %ld", attrParam.activateDim);
+    attrParam_.activateDim = (attrActivateDim != nullptr) ? static_cast<int64_t>(*attrActivateDim) : -1;
+    OP_LOGD(context_->GetNodeName(), "attr activate_dim = %ld", attrParam_.activateDim);
 
     // Get activate_left (bool type)
     auto* attrActivateLeft = attrs->GetAttrPointer<bool>(INDEX_ATTR_ACTIVATE_LEFT);
-    attrParam.activateLeft = (attrActivateLeft != nullptr) ? *attrActivateLeft : false;
-    OP_LOGD(context->GetNodeName(), "attr activate_left = %d", attrParam.activateLeft);
+    attrParam_.activateLeft = (attrActivateLeft != nullptr) ? *attrActivateLeft : false;
+    OP_LOGD(context_->GetNodeName(), "attr activate_left = %d", attrParam_.activateLeft);
 
     // Get swiglu_mode (int type)
     auto* attrSwigluMode = attrs->GetAttrPointer<int>(INDEX_ATTR_SWIGLU_MODE);
-    attrParam.swigluMode = (attrSwigluMode != nullptr) ? static_cast<int64_t>(*attrSwigluMode) : 0;
-    OP_LOGD(context->GetNodeName(), "attr swiglu_mode = %ld", attrParam.swigluMode);
+    attrParam_.swigluMode = (attrSwigluMode != nullptr) ? static_cast<int64_t>(*attrSwigluMode) : 0;
+    OP_LOGD(context_->GetNodeName(), "attr swiglu_mode = %ld", attrParam_.swigluMode);
 
     // Get clamp_limit (float type)
     auto* attrClampLimit = attrs->GetAttrPointer<float>(INDEX_ATTR_CLAMP_LIMIT);
-    attrParam.clampLimit = (attrClampLimit != nullptr) ? *attrClampLimit : 7.0f;
-    OP_LOGD(context->GetNodeName(), "attr clamp_limit = %f", attrParam.clampLimit);
+    attrParam_.clampLimit = (attrClampLimit != nullptr) ? *attrClampLimit : 7.0f;
+    OP_LOGD(context_->GetNodeName(), "attr clamp_limit = %f", attrParam_.clampLimit);
 
     // Get glu_alpha (float type)
     auto* attrGluAlpha = attrs->GetAttrPointer<float>(INDEX_ATTR_GLU_ALPHA);
-    attrParam.gluAlpha = (attrGluAlpha != nullptr) ? *attrGluAlpha : 1.702f;
-    OP_LOGD(context->GetNodeName(), "attr glu_alpha = %f", attrParam.gluAlpha);
+    attrParam_.gluAlpha = (attrGluAlpha != nullptr) ? *attrGluAlpha : 1.702f;
+    OP_LOGD(context_->GetNodeName(), "attr glu_alpha = %f", attrParam_.gluAlpha);
 
     // Get glu_bias (float type)
     auto* attrGluBias = attrs->GetAttrPointer<float>(INDEX_ATTR_GLU_BIAS);
-    attrParam.gluBias = (attrGluBias != nullptr) ? *attrGluBias : 1.0f;
-    OP_LOGD(context->GetNodeName(), "attr glu_bias = %f", attrParam.gluBias);
+    attrParam_.gluBias = (attrGluBias != nullptr) ? *attrGluBias : 1.0f;
+    OP_LOGD(context_->GetNodeName(), "attr glu_bias = %f", attrParam_.gluBias);
 
     // Get axis (int type)
     auto* attrAxis = attrs->GetAttrPointer<int>(INDEX_ATTR_AXIS);
-    attrParam.axis = (attrAxis != nullptr) ? static_cast<int64_t>(*attrAxis) : -1;
-    OP_LOGD(context->GetNodeName(), "attr axis = %ld", attrParam.axis);
+    attrParam_.axis = (attrAxis != nullptr) ? static_cast<int64_t>(*attrAxis) : -1;
+    OP_LOGD(context_->GetNodeName(), "attr axis = %ld", attrParam_.axis);
 
     // Get dst_type (int type)
     auto* attrDstType = attrs->GetAttrPointer<int>(INDEX_ATTR_DST_TYPE);
-    attrParam.dstType = (attrDstType != nullptr) ? static_cast<int64_t>(*attrDstType) : 40;
-    OP_LOGD(context->GetNodeName(), "attr dst_type = %ld", attrParam.dstType);
+    attrParam_.dstType = (attrDstType != nullptr) ? static_cast<int64_t>(*attrDstType) : 40;
+    OP_LOGD(context_->GetNodeName(), "attr dst_type = %ld", attrParam_.dstType);
 
     // Get round_mode (string type, stored as const char*)
     const char* attrRoundMode = attrs->GetAttrPointer<char>(INDEX_ATTR_ROUND_MODE);
     std::string roundModeStr = (attrRoundMode != nullptr) ? attrRoundMode : "rint";
     auto roundMode = GetRoundModeEnum(roundModeStr);
     OP_CHECK_IF((roundMode == RoundModeList::MODE_UNDEFINED),
-        OP_LOGE(context->GetNodeName(), "Invalid round_mode: %s", roundModeStr.c_str()),
+        OP_LOGE(context_->GetNodeName(), "Invalid round_mode: %s", roundModeStr.c_str()),
         return ge::GRAPH_FAILED);
-    attrParam.roundMode = static_cast<int64_t>(roundMode);
-    OP_LOGD(context->GetNodeName(), "attr round_mode = %s -> %ld", roundModeStr.c_str(), attrParam.roundMode);
+    attrParam_.roundMode = static_cast<int64_t>(roundMode);
+    OP_LOGD(context_->GetNodeName(), "attr round_mode = %s -> %ld", roundModeStr.c_str(), attrParam_.roundMode);
 
     // Get scale_alg (int type)
     auto* attrScaleAlg = attrs->GetAttrPointer<int>(INDEX_ATTR_SCALE_ALG);
-    attrParam.scaleAlg = (attrScaleAlg != nullptr) ? static_cast<int64_t>(*attrScaleAlg) : 0;
-    OP_LOGD(context->GetNodeName(), "attr scale_alg = %ld", attrParam.scaleAlg);
+    attrParam_.scaleAlg = (attrScaleAlg != nullptr) ? static_cast<int64_t>(*attrScaleAlg) : 0;
+    OP_LOGD(context_->GetNodeName(), "attr scale_alg = %ld", attrParam_.scaleAlg);
 
     // Get max_dtype_value (float type)
     auto* attrMaxDtypeValue = attrs->GetAttrPointer<float>(INDEX_ATTR_MAX_DTYPE_VALUE);
-    attrParam.maxDtypeValue = (attrMaxDtypeValue != nullptr) ? *attrMaxDtypeValue : 0.0f;
-    OP_LOGD(context->GetNodeName(), "attr max_dtype_value = %f", attrParam.maxDtypeValue);
+    attrParam_.maxDtypeValue = (attrMaxDtypeValue != nullptr) ? *attrMaxDtypeValue : 0.0f;
+    OP_LOGD(context_->GetNodeName(), "attr max_dtype_value = %f", attrParam_.maxDtypeValue);
 
     // Get group_mode (int type)
     auto* attrGroupMode = attrs->GetAttrPointer<int>(INDEX_ATTR_GROUP_MODE);
-    attrParam.groupMode = (attrGroupMode != nullptr) ? static_cast<int64_t>(*attrGroupMode) : 0;
-    OP_LOGD(context->GetNodeName(), "attr group_mode = %ld", attrParam.groupMode);
+    attrParam_.groupMode = (attrGroupMode != nullptr) ? static_cast<int64_t>(*attrGroupMode) : 0;
+    OP_LOGD(context_->GetNodeName(), "attr group_mode = %ld", attrParam_.groupMode);
 
     // blockSize is fixed to 32
-    attrParam.blockSize = BLOCK_SIZE;
+    attrParam_.blockSize = BLOCK_SIZE;
+
+    // 校验 activateDim 取值范围：[-dimNum, dimNum-1]
+    OP_CHECK_IF((attrParam_.activateDim < -inputInfo_.dimNum || attrParam_.activateDim >= inputInfo_.dimNum),
+        OP_LOGE(context_->GetNodeName(), "activate_dim=%ld is out of range [-%ld, %ld].",
+                attrParam_.activateDim, inputInfo_.dimNum, inputInfo_.dimNum - 1),
+        return ge::GRAPH_FAILED);
+
+    // 校验 axis 取值范围：[-dimNum, dimNum-1]
+    OP_CHECK_IF((attrParam_.axis < -inputInfo_.dimNum || attrParam_.axis >= inputInfo_.dimNum),
+        OP_LOGE(context_->GetNodeName(), "axis=%ld is out of range [-%ld, %ld].",
+                attrParam_.axis, inputInfo_.dimNum, inputInfo_.dimNum - 1),
+        return ge::GRAPH_FAILED);
+
+    // 将正索引统一转换为负索引，便于后续判断
+    if (attrParam_.activateDim >= 0) {
+        attrParam_.activateDim -= inputInfo_.dimNum;
+    }
+    if (attrParam_.axis >= 0) {
+        attrParam_.axis -= inputInfo_.dimNum;
+    }
 
     // Check constraints: only support activate_dim=-1 and axis=-1 currently
-    OP_CHECK_IF((attrParam.activateDim != -1),
-        OP_LOGE(context->GetNodeName(), "Only activate_dim=-1 is supported currently, but got %ld.", attrParam.activateDim),
+    OP_CHECK_IF((attrParam_.activateDim != -1),
+        OP_LOGE(context_->GetNodeName(), "Only activate_dim=-1 is supported currently, but got %ld.", attrParam_.activateDim),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF((attrParam.axis != -1),
-        OP_LOGE(context->GetNodeName(), "Only axis=-1 is supported currently, but got %ld.", attrParam.axis),
+    OP_CHECK_IF((attrParam_.axis != -1),
+        OP_LOGE(context_->GetNodeName(), "Only axis=-1 is supported currently, but got %ld.", attrParam_.axis),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
 
-// ==================== Phase 2: 输出校验 ====================
-
-static ge::graphStatus ValidateOutput(
-    const gert::TilingContext* context,
-    SwigluMxQuantOutputInfo& outputInfo)
-{
-    // Check y dtype
-    auto yDtype = context->GetOutputDesc(0)->GetDataType();
-    OP_CHECK_IF((Y_SUPPORT_DTYPE_SET.find(yDtype) == Y_SUPPORT_DTYPE_SET.end()),
-        OP_LOGE(context->GetNodeName(), "Output y dtype %d is not supported.", static_cast<int>(yDtype)),
-        return ge::GRAPH_FAILED);
-    outputInfo.yDtype = yDtype;
-
-    // Check mxscale dtype
-    auto mxscaleDtype = context->GetOutputDesc(1)->GetDataType();
-    OP_CHECK_IF((SCALE_SUPPORT_DTYPE_SET.find(mxscaleDtype) == SCALE_SUPPORT_DTYPE_SET.end()),
-        OP_LOGE(context->GetNodeName(), "Output mxscale dtype %d is not supported.", static_cast<int>(mxscaleDtype)),
-        return ge::GRAPH_FAILED);
-    outputInfo.mxscaleDtype = mxscaleDtype;
-
-    return ge::GRAPH_SUCCESS;
-}
-
-// ==================== Phase 3: 输入校验 ====================
-
-static ge::graphStatus ValidateInput(
-    const gert::TilingContext* context,
-    SwigluMxQuantInputInfo& inputInfo)
+ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateInput()
 {
     // Check x dtype
-    auto xDtype = context->GetInputDesc(0)->GetDataType();
+    auto xDtype = context_->GetInputDesc(0)->GetDataType();
     OP_CHECK_IF((INPUT_SUPPORT_DTYPE_SET.find(xDtype) == INPUT_SUPPORT_DTYPE_SET.end()),
-        OP_LOGE(context->GetNodeName(), "Input x dtype %d is not supported.", static_cast<int>(xDtype)),
+        OP_LOGE(context_->GetNodeName(), "Input x dtype %d is not supported.", static_cast<int>(xDtype)),
         return ge::GRAPH_FAILED);
-    inputInfo.xDtype = xDtype;
+    inputInfo_.xDtype = xDtype;
 
     // Get input shape
-    auto xShape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    auto xShape = context_->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xShape);
     int64_t dimNum = static_cast<int64_t>(xShape->GetStorageShape().GetDimNum());
-    OP_LOGI(context->GetNodeName(), "Input x shape = %s", Shape2String(xShape->GetStorageShape()).c_str());
+    OP_LOGI(context_->GetNodeName(), "Input x shape = %s", Shape2String(xShape->GetStorageShape()).c_str());
 
     OP_CHECK_IF((dimNum < 2),
-        OP_LOGE(context->GetNodeName(), "Input dimension must be at least 2, but got %ld.", dimNum),
+        OP_LOGE(context_->GetNodeName(), "Input dimension must be at least 2, but got %ld.", dimNum),
         return ge::GRAPH_FAILED);
-    // reshape逻辑
-    // axis处理
+
+    // 保存维度数量，供属性校验使用
+    inputInfo_.dimNum = dimNum;
+
     // Extract dimensions
-    inputInfo.inputDimY = xShape->GetStorageShape().GetDim(dimNum - 2);
+    inputInfo_.inputDimY = xShape->GetStorageShape().GetDim(dimNum - 2);
+    inputInfo_.inputDimX = xShape->GetStorageShape().GetDim(dimNum - 1);
+    inputInfo_.outputDimX = inputInfo_.inputDimX / 2;
 
-    inputInfo.inputDimX = xShape->GetStorageShape().GetDim(dimNum - 1);
-    inputInfo.outputDimX = inputInfo.inputDimX / 2;
-    //校验缺少
-
-    OP_LOGI(context->GetNodeName(), "inputDimX=%ld, inputDimY=%ld, outputDimX=%ld",
-            inputInfo.inputDimX, inputInfo.inputDimY, inputInfo.outputDimX);
+    OP_LOGI(context_->GetNodeName(), "inputDimX=%ld, inputDimY=%ld, outputDimX=%ld",
+            inputInfo_.inputDimX, inputInfo_.inputDimY, inputInfo_.outputDimX);
 
     // Detect optional input group_index
-    inputInfo.groupIndexNum = 0;  // 初始值为 0
-    auto groupIndexDesc = context->GetOptionalInputDesc(INPUT_GROUP_INDEX);
+    inputInfo_.groupIndexNum = 0;  // 初始值为 0
+    auto groupIndexDesc = context_->GetOptionalInputDesc(INPUT_GROUP_INDEX);
     if (groupIndexDesc != nullptr) {
         auto groupIndexDtype = groupIndexDesc->GetDataType();
         if (groupIndexDtype == ge::DT_INT32) {
-            inputInfo.groupIndexType = 1;
-            OP_LOGI(context->GetNodeName(), "group_index exists with type int32");
+            inputInfo_.groupIndexType = 1;
+            OP_LOGI(context_->GetNodeName(), "group_index exists with type int32");
         } else if (groupIndexDtype == ge::DT_INT64) {
-            inputInfo.groupIndexType = 2;
-            OP_LOGI(context->GetNodeName(), "group_index exists with type int64");
+            inputInfo_.groupIndexType = 2;
+            OP_LOGI(context_->GetNodeName(), "group_index exists with type int64");
         } else {
-            OP_LOGE(context->GetNodeName(), "group_index has unsupported dtype %d", static_cast<int>(groupIndexDtype));
+            OP_LOGE(context_->GetNodeName(), "group_index has unsupported dtype %d", static_cast<int>(groupIndexDtype));
             return ge::GRAPH_FAILED;
         }
 
         // 获取 group_index 的 shape 并校验维度必须为 1
-        auto groupIndexShape = context->GetOptionalInputShape(INPUT_GROUP_INDEX);
-        OP_CHECK_NULL_WITH_CONTEXT(context, groupIndexShape);
+        auto groupIndexShape = context_->GetOptionalInputShape(INPUT_GROUP_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, groupIndexShape);
         size_t groupIndexDimNum = groupIndexShape->GetStorageShape().GetDimNum();
         OP_CHECK_IF(groupIndexDimNum != 1,
-            OP_LOGE(context->GetNodeName(), "group_index dimension must be 1, but got %zu", groupIndexDimNum),
+            OP_LOGE(context_->GetNodeName(), "group_index dimension must be 1, but got %zu", groupIndexDimNum),
             return ge::GRAPH_FAILED);
-        inputInfo.groupIndexNum = groupIndexShape->GetStorageShape().GetDim(0);
-        OP_LOGI(context->GetNodeName(), "group_index exists with shape[0]=%ld", inputInfo.groupIndexNum);
+        inputInfo_.groupIndexNum = groupIndexShape->GetStorageShape().GetDim(0);
+        OP_LOGI(context_->GetNodeName(), "group_index exists with shape[0]=%ld", inputInfo_.groupIndexNum);
     } else {
-        inputInfo.groupIndexType = 0;
-        OP_LOGI(context->GetNodeName(), "group_index does not exist");
+        inputInfo_.groupIndexType = 0;
+        OP_LOGI(context_->GetNodeName(), "group_index does not exist");
     }
-        return ge::GRAPH_SUCCESS;
+
+    return ge::GRAPH_SUCCESS;
 }
 
-// ==================== Phase 4: Tiling 计算 ====================
+ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateOutput()
+{
+    // Check y dtype
+    auto yDtype = context_->GetOutputDesc(0)->GetDataType();
+    OP_CHECK_IF((Y_SUPPORT_DTYPE_SET.find(yDtype) == Y_SUPPORT_DTYPE_SET.end()),
+        OP_LOGE(context_->GetNodeName(), "Output y dtype %d is not supported.", static_cast<int>(yDtype)),
+        return ge::GRAPH_FAILED);
+    outputInfo_.yDtype = yDtype;
 
-static ge::graphStatus CalculateTiling(
-    const SwigluMxQuantCompileInfo& compileInfo,
-    const SwigluMxQuantInputInfo& inputInfo,
-    SwigluMxQuantTilingResult& tilingResult)
-{   //没有考虑db
-    // Set basic block parameters
-    tilingResult.basicX = BASIC_X;
-    tilingResult.basicY = BASIC_Y;
+    // Check mxscale dtype
+    auto mxscaleDtype = context_->GetOutputDesc(1)->GetDataType();
+    OP_CHECK_IF((SCALE_SUPPORT_DTYPE_SET.find(mxscaleDtype) == SCALE_SUPPORT_DTYPE_SET.end()),
+        OP_LOGE(context_->GetNodeName(), "Output mxscale dtype %d is not supported.", static_cast<int>(mxscaleDtype)),
+        return ge::GRAPH_FAILED);
+    outputInfo_.mxscaleDtype = mxscaleDtype;
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus SwigluMxQuantRegbaseTiling::CalculateTiling()
+{
+    // Set basic block parameters according to axis
+    if (attrParam_.axis == -1) {
+        tilingResult_.basicX = 256;
+        tilingResult_.basicY = 1;
+    } else {  // axis == -2
+        tilingResult_.basicX = 128;
+        tilingResult_.basicY = 64;
+    }
 
     // Calculate available UB size
-    int64_t availableUB = compileInfo.ubSize - RESERVED_UB_SIZE;
+    int64_t availableUB = compileInfo_.ubSize - RESERVED_UB_SIZE;
 
-    // UB capacity calculation per iteration:
-    // - group_reserve: 32 bytes (fixed)
-    // - reciprocal_scale[8]: 16 bytes (FP16)
-    // - max_exp[8]: 16 bytes (int16)
-    // - Input x: basicY * basicX * 2 * 2 bytes (FP16)
-    // - SwiGLU output: basicY * basicX * 2 bytes (FP16)
-    // - Output y: basicY * basicX * 1 bytes (FP8)
-    // - Scale: basicY * basicX / 32 * 4 bytes (FP32)
+    // UB capacity calculation per iteration
     int64_t bytesPerIteration = 0;
-    // group_reserve
-    bytesPerIteration += tilingResult.basicY * tilingResult.basicX * 2 * BYTES_OF_FP16;  // Input x
-    bytesPerIteration += tilingResult.basicY * tilingResult.basicX / BLOCK_SIZE * BYTES_OF_FP16;                     // reciprocal_scale[8]
-    bytesPerIteration += tilingResult.basicY * tilingResult.basicX / BLOCK_SIZE * BYTES_OF_INT16;                    // max_exp[8]
-    bytesPerIteration += tilingResult.basicY * tilingResult.basicX * BYTES_OF_FP16;      // SwiGLU
-    bytesPerIteration += tilingResult.basicY * tilingResult.basicX * BYTES_OF_FP8;       // Output y
-    bytesPerIteration += tilingResult.basicY * tilingResult.basicX / BLOCK_SIZE * BYTES_OF_FP8;  // Output Scale
+    bytesPerIteration += tilingResult_.basicY * tilingResult_.basicX * 2 * BYTES_OF_FP16;  // Input x
+    // Output y: FP4 uses 0.5 byte per element, FP8 uses 1 byte per element
+    if (attrParam_.dstType == 40 || attrParam_.dstType == 41) {  // FP4_E2M1 or FP4_E1M2
+        bytesPerIteration += tilingResult_.basicY * tilingResult_.basicX / 2;  // Output y (FP4)
+    } else {  // FP8_E4M3FN(36) or FP8_E5M2(35)
+        bytesPerIteration += tilingResult_.basicY * tilingResult_.basicX * BYTES_OF_FP8;  // Output y (FP8)
+    }
+    bytesPerIteration += tilingResult_.basicY * tilingResult_.basicX / BLOCK_SIZE * BYTES_OF_FP8;  // Output Scale
+    bytesPerIteration *= DOUBLE_BUFFER;
+    bytesPerIteration += tilingResult_.basicY * tilingResult_.basicX / BLOCK_SIZE * BYTES_OF_FP16;  // reciprocal_scale[8]
+    bytesPerIteration += tilingResult_.basicY * tilingResult_.basicX / BLOCK_SIZE * BYTES_OF_INT16;  // max_exp[8]
+    bytesPerIteration += tilingResult_.basicY * tilingResult_.basicX * BYTES_OF_FP16;  // SwiGLU
 
     // Calculate how many basic blocks can fit in UB
     int64_t ubTotalBasicBlock = availableUB / bytesPerIteration;
 
     // Calculate basic blocks per row
-    int64_t basicPerRow = Ops::Base::CeilDiv(inputInfo.outputDimX, tilingResult.basicX);
+    int64_t basicPerRow = Ops::Base::CeilDiv(inputInfo_.outputDimX, tilingResult_.basicX);
 
     if (ubTotalBasicBlock >= basicPerRow) {
         // Full-load scenario: entire row fits in UB
-        tilingResult.maxBasicNumUbDimX = basicPerRow;
-        tilingResult.maxBasicNumUbDimY = Ops::Base::FloorDiv(ubTotalBasicBlock, basicPerRow);
-        tilingResult.ubLoopPerRow = 1;
-        tilingResult.ubTailPerRow = basicPerRow * tilingResult.basicX;
-        tilingResult.isFullLoad = 1;
+        tilingResult_.maxBasicNumUbDimX = basicPerRow;
+        tilingResult_.maxBasicNumUbDimY = Ops::Base::FloorDiv(ubTotalBasicBlock, basicPerRow);
+        tilingResult_.ubLoopPerRow = 1;
+        tilingResult_.ubTailPerRow = inputInfo_.outputDimX;
+        tilingResult_.isFullLoad = 1;
     } else {
         // Non-full-load scenario
-        tilingResult.maxBasicNumUbDimX = ubTotalBasicBlock;
-        tilingResult.maxBasicNumUbDimY = 1;
-        tilingResult.ubLoopPerRow = Ops::Base::CeilDiv(basicPerRow, tilingResult.maxBasicNumUbDimX);
-        tilingResult.ubTailPerRow = inputInfo.outputDimX -
-            (tilingResult.ubLoopPerRow - 1) * tilingResult.maxBasicNumUbDimX * tilingResult.basicX;
-        tilingResult.isFullLoad = 0;
+        tilingResult_.maxBasicNumUbDimX = ubTotalBasicBlock;
+        tilingResult_.maxBasicNumUbDimY = 1;
+        tilingResult_.ubLoopPerRow = Ops::Base::CeilDiv(basicPerRow, tilingResult_.maxBasicNumUbDimX);
+        tilingResult_.ubTailPerRow = inputInfo_.outputDimX -
+            (tilingResult_.ubLoopPerRow - 1) * tilingResult_.maxBasicNumUbDimX * tilingResult_.basicX;
+        tilingResult_.isFullLoad = 0;
     }
 
     // Calculate inter-core split strategy
-    int64_t basicPerCol = Ops::Base::CeilDiv(inputInfo.inputDimY, tilingResult.basicY);
-    tilingResult.usedCoreNum = std::min(basicPerCol, compileInfo.totalCoreNum);
+    int64_t basicPerCol = Ops::Base::CeilDiv(inputInfo_.inputDimY, tilingResult_.basicY);
+    tilingResult_.usedCoreNum = std::min(basicPerCol, compileInfo_.totalCoreNum);
 
     // Tail core parameters
-    int64_t tailCoreBasicNumDimY = Ops::Base::FloorDiv(basicPerCol, tilingResult.usedCoreNum);
-    int64_t tailCoreLoopTimes = Ops::Base::CeilDiv(tailCoreBasicNumDimY, tilingResult.maxBasicNumUbDimY);
-    int64_t tailCoreLastLoopBasicNum = (tailCoreLoopTimes > 0)
-        ? tailCoreBasicNumDimY - (tailCoreLoopTimes - 1) * tilingResult.maxBasicNumUbDimY
-        : 0;
+    int64_t tailCoreBasicNumDimY = Ops::Base::FloorDiv(basicPerCol, tilingResult_.usedCoreNum);
+    int64_t tailCoreLoopTimes = Ops::Base::CeilDiv(tailCoreBasicNumDimY, tilingResult_.maxBasicNumUbDimY);
+    int64_t tailCoreLastLoopBasicNum = tailCoreBasicNumDimY - (tailCoreLoopTimes - 1) * tilingResult_.maxBasicNumUbDimY;
 
     // Front core parameters
-    tilingResult.frontCoreNum = basicPerCol % tilingResult.usedCoreNum;
-    tilingResult.frontCoreBasicNumDimY = tailCoreBasicNumDimY + 1;
-    tilingResult.frontCoreLoopTimes = Ops::Base::CeilDiv(tilingResult.frontCoreBasicNumDimY, tilingResult.maxBasicNumUbDimY);
-    tilingResult.frontCoreLastLoopBasicNum = (tilingResult.frontCoreLoopTimes > 0)
-        ? tilingResult.frontCoreBasicNumDimY - (tilingResult.frontCoreLoopTimes - 1) * tilingResult.maxBasicNumUbDimY
-        : 0;
+    tilingResult_.frontCoreNum = basicPerCol % tilingResult_.usedCoreNum;
+    tilingResult_.frontCoreBasicNumDimY = tailCoreBasicNumDimY + 1;
+    tilingResult_.frontCoreLoopTimes = Ops::Base::CeilDiv(tilingResult_.frontCoreBasicNumDimY, tilingResult_.maxBasicNumUbDimY);
+    tilingResult_.frontCoreLastLoopBasicNum = tilingResult_.frontCoreBasicNumDimY - (tilingResult_.frontCoreLoopTimes - 1) * tilingResult_.maxBasicNumUbDimY;
 
-    tilingResult.tailCoreBasicNumDimY = tailCoreBasicNumDimY;
-    tilingResult.tailCoreLoopTimes = tailCoreLoopTimes;
-    tilingResult.tailCoreLastLoopBasicNum = tailCoreLastLoopBasicNum;
+    tilingResult_.tailCoreBasicNumDimY = tailCoreBasicNumDimY;
+    tilingResult_.tailCoreLoopTimes = tailCoreLoopTimes;
+    tilingResult_.tailCoreLastLoopBasicNum = tailCoreLastLoopBasicNum;
 
     return ge::GRAPH_SUCCESS;
 }
 
-// ==================== Phase 5: 结果设置 ====================
-
-static int64_t CalculateTilingKey(const SwigluMxQuantAttrParam& attrParam)
+int64_t SwigluMxQuantRegbaseTiling::CalculateTilingKey()
 {
     // TilingKey = 1000 + groupIndexType * 100 + activateDimIndex * 10 + axisIndex
-    // - groupIndexType: 0=不存在, 1=int32, 2=int64
-    // - activateDimIndex: 0=activate_dim=-1, 1=activate_dim=-2
-    // - axisIndex: 0=axis=-1, 1=axis=-2
-    int64_t activateDimIndex = (attrParam.activateDim == -1) ? 0 : 1;
-    int64_t axisIndex = (attrParam.axis == -1) ? 0 : 1;
-    return TILING_KEY_BASE + attrParam.groupIndexType * 100 + activateDimIndex * 10 + axisIndex;
+    int64_t activateDimIndex = (attrParam_.activateDim == -1) ? 0 : 1;
+    int64_t axisIndex = (attrParam_.axis == -1) ? 0 : 1;
+    return TILING_KEY_BASE + attrParam_.groupIndexType * 100 + activateDimIndex * 10 + axisIndex;
 }
 
-static void FillTilingData(
-    const SwigluMxQuantAttrParam& attrParam,
-    const SwigluMxQuantInputInfo& inputInfo,
-    const SwigluMxQuantTilingResult& tilingResult,
-    SwigluMxQuantTilingData& tilingData)
+ge::graphStatus SwigluMxQuantRegbaseTiling::FillTilingData()
 {
+    // Get tiling data pointer
+    tilingData_ = context_->GetTilingData<SwigluMxQuantTilingData>();
+    OP_CHECK_IF(tilingData_ == nullptr,
+        OP_LOGE(context_->GetNodeName(), "get tilingdata ptr failed"),
+        return ge::GRAPH_FAILED);
+
+    // Clear tiling data
+    OP_CHECK_IF((memset_s(tilingData_, sizeof(SwigluMxQuantTilingData), 0, sizeof(SwigluMxQuantTilingData)) != EOK),
+        OP_LOGE(context_->GetNodeName(), "memset tilingData failed"),
+        return ge::GRAPH_FAILED);
+
     // Basic parameters
-    tilingData.usedCoreNum = tilingResult.usedCoreNum;
+    tilingData_->usedCoreNum = tilingResult_.usedCoreNum;
 
     // Data shape (from inputInfo)
-    tilingData.inputDimX = inputInfo.inputDimX;
-    tilingData.inputDimY = inputInfo.inputDimY;
-    tilingData.outputDimX = inputInfo.outputDimX;
+    tilingData_->inputDimX = inputInfo_.inputDimX;
+    tilingData_->inputDimY = inputInfo_.inputDimY;
+    tilingData_->outputDimX = inputInfo_.outputDimX;
 
     // Memory allocation
-    tilingData.basicX = tilingResult.basicX;
-    tilingData.basicY = tilingResult.basicY;
-    tilingData.maxBasicNumUbDimX = tilingResult.maxBasicNumUbDimX;
-    tilingData.maxBasicNumUbDimY = tilingResult.maxBasicNumUbDimY;
-    tilingData.ubLoopPerRow = tilingResult.ubLoopPerRow;
-    tilingData.ubTailPerRow = tilingResult.ubTailPerRow;
-    tilingData.isFullLoad = tilingResult.isFullLoad;
+    tilingData_->basicX = tilingResult_.basicX;
+    tilingData_->basicY = tilingResult_.basicY;
+    tilingData_->maxBasicNumUbDimX = tilingResult_.maxBasicNumUbDimX;
+    tilingData_->maxBasicNumUbDimY = tilingResult_.maxBasicNumUbDimY;
+    tilingData_->ubLoopPerRow = tilingResult_.ubLoopPerRow;
+    tilingData_->ubTailPerRow = tilingResult_.ubTailPerRow;
+    tilingData_->isFullLoad = tilingResult_.isFullLoad;
 
     // Inter-core split
-    tilingData.frontCoreNum = tilingResult.frontCoreNum;
-    tilingData.frontCoreBasicNumDimY = tilingResult.frontCoreBasicNumDimY;
-    tilingData.frontCoreLoopTimes = tilingResult.frontCoreLoopTimes;
-    tilingData.frontCoreLastLoopBasicNum = tilingResult.frontCoreLastLoopBasicNum;
-    tilingData.tailCoreBasicNumDimY = tilingResult.tailCoreBasicNumDimY;
-    tilingData.tailCoreLoopTimes = tilingResult.tailCoreLoopTimes;
-    tilingData.tailCoreLastLoopBasicNum = tilingResult.tailCoreLastLoopBasicNum;
+    tilingData_->frontCoreNum = tilingResult_.frontCoreNum;
+    tilingData_->frontCoreBasicNumDimY = tilingResult_.frontCoreBasicNumDimY;
+    tilingData_->frontCoreLoopTimes = tilingResult_.frontCoreLoopTimes;
+    tilingData_->frontCoreLastLoopBasicNum = tilingResult_.frontCoreLastLoopBasicNum;
+    tilingData_->tailCoreBasicNumDimY = tilingResult_.tailCoreBasicNumDimY;
+    tilingData_->tailCoreLoopTimes = tilingResult_.tailCoreLoopTimes;
+    tilingData_->tailCoreLastLoopBasicNum = tilingResult_.tailCoreLastLoopBasicNum;
 
     // SwiGLU parameters
-    tilingData.activateLeft = attrParam.activateLeft ? 1 : 0;
-    tilingData.swiGluMode = attrParam.swigluMode;
-    tilingData.clampLimit = attrParam.clampLimit;
-    tilingData.gluAlpha = attrParam.gluAlpha;
-    tilingData.gluBias = attrParam.gluBias;
+    tilingData_->activateLeft = attrParam_.activateLeft ? 1 : 0;
+    tilingData_->swiGluMode = attrParam_.swigluMode;
+    tilingData_->clampLimit = attrParam_.clampLimit;
+    tilingData_->gluAlpha = attrParam_.gluAlpha;
+    tilingData_->gluBias = attrParam_.gluBias;
 
     // Quantization parameters
-    tilingData.dstType = attrParam.dstType;
-    tilingData.roundMode = attrParam.roundMode;
-    tilingData.blockSize = attrParam.blockSize;
-    tilingData.scaleAlg = attrParam.scaleAlg;
-    tilingData.maxDtypeValue = attrParam.maxDtypeValue;
-    tilingData.groupMode = attrParam.groupMode;
-    tilingData.groupIndexNum = inputInfo.groupIndexNum;
-}
-
-static void PrintTilingData(
-    const gert::TilingContext* context,
-    const SwigluMxQuantTilingData& tilingData)
-{
-    OP_LOGI(context->GetNodeName(),
-        "TilingData: usedCoreNum=%lu, inputDimX=%lu, inputDimY=%lu, outputDimX=%lu, "
-        "basicX=%lu, basicY=%lu, maxBasicNumUbDimX=%lu, maxBasicNumUbDimY=%lu, "
-        "ubLoopPerRow=%lu, ubTailPerRow=%lu, isFullLoad=%lu, "
-        "frontCoreNum=%lu, frontCoreBasicNumDimY=%lu, frontCoreLoopTimes=%lu, frontCoreLastLoopBasicNum=%lu, "
-        "tailCoreBasicNumDimY=%lu, tailCoreLoopTimes=%lu, tailCoreLastLoopBasicNum=%lu",
-        tilingData.usedCoreNum, tilingData.inputDimX, tilingData.inputDimY, tilingData.outputDimX,
-        tilingData.basicX, tilingData.basicY, tilingData.maxBasicNumUbDimX, tilingData.maxBasicNumUbDimY,
-        tilingData.ubLoopPerRow, tilingData.ubTailPerRow, tilingData.isFullLoad,
-        tilingData.frontCoreNum, tilingData.frontCoreBasicNumDimY, tilingData.frontCoreLoopTimes,
-        tilingData.frontCoreLastLoopBasicNum,
-        tilingData.tailCoreBasicNumDimY, tilingData.tailCoreLoopTimes, tilingData.tailCoreLastLoopBasicNum);
-}
-
-// ==================== TilingPrepare（获取芯片信息）====================
-
-static ge::graphStatus GetNpuInfo(gert::TilingContext* context, SwigluMxQuantCompileInfo& compileInfo)
-{
-    OP_LOGD(context->GetNodeName(), "GetNpuInfo begin.");
-
-    // Get platform info
-    auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
-
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-
-    // Get core num
-    compileInfo.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo.totalCoreNum <= 0),
-        OP_LOGE(context->GetNodeName(), "Failed to get core num."),
-        return ge::GRAPH_FAILED);
-
-    // Get UB size
-    uint64_t ubSize = 0;
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    compileInfo.ubSize = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF((compileInfo.ubSize <= 0),
-        OP_LOGE(context->GetNodeName(), "Failed to get UB size."),
-        return ge::GRAPH_FAILED);
-
-    OP_LOGI(context->GetNodeName(), "CompileInfo: totalCoreNum=%ld, ubSize=%ld",
-            compileInfo.totalCoreNum, compileInfo.ubSize);
+    tilingData_->dstType = attrParam_.dstType;
+    tilingData_->roundMode = attrParam_.roundMode;
+    tilingData_->blockSize = attrParam_.blockSize;
+    tilingData_->scaleAlg = attrParam_.scaleAlg;
+    tilingData_->maxDtypeValue = attrParam_.maxDtypeValue;
+    tilingData_->groupMode = attrParam_.groupMode;
+    tilingData_->groupIndexNum = inputInfo_.groupIndexNum;
 
     return ge::GRAPH_SUCCESS;
 }
+
+void SwigluMxQuantRegbaseTiling::PrintTilingData() const
+{
+    OP_LOGI(context_->GetNodeName(),
+        "TilingData: usedCoreNum=%ld, inputDimX=%ld, inputDimY=%ld, outputDimX=%ld, "
+        "basicX=%ld, basicY=%ld, maxBasicNumUbDimX=%ld, maxBasicNumUbDimY=%ld, "
+        "ubLoopPerRow=%ld, ubTailPerRow=%ld, isFullLoad=%ld, "
+        "frontCoreNum=%ld, frontCoreBasicNumDimY=%ld, frontCoreLoopTimes=%ld, frontCoreLastLoopBasicNum=%ld, "
+        "tailCoreBasicNumDimY=%ld, tailCoreLoopTimes=%ld, tailCoreLastLoopBasicNum=%ld",
+        tilingData_->usedCoreNum, tilingData_->inputDimX, tilingData_->inputDimY, tilingData_->outputDimX,
+        tilingData_->basicX, tilingData_->basicY, tilingData_->maxBasicNumUbDimX, tilingData_->maxBasicNumUbDimY,
+        tilingData_->ubLoopPerRow, tilingData_->ubTailPerRow, tilingData_->isFullLoad,
+        tilingData_->frontCoreNum, tilingData_->frontCoreBasicNumDimY, tilingData_->frontCoreLoopTimes,
+        tilingData_->frontCoreLastLoopBasicNum,
+        tilingData_->tailCoreBasicNumDimY, tilingData_->tailCoreLoopTimes, tilingData_->tailCoreLastLoopBasicNum);
+}
+
+ge::graphStatus SwigluMxQuantRegbaseTiling::SetParams()
+{
+    // Set TilingKey and BlockDim
+    int64_t tilingKey = CalculateTilingKey();
+    context_->SetTilingKey(tilingKey);
+    context_->SetBlockDim(tilingData_->usedCoreNum);
+
+    // Set workspace
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    size_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    size_t usrWorkspaceSize = 0;
+
+    size_t* workspaces = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    workspaces[0] = usrWorkspaceSize + sysWorkspaceSize;
+
+    OP_LOGI(context_->GetNodeName(), "SetParams done. TilingKey=%ld, BlockDim=%ld",
+            tilingKey, tilingData_->usedCoreNum);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+// ==================== TilingPrepare ====================
 
 ge::graphStatus TilingPrepare4SwigluMxQuant(gert::TilingParseContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "TilingPrepare4SwigluMxQuant begin.");
     return ge::GRAPH_SUCCESS;
 }
 
@@ -466,67 +496,46 @@ ge::graphStatus Tiling4SwigluMxQuant(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Tiling4SwigluMxQuant begin.");
 
-    // ===== Phase 0: 获取芯片信息 =====
-    SwigluMxQuantCompileInfo compileInfo;
-    OP_CHECK_IF(GetNpuInfo(context, compileInfo) != ge::GRAPH_SUCCESS,
+    SwigluMxQuantRegbaseTiling tilingImpl(context);
+
+    // Phase 0: Get NPU info
+    OP_CHECK_IF(tilingImpl.GetNpuInfo() != ge::GRAPH_SUCCESS,
         OP_LOGE(context->GetNodeName(), "Failed to get NPU info."),
         return ge::GRAPH_FAILED);
 
-    // ===== Phase 1: 校验输入并解析形状 =====
-    SwigluMxQuantInputInfo inputInfo;
-    OP_CHECK_IF(ValidateInput(context, inputInfo) != ge::GRAPH_SUCCESS,
+    // Phase 1: Validate input (先获取输入，以便 ParseAttrs 可以使用 dimNum 进行校验)
+    OP_CHECK_IF(tilingImpl.ValidateInput() != ge::GRAPH_SUCCESS,
         OP_LOGE(context->GetNodeName(), "Input validation failed."),
         return ge::GRAPH_FAILED);
 
-    // ===== Phase 2: 解析属性 =====
-    SwigluMxQuantAttrParam attrParam;
-    OP_CHECK_IF(ParseAttrs(context, attrParam) != ge::GRAPH_SUCCESS,
+    // Phase 2: Parse attributes (在 ValidateInput 之后，可以使用 inputInfo_.dimNum 进行属性校验)
+    OP_CHECK_IF(tilingImpl.ParseAttrs() != ge::GRAPH_SUCCESS,
         OP_LOGE(context->GetNodeName(), "Failed to parse attributes."),
         return ge::GRAPH_FAILED);
 
-    // Copy groupIndexType from inputInfo to attrParam for TilingKey calculation
-    attrParam.groupIndexType = inputInfo.groupIndexType;
-
-    // ===== Phase 3: 校验输出 =====
-    SwigluMxQuantOutputInfo outputInfo;
-    OP_CHECK_IF(ValidateOutput(context, outputInfo) != ge::GRAPH_SUCCESS,
+    // Phase 3: Validate output
+    OP_CHECK_IF(tilingImpl.ValidateOutput() != ge::GRAPH_SUCCESS,
         OP_LOGE(context->GetNodeName(), "Output validation failed."),
         return ge::GRAPH_FAILED);
 
-    // ===== Phase 4: Tiling 计算 =====
-    SwigluMxQuantTilingResult tilingResult;
-    OP_CHECK_IF(CalculateTiling(compileInfo, inputInfo, tilingResult) != ge::GRAPH_SUCCESS,
+    // Phase 4: Calculate tiling
+    OP_CHECK_IF(tilingImpl.CalculateTiling() != ge::GRAPH_SUCCESS,
         OP_LOGE(context->GetNodeName(), "Tiling calculation failed."),
         return ge::GRAPH_FAILED);
 
-    // ===== Phase 5: 设置结果 =====
-    SwigluMxQuantTilingData tilingData;
-    //先get tilingData_ = context_->GetTilingData<CrossEntropyLossRegBaseTilingData>();
-    OP_CHECK_IF((memset_s(&tilingData, sizeof(SwigluMxQuantTilingData), 0, sizeof(SwigluMxQuantTilingData)) != EOK),
-        OP_LOGE(context->GetNodeName(), "memset tilingData failed"),
+    // Phase 5: Fill tiling data
+    OP_CHECK_IF(tilingImpl.FillTilingData() != ge::GRAPH_SUCCESS,
+        OP_LOGE(context->GetNodeName(), "Failed to fill tiling data."),
         return ge::GRAPH_FAILED);
 
-    FillTilingData(attrParam, inputInfo, tilingResult, tilingData);
+    // Phase 6: Set params (TilingKey, BlockDim, Workspace)
+    OP_CHECK_IF(tilingImpl.SetParams() != ge::GRAPH_SUCCESS,
+        OP_LOGE(context->GetNodeName(), "Failed to set params."),
+        return ge::GRAPH_FAILED);
 
-    // Set TilingKey and BlockDim
-    int64_t tilingKey = CalculateTilingKey(attrParam);
-    context->SetTilingKey(tilingKey);
-    // usedCoreNum 有group设置成allcorenum
-    context->SetBlockDim(static_cast<uint64_t>(tilingResult.usedCoreNum));
+    tilingImpl.PrintTilingData();
 
-    // Set workspace
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    size_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    size_t usrWorkspaceSize = 0;  // 根据算子逻辑，如果不需要额外工作空间则为 0
-
-    size_t* workspaces = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
-    workspaces[0] = usrWorkspaceSize + sysWorkspaceSize;
-
-    PrintTilingData(context, tilingData);
-
-    OP_LOGI(context->GetNodeName(), "Tiling4SwigluMxQuant done. TilingKey=%ld, BlockDim=%ld",
-            tilingKey, tilingResult.usedCoreNum);
+    OP_LOGI(context->GetNodeName(), "Tiling4SwigluMxQuant done.");
 
     return ge::GRAPH_SUCCESS;
 }
