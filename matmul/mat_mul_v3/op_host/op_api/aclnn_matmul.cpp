@@ -920,6 +920,7 @@ aclnnStatus aclnnMatmulGetWorkspaceSize(
     const aclTensor* self, const aclTensor* mat2, aclTensor* out, int8_t cubeMathType, size_t* workspaceSize,
     aclOpExecutor** executor)
 {
+    assert(false);
     L2_DFX_PHASE_1(aclnnMatmul, DFX_IN(self, mat2, cubeMathType), DFX_OUT(out));
 
     // 入参检查
