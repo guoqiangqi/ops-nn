@@ -229,7 +229,7 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
                 // 尾块处理
                 CommonCopyOut(yGm_, valLocal, dstOffset, tilingData_.blockFactorUbTailQ);
             } else {
-                for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ; i++) {
+                for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ - 1; i++) {
                     LocalTensor<T> xLocal = xQueue_.AllocTensor<T>();
                     CommonCopyIn(xLocal, xGm_, dstOffset, tilingData_.blockFactorUbFactorQ);
                     xQueue_.EnQue<T>(xLocal);
@@ -240,6 +240,15 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
 
                     dstOffset += tilingData_.blockFactorUbFactorQ;
                 }
+
+                // 尾块处理
+                LocalTensor<T> xLocal = xQueue_.AllocTensor<T>();
+                CommonCopyIn(xLocal, xGm_, dstOffset, tilingData_.blockFactorUbTailQ);
+                xQueue_.EnQue<T>(xLocal);
+
+                xLocal = xQueue_.DeQue<T>();
+                CommonCopyOut(yGm_, xLocal, dstOffset, tilingData_.blockFactorUbTailQ);
+                xQueue_.FreeTensor(xLocal);
             }
         }
     }
