@@ -62,9 +62,9 @@ protected:
     int64_t nonIdxedStride_[MAX_DIM_NUM] = {1, 1, 1, 1, 1, 1, 1, 1};
     int64_t nonIdxedSelfStride_[MAX_DIM_NUM] = {1, 1, 1, 1, 1, 1, 1, 1};
     int64_t nonIdxedValueStride_[MAX_DIM_NUM] = {1, 1, 1, 1, 1, 1, 1, 1};
-    bool isContinous_;
-    bool accumulate_;
-    bool indexedBlockMode_;
+    bool isContinous_{false};
+    bool accumulate_{false};
+    bool indexedBlockMode_{false};
     int64_t idxedValueStride_;
     int64_t indexedThreadNum_;
     int64_t nonIndexedThreadNum_;

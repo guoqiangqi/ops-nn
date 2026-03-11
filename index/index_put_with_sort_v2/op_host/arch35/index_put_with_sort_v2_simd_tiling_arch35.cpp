@@ -120,15 +120,6 @@ int64_t IndexPutWithSortV2SIMDTiling::GetInputDtypeSize(ge::DataType dtype){
 ge::graphStatus IndexPutWithSortV2SIMDTiling::DoOpTiling()
 {
     OP_LOGI(context_->GetNodeName(), "IndexPutWithSortV2SIMDTiling DoOpTiling");
-    for (size_t i = 0; i < selfDimNum_; i++) { // 注意之前要校验selfDimNum_和 indexedSizesDimNum一致
-        if (indexedSizes_[i] == 0) {
-            nonIdxedDims_[nonIndexedDimNum_] = selfDims_[i];
-            nonIndexedDimNum_++;
-            nonIndexedDimSize_ *= selfDims_[i]; // 非索引轴 合轴
-        } else {
-            indexedDimNum_++;                   // 索引轴 数
-        }
-    }
 
     rowBlockFactor_ = Ops::Base::CeilDiv(indexedDimSize_, aivCoreNum_);
     rowUseCoreNum_ = Ops::Base::CeilDiv(indexedDimSize_, rowBlockFactor_);
