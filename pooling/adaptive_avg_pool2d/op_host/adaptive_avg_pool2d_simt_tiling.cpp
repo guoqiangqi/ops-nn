@@ -33,7 +33,7 @@ namespace optiling{
 using namespace AdaptiveAvgPool2dOp;
 bool AdaptiveAvgPool2DTilingSimt::IsCapable()
 {
-    std::cout << "wxw enter simt" << << std::endl;
+    std::cout << "wxw enter simt" << std::endl;
     return true;
 }
 
