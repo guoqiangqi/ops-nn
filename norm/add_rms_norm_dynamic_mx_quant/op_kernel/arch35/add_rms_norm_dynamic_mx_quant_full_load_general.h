@@ -256,7 +256,11 @@ private:
 
         // --- Y = x * rstd * gamma + beta (KEEP IN UB - this is the fusion point!) ---
         LocalTensor<T_X> yLocal = outQueueX.AllocTensor<T_X>();
-        CalculateY<betaFlag_>(xFp32Local, yLocal, rstdLocal, curRows);
+        if (constexpr betaFlag_ == 1) {
+            CalculateY<true>(xFp32Local, yLocal, rstdLocal, curRows);
+        } else {
+            CalculateY<false>(xFp32Local, yLocal, rstdLocal, curRows);
+        }
         outQueueRstd.FreeTensor(rstdLocal);
         outQueueX.EnQue<T_X>(yLocal);
         yLocal = outQueueX.DeQue<T_X>();
@@ -307,7 +311,7 @@ private:
         }
     }
 
-    template <uint32_t hasBeta>
+    template <bool hasBeta>
     __aicore__ inline void CalculateY(LocalTensor<float>& xFp32Local, LocalTensor<T_X>& yLocal, LocalTensor<float>& rstdLocal, uint32_t curRows)
     {
         uint32_t numColAlign = static_cast<uint32_t>(numColAlign_);
@@ -317,7 +321,7 @@ private:
         __local_mem__ T_X* yInUb = (__local_mem__ T_X*)yLocal.GetPhyAddr();
         __local_mem__ float* rstdInUb = (__local_mem__ float*)rstdLocal.GetPhyAddr();
         __local_mem__ T_GAMMA* betaInUb;
-        if constexpr(hasBeta == 1) {
+        if constexpr(hasBeta) {
             betaInUb = (__local_mem__ T_GAMMA*)betaLocal.GetPhyAddr();
         }
 
@@ -344,7 +348,7 @@ private:
                     LoadTensorForDtypeTIn<T_GAMMA>(gammaInUb, gammaReg, regCurLoop, r * VL_F32);
                     AscendC::MicroAPI::Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
                     AscendC::MicroAPI::Mul(mul2UnrollReg, mul1UnrollReg, gammaReg, regCurLoop);
-                    if constexpr(hasBeta == 1) {
+                    if constexpr(hasBeta) {
                         LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, r * VL_F32);
                         AscendC::MicroAPI::Add(mul2Reg, mul2Reg, betaReg, regCurLoop);
                         AscendC::MicroAPI::Add(mul2UnrollReg, mul2UnrollReg, betaReg, regCurLoop);
@@ -363,7 +367,7 @@ private:
                     AscendC::MicroAPI::Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
                     LoadTensorForDtypeTIn<T_GAMMA>(gammaInUb, gammaReg, regCurLoop, r * VL_F32);
                     AscendC::MicroAPI::Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
-                    if constexpr(hasBeta == 1) {
+                    if constexpr(hasBeta) {
                         LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, r * VL_F32);
                         AscendC::MicroAPI::Add(mul2Reg, mul2Reg, betaReg, regCurLoop);
                     }
@@ -1095,7 +1099,7 @@ private:
         inQueueX2.EnQue(xLocal2);
     }
 
-    __aicore__ inline void CopyInGammabeta(LocalTensor<T_GAMMA> gammabetaLocal)
+    __aicore__ inline void CopyInGammabeta(LocalTensor<T_GAMMA>& gammabetaLocal)
     {
         DataCopyExtParams copyParams{
             static_cast<uint16_t>(1),
@@ -1106,10 +1110,10 @@ private:
         };
         DataCopyPadExtParams<T_GAMMA> padParams{false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<T_GAMMA>(0.0)};
         gammaLocal = gammabetaLocal;
-        DataCopyPad(gammaLocal, gammaGm, copyParams, padParams);
-         if (betaFlag_ != 0) {
+        DataCopyPad<T_GAMMA>(gammaLocal, gammaGm, copyParams, padParams);
+        if (betaFlag_ != 0) {
             betaLocal = gammabetaLocal[CeilAlign(numCol_, UB_BLOCK_SIZE / sizeof(T_GAMMA))];
-            DataCopyPad(betaLocal, betaGm, copyParams, padParams);
+            DataCopyPad<T_GAMMA>(betaLocal, betaGm, copyParams, padParams);
         }
     }
 
@@ -1191,8 +1195,8 @@ private:
     // GM tensors
     GlobalTensor<T_X> x1Gm;
     GlobalTensor<T_X> x2Gm;
-    GlobalTensor<T_X> gammaGm;
-    GlobalTensor<T_X> betaGm;
+    GlobalTensor<T_GAMMA> gammaGm;
+    GlobalTensor<T_GAMMA> betaGm;
     GlobalTensor<T_X> xOutGm;
     GlobalTensor<float> rstdGm;
     GlobalTensor<uint8_t> yFp8Gm;     // FP8 quantized output
