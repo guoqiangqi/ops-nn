@@ -307,7 +307,11 @@ void ReverseSequenceBSATiling::SetTilingData() const
         context_->GetTilingData<ReverseSequenceBSATilingData>();
     
     int64_t tilingSize = sizeof(ReverseSequenceBSATilingData);
-    OP_LOGD(context_, "ReverseSequenceBSATiling::SetTilingData begin tiling data :%p,allocSize:%ld, actualSize:%ld, ", tilingData, context_->GetRawTilingData()->GetCapacity(), tilingSize);
+    int64_t tilingSize1 = sizeof(ReverseSequenceSimtTilingData4RegBase);
+    OP_LOGD(
+        context_, "ReverseSequenceBSATiling::SetTilingData begin tiling data :%p,allocSize:%ld, actualSize:%ld, ",
+        tilingData, context_->GetRawTilingData()->GetCapacity(), tilingSize);
+    OP_LOGD(context_, "ReverseSequenceBSATiling::SetTilingData regBase size :%ld, ", tilingSize1);
     tilingData->bDim = inputData_.inputDim[DIM_B];
     OP_LOGD(context_, "ReverseSequenceBSATiling::SetTilingData bDim :%p, ", inputData_.inputDim[DIM_B]);
     tilingData->sDim = inputData_.inputDim[DIM_S];
