@@ -28,28 +28,18 @@
 #include "common/op_host/op_tiling/tiling_type.h"
 #include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_basic_tiling.h"
 #include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling.h"
+#include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h"
 
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
 
 struct QuantBatchMatmulMsdInfo : public QuantBatchMatmulMsdInfo {
-    bool transA;
-    bool transB;
     bool weightNz;
-    bool hasAntiQuantOffset;
-    bool hasBias;
     uint32_t libApiWorkSpaceSize;
-    uint64_t groupSize;
-    uint64_t mSize;
-    uint64_t kSize;
-    uint64_t nSize;
     uint32_t useCoreNum;
-    ge::DataType x1ScaleDtype;
-    ge::DataType x2ScaleDtype;
     ge::DataType yOffsetDtype;
     QuantBatchMatmulV4QuantType antiQuantType;
-    const char *opName;
 };
 
 
@@ -100,7 +90,6 @@ protected:
     bool compileInfoInit_ = false;
 private:
     gert::TilingContext* context;
-    QuantBatchMatmulV4QuantType antiQuantType;
 };
 }   // namespace optiling
 #endif  // QUANT_BATCH_MATMUL_V4_MSD_TILING_H
