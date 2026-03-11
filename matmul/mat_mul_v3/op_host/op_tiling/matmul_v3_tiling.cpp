@@ -19,6 +19,7 @@
 #include "op_cache_tiling.h"
 #include "arch35/matmul_v3_compile_info_advanced.h"
 #include "arch35/matmul_v3_tiling_advanced.h"
+#include "arch310p/pp_matmul_nz_tiling.h"
 #include "matmul_v3_base_tiling.h"
 #include "matmul_v3_compile_info.h"
 #include "matmul_v3_simplifiedkey.h"
@@ -60,8 +61,11 @@ static ge::graphStatus TbmmEinsumTilingFunc(gert::TilingContext* context)
 }
 
 static ge::graphStatus MatmulV3TilingFunc(gert::TilingContext *context) {
-  TbmmEinsumTilingFunc(context);
   OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("MatMulV3", "context is null"), return ge::GRAPH_FAILED);
+  if (IsPpMatmulNzScenario(context)) {
+      return PpMatmulNzTilingFunc(context);
+  }
+  TbmmEinsumTilingFunc(context);
   if (IsAdvancedSocVersion(context)) {
       return matmul_v3_advanced::MatMulV3Tiling(context).DoTiling();
   }
