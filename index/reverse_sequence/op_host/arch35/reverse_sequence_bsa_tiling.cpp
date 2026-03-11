@@ -311,7 +311,7 @@ void ReverseSequenceBSATiling::SetTilingData() const
     OP_LOGD(
         context_, "ReverseSequenceBSATiling::SetTilingData begin tiling data :%p,allocSize:%ld, actualSize:%ld, ",
         tilingData, context_->GetRawTilingData()->GetCapacity(), tilingSize);
-    OP_LOGD(context_, "ReverseSequenceBSATiling::SetTilingData regBase size :%ld, ", tilingSize1);
+    OP_LOGD(context_, "ReverseSequenceBSATiling::SetTilingData regBase size 023 :%ld, ", tilingSize1);
     tilingData->bDim = inputData_.inputDim[DIM_B];
     OP_LOGD(context_, "ReverseSequenceBSATiling::SetTilingData bDim :%p, ", inputData_.inputDim[DIM_B]);
     tilingData->sDim = inputData_.inputDim[DIM_S];
