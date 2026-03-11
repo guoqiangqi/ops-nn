@@ -24,8 +24,21 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(
     GM_ADDR y, GM_ADDR x, GM_ADDR mxscale, GM_ADDR rstd,
     GM_ADDR workspace, GM_ADDR tiling)
 {
+    if (workspace == nullptr) {
+        return;
+    }
+
+    GM_ADDR userWS = GetUserWorkspace(workspace);
+    if (userWS == nullptr) {
+        return;
+    }
+    
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     TPipe pipe;
+
+#if (__NPU_ARCH__ == 3510)
+    int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+#endif
 
     // ================================================================
     // R全载模板 + FP8 MX量化通路
@@ -51,7 +64,11 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(
         op.Init(x1, x2, gamma, beta, y, x, mxscale, userWS, rstd, &tilingDataIn);
         op.Process();
         AddRmsNormDynamicMxQuantPost postOp;
-        postOp.Init(mxScale, userWS, &tilingData);
+        postOp.Init(mxscale, userWS, &tilingDataIn);
         postOp.Process();
     }
+
+#if (__NPU_ARCH__ == 3510)
+    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
+#endif
 }

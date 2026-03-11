@@ -1231,6 +1231,9 @@ private:
 
     int64_t oneBlockCount_ = 0;
     uint32_t tailDataCountNotAlign_ = 0;
+    uint32_t zeroForAll = 0x00000000;
+    uint32_t Exp254 = 0x000000fe;
+    uint32_t halfForMan = 0x00400000;
 };
 
 } // namespace AddRmsNormDynamicMxQuant
