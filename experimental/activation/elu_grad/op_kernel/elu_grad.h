@@ -81,7 +81,7 @@ __aicore__ inline void KernelEluGrad<TYPE_GRADS>::Init(GM_ADDR grads, GM_ADDR ac
     pipe.InitBuffer(inQueueGrads, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_GRADS));
     pipe.InitBuffer(inQueueActivations, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_GRADS));
     pipe.InitBuffer(outQueueY, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_GRADS));
-    if (std::is_same_v<TYPE_GRADS, float16_t>) {
+    if (std::is_same_v<TYPE_GRADS, half>) {
         pipe.InitBuffer(tmpQueueMask1, this->tileDataNum * sizeof(uint8_t));
         pipe.InitBuffer(tmpQueue0, this->tileDataNum * sizeof(float));
         pipe.InitBuffer(tmpQueue1, this->tileDataNum * sizeof(float));
@@ -115,7 +115,7 @@ __aicore__ inline void KernelEluGrad<TYPE_GRADS>::CopyOut(int32_t progress)
 template <typename TYPE_GRADS>
 __aicore__ inline void KernelEluGrad<TYPE_GRADS>::Compute(int32_t progress)
 {
-    if (std::is_same_v<TYPE_GRADS, float16_t>) {
+    if (std::is_same_v<TYPE_GRADS, half>) {
         AscendC::LocalTensor<TYPE_GRADS> gradsLocal = inQueueGrads.DeQue<TYPE_GRADS>();
         AscendC::LocalTensor<TYPE_GRADS> activationsLocal = inQueueActivations.DeQue<TYPE_GRADS>();
         AscendC::LocalTensor<TYPE_GRADS> yLocal = outQueueY.AllocTensor<TYPE_GRADS>();
