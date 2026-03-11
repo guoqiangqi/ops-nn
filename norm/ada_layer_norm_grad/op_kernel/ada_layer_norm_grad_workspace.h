@@ -231,22 +231,29 @@ __aicore__ inline void Init(
         buffer1 = queIn1.DeQue<float>();
         buffer2 = queIn2.DeQue<float>();
         if constexpr (!IsSameType<T, float>::value) {
-            Cast(buffer0, buffer0.ReinterpretCast<T>()[ubFormer], RoundMode::CAST_NONE, calcNum); PipeBarrier<PIPE_V>();
-            Cast(buffer1, buffer1.ReinterpretCast<T>()[ubFormer], RoundMode::CAST_NONE, calcNum); PipeBarrier<PIPE_V>();
-            Cast(buffer2, buffer2.ReinterpretCast<T>()[ubFormer], RoundMode::CAST_NONE, calcNum); PipeBarrier<PIPE_V>();
+            Cast(buffer0, buffer0.ReinterpretCast<T>()[ubFormer], RoundMode::CAST_NONE, calcNum); 
+            PipeBarrier<PIPE_V>();
+            Cast(buffer1, buffer1.ReinterpretCast<T>()[ubFormer], RoundMode::CAST_NONE, calcNum); 
+            PipeBarrier<PIPE_V>();
+            Cast(buffer2, buffer2.ReinterpretCast<T>()[ubFormer], RoundMode::CAST_NONE, calcNum); 
+            PipeBarrier<PIPE_V>();
         }
 
         // 基础计算：dy+0、1+scale、x-mean
-        Adds(buffer4, buffer0, 0.0f, calcNum); PipeBarrier<PIPE_V>();
+        Adds(buffer4, buffer0, 0.0f, calcNum); 
+        PipeBarrier<PIPE_V>();
         buffer3 = queIn3.DeQue<float>();
         if constexpr (!IsSameType<U, float>::value) {
-            Cast(buffer3, buffer3.ReinterpretCast<U>()[ubFormer], RoundMode::CAST_NONE, calcNum); PipeBarrier<PIPE_V>();
+            Cast(buffer3, buffer3.ReinterpretCast<U>()[ubFormer], RoundMode::CAST_NONE, calcNum); 
+            PipeBarrier<PIPE_V>();
         }
-        Adds(buffer2, buffer2, 1.0f, calcNum); PipeBarrier<PIPE_V>();
+        Adds(buffer2, buffer2, 1.0f, calcNum); 
+        PipeBarrier<PIPE_V>();
         Adds(buffer1, buffer1, -meanIn, calcNum);
 
         // dShiftWorkspace 赋值
-        queOut4.EnQue(buffer4); buffer4 = queOut4.DeQue<float>();
+        queOut4.EnQue(buffer4); 
+        buffer4 = queOut4.DeQue<float>();
         SetAtomicAdd<float>();
         DataCopyPad(dShiftWorkspaceGM[rowOfBatch * colAlign + ubIndex * ubFormer], buffer4, intriParams); 
         SetAtomicNone(); queOut4.FreeTensor(buffer4);
@@ -255,39 +262,50 @@ __aicore__ inline void Init(
     __aicore__ inline void ComputePhase0_Core(int64_t ubIndex, int64_t ubFormer, int64_t calcNum, 
                                             float rstdIn, DataCopyExtParams& intriParams)
     {
-        // 乘法计算：(x-mean)*rstd、dy*(1+scale)
-        Muls(buffer5, buffer1, rstdIn, calcNum); PipeBarrier<PIPE_V>();
-        buffer4 = queOut4.AllocTensor<float>(); PipeBarrier<PIPE_V>();
+        Muls(buffer5, buffer1, rstdIn, calcNum); // 乘法计算：(x-mean)*rstd、dy*(1+scale)
+        PipeBarrier<PIPE_V>();
+        buffer4 = queOut4.AllocTensor<float>();
+        PipeBarrier<PIPE_V>();
         Mul(buffer4, buffer0, buffer2, calcNum);
 
         // mul1Workspace、dBetaWorkspace 赋值
-        queOut5.EnQue(buffer5); buffer5 = queOut5.DeQue<float>();
+        queOut5.EnQue(buffer5); 
+        buffer5 = queOut5.DeQue<float>();
         DataCopyPad(mul1WorkspaceGM[ubIndex * ubFormer], buffer5, intriParams);
-        queOut4.EnQue(buffer4); buffer4 = queOut4.DeQue<float>();
+        queOut4.EnQue(buffer4); 
+        buffer4 = queOut4.DeQue<float>();
         SetAtomicAdd<float>();
-        DataCopyPad(dBetaWorkspaceGM[ubIndex * ubFormer], buffer4, intriParams); SetAtomicNone();
+        DataCopyPad(dBetaWorkspaceGM[ubIndex * ubFormer], buffer4, intriParams); 
+        SetAtomicNone();
 
         // 链式乘法计算
-        Mul(buffer2, buffer4, buffer3, calcNum); PipeBarrier<PIPE_V>();
-        Mul(buffer4, buffer5, buffer4, calcNum); PipeBarrier<PIPE_V>();
-        Mul(buffer1, buffer3, buffer5, calcNum); PipeBarrier<PIPE_V>();
+        Mul(buffer2, buffer4, buffer3, calcNum); 
+        PipeBarrier<PIPE_V>();
+        Mul(buffer4, buffer5, buffer4, calcNum); 
+        PipeBarrier<PIPE_V>();
+        Mul(buffer1, buffer3, buffer5, calcNum); 
+        PipeBarrier<PIPE_V>();
 
         // dGammaWorkspace 赋值
         queOut4.EnQue(buffer4); buffer4 = queOut4.DeQue<float>();
         SetAtomicAdd<float>();
-        DataCopyPad(dGammaWorkspaceGM[ubIndex * ubFormer], buffer4, intriParams); SetAtomicNone();
+        DataCopyPad(dGammaWorkspaceGM[ubIndex * ubFormer], buffer4, intriParams); 
+        SetAtomicNone();
         queIn3.FreeTensor(buffer3);
 
         // 收尾计算
         CopyInBeta(ubIndex, ubFormer, calcNum);
         PipeBarrier<PIPE_V>();
-        Add(buffer1, buffer3, buffer1, calcNum); PipeBarrier<PIPE_V>();
-        Mul(buffer4, buffer0, buffer1, calcNum); PipeBarrier<PIPE_V>();
+        Add(buffer1, buffer3, buffer1, calcNum); 
+        PipeBarrier<PIPE_V>();
+        Mul(buffer4, buffer0, buffer1, calcNum); 
+        PipeBarrier<PIPE_V>();
 
         // dScaleWorkspace 赋值 & 资源释放
         queOut4.EnQue(buffer4); buffer4 = queOut4.DeQue<float>();
         SetAtomicAdd<float>();
-        DataCopyPad(dScaleWorkspaceGM[rowOfBatch * colAlign + ubIndex * ubFormer], buffer4, intriParams); SetAtomicNone();
+        DataCopyPad(dScaleWorkspaceGM[rowOfBatch * colAlign + ubIndex * ubFormer], buffer4, intriParams); 
+        SetAtomicNone();
         
         queIn0.FreeTensor(buffer0);
         queIn1.FreeTensor(buffer1);
