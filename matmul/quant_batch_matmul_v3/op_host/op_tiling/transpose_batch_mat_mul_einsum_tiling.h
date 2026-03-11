@@ -40,7 +40,7 @@ public:
     void DoTiling();
     bool GetMatMulInfo();
     bool GetTilingKey();
-    ge::graphStatus PostTiling();
+    ge::graphStatus PostTiling(uint64_t tilingKey);
 
 private:
     const gert::ContinuousVector *aPermList_ = nullptr;

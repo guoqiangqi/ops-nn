@@ -681,7 +681,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         op.Process(true);                                                                               \
     } while (0)
 
-template <int TRANS, int KERNEL_TEMPLATE_TYPE, int PERTOKEN, int OPTIONATTR>
+template <int TRANS, int KERNEL_TEMPLATE_TYPE, int PERTOKEN, int OPTIONATTR, bool ISPPMATMUL>
 __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR offset,
                                                             GM_ADDR bias, GM_ADDR pertokenScale, GM_ADDR y,
                                                             GM_ADDR workSpace, GM_ADDR tiling)
@@ -696,20 +696,20 @@ __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADDR
     }
     REGISTER_TILING_DEFAULT(QuantBatchMatmulV3TilingData);
     GET_TILING_DATA(tilingData, tiling);
-    // GET_TILING_DATA_WITH_STRUCT(PpMatmulTilingData, tilingData, tiling);
-    SetPadding<uint64_t>((uint64_t)0x0);
-    // SetVectorMask<int8_t>((uint64_t)-1, (uint64_t)-1);
-    SetAtomicnone();
+    if constexpr (ISPPMATMUL == 1) {
+        // GET_TILING_DATA_WITH_STRUCT(PpMatmulTilingData, tilingData, tiling);
+        SetPadding<uint64_t>((uint64_t)0x0);
+        // SetVectorMask<int8_t>((uint64_t)-1, (uint64_t)-1);
+        SetAtomicnone();
 
-    PpMatmul<0, false, true, false, int8_t, uint64_t, int32_t, half> kernel;
+        PpMatmul<0, false, true, false, int8_t, uint64_t, int32_t, half> kernel;
 
 
-    SET_FLAG(MTE2, S, EVENT_ID0);
-    WAIT_FLAG(MTE2, S, EVENT_ID0);
-    kernel.Init(x1, x2, bias, scale, y, &(tilingData.ppmatmulData));
-    kernel.Process();
-
-#if 0
+        SET_FLAG(MTE2, S, EVENT_ID0);
+        WAIT_FLAG(MTE2, S, EVENT_ID0);
+        kernel.Init(x1, x2, bias, scale, y, &(tilingData.ppmatmulData));
+        kernel.Process();
+    } else {
 // 6bit from hight to low: needClean, pertoken, opt, basic, transX1, transX2
 #if (ORIG_DTYPE_Y == DT_FLOAT16 || ORIG_DTYPE_Y == DT_INT8 || ORIG_DTYPE_Y == DT_INT32)  // fp16, int8, int32
 #if (ORIG_DTYPE_SCALE != DT_FLOAT || ORIG_DTYPE_Y == DT_INT32)
@@ -951,5 +951,5 @@ __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADDR
         }
     }
 #endif
-#endif
+    }
 }

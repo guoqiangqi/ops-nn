@@ -109,7 +109,7 @@ bool TransposeBatchMatMulEinsumTiling::GetTilingKey()
     return true;
 }
 
-ge::graphStatus TransposeBatchMatMulEinsumTiling::PostTiling()
+ge::graphStatus TransposeBatchMatMulEinsumTiling::PostTiling(uint64_t tilingKey)
 {
     QuantBatchMatmulV3TilingData tilingData;
     size_t tilingDataSize = sizeof(QuantBatchMatmulV3TilingData);
@@ -125,7 +125,7 @@ ge::graphStatus TransposeBatchMatMulEinsumTiling::PostTiling()
     tilingData.ppmatmulData.nLoop = ppMatmulDefaultTilingData_.nLoop;
     tilingData.ppmatmulData.coreLoop = ppMatmulDefaultTilingData_.coreLoop;
     tilingData.ppmatmulData.swizzlCount = ppMatmulDefaultTilingData_.swizzlCount;
-    tilingData.ppmatmulData.tilingKey = ppMatmulDefaultTilingData_.tilingKey;
+    tilingData.ppmatmulData.tilingKey = tilingKey;
     tilingData.ppmatmulData.blockDim = ppMatmulDefaultTilingData_.blockDim;
     tilingData.ppmatmulData.swizzlDirect = ppMatmulDefaultTilingData_.swizzlDirect;
     tilingData.ppmatmulData.splitk = ppMatmulDefaultTilingData_.splitk;
@@ -138,7 +138,7 @@ ge::graphStatus TransposeBatchMatMulEinsumTiling::PostTiling()
         return ge::GRAPH_FAILED;
     }
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
-    context_->SetTilingKey(ppMatmulDefaultTilingData_.tilingKey);
+    context_->SetTilingKey(tilingKey);
     context_->SetBlockDim(ppMatmulDefaultTilingData_.blockDim);
     return ge::GRAPH_SUCCESS;
 }

@@ -224,7 +224,7 @@ uint64_t AdaptiveSlidingWindowTiling::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(
         static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB), GetBiasMode(),
-        GetKernelType());
+        GetKernelType(), 0);
 }
 
 ge::graphStatus AdaptiveSlidingWindowTiling::GetWorkspaceSize()

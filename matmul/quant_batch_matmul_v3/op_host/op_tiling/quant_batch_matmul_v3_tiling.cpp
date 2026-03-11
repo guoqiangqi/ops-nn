@@ -934,7 +934,7 @@ uint64_t QuantBatchMatmulV3Tiling::GetTilingKey(bool isBasicTiling) const
     if (inputParams_.cDtype != ge::DT_BF16) {
         optionAttrs = NeedAtomiClean();
     }
-    return GET_TPL_TILING_KEY(trans, kernelTemplateType, static_cast<uint64_t>(inputParams_.isPertoken), optionAttrs);
+    return GET_TPL_TILING_KEY(trans, kernelTemplateType, static_cast<uint64_t>(inputParams_.isPertoken), optionAttrs, 0);
 }
 
 uint64_t QuantBatchMatmulV3Tiling::GetTilingKey() const
@@ -967,8 +967,9 @@ static ge::graphStatus TbmmEinsumTilingFunc(gert::TilingContext* context)
     currentWorkSpace[0] = sysWorkspaceSize;
     OP_LOGI(context->GetNodeName(), "TbmmEinsum Tiling start.");
     optiling::transpose_batch_mat_mul::TransposeBatchMatMulEinsumTiling tbmmEinsumTiling(context);
+    uint64_t QuantBatchMatmulV3TilingKey = GET_TPL_TILING_KEY(0, 0, 0, 0, 1);
     tbmmEinsumTiling.DoTiling();
-    auto res = tbmmEinsumTiling.PostTiling();
+    auto res = tbmmEinsumTiling.PostTiling(QuantBatchMatmulV3TilingKey);
     OP_LOGI(context->GetNodeName(), "TbmmEinsum Tiling end.");
     return res;
 }
@@ -1008,7 +1009,6 @@ ge::graphStatus QuantBatchMatmulV3Tiling::PostTiling()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;
     PrintTilingParams();
-    TbmmEinsumTilingFunc(context_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -1547,9 +1547,11 @@ static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext *context
 {
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "QuantBatchMatmulV3", "TilingContext is null!");
     auto compileInfoPtr = context->GetCompileInfo<QuantBatchMatmulV3CompileInfo>();
-    // if (true) {
-    //     return TbmmEinsumTilingFunc(context);
-    // }
+    auto inputAShape = context->GetInputShape(0)->GetOriginShape();
+    uint32_t M = inputAShape.GetDimNum() == 2 ? inputAShape[0] : inputAShape[1];
+    if (M >= 1024) {
+        return TbmmEinsumTilingFunc(context);
+    }
     // TbmmEinsumTilingFunc(context);
      if (compileInfoPtr->supportMmadS8S4) {
         vector<int32_t> registerList = {2, 4};
