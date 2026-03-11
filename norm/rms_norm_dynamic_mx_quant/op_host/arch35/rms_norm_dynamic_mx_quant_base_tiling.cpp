@@ -14,7 +14,6 @@
  */
 
 #include "rms_norm_dynamic_mx_quant_tiling_arch35.h"
-#include "tiling_base/tiling_templates_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
@@ -322,13 +321,13 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
     //xShape.SetDim(xShapeDimNum - 1, xLastDimAligned);
 
     auto newScaleShape = xShape;
-    newScaleShape.SetDim(xLastDim, Ops::Base::CeilDiv(xLastDimAligned, 2));
-    newScaleShape.AppendDim(2);
+    newScaleShape.SetDim(xLastDim, Ops::Base::CeilDiv(xLastDimAligned, TWO));
+    newScaleShape.AppendDim(TWO);
 
     OP_CHECK_IF(
         newScaleShape != mxscaleShape,
         OP_LOGE(
-            context->GetNodeName(), "The shape of output mxscale %s is incorrect, correct shape is %s, please check.",
+            context_->GetNodeName(), "The shape of output mxscale %s is incorrect, correct shape is %s, please check.",
             Shape2String(mxscaleShape).c_str(), Shape2String(newScaleShape).c_str()),
         return ge::GRAPH_FAILED);
 
