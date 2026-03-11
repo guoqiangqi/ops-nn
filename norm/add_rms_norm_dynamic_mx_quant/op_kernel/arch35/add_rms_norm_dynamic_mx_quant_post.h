@@ -17,7 +17,7 @@
 #define DYNAMIC_MX_QUANT_POST_H
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
-#include "dynamic_mx_quant_common.h"
+#include "add_rms_norm_dynamic_mx_quant_common.h"
 #include "op_kernel/math_util.h"
 
 namespace AddRmsNormDynamicMxQuant {
