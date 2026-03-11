@@ -71,8 +71,13 @@ public:
         } else {
             // this->ProcessMiddleDimBatchSizeMore();
             // x转置到updates上
+            using V = typename std::conditional<
+                  std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
+                  half,
+                  T
+                  >::type;
             uint32_t coreId = 0;
-            ScatterElementsV2NS::TransposeBatchForward<bool, half, bool> transposeVarBatchForward;
+            ScatterElementsV2NS::TransposeBatchForward<T, V, T> transposeVarBatchForward;
             transposeVarBatchForward.Init(this->xGm, this->updatesGm, this->allUbLocal);
             transposeVarBatchForward.SetCoreId(&coreId);
             transposeVarBatchForward.SetShape(this->batchSize, this->xDim0, this->xDim1);
