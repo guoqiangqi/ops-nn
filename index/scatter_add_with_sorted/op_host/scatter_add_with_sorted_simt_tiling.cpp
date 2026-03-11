@@ -81,6 +81,8 @@ ge::graphStatus ScatterAddWithSortedSimtTiling::GetWorkspaceSize()
     if (isDeterminTemplate_) {
         uint32_t userWorkspacesSize = (usedCoreNum_ * DOUBLE * varShape_[1]) * varTypeSize_ +
                                       usedCoreNum_ * DOUBLE * indicesDtypeSize_;
+        std::cout << "1==============indicesDtypeSize_ =" << indicesDtypeSize_ << std::endl;
+        std::cout << "1==============userWorkspacesSize =" << userWorkspacesSize << std::endl;
         workspacesSize_ += userWorkspacesSize;
     }
 
