@@ -328,7 +328,6 @@ static aclnnStatus CreateContiguousTensorsAndComputeGrad(
     const aclTensor* weightOptional, const aclTensor* biasOptional, const aclIntArray* normalizedShape, aclTensor* gradInputOut, 
     aclTensor* gradScaleOut, aclTensor* gradShiftOut, aclTensor* gradWeightOut, aclTensor* gradBiasOut, aclOpExecutor* executor) {
     
-    // 固定写法，将输入转换成连续的tensor
     auto gradOutContiguous = l0op::Contiguous(gradOut, executor);
     CHECK_RET(gradOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto inputContiguous = l0op::Contiguous(input, executor);
@@ -342,7 +341,7 @@ static aclnnStatus CreateContiguousTensorsAndComputeGrad(
     auto shiftContiguous = l0op::Contiguous(shift, executor);
     CHECK_RET(shiftContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     
-    // 构造新的weightContiguous
+    // 构造新的weightContiguous、biasContiguous
     const aclTensor* weightContiguous = nullptr;
     if (weightOptional) {
         weightContiguous = l0op::Contiguous(weightOptional, executor);
@@ -354,7 +353,6 @@ static aclnnStatus CreateContiguousTensorsAndComputeGrad(
     }
     CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     
-    //构造新的biasContiguous
     const aclTensor* biasContiguous = nullptr;
     if (biasOptional) {
         biasContiguous = l0op::Contiguous(biasOptional, executor);
@@ -367,8 +365,7 @@ static aclnnStatus CreateContiguousTensorsAndComputeGrad(
     CHECK_RET(biasContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 进行AdaLayerNorm反向计算，根据平台决定使用合一算子或拆分算子
-    bool gradCompute = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-                         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93;
+    bool gradCompute = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B || GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93;
     if (gradCompute) {
         OP_LOGD("Entering into ada_layer_norm_grad Func.");
         // AdaLayerNormGrad只支持fp32 rstd mean输入，如果不是fp32先转fp32
