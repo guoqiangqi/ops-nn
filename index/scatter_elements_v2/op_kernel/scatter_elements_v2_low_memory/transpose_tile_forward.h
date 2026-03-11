@@ -60,6 +60,18 @@ protected:
         }
     }
 
+    __aicore__ inline void CalcSplitParams(uint32_t totalSize, uint32_t& baseSize, uint32_t& extraSize, uint64_t& usedCores) {
+        usedCores = this->coreNums;
+        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
+        baseSize = totalSize / usedCores;
+        extraSize = totalSize % usedCores;
+        if (baseSize > 0) {
+            baseSize = ((baseSize + aliged - 1) / aliged) * aliged;
+            usedCores = totalSize / baseSize;
+            extraSize = totalSize - usedCores * baseSize;
+        }
+    }
+
     __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
         uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
         uint32_t colSizeAligned = (colSize + aliged - 1) / aliged * aliged;
@@ -164,15 +176,9 @@ public:
 
 private:
     __aicore__ inline void CoreSplitByColumns(uint32_t taskCols) {
-        uint64_t usedCores = this->coreNums;
-        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
-        uint32_t baseCols = taskCols / usedCores;
-        uint32_t extraCols = taskCols % usedCores;
-        if (baseCols > 0) {
-            baseCols = ((baseCols + aliged - 1) / aliged) * aliged;
-            usedCores = taskCols / baseCols;
-            extraCols = taskCols - usedCores * baseCols;
-        }
+        uint32_t baseCols, extraCols;
+        uint64_t usedCores;
+        this->CalcSplitParams(taskCols, baseCols, extraCols, usedCores);
 
         for (uint32_t j = 0; j <= usedCores; j++) {
             if (j == usedCores && extraCols == 0) {
@@ -189,15 +195,9 @@ private:
     }
 
     __aicore__ inline void CoreSplitByRows(uint32_t taskCols) {
-        uint64_t usedCores = this->coreNums;
-        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
-        uint32_t baseRows = this->rows / usedCores;
-        uint32_t extraRows = this->rows % usedCores;
-        if (baseRows > 0) {
-            baseRows = ((baseRows + aliged - 1) / aliged) * aliged;
-            usedCores = this->rows / baseRows;
-            extraRows = this->rows - usedCores * baseRows;
-        }
+        uint32_t baseRows, extraRows;
+        uint64_t usedCores;
+        this->CalcSplitParams(this->rows, baseRows, extraRows, usedCores);
         
         for (uint32_t j = 0; j <= usedCores; j++) {
             if (j == usedCores && extraRows == 0) {
