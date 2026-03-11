@@ -77,6 +77,8 @@ public:
                   T
                   >::type;
             uint32_t coreId = 0;
+            AscendC::PRINTF("batchSize: %u, xDim0: %u, xDim1: %u\n", this->batchSize, this->xDim0, this->xDim1);
+            
             ScatterElementsV2NS::TransposeBatchForward<T, V, T> transposeVarBatchForward;
             transposeVarBatchForward.Init(this->xGm, this->updatesGm, this->allUbLocal);
             transposeVarBatchForward.SetCoreId(&coreId);
