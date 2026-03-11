@@ -1,6 +1,6 @@
-# 【社区任务】Softplus算子设计文档（Ascend C适配A2）
+# Softplus算子设计文档
 
-提交位置：昇腾开源仓 `ops-nn` 的 `experimental/activation/softplus` 目录（PR 形式提交）
+
 
 ---
 
