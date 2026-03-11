@@ -213,6 +213,7 @@ __aicore__ inline void ScatterAddWithSortedDetermSIMT<T, U, ADDR_T, withPos>::In
     isEndRowCore_ = blockIdx_ == tilingData_.usedCoreNum - 1; // 尾核
 
     uint32_t workspaceIndicesOffset = tilingData_.usedCoreNum * TWO * tilingData_.varShape[1] * sizeof(T);
+    workspaceIndicesOffset = ops::CeilAlign(workspaceIndicesOffset, static_cast<uint32_t>(sizeof(U)));
     sumWorkspace_.SetGlobalBuffer((__gm__ T*)workspace);
     indexWorkspace_.SetGlobalBuffer((__gm__ U*)(workspace + workspaceIndicesOffset));
 
