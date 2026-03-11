@@ -81,7 +81,7 @@ __aicore__ inline void GetSumValue ( __local_mem__ SELF_TYPE* valueAddr, __local
                 DataCopy(valueSumAddrOfst, valueSumReg, valueMaskReg);             
             }
         }
-    }  
+    }
 }
 
 template<typename SELF_TYPE, typename CAST_TYPE>

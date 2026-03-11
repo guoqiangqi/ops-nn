@@ -50,7 +50,6 @@ __global__ __aicore__ void index_put_with_sort_v2(GM_ADDR self, GM_ADDR linearIn
                 op.Init(self, linearIndex, posIdx, values, output, workSpace);
                 op.Process();
             }
-
         } else {
             IndexPutWithSortV2SIMDKernel<DTYPE_SELF, DTYPE_LINEAR_INDEX, ACCUMULATE, IS_CAST, DTYPE_SELF> op(&tpipe, &tilingData);
             op.Init(self, linearIndex, posIdx, values, output, workSpace);

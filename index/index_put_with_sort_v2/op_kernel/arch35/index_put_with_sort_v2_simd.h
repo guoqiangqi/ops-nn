@@ -160,7 +160,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     uint32_t vfLen = V_REG_SIZE / sizeof(SELF_TYPE);
     if constexpr (IS_CAST) {
         castLocal = valueCastBuff_.Get<CAST_TYPE>();
-        castSumAddr = (__ubuf__ SELF_TYPE*)castLocal.GetPhyAddr();
+        castSumAddr = (__ubuf__ CAST_TYPE*)castLocal.GetPhyAddr();
         vfLen = V_REG_SIZE / sizeof(CAST_TYPE);
     }
 
