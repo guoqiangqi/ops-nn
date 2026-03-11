@@ -224,27 +224,19 @@ bool IsGammaBetaTensorDescAsExpect(const GNode& layer_norm_v4_node, const Shape&
 
 bool IsAllInputShapeDtypeRight(const std::unique_ptr<MatchResult>& match_result)
 {
-    NodeIo add1_output_0;
-    NodeIo add2_output_0;
+    AddNodesInfo nodes_info;
     OP_LOGE_IF(
-        match_result->GetCapturedTensor(kAdd1CaptureIdx, add1_output_0)!= SUCCESS, false, kPassName,
-        "Failed to GetCaptrue tensor");
-    OP_LOGE_IF(
-        match_result->GetCapturedTensor(kAdd2CaptureIdx, add2_output_0) != SUCCESS, false, kPassName,
-        "Failed to GetCaptrue tensor");
-    auto add1_node = add1_output_0.node;
-    auto add2_node = add2_output_0.node;
-    AscendString add1_node_name;
-    add1_node.GetName(add1_node_name);
-    AscendString add2_node_name;
-    add2_node.GetName(add2_node_name);
+        !GetAddNodesInfo(match_result, kAdd1CaptureIdx, kAdd2CaptureIdx, kPassName, nodes_info), false, kPassName,
+        "Failed to get add nodes info.");
 
-    if (!IsAdd1ShapeDataTypeValid(add1_node, add1_node_name)) {
-        OPS_LOG_D(kPassName, "%s shape/dtype invalid", add1_node_name.GetString());
+    if (!IsAdd1ShapeDataTypeValid(nodes_info.add1_node, nodes_info.add1_node_name)) {
+        OPS_LOG_D(kPassName, "%s shape/dtype invalid", nodes_info.add1_node_name.GetString());
         return false;
     }
-    if (!IsAdd2InputValid(add1_node, add2_node, add1_node_name, add2_node_name, kPassName)) {
-        OPS_LOG_D(kPassName, "%s shape/dtype invalid", add2_node_name.GetString());
+    if (!IsAdd2InputValid(
+            nodes_info.add1_node, nodes_info.add2_node, nodes_info.add1_node_name, nodes_info.add2_node_name,
+            kPassName)) {
+        OPS_LOG_D(kPassName, "%s shape/dtype invalid", nodes_info.add2_node_name.GetString());
         return false;
     }
 
@@ -257,7 +249,7 @@ bool IsAllInputShapeDtypeRight(const std::unique_ptr<MatchResult>& match_result)
     layer_norm_v4_node.GetName(layer_norm_node_name);
 
     TensorDesc add2_input_0_tensor_desc;
-    add2_node.GetInputDesc(0, add2_input_0_tensor_desc);
+    nodes_info.add2_node.GetInputDesc(0, add2_input_0_tensor_desc);
     if (!IsGammaBetaTensorDescAsExpect(layer_norm_v4_node, add2_input_0_tensor_desc.GetShape())) {
         OPS_LOG_D(kPassName, "beta/gamma in %s is invalid", layer_norm_node_name.GetString());
         return false;

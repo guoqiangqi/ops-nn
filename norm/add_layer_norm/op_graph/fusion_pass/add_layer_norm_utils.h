@@ -89,10 +89,36 @@ static bool IsCast1HasControlEdge(
     AscendString cast1_node_name;
     cast1_node.node.GetName(cast1_node_name);
     if (cast1_node.node.GetInControlNodes().size() != 0 || cast1_node.node.GetOutControlNodes().size() != 0) {
-        OPS_LOG_D(kPassName.c_str(), "%s node can not have control edge", cast1_node_name.GetString());
+        OPS_LOG_D(pass_name.c_str(), "%s node can not have control edge", cast1_node_name.GetString());
         return true;
     }
     return false;
+}
+
+struct AddNodesInfo {
+    GNode add1_node;
+    GNode add2_node;
+    AscendString add1_node_name;
+    AscendString add2_node_name;
+};
+
+static bool GetAddNodesInfo(
+    const std::unique_ptr<MatchResult>& match_result, int64_t add1_capture_idx, int64_t add2_capture_idx,
+    const std::string& pass_name, AddNodesInfo& nodes_info)
+{
+    NodeIo add1_output_0;
+    NodeIo add2_output_0;
+    OP_LOGE_IF(
+        match_result->GetCapturedTensor(add1_capture_idx, add1_output_0) != SUCCESS, false, pass_name.c_str(),
+        "Failed to GetCaptrue tensor");
+    OP_LOGE_IF(
+        match_result->GetCapturedTensor(add2_capture_idx, add2_output_0) != SUCCESS, false, pass_name.c_str(),
+        "Failed to GetCaptrue tensor");
+    nodes_info.add1_node = add1_output_0.node;
+    nodes_info.add2_node = add2_output_0.node;
+    nodes_info.add1_node.GetName(nodes_info.add1_node_name);
+    nodes_info.add2_node.GetName(nodes_info.add2_node_name);
+    return true;
 }
 
 static void UpdateAddLayerNormFormat(const Format layernorm_node_format, GNode& addlayernorm_node)
