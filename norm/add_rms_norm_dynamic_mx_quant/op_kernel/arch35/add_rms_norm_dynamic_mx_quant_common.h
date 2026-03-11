@@ -20,6 +20,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_utils.h"
 #include "../inc/platform.h"
+#include "op_kernel/platform_util.h"
 
 namespace AddRmsNormDynamicMxQuant {
 using namespace AscendC;

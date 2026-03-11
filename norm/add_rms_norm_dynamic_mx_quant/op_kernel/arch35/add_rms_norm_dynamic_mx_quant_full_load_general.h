@@ -122,10 +122,10 @@ public:
         vlForHalfNumber = platform::GetVRegSize() / sizeof(T_X);      // VL in T_X elements
         vlForFloat32Number = platform::GetVRegSize() / sizeof(float); // VL in float elements = 64
         elementAfterReduce = platform::GetVRegSize() / UB_BLOCK_SIZE; // 8
-        oneBlockCount_ = UBBlockSize_ / sizeof(T_X);
+        oneBlockCount_ = UB_BLOCK_SIZE / sizeof(T_X);
         tailDataCountNotAlign_ = numCol_ - numCol_ / mxBlockSize_ * mxBlockSize_;
 
-        if constexpr (DynamicMxQuant::IsSame<T_Y, fp8_e4m3fn_t>::value) {
+        if constexpr (IsSame<T_Y, fp8_e4m3fn_t>::value) {
             f8Emax = MX_FP8_E4M3_MAX_EXP;
             dtypeMax = MX_FP8_E4M3_MAX;
         } else {
@@ -150,7 +150,7 @@ public:
         // FP8 quantized output: y is uint8_t (FP8), mxScale is uint8_t
         yFp8Gm.SetGlobalBuffer((__gm__ uint8_t*)y + blockOffset, rowWork * numCol_);
         mxScaleGm.SetGlobalBuffer(
-            (__gm__ uint8_t*)mxScale + GetBlockIdx() * blockFactor_ * mxScaleSize_, rowWork * mxScaleSize_);
+            (__gm__ uint8_t*)mxscale + GetBlockIdx() * blockFactor_ * mxScaleSize_, rowWork * mxScaleSize_);
 
         // === Compute buffer sizes ===
         uint64_t rstdUbSizeAlignSize = CeilAlign(rowFactor_, static_cast<uint64_t>(VL_F32)) * 
@@ -1186,7 +1186,7 @@ private:
     TBuf<TPosition::VECCALC> outBuff;
 
     LocalTensor<T_GAMMA> gammaLocal;
-    LocalTensor<T_GAMMA> betaLocal
+    LocalTensor<T_GAMMA> betaLocal;
 
     // GM tensors
     GlobalTensor<T_X> x1Gm;
