@@ -39,17 +39,18 @@ struct SwigluMxQuantCompileInfo {
 struct SwigluMxQuantInputInfo {
     ge::DataType xDtype{ge::DT_UNDEFINED};
     int64_t dimNum{0};              // 输入维度数量
-    int64_t inputDimX{0};
-    int64_t inputDimY{0};
-    int64_t outputDimX{0};
-    int64_t groupIndexType{0};  // 0=不存在, 1=int32, 2=int64
-    int64_t groupIndexNum{0};   // group_index 的第0维 shape，不存在时为 0
+    int64_t inputDim0{1};           // 合轴后的第0维
+    int64_t inputDim1{0};           // 合轴后的第1维
+    int64_t inputDim2{0};           // 合轴后的第2维
+    int64_t groupIndexType{0};      // 0=不存在, 1=int32, 2=int64
+    int64_t groupIndexNum{0};       // group_index 的第0维 shape，不存在时为 0
 };
 
 // ==================== 输出信息 ====================
 struct SwigluMxQuantOutputInfo {
     ge::DataType yDtype{ge::DT_UNDEFINED};
     ge::DataType mxscaleDtype{ge::DT_UNDEFINED};
+    int64_t outputDim2{0};
 };
 
 // ==================== 属性参数 ====================
@@ -72,20 +73,20 @@ struct SwigluMxQuantAttrParam {
 
 // ==================== Tiling 计算结果 ====================
 struct SwigluMxQuantTilingResult {
-    int64_t basicX{256};
-    int64_t basicY{1};
-    int64_t maxBasicNumUbDimX{0};
-    int64_t maxBasicNumUbDimY{0};
+    int64_t basicDim2{256};
+    int64_t basicDim1{1};
+    int64_t maxBasicNumUbDim2{0};
+    int64_t maxBasicNumUbDim1{0};
     int64_t ubLoopPerRow{0};
     int64_t ubTailPerRow{0};
     int64_t isFullLoad{0};
     int64_t usedCoreNum{0};
     // Inter-core split
     int64_t frontCoreNum{0};
-    int64_t frontCoreBasicNumDimY{0};
+    int64_t frontCoreBasicNumDim1{0};
     int64_t frontCoreLoopTimes{0};
     int64_t frontCoreLastLoopBasicNum{0};
-    int64_t tailCoreBasicNumDimY{0};
+    int64_t tailCoreBasicNumDim1{0};
     int64_t tailCoreLoopTimes{0};
     int64_t tailCoreLastLoopBasicNum{0};
 };
@@ -113,6 +114,7 @@ public:
     ge::graphStatus ParseAttrs();
     ge::graphStatus ValidateInput();
     ge::graphStatus ValidateOutput();
+    ge::graphStatus PreProcess();
     ge::graphStatus CalculateTiling();
     int64_t CalculateTilingKey();
     ge::graphStatus FillTilingData();
