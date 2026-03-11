@@ -504,7 +504,7 @@ ge::graphStatus Tiling4SwigluMxQuant(gert::TilingContext* context)
     SwigluMxQuantTilingData* tilingData{nullptr};
   
         tilingData = context->GetTilingData<SwigluMxQuantTilingData>();
-        OP_CHECK_IF(tilingData_ == nullptr, OP_LOGE(context_, "get tilingdata ptr failed"),
+        OP_CHECK_IF(tilingData == nullptr, OP_LOGE(context_, "get tilingdata ptr failed"),
             return ge::GRAPH_FAILED);
 
     OP_CHECK_IF((memset_s(tilingData, sizeof(SwigluMxQuantTilingData), 0, sizeof(SwigluMxQuantTilingData)) != EOK),
