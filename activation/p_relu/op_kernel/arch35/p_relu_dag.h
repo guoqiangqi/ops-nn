@@ -21,10 +21,12 @@
 #include "atvoss/util/placeholder.h"
 
 using namespace AscendC;
+using namespace Ops::Base;
+
 namespace PreluOp {
 constexpr int CAST_MODE_NONE = 0;
 constexpr int CAST_MODE_RINT = 1;
-namespace PreluDag1 {
+
 template <class T>
 struct PreluCustom : public Vec::ElemwiseBinaryOP<T, T, T> {
     __aicore__ inline PreluCustom(LocalTensor<T>& dst, LocalTensor<T>& src0, LocalTensor<T>& src1, uint32_t count)
@@ -65,13 +67,12 @@ struct PreluCustom : public Vec::ElemwiseBinaryOP<T, T, T> {
 #endif
     }
 };
-} // namespace PreluDag1
 
 template <typename U>
 struct PreluDAG {
     using OpCopyIn0 = Bind<Vec::CopyInBrc<U>, Placeholder::In0<U>>;
     using OpCopyIn1 = Bind<Vec::CopyInBrc<U>, Placeholder::In1<U>>;
-    using OpPreluResult = Bind<PreluDag1::PreluCustom<U>, OpCopyIn0, OpCopyIn1>;
+    using OpPreluResult = Bind<PreluCustom<U>, OpCopyIn0, OpCopyIn1>;
     using OpCopyOut = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, OpPreluResult>;
 
     using Outputs = Elems<OpCopyOut>;

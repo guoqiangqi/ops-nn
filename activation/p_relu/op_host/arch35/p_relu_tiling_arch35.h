@@ -15,14 +15,15 @@
 #ifndef OPS_BUILD_IN_OP_TILING_RUNTIME_PRELU_TILING_H
 #define OPS_BUILD_IN_OP_TILING_RUNTIME_PRELU_TILING_H
 
-#include "register/tilingdata_base.h"
-#include "atvoss/broadcast/broadcast_tiling.h"
-#include "op_host/tiling_templates_registry.h"
+#include "op_host/tiling_base.h"
+
+using namespace Ops::NN::Optiling;
 
 namespace optiling {
 class PreluTiling : public TilingBaseClass {
 public:
-    explicit PreluTiling(gert::TilingContext* context) : TilingBaseClass(context){};
+    explicit PreluTiling(gert::TilingContext* context) : TilingBaseClass(context)
+    {}
 
 protected:
     bool IsCapable() override;
@@ -36,14 +37,6 @@ protected:
 
 private:
     uint64_t tilingKey = 0;
-};
-
-struct PReluCompileInfo : public optiling::CompileInfoBase {
-  std::shared_ptr<AutoTilingCompileInfo> dsl_compile_info;
-  std::vector<int64_t> broadcast_weight_shape;
-  bool is_unknown_rank;
-  uint64_t coreNum = 0;
-  uint64_t ubSize = 0;
 };
 } // namespace optiling
 #endif // OPS_BUILD_IN_OP_TILING_RUNTIME_PRELU_TILING_H
