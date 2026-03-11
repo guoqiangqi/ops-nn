@@ -112,9 +112,9 @@ ops-nn:
       - activation/ge_glu_v2/op_kernel/ge_glu_v2.cpp
       - index/index/op_kernel
       - index/index/op_host
-      - index/embedding/op_kernel/arch35/embedding_simt_two_dim.h
-      - index/embedding/op_kernel/arch35/embedding_simt_no_contiguous.h
-      - index/embedding/op_kernel/embedding.cpp
+      - index/embedding/op_host/**/arch35
+      - index/embedding/op_host/*.cpp
+      - index/embedding/op_kernel
       - index/embedding_bag/op_kernel/arch35/embedding_bag_regbase_common.h
       - index/embedding_bag/op_kernel/arch35/embedding_bag_regbase_1d_sum.h
       - index/embedding_bag/op_kernel/arch35/embedding_bag_regbase_1d_mean.h
@@ -138,7 +138,6 @@ ops-nn:
       - index/embedding_bag/op_host/embedding_bag_def.cpp
       - pooling/adaptive_max_pool2d/op_kernel/adaptive_max_pool2d.cpp
       - pooling/adaptive_max_pool2d/op_kernel/arch35/adaptive_max_pool2d_simt.h
-      - index/embedding/op_host/embedding_def.cpp
       - pooling/adaptive_max_pool3d/op_kernel/adaptive_max_pool3d.cpp
       - pooling/adaptive_max_pool3d/op_kernel/adaptive_max_pool3d_small_pool.h
       - pooling/adaptive_max_pool3d/op_kernel/adaptive_max_pool3d_big_pool.h
@@ -1435,6 +1434,8 @@ VC8@ops-nn:
         - ops/ops-nn/index/gather_nd/op_host/
         - ops/ops-nn/index/gather_v2/op_host/arch35/
         - ops/ops-nn/index/gather_v2/op_kernel/arch35/
+        - ops/ops-nn/index/embedding/op_host/arch35/
+        - ops/ops-nn/index/embedding/op_kernel/arch35/
         - ops/ops-nn/index/scatter/op_host/
         - ops/ops-nn/index/scatter_nd/op_host/arch35/
         - ops/ops-nn/index/scatter_nd/op_kernel/arch35/
@@ -1461,6 +1462,8 @@ VC8@ops-nn:
         - ops/ops-nn/index/index_fill_d/tests/
         - ops/ops-nn/index/gather_v2/examples/
         - ops/ops-nn/index/gather_v2/tests/
+        - ops/ops-nn/index/embedding/examples/
+        - ops/ops-nn/index/embedding/tests/
         - ops/ops-nn/index/scatter_nd/examples/
         - ops/ops-nn/index/scatter_nd/tests/
         - ops/ops-nn/index/scatter_add/examples/
