@@ -114,11 +114,11 @@ bool AddRmsNormDynamicMxQuantTiling::CheckOptionalInput()
 {
     OP_LOGD(nodeName.c_str(), "Enter CheckOptionalInput.");
     const gert::StorageShape* betaShape = context_->GetOptionalInputShape(BETA_INDEX);
-    bettaFlag_ = 0;
+    betaFlag_ = 0;
     if (betaShape != nullptr) {
         int64_t betaShapeSize = betaShape->GetOriginShape().GetShapeSize();
         if (betaShapeSize > 0) {
-            bettaFlag_ = 1;
+            betaFlag_ = 1;
         }
     }
 
@@ -160,7 +160,7 @@ bool AddRmsNormDynamicMxQuantTiling::CheckInputShapeValue()
     }
 
     // If beta exists, it should match gamma shape
-    if (bettaFlag_) {
+    if (betaFlag_) {
         const gert::StorageShape* betaShape = context_->GetOptionalInputShape(BETA_INDEX);
         if (!NormCheck::CheckShapeSame(gammaShape, betaShape, nodeName, "gamma", "beta")) {
             return false;
@@ -504,7 +504,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetTilingParams()
     uint64_t binaryAddElemtMaxLen = vecLengthFP32_ * vecLengthFP32_ * NUM_TWO * NUM_TWO;
 
     uint64_t gammaBuf = Ops::Base::CeilAlign(numCol_, ubBlockSize_ / gammaDtypeSize_) * gammaDtypeSize_;
-    uint64_t betaBuf = Ops::Base::CeilAlign(bettaFlag_ * numCol_, ubBlockSize_ / gammaDtypeSize_) * gammaDtypeSize_;
+    uint64_t betaBuf = Ops::Base::CeilAlign(betaFlag_ * numCol_, ubBlockSize_ / gammaDtypeSize_) * gammaDtypeSize_;
     uint64_t availableUb = maxUbSize_ - gammaBuf - betaBuf;
     uint64_t rowFactor = 0;
 
@@ -614,7 +614,7 @@ void AddRmsNormDynamicMxQuantTiling::SetTilingData()
     tilingData.set_tailBlockSize(tailBlockSize_);
     tilingData.set_mxScaleSize(mxScaleSize_);
     // Flags
-    tilingData.set_bettaFlag(bettaFlag_);
+    tilingData.set_betaFlag(betaFlag_);
     tilingData.set_rstdFlag(rstdFlag_);
 }
 
@@ -630,11 +630,11 @@ void AddRmsNormDynamicMxQuantTiling::PrintTilingData()
     OP_LOGI(nodeName.c_str(),
             "TilingData roundMode: %ld, dstType: %ld, mxBlockSize: %ld, scaleAlg: %ld, "
             "blockNumInColAxis: %ld, isPad: %ld, tailBlockSize: %ld, mxScaleSize: %ld, "
-            "bettaFlag: %u, rstdFlag: %u.",
+            "betaFlag: %u, rstdFlag: %u.",
             tilingData.get_roundMode(), tilingData.get_dstType(), tilingData.get_mxBlockSize(),
             tilingData.get_scaleAlg(), tilingData.get_blockNumInColAxis(),
             tilingData.get_isPad(), tilingData.get_tailBlockSize(), tilingData.get_mxScaleSize(),
-            tilingData.get_bettaFlag(), tilingData.get_rstdFlag());
+            tilingData.get_betaFlag(), tilingData.get_rstdFlag());
 }
 
 ge::graphStatus AddRmsNormDynamicMxQuantTiling::DoLibApiTiling()
