@@ -50,30 +50,15 @@ struct QuantBatchMatmulMsdInfo {
 };
 
 
-class QuantBatchMatmulV4MsdTiling : public TilingBaseClass {
+class QuantBatchMatmulV4MsdTiling : public QuantBatchMatmulV3BasicTiling {
 public:
-    explicit QuantBatchMatmulV4MsdTiling(gert::TilingContext *context) : TilingBaseClass(context)
-    {
-        Reset();
-        if (context->GetCompileInfo() == nullptr) {
-            InitCompileInfo();
-        }
-    }
-
-    explicit QuantBatchMatmulV4MsdTiling(gert::TilingContext *context, QuantBatchMatmulV4MsdTilingData * out)
-        : TilingBaseClass(context)
-    {
-        Reset();
-        tilingData_ = out;
-        InitCompileInfo();
-    }
-
+    explicit QuantBatchMatmulV4MsdTiling(gert::TilingContext* contextIn)
+        : QuantBatchMatmulV3BasicTiling(contextIn), context(contextIn)
+    {}
+    QuantBatchMatmulV4MsdTiling(gert::TilingContext* contextIn, QuantBatchMatmulV3TilingData* out)
+        : QuantBatchMatmulV3BasicTiling(contextIn, out), context(contextIn)
+    {}
     ~QuantBatchMatmulV4MsdTiling() override = default;
-
-    void Reset(gert::TilingContext * context) override {
-        TilingBaseClass::Reset(context);
-        Reset();
-    }
 
 protected:
     bool IsCapable() override;
@@ -102,7 +87,7 @@ protected:
                                 int64_t x1ScaleShapeLen, int64_t x2ScaleShapeLen);
     bool AnalyzeScalePerGroup(const gert::Shape &x1ScaleShape, const gert::Shape &x2ScaleShape,
                               int64_t x1ScaleShapeLen, int64_t x2ScaleShapeLen);
-    QuantBatchMatmulMsdInfo inputParams_;
+    // QuantBatchMatmulMsdInfo inputParams_;
     const gert::Shape GetShape(const size_t index) const;
     const gert::Shape GetOptionShape(const size_t index) const;
     std::unique_ptr<QuantBatchMatmulV4MsdTilingData> tilingDataManager_;
