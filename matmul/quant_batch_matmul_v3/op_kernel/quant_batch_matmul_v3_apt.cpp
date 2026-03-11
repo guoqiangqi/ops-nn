@@ -149,19 +149,23 @@ constexpr CubeFormat format_y = CubeFormat::ND;
 #if defined(ORIG_DTYPE_SCALE) && ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0
 #define QUANT_BMMV3_MX_CMCT_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                     \
     do {                                                                                            \
+        if ASCEND_IS_AIC {                                                                          \
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);             \
         QbmmMxBasicApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode>( \
             x1, x2, scale, bias, pertokenScale, y, &tilingData);                                    \
+        }                                                                                           \
     } while (0)
 #endif
 
 #if CUBE_TEMPLATE_ND
 #define QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                           \
     do {                                                                                                    \
+        if ASCEND_IS_AIC {                                                                                  \
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);  \
         QbmmCubeBasicApiKernel<                                                                             \
             DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, cLayout, fullLoadMode>( \
             x1, x2, scale, bias, pertokenScale, y, &tilingData);                                            \
+        }                                                                                                   \
     } while (0)
 #endif
 
@@ -182,17 +186,45 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
     REGISTER_TILING_DEFAULT(DequantBmm::QuantBatchMatmulV3TilingDataParams);
 
 #ifdef IS_A4W4I
-    {
-        GET_TILING_DATA(tilingData, tiling);
-        
-        QbmmInt4ToInt8Preprocess preprocessOp;
-        preprocessOp.Init(x1, x2, user1, &tilingData, tPipe); 
-        preprocessOp.Process();
+    #if defined(ORIG_DTYPE_SCALE) && (ORIG_DTYPE_SCALE == DT_UINT64 || ORIG_DTYPE_SCALE == DT_INT64)
+        {
+            GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling); 
+            const auto* tilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingData);
+            uint64_t m      = tilingData_->matmulTiling.m;
+            uint64_t n      = tilingData_->matmulTiling.n;
+            uint64_t k      = tilingData_->matmulTiling.k;
+            uint64_t batchC = tilingData_->params.batchC;
+            const auto* tilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams*>(tilingData);
+            uint64_t totalCores = tilingData_->matmulTiling.usedCoreNum;
 
-        SyncAll<false>();
-        x1 = preprocessOp.GetX1Out();
-        x2 = preprocessOp.GetX2Out();
-    }
+
+            QbmmInt4ToInt8Preprocess preprocessOp;
+            preprocessOp.Init(x1, x2, user1, &tilingData, tPipe, m, n, k, batchC, totalCores); 
+            preprocessOp.Process();
+
+            SyncAll<false>();
+            x1 = preprocessOp.GetX1Out();
+            x2 = preprocessOp.GetX2Out();
+        }
+    #else
+        {
+            GET_TILING_DATA(tilingData, tiling);
+            const auto* tilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams*>(tilingData);
+            uint64_t m      = tilingData_->matmulTiling.M;
+            uint64_t n      = tilingData_->matmulTiling.N;
+            uint64_t k      = tilingData_->matmulTiling.Ka;
+            uint64_t batchC = tilingData_->params.batchC;
+            uint64_t totalCores = tilingData_->matmulTiling.usedCoreNum;
+            
+            QbmmInt4ToInt8Preprocess preprocessOp;
+            preprocessOp.Init(x1, x2, user1, &tilingData, tPipe, m, n, k, batchC, totalCores); 
+            preprocessOp.Process();
+
+            SyncAll<false>();
+            x1 = preprocessOp.GetX1Out();
+            x2 = preprocessOp.GetX2Out();
+        }
+    #endif
 #endif
 
 #if (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)
@@ -212,7 +244,6 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
     }
 #endif
 
-#ifndef IS_A4W4I
     if constexpr (DequantBmm::IsMxType<DTYPE_SCALE>()) {
 #if IS_MXFP8
 #if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
@@ -371,7 +402,6 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
 #endif
         }
     }
-#endif
 
 #define QBMM_QUANT_GB_IMPL_CLASS(xLayout, wLayout, yLayout)                                                           \
     do {                                                                                                              \
