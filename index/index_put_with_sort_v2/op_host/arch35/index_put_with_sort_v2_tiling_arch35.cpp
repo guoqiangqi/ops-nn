@@ -16,6 +16,7 @@
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "index_put_with_sort_v2_tiling_arch35.h"
+#include "../../op_kernel/index_put_with_sort_v2_tiling_key.h"
 
 namespace optiling
 {
