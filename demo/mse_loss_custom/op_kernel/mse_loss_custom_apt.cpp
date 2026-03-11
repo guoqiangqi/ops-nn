@@ -22,8 +22,8 @@ __global__ __aicore__ void mse_loss_custom(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_A
     GET_TILING_DATA_WITH_STRUCT(MseLossCustomTilingData, tilingData, tiling);
 
     // 场景1
-    SetSysWorkspace(workspace);
-    GM_ADDR userWS = GetUserWorkspace(workspace);
+    AscendC::SetSysWorkspace(workspace);
+    GM_ADDR userWS = AscendC::GetUserWorkspace(workspace);
     if (userWS == nullptr) {
         return;
     }
