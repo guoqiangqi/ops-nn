@@ -34,7 +34,7 @@
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
 
-struct QuantBatchMatmulMsdInfo : public QuantBatchMatmulMsdInfo {
+struct QuantBatchMatmulMsdInfo : public QuantBatchMatmulInfo {
     bool weightNz;
     uint32_t libApiWorkSpaceSize;
     uint32_t useCoreNum;
