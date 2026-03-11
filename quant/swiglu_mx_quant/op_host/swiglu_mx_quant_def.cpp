@@ -58,6 +58,7 @@ public:
                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
             })
             .AutoContiguous();
+
         this->Input("group_index")
             .ParamType(OPTIONAL)
             .DataType({
@@ -81,6 +82,7 @@ public:
                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
             })
             .AutoContiguous();
+
         this->Output("y")
             .ParamType(REQUIRED)
             .DataType({
