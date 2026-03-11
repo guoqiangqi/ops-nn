@@ -146,7 +146,7 @@ static const aclTensor* BroadcastTensor(const aclTensor* self, const op::Shape b
 {
     // 如果self的shape与broadcast的不一致，进行BroadcastTo
     if (self->GetViewShape() != broadcastShape) {
-        auto broadcastShapeIntArray = GetBroadcastShapeLossBackward(broadcastShape, executor);
+        auto broadcastShapeIntArray = ComputeBroadcastShapeLossBackward(broadcastShape, executor);
         if (broadcastShapeIntArray != nullptr) {
             return l0op::BroadcastTo(self, broadcastShapeIntArray, executor);
         }
@@ -175,13 +175,13 @@ static const aclTensor* ReduceSumTensor(const aclTensor* grad, const op::Shape g
         auto axes = executor->AllocIntArray(appendDim.data(), dimIdx);
         auto gradTarget = l0op::ReduceSumOp(grad, axes, true, executor);
         CHECK_RET(gradTarget != nullptr, nullptr);
-        auto gradTargetShapeIntArray = GetBroadcastShapeLossBackward(gradTargetShape, executor);
+        auto gradTargetShapeIntArray = ComputeBroadcastShapeLossBackward(gradTargetShape, executor);
         return l0op::Reshape(gradTarget, gradTargetShapeIntArray, executor);
     }
     return grad;
 }
 
-static aclIntArray* GetBroadcastShapeLossBackward(const op::Shape broadcastShape, aclOpExecutor* executor)
+static aclIntArray* ComputeBroadcastShapeLossBackward(const op::Shape broadcastShape, aclOpExecutor* executor)
 {
     int64_t tensorSize = (int64_t)(broadcastShape.GetDimNum());
     std::vector<int64_t> tensorShape(tensorSize);
