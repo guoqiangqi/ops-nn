@@ -18,7 +18,7 @@
 
 #include <cstdint>
 #include "kernel_tiling/kernel_tiling.h"
-#include "pp_matmul_fp16_nz_tiling_data.h"
+#include "arch310p/pp_matmul_nz_tiling_data.h"
 
 #pragma pack(push, 8)
 // 8 means 8 bytes aligned
