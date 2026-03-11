@@ -415,6 +415,10 @@ aclnnStatus aclnnAddRmsNormQuant(
 - 确定性计算：
   - aclnnAddRmsNormQuant默认确定性实现。
 
+- 接口参数：
+  - aclnnAddRmsNormQuant在Atlas A2 训练系列产品/Atlas A2 推理系列产品和Atlas A3 训练系列产品/Atlas A3 推理系列产品有可选参数beta。
+  - aclnnAddRmsNormQuant在Atlas A5 训练系列产品/Atlas A5 推理系列产品没有参数beta。
+
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
