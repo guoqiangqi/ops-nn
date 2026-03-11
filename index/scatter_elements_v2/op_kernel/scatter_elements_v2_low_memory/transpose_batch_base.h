@@ -15,7 +15,6 @@
 
 #ifndef TRANSPOSE_BATCH_BASE_H
 #define TRANSPOSE_BATCH_BASE_H
-#include "common.h"
 
 namespace ScatterElementsV2NS {
 using namespace AscendC;

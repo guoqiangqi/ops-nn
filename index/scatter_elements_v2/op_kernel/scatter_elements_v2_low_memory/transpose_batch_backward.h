@@ -15,7 +15,7 @@
 
 #ifndef TRANSPOSE_BATCH_BACKWARD_H
 #define TRANSPOSE_BATCH_BACKWARD_H
-#include "transpose_tile_forward.h"
+#include "common.h"
 #include "transpose_batch_base.h"
 
 namespace ScatterElementsV2NS {
