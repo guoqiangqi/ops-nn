@@ -452,14 +452,14 @@ void SwigluMxQuantRegbaseTiling::PrintTilingData() const
         "frontCoreNum=%lu, frontCoreBasicNumDimY=%lu, frontCoreLoopTimes=%lu, frontCoreLastLoopBasicNum=%lu, "
         "tailCoreBasicNumDimY=%lu, tailCoreLoopTimes=%lu, tailCoreLastLoopBasicNum=%lu, scaleAlg=%ld, roundMode=%ld, "
         "groupIndexNum=%ld, swigluMode=%ld, activateLeft=%ld, clampLimit=%f, gluBias=%f, gluAlpha=%f",
-        tilingData_->->usedCoreNum, tilingData_->->inputDimX, tilingData_->->inputDimY, tilingData_->->outputDimX,
-        tilingData_->->basicX, tilingData_->->basicY, tilingData_->->maxBasicNumUbDimX, tilingData_->->maxBasicNumUbDimY,
-        tilingData_->->ubLoopPerRow, tilingData_->->ubTailPerRow, tilingData_->->isFullLoad,
-        tilingData_->->frontCoreNum, tilingData_->->frontCoreBasicNumDimY, tilingData_->->frontCoreLoopTimes,
-        tilingData_->->frontCoreLastLoopBasicNum,
-        tilingData_->->tailCoreBasicNumDimY, tilingData_->->tailCoreLoopTimes, tilingData_->->tailCoreLastLoopBasicNum,
-        tilingData_->->scaleAlg, tilingData_->->roundMode, tilingData_->->groupIndexNum, tilingData_->->swigluMode,
-        tilingData_->->activateLeft, tilingData_->->clampLimit, tilingData_->->gluBias, tilingData_->->gluAlpha);
+        tilingData_->usedCoreNum, tilingData_->inputDimX, tilingData_->inputDimY, tilingData_->outputDimX,
+        tilingData_->basicX, tilingData_->basicY, tilingData_->maxBasicNumUbDimX, tilingData_->maxBasicNumUbDimY,
+        tilingData_->ubLoopPerRow, tilingData_->ubTailPerRow, tilingData_->isFullLoad,
+        tilingData_->frontCoreNum, tilingData_->frontCoreBasicNumDimY, tilingData_->frontCoreLoopTimes,
+        tilingData_->frontCoreLastLoopBasicNum,
+        tilingData_->tailCoreBasicNumDimY, tilingData_->tailCoreLoopTimes, tilingData_->tailCoreLastLoopBasicNum,
+        tilingData_->scaleAlg, tilingData_->roundMode, tilingData_->groupIndexNum, tilingData_->swigluMode,
+        tilingData_->activateLeft, tilingData_->clampLimit, tilingData_->gluBias, tilingData_->gluAlpha);
 }
 
 ge::graphStatus SwigluMxQuantRegbaseTiling::SetParams()
