@@ -37,8 +37,8 @@ protected:
 private:
     static constexpr uint64_t BASE_MN = 32;
     static constexpr uint64_t LIMIT_K = 512;
-    static constexpr uint64_t LIMIT_UB = 25344;
-    static constexpr uint64_t ALIGN_8 = 8;
+    static constexpr uint64_t LIMIT_UB = 23040;
+    static constexpr uint64_t ALIGN_NUM = 8;
 };
 } // namespace matmul_v3
 } // namespace optiling
