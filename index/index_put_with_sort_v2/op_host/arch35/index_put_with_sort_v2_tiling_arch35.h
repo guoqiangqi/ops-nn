@@ -48,7 +48,7 @@ protected:
 
     ge::DataType xDataType_;
     int64_t indicesTypeSize_ = 0;
-    
+
     uint32_t selfDimNum_;
     uint32_t indexedDimNum_{0};
     uint32_t nonIndexedDimNum_{0};
@@ -62,9 +62,9 @@ protected:
     int64_t nonIdxedStride_[MAX_DIM_NUM] = {1, 1, 1, 1, 1, 1, 1, 1};
     int64_t nonIdxedSelfStride_[MAX_DIM_NUM] = {1, 1, 1, 1, 1, 1, 1, 1};
     int64_t nonIdxedValueStride_[MAX_DIM_NUM] = {1, 1, 1, 1, 1, 1, 1, 1};
-    bool isContinous_;
-    bool accumulate_;
-    bool indexedBlockMode_;
+    bool isContinous_{false};
+    bool accumulate_{false};
+    bool indexedBlockMode_{false};
     int64_t idxedValueStride_;
     int64_t indexedThreadNum_;
     int64_t nonIndexedThreadNum_;
