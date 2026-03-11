@@ -445,7 +445,7 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::FillTilingData()
 
 void SwigluMxQuantRegbaseTiling::PrintTilingData() const
 {
-    OP_LOGI(context->GetNodeName(),
+    OP_LOGI(context_->GetNodeName(),
         "TilingData: usedCoreNum=%lu, inputDimX=%lu, inputDimY=%lu, outputDimX=%lu, "
         "basicX=%lu, basicY=%lu, maxBasicNumUbDimX=%lu, maxBasicNumUbDimY=%lu, "
         "ubLoopPerRow=%lu, ubTailPerRow=%lu, isFullLoad=%lu, "
