@@ -46,13 +46,15 @@ public:
      * @param dstGm 切块转置后的起始地址
      * @param allUbLocal 所有ub本地内存
      */
-    __aicore__ inline void Init(GlobalTensor<T>& srcGm, GlobalTensor<Q>& dstGm, LocalTensor<uint8_t>& allUbLocal) {
+    __aicore__ inline void Init(GlobalTensor<T>& srcGm, GlobalTensor<Q>& dstGm, 
+                                LocalTensor<uint8_t>& allUbLocal) {
         this->srcGm = srcGm;
         this->dstGm = dstGm;
         this->allUbLocal = allUbLocal;
         // 分配ub空间
         this->srcUbLocal = this->allUbLocal.template ReinterpretCast<U>(); // 在有需要时原地cast
-        this->dstUbLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U)].template ReinterpretCast<U>();
+        auto tempUbLoal = this->allUbLocal[CACHE_CAPACITY * sizeof(U)];
+        this->dstUbLocal = tempUbLoal.template ReinterpretCast<U>();
     }
     
     /**
@@ -71,9 +73,9 @@ public:
 
     __aicore__ inline void Process() {
         if (this->tileCols >= this->rows) { // 该块transpose时，列数大于等于行数，按列分核
-            this->CoreSplitByColumns();
+            this->CoreSplitByColumns(this->tileCols);
         } else {
-            this->CoreSplitByRows();
+            this->CoreSplitByRows(this->tileCols);
         }
     }
 
@@ -93,16 +95,16 @@ private:
         }
     }
 
-    __aicore__ inline void CoreSplitByColumns() {
+    __aicore__ inline void CoreSplitByColumns(uint32_t taskCols) {
         uint64_t usedCores = this->coreNums;
         // 按列分核
         uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
-        uint32_t baseCols = this->tileCols / usedCores;
-        uint32_t extraCols = this->tileCols % usedCores;
+        uint32_t baseCols = taskCols / usedCores;
+        uint32_t extraCols = taskCols % usedCores;
         if (baseCols > 0) {
             baseCols = ((baseCols + aliged - 1) / aliged) * aliged;
-            usedCores = this->tileCols / baseCols;
-            extraCols = this->tileCols - usedCores * baseCols;
+            usedCores = taskCols / baseCols;
+            extraCols = taskCols - usedCores * baseCols;
         }
 
         for (uint32_t j = 0; j <= usedCores; j++) {
@@ -120,9 +122,9 @@ private:
         }
     }
 
-    __aicore__ inline void CoreSplitByRows() {
+    __aicore__ inline void CoreSplitByRows(uint32_t taskCols) {
         uint64_t usedCores = this->coreNums;
-        // 按行分核，以复用this->ProcessTask为主要设计思路
+
         uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
         uint32_t baseRows = this->rows / usedCores;
         uint32_t extraRows = this->rows % usedCores;
@@ -138,7 +140,7 @@ private:
             }
             uint64_t transposeRows = j == usedCores ? extraRows : baseRows; // 要处理的行数
             uint64_t transposeStartRow = j * baseRows; // 要处理的起始行
-            uint64_t transposeCols = this->tileCols; // 要处理的列数
+            uint64_t transposeCols = taskCols; // 要处理的列数
             uint64_t transposeStartCol = 0; // 要处理的起始列(在this->startCol的基础上)
             this->GetNextCore(this->coreId); // 获取下一个核，用于处理当前块
             if (GetBlockIdx() != *this->coreId) {
@@ -179,7 +181,7 @@ private:
                 this->DoTranspose();
                 PIPE_V_S();
                 // 存储当前块到全局内存
-                this->StoreDataToGm(dstOffset, rowSize, colSize);
+                this->StoreDataToGm(dstOffset, rowSize, colSize, this->rows);
                 PIPE_MTE3_S();
             }
         }
@@ -243,7 +245,7 @@ private:
      * @param rowSize 要存储的行数
      * @param colSize 要存储的列数
      */
-    __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize) {
+    __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
         LocalTensor<Q> srcLocalQ;
         if constexpr (!std::is_same<U, Q>::value) {
             auto srcLocalU = this->srcUbLocal.template ReinterpretCast<U>();
@@ -268,7 +270,7 @@ private:
             static_cast<uint16_t>(colSize),
             static_cast<uint32_t>(rowSize * sizeof(Q)),
             srcUbStride, // 源数据前一块数据的尾，到下一块数据的头的距离，单位为32字节
-            static_cast<uint32_t>(this->rows * sizeof(Q) - rowSize * sizeof(Q)), // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为字节
+            static_cast<uint32_t>(rowLength * sizeof(Q) - rowSize * sizeof(Q)), // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为字节
             0
         };
         DataCopyPad(this->dstGm[dstOffset], srcLocalQ, dstCopyParams);
