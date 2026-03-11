@@ -18,7 +18,7 @@
 #include "arch35/index_put_with_sort_v2_simd.h"
 
 template<bool ACCUMULATE, bool ALL_INDEXED, bool INDEXED_BLOCK_MODE, bool IS_CAST, bool IS_SIMD>
-extern "C" __global__ __aicore__ void index_put_with_sort_v2(GM_ADDR self, GM_ADDR linearIndex,
+__global__ __aicore__ void index_put_with_sort_v2(GM_ADDR self, GM_ADDR linearIndex,
     GM_ADDR posIdx, GM_ADDR values, GM_ADDR output, GM_ADDR workSpace, GM_ADDR tiling) {
     if (workSpace == nullptr) {
         return;
@@ -34,23 +34,23 @@ extern "C" __global__ __aicore__ void index_put_with_sort_v2(GM_ADDR self, GM_AD
  	 
  	KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     AscendC::TPipe tpipe;
-
+ 
     if constexpr (IS_SIMD) {
         GET_TILING_DATA_WITH_STRUCT(IndexPutWithSortV2SimdTilingData, tilingData, tiling);
         if constexpr (ACCUMULATE) {
             if constexpr (IS_CAST) {
-                AscendC::IndexPutWithSortV2SIMDKernel<DTYPE_SELF, DTYPE_LINEAR_INDEX, ACCUMULATE, IS_CAST, float32> op(&tpipe, &tilingData);
-                op.Init(self, linearIndex, posIdx, values, output);
+                IndexPutWithSortV2::IndexPutWithSortV2SIMDKernel<DTYPE_SELF, DTYPE_LINEAR_INDEX, ACCUMULATE, IS_CAST, float32> op(&tpipe, &tilingData);
+                op.Init(self, linearIndex, posIdx, values, output, workSpace);
                 op.Process();
             } else {
-                AscendC::IndexPutWithSortV2SIMDKernel<DTYPE_SELF, DTYPE_LINEAR_INDEX, ACCUMULATE, IS_CAST, DTYPE_SELF> op(&tpipe, &tilingData);
-                op.Init(self, linearIndex, posIdx, values, output);
+                IndexPutWithSortV2::IndexPutWithSortV2SIMDKernel<DTYPE_SELF, DTYPE_LINEAR_INDEX, ACCUMULATE, IS_CAST, DTYPE_SELF> op(&tpipe, &tilingData);
+                op.Init(self, linearIndex, posIdx, values, output, workSpace);
                 op.Process();
             }
 
         } else {
-            AscendC::IndexPutWithSortV2SIMDKernel<DTYPE_SELF, DTYPE_LINEAR_INDEX, ACCUMULATE, IS_CAST, DTYPE_SELF> op(&tpipe, &tilingData);
-            op.Init(self, linearIndex, posIdx, values, output);
+            IndexPutWithSortV2::IndexPutWithSortV2SIMDKernel<DTYPE_SELF, DTYPE_LINEAR_INDEX, ACCUMULATE, IS_CAST, DTYPE_SELF> op(&tpipe, &tilingData);
+            op.Init(self, linearIndex, posIdx, values, output, workSpace);
             op.Process();
         }
     } else {

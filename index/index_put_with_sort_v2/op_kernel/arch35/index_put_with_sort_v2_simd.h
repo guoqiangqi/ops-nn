@@ -23,6 +23,10 @@
 namespace IndexPutWithSortV2 {
 using namespace AscendC;
 
+constexpr static AscendC::MicroAPI::CastTrait castTraitFloatTo16 = {
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+
 constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr uint32_t TWO = 2;
 constexpr uint32_t HIGH_TYPE = 4;
@@ -31,7 +35,7 @@ constexpr uint32_t IDX_BLOCK = 128;
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
 class IndexPutWithSortV2SIMDKernel {
-private:
+public:
     __aicore__ inline IndexPutWithSortV2SIMDKernel(TPipe *pipe, const IndexPutWithSortV2SimdTilingData *tilingData)
         : pipe_(pipe), tilingData_(tilingData)
     {}
@@ -39,7 +43,6 @@ private:
     __aicore__ inline void Init(GM_ADDR self, GM_ADDR sortIndices, GM_ADDR posIdx, GM_ADDR values,
         GM_ADDR output, GM_ADDR workspace);
 
-private:
     __aicore__ inline void ProcessSecondStep();
 
     __aicore__ inline void GetComputeRangeIdx();
@@ -69,7 +72,7 @@ private:
     IDX_TYPE startIdx_=-1;
     IDX_TYPE endIdx_=-1;
 
-    constexpr static uint32_t V_REG_SIZE = platform::GetVRegSize();
+    constexpr static uint32_t V_REG_SIZE = 32;
 
     int64_t valueCols_{0};
     int64_t blockId_{0};
@@ -133,7 +136,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     LocalTensor<CAST_TYPE> valueSumLocal = valueCastBuff_.Get<CAST_TYPE>();
     __local_mem__ CAST_TYPE* valueSumAddr = (__ubuf__ CAST_TYPE*)valueSumLocal.GetPhyAddr();
     
-    uint32_t vfLen = platform::GetVRegSize() / sizeof(CAST_TYPE);
+    uint32_t vfLen = 32 / sizeof(CAST_TYPE);
     uint16_t loopCnt = (count + vfLen - 1) / vfLen;
     uint32_t maskCount = static_cast<uint32_t>(count);
     __VEC_SCOPE__
@@ -163,7 +166,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     LocalTensor<CAST_TYPE> valueResult = valueSumQue_.DeQue<SELF_TYPE>();
     __local_mem__ CAST_TYPE* valueResultAddr = (__ubuf__ CAST_TYPE*)valueResult.GetPhyAddr();
     
-    uint32_t vfLen = platform::GetVRegSize() / sizeof(CAST_TYPE);
+    uint32_t vfLen = 32 / sizeof(CAST_TYPE);
     uint16_t loopCnt = (count + vfLen - 1) / vfLen;
     uint32_t maskCount = static_cast<uint32_t>(count);
     __VEC_SCOPE__
@@ -224,7 +227,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
             DataCopyPad(outputGm_[indexValue_ * tilingData_->nonIndexedDimSize + colOffset], valueLocal, outParams);
             valueSumQue_.FreeTensor(valueLocal);
         } else {
-            LocalTensor<CAST_TYPE> valueLocal = valueCastBuff_.Get();
+            LocalTensor<CAST_TYPE> valueLocal = valueCastBuff_.Get<CAST_TYPE>();
             DataCopyExtParams outParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(curUbFactor * sizeof(SELF_TYPE)), 0, 0, 0 };
             // PIPE_E<HardEvent::V_MTE3>();
             DataCopyPad(outputGm_[indexValue_ * tilingData_->nonIndexedDimSize + colOffset], valueLocal, outParams);

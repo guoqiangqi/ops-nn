@@ -39,7 +39,7 @@ constexpr int64_t MIN_UB_FOR_INDICES = 8*1024; // 8K;
 bool IndexPutWithSortV2SIMDTiling::IsCapable()
 {
     OP_LOGI(context_->GetNodeName(), "IndexPutWithSortV2SIMDTiling IsCapable isContinous_: %ld, nonIndexedDimSize_: %ld", static_cast<int64_t>(isContinous_), nonIndexedDimSize_);
-    return isContinous_ && (nonIndexedDimSize_ > SPLIT_LIMIT);
+    return isContinous_ && (nonIndexedDimSize_ * GetInputDtypeSize(xDataType_) > SPLIT_LIMIT);
 }
 
 
