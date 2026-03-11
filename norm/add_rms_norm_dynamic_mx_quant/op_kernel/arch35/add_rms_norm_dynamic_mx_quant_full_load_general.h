@@ -181,29 +181,30 @@ public:
             (__gm__ uint8_t*)mxScale + GetBlockIdx() * blockFactor * mxScaleSize, rowWork * mxScaleSize);
 
         // === Compute buffer sizes ===
-        uint64_t rstdUbSizeAlignSize = CeilAlign(rowFactor, static_cast<uint64_t>(FUSED_VL_FP32)) * sizeof(float);
+        uint64_t rstdUbSizeAlignSize = CeilAlign(rowFactor, static_cast<uint64_t>(FUSED_VL_FP32)) * 
+                                       CeilAlign(sizeof(float), UB_BLOCK_SIZE);
         uint16_t binaryAddQuotientLoop = CeilDiv(binAddQuotient, FUSED_VL_FP32);
-        uint32_t binaryAddBufLen = CeilAlign(binaryAddQuotientLoop, FUSED_BLK_B32) * sizeof(float) * rowFactor;
+        uint32_t binaryAddBufLen = CeilAlign(CeilAlign(CeilDiv(binaryAddQuotientLoop, FUSED_VL_FP32), FUSED_BLK_B32) * sizeof(float), UB_BLOCK_SIZE) * rowFactor;
 
         // MxQuant buffer sizes
-        uint64_t totalScalePerIter = blockSizeNumInAxis * rowFactor;  //存疑，似乎不应该这么算（tiling和kernel）
-        uint64_t maxExpBufSize = CeilAlign(totalScalePerIter * sizeof(T_X), UB_BLOCK_SIZE);
+        //存疑，似乎不应该这么算（tiling和kernel）
+        uint64_t maxExpBufSize = CeilAlign(blockSizeNumInAxis * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor;
         uint64_t halfScaleBufSize = maxExpBufSize;
 
         // outQueueQuantY: FP8 output = numCol bytes per row (uint8_t)
-        uint64_t quantYBufSize = CeilAlign(numColAlign * rowFactor, UB_BLOCK_SIZE);
+        uint64_t quantYBufSize = CeilAlign(numColAlign, UB_BLOCK_SIZE) * rowFactor;
 
         // MxScale output: blockSizeNumInAxis bytes per row
-        uint64_t scaleBufPerIter = CeilAlign(mxScaleSize * rowFactor * sizeof(T_X), UB_BLOCK_SIZE);
+        uint64_t scaleBufPerIter = CeilAlign(mxScaleSize * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor;
 
         // outBuff for pad handling
-        uint64_t outBuffSize = CeilAlign(numColAlign * rowFactor, UB_BLOCK_SIZE);
+        uint64_t outBuffSize = CeilAlign(numColAlign, UB_BLOCK_SIZE) * rowFactor;
 
         // === Init buffers ===
         // AddRmsNorm buffers
         pPipe->InitBuffer(inQueueX1, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor);
         pPipe->InitBuffer(inQueueX2, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor);
-        pPipe->InitBuffer(inQueueGammaBetta, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign * sizeof(T_GAMMA)), UB_BLOCK_SIZE);
+        pPipe->InitBuffer(inQueueGammaBetta, 1, CeilAlign(numColAlign * sizeof(T_GAMMA)), UB_BLOCK_SIZE);
 
         pPipe->InitBuffer(outQueueX, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor);
         pPipe->InitBuffer(outQueueRstd, DOUBLE_BUFFER_NUM, rstdUbSizeAlignSize);

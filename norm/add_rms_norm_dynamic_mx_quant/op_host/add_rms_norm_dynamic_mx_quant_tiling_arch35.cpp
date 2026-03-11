@@ -440,8 +440,7 @@ uint64_t AddRmsNormDynamicMxQuantTiling::CalUBTotalSize()
     // uint64_t yBufPerRow = GetYBufPerRow(R, dstType_);
 
     // mxscale buffer per row: CeilAlign(CeilDiv(R, 32), 32) * FP8_SIZE
-    uint64_t mxscaleBufPerRow = Ops::Base::CeilAlign(
-        Ops::Base::CeilDiv(R, static_cast<uint64_t>(BLOCK_SIZE_32)), static_cast<uint64_t>(2)) * FP8_SIZE;
+    uint64_t mxscaleBufPerRow = mxScaleSize_ * xDtypeSize_;
 
     // binAdd buffer per row
     uint64_t vlfp32 = vecLengthFP32_;
@@ -450,21 +449,20 @@ uint64_t AddRmsNormDynamicMxQuantTiling::CalUBTotalSize()
         Ops::Base::CeilDiv(binAddQuotient_, vlfp32), ubfp32) * FP32_SIZE;
 
     // Max_tmp and Half_tmp per row: CeilDiv(R, 32) * B16_SIZE, 32-byte aligned
-    uint64_t numBlocks = Ops::Base::CeilDiv(R, static_cast<uint64_t>(BLOCK_SIZE_32));
-    uint64_t maxTmpPerRow = Ops::Base::CeilAlign(numBlocks * xDtypeSize_, ubBlockSize_);
+    uint64_t maxTmpPerRow = Ops::Base::CeilAlign(blockSizeNumInAxis_ * xDtypeSize_, ubBlockSize_);
     uint64_t halfTmpPerRow = maxTmpPerRow;
 
     // InQue
-    uint64_t x1Buf = Ops::Base::CeilAlign(DOUBLE_BUFFER * R_Align * xDtypeSize_, ubBlockSize_);
-    uint64_t x2Buf = Ops::Base::CeilAlign(DOUBLE_BUFFER * R_Align * xDtypeSize_, ubBlockSize_);
+    uint64_t x1Buf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
+    uint64_t x2Buf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
 
     // OutQue
-    uint64_t yBuf = Ops::Base::CeilAlign(DOUBLE_BUFFER * R_Align, ubBlockSize_);
-    uint64_t xOutBuf = Ops::Base::CeilAlign(DOUBLE_BUFFER * R_Align * xDtypeSize_, ubBlockSize_);
-    uint64_t mxscaleBuf = Ops::Base::CeilAlign(DOUBLE_BUFFER * mxscaleBufPerRow, ubBlockSize_);
+    uint64_t yBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align, ubBlockSize_);
+    uint64_t xOutBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
+    uint64_t mxscaleBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(mxscaleBufPerRow, ubBlockSize_);
     uint64_t rstdBuf = 0;
     if (rstdFlag_) {
-        rstdBuf = Ops::Base::CeilAlign(static_cast<uint64_t>(DOUBLE_BUFFER * FP32_SIZE), ubBlockSize_);
+        rstdBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(static_cast<uint64_t>(FP32_SIZE), ubBlockSize_);
     }
 
     // TmpBuffer
