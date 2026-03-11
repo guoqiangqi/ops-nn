@@ -1510,7 +1510,7 @@ static inline aclnnStatus TransdataX1Process(bool isX1TransdataFlag, const aclTe
         (socLongVersion == "Ascend910B3" || socLongVersion == "Ascend910B4" || socLongVersion == "Ascend910B4-1");
     auto coreNum = static_cast<int32_t>(GetCurrentPlatformInfo().GetCubeCoreNum());
     auto inputAShape = reformatedX1->GetViewShape();
-    uint32_t M = inputAShape.GetDimNum == 2 ? inputAShape[0] : inputAShape[1];
+    uint32_t M = inputAShape.GetDimNum() == 2 ? inputAShape[0] : inputAShape[1];
     if ((isX1TransdataFlag && checkSocLongVersion && coreNum == CORE_NUM_20) || M >= 1024) {
         auto ret = TransdataForX1(reformatedX1, executor);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
