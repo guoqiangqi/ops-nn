@@ -18,6 +18,28 @@
 
 #include "kernel_operator.h"
 namespace AddRmsNormDynamicMxQuant {
+using namespace AscendC;
+using namespace AscendC::MicroAPI;
+using namespace NormCommon;
+using namespace NormCommon::NormCommonRegbase;
+using AscendC::MicroAPI::Add;
+using AscendC::MicroAPI::CreateMask;
+using AscendC::MicroAPI::LoadDist;
+using AscendC::MicroAPI::LocalMemBar;
+using AscendC::MicroAPI::MaskPattern;
+using AscendC::MicroAPI::MaskReg;
+using AscendC::MicroAPI::MemType;
+using AscendC::MicroAPI::RegTensor;
+using AscendC::MicroAPI::StoreDist;
+using AscendC::MicroAPI::UpdateMask;
+using NormCommon::V_LENGTH;
+using RmsNorm::castTraitB162B32;
+using RmsNorm::castTraitB322B16;
+using RmsNorm::CeilDiv;
+using RmsNorm::BUFFER_NUM;
+using RmsNorm::DOUBLE_BUFFER_NUM;
+using RmsNorm::is_same;
+using RmsNorm::ONCE_VECTOR_SIZE;
 
 template <typename Tp, Tp v>
 struct IntegralConstant {
@@ -161,6 +183,32 @@ __aicore__ inline constexpr T GetSpecialExp()
         return SPECIAL_EXP_THRESHOLD;
     } else {
         return SPECIAL_EXP_THRESHOLD_FP32;
+    }
+}
+
+template <typename T_IN>
+__aicore__ inline void LoadTensorForDtypeTIn(
+    __local_mem__ T_IN* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
+{
+    if constexpr (IsSameType<T_IN, float>::value) {
+        DataCopy<float, LoadDist::DIST_NORM>(dst, src + offset);
+    } else {
+        RegTensor<T_IN> xIn;
+        DataCopy<T_IN, LoadDist::DIST_UNPACK_B16>(xIn, src + offset);
+        Cast<float, T_IN, castTraitB162B32>(dst, xIn, preg);
+    }
+}
+
+template <typename T_OUT>
+__aicore__ inline void StoreTensorForDtypeTOut(
+    __local_mem__ T_OUT* dst, RegTensor<float>& src, MaskReg& preg, uint32_t offset)
+{
+    if constexpr (IsSameType<T_OUT, float>::value) {
+        DataCopy<T_OUT, StoreDist::DIST_NORM>(dst + offset, src, preg);
+    } else {
+        RegTensor<T_OUT> xOut;
+        Cast<T_OUT, float, castTraitB322B16>(xOut, src, preg);
+        DataCopy<T_OUT, StoreDist::DIST_PACK_B32>(dst + offset, xOut, preg);
     }
 }
 

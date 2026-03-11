@@ -520,7 +520,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetTilingParams()
         return ge::GRAPH_FAILED;
     }
 
-    rowFactor_ = rowFactor;
+    rowFactor_ = std::min(rowFactor, blockFactor_);
 
     OP_LOGI(nodeName.c_str(), "R-full-load: rowFactor=%lu, numCol=%lu, numColAlign=%lu.",
             rowFactor_, numCol_, numColAlign_);
