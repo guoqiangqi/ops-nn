@@ -20,6 +20,7 @@
 
 constexpr size_t INDEX_MASK = 2;
 constexpr size_t INDICES_IDX = 4;
+constexpr uint32_t MAX_DIM_NUM = 8;
 namespace optiling {
 using namespace Ops::Base;
 using Ops::NN::Optiling::TilingRegistry;
