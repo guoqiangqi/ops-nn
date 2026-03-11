@@ -164,7 +164,6 @@ private:
         }
     }
 
-
     __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize) {
         uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
         uint32_t colSizeAligned = (colSize + aliged - 1) / aliged * aliged;

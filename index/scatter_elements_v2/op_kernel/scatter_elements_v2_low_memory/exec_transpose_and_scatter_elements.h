@@ -69,7 +69,15 @@ public:
         if (this->batchSize == 1) {
             this->ProcessMiddleDimBatchSizeOne();
         } else {
-            this->ProcessMiddleDimBatchSizeMore();
+            // this->ProcessMiddleDimBatchSizeMore();
+            // x转置到updates上
+            uint32_t coreId = 0;
+            ScatterElementsV2NS::TransposeBatchForward<bool, half, bool> transposeVarBatchForward;
+            transposeVarBatchForward.Init(this->xGm, this->updatesGm, this->allUbLocal);
+            transposeVarBatchForward.SetCoreId(&coreId);
+            transposeVarBatchForward.SetShape(this->batchSize, this->xDim0, this->xDim1);
+            transposeVarBatchForward.SetCoreNums(this->coreNums);
+            transposeVarBatchForward.Process();
         }
     }
 
