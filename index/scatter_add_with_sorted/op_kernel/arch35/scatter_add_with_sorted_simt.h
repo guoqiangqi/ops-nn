@@ -104,9 +104,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ScatterAddWithSorted
         } else {
             if constexpr (withPos) {
                 sumRes += updates[pos[i] * totalCol + colIdx];
-            }
+            } else {
                 sumRes += updates[i * totalCol + colIdx];
-
+            }
         }
     }
     if (varRow >= 0 && varRow < varFirstDimSize) {

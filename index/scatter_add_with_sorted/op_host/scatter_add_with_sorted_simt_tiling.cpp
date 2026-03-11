@@ -81,6 +81,7 @@ ge::graphStatus ScatterAddWithSortedSimtTiling::GetWorkspaceSize()
     if (isDeterminTemplate_) {
         uint32_t userWorkspacesSize = (usedCoreNum_ * DOUBLE * varShape_[1]) * varTypeSize_ +
                                       usedCoreNum_ * DOUBLE * indicesDtypeSize_;
+        userWorkspacesSize = Ops::Base::CeilAlign(userWorkspacesSize, static_cast<uint32_t>(indicesDtypeSize_));
         workspacesSize_ += userWorkspacesSize;
     }
 
