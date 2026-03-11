@@ -45,6 +45,7 @@ bool IndexFillSimdTiling::IsCapable()
 
 void IndexFillSimdTiling::CalcUsedCoreNum()
 {
+    OP_LOGI(context_->GetNodeName(), "-----CalcUsedCoreNum enter---");
     // usedCoreNumPN表示PN两个维度使用的核数.
     usedCoreNumPN_ = coreNum_;
     uint64_t pn = inputData.P * inputData.N;
@@ -54,6 +55,8 @@ void IndexFillSimdTiling::CalcUsedCoreNum()
         usedCoreNumPN_ = tailBlockNumPN_;
     }
 
+    OP_LOGI(context_->GetNodeName(), "-----CalcUsedCoreNum 02---");
+
     usedCoreNumQ_ = 1;
     // q较大时需要切分q，计算切分q所需要的分核数，且一定是p*n较小的场景
     while (usedCoreNum_ * usedCoreNumQ_ < coreNum_ / TWO &&
@@ -61,10 +64,13 @@ void IndexFillSimdTiling::CalcUsedCoreNum()
         splitQ_ = 1;
         usedCoreNumQ_ += 1;
     }
+    OP_LOGI(context_->GetNodeName(), "-----CalcUsedCoreNum 03---");
     blockFactorQ_ = Ops::Base::CeilDiv(inputData.Q, usedCoreNumQ_);
     blockTailQ_ = inputData.Q - blockFactorQ_ * (usedCoreNumQ_ - 1);
 
     usedCoreNum_ = usedCoreNumPN_ * usedCoreNumQ_;
+
+    OP_LOGI(context_->GetNodeName(), "-----CalcUsedCoreNum 04---");
 }
 
 void IndexFillSimdTiling::CalcUBBlock()
