@@ -14,7 +14,6 @@
  */
 
 #include "rms_norm_dynamic_mx_quant_tiling_arch35.h"
-#include "tiling_base/tiling_templates_registry.h"
 
 using namespace ge;
 
