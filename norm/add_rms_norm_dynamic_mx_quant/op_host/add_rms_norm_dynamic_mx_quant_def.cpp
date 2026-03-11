@@ -130,7 +130,8 @@ public:
         OpAICoreConfig config950;
         config950.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true);
+            .DynamicShapeSupportFlag(true)
+            .ExtendCfgInfo("opFile.value", "add_rms_norm_dynamic_mx_quant_apt");
         this->AICore().AddConfig("ascend950", config950);
     }
 };
