@@ -256,7 +256,7 @@ private:
 
         // --- Y = x * rstd * gamma + beta (KEEP IN UB - this is the fusion point!) ---
         LocalTensor<T_X> yLocal = outQueueX.AllocTensor<T_X>();
-        if constexpr (betaFlag_ == 1) {
+        if (betaFlag_ == 1) {
             CalculateY<true>(xFp32Local, yLocal, rstdLocal, curRows);
         } else {
             CalculateY<false>(xFp32Local, yLocal, rstdLocal, curRows);
