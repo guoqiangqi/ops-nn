@@ -12,9 +12,10 @@
  * \file avgpool_infershape.cpp
  * \brief
  */
-#include "graph/utils/type_utils.h"
+//#include "graph/utils/type_utils.h"
 // #include "op_log.h"
-#include "graph/common_error_codes.h"
+//#include "graph/common_error_codes.h"
+#include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "util/shape_util.h"
 #include "error_util.h"
