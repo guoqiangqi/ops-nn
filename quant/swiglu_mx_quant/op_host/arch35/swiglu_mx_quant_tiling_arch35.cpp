@@ -304,7 +304,8 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateOutput()
 
     // 校验：y 的 activateDim 轴的 shape = x 的 activateDim 轴的 shape / 2
     if (attrParam_.activateDim == -1) {
-        OP_CHECK_IF((outputInfo_.outputDim2 != inputInfo_.inputDim2 / 2),
+        int64_t expectedOutputDim2 = inputInfo_.inputDim2 / 2;
+        OP_CHECK_IF((outputInfo_.outputDim2 != expectedOutputDim2),
             OP_LOGE(context_->GetNodeName(), "Output y's activateDim dimension size %ld should equal to x's activateDim dimension size / 2, expected %ld.",
                     outputInfo_.outputDim2, expectedOutputDim2),
             return ge::GRAPH_FAILED);
