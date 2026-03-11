@@ -34,13 +34,15 @@ class TransposeBatchForward {
 public:
     __aicore__ inline TransposeBatchForward() {}
 
-    __aicore__ inline void Init(GlobalTensor<T>& srcGm, GlobalTensor<Q>& dstGm, LocalTensor<uint8_t>& allUbLocal) {
+    __aicore__ inline void Init(GlobalTensor<T>& srcGm, GlobalTensor<Q>& dstGm,
+                                LocalTensor<uint8_t>& allUbLocal) {
         this->srcGm = srcGm;
         this->dstGm = dstGm;
         this->allUbLocal = allUbLocal;
         // 分配ub空间
         this->srcUbLocal = this->allUbLocal.template ReinterpretCast<U>(); // 在有需要时原地cast
-        this->dstUbLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U)].template ReinterpretCast<U>();
+        auto dstUbLocalStart = this->allUbLocal[CACHE_CAPACITY * sizeof(U)];
+        this->dstUbLocal = dstUbLocalStart.template ReinterpretCast<U>();
     }
 
     __aicore__ inline void SetShape(uint32_t batchSize, uint32_t rows, uint32_t cols) {
@@ -129,7 +131,8 @@ private:
                 if (GetBlockIdx() != *this->coreId) {
                     continue;
                 }
-                this->ProcessTask(transposeStartCol, transposeCols, batchSrcGm, batchDstGm, transposeStartRow, transposeRows);
+                this->ProcessTask(transposeStartCol, transposeCols, batchSrcGm, batchDstGm,
+                                  transposeStartRow, transposeRows);
             }
         }
     }
