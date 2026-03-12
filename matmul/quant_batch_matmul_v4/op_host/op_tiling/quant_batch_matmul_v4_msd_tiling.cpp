@@ -123,7 +123,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeDtype()
     inputParams_.bDtype = context_->GetInputDesc(X2_IDX)->GetDataType();
     inputParams_.perTokenScaleDtype = context_->GetOptionalInputDesc(X1_SCALE_IDX)->GetDataType();
     inputParams_.scaleDtype = context_->GetOptionalInputDesc(X2_SCALE_IDX)->GetDataType();
-    inputParams_.yOffsetDtype = context_->GetOptionalInputDesc(Y_OFFSET_IDX)->GetDataType();
+    yOffsetDtype = context_->GetOptionalInputDesc(Y_OFFSET_IDX)->GetDataType();
     inputParams_.cDtype = context_->GetOutputDesc(Y_OUTPUT_IDX)->GetDataType();
     OP_TILING_CHECK(inputParams_.aDtype != ge::DT_INT8,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,"Input dtype of x1 should be int8, actual dtype is %s",
@@ -137,9 +137,9 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeDtype()
     OP_TILING_CHECK(inputParams_.scaleDtype != ge::DT_UINT64,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,"Input dtype of x2Scale should be uint64, actual dtype is %s",
                                                    ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str()),return false);
-    OP_TILING_CHECK(inputParams_.yOffsetDtype != ge::DT_FLOAT,
+    OP_TILING_CHECK(yOffsetDtype != ge::DT_FLOAT,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,"Input dtype of yOffset should be float32, actual dtype is %s",
-                                                   ge::TypeUtils::DataTypeToSerialString(inputParams_.yOffsetDtype).c_str()),return false);
+                                                   ge::TypeUtils::DataTypeToSerialString(yOffsetDtype).c_str()),return false);
     OP_TILING_CHECK(!(inputParams_.cDtype == ge::DT_FLOAT16 || inputParams_.cDtype == ge::DT_BF16),
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,"Output dtype  should be float16 or bfloat16, actual dtype is %s",
                                                    ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),return false);
