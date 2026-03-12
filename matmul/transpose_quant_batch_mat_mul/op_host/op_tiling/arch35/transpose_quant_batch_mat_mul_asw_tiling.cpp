@@ -35,12 +35,13 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
     runInfo_.baseN = ops::CeilAlign(runInfo_.baseN, L1_ALIGN_SIZE);
     uint64_t baseKDefaultSize = BASIC_BLOCK_SIZE_128;
     runInfo_.baseK = ops::CeilAlign(std::min(baseKDefaultSize, args_.kValue), CUBE_REDUCE_BLOCK);
-    AdjustBasicBlock();
-    runInfo_.singleCoreM = runInfo_.baseM;
-    runInfo_.singleCoreN = runInfo_.baseN;
     if (IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX))) {
+        MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
         CalL1Tiling();
     } else {
+        AdjustBasicBlock();
+        runInfo_.singleCoreM = runInfo_.baseM;
+        runInfo_.singleCoreN = runInfo_.baseN;
         MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     }
     return ge::GRAPH_SUCCESS;
