@@ -474,7 +474,7 @@ struct Compute {
         // 由于N循环可能包含cinhkwk循环和dk循环，因此，self->ctx.baseUseN_的判断条件需改变
         self->ctx.baseUseN_ =
             ((self->ctx.curNL0Idx_ + 1) % self->ctx.cinHkWkLoop_ == 0) ? self->ctx.tailN_ : self->ctx.tiling_->baseN;
-        if constexpr (!Intf::conv3ddwConfig.isSplitKernelHW)
+        if constexpr (!Intf::conv3ddwConfig.isSplitKernelHW) {
             ComputeNormal<Intf>(self, out2L1Params);
         } else {
             ComputeSplitKernelHW<Intf>(self, out2L1Params);
