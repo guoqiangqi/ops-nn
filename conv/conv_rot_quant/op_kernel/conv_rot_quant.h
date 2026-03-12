@@ -121,14 +121,13 @@ __aicore__ inline void ConvRotQuant<xDtype, yDtype>::CubeProcessRows(
 
     // 设置matmul的输入输出形状
     // 注意：这里mSize是当前core需要处理的实际行数
-    uint64_t totalVirtualRows = mSize * virtualM_;
+    uint64_t totalVirtualRows = mSize * numBlocks_;
     mm_.SetOrgShape(totalVirtualRows, K_, K_);
     mm_.SetSingleShape(totalVirtualRows, K_, K_);
     mm_.SetTensorA(xGm_[offset]);
-    mm_.SetTensorB(rotGm_[0]);
-    while (mm_.Iterate()) {
-        mm_.GetTensorC(workspaceGm_[offset], 0, true);
-    }
+    mm_.SetTensorB(rotGm_[0]); 
+    mm_.IterateAll(workspaceGm_[offset], 0);
+
     mm_.End();
 }
 
@@ -170,7 +169,6 @@ __aicore__ inline void ConvRotQuant<xDtype, yDtype>::Process()
         if ASCEND_IS_AIV {
             // AIV核需要等待AIC核完成matmul计算
             CrossCoreWaitFlag(SYNC_C2V_0);
-            return;
         }
     }
 }

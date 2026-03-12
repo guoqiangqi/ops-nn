@@ -101,7 +101,7 @@ void ConvRotQuantTilingClass::FillTilingData()
     int64_t coreNum = static_cast<int64_t>(aicCoreNum_);
 
     int64_t BASE_M = 64;
-    int64_t rowsPerCore_ = BASE_M / coreNum;
+    int64_t rowsPerCore_ = (BASE_M + coreNum - 1) / coreNum;
 
     tilingData.set_rowsPerCore(rowsPerCore_);
     tilingData.set_M(M_);
@@ -123,6 +123,7 @@ ge::graphStatus ConvRotQuantTilingClass::DoMatmulTiling()
 {
     int64_t virtualM = tilingData.get_virtualM();
     int64_t rowsPerCore = tilingData.get_rowsPerCore();
+    int64_t numBlocks = tilingData.get_numBlocks();
     int64_t K = tilingData.get_K();
     int64_t M = tilingData.get_M();
     int64_t N = tilingData.get_N();
@@ -133,8 +134,8 @@ ge::graphStatus ConvRotQuantTilingClass::DoMatmulTiling()
     mmTiling.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_FLOAT);
 
     // 设置为最大的单次matmul shape：BASE_M行，N列
-    mmTiling.SetOrgShape(rowsPerCore * virtualM, K, K);
-    mmTiling.SetShape(rowsPerCore * virtualM, K, K);
+    mmTiling.SetOrgShape(rowsPerCore * numBlocks, K, K);
+    mmTiling.SetShape(rowsPerCore * numBlocks, K, K);
 
     if (mmTiling.GetTiling(tilingData.matmulTiling) == -1) {
         OP_LOGE(tilingContext->GetNodeName(), "Matmul GetTiling failed.");
