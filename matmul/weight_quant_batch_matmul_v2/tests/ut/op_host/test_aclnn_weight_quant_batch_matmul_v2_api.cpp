@@ -2743,3 +2743,57 @@ TEST_F(l2_weight_quant_batch_matmul_v2_test_950, ascend950_multi_thread)
     TestMultiThread(
         casesParamsAscend950, sizeof(casesParamsAscend950) / sizeof(WeightQuantBatchMatmulV2TestParam), 3);
 }
+
+TEST_F(l2_weight_quant_batch_matmul_v2_test_950, test_dav3510_nz_format_rejected)
+{
+    setenv("OPENSOURCE_SOCC_VERSION", "DAV_3510", 1);
+    TensorDesc x_desc = TensorDesc({16, 128}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc weight_desc = TensorDesc({128, 128}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ).ValueRange(-1, 1);
+    TensorDesc antiquant_scale_desc = TensorDesc({128, 4}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({16, 128}, ACL_FLOAT16, ACL_FORMAT_ND);
+    int64_t groupSize = 32;
+    auto ut = OP_API_UT(
+        aclnnWeightQuantBatchMatmulV2,
+        INPUT(x_desc, weight_desc, antiquant_scale, nullptr, nullptr, nullptr, nullptr, groupSize),
+        OUTPUT(y_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    unsetenv("OPENSOURCE_SOCC_VERSION");
+}
+
+TEST_F(l2_weight_quant_batch_matmul_v2_test_950, test_dav3510_nz_format_rejected_fractal_nz_c0_32)
+{
+    setenv("OPENSOURCE_SOCC_VERSION", "DAV_3510", 1);
+    TensorDesc x_desc = TensorDesc({16, 128}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc weight_desc = TensorDesc({128, 128}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ_C0_32).ValueRange(-1, 1);
+    TensorDesc antiquant_scale_desc = TensorDesc({128, 4}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({16, 128}, ACL_FLOAT16, ACL_FORMAT_ND);
+    int64_t groupSize = 32;
+    auto ut = OP_API_UT(
+        aclnnWeightQuantBatchMatmulV2,
+        INPUT(x_desc, weight_desc, antiquant_scale_desc, nullptr, nullptr, nullptr, nullptr, groupSize),
+        OUTPUT(y_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    unsetenv("OPENSOURCE_SOCC_VERSION");
+}
+
+TEST_F(l2_weight_quant_batch_matmul_v2_test_950, test_dav3510_nz_format_rejected_fractal_nz_c0_4)
+{
+    setenv("OPENSOURCE_SOCC_VERSION", "DAV_3510", 1);
+    TensorDesc x_desc = TensorDesc({16, 128}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc weight_desc = TensorDesc({128, 128}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ_C0_4).ValueRange(-1, 1);
+    TensorDesc antiquant_scale_desc = TensorDesc({128, 4}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({16, 128}, ACL_FLOAT16, ACL_FORMAT_ND);
+    int64_t groupSize = 32;
+    auto ut = OP_API_UT(
+        aclnnWeightQuantBatchMatmulV2,
+        INPUT(x_desc, weight_desc, antiquant_scale_desc, nullptr, nullptr, nullptr, nullptr, groupSize),
+        OUTPUT(y_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    unsetenv("OPENSOURCE_SOCC_VERSION");
+}
