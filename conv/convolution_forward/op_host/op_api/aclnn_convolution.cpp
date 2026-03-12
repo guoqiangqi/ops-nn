@@ -2483,7 +2483,7 @@ constexpr uint32_t CONV_1D_DIMS = 3;
 constexpr uint32_t CONV_2D_DIMS = 4;
 const size_t CONV2D_WHITE_LIST_CASE_SIZE = 16;
 
-struct Conv2DPrarams {
+struct Conv2DParams {
   const aclTensor *input;
   const aclTensor *weight;
   const aclIntArray *padding;
@@ -3389,7 +3389,7 @@ static void AddTensorShapeToCaseInfo(const aclTensor &seg, vector<int64_t> &case
   }
 }
 
-static void ConstructCaseInfo(const Conv2DPrarams &params, vector<int64_t> &caseInfo)
+static void ConstructCaseInfo(const Conv2DParams &params, vector<int64_t> &caseInfo)
 {
   caseInfo.reserve(CONV2D_WHITE_LIST_CASE_SIZE);
   auto inputDataType = params.input->GetDataType();
@@ -3429,7 +3429,7 @@ void GetConvOpInfo(
     op::Shape inputSpecialShape = op::Shape({320, 3, 224, 224}); // 客户专用场景
     op::Shape weightSpecialShape = op::Shape({768, 3, 32, 32});  // 客户专用场景
     vector<int64_t> caseInfo2d;
-    Conv2DPrarams params = {input, weight, padding, dilation, static_cast<int>(groups)};
+    Conv2DParams params = {input, weight, padding, dilation, static_cast<int>(groups)};
     ConstructCaseInfo(params, caseInfo2d);
     bool isConv2DWhiteListCase = IsConv2DWhiteListCase(caseInfo2d, CONV2D_WHITE_LIST, *stride);
     if (!isConv2DWhiteListCase && (weight->GetViewShape() == weightSpecialShape) &&
