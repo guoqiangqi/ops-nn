@@ -140,8 +140,7 @@ aclnnStatus aclnnInplacePut(
       </tr>
     </tbody></table>
 
-    - <term>Atlas 训练系列产品</term>：当accumulate为true时，数据类型不支持BFLOAT16、COMPLEX64、COMPLEX128；当accumulate为false时，数据类型不支持BFLOAT16、COMPLEX64、COMPLEX128。
-    - <term>Atlas 推理系列产品</term>：当accumulate为true时，数据类型不支持BFLOAT16、COMPLEX64、COMPLEX128；当accumulate为false时，数据类型不支持BFLOAT16、COMPLEX64、COMPLEX128。
+    - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型不支持BFLOAT16、COMPLEX64、COMPLEX128。
 
 - **返回值**
 
