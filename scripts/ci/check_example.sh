@@ -52,8 +52,8 @@ do
     if [ -z "$file_path" ]; then
         continue
     fi
-    # 跳过 .md 后缀的文件
-    if [[ "$file_path" == *.md ]]; then
+    # 跳过 .md 后缀的文件 和 测试文件
+    if [[ "$file_path" == *.md || "$file_path" == */tests/* ]]; then
         continue
     fi
     # 检查该路径是否包含 valid_dirs 中的任意一个目录名
@@ -124,7 +124,7 @@ do
     #安装指定路径的自定义算子包
     echo "--------------------------------"
     echo "${name}"
-    ./single/cann-ops-nn-${name}-linux.*.run
+    ./single/cann-ops-nn-${name}*.run
     echo "[EXECUTE_COMMAND] bash build.sh --run_example $name eager cust --vendor_name=$name"
     bash build.sh --run_example $name eager cust --vendor_name=$name
     status=$?
