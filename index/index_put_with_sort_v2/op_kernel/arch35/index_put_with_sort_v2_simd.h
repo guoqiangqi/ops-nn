@@ -412,8 +412,8 @@ template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, t
 __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::CastSumValueStep2(int64_t count) {
     LocalTensor<CAST_TYPE> valueSumLocal = valueCastBuff_.Get<CAST_TYPE>();
     __local_mem__ CAST_TYPE* valueSumAddr = (__ubuf__ CAST_TYPE*)valueSumLocal.GetPhyAddr();
-    LocalTensor<CAST_TYPE> valueResult = valueSumQue_.DeQue<SELF_TYPE>();
-    __local_mem__ CAST_TYPE* valueResultAddr = (__ubuf__ CAST_TYPE*)valueResult.GetPhyAddr();
+    LocalTensor<SELF_TYPE> valueResult = valueSumQue_.DeQue<SELF_TYPE>();
+    __local_mem__ SELF_TYPE* valueResultAddr = (__ubuf__ SELF_TYPE*)valueResult.GetPhyAddr();
     
     uint32_t vfLen = 32 / sizeof(CAST_TYPE);
     uint16_t loopCnt = (count + vfLen - 1) / vfLen;
@@ -456,7 +456,8 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     GetComputeRangeIdx();
     // PIPE_E<HardEvent::S_V>();
     int64_t gmOffset = 128;
-    // Duplicate(valueCastBuff_, (CAST_TYPE)0, tilingData_->nonIndexedDimSize);
+    LocalTensor<CAST_TYPE> castLocal = valueCastBuff_.Get<CAST_TYPE>();
+    Duplicate(castLocal, (CAST_TYPE)0, tilingData_->nonIndexedDimSize);
     for (int32_t i = 0; i < tilingData_->colLoop; i++) {
         int64_t colOffset = i * tilingData_->ubFactor;
         int64_t curUbFactor = (i == tilingData_->colLoop -1) ? tilingData_->ubTailFactor : tilingData_->ubFactor;
@@ -469,18 +470,18 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
             GetSumValueStep2(curUbFactor);   // castbuf
         }
 
-        // if constexpr (IS_CAST) {
-        //     CastSumValueStep2(curUbFactor); // out
-        //     LocalTensor<CAST_TYPE> valueLocal = valueSumQue_.DeQue();
-        //     DataCopyExtParams outParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(curUbFactor * sizeof(SELF_TYPE)), 0, 0, 0 };
-        //     DataCopyPad(outputGm_[indexValue_ * tilingData_->nonIndexedDimSize + colOffset], valueLocal, outParams);
-        //     valueSumQue_.FreeTensor(valueLocal);
-        // } else {
-        //     LocalTensor<CAST_TYPE> valueLocal = valueCastBuff_.Get<CAST_TYPE>();
-        //     DataCopyExtParams outParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(curUbFactor * sizeof(SELF_TYPE)), 0, 0, 0 };
-        //     // PIPE_E<HardEvent::V_MTE3>();
-        //     DataCopyPad(outputGm_[indexValue_ * tilingData_->nonIndexedDimSize + colOffset], valueLocal, outParams);
-        // }
+        if constexpr (IS_CAST) {
+            CastSumValueStep2(curUbFactor); // out
+            LocalTensor<SELF_TYPE> valueLocal = valueSumQue_.DeQue<SELF_TYPE>();
+            DataCopyExtParams outParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(curUbFactor * sizeof(SELF_TYPE)), 0, 0, 0 };
+            DataCopyPad(outputGm_[indexValue_ * tilingData_->nonIndexedDimSize + colOffset], valueLocal, outParams);
+            valueSumQue_.FreeTensor(valueLocal);
+        } else {
+            LocalTensor<CAST_TYPE> valueLocal = valueCastBuff_.Get<CAST_TYPE>();
+            DataCopyExtParams outParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(curUbFactor * sizeof(CAST_TYPE)), 0, 0, 0 };
+            // PIPE_E<HardEvent::V_MTE3>();
+            DataCopyPad(outputGm_[indexValue_ * tilingData_->nonIndexedDimSize + colOffset], valueLocal, outParams);
+        }
     }
 }
 
