@@ -236,12 +236,12 @@ private:
         inQueueX2.FreeTensor(xLocal2);
         outQueueX.EnQue<T_X>(xOutLocal);
 
-        LocalTensor<T_X> xLocal = outQueueX.DeQue<T_X>();
-        outQueueX.FreeTensor(xLocal);
+        // LocalTensor<T_X> xLocal = outQueueX.DeQue<T_X>();
+        // outQueueX.FreeTensor(xLocal);
 
         // --- CopyOut x ---
-        // CopyOutX(offset, curRows);
-        PipeBarrier<PIPE_ALL>();
+        CopyOutX(offset, curRows);
+        // PipeBarrier<PIPE_ALL>();
 
         // --- ReduceSum(x^2) ---
         LocalTensor<float> rstdLocal = outQueueRstd.AllocTensor<float>();
@@ -270,22 +270,22 @@ private:
         outQueueRstd.FreeTensor(rstdLocal);
         outQueueX.EnQue<T_X>(yLocal);
         // CopyOutY(offset, curRows);
-        LocalTensor<T_X> xLocal3 = outQueueX.DeQue<T_X>();
-        outQueueX.FreeTensor(xLocal3);
-        PipeBarrier<PIPE_ALL>();
-        // yLocal = outQueueX.DeQue<T_X>();
+        // LocalTensor<T_X> xLocal3 = outQueueX.DeQue<T_X>();
+        // outQueueX.FreeTensor(xLocal3);
+        // PipeBarrier<PIPE_ALL>();
+        yLocal = outQueueX.DeQue<T_X>();
 
-        // // ================================================================
-        // // Phase 2: MxQuant FP8 (back half) - quantize Y from UB directly
-        // // ================================================================
-        // DynamicMxQuantPhase<RoundMode::CAST_RINT>(yLocal, curRows);
-        // outQueueX.FreeTensor(yLocal);
+        // ================================================================
+        // Phase 2: MxQuant FP8 (back half) - quantize Y from UB directly
+        // ================================================================
+        DynamicMxQuantPhase<RoundMode::CAST_RINT>(yLocal, curRows);
+        outQueueX.FreeTensor(yLocal);
 
-        // // CopyOut FP8 quantized Y
-        // CopyOutQuantY(offset, curRows);
+        // CopyOut FP8 quantized Y
+        CopyOutQuantY(offset, curRows);
 
-        // // CopyOut MxScale
-        // CopyOutMxScale(rowRepeat, curRows);
+        // CopyOut MxScale
+        CopyOutMxScale(rowRepeat, curRows);
     }
 
     // ========================================================================
