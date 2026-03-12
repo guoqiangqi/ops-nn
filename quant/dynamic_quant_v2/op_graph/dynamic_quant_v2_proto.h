@@ -66,6 +66,7 @@ REG_OP(DynamicQuantV2)
     .ATTR(dst_type, Int, DT_INT8)
     .ATTR(is_symmetrical, Bool, false)
     .ATTR(quant_mode, String, "pertoken")
+    .ATTR(dst_type_max, Float, 0.0)
     .OP_END_FACTORY_REG(DynamicQuantV2)
 } // namespace ge
 
