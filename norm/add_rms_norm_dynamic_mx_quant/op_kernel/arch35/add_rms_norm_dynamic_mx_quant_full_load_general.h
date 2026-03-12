@@ -223,6 +223,7 @@ private:
         uint32_t rowRepeat, uint32_t curRows, uint64_t offset)
     {
         // --- CopyIn x1, x2 ---
+        PipeBarrier<PIPE_ALL>();
         CopyInXMultiMoveAlign(offset, curRows);
         LocalTensor<T_X> xLocal1 = inQueueX1.DeQue<T_X>();
         LocalTensor<T_X> xLocal2 = inQueueX2.DeQue<T_X>();
@@ -237,6 +238,7 @@ private:
 
         // --- CopyOut x ---
         CopyOutX(offset, curRows);
+        PipeBarrier<PIPE_ALL>();
 
         // --- ReduceSum(x^2) ---
         LocalTensor<float> rstdLocal = outQueueRstd.AllocTensor<float>();
@@ -264,20 +266,21 @@ private:
         }
         outQueueRstd.FreeTensor(rstdLocal);
         outQueueX.EnQue<T_X>(yLocal);
-        // CopyOutY(offset, curRows);
-        yLocal = outQueueX.DeQue<T_X>();
+        CopyOutY(offset, curRows);
+        PipeBarrier<PIPE_ALL>();
+        // yLocal = outQueueX.DeQue<T_X>();
 
-        // ================================================================
-        // Phase 2: MxQuant FP8 (back half) - quantize Y from UB directly
-        // ================================================================
-        DynamicMxQuantPhase<RoundMode::CAST_RINT>(yLocal, curRows);
-        outQueueX.FreeTensor(yLocal);
+        // // ================================================================
+        // // Phase 2: MxQuant FP8 (back half) - quantize Y from UB directly
+        // // ================================================================
+        // DynamicMxQuantPhase<RoundMode::CAST_RINT>(yLocal, curRows);
+        // outQueueX.FreeTensor(yLocal);
 
-        // CopyOut FP8 quantized Y
-        CopyOutQuantY(offset, curRows);
+        // // CopyOut FP8 quantized Y
+        // CopyOutQuantY(offset, curRows);
 
-        // CopyOut MxScale
-        CopyOutMxScale(rowRepeat, curRows);
+        // // CopyOut MxScale
+        // CopyOutMxScale(rowRepeat, curRows);
     }
 
     // ========================================================================
