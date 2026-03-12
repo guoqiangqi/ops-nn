@@ -17,8 +17,6 @@
 #include "arch35/index_fill_tiling_key.h"
 #include "arch35/index_fill_struct.h"
 
-#define INDEX_FILL_SIMD_TILING_KEY           10000
-
 using namespace IndexFill;
 
 template <uint64_t TEMPLATE_MODE, uint64_t DYTPE_MODE>

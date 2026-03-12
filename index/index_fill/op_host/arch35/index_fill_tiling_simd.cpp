@@ -22,8 +22,6 @@
 #include "index_fill_tiling_simd.h"
 #include "index_fill_tiling_common.h"
 
-#define INDEX_FILL_SIMD_TILING_KEY           10000
-
 namespace optiling {
 using namespace IndexFill;
 
