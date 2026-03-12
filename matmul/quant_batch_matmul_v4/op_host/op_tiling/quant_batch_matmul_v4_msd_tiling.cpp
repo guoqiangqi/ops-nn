@@ -283,6 +283,29 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
     OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "unable to get pointer of tiling data"),
                     return ge::GRAPH_FAILED);
+    if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
+        OP_TILING_CHECK(DoOpTilingPerGroup() == false,
+                        VECTOR_INNER_ERR_REPORT_TILING(inputParams_.opName, "unable to get pointer of tiling data"),
+                        return ge::GRAPH_FAILED);
+    } else {
+        OP_TILING_CHECK(DoOpTilingPerChannel() == false,
+                        VECTOR_INNER_ERR_REPORT_TILING(inputParams_.opName, "unable to get pointer of tiling data"),
+                        return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel()
+{
+    OP_LOGE_IF(!QuantBatchMatmulV3BasicTiling::DoBasicTiling(), ge::GRAPH_FAILED, inputParams_.opName, "DoBasicTiling failed.");
+    return true;
+}
+
+bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerGroup()
+{
+    OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "unable to get pointer of tiling data"),
+                    return ge::GRAPH_FAILED);
     constexpr uint32_t SYS_WORKSPACE_SIZE = 16U * 1024U * 1024U;
     constexpr uint32_t cvParallNum = 4;
     constexpr uint32_t THIRTY_TWO = 32;
@@ -300,14 +323,14 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
     tilingData_->vBaseM = THIRTY_TWO;
     tilingData_->ubRestBytes = UBRESTBYTES;
     tilingData_->parallNum = cvParallNum;
-    if(!SetMatmulTiling()) {
+    if(!SetMatmulTilingPerGroup()) {
         return ge::GRAPH_FAILED;
     }
     workspaceSize_ = SYS_WORKSPACE_SIZE + cvParallNum * compileInfo_.aicNum * singleN * singleM * sizeof(int32_t) * EIGHT;
     return ge::GRAPH_SUCCESS;
 }
 
-bool QuantBatchMatmulV4MsdTiling::SetMatmulTiling()
+bool QuantBatchMatmulV4MsdTiling::SetMatmulTilingPerGroup()
 {
     constexpr uint32_t baseM = 16;  //基本块大小，参考设计文档
     constexpr uint32_t baseK = 256; //基本块大小，参考设计文档
