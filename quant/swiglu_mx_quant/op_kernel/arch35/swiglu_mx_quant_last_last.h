@@ -100,7 +100,7 @@ private:
     int64_t tailDim0_ = 0;
     uint16_t f4Emax_ = 0;
     uint32_t dtypeMax = 0;
-    uint16_t fp8Emax_ = 0;
+    uint16_t f8Emax_ = 0;
 
     int64_t outputScaleRowBytes_ = 0;
     // 后面tilingdata暂定
@@ -520,28 +520,27 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
     inQuex_.FreeTensor(xlocal);
     LocalTensor<uint16_t> maxExpUb = maxExpBuffer_.Get<uint16_t>();
     auto maxExpUbAddr = (__ubuf__ uint16_t *)maxExpUb.GetPhyAddr();
+    LocalTensor<uint16_t> halfScaleLocal = maxhalfScaleBuffer_.Get<uint16_t>();
+    auto halfScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(halfScaleLocal.GetPhyAddr())
     if constexpr (IsSame<U, fp4x2_e2m1_t>::value || IsSame<U, fp4x2_e1m2_t>::value) {
         ComputeVfMaxExpVf(swigluUbAddr, maxExpUbAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
         LocalTensor<uint16_t> mxScaleLocal = outQueScale_.AllocTensor<uint16_t>();
         auto mxScaleLocalAddr = (__ubuf__ uint16_t *)mxScaleLocal.GetPhyAddr();
-        LocalTensor<uint16_t> halfScaleLocal = maxhalfScaleBuffer_.Get<uint16_t>();
-        auto halfScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(halfScaleLocal.GetPhyAddr());
         ComputeScale(maxExpUbAddr, mxScaleLocalAddr, halfScaleLocalAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
+        outQueScale_.EnQue(mxScaleLocal);
     } else {
         if (scaleAlg_ == 0) {
             ComputeVfMaxExpVf(swigluUbAddr, maxExpUbAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
             LocalTensor<uint16_t> mxScaleLocal = outQueScale_.AllocTensor<uint16_t>();
             auto mxScaleLocalAddr = (__ubuf__ uint16_t *)mxScaleLocal.GetPhyAddr();
-            LocalTensor<uint16_t> halfScaleLocal = maxhalfScaleBuffer_.Get<uint16_t>();
-            auto halfScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(halfScaleLocal.GetPhyAddr());
             ComputeScale(maxExpUbAddr, mxScaleLocalAddr, halfScaleLocalAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
+            outQueScale_.EnQue(mxScaleLocal);
         } else {
             ComputeVfMaxExpVfBLAS(swigluUbAddr, maxExpUbAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
             LocalTensor<uint16_t> mxScaleLocal = outQueScale_.AllocTensor<uint16_t>();
             auto mxScaleLocalAddr = (__ubuf__ uint16_t *)mxScaleLocal.GetPhyAddr();
-            LocalTensor<uint16_t> halfScaleLocal = maxhalfScaleBuffer_.Get<uint16_t>();
-            auto halfScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(halfScaleLocal.GetPhyAddr());
             ComputeScaleBLAS(maxExpUbAddr, mxScaleLocalAddr, halfScaleLocalAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
+            outQueScale_.EnQue(mxScaleLocal);
         }
     }
     LocalTensor<int8_t> outLocal = outQuey_.AllocTensor<int8_t>();
@@ -558,7 +557,6 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
         ComputeDataF8<T, U, RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(swigluUbAddr, halfScaleLocalAddr, outLocalAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
     }
     outQuey_.EnQue(outLocal);
-    outQueScale_.EnQue(mxScaleLocal);
 
 }
 
@@ -649,6 +647,9 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
     uint32_t fp32ExpBiasCublas = FP32_EXP_BIAS_CUBLAS;
     uint32_t nanCustomiZation = NAN_CUSTOMIZATION_PACK;
     uint32_t maxExpForFp8InFp32 = MAX_EXP_FOR_FP8_IN_FP32;
+    uint32_t zeroForAll = ZERO_FOR_ALL;
+    uint32_t Exp254 = EXP_254;
+    uint32_t halfForMan = HALF_FOR_MAN;
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::RegTensor<uint16_t> max16;
@@ -687,7 +688,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
         preMaskScale = AscendC::MicroAPI::CreateMask<uint32_t>();
         maskHalf = AscendC::MicroAPI::CreateMask<uint16_t>();
 
-        for (uint16_t i = 0; i < loopNumScale4NV; i++) {
+        for (uint16_t i = 0; i < loopNumScale; i++) {
             // preMaskScale = AscendC::MicroAPI::UpdateMask<uint16_t>(totalScaleInUB); 注意为何不用这个？
             AscendC::MicroAPI::DataCopy<
                 uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
