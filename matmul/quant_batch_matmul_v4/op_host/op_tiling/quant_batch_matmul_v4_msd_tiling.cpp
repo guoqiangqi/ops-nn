@@ -324,6 +324,15 @@ void QuantBatchMatmulV3BasicTiling::SetMatmulTilingFromBasicTiling()
     tilingData_.matmulTiling.stepKb = basicTiling_.stepKb;
     tilingData_.matmulTiling.iterateOrder = basicTiling_.iterateOrder;
     tilingData_.matmulTiling.dbL0C = basicTiling_.dbL0c;  // 1: off, 2:on
+
+    tilingData_->groupSize = inputParams_.groupSize;
+    tilingData_->kSize = inputParams_.kSize;
+    tilingData_->nSize = inputParams_.nSize;
+    tilingData_->mSize = inputParams_.mSize;
+    tilingData_->ubCalSize = UBCALSIZE;
+    tilingData_->vBaseM = THIRTY_TWO;
+    tilingData_->ubRestBytes = UBRESTBYTES;
+    tilingData_->parallNum = cvParallNum;
     // tilingData_.tileL2cacheTiling.mTileCntL2 = basicTiling_.mTileCntl2;
     // tilingData_.tileL2cacheTiling.nTileCntL2 = basicTiling_.nTileCntl2;
     // tilingData_.tileL2cacheTiling.mTileBlock = basicTiling_.mTileBlock;
@@ -353,7 +362,6 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerGroup()
     constexpr uint32_t EIGHT = 8;
     uint32_t singleN = 256;
     uint32_t singleM = 128;
-    tilingData_->coreNum = compileInfo_.aicNum;
     tilingData_->groupSize = inputParams_.groupSize;
     tilingData_->kSize = inputParams_.kSize;
     tilingData_->nSize = inputParams_.nSize;
@@ -411,6 +419,7 @@ bool QuantBatchMatmulV4MsdTiling::SetMatmulTilingPerGroup()
     tilingData_->matmulTiling.stepM = 1;
     tilingData_->matmulTiling.stepN = 1;
     tilingData_->matmulTiling.baseK = baseK / stepK;   //l0a l0b上开pingpong
+    tilingData_->matmulTiling.usedCoreNum = compileInfo_.aicNum;
     return true;
 }
 
