@@ -34,12 +34,12 @@ public:
     }
     // 没有group_index输入
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR y, GM_ADDR scale, GM_ADDR offset,
-                                GM_ADDR workSpace, const DynamicQuantTilingData* __restrict tilingData);
+                                GM_ADDR workSpace, const DynamicQuantTilingDataArch35* __restrict tilingData);
     __aicore__ inline void Process();
 
 private:
     using yCopyDtype = std::conditional_t<IsSameType<yDtype, int4b_t>::value, uint8_t, yDtype>;
-    __aicore__ inline void ParseTilingData(const DynamicQuantTilingData* tilingData);
+    __aicore__ inline void ParseTilingData(const DynamicQuantTilingDataArch35* tilingData);
     __aicore__ inline void ProcessSingleBlock(uint32_t batchBlockIdx, uint32_t nBlockIdx, uint32_t bBlockSize, uint32_t nBlockSize);
     __aicore__ inline void CopyIn(uint32_t bBlockSize, uint32_t nBlockSize, uint64_t  xOffset, uint64_t smoothOffset);
     __aicore__ inline void Compute(uint32_t bBlockSize, uint32_t nBlockSize);
@@ -93,7 +93,7 @@ private:
 template <typename xDtype, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantRegbasePerChannnelFullLoad<xDtype, yDtype, hasSmooth, isSymmetrical>::Init(
     GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR y, GM_ADDR scale, GM_ADDR offset,
-    GM_ADDR workSpace, const DynamicQuantTilingData* __restrict tilingData)
+    GM_ADDR workSpace, const DynamicQuantTilingDataArch35* __restrict tilingData)
 {
     DynamicQuantNDOpt::SetFloatOverflowModeForRegbase<yDtype>();
     ParseTilingData(tilingData);
@@ -130,7 +130,7 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelFullLoad<xDtype, yDtype, ha
 }
 
 template <typename xDtype, typename yDtype, bool hasSmooth, bool isSymmetrical>
-__aicore__ inline void DynamicQuantRegbasePerChannnelFullLoad<xDtype, yDtype, hasSmooth, isSymmetrical>::ParseTilingData(const DynamicQuantTilingData* tilingData)
+__aicore__ inline void DynamicQuantRegbasePerChannnelFullLoad<xDtype, yDtype, hasSmooth, isSymmetrical>::ParseTilingData(const DynamicQuantTilingDataArch35* tilingData)
 {
     coreNum_ = tilingData->coreNum;
     headCoreNum_ = tilingData->headCoreNum;
