@@ -333,10 +333,12 @@ __aicore__ inline void ScatterSimd<IDX_T, SIMD_MODE>::Process()
     int64_t ubBlockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize());
     int64_t colsAlign = 0;
     if constexpr (SIMD_MODE == 0) {
+        printf("simd");
         // split b*o
         colsAlign = (tilingData_->updatesDim2 * tilingData_->updatesDim3 * tilingData_->dtypeSize + ubBlockSize - 1) /
                     ubBlockSize * ubBlockSize;
     } else {
+        printf("simd perf");
         // split b*o*s
         colsAlign = (tilingData_->updatesDim3 * tilingData_->dtypeSize + ubBlockSize - 1) / ubBlockSize * ubBlockSize;
     }

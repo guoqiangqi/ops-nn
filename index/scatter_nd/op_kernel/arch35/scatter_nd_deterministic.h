@@ -104,7 +104,7 @@ private:
     TBuf<QuePosition::VECCALC> outOfstBuf_;
     TBuf<QuePosition::VECCALC> calcBuf_;
 
-    TQue<QuePosition::VECIN, DOUBLE_BUF> indicesQue_;
+    TQue<QuePosition::VECIN, 1> indicesQue_;
     TBuf<QuePosition::VECCALC> sortedIndicesQue_;
     TBuf<QuePosition::VECCALC> updatesOriginIdexQue_;
     TQue<QuePosition::VECIN, DOUBLE_BUF> updateSumInQue_;
@@ -171,7 +171,7 @@ __aicore__ inline void ScatterNdDeterministicImpl<T, U>::Init(GM_ADDR indices, G
     // 量化分支
     shiftOffset_ = UB_AGLIN_VALUE / sizeof(U);
     indicesUbLoop_ = GetBlockIdx() == tilingData_.logicCoreNum - 1 ? tilingData_.tailCoreIndicesLoopSize : tilingData_.indicesLoopSize;
-    pipe_.InitBuffer(indicesQue_, DOUBLE_BUF, ops::CeilAlign(tilingData_.indicesUbFactor * tilingData_.rankSize * sizeof(U), UB_AGLIN_VALUE));
+    pipe_.InitBuffer(indicesQue_, 1, ops::CeilAlign(tilingData_.indicesUbFactor * tilingData_.rankSize * sizeof(U), UB_AGLIN_VALUE));
     pipe_.InitBuffer(outOfstBuf_, tilingData_.indicesUbFactor * sizeof(U));
     pipe_.InitBuffer(calcBuf_, MAX_RANK_COUNT * sizeof(U));  
     pipe_.InitBuffer(sortedIndicesQue_, ops::CeilAlign(tilingData_.indicesUbFactor * sizeof(U), UB_AGLIN_VALUE) + SORT_STAT_PADDING);
@@ -965,6 +965,7 @@ __aicore__ inline void ScatterNdDeterministicImpl<T,  U>::Process()
     pipe_.InitBuffer(updateSumQue_, DOUBLE_BUF, postVarAlignSize_ * sizeof(T));
 
     if (tilingData_.isIdxSplit == 1) {
+        printf("xxx");
         pipe_.InitBuffer(updateSumIdxQueue_, DOUBLE_BUF, ops::CeilAlign(tilingData_.rowsInUb * sizeof(U), UB_AGLIN_VALUE));
         
         uint64_t dequantUbLoopSize = GetBlockIdx() != tilingData_.deQuantizeCoreNum - 1 ? tilingData_.dequantLoopSize : tilingData_.tailCoreDequantLoopSize;
