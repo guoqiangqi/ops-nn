@@ -324,6 +324,9 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateOutput()
                     outputInfo_.outputDim2, expectedOutputDim2),
             return ge::GRAPH_FAILED);
     }
+    OP_CHECK_IF((attrParam_.dstType == 35 || attrParam_.dstType == 36) && (attrParam_.roundMode != 1),
+        OP_LOGE(context_->GetNodeName(), "outDtype is fp8, roundMode must be rint, but is %ld", attrParam_.roundMode),
+        return ge::GRAPH_FAILED);
     OP_LOGI(context_->GetNodeName(), "Output y outputDim2=%ld", outputInfo_.outputDim2);
 
     return ge::GRAPH_SUCCESS;
