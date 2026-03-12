@@ -82,23 +82,25 @@ private:
 
     // base varible
     int64_t blockIdx_ = 0;
-    int64_t blockOffset_ = 0;
-    int64_t loopPerCore_ = 0;
-    int64_t ubRowLen_ = 0;
-    int64_t ubRowLenTail_ = 0;
-    int64_t ubRowCount_ = 0;
-    int64_t ubRowCountTail_ = 0;
     int64_t mGroupSizeInOneN_ = 0;
     int64_t roundMode_ = 0;
     int64_t blockCountPerPage_ = 0;
     uint32_t INV_DTYPE_MAX = 0;
     uint16_t DTYPE_Y_MAX_EXP = 0;
     uint16_t blockSize_ = 0;
+    float dstTypeMax_ = 0;
+    int64_t calcMode_ = 0;
 
     // runtime varible
     int64_t calcRow_ = 0;
     int64_t calcCol_ = 0;
     int64_t ubOffset_ = 0;
+    int64_t blockOffset_ = 0;
+    int64_t loopPerCore_ = 0;
+    int64_t ubRowLen_ = 0;
+    int64_t ubRowLenTail_ = 0;
+    int64_t ubRowCount_ = 0;
+    int64_t ubRowCountTail_ = 0;
     int64_t scaleOffset_ = 0;
     int64_t calcBlockLoop_ = 0;
     int64_t calcBlockTail_ = 0;
@@ -125,6 +127,7 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype>::InitParams()
     }
 
     blockSize_ = static_cast<uint16_t>(tilingData_->blockSize);
+    dstTypeMax_ = tilingData_->dstTypeMax;
 
     // 一次vf计算的行长度，如果是tail后续处理
     ubRowLen_ = 128;
@@ -135,10 +138,9 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype>::InitParams()
     ubRowCountTail_ =
         tilingData_->quantAxisSize % ubRowCount_ == 0 ? ubRowCount_ : tilingData_->quantAxisSize % ubRowCount_;
 
-    blockCountPerPage_ = tilingData_->nAlignBlockSize * ((tilingData_->quantAxisSize + ubRowCount_ - 1) / ubRowCount_);
+    blockCountPerPage_ = tilingData_->nAlignBlockSize * ops::CeilDiv(tilingData_->quantAxisSize, ubRowCount_);
 
-    mGroupSizeInOneN_ = (tilingData_->quantAxisSize + DIGIT_TWO * tilingData_->blockSize - 1) /
-                        (DIGIT_TWO * tilingData_->blockSize) * DIGIT_TWO; // 每页的scale行数
+    mGroupSizeInOneN_ = ops::CeilDiv(tilingData_->quantAxisSize, DIGIT_TWO * tilingData_->blockSize) * DIGIT_TWO; // 每页的scale行数
 
     if constexpr (IsSame<DTYPE_Y, fp8_e4m3fn_t>::value) {
         DTYPE_Y_MAX_EXP = FP8_E4M3_MAX_EXP;
@@ -150,9 +152,18 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype>::InitParams()
         DTYPE_Y_MAX_EXP = FP4_E2M1_BF16_MAX_EXP;
     }
 
+    if (scaleAlg_ == 0){
+        calcMode_ = 0;
+    } else if (scaleAlg_ == 1){
+        calcMode_ = 1;
+    } else if (scaleAlg_ == 2 && dstTypeMax_ != 6 && dstTypeMax_ != 7 && dstTypeMax_ != 0){
+        calcMode_ = 2;
+    } else {
+        calcMode_ = 3;
+    }
+
     roundMode_ = tilingData_->roundMode;
-    scaleAlg_ =
-        (IsSame<DTYPE_Y, fp4x2_e2m1_t>::value || IsSame<DTYPE_Y, fp4x2_e1m2_t>::value) ? false : tilingData_->scaleAlg;
+    scaleAlg_ = tilingData_->scaleAlg;
 }
 
 template <typename xDtype, typename yDtype>
@@ -493,6 +504,7 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype>::ComputeScaleCuBlas(
 }
 
 template <typename xDtype, typename yDtype>
+template
 __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype>::ComputeScaleOcp(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScaleAddr,
     __ubuf__ uint16_t* tmpAddr)
@@ -901,9 +913,19 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype>::Process()
         return;
     }
 
+
     for (int64_t i = 0; i < loopPerCore_; i++) {
         // init runtime ub params
         InitCalcParams(i);
+        if (scaleAlg_ == 0){
+            ProcessOneLoop<0,0>(i);
+        } else if(scaleAlg_ == 1){
+            ProcessOneLoop<1,0>(i);
+        } else {
+            if (dstTypeMax_ == 6 || dstTypeMax_ == 7){
+                ProcessOneLoop<2,
+            }
+        }
         if constexpr (IsSame<DTYPE_Y, fp8_e4m3fn_t>::value || IsSame<DTYPE_Y, fp8_e5m2_t>::value) {
             if (scaleAlg_) {
                 ProcessOneLoop<true, RoundMode::CAST_RINT>(i);
