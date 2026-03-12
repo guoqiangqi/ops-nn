@@ -165,12 +165,10 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeInputs()
     inputParams_.kSize = x1Shape.GetDim(1);
 
     if (bFormat == ge::FORMAT_FRACTAL_NZ) {
-        inputParams_.weightNz = true;
         auto x2ScaleShape = GetOptionShape(X2_SCALE_IDX);
         auto x2ScaleShapeLen = x2ScaleShape.GetDimNum();
         inputParams_.nSize = x2ScaleShape[x2ScaleShapeLen - 1];
     } else {
-        inputParams_.weightNz = false;
         auto x2Shape = GetShape(X2_IDX);
         auto x2ShapeLen = x2Shape.GetDimNum();
         OP_TILING_CHECK(x2ShapeLen != 2,
@@ -401,7 +399,7 @@ bool QuantBatchMatmulV4MsdTiling::SetMatmulTilingPerGroup()
     InitPlatformInfo(&compileInfo_, platformInfo);
     matmul_tiling::MultiCoreMatmulTiling mm(platformInfo);
     mm.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_INT4, false);
-    if (inputParams_.weightNz) {
+    if (bFormat == ge::FORMAT_FRACTAL_NZ) {
         mm.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::NZ, matmul_tiling::DataType::DT_INT4, inputParams_.transB);      
     } else {
         mm.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_INT4, inputParams_.transB);        
@@ -458,8 +456,9 @@ uint64_t QuantBatchMatmulV4MsdTiling::GetTilingKey() const
 {
     uint64_t trans =
         (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
+    bool weightNz = bFormat == ge::FORMAT_FRACTAL_NZ;
     return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(inputParams_.antiQuantType), uint64_t(0),
-                              static_cast<uint64_t>(inputParams_.weightNz), static_cast<uint64_t>(KernelTemplateType::MSD_BASIS));
+                              static_cast<uint64_t>(weightNz), static_cast<uint64_t>(KernelTemplateType::MSD_BASIS));
 }
 
 const gert::Shape QuantBatchMatmulV4MsdTiling::GetShape(const size_t index) const
@@ -551,15 +550,27 @@ bool QuantBatchMatmulV4MsdTiling::IsCapable()
     return true;
 }
 
+
 void QuantBatchMatmulV4MsdTiling::Reset()
 {
-    inputParams_.weightNz = false;
+    inputParams_.transA = false;
+    inputParams_.transB = false;
+    inputParams_.groupSize = 0UL;
+    inputParams_.groupSizeM = 0UL;
+    inputParams_.groupSizeK = 0UL;
+    inputParams_.groupSizeN = 0UL;
     inputParams_.libApiWorkSpaceSize = 0U;
-    inputParams_.useCoreNum = 0;
-    inputParams_.yOffsetDtype = ge::DT_FLOAT;
-    inputParams_.antiQuantType = QuantBatchMatmulV4QuantType::K_C;
+    inputParams_.mSize = 0L;
+    inputParams_.kSize = 0L;
+    inputParams_.nSize = 0L;
+    inputParams_.aDtype = ge::DT_INT8;
+    inputParams_.bDtype = ge::DT_INT4;
+    inputParams_.cDtype = ge::DT_FLOAT16;
+    inputParams_.perTokenScaleDtype = ge::DT_FLOAT;
+    inputParams_.scaleDtype = ge::DT_UINT64;
+    inputParams_.biasDtype = ge::DT_FLOAT;
+    inputParams_.opName = nullptr;
 }
-
 ge::graphStatus QuantBatchMatmulV4MsdTiling::GetPlatformInfo()
 {
     if (!compileInfoInit_) {
