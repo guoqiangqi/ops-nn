@@ -25,11 +25,11 @@ bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
     base->InitializationVars(context_, ubSize_, coreNum_);
     if (inputData.inputFormat != ge::Format::FORMAT_NCDHW)
     {
-        OP_LOGE("IsCapable", "inputFormat error");
+        OP_LOGI("IsCapable", "inputFormat error");
         return false;
     }
     if(inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
-        OP_LOGE("IsCapable", "dDilation:%ld,  hDilation:%ld,  wDilation:%ld",
+        OP_LOGI("IsCapable", "dDilation:%ld,  hDilation:%ld,  wDilation:%ld",
                 inputData.dDilation, inputData.hDilation, inputData.wDilation);
         return false;
     }
@@ -56,7 +56,8 @@ uint64_t MaxPool3DGradNCDHWSmallKernelTiling::GetTilingKey() const
     uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
     uint32_t isChannelLast = 0;
     uint32_t isSimt = 0;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, base->GetSplitData().isCheckRange);
+    uint32_t useINT64Index = 0;
+    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, base->GetSplitData().isCheckRange, useINT64Index);
 }
 
 ge::graphStatus MaxPool3DGradNCDHWSmallKernelTiling::DoOpTiling()
