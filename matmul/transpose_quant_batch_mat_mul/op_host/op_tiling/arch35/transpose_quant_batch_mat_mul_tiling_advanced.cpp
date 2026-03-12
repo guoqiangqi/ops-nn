@@ -36,7 +36,7 @@ static inline void TQBMMGetDtype(const gert::TilingContext& context, MatMulV3Arg
 
 ge::graphStatus TQBMMGetShapeMKN(const gert::Shape& aShape, const gert::Shape& bShape,
                                  const gert::ContinuousVector* aPermList, const gert::ContinuousVector* bPermList,
-                                 MatMulV3Args& args)
+                                 MatMulV3Args& args, bool isMxfp8)
 {
     const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
     const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
@@ -53,7 +53,7 @@ ge::graphStatus TQBMMGetShapeMKN(const gert::Shape& aShape, const gert::Shape& b
         return ge::GRAPH_FAILED;
     }
 
-    if (kA != TQBMM_VALID_K || n != TQBMM_VALID_N) {
+    if (!isMxfp8 && (kA != TQBMM_VALID_K || n != TQBMM_VALID_N)) {
         OP_LOGE(args.opName, "The shape of the x2 is not supported, now K are %ld and N are %ld", kA, n);
         return ge::GRAPH_FAILED;
     }
@@ -67,6 +67,8 @@ ge::graphStatus TQBMMGetShapeMKN(const gert::Shape& aShape, const gert::Shape& b
 
 ge::graphStatus TQBMMGetShape(const gert::TilingContext& context, MatMulV3Args& args)
 {
+    bool isMxfp8 =
+        IsMicroScaling(context.GetOptionalInputDesc(SCALE_X1_IDX), context.GetOptionalInputDesc(SCALE_X2_IDX));
     const gert::Shape& aShape = context.GetInputShape(0)->GetOriginShape();
     const gert::Shape& bShape = context.GetInputShape(1)->GetOriginShape();
     auto attrs = context.GetAttrs();
@@ -80,13 +82,15 @@ ge::graphStatus TQBMMGetShape(const gert::TilingContext& context, MatMulV3Args& 
     OP_TILING_CHECK(!aPermCheck, CUBE_INNER_ERR_REPORT(args.opName, "unsupport aPerm value"), return ge::GRAPH_FAILED);
     const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
     bool bPermCheck = ((bPerm[BATCH_IDX] == 0L) && (bPerm[KB_IDX] == 1L) && (bPerm[N_IDX] == 2L)); // bPerm is [0,1,2]
+    if (isMxfp8) {
+        bPermCheck = bPermCheck || ((bPerm[BATCH_IDX] == 0L) && (bPerm[KB_IDX] == 2L) && (bPerm[N_IDX] == 1L));
+    }
     OP_TILING_CHECK(!bPermCheck, CUBE_INNER_ERR_REPORT(args.opName, "unsupport bPerm value"), return ge::GRAPH_FAILED);
     // perm_y
     const int64_t* yPerm = static_cast<const int64_t*>(yPermList->GetData());
     bool yPermCheck = (yPerm[BATCH_IDX] == 1L) && (yPerm[M_IDX] == 0L) && (yPerm[N_IDX] == 2L); // yPerm is [1,0,2]
     OP_TILING_CHECK(!yPermCheck, CUBE_INNER_ERR_REPORT(args.opName, "unsupport yPerm value"), return ge::GRAPH_FAILED);
-
-    OP_TILING_CHECK((TQBMMGetShapeMKN(aShape, bShape, aPermList, bPermList, args) != ge::GRAPH_SUCCESS),
+    OP_TILING_CHECK((TQBMMGetShapeMKN(aShape, bShape, aPermList, bPermList, args, isMxfp8) != ge::GRAPH_SUCCESS),
                     CUBE_INNER_ERR_REPORT(args.opName, "get m/k/n failed"), return ge::GRAPH_FAILED);
 
     if (attrs->GetAttrNum() >= ATTR_NUM) {
@@ -146,16 +150,6 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::GetArgs()
     return IsValidDtype(*context_, args_);
 }
 
-bool TransposeQuantBatchMatMulTiling::IsMicroScaling() const
-{
-    auto x1Scale = context_->GetOptionalInputDesc(SCALE_X1_IDX);
-    auto x2Scale = context_->GetOptionalInputDesc(SCALE_X2_IDX);
-    if (x1Scale == nullptr || x2Scale == nullptr) {
-        return false;
-    }
-    return x1Scale->GetDataType() == ge::DT_FLOAT8_E8M0 &&
-           x2Scale->GetDataType() == ge::DT_FLOAT8_E8M0;
-}
 
 ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(const int64_t b, const int64_t m, const int64_t n,
                                                             const int64_t k, const int64_t* bPerm) const
@@ -169,7 +163,7 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(const int64_t b, con
     }
     auto scaleX1DimNum = scaleX1ShapePtr->GetStorageShape().GetDimNum();
     auto scaleX2DimNum = scaleX2ShapePtr->GetStorageShape().GetDimNum();
-    if (IsMicroScaling()) {
+    if (IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX))) {
         int64_t numGroup = ops::CeilDiv(ops::CeilDiv(k, SUPPORTED_GROUP_SIZE), NUM_TWO);
         if (scaleX1DimNum != EXPECTED_MX_SCALE_DIM || scaleX1ShapePtr->GetStorageShape().GetDim(0) != m ||
             scaleX1ShapePtr->GetStorageShape().GetDim(1) != b ||

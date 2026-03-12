@@ -39,8 +39,6 @@ protected:
 
     ge::graphStatus CheckScale(const int64_t b, const int64_t m, const int64_t n, const int64_t k,
                                const int64_t* bPerm) const;
-
-    bool IsMicroScaling() const;
 };
 } // namespace transpose_quant_batch_mat_mul_advanced
 } // namespace optiling

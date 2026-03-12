@@ -202,7 +202,8 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
 {
     uint64_t mergeBatchK = tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.Ka;
     mm.SetOrgShape(tilingData_->matMulTilingData.tCubeTiling.M, tilingData_->matMulTilingData.tCubeTiling.N,
-                   mergeBatchK, tilingData_->matMulTilingData.tCubeTiling.Kb, 0);
+                   mergeBatchK, tilingData_->matMulTilingData.tCubeTiling.Kb,
+                   tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.N);
 }
 
 LOCAL_TEMPLATE_CLASS_MIX_PARAMS
