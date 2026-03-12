@@ -79,7 +79,7 @@ aclnnStatus aclnnInplacePut(
       </tr></thead>
     <tbody>
       <tr>
-        <td>selfRef （aclTensor*）</td>
+        <td>selfRef（aclTensor*）</td>
         <td>输入/输出</td>
         <td>公式中的 selfRef。</td>
         <td>数据类型和source一致。</td>
@@ -89,7 +89,7 @@ aclnnStatus aclnnInplacePut(
         <td>√</td>
       </tr>
       <tr>
-        <td>index （aclTensor*）</td>
+        <td>index（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的 index，元素个数要求和source保持一致。index中的索引数据不支持越界。</td>
         <td>-</td>
@@ -99,7 +99,7 @@ aclnnStatus aclnnInplacePut(
         <td>√</td>
       </tr>
       <tr>
-        <td>source （aclTensor*）</td>
+        <td>source（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的 source，数据类型和selfRef一致，元素个数和index一致。</td>
         <td>-</td>
@@ -109,7 +109,7 @@ aclnnStatus aclnnInplacePut(
         <td>√</td>
       </tr>
       <tr>
-        <td>accumulate （bool）</td>
+        <td>accumulate（bool）</td>
         <td>输入</td>
         <td>累加或更新的操作类型标志位。</td>
         <td><ul><li>accumulate为True时为累加；</li><li>accumulate为False时为更新。</li></ul></td>
@@ -119,7 +119,7 @@ aclnnStatus aclnnInplacePut(
         <td>-</td>
       </tr>
       <tr>
-        <td>workspaceSize （uint64_t*）</td>
+        <td>workspaceSize（uint64_t*）</td>
         <td>输出</td>
         <td>返回需要在Device侧申请的workspace大小。</td>
         <td>-</td>
@@ -129,7 +129,7 @@ aclnnStatus aclnnInplacePut(
         <td>-</td>
       </tr>
       <tr>
-        <td>executor （aclOpExecutor**）</td>
+        <td>executor（aclOpExecutor**）</td>
         <td>输出</td>
         <td>返回op执行器，包含了算子计算流程。</td>
         <td>-</td>

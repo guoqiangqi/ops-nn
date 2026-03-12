@@ -95,7 +95,7 @@ aclnnStatus aclnnInplaceScatterUpdate(
       </tr></thead>
     <tbody>
       <tr>
-        <td>data （aclTensor*）</td>
+        <td>data（aclTensor*）</td>
         <td>输入/输出</td>
         <td>待更新的tensor。</td>
         <td>维度数需要与updates一致，不支持空Tensor。</td>
@@ -105,7 +105,7 @@ aclnnStatus aclnnInplaceScatterUpdate(
         <td>√</td>
       </tr>
       <tr>
-        <td>indices （aclTensor*）</td>
+        <td>indices（aclTensor*）</td>
         <td>输入</td>
         <td>更新位置索引。仅支持非负索引，索引数据不支持越界。</td>
         <td>目前仅支持零维、一维、二维。不支持空Tensor。</td>
@@ -115,7 +115,7 @@ aclnnStatus aclnnInplaceScatterUpdate(
         <td>√</td>
       </tr>
       <tr>
-        <td>updates （aclTensor*）</td>
+        <td>updates（aclTensor*）</td>
         <td>输入</td>
         <td>存储更新数据的tensor。</td>
         <td>数据类型需要与data相同，shape的维度数需要与data shape的维度数相同。不支持空Tensor。</td>
@@ -125,7 +125,7 @@ aclnnStatus aclnnInplaceScatterUpdate(
         <td>√</td>
       </tr>
       <tr>
-        <td>axis （int64_t）</td>
+        <td>axis（int64_t）</td>
         <td>输入</td>
         <td>用来scatter的维度。</td>
         <td>取值范围为(-data_rank, data_rank)，且axis不能为0。</td>
@@ -135,7 +135,7 @@ aclnnStatus aclnnInplaceScatterUpdate(
         <td>-</td>
       </tr>
       <tr>
-        <td>workspaceSize （uint64_t*）</td>
+        <td>workspaceSize（uint64_t*）</td>
         <td>输出</td>
         <td>返回需要在Device侧申请的workspace大小。</td>
         <td>-</td>
@@ -145,7 +145,7 @@ aclnnStatus aclnnInplaceScatterUpdate(
         <td>-</td>
       </tr>
       <tr>
-        <td>executor （aclOpExecutor**）</td>
+        <td>executor（aclOpExecutor**）</td>
         <td>输出</td>
         <td>返回op执行器，包含了算子计算流程。</td>
         <td>-</td>

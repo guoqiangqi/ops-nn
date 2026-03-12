@@ -70,7 +70,7 @@ aclnnStatus aclnnInverse(
       </tr></thead>
     <tbody>
       <tr>
-        <td>self （aclTensor*）</td>
+        <td>self（aclTensor*）</td>
         <td>输入</td>
         <td>输入方阵。</td>
         <td>最后两个维度必须相等，不支持空Tensor。</td>
@@ -80,7 +80,7 @@ aclnnStatus aclnnInverse(
         <td>√</td>
       </tr>
       <tr>
-        <td>out （aclTensor*）</td>
+        <td>out（aclTensor*）</td>
         <td>输出</td>
         <td>输出逆矩阵。</td>
         <td>数据类型和shape需要与self一致。</td>
@@ -90,7 +90,7 @@ aclnnStatus aclnnInverse(
         <td>√</td>
       </tr>
       <tr>
-        <td>workspaceSize （uint64_t*）</td>
+        <td>workspaceSize（uint64_t*）</td>
         <td>输出</td>
         <td>返回需要在Device侧申请的workspace大小。</td>
         <td>-</td>
@@ -100,7 +100,7 @@ aclnnStatus aclnnInverse(
         <td>-</td>
       </tr>
       <tr>
-        <td>executor （aclOpExecutor**）</td>
+        <td>executor（aclOpExecutor**）</td>
         <td>输出</td>
         <td>返回op执行器，包含了算子计算流程。</td>
         <td>-</td>
@@ -281,7 +281,6 @@ int main() {
   aclTensor* out = nullptr;
   std::vector<float> selfHostData = {1, 2, 3, 4};
   std::vector<float> outHostData = {0, 0, 0, 0};
-
   // 创建self aclTensor
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -332,7 +331,6 @@ int main() {
   aclrtDestroyStream(stream);
   aclrtResetDevice(deviceId);
   aclFinalize();
-
   return 0;
 }
 ```
