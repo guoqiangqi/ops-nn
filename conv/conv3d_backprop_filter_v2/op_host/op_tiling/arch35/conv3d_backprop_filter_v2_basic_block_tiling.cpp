@@ -20,7 +20,7 @@
 #include <graph/utils/type_utils.h>
 #include <platform/soc_spec.h>
 #include "error_util.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "common/op_host/op_tiling/platform_util.h"
 #include "common/op_host/op_tiling/math_util.h"
 #include "conv/conv3d_backprop_filter_v2/op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_data.h"
@@ -267,7 +267,7 @@ void Conv3DDWV2BasicBlockTilingArch35::UpdateSingleCoreInfo()
     }
 }
 
-void Conv3DDWV2BasicBlockTilingArch35::InitBaseBlock910D()
+void Conv3DDWV2BasicBlockTilingArch35::InitBaseBlock()
 {
     if (mmInfo_.mValue > BASIC_BLOCK_SIZE_256) {
         blockTiling_.blockBaseM = Ops::Base::CeilAlign(
@@ -333,7 +333,7 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::GetBaseK(uint64_t baseM, uint64_t bas
 void Conv3DDWV2BasicBlockTilingArch35::InitBaseMNK()
 {
     if (IsSocVersion91095()) {
-        InitBaseBlock910D();
+        InitBaseBlock();
     }
 }
 
@@ -431,10 +431,15 @@ bool Conv3DDWV2BasicBlockTilingArch35::checkLargeSpecs()
     constexpr int32_t MAX_DILATION_W = 255;
     constexpr int32_t MAX_STRIDE_H = 63;
     constexpr int32_t MAX_STRIDE_W = 63;
+    constexpr int32_t MAX_PADDING_W = 255;
+    constexpr int32_t MAX_PADDING_H = 255;
     constexpr int32_t LOAD3D_KSTART_MAX = 65535;
 
-    if (runInfo_.kh > MAX_KERNEL_H || runInfo_.kw > MAX_KERNEL_W || runInfo_.dilation_h > MAX_DILATION_H ||
-        runInfo_.dilation_w > MAX_DILATION_W || runInfo_.stride_h > MAX_STRIDE_H || runInfo_.stride_w > MAX_STRIDE_W) {
+    if (runInfo_.kh > MAX_KERNEL_H || runInfo_.kw > MAX_KERNEL_W ||
+        runInfo_.dilation_h > MAX_DILATION_H || runInfo_.dilation_w > MAX_DILATION_W ||
+        runInfo_.stride_h > MAX_STRIDE_H || runInfo_.stride_w > MAX_STRIDE_W ||
+        runInfo_.pad_l > MAX_PADDING_W || runInfo_.pad_r > MAX_PADDING_W ||
+        runInfo_.pad_u > MAX_PADDING_H || runInfo_.pad_d > MAX_PADDING_H) {
         return true;
     }
 

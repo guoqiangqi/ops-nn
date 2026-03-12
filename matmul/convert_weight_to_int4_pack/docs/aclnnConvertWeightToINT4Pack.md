@@ -32,10 +32,10 @@ aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(
 ```
 ```Cpp
 aclnnStatus aclnnConvertWeightToINT4Pack(
-  const aclTensor *weight,
-  aclTensor       *weightInt4Pack,
-  uint64_t        *workspaceSize, 
-  aclOpExecutor   **executor)
+  void            *workspace,
+  uint64_t         workspaceSize,
+  aclOpExecutor   *executor, 
+  aclrtStream      stream)
 ```
 
 ## aclnnConvertWeightToINT4PackGetWorkspaceSize
@@ -44,7 +44,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
   <table style="undefined;table-layout: fixed; width: 1078px"><colgroup>
   <col style="width: 149px">
   <col style="width: 121px">
-  <col style="width: 264px">
+  <col style="width: 320px">
   <col style="width: 183px">
   <col style="width: 183px">
   <col style="width: 148px">
@@ -108,6 +108,8 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
+  第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
   <col style="width: 267px">
@@ -327,42 +329,6 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
           <td>最后一维度为8对齐</td>
           <td>最后一维度为weight最后一维度的1/8，即(dim0, dim1/8)</td>
           <td>(⌈dim1/32⌉, ⌈dim0/16⌉, 16, 32)</td>
-        </tr>
-        <tr>
-          <td>FLOAT（承载FLOAT4_E2M1类型数据，数据表示范围[-6, 6]）</td>
-          <td>ND</td>
-          <td>FLOAT4_E2M1</td>
-          <td>ND</td>
-          <td>最后一维度为2对齐</td>
-          <td>和输入weight保持一致，即(dim0, dim1)</td>
-          <td>同view shape</td>
-        </tr>
-        <tr>
-          <td>FLOAT（承载FLOAT4_E2M1类型数据，数据表示范围[-6, 6]）</td>
-          <td>ND</td>
-          <td>FLOAT4_E2M1</td>
-          <td>FRACTAL_NZ</td>
-          <td>最后一维度为2对齐</td>
-          <td>和输入weight保持一致，即(dim0, dim1)</td>
-          <td>(⌈dim1/16⌉, ⌈dim0/16⌉, 16, 16)</td>
-        </tr>
-        <tr>
-          <td>FLOAT（承载FLOAT类型数据，数据表示范围[-6, 6]）</td>
-          <td>ND</td>
-          <td>FLOAT（1个FLOAT数据存储8个FLOAT4_E2M1数据）</td>
-          <td>ND</td>
-          <td>最后一维度为8对齐</td>
-          <td>最后一维度为weight最后一维度的1/8，即(dim0, dim1/8)</td>
-          <td>同view shape</td>
-        </tr>
-        <tr>
-          <td>FLOAT（承载FLOAT4_E2M1类型数据，数据表示范围[-6, 6]）</td>
-          <td>ND</td>
-          <td>FLOAT（1个FLOAT数据存储8个FLOAT4_E2M1数据）</td>
-          <td>FRACTAL_NZ</td>
-          <td>最后一维度为8对齐</td>
-          <td>最后一维度为weight最后一维度的1/8，即(dim0, dim1/8)</td>
-          <td>(⌈dim1/16⌉, ⌈dim0/16⌉, 16, 2)</td>
         </tr>
       </tbody></table>
 

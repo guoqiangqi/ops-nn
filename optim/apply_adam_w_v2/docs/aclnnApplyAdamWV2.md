@@ -40,6 +40,7 @@
   $$
 
 ## 函数原型
+
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnApplyAdamWV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnApplyAdamWV2”接口执行计算。
 
 ```cpp
@@ -68,18 +69,19 @@ aclnnStatus aclnnApplyAdamWV2(
     aclOpExecutor *executor,
     aclrtStream    stream)
 ```
+
 ## aclnnApplyAdamWV2GetWorkspaceSize
 
 - **参数说明：**
 
-    <table style="undefined;table-layout: fixed; width: 1424px"><colgroup>
-    <col style="width: 232px">
-    <col style="width: 125px">
-    <col style="width: 275px">
-    <col style="width: 289px">
-    <col style="width: 227px">
+    <table style="undefined;table-layout: fixed; width: 1520px"><colgroup>
+    <col style="width: 230px">
     <col style="width: 120px">
-    <col style="width: 140px">
+    <col style="width: 330px">
+    <col style="width: 220px">
+    <col style="width: 230px">
+    <col style="width: 115px">
+    <col style="width: 130px">
     <col style="width: 145px">
     </colgroup>
     <thead>
@@ -95,39 +97,39 @@ aclnnStatus aclnnApplyAdamWV2(
       </tr></thead>
     <tbody>
       <tr>
-        <td>varRef</td>
+        <td>varRef（aclTensor*）</td>
         <td>输入/输出</td>
-        <td>待计算的权重输入同时也是输出，公式中的theta。</td>
+        <td>待计算的权重输入同时也是输出，公式中的θ。</td>
         <td>-</td>
         <td>FLOAT16、BFLOAT16、FLOAT32</td>
         <td>ND</td>
-        <td>-</td>
+        <td>1-8</td>
         <td>√</td>
       </tr>
       <tr>
-        <td>mRef</td>
+        <td>mRef（aclTensor*）</td>
         <td>输入/输出</td>
         <td>adamw优化器中m参数，公式中的m。</td>
         <td>-</td>
         <td>与“varRef”参数一致。</td>
         <td>ND</td>
-        <td>与“self”一致。</td>
+        <td>与“varRef”参数一致。</td>
         <td>√</td>
       </tr>
       <tr>
-        <td>vRef</td>
+        <td>vRef（aclTensor*）</td>
         <td>输入/输出</td>
         <td>adamw优化器中v参数，公式中的v。</td>
         <td>-</td>
         <td>与“varRef”参数一致。</td>
         <td>ND</td>
-        <td>与“self”一致。</td>
+        <td>与“varRef”参数一致。</td>
         <td>√</td>
       </tr>
       <tr>
-        <td>maxGradNormOptionalRef</td>
+        <td>maxGradNormOptionalRef（aclTensor*）</td>
         <td>输入/输出</td>
-        <td>保存v参数的最大值，公式中的v。</td>
+        <td>输入maxGradNormOptionalRef与更新后的vRef比较后，得到的最大值，在maxGradNormOptionalRef输出。</td>
         <td>此参数在amsgrad参数为true时必选，在amsgrad参数为false时可选。</td>
         <td>与“varRef”参数一致。</td>
         <td>ND</td>
@@ -135,9 +137,9 @@ aclnnStatus aclnnApplyAdamWV2(
         <td>√</td>
       </tr>
       <tr>
-        <td>grad</td>
+        <td>grad（aclTensor*）</td>
         <td>输入</td>
-        <td>梯度数据，公式中的gt。</td>
+        <td>梯度数据，公式中的g<sub>t</sub>。</td>
         <td>-</td>
         <td>与“varRef”参数一致。</td>
         <td>ND</td>
@@ -145,7 +147,7 @@ aclnnStatus aclnnApplyAdamWV2(
         <td>√</td>
       </tr>
       <tr>
-        <td>step</td>
+        <td>step（aclTensor*）</td>
         <td>输入</td>
         <td>迭代次数，公式中的t。</td>
         <td>元素个数为1。</td>
@@ -155,9 +157,9 @@ aclnnStatus aclnnApplyAdamWV2(
         <td>x</td>
       </tr>
       <tr>
-        <td>lr</td>
+        <td>lr（double）</td>
         <td>输入</td>
-        <td>学习率，公式中的eta。</td>
+        <td>学习率，公式中的η。</td>
         <td>-</td>
         <td>FLOAT</td>
         <td>-</td>
@@ -165,9 +167,9 @@ aclnnStatus aclnnApplyAdamWV2(
         <td>-</td>
       </tr>
       <tr>
-        <td>beta1</td>
+        <td>beta1（double）</td>
         <td>输入</td>
-        <td>beta1参数。</td>
+        <td>β<sub>1</sub>参数。</td>
         <td>-</td>
         <td>FLOAT</td>
         <td>-</td>
@@ -175,9 +177,9 @@ aclnnStatus aclnnApplyAdamWV2(
         <td>-</td>
       </tr>
       <tr>
-        <td>beta2</td>
+        <td>beta2（double）</td>
         <td>输入</td>
-        <td>beta2参数。</td>
+        <td>β<sub>2</sub>参数。</td>
         <td>-</td>
         <td>FLOAT</td>
         <td>-</td>
@@ -185,7 +187,7 @@ aclnnStatus aclnnApplyAdamWV2(
         <td>-</td>
       </tr>
       <tr>
-        <td>weightDecay</td>
+        <td>weightDecay（double）</td>
         <td>输入</td>
         <td>权重衰减系数。</td>
         <td>-</td>
@@ -195,7 +197,7 @@ aclnnStatus aclnnApplyAdamWV2(
         <td>-</td>
       </tr>
       <tr>
-        <td>eps</td>
+        <td>eps（double）</td>
         <td>输入</td>
         <td>防止除数为0。</td>
         <td>-</td>
@@ -205,7 +207,7 @@ aclnnStatus aclnnApplyAdamWV2(
         <td>-</td>
       </tr>
       <tr>
-        <td>amsgrad</td>
+        <td>amsgrad（bool）</td>
         <td>输入</td>
         <td>是否使用算法的AMSGrad变量。</td>
         <td>-</td>
@@ -215,7 +217,7 @@ aclnnStatus aclnnApplyAdamWV2(
         <td>-</td>
       </tr>
       <tr>
-        <td>maximize</td>
+        <td>maximize（bool）</td>
         <td>输入</td>
         <td>是否最大化参数。</td>
         <td>-</td>
@@ -225,7 +227,7 @@ aclnnStatus aclnnApplyAdamWV2(
         <td>-</td>
       </tr>
       <tr>
-        <td>workspaceSize</td>
+        <td>workspaceSize（uint64_t*）</td>
         <td>输出</td>
         <td>返回需要在Device侧申请的workspace大小。</td>
         <td>-</td>
@@ -235,7 +237,7 @@ aclnnStatus aclnnApplyAdamWV2(
         <td>-</td>
       </tr>
       <tr>
-        <td>executor</td>
+        <td>executor（aclOpExecutor**）</td>
         <td>输出</td>
         <td>返回op执行器，包含了算子计算流程。</td>
         <td>-</td>
@@ -333,8 +335,8 @@ aclnnStatus aclnnApplyAdamWV2(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-输入张量中varRef、mRef、vRef的数据类型一致时，数据类型支持FLOAT16、BFLOAT16、FLOAT32。
-
+- 输入张量中varRef、mRef、vRef、grad的数据类型必须一致时，数据类型支持FLOAT16、BFLOAT16、FLOAT32。
+- 输入张量中varRef、mRef、vRef、grad的shape必须保持一致。
 - 确定性计算：
   - aclnnApplyAdamWV2默认确定性实现。
 

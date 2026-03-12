@@ -211,8 +211,7 @@ static aclnnStatus ProcessViewCopy(std::tuple<const aclTensor *, const aclTensor
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus ProcessOutputHC(std::tuple<const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *> layerResult, std::vector<const aclTensor*>& hyVector, std::vector<const aclTensor*>& cyVector, 
-    bool bidirectional, char *direction, aclOpExecutor* executor) {
+static aclnnStatus ProcessOutputHC(std::tuple<const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *> layerResult, std::vector<const aclTensor*>& hyVector, std::vector<const aclTensor*>& cyVector,  const char *direction, aclOpExecutor* executor) {
     int64_t numStep = std::get<0>(layerResult)->GetViewShape().GetDim(0);
     int64_t batch = std::get<0>(layerResult)->GetViewShape().GetDim(1);
     int64_t hidden = std::get<0>(layerResult)->GetViewShape().GetDim(2);
@@ -820,7 +819,7 @@ static aclnnStatus CheckParamsValid(const LstmDataParamsIn& inputs, const LstmDa
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     
     // dtype校验
-    CheckDtypes(inputs, outputs, info);
+    ret = CheckDtypes(inputs, outputs, info);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     return ACLNN_SUCCESS;
@@ -1247,6 +1246,13 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
+    // 空tensor处理
+    if (input->IsEmpty()) {
+        *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
     // 固定写法，参数检查
     auto ret = CheckParams(input, params, hx, has_biases, numLayers, train, bidirectional, batch_first, output, hy, cy,
             iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut);
@@ -1306,7 +1312,7 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(
                                     "UNIDIRECTIONAL", bidirectional, train, i, has_biases, uniqueExecutor.get());
     
             ProcessViewCopy(layerResultForward, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut, i, bidirectional, "UNIDIRECTIONAL", uniqueExecutor.get());
-            ProcessOutputHC(layerResultForward, hyVector, cyVector, bidirectional, "UNIDIRECTIONAL", uniqueExecutor.get());
+            ProcessOutputHC(layerResultForward, hyVector, cyVector, "UNIDIRECTIONAL", uniqueExecutor.get());
 
             if (bidirectional == true) {
                 auto yOutBackward = uniqueExecutor.get()->AllocTensor(outShape, input->GetDataType(), op::Format::FORMAT_ND);
@@ -1335,7 +1341,7 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(
                 auto tensorListInput = uniqueExecutor.get()->AllocTensorList(inputConcat.data(), inputConcat.size());
                 curInput = l0op::ConcatD(tensorListInput, 2, uniqueExecutor.get());
                 ProcessViewCopy(layerResultBackward, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut, i, bidirectional, "REDIRECTIONAL", uniqueExecutor.get());
-                ProcessOutputHC(layerResultBackward, hyVector, cyVector, bidirectional, "REDIRECTIONAL", uniqueExecutor.get());
+                ProcessOutputHC(layerResultBackward, hyVector, cyVector, "REDIRECTIONAL", uniqueExecutor.get());
             } else {
                 curInput = std::get<0>(layerResultForward);
             }
@@ -1391,7 +1397,7 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(
 
             auto layerResultForward = LstmSingleLayerDirec(curInput, paramsContiguous, hxContiguous, yOutForward, iOutForward, jOutForward, fOutForward, oOutForward, hOutForward, cOutForward, tanhCOutForward, 
                                         "UNIDIRECTIONAL", bidirectional, train, i, has_biases, uniqueExecutor.get());
-            ProcessOutputHC(layerResultForward, hyVector, cyVector, bidirectional, "UNIDIRECTIONAL", uniqueExecutor.get());
+            ProcessOutputHC(layerResultForward, hyVector, cyVector, "UNIDIRECTIONAL", uniqueExecutor.get());
             
             if (bidirectional == true) {
                 auto hOutBackward = uniqueExecutor.get()->AllocTensor(outShape, input->GetDataType(), op::Format::FORMAT_ND);
@@ -1409,7 +1415,7 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(
                 inputConcat.emplace_back(std::get<0>(layerResultBackward));
                 auto tensorListInput = uniqueExecutor.get()->AllocTensorList(inputConcat.data(), inputConcat.size());
                 curInput = l0op::ConcatD(tensorListInput, 2, uniqueExecutor.get());
-                ProcessOutputHC(layerResultBackward, hyVector, cyVector, bidirectional, "REDIRECTIONAL", uniqueExecutor.get());
+                ProcessOutputHC(layerResultBackward, hyVector, cyVector, "REDIRECTIONAL", uniqueExecutor.get());
             } else {
                 curInput = std::get<0>(layerResultForward);
             }

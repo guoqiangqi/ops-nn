@@ -563,7 +563,7 @@ bool ConvTilingAlgorithmHWmode::CheckBL1FullLoad()
            this->l1TilingCalc.fixpParamsL1MaxSize <= tilingIns_->platformInfo.l1Size;
 }
 
-bool ConvTilingAlgorithmHWmode::CheckHoWoL1FullLoad()
+bool ConvTilingAlgorithmHWmode::CheckHoWoL1FullLoad() const
 {
     uint64_t hoAL1Full = tilingIns_->shapeInfo.singleHo;
     uint64_t woAL1Full = AlignB(tilingIns_->shapeInfo.singleWo, tilingIns_->cubeInfo.m0);
@@ -639,21 +639,6 @@ void ConvTilingAlgorithmHWmode::InitABL1TilingMode()
     }
 }
 
-int64_t ConvTilingAlgorithmHWmode::InferWiL1(uint64_t inputWoL1, int64_t wi) const
-{
-    if (inputWoL1 == static_cast<uint64_t>(tilingIns_->shapeInfo.singleWo) && tilingIns_->isC04Flag) {
-        return tilingIns_->shapeInfo.orgWi;
-    }
-
-    int64_t kwDilated = (tilingIns_->shapeInfo.singlekW - 1) * tilingIns_->attrInfo.dilationW + 1;
-    int64_t tmpWiL1 = (inputWoL1 - 1) * tilingIns_->attrInfo.strideW + kwDilated;
-    if (tmpWiL1 > wi) {
-        tmpWiL1 = wi;
-    }
-
-    return tmpWiL1;
-}
-
 void ConvTilingAlgorithmHWmode::RestrictRange(const std::vector<uint64_t> &inputRange,
                                               std::vector<uint64_t> &strictRange,
                                               uint64_t restriction) const
@@ -704,7 +689,7 @@ uint64_t ConvTilingAlgorithmHWmode::CalcCurL1Size(const L1TilingParams &inputTil
     return feaMapSize + weightSize + biasL1Size + fixpParamsSize;
 }
 
-uint64_t ConvTilingAlgorithmHWmode::CalcCurUbSize(uint64_t hoL1, uint64_t woL1, uint64_t curKh, uint64_t curKw)
+uint64_t ConvTilingAlgorithmHWmode::CalcCurUbSize(uint64_t hoL1, uint64_t woL1, uint64_t curKh, uint64_t curKw) const
 {
     if (!tilingIns_->isDmaFlag) {
         return 0;
@@ -1276,7 +1261,7 @@ void ConvTilingAlgorithmHWmode::InitCalcL1Params()
     Printl1TilingCalc();
 }
 
-void ConvTilingAlgorithmHWmode::Printl1TilingCalc()
+void ConvTilingAlgorithmHWmode::Printl1TilingCalc() const
 {
     TILING_LOG_DEBUG("In Printl1TilingCalc");
     TILING_LOG_DEBUG("khL1: %lu, kwL1: %lu", this->l1TilingCalc.khL1, this->l1TilingCalc.kwL1);

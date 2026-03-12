@@ -4,14 +4,14 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                       |    ×     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>       |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>       |    √     |
+|  <term>Atlas 200I/500 A2 推理产品</term>                      |     ×    |
+|  <term>Atlas 推理系列产品</term>                              |     ×    |
+|  <term>Atlas 训练系列产品</term>                              |     ×    |
 
 ## 功能说明
 
@@ -34,7 +34,9 @@
   $$
 
 ## 函数原型
+
 每个算子分为<a href="../../../docs/zh/context/两段式接口.md">两段式接口</a>，必须先调用 aclnnQuantConvolutionWeightNzGetWorkspaceSize 接口获取计算所需 workspace 大小以及包含了算子计算流程的执行器，再调用 aclnnQuantConvolution 接口执行计算。
+
 ```cpp
 aclnnStatus aclnnQuantConvolutionWeightNzGetWorkspaceSize(
     const aclTensor       *input,
@@ -65,7 +67,7 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
 
 ## aclnnQuantConvolutionWeightNzGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
 
   <table>
   <tr>
@@ -239,17 +241,23 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
   </tr>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见 <a href="../../../docs/zh/context/aclnn返回码.md">aclnn 返回码</a>。
 
   一段接口完成入参校验，出现以下场景时报错：
 
-  <table>
+  <table style="undefined;table-layout: fixed; width: 1430px"><colgroup>
+    <col style="width:250px">
+    <col style="width:130px">
+    <col style="width:1050px">
+    </colgroup>
+   <thead>
+
   <tr>
-  <td align="center">返回值</td>
-  <td align="center">错误码</td>
-  <td align="center">描述</td>
+  <td>返回值</td>
+  <td>错误码</td>
+  <td>描述</td>
   </tr>
   <tr>
   <td align="left">ACLNN_ERR_PARAM_NULLPTR</td>
@@ -285,7 +293,7 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
 
 ## aclnnQuantConvolutionWeightNz
 
-- **参数说明：**
+- **参数说明**
 
   <table>
   <tr>
@@ -315,7 +323,7 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
   </tr>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见 <a href="../../../docs/zh/context/aclnn返回码.md">aclnn 返回码</a>。
 
@@ -324,9 +332,9 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
 - 确定性计算
   - aclnnQuantConvolutionWeightNz默认确定性实现。
 
-  <table style="undefined;table-layout: fixed; width: 1500px"><colgroup>
-    <col style="width:120px">
-    <col style="width:600px">
+<table style="undefined;table-layout: fixed; width: 850px"><colgroup>
+    <col style="width:150px">
+    <col style="width:700px">
     </colgroup>
    <thead>
     <tr>
@@ -398,7 +406,8 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考 <a href="../../../docs/zh/context/编译与运行样例.md">编译与运行样例</a>。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 不同产品型号请参考使用不同的 main 函数。
 
 ```Cpp
