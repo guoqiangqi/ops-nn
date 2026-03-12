@@ -263,19 +263,20 @@ private:
         }
         outQueueRstd.FreeTensor(rstdLocal);
         outQueueX.EnQue<T_X>(yLocal);
-        yLocal = outQueueX.DeQue<T_X>();
+        CopyOutY(offset, curRows);
+        // yLocal = outQueueX.DeQue<T_X>();
 
-        // ================================================================
-        // Phase 2: MxQuant FP8 (back half) - quantize Y from UB directly
-        // ================================================================
-        DynamicMxQuantPhase<RoundMode::CAST_RINT>(yLocal, curRows);
-        outQueueX.FreeTensor(yLocal);
+        // // ================================================================
+        // // Phase 2: MxQuant FP8 (back half) - quantize Y from UB directly
+        // // ================================================================
+        // DynamicMxQuantPhase<RoundMode::CAST_RINT>(yLocal, curRows);
+        // outQueueX.FreeTensor(yLocal);
 
-        // CopyOut FP8 quantized Y
-        CopyOutQuantY(offset, curRows);
+        // // CopyOut FP8 quantized Y
+        // CopyOutQuantY(offset, curRows);
 
-        // CopyOut MxScale
-        CopyOutMxScale(rowRepeat, curRows);
+        // // CopyOut MxScale
+        // CopyOutMxScale(rowRepeat, curRows);
     }
 
     // ========================================================================
@@ -1118,6 +1119,21 @@ private:
     }
 
     __aicore__ inline void CopyOutX(uint64_t offset, uint32_t curRows)
+    {
+        LocalTensor<T_X> xLocal = outQueueX.DeQue<T_X>();
+        uint32_t srcStride = (numColAlign_ - numCol_) * sizeof(T_X) / UB_BLOCK_SIZE;
+        DataCopyExtParams copyParams{
+            static_cast<uint16_t>(curRows),
+            static_cast<uint32_t>(numCol_ * sizeof(T_X)),
+            static_cast<uint32_t>(srcStride),
+            static_cast<uint32_t>(0),
+            0
+        };
+        DataCopyPad(xOutGm[offset], xLocal, copyParams);
+        outQueueX.FreeTensor(xLocal);
+    }
+
+    __aicore__ inline void CopyOutY(uint64_t offset, uint32_t curRows)
     {
         LocalTensor<T_X> xLocal = outQueueX.DeQue<T_X>();
         uint32_t srcStride = (numColAlign_ - numCol_) * sizeof(T_X) / UB_BLOCK_SIZE;
