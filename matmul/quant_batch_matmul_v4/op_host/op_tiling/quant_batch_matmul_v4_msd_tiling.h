@@ -37,7 +37,6 @@ using Ops::NN::Optiling::TilingBaseClass;
 struct QuantBatchMatmulMsdInfo : public QuantBatchMatmulInfo {
     bool weightNz;
     uint32_t libApiWorkSpaceSize;
-    uint32_t useCoreNum;
     uint32_t actualMSize;
     ge::DataType yOffsetDtype;
     QuantBatchMatmulV4QuantType antiQuantType;
@@ -93,6 +92,9 @@ protected:
     bool compileInfoInit_ = false;
 private:
     gert::TilingContext* context;
+    QuantBatchMatmulV4QuantType antiQuantType;
+    uint32_t actualMSize;
+    ge::DataType yOffsetDtype;
 };
 }   // namespace optiling
 #endif  // QUANT_BATCH_MATMUL_V4_MSD_TILING_H
