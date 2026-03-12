@@ -227,8 +227,7 @@ void Conv3DDWV2BasicBlockTilingArch35::disableGroupEnlarge()
 void Conv3DDWV2BasicBlockTilingArch35::SetBasicBlockAttrsTiling()
 {
     mmInfo_.mValue = static_cast<uint64_t>(runInfo_.cout1_g) * static_cast<uint64_t>(BLOCK_CUBE);
-    mmInfo_.nValue = static_cast<uint64_t>(runInfo_.kh) * runInfo_.kw * runInfo_.cin1_g * static_cast<uint64_t>(
-                         BLOCK_CUBE);
+    mmInfo_.nValue = static_cast<uint64_t>(runInfo_.kh) * runInfo_.kw * runInfo_.cin1_g * static_cast<uint64_t>(BLOCK_CUBE);
     if (!IsSocVersion91095()) {
         mmInfo_.nValue *= runInfo_.kd;
     }
@@ -260,8 +259,7 @@ void Conv3DDWV2BasicBlockTilingArch35::UpdateSingleCoreInfo()
     uint64_t mCnt = Ops::Base::CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(blockTiling_.singleCoreM));
     uint64_t kCnt = Ops::Base::CeilDiv(mmInfo_.kValue, static_cast<uint64_t>(blockTiling_.singleCoreK));
     uint64_t nCnt = Ops::Base::CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(blockTiling_.singleCoreN));
-    blockTiling_.totalCnt = static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout * runInfo_.real_g * mCnt * kCnt *
-                            nCnt;
+    blockTiling_.totalCnt = static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout * runInfo_.real_g * mCnt * kCnt * nCnt;
     if (IsSocVersion91095()) {
         blockTiling_.totalCnt *= runInfo_.kd;
     }
@@ -271,8 +269,7 @@ void Conv3DDWV2BasicBlockTilingArch35::InitBaseBlock()
 {
     if (mmInfo_.mValue > BASIC_BLOCK_SIZE_256) {
         blockTiling_.blockBaseM = Ops::Base::CeilAlign(
-            mmInfo_.mValue / Ops::Base::CeilDiv(
-                mmInfo_.mValue,
+            mmInfo_.mValue / Ops::Base::CeilDiv(mmInfo_.mValue,
                 static_cast<uint64_t>(BASIC_BLOCK_SIZE_256)), static_cast<uint64_t>(BLOCK_CUBE));
     } else {
         blockTiling_.blockBaseM = Ops::Base::CeilAlign(mmInfo_.mValue, static_cast<uint64_t>(BLOCK_CUBE));
@@ -280,8 +277,7 @@ void Conv3DDWV2BasicBlockTilingArch35::InitBaseBlock()
 
     if (mmInfo_.nValue > BASIC_BLOCK_SIZE_256) {
         blockTiling_.blockBaseN = Ops::Base::CeilAlign(
-            mmInfo_.nValue / Ops::Base::CeilDiv(
-                mmInfo_.nValue,
+            mmInfo_.nValue / Ops::Base::CeilDiv(mmInfo_.nValue,
                 static_cast<uint64_t>(BASIC_BLOCK_SIZE_256)), static_cast<uint64_t>(BLOCK_CUBE));
     } else {
         blockTiling_.blockBaseN = Ops::Base::CeilAlign(mmInfo_.nValue, static_cast<uint64_t>(BLOCK_CUBE));
@@ -289,17 +285,13 @@ void Conv3DDWV2BasicBlockTilingArch35::InitBaseBlock()
 
     uint64_t alignedHkWk = runInfo_.kw * runInfo_.kh;
     alignedHkWk = (alignedHkWk == KERNEL_HW_9) ?
-                      (alignedHkWk * static_cast<uint64_t>(BLOCK_CUBE)) :
-                      static_cast<uint64_t>(BLOCK_CUBE);
+                      (alignedHkWk * static_cast<uint64_t>(BLOCK_CUBE)) : static_cast<uint64_t>(BLOCK_CUBE);
     if (blockTiling_.blockBaseN > alignedHkWk) {
         blockTiling_.blockBaseN = static_cast<uint32_t>(blockTiling_.blockBaseN / alignedHkWk * alignedHkWk);
     }
-    uint64_t l1Cin1 = std::max(
-        blockTiling_.blockBaseN /
-        (runInfo_.kh * runInfo_.kw * BLOCK_CUBE), 1U);
+    uint64_t l1Cin1 = std::max(blockTiling_.blockBaseN / (runInfo_.kh * runInfo_.kw * BLOCK_CUBE), 1U);
     blockTiling_.blockBaseN = std::min(
-        static_cast<uint64_t>(blockTiling_.blockBaseN),
-        l1Cin1 * runInfo_.kh * runInfo_.kw * BLOCK_CUBE);
+        static_cast<uint64_t>(blockTiling_.blockBaseN), l1Cin1 * runInfo_.kh * runInfo_.kw * BLOCK_CUBE);
 
     if (blockTiling_.blockBaseM * blockTiling_.blockBaseN * DB_ON * C04_COUT_SIZE <= platformInfo_.l0c_size) {
         blockTiling_.dbL0C = DB_ON;
@@ -323,8 +315,7 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::GetBaseK(uint64_t baseM, uint64_t bas
         // K在不超过L0约束情况下，优先满足搬运对齐
         if ((static_cast<uint64_t>(blockTiling_.splitWo) < blockBaseK)
             && static_cast<uint64_t>(blockTiling_.splitWo) % fractalSize0 == static_cast<uint64_t>(0)) {
-            blockBaseK = blockBaseK / static_cast<uint64_t>(blockTiling_.splitWo) * static_cast<uint64_t>(blockTiling_.
-                             splitWo);
+            blockBaseK = blockBaseK / static_cast<uint64_t>(blockTiling_.splitWo) * static_cast<uint64_t>(blockTiling_.splitWo);
         }
     }
     return blockBaseK;

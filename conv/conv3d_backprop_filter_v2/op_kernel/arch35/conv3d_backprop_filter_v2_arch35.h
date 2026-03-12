@@ -23,7 +23,7 @@ using namespace AscendC;
 
 template <uint32_t conv3DDWTemplateId>
 __global__ __aicore__ void conv3d_backprop_filter_v2_arch35(GM_ADDR x, GM_ADDR filter_size, GM_ADDR out_backprop,
-                                                                GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling) {
+                                                            GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling) {
     if (workSpace == nullptr) {
         return;
     }
@@ -48,7 +48,7 @@ __global__ __aicore__ void conv3d_backprop_filter_v2_arch35(GM_ADDR x, GM_ADDR f
     opInitOutput.Destroy();
 
     if constexpr (conv3DDWTemplateId == TPL_STREAM_DFL) {
-        Conv3dDwBasicBlockMN<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
+        Conv3dDw<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y, conv3DDWTemplateId> op;
         op.Init(x, out_backprop, y, user1, &tilingData);
         op.Process();
     } else if constexpr (conv3DDWTemplateId == TPL_STREAM_K) {
