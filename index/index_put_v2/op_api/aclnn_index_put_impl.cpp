@@ -1099,6 +1099,13 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
     return ACLNN_SUCCESS;
   }
 
+  if (values->GetViewShape().GetShapeSize() == 0 || selfRef->GetViewShape().GetShapeSize() == 0) {
+    *workspaceSize = 0;
+    uniqueExecutor.ReleaseTo(executor);
+    OP_LOGD("values ShapeSize:%ld, selfRef ShapeSize:%ld", values->GetViewShape().GetShapeSize(), selfRef->GetViewShape().GetShapeSize());
+    return ACLNN_SUCCESS;
+  }
+
   FVector<int64_t, DIMLIMIT> masks;
   FVector<const aclTensor*, DIMLIMIT> allDefinedIndices;
   int64_t indicesNum = 0;
@@ -1114,7 +1121,8 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
   bool isHighPrecision = accumulate && (selfRef->GetDataType() == op::DataType::DT_FLOAT16 || 
                                         selfRef->GetDataType() == op::DataType::DT_BF16 ||selfRef->GetDataType() == op::DataType::DT_INT8 
                                         || selfRef->GetDataType() == op::DataType::DT_UINT8);
-  bool isNonContiguous = isIndexPutV2 && nonContiguous && !isAiCpu && !isHighPrecision;         // 非连续+AiCore+IndexPutV2分支
+  //bool isNonContiguous = isIndexPutV2 && nonContiguous && !isAiCpu && !isHighPrecision;         // 非连续+AiCore+IndexPutV2分支
+  bool isNonContiguous = false;
   OP_LOGI("isNonContiguous is %s", isNonContiguous ? "true" : "false");
   int64_t indicesSize = static_cast<int64_t>(indices->Size());
   int64_t selfSize = selfCast->GetViewShape().GetDimNum();
