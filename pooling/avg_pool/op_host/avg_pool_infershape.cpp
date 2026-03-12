@@ -98,7 +98,7 @@ static graphStatus GetAvgPoolXShape(const gert::CompileTimeTensorDesc* tensorDes
     std::string dataFormat = format2str.at(xdataFormat);
     if (dataFormat != "NCHW" && dataFormat != "NHWC") {
         std::string errMsg = OtherErrMsg("attr data format is wrong.");
-        VECTOR_INFER_SHAPE_INNER_ERR_REPORT(opName, errMsg);
+        OP_LOGE(opName.c_str(), "%s", errMsg.c_str());
         return GRAPH_FAILED;
     }
 
@@ -155,7 +155,7 @@ static graphStatus SetAvgPoolOutput(InferShapeContext* context, AvgPoolInputs& i
         shapeOut->SetDim(inputs.xhPosition, inputs.outH);
         shapeOut->SetDim(inputs.xwPosition, inputs.outW);
     } else {
-        VECTOR_INFER_SHAPE_INNER_ERR_REPORT(opName, "output y format is not correct! format should be NCHW or NHWC.");
+        OP_LOGE(opName.c_str(), "%s", "output y format is not correct! format should be NCHW or NHWC.");
         return GRAPH_FAILED;
     }
     return GRAPH_SUCCESS;
@@ -189,7 +189,7 @@ static graphStatus InferShapeForAvgPool(InferShapeContext* context)
     if (ksizePtr->GetSize() != DIM_SIZE4) {
         std::string errMsg =
             OtherErrMsg(GetAttrValueErrMsg("ksizePtr", std::to_string(ksizePtr->GetSize()), ConcatString(DIM_SIZE4)));
-        VECTOR_INFER_SHAPE_INNER_ERR_REPORT(opName, errMsg);
+        OP_LOGE(opName.c_str(), "%s", errMsg.c_str());
         return GRAPH_FAILED;
     }
 
@@ -202,7 +202,7 @@ static graphStatus InferShapeForAvgPool(InferShapeContext* context)
     if (stridesPtr->GetSize() != DIM_SIZE4) {
         std::string errMsg =
             GetAttrValueErrMsg("stridesPtr", std::to_string(stridesPtr->GetSize()), ConcatString(DIM_SIZE4));
-        VECTOR_INFER_SHAPE_INNER_ERR_REPORT(opName, errMsg);
+        OP_LOGE(opName.c_str(), "%s", errMsg.c_str());
         return GRAPH_FAILED;
     }
 
@@ -213,7 +213,7 @@ static graphStatus InferShapeForAvgPool(InferShapeContext* context)
     if (padStr != "SAME" && padStr != "VALID") {
         std::string expectedFormatList = ge::ConcatString("SAME,VALID");
         std::string errMsg = ge::GetInputFormatNotSupportErrMsg(opName, expectedFormatList, padStr);
-        VECTOR_INFER_SHAPE_INNER_ERR_REPORT(opName, errMsg);
+        OP_LOGE(opName.c_str(), "%s", errMsg.c_str());
         return GRAPH_FAILED;
     }
 
@@ -227,12 +227,12 @@ static graphStatus InferShapeForAvgPool(InferShapeContext* context)
     }
 
     if (inputs.strideH <= 0 || inputs.strideW <= 0) {
-        VECTOR_INFER_SHAPE_INNER_ERR_REPORT(opName, "stride is valid, which should be more than 0.");
+        OP_LOGE(opName.c_str(), "%s", "stride is valid, which should be more than 0.");
         return GRAPH_FAILED;
     }
 
     if (inputs.windowH <= 0 || inputs.windowW <= 0) {
-        VECTOR_INFER_SHAPE_INNER_ERR_REPORT(opName, "ksize is valid, which should be more than 0.");
+        OP_LOGE(opName.c_str(), "%s", "ksize is valid, which should be more than 0.");
         return GRAPH_FAILED;
     }
 

@@ -19,9 +19,9 @@
 //#include "op_log.h"
 #include "error_util.h"
 //#include "op_tiling_util.h"
-#include "graph/utils/op_desc_utils.h"
+//#include "graph/utils/op_desc_utils.h"
 #include "platform/platform_info.h"
-#include "pooling/avg_pool_v2/op_host/avg_pool_v2_tiling_common.h"
+#include "pooling/avg_pool_v2/op_host/arch35/avg_pool_v2_tiling_common.h"
 #include "avg_pool_simt_tiling.h"
 
 using namespace AscendC;

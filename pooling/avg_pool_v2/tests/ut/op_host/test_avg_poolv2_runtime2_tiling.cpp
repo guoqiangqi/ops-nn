@@ -8,7 +8,7 @@
 #include "graph/compute_graph.h"
 #include "graph/graph.h"
 #include "graph/utils/graph_utils.h"
-#include "graph/utils/op_desc_utils.h"
+//#include "graph/utils/op_desc_utils.h"
 #include "common_unittest.h"
 #include "register/op_tiling_registry.h"
 #include "common/utils/ut_op_util.h"

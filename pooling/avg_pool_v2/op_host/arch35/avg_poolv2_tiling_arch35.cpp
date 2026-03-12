@@ -22,7 +22,7 @@
 #include <string>
 #include <nlohmann/json.hpp>
 //#include "op_tiling.h"
-#include "op_tiling_util.h"
+//#include "op_tiling_util.h"
 #include "graph/debug/ge_log.h"
 #include "graph/utils/type_utils.h"
 #include "external/graph/operator.h"
@@ -33,7 +33,7 @@
 #include "error_log.h"
 #include "graph/node.h"
 #include "graph/op_desc.h"
-#include "graph/utils/op_desc_utils.h"
+//#include "graph/utils/op_desc_utils.h"
 #include "register/op_impl_registry.h"
 #include "auto_tiling_context.h"
 #include "avg_pool_v2_tiling_common.h"

@@ -104,14 +104,14 @@ static graphStatus GetAvgPoolV2XShape(const gert::CompileTimeTensorDesc* tensorD
     std::string dataFormat = format2str.at(xdataFormat);
     if ((dataFormat != "NCHW" && dataFormat != "NHWC") and (dataFormat != dataFormatArray)) {
         std::string errMsg = OtherErrMsg("attr data format is wrong.");
-        VECTOR_INFER_SHAPE_INNER_ERR_REPORT(opName, errMsg);
+        OP_LOGE(opName.c_str(), "%s", errMsg.c_str());
         return GRAPH_FAILED;
     }
 
     if (dataFormat.length() != DIM_SIZE4) {
         std::string errMsg =
             GetAttrValueErrMsg("Input format dim", std::to_string(dataFormat.length()), ConcatString(DIM_SIZE4));
-        VECTOR_INFER_SHAPE_INNER_ERR_REPORT(opName, errMsg);
+        OP_LOGE(opName.c_str(), "%s", errMsg.c_str());
         return GRAPH_FAILED;
     }
 
@@ -155,7 +155,7 @@ static graphStatus SetAvgPoolV2Output(InferShapeContext* context, AvgPoolV2Input
         shapeOut->SetDim(inputs.xhPosition, inputs.outH);
         shapeOut->SetDim(inputs.xwPosition, inputs.outW);
     } else {
-        VECTOR_INFER_SHAPE_INNER_ERR_REPORT(opName, "output y format is not correct! format should be NCHW or NHWC.");
+        OP_LOGE(opName.c_str(), "%s", "output y format is not correct! format should be NCHW or NHWC.");
         return GRAPH_FAILED;
     }
     return GRAPH_SUCCESS;
@@ -189,7 +189,7 @@ static graphStatus InferShapeForAvgPoolV2(InferShapeContext* context)
     if (ksizePtr->GetSize() != DIM_SIZE4) {
         std::string errMsg =
             OtherErrMsg(GetAttrValueErrMsg("ksizePtr", std::to_string(ksizePtr->GetSize()), ConcatString(DIM_SIZE4)));
-        VECTOR_INFER_SHAPE_INNER_ERR_REPORT(opName, errMsg);
+        OP_LOGE(opName.c_str(), "%s", errMsg.c_str());
         return GRAPH_FAILED;
     }
 
@@ -202,7 +202,7 @@ static graphStatus InferShapeForAvgPoolV2(InferShapeContext* context)
     if (stridesPtr->GetSize() != DIM_SIZE4) {
         std::string errMsg =
             GetAttrValueErrMsg("stridesPtr", std::to_string(stridesPtr->GetSize()), ConcatString(DIM_SIZE4));
-        VECTOR_INFER_SHAPE_INNER_ERR_REPORT(opName, errMsg);
+        OP_LOGE(opName.c_str(), "%s", errMsg.c_str());
         return GRAPH_FAILED;
     }
 
@@ -261,21 +261,21 @@ static graphStatus InferShapeForAvgPoolV2(InferShapeContext* context)
         inputs.strideH = stridesArray[inputs.xhPosition];
         inputs.strideW = stridesArray[inputs.xwPosition];
         OP_CHECK(inputs.windowH <= 0 || inputs.windowW <= 0,
-            VECTOR_INFER_SHAPE_INNER_ERR_REPORT(opName, "ksize should be more than 0."), return GRAPH_FAILED);
+            OP_LOGE(opName.c_str(), "%s", "ksize should be more than 0."), return GRAPH_FAILED);
         OP_CHECK(inputs.strideH <= 0 || inputs.strideW <= 0,
-            VECTOR_INFER_SHAPE_INNER_ERR_REPORT(opName, "stride should be more than 0."), return GRAPH_FAILED);
+            OP_LOGE(opName.c_str(), "%s", "stride should be more than 0."), return GRAPH_FAILED);
     }
     inputs.outN = inputs.inN;
     inputs.outC = inputs.inC;
 
     if (paddingModeStr == "SAME") {
         OP_CHECK(inputs.strideH == 0 || inputs.strideW == 0,
-            VECTOR_INFER_SHAPE_INNER_ERR_REPORT(opName, "stride should not be 0."), return GRAPH_FAILED);
+            OP_LOGE(opName.c_str(), "%s", "stride should not be 0."), return GRAPH_FAILED);
         inputs.outH = (inputs.inH + inputs.strideH - 1) / inputs.strideH;
         inputs.outW = (inputs.inW + inputs.strideW - 1) / inputs.strideW;
     } else if (paddingModeStr == "VALID") {
         OP_CHECK(inputs.strideH == 0 || inputs.strideW == 0,
-            VECTOR_INFER_SHAPE_INNER_ERR_REPORT(opName, "stride should not be 0."), return GRAPH_FAILED);
+            OP_LOGE(opName.c_str(), "%s", "stride should not be 0."), return GRAPH_FAILED);
         if (*ceilModeFlag) {
             inputs.outH = (inputs.inH - inputs.windowH + inputs.padtop + inputs.padbottom + inputs.strideH - 1)
                 / inputs.strideH + 1;
@@ -287,7 +287,7 @@ static graphStatus InferShapeForAvgPoolV2(InferShapeContext* context)
         }
     } else {
         OP_CHECK(inputs.strideH == 0 || inputs.strideW == 0,
-            VECTOR_INFER_SHAPE_INNER_ERR_REPORT(opName, "stride should not be 0."), return GRAPH_FAILED);
+            OP_LOGE(opName.c_str(), "%s", "stride should not be 0."), return GRAPH_FAILED);
         if (*ceilModeFlag) {
             inputs.outH = (inputs.inH - inputs.windowH + inputs.padtop + inputs.padbottom + inputs.strideH - 1)
                 / inputs.strideH + 1;
@@ -301,7 +301,7 @@ static graphStatus InferShapeForAvgPoolV2(InferShapeContext* context)
 
     // TBE not support postive actual_pads now
     bool positive = CheckPoolingPadsPositive(opName, paddingModeStr, inputs);
-    OP_CHECK(!positive, VECTOR_INFER_SHAPE_INNER_ERR_REPORT(opName, "check pooing pads positive failed."),
+    OP_CHECK(!positive, OP_LOGE(opName.c_str(), "%s", "check pooing pads positive failed."),
         return GRAPH_FAILED);
     // Set output shape
     if (SetAvgPoolV2Output(context, inputs, opName) != GRAPH_SUCCESS) {

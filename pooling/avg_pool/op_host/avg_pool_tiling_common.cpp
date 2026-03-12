@@ -17,7 +17,7 @@
 //#include "op_log.h"
 #include "error_util.h"
 //#include "op_tiling_util.h"
-#include "graph/utils/op_desc_utils.h"
+//#include "graph/utils/op_desc_utils.h"
 #include "platform/platform_info.h"
 #include "avg_pool_tiling_common.h"
 
