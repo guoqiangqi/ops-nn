@@ -303,7 +303,7 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel()
 }
 
 
-void QuantBatchMatmulV3BasicTiling::SetMatmulTilingFromBasicTiling()
+void QuantBatchMatmulV4MsdTiling::SetMatmulTilingFromBasicTiling()
 {
     tilingData_.matmulTiling.M = inputParams_.GetTotalMatmulApiMSize(basicTiling_.baseM);
     tilingData_.matmulTiling.N = inputParams_.nSize;
