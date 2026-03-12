@@ -29,10 +29,41 @@
 // #include "op_tiling.h"
 // #include "op_tiling_util.h"
 
+#include <vector>
 #include "register/op_impl_registry.h"
 //#include "auto_tiling_context.h"
 #include "pooling/avg_pool/op_host/avg_pool_tiling_common.h"
 //#include "runtime/runtime2_util.h"
+
+struct CubeTilingCommonParseInfo {
+    int32_t fmapC1 = 0;
+    bool correctRangeFlag = false;
+    std::string tilingType = "";
+    std::vector<std::string> varMap;
+    std::vector<std::string> tilingKeyList;
+    std::vector<std::vector<std::string>> customVarsList;
+    std::vector<std::vector<int64_t>> defaultRangeList;
+    std::vector<std::vector<int64_t>> tilingRangeList;
+    std::vector<int32_t> numBlocksList;
+    std::vector<std::vector<int32_t>> repoSeedsList;
+    std::vector<std::vector<int64_t>> repoRangeList;
+    std::vector<std::vector<int64_t>> costRangeList;
+};
+
+struct AvgPoolTilingParseInfo : optiling::CubeTiling CommonParseInfo {
+  int64_t stridesH = 0;
+  int64_t stridesW = 0;
+  int64_t kSizeH = 0;
+  int64_t kSizeW = 0;
+  int64_t filter = 0;
+  int64_t ub_ele = 0;
+  int64_t core_num = 0;
+  int64_t ksize_h = 0;
+  int64_t ksize_w = 0;
+  int64_t strides_h = 0;
+  int64_t strides_w = 0;
+  int64_t padding = 0;
+};
 
 namespace gert {
 /**
