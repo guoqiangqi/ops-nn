@@ -74,11 +74,11 @@ private:
     uint16_t infValue_;
     float fp8MaxValue_ = 0;
 
-    if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
+    if constexpr (IsSameType<OUT_TYPE, fp8_e5m2_t>::value) {
         fp8MaxValue_ = FP8_E5M2_MAX_VALUE;
-    } else if constexpr (IsSameType<U, fp8_e4m3fn_t>::value) {
+    } else if constexpr (IsSameType<OUT_TYPE, fp8_e4m3fn_t>::value) {
         fp8MaxValue_ = FP8_E4M3_MAX_VALUE;
-    } else if constexpr (IsSameType<U, hifloat8_t>::value) {
+    } else if constexpr (IsSameType<OUT_TYPE, hifloat8_t>::value) {
         if (tilingData_->dstTypeMax) {
             fp8MaxValue_ = tilingData_->dstTypeMax;
         }
