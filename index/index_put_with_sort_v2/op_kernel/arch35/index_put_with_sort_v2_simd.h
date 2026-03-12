@@ -44,7 +44,7 @@ public:
 
 private:
     __aicore__ inline void ProcessFirstStep(void);
-    __aicore__ inline void ProcessSecondStep(void);
+    __aicore__ inline void ProcessSecondStep();
 
     __aicore__ inline void CopyInIdx(int64_t rowIdx, int64_t rowLen, bool isRowLoopEnd);
     __aicore__ inline void ComputeFirstStep(int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen, bool isRowLoopEnd);
@@ -337,12 +337,6 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
 }
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
-__aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::ProcessSecondStep(void)
-{
-
-}
-
-template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
 __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::Process(void) 
 {
     ProcessFirstStep();
@@ -454,7 +448,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     }
     pipe_->Reset(); //
     pipe_->InitBuffer(valueQue_, DOUBLE_BUFFER, tilingData_->ubFactor * sizeof(CAST_TYPE));
-    pipe_->InitBuffer(valueCastBuff_, DOUBLE_BUFFER, tilingData_->ubFactor * sizeof(CAST_TYPE));
+    pipe_->InitBuffer(valueCastBuff_, tilingData_->ubFactor * sizeof(CAST_TYPE));
     if constexpr (IS_CAST) {
         pipe_->InitBuffer(valueSumQue_, DOUBLE_BUFFER, tilingData_->ubFactor * sizeof(SELF_TYPE));
     }
@@ -462,7 +456,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     GetComputeRangeIdx();
     // PIPE_E<HardEvent::S_V>();
     int64_t gmOffset = 128;
-    Duplicate(valueCastBuff_, (CAST_TYPE)0, tilingData_->nonIndexedDimSize);
+    // Duplicate(valueCastBuff_, (CAST_TYPE)0, tilingData_->nonIndexedDimSize);
     for (int32_t i = 0; i < tilingData_->colLoop; i++) {
         int64_t colOffset = i * tilingData_->ubFactor;
         int64_t curUbFactor = (i == tilingData_->colLoop -1) ? tilingData_->ubTailFactor : tilingData_->ubFactor;
@@ -475,18 +469,18 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
             GetSumValueStep2(curUbFactor);   // castbuf
         }
 
-        if constexpr (IS_CAST) {
-            CastSumValueStep2(curUbFactor); // out
-            LocalTensor<CAST_TYPE> valueLocal = valueSumQue_.DeQue();
-            DataCopyExtParams outParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(curUbFactor * sizeof(SELF_TYPE)), 0, 0, 0 };
-            DataCopyPad(outputGm_[indexValue_ * tilingData_->nonIndexedDimSize + colOffset], valueLocal, outParams);
-            valueSumQue_.FreeTensor(valueLocal);
-        } else {
-            LocalTensor<CAST_TYPE> valueLocal = valueCastBuff_.Get<CAST_TYPE>();
-            DataCopyExtParams outParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(curUbFactor * sizeof(SELF_TYPE)), 0, 0, 0 };
-            // PIPE_E<HardEvent::V_MTE3>();
-            DataCopyPad(outputGm_[indexValue_ * tilingData_->nonIndexedDimSize + colOffset], valueLocal, outParams);
-        }
+        // if constexpr (IS_CAST) {
+        //     CastSumValueStep2(curUbFactor); // out
+        //     LocalTensor<CAST_TYPE> valueLocal = valueSumQue_.DeQue();
+        //     DataCopyExtParams outParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(curUbFactor * sizeof(SELF_TYPE)), 0, 0, 0 };
+        //     DataCopyPad(outputGm_[indexValue_ * tilingData_->nonIndexedDimSize + colOffset], valueLocal, outParams);
+        //     valueSumQue_.FreeTensor(valueLocal);
+        // } else {
+        //     LocalTensor<CAST_TYPE> valueLocal = valueCastBuff_.Get<CAST_TYPE>();
+        //     DataCopyExtParams outParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(curUbFactor * sizeof(SELF_TYPE)), 0, 0, 0 };
+        //     // PIPE_E<HardEvent::V_MTE3>();
+        //     DataCopyPad(outputGm_[indexValue_ * tilingData_->nonIndexedDimSize + colOffset], valueLocal, outParams);
+        // }
     }
 }
 
