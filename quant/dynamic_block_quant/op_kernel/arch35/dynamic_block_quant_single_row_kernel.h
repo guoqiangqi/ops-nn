@@ -74,18 +74,6 @@ private:
     uint16_t infValue_;
     float fp8MaxValue_ = 0;
 
-    if constexpr (IsSameType<OUT_TYPE, fp8_e5m2_t>::value) {
-        fp8MaxValue_ = FP8_E5M2_MAX_VALUE;
-    } else if constexpr (IsSameType<OUT_TYPE, fp8_e4m3fn_t>::value) {
-        fp8MaxValue_ = FP8_E4M3_MAX_VALUE;
-    } else if constexpr (IsSameType<OUT_TYPE, hifloat8_t>::value) {
-        if (tilingData_->dstTypeMax) {
-            fp8MaxValue_ = tilingData_->dstTypeMax;
-        }
-        else {
-            fp8MaxValue_ = HIFP8_MAX_VALUE;
-        }
-    }
     static constexpr AscendC::MicroAPI::CastTrait castTrait32toh8Zero = []() {
         if constexpr (ROUND_MODE == 1 || ROUND_MODE == 4) {
             return AscendC::MicroAPI::CastTrait{
@@ -180,6 +168,18 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
         return;
     }
 
+    if constexpr (IsSameType<OUT_TYPE, fp8_e5m2_t>::value) {
+        fp8MaxValue_ = FP8_E5M2_MAX_VALUE;
+    } else if constexpr (IsSameType<OUT_TYPE, fp8_e4m3fn_t>::value) {
+        fp8MaxValue_ = FP8_E4M3_MAX_VALUE;
+    } else if constexpr (IsSameType<OUT_TYPE, hifloat8_t>::value) {
+        if (tilingData_->dstTypeMax) {
+            fp8MaxValue_ = tilingData_->dstTypeMax;
+        }
+        else {
+            fp8MaxValue_ = HIFP8_MAX_VALUE;
+        }
+    }
     uint64_t rowBaseOffset = 0;
     uint64_t rowScaleBaseOffset = 0;
     uint64_t rowLoopNum = rowCoreNum_ / rowUbNum_;
