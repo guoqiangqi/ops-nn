@@ -19,7 +19,8 @@
 #include "register/op_impl_registry.h"
 #include "util/shape_util.h"
 #include "error_util.h"
-
+#include "op_api/op_util.h"
+#include <map>
 /*
 REG_OP(AvgPool)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE}))
@@ -33,6 +34,26 @@ REG_OP(AvgPool)
 
 using namespace ge;
 using namespace gert;
+using namespace Ops::Nn;
+
+const size_t SUPPORTED_DIM_NUM = 4;
+static std::map<ge::Format, std::string> format2str = {
+    {ge::Format::FORMAT_NCHW, "NCHW"}, {ge::Format::FORMAT_NHWC, "NHWC"}, {ge::Format::FORMAT_HWCN, "HWCN"},
+    {ge::Format::FORMAT_DHWNC, "DHWNC"}, {ge::Format::FORMAT_DHWCN, "DHWCN"}, {ge::Format::FORMAT_NDHWC, "NDHWC"},
+    {ge::Format::FORMAT_NCDHW, "NCDHW"}};
+
+std::string OtherErrMsg(const std::string& error_detail) {
+  std::string msg = error_detail;
+  return msg;
+}
+
+std::string GetInputFormatNotSupportErrMsg(const std::string& param_name, const std::string& expected_format_list,
+                                           const std::string& data_format) {
+  std::string msg =
+      ConcatString("[", param_name, "], has wrong format [", data_format, "], it should be in ", expected_format_list);
+  return msg;
+}
+
 namespace ops {
 // proto input
 const size_t X_IDX_AVGPOOL = 0;
@@ -70,11 +91,6 @@ struct AvgPoolInputs {
     int32_t windowH = 0;
     int32_t windowW = 0;
 };
-
-static map<ge::Format, std::string> format2str = {
-    {ge::Format::FORMAT_NCHW, "NCHW"}, {ge::Format::FORMAT_NHWC, "NHWC"}, {ge::Format::FORMAT_HWCN, "HWCN"},
-    {ge::Format::FORMAT_DHWNC, "DHWNC"}, {ge::Format::FORMAT_DHWCN, "DHWCN"}, {ge::Format::FORMAT_NDHWC, "NDHWC"},
-    {ge::Format::FORMAT_NCDHW, "NCDHW"}};
 
 static bool GetDimInFormat(const std::string& opName, const std::string& formatStr, const std::string& dimName,
                            int64_t& dimPosition)
@@ -212,7 +228,7 @@ static graphStatus InferShapeForAvgPool(InferShapeContext* context)
     std::string padStr = paddingPtr == nullptr ? "NULL" : paddingPtr;
     if (padStr != "SAME" && padStr != "VALID") {
         std::string expectedFormatList = ge::ConcatString("SAME,VALID");
-        std::string errMsg = ge::GetInputFormatNotSupportErrMsg(opName, expectedFormatList, padStr);
+        std::string errMsg = GetInputFormatNotSupportErrMsg(opName, expectedFormatList, padStr);
         OP_LOGE(opName.c_str(), "%s", errMsg.c_str());
         return GRAPH_FAILED;
     }

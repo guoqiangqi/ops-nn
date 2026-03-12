@@ -23,6 +23,8 @@
 #include "util/shape_util.h"//#include "built-in/op_proto/util/pooling_infer_utils.h"
 #include "error_util.h" // #include "graph/common_error_codes.h"
 #include "register/op_impl_registry.h"
+#include <map>
+#include "op_api/op_util.h"
 
 /*
 REG_OP(AvgPoolV2)
@@ -41,6 +43,65 @@ REG_OP(AvgPoolV2)
 
 using namespace ge;
 using namespace gert;
+using namespace Ops::Nn;
+
+const size_t SUPPORTED_DIM_NUM = 4;
+static std::map<ge::Format, std::string> format2str = {
+    {ge::Format::FORMAT_NCHW, "NCHW"}, {ge::Format::FORMAT_NHWC, "NHWC"}, {ge::Format::FORMAT_HWCN, "HWCN"},
+    {ge::Format::FORMAT_DHWNC, "DHWNC"}, {ge::Format::FORMAT_DHWCN, "DHWCN"}, {ge::Format::FORMAT_NDHWC, "NDHWC"},
+    {ge::Format::FORMAT_NCDHW, "NCDHW"}};
+
+static bool GetDimInFormat(const std::string& opName, const std::string& formatStr, const std::string& dimName,
+                           int64_t& dimPosition)
+{
+    dimPosition = formatStr.find(dimName);
+    if (dimPosition < 0) {
+        CUBE_INNER_ERR_REPORT(opName.c_str(), "Position(%s) is invalid: %ld, which format is %s.",
+                              dimName.c_str(), dimPosition, formatStr.c_str());
+        return false;
+    }
+    return true;
+}
+
+template <class T>
+bool CheckPoolingPadsPositive(const std::string& opName,
+                              const std::string& paddingModeStr,
+                              T& inputs)
+{
+    int64_t pad_needed_h = 0;
+    int64_t pad_needed_w = 0;
+    if (paddingModeStr == "SAME") {
+        pad_needed_h = (inputs.outH - 1) * inputs.strideH + inputs.windowH - inputs.inH;
+        pad_needed_w = (inputs.outW - 1) * inputs.strideW + inputs.windowW - inputs.inW;
+        if (pad_needed_h < 0  or pad_needed_w < 0) {
+            std::string err_msg = OtherErrMsg("pad_needed should be positive");
+            VECTOR_INFER_SHAPE_INNER_ERR_REPORT(opName, err_msg);
+            return false;
+        }
+    }
+    return true;
+}
+
+// template <typename T>
+// static std::string ConcatString(const T& arg) {
+//   std::ostringstream oss;
+//   oss << arg;
+//   return oss.str();
+// }
+
+// template <typename T, typename... Ts>
+// static std::string ConcatString(const T& arg, const Ts& ... arg_left) {
+//   std::ostringstream oss;
+//   oss << arg;
+//   oss << ConcatString(arg_left...);
+//   return oss.str();
+// }
+
+std::string OtherErrMsg(const std::string& error_detail) {
+  std::string msg = error_detail;
+  return msg;
+}
+
 namespace ops {
 // proto input
 const size_t X_IDX_AVGPOOLV2 = 0;
@@ -260,21 +321,21 @@ static graphStatus InferShapeForAvgPoolV2(InferShapeContext* context)
         inputs.windowW = ksizeArray[inputs.xwPosition];
         inputs.strideH = stridesArray[inputs.xhPosition];
         inputs.strideW = stridesArray[inputs.xwPosition];
-        OP_CHECK(inputs.windowH <= 0 || inputs.windowW <= 0,
+        OP_CHECK_IF(inputs.windowH <= 0 || inputs.windowW <= 0,
             OP_LOGE(opName.c_str(), "%s", "ksize should be more than 0."), return GRAPH_FAILED);
-        OP_CHECK(inputs.strideH <= 0 || inputs.strideW <= 0,
+        OP_CHECK_IF(inputs.strideH <= 0 || inputs.strideW <= 0,
             OP_LOGE(opName.c_str(), "%s", "stride should be more than 0."), return GRAPH_FAILED);
     }
     inputs.outN = inputs.inN;
     inputs.outC = inputs.inC;
 
     if (paddingModeStr == "SAME") {
-        OP_CHECK(inputs.strideH == 0 || inputs.strideW == 0,
+        OP_CHECK_IF(inputs.strideH == 0 || inputs.strideW == 0,
             OP_LOGE(opName.c_str(), "%s", "stride should not be 0."), return GRAPH_FAILED);
         inputs.outH = (inputs.inH + inputs.strideH - 1) / inputs.strideH;
         inputs.outW = (inputs.inW + inputs.strideW - 1) / inputs.strideW;
     } else if (paddingModeStr == "VALID") {
-        OP_CHECK(inputs.strideH == 0 || inputs.strideW == 0,
+        OP_CHECK_IF(inputs.strideH == 0 || inputs.strideW == 0,
             OP_LOGE(opName.c_str(), "%s", "stride should not be 0."), return GRAPH_FAILED);
         if (*ceilModeFlag) {
             inputs.outH = (inputs.inH - inputs.windowH + inputs.padtop + inputs.padbottom + inputs.strideH - 1)
@@ -286,7 +347,7 @@ static graphStatus InferShapeForAvgPoolV2(InferShapeContext* context)
             inputs.outW = (inputs.inW - inputs.windowW + inputs.strideW) / inputs.strideW;
         }
     } else {
-        OP_CHECK(inputs.strideH == 0 || inputs.strideW == 0,
+        OP_CHECK_IF(inputs.strideH == 0 || inputs.strideW == 0,
             OP_LOGE(opName.c_str(), "%s", "stride should not be 0."), return GRAPH_FAILED);
         if (*ceilModeFlag) {
             inputs.outH = (inputs.inH - inputs.windowH + inputs.padtop + inputs.padbottom + inputs.strideH - 1)
@@ -301,7 +362,7 @@ static graphStatus InferShapeForAvgPoolV2(InferShapeContext* context)
 
     // TBE not support postive actual_pads now
     bool positive = CheckPoolingPadsPositive(opName, paddingModeStr, inputs);
-    OP_CHECK(!positive, OP_LOGE(opName.c_str(), "%s", "check pooing pads positive failed."),
+    OP_CHECK_IF(!positive, OP_LOGE(opName.c_str(), "%s", "check pooing pads positive failed."),
         return GRAPH_FAILED);
     // Set output shape
     if (SetAvgPoolV2Output(context, inputs, opName) != GRAPH_SUCCESS) {

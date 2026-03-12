@@ -17,7 +17,7 @@
 #include "pooling/avg_pool/op_host/avg_pool_tiling_common.h"
 
 using namespace AscendC;
-using optiling::TilingRegistry;
+using  Ops::NN::Optiling::TilingRegistry;
 namespace optiling
 {
 
