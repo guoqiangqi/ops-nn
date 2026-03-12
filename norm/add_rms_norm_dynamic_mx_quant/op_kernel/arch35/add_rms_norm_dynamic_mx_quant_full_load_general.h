@@ -254,7 +254,7 @@ private:
             DataCopyPad(rstdGm[rowRepeat * rowFactor_], rstdLocal, rstdCopyParams);
         }
 
-        PipeBarrier<PIPE_ALL>();
+        // PipeBarrier<PIPE_ALL>();
         // --- Y = x * rstd * gamma + beta (KEEP IN UB - this is the fusion point!) ---
         LocalTensor<T_X> yLocal = outQueueX.AllocTensor<T_X>();
         if (betaFlag_ == 1) {
@@ -1202,8 +1202,8 @@ private:
     // MxQuant buffers
     TBuf<TPosition::VECCALC> maxExpBuff;
     TBuf<TPosition::VECCALC> halfScaleBuff;
-    TQue<QuePosition::VECOUT, 1> outQueueQuantY;
-    TQue<QuePosition::VECOUT, 1> mxScaleQueue;
+    TQue<QuePosition::VECOUT, 2> outQueueQuantY;
+    TQue<QuePosition::VECOUT, 2> mxScaleQueue;
     TBuf<TPosition::VECCALC> outBuff;
 
     LocalTensor<T_GAMMA> gammaLocal;
