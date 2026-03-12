@@ -79,7 +79,6 @@ protected:
     const gert::Shape GetOptionShape(const size_t index) const;
     std::unique_ptr<QuantBatchMatmulV4MsdTilingData> tilingDataManager_;
     QuantBatchMatmulV4MsdTilingData* tilingData_ = nullptr;
-    QuantBatchMatmulV4CompileInfo compileInfo_;
     bool compileInfoInit_ = false;
 private:
     gert::TilingContext* context;
