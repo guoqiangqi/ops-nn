@@ -43,14 +43,14 @@ public:
         return (x + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
     }
 
-    __aicore__ inline uint32_t MIN(uint32_t x, uint32_t y)
-    {
-        return x < y ? x : y;
-    }
-
     __aicore__ inline uint32_t MAX(uint32_t x, uint32_t y)
     {
         return x > y ? x : y;
+    }
+
+    __aicore__ inline uint32_t MIN(uint32_t x, uint32_t y)
+    {
+        return x < y ? x : y;
     }
 
     __aicore__ inline void InitVar(

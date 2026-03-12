@@ -39,17 +39,17 @@ public:
         this->rowFactor = tiling->row_factor;
         this->ubFactor = tiling->ub_factor;
         this->epsilon = tiling->epsilon;
-        this->avgFactor = (numCol != 0) ? (float)1.0 / numCol : 0;
+        this->avgFactor = (this->numCol != 0) ? (float)1.0 / this->numCol : 0;
 
         blockIdx_ = GetBlockIdx();
         if (blockIdx_ < GetBlockNum() - 1) {
-            this->rowWork = blockFactor;
+            this->rowWork = this->blockFactor;
         } else if (blockIdx_ == GetBlockNum() - 1) {
-            this->rowWork = numRow - (GetBlockNum() - 1) * blockFactor;
+            this->rowWork = this->numRow - (GetBlockNum() - 1) * this->blockFactor;
         }
         // get start index for current core, core parallel
-        uint64_t calcOffset = blockIdx_ * blockFactor * numCol;
-        uint64_t calcNum = rowWork * numCol;
+        uint64_t calcOffset = blockIdx_ * this->blockFactor * this->numCol;
+        uint64_t calcNum = this->rowWork * this->numCol;
         x1Gm.SetGlobalBuffer((__gm__ T*)x1 + calcOffset, calcNum);
         x2Gm.SetGlobalBuffer((__gm__ T*)x2 + calcOffset, calcNum);
         gammaGm.SetGlobalBuffer((__gm__ T*)gamma, numCol);

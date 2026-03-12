@@ -30,17 +30,17 @@ public:
         Ppipe = pipe;
     }
 
+    __aicore__ inline uint32_t ROUND_UP32(uint32_t x)
+    {
+        return (x + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
+    }
+
     __aicore__ inline uint32_t CEIL_DIV(uint32_t x, uint32_t y)
     {
         if (y > 0) {
             return (x + y - 1) / y;
         }
         return 0;
-    }
-
-    __aicore__ inline uint32_t ROUND_UP32(uint32_t x)
-    {
-        return (x + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
     }
 
     __aicore__ inline uint32_t BlockAlign(uint32_t x, uint32_t blockElem)

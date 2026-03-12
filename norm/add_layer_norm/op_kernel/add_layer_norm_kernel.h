@@ -53,12 +53,12 @@ public:
         return (x + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
     }
 
-    __aicore__ inline uint32_t MIN(uint32_t x, uint32_t y)
+    __aicore__ inline uint32_t MIN_KERNEL(uint32_t x, uint32_t y)
     {
         return x < y ? x : y;
     }
 
-    __aicore__ inline uint32_t MAX(uint32_t x, uint32_t y)
+    __aicore__ inline uint32_t MAX_KERNEL(uint32_t x, uint32_t y)
     {
         return x > y ? x : y;
     }
@@ -86,7 +86,7 @@ public:
             row_step = first_dim_per_time;
         } else {
             row_work = l_first_dim_per_core;
-            row_step = MIN(first_dim_per_time, row_work);
+            row_step = MIN_KERNEL(first_dim_per_time, row_work);
         }
         row_tail_ = (row_work % row_step == 0) ? row_step : (row_work % row_step);
         gm_offset_ = nl_first_dim_per_core * num_last_dim;
