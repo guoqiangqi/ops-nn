@@ -72,6 +72,9 @@ constexpr int32_t SCALE_BUFFER_SIZE = 16 * 1024;
 constexpr int32_t MAX_MTE_BLOCK_COUNT = 4095;
 constexpr uint16_t NAN_CUSTOMIZATION_PACK = 0x00007f81;
 constexpr uint16_t ABS_MASK_FOR_16BIT = 0x7fff;
+constexpr uint32_t ABS_MASK_FOR_32BIT = 0x7fffffff;
+constexpr uint32_t SUB_NUM_FOR_SCALE_32BIT = 0x000000e1;
+constexpr uint16_t SUB_NUM_FOR_SCALE_16BIT = 0x00e1;
 constexpr uint32_t MAN_MASK_FLOAT = 0x007fffff;
 constexpr uint32_t FP32_EXP_BIAS_CUBLAS = 0x00007f00;
 constexpr uint32_t FP8_E5M2_MAX = 0x37924925; // 1/57344的float32表示 57334是E5M2所能表示的最大值
@@ -110,6 +113,26 @@ __aicore__ inline constexpr T GetMaxExp()
         return MAX_EXP_FOR_BF16;
     } else {
         return MAX_EXP_FOR_FP32;
+    }
+}
+
+template <typename T>
+__aicore__ inline constexpr T GetabsForX()
+{
+    if constexpr (IsSame<T, uint16_t>::value) {
+        return ABS_MASK_FOR_16BIT;
+    } else {
+        return ABS_MASK_FOR_32BIT;
+    }
+}
+
+template <typename T>
+__aicore__ inline constexpr T GetSubNumForScale()
+{
+    if constexpr (IsSame<T, uint16_t>::value) {
+        return SUB_NUM_FOR_SCALE_32BIT;
+    } else {
+        return SUB_NUM_FOR_SCALE_16BIT;
     }
 }
 
