@@ -167,7 +167,7 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::CopyInMultiRowsCom
     padExtParams.rightPadding = 0;
     padExtParams.paddingValue = 0;
     int32_t elemNum = platform::GetUbBlockSize() / sizeof(T);
-    int64_t channelStride = ops::CeilAlign(static_cast<int32_t>(blockCount * blockLen), elemNum);
+    int64_t channelStride = Ops::Base::CeilAlign(static_cast<int32_t>(blockCount * blockLen), elemNum);
     DataCopyExtParams extParams;
     extParams.blockCount = blockCount;
     extParams.blockLen = blockLen * sizeof(T);
@@ -194,7 +194,7 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::CopyInMultiRows(in
 {
     LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
     int32_t elemNum = platform::GetUbBlockSize() / sizeof(T);
-    int64_t channelStride = blockCount * ops::CeilAlign(static_cast<int32_t>(blockLen), elemNum);
+    int64_t channelStride = blockCount * Ops::Base::CeilAlign(static_cast<int32_t>(blockLen), elemNum);
     DataCopyPadExtParams<T> padExtParams;
     padExtParams.isPad = false;
     padExtParams.leftPadding = 0;
@@ -256,7 +256,7 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::CopyAndPad(LocalTe
             preColsLoop -= 1;
             tailPreCols = repeatElm;
         }   
-        uint32_t srcColStride = ops::CeilAlign(static_cast<uint32_t>(realCols), elemNum);
+        uint32_t srcColStride = Ops::Base::CeilAlign(static_cast<uint32_t>(realCols), elemNum);
         uint32_t dstColStride = inCols;
         uint32_t srcBatchStride = srcColStride * realRows;
 
@@ -271,7 +271,7 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::CopyAndPad(LocalTe
                        colOffsetInUb, ubFactorN, hInUb, preColsLoop, tailPreCols, repeatElm);
         }
     } else if (tilingData_->copyMode == SCATTER_MULTI_ROW) {
-        uint32_t srcBatchStride = ops::CeilAlign(static_cast<uint32_t>(realRows * realCols), elemNum);
+        uint32_t srcBatchStride = Ops::Base::CeilAlign(static_cast<uint32_t>(realRows * realCols), elemNum);
         uint32_t onceCopyRow = min(realRows, static_cast<uint32_t>(tilingData_->onceCopyRow));
         uint32_t srcRowStride = onceCopyRow * realCols;
         uint32_t dstBatchStride = inRows * inCols;
@@ -299,7 +299,7 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::CopyAndPad(LocalTe
         constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(U);
         uint16_t preColsLoop = (realCols + repeatElm - 1) / repeatElm;
         uint32_t totalCols = realCols;
-        uint32_t srcColStride = ops::CeilAlign(static_cast<uint32_t>(realCols), elemNum);
+        uint32_t srcColStride = Ops::Base::CeilAlign(static_cast<uint32_t>(realCols), elemNum);
         uint32_t dstColStride = inCols;
         uint32_t srcBatchStride = srcColStride * realRows;
         uint32_t rowOffsetInUb = expectRowStart;

@@ -148,7 +148,7 @@ __aicore__ inline void AvgPoolSmallKernel<T>::BaseCompute()
     uint32_t batchElementsIn = tilingData_->hInDim * tilingData_->wInDim;
     if (isSparse) {
         uint32_t elemNum = platform::GetUbBlockSize() / sizeof(T);
-        batchElementsIn = ops::CeilAlign(static_cast<uint32_t>(outUbFactorH * kH * tilingData_->wInDim), elemNum);
+        batchElementsIn = Ops::Base::CeilAlign(static_cast<uint32_t>(outUbFactorH * kH * tilingData_->wInDim), elemNum);
         GenGatherIndex<U, GATHER_MODE>(outUbFactorH, outUbFactorW, batchElementsIn, colsInUb, kH, sW, indexLocal);
     } else {
         GenGatherIndex<U, GATHER_MODE>(outUbFactorH, outUbFactorW, batchElementsIn, colsInUb, sH, sW, indexLocal);

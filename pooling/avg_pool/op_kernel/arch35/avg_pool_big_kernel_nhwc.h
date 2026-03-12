@@ -102,7 +102,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::Init(GM_ADDR x, GM_ADDR y)
     constexpr int64_t byteWidth = sizeof(T);
     inHW_ = tilingData_->hInDim * tilingData_->wInDim;
     outHW_ = tilingData_->hOutDim * tilingData_->wOutDim;
-    channelAlign_ = ops::CeilAlign(tilingData_->channel, eleBlockSize_);
+    channelAlign_ = Ops::Base::CeilAlign(tilingData_->channel, eleBlockSize_);
     if (GetBlockIdx() < tilingData_->blockTail) {
         beginIdx_ = GetBlockIdx() * (tilingData_->blockFactor + 1);
         endIdx_ = beginIdx_ + tilingData_->blockFactor + 1;
@@ -503,7 +503,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleNorm(int32_t localC
     constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(T);
     uint16_t repeatTimes = CeilDivision(dataCount, repeatElm);
     uint32_t num = dataCount;
-    uint32_t channelStride = ops::CeilAlign(dataCount, eleBlockSize_);
+    uint32_t channelStride = Ops::Base::CeilAlign(dataCount, eleBlockSize_);
     uint16_t loopNum = loop;
     uint32_t padNum = tilingData_->onceOutNum > 1 ? repeatTimes * repeatElm - dataCount : 0;
     __VEC_SCOPE__
@@ -552,7 +552,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleNormForAvgNotFp32(i
     constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(float);
     uint16_t repeatTimes = CeilDivision(dataCount, repeatElm);
     uint32_t num = dataCount;
-    uint32_t channelStride = ops::CeilAlign(dataCount, eleBlockSize_);
+    uint32_t channelStride = Ops::Base::CeilAlign(dataCount, eleBlockSize_);
     uint16_t loopNum = loop;
     uint32_t padNum = tilingData_->onceOutNum > 1 ? repeatTimes * repeatElm - dataCount : 0;
     __VEC_SCOPE__

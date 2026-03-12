@@ -67,7 +67,7 @@ void AvgPoolCommonBigKernelTiling::DoUBTiling()
     if (inputData_.dtypeSize == TWO) {
         divisor = THREE;
     }
-    maxCount_ = ops::FloorAlign(maxCount_ / divisor, ubBlockSize) / inputData_.dtypeSize;
+    maxCount_ = Ops::Base::FloorAlign(maxCount_ / divisor, ubBlockSize) / inputData_.dtypeSize;
 }
 
 void AvgPoolCommonBigKernelTiling::SetTilingData()

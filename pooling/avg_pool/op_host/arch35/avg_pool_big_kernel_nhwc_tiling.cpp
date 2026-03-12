@@ -86,10 +86,10 @@ void AvgPoolCommonNHWCBigKernelTiling::DoUBTiling()
     int64_t blockSize = platform::GetUbBlockSize(context_) / inputData_.dtypeSize;
     int64_t ubAvailable = static_cast<int64_t>(ubSize_) / inputData_.dtypeSize / BUFFER_NUM - vRegSize;
     int64_t oneOutChannel = std::min(MIN_OUT_BUFFER_LEN / inputData_.dtypeSize, ubAvailable / DIGIT_TWO);
-    int64_t channelAlign = ops::CeilAlign(inputData_.channels, blockSize);
-    int64_t oneOutChannelAlign = ops::CeilAlign(oneOutChannel, vRegSize);
+    int64_t channelAlign = Ops::Base::CeilAlign(inputData_.channels, blockSize);
+    int64_t oneOutChannelAlign = Ops::Base::CeilAlign(oneOutChannel, vRegSize);
     if (channelAlign > oneOutChannelAlign) {
-        oneOutChannelAlign = ops::CeilAlign(channelAlign, vRegSize);
+        oneOutChannelAlign = Ops::Base::CeilAlign(channelAlign, vRegSize);
     }
     const int64_t sumBufferSize = (inputData_.dtypeSize == BYTE_NUM_TWO) ?
         oneOutChannelAlign * DIGIT_TWO : 0;
@@ -99,20 +99,20 @@ void AvgPoolCommonNHWCBigKernelTiling::DoUBTiling()
         outUbSize_ = oneOutChannelAlign;
         tilingMode_ = NO_SPLIT_KERNEL;
     } else if ((inputData_.kernelSize[W_DIM] * channelAlign + oneOutChannelAlign + sumBufferSize) <= ubAvailable) {
-        inUbSize_ = ops::FloorAlign(ubAvailable - oneOutChannelAlign - sumBufferSize, vRegSize);
+        inUbSize_ = Ops::Base::FloorAlign(ubAvailable - oneOutChannelAlign - sumBufferSize, vRegSize);
         outUbSize_ = oneOutChannelAlign;
         tilingMode_ = SPLIT_KERNEL_H;
     } else if ((channelAlign + oneOutChannelAlign + sumBufferSize) < ubAvailable) {
-        inUbSize_ = ops::FloorAlign(ubAvailable - oneOutChannelAlign - sumBufferSize, vRegSize);
+        inUbSize_ = Ops::Base::FloorAlign(ubAvailable - oneOutChannelAlign - sumBufferSize, vRegSize);
         outUbSize_ = oneOutChannelAlign;
         tilingMode_ = SPLIT_KERNEL_W;
     } else {
         const int64_t bufferNum = (inputData_.dtypeSize == BYTE_NUM_TWO) ? DIGIT_FOUR : DIGIT_TWO;
-        inUbSize_ = ops::FloorAlign(ubAvailable / bufferNum, vRegSize);
-        outUbSize_ = ops::FloorAlign(ubAvailable / bufferNum, vRegSize);
+        inUbSize_ = Ops::Base::FloorAlign(ubAvailable / bufferNum, vRegSize);
+        outUbSize_ = Ops::Base::FloorAlign(ubAvailable / bufferNum, vRegSize);
         tilingMode_ = SPLIT_C;
     }
-    onceOutNum_ = ops::FloorDiv(outUbSize_, channelAlign);
+    onceOutNum_ = Ops::Base::FloorDiv(outUbSize_, channelAlign);
     outUbSize_ = outUbSize_ + vRegSize;
 }
 

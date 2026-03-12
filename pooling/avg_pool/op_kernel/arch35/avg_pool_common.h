@@ -843,7 +843,7 @@ __aicore__ inline void ComputeDivisorImplB32(__local_mem__ float* divAddr, const
     int32_t oneRegLength = platform::GetVRegSize() / sizeof(float32_t);
     int32_t oneBatchOut = param.outH * param.outW;
     int32_t totalNum = total;
-    uint16_t loopNum = ops::CeilDiv(totalNum, oneRegLength);
+    uint16_t loopNum = Ops::Base::CeilDiv(totalNum, oneRegLength);
     int32_t kH = param.kH;
     int32_t kW = param.kW;
     int32_t sH = param.sH;
@@ -919,7 +919,7 @@ __aicore__ inline void ComputeDivisorImplB64(__local_mem__ float* divAddr, const
     int32_t oneBatchOut = param.outH * param.outW;
     int32_t outPlane = param.outW;
     int64_t totalNum = total;
-    uint16_t loopNum = ops::CeilDiv(totalNum, oneRegLength);
+    uint16_t loopNum = Ops::Base::CeilDiv(totalNum, oneRegLength);
     int64_t kH = param.kH;
     int64_t kW = param.kW;
     int64_t sH = param.sH;

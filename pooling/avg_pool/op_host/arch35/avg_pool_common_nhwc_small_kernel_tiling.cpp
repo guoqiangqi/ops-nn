@@ -161,7 +161,7 @@ void AvgPoolCommonNHWCSmallKernelTiling::CalcDivsiorUbSize(bool isPad)
         return ;
     }
     int64_t oneBatchOutNum = inputData_.outShape[W_DIM] * inputData_.outShape[H_DIM];
-    int64_t oneBatchDivisorBuffer = ops::CeilAlign(oneBatchOutNum * sizeof(float), static_cast<uint64_t>(platform::GetUbBlockSize(context_)));
+    int64_t oneBatchDivisorBuffer = Ops::Base::CeilAlign(oneBatchOutNum * sizeof(float), static_cast<uint64_t>(platform::GetUbBlockSize(context_)));
     if (oneBatchDivisorBuffer <= MIN_DIVISOR_UB) {
         divisorUbSize_ = MIN_DIVISOR_UB;
     } else if (oneBatchDivisorBuffer <= MAX_DIVISOR_UB) {
@@ -221,11 +221,11 @@ void AvgPoolCommonNHWCSmallKernelTiling::DoBlockTiling()
             std::max(inCols, inputData_.inputShape[W_DIM] + inputData_.pad[LEFT_PAD_INDEX]
                     + inputData_.pad[RIGHT_PAD_INDEX]);
     }
-    inUbSize_ = ubFactorN_ * inRows * ops::CeilAlign(inCols * inputData_.channels, oneBlockNum_);
-    outUbSize_ = ubFactorN_ * ops::CeilAlign(outUbFactorW_ * outUbFactorH_ * inputData_.channels, oneBlockNum_);
+    inUbSize_ = ubFactorN_ * inRows * Ops::Base::CeilAlign(inCols * inputData_.channels, oneBlockNum_);
+    outUbSize_ = ubFactorN_ * Ops::Base::CeilAlign(outUbFactorW_ * outUbFactorH_ * inputData_.channels, oneBlockNum_);
     if (inputData_.channels * inputData_.dtypeSize >= NOT_GATHER_THRESHOLD) {
-        inUbSize_ = ubFactorN_* inRows * inCols * ops::CeilAlign(inputData_.channels, oneBlockNum_);
-        outUbSize_ = ubFactorN_ * outUbFactorW_ * outUbFactorH_ * ops::CeilAlign(inputData_.channels, oneBlockNum_);
+        inUbSize_ = ubFactorN_* inRows * inCols * Ops::Base::CeilAlign(inputData_.channels, oneBlockNum_);
+        outUbSize_ = ubFactorN_ * outUbFactorW_ * outUbFactorH_ * Ops::Base::CeilAlign(inputData_.channels, oneBlockNum_);
     }
     if (inputData_.divisorOverride == 0 && inputData_.dtypeSize == DIGIT_TWO) {
         outUbSize_ = outUbSize_ * DIGIT_TWO;
@@ -234,18 +234,18 @@ void AvgPoolCommonNHWCSmallKernelTiling::DoBlockTiling()
         onceCopyRow_ = std::min(maxGatherScatterElm_ / (inputData_.inputShape[W_DIM] * inputData_.channels), inputData_.inputShape[H_DIM]);
     }
     if (needCalcDivisorBuffer_) {
-        divisorUbSize_ = ops::CeilAlign(ubFactorN_ * outUbFactorH_ * sizeof(float), static_cast<uint64_t>(platform::GetUbBlockSize(context_)));
+        divisorUbSize_ = Ops::Base::CeilAlign(ubFactorN_ * outUbFactorH_ * sizeof(float), static_cast<uint64_t>(platform::GetUbBlockSize(context_)));
     }
 }
 
 int64_t AvgPoolCommonNHWCSmallKernelTiling::CalcBufferSize(int64_t inRows, int64_t inCols, int64_t outRows,
                                                         int64_t outCols, bool isPadding, bool needCalCDivisorBuffer)
 {
-    int64_t tmpInDataBufferSize = inRows * ops::CeilAlign(inCols * inputData_.channels, oneBlockNum_);
-    int64_t tmpOutDataBufferSize = ops::CeilAlign(outRows * outCols * inputData_.channels, oneBlockNum_);
+    int64_t tmpInDataBufferSize = inRows * Ops::Base::CeilAlign(inCols * inputData_.channels, oneBlockNum_);
+    int64_t tmpOutDataBufferSize = Ops::Base::CeilAlign(outRows * outCols * inputData_.channels, oneBlockNum_);
     if (inputData_.channels * inputData_.dtypeSize >= NOT_GATHER_THRESHOLD) {
-        tmpInDataBufferSize = inRows * inCols * ops::CeilAlign(inputData_.channels, oneBlockNum_);
-        tmpOutDataBufferSize = outRows * outCols * ops::CeilAlign(inputData_.channels, oneBlockNum_);
+        tmpInDataBufferSize = inRows * inCols * Ops::Base::CeilAlign(inputData_.channels, oneBlockNum_);
+        tmpOutDataBufferSize = outRows * outCols * Ops::Base::CeilAlign(inputData_.channels, oneBlockNum_);
     }
     if (inputData_.divisorOverride == 0 && inputData_.dtypeSize == B16) {
         tmpOutDataBufferSize *= DIGIT_TWO;
@@ -255,7 +255,7 @@ int64_t AvgPoolCommonNHWCSmallKernelTiling::CalcBufferSize(int64_t inRows, int64
         tmpTotalBufferSize += tmpInDataBufferSize;
     }
     if (needCalcDivisorBuffer_) {
-        tmpTotalBufferSize = tmpTotalBufferSize + ops::CeilAlign(outRows * outCols * sizeof(float), static_cast<uint64_t>(platform::GetUbBlockSize(context_))) / inputData_.dtypeSize;
+        tmpTotalBufferSize = tmpTotalBufferSize + Ops::Base::CeilAlign(outRows * outCols * sizeof(float), static_cast<uint64_t>(platform::GetUbBlockSize(context_))) / inputData_.dtypeSize;
     }
     return tmpTotalBufferSize;
 }
@@ -277,9 +277,9 @@ void AvgPoolCommonNHWCSmallKernelTiling::CalcSplitMaxRows(int64_t maxInCols)
     outUbFactorW_ = inputData_.outShape[W_DIM];
     outUbFactorH_ = outRowsLower;
     int64_t inputUbRows = (outRowsLower - 1) * inputData_.stride[H_DIM] + inputData_.kernelSize[H_DIM];
-    int64_t inputBufferSize = inputUbRows * ops::CeilAlign(maxInCols * inputData_.channels, oneBlockNum_);
+    int64_t inputBufferSize = inputUbRows * Ops::Base::CeilAlign(maxInCols * inputData_.channels, oneBlockNum_);
     if (inputBufferSize > MAX_INPUT_ELEMENTS) {
-        int64_t tmpInRows = MAX_INPUT_ELEMENTS / ops::CeilAlign(maxInCols * inputData_.channels, oneBlockNum_);
+        int64_t tmpInRows = MAX_INPUT_ELEMENTS / Ops::Base::CeilAlign(maxInCols * inputData_.channels, oneBlockNum_);
         outUbFactorH_ = std::min((tmpInRows - inputData_.kernelSize[H_DIM]) / inputData_.stride[H_DIM] + 1,
             inputData_.outShape[H_DIM]);
     }
@@ -315,9 +315,9 @@ void AvgPoolCommonNHWCSmallKernelTiling::CalcSplitMaxCols(int64_t minInRows)
     outUbFactorW_ = outColsLower;
 
     int64_t curInCols = (outUbFactorW_ - 1) * inputData_.stride[W_DIM] + inputData_.kernelSize[W_DIM];
-    int64_t inputBufferSize = minInRows * ops::CeilAlign(curInCols * inputData_.channels, oneBlockNum_);
+    int64_t inputBufferSize = minInRows * Ops::Base::CeilAlign(curInCols * inputData_.channels, oneBlockNum_);
     if (inputBufferSize > MAX_INPUT_ELEMENTS) {
-        int64_t tmpInCols = ops::FloorAlign(MAX_INPUT_ELEMENTS / (minInRows * inputData_.channels), oneBlockNum_);
+        int64_t tmpInCols = Ops::Base::FloorAlign(MAX_INPUT_ELEMENTS / (minInRows * inputData_.channels), oneBlockNum_);
         outUbFactorW_ = std::min((tmpInCols - inputData_.kernelSize[W_DIM]) / inputData_.stride[W_DIM] + 1,
             inputData_.outShape[W_DIM]);
     }
@@ -410,7 +410,7 @@ void AvgPoolCommonNHWCSmallKernelTiling::DoUBTilingSingle()
         return;
     }
     // d*h*w*c 全载
-    int64_t oneBatchInputSize =  maxInRows * ops::CeilAlign(maxInCols * inputData_.channels, oneBlockNum_);
+    int64_t oneBatchInputSize =  maxInRows * Ops::Base::CeilAlign(maxInCols * inputData_.channels, oneBlockNum_);
     if (oneBacthBuffer <= availableUb_ && oneBatchInputSize <= MAX_INPUT_ELEMENTS) {
         CalcSplitMaxBatch(oneBacthBuffer, oneBatchInputSize);
         return;
