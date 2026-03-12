@@ -305,25 +305,25 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel()
 
 void QuantBatchMatmulV4MsdTiling::SetMatmulTilingFromBasicTiling()
 {
-    tilingData_.matmulTiling.M = inputParams_.GetTotalMatmulApiMSize(basicTiling_.baseM);
-    tilingData_.matmulTiling.N = inputParams_.nSize;
-    tilingData_.matmulTiling.Ka = inputParams_.kSize;
-    tilingData_.matmulTiling.Kb = inputParams_.kSize;
-    tilingData_.matmulTiling.usedCoreNum = basicTiling_.usedCoreNum;
-    tilingData_.matmulTiling.singleCoreM = basicTiling_.baseM;
-    tilingData_.matmulTiling.singleCoreN = basicTiling_.baseN;
-    tilingData_.matmulTiling.singleCoreK = basicTiling_.singleCoreK;
-    tilingData_.matmulTiling.baseM = basicTiling_.baseM;
-    tilingData_.matmulTiling.baseN = basicTiling_.baseN;
-    tilingData_.matmulTiling.baseK = basicTiling_.baseK;
-    tilingData_.matmulTiling.depthA1 = basicTiling_.depthA1;
-    tilingData_.matmulTiling.depthB1 = basicTiling_.depthB1;
-    tilingData_.matmulTiling.stepM = basicTiling_.stepM;
-    tilingData_.matmulTiling.stepN = basicTiling_.stepN;
-    tilingData_.matmulTiling.stepKa = basicTiling_.stepKa;
-    tilingData_.matmulTiling.stepKb = basicTiling_.stepKb;
-    tilingData_.matmulTiling.iterateOrder = basicTiling_.iterateOrder;
-    tilingData_.matmulTiling.dbL0C = basicTiling_.dbL0c;  // 1: off, 2:on
+    tilingData_->matmulTiling.M = inputParams_.GetTotalMatmulApiMSize(basicTiling_.baseM);
+    tilingData_->matmulTiling.N = inputParams_.nSize;
+    tilingData_->matmulTiling.Ka = inputParams_.kSize;
+    tilingData_->matmulTiling.Kb = inputParams_.kSize;
+    tilingData_->matmulTiling.usedCoreNum = basicTiling_.usedCoreNum;
+    tilingData_->matmulTiling.singleCoreM = basicTiling_.baseM;
+    tilingData_->matmulTiling.singleCoreN = basicTiling_.baseN;
+    tilingData_->matmulTiling.singleCoreK = basicTiling_.singleCoreK;
+    tilingData_->matmulTiling.baseM = basicTiling_.baseM;
+    tilingData_->matmulTiling.baseN = basicTiling_.baseN;
+    tilingData_->matmulTiling.baseK = basicTiling_.baseK;
+    tilingData_->matmulTiling.depthA1 = basicTiling_.depthA1;
+    tilingData_->matmulTiling.depthB1 = basicTiling_.depthB1;
+    tilingData_->matmulTiling.stepM = basicTiling_.stepM;
+    tilingData_->matmulTiling.stepN = basicTiling_.stepN;
+    tilingData_->matmulTiling.stepKa = basicTiling_.stepKa;
+    tilingData_->matmulTiling.stepKb = basicTiling_.stepKb;
+    tilingData_->matmulTiling.iterateOrder = basicTiling_.iterateOrder;
+    tilingData_->matmulTiling.dbL0C = basicTiling_.dbL0c;  // 1: off, 2:on
 
     tilingData_->groupSize = inputParams_.groupSize;
     tilingData_->kSize = inputParams_.kSize;
