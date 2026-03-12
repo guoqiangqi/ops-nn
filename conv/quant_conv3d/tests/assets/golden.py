@@ -19,26 +19,16 @@ __golden__ = {
 }
 
 
+BFLOAT16 = np.dtype('bfloat16')
+HIFLOAT8 = np.dtype('float8_e5m2')
+FLOAT8_E4M3FN = np.dtype('float8_e4m3fn')
+
+
 def due_fp16_overflow(data):
     """Overflow interception for float16"""
     data = np.maximum(data, -65504)
     data = np.minimum(data, 65504)
     return data
-
-
-def numpy_bfloat16():
-    """Get numpy bfloat16 dtype"""
-    return np.dtype('bfloat16')
-
-
-def numpy_hifloat8():
-    """Get numpy hifloat8 dtype"""
-    return np.dtype('float8_e5m2')
-
-
-def numpy_float8_e4m3fn():
-    """Get numpy float8_e4m3fn dtype"""
-    return np.dtype('float8_e4m3fn')
 
 
 def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,  # inputs
@@ -89,43 +79,53 @@ def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,  # inputs
         pads = [0, 0, 0, 0, 0, 0]
     
     # Parse strides and dilations
-    if len(strides) == 5:
-        stride_d, stride_h, stride_w = strides[1], strides[2], strides[3]
-    elif len(strides) == 3:
-        stride_d, stride_h, stride_w = strides[0], strides[1], strides[2]
+    if isinstance(strides, (list, tuple)):
+        if len(strides) == 5:
+            stride_d, stride_h, stride_w = strides[2], strides[3], strides[4]
+        elif len(strides) == 3:
+            stride_d, stride_h, stride_w = strides[0], strides[1], strides[2]
+        else:
+            stride_d = stride_h = stride_w = strides[0]
     else:
-        stride_d, stride_h, stride_w = int(strides), int(strides), int(strides)
-    
-    if len(dilations) == 5:
-        dilation_d, dilation_h, dilation_w = dilations[1], dilations[2], dilations[3]
-    elif len(dilations) == 3:
-        dilation_d, dilation_h, dilation_w = dilations[0], dilations[1], dilations[2]
+        stride_d = stride_h = stride_w = int(strides)
+
+    if isinstance(dilations, (list, tuple)):
+        if len(dilations) == 5:
+            dilation_d, dilation_h, dilation_w = dilations[2], dilations[3], dilations[4]
+        elif len(dilations) == 3:
+            dilation_d, dilation_h, dilation_w = dilations[0], dilations[1], dilations[2]
+        else:
+            dilation_d = dilation_h = dilation_w = dilations[0]
     else:
-        dilation_d, dilation_h, dilation_w = int(dilations), int(dilations), int(dilations)
+        dilation_d = dilation_h = dilation_w = int(dilations)
     
     # Parse padding
-    if len(pads) == 6:
-        pad_d_front, pad_d_back, pad_top, pad_bottom, pad_left, pad_right = int(pads[0]), int(pads[1]), int(pads[2]), int(pads[3]), int(pads[4]), int(pads[5])
-    elif len(pads) == 3:
-        pad_d_front, pad_d_back, pad_top, pad_bottom, pad_left, pad_right = (int(pads[0]), int(pads[0]), int(pads[1]), int(pads[1]), int(pads[2]), int(pads[2]))
+    if isinstance(pads, (list, tuple)):
+        if len(pads) == 6:
+            pad_d_front, pad_d_back = pads[0], pads[1]
+            pad_top, pad_bottom = pads[2], pads[3]
+            pad_left, pad_right =  pads[4], pads[5]
+        elif len(pads) == 3:
+            pad_d_front = pad_d_back = pads[0]
+            pad_top = pad_bottom = pads[1]
+            pad_left = pad_right = pads[2]
+        else:
+            pad_val = pads[0]
+            pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = pad_val
     else:
         pad_val = int(pads)
         pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = pad_val
     
     # Handle data format
-    if data_format == "NCDHW":
-        # Input is NCDHW, filter is NCDHW (out_channels, in_channels/groups, kernel_d, kernel_h, kernel_w)
-        # PyTorch expects filter as (out_channels, in_channels/groups, kernel_d, kernel_h, kernel_w)
-        # So filter format is already correct for PyTorch
-        pass
-    elif data_format == "NDHWC":
+    if data_format not in ["NCDHW", "NDHWC"]:
+        raise ValueError("Unsupported data_format: {}".format(data_format))
+
+    if data_format == "NDHWC":
         # Input is NDHWC, need to permute to NCDHW
         x_torch = x_torch.permute(0, 4, 1, 2, 3)
         # Filter is DHWCN (kernel_d, kernel_h, kernel_w, in_channels/groups, out_channels)
         # Need to permute to (out_channels, in_channels/groups, kernel_d, kernel_h, kernel_w)
-        filter_torch = filter_torch.permute(4, 3, 0, 1, 2)
-    else:
-        raise ValueError("Unsupported data_format: {}".format(data_format))
+        filter_torch = filter_torch.permute(4, 3, 0, 1, 2)     
     
     # Pad input if needed
     pad_d = min(pad_d_front, pad_d_back)
@@ -156,7 +156,7 @@ def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,  # inputs
         y_torch = y_torch.permute(0, 2, 3, 4, 1)
     
     # Get output dtype from kwargs
-    output_dtype = kwargs.get('output_dtype', x_dtype)
+    output_dtype = kwargs.get('output_dtypes')[0]
     
     # Convert output to numpy with appropriate dtype
     if output_dtype.name == 'float16':
@@ -164,12 +164,15 @@ def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,  # inputs
     elif output_dtype.name == 'float32':
         y_out = y_torch.numpy().astype(np.float32)
     elif output_dtype.name == 'bfloat16':
-        y_out = due_fp16_overflow(y_torch.numpy()).astype(numpy_bfloat16())
+        y_out = due_fp16_overflow(y_torch.numpy()).astype(BFLOAT16)
     elif output_dtype.name == 'hifloat8':
-        y_out = y_torch.numpy().astype(numpy_hifloat8())
+        y_out = y_torch.numpy().astype(HIFLOAT8)
     elif output_dtype.name == 'float8_e4m3fn':
-        y_out = y_torch.numpy().astype(numpy_float8_e4m3fn())
+        y_out = y_torch.numpy().astype(FLOAT8_E4M3FN)
     else:
-        y_out = y_torch.numpy().astype(output_dtype)
+        raise ValueError(
+                    f"Unsupported output dtype: {output_dtype}. "
+                    "Supported dtypes: float16, float32, bfloat16, hifloat8, float8_e4m3fn"
+                    )
     
     return y_out

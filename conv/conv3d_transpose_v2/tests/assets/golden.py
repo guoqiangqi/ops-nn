@@ -19,55 +19,9 @@ __golden__ = {
 }
 
 
-def numpy_bfloat16():
-    try:
-        # noinspection PyUnresolvedReferences
-        from ml_dtypes import bfloat16
-    except ModuleNotFoundError:
-        try:
-            # noinspection PyUnresolvedReferences
-            import tensorflow
-            bfloat16 = tensorflow.bfloat16.as_numpy_dtype
-        except ModuleNotFoundError:
-            raise RuntimeError("ml-dtypes or tensorflow is needed to support bfloat16 dtype!!! "
-                               "Please install with `pip3 install ml-dtypes` "
-                               "or `pip3 install tensorflow`")
-    # some older TF version (v1.15.0) bfp16 needs to convert to fp32 to calculate in numpy
-    global BFP16_NEEDS_FP32_FOR_NPY
-    if BFP16_NEEDS_FP32_FOR_NPY is None:
-        test_array = numpy.array([1, 2, 3], dtype=bfloat16)
-        try:
-            numpy.max(test_array)
-        except TypeError:
-            # TypeError: No loop matching the specified signature
-            # and casting was found for ufunc maximum
-            BFP16_NEEDS_FP32_FOR_NPY = True
-        else:
-            BFP16_NEEDS_FP32_FOR_NPY = False
-    return bfloat16
-
-
-def numpy_hifloat8():
-    try:
-        # noinspection PyUnresolvedReferences
-        from en_dtypes import hifloat8
-        return hifloat8
-    except ModuleNotFoundError:
-        raise RuntimeError("en_dtypes is needed to support hifloat8 dtype!!! "
-                           "Please install with `pip3 install en-dtypes`")
-    except ImportError:
-        raise RuntimeError("Please upgrade en_dtypes to v0.0.3 at least to support hifloat8 dtype!!! "
-                           "Command is `pip3 install --upgrade en-dtypes`")
-
-
-def numpy_float8_e4m3fn():
-    try:
-        # noinspection PyUnresolvedReferences
-        from ml_dtypes import float8_e4m3fn
-        return float8_e4m3fn
-    except ModuleNotFoundError:
-        raise RuntimeError("ml_dtypes is needed to support float8_e4m3fn dtype!!! "
-                           "Please install with `pip3 install ml-dtypes`")
+BFLOAT16 = np.dtype('bfloat16')
+HIFLOAT8 = np.dtype('float8_e5m2')
+FLOAT8_E4M3FN = np.dtype('float8_e4m3fn')
 
 
 def due_fp16_overflow(data):
@@ -75,6 +29,7 @@ def due_fp16_overflow(data):
     data = np.maximum(data, -65504)
     data = np.minimum(data, 65504)
     return data
+
 
 def ceil_div(a, b):
     """Ceiling division"""
@@ -205,20 +160,18 @@ def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter, # inputs
         output_padding_d = output_padding_h = output_padding_w = int(output_padding)
     
     # Parse padding
-    if len(pads) == 6:
-        pad_d_front = int(pads[0])
-        pad_d_back = int(pads[1])
-        pad_top = int(pads[2])
-        pad_bottom = int(pads[3])
-        pad_left = int(pads[4])
-        pad_right = int(pads[5])
-    elif len(pads) == 3:
-        pad_d_front = int(pads[0])
-        pad_d_back = int(pads[0])
-        pad_top = int(pads[1])
-        pad_bottom = int(pads[1])
-        pad_left = int(pads[2])
-        pad_right = int(pads[2])
+    if isinstance(pads, (list, tuple)):
+        if len(pads) == 6:
+            pad_d_front, pad_d_back = pads[0], pads[1]
+            pad_top, pad_bottom = pads[2], pads[3]
+            pad_left, pad_right =  pads[4], pads[5]
+        elif len(pads) == 3:
+            pad_d_front = pad_d_back = pads[0]
+            pad_top = pad_bottom = pads[1]
+            pad_left = pad_right = pads[2]
+        else:
+            pad_val = pads[0]
+            pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = pad_val
     else:
         pad_val = int(pads)
         pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = pad_val
@@ -294,13 +247,16 @@ def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter, # inputs
     elif output_dtype == 'float32':
         out = y_torch.numpy().astype(np.float32)
     elif output_dtype == 'bfloat16':
-        out = due_fp16_overflow(y_torch.numpy()).astype(numpy_bfloat16())
+        out = due_fp16_overflow(y_torch.numpy()).astype(BFLOAT16)
     elif output_dtype == 'hifloat8':
-        out = y_torch.numpy().astype(numpy_hifloat8())
+        out = y_torch.numpy().astype(HIFLOAT8)
     elif output_dtype == 'float8_e4m3fn':
-        out = y_torch.numpy().astype(numpy_float8_e4m3fn())
+        out = y_torch.numpy().astype(FLOAT8_E4M3FN)
     else:
-        out = y_torch.numpy().astype(output_dtype)
+        raise ValueError(
+                    f"Unsupported output dtype: {output_dtype}. "
+                    "Supported dtypes: float16, float32, bfloat16, hifloat8, float8_e4m3fn"
+                    )
 
     # Handle output format conversion
     if output_format == "NDC1HWC0":

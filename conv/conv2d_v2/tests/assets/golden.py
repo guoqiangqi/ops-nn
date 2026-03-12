@@ -19,62 +19,16 @@ __golden__ = {
 }
 
 
+BFLOAT16 = np.dtype('bfloat16')
+HIFLOAT8 = np.dtype('float8_e5m2')
+FLOAT8_E4M3FN = np.dtype('float8_e4m3fn')
+
+
 def due_fp16_overflow(data):
     """Overflow interception"""
     data = np.maximum(data, -65504)
     data = np.minimum(data, 65504)
     return data
-
-
-def numpy_bfloat16():
-    try:
-        # noinspection PyUnresolvedReferences
-        from ml_dtypes import bfloat16
-    except ModuleNotFoundError:
-        try:
-            # noinspection PyUnresolvedReferences
-            import tensorflow
-            bfloat16 = tensorflow.bfloat16.as_numpy_dtype
-        except ModuleNotFoundError:
-            raise RuntimeError("ml-dtypes or tensorflow is needed to support bfloat16 dtype!!! "
-                               "Please install with `pip3 install ml-dtypes` "
-                               "or `pip3 install tensorflow`")
-    # some older TF version (v1.15.0) bfp16 needs to convert to fp32 to calculate in numpy
-    global BFP16_NEEDS_FP32_FOR_NPY
-    if BFP16_NEEDS_FP32_FOR_NPY is None:
-        test_array = numpy.array([1, 2, 3], dtype=bfloat16)
-        try:
-            numpy.max(test_array)
-        except TypeError:
-            # TypeError: No loop matching the specified signature
-            # and casting was found for ufunc maximum
-            BFP16_NEEDS_FP32_FOR_NPY = True
-        else:
-            BFP16_NEEDS_FP32_FOR_NPY = False
-    return bfloat16
-
-
-def numpy_hifloat8():
-    try:
-        # noinspection PyUnresolvedReferences
-        from en_dtypes import hifloat8
-        return hifloat8
-    except ModuleNotFoundError:
-        raise RuntimeError("en_dtypes is needed to support hifloat8 dtype!!! "
-                           "Please install with `pip3 install en-dtypes`")
-    except ImportError:
-        raise RuntimeError("Please upgrade en_dtypes to v0.0.3 at least to support hifloat8 dtype!!! "
-                           "Command is `pip3 install --upgrade en-dtypes`")
-
-
-def numpy_float8_e4m3fn():
-    try:
-        # noinspection PyUnresolvedReferences
-        from ml_dtypes import float8_e4m3fn
-        return float8_e4m3fn
-    except ModuleNotFoundError:
-        raise RuntimeError("ml_dtypes is needed to support float8_e4m3fn dtype!!! "
-                           "Please install with `pip3 install ml-dtypes`")
 
 
 def conv2d_v2_golden(x, filter, bias=None, offset_w=None,  # inputs
@@ -135,151 +89,53 @@ def conv2d_v2_golden(x, filter, bias=None, offset_w=None,  # inputs
     output_format = kwargs.get('output_format', data_format)
     output_dtype = kwargs.get('output_dtype', x_dtype)
     
-    # Determine whether to use PyTorch or TensorFlow
-    # Use PyTorch for conv2d_v2 by default (similar to conv2dv2 in source)
-    use_pytorch = True
+    import torch
+    import torch.nn.functional as F
     
-    if use_pytorch:
-        # Use PyTorch implementation
-        import torch
-        import torch.nn.functional as F
-        
-        # Handle data format
-        if data_format == "NCHW":
-            # Input is NCHW, filter is NCHW (out_channels, in_channels/groups, kernel_h, kernel_w)
-            x_torch = torch.from_numpy(x)
-            filter_torch = torch.from_numpy(filter)
-        elif data_format == "NHWC":
-            # Input is NHWC, need to permute to NCHW
-            x_torch = torch.from_numpy(x).permute(0, 3, 1, 2)
-            # Filter is HWCN (kernel_h, kernel_w, in_channels/groups, out_channels)
-            # Need to permute to (out_channels, in_channels/groups, kernel_h, kernel_w)
-            filter_torch = torch.from_numpy(filter).permute(3, 2, 0, 1)
-        else:
-            raise ValueError("Unsupported data_format: {}".format(data_format))
-        
-        # Handle bias
-        if bias is not None:
-            bias = bias.astype(calc_dtype)
-            bias_torch = torch.from_numpy(bias)
-        else:
-            bias_torch = None
-        
-        # Pad input if needed
-        torch_pad = (pad_left, pad_right, pad_top, pad_bottom)
-        if pad_top > 0 or pad_bottom > 0 or pad_left > 0 or pad_right > 0:
-            x_torch = F.pad(x_torch, torch_pad, "constant", offset_x)
-        
-        # Perform 2D convolution using PyTorch
-        y_torch = F.conv2d(
-            input=x_torch,
-            weight=filter_torch,
-            bias=bias_torch,
-            stride=(stride_h, stride_w),
-            padding=0,
-            dilation=(dilation_h, dilation_w),
-            groups=groups
-        )
-        
-        # Convert output to numpy
-        y_out = y_torch.numpy()
-        
-        # Convert back to original data format if needed
-        if data_format == "NHWC":
-            # Output is NCHW, need to permute back to NHWC
-            y_out = y_out.transpose(0, 2, 3, 1)
+    # Handle data format
+    if data_format == "NCHW":
+        # Input is NCHW, filter is NCHW (out_channels, in_channels/groups, kernel_h, kernel_w)
+        x_torch = torch.from_numpy(x)
+        filter_torch = torch.from_numpy(filter)
+    elif data_format == "NHWC":
+        # Input is NHWC, need to permute to NCHW
+        x_torch = torch.from_numpy(x).permute(0, 3, 1, 2)
+        # Filter is HWCN (kernel_h, kernel_w, in_channels/groups, out_channels)
+        # Need to permute to (out_channels, in_channels/groups, kernel_h, kernel_w)
+        filter_torch = torch.from_numpy(filter).permute(3, 2, 0, 1)
     else:
-        # Use TensorFlow implementation
-        import tensorflow as tf
-        tf.compat.v1.disable_eager_execution()
-        
-        # Collect shape info
-        h_index = data_format.index("H")
-        w_index = data_format.index("W")
-        
-        # Handle data format
-        if data_format == "NCHW":
-            # Input is NCHW, filter is NCHW
-            x_tf = x.transpose(0, 2, 3, 1).astype(np.float32)  # NCHW to NHWC
-            Cout, Cin, KH, KW = filter.shape
-            filter_tf = filter.transpose(2, 3, 1, 0).astype(np.float32)  # NCHW to HWCN
-        elif data_format == "NHWC":
-            # Input is NHWC, filter is HWCN
-            x_tf = x.astype(np.float32)
-            KH, KW, Cin, Cout = filter.shape
-            filter_tf = filter.astype(np.float32)
-        else:
-            raise ValueError("Unsupported data_format: {}".format(data_format))
-        
-        # Create placeholders
-        tensor_x = tf.compat.v1.placeholder(x_tf.dtype, shape=x_tf.shape)
-        tensor_filter = tf.compat.v1.placeholder(filter_tf.dtype, shape=filter_tf.shape)
-        
-        if groups == 1:
-            # Single group convolution
-            tf_conv2d_result = tf.nn.conv2d(
-                tensor_x,
-                tensor_filter,
-                strides=(stride_h, stride_w),
-                padding=((0, 0), (pad_top, pad_bottom), (pad_left, pad_right), (0, 0)),
-                data_format="NHWC",
-                dilations=(dilation_h, dilation_w)
-            )
-            feed_dict = {tensor_x: x_tf, tensor_filter: filter_tf}
-            
-            if bias is not None:
-                bias = bias.astype(np.float32)
-                tensor_bias = tf.compat.v1.placeholder(bias.dtype, shape=bias.shape)
-                tf_conv2d_result = tf.nn.nn.bias_add(tf_conv2d_result, tensor_bias)
-                feed_dict[tensor_bias] = bias
-            
-            init_op = tf.compat.v1.global_variables_initializer()
-            with tf.compat.v1.Session() as sess:
-                sess.run(init_op)
-                y_out = sess.run(tf_conv2d_result, feed_dict=feed_dict)
-        else:
-            # Grouped convolution
-            Cout_per_group = Cout // groups
-            Cin_per_group = Cin // groups
-            
-            split_data = tf.split(value=tensor_x, num_or_size_splits=groups, axis=3, name="split1")
-            split_per_group_conv = []
-            split_group_index = 0
-            
-            for data in split_data:
-                filter_per_group = filter_tf[:, :, 
-                                          0:Cin_per_group,
-                                          split_group_index * Cout_per_group:(split_group_index + 1) * Cout_per_group]
-                
-                tf_conv2d_result = tf.nn.conv2d(
-                    data,
-                    filter_per_group,
-                    strides=(stride_h, stride_w),
-                    padding=((0, 0), (pad_top, pad_bottom), (pad_left, pad_right), (0, 0)),
-                    data_format=data_format,
-                    use_cudnn_on_gpu=False,
-                    dilations=(dilation_h, dilation_w)
-                )
-                
-                if bias is not None:
-                    bias_split_data = bias[split_group_index * Cout_per_group:(split_group_index + 1) * Cout_per_group]
-                    tf_conv2d_result = tf.nn.bias_add(tf_conv2d_result, bias_split_data)
-                
-                split_group_index += 1
-                split_per_group_conv.append(tf_conv2d_result)
-            
-            output = tf.concat(split_per_group_conv, axis=3, name="concat1")
-            init_op = tf.compat.v1.global_variables_initializer()
-            feed_dict = {tensor_x: x_tf}
-            with tf.compat.v1.Session() as sess:
-                sess.run(init_op)
-                y_out = sess.run(output, feed_dict=feed_dict)
-        
-        # Convert back to original data format if needed
-        if data_format == "NHWC":
-            # Output is NHWC, need to permute back to NCHW
-            y_out = y_out.transpose(0, 3, 1, 2)
+        raise ValueError("Unsupported data_format: {}".format(data_format))
     
+    # Handle bias
+    if bias is not None:
+        bias = bias.astype(calc_dtype)
+        bias_torch = torch.from_numpy(bias)
+    else:
+        bias_torch = None
+    
+    # Pad input if needed
+    torch_pad = (pad_left, pad_right, pad_top, pad_bottom)
+    if pad_top > 0 or pad_bottom > 0 or pad_left > 0 or pad_right > 0:
+        x_torch = F.pad(x_torch, torch_pad, "constant", offset_x)
+    
+    # Perform 2D convolution using PyTorch
+    y_torch = F.conv2d(
+        input=x_torch,
+        weight=filter_torch,
+        bias=bias_torch,
+        stride=(stride_h, stride_w),
+        padding=0,
+        dilation=(dilation_h, dilation_w),
+        groups=groups
+    )
+    
+    # Convert output to numpy
+    y_out = y_torch.numpy()
+    # Convert back to original data format if needed
+    if data_format == "NHWC":
+        # Output is NCHW, need to permute back to NHWC
+        y_out = y_out.transpose(0, 2, 3, 1)
+
     # Get output format and dtype from kwargs
     output_dtype = kwargs.get('output_dtypes')[0]
 
@@ -289,12 +145,15 @@ def conv2d_v2_golden(x, filter, bias=None, offset_w=None,  # inputs
     elif output_dtype == 'float32':
         y_out = y_out.astype(np.float32)
     elif output_dtype == 'bfloat16':
-        y_out = due_fp16_overflow(y_out).astype(numpy_bfloat16())
+        y_out = due_fp16_overflow(y_out).astype(BFLOAT16)
     elif output_dtype == 'hifloat8':
-        y_out = y_out.astype(numpy_hifloat8())
+        y_out = y_out.astype(HIFLOAT8)
     elif output_dtype == 'float8_e4m3fn':
-        y_out = y_out.astype(numpy_float8_e4m3fn())
+        y_out = y_out.astype(FLOAT8_E4M3FN)
     else:
-        y_out = y_out.astype(output_dtype)
+        raise ValueError(
+                    f"Unsupported output dtype: {output_dtype}. "
+                    "Supported dtypes: float16, float32, bfloat16, hifloat8, float8_e4m3fn"
+                    )
 
     return y_out

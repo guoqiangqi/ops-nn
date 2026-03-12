@@ -19,26 +19,16 @@ __golden__ = {
 }
 
 
+BFLOAT16 = np.dtype('bfloat16')
+HIFLOAT8 = np.dtype('float8_e5m2')
+FLOAT8_E4M3FN = np.dtype('float8_e4m3fn')
+
+
 def due_fp16_overflow(data):
     """Overflow interception for float16"""
     data = np.maximum(data, -65504)
     data = np.minimum(data, 65504)
     return data
-
-
-def numpy_bfloat16():
-    """Get numpy bfloat16 dtype"""
-    return np.dtype('bfloat16')
-
-
-def numpy_hifloat8():
-    """Get numpy hifloat8 dtype"""
-    return np.dtype('float8_e5m2')
-
-
-def numpy_float8_e4m3fn():
-    """Get numpy float8_e4m3fn dtype"""
-    return np.dtype('float8_e4m3fn')
 
 
 def extend_conv2d_golden(x, filter, bias=None, offset_w=None,  # inputs
@@ -119,19 +109,15 @@ def extend_conv2d_golden(x, filter, bias=None, offset_w=None,  # inputs
         pad_top = pad_bottom = pad_left = pad_right = pad_val
     
     # Handle data format
-    if data_format == "NCHW":
-        # Input is NCHW, filter is NCHW (out_channels, in_channels/groups, kernel_h, kernel_w)
-        # PyTorch expects filter as (out_channels, in_channels/groups, kernel_h, kernel_w)
-        # So filter format is already correct for PyTorch
-        pass
-    elif data_format == "NHWC":
+    if data_format not in ["NHWC", "NCHW"]:
+        raise ValueError("Unsupported data_format: {}".format(data_format))
+        
+    if data_format == "NHWC":
         # Input is NHWC, need to permute to NCHW
         x_torch = x_torch.permute(0, 3, 1, 2)
         # Filter is HWCN (kernel_h, kernel_w, in_channels/groups, out_channels)
         # Need to permute to (out_channels, in_channels/groups, kernel_h, kernel_w)
-        filter_torch = filter_torch.permute(3, 2, 0, 1)
-    else:
-        raise ValueError("Unsupported data_format: {}".format(data_format))
+        filter_torch = filter_torch.permute(3, 2, 0, 1)    
     
     # Pad input if needed
     pad_h = min(pad_top, pad_bottom)
@@ -155,22 +141,31 @@ def extend_conv2d_golden(x, filter, bias=None, offset_w=None,  # inputs
     if scale0_torch is not None:
         scale0_torch = scale0_torch.view(1, -1, 1, 1)
         y_torch = torch.mul(y_torch, scale0_torch)
-    
+
     # Get output dtype from kwargs
-    output_dtype = kwargs.get('output_dtype', x_dtype)
-    
+    output_format = kwargs.get('output_formats')[0]
+    output_dtype = kwargs.get('output_dtypes')[0]
+
+    # Convert back to original data format if needed
+    if data_format == "NHWC":
+        # Output is NHWC, need to permute back to NCHW
+        y_out = y_out.transpose((0, 2, 3, 1))
+
     # Convert output to numpy with appropriate dtype
     if output_dtype.name == 'float16':
         y_out = due_fp16_overflow(y_torch.numpy()).astype(np.float16)
     elif output_dtype.name == 'float32':
         y_out = y_torch.numpy().astype(np.float32)
     elif output_dtype.name == 'bfloat16':
-        y_out = due_fp16_overflow(y_torch.numpy()).astype(numpy_bfloat16())
+        y_out = due_fp16_overflow(y_torch.numpy()).astype(BFLOAT16)
     elif output_dtype.name == 'hifloat8':
-        y_out = y_torch.numpy().astype(numpy_hifloat8())
+        y_out = y_torch.numpy().astype(HIFLOAT8)
     elif output_dtype.name == 'float8_e4m3fn':
-        y_out = y_torch.numpy().astype(numpy_float8_e4m3fn())
+        y_out = y_torch.numpy().astype(FLOAT8_E4M3FN)
     else:
-        y_out = y_torch.numpy().astype(output_dtype)
+        raise ValueError(
+                    f"Unsupported output dtype: {output_dtype}. "
+                    "Supported dtypes: float16, float32, bfloat16, hifloat8, float8_e4m3fn"
+                    )
     
     return y_out, None
