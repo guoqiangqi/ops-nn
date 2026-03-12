@@ -272,6 +272,11 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateInput()
             return ge::GRAPH_FAILED);
         inputInfo_.groupIndexNum = groupIndexShape->GetStorageShape().GetDim(0);
         OP_LOGI(context_->GetNodeName(), "group_index exists with shape[0]=%ld", inputInfo_.groupIndexNum);
+
+        // 校验 group_index 的 shape[0] 必须不大于 256
+        OP_CHECK_IF(inputInfo_.groupIndexNum > 256,
+            OP_LOGE(context_->GetNodeName(), "group_index shape[0] must be <= 256, but got %ld.", inputInfo_.groupIndexNum),
+            return ge::GRAPH_FAILED);
     } else {
         inputInfo_.groupIndexType = 0;
         OP_LOGI(context_->GetNodeName(), "group_index does not exist");
@@ -508,20 +513,20 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::FillTilingData()
 void SwigluMxQuantRegbaseTiling::PrintTilingData() const
 {
     OP_LOGI(context_->GetNodeName(),
-        "TilingData: usedCoreNum=%ld, inputDim2=%ld, inputDim1=%ld, outputDim2=%ld, "
-        "basicDim2=%ld, basicDim1=%ld, maxBasicNumUbDim2=%ld, maxBasicNumUbDim1=%ld, "
-        "ubLoopPerRow=%ld, ubTailPerRow=%ld, isFullLoad=%ld, "
-        "frontCoreNum=%ld, frontCoreBasicNumDim1=%ld, frontCoreLoopTimes=%ld, frontCoreLastLoopBasicNum=%ld, "
-        "tailCoreBasicNumDim1=%ld, tailCoreLoopTimes=%ld, tailCoreLastLoopBasicNum=%ld, scaleAlg=%ld, "
-        "roundMode=%ld, groupIndexNum=%ld, swigluMode=%ld, activateLeft=%ld, clampLimit=%f, gluBias=%f "
-        "gluAlpha=%f",
-        tilingData_->usedCoreNum, tilingData_->inputDim2, tilingData_->inputDim1, tilingData_->outputDim2,
-        tilingData_->basicDim2, tilingData_->basicDim1, tilingData_->maxBasicNumUbDim2, tilingData_->maxBasicNumUbDim1,
-        tilingData_->ubLoopPerRow, tilingData_->ubTailPerRow, tilingData_->isFullLoad,
-        tilingData_->frontCoreNum, tilingData_->frontCoreBasicNumDim1, tilingData_->frontCoreLoopTimes,
-        tilingData_->frontCoreLastLoopBasicNum,
-        tilingData_->tailCoreBasicNumDim1, tilingData_->tailCoreLoopTimes, tilingData_->tailCoreLastLoopBasicNum,
-        tilingData_->scaleAlg, tilingData_->roundMode, tilingData_->groupIndexNum, tilingData_->swigluMode,
+        "TilingData: usedCoreNum=%ld, inputDim2=%ld, inputDim1=%ld, outputDim2=%ld, \
+        basicDim2=%ld, basicDim1=%ld, maxBasicNumUbDim2=%ld, maxBasicNumUbDim1=%ld, \
+        ubLoopPerRow=%ld, ubTailPerRow=%ld, isFullLoad=%ld, \
+        frontCoreNum=%ld, frontCoreBasicNumDim1=%ld, frontCoreLoopTimes=%ld, frontCoreLastLoopBasicNum=%ld, \
+        tailCoreBasicNumDim1=%ld, tailCoreLoopTimes=%ld, tailCoreLastLoopBasicNum=%ld, \
+        scaleAlg=%ld, roundMode=%ld, groupIndexNum=%ld, swigluMode=%ld,
+        activateLeft=%ld, clampLimit=%f, gluBias=%f, gluAlpha=%f", \
+        tilingData_->usedCoreNum, tilingData_->inputDim2, tilingData_->inputDim1, tilingData_->outputDim2, \
+        tilingData_->basicDim2, tilingData_->basicDim1, tilingData_->maxBasicNumUbDim2, tilingData_->maxBasicNumUbDim1, \
+        tilingData_->ubLoopPerRow, tilingData_->ubTailPerRow, tilingData_->isFullLoad, \
+        tilingData_->frontCoreNum, tilingData_->frontCoreBasicNumDim1, tilingData_->frontCoreLoopTimes, \
+        tilingData_->frontCoreLastLoopBasicNum, \
+        tilingData_->tailCoreBasicNumDim1, tilingData_->tailCoreLoopTimes, tilingData_->tailCoreLastLoopBasicNum, \
+        tilingData_->scaleAlg, tilingData_->roundMode, tilingData_->groupIndexNum, tilingData_->swigluMode, \
         tilingData_->activateLeft, tilingData_->clampLimit, tilingData_->gluBias, tilingData_->gluAlpha);
 }
 
