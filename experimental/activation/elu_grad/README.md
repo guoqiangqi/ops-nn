@@ -1,7 +1,6 @@
 # 需求背景（required）
 
 ## 需求来源背景介绍
-
 ### EluGrad算子实现优化
 
 基于EluGrad算子历史TBE版本使用Ascend C编程语言进行优化。
