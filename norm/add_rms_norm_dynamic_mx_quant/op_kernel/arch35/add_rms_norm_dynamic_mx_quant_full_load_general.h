@@ -264,20 +264,20 @@ private:
         }
         outQueueRstd.FreeTensor(rstdLocal);
         outQueueX.EnQue<T_X>(yLocal);
-        CopyOutY(offset, curRows);
-        // yLocal = outQueueX.DeQue<T_X>();
+        // CopyOutY(offset, curRows);
+        yLocal = outQueueX.DeQue<T_X>();
 
-        // // ================================================================
-        // // Phase 2: MxQuant FP8 (back half) - quantize Y from UB directly
-        // // ================================================================
-        // DynamicMxQuantPhase<RoundMode::CAST_RINT>(yLocal, curRows);
-        // outQueueX.FreeTensor(yLocal);
+        // ================================================================
+        // Phase 2: MxQuant FP8 (back half) - quantize Y from UB directly
+        // ================================================================
+        DynamicMxQuantPhase<RoundMode::CAST_RINT>(yLocal, curRows);
+        outQueueX.FreeTensor(yLocal);
 
-        // // CopyOut FP8 quantized Y
-        // CopyOutQuantY(offset, curRows);
+        // CopyOut FP8 quantized Y
+        CopyOutQuantY(offset, curRows);
 
-        // // CopyOut MxScale
-        // CopyOutMxScale(rowRepeat, curRows);
+        // CopyOut MxScale
+        CopyOutMxScale(rowRepeat, curRows);
     }
 
     // ========================================================================
