@@ -21,7 +21,8 @@
 #include "atvoss/util/placeholder.h"
 
 namespace ErfinvOp {
-using namespace AscendC;
+using namespace Ops::Base;
+
 const int CAST_MODE_NONE = 0;
 const int CAST_MODE_RINT = 1;
 constexpr uint32_t THREAD_NUM = 1024;
@@ -38,7 +39,7 @@ LAUNCH_BOUND(THREAD_NUM) inline void ErfinvSimtCompute(__ubuf__ T* x, __ubuf__ T
 #endif
 
 template <class T>
-struct ErfinvCustom : public AscendC::Vec::ElemwiseUnaryOP<T, T> {
+struct ErfinvCustom : public Vec::ElemwiseUnaryOP<T, T> {
     __aicore__ inline ErfinvCustom(LocalTensor<T>& dst, LocalTensor<T>& src, uint32_t count)
     {
 #ifdef __CCE_AICORE__
