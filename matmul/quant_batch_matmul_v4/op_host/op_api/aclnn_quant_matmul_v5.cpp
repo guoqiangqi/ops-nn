@@ -39,6 +39,7 @@ static const size_t YOFFSET_DIM = 1;
 static const size_t SUPPORTED_K_ALIGN_NUM_INT4 = 2;
 static const size_t MX_SCALE_MAX_DIM = 3;
 static const size_t PENULTIMATE_DIM = 2;
+static const size_t MX_SCALE_LAST_DIM_SIZE = 2;  // MicroScaling场景下scale tensor最后一维的大小
 static const int64_t SUPPORTED_GROUP_SIZE = 32;
 static const int64_t MAX_SHAPE_SIZE__A8W4_INT = 18432;
 static const int64_t SUPPORTED_GROUP_SIZE_A8W4_INT = 256;
@@ -471,13 +472,15 @@ static inline bool CheckScaleX1Shape(const TupleQuant& quantTensors, int64_t x1M
             CHECK_RET(CheckA8W4ScaleShape(x1Scale, x1MDim), false);
         }
     } else if (IsMicroScaling(x1Scale, x2Scale)) {
-        // 2: x1Scale (m, k / GroupSize / 2, 2)
-        if (x1Scale->GetViewShape().GetDim(0) != x1MDim || x1Scale->GetViewShape().GetDim(1) != (groupDim / 2UL) ||
-            x1Scale->GetViewShape().GetDim(2) != 2UL) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "The x1Scale shape must be [%ld, %ld, 2] for MxA8W4,which are [%ld, %ld, %ld]",
-                x1MDim, (groupDim / 2), x1Scale->GetViewShape().GetDim(0), x1Scale->GetViewShape().GetDim(1),
-                x1Scale->GetViewShape().GetDim(2));
+        // x1Scale shape: (m, k / GroupSize / MX_SCALE_LAST_DIM_SIZE, MX_SCALE_LAST_DIM_SIZE)
+        if (x1Scale->GetViewShape().GetDim(0) != x1MDim ||
+            x1Scale->GetViewShape().GetDim(1) != (groupDim / MX_SCALE_LAST_DIM_SIZE) ||
+            x1Scale->GetViewShape().GetDim(2) != MX_SCALE_LAST_DIM_SIZE) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "The x1Scale shape must be [%ld, %ld, %zu] for MxA8W4,which are [%ld, %ld, %ld]", x1MDim,
+                    (groupDim / MX_SCALE_LAST_DIM_SIZE), MX_SCALE_LAST_DIM_SIZE,
+                    x1Scale->GetViewShape().GetDim(0), x1Scale->GetViewShape().GetDim(1),
+                    x1Scale->GetViewShape().GetDim(2));
             return false;
         }
     }
@@ -507,13 +510,15 @@ static inline bool CheckScaleX2Shape(const TupleQuant& quantTensors, int64_t x2N
             }
         }
     } else if (IsMicroScaling(x1Scale, x2Scale)) {
-        // x2Scale: (n, k / groupSize / 2, 2)
-        if (x2Scale->GetViewShape().GetDim(0) != x2NDim || x2Scale->GetViewShape().GetDim(1) != (groupDim / 2UL) ||
-            x2Scale->GetViewShape().GetDim(2) != 2UL) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "The x2scale shape must be [%ld, %ld, 2], which are [%ld, %ld, %ld]", x2NDim,
-                (groupDim / 2), x2Scale->GetViewShape().GetDim(0), x2Scale->GetViewShape().GetDim(1),
-                x2Scale->GetViewShape().GetDim(2));
+        // x2Scale shape: (n, k / groupSize / MX_SCALE_LAST_DIM_SIZE, MX_SCALE_LAST_DIM_SIZE)
+        if (x2Scale->GetViewShape().GetDim(0) != x2NDim ||
+            x2Scale->GetViewShape().GetDim(1) != (groupDim / MX_SCALE_LAST_DIM_SIZE) ||
+            x2Scale->GetViewShape().GetDim(2) != MX_SCALE_LAST_DIM_SIZE) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "The x2scale shape must be [%ld, %ld, %zu], which are [%ld, %ld, %ld]", x2NDim,
+                    (groupDim / MX_SCALE_LAST_DIM_SIZE), MX_SCALE_LAST_DIM_SIZE,
+                    x2Scale->GetViewShape().GetDim(0), x2Scale->GetViewShape().GetDim(1),
+                    x2Scale->GetViewShape().GetDim(2));
             return false;
         }
     } else {
