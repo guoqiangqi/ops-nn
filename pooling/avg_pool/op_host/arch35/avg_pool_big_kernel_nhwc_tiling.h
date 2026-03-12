@@ -23,7 +23,7 @@
 //#include "op_tiling_util.h"
 //#include "runtime/runtime2_util.h"
 //#include "auto_tiling_rt2.h"
-#include "register/op_compile_info_base.h"
+//#include "register/op_compile_info_base.h"
 #include "pooling/avg_pool/op_host/avg_pool_tiling_common.h"
 #include "pooling/avg_pool/op_kernel/arch35/avg_pool_struct.h"
 
