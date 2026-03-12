@@ -600,6 +600,64 @@ bool QuantBatchMatmulV4BasicBlockTiling::ValidateTilingResult() const
     return true;
 }
 
+bool QuantBatchMatmulV4BasicBlockTiling::GetFallbackTiling()
+{
+    OP_LOGD(opName_, "The optional results is empty, using fallback tiling");
+
+    InitL1TilingParam();
+    basicBlockParam_.l1Param.scaleFactor = 1;
+
+    // baseM=256, baseN=256
+    int64_t alignSize = isMxType_ ? (weightNzFlag_ ? BLOCK_CUBE : NZ_SINGLE_N_ALIGN_SIZE) : NZ_SINGLE_N_ALIGN_SIZE;
+    basicBlockParam_.mDim = 32; // ops::CeilDiv(basicBlockParam_.mSize, basicBlockParam_.singleM);
+    basicBlockParam_.singleM = ops::CeilAlign(CeilDiv(basicBlockParam_.mSize, basicBlockParam_.mDim), BLOCK_CUBE);
+    basicBlockParam_.nDim = min(ops::CeilDiv(basicBlockParam_.nSize, BLOCK_CUBE), platformParam_.blockNum / basicBlockParam_.mDim);
+    basicBlockParam_.singleN = ops::CeilAlign(CeilDiv(basicBlockParam_.nSize, basicBlockParam_.nDim), alignSize);
+
+    basicBlockParam_.mDim = CeilDiv(basicBlockParam_.mSize, basicBlockParam_.singleM);
+    basicBlockParam_.nDim = CeilDiv(basicBlockParam_.nSize, basicBlockParam_.singleN);
+
+    basicBlockParam_.basicBlock.baseM = ops::CeilAlign(std::min(basicBlockParam_.singleM, 256L), BLOCK_CUBE);
+    basicBlockParam_.basicBlock.baseN = ops::CeilAlign(std::min(basicBlockParam_.singleN, 256L), alignSize);
+    
+    // baseK选取能开启L0 DB的最大值，另外满足32对齐，方便MTE2 cache line对齐
+    int64_t baseKMax =
+        max((BASE_MK_LIMIT / max(basicBlockParam_.basicBlock.baseM, basicBlockParam_.basicBlock.baseN)) / BLOCK_CUBE *
+                BLOCK_CUBE,
+            BLOCK_CUBE);
+    if (weightNzFlag_) {
+        baseKMax = min(ops::CeilAlign(basicBlockParam_.kSize, BLOCK_CUBE), baseKMax);
+        for (int64_t baseK = baseKMax; baseK >= BLOCK_CUBE; baseK -= BLOCK_CUBE) {
+            if (transB_) {
+                if (baseK % NZ_BASIC_BLOCK_ALIGN_SIZE != 0) {
+                    continue;
+                }
+            } else {
+                if (baseK % NZ_BASIC_BLOCK_ALIGN_SIZE != 0 ||
+                    basicBlockParam_.basicBlock.baseN % NZ_BASIC_BLOCK_ALIGN_SIZE != 0) {
+                    continue;
+                }
+            }
+
+            if (basicBlockParam_.basicBlock.baseM * baseK * BUFF_NUM_2 > platformParam_.l0aSize ||
+                basicBlockParam_.basicBlock.baseN * baseK * BUFF_NUM_2 > platformParam_.l0bSize) {
+                continue;
+            }
+
+            basicBlockParam_.basicBlock.baseK = baseK;
+            return true;
+        }
+    } else {
+        int baseK = min(ops::CeilAlign(basicBlockParam_.kSize, BLOCK_CUBE), ops::CeilAlign(baseKMax, VF_PROCESS_ELEM));
+        if (basicBlockParam_.basicBlock.baseM * baseK * BUFF_NUM_2 <= platformParam_.l0aSize &&
+            basicBlockParam_.basicBlock.baseN * baseK * BUFF_NUM_2 <= platformParam_.l0bSize) {
+            basicBlockParam_.basicBlock.baseK = baseK;
+            return true;
+        }
+    }
+    return false;
+}
+
 bool QuantBatchMatmulV4BasicBlockTiling::GetFinalResult()
 {
     bool ret = true;
@@ -607,7 +665,7 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetFinalResult()
         sort(optionalResults_.begin(), optionalResults_.end(), CompareOptionalResult);
         basicBlockParam_ = optionalResults_.front();
     } else {
-        OP_LOGW(opName_, "The optional results is empty, the last tiling result will be used");
+        ret = GetFallbackTiling();
     }
 
     PrintFinalResult(basicBlockParam_, ret);
