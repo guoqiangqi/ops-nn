@@ -81,9 +81,9 @@ __aicore__ inline void SetMaxValue(float &maxValue, float &offsetValue, float &o
         offsetValue = FP8_E4M3FN_MAX_VALUE;
         offsetDivValue = static_cast<float>(1.0) / FP8_E4M3FN_OFFSET_VALUE;
     } else if constexpr (IsSameType<yDtype, hifloat8_t>::value) {
-        maxValue = static_cast<float>(1.0) / HIFLOAT8_MAX_VALUE;
-        offsetValue = HIFLOAT8_MAX_VALUE;
-        offsetDivValue = static_cast<float>(1.0) / HIFLOAT8_OFFSET_VALUE;
+        maxValue = static_cast<float>(1.0) / tilingData_.dstTypeMax;
+        offsetValue = tilingData_.dstTypeMax;
+        offsetDivValue = static_cast<float>(1.0) / (tilingData_.dstTypeMax * 2);
     }
 }
 
