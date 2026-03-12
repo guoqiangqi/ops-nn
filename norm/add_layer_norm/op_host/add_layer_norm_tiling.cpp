@@ -476,7 +476,7 @@ static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
     bool meanShapeEmpty = !HasNoZero(meanShape, meanDimNum);
     if (x1ShapeEmpty && !meanShapeEmpty) {
         OP_LOGE("CheckAddLn", "When x1 shape is 0 , mean/rstd shape should be 0.");
-        return false
+        return false;
     }
     OP_CHECK_IF(x1ShapeEmpty, OP_LOGE("CheckAddLn", "Shape x1 have zero dim."), return false);
     OP_CHECK_IF(
