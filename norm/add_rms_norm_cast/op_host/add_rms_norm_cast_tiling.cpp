@@ -66,7 +66,7 @@ static void SetByDtype(ge::DataType dataType, uint32_t& dtypeTey, uint32_t& data
     }
 }
 
-static bool CheckDimMaxMin(const gert::TilingContext* context, size_t x1DimNum, size_t x2DimNum, size_t gammaDimNum, size_t y1DimNum, size_t y2DimNum) 
+static bool CheckDimMaxMin(const gert::TilingContext* context, size_t x1DimNum, size_t x2DimNum, size_t gammaDimNum, size_t y1DimNum, size_t y2DimNum, size_t xDimNum) 
 {
     OP_CHECK_IF(
         x1DimNum > MAX_DIM_NUM || x1DimNum < MIN_DIM_X,
@@ -119,10 +119,10 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
     size_t y1DimNum = y1_shape->GetStorageShape().GetDimNum();
     size_t y2DimNum = y2_shape->GetStorageShape().GetDimNum();
     size_t xDimNum = x_shape->GetStorageShape().GetDimNum();
-    bool ret0 = CheckDimMaxMin(context, x1DimNum, x2DimNum, gammaDimNum, y1DimNum, y2DimNum);
-    if (!ret0)
+    bool ret = CheckDimMaxMin(context, x1DimNum, x2DimNum, gammaDimNum, y1DimNum, y2DimNum, xDimNum);
+    if (!ret)
     {
-       return ret0;
+       return ret;
     }
     // check rstd/gamma shape
     bool rstdEmpty = false;
