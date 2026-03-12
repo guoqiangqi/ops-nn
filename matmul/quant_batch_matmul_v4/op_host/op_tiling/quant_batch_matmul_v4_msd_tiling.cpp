@@ -38,7 +38,7 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::GetShapeAttrsInfo()
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to analyze context_ info."),
                     return ge::GRAPH_FAILED);
     OP_LOGD(inputParams_.opName, "Input params: M K N [%ld, %ld, %ld], transposeA[%s], transposeB[%s]",
-             inputParams_.actualMSize, inputParams_.kSize, inputParams_.nSize,
+             actualMSize, inputParams_.kSize, inputParams_.nSize,
              inputParams_.transA ? "true" : "false", inputParams_.transB ? "true" : "false");
     return ge::GRAPH_SUCCESS;
 }
@@ -84,9 +84,9 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeAttrs()
     auto x1ScaleShape = GetOptionShape(X1_SCALE_IDX);
     auto x2ScaleShape = GetOptionShape(X2_SCALE_IDX);
     if (x1ScaleShape.GetDimNum() == 1 && x2ScaleShape.GetDimNum() == 1) {
-        inputParams_.antiQuantType = QuantBatchMatmulV4QuantType::K_C;
+        antiQuantType = QuantBatchMatmulV4QuantType::K_C;
     } else {
-        inputParams_.antiQuantType = QuantBatchMatmulV4QuantType::K_G;
+        antiQuantType = QuantBatchMatmulV4QuantType::K_G;
         const int64_t *groupSizePtr = attrs->GetAttrPointer<int64_t>(GROUP_SIZE_IDX);
         OP_TILING_CHECK(groupSizePtr == nullptr,
                         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size can not be nullptr."),
@@ -151,7 +151,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeInputs()
     inputParams_.aFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X1_IDX)->GetStorageFormat()));
     OP_TILING_CHECK(inputParams_.aFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat Only support Nd"), return false);
     inputParams_.bFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X2_IDX)->GetStorageFormat()));
-    if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
+    if (antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
         OP_TILING_CHECK(inputParams_.aFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat Only support Nd"), return false);
     }
     auto x1Shape = GetShape(X1_IDX);
@@ -161,7 +161,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeInputs()
                                                     x1ShapeLen), return false);
 
     inputParams_.mSize = x1Shape.GetDim(0) * 2;
-    inputParams_.actualMSize = x1Shape.GetDim(0);
+    actualMSize = x1Shape.GetDim(0);
     inputParams_.kSize = x1Shape.GetDim(1);
 
     if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ) {
@@ -198,9 +198,9 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeScalePerChannel(const gert::Shape &x1Sc
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input x1Scale dimension should equal to 1, but x1Scale dimension %lu", x1ScaleShapeLen),
                     return false);
     auto x1ScaleShapeSize = x1ScaleShape.GetDim(0);
-    OP_TILING_CHECK(static_cast<uint64_t>(x1ScaleShapeSize) != inputParams_.actualMSize,
+    OP_TILING_CHECK(static_cast<uint64_t>(x1ScaleShapeSize) != actualMSize,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x1Scale size should equal to mSize %zu, but x1Scale inner dim is %ld",
-                                                   inputParams_.actualMSize, x1ScaleShapeSize),
+                                                   actualMSize, x1ScaleShapeSize),
                     return false);
     OP_TILING_CHECK(x2ScaleShapeLen != 1,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input x2Scale dimension should equal to 1, but x2Scale dimension is %lu", x2ScaleShapeLen),
@@ -220,9 +220,9 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeScalePerGroup(const gert::Shape &x1Scal
                     return false);
     auto x1ScaleShapeInner = x1ScaleShape.GetDim(0);
     auto x1ScaleShapeOuter = x1ScaleShape.GetDim(1);
-    OP_TILING_CHECK(static_cast<uint64_t>(x1ScaleShapeInner) != inputParams_.actualMSize,
+    OP_TILING_CHECK(static_cast<uint64_t>(x1ScaleShapeInner) != actualMSize,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x1Scale inner dim should equal to mSize %zu, but x1Scale inner dim is %ld",
-                                                   inputParams_.actualMSize, x1ScaleShapeInner),
+                                                   actualMSize, x1ScaleShapeInner),
                     return false);
     OP_TILING_CHECK(x1ScaleShapeOuter != 1,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x1Scale outer dim should equal to 1, but x1Scale outer dim is %ld",
@@ -250,7 +250,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeScaleInputs()
     auto x2ScaleShape = GetOptionShape(X2_SCALE_IDX);
     auto x1ScaleShapeLen = x1ScaleShape.GetDimNum();
     auto x2ScaleShapeLen = x2ScaleShape.GetDimNum();
-    if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_C) {
+    if (antiQuantType == QuantBatchMatmulV4QuantType::K_C) {
         OP_TILING_CHECK(!AnalyzeScalePerChannel(x1ScaleShape, x2ScaleShape, x1ScaleShapeLen, x2ScaleShapeLen),
                         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "A8W4 perchannel scale check failed"),
                         return false);
@@ -285,7 +285,7 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
     OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "unable to get pointer of tiling data"),
                     return ge::GRAPH_FAILED);
-    if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
+    if (antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
         OP_TILING_CHECK(DoOpTilingPerGroup() == false,
                         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "unable to get pointer of tiling data"),
                         return ge::GRAPH_FAILED);
@@ -330,7 +330,7 @@ void QuantBatchMatmulV4MsdTiling::SetMatmulTilingFromBasicTiling()
     tilingData_->groupSize = inputParams_.groupSize;
     tilingData_->kSize = inputParams_.kSize;
     tilingData_->nSize = inputParams_.nSize;
-    tilingData_->mSize = inputParams_.actualMSize;
+    tilingData_->mSize = actualMSize;
     tilingData_->ubCalSize = 32U * 256U;
     tilingData_->vBaseM = 32;
     tilingData_->ubRestBytes = 9U * 32U * 256U;
@@ -367,7 +367,7 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerGroup()
     tilingData_->groupSize = inputParams_.groupSize;
     tilingData_->kSize = inputParams_.kSize;
     tilingData_->nSize = inputParams_.nSize;
-    tilingData_->mSize = inputParams_.actualMSize;
+    tilingData_->mSize = actualMSize;
     tilingData_->ubCalSize = UBCALSIZE;
     tilingData_->vBaseM = THIRTY_TWO;
     tilingData_->ubRestBytes = UBRESTBYTES;
@@ -457,7 +457,7 @@ uint64_t QuantBatchMatmulV4MsdTiling::GetTilingKey() const
     uint64_t trans =
         (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
     bool weightNz = inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ;
-    return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(inputParams_.antiQuantType), uint64_t(0),
+    return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(antiQuantType), uint64_t(0),
                               static_cast<uint64_t>(weightNz), static_cast<uint64_t>(KernelTemplateType::MSD_BASIS));
 }
 
@@ -531,7 +531,7 @@ bool QuantBatchMatmulV4MsdTiling::IsCapable()
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "K should be less than 29576 on the A8W4 scenario,"
                                                     "but now is %lu", inputParams_.kSize),
                     return false);
-    if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
+    if (antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
         OP_TILING_CHECK(inputParams_.kSize % inputParams_.groupSize != 0 ,
                         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "K should be divisible by groupSizek, but now k = %lu,"
                                                         "groupSize is %lu", inputParams_.kSize, inputParams_.groupSize),
