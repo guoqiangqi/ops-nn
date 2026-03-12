@@ -40,7 +40,8 @@ __aicore__ inline constexpr ConvolutionBackprop::CubeFormat GetFormat(int format
     }
 }
 
-template <typename xType, int xFormat, typename dedyType, int dedyFormat, typename yType, int yFormat, uint32_t l0cCondition = TPL_STREAM_DFL>
+template <typename xType, int xFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
+    bool isSplitKernelHW, uint32_t l0cCondition = TPL_STREAM_DFL>
 class Conv3dDw {
 public:
     __aicore__ inline void Init(
@@ -74,7 +75,7 @@ protected:
     using filterSizeDwType = ConvolutionBackprop::ConvType<TPosition::GM, ConvolutionBackprop::CubeFormat::ND, int32_t>;
     using dedyDwType = ConvolutionBackprop::ConvType<TPosition::GM, dedyCubeFormat, dedyType>;
     using yDwType = ConvolutionBackprop::ConvType<TPosition::GM, yCubeFormat, yType>;
-    static constexpr Conv3ddwConfig conv3ddwConfig = {l0cCondition};
+    static constexpr Conv3ddwConfig conv3ddwConfig = {isSplitKernelHW, l0cCondition};
     ConvolutionBackprop::Conv3DBackpropFilter<xDwType, filterSizeDwType, dedyDwType, yDwType, conv3ddwConfig> dw_;
     GlobalTensor<xType> xGm_;
     GlobalTensor<xType> dedyGm_;
@@ -233,7 +234,7 @@ protected:
     {
         const uint64_t segmentsNDH = Ceil(SINGLE_BLOCK_ADD_THRESHOLD, wo);
         segmentsH = AscendC::Std::min(segmentsNDH, ho);
-        if (unlikely(this->tiling_->isSplitKernelHW)) {
+        if (unlikely(isSplitKernelHW)) {
             segmentsH = AscendC::Std::min(segmentsH, HUGE_PADDING_HO_THRESHOLD);
         }
         segmentsND = AscendC::Std::min(Ceil(segmentsNDH, segmentsH), nd);
