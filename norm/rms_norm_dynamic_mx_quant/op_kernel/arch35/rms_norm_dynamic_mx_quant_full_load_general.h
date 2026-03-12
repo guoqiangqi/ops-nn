@@ -20,15 +20,15 @@
 
 namespace RmsNormDynamicMxQuantNs {
 
-struct LoopParamsFP8 {
-    int64_t runningBlockFactorDim0{0};
-    int64_t runningBlockFactorDim1{0};
-    int64_t runningUbFactorDim0{0};
-    int64_t runningUbFactorDim1{0};
-    int64_t runningTailUbFactorDim0{0};
-    int64_t runningTailUbFactorDim1{0};
-    int64_t isPad{0};
-};
+// struct LoopParamsFP8 {
+//     int64_t runningBlockFactorDim0{0};
+//     int64_t runningBlockFactorDim1{0};
+//     int64_t runningUbFactorDim0{0};
+//     int64_t runningUbFactorDim1{0};
+//     int64_t runningTailUbFactorDim0{0};
+//     int64_t runningTailUbFactorDim1{0};
+//     int64_t isPad{0};
+// };
 
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
@@ -54,11 +54,10 @@ public:
         // ParseTilingData(tilingData);
         // inputRowBytes_ = inputShapeDim1_ * sizeof(T_X);
         // outputDataRowBytes_ = inputShapeDim1_ * sizeof(uint8_t);
-        // tilingData_->numNMxBlockAligned = (inputShapeDim1_ + tilingData_->mxBlockSize - 1) / tilingData_->mxBlockSize;
-        // coreDim0RowCount_ = ubFactorDim0_ * blockFactorDim0_;
-        // ubFactorDim0Four_ = (ubFactorDim0_ + DIGIT_FOUR - 1) / DIGIT_FOUR * DIGIT_FOUR;
+        // tilingData_->numNMxBlockAligned = (inputShapeDim1_ + tilingData_->mxBlockSize - 1) /
+        // tilingData_->mxBlockSize; coreDim0RowCount_ = ubFactorDim0_ * blockFactorDim0_; ubFactorDim0Four_ =
+        // (ubFactorDim0_ + DIGIT_FOUR - 1) / DIGIT_FOUR * DIGIT_FOUR;
 
-        elementAfterReduce_ = Ops::Base::GetVRegSize() / UB_BLOCK_SIZE;
         // oneBlockCount_ = UB_BLOCK_SIZE / sizeof(T_X);
 
         // set gm
@@ -76,9 +75,9 @@ public:
 
         // xGm_.SetGlobalBuffer((__gm__ T_X*)x + blockIdx_ * coreDim0RowCount_ * (inputRowBytes_ / sizeof(T_X)));
         // yGm_.SetGlobalBuffer((__gm__ uint8_t*)y + blockIdx_ * coreDim0RowCount_ * outputDataRowBytes_);
-        // mxScaleGm_.SetGlobalBuffer((__gm__ uint8_t*)mxScale + blockIdx_ * coreDim0RowCount_ * tilingData_->numNMxBlockAligned);
-        // workspaceGm_.SetGlobalBuffer((__gm__ uint8_t*)workspace + blockIdx_ * coreDim0RowCount_ *
-        // tilingData_->numNMxBlockAligned);
+        // mxScaleGm_.SetGlobalBuffer((__gm__ uint8_t*)mxScale + blockIdx_ * coreDim0RowCount_ *
+        // tilingData_->numNMxBlockAligned); workspaceGm_.SetGlobalBuffer((__gm__ uint8_t*)workspace + blockIdx_ *
+        // coreDim0RowCount_ * tilingData_->numNMxBlockAligned);
 
         // buffer
         int64_t gammaAlignedSize = CeilAlign(tilingData_->numN * sizeof(T_GAMMA), UB_BLOCK_SIZE);
@@ -106,21 +105,25 @@ public:
 
         // tilingData_->hasPad = tilingData_->numNMxBlockAligned == tilingData_->numN ? 0 : 1;
 
-        int64_t rmsOutBufSize = CeilAlign(tilingData_->mUbFactor * tilingData_->numNMxBlockAligned * sizeof(T_X), UB_BLOCK_SIZE);
+        int64_t rmsOutBufSize =
+            CeilAlign(tilingData_->mUbFactor * tilingData_->numNMxBlockAligned * sizeof(T_X), UB_BLOCK_SIZE);
         pipe_->InitBuffer(rmsNormOutBuffer_, rmsOutBufSize);
 
         // pipe_->InitBuffer(
         //     inXQueue_, DOUBLE_BUFFER,
-        //     (ubFactorDim0_ * ubFactorDim1_ * tilingData_->mxBlockSize * sizeof(T_X) + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE *
+        //     (ubFactorDim0_ * ubFactorDim1_ * tilingData_->mxBlockSize * sizeof(T_X) + UB_BLOCK_SIZE - 1) /
+        //     UB_BLOCK_SIZE *
         //         UB_BLOCK_SIZE);
-        int64_t yOutBufSize = CeilAlign(tilingData_->mUbFactor * tilingData_->numNMxBlockAligned * sizeof(uint8_t), UB_BLOCK_SIZE);
+        int64_t yOutBufSize =
+            CeilAlign(tilingData_->mUbFactor * tilingData_->numNMxBlockAligned * sizeof(uint8_t), UB_BLOCK_SIZE);
         pipe_->InitBuffer(outYQueue_, DOUBLE_BUFFER, yOutBufSize);
-        // (ubFactorDim0Four_ * ubFactorDim1_ * tilingData_->mxBlockSize + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE);
-        // pipe_->InitBuffer(
+        // (ubFactorDim0Four_ * ubFactorDim1_ * tilingData_->mxBlockSize + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE *
+        // UB_BLOCK_SIZE); pipe_->InitBuffer(
         //     outMxScaleQueue_, DOUBLE_BUFFER,
         //     (ubFactorDim0_ * ubFactorDim1_ * sizeof(T_X) + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE);
 
-        int64_t maxBufSize = CeilAlign(tilingData_->mUbFactor * tilingData_->numNMxBlockNum * sizeof(T_X), UB_BLOCK_SIZE);
+        int64_t maxBufSize =
+            CeilAlign(tilingData_->mUbFactor * tilingData_->numNMxBlockNum * sizeof(T_X), UB_BLOCK_SIZE);
         pipe_->InitBuffer(maxExpBuffer_, maxBufSize);
         // (ubFactorDim0_ * ubFactorDim1_ * sizeof(T_X) + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE);
         pipe_->InitBuffer(maxhalfScaleBuffer_, maxBufSize);
@@ -142,6 +145,8 @@ public:
             f8Emax_ = FP8_E5M2_MAX_EXP;
             dtypeMax = FP8_E5M2_MAX;
         }
+
+        elementAfterReduce_ = Ops::Base::GetVRegSize() / UB_BLOCK_SIZE;
     }
 
     // __aicore__ inline void ParseTilingData(const RmsNormDynamicMxQuantFullLoadGeneralTilingData* tilingData) //
@@ -198,7 +203,8 @@ public:
         }
         int64_t xGmOffset = blockIdx_ * tilingData_->mPerCore * tilingData_->numN;
         int64_t rstdGmOffset = blockIdx_ * tilingData_->mPerCore;
-        int64_t mxScaleGmOffset = blockIdx_ * tilingData_->mPerCore * tilingData_->numNMxBlockAligned / tilingData_->mxBlockSize;
+        int64_t mxScaleGmOffset =
+            blockIdx_ * tilingData_->mPerCore * tilingData_->numNMxBlockAligned / tilingData_->mxBlockSize;
 
         int64_t curM = tilingData_->mPerCore;
         if (blockIdx_ == tilingData_->usedCoreNum - 1) {
@@ -475,14 +481,14 @@ public:
     }
 
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
-    __aicore__ inline void ComputeDynamicMxQuant<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
-        int64_t curMUb, int64_t xOffset, int64_t mxScaleOffset)
+    __aicore__ inline void ComputeDynamicMxQuant(int64_t curMUb, int64_t xOffset, int64_t mxScaleOffset)
     {
         // CopyIn(
         //     dim0LoopIdx, runningParams.runningBlockFactorDim1 - 1, runningParams.runningUbFactorDim0,
         //     runningParams.runningTailUbFactorDim1, runningParams.isPad);
 
-        // rmsNormOutBuffer_   curMUb * tilingData_->numNMxBlockAligned    tilingData_->numNMxBlockAligned = n*mxBlockSize
+        // rmsNormOutBuffer_   curMUb * tilingData_->numNMxBlockAligned    tilingData_->numNMxBlockAligned =
+        // n*mxBlockSize
 
         // int64_t tilingData_->numNMxBlockNum = tilingData_->numNMxBlockAligned / tilingData_->mxBlockSize;
 
@@ -491,8 +497,9 @@ public:
         // CopyOut(
         //     dim0LoopIdx, runningParams.runningBlockFactorDim1 - 1, runningParams.runningUbFactorDim0,
         //     runningParams.runningTailUbFactorDim1, tilingData_->hasPad);
-        CopyOutScaleAndY(xOffset, curMUb, mxScaleOffset, tilingData_->numNMxBlockNum);
-        // int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t usedFactorDim0, tilingData_->numNMxBlockNum, int64_t isContainPad);
+        CopyOutScaleAndY(xOffset, curMUb, mxScaleOffset);
+        // int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t usedFactorDim0, tilingData_->numNMxBlockNum, int64_t
+        // isContainPad);
     }
 
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
@@ -538,7 +545,8 @@ public:
             ComputeData<toBf16RoundMode, roundMode>(
                 srcAddr, halfScaleLocalAddr, outBufferLocalAddr, totalCountInUB, loopNum);
             uint32_t inputUpdateStride = realUbFactorDim1 * tilingData_->mxBlockSize;
-            uint32_t outputUpdateStride = tilingData_->numN;//((realUbFactorDim1 - 1) * tilingData_->mxBlockSize + tailDataCountNotAlign_);
+            uint32_t outputUpdateStride =
+                tilingData_->numN; //((realUbFactorDim1 - 1) * tilingData_->mxBlockSize + tailDataCountNotAlign_);
             outBufferLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(outBufferLocal.GetPhyAddr());
             DeletePadData(outLocalAddr, outBufferLocalAddr, realUbFactorDim0, inputUpdateStride, outputUpdateStride);
         } else {
@@ -551,7 +559,7 @@ public:
         // return;
     }
 
-    __aicore__ inline void CopyOutScaleAndY(int64_t xOffset, int64_t curMUb, int64_t mxScaleOffset, int64_t tilingData_->numNMxBlockNum)
+    __aicore__ inline void CopyOutScaleAndY(int64_t xOffset, int64_t curMUb, int64_t mxScaleOffset)
     {
         LocalTensor<uint8_t> outLocal = outYQueue_.DeQue<uint8_t>();
         DataCopyExtParams copyOutParamData = {0, 0, 0, 0, 0};
@@ -563,14 +571,14 @@ public:
         //     copyOutParamData.blockLen = ((usedFactorDim1 - 1) * tilingData_->mxBlockSize + tailDataCountNotAlign_);
         // }
         copyOutParamData.srcStride = 0;
-        copyOutParamData.dstStride = 0;//outputDataRowBytes_ - copyOutParamData.blockLen;
+        copyOutParamData.dstStride = 0; // outputDataRowBytes_ - copyOutParamData.blockLen;
 
         DataCopyPad<uint8_t, PaddingMode::Compact>(yGm_[xOffset], outLocal, copyOutParamData);
         outYQueue_.FreeTensor(outLocal);
 
         // DataCopyPad<uint8_t, PaddingMode::Compact>(
-        //     yGm_[dim0LoopIdx * ubFactorDim0_ * outputDataRowBytes_ + dim1LoopIdx * ubFactorDim1_ * tilingData_->mxBlockSize],
-        //     outLocal, copyOutParamData);
+        //     yGm_[dim0LoopIdx * ubFactorDim0_ * outputDataRowBytes_ + dim1LoopIdx * ubFactorDim1_ *
+        //     tilingData_->mxBlockSize], outLocal, copyOutParamData);
         LocalTensor<uint8_t> mxScaleLocal = outMxScaleQueue_.DeQue<uint8_t>();
         DataCopyExtParams copyOutParamScale = {0, 0, 0, 0, 0};
         copyOutParamScale.blockCount = curMUb;
@@ -579,8 +587,8 @@ public:
         copyOutParamScale.dstStride = tilingData_->numNMxBlockAligned - copyOutParamScale.blockLen;
         // PipeBarrier<PIPE_ALL>();
         // DataCopyPad<uint8_t, PaddingMode::Compact>(
-        //     workspaceGm_[dim0LoopIdx * ubFactorDim0_ * tilingData_->numNMxBlockAligned + dim1LoopIdx * ubFactorDim1_],
-        //     mxScaleLocal, copyOutParamScale);
+        //     workspaceGm_[dim0LoopIdx * ubFactorDim0_ * tilingData_->numNMxBlockAligned + dim1LoopIdx *
+        //     ubFactorDim1_], mxScaleLocal, copyOutParamScale);
 
         DataCopyPad<uint8_t, PaddingMode::Compact>(mxScaleGm_[mxScaleOffset], mxScaleLocal, copyOutParamScale);
         outMxScaleQueue_.FreeTensor(mxScaleLocal);
@@ -1118,8 +1126,8 @@ public:
     //     copyOutParamData.dstStride = outputDataRowBytes_ - copyOutParamData.blockLen;
 
     //     DataCopyPad<uint8_t, PaddingMode::Compact>(
-    //         yGm_[dim0LoopIdx * ubFactorDim0_ * outputDataRowBytes_ + dim1LoopIdx * ubFactorDim1_ * tilingData_->mxBlockSize],
-    //         outLocal, copyOutParamData);
+    //         yGm_[dim0LoopIdx * ubFactorDim0_ * outputDataRowBytes_ + dim1LoopIdx * ubFactorDim1_ *
+    //         tilingData_->mxBlockSize], outLocal, copyOutParamData);
 
     //     DataCopyExtParams copyOutParamScale = {0, 0, 0, 0, 0};
     //     copyOutParamScale.blockCount = usedFactorDim0;
@@ -1128,8 +1136,8 @@ public:
     //     copyOutParamScale.dstStride = tilingData_->numNMxBlockAligned - copyOutParamScale.blockLen;
     //     // PipeBarrier<PIPE_ALL>();
     //     DataCopyPad<uint8_t, PaddingMode::Compact>(
-    //         workspaceGm_[dim0LoopIdx * ubFactorDim0_ * tilingData_->numNMxBlockAligned + dim1LoopIdx * ubFactorDim1_],
-    //         mxScaleLocal, copyOutParamScale);
+    //         workspaceGm_[dim0LoopIdx * ubFactorDim0_ * tilingData_->numNMxBlockAligned + dim1LoopIdx *
+    //         ubFactorDim1_], mxScaleLocal, copyOutParamScale);
 
     //     outYQueue_.FreeTensor(outLocal);
     //     outMxScaleQueue_.FreeTensor(mxScaleLocal);
