@@ -184,7 +184,10 @@ void SetHf32Flag(const char* op_name, const gert::RuntimeAttrs *attrs, Conv3dBpF
     runInfoV2.hf32Flag = 0;
     if (runInfoV2.a_dtype == ge::DT_FLOAT && (attrs->GetAttrNum() > ENABLE_HF32_INDEX)) {
         auto enableHf32Ptr = attrs->GetBool(ENABLE_HF32_INDEX);
-        OP_CHECK_IF(enableHf32Ptr == nullptr, OP_LOGE(op_name, "get enable_hf32 attr is null"), return false);
+        if (enableHf32Ptr == nullptr) {
+            OP_LOGE(op_name, "get enable_hf32 attr is null");
+            return;
+        }
         bool enableHf32 = *enableHf32Ptr;
         OP_LOGD(op_name, "attr idx[%zu] enable_hf32 = %d", ENABLE_HF32_INDEX, enableHf32);
         runInfoV2.hf32Flag = static_cast<uint32_t>(enableHf32 ? 1 : 0);
