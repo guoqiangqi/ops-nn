@@ -9,22 +9,17 @@
  */
 
 /*!
- * \file erfinv_regbase_optiling.h
- * \brief
+ * \file erfinv_tiling_arch35.h
+ * \brief erfinv tiling
  */
-#ifndef OPS_BUILD_IN_OP_TILING_RUNTIME_ERFINV_REGBASE_OPTILING_H
-#define OPS_BUILD_IN_OP_TILING_RUNTIME_ERFINV_REGBASE_OPTILING_H
+#ifndef OP_NN_ACTIVATION_ERFINV_OP_HOST_ARCH35_TILING_H
+#define OP_NN_ACTIVATION_ERFINV_OP_HOST_ARCH35_TILING_H
 
 #include "register/tilingdata_base.h"
 #include "register/op_impl_registry.h"
 
 namespace optiling {
-
-BEGIN_TILING_DATA_DEF(ErfinvTilingData)
-TILING_DATA_FIELD_DEF_STRUCT(EleBaseTilingData, baseTiling);
-END_TILING_DATA_DEF;
-
-REGISTER_TILING_DATA_CLASS(Erfinv, ErfinvTilingData)
+using namespace Ops::Base;
 
 class ErfinvTiling {
 public:
@@ -38,11 +33,11 @@ protected:
     ge::graphStatus SetTilingData();
 
 private:
-    ErfinvTilingData tiling;
+    EleBaseTilingDataV2* tiling;
     gert::TilingContext* tilingContext;
     ge::DataType outputDtype;
     ge::DataType inputDtype;
     uint64_t dType = 0;
 };
 } // namespace optiling
-#endif // OPS_BUILD_IN_OP_TILING_RUNTIME_ERFINV_REGBASE_OPTILING_H
+#endif // OP_NN_ACTIVATION_ERFINV_OP_HOST_ARCH35_TILING_H

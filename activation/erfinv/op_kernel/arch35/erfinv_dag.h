@@ -13,15 +13,16 @@
  * \brief
  */
 
-#ifndef CANN_CUSTOM_OPS_ERFINV_DAG_H
-#define CANN_CUSTOM_OPS_ERFINV_DAG_H
+#ifndef OP_NN_ACTIVATION_ERFINV_DAG_H
+#define OP_NN_ACTIVATION_ERFINV_DAG_H
 
 #include "atvoss/util/dag.h"
 #include "atvoss/util/vec.h"
 #include "atvoss/util/placeholder.h"
 
 namespace ErfinvOp {
-using namespace AscendC;
+using namespace Ops::Base;
+
 const int CAST_MODE_NONE = 0;
 const int CAST_MODE_RINT = 1;
 constexpr uint32_t THREAD_NUM = 1024;
@@ -38,7 +39,7 @@ LAUNCH_BOUND(THREAD_NUM) inline void ErfinvSimtCompute(__ubuf__ T* x, __ubuf__ T
 #endif
 
 template <class T>
-struct ErfinvCustom : public AscendC::Vec::ElemwiseUnaryOP<T, T> {
+struct ErfinvCustom : public Vec::ElemwiseUnaryOP<T, T> {
     __aicore__ inline ErfinvCustom(LocalTensor<T>& dst, LocalTensor<T>& src, uint32_t count)
     {
 #ifdef __CCE_AICORE__
@@ -62,4 +63,4 @@ struct ErfinvDAG {
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 } // namespace ErfinvOp
-#endif // CANN_CUSTOM_OPS_ERFINV_DAG_H
+#endif // OP_NN_ACTIVATION_ERFINV_DAG_H
