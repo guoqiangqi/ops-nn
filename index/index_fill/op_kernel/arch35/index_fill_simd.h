@@ -186,31 +186,42 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
         uint64_t pnIdx = Div(blockIdx_, tilingData_.usedCoreNumQ);
         uint64_t nIdx = Mod(pnIdx, tilingData_.n);
         uint64_t dstOffset = pnIdx * tilingData_.q + qCoreId * tilingData_.blockFactorQ;
+
+        int64_t tileNumQ = tilingData_.blockFactorTileNumQ;
+        int64_t ubFactorQ = tilingData_.blockFactorUbFactorQ;
+        int64_t ubFactorTailQ = tilingData_.blockFactorUbTailQ;
+        if (qCoreId == tilingData_.usedCoreNumQ - 1) {
+            // 如果是Q的尾核
+            tileNumQ = tilingData_.blockTailTileNumQ;
+            ubFactorQ = tilingData_.blockTailUbFactorQ;
+            ubFactorTailQ = tilingData_.blockTailUbTailQ;
+        }
+
         if (maskGm_.GetValue(nIdx) == 1) {
-            for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ; i++) {
-                CommonCopyOut(yGm_, valLocal, dstOffset, tilingData_.blockFactorUbFactorQ);
-                dstOffset += tilingData_.blockFactorUbFactorQ;
+            for (uint64_t i = 0; i < tileNumQ - 1; i++) {
+                CommonCopyOut(yGm_, valLocal, dstOffset, ubFactorQ);
+                dstOffset += ubFactorQ;
             }
-            CommonCopyOut(yGm_, valLocal, dstOffset, tilingData_.blockFactorUbTailQ);
+            CommonCopyOut(yGm_, valLocal, dstOffset, ubFactorTailQ);
         } else {
-            for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ; i++) {
+            for (uint64_t i = 0; i < tileNumQ - 1; i++) {
                 LocalTensor<T> xLocal = xQueue_.AllocTensor<T>();
-                CommonCopyIn(xLocal, xGm_, dstOffset, tilingData_.blockFactorUbFactorQ);
+                CommonCopyIn(xLocal, xGm_, dstOffset, ubFactorQ);
                 xQueue_.EnQue<T>(xLocal);
 
                 xLocal = xQueue_.DeQue<T>();
-                CommonCopyOut(yGm_, xLocal, dstOffset, tilingData_.blockFactorUbFactorQ);
+                CommonCopyOut(yGm_, xLocal, dstOffset, ubFactorQ);
                 xQueue_.FreeTensor(xLocal);
 
-                dstOffset += tilingData_.blockFactorUbFactorQ;
+                dstOffset += ubFactorQ;
             }
 
             LocalTensor<T> xLocal = xQueue_.AllocTensor<T>();
-            CommonCopyIn(xLocal, xGm_, dstOffset, tilingData_.blockFactorUbTailQ);
+            CommonCopyIn(xLocal, xGm_, dstOffset, ubFactorTailQ);
             xQueue_.EnQue<T>(xLocal);
 
             xLocal = xQueue_.DeQue<T>();
-            CommonCopyOut(yGm_, xLocal, dstOffset, tilingData_.blockFactorUbTailQ);
+            CommonCopyOut(yGm_, xLocal, dstOffset, ubFactorTailQ);
             xQueue_.FreeTensor(xLocal);
         }
     } else {

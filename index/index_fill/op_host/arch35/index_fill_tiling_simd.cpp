@@ -82,12 +82,15 @@ void IndexFillSimdTiling::CalcUBBlock()
 
     uint64_t blockFactorAlignQ = Ops::Base::CeilAlign(blockFactorQ_, oneBlockNum);
     uint64_t blockFactorAlignMask = Ops::Base::CeilAlign(inputData.N, ubBlock / ge::GetSizeByDataType(ge::DT_INT8));
-    OP_LOGI(context_->GetNodeName(), "-----CalcUBBlock enter 02, blockFactorAlignQ:%llu, blockFactorAlignMask:%llu", blockFactorAlignQ, blockFactorAlignMask);
     uint64_t nBuffer = static_cast<uint64_t>(DOUBLE_BUFFER + 1);
+    OP_LOGI(context_->GetNodeName(), "-----CalcUBBlock enter 02, blockFactorAlignQ:%llu, dtypeSize:%llu, blockFactorAlignMask:%llu, ubSize:%llu", blockFactorAlignQ,
+        inputData.dtypeSize, blockFactorAlignMask, ubSize_);
     if (blockFactorAlignQ * inputData.dtypeSize * nBuffer + blockFactorAlignMask <= ubSize_) { // 一次全搬入，不需要切分
+        OP_LOGI(context_->GetNodeName(), "-----CalcUBBlock enter full, result:%llu", blockFactorAlignQ * inputData.dtypeSize * nBuffer + blockFactorAlignMask);
         blockFactorUbBufferMask_ = blockFactorAlignMask;
         blockFactorUbFactorQ_ = blockFactorAlignQ;
     } else {
+        OP_LOGI(context_->GetNodeName(), "-----CalcUBBlock enter load part");
         blockFactorUbBufferMask_ = std::min(MAX_MASK_SIZE, blockFactorAlignMask);
         blockFactorUbFactorQ_ = Ops::Base::FloorAlign((ubSize_ - blockFactorUbBufferMask_) / nBuffer / inputData.dtypeSize, oneBlockNum);
         if (blockFactorUbFactorQ_ * TWO > blockFactorQ_) {
@@ -103,10 +106,14 @@ void IndexFillSimdTiling::CalcUBBlock()
 
     uint64_t blockTailAlignQ = Ops::Base::CeilAlign(blockTailQ_, oneBlockNum);
     uint64_t blockTailAlignMask = Ops::Base::CeilAlign(inputData.N, ubBlock / ge::GetSizeByDataType(ge::DT_INT8));
+    OP_LOGI(context_->GetNodeName(), "-----CalcUBBlock enter 02, blockTailAlignQ:%llu, dtypeSize:%llu, blockTailAlignMask:%llu, ubSize:%llu", blockTailAlignQ,
+        inputData.dtypeSize, blockTailAlignMask, ubSize_);
     if (blockTailAlignQ * inputData.dtypeSize * nBuffer + blockTailAlignMask <= ubSize_) { // 一次全搬入，不需要切分
+        OP_LOGI(context_->GetNodeName(), "-----CalcUBBlock tail enter full, result:%llu", blockTailAlignQ * inputData.dtypeSize * nBuffer + blockTailAlignMask);
         blockTailUbBufferMask_ = blockTailAlignMask;
         blockTailUbFactorQ_ = blockTailAlignQ;
     } else {
+        OP_LOGI(context_->GetNodeName(), "-----CalcUBBlock tail enter load part");
         blockTailUbBufferMask_ = std::min(MAX_MASK_SIZE, blockTailAlignMask);
         blockTailUbFactorQ_ = Ops::Base::FloorAlign((ubSize_ - blockTailUbBufferMask_) / nBuffer / inputData.dtypeSize, oneBlockNum);
         if (blockTailUbFactorQ_ * TWO > blockTailQ_) {

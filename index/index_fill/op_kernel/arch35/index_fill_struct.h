@@ -105,7 +105,7 @@ public:
     int64_t usedCoreNumPN;
     int64_t tailBlockNumPN;                // 表示前tailBlockNumPN个核，多处理一个block.
     int64_t usedCoreNumQ;
-    int64_t blockFactorQ;                  // 核间切分Q,每个核处理的大小
+    int64_t blockFactorQ;                  // AICore核分布可以看成是(corePN, coreQ)两个维度的分布。blockFactorQ表示将Q按照coreQ分核,每个核要处理的大小
     int64_t blockTailQ;
     int64_t blockFactorUbBufferMask;
     int64_t blockFactorTileNumQ;
