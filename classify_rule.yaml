@@ -1512,30 +1512,12 @@ loss-c@ops-nn:
         - ops/ops-nn/loss/soft_margin_loss_grad/examples/
         - ops/ops-nn/loss/soft_margin_loss_grad/tests/
         - ops/ops-nn/loss/sparse_softmax_cross_entropy_with_logits/tests/
-        - ops/ops-nn/optim/adam_apply_one/examples/
-        - ops/ops-nn/optim/adam_apply_one/tests/
-        - ops/ops-nn/optim/adam_apply_one_with_decay/examples/
-        - ops/ops-nn/optim/adam_apply_one_with_decay/tests/
-        - ops/ops-nn/optim/adam_apply_one_with_decay_assign/examples/
-        - ops/ops-nn/optim/adam_apply_one_with_decay_assign/tests/
-        - ops/ops-nn/optim/advance_step/examples/
-        - ops/ops-nn/optim/advance_step/tests/
-        - ops/ops-nn/optim/apply_adagrad_d/examples/
-        - ops/ops-nn/optim/apply_adagrad_d/tests/
-        - ops/ops-nn/optim/apply_adam_d/examples/
-        - ops/ops-nn/optim/apply_adam_d/tests/
-        - ops/ops-nn/optim/apply_adam_w/examples/
-        - ops/ops-nn/optim/apply_adam_w/tests/
         - ops/ops-nn/optim/apply_adam_w_quant/examples/
         - ops/ops-nn/optim/apply_adam_w_quant/tests/
         - ops/ops-nn/optim/apply_adam_w_v2/examples/
         - ops/ops-nn/optim/apply_adam_w_v2/tests/
-        - ops/ops-nn/optim/apply_ftrl/tests/
         - ops/ops-nn/optim/apply_fused_ema_adam/examples/
         - ops/ops-nn/optim/apply_fused_ema_adam/tests/
-        - ops/ops-nn/optim/apply_gradient_descent/examples/
-        - ops/ops-nn/optim/apply_gradient_descent/tests/
-        - ops/ops-nn/optim/apply_momentum/tests/
       non_delivery: null
       open_source: null
 
