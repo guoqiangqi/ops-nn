@@ -338,10 +338,10 @@ bool AddRmsNormDynamicMxQuantTiling::CheckMxScaleShape()
     size_t xRank = x1Shape.GetDimNum();
 
     // mxscale rank必须等于x rank（只针对尾轴，不像通用DynamicMxQuant那样 rank+1）
-    if (mxscaleShape.GetDimNum() != xRank) {
+    if (mxscaleShape.GetDimNum() != xRank + 1 ) {
         OP_LOGE(nodeName.c_str(),
                 "Output mxscale rank[%zu] should be equal to x rank[%zu].",
-                mxscaleShape.GetDimNum(), xRank);
+                mxscaleShape.GetDimNum(), xRank + 1);
         return false;
     }
 
