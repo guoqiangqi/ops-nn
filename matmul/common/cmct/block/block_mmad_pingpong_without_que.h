@@ -441,6 +441,7 @@ public:
 #else
         if (isSplitSingleK_ && !isFirstSplitK_) {
             AscendC::SetAtomicAdd<float>();
+            PipeBarrier<PIPE_FIX>();
         }
         AscendC::DataCopyCO12DstParams intriParams;
         intriParams.nSize = baseN;
@@ -497,7 +498,7 @@ public:
         fixpipeParams.params.dstNdStride = 1;                                 // dstNdStride
         AscendC::Fixpipe<C_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal, c1Local, fixpipeParams);
     }
-    
+
     // 重载GlobalTensor
     __aicore__ inline void DoubleCopyOut(
         const AscendC::GlobalTensor<C_T>& cGlobal, uint64_t l0cOffset, uint64_t baseM, uint64_t baseN)
@@ -935,7 +936,7 @@ private:
             return isBias_ && kIter0 == 0 && kIter1 == 0 && isFirstSplitK_;
         } else {
             return isBias_ && kIter0 == 0 && kIter1 == 0;
-        } 
+        }
     }
 
     __aicore__ inline void Mmad(
