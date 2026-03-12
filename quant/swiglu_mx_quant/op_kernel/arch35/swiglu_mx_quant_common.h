@@ -86,6 +86,9 @@ constexpr uint16_t ABS_FOR_UINT16 = 0x7fff;
 constexpr uint32_t MAN_FOR_FP32 = 0x007fffff;
 constexpr float INV_DTYPE_MAX = 0;
 constexpr uint32_t MAN_MASK_FP32 = 0x007fffff;
+constexpr uint32_t ZERO_FOR_ALL = 0x00000000;
+constexpr uint32_t EXP_254 = 0x000000fe;
+constexpr uint32_t HALF_FOR_MAN = 0x00400000;
 constexpr int64_t OUT_ELE_NUM_ONE_BLK = 64;
 static constexpr AscendC::MicroAPI::DivSpecificMode DIV_MODE = {
      AscendC::MicroAPI::MaskMergeMode::ZEROING,
