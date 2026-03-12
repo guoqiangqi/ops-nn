@@ -29,6 +29,7 @@
 
 namespace optiling
 {
+using TilingBaseClass = Ops::NN::Optiling::TilingBaseClass;
  
 struct AvgPoolCommon {
     int64_t nDim; 
