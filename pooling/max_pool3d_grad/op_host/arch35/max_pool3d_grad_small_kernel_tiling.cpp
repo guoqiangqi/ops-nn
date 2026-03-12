@@ -56,7 +56,8 @@ uint64_t MaxPool3DGradNCDHWSmallKernelTiling::GetTilingKey() const
     uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
     uint32_t isChannelLast = 0;
     uint32_t isSimt = 0;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, base->GetSplitData().isCheckRange);
+    uint32_t useINT64Index = 0;
+    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, base->GetSplitData().isCheckRange, useINT64Index);
 }
 
 ge::graphStatus MaxPool3DGradNCDHWSmallKernelTiling::DoOpTiling()
