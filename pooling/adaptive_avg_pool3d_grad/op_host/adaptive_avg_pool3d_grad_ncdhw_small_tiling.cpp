@@ -15,6 +15,7 @@
 #include "platform/platform_info.h"
 #include "op_host/tiling_templates_registry.h"
 #include "adaptive_avg_pool3d_grad_ncdhw_small_tiling.h"
+#include <iostream>
 
 namespace optiling {
 //判断窗口是否重叠
@@ -57,6 +58,7 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
 
     // 不满足小kernel模板
     if (!(nc > baseData.vRegSize / 2 && kernelSize < 256)) {
+        std::cout<<"未进入到小kernel模板里"<<std::endl;
         return false;
     }
     // ub is not enough 
@@ -65,6 +67,7 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
     splitData.hOutputInner = 1;
     splitData.wOutputInner = std::min(inputData.wX, baseData.proDataNumInOneBeat);
     DoBufferCalculate();
+    std::cout<<"进入到小kernel模板里"<<std::endl;
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 
