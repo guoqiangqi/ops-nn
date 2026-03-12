@@ -12,7 +12,7 @@
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnn_ops_nn_sigmoid_cross_entropy_with_logits_grad_v2.h"
+#include "aclnn_binary_cross_entropy_with_logits_backward.h"
 #include "aclnn/aclnn_base.h"
 
 #define CHECK_RET(cond, return_expr) \
@@ -164,19 +164,19 @@ int main() {
   // 3. 调用 CANN 算子库 API
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
-  // 定义 reduction 属性
-  char reduction[] = "mean";
+    // 定义 reduction 属性: None=0, Mean=1, Sum=2
+    int64_t reduction = 1;
 
-  // 调用 aclnnSigmoidCrossEntropyWithLogitsGradV2 第一段接口
-  // 注意参数顺序：predict, target, dout, weight, pos_weight, reduction, gradient, workspaceSize, executor
-  ret = aclnnSigmoidCrossEntropyWithLogitsGradV2GetWorkspaceSize(
-      predictTensor, targetTensor, doutTensor, weightTensor, posWeightTensor, 
-      reduction, 
+    // 调用 aclnnBinaryCrossEntropyWithLogitsBackward 第一段接口
+    // 参数顺序：gradOutput(dout), self(predict), target, weight, pos_weight, reduction, out, workspaceSize, executor
+    ret = aclnnBinaryCrossEntropyWithLogitsBackwardGetWorkspaceSize(
+      doutTensor, predictTensor, targetTensor, weightTensor, posWeightTensor,
+      reduction,
       outputTensor, &workspaceSize, &executor);
 
   if (ret != ACL_SUCCESS) {
     const char* err_msg = aclGetRecentErrMsg();
-    LOG_PRINT("aclnnSigmoidCrossEntropyWithLogitsGradV2GetWorkspaceSize failed. ERROR: %d\n", ret);
+    LOG_PRINT("aclnnBinaryCrossEntropyWithLogitsBackwardGetWorkspaceSize failed. ERROR: %d\n", ret);
     if (err_msg != nullptr) {
       LOG_PRINT("Recent error: %s\n", err_msg);
     }
@@ -191,9 +191,9 @@ int main() {
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
 
-  // 调用 aclnnSigmoidCrossEntropyWithLogitsGradV2 第二段接口
-  ret = aclnnSigmoidCrossEntropyWithLogitsGradV2(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSigmoidCrossEntropyWithLogitsGradV2 failed. ERROR: %d\n", ret); return ret);
+  // 调用 aclnnBinaryCrossEntropyWithLogitsBackward 第二段接口
+  ret = aclnnBinaryCrossEntropyWithLogitsBackward(workspaceAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBinaryCrossEntropyWithLogitsBackward failed. ERROR: %d\n", ret); return ret);
 
   // 4. 同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
