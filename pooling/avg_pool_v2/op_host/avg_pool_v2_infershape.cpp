@@ -23,6 +23,7 @@
 #include "util/shape_util.h"//#include "built-in/op_proto/util/pooling_infer_utils.h"
 #include "error_util.h" // #include "graph/common_error_codes.h"
 #include "register/op_impl_registry.h"
+#include <map>
 
 /*
 REG_OP(AvgPoolV2)
@@ -41,6 +42,33 @@ REG_OP(AvgPoolV2)
 
 using namespace ge;
 using namespace gert;
+
+const size_t SUPPORTED_DIM_NUM = 4;
+static map<ge::Format, std::string> format2str = {
+    {ge::Format::FORMAT_NCHW, "NCHW"}, {ge::Format::FORMAT_NHWC, "NHWC"}, {ge::Format::FORMAT_HWCN, "HWCN"},
+    {ge::Format::FORMAT_DHWNC, "DHWNC"}, {ge::Format::FORMAT_DHWCN, "DHWCN"}, {ge::Format::FORMAT_NDHWC, "NDHWC"},
+    {ge::Format::FORMAT_NCDHW, "NCDHW"}};
+
+template <typename T>
+static std::string ConcatString(const T& arg) {
+  std::ostringstream oss;
+  oss << arg;
+  return oss.str();
+}
+
+template <typename T, typename... Ts>
+static std::string ConcatString(const T& arg, const Ts& ... arg_left) {
+  std::ostringstream oss;
+  oss << arg;
+  oss << ConcatString(arg_left...);
+  return oss.str();
+}
+
+std::string OtherErrMsg(const std::string& error_detail) {
+  std::string msg = error_detail;
+  return msg;
+}
+
 namespace ops {
 // proto input
 const size_t X_IDX_AVGPOOLV2 = 0;
@@ -124,8 +152,8 @@ static graphStatus GetAvgPoolV2XShape(const gert::CompileTimeTensorDesc* tensorD
     }
 
     const gert::Shape* shapeIn = context->GetInputShape(X_IDX_AVGPOOLV2);
-    OP_LOGE_IF(shapeIn == nullptr, GRAPH_FAILED, opName, "fmap is null.");
-    OP_LOGE_IF(shapeIn->GetDimNum() != SUPPORTED_DIM_NUM, GRAPH_FAILED, opName,
+    OP_CHECK_IF(shapeIn == nullptr, GRAPH_FAILED, opName, "fmap is null.");
+    OP_CHECK_IF(shapeIn->GetDimNum() != SUPPORTED_DIM_NUM, GRAPH_FAILED, opName,
         "Not support input xShape dimnum %lu.", shapeIn->GetDimNum());
 
     // Set x shape into structure
@@ -134,7 +162,7 @@ static graphStatus GetAvgPoolV2XShape(const gert::CompileTimeTensorDesc* tensorD
     inputs.inH = shapeIn->GetDim(inputs.xhPosition);
     inputs.inW = shapeIn->GetDim(inputs.xwPosition);
 
-    OP_LOGE_IF(inputs.inC < 1, GRAPH_FAILED, opName,
+    OP_CHECK_IF(inputs.inC < 1, GRAPH_FAILED, opName,
         "x channel should be greater than or equal to 1. actual is: %ld", inputs.inC);
 
     return GRAPH_SUCCESS;
@@ -143,10 +171,10 @@ static graphStatus GetAvgPoolV2XShape(const gert::CompileTimeTensorDesc* tensorD
 static graphStatus SetAvgPoolV2Output(InferShapeContext* context, AvgPoolV2Inputs& inputs, const std::string& opName)
 {
     const gert::CompileTimeTensorDesc* tensordescOutput = context->GetOutputDesc(OUT_IDX_AVGPOOLV2);
-    OP_LOGE_IF(tensordescOutput == nullptr, GRAPH_FAILED, opName, "Get output failed.");
+    OP_CHECK_IF(tensordescOutput == nullptr, GRAPH_FAILED, opName, "Get output failed.");
     auto formatOut = tensordescOutput->GetOriginFormat();
     auto shapeOut = context->GetOutputShape(OUT_IDX_AVGPOOLV2);
-    OP_LOGE_IF(shapeOut == nullptr, GRAPH_FAILED, opName, "Get shapeOut failed.");
+    OP_CHECK_IF(shapeOut == nullptr, GRAPH_FAILED, opName, "Get shapeOut failed.");
     shapeOut->SetDimNum(SUPPORTED_DIM_NUM);
     // NC1HWC0(NCHW/NHWC)
     if (formatOut == Format::FORMAT_NCHW || formatOut == Format::FORMAT_NHWC) {
@@ -170,21 +198,21 @@ static graphStatus InferShapeForAvgPoolV2(InferShapeContext* context)
 
     // Define runtime attrs of avgpoolv2
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
-    OP_LOGE_IF(attrs == nullptr, GRAPH_FAILED, opName, "Get attrs failed.");
+    OP_CHECK_IF(attrs == nullptr, GRAPH_FAILED, opName, "Get attrs failed.");
 
     // Get input desc
     const gert::CompileTimeTensorDesc* tensorDescIn = context->GetInputDesc(X_IDX_AVGPOOLV2);
-    OP_LOGE_IF(tensorDescIn == nullptr, GRAPH_FAILED, opName, "Get fmap failed.");
+    OP_CHECK_IF(tensorDescIn == nullptr, GRAPH_FAILED, opName, "Get fmap failed.");
 
     // Get output desc
     const gert::CompileTimeTensorDesc* tensorDescOutput = context->GetOutputDesc(OUT_IDX_AVGPOOLV2);
-    OP_LOGE_IF(tensorDescOutput == nullptr, GRAPH_FAILED, opName, "Get output failed.");
+    OP_CHECK_IF(tensorDescOutput == nullptr, GRAPH_FAILED, opName, "Get output failed.");
 
     // Get input ksize
     const gert::ContinuousVector* ksizePtr = attrs->GetAttrPointer<gert::ContinuousVector>(KSIZE_IDX_AVGPOOLV2);
-    OP_LOGE_IF(ksizePtr == nullptr, GRAPH_FAILED, opName, "Get ksize failed.");
+    OP_CHECK_IF(ksizePtr == nullptr, GRAPH_FAILED, opName, "Get ksize failed.");
     const int64_t* ksizeArray = static_cast<const int64_t*>(ksizePtr->GetData());
-    OP_LOGE_IF(ksizeArray == nullptr, GRAPH_FAILED, opName, "ksize is null");
+    OP_CHECK_IF(ksizeArray == nullptr, GRAPH_FAILED, opName, "ksize is null");
 
     if (ksizePtr->GetSize() != DIM_SIZE4) {
         std::string errMsg =
@@ -195,9 +223,9 @@ static graphStatus InferShapeForAvgPoolV2(InferShapeContext* context)
 
     // Get input strides
     const gert::ContinuousVector* stridesPtr = attrs->GetAttrPointer<gert::ContinuousVector>(STRIDES_IDX_AVGPOOLV2);
-    OP_LOGE_IF(stridesPtr == nullptr, GRAPH_FAILED, opName, "Get strides failed.");
+    OP_CHECK_IF(stridesPtr == nullptr, GRAPH_FAILED, opName, "Get strides failed.");
     const int64_t* stridesArray = static_cast<const int64_t*>(stridesPtr->GetData());
-    OP_LOGE_IF(stridesArray == nullptr, GRAPH_FAILED, opName, "Stride is null.");
+    OP_CHECK_IF(stridesArray == nullptr, GRAPH_FAILED, opName, "Stride is null.");
 
     if (stridesPtr->GetSize() != DIM_SIZE4) {
         std::string errMsg =
@@ -209,9 +237,9 @@ static graphStatus InferShapeForAvgPoolV2(InferShapeContext* context)
     // Get input data_format
     const gert::ContinuousVector* dataFormatPtr =
         attrs->GetAttrPointer<gert::ContinuousVector>(DATA_FORMAT_IDX_AVGPOOLV2);
-    OP_LOGE_IF(dataFormatPtr == nullptr, GRAPH_FAILED, opName, "Get data format failed.");
+    OP_CHECK_IF(dataFormatPtr == nullptr, GRAPH_FAILED, opName, "Get data format failed.");
     const char* dataFormatArray = static_cast<const char*>(dataFormatPtr->GetData());
-    OP_LOGE_IF(dataFormatArray == nullptr, GRAPH_FAILED, opName, "data format is null.");
+    OP_CHECK_IF(dataFormatArray == nullptr, GRAPH_FAILED, opName, "data format is null.");
 
     // Get input padding mode
     const char* paddingModePtr = attrs->GetAttrPointer<char>(PADDING_MODE_IDX_AVGPOOLV2);
@@ -219,12 +247,12 @@ static graphStatus InferShapeForAvgPoolV2(InferShapeContext* context)
 
     // Get input pads
     const gert::ContinuousVector* padsPtr = attrs->GetAttrPointer<gert::ContinuousVector>(PADS_IDX_AVGPOOLV2);
-    OP_LOGE_IF(padsPtr == nullptr, GRAPH_FAILED, opName, "Get pads failed.");
+    OP_CHECK_IF(padsPtr == nullptr, GRAPH_FAILED, opName, "Get pads failed.");
     const int64_t* padsArray = static_cast<const int64_t*>(padsPtr->GetData());
-    OP_LOGE_IF(padsArray == nullptr, GRAPH_FAILED, opName, "pads is null.");
+    OP_CHECK_IF(padsArray == nullptr, GRAPH_FAILED, opName, "pads is null.");
 
     auto pSize = padsPtr->GetSize();
-    OP_LOGE_IF(pSize != PAD_SIZE_LIMIT, GRAPH_FAILED, context->GetNodeName(),
+    OP_CHECK_IF(pSize != PAD_SIZE_LIMIT, GRAPH_FAILED, context->GetNodeName(),
         "pads list should be 4D, actual is: %ld.", pSize);
 
     // Set pads into structure-[AvgPoolV2Inputs]
@@ -235,11 +263,11 @@ static graphStatus InferShapeForAvgPoolV2(InferShapeContext* context)
 
     // Get input global padding
     const bool* globalPoolingPtr = attrs->GetAttrPointer<bool>(GLOBAL_POOLING_IDX_AVGPOOLV2);
-    OP_LOGE_IF(globalPoolingPtr == nullptr, GRAPH_FAILED, opName, "Get global pooling failed.");
+    OP_CHECK_IF(globalPoolingPtr == nullptr, GRAPH_FAILED, opName, "Get global pooling failed.");
 
     // Get input ceil_mode
     const bool* ceilModeFlag = attrs->GetAttrPointer<bool>(CEIL_MODE_IDX_AVGPOOLV2);
-    OP_LOGE_IF(ceilModeFlag == nullptr, GRAPH_FAILED, opName, "Get ceil mode failed.");
+    OP_CHECK_IF(ceilModeFlag == nullptr, GRAPH_FAILED, opName, "Get ceil mode failed.");
 
     // Get input shape of avgpoolv2
     if (GetAvgPoolV2XShape(tensorDescIn, opName, context, dataFormatArray, inputs) != GRAPH_SUCCESS) {
