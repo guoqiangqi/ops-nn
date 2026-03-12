@@ -203,12 +203,11 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
     #else
         {
             GET_TILING_DATA(tilingData, tiling);
-            const auto* tilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams*>(tilingData);
-            uint64_t m      = tilingData_->matmulTiling.M;
-            uint64_t n      = tilingData_->matmulTiling.N;
-            uint64_t k      = tilingData_->matmulTiling.Ka;
-            uint64_t batchC = tilingData_->params.batchC;
-            uint64_t totalCores = tilingData_->matmulTiling.usedCoreNum;
+            uint64_t m      = tilingData.matmulTiling.M;
+            uint64_t n      = tilingData.matmulTiling.N;
+            uint64_t k      = tilingData.matmulTiling.Ka;
+            uint64_t batchC = tilingData.params.batchC;
+            uint64_t totalCores = tilingData.matmulTiling.usedCoreNum;
             
             QbmmInt4ToInt8Preprocess preprocessOp;
             preprocessOp.Init(x1, x2, user1, tPipe, m, n, k, batchC, totalCores); 
