@@ -236,8 +236,11 @@ private:
         inQueueX2.FreeTensor(xLocal2);
         outQueueX.EnQue<T_X>(xOutLocal);
 
+        LocalTensor<T_X> xLocal = outQueueX.DeQue<T_X>();
+        outQueueX.FreeTensor(xLocal);
+
         // --- CopyOut x ---
-        CopyOutX(offset, curRows);
+        // CopyOutX(offset, curRows);
         PipeBarrier<PIPE_ALL>();
 
         // --- ReduceSum(x^2) ---
@@ -266,7 +269,9 @@ private:
         }
         outQueueRstd.FreeTensor(rstdLocal);
         outQueueX.EnQue<T_X>(yLocal);
-        CopyOutY(offset, curRows);
+        // CopyOutY(offset, curRows);
+        LocalTensor<T_X> xLocal = outQueueX.DeQue<T_X>();
+        outQueueX.FreeTensor(xLocal);
         PipeBarrier<PIPE_ALL>();
         // yLocal = outQueueX.DeQue<T_X>();
 
