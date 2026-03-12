@@ -1364,11 +1364,91 @@ HPTG3@ops-nn:
       kernel_style: null
     unrelease:
       test_code:
+        - ops/ops-nn/loss/binary_cross_entropy/examples/
+        - ops/ops-nn/loss/binary_cross_entropy/tests/
+        - ops/ops-nn/loss/binary_cross_entropy_grad/examples/
+        - ops/ops-nn/loss/binary_cross_entropy_grad/tests/
+        - ops/ops-nn/loss/chamfer_distance_grad/examples/
+        - ops/ops-nn/loss/chamfer_distance_grad/tests/
+        - ops/ops-nn/loss/cross_entropy_loss/examples/
+        - ops/ops-nn/loss/cross_entropy_loss/tests/
+        - ops/ops-nn/loss/cross_entropy_loss_grad/examples/
+        - ops/ops-nn/loss/cross_entropy_loss_grad/tests/
+        - ops/ops-nn/loss/cross_v2/examples/
+        - ops/ops-nn/loss/cross_v2/tests/
         - ops/ops-nn/loss/ctc_loss_v2/examples/
+        - ops/ops-nn/loss/ctc_loss_v2/tests/
         - ops/ops-nn/loss/ctc_loss_v2_grad/examples/
+        - ops/ops-nn/loss/ctc_loss_v2_grad/tests/
+        - ops/ops-nn/loss/ctc_loss_v3/examples/
+        - ops/ops-nn/loss/ctc_loss_v3/tests/
+        - ops/ops-nn/loss/ctc_loss_v3_grad/examples/
+        - ops/ops-nn/loss/ctc_loss_v3_grad/tests/
+        - ops/ops-nn/loss/fused_cross_entropy_loss_with_max_sum/examples/
+        - ops/ops-nn/loss/fused_cross_entropy_loss_with_max_sum/tests/
+        - ops/ops-nn/loss/kl_div_loss_grad/examples/
+        - ops/ops-nn/loss/kl_div_loss_grad/tests/
+        - ops/ops-nn/loss/l1_loss_grad/examples/
+        - ops/ops-nn/loss/l1_loss_grad/tests/
+        - ops/ops-nn/loss/l2_loss/examples/
+        - ops/ops-nn/loss/l2_loss/tests/
+        - ops/ops-nn/loss/logit/examples/
+        - ops/ops-nn/loss/logit/tests/
+        - ops/ops-nn/loss/logit_grad/examples/
+        - ops/ops-nn/loss/logit_grad/tests/
+        - ops/ops-nn/loss/lp_loss/examples/
+        - ops/ops-nn/loss/lp_loss/tests/
         - ops/ops-nn/loss/mse_loss/examples/
+        - ops/ops-nn/loss/mse_loss/tests/
+        - ops/ops-nn/loss/mse_loss_grad/examples/
+        - ops/ops-nn/loss/mse_loss_grad/tests/
+        - ops/ops-nn/loss/mse_loss_grad_v2/examples/
+        - ops/ops-nn/loss/mse_loss_grad_v2/tests/
+        - ops/ops-nn/loss/mse_loss_v2/examples/
+        - ops/ops-nn/loss/mse_loss_v2/tests/
+        - ops/ops-nn/loss/multilabel_margin_loss/examples/
+        - ops/ops-nn/loss/multilabel_margin_loss/tests/
+        - ops/ops-nn/loss/nll_loss/examples/
+        - ops/ops-nn/loss/nll_loss/tests/
+        - ops/ops-nn/loss/nll_loss_grad/examples/
+        - ops/ops-nn/loss/nll_loss_grad/tests/
+        - ops/ops-nn/loss/sigmoid_cross_entropy_with_logits_grad_v2/examples/
+        - ops/ops-nn/loss/sigmoid_cross_entropy_with_logits_grad_v2/tests/
+        - ops/ops-nn/loss/sigmoid_cross_entropy_with_logits_v2/examples/
+        - ops/ops-nn/loss/sigmoid_cross_entropy_with_logits_v2/tests/
+        - ops/ops-nn/loss/smooth_l1_loss_grad_v2/examples/
+        - ops/ops-nn/loss/smooth_l1_loss_grad_v2/tests/
+        - ops/ops-nn/loss/smooth_l1_loss_v2/examples/
+        - ops/ops-nn/loss/smooth_l1_loss_v2/tests/
+        - ops/ops-nn/loss/soft_margin_loss/examples/
+        - ops/ops-nn/loss/soft_margin_loss/tests/
+        - ops/ops-nn/loss/soft_margin_loss_grad/examples/
+        - ops/ops-nn/loss/soft_margin_loss_grad/tests/
         - ops/ops-nn/loss/sparse_softmax_cross_entropy_with_logits/tests/
+        - ops/ops-nn/optim/adam_apply_one/examples/
+        - ops/ops-nn/optim/adam_apply_one/tests/
+        - ops/ops-nn/optim/adam_apply_one_with_decay/examples/
+        - ops/ops-nn/optim/adam_apply_one_with_decay/tests/
+        - ops/ops-nn/optim/adam_apply_one_with_decay_assign/examples/
+        - ops/ops-nn/optim/adam_apply_one_with_decay_assign/tests/
+        - ops/ops-nn/optim/advance_step/examples/
+        - ops/ops-nn/optim/advance_step/tests/
+        - ops/ops-nn/optim/apply_adagrad_d/examples/
+        - ops/ops-nn/optim/apply_adagrad_d/tests/
+        - ops/ops-nn/optim/apply_adam_d/examples/
+        - ops/ops-nn/optim/apply_adam_d/tests/
         - ops/ops-nn/optim/apply_adam_w/examples/
+        - ops/ops-nn/optim/apply_adam_w/tests/
+        - ops/ops-nn/optim/apply_adam_w_quant/examples/
+        - ops/ops-nn/optim/apply_adam_w_quant/tests/
+        - ops/ops-nn/optim/apply_adam_w_v2/examples/
+        - ops/ops-nn/optim/apply_adam_w_v2/tests/
+        - ops/ops-nn/optim/apply_ftrl/tests/
+        - ops/ops-nn/optim/apply_fused_ema_adam/examples/
+        - ops/ops-nn/optim/apply_fused_ema_adam/tests/
+        - ops/ops-nn/optim/apply_gradient_descent/examples/
+        - ops/ops-nn/optim/apply_gradient_descent/tests/
+        - ops/ops-nn/optim/apply_momentum/tests/
       non_delivery: null
       open_source: null
 
