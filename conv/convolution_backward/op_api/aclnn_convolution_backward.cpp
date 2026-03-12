@@ -2873,7 +2873,7 @@ aclnnStatus aclnnConvTbcBackwardGetWorkspaceSize(const aclTensor *self, const ac
     if (!self->IsEmpty()) {
       auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
       CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-      inputTensor.gradOutput = selfContiguous;
+      inputTensor.self = selfContiguous;
     }
     if (!input->IsEmpty()) {
       auto inputContiguous = l0op::Contiguous(input, uniqueExecutor.get());
