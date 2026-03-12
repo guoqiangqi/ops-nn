@@ -285,11 +285,11 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
                     return ge::GRAPH_FAILED);
     if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
         OP_TILING_CHECK(DoOpTilingPerGroup() == false,
-                        VECTOR_INNER_ERR_REPORT_TILING(inputParams_.opName, "unable to get pointer of tiling data"),
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "unable to get pointer of tiling data"),
                         return ge::GRAPH_FAILED);
     } else {
         OP_TILING_CHECK(DoOpTilingPerChannel() == false,
-                        VECTOR_INNER_ERR_REPORT_TILING(inputParams_.opName, "unable to get pointer of tiling data"),
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "unable to get pointer of tiling data"),
                         return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
