@@ -269,8 +269,7 @@ void Conv3DDWV2BasicBlockTilingArch35::InitBaseBlock()
 {
     if (mmInfo_.mValue > BASIC_BLOCK_SIZE_256) {
         blockTiling_.blockBaseM = Ops::Base::CeilAlign(
-            mmInfo_.mValue / Ops::Base::CeilDiv(
-                mmInfo_.mValue,
+            mmInfo_.mValue / Ops::Base::CeilDiv(mmInfo_.mValue,
                 static_cast<uint64_t>(BASIC_BLOCK_SIZE_256)), static_cast<uint64_t>(BLOCK_CUBE));
     } else {
         blockTiling_.blockBaseM = Ops::Base::CeilAlign(mmInfo_.mValue, static_cast<uint64_t>(BLOCK_CUBE));
@@ -278,8 +277,7 @@ void Conv3DDWV2BasicBlockTilingArch35::InitBaseBlock()
 
     if (mmInfo_.nValue > BASIC_BLOCK_SIZE_256) {
         blockTiling_.blockBaseN = Ops::Base::CeilAlign(
-            mmInfo_.nValue / Ops::Base::CeilDiv(
-                mmInfo_.nValue,
+            mmInfo_.nValue / Ops::Base::CeilDiv(mmInfo_.nValue,
                 static_cast<uint64_t>(BASIC_BLOCK_SIZE_256)), static_cast<uint64_t>(BLOCK_CUBE));
     } else {
         blockTiling_.blockBaseN = Ops::Base::CeilAlign(mmInfo_.nValue, static_cast<uint64_t>(BLOCK_CUBE));
@@ -287,17 +285,12 @@ void Conv3DDWV2BasicBlockTilingArch35::InitBaseBlock()
 
     uint64_t alignedHkWk = runInfo_.kw * runInfo_.kh;
     alignedHkWk = (alignedHkWk == KERNEL_HW_9) ?
-                      (alignedHkWk * static_cast<uint64_t>(BLOCK_CUBE)) :
-                      static_cast<uint64_t>(BLOCK_CUBE);
+                      (alignedHkWk * static_cast<uint64_t>(BLOCK_CUBE)) : static_cast<uint64_t>(BLOCK_CUBE);
     if (blockTiling_.blockBaseN > alignedHkWk) {
         blockTiling_.blockBaseN = static_cast<uint32_t>(blockTiling_.blockBaseN / alignedHkWk * alignedHkWk);
     }
-    uint64_t l1Cin1 = std::max(
-        blockTiling_.blockBaseN /
-        (runInfo_.kh * runInfo_.kw * BLOCK_CUBE), 1U);
-    blockTiling_.blockBaseN = std::min(
-        static_cast<uint64_t>(blockTiling_.blockBaseN),
-        l1Cin1 * runInfo_.kh * runInfo_.kw * BLOCK_CUBE);
+    uint64_t l1Cin1 = std::max(blockTiling_.blockBaseN / (runInfo_.kh * runInfo_.kw * BLOCK_CUBE), 1U);
+    blockTiling_.blockBaseN = std::min(static_cast<uint64_t>(blockTiling_.blockBaseN), l1Cin1 * runInfo_.kh * runInfo_.kw * BLOCK_CUBE);
 
     if (blockTiling_.blockBaseM * blockTiling_.blockBaseN * DB_ON * C04_COUT_SIZE <= platformInfo_.l0c_size) {
         blockTiling_.dbL0C = DB_ON;
@@ -321,8 +314,7 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::GetBaseK(uint64_t baseM, uint64_t bas
         // K在不超过L0约束情况下，优先满足搬运对齐
         if ((static_cast<uint64_t>(blockTiling_.splitWo) < blockBaseK)
             && static_cast<uint64_t>(blockTiling_.splitWo) % fractalSize0 == static_cast<uint64_t>(0)) {
-            blockBaseK = blockBaseK / static_cast<uint64_t>(blockTiling_.splitWo) * static_cast<uint64_t>(blockTiling_.
-                             splitWo);
+            blockBaseK = blockBaseK / static_cast<uint64_t>(blockTiling_.splitWo) * static_cast<uint64_t>(blockTiling_.splitWo);
         }
     }
     return blockBaseK;
