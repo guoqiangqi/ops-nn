@@ -325,9 +325,9 @@ ge::graphStatus CTCLossV2GradTiling4AscendC::Init()
         BLANK < 0 || BLANK >= symbolSet,
         OP_LOGE(context_->GetNodeName(), "BLANK is out of the range, please input the right value."),
         return ge::GRAPH_FAILED);
-    const auto* zeroInfinityPtr = attrs->GetAttrPointer<int64_t>(2);
+    const auto* zeroInfinityPtr = attrs->GetAttrPointer<bool>(2);
     OP_CHECK_NULL_WITH_CONTEXT(context_, zeroInfinityPtr);
-    zeroInfinity = *zeroInfinityPtr;
+    zeroInfinity = (* zeroInfinityPtr) ? 1 : 0;
     return InitSimtParams();
 }
 

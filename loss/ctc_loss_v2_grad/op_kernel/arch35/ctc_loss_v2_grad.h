@@ -185,7 +185,7 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__ void CalGradCompute(
         float gr = gradOutGm[b];
         ThreadType batchOffset = b * symbolSet;
         ThreadType inputOffset = t * gradBatchOffset;
-        if (t < inputLength && (1 || nll != INFINITY)) {
+        if (t < inputLength && (!zeroInfinity || nll != INFINITY)) {
             float res = tempGradGm[batchOffset + inputOffset + c];
             float lp = logProbsGm[batchOffset + inputOffset + c];
             gradGm[batchOffset + inputOffset + c] = (__expf(lp) - __expf(res + nll - lp)) * gr;
@@ -214,7 +214,7 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__ void UpdateLcabCompute(
         ThreadType inputLength = inputLengthsGm[b];
         // begin: 新增判断逻辑，减少计算量
         float nll = negLogLikelihoodGm[b];
-        if (t >= inputLength || (0 && nll == INFINITY)) {
+        if (t >= inputLength || (zeroInfinity && nll == INFINITY)) {
             return;
         }
         // end: 新增判断逻辑，减少计算量
