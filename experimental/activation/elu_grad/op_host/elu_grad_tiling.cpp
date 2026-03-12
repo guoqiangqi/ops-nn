@@ -29,7 +29,7 @@ using namespace Ops::NN::OpTiling;
 
 #define UB_NUM_FLOAT 7U
 #define UB_NUM_FLOAT16 11U
-#define UB_NUM_BFLOAT16 10U
+#define UB_NUM_BFLOAT16 11U
 #define BLOCK_SIZE 256U
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t WS_SYS_SIZE = 0;
