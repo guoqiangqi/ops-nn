@@ -2188,7 +2188,8 @@ static aclnnStatus Conv3DBackpropInputWithFlag(const aclTensor *input, const acl
 
   if (CheckWeightPreTransposeEnable(weight, groups)) {
       OP_LOGD("Conv3d backpropInput v2 support weight pre transpose.");
-
+      auto permAfter = executor->AllocIntArray(WEIGHT_TRANSPOSE_SHAPE_DIMS.data(), WEIGHT_TRANSPOSE_SHAPE_DIMS.size());
+ 	    CHECK_RET(permAfter != nullptr, ACLNN_ERR_INNER_NULLPTR);
   }
 
   L0_DFX(Conv3DBackpropInputWithFlag, input, weight, outBackprop, stride, padding, dilation, groups, useHf32Flag, output);
