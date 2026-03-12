@@ -636,7 +636,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
                 AscendC::MicroAPI::Muls(mulsReg, minsReg, negAplha, mask);
                 AscendC::MicroAPI::Exp(expReg, mulsReg, mask);
                 AscendC::MicroAPI::Adds(addsReg, expReg, scalarOne, mask);
-                AscendC::MicroAPI::Div<float, &DIV_MODE>(sigmoidReg, vregX1DeF, addsReg, mask);
+                AscendC::MicroAPI::Div(sigmoidReg, vregX1DeF, addsReg, mask);
 
                 AscendC::MicroAPI::Mins(vregX2DeF, vregX2DeF, clampLimit, mask);
                 AscendC::MicroAPI::Maxs(vregX2DeF, vregX2DeF, negClampLimit, mask);
@@ -662,7 +662,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
                 AscendC::MicroAPI::Muls(mulsReg, minsReg, negAplha, mask1);
                 AscendC::MicroAPI::Exp(expReg, mulsReg, mask1);
                 AscendC::MicroAPI::Adds(addsReg, expReg, scalarOne, mask1);
-                AscendC::MicroAPI::Div<float, &DIV_MODE>(sigmoidReg, vregX1DeF, addsReg, mask1);
+                AscendC::MicroAPI::Div(sigmoidReg, vregX1DeF, addsReg, mask1);
 
                 AscendC::MicroAPI::Mins(vregX2DeF, vregX2DeF, clampLimit, mask1);
                 AscendC::MicroAPI::Maxs(vregX2DeF, vregX2DeF, negClampLimit, mask1);
@@ -744,7 +744,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
                 AscendC::MicroAPI::Muls(negReg, vregX1F, negScalarOne, mask);
                 AscendC::MicroAPI::Exp(expReg, negReg, mask);
                 AscendC::MicroAPI::Adds(addsReg, expReg, scalarOne, mask);
-                AscendC::MicroAPI::Div<float, &DIV_MODE>(sigmoidReg, vregX1F, addsReg, mask);
+                AscendC::MicroAPI::Div(sigmoidReg, vregX1F, addsReg, mask);
                 AscendC::MicroAPI::Mul(outFReg, sigmoidReg, vregX2F, mask);
 
                 AscendC::MicroAPI::Cast<T, float, CAST_FP32_TO_FP16_BF16>(outTReg, outFReg, mask);
@@ -762,7 +762,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
                 AscendC::MicroAPI::Muls(negReg, vregX1F, negScalarOne, mask1);
                 AscendC::MicroAPI::Exp(expReg, negReg, mask1);
                 AscendC::MicroAPI::Adds(addsReg, expReg, scalarOne, mask1);
-                AscendC::MicroAPI::Div<float, &DIV_MODE>(sigmoidReg, vregX1F, addsReg, mask1);
+                AscendC::MicroAPI::Div(sigmoidReg, vregX1F, addsReg, mask1);
                 AscendC::MicroAPI::Mul(outFReg, sigmoidReg, vregX2F, mask1);
 
                 AscendC::MicroAPI::Cast<T, float, CAST_FP32_TO_FP16_BF16>(outTReg, outFReg, mask1);
@@ -806,7 +806,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::CopyOut
     copyOutParamData.blockCount = dim0OnceSize;
     copyOutParamData.blockLen = dim1OnceSize / 2; //usedFactorDim1 * blockSize_ / DIGIT_TWO;
     copyOutParamData.srcStride = (dim1OnceSizeAlgin / 2 - copyOutParamData.blockLen) / 32; // ub需要一个block对齐，除以32就是为了计算有多少个block
-    copyOutParamData.dstStride = dim1Size_ / 2 - copyOutParamData.blockLen;
+    copyOutParamData.dstStride = dim1Size_ / 4 - copyOutParamData.blockLen;
     int64_t offset = (blockOffset_ + dim0LoopIdx*factorDim0Size_)*dim1Size_/4 + dim1LoopIdx*factorDim1Size_*256 / 2;
 
     DataCopyPad<uint8_t, PaddingMode::Compact>(yGm_[offset], outLocal, copyOutParamData);
