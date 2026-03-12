@@ -19,244 +19,213 @@
 #include "log/log.h"
 #include "util/math_util.h"
 #include "tiling/platform/platform_ascendc.h"
-#include "tiling_base/tiling_util.h"
 #include "platform/platform_infos_def.h"
 #include "error_util.h"
 
-
 namespace optiling {
 
-/*=====================================================================
- * 解析输入和属性信息
- *=====================================================================*/
+constexpr uint8_t INDEX_ZERO = 0;
+constexpr uint8_t INDEX_ONE = 1;
+constexpr int64_t ALIGN_SIZE = 16;
+constexpr int64_t UB_LIMIT = 128 * 1024;
+constexpr int64_t SAFETY_FACTOR = 3;
+constexpr uint64_t SYS_WORKSPACE_SIZE = 16777216;
 
-/**
- * \brief 解析输入和属性信息
- */
-ge::graphStatus ConvRotQuantTiling::ParseInputAndAttr()
+class ConvRotQuantTilingClass {
+public:
+    explicit ConvRotQuantTilingClass(gert::TilingContext* context) : tilingContext(context) {}
+
+    ge::graphStatus RunTiling();
+
+private:
+    ge::graphStatus ParseInputAndAttr();
+    void FillTilingData();
+    ge::graphStatus DoMatmulTiling();
+    void PrintTilingData();
+
+    gert::TilingContext* tilingContext = nullptr;
+    ConvRotQuantTilingData tilingData;
+
+    uint32_t aicCoreNum_ = 0;
+    uint32_t aivCoreNum_ = 0;
+
+    int64_t M_ = 0;
+    int64_t N_ = 0;
+    int64_t K_ = 0;
+    int64_t numBlocks_ = 0;
+    int64_t virtualM_ = 0;
+    int32_t yDtype_ = 0;
+
+    size_t workspaceSize_ = 0;
+};
+
+ge::graphStatus ConvRotQuantTilingClass::ParseInputAndAttr()
 {
-    // 获取平台编译信息
-    auto compileInfoPtr = context_->GetCompileInfo<ConvRotQuantCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
-
-    aicCoreNum_ = static_cast<uint32_t>(compileInfoPtr->aicNum);
-    aivCoreNum_ = static_cast<uint32_t>(compileInfoPtr->aivNum);
-    ubSize_ = compileInfoPtr->ubSize;
-
-    OP_CHECK_IF(
-        (aicCoreNum_ <= 0 || aivCoreNum_ <= 0 || ubSize_ <= 0),
-        OP_LOGE(context_->GetNodeName(), "GetCompileInfo Failed, aicNum:%u, aivNum:%u, ubSize:%lu.",
-            aicCoreNum_, aivCoreNum_, ubSize_),
-        return ge::GRAPH_FAILED);
-
-    // 获取输入形状信息
-    const gert::StorageShape* xShape = context_->GetInputShape(0);
-    const gert::StorageShape* rotShape = context_->GetInputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, xShape);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, rotShape);
-
-    mM_ = xShape->GetStorageShape().GetDim(0);
-    kK_ = xShape->GetStorageShape().GetDim(1);
-    nN_ = rotShape->GetStorageShape().GetDim(1);
-
-    // 获取输出数据类型
-    auto yDesc = context_->GetOutputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, yDesc);
-    yDtype_ = yDesc->GetDataType();
-
-    // 检查输入数据类型必须是BF16
-    auto xDesc = context_->GetInputDesc(0);
-    if (xDesc->GetDataType() != ge::DataType::DT_BF16) {
-        OP_LOGE(context_->GetNodeName(), "x dtype only support bf16.");
+    auto compileInfoPtr = tilingContext->GetCompileInfo<ConvRotQuantCompileInfo>();
+    if (compileInfoPtr == nullptr) {
+        OP_LOGE(tilingContext->GetNodeName(), "GetCompileInfo failed.");
         return ge::GRAPH_FAILED;
     }
 
-    // 检查输出数据类型必须是INT4或INT8
-    if (yDtype_ != ge::DataType::DT_INT8 && yDtype_ != ge::DataType::DT_INT4) {
-        OP_LOGE(context_->GetNodeName(), "y dtype only support int8 or int4!");
+    aicCoreNum_ = static_cast<uint32_t>(compileInfoPtr->aicNum);
+    aivCoreNum_ = static_cast<uint32_t>(compileInfoPtr->aivNum);
+
+    if (aicCoreNum_ <= 0 || aivCoreNum_ <= 0) {
+        OP_LOGE(tilingContext->GetNodeName(), "Invalid core num: aicNum=%u, aivNum=%u.", aicCoreNum_, aivCoreNum_);
+        return ge::GRAPH_FAILED;
+    }
+
+    const gert::StorageShape* xShape = tilingContext->GetInputShape(INDEX_ZERO);
+    const gert::StorageShape* rotShape = tilingContext->GetInputShape(INDEX_ONE);
+    if (xShape == nullptr || rotShape == nullptr) {
+        OP_LOGE(tilingContext->GetNodeName(), "GetInputShape failed.");
+        return ge::GRAPH_FAILED;
+    }
+
+    M_ = xShape->GetStorageShape().GetDim(INDEX_ZERO);
+    N_ = xShape->GetStorageShape().GetDim(INDEX_ONE);
+    K_ = rotShape->GetStorageShape().GetDim(INDEX_ZERO);
+
+    if (N_ % K_ != 0) {
+        OP_LOGE(tilingContext->GetNodeName(), "N(%ld) must be divisible by K(%ld).", N_, K_);
+        return ge::GRAPH_FAILED;
+    }
+
+    numBlocks_ = N_ / K_;
+    virtualM_ = M_ * numBlocks_;
+    return ge::GRAPH_SUCCESS;
+}
+
+void ConvRotQuantTilingClass::FillTilingData()
+{
+    int64_t coreNum = static_cast<int64_t>(aicCoreNum_);
+
+    int64_t BASE_M = 64;
+    int64_t rowsPerCore_ = BASE_M / coreNum;
+
+    tilingData.set_rowsPerCore(rowsPerCore_);
+    tilingData.set_M(M_);
+    tilingData.set_N(N_);
+    tilingData.set_K(K_);
+    tilingData.set_numBlocks(numBlocks_);
+    tilingData.set_virtualM(virtualM_);
+    tilingData.set_coreNum(coreNum);
+
+
+
+    int8_t dstType = (yDtype_ == ge::DataType::DT_INT4) ? 1 : 0;
+    tilingData.set_dstType(dstType);
+
+    workspaceSize_ = static_cast<size_t>(M_) * static_cast<size_t>(N_) * sizeof(float);
+}
+
+ge::graphStatus ConvRotQuantTilingClass::DoMatmulTiling()
+{
+    int64_t virtualM = tilingData.get_virtualM();
+    int64_t rowsPerCore = tilingData.get_rowsPerCore();
+    int64_t K = tilingData.get_K();
+    int64_t M = tilingData.get_M();
+    int64_t N = tilingData.get_N();
+
+    matmul_tiling::MatmulApiTiling mmTiling;
+    mmTiling.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_BF16);
+    mmTiling.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_BF16);
+    mmTiling.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_FLOAT);
+
+    // 设置为最大的单次matmul shape：BASE_M行，N列
+    mmTiling.SetOrgShape(rowsPerCore * virtualM, K, K);
+    mmTiling.SetShape(rowsPerCore * virtualM, K, K);
+
+    if (mmTiling.GetTiling(tilingData.matmulTiling) == -1) {
+        OP_LOGE(tilingContext->GetNodeName(), "Matmul GetTiling failed.");
         return ge::GRAPH_FAILED;
     }
 
     return ge::GRAPH_SUCCESS;
 }
 
-/*=====================================================================
- * 填充Tiling数据
- *=====================================================================*/
-
-/**
- * \brief 填充Tiling数据
- */
-void ConvRotQuantTiling::FillTilingData()
+void ConvRotQuantTilingClass::PrintTilingData()
 {
-    // 计算分块参数
-    ubFactorDimx_ = 64;  // 默认X维度分块因子
-    ubFactorDimy_ = 256; // 默认Y维度分块因子
-
-    // 填充核心计算参数
-    tilingData_.set_mM(mM_);
-    tilingData_.set_kK(kK_);
-    tilingData_.set_nN(nN_);
-
-    // 填充Vector计算参数
-    tilingData_.set_ubFactorDimx(ubFactorDimx_);
-    tilingData_.set_ubFactorDimy(ubFactorDimy_);
-
-    // 设置输出类型
-    int8_t dstType = (yDtype_ == ge::DataType::DT_INT4) ? 1 : 0;
-    tilingData_.set_dstType(dstType);
+    OP_LOGD(tilingContext->GetNodeName(), "=== ConvRotQuant Tiling Data ===");
+    OP_LOGD(tilingContext->GetNodeName(), "totalH:      [%ld]", tilingData.get_M());
+    OP_LOGD(tilingContext->GetNodeName(), "N:      [%ld]", tilingData.get_N());
+    OP_LOGD(tilingContext->GetNodeName(), "K:      [%ld]", tilingData.get_K());
+    OP_LOGD(tilingContext->GetNodeName(), "numBlocks:   [%ld]", tilingData.get_numBlocks());
+    OP_LOGD(tilingContext->GetNodeName(), "virtualM:    [%ld]", tilingData.get_virtualM());
+    OP_LOGD(tilingContext->GetNodeName(), "coreNum:     [%ld]", tilingData.get_coreNum());
+    OP_LOGD(tilingContext->GetNodeName(), "dstType:     [%d]", tilingData.get_dstType());
+    OP_LOGD(tilingContext->GetNodeName(), "workspace:   [%zu]", workspaceSize_);
+    OP_LOGD(tilingContext->GetNodeName(), "=== End Tiling Data ===");
 }
 
-/*=====================================================================
- * 打印Tiling数据
- *=====================================================================*/
-
-/**
- * \brief 打印Tiling数据
- */
-void ConvRotQuantTiling::PrintTilingData()
+ge::graphStatus ConvRotQuantTilingClass::RunTiling()
 {
-    OP_LOGD(context_->GetNodeName(), "=== ConvRotQuant Tiling Data ===");
-    OP_LOGD(context_->GetNodeName(), "mM:              [%ld]", tilingData_.get_mM());
-    OP_LOGD(context_->GetNodeName(), "kK:              [%ld]", tilingData_.get_kK());
-    OP_LOGD(context_->GetNodeName(), "nN:              [%ld]", tilingData_.get_nN());
-    OP_LOGD(context_->GetNodeName(), "ubFactorDimx:    [%ld]", tilingData_.get_ubFactorDimx());
-    OP_LOGD(context_->GetNodeName(), "ubFactorDimy:    [%ld]", tilingData_.get_ubFactorDimy());
-    OP_LOGD(context_->GetNodeName(), "dstType:         [%d]", tilingData_.get_dstType());
-    OP_LOGD(context_->GetNodeName(), "=== End Tiling Data ===");
-}
-
-/*=====================================================================
- * 获取TilingKey
- *=====================================================================*/
-
-/**
- * \brief 获取TilingKey
- */
-uint64_t ConvRotQuantTiling::GetTilingKey() const
-{
-    // 使用固定的tiling key
-    return 0;
-}
-
-/*=====================================================================
- * DoOpTiling实现
- *=====================================================================*/
-
-/**
- * \brief DoOpTiling实现
- */
-ge::graphStatus ConvRotQuantTiling::DoOpTiling()
-{
-    // 解析输入和属性信息
     if (ParseInputAndAttr() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
-    // 设置tiling key
-    tilingKey_ = GetTilingKey();
-    context_->SetTilingKey(tilingKey_);
-
-    // 填充基础tiling数据
     FillTilingData();
+
+    if (DoMatmulTiling() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     PrintTilingData();
 
-    return ge::GRAPH_SUCCESS;
-}
+    tilingData.SaveToBuffer(
+        tilingContext->GetRawTilingData()->GetData(),
+        tilingContext->GetRawTilingData()->GetCapacity());
+    tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
 
-/*=====================================================================
- * PostTiling实现
- *=====================================================================*/
+    // 只使用AIC core进行matmul计算
+    uint32_t blockDim = aicCoreNum_;
+    tilingContext->SetBlockDim(blockDim);
+    tilingContext->SetScheduleMode(1);
+    tilingContext->SetTilingKey(0);
 
-/**
- * \brief PostTiling实现
- */
-ge::graphStatus ConvRotQuantTiling::PostTiling()
-{
-    // 检查tiling数据大小是否对齐
-    OP_CHECK_IF(
-        tilingData_.GetDataSize() % sizeof(uint64_t) != 0,
-        OP_LOGE(context_->GetNodeName(), "tiling data size[%zu] is not aligned to 8",
-                tilingData_.GetDataSize()),
-        return ge::GRAPH_FAILED);
-
-    // 保存tiling数据到buffer
-    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
-    tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(),
-                              context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
-
-    // 设置block维度
-    uint32_t totalBlocks = aicCoreNum_ + aivCoreNum_;
-    context_->SetBlockDim(totalBlocks);
-    context_->SetScheduleMode(1);
-
-    // 设置workspace大小
-    size_t* workspaces = context_->GetWorkspaceSizes(1);
-    OP_CHECK_IF(workspaces == nullptr,
-        OPS_REPORT_CUBE_INNER_ERR(context_->GetNodeName(), "workspaces is null"),
-        return ge::GRAPH_FAILED);
-    workspaces[0] = SYS_WORKSPACE_SIZE;
+    size_t* workspaces = tilingContext->GetWorkspaceSizes(1);
+    if (workspaces == nullptr) {
+        OP_LOGE(tilingContext->GetNodeName(), "GetWorkspaceSizes failed.");
+        return ge::GRAPH_FAILED;
+    }
+    workspaces[0] = SYS_WORKSPACE_SIZE + workspaceSize_;
 
     return ge::GRAPH_SUCCESS;
 }
 
-/*=====================================================================
- * Tiling函数入口
- *=====================================================================*/
-
-/**
- * \brief ConvRotQuant算子的Tiling函数入口
- *
- * \param context Tiling上下文
- * \return GRAPH_SUCCESS - Tiling成功
- *         GRAPH_FAILED - Tiling失败
- */
 static ge::graphStatus TilingFuncConvRotQuant(gert::TilingContext* context)
 {
-    OP_CHECK_IF(context == nullptr,
-        OPS_REPORT_CUBE_INNER_ERR("[ConvRotQuantTilingFunc]", "context is null"),
-        return ge::GRAPH_FAILED);
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
 
-    // 实例化Tiling类并调用DoTiling
-    ConvRotQuantTiling tiling(context);
-    return tiling.DoTiling();
+    ConvRotQuantTilingClass tiling(context);
+    return tiling.RunTiling();
 }
 
-/**
- * \brief ConvRotQuant算子的TilingPrepare函数
- *
- * \param context TilingParse上下文
- * \return GRAPH_SUCCESS - 准备成功
- *         GRAPH_FAILED - 准备失败
- */
 static ge::graphStatus TilingPrepareConvRotQuant(gert::TilingParseContext* context)
 {
-    OP_CHECK_IF(context == nullptr,
-        OPS_REPORT_CUBE_INNER_ERR("[TilingPrepareConvRotQuant]", "context is null"),
-        return ge::GRAPH_FAILED);
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
 
-    // 获取平台信息
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfo == nullptr,
-        OPS_REPORT_CUBE_INNER_ERR(context->GetNodeName(), "platformInfoPtr is null"),
-        return ge::GRAPH_FAILED);
+    if (platformInfo == nullptr) {
+        OP_LOGE(context->GetNodeName(), "GetPlatformInfo failed.");
+        return ge::GRAPH_FAILED;
+    }
 
-    // 获取编译信息指针
     auto compileInfoPtr = context->GetCompiledInfo<ConvRotQuantCompileInfo>();
-    OP_CHECK_IF(compileInfoPtr == nullptr,
-        OPS_REPORT_CUBE_INNER_ERR(context->GetNodeName(), "compileInfoPtr is null"),
-        return ge::GRAPH_FAILED);
+    if (compileInfoPtr == nullptr) {
+        OP_LOGE(context->GetNodeName(), "GetCompiledInfo failed.");
+        return ge::GRAPH_FAILED;
+    }
 
-    // 创建AscendC平台对象
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    platform_ascendc::PlatformAscendC ascendcPlatform(platformInfo);
 
-    // 获取核心数量
     compileInfoPtr->aicNum = 24;
     compileInfoPtr->aivNum = 48;
 
-    // 获取各级存储大小
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfoPtr->l1Size);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, compileInfoPtr->l2Size);
@@ -271,7 +240,6 @@ static ge::graphStatus TilingPrepareConvRotQuant(gert::TilingParseContext* conte
     return ge::GRAPH_SUCCESS;
 }
 
-// 注册ConvRotQuant算子的Tiling和TilingPrepare函数
 IMPL_OP_OPTILING(ConvRotQuant)
     .Tiling(TilingFuncConvRotQuant)
     .TilingParse<ConvRotQuantCompileInfo>(TilingPrepareConvRotQuant);

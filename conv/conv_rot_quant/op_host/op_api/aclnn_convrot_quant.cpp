@@ -234,14 +234,6 @@ aclnnStatus aclnnConvRotQuantGetWorkspaceSize(
     auto scale = std::get<1>(result);
     CHECK_RET(y != nullptr && scale != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 如果出参是非连续Tensor，需要把计算完的连续Tensor转非连续
-    // auto viewCopyYResult = l0op::ViewCopy(y, yOut, uniqueExecutor.get());
-    // CHECK_RET(viewCopyYResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    // OP_LOGD("Ly debug Test6.");
-
-    // auto viewCopyScaleResult = l0op::ViewCopy(scale, scaleOut, uniqueExecutor.get());
-    // CHECK_RET(viewCopyScaleResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);

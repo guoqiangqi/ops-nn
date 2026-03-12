@@ -19,30 +19,12 @@
 using namespace AscendC;
 using namespace ConvRotQuantOpt;
 
-/*========================================
- * Kernel链接宏
- *========================================*/
-
 #ifdef __CCE_KT_TEST__
 #define KERNEL_LINKAGE static
 #else
 #define KERNEL_LINKAGE extern "C"
 #endif
 
-/*========================================
- * Kernel入口函数
- *========================================*/
-
-/**
- * \brief ConvRotQuant算子的Kernel入口函数
- *
- * @param x        输入x的Global Memory地址 [M, K], 类型为BF16
- * @param rot      输入rot的Global Memory地址 [K, N], 类型为BF16
- * @param y        输出y的Global Memory地址 [M, N], 类型为INT4或INT8
- * @param scale    输出scale的Global Memory地址 [M], 类型为FLOAT
- * @param workSpace 用户workspace地址
- * @param tiling   Tiling数据地址
- */
 KERNEL_LINKAGE __global__ __aicore__ void conv_rot_quant(
     GM_ADDR x,
     GM_ADDR rot,
@@ -51,32 +33,44 @@ KERNEL_LINKAGE __global__ __aicore__ void conv_rot_quant(
     GM_ADDR workSpace,
     GM_ADDR tiling)
 {
-    // 参数有效性检查
+    SetSysWorkspace(workSpace);
+    
     if (x == nullptr || rot == nullptr || y == nullptr || scale == nullptr) {
         return;
     }
 
-    // 获取用户workspace
-    GM_ADDR userWorkspace = GetUserWorkspace(workSpace);
+    GET_TILING_DATA(tilingData, tiling);
+    __gm__ uint8_t *userWorkspace = GetUserWorkspace(workSpace);
     if (userWorkspace == nullptr) {
         return;
     }
 
-    // 解析Tiling数据
-    GET_TILING_DATA(tilingData, tiling);
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
+    TPipe pipe;
 
-    // dstType: 0=BF16 -> INT8, 1=BF16 -> INT4
-    if (tilingData.dstType == 0) {
-        // BF16 -> INT8
-        ConvRotQuant<bfloat16_t, int8_t> op;
-        op.Init(&tilingData);
-        op.SetTensor(x, rot, y, scale);
-        op.Process();
+    ConvRotQuantOpt::InitParams params;
+    params.x = x;
+    params.rot = rot;
+    params.y = y;
+    params.scale = scale;
+    params.workspace = userWorkspace;
+    params.pipe = &pipe;
+    params.tilingData = &tilingData;
+
+    if (TILING_KEY_IS(0UL)) {
+        matmul::MatmulImpl<aType, bType, cType> mm;
+        mm.Init(&tilingData.matmulTiling, &pipe);
+
+        if (tilingData.dstType == 0) {
+            ConvRotQuant<bfloat16_t, int8_t> op(mm);
+            op.Init(params);
+            op.Process();
+        } else {
+            ConvRotQuant<bfloat16_t, int4b_t> op(mm);
+            op.Init(params);
+            op.Process();
+        }
     } else {
-        // BF16 -> INT4
-        ConvRotQuant<bfloat16_t, int4b_t> op;
-        op.Init(&tilingData);
-        op.SetTensor(x, rot, y, scale);
-        op.Process();
+        // 其他tiling key的处理可以在这里添加
     }
 }
