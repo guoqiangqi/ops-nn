@@ -42,9 +42,9 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::InitializationVars()
     baseData.proDataNumInOneBeat = baseData.vRegSize / baseData.inputBytes;  //一拍处理多少数
     baseData.inputNCSize = inputData.nX * inputData.cX; 
     //todo：考虑kernel是否特殊处理
-    baseData.isOverlap = (HasOverlap(inputData.dx, inputData.dGrad) ||
-                          HasOverlap(inputData.hx, inputData.hGrad) || 
-                          HasOverlap(inputData.wx, inputData.wGrad)) ? 1 : 0;
+    baseData.isOverlap = (HasOverlap(inputData.dX, inputData.dGrad) ||
+                          HasOverlap(inputData.hX, inputData.hGrad) || 
+                          HasOverlap(inputData.wX, inputData.wGrad)) ? 1 : 0;
 }
 
 bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
@@ -55,9 +55,9 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
     {
         return false;
     }
-    int64_t kernelD = Ops::Base::CeilDiv(inputData.dx, inputData.dGrad);
-    int64_t kernelH = Ops::Base::CeilDiv(inputData.hx, inputData.hGrad);
-    int64_t kernelW = Ops::Base::CeilDiv(inputData.wx, inputData.wGrad);
+    int64_t kernelD = Ops::Base::CeilDiv(inputData.dX, inputData.dGrad);
+    int64_t kernelH = Ops::Base::CeilDiv(inputData.hX, inputData.hGrad);
+    int64_t kernelW = Ops::Base::CeilDiv(inputData.wX, inputData.wGrad);
 
     int64_t kernelSize = kernelD * kernelH * kernelW;
 
@@ -105,9 +105,9 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
     splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeDHW * FLOAT32_SIZE; 
     //计算根据input计算出单次搬运窗口个数所需要的buffer
     //需要计算这块y_grad的tile会写到input的哪些区域    
-    int64_t dInputInner = CalculateUpperBound(splitData.dOutputInner, inputData.dx, inputData.dGrad);
-    int64_t hInputInner = CalculateUpperBound(splitData.hOutputInner, inputData.hx, inputData.hGrad);
-    int64_t wInputInner = CalculateUpperBound(splitData.wOutputInner, inputData.wx, inputData.wGrad);
+    int64_t dInputInner = CalculateUpperBound(splitData.dOutputInner, inputData.dX, inputData.dGrad);
+    int64_t hInputInner = CalculateUpperBound(splitData.hOutputInner, inputData.hX, inputData.hGrad);
+    int64_t wInputInner = CalculateUpperBound(splitData.wOutputInner, inputData.wX, inputData.wGrad);
     int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock); 
     int64_t inputPlaneSizeDHW = dInputInner * hInputInner * wInputInnerAligned * baseData.inputBytes;   
     splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeDHW;

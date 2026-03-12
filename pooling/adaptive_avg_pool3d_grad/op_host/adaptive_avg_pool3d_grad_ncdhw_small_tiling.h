@@ -36,57 +36,6 @@ constexpr int64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
 constexpr int64_t ALIGN_NUM = 32;
 constexpr int64_t MAX_INT32 = 2147483647;
 
-struct AdaptiveAvgPool3dGradNCDHWBaseInfo {
-    int64_t vRegSize{0};
-    int64_t ubBlockSize{0};
-    int64_t inputBytes{0};
-    int64_t indexBytes{0};
-    int64_t availableUb{0};
-    int64_t totalCoreNum{0};
-    int64_t coreUsedForBestPerformance{0};
-    int64_t dProBatchSize{0};
-    int64_t hProBatchSize{0};
-    int64_t wProBatchSize{0};
-    int64_t inputNCSize{0};
-    int64_t maxDataNumInOneBlock{0};
-    int64_t proDataNumInOneBeatT2{0};
-    int64_t isPad{0};
-    int64_t isOverlap{0};
-};
-
-struct AdaptiveAvgPool3dGradNCDHWSplitInfo {
-    // DoUBTiling
-    int64_t isCheckRange{0};
-
-    int64_t highAxisInner{0};
-    int64_t highAxisTail{0};
-    int64_t highAxisOuter{0};
-
-    int64_t dOutputInner{0};
-    int64_t dOutputTail{0};
-    int64_t dOutputOuter{0};
-
-    int64_t hOutputInner{0};
-    int64_t hOutputTail{0};
-    int64_t hOutputOuter{0};
-
-    int64_t wOutputInner{0};
-    int64_t wOutputTail{0};
-    int64_t wOutputOuter{0};
-
-    // DoBlockTiling
-    int64_t normalCoreProcessNum{0};
-    int64_t tailCoreProcessNum{0};
-    int64_t usedCoreNum{0};
-    int64_t totalBaseBlockNum{0};
-
-    // DoBufferCalculate
-    int64_t gradInputBufferSize{0};
-    int64_t outputBufferSize{0};
-    int64_t totalBufferSize{0};
-    int64_t avgValueBufferSize{0};
-};
-
 class AdaptiveAvgPool3dGradTilingSmallKernel : public AdaptiveAvgPool3dGradTilingBaseV35 {
 public:
     explicit AdaptiveAvgPool3dGradTilingSmallKernel(gert::TilingContext* context)
