@@ -50,6 +50,7 @@ private:
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> valueQueue_;
     TBuf<QuePosition::VECCALC> indicesBuf_;
     TPipe& pipe_;
+    T fillValue;
     const IndexFillSimdTilingData& tilingData_;
     uint64_t blockIdx_;
     uint64_t blockNum_;
@@ -84,6 +85,7 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::Init(GM_ADDR x, 
     varGm_.SetGlobalBuffer((__gm__ T*)(value));
     yGm_.SetGlobalBuffer((__gm__ T*)(y));
     maskGm_.SetGlobalBuffer((__gm__ int8_t*)(workspace), tilingData_.n * sizeof(int8_t));
+    fillValue = varGm_.GetValue(0);
     blockIdx_ = GetBlockIdx();
     blockNum_ = GetBlockNum();
     indicesOffsetBase_ = -1;
@@ -176,8 +178,7 @@ template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
 {
     LocalTensor<T> valLocal = valueQueue_.AllocTensor<T>();
-    T valScalar = static_cast<T>(((__gm__ T*)(varGm_.GetPhyAddr()))[0]);
-    Duplicate(valLocal, valScalar,  tilingData_.blockFactorUbFactorQ);
+    Duplicate(valLocal, fillValue,  tilingData_.blockFactorUbFactorQ);
     valueQueue_.EnQue<T>(valLocal);
 
     valLocal = valueQueue_.DeQue<T>();
