@@ -203,14 +203,12 @@ aclnnStatus aclnnAddRmsNorm(
       <td>当rstdOut传入的预置值不为nullptr时，xOut传入的预置值为nullptr。</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
       <td>输入或输出的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td>561002</td>
-      <td>输入和输出不符合上述参数说明内的要求。</td>
+      <td>输入和输出参数不满足参数说明中的约束。</td>
     </tr>
   </tbody></table>
 
