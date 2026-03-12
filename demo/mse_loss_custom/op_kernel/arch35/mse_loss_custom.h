@@ -119,7 +119,8 @@ template <typename T>
 __aicore__ inline void MseLossCustom<T>::Process()
 {
     this->localSum = 0.0f;
-
+    AscendC::LocalTensor<T> sharedLocal = sharedBuf.Get<T>();
+    sharedLocal.SetValue(0, 0.0f);
     for (uint32_t i = 0; i < this->innerLoops; ++i) {
         CopyIn(i, this->tileSize);
         Compute(this->tileSize);

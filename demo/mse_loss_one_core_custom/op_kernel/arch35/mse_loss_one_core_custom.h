@@ -47,6 +47,7 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueInput;
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueTarget;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueue;
+    TBuf<QuePosition::VECCALC> sharedBuf;
 
     // GM Tensor
     GlobalTensor<T> inputGm;
@@ -60,6 +61,7 @@ private:
     uint32_t tailSize;
     uint32_t vecLen;
     uint32_t reductionMode;
+
 
     // 累加和
     float sum;
@@ -88,6 +90,7 @@ __aicore__ inline void MseLossOneCoreCustom<T>::Init(
     pipe.InitBuffer(inQueueInput, BUFFER_NUM, tileSize * sizeof(T));
     pipe.InitBuffer(inQueueTarget, BUFFER_NUM, tileSize * sizeof(T));
     pipe.InitBuffer(outQueue, BUFFER_NUM, sizeof(T)); // 输出只需要一个标量
+    pipe.InitBuffer(sharedBuf, 1 * sizeof(T));
 }
 
 template <typename T>
@@ -125,11 +128,12 @@ __aicore__ inline void MseLossOneCoreCustom<T>::CopyIn(uint32_t tileIdx, uint32_
 template <typename T>
 __aicore__ inline void MseLossOneCoreCustom<T>::CopyOut()
 {
+    LocalTensor<T> sharedLocal = sharedBuf.Get<T>();
     float mseLoss = 0.0f;
     if (this->reductionMode == 0) { // mean
-        mseLoss = sum / static_cast<float>(totalElems);
+        mseLoss = sharedLocal.GetValue(0) / static_cast<float>(totalElems);
     } else if (this->reductionMode == 1) { // sum
-        mseLoss = sum;
+        mseLoss = sharedLocal.GetValue(0);
     }
 
     // 将结果写入GM
@@ -142,6 +146,7 @@ __aicore__ inline void MseLossOneCoreCustom<T>::Compute(uint32_t currentTileSize
     // 获取输入数据
     LocalTensor<T> inputLocal = inQueueInput.DeQue<T>();
     LocalTensor<T> targetLocal = inQueueTarget.DeQue<T>();
+    LocalTensor<T> sharedLocal = sharedBuf.Get<T>();
 
     // 使用VFCompute计算(input - target)^2并累加
     // vecLoops = currentTileSize / VL_FP32
@@ -149,17 +154,19 @@ __aicore__ inline void MseLossOneCoreCustom<T>::Compute(uint32_t currentTileSize
 
     __local_mem__ float* inputPtr = (__local_mem__ float*)inputLocal.GetPhyAddr();
     __local_mem__ float* targetPtr = (__local_mem__ float*)targetLocal.GetPhyAddr();
-
+    __local_mem__ float* sharedPtr = (__local_mem__ float*)sharedLocal.GetPhyAddr();
+    
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<float> inputReg;
         MicroAPI::RegTensor<float> targetReg;
         MicroAPI::RegTensor<float> diffReg;
         MicroAPI::RegTensor<float> squaredReg;
+        MicroAPI::RegTensor<float> sumReg;
         MicroAPI::MaskReg maskReg;
 
         uint32_t remaining = currentTileSize;
-
+        MicroAPI::Duplicate(sumReg, static_cast<T>(0));
         for (uint16_t i = 0; i < vecLoops; i++) {
             maskReg = MicroAPI::UpdateMask<float>(remaining);
 
@@ -173,16 +180,17 @@ __aicore__ inline void MseLossOneCoreCustom<T>::Compute(uint32_t currentTileSize
             // 计算squared = diff * diff
             MicroAPI::Mul(squaredReg, diffReg, diffReg, maskReg);
 
+            MicroAPI::Add(sumReg, sumReg, squaredReg, maskReg);
+
             // 累加squared到sum (需要在寄存器中累加，然后加到sum)
             // 由于MicroAPI不支持直接的reduce操作，我们使用标量累加
             // 先将结果存回UB，然后使用标量累加
         }
-    }
-
-    // 使用标量方式累加结果
-    for (uint32_t i = 0; i < currentTileSize; i++) {
-        float diff = inputLocal.GetValue(i) - targetLocal.GetValue(i);
-        sum += diff * diff;
+        MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::ReduceSum(sumReg, sumReg, maskAll);
+        MicroAPI::DataCopy(diffReg, (__local_mem__ T*)sharedPtr);
+        MicroAPI::Add(sumReg, sumReg, diffReg, maskAll);
+        MicroAPI::DataCopy((__local_mem__ T*)sharedPtr, sumReg, maskAll);
     }
 
     // 释放输入buffer
@@ -193,6 +201,8 @@ __aicore__ inline void MseLossOneCoreCustom<T>::Compute(uint32_t currentTileSize
 template <typename T>
 __aicore__ inline void MseLossOneCoreCustom<T>::Process()
 {
+    AscendC::LocalTensor<T> sharedLocal = sharedBuf.Get<T>();
+    shareLocal.SetValue(0, 0.0f);
     for (uint32_t i = 0; i < numTiles; i++) {
         uint32_t currentTileSize = (i == numTiles - 1) ? tailSize : tileSize;
         CopyIn(i, currentTileSize);
