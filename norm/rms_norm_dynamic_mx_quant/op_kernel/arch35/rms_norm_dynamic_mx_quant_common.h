@@ -26,7 +26,27 @@ namespace RmsNormDynamicMxQuantNs {
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
 
+constexpr uint16_t VECTOR_LENGTH = static_cast<int64_t>(Ops::Base::GetVRegSize());
+constexpr uint32_t VL_FP32 = VECTOR_LENGTH / sizeof(float);
+constexpr int64_t BLOCK_SIZE = static_cast<int64_t>(Ops::Base::GetUbBlockSize());
 
+template <typename T1, typename T2>
+__aicore__ inline T1 CeilAlign(T1 a, T2 b)
+{
+    if (b == 0) {
+        return 0;
+    }
+    return (a + b - 1) / b * b;
+};
+
+template <typename T1, typename T2>
+__aicore__ inline T1 CeilDiv(T1 a, T2 b)
+{
+    if (b == 0) {
+        return 0;
+    }
+    return (a + b - 1) / b;
+};
 
 template <typename Tp, Tp v>
 struct IntegralConstant {
@@ -38,6 +58,12 @@ template <typename, typename>
 struct IsSame : public falseType {};
 template <typename Tp>
 struct IsSame<Tp, Tp> : public trueType {};
+
+
+constexpr float RMS_POS_INF = 3.40282366920938E+38;
+constexpr float RMS_ZERO = 0.0f;
+constexpr int32_t NUM_ONE = 1;
+constexpr int32_t NUM_TWO = 2;
 
 constexpr int64_t DB_BUFFER = 2;
 constexpr int64_t DIM2 = 2;
@@ -102,6 +128,25 @@ constexpr uint16_t ABS_FOR_UINT16 = 0x7fff;
 constexpr uint32_t MAN_FOR_FP32 = 0x007fffff;
 constexpr float INV_DTYPE_MAX = 0;
 constexpr uint32_t MAN_MASK_FP32 = 0x007fffff;
+
+
+
+constexpr static CastTrait CAST_B16_TO_B32 = {
+    RegLayout::ZERO,
+    SatMode::UNKNOWN,
+    MaskMergeMode::ZEROING,
+    RoundMode::UNKNOWN,
+};
+
+constexpr static CastTrait CAST_B32_TO_B16 = {
+    RegLayout::ZERO,
+    SatMode::NO_SAT,
+    MaskMergeMode::ZEROING,
+    RoundMode::CAST_RINT,
+};
+
+
+
 
 template <typename T>
 __aicore__ inline constexpr int16_t GetShrNum()
@@ -170,6 +215,32 @@ __aicore__ inline constexpr T GetSpecialExp()
         return SPECIAL_EXP_THRESHOLD;
     } else {
         return SPECIAL_EXP_THRESHOLD_FP32;
+    }
+}
+
+template <typename T>
+__aicore__ inline void LoadTensorForDtypeT(
+    __local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        DataCopy<float, LoadDist::DIST_NORM>(dst, (__local_mem__ float*)src + offset);
+    } else { // fp16、bf16
+        RegTensor<T> xFp16;
+        DataCopy<T, LoadDist::DIST_UNPACK_B16>(xFp16, ((__local_mem__ T*)src + offset));
+        Cast<float, T, CAST_B16_TO_B32>(dst, xFp16, preg);
+    }
+}
+
+template <typename T>
+__aicore__ inline void StoreTensorForDtypeT(
+    __local_mem__ T* dst, RegTensor<float>& src, MaskReg& preg, uint32_t offset)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        DataCopy<T, StoreDist::DIST_NORM>(dst + offset, src, preg);
+    } else {
+        RegTensor<T> xOut;
+        Cast<T, float, CAST_B32_TO_B16>(xOut, src, preg);
+        DataCopy<T, StoreDist::DIST_PACK_B32>(dst + offset, xOut, preg);
     }
 }
 
@@ -280,19 +351,7 @@ __aicore__ inline void CalcElement(
 // constexpr int64_t MODE_FLOOR = 1;
 // constexpr int64_t MODE_RINT = 4;
 
-// constexpr static CastTrait CAST_B16_TO_B32 = {
-//     RegLayout::ZERO,
-//     SatMode::UNKNOWN,
-//     MaskMergeMode::ZEROING,
-//     RoundMode::UNKNOWN,
-// };
 
-// constexpr static CastTrait CAST_B32_TO_B16 = {
-//     RegLayout::ZERO,
-//     SatMode::NO_SAT,
-//     MaskMergeMode::ZEROING,
-//     RoundMode::CAST_RINT,
-// };
 
 // template <AscendC::RoundMode roundMode, typename outType>
 // __aicore__ inline void CalcMxQuantElement(RegTensor<float>& in, RegTensor<int32_t>& maxEle, MaskReg mask)

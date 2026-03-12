@@ -203,6 +203,9 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetAttr()
     auto rstdShapePtr = context_->GetOutputShape(2);
     isOutputRstd_ = (rstdShapePtr != nullptr) ? 1 : 0;
 
+    auto inputBetaPtr = context_->GetOptionalInputDesc(2);
+    isInputBeta_ = (inputBetaPtr != nullptr) ? 1 : 0;
+
     return ge::GRAPH_SUCCESS;
 }
 

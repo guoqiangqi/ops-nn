@@ -28,6 +28,27 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
 {
     OP_LOGD(context_->GetNodeName(), "Enter RmsNormDynamicMxQuantFullLoadGeneralTiling DoOpTiling.");
 
+    int64_t numNAligned = Ops::Base::CeilAlign(numN_, MX_BLOCK_SIZE);// ub内32对齐
+    int64_t isPad = numNAligned == numN_ ? 0:1;
+
+    // 分核
+    int64_t usedCoreNum = std::min(numM_, totalCoreNum_);
+    int64_t mPerCore = Ops::Base::CeilDiv(numM_, usedCoreNum);
+    int64_t mLastCore = numM_ - (usedCoreNum - 1) * mPerCore;
+    
+    // ub切分
+    
+
+    mLastCore_ = numM_ - (totalCoreNum_ - 1) * mPerCore_;
+    usedCoreNum_ = std::min(numM_, totalCoreNum_);
+    isPad_ = (numN_ % BLOCK_SIZE != 0) ? 1 : 0;
+    mxScaleSize_ = numM_ * ((numN_ + BLOCK_SIZE - 1) / BLOCK_SIZE);
+
+    
+
+    int64_t blockSize = numN_ < blockSize ? numN_ : MX_BLOCK_SIZE;// 32
+
+
     // mPerCore_ = (numM_ + totalCoreNum_ - 1) / totalCoreNum_;
     // mLastCore_ = numM_ - (totalCoreNum_ - 1) * mPerCore_;
     // usedCoreNum_ = std::min(numM_, totalCoreNum_);

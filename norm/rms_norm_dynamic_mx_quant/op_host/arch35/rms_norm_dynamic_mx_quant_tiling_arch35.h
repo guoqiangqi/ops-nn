@@ -98,14 +98,18 @@ BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantFullLoadGeneralTilingData)
 // TILING_DATA_FIELD_DEF(int64_t, totalCoreNum);
 // TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
 // TILING_DATA_FIELD_DEF(int64_t, numM);
-// TILING_DATA_FIELD_DEF(int64_t, numN);
-// TILING_DATA_FIELD_DEF(int64_t, mPerCore);
-// TILING_DATA_FIELD_DEF(int64_t, mLastCore);
-// TILING_DATA_FIELD_DEF(float, epsilon);
+TILING_DATA_FIELD_DEF(int64_t, numN);
+TILING_DATA_FIELD_DEF(int64_t, mPerCore);
+TILING_DATA_FIELD_DEF(int64_t, mLastCore);
+TILING_DATA_FIELD_DEF(int64_t, mUbFactor);
+TILING_DATA_FIELD_DEF(float, epsilon);
+TILING_DATA_FIELD_DEF(float, avgFactor);
+
 // TILING_DATA_FIELD_DEF(int64_t, dstType);
 // TILING_DATA_FIELD_DEF(int64_t, quantAlg);
 // TILING_DATA_FIELD_DEF(int64_t, roundMode);
-// TILING_DATA_FIELD_DEF(int64_t, isOutputRstd);
+TILING_DATA_FIELD_DEF(int64_t, isInputBeta);
+TILING_DATA_FIELD_DEF(int64_t, isOutputRstd);
 // TILING_DATA_FIELD_DEF(int64_t, isPad);
 // TILING_DATA_FIELD_DEF(int64_t, tilingKey);
 // TILING_DATA_FIELD_DEF(int64_t, mxScaleSize);
@@ -333,6 +337,7 @@ protected:
     int64_t quantAlg_{QUANT_ALG_DEFAULT};
     int64_t roundMode_{ROUND_MODE_DEFAULT};
     int64_t isOutputRstd_{0};
+    int64_t isInputBeta_{0};
 
     ge::DataType xDtype_{ge::DT_UNDEFINED};
     ge::DataType yDtype_{ge::DT_UNDEFINED};
