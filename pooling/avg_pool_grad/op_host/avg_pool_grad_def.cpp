@@ -52,7 +52,7 @@ public:
             .String();
         this->Attr("data_format")
             .AttrType(OPTIONAL)
-            .String("NCHW");
+            .String("NHWC");
 
         OpAICoreConfig aiCoreConfig;
         aiCoreConfig.DynamicCompileStaticFlag(true)
