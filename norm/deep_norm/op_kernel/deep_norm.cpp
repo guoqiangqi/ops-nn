@@ -178,7 +178,6 @@ public:
             alpha_);
         pipe.InitBuffer(z_que, BUFFER_NUM, row_step * ROUND_UP(num_last_dim) * databyte);
         pipe.InitBuffer(calc_buf_fp32, ROUND_UP(num_last_dim) * sizeof(float));
-        // calc buffer
         pipe.InitBuffer(x_buf_fp32, sizeof(float) * ROUND_UP(num_last_dim));
         pipe.InitBuffer(y_buf_fp32, sizeof(float) * ROUND_UP(num_last_dim));
         pipe.InitBuffer(z_buf_fp32, sizeof(float) * ROUND_UP(num_last_dim));
@@ -216,7 +215,6 @@ public:
             x, gx, beta, gamma, mean, rstd, z, num_core_, num_Last_dim_, num_first_dim_, nl_first_dim_per_core_,
             l_first_dim_per_core_, first_dim_per_times_, updated_last_dim_, updated_last_times_, eps_, meanNum_,
             alpha_);
-        // calc buffer
         pipe.InitBuffer(x_buf_fp32, sizeof(float) * ROUND_UP(updated_last_dim_));
         pipe.InitBuffer(y_buf_fp32, sizeof(float) * ROUND_UP(updated_last_dim_));
         pipe.InitBuffer(z_buf_fp32, sizeof(float) * ROUND_UP(updated_last_dim_));
@@ -547,12 +545,10 @@ private:
         LocalTensor<T> x_local = x_que.DeQue<T>();
         LocalTensor<T> gx_local = gx_que.DeQue<T>();
         LocalTensor<float> local_calc_fp32 = calc_buf_fp32.Get<float>();
-        // output
         LocalTensor<T> z_local = z_que.AllocTensor<T>();
         LocalTensor<float> mean_local = mean_que_fp32.AllocTensor<float>();
         LocalTensor<float> rstd_local = rstd_que_fp32.AllocTensor<float>();
 
-        // local temp
         LocalTensor<float> x_local_fp32 = x_buf_fp32.Get<float>();
         LocalTensor<float> y_local_fp32 = y_buf_fp32.Get<float>();
         LocalTensor<float> z_local_fp32 = z_buf_fp32.Get<float>();
@@ -573,15 +569,15 @@ private:
         Muls(local_y_fp32, local_x_fp32, 1.0f, stepSize);
         SetFlag<HardEvent::V_S>(EVENT_ID0);
         WaitFlag<HardEvent::V_S>(EVENT_ID0);
-        for (int32_t rid = 0; rid < nums; ++rid) {
-            uint32_t offset = rid * realLen;
-            float mean_local_temp = ReduceSumCustom(local_y_fp32[offset], num_last_dim);
-            event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-            SetFlag<HardEvent::V_S>(event_v_s);
-            WaitFlag<HardEvent::V_S>(event_v_s);
-            mean_local_temp = mean_local_temp * meanNum;
-            mean_local[rid].SetValue(0, mean_local_temp);
-            Adds(local_y_fp32[offset], local_x_fp32[offset], mean_local_temp * (-1), num_last_dim);
+        for (int32_t rid2 = 0; rid2 < nums; ++rid2) {
+            uint32_t offset2 = rid2 * realLen;
+            float mean_local_temp2 = ReduceSumCustom(local_y_fp32[offset2], num_last_dim);
+            event_t event_v_s2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+            SetFlag<HardEvent::V_S>(event_v_s2);
+            WaitFlag<HardEvent::V_S>(event_v_s2);
+            mean_local_temp2 = mean_local_temp2 * meanNum;
+            mean_local[rid2].SetValue(0, mean_local_temp2);
+            Adds(local_y_fp32[offset2], local_x_fp32[offset2], mean_local_temp2 * (-1), num_last_dim);
         }
         SetFlag<HardEvent::S_V>(EVENT_ID0);
         WaitFlag<HardEvent::S_V>(EVENT_ID0);
@@ -733,12 +729,10 @@ private:
         // input
         LocalTensor<T> x_local = x_que.DeQue<T>();
         LocalTensor<T> gx_local = gx_que.DeQue<T>();
-        // output
         LocalTensor<T> z_local = z_que.AllocTensor<T>();
         LocalTensor<float> mean_local = mean_que_fp32.AllocTensor<float>();
         LocalTensor<float> rstd_local = rstd_que_fp32.AllocTensor<float>();
 
-        // local temp
         LocalTensor<float> x_local_fp32 = x_buf_fp32.Get<float>();
         LocalTensor<float> y_local_fp32 = y_buf_fp32.Get<float>();
         LocalTensor<float> z_local_fp32 = z_buf_fp32.Get<float>();
@@ -984,27 +978,24 @@ private:
         // Get Mean
         meanVal = 0;
 
-        for (int i = 0; i < updated_last_times; i++) {
-            uint32_t size = (i == updated_last_times - 1) ? lsize : updated_last_dim;
-            ExtraCopyXGX(offset + i * updated_last_dim, size);
-            ComputeMeanFp16Bf16(i, size);
+        for (int i2 = 0; i2 < updated_last_times; i2++) {
+            uint32_t size2 = (i2 == updated_last_times - 1) ? lsize : updated_last_dim;
+            ExtraCopyXGX(offset + i2 * updated_last_dim, size2);
+            ComputeMeanFp16Bf16(i2, size2);
             sum_local = z_buf_fp32.Get<float>();
-            meanVal += ReduceSumCustom(sum_local, size);
+            meanVal += ReduceSumCustom(sum_local, size2);
         }
         meanVal = meanVal * meanNum;
 
-        // Get Var
         varVal = 0;
-        for (int j = 0; j < updated_last_times; j++) {
-            uint32_t size = (j == updated_last_times - 1) ? lsize : updated_last_dim;
-            ComputeVar(j, size);
+        for (int j2 = 0; j2 < updated_last_times; j2++) {
+            uint32_t size2 = (j2 == updated_last_times - 1) ? lsize : updated_last_dim;
+            ComputeVar(j2, size2);
             sum_local = z_buf_fp32.Get<float>();
-            varVal += ReduceSumCustom(sum_local, size);
+            varVal += ReduceSumCustom(sum_local, size2);
         }
         varVal = varVal * meanNum;
-        // Get rstd
         varVal = 1 / sqrt(varVal + eps);
-        // Get result
         LocalTensor<float> mean = mean_que_fp32.AllocTensor<float>();
         LocalTensor<float> rstd = rstd_que_fp32.AllocTensor<float>();
         event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));

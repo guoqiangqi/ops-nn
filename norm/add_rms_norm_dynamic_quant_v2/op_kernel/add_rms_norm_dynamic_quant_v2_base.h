@@ -39,19 +39,19 @@ public:
         this->lastDimLoopNum = tiling->lastDimLoopNum;
         this->lastDimSliceLenTail = tiling->lastDimSliceLenTail;
 
-        this->eps = tiling->epsilon;
-        this->aveNum = tiling->avgFactor;
+        this->epsV2 = tiling->epsilon;
+        this->aveNumV2 = tiling->avgFactor;
 
         blockIdx_ = GetBlockIdx();
         if (blockIdx_ != this->numCore - 1) {
-            this->rowWork = this->firstDimPerCore;
-            this->rowStep = this->firstDimPerLoop;
+            this->rowWorkV2 = this->firstDimPerCore;
+            this->rowStepV2 = this->firstDimPerLoop;
         } else {
-            this->rowWork = this->firstDimPerCoreTail;
-            this->rowStep = TWO_NUMS_MIN(this->firstDimPerLoop, this->rowWork);
+            this->rowWorkV2 = this->firstDimPerCoreTail;
+            this->rowStepV2 = TWO_NUMS_MIN(this->firstDimPerLoop, this->rowWorkV2);
         }
-        this->rowTail_ = (this->rowWork % this->rowStep == 0) ? this->rowStep : (this->rowWork % this->rowStep);
-        this->gmOffset_ = this->firstDimPerCore * this->numLastDim;
+        this->rowTail_V2 = (this->rowWorkV2 % this->rowStepV2 == 0) ? this->rowStepV2 : (this->rowWorkV2 % this->rowStepV2);
+        this->gmOffset_V2 = this->firstDimPerCore * this->numLastDim;
 
         this->smooth1Exist = tiling->smoothNum >= 1;
         // 2 dynamic quant operator required 2 scale buffer.
@@ -60,8 +60,8 @@ public:
 
     __aicore__ inline void InitInGlobalTensors(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooth1, GM_ADDR smooth2)
     {
-        x1Gm.SetGlobalBuffer((__gm__ T*)(x1) + blockIdx_ * this->gmOffset_);
-        x2Gm.SetGlobalBuffer((__gm__ T*)(x2) + blockIdx_ * this->gmOffset_);
+        x1Gm.SetGlobalBuffer((__gm__ T*)(x1) + blockIdx_ * this->gmOffset_V2);
+        x2Gm.SetGlobalBuffer((__gm__ T*)(x2) + blockIdx_ * this->gmOffset_V2);
         gammaGm.SetGlobalBuffer((__gm__ T*)gamma);
         smooth1Gm.SetGlobalBuffer((__gm__ T*)smooth1);
         smooth2Gm.SetGlobalBuffer((__gm__ T*)smooth2);
@@ -70,11 +70,11 @@ public:
     __aicore__ inline void InitOutGlobalTensors(
         GM_ADDR y1, GM_ADDR y2, GM_ADDR y3, GM_ADDR y4, GM_ADDR x, GM_ADDR outScale1, GM_ADDR outScale2)
     {
-        y1Gm.SetGlobalBuffer((__gm__ int8_t*)(y1) + blockIdx_ * this->gmOffset_);
-        y2Gm.SetGlobalBuffer((__gm__ int8_t*)(y2) + blockIdx_ * this->gmOffset_);
-        y3Gm.SetGlobalBuffer((__gm__ float*)(y3) + blockIdx_ * this->gmOffset_);
-        y4Gm.SetGlobalBuffer((__gm__ T*)(y4) + blockIdx_ * this->gmOffset_);
-        xGm.SetGlobalBuffer((__gm__ T*)(x) + blockIdx_ * this->gmOffset_);
+        y1Gm.SetGlobalBuffer((__gm__ int8_t*)(y1) + blockIdx_ * this->gmOffset_V2);
+        y2Gm.SetGlobalBuffer((__gm__ int8_t*)(y2) + blockIdx_ * this->gmOffset_V2);
+        y3Gm.SetGlobalBuffer((__gm__ float*)(y3) + blockIdx_ * this->gmOffset_V2);
+        y4Gm.SetGlobalBuffer((__gm__ T*)(y4) + blockIdx_ * this->gmOffset_V2);
+        xGm.SetGlobalBuffer((__gm__ T*)(x) + blockIdx_ * this->gmOffset_V2);
         outScale1Gm.SetGlobalBuffer((__gm__ float*)outScale1 + blockIdx_ * this->firstDimPerCore);
         outScale2Gm.SetGlobalBuffer((__gm__ float*)outScale2 + blockIdx_ * this->firstDimPerCore);
     }
@@ -108,14 +108,14 @@ protected:
     uint64_t lastDimLoopNum;
     uint64_t lastDimSliceLenTail;
 
-    float eps;
-    float aveNum;
+    float epsV2;
+    float aveNumV2;
 
     uint64_t blockIdx_;
-    uint64_t gmOffset_;
-    uint64_t rowTail_;
-    uint64_t rowStep;
-    uint64_t rowWork;
+    uint64_t gmOffset_V2;
+    uint64_t rowTail_V2;
+    uint64_t rowStepV2;
+    uint64_t rowWorkV2;
 
     bool smooth1Exist;
     bool smooth2Exist;

@@ -60,18 +60,15 @@ public:
         this->AICore().AddConfig("ascend910_93");
 
         OpAICoreConfig config310P;
-        config310P.Input("x")
-            .ParamType(REQUIRED)
+        config310P.Input("x").ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
-        config310P.Input("gamma")
-            .ParamType(REQUIRED)
+        config310P.Input("gamma").ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
-        config310P.Input("beta")
-            .ParamType(OPTIONAL)
+        config310P.Input("beta").ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});

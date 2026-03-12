@@ -76,9 +76,9 @@ __aicore__ inline void SafeDataCopy(
                 return; // �˴���Ȼ���ڴ��̤
             }
             DataCopy(dstGlobal, srcLocal, numAlignedBlocks);
-            event_t eventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S));
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_S>(eventID);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE3_S>(eventID);
+            event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S));
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_S>(eventId);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_S>(eventId);
             const int rollbackEleCount = calCount - numAlignedBlocks;          // ������Ҫ���˴���byte��
             const size_t rollbackDstIdx = numAlignedBlocks - numElemsPerBlock; // �������˵�blockԪ������
             const size_t rollbackSrcIdx = rollbackDstIdx + rollbackEleCount;   // ������ԴԪ������
@@ -99,9 +99,9 @@ __aicore__ inline void SafeDataCopy(
             }
             DataCopy(dstGlobal[calCount - numElemsPerBlock], srcLocal[rollbackDstIdx], numElemsPerBlock);
             if (recoverUbTailFormat) { // ��ԭ�ع��ֳ�
-                event_t eventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_MTE2));
-                AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(eventID);
-                AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(eventID);
+                event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_MTE2));
+                AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(eventId);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(eventId);
                 DataCopy(
                     srcLocal[rollbackDstIdx], dstGlobal[rollbackDstIdx],
                     numElemsPerBlock); // ��ԭ���ڻ��˵�block����
@@ -131,9 +131,9 @@ public:
     __aicore__ inline float ReduceSumCustom(const LocalTensor<float>& src_local, int32_t count)
     {
         ReduceSum(src_local, src_local, src_local, count);
-        event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        SetFlag<HardEvent::V_S>(event_v_s);
-        WaitFlag<HardEvent::V_S>(event_v_s);
+        event_t eventVs = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventVs);
+        WaitFlag<HardEvent::V_S>(eventVs);
         float rstd_value = src_local.GetValue(0);
         return rstd_value;
     }

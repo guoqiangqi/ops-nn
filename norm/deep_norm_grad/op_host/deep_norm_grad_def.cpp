@@ -136,8 +136,7 @@ public:
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        config_310p.DynamicCompileStaticFlag(true)
-            .DynamicRankSupportFlag(true)
+        config_310p.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false);
         this->AICore().AddConfig("ascend310p", config_310p);
