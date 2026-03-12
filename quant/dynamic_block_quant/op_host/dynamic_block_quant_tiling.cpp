@@ -41,6 +41,7 @@ constexpr int64_t DIGIT_TWO = 2;
 constexpr int64_t DIGIT_THOUSAND = 1000;
 constexpr int64_t DIGIT_HUNDRED = 100;
 constexpr int64_t DIGIT_TEN = 10;
+constexpr float FLOAT_0 = 0.0;
 constexpr float FLOAT_15 = 15.0;
 constexpr float FLOAT_56 = 56.0;
 constexpr float FLOAT_224 = 224.0;
@@ -70,7 +71,7 @@ constexpr int64_t KERNEL_TYPE_LARGE = 2;
 const std::set<int64_t> ROW_BLOCK_SIZE_SUPPORT_DTYPE = {BLOCK_SIZE_1, BLOCK_SIZE_128, BLOCK_SIZE_256, BLOCK_SIZE_512};
 const std::set<int64_t> COL_BLOCK_SIZE_SUPPORT_DTYPE = {BLOCK_SIZE_64, BLOCK_SIZE_128, BLOCK_SIZE_192, BLOCK_SIZE_256};
 constexpr int64_t RESERVED_UB_SIZE = 1024; // 预留空间
-const std::set<float> DST_TYPE_MAX_SUPPORT_DTYPE = {FLOAT_15, FLOAT_56, FLOAT_224, FLOAT_32768};
+const std::set<float> DST_TYPE_MAX_SUPPORT_DTYPE = {FLOAT_0, FLOAT_15, FLOAT_56, FLOAT_224, FLOAT_32768};
 
 inline static ge::graphStatus DynamicBlockQuantSetTilingData(
     gert::TilingContext* context, DynamicBlockQuantTilingData& tilingData)
@@ -179,7 +180,7 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicBlockQ
     OP_CHECK_NULL_WITH_CONTEXT(context, attrDstTypeMax);
     tilingParam.dstTypeMax = static_cast<float>(*attrDstTypeMax);
     OP_CHECK_IF(DST_TYPE_MAX_SUPPORT_DTYPE.count(tilingParam.dstTypeMax) == 0,
-        OP_LOGE(context, "The dst_type_max is %f but should be 15 or 56 or 224 or 32768, please check.", tilingParam.dstTypeMax),
+        OP_LOGE(context, "The dst_type_max is %f but should be 0 or 15 or 56 or 224 or 32768, please check.", tilingParam.dstTypeMax),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF((tilingParam.dstTypeMax != 0.0 && tilingParam.dstType != 34),
