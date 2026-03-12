@@ -28,6 +28,7 @@ using namespace AscendC::MicroAPI;
 
 constexpr uint16_t VECTOR_LENGTH = static_cast<int64_t>(Ops::Base::GetVRegSize());
 constexpr uint32_t VL_FP32 = VECTOR_LENGTH / sizeof(float);
+ constexpr uint32_t VL_B16 = VECTOR_LENGTH / sizeof(half);
 constexpr int64_t BLOCK_SIZE = static_cast<int64_t>(Ops::Base::GetUbBlockSize());
 
 template <typename T1, typename T2>
