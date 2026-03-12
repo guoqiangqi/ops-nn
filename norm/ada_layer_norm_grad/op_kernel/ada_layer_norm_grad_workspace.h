@@ -53,8 +53,8 @@ __aicore__ inline void InitGmTensors(GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADD
     
     // 初始化GM输出
     pdXOutTensorGM.SetGlobalBuffer((__gm__ T*)pdX + formerBlockLength * GetBlockIdx(), curBlockLength);
-    pdScaleOutTensorGM.SetGlobalBuffer((__gm__ T*)pdScale + blockStartBatch, curBlockBatchLength);
-    pdShiftOutTensorGM.SetGlobalBuffer((__gm__ T*)pdShift + blockStartBatch, curBlockBatchLength);
+    pdScaleOutTensorGM.SetGlobalBuffer((__gm__ T*)pdScale + blockStartBatch * GetBlockIdx(), curBlockBatchLength);
+    pdShiftOutTensorGM.SetGlobalBuffer((__gm__ T*)pdShift + blockStartBatch * GetBlockIdx(), curBlockBatchLength);
 }
 
 __aicore__ inline void InitWorkspace(const AdaLayerNormGradTilingDataWorkspace* tilingData, 

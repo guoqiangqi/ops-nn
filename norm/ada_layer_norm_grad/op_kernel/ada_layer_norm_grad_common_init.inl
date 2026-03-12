@@ -13,7 +13,6 @@
  * \brief
  */
 
-
 #ifndef ADA_LAYER_NORM_GRAD_COMMON_INIT_INL
 #define ADA_LAYER_NORM_GRAD_COMMON_INIT_INL
 
@@ -29,34 +28,42 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::Init(
     int64_t curRowsNum =
         (GetBlockIdx() != tilingData->blockNum - 1) ? tilingData->blockFormer : tilingData->blockTail;
     int64_t formerBlockLength = tilingData->blockFormer * tilingData->col;
-    int64_t wsLenPerBlock = tilingData->colAlignV * COMMON_CONSTANT_TWO;
+    int64_t curBlockLength = curRowsNum * tilingData->col;
+    int64_t blockBatchOffset = tilingData->blockFormer / tilingData->seq;
+    int64_t curBlockBatchNum = curRowsNum / tilingData->seq;
+    int64_t wsLenPerBlock = tilingData->colAlignV * (COMMON_CONSTANT_TWO + blockBatchOffset * 2);
 
     pdGammaOutTensorGM.SetGlobalBuffer((__gm__ U*)pdGamma, tilingData->col);
     pdBetaOutTensorGM.SetGlobalBuffer((__gm__ U*)pdBeta, tilingData->col);
-    pdScaleOutTensorGM.SetGlobalBuffer((__gm__ T*)pdScale, tilingData->batch * tilingData->col);
-    pdShiftOutTensorGM.SetGlobalBuffer((__gm__ T*)pdShift, tilingData->batch * tilingData->col);
-    workspaceGMOri.SetGlobalBuffer((__gm__ float*)workspace, wsLenPerBlock * tilingData->blockNum);
+    workspaceGMOri.SetGlobalBuffer((__gm__ float*)workspace, wsLenPerBlock * (tilingData->blockNum - 1) + (tilingData->blockTail / tilingData->seq) * tilingData->colAlignV);
 
     if (GetBlockIdx() < tilingData->blockNum) {
         int64_t blockStartBatchIdx = (GetBlockIdx() * tilingData->blockFormer) / tilingData->seq;
 
-        int64_t scaleBufferBytes =
-            (GetBlockIdx() != tilingData->blockNum - 1) ? tilingData->blockFormerScaleBufferBytes
-                                                        : tilingData->blockTailScaleBufferBytes;
+        // int64_t scaleBufferBytes =
+        //     (GetBlockIdx() != tilingData->blockNum - 1) ? tilingData->blockFormerScaleBufferBytes
+        //                                                 : tilingData->blockTailScaleBufferBytes;
 
-        dyInTensorGM_.SetGlobalBuffer((__gm__ T*)dy + formerBlockLength * GetBlockIdx(), curRowsNum * tilingData->col);
-        xInTensorGM_.SetGlobalBuffer((__gm__ T*)x + formerBlockLength * GetBlockIdx(), curRowsNum * tilingData->col);
+        dyInTensorGM_.SetGlobalBuffer((__gm__ T*)dy + formerBlockLength * GetBlockIdx(), curBlockLength);
+        xInTensorGM_.SetGlobalBuffer((__gm__ T*)x + formerBlockLength * GetBlockIdx(), curBlockLength);
         rstdInTensorGM_.SetGlobalBuffer((__gm__ float*)rstd + tilingData->blockFormer * GetBlockIdx(), curRowsNum);
         meanInTensorGM_.SetGlobalBuffer((__gm__ float*)mean + tilingData->blockFormer * GetBlockIdx(), curRowsNum);
         gammaInTensorGM_.SetGlobalBuffer((__gm__ U*)gamma, tilingData->col);
         betaInTensorGM_.SetGlobalBuffer((__gm__ U*)beta, tilingData->col);
-        scaleInTensorGM_.SetGlobalBuffer(
-            (__gm__ T*)scale + blockStartBatchIdx * tilingData->col,
-            (curRowsNum / tilingData->seq) * tilingData->col);
+        scaleInTensorGM_.SetGlobalBuffer((__gm__ T*)scale + blockStartBatchIdx * tilingData->col, (curRowsNum / tilingData->seq) * tilingData->col);
+        
+        pdScaleOutTensorGM.SetGlobalBuffer((__gm__ T*)pdScale + blockStartBatchIdx * tilingData->col, (curRowsNum / tilingData->seq) * tilingData->col);
+        pdShiftOutTensorGM.SetGlobalBuffer((__gm__ T*)pdShift + blockStartBatchIdx * tilingData->col, (curRowsNum / tilingData->seq) * tilingData->col);
+        pdXOutTensorGM_.SetGlobalBuffer((__gm__ T*)pdX + formerBlockLength * GetBlockIdx(), curBlockLength);
 
-        pdXOutTensorGM_.SetGlobalBuffer((__gm__ T*)pdX + formerBlockLength * GetBlockIdx(), curRowsNum * tilingData->col);
+        workspaceGM.SetGlobalBuffer(
+            (__gm__ float*)workspace + wsLenPerBlock * GetBlockIdx(), (2 + 2 * curBlockBatchNum) * tilingData->colAlignV);
+        dScaleWorkspaceGM.SetGlobalBuffer(
+            (__gm__ float*)workspace + wsLenPerBlock * GetBlockIdx() + 2 * tilingData->colAlignV, curBlockBatchNum * tilingData->colAlignV);
+        dShiftWorkspaceGM.SetGlobalBuffer(
+            (__gm__ float*)workspace + wsLenPerBlock * GetBlockIdx() + (2 + curBlockBatchNum) * tilingData->colAlignV, curBlockBatchNum * tilingData->colAlignV);
 
-        workspaceGM.SetGlobalBuffer((__gm__ float*)workspace + wsLenPerBlock * GetBlockIdx(), wsLenPerBlock);
+        InitOutput<float>(workspaceGM, ( 2 + 2 * curBlockBatchNum) * tilingData->colAlignV, 0.0);
 
         if constexpr (!isDeterministic) {
             if (GetBlockIdx() == 0) {
@@ -72,10 +79,10 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::Init(
         pipe.InitBuffer(queue2_, 1, tilingData->lastRBufferBytes);
         pipe.InitBuffer(queue3_, 1, tilingData->nlastRBufferBytes);
         pipe.InitBuffer(queue4_, 1, tilingData->nlastRBufferBytes);
-        pipe.InitBuffer(queue5_, 1, scaleBufferBytes);
+        pipe.InitBuffer(queue5_, 1, tilingData->blockFormerScaleBufferBytes);
         pipe.InitBuffer(queue6_, 1, tilingData->wholeBufferBytes);
-        pipe.InitBuffer(queue7_, 1, scaleBufferBytes);
-        pipe.InitBuffer(queue8_, 1, scaleBufferBytes);
+        pipe.InitBuffer(queue7_, 1, tilingData->blockFormerScaleBufferBytes);
+        pipe.InitBuffer(queue8_, 1, tilingData->blockFormerScaleBufferBytes);
         pipe.InitBuffer(queue9_, 1, tilingData->nlastRBufferBytes);
         pipe.InitBuffer(queue10_, 1, tilingData->nlastRBufferBytes);
         pipe.InitBuffer(tmpTensor0_, tilingData->wholeBufferBytes);

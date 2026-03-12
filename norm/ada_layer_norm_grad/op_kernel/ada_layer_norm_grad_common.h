@@ -39,7 +39,7 @@ public:
 private:
     __aicore__ inline void CopyInBeta(const AdaLayerNormGradTilingDataCommon* tilingData);
     __aicore__ inline void CopyInGamma(const AdaLayerNormGradTilingDataCommon* tilingData);
-    __aicore__ inline void CopyInPhase0(const AdaLayerNormGradTilingDataCommon* tilingData);
+    __aicore__ inline void CopyInPhase0(const AdaLayerNormGradTilingDataCommon* tilingData, const int64_t curRowsNum, const int64_t startRow);
     __aicore__ inline void ComputePhase0(const AdaLayerNormGradTilingDataCommon* tilingData);
 
     __aicore__ inline void CopyInPhase1(
@@ -66,7 +66,11 @@ private:
 
     __aicore__ inline void CopyOutPhase0(
         const int64_t outerIdx, const int64_t curRowsNum, const AdaLayerNormGradTilingDataCommon* tilingData);
+    __aicore__ inline void CopyOutPhase1(
+        const int64_t startRow, const AdaLayerNormGradTilingDataCommon* tilingData);
     __aicore__ inline void CopyOutPhase1Deterministic(const AdaLayerNormGradTilingDataCommon* tilingData);
+    __aicore__ inline void CastWithCopyOutSWT(
+        const int64_t outIdx, const int64_t rowOffset, const int64_t rowOfCp, const AdaLayerNormGradTilingDataCommon* tilingData);
     __aicore__ inline void CopyOutPhase2(const AdaLayerNormGradTilingDataCommon* tilingData);
     __aicore__ inline void CopyOutPhase2Deterministic(const AdaLayerNormGradTilingDataCommon* tilingData);
 
@@ -158,6 +162,8 @@ private:
     GlobalTensor<T> pdShiftOutTensorGM;
     GlobalTensor<U> pdGammaOutTensorGM;
     GlobalTensor<U> pdBetaOutTensorGM;
+    GlobalTensor<float> dScaleWorkspaceGM;
+    GlobalTensor<float> dShiftWorkspaceGM;
     GlobalTensor<float> workspaceGM;
     GlobalTensor<float> workspaceGMOri;
 

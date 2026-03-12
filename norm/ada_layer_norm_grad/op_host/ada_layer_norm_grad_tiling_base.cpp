@@ -111,7 +111,6 @@ static void CheckInputShapes(gert::TilingContext* context_)
     CheckShapeSame(context_, INPUT_IDX_ZERO, OUTPUT_IDX_ZERO, true, false);
     CheckShapeSame(context_, INPUT_IDX_TWO, INPUT_IDX_THREE, true, true);
     CheckShapeSame(context_, INPUT_IDX_FOUR, OUTPUT_IDX_ONE, true, false);
-    CheckShapeSame(context_, INPUT_IDX_FOUR, OUTPUT_IDX_TWO, true, false);
 }
 
 static bool GetAllInputDtypes(gert::TilingContext* context_, ParamsAdaLayerNormGrad& commonParams)

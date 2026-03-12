@@ -282,11 +282,15 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::NlastBatch
     const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum,
     const int64_t startRow, const AdaLayerNormGradTilingDataCommon* tilingData)
 {
+    int64_t computeStartBatch = startRow / tilingData->seq;
+
     for (int64_t i = 0; i < curRowsNum; i++) {
-        int64_t batchIndex = (startRow + i) / tilingData->seq - blockStartBatch_;
-        int64_t dstStart = batchIndex * tilingData->colAlignV;
-        int64_t srcStart = i * tilingData->colAlignV;
-        Add(dst[dstStart], src[srcStart], dst[dstStart], tilingData->colAlignV);
+        int64_t curBatch = (startRow + i) / tilingData->seq;
+        int64_t batchOffset = curBatch - computeStartBatch;
+        int64_t dstOffset = batchOffset * tilingData->colAlignV;
+        int64_t srcOffset = i * tilingData->colAlignV;
+        
+        Add(dst[dstOffset], src[srcOffset], dst[dstOffset], tilingData->colAlignV);
     }
 }
 
@@ -295,11 +299,15 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::NlastBatch
     const LocalTensor<float>& dst, const LocalTensor<float>& src0, const LocalTensor<float>& src1,
     const int64_t curRowsNum, const int64_t startRow, const AdaLayerNormGradTilingDataCommon* tilingData)
 {
+    int64_t computeStartBatch = startRow / tilingData->seq;
+
     for (int64_t i = 0; i < curRowsNum; i++) {
-        int64_t batchIndex = (startRow + i) / tilingData->seq - blockStartBatch_;
-        int64_t batchStart = batchIndex * tilingData->colAlignV;
-        int64_t mStart = i * tilingData->colAlignV;
-        Mul(dst[mStart], src0[mStart], src1[batchStart], tilingData->colAlignV);
+        int64_t curBatch = (startRow + i) / tilingData->seq;
+        int64_t batchOffset = curBatch - computeStartBatch;
+        int64_t srcOffset = batchOffset * tilingData->colAlignV;
+        int64_t dstOffset = i * tilingData->colAlignV;
+
+        Mul(dst[dstOffset], src0[dstOffset], src1[srcOffset], tilingData->colAlignV);
     }
 }
 

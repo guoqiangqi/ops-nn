@@ -95,11 +95,8 @@ TILING_DATA_FIELD_DEF(int64_t, lastRBufferBytes);
 TILING_DATA_FIELD_DEF(int64_t, nlastRBufferBytes);
 TILING_DATA_FIELD_DEF(int64_t, lastBrcbBufferBytes);
 TILING_DATA_FIELD_DEF(int64_t, blockFormerScaleBufferBytes);//每个block计算batch数的scale行
-TILING_DATA_FIELD_DEF(int64_t, blockTailScaleBufferBytes);
 TILING_DATA_FIELD_DEF(int64_t, wholeBufferElemNums);
 TILING_DATA_FIELD_DEF(int64_t, blockFormerScaleBufferElemNums);
-TILING_DATA_FIELD_DEF(int64_t, blockTailScaleBufferElemNums);
-
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_401, AdaLayerNormGradTilingDataCommon)

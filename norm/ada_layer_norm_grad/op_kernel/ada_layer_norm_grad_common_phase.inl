@@ -35,11 +35,10 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::Process(
 
         CopyInGamma(tilingData);
         CopyInBeta(tilingData);
-        CopyInPhase0(tilingData);
-        ComputePhase0(tilingData);
-
         for (int64_t i = 0; i < ubLoopCount - 1; i++) {
             int64_t startRow = blockStartRow + i * tilingData->ubFormer;
+            CopyInPhase0(tilingData, tilingData->ubFormer, startRow);
+            ComputePhase0(tilingData);
             CopyInPhase1(i, tilingData->ubFormer, tilingData);
             ComputePhase1(i, tilingData->ubFormer, startRow, tilingData);
             CopyInPhase2(i, tilingData->ubFormer, tilingData);
@@ -49,9 +48,12 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::Process(
             CopyInPhase4(i, tilingData->ubFormer, tilingData);
             ComputePhase4(i, tilingData->ubFormer, startRow, tilingData);
             CopyOutPhase0(i, tilingData->ubFormer, tilingData);
+            CopyOutPhase1(startRow, tilingData);
         }
 
         int64_t startRow = blockStartRow + (ubLoopCount - 1) * tilingData->ubFormer;
+        CopyInPhase0(tilingData, tailRowsNum, startRow);
+        ComputePhase0(tilingData);
         CopyInPhase1(ubLoopCount - 1, tailRowsNum, tilingData);
         ComputePhase1(ubLoopCount - 1, tailRowsNum, startRow, tilingData);
         CopyInPhase2(ubLoopCount - 1, tailRowsNum, tilingData);
@@ -61,11 +63,11 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::Process(
         CopyInPhase4(ubLoopCount - 1, tailRowsNum, tilingData);
         ComputePhase4(ubLoopCount - 1, tailRowsNum, startRow, tilingData);
         CopyOutPhase0(ubLoopCount - 1, tailRowsNum, tilingData);
+        CopyOutPhase1(startRow, tilingData);
         CopyOutPhase1Deterministic(tilingData);
 
         queue3_.FreeTensor(buffer3_);
         queue4_.FreeTensor(buffer4_);
-        queue5_.FreeTensor(buffer5_);
     }
 
     if constexpr (isDeterministic) {
@@ -149,15 +151,16 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::CopyInGamm
 
 template <typename T, typename U, bool isDeterministic>
 __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::CopyInPhase0(
-    const AdaLayerNormGradTilingDataCommon* tilingData)
+    const AdaLayerNormGradTilingDataCommon* tilingData, const int64_t curRowsNum, const int64_t startRow)
 {
     buffer5_ = queue5_.AllocTensor<float>();
     DataCopyPadParams padParams{false, 0, 0, 0};
     DataCopyParams intriParams;
 
-    ScaleReRowNum_ =
-        ((GetBlockIdx() == tilingData->blockNum - 1) ? tilingData->blockTail : tilingData->blockFormer) /
-        tilingData->seq;
+    int64_t cpStartBatch = startRow / tilingData->seq;
+    int64_t cpEndBatch = (startRow + curRowsNum) / tilingData->seq;
+    ScaleReRowNum_ = cpEndBatch - cpStartBatch + 1;
+
     ScaleReEleNum_ = ScaleReRowNum_ * tilingData->col;
 
     if (likely(tilingData->colAlignV == tilingData->col)) {
@@ -173,11 +176,11 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::CopyInPhas
     intriParams.dstStride = 0;
 
     if constexpr (IsSameType<T, float>::value) {
-        DataCopyPad(buffer5_.ReinterpretCast<T>(), scaleInTensorGM_, intriParams, padParams);
+        DataCopyPad(buffer5_.ReinterpretCast<T>(), scaleInTensorGM_[(cpStartBatch - blockStartBatch_) * tilingData->col], intriParams, padParams);
     } else {
         DataCopyPad(
-            buffer5_.ReinterpretCast<T>()[ScaleReRowNum_ * tilingData->colAlignM],
-            scaleInTensorGM_, intriParams, padParams);
+            buffer5_.ReinterpretCast<T>()[tilingData->blockFormerScaleBufferElemNums],
+            scaleInTensorGM_[(cpStartBatch - blockStartBatch_) * tilingData->col], intriParams, padParams);
     }
 
     queue5_.EnQue(buffer5_);
@@ -191,7 +194,7 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::ComputePha
 
     if constexpr (!IsSameType<T, float>::value) {
         CastToFloat(
-            buffer5_, buffer11_, ScaleReRowNum_, tilingData, ScaleReRowNum_ * tilingData->colAlignM);
+            buffer5_, buffer11_, ScaleReRowNum_, tilingData, tilingData->blockFormerScaleBufferElemNums);
         PipeBarrier<PIPE_V>();
     }
 
@@ -354,6 +357,7 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::ComputePha
 
     NlastBatchMul(buffer6_, buffer1_, buffer5_, curRowsNum, startRow, tilingData);
     PipeBarrier<PIPE_V>();
+    queue5_.FreeTensor(buffer5_);
 
     NlastReduceSum(buffer10_, buffer6_, curRowsNum, tilingData);
     PipeBarrier<PIPE_V>();
