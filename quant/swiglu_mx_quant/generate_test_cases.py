@@ -16,18 +16,19 @@ X_DTYPES = ['float16', 'bfloat16']
 GROUP_DTYPES = ['int32', 'int64']
 ACTIVATE_LEFT_OPTIONS = [False, True]
 SWIGLU_MODE_OPTIONS = [0, 1]
-SCALE_ALG_OPTIONS = [0, 1]
 
-# 输出y类型/dst_type/round_mode 映射
+# 输出y类型/dst_type/round_mode/scale_alg 映射
 OUTPUT_CONFIGS = [
-    ('float8_e5m2', 35, 'rint'),
-    ('float8_e4m3fn', 36, 'rint'),
-    ('float4_e2m1', 40, 'rint'),
-    ('float4_e2m1', 40, 'round'),
-    ('float4_e2m1', 40, 'floor'),
-    ('float4_e1m2', 41, 'rint'),
-    ('float4_e1m2', 41, 'round'),
-    ('float4_e1m2', 41, 'floor'),
+    ('float8_e5m2', 35, 'rint', 0),
+    ('float8_e4m3fn', 36, 'rint', 0),
+    ('float4_e2m1', 40, 'rint', 0),
+    ('float4_e2m1', 40, 'round', 0),
+    ('float4_e2m1', 40, 'floor', 0),
+    ('float4_e1m2', 41, 'rint', 0),
+    ('float4_e1m2', 41, 'round', 0),
+    ('float4_e1m2', 41, 'floor', 0),
+    ('float8_e5m2', 35, 'rint', 1),
+    ('float8_e4m3fn', 36, 'rint', 1),
 ]
 
 # 固定参数
@@ -40,6 +41,51 @@ FIXED_PARAMS = {
     'glu_bias': 1.0,
 }
 MXSCALE_DTYPE = 'float8_e8m0'
+
+# input_data_ranges 取值范围及概率
+# float16: 概率 [0.2, 0.2, 0.2, 0.2, 0.1, 0.1]
+FLOAT16_DATA_RANGES = [
+    ((-1, 1), (1, 2)),
+    ((-10, 10), (1, 2)),
+    ((-4096, 4096), (1, 2)),
+    ((-16777216, 16777216), (1, 2)),
+    ((-3.4028234e+38, 3.4028234e+38), (1, 2)),
+    ((float('-inf'), float('inf'), float('nan'), 0, -0), (1, 2)),
+]
+FLOAT16_WEIGHTS = [0.2, 0.3, 0.2, 0.1, 0.1, 0.1]
+
+# bfloat16: 概率 [0.2, 0.2, 0.2, 0.2, 0.1, 0.1]
+BFLOAT16_DATA_RANGES = [
+    ((-1, 1), (1, 2)),
+    ((-10, 10), (1, 2)),
+    ((-512, 512), (1, 2)),
+    ((-8192, 8192), (1, 2)),
+    ((-65504, 65504), (1, 2)),
+    ((float('-inf'), float('inf'), float('nan'), 0, -0), (1, 2)),
+]
+BFLOAT16_WEIGHTS = [0.2, 0.3, 0.2, 0.1, 0.1, 0.1]
+
+
+def format_data_ranges(data_range):
+    """格式化 input_data_ranges，处理特殊值"""
+    x_range, group_range = data_range
+    # 处理x_range中的特殊值
+    formatted_x = []
+    for val in x_range:
+        if isinstance(val, float):
+            if val == float('-inf'):
+                formatted_x.append('-inf')
+            elif val == float('inf'):
+                formatted_x.append('inf')
+            elif val != val:  # NaN check
+                formatted_x.append('nan')
+            elif val == 0.0 and str(val) == '-0.0':
+                formatted_x.append('-0')
+            else:
+                formatted_x.append(val)
+        else:
+            formatted_x.append(val)
+    return (tuple(formatted_x), group_range)
 
 
 def generate_x_shape():
@@ -140,8 +186,7 @@ def generate_test_case(case_num):
     group_dtype = random.choice(GROUP_DTYPES)
     activate_left = random.choice(ACTIVATE_LEFT_OPTIONS)
     swiglu_mode = random.choice(SWIGLU_MODE_OPTIONS)
-    scale_alg = random.choice(SCALE_ALG_OPTIONS)
-    y_dtype, dst_type, round_mode = random.choice(OUTPUT_CONFIGS)
+    y_dtype, dst_type, round_mode, scale_alg = random.choice(OUTPUT_CONFIGS)
 
     # 2. 生成shape
     x_shape = generate_x_shape()
@@ -176,8 +221,12 @@ def generate_test_case(case_num):
     params['dst_type'] = dst_type
     params['round_mode'] = round_mode
 
-    # 8. input_data_ranges
-    input_data_ranges = ((-10, 10), (1, 2))
+    # 8. input_data_ranges 根据x_dtype选择
+    if x_dtype == 'float16':
+        input_data_ranges = random.choices(FLOAT16_DATA_RANGES, weights=FLOAT16_WEIGHTS, k=1)[0]
+    else:  # bfloat16
+        input_data_ranges = random.choices(BFLOAT16_DATA_RANGES, weights=BFLOAT16_WEIGHTS, k=1)[0]
+    input_data_ranges = format_data_ranges(input_data_ranges)
 
     # 9. testcase_name 和 op_name
     testcase_name = f"{OP_NAME}_{case_num:03d}"

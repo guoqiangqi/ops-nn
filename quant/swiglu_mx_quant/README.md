@@ -750,8 +750,8 @@ s = tvm.create_schedule(y.op)
 | 输入group类型 | int32, int64 |
 | activate_left | False, True |
 | swiglu_mode | 0, 1 |
-| scale_alg | 0, 1 |
-| 输出y类型/dst_type/round_mode |  float8_e5m2/35/rint, float8_e4m3fn/36/rint, float4_e2m1/40/rint, float4_e2m1/40/round, float4_e2m1/40/floor, float4_e1m2/41/rint, float4_e1m2/41/round, float4_e1m2/41/floor |
+| 输出y类型/dst_type/round_mode/scale_alg | float8_e5m2/35/rint/0, float8_e4m3fn/36/rint/0, float4_e2m1/40/rint/0, float4_e2m1/40/round/0, float4_e2m1/40/floor/0, float4_e1m2/41/rint/0, float4_e1m2/41/round/0, float4_e1m2/41/floor/0, float8_e5m2/35/rint/1, float8_e4m3fn/36/rint/1 |
+| input_data_ranges | 当x类型为float16时在以下取值中任选一个：((-1, 1), (1, 2))、((-10, 10), (1, 2))、((-4096, 4096), (1, 2))、((-16777216, 16777216), (1, 2))、((-3.4028234e+38, 3.4028234e+38), (1, 2))、((-inf, inf, nan, 0, -0), (1, 2)); 当x类型为bfloat16时在以下取值中任选一个：((-1, 1), (1, 2))、((-10, 10), (1, 2))、((-512, 512), (1, 2))、((-8192, 8192), (1, 2))、((-65504, 65504), (1, 2))、((-inf, inf, nan, 0, -0), (1, 2))；几种取值的概率分别为：0.2、0.3、0.2、0.1、0.1、0.1 |
 
 其余输入、属性、输出等参数的取值固定为以下值：
 mxscale的dtype固定为float8_e8m0
