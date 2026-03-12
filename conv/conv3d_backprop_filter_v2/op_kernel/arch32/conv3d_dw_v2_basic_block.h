@@ -22,11 +22,15 @@
 #include "kernel_type.h"
 #include "conv3d_backprop_filter_v2.h"
 #include "conv3d_backprop_filter_v2_tiling_data.h"
-constexpr uint32_t ROW_FIRST = 1;
-constexpr uint32_t COL_FIRST = 2;
-constexpr uint32_t NO_STREAMK_CALC = 0;
-constexpr uint32_t STREAMK_BATCHDOUT = 1;
-constexpr uint32_t STREAMK_HWOUT = 2;
+
+namespace {
+    constexpr uint32_t ROW_FIRST = 1;
+    constexpr uint32_t COL_FIRST = 2;
+    constexpr uint32_t NO_STREAMK_CALC = 0;
+    constexpr uint32_t STREAMK_BATCHDOUT = 1;
+    constexpr uint32_t STREAMK_HWOUT = 2;
+    constexpr uint32_t BLOCK_CUBE = 16;
+}
 
 namespace AscendC {
 template <typename xType, int xFormat, typename dedyType, int dedyFormat, typename yType, int yFormat>
@@ -1066,7 +1070,7 @@ protected:
         uint64_t curOffsetC = this->offsetC_;
         uint64_t baseCore = tailBlockIdx * this->coreStreamK_;
         uint64_t perDataSize = !isSplitM ? this->dataSize_ : 
-                                Ceil(mCoreUse, this->channelSize_) *  this->channelSize_ * this->channelSize_;
+                                Ceil(mCoreUse, BLOCK_CUBE) *  BLOCK_CUBE * this->channelSize_;
         uint64_t alignedM = this->cout1G_ * this->channelSize_;
         TEventID eventIdMte2ToV = GetTPipePtr()->FetchEventID<HardEvent::MTE2_V>();
         TEventID eventIdVToMte2 = GetTPipePtr()->FetchEventID<HardEvent::V_MTE2>();

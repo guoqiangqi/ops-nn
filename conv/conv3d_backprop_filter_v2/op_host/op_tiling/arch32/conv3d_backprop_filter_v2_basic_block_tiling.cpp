@@ -61,6 +61,7 @@ constexpr int32_t BLOCK_CUBE = 16;
 constexpr uint64_t L0A_SIZE = 65536;
 constexpr uint64_t L0B_SIZE = 65536;
 constexpr uint64_t L0C_SIZE = 131072;
+constexpr uint32_t BF16_DTYPE_SIZE = 2;
 constexpr uint64_t WORKSPACE_SYS_SIZE = 16UL * 1024UL * 1024UL; // 16MB libapi workspace
 }  // namespace
 
@@ -301,13 +302,13 @@ void Conv3DDWV2BasicBlockTiling::InitBaseMNK()
             blockTiling_.blockBaseM = BASIC_BLOCK_SIZE_128;
             blockTiling_.blockBaseN = BASIC_BLOCK_SIZE_256;
         }
-        blockTiling_.blockBaseK = BASIC_BLOCK_SIZE_64;
+        blockTiling_.blockBaseK = BASIC_BLOCK_SIZE_64 * BF16_DTYPE_SIZE / dtypeByte_;
         blockTiling_.dbL0C = DB_OFF;
     } else {
         // 切K算法, 默认128基本块保证L0C能开PingPong, 否则会断流
         blockTiling_.blockBaseM = BASIC_BLOCK_SIZE_128;
         blockTiling_.blockBaseN = BASIC_BLOCK_SIZE_128;
-        blockTiling_.blockBaseK = BASIC_BLOCK_SIZE_128;
+        blockTiling_.blockBaseK = BASIC_BLOCK_SIZE_128 * BF16_DTYPE_SIZE / dtypeByte_; // K方向基本块大小优先满足搬运对齐，128基本块时BF16正好对齐，FP16需要调整为256基本块
         blockTiling_.dbL0C = DB_ON;
     }
 
@@ -320,20 +321,21 @@ void Conv3DDWV2BasicBlockTiling::InitBaseMNK()
     blockTiling_.blockBaseN = std::min(static_cast<uint64_t>(blockTiling_.blockBaseN), mmInfo_.nValue);
 
     // K方向不够一个基本块，适应性调小BaseK，否则根据BaseM和BaseN的情况调大BaseK并进行搬运对齐
-    uint64_t alignedKValue = Ops::Base::CeilAlign(mmInfo_.kValue, fractalSize0);
+    uint64_t c0 = static_cast<uint64_t>(BLOCK_CUBE);
+    uint64_t alignedKValue = Ops::Base::CeilAlign(mmInfo_.kValue, static_cast<uint64_t>(BLOCK_CUBE));
     if (alignedKValue < blockTiling_.blockBaseK) {
         blockTiling_.blockBaseK = alignedKValue;
     } else {
         // 根据调小后的BaseM和BaseN调大BaseK
-        uint64_t newBaseKa = std::max(aL0Max / blockTiling_.blockBaseM / fractalSize0,
-            static_cast<uint64_t>(1)) * fractalSize0;
-        uint64_t newBaseKb = std::max(bL0Max / blockTiling_.blockBaseN / fractalSize0,
-            static_cast<uint64_t>(1)) * fractalSize0;
+        uint64_t newBaseKa = std::max(aL0Max / blockTiling_.blockBaseM / static_cast<uint64_t>(BLOCK_CUBE),
+            static_cast<uint64_t>(1)) * static_cast<uint64_t>(BLOCK_CUBE);
+        uint64_t newBaseKb = std::max(bL0Max / blockTiling_.blockBaseN / static_cast<uint64_t>(BLOCK_CUBE),
+            static_cast<uint64_t>(1)) * static_cast<uint64_t>(BLOCK_CUBE);
         uint64_t newBaseK = std::min(std::min(newBaseKa, newBaseKb), alignedKValue);
         blockTiling_.blockBaseK = newBaseK;
 
         // K在不超过L0约束情况下，优先满足搬运对齐
-        if (runInfo_.wo < static_cast<int32_t>(newBaseK) && runInfo_.wo % fractalSize0 == 0) {
+        if (runInfo_.wo < static_cast<int32_t>(newBaseK) && runInfo_.wo % BLOCK_CUBE == 0) {
             blockTiling_.blockBaseK = newBaseK / runInfo_.wo * runInfo_.wo;
         }
     }
