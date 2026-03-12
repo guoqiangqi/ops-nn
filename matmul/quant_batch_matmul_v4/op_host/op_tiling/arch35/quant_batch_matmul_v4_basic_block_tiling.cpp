@@ -600,12 +600,70 @@ bool QuantBatchMatmulV4BasicBlockTiling::ValidateTilingResult() const
     return true;
 }
 
+bool QuantBatchMatmulV4BasicBlockTiling::GetFallbackTiling()
+{
+    OP_LOGD(opName_, "The optional results is empty, using fallback tiling");
+
+    // baseM=256, baseN=256
+    basicBlockParam_.singleM = ops::CeilAlign(std::min(basicBlockParam_.mSize, 256L), BLOCK_CUBE);
+    int64_t alignSize = isMxType_ ? (weightNzFlag_ ? BLOCK_CUBE : NZ_SINGLE_N_ALIGN_SIZE) : NZ_SINGLE_N_ALIGN_SIZE;
+    basicBlockParam_.singleN = ops::CeilAlign(std::min(basicBlockParam_.nSize, 256L), alignSize);
+    basicBlockParam_.basicBlock.baseM = basicBlockParam_.singleM;
+    basicBlockParam_.basicBlock.baseN = basicBlockParam_.singleN;
+
+    basicBlockParam_.mDim = ops::CeilDiv(basicBlockParam_.mSize, basicBlockParam_.singleM);
+    basicBlockParam_.nDim =
+        min(CeilDiv(basicBlockParam_.nSize, basicBlockParam_.singleN), platformParam_.blockNum / basicBlockParam_.mDim);
+
+    InitL1TilingParam();
+    basicBlockParam_.l1Param.scaleFactor = 1;
+
+    // baseK选取能开启L0 DB的最大值，另外满足32对齐，方便MTE2 cache line对齐
+    int64_t baseKMax =
+        max((BASE_MK_LIMIT / max(basicBlockParam_.basicBlock.baseM, basicBlockParam_.basicBlock.baseN)) / BLOCK_CUBE *
+                BLOCK_CUBE,
+            BLOCK_CUBE);
+    if (weightNzFlag_) {
+        baseKMax = min(ops::CeilAlign(basicBlockParam_.kSize, BLOCK_CUBE), baseKMax);
+        for (int64_t baseK = baseKMax; baseK >= BLOCK_CUBE; baseK -= BLOCK_CUBE) {
+            if (transB_) {
+                if (baseK % NZ_BASIC_BLOCK_ALIGN_SIZE != 0) {
+                    continue;
+                }
+            } else {
+                if (baseK % NZ_BASIC_BLOCK_ALIGN_SIZE != 0 ||
+                    basicBlockParam_.basicBlock.baseN % NZ_BASIC_BLOCK_ALIGN_SIZE != 0) {
+                    continue;
+                }
+            }
+
+            if (basicBlockParam_.basicBlock.baseM * baseK * BUFF_NUM_2 > platformParam_.l0aSize ||
+                basicBlockParam_.basicBlock.baseN * baseK * BUFF_NUM_2 > platformParam_.l0bSize) {
+                continue;
+            }
+
+            basicBlockParam_.basicBlock.baseK = baseK;
+            return true;
+        }
+    } else {
+        int baseK = min(ops::CeilAlign(basicBlockParam_.kSize, BLOCK_CUBE), ops::CeilAlign(baseKMax, VF_PROCESS_ELEM));
+        if (basicBlockParam_.basicBlock.baseM * baseK * BUFF_NUM_2 <= platformParam_.l0aSize &&
+            basicBlockParam_.basicBlock.baseN * baseK * BUFF_NUM_2 <= platformParam_.l0bSize) {
+            basicBlockParam_.basicBlock.baseK = baseK;
+            return true;
+        }
+    }
+    return false;
+}
+
 bool QuantBatchMatmulV4BasicBlockTiling::GetFinalResult()
 {
     bool ret = true;
     if (!optionalResults_.empty()) {
         sort(optionalResults_.begin(), optionalResults_.end(), CompareOptionalResult);
         basicBlockParam_ = optionalResults_.front();
+    } else{
+        ret = GetFallbackTiling();
     }
 
     PrintFinalResult(basicBlockParam_, ret);
