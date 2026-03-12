@@ -208,7 +208,9 @@ aclnnStatus aclnnAddRmsNorm(
       <td>输入或输出的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>输入和输出参数不满足参数说明中的约束。</td>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>输入和输出不符合上述参数说明内的要求。</td>
     </tr>
   </tbody></table>
 
