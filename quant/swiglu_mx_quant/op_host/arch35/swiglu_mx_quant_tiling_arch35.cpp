@@ -298,7 +298,7 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateOutput()
         OP_LOGE(context_->GetNodeName(), "Output y dtype %d is not supported.", static_cast<int>(yDtype)),
         return ge::GRAPH_FAILED);
     outputInfo_.yDtype = yDtype;
-    OP_CHECK_IF((outputInfo_.yDtype != attrParam_.dstType),
+    OP_CHECK_IF((static_cast<int64_t>(outputInfo_.yDtype) != attrParam_.dstType),
         OP_LOGE(context_->GetNodeName(), "attr dst_type is not same as out_y dtype, attr dst_type is %ld, out_y dtype is %ld",  attrParam_.dstType, outputInfo_.yDtype),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF((attrParam_.dstType == 40 || attrParam_.dstType == 41) && (attrParam_.scaleAlg != 0),
