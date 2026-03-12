@@ -270,8 +270,8 @@ private:
         outQueueRstd.FreeTensor(rstdLocal);
         outQueueX.EnQue<T_X>(yLocal);
         // CopyOutY(offset, curRows);
-        LocalTensor<T_X> xLocal = outQueueX.DeQue<T_X>();
-        outQueueX.FreeTensor(xLocal);
+        LocalTensor<T_X> xLocal3 = outQueueX.DeQue<T_X>();
+        outQueueX.FreeTensor(xLocal3);
         PipeBarrier<PIPE_ALL>();
         // yLocal = outQueueX.DeQue<T_X>();
 
