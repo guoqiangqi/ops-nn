@@ -184,6 +184,7 @@ protected:
     void UpdateL1ParamWithScaleFactor(L1TilingParam& l1TilingParam, int64_t& mte2DataSize, double& mte2Cost, bool& ret, const StepKParam& stepKParams);
     bool CheckL1TilingInvalid(int64_t stepKa, int64_t stepKb, int64_t stepKMax);
     bool GetFinalResult();
+    bool GetFallbackTiling();
     bool ValidateTilingResult() const;
     void AddOptionalSolution();
     void PrintFinalResult(const BasicBlockParam &param, bool enable) const;
