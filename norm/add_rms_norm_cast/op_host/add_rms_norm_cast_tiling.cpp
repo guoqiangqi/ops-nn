@@ -90,7 +90,7 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
     size_t y1DimNum = y1_shape->GetStorageShape().GetDimNum();
     size_t y2DimNum = y2_shape->GetStorageShape().GetDimNum();
     size_t xDimNum = x_shape->GetStorageShape().GetDimNum();
-
+    // check dim
     OP_CHECK_IF(
         x1DimNum > MAX_DIM_NUM || x1DimNum < MIN_DIM_X,
         OP_LOGE(context, "Input x1's dim num should not greater than 8 or smaller than 1."),
@@ -105,7 +105,7 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
     OP_CHECK_IF(
         x1DimNum != y2DimNum, OP_LOGE(context, "Input x's dim num must equal to output y2's dim num."),
         return false);
-
+    // check x1/x2/yOut/xOut dim equal
     OP_CHECK_IF(
         x1DimNum != x2DimNum,
         OP_LOGE(context, "Input x2/x1 shape invaild, dim num is not equal x1 dim."), return false);
@@ -115,10 +115,35 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
     OP_CHECK_IF(
         x1DimNum < gammaDimNum, OP_LOGE(context, "X1 dim num should not be smaller than gamma dim num."),
         return false);
+    // check rstd/gamma shape
+    bool rstdEmpty = false;
+    for (uint32_t i = 0; i < x1DimNum - gammaDimNum; i++) {
+        OP_CHECK_IF(
+            rstd_shape->GetStorageShape().GetDim(i) != x2_shape->GetStorageShape().GetDim(i),
+            OP_LOGE(context, "Output rstd shape invaild, shape is not equal x1 first few dim."),
+            return false);
+        if (rstd_shape->GetStorageShape().GetDim(i) == 0) {
+            rstdEmpty = true;
+        }
+    }
+    for (uint32_t i = 0; i < gammaDimNum; i++) {
+        OP_CHECK_IF(
+            gamma_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(x1DimNum - gammaDimNum + i),
+            OP_LOGE(context, "Input gamma shape invaild, gamma shape is not equal x1 last few dim."),
+            return false);
+    }
 
     for (uint32_t i = 0; i < x1DimNum; i++) {
+        if (x1_shape->GetStorageShape().GetDim(i) == 0) {
+            if (!rstdEmpty) {
+                OP_LOGE(context, "When x1 shape is 0 , rstd shape should be 0.");
+                return false;
+            }
+            OP_LOGE(context, "Input x1 shape can not be 0.");
+            return false;
+        }
         OP_CHECK_IF(
-            x1_shape->GetStorageShape().GetDim(i) == 0, OP_LOGE(context, "Input x1 shape can not be 0."),
+            x1_shape->GetStorageShape().GetDim(i) == 0, ,
             return false);
         OP_CHECK_IF(
             x2_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i),
@@ -130,18 +155,7 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
             OP_LOGE(context, "Output y1/y2/x shape invaild, shape is not equal x1 shape."),
             return false);
     }
-    for (uint32_t i = 0; i < x1DimNum - gammaDimNum; i++) {
-        OP_CHECK_IF(
-            rstd_shape->GetStorageShape().GetDim(i) != x2_shape->GetStorageShape().GetDim(i),
-            OP_LOGE(context, "Output rstd shape invaild, shape is not equal x1 first few dim."),
-            return false);
-    }
-    for (uint32_t i = 0; i < gammaDimNum; i++) {
-        OP_CHECK_IF(
-            gamma_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(x1DimNum - gammaDimNum + i),
-            OP_LOGE(context, "Input gamma shape invaild, gamma shape is not equal x1 last few dim."),
-            return false);
-    }
+    
     return true;
 }
 

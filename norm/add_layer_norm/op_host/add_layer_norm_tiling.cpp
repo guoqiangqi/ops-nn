@@ -462,11 +462,6 @@ static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
     OP_CHECK_IF(
         x1DimNum < gammaDimNum, OP_LOGE("CheckAddLn", "x1 dim num should not be smaller than gamma dim num."),
         return false);
-    OP_CHECK_IF(!HasNoZero(x1Shape, x1DimNum), OP_LOGE("CheckAddLn", "Shape x1 have zero dim."), return false);
-    OP_CHECK_IF(
-        !HasNoZero(gammaShape, gammaDimNum), OP_LOGE("CheckAddLn", "Shape gamma have zero dim."), return false);
-    OP_CHECK_IF(
-        !HasNoZero(meanShape, meanDimNum), OP_LOGE("CheckAddLn", "Shape mean have zero dim."), return false);
     bool equalX1Shape = CheckEqualsAll<const gert::StorageShape>({*(x1Shape), *(x2Shape), *(yShape), *(xShape)});
     bool equalGammaShape = CheckEqualsAll<const gert::StorageShape>({*(gammaShape), *(betaShape)});
     bool equalReduceShape = CheckEqualsAll<const gert::StorageShape>({*(meanShape), *(rstdShape)});
@@ -476,6 +471,18 @@ static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
     OP_CHECK_IF(
         !CheckX1GammaMean(x1Shape, gammaShape, meanShape, x1DimNum, gammaDimNum),
         OP_LOGE("CheckAddLn", "Shape x1/gamma/mean check failed."), return false);
+    bool x1ShapeEmpty = !HasNoZero(x1Shape, x1DimNum);
+    bool gammaShapeEmpty = !HasNoZero(gammaShape, gammaDimNum);
+    bool meanShapeEmpty = !HasNoZero(meanShape, meanDimNum);
+    if (x1ShapeEmpty && !meanShapeEmpty) {
+        OP_LOGE("CheckAddLn", "When x1 shape is 0 , mean/rstd shape should be 0.");
+        return false
+    }
+    OP_CHECK_IF(x1ShapeEmpty, OP_LOGE("CheckAddLn", "Shape x1 have zero dim."), return false);
+    OP_CHECK_IF(
+        gammaShapeEmpty, OP_LOGE("CheckAddLn", "Shape gamma have zero dim."), return false);
+    OP_CHECK_IF(
+        meanShapeEmpty, OP_LOGE("CheckAddLn", "Shape mean have zero dim."), return false);
     return true;
 }
 
