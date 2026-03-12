@@ -36,21 +36,36 @@ bash build.sh --help
 | -O${n}           | 可选     | 指定编译优化级别，支持O0/O1/O2/O3，${n}为优化级别标识。                                         |
 | -u               | 可选     | 启用单元测试（UT）编译模式，编译所有UT目标。                                                    |
 | --help, -h       | 可选     | 打印脚本使用帮助信息。                                                                 |
-| --ops            | 可选     | 指定要编译的自定义算子，如：mat_mul_v3，mse_loss，多个算子用英文逗号“,”分隔，不可与--ophost、--opapi同时使用。 |
+| --ops            | 可选     | 指定要编译的自定义算子，如：mat_mul_v3，mse_loss，多个算子用英文逗号“,”分隔，不可与--ophost、--opapi、--opgraph同时使用。 |
 | --soc            | 可选     | 指定编译目标NPU芯片型号。                                              |
-| --jit            | 可选     | 不编译算子的二进制文件。                                                                |
+| --jit            | 可选     | 静态图场景下，编译`cann-${soc_name}-ops-nn_${cann_version}_linux-${arch}.run`整包时不需要编译算子二进制文件（图的运行态会在线编译），可以配置该选项，以提升编译速度。 |
+| --static         | 可选     | 配置后，表示生成静态库文件，包含libcann_nn_static.a和aclnn接口头文件，搭配--pkg参数，生成静态库压缩包。|
 | --vendor_name    | 可选     | 指定自定义算子包的名称，默认值为custom。                                                     |
 | --debug          | 可选     | 启用调试模式。                                                                     |
 | --cov            | 可选     | 预留参数，开发者暂不需要关注。                                                              |
 | --noexec         | 可选     | 仅编译单元测试二进制文件，不自动执行编译后的UT可执行文件。                                              |
 | --opkernel       | 可选     | 编译二进制内核。                                                     |
-| --pkg            | 可选     | 生成安装包，不可与-u（UT模式）或--ophost、--opapi同时使用。                           |
+| --pkg            | 可选     | 生成安装包，不可与-u（UT模式）或--ophost、--opapi、--opgraph同时使用。                            |
 | --disable_asan   | 可选     | 禁用ASAN（AddressSanitizer）内存检测功能。                                             |
 | --valgrind       | 可选     | 预留参数，开发者暂不需要关注。                                                              |
 | --make_clean     | 可选     | 执行基础清理操作（清理编译产物），执行后脚本退出。                                          |
 | --make_clean_all | 可选     | 执行完全清理操作（删除所有编译相关文件），执行后脚本退出。                                   |
 | --ophost         | 可选     | 编译libophost_nn.so库，不可与--pkg、--ops同时使用。                                       |
 | --opapi          | 可选     | 编译libopapi_nn.so库，不可与--pkg、--ops同时使用。                                        |
+| --opgraph        | 可选     | 编译libopgraph_nn.so库，不可与--pkg、--ops同时使用。                                    |
+| --ophost_test    | 可选     | 编译ophost相关单元测试，与-u --ophost组合等效。                                             |
+| --opapi_test     | 可选     | 编译opapi相关单元测试，与-u --opapi组合等效。                                               |
+| --opgraph_test   | 可选     | 预留参数，开发者暂不需要关注。                                                              |
+| --opkernel_test  | 可选     | 编译opkernel相关单元测试，与-u --opkernel组合等效。                                         |
 | --run_example    | 可选     | 编译指定算子及模式的样例并执行编译后的可执行文件，使用--run_example --help 查看使用方法。     |
 | --genop          | 可选     | 创建AI Core自定义算子初始目录。                                                           |
 | --genop_aicpu    | 可选     | 创建AI CPU自定义算子初始目录。                                                            |
+| --experimental   | 可选     | 编译experimental目录下的用户算子。                                                           |
+| --mssanitizer    | 可选     | 开启kernel侧mssanitizer内存检测功能。                                                  |
+| --oom            | 可选     | 开启kernel侧oom内存检测功能。                                                   |
+| --dump_cce       | 可选     | 开启kernel侧dump预编译文件功能。                                                      |
+| --cann_3rd_lib_path| 可选   | 离线编译场景下第三方库存放的目录。                                                   |
+| --kernel_template_input     | 可选     | 指定编译kernel时的模板参数，多个模板参数用英文分号“;”分隔，与--ops同时使用且只能指定一个算子。     |
+| --no_force       | 可选     | 待编译的算子依赖其他算子时，不再编译其他算子二进制文件                                       |
+| --simulator      | 可选     | 与--run_example组合使用，启用仿真器模式执行--run_example任务。仿真模式下，会根据soc_version链接对应的仿真库。          |
+| --bisheng_flags  | 可选     | 指定毕昇编译器编译参数，多个编译参数用英文逗号“,”分隔，不可与--mssanitizer、--oom、--dump_cce同时使用。     |
