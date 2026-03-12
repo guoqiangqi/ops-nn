@@ -321,11 +321,8 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
             mxscaleShape.GetDimNum(), xShapeDimNum),
         return ge::GRAPH_FAILED);
 
-    int64_t xLastDimAligned = Ops::Base::CeilAlign(xLastDim, MX_BLOCK_SIZE);
-    //xShape.SetDim(xShapeDimNum - 1, xLastDimAligned);
-
     auto newScaleShape = xShape;
-    newScaleShape.SetDim(xLastDim, Ops::Base::CeilDiv(xLastDimAligned, TWO));
+    newScaleShape.SetDim(xLastDim, Ops::Base::CeilDiv( Ops::Base::CeilDiv(xLastDim, MX_BLOCK_SIZE), TWO));
     newScaleShape.AppendDim(TWO);
 
     OP_CHECK_IF(
