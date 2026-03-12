@@ -16,6 +16,7 @@
 //#include "runtime2_util.h"
 //#include "op_tiling_util.h"
 #include "log/log.h"
+#include "util/math_util.h"
 //#include "op_log.h"
 
 #include "op_host/tiling_templates_registry.h"
