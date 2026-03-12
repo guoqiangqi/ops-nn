@@ -77,15 +77,13 @@ public:
         uint64_t round = realClearSize / localSize;
         uint32_t tail = realClearSize % localSize;
         QuantMode_t quantPre = QuantMode_t::QF322BF16_PRE;
-        if constexpr (IsSameType<yType, half>::value) {
-            quantPre = QuantMode_t::QF322F16_PRE;
+// todo 这里临时先改了
+        if constexpr (IsSameType<yType, float>::value) {
+            quantPre = QuantMode_t::QF322F32_PRE;
         } else if constexpr (IsSameType<yType, hifloat8_t>::value) {
             quantPre = QuantMode_t::QF322HIF8_PRE; // Half to Away Round
         } else if constexpr (IsSameType<yType, int8_t>::value) {
             quantPre = QuantMode_t::REQ8;
-        }
-        else if constexpr (IsSameType<yType, float>::value) {
-            quantPre = QuantMode_t::QF322F32_PRE;
         }  else if constexpr (IsSameType<yType, fp8_e4m3fn_t>::value) {
             quantPre = QuantMode_t::QF322FP8_PRE;
         }
