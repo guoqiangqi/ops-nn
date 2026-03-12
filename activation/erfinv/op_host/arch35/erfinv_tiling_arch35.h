@@ -19,12 +19,13 @@
 #include "register/op_impl_registry.h"
 
 namespace optiling {
+using namespace Ops::Base;
 
-BEGIN_TILING_DATA_DEF(ErfinvTilingData)
-TILING_DATA_FIELD_DEF_STRUCT(EleBaseTilingData, baseTiling);
-END_TILING_DATA_DEF;
+// BEGIN_TILING_DATA_DEF(ErfinvTilingData)
+// TILING_DATA_FIELD_DEF_STRUCT(EleBaseTilingData, baseTiling);
+// END_TILING_DATA_DEF;
 
-REGISTER_TILING_DATA_CLASS(Erfinv, ErfinvTilingData)
+// REGISTER_TILING_DATA_CLASS(Erfinv, ErfinvTilingData)
 
 class ErfinvTiling {
 public:
@@ -38,7 +39,7 @@ protected:
     ge::graphStatus SetTilingData();
 
 private:
-    ErfinvTilingData tiling;
+    EleBaseTilingDataV2* tiling;
     gert::TilingContext* tilingContext;
     ge::DataType outputDtype;
     ge::DataType inputDtype;
