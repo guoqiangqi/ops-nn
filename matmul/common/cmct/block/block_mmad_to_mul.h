@@ -39,11 +39,12 @@ public:
     uint64_t n_;
     uint64_t k_;
     uint64_t baseMN_{32};
-    uint64_t realMN_{32};
-    uint64_t baseK_{256};
+    uint64_t tailMN_{32};
+    uint64_t baseK_{360};
+    uint64_t currentK_{32};
     uint64_t tailK_{0};
-    uint64_t tailK1_{0};
-    uint64_t tailK2_{0};
+    uint64_t tailKPing_{0};
+    uint64_t tailKPong_{0};
     uint64_t loopK_{1};
     uint64_t shapeMN_{n_};
     bool hasBias_{false};
@@ -73,21 +74,20 @@ public:
         n_ = Get<DIMENSION_N>(shape);
         k_ = Get<DIMENSION_K>(shape);
         baseMN_ = Get<DIMENSION_BASE_MN>(blockInfo);
-        realMN_ = baseMN_;
-        baseK_ = Get<DIMENSION_BASE_K>(blockInfo) / DOUBLE_BUFFER_NUM;
+        tailMN_ = baseMN_;
+        baseK_ = Get<DIMENSION_BASE_K>(blockInfo);
+        currentK_ = baseK_;
         tailK_ =
-            Get<DIMENSION_TAIL_K>(blockInfo) == 0 ? Get<DIMENSION_BASE_K>(blockInfo) : Get<DIMENSION_TAIL_K>(blockInfo);
-        tailK1_ = tailK_ / DOUBLE_BUFFER_NUM;
-        tailK2_ = tailK_ - tailK1_;
-        loopK_ = loopK * DOUBLE_BUFFER_NUM;
+            Get<DIMENSION_TAIL_K>(blockInfo) == 0 ? baseK_ : Get<DIMENSION_TAIL_K>(blockInfo);
+        loopK_ = loopK;
         hasBias_ = hasBias;
         dataCopyMode_ = dataCopyMode;
         shapeMN_ = m_ == 1 ? n_ : m_;
     }
 
-    __aicore__ inline void SetRealMN(int64_t realMN)
+    __aicore__ inline void SetTailMN(int64_t tailMN)
     {
-        realMN_ = realMN;
+        tailMN_ = tailMN;
     }
 
     __aicore__ inline void CopyInA(
@@ -127,13 +127,14 @@ public:
     {
         if (dataCopyMode_) {
             AscendC::DataCopyPadExtParams<float> copyPadParams{false, 0, 0, 0};
-            uint32_t srcStride = static_cast<uint32_t>((shapeMN_ - baseMN_) * sizeof(float));
+            uint32_t srcStride = static_cast<uint32_t>((shapeMN_ - tailMN_) * sizeof(float));
             AscendC::DataCopyExtParams copyParams{
-                static_cast<uint16_t>(baseK_), static_cast<uint32_t>(baseMN_ * sizeof(float)), srcStride, 0, 0};
+                static_cast<uint16_t>(currentK_), static_cast<uint32_t>(tailMN_ * sizeof(float)), srcStride, 0, 0};
             AscendC::DataCopyPad(bubLocal, bGlobal, copyParams, copyPadParams);
         } else {
             AscendC::DataCopyPadExtParams<float> copyPadParams{false, 0, 0, 0};
-            uint32_t srcStride = static_cast<uint32_t>((k_ - baseK_) * sizeof(float));
+            uint32_t srcStride =
+                shapeMN_ - baseMN_ > 0 ? static_cast<uint32_t>((k_ - baseK_) * sizeof(float)) : 0;
             AscendC::DataCopyExtParams copyParams{
                 static_cast<uint16_t>(baseMN_), static_cast<uint32_t>(baseK_ * sizeof(float)), srcStride, 0, 0};
             AscendC::DataCopyPad(bubLocal, bGlobal, copyParams, copyPadParams);
@@ -152,7 +153,7 @@ public:
     __aicore__ inline void CopyOut(
         const AscendC::GlobalTensor<float>& cGlobal, const AscendC::LocalTensor<float>& outubLocal)
     {
-        uint32_t blockLen = static_cast<uint32_t>(realMN_ * sizeof(float));
+        uint32_t blockLen = static_cast<uint32_t>(tailMN_ * sizeof(float));
         AscendC::DataCopyExtParams copyParams{1, blockLen, 0, 0, 0};
         AscendC::DataCopyPad(cGlobal, outubLocal, copyParams);
     }
@@ -175,14 +176,14 @@ public:
         // k累加地址 ubOffsetC 需要清0
         AscendC::Duplicate<float>(ubLocal_[ubOffsetC], 0, static_cast<int32_t>(baseMN_ * baseK_));
         for (uint64_t j = 0; j < loopK_; ++j) {
-            // if (j == loopK_ - 1) {
-            //     baseK_ = dataCopyMode_ ? tailK_ : CeilAlign(tailK_, ALIGN_NUM);
-            // }
-            if (j == loopK_ - DOUBLE_BUFFER_NUM) {
-                baseK_ = tailK1_;
-            }
             if (j == loopK_ - 1) {
-                baseK_ = tailK2_;
+                currentK_ = dataCopyMode_ ? tailK_ : CeilAlign(tailK_, ALIGN_NUM);
+                // 尾轮不允许脏数据污染
+                AscendC::Duplicate<float>(ubLocal_[ubOffsetB[j & 0x1]], 0, static_cast<int32_t>(baseMN_ * baseK_));
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(0x2);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(0x2);
+            } else {
+                currentK_ = baseK_;
             }
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(j & 0x1);
             if (m_ == 1) {
