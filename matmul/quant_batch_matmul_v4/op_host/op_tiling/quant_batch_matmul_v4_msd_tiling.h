@@ -83,6 +83,7 @@ protected:
                               int64_t x1ScaleShapeLen, int64_t x2ScaleShapeLen);
     bool DoOpTilingPerGroup();
     bool DoOpTilingPerChannel();
+    bool SetMatmulTilingFromBasicTiling();
     QuantBatchMatmulMsdInfo inputParams_;
     const gert::Shape GetShape(const size_t index) const;
     const gert::Shape GetOptionShape(const size_t index) const;

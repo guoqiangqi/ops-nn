@@ -255,6 +255,7 @@ private:
     uint32_t quantGroupSize;
     uint32_t cubeCount_ = 0;
     uint32_t vecCount_ = 0;
+    uint32_t usedCoreNum_ = 0;
     TPipe *pipe_;
     const QuantBatchMatmulV4MsdTilingData *tilingData_;
     const TCubeTiling* matmulTiling_;
@@ -283,6 +284,7 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
     matmulTiling_ = &(tilingData->matmulTiling);
     baseM_ = matmulTiling_->baseM;
     baseN_ = matmulTiling_->baseN;
+    usedCoreNum_ = matmulTiling->usedCoreNum;
     if constexpr (quantType == QuantType::K_G) {
         groupSize_ = tilingData_->groupSize;
         groupNum_ = tilingData_->kSize / groupSize_;  // 约束为整除关系
@@ -330,6 +332,7 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
 template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool bTrans, bool weightNz >
 __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, quantType, bTrans, weightNz >::Process()
 {
+    if (coreIdx_ >= usedCoreNum_) { return; }
     mmObj_.SetOrgShape(mSize_ * 2 , nSize_, kSize_);
     blockDimN_ = ops::CeilDiv(nSize_, baseN_);
     blockDimM_ = ops::CeilDiv(mSize_ * 2, baseM_);
