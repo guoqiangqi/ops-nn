@@ -56,18 +56,70 @@ y_i &= \text{Cast}_{\text{dst\_type}}(\text{act}_i / \text{scale}_i)
 \end{aligned}
 $$
 
-### 融合价值
+## 接口设计
 
-- **减少内存访问**: SwiGLU 的中间结果保留在 UB 缓冲区，直接进行量化，避免写回全局内存
-- **降低启动开销**: 一个算子完成两个操作，减少算子启动次数
-- **提升性能**: 通过融合优化和数据复用，提高整体计算效率
+### ACLNN API接口定义
 
-### 与其他算子的区别
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnSwigluMxQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwigluMxQuant”接口执行计算。
 
-| 算子 | 量化类型 | 输出类型 | 使用场景 |
-|------|----------|----------|----------|
-| swi_glu_quant | 静态/动态 INT8/INT4 | INT8, INT4 | MoE 场景 |
-| swiglu_mx_quant | 动态 FP4/FP8 | FP4_E2M1, FP4_E1M2, FP8_E4M3FN, FP8_E5M2 | 通用场景 |
+```Cpp
+aclnnStatus aclnnSwigluMxQuantGetWorkspaceSize(
+  const aclTensor *x,
+  const aclTensor *groupIndexOptional,
+  int64_t          activateDim,
+  bool             activateLeft,
+  int64_t          swigluMode,
+  double           clampLimit,
+  double           gluAlpha,
+  double           gluBias,
+  int64_t          groupMode,
+  int64_t          axis,
+  int64_t          dstType,
+  char            *roundModeOptional,
+  int64_t          scaleAlg,
+  double           maxDtypeValue,
+  const aclTensor *yOut,
+  const aclTensor *mxscaleOut,
+  uint64_t        *workspaceSize,
+  aclOpExecutor  **executor)
+```
+
+```Cpp
+aclnnStatus aclnnSwigluMxQuant(
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
+  aclrtStream    stream)
+```
+
+### 图模式IR
+
+```Cpp
+REG_OP(SwigluMxQuant)
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(group_index, TensorType({DT_INT32, DT_INT64}))
+    .OUTPUT(y, TensorType({DT_FP8_E4M3FN, DT_FP8_E5M2, DT_FP4X2_E2M1, DT_FP4X2_E1M2}))
+    .OUTPUT(mxscale, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))
+    .ATTR(activate_dim, Int, -1)
+    .ATTR(activate_left, Bool, false)
+    .ATTR(swiglu_mode, Int, 0)
+    .ATTR(clamp_limit, Float, 7.0)
+    .ATTR(glu_alpha, Float, 1.702)
+    .ATTR(glu_bias, Float, 1.0)
+    .ATTR(group_mode, Int, 0)
+    .ATTR(axis, Int, -1)
+    .ATTR(dst_type, Int, DT_FP4X2_E2M1)
+    .ATTR(round_mode, String, "rint")
+    .ATTR(scale_alg, Int, 0)
+    .ATTR(max_dtype_value, Float, 0)
+    .OP_END_FACTORY_REG(SwigluMxQuant)
+```
+
+### Torch NPU API与AtenIR定义(PTA接口设计)
+
+```Python
+  - func: npu_swiglu_mx_quant(Tensor x, *, Tensor? group_index=None, int activate_dim=-1, bool activate_left=False, int swiglu_mode=0, float clamp_limit=7.0, float glu_alpha=1.702, float glu_bias=1.0, int group_mode=0, int axis=-1, int dst_type=1, int round_mode=0, int scale_alg=0, float max_dtype_value=0) -> (Tensor, Tensor)
+```
 
 ## 参数说明
 
@@ -104,18 +156,18 @@ mxmxscale_shape = mxmxscale_shape + [2]  # 最后一维扩展为 2（实部和�
 
 | 属性名 | 类型 | 默认值 | 范围 | 描述 |
 |--------|------|--------|------|------|
-| activate_left | Bool | false | [false, true] | 预留参数，表示Swiglu时激活左半部或右半部 |
 | activate_dim | Int | -1 | [-1, -2] | SwiGLU 的分割维度，在此维度上将输入均分为两部分 |
+| activate_left | Bool | false | [false, true] | 预留参数，表示Swiglu时激活左半部或右半部 |
 | swiglu_mode | Int | 0 | [0, 1] | 预留参数，表示Swiglu时是否采用变体计算方式 |
 | clamp_limit | Float | 7.0 | 大于0 | 预留参数，变体Swiglu时生效 |
 | glu_alpha | Float | 1.702 | 无约束 | 预留参数，变体Swiglu时生效 |
 | glu_bias | Float | 1.0 | 无约束 | 预留参数，变体Swiglu时生效 |
+| group_mode | Int | 0 | [0, 1] | group_index存在时生效，表示group_index为count模式或cumsum模式 |
 | axis | Int | -1 | [-1, -2] | 量化轴，沿此维度进行分块量化 |
 | dst_type | Int | DT_FLOAT4_E2M1 | 四种输出类型对应的枚举值 | 目标量化类型：40=FP4_E2M1, 41=FP4_E1M2, 36=FP8_E4M3FN, 35=FP8_E5M2 |
-| round_mode | String | "rint" | "rint", "floor", "round" | 舍入模式，用于量化时的类型转换 |
+| round_mode | String | "rint" | "rint", "floor", "round" **注意：dst_type为fp8时仅支持rint** | 舍入模式，用于量化时的类型转换 |
 | scale_alg | Int | 0 | [0, 1, 2] | 缩放算法：0=OCP，1=cuBLAS, 2=RNE |
 | max_dtype_value | Float | 0 | 无约束 | 预留参数，scale_alg=2且y为FP4_E1M2时生效 |
-| group_mode | Int | 0 | [0, 1] | group_index存在时生效，表示group_index为count模式或cumsum模式 |
 
 ## 约束说明
 
@@ -123,17 +175,17 @@ mxmxscale_shape = mxmxscale_shape + [2]  # 最后一维扩展为 2（实部和�
 
 | 约束项 | 约束条件 |
 |--------|----------|
-| 输入维度 | 支持 1-7 维张量 |
+| x输入维度 | 支持 1-7 维张量 |
+| group输入维度 | 支持 1 维张量，shape最小为(1,)，最大为(256,) |
 | activate_dim 维度尺寸 | 在 dim 指定维度上的尺寸必须能被 2 整除 |
-| 块大小 | blockSize 必须是 32 |
 | activate_dim 值 | 必须为-1轴或-2轴（转为负索引判断是否为倒数第一或第二根轴） |
 | axis 值 | 必须为-1轴或-2轴（转为负索引判断是否为倒数第一或第二根轴） |
 | FP4 输出 | 当 dstType 为 FP4 类型时，最后一维必须能被 2 整除（用于打包存储） |
 
 **注意**：
-- **当前实现限制**：仅支持 `activate_dim = -1` 且 `axis = -1` 且 `blockSize = 32` 的场景。
-- **TilingKey 设计**：当前仅实现 `TilingKey = 100`（对应 activate_dim=-1, axis=-1 组合）。
-- **未来扩展**：其他 TilingKey 组合（101, 110, 111）将根据需求添加支持。
+- **当前实现限制**：仅支持 `activate_dim = -1` 且 `axis = -1` 的场景。
+- **TilingKey 设计**：当前仅实现 `TilingKey = 1*00`（对应 activate_dim=-1, axis=-1 组合）。
+- **未来扩展**：其他 TilingKey 组合将根据需求添加支持。
 
 ### 数据类型约束
 
@@ -146,10 +198,10 @@ mxmxscale_shape = mxmxscale_shape + [2]  # 最后一维扩展为 2（实部和�
 
 | 输出类型 | 支持的舍入模式 |
 |----------|----------------|
-| FP4_E2M1 | rint, floor |
-| FP4_E1M2 | rint, floor |
-| FP8_E4M3FN | rint, floor, round |
-| FP8_E5M2 | rint, floor, round |
+| FP4_E2M1 | rint, floor, round  |
+| FP4_E1M2 | rint, floor, round  |
+| FP8_E4M3FN | rint |
+| FP8_E5M2 | rint |
 
 ### 形状约束示例
 
@@ -298,15 +350,15 @@ group_reserve 表示预留给新增输入的buffer，固定为32 bytes
 ```
 示例：axis = -1 时的UB空间占用即核内切分
 
-单次处理 p * 1 * 256 个输出y元素的资源占用 (FP16 → FP8)，swiglu中间结果，reciprocal_mxscale中间结果使用与x相同类型暂存:
+单次处理 p 个基本块（p * 1 * 256 个输出y元素）的资源占用 (FP16 → FP8)，swiglu中间结果，reciprocal_mxscale中间结果使用与x相同类型暂存:
 
 结果buffer:
   y_fp8_ub[256]     │ p × 256 × 1 = 256p bytes (FP8 量化输出)
-  mxscale_fp32_ub[8]  │ p × 8 × 1 = 8p bytes (8 个量化块的缩放因子)
+  mxscale_f8_ub[8]  │ p × 8 × 1 = 8p bytes (每个基本块中包含 8 个量化缩放因子)
 
 
 tmp buffer：
-  reciprocal_mxscale[8] | p × 8 × 2 = 16p bytes (8 个量化块的缩放因子的倒数，使用fp16类型保存)
+  reciprocal_mxscale[8] | p × 8 × 2 = 16p bytes (每个基本块中包含 8 个量化的缩放因子的倒数，使用fp16类型保存)
   max_exp[8] | p × 8 × 2 = 16p bytes (OCP算法下的指数，使用int16类型保存)
   act_fp32_ub[256]  │ p × 256 × 2 = 512p bytes   (SwiGLU 结果，fp16类型，用于量化)
     计算阶段 (SwiGLU，全部在 VF 寄存器完成):
@@ -683,3 +735,260 @@ s = tvm.create_schedule(y.op)
 **版本**: v1.0
 **更新日期**: 2026-03-03
 **维护者**: 算子开发团队
+
+## 测试用例设计
+
+### 测试覆盖维度
+
+测试用例需要覆盖以下维度：
+
+#### 1. 数据类型组合
+
+| 维度 | 取值范围 |
+|------|----------|
+| 输入x类型 | FLOAT16, BF16 |
+| 输入group类型 | 不存在(bool), INT32, INT64 |
+| 输出y类型 | FP4_E2M1(40), FP4_E1M2(41), FP8_E4M3FN(36), FP8_E5M2(35) |
+| round_mode | rint, floor, round（FP8仅支持rint）|
+
+#### 2. 属性组合
+
+| 属性 | 取值范围 | 说明 |
+|------|----------|------|
+| activate_left | false, true | 预留参数 |
+| swiglu_mode | 0, 1 | 预留参数 |
+| group_mode | 0, 1 | group存在时生效 |
+
+#### 3. Shape泛化
+
+| 场景类型 | 说明 |
+|----------|------|
+| 小shape | 元素数量少，适合单核处理 |
+| 大shape | 元素数量多，触发多核切分 |
+| 对齐shape | 维度能被blockSize整除 |
+| 非对齐shape | 维度不能被blockSize整除，存在tail处理 |
+
+#### 4. 网络真实场景
+
+基于实际LLM推理场景的shape配置。
+
+### 测试用例场景覆盖表
+
+#### 场景1: 数据类型全组合（x类型 × group类型 × y类型 × round_mode）
+
+| 用例ID | x类型 | group类型 | y类型 | round_mode | 说明 |
+|--------|-------|-----------|-------|------------|------|
+| DT-001 | FLOAT16 | bool(None) | FP4_E2M1 | rint | 基础场景：FP16输入，无group，FP4输出 |
+| DT-002 | FLOAT16 | bool(None) | FP4_E2M1 | floor | FP4 floor舍入模式 |
+| DT-003 | FLOAT16 | bool(None) | FP4_E2M1 | round | FP4 round舍入模式 |
+| DT-004 | FLOAT16 | bool(None) | FP4_E1M2 | rint | FP4_E1M2输出 |
+| DT-005 | FLOAT16 | bool(None) | FP4_E1M2 | floor | FP4_E1M2 floor舍入 |
+| DT-006 | FLOAT16 | bool(None) | FP4_E1M2 | round | FP4_E1M2 round舍入 |
+| DT-007 | FLOAT16 | bool(None) | FP8_E4M3FN | rint | FP8 E4M3输出（仅支持rint）|
+| DT-008 | FLOAT16 | bool(None) | FP8_E5M2 | rint | FP8 E5M2输出（仅支持rint）|
+| DT-009 | FLOAT16 | INT32 | FP4_E2M1 | rint | FP16输入，INT32 group |
+| DT-010 | FLOAT16 | INT32 | FP4_E1M2 | rint | FP16输入，INT32 group，FP4_E1M2 |
+| DT-011 | FLOAT16 | INT32 | FP8_E4M3FN | rint | FP16输入，INT32 group，FP8 |
+| DT-012 | FLOAT16 | INT32 | FP8_E5M2 | rint | FP16输入，INT32 group，FP8_E5M2 |
+| DT-013 | FLOAT16 | INT64 | FP4_E2M1 | rint | FP16输入，INT64 group |
+| DT-014 | FLOAT16 | INT64 | FP4_E1M2 | rint | FP16输入，INT64 group，FP4_E1M2 |
+| DT-015 | FLOAT16 | INT64 | FP8_E4M3FN | rint | FP16输入，INT64 group，FP8 |
+| DT-016 | FLOAT16 | INT64 | FP8_E5M2 | rint | FP16输入，INT64 group，FP8_E5M2 |
+| DT-017 | BF16 | bool(None) | FP4_E2M1 | rint | BF16输入，无group |
+| DT-018 | BF16 | bool(None) | FP4_E2M1 | floor | BF16输入，FP4 floor舍入 |
+| DT-019 | BF16 | bool(None) | FP4_E2M1 | round | BF16输入，FP4 round舍入 |
+| DT-020 | BF16 | bool(None) | FP4_E1M2 | rint | BF16输入，FP4_E1M2 |
+| DT-021 | BF16 | bool(None) | FP4_E1M2 | floor | BF16输入，FP4_E1M2 floor |
+| DT-022 | BF16 | bool(None) | FP4_E1M2 | round | BF16输入，FP4_E1M2 round |
+| DT-023 | BF16 | bool(None) | FP8_E4M3FN | rint | BF16输入，FP8 E4M3 |
+| DT-024 | BF16 | bool(None) | FP8_E5M2 | rint | BF16输入，FP8 E5M2 |
+| DT-025 | BF16 | INT32 | FP4_E2M1 | rint | BF16输入，INT32 group |
+| DT-026 | BF16 | INT32 | FP4_E1M2 | rint | BF16输入，INT32 group，FP4_E1M2 |
+| DT-027 | BF16 | INT32 | FP8_E4M3FN | rint | BF16输入，INT32 group，FP8 |
+| DT-028 | BF16 | INT32 | FP8_E5M2 | rint | BF16输入，INT32 group，FP8_E5M2 |
+| DT-029 | BF16 | INT64 | FP4_E2M1 | rint | BF16输入，INT64 group |
+| DT-030 | BF16 | INT64 | FP4_E1M2 | rint | BF16输入，INT64 group，FP4_E1M2 |
+| DT-031 | BF16 | INT64 | FP8_E4M3FN | rint | BF16输入，INT64 group，FP8 |
+| DT-032 | BF16 | INT64 | FP8_E5M2 | rint | BF16输入，INT64 group，FP8_E5M2 |
+
+**数据类型组合总计**: 32个基础场景
+
+#### 场景2: 属性组合（activate_left × swiglu_mode × group_mode）
+
+| 用例ID | activate_left | swiglu_mode | group_mode | group存在 | 说明 |
+|--------|---------------|-------------|------------|-----------|------|
+| ATTR-001 | false | 0 | 0 | 否 | 默认配置 |
+| ATTR-002 | false | 0 | 0 | 是(INT32) | 有group，默认模式 |
+| ATTR-003 | false | 0 | 1 | 是(INT32) | 有group，cumsum模式 |
+| ATTR-004 | false | 0 | 0 | 是(INT64) | INT64 group，默认模式 |
+| ATTR-005 | false | 0 | 1 | 是(INT64) | INT64 group，cumsum模式 |
+| ATTR-006 | false | 1 | 0 | 否 | swiglu_mode=1变体 |
+| ATTR-007 | false | 1 | 0 | 是(INT32) | swiglu_mode=1，有group |
+| ATTR-008 | false | 1 | 1 | 是(INT32) | swiglu_mode=1，cumsum模式 |
+| ATTR-009 | false | 1 | 0 | 是(INT64) | swiglu_mode=1，INT64 group |
+| ATTR-010 | false | 1 | 1 | 是(INT64) | swiglu_mode=1，INT64 cumsum |
+| ATTR-011 | true | 0 | 0 | 否 | activate_left=true |
+| ATTR-012 | true | 0 | 0 | 是(INT32) | activate_left=true，有group |
+| ATTR-013 | true | 0 | 1 | 是(INT32) | activate_left=true，cumsum |
+| ATTR-014 | true | 0 | 0 | 是(INT64) | activate_left=true，INT64 group |
+| ATTR-015 | true | 0 | 1 | 是(INT64) | activate_left=true，INT64 cumsum |
+| ATTR-016 | true | 1 | 0 | 否 | activate_left=true，变体模式 |
+| ATTR-017 | true | 1 | 0 | 是(INT32) | 全属性组合：left+mode1+group |
+| ATTR-018 | true | 1 | 1 | 是(INT32) | 全属性组合：left+mode1+cumsum |
+| ATTR-019 | true | 1 | 0 | 是(INT64) | 全属性：left+mode1+INT64 group |
+| ATTR-020 | true | 1 | 1 | 是(INT64) | 全属性：left+mode1+INT64 cumsum |
+
+**属性组合总计**: 20个场景
+
+#### 场景3: Shape泛化（2D-7D维度泛化 × 对齐/非对齐）
+
+| 用例ID | x_shape | 维度 | 对齐情况 | y_shape预期 | mxscale_shape预期 | 说明 |
+|--------|---------|------|----------|-------------|-------------------|------|
+| SHAPE-001 | (8192, 4096) | 2D | 对齐 | (8192, 2048) | (8192, 32, 2) | 2D shape，完全对齐 |
+| SHAPE-002 | (8192, 4098) | 2D | 非对齐 | (8192, 2049) | (8192, 33, 2) | 2D shape，-1轴非对齐 |
+| SHAPE-003 | (1024, 512, 2048) | 3D | 对齐 | (1024, 512, 1024) | (1024, 512, 16, 2) | 3D shape，完全对齐 |
+| SHAPE-004 | (1024, 512, 2050) | 3D | 非对齐 | (1024, 512, 1025) | (1024, 512, 17, 2) | 3D shape，-1轴非对齐 |
+| SHAPE-005 | (128, 256, 512, 1024) | 4D | 对齐 | (128, 256, 512, 512) | (128, 256, 512, 8, 2) | 4D shape，完全对齐 |
+| SHAPE-006 | (128, 256, 512, 1026) | 4D | 非对齐 | (128, 256, 512, 513) | (128, 256, 512, 9, 2) | 4D shape，-1轴非对齐 |
+| SHAPE-007 | (32, 64, 128, 256, 1024) | 5D | 对齐 | (32, 64, 128, 256, 512) | (32, 64, 128, 256, 8, 2) | 5D shape，完全对齐 |
+| SHAPE-008 | (32, 64, 128, 256, 1026) | 5D | 非对齐 | (32, 64, 128, 256, 513) | (32, 64, 128, 256, 9, 2) | 5D shape，-1轴非对齐 |
+| SHAPE-009 | (8, 16, 32, 64, 128, 1024) | 6D | 对齐 | (8, 16, 32, 64, 128, 512) | (8, 16, 32, 64, 128, 8, 2) | 6D shape，完全对齐 |
+| SHAPE-010 | (8, 16, 32, 64, 128, 1026) | 6D | 非对齐 | (8, 16, 32, 64, 128, 513) | (8, 16, 32, 64, 128, 9, 2) | 6D shape，-1轴非对齐 |
+| SHAPE-011 | (2, 4, 8, 16, 32, 64, 1024) | 7D | 对齐 | (2, 4, 8, 16, 32, 64, 512) | (2, 4, 8, 16, 32, 64, 8, 2) | 7D shape，完全对齐 |
+| SHAPE-012 | (2, 4, 8, 16, 32, 64, 1026) | 7D | 非对齐 | (2, 4, 8, 16, 32, 64, 513) | (2, 4, 8, 16, 32, 64, 9, 2) | 7D shape，-1轴非对齐 |
+| SHAPE-013 | (65536, 4096) | 2D | 对齐 | (65536, 2048) | (65536, 32, 2) | 2D大shape，完全对齐 |
+| SHAPE-014 | (65536, 4098) | 2D | 非对齐 | (65536, 2049) | (65536, 33, 2) | 2D大shape，-1轴非对齐 |
+| SHAPE-015 | (256, 1024, 2048) | 3D | 对齐 | (256, 1024, 1024) | (256, 1024, 16, 2) | 3D大shape，完全对齐 |
+| SHAPE-016 | (256, 1024, 2050) | 3D | 非对齐 | (256, 1024, 1025) | (256, 1024, 17, 2) | 3D大shape，-1轴非对齐 |
+| SHAPE-017 | (64, 128, 256, 2048) | 4D | 对齐 | (64, 128, 256, 1024) | (64, 128, 256, 16, 2) | 4D大shape，完全对齐 |
+| SHAPE-018 | (64, 128, 256, 2050) | 4D | 非对齐 | (64, 128, 256, 1025) | (64, 128, 256, 17, 2) | 4D大shape，-1轴非对齐 |
+| SHAPE-019 | (16, 32, 64, 128, 2048) | 5D | 对齐 | (16, 32, 64, 128, 1024) | (16, 32, 64, 128, 16, 2) | 5D大shape，完全对齐 |
+| SHAPE-020 | (16, 32, 64, 128, 2050) | 5D | 非对齐 | (16, 32, 64, 128, 1025) | (16, 32, 64, 128, 17, 2) | 5D大shape，-1轴非对齐 |
+| SHAPE-021 | (4, 8, 16, 32, 64, 2048) | 6D | 对齐 | (4, 8, 16, 32, 64, 1024) | (4, 8, 16, 32, 64, 16, 2) | 6D大shape，完全对齐 |
+| SHAPE-022 | (4, 8, 16, 32, 64, 2050) | 6D | 非对齐 | (4, 8, 16, 32, 64, 1025) | (4, 8, 16, 32, 64, 17, 2) | 6D大shape，-1轴非对齐 |
+| SHAPE-023 | (1, 2, 4, 8, 16, 32, 2048) | 7D | 对齐 | (1, 2, 4, 8, 16, 32, 1024) | (1, 2, 4, 8, 16, 32, 16, 2) | 7D大shape，完全对齐 |
+| SHAPE-024 | (1, 2, 4, 8, 16, 32, 2050) | 7D | 非对齐 | (1, 2, 4, 8, 16, 32, 1025) | (1, 2, 4, 8, 16, 32, 17, 2) | 7D大shape，-1轴非对齐 |
+
+**Shape泛化总计**: 24个场景（覆盖2D-7D维度）
+
+#### 场景4: 网络真实场景（LLM推理）
+
+| 用例ID | x_shape | x_dtype | group_shape | group_dtype | y_shape | y_dtype | mxscale_shape | 说明 |
+|--------|---------|---------|-------------|-------------|---------|---------|---------------|------|
+| REAL-001 | (61440, 3072) | FLOAT16 | None | bool | (61440, 1536) | FP4_E1M2 | (61440, 48, 2) | 真实场景：无group，FP4输出 |
+| REAL-002 | (61440, 3072) | FLOAT16 | (1,) | INT32 | (61440, 1536) | FP4_E1M2 | (61440, 48, 2) | 真实场景：INT32 group，FP4输出 |
+| REAL-003 | (61440, 3072) | FLOAT16 | (2,) | INT64 | (61440, 1536) | FP4_E1M2 | (61440, 48, 2) | 真实场景：INT64 group，FP4输出 |
+| REAL-004 | (61440, 3072) | FLOAT16 | None | bool | (61440, 1536) | FP4_E2M1 | (61440, 48, 2) | 真实场景：FP4_E2M1输出 |
+| REAL-005 | (61440, 3072) | FLOAT16 | None | bool | (61440, 1536) | FP8_E4M3FN | (61440, 48, 2) | 真实场景：FP8 E4M3输出 |
+| REAL-006 | (61440, 3072) | FLOAT16 | None | bool | (61440, 1536) | FP8_E5M2 | (61440, 48, 2) | 真实场景：FP8 E5M2输出 |
+| REAL-007 | (61440, 3072) | BF16 | None | bool | (61440, 1536) | FP4_E1M2 | (61440, 48, 2) | 真实场景：BF16输入 |
+| REAL-008 | (61440, 3072) | BF16 | (4,) | INT32 | (61440, 1536) | FP4_E1M2 | (61440, 48, 2) | 真实场景：BF16+INT32 group |
+| REAL-009 | (61440, 3072) | BF16 | (8,) | INT64 | (61440, 1536) | FP4_E1M2 | (61440, 48, 2) | 真实场景：BF16+INT64 group |
+| REAL-010 | (61440, 3072) | BF16 | None | bool | (61440, 1536) | FP8_E4M3FN | (61440, 48, 2) | 真实场景：BF16+FP8 |
+| REAL-011 | (4096, 4096) | FLOAT16 | None | bool | (4096, 2048) | FP4_E1M2 | (4096, 64, 2) | 真实场景变体：对齐shape |
+| REAL-012 | (4096, 4096) | FLOAT16 | (16,) | INT32 | (4096, 2048) | FP4_E1M2 | (4096, 64, 2) | 真实场景变体：有group |
+| REAL-013 | (16384, 2048) | FLOAT16 | None | bool | (16384, 1024) | FP4_E1M2 | (16384, 32, 2) | 真实场景变体：长序列 |
+| REAL-014 | (16384, 2048) | FLOAT16 | (32,) | INT64 | (16384, 1024) | FP4_E1M2 | (16384, 32, 2) | 真实场景变体：长序列+group |
+| REAL-015 | (32768, 2048) | FLOAT16 | None | bool | (32768, 1024) | FP4_E1M2 | (32768, 32, 2) | 真实场景变体：超长序列 |
+| REAL-016 | (32768, 2048) | FLOAT16 | (64,) | INT32 | (32768, 1024) | FP4_E1M2 | (32768, 32, 2) | 真实场景变体：超长序列+group |
+
+**网络真实场景总计**: 16个场景
+
+#### 场景5: 边界场景（TilingKey边界、全载/非全载）
+
+| 用例ID | x_shape | 预期场景 | 说明 |
+|--------|---------|----------|------|
+| BOUND-001 | (4096, 2048) | 全载，中等shape | 中等shape全载场景 |
+| BOUND-002 | (4096, 4096) | 全载，中等shape | 中等shape全载场景 |
+| BOUND-003 | (4096, 8192) | 全载边界 | UB刚好能容纳一行 |
+| BOUND-004 | (4096, 16384) | 非全载 | 超出UB容量，需要多轮循环 |
+| BOUND-005 | (8192, 2048) | 全载，中等batch | 中等batch全载场景 |
+| BOUND-006 | (8192, 16384) | 非全载，中等batch | 中等batch非全载场景 |
+| BOUND-007 | (32768, 4096) | 全载/多核切分 | 触发核间切分，全载场景 |
+| BOUND-008 | (32768, 16384) | 非全载/多核切分 | 触发核间切分，非全载场景 |
+| BOUND-009 | (65536, 4096) | 全载/多核切分 | 大batch，全载场景 |
+| BOUND-010 | (65536, 16384) | 非全载/多核切分 | 大batch，非全载场景 |
+| BOUND-011 | (131072, 8192) | 全载/最大核数 | 触发最大核数，全载场景 |
+| BOUND-012 | (131072, 32768) | 非全载/最大核数 | 触发最大核数，非全载场景 |
+
+**边界场景总计**: 12个场景
+
+#### 场景6: 纯泛化场景（随机组合）
+
+该场景用于全面覆盖各种参数组合，shape、dtype、属性取值均随机泛化，确保测试的全面性。
+
+**泛化规则**：
+
+| 参数 | 取值范围 | 泛化策略 |
+|------|----------|----------|
+| 维度 | 2D-7D | 随机选择维度 |
+| x_shape最后一维 | 必须能被2整除 | 随机生成满足约束的值 |
+| x_dtype | FLOAT16, BFLOAT16 | 随机选择 |
+| group存在性 | 存在/不存在 | 随机选择（50%概率存在） |
+| group_shape | (1,) - (256,) | 随机生成 |
+| group_dtype | INT32, INT64 | 随机选择 |
+| y_dtype | FP4_E2M1, FP4_E1M2, FP8_E4M3FN, FP8_E5M2 | 随机选择 |
+| activate_left | false, true | 随机选择 |
+| swiglu_mode | 0, 1 | 随机选择 |
+| group_mode | 0, 1 | 随机选择 |
+| round_mode | rint, floor, round | 随机选择（FP8仅支持rint） |
+| scale_alg | 0, 1, 2 | 随机选择 |
+
+**对齐约束**：
+- FP4输出（dst_type=40, 41）：x最后一维必须能被4整除
+- FP8输出（dst_type=36, 35）：x最后一维必须能被2整除
+
+**用例示例**（共50条）：
+
+| 用例ID | x_shape | x_dtype | group | y_dtype | activate_left | swiglu_mode | round_mode | scale_alg |
+|--------|---------|---------|-------|---------|---------------|-------------|------------|-----------|
+| RAND-001 | (2048, 4096) | FLOAT16 | None | FP4_E2M1 | False | 0 | rint | 0 |
+| RAND-002 | (512, 1024, 2048) | BFLOAT16 | (8,) INT32 | FP8_E4M3FN | True | 1 | rint | 1 |
+| RAND-003 | (64, 128, 256, 512, 1024) | FLOAT16 | (16,) INT64 | FP4_E1M2 | False | 0 | floor | 2 |
+| ... | ... | ... | ... | ... | ... | ... | ... | ... |
+| RAND-050 | (4096, 8192) | BFLOAT16 | (128,) INT32 | FP8_E5M2 | True | 1 | rint | 0 |
+
+**纯泛化场景总计**: 50个场景
+
+### CSV测试用例格式定义
+
+```csv
+dyn_inputs,stc_inputs,dyn_ori_inputs,stc_ori_inputs,dyn_outputs,dyn_ori_outputs,stc_outputs,stc_ori_outputs,dyn_input_dtypes,stc_input_dtypes,output_dtypes,dyn_input_ranges,dyn_output_ranges,other_compilation_params,input_data_ranges,
+```
+
+**字段说明**:
+- `activate_dim`: SwiGLU分割维度，当前仅支持-1
+- `activate_left`: 是否左激活，取值：false, true
+- `swiglu_mode`: SwiGLU模式，取值：0, 1
+- `group_mode`: group模式，取值：0(count), 1(cumsum)
+- `axis`: 量化轴，当前仅支持-1
+- `dst_type`: 目标类型枚举值，FP4_E2M1=40, FP4_E1M2=41, FP8_E4M3FN=36, FP8_E5M2=35
+- `round_mode`: 舍入模式，取值：rint, floor, round
+- `scale_alg`: 缩放算法，取值：0(OCP), 1(cuBLAS), 2(RNE)
+
+### 测试用例统计
+
+| 场景类别 | 用例数量 | 说明 |
+|----------|----------|------|
+| 数据类型组合 | 32 | 覆盖所有数据类型组合 |
+| 属性组合 | 20 | 覆盖所有属性组合 |
+| Shape泛化 | 24 | 覆盖2D-7D维度场景 |
+| 网络真实场景 | 16 | LLM推理真实shape |
+| 边界场景 | 12 | Tiling边界场景 |
+| 纯泛化场景 | 50 | 随机组合全面覆盖 |
+| **总计** | **154** | 全覆盖测试用例 |
+
+### 用例生成优先级
+
+1. **P0（必须通过）**: DT-001~008, ATTR-001~002, SHAPE-001~012, REAL-001~002, BOUND-001~002
+2. **P1（重要）**: DT-009~032, ATTR-003~020, SHAPE-013~024, REAL-003~010, BOUND-003~008
+3. **P2（一般）**: REAL-011~016, BOUND-009~012, RAND-001~050
+
+### 注意事项
+
+1. **当前实现限制**: 仅支持 `activate_dim=-1` 且 `axis=-1` 的场景
+2. **FP8舍入限制**: FP8输出类型仅支持 `round_mode=rint`
+3. **对齐要求**: FP4输出时，x的最后一维必须能被4整除、FP8输出时，x的最后一维必须能被2整除
+4. **group约束**: group存在时，shape范围为(1,)~(256,)，dtype为INT32或INT64；group不存在时，shape改写为None，dtype改写为BOOL
+5. **维度约束**: 输入x的-1轴维度必须能被2整除（用于SwiGLU分割）
+6. **TilingKey**: 当前仅实现TilingKey=1*00场景，其他场景暂不支持
