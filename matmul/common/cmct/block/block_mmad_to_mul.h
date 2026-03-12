@@ -39,6 +39,7 @@ public:
     uint64_t n_;
     uint64_t k_;
     uint64_t baseMN_{32};
+    uint64_t baseB_{32};
     uint64_t realMN_{32};
     uint64_t baseK_{256};
     uint64_t tailK_{0};
@@ -83,6 +84,7 @@ public:
         hasBias_ = hasBias;
         dataCopyMode_ = dataCopyMode;
         shapeMN_ = m_ == 1 ? n_ : m_;
+        baseB_ = baseMN_ > ALIGN_NUM ? baseMN_ : shapeMN_;
     }
 
     __aicore__ inline void SetRealMN(int64_t realMN)
@@ -123,19 +125,19 @@ public:
     }
 
     __aicore__ inline void CopyInB(
-        const AscendC::GlobalTensor<float>& bGlobal, const AscendC::LocalTensor<float>& bubLocal)
+        const AscendC::GlobalTensor<float>& bGlobal, const AscendC::LocalTensor<float>& bubLocal, uint64_t baseMN)
     {
         if (dataCopyMode_) {
             AscendC::DataCopyPadExtParams<float> copyPadParams{false, 0, 0, 0};
-            uint32_t srcStride = static_cast<uint32_t>((shapeMN_ - baseMN_) * sizeof(float));
+            uint32_t srcStride = static_cast<uint32_t>((shapeMN_ - baseMN) * sizeof(float));
             AscendC::DataCopyExtParams copyParams{
-                static_cast<uint16_t>(baseK_), static_cast<uint32_t>(baseMN_ * sizeof(float)), srcStride, 0, 0};
+                static_cast<uint16_t>(baseK_), static_cast<uint32_t>(baseMN * sizeof(float)), srcStride, 0, 0};
             AscendC::DataCopyPad(bubLocal, bGlobal, copyParams, copyPadParams);
         } else {
             AscendC::DataCopyPadExtParams<float> copyPadParams{false, 0, 0, 0};
             uint32_t srcStride = static_cast<uint32_t>((k_ - baseK_) * sizeof(float));
             AscendC::DataCopyExtParams copyParams{
-                static_cast<uint16_t>(baseMN_), static_cast<uint32_t>(baseK_ * sizeof(float)), srcStride, 0, 0};
+                static_cast<uint16_t>(baseMN), static_cast<uint32_t>(baseK_ * sizeof(float)), srcStride, 0, 0};
             AscendC::DataCopyPad(bubLocal, bGlobal, copyParams, copyPadParams);
         }
     }
@@ -192,9 +194,9 @@ public:
             }
             uint64_t blockOffsetB = dataCopyMode_ ? j * shapeMN_ * baseK_ : j * baseK_;
             if (m_ == 1) {
-                CopyInB(bGlobal[blockOffsetB], ubLocal_[ubOffsetB[j & 0x1]]);
+                CopyInB(bGlobal[blockOffsetB], ubLocal_[ubOffsetB[j & 0x1]], baseB_);
             } else {
-                CopyInB(aGlobal[blockOffsetB], ubLocal_[ubOffsetB[j & 0x1]]);
+                CopyInB(aGlobal[blockOffsetB], ubLocal_[ubOffsetB[j & 0x1]], baseB_);
             }
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(j & 0x1);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(j & 0x1);
