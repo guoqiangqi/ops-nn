@@ -299,6 +299,9 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
 bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel()
 {
     SetTransAttr(trans_);
+    matmul_tiling::MultiCoreMatmulTiling mm;
+    mm.SetDim(aicoreParams_.aicNum);
+    GetSocVersion();
     OP_LOGE_IF(!QuantBatchMatmulV3BasicTiling::DoBasicTiling(), ge::GRAPH_FAILED, inputParams_.opName, "DoBasicTiling failed.");
     SetMatmulTilingFromBasicTiling();
     return true;
