@@ -659,16 +659,16 @@ static __aicore__ inline void LoadL0c2Gm(Intf *self, const GlobalTensor<typename
     LocalTensor<typename Intf::L0cT> useC1Buf;
     L0CDeQue<Intf>(self, useC1Buf);
 
-    if (self->ctx.enableSplitHk_ && !self->ctx.isValidHk_) {
-        FreeTensorC1Buf(self, useC1Buf);
-        printf("Ban l0c out");
-        return;
-    }
+//    if (self->ctx.enableSplitHk_ && !self->ctx.isValidHk_) {
+//        FreeTensorC1Buf(self, useC1Buf);
+//        printf("[LoadL0c2Gm] Ban l0c out");
+//        return;
+//    }
 
     if constexpr(std::is_same<typename Intf::DstT, float>::value) {
-        if (enAtomic == 1) {
-            SetAtomicAdd<typename Intf::DstT>();
-        }
+//        if (enAtomic == 1) {
+//            SetAtomicAdd<typename Intf::DstT>();
+//        }
 
         if (self->ctx.enableSplitHk_) {
             printf("getTensorC-> self->ctx.isValidHk_:%d \n", self->ctx.isValidHk_);

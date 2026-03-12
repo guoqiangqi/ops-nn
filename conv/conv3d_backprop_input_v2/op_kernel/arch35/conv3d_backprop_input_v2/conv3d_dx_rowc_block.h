@@ -279,9 +279,13 @@ protected:
             }
             uint64_t totalDHk = static_cast<uint64_t>(this->tiling_->singleIterateDk) * this->tiling_->hk;
             uint64_t reduceSegmentsHk = 0;
+            // 求DHk的公因数，这里先排除掉Wk的影响，获取Hk每一次计算的分段
             CalReduceSegments(totalDHk, this->tiling_->wk, this->tiling_->cout, reduceSegmentsHk);
+            // 首轮应该直接从L0C写到GM上，不需要累加
             bool isFirstIter = true;
+
             for (uint64_t hkIdx = 0; hkIdx < this->tiling_->hk; hkIdx += reduceSegmentsHk) {
+                // 非首轮计算需要累加
                 if (hkIdx != 0) {
                     isFirstIter = false;
                 }
@@ -289,7 +293,7 @@ protected:
                 uint64_t hkOffset =
                     (hkIdx + reduceSegmentsHk) <= this->tiling_->hk ? reduceSegmentsHk : this->tiling_->hk - hkIdx;
                 printf(
-                    "hkIdx: %lld, reduceSegmentsHk: %lld, isFirstIter: %d, hkOffset: %lld", hkIdx, reduceSegmentsHk,
+                    "[CalBasicBlockCore] hkIdx: %lld, reduceSegmentsHk: %lld, isFirstIter: %d, hkOffset: %lld", hkIdx, reduceSegmentsHk,
                     isFirstIter, hkOffset);
                 this->dedx_.SetHkStartIdx(hkIdx, hkOffset, this->enableSplitHk_);
 
