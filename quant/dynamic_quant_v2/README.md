@@ -143,6 +143,13 @@
       <td>-</td>
     </tr>
     <tr>
+      <td>dst_type_max</td>
+      <td>可选属性</td>
+      <td><ul><li>指定量化输出的范围，仅在Hifloat8场景生效。支持0，15，56，224，32768。</li><li>默认值为0。</li></ul></td>
+      <td>FLOAT</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>y</td>
       <td>输出</td>
       <td><ul><li>量化后的输出张量，对应公式中的`y`。</li><li>shape与输入x的保持一致。当y的数据类型为INT4，x的最后一个维度必须能被2整除。</li></ul></td>
