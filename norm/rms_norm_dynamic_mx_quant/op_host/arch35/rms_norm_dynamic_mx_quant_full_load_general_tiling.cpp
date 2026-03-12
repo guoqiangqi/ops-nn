@@ -36,8 +36,8 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
 
     // 分核
     usedCoreNum_ = std::min(numM_, totalCoreNum_);
-    int64_t mPerCore = Ops::Base::CeilDiv(numM_, usedCoreNum);
-    int64_t mLastCore = numM_ - (usedCoreNum - 1) * mPerCore;
+    int64_t mPerCore = Ops::Base::CeilDiv(numM_, usedCoreNum_);
+    int64_t mLastCore = numM_ - (usedCoreNum_ - 1) * mPerCore;
 
     // ub切分
     int64_t mUbFactor = 1;
@@ -62,7 +62,7 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
         context_->GetNodeName(),
         "FullLoadGeneral Tiling: usedCoreNum: %ld, numM: %ld, numN: %ld, "
         "mPerCore: %ld, mLastCore: %ld, hasPad: %ld",
-        usedCoreNum, numM_, numN_, mPerCore_, mLastCore, hasPad);
+        usedCoreNum_, numM_, numN_, mPerCore, mLastCore, hasPad);
 
     return ge::GRAPH_SUCCESS;
 }

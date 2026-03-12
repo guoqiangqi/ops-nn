@@ -332,6 +332,7 @@ protected:
     bool IsOptimizeCondition();
 
     int64_t totalCoreNum_{0};
+    int64_t usedCoreNum_{0};
     int64_t ubSize_{0};
     uint32_t workspaceSize_{0};
 
@@ -339,11 +340,12 @@ protected:
     int64_t numN_{0};
     int64_t scaleSize_{0};
     float epsilon_{EPSILON_DEFAULT};
+    float avgFactor_{0};
     int64_t dstType_{DST_TYPE_DEFAULT};
     int64_t quantAlg_{QUANT_ALG_DEFAULT};
     int64_t roundMode_{ROUND_MODE_DEFAULT};
-    int64_t isOutputRstd_{0};
-    int64_t isInputBeta_{0};
+    int64_t hasOutputRstd_{0};
+    int64_t hasInputBeta_{0};
 
     ge::DataType xDtype_{ge::DT_UNDEFINED};
     ge::DataType yDtype_{ge::DT_UNDEFINED};
@@ -370,11 +372,11 @@ protected:
 
 private:
     RmsNormDynamicMxQuantFullLoadGeneralTilingData tilingData_;
-    int64_t usedCoreNum_{0};
-    int64_t mPerCore_{0};
-    int64_t mLastCore_{0};
-    int64_t isPad_{0};
-    int64_t mxScaleSize_{0};
+    // int64_t usedCoreNum_{0};
+    // int64_t mPerCore_{0};
+    // int64_t mLastCore_{0};
+    // int64_t isPad_{0};
+    // int64_t mxScaleSize_{0};
 };
 
 // ============== FullLoad Optimize Template ==============

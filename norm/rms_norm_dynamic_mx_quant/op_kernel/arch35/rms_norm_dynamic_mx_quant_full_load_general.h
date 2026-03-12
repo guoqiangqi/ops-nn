@@ -100,9 +100,9 @@ public:
         int64_t mUbFactorAlignedSize = CeilAlign(tilingData_->mUbFactor * sizeof(float), UB_BLOCK_SIZE);
         pipe_->InitBuffer(rmsNormXReduceSumBuffer_, mUbFactorAlignedSize);
 
-        // tilingData_->numNMxBlockAligned = CeilAlign(tilingData_->numN, tilingData_->blockSize);
+        // tilingData_->numNMxBlockAligned = CeilAlign(tilingData_->numN, tilingData_->mxBlockSize);
 
-        // tilingData_->numNMxBlockNum = tilingData_->numNMxBlockAligned / tilingData_->blockSize;
+        // tilingData_->numNMxBlockNum = tilingData_->numNMxBlockAligned / tilingData_->mxBlockSize;
 
         // tilingData_->hasPad = tilingData_->numNMxBlockAligned == tilingData_->numN ? 0 : 1;
 
@@ -113,7 +113,7 @@ public:
         //     inXQueue_, DOUBLE_BUFFER,
         //     (ubFactorDim0_ * ubFactorDim1_ * tilingData_->mxBlockSize * sizeof(T_X) + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE *
         //         UB_BLOCK_SIZE);
-        int64_t yOutBufSize = CeilAlign(tilingData_->mUbFactor * tilingData_->numNMxBlockAligned * sizeof(uint8), UB_BLOCK_SIZE);
+        int64_t yOutBufSize = CeilAlign(tilingData_->mUbFactor * tilingData_->numNMxBlockAligned * sizeof(uint8_t), UB_BLOCK_SIZE);
         pipe_->InitBuffer(outYQueue_, DOUBLE_BUFFER, yOutBufSize);
         // (ubFactorDim0Four_ * ubFactorDim1_ * tilingData_->mxBlockSize + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE);
         // pipe_->InitBuffer(
@@ -198,7 +198,7 @@ public:
         }
         int64_t xGmOffset = blockIdx_ * tilingData_->mPerCore * tilingData_->numN;
         int64_t rstdGmOffset = blockIdx_ * tilingData_->mPerCore;
-        int64_t mxScaleGmOffset = blockIdx_ * tilingData_->mPerCore * tilingData_->numNMxBlockAligned / tilingData_->blockSize;
+        int64_t mxScaleGmOffset = blockIdx_ * tilingData_->mPerCore * tilingData_->numNMxBlockAligned / tilingData_->mxBlockSize;
 
         int64_t curM = tilingData_->mPerCore;
         if (blockIdx_ == tilingData_->usedCoreNum - 1) {
@@ -212,7 +212,7 @@ public:
             int64_t curMUb = (i == (curMLoop - 1)) ? tilingData_->mUbFactor : mUbTail;
             int64_t xOffset = xGmOffset + i * tilingData_->mUbFactor * tilingData_->numN;
             int64_t rstdOffset = rstdGmOffset + i * tilingData_->mUbFactor;
-            int64_t mxScaleOffset = mxScaleGmOffset + i * tilingData_->numNMxBlockAligned / tilingData_->blockSize;
+            int64_t mxScaleOffset = mxScaleGmOffset + i * tilingData_->numNMxBlockAligned / tilingData_->mxBlockSize;
             CopyInX(xOffset, curMUb);
             ComputeRmsNorm(curMUb, rstdOffset);
 
@@ -484,7 +484,7 @@ public:
 
         // rmsNormOutBuffer_   curMUb * tilingData_->numNMxBlockAligned    tilingData_->numNMxBlockAligned = n*mxBlockSize
 
-        // int64_t tilingData_->numNMxBlockNum = tilingData_->numNMxBlockAligned / tilingData_->blockSize;
+        // int64_t tilingData_->numNMxBlockNum = tilingData_->numNMxBlockAligned / tilingData_->mxBlockSize;
 
         Compute<toBf16RoundMode, roundMode>(curMUb, tilingData_->numNMxBlockNum, tilingData_->hasPad);
 
