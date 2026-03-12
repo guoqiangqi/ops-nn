@@ -66,31 +66,8 @@ static void SetByDtype(ge::DataType dataType, uint32_t& dtypeTey, uint32_t& data
     }
 }
 
-static bool CheckInputOutputShape(const gert::TilingContext* context)
+static bool CheckDimMaxMin(const gert::TilingContext* context, size_t x1DimNum, size_t x2DimNum, size_t gammaDimNum, size_t y1DimNum, size_t y2DimNum) 
 {
-    const gert::StorageShape* x1_shape = context->GetInputShape(INPUT_X1_INDEX);
-    const gert::StorageShape* x2_shape = context->GetInputShape(INPUT_X2_INDEX);
-    const gert::StorageShape* gamma_shape = context->GetInputShape(INPUT_GAMMA_INDEX);
-    const gert::StorageShape* y1_shape = context->GetOutputShape(OUTPUT_Y1_INDEX);
-    const gert::StorageShape* y2_shape = context->GetOutputShape(OUTPUT_Y2_INDEX);
-    const gert::StorageShape* rstd_shape = context->GetOutputShape(OUTPUT_RSTD_INDEX);
-    const gert::StorageShape* x_shape = context->GetOutputShape(OUTPUT_X_INDEX);
-
-    OP_CHECK_NULL_WITH_CONTEXT(context, x1_shape);
-    OP_CHECK_NULL_WITH_CONTEXT(context, x2_shape);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gamma_shape);
-    OP_CHECK_NULL_WITH_CONTEXT(context, y1_shape);
-    OP_CHECK_NULL_WITH_CONTEXT(context, y2_shape);
-    OP_CHECK_NULL_WITH_CONTEXT(context, rstd_shape);
-    OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
-
-    size_t x1DimNum = x1_shape->GetStorageShape().GetDimNum();
-    size_t x2DimNum = x2_shape->GetStorageShape().GetDimNum();
-    size_t gammaDimNum = gamma_shape->GetStorageShape().GetDimNum();
-    size_t y1DimNum = y1_shape->GetStorageShape().GetDimNum();
-    size_t y2DimNum = y2_shape->GetStorageShape().GetDimNum();
-    size_t xDimNum = x_shape->GetStorageShape().GetDimNum();
-    // check dim
     OP_CHECK_IF(
         x1DimNum > MAX_DIM_NUM || x1DimNum < MIN_DIM_X,
         OP_LOGE(context, "Input x1's dim num should not greater than 8 or smaller than 1."),
@@ -115,6 +92,38 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
     OP_CHECK_IF(
         x1DimNum < gammaDimNum, OP_LOGE(context, "X1 dim num should not be smaller than gamma dim num."),
         return false);
+    return true;
+}
+
+static bool CheckInputOutputShape(const gert::TilingContext* context)
+{
+    const gert::StorageShape* x1_shape = context->GetInputShape(INPUT_X1_INDEX);
+    const gert::StorageShape* x2_shape = context->GetInputShape(INPUT_X2_INDEX);
+    const gert::StorageShape* gamma_shape = context->GetInputShape(INPUT_GAMMA_INDEX);
+    const gert::StorageShape* y1_shape = context->GetOutputShape(OUTPUT_Y1_INDEX);
+    const gert::StorageShape* y2_shape = context->GetOutputShape(OUTPUT_Y2_INDEX);
+    const gert::StorageShape* rstd_shape = context->GetOutputShape(OUTPUT_RSTD_INDEX);
+    const gert::StorageShape* x_shape = context->GetOutputShape(OUTPUT_X_INDEX);
+
+    OP_CHECK_NULL_WITH_CONTEXT(context, x1_shape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, x2_shape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gamma_shape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, y1_shape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, y2_shape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, rstd_shape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
+
+    size_t x1DimNum = x1_shape->GetStorageShape().GetDimNum();
+    size_t x2DimNum = x2_shape->GetStorageShape().GetDimNum();
+    size_t gammaDimNum = gamma_shape->GetStorageShape().GetDimNum();
+    size_t y1DimNum = y1_shape->GetStorageShape().GetDimNum();
+    size_t y2DimNum = y2_shape->GetStorageShape().GetDimNum();
+    size_t xDimNum = x_shape->GetStorageShape().GetDimNum();
+    bool ret0 = CheckDimMaxMin(context, x1DimNum, x2DimNum, gammaDimNum, y1DimNum, y2DimNum);
+    if (!ret0)
+    {
+       return ret0;
+    }
     // check rstd/gamma shape
     bool rstdEmpty = false;
     for (uint32_t i = 0; i < x1DimNum - gammaDimNum; i++) {
@@ -142,18 +151,12 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
             OP_LOGE(context, "Input x1 shape can not be 0.");
             return false;
         }
-        OP_CHECK_IF(
-            x1_shape->GetStorageShape().GetDim(i) == 0, ,
-            return false);
-        OP_CHECK_IF(
-            x2_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i),
-            OP_LOGE(context, "Input x2/x1 shape invaild, shape is not equal x1 shape."), return false);
+        OP_CHECK_IF(x2_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i), OP_LOGE(context, "Input x2/x1 shape invaild, shape is not equal x1 shape."), return false);
         OP_CHECK_IF(
             (y1_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i)) ||
                 (y2_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i)) ||
                 (x_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i)),
-            OP_LOGE(context, "Output y1/y2/x shape invaild, shape is not equal x1 shape."),
-            return false);
+            OP_LOGE(context, "Output y1/y2/x shape invaild, shape is not equal x1 shape."), return false);
     }
     
     return true;
