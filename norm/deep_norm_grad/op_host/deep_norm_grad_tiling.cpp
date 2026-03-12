@@ -112,6 +112,7 @@ inline void CalMergeCountValue(
          (tensorNDNum * elemWithDInUB + tensorJustNNum * elemWithoutDInUB));
 }
 
+// SetFp32Config: configure tiling parameters for FP32 data type
 inline void SetFp32Config(
     DeepNormGradTilingData& tiling, uint32_t& ubElemNum, uint32_t& elemWithDInUB, uint32_t& elemWithoutDInUB,
     uint32_t& blockElem, uint32_t& dDimNum, uint32_t& cutDKey)
@@ -119,6 +120,7 @@ inline void SetFp32Config(
     uint32_t cutStageMergeN;
     uint32_t mergeCountMergeN;
 
+    // fp32 tensor counts for small D stage
     uint32_t tensorJustNNum;
     uint32_t tensorNDNum;
     uint32_t tensorJustDNum;
@@ -210,6 +212,7 @@ inline void SetFp32Config(
     tiling.set_cutDLastTime(cutDLastTime);
 }
 
+// SetFp16Bf16Config: configure tiling parameters for FP16/BF16 data types
 inline void SetFp16Bf16Config(
     DeepNormGradTilingData& tiling, uint32_t& ubElemNum, uint32_t& elemWithDInUB, uint32_t& elemWithoutDInUB,
     uint32_t& blockElem, uint32_t& dDimNum, uint32_t& cutDKey)
@@ -217,6 +220,7 @@ inline void SetFp16Bf16Config(
     uint32_t cutStageMergeN;
     uint32_t mergeCountMergeN;
 
+    // fp16/bf16 tensor counts for small D stage
     uint32_t tensorJustNNum;
     uint32_t tensorNDNum;
     uint32_t tensorJustDNum;
@@ -244,6 +248,7 @@ inline void SetFp16Bf16Config(
             mergeCountMergeN, ubElemNum, tensorJustDNum + otherTensorJustDNum, elemWithDInUB, tensorNDNum,
             tensorJustNNum, elemWithoutDInUB);
     } else {
+        // fp32 large D stage
         tensorJustNNum = CONST_4;      // mean\rstd
         tensorNDNum = CONST_5;         // dy\x\gx\dx\dgx
         tensorJustDNum = CONST_17;     // gamma\dbeta(fp32)\dgamma(fp32)\dy_t(fp32)\x_t(fp32)\gx_t(fp32)
@@ -258,7 +263,7 @@ inline void SetFp16Bf16Config(
             tensorJustNNum, elemWithoutDInUB);
     }
 
-    // == merge N ==
+    // == merge N for fp16/bf16 ==
     uint32_t mergeNCount;
     if (dDimNum < SMALL_D_STAGE) {
         cutDKey = KEY_LARGE_N_SMALL_D;
@@ -271,7 +276,7 @@ inline void SetFp16Bf16Config(
         mergeNCount = 1;
     }
 
-    // == cut D ==
+    // == cut D for fp16/bf16 ==
     uint32_t cutStageCutD;
     uint32_t cutDTime;
     uint32_t cutDPerTime;
@@ -283,6 +288,7 @@ inline void SetFp16Bf16Config(
         //                    dgamma(fp32)\dbeta(fp32)    gamma_t(fp32)\dx_t(fp32)\dgx_t(fp32)
         // tensor(without D): mean(fp32)\rstd(fp32)       tmp_mean_pd_buf(fp32)\tmp_var_pd_buf(fp32)
         // 20*elemWithDInUB+8*elemWithoutDInUB(16)=ubElemNum
+        // fp16/bf16 cutD tensor counts
         tensorJustNNum = 8;      // mean(fp32)\rstd(fp32)\tmp_mean_pd_buf(fp32)\tmp_var_pd_buf(fp32)
         tensorNDNum = CONST_17;        // dy\x\gx\dx\dgx\dy_t(fp32)\x_t(fp32)\gx_t(fp32)
                                  // gamma_t(fp32)\dx_t(fp32)\dgx_t(fp32)
@@ -297,6 +303,7 @@ inline void SetFp16Bf16Config(
         cutDPerTime = cutStageCutD;
         cutDLastTime = dDimNum - cutStageCutD * (cutDTime - 1);
     } else {
+        // fp16/bf16 no cutD
         cutDTime = 1;
         cutDPerTime = dDimNum;
         cutDLastTime = dDimNum;
@@ -335,6 +342,7 @@ static ge::graphStatus CheckInputOutputShapeNull(const gert::TilingContext* cont
 
 static bool CheckInputOutputShapeDim(const gert::TilingContext* context)
 {
+    // check input/output shape dimensions
     const gert::StorageShape* dyShape = context->GetInputShape(INPUT_DY_INDEX);
     const gert::StorageShape* xShape = context->GetInputShape(INPUT_X_INDEX);
     const gert::StorageShape* gxShape = context->GetInputShape(INPUT_GX_INDEX);
