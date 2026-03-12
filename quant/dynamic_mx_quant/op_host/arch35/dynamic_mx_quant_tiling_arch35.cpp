@@ -26,6 +26,7 @@ constexpr int64_t INDEX_ATTR_ROUND_MODE = 1;
 constexpr int64_t INDEX_ATTR_DST_DTYPE = 2;
 constexpr int64_t INDEX_ATTR_BLOCK_SIZE = 3;
 constexpr int64_t INDEX_ATTR_SCALE_ALG = 4;
+constexpr int64_t INDEX_ATTR_DST_DTYPE_MAX = 5;
 constexpr int64_t BYTES_OF_INPUT_TYPE = 2;
 constexpr int64_t MAX_BYTES_OF_OUTPUT_TYPE = 1;
 constexpr int64_t DIGIT_TEN_THOUSAND = 10000;
@@ -206,13 +207,31 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicMxQuan
     OP_CHECK_NULL_WITH_CONTEXT(context, attrScaleAlg);
     tilingParam.scaleAlg = static_cast<int64_t>(*attrScaleAlg);
     OP_CHECK_IF(
-        tilingParam.scaleAlg < 0 || tilingParam.scaleAlg > 1,
-        OP_LOGE(context->GetNodeName(), "The scaleAlg[%ld] should be 0 or 1, please check.", tilingParam.scaleAlg),
+        tilingParam.scaleAlg < 0 || tilingParam.scaleAlg > 2,
+        OP_LOGE(
+            context->GetNodeName(), "The scaleAlg[%ld] should be one of {0, 1, 2}, please check.",
+            tilingParam.scaleAlg),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         tilingParam.scaleAlg == 1 && Y_SUPPORT_DTYPE_FP4_SET.count(yDtype) != 0,
-        OP_LOGE(context->GetNodeName(), "When y's data type is FLOAT4_E2M1/FLOAT4_E1M2, scaleAlg must be set to 0."),
+        OP_LOGE(context->GetNodeName(), "When y's data type is FLOAT4_E2M1/FLOAT4_E1M2, scaleAlg must be 0 or 2."),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        tilingParam.scaleAlg == 2 && Y_SUPPORT_DTYPE_FP8_SET.count(yDtype) != 0,
+        OP_LOGE(context->GetNodeName(), "When y's data type is FLOAT8_E4M3/FLOAT8_E5M2, scaleAlg must be 0 or 1."),
+        return ge::GRAPH_FAILED);
+
+    auto* attrDstTypeMax = attrs->GetAttrPointer<float>(INDEX_ATTR_DST_DTYPE_MAX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrDstTypeMax);
+    tilingParam.dstTypeMax = static_cast<float>(*attrDstTypeMax);
+    OP_CHECK_IF(
+        tilingParam.dstTypeMax < 0 || (tilingParam.dstTypeMax > 0 && tilingParam.dstTypeMax < 6) ||
+            tilingParam.dstTypeMax > 12,
+        OP_LOGE(
+            context->GetNodeName(), "The dstTypeMax[%f] should be one of [6,12] or equal 0, please check.",
+            tilingParam.dstTypeMax),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -389,27 +408,35 @@ inline static void CalcTilingKey(DataType inputType, DataType outputType, Dynami
         hundredDigit * TILING_KEY_INPUT + tenDigit * TILING_KEY_OUTPUT + digit * TILING_KEY_TMPLATE + axisScaleKey;
 }
 
-static void CalcAxisSize(DynamicMxQuantTilingParam& tilingParam, const gert::Shape& xShape)
+static ge::graphStatus BaseCalc(const gert::TilingContext* context, DynamicMxQuantTilingParam& tilingParam)
 {
+    auto xShapePtr = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
+    auto xShape = xShapePtr->GetStorageShape();
+    // 将量化轴索引转换成非负数
+    tilingParam.axis = tilingParam.axis >= 0 ? tilingParam.axis : tilingParam.axis + xShape.GetDimNum();
+    // 量化轴是否是尾轴
+    tilingParam.isTailAxis = tilingParam.axis == static_cast<int64_t>(xShape.GetDimNum() - 1);
     int64_t dimSize = xShape.GetDim(tilingParam.axis);
     if (dimSize < tilingParam.blockSize) {
         tilingParam.blockSize = dimSize;
     }
+    // 合轴
     for (int64_t i = 0; i < tilingParam.axis; i++) {
         tilingParam.preAxisSize *= xShape.GetDim(i);
     }
+    tilingParam.quantAxisSize = dimSize;
+    for (size_t i = tilingParam.axis + 1; i < xShape.GetDimNum(); i++) {
+        tilingParam.postAxisSize *= xShape.GetDim(i);
+    }
     tilingParam.blockSizeNumInAxis = Ops::Base::CeilDiv(dimSize, tilingParam.blockSize);
-    tilingParam.preAxisSize *= tilingParam.blockSizeNumInAxis;
     tilingParam.tailBlockSize = GetRemainder(dimSize, tilingParam.blockSize);
     tilingParam.isPad = tilingParam.tailBlockSize != 0;
     if (tilingParam.tailBlockSize == 0) {
         tilingParam.tailBlockSize = tilingParam.blockSize;
     }
-    tilingParam.axisSize = tilingParam.blockSize;
-    tilingParam.quantAxisSize = tilingParam.blockSize;
-    for (size_t i = tilingParam.axis + 1; i < xShape.GetDimNum(); i++) {
-        tilingParam.postAxisSize *= xShape.GetDim(i);
-    }
+    tilingParam.nAlignNum = tilingParam.postAxisSize == N_ALIGN64 ? N_ALIGN64 : N_ALIGN128;
+    return ge::GRAPH_SUCCESS;
 }
 inline static int64_t FuseDimForTailAxis(const gert::Shape& inputShape)
 {
@@ -650,9 +677,6 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, DynamicMxQua
     auto xShapePtr = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
     auto xShape = xShapePtr->GetStorageShape();
-    tilingParam.axis = tilingParam.axis >= 0 ? tilingParam.axis : tilingParam.axis + xShape.GetDimNum();
-    tilingParam.isTailAxis = tilingParam.axis == static_cast<int64_t>(xShape.GetDimNum() - 1);
-    CalcAxisSize(tilingParam, xShape);
 
     // 获取输入/输出数据类型
     auto inputXPtr = context->GetInputDesc(0);
@@ -662,6 +686,8 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, DynamicMxQua
     OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
     auto outDtype = outputYPtr->GetDataType();
     CalcTilingKey(inDtype, outDtype, tilingParam);
+
+    tilingParam.preAxisSize *= tilingParam.blockSizeNumInAxis;
 
     CalScaleSize(xShape, tilingParam);
 
@@ -704,106 +730,47 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, DynamicMxQua
     return ge::GRAPH_SUCCESS;
 }
 
-static bool checkShapeForNotLastQuantAxis(
-    const uint64_t nAlignNum, const uint64_t postAxisSize, const gert::TilingContext* context,
-    DynamicMxQuantTilingParam tilingParam)
+static int64_t GetNotAxisGroupPerUb(const DynamicMxQuantTilingParam& tilingParam)
 {
-    uint64_t xUbSize = nAlignNum * tilingParam.blockSize * BLOCK_PER_GROUP * BYTES_OF_INPUT_TYPE;
-    uint64_t yUbSize = nAlignNum * tilingParam.blockSize * BLOCK_PER_GROUP * MAX_BYTES_OF_OUTPUT_TYPE;
-    uint64_t scaleUbSize = BLOCK_PER_GROUP * nAlignNum * UINT8_BYTES_SIZE; // scale is fp8
     int64_t groupPerUb = 0;
-    bool isOptimize = true;
+    uint64_t xUbSize = tilingParam.nAlignNum * tilingParam.blockSize * BLOCK_PER_GROUP * BYTES_OF_INPUT_TYPE;
+    uint64_t yUbSize = tilingParam.nAlignNum * tilingParam.blockSize * BLOCK_PER_GROUP * MAX_BYTES_OF_OUTPUT_TYPE;
+    uint64_t scaleUbSize = BLOCK_PER_GROUP * tilingParam.nAlignNum * UINT8_BYTES_SIZE; // scale is fp8
 
-    if (postAxisSize > N_ALIGN128) {
-        uint64_t tmpBufferUbSize = BLOCK_PER_GROUP * nAlignNum * UINT16_BYTES_SIZE;     // for 1 / scale
-        uint64_t tmpScaleBufferUbSize = BLOCK_PER_GROUP * nAlignNum * UINT8_BYTES_SIZE; // for scale interleave
+    if (tilingParam.postAxisSize > N_ALIGN128) {
+        uint64_t tmpBufferUbSize = BLOCK_PER_GROUP * tilingParam.nAlignNum * UINT16_BYTES_SIZE; // for 1 / scale
+        uint64_t tmpScaleBufferUbSize =
+            BLOCK_PER_GROUP * tilingParam.nAlignNum * UINT8_BYTES_SIZE; // for scale interleave
         groupPerUb = (tilingParam.ubSize - RESERVED_UB_SIZE) / N_BUFFER /
                      (xUbSize + yUbSize + scaleUbSize + tmpBufferUbSize + tmpScaleBufferUbSize);
-        if (groupPerUb == 0) {
-            OP_LOGD(context->GetNodeName(), "large tail : Shape too large to fit the optimal template.");
-            return false;
-        }
     } else {
-        if (tilingParam.blockSize != N_ALIGN32 || postAxisSize < N_ALIGN64) {
+        groupPerUb = (tilingParam.ubSize - RESERVED_UB_SIZE) / N_BUFFER / (xUbSize + yUbSize + scaleUbSize);
+    }
+    return groupPerUb;
+}
+// capable to be optimized
+static bool IsOptForNotLastQuantAxis(const gert::TilingContext* context, const DynamicMxQuantTilingParam& tilingParam)
+{
+    OP_LOGD(context->GetNodeName(), "Start to check input possible to be optimized.");
+
+    if (tilingParam.postAxisSize <= N_ALIGN128) { // 小尾轴
+        if (tilingParam.blockSize != N_ALIGN32 || tilingParam.postAxisSize < N_ALIGN64) {
             OP_LOGD(
                 context->GetNodeName(),
                 "small tail optimization template blockSize[%ld] should be 32, postAxisSize[%ld] should be no less "
                 "than 64, please check",
-                tilingParam.blockSize, postAxisSize);
-            return false;
-        }
-        groupPerUb = (tilingParam.ubSize - RESERVED_UB_SIZE) / N_BUFFER / (xUbSize + yUbSize + scaleUbSize);
-        if (groupPerUb == 0) {
-            OP_LOGD(context->GetNodeName(), "small tail : Shape too large to fit the optimal template.");
+                tilingParam.blockSize, tilingParam.postAxisSize);
             return false;
         }
     }
 
-    return isOptimize;
-}
-// capable to be optimized
-static bool IsOptForNotLastQuantAxis(const gert::TilingContext* context, DynamicMxQuantTilingParam& tilingParam)
-{
-    OP_LOGD(context->GetNodeName(), "Start to check input possible to be optimized.");
+    int64_t groupPerUb = GetNotAxisGroupPerUb(tilingParam);
 
-    auto xShapePtr = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
-    auto xShape = xShapePtr->GetStorageShape();
-    auto outputYPtr = context->GetOutputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
-    auto outDtype = outputYPtr->GetDataType();
-
-    auto* attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    auto* attrBlockSize = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_BLOCK_SIZE);
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrBlockSize);
-
-    int64_t negativeAxis = tilingParam.axis < 0 ? tilingParam.axis : tilingParam.axis - xShape.GetDimNum();
-    OP_LOGD(context->GetNodeName(), "The quant axis is the %ld th axis. ", negativeAxis);
-    if (negativeAxis >= -1) {
-        OP_LOGD(context->GetNodeName(), "The quant axis is not the last axis, it can not be optimized. ");
+    if (groupPerUb == 0) {
+        OP_LOGD(context->GetNodeName(), "blockSize too large to fit the optimal template.");
         return false;
     }
 
-    // 调整axis取值，使其始终为非负整数
-    uint64_t axis = tilingParam.axis >= 0 ? tilingParam.axis : tilingParam.axis + xShape.GetDimNum();
-    uint64_t postAxisSize = 1;
-    uint64_t preAxisSize = 1;
-
-    for (size_t i = axis + 1; i < xShape.GetDimNum(); i++) {
-        postAxisSize *= xShape.GetDim(i);
-    }
-
-    for (size_t i = 0; i < axis; i++) {
-        preAxisSize *= xShape.GetDim(i);
-    }
-
-    // 获取量化轴输入的shape大小
-    int64_t dimSize = xShape.GetDim(axis);
-    if (dimSize < tilingParam.blockSize) {
-        tilingParam.blockSize = dimSize;
-    }
-
-    // 尾轴对齐后的大小
-    auto nAlignNum = N_ALIGN128;
-    if (postAxisSize > N_ALIGN128) {
-        nAlignNum = N_ALIGN128;
-    } else {
-        if (postAxisSize <= N_ALIGN32) {
-            nAlignNum = N_ALIGN32;
-        } else if (postAxisSize <= N_ALIGN64) {
-            nAlignNum = N_ALIGN64;
-        } else {
-            nAlignNum = N_ALIGN128;
-        }
-        if (nAlignNum == N_ALIGN32 && (Y_SUPPORT_DTYPE_FP4_SET.count(outDtype) != 0)) { // fp4需64对齐
-            nAlignNum = N_ALIGN64;
-        }
-    }
-
-    if (!checkShapeForNotLastQuantAxis(nAlignNum, postAxisSize, context, tilingParam)) {
-        return false;
-    }
     return true;
 }
 
@@ -867,16 +834,20 @@ ge::graphStatus Tiling4DynamicMxQuant(gert::TilingContext* context)
     tilingParam.vfLen = Ops::Base::GetVRegSize(context);
     tilingParam.workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
 
+    BaseCalc(context, tilingParam);
+
     bool isOptimizable = IsOptForNotLastQuantAxis(context, tilingParam);
     // 进入性能优化模板判断
     if (isOptimizable) {
-        DynamicMxQuantOptimzieTiling regbaseTiling(context);
+        int64_t x = GetNotAxisGroupPerUb(tilingParam);
+        tilingParam.groupPerUb = x;
+        DynamicMxQuantOptimzieTiling regbaseTiling(context, tilingParam);
         return regbaseTiling.DoTiling();
-    } else {
-        OP_CHECK_IF(
-            DoTiling(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "Dotiling failed."),
-            return ge::GRAPH_FAILED);
     }
+
+    OP_CHECK_IF(
+        DoTiling(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "Dotiling failed."),
+        return ge::GRAPH_FAILED);
 
     DynamicMxQuantTilingData tilingData;
     if (tilingParam.tailAxisOptimize) {
