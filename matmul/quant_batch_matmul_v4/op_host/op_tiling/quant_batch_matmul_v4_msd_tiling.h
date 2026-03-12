@@ -38,6 +38,7 @@ struct QuantBatchMatmulMsdInfo : public QuantBatchMatmulInfo {
     bool weightNz;
     uint32_t libApiWorkSpaceSize;
     uint32_t useCoreNum;
+    uint32_t actualMSize;
     ge::DataType yOffsetDtype;
     QuantBatchMatmulV4QuantType antiQuantType;
 };
