@@ -287,18 +287,27 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
     if (rstdShapePtr != nullptr) {
         auto rstdShape = rstdShapePtr->GetStorageShape();
         OP_CHECK_IF(
-            rstdShape.GetDimNum() != xShapeDimNum - 1 && rstdShape.GetDimNum() != 1,
+            rstdShape.GetDimNum() != xShapeDimNum && rstdShape.GetDimNum() != xShapeDimNum - 1 &&
+                rstdShape.GetDimNum() != 1,
             OP_LOGE(
-                context_->GetNodeName(), "Output rstd rank[%zu] should be 1 or %zu.", rstdShape.GetDimNum(),
-                xShapeDimNum - 1),
+                context_->GetNodeName(), "Output rstd rank[%zu] should be 1 or %zu, or %zu.", rstdShape.GetDimNum(),
+                xShapeDimNum - 1, xShapeDimNum),
             return ge::GRAPH_FAILED);
-        if (rstdShape.GetDimNum() == xShapeDimNum - 1) {
+        if (rstdShape.GetDimNum() == xShapeDimNum - 1 || rstdShape.GetDimNum() == xShapeDimNum) {
             for (size_t i = 0; i < xShapeDimNum - 1; i++) {
                 OP_CHECK_IF(
                     rstdShape.GetDim(i) != xShape.GetDim(i),
                     OP_LOGE(
                         context_->GetNodeName(), "Output rstd dim[%zu]=%ld should be equal to x dim[%zu]=%ld.", i,
                         rstdShape.GetDim(i), i, xShape.GetDim(i)),
+                    return ge::GRAPH_FAILED);
+            }
+            if (rstdShape.GetDimNum() == xShapeDimNum) {
+                OP_CHECK_IF(
+                    rstdShape.GetDim(xShapeDimNum - 1) != 1,
+                    OP_LOGE(
+                        context_->GetNodeName(), "Output rstd dim[%zu]=%ld should be equal to 1.", xShapeDimNum - 1,
+                        rstdShape.GetDim(xShapeDimNum - 1)),
                     return ge::GRAPH_FAILED);
             }
         } else {
