@@ -19,7 +19,7 @@
 #include "register/op_impl_registry.h"
 #include "util/shape_util.h"
 #include "error_util.h"
-
+#include <map>
 /*
 REG_OP(AvgPool)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE}))
@@ -33,6 +33,18 @@ REG_OP(AvgPool)
 
 using namespace ge;
 using namespace gert;
+
+const size_t SUPPORTED_DIM_NUM = 4;
+static std::map<ge::Format, std::string> format2str = {
+    {ge::Format::FORMAT_NCHW, "NCHW"}, {ge::Format::FORMAT_NHWC, "NHWC"}, {ge::Format::FORMAT_HWCN, "HWCN"},
+    {ge::Format::FORMAT_DHWNC, "DHWNC"}, {ge::Format::FORMAT_DHWCN, "DHWCN"}, {ge::Format::FORMAT_NDHWC, "NDHWC"},
+    {ge::Format::FORMAT_NCDHW, "NCDHW"}};
+
+std::string OtherErrMsg(const std::string& error_detail) {
+  std::string msg = error_detail;
+  return msg;
+}
+
 namespace ops {
 // proto input
 const size_t X_IDX_AVGPOOL = 0;
