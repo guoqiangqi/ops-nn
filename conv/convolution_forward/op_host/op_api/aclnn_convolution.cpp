@@ -2481,12 +2481,11 @@ constexpr int weight_DMA = 511;
 constexpr int CONV_2D_DIMS_NUM = 4;
 constexpr uint32_t CONV_1D_DIMS = 3;
 constexpr uint32_t CONV_2D_DIMS = 4;
-const size_t CONV2D_WHITE_LIST_CASE_SIZE = 18;
+const size_t CONV2D_WHITE_LIST_CASE_SIZE = 16;
 
 struct Conv2DPrarams {
   const aclTensor *input;
   const aclTensor *weight;
-  const aclIntArray *stride;
   const aclIntArray *padding;
   const aclIntArray *dilation;
   int groups;
@@ -2496,14 +2495,710 @@ const vector<vector<int64_t>> CONV2D_WHITE_LIST =
 {
   {
     DataType::DT_BF16, // input data type
-    1, 3, 1600, 5072,     // input shape
+    1, 3, 1600, 3840,     // input shape
     64, 3, 3, 3,        // filter shape
-    1, 1,               // stide
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1600, 4000,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1760, 4000,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1600, 4160,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1920, 4160,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2048, 4160,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2144, 4160,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 3520, 4736,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2144, 4672,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2592, 6368,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2912, 5696,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2880, 3840,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1280, 3264,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1760, 2336,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2048, 2048,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2016, 2016,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 960, 4288,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2720, 1504,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2720, 1536,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 832, 4928,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1568, 2624,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1536, 2720,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2336, 1760,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1440, 2880,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2048, 2016,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1088, 3744,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2016, 1568,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1280, 2400,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1376, 2112,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 704, 608,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2048, 4992,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2144, 4192,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1024, 3008,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 4608, 2112,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1568, 992,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2944, 1888,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2912, 3872,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 512, 224,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 960, 480,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 640, 640,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 3264, 2304,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1632, 3776,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1024, 2176,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 576, 160,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1312, 608,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 864, 1504,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2144, 1472,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 3424, 1184,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2112, 1696,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2400, 3936,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2336, 3872,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 4384, 2464,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 832, 1504,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1248, 2976,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 4288, 2528,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 160, 512,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2560, 6496,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 352, 2912,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2912, 2496,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 416, 992,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 544, 480,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1472, 5440,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2496, 1120,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 768, 1888,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1216, 1920,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1920, 1312,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1280, 992,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1664, 2112,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 3456, 2400,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1024, 1376,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2752, 1184,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 3360, 2560,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2016, 3936,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1536, 3392,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1568, 2272,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 3232, 2016,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1952, 1888,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1504, 2208,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1984, 6016,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1024, 1600,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 3520, 864,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1792, 1568,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1312, 960,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 4672, 2624,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 2176, 1120,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 864, 2208,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1024, 1408,     // input shape
+    64, 3, 3, 3,        // filter shape
+    1, 1, 1, 1,         // padding
+    1, 1,               // dilation
+    1,                  // groups
+  },
+  {
+    DataType::DT_BF16, // input data type
+    1, 3, 1184, 1760,     // input shape
+    64, 3, 3, 3,        // filter shape
     1, 1, 1, 1,         // padding
     1, 1,               // dilation
     1,                  // groups
   },
 };
+
 
 static bool isNotDMAFromPad(bool isDMASpec, const aclIntArray* padding)
 {
@@ -2701,20 +3396,26 @@ static void ConstructCaseInfo(const Conv2DPrarams &params, vector<int64_t> &case
   caseInfo.push_back(static_cast<int64_t>(inputDataType));
   AddTensorShapeToCaseInfo(*(params.input), caseInfo);
   AddTensorShapeToCaseInfo(*(params.weight), caseInfo);
-  AddAclIntArrayToCaseInfo(*(params.stride), caseInfo);
   AddAclIntArrayToCaseInfo(*(params.padding), caseInfo);
   AddAclIntArrayToCaseInfo(*(params.dilation), caseInfo);
   caseInfo.push_back(params.groups);
 }
 
-static bool IsConv2DWhiteListCase(const vector<int64_t> &caseInfo, const vector<vector<int64_t>> &whiteList)
+static bool IsConv2DWhiteListCase(const vector<int64_t> &caseInfo, const vector<vector<int64_t>> &whiteList, const aclIntArray &stride)
 {
+  if (stride.Size() != 2) {
+    return false;
+  }
+  int64_t h = stride[0];
+  int64_t w = stride[1];
+  bool isStrideRight = (h == 1 && w == 1) || (h == 2 && w == 2);
+  bool isCaseRight = false;
   for (auto it = whiteList.begin(); it != whiteList.end(); ++it) {
     if (*it == caseInfo) {
-      return true;
+      isCaseRight = true;
     }
   }
-  return false;
+  return isStrideRight && isCaseRight;
 }
 
 // 更新convolution所需要的dtype format
@@ -2728,18 +3429,16 @@ void GetConvOpInfo(
     op::Shape inputSpecialShape = op::Shape({320, 3, 224, 224}); // 客户专用场景
     op::Shape weightSpecialShape = op::Shape({768, 3, 32, 32});  // 客户专用场景
     vector<int64_t> caseInfo2d;
-    Conv2DPrarams params = {input, weight, stride, padding, dilation, static_cast<int>(groups)};
+    Conv2DPrarams params = {input, weight, padding, dilation, static_cast<int>(groups)};
     ConstructCaseInfo(params, caseInfo2d);
-    bool isConv2DWhiteListCase = IsConv2DWhiteListCase(caseInfo2d, CONV2D_WHITE_LIST);
-
+    bool isConv2DWhiteListCase = IsConv2DWhiteListCase(caseInfo2d, CONV2D_WHITE_LIST, *stride);
     if (!isConv2DWhiteListCase && (weight->GetViewShape() == weightSpecialShape) &&
         (input->GetViewShape() == inputSpecialShape) &&
         CanSwitchC04InF16Scene(opInfo) &&
         CanSwitchC04(input, weight, bias, output, stride, padding, dilation, groups, transposed)) {
         OP_LOGD("Entering float16 C04 branch");
         GetConvolutionOpFormatC04(opInfo);
-    } else if (
-        !isConv2DWhiteListCase &&
+    } else if (!isConv2DWhiteListCase &&
         CanSwitchC04InBF16Scene(opInfo) &&
         CanSwitchC04(input, weight, bias, output, stride, padding, dilation, groups, transposed)) {
         OP_LOGD("Entering bfloat16 C04 branch");
@@ -2747,7 +3446,7 @@ void GetConvOpInfo(
     } else {
         Conv2DSplitWInfo conv2dInfo;
         conv2dInfo.InitConv2DSplitWInfo(input, weight, stride, padding, dilation);
-        if (conv2dInfo.CanSwitchSplitW(bias, output, groups, opInfo)) {
+        if (isConv2DWhiteListCase || conv2dInfo.CanSwitchSplitW(bias, output, groups, opInfo)) {
             OP_LOGD("Entering splitW branch");
             GetConvolution3dOpFormat(opInfo, input, weight, output);
         } else {
