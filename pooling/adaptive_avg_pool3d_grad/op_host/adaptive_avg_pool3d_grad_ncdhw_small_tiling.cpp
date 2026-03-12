@@ -17,14 +17,6 @@
 #include "adaptive_avg_pool3d_grad_ncdhw_small_tiling.h"
 
 namespace optiling {
-static constexpr int64_t FLOAT16_SIZE = 2;
-static constexpr int64_t FLOAT32_SIZE = 4;
-static constexpr int64_t INT32_SIZE = 4;
-static constexpr int64_t INT64_SIZE = 8;
-static constexpr int64_t UB_RESVERVED_SIZE = 2048;
-static constexpr int64_t T3_INT64 = 10;
-static constexpr int64_t DOUBLE_BUFFER = 2;
-static constexpr int64_t THRESHOLD= 2;
 //判断窗口是否重叠
 bool AdaptiveAvgPool3dGradTilingSmallKernel::HasOverlap(int64_t isize, int64_t osize)
 {
@@ -118,7 +110,7 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
     
 }
 
-bool AdaptiveAvgPool3dGradTilingSmallKernel::IsMeetTargetCoreNum() const
+bool AdaptiveAvgPool3dGradTilingSmallKernel::IsMeetTargetCoreNum()
 {
     int64_t tmpWOutputOuter = Ops::Base::CeilDiv(inputData.wX, splitData.wOutputInner); 
     int64_t tmpHOutputOuter = Ops::Base::CeilDiv(inputData.hX, splitData.hOutputInner);

@@ -57,6 +57,8 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
 
+    bool HasOverlap(int64_t isize, int64_t osize);
+    int64_t CalculateUpperBound(int64_t tileLen, int64_t isize, int64_t osize);
     void InitializationVars();
     void DoBufferCalculate();
     bool IsMeetTargetCoreNum();
@@ -70,6 +72,8 @@ protected:
     void DynamicAdjustmentAlignDWH();
     void DoBlockTiling();
     void SetTilingData();
+    void PrintBaseData();
+    void PrintSplitData();
 
 public:
     AdaptiveAvgPool3dGradNCDHWBaseInfo baseData;

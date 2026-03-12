@@ -47,13 +47,15 @@ struct AdaptiveAvgPool3dGradInputInfo {
 
 struct AdaptiveAvgPool3dGradNCDHWBaseInfo {
     int64_t vRegSize{0};
+    int64_t inputBytes{0};
     int64_t ubBlockSize{0};
     int64_t availableUb{0};
+    int64_t isOverlap{0};
     int64_t totalCoreNum{0};
     int64_t coreUsedForBestPerformance{0};
     int64_t inputNCSize{0};
     int64_t maxDataNumInOneBlock{0};
-    int64_t proDataNumInOneBeatT2{0};
+    int64_t proDataNumInOneBeat{0};
 };
 
 struct AdaptiveAvgPool3dGradNCDHWSplitInfo {
@@ -85,6 +87,7 @@ struct AdaptiveAvgPool3dGradNCDHWSplitInfo {
     // DoBufferCalculate
     int64_t outputBufferSize{0};
     int64_t gradBufferSize{0};
+    int64_t avgValueBufferSize{0};
     int64_t totalBufferSize{0};
 };
 
