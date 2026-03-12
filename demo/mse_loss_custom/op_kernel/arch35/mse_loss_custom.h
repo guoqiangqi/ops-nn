@@ -315,6 +315,7 @@ __aicore__ inline void MseLossCustom<T>::CopyOut2()
 template <typename T>
 __aicore__ inline void MseLossCustom<T>::CopyOut()
 {
+    PipeBarrier<PIPE_ALL>();
     AscendC::LocalTensor<T> sharedLocal = sharedBuf.Get<T>();
     
     DataCopyExtParams copyParams;

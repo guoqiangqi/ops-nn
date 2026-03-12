@@ -128,6 +128,7 @@ __aicore__ inline void MseLossOneCoreCustom<T>::CopyIn(uint32_t tileIdx, uint32_
 template <typename T>
 __aicore__ inline void MseLossOneCoreCustom<T>::CopyOut()
 {
+    PipeBarrier<PIPE_ALL>();
     LocalTensor<T> sharedLocal = sharedBuf.Get<T>();
     float mseLoss = 0.0f;
     if (this->reductionMode == 0) { // mean
@@ -202,7 +203,7 @@ template <typename T>
 __aicore__ inline void MseLossOneCoreCustom<T>::Process()
 {
     AscendC::LocalTensor<T> sharedLocal = sharedBuf.Get<T>();
-    shareLocal.SetValue(0, 0.0f);
+    sharedLocal.SetValue(0, 0.0f);
     for (uint32_t i = 0; i < numTiles; i++) {
         uint32_t currentTileSize = (i == numTiles - 1) ? tailSize : tileSize;
         CopyIn(i, currentTileSize);
