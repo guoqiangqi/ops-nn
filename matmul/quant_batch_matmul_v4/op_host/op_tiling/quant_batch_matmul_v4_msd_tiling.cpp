@@ -113,7 +113,6 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeAttrs()
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "TransposeX2 false can not be nullptr."),
                     return false);
     inputParams_.transB = transposeX2 != nullptr && *transposeX2;
-    trans_ = inputParams_.transB ? QuantBatchMatmulV3Trans::B_TRANS : QuantBatchMatmulV3Trans::NO_TRANS;
     return true;
 }
 
@@ -299,6 +298,7 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
 
 bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel()
 {
+    SetTransAttr(trans_);
     OP_LOGE_IF(!QuantBatchMatmulV3BasicTiling::DoBasicTiling(), ge::GRAPH_FAILED, inputParams_.opName, "DoBasicTiling failed.");
     SetMatmulTilingFromBasicTiling();
     return true;
