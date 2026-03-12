@@ -239,7 +239,7 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBlockTiling()
         splitData.totalBaseBlockNum - splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1); 
 }
 
-void AdaptiveAvgPool3dGradTilingSmallKernel::PrintBaseData() const
+void AdaptiveAvgPool3dGradTilingSmallKernel::PrintBaseData() 
 {
     OP_LOGD("AdaptiveAvgPool3dGradNCDHW", "[AdaptiveAvgPool3dGradNCDHW] PrintBaseData start running");
 
@@ -257,7 +257,7 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::PrintBaseData() const
     OP_LOGI("AdaptiveAvgPool3dGradNCDHW", "%s", info.str().c_str());
 }
 
-void AdaptiveAvgPool3dGradTilingSmallKernel::PrintSplitData() const
+void AdaptiveAvgPool3dGradTilingSmallKernel::PrintSplitData() 
 {
     OP_LOGD("AdaptiveAvgPool3dGradNCDHW", "[AdaptiveAvgPool3dGradNCDHW] PrintSplitData start running");
 
