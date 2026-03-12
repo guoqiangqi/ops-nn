@@ -128,8 +128,8 @@ int aclnnConvolutionBackwardTest(int32_t deviceId, aclrtStream &stream)
     bool outputMask[3] = {true, true, true};
     int8_t cubeMathType = 1;
 
-    std::vector<int64_t> gradInputShape = {4, 320, 80, 80};
-    std::vector<int64_t> gradWeightShape = {320, 320, 3, 3};
+    std::vector<int64_t> gradInputShape = {4, 30, 80, 80};
+    std::vector<int64_t> gradWeightShape = {320, 30, 3, 3};
     std::vector<int64_t> gradBiasShape = {320};
 
     // 创建gradOutput aclTensor
