@@ -73,8 +73,8 @@ aclnnStatus aclnnQuantConvolution(
   <th style="width:300px">描述</th>
   <th style="width:400px">使用说明</th>
   <th style="width:212px">数据类型</th>
-  <th style="width:100px">数据格式</th>
-  <th style="width:100px">维度（shape）</th>
+  <th style="width:120px">数据格式</th>
+  <th style="width:145px">维度（shape）</th>
   <th style="width:145px">非连续 Tensor</th>
   </tr>
   <td>input（const aclTensor*）</td>
