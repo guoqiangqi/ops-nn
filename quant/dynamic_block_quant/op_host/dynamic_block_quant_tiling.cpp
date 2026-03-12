@@ -366,10 +366,13 @@ static void AutoTiling(DynamicBlockQuantTilingParam& tilingParam)
         if (n > tilingParam.colBlockLoopNum || n == DIGIT_ZERO) {
             continue;
         }
-        
+
         int64_t rowNormalBlock = Ops::Base::CeilDiv(tilingParam.rowBlockLoopNum, m);
         int64_t colNormalBlock = Ops::Base::CeilDiv(tilingParam.colBlockLoopNum, n);
 
+        if (rowNormalBlock == DIGIT_ZERO || colNormalBlock == DIGIT_ZERO) {
+            continue;
+        }
         int64_t delta = rowNormalBlock * colNormalBlock;
         if (m * n == static_cast<int64_t>(tilingParam.usedCoreNum)) {
             if (tilingParam.rowBlockLoopNum % m == 0 && tilingParam.colBlockLoopNum % n == 0) {
