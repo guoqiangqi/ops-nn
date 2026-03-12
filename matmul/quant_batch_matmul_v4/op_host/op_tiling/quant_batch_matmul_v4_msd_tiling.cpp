@@ -282,6 +282,8 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeYOffsetInputs()
 
 ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
 {
+    InitCompileInfo();
+    OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfoForTiling fail");
     OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "unable to get pointer of tiling data"),
                     return ge::GRAPH_FAILED);
@@ -440,32 +442,6 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::InstantiateTilingData()
                                                    context_->GetRawTilingData()->GetCapacity(),
                                                    tilingDataSize), return ge::GRAPH_SUCCESS;);
     return ge::GRAPH_SUCCESS;
-}
-
-void QuantBatchMatmulV4MsdTiling::InitCompileInfo()
-{
-    auto platformInfoPtr = context_->GetPlatformInfo();
-    if (platformInfoPtr == nullptr) {
-        OP_LOGE(context_->GetNodeName(), "platformInfoPtr is null");
-        return;
-    }
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-
-    QuantBatchMatmulV4CompileInfo compileInfo;
-    compileInfo.aivNum = ascendcPlatform.GetCoreNumAiv();
-    compileInfo.aicNum = ascendcPlatform.GetCoreNumAic();
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfo.l1Size);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfo.l0cSize);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo.ubSize);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfo.l0aSize);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfo.l0bSize);
-
-    compileInfo.workspaceNum = ascendcPlatform.GetLibApiWorkSpaceSize();
-    compileInfo.socVersion = ascendcPlatform.GetSocVersion();
-
-    TilingPrepareForOpCache(context_);
-    compileInfoInit_ = true;
-    compileInfo_= compileInfo;
 }
 
 void QuantBatchMatmulV4MsdTiling::InitPlatformInfo(const QuantBatchMatmulV4CompileInfo* compileInfoPtr_, matmul_tiling::PlatformInfo& platformInfo) const
