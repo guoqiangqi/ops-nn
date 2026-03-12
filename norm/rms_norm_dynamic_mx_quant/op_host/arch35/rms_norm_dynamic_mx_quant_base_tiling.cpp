@@ -201,10 +201,10 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetAttr()
         return ge::GRAPH_FAILED);
 
     auto rstdShapePtr = context_->GetOutputShape(2);
-    isOutputRstd_ = (rstdShapePtr != nullptr) ? 1 : 0;
+    hasOutputRstd_ = (rstdShapePtr != nullptr) ? 1 : 0;
 
     auto inputBetaPtr = context_->GetOptionalInputDesc(2);
-    isInputBeta_ = (inputBetaPtr != nullptr) ? 1 : 0;
+    hasInputBeta_ = (inputBetaPtr != nullptr) ? 1 : 0;
 
     return ge::GRAPH_SUCCESS;
 }
@@ -230,6 +230,7 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
         numM_ *= xShape.GetDim(i);
     }
     numN_ = xLastDim;
+    avgFactor_ = float(1.0)/float(numN_);
 
     if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
         OP_CHECK_IF(

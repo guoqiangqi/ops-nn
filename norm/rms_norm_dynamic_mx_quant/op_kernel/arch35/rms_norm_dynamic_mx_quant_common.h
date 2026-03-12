@@ -26,10 +26,13 @@ namespace RmsNormDynamicMxQuantNs {
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
 
+
+#define FLOAT_OVERFLOW_MODE_CTRL 60
+
 constexpr uint16_t VECTOR_LENGTH = static_cast<int64_t>(Ops::Base::GetVRegSize());
 constexpr uint32_t VL_FP32 = VECTOR_LENGTH / sizeof(float);
  constexpr uint32_t VL_B16 = VECTOR_LENGTH / sizeof(half);
-constexpr int64_t BLOCK_SIZE = static_cast<int64_t>(Ops::Base::GetUbBlockSize());
+constexpr int64_t UB_BLOCK_SIZE = static_cast<int64_t>(Ops::Base::GetUbBlockSize());
 
 template <typename T1, typename T2>
 __aicore__ inline T1 CeilAlign(T1 a, T2 b)
@@ -322,7 +325,7 @@ __aicore__ inline void CalcElement(
 
 ///////////////////
 
-// constexpr uint32_t BLOCK_SIZE = 32;
+// constexpr uint32_t UB_BLOCK_SIZE = 32;
 // constexpr uint32_t VF_LEN_FP32 = 64;
 // constexpr uint32_t E8M0_NAN_VAL = 0xFF;
 
@@ -554,11 +557,11 @@ __aicore__ inline void CalcElement(
 //     __local_mem__ float* xNormAddr, __local_mem__ uint8_t* yQuantAddr, __local_mem__ uint8_t* mxscaleAddr,
 //     uint32_t numN)
 // {
-//     uint32_t numBlocks = (numN + BLOCK_SIZE - 1) / BLOCK_SIZE;
+//     uint32_t numBlocks = (numN + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE;
 
 //     for (uint32_t block = 0; block < numBlocks; ++block) {
-//         uint32_t blockStart = block * BLOCK_SIZE;
-//         uint32_t blockEnd = (blockStart + BLOCK_SIZE) > numN ? numN : (blockStart + BLOCK_SIZE);
+//         uint32_t blockStart = block * UB_BLOCK_SIZE;
+//         uint32_t blockEnd = (blockStart + UB_BLOCK_SIZE) > numN ? numN : (blockStart + UB_BLOCK_SIZE);
 //         uint32_t curBlockSize = blockEnd - blockStart;
 
 //         ComputeMxQuantBlock<roundMode, outType>(xNormAddr, yQuantAddr, mxscaleAddr + block, curBlockSize, blockStart);
