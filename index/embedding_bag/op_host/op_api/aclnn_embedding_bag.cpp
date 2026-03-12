@@ -366,10 +366,14 @@ aclnnStatus aclnnEmbeddingBagGetWorkspaceSize(
         CHECK_RET(perSampleWeightsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    // indices、offsets类型转换。
-    auto indicesCast = l0op::Cast(indicesContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
-    auto offsetsCast = l0op::Cast(offsetsContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
-    CHECK_RET(indicesCast != nullptr && offsetsCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto indicesCast = indicesContiguous;
+    auto offsetsCast = offsetsContiguous;
+    if (!Ops::NN::AclnnUtil::IsRegbase()){
+        // indices、offsets类型转换。
+        indicesCast = l0op::Cast(indicesContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
+        offsetsCast = l0op::Cast(offsetsContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
+        CHECK_RET(indicesCast != nullptr && offsetsCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     static const std::string modeStr[] = {"sum", "mean"};
     static const std::string modeMax = "max";
