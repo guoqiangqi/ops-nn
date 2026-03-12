@@ -85,6 +85,55 @@ private:
     ge::graphStatus PostTiling() override;
 
 };
+
+struct InputSIMTInfo {
+    std::array<uint64_t, NCDHW_DIMS> inputShape;
+    std::array<uint64_t, NCDHW_DIMS> gradShape;
+    std::array<uint64_t, NCDHW_DIMS> outShape;
+    std::array<uint64_t, DHW_DIMS> kernelSize;
+    std::array<uint64_t, DHW_DIMS> stride;
+    std::array<uint64_t, DHW_DIMS> pad;
+    std::array<uint64_t, DHW_DIMS> dilation;
+    bool ceilMode;
+    std::string data_format;
+};
+
+class MaxPool3DGradSimtTiling : public Ops::NN::Optiling::TilingBaseClass
+{
+public:
+    explicit MaxPool3DGradSimtTiling(gert::TilingContext* context) : TilingBaseClass(context)
+    {
+    }
+
+    ~MaxPool3DGradSimtTiling() override
+    {
+    }
+
+protected:
+    bool IsCapable() override;
+    ge::graphStatus GetPlatformInfo() override;
+    ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    void DumpTilingInfo() override;
+
+private:
+    MaxPool3DGradSimtTilingData* tilingData_ = 
+        context_->GetTilingData<MaxPool3DGradSimtTilingData>();
+    InputSIMTInfo inputData;
+    int nDimPos = 0;
+    int cDimPos = 1;
+    int dDimPos = 2;
+    int hDimPos = 3;
+    int wDimPos = 4;
+    int64_t outShapeSize = 0;
+    int64_t coreNum = 0;
+    int64_t ubSize = 0;
+    ge::DataType dtype = ge::DataType::DT_FLOAT;
+};
 }  // namespace optiling
 
 #endif
