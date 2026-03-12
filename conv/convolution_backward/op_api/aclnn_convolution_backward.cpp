@@ -2875,15 +2875,15 @@ aclnnStatus aclnnConvTbcBackwardGetWorkspaceSize(const aclTensor *self, const ac
       CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
       inputTensor.self = selfContiguous;
     }
-    if (!input->IsEmpty()) {
-      auto inputContiguous = l0op::Contiguous(input, uniqueExecutor.get());
-      CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-      inputTensor.input = inputContiguous;
-    }
     if (!weight->IsEmpty()) {
       auto weightContiguous = l0op::Contiguous(weight, uniqueExecutor.get());
       CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
       inputTensor.weight = weightContiguous;
+    }
+    if (!input->IsEmpty()) {
+      auto inputContiguous = l0op::Contiguous(input, uniqueExecutor.get());
+      CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      inputTensor.input = inputContiguous;
     }
     if (!bias->IsEmpty()) {
       auto biasContiguous = l0op::Contiguous(bias, uniqueExecutor.get());
