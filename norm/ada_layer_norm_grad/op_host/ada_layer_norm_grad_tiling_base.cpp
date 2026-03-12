@@ -244,6 +244,7 @@ ge::graphStatus CheckOutputDtype(const gert::TilingContext* context_, ParamsAdaL
 ge::graphStatus AdaLayerNormGradTilingBase::GetShapeAttrsInfo()
 {
     CheckInputShapes(context_);
+    
     GetAllInputDtypes(context_, commonParams);
     //clac shpape
    OP_CHECK_IF(

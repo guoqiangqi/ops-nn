@@ -219,17 +219,13 @@ __aicore__ inline void Init(
     }
 
 
-    __aicore__ inline void ComputePhase0(int64_t ubIndex, int64_t ubFormer, int64_t calcNum, float meanIn, float rstdIn)
+    __aicore__ inline void ComputePhase0Cast(int64_t ubFormer, int64_t calcNum)
     {
-        buffer4 = queOut4.AllocTensor<float>();
-        buffer5 = queOut5.AllocTensor<float>();
-
-        DataCopyExtParams intriParams = {1, static_cast<uint32_t>(calcNum * sizeof(float)), 0, 0, 0};
-
         buffer0 = queIn0.DeQue<float>();
         buffer1 = queIn1.DeQue<float>();
         buffer2 = queIn2.DeQue<float>();
-        
+        buffer3 = queIn3.DeQue<float>();
+
         if constexpr (!IsSameType<T, float>::value) {
             Cast(buffer0, buffer0.ReinterpretCast<T>()[ubFormer], RoundMode::CAST_NONE, calcNum);
             PipeBarrier<PIPE_V>();
@@ -239,16 +235,17 @@ __aicore__ inline void Init(
             PipeBarrier<PIPE_V>();
         }
         
-
-        Adds(buffer4, buffer0, 0.0f, calcNum);//dy+0
-        PipeBarrier<PIPE_V>();
-        
-        buffer3 = queIn3.DeQue<float>();
         if constexpr (!IsSameType<U, float>::value) {
             Cast(buffer3, buffer3.ReinterpretCast<U>()[ubFormer], RoundMode::CAST_NONE, calcNum);
             PipeBarrier<PIPE_V>();
         }
+    }
 
+
+    __aicore__ inline void ComputePhase0Part1(int64_t ubIndex, int64_t ubFormer, int64_t calcNum, float meanIn, float rstdIn)
+    {
+        Adds(buffer4, buffer0, 0.0f, calcNum);//dy+0
+        PipeBarrier<PIPE_V>();
 
         Adds(buffer2, buffer2, 1.0f, calcNum);//1+scale
         PipeBarrier<PIPE_V>();
@@ -258,6 +255,8 @@ __aicore__ inline void Init(
 
         queOut4.EnQue(buffer4);
         buffer4 = queOut4.DeQue<float>();
+        
+        DataCopyExtParams intriParams = {1, static_cast<uint32_t>(calcNum * sizeof(float)), 0, 0, 0};
         
         SetAtomicAdd<float>();
         DataCopyPad(dShiftWorkspaceGM[rowOfBatch * colAlign + ubIndex * ubFormer], buffer4, intriParams); 
@@ -287,7 +286,11 @@ __aicore__ inline void Init(
         PipeBarrier<PIPE_V>();
         Mul(buffer2, buffer4, buffer3, calcNum);//(1+scale)*dy*gamma
         PipeBarrier<PIPE_V>();
+    }
 
+
+    __aicore__ inline void ComputePhase0Part2(int64_t ubIndex, int64_t calcNum)
+    {
         event_t event1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
         SetFlag<HardEvent::MTE3_V>(event1);
         WaitFlag<HardEvent::MTE3_V>(event1);
@@ -297,6 +300,12 @@ __aicore__ inline void Init(
 
         Mul(buffer1, buffer3, buffer5, calcNum);//gamma*(x-mean)*rstd
         PipeBarrier<PIPE_V>();
+    }
+
+
+    __aicore__ inline void ComputePhase0Part3(int64_t ubIndex, int64_t ubFormer, int64_t calcNum)
+    {
+        DataCopyExtParams intriParams = {1, static_cast<uint32_t>(calcNum * sizeof(float)), 0, 0, 0};
         
         event_t event2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(event2);
@@ -330,7 +339,6 @@ __aicore__ inline void Init(
         DataCopyPad(dScaleWorkspaceGM[rowOfBatch * colAlign + ubIndex * ubFormer], buffer4, intriParams); // workspace dscale
         SetAtomicNone();
 
-
         PipeBarrier<PIPE_V>();
         Mul(buffer5, buffer2, buffer5, calcNum);//(1+scale)*dy*gamma*(x-mean)*rstd
         PipeBarrier<PIPE_V>();
@@ -347,6 +355,20 @@ __aicore__ inline void Init(
         queIn1.FreeTensor(buffer1);
         queIn2.FreeTensor(buffer2);
         queIn3.FreeTensor(buffer3);
+    }
+
+    __aicore__ inline void ComputePhase0(int64_t ubIndex, int64_t ubFormer, int64_t calcNum, float meanIn, float rstdIn)
+    {
+        buffer4 = queOut4.AllocTensor<float>();
+        buffer5 = queOut5.AllocTensor<float>();
+
+        ComputePhase0Cast(ubFormer, calcNum);
+        
+        ComputePhase0Part1(ubIndex, ubFormer, calcNum, meanIn, rstdIn);
+        
+        ComputePhase0Part2(ubIndex, calcNum);
+        
+        ComputePhase0Part3(ubIndex, ubFormer, calcNum);
     }
 
     __aicore__ inline void FreeTensor()
