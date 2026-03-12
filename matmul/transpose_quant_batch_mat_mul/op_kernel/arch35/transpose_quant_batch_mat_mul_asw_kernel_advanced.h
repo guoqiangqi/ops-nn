@@ -231,40 +231,38 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
 LOCAL_TEMPLATE_CLASS_MIX_PARAMS
 __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MIX_PARAMS>::Process()
 {
-    for (uint64_t bIndex = 0; bIndex < tilingData_->cBatchDimAll; ++bIndex) {
-        block_.offset_.batchOffset = bIndex;
-        bool isVecSetSyncCom = false;
-        for (uint64_t j = 0; j < block_.params_.round; j++) {
-            block_.UpdateBasicIndex(j);
-            if (block_.params_.index < block_.params_.totalCnt) {
-                block_.UpdateBlockParams(j);
-                if (block_.params_.singleCoreM > 0 && block_.params_.singleCoreN > 0) {
-                    block_.template CalcGMOffset<bTrans>(TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>());
-                    if constexpr (TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>()) {
-                        if ASCEND_IS_AIV {
-                            return;
-                        }
+    bool isVecSetSyncCom = false;
+    for (uint64_t j = 0; j < block_.params_.round; j++) {
+        block_.UpdateBasicIndex(j);
+        block_.offset_.batchOffset = block_.params_.index / (block_.params_.mCnt * block_.params_.nCnt);
+        if (block_.params_.index < block_.params_.totalCnt) {
+            block_.UpdateBlockParams();
+            if (block_.params_.singleCoreM > 0 && block_.params_.singleCoreN > 0) {
+                block_.template CalcGMOffset<bTrans>(TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>());
+                if constexpr (TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>()) {
+                    if ASCEND_IS_AIV {
+                        return;
+                    }
+                    mm.SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN,
+                                      tilingData_->matMulTilingData.tCubeTiling.singleCoreK);
+                    mm.SetTensorScaleA(pertokenScaleGlobal_[block_.offset_.offsetPerTokenScale], aTrans);
+                    mm.SetTensorScaleB(scaleGlobal_[block_.offset_.offsetScale], bTrans);
+                    MMCompute();
+                } else {
+                    if ASCEND_IS_AIC {
                         mm.SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN,
                                           tilingData_->matMulTilingData.tCubeTiling.singleCoreK);
-                        mm.SetTensorScaleA(pertokenScaleGlobal_[block_.offset_.offsetPerTokenScale], aTrans);
-                        mm.SetTensorScaleB(scaleGlobal_[block_.offset_.offsetScale], bTrans);
+                        if (j > 0) {
+                            WaitForVector();
+                        }
                         MMCompute();
-                    } else {
-                        if ASCEND_IS_AIC {
-                            mm.SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN,
-                                              tilingData_->matMulTilingData.tCubeTiling.singleCoreK);
-                            if (block_.offset_.batchOffset * block_.params_.round + j > 0) {
-                                WaitForVector();
-                            }
-                            MMCompute();
-                            NotifyVector();
-                        }
-                        isVecSetSyncCom = true;
-                        if ASCEND_IS_AIV {
-                            WaitForCube();
-                            DequantCompute();
-                            NotifyCube();
-                        }
+                        NotifyVector();
+                    }
+                    isVecSetSyncCom = true;
+                    if ASCEND_IS_AIV {
+                        WaitForCube();
+                        DequantCompute();
+                        NotifyCube();
                     }
                 }
             }

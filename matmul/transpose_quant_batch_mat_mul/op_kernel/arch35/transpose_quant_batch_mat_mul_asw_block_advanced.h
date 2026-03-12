@@ -58,7 +58,7 @@ public:
     __aicore__ inline TransposeQuantBatchMatMulAswBlock() {}
     __aicore__ inline void Init(const BatchMatMulV3TilingData* tilingData, uint32_t blockIdx);
     __aicore__ inline void UpdateBasicIndex(uint64_t roundIdx);
-    __aicore__ inline void UpdateBlockParams(uint64_t roundIdx);
+    __aicore__ inline void UpdateBlockParams();
     template  <bool bTrans>
     __aicore__ inline void CalcGMOffset(bool isMxType);
 
@@ -83,7 +83,7 @@ __aicore__ inline void TransposeQuantBatchMatMulAswBlock::Init(const BatchMatMul
                            static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.baseM));
     params_.nCnt = CeilDiv(static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.N),
                            static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.baseN));
-    params_.totalCnt = params_.mCnt * params_.nCnt;
+    params_.totalCnt = params_.mCnt * params_.nCnt * tilingData_->cBatchDimAll;
     params_.round = CeilDiv(static_cast<uint64_t>(params_.totalCnt),
                             static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.usedCoreNum));
     params_.mCoreNum = AscendC::Std::min(WINDOW_LEN, params_.mCnt);
@@ -99,13 +99,14 @@ __aicore__ inline void TransposeQuantBatchMatMulAswBlock::Init(const BatchMatMul
 __aicore__ inline void TransposeQuantBatchMatMulAswBlock::UpdateBasicIndex(uint64_t roundIdx)
 {
     params_.index = blockIdx_ + roundIdx * tilingData_->matMulTilingData.tCubeTiling.usedCoreNum;
-    uint64_t rowIdx = params_.index / params_.nCnt / params_.mCoreNum;
+    uint64_t matIndex = params_.index % (params_.mCnt * params_.nCnt);
+    uint64_t rowIdx = matIndex / params_.nCnt / params_.mCoreNum;
     if (rowIdx < params_.mainRow) {
-        params_.mIndex = rowIdx * params_.mCoreNum + params_.index % params_.mCoreNum;
-        params_.nIndex = (params_.index / params_.mCoreNum) % params_.nCnt;
+        params_.mIndex = rowIdx * params_.mCoreNum + matIndex % params_.mCoreNum;
+        params_.nIndex = (matIndex / params_.mCoreNum) % params_.nCnt;
     } else {
         rowIdx = params_.mainRow;
-        uint64_t tailIndex = params_.index - params_.mainRow * params_.mCoreNum * params_.nCnt;
+        uint64_t tailIndex = matIndex - params_.mainRow * params_.mCoreNum * params_.nCnt;
         params_.mIndex = params_.mainRow * params_.mCoreNum + tailIndex % params_.mTailCoreNum;
         params_.nIndex = (tailIndex / params_.mTailCoreNum) % params_.nCnt;
     }
@@ -114,7 +115,7 @@ __aicore__ inline void TransposeQuantBatchMatMulAswBlock::UpdateBasicIndex(uint6
     }
 }
 
-__aicore__ inline void TransposeQuantBatchMatMulAswBlock::UpdateBlockParams(uint64_t roundIdx)
+__aicore__ inline void TransposeQuantBatchMatMulAswBlock::UpdateBlockParams()
 {
     params_.singleCoreM =
         params_.mIndex != (params_.mCnt - 1UL) ? tilingData_->matMulTilingData.tCubeTiling.baseM : params_.mBaseTail;
