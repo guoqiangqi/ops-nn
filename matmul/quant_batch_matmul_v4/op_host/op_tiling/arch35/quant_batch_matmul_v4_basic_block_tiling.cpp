@@ -606,6 +606,39 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetFinalResult()
     if (!optionalResults_.empty()) {
         sort(optionalResults_.begin(), optionalResults_.end(), CompareOptionalResult);
         basicBlockParam_ = optionalResults_.front();
+    } else {
+        basicBlockParam_.singleM = min(ops::CeilAlign(basicBlockParam_.mSize, BLOCK_CUBE), 256L);
+        basicBlockParam_.mDim = ops::CeilDiv(basicBlockParam_.mSize, basicBlockParam_.singleM);
+        basicBlockParam_.singleN = min(ops::CeilAlign(basicBlockParam_.nSize, BLOCK_CUBE), 256L);
+        basicBlockParam_.nDim = ops::CeilDiv(basicBlockParam_.nSize, basicBlockParam_.singleN);
+
+        int64_t baseM = basicBlockParam_.singleM;
+        int64_t baseN = basicBlockParam_.singleN;
+
+        int64_t baseKMax =
+            min(ops::CeilAlign(basicBlockParam_.kSize, BLOCK_CUBE),
+                max((BASE_MK_LIMIT / max(baseM, baseN)) / BLOCK_CUBE * BLOCK_CUBE, BLOCK_CUBE));
+        for (int64_t baseK = baseKMax; baseK >= BLOCK_CUBE; baseK -= BLOCK_CUBE) {
+            // 转置只要求K 64对齐，非转置N为内轴，NK都要求64对齐
+            if (transB_) {
+                if (baseK % NZ_BASIC_BLOCK_ALIGN_SIZE != 0) {
+                    continue;
+                }
+            } else {
+                if (baseK % NZ_BASIC_BLOCK_ALIGN_SIZE != 0 || baseN % NZ_BASIC_BLOCK_ALIGN_SIZE != 0) {
+                    continue;
+                }
+            }
+            if ((baseM * baseK * BUFF_NUM_2 > platformParam_.l0aSize) ||
+                (baseN * baseK * BUFF_NUM_2 > platformParam_.l0bSize)) {
+                continue;
+            }
+            basicBlockParam_.basicBlock = {baseM, baseN, baseK, 0.0, 0.0, 0.0, 0.0};
+            break;
+        }
+        // Set default L1 parameters
+        InitL1TilingParam();
+        basicBlockParam_.l1Param.scaleFactor = 1;
     }
 
     PrintFinalResult(basicBlockParam_, ret);
