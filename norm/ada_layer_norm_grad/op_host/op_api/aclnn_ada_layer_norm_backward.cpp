@@ -327,7 +327,7 @@ static aclnnStatus CreateContiguousTensorsAndComputeGrad(
     const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* rstd, const aclTensor* scale, const aclTensor* shift, 
     const aclTensor* weightOptional, const aclTensor* biasOptional, const aclIntArray* normalizedShape, aclTensor* gradInputOut, 
     aclTensor* gradScaleOut, aclTensor* gradShiftOut, aclTensor* gradWeightOut, aclTensor* gradBiasOut, aclOpExecutor* executor) {
-    
+
     auto gradOutContiguous = l0op::Contiguous(gradOut, executor);
     CHECK_RET(gradOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto inputContiguous = l0op::Contiguous(input, executor);
