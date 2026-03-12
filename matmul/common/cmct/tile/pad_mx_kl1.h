@@ -70,15 +70,14 @@ struct PadMxKAL1 : public PadMxKL1Base {
             auto sliceTensor = tensorL1(AscendC::Te::MakeCoord(0, kAxisND2NZAlign));
             PadMxKL1Base::PadZero(sliceTensor, 1, mAlign, 0);
         } else if constexpr (AscendC::Te::IsDNFormat<U>::value) {
-            // ND2NZ指令此时支持把K对齐到16，如果对齐到16的K轴和对齐到64的K轴相同，就不需要额外清零，否则要对中间的gap清零
-            auto kAxisND2NZAlign = AscendC::Te::CeilAlign(kAxis, AscendC::BLOCK_CUBE);
-            if (kAxisND2NZAlign == kAxisL1Align) {
+            // ND2NZ指令只支持给最内轴（m0）补零，外轴需要自己清零
+            if (kAxis == kAxisL1Align) {
                 return;
             }
             // shape: [m1, k1, k0, m0] 清零迭代次数为NZ最外轴大小，左矩阵就是m1
             auto m1 = GetEleFromLayout<decltype(layoutL1), AttrInfo::SHAPE, AttrInfo::ROW, 1>(layoutL1);
-            auto sliceTensor = tensorL1(AscendC::Te::MakeCoord(0, kAxisND2NZAlign));
-            PadMxKL1Base::PadZero(sliceTensor, m1, kAxisL1Align - kAxisND2NZAlign, kAxisND2NZAlign);
+            auto sliceTensor = tensorL1(AscendC::Te::MakeCoord(0, kAxis));
+            PadMxKL1Base::PadZero(sliceTensor, m1, kAxisL1Align - kAxis, kAxis);
         }
     }
 };
@@ -96,16 +95,15 @@ struct PadMxKBL1 : public PadMxKL1Base {
                             GetEleFromLayout<decltype(layoutL1), AttrInfo::SHAPE, AttrInfo::ROW, 1>(layoutL1);
 
         if constexpr (AscendC::Te::IsNDFormat<U>::value) {
-            // ND2NZ指令此时支持把K对齐到16，如果对齐到16的K轴和对齐到64的K轴相同，就不需要额外清零，否则要对中间的gap清零
-            auto kAxisND2NZAlign = AscendC::Te::CeilAlign(kAxis, AscendC::BLOCK_CUBE);
-            if (kAxisND2NZAlign == kAxisL1Align) {
+            // ND2NZ指令只支持给最内轴（n0）补零，外轴需要自己清零
+            if (kAxis == kAxisL1Align) {
                 return;
             }
 
             // shape: [n1, k1, k0, n0] 清零迭代次数为NZ最外轴大小，右矩阵就是n1
             auto n1 = GetEleFromLayout<decltype(layoutL1), AttrInfo::SHAPE, AttrInfo::COLUMN, 1>(layoutL1);
-            auto sliceTensor = tensorL1(AscendC::Te::MakeCoord(kAxisND2NZAlign, 0));
-            PadMxKL1Base::PadZero(sliceTensor, n1, kAxisL1Align - kAxisND2NZAlign, kAxisND2NZAlign);
+            auto sliceTensor = tensorL1(AscendC::Te::MakeCoord(kAxis, 0));
+            PadMxKL1Base::PadZero(sliceTensor, n1, kAxisL1Align - kAxis, kAxis);
         } else if constexpr (AscendC::Te::IsDNFormat<U>::value) {
             if constexpr (IsMxFp4<U>()) {
                 return;
@@ -119,6 +117,17 @@ struct PadMxKBL1 : public PadMxKL1Base {
             auto kAxisND2NZAlign = AscendC::Te::CeilAlign(kAxis, C0_SIZE); // K方向的坐标是ND2NZ指令对齐后的值
             auto sliceTensor = tensorL1(AscendC::Te::MakeCoord(kAxisND2NZAlign, 0));
             PadMxKL1Base::PadZero(sliceTensor, 1, nAlign, 0);
+        } else if constexpr (AscendC::Te::IsNZFormat<U>::value) {
+            // ND2NZ指令只支持给最内轴（n0）补零，外轴需要自己清零
+            auto kAxisND2NZAlign = AscendC::Te::CeilAlign(kAxis, AscendC::BLOCK_CUBE);
+            if (kAxisND2NZAlign == kAxisL1Align) {
+                return;
+            }
+
+            // shape: [n1, k1, k0, n0] 清零迭代次数为NZ最外轴大小，右矩阵就是n1
+            auto n1 = GetEleFromLayout<decltype(layoutL1), AttrInfo::SHAPE, AttrInfo::COLUMN, 1>(layoutL1);
+            auto sliceTensor = tensorL1(AscendC::Te::MakeCoord(kAxis, 0));
+            PadMxKL1Base::PadZero(sliceTensor, n1, kAxisL1Align - kAxis, kAxis);
         }
     }
 };
