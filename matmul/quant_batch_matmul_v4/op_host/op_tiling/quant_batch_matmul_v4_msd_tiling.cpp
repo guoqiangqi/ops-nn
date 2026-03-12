@@ -571,33 +571,7 @@ void QuantBatchMatmulV4MsdTiling::Reset()
     inputParams_.biasDtype = ge::DT_FLOAT;
     inputParams_.opName = nullptr;
 }
-ge::graphStatus QuantBatchMatmulV4MsdTiling::GetPlatformInfo()
-{
-    if (!compileInfoInit_) {
-        auto compileInfoPtr = reinterpret_cast<const QuantBatchMatmulV4CompileInfo *>(context_->GetCompileInfo());
-        OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context_->GetNodeName(), "compileInfoPtr is null");
-        compileInfo_ = *compileInfoPtr;
-    }
 
-    aicoreParams_.blockDim = 0;
-    aicoreParams_.ubSize = compileInfo_.ubSize;
-    aicoreParams_.l1Size = compileInfo_.l1Size;
-    aicoreParams_.l0cSize = compileInfo_.l0cSize;
-    aicoreParams_.l0cSize = compileInfo_.l0cSize;
-    aicoreParams_.l0aSize = compileInfo_.l0aSize;
-    aicoreParams_.l0bSize = compileInfo_.l0bSize;
-    inputParams_.libApiWorkSpaceSize = compileInfo_.workspaceNum;
-
-    OP_LOGI(inputParams_.opName,
-        "get platform: ubSize(%lu) l1Size(%lu) l0aSize(%lu) l0bSize(%lu) l0cSize(%lu)",
-        aicoreParams_.ubSize,
-        aicoreParams_.l1Size,
-        aicoreParams_.l0aSize,
-        aicoreParams_.l0bSize,
-        aicoreParams_.l0cSize);
-
-    return ge::GRAPH_SUCCESS;
-}
 
 ge::graphStatus QuantBatchMatmulV4MsdTiling::PostTiling()
 {
