@@ -50,7 +50,7 @@ uint64_t IndexPutWithSortV2SIMDTiling::GetTilingKey() const
 
 ge::graphStatus IndexPutWithSortV2SIMDTiling::PostTiling()
 {
-    context_->SetBlockDim(aivCoreNum_);
+    context_->SetBlockDim(useCoreNum_);
     context_->SetLocalMemorySize(maxUbSize_ - DCACHE_SIZE);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
@@ -61,7 +61,7 @@ ge::graphStatus IndexPutWithSortV2SIMDTiling::PostTiling()
 
 ge::graphStatus IndexPutWithSortV2SIMDTiling::GetWorkspaceSize()
 {
-    workspaceSize_ = Ops::Base::CeilAlign(nonIndexedDimSize_ * xCastDtypeSize_, UB_BLOCK) * B2_SIZE * aivCoreNum_ + aivCoreNum_ * CACHELINE_SIZE;
+    workspaceSize_ = Ops::Base::CeilAlign(nonIndexedDimSize_ * xCastDtypeSize_, UB_BLOCK) * B2_SIZE * useCoreNum_ + useCoreNum_ * CACHELINE_SIZE;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -134,7 +134,7 @@ ge::graphStatus IndexPutWithSortV2SIMDTiling::DoOpTiling()
         colUseCoreNum_ = Ops::Base::CeilDiv(nonIndexedDimSize_, colBlockFactor_);
         colTailBlockFactor_ = nonIndexedDimSize_ - (colUseCoreNum_ - 1) * colBlockFactor_;
     }
-
+    useCoreNum_ = colUseCoreNum_ * rowUseCoreNum_;
     int64_t availableUb = Ops::Base::FloorAlign(maxUbSize_ / B2_SIZE, static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_)));  // double buff
     auto xTypeSize = GetInputDtypeSize(xDataType_);
     inOutUb_ = Ops::Base::CeilAlign(nonIndexedDimSize_ * xTypeSize, UB_BLOCK);   // 一行输入/输出

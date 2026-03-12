@@ -139,7 +139,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
         CopyIn<IDX_TYPE>(indexLocal, indicesGm_[indexGmOfst], indexLen);
     }
     CopyIn<int32_t>(posidxLocal, posIdxGm_[posidxGmOfst], rowLen);
-
+    printf("@@@@@@@@@@@@@@@1");
     indexQue_.EnQue(indexLocal);
     posidxQue_.EnQue(posidxLocal);
 }
@@ -295,8 +295,8 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     int64_t colLoopNum = 0;
     int64_t colTailDataLen = 0;
 
-    rowLoopDataLen = indexFactor_;
     curCoreProcessRowCount = (blockId_ == blockNum_ - 1) ? tilingData_->rowTailBlockFactor : tilingData_->rowBlockFactor;
+    rowLoopDataLen = indexFactor_ > curCoreProcessRowCount ? curCoreProcessRowCount : indexFactor_;
     rowLoopNum = ops::CeilDiv(curCoreProcessRowCount, rowLoopDataLen);
     rowTailDataLen = curCoreProcessRowCount - rowLoopDataLen * (rowLoopNum - 1);
     colLoopDataLen = tilingData_->ubFactor;
