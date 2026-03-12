@@ -22,7 +22,7 @@
 #include "auto_tiling_rt2.h"
 #include "register/op_compile_info_base.h"
 #include "pooling/avg_pool/op_host/avg_pool_tiling_common.h"
-#include "pooling/avg_pool_v2/op_host/avg_pool_v2_tiling_common.h"
+#include "pooling/avg_pool_v2/op_host/arch35/avg_pool_v2_tiling_common.h"
 #include "pooling/avg_pool/op_kernel/arch35/avg_pool_struct.h"
 
 namespace optiling {

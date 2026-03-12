@@ -18,12 +18,11 @@
  * \file avg_poolv2_infershape.cpp
  * \brief
  */
-#include "graph/utils/type_utils.h"
-#include "op_log.h"
-#include "built-in/op_proto/util/pooling_infer_utils.h"
-#include "graph/common_error_codes.h"
+//#include "graph/utils/type_utils.h"
+#include "log/log.h" // #include "op_log.h" 
+#include "util/shape_util.h"//#include "built-in/op_proto/util/pooling_infer_utils.h"
+#include "error_util.h" // #include "graph/common_error_codes.h"
 #include "register/op_impl_registry.h"
-#include "error_util.h"
 
 /*
 REG_OP(AvgPoolV2)

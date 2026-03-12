@@ -14,7 +14,7 @@
  */
 //#include "op_kernel/platform_util.h" // #include "inc/platform.h"
 //#include "runtime2_util.h"
-#include "op_tiling_util.h"
+//#include "op_tiling_util.h"
 #include "log/log.h"
 //#include "op_log.h"
 
