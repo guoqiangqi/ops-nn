@@ -3,7 +3,7 @@
 ## 1.1 需求来源
 
 - **来源活动**：2026昇腾CANN训练营第三期（算子开发方向）。
-- **任务编号**：Task ID 7。
+- **任务编号**：TaskID=7。
 - **任务目标**：响应昇腾算子众智计划，丰富Ascend C算子库生态。本任务要求基于Ascend C编程语言重构ReduceLogSum算子，以替换原有的TBE（DSL/Python）实现，旨在提升算子在Atlas A2系列处理器上的执行性能与维护性。
 
 ## 1.2 背景介绍
@@ -14,15 +14,12 @@
 （TBE）实现路径和相关API路径
 
 - TBE算子参考实现路径：
-
 /usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl/ops_legacy/dynamic/reduce_log_sum.py
 
 - 算子原型定义路径：
-
 /usr/local/Ascend/cann/opp/built-in/op_proto/inc/reduce_ops.h
 
 - 算子信息库路径：
-
 /usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/config/ascend910b/aic-ascend910b-ops-info-legacy.json
 
 ### 1.2.2 ReduceLogSum算子现状分析
@@ -35,8 +32,9 @@
 | **attr**      | keep_dims   | 属性     | bool | -             | -       | 是否保留归约维度 |
 | **output0**      | y  | 输出     | float16,float,float16,float | ND,ND,ND,ND          | 同输入    | 规约后的张量结果 |
 #### 1.2.2.2 TBE算子实现描述
-\text{ReduceLogSum}(x, \text{axes}) = \ln\left(\sum_{\text{axes}} x\right)
-详细展开形式：y_{i_1, i_2, \dots, i_{k-1}, i_{k+1}, \dots, i_n} = \ln\left(\sum_{j=0}^{N_k-1} x_{i_1, i_2, \dots, j, \dots, i_n}\right)
+$$ \text{ReduceLogSum}(x, \text{axes}) = \ln\left(\sum_{\text{axes}} x\right) $$
+详细展开形式：
+$$ y_{i_1, i_2, \dots, i_{k-1}, i_{k+1}, \dots, i_n} = \ln\left(\sum_{j=0}^{N_k-1} x_{i_1, i_2, \dots, j, \dots, i_n}\right) $$
 - 输入张量x形状为：(N_1, N_2, \dots, N_n)
 - axes为归约轴集合，指定在哪些维度上求和。
 - y为输出张量：当keep_dims=True 时，被归约的维度保留为1；当keep_dims=False时，被归约的维度被移除。
@@ -47,7 +45,6 @@ TBE先进行输入张量数据类型的检查和轴的有效性检查，支持fl
 - 核心计算层：按维度进行求和以及取对数
 - 输出层：按照是否兼容进行类型还原逻辑
 - 调度与构建模块：负责 TVM 计算图的调度和算子构建
-![image.png](https://raw.gitcode.com/user-images/assets/8189749/9bbb930f-4f77-42a8-bf13-df0155c83cda/image.png 'image.png')
 #### 1.2.2.3 TBE算子实现流程图
 ```mermaid
 flowchart TD
@@ -112,7 +109,7 @@ flowchart TD
  | y          | 必选输出   | float16/float32 | ND     | 归约后形状                | 输出张量，形状由输入x的形状、axes指定的归约维度、keep_dims属性共同决定 |
  | keep_dims  | 可选属性   | bool            | ---    | ---                      | 是否保留归约维度，默认值为false；若为true，归约维度保留为1，否则剔除  |
 ### 2.3.2 AscendC算子相关约束
-
+暂无
 # 3. 需求详细设计
 
 ## 3.1 使能方式
@@ -134,12 +131,25 @@ Host侧主要负责计算任务的切分策略（Tiling），并将计算参数�
 如果核间能均分，可视作无大小核区分，大核小核数据块一致；  
 如果核间不能均分，需要将余出的数据块分配到前几个核上。  
 输入数据大小计算（基于输出元素数分核，对齐32B内存）：  
-
+`totalOutputBlockNum = (outputDataNum * inputBytes + BLOCK_SIZE - 1) / BLOCK_SIZE // 输出总块数（32B对齐）
+ 	 everyCoreOutputBlockNum = totalOutputBlockNum / coreNum // 每个核心基础处理块数
+ 	 tailBlockNum = totalOutputBlockNum % coreNum // 需要额外处理块的核数
+ 	 smallCoreDataNum = (everyCoreOutputBlockNum * BLOCK_SIZE) / inputBytes // 小核处理元素数
+ 	 bigCoreDataNum = ((everyCoreOutputBlockNum + 1) * BLOCK_SIZE) / inputBytes // 大核处理元素数` 
 #### 2)数据分块和内存优化策略
 充分使用UB空间的原则，兼顾Double Buffer机制和不同精度适配：  
 需要考虑不同硬件的UB大小不同、开启double buffer（BUFFER_NUM=2）、不同数据类型（float32/float16）的内存占用，综合考虑单核内切分的大小。  
 根据UB内存大小和数据类型，优化数据搬运和计算效率：
-
+```
+platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+align32Length = ((cycleDataNum * inputTypeLen + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE / 32;
+inputBlockNum = align32Length / BLOCK_SIZE;
+tileBlockNum = (ubSize / BLOCK_SIZE / BUFFER_NUM) / ubDataNumber;
+tileDataNum = tileBlockNum * BLOCK_SIZE / inputTypeLen;
+tileNum = inputBlockNum / tileBlockNum;
+finaltileNum = (inputBlockNum % tileBlockNum == 0) ? tileNum : tileNum + 1;
+tailDataNum = coreDataNum - (tileDataNum * tileNum);
+```
 #### 3)tilingkey规划策略
 由于ReduceLogSumExp算子的计算模式相对固定，结合AscendC标准TilingKey生成规范，采用极简的标准化策略：  
 tilingKey = GET_TPL_TILING_KEY(0) // 基于模板的标准化TilingKey，替代自定义拼接逻辑
