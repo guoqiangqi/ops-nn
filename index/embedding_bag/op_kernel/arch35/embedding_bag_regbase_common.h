@@ -42,7 +42,7 @@ constexpr uint32_t MAXINDICES_OUTPUT_IDX = 7;
 constexpr int64_t DIGIT_1 = 1;
 constexpr int64_t DIGIT_2 = 2;
 constexpr int64_t DIGIT_4 = 4;
-constexpr uint32_t USED_THREAD_NUM = 2048;
+constexpr uint32_t USED_THREAD_NUM = 1024;
 constexpr uint32_t BLOCK_DIM_0 = 32;
 constexpr uint32_t BLOCK_DIM_1 = USED_THREAD_NUM / BLOCK_DIM_0;
 
