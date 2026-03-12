@@ -13,7 +13,7 @@
  * \brief
  */
 #include "platform/platform_info.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "adaptive_avg_pool3d_grad_ncdhw_small_tiling.h"
 
 namespace optiling {
