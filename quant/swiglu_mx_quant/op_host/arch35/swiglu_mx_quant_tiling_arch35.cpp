@@ -161,6 +161,9 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ParseAttrs()
     auto* attrDstType = attrs->GetAttrPointer<int>(INDEX_ATTR_DST_TYPE);
     attrParam_.dstType = (attrDstType != nullptr) ? static_cast<int64_t>(*attrDstType) : 40;
     OP_LOGD(context_->GetNodeName(), "attr dst_type = %ld", attrParam_.dstType);
+    OP_CHECK_IF((attrParam_.dstType != 35) && (attrParam_.dstType != 36) && (attrParam_.dstType != 40) && (attrParam_.dstType != 41),
+        OP_LOGE(context_->GetNodeName(), "Invalid dstType: %ld", attrParam_.dstType),
+        return ge::GRAPH_FAILED);
 
     // Get round_mode (string type, stored as const char*)
     const char* attrRoundMode = attrs->GetAttrPointer<char>(INDEX_ATTR_ROUND_MODE);
@@ -176,7 +179,9 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ParseAttrs()
     auto* attrScaleAlg = attrs->GetAttrPointer<int>(INDEX_ATTR_SCALE_ALG);
     attrParam_.scaleAlg = (attrScaleAlg != nullptr) ? static_cast<int64_t>(*attrScaleAlg) : 0;
     OP_LOGD(context_->GetNodeName(), "attr scale_alg = %ld", attrParam_.scaleAlg);
-
+    OP_CHECK_IF((attrParam_.scaleAlg != 0) && (attrParam_.scaleAlg != 1) && (attrParam_.scaleAlg != 2),
+        OP_LOGE(context_->GetNodeName(), "Invalid scaleAlg: %ld", attrParam_.scaleAlg),
+        return ge::GRAPH_FAILED);
     // Get max_dtype_value (float type)
     auto* attrMaxDtypeValue = attrs->GetAttrPointer<float>(INDEX_ATTR_MAX_DTYPE_VALUE);
     attrParam_.maxDtypeValue = (attrMaxDtypeValue != nullptr) ? *attrMaxDtypeValue : 0.0f;
@@ -293,7 +298,12 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateOutput()
         OP_LOGE(context_->GetNodeName(), "Output y dtype %d is not supported.", static_cast<int>(yDtype)),
         return ge::GRAPH_FAILED);
     outputInfo_.yDtype = yDtype;
-
+    OP_CHECK_IF((outputInfo_.yDtype != attrParam_.dstType),
+        OP_LOGE(context_->GetNodeName(), "attr dst_type is not same as out_y dtype, attr dst_type is %ld, out_y dtype is %ld",  attrParam_.dstType, outputInfo_.yDtype),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((attrParam_.dstType == 40 || attrParam_.dstType == 41) && (attrParam_.scaleAlg != 0),
+        OP_LOGE(context_->GetNodeName(), "output is fp4, scaleAlg must be 0, but is %ld", attrParam_.scaleAlg),
+        return ge::GRAPH_FAILED);
     // Check mxscale dtype
     auto mxscaleDtype = context_->GetOutputDesc(1)->GetDataType();
     OP_CHECK_IF((SCALE_SUPPORT_DTYPE_SET.find(mxscaleDtype) == SCALE_SUPPORT_DTYPE_SET.end()),
@@ -306,7 +316,6 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateOutput()
     OP_CHECK_NULL_WITH_CONTEXT(context_, yShape);
     int64_t yDimNum = static_cast<int64_t>(yShape->GetStorageShape().GetDimNum());
     outputInfo_.outputDim2 = yShape->GetStorageShape().GetDim(yDimNum - 1);
-
     // 校验：y 的 activateDim 轴的 shape = x 的 activateDim 轴的 shape / 2
     if (attrParam_.activateDim == -1) {
         int64_t expectedOutputDim2 = inputInfo_.inputDim2 / 2;
