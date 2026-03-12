@@ -284,7 +284,7 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
     matmulTiling_ = &(tilingData->matmulTiling);
     baseM_ = matmulTiling_->baseM;
     baseN_ = matmulTiling_->baseN;
-    usedCoreNum_ = matmulTiling->usedCoreNum;
+    usedCoreNum_ = matmulTiling_->usedCoreNum;
     if constexpr (quantType == QuantType::K_G) {
         groupSize_ = tilingData_->groupSize;
         groupNum_ = tilingData_->kSize / groupSize_;  // 约束为整除关系
