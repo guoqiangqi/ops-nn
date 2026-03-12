@@ -521,7 +521,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
     LocalTensor<uint16_t> maxExpUb = maxExpBuffer_.Get<uint16_t>();
     auto maxExpUbAddr = (__ubuf__ uint16_t *)maxExpUb.GetPhyAddr();
     LocalTensor<uint16_t> halfScaleLocal = maxhalfScaleBuffer_.Get<uint16_t>();
-    auto halfScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(halfScaleLocal.GetPhyAddr())
+    auto halfScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(halfScaleLocal.GetPhyAddr());
     if constexpr (IsSame<U, fp4x2_e2m1_t>::value || IsSame<U, fp4x2_e1m2_t>::value) {
         ComputeVfMaxExpVf(swigluUbAddr, maxExpUbAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
         LocalTensor<uint16_t> mxScaleLocal = outQueScale_.AllocTensor<uint16_t>();
