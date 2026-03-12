@@ -541,48 +541,7 @@ __aicore__ inline void Init(
             buffer1 = queIn1.AllocTensor<float>();
             buffer4 = queOut4.AllocTensor<float>();
             buffer5 = queOut5.AllocTensor<float>();
-            DataCopyExtParams intriParams = {1, static_cast<uint32_t>(calcNum * sizeof(float)), 0, 0, 0};
-            DataCopyPadExtParams padParams = {false, 0, 0, 0.0f};
-            int64_t offset = ubIndex * ubFormer;
 
-            DataCopyPad(buffer0, dGammaWorkspaceGM[offset], intriParams, padParams);
-            queIn0.EnQue(buffer0);
-            buffer0 = queIn0.DeQue<float>();
-            Adds(buffer4, buffer0, 0.0f, calcNum);
-            PipeBarrier<PIPE_V>();
-
-            if constexpr (IsSameType<U, half>::value) {
-                Cast(buffer4.ReinterpretCast<U>(), buffer0, RoundMode::CAST_NONE, calcNum);
-                PipeBarrier<PIPE_V>();
-            } else {
-                Cast(buffer4.ReinterpretCast<U>(), buffer0, RoundMode::CAST_ROUND, calcNum);
-                PipeBarrier<PIPE_V>();
-            }
-            queOut4.EnQue(buffer4);
-            buffer4 = queOut4.DeQue<float>();
-            SetAtomicAdd<float>();
-            DataCopyPad(pdGammaOutTensorGM[offset], buffer4.ReinterpretCast<U>(), intriParams);
-            SetAtomicNone();
-
-            DataCopyPad(buffer1, dBetaWorkspaceGM[offset], intriParams, padParams);
-            queIn1.EnQue(buffer1);
-            buffer1 = queIn1.DeQue<float>();
-            Adds(buffer5, buffer1, 0.0f, calcNum);
-            PipeBarrier<PIPE_V>();
-
-            if constexpr (IsSameType<U, half>::value) {
-                Cast(buffer5.ReinterpretCast<U>(), buffer1, RoundMode::CAST_NONE, calcNum);
-                PipeBarrier<PIPE_V>();
-            } else {
-
-                Cast(buffer5.ReinterpretCast<U>(), buffer1, RoundMode::CAST_ROUND, calcNum);
-                PipeBarrier<PIPE_V>();
-            }
-            queOut5.EnQue(buffer5);
-            buffer5 = queOut5.DeQue<float>();
-            SetAtomicAdd<float>();
-            DataCopyPad(pdBetaOutTensorGM[offset], buffer5.ReinterpretCast<U>(), intriParams);
-            SetAtomicNone();
             queIn0.FreeTensor(buffer0);
             queIn1.FreeTensor(buffer1);
             queOut4.FreeTensor(buffer4);
