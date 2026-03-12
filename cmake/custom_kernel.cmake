@@ -7,7 +7,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-#### custom to kernel build #####
+#### custom to kernel build ######
 
 function(add_custom_kernel_library ascendc_kernels)
     unset(op_def_list)
