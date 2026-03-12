@@ -34,14 +34,6 @@
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
 
-struct QuantBatchMatmulMsdInfo : public QuantBatchMatmulInfo {
-    bool weightNz;
-    uint32_t libApiWorkSpaceSize;
-    uint32_t actualMSize;
-    ge::DataType yOffsetDtype;
-    QuantBatchMatmulV4QuantType antiQuantType;
-};
-
 
 class QuantBatchMatmulV4MsdTiling : public QuantBatchMatmulV3BasicTiling
 {
@@ -83,7 +75,6 @@ protected:
     bool DoOpTilingPerGroup();
     bool DoOpTilingPerChannel();
     void SetMatmulTilingFromBasicTiling();
-    QuantBatchMatmulMsdInfo inputParams_;
     const gert::Shape GetShape(const size_t index) const;
     const gert::Shape GetOptionShape(const size_t index) const;
     std::unique_ptr<QuantBatchMatmulV4MsdTilingData> tilingDataManager_;
