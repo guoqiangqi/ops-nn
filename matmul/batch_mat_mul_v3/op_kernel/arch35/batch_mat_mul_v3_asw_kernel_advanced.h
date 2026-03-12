@@ -115,16 +115,19 @@ __aicore__ inline void BatchMatMulAswKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, B
             block_.template UpdateBlockParams<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE>(j);
             if (block_.params_.singleCoreM > 0 && block_.params_.singleCoreN > 0) {
                 block_.template CalcGMOffset<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE>();
-
-                mm_.SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN,
-                    block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.singleCoreK);
-                mm_.SetTensorA(aGlobal_[block_.offset_.offsetA], A_TYPE::isTrans);
-                mm_.SetTensorB(bGlobal_[block_.offset_.offsetB], B_TYPE::isTrans);
-                if (block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.isBias) {
-                    mm_.SetBias(biasGlobal_[block_.offset_.offsetBias]);
+                for (uint64_t kIndex = 0; kIndex < block_.params_.splitKRound; kIndex++) {
+                    uint64_t singleShapeK = kIndex == block_.params_.splitKRound - 1 ? block_.params_.singleShapeKTail : 
+                    block_.params_.singleCoreSplitK);
+                    mm_.SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN, singleShapeK);
+                    block_.template CalcSplitKGMOffset<A_TYPE, B_TYPE>(kIndex);
+                    mm_.SetTensorA(aGlobal_[block_.offset_.offsetA], A_TYPE::isTrans);
+                    mm_.SetTensorB(bGlobal_[block_.offset_.offsetB], B_TYPE::isTrans);
+                    if (kIndex == block_.params_.splitKRound - 1 && block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.isBias) {
+                        mm_.SetBias(biasGlobal_[block_.offset_.offsetBias]);
+                    }
+                    mm_.Iterate();
+                    mm_.GetTensorC(cGlobal_[block_.offset_.offsetC], kIndex != 0);
                 }
-                mm_.Iterate();
-                mm_.GetTensorC(cGlobal_[block_.offset_.offsetC], enAtomic);
             }
         }
     }
