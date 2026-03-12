@@ -612,7 +612,6 @@ __aicore__ inline void LoadBiasToBT(Intf *self)
     uint8_t rightPadding = DivCeil(blockBytes, ONE_BLK_SIZE) * ONE_BLK_SIZE / sizeof(typename Intf::BiasT) - btCinSize;
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
     uint64_t biasOffset = self->ctx.curCinStartIdx_ + self->ctx.curNL0Idx_ * self->ctx.tiling_->baseN;
-    InitZeroValue(self, useBiasL1);
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_[biasOffset], dataCopyParams, padParams);
 #endif
@@ -621,6 +620,7 @@ __aicore__ inline void LoadBiasToBT(Intf *self)
 
     // L1 -> BT
     LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTQue_.template AllocTensor<typename Intf::L0cT>();
+    InitZeroValue(self, useBT);
     // BT Buffer 需要64字节对齐
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
