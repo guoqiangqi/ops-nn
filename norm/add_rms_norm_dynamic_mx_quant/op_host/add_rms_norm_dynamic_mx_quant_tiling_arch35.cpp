@@ -338,7 +338,7 @@ bool AddRmsNormDynamicMxQuantTiling::CheckMxScaleShape()
     size_t xRank = x1Shape.GetDimNum();
 
     // mxscale rank必须等于x rank + 1
-    if (mxscaleShape.GetDimNum() != xRank + 1 ) {
+    if (mxscaleShape.GetDimNum() != xRank + 1) {
         OP_LOGE(nodeName.c_str(),
                 "Output mxscale rank[%zu] should be equal to x rank + 1[%zu].",
                 mxscaleShape.GetDimNum(), xRank + 1);
@@ -361,7 +361,7 @@ bool AddRmsNormDynamicMxQuantTiling::CheckMxScaleShape()
         Ops::Base::CeilDiv(R, static_cast<int64_t>(BLOCK_SIZE_32)), static_cast<int64_t>(NUM_TWO));
     if (mxscaleShape.GetDim(xRank - 2) != expectedLastDim) {
         OP_LOGE(nodeName.c_str(),
-                "mxscale last dim[%ld] should be CeilDiv(CeilDiv(R=%ld, 32), 2) = %ld.",
+                "mxscale -2last dim[%ld] should be CeilDiv(CeilDiv(R=%ld, 32), 2) = %ld.",
                 mxscaleShape.GetDim(xRank - 2), R, expectedLastDim);
         return false;
     }
