@@ -85,7 +85,7 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadOptimizeTiling::DoOpTiling()
     tilingData_.set_dstType(dstType_);
     tilingData_.set_quantAlg(quantAlg_);
     tilingData_.set_roundMode(roundMode_);
-    tilingData_.set_isOutputRstd(isOutputRstd_);
+    tilingData_.set_isOutputRstd(hasOutputRstd_);
     tilingData_.set_isPad(isPad_);
     tilingData_.set_tilingKey(TILINGKEY_FULL_LOAD_OPTIMIZE);
     tilingData_.set_mxScaleSize(mxScaleSize_);
