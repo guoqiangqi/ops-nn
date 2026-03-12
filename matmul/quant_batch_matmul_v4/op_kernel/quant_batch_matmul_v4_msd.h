@@ -316,7 +316,7 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
     pipe_->InitBuffer(x1ScaleInQueue_, 1, ops::CeilDiv(tilingData_->vBaseM * sizeof(scaleType), static_cast<unsigned long>(32)) * 32);
     pipe_->InitBuffer(vecInQueue_, 1, tilingData_->ubCalSize * 2 * sizeof(half));
     pipe_->InitBuffer(vecOutQueue_, 1, tilingData_->ubCalSize * sizeof(yType));
-    pipe_->InitBuffer(tmpBuff_, tilingData_->ubRestBytes);
+    pipe_->InitBuffer(tmpBuff_, tilingData_->ubCalSize * 9);
     uint32_t ubCalSizeFloat = tilingData_->ubCalSize * sizeof(float);
     // ub分配，依次划分中间结果，划分方式参考设计文档
     buffer1_ = tmpBuff_.GetWithOffset<float>(tilingData_->ubCalSize * 2, 0);
