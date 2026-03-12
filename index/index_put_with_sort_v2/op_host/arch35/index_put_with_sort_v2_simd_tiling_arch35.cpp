@@ -50,7 +50,7 @@ uint64_t IndexPutWithSortV2SIMDTiling::GetTilingKey() const
 
 ge::graphStatus IndexPutWithSortV2SIMDTiling::PostTiling()
 {
-    context_->SetBlockDim(aivCoreNum_);
+    context_->SetBlockDim(rowUseCoreNum_ * colUseCoreNum_);
     context_->SetLocalMemorySize(maxUbSize_ - DCACHE_SIZE);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
@@ -61,7 +61,8 @@ ge::graphStatus IndexPutWithSortV2SIMDTiling::PostTiling()
 
 ge::graphStatus IndexPutWithSortV2SIMDTiling::GetWorkspaceSize()
 {
-    workspaceSize_ = Ops::Base::CeilAlign(nonIndexedDimSize_ * xCastDtypeSize_, UB_BLOCK) * B2_SIZE * aivCoreNum_ + aivCoreNum_ * CACHELINE_SIZE;
+    workspaceSize_ = Ops::Base::CeilAlign(nonIndexedDimSize_ * xCastDtypeSize_, UB_BLOCK) * B2_SIZE * rowUseCoreNum_ * colUseCoreNum_ +
+     rowUseCoreNum_ * colUseCoreNum_ * CACHELINE_SIZE;
     return ge::GRAPH_SUCCESS;
 }
 
