@@ -42,13 +42,15 @@ const int64_t kAdd1CaptureIdx = 1l;
 const int64_t kAdd2CaptureIdx = 2l;
 const int64_t kCast1CaptureIdx = 3l;
 
-PatternUniqPtr MakePatternForLayernorm(bool make_cast1_as_output)
+PatternUniqPtr MakePatternForLayernorm(bool make_cast1_as_output, bool bias_first, bool add_first)
 {
     std::string pattern_name = make_cast1_as_output ? "PatternForLayernormS2" : "PatternForLayernormS1";
+    pattern_name = bias_first ? pattern_name + "BiasFirst" : pattern_name + "BiasSecond";
+    pattern_name = add_first ? pattern_name + "AddFirst" : pattern_name + "AddSecond";
     auto graph_builder = es::EsGraphBuilder(pattern_name.c_str());
     auto [x1,x2,gamma,beta,bias] = graph_builder.CreateInputs<5>();
-    auto add1 = x2 + bias;
-    auto add2 = x1 + add1;
+    auto add1 = bias_first? bias + x2 : x2 + bias;
+    auto add2 = add_first? add2 = add1 + x1 : add2 = x1 + add1;
     auto cast1 = es::Cast(add2, DT_FLOAT);
     auto [y, mean, variance] = es::LayerNorm(cast1, gamma, beta);
     y = es::Cast(y, DT_FLOAT16);
@@ -63,13 +65,17 @@ PatternUniqPtr MakePatternForLayernorm(bool make_cast1_as_output)
     return pattern;
 }
 
-PatternUniqPtr MakePatternForLayernormV3(bool make_cast1_as_output)
+PatternUniqPtr MakePatternForLayernormV3(bool make_cast1_as_output, bool bias_first, bool add_first)
 {
     std::string pattern_name = make_cast1_as_output ? "PatternForLayernormV3S2" : "PatternForLayernormV3S1";
+    pattern_name = bias_first ? pattern_name + "BiasFirst" : pattern_name + "BiasSecond";
+    pattern_name = add_first ? pattern_name + "AddFirst" : pattern_name + "AddSecond";
     auto graph_builder = es::EsGraphBuilder(pattern_name.c_str());
     auto [x1,x2,gamma,beta,bias] = graph_builder.CreateInputs<5>();
-    auto add1 = x2 + bias;
-    auto add2 = x1 + add1;
+    ge::es::EsTensorHolder add1;
+    ge::es::EsTensorHolder add2;
+    auto add1 = bias_first? bias + x2 : x2 + bias;
+    auto add2 = add_first? add2 = add1 + x1 : add2 = x1 + add1;
     auto cast1 = es::Cast(add2, DT_FLOAT);
     auto [y, mean, rstd] = es::LayerNormV3(cast1, gamma, beta);
     y = es::Cast(y, DT_FLOAT16);
@@ -250,10 +256,11 @@ bool IsAllInputShapeAndDtypeValid(const std::unique_ptr<MatchResult>& match_resu
 std::vector<PatternUniqPtr> AddLayerNormFusionPass::Patterns()
 {
     std::vector<PatternUniqPtr> pattern_graphs;
-    pattern_graphs.emplace_back(MakePatternForLayernorm(false));
-    pattern_graphs.emplace_back(MakePatternForLayernorm(true));
-    pattern_graphs.emplace_back(MakePatternForLayernormV3(false));
-    pattern_graphs.emplace_back(MakePatternForLayernormV3(true));
+    // 传入所有情况的bool值
+    for (int i = 0; i < 8; ++i) {
+        pattern_graphs.emplace_back(MakePatternForLayernorm((i & 1) != 0, (i & 2) != 0, (i & 4) != 0));
+        pattern_graphs.emplace_back(MakePatternForLayernormV3((i & 1) != 0, (i & 2) != 0, (i & 4) != 0));
+    }
     return pattern_graphs;
 }
 
