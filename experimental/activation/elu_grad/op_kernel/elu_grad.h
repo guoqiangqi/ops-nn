@@ -81,15 +81,12 @@ __aicore__ inline void KernelEluGrad<TYPE_GRADS>::Init(GM_ADDR grads, GM_ADDR ac
     pipe.InitBuffer(inQueueGrads, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_GRADS));
     pipe.InitBuffer(inQueueActivations, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_GRADS));
     pipe.InitBuffer(outQueueY, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_GRADS));
-    if (std::is_same_v<TYPE_GRADS, half>) {
+    if (std::is_same_v<TYPE_GRADS, half> || std::is_same_v<TYPE_GRADS, bfloat16_t>) {
         pipe.InitBuffer(tmpQueueMask1, this->tileDataNum * sizeof(uint8_t));
         pipe.InitBuffer(tmpQueue0, this->tileDataNum * sizeof(float));
         pipe.InitBuffer(tmpQueue1, this->tileDataNum * sizeof(float));
-    } else if (std::is_same_v<TYPE_GRADS, float>) {
-        pipe.InitBuffer(tmpQueueMask1, this->tileDataNum * sizeof(uint8_t));
     } else {
-        pipe.InitBuffer(tmpQueue0, this->tileDataNum * sizeof(float));
-        pipe.InitBuffer(tmpQueue1, this->tileDataNum * sizeof(float));
+        pipe.InitBuffer(tmpQueueMask1, this->tileDataNum * sizeof(uint8_t));
     }
 }
 
@@ -115,7 +112,7 @@ __aicore__ inline void KernelEluGrad<TYPE_GRADS>::CopyOut(int32_t progress)
 template <typename TYPE_GRADS>
 __aicore__ inline void KernelEluGrad<TYPE_GRADS>::Compute(int32_t progress)
 {
-    if (std::is_same_v<TYPE_GRADS, half>) {
+    if (std::is_same_v<TYPE_GRADS, half> || std::is_same_v<TYPE_GRADS, bfloat16_t>) {
         AscendC::LocalTensor<TYPE_GRADS> gradsLocal = inQueueGrads.DeQue<TYPE_GRADS>();
         AscendC::LocalTensor<TYPE_GRADS> activationsLocal = inQueueActivations.DeQue<TYPE_GRADS>();
         AscendC::LocalTensor<TYPE_GRADS> yLocal = outQueueY.AllocTensor<TYPE_GRADS>();
@@ -128,22 +125,6 @@ __aicore__ inline void KernelEluGrad<TYPE_GRADS>::Compute(int32_t progress)
         AscendC::Select(tmp1Local, mask1Local, tmp1Local, static_cast<float>(1.0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
         AscendC::Cast(tmp0Local, gradsLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
         AscendC::Mul(tmp1Local, tmp0Local, tmp1Local, this->processDataNum);
-        AscendC::Cast(yLocal, tmp1Local, AscendC::RoundMode::CAST_RINT, this->processDataNum);
-        outQueueY.EnQue<TYPE_GRADS>(yLocal);
-        inQueueGrads.FreeTensor(gradsLocal);
-        inQueueActivations.FreeTensor(activationsLocal);
-    } else if ((std::is_same_v<TYPE_GRADS, bfloat16_t>)) {
-        AscendC::LocalTensor<TYPE_GRADS> gradsLocal = inQueueGrads.DeQue<TYPE_GRADS>();
-        AscendC::LocalTensor<TYPE_GRADS> activationsLocal = inQueueActivations.DeQue<TYPE_GRADS>();
-        AscendC::LocalTensor<TYPE_GRADS> yLocal = outQueueY.AllocTensor<TYPE_GRADS>();
-        AscendC::LocalTensor<float> tmp0Local = tmpQueue0.AllocTensor<float>();
-        AscendC::LocalTensor<float> tmp1Local = tmpQueue1.AllocTensor<float>();
-        //原有tbe的实现中bfloat16类型没有精度转换操作，但是查阅了对应tbe和AscendC语言对应的API均不支持对bf16类型处理，所以增加精度转换操作。
-        AscendC::Cast(tmp0Local, activationsLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-        AscendC::Mins(tmp1Local, tmp0Local, static_cast<float>(0.0), this->processDataNum);
-        AscendC::Adds(tmp1Local, tmp1Local, static_cast<float>(1.0), this->processDataNum);
-        AscendC::Cast(tmp0Local, gradsLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-        AscendC::Mul(tmp1Local, tmp1Local, tmp0Local, this->processDataNum);
         AscendC::Cast(yLocal, tmp1Local, AscendC::RoundMode::CAST_RINT, this->processDataNum);
         outQueueY.EnQue<TYPE_GRADS>(yLocal);
         inQueueGrads.FreeTensor(gradsLocal);
