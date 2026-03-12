@@ -522,20 +522,20 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::FillTilingData()
 void SwigluMxQuantRegbaseTiling::PrintTilingData() const
 {
     OP_LOGI(context_->GetNodeName(),
-        "TilingData: usedCoreNum=%ld, inputDim2=%ld, inputDim1=%ld, outputDim2=%ld, \
-        basicDim2=%ld, basicDim1=%ld, maxBasicNumUbDim2=%ld, maxBasicNumUbDim1=%ld, \
-        ubLoopPerRow=%ld, ubTailPerRow=%ld, isFullLoad=%ld, \
-        frontCoreNum=%ld, frontCoreBasicNumDim1=%ld, frontCoreLoopTimes=%ld, frontCoreLastLoopBasicNum=%ld, \
-        tailCoreBasicNumDim1=%ld, tailCoreLoopTimes=%ld, tailCoreLastLoopBasicNum=%ld, \
-        scaleAlg=%ld, roundMode=%ld, groupIndexNum=%ld, swigluMode=%ld,
-        activateLeft=%ld, clampLimit=%f, gluBias=%f, gluAlpha=%f", \
-        tilingData_->usedCoreNum, tilingData_->inputDim2, tilingData_->inputDim1, tilingData_->outputDim2, \
-        tilingData_->basicDim2, tilingData_->basicDim1, tilingData_->maxBasicNumUbDim2, tilingData_->maxBasicNumUbDim1, \
-        tilingData_->ubLoopPerRow, tilingData_->ubTailPerRow, tilingData_->isFullLoad, \
-        tilingData_->frontCoreNum, tilingData_->frontCoreBasicNumDim1, tilingData_->frontCoreLoopTimes, \
-        tilingData_->frontCoreLastLoopBasicNum, \
-        tilingData_->tailCoreBasicNumDim1, tilingData_->tailCoreLoopTimes, tilingData_->tailCoreLastLoopBasicNum, \
-        tilingData_->scaleAlg, tilingData_->roundMode, tilingData_->groupIndexNum, tilingData_->swigluMode, \
+        "TilingData: usedCoreNum=%ld, inputDim2=%ld, inputDim1=%ld, outputDim2=%ld, "
+        "basicDim2=%ld, basicDim1=%ld, maxBasicNumUbDim2=%ld, maxBasicNumUbDim1=%ld, "
+        "ubLoopPerRow=%ld, ubTailPerRow=%ld, isFullLoad=%ld, "
+        "frontCoreNum=%ld, frontCoreBasicNumDim1=%ld, frontCoreLoopTimes=%ld, frontCoreLastLoopBasicNum=%ld, "
+        "tailCoreBasicNumDim1=%ld, tailCoreLoopTimes=%ld, tailCoreLastLoopBasicNum=%ld, "
+        "scaleAlg=%ld, roundMode=%ld, groupIndexNum=%ld, swigluMode=%ld, "
+        "activateLeft=%ld, clampLimit=%f, gluBias=%f, gluAlpha=%f",
+        tilingData_->usedCoreNum, tilingData_->inputDim2, tilingData_->inputDim1, tilingData_->outputDim2,
+        tilingData_->basicDim2, tilingData_->basicDim1, tilingData_->maxBasicNumUbDim2, tilingData_->maxBasicNumUbDim1,
+        tilingData_->ubLoopPerRow, tilingData_->ubTailPerRow, tilingData_->isFullLoad,
+        tilingData_->frontCoreNum, tilingData_->frontCoreBasicNumDim1, tilingData_->frontCoreLoopTimes,
+        tilingData_->frontCoreLastLoopBasicNum,
+        tilingData_->tailCoreBasicNumDim1, tilingData_->tailCoreLoopTimes, tilingData_->tailCoreLastLoopBasicNum,
+        tilingData_->scaleAlg, tilingData_->roundMode, tilingData_->groupIndexNum, tilingData_->swigluMode,
         tilingData_->activateLeft, tilingData_->clampLimit, tilingData_->gluBias, tilingData_->gluAlpha);
 }
 
