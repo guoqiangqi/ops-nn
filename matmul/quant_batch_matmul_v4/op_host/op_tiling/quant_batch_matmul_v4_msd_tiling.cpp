@@ -515,7 +515,7 @@ void QuantBatchMatmulV4MsdTiling::PrintTilingData() const
         return;
     }
     std::stringstream ss;
-    ss << " CoreNum: " << tilingData_->coreNum << " vBaseM: " << tilingData_->vBaseM
+    ss << " vBaseM: " << tilingData_->vBaseM
        << " ubRestBytes: " << tilingData_->ubRestBytes << " parallNum: " << tilingData_->parallNum
        << " ubCalSize: " << tilingData_->ubCalSize << " mSize: " << tilingData_->mSize
        << " kSize: " << tilingData_->kSize << " nSize: " << tilingData_->nSize
