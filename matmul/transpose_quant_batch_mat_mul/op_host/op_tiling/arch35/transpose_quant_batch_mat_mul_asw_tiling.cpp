@@ -261,6 +261,7 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::GetTilingData(TilingResult& 
 
 ge::graphStatus TransposeQuantBatchMatMulAswTiling::GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const
 {
+    ge::graphStatus ret = MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
     auto x1Scale = context_->GetOptionalInputDesc(SCALE_X1_IDX);
     if (x1Scale != nullptr && x1Scale->GetDataType() == ge::DT_FLOAT8_E8M0) {
         tilingData.matMulTilingData.tCubeTiling.mxTypePara =
@@ -275,7 +276,7 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::GetTilingDataProcess(BatchMa
         }
     }
     tilingData.batchSplitFactor = batchSplitFactor_;
-    return MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
+    return ret;
 }
 
 std::vector<size_t> TransposeQuantBatchMatMulAswTiling::GetWorkspaceSize() const
