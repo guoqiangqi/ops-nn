@@ -2190,9 +2190,6 @@ static aclnnStatus Conv3DBackpropInputWithFlag(const aclTensor *input, const acl
   if (CheckWeightPreTransposeEnable(weight, groups)) {
       OP_LOGD("Conv3d backpropInput v2 support weight pre transpose.");
 
-      weight = l0op::Contiguous(weight, executor);
-      CHECK_RET(weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
       auto permAfter = executor->AllocIntArray(WEIGHT_TRANSPOSE_SHAPE_DIMS.data(), WEIGHT_TRANSPOSE_SHAPE_DIMS.size());
       CHECK_RET(permAfter != nullptr, ACLNN_ERR_INNER_NULLPTR);
       weight = l0op::Transpose(weight, permAfter, executor);
