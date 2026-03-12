@@ -59,7 +59,7 @@ void IndexFillSimdTiling::CalcUsedCoreNum()
 
     usedCoreNumQ_ = 1;
     // q较大时需要切分q，计算切分q所需要的分核数，且一定是p*n较小的场景
-    while (usedCoreNum_ * usedCoreNumQ_ < coreNum_ / TWO &&
+    while (usedCoreNumPN_ * usedCoreNumQ_ < coreNum_ / TWO &&
            Ops::Base::CeilAlign(inputData.Q, usedCoreNumQ_) * inputData.dtypeSize >= SPLITQ_SIZE) {
         splitQ_ = 1;
         usedCoreNumQ_ += 1;
