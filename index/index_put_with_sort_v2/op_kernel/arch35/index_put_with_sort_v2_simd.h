@@ -139,7 +139,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
         CopyIn<IDX_TYPE>(indexLocal, indicesGm_[indexGmOfst], indexLen);
     }
     CopyIn<int32_t>(posidxLocal, posIdxGm_[posidxGmOfst], rowLen);
-    printf("@@@@@@@@@@@@@@@1");
+    
     indexQue_.EnQue(indexLocal);
     posidxQue_.EnQue(posidxLocal);
 }
@@ -188,7 +188,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
 
                 if constexpr (!ACCUMULATE) {
                     if (preIndex != curIndex && k == 0) {
-                        int64_t gmOfset = curIndex * tilingData_->nonIndexedDimSize + blockCol * tilingData_->colBlockFactor
+                        int64_t gmOfset = curIndex + blockCol * tilingData_->colBlockFactor
                                 + colIdx * tilingData_->ubFactor;
                         int64_t valueGmOfst = posidxLocal(row) * tilingData_->nonIndexedDimSize + blockCol * tilingData_->colBlockFactor
                             + colIdx * tilingData_->ubFactor;
@@ -198,8 +198,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                     }
                 } else {
                     if (preIndex != curIndex && k == 0) {    //索引在全局第一次出现,需要先将src完成累加
-                        int64_t selfGmOfst = curIndex * tilingData_->nonIndexedDimSize + blockCol * tilingData_->colBlockFactor
-                            + colIdx * tilingData_->ubFactor;
+                        int64_t selfGmOfst = curIndex + blockCol * tilingData_->colBlockFactor + colIdx * tilingData_->ubFactor;
                         if constexpr (IS_CAST || IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8_t>::value || 
                                     IsSameType<SELF_TYPE, bool>::value) {
                             CopyIn<SELF_TYPE>(valueLocal, outputGm_[selfGmOfst], colLen);
@@ -241,8 +240,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                     CopyOut<CAST_TYPE>(valuesTempSumWsGm_[sumWsOfset], valueSumLocal, colLen);
                 }
             } else if (curIndex != preIndex && curIndex != nextIndex) {
-                int64_t gmOfset = curIndex * tilingData_->nonIndexedDimSize + blockCol * tilingData_->colBlockFactor 
-                        + colIdx * tilingData_->ubFactor;
+                int64_t gmOfset = curIndex + blockCol * tilingData_->colBlockFactor + colIdx * tilingData_->ubFactor;
                 if constexpr (IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8_t>::value || IsSameType<SELF_TYPE, bool>::value) {        
                     CopyOut<SELF_TYPE>(outputGm_[gmOfset], valueSumLocal, colLen);
                 } else if (IS_CAST) {
