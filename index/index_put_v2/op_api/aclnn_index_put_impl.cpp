@@ -1099,6 +1099,13 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
     return ACLNN_SUCCESS;
   }
 
+  if (values->GetViewShape().GetShapeSize() == 0 || selfRef->GetViewShape().GetShapeSize() == 0) {
+    *workspaceSize = 0;
+    uniqueExecutor.ReleaseTo(executor);
+    OP_LOGD("values ShapeSize:%ld, selfRef ShapeSize:%ld", values->GetViewShape().GetShapeSize(), selfRef->GetViewShape().GetShapeSize());
+    return ACLNN_SUCCESS;
+  }
+
   FVector<int64_t, DIMLIMIT> masks;
   FVector<const aclTensor*, DIMLIMIT> allDefinedIndices;
   int64_t indicesNum = 0;
