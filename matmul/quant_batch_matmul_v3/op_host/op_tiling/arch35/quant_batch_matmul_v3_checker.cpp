@@ -680,7 +680,7 @@ but pertoken is null.");
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "The scale shape check failed."), return false);
     bool isFp4Input = inputParams_.aDtype == ge::DT_FLOAT4_E2M1;
     if (isFp4Input) {
-        OP_TILING_CHECK(CheckMXFP4Constraints(dimValueOfMKN, weightShape),
+        OP_TILING_CHECK(!CheckMXFP4Constraints(dimValueOfMKN, weightShape),
         CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckMXFP4Constraints failed."), return false);
     }
     return true;
