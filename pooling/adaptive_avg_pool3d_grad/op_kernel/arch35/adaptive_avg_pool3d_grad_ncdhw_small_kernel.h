@@ -416,7 +416,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
         (void)wGradAlignT_;
         TransposeB32<float>(
             gradTrans,
-            gradLocal.ReinterpretCast<float>(),
+            gradLocal.template ReinterpretCast<float>(),
             vlNum_,
             dGradActual_ * hGradActual_ * wGradAlignF_);
     } else {
@@ -495,7 +495,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
             MicroAPI::DataCopy(sumReg, srcOffset);
             for (uint16_t k = 1; k < kernelSize; k++) {
                 MicroAPI::DataCopy(inputReg, srcOffset + k * vfLen);
-                MicroAPI::Add(sumReg, sumReg, inputReg);
+                MicroAPI::Add(sumReg, sumReg, inputReg, fullMask);
             }
             MicroAPI::DataCopy(dstOffset, sumReg, fullMask);
         }
@@ -532,7 +532,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
                 MicroAPI::DataCopy(sumReg, srcOffset);
                 for (uint16_t k = 1; k < kernelSize; k++) {
                     MicroAPI::DataCopy(inputReg, srcOffset + k * vfLen); //把当前 (dIdx,hIdx) 下，W 方向第 0 个位置的整段向量先读到 sumReg
-                    MicroAPI::Add(sumReg, sumReg, inputReg);  //x_grad = sum(gradTrans)
+                    MicroAPI::Add(sumReg, sumReg, inputReg, fullMask);  //x_grad = sum(gradTrans)
                 }
                 MicroAPI::DataCopy(dstOffset, sumReg, fullMask);
             }
@@ -643,7 +643,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
     PipeBarrier<PIPE_V>();
 
     if constexpr (std::is_same<T, float>::value) {
-        Adds(outLocal.ReinterpretCast<float>(), transTmp, 0.0f, static_cast<int32_t>(vlNum_ * rowNumAlign));
+        Adds(outLocal.template ReinterpretCast<float>(), transTmp, 0.0f, static_cast<int32_t>(vlNum_ * rowNumAlign));
     } else {
         Cast(outLocal, transTmp, RoundMode::CAST_ROUND, vlNum_ * rowNumAlign);
     }
