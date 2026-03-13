@@ -140,7 +140,7 @@ graphStatus InferShapeForSwigluMxQuant(gert::InferShapeContext* context)
         yAxisSize = UNKNOWN_DIM_VALUE_;
     } else {
         int64_t yDim = yShape->GetDim(axisNorm);
-        if (hasGroup) {
+        if (hasGroup && axisNorm == yShape->GetDimNum() - 2) {
             // floor(yDim / BLOCK_SIZE) + groupIndexNum
             yAxisSize = yDim / (ALIGN_NUM * BLOCK_SIZE) + groupIndexNum;
         } else {

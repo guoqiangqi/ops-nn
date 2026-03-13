@@ -16,8 +16,8 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "arch35/swiglu_mx_quant_tiling_data.h"
-#include "arch35/swiglu_mx_quant_common.h"
-#include "arch35/swiglu_mx_quant_last_last.h"
+// #include "arch35/swiglu_mx_quant_common.h"
+// #include "arch35/swiglu_mx_quant_last_last.h"
 
 using namespace AscendC;
 extern "C" __global__ __aicore__ void swiglu_mx_quant(GM_ADDR x, GM_ADDR group_index,GM_ADDR y, GM_ADDR mxscale,

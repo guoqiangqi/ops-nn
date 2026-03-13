@@ -156,13 +156,13 @@ def derive_mxscale_shape(x_shape, group_shape):
     """
     x_last_dim = x_shape[-1]
 
-    if group_shape is None:
-        # ceil(x_last_dim / 64)
-        scale_dim = math.ceil(x_last_dim / 64)
-    else:
+    if False : # group_shape is not None and axis != -1:
         group_last_dim = group_shape[-1]
         # floor(x_last_dim / 64) + group_last_dim
-        scale_dim = math.floor(x_last_dim / 64) + group_last_dim
+        scale_dim = math.floor((x_last_dim  / 2) / 64) + group_last_dim
+    else:
+        # ceil(x_last_dim / 64)
+        scale_dim = math.ceil((x_last_dim  / 2) / 64)
 
     # mxscale的shape: x的前面维度 + [scale_dim, 2]
     mxscale_shape = list(x_shape[:-1]) + [scale_dim, 2]
