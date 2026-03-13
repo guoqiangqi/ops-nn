@@ -49,7 +49,7 @@ __aicore__ inline void LoadOneValue(const __local_mem__ void* srcAddr, MicroAPI:
 {
     auto addr = (__local_mem__ U*)srcAddr + offset;
     if constexpr (sizeof(U) == DIGHT4) {
-        MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_BRC_B32>(dstReg, addr);
+        MicroAPI::DataCopy<U, MicroAPI::LoadDist::DIST_BRC_B32>(dstReg, addr);
     } else {
         MicroAPI::UnalignReg ureg;
         MicroAPI::DataCopyUnAlignPre(ureg, addr);
@@ -148,14 +148,14 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::InitOutputBuffer()
     {
         MicroAPI::RegTensor<T> avgOutReg;
         MicroAPI::RegTensor<float> avgStoreOutReg;
-        MicroAPI::Duplicate(avgReg, zeroValue);
+        MicroAPI::Duplicate(avgOutReg, zeroValue);
         MicroAPI::Duplicate(avgStoreOutReg, zeroFValue);
         for (uint16_t i = 0; i < repeatMaxTimes; i++) {
             MicroAPI::MaskReg avgOutMask = MicroAPI::UpdateMask<T>(maxOutCount);
             MicroAPI::MaskReg avgStoreOutMask = MicroAPI::UpdateMask<float>(maxOutCount);
             MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<T>(i, maxVfCount);
             MicroAPI::AddrReg offsetStoreReg = MicroAPI::CreateAddrReg<float>(i, maxVfCount);
-            MicroAPI::DataCopy(avgOutAddr, avgReg, offsetReg, avgOutMask);
+            MicroAPI::DataCopy(avgOutAddr, avgOutReg, offsetReg, avgOutMask);
             MicroAPI::DataCopy(avgStoreOutAddr, avgStoreOutReg, offsetStoreReg, avgStoreOutMask);
         }
     }
