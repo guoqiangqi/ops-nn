@@ -472,13 +472,13 @@ uint64_t AddRmsNormDynamicMxQuantTiling::CalUBTotalSize()
     uint64_t mxscaleBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(mxscaleBufPerRow, ubBlockSize_);
     uint64_t rstdBuf = 0;
     if (rstdFlag_) {
-        rstdBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(static_cast<uint64_t>(FP32_SIZE), ubBlockSize_);
+        rstdBuf = DOUBLE_BUFFER * FP32_SIZE;
     }
 
     // TmpBuffer
     uint64_t xTmpBuf = Ops::Base::CeilAlign(R_Align * FP32_SIZE, ubBlockSize_); // dui
     uint64_t binAddBuf = Ops::Base::CeilAlign(binAddBufPerRow, ubBlockSize_);  // dui
-    uint64_t xReduceBuff = Ops::Base::CeilAlign(static_cast<uint64_t>(FP32_SIZE), ubBlockSize_);  // dui
+    uint64_t xReduceBuff = FP32_SIZE;  // dui
 
     uint64_t maxTmpBuf = maxTmpPerRow;
     uint64_t halfTmpBuf = halfTmpPerRow;
