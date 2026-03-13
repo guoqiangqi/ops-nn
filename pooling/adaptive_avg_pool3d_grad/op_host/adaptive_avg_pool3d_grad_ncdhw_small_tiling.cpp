@@ -341,7 +341,7 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingSmallKernel::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::GetWorkspaceSize()
+ge::graphStatus AdaptiveAvgPool3dGradTilingSmallKernel::GetWorkspaceSize()
 {
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
@@ -349,7 +349,7 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::DoLibApiTiling()
+ge::graphStatus AdaptiveAvgPool3dGradTilingSmallKernel::DoLibApiTiling()
 {
     return ge::GRAPH_SUCCESS;
 }
