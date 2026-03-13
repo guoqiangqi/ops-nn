@@ -52,7 +52,8 @@ public:
             .ptrBScale = args.ptrBScale,
             .layoutA = args.layoutA,
             .layoutC = args.layoutC,
-            .layoutScale = args.layoutScale,
+            .layoutScaleA = args.layoutScaleA,
+            .layoutScaleB = args.layoutScaleB,
             .tileShapeL1 = AscendC::MakeShape(baseM, baseN, stepKa * baseK, stepKb * baseK),
             .tileShapeL0 = AscendC::MakeShape(baseM, baseN, baseK),
             .scaleFactor = tiling->matmulTiling.mxTypePara & 0xff, // 0xff：to obtain the lower 8 bits
