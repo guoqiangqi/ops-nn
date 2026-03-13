@@ -467,7 +467,7 @@ uint64_t AddRmsNormDynamicMxQuantTiling::CalUBTotalSize()
 
     // OutQue
     uint64_t yBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align, ubBlockSize_);
-    uint64_t xOutBuf = 2 * DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
+    uint64_t xOutBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
     uint64_t mxscaleBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(mxscaleBufPerRow, ubBlockSize_);
     uint64_t rstdBuf = 0;
     if (rstdFlag_) {
