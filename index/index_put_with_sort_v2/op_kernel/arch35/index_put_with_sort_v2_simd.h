@@ -189,7 +189,6 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                         Duplicate(valueSumLocal, (SELF_TYPE)0, tilingData_->ubFactor);
                     }
                 }
-
                 if constexpr (!ACCUMULATE) {
                     if (preIndex != curIndex && k == 0) {
                         int64_t gmOfset = curIndex + blockCol * tilingData_->colBlockFactor
