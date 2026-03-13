@@ -51,7 +51,8 @@ public:
 
     __aicore__ inline void Init(
         GM_ADDR y_grad,
-        GM_ADDR x_grad);
+        GM_ADDR x_grad,
+        const AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35& tilingData);
 
     __aicore__ inline void ParseTilingData(
         const AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35& tilingData);
@@ -64,6 +65,10 @@ public:
     __aicore__ inline void TransInput();
     __aicore__ inline void ScaleInput();
     __aicore__ inline void Compute();
+    __aicore__ inline void TransOut(
+        int64_t dOutputNum,
+        int64_t hOutputNum,
+        int64_t wOutputNum);
     __aicore__ inline void CopyOut();
 
     template <typename I>
@@ -185,7 +190,7 @@ private:
 };
 
 template <typename T, typename INDEX, int64_t CHANNEL_LAST>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ParseTilingData(
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_LAST>::ParseTilingData(
     const AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35& tilingData)
 {
     dInput_ = tilingData.dInput;
@@ -221,10 +226,11 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ParseTil
     avgValueBufferSize_ = tilingData.avgValueBufferSize;
 }
 
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Init(
+template <typename T, typename INDEX, int64_t CHANNEL_LAST>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_LAST>::Init(
     GM_ADDR y_grad,
-    GM_ADDR x_grad,)
+    GM_ADDR x_grad,
+    const AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35& tilingData)
 {
     ParseTilingData(tilingData);
 
@@ -251,7 +257,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Init(
     gradYGm_.SetGlobalBuffer((__gm__ T*)y_grad);
     gradXGm_.SetGlobalBuffer((__gm__ T*)x_grad);
 
-    pipe_ = pipeIn;
     pipe_.InitBuffer(gradQue_, BUFFER_NUM, gradBufferSize_);
     pipe_.InitBuffer(outputQue_, BUFFER_NUM, outputBufferSize_);
     pipe_.InitBuffer(tempBuf0_, avgValueBufferSize_);
@@ -259,28 +264,28 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Init(
     pipe_.InitBuffer(tempBuf2_, avgValueBufferSize_);
 }
 
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ScalarCompute(int64_t loopNum)  
+template <typename T, typename INDEX, int64_t CHANNEL_LAST>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_LAST>::ScalarCompute(int64_t loopNum)
 {
     //计算搬运的kernel所在的坐标  一维拆成4维
 
     //（2,3,2,4） 39->(1,1,1,3)
     int64_t baseBlockIdx = blockIdx_ * normalCoreProcessNum_ + loopNum;   //39
     highAxisIndex_ = baseBlockIdx / (dOutputOuter_ * hOutputOuter_ * wOutputOuter_);  // 39/(3*2*4)=1
-    highAxisActual_ = highAxisIndex_ == (highAxisOuter_ - 1) ? highAxisTail_ : highAxisInner_; 
+    highAxisActual_ = highAxisIndex_ == (highAxisOuter_ - 1) ? highAxisTail_ : highAxisInner_;
     int64_t tempTail = baseBlockIdx % (dOutputOuter_ * hOutputOuter_ * wOutputOuter_);  //39%(3*2*4)=15
     dAxisIndex_ = tempTail / (hOutputOuter_ * wOutputOuter_);  // 15/(2*4)=1
-    dOutputActual_ = dAxisIndex_ == (dOutputOuter_ - 1) ? dOutputTail_ : dOutputInner_; 
+    dOutputActual_ = dAxisIndex_ == (dOutputOuter_ - 1) ? dOutputTail_ : dOutputInner_;
     int64_t tempTail2 = tempTail % (hOutputOuter_ * wOutputOuter_);  //15%(2*4)=7
     hAxisIndex_ = tempTail2 / wOutputOuter_;   //7/4=1
-    hOutputActual_ = hAxisIndex_ == (hOutputOuter_ - 1) ? hOutputTail_ : hOutputInner_; 
-    wAxisIndex_ = tempTail2 % wOutputOuter_;  
-    
+    hOutputActual_ = hAxisIndex_ == (hOutputOuter_ - 1) ? hOutputTail_ : hOutputInner_;
+    wAxisIndex_ = tempTail2 % wOutputOuter_;
+
     wOutputActual_ = wAxisIndex_ == (wOutputOuter_ - 1) ? wOutputTail_ : wOutputInner_;
 
-    dOutputStart_ = dAxisIndex_ * dOutputInner_; 
-    hOutputStart_ = hAxisIndex_ * hOutputInner_; 
-    wOutputStart_ = wAxisIndex_ * wOutputInner_; 
+    dOutputStart_ = dAxisIndex_ * dOutputInner_;
+    hOutputStart_ = hAxisIndex_ * hOutputInner_;
+    wOutputStart_ = wAxisIndex_ * wOutputInner_;
 
     int64_t dGradEnd = GetEndIndex(dOutputStart_ + dOutputActual_ - 1, dInput_, dOutput_);
     int64_t hGradEnd = GetEndIndex(hOutputStart_ + hOutputActual_ - 1, hInput_, hOutput_);
@@ -302,13 +307,12 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ScalarCo
     gradOffset_ = highAxisIndex_ * highAxisInner_ * gradPlaneSize_ +
                   dGradStart_ * inHW_ + hGradStart_ * wInput_ +  wGradStart_;
 
-    outOffset_ = highAxisIndex_ * highAxisInner_ * outPlaneSize_ + 
+    outOffset_ = highAxisIndex_ * highAxisInner_ * outPlaneSize_ +
                  dOutputStart_ * outHW_ + hOutputStart_ * wOutput_ + wOutputStart_;
-    
 }
 
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyIn()
+template <typename T, typename INDEX, int64_t CHANNEL_LAST>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_LAST>::CopyIn()
 {
     LocalTensor<T> gradLocal = gradQue_.AllocTensor<T>();
     Duplicate<T>(gradLocal, static_cast<T>(0), gradBufferSize_ / sizeof(T));
@@ -336,10 +340,10 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyIn()
 
     gradQue_.EnQue(gradLocal);
 }
-//转置 
-template <typename T, typename INDEX>
+//转置
+template <typename T, typename INDEX, int64_t CHANNEL_LAST>
 template <typename I>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransposeB32(
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_LAST>::TransposeB32(
     LocalTensor<I> dstLocal,
     LocalTensor<I> srcLocal,
     uint32_t rowNum, //64
@@ -363,7 +367,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Transpos
             srcList[i] = static_cast<uint64_t>(srcLocal[i * transPoseAlign].GetPhyAddr()); //取16行的首地址
         }
 
-        for (int32_t i = 0; i < TRANS_LEN_B32; i++) { 
+        for (int32_t i = 0; i < TRANS_LEN_B32; i++) {
             //硬件一次只能处理32B --8个float  分成2个8段进行循环 --前后半段
             dstList[i * 2] = static_cast<uint64_t>(dstLocal[i * rowNum].GetPhyAddr()); // 0 2 4 6 8 10 12 14 16
             dstList[i * 2 + 1] = static_cast<uint64_t>(dstLocal[i * rowNum + transPoseAlign].GetPhyAddr()); //1 3 5 7 9 ...
@@ -381,11 +385,11 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Transpos
         transDataParams.dstRepStride = rowNum; //64
         transDataParams.srcRepStride = 1; //每次repeat只移动1个block（32B）
         //切成16*8的block进行转置
-        for (int32_t rowLoopIdx = 0; rowLoopIdx < rowNum / TRANS_ADDR_LEN; rowLoopIdx++) { 
+        for (int32_t rowLoopIdx = 0; rowLoopIdx < rowNum / TRANS_ADDR_LEN; rowLoopIdx++) {
             for (int32_t i = 0; i < TRANS_ADDR_LEN; i++) {
                 srcList[i] = static_cast<uint64_t>(
                     srcLocal[rowLoopIdx * TRANS_ADDR_LEN * colNum + i * colNum].GetPhyAddr());  //取16行的首地址（跨block）
-            } 
+            }
             for (int32_t i = 0; i < TRANS_LEN_B32; i++) {
                 dstList[i * 2] = static_cast<uint64_t>(
                     dstLocal[rowLoopIdx * TRANS_ADDR_LEN + i * rowNum].GetPhyAddr());
@@ -397,8 +401,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Transpos
     }
 }
 
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInput()
+template <typename T, typename INDEX, int64_t CHANNEL_LAST>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_LAST>::TransInput()
 {
     LocalTensor<T> gradLocal = gradQue_.DeQue<T>();
 
@@ -418,7 +422,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInp
     } else {
         //把gradLocal的数据转成float
         Cast(gradCast, gradLocal, RoundMode::CAST_NONE, gradBufferSize_ / sizeof(T));
-        //等待 Vector pipeline 上的所有操作执行完成。 
+        //等待 Vector pipeline 上的所有操作执行完成。
         PipeBarrier<PIPE_V>();
 
         TransposeB32<float>(
@@ -432,8 +436,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInp
     gradQue_.FreeTensor(gradLocal);
 }
 
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ScaleInput()
+template <typename T, typename INDEX, int64_t CHANNEL_LAST>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_LAST>::ScaleInput()
 {
     LocalTensor<float> gradTrans = tempBuf0_.Get<float>();
 
@@ -459,15 +463,15 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ScaleInp
                 float scale = 1.0f / static_cast<float>(kernelSize);
 
                 int64_t ubOffset = ((gd * hGradActual_ + gh) * wGradAlignF_ + gw) * vlNum_;
-                Muls(gradTrans[ubOffset], gradTrans[ubOffset], scale, vlNum_); 
+                Muls(gradTrans[ubOffset], gradTrans[ubOffset], scale, vlNum_);
             }
         }
     }
     PipeBarrier<PIPE_V>();
 }
 
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::VfReduceSum(
+template <typename T, typename INDEX, int64_t CHANNEL_LAST>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_LAST>::VfReduceSum(
     LocalTensor<float> inputLocal,
     LocalTensor<float> outLocal,
     uint16_t repeatTimes,
@@ -498,8 +502,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::VfReduce
     }
 }
 //沿W维度进行求和
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::VfReduceSumOnW(
+template <typename T, typename INDEX, int64_t CHANNEL_LAST>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_LAST>::VfReduceSumOnW(
     LocalTensor<float> inputLocal,
     LocalTensor<float> outLocal,
     uint16_t dGradLen,
@@ -536,8 +540,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::VfReduce
     }
 }
 
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute()
+template <typename T, typename INDEX, int64_t CHANNEL_LAST>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_LAST>::Compute()
 {
     LocalTensor<float> gradTrans = tempBuf0_.Get<float>(); //TransInput() + ScaleInput() 处理后的数据
     LocalTensor<float> wOutLocal = tempBuf1_.Get<float>();
@@ -546,11 +550,11 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
     //输出buffer清零
     Duplicate<float>(wOutLocal, 0.0f, avgValueBufferSize_ / sizeof(float));
     //对于当前 tile 里每一个 x_grad 的 W 位置，先把所有会贡献到它的 y_grad 的 W 位置先加起来，按覆盖关系求和
-    // [dGrad][hGrad][wGradAlignF][VL] -> [wOut][dGrad][hGrad][VL]  
+    // [dGrad][hGrad][wGradAlignF][VL] -> [wOut][dGrad][hGrad][VL]
     for (uint32_t kernelIdx = 0; kernelIdx < static_cast<uint32_t>(wOutputActual_); kernelIdx++) { //循环x_grad的索引
         //当前的x_grad位置的索引会被哪些y_grad覆盖到
-        int64_t kerWStartIdx = GetStartIndex(wOutputStart_ + kernelIdx, wInput_, wOutput_); 
-        int64_t kerWEndIdx = GetEndIndex(wOutputStart_ + kernelIdx, wInput_, wOutput_); 
+        int64_t kerWStartIdx = GetStartIndex(wOutputStart_ + kernelIdx, wInput_, wOutput_);
+        int64_t kerWEndIdx = GetEndIndex(wOutputStart_ + kernelIdx, wInput_, wOutput_);
         //当前这个输出 W 位置，需要累加几个 gradY 的 W 元素
         uint16_t kernelSize = static_cast<uint16_t>(kerWEndIdx - kerWStartIdx);
         //把全局 gradY 的 W 下标换成当前搬进 UB 的局部 W 下标
@@ -580,8 +584,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
     // [wOut][dGrad][hGrad][VL] -> [hOut][wOutAlign][dGrad][VL]
     uint32_t repeatH = static_cast<uint32_t>(wOutputAlignF_ * dGradActual_);
     for (uint32_t kernelIdx = 0; kernelIdx < static_cast<uint32_t>(hOutputActual_); kernelIdx++) {
-        int64_t kerHStartIdx = GetStartIndex(hOutputStart_ + kernelIdx, hInput_, hOutput_); 
-        int64_t kerHEndIdx = GetEndIndex(hOutputStart_ + kernelIdx, hInput_, hOutput_); 
+        int64_t kerHStartIdx = GetStartIndex(hOutputStart_ + kernelIdx, hInput_, hOutput_);
+        int64_t kerHEndIdx = GetEndIndex(hOutputStart_ + kernelIdx, hInput_, hOutput_);
         uint16_t kernelSize = static_cast<uint16_t>(kerHEndIdx - kerHStartIdx);
 
         int64_t kerHOffset = kerHStartIdx - hGradStart_;
@@ -601,8 +605,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
     // [hOut][wOutAlign][dGrad][VL] -> [dOut][hOut][wOutAlign][VL]
     uint32_t repeatD = static_cast<uint32_t>(hOutputActual_ * wOutputAlignF_);
     for (uint32_t kernelIdx = 0; kernelIdx < static_cast<uint32_t>(dOutputActual_); kernelIdx++) {
-        int64_t kerDStartIdx = GetStartIndex(dOutputStart_ + kernelIdx, dInput_, dOutput_); 
-        int64_t kerDEndIdx = GetEndIndex(dOutputStart_ + kernelIdx, dInput_, dOutput_);  
+        int64_t kerDStartIdx = GetStartIndex(dOutputStart_ + kernelIdx, dInput_, dOutput_);
+        int64_t kerDEndIdx = GetEndIndex(dOutputStart_ + kernelIdx, dInput_, dOutput_);
         uint16_t kernelSize = static_cast<uint16_t>(kerDEndIdx - kerDStartIdx);
 
         int64_t kerDOffset = kerDStartIdx - dGradStart_;
@@ -618,8 +622,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
     }
 }
 
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransOut(
+template <typename T, typename INDEX, int64_t CHANNEL_LAST>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_LAST>::TransOut(
     int64_t dOutputNum,
     int64_t hOutputNum,
     int64_t wOutputNum)
@@ -648,8 +652,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransOut
     outputQue_.EnQue(outLocal);
 }
 
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyOut()
+template <typename T, typename INDEX, int64_t CHANNEL_LAST>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_LAST>::CopyOut()
 {
     LocalTensor<T> outLocal = outputQue_.DeQue<T>();
 
@@ -678,8 +682,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyOut(
     outputQue_.FreeTensor(outLocal);
 }
 
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ProcessPerLoop()
+template <typename T, typename INDEX, int64_t CHANNEL_LAST>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_LAST>::ProcessPerLoop()
 {
     CopyIn();
     TransInput();
@@ -689,8 +693,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ProcessP
     CopyOut();
 }
 
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Process()
+template <typename T, typename INDEX, int64_t CHANNEL_LAST>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_LAST>::Process()
 {
     if (blockIdx_ >= static_cast<uint32_t>(usedCoreNum_)) {
         return;
@@ -704,4 +708,4 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Process(
 
 } // namespace AdaptiveAvgPool3dGradOp
 
-#endif // ADAPTIVE_AVG_POOL3D_GRAD_NCDHW_SMALL_KERNEL_H_ 
+#endif // ADAPTIVE_AVG_POOL3D_GRAD_NCDHW_SMALL_KERNEL_H_
