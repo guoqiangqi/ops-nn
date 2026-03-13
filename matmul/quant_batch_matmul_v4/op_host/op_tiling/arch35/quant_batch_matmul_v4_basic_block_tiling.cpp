@@ -604,19 +604,22 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetFallbackTiling()
 {
     OP_LOGD(opName_, "The optional results is empty, using fallback tiling");
 
-    // baseM=256, baseN=256
-    basicBlockParam_.singleM = ops::CeilAlign(std::min(basicBlockParam_.mSize, 256L), BLOCK_CUBE);
-    int64_t alignSize = isMxType_ ? (weightNzFlag_ ? BLOCK_CUBE : NZ_SINGLE_N_ALIGN_SIZE) : NZ_SINGLE_N_ALIGN_SIZE;
-    basicBlockParam_.singleN = ops::CeilAlign(std::min(basicBlockParam_.nSize, 256L), alignSize);
-    basicBlockParam_.basicBlock.baseM = basicBlockParam_.singleM;
-    basicBlockParam_.basicBlock.baseN = basicBlockParam_.singleN;
-
-    basicBlockParam_.mDim = ops::CeilDiv(basicBlockParam_.mSize, basicBlockParam_.singleM);
-    basicBlockParam_.nDim =
-        min(CeilDiv(basicBlockParam_.nSize, basicBlockParam_.singleN), platformParam_.blockNum / basicBlockParam_.mDim);
-
     InitL1TilingParam();
     basicBlockParam_.l1Param.scaleFactor = 1;
+
+    // baseM=256, baseN=256
+    int64_t alignSize = isMxType_ ? (weightNzFlag_ ? BLOCK_CUBE : NZ_SINGLE_N_ALIGN_SIZE) : NZ_SINGLE_N_ALIGN_SIZE;
+    basicBlockParam_.mDim = 32; // ops::CeilDiv(basicBlockParam_.mSize, basicBlockParam_.singleM);
+    basicBlockParam_.singleM = ops::CeilAlign(CeilDiv(basicBlockParam_.mSize, basicBlockParam_.mDim), BLOCK_CUBE);
+    basicBlockParam_.nDim =
+        min(ops::CeilDiv(basicBlockParam_.nSize, BLOCK_CUBE), platformParam_.blockNum / basicBlockParam_.mDim);
+    basicBlockParam_.singleN = ops::CeilAlign(CeilDiv(basicBlockParam_.nSize, basicBlockParam_.nDim), alignSize);
+
+    basicBlockParam_.mDim = CeilDiv(basicBlockParam_.mSize, basicBlockParam_.singleM);
+    basicBlockParam_.nDim = CeilDiv(basicBlockParam_.nSize, basicBlockParam_.singleN);
+
+    basicBlockParam_.basicBlock.baseM = ops::CeilAlign(std::min(basicBlockParam_.singleM, 256L), BLOCK_CUBE);
+    basicBlockParam_.basicBlock.baseN = ops::CeilAlign(std::min(basicBlockParam_.singleN, 256L), alignSize);
 
     // baseK选取能开启L0 DB的最大值，另外满足32对齐，方便MTE2 cache line对齐
     int64_t baseKMax =
