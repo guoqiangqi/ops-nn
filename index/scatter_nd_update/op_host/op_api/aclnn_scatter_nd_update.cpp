@@ -19,7 +19,6 @@
 #include "aclnn_kernels/contiguous.h"
 #include "level0/squeeze.h"
 #include "level0/unsqueeze.h"
-
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
@@ -36,8 +35,8 @@ static const std::initializer_list<op::DataType> ASCEND910_DTYPE_DTYPE_SUPPORT_L
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BOOL};
 
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BOOL,
-    op::DataType::DT_BF16, op::DataType::DT_INT64, op::DataType::DT_INT8};
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BOOL, op::DataType::DT_INT16,
+    op::DataType::DT_BF16, op::DataType::DT_INT64, op::DataType::DT_INT8, op::DataType::DT_INT32};
 
 static const std::initializer_list<op::DataType> ASCEND950_DTYPE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BOOL,
@@ -82,14 +81,53 @@ static bool CheckDtypeValid(aclTensor *varRef, const aclTensor *indices, const a
   return true;
 }
 
-static aclnnStatus CheckParams(aclTensor *varRef, const aclTensor *indices, const aclTensor *updates) {
-  // 1. 检查参数是否为空指针
-  CHECK_RET(CheckNotNull(varRef, indices, updates), ACLNN_ERR_PARAM_NULLPTR);
+static bool CheckShape(aclTensor *varRef, const aclTensor *indices, const aclTensor *updates) {
+  auto varRefShape = varRef->GetViewShape();
+  auto indicesShape = indices->GetViewShape();
+  auto updatesShape = updates->GetViewShape();
 
-  // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
-  CHECK_RET(CheckDtypeValid(varRef, indices, updates), ACLNN_ERR_PARAM_INVALID);
+  uint64_t varRefDimNum = varRefShape.GetDimNum();
+  uint64_t indicesDimNum = indicesShape.GetDimNum();
+  uint64_t updatesDimNum = updatesShape.GetDimNum();
+  uint64_t indexDim = indicesShape.GetDim(indicesDimNum - 1);
 
-  return ACLNN_SUCCESS;
+  // 检查维度数是否超过8维
+  constexpr uint64_t MAX_DIM_NUM = 8;
+  if (varRefDimNum > MAX_DIM_NUM || indicesDimNum > MAX_DIM_NUM || updatesDimNum > MAX_DIM_NUM) {
+    OP_LOGW("varRef/indices/updates dim num(%lu, %lu, %lu) exceeds max limit %lu.",
+            varRefDimNum, indicesDimNum, updatesDimNum, MAX_DIM_NUM);
+  }
+
+  // indices.shape[-1] 必须小于等于 varRef.dim
+  if (indexDim > varRefDimNum) {
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "indices.shape[-1] must less than or equal to varRefDimNum.");
+    return false;
+  }
+
+  // updatesDimNum 必须等于 indicesDimNum - 1 + varRefDimNum - indexDim
+  if (updatesDimNum != indicesDimNum - 1 + varRefDimNum - indexDim) {
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+            "updatesDimNum must have the same number of indicesDimNum - 1 add varDimNum - indexDim.");
+    return false;
+  }
+
+  // updates 和 indices 的前部分维度必须匹配
+  for (uint64_t i = 0; i < indicesDimNum - 1; ++i) {
+    if (updatesShape.GetDim(i) != indicesShape.GetDim(i)) {
+      OP_LOGE(ACLNN_ERR_PARAM_INVALID, "updatesShape must have the same number of indicesShape.");
+      return false;
+    }
+  }
+
+  // updates 和 varRef 的后部分维度必须匹配
+  for (uint64_t i = 0; i < varRefDimNum - indexDim; ++i) {
+    if (updatesShape.GetDim(i + indicesDimNum - 1) != varRefShape.GetDim(i + indexDim)) {
+      OP_LOGE(ACLNN_ERR_PARAM_INVALID, "updatesShape must have the same number of varShape.");
+      return false;
+    }
+  }
+
+  return true;
 }
 
 aclnnStatus aclnnScatterNdUpdateGetWorkspaceSize(aclTensor *varRef, const aclTensor *indices, const aclTensor *updates,
@@ -100,15 +138,21 @@ aclnnStatus aclnnScatterNdUpdateGetWorkspaceSize(aclTensor *varRef, const aclTen
   auto uniqueExecutor = CREATE_EXECUTOR();
   CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-  // 固定写法，参数检查
-  auto ret = CheckParams(varRef, indices, updates);
-  CHECK_RET(ret == ACLNN_SUCCESS, ret);
+  // 1. 检查参数是否为空指针
+  CHECK_RET(CheckNotNull(varRef, indices, updates), ACLNN_ERR_PARAM_NULLPTR);
 
+  // 2. 空tensor直接返回success
   if (varRef->IsEmpty() || indices->IsEmpty() || updates->IsEmpty()) {
     *workspaceSize = 0;
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
   }
+
+  // 3. 检查输入的数据类型是否在API支持的数据类型范围之内
+  CHECK_RET(CheckDtypeValid(varRef, indices, updates), ACLNN_ERR_PARAM_INVALID);
+
+  // 4. 检查shape约束
+  CHECK_RET(CheckShape(varRef, indices, updates), ACLNN_ERR_PARAM_INVALID);
 
   // 将输入varRef转换成连续的tensor
   auto varRefContiguous = l0op::Contiguous(varRef, uniqueExecutor.get());
