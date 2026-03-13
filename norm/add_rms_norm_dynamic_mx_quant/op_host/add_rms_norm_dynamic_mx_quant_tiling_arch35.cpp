@@ -361,7 +361,7 @@ bool AddRmsNormDynamicMxQuantTiling::CheckMxScaleShape()
 
     // MX量化轴（-2轴）shape: (CeilDiv(CeilDiv(R, 32), 2), 2)
     int64_t expectedLastDim = Ops::Base::CeilDiv(
-        Ops::Base::CeilDiv(numCol_, static_cast<int64_t>(BLOCK_SIZE_32)), static_cast<int64_t>(NUM_TWO));
+        Ops::Base::CeilDiv(static_cast<int64_t>(numCol_), static_cast<int64_t>(BLOCK_SIZE_32)), static_cast<int64_t>(NUM_TWO));
     if (mxscaleShape.GetDim(mxscaleRank - 2) != expectedLastDim) {
         OP_LOGE(nodeName.c_str(),
                 "mxscale -2last dim[%ld] should be CeilDiv(CeilDiv(R=%ld, 32), 2) = %ld.",
