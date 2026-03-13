@@ -764,12 +764,17 @@ private:
                 LoadTensorForDtypeTIn<T>(gammaAddr, gammaReg, pregLoop, off);
                 Mul(normReg, xReg, rstdReg, pregLoop);
                 Mul(normReg, normReg, gammaReg, pregLoop);
+                // Cast gamma*x/rms to NormT first (matching torino reference)
+                StoreTensorForDtypeTOut<NormT>(normOutAddr, normReg, pregLoop, off);
                 if (hasBeta) {
+                    // Reload as NormT, cast back to fp32, add beta, cast to NormT again
+                    RegTensor<float> normReloaded;
+                    LoadTensorForDtypeTIn<NormT>(normOutAddr, normReloaded, pregLoop, off);
                     RegTensor<float> betaReg;
                     LoadTensorForDtypeTIn<T>(betaAddr, betaReg, pregLoop, off);
-                    Add(normReg, normReg, betaReg, pregLoop);
+                    Add(normReloaded, normReloaded, betaReg, pregLoop);
+                    StoreTensorForDtypeTOut<NormT>(normOutAddr, normReloaded, pregLoop, off);
                 }
-                StoreTensorForDtypeTOut<NormT>(normOutAddr, normReg, pregLoop, off);
             }
         }
     }

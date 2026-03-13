@@ -32,12 +32,16 @@ static const std::vector<ge::DataType> xDataType = {
 static const std::vector<ge::DataType> gammaBetaDataType = {
     ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16,
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
-    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT
+    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
     ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT
 };
 
 // Output y dtype combinations: fp4_e2m1, fp4_e1m2, fp8_e4m3fn, fp8_e5m2 x3
 static const std::vector<ge::DataType> yDataType = {
+    static_cast<ge::DataType>(40),  // DT_FLOAT4_E2M1
+    static_cast<ge::DataType>(41),  // DT_FLOAT4_E1M2
+    ge::DT_FLOAT8_E4M3FN,
+    ge::DT_FLOAT8_E5M2,
     static_cast<ge::DataType>(40),  // DT_FLOAT4_E2M1
     static_cast<ge::DataType>(41),  // DT_FLOAT4_E1M2
     ge::DT_FLOAT8_E4M3FN,
@@ -56,6 +60,7 @@ static const std::vector<ge::DataType> yDataType = {
 static const std::vector<ge::DataType> mxscaleDataType = {
     ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0,
     ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0,
+    ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0,
     ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0
 };
 
@@ -63,11 +68,13 @@ static const std::vector<ge::DataType> mxscaleDataType = {
 static const std::vector<ge::DataType> rstdDataType = {
     ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
     ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
     ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT
 };
 
 // Format: all ND
 static const std::vector<ge::Format> formatList = {
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
