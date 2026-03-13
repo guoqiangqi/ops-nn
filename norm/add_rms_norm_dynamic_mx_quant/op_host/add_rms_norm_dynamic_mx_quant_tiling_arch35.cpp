@@ -519,7 +519,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetTilingParams()
     if (availableUb > 0 && numColAlign_ <= binaryAddElemtMaxLen) {
         rowFactor = availableUb / CalUBTotalSize();
         Ops::Base::FloorAlign(rowFactor, vecLengthFP32_);
-        rowFactor = rowFactor / DIGIT_FOUR * DIGIT_FOUR;
+        rowFactor = rowFactor;
     }
 
     if (rowFactor < 1) {

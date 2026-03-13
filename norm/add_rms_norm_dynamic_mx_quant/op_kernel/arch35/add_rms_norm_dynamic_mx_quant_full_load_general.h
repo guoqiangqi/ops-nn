@@ -1195,11 +1195,11 @@ private:
     TPipe* pPipe = nullptr;
 
     // AddRmsNorm queues and buffers
-    TQue<QuePosition::VECIN, 2> inQueueX1;
-    TQue<QuePosition::VECIN, 2> inQueueX2;
-    TQue<QuePosition::VECIN, 2> inQueueGammabeta;
-    TQue<QuePosition::VECOUT, 2> outQueueX;
-    TQue<QuePosition::VECOUT, 2> outQueueRstd;
+    TQue<QuePosition::VECIN, 1> inQueueX1;
+    TQue<QuePosition::VECIN, 1> inQueueX2;
+    TQue<QuePosition::VECIN, 1> inQueueGammabeta;
+    TQue<QuePosition::VECOUT, 1> outQueueX;
+    TQue<QuePosition::VECOUT, 1> outQueueRstd;
     TBuf<TPosition::VECCALC> xReduceBuff;
     TBuf<TPosition::VECCALC> xFp32Buff;
     TBuf<TPosition::VECCALC> binaryAddBuf;
@@ -1210,8 +1210,8 @@ private:
     // MxQuant buffers
     TBuf<TPosition::VECCALC> maxExpBuff;
     TBuf<TPosition::VECCALC> halfScaleBuff;
-    TQue<QuePosition::VECOUT, 2> outQueueQuantY;
-    TQue<QuePosition::VECOUT, 2> mxScaleQueue;
+    TQue<QuePosition::VECOUT, 1> outQueueQuantY;
+    TQue<QuePosition::VECOUT, 1> mxScaleQueue;
     TBuf<TPosition::VECCALC> outBuff;
 
     LocalTensor<T_GAMMA> gammaLocal;
