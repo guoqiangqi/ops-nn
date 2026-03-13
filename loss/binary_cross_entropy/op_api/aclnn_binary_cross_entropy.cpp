@@ -144,7 +144,7 @@ aclnnStatus aclnnBinaryCrossEntropyGetWorkspaceSize(const aclTensor *self, const
     auto targetContiguous = l0op::Contiguous(target, uniqueExecutor.get());
     CHECK_RET(targetContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // if weight is null, give ones
+    // if weight is null, give null. if weight is not null, contiguous weight
     const aclTensor *weightContiguous = nullptr;
     if (weight != nullptr) {
       weightContiguous = l0op::Contiguous(weight, uniqueExecutor.get());
