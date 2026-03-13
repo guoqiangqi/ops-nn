@@ -22,6 +22,7 @@ static constexpr int64_t UB_MAX_INDICES_USE_COUNT = 1024;
 static constexpr int64_t BUFFER_NUM = 2;
 static constexpr int64_t FLOAT16_BYTPES = 2;
 static constexpr int64_t FLOAT32_BYTPES = 4;
+static constexpr int64_t STORE_ADD_SIZE = 1024;
 
 ge::graphStatus AdaptiveAvgPool2dBigKernelTiling::CheckOutputDtypeInfo()
 {
@@ -69,7 +70,7 @@ void AdaptiveAvgPool2dBigKernelTiling::DoBlockTiling()
 
     int64_t vRegSize = Ops::Base::GetVRegSize(context_);
     auto xDtypeSize = input_.xDtype == ge::DT_FLOAT ? FLOAT32_BYTPES : FLOAT16_BYTPES;
-    int64_t ubAvailable = input_.ubSize - xDtypeSize * UB_MAX_INDICES_USE_COUNT; 
+    int64_t ubAvailable = input_.ubSize - xDtypeSize * UB_MAX_INDICES_USE_COUNT - FLOAT32_BYTPES * STORE_ADD_SIZE; 
     int64_t defaultMaxSize = Ops::Base::FloorAlign(ubAvailable / BUFFER_NUM, vRegSize);
     avgBigKernelInfo.maxCount = defaultMaxSize / FLOAT32_BYTPES;
     avgBigKernelInfo.batchCount = avgBigKernelInfo.maxCount / avgBigKernelInfo.kernelMaxHW;
