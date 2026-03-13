@@ -515,7 +515,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
     if (swigluMode_ == 0) {
         ComputeVfSwigluV1(x1UbAddr, x2UbAddr, swigluUbAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize, isTailDim1);
     } else {
-        ComputeVfSwigluV2(x1UbAddr, x2UbAddr, swigluUbAddr, dim0OnceSize, dim1OnceSize*2, dim1AlignSize*2, isTailDim1);
+        ComputeVfSwigluV2(x1UbAddr, x2UbAddr, swigluUbAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize, isTailDim1);
     }
     inQuex_.FreeTensor(xlocal);
     LocalTensor<uint16_t> maxExpUb = maxExpBuffer_.Get<uint16_t>();
@@ -846,10 +846,10 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
 template <typename T, typename U, typename T_IDX, bool isGroupIndex>
 __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::ComputeVfSwigluV2(__local_mem__ T* x1UbAddr, __local_mem__ T* x2UbAddr, __local_mem__ T* swigluUbAddr, int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t dim1AlignSize, bool isTailDim1) {
     // 这么多scalar计算，是为了在计算swglu时就把pad做了
-    uint16_t dim1VfTimes = dim1OnceSize / 128;
-    uint16_t dim0VfTimes = static_cast<uint16_t>(dim0OnceSize);
-    uint32_t alignDim1In = dim0OnceSize;
+    uint32_t alignDim1In = dim1OnceSize*2;
     uint32_t alignDim1Out = dim1AlignSize;
+    uint16_t dim1VfTimes = alignDim1In / 128;
+    uint16_t dim0VfTimes = static_cast<uint16_t>(dim0OnceSize);
     uint32_t dim1Tail = dim1OnceSize % 128; // 17
     uint16_t dim1TailTimes = 0;
     uint16_t dim1Tail2 = 0;
@@ -868,10 +868,10 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
     auto swigluUbAddr1 = swigluUbAddr;
     auto swigluUbAddr2 = swigluUbAddr;
     if (isTailDim1 && dim1Tail > 0) {
-        alignDim1In = ((dim1OnceSize + 16 -1) / 16) * 16;
+        alignDim1In = ((alignDim1In + 16 -1) / 16) * 16;
         dim1TailTimes = 1;
         mask1Num = dim1Tail / 2; //  搬出只有1半的数
-        uint32_t padNum = alignDim1Out - (alignDim1In / 2);
+        uint32_t padNum = alignDim1Out - dim1OnceSize;
         if (padNum <= 64) {
             mask2Num = padNum;
         } else {
@@ -882,7 +882,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
         x1UbAddr1 = x1UbAddr + dim1VfTimes*128;
         x2UbAddr1 = x2UbAddr + dim1VfTimes*128;
         swigluUbAddr1 = swigluUbAddr + dim1VfTimes*64;
-        swigluUbAddr2  = swigluUbAddr + dim1VfTimes*64 + dim1Tail2*64;
+        swigluUbAddr2  = swigluUbAddr + dim1VfTimes*64 + dim1TailTimes*64;
     }
     __VEC_SCOPE__
     {
