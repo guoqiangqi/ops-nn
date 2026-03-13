@@ -38,54 +38,6 @@ using namespace Cmct::Gemm;
 using namespace AscendC;
 using namespace AscendC::Te;
 
-template<typename T>
-struct MyMakeNDLayout {
-__aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
-{
-    return AscendC::Te::MakeNDLayout<T>(row, column);
-}
-};
-
-template<typename T>
-struct MyMakeDNLayout {
-__aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
-{
-    return AscendC::Te::MakeDNLayout<T>(row, column);
-}
-};
-
-template<typename T>
-struct MyMakeScaleANDLayout {
-__aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
-{
-    return AscendC::Te::MakeScaleANDLayout<T>(row, column);
-}
-};
-
-template<typename T>
-struct MyMakeScaleADNLayout {
-__aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
-{
-    return AscendC::Te::MakeScaleADNLayout<T>(row, column);
-}
-};
-
-template<typename T>
-struct MyMakeScaleBNDLayout {
-__aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
-{
-    return AscendC::Te::MakeScaleBNDLayout<T>(row, column);
-}
-};
-
-template<typename T>
-struct MyMakeScaleBDNLayout {
-__aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
-{
-    return AscendC::Te::MakeScaleBDNLayout<T>(row, column);
-}
-};
-
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS
 class QuantMmBatchMX {
 public:
@@ -117,10 +69,10 @@ public:
     using BlockOffset = AscendC::Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
     using BlockSchedulerParams = typename BlockSchedulerOp::Params;
 
-    using MakeLayoutA = AscendC::Std::conditional_t<transA, MyMakeDNLayout<AType>, MyMakeNDLayout<AType>>;
-    using MakeLayoutB = AscendC::Std::conditional_t<transB, MyMakeDNLayout<BType>, MyMakeNDLayout<BType>>;
-    using MakeLayoutScaleA = AscendC::Std::conditional_t<transA, MyMakeScaleADNLayout<fp8_e8m0_t>, MyMakeScaleANDLayout<fp8_e8m0_t>>;
-    using MakeLayoutScaleB = AscendC::Std::conditional_t<transB, MyMakeScaleBDNLayout<fp8_e8m0_t>, MyMakeScaleBNDLayout<fp8_e8m0_t>>;
+    using MakeLayoutA = AscendC::Std::conditional_t<transA, AscendC::Te::DNLayoutFormat<AType>, AscendC::Te::NDLayoutFormat<AType>>;
+    using MakeLayoutB = AscendC::Std::conditional_t<transB, AscendC::Te::DNLayoutFormat<BType>, AscendC::Te::NDLayoutFormat<BType>>;
+    using MakeLayoutScaleA = AscendC::Std::conditional_t<transA, AscendC::Te::ScaleADNLayoutFormat<fp8_e8m0_t>, AscendC::Te::ScaleANDLayoutFormat<fp8_e8m0_t>>;
+    using MakeLayoutScaleB = AscendC::Std::conditional_t<transB, AscendC::Te::ScaleBDNLayoutFormat<fp8_e8m0_t>, AscendC::Te::ScaleBNDLayoutFormat<fp8_e8m0_t>>;
 
     struct QBMMTiling {
         uint32_t batchA1;
@@ -330,12 +282,12 @@ QBMM_MX_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSingleBatch(
     const Params& params, BlockSchedulerOp& bs, uint64_t restBatch, bool isTailRound)
 {
-    auto layoutA = MakeLayoutA::Execute(params.problemShape.m, params.problemShape.k);
+    auto layoutA = MakeLayoutA{}(params.problemShape.m, params.problemShape.k);
     auto layoutScaleA =
-        MakeLayoutScaleA::Execute(params.problemShape.m, Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2);
-    auto layoutB = MakeLayoutB::Execute(params.problemShape.k, params.problemShape.n);
+        MakeLayoutScaleA{}(params.problemShape.m, Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2);
+    auto layoutB = MakeLayoutB{}(params.problemShape.k, params.problemShape.n);
     auto layoutScaleB =
-        MakeLayoutScaleB::Execute(Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2, params.problemShape.n);
+        MakeLayoutScaleB{}(Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2, params.problemShape.n);
     auto gmA = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(aGmAddr_), layoutA);
     auto gmScaleA = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(pertokenScaleGmAddr_), layoutScaleA);
     auto gmB = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(bGmAddr_), layoutB);
