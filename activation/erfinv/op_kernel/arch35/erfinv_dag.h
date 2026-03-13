@@ -13,8 +13,8 @@
  * \brief
  */
 
-#ifndef CANN_CUSTOM_OPS_ERFINV_DAG_H
-#define CANN_CUSTOM_OPS_ERFINV_DAG_H
+#ifndef OP_NN_ACTIVATION_ERFINV_DAG_H
+#define OP_NN_ACTIVATION_ERFINV_DAG_H
 
 #include "atvoss/util/dag.h"
 #include "atvoss/util/vec.h"
@@ -63,4 +63,4 @@ struct ErfinvDAG {
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 } // namespace ErfinvOp
-#endif // CANN_CUSTOM_OPS_ERFINV_DAG_H
+#endif // OP_NN_ACTIVATION_ERFINV_DAG_H

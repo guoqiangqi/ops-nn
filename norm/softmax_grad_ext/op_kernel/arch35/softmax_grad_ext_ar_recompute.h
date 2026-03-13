@@ -13,8 +13,8 @@
  * \brief
  */
 
-#ifndef SOFTMAX_GRAD_AR_RECOMPUTE_H
-#define SOFTMAX_GRAD_AR_RECOMPUTE_H
+#ifndef SOFTMAX_GRAD_EXT_AR_RECOMPUTE_H
+#define SOFTMAX_GRAD_EXT_AR_RECOMPUTE_H
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
@@ -22,8 +22,7 @@
 #include "../inc/kernel_utils.h"
 #include "softmax_grad_ext_base.h"
 
-namespace SoftmaxGradExt
-{
+namespace SoftmaxGradExt {
 using namespace AscendC;
 
 static constexpr int64_t AR_RECOMPUTE_SUM_BUFFER_BTYES = 32;
@@ -36,15 +35,15 @@ static constexpr int32_t AR_BUFFER_BUM = 2;
 static constexpr int32_t DOUBLE_BUFFER = 2;
 
 template <typename T>
-class SoftmaxGradExtARRecompute : public SoftmaxGradExtBase
-{
+class SoftmaxGradExtARRecompute : public SoftmaxGradExtBase {
 public:
     __aicore__ inline SoftmaxGradExtARRecompute(TPipe* pipe)
     {
         pipe_ = pipe;
     };
 
-    __aicore__ inline void Init(GM_ADDR grad, GM_ADDR x1, GM_ADDR x2, GM_ADDR y, const SoftmaxGradExtARRecomputeTilingData* tilingData);
+    __aicore__ inline void Init(
+        GM_ADDR grad, GM_ADDR x1, GM_ADDR x2, GM_ADDR y, const SoftmaxGradExtARRecomputeTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -55,17 +54,20 @@ private:
     __aicore__ inline void MainBlockVF(__local_mem__ float* dst, uint32_t ubFactor);
     __aicore__ inline void FoldBlockVF(__local_mem__ float* dst, uint32_t ubFactor);
 
-    __aicore__ inline void LastReduceSum(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
-                                         const LocalTensor<float>& reduceSumTempTensor, const int64_t aSize,
-                                         const int64_t rSize, const int64_t stride);
+    __aicore__ inline void LastReduceSum(
+        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
+        const LocalTensor<float>& reduceSumTempTensor, const int64_t aSize, const int64_t rSize, const int64_t stride);
 
-    __aicore__ inline void LastReduceSumSmallR(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
-                                               const int64_t aSize, const int64_t rSize, const int64_t stride);
+    __aicore__ inline void LastReduceSumSmallR(
+        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t aSize,
+        const int64_t rSize, const int64_t stride);
 
-    __aicore__ inline void LoadTensorForDtypeT(__local_mem__ T* src, AscendC::MicroAPI::RegTensor<float>& dst,
-                                                AscendC::MicroAPI::MaskReg& pregMask, uint32_t offset);
-    __aicore__ inline void StoreTensorForDtypeTOut(__local_mem__ T* dst, AscendC::MicroAPI::RegTensor<float>& src,
-                                                   AscendC::MicroAPI::MaskReg& preg, uint32_t offset);
+    __aicore__ inline void LoadTensorForDtypeT(
+        __local_mem__ T* src, AscendC::MicroAPI::RegTensor<float>& dst, AscendC::MicroAPI::MaskReg& pregMask,
+        uint32_t offset);
+    __aicore__ inline void StoreTensorForDtypeTOut(
+        __local_mem__ T* dst, AscendC::MicroAPI::RegTensor<float>& src, AscendC::MicroAPI::MaskReg& preg,
+        uint32_t offset);
 
     __aicore__ inline void CopyInX(int64_t xGmOffset, uint32_t ubFactor);
     __aicore__ inline void CopyInXOnePoint(int64_t xGmOffset, uint32_t ubFactor);
@@ -98,13 +100,13 @@ protected:
 };
 
 template <typename T>
-__aicore__ inline void SoftmaxGradExtARRecompute<T>::Init(GM_ADDR grad, GM_ADDR x0, GM_ADDR x1, GM_ADDR y,
-                                                       const SoftmaxGradExtARRecomputeTilingData* tilingData)
+__aicore__ inline void SoftmaxGradExtARRecompute<T>::Init(
+    GM_ADDR grad, GM_ADDR x0, GM_ADDR x1, GM_ADDR y, const SoftmaxGradExtARRecomputeTilingData* tilingData)
 {
     tl_ = tilingData;
 
     // 普通核数量，比如coreNum为48，a为95，那么普通核处理2个a，其中一个尾核处理1个a
-    int64_t rowBlockCount = ops::FloorDiv(tl_->a, tl_->aBlockFactor); // 普通核数量
+    int64_t rowBlockCount = ops::FloorDiv(tl_->a, tl_->aBlockFactor);     // 普通核数量
     int64_t tailBlockFactor = tl_->a - rowBlockCount * tl_->aBlockFactor; // 尾核处理a的数量
 
     // 设置currentRowBlock_，当前核计算的a数量
@@ -132,19 +134,19 @@ __aicore__ inline void SoftmaxGradExtARRecompute<T>::Init(GM_ADDR grad, GM_ADDR 
     pipe_->InitBuffer(x0Queue_, DOUBLE_BUFFER, tl_->ubFactor * sizeof(T));
     pipe_->InitBuffer(x1Queue_, DOUBLE_BUFFER, tl_->ubFactor * sizeof(T));
     pipe_->InitBuffer(yQueue_, DOUBLE_BUFFER, tl_->ubFactor * sizeof(float));
-    pipe_->InitBuffer(xSumBuffer_, AR_RECOMPUTE_SUM_BUFFER_BTYES); // 32B
+    pipe_->InitBuffer(xSumBuffer_, AR_RECOMPUTE_SUM_BUFFER_BTYES);          // 32B
     pipe_->InitBuffer(reduceSumTempTensor_, AR_RECOMPUTE_BINARY_TMP_BTYES); // 512B
-    pipe_->InitBuffer(cachebuffer_, AR_RECOMPUTE_BINARY_CACHE_BTYES); // 2048B
+    pipe_->InitBuffer(cachebuffer_, AR_RECOMPUTE_BINARY_CACHE_BTYES);       // 2048B
 }
 
 template <typename T>
 __aicore__ inline void SoftmaxGradExtARRecompute<T>::Process()
 {
-    int64_t xDimOffsetPerCore = tl_->aBlockFactor * blockIdx_;  // 每个核按行的维度偏移，48核，阿伟95，每个核偏移2
+    int64_t xDimOffsetPerCore = tl_->aBlockFactor * blockIdx_; // 每个核按行的维度偏移，48核，阿伟95，每个核偏移2
     if (isX2Scalar_ == 0) {
         // 每个核计算a的个数的for循环
         for (uint64_t rowIdx = 0; rowIdx < currentRowBlock_; rowIdx++) {
-            int64_t xDimOffset = (xDimOffsetPerCore + rowIdx) * tl_->r;  // 每行的偏移地址，偏移量为r
+            int64_t xDimOffset = (xDimOffsetPerCore + rowIdx) * tl_->r; // 每行的偏移地址，偏移量为r
             // 最终ReduceSum放在 xSumTensor_
             CalcReduceSum(xDimOffset);
 
@@ -163,7 +165,7 @@ __aicore__ inline void SoftmaxGradExtARRecompute<T>::Process()
     } else {
         // 每个核计算a的个数的for循环
         for (uint64_t rowIdx = 0; rowIdx < currentRowBlock_; rowIdx++) {
-            int64_t xDimOffset = (xDimOffsetPerCore + rowIdx) * tl_->r;  // 每行的偏移地址，偏移量为r
+            int64_t xDimOffset = (xDimOffsetPerCore + rowIdx) * tl_->r; // 每行的偏移地址，偏移量为r
             // 最终ReduceSum放在 xSumTensor_
             CalcReduceSum(xDimOffset);
 
@@ -188,10 +190,10 @@ template <typename T>
 __aicore__ inline void SoftmaxGradExtARRecompute<T>::CalcReduceSum(int64_t xDimOffset)
 {
     LocalTensor<float> reduceSumTempLocal = reduceSumTempTensor_.Get<float>(); // 大小为512B
-    LocalTensor<float> cacheLocal = cachebuffer_.Get<float>(); // 大小为2048B
-    LocalTensor<float> xSum = xSumBuffer_.Get<float>(); // 大小为32B
+    LocalTensor<float> cacheLocal = cachebuffer_.Get<float>();                 // 大小为2048B
+    LocalTensor<float> xSum = xSumBuffer_.Get<float>();                        // 大小为32B
 
-    LocalTensor<float> xTmp = yQueue_.AllocTensor<float>();  // 复用y做二分累加
+    LocalTensor<float> xTmp = yQueue_.AllocTensor<float>(); // 复用y做二分累加
     __local_mem__ float* xTmpLocal = (__local_mem__ float*)xTmp.GetPhyAddr();
 
     // ub间累加fold折叠到main
@@ -334,7 +336,7 @@ __aicore__ inline void SoftmaxGradExtARRecompute<T>::CalcOutVF(uint32_t ubFactor
             LoadTensorForDtypeT(gradLocal, gradReg, pregMask, offset);
             LoadTensorForDtypeT(x0Local, x0Reg, pregMask, offset);
             LoadTensorForDtypeT(x1Local, x1Reg, pregMask, offset);
-    
+
             // 计算公式：yi = (x0i * gradi - x0i * (reduceSum)) * x1i
             // 计算公式：x0i * gradi
             Mul(gradReg, gradReg, x0Reg, pregMask);
@@ -382,7 +384,7 @@ __aicore__ inline void SoftmaxGradExtARRecompute<T>::CalcOutVFSameShape(uint32_t
             LoadTensorForDtypeT(gradLocal, gradReg, pregMask, offset);
             LoadTensorForDtypeT(x0Local, x0Reg, pregMask, offset);
             LoadTensorForDtypeT(x1Local, x1Reg, pregMask, offset);
-    
+
             // 计算公式：yi = (x0i * gradi - x0i * (reduceSum)) * x1i
             // 计算公式：x0i * gradi
             Mul(gradReg, gradReg, x0Reg, pregMask);
@@ -402,12 +404,13 @@ __aicore__ inline void SoftmaxGradExtARRecompute<T>::CalcOutVFSameShape(uint32_t
 
 // 从UB搬到寄存器的同时转换数据类型
 template <typename T>
-__aicore__ inline void SoftmaxGradExtARRecompute<T>::LoadTensorForDtypeT(__local_mem__ T* src, AscendC::MicroAPI::RegTensor<float>& dst,
-                                                                      AscendC::MicroAPI::MaskReg& pregMask, uint32_t offset)
+__aicore__ inline void SoftmaxGradExtARRecompute<T>::LoadTensorForDtypeT(
+    __local_mem__ T* src, AscendC::MicroAPI::RegTensor<float>& dst, AscendC::MicroAPI::MaskReg& pregMask,
+    uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
         DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(dst, (__local_mem__ float*)src + offset);
-    } else {  // fp16、bf16
+    } else { // fp16、bf16
         AscendC::MicroAPI::RegTensor<T> xFp16;
         DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(xFp16, ((__local_mem__ T*)src + offset));
         Cast<float, T, castTraitFp16ToFp32>(dst, xFp16, pregMask);
@@ -416,10 +419,8 @@ __aicore__ inline void SoftmaxGradExtARRecompute<T>::LoadTensorForDtypeT(__local
 
 // 从寄存器搬到UB的同时转换为原来数据类型
 template <typename T>
-__aicore__ inline void SoftmaxGradExtARRecompute<T>::StoreTensorForDtypeTOut(__local_mem__ T* dst,
-                                                                          AscendC::MicroAPI::RegTensor<float>& src,
-                                                                          AscendC::MicroAPI::MaskReg& preg,
-                                                                          uint32_t offset)
+__aicore__ inline void SoftmaxGradExtARRecompute<T>::StoreTensorForDtypeTOut(
+    __local_mem__ T* dst, AscendC::MicroAPI::RegTensor<float>& src, AscendC::MicroAPI::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
         DataCopy<T, AscendC::MicroAPI::StoreDist::DIST_NORM>(dst + offset, src, preg);
@@ -510,22 +511,20 @@ __aicore__ inline void SoftmaxGradExtARRecompute<T>::CopyInXOnePoint(int64_t xGm
     gradQueue_.EnQue(grad);
 
     DataCopyExtParams x2CopyParams{
-            static_cast<uint16_t>(1), static_cast<uint32_t>(sizeof(T)), static_cast<uint32_t>(0),
-            static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+        static_cast<uint16_t>(1), static_cast<uint32_t>(sizeof(T)), static_cast<uint32_t>(0), static_cast<uint32_t>(0),
+        static_cast<uint32_t>(0)};
     DataCopyPadExtParams<T> x2PadParams{true, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<T>(0.0)};
 
     LocalTensor<T> x1 = x1Queue_.AllocTensor<T>();
     DataCopyPad(x1, x1Gm_[0], x2CopyParams, x2PadParams);
-    x1Queue_.EnQue(x1); 
+    x1Queue_.EnQue(x1);
 }
 
 // 最终的ReduceSum
 template <typename T>
-__aicore__ inline void SoftmaxGradExtARRecompute<T>::LastReduceSum(const LocalTensor<float>& dstTensor,
-                                                                const LocalTensor<float>& srcTensor,
-                                                                const LocalTensor<float>& reduceSumTempTensor,
-                                                                const int64_t aSize, const int64_t rSize,
-                                                                const int64_t stride)
+__aicore__ inline void SoftmaxGradExtARRecompute<T>::LastReduceSum(
+    const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
+    const LocalTensor<float>& reduceSumTempTensor, const int64_t aSize, const int64_t rSize, const int64_t stride)
 {
     if (aSize <= 0 || rSize <= 0) {
         return;
@@ -603,10 +602,9 @@ __aicore__ inline void SoftmaxGradExtARRecompute<T>::LastReduceSum(const LocalTe
 
 // R很小情况下的最终的ReduceSum
 template <typename T>
-__aicore__ inline void SoftmaxGradExtARRecompute<T>::LastReduceSumSmallR(const LocalTensor<float>& dstTensor,
-                                                                      const LocalTensor<float>& srcTensor,
-                                                                      const int64_t aSize, const int64_t rSize,
-                                                                      const int64_t stride)
+__aicore__ inline void SoftmaxGradExtARRecompute<T>::LastReduceSumSmallR(
+    const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t aSize, const int64_t rSize,
+    const int64_t stride)
 {
     if (aSize <= 0) {
         return;
@@ -672,5 +670,5 @@ __aicore__ inline void SoftmaxGradExtARRecompute<T>::LastReduceSumSmallR(const L
     }
 }
 
-}  // namespace SoftmaxGradExt
-#endif  // SOFTMAX_GRAD_AR_RECOMPUTE_H
+} // namespace SoftmaxGradExt
+#endif // SOFTMAX_GRAD_EXT_AR_RECOMPUTE_H
