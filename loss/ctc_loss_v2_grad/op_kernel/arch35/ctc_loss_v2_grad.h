@@ -366,7 +366,7 @@ __aicore__ inline void CTCLossV2Grad<T, DataType, ThreadType>::Process()
             (__gm__ DataType*)(targetLengthsGm.GetPhyAddr()), (__gm__ T*)(negLogLikelihoodGm.GetPhyAddr()),
             (__gm__ T*)(logAlphaGm.GetPhyAddr()), (__gm__ T*)(gradGm.GetPhyAddr()),
             (__gm__ float*)(logBetaGm.GetPhyAddr()), (__gm__ float*)(tempGradGm.GetPhyAddr()),
-            tilingData_->maxInputLength, tilingData_->batchSize, tilingData_->symbolSet, 0,
+            tilingData_->maxInputLength, tilingData_->batchSize, tilingData_->symbolSet, tilingData_->zeroInfinity,
             tilingData_->BLANK, tilingData_->logAlphaT, tilingData_->alphaLength, tilingData_->targetsDimNum,
             tilingData_->sDimRange);
 
@@ -378,7 +378,7 @@ __aicore__ inline void CTCLossV2Grad<T, DataType, ThreadType>::Process()
             (__gm__ T*)(negLogLikelihoodGm.GetPhyAddr()), (__gm__ T*)(logAlphaGm.GetPhyAddr()),
             (__gm__ volatile T*)(gradGm.GetPhyAddr()), (__gm__ volatile float*)(logBetaGm.GetPhyAddr()),
             (__gm__ volatile float*)(tempGradGm.GetPhyAddr()), tilingData_->maxInputLength, tilingData_->batchSize,
-            tilingData_->symbolSet, 0, tilingData_->BLANK, tilingData_->logAlphaT,
+            tilingData_->symbolSet, tilingData_->zeroInfinity, tilingData_->BLANK, tilingData_->logAlphaT,
             tilingData_->alphaLength, tilingData_->targetsDimNum, tilingData_->sDimRange);
         SyncAll();
         Simt::VF_CALL<CalGradCompute<T, DataType, ThreadType, THREAD_NUM_1024>>(
@@ -388,7 +388,7 @@ __aicore__ inline void CTCLossV2Grad<T, DataType, ThreadType>::Process()
             (__gm__ T*)(negLogLikelihoodGm.GetPhyAddr()), (__gm__ T*)(logAlphaGm.GetPhyAddr()),
             (__gm__ T*)(gradGm.GetPhyAddr()), (__gm__ float*)(logBetaGm.GetPhyAddr()),
             (__gm__ float*)(tempGradGm.GetPhyAddr()), tilingData_->maxInputLength, tilingData_->batchSize,
-            tilingData_->symbolSet, 0);
+            tilingData_->symbolSet, tilingData_->zeroInfinity);
     }
 
     if constexpr (sizeof(ThreadType) == INT_SIZE_64) {
