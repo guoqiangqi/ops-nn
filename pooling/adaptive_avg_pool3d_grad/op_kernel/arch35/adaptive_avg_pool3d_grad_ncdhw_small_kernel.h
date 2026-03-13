@@ -184,7 +184,7 @@ private:
     int64_t outOffset_ = 0;
 };
 
-template <typename T, typename INDEX>
+template <typename T, typename INDEX, int64_t CHANNEL_LAST>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ParseTilingData(
     const AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35& tilingData)
 {
