@@ -151,8 +151,8 @@ protected:
         auto dataLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t)].template ReinterpretCast<float>();
         Duplicate(dataLocal[9 * BASE_TILE_SIZE], 0, BASE_TILE_SIZE);
         PIPE_V_S();
-        for (uint32_t i = 0; i < this->rows; i++) {
-            float vlaue = 127 - i;
+        for (int32_t i = 0; i < this->rows; i++) {
+            float vlaue = static_cast<float>(127 - i);
             int32_t index = 9 * BASE_TILE_SIZE + i;
             dataLocal.SetValue(index, vlaue);
         }
