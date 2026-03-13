@@ -42,7 +42,7 @@ static std::map<ge::Format, std::string> format2str = {
     {ge::Format::FORMAT_DHWNC, "DHWNC"}, {ge::Format::FORMAT_DHWCN, "DHWCN"}, {ge::Format::FORMAT_NDHWC, "NDHWC"},
     {ge::Format::FORMAT_NCDHW, "NCDHW"}};
 
-std::string OtherErrMsg(const std::string& error_detail) {
+static std::string OtherErrMsg(const std::string& error_detail) {
   std::string msg = error_detail;
   return msg;
 }

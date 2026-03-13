@@ -63,7 +63,7 @@ static bool GetDimInFormat(const std::string& opName, const std::string& formatS
     return true;
 }
 
-std::string OtherErrMsg(const std::string& error_detail) {
+static std::string OtherErrMsg(const std::string& error_detail) {
   std::string msg = error_detail;
   return msg;
 }
