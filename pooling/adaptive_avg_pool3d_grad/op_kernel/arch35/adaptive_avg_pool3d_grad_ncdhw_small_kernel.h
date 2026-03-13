@@ -51,9 +51,7 @@ public:
 
     __aicore__ inline void Init(
         GM_ADDR y_grad,
-        GM_ADDR x_grad,
-        TPipe& pipeIn,
-        const AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35& tilingData);
+        GM_ADDR x_grad);
 
     __aicore__ inline void ParseTilingData(
         const AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35& tilingData);
@@ -226,9 +224,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ParseTil
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Init(
     GM_ADDR y_grad,
-    GM_ADDR x_grad,
-    TPipe& pipeIn,
-    const AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35& tilingData)
+    GM_ADDR x_grad,)
 {
     ParseTilingData(tilingData);
 
