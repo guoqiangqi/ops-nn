@@ -114,10 +114,10 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, AvgPoolInp
 {
     auto inputX = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
-    auto inputShape = ops::EnsureNotScalar(inputX->GetStorageShape());
+    auto inputShape = Ops::NN::OpTiling::EnsureNotScalar(inputX->GetStorageShape());
     auto outX = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outX);
-    auto outShape = ops::EnsureNotScalar(outX->GetStorageShape());
+    auto outShape = Ops::NN::OpTiling::EnsureNotScalar(outX->GetStorageShape());
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     auto dtype = inputDesc->GetDataType();
@@ -152,8 +152,10 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, AvgPoolInp
                                         "AvgPoolV2: only support NCHW and NHWC, not support format.");
         return ge::GRAPH_FAILED;
     }
-    inputData.inputShape = {inputShape.GetDim(commInfo.hDim), inputShape.GetDim(commInfo.wDim)};
-    inputData.outShape = {outShape.GetDim(commInfo.hDim), outShape.GetDim(commInfo.wDim)}; 
+    inputData.inputShape[H_DIM] = inputShape.GetDim(commInfo.hDim);
+    inputData.inputShape[W_DIM] = inputShape.GetDim(commInfo.wDim);
+    inputData.outShape[H_DIM] = outShape.GetDim(commInfo.hDim);
+    inputData.outShape[W_DIM] = outShape.GetDim(commInfo.wDim);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -180,7 +182,8 @@ static ge::graphStatus GetStrideInfo(gert::TilingContext* context, const gert::R
         hStride = stride->GetData()[commInfo.hDim];
         wStride = stride->GetData()[commInfo.wDim];
     }
-    inputData.stride = {hStride, wStride};
+    inputData.stride[H_DIM] = hStride;
+    inputData.stride[W_DIM] = wStride;
     OP_CHECK_IF(hStride <= 0 || wStride <= 0,
                     OP_LOGE(context->GetNodeName(),
                         "AvgPoolV2: The stride of the H and W dimensions should be greater than 0, not support [%ld, %ld]",
@@ -212,7 +215,8 @@ static ge::graphStatus GetKernelKsizeInfo(gert::TilingContext* context, const ge
         hKernelSize = kernelSize->GetData()[commInfo.hDim];
         wKernelSize = kernelSize->GetData()[commInfo.wDim];
     }
-    inputData.kernelSize = {hKernelSize, wKernelSize};
+    inputData.kernelSize[H_DIM] = hKernelSize;
+    inputData.kernelSize[W_DIM] = wKernelSize;
     
     OP_CHECK_IF(hKernelSize <= 0 || wKernelSize <= 0,
                     OP_LOGE(context->GetNodeName(),
@@ -226,13 +230,19 @@ static ge::graphStatus GetPadInfo(gert::TilingContext* context, const gert::Runt
                                   AvgPoolInputInfo& inputData, const AvgPoolV2Common& commInfo)
 {
     if (commInfo.padModeStr == "VALID") {
-        inputData.pad = {0, 0, 0, 0};  // top, bottom, left, right
+        inputData.pad[TOP_PAD_INDEX] = 0;
+        inputData.pad[BOTTOM_PAD_INDEX] = 0;
+        inputData.pad[LEFT_PAD_INDEX] = 0;
+        inputData.pad[RIGHT_PAD_INDEX] = 0;  // top, bottom, left, right
         if (inputData.ceilMode) {
             int64_t bottomPad = std::max(int64_t{0}, (inputData.outShape[H_DIM] - 1) * inputData.stride[H_DIM] +
                                                 inputData.kernelSize[H_DIM] - inputData.inputShape[H_DIM]);
             int64_t rightPad = std::max(int64_t{0}, (inputData.outShape[W_DIM] - 1) * inputData.stride[W_DIM] +
                                                 inputData.kernelSize[W_DIM] - inputData.inputShape[W_DIM]);    
-            inputData.pad = {0, bottomPad, 0, rightPad};
+            inputData.pad[TOP_PAD_INDEX] = 0;
+            inputData.pad[BOTTOM_PAD_INDEX] = bottomPad;
+            inputData.pad[LEFT_PAD_INDEX] = 0;
+            inputData.pad[RIGHT_PAD_INDEX] = rightPad;
         }
     } else if (commInfo.padModeStr == "SAME") {
         int64_t hPadNeed = std::max(int64_t{0}, (inputData.outShape[H_DIM] - 1) * inputData.stride[H_DIM] +
@@ -245,7 +255,10 @@ static ge::graphStatus GetPadInfo(gert::TilingContext* context, const gert::Runt
         int64_t leftPad = wPadNeed / DIGIT_TWO;
         int64_t rightPad = wPadNeed - leftPad;
         
-        inputData.pad = {topPad, bottomPad, leftPad, rightPad};
+        inputData.pad[TOP_PAD_INDEX] = topPad;
+        inputData.pad[BOTTOM_PAD_INDEX] = bottomPad;
+        inputData.pad[LEFT_PAD_INDEX] = leftPad;
+        inputData.pad[RIGHT_PAD_INDEX] = rightPad;
     } else if (commInfo.padModeStr == "CALCULATED") {
         auto padding = runtimeAttrs->GetListInt(PADS_POS);
         OP_CHECK_NULL_WITH_CONTEXT(context, padding);
@@ -266,7 +279,10 @@ static ge::graphStatus GetPadInfo(gert::TilingContext* context, const gert::Runt
                         "AvgPoolV2: The leftPad and rightPad should be less than ksize of the W dimension, not support [%ld, %ld]",
                          leftPad, rightPad),
                     return ge::GRAPH_FAILED);
-        inputData.pad = {topPad, bottomPad, leftPad, rightPad};
+        inputData.pad[TOP_PAD_INDEX] = topPad;
+        inputData.pad[BOTTOM_PAD_INDEX] = bottomPad;
+        inputData.pad[LEFT_PAD_INDEX] = leftPad;
+        inputData.pad[RIGHT_PAD_INDEX] = rightPad;
     }
     else {
         OP_LOGE(context, "AvgPoolV2: not support padmode %s", commInfo.padModeStr.c_str());
@@ -463,7 +479,10 @@ ge::graphStatus GetAvgPoolV2ShapeAttrsInfo(gert::TilingContext* context, AvgPool
                         OP_LOGE(context,
         "AvgPoolV2: when global_pooling is true, the outputshape in h-dim and w-dim must be 1 if the size \
 of corresponding inputshape is not zero"), return ge::GRAPH_FAILED);
-        inputData.pad = {0, 0, 0, 0};
+        inputData.pad[TOP_PAD_INDEX] = 0;
+        inputData.pad[BOTTOM_PAD_INDEX] = 0;
+        inputData.pad[LEFT_PAD_INDEX] = 0;
+        inputData.pad[RIGHT_PAD_INDEX] = 0;
         inputData.stride = inputData.inputShape;
         inputData.kernelSize = inputData.inputShape;
         if (inputData.divisorOverride == 0) {
