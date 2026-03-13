@@ -152,9 +152,9 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
         transOutRowAlign * ncVecLen * baseData.inputBytes;
 
     splitData.totalBufferSize =
-        splitData.gradBufferSize +
+        (splitData.gradBufferSize +
         splitData.outputBufferSize +
-        3 * splitData.avgValueBufferSize;
+        3 * splitData.avgValueBufferSize) * 2;
 }
 
 bool AdaptiveAvgPool3dGradTilingSmallKernel::IsMeetTargetCoreNum()
