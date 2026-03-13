@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file avg_pool_v2_tiling_common.cpp
+ * \file avg_pool_v2_common_tiling.cpp
  * \brief
  */
 //#include "external/exe_graph/runtime/shape.h"
@@ -19,7 +19,7 @@
 //#include "op_tiling_util.h"
 //#include "graph/utils/op_desc_utils.h"
 #include "platform/platform_info.h"
-#include "avg_pool_v2_tiling_common.h"
+#include "avg_pool_v2_common_tiling.h"
 
 using namespace AscendC;
 using namespace ge;

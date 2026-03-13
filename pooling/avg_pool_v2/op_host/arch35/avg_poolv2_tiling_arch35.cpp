@@ -13,7 +13,7 @@
  * \brief tiling function of avg_pool_v2
  */
 #include "register/op_impl_registry.h"
-#include "avg_pool_v2_tiling_common.h"
+#include "avg_pool_v2_common_tiling.h"
 
 using namespace ge;
 
