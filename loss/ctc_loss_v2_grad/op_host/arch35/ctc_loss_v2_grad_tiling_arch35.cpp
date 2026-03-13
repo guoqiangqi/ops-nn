@@ -327,7 +327,7 @@ ge::graphStatus CTCLossV2GradTiling4AscendC::Init()
         return ge::GRAPH_FAILED);
     const auto* zeroInfinityPtr = attrs->GetAttrPointer<bool>(2);
     OP_CHECK_NULL_WITH_CONTEXT(context_, zeroInfinityPtr);
-    zeroInfinity = (* zeroInfinityPtr) ? 1 : 0;
+    zeroInfinity = (*zeroInfinityPtr) ? 1 : 0;
     return InitSimtParams();
 }
 
