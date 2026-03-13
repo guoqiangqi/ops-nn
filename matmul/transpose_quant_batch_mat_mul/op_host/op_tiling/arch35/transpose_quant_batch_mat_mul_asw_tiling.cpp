@@ -28,19 +28,18 @@ MM_REGISTER_TILING_TEMPLATE(TransposeQuantBatchMatMul, TransposeQuantBatchMatMul
 ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
 {
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
-
-    runInfo_.baseM = std::min(args_.mValue, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
-    runInfo_.baseM = ops::CeilAlign(runInfo_.baseM, CUBE_BLOCK);
-    runInfo_.baseN = std::min(args_.nValue, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
-    runInfo_.baseN = ops::CeilAlign(runInfo_.baseN, L1_ALIGN_SIZE);
-    uint64_t baseKDefaultSize = BASIC_BLOCK_SIZE_128;
-    runInfo_.baseK = ops::CeilAlign(std::min(baseKDefaultSize, args_.kValue), CUBE_REDUCE_BLOCK);
-    AdjustBasicBlock();
-    runInfo_.singleCoreM = runInfo_.baseM;
-    runInfo_.singleCoreN = runInfo_.baseN;
     if (IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX))) {
         CalL1Tiling();
     } else {
+        runInfo_.baseM = std::min(args_.mValue, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
+        runInfo_.baseM = ops::CeilAlign(runInfo_.baseM, CUBE_BLOCK);
+        runInfo_.baseN = std::min(args_.nValue, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
+        runInfo_.baseN = ops::CeilAlign(runInfo_.baseN, L1_ALIGN_SIZE);
+        uint64_t baseKDefaultSize = BASIC_BLOCK_SIZE_128;
+        runInfo_.baseK = ops::CeilAlign(std::min(baseKDefaultSize, args_.kValue), CUBE_REDUCE_BLOCK);
+        AdjustBasicBlock();
+        runInfo_.singleCoreM = runInfo_.baseM;
+        runInfo_.singleCoreN = runInfo_.baseN;
         MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     }
     return ge::GRAPH_SUCCESS;
