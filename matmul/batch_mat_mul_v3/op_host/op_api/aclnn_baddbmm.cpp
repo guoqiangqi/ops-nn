@@ -191,9 +191,6 @@ static aclnnStatus CheckInputParams(
     // 5. 检查batch1, batch2和out的format是否一致，self存在与其他输入format不一样的情况
     CHECK_RET(CheckFormat(batch1, batch2, out), ACLNN_ERR_PARAM_INVALID);
 
-    // 6. 检查cubeMathType是否支持
- 	CHECK_RET(CheckCubeMathTypeForAddMm(batch1, batch2, self, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
-
     return ACLNN_SUCCESS;
 }
 
@@ -269,12 +266,6 @@ public:
             convOut = bmmOut;
             return ACLNN_SUCCESS;
         }
-        if (CheckGemmV3WithAlphaBeta(bias, matA, matB, cubeMathType)) {
-            const aclTensor* bmmOut = ExecGemmV3WithAlphaBetaOp(bias, matA, matB, alpha, beta, executor);
-            CHECK_RET(bmmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            convOut = bmmOut;
-            return ACLNN_SUCCESS;
-        }
         // self(bias) * beta
         const aclTensor* selfContiguous = l0op::Contiguous(bias, executor);
         CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -301,13 +292,13 @@ public:
         const aclTensor* addOut = nullptr;
         bool isInplace = bias->GetData() == output->GetData();
         if (std::abs(alpha->ToFloat() - 1.0f) <= std::numeric_limits<float>::epsilon()) {
-            // alpha == 1
+            // alpha == 0
             // addOut = mulOutCasted + bmmOutCasted
             addOut = reinterpret_cast<void*>(l0op::AddInplace) != nullptr && !isInplace && output->GetViewShape() == bmmOutCasted->GetViewShape() ?
                 l0op::AddInplace(mulOutCasted, bmmOutCasted, executor) :
                 l0op::Add(mulOutCasted, bmmOutCasted, executor);
         } else {
-            // alpha != 1
+            // alpha != 0
             // addOut = mulOutCasted + bmmOutCasted * alpha
             addOut = reinterpret_cast<void*>(l0op::AxpyInplace) != nullptr && !isInplace && output->GetViewShape() == bmmOutCasted->GetViewShape() ?
                 l0op::AxpyInplace(mulOutCasted, bmmOutCasted, alpha->ToFloat(), executor) :

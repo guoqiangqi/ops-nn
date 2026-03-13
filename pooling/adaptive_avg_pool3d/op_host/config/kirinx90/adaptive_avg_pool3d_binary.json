@@ -32,11 +32,6 @@
             "name": "output_size",
             "dtype": "list_int",
             "value": null
-          },
-          {
-            "name": "data_format",
-            "dtype": "string",
-            "value": "NDHWC"
           }
         ]
       },
@@ -71,11 +66,6 @@
             "name": "output_size",
             "dtype": "list_int",
             "value": null
-          },
-          {
-            "name": "data_format",
-            "dtype": "string",
-            "value": "NDHWC"
           }
         ]
       }

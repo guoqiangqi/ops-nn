@@ -386,7 +386,7 @@ protected:
             tilingData.sliceM = runInfo_.baseM;
             tilingData.srcNdStride = 1;
         }
-        tilingData.innerBatch = runInfo_.innerBatch;
+
         return ge::GRAPH_SUCCESS;
     };
 
@@ -408,24 +408,6 @@ protected:
         iterbatchTilingBasicData.l2CacheDisable =
             SetDisableL2cache(args_.mValue, args_.kValue, args_.kValue, args_.nValue);
         return ge::GRAPH_SUCCESS;
-    };
-
-    virtual ge::graphStatus GetTilingDataProcess(
-        BatchMatMulV3MergeBatchBasicTilingData &mergebatchTilingBasicData) const
-    {
-        mergebatchTilingBasicData.m = args_.mValue;
-        mergebatchTilingBasicData.n = args_.nValue;
-        mergebatchTilingBasicData.k = args_.kValue;
-        mergebatchTilingBasicData.b = batchInfo_->batchC;
-        mergebatchTilingBasicData.batchAL1 = runInfo_.mergeBatchAL1;
-        mergebatchTilingBasicData.batchBL1 = runInfo_.mergeBatchBL1;
-        mergebatchTilingBasicData.batchL0 = runInfo_.mergeBatchL0;
-        mergebatchTilingBasicData.baseK = runInfo_.baseK;
-        mergebatchTilingBasicData.kL1 = runInfo_.stepKa * runInfo_.baseK;
-        mergebatchTilingBasicData.isHf32 = args_.isHf32;
-        mergebatchTilingBasicData.l2CacheDisable =
-            SetDisableL2cache(args_.mValue, mergebatchTilingBasicData.kL1, mergebatchTilingBasicData.kL1, args_.nValue);
-        return ge::GRAPH_SUCCESS; 
     };
 
     virtual ge::graphStatus GetTilingDataProcess(BatchMatMulToMulBasicTilingData &matmulToMulBasicData) const
@@ -463,8 +445,7 @@ private:
         { ge::DT_FLOAT, matmul_tiling::DataType::DT_FLOAT },
         { ge::DT_BF16, matmul_tiling::DataType::DT_BF16 },
         { ge::DT_FLOAT8_E5M2, matmul_tiling::DataType::DT_FLOAT8_E5M2 },
-        { ge::DT_FLOAT8_E4M3FN, matmul_tiling::DataType::DT_FLOAT8_E4M3FN },
-        { ge::DT_INT8, matmul_tiling::DataType::DT_INT8 }
+        { ge::DT_FLOAT8_E4M3FN, matmul_tiling::DataType::DT_FLOAT8_E4M3FN }
     };
 };
 } // namespace matmul_v3

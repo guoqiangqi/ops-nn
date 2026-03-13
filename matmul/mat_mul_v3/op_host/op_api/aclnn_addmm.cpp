@@ -99,7 +99,7 @@ static inline bool CheckWeightNzDtypeValid(
     return true;
 }
 
-static inline bool CheckMatmul(const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2)
+static inline bool CheckMatmul(const aclTensor* mat1, const aclTensor* mat2)
 {
     // check mat1 dims number is 2
     OP_CHECK_WRONG_DIMENSION(mat1, 2, return false);
@@ -112,24 +112,13 @@ static inline bool CheckMatmul(const aclTensor* self, const aclTensor* mat1, con
         return false;
     }
 
-    if (self->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The formats of self should be ND, but the actual formats are [%s]",
-                op::ToString(self->GetStorageFormat()).GetString());
-        return false;
-    }
-
     return true;
 }
 
 static inline bool CheckBroadcast(const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2)
 {
-    if (self->GetViewShape().GetDimNum() > 2) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dim of self should be less than 3.");
-        return false;
-    }
-    if (self->GetStorageShape().GetDimNum() < 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Self can not be empty.");
+    if (self->GetViewShape().GetDimNum() != 1 && self->GetViewShape().GetDimNum() != 2) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dim of self should be 1 or 2.");
         return false;
     }
     op::Shape matmulShape = {(mat1->GetViewShape())[0], (mat2->GetViewShape())[1]};
@@ -177,8 +166,8 @@ static aclnnStatus CheckInputParams(AclnnAddmmTensor& addmmTensor, int8_t cubeMa
         archRule -> CheckInput(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.self, addmmTensor.out, cubeMathType),
         ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查self, mat1和mat2是否满足matmul条件
-    CHECK_RET(CheckMatmul(addmmTensor.self, addmmTensor.mat1, addmmTensor.mat2), ACLNN_ERR_PARAM_INVALID);
+    // 3. 检查mat1和mat2是否满足matmul条件
+    CHECK_RET(CheckMatmul(addmmTensor.mat1, addmmTensor.mat2), ACLNN_ERR_PARAM_INVALID);
 
     // 4. 检查self和mat1@mat2是否能broadcast
     CHECK_RET(CheckBroadcast(addmmTensor.self, addmmTensor.mat1, addmmTensor.mat2), ACLNN_ERR_PARAM_INVALID);
@@ -186,10 +175,6 @@ static aclnnStatus CheckInputParams(AclnnAddmmTensor& addmmTensor, int8_t cubeMa
     // 5. 检查out必须和mat1@mat2的shape一致
     CHECK_RET(CheckOutShape(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out), ACLNN_ERR_PARAM_INVALID);
 
-    // 6. 检查是否满足GemmV3BaseKernel条件。
-    CHECK_RET(
-        CheckCubeMathTypeForAddMm(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.self, addmmTensor.out, cubeMathType),
-        ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
@@ -502,12 +487,6 @@ public:
     using MatmulGraphImpl::MatmulGraphImpl;
 
     aclnnStatus Impl() override{
-        if (CheckGemmV3WithAlphaBeta(bias, matA, matB, cubeMathType)) {
-            auto outGemmV3 = ExecGemmV3WithAlphaBetaOp(bias, matA, matB, alpha, beta, executor);
-            CHECK_RET(outGemmV3 != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            convOut = outGemmV3;
-            return ACLNN_SUCCESS;
-        }
         // 执行 Muls: out1 = beta * bias
         const aclTensor* out1 = MulsProcess(bias, beta, executor);
         CHECK_RET(out1 != nullptr, ACLNN_ERR_INNER_NULLPTR);

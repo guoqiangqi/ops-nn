@@ -67,15 +67,15 @@ aclnnStatus aclnnNLLLoss2d(
 
 - **参数说明**
 
-   <table style="undefined;table-layout: fixed; width: 1446px"><colgroup>
-    <col style="width: 158px">
-    <col style="width: 120px">
-    <col style="width: 290px">
-    <col style="width: 320px">
-    <col style="width: 218px">
-    <col style="width: 115px">
-    <col style="width: 120px">
-    <col style="width: 145px">
+  <table style="undefined;table-layout: fixed; width: 1312px"><colgroup>
+      <col style="width: 158px">
+      <col style="width: 120px">
+      <col style="width: 253px">
+      <col style="width: 283px">
+      <col style="width: 218px">
+      <col style="width: 110px">
+      <col style="width: 102px">
+      <col style="width: 108px">
       </colgroup>
       <thead>
         <tr>
@@ -96,7 +96,7 @@ aclnnStatus aclnnNLLLoss2d(
         <td>输入公式中的x，shape为4维，第2维是C，C表示类别数。</td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
-        <td>4</td>
+        <td>-</td>
         <td>√</td>
       </tr>
       <tr>
@@ -106,7 +106,7 @@ aclnnStatus aclnnNLLLoss2d(
         <td><ul><li>公式中的y，shape为3维</li><li>target的第1维与self的第1维相等、target的第2维与self的第3维相等、target的第3维与self的第4维相等</li><li>其中每个元素的取值范围是[0, C - 1]</li></ul></td>
         <td>INT64、UINT8、INT32</td>
         <td>ND</td>
-        <td>3</td>
+        <td>-</td>
         <td>√</td>
       </tr>
       <tr>
@@ -189,10 +189,10 @@ aclnnStatus aclnnNLLLoss2d(
 
   第一段接口完成入参校验，出现以下场景时报错：
 
-    <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
-      <col style="width: 300px">
-      <col style="width: 134px">
-      <col style="width: 716px">
+    <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
+      <col style="width: 276px">
+      <col style="width: 132px">
+      <col style="width: 836px">
       </colgroup>
       <thead>
       <tr>
@@ -227,10 +227,10 @@ aclnnStatus aclnnNLLLoss2d(
 
 - **参数说明**
 
-  <table style="undefined;table-layout: fixed; width: 1151px"><colgroup>
-      <col style="width: 184px">
-      <col style="width: 134px">
-      <col style="width: 833px">
+  <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
+      <col style="width: 200px">
+      <col style="width: 162px">
+      <col style="width: 882px">
       </colgroup>
       <thead>
       <tr>

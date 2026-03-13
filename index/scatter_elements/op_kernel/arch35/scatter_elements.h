@@ -18,6 +18,7 @@
 #include "kernel_operator.h"
 #if ASC_DEVKIT_MAJOR >=9
 #include "basic_api/kernel_basic_intf.h"
+#include "micro_api/kernel_micro_intf.h"
 #endif
 
 

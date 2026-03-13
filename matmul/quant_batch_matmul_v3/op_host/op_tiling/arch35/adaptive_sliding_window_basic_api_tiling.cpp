@@ -15,7 +15,7 @@
 
 #include "common/op_host/op_tiling/tiling_type.h"
 #include "log/log.h"
-#include "error_util.h"
+#include "common/inc/error_util.h"
 #include "adaptive_sliding_window_basic_api_tiling.h"
 
 using Ops::NN::MathUtil;
@@ -272,6 +272,10 @@ bool AdaptiveSlidingWindowBasicAPITiling::AnalyseSlidingWinInfo()
     if (adaptiveWin_.useTailWinLogic) {
         if (isAFullLoad_) {
             AdaptiveSlidingWindowTiling::CalcTailBasicBlockAfullLoad();
+            // 切低阶api大于1轮时，A全载的mBlockCnt超过1时不能使能尾块切分，否则以当前blocksch会有精度问题
+            if (adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && adaptiveWin_.mBlockCnt != 1UL) {
+                adaptiveWin_.nTailTile = 1UL;
+            }
         } else {
             AdaptiveSlidingWindowTiling::CalcTailBasicBlock();
         }

@@ -20,6 +20,7 @@
 #define ORIG_DTYPE_START DT_BF16
 #define __CCE_UT_TEST__
 
+#define __aicore__
 
 struct ApplyFusedEmaAdamUtTilingData {
     float lr = 1e-3;

@@ -1366,16 +1366,6 @@
   </tr>
   <tr>
     <td>index</td>
-    <td><a href="../../index/broadcast_gradient_args/README.md">broadcast_gradient_args</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>接收两个输入shape，并输出两个整数向量，通过广播机制，分别得出两个输入shape在梯度计算时需要在哪些维度上进行聚合。</td>
-  </tr>
-  <tr>
-    <td>index</td>
     <td><a href="../../index/embedding_bag/README.md">embedding_bag</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1677,16 +1667,6 @@
   <tr>
     <td>index</td>
     <td><a href="../../index/scatter_update/README.md">scatter_update</a></td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
-  </tr>
-  <tr>
-    <td>index</td>
-    <td><a href="../../index/tf_scatter_add/README.md">tf_scatter_add</a></td>
     <td>✗</td>
     <td>✓</td>
     <td>✓</td>
@@ -2496,16 +2476,6 @@
   </tr>
   <tr>
     <td>norm</td>
-    <td><a href="../../norm/layer_norm/README.md">layer_norm</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>对指定层进行均值为0、标准差为1的归一化计算。</td>
-  </tr>
-  <tr>
-    <td>norm</td>
     <td><a href="../../norm/layer_norm_grad/README.md">layer_norm_grad</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2523,16 +2493,6 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>LayerNormV4的反向传播。用于计算输入张量的梯度，以便在反向传播过程中更新模型参数。</td>
-  </tr>
-  <tr>
-    <td>norm</td>
-    <td><a href="../../norm/layer_norm_quant/README.md">layer_norm_quant</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>AI Core</td>
-    <td>算子将LayerNorm归一化输出和下游的量化算子融合起来，减少搬入搬出操作。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -3103,16 +3063,6 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>完成量化计算参数scale数据类型的转换，将FLOAT32的数据类型转换为硬件需要的UINT64类型。</td>
-  </tr>
-  <tr>
-    <td>quant</td>
-    <td><a href="../../quant/ifmr/README.md">ifmr</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>输入特征图重建的量化方法。</td>
   </tr>
    <tr>
     <td>rnn</td>

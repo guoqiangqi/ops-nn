@@ -26,15 +26,14 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
 #include "../op_kernel/arch35/instance_norm_tiling_data.h"
-#include "op_host/tiling_base.h"
-#include "op_host/tiling_util.h"
+#include "tiling_base/tiling_base.h"
+#include "tiling_base/tiling_util.h"
 #include "op_common/op_host/util/platform_util.h"
-#include "op_host/tiling_templates_registry.h"
+#include "tiling_base/tiling_templates_registry.h"
 
 using namespace Ops::NN::Optiling;
 
 namespace optiling {
-static constexpr uint64_t IN_REDUCE_EMPTY_PRIORITY = 5000;
 static constexpr uint64_t IN_AR_FULL_REDUCE_PRIORITY = 9000;
 static constexpr uint64_t IN_AR_WELFORD_PRIORITY = 9100;
 static constexpr uint64_t IN_ARA_FULL_REDUCE_PRIORITY = 10000;
@@ -83,7 +82,7 @@ protected:
     ge::graphStatus CheckXYShapeValid();
     ge::graphStatus CheckGammaBettaShapeValid();
     ge::graphStatus CheckMeanVarianceShapeValid();
-    ge::graphStatus CheckShapeAllNotNegative(gert::Shape& shape);
+    ge::graphStatus CheckShapeAllPositive(gert::Shape& shape);
 protected:
     int64_t a1;
     int64_t a0;
@@ -107,20 +106,6 @@ protected:
     gert::Shape xStorageShape;
 };
 
-class InstanceNormReduceEmptyTiling : public InstanceNormRegbaseTilingBase {
-public:
-    explicit InstanceNormReduceEmptyTiling(gert::TilingContext* context) : InstanceNormRegbaseTilingBase(context)
-    {}
-    ~InstanceNormReduceEmptyTiling() override = default;
-    void Reset(gert::TilingContext* context) override;
-protected:
-    bool IsCapable() override;
-    uint64_t GetTilingKey() const override;
-    ge::graphStatus DoOpTiling() override;
-    ge::graphStatus PostTiling() override;
-private:
-    InstanceNormReduceEmptyTilingData td_;
-};
 
 class InstanceNormARFullReduceTiling : public InstanceNormRegbaseTilingBase {
 public:
@@ -157,7 +142,7 @@ protected:
     bool IsCapable() override;
     uint64_t GetTilingKey() const override;
     ge::graphStatus DoOpTiling() override;
-    ge::graphStatus DoLibApiTiling() override;
+    ge::graphStatus DoLibApiTiling();
     ge::graphStatus PostTiling() override;
     bool IsValidwelfordTileLength(int64_t welfordTileLength);
     int64_t GammaBetaTypeSize = 1;
@@ -192,7 +177,7 @@ protected:
     uint64_t GetTilingKey() const override;
     ge::graphStatus PostTiling() override;
     void SetInputInfo();
-    ge::graphStatus BinaryAddTiling(int64_t elemSize, int64_t gammaElemSize, int64_t tileA0Len);
+    ge::graphStatus BinaryAddTiling(int64_t elemSize, int64_t weightElemSize, int64_t theLeastAPerCore);
 private:
     int64_t blockNum;   // 这个变量要合并到基类里面去
     InstanceNormARAWelfordTilingData td_;

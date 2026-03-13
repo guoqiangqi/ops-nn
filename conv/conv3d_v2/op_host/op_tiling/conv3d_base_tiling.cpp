@@ -97,7 +97,7 @@ void Conv3dBaseTiling::GetConv3DParasHf32Mode(const uint32_t enableHf32Idx, uint
     return;
 }
 
-bool Conv3dBaseTiling::Is3DFp32InputFp32Output() const
+bool Conv3dBaseTiling::Is3DFp32InputFp32Output()
 {
     // HF32 is only applicable when fmap/weight/output(/bias) are all FP32.
     // Use GE context dtypes directly so this check is valid before descInfo_/flagInfo_ are synced.
@@ -133,7 +133,7 @@ void Conv3dBaseTiling::GetDescInfo()
               (GetPrimaryFormat(context_->GetInputDesc(INPUT_WEIGHT_INDEX)->GetStorageFormat()));
     descInfo_.weightDtype = context_->GetInputDesc(INPUT_WEIGHT_INDEX)->GetDataType();
     descInfo_.outFormat = static_cast<ge::Format>
-              (GetPrimaryFormat(context_->GetOutputDesc(OUTPUT_INDEX)->GetStorageFormat()));
+              (GetPrimaryFormat(context_->GetInputDesc(OUTPUT_INDEX)->GetStorageFormat()));
     descInfo_.outDtype = context_->GetOutputDesc(OUTPUT_INDEX)->GetDataType();
 
     if (flagInfo_.hasBias) {
@@ -186,7 +186,7 @@ std::vector<int64_t> Conv3dBaseTiling::ExtractOriginOutputShape()
     return shape;
 }
 
-bool Conv3dBaseTiling::ExtractPadList(std::vector<int64_t> &padList) const
+bool Conv3dBaseTiling::ExtractPadList(std::vector<int64_t> &padList)
 {
     auto padPtr = context_->GetAttrs()->GetListInt(ATTR_PAD_INDEX);
     if (padPtr == nullptr) {
@@ -250,7 +250,7 @@ bool Conv3dBaseTiling::ExtractDilationList(std::vector<int64_t> &dilationList)
     return true;
 }
 
-bool Conv3dBaseTiling::ExtractBiasShape(std::vector<int64_t> &biasShape) const
+bool Conv3dBaseTiling::ExtractBiasShape(std::vector<int64_t> &biasShape)
 {
     auto biasShapePtr = context_->GetOptionalInputShape(INPUT_BIAS_INDEX);
     if (biasShapePtr == nullptr) {
@@ -263,7 +263,7 @@ bool Conv3dBaseTiling::ExtractBiasShape(std::vector<int64_t> &biasShape) const
     return true;
 }
 
-bool Conv3dBaseTiling::ExtractScaleShape(std::vector<int64_t> &scaleShape) const
+bool Conv3dBaseTiling::ExtractScaleShape(std::vector<int64_t> &scaleShape)
 {
     auto scaleShapePtr = context_->GetOptionalInputShape(INPUT_SCALE_INDEX);
     if (scaleShapePtr == nullptr) {
@@ -276,7 +276,7 @@ bool Conv3dBaseTiling::ExtractScaleShape(std::vector<int64_t> &scaleShape) const
     return true;
 }
 
-int64_t Conv3dBaseTiling::ExtractGroups() const
+int64_t Conv3dBaseTiling::ExtractGroups()
 {
     auto groupPtr = context_->GetAttrs()->GetInt(ATTR_GROUP_INDEX);
     return (groupPtr != nullptr) ? *groupPtr : 1;

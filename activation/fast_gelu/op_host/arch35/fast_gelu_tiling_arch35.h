@@ -30,8 +30,8 @@ protected:
 
 private:
     uint64_t dType = 0;
-    ge::DataType inputDtype = ge::DT_UNDEFINED;
-    ge::DataType outputDtype = ge::DT_UNDEFINED;
+    ge::DataType inputDtype;
+    ge::DataType outputDtype;
     gert::TilingContext* tilingContext;
 };
 

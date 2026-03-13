@@ -13,6 +13,7 @@
  * \brief smooth_l1_loss_grad_v2 def
  */
 
+#include <cstdint>
 #include "register/op_def_registry.h"
 
 namespace ops {

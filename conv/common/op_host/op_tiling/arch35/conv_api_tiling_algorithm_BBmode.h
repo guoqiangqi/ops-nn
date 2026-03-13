@@ -22,10 +22,8 @@
 #include "conv_api_tiling_algorithm_base.h"
 #include "conv_api_tiling_base.h"
 #include "conv/conv2d_v2/op_host/op_tiling/arch35/conv2d_v2_api_tiling.h"
-
-namespace conv_tiling_algo_bb {
 using namespace conv_tiling;
-
+namespace conv_tiling_algo_bb {
 struct L1TilingParams {
     uint64_t kAL1 = 0;
     uint64_t kBL1 = 0;
@@ -97,9 +95,9 @@ public:
         void GetL1LoadTilingWeightFullLoad(ConvTilingAlgorithmBBmode* bbPtr, uint64_t maxNBL1Iter) const;
         void GetL1LoadTilingWithoutFullLoad(ConvTilingAlgorithmBBmode* bbPtr) const;
         bool GetAOrBFullLoadL1TilingParams(ConvTilingAlgorithmBBmode* bbPtr, int64_t fmapLoadSizeMultix1,
-            int64_t weightLoadBBSizeMultix1, int64_t singleBBFmapSize, int64_t singleBBWeightSize) const;
+            int64_t weightLoadBBSizeMultix1, int64_t singleBBFmapSize, int64_t singleBBWeightSize);
         bool GetNoneFullLoadL1TilingParams(ConvTilingAlgorithmBBmode* bbPtr, int64_t fmapLoadSizeMultix1,
-            int64_t weightLoadBBSizeMultix1) const;
+            int64_t weightLoadBBSizeMultix1);
     };
     class L1LoadStrategyNFirst : public L1LoadStrategyBase {
     public:
@@ -116,8 +114,8 @@ public:
     public:
         bool GetL1LoadStrategy(ConvTilingAlgorithmBBmode* bbPtr) override;
         bool GetL1LoadTilingParams(ConvTilingAlgorithmBBmode* bbPtr) override;
-        bool MultiLoadKAllSplit(ConvTilingAlgorithmBBmode* bbPtr) const;
-        bool MultiLoadKAllSplit(ConvTilingAlgorithmBBmode* bbPtr, const Kl1MultiAxis& kL1MultiAxis) const;
+        bool MultiLoadKAllSplit(ConvTilingAlgorithmBBmode* bbPtr);
+        bool MultiLoadKAllSplit(ConvTilingAlgorithmBBmode* bbPtr, const Kl1MultiAxis& kL1MultiAxis);
         int64_t GetCinL1(ConvTilingAlgorithmBBmode* bbPtr) const;
     };
 

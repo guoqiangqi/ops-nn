@@ -26,8 +26,10 @@
 #include <tiling/platform/platform_ascendc.h>
 #include "conv_template_utils.h"
 
-namespace conv_tiling {
 using namespace std;
+
+using optiling::conv_ops_tiling::ConvDtype;
+namespace conv_tiling {
 using optiling::conv_ops_tiling::ConvDtype;
 using optiling::conv_ops_tiling::ConvFormat;
 #ifdef ENABLE_CONV_TILING_DEBUG

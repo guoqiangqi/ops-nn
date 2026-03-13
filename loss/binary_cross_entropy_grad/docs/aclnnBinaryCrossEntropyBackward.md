@@ -29,7 +29,7 @@
 
   $$
   \begin{aligned}
-  \frac {\partial y}{\partial x} &= -weight \cdot \frac {\partial (target_i \cdot ln(x_i) + (1-target_i) \cdot ln(1-x_i))}{\partial x} \\
+  \frac {\partial y}{\partial x} &= -weight \cdot \frac {\partial ((target_i \cdot ln(x_i) + (1-target_i) \cdot ln(1-x_i))}{\partial x} \\
   &= -weight \cdot (\frac {\partial (target \cdot ln(x))}{\partial x} + \frac {\partial ((1-target) \cdot ln(1-x))}{\partial x}) \\
   &= -weight \cdot (\frac {target}{x} - \frac {(1-target)}{1-x}) \\
   &= -weight \cdot \frac {target(1-x)-x(1-target)}{x(1-x)} \\
@@ -40,7 +40,7 @@
 
   $$
   out = grad\_output \cdot weight \cdot \frac {x-target}{x(1-x)} \\
-  out = mean(grad\_output) \ if \ reduction = mean
+  out = mean(grad\_input) \ if \ reduction = mean
   $$
 
 ## 函数原型
@@ -66,7 +66,6 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
     aclOpExecutor    *executor,
     const aclrtStream stream)
 ```
-
 ## aclnnBinaryCrossEntropyBackwardGetWorkspaceSize
 
 - **参数说明：**
@@ -212,7 +211,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <td>gradOutput、target和weightOptional的shape不能<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast</a>到self的shape。</td>
       </tr>
       <tr>
-      <td>reduction的值非0、1、2三值之一。</td>
+      <td>reduction的值非0,1,2三值之一。</td>
       </tr>
       <tr>
       <td>gradOutput、self、target、weightOptional的shape维度大于8。</td>

@@ -54,9 +54,9 @@ protected:
     uint32_t GetX3Idx() const;
     uint32_t GetYScaleIdx() const;
 
-    bool IsFusedSwigluType() const;
+    bool IsFusedSwigluType();
 
-    void SetFormat() const;
+    void SetFormat();
     void PrintMatmulTilingData();
     void PrintBaseParamsTilingData();
     ge::graphStatus InitTilingData();

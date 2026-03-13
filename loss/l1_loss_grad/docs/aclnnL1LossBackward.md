@@ -45,15 +45,15 @@ aclnnStatus aclnnBinaryCrossEntropy(
 - **参数说明：**
   
   </style>
-  <table class="tg" style="undefined;table-layout: fixed; width: 1435px"><colgroup>
-  <col style="width: 205px">
-  <col style="width: 120px">
-  <col style="width: 280px">
-  <col style="width: 320px">
-  <col style="width: 130px">
-  <col style="width: 115px">
-  <col style="width: 120px">
-  <col style="width: 145px">
+  <table class="tg" style="undefined;table-layout: fixed; width: 1249px"><colgroup>
+  <col style="width: 207px">
+  <col style="width: 87px">
+  <col style="width: 274px">
+  <col style="width: 234px">
+  <col style="width: 118px">
+  <col style="width: 113px">
+  <col style="width: 108px">
+  <col style="width: 108px">
   </colgroup>
   <thead>
     <tr>
@@ -211,7 +211,7 @@ aclnnStatus aclnnBinaryCrossEntropy(
         <tr>
           <td>workspaceSize</td>
           <td>输入</td>
-          <td>在Device侧申请的workspace大小，由第一段接口aclnnL1LossBackwardGetWorkspaceSize获取。</td>
+          <td>在Device侧申请的workspace大小，由第一段接口aclnnBinaryCrossEntropyGetWorkspaceSize获取。</td>
         </tr>
         <tr>
           <td>executor</td>
