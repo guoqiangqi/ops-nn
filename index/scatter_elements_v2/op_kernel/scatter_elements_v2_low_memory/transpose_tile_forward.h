@@ -152,8 +152,9 @@ protected:
 
         if (GetBlockIdx() == 0) {
             AscendC::PRINTF("===================================createVecIndex================================================");
+             AscendC::PRINTF("\n");
             for (uint32_t i = 0; i < BASE_TILE_SIZE * 10; i++) {
-                auto value = this->gatherIndicesLocal[i];
+                auto value = this->gatherIndicesLocal.GetValue(i);
                 AscendC::PRINTF("%u ", value);
             }
             AscendC::PRINTF("\n");
@@ -185,7 +186,7 @@ protected:
 
         if (GetBlockIdx() == 0) {
             for (uint32_t i = 0; i < BASE_TILE_SIZE * 10; i++) {
-                auto value = this->gatherIndicesLocal[i];
+                auto value = this->gatherIndicesLocal.GetValue(i);
                 AscendC::PRINTF("%u ", value);
             }
             AscendC::PRINTF("\n");
