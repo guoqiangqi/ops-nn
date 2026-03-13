@@ -177,8 +177,8 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
 {
     T valScalar = varGm_.GetValue(0);
     event_t eventIdStoV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-    SetFlag<HardEvent::MTE2_S>(eventIdStoV);
-    WaitFlag<HardEvent::MTE2_S>(eventIdStoV);
+    SetFlag<HardEvent::S_V>(eventIdStoV);
+    WaitFlag<HardEvent::S_V>(eventIdStoV);
 
     LocalTensor<T> valLocal = valueQueue_.AllocTensor<T>();
     Duplicate(valLocal, valScalar, tilingData_.blockFactorUbFactorQ);
