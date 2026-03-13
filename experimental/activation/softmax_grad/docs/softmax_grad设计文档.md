@@ -69,12 +69,22 @@ Softmax 反向算子在分类网络、注意力机制、语言模型等训练场
 
 TBE `softmax_grad` 的核心数学公式为：
 
-\[
-  \mathrm{grad\_input} =
-  \mathrm{output} \cdot
-  \left(\mathrm{grad\_output} -
-  \sum\nolimits_{\text{axis}}(\mathrm{grad\_output} \cdot \mathrm{output})\right)
-\]
+$$
+\mathrm{grad\_input}
+=
+\mathrm{output}
+\cdot
+\left(
+\mathrm{grad\_output}
+-
+\sum_{\mathrm{axes}}
+\left(
+\mathrm{grad\_output} \cdot \mathrm{output}
+\right)
+\right)
+$$
+
+其中，$\sum_{\mathrm{axes}}$ 表示沿 `axes` 指定的维度，对 $\mathrm{grad\_output} \cdot \mathrm{output}$ 进行求和。
 
 其实现流程概括如下：
 
@@ -106,52 +116,72 @@ TBE `softmax_grad` 的核心数学公式为：
 
 ```mermaid
 flowchart TD
-    A0["输入：softmax, grad_softmax, axis, attrs(format, dtype)"] --> A1["shape 校验与广播"]
+    A0["输入：softmax, grad_softmax, axes, attrs(format, dtype, impl_mode)"]
+    A0 --> A1["校验 dtype / format / shape / axes"]
     A1 --> A2{"shape 是否一致？"}
-    A2 -- 否 --> A3["shape_util.broadcast_shapes<br/>得到广播后 shape_max"]
-    A2 -- 是 --> A4["直接使用原始 shape"]
-    A3 --> A5["tbe.broadcast(softmax, shape_max)"]
-    A3 --> A6["tbe.broadcast(grad_softmax, shape_max)"]
-    A4 --> A5
-    A4 --> A6
-    A5 --> B0["根据 dtype 判断是否提升精度<br/>float16 -> float32"]
-    A6 --> B0
+    A2 -- 否 --> A3["shape_util.broadcast_shapes<br/>得到 shape_max"]
+    A2 -- 是 --> A4["shape_max = 原始 shape"]
+    A3 --> F0
+    A4 --> F0
 
-    B0 --> B1["data_vmul = softmax * grad_softmax"]
-    B1 --> B2["data_sum = reduce_sum(data_vmul, axis, keepdims=True)"]
-    B2 --> B3{"是否广播过？"}
-    B3 -- 是 --> B4["data_sum_tmp = broadcast(data_sum, shape_max)"]
-    B3 -- 否 --> B5["data_sum_tmp = broadcast(data_sum, 原始 shape)"]
+    subgraph F["format / axis 处理"]
+        F0["按 ND 语义规范化 axes<br/>支持负轴 / 多轴"]
+        F0 --> F1{"format 类型"}
+        F1 -- ND --> F2["直接使用逻辑 ND shape 与 axes"]
+        F1 -- NC1HWC0 --> F3["若 ori_shape 为 2D/3D<br/>先补齐为 4D 并平移 axes"]
+        F3 --> F4["将逻辑轴映射到 C1/C0 物理维"]
+        F1 -- NDC1HWC0 --> F5["将逻辑轴映射到 D/C1/H/W/C0 物理维"]
+        F1 -- FRACTAL_NZ --> F6["将逻辑轴映射到 NZ 矩阵物理维"]
+        F2 --> F7
+        F4 --> F7
+        F5 --> F7
+        F6 --> F7
+        F7{"非 ND 且 axes 为两个维度？"}
+        F7 -- 是 --> F8["对 C padding 区域做 mask / set_value = 0<br/>避免无效累加"]
+        F7 -- 否 --> F9["无需额外 padding 屏蔽"]
+    end
+
+    F8 --> B0
+    F9 --> B0
+
+    subgraph P["高精度 / 高性能分支"]
+        B0{"dtype / impl_mode"}
+        B0 -- BF16 --> B1["softmax, grad_softmax 先 cast 到 FP32"]
+        B0 -- "FP16 + high_precision<br/>或默认模式" --> B2["全流程使用 FP32 计算"]
+        B0 -- "FP16 + high_performance" --> B3["乘法与 reduce_sum 使用 FP32<br/>data_sum 临时 cast 回 FP16"]
+        B0 -- FP32 --> B4["保持 FP32 计算"]
+    end
+
+    B1 --> C0
+    B2 --> C0
     B4 --> C0
-    B5 --> C0
+    B3 --> C1
 
-    C0["data_sub = grad_softmax - data_sum_tmp"] --> C1["res = softmax * data_sub"]
-    C1 --> C2{"是否需要 cast 回输出 dtype？"}
-    C2 -- 是 --> C3["cast(res, output_dtype)"]
-    C2 -- 否 --> C4["保持当前 dtype"]
-    C3 --> C5["返回 grad_x"]
-    C4 --> C5
+    C0["data_vmul = softmax * grad_softmax"] --> C2["data_sum = reduce_sum(data_vmul, axes, keepdims = True)"]
+    C2 --> C3["data_sum_tmp = broadcast(data_sum, shape_max)"]
+    C3 --> C4["data_sub = grad_softmax - data_sum_tmp"]
+    C4 --> C5["res = softmax * data_sub"]
+
+    C1["data_vmul_fp32 = softmax_fp32 * grad_softmax_fp32"] --> C6["data_sum_fp32 = reduce_sum(data_vmul_fp32, axes, keepdims = True)"]
+    C6 --> C7["data_sum_fp16 = cast(data_sum_fp32, float16)"]
+    C7 --> C8["data_sum_tmp = broadcast(data_sum_fp16, shape_max)"]
+    C8 --> C9["data_sub_fp16 = grad_softmax_fp16 - data_sum_tmp"]
+    C9 --> C10["res_fp16 = softmax_fp16 * data_sub_fp16"]
+
+    C5 --> D0
+    C10 --> D0
+
+    D0{"输出 dtype"}
+    D0 -- BF16 --> D1["round / cast 到 bfloat16"]
+    D0 -- FP16 --> D2["cast 到 float16"]
+    D0 -- FP32 --> D3["保持 float32"]
+
+    D1 --> E0["返回 grad_input"]
+    D2 --> E0
+    D3 --> E0
 ```
 
 
-
-为补充 TBE 在 **ND 语义 + 不同物理 format** 下对 `axis` 的处理方式，这里给出一个子流程图说明从“逻辑 ND 维度”到“物理 format 维度”的映射关系（与上面的主流程配合使用）：
-
-```mermaid
-flowchart TD
-    F0["输入：softmax, grad_softmax, axis(按ND语义定义), format"] --> F1["根据 format 解析逻辑 ND 视图<br/>如: ND → [N, C, ...]; NC1HWC0/NDC1HWC0/FRACTAL_NZ → 还原出 [N, C, H, W, ...]"]
-    F1 --> F2["规范化 ND 轴: axis_nd = axis % rank(shape_nd)"]
-    F2 --> F3{"format 是否为 ND ?"}
-    F3 -- 是 --> F4["axis_phys = axis_nd<br/>直接在 ND 维度上做 reduce_sum"]
-    F3 -- 否 --> F5["根据具体物理 format<br/>将 axis_nd 映射到物理维度 axis_phys<br/>例如: C 维对应到 C1/C0 组合或 FRACTAL_NZ 中的矩阵维度"]
-    F4 --> F6["输出：shape_nd, axis_phys"]
-    F5 --> F6
-    F6 --> F7["将 shape_nd 和 axis_phys 传入主流程中的<br/>broadcast/reduce_sum 计算"]
-```
-
-
-
-> 后续 L0 版本不再支持输入广播与多轴归约，但在数值公式与单轴 `dim` 语义上与上述 TBE 实现保持一致。
 
 ---
 
