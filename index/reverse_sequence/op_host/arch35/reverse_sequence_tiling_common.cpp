@@ -173,7 +173,7 @@ static ge::graphStatus CheckAttrParams(gert::TilingContext* context, ReverseInpu
     const auto* batchAxisPtr = attrs->GetAttrPointer<int64_t>(BATCH_AXIS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, batchAxisPtr);
     inputData.batchAxis = static_cast<int64_t>(*batchAxisPtr);
-    OP_LOGD(context, "CheckShapeParams inputData.batchAxis=%ld", inputData.batchAxis);
+    OP_LOGD(context, "CheckShapeParams inputData.batchAxis=%ld, inputData.seqAxis=%ld", inputData.batchAxis, inputData.seqAxis);
     
     return ge::GRAPH_SUCCESS;
 }
@@ -226,6 +226,7 @@ static ge::graphStatus CheckShapeParams(gert::TilingContext* context, ReverseInp
     ComputeAfterAxisSize(xShape, rank, inputData);
     ComputeComBineAxis(xShape, rank, inputData);
     ComputeCombineType(rank, inputData);
+    OP_LOGD(context, "ComputeCombineType inputData.comBineType=%ld", inputData.comBineType);
 
     return ge::GRAPH_SUCCESS;
 }
