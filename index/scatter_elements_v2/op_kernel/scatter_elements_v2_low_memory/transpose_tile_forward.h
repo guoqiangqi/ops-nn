@@ -143,6 +143,37 @@ protected:
         DataCopyPad(this->dstGm[dstOffset], srcLocalQ, dstCopyParams);
     }
 
+    __aicore__ inline void InitGatherIndices() {
+        // gather 10 * BASE_TILE_SIZE
+        this->gatherIndicesLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2].template ReinterpretCast<uint32_t>();
+        auto gatherIndices = this->gatherIndicesLocal.template ReinterpretCast<int32_t>();
+        CreateVecIndex(gatherIndices, 0, BASE_TILE_SIZE * 10);
+        auto dataLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t)].template ReinterpretCast<float>();
+        Duplicate(dataLocal[9 * BASE_TILE_SIZE], 0, BASE_TILE_SIZE);
+        PIPE_V_S();
+        for (uint32_t i = 0; i < this->rows; i++) {
+            float vlaue = 127 - i;
+            int32_t index = 9 * BASE_TILE_SIZE + i;
+            dataLocal.SetValue(index, vlaue);
+        }
+        for (uint32_t i = 0; i < 9; i++) {
+            Muls(dataLocal[i * BASE_TILE_SIZE], dataLocal[9 * BASE_TILE_SIZE], (float)(9 - i), BASE_TILE_SIZE);
+            PipeBarrier<PIPE_V>();
+        }
+        PIPE_V_S();
+        auto sortDstLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t) * 2].template ReinterpretCast<float>();
+        auto sortTempLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t) * 4].template ReinterpretCast<float>();
+        uint32_t repeatTimes = BASE_TILE_SIZE * 10 / 32;
+        Sort<float, true>(sortDstLocal, dataLocal, gatherIndicesLocal, sortTempLocal, static_cast<int32_t>(repeatTimes));
+        PIPE_V_S();
+        Extract(dataLocal, gatherIndicesLocal, sortDstLocal, static_cast<int32_t>(repeatTimes));
+        PIPE_V_S();
+        for (uint32_t i = 0; i < BASE_TILE_SIZE * 10; i++) {
+            auto value = this->gatherIndicesLocal[i];
+            AscendC::PRINTF("%u \n", value);
+        }
+    }
+
 protected:
     GlobalTensor<T> srcGm;
     GlobalTensor<Q> dstGm;
@@ -154,6 +185,7 @@ protected:
     uint32_t tileStartCol = 0;
     LocalTensor<U> srcUbLocal;
     LocalTensor<U> dstUbLocal;
+    LocalTensor<uint32_t> gatherIndicesLocal;
 };
 
 template <typename T, typename U, typename Q>
@@ -168,6 +200,9 @@ public:
 
     __aicore__ inline void Process() {
         if (this->tileCols >= this->rows) {
+            // if (this->rows < 128) { // 搬出时可以合并后连续搬出。
+                this->InitGatherIndices();
+            // }
             this->CoreSplitByColumns(this->tileCols);
         } else {
             this->CoreSplitByRows(this->tileCols);
