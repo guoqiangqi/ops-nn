@@ -12,9 +12,14 @@
  * \file cmct_convertor.h
  * \brief
  */
-
 #ifndef QUANT_BATCH_MATMUL_V4_ARCH35_CMCT_CONVERTOR_H
 #define QUANT_BATCH_MATMUL_V4_ARCH35_CMCT_CONVERTOR_H
+
+#define __OLD__ 1
+
+#ifdef __OLD__
+
+
 #include "cmct/block/block_mmad_mx_weight_from_ub.h"
 #include "cmct/block/block_scheduler_swizzle_in_mn_core_nn.h"
 #include "cmct/kernel/kernel_matmul_mix_with_weight_prologue_nn.h"
@@ -114,6 +119,7 @@ __aicore__ inline void InvokeKernel(
     [[maybe_unused]] GM_ADDR x1_offset, [[maybe_unused]] GM_ADDR x2_offset, [[maybe_unused]] GM_ADDR y_offset,
     [[maybe_unused]] GM_ADDR x2_table, GM_ADDR y, [[maybe_unused]] GM_ADDR workspace, const GM_ADDR tiling)
 {
+    AscendC::printf("enter old\n");
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     GET_TILING_DATA_WITH_STRUCT(qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams, tilingDataIn, tiling);
     using LayoutB =
@@ -157,7 +163,179 @@ __aicore__ inline void InvokeKernel(
 }
 } // namespace QuantBatchMatmulV4
 
+
+
+#else
+
+#include "cmct/block/block_mmad_mx_weight_from_ub.h"
+#include "cmct/block/block_scheduler_swizzle_in_mn_core_nn.h"
+#include "cmct/kernel/kernel_matmul_mix_with_weight_prologue_nn.h"
+#include "cmct/prologue/block_prologue_b_cast_scsc_nn.h"
+#include "cmct/policy/dispatch_policy.h"
+#include "cmct/utils/gemm_type.h"
+#include "cmct/utils/integral_constant.h"
+#if ASC_DEVKIT_MAJOR >= 9
+#include "kernel_basic_intf.h"
+#else
+#include "kernel_operator.h"
+#endif
+#include "lib/std/type_traits.h"
+#include "quant_batch_matmul_v4_tiling_data.h"
+#include "include/experimental/tensor_api/tensor.h"
+
+
+
+template<typename T>
+struct MyMakeDNLayout {
+__aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
+{
+    return AscendC::Te::MakeDNLayout<T>(row, column);
+}
+};
+
+template<typename T>
+struct MyMakeZnLayout {
+__aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
+{
+    return AscendC::Te::MakeZnLayout<T>(row, column);
+}
+};
+
+
+namespace QuantBatchMatmulV4 {
+
+
+using AscendC::fp8_e8m0_t;
+using ProblemShape = AscendC::Std::tuple<uint64_t, uint64_t, uint64_t>;          // m, n, k
+using TileShapeL1 = AscendC::Std::tuple<uint32_t, uint32_t, uint32_t, uint32_t>; // m, n, ka, kb
+using TileShapeL0 = AscendC::Std::tuple<uint32_t, uint32_t, uint32_t>;           // m, n, k
+using LayoutA = decltype(AscendC::Te::MakeNDLayout<DTYPE_X1>(0, 0));
+using LayoutC = decltype(AscendC::Te::MakeNDLayout<DTYPE_Y>(0, 0));
+using LayoutBias = AscendC::Layout<AscendC::Std::tuple<uint64_t>, AscendC::Std::tuple<Cmct::Gemm::_1>>;
+using LayoutScaleA = decltype(AscendC::Te::MakeScaleANDLayout<fp8_e8m0_t>(0, 2));
+using LayoutScaleB = decltype(AscendC::Te::MakeScaleBDNLayout<fp8_e8m0_t>(2, 0));
+using AType = Cmct::Gemm::GemmType<DTYPE_X1, LayoutA>;
+using CType = Cmct::Gemm::GemmType<DTYPE_Y, LayoutC>;
+using BiasType = Cmct::Gemm::GemmType<DTYPE_Y, LayoutBias>;
+using ScaleAType = Cmct::Gemm::GemmType<fp8_e8m0_t, LayoutScaleA>;
+using ScaleBType = Cmct::Gemm::GemmType<fp8_e8m0_t, LayoutScaleB>;
+
+template <bool weightNz>
+struct StrideWeight {
+    static_assert(
+        AscendC::Std::always_false_v<decltype(weightNz)>,
+        "StrideWeight should be specialized by values (true or false)");
+};
+
+template <>
+struct StrideWeight<true> {
+    using type = AscendC::Std::tuple<
+        AscendC::Std::tuple<Cmct::Gemm::_32, Cmct::Gemm::_512>, AscendC::Std::tuple<Cmct::Gemm::_1, uint64_t>>;
+};
+
+template <>
+struct StrideWeight<false> {
+    using type = AscendC::Std::tuple<uint64_t, Cmct::Gemm::_1>;
+};
+
+template <bool weightNz>
+struct ShapeWeight {
+    static_assert(
+        AscendC::Std::always_false_v<decltype(weightNz)>,
+        "ShapeWeight should be specialized by values (true or false)");
+};
+
+template <>
+struct ShapeWeight<true> {
+    using type = AscendC::Std::tuple<
+        AscendC::Std::tuple<Cmct::Gemm::_16, uint64_t>, AscendC::Std::tuple<Cmct::Gemm::_32, uint64_t>>;
+};
+
+template <>
+struct ShapeWeight<false> {
+    using type = AscendC::Std::tuple<uint64_t, uint64_t>;
+};
+
+template <bool isNz>
+struct CreateLayoutB {};
+
+template <>
+struct CreateLayoutB<false> {
+    __aicore__ inline decltype(auto) operator()(uint64_t n, uint64_t k)
+    {
+        return AscendC::MakeLayout(AscendC::MakeShape(n, k), AscendC::MakeStride(k, Cmct::Gemm::_1{}));
+    }
+};
+
+template <>
+struct CreateLayoutB<true> {
+    __aicore__ inline decltype(auto) operator()(uint64_t n, uint64_t k)
+    {
+        return AscendC::MakeLayout(
+            AscendC::MakeShape(
+                AscendC::MakeShape(Cmct::Gemm::_16{}, static_cast<uint64_t>(AscendC::CeilDiv(n, Cmct::Gemm::_16{}))),
+                AscendC::MakeShape(Cmct::Gemm::_32{}, static_cast<uint64_t>(AscendC::CeilDiv(k, Cmct::Gemm::_32{})))),
+            AscendC::MakeStride(
+                AscendC::MakeStride(Cmct::Gemm::_32{}, Cmct::Gemm::_512{}),
+                AscendC::MakeStride(
+                    Cmct::Gemm::_1{},
+                    static_cast<uint64_t>(AscendC::CeilAlign(n, Cmct::Gemm::_16{}) * Cmct::Gemm::_32{}))));
+    }
+};
+
+template <bool IS_WEIGHT_NZ>
+__aicore__ inline void InvokeKernel(
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale, [[maybe_unused]] GM_ADDR y_scale,
+    [[maybe_unused]] GM_ADDR x1_offset, [[maybe_unused]] GM_ADDR x2_offset, [[maybe_unused]] GM_ADDR y_offset,
+    [[maybe_unused]] GM_ADDR x2_table, GM_ADDR y, [[maybe_unused]] GM_ADDR workspace, const GM_ADDR tiling)
+{
+    AscendC::printf("enter tensor_api\n");
+
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
+    GET_TILING_DATA_WITH_STRUCT(qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams, tilingDataIn, tiling);
+    using LayoutB =
+        AscendC::Layout<typename ShapeWeight<IS_WEIGHT_NZ>::type, typename StrideWeight<IS_WEIGHT_NZ>::type>;
+    using BType = Cmct::Gemm::GemmType<DTYPE_X2, LayoutB>;
+    using DispatchPolicy = Cmct::Gemm::UbAntiquantWithScSc;
+    using BlockMmad = Block::BlockMmadNN<
+        DispatchPolicy, TileShapeL1, TileShapeL0, AscendC::Std::tuple<AType, ScaleAType>, AscendC::Std::tuple<BType, ScaleBType>, CType, BiasType, void,
+        void>;
+    using BlockPrologue = Prologue::BlockPrologueNN<Cmct::Prologue::BCastScsc, BType, AType, BiasType, TileShapeL1>;
+    using BlockScheduler = Block::BlockSchedulerSwizzleInMnCoreNN<
+        ProblemShape, AscendC::Std::tuple<uint32_t, uint32_t>, AscendC::Std::tuple<uint8_t, uint8_t>>;
+    using KernelMmad = Kernel::KernelMatmulMixWeightPrologueNN<ProblemShape, BlockMmad, BlockScheduler, BlockPrologue>;
+    auto problemShape = AscendC::MakeShape(tilingDataIn.mSize, tilingDataIn.nSize, tilingDataIn.kSize);
+    typename BlockMmad::Arguments mmad{
+        .ptrA = x1,
+        .ptrC = y,
+        .ptrAScale = x1_scale,
+        .ptrBScale = x2_scale,
+        .layoutA = AscendC::Te::MakeNDLayout<DTYPE_X1>(tilingDataIn.mSize, tilingDataIn.kSize),
+        .layoutC = AscendC::Te::MakeNDLayout<DTYPE_X1>(tilingDataIn.mSize, tilingDataIn.nSize),
+        .layoutScaleA = AscendC::Te::MakeScaleANDLayout<fp8_e8m0_t>(tilingDataIn.mSize, static_cast<uint64_t>(AscendC::CeilDiv(tilingDataIn.kSize, 64UL)*2)),
+        .layoutScaleB = AscendC::Te::MakeScaleBDNLayout<fp8_e8m0_t>(static_cast<uint64_t>(AscendC::CeilDiv(tilingDataIn.kSize, 64UL)*2), tilingDataIn.nSize)};
+    typename BlockPrologue::Arguments prologue{
+        .ptrB = x2,
+        .ptrBias = bias,
+        .layoutB = CreateLayoutB<IS_WEIGHT_NZ>{}(tilingDataIn.nSize, tilingDataIn.kSize),
+        .layoutBias =
+            AscendC::MakeLayout(AscendC::MakeShape(tilingDataIn.nSize), AscendC::MakeStride(Cmct::Gemm::_1{}))};
+    typename BlockScheduler::Arguments scheduler{};
+    typename KernelMmad::Arguments args{
+        .problemShape = problemShape, .mmad = mmad, .prologue = prologue, .scheduler = scheduler};
+    auto params = KernelMmad::ToUnderlyingArguments(args, &tilingDataIn);
+    KernelMmad op;
+    op(params);
+}
+} // namespace QuantBatchMatmulV4
+
+#endif
+
+
+
+
 #define KERNEL_PARAMS \
     x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, y, workspace, tiling
 
 #endif
+
