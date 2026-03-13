@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file avg_pool_v2_tiling_common.h
+ * \file avg_pool_v2_common_tiling.h
  * \brief
  */
 
