@@ -48,7 +48,7 @@ __global__ __aicore__ void adaptive_avg_pool3d_grad(
         AdaptiveAvgPool3dGradSimt<DTYPE_X, int64_t, IS_CHANNEL_LAST> op(&pipe, &tilingData);
         op.Init(y_grad, x_grad);
         op.Process();
-    } else if constexpr (INDEX_DTYPE == TPL_INT32 && IS_SIMT == 0) {
+    } else if constexpr (INDEX_DTYPE == TPL_INT32 && IS_SIMT == 0) { /
         AscendC::printf("进入simd模板--kernel");
         REGISTER_TILING_FOR_TILINGKEY("INDEX_DTYPE == TPL_INT32 && IS_SIMT == 0", AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35);
         GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35, tilingData, tiling);

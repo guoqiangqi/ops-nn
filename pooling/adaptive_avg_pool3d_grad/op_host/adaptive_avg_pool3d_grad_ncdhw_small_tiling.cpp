@@ -107,7 +107,7 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
     int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock); 
     int64_t inputPlaneSizeDHW = dInputInner * hInputInner * wInputInnerAligned * baseData.inputBytes;   
     splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeDHW;
-    //预留一部分空间给平均后的值
+    //预留一部分空间给平均后的值 //
     splitData.avgValueBufferSize = inputPlaneSizeDHW;
     int64_t tmpTotalBufferSize = splitData.outputBufferSize + splitData.gradBufferSize + splitData.avgValueBufferSize;
     splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
