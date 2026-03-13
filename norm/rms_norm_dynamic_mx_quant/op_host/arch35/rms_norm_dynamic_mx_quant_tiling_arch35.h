@@ -101,59 +101,16 @@ TILING_DATA_FIELD_DEF(int64_t, numN);
 TILING_DATA_FIELD_DEF(int64_t, mPerCore);
 TILING_DATA_FIELD_DEF(int64_t, mLastCore);
 TILING_DATA_FIELD_DEF(int64_t, mUbFactor);
-TILING_DATA_FIELD_DEF(int64_t, mxBlockSize);          // 进行微缩的数据块大小
+TILING_DATA_FIELD_DEF(int64_t, mxBlockSize);
 TILING_DATA_FIELD_DEF(int64_t, numNMxBlockAligned);
-TILING_DATA_FIELD_DEF(int64_t, numNMxBlockNum);  
+TILING_DATA_FIELD_DEF(int64_t, numNMxBlockNum);
 TILING_DATA_FIELD_DEF(int64_t, hasPad);
-TILING_DATA_FIELD_DEF(int64_t, scaleAlg);           // scale计算方法
+TILING_DATA_FIELD_DEF(int64_t, scaleAlg);
 TILING_DATA_FIELD_DEF(int64_t, hasInputBeta);
 TILING_DATA_FIELD_DEF(int64_t, hasOutputRstd);
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);
-
-// TILING_DATA_FIELD_DEF(int64_t, dstType);
-// TILING_DATA_FIELD_DEF(int64_t, quantAlg);
-// TILING_DATA_FIELD_DEF(int64_t, roundMode);
-// TILING_DATA_FIELD_DEF(int64_t, hasInputBeta);
-// TILING_DATA_FIELD_DEF(int64_t, hasOutputRstd);
-// TILING_DATA_FIELD_DEF(int64_t, isPad);
-// TILING_DATA_FIELD_DEF(int64_t, tilingKey);
-// TILING_DATA_FIELD_DEF(int64_t, mxScaleSize);
-
-// TILING_DATA_FIELD_DEF(int64_t, totalCoreNum);
-// TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);        // 实际使用的核数
-// TILING_DATA_FIELD_DEF(int64_t, blockFactor);        // 单核循环次数
-// TILING_DATA_FIELD_DEF(int64_t, tailBlockFactor);    // 尾核循环次数
-// TILING_DATA_FIELD_DEF(int64_t, ubDim);              // 合轴后，ubfactor所切的轴
-// TILING_DATA_FIELD_DEF(int64_t, uo);                 // 切分轴上的循环次数
-// TILING_DATA_FIELD_DEF(int64_t, ubFactor);           // 单次循环要处理的数据大小
-// TILING_DATA_FIELD_DEF(int64_t, tailUbFactor);       // 尾循环要处理的数据大小
-// TILING_DATA_FIELD_DEF(int64_t, roundMode);          // 数据类型转换的模式
-// TILING_DATA_FIELD_DEF(int64_t, dstType);            // 输出y的数据类型
-// TILING_DATA_FIELD_DEF(int64_t, mxBlockSize);          // 进行微缩的数据块大小
-// // TILING_DATA_FIELD_DEF(int64_t, scaleAlg);           // scale计算方法
-// TILING_DATA_FIELD_DEF(int64_t, blockSizeNumInAxis); // 在axis轴上有多少个blocksize
-// TILING_DATA_FIELD_DEF(int64_t, tailBlockSize);      // 指定轴要进行微缩的最后一个数据块大小
-// TILING_DATA_FIELD_DEF(int64_t, isPad);              // axis指定的轴是否需要补到blocksize的整数倍
-// TILING_DATA_FIELD_DEF(int64_t, isTailAxis);         // 是否为尾轴场景
-// TILING_DATA_FIELD_DEF(int64_t, preAxisSize);        // 合轴后axis前面轴的大小
-// TILING_DATA_FIELD_DEF(int64_t, postAxisSize);       // 合轴后axis后面轴的大小
-// TILING_DATA_FIELD_DEF(int64_t, mxScaleSize);        // scale数据大小
-// TILING_DATA_FIELD_DEF(int64_t, tilingKey);
-// TILING_DATA_FIELD_DEF(int64_t, ubFactorDim0TailAxis);                  // 尾轴方向计算时dim0方向UB处理的行数
-// TILING_DATA_FIELD_DEF(int64_t, ubFactorDim1TailAxis);                  // 尾轴方向计算时dim1方向UB处理的block数
-// TILING_DATA_FIELD_DEF(int64_t, blockFactorDim0TailAxis);               // 尾轴方向计算时dim0方向正常核处理的循环次数
-// TILING_DATA_FIELD_DEF(int64_t, blockFactorDim1TailAxis);               // 尾轴方向计算时dim1方向正常核处理的循环次数
-// TILING_DATA_FIELD_DEF(int64_t, tailBlockFactorDim0TailAxis);           // 尾轴方向计算时dim0方向尾核处理的循环次数
-// TILING_DATA_FIELD_DEF(int64_t, tailBlockCountDim1TailAxis);            // 尾轴方向计算时dim1方向尾循环处理的block数
-// TILING_DATA_FIELD_DEF(int64_t, tailCoreStartIdxDim0TailAxis);          // dim0方向尾尾核开始索引
-// TILING_DATA_FIELD_DEF(int64_t, cutNumberForDim1TailAxis);              // 尾轴方向计算时1轴切分的次数
-// TILING_DATA_FIELD_DEF(int64_t, inputShapeDim1TailAxis);                // 尾轴大小
-// TILING_DATA_FIELD_DEF(int64_t, tailUbFactorDim0TailAxis);              // 尾轴行方向尾核最后一个循环处理的行数
-// TILING_DATA_FIELD_DEF(int64_t, isSplitDim1TailAxis);                   // 尾轴行方向是否切分1轴
-// TILING_DATA_FIELD_DEF(int64_t, tailBlockFactorDim1ForSplitDim1);       // 尾轴方向切分1轴后尾核dim1方向循环次数
-// TILING_DATA_FIELD_DEF(int64_t, tailLoopBlockTailCoreDim1ForSplitDim1); // 尾轴方向切分1轴后尾核dim1方向尾循环block数
-// TILING_DATA_FIELD_DEF(int64_t, dim1EachCoreForSplitDim1);              // 尾轴方向切分1轴后正常核处理的BLOCK数
+TILING_DATA_FIELD_DEF(int64_t, tilingKey);
 END_TILING_DATA_DEF;
 
 BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantSplitAxisGeneralTilingData)

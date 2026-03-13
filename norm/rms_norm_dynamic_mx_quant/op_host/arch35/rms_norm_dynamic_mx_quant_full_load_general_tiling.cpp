@@ -26,7 +26,7 @@ bool RmsNormDynamicMxQuantFullLoadGeneralTiling::IsCapable()
 
 ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
 {
-    OP_LOGD(context_->GetNodeName(), "Enter RmsNormDynamicMxQuantFullLoadGeneralTiling DoOpTiling.");
+    OP_LOGI(context_->GetNodeName(), "Enter RmsNormDynamicMxQuantFullLoadGeneralTiling DoOpTiling.");
 
     // mx quant
     int64_t mxBlockSize = MX_BLOCK_SIZE; // numN_ < blockSize ? numN_ : MX_BLOCK_SIZE;

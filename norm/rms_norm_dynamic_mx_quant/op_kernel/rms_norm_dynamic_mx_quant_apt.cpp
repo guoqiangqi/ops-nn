@@ -13,12 +13,7 @@
  * \brief rms_norm_dynamic_mx_quant kernel entry
  */
 
-// #include "kernel_operator.h"
-// #include "kernel_tiling/kernel_tiling.h"
 #include "arch35/rms_norm_dynamic_mx_quant_full_load_general.h"
-// #include "arch35/rms_norm_dynamic_mx_quant_full_load_optimize.h"
-// #include "arch35/rms_norm_dynamic_mx_quant_split_axis_general.h"
-// #include "arch35/rms_norm_dynamic_mx_quant_split_axis_optimize.h"
 
 using namespace AscendC;
 using namespace RmsNormDynamicMxQuantNs;
@@ -33,14 +28,11 @@ using namespace RmsNormDynamicMxQuantNs;
 extern "C" __global__ __aicore__ void rms_norm_dynamic_mx_quant(
     GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mxscale, GM_ADDR rstd, GM_ADDR workspace, GM_ADDR tiling)
 {
-    if (workspace == nullptr) {
-        return;
-    }
+    printf("=== xxxxx rms_norm_dynamic_mx_quant kernel enter ===\n");
+    printf("workspace=%p tiling=%p\n", workspace, tiling);
 
-    GM_ADDR userWS = GetUserWorkspace(workspace);
-    if (userWS == nullptr) {
-        return;
-    }
+    // GM_ADDR userWS = GetUserWorkspace(workspace);
+    // printf("userWS=%p\n", userWS);
 
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
 
@@ -48,35 +40,33 @@ extern "C" __global__ __aicore__ void rms_norm_dynamic_mx_quant(
     int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
 #endif
 
+    printf("Checking tiling key...\n");
+
     if (TILING_KEY_IS(TILING_KEY_FULL_LOAD_GENERAL)) {
-        if constexpr (
-            std::is_same<DTYPE_Y, fp8_e4m3fn_t>::value ||
-            std::is_same<DTYPE_Y, fp8_e5m2_t>::value) { // DST_TYPE_FP8_E4M3
+        printf("TILING_KEY_FULL_LOAD_GENERAL matched\n");
+        if constexpr (std::is_same<DTYPE_Y, fp8_e4m3fn_t>::value || std::is_same<DTYPE_Y, fp8_e5m2_t>::value) {
+            printf("DTYPE_Y is fp8, getting tiling data\n");
             GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantFullLoadGeneralTilingData, tilingDataIn, tiling);
-            const RmsNormDynamicMxQuantFullLoadGeneralTilingData * __restrict tilingData = &tilingDataIn;
+            const RmsNormDynamicMxQuantFullLoadGeneralTilingData* __restrict tilingData = &tilingDataIn;
+            printf(
+                "tilingData: totalLengthxxxxx\n");
             TPipe pipe;
             KernelRmsNormDynamicMxQuantFullLoadGeneral<DTYPE_X, DTYPE_GAMMA, DTYPE_Y> op(&pipe);
-            op.Init(x, gamma, beta, y, mxscale, rstd, userWS, tilingData);
+            printf("Calling Init\n");
+            op.Init(x, gamma, beta, y, mxscale, rstd, tilingData);
+            printf("Calling Process\n");
             op.Process();
+            printf("Process done\n");
+        } else {
+            printf("ERROR: DTYPE_Y is not fp8!\n");
         }
-    } /*else if (TILING_KEY_IS(TILING_KEY_FULL_LOAD_OPTIMIZE)) {
-        GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantFullLoadOptimizeTilingData, tilingData, tiling);
-        KernelRmsNormDynamicMxQuantFullLoadOptimize<DTYPE_X, DTYPE_GAMMA, DTYPE_Y> op;
-        op.Init(x, gamma, beta, y, mxscale, rstd, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_SPLIT_AXIS_GENERAL)) {
-        GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantSplitAxisGeneralTilingData, tilingData, tiling);
-        KernelRmsNormDynamicMxQuantSplitAxisGeneral<DTYPE_X, DTYPE_GAMMA, DTYPE_Y> op;
-        op.Init(x, gamma, beta, y, mxscale, rstd, workspace, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_SPLIT_AXIS_OPTIMIZE)) {
-        GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantSplitAxisOptimizeTilingData, tilingData, tiling);
-        KernelRmsNormDynamicMxQuantSplitAxisOptimize<DTYPE_X, DTYPE_GAMMA, DTYPE_Y> op;
-        op.Init(x, gamma, beta, y, mxscale, rstd, workspace, &tilingData);
-        op.Process();
-    }*/
+    } else {
+        printf("ERROR: No matching tiling key!\n");
+    }
 
 #if (__NPU_ARCH__ == 3510)
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
 #endif
+
+    printf("=== rms_norm_dynamic_mx_quant kernel exit ===\n");
 }

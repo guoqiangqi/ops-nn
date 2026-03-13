@@ -45,7 +45,7 @@ public:
     }
 
     __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mxScale, GM_ADDR rstd, GM_ADDR workspace,
+        GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mxScale, GM_ADDR rstd,
         const RmsNormDynamicMxQuantFullLoadGeneralTilingData* tilingData)
     {
         tilingData_ = tilingData;
