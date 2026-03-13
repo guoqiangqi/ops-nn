@@ -61,7 +61,6 @@ public:
         hasBias_ = params.tilingData->hasBias;
         n_ = shape.n;
         k_ = shape.k;
-        return loopK_ * usedCoreNum_;
     }
 
     __aicore__ inline int64_t GetRealBlockNum()
@@ -82,11 +81,6 @@ public:
     __aicore__ inline TupleShape GetBlockInfo()
     {
         return {baseMN_, tailMN_, baseK_, tailK_};
-    }
-
-    __aicore__ inline bool GetBias()
-    {
-        return hasBias_;
     }
 
     __aicore__ inline bool GetBias()
