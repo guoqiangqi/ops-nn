@@ -53,32 +53,32 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
         return false;
     }
 
-    // int64_t kernelD = Ops::Base::CeilDiv(inputData.dX, inputData.dGrad);
-    // int64_t kernelH = Ops::Base::CeilDiv(inputData.hX, inputData.hGrad);
-    // int64_t kernelW = Ops::Base::CeilDiv(inputData.wX, inputData.wGrad);
-    // int64_t kernelSize = kernelD * kernelH * kernelW;
+    int64_t kernelD = Ops::Base::CeilDiv(inputData.dX, inputData.dGrad);
+    int64_t kernelH = Ops::Base::CeilDiv(inputData.hX, inputData.hGrad);
+    int64_t kernelW = Ops::Base::CeilDiv(inputData.wX, inputData.wGrad);
+    int64_t kernelSize = kernelD * kernelH * kernelW;
 
-    // int64_t nc = inputData.nX * inputData.cX;
-    // int64_t ncParallelOnFloat = baseData.vRegSize / FLOAT32_SIZE; // float 向量 lane 数，一般为 64
+    int64_t nc = inputData.nX * inputData.cX;
+    int64_t ncParallelOnFloat = baseData.vRegSize / FLOAT32_SIZE; // float 向量 lane 数，一般为 64
 
-    // // 小 kernel 模板进入条件：
-    // // 1) NCDHW
-    // // 2) kernel 足够小
-    // // 3) NC 足够大，值得把 NC 转到尾轴做并行
-    // if (!(nc >= ncParallelOnFloat && kernelSize < 256)) {
-    //     std::cout << "未进入到小kernel模板里" << std::endl;
-    //     return false;
-    // }
+    // 小 kernel 模板进入条件：
+    // 1) NCDHW
+    // 2) kernel 足够小
+    // 3) NC 足够大，值得把 NC 转到尾轴做并行
+    if (!(nc >= ncParallelOnFloat && kernelSize < 256)) {
+        std::cout << "未进入到小kernel模板里" << std::endl;
+        return false;
+    }
 
-    // splitData.highAxisInner = std::min<int64_t>(nc, ncParallelOnFloat);
-    // splitData.dOutputInner = inputData.dX;
-    // splitData.hOutputInner = inputData.hX;
-    // splitData.wOutputInner = inputData.wX;
+    splitData.highAxisInner = std::min<int64_t>(nc, ncParallelOnFloat);
+    splitData.dOutputInner = inputData.dX;
+    splitData.hOutputInner = inputData.hX;
+    splitData.wOutputInner = inputData.wX;
 
-    // DoBufferCalculate();
-    // std::cout << "进入到小kernel模板里" << std::endl;
-    // return splitData.totalBufferSize <= baseData.availableUb;
-    return false;
+    DoBufferCalculate();
+    std::cout << "进入到小kernel模板里" << std::endl;
+    return splitData.totalBufferSize <= baseData.availableUb;
+    //return false;
 }
 
 uint64_t AdaptiveAvgPool3dGradTilingSmallKernel::GetTilingKey() const

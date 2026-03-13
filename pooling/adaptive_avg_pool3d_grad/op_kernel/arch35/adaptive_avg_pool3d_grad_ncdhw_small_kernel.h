@@ -498,7 +498,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
     }
     PipeBarrier<PIPE_V>();
 }
-
+//
 template <typename T, typename INDEX, int64_t CHANNEL_LAST>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_LAST>::VfReduceSum(
     LocalTensor<float> inputLocal,
