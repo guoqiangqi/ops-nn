@@ -7,8 +7,8 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef PTA_NPU_OP_API_INC_LEVEL0_OP_PRELU_OP_H_
-#define PTA_NPU_OP_API_INC_LEVEL0_OP_PRELU_OP_H_
+#ifndef OP_API_INC_LEVEL0_OP_PRELU_OP_H_
+#define OP_API_INC_LEVEL0_OP_PRELU_OP_H_
 
 #include "opdev/op_executor.h"
 
@@ -17,4 +17,4 @@ const aclTensor *PRelu(const aclTensor *self, const aclTensor *weight, aclOpExec
 
 }
 
-#endif // PTA_NPU_OP_API_INC_LEVEL0_OP_PRELU_OP_H_
+#endif // OP_API_INC_LEVEL0_OP_PRELU_OP_H_
