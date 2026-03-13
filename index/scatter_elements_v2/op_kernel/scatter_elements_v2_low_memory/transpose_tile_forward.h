@@ -175,9 +175,9 @@ protected:
         auto sortDstLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t) * 2].template ReinterpretCast<float>();
         auto sortTempLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t) * 4].template ReinterpretCast<float>();
         uint32_t repeatTimes = BASE_TILE_SIZE * 10 / 32;
-        Sort<float, true>(sortDstLocal, dataLocal, gatherIndicesLocal, sortTempLocal, static_cast<int32_t>(repeatTimes));
+        Sort<float, true>(sortDstLocal, dataLocal, this->gatherIndicesLocal, sortTempLocal, static_cast<int32_t>(repeatTimes));
         PIPE_V_S();
-        Extract(dataLocal, gatherIndicesLocal, sortDstLocal, static_cast<int32_t>(repeatTimes));
+        Extract(dataLocal, this->gatherIndicesLocal, sortDstLocal, static_cast<int32_t>(repeatTimes));
         PIPE_V_S();
         if (GetBlockIdx() == 0) {
         for (uint32_t i = 0; i < BASE_TILE_SIZE * 10; i++) {
