@@ -12,7 +12,8 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "group_index",
@@ -22,7 +23,8 @@
           "paramType": "optional",
           "shape": [
             -1
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "outputs": [
@@ -34,17 +36,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "mxscale",
-          "index": 2,
+          "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "attrs": [
@@ -121,7 +125,8 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "group_index",
@@ -131,7 +136,8 @@
           "paramType": "optional",
           "shape": [
             -1
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "outputs": [
@@ -143,17 +149,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "mxscale",
-          "index": 2,
+          "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "attrs": [
@@ -230,7 +238,8 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "group_index",
@@ -240,7 +249,8 @@
           "paramType": "optional",
           "shape": [
             -1
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "outputs": [
@@ -252,17 +262,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "mxscale",
-          "index": 2,
+          "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "attrs": [
@@ -339,7 +351,8 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "group_index",
@@ -349,7 +362,8 @@
           "paramType": "optional",
           "shape": [
             -1
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "outputs": [
@@ -361,17 +375,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "mxscale",
-          "index": 2,
+          "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "attrs": [
@@ -448,7 +464,8 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "group_index",
@@ -458,7 +475,8 @@
           "paramType": "optional",
           "shape": [
             -1
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "outputs": [
@@ -470,17 +488,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "mxscale",
-          "index": 2,
+          "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "attrs": [
@@ -557,7 +577,8 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "group_index",
@@ -567,7 +588,8 @@
           "paramType": "optional",
           "shape": [
             -1
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "outputs": [
@@ -579,17 +601,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "mxscale",
-          "index": 2,
+          "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "attrs": [
@@ -666,7 +690,8 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "group_index",
@@ -676,7 +701,8 @@
           "paramType": "optional",
           "shape": [
             -1
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "outputs": [
@@ -688,17 +714,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "mxscale",
-          "index": 2,
+          "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "attrs": [
@@ -775,7 +803,8 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "group_index",
@@ -785,7 +814,8 @@
           "paramType": "optional",
           "shape": [
             -1
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "outputs": [
@@ -797,17 +827,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "mxscale",
-          "index": 2,
+          "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "attrs": [
@@ -884,7 +916,8 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "group_index",
@@ -894,7 +927,8 @@
           "paramType": "optional",
           "shape": [
             -1
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "outputs": [
@@ -906,17 +940,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "mxscale",
-          "index": 2,
+          "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "attrs": [
@@ -993,7 +1029,8 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "group_index",
@@ -1003,7 +1040,8 @@
           "paramType": "optional",
           "shape": [
             -1
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "outputs": [
@@ -1015,17 +1053,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "mxscale",
-          "index": 2,
+          "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "attrs": [
@@ -1102,7 +1142,8 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "group_index",
@@ -1112,7 +1153,8 @@
           "paramType": "optional",
           "shape": [
             -1
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "outputs": [
@@ -1124,17 +1166,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "mxscale",
-          "index": 2,
+          "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "attrs": [
@@ -1211,7 +1255,8 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "group_index",
@@ -1221,7 +1266,8 @@
           "paramType": "optional",
           "shape": [
             -1
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "outputs": [
@@ -1233,17 +1279,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "mxscale",
-          "index": 2,
+          "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "attrs": [
@@ -1320,7 +1368,8 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "group_index",
@@ -1330,7 +1379,8 @@
           "paramType": "optional",
           "shape": [
             -1
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "outputs": [
@@ -1342,17 +1392,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "mxscale",
-          "index": 2,
+          "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "attrs": [
@@ -1429,7 +1481,8 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "group_index",
@@ -1439,7 +1492,8 @@
           "paramType": "optional",
           "shape": [
             -1
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "outputs": [
@@ -1451,17 +1505,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "mxscale",
-          "index": 2,
+          "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "attrs": [
@@ -1538,7 +1594,8 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "group_index",
@@ -1548,7 +1605,8 @@
           "paramType": "optional",
           "shape": [
             -1
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "outputs": [
@@ -1560,17 +1618,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "mxscale",
-          "index": 2,
+          "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "attrs": [
@@ -1647,7 +1707,8 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "group_index",
@@ -1657,7 +1718,8 @@
           "paramType": "optional",
           "shape": [
             -1
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "outputs": [
@@ -1669,17 +1731,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         },
         {
           "name": "mxscale",
-          "index": 2,
+          "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ]
+          ],
+          "format_match_mode": "FormatAgnostic"
         }
       ],
       "attrs": [
