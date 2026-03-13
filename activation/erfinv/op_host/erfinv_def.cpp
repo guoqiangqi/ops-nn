@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file erfinv_apt.cpp
+ * \file erfinv_def.cpp
  * \brief erfinv def
  */
 

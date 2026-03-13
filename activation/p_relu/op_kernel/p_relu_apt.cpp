@@ -9,14 +9,13 @@
  */
 
 /* !
- * \file prelu.cpp
+ * \file p_relu_apt.cpp
  */
 #include "kernel_operator.h"
 #include "arch35/p_relu_dag.h"
 #include "arch35/p_relu_struct.h"
 #include "atvoss/broadcast/broadcast_sch.h"
 
-using namespace AscendC;
 using namespace PreluOp;
 
 template <uint64_t schMode>

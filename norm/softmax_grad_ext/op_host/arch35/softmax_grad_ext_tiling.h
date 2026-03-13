@@ -16,18 +16,31 @@
 #ifndef SOFTMAX_GRAD_EXT_TILING_BASE_H_
 #define SOFTMAX_GRAD_EXT_TILING_BASE_H_
 #include <cmath>
-#include "register/op_compile_info_base.h"
+// #include "register/op_compile_info_base.h"
+// #include "register/tilingdata_base.h"
+// #include "tiling/tiling_api.h"
+// #include "tiling/tiling_base.h"
+// #include "tiling/tiling_type.h"
+// #include "op_tiling_util.h"
+// #include "op_util.h"
+// #include "runtime/runtime2_util.h"
+// #include "auto_tiling_rt2.h"
+
+#include "op_api/runtime2_util.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
-#include "tiling/tiling_base.h"
-#include "tiling/tiling_type.h"
-#include "op_tiling_util.h"
-#include "op_util.h"
-#include "runtime/runtime2_util.h"
-#include "auto_tiling_rt2.h"
+#include "op_host/tiling_base.h"
+#include "op_host/tiling_templates_registry.h"
+#include "register/op_impl_registry.h"
+#include "op_common/log/log.h"
+#include "op_common/op_host/util/platform_util.h"
+#include "util/math_util.h"
+#include "error_util.h"
+#include "op_host/tiling_util.h"
 
 namespace optiling
 {
+using namespace Ops::NN::Optiling;
 // ar小尾轴
 BEGIN_TILING_DATA_DEF(SoftmaxGradExtARSmallRTilingData)
 TILING_DATA_FIELD_DEF(int64_t, a);              // x输入行数，A轴大小
@@ -89,7 +102,7 @@ REGISTER_TILING_DATA_CLASS(SoftmaxGradExt_2000, SoftmaxGradExtARRecomputeTilingD
 
 
 struct SoftmaxGradExtCompileInfo {
-    std::shared_ptr<AutoTilingCompileInfo> dslCompileInfo;
+    // std::shared_ptr<AutoTilingCompileInfo> dslCompileInfo;
     bool isAscendC{false};
     int32_t coreNum{0};
     int64_t ubSize{0};

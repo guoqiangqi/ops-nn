@@ -13,10 +13,10 @@
  * \brief
  */
 
-#include "ascendc/host_api/tiling/template_argument.h"
+#ifndef OP_NN_ACTIVATION_ERFINV_STRUCT_H_
+#define OP_NN_ACTIVATION_ERFINV_STRUCT_H_
 
-#ifndef CANN_CUSTOM_OPS_ERFINV_STRUCT_H_
-#define CANN_CUSTOM_OPS_ERFINV_STRUCT_H_
+#include "ascendc/host_api/tiling/template_argument.h"
 
 #define TPL_FP16 1
 #define TPL_BF16 2
@@ -36,4 +36,4 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_DTYPE_SEL(dType, TPL_FP16, TPL_BF16, TPL_FP32)
     )
 );
-#endif  // CANN_CUSTOM_OPS_ERFINV_STRUCT_H_
+#endif  // OP_NN_ACTIVATION_ERFINV_STRUCT_H_

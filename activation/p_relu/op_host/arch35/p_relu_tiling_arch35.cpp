@@ -12,9 +12,10 @@
  * \file p_relu_tiling_arch35.cpp
  * \brief
  */
-#include "p_relu_tiling_arch35.h"
+
 #include <graph/utils/type_utils.h>
 #include "log/log.h"
+#include "platform/platform_info.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
 #include "../../op_kernel/arch35/p_relu_struct.h"
 #include "../../op_kernel/arch35/p_relu_dag.h"
@@ -23,6 +24,7 @@
 #include "op_host/tiling_templates_registry.h"
 #include "op_host/tiling_util.h"
 #include "error_util.h"
+#include "p_relu_tiling_arch35.h"
 
 using namespace AscendC;
 using namespace ge;
@@ -55,9 +57,9 @@ ge::graphStatus PreluTiling::DoOpTiling()
     auto xInputDesc = context_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xInputDesc);
     ge::DataType xInputDtype = xInputDesc->GetDataType();
-    OPS_ERR_IF(
+    OP_CHECK_IF(
         xInputDtype != ge::DT_FLOAT16 && xInputDtype != ge::DT_BF16 && xInputDtype != ge::DT_FLOAT,
-        VECTOR_INNER_ERR_REPORT_TILIING(
+        OP_LOGE(
             context_->GetNodeName(), "input x dtype %s not supported, only support [float16, bfloat16, float32].",
             ge::TypeUtils::DataTypeToSerialString(xInputDtype).c_str()),
         return ge::GRAPH_FAILED);
@@ -65,9 +67,9 @@ ge::graphStatus PreluTiling::DoOpTiling()
     auto weightInputDesc = context_->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, weightInputDesc);
     ge::DataType weightInputDtype = weightInputDesc->GetDataType();
-    OPS_ERR_IF(
+    OP_CHECK_IF(
         xInputDtype != weightInputDtype,
-        VECTOR_INNER_ERR_REPORT_TILIING(
+        OP_LOGE(
             context_->GetNodeName(), "input weight dtype %s not equal input x dtype %s.",
             ge::TypeUtils::DataTypeToSerialString(weightInputDtype).c_str(),
             ge::TypeUtils::DataTypeToSerialString(xInputDtype).c_str()),
@@ -76,9 +78,9 @@ ge::graphStatus PreluTiling::DoOpTiling()
     auto outputDesc = context_->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputDesc);
     ge::DataType outputDtype = outputDesc->GetDataType();
-    OPS_ERR_IF(
+    OP_CHECK_IF(
         outputDtype != xInputDtype,
-        VECTOR_INNER_ERR_REPORT_TILIING(
+        OP_LOGE(
             context_->GetNodeName(), "output y dtype %s not same as input x %s.",
             ge::TypeUtils::DataTypeToSerialString(outputDtype).c_str(),
             ge::TypeUtils::DataTypeToSerialString(xInputDtype).c_str()),
@@ -88,7 +90,7 @@ ge::graphStatus PreluTiling::DoOpTiling()
     if (xInputDtype == ge::DT_FLOAT16) {
         BroadcastBaseTiling<PreluDAG<half>::OpDag> brcBaseTiling(context_);
         baseTilingResult = brcBaseTiling.DoTiling();
-        OPS_ERR_IF(
+        OP_CHECK_IF(
             baseTilingResult == ge::GRAPH_FAILED,
             OPS_REPORT_VECTOR_INNER_ERR(context_->GetNodeName(), "BroadcastBaseTiling<PreluDAG<half>::OpDag> failed"),
             return ge::GRAPH_FAILED);
@@ -96,7 +98,7 @@ ge::graphStatus PreluTiling::DoOpTiling()
     } else if (xInputDtype == ge::DT_BF16) {
         BroadcastBaseTiling<PreluDAG<bfloat16_t>::OpDag> brcBaseTiling(context_);
         baseTilingResult = brcBaseTiling.DoTiling();
-        OPS_ERR_IF(
+        OP_CHECK_IF(
             baseTilingResult == ge::GRAPH_FAILED,
             OPS_REPORT_VECTOR_INNER_ERR(
                 context_->GetNodeName(), "BroadcastBaseTiling<PreluDAG<bfloat16_t>::OpDag> failed"),
@@ -105,13 +107,13 @@ ge::graphStatus PreluTiling::DoOpTiling()
     } else if (xInputDtype == ge::DT_FLOAT) {
         BroadcastBaseTiling<PreluDAG<float>::OpDag> brcBaseTiling(context_);
         baseTilingResult = brcBaseTiling.DoTiling();
-        OPS_ERR_IF(
+        OP_CHECK_IF(
             baseTilingResult == ge::GRAPH_FAILED,
             OPS_REPORT_VECTOR_INNER_ERR(context_->GetNodeName(), "BroadcastBaseTiling<PreluDAG<float>::OpDag> failed"),
             return ge::GRAPH_FAILED);
         tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode());
     } else {
-        VECTOR_INNER_ERR_REPORT_TILIING(
+        OP_LOGE(
             context_->GetNodeName(), "input dtype %s not supported, only support [float16, bfloat16, float32].",
             ge::TypeUtils::DataTypeToSerialString(xInputDtype).c_str());
         return ge::GRAPH_FAILED;
@@ -185,7 +187,7 @@ ge::graphStatus PreluTiling::GetPlatformInfo()
 //     for (size_t i = begin; i < input_shape_x.GetDimNum(); i++) {
 //         if ((input_shape_x[i] != input_shape_w[i - begin]) && (input_shape_x[i] != 1) &&
 //             (input_shape_w[i - begin] != 1)) {
-//             VECTOR_INNER_ERR_REPORT_TILIING(
+//             OP_LOGE(
 //                 context->GetNodeName(), "The %s's dimensions does not match the broadcast rule(%lu %lu).",
 //                 context->GetNodeName(), input_shape_x[i], input_shape_w[i - begin]);
 //             return false;
@@ -313,7 +315,7 @@ ge::graphStatus PreluTiling::GetPlatformInfo()
 //             !GetWeightShapeForUnknownRank(
 //                 context, input_shape_x, static_cast<ge::Format>(ge::GetPrimaryFormat(src_td->GetStorageFormat())),
 //                 input_shape_weight, broadcast_weight_shape),
-//             VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "do GetWeightShapeForUnknownRank failed."),
+//             OP_LOGE(context->GetNodeName(), "do GetWeightShapeForUnknownRank failed."),
 //             return GRAPH_FAILED);
 //         input_shapes = {input_shape_x, broadcast_weight_shape};
 //     } else if (input_shape_weight_rank == input_shape_x_rank) {
@@ -325,7 +327,7 @@ ge::graphStatus PreluTiling::GetPlatformInfo()
 
 //         OP_TILING_CHECK(
 //             input_shape_x.GetDimNum() < shape.size(),
-//             VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "shape of weight is lager than shape of x"),
+//             OP_LOGE(context->GetNodeName(), "shape of weight is lager than shape of x"),
 //             return GRAPH_FAILED);
 
 //         for (size_t i = 0; i < shape.size(); i++) {
@@ -339,7 +341,7 @@ ge::graphStatus PreluTiling::GetPlatformInfo()
 //     eletwise_info.SetInputType(&type);
 //     OP_TILING_CHECK(
 //         !DoAutoTiling(context, &eletwise_info),
-//         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "call DoTiling failed"), return ge::GRAPH_FAILED);
+//         OP_LOGE(context->GetNodeName(), "call DoTiling failed"), return ge::GRAPH_FAILED);
 
 //     return ge::GRAPH_SUCCESS;
 // }
@@ -377,7 +379,7 @@ ge::graphStatus TilingPrepare4PRelu(gert::TilingParseContext* context)
     // if (!compile_info->is_unknown_rank) {
     //     OP_TILING_CHECK(
     //         !ReadCompileItem(*parsed_object_cinfo, "broadcast_weight_shape", compile_info->broadcast_weight_shape),
-    //         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ParseForPRelu get broadcast_weight_shape
+    //         OP_LOGE(context->GetNodeName(), "ParseForPRelu get broadcast_weight_shape
     //         error"), return GRAPH_FAILED);
     // }
 

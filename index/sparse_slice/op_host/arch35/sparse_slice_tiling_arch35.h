@@ -13,24 +13,12 @@
  * \brief
  */
 
-#ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_SPARSE_SLICE_H
-#define AIR_CXX_RUNTIME_V2_OP_IMPL_SPARSE_SLICE_H
+#ifndef OP_NN_INDEX_SPARSE_SLICE_OP_HOST_ARCH35_TILING_H
+#define OP_NN_INDEX_SPARSE_SLICE_OP_HOST_ARCH35_TILING_H
+
 #include <cstdint>
 #include <vector>
-// #include "register/op_compile_info_base.h"
-// #include "register/op_impl_registry.h"
-// #include "register/tilingdata_base.h"
-// #include "tiling/tiling_api.h"
-// #include "tiling/tiling_base.h"
-// #include "common/op_host/op_tiling/tiling_type.h"
-// #include "tiling/tiling_templates_registry.h"
-// #include "op_tiling_util.h"
 #include "op_api/runtime2_util.h"
-// #include "../op_proto/runtime/runtime_util.h"
-// #include "op_const.h"
-// #include "../../op_proto/util/op_common_util.h"
-// #include "op_util.h"
-
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_base.h"
@@ -121,4 +109,4 @@ protected:
     bool UseSIMT();
 };
 } // namespace optiling
-#endif // AIR_CXX_RUNTIME_V2_OP_IMPL_SPARSE_SLICE_H
+#endif // OP_NN_INDEX_SPARSE_SLICE_OP_HOST_ARCH35_TILING_H
