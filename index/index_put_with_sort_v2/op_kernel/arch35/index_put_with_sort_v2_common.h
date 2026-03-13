@@ -99,7 +99,7 @@ __aicore__ inline void CastSumValue ( __local_mem__ SELF_TYPE* valueSumAddr, __l
             auto valueSumAddrOfst = valueSumAddr + i * vfLen;
             DataCopy(valueCastReg, castSumAddrOfst);
             AscendC::MicroAPI::Cast<SELF_TYPE, CAST_TYPE, castTraitFloatTo16>(valueSumReg, valueCastReg, valueMaskReg);
-            DataCopy(valueSumAddrOfst, valueSumReg, valueMaskReg);
+            DataCopy<SELF_TYPE, MicroAPI::StoreDist::DIST_PACK_32>(valueSumAddrOfst, valueSumReg, valueMaskReg);
         }
     }
 } 
