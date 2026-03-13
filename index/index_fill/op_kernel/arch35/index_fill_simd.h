@@ -25,6 +25,7 @@ namespace IndexFill {
 using namespace AscendC;
 
 constexpr int32_t DOUBLE_BUFFER = 2;
+constexpr int32_t MASK_THRESHPLD = 512;
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
 class IndexFillSimdImpl {
@@ -36,6 +37,7 @@ public:
 
 private:
     static __simt_vf__ __aicore__ inline void IndexFillSimtMaskFill(uint64_t blockIdx, uint64_t blockNum, __gm__ INDEX_TYPE* indices, __gm__ int8_t* mask, COM_T indicesNum, uint64_t n);
+    __aicore__ inline void InitMask(uint64_t length);
     __aicore__ inline void ProcessCopy();
     __aicore__ inline int8_t GetMask(uint64_t startIdx, uint64_t endIdx);
 
@@ -74,6 +76,43 @@ __aicore__ inline static uint64_t Mod(uint64_t value, uint64_t factor)
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
+__aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::InitMask(uint64_t length)
+{
+    __gm__ int8_t* basePtr = (__gm__ int8_t*)maskGm_.GetPhyAddr();
+
+    int8_t zero = 0;
+    if (length <= MASK_THRESHPLD) {
+        AscendC::Fill(maskGm_, length, zero);
+        return;
+    }
+
+    uint64_t usedCoreNum = blockNum_;
+    uint64_t numelPerCore = length / usedCoreNum;
+    uint64_t tailBlockNum = length - numelPerCore * usedCoreNum;
+    if (numelPerCore <= 0) {
+        usedCoreNum = tailBlockNum;
+    }
+
+    if (blockIdx_ >= usedCoreNum) {
+        return;
+    }
+
+    uint64_t offset = 0;
+    uint64_t len = 0;
+    GlobalTensor<int8_t> subMask;
+    if (blockIdx_ < tailBlockNum) {
+        len = numelPerCore + 1;
+        offset = blockIdx_ * (numelPerCore + 1);
+    } else {
+        len = numelPerCore;
+        offset = tailBlockNum * (numelPerCore + 1) + (blockIdx_ - tailBlockNum) * numelPerCore;
+    }
+
+    subMask.SetGlobalBuffer(basePtr + offset, len);
+    AscendC::Fill(subMask, len, zero);
+}
+
+template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR y, GM_ADDR workspace)
 {
     if (GetBlockIdx() >= GetBlockNum()) {
@@ -89,10 +128,11 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::Init(GM_ADDR x, 
     indicesOffsetBase_ = -1;
     curIndexSize_ = 0;
 
-    AscendC::Fill(maskGm_, tilingData_.n, static_cast<int8_t>(0));
     pipe_.InitBuffer(xQueue_, DOUBLE_BUFFER, tilingData_.blockFactorUbFactorQ * sizeof(T));
     pipe_.InitBuffer(valueQueue_, 1, tilingData_.blockFactorUbFactorQ * sizeof(T));
     pipe_.InitBuffer(indicesBuf_, tilingData_.blockFactorUbBufferMask * sizeof(int8_t));  //分配固定大小索引缓冲区
+
+    InitMask(tilingData_.n);
     SyncAll();
 }
 
