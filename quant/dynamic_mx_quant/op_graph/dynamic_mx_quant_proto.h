@@ -60,17 +60,15 @@ namespace ge {
 */
 REG_OP(DynamicMxQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
-    .OUTPUT(
-        y,
-        TensorType({DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT6_E3M2, DT_FLOAT6_E2M3, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))
+    .OUTPUT(y, TensorType({DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT6_E3M2, DT_FLOAT6_E2M3, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))
     .OUTPUT(mxscale, TensorType({DT_FLOAT8_E8M0}))
     .ATTR(axis, Int, -1)
     .ATTR(round_mode, String, "rint")
     .ATTR(dst_type, Int, DT_FLOAT4_E2M1)
     .ATTR(blocksize, Int, 32)
     .ATTR(scale_alg, Int, 0)
+    .ATTR(dst_type_max, Float, 0.0)
     .OP_END_FACTORY_REG(DynamicMxQuant)
-
 } // namespace ge
 
 #endif // QUANT_DYNAMIC_MX_QUANT_PROTO_H_
