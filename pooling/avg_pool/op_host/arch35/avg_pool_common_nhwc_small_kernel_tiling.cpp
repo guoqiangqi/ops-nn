@@ -14,6 +14,7 @@
  */
 
 //#include "op_kernel/platform_util.h" // #include "inc/platform.h"
+#include "platform_util.h"
 //#include "external/exe_graph/runtime/shape.h"
 #include "op_host/tiling_templates_registry.h"
 #include "util/math_util.h"

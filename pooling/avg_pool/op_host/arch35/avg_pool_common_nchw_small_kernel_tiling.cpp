@@ -13,6 +13,7 @@
  * \brief
  */
 //#include "op_kernel/platform_util.h" // #include "inc/platform.h"
+#include "platform_util.h"
 //#include "runtime2_util.h"
 //#include "op_tiling_util.h"
 #include "log/log.h"
@@ -573,7 +574,7 @@ void AvgPoolCommonNCHWSmallKernelTiling::DumpTilingInfo()
     str += " divisorUbSize:" + std::to_string(tilingData->divisorUbSize);
     str += " divisorMode:" + std::to_string(tilingData->divisorMode);
     str += " realCalcDivisor:" + std::to_string(tilingData->realCalcDivisor);
-    OP_LOGI(context_, str);
+    OP_LOGI(context_, "%s", str.c_str());
 }
 
 

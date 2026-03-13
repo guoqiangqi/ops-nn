@@ -50,7 +50,7 @@ struct CubeTilingCommonParseInfo {
     std::vector<std::vector<int64_t>> costRangeList;
 };
 
-struct AvgPoolTilingParseInfo : optiling::CubeTiling CommonParseInfo {
+struct AvgPoolTilingParseInfo : CommonParseInfo {
   int64_t stridesH = 0;
   int64_t stridesW = 0;
   int64_t kSizeH = 0;

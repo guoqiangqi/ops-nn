@@ -16,6 +16,7 @@
 #include "log/log.h"
 #include "util/math_util.h"
 //#include "op_kernel/platform_util.h"  //#include "inc/platform.h"
+#include "platform_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "avg_pool_big_kernel_nhwc_tiling.h"
 #include "pooling/avg_pool_v2/op_host/arch35/avg_pool_v2_tiling_common.h"
@@ -189,7 +190,7 @@ void AvgPoolCommonNHWCBigKernelTiling::DumpTilingInfo()
     str << " isSigOut:" << tilingData->isSigOut;
     str << " tilingMode:" << tilingData->tilingMode;
     str << " onceOutNum:" << tilingData->onceOutNum;
-    GELOGD("%s Tiling inf is: %s", context_->GetNodeName(), str.str().c_str());
+    OP_LOGD(context_, "Tiling inf is: %s", str.str().c_str());
 }
 
 //////////////////////////////// AvgPoolNHWCBigKernelTiling /////////////////////////////////

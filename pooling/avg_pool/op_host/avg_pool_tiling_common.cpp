@@ -14,6 +14,7 @@
  */
 //#include "external/exe_graph/runtime/shape.h"
 #include "op_host/tiling_templates_registry.h"
+#include "util/platform_util.h"
 //#include "op_log.h"
 #include "error_util.h"
 //#include "op_tiling_util.h"
@@ -108,10 +109,10 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, AvgPoolInp
 {
     auto inputX = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
-    auto inputShape = ops::EnsureNotScalar(inputX->GetStorageShape());
+    auto inputShape = Ops::Base::EnsureNotScalar(inputX->GetStorageShape());
     auto outX = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outX);
-    auto outShape = ops::EnsureNotScalar(outX->GetStorageShape());
+    auto outShape = Ops::Base::EnsureNotScalar(outX->GetStorageShape());
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     auto dtype = inputDesc->GetDataType();
@@ -146,8 +147,10 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, AvgPoolInp
                                         "AvgPool: only support NCHW and NHWC, not support format.");
         return ge::GRAPH_FAILED;
     }
-    inputData.inputShape = {inputShape.GetDim(commInfo.hDim), inputShape.GetDim(commInfo.wDim)};
-    inputData.outShape = {outShape.GetDim(commInfo.hDim), outShape.GetDim(commInfo.wDim)}; 
+    inputData.inputShape[H_DIM] = inputShape.GetDim(commInfo.hDim);
+    inputData.inputShape[W_DIM] = inputShape.GetDim(commInfo.wDim);
+    inputData.outShape[H_DIM] = outShape.GetDim(commInfo.hDim);
+    inputData.outShape[W_DIM] = outShape.GetDim(commInfo.wDim);
     return ge::GRAPH_SUCCESS;
 }
 

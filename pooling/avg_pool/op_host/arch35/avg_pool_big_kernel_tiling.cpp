@@ -13,7 +13,8 @@
 * \brief big kernel imply for avg_pool
 */
 
-//#include "op_kernel/platform_util.h" 
+#include "platform_util.h"
+#include "util/math_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "log/log.h"
 #include "avg_pool_big_kernel_tiling.h"
@@ -47,7 +48,7 @@ bool AvgPoolCommonBigKernelTiling::IsCapable()
 
 uint64_t AvgPoolCommonBigKernelTiling::GetTilingKey() const
 {
-    GELOGD("%s AvgPoolCommonBigKernelTiling GetTilingKey is %" PRIu64 "", context_->GetNodeName(), AVG_POOL_BIG_KERNEL_FORMAT_NCHW);
+    OP_LOGD(context_, "AvgPoolCommonBigKernelTiling GetTilingKey is %" PRIu64, AVG_POOL_BIG_KERNEL_FORMAT_NCHW);
     return AVG_POOL_BIG_KERNEL_FORMAT_NCHW;
 }
 
@@ -72,7 +73,7 @@ void AvgPoolCommonBigKernelTiling::DoUBTiling()
 
 void AvgPoolCommonBigKernelTiling::SetTilingData()
 {
-    GELOGD("AvgPoolCommonBigKernelTiling SetTilingData begin.");
+    OP_LOGD(context_, "AvgPoolCommonBigKernelTiling SetTilingData begin.");
     AvgPool::AvgPoolBigKernelTilingData* tilingData =
         context_->GetTilingData<AvgPool::AvgPoolBigKernelTilingData>();
 
@@ -100,7 +101,7 @@ void AvgPoolCommonBigKernelTiling::SetTilingData()
 
 ge::graphStatus AvgPoolCommonBigKernelTiling::DoOpTiling()
 {
-    GELOGD("%s AvgPoolCommonBigKernelTiling DoOpTiling begin.", context_->GetNodeName());
+    OP_LOGD(context_, "AvgPoolCommonBigKernelTiling DoOpTiling begin.");
     DoUBTiling();
     SetTilingData();
     return ge::GRAPH_SUCCESS;
@@ -115,7 +116,7 @@ ge::graphStatus AvgPoolCommonBigKernelTiling::GetWorkspaceSize()
 {
     uint32_t sysWorkspace = 0;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = sysWorkspace;
 
     return ge::GRAPH_SUCCESS;
@@ -152,7 +153,7 @@ void AvgPoolCommonBigKernelTiling::DumpTilingInfo()
     str << " coreNums:" << tilingData->coreNums;
     str << " maxCount:" << tilingData->maxCount;
     str << " isSigOut:" << tilingData->isSigOut;
-    OP_LOGI(context_, str);
+    OP_LOGI(context_, "%s", str.str().c_str());
 }
 
 //////////////////////////////// AvgPoolBigKernelTiling /////////////////////////////////

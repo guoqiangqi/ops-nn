@@ -81,7 +81,7 @@ bool CheckPoolingPadsPositive(const std::string& opName,
         pad_needed_w = (inputs.outW - 1) * inputs.strideW + inputs.windowW - inputs.inW;
         if (pad_needed_h < 0  or pad_needed_w < 0) {
             std::string err_msg = OtherErrMsg("pad_needed should be positive");
-            OP_LOGE(opName, err_msg);
+            OP_LOGE(opName.c_str(), "%s", err_msg.c_str());
             return false;
         }
     }
