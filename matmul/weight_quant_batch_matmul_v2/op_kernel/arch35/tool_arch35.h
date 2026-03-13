@@ -17,13 +17,10 @@
 
 #include <limits>
 
-#include "kernel_log.h"
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
-#else
-#include "kernel_operator.h"
 #endif
-#include "kernel_utils.h"
+#include "kernel_operator.h"
 #include "lib/matmul_intf.h"
 
 using AscendC::CrossCoreSetFlag;

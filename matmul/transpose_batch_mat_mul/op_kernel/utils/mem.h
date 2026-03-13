@@ -17,7 +17,7 @@
 #define INCLUDE_MEM_H
 
 #include "hardware.h"
-#include "kernel_event.h"
+#include "kernel_operator.h"
 #include "kernel_tensor.h"
 
 namespace PpMatMulNS {

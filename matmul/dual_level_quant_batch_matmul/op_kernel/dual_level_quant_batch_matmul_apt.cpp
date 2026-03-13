@@ -18,10 +18,8 @@
 #include "dual_level_quant_batch_matmul_tiling_key.h"
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
-#else
-#include "kernel_operator.h"
 #endif
-#include "kernel_utils.h"
+#include "kernel_operator.h"
 
 #ifndef DTYPE_BIAS
 #define DTYPE_BIAS DTYPE_Y
