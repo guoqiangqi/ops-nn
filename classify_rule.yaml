@@ -1470,6 +1470,7 @@ VC1@ops-nn:
         - ops/ops-nn/quant/dynamic_mx_quant/
         - ops/ops-nn/quant/dynamic_mx_quant_with_dual_axis/op_kernel/dynamic_mx_quant_with_dual_axis.cpp
         - ops/ops-nn/quant/dynamic_mx_quant_with_dual_axis/op_kernel/arch35/dynamic_mx_quant_with_dual_axis_base.h
+        - ops/ops-nn/quant/dynamic_mx_quant_with_dual_axis/op_host/dynamic_mx_quant_with_dual_axis_tiling.cpp
         - ops/ops-nn/quant/dynamic_quant/framework/
         - ops/ops-nn/quant/dynamic_quant/op_graph/
         - ops/ops-nn/quant/dynamic_quant/op_host/config/ascend950/
@@ -1479,6 +1480,7 @@ VC1@ops-nn:
         - ops/ops-nn/quant/dynamic_quant/op_host/dynamic_quant_tiling_arch35.cpp
         - ops/ops-nn/quant/dynamic_quant/op_host/dynamic_quant_tiling_arch35.h
         - ops/ops-nn/quant/dynamic_quant/op_host/dynamic_quant_tiling.h
+        - ops/ops-nn/quant/dynamic_quant/op_host/dynamic_quant_tiling.cpp
         - ops/ops-nn/quant/dynamic_quant/op_kernel/arch35/
         - ops/ops-nn/quant/dynamic_quant/op_kernel/dynamic_quant_apt.cpp
         - ops/ops-nn/quant/dynamic_quant_v2/op_graph/
