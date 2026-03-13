@@ -62,7 +62,7 @@ ge::graphStatus IndexPutWithSortV2SIMDTiling::PostTiling()
 
 ge::graphStatus IndexPutWithSortV2SIMDTiling::GetWorkspaceSize()
 {
-    workspaceSize_ = Ops::Base::CeilAlign(nonIndexedDimSize_ * xCastDtypeSize_, UB_BLOCK) * B2_SIZE * rowUseCoreNum_ * colUseCoreNum_ +
+    workspaceSize_ = Ops::Base::CeilAlign(nonIndexedDimSize_ * xCastDtypeSize_, COL_ALING) * B2_SIZE * rowUseCoreNum_ * colUseCoreNum_ +
      rowUseCoreNum_ * colUseCoreNum_ * CACHELINE_SIZE;
     return ge::GRAPH_SUCCESS;
 }
