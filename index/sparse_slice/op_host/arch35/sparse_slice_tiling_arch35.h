@@ -22,7 +22,7 @@
 // #include "register/tilingdata_base.h"
 // #include "tiling/tiling_api.h"
 // #include "tiling/tiling_base.h"
-#include "common/op_host/op_tiling/tiling_type.h"
+// #include "common/op_host/op_tiling/tiling_type.h"
 // #include "tiling/tiling_templates_registry.h"
 // #include "op_tiling_util.h"
 #include "op_api/runtime2_util.h"
@@ -41,6 +41,7 @@
 #include "util/math_util.h"
 
 namespace optiling {
+using namespace Ops::NN::Optiling;
 constexpr int64_t RANK_DIM_LIMIT = 24;
 
 BEGIN_TILING_DATA_DEF(SparseSliceTilingData)
@@ -64,8 +65,6 @@ struct SparseSliceCompileInfo {
     uint64_t ubSize = 0;
 };
 
-using namespace ops;
-
 struct SparseSliceTilingParam {
     int64_t totalCoreNum{0}; // 总共有多少个核
     int64_t ubSize{0}; // 普通模板UB里面至少要放一个value，该value对应的indices，输入的shape，start的indices，size的
@@ -80,9 +79,9 @@ struct SparseSliceTilingParam {
     int64_t valuePerCore{0}; // 每个普通核计算的value数量
     int64_t valuePerTail{0}; // 每个尾核计算的value数量
     bool IsEmptyYShape{false};
-    ops::QuickVector shape;
-    ops::QuickVector start;
-    ops::QuickVector size;
+    gert::Shape shape;
+    gert::Shape start;
+    gert::Shape size;
     int64_t yShapeOut[RANK_DIM_LIMIT]{0};
     int64_t sliceStart[RANK_DIM_LIMIT]{0};
     int64_t sliceEnd[RANK_DIM_LIMIT]{0};
@@ -105,7 +104,7 @@ public:
     void SetTilingData();
     void PrintTilingData();
     ge::graphStatus CalcYShape();
-    void GetValueList(size_t idx, const gert::Tensor* tensor, int64_t size, QuickVector& valueList);
+    void GetValueList(size_t idx, const gert::Tensor* tensor, int64_t size, gert::Shape& valueList);
 
 protected:
     // Order: GetShapeAttrsInfo->GetPlatformInfo->
