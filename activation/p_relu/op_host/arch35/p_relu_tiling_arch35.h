@@ -9,17 +9,17 @@
  */
 
 /*!
- * \file prelu_tiling.h
- * \brief
+ * \file p_relu_tiling_arch35.h
+ * \brief prelu tiling
  */
-#ifndef OPS_BUILD_IN_OP_TILING_RUNTIME_PRELU_TILING_H
-#define OPS_BUILD_IN_OP_TILING_RUNTIME_PRELU_TILING_H
+#ifndef OP_NN_ACTIVATION_P_RELU_OP_HOST_ARCH35_TILING_H
+#define OP_NN_ACTIVATION_P_RELU_OP_HOST_ARCH35_TILING_H
 
 #include "op_host/tiling_base.h"
 
+namespace optiling {
 using namespace Ops::NN::Optiling;
 
-namespace optiling {
 class PreluTiling : public TilingBaseClass {
 public:
     explicit PreluTiling(gert::TilingContext* context) : TilingBaseClass(context)
@@ -39,4 +39,4 @@ private:
     uint64_t tilingKey = 0;
 };
 } // namespace optiling
-#endif // OPS_BUILD_IN_OP_TILING_RUNTIME_PRELU_TILING_H
+#endif // OP_NN_ACTIVATION_P_RELU_OP_HOST_ARCH35_TILING_H
