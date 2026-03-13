@@ -96,7 +96,6 @@ int64_t AdaptiveAvgPool3dGradTilingSmallKernel::CalculateUpperBound(int64_t tile
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
 {
-    // 这里是这次修改的核心：
     // kernel 里后续所有计算都是把 NC 转到 float 向量尾轴做，
     // 所以 UB 估算必须按 float 向量 lane 数估，而不是按 highAxisInner 直接估。
     const int64_t ncVecLen = baseData.vRegSize / FLOAT32_SIZE; // 64
@@ -152,9 +151,6 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
     splitData.outputBufferSize =
         transOutRowAlign * ncVecLen * baseData.inputBytes;
 
-    // 注意：
-    // 现在是 1 个 gradQue + 1 个 outputQue + 3 个 tempBuf
-    // 不是你原来那种 (output + grad + avg) * 2
     splitData.totalBufferSize =
         splitData.gradBufferSize +
         splitData.outputBufferSize +
