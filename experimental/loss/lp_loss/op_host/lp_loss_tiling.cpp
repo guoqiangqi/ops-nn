@@ -54,17 +54,18 @@ static ge::graphStatus GetReductionMode(gert::TilingContext* context, uint32_t& 
     OP_CHECK_IF(p == nullptr || *p != 1,
         OP_LOGE(context, "LpLoss only supports p == 1"), return ge::GRAPH_FAILED);
 
-    const char* reductionStr = attrs->GetAttrPointer<char>(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, reductionStr);
-    if (strcmp(reductionStr, "none") == 0) {
-        reductionMode = 0U;
-    } else if (strcmp(reductionStr, "mean") == 0) {
-        reductionMode = 1U;
-    } else if (strcmp(reductionStr, "sum") == 0) {
-        reductionMode = 2U;
-    } else {
-        OP_LOGE(context, "Unsupported reduction mode: %s", reductionStr);
-        return ge::GRAPH_FAILED;
+    const char* reductionStr = attrs->GetStr(1);
+    if (reductionStr != nullptr) {
+        if (strcmp(reductionStr, "none") == 0) {
+            reductionMode = 0U;
+        } else if (strcmp(reductionStr, "mean") == 0) {
+            reductionMode = 1U;
+        } else if (strcmp(reductionStr, "sum") == 0) {
+            reductionMode = 2U;
+        } else {
+            OP_LOGE(context, "Unsupported reduction mode: %s", reductionStr);
+            return ge::GRAPH_FAILED;
+        }
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -205,6 +206,10 @@ static ge::graphStatus CalculateCoreBlockNums(
 
 static ge::graphStatus LpLossTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGE(context, "XXXXXX-LpLosscontext-XXXXXX\n");
+    fprintf(stderr, "XXXXXX-LpLosserr-XXXXXX\n");
+    fprintf(stdout, "XXXXXX-LpLossoutput-XXXXXX\n");
+    fflush(stdout);
     auto* tiling = context->GetTilingData<LpLossTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(LpLossTilingData), 0, sizeof(LpLossTilingData)) != EOK,

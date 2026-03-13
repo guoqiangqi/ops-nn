@@ -1,5 +1,6 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+#include <cstring>
 
 namespace ops {
 
@@ -14,10 +15,8 @@ static ge::graphStatus LpLossInferShape(gert::InferShapeContext* context)
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
 
-    const char* reduction = attrs->GetAttrPointer<char>(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, reduction);
-
-    if (strcmp(reduction, "none") == 0) {
+    const char* reduction = attrs->GetStr(1);
+    if (reduction != nullptr && strcmp(reduction, "none") == 0) {
         *yShape = *xShape;
     } else {
         yShape->SetDimNum(0);
