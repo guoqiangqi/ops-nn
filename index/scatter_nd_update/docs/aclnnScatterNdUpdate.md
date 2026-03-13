@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 算子功能：将tensor updates中的值按指定的索引indices逐个更新tensor varRef中的值。
+将tensor updates中的值按指定的索引indices逐个更新tensor varRef中的值。
 
 ## 函数原型
 
@@ -68,7 +68,7 @@ aclnnStatus aclnnScatterNdUpdate(
         <td>varRef（aclTensor*）</td>
         <td>输入/输出</td>
         <td>被更新的目标张量。</td>
-        <td>数据类型需要与updates一致。支持非连续的Tensor。</td>
+        <td>数据类型需要与updates一致。支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>FLOAT16、BFLOAT16、FLOAT32、INT64、BOOL、INT8</td>
         <td>ND</td>
         <td>1-8</td>
@@ -78,7 +78,7 @@ aclnnStatus aclnnScatterNdUpdate(
         <td>indices（aclTensor*）</td>
         <td>输入</td>
         <td>指定的索引张量。</td>
-        <td>indices中的索引数据不支持越界。支持非连续的Tensor。</td>
+        <td>indices中的索引数据不支持越界。支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
         <td>-</td>
@@ -88,7 +88,7 @@ aclnnStatus aclnnScatterNdUpdate(
         <td>updates（aclTensor*）</td>
         <td>输入</td>
         <td>更新的数据张量。</td>
-        <td>数据类型需要与varRef一致。支持非连续的Tensor。</td>
+        <td>数据类型需要与varRef一致。支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>FLOAT16、BFLOAT16、FLOAT32、INT64、BOOL、INT8</td>
         <td>ND</td>
         <td>-</td>
@@ -190,10 +190,10 @@ aclnnStatus aclnnScatterNdUpdate(
 
 ## 约束说明
 
-- **确定性计算**：
+- 确定性计算：
   - aclnnScatterNdUpdate默认确定性实现。
 
-- **输入shape限制**：
+- 输入shape限制：
   - indices至少是2维，其最后1维的大小不能超过varRef的维度大小。
   - 假设indices最后1维的大小是a，则updates的shape等于indices除最后1维外的shape加上varRef除前a维外的shape。举例：varRef的shape是(4, 5, 6)，indices的shape是(3, 2)，则updates的shape必须是(3, 6)。
 

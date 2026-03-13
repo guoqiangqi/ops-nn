@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 算子功能：将tensor self进行flatten后，每个元素重复repeats的相应次数。
+- 接口功能：将tensor self进行flatten后，每个元素重复repeats的相应次数。
 
 - 示例：
   假设input tensor是 ([[a, b], [c, d], [e, f]]), repeats为2。
@@ -74,7 +74,7 @@ aclnnStatus aclnnRepeatInterleaveInt(
         <td>self（aclTensor*）</td>
         <td>输入</td>
         <td>功能说明中待被数据复制的输入tensor。</td>
-        <td>支持空tensor。</td>
+        <td>支持空Tensor。</td>
         <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、BFLOAT16、FLOAT</td>
         <td>ND</td>
         <td>0-8</td>
@@ -104,7 +104,7 @@ aclnnStatus aclnnRepeatInterleaveInt(
         <td>out（aclTensor*）</td>
         <td>输出</td>
         <td>功能说明中数据复制完成的输出tensor。</td>
-        <td>数据类型需要与self一致。shape为1D Tensor，shape大小与outputSize相同。</td>
+        <td>支持空Tensor。数据类型需要与self一致。shape为1D Tensor，shape大小与outputSize相同。</td>
         <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、BFLOAT16、FLOAT</td>
         <td>ND</td>
         <td>1</td>
@@ -206,7 +206,7 @@ aclnnStatus aclnnRepeatInterleaveInt(
 
 ## 约束说明
 
-- **确定性计算**：
+- 确定性计算：
   - aclnnRepeatInterleaveInt默认确定性实现。
 - 其他限制：outputSize的值必须等于 repeats的值 * 元素个数。
 

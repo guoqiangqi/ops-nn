@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 算子功能：拷贝data的数据至out，同时在指定indices处根据updates更新out中的数据。
+拷贝data的数据至out，同时在指定indices处根据updates更新out中的数据。
 
 ## 函数原型
 
@@ -69,7 +69,7 @@ aclnnStatus aclnnScatterNd(
         <td>data（aclTensor*）</td>
         <td>输入</td>
         <td>待拷贝数据的输入。</td>
-        <td>数据类型与updates、out一致。支持非连续的Tensor。</td>
+        <td>数据类型与updates、out一致。支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>FLOAT16、FLOAT、BOOL、BFLOAT16</td>
         <td>ND</td>
         <td>1-8</td>
@@ -79,7 +79,7 @@ aclnnStatus aclnnScatterNd(
         <td>indices（aclTensor*）</td>
         <td>输入</td>
         <td>索引。</td>
-        <td>仅支持非负索引。indices中的索引数据不支持越界。支持非连续的Tensor。</td>
+        <td>仅支持非负索引。indices中的索引数据不支持越界。支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
         <td>1-8</td>
@@ -89,7 +89,7 @@ aclnnStatus aclnnScatterNd(
         <td>updates（aclTensor*）</td>
         <td>输入</td>
         <td>更新的数据。</td>
-        <td>数据类型与data、out一致。支持非连续的Tensor。</td>
+        <td>数据类型与data、out一致。支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>FLOAT16、FLOAT、BOOL、BFLOAT16</td>
         <td>ND</td>
         <td>1-8</td>
@@ -99,7 +99,7 @@ aclnnStatus aclnnScatterNd(
         <td>out（aclTensor*）</td>
         <td>输出</td>
         <td>计算结果。</td>
-        <td>数据类型与data、out一致，shape与data一致。支持非连续的Tensor。</td>
+        <td>数据类型与data、out一致，shape与data一致。支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>FLOAT16、FLOAT、BOOL、BFLOAT16</td>
         <td>ND</td>
         <td>-</td>
@@ -201,7 +201,7 @@ aclnnStatus aclnnScatterNd(
 
 ## 约束说明
 
-- **无**
+无
 
 ## 调用示例
 
