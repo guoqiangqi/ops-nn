@@ -65,6 +65,7 @@ static void ExecuteTestCase(
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
+    map<string, string> soc_versions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
 
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
@@ -93,6 +94,7 @@ static void ExecuteTestCase(
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
         "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_versions);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
     // tilingFunc simulate
@@ -115,7 +117,8 @@ static void ExecuteTestCase(
                            {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
                            {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(outDtype)},
                            {"blocksize", Ops::NN::AnyValue::CreateFrom(blockSize)},
-                           {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                           {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                           {"dst_type_max", Ops::NN::AnyValue::CreateFrom<float>(0.0)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
