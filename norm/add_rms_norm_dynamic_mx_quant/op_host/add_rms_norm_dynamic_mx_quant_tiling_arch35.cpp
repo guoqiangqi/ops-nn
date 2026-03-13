@@ -52,7 +52,8 @@ constexpr uint32_t NUM_TWO = 2;
 constexpr uint32_t B32_BLOCK_NUM = 8;
 constexpr uint64_t ALIGN_FACTOR_512 = 512;
 constexpr uint64_t COL_ALIGN_NUM = 32;
-constexpr uint64_t UB_RESERVE = 1024;
+constexpr uint32_t UB_RESERVE_FOR_RSTD_ALIGN = 1024;
+constexpr uint32_t UB_RESERVE_FOR_OUTPUT_Y_ALIGN = 768;
 
 // Tiling key encoding
 constexpr uint64_t DTYPE_KEY_FP16 = 1;
@@ -512,14 +513,12 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetTilingParams()
 
     uint64_t gammaBuf = Ops::Base::CeilAlign(numCol_, ubBlockSize_ / gammaDtypeSize_) * gammaDtypeSize_;
     uint64_t betaBuf = Ops::Base::CeilAlign(betaFlag_ * numCol_, ubBlockSize_ / gammaDtypeSize_) * gammaDtypeSize_;
-    uint64_t availableUb = maxUbSize_ - gammaBuf - betaBuf;
+    uint64_t availableUb = maxUbSize_ - UB_RESERVE_FOR_RSTD_ALIGN - UB_RESERVE_FOR_OUTPUT_Y_ALIGN - gammaBuf - betaBuf;
     uint64_t rowFactor = 0;
 
     // Try R-full-load: find max rowFactor A that fits in UB
     if (availableUb > 0 && numColAlign_ <= binaryAddElemtMaxLen) {
         rowFactor = availableUb / CalUBTotalSize();
-        Ops::Base::FloorAlign(rowFactor, vecLengthFP32_);
-        rowFactor = rowFactor;
     }
 
     if (rowFactor < 1) {

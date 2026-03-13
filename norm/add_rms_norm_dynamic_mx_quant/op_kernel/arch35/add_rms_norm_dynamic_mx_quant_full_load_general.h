@@ -164,7 +164,7 @@ public:
         uint64_t halfScaleBufSize = maxExpBufSize;
 
         // outQueueQuantY: FP8 output = numCol_ bytes per row (uint8_t)
-        uint64_t quantYBufSize = CeilAlign(numColAlign_, UB_BLOCK_SIZE) * rowFactor_;
+        uint64_t quantYBufSize = CeilAlign(CeilDiv(numColAlign_ * rowFactor_, MX_STEP_PROCESS_NUM), DIGIT_FOUR) * MX_STEP_PROCESS_NUM;
 
         // MxScale output: blockNumInColAxis_ bytes per row
         uint64_t scaleBufPerIter = CeilAlign(mxScaleSize_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_;
@@ -952,7 +952,6 @@ private:
         __ubuf__ T_X* srcAddr, __ubuf__ uint16_t* halfScaleLocalAddr, __ubuf__ int8_t* outLocalAddr, uint32_t totalCountInUB,
         uint16_t loopNum)
     {
-        uint32_t totalCountInUB2 = totalCountInUB * DIGIT_TWO;
         __VEC_SCOPE__
         {
             AscendC::MicroAPI::MaskReg dataMask1;
