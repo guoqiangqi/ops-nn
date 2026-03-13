@@ -148,19 +148,21 @@ protected:
         this->gatherIndicesLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2].template ReinterpretCast<uint32_t>();
         auto gatherIndices = this->gatherIndicesLocal.template ReinterpretCast<int32_t>();
         CreateVecIndex(gatherIndices, 0, BASE_TILE_SIZE * 10);
-        auto dataLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t)].template ReinterpretCast<float>();
-        Duplicate(dataLocal[9 * BASE_TILE_SIZE], (float)0, BASE_TILE_SIZE);
         PIPE_V_S();
 
         if (GetBlockIdx() == 0) {
+            AscendC::PRINTF("===================================createVecIndex================================================");
             for (uint32_t i = 0; i < BASE_TILE_SIZE * 10; i++) {
                 auto value = this->gatherIndicesLocal[i];
                 AscendC::PRINTF("%u ", value);
             }
             AscendC::PRINTF("\n");
-            AscendC::PRINTF("======================================================================================");
+            AscendC::PRINTF("===================================createVecIndex================================================");
             AscendC::PRINTF("\n");
         }
+
+        auto dataLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t)].template ReinterpretCast<float>();
+        Duplicate(dataLocal[9 * BASE_TILE_SIZE], (float)0, BASE_TILE_SIZE);
 
         for (int32_t i = 0; i < this->rows; i++) {
             float vlaue = static_cast<float>(127 - i);
