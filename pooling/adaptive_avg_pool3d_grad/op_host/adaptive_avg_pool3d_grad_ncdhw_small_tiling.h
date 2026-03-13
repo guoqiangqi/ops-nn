@@ -45,8 +45,8 @@ public:
     ~AdaptiveAvgPool3dGradTilingSmallKernel() override
     {}
     
-    AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35* tilingData =
-        context_->GetTilingData<AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35>();
+    AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35* tilingData =
+        context_->GetTilingData<AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35>();
 
 protected:
     ge::graphStatus DoOpTiling() override;

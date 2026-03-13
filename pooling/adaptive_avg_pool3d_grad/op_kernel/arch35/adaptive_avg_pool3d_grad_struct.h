@@ -60,7 +60,7 @@ struct AdaptiveAvgPool3dGradTilingDataV35 {
     int64_t wOutDim = 0;
 };
 //small kernel tilingData
-struct AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35 {
+struct AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35 {
     int64_t dInput = 0;
     int64_t hInput = 0;
     int64_t wInput = 0;
