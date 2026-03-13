@@ -1630,7 +1630,7 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor man
                                                                  TupleAttr boolsTrans, const aclTensor *out,
                                                                  aclOpExecutor *executor) {
 
-    OP_LOGD("QBMMV4", "Entering aclnnQuantMatmulGetWorkspaceSizeCommonProcess");
+    OP_LOGD("Entering aclnnQuantMatmulGetWorkspaceSizeCommonProcess");
     auto &x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto &x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto &scale = std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
@@ -1664,8 +1664,8 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor man
         }
     }
 
-    OP_LOGD("QBMMV4", "Before TensorPreProcess");
-    OP_LOGD("QBMMV4", "x1 dtype:%s, x1 format:%s, mandatoryTensors x1 dtype:%s, mandatoryTensors x1 format:%s",
+    OP_LOGD("Before TensorPreProcess");
+    OP_LOGD("x1 dtype:%s, x1 format:%s, mandatoryTensors x1 dtype:%s, mandatoryTensors x1 format:%s",
             op::ToString(x1->GetDataType()).GetString(),
             op::ToString(x1->GetStorageFormat()).GetString(),
             op::ToString(std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors)->GetStorageFormat()).GetString(),
@@ -1673,8 +1673,8 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor man
             );
     auto ret = TensorPreProcess(x1, x2, pertokenScaleOptional, yScale, groupSize);
 
-    OP_LOGD("QBMMV4", "After TensorPreProcess");
-    OP_LOGD("QBMMV4", "x1 dtype:%s, x1 format:%s, mandatoryTensors x1 dtype:%s, mandatoryTensors x1 format:%s",
+    OP_LOGD("After TensorPreProcess");
+    OP_LOGD("x1 dtype:%s, x1 format:%s, mandatoryTensors x1 dtype:%s, mandatoryTensors x1 format:%s",
             op::ToString(x1->GetDataType()).GetString(),
             op::ToString(x1->GetStorageFormat()).GetString(),
             op::ToString(std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors)->GetStorageFormat()).GetString(),
@@ -1685,8 +1685,8 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor man
     bool isA4W4 = false;
     ret = PreMatmulCalcProcess(mandatoryTensors, optionalTensors, boolsTrans, isA4W4, out, executor);
 
-    OP_LOGD("QBMMV4", "After PreMatmulCalcProcess");
-    OP_LOGD("QBMMV4", "x1 dtype:%s, x1 format:%s, mandatoryTensors x1 dtype:%s, mandatoryTensors x1 format:%s",
+    OP_LOGD("After PreMatmulCalcProcess");
+    OP_LOGD("x1 dtype:%s, x1 format:%s, mandatoryTensors x1 dtype:%s, mandatoryTensors x1 format:%s",
             op::ToString(x1->GetDataType()).GetString(),
             op::ToString(x1->GetStorageFormat()).GetString(),
             op::ToString(std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors)->GetStorageFormat()).GetString(),
@@ -1697,8 +1697,8 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor man
     bool biasTransposeValue = false;
     CHECK_RET(TensorContiguousProcess(bias, biasTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
 
-    OP_LOGD("QBMMV4", "After TensorContiguousProcess");
-    OP_LOGD("QBMMV4", "x1 dtype:%s, x1 format:%s, mandatoryTensors x1 dtype:%s, mandatoryTensors x1 format:%s",
+    OP_LOGD("After TensorContiguousProcess");
+    OP_LOGD("x1 dtype:%s, x1 format:%s, mandatoryTensors x1 dtype:%s, mandatoryTensors x1 format:%s",
             op::ToString(x1->GetDataType()).GetString(),
             op::ToString(x1->GetStorageFormat()).GetString(),
             op::ToString(std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors)->GetStorageFormat()).GetString(),
@@ -1707,8 +1707,8 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor man
 
     auto reformatedX1 = SetTensorToNDFormat(x1);
 
-    OP_LOGD("QBMMV4", "After SetTensorToNDFormat x1");
-    OP_LOGD("QBMMV4", "x1 dtype:%s, x1 format:%s, mandatoryTensors x1 dtype:%s, mandatoryTensors x1 format:%s",
+    OP_LOGD("After SetTensorToNDFormat x1");
+    OP_LOGD("x1 dtype:%s, x1 format:%s, mandatoryTensors x1 dtype:%s, mandatoryTensors x1 format:%s",
             op::ToString(x1->GetDataType()).GetString(),
             op::ToString(x1->GetStorageFormat()).GetString(),
             op::ToString(std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors)->GetStorageFormat()).GetString(),
@@ -1719,8 +1719,8 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor man
     ret = SetReformtedX2(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    OP_LOGD("QBMMV4", "After SetTensorToNDFormat x2");
-    OP_LOGD("QBMMV4", "x1 dtype:%s, x1 format:%s, mandatoryTensors x1 dtype:%s, mandatoryTensors x1 format:%s",
+    OP_LOGD("After SetTensorToNDFormat x2");
+    OP_LOGD("x1 dtype:%s, x1 format:%s, mandatoryTensors x1 dtype:%s, mandatoryTensors x1 format:%s",
             op::ToString(x1->GetDataType()).GetString(),
             op::ToString(x1->GetStorageFormat()).GetString(),
             op::ToString(std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors)->GetStorageFormat()).GetString(),
@@ -1732,8 +1732,8 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor man
     const aclTensor* reformatedBias = GetNDFormat(bias);
     const aclTensor* reformatedYScale = GetNDFormat(yScale);
 
-    OP_LOGD("QBMMV4", "Before CheckParams");
-    OP_LOGD("QBMMV4", "x1 dtype:%s, x1 format:%s, mandatoryTensors x1 dtype:%s, mandatoryTensors x1 format:%s",
+    OP_LOGD("Before CheckParams");
+    OP_LOGD("x1 dtype:%s, x1 format:%s, mandatoryTensors x1 dtype:%s, mandatoryTensors x1 format:%s",
             op::ToString(x1->GetDataType()).GetString(),
             op::ToString(x1->GetStorageFormat()).GetString(),
             op::ToString(std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors)->GetStorageFormat()).GetString(),
