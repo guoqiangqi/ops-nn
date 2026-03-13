@@ -165,12 +165,12 @@ bool QuantBatchMatmulV3Tiling::CheckDtypeOnOnlyL0c2ub() const
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Bias dtype should be INT32, actual dtype is %s.",
                                           DType2Str(inputParams_.biasDtype).c_str()),
                     return false);
-    // auto x1Desc = context_->GetInputDesc(X1_INDEX);
-    // auto x1Format = static_cast<ge::Format>(ge::GetPrimaryFormat(x1Desc->GetStorageFormat()));
-    // OP_TILING_CHECK(x1Format != ge::Format::FORMAT_ND,
-    //                 CUBE_INNER_ERR_REPORT(inputParams_.opName, "Input x1 format should be ND, actual format is %s",
-    //                                       ge::TypeUtils::FormatToSerialString(x1Format).c_str()),
-    //                 return false);
+    auto x1Desc = context_->GetInputDesc(X1_INDEX);
+    auto x1Format = static_cast<ge::Format>(ge::GetPrimaryFormat(x1Desc->GetStorageFormat()));
+    OP_TILING_CHECK(x1Format != ge::Format::FORMAT_ND,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Input x1 format should be ND, actual format is %s",
+                                          ge::TypeUtils::FormatToSerialString(x1Format).c_str()),
+                    return false);
     auto x2Desc = context_->GetInputDesc(X2_INDEX);
     auto x2Format = static_cast<ge::Format>(ge::GetPrimaryFormat(x2Desc->GetStorageFormat()));
     OP_TILING_CHECK(x2Format != ge::Format::FORMAT_FRACTAL_NZ,
