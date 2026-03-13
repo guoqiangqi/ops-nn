@@ -19,12 +19,15 @@
 #include "op_cache_tiling.h"
 #include "arch35/matmul_v3_compile_info_advanced.h"
 #include "arch35/matmul_v3_tiling_advanced.h"
+#include "arch310p/pp_matmul_nz_tiling.h"
 #include "matmul_v3_base_tiling.h"
 #include "matmul_v3_compile_info.h"
 #include "matmul_v3_simplifiedkey.h"
 #include "matmul_v3_platform_common.h"
 #include "register/op_def_registry.h"
 #include "op_host/tiling_templates_registry.h"
+
+#include "transpose_batch_mat_mul_einsum_tiling.h"
 
 using namespace optiling::matmul_v3;
 using Ops::NN::Optiling::TilingRegistry;
@@ -42,8 +45,27 @@ namespace optiling {
 
 REGISTER_TILING_TEMPLATE("MatMulV3", MatmulV3BaseTiling, 0);
 
+static ge::graphStatus TbmmEinsumTilingFunc(gert::TilingContext* context)
+{
+    OP_TILING_CHECK(context == nullptr,
+        CUBE_INNER_ERR_REPORT("TbmmEinsum", "context is null"), return ge::GRAPH_FAILED);
+    size_t sysWorkspaceSize = static_cast<size_t>(24 * 1024 * 1024);  // 24M same as ppmatmul tiling
+    size_t* currentWorkSpace = context->GetWorkspaceSizes(1);
+    currentWorkSpace[0] = sysWorkspaceSize;
+    OP_LOGI(context->GetNodeName(), "TbmmEinsum Tiling start.");
+    optiling::transpose_batch_mat_mul::TransposeBatchMatMulEinsumTiling tbmmEinsumTiling(context);
+    tbmmEinsumTiling.DoTiling();
+    auto res = tbmmEinsumTiling.PostTiling();
+    OP_LOGI(context->GetNodeName(), "TbmmEinsum Tiling end.");
+    return res;
+}
+
 static ge::graphStatus MatmulV3TilingFunc(gert::TilingContext *context) {
   OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("MatMulV3", "context is null"), return ge::GRAPH_FAILED);
+  if (IsPpMatmulNzScenario(context)) {
+      return PpMatmulNzTilingFunc(context);
+  }
+  TbmmEinsumTilingFunc(context);
   if (IsAdvancedSocVersion(context)) {
       return matmul_v3_advanced::MatMulV3Tiling(context).DoTiling();
   }

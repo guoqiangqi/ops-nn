@@ -22,6 +22,7 @@
 namespace optiling {
 inline ge::graphStatus GenSimplifiedKey(gert::TilingContext *context, ge::char_t *simplifiedKey)
 {
+    printf("[cwj_log] =================GenSimplifiedKey \n");
     static const size_t DEST_MAX = 100;
     static const size_t MAX_LEN_SIMPLIFIED_KEY = 256;
     static const int32_t INPUT0_INDEX = 0;
@@ -69,7 +70,7 @@ inline ge::graphStatus GenSimplifiedKey(gert::TilingContext *context, ge::char_t
         std::cerr << "Error: strcat_s failed with error code " << err << std::endl;
         return ge::GRAPH_FAILED;
     }
-
+    printf("[cwj_log] =================simplifiedKey %s \n", simplifiedKey);
     OP_TILING_CHECK(strlen(simplifiedKey) > MAX_LEN_SIMPLIFIED_KEY,
         CUBE_INNER_ERR_REPORT(context->GetNodeName(), "len of simplifiedKey exceeds max length."),
         return ge::GRAPH_FAILED);

@@ -12,7 +12,7 @@
  * \file aclnn_matmul.cpp
  * \brief
  */
-
+#include <cassert>
 #include "aclnn_matmul.h"
 
 #include "aclnn_kernels/common/op_error_check.h"
@@ -489,6 +489,32 @@ static const aclTensor* BuildMatMulWeightNzGraph(
     mat2 = SetTensorToNZFormat(mat2, weightNzShape, executor);
     CHECK_RET(mat2 != nullptr, nullptr);
 
+    int64_t M = self->GetViewShape().GetDim(self->GetViewShape().GetDimNum() - 2);            
+                                                                                            
+    // >>> 310P FP16: direct PpMatmulFp16Nz, skip ExecMmOpWithBias <<<
+    if (M >= 1024 && op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2002 &&
+        self->GetDataType() == DataType::DT_FLOAT16) {
+
+        // mat2 = l0op::TransData(mat2, Format::FORMAT_FRACTAL_NZ, 0, executor);
+        const_cast<aclTensor*>(mat2)->SetOriginalShape(mat2->GetViewShape());
+
+        self = l0op::Reshape(self, self->GetViewShape() ,executor);
+        CHECK_RET(self != nullptr, nullptr);
+        self = l0op::TransData(self, Format::FORMAT_FRACTAL_NZ, 0, executor);
+        CHECK_RET(self != nullptr, nullptr);
+
+        auto mm_out = l0op::MatMulV3Nz(self, mat2, nullptr, false, transposeX2,/* offsetX, opImplModeEnum,*/ executor);
+
+        // NZ → ND for output
+        auto mmNd = l0op::TransData(mm_out, Format::FORMAT_ND, 0, executor);
+        CHECK_RET(mmNd != nullptr, nullptr);
+
+        auto matReshape = l0op::Reshape(mmNd, out->GetViewShape(), executor);
+        CHECK_RET(matReshape != nullptr, nullptr);
+
+        return matReshape;
+    }
+
     // 固定selt二维 mat2四维
     matmulOut = ExecMmOpWithBias(self, mat2, nullptr, cubeMathType, executor, transposeX2);
     CHECK_RET(matmulOut != nullptr, nullptr);
@@ -892,6 +918,7 @@ aclnnStatus aclnnMatmulGetWorkspaceSize(
     const aclTensor* self, const aclTensor* mat2, aclTensor* out, int8_t cubeMathType, size_t* workspaceSize,
     aclOpExecutor** executor)
 {
+    assert(false);
     L2_DFX_PHASE_1(aclnnMatmul, DFX_IN(self, mat2, cubeMathType), DFX_OUT(out));
 
     // 入参检查

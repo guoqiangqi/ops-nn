@@ -33,6 +33,10 @@
 #include "mat_mul_multi_core_splitk_kernel.h"
 #endif
 
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ < 220 && defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
+#include "arch310p/pp_matmul_nz_kernel.h"
+#endif
+
 using namespace AscendC;
 using namespace matmul;
 #ifndef DTYPE_BIAS
@@ -172,6 +176,96 @@ __global__ __aicore__ void mat_mul_v3(
     __gm__ uint8_t *user = GetUserWorkspace(workspaceGM);
     GET_TILING_DATA(tilingData, tilingGM);
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ < 220
+  #if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
+    // 310P NZ+NZ path: pp_matmul kernel
+    {
+        SetPadding<uint64_t>(0);
+        SetMasknorm();
+        AscendC::SetVectorMask<uint8_t>((uint64_t)-1, (uint64_t)-1);
+        SET_FLAG(MTE2, S, EVENT_ID0);
+        WAIT_FLAG(MTE2, S, EVENT_ID0);
+
+        // REGISTER_TILING_DEFAULT(PpMatmulFp16NzTilingData);
+        GET_TILING_DATA_WITH_STRUCT(PpMatmulFp16NzTilingData, ppTd, tilingGM);
+
+        bool tA = (ppTd.tilingKey >> 2) & 0x1;
+        bool tB = (ppTd.tilingKey >> 1) & 0x1;
+        bool enablePreload = ppTd.tilingKey & 0x1;
+        uint32_t swizzlDirect = ppTd.swizzlDirect;
+
+        // Dispatch based on tiling key (SwizzleDirect, TA, TB, EnablePreload encoded)
+        if (swizzlDirect == 0) {
+            if (!tA && !tB && enablePreload) {
+                PpMatmulNzKernel<0, false, false, half, half, float, true> op;
+                op.SetArgs(aGM, bGM, cGM, tilingGM);
+                op.Run();
+            } else if (!tA && !tB && !enablePreload) {
+                PpMatmulNzKernel<0, false, false, half, half, float, false> op;
+                op.SetArgs(aGM, bGM, cGM, tilingGM);
+                op.Run();
+            } else if (tA && !tB && enablePreload) {
+                PpMatmulNzKernel<0, true, false, half, half, float, true> op;
+                op.SetArgs(aGM, bGM, cGM, tilingGM);
+                op.Run();
+            } else if (tA && !tB && !enablePreload) {
+                PpMatmulNzKernel<0, true, false, half, half, float, false> op;
+                op.SetArgs(aGM, bGM, cGM, tilingGM);
+                op.Run();
+            } else if (!tA && tB && enablePreload) {
+                PpMatmulNzKernel<0, false, true, half, half, float, true> op;
+                op.SetArgs(aGM, bGM, cGM, tilingGM);
+                op.Run();
+            } else if (!tA && tB && !enablePreload) {
+                PpMatmulNzKernel<0, false, true, half, half, float, false> op;
+                op.SetArgs(aGM, bGM, cGM, tilingGM);
+                op.Run();
+            } else if (tA && tB && enablePreload) {
+                PpMatmulNzKernel<0, true, true, half, half, float, true> op;
+                op.SetArgs(aGM, bGM, cGM, tilingGM);
+                op.Run();
+            } else {
+                PpMatmulNzKernel<0, true, true, half, half, float, false> op;
+                op.SetArgs(aGM, bGM, cGM, tilingGM);
+                op.Run();
+            }
+        } else {
+            if (!tA && !tB && enablePreload) {
+                PpMatmulNzKernel<1, false, false, half, half, float, true> op;
+                op.SetArgs(aGM, bGM, cGM, tilingGM);
+                op.Run();
+            } else if (!tA && !tB && !enablePreload) {
+                PpMatmulNzKernel<1, false, false, half, half, float, false> op;
+                op.SetArgs(aGM, bGM, cGM, tilingGM);
+                op.Run();
+            } else if (tA && !tB && enablePreload) {
+                PpMatmulNzKernel<1, true, false, half, half, float, true> op;
+                op.SetArgs(aGM, bGM, cGM, tilingGM);
+                op.Run();
+            } else if (tA && !tB && !enablePreload) {
+                PpMatmulNzKernel<1, true, false, half, half, float, false> op;
+                op.SetArgs(aGM, bGM, cGM, tilingGM);
+                op.Run();
+            } else if (!tA && tB && enablePreload) {
+                PpMatmulNzKernel<1, false, true, half, half, float, true> op;
+                op.SetArgs(aGM, bGM, cGM, tilingGM);
+                op.Run();
+            } else if (!tA && tB && !enablePreload) {
+                PpMatmulNzKernel<1, false, true, half, half, float, false> op;
+                op.SetArgs(aGM, bGM, cGM, tilingGM);
+                op.Run();
+            } else if (tA && tB && enablePreload) {
+                PpMatmulNzKernel<1, true, true, half, half, float, true> op;
+                op.SetArgs(aGM, bGM, cGM, tilingGM);
+                op.Run();
+            } else {
+                PpMatmulNzKernel<1, true, true, half, half, float, false> op;
+                op.SetArgs(aGM, bGM, cGM, tilingGM);
+                op.Run();
+            }
+        }
+    }
+  #else
+    // 310P ND paths
     // 第一个模板使用mix类型的，使得整个算子的coreType在dyn场景都为mix，静态则根据选择的tilingkey决定coreType
     if constexpr (LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_TRUE) {
@@ -185,6 +279,7 @@ __global__ __aicore__ void mat_mul_v3(
             MatmulBaseKernel, format_x1, MatmulBaseBlock, MM_CFG_VEC_ND2NZ
         );
     }
+  #endif
 #elif defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
     if constexpr (LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_TRUE) {
