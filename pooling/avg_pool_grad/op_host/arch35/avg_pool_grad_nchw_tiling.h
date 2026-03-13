@@ -13,7 +13,7 @@
  * \brief
  */
 
-#ifndef AVG_POOLGRAD_NCHW_TILING_H_
+#ifndef AVG_POOL_GRAD_NCHW_TILING_H_
 #define AVG_POOL_GRAD_NCHW_TILING_H_
 
 #include "avg_pool_grad_tiling_base.h"
