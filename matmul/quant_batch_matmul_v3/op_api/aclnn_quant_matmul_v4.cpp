@@ -1629,6 +1629,8 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor man
                                                                  TupleOptional optionalTensors,
                                                                  TupleAttr boolsTrans, const aclTensor *out,
                                                                  aclOpExecutor *executor) {
+
+    OP_LOGD("QBMMV4", "Entering aclnnQuantMatmulGetWorkspaceSizeCommonProcess");
     auto &x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto &x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto &scale = std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
@@ -1661,23 +1663,83 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor man
             }
         }
     }
+
+    OP_LOGD("QBMMV4", "Before TensorPreProcess");
+    OP_LOGD("QBMMV4", "x1 dtype:%s, x1 format:%s, mandatoryTensors x1 dtype:%s, mandatoryTensors x1 format:%s",
+            op::ToString(x1->GetDataType()).GetString,
+            op::ToString(x1->GetStorageFormat()).GetString,
+            op::ToString(std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors)->GetStorageFormat()).GetString,
+            op::ToString(std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors)->GetStorageFormat()).GetString,
+            );
     auto ret = TensorPreProcess(x1, x2, pertokenScaleOptional, yScale, groupSize);
+
+    OP_LOGD("QBMMV4", "After TensorPreProcess");
+    OP_LOGD("QBMMV4", "x1 dtype:%s, x1 format:%s, mandatoryTensors x1 dtype:%s, mandatoryTensors x1 format:%s",
+            op::ToString(x1->GetDataType()).GetString,
+            op::ToString(x1->GetStorageFormat()).GetString,
+            op::ToString(std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors)->GetStorageFormat()).GetString,
+            op::ToString(std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors)->GetStorageFormat()).GetString,
+            );
+
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     bool isA4W4 = false;
     ret = PreMatmulCalcProcess(mandatoryTensors, optionalTensors, boolsTrans, isA4W4, out, executor);
+
+    OP_LOGD("QBMMV4", "After PreMatmulCalcProcess");
+    OP_LOGD("QBMMV4", "x1 dtype:%s, x1 format:%s, mandatoryTensors x1 dtype:%s, mandatoryTensors x1 format:%s",
+            op::ToString(x1->GetDataType()).GetString,
+            op::ToString(x1->GetStorageFormat()).GetString,
+            op::ToString(std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors)->GetStorageFormat()).GetString,
+            op::ToString(std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors)->GetStorageFormat()).GetString,
+            );
+
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     bool biasTransposeValue = false;
     CHECK_RET(TensorContiguousProcess(bias, biasTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
+
+    OP_LOGD("QBMMV4", "After TensorContiguousProcess");
+    OP_LOGD("QBMMV4", "x1 dtype:%s, x1 format:%s, mandatoryTensors x1 dtype:%s, mandatoryTensors x1 format:%s",
+            op::ToString(x1->GetDataType()).GetString,
+            op::ToString(x1->GetStorageFormat()).GetString,
+            op::ToString(std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors)->GetStorageFormat()).GetString,
+            op::ToString(std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors)->GetStorageFormat()).GetString,
+            );
+
     auto reformatedX1 = SetTensorToNDFormat(x1);
+
+    OP_LOGD("QBMMV4", "After SetTensorToNDFormat x1");
+    OP_LOGD("QBMMV4", "x1 dtype:%s, x1 format:%s, mandatoryTensors x1 dtype:%s, mandatoryTensors x1 format:%s",
+            op::ToString(x1->GetDataType()).GetString,
+            op::ToString(x1->GetStorageFormat()).GetString,
+            op::ToString(std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors)->GetStorageFormat()).GetString,
+            op::ToString(std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors)->GetStorageFormat()).GetString,
+            );
+
     const aclTensor* reformatedX2 = x2;
     ret = SetReformtedX2(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    OP_LOGD("QBMMV4", "After SetTensorToNDFormat x2");
+    OP_LOGD("QBMMV4", "x1 dtype:%s, x1 format:%s, mandatoryTensors x1 dtype:%s, mandatoryTensors x1 format:%s",
+            op::ToString(x1->GetDataType()).GetString,
+            op::ToString(x1->GetStorageFormat()).GetString,
+            op::ToString(std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors)->GetStorageFormat()).GetString,
+            op::ToString(std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors)->GetStorageFormat()).GetString,
+            );
+    
     const aclTensor* reformatedScale = GetNDFormat(scale);
     const aclTensor* reformatedpertokenScaleOptional = GetNDFormat(pertokenScaleOptional);
     const aclTensor* reformatedBias = GetNDFormat(bias);
     const aclTensor* reformatedYScale = GetNDFormat(yScale);
 
+    OP_LOGD("QBMMV4", "Before CheckParams");
+    OP_LOGD("QBMMV4", "x1 dtype:%s, x1 format:%s, mandatoryTensors x1 dtype:%s, mandatoryTensors x1 format:%s",
+            op::ToString(x1->GetDataType()).GetString,
+            op::ToString(x1->GetStorageFormat()).GetString,
+            op::ToString(std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors)->GetStorageFormat()).GetString,
+            op::ToString(std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors)->GetStorageFormat()).GetString,
+            );
+    
     ret = CheckParams(std::tie(reformatedX1, reformatedX2, reformatedScale),
                       std::tie(offset, reformatedpertokenScaleOptional, reformatedBias, reformatedYScale, yOffset, groupSize),
                       std::tie(transposeX1, transposeX2), isA4W4, out);
