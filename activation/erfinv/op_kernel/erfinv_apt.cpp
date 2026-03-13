@@ -19,7 +19,6 @@
 #include "arch35/erfinv_struct.h"
 #include "arch35/erfinv_dag.h"
 
-using namespace AscendC;
 using namespace Ops::Base;
 
 template <uint64_t schMode, uint64_t dType>

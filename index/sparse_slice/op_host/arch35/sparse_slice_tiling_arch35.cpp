@@ -12,13 +12,11 @@
  * \file sparse_slice_tiling_arch35.cpp
  * \brief
  */
+ 
 #include <cmath>
-// #include "inc/platform.h"
-// #include "op_tiling_util.h"
 #include "sparse_slice_tiling_arch35.h"
 #include <graph/utils/type_utils.h>
 #include "log/log.h"
-// #include "atvoss/broadcast/broadcast_tiling.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "op_host/tiling_templates_registry.h"
@@ -27,7 +25,6 @@
 
 using namespace std;
 using namespace ge;
-using namespace AscendC;
 using namespace Ops::NN::OpTiling;
 
 namespace optiling {
@@ -56,7 +53,8 @@ constexpr uint64_t DCACHE_SIZE = 32UL * 1024UL;
 constexpr int64_t INDICES_NUM_MAX_SIMT = 19968;
 
 template <typename T>
-static void GetConstValueToShape(const gert::Tensor* tensor, size_t size, gert::Shape* shape) {
+static void GetConstValueToShape(const gert::Tensor* tensor, size_t size, gert::Shape* shape)
+{
     const T* value = tensor->GetData<T>();
     shape->SetDimNum(size);
     for (size_t i = 0; i < size; i++) {
@@ -76,11 +74,11 @@ ge::graphStatus SparseSliceTiling::GetShapeAttrsInfo()
 {
     OP_LOGD(context_->GetNodeName(), "Enter SparseSliceTiling GetShapeAttrsInfo.");
     OP_TILING_CHECK(
-        CheckDtype() != ge::GRAPH_SUCCESS,
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Check datatype failed. "), return ge::GRAPH_FAILED);
+        CheckDtype() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Check datatype failed. "),
+        return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
-        CheckShape() != ge::GRAPH_SUCCESS,
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Check shape failed. "), return ge::GRAPH_FAILED);
+        CheckShape() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Check shape failed. "),
+        return ge::GRAPH_FAILED);
     OP_LOGD(context_->GetNodeName(), "End SparseSliceTiling GetShapeAttrsInfo.");
 
     return ge::GRAPH_SUCCESS;
@@ -94,13 +92,13 @@ ge::graphStatus SparseSliceTiling::GetPlatformInfo()
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     tilingParams.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     OP_TILING_CHECK(
-        (tilingParams.totalCoreNum <= 0),
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Failed to core num."), return ge::GRAPH_FAILED);
+        (tilingParams.totalCoreNum <= 0), OP_LOGE(context_->GetNodeName(), "Failed to core num."),
+        return ge::GRAPH_FAILED);
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     tilingParams.ubSize = static_cast<int64_t>(ubSize) - RESERVED_UB_SIZE;
     OP_TILING_CHECK(
-        (tilingParams.ubSize <= 0), VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Failed to get ub size."),
+        (tilingParams.ubSize <= 0), OP_LOGE(context_->GetNodeName(), "Failed to get ub size."),
         return ge::GRAPH_FAILED);
     tilingParams.vfLen = Ops::Base::GetVRegSize(context_);
     tilingParams.workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
@@ -119,8 +117,7 @@ ge::graphStatus SparseSliceTiling::DoOpTiling()
     OP_LOGD(context_->GetNodeName(), "Enter SparseSliceTiling DoOpTiling.");
     ge::graphStatus res = SetTilingParams();
     OP_TILING_CHECK(
-        res != ge::GRAPH_SUCCESS,
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "SparseSliceTiling SetTilingParams Failed"),
+        res != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "SparseSliceTiling SetTilingParams Failed"),
         return res);
 
     SetTilingData();
@@ -188,8 +185,7 @@ ge::graphStatus SparseSliceTiling::CheckDtype()
     auto indicesDtype = indicesPtr->GetDataType();
     OP_TILING_CHECK(
         INDICES_SUPPORT_DTYPE_SET.count(indicesDtype) == 0,
-        VECTOR_INNER_ERR_REPORT_TILIING(
-            context_->GetNodeName(), "Input indices only support INT64 currently, please check. "),
+        OP_LOGE(context_->GetNodeName(), "Input indices only support INT64 currently, please check. "),
         return ge::GRAPH_FAILED);
 
     auto valuesPtr = context_->GetInputDesc(1);
@@ -197,7 +193,7 @@ ge::graphStatus SparseSliceTiling::CheckDtype()
     auto valuesDtype = valuesPtr->GetDataType();
     OP_TILING_CHECK(
         VALUE_SUPPORT_DTYPE_SET.count(valuesDtype) == 0,
-        VECTOR_INNER_ERR_REPORT_TILIING(
+        OP_LOGE(
             context_->GetNodeName(),
             "Input values only support DT_FLOAT, DT_FLOAT16, DT_BF16, DT_UINT8, DT_INT8, DT_INT16, DT_UINT16,  "
             "DT_INT32, DT_INT64, DT_BOOL currently, please check. "),
@@ -208,8 +204,7 @@ ge::graphStatus SparseSliceTiling::CheckDtype()
     auto shapeDtype = shapePtr->GetDataType();
     OP_TILING_CHECK(
         INDICES_SUPPORT_DTYPE_SET.count(shapeDtype) == 0,
-        VECTOR_INNER_ERR_REPORT_TILIING(
-            context_->GetNodeName(), "Input shape only support INT64 currently, please check. "),
+        OP_LOGE(context_->GetNodeName(), "Input shape only support INT64 currently, please check. "),
         return ge::GRAPH_FAILED);
 
     auto startPtr = context_->GetInputDesc(DIGIT_THREE);
@@ -217,8 +212,7 @@ ge::graphStatus SparseSliceTiling::CheckDtype()
     auto startDtype = startPtr->GetDataType();
     OP_TILING_CHECK(
         INDICES_SUPPORT_DTYPE_SET.count(startDtype) == 0,
-        VECTOR_INNER_ERR_REPORT_TILIING(
-            context_->GetNodeName(), "Input start only support INT64 currently, please check. "),
+        OP_LOGE(context_->GetNodeName(), "Input start only support INT64 currently, please check. "),
         return ge::GRAPH_FAILED);
 
     auto sizePtr = context_->GetInputDesc(DIGIT_FOUR);
@@ -226,8 +220,7 @@ ge::graphStatus SparseSliceTiling::CheckDtype()
     auto sizeDtype = sizePtr->GetDataType();
     OP_TILING_CHECK(
         INDICES_SUPPORT_DTYPE_SET.count(sizeDtype) == 0,
-        VECTOR_INNER_ERR_REPORT_TILIING(
-            context_->GetNodeName(), "Input size only support INT64 currently, please check. "),
+        OP_LOGE(context_->GetNodeName(), "Input size only support INT64 currently, please check. "),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -238,7 +231,7 @@ ge::graphStatus SparseSliceTiling::CheckShape()
     auto indicesShape = indicesPtr->GetStorageShape();
     OP_TILING_CHECK(
         static_cast<int64_t>(indicesShape.GetDimNum()) != DIGIT_TWO,
-        VECTOR_INNER_ERR_REPORT_TILIING(
+        OP_LOGE(
             context_->GetNodeName(), "Input indices has dim number %ld, it should be 2. ",
             static_cast<int64_t>(indicesShape.GetDimNum())),
         return ge::GRAPH_FAILED);
@@ -246,21 +239,20 @@ ge::graphStatus SparseSliceTiling::CheckShape()
     auto rankNumbers = static_cast<int64_t>(indicesShape.GetDim(1));
     OP_TILING_CHECK(
         rankNumbers > DIGIT_TWENTYFOUR || rankNumbers < DIGIT_ONE,
-        VECTOR_INNER_ERR_REPORT_TILIING(
-            context_->GetNodeName(), "Input indices second dim only support 1-24, current is %ld. ", rankNumbers),
+        OP_LOGE(context_->GetNodeName(), "Input indices second dim only support 1-24, current is %ld. ", rankNumbers),
         return ge::GRAPH_FAILED);
     auto valuesPtr = context_->GetInputShape(1);
     auto valuesShape = valuesPtr->GetStorageShape();
     OP_TILING_CHECK(
         static_cast<int64_t>(valuesShape.GetDimNum()) != DIGIT_ONE,
-        VECTOR_INNER_ERR_REPORT_TILIING(
+        OP_LOGE(
             context_->GetNodeName(), "Input values has dim number %ld, it should be 1. ",
             static_cast<int64_t>(valuesShape.GetDimNum())),
         return ge::GRAPH_FAILED);
     auto actualValueNumbers = static_cast<int64_t>(valuesShape.GetDim(0));
     OP_TILING_CHECK(
         valueNumbers != actualValueNumbers,
-        VECTOR_INNER_ERR_REPORT_TILIING(
+        OP_LOGE(
             context_->GetNodeName(),
             "First dim of input values is %ld, it should be the same as the first dim of indices, which is %ld. ",
             actualValueNumbers, valueNumbers),
@@ -269,14 +261,14 @@ ge::graphStatus SparseSliceTiling::CheckShape()
     auto shapeShape = shapePtr->GetStorageShape();
     OP_TILING_CHECK(
         static_cast<int64_t>(shapeShape.GetDimNum()) != DIGIT_ONE,
-        VECTOR_INNER_ERR_REPORT_TILIING(
+        OP_LOGE(
             context_->GetNodeName(), "Input shape has dim number %ld, it should be 1. ",
             static_cast<int64_t>(shapeShape.GetDimNum())),
         return ge::GRAPH_FAILED);
     auto shapeRankNumbers = static_cast<int64_t>(shapeShape.GetDim(0));
     OP_TILING_CHECK(
         rankNumbers != shapeRankNumbers,
-        VECTOR_INNER_ERR_REPORT_TILIING(
+        OP_LOGE(
             context_->GetNodeName(),
             "First dim of input rank is %ld, it should be the same as the second dim of indices, which is %ld. ",
             shapeRankNumbers, rankNumbers),
@@ -285,7 +277,7 @@ ge::graphStatus SparseSliceTiling::CheckShape()
     auto startShape = startPtr->GetStorageShape();
     OP_TILING_CHECK(
         startShape != shapeShape,
-        VECTOR_INNER_ERR_REPORT_TILIING(
+        OP_LOGE(
             context_->GetNodeName(),
             "The shape of input start is not the same with the shape of input shape, they should be the same. "),
         return ge::GRAPH_FAILED);
@@ -293,7 +285,7 @@ ge::graphStatus SparseSliceTiling::CheckShape()
     auto sizeShape = sizePtr->GetStorageShape();
     OP_TILING_CHECK(
         sizeShape != shapeShape,
-        VECTOR_INNER_ERR_REPORT_TILIING(
+        OP_LOGE(
             context_->GetNodeName(),
             "The shape of input size is not the same with the shape of input shape, they should be the same. "),
         return ge::GRAPH_FAILED);
@@ -314,8 +306,8 @@ ge::graphStatus SparseSliceTiling::SetTilingParams()
     OP_LOGD(context_->GetNodeName(), "The data type size of input values is %ld. ", valuesDataTypeSize);
 
     OP_TILING_CHECK(
-        CalcYShape() != ge::GRAPH_SUCCESS,
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Calc y shape failed. "), return ge::GRAPH_FAILED);
+        CalcYShape() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Calc y shape failed. "),
+        return ge::GRAPH_FAILED);
     auto sizePerCalc =
         (tilingParams.rankNumbers * SIZE_OF_INT64 * DIGIT_SEVEN + valuesDataTypeSize * DIGIT_TWO) * DOUBLE_BUFFER;
 
@@ -442,8 +434,7 @@ void SparseSliceTiling::GetValueList(size_t idx, const gert::Tensor* tensor, int
 static ge::graphStatus Tiling4SparseSlice(gert::TilingContext* context_)
 {
     OP_TILING_CHECK(
-        context_ == nullptr, VECTOR_INNER_ERR_REPORT_TILIING("SparseSlice", "context_ should not be nullptr."),
-        return ge::GRAPH_FAILED);
+        context_ == nullptr, OP_LOGE("SparseSlice", "context_ should not be nullptr."), return ge::GRAPH_FAILED);
 
     if (IsRegbaseSocVersion(context_)) {
         SparseSliceTiling tiling(context_);
@@ -467,7 +458,7 @@ ge::graphStatus TilingPrepare4SparseSlice(gert::TilingParseContext* context_)
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
     OP_TILING_CHECK(
         (compileInfo->coreNum <= 0 || compileInfo->ubSize <= 0),
-        VECTOR_INNER_ERR_REPORT_TILIING(
+        OP_LOGE(
             context_->GetNodeName(), "SparseSlice GetHardwareInfo Failed, coreNum:%d, ubSize:%ld.",
             compileInfo->coreNum, compileInfo->ubSize),
         return ge::GRAPH_FAILED);
