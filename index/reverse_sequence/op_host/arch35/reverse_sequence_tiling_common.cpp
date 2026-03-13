@@ -104,6 +104,7 @@ static void ComputeCombineType(int64_t rank, ReverseInputInfo& inputData)
     } else {
         inputData.comBineType = TYPE_OTHER;
     }
+    OP_LOGD(context, "ComputeCombineType inputData.comBineType=%ld", inputData.comBineType);
 }
 
 static void ComputeComBineAxis(const gert::Shape& xShape, int64_t rank, ReverseInputInfo& inputData)
@@ -173,7 +174,7 @@ static ge::graphStatus CheckAttrParams(gert::TilingContext* context, ReverseInpu
     const auto* batchAxisPtr = attrs->GetAttrPointer<int64_t>(BATCH_AXIS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, batchAxisPtr);
     inputData.batchAxis = static_cast<int64_t>(*batchAxisPtr);
-    OP_LOGD(context, "CheckShapeParams inputData.batchAxis=%ld", inputData.batchAxis);
+    OP_LOGD(context, "CheckShapeParams inputData.batchAxis=%ld, inputData.seqAxis=%ld", inputData.batchAxis, inputData.seqAxis);
     
     return ge::GRAPH_SUCCESS;
 }
