@@ -15,34 +15,34 @@
 #include "kernel_operator.h"
 using namespace AscendC;
 
-constexpr uint32_t MAX_REP_NUM = 255;
 constexpr uint32_t ELEM_PER_REP_FP32 = 64;
-constexpr uint32_t ELEM_PER_BLK_FP32 = 8;
+constexpr uint32_t MAX_REP_NUM = 255;
 constexpr float ZERO = 0;
+constexpr uint32_t ELEM_PER_BLK_FP32 = 8;
 constexpr int32_t HALf_INTERVAL = 2;
 constexpr int32_t INDEX_TWO = 2;
 constexpr int32_t INDEX_FOUR = 4;
-constexpr int32_t INDEX_EIGHT = 8;
 constexpr int32_t INDEX_SIXTEEN = 16;
+constexpr int32_t INDEX_EIGHT = 8;
 
 __aicore__ inline void ReduceSumForSmallReduceDimPreRepeat(
     const LocalTensor<float>& dstLocal, const LocalTensor<float>& srcLocal, const LocalTensor<float>& tmpLocal,
-    const uint32_t elemNum, const uint32_t numLastDim, const uint32_t tailCount, const uint32_t repeat,
+    const uint32_t elemNum, const uint32_t numLastDim, const uint32_t tailCount, const uint32_t repeat1,
     const uint8_t repStride)
 {
     uint32_t elemIndex = 0;
     for (; elemIndex + ELEM_PER_REP_FP32 <= numLastDim; elemIndex += ELEM_PER_REP_FP32) {
-        Add(tmpLocal, srcLocal[elemIndex], tmpLocal, elemNum, repeat,
+        Add(tmpLocal, srcLocal[elemIndex], tmpLocal, elemNum, repeat2,
             {1, 1, 1, ELEM_PER_BLK_FP32, repStride, ELEM_PER_BLK_FP32});
         PipeBarrier<PIPE_V>();
     }
     if (unlikely(tailCount != 0)) {
-        Add(tmpLocal, srcLocal[elemIndex], tmpLocal, tailCount, repeat,
+        Add(tmpLocal, srcLocal[elemIndex], tmpLocal, tailCount, repeat1,
             {1, 1, 1, ELEM_PER_BLK_FP32, repStride, ELEM_PER_BLK_FP32});
     }
     PipeBarrier<PIPE_V>();
     AscendCUtils::SetMask<float>(ELEM_PER_REP_FP32); // set mask = 64
-    WholeReduceSum<float, false>(dstLocal, tmpLocal, MASK_PLACEHOLDER, repeat, 1, 1, ELEM_PER_BLK_FP32);
+    WholeReduceSum<float, false>(dstLocal, tmpLocal, MASK_PLACEHOLDER, repeat1, 1, 1, ELEM_PER_BLK_FP32);
 }
 
 /*
@@ -54,42 +54,25 @@ __aicore__ inline void ReduceSumForSmallReduceDim(
     const uint32_t numLastDimAligned, const uint32_t numLastDim, const uint32_t tailCount, const uint32_t repeat,
     const uint8_t repStride)
 {
-    uint32_t repeatTimes = repeat / MAX_REP_NUM;
-    if (repeatTimes == 0) {
+    uint32_t smallRepeatTimes = repeat / MAX_REP_NUM;
+    if (smallRepeatTimes == 0) {
         ReduceSumForSmallReduceDimPreRepeat(
             dstLocal, srcLocal, tmpLocal, ELEM_PER_REP_FP32, numLastDim, tailCount, repeat, repStride);
     } else {
-        uint32_t repTailNum = repeat % MAX_REP_NUM;
-        uint32_t repIndex = 0;
-        uint32_t repElem;
-        for (; repIndex + MAX_REP_NUM <= repeat; repIndex += MAX_REP_NUM) {
+        uint32_t smallRepTailNum = repeat % MAX_REP_NUM;
+        uint32_t smallRepIndex = 0;
+        uint32_t smallRepElem;
+        for (; smallRepIndex + MAX_REP_NUM <= repeat; smallRepIndex += MAX_REP_NUM) {
             ReduceSumForSmallReduceDimPreRepeat(
-                dstLocal[repIndex], srcLocal[repIndex * numLastDimAligned], tmpLocal[repIndex * ELEM_PER_REP_FP32],
+                dstLocal[smallRepIndex], srcLocal[smallRepIndex * numLastDimAligned], tmpLocal[smallRepIndex * ELEM_PER_REP_FP32],
                 ELEM_PER_REP_FP32, numLastDim, tailCount, MAX_REP_NUM, repStride);
         }
-        if (repTailNum != 0) {
+        if (smallRepTailNum != 0) {
             ReduceSumForSmallReduceDimPreRepeat(
-                dstLocal[repIndex], srcLocal[repIndex * numLastDimAligned], tmpLocal[repIndex * ELEM_PER_REP_FP32],
-                ELEM_PER_REP_FP32, numLastDim, tailCount, repTailNum, repStride);
+                dstLocal[smallRepIndex], srcLocal[smallRepIndex * numLastDimAligned], tmpLocal[smallRepIndex * ELEM_PER_REP_FP32],
+                ELEM_PER_REP_FP32, numLastDim, tailCount, smallRepTailNum, repStride);
         }
     }
-}
-
-/*
- * reduce dim form (N, D) to (N, 1)
- * this reduce sum is for small reduce dim, require D < 255 * 8.
- * size of tmpLocal: (N, 64)
- */
-__aicore__ inline void ReduceSumMultiN(
-    const LocalTensor<float>& dstLocal, const LocalTensor<float>& srcLocal, const LocalTensor<float>& tmpLocal,
-    const uint32_t numRow, const uint32_t numCol, const uint32_t numColAlign)
-{
-    const uint32_t tailCount = numCol % ELEM_PER_REP_FP32;
-    const uint32_t repeat = numRow;
-    const uint8_t repStride = numColAlign / ELEM_PER_BLK_FP32;
-    Duplicate(tmpLocal, ZERO, numRow * ELEM_PER_REP_FP32);
-    PipeBarrier<PIPE_V>();
-    ReduceSumForSmallReduceDim(dstLocal, srcLocal, tmpLocal, numColAlign, numCol, tailCount, repeat, repStride);
 }
 
 __aicore__ inline int32_t findPowerTwo(int32_t n)
@@ -101,6 +84,23 @@ __aicore__ inline int32_t findPowerTwo(int32_t n)
     n |= n >> INDEX_EIGHT;
     n |= n >> INDEX_SIXTEEN;
     return (n + 1) >> 1;
+}
+
+/*
+ * reduce dim form (N, D) to (N, 1)
+ * this reduce sum is for small reduce dim, require D < 255 * 8.
+ * size of tmpLocal: (N, 64)
+ */
+__aicore__ inline void ReduceSumMultiN(
+    const LocalTensor<float>& dstLocal2, const LocalTensor<float>& srcLocal, const LocalTensor<float>& tmpLocal,
+    const uint32_t numRow, const uint32_t numCol, const uint32_t numColAlign)
+{
+    const uint32_t tailCount = numCol % ELEM_PER_REP_FP32;
+    const uint32_t repeat = numRow;
+    const uint8_t repStride = numColAlign / ELEM_PER_BLK_FP32;
+    Duplicate(tmpLocal, ZERO, numRow * ELEM_PER_REP_FP32);
+    PipeBarrier<PIPE_V>();
+    ReduceSumForSmallReduceDim(dstLocal2, srcLocal, tmpLocal, numColAlign, numCol, tailCount, repeat, repStride);
 }
 
 __aicore__ inline void ReduceSumHalfInterval(
