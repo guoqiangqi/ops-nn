@@ -24,6 +24,7 @@ const int64_t MAX_INT32 = 2147483647;
 
 bool AdaptiveAvgPool3dGradTilingSimt::IsCapable()
 {
+    std::cout<<"进入到simt模板中"<<std::endl;
     return true; 
 }
 
