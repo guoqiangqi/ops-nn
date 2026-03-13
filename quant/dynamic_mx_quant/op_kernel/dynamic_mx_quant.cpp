@@ -22,7 +22,7 @@
 #include "arch35/dynamic_mx_quant_post.h"
 #include "arch35/dynamic_mx_quant_not_tail_axis_optimize_high_perf_large_tail.h"
 #include "arch35/dynamic_mx_quant_not_tail_axis_optimize_high_perf_small_tail.h"
-#include "arch35/dynamic_mx_quant_tail_axis_optimize_fp16.h"
+// #include "arch35/dynamic_mx_quant_tail_axis_optimize_fp16.h"
 
 #define TILING_KEY_FP16_FP4E2M1_QUANT_TAIL_AXIS 1000
 #define TILING_KEY_BF16_FP4E2M1_QUANT_TAIL_AXIS 2000
@@ -36,10 +36,10 @@
 #define TILING_KEY_BF16_FP4E2M1_QUANT_SMALL_TAIL_AXIS 2020
 #define TILING_KEY_FP16_FP4E1M2_QUANT_SMALL_TAIL_AXIS 1120
 #define TILING_KEY_BF16_FP4E1M2_QUANT_SMALL_TAIL_AXIS 2120
-#define TILING_KEY_FP16_FP4E2M1_QUANT_TAIL_AXIS_PERF 1040
-#define TILING_KEY_BF16_FP4E2M1_QUANT_TAIL_AXIS_PERF 2040
-#define TILING_KEY_FP16_FP4E1M2_QUANT_TAIL_AXIS_PERF 1140
-#define TILING_KEY_BF16_FP4E1M2_QUANT_TAIL_AXIS_PERF 2140
+// #define TILING_KEY_FP16_FP4E2M1_QUANT_TAIL_AXIS_PERF 1040
+// #define TILING_KEY_BF16_FP4E2M1_QUANT_TAIL_AXIS_PERF 2040
+// #define TILING_KEY_FP16_FP4E1M2_QUANT_TAIL_AXIS_PERF 1140
+// #define TILING_KEY_BF16_FP4E1M2_QUANT_TAIL_AXIS_PERF 2140
 
 #define TILING_KEY_FP16_FP8E4M3FN_QUANT_TAIL_AXIS 1200
 #define TILING_KEY_BF16_FP8E4M3FN_QUANT_TAIL_AXIS 2200
@@ -54,10 +54,10 @@
 #define TILING_KEY_FP16_FP8E5M2_QUANT_SMALL_TAIL_AXIS 1320
 #define TILING_KEY_BF16_FP8E5M2_QUANT_SMALL_TAIL_AXIS 2320
 
-#define TILING_KEY_FP16_FP8E4M3FN_QUANT_TAIL_AXIS_PERF 1240
-#define TILING_KEY_BF16_FP8E4M3FN_QUANT_TAIL_AXIS_PERF 2240
-#define TILING_KEY_FP16_FP8E5M2_QUANT_TAIL_AXIS_PERF 1340
-#define TILING_KEY_BF16_FP8E5M2_QUANT_TAIL_AXIS_PERF 2340
+// #define TILING_KEY_FP16_FP8E4M3FN_QUANT_TAIL_AXIS_PERF 1240
+// #define TILING_KEY_BF16_FP8E4M3FN_QUANT_TAIL_AXIS_PERF 2240
+// #define TILING_KEY_FP16_FP8E5M2_QUANT_TAIL_AXIS_PERF 1340
+// #define TILING_KEY_BF16_FP8E5M2_QUANT_TAIL_AXIS_PERF 2340
 
 #define TILING_KEY_FP16_FP4E2M1_QUANT_TAIL_AXIS_ODD_SCALE 1001
 #define TILING_KEY_BF16_FP4E2M1_QUANT_TAIL_AXIS_ODD_SCALE 2001
@@ -71,10 +71,10 @@
 #define TILING_KEY_BF16_FP4E2M1_QUANT_SMALL_TAIL_AXIS_ODD_SCALE 2021
 #define TILING_KEY_FP16_FP4E1M2_QUANT_SMALL_TAIL_AXIS_ODD_SCALE 1121
 #define TILING_KEY_BF16_FP4E1M2_QUANT_SMALL_TAIL_AXIS_ODD_SCALE 2121
-#define TILING_KEY_FP16_FP4E2M1_QUANT_TAIL_AXIS_PERF_ODD_SCALE 1041
-#define TILING_KEY_BF16_FP4E2M1_QUANT_TAIL_AXIS_PERF_ODD_SCALE 2041
-#define TILING_KEY_FP16_FP4E1M2_QUANT_TAIL_AXIS_PERF_ODD_SCALE 1141
-#define TILING_KEY_BF16_FP4E1M2_QUANT_TAIL_AXIS_PERF_ODD_SCALE 2141
+// #define TILING_KEY_FP16_FP4E2M1_QUANT_TAIL_AXIS_PERF_ODD_SCALE 1041
+// #define TILING_KEY_BF16_FP4E2M1_QUANT_TAIL_AXIS_PERF_ODD_SCALE 2041
+// #define TILING_KEY_FP16_FP4E1M2_QUANT_TAIL_AXIS_PERF_ODD_SCALE 1141
+// #define TILING_KEY_BF16_FP4E1M2_QUANT_TAIL_AXIS_PERF_ODD_SCALE 2141
 
 #define TILING_KEY_FP16_FP8E4M3FN_QUANT_TAIL_AXIS_ODD_SCALE 1201
 #define TILING_KEY_BF16_FP8E4M3FN_QUANT_TAIL_AXIS_ODD_SCALE 2201
@@ -89,18 +89,24 @@
 #define TILING_KEY_FP16_FP8E5M2_QUANT_SMALL_TAIL_AXIS_ODD_SCALE 1321
 #define TILING_KEY_BF16_FP8E5M2_QUANT_SMALL_TAIL_AXIS_ODD_SCALE 2321
 
-#define TILING_KEY_FP16_FP8E4M3FN_QUANT_TAIL_AXIS_PERF_ODD_SCALE 1241
-#define TILING_KEY_BF16_FP8E4M3FN_QUANT_TAIL_AXIS_PERF_ODD_SCALE 2241
-#define TILING_KEY_FP16_FP8E5M2_QUANT_TAIL_AXIS_PERF_ODD_SCALE 1341
-#define TILING_KEY_BF16_FP8E5M2_QUANT_TAIL_AXIS_PERF_ODD_SCALE 2341
+// #define TILING_KEY_FP16_FP8E4M3FN_QUANT_TAIL_AXIS_PERF_ODD_SCALE 1241
+// #define TILING_KEY_BF16_FP8E4M3FN_QUANT_TAIL_AXIS_PERF_ODD_SCALE 2241
+// #define TILING_KEY_FP16_FP8E5M2_QUANT_TAIL_AXIS_PERF_ODD_SCALE 1341
+// #define TILING_KEY_BF16_FP8E5M2_QUANT_TAIL_AXIS_PERF_ODD_SCALE 2341
 
 #define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL 10000
 #define TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE 20000
 
-#define TILING_KEY_FP16_FP4E2M1_QUANT_TAIL_AXIS_OPTIMIZE_F16_PERF 1050
-#define TILING_KEY_FP16_FP4E1M2_QUANT_TAIL_AXIS_OPTIMIZE_F16_PERF 1150
-#define TILING_KEY_FP16_FP4E2M1_QUANT_TAIL_AXIS_OPTIMIZE_F16_PERF_ODD_SCALE 1051
-#define TILING_KEY_FP16_FP4E1M2_QUANT_TAIL_OPTIMIZE_F16_AXIS_PERF_ODD_SCALE 1151
+#define TILING_KEY_Y_FP4_SCALE_ALG_ZERO_TAIL_AXIS 10
+#define TILING_KEY_Y_FP4_SCALE_ALG_TWO_TAIL_AXIS 12
+#define TILING_KEY_Y_FP8_SCALE_ALG_ZERO_TAIL_AXIS 20
+#define TILING_KEY_Y_FP8_SCALE_ALG_ONE_TAIL_AXIS 21
+#define TILING_KEY_Y_FP8_SCALE_ALG_TWO_TAIL_AXIS 22
+
+// #define TILING_KEY_FP16_FP4E2M1_QUANT_TAIL_AXIS_OPTIMIZE_F16_PERF 1050
+// #define TILING_KEY_FP16_FP4E1M2_QUANT_TAIL_AXIS_OPTIMIZE_F16_PERF 1150
+// #define TILING_KEY_FP16_FP4E2M1_QUANT_TAIL_AXIS_OPTIMIZE_F16_PERF_ODD_SCALE 1051
+// #define TILING_KEY_FP16_FP4E1M2_QUANT_TAIL_OPTIMIZE_F16_AXIS_PERF_ODD_SCALE 1151
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
@@ -125,7 +131,10 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
     if (userWS == nullptr) {
         return;
     }
-
+    REGISTER_TILING_DEFAULT(DynamicMxQuantTilingData);
+    REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR >= 1000 && TILING_KEY_VAR <= 3000", DynamicMxQuantTilingData);
+    REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 10000 && TILING_KEY_VAR == 20000", DynamicMxQuant4OptimizeTilingData);
+    REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR >= 10 && TILING_KEY_VAR <= 30", DynamicMxQuantTailAxisTilingData);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
 
 #if (__NPU_ARCH__ == 3510)
@@ -133,166 +142,151 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
 #endif
 
     if (TILING_KEY_IS(TILING_KEY_FP16_FP4E2M1_QUANT_TAIL_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxis<half, fp4x2_e2m1_t, true> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP4E2M1_QUANT_TAIL_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxis<bfloat16_t, fp4x2_e2m1_t, true> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP4E2M1_QUANT_OTHER_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxis<half, fp4x2_e2m1_t, false> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP4E2M1_QUANT_OTHER_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxis<bfloat16_t, fp4x2_e2m1_t, false> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP4E1M2_QUANT_TAIL_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxis<half, fp4x2_e1m2_t, true> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP4E1M2_QUANT_TAIL_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxis<bfloat16_t, fp4x2_e1m2_t, true> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP4E1M2_QUANT_OTHER_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxis<half, fp4x2_e1m2_t, false> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP4E1M2_QUANT_OTHER_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxis<bfloat16_t, fp4x2_e1m2_t, false> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP4E2M1_QUANT_SMALL_TAIL_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisOptimize<half, fp4x2_e2m1_t, true> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP4E2M1_QUANT_SMALL_TAIL_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisOptimize<bfloat16_t, fp4x2_e2m1_t, true> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP4E1M2_QUANT_SMALL_TAIL_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisOptimize<half, fp4x2_e1m2_t, false> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP4E1M2_QUANT_SMALL_TAIL_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisOptimize<bfloat16_t, fp4x2_e1m2_t, false> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_FP16_FP4E2M1_QUANT_TAIL_AXIS_PERF)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
-        DynamicMxQuant::DynamicMxQuantTailAxis<half, fp4x2_e2m1_t> op;
-        op.Init(x, y, mxScale, mxScale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_BF16_FP4E2M1_QUANT_TAIL_AXIS_PERF)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
-        DynamicMxQuant::DynamicMxQuantTailAxis<bfloat16_t, fp4x2_e2m1_t> op;
-        op.Init(x, y, mxScale, mxScale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_FP16_FP4E1M2_QUANT_TAIL_AXIS_PERF)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
-        DynamicMxQuant::DynamicMxQuantTailAxis<half, fp4x2_e1m2_t> op;
-        op.Init(x, y, mxScale, mxScale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_BF16_FP4E1M2_QUANT_TAIL_AXIS_PERF)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
-        DynamicMxQuant::DynamicMxQuantTailAxis<bfloat16_t, fp4x2_e1m2_t> op;
-        op.Init(x, y, mxScale, mxScale, &tilingData);
-        op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP8E4M3FN_QUANT_TAIL_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisFP8<half, fp8_e4m3fn_t, true> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP8E4M3FN_QUANT_TAIL_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisFP8<bfloat16_t, fp8_e4m3fn_t, true> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP8E4M3FN_QUANT_OTHER_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisFP8<half, fp8_e4m3fn_t, false> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP8E4M3FN_QUANT_OTHER_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisFP8<bfloat16_t, fp8_e4m3fn_t, false> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP8E5M2_QUANT_TAIL_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisFP8<half, fp8_e5m2_t, true> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP8E5M2_QUANT_TAIL_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisFP8<bfloat16_t, fp8_e5m2_t, true> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP8E5M2_QUANT_OTHER_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisFP8<half, fp8_e5m2_t, false> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP8E5M2_QUANT_OTHER_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisFP8<bfloat16_t, fp8_e5m2_t, false> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP8E4M3FN_QUANT_SMALL_TAIL_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisOptimizeFP8<half, fp8_e4m3fn_t, true> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP8E4M3FN_QUANT_SMALL_TAIL_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisOptimizeFP8<bfloat16_t, fp8_e4m3fn_t, true> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP8E5M2_QUANT_SMALL_TAIL_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisOptimizeFP8<half, fp8_e5m2_t, false> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP8E5M2_QUANT_SMALL_TAIL_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisOptimizeFP8<bfloat16_t, fp8_e5m2_t, false> op;
         op.Init(x, y, mxScale, mxScale, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_FP16_FP8E4M3FN_QUANT_TAIL_AXIS_PERF)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
-        DynamicMxQuant::DynamicMxQuantTailAxisFP8<half, fp8_e4m3fn_t> op;
-        op.Init(x, y, mxScale, mxScale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_BF16_FP8E4M3FN_QUANT_TAIL_AXIS_PERF)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
-        DynamicMxQuant::DynamicMxQuantTailAxisFP8<bfloat16_t, fp8_e4m3fn_t> op;
-        op.Init(x, y, mxScale, mxScale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_FP16_FP8E5M2_QUANT_TAIL_AXIS_PERF)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
-        DynamicMxQuant::DynamicMxQuantTailAxisFP8<half, fp8_e5m2_t> op;
-        op.Init(x, y, mxScale, mxScale, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_BF16_FP8E5M2_QUANT_TAIL_AXIS_PERF)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
-        DynamicMxQuant::DynamicMxQuantTailAxisFP8<bfloat16_t, fp8_e5m2_t> op;
-        op.Init(x, y, mxScale, mxScale, &tilingData);
-        op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP4E2M1_QUANT_TAIL_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxis<half, fp4x2_e2m1_t, true> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -301,6 +295,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP4E2M1_QUANT_TAIL_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxis<bfloat16_t, fp4x2_e2m1_t, true> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -309,6 +304,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP4E2M1_QUANT_OTHER_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxis<half, fp4x2_e2m1_t, false> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -317,6 +313,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP4E2M1_QUANT_OTHER_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxis<bfloat16_t, fp4x2_e2m1_t, false> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -325,6 +322,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP4E1M2_QUANT_TAIL_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxis<half, fp4x2_e1m2_t, true> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -333,6 +331,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP4E1M2_QUANT_TAIL_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxis<bfloat16_t, fp4x2_e1m2_t, true> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -341,6 +340,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP4E1M2_QUANT_OTHER_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxis<half, fp4x2_e1m2_t, false> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -349,6 +349,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP4E1M2_QUANT_OTHER_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxis<bfloat16_t, fp4x2_e1m2_t, false> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -357,6 +358,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP4E2M1_QUANT_SMALL_TAIL_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisOptimize<half, fp4x2_e2m1_t, true> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -365,6 +367,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP4E2M1_QUANT_SMALL_TAIL_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisOptimize<bfloat16_t, fp4x2_e2m1_t, true> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -373,6 +376,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP4E1M2_QUANT_SMALL_TAIL_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisOptimize<half, fp4x2_e1m2_t, false> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -381,6 +385,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP4E1M2_QUANT_SMALL_TAIL_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisOptimize<bfloat16_t, fp4x2_e1m2_t, false> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -388,39 +393,8 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         DynamicMxQuantPost postOp;
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_FP16_FP4E2M1_QUANT_TAIL_AXIS_PERF_ODD_SCALE)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
-        DynamicMxQuant::DynamicMxQuantTailAxis<half, fp4x2_e2m1_t> op;
-        op.Init(x, y, mxScale, userWS, &tilingData);
-        op.Process();
-        DynamicMxQuantPost postOp;
-        postOp.Init(mxScale, userWS, &tilingData);
-        postOp.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_BF16_FP4E2M1_QUANT_TAIL_AXIS_PERF_ODD_SCALE)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
-        DynamicMxQuant::DynamicMxQuantTailAxis<bfloat16_t, fp4x2_e2m1_t> op;
-        op.Init(x, y, mxScale, userWS, &tilingData);
-        op.Process();
-        DynamicMxQuantPost postOp;
-        postOp.Init(mxScale, userWS, &tilingData);
-        postOp.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_FP16_FP4E1M2_QUANT_TAIL_AXIS_PERF_ODD_SCALE)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
-        DynamicMxQuant::DynamicMxQuantTailAxis<half, fp4x2_e1m2_t> op;
-        op.Init(x, y, mxScale, userWS, &tilingData);
-        op.Process();
-        DynamicMxQuantPost postOp;
-        postOp.Init(mxScale, userWS, &tilingData);
-        postOp.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_BF16_FP4E1M2_QUANT_TAIL_AXIS_PERF_ODD_SCALE)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
-        DynamicMxQuant::DynamicMxQuantTailAxis<bfloat16_t, fp4x2_e1m2_t> op;
-        op.Init(x, y, mxScale, userWS, &tilingData);
-        op.Process();
-        DynamicMxQuantPost postOp;
-        postOp.Init(mxScale, userWS, &tilingData);
-        postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP8E4M3FN_QUANT_TAIL_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisFP8<half, fp8_e4m3fn_t, true> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -429,6 +403,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP8E4M3FN_QUANT_TAIL_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisFP8<bfloat16_t, fp8_e4m3fn_t, true> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -437,6 +412,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP8E4M3FN_QUANT_OTHER_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisFP8<half, fp8_e4m3fn_t, false> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -445,6 +421,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP8E4M3FN_QUANT_OTHER_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisFP8<bfloat16_t, fp8_e4m3fn_t, false> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -453,6 +430,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP8E5M2_QUANT_TAIL_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisFP8<half, fp8_e5m2_t, true> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -461,6 +439,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP8E5M2_QUANT_TAIL_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisFP8<bfloat16_t, fp8_e5m2_t, true> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -469,6 +448,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP8E5M2_QUANT_OTHER_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisFP8<half, fp8_e5m2_t, false> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -477,6 +457,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP8E5M2_QUANT_OTHER_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisFP8<bfloat16_t, fp8_e5m2_t, false> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -485,6 +466,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP8E4M3FN_QUANT_SMALL_TAIL_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisOptimizeFP8<half, fp8_e4m3fn_t, true> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -493,6 +475,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP8E4M3FN_QUANT_SMALL_TAIL_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisOptimizeFP8<bfloat16_t, fp8_e4m3fn_t, true> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -501,6 +484,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP8E5M2_QUANT_SMALL_TAIL_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisOptimizeFP8<half, fp8_e5m2_t, false> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -509,6 +493,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_BF16_FP8E5M2_QUANT_SMALL_TAIL_AXIS_ODD_SCALE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
         DynamicMxQuant::DynamicMxQuantNotTailAxisOptimizeFP8<bfloat16_t, fp8_e5m2_t, false> op;
         op.Init(x, y, mxScale, userWS, &tilingData);
@@ -516,78 +501,51 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
         DynamicMxQuantPost postOp;
         postOp.Init(mxScale, userWS, &tilingData);
         postOp.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_FP16_FP8E4M3FN_QUANT_TAIL_AXIS_PERF_ODD_SCALE)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
-        DynamicMxQuant::DynamicMxQuantTailAxisFP8<half, fp8_e4m3fn_t> op;
-        op.Init(x, y, mxScale, userWS, &tilingData);
-        op.Process();
-        DynamicMxQuantPost postOp;
-        postOp.Init(mxScale, userWS, &tilingData);
-        postOp.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_BF16_FP8E4M3FN_QUANT_TAIL_AXIS_PERF_ODD_SCALE)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
-        DynamicMxQuant::DynamicMxQuantTailAxisFP8<bfloat16_t, fp8_e4m3fn_t> op;
-        op.Init(x, y, mxScale, userWS, &tilingData);
-        op.Process();
-        DynamicMxQuantPost postOp;
-        postOp.Init(mxScale, userWS, &tilingData);
-        postOp.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_FP16_FP8E5M2_QUANT_TAIL_AXIS_PERF_ODD_SCALE)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
-        DynamicMxQuant::DynamicMxQuantTailAxisFP8<half, fp8_e5m2_t> op;
-        op.Init(x, y, mxScale, userWS, &tilingData);
-        op.Process();
-        DynamicMxQuantPost postOp;
-        postOp.Init(mxScale, userWS, &tilingData);
-        postOp.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_BF16_FP8E5M2_QUANT_TAIL_AXIS_PERF_ODD_SCALE)) {
-        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
-        DynamicMxQuant::DynamicMxQuantTailAxisFP8<bfloat16_t, fp8_e5m2_t> op;
-        op.Init(x, y, mxScale, userWS, &tilingData);
-        op.Process();
-        DynamicMxQuantPost postOp;
-        postOp.Init(mxScale, userWS, &tilingData);
-        postOp.Process();
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuant4OptimizeTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
         DynamicMxQuantNotTailAxisOptimizeHighPerf op;
         op.Init(&pipe, x, y, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuant4OptimizeTilingData);
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
         DynamicMxQuant::DynamicMxQuantHP2000<DTYPE_X, DTYPE_Y> op(&tilingData, &pipe);
         op.Init(x, y, mxScale);
         op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_FP16_FP4E2M1_QUANT_TAIL_AXIS_OPTIMIZE_F16_PERF)) {
- 	         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
- 	         DynamicMxQuant::DynamicMxQuantTailAxisOptimizeFp16<DTYPE_X, DTYPE_Y> op;
- 	         op.Init(x, y, mxScale, mxScale, &tilingData);
- 	         op.Process();
- 	     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP4E1M2_QUANT_TAIL_AXIS_OPTIMIZE_F16_PERF)) {
- 	         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
- 	         DynamicMxQuant::DynamicMxQuantTailAxisOptimizeFp16<DTYPE_X, DTYPE_Y> op;
- 	         op.Init(x, y, mxScale, mxScale, &tilingData);
- 	         op.Process();
- 	     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP4E2M1_QUANT_TAIL_AXIS_OPTIMIZE_F16_PERF_ODD_SCALE)) {
- 	         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
- 	         DynamicMxQuant::DynamicMxQuantTailAxisOptimizeFp16<DTYPE_X, DTYPE_Y> op;
- 	         op.Init(x, y, mxScale, userWS, &tilingData);
- 	         op.Process();
- 	         DynamicMxQuantPost postOp;
- 	         postOp.Init(mxScale, userWS, &tilingData);
- 	         postOp.Process();
- 	     } else if (TILING_KEY_IS(TILING_KEY_FP16_FP4E1M2_QUANT_TAIL_OPTIMIZE_F16_AXIS_PERF_ODD_SCALE)) {
- 	         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTilingData, tilingData, tiling);
- 	         DynamicMxQuant::DynamicMxQuantTailAxisOptimizeFp16<DTYPE_X, DTYPE_Y> op;
- 	         op.Init(x, y, mxScale, userWS, &tilingData);
- 	         op.Process();
- 	         DynamicMxQuantPost postOp;
- 	         postOp.Init(mxScale, userWS, &tilingData);
- 	         postOp.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_Y_FP4_SCALE_ALG_ZERO_TAIL_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTailAxisTilingData);
+        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTailAxisTilingData, tilingData, tiling);
+        DynamicMxQuant::DynamicMxQuantTailAxis<DTYPE_X, DTYPE_Y, 0> op;
+        op.Init(x, y, mxScale, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_Y_FP4_SCALE_ALG_TWO_TAIL_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTailAxisTilingData);
+        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTailAxisTilingData, tilingData, tiling);
+        DynamicMxQuant::DynamicMxQuantTailAxis<DTYPE_X, DTYPE_Y, 2> op;
+        op.Init(x, y, mxScale, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_Y_FP8_SCALE_ALG_ZERO_TAIL_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTailAxisTilingData);
+        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTailAxisTilingData, tilingData, tiling);
+        DynamicMxQuant::DynamicMxQuantTailAxisFP8<DTYPE_X, DTYPE_Y, 0> op;
+        op.Init(x, y, mxScale, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_Y_FP8_SCALE_ALG_ONE_TAIL_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTailAxisTilingData);
+        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTailAxisTilingData, tilingData, tiling);
+        DynamicMxQuant::DynamicMxQuantTailAxisFP8<DTYPE_X, DTYPE_Y, 1> op;
+        op.Init(x, y, mxScale, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_Y_FP8_SCALE_ALG_TWO_TAIL_AXIS)) {
+        // REGISTER_TILING_FOR_TILINGKEY(DynamicMxQuantTailAxisTilingData);
+        GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantTailAxisTilingData, tilingData, tiling);
+        DynamicMxQuant::DynamicMxQuantTailAxisFP8<DTYPE_X, DTYPE_Y, 2> op;
+        op.Init(x, y, mxScale, &tilingData);
+        op.Process();
     }
-
 #if (__NPU_ARCH__ == 3510)
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
 #endif

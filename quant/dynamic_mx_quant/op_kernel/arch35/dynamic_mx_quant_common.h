@@ -17,6 +17,8 @@
 #define DYNAMIC_MX_QUANT_COMMON_H
 
 #include "kernel_operator.h"
+#include "../inc/platform.h"
+#include "dynamic_mx_quant_tilingdata.h"
 namespace DynamicMxQuant {
 
 template <typename Tp, Tp v>
@@ -32,12 +34,26 @@ struct IsSame<Tp, Tp> : public trueType {};
 
 constexpr int64_t DB_BUFFER = 2;
 constexpr int64_t DIM2 = 2;
+constexpr int64_t DIGIT_ZERO = 0;
+constexpr int64_t DIGIT_ONE = 1;
 constexpr int64_t DIGIT_TWO = 2;
 constexpr int64_t DIGIT_FOUR = 4;
+constexpr int64_t DIGIT_EIGHT = 8;
 constexpr int64_t DIGIT_SIXTY_THREE = 63;
+constexpr float DIGIT_ZERO_FLOAT = 0.0;
+constexpr float DIGIT_SIX_FLOAT = 6.0;
+constexpr float DIGIT_SEVEN_FLOAT = 7.0;
+
+constexpr uint32_t vfLen16 = platform::GetVRegSize() / sizeof(uint16_t);
+constexpr uint32_t vfLen16Double = vfLen16 * 2;
+constexpr uint32_t vfLen32 = platform::GetVRegSize() / sizeof(uint32_t);
+constexpr int64_t UBBlockSize_ = platform::GetUbBlockSize();
+constexpr uint16_t elementAfterReduce_ = platform::GetVRegSize() / UBBlockSize_;
+
+constexpr uint16_t ADD_VALUE_FOR_BF16_MAN1 = 0x003f;
+constexpr uint16_t ADD_VALUE_FOR_BF16_MAN2 = 0x001f;
 constexpr int64_t OUT_ELE_NUM_ONE_BLK = 64;
 constexpr int64_t OUT_ELE_NUM_ONE_BLK_FP8 = 32;
-constexpr int64_t OUT_ALL = 256;
 constexpr uint16_t NAN_CUSTOMIZATION = 0x7f81;
 constexpr uint32_t NAN_CUSTOMIZATION_FP32 = 0x7f810000;
 constexpr uint16_t MAX_EXP_FOR_BF16 = 0x7f80;
@@ -73,6 +89,9 @@ constexpr int32_t SCALE_BUFFER_SIZE = 16 * 1024;
 constexpr int32_t MAX_MTE_BLOCK_COUNT = 4095;
 constexpr uint16_t NAN_CUSTOMIZATION_PACK = 0x00007f81;
 constexpr uint16_t ABS_MASK_FOR_16BIT = 0x7fff;
+constexpr uint32_t ABS_MASK_FOR_32BIT = 0x7fffffff;
+constexpr uint32_t SUB_NUM_FOR_SCALE_32BIT = 0x000000e1;
+constexpr uint16_t SUB_NUM_FOR_SCALE_16BIT = 0x00e1;
 constexpr uint32_t MAN_MASK_FLOAT = 0x007fffff;
 constexpr uint32_t FP32_EXP_BIAS_CUBLAS = 0x00007f00;
 constexpr uint32_t FP8_E5M2_MAX = 0x37924925; // 1/57344的float32表示 57334是E5M2所能表示的最大值
@@ -111,6 +130,26 @@ __aicore__ inline constexpr T GetMaxExp()
         return MAX_EXP_FOR_BF16;
     } else {
         return MAX_EXP_FOR_FP32;
+    }
+}
+
+template <typename T>
+__aicore__ inline constexpr T GetabsForX()
+{
+    if constexpr (IsSame<T, uint16_t>::value) {
+        return ABS_MASK_FOR_16BIT;
+    } else {
+        return ABS_MASK_FOR_32BIT;
+    }
+}
+
+template <typename T>
+__aicore__ inline constexpr T GetSubNumForScale()
+{
+    if constexpr (IsSame<T, uint16_t>::value) {
+        return SUB_NUM_FOR_SCALE_32BIT;
+    } else {
+        return SUB_NUM_FOR_SCALE_16BIT;
     }
 }
 
