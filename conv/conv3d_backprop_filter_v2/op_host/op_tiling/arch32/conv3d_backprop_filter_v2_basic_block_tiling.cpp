@@ -317,8 +317,11 @@ void Conv3DDWV2BasicBlockTiling::InitBaseMNK()
     uint64_t bL0Max = static_cast<uint64_t>(blockTiling_.blockBaseK) * blockTiling_.blockBaseN;
 
     // M或N方向不够一个基本块，适应性调小BaseM或者StepM
-    blockTiling_.blockBaseM = std::min(static_cast<uint64_t>(blockTiling_.blockBaseM), mmInfo_.mValue);
-    blockTiling_.blockBaseN = std::min(static_cast<uint64_t>(blockTiling_.blockBaseN), mmInfo_.nValue);
+    uint64_t alignedMValue = Ops::Base::CeilAlign(mmInfo_.mValue, static_cast<uint64_t>(BLOCK_CUBE));
+    uint64_t alignedNValue = Ops::Base::CeilAlign(mmInfo_.nValue, static_cast<uint64_t>(BLOCK_CUBE));
+
+    blockTiling_.blockBaseM = std::min(static_cast<uint64_t>(blockTiling_.blockBaseM), alignedMValue);
+    blockTiling_.blockBaseN = std::min(static_cast<uint64_t>(blockTiling_.blockBaseN), alignedNValue);
 
     // K方向不够一个基本块，适应性调小BaseK，否则根据BaseM和BaseN的情况调大BaseK并进行搬运对齐
     uint64_t c0 = static_cast<uint64_t>(BLOCK_CUBE);
