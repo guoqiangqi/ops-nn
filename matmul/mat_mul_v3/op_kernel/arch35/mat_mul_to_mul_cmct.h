@@ -47,14 +47,6 @@ __aicore__ inline void MatMulToMulActKernel(
     using BlockScheduler = BuiltInMulScheduler;
 
     // 定义MMAD类型
-        AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
-        MatmulMNEqualOne<>>;
-    using BlockScheduler = BuiltInAswtScheduler<FULL_LOAD_MODE>;
-
-    // 定义MMAD类型
-    using BlockScheduler = BuiltInAswtScheduler<>;
-
-    // 定义MMAD类型
     using BlockMmad = Block::BlockMmadBuilder<
         AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
         MatmulToMul<>>;

@@ -43,8 +43,7 @@ public:
     uint64_t baseK_{360};
     uint64_t currentK_{32};
     uint64_t tailK_{0};
-    uint64_t tailKPing_{0};
-    uint64_t tailKPong_{0};
+    uint64_t alignK_{0};
     uint64_t loopK_{1};
     uint64_t shapeMN_{n_};
     bool hasBias_{false};
@@ -132,11 +131,14 @@ public:
                 static_cast<uint16_t>(currentK_), static_cast<uint32_t>(tailMN_ * sizeof(float)), srcStride, 0, 0};
             AscendC::DataCopyPad(bubLocal, bGlobal, copyParams, copyPadParams);
         } else {
-            AscendC::DataCopyPadExtParams<float> copyPadParams{false, 0, 0, 0};
-            uint32_t srcStride =
-                shapeMN_ - baseMN_ > 0 ? static_cast<uint32_t>((k_ - baseK_) * sizeof(float)) : 0;
+            uint32_t alignK = AscendC::CeilAlign(currentK_, ALIGN_NUM);
+            uint8_t rightPadding = static_cast<uint8_t>(alignK - currentK_);
+            AscendC::DataCopyPadExtParams<float> copyPadParams{true, 0, rightPadding, 0};
+            uint32_t srcStride = static_cast<uint32_t>((k_ - currentK_) * sizeof(float));
+            uint32_t dstStride = static_cast<uint32_t>((baseK_ - currentK_) / ALIGN_NUM);
             AscendC::DataCopyExtParams copyParams{
-                static_cast<uint16_t>(baseMN_), static_cast<uint32_t>(baseK_ * sizeof(float)), srcStride, 0, 0};
+                static_cast<uint16_t>(tailMN_), static_cast<uint32_t>(currentK_ * sizeof(float)), srcStride, dstStride,
+                0};
             AscendC::DataCopyPad(bubLocal, bGlobal, copyParams, copyPadParams);
         }
     }
@@ -176,15 +178,16 @@ public:
         // k累加地址 ubOffsetC 需要清0
         AscendC::Duplicate<float>(ubLocal_[ubOffsetC], 0, static_cast<int32_t>(baseMN_ * baseK_));
         for (uint64_t j = 0; j < loopK_; ++j) {
+            currentK_ = baseK_;
             if (j == loopK_ - 1) {
-                currentK_ = dataCopyMode_ ? tailK_ : CeilAlign(tailK_, ALIGN_NUM);
+                currentK_ = tailK_;
                 // 尾轮不允许脏数据污染
                 AscendC::Duplicate<float>(ubLocal_[ubOffsetB[j & 0x1]], 0, static_cast<int32_t>(baseMN_ * baseK_));
                 AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(0x2);
                 AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(0x2);
-            } else {
-                currentK_ = baseK_;
             }
+            AscendC::SetFlag<AscendC::HardEvent::S_MTE2>(0x0);
+            AscendC::WaitFlag<AscendC::HardEvent::S_MTE2>(0x0);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(j & 0x1);
             if (m_ == 1) {
                 CopyInA(aGlobal[j * baseK_], ubLocal_[ubOffsetA[j & 0x1]]);
@@ -193,7 +196,11 @@ public:
             }
             uint64_t blockOffsetB = dataCopyMode_ ? j * shapeMN_ * baseK_ : j * baseK_;
             if (m_ == 1) {
+                CopyInB(bGlobal[blockOffsetB], ubLocal_[ubOffsetB[j & 0x1]]);
             } else {
+                CopyInB(aGlobal[blockOffsetB], ubLocal_[ubOffsetB[j & 0x1]]);
+            }
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(j & 0x1);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(j & 0x1);
             AivProcess(ubOffsetA[j & 0x1], ubOffsetB[j & 0x1], ubOffsetC);
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(j & 0x1);
@@ -202,13 +209,18 @@ public:
         if (dataCopyMode_) {
             uint32_t shape[] = {static_cast<uint32_t>(baseK_), static_cast<uint32_t>(baseMN_)};
             AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, isReuse>(
+                ubLocal_[ubOffsetOut], ubLocal_[ubOffsetC], shape, true);
         } else {
             uint32_t shape[] = {static_cast<uint32_t>(baseMN_), static_cast<uint32_t>(baseK_)};
             AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, isReuse>(
                 ubLocal_[ubOffsetOut], ubLocal_[ubOffsetC], shape, true);
-        CopyInA(aGlobal, ubLocal_[ubOffsetAPing]);
-        uint64_t ubOffsetBPing = 8*k_ + ubOffsetAPing;
-        uint64_t ubOffsetCPing = 8*k_ + ubOffsetBPing;
+        }
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0x0);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0x0);
+        CopyOut(cGlobal, ubLocal_[ubOffsetOut]);
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(0x0);
+    }
+
 private:
     constexpr static uint16_t DIMENSION_M = 0;
     constexpr static uint16_t DIMENSION_N = 1;
