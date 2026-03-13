@@ -331,7 +331,7 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
         return ge::GRAPH_FAILED);
 
     auto newScaleShape = xShape;
-    newScaleShape.SetDim(xLastDim, Ops::Base::CeilDiv( Ops::Base::CeilDiv(xLastDim, MX_BLOCK_SIZE), TWO));
+    newScaleShape.SetDim(xShapeDimNum -1, Ops::Base::CeilDiv( Ops::Base::CeilDiv(xLastDim, MX_BLOCK_SIZE), TWO));
     newScaleShape.AppendDim(TWO);
 
     OP_CHECK_IF(
@@ -390,33 +390,6 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetShapeAttrsInfo()
 ge::graphStatus TilingPrepareForRmsNormDynamicMxQuant(gert::TilingParseContext* context)
 {
     OP_LOGD(context->GetNodeName(), "TilingPrepareForRmsNormDynamicMxQuant enter.");
-
-    auto compileInfoPtr = context->GetCompiledInfo<RmsNormDynamicMxQuantCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
-
-    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_IF(
-        platformInfoPtr == nullptr, OP_LOGE(context->GetNodeName(), "platformInfoPtr is null"),
-        return ge::GRAPH_FAILED);
-
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    compileInfoPtr->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(
-        (compileInfoPtr->coreNum <= 0),
-        OP_LOGE(
-            context->GetNodeName(), "Get core num failed, core num: %u",
-            static_cast<uint32_t>(compileInfoPtr->coreNum)),
-        return ge::GRAPH_FAILED);
-
-    uint64_t ubSize = 0;
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    compileInfoPtr->ubSize = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF(
-        (compileInfoPtr->ubSize <= 0),
-        OP_LOGE(
-            context->GetNodeName(), "Get ub size failed, ub size: %u", static_cast<uint32_t>(compileInfoPtr->ubSize)),
-        return ge::GRAPH_FAILED);
-
     return ge::GRAPH_SUCCESS;
 }
 

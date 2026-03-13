@@ -33,7 +33,7 @@ namespace RmsNormDynamicMxQuantNs {
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
 
-template <typename T_X, typename T_GAMMA, typename T_Y, bool hasBeta = false>
+template <typename T_X, typename T_GAMMA, typename T_Y>
 class KernelRmsNormDynamicMxQuantFullLoadGeneral {
     static constexpr int64_t DOUBLE_BUFFER = 2;
     static constexpr int64_t FP32_UB_BLOCK_ALIGN = 8;
@@ -270,7 +270,7 @@ public:
         DataCopyPad(gammaLocal, gammaGm_, copyParams, padParams);
         inGammaQueue_.EnQue(gammaLocal);
 
-        if constexpr (hasBeta) {
+        if (tilingData_->hasInputBeta) {
             LocalTensor<T_GAMMA> betaLocal = inBetaQueue_.AllocTensor<T_GAMMA>();
             DataCopyPad(betaLocal, betaGm_, copyParams, padParams);
             inBetaQueue_.EnQue(betaLocal);
@@ -328,8 +328,11 @@ public:
 
         // y
         Duplicate(rmsNormOutLocal_, static_cast<T_X>(0), tilingData_->mUbFactor * tilingData_->numNMxBlockAligned);
-        ComputeY(xLocal, gammaLocal_, betaLocal_, rstdLocal, rmsNormOutLocal_, curMUb);
-
+        if (tilingData_->hasInputBeta) {
+            ComputeY<true>(xLocal, gammaLocal_, betaLocal_, rstdLocal, rmsNormOutLocal_, curMUb);
+        } else {
+            ComputeY<false>(xLocal, gammaLocal_, betaLocal_, rstdLocal, rmsNormOutLocal_, curMUb);
+        }
         inXQueue_.FreeTensor(xLocal);
         outRstdQueue_.FreeTensor(rstdLocal);
     }
@@ -427,6 +430,7 @@ public:
         }
     }
 
+    template <bool hasInputBeta = false>
     __aicore__ inline void ComputeY(
         LocalTensor<T_X> xLocal, LocalTensor<T_GAMMA> gammaLocal, LocalTensor<T_GAMMA> betaLocal,
         LocalTensor<float> rstdLocal, LocalTensor<T_X> yLocal, int64_t curUbFactor)
@@ -434,7 +438,7 @@ public:
         __local_mem__ T_X* xLocalAddr = (__local_mem__ T_X*)xLocal.GetPhyAddr();
         __local_mem__ T_GAMMA* gammaLocalUbAddr = (__local_mem__ T_GAMMA*)gammaLocal.GetPhyAddr();
         __local_mem__ T_GAMMA* betaLocalUbAddr;
-        if constexpr (hasBeta) {
+        if constexpr (hasInputBeta) {
             betaLocalUbAddr = (__local_mem__ T_GAMMA*)betaLocal.GetPhyAddr();
         }
 
@@ -469,7 +473,7 @@ public:
                     Mul(yReg, xReg, RstdReg, pregMask);
                     LoadTensorForDtypeT<T_GAMMA>(gammaLocalUbAddr, gammaReg, pregMask, gammOffset);
                     Mul(yReg, yReg, gammaReg, pregMask);
-                    if constexpr (hasBeta) {
+                    if constexpr (hasInputBeta) {
                         LoadTensorForDtypeT<T_GAMMA>(betaLocalUbAddr, betaReg, pregMask, gammOffset);
                         Add(yReg, yReg, betaReg, pregMask);
                     }
