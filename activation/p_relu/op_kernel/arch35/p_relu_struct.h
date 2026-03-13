@@ -9,12 +9,12 @@
  */
 
 /* !
- * \file prelu_struct.h
- * \brief
+ * \file p_relu_struct.h
+ * \brief prelu tiling struct
  */
 
-#ifndef CANN_CUSTOM_OPS_PRELU_STRUCT_H_
-#define CANN_CUSTOM_OPS_PRELU_STRUCT_H_
+#ifndef OP_NN_ACTIVATION_P_RELU_OP_KERNEL_PRELU_STRUCT_H_
+#define OP_NN_ACTIVATION_P_RELU_OP_KERNEL_PRELU_STRUCT_H_
 
 #include "atvoss/broadcast/broadcast_base_struct.h"
 
@@ -23,4 +23,4 @@ ASCENDC_TPL_ARGS_DECL(PRelu, BRC_TEMP_SCH_MODE_KEY_DECL(schMode));
 
 ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(BRC_TEMP_SCH_MODE_KEY_SEL(schMode)));
 } // namespace PreluOp
-#endif //  CANN_CUSTOM_OPS_PRELU_STRUCT_H_
+#endif //  OP_NN_ACTIVATION_P_RELU_OP_KERNEL_PRELU_STRUCT_H_

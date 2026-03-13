@@ -18,6 +18,48 @@
 using namespace ge;
 
 namespace ops {
+constexpr size_t kInputIndex0 = 0U;
+constexpr size_t kInputIndex1 = 1U;
+constexpr size_t kInputIndex2 = 2U;
+constexpr size_t kInputIndex3 = 3U;
+constexpr size_t kInputIndex4 = 4U;
+constexpr size_t kInputIndex5 = 5U;
+
+constexpr size_t kOutputIndex0 = 0U;
+constexpr size_t kOutputIndex1 = 1U;
+constexpr size_t kOutputIndex2 = 2U;
+constexpr size_t kOutputIndex3 = 3U;
+
+constexpr int64_t kRank0 = 0U;
+constexpr int64_t kRank1 = 1U;
+constexpr int64_t kRank2 = 2U;
+constexpr int64_t kRank3 = 3U;
+
+constexpr int64_t kNum0 = 0U;
+constexpr int64_t kNum1 = 1U;
+constexpr int64_t kNum2 = 2U;
+
+constexpr int64_t OUTPUT_INDICES_SHAPE_RANK = 2;
+constexpr int64_t OUTPUT_VALUES_SHAPE_RANK = 1;
+constexpr int64_t SHAPE_IDX = 2;
+constexpr int64_t START_IDX = 3;
+constexpr int64_t SIZE_IDX = 4;
+
+constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
+
+inline ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* output_shape)
+{
+    OP_CHECK_IF(
+        output_shape == nullptr, OP_LOGD("SetAllUnknownDim", "the output_shape is nullptr, return unsuccess"),
+        return ge::GRAPH_FAILED);
+    output_shape->SetDimNum(rank);
+    for (int64_t i = 0; i < rank; ++i) {
+        output_shape->SetDim(i, UNKNOWN_DIM_VALUE_);
+    }
+    OP_LOGD("SetAllUnknownDim", "set all dim = -1, output = %s", Ops::Base::ToString(*output_shape).c_str());
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus InferShapeRangeForSparseSlice(gert::InferShapeRangeContext* context)
 {
     OP_LOGI(context->GetNodeName(), "Begin to do InferShapeRangeForSparseSlice");
@@ -59,12 +101,20 @@ static ge::graphStatus InferShapeRangeForSparseSlice(gert::InferShapeRangeContex
     y_shape_range->GetMax()->SetDim(kOutputIndex0, point_dim);
     y_shape_range->GetMin()->SetDimNum(OUTPUT_VALUES_SHAPE_RANK);
     y_shape_range->GetMin()->SetDim(kOutputIndex0, point_dim);
-    OP_LOGD(context->GetNodeName(), "Get y_indices_range MAX %s.", ops::ToString(y_indices_range->GetMax()).c_str());
-    OP_LOGD(context->GetNodeName(), "Get y_indices_range MIN %s.", ops::ToString(y_indices_range->GetMin()).c_str());
-    OP_LOGD(context->GetNodeName(), "Get y_values_range MAX %s.", ops::ToString(y_values_range->GetMax()).c_str());
-    OP_LOGD(context->GetNodeName(), "Get y_values_range MIN %s.", ops::ToString(y_values_range->GetMin()).c_str());
-    OP_LOGD(context->GetNodeName(), "Get y_shape_range MAX %s.", ops::ToString(y_shape_range->GetMax()).c_str());
-    OP_LOGD(context->GetNodeName(), "Get y_shape_range MIN %s.", ops::ToString(y_shape_range->GetMin()).c_str());
+    OP_LOGD(
+        context->GetNodeName(), "Get y_indices_range MAX %s.",
+        Ops::Base::ToString(*(y_indices_range->GetMax())).c_str());
+    OP_LOGD(
+        context->GetNodeName(), "Get y_indices_range MIN %s.",
+        Ops::Base::ToString(*(y_indices_range->GetMin())).c_str());
+    OP_LOGD(
+        context->GetNodeName(), "Get y_values_range MAX %s.", Ops::Base::ToString(*(y_values_range->GetMax())).c_str());
+    OP_LOGD(
+        context->GetNodeName(), "Get y_values_range MIN %s.", Ops::Base::ToString(*(y_values_range->GetMin())).c_str());
+    OP_LOGD(
+        context->GetNodeName(), "Get y_shape_range MAX %s.", Ops::Base::ToString(*(y_shape_range->GetMax())).c_str());
+    OP_LOGD(
+        context->GetNodeName(), "Get y_shape_range MIN %s.", Ops::Base::ToString(*(y_shape_range->GetMin())).c_str());
     OP_LOGI(context->GetNodeName(), "InferShapeRangeForSparseSlice run success");
     return GRAPH_SUCCESS;
 }
@@ -81,9 +131,10 @@ static ge::graphStatus InferShapeForSparseSlice(gert::InferShapeContext* context
     y_indices_shape->SetDim(kOutputIndex1, (shape_shape->GetDim(kInputIndex0)));
     gert::Shape* y_values_shape = context->GetOutputShape(kOutputIndex1);
     OP_CHECK_NULL_WITH_CONTEXT(context, y_values_shape);
-    OP_LOGE_IF(
-        SetAllUnknownDim(kRank1, y_values_shape) != GRAPH_SUCCESS, ge::GRAPH_FAILED, context->GetNodeName(),
-        "set all unknown dim failed.");
+    if (SetAllUnknownDim(kRank1, y_values_shape) != GRAPH_SUCCESS) {
+        OP_LOGE(context->GetNodeName(), "set all unknown dim failed.");
+        return ge::GRAPH_FAILED;
+    }
     gert::Shape* y_shape_shape = context->GetOutputShape(kOutputIndex2);
     OP_CHECK_NULL_WITH_CONTEXT(context, y_shape_shape);
     *y_shape_shape = *shape_shape;
@@ -93,16 +144,19 @@ static ge::graphStatus InferShapeForSparseSlice(gert::InferShapeContext* context
 static ge::graphStatus InferDtypeForSparseSlice(gert::InferDataTypeContext* context)
 {
     OP_LOGI(context->GetNodeName(), "Begin to do InferDtypeForSparseSlice");
-    OP_LOGE_IF(
-        context->SetOutputDataType(kOutputIndex0, DT_INT64) != ge::GRAPH_SUCCESS, ge::GRAPH_FAILED,
-        context->GetNodeName(), "set output[y_indices] data type failed");
+    if (context->SetOutputDataType(kOutputIndex0, DT_INT64) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context->GetNodeName(), "set output[y_indices] data type failed");
+        return ge::GRAPH_FAILED;
+    }
     DataType values_type = context->GetInputDataType(kInputIndex1);
-    OP_LOGE_IF(
-        context->SetOutputDataType(kInputIndex1, values_type) != ge::GRAPH_SUCCESS, ge::GRAPH_FAILED,
-        context->GetNodeName(), "set output[y_values] data type failed");
-    OP_LOGE_IF(
-        context->SetOutputDataType(kInputIndex2, DT_INT64) != ge::GRAPH_SUCCESS, ge::GRAPH_FAILED,
-        context->GetNodeName(), "set output[y_shape] data type failed");
+    if (context->SetOutputDataType(kInputIndex1, values_type) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context->GetNodeName(), "set output[y_values] data type failed");
+        return ge::GRAPH_FAILED;
+    }
+    if (context->SetOutputDataType(kInputIndex2, DT_INT64) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context->GetNodeName(), "set output[y_shape] data type failed");
+        return ge::GRAPH_FAILED;
+    }
     return GRAPH_SUCCESS;
 }
 IMPL_OP_INFERSHAPE(SparseSlice)

@@ -19,14 +19,12 @@
 #include "arch35/erfinv_struct.h"
 #include "arch35/erfinv_dag.h"
 
-using namespace AscendC;
 using namespace Ops::Base;
 
 template <uint64_t schMode, uint64_t dType>
 __global__ __aicore__ void erfinv(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     TPipe pipe;
-    // GET_TILING_DATA(tilingData, tiling);
     REGISTER_TILING_DEFAULT(EleBaseTilingDataV2);
     GET_TILING_DATA_WITH_STRUCT(EleBaseTilingDataV2, tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
