@@ -65,8 +65,10 @@ static bool IsAdd2InputValid(
     auto add1_inputx_desc = (add1_input0_size > add1_input1_size) ? add1_input0_desc : add1_input1_desc;
     
     TensorDesc add2_inputx_desc;
-    auto [input_node0, ] = add2_node.GetInDataNodesAndPortIndexs(0);
-    if (input_node0.GetType() == "Add") {
+    auto [input_node0,_] = add2_node.GetInDataNodesAndPortIndexs(0);
+    AscendString add2_node_type;
+    input_node0->GetType(add2_node_type);
+    if (add2_node_type == "Add") {
         add2_node.GetInputDesc(1, add2_inputx_desc);
     }else {
         add2_node.GetInputDesc(0, add2_inputx_desc);

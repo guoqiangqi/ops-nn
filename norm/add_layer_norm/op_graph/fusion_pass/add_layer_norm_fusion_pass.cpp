@@ -51,15 +51,15 @@ PatternUniqPtr MakePatternForLayernorm(bool make_cast1_as_output, bool make_add2
     auto graph_builder = es::EsGraphBuilder(pattern_name.c_str());
     auto [x1,x2,gamma,beta,bias] = graph_builder.CreateInputs<5>();
     auto add1 = bias_first? bias + x2 : x2 + bias;
-    auto add2 = add_first? add2 = add1 + x1 : add2 = x1 + add1;
+    auto add2 = add_first? add1 + x1 : x1 + add1;
     auto cast1 = es::Cast(add2, DT_FLOAT);
     auto [y, mean, variance] = es::LayerNorm(cast1, gamma, beta);
     y = es::Cast(y, DT_FLOAT16);
     std::vector outputs{y, mean, variance};
     if (make_cast1_as_output) outputs.emplace_back(cast1);
     if (make_add2_as_output) outputs.emplace_back(add2);
+    auto graph = graph_builder.BuildAndReset(outputs);
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
-    graph_builder.BuildAndReset(outputs);
     pattern->CaptureTensor({*mean.GetProducer(), 0})
         .CaptureTensor({*add1.GetProducer(), 0})
         .CaptureTensor({*add2.GetProducer(), 0})
@@ -76,14 +76,15 @@ PatternUniqPtr MakePatternForLayernormV3(bool make_cast1_as_output, bool make_ad
     auto graph_builder = es::EsGraphBuilder(pattern_name.c_str());
     auto [x1,x2,gamma,beta,bias] = graph_builder.CreateInputs<5>();
     auto add1 = bias_first? bias + x2 : x2 + bias;
-    auto add2 = add_first? add2 = add1 + x1 : add2 = x1 + add1;
+    auto add2 = add_first? add1 + x1 : x1 + add1;
     auto cast1 = es::Cast(add2, DT_FLOAT);
     auto [y, mean, rstd] = es::LayerNormV3(cast1, gamma, beta);
     y = es::Cast(y, DT_FLOAT16);
     std::vector outputs{y, mean, rstd};
+
     if (make_cast1_as_output) outputs.emplace_back(cast1);
     if (make_add2_as_output) outputs.emplace_back(add2);
-    graph_builder.BuildAndReset(outputs);
+    auto graph = graph_builder.BuildAndReset(outputs);
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
     pattern->CaptureTensor({*mean.GetProducer(), 0})
         .CaptureTensor({*add1.GetProducer(), 0})
@@ -260,8 +261,8 @@ std::vector<PatternUniqPtr> AddLayerNormFusionPass::Patterns()
     std::vector<PatternUniqPtr> pattern_graphs;
     // 传入所有情况的bool值
     for (int i = 0; i < 16; ++i) {
-        pattern_graphs.emplace_back(MakePatternForLayernorm((i & 1) != 0, (i & 2) != 0, (i & 4) != 0), (i & 8) != 0);
-        pattern_graphs.emplace_back(MakePatternForLayernormV3((i & 1) != 0, (i & 2) != 0, (i & 4) != 0), (i & 8) != 0);
+        pattern_graphs.emplace_back(MakePatternForLayernorm((i & 1) != 0, (i & 2) != 0, (i & 4) != 0, (i & 8) != 0));
+        pattern_graphs.emplace_back(MakePatternForLayernormV3((i & 1) != 0, (i & 2) != 0, (i & 4) != 0, (i & 8) != 0));
     }
     return pattern_graphs;
 }
@@ -283,6 +284,14 @@ bool AddLayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>
         return false;
     }
     if (IsCast1HasControlEdge(match_result, kCast1CaptureIdx, kPassName)) {
+        return false;
+    }
+    NodeIo layer_norm_output;
+    OP_LOGE_IF(
+        match_result->GetCapturedTensor(kLayerNormCaptureIdx, layer_norm_output) != SUCCESS, false, kPassName,
+        "Failed to get layernorm in meetrequirements");
+    auto y_output_nodes = layer_norm_output.node.GetOutDataNodesAndPortIndexs(0);
+    if (y_output_nodes.size() != 1) {
         return false;
     }
     return true;
