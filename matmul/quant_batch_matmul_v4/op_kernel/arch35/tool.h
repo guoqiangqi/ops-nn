@@ -17,8 +17,9 @@
 
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
-#endif
+#else
 #include "kernel_operator.h"
+#endif
 
 using AscendC::AIC;
 using AscendC::DataCopyExtParams;

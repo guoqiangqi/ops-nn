@@ -20,8 +20,9 @@
 
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
-#endif
+#else
 #include "kernel_operator.h"
+#endif
 #include "op_kernel/math_util.h"
 #include "lib/matmul_intf.h"
 

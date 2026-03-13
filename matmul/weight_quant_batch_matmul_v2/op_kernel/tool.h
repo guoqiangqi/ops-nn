@@ -18,8 +18,9 @@
 #include <limits>
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
-#endif
+#else
 #include "kernel_operator.h"
+#endif
 #include "lib/matmul_intf.h"
 
 using AscendC::AIC;
