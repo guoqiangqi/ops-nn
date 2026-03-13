@@ -31,10 +31,19 @@ static constexpr int64_t NUM256 = 256;
 static constexpr int64_t THREE = 3;
 static constexpr int64_t TWO = 2;
 static constexpr int64_t ONE = 1;
+static constexpr int64_t EIGHT = 8;
+static constexpr int64_t SIMT_STRIDE_THREHOLD = 32;
+static constexpr int64_t SIMT_kSIZE_THREHOLD = 5000;
+static constexpr int64_t NCHW_THREHOLD = 8400;
 
 bool AvgPoolCommonBigKernelTiling::IsCapable()
 {
     if (inputData_.inputFormat != ge::Format::FORMAT_NCHW) {
+        return false;
+    }
+    if ((inputData_.stride[W_DIM] < inputData_.kernelSize[W_DIM] / EIGHT || inputData_.stride[W_DIM] < SIMT_STRIDE_THREHOLD) &&
+        (inputData_.kernelSize[H_DIM] * inputData_.kernelSize[W_DIM] < SIMT_kSIZE_THREHOLD) &&
+        (inputData_.batches * inputData_.channels * inputData_.outShape[H_DIM] * inputData_.outShape[W_DIM] > NCHW_THREHOLD)) {
         return false;
     }
     if (inputData_.batches * inputData_.outShape[H_DIM] * inputData_.outShape[W_DIM] < static_cast<int64_t>(coreNum_ * TWO)) {
@@ -180,4 +189,5 @@ ge::graphStatus AvgPoolV2BigKernelTiling::GetShapeAttrsInfo()
 
 REGISTER_TILING_TEMPLATE("AvgPoolV2", AvgPoolV2BigKernelTiling, 2);
 REGISTER_TILING_TEMPLATE("AvgPool", AvgPoolBigKernelTiling, 2);
+
 }  // namespace optiling

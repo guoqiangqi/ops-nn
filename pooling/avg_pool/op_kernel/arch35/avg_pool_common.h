@@ -165,7 +165,7 @@ __aicore__ inline void CustomDuplicate(__local_mem__ T* dstAddr, uint32_t calNum
     uint32_t sreg = calNum;
     MicroAPI::RegTensor<T> v0;
     MicroAPI::Duplicate(v0, (T)0);
-    constexpr uint16_t repeatElm = platform::GetVRegSize() / sizeof(T);
+    constexpr uint16_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
     for (uint16_t i = 0; i < loop; i++) {
         MicroAPI::MaskReg preg = MicroAPI::UpdateMask<T>(sreg);
         MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(i, repeatElm);
@@ -841,7 +841,7 @@ __aicore__ inline void CalcWindowSize(MicroAPI::RegTensor<float>& res, RegT& src
 template <bool countIncludePad, bool PAD_MULTI_BATCH>
 __aicore__ inline void ComputeDivisorImplB32(__local_mem__ float* divAddr, const CalcDivisorParam &param, int32_t start, int32_t total)   {
     __local_mem__ float*  dstAddr = divAddr;
-    int32_t oneRegLength = platform::GetVRegSize() / sizeof(float32_t);
+    int32_t oneRegLength = Ops::Base::GetVRegSize() / sizeof(float32_t);
     int32_t oneBatchOut = param.outH * param.outW;
     int32_t totalNum = total;
     uint16_t loopNum = Ops::Base::CeilDiv(totalNum, oneRegLength);
@@ -916,7 +916,7 @@ template <bool countIncludePad, bool PAD_MULTI_BATCH>
 __aicore__ inline void ComputeDivisorImplB64(__local_mem__ float* divAddr, const CalcDivisorParam &param, int32_t start, int32_t total)   {
 
     __local_mem__ float*  dstAddr = divAddr;
-    int64_t oneRegLength = platform::GetVRegSize() / sizeof(float32_t);
+    int64_t oneRegLength = Ops::Base::GetVRegSize() / sizeof(float32_t);
     int32_t oneBatchOut = param.outH * param.outW;
     int32_t outPlane = param.outW;
     int64_t totalNum = total;
@@ -1035,7 +1035,7 @@ __aicore__ inline void ComputeDivisorImplB64(__local_mem__ float* divAddr, const
 template <typename T>
 __aicore__ inline void AvgPoolDivNormChannel(__local_mem__ T* dstAddr, __local_mem__ float32_t* srcAddr, __local_mem__ float32_t* divAddr, uint32_t num, uint32_t channel=1)
 {
-    uint32_t oneRegChannel = platform::GetVRegSize() / sizeof(float32_t) / channel;
+    uint32_t oneRegChannel = Ops::Base::GetVRegSize() / sizeof(float32_t) / channel;
     uint16_t oneRegNum = oneRegChannel * channel;
 
     uint16_t loopNum = num  / oneRegChannel;
@@ -1098,7 +1098,7 @@ __aicore__ inline void AvgPoolDivNorm(__local_mem__ T* dstAddr, __local_mem__ fl
     if constexpr (CHANNEL_BROADACAST) {
        return AvgPoolDivNormChannel(dstAddr, srcAddr, divAddr, num, channel);
     }
-    uint16_t oneRegNum = platform::GetVRegSize() / sizeof(float32_t);
+    uint16_t oneRegNum = Ops::Base::GetVRegSize() / sizeof(float32_t);
     uint16_t loopNum = (num + oneRegNum - 1) / oneRegNum;
     __VEC_SCOPE__
     {   
@@ -1136,7 +1136,7 @@ __aicore__ inline void AvgPoolDivNorm(__local_mem__ T* dstAddr, __local_mem__ fl
 template <typename T, bool CHANNEL_BROADACAST=false>
 __aicore__ inline void AvgPoolDivBatchV1(__local_mem__ T* dstAddr, __local_mem__ float32_t* srcAddr, __local_mem__ float32_t* divAddr, uint32_t batchNum, uint32_t batchElement, uint32_t channel=1)
 {
-    uint32_t oneRegChannel = platform::GetVRegSize() / sizeof(float32_t) / channel;
+    uint32_t oneRegChannel = Ops::Base::GetVRegSize() / sizeof(float32_t) / channel;
     uint16_t oneRegNum = oneRegChannel * channel;
     uint16_t loopNum = batchElement / oneRegChannel;
     uint16_t tailNum = (batchElement - loopNum * oneRegChannel) * channel;
@@ -1208,7 +1208,7 @@ __aicore__ inline void AvgPoolDivBatchV1(__local_mem__ T* dstAddr, __local_mem__
 template <typename T, bool CHANNEL_BROADACAST=false>
 __aicore__ inline void AvgPoolDivBatchV2(__local_mem__ T* dstAddr, __local_mem__ float32_t* srcAddr, __local_mem__ float32_t* divAddr, uint32_t batchNum, uint32_t batchElement, uint32_t channel=1)
 {
-    constexpr uint16_t oneRegNum = platform::GetVRegSize() / sizeof(float32_t);
+    constexpr uint16_t oneRegNum = Ops::Base::GetVRegSize() / sizeof(float32_t);
     uint16_t onceRepeatBatch = oneRegNum / (batchElement * channel);
     uint16_t loopNum = batchNum / onceRepeatBatch;
     uint16_t onceRepeatNum = onceRepeatBatch * batchElement * channel;
@@ -1266,7 +1266,7 @@ __aicore__ inline void AvgPoolDivBatchV2(__local_mem__ T* dstAddr, __local_mem__
 
 template <typename T, bool CHANNEL_BROADACAST=false>
 __aicore__ inline void AvgPoolDivMultiBatch(__local_mem__ T* dstAddr, __local_mem__ float32_t* srcAddr, __local_mem__ float32_t* divAddr, uint32_t batchNum, uint32_t batchElement, uint32_t channel=1) {
-    uint32_t oneVL = platform::GetVRegSize() / sizeof(float32_t);
+    uint32_t oneVL = Ops::Base::GetVRegSize() / sizeof(float32_t);
     if (batchElement * channel > oneVL) {
         AvgPoolDivBatchV1<T, CHANNEL_BROADACAST>(dstAddr, srcAddr, divAddr, batchNum, batchElement, channel);
     } else {
@@ -1500,7 +1500,7 @@ __aicore__ inline void GenGatherIndexSingleKernel(uint32_t wIn, uint32_t kW, uin
                                               LocalTensor<U>& indexLocal)
 {
     auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    uint16_t repeatNum = platform::GetVRegSize() / sizeof(U);
+    uint16_t repeatNum = Ops::Base::GetVRegSize() / sizeof(U);
     uint16_t loopNum = (kW * kH + repeatNum - 1) / repeatNum;
     __VEC_SCOPE__
     {
@@ -1533,7 +1533,7 @@ __aicore__ inline void GenGatherIndexSingleKernel(uint32_t wIn, uint32_t kW, uin
 template <uint16_t REG_NUM, uint16_t IDX, typename U>
 __aicore__ inline void LoadIndex(__local_mem__ U* indexAddr, MicroAPI::RegTensor<U>& index)
 {
-    constexpr uint32_t repeatNum = platform::GetVRegSize() / sizeof(U);
+    constexpr uint32_t repeatNum = Ops::Base::GetVRegSize() / sizeof(U);
     if constexpr (REG_NUM > IDX) {
         MicroAPI::DataCopy(index, indexAddr + IDX * repeatNum);
     }
@@ -1746,7 +1746,7 @@ __aicore__ inline void AvgPoolSingleKernelDefault(__local_mem__ T* dstLocalAddr,
 
                         uint32_t tailNum = kernelSize;
                         for (uint16_t m = 0; m < regNum; m++) {
-                            constexpr uint32_t repeatNum = platform::GetVRegSize() / sizeof(U);
+                            constexpr uint32_t repeatNum = Ops::Base::GetVRegSize() / sizeof(U);
                             MicroAPI::MaskReg pTail = MicroAPI::UpdateMask<U>(tailNum);
                             MicroAPI::DataCopy(index, indexAddr + m * repeatNum);
                             ReduceSumWithGather<T, U, Z>(sum, srcAddrW, index, pTail);

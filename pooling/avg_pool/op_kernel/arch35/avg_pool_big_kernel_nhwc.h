@@ -93,8 +93,8 @@ private:
     int64_t inStrideW_ = 0;
     int32_t maxOutLen_ = 0;
     float mulsFactor_ = 0.0f;
-    static constexpr int64_t vRegLen_ = platform::GetVRegSize() / sizeof(T);
-    static constexpr int64_t eleBlockSize_ = platform::GetUbBlockSize() / sizeof(T);
+    static constexpr int64_t vRegLen_ = Ops::Base::GetVRegSize() / sizeof(T);
+    static constexpr int64_t eleBlockSize_ = Ops::Base::GetUbBlockSize() / sizeof(T);
 };
 
 template <typename T>
@@ -383,7 +383,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSum(LocalTensor<T>& xLoca
     LocalTensor<float> sumLocal = sumBuf_.Get<float>();
     __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
     __local_mem__ float* sumLocalAddr = (__local_mem__ float*)sumLocal.GetPhyAddr();
-    constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(float);
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(float);
     uint16_t repeatTimes = static_cast<uint16_t>(ops::Ceil(dataCount, static_cast<int64_t>(repeatElm)));
     uint32_t len = dataCount;
     __VEC_SCOPE__
@@ -470,7 +470,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::InitOutLocal(int32_t localCurIdx
     if constexpr (std::is_same<T, float>::value) {
         LocalTensor<T> maxOutLocal = outputBuf_.Get<T>();
         __local_mem__ T* dstAddr = (__local_mem__ T*)maxOutLocal.GetPhyAddr();
-        constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(T);
+        constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
         uint16_t repeatTimes = CeilDivision(maxLocalLen, repeatElm);
         uint32_t num = maxLocalLen;
         __local_mem__ T* addr = (__local_mem__ T*)dstAddr;
@@ -481,7 +481,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::InitOutLocal(int32_t localCurIdx
     } else {
         LocalTensor<float> sumLocal = sumBuf_.Get<float>();
         __local_mem__ float* dstAddr = (__local_mem__ float*)sumLocal.GetPhyAddr();
-        constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(float);
+        constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(float);
         uint16_t repeatTimes = CeilDivision(maxLocalLen, repeatElm);
         uint32_t num = maxLocalLen;
         __local_mem__ float* addr = (__local_mem__ float*)dstAddr;
@@ -501,7 +501,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleNorm(int32_t localC
     LocalTensor<T> xLocal = inputQue_.DeQue<T>();
     __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
     __local_mem__ T* dstLocalAddr = (__local_mem__ T*)maxOutLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
-    constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(T);
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
     uint16_t repeatTimes = CeilDivision(dataCount, repeatElm);
     uint32_t num = dataCount;
     uint32_t channelStride = Ops::Base::CeilAlign(dataCount, eleBlockSize_);
@@ -550,7 +550,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleNormForAvgNotFp32(i
     auto xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
     auto sumLocalAddr = (__local_mem__ float*)sumLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
     auto dstLocalAddr = (__local_mem__ T*)outLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
-    constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(float);
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(float);
     uint16_t repeatTimes = CeilDivision(dataCount, repeatElm);
     uint32_t num = dataCount;
     uint32_t channelStride = Ops::Base::CeilAlign(dataCount, eleBlockSize_);
@@ -607,7 +607,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleWithGatherForAvgNot
     auto xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
     auto dstLocalAddr = (__local_mem__ T*)outLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
     auto sumLocalAddr = (__local_mem__ float*)sumLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
-    constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(float);
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(float);
     uint16_t repeatTimes = loop / repeatElm;
     uint16_t tailLoop = loop - repeatTimes * repeatElm;
     uint32_t channelNum = dataCount;
@@ -678,7 +678,7 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleWithGather(int32_t 
     using U = typename IndexTypeGet<T>::type;
     __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
     __local_mem__ T* dstLocalAddr = (__local_mem__ T*)maxOutLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
-    constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(U);
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
     uint16_t repeatTimes = loop / repeatElm;
     uint16_t tailLoop = loop - repeatTimes * repeatElm;
     uint32_t channelNum = dataCount;

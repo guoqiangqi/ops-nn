@@ -133,7 +133,7 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::InitDivisor()
 {
     if (OUT_DIV && tilingData_->realCalcDivisor == 0 && needDivisorBuf_) {
         
-        int32_t oneVL = platform::GetVRegSize() / sizeof(float32_t);
+        int32_t oneVL = Ops::Base::GetVRegSize() / sizeof(float32_t);
         int32_t oneBatchNum = static_cast<int32_t>(tilingData_->hOutDim * tilingData_->wOutDim);
         ComputeDivisor(0, max(oneVL, oneBatchNum));
     }
@@ -167,7 +167,7 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::CopyInMultiRowsCom
     padExtParams.leftPadding = 0;
     padExtParams.rightPadding = 0;
     padExtParams.paddingValue = 0;
-    int32_t elemNum = platform::GetUbBlockSize() / sizeof(T);
+    int32_t elemNum = Ops::Base::GetUbBlockSize() / sizeof(T);
     int64_t channelStride = Ops::Base::CeilAlign(static_cast<int32_t>(blockCount * blockLen), elemNum);
     DataCopyExtParams extParams;
     extParams.blockCount = blockCount;
@@ -194,7 +194,7 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::CopyInMultiRows(in
                                                                 int64_t blockLen)
 {
     LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-    int32_t elemNum = platform::GetUbBlockSize() / sizeof(T);
+    int32_t elemNum = Ops::Base::GetUbBlockSize() / sizeof(T);
     int64_t channelStride = blockCount * Ops::Base::CeilAlign(static_cast<int32_t>(blockLen), elemNum);
     DataCopyPadExtParams<T> padExtParams;
     padExtParams.isPad = false;
@@ -238,19 +238,19 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::CopyAndPad(LocalTe
     __local_mem__ M* inLocalAddr = (__local_mem__ M*)inLocal.GetPhyAddr();
     __local_mem__ M* xLocalAddr = (__local_mem__ M*)xLocal.GetPhyAddr();
 
-    uint32_t dupRepeatElm = platform::GetVRegSize() / sizeof(M);
+    uint32_t dupRepeatElm = Ops::Base::GetVRegSize() / sizeof(M);
     if constexpr (sizeof(T) == sizeof(int64_t)) {
-        dupRepeatElm = platform::GetVRegSize() /  sizeof(int32_t);
+        dupRepeatElm = Ops::Base::GetVRegSize() /  sizeof(int32_t);
     }
     uint32_t ubFactorN = n;
     U oneChannelElements = static_cast<U>(inRows * inCols);
 
     uint32_t totalDupNum = ubFactorN * oneChannelElements;
-    uint32_t elemNum = platform::GetUbBlockSize() / sizeof(T);
+    uint32_t elemNum = Ops::Base::GetUbBlockSize() / sizeof(T);
 
     uint16_t dupLoop = static_cast<uint16_t>((totalDupNum + dupRepeatElm - 1) / dupRepeatElm);
     if (tilingData_->copyMode == COPY_SINGLE_ROW) {
-        constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(T);
+        constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
         uint16_t preColsLoop = realCols / repeatElm;
         uint32_t tailPreCols = realCols - preColsLoop * repeatElm;
         if (tailPreCols == 0) {
@@ -297,7 +297,7 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::CopyAndPad(LocalTe
                                                tailRepeatElm);
         }
     } else {
-        constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(U);
+        constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
         uint16_t preColsLoop = (realCols + repeatElm - 1) / repeatElm;
         uint32_t totalCols = realCols;
         uint32_t srcColStride = Ops::Base::CeilAlign(static_cast<uint32_t>(realCols), elemNum);
@@ -326,7 +326,7 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::DivComputeNCHWPad(
 
         if (tilingData_->splitMode == SPLIT_BATCHS) {
             uint32_t batchElement = static_cast<uint32_t>(tilingData_->hOutDim * tilingData_->wOutDim);
-            uint32_t oneVL = platform::GetVRegSize() / sizeof(float32_t);
+            uint32_t oneVL = Ops::Base::GetVRegSize() / sizeof(float32_t);
             uint32_t batch = num / batchElement;
             AvgPoolDivMultiBatch<T, false>(dstAddr, srcAddr, divAddr, batch, batchElement);
         } else if (tilingData_->realCalcDivisor == 0) {
@@ -357,7 +357,7 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::ComputeSingleRow(i
     using Z = typename std::conditional<sizeof(T)==B16 && OUT_DIV, float32_t, T>::type;
     __local_mem__ Z* dstLocalAddr = (__local_mem__ Z*)(maxOutLocal.template ReinterpretCast<Z>().GetPhyAddr());
 
-    constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(U);
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
     uint32_t outUbFactorW = outCols;
     uint32_t outUbFactorH = outRows;
     uint32_t ubFactorN = n;
@@ -384,7 +384,7 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::ComputeSingleRow(i
     U tailLoopElements = static_cast<U>(tailW);
 
     float32_t divisor = static_cast<float32_t>(tilingData_->divisor);
-    constexpr U oneRegNumFp32 = platform::GetVRegSize() / sizeof(float32_t);
+    constexpr U oneRegNumFp32 = Ops::Base::GetVRegSize() / sizeof(float32_t);
     U halfLoopOut0 = oneLoopElements > oneRegNumFp32 ? oneRegNumFp32 : oneLoopElements;
     U halfLoopOut1 = oneLoopElements > oneRegNumFp32 ? oneLoopElements - oneRegNumFp32 : 0;
     U tailHalfLoopOut0 = tailLoopElements > oneRegNumFp32 ? oneRegNumFp32 : tailLoopElements;
@@ -443,7 +443,7 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::ComputeMultiRow(in
     using Z = typename std::conditional<sizeof(T)==B16 && OUT_DIV, float32_t, T>::type;
     __local_mem__ Z* dstLocalAddr = (__local_mem__ Z*)(maxOutLocal.template ReinterpretCast<Z>().GetPhyAddr());
 
-    constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(U);
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
     uint32_t outUbFactorW = outCols;
     uint32_t outUbFactorH = outRows;
     uint32_t ubFactorN = n;
@@ -460,13 +460,13 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::ComputeMultiRow(in
         loopH -= 1;
         tailH = hFactor;
     }
-    int32_t elemNum = platform::GetUbBlockSize() / sizeof(M);
+    int32_t elemNum = Ops::Base::GetUbBlockSize() / sizeof(M);
     U oneChannelElements = static_cast<U>(inRows * inCols);
     U oneLoopStrideH = static_cast<U>(hFactor * sH * inCols);
     U oneLoopElements = static_cast<U>(hFactor * outUbFactorW);
     uint32_t tailLoopElements = static_cast<uint32_t>(tailH * outUbFactorW);
     float32_t divisor = static_cast<float32_t>(tilingData_->divisor);
-    constexpr U oneRegNumFp32 = platform::GetVRegSize() / sizeof(float32_t);
+    constexpr U oneRegNumFp32 = Ops::Base::GetVRegSize() / sizeof(float32_t);
     U halfLoopOut0 = oneLoopElements > oneRegNumFp32 ? oneRegNumFp32 : oneLoopElements;
     U halfLoopOut1 = oneLoopElements > oneRegNumFp32 ? oneLoopElements - oneRegNumFp32 : 0;
     U tailHalfLoopOut0 = tailLoopElements > oneRegNumFp32 ? oneRegNumFp32 : tailLoopElements;
@@ -507,7 +507,7 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::ComputeMultiBatch(
     using Z = typename std::conditional<sizeof(T)==B16 && OUT_DIV, float32_t, T>::type;
     __local_mem__ Z* dstLocalAddr = (__local_mem__ Z*)(maxOutLocal.template ReinterpretCast<Z>().GetPhyAddr());
 
-    constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(U);
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
     uint32_t outUbFactorW = outCols;
     uint32_t outUbFactorH = outRows;
     uint32_t ubFactorN = n;
@@ -528,7 +528,7 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::ComputeMultiBatch(
     U tailLoopElements = static_cast<U>(tailN * outUbFactorW * outUbFactorH);
 
     float32_t divisor = static_cast<float32_t>(tilingData_->divisor);
-    constexpr U oneRegNumFp32 = platform::GetVRegSize() / sizeof(float32_t);
+    constexpr U oneRegNumFp32 = Ops::Base::GetVRegSize() / sizeof(float32_t);
     U halfLoopOut0 = oneLoopElements > oneRegNumFp32 ? oneRegNumFp32 : oneLoopElements;
     U halfLoopOut1 = oneLoopElements > oneRegNumFp32 ? oneLoopElements - oneRegNumFp32 : 0;
     U tailHalfLoopOut0 = tailLoopElements > oneRegNumFp32 ? oneRegNumFp32 : tailLoopElements;
@@ -568,7 +568,7 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::ComputeSingleKerne
     __local_mem__ M* inLocalAddr = (__local_mem__ M*)inLocal.GetPhyAddr();
     __local_mem__ M* xLocalAddr = (__local_mem__ M*)xLocal.GetPhyAddr();
     __local_mem__ M* dstLocalAddr = (__local_mem__ M*)maxOutLocal.GetPhyAddr();
-    constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(U);
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
     uint32_t outUbFactorW = outCols;
     uint32_t outUbFactorH = outRows;
     uint32_t ubFactorN = n;
