@@ -15,9 +15,9 @@
 
 ## 功能说明
 
-- 算子功能：将src tensor中的值按指定的轴方向和index tensor中的位置关系逐个填入self tensor中，若有多于一个src值被填入到self的同一位置，那么这些值将会在这一位置上进行累加。
+- 接口功能：将src tensor中的值按指定的轴方向和index tensor中的位置关系逐个填入self tensor中，若有多于一个src值被填入到self的同一位置，那么这些值将会在这一位置上进行累加。
 
-- 示例：
+  用例：
   对于一个3D tensor，self会按照如下的规则进行更新：
 
   ```
@@ -26,13 +26,13 @@
   self[i][j][index[i][j][k]] += src[i][j][k] # 如果 dim == 2
   ```
 
-- 在计算时需要满足以下要求：
+  在计算时需要满足以下要求：
   - self、index和src的维度数量必须相同。
   - 对于每一个维度d，有index.size(d) <= src.size(d)。
   - 对于每一个维度d，如果有d != dim，有index.size(d) <= self.size(d)。
   - dim取值范围为[-self.dim(), self.dim() - 1]。
 
-- 用例：
+- 示例：
 
   输入tensor $self = \begin{bmatrix} [1&2&3] \\ [4&5&6] \\ [7&8&9] \end{bmatrix}$，
   索引tensor $index = \begin{bmatrix} [0&2&1] \\ [0&0&1] \end{bmatrix}$， dim = 1，
@@ -114,7 +114,7 @@ aclnnStatus aclnnScatterAdd(
         <td>self（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入`self`，scatter的目标张量。</td>
-        <td>维度数量需要与index和src相同。数据类型与src的数据类型一致。支持非连续的Tensor。</td>
+        <td>维度数量需要与index和src相同。数据类型与src的数据类型一致。支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>BFLOAT16、FLOAT16、FLOAT32、DOUBLE、INT64、INT32、INT16、INT8、UINT8、BOOL、COMPLEX64、COMPLEX128</td>
         <td>ND</td>
         <td>0-8</td>
@@ -134,7 +134,7 @@ aclnnStatus aclnnScatterAdd(
         <td>index（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入`index`。</td>
-        <td>维度数量需要与src相同。支持非连续的Tensor。</td>
+        <td>维度数量需要与src相同。支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
         <td>-</td>
@@ -256,7 +256,7 @@ aclnnStatus aclnnScatterAdd(
 
 ## 约束说明
 
-- **确定性计算**：
+- 确定性计算：
   - aclnnScatterAdd默认确定性实现。
 
 ## 调用示例

@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 算子功能：针对Tensor repeats的第i个元素，将 i 重复 repeats[i]次。
+- 接口功能：针对Tensor repeats的第i个元素，将 i 重复 repeats[i]次。
 
 - 示例：假设 repeats为([1, 3])。那么最后生成的tensor为 tensor([0, 1, 1, 1])。
   对于repeats的第0个元素 1，意为将0重复1次。对于repeats的第1个元素3，意为将1重复3次。
@@ -71,7 +71,7 @@ aclnnStatus aclnnRepeatInterleaveTensor(
         <td>repeats（aclTensor*）</td>
         <td>输入</td>
         <td>重复的次数。</td>
-        <td>支持空tensor（包括shape=[0,]的场景）。</td>
+        <td>支持空Tensor（包括shape=[0,]的场景）。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
         <td>1</td>
@@ -193,7 +193,7 @@ aclnnStatus aclnnRepeatInterleaveTensor(
 
 ## 约束说明
 
-- **确定性计算**：
+- 确定性计算：
   - aclnnRepeatInterleaveTensor默认确定性实现。
 - 输入shape限制：repeats只能为1D tensor（包括shape=[0,]的场景）。
 - 输入值域限制：repeats tensor中的值必须为自然数。

@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 算子功能：将tensor self进行flatten后，重复Tensor repeats中的相应次数。
+- 接口功能：将tensor self进行flatten后，重复Tensor repeats中的相应次数。
 
 - 示例：
   假设input tensor是 ([[a, b], [c, d], [e, f]])，repeats为([1, 2, 2, 1, 1, 1])。
@@ -78,7 +78,7 @@ aclnnStatus aclnnRepeatInterleave(
         <td>self（aclTensor*）</td>
         <td>输入</td>
         <td>功能说明中待被数据复制的输入tensor。</td>
-        <td>支持空tensor。</td>
+        <td>支持空Tensor。</td>
         <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、BFLOAT16、FLOAT</td>
         <td>ND</td>
         <td>0-8</td>
@@ -88,7 +88,7 @@ aclnnStatus aclnnRepeatInterleave(
         <td>repeats（aclTensor*）</td>
         <td>输入</td>
         <td>重复的次数。</td>
-        <td>只能为0D/1D Tensor。如果为1D Tensor，那么repeats的size必须为1或self的元素个数。支持空tensor。</td>
+        <td>支持空Tensor。只能为0D/1D Tensor。如果为1D Tensor，那么repeats的size必须为1或self的元素个数。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
         <td>0-1</td>
@@ -210,7 +210,7 @@ aclnnStatus aclnnRepeatInterleave(
 
 ## 约束说明
 
-- **确定性计算**：
+- 确定性计算：
   - aclnnRepeatInterleave默认确定性实现。
 - 输入shape限制：repeats只能为0D/1D tensor。如果为1D tensor，那么repeats的size必须为1或self的元素个数。
 - 输入值域限制：repeats tensor中的值必须为自然数。
