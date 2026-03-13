@@ -1376,11 +1376,18 @@ loss-c@ops-nn:
   src:
     release:
       style:
+        - ops/ops-nn/loss/binary_cross_entropy/docs/
+        - ops/ops-nn/loss/binary_cross_entropy/README.md
         - ops/ops-nn/loss/binary_cross_entropy/op_api/
         - ops/ops-nn/loss/binary_cross_entropy/op_graph/
+        - ops/ops-nn/loss/binary_cross_entropy_grad/docs/
+        - ops/ops-nn/loss/binary_cross_entropy_grad/README.md
         - ops/ops-nn/loss/binary_cross_entropy_grad/op_api/
         - ops/ops-nn/loss/binary_cross_entropy_grad/op_graph/
         - ops/ops-nn/loss/chamfer_distance_grad/
+        - ops/ops-nn/loss/cross_entropy_loss/docs/
+        - ops/ops-nn/loss/cross_entropy_loss/README.md
+        - ops/ops-nn/loss/cross_entropy_loss/config/ascend910b/
         - ops/ops-nn/loss/cross_entropy_loss/op_graph/
         - ops/ops-nn/loss/cross_entropy_loss/op_host/cross_entropy_loss_def.cpp
         - ops/ops-nn/loss/cross_entropy_loss/op_host/cross_entropy_loss_infershape.cpp
@@ -1390,6 +1397,9 @@ loss-c@ops-nn:
         - ops/ops-nn/loss/cross_entropy_loss/op_kernel/cross_entropy_loss_fp32.h
         - ops/ops-nn/loss/cross_entropy_loss/op_kernel/cross_entropy_loss.cpp
         - ops/ops-nn/loss/cross_entropy_loss/op_kernel/cross_entropy_loss.h
+        - ops/ops-nn/loss/cross_entropy_loss_grad/docs/
+        - ops/ops-nn/loss/cross_entropy_loss_grad/README.md
+        - ops/ops-nn/loss/cross_entropy_loss_grad/config/ascend910b/
         - ops/ops-nn/loss/cross_entropy_loss_grad/op_graph/
         - ops/ops-nn/loss/cross_entropy_loss_grad/op_host/cross_entropy_loss_grad_def.cpp
         - ops/ops-nn/loss/cross_entropy_loss_grad/op_host/cross_entropy_loss_grad_infershape.cpp
@@ -1399,44 +1409,72 @@ loss-c@ops-nn:
         - ops/ops-nn/loss/cross_entropy_loss_grad/op_kernel/cross_entropy_loss_grad_weight_none.h
         - ops/ops-nn/loss/cross_entropy_loss_grad/op_kernel/cross_entropy_loss_grad_weight_not_none.h
         - ops/ops-nn/loss/cross_entropy_loss_grad/op_kernel/cross_entropy_loss_grad.cpp
+        - ops/ops-nn/loss/ctc_loss_v2/docs/
+        - ops/ops-nn/loss/ctc_loss_v2/README.md
         - ops/ops-nn/loss/ctc_loss_v2/op_api/
         - ops/ops-nn/loss/ctc_loss_v2/op_graph/
+        - ops/ops-nn/loss/ctc_loss_v2_grad/docs/
+        - ops/ops-nn/loss/ctc_loss_v2_grad/README.md
         - ops/ops-nn/loss/ctc_loss_v2_grad/op_api/
         - ops/ops-nn/loss/ctc_loss_v2_grad/op_graph/
         - ops/ops-nn/loss/ctc_loss_v3/
         - ops/ops-nn/loss/ctc_loss_v3_grad/
+        - ops/ops-nn/loss/kl_div_loss_grad/docs/
+        - ops/ops-nn/loss/kl_div_loss_grad/README.md
         - ops/ops-nn/loss/kl_div_loss_grad/op_api/
         - ops/ops-nn/loss/kl_div_loss_grad/op_graph/
+        - ops/ops-nn/loss/l1_loss_grad/docs/
+        - ops/ops-nn/loss/l1_loss_grad/README.md
         - ops/ops-nn/loss/l1_loss_grad/op_api/
         - ops/ops-nn/loss/l1_loss_grad/op_graph/
+        - ops/ops-nn/loss/lp_loss/docs/
+        - ops/ops-nn/loss/lp_loss/README.md
         - ops/ops-nn/loss/lp_loss/op_api/
         - ops/ops-nn/loss/lp_loss/op_graph/
+        - ops/ops-nn/loss/mse_loss/docs/
+        - ops/ops-nn/loss/mse_loss/README.md
         - ops/ops-nn/loss/mse_loss/op_api/
         - ops/ops-nn/loss/mse_loss/op_graph/
+        - ops/ops-nn/loss/mse_loss_grad/docs/
+        - ops/ops-nn/loss/mse_loss_grad/README.md
         - ops/ops-nn/loss/mse_loss_grad/op_api/
         - ops/ops-nn/loss/mse_loss_grad/op_graph/
         - ops/ops-nn/loss/mse_loss_grad_v2/
         - ops/ops-nn/loss/mse_loss_v2/
         - ops/ops-nn/loss/multilabel_margin_loss/
+        - ops/ops-nn/loss/nll_loss/docs/
+        - ops/ops-nn/loss/nll_loss/README.md
         - ops/ops-nn/loss/nll_loss/op_api/
         - ops/ops-nn/loss/nll_loss/op_graph/
+        - ops/ops-nn/loss/nll_loss_grad/docs/
+        - ops/ops-nn/loss/nll_loss_grad/README.md
         - ops/ops-nn/loss/nll_loss_grad/op_api/
         - ops/ops-nn/loss/nll_loss_grad/op_graph/
         - ops/ops-nn/loss/sigmoid_cross_entropy_with_logits_grad_v2/
+        - ops/ops-nn/loss/sigmoid_cross_entropy_with_logits_v2/docs/
+        - ops/ops-nn/loss/sigmoid_cross_entropy_with_logits_v2/README.md
         - ops/ops-nn/loss/sigmoid_cross_entropy_with_logits_v2/op_api/
         - ops/ops-nn/loss/sigmoid_cross_entropy_with_logits_v2/op_graph/
+        - ops/ops-nn/loss/smooth_l1_loss_grad_v2/docs/
+        - ops/ops-nn/loss/smooth_l1_loss_grad_v2/README.md
         - ops/ops-nn/loss/smooth_l1_loss_grad_v2/op_api/
         - ops/ops-nn/loss/smooth_l1_loss_grad_v2/op_graph/
+        - ops/ops-nn/loss/smooth_l1_loss_v2/docs/
+        - ops/ops-nn/loss/smooth_l1_loss_v2/README.md
         - ops/ops-nn/loss/smooth_l1_loss_v2/op_api/
         - ops/ops-nn/loss/smooth_l1_loss_v2/op_graph/
-        - ops/ops-nn/loss/smooth_l1_loss_v2/op_api/
         - ops/ops-nn/loss/soft_margin_loss/
         - ops/ops-nn/loss/soft_margin_loss_grad/
+        - ops/ops-nn/optim/apply_adam_w_quant/docs/
+        - ops/ops-nn/optim/apply_adam_w_quant/README.md
         - ops/ops-nn/optim/apply_adam_w_quant/op_host/
         - ops/ops-nn/optim/apply_adam_w_quant/op_kernel/apply_adam_w_quant_base.h
         - ops/ops-nn/optim/apply_adam_w_quant/op_kernel/apply_adam_w_quant_fp32.h
         - ops/ops-nn/optim/apply_adam_w_quant/op_kernel/apply_adam_w_quant.cpp
+        - ops/ops-nn/optim/apply_adam_w_v2/docs/
+        - ops/ops-nn/optim/apply_adam_w_v2/README.md
         - ops/ops-nn/optim/apply_adam_w_v2/op_host/op_api/
+        - ops/ops-nn/optim/apply_adam_w_v2/op_host/config/ascend910b/
         - ops/ops-nn/optim/apply_adam_w_v2/op_host/apply_adam_w_v2_def.cpp
         - ops/ops-nn/optim/apply_adam_w_v2/op_host/apply_adam_w_v2_infershape.cpp
         - ops/ops-nn/optim/apply_adam_w_v2/op_host/apply_adam_w_v2_tiling.cpp
