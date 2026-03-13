@@ -20,6 +20,10 @@
 
 namespace optiling {
 
+namespace {
+constexpr int64_t TRANS_ADDR_LEN = 16;
+}
+
 bool AdaptiveAvgPool3dGradTilingSmallKernel::HasOverlap(int64_t isize, int64_t osize)
 {
     return (isize % osize) != 0;
