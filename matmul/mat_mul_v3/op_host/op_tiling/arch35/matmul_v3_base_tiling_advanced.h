@@ -428,7 +428,7 @@ protected:
         return ge::GRAPH_SUCCESS; 
     };
 
-    virtual ge::graphStatus GetTilingDataProcess(BatchMatMulToMulBasicTilingData &matmulToMulBasicData) const
+    virtual ge::graphStatus GetTilingDataProcess(BatchMatMulToMulBasicTilingData &bmmToMulBasicData) const
     {
         bmmToMulBasicData.m = runInfo_.bmmToMulInfo.m;
         bmmToMulBasicData.n = runInfo_.bmmToMulInfo.n;
