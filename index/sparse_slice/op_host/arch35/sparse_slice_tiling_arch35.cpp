@@ -12,15 +12,23 @@
  * \file sparse_slice_tiling_arch35.cpp
  * \brief
  */
-
-#include "inc/platform.h"
+#include <cmath>
+// #include "inc/platform.h"
 // #include "op_tiling_util.h"
 #include "sparse_slice_tiling_arch35.h"
-#include <cmath>
+#include <graph/utils/type_utils.h>
+#include "log/log.h"
+// #include "atvoss/broadcast/broadcast_tiling.h"
+#include "register/op_impl_registry.h"
+#include "register/tilingdata_base.h"
+#include "op_host/tiling_templates_registry.h"
+#include "op_host/tiling_util.h"
+#include "error_util.h"
 
 using namespace std;
 using namespace ge;
 using namespace AscendC;
+using namespace Ops::NN::OpTiling;
 
 namespace optiling {
 const std::set<ge::DataType> INDICES_SUPPORT_DTYPE_SET = {ge::DT_INT64};
@@ -46,6 +54,15 @@ constexpr int64_t START_IDX = 3;
 constexpr int64_t SIZE_IDX = 4;
 constexpr uint64_t DCACHE_SIZE = 32UL * 1024UL;
 constexpr int64_t INDICES_NUM_MAX_SIMT = 19968;
+
+template <typename T>
+static void GetConstValueToShape(const gert::Tensor* tensor, size_t size, gert::Shape* shape) {
+    const T* value = tensor->GetData<T>();
+    shape->SetDimNum(size);
+    for (size_t i = 0; i < size; i++) {
+        shape->SetDim(i, value[i]);
+    }
+}
 
 bool SparseSliceTiling::UseSIMT()
 {
@@ -73,7 +90,7 @@ ge::graphStatus SparseSliceTiling::GetPlatformInfo()
 {
     OP_LOGD(context_->GetNodeName(), "Enter SparseSliceTiling GetPlatformInfo.");
     auto platformInfo = context_->GetPlatformInfo();
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     tilingParams.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     OP_TILING_CHECK(
@@ -85,7 +102,7 @@ ge::graphStatus SparseSliceTiling::GetPlatformInfo()
     OP_TILING_CHECK(
         (tilingParams.ubSize <= 0), VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Failed to get ub size."),
         return ge::GRAPH_FAILED);
-    tilingParams.vfLen = platform::GetVRegSize(context_);
+    tilingParams.vfLen = Ops::Base::GetVRegSize(context_);
     tilingParams.workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     OP_LOGD(context_->GetNodeName(), "End SparseSliceTiling GetPlatformInfo.");
 
@@ -145,7 +162,7 @@ ge::graphStatus SparseSliceTiling::PostTiling()
     }
 
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     OP_LOGD(nodeName.c_str(), "Tiling workspaceSize is %ld.", tilingParams.workspaceSize);
     auto workspaceSizeAlign =
         ((tilingParams.valueNumbers * sizeof(int8_t) + WORKSPACE_SIZE_ALIGN - 1) / WORKSPACE_SIZE_ALIGN) *
@@ -167,7 +184,7 @@ uint64_t SparseSliceTiling::GetTilingKey() const
 ge::graphStatus SparseSliceTiling::CheckDtype()
 {
     auto indicesPtr = context_->GetInputDesc(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, indicesPtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, indicesPtr);
     auto indicesDtype = indicesPtr->GetDataType();
     OP_TILING_CHECK(
         INDICES_SUPPORT_DTYPE_SET.count(indicesDtype) == 0,
@@ -176,7 +193,7 @@ ge::graphStatus SparseSliceTiling::CheckDtype()
         return ge::GRAPH_FAILED);
 
     auto valuesPtr = context_->GetInputDesc(1);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, valuesPtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, valuesPtr);
     auto valuesDtype = valuesPtr->GetDataType();
     OP_TILING_CHECK(
         VALUE_SUPPORT_DTYPE_SET.count(valuesDtype) == 0,
@@ -187,7 +204,7 @@ ge::graphStatus SparseSliceTiling::CheckDtype()
         return ge::GRAPH_FAILED);
 
     auto shapePtr = context_->GetInputDesc(DIGIT_TWO);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, shapePtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, shapePtr);
     auto shapeDtype = shapePtr->GetDataType();
     OP_TILING_CHECK(
         INDICES_SUPPORT_DTYPE_SET.count(shapeDtype) == 0,
@@ -196,7 +213,7 @@ ge::graphStatus SparseSliceTiling::CheckDtype()
         return ge::GRAPH_FAILED);
 
     auto startPtr = context_->GetInputDesc(DIGIT_THREE);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, startPtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, startPtr);
     auto startDtype = startPtr->GetDataType();
     OP_TILING_CHECK(
         INDICES_SUPPORT_DTYPE_SET.count(startDtype) == 0,
@@ -205,7 +222,7 @@ ge::graphStatus SparseSliceTiling::CheckDtype()
         return ge::GRAPH_FAILED);
 
     auto sizePtr = context_->GetInputDesc(DIGIT_FOUR);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, sizePtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, sizePtr);
     auto sizeDtype = sizePtr->GetDataType();
     OP_TILING_CHECK(
         INDICES_SUPPORT_DTYPE_SET.count(sizeDtype) == 0,
@@ -410,7 +427,7 @@ ge::graphStatus SparseSliceTiling::CalcYShape()
     return ge::GRAPH_SUCCESS;
 }
 
-void SparseSliceTiling::GetValueList(size_t idx, const gert::Tensor* tensor, int64_t size, QuickVector& valueList)
+void SparseSliceTiling::GetValueList(size_t idx, const gert::Tensor* tensor, int64_t size, gert::Shape& valueList)
 {
     if (size > 0) {
         if (tensor->GetDataType() == ge::DT_INT64) {
@@ -442,9 +459,9 @@ ge::graphStatus TilingPrepare4SparseSlice(gert::TilingParseContext* context_)
     OP_LOGD(context_->GetNodeName(), "TilingPrepare4SparseSlice entering.");
 
     auto compileInfo = GetCompileInfoPtr<SparseSliceCompileInfo>(context_);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
     auto platformInfo = context_->GetPlatformInfo();
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
