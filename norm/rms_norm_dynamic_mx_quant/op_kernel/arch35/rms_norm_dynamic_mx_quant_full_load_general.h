@@ -124,6 +124,9 @@ public:
 
         int64_t maxBufSize =
             CeilAlign(tilingData_->mUbFactor * tilingData_->numNMxBlockNum * sizeof(T_X), UB_BLOCK_SIZE);
+
+        pipe_->InitBuffer(outMxScaleQueue_, DOUBLE_BUFFER, maxBufSize);
+
         pipe_->InitBuffer(maxExpBuffer_, maxBufSize);
         // (ubFactorDim0_ * ubFactorDim1_ * sizeof(T_X) + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE);
         pipe_->InitBuffer(maxhalfScaleBuffer_, maxBufSize);
