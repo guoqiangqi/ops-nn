@@ -1,5 +1,7 @@
 # AI CPU算子开发指南
 
+## 概述
+
 > 说明：
 >
 > 1. 算子开发过程中涉及的基本概念、AI CPU接口等，详细介绍请参考[《TBE&AI CPU算子开发》](https://hiascend.com/document/redirect/CannCommunityOpdevWizard)。
@@ -203,14 +205,14 @@ REGISTER_CPU_KERNEL(kAddExample, AddExampleCpuKernel);
     若提示如下信息，说明编译成功：
    
     ```bash
-    Self-extractable archive "cann-ops-nn-${vendor_name}-linux.${arch}.run" successfully created.
+    Self-extractable archive "cann-ops-nn-${vendor_name}_linux-${arch}.run" successfully created.
     ```
    
 3. **安装自定义算子包。**
 
     ```bash
     # 安装run包
-    ./build_out/cann-ops-nn-${vendor_name}-linux.${arch}.run
+    ./build_out/cann-ops-nn-${vendor_name}_linux-${arch}.run
     ```
     自定义算子包安装在```${ASCEND_HOME_PATH}/opp/vendors```路径中，```${ASCEND_HOME_PATH}```表示CANN软件安装目录，可提前在环境变量中配置。
     
@@ -227,6 +229,7 @@ REGISTER_CPU_KERNEL(kAddExample, AddExampleCpuKernel);
 验证算子前需确保已配置了环境变量，命令如下：
 ```bash
 export LD_LIBRARY_PATH=${ASCEND_HOME_PATH}/opp/vendors/${vendor_name}_nn/op_api/lib:${LD_LIBRARY_PATH}
+export ASCEND_CUSTOM_OPP_PATH=${ASCEND_HOME_PATH}/opp/vendors/${vendor_name}_nn
 ```
 - **UT验证**
 

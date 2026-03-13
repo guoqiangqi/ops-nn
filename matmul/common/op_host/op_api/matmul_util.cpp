@@ -114,14 +114,12 @@ static inline bool CheckNpuArchIsSupportBf16(void)
 
 static inline bool CheckMMV3NzNzNdSupport(MmOpInfo& mmOpInfo)
 {
-    if (mmOpInfo.ori_info.self_dtype != mmOpInfo.ori_info.mat2_dtype ||
-        ALIGN_UNIT_MAP.find(mmOpInfo.ori_info.self_dtype) == ALIGN_UNIT_MAP.end()) {
+    // 当前切换场景不支持输入self、mat2混精度场景，且输入类型只支持fp16、bf16、fp32
+    if (mmOpInfo.support_info.self_dtype != mmOpInfo.support_info.mat2_dtype ||
+        ALIGN_UNIT_MAP.find(mmOpInfo.support_info.self_dtype) == ALIGN_UNIT_MAP.end()) {
         return false;
     }
-    auto it = ALIGN_UNIT_MAP.find(mmOpInfo.ori_info.self_dtype);
-    uint64_t alignUnit = it->second;
-    return (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) &&
-           (mmOpInfo.shapeInfo.nDim % alignUnit == 0);
+    return (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201);
 }
 
 static bool CheckDtypeValid(
@@ -434,7 +432,8 @@ static const bool CheckMatmulV3Support(
     bool enableForceGrpAccForFp32 =
         opImplModeEnum == 0x4 && mmOpInfo.shapeInfo.kDim >= 2048 && mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT;
     return CheckAscendCScenario(x1, x2, bias, mmOpInfo, transposeX1, transposeX2) ||
-           CheckAscendCScenario2(x1, x2, mmOpInfo, transposeX1, transposeX2) || enableForceGrpAccForFp32;
+           CheckAscendCScenario2(x1, x2, mmOpInfo, transposeX1, transposeX2) || enableForceGrpAccForFp32 ||
+           (mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ && mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT);
 }
 
 static const bool CheckSupportInfoFormatNzNzNd(MmOpInfo& mmOpInfo)
@@ -779,6 +778,26 @@ bool CheckNonContiguousShapeSupport(MmOpInfo& mmOpInfo)
         return false;
     }
     OP_LOGI("Check tensor shape success.");
+    return true;
+}
+
+bool CheckGemmV3WithAlphaBeta(const aclTensor* bias,
+                              const aclTensor* self,
+                              const aclTensor* mat2,
+                              int8_t cubeMathType)
+{
+    // cubeMathType需要为USE_FP32_ADDMM
+    if (cubeMathType != USE_FP32_ADDMM) {
+        return false;
+    }
+    // 仅支持fp16、bf16输入
+    if (!(bias->GetDataType() != op::DataType::DT_FLOAT16 && self->GetDataType() != op::DataType::DT_FLOAT16 &&
+          mat2->GetDataType() != op::DataType::DT_FLOAT16) &&
+        !(bias->GetDataType() != op::DataType::DT_BF16 && self->GetDataType() != op::DataType::DT_BF16 &&
+          mat2->GetDataType() != op::DataType::DT_BF16)) {
+        return false;
+    }
+    OP_LOGI("Check GemmV3WithAlphaBeta success.");
     return true;
 }
 
@@ -2196,7 +2215,7 @@ aclnnStatus NpuArchMatMulRuleBase::GetUpperDtype(
 
     PromoteResult result = GetUpperDtypeByLookUpTable(inputCase, cubeMathType);
     // process result
-    if (result.isError) {
+    if (result.logMessage != nullptr && result.isError) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s", result.logMessage);
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -2449,5 +2468,60 @@ std::shared_ptr<NpuArchMatMulRuleBase> NpuArchMatMulRule::BuildRule() {
         }
 }
 
+const aclTensor* ExecGemmV3WithAlphaBetaOp(const aclTensor* bias,
+                                           const aclTensor* self,
+                                           const aclTensor* mat2,
+                                           const aclScalar* alpha,
+                                           const aclScalar* beta,
+                                           aclOpExecutor* executor)
+{
+    auto transposeSelf = Ops::NN::IsTransposeLastTwoDims(self);
+    auto transposeMat2 = Ops::NN::IsTransposeLastTwoDims(mat2);
+    // reformat, 转成ND
+    auto reformatSelf = self;
+    reformatSelf = l0op::ReFormat(self, op::Format::FORMAT_ND);
+    // 左输入非连续转连续
+    auto contiguousSelf = reformatSelf;
+    if (transposeSelf) {
+        contiguousSelf = executor->CreateView(
+            reformatSelf, SwapLastTwoDimValue(reformatSelf->GetViewShape()), reformatSelf->GetViewOffset());
+    } else {
+        contiguousSelf = l0op::Contiguous(reformatSelf, executor);
+    }
+    CHECK_RET(contiguousSelf != nullptr, nullptr);
+    // reformat, 转成ND
+    auto reformatMat2 = mat2;
+    reformatMat2 = l0op::ReFormat(mat2, op::Format::FORMAT_ND);
+    // 右输入非连续转连续
+    auto contiguousMat2 = reformatMat2;
+    if (transposeMat2) {
+        contiguousMat2 = executor->CreateView(
+            reformatMat2, SwapLastTwoDimValue(reformatMat2->GetViewShape()), reformatMat2->GetViewOffset());
+    } else {
+        contiguousMat2 = l0op::Contiguous(reformatMat2, executor);
+    }
+    CHECK_RET(contiguousMat2 != nullptr, nullptr);
+
+    // bias非连续转连续
+    // reformat, 转成ND
+    auto reformatBias = bias;
+    reformatBias = l0op::ReFormat(bias, op::Format::FORMAT_ND);
+    auto contiguousBias = reformatBias;
+    contiguousBias = l0op::Contiguous(reformatBias, executor);
+    CHECK_RET(contiguousBias != nullptr, nullptr);
+
+    // 执行GemmV3NdWithAlphaBeta l0接口
+    OP_LOGI("Entering l0op::GemmV3NdWithAlphaBeta.");
+    const aclTensor* gemmV3OpOut = l0op::GemmV3NdWithAlphaBeta(contiguousSelf,
+                                                               contiguousMat2,
+                                                               contiguousBias,
+                                                               alpha->ToFloat(),
+                                                               beta->ToFloat(),
+                                                               transposeSelf,
+                                                               transposeMat2,
+                                                               false,
+                                                               executor);
+    return gemmV3OpOut;
+}
 } // namespace NN
 } // namespace Ops
