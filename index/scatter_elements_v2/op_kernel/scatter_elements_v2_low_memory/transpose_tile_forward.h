@@ -168,9 +168,11 @@ protected:
         PIPE_V_S();
         Extract(dataLocal, gatherIndicesLocal, sortDstLocal, static_cast<int32_t>(repeatTimes));
         PIPE_V_S();
+        if (GetBlockIdx() == 0) {
         for (uint32_t i = 0; i < BASE_TILE_SIZE * 10; i++) {
             auto value = this->gatherIndicesLocal[i];
-            AscendC::PRINTF("%u \n", value);
+            AscendC::PRINTF("%u ", value);
+        }
         }
     }
 
