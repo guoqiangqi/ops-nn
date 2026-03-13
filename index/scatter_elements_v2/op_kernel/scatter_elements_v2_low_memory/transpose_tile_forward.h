@@ -149,15 +149,15 @@ protected:
         auto gatherIndices = this->gatherIndicesLocal.template ReinterpretCast<int32_t>();
         CreateVecIndex(gatherIndices, 0, BASE_TILE_SIZE * 10);
         auto dataLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t)].template ReinterpretCast<float>();
-        Duplicate(dataLocal[9 * BASE_TILE_SIZE], 0, BASE_TILE_SIZE);
+        Duplicate(dataLocal[9 * BASE_TILE_SIZE], (float)0, BASE_TILE_SIZE);
         PIPE_V_S();
         for (int32_t i = 0; i < this->rows; i++) {
             float vlaue = static_cast<float>(127 - i);
             int32_t index = 9 * BASE_TILE_SIZE + i;
             dataLocal.SetValue(index, vlaue);
         }
-        for (uint32_t i = 0; i < 9; i++) {
-            Muls(dataLocal[i * BASE_TILE_SIZE], dataLocal[9 * BASE_TILE_SIZE], (float)(9 - i), BASE_TILE_SIZE);
+        for (int32_t i = 0; i < 9; i++) {
+            Muls(dataLocal[i * BASE_TILE_SIZE], dataLocal[9 * BASE_TILE_SIZE], static_cast<float>(9 - i), BASE_TILE_SIZE);
             PipeBarrier<PIPE_V>();
         }
         PIPE_V_S();
