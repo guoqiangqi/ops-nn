@@ -311,7 +311,7 @@ uint64_t QuantBatchMatmulV3IterbatchTiling::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(
         static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB), GetBiasMode(),
-        GetKernelType(), 0);
+        GetKernelType());
 }
 
 ge::graphStatus QuantBatchMatmulV3IterbatchTiling::GetWorkspaceSize()

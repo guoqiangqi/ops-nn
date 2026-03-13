@@ -26,11 +26,11 @@
 #include "arch35/adaptive_sliding_window_tiling.h"
 #include "arch35/adaptive_sliding_window_basic_api_tiling.h"
 #include "arch35/quant_batch_matmul_v3_iterbatch_tiling.h"
+#include "arch310p/pp_matmul_int8_tiling.h"
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
 #include "../../op_kernel/quant_batch_matmul_v3_tiling_key.h"
 #include "platform_util.h"
-#include "transpose_batch_mat_mul_einsum_tiling.h"
 #include "quant_batch_matmul_v3_tiling_arch20.h"
 
 
@@ -936,7 +936,7 @@ uint64_t QuantBatchMatmulV3Tiling::GetTilingKey(bool isBasicTiling) const
     if (inputParams_.cDtype != ge::DT_BF16) {
         optionAttrs = NeedAtomiClean();
     }
-    return GET_TPL_TILING_KEY(trans, kernelTemplateType, static_cast<uint64_t>(inputParams_.isPertoken), optionAttrs, 0);
+    return GET_TPL_TILING_KEY(trans, kernelTemplateType, static_cast<uint64_t>(inputParams_.isPertoken), optionAttrs);
 }
 
 uint64_t QuantBatchMatmulV3Tiling::GetTilingKey() const
@@ -958,22 +958,6 @@ ge::graphStatus QuantBatchMatmulV3Tiling::GetWorkspaceSize()
         workspaceSize_ += aicoreParams_.aicNum * ONE_BLK_SIZE;
     }
     return ge::GRAPH_SUCCESS;
-}
-
-static ge::graphStatus TbmmEinsumTilingFunc(gert::TilingContext* context)
-{
-    OP_TILING_CHECK(context == nullptr,
-        CUBE_INNER_ERR_REPORT("TbmmEinsum", "context is null"), return ge::GRAPH_FAILED);
-    size_t sysWorkspaceSize = static_cast<size_t>(24 * 1024 * 1024);  // 24M same as ppmatmul tiling
-    size_t* currentWorkSpace = context->GetWorkspaceSizes(1);
-    currentWorkSpace[0] = sysWorkspaceSize;
-    OP_LOGI(context->GetNodeName(), "TbmmEinsum Tiling start.");
-    optiling::transpose_batch_mat_mul::TransposeBatchMatMulEinsumTiling tbmmEinsumTiling(context);
-    uint64_t QuantBatchMatmulV3TilingKey = GET_TPL_TILING_KEY(0, 0, 0, 0, 1);
-    tbmmEinsumTiling.DoTiling();
-    auto res = tbmmEinsumTiling.PostTiling(QuantBatchMatmulV3TilingKey);
-    OP_LOGI(context->GetNodeName(), "TbmmEinsum Tiling end.");
-    return res;
 }
 
 ge::graphStatus QuantBatchMatmulV3Tiling::PostTiling()
@@ -1523,32 +1507,28 @@ bool QuantBatchMatmulV3Tiling::NeedAtomiClean() const {
     }
 }
 
-REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", QuantBatchMatmulV3Tiling, 1);
-REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", QuantBatchMatmulV3IterbatchTiling, 2);
-REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", AdaptiveSlidingWindowBasicAPITiling, 3);
-REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", AdaptiveSlidingWindowTiling, 4);
+REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", PpMatmulInt8Tiling, 1);
+REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", QuantBatchMatmulV3Tiling, 2);
+REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", QuantBatchMatmulV3IterbatchTiling, 3);
+REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", AdaptiveSlidingWindowBasicAPITiling, 4);
+REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", AdaptiveSlidingWindowTiling, 5);
 
 static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext *context)
 {
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "QuantBatchMatmulV3", "TilingContext is null!");
     auto compileInfoPtr = context->GetCompileInfo<QuantBatchMatmulV3CompileInfo>();
-    auto inputAShape = context->GetInputShape(0)->GetOriginShape();
-    uint32_t M = inputAShape.GetDimNum() == 2 ? inputAShape[0] : inputAShape[1];
-    if (M >= 1024) {
-        return TbmmEinsumTilingFunc(context);
-    }
      if (compileInfoPtr->supportMmadS8S4) {
-        vector<int32_t> registerList = {2, 4};
+        vector<int32_t> registerList = {3, 5};
         OP_LOGD("NO_OP_NAME", "Platform support mmad_s8s4.");
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     } else if (compileInfoPtr->supportL12BtBf16) {
-        std::vector<int32_t> registerList = {3, 4};
+        std::vector<int32_t> registerList = {4, 5};
         OP_LOGD("NO_OP_NAME", "Adaptive sliding window tiling process.");
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     } else if (IsSocVersionArch20Pertoken(context)) {
         return QuantBatchMatmulPertokenArch20(context).DoTiling();
     } else {  
-        std::vector<int32_t> registerList = {0, 1};
+        std::vector<int32_t> registerList = {0, 1, 2};
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     }
 }

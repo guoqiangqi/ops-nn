@@ -1366,7 +1366,7 @@ uint64_t QuantBatchMatmulV3BasicTiling::GetTilingKey() const
         bool isBasicTiling = true;
         uint64_t kernelTemplateType = (static_cast<uint64_t>(isBf16Opt_) << 1) | static_cast<uint64_t>(isBasicTiling);
         uint64_t optionAttrs = static_cast<uint64_t>(isAicAiv1_2) << 1;
-        return GET_TPL_TILING_KEY(trans, kernelTemplateType, static_cast<uint64_t>(inputParams_.isPertoken), optionAttrs, 0);
+        return GET_TPL_TILING_KEY(trans, kernelTemplateType, static_cast<uint64_t>(inputParams_.isPertoken), optionAttrs);
     }
     return QuantBatchMatmulV3Tiling::GetTilingKey(true);
 }
