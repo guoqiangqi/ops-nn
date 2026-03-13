@@ -51,8 +51,8 @@ static __aicore__ inline void CalcParamsMmad(Intf *self, uint32_t kPos, bool isF
 }
 
 template <class Intf>
-static __aicore__ inline void MmadLocal(Intf *self, const LocalTensor<typename Intf::SrcAT> &l0a,
-    const LocalTensor<typename Intf::SrcBT> &l0b, LocalTensor<typename Intf::L0cT> &l0c)
+static __aicore__ inline void MmadLocal(Intf *self, const LocalTensor<typename Intf::SrcT> &l0a,
+    const LocalTensor<typename Intf::SrcT> &l0b, LocalTensor<typename Intf::L0cT> &l0c)
 {
 #if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
     // eType is bias Class
@@ -412,41 +412,20 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(Intf *self, const GlobalTensor<
     }
     if constexpr(std::is_same<typename Intf::DstT, bfloat16_t>::value) {
         fixPipeParams.quantPre = self->ctx.enableSplitDk_ ? QuantMode_t::NoQuant : QuantMode_t::F322BF16;
-    } else if constexpr((std::is_same<typename Intf::DstT, half>::value) &&
-        (std::is_same<typename Intf::L0cT, int32_t>::value)) {
-        if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                fixPipeParams.quantPre = QuantMode_t::VDEQF16;  // int32 -> fp16 tensor quant
-            } else {
-                fixPipeParams.quantPre = QuantMode_t::DEQF16;   // int32 -> fp16 scalar quant
-                fixPipeParams.deqScalar = self->ctx.deqScalar_;
-            }
-        } else {
-            fixPipeParams.quantPre = QuantMode_t::DEQF16;   // int32 -> fp16 scalar quant
-            fixPipeParams.deqScalar = DQ_SCALAR_QF_ONE;
-        }
     } else if constexpr(std::is_same<typename Intf::DstT, half>::value) {
         fixPipeParams.quantPre = self->ctx.enableSplitDk_ ? QuantMode_t::NoQuant : QuantMode_t::F322F16;
     } else if constexpr(std::is_same<typename Intf::DstT, hifloat8_t>::value) {
         fixPipeParams.quantPre = QuantMode_t::QF322HIF8_PRE; // Half to Away Round
         fixPipeParams.deqScalar = DQ_SCALAR_ONE;
-    } else if constexpr(std::is_same<typename Intf::DstT, int8_t>::value) {
-        fixPipeParams.quantPre = QuantMode_t::VREQ8;
-    }
-    else if constexpr(std::is_same<typename Intf::DstT, fp8_e4m3fn_t>::value) {
+    } else if constexpr(std::is_same<typename Intf::DstT, fp8_e4m3fn_t>::value) {
         fixPipeParams.quantPre = QuantMode_t::QF322FP8_PRE;
         fixPipeParams.deqScalar = DQ_SCALAR_ONE;
     }
     if (self->ctx.enableSplitDk_) {
         Fixpipe<float, float, CFG_COLUMN_MAJOR>(self->ctx.l0cOutGm_[dstOffset],
             useC1Buf, fixPipeParams);
-    } else if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
-        self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-        uint64_t scaleAddr = self->ctx.curNL0Idx_ * self->ctx.tiling_->baseN;
-        Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR>(output[dstOffset],
-            useC1Buf, self->ctx.scaleL1Buf_[scaleAddr], fixPipeParams);
     } else {
-        Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR>(output[dstOffset],
+        Fixpipe<typename Intf::DstT, float, CFG_COLUMN_MAJOR>(output[dstOffset],
             useC1Buf, fixPipeParams);
     }
 }
@@ -502,22 +481,6 @@ static __aicore__ inline void CalcCutInWIndexForOnlyH(Intf *self)
 }
 
 template <class Intf>
-static __aicore__ inline void LoadL0c2GmForKernelSplitHFixPipe(Intf *self, const int64_t srcOffset, const int64_t dstOffset,
-    const GlobalTensor<typename Intf::DstT> &output, LocalTensor<typename Intf::L0cT> &useC1Buf,
-    FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> &fixPipeParams)
-{
-    if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
-        self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-        uint64_t scaleAddr = self->ctx.curNL0Idx_ * self->ctx.tiling_->baseN;
-        Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR>(output[dstOffset],
-            useC1Buf[srcOffset], self->ctx.scaleL1Buf_[scaleAddr], fixPipeParams);
-    } else {
-        Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR>(output[dstOffset],
-            useC1Buf[srcOffset], fixPipeParams);
-    }
-}
-
-template <class Intf>
 static __aicore__ inline void LoadL0c2GmForKernelSplitH(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
     LocalTensor<typename Intf::L0cT> &useC1Buf)
 {
@@ -533,14 +496,13 @@ static __aicore__ inline void LoadL0c2GmForKernelSplitH(Intf *self, const Global
     CalcCutInWIndexForOnlyH<Intf>(self);
 
     FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> fixPipeParams;
-    SetFixPipeQuantVal<Intf>(self, fixPipeParams);
+    SetFixPipeQuantVal<Intf>(fixPipeParams);
     fixPipeParams.nSize = self->ctx.baseUseN_; // N: cin
     fixPipeParams.params.srcNzC0Stride = 1; // src M stride, loop0_src_stride (unit: 32B)
     // loop1_src_stride, c0_size, cin1
     fixPipeParams.srcStride = AlignUp16(self->ctx.baseUseM_); // src N stride, loop1_src_stride (unit: 32B)
     // loop2_dst_stride, element, c
     fixPipeParams.dstStride = self->ctx.diHiWi_; // dst N stride, loop2_dst_stride (unit: element)
-    fixPipeParams.reluEn = self->ctx.tiling_->enRelu;
     int64_t srcOffset = 0;
     // fixpipe->ub 需要分首块，中间块，尾块分别对齐到16，然后再搬到ub
     if (self->ctx.headWi_ != 0) { // 需要首块
@@ -549,7 +511,7 @@ static __aicore__ inline void LoadL0c2GmForKernelSplitH(Intf *self, const Global
         fixPipeParams.params.dstDnMatrixStride = 0; // loop3_dst_stride
 
         fixPipeParams.mSize = self->ctx.headWi_; // M: 首块的长度
-        LoadL0c2GmForKernelSplitHFixPipe(self, srcOffset, dstOffset, output, useC1Buf, fixPipeParams);
+        Fixpipe<typename Intf::DstT, float, CFG_COLUMN_MAJOR>(output[dstOffset], useC1Buf[srcOffset], fixPipeParams);
         // BLOCK_CUBE: MMAD一次计算为16*16, fixpipe搬到ub的时候取L0c的数据应该固定c0为16，不能随数据类型变化
         srcOffset += self->ctx.headWi_ * BLOCK_CUBE; // headWi_/2是一个子kernel首块w的长度
         dstOffset += self->ctx.headWi_ + skipDstOffset;
@@ -561,7 +523,8 @@ static __aicore__ inline void LoadL0c2GmForKernelSplitH(Intf *self, const Global
         fixPipeParams.params.dstDnMatrixStride = skipDstOffset + self->ctx.tiling_->wi; // loop3_dst_stride
 
         fixPipeParams.mSize = srcWi; // M: 中间块一行的长度
-        LoadL0c2GmForKernelSplitHFixPipe(self, srcOffset, dstOffset, output, useC1Buf, fixPipeParams);
+        Fixpipe<typename Intf::DstT, float, CFG_COLUMN_MAJOR>(output[dstOffset],
+            useC1Buf[srcOffset], fixPipeParams);
         // BLOCK_CUBE: MMAD一次计算为16*16, fixpipe搬到ub的时候取L0c的数据应该固定c0为16，不能随数据类型变化
         srcOffset += self->ctx.midHi_ * srcWi * BLOCK_CUBE; // srcWi是一个子kernel中间块w的长度
         dstOffset += self->ctx.midHi_ * (fixPipeParams.params.dstDnMatrixStride);
@@ -573,14 +536,15 @@ static __aicore__ inline void LoadL0c2GmForKernelSplitH(Intf *self, const Global
         fixPipeParams.params.dstDnMatrixStride = 0; // loop3_dst_stride
 
         fixPipeParams.mSize = self->ctx.tailWi_; // M: 尾块的长度
-        LoadL0c2GmForKernelSplitHFixPipe(self, srcOffset, dstOffset, output, useC1Buf, fixPipeParams);
+        Fixpipe<typename Intf::DstT, float, CFG_COLUMN_MAJOR>(output[dstOffset],
+            useC1Buf[srcOffset], fixPipeParams);
     }
 }
 
 template <class Intf>
 static __aicore__ inline void FreeTensorC1Buf(Intf *self, LocalTensor<typename Intf::L0cT> &useC1Buf)
 {
-    if ASCEND_IS_AIC_SCALAR {
+    if ASCEND_IS_AIC {
         // l0c不搬运数据，需释放l0c的空间，否则会等待卡死
         if (self->ctx.l0cPingPongFlag_) {
             self->ctx.l0cPing_.FreeTensor(useC1Buf);

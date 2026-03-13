@@ -46,7 +46,7 @@ __aicore__ inline void InitZeroValue(Intf *self, const LocalTensor<SrcType> &buf
 
 template <class Intf>
 __aicore__ inline void LoadToB1Dn2Nz(Intf *self, uint32_t curCinSize, uint32_t curCoutSize,
-    uint64_t out2B1SrcAddrOffset, const LocalTensor<typename Intf::SrcBT> &useB1Buf)
+    uint64_t out2B1SrcAddrOffset, const LocalTensor<typename Intf::SrcT> &useB1Buf)
 {
     uint32_t curCout1Cout0Size = AlignUp16(curCoutSize);
     if (curCout1Cout0Size != curCoutSize) {
