@@ -55,9 +55,9 @@ PatternUniqPtr MakePatternForLayernorm(bool make_cast1_as_output, bool make_add2
     auto cast1 = es::Cast(add2, DT_FLOAT);
     auto [y, mean, variance] = es::LayerNorm(cast1, gamma, beta);
     y = es::Cast(y, DT_FLOAT16);
-    auto graph = make_cast1_as_output ?
-                     graph_builder.BuildAndReset({y, mean, variance, cast1}) :
-                     graph_builder.BuildAndReset({y, mean, variance});
+    std::vector outputs{y, mean, variance};
+    if (make_cast1_as_output) outputs.emplace_back(cast1);
+    if (make_add2_as_output) outputs.emplace_back(add2);
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
     pattern->CaptureTensor({*mean.GetProducer(), 0})
         .CaptureTensor({*add1.GetProducer(), 0})
@@ -79,9 +79,10 @@ PatternUniqPtr MakePatternForLayernormV3(bool make_cast1_as_output, bool make_ad
     auto cast1 = es::Cast(add2, DT_FLOAT);
     auto [y, mean, rstd] = es::LayerNormV3(cast1, gamma, beta);
     y = es::Cast(y, DT_FLOAT16);
-    auto graph = make_cast1_as_output ?
-                     graph_builder.BuildAndReset({y, mean, rstd, cast1}) :
-                     graph_builder.BuildAndReset({y, mean, rstd});
+    std::vector outputs{y, mean, rstd};
+    if (make_cast1_as_output) outputs.emplace_back(cast1);
+    if (make_add2_as_output) outputs.emplace_back(add2);
+    graph_builder.BuildAndReset(outputs)
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
     pattern->CaptureTensor({*mean.GetProducer(), 0})
         .CaptureTensor({*add1.GetProducer(), 0})
