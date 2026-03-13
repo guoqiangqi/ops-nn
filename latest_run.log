@@ -1,0 +1,10 @@
+[2026-03-12 11:28:28] COMPUTE_UNIT: ascend910b;
+[2026-03-12 11:28:28] CMAKE_ARGS: -DBUILD_PATH=/root/zwj/ops-nn/build -DENABLE_VALGRIND=FALSE -DCMAKE_BUILD_TYPE=Release -DENABLE_MSSANITIZER=FALSE -DENABLE_OOM=FALSE -DENABLE_DUMP_CCE=FALSE -DENABLE_COVERAGE=FALSE -DENABLE_TEST=FALSE -DENABLE_UT_EXEC=TRUE -DENABLE_CUSTOM=TRUE -DENABLE_STATIC=FALSE -UASCEND_OP_NAME -DVENDOR_NAME=custom -DENABLE_BINARY=TRUE -DENABLE_PACKAGE=FALSE -DENABLE_EXPERIMENTAL=TRUE -DNO_FORCE=FALSE -DBUILD_MODE= -DOP_HOST_UT=FALSE -DOP_GRAPH_UT=FALSE -DOP_API_UT=FALSE -DOP_KERNEL_UT=FALSE -DOP_KERNEL_AICPU_UT=FALSE -DUT_TEST_ALL=FALSE -DASCEND_COMPUTE_UNIT=ascend910b; -DCANN_3RD_LIB_PATH=/root/zwj/ops-nn/build/third_party
+[2026-03-12 11:28:28] ----------------------------------------------------------------
+[2026-03-12 11:28:29] Start to run example,op_name:smooth_l1_loss_v2 example_name:smooth_l1_loss_v2 mode:eager.
+[2026-03-12 11:28:30] 
+[2026-03-12 11:28:30] ----------------------------------------------------------------
+[2026-03-12 11:28:30] Run test_aclnn_smooth_l1_loss_v2 failed. 
+[2026-03-12 11:28:30] ----------------------------------------------------------------
+[2026-03-12 11:28:30] 
+[2026-03-12 11:28:30] Run eager example failed, op_name: smooth_l1_loss_v2, success examples: , failed_example: smooth_l1_loss_v2.

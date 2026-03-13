@@ -14,6 +14,7 @@
  */
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <string>
 #include "register/op_impl_registry.h"
 #include "log/log.h"
@@ -51,6 +52,7 @@ static std::string GetReductionAttr(gert::InferShapeContext* context)
 
 static ge::graphStatus InferShapeSmoothL1LossV2(gert::InferShapeContext* context)
 {
+        printf("one-SmoothL1LossV2-XXXXXX\n");
         OP_CHECK_IF(context == nullptr,
                                 OP_LOGE(context, "context is nullptr"),
                                 return ge::GRAPH_FAILED);

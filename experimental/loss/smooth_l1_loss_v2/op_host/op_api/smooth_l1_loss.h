@@ -8,24 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file smooth_l1_loss_v2_tiling.h
- * \brief
- */
-
-#ifndef SMOOTH_L1_LOSS_V2_TILING_DEF_H
-#define SMOOTH_L1_LOSS_V2_TILING_DEF_H
-
-#include "register/tilingdata_base.h"
-
-namespace optiling {
-struct SmoothL1LossV2CompileInfo {
-    int32_t totalCoreNum = 0;
-    int64_t ubSize = 0;
-    bool isRegbase = false;
-    float sigma = 1.0f;
-    int reduction = 0; // 0: none, 1: sum, 2: mean
-};
-} // namespace optiling
-
-#endif // SMOOTH_L1_LOSS_V2_TILING_DEF_H
+#ifndef OP_API_OP_API_INC_LEVEL0_OP_SMOOTH_L1_LOSS_OP_H_
+#define OP_API_OP_API_INC_LEVEL0_OP_SMOOTH_L1_LOSS_OP_H_
+#include "opdev/fast_vector.h"
+#include "opdev/op_executor.h"
+namespace l0op {
+const aclTensor *SmoothL1Loss(const aclTensor *self, const aclTensor *target, const std::string &reduction, float beta,
+                              aclOpExecutor *executor);
+}
+#endif  // OP_API_OP_API_INC_LEVEL0_OP_SMOOTH_L1_LOSS_OP_H_

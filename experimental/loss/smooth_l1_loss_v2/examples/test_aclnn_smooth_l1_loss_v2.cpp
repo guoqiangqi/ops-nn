@@ -1,8 +1,8 @@
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-#if __has_include("aclnn_smooth_l1_loss_v2.h")
-#include "aclnn_smooth_l1_loss_v2.h"
+#if __has_include("aclnn_smooth_l1_loss.h")
+#include "aclnn_smooth_l1_loss.h"
 #define HAS_ACLNN_SMOOTH_L1_LOSS_V2 1
 #else
 #define HAS_ACLNN_SMOOTH_L1_LOSS_V2 0
@@ -59,7 +59,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 
 int main() {
 #if !HAS_ACLNN_SMOOTH_L1_LOSS_V2
-  LOG_PRINT("aclnn_smooth_l1_loss_v2.h not found, skip example.\n");
+  LOG_PRINT("aclnn_smooth_l1_loss.h not found, skip example.\n");
   return 0;
 #endif
   int32_t deviceId = 0;
@@ -70,7 +70,7 @@ int main() {
   // 输入 shape
   std::vector<int64_t> xShape = {2, 2};
   std::vector<int64_t> yShape = {2, 2};
-  // reduction="none" 时输出 shape 必须与输入一致
+  // reduction=0(none) 时输出 shape 必须与广播后的输入 shape 一致
   std::vector<int64_t> zShape = xShape;
   void* xDeviceAddr = nullptr;
   void* yDeviceAddr = nullptr;
@@ -90,15 +90,14 @@ int main() {
   ret = CreateAclTensor(zHostData, zShape, &zDeviceAddr, aclDataType::ACL_FLOAT, &z);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // smooth_l1_loss_v2 相关参数
-  double sigma = 1.0;
-  char reduction[] = "none";
+  // smooth_l1_loss 相关参数
+  int64_t reduction = 0;  // 0:none, 1:mean, 2:sum
+  float beta = 1.0f;
 
   uint64_t workspaceSize = 0;
-  aclOpExecutor* executor;
-  // 假设 API 为 aclnnSmoothL1LossV2GetWorkspaceSize
-  ret = aclnnSmoothL1LossV2GetWorkspaceSize(x, y, sigma, reduction, z, &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSmoothL1LossV2GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+  aclOpExecutor* executor = nullptr;
+  ret = aclnnSmoothL1LossGetWorkspaceSize(x, y, reduction, beta, z, &workspaceSize, &executor);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSmoothL1LossGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
@@ -106,9 +105,8 @@ int main() {
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
 
-  // 假设 API 为 aclnnSmoothL1LossV2
-  ret = aclnnSmoothL1LossV2(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSmoothL1LossV2 failed. ERROR: %d\n", ret); return ret);
+  ret = aclnnSmoothL1Loss(workspaceAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSmoothL1Loss failed. ERROR: %d\n", ret); return ret);
 
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
@@ -119,7 +117,7 @@ int main() {
                     size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("aclnnSmoothL1LossV2 result[%ld] is: %f\n", i, resultData[i]);
+    LOG_PRINT("aclnnSmoothL1Loss result[%ld] is: %f\n", i, resultData[i]);
   }
 
   aclDestroyTensor(x);

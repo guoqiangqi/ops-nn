@@ -14,6 +14,7 @@
  */
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <string>
 #include "log/log.h"
 #include "util/math_util.h"
@@ -26,7 +27,7 @@
 
 namespace optiling {
 
-using namespace Ops::Math::OpTiling;
+using namespace Ops::NN::OpTiling;
 
 #define BLOCK_SIZE 32U
 #define UB_DATA_NUM_FLOAT 5U // float32路径中间缓冲（含mask缓冲与双缓冲修正系数）
@@ -37,6 +38,7 @@ struct SmoothL1LossV2CompileInfo {};
 
 static ge::graphStatus TilingParseForSmoothL1LossV2([[maybe_unused]] gert::TilingParseContext* context)
 {
+    printf("two-SmoothL1LossV2-XXXXXX\n");
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -46,7 +48,11 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    coreNum = ascendcPlatform.GetCoreNum();
+    // Prefer AIV core number in runtime, and fall back to generic core number for compatibility.
+    coreNum = ascendcPlatform.GetCoreNumAiv();
+    if (coreNum <= 0) {
+        coreNum = ascendcPlatform.GetCoreNum();
+    }
     OP_CHECK_IF(coreNum <= 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(ubSize <= 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -178,6 +184,7 @@ static ge::graphStatus CalculateCoreBlockNums(
 
 static ge::graphStatus SmoothL1LossV2TilingFunc(gert::TilingContext* context)
 {
+    printf("three-SmoothL1LossV2-XXXXXX\n");
     SmoothL1LossV2TilingData* tiling = context->GetTilingData<SmoothL1LossV2TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(
@@ -236,7 +243,6 @@ static ge::graphStatus SmoothL1LossV2TilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(SmoothL1LossV2).Tiling(SmoothL1LossV2TilingFunc)
-    .TilingParse<SmoothL1LossV2CompileInfo>(TilingParseForSmoothL1LossV2);
-
+// tiling注册入口
+IMPL_OP_OPTILING(SmoothL1LossV2).Tiling(SmoothL1LossV2TilingFunc).TilingParse<SmoothL1LossV2CompileInfo>(TilingParseForSmoothL1LossV2);
 } // namespace optiling
