@@ -18,14 +18,7 @@
  * \file avg_poolv2_infershape.cpp
  * \brief
  */
-//#include "graph/utils/type_utils.h"
-#include "log/log.h" // #include "op_log.h" 
-#include "util/shape_util.h"//#include "built-in/op_proto/util/pooling_infer_utils.h"
-#include "error_util.h" // #include "graph/common_error_codes.h"
-#include "register/op_impl_registry.h"
-#include <map>
-#include "op_api/op_util.h"
-
+#include "pooling/avg_pool/op_host/avg_pool_infershape_common.h"
 /*
 REG_OP(AvgPoolV2)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))
@@ -40,33 +33,6 @@ REG_OP(AvgPoolV2)
     .ATTR(exclusive, Bool, true)
     .OP_END_FACTORY_REG(AvgPoolV2)
 */
-
-using namespace ge;
-using namespace gert;
-using namespace Ops::Nn;
-
-const size_t SUPPORTED_DIM_NUM = 4;
-static std::map<ge::Format, std::string> format2str = {
-    {ge::Format::FORMAT_NCHW, "NCHW"}, {ge::Format::FORMAT_NHWC, "NHWC"}, {ge::Format::FORMAT_HWCN, "HWCN"},
-    {ge::Format::FORMAT_DHWNC, "DHWNC"}, {ge::Format::FORMAT_DHWCN, "DHWCN"}, {ge::Format::FORMAT_NDHWC, "NDHWC"},
-    {ge::Format::FORMAT_NCDHW, "NCDHW"}};
-
-static bool GetDimInFormat(const std::string& opName, const std::string& formatStr, const std::string& dimName,
-                           int64_t& dimPosition)
-{
-    dimPosition = formatStr.find(dimName);
-    if (dimPosition < 0) {
-        CUBE_INNER_ERR_REPORT(opName.c_str(), "Position(%s) is invalid: %ld, which format is %s.",
-                              dimName.c_str(), dimPosition, formatStr.c_str());
-        return false;
-    }
-    return true;
-}
-
-static std::string OtherErrMsg(const std::string& error_detail) {
-  std::string msg = error_detail;
-  return msg;
-}
 
 
 template <class T>
