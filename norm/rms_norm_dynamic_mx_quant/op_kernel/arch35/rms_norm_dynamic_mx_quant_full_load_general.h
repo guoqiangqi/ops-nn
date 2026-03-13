@@ -591,7 +591,7 @@ public:
         copyOutParamScale.blockCount = curMUb;
         copyOutParamScale.blockLen = tilingData_->numNMxBlockNum;
         copyOutParamScale.srcStride = 0;
-        copyOutParamScale.dstStride = tilingData_->numNMxBlockAligned - copyOutParamScale.blockLen;
+        copyOutParamScale.dstStride = 0;//tilingData_->numNMxBlockNum - copyOutParamScale.blockLen;
         // PipeBarrier<PIPE_ALL>();
         // DataCopyPad<uint8_t, PaddingMode::Compact>(
         //     workspaceGm_[dim0LoopIdx * ubFactorDim0_ * tilingData_->numNMxBlockAligned + dim1LoopIdx *
