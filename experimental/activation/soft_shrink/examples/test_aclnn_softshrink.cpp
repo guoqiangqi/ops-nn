@@ -84,9 +84,9 @@ int main() {
   aclTensor* self = nullptr;
   aclScalar* lambd = nullptr;
   aclTensor* out = nullptr;
-  std::vector<float> selfHostData = {-0.1, 0.2, -0.9, -0.4, 0.5, 0.6, 0.7, 0.8};
+  std::vector<float> selfHostData = {0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8};
   std::vector<float> outHostData = {0, 0, 0, 0, 0, 0, 0, 0};
-  float lambdValue = 0.6f;
+  float lambdValue = 0.5f;
   // 创建self aclTensor
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
