@@ -336,19 +336,21 @@ bool AddRmsNormDynamicMxQuantTiling::CheckMxScaleShape()
 
     const gert::Shape x1Shape = x1ShapePtr->GetStorageShape();
     const gert::Shape mxscaleShape = mxscaleShapePtr->GetStorageShape();
+    const gert::Shape gammaShape = context_->GetInputShape(GAMMA_INDEX)->GetStorageShape();
     size_t xRank = x1Shape.GetDimNum();
     size_t mxscaleRank = mxscaleShape.GetDimNum();
+    size_t gammaRank = gammaShape.GetDimNum();
 
-    // mxscale rank必须等于x rank + 1
-    if (mxscaleRank != xRank + 1) {
+    // mxscale rank必须等于xRank - gammaRank + 2
+    if (mxscaleRank != xRank - gammaRank + 2) {
         OP_LOGE(nodeName.c_str(),
-                "Output mxscale rank[%zu] should be equal to x rank + 1[%zu].",
-                mxscaleRank, xRank + 1);
+                "Output mxscale rank [%zu] should be equal to xRank - gammaRank + 2 [%zu].",
+                mxscaleRank, xRank - gammaRank + 2);
         return false;
     }
 
-    // batch维度必须一致
-    for (size_t i = 0; i < xRank - 1; i++) {
+    // A维度必须一致
+    for (size_t i = 0; i < xRank - gammaRank; i++) {
         if (mxscaleShape.GetDim(i) != x1Shape.GetDim(i)) {
             OP_LOGE(nodeName.c_str(),
                     "mxscale shape dim[%zu]=%ld should match x1 shape dim[%zu]=%ld.",
@@ -357,14 +359,13 @@ bool AddRmsNormDynamicMxQuantTiling::CheckMxScaleShape()
         }
     }
 
-    // 量化轴（尾轴）shape: (CeilDiv(CeilDiv(R, 32), 2), 2)
-    int64_t R = x1Shape.GetDim(xRank - 1);
+    // MX量化轴（-2轴）shape: (CeilDiv(CeilDiv(R, 32), 2), 2)
     int64_t expectedLastDim = Ops::Base::CeilDiv(
-        Ops::Base::CeilDiv(R, static_cast<int64_t>(BLOCK_SIZE_32)), static_cast<int64_t>(NUM_TWO));
+        Ops::Base::CeilDiv(numCol_, static_cast<int64_t>(BLOCK_SIZE_32)), static_cast<int64_t>(NUM_TWO));
     if (mxscaleShape.GetDim(mxscaleRank - 2) != expectedLastDim) {
         OP_LOGE(nodeName.c_str(),
                 "mxscale -2last dim[%ld] should be CeilDiv(CeilDiv(R=%ld, 32), 2) = %ld.",
-                mxscaleShape.GetDim(mxscaleRank - 2), xRank - 2, expectedLastDim);
+                mxscaleShape.GetDim(mxscaleRank - 2), numCol_, expectedLastDim);
         return false;
     }
     if (mxscaleShape.GetDim(mxscaleRank - 1) != 2) {
@@ -545,9 +546,9 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::GetShapeAttrsInfo()
     OP_CHECK_IF(!CheckInputDtype(), OP_LOGE(nodeName.c_str(), "Input dtype invalid."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckOutputDtype(), OP_LOGE(nodeName.c_str(), "Output dtype invalid."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckMxQuantParams(), OP_LOGE(nodeName.c_str(), "MX quant params invalid."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckMxScaleShape(), OP_LOGE(nodeName.c_str(), "MxScale shape invalid."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(nodeName.c_str(), "SetInputParams failed."),
                 return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckMxScaleShape(), OP_LOGE(nodeName.c_str(), "MxScale shape invalid."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

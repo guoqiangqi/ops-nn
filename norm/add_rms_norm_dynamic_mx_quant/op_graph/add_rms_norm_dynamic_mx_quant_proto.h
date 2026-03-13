@@ -66,6 +66,7 @@ REG_OP(AddRmsNormDynamicMxQuant)
     .ATTR(scale_alg, Int, 0)
     .ATTR(round_mode, String, "rint")
     .ATTR(dst_type, Int, 40)
+    .ATTR(output_rstd, Bool, false)
     .OP_END_FACTORY_REG(AddRmsNormDynamicMxQuant)
 
 } // namespace ge
