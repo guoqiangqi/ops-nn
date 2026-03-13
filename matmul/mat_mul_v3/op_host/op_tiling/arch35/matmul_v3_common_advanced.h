@@ -78,6 +78,7 @@ struct MatMulV3Args {
     bool isBTrans = false;
     bool isHf32 = false;
     bool hasBias = false;
+    bool hasScale = false;
     ge::DataType aType = ge::DT_FLOAT16;
     ge::DataType bType = ge::DT_FLOAT16;
     ge::DataType cType = ge::DT_FLOAT16;
@@ -124,6 +125,12 @@ struct BatchMatMulV3ToMulInfo {
     uint64_t alignNum = 1UL;
 };
 
+struct MatMulV3MNEqualOneInfo {
+    uint64_t useAllCoreNum = 1UL;
+    uint64_t loopK = 1UL;
+    uint64_t tailMN = 0UL;
+};
+
 struct MatMulV3RunInfo {
     uint64_t usedCoreNum = 1UL;
     uint64_t singleCoreM = 1UL;
@@ -149,11 +156,15 @@ struct MatMulV3RunInfo {
     double defaultBalance = 0.0;    // 默认负载均衡率
     double redundantData = 0.0;    // 默认重复搬运量
     uint64_t totalDataAmount = 1UL;
+    uint64_t mergeBatchAL1 = 1UL; 
+    uint64_t mergeBatchBL1 = 1UL; 
+    uint64_t mergeBatchL0 = 1UL;
     bool needNdDma = false;
     MatMulV3TailInfo tailInfo;
     BatchMatMulV3RunInfo bmmRunInfo;
     MatMulV3MixInfo mixInfo;
     BatchMatMulV3ToMulInfo toMulInfo;
+    MatMulV3MNEqualOneInfo oneInfo;
 };
 }
 }

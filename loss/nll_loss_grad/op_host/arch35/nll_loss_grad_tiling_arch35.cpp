@@ -14,7 +14,7 @@
  */
 
 #include "nll_loss_grad_tiling_arch35.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "tiling/platform/platform_ascendc.h"
@@ -67,7 +67,7 @@ ge::graphStatus NLLLossGradSimtTiling::GetShapeAttrsInfo()
         return attrStatus;
     }
 
-    OP_LOGD("NLLLossGrad Simt", "ignoreIndex: %u", static_cast<uint32_t>(tilingData_.get_ignoreIdx()));
+    OP_LOGD("NLLLossGrad Simt", "ignoreIndex: %ld", tilingData_.get_ignoreIdx());
     OP_LOGD("NLLLossGrad Simt", "batchNum_: %lu", batchNum_);
     OP_LOGD("NLLLossGrad Simt", "classNum: %lu", tilingData_.get_classNum());
     OP_LOGD("NLLLossGrad Simt", "height_: %lu", height_);
@@ -128,7 +128,7 @@ ge::graphStatus NLLLossGradSimtTiling::ProcessAttributesInfo() {
         return ge::GRAPH_FAILED;
     }
 
-    auto* ignoreIndex = attrs->GetAttrPointer<int32_t>(1);
+    auto* ignoreIndex = attrs->GetAttrPointer<int64_t>(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, ignoreIndex);
     tilingData_.set_ignoreIdx(*ignoreIndex);
     return ge::GRAPH_SUCCESS;
@@ -223,7 +223,7 @@ ge::graphStatus NLLLossGradSimtTiling::PostTiling()
 }
 
 static ge::graphStatus NLLLossGradTiling(gert::TilingContext *context) {
-  auto compile_info = reinterpret_cast<const NLLLossGradCompileInfo *>(context->GetCompileInfo());
+  auto compile_info = static_cast<const NLLLossGradCompileInfo *>(context->GetCompileInfo());
   OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
   OP_LOGD(context->GetNodeName(), "Tiling4NLLLossGrad dsl compile_info is Null, running Simt tiling.");
   NLLLossGradSimtTiling tilingObj(context);

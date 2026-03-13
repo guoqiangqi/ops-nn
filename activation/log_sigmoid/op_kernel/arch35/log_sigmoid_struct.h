@@ -13,10 +13,10 @@
  * \brief
  */
 
-#include "ascendc/host_api/tiling/template_argument.h"
-
 #ifndef LOG_SIGMOID_STRUCT_H_
 #define LOG_SIGMOID_STRUCT_H_
+
+#include "ascendc/host_api/tiling/template_argument.h"
 
 namespace LogSigmoidOp {
 #define TPL_FP16 1

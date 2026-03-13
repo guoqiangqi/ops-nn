@@ -25,7 +25,7 @@
 #include "matmul_v3_simplifiedkey.h"
 #include "matmul_v3_platform_common.h"
 #include "register/op_def_registry.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 
 #include "transpose_batch_mat_mul_einsum_tiling.h"
 

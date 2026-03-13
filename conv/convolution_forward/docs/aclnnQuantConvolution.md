@@ -4,9 +4,12 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                       |    ×     |
+| <term>Ascend 950PR/Ascend 950DT</term>                       |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>       |    √     |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>       |    √     |
+|  <term>Atlas 200I/500 A2 推理产品</term>                      |     ×    |
+|  <term>Atlas 推理系列产品</term>                              |     ×    |
+|  <term>Atlas 训练系列产品</term>                              |     ×    |
 
 ## 功能说明
 
@@ -28,7 +31,9 @@
   $$
 
 ## 函数原型
+
 每个算子分为<a href="../../../docs/zh/context/两段式接口.md">两段式接口</a>，必须先调用 aclnnQuantConvolutionGetWorkspaceSize 接口获取计算所需 workspace 大小以及包含了算子计算流程的执行器，再调用 aclnnQuantConvolution 接口执行计算。
+
 ```cpp
 aclnnStatus aclnnQuantConvolutionGetWorkspaceSize(
     const aclTensor       *input,
@@ -59,23 +64,23 @@ aclnnStatus aclnnQuantConvolution(
 
 ## aclnnQuantConvolutionGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
 
   <table>
   <tr>
-  <th style="width:170px">参数名</th>
+  <th style="width:220px">参数名</th>
   <th style="width:120px">输入/输出</th>
   <th style="width:300px">描述</th>
   <th style="width:400px">使用说明</th>
   <th style="width:212px">数据类型</th>
-  <th style="width:100px">数据格式</th>
-  <th style="width:100px">维度（shape）</th>
+  <th style="width:120px">数据格式</th>
+  <th style="width:145px">维度（shape）</th>
   <th style="width:145px">非连续 Tensor</th>
   </tr>
   <td>input（const aclTensor*）</td>
   <td>输入</td>
   <td>公式中的 input，表示卷积输入。</td>
-  <td><ul><li>支持空 Tensor。</li><li>数据类型与 weight 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。</li><li>input、weight、output 的维度需要相同。</li><li>N≥0，C≥1，D≥0，H≥0，W≥0。</li></ul></td>
+  <td><ul><li>不支持空 Tensor。</li><li>数据类型与 weight 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。</li><li>input、weight、output 的维度需要相同。</li><li>N≥0，C≥1，D≥0，H≥0，W≥0。</li></ul></td>
   <td>INT8、FLOAT8_E4M3FN、HIFLOAT8</td>
   <td>NCHW、NCDHW</td>
   <td>4-5</td>
@@ -85,7 +90,7 @@ aclnnStatus aclnnQuantConvolution(
   <td>weight（const aclTensor*）</td>
   <td>输入</td>
   <td>公式中的 weight，表示卷积权重。</td>
-  <td><ul><li>支持空 Tensor。</li><li>数据类型与 input 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。</li><li>其 shape 的 C 维度需要与 input 的 C 维度保持一致。</li><li>所有维度≥1。</li></ul></td>
+  <td><ul><li>不支持空 Tensor。</li><li>数据类型与 input 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。</li><li>其 shape 的 C 维度需要与 input 的 C 维度保持一致。</li><li>所有维度≥1。</li></ul></td>
   <td>INT8、FLOAT8_E4M3FN、HIFLOAT8</td>
   <td>NCHW、NCDHW</td>
   <td>4-5</td>
@@ -233,17 +238,23 @@ aclnnStatus aclnnQuantConvolution(
   </tr>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见 <a href="../../../docs/zh/context/aclnn返回码.md">aclnn 返回码</a>。
 
   一段接口完成入参校验，出现以下场景时报错：
 
-  <table>
+  <table style="undefined;table-layout: fixed; width: 1430px"><colgroup>
+    <col style="width:250px">
+    <col style="width:130px">
+    <col style="width:1050px">
+    </colgroup>
+   <thead>
+
   <tr>
-  <td align="center">返回值</td>
-  <td align="center">错误码</td>
-  <td align="center">描述</td>
+  <td>返回值</td>
+  <td>错误码</td>
+  <td>描述</td>
   </tr>
   <tr>
   <td align="left">ACLNN_ERR_PARAM_NULLPTR</td>
@@ -278,7 +289,7 @@ aclnnStatus aclnnQuantConvolution(
 
 ## aclnnQuantConvolution
 
-- **参数说明：**
+- **参数说明**
 
   <table>
   <tr>
@@ -308,7 +319,7 @@ aclnnStatus aclnnQuantConvolution(
   </tr>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见 <a href="../../../docs/zh/context/aclnn返回码.md">aclnn 返回码</a>。
 
@@ -317,7 +328,7 @@ aclnnStatus aclnnQuantConvolution(
 - 确定性计算
   - aclnnQuantConvolution默认确定性实现。
 
-  <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
+<table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
     <col style="width:150px">
     <col style="width:700px">
     </colgroup>
@@ -331,7 +342,7 @@ aclnnStatus aclnnQuantConvolution(
    <tr>
      <th scope="row">input、weight</th>
      <td>
-        <ul>input、weight 数据类型不支持 FLOAT8_E4M3FN、HIFLOAT8，数据格式不支持 NCHW。</ul>
+        input、weight 数据类型不支持 FLOAT8_E4M3FN、HIFLOAT8，数据格式不支持 NCHW。
      </td>
    </tr>
    <tr>
@@ -392,7 +403,8 @@ aclnnStatus aclnnQuantConvolution(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考 <a href="../../../docs/zh/context/编译与运行样例.md">编译与运行样例</a>。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 不同产品型号请参考使用不同的 main 函数。
 
 ```Cpp
@@ -616,10 +628,7 @@ int aclnnQuantConvolutionTest(int32_t deviceId, aclrtStream& stream, std::vector
 
   return ACL_SUCCESS;
 }
-```
 
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-```
 int main() {
   // 1. （固定写法）device/stream 初始化，参考 acl API 手册
   // 根据自己的实际device填写deviceId

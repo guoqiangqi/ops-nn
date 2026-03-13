@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -14,7 +14,7 @@
 #include "level0/sub.h"
 #include "level0/mul.h"
 #include "level0/muls.h"
-#include "log_sigmoid.h"
+#include "logsigmoid.h"
 
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/cast.h"
@@ -67,8 +67,8 @@ static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {
 };
 
 static const std::initializer_list<DataType>& GetDtypeSupportList() {
-  if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 ||
-         Ops::NN::AclnnUtil::IsRegbase()) {
+  if (GetCurrentPlatformInfo().GetSocVersion() >=  SocVersion::ASCEND910B ||
+      GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
     return DTYPE_SUPPORT_LIST_WITH_BF16;
   }
   return DTYPE_SUPPORT_LIST;
