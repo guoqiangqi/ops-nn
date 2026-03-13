@@ -22,17 +22,13 @@ using namespace RmsNorm;
 template <typename T>
 class KernelAddRmsNormCastSplitD {
 public:
-    __aicore__ inline KernelAddRmsNormCastSplitD(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y1, GM_ADDR y2, GM_ADDR rstd, GM_ADDR x, GM_ADDR workspace,
         const AddRMSNormCastTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
-        this->numRow = tiling->num_row;
         this->numCol = tiling->num_col;
+        this->numRow = tiling->num_row;
         this->blockFactor = tiling->block_factor;
         this->rowFactor = tiling->row_factor;
         this->ubFactor = tiling->ub_factor;
@@ -68,6 +64,11 @@ public:
         Ppipe->InitBuffer(sqxBuf, ubFactor * sizeof(float));
         Ppipe->InitBuffer(sumBuf, rowFactor * NUM_PER_BLK_FP32 * sizeof(float));
         Ppipe->InitBuffer(reduceFp32Buf, NUM_PER_REP_FP32 * sizeof(float));
+    }
+
+    __aicore__ inline KernelAddRmsNormCastSplitD(TPipe* pipe)
+    {
+        Ppipe = pipe;
     }
 
     __aicore__ inline void Process()
@@ -336,8 +337,8 @@ private:
     GlobalTensor<float> rstdGm;
     GlobalTensor<T> xGm;
 
-    uint32_t numRow;
     uint32_t numCol;
+    uint32_t numRow;
     uint32_t blockFactor; // number of calculations rows on each core
     uint32_t rowFactor;
     uint32_t ubFactor;

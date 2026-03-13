@@ -16,8 +16,8 @@
 using namespace AscendC;
 
 constexpr uint32_t MAX_REP_NUM = 255;
-constexpr uint32_t ELEM_PER_REP_FP32 = 64;
 constexpr uint32_t ELEM_PER_BLK_FP32 = 8;
+constexpr uint32_t ELEM_PER_REP_FP32 = 64;
 constexpr float ZERO = 0;
 constexpr int32_t HALf_INTERVAL = 2;
 constexpr int32_t INDEX_TWO = 2;
@@ -113,15 +113,15 @@ __aicore__ inline void ReduceSumHalfInterval(
     const LocalTensor<float>& dst_local, const LocalTensor<float>& src_local, int32_t count)
 {
     if (likely(count > ELEM_PER_REP_FP32)) {
-        int32_t bodyCount = findPowerTwo(count);
-        int32_t tailCount = count - bodyCount;
-        if (tailCount > 0) {
-            Add(src_local, src_local, src_local[bodyCount], tailCount);
+        int32_t bodyCountHalf = findPowerTwo(count);
+        int32_t tailCountHalf = count - bodyCountHalf;
+        if (tailCountHalf > 0) {
+            Add(src_local, src_local, src_local[bodyCountHalf], tailCountHalf);
             PipeBarrier<PIPE_V>();
         }
-        while (bodyCount > ELEM_PER_REP_FP32) {
-            bodyCount = bodyCount / HALf_INTERVAL;
-            Add(src_local, src_local, src_local[bodyCount], bodyCount);
+        while (bodyCountHalf > ELEM_PER_REP_FP32) {
+            bodyCountHalf = bodyCountHalf / HALf_INTERVAL;
+            Add(src_local, src_local, src_local[bodyCountHalf], bodyCountHalf);
             PipeBarrier<PIPE_V>();
         }
 
