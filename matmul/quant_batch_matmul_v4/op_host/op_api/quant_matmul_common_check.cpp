@@ -28,13 +28,13 @@ bool CheckSpecialCase(const aclTensor *tensor, int64_t firstLastDim, int64_t sec
     return false;
 }
 
-bool GetTransposeAttrValue(aclTensor *tensor, bool transpose) {
+bool GetTransposeAttrValue(const aclTensor *tensor, bool transpose) {
     int64_t dim1 = tensor->GetViewShape().GetDimNum() - 1;
     int64_t dim2 = tensor->GetViewShape().GetDimNum() - PENULTIMATE_DIM;
     // check if tensor is contiguous layout
     if (tensor->GetViewStrides()[dim2] == 1 && tensor->GetViewStrides()[dim1] == tensor->GetViewShape().GetDim(dim2)) {
         OP_LOGD("QuantMatmul GetTransposeAttrValue, find tensor is not contiguous.");
-        tensor->SetViewShape(SwapLastTwoDimValue(tensor->GetViewShape()));
+        const_cast<aclTensor *>(tensor)->SetViewShape(SwapLastTwoDimValue(tensor->GetViewShape()));
         if (!CheckSpecialCase(tensor, dim1, dim2)) {
             return !transpose;
         }

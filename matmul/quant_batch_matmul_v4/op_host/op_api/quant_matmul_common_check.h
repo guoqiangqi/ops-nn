@@ -30,9 +30,9 @@ using TupleInput = std::tuple<const aclTensor *, const aclTensor *>;
 using TupleQuant = std::tuple<const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *,
                               const aclTensor *, const aclTensor *, const aclTensor *, const int64_t &,
                               const int64_t &>;
-using TupleFused = std::tuple<const aclTensor *, const char *>; 
+using TupleFused = std::tuple<const aclTensor *, const char *>;
 using TupleAttr = std::tuple<bool, bool>;
-using TupleTensor = std::tuple<aclTensor *, aclTensor *, aclTensor *>;
+using TupleTensor = std::tuple<const aclTensor *, const aclTensor *, const aclTensor *>;
 
 static constexpr int INDEX_X1_IN_INPUT_TUPLE = 0;
 static constexpr int INDEX_X2_IN_INPUT_TUPLE = 1;
@@ -65,7 +65,7 @@ static const size_t MAX_DIM_NUM_NZ = 8;
 static const size_t PENULTIMATE_DIM = 2;
 
 bool CheckSpecialCase(const aclTensor *tensor, int64_t firstLastDim, int64_t secondLastDim);
-bool GetTransposeAttrValue(aclTensor *tensor, bool transpose);
+bool GetTransposeAttrValue(const aclTensor *tensor, bool transpose);
 op::Shape GetWeightNzShape(const aclTensor *input, bool transpose);
 bool CheckWeightNzStorageShape(const op::Shape &nzShape, const op::Shape &storageShape);
 const aclTensor *SetTensorToNZFormat(const aclTensor *input, op::Shape &shape, aclOpExecutor *executor);
