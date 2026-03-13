@@ -798,7 +798,7 @@ static __aicore__ inline void LoadL0c2GmForTransFormatNCDHW(Intf *self, const Gl
     LocalTensor<typename Intf::L0cT> &l0c, bool enSequentialWrite = false)
 {
     if (!enSequentialWrite) {
-        if (self->ctx.tiling_->group != self->ctx.tiling_->realGroup) {
+        if constexpr (Intf::conv3ddwConfig.groupEnlarge) {
             LoadL0c2UbForGroup(self, l0c);
         } else if (self->ctx.dhwK_ == 1) {
             LoadL0c2GmDkhkwkEqOne(self, output, l0c);

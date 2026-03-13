@@ -755,7 +755,7 @@ struct IterateAll {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, ConvolutionBackpropFunc);
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic)
     {
-        if (self->ctx.tiling_->group == self->ctx.tiling_->realGroup) {
+        if constexpr (!Intf::conv3ddwConfig.groupEnlarge) {
             while (self->template Iterate<sync>()) {
                 self->template GetTensorC<sync>(output, enAtomic);
             }

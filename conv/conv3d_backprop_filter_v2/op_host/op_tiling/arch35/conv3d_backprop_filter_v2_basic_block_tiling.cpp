@@ -219,8 +219,8 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
     runInfo_.cin1_g = Ops::Base::CeilDiv(static_cast<int32_t>(runInfo_.mag_factor * runInfo_.ci / groups), BLOCK_CUBE);
     runInfo_.cout1_g = Ops::Base::CeilDiv(static_cast<int32_t>(runInfo_.mag_factor * runInfo_.co / groups), BLOCK_CUBE);
     runInfo_.real_g = static_cast<int32_t>((groups + runInfo_.mag_factor - 1) / runInfo_.mag_factor);
-    // 扩维标识，默认0：不扩维，1：扩维
-    blockTiling_.groupEnlarge = 1U;
+    // 扩维标识，默认 false：不扩维，true：扩维
+    blockTiling_.groupEnlarge = true;
 }
 
 // 不使能扩维方案
@@ -860,9 +860,10 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoLibApiTiling()
 
 uint64_t Conv3DDWV2BasicBlockTilingArch35::GetTilingKey() const
 {
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(blockTiling_.coreBindDirection, blockTiling_.isSplitKernelHW);
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(blockTiling_.coreBindDirection, blockTiling_.isSplitKernelHW, blockTiling_.groupEnlarge);
     OP_LOGD(context_->GetNodeName(), "tilingKey is: [%lu]", tilingKey);
-    OP_LOGD(context_->GetNodeName(), "coreBindDirection is: [%u], isSplitKernelHW is: [%u]", blockTiling_.coreBindDirection, blockTiling_.isSplitKernelHW);
+    OP_LOGD(context_->GetNodeName(), "coreBindDirection is: [%u], isSplitKernelHW is: [%u], groupEnlarge is: [%u]",
+        blockTiling_.coreBindDirection, blockTiling_.isSplitKernelHW, blockTiling_.groupEnlarge);
     return tilingKey;
 }
 
@@ -929,9 +930,9 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckFormat()
         filterDesc == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropFilterV2", "filterDesc is null"),
         return false);
     auto filter_format = static_cast<ge::Format>(ge::GetPrimaryFormat(filterDesc->GetStorageFormat()));
-    deterNotSupportFormat_ = (fmapFormat != ge::FORMAT_NCDHW && fmapFormat != ge::FORMAT_NDHWC) || filter_format !=
-                             ge::FORMAT_NCDHW ||
-                             (dedyFormat != ge::FORMAT_NCDHW && dedyFormat != ge::FORMAT_NDHWC);
+    deterNotSupportFormat_ = (fmapFormat != ge::FORMAT_NCDHW && fmapFormat != ge::FORMAT_NDHWC) ||
+                             (dedyFormat != ge::FORMAT_NCDHW && dedyFormat != ge::FORMAT_NDHWC) ||
+                             filter_format != ge::FORMAT_NCDHW;
 
     enableSplitW = (fmapFormat == ge::FORMAT_NCDHW && dedyFormat == ge::FORMAT_NCDHW) ||
                    (fmapFormat == ge::FORMAT_NDHWC && dedyFormat == ge::FORMAT_NDHWC);
@@ -942,7 +943,6 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckFormat()
         ge::TypeUtils::FormatToSerialString(fmapFormat).c_str(),
         ge::TypeUtils::FormatToSerialString(dedyFormat).c_str(),
         ge::TypeUtils::FormatToSerialString(filter_format).c_str());
-
     return true;
 }
 
