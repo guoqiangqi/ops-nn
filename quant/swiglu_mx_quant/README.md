@@ -206,11 +206,12 @@ mxmxscale_shape = mxmxscale_shape + [2]  # 最后一维扩展为 2（实部和�
 ### 形状约束示例
 
 假设输入形状为 `[batch, seq_len, hidden_dim * 2]`，`dim=-1`，`axis=-1`，`blockSize=32`：
+y的shape：与x的shape维度一致，在activate_dim维度上y的shape是x的shape的一半
+mxscale的shape：根据x的shape和group的shape推导：mxscale的shape总维度比x多一维，最后一维等于2，当group的shape为None时，倒数第二维等于ceil(x的shape尾轴, 64)，前面各维度shape值与x的前若干维一致；当group不为None时，倒数第二维等于floor(x的shape尾轴, 64) + group_shape的尾轴值，前面各维度shape值与x的前若干维一致
 
 ```
 输入 x:           [batch, seq_len, hidden_dim * 2] (简写为B, S, 2H)
 SwiGLU 输出 act:  [batch, seq_len, hidden_dim]
-量化块数量:       ceil(hidden_dim / 32)
 输出 y:           [batch, seq_len, hidden_dim] (B, S, H)
 输出 mxscale:     [batch, seq_len, (ceil(hidden_dim/32)+1)//2, 2]
 ```
@@ -762,7 +763,7 @@ mxscale的dtype固定为float8_e8m0
 x的shape：2D-7D维度泛化，尾轴是4的倍数，所有轴乘积不大于200000000
 group的shape：两种情况任选其一：1D，尾轴取值在1到256之间；或 None 表示不存在
 y的shape：根据x的shape推导，尾轴是x的一半，其余轴与x一致
-mxscale的shape：根据x的shape和group的推导：mxscale的shape总维度比x多一维，最后一维等于2，当group的shape为None时，倒数第二维等于ceil(ceil(x的shape尾轴, 64), 2)，前面各维度shape值与x的前若干维一致；当group不为None时，倒数第二维等于ceil(x的shape尾轴, 64) + group_shape的尾轴值，前面各维度shape值与x的前若干维一致
+mxscale的shape：根据x的shape和group的推导：mxscale的shape总维度比x多一维，最后一维等于2，当group的shape为None时，倒数第二维等于ceil(x的shape尾轴, 64)，前面各维度shape值与x的前若干维一致；当group不为None时，倒数第二维等于floor(x的shape尾轴, 64) + group_shape的尾轴值，前面各维度shape值与x的前若干维一致
 
 ### CSV测试用例格式定义
 

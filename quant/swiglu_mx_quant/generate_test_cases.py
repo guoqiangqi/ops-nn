@@ -150,21 +150,19 @@ def derive_mxscale_shape(x_shape, group_shape):
     """
     推导mxscale的shape：
     - mxscale的shape总维度比x多一维，最后一维等于2
-    - 当group的shape为None时，倒数第二维等于ceil(ceil(x的shape尾轴, 64), 2)
-    - 当group不为None时，倒数第二维等于ceil(x的shape尾轴, 64) + group_shape的尾轴值
+    - 当group的shape为None时，倒数第二维等于ceil(x的shape尾轴, 64)
+    - 当group不为None时，倒数第二维等于floor(x的shape尾轴, 64) + group_shape的尾轴值
     - 前面各维度shape值与x的前若干维一致
     """
     x_last_dim = x_shape[-1]
 
     if group_shape is None:
-        # ceil(ceil(x_last_dim / 2 / 64, 1), 2) -> 确保结果是2的倍数
-        # 实际上 ceil(x_last_dim/2/64) 然后确保是2的倍数
-        scale_dim = math.ceil(x_last_dim / 2 / 64)
-        if scale_dim % 2 != 0:
-            scale_dim += 1
+        # ceil(x_last_dim / 64)
+        scale_dim = math.ceil(x_last_dim / 64)
     else:
         group_last_dim = group_shape[-1]
-        scale_dim = math.ceil(x_last_dim / 2 / 64) + group_last_dim
+        # floor(x_last_dim / 64) + group_last_dim
+        scale_dim = math.floor(x_last_dim / 64) + group_last_dim
 
     # mxscale的shape: x的前面维度 + [scale_dim, 2]
     mxscale_shape = list(x_shape[:-1]) + [scale_dim, 2]
