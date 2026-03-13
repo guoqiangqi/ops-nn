@@ -36,22 +36,6 @@ using namespace AscendC;
 using namespace AscendC::Te;
 using namespace Cmct::Gemm::QuantBatchMatmul;
 
-template<typename T>
-struct MyMakeNzLayout {
-__aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
-{
-    return AscendC::Te::MakeNzLayout<T>(row, column);
-}
-};
-
-template<typename T>
-struct MyMakeZnLayout {
-__aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
-{
-    return AscendC::Te::MakeZnLayout<T>(row, column);
-}
-};
-
 template <
     class DispatchPolicy_, class L1TileShape_, class L0TileShape_, class AType_, class LayoutA_, class BType_,
     class LayoutB_, class CType_, class LayoutC_, class BiasType_, class LayoutBias_, class TileCopy_,
@@ -114,8 +98,8 @@ public:
     constexpr static uint32_t FINAL_ACCUMULATION = 3;
     constexpr static uint32_t NON_FINAL_ACCUMULATION = 2;
 
-    using MakeLayoutAL1 = AscendC::Std::conditional_t<transA, MyMakeZnLayout<AType>, MyMakeNzLayout<AType>>;
-    using MakeLayoutBL1 = AscendC::Std::conditional_t<transB, MyMakeZnLayout<BType>, MyMakeNzLayout<BType>>;
+    using MakeLayoutAL1 = AscendC::Std::conditional_t<transA, AscendC::Te::ZnLayoutFormat<AType>, AscendC::Te::NzLayoutFormat<AType>>;
+    using MakeLayoutBL1 = AscendC::Std::conditional_t<transB, AscendC::Te::ZnLayoutFormat<BType>, AscendC::Te::NzLayoutFormat<BType>>;
 
     uint64_t abL1LoopCnt_{0};
     uint64_t scaleLoopCnt_{0};
@@ -238,7 +222,7 @@ public:
             auto curPadAKL1 = curPadBKL1;
 
             // A, B GM->L1; 先slice再copy
-            auto layoutAL1 = MakeLayoutAL1::Execute(curM, curPadAKL1);
+            auto layoutAL1 = MakeLayoutAL1{}(curM, curPadAKL1);
             auto tensorAL1 = AscendC::Te::MakeTensor(
                 AscendC::Te::MakeL1memPtr((__cbuf__ AType*)l1BufferAOffset_[l1BufId]), layoutAL1);
             auto gmBlockA = gmA(AscendC::Te::MakeCoord(0, iter0 * kL1_), AscendC::Te::MakeShape(curM, curGmAKL1));
@@ -248,7 +232,7 @@ public:
                     AscendC::Te::CopyTraits<AscendC::Te::CopyGM2L1, AscendC::Te::DataCopyTraitDefault>>{},
                 tensorAL1, gmBlockA);
 
-            auto layoutBL1 = MakeLayoutBL1::Execute(curPadBKL1, curN);
+            auto layoutBL1 = MakeLayoutBL1{}(curPadBKL1, curN);
             auto tensorBL1 = AscendC::Te::MakeTensor(
                 AscendC::Te::MakeL1memPtr((__cbuf__ BType*)l1BufferBOffset_[l1BufId]), layoutBL1);
             auto gmBlockB = gmB(AscendC::Te::MakeCoord(iter0 * kL1_, 0), AscendC::Te::MakeShape(curGmBKL1, curN));
