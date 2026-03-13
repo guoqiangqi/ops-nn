@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file prelu.cpp
+ * \file p_relu_def.cpp
  * \brief prelu def
  */
 
