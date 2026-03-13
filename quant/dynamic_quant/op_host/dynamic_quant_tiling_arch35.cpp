@@ -437,6 +437,7 @@ ge::graphStatus DynamicQuantRegbaseTiling::DoEmptyTensorTiling(gert::TilingConte
     context->SetTilingKey(tilingKey);
 
     size_t* workSpaces = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, workSpaces);
     workSpaces[0] = SYS_WORKSPACE_SIZE;
     OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetRawTilingData());
     auto rawTilingData = context->GetRawTilingData();
@@ -749,6 +750,8 @@ ge::graphStatus DynamicQuantRegbaseTiling::RunFusionKernelTiling(gert::TilingCon
     PrintTilingData(context);
 
     size_t* workSpaces = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, workSpaces);
+
     size_t normalWorkSpace = coreNum * sizeof(float);
     size_t perChannelWorkSpace = totalBatchLen * nLen * sizeof(float);
     workSpaces[0] = SYS_WORKSPACE_SIZE;
