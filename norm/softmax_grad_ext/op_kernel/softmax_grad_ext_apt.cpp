@@ -17,7 +17,6 @@
 #include "arch35/softmax_grad_ext_ar_small_r.h"
 #include "arch35/softmax_grad_ext_ar_recompute.h"
 
-using namespace AscendC;
 using namespace SoftmaxGradExt;
 
 namespace {

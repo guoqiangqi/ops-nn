@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file SOFTMAX_GRAD_EXT_AR_SMALL_R.h
+ * \file softmax_grad_ext_ar_small_r.h
  * \brief
  */
 
@@ -21,13 +21,10 @@
 #include "kernel_operator.h"
 #include "softmax_grad_ext_base.h"
 
-namespace SoftmaxGradExt
-{
-using namespace AscendC;
+namespace SoftmaxGradExt {
 
 template <typename T>
-class SoftmaxGradExtARSmallR
-{
+class SoftmaxGradExtARSmallR {
     static constexpr int32_t BUFFER_NUM_TWO = 2;
     static constexpr int32_t BUFFER_NUM_ONE = 1;
     static constexpr int32_t BUFFER_DEPTH = 1;
@@ -51,7 +48,8 @@ public:
 private:
     __aicore__ inline void CopyInAndTransPose(int64_t xGmOffset, uint32_t curTileALen);
     __aicore__ inline void CalcReduceSum(
-        const __ubuf__ T* gradLocalAddr, const __ubuf__ T* x1LocalAddr, __ubuf__ float* xSumLocalAddr, uint32_t curTileALen);
+        const __ubuf__ T* gradLocalAddr, const __ubuf__ T* x1LocalAddr, __ubuf__ float* xSumLocalAddr,
+        uint32_t curTileALen);
     __aicore__ inline void CalcOutput(
         const __ubuf__ T* gradLocalAddr, const __ubuf__ T* x1LocalAddr, const __ubuf__ T* x2LocalAddr,
         const __ubuf__ float* xSumLocalAddr, __ubuf__ T* yTempLocalAddr, uint32_t curTileALen);
@@ -59,6 +57,7 @@ private:
     __aicore__ inline void CalcTransposeB16(LocalTensor<T> yTempLocal, uint32_t curTileALen);
     __aicore__ inline void CalcTransposeB32(LocalTensor<T> yTempLocal, uint32_t curTileALen);
     __aicore__ inline void CopyOutY(int64_t yGmOffset, uint32_t curTileALen);
+
 private:
     const SoftmaxGradExtARSmallRTilingData* tilingData_;
 
@@ -138,22 +137,22 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::Process()
     }
     if (tilingData_->x2IsScalar) {
         LocalTensor<T> x2Local_ = x2ScalarQueue_.AllocTensor<T>();
-        DataCopyExtParams copyParams{ static_cast<uint16_t>(1), static_cast<uint32_t>(sizeof(T)),
-            static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0) };
-        DataCopyPadExtParams<T> padParams{true, static_cast<uint8_t>(0), static_cast<uint8_t>(0),
-            static_cast<T>(0.0) };
+        DataCopyExtParams copyParams{
+            static_cast<uint16_t>(1), static_cast<uint32_t>(sizeof(T)), static_cast<uint32_t>(0),
+            static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+        DataCopyPadExtParams<T> padParams{true, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<T>(0.0)};
         DataCopyPad<T>(x2Local_, x2Gm_[0], copyParams, padParams);
         event_t eventIdMTE2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
         SetFlag<HardEvent::MTE2_S>(eventIdMTE2ToS);
         WaitFlag<HardEvent::MTE2_S>(eventIdMTE2ToS);
-        if constexpr(xIsFp32_) {
+        if constexpr (xIsFp32_) {
             x2ScalarValueB32 = x2Local_.GetValue(0);
         } else {
             x2ScalarValueB16 = x2Local_.GetValue(0);
         }
         x2ScalarQueue_.FreeTensor(x2Local_);
     }
-    
+
     int64_t xOffsetBase = blockIdx_ * tilingData_->aPerHeadCore * rLen_;
     uint32_t curTileALen = (ubLoopNum_ == 1) ? ubFactorTail_ : ubFactor_;
     uint32_t nextTileALen = curTileALen;
@@ -226,7 +225,7 @@ template <typename T>
 __aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcReduceSum(
     const __ubuf__ T* gradLocalAddr, const __ubuf__ T* x1LocalAddr, __ubuf__ float* xSumLocalAddr, uint32_t curTileALen)
 {
-    uint32_t aLen = ops::CeilAlign(curTileALen, static_cast<uint32_t>(aTileBase_)); 
+    uint32_t aLen = ops::CeilAlign(curTileALen, static_cast<uint32_t>(aTileBase_));
     uint16_t rLen = static_cast<uint16_t>(rLen_);
     uint16_t loopA0Num = ops::CeilDiv(aLen, VL_FP32);
 
@@ -244,18 +243,24 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcReduceSum(
             for (uint16_t k = 0; k < loopA0Num; k++) {
                 pregMask = MicroAPI::UpdateMask<float>(sreg);
                 uint32_t xOffset = i * aLen + k * VL_FP32;
-                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(vregSum, (__ubuf__ float*)xSumLocalAddr + k * VL_FP32);
+                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(
+                    vregSum, (__ubuf__ float*)xSumLocalAddr + k * VL_FP32);
                 if constexpr (xIsFp32_) {
-                    MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(vregX0, (__ubuf__ float*)gradLocalAddr + xOffset);
-                    MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(vregX1, (__ubuf__ float*)x1LocalAddr + xOffset);
-                } else {  // fp16, bf16
-                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX0B16, ((__ubuf__ T*)gradLocalAddr + xOffset));
-                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX1B16, ((__ubuf__ T*)x1LocalAddr + xOffset));
+                    MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(
+                        vregX0, (__ubuf__ float*)gradLocalAddr + xOffset);
+                    MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(
+                        vregX1, (__ubuf__ float*)x1LocalAddr + xOffset);
+                } else { // fp16, bf16
+                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                        vregX0B16, ((__ubuf__ T*)gradLocalAddr + xOffset));
+                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                        vregX1B16, ((__ubuf__ T*)x1LocalAddr + xOffset));
                     MicroAPI::Cast<float, T, castTraitFp16ToFp32>(vregX0, vregX0B16, pregMask);
                     MicroAPI::Cast<float, T, castTraitFp16ToFp32>(vregX1, vregX1B16, pregMask);
                 }
                 MicroAPI::MulAddDst(vregSum, vregX0, vregX1, pregMask);
-                MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM>((__ubuf__ float*)xSumLocalAddr + k * VL_FP32, vregSum, pregMask);
+                MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM>(
+                    (__ubuf__ float*)xSumLocalAddr + k * VL_FP32, vregSum, pregMask);
             }
         }
     }
@@ -291,15 +296,22 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcOutput(
             for (uint16_t k = 0; k < loopA0Num; k++) {
                 pregMask = MicroAPI::UpdateMask<float>(sreg);
                 uint32_t xOffset = i * aLen + k * VL_FP32;
-                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(vregSum, (__ubuf__ float*)xSumLocalAddr + k * VL_FP32);
+                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(
+                    vregSum, (__ubuf__ float*)xSumLocalAddr + k * VL_FP32);
                 if constexpr (xIsFp32_) {
-                    MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(vregX0, (__ubuf__ float*)gradLocalAddr + xOffset);
-                    MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(vregX1, (__ubuf__ float*)x1LocalAddr + xOffset);
-                    MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(vregX2, (__ubuf__ float*)x2LocalAddr + xOffset);
+                    MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(
+                        vregX0, (__ubuf__ float*)gradLocalAddr + xOffset);
+                    MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(
+                        vregX1, (__ubuf__ float*)x1LocalAddr + xOffset);
+                    MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(
+                        vregX2, (__ubuf__ float*)x2LocalAddr + xOffset);
                 } else {
-                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX0B16, ((__ubuf__ T*)gradLocalAddr + xOffset));
-                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX1B16, ((__ubuf__ T*)x1LocalAddr + xOffset));
-                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX2B16, ((__ubuf__ T*)x2LocalAddr + xOffset));
+                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                        vregX0B16, ((__ubuf__ T*)gradLocalAddr + xOffset));
+                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                        vregX1B16, ((__ubuf__ T*)x1LocalAddr + xOffset));
+                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                        vregX2B16, ((__ubuf__ T*)x2LocalAddr + xOffset));
                     MicroAPI::Cast<float, T, castTraitFp16ToFp32>(vregX0, vregX0B16, pregMask);
                     MicroAPI::Cast<float, T, castTraitFp16ToFp32>(vregX1, vregX1B16, pregMask);
                     MicroAPI::Cast<float, T, castTraitFp16ToFp32>(vregX2, vregX2B16, pregMask);
@@ -310,9 +322,10 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcOutput(
                 MicroAPI::Mul(vregResult, vregSub, vregX2, pregMask);
                 if constexpr (xIsFp32_) {
                     MicroAPI::DataCopy((__ubuf__ float*)yTempLocalAddr + xOffset, vregResult, pregMask);
-                } else {  // fp16、bf16
+                } else { // fp16、bf16
                     MicroAPI::Cast<T, float, castTraitFp32ToFp16>(vregResultB16, vregResult, pregMask);
-                    MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_PACK_B32>((__ubuf__ T*)yTempLocalAddr + xOffset, vregResultB16, pregMask);
+                    MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_PACK_B32>(
+                        (__ubuf__ T*)yTempLocalAddr + xOffset, vregResultB16, pregMask);
                 }
             }
         }
@@ -320,10 +333,9 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcOutput(
 }
 
 template <typename T>
-__aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcTranspose(
-    LocalTensor<T> yTempLocal, uint32_t curTileALen)
+__aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcTranspose(LocalTensor<T> yTempLocal, uint32_t curTileALen)
 {
-    if constexpr(xIsFp32_) {
+    if constexpr (xIsFp32_) {
         CalcTransposeB32(yTempLocal, curTileALen);
     } else {
         CalcTransposeB16(yTempLocal, curTileALen);
@@ -331,11 +343,10 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcTranspose(
 }
 
 template <typename T>
-__aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcTransposeB32(
-    LocalTensor<T> yTempLocal, uint32_t curTileALen)
+__aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcTransposeB32(LocalTensor<T> yTempLocal, uint32_t curTileALen)
 {
     LocalTensor<T> yLocal = yQueue_.AllocTensor<T>();
-    uint32_t aLen = ops::CeilAlign(curTileALen, static_cast<uint32_t>(aTileBase_)); 
+    uint32_t aLen = ops::CeilAlign(curTileALen, static_cast<uint32_t>(aTileBase_));
     int32_t rRepeartTimes = ops::CeilDiv(static_cast<int64_t>(rAligned_), rTileBase_);
     for (int32_t i = 0; i < rRepeartTimes; i++) {
         TransDataTo5HDParams params;
@@ -354,7 +365,8 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcTransposeB32(
         for (int32_t j = 0; j < DATA_BLOCK_COUNT_HALF; j++) {
             uint32_t offset = DATA_BLOCK_COUNT_HALF * i + DATA_BLOCK_COUNT_HALF * rRepeartTimes * j;
             dstLocalList[j * CONST_TWO] = yLocal[offset];
-            dstLocalList[j * CONST_TWO + 1] = yLocal[offset + DATA_BLOCK_COUNT_HALF * DATA_BLOCK_COUNT_HALF * rRepeartTimes];
+            dstLocalList[j * CONST_TWO + 1] =
+                yLocal[offset + DATA_BLOCK_COUNT_HALF * DATA_BLOCK_COUNT_HALF * rRepeartTimes];
         }
 
         AscendC::TransDataTo5HD(dstLocalList, srcLocalList, params);
@@ -363,11 +375,10 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcTransposeB32(
 }
 
 template <typename T>
-__aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcTransposeB16(
-    LocalTensor<T> yTempLocal, uint32_t curTileALen)
+__aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcTransposeB16(LocalTensor<T> yTempLocal, uint32_t curTileALen)
 {
     LocalTensor<T> yLocal = yQueue_.AllocTensor<T>();
-    uint32_t aLen = ops::CeilAlign(curTileALen, static_cast<uint32_t>(aTileBase_)); 
+    uint32_t aLen = ops::CeilAlign(curTileALen, static_cast<uint32_t>(aTileBase_));
     int32_t rRepeartTimes = ops::CeilDiv(static_cast<int64_t>(rAligned_), rTileBase_);
 
     for (int32_t i = 0; i < rRepeartTimes; i++) {
@@ -385,7 +396,7 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcTransposeB16(
             srcLocalList[j] = yTempLocal[offset];
         }
         for (int32_t j = 0; j < DATA_BLOCK_COUNT; j++) {
-            uint32_t offset = rTileBase_ * i + rAligned_ * j; 
+            uint32_t offset = rTileBase_ * i + rAligned_ * j;
             dstLocalList[j] = yLocal[offset];
         }
         AscendC::TransDataTo5HD<T>(dstLocalList, srcLocalList, params);
@@ -394,8 +405,7 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcTransposeB16(
 }
 
 template <typename T>
-__aicore__ inline void SoftmaxGradExtARSmallR<T>::CopyInAndTransPose(
-    int64_t xGmOffset, uint32_t curTileALen)
+__aicore__ inline void SoftmaxGradExtARSmallR<T>::CopyInAndTransPose(int64_t xGmOffset, uint32_t curTileALen)
 {
     static constexpr MultiCopyConfig config = {false};
     uint32_t aAligned = ops::CeilAlign(curTileALen, static_cast<uint32_t>(aTileBase_));
@@ -420,7 +430,7 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CopyInAndTransPose(
 
     if (tilingData_->x2IsScalar == 1) {
         LocalTensor<T> x2Local_ = x2Queue_.AllocTensor<T>();
-        if constexpr(xIsFp32_) {
+        if constexpr (xIsFp32_) {
             Duplicate<T>(x2Local_, x2ScalarValueB32, aAligned * rLen_);
         } else {
             Duplicate<T>(x2Local_, x2ScalarValueB16, aAligned * rLen_);
@@ -446,6 +456,6 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CopyOutY(int64_t yGmOffset, ui
     yQueue_.FreeTensor(yLocal);
 }
 
-}  // namespace SoftmaxGradExtOps
+} // namespace SoftmaxGradExt
 
 #endif
