@@ -312,7 +312,6 @@ void Conv3DDWV2BasicBlockTiling::InitBaseMNK()
         blockTiling_.dbL0C = DB_ON;
     }
 
-    uint64_t fractalSize0 = tilingData_.dwTiling.channelSize;
     uint64_t aL0Max = static_cast<uint64_t>(blockTiling_.blockBaseK) * blockTiling_.blockBaseM;
     uint64_t bL0Max = static_cast<uint64_t>(blockTiling_.blockBaseK) * blockTiling_.blockBaseN;
 
@@ -324,7 +323,6 @@ void Conv3DDWV2BasicBlockTiling::InitBaseMNK()
     blockTiling_.blockBaseN = std::min(static_cast<uint64_t>(blockTiling_.blockBaseN), alignedNValue);
 
     // K方向不够一个基本块，适应性调小BaseK，否则根据BaseM和BaseN的情况调大BaseK并进行搬运对齐
-    uint64_t c0 = static_cast<uint64_t>(BLOCK_CUBE);
     uint64_t alignedKValue = Ops::Base::CeilAlign(mmInfo_.kValue, static_cast<uint64_t>(BLOCK_CUBE));
     if (alignedKValue < blockTiling_.blockBaseK) {
         blockTiling_.blockBaseK = alignedKValue;
@@ -520,25 +518,25 @@ bool Conv3DDWV2BasicBlockTiling::ShrinkBlockBaseK()
     uint64_t fractalSize0 = tilingData_.dwTiling.channelSize;
     uint64_t deltaL1LoadSize = CalculateL1SizeGap();
     // 基本块K方向每减小C0, L1A装载大小减小deltaAl1PerC0
-    uint64_t deltaAl1PerC0 = blockTiling_.blockBaseM * fractalSize0 * dtypeByte_;
+    uint64_t deltaAl1PerC0 = blockTiling_.blockBaseM * BLOCK_CUBE * dtypeByte_;
 
     uint32_t bL1Cin1CopyLen = CalculateBl1Cin1CopyLen(blockTiling_.blockBaseN);
     // 基本块K方向每减小C0, L1B装载大小减小deltaAl1PerC0, 本身这个过程是阶跃的, 此处做线性处理
     uint64_t deltaBl1PerC0 = Ops::Base::CeilDiv(bL1Cin1CopyLen * fractalSize0 * runInfo_.wi * runInfo_.stride_h
-                                            * fractalSize0 * dtypeByte_, static_cast<uint64_t>(runInfo_.wo));
+                                            * BLOCK_CUBE * dtypeByte_, static_cast<uint64_t>(runInfo_.wo));
 
     // 线性处理后, deltaBl1PerC0一定不小于实际每C0减小, 所以c0ShrinkCount不会大于实际需减小C0数量
     uint64_t c0ShrinkCount = Ops::Base::CeilDiv(deltaL1LoadSize, deltaAl1PerC0 + deltaBl1PerC0);
     uint64_t newBaseK = 0;
-    if (blockTiling_.blockBaseK > c0ShrinkCount * fractalSize0) {
-        newBaseK = blockTiling_.blockBaseK - c0ShrinkCount * fractalSize0;
+    if (blockTiling_.blockBaseK > c0ShrinkCount * BLOCK_CUBE) {
+        newBaseK = blockTiling_.blockBaseK - c0ShrinkCount * BLOCK_CUBE;
     }
-    if (newBaseK >= fractalSize0) {
+    if (newBaseK >= BLOCK_CUBE) {
         blockTiling_.blockBaseK = newBaseK;
-        while(blockTiling_.blockBaseK > fractalSize0 && IsCurBlockL1Invalid()) {
-            blockTiling_.blockBaseK -= fractalSize0;
+        while(blockTiling_.blockBaseK > BLOCK_CUBE && IsCurBlockL1Invalid()) {
+            blockTiling_.blockBaseK -= BLOCK_CUBE;
             int32_t woModBlockBaseK = runInfo_.wo % std::max(static_cast<int32_t>(blockTiling_.blockBaseK), int32_t(1));
-            int32_t woModFractalSize0 = runInfo_.wo % std::max(static_cast<int32_t>(fractalSize0), int32_t(1));
+            int32_t woModFractalSize0 = runInfo_.wo % std::max(static_cast<int32_t>(BLOCK_CUBE), int32_t(1));
             if (static_cast<int32_t>(blockTiling_.blockBaseK) <= runInfo_.wo
                 && (woModBlockBaseK == int32_t(0) || woModFractalSize0 != int32_t(0))) {
                 break;
@@ -548,7 +546,7 @@ bool Conv3DDWV2BasicBlockTiling::ShrinkBlockBaseK()
             return true;
         }
     } else {
-        blockTiling_.blockBaseK = fractalSize0;
+        blockTiling_.blockBaseK = BLOCK_CUBE;
     }
     return false;
 }
@@ -558,18 +556,18 @@ void Conv3DDWV2BasicBlockTiling::ShrinkBlockBaseMN()
     uint64_t kernelHW = static_cast<uint64_t>(runInfo_.kh * runInfo_.kw);
     uint64_t fractalSize0 = tilingData_.dwTiling.channelSize;
     // M和N方向减小, 首先让M和N大小平齐
-    while (blockTiling_.blockBaseM > fractalSize0 && blockTiling_.blockBaseM > blockTiling_.blockBaseN
+    while (blockTiling_.blockBaseM > BLOCK_CUBE && blockTiling_.blockBaseM > blockTiling_.blockBaseN
             && IsCurBlockL1Invalid()) {
-        blockTiling_.blockBaseM -= fractalSize0;
+        blockTiling_.blockBaseM -= BLOCK_CUBE;
     }
-    while (blockTiling_.blockBaseN > fractalSize0 && blockTiling_.blockBaseN > blockTiling_.blockBaseM
+    while (blockTiling_.blockBaseN > BLOCK_CUBE && blockTiling_.blockBaseN > blockTiling_.blockBaseM
             && IsCurBlockL1Invalid()) {
-        blockTiling_.blockBaseN -= fractalSize0;
+        blockTiling_.blockBaseN -= BLOCK_CUBE;
     }
     if (!IsCurBlockL1Invalid()) {
         return;
     }
-    uint64_t deltaAl1PerC0 = blockTiling_.blockBaseK * fractalSize0 * dtypeByte_;
+    uint64_t deltaAl1PerC0 = blockTiling_.blockBaseK * BLOCK_CUBE * dtypeByte_;
     int32_t hoCal = 0;
     int32_t kBl1Size = blockTiling_.blockBaseK * blockTiling_.stepKb;
     if (kBl1Size % runInfo_.wo == 0 || runInfo_.wo % kBl1Size == 0) {
@@ -581,25 +579,25 @@ void Conv3DDWV2BasicBlockTiling::ShrinkBlockBaseMN()
     }
     int32_t hiCal = (hoCal - 1) * runInfo_.stride_h + (runInfo_.kh - 1) * runInfo_.dilation_h + 1;
     // 与K方向减小采用同样思路, 做线性化处理
-    uint64_t deltaBl1PerC0 = Ops::Base::CeilDiv(static_cast<uint64_t>(hiCal) * runInfo_.wi * fractalSize0 * dtypeByte_, kernelHW);
+    uint64_t deltaBl1PerC0 = Ops::Base::CeilDiv(static_cast<uint64_t>(hiCal) * runInfo_.wi * BLOCK_CUBE * dtypeByte_, kernelHW);
     uint64_t deltaL1LoadSize = CalculateL1SizeGap();
     uint32_t c0ShrinkCount = Ops::Base::CeilDiv(deltaL1LoadSize, deltaAl1PerC0 + deltaBl1PerC0);
-    if (static_cast<uint64_t>(blockTiling_.blockBaseM) < (c0ShrinkCount + 1) * fractalSize0) {
-        blockTiling_.blockBaseM = fractalSize0;
-        blockTiling_.blockBaseN = fractalSize0;
+    if (static_cast<uint64_t>(blockTiling_.blockBaseM) < (c0ShrinkCount + 1) * BLOCK_CUBE) {
+        blockTiling_.blockBaseM = BLOCK_CUBE;
+        blockTiling_.blockBaseN = BLOCK_CUBE;
         return;
     }
-    blockTiling_.blockBaseM -= (c0ShrinkCount * fractalSize0);
+    blockTiling_.blockBaseM -= (c0ShrinkCount * BLOCK_CUBE);
     blockTiling_.blockBaseN = blockTiling_.blockBaseM;
     uint32_t bL1Cin1CopyLen = CalculateBl1Cin1CopyLen(blockTiling_.blockBaseN);
 
-    while (blockTiling_.blockBaseM > fractalSize0 && IsCurBlockL1Invalid()) {
+    while (blockTiling_.blockBaseM > BLOCK_CUBE && IsCurBlockL1Invalid()) {
         uint32_t newBl1Cin1CopyLen = CalculateBl1Cin1CopyLen(blockTiling_.blockBaseM);// 向上取整，拖尾时默认多搬一行
         if (newBl1Cin1CopyLen < bL1Cin1CopyLen) {
             blockTiling_.blockBaseN = blockTiling_.blockBaseM;
             bL1Cin1CopyLen = newBl1Cin1CopyLen;
         } else {
-            blockTiling_.blockBaseM -= fractalSize0;
+            blockTiling_.blockBaseM -= BLOCK_CUBE;
         }
     }
 }
@@ -612,43 +610,42 @@ void Conv3DDWV2BasicBlockTiling::ShrinkBaseBlock()
     ShrinkBlockBaseMN();
 
     // M方向回调
-    uint64_t fractalSize0 = tilingData_.dwTiling.channelSize;
     uint32_t al1LoadSize = blockTiling_.stepKa * blockTiling_.blockBaseK * blockTiling_.stepM *
                            blockTiling_.blockBaseM * dtypeByte_ * blockTiling_.dbL1A;
     uint32_t bl1LoadSize = CalBL1Bound() * dtypeByte_ * blockTiling_.dbL1B;
     uint64_t deltaL1LoadSize = tilingData_.params.totalL1Size - al1LoadSize - bl1LoadSize;
-    uint64_t deltaAl1PerC0M = blockTiling_.blockBaseK * fractalSize0 * dtypeByte_;
+    uint64_t deltaAl1PerC0M = blockTiling_.blockBaseK * BLOCK_CUBE * dtypeByte_;
     uint64_t c0CompensateCountM = deltaL1LoadSize / std::max(deltaAl1PerC0M, uint64_t(1));
     uint64_t cL0Max = L0C_SIZE / dtypeByte_ / DB_ON;
-    uint64_t newBaseMc = std::max(cL0Max / blockTiling_.blockBaseM / fractalSize0,
-            static_cast<uint64_t>(1)) * fractalSize0;
-    blockTiling_.blockBaseM = std::min(blockTiling_.blockBaseM + c0CompensateCountM * fractalSize0, mmInfo_.mValue);
+    uint64_t newBaseMc = std::max(cL0Max / blockTiling_.blockBaseM / BLOCK_CUBE,
+            static_cast<uint64_t>(1)) * BLOCK_CUBE;
+    blockTiling_.blockBaseM = std::min(blockTiling_.blockBaseM + c0CompensateCountM * BLOCK_CUBE, mmInfo_.mValue);
     blockTiling_.blockBaseM = std::min(newBaseMc, static_cast<uint64_t>(blockTiling_.blockBaseM));
     // K方向回调
     uint32_t validBaseK = blockTiling_.blockBaseK;
     while (!IsCurBlockL1Invalid()) {
         validBaseK = blockTiling_.blockBaseK;
-        blockTiling_.blockBaseK += fractalSize0;
+        blockTiling_.blockBaseK += BLOCK_CUBE;
     }
     blockTiling_.blockBaseK = validBaseK;
 
     uint64_t aL0Max = L0A_SIZE / dtypeByte_ / DB_ON;
     uint64_t bL0Max = L0B_SIZE / dtypeByte_ / DB_ON;
 
-    uint64_t alignedKValue = Ops::Base::CeilAlign(mmInfo_.kValue, fractalSize0);
+    uint64_t alignedKValue = Ops::Base::CeilAlign(mmInfo_.kValue, static_cast<uint64_t>(BLOCK_CUBE));
     if (alignedKValue < blockTiling_.blockBaseK) {
         blockTiling_.blockBaseK = alignedKValue;
     } else {
         // 根据调小后的BaseM和BaseN调大BaseK
-        uint64_t newBaseKa = std::max(aL0Max / blockTiling_.blockBaseM / fractalSize0,
-            static_cast<uint64_t>(1)) * fractalSize0;
-        uint64_t newBaseKb = std::max(bL0Max / blockTiling_.blockBaseN / fractalSize0,
-            static_cast<uint64_t>(1)) * fractalSize0;
+        uint64_t newBaseKa = std::max(aL0Max / blockTiling_.blockBaseM / BLOCK_CUBE,
+            static_cast<uint64_t>(1)) * BLOCK_CUBE;
+        uint64_t newBaseKb = std::max(bL0Max / blockTiling_.blockBaseN / BLOCK_CUBE,
+            static_cast<uint64_t>(1)) * BLOCK_CUBE;
         uint64_t newBaseK = std::min(std::min(newBaseKa, newBaseKb), alignedKValue);
         blockTiling_.blockBaseK = std::min(newBaseK, static_cast<uint64_t>(blockTiling_.blockBaseK));
 
         // K在不超过L0约束情况下，优先满足搬运对齐
-        if (runInfo_.wo < static_cast<int32_t>(blockTiling_.blockBaseK) && runInfo_.wo % fractalSize0 == 0) {
+        if (runInfo_.wo < static_cast<int32_t>(blockTiling_.blockBaseK) && runInfo_.wo % BLOCK_CUBE == 0) {
             blockTiling_.blockBaseK = blockTiling_.blockBaseK / runInfo_.wo * runInfo_.wo;
         }
     }
