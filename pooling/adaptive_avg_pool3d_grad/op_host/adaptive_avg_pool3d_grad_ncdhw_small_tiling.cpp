@@ -32,6 +32,7 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::InitializationVars()
     baseData.availableUb = ubSize_ - UB_RESVERVED_SIZE; 
     baseData.totalCoreNum = coreNum_; 
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
+    baseData.maxDataNumInOneBlock = baseData.ubBlockSize / baseData.inputBytes;  
     baseData.proDataNumInOneBeat = baseData.vRegSize / baseData.inputBytes;  //一拍处理多少数
     baseData.inputNCSize = inputData.nX * inputData.cX; 
     //todo：考虑kernel是否特殊处理
