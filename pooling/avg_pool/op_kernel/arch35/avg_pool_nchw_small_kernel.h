@@ -142,13 +142,13 @@ __aicore__ inline void AvgPoolSmallKernel<T>::BaseCompute()
     if (tilingData_->splitMode != SPLIT_COLS) {
         colsInUb = tilingData_->wInDim;
     } else {
-        colsInUb = ops::Aligned(colsInUb, static_cast<uint32_t>(platform::GetUbBlockSize() / sizeof(T)));
+        colsInUb = ops::Aligned(colsInUb, static_cast<uint32_t>(Ops::Base::GetUbBlockSize() / sizeof(T)));
     }
 
     LocalTensor<U> indexLocal = indexBuf_.Get<U>();
     uint32_t batchElementsIn = tilingData_->hInDim * tilingData_->wInDim;
     if (isSparse) {
-        uint32_t elemNum = platform::GetUbBlockSize() / sizeof(T);
+        uint32_t elemNum = Ops::Base::GetUbBlockSize() / sizeof(T);
         batchElementsIn = Ops::Base::CeilAlign(static_cast<uint32_t>(outUbFactorH * kH * tilingData_->wInDim), elemNum);
         GenGatherIndex<U, GATHER_MODE>(outUbFactorH, outUbFactorW, batchElementsIn, colsInUb, kH, sW, indexLocal);
     } else {
@@ -208,7 +208,7 @@ __aicore__ inline void AvgPoolSmallKernel<T>::CopyInMultiRowsSparse(int64_t offs
     padExtParams.rightPadding = 0;
     padExtParams.paddingValue = 0;
     if (tilingData_->splitMode != SPLIT_COLS) {
-        uint32_t elemNum = platform::GetUbBlockSize() / sizeof(T);
+        uint32_t elemNum = Ops::Base::GetUbBlockSize() / sizeof(T);
         extParams.blockCount = param.outRows;
         extParams.blockLen = tilingData_->kH * tilingData_->wInDim * sizeof(T);
         extParams.srcStride = (tilingData_->sH - tilingData_->kH) * tilingData_->wInDim * sizeof(T);
@@ -223,7 +223,7 @@ __aicore__ inline void AvgPoolSmallKernel<T>::CopyInMultiRowsSparse(int64_t offs
         DataCopyPad<T, PaddingMode::Compact>(xLocal, xGm_[offset], extParams, padExtParams);
         ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
     } else {
-        uint32_t dstStride = (colsInUb - inCols) * sizeof(T) / platform::GetUbBlockSize();
+        uint32_t dstStride = (colsInUb - inCols) * sizeof(T) / Ops::Base::GetUbBlockSize();
         extParams.blockCount = tilingData_->kH;
         extParams.blockLen = inCols * sizeof(T);
         extParams.srcStride = (tilingData_->wInDim - inCols) * sizeof(T);
@@ -261,7 +261,7 @@ __aicore__ inline void AvgPoolSmallKernel<T>::CopyInMultiRows(int64_t offset, in
         extParams.dstStride = 0;
         DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
     } else {
-        uint32_t dstStride = (colsInUb - blockLen) * sizeof(T) / platform::GetUbBlockSize();
+        uint32_t dstStride = (colsInUb - blockLen) * sizeof(T) / Ops::Base::GetUbBlockSize();
         DataCopyExtParams extParams;
         extParams.blockCount = blockCount;
         extParams.blockLen = blockLen * sizeof(T);
@@ -313,7 +313,7 @@ __aicore__ inline void AvgPoolSmallKernel<T>::ComputeMultiBatch(const ComputePar
     auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
     __local_mem__ M* xLocalAddr = (__local_mem__ M*)xLocal.GetPhyAddr();
     __local_mem__ M* dstLocalAddr = (__local_mem__ M*)maxOutLocal.GetPhyAddr();
-    constexpr uint16_t repeatElm = platform::GetVRegSize() / sizeof(U);
+    constexpr uint16_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
     uint32_t outUbFactorW = param.outCols;
     uint32_t outUbFactorH = param.outRows;
 
@@ -363,7 +363,7 @@ __aicore__ inline void AvgPoolSmallKernel<T>::ComputeMultiRow(const ComputeParam
     uint16_t sH = param.sH;
     uint16_t sW = param.sW;
     uint16_t loopN = param.n;
-    constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(U);
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
     uint16_t hFactor = static_cast<uint16_t>(repeatElm / outUbFactorW);
     uint16_t loopH = static_cast<uint16_t>(outUbFactorH / hFactor);
     uint16_t tailH = static_cast<uint16_t>(outUbFactorH - loopH * hFactor);
@@ -399,7 +399,7 @@ __aicore__ inline void AvgPoolSmallKernel<T>::ComputeSingleRow(const ComputePara
     auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
     __local_mem__ M* xLocalAddr = (__local_mem__ M*)xLocal.GetPhyAddr();
     __local_mem__ M* dstLocalAddr = (__local_mem__ M*)maxOutLocal.GetPhyAddr();
-    constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(U);
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
     uint32_t outUbFactorW = param.outCols;
     uint32_t outUbFactorH = param.outRows;
     uint32_t ubFactorN = tilingData_->ubFactorN;
@@ -461,7 +461,7 @@ __aicore__ inline void AvgPoolSmallKernel<T>::ComputeSingleKernel(const ComputeP
     auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
     __local_mem__ M* xLocalAddr = (__local_mem__ M*)xLocal.GetPhyAddr();
     __local_mem__ M* dstLocalAddr = (__local_mem__ M*)maxOutLocal.GetPhyAddr();
-    constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(U);
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
     uint32_t outUbFactorW = param.outCols;
     uint32_t outUbFactorH = param.outRows;
     uint32_t ubFactorN = param.n;
