@@ -5,7 +5,7 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
 |  <term>Atlas 推理系列产品</term>    |     ×    |
@@ -14,22 +14,50 @@
 |  <term>Kirin 9030 处理器系列产品</term> | √ |
 
 ## 功能说明
-- 算子功能：在Swish门控线性单元激活函数前后添加dequant和quant操作，实现x的DequantSwigluQuant计算。  
-- 计算公式：  
+- 算子功能：在Swish门控线性单元激活函数前后添加dequant和quant操作，实现x的DequantSwigluQuant计算。在Atlas A2和Atlas A3芯片上，swigluMode、clampLimit、gluAlpha和gluBias四个参数用于GPT-OSS变体SwiGLU的使用；在昇腾950芯片上使用该接口时，需要给这四个参数设置默认值。 
+- swigluMode为0时的计算公式：  
 
   $$
-  dequantOut = Dequant(x, weightScaleOptional, activationScaleOptional, biasOptional)
-  $$
-
-  $$
-  swigluOut = Swiglu(dequantOut)=Swish(A)*B
+  dequantOut_i = Dequant(x_i)
   $$
 
   $$
-  out = Quant(swigluOut, quantScaleOptional, quantOffsetOptional)
+  swigluOut_i = Swiglu(dequantOut_i)=Swish(A_i)*B_i
   $$
 
-  其中，A表示dequantOut的前半部分，B表示dequantOut的后半部分。
+  $$
+  out_i = Quant(swigluOut_i)
+  $$
+
+  其中，A<sub>i</sub>表示dequantOut<sub>i</sub>的前半部分，B<sub>i</sub>表示dequantOut<sub>i</sub>的后半部分。
+
+- swigluMode为1时的计算公式：  
+
+  $$
+  dequantOut_i = Dequant(x_i)
+  $$
+
+  $$
+  x\_glu = x\_glu.clamp(min=None, max=clampLimit)
+  $$
+  
+  $$
+  x\_linear = x\_linear.clamp(min=-clampLimit, max=clampLimit)
+  $$
+
+  $$
+  out\_glu = x\_glu * sigmoid(gluAlpha * x\_glu)
+  $$
+
+  $$
+  swigluOut_i = out\_glu * (x\_linear + gluBias)
+  $$
+
+  $$
+  out_i = Quant(swigluOut_i)
+  $$
+
+  其中，x\_glu表示dequantOut<sub>i</sub>的偶数索引部分，x\_linear表示dequantOut<sub>i</sub>的奇数索引部分。
 
 
 ## 参数说明
@@ -134,6 +162,34 @@
       <td>-</td>
      </tr>
        <tr>
+      <td>swigluMode</td>
+      <td>属性</td>
+      <td>表示swiglu的计算模式。</td>
+      <td>INT64</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>clampLimit</td>
+      <td>属性</td>
+      <td>表示变体swiglu使用的门限值。</td>
+      <td>FLOAT</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>gluAlpha</td>
+      <td>属性</td>
+      <td>表示变体swiglu使用的参数。</td>
+      <td>FLOAT</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>gluBias</td>
+      <td>属性</td>
+      <td>表示变体swiglu使用的偏差参数。</td>
+      <td>FLOAT</td>
+      <td>-</td>
+     </tr>
+       <tr>
       <td>yOut</td>
       <td>输出</td>
       <td>-</td>
@@ -149,10 +205,10 @@
     </tr>
   </tbody></table>
 
-  - DequantSwigluQuant不包含dstType、roundModeOptional和activateDim参数。
 
 ## 约束说明
-
+- dstType、roundModeOptional、activateDim三个输入参数用于昇腾950芯片上使用。
+- swigluMode、clampLimit、gluAlpha和gluBias四个参数用于Atlas A2和Atlas A3芯片上GPT-OSS变体SwiGLU的使用；在昇腾950芯片上使用该接口时，需要给这四个参数设置默认值。
 - 输入x对应activateDim的维度需要是2的倍数，且x的维数必须大于1维。
 - 当输入x的数据类型为INT32时，weightScaleOptional不能为空；当输入x的数据类型不为INT32时，weightScaleOptional不允许输入，传入空指针。
 - 当输入x的数据类型不为INT32时，activationScaleOptional不允许输入，参数置为空指针。
