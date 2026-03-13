@@ -81,6 +81,8 @@ PatternUniqPtr MakePatternForLayernormV3(bool make_cast1_as_output, bool make_ad
     auto [y, mean, rstd] = es::LayerNormV3(cast1, gamma, beta);
     y = es::Cast(y, DT_FLOAT16);
     std::vector outputs{y, mean, rstd};
+
+
     if (make_cast1_as_output) outputs.emplace_back(cast1);
     if (make_add2_as_output) outputs.emplace_back(add2);
     graph_builder.BuildAndReset(outputs);
@@ -285,6 +287,15 @@ bool AddLayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>
     if (IsCast1HasControlEdge(match_result, kCast1CaptureIdx, kPassName)) {
         return false;
     }
+    NodeIo layer_norm_output;
+    OP_LOGE_IF(
+        match_result->GetCapturedTensor(kLayerNormCaptureIdx, layer_norm_output) != SUCCESS, false, kPassName,
+        "Failed to get layernorm in meetrequirements");
+    auto y_output_nodes = layer_norm_output.node.GetOutDataNodesAndPortIndexs(0);
+    if (y_output_nodes.size() != 1) {
+        return false;
+    }
+    std::vector<std::pair<GNodePtr, int32_t>> GNode::GetOutDataNodesAndPortIndexs(const int32_t index) const {
     return true;
 }
 
