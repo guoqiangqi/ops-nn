@@ -13,9 +13,9 @@
  * \brief
  */
 #include "softmax_grad_ext_tiling.h"
-#include "op_util.h"
-#include "inc/platform.h"
-#include "tiling/tiling_templates_registry.h"
+// #include "op_util.h"
+// #include "inc/platform.h"
+// #include "tiling/tiling_templates_registry.h"
 
 using namespace ge;
 
@@ -88,7 +88,7 @@ ge::graphStatus SoftmaxGradExtTilingARSmallR::PostTiling()
 {
     context_->SetBlockDim(usedCoreNums_);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = workspaceSize_;
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());

@@ -13,9 +13,9 @@
  * \brief
  */
 #include "softmax_grad_ext_tiling.h"
-#include "op_util.h"
-#include "inc/platform.h"
-#include "tiling/tiling_templates_registry.h"
+// #include "op_util.h"
+// #include "inc/platform.h"
+// #include "tiling/tiling_templates_registry.h"
 
 using namespace ge;
 
@@ -85,7 +85,7 @@ ge::graphStatus SoftmaxGradExtTilingAR::PostTiling()
 {
     context_->SetBlockDim(usedCoreNums_);                      // 设置实际使用的核数，即a1分成的块数
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1); // 获取工作空间
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = workspaceSize_; // 设置顶一个工作空间的大小为workspacesize
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize()); // 将tilingdata的内容保存到缓冲区
