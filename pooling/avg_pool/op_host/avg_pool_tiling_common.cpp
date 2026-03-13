@@ -14,6 +14,7 @@
  */
 //#include "external/exe_graph/runtime/shape.h"
 #include "op_host/tiling_templates_registry.h"
+#include "op_host/tiling_util.h"
 #include "util/platform_util.h"
 //#include "op_log.h"
 #include "error_util.h"
@@ -109,10 +110,10 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, AvgPoolInp
 {
     auto inputX = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
-    auto inputShape = Ops::Base::EnsureNotScalar(inputX->GetStorageShape());
+    auto inputShape = Ops::NN::OpTiling::EnsureNotScalar(inputX->GetStorageShape());
     auto outX = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outX);
-    auto outShape = Ops::Base::EnsureNotScalar(outX->GetStorageShape());
+    auto outShape = Ops::NN::OpTiling::EnsureNotScalar(outX->GetStorageShape());
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     auto dtype = inputDesc->GetDataType();
