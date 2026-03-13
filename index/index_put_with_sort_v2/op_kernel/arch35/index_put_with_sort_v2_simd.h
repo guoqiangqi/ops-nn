@@ -226,7 +226,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
             bool isFrontHalf = dupIdxStart_ == 0 && curIndex == preIndex && curIndex != nextIndex;
             bool isRearHalf = isRowLoopEnd && row == rowLen - 1 && curIndex == nextIndex;
 
-            if (isFullUniqueIdx || isFrontHalf || isRearHalf) {  //索引重复等于rowBlockFactor + 前半部分 + 后半部分
+            if ((isFullUniqueIdx || isFrontHalf || isRearHalf) && ACCUMULATE) {  //索引重复等于rowBlockFactor + 前半部分 + 后半部分
                 int64_t sumWsOfset = 0;
                 int64_t idxWsOfset = 0;
                 if (isFullUniqueIdx || isRearHalf) {
@@ -245,7 +245,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                 event_t eventIdMte3ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
                 SetFlag<HardEvent::MTE3_S>(eventIdMte3ToS);
                 WaitFlag<HardEvent::MTE3_S>(eventIdMte3ToS);
-            } else if (curIndex != preIndex && curIndex != nextIndex) {
+            } else if (curIndex != preIndex && curIndex != nextIndex && ACCUMULATE) {
                 int64_t gmOfset = curIndex + blockCol * tilingData_->colBlockFactor + colIdx * tilingData_->ubFactor;
                 if constexpr (IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8_t>::value || IsSameType<SELF_TYPE, bool>::value) {        
                     CopyOut<SELF_TYPE>(outputGm_[gmOfset], valueSumLocal, colLen);
