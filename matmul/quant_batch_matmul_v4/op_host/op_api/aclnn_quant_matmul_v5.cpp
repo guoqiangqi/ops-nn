@@ -41,7 +41,7 @@ static const size_t MX_SCALE_MAX_DIM = 3;
 static const size_t PENULTIMATE_DIM = 2;
 static const size_t MX_SCALE_LAST_DIM_SIZE = 2;  // MicroScaling场景下scale tensor最后一维的大小
 static const int64_t SUPPORTED_GROUP_SIZE = 32;
-static const int64_t MAX_SHAPE_SIZE__A8W4_INT = 29576;
+static const int64_t MAX_SHAPE_SIZE_A8W4_INT = 29576;
 static const int64_t SUPPORTED_GROUP_SIZE_A8W4_INT = 256;
 static const int64_t SUPPORTED_K_ALIGN_NUM = 64;
 static const int64_t SUPPORTED_N_ALIGN_NUM = 64;
@@ -481,12 +481,12 @@ static inline bool CheckScaleX1Shape(const TupleQuant& quantTensors, int64_t x1M
         // MX_SCALE_LAST_DIM_SIZE: x1Scale (m, k / GroupSize / MX_SCALE_LAST_DIM_SIZE, MX_SCALE_LAST_DIM_SIZE)
         if (x1Scale->GetViewShape().GetDim(0) != x1MDim ||
             x1Scale->GetViewShape().GetDim(1) != (groupDim / MX_SCALE_LAST_DIM_SIZE) ||
-            x1Scale->GetViewShape().GetDim(PENULTIMATE_DIM) != MX_SCALE_LAST_DIM_SIZE) {
+            x1Scale->GetViewShape().GetDim(2) != MX_SCALE_LAST_DIM_SIZE) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID,
-                "The x1Scale shape must be [%ld, %ld, %zu] for MxA8W4,which are [%ld, %ld, %ld]", x1MDim,
+                "The x1Scale shape must be [%ld, %ld, %zu] for MxA8W4, which are [%ld, %ld, %ld]", x1MDim,
                 (groupDim / MX_SCALE_LAST_DIM_SIZE), MX_SCALE_LAST_DIM_SIZE, x1Scale->GetViewShape().GetDim(0),
-                x1Scale->GetViewShape().GetDim(1), x1Scale->GetViewShape().GetDim(PENULTIMATE_DIM));
+                x1Scale->GetViewShape().GetDim(1), x1Scale->GetViewShape().GetDim(2));
             return false;
         }
     }
@@ -518,11 +518,11 @@ static inline bool CheckScaleX2Shape(const TupleQuant& quantTensors, int64_t x2N
     } else if (IsMicroScaling(x1Scale, x2Scale)) {
         // MX_SCALE_LAST_DIM_SIZE:x2Scale Shape: (n, groupDim / MX_SCALE_LAST_DIM_SIZE, MX_SCALE_LAST_DIM_SIZE)
         if (x2ScaleNDim != x2NDim || x2ScaleGroupDim != groupDim / MX_SCALE_LAST_DIM_SIZE ||
-            x2Scale->GetViewShape().GetDim(PENULTIMATE_DIM) != MX_SCALE_LAST_DIM_SIZE) {
+            x2Scale->GetViewShape().GetDim(2) != MX_SCALE_LAST_DIM_SIZE) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                     "The x2scale shape must be [%ld, %ld, %zu], which are [%ld, %ld, %ld]", x2NDim,
                     groupDim / MX_SCALE_LAST_DIM_SIZE, MX_SCALE_LAST_DIM_SIZE, x2ScaleNDim, x2ScaleGroupDim,
-                    x2Scale->GetViewShape().GetDim(PENULTIMATE_DIM));
+                    x2Scale->GetViewShape().GetDim(2));
             return false;
         }
     } else {
@@ -576,8 +576,8 @@ static inline bool CheckX1X2Shape(const TupleInput &inputTensors, int64_t x1KDim
     // CHECK x1KDim
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     if (npuArch == NpuArch::DAV_2201) {   // A8W4INT A2 A3
-        if (x1KDim <= 0 || x1KDim > MAX_SHAPE_SIZE__A8W4_INT) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k-dim must in [1, %ld], which is %ld", MAX_SHAPE_SIZE__A8W4_INT, x1KDim);
+        if (x1KDim <= 0 || x1KDim > MAX_SHAPE_SIZE_A8W4_INT) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k-dim must in [1, %ld], which is %ld", MAX_SHAPE_SIZE_A8W4_INT, x1KDim);
             return false;
         }
     } else {    // A8W4FLOAT DAV3510
