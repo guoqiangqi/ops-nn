@@ -27,8 +27,8 @@ namespace optiling {
 
 using namespace Ops::NN::OpTiling;
 
-#define UB_NUM_FLOAT 15U
-#define UB_NUM_OTHER 20U
+#define UB_NUM_FLOAT 10U
+#define UB_NUM_OTHER 12U
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t WS_SYS_SIZE = 0;
 

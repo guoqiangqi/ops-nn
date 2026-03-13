@@ -85,37 +85,34 @@
         yGm.SetGlobalBuffer((__gm__ TYPE_X *)y + globalBufferIndex, this->coreDataNum);
         pipe.InitBuffer(inQueueX, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
         pipe.InitBuffer(outQueueY, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
-        if (std::is_same_v<TYPE_X, half> ) {
-            #if defined(HIGH_PRECISION) && HIGH_PRECISION == 1
-                pipe.InitBuffer(castTemp, this->tileDataNum * sizeof(float));
-                pipe.InitBuffer(tmpQueue0, this->tileDataNum * sizeof(float));
-                pipe.InitBuffer(tmpQueue1, this->tileDataNum * sizeof(float));
-                pipe.InitBuffer(tmpQueue2, this->tileDataNum * sizeof(float));
-                pipe.InitBuffer(maskQueue, (this->tileDataNum * sizeof(uint8_t)+255)/256*256/8);
-                pipe.InitBuffer(lambdQueue, this->tileDataNum * sizeof(float));
-            #else
-                pipe.InitBuffer(tmpQueue0, this->tileDataNum * sizeof(TYPE_X));
-                pipe.InitBuffer(tmpQueue1, this->tileDataNum * sizeof(TYPE_X));
-                pipe.InitBuffer(tmpQueue2, this->tileDataNum * sizeof(TYPE_X));
-                pipe.InitBuffer(maskQueue, (this->tileDataNum * sizeof(uint8_t)+255)/256*256/8);            
-                pipe.InitBuffer(lambdQueue, this->tileDataNum * sizeof(TYPE_X));
-            #endif
-        }
-        if (std::is_same_v<TYPE_X, bfloat16_t> ) {
+        if constexpr (std::is_same_v<TYPE_X, float32_t>) {
+            pipe.InitBuffer(tmpQueue0, this->tileDataNum * sizeof(float));
+            pipe.InitBuffer(tmpQueue1, this->tileDataNum * sizeof(float));
+            pipe.InitBuffer(tmpQueue2, this->tileDataNum * sizeof(float));
+            pipe.InitBuffer(maskQueue, (this->tileDataNum * sizeof(uint8_t) + 255) / 256 * 256 / 8);
+            pipe.InitBuffer(lambdQueue, this->tileDataNum * sizeof(float));
+        } else if constexpr (std::is_same_v<TYPE_X, bfloat16_t>) {
             pipe.InitBuffer(castTemp, this->tileDataNum * sizeof(float));
             pipe.InitBuffer(tmpQueue0, this->tileDataNum * sizeof(float));
             pipe.InitBuffer(tmpQueue1, this->tileDataNum * sizeof(float));
             pipe.InitBuffer(tmpQueue2, this->tileDataNum * sizeof(float));
-            pipe.InitBuffer(maskQueue, (this->tileDataNum * sizeof(uint8_t)+255)/256*256/8);
+            pipe.InitBuffer(maskQueue, (this->tileDataNum * sizeof(uint8_t) + 255) / 256 * 256 / 8);
             pipe.InitBuffer(lambdQueue, this->tileDataNum * sizeof(float));
-
-        }
-        if (std::is_same_v<TYPE_X, float32_t>) {
+        } else if constexpr (std::is_same_v<TYPE_X, half>) {
+        #if defined(HIGH_PRECISION) && HIGH_PRECISION == 1
+            pipe.InitBuffer(castTemp, this->tileDataNum * sizeof(float));
             pipe.InitBuffer(tmpQueue0, this->tileDataNum * sizeof(float));
             pipe.InitBuffer(tmpQueue1, this->tileDataNum * sizeof(float));
             pipe.InitBuffer(tmpQueue2, this->tileDataNum * sizeof(float));
-            pipe.InitBuffer(maskQueue, (this->tileDataNum * sizeof(uint8_t)+255)/256*256/8);
+            pipe.InitBuffer(maskQueue, (this->tileDataNum * sizeof(uint8_t) + 255) / 256 * 256 / 8);
             pipe.InitBuffer(lambdQueue, this->tileDataNum * sizeof(float));
+        #else
+            pipe.InitBuffer(tmpQueue0, this->tileDataNum * sizeof(TYPE_X));
+            pipe.InitBuffer(tmpQueue1, this->tileDataNum * sizeof(TYPE_X));
+            pipe.InitBuffer(tmpQueue2, this->tileDataNum * sizeof(TYPE_X));
+            pipe.InitBuffer(maskQueue, (this->tileDataNum * sizeof(uint8_t) + 255) / 256 * 256 / 8);
+            pipe.InitBuffer(lambdQueue, this->tileDataNum * sizeof(TYPE_X));
+        #endif
         }
     }
 
