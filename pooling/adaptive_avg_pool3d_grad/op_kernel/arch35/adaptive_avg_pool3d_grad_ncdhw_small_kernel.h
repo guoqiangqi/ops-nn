@@ -44,7 +44,7 @@ __aicore__ inline int64_t GetEndIndex(int64_t oIndex, int64_t iLen, int64_t oLen
     return ((oIndex + 1) * iLen + oLen - 1) / oLen;
 }
 
-template <typename T, typename INDEX>
+template <typename T, typename INDEX, int64_t CHANNEL_LAST>
 class AdaptiveAvgPool3dGradNCDHWSmallKernel {
 public:
     __aicore__ inline AdaptiveAvgPool3dGradNCDHWSmallKernel() {}
