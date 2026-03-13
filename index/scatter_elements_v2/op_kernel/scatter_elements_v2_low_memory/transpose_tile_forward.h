@@ -93,9 +93,9 @@ protected:
             DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
             PIPE_MTE2_S();
             if constexpr (std::is_same<T, bool>::value) {
-                Cast(this->srcUbLocal, srcUbLocalT.template ReinterpretCast<uint8_t>(), RoundMode::CAST_NONE, CACHE_CAPACITY);
+                Cast(this->srcUbLocal, srcUbLocalT.template ReinterpretCast<uint8_t>(), RoundMode::CAST_NONE, rowSize * BASE_TILE_SIZE);
             } else {
-                Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, CACHE_CAPACITY);
+                Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, rowSize * BASE_TILE_SIZE);
             }
             PIPE_V_S();
         }
