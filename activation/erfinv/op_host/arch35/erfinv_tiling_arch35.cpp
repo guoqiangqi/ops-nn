@@ -9,19 +9,9 @@
  */
 
 /*!
- * \file Erfinv_regbase_optiling.cc
- * \brief
+ * \file erfinv_tiling_arch35.cpp
+ * \brief erfinv tiling arch35
  */
-// #include <iostream>
-// #include "erfinv_regbase_optiling.h"
-// #include <graph/utils/type_utils.h>
-// #include "tiling/tiling_api.h"
-// #include "tiling/platform/platform_ascendc.h"
-// #include "register/op_def_registry.h"
-// #include "error/ops_error.h"
-// #include "register/tilingdata_base.h"
-// #include "activation/erfinv/op_kernel/v35/erfinv_dag.h"
-// #include "activation/erfinv/op_kernel/v35/erfinv_struct.h"
 
 #include <iostream>
 #include <graph/utils/type_utils.h>
@@ -44,16 +34,6 @@ const int64_t DCACHE_SIZE = 32768;
 ge::graphStatus ErfinvTiling::SetTilingData()
 {
     OP_LOGD(tilingContext->GetNodeName(), "ErfinvTiling SetTilingData enter.");
-    // OPS_ERR_IF(
-    //     tiling.GetDataSize() > tilingContext->GetRawTilingData()->GetCapacity(),
-    //     OPS_REPORT_VECTOR_INNER_ERR(
-    //         tilingContext, "tiling datasize: %zu is bigger than %zu", tiling.GetDataSize(),
-    //         tilingContext->GetRawTilingData()->GetCapacity()),
-    //     return ge::GRAPH_FAILED);
-
-    // tiling.SaveToBuffer(tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
-    // tilingContext->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
-
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
     currentWorkspace[0] = ASCEND_WORKSPACE;
 
@@ -66,9 +46,7 @@ ge::graphStatus ErfinvTiling::SetTilingData()
     auto platformInfo = tilingContext->GetPlatformInfo();
     if (platformInfo == nullptr) {
         auto compileInfoPtr = reinterpret_cast<const ElewiseCompileInfo*>(tilingContext->GetCompileInfo());
-        OP_TILING_CHECK(
-            compileInfoPtr == nullptr, VECTOR_INNER_ERR_REPORT_TILIING(tilingContext, "compile info is null"),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(tilingContext, "compile info is null"), return ge::GRAPH_FAILED);
         ubSize = compileInfoPtr->ubSize;
     } else {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
@@ -87,9 +65,9 @@ ge::graphStatus ErfinvTiling::CalcInputDtype()
     auto inputDesc = tilingContext->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, inputDesc);
     this->inputDtype = inputDesc->GetDataType();
-    OPS_ERR_IF(
+    OP_CHECK_IF(
         this->inputDtype != ge::DT_FLOAT16 && this->inputDtype != ge::DT_BF16 && this->inputDtype != ge::DT_FLOAT,
-        VECTOR_INNER_ERR_REPORT_TILIING(
+        OP_LOGE(
             tilingContext->GetNodeName(), "input x dtype[%s] not support",
             ge::TypeUtils::DataTypeToSerialString(this->inputDtype).c_str()),
         return ge::GRAPH_FAILED);
@@ -107,9 +85,8 @@ ge::graphStatus ErfinvTiling::CheckShape()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputStorageShape);
     const gert::Shape& outputYShape = Ops::Base::EnsureNotScalar(outputStorageShape->GetStorageShape());
 
-    OPS_ERR_IF(
-        inputXShape != outputYShape,
-        VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "input x and output y shape not same"),
+    OP_CHECK_IF(
+        inputXShape != outputYShape, OP_LOGE(tilingContext->GetNodeName(), "input x and output y shape not same"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -120,10 +97,9 @@ ge::graphStatus ErfinvTiling::CalcOutputDtype()
     auto outputDesc = tilingContext->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputDesc);
     this->outputDtype = outputDesc->GetDataType();
-    OPS_ERR_IF(
+    OP_CHECK_IF(
         this->outputDtype != this->inputDtype,
-        VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "output y dtype not same as input x"),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(tilingContext->GetNodeName(), "output y dtype not same as input x"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -158,11 +134,11 @@ ge::graphStatus ErfinvTiling::RunTiling()
         baseTilingResult =
             elewiseBaseTiling.DoTiling<ErfinvOp::ErfinvDAG<float>::OpDag>(*tiling, ASCEND_API_BUFFER + DCACHE_SIZE);
     } else {
-        VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "output dtype not support");
+        OP_LOGE(tilingContext->GetNodeName(), "output dtype not support");
         return ge::GRAPH_FAILED;
     }
-    OPS_ERR_IF(
-        baseTilingResult != ge::GRAPH_SUCCESS, OPS_REPORT_VECTOR_INNER_ERR(tilingContext, "elewiseBaseTiling failed"),
+    OP_CHECK_IF(
+        baseTilingResult != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext, "elewiseBaseTiling failed"),
         return ge::GRAPH_FAILED);
 
     return SetTilingData();

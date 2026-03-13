@@ -34,20 +34,17 @@ extern "C" __global__ __aicore__ void sparse_slice(
     if (TILING_KEY_IS(TILING_KEY_DIMENSION_BASE)) {
         TPipe pipe;
         SparseSliceDimension<DTYPE_VALUES> op;
-        op.Init(
-            indices, values, shape, start, size, yIndices, yValues, yShape, outputShape1, userWS, tilingData, &pipe);
+        op.Init(indices, values, shape, start, size, yIndices, yValues, yShape, outputShape1, userWS, tilingData, &pipe);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_EMPTY_OUTPUT)) {
         TPipe pipe;
         SparseSliceEmpty<DTYPE_VALUES> op;
-        op.Init(
-            indices, values, shape, start, size, yIndices, yValues, yShape, outputShape1, userWS, tilingData, &pipe);
+        op.Init(indices, values, shape, start, size, yIndices, yValues, yShape, outputShape1, userWS, tilingData, &pipe);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_SIMT_OUTPUT)) {
         TPipe pipe;
         SparseSliceSimt<int64_t, DTYPE_VALUES> op;
-        op.Init(
-            indices, values, shape, start, size, yIndices, yValues, yShape, outputShape1, userWS, tilingData, &pipe);
+        op.Init(indices, values, shape, start, size, yIndices, yValues, yShape, outputShape1, userWS, tilingData, &pipe);
         op.Process();
     }
 }
