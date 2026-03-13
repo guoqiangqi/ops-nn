@@ -166,6 +166,10 @@ static aclnnStatus CheckParams(const aclTensor *self, const aclTensor *indices, 
   // 3. 检查shape是否满足约束
   CHECK_RET(CheckShape(self, indices, out), ACLNN_ERR_PARAM_INVALID);
 
+  if (self->GetStorageFormat() != Format::FORMAT_ND || indices->GetStorageFormat() != Format::FORMAT_ND) {
+    OP_LOGW("Only support ND storage format for self and indices");
+  }
+
   return ACLNN_SUCCESS;
 }
 
