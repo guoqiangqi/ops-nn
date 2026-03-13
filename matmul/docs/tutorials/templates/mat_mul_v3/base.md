@@ -13,7 +13,7 @@
 
 ## 计算流程图
 
-![base_](../../../figures/mmv3_base_compute_flow.png)
+![image_229148952170824.png](https://raw.gitcode.com/user-images/assets/7665709/e1d03951-7ca4-4d47-b0da-3b4509ddf8b1/image_229148952170824.png 'image_229148952170824.png')
 
 ## 概述
 
@@ -35,9 +35,9 @@ n方向基本块个数：`nCnt = ceil(N, baseN)`
 
 根据mCnt和nCnt与coreNum的关系选择遍历方式，当前有2种遍历方式：行优先和列优先。
 
-![行优先](../../../figures/mmv3_base_row_major.png)
+![image_184781455197661.png](https://raw.gitcode.com/user-images/assets/7665709/c4c91ec9-19f2-4677-a628-24af90571577/image_184781455197661.png 'image_184781455197661.png')
 
-![列优先](../../../figures/mmv3_column_major.png)
+![image_502604176282422.png](https://raw.gitcode.com/user-images/assets/7665709/a965306c-5059-4f5c-86df-56f7f48bae77/image_502604176282422.png 'image_502604176282422.png')
 
 每个block内，for循环遍历各个基本块，根据输出基本块的大小和位置，计算出对应输入的数据量和位置，送入matmul的api，计算出输出结果。base模板计算流程伪代码如下：
 
@@ -81,4 +81,3 @@ for (uint64_t mTileIndex = 0; mTileIndex < mTileCntL2; mTileIndex++) {
 base模板是mat_mul_v3算子在非特殊场景下走入的默认模板，走入场景包括：
 
 - LoadMode 为 BASE_FULLLOAD **且** SplitCoreMode 为 BASE_SPLIT_K **且** FixOpti 为 BASE_FIXOPTI
-

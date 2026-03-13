@@ -5,7 +5,6 @@
 ## 文档目录说明
 
 ```
-├── figures                             # 图片目录
 ├── tutorials				# matmul算子教程
 │   ├── advanced_guides			# 开发者进阶教程
 │   	└── tiling.md	   		# 算子tiling实现介绍

@@ -54,7 +54,7 @@ AI Core是昇腾AI处理器的计算核心，昇腾AI处理器内部有多个AI 
 
 在Ascend C编程模型中，可通过SetBlockDim接口设置整个算子计算所用核数blockDim。下图中，设置整个算子计算所用核数BlockDim为5，则每块经过L2切分后的数据由5个AI Core并行完成计算，每个核处理4个基本块的数据。为了充分利用硬件资源，一般将BlockDim设置为硬件平台的核数，根据核数进行数据切分。
 
-FIGURE
+![image_894184668463917.png](https://raw.gitcode.com/user-images/assets/7665709/e7fa4afc-1a2e-4ff1-a1a5-be9773838732/image_894184668463917.png 'image_894184668463917.png')
 
 对于左矩阵，沿着M轴进行切分，切分成多份的singleCoreM，单核上处理SingleCoreM * K大小的数据。
 
@@ -81,7 +81,7 @@ $$
 
 在matmul基本计算流程中，pipeline并行也是一个常用的优化角度。算子计算中存在多次搬入搬出的场景，为充分利用硬件资源，实现多流水并行，因此可以引入double buffer技术。由于NPU架构中，MTE搬运单元与Cube、Vector计算单元之间独立可并行，可将数据搬运与计算并行执行以隐藏数据搬运时间并降低计算指令的等待时间，最终提高计算单元的利用效率，达成算子效率提升。double buffer通过将输入数据分成大小相等的两块，充分利用AI Core的硬件资源，实现数据搬入、计算、数据搬出的并行执行方式，实现计算与搬运的流水掩盖，从而在大部分情况下获得性能收益。
 
-FIGURE
+![image_313440410358303.png](https://raw.gitcode.com/user-images/assets/7665709/7030ece6-ae8d-4fe0-aa0c-447cf4d5edfe/image_313440410358303.png 'image_313440410358303.png')
 
 设置matmul计算时的tiling参数depthA1 = 2 * stepKa 和 depthB1 = 2 * stepKb，可使能double buffer特性。开关double buffer的性能数据如下，测试用例数据为M=5120, N=5120, K=5120, 数据类型为fp16。
 可以看到，开启double buffer后，MTE2和CUBE的流水并行利用率均有较大提升，总体计算耗时相对缩减约45.17%。
@@ -93,11 +93,9 @@ FIGURE
 | CUBE利用率    | 53.02%            | 93.64%            |
 | FIXPIPE利用率 | 11.10%            | 11.93%            |
 
-​		
-
 下图是开关l1 double buffer前后的使用msprof性能仿真工具获得的算子性能流水对比图。开启double buffer后，CUBE计算与MTE2计算的并行度也可见到提升。
 
-FIGURE
+![1000041510.png](https://raw.gitcode.com/user-images/assets/7665709/f69ee0c5-80e0-4bc2-b413-1ba440a2bf5d/1000041510.png '1000041510.png')
 
 多数情况下，采用double buffer能有效提升Cube的利用率，缩减算子执行时间。然而，double buffer机制缓解Cube闲置问题，并不代表它总能带来整体的性能提升。例如：
 - 当数据搬运时间较短，而Cube计算时间显著较长时，由于数据搬运在整个计算过程中的时间占比较低，double buffer机制带来的性能收益会偏小。
@@ -141,7 +139,7 @@ mixnd2nz优化方案适用于mte2 bound特别严重的case，compute占比低。
 
 为了计算得到(M, N)的结果矩阵，每次需要将GM中对应区域的矩阵输入数据逐次搬运至L2 cache、L1 buffer、L0A/L0B buffer用于Cube单元的计算，输出结果到L0C buffer中，再将结果通过Fixpipe搬回L1 buffer/L2 cache完成计算。在进行数据搬运时，matmul实现每个计算baseM * K * baseN的数据量，以基本块为单位，每次搬入baseM * K和K * baseN的输入数据，写回baseM * baseN的结果数据，依次计算所有基本块。可以预见的是，当M * N非常大时，baseM * baseN的分块计算会超出L2 cache的大小限制，访存数据可能无法命中L2 cache，造成低带宽效率。针对这一问题的解决方案，可继续对m*n的矩阵乘法进行分块，使能L2 cache切分策略，提升算子访存性能。
 
-FIGURE
+![image_913436087081107.png](https://raw.gitcode.com/user-images/assets/7665709/d299d15a-b1d4-487d-a241-c81f72dc8979/image_913436087081107.png 'image_913436087081107.png')
 
 如图所示，在M方向切分3份数据，在N方向上切分2份数据，则整体分成6次计算完成，每次的计算量为[M/3, K]*[K, N/2]=[M/3, N/2]，每块数据仍然采用基本块方法完成计算。
 
@@ -153,8 +151,6 @@ FIGURE
 | 计算量 | $2\times baseM \times K \times baseN$ | $2\times M \times N \times K$                |
 | 写出量 | $baseM\times baseN$                   | $M\times N$                                  |
 | 并行度 | $(M/baseM)\times (N/baseN)$           | $(M/baseM)\times (N/baseN)$                  |
-
-
 
 有关L2 cache切分的详细介绍，可参考mmv3 base模板。
 

@@ -1,5 +1,3 @@
-# Matmul Tiling介绍
-
 面对不同网络应用中的Matmul算子，在大多数情况下，NPU Local Memory的存储无法完整容纳其输入和输出尺寸数据，需要逐次搬运一部分输入进行计算再搬出，随后搬运下一部分输入进行计算，直至得到完整的最终结果。将大矩阵分为小块数据再将其分配到加速器单元上供计算和cache读取的过程，被称为**Tiling**。
 
 静态shape场景下的Tiling过程，由于输入的大小都是已知的，每次搬运多少数据、总共需要搬运多少次均可以在编译时直接计算出来。但是在动态Shape场景下，输入的Shape是未知的，无法直接计算出来每次搬运的块大小，以及总共循环多少次。所以需要通过很多的循环次数变量，搬运大小变量来保存这些数据。在运行时，确定具体的输入shape大小后，才能计算确定数据切分算法的相关参数，包括单次搬运的块大小、共计搬运多少次等参数，将其传递给Kernel，这一过程被称为**Tiling实现**。Tiling的设计，为充分利用昇腾芯片的加速器单元和各级存储层次，减少带宽瓶颈具有重要意义。
@@ -44,18 +42,21 @@ Matmu API在取矩阵数据和写数据时，需要感知到原始矩阵的内�
 
 Tiling实现开发的流程图如下。
 
-![image](https://wiki.huawei.com/vision-file-storage/api/file/download/upload-v2/WIKI202601239915347/37820544/67b28c9b3af44c80b96ad1d62f4e3525.jpg)
+![Tiling流程图.jpg](https://raw.gitcode.com/user-images/assets/7665709/6a4a41a5-b4c1-49b5-9078-2e8e84613b0d/8d20c6a4-436a-48a7-a24b-71d4ee1aa03b.jpg)
 
 下面介绍matmul类算子的通用Tiling流程，其中部分流程以mat_mul_v3算子为例。
 
-1. 首先完成算子TilingData的设计定义。目前，Matmul类算子常用的TilingData已有统一封装，包含了Tiling基本参数、L2cache切分参数、运行时参数等信息，可参考`matmul/mat_mul_v3/op_kernel/mat_mul_v3_tiling_data.h`。
+1. 首先完成算子TilingData的设计定义。目前，Matmul类算子常用的TilingData已有统一封装，包含了Tiling基本参数、L2cache切分参数、运行时参数等信息，可参考 [matmul/mat_mul_v3/op_kernel/mat_mul_v3_tiling_data.h](https://gitcode.com/cann/ops-nn/blob/master/matmul/mat_mul_v3/op_kernel/mat_mul_v3_tiling_data.h) 。
+
 2. 注册算子TilingFunc，该步需要定义实现matmul算子的tiling实现入口函数，包含`XXXTilingFunc`和`TilingPrepareForXXX`两个函数，由定义宏IMPL_OP_OPTILING进行注册。
-   
-   ```c++
-   // matmul/mat_mul_v3/op_host/op_tiling/mat_mul_v3_tiling.cpp
-   IMPL_OP_OPTILING(MatMulV3)
-       .Tiling(MatmulV3TilingFunc)
-       .TilingParse<MatmulV3CompileInfo>(TilingPrepareForMatmulV3)
-       .GenSimplifiedKey(GenSimplifiedKey);
-   ```
-3. 实现算子Tiling函数。目前，Matmul类算子统一使用执行Tiling流程的TilingBaseClass基类实现整个Tiling流程，其提供DoTiling入口函数，通过补充该入口函数中调用的各个执行函数完成算子Tiling的自定义实现。Tiling流程大致可分为**获取平台和算子参数信息**、**检查Tiling是否支持**、**实现Tiling通路算法**、**设置TilingKey**、**设置Workspace大小**和**Tiling后处理**等几个步骤。DoTiling入口函数可参考`common/inc/tiling_base/tiling_base.h`，mat_mul_v3算子base模板的tiling实现可参考`matmul/mat_mul_v3/op_host/op_tiling/matmul_v3_base_tiling.cpp`。
+
+    ```c++
+    // matmul/mat_mul_v3/op_host/op_tiling/mat_mul_v3_tiling.cpp
+    IMPL_OP_OPTILING(MatMulV3)
+        .Tiling(MatmulV3TilingFunc)
+        .TilingParse<MatmulV3CompileInfo>(TilingPrepareForMatmulV3)
+        .GenSimplifiedKey(GenSimplifiedKey);
+    ```
+
+3. 实现算子Tiling函数。目前，Matmul类算子统一使用执行Tiling流程的TilingBaseClass基类实现整个Tiling流程，其提供DoTiling入口函数，通过补充该入口函数中调用的各个执行函数完成算子Tiling的自定义实现。Tiling流程大致可分为**获取平台和算子参数信息**、**检查Tiling是否支持**、**实现Tiling通路算法**、**设置TilingKey**、**设置Workspace大小**和**Tiling后处理**等几个步骤。DoTiling入口函数可参考[common/inc/op_host/tiling_base.h](https://gitcode.com/cann/ops-nn/blob/master/common/inc/op_host/tiling_base.h)，mat_mul_v3算子base模板的tiling实现可参考[matmul/mat_mul_v3/op_host/op_tiling/matmul_v3_base_tiling.cpp](https://gitcode.com/cann/ops-nn/blob/master/matmul/mat_mul_v3/op_host/op_tiling/matmul_v3_base_tiling.cpp)。
+
