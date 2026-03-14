@@ -9,8 +9,8 @@
  */
 
 /* !
- * \file apply_adam_d_dag.h
- * \brief apply_adam_d_dag head file
+ * \file apply_adam_dag.h
+ * \brief apply_adam_dag head file
  */
 
 #ifndef CANN_CUSTOM_OPS_APPLY_ADAM_D_DAG_H

@@ -10,7 +10,7 @@
 
 /* !
  * \file apply_adam_apt.cpp
- * \brief y =|x|
+ * \brief Apply Adam optimization algorithm to update variables
  */
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
