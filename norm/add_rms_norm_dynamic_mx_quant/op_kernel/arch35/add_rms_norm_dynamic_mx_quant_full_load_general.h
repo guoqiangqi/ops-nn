@@ -112,7 +112,6 @@ public:
         scaleAlg_ = tiling->scaleAlg;
         blockNumInColAxis_ = tiling->blockNumInColAxis;
         isPad_ = tiling->isPad;
-        tailBlockSize_ = tiling->tailBlockSize;
         mxScaleSize_ = tiling->mxScaleSize;
 
         betaFlag_ = tiling->betaFlag;
@@ -124,6 +123,8 @@ public:
         elementAfterReduce = platform::GetVRegSize() / UB_BLOCK_SIZE; // 8
         oneBlockCount_ = UB_BLOCK_SIZE / sizeof(T_X);
         tailDataCountNotAlign_ = numCol_ - numCol_ / mxBlockSize_ * mxBlockSize_;
+
+        ifDup_ = CeilDiv(numCol_, mxBlockSize_) % NUM_TWO == 0 ? false : true;
 
         if constexpr (IsSame<T_Y, fp8_e4m3fn_t>::value) {
             f8Emax = MX_FP8_E4M3_MAX_EXP;
@@ -662,16 +663,7 @@ private:
         LocalTensor<int8_t> outBufferLocal = outBuff.Get<int8_t>();
         auto outBufferLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(outBufferLocal.GetPhyAddr());
 
-        if (isPad_ == 1) {
-            MxQuantComputeData<roundMode>(
-                srcAddr, halfScaleLocalAddr, outBufferLocalAddr, totalCountInUB, loopNum);
-            uint32_t inputUpdateStride = blockNumInColAxis_ * mxBlockSize_;
-            uint32_t outputUpdateStride = ((blockNumInColAxis_ - 1) * mxBlockSize_ + tailDataCountNotAlign_);
-            outBufferLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(outBufferLocal.GetPhyAddr());
-            MxQuantDeletePadData(outLocalAddr, outBufferLocalAddr, curRows, inputUpdateStride, outputUpdateStride);
-        } else {
-            MxQuantComputeData<roundMode>(srcAddr, halfScaleLocalAddr, outLocalAddr, totalCountInUB, loopNum);
-        }
+        MxQuantComputeData<roundMode>(srcAddr, halfScaleLocalAddr, outLocalAddr, totalCountInUB, loopNum);
 
         outQueueQuantY.EnQue(outLocal);
         mxScaleQueue.EnQue(mxScaleLocal);
@@ -1094,13 +1086,18 @@ private:
         if (isPad_ == 1) {
             padParams.isPad = true;
             padParams.leftPadding = 0;
-            if (tailDataCountNotAlign_ > oneBlockCount_) {
-                padParams.rightPadding = oneBlockCount_ - (tailDataCountNotAlign_ - oneBlockCount_);
-            } else {
-                padParams.rightPadding = oneBlockCount_;
-            }
+            padParams.rightPadding = 0; // isPad配置True，rightPadding配置0，表示自动Pad到32B对齐
             padParams.paddingValue = static_cast<T_X>(0);
         }
+        
+        if (ifDup_) {
+            Duplicate<T_X>(xLocal1, static_cast<T_X>(0), numColAlign_);
+            Duplicate<T_X>(xLocal2, static_cast<T_X>(0), numColAlign_);
+            event_t eventIDVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+            SetFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
+            WaitFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
+        }
+
         DataCopyPad(xLocal1, x1Gm[offset], extParams, padParams);
         DataCopyPad(xLocal2, x2Gm[offset], extParams, padParams);
         inQueueX1.EnQue(xLocal1);
@@ -1159,14 +1156,15 @@ private:
     {
         LocalTensor<uint8_t> quantYLocal = outQueueQuantY.DeQue<uint8_t>();
         // FP8 output: numCol_ bytes per row (1 byte per element)
+        uint32_t srcStride = (numColAlign_ - numCol_) * sizeof(uint8_t) / UB_BLOCK_SIZE;
         DataCopyExtParams copyParams{
             static_cast<uint16_t>(curRows),
             static_cast<uint32_t>(numCol_),
-            static_cast<uint32_t>(0),
+            static_cast<uint32_t>(srcStride),
             static_cast<uint32_t>(0),
             0
         };
-        DataCopyPad<uint8_t, PaddingMode::Compact>(yFp8Gm[gmOffset], quantYLocal, copyParams);
+        DataCopyPad<uint8_t>(yFp8Gm[gmOffset], quantYLocal, copyParams);
         outQueueQuantY.FreeTensor(quantYLocal);
     }
 
@@ -1243,7 +1241,6 @@ private:
     int64_t scaleAlg_;
     int64_t blockNumInColAxis_;
     int64_t isPad_;
-    int64_t tailBlockSize_;
     int64_t mxScaleSize_;
 
     uint32_t betaFlag_;
@@ -1261,6 +1258,7 @@ private:
     uint32_t zeroForAll = 0x00000000;
     uint32_t Exp254 = 0x000000fe;
     uint32_t halfForMan = 0x00400000;
+    bool ifDup_ = false;
 };
 
 } // namespace AddRmsNormDynamicMxQuant

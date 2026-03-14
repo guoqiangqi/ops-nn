@@ -43,7 +43,7 @@ constexpr uint64_t OUTPUT_RSTD_ATTR_INDEX = 4;
 // Constants
 constexpr uint32_t ULONG_BIT_LEN = 64;
 constexpr uint32_t MAX_DIM_CNT = 8;
-constexpr uint32_t BLOCK_SIZE_32 = 32;
+constexpr uint32_t MX_BLOCK_SIZE_32 = 32;
 constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr uint32_t FP32_SIZE = 4;
 constexpr uint32_t FP8_SIZE = 1;
@@ -51,7 +51,7 @@ constexpr uint32_t B16_SIZE = 2;
 constexpr uint32_t NUM_TWO = 2;
 constexpr uint32_t B32_BLOCK_NUM = 8;
 constexpr uint64_t ALIGN_FACTOR_512 = 512;
-constexpr uint64_t COL_ALIGN_NUM = 32;
+constexpr uint64_t COL_ALIGN_NUM = 64;
 constexpr uint32_t UB_RESERVE_FOR_RSTD_ALIGN = 1024;
 constexpr uint32_t UB_RESERVE_FOR_OUTPUT_Y_ALIGN = 768;
 
@@ -91,11 +91,11 @@ uint64_t AddRmsNormDynamicMxQuantTiling::GetYBufPerRow(uint64_t numCol, int64_t 
 {
     if (dstType == DST_TYPE_E5M2 || dstType == DST_TYPE_E4M3FN) {
         // FP8: 1 byte per element, 32-byte aligned
-        return Ops::Base::CeilAlign(numCol, static_cast<uint64_t>(BLOCK_SIZE_32));
+        return Ops::Base::CeilAlign(numCol, static_cast<uint64_t>(MX_BLOCK_SIZE_32));
     } else {
         // FP4: 2 elements per byte (packed), 32-byte aligned
         return Ops::Base::CeilAlign(Ops::Base::CeilDiv(numCol, static_cast<uint64_t>(NUM_TWO)),
-                                    static_cast<uint64_t>(BLOCK_SIZE_32));
+                                    static_cast<uint64_t>(MX_BLOCK_SIZE_32));
     }
 }
 
@@ -361,7 +361,7 @@ bool AddRmsNormDynamicMxQuantTiling::CheckMxScaleShape()
 
     // MX量化轴（-2轴）shape: (CeilDiv(CeilDiv(R, 32), 2), 2)
     int64_t expectedLastDim = Ops::Base::CeilDiv(
-        Ops::Base::CeilDiv(static_cast<int64_t>(numCol_), static_cast<int64_t>(BLOCK_SIZE_32)), static_cast<int64_t>(NUM_TWO));
+        Ops::Base::CeilDiv(static_cast<int64_t>(numCol_), static_cast<int64_t>(MX_BLOCK_SIZE_32)), static_cast<int64_t>(NUM_TWO));
     if (mxscaleShape.GetDim(mxscaleRank - 2) != expectedLastDim) {
         OP_LOGE(nodeName.c_str(),
                 "mxscale -2last dim[%ld] should be CeilDiv(CeilDiv(R=%ld, 32), 2) = %ld.",
@@ -398,6 +398,9 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetInputParams()
     numRow_ = numRow;
     numCol_ = numCol;
 
+    // R-axis alignment
+    numColAlign_ = Ops::Base::CeilAlign(numCol_, COL_ALIGN_NUM);
+
     // Parse attributes
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
@@ -425,10 +428,9 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetInputParams()
     avgFactor_ = (numCol == 0) ? 0.0f : 1.0f / static_cast<float>(numCol);
 
     // MX quant derived params
-    mxBlockSize_ = BLOCK_SIZE_32;
-    blockNumInColAxis_ = Ops::Base::CeilDiv(static_cast<int64_t>(numCol), static_cast<int64_t>(mxBlockSize_));
-    isPad_ = (numCol % mxBlockSize_ != 0) ? 1 : 0;
-    tailBlockSize_ = isPad_ ? static_cast<int64_t>(numCol % mxBlockSize_) : mxBlockSize_;
+    mxBlockSize_ = MX_BLOCK_SIZE_32;
+    blockNumInColAxis_ = Ops::Base::CeilDiv(static_cast<int64_t>(numColAlign_), static_cast<int64_t>(mxBlockSize_));
+    isPad_ = (numCol % ubBlockSize_ != 0) ? 1 : 0;
     // mxscale output size per row: CeilAlign(CeilDiv(R, 32), 2) for even-pad
     mxScaleSize_ = Ops::Base::CeilAlign(blockNumInColAxis_, static_cast<int64_t>(NUM_TWO));
 
@@ -495,8 +497,6 @@ uint64_t AddRmsNormDynamicMxQuantTiling::CalUBTotalSize()
 ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetTilingParams()
 {
     OP_LOGD(nodeName.c_str(), "Enter SetTilingParams.");
-    // R-axis alignment: align to 512 bytes for dtype
-    numColAlign_ = Ops::Base::CeilAlign(numCol_, COL_ALIGN_NUM);
 
     // Binary add quotient: power of 2 <= numColAlign
     if (numColAlign_ == 0) {
@@ -618,7 +618,6 @@ void AddRmsNormDynamicMxQuantTiling::SetTilingData()
     tilingData.set_scaleAlg(scaleAlg_);
     tilingData.set_blockNumInColAxis(blockNumInColAxis_);
     tilingData.set_isPad(isPad_);
-    tilingData.set_tailBlockSize(tailBlockSize_);
     tilingData.set_mxScaleSize(mxScaleSize_);
     // Flags
     tilingData.set_betaFlag(betaFlag_);
@@ -636,11 +635,10 @@ void AddRmsNormDynamicMxQuantTiling::PrintTilingData()
             tilingData.get_epsilon(), tilingData.get_avgFactor());
     OP_LOGI(nodeName.c_str(),
             "TilingData roundMode: %ld, dstType: %ld, mxBlockSize: %ld, scaleAlg: %ld, "
-            "blockNumInColAxis: %ld, isPad: %ld, tailBlockSize: %ld, mxScaleSize: %ld, "
-            "betaFlag: %u, rstdFlag: %u.",
+            "blockNumInColAxis: %ld, isPad: %ld, mxScaleSize: %ld, betaFlag: %u, rstdFlag: %u.",
             tilingData.get_roundMode(), tilingData.get_dstType(), tilingData.get_mxBlockSize(),
             tilingData.get_scaleAlg(), tilingData.get_blockNumInColAxis(),
-            tilingData.get_isPad(), tilingData.get_tailBlockSize(), tilingData.get_mxScaleSize(),
+            tilingData.get_isPad(), tilingData.get_mxScaleSize(),
             tilingData.get_betaFlag(), tilingData.get_rstdFlag());
 }
 

@@ -45,7 +45,6 @@ TILING_DATA_FIELD_DEF(int64_t, mxBlockSize);          // MX block size (32)
 TILING_DATA_FIELD_DEF(int64_t, scaleAlg);           // scale algorithm (0=standard, 1=cublas)
 TILING_DATA_FIELD_DEF(int64_t, blockNumInColAxis); // CeilDiv(R, 32)
 TILING_DATA_FIELD_DEF(int64_t, isPad);              // whether R needs padding to mxBlockSize multiple
-TILING_DATA_FIELD_DEF(int64_t, tailBlockSize);      // last block size if not full
 TILING_DATA_FIELD_DEF(int64_t, mxScaleSize);        // mxscale output size per row
 // Flags
 TILING_DATA_FIELD_DEF(uint32_t, betaFlag);          // whether beta input exists
