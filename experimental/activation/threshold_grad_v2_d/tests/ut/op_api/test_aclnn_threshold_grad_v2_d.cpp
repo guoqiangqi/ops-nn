@@ -23,6 +23,23 @@ protected:
   static void TearDownTestCase() { std::cout << "l2_threshold_backward_test TearDown" << std::endl; }
 };
 
+TEST_F(l2_threshold_backward_test, case_01_float)
+{
+  op::SetPlatformSocVersion(op::SocVersion::ASCEND910B);
+
+  auto gradOutputDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 2, 3, 4});
+  auto selfDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 2, 3, 4});
+  auto outDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 2, 3, 4});
+  auto scalar_desc = ScalarDesc(0.0f);
+  auto outDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+
+  auto ut = OP_API_UT(aclnnThresholdBackward, INPUT(gradOutputDesc, selfDesc, scalar_desc), OUTPUT(outDesc));
+
+  uint64_t workspaceSize = 0;
+  aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+  EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
+}
+
 // 计算的数据类型不在支持范围内
 TEST_F(l2_threshold_backward_test, l2_test_unsupport_dtype) {
   auto gradOutputDesc = TensorDesc({2, 3}, ACL_INT64, ACL_FORMAT_ND);
