@@ -88,58 +88,59 @@ public:
         : AdaptiveAvgPool3dGradTilingBaseV35(context)
     {}
 
-    ~AdaptiveAvgPool3dGradTilingSmallKernel() override = default;
-
-    AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35* tilingData =
-        context_->GetTilingData<AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35>();
-
-protected:
     ge::graphStatus DoOpTiling() override;
-    uint64_t GetTilingKey() const override;
-
-    bool IsCapable() override;
-    ge::graphStatus DoLibApiTiling() override;
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
+    ge::graphStatus DoLibApiTiling() override;
+    uint64_t GetTilingKey() const override;
+
+protected:
+    bool IsCapable() override;
 
 private:
     void InitializationVars();
+
+    int64_t CalInputSpan(int64_t outInner, int64_t inSize, int64_t outSize) const;
+
+    // input region align
+    int64_t CalWGradAlignT(int64_t wOutputInner) const;
+    int64_t CalWGradAlignF(int64_t wOutputInner) const;
+
+    // output tile align
+    int64_t CalWOutAlignT(int64_t wOutputInner) const;
+    int64_t CalWOutAlignF(int64_t wOutputInner) const;
+
+    int64_t CalMaxDhwAlign16() const;
+
     void DoBufferCalculate();
-    void SearchBestTiling();
-    void SearchUbFactorOnDHW();
-    void BinarySearchOneFactor(int64_t& factor, char dimTag);
     bool IsMeetUBSize() const;
+
+    void BinarySearchOneFactor(int64_t& factor, char dimTag);
+    void SearchUbFactorOnDHW();
+    void SearchBestTiling();
     void DoUBTiling();
     void DoBlockTiling();
     void SetTilingData();
 
-    int64_t CalInputSpan(int64_t outInner, int64_t inSize, int64_t outSize) const;
-    int64_t CalWGradAlignT(int64_t wOutputInner) const;
-    int64_t CalWGradAlignF(int64_t wOutputInner) const;
-    int64_t CalWOutAlignF(int64_t wOutputInner) const;
-    int64_t CalMaxDhwAlign16() const;
-
 private:
-    int64_t gradInputN{0};
-    int64_t gradInputC{0};
-    int64_t gradInputD{0};
-    int64_t gradInputH{0};
-    int64_t gradInputW{0};
+    int64_t gradInputN = 0;
+    int64_t gradInputC = 0;
+    int64_t gradInputD = 0;
+    int64_t gradInputH = 0;
+    int64_t gradInputW = 0;
 
-    int64_t gradOutputN{0};
-    int64_t gradOutputC{0};
-    int64_t gradOutputD{0};
-    int64_t gradOutputH{0};
-    int64_t gradOutputW{0};
+    int64_t gradOutputN = 0;
+    int64_t gradOutputC = 0;
+    int64_t gradOutputD = 0;
+    int64_t gradOutputH = 0;
+    int64_t gradOutputW = 0;
 
-    int64_t kernelD{0};
-    int64_t kernelH{0};
-    int64_t kernelW{0};
-
-    AdaptiveAvgPool3dGradNCDHWSmallBaseInfo baseData;
-    AdaptiveAvgPool3dGradNCDHWSmallSplitInfo splitData;
+    int64_t kernelD = 0;
+    int64_t kernelH = 0;
+    int64_t kernelW = 0;
 };
 
 }  // namespace optiling
+
 
 #endif  // ADAPTIVE_AVG_POOL3D_GRAD_NCDHW_SMALL_KERNEL_TILING_H_
