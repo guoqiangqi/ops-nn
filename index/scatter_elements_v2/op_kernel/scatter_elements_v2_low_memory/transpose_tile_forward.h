@@ -134,7 +134,7 @@ protected:
             srcLocalQ = this->srcUbLocal;
         }
 
-        DataCopyExtParams dstCopyParams{1, dataNums * sizeof(Q), 0, 0, 0};
+        DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(dataNums * sizeof(Q)), 0, 0, 0};
         DataCopyPad(this->dstGm[dstOffset], srcLocalQ, dstCopyParams);
     }
 
