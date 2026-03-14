@@ -18,17 +18,20 @@ using namespace AdaptiveAvgPool3dGradOp;
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::InitializationVars()
 {
-    gradInputN = inputData.nGrad;
-    gradInputC = inputData.cGrad;
-    gradInputD = inputData.dGrad;
-    gradInputH = inputData.hGrad;
-    gradInputW = inputData.wGrad;
+    // 统一语义：
+    // gradInput*  表示 x / x_grad 对应的 input 空间尺寸（更大）
+    // gradOutput* 表示 y / y_grad 对应的 output 空间尺寸（更小）
+    gradInputN = inputData.nX;
+    gradInputC = inputData.cX;
+    gradInputD = inputData.dX;
+    gradInputH = inputData.hX;
+    gradInputW = inputData.wX;
 
-    gradOutputN = inputData.nX;
-    gradOutputC = inputData.cX;
-    gradOutputD = inputData.dX;
-    gradOutputH = inputData.hX;
-    gradOutputW = inputData.wX;
+    gradOutputN = inputData.nGrad;
+    gradOutputC = inputData.cGrad;
+    gradOutputD = inputData.dGrad;
+    gradOutputH = inputData.hGrad;
+    gradOutputW = inputData.wGrad;
 
     baseData.vRegSize = Ops::Base::GetVRegSize(context_);
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
@@ -40,11 +43,14 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::InitializationVars()
     baseData.maxDataNumInOneBlockT = baseData.ubBlockSize / baseData.inputBytes;
     baseData.maxDataNumInOneBlockF = baseData.ubBlockSize / FLOAT32_SIZE;
     baseData.floatVfLen = baseData.vRegSize / FLOAT32_SIZE;
-    baseData.inputNCSize = gradOutputN * gradOutputC;
 
-    kernelD = Ops::Base::CeilDiv(gradOutputD, gradInputD);
-    kernelH = Ops::Base::CeilDiv(gradOutputH, gradInputH);
-    kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
+    // NC 在 x/y 两侧一致
+    baseData.inputNCSize = gradInputN * gradInputC;
+
+    // small-kernel 判定看 forward 的单个 output cell 覆盖 input 的 kernel 大小
+    kernelD = Ops::Base::CeilDiv(gradInputD, gradOutputD);
+    kernelH = Ops::Base::CeilDiv(gradInputH, gradOutputH);
+    kernelW = Ops::Base::CeilDiv(gradInputW, gradOutputW);
 }
 
 bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
@@ -68,25 +74,27 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
         return false;
     }
 
-    // NC 太短时，NC 转尾轴向量化收益很差，直接不走 small-kernel
+    // NC 太短时，NC 转尾轴的收益很差
     if (baseData.inputNCSize < (baseData.floatVfLen / 2)) {
         return false;
     }
 
-    // 和 big-kernel 思路一致：这里只检查“最小 tile 是否可行”
-    // 不要用 full tile 在 IsCapable 阶段把模板拦掉
+    // 先做最小可行检查：
+    // highAxis 切 NC
+    // D/H/W 切 output tile（即 y_grad tile）
     splitData.highAxisInner = std::min(baseData.inputNCSize, baseData.floatVfLen);
     splitData.dOutputInner = 1;
     splitData.hOutputInner = 1;
     splitData.wOutputInner = 1;
-    std::cout<<"进入simd模板"<<std::endl;
+
     DoBufferCalculate();
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 
 int64_t AdaptiveAvgPool3dGradTilingSmallKernel::CalInputSpan(int64_t outInner, int64_t inSize, int64_t outSize) const
 {
-    // 保守估计：一个输出 tile 覆盖到输入的最大跨度
+    // 一个 output tile 覆盖到 input 侧的最大跨度
+    // 保守估计即可，用于 UB 预算
     return Ops::Base::CeilDiv(outInner * inSize, outSize) + 1;
 }
 
@@ -102,6 +110,11 @@ int64_t AdaptiveAvgPool3dGradTilingSmallKernel::CalWGradAlignF(int64_t wOutputIn
     return Ops::Base::CeilAlign(wGradInner, baseData.maxDataNumInOneBlockF);
 }
 
+int64_t AdaptiveAvgPool3dGradTilingSmallKernel::CalWOutAlignT(int64_t wOutputInner) const
+{
+    return Ops::Base::CeilAlign(wOutputInner, baseData.maxDataNumInOneBlockT);
+}
+
 int64_t AdaptiveAvgPool3dGradTilingSmallKernel::CalWOutAlignF(int64_t wOutputInner) const
 {
     return Ops::Base::CeilAlign(wOutputInner, baseData.maxDataNumInOneBlockF);
@@ -109,33 +122,55 @@ int64_t AdaptiveAvgPool3dGradTilingSmallKernel::CalWOutAlignF(int64_t wOutputInn
 
 int64_t AdaptiveAvgPool3dGradTilingSmallKernel::CalMaxDhwAlign16() const
 {
+    // input region (x_grad tile)
     int64_t dGradInner = CalInputSpan(splitData.dOutputInner, gradInputD, gradOutputD);
     int64_t hGradInner = CalInputSpan(splitData.hOutputInner, gradInputH, gradOutputH);
     int64_t wGradAlignF = CalWGradAlignF(splitData.wOutputInner);
+
+    // output tile (y_grad tile)
     int64_t wOutAlignF = CalWOutAlignF(splitData.wOutputInner);
 
-    int64_t gradDhw = dGradInner * hGradInner * wGradAlignF;
-    int64_t outDhw = splitData.dOutputInner * splitData.hOutputInner * wOutAlignF;
-    int64_t maxDhw = std::max(gradDhw, outDhw);
+    int64_t xGradTileDhw = dGradInner * hGradInner * wGradAlignF;
+    int64_t yGradTileDhw = splitData.dOutputInner * splitData.hOutputInner * wOutAlignF;
 
+    int64_t maxDhw = std::max(xGradTileDhw, yGradTileDhw);
     return Ops::Base::CeilAlign(maxDhw, TRANS_ADDR_LEN);
 }
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
 {
+    // output tile（y_grad）
+    int64_t wOutAlignT = CalWOutAlignT(splitData.wOutputInner);
+
+    // input region（x_grad）
     int64_t dGradInner = CalInputSpan(splitData.dOutputInner, gradInputD, gradOutputD);
     int64_t hGradInner = CalInputSpan(splitData.hOutputInner, gradInputH, gradOutputH);
-    int64_t wGradAlignT = CalWGradAlignT(splitData.wOutputInner);
+    int64_t wGradAlignF = CalWGradAlignF(splitData.wOutputInner);
+
+    (void)dGradInner;
+    (void)hGradInner;
+    (void)wGradAlignF;
 
     int64_t maxDhwAlign16 = CalMaxDhwAlign16();
 
-    // kernel 中间转置/规约按 float 做，NC 维按 floatVL 预算
+    // gradBufferSize:
+    //   CopyIn 读入 y_grad output tile，layout 近似 [NC][Dout*Hout*WoutAlignT]
     splitData.gradBufferSize =
-        baseData.floatVfLen * dGradInner * hGradInner * wGradAlignT * baseData.inputBytes;
+        baseData.floatVfLen *
+        splitData.dOutputInner *
+        splitData.hOutputInner *
+        wOutAlignT *
+        baseData.inputBytes;
 
+    // outputBufferSize:
+    //   最终写出的 x_grad input region，经 TransOut 后 layout [NC][rowAlign16]
     splitData.outputBufferSize =
         maxDhwAlign16 * baseData.floatVfLen * baseData.inputBytes;
 
+    // avgValueBufferSize:
+    //   tempBuf0: y_grad 转置后 float
+    //   tempBuf1: x_grad region float accum
+    //   tempBuf2: cast scratch
     splitData.avgValueBufferSize =
         maxDhwAlign16 * baseData.floatVfLen * FLOAT32_SIZE;
 
@@ -213,7 +248,7 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::SearchUbFactorOnDHW()
         return;
     }
 
-    // small-kernel 模板里 W 对齐最敏感，优先缩 W
+    // W 最敏感，优先缩 W
     BinarySearchOneFactor(splitData.wOutputInner, 'w');
     DoBufferCalculate();
     if (IsMeetUBSize()) {
@@ -234,7 +269,7 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::SearchBestTiling()
 {
     splitData.highAxisInner = std::min(baseData.inputNCSize, baseData.floatVfLen);
 
-    // 先从 full tile 开始搜索
+    // full output tile 开始搜索（注意这里切的是 y_grad/output-grid）
     splitData.dOutputInner = gradOutputD;
     splitData.hOutputInner = gradOutputH;
     splitData.wOutputInner = gradOutputW;
@@ -244,21 +279,20 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::SearchBestTiling()
         return;
     }
 
-    // 优先缩 W，再缩 D/H
     SearchUbFactorOnDHW();
     DoBufferCalculate();
     if (IsMeetUBSize()) {
         return;
     }
 
-    // 第一层兜底：W 先收敛到一个 float block 宽
+    // 第一层兜底：W 先收敛到一个 float block
     splitData.wOutputInner = std::min<int64_t>(gradOutputW, baseData.maxDataNumInOneBlockF);
     DoBufferCalculate();
     if (IsMeetUBSize()) {
         return;
     }
 
-    // 第二层兜底：逐步缩小直到放进 UB
+    // 第二层兜底：继续收缩
     while (!IsMeetUBSize() &&
            (splitData.wOutputInner > 1 || splitData.dOutputInner > 1 || splitData.hOutputInner > 1)) {
         if (splitData.wOutputInner > 1) {
@@ -277,6 +311,7 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoUBTiling()
     SearchBestTiling();
     DoBufferCalculate();
 
+    // outer 全是按 output grid（即 y_grad tile）切
     splitData.dOutputOuter = Ops::Base::CeilDiv(gradOutputD, splitData.dOutputInner);
     splitData.hOutputOuter = Ops::Base::CeilDiv(gradOutputH, splitData.hOutputInner);
     splitData.wOutputOuter = Ops::Base::CeilDiv(gradOutputW, splitData.wOutputInner);
@@ -316,6 +351,9 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBlockTiling()
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::SetTilingData()
 {
+    // 统一到 kernel 语义：
+    // dInput/hInput/wInput   = x / x_grad 空间
+    // dOutput/hOutput/wOutput = y / y_grad 空间
     tilingData->dInput = gradInputD;
     tilingData->hInput = gradInputH;
     tilingData->wInput = gradInputW;
