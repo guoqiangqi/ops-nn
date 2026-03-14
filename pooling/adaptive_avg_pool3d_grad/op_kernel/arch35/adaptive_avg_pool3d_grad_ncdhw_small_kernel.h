@@ -102,12 +102,10 @@ private:
 
     uint32_t blockIdx_ = 0;
 
-    // y_grad spatial
     int64_t dInput_ = 1;
     int64_t hInput_ = 1;
     int64_t wInput_ = 1;
 
-    // x_grad spatial
     int64_t dOutput_ = 1;
     int64_t hOutput_ = 1;
     int64_t wOutput_ = 1;
@@ -153,23 +151,19 @@ private:
     uint32_t ubAlignNumT_ = 1;
     uint32_t ubAlignNumF_ = 8;
 
-    // current loop index
     int64_t highAxisIndex_ = 0;
     int64_t dAxisIndex_ = 0;
     int64_t hAxisIndex_ = 0;
     int64_t wAxisIndex_ = 0;
 
-    // current output tile start
     int64_t dOutputStart_ = 0;
     int64_t hOutputStart_ = 0;
     int64_t wOutputStart_ = 0;
 
-    // current grad coverage tile start
     int64_t dGradStart_ = 0;
     int64_t hGradStart_ = 0;
     int64_t wGradStart_ = 0;
 
-    // current grad/output actual len
     int64_t dGradActual_ = 1;
     int64_t hGradActual_ = 1;
     int64_t wGradActual_ = 1;
@@ -178,7 +172,6 @@ private:
     int64_t wGradAlignF_ = 1;
     int64_t wOutputAlignF_ = 1;
 
-    // current GM offsets
     int64_t gradOffset_ = 0;
     int64_t outOffset_ = 0;
 };
@@ -315,7 +308,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
         static_cast<uint16_t>(hGradActual_),
         static_cast<uint32_t>(wGradActual_ * sizeof(T)),
         static_cast<uint32_t>((wInput_ - wGradActual_) * sizeof(T)),
-        static_cast<uint32_t>(0),
+        static_cast<uint32_t>((wGradAlignT_ - wGradActual_) * sizeof(T)),
         static_cast<uint32_t>(0)
     };
     DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
@@ -350,7 +343,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
     transDataParams.dstHighHalf = false;
     transDataParams.srcHighHalf = false;
 
-    uint64_t transPoseAlign = ubBlockSize_ / sizeof(I);
+    const uint64_t transPoseAlign = ubBlockSize_ / sizeof(I);
 
     if (colNum == transPoseAlign) {
         transDataParams.repeatTimes = rowNum / TRANS_ADDR_LEN;
@@ -406,7 +399,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
     if constexpr (std::is_same<T, float>::value) {
         TransposeB32<float>(
             gradTrans,
-            gradLocal.ReinterpretCast<float>(),
+            gradLocal.template ReinterpretCast<float>(),
             static_cast<uint32_t>(vlNum_),
             static_cast<uint32_t>(dGradActual_ * hGradActual_ * wGradAlignF_));
     } else {
@@ -483,7 +476,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
             MicroAPI::DataCopy(sumReg, srcOffset);
             for (uint16_t k = 1; k < kernelSize; k++) {
                 MicroAPI::DataCopy(inputReg, srcOffset + k * vfLen);
-                MicroAPI::Add(sumReg, sumReg, inputReg);
+                MicroAPI::Add(sumReg, sumReg, inputReg, fullMask);
             }
             MicroAPI::DataCopy(dstOffset, sumReg, fullMask);
         }
@@ -520,7 +513,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
                 MicroAPI::DataCopy(sumReg, srcOffset);
                 for (uint16_t k = 1; k < kernelSize; k++) {
                     MicroAPI::DataCopy(inputReg, srcOffset + k * vfLen);
-                    MicroAPI::Add(sumReg, sumReg, inputReg);
+                    MicroAPI::Add(sumReg, sumReg, inputReg, fullMask);
                 }
                 MicroAPI::DataCopy(dstOffset, sumReg, fullMask);
             }
@@ -538,7 +531,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
 
     Duplicate<float>(wOutLocal, 0.0f, avgValueBufferSize_ / sizeof(float));
 
-    // [dGrad][hGrad][wGradAlignF][VL] -> [wOut][dGrad][hGrad][VL]
     for (uint32_t kernelIdx = 0; kernelIdx < static_cast<uint32_t>(wOutputActual_); kernelIdx++) {
         int64_t kerWStartIdx = GetStartIndex(wOutputStart_ + kernelIdx, wInput_, wOutput_);
         int64_t kerWEndIdx = GetEndIndex(wOutputStart_ + kernelIdx, wInput_, wOutput_);
@@ -559,7 +551,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
 
     Duplicate<float>(hOutLocal, 0.0f, avgValueBufferSize_ / sizeof(float));
 
-    // [wOut][dGrad][hGrad][VL] -> [hOut][wOutAlign][dGrad][VL]
     uint32_t repeatH = static_cast<uint32_t>(wOutputAlignF_ * dGradActual_);
     for (uint32_t kernelIdx = 0; kernelIdx < static_cast<uint32_t>(hOutputActual_); kernelIdx++) {
         int64_t kerHStartIdx = GetStartIndex(hOutputStart_ + kernelIdx, hInput_, hOutput_);
@@ -580,7 +571,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
 
     Duplicate<float>(dOutLocal, 0.0f, avgValueBufferSize_ / sizeof(float));
 
-    // [hOut][wOutAlign][dGrad][VL] -> [dOut][hOut][wOutAlign][VL]
     uint32_t repeatD = static_cast<uint32_t>(hOutputActual_ * wOutputAlignF_);
     for (uint32_t kernelIdx = 0; kernelIdx < static_cast<uint32_t>(dOutputActual_); kernelIdx++) {
         int64_t kerDStartIdx = GetStartIndex(dOutputStart_ + kernelIdx, dInput_, dOutput_);
@@ -621,7 +611,10 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
     PipeBarrier<PIPE_V>();
 
     if constexpr (std::is_same<T, float>::value) {
-        Adds(outLocal.ReinterpretCast<float>(), transTmp, 0.0f, static_cast<int32_t>(vlNum_ * rowNumAlign));
+        Adds(outLocal.template ReinterpretCast<float>(),
+             transTmp,
+             0.0f,
+             static_cast<int32_t>(vlNum_ * rowNumAlign));
     } else {
         Cast(outLocal, transTmp, RoundMode::CAST_ROUND, static_cast<int32_t>(vlNum_ * rowNumAlign));
     }
@@ -639,11 +632,13 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
         ops::CeilAlign(static_cast<uint64_t>(dOutputActual_ * hOutputActual_ * wOutputAlignF_),
                        static_cast<uint64_t>(TRANS_ADDR_LEN));
 
-    DataCopyExtParams valueParams;
-    valueParams.blockCount = static_cast<uint16_t>(hOutputActual_);
-    valueParams.blockLen = static_cast<uint32_t>(wOutputActual_ * sizeof(T));
-    valueParams.srcStride = 0;
-    valueParams.dstStride = static_cast<uint32_t>((wOutput_ - wOutputActual_) * sizeof(T));
+    DataCopyExtParams valueParams = {
+        static_cast<uint16_t>(hOutputActual_),
+        static_cast<uint32_t>(wOutputActual_ * sizeof(T)),
+        static_cast<uint32_t>((wOutputAlignF_ - wOutputActual_) * sizeof(T)),
+        static_cast<uint32_t>((wOutput_ - wOutputActual_) * sizeof(T)),
+        static_cast<uint32_t>(0)
+    };
 
     LoopModeParams loopModeParams;
     loopModeParams.loop1Size = dOutputActual_;

@@ -81,7 +81,7 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
     splitData.wOutputInner = 1;
     std::cout<<"进入simd模板"<<std::endl;
     DoBufferCalculate();
-    return false;
+    return splitData.totalBufferSize <= baseData.availableUb;
 }
 
 int64_t AdaptiveAvgPool3dGradTilingSmallKernel::CalInputSpan(int64_t outInner, int64_t inSize, int64_t outSize) const
