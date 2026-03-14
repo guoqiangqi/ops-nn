@@ -26,7 +26,7 @@ using AscendC::Nd2NzParams;
 
 namespace Convolution3DBackpropFunc {
 template <class Intf, typename SrcType>
-      __aicore__ inline void InitZeroValue(Intf *self, const LocalTensor<SrcType> &buf)
+__aicore__ inline void InitZeroValue(Intf *self, const LocalTensor<SrcType> &buf)
 {
     uint32_t len = buf.GetSize() * sizeof(SrcType);
     if constexpr(std::is_same<SrcType, hifloat8_t>::value ||
