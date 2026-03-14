@@ -34,13 +34,11 @@ struct AdaptiveAvgPool3dGradInputInfo {
     int64_t dX{1};
     int64_t hX{1};
     int64_t wX{1};
-
     int64_t nGrad{1};
     int64_t cGrad{1};
     int64_t dGrad{1};
     int64_t hGrad{1};
     int64_t wGrad{1};
-
     int64_t gradShapeSize{0};
     ge::DataType inputDtype{ge::DataType::DT_FLOAT};
     ge::Format inputFormat{ge::Format::FORMAT_NCDHW};
@@ -49,16 +47,14 @@ struct AdaptiveAvgPool3dGradInputInfo {
 
 class AdaptiveAvgPool3dGradTilingBaseV35 : public TilingBaseClass {
 public:
-    explicit AdaptiveAvgPool3dGradTilingBaseV35(gert::TilingContext* context)
-        : TilingBaseClass(context)
+    explicit AdaptiveAvgPool3dGradTilingBaseV35(gert::TilingContext* context) : TilingBaseClass(context)
     {}
-    ~AdaptiveAvgPool3dGradTilingBaseV35() override = default;
+    ~AdaptiveAvgPool3dGradTilingBaseV35() override
+    {}
 
     const std::string nodeName = "AdaptiveAvgPool3dGrad";
-
-    AdaptiveAvgPool3dGradTilingDataV35* tilingData_ =
-        context_->GetTilingData<AdaptiveAvgPool3dGradTilingDataV35>();
-
+    //71TilingData
+    AdaptiveAvgPool3dGradTilingDataV35* tilingData_ = context_->GetTilingData<AdaptiveAvgPool3dGradTilingDataV35>();
     AdaptiveAvgPool3dGradInputInfo inputData;
     int64_t coreNum_{0};
     int64_t ubSize_{0};
@@ -86,13 +82,15 @@ public:
     explicit AdaptiveAvgPool3dGradTilingSimt(gert::TilingContext* context)
         : AdaptiveAvgPool3dGradTilingBaseV35(context)
     {}
-    ~AdaptiveAvgPool3dGradTilingSimt() override = default;
+    ~AdaptiveAvgPool3dGradTilingSimt() override
+    {}
 
 protected:
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
     uint64_t GetTilingKey() const override;
+    bool NeedInt64(int64_t isize, int64_t osize) const;
 };
 
 }  // namespace optiling
