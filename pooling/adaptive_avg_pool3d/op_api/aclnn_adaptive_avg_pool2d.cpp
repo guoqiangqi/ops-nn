@@ -401,9 +401,10 @@ aclnnStatus aclnnAdaptiveAvgPool2dGetWorkspaceSize(
     if (Ops::NN::AclnnUtil::IsRegbase()){
         auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
         CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        ret = DoFusionAdapativeAvgPool2D(selfContiguous, outputSize, out, uniqueExecutor.get());
+    } else {
+        ret = DoFusionAdapativeAvgPool2D(self, outputSize, out, uniqueExecutor.get());
     }
-
-    ret = DoFusionAdapativeAvgPool2D(selfContiguous, outputSize, out, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 固定写法，获取计算过程中需要使用的workspace大小
