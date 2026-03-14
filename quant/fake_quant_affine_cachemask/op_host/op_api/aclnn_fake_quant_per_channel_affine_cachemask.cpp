@@ -202,10 +202,16 @@ aclnnStatus aclnnFakeQuantPerChannelAffineCachemaskGetWorkspaceSize(
     // 将输入self的数据类型转换成隐式数据类型，根据具体算子语义按需调用
     auto selfCasted = l0op::Cast(selfContiguous, promoteType, uniqueExecutor.get());
     CHECK_RET(selfCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    
+    auto scaleContiguous = l0op::Contiguous(scale, uniqueExecutor.get());
+    CHECK_RET(scaleContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 将输入other的数据类型转换成隐式数据类型，根据具体算子语义按需调用
-    auto scaleCasted = l0op::Cast(scale, promoteType, uniqueExecutor.get());
+    auto scaleCasted = l0op::Cast(scaleContiguous, promoteType, uniqueExecutor.get());
     CHECK_RET(scaleCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto zeroPointContiguous = l0op::Contiguous(zeroPoint, uniqueExecutor.get());
+    CHECK_RET(zeroPointContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     aclTensor* fakeQuantOut = nullptr;
     aclTensor* fakeQuantMask = nullptr;
@@ -218,7 +224,7 @@ aclnnStatus aclnnFakeQuantPerChannelAffineCachemaskGetWorkspaceSize(
         CHECK_RET(selfTranspose != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         auto result = l0op::FakeQuantAffineCachemask(
-            selfTranspose, scaleCasted, zeroPoint, quantMin, quantMax, uniqueExecutor.get());
+            selfTranspose, scaleCasted, zeroPointContiguous, quantMin, quantMax, uniqueExecutor.get());
         auto fakeOut = std::get<0>(result);
         auto maskOut = std::get<1>(result);
         CHECK_RET(fakeOut != nullptr && maskOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -230,7 +236,7 @@ aclnnStatus aclnnFakeQuantPerChannelAffineCachemaskGetWorkspaceSize(
         fakeQuantMask = const_cast<aclTensor*>(l0op::Transpose(maskOut, axes, uniqueExecutor.get()));
     } else {
         auto result = l0op::FakeQuantAffineCachemask(
-            selfCasted, scaleCasted, zeroPoint, quantMin, quantMax, uniqueExecutor.get());
+            selfCasted, scaleCasted, zeroPointContiguous, quantMin, quantMax, uniqueExecutor.get());
         fakeQuantOut = std::get<0>(result);
         fakeQuantMask = std::get<1>(result);
     }

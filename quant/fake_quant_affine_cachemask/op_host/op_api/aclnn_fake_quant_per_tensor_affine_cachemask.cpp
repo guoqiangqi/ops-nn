@@ -176,10 +176,16 @@ aclnnStatus aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize(
     // 将输入self的数据类型转换成隐式数据类型，根据具体算子语义按需调用
     auto selfCasted = l0op::Cast(selfContiguous, promoteType, uniqueExecutor.get());
     CHECK_RET(selfCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    
+    auto scaleContiguous = l0op::Contiguous(scale, uniqueExecutor.get());
+    CHECK_RET(scaleContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 将输入other的数据类型转换成隐式数据类型，根据具体算子语义按需调用
-    auto scaleCasted = l0op::Cast(scale, promoteType, uniqueExecutor.get());
+    auto scaleCasted = l0op::Cast(scaleContiguous, promoteType, uniqueExecutor.get());
     CHECK_RET(scaleCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto zeroPointContiguous = l0op::Contiguous(zeroPoint, uniqueExecutor.get());
+    CHECK_RET(zeroPointContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     aclTensor* fakeQuantOut = nullptr;
     aclTensor* fakeQuantMask = nullptr;
@@ -196,7 +202,7 @@ aclnnStatus aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize(
         auto scaleBroadcast = l0op::BroadcastTo(scaleCasted, expectShape, uniqueExecutor.get());
         CHECK_RET(scaleBroadcast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        auto zeroPointBroadcast = l0op::BroadcastTo(zeroPoint, expectShape, uniqueExecutor.get());
+        auto zeroPointBroadcast = l0op::BroadcastTo(zeroPointContiguous, expectShape, uniqueExecutor.get());
         CHECK_RET(zeroPointBroadcast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         auto result = l0op::FakeQuantAffineCachemask(
