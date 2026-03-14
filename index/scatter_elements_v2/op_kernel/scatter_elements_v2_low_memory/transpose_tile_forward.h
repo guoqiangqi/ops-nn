@@ -52,6 +52,10 @@ public:
         this->coreId = coreId;
     }
 
+    __aicore__ inline void SetGatherIndicesId(int32_t gatherUbLocalId) {
+        this->gatherUbLocalId = gatherUbLocalId;
+    }
+
 protected:
     __aicore__ inline void GetNextCore(uint32_t* coreId) {
         *coreId += 1;
@@ -113,7 +117,47 @@ protected:
         }
     }
 
+    __aicore__ inline void StoreDataToGmContinuous(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
+        int32_t blockNums = 32;
+
+        auto tasks = colSize / blockNums;
+        auto leftTasks = colSize % blockNums;
+        for (int32_t i = 0; i <= tasks; i++) {
+            if (i == tasks && leftTasks == 0) {
+                break;
+            }
+            auto taskSize = (i == tasks ? leftTasks : blockNums);
+
+            auto dataNums = taskSize * rowSize;
+            auto start = i * blockNums * BASE_TILE_SIZE;
+
+            Gather(this->srcUbLocal[start], this->dstUbLocal[start], this->gatherIndicesLocal, 0, dataNums);
+            PIPE_V_S();
+            LocalTensor<Q> srcLocalQ;
+            if constexpr (!std::is_same<U, Q>::value) {
+                auto srcLocalU = this->srcUbLocal[start].template ReinterpretCast<U>();
+                srcLocalQ = this->dstUbLocal[start].template ReinterpretCast<Q>();
+                if constexpr (!std::is_same<Q, bool>::value) {
+                    Cast(srcLocalQ, srcLocalU, RoundMode::CAST_RINT, dataNums);
+                } else {
+                    Cast(srcLocalQ.template ReinterpretCast<uint8_t>(), srcLocalU, RoundMode::CAST_RINT, dataNums);
+                }
+                PIPE_V_S();
+            } else {
+                srcLocalQ = this->srcUbLocal[start];
+            }
+
+            DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(dataNums * sizeof(Q)), 0, 0, 0};
+            DataCopyPad(this->dstGm[dstOffset + i * blockNums * rowSize], srcLocalQ, dstCopyParams);
+        }
+    }
+
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
+        if (rowLength == rowSize && this->gatherUbLocalId != -1) {
+            this->StoreDataToGmContinuous(dstOffset, rowSize, colSize, rowLength);
+            return;
+        }
+
         LocalTensor<Q> srcLocalQ;
         if constexpr (!std::is_same<U, Q>::value) {
             auto srcLocalU = this->srcUbLocal.template ReinterpretCast<U>();
@@ -144,55 +188,9 @@ protected:
     }
 
     __aicore__ inline void InitGatherIndices() {
-        // gather 10 * BASE_TILE_SIZE
-        this->gatherIndicesLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2].template ReinterpretCast<uint32_t>();
-        auto gatherIndices = this->gatherIndicesLocal.template ReinterpretCast<int32_t>();
-        CreateVecIndex(gatherIndices, 0, BASE_TILE_SIZE * 10);
-        PIPE_V_S();
-
-        if (GetBlockIdx() == 0) {
-            AscendC::PRINTF("===================================createVecIndex================================================");
-             AscendC::PRINTF("\n");
-            for (uint32_t i = 0; i < BASE_TILE_SIZE * 10; i++) {
-                auto value = this->gatherIndicesLocal.GetValue(i);
-                AscendC::PRINTF("%u ", value);
-            }
-            AscendC::PRINTF("\n");
-            AscendC::PRINTF("===================================createVecIndex================================================");
-            AscendC::PRINTF("\n");
-        }
-
-        auto dataLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t)].template ReinterpretCast<float>();
-        Duplicate(dataLocal[9 * BASE_TILE_SIZE], (float)0, BASE_TILE_SIZE);
-
-        for (int32_t i = 0; i < this->rows; i++) {
-            float vlaue = static_cast<float>(127 - i);
-            int32_t index = 9 * BASE_TILE_SIZE + i;
-            dataLocal.SetValue(index, vlaue);
-        }
-        for (int32_t i = 0; i < 9; i++) {
-            Muls(dataLocal[i * BASE_TILE_SIZE], dataLocal[9 * BASE_TILE_SIZE], static_cast<float>(9 - i), BASE_TILE_SIZE);
-            PipeBarrier<PIPE_V>();
-        }
-        PIPE_V_S();
-        auto sortDstLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t) * 2].template ReinterpretCast<float>();
-        auto sortTempLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t) * 4].template ReinterpretCast<float>();
-        uint32_t repeatTimes = BASE_TILE_SIZE * 10 / 32;
-        Sort<float, true>(sortDstLocal, dataLocal, this->gatherIndicesLocal, sortTempLocal, static_cast<int32_t>(repeatTimes));
-        PIPE_V_S();
-        Extract(dataLocal, this->gatherIndicesLocal, sortDstLocal, static_cast<int32_t>(repeatTimes));
-        PIPE_V_S();
-
-
-        if (GetBlockIdx() == 0) {
-            for (uint32_t i = 0; i < BASE_TILE_SIZE * 10; i++) {
-                auto value = this->gatherIndicesLocal.GetValue(i);
-                AscendC::PRINTF("%u ", value);
-            }
-            AscendC::PRINTF("\n");
-            AscendC::PRINTF("======================================================================================");
-            AscendC::PRINTF("\n");
-        }
+        int32_t blockNums = 32;
+        auto gatherLocalStart = CACHE_CAPACITY * sizeof(int32_t) * 2 + blockNums * BASE_TILE_SIZE * this->gatherUbLocalId;
+        this->gatherIndicesLocal = this->allUbLocal[gatherLocalStart].template ReinterpretCast<uint32_t>();
     }
 
 protected:
@@ -204,6 +202,7 @@ protected:
     uint32_t coreNums = 0;
     uint32_t* coreId = nullptr;
     uint32_t tileStartCol = 0;
+    int32_t gatherUbLocalId = -1;
     LocalTensor<U> srcUbLocal;
     LocalTensor<U> dstUbLocal;
     LocalTensor<uint32_t> gatherIndicesLocal;
@@ -221,9 +220,9 @@ public:
 
     __aicore__ inline void Process() {
         if (this->tileCols >= this->rows) {
-            // if (this->rows < 128) { // 搬出时可以合并后连续搬出。
+            if (this->rows <= 128 && this->gatherUbLocalId != -1) { // 搬出时可以合并后连续搬出。
                 this->InitGatherIndices();
-            // }
+            }
             this->CoreSplitByColumns(this->tileCols);
         } else {
             this->CoreSplitByRows(this->tileCols);
