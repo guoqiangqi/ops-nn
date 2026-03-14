@@ -31,11 +31,6 @@ public:
 protected:
     ge::graphStatus GetPlatformInfo() override;
     ge::graphStatus GetShapeAttrsInfo() override;
-
-public:
-    AvgPoolV2GradInputInfo inputData;
-    uint64_t coreNum;
-    uint64_t ubSize;
 };
 
 } // namespace optiling
