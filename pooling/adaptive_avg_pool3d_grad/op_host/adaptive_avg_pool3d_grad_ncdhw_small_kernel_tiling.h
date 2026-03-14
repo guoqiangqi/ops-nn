@@ -138,9 +138,11 @@ private:
     int64_t kernelD = 0;
     int64_t kernelH = 0;
     int64_t kernelW = 0;
+
+    AdaptiveAvgPool3dGradNCDHWSmallBaseInfo baseData;
+    AdaptiveAvgPool3dGradNCDHWSmallSplitInfo splitData;
 };
 
 }  // namespace optiling
-
 
 #endif  // ADAPTIVE_AVG_POOL3D_GRAD_NCDHW_SMALL_KERNEL_TILING_H_
