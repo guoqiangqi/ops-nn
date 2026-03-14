@@ -31,8 +31,10 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
     // mx quant
     int64_t mxBlockSize = MX_BLOCK_SIZE; // numN_ < blockSize ? numN_ : MX_BLOCK_SIZE;
     int64_t numNMxBlockAligned = (numN_ + MX_BLOCK_SIZE - 1) / MX_BLOCK_SIZE * MX_BLOCK_SIZE;
-    int64_t numNMxBlockNum = numNMxBlockAligned / MX_BLOCK_SIZE;
     int64_t hasPad = numNMxBlockAligned == numN_ ? 0 : 1;
+    int64_t numNMxBlockNum = numNMxBlockAligned / MX_BLOCK_SIZE;
+    int64_t numNMxBlockNumAlignedTwo = (numNMxBlockNum +1)/2*2;
+    int64_t needPadScale = numNMxBlockNumAlignedTwo == numNMxBlockNum ? 0:1;
 
     // 分核
     usedCoreNum_ = std::min(numM_, totalCoreNum_);
@@ -51,7 +53,9 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
     tilingData_.set_mxBlockSize(mxBlockSize);
     tilingData_.set_numNMxBlockAligned(numNMxBlockAligned);
     tilingData_.set_numNMxBlockNum(numNMxBlockNum);
+    tilingData_.set_numNMxBlockNumAlignedTwo(numNMxBlockNumAlignedTwo);
     tilingData_.set_hasPad(hasPad);
+    tilingData_.set_needPadScale(needPadScale);
     tilingData_.set_scaleAlg(quantAlg_);
     tilingData_.set_hasInputBeta(hasInputBeta_);
     tilingData_.set_hasOutputRstd(hasOutputRstd_);
