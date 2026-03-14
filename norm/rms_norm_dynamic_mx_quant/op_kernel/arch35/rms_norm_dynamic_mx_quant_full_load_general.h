@@ -115,7 +115,7 @@ public:
         //     UB_BLOCK_SIZE *
         //         UB_BLOCK_SIZE);
 
-        int64_t mUbFactorAlignedFour =  CeilAlign(tilingData_->mUbFactor , DIGIT_FOUR);
+        int64_t mUbFactorAlignedFour = CeilAlign(tilingData_->mUbFactor, DIGIT_FOUR);
 
         int64_t yOutBufSize =
             CeilAlign(mUbFactorAlignedFour * tilingData_->numNMxBlockAligned * sizeof(uint8_t), UB_BLOCK_SIZE);
@@ -125,16 +125,24 @@ public:
         //     outMxScaleQueue_, DOUBLE_BUFFER,
         //     (ubFactorDim0_ * ubFactorDim1_ * sizeof(T_X) + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE);
 
-        int64_t maxBufSize =
-            CeilAlign(tilingData_->mUbFactor * tilingData_->numNMxBlockNum * sizeof(T_X), UB_BLOCK_SIZE);
+        int64_t mxScaleBufSize =
+            CeilAlign(tilingData_->mUbFactor * tilingData_->numNMxBlockNumAlignedTwo * sizeof(T_X), UB_BLOCK_SIZE);
+        if (tilingData_->needPadScale) {
+            int64_t scalePadBufSize =
+                CeilAlign(tilingData_->mUbFactor * tilingData_->numNMxBlockNumAlignedTwo * sizeof(T_X), UB_BLOCK_SIZE);
+            pipe_->InitBuffer(scalePadBuffer_, scalePadBufSize);
+        }
 
         pipe_->InitBuffer(outMxScaleQueue_, DOUBLE_BUFFER, maxBufSize);
+
+        int64_t maxBufSize =
+            CeilAlign(tilingData_->mUbFactor * tilingData_->numNMxBlockNum * sizeof(T_X), UB_BLOCK_SIZE);
 
         pipe_->InitBuffer(maxExpBuffer_, maxBufSize);
         // (ubFactorDim0_ * ubFactorDim1_ * sizeof(T_X) + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE);
         pipe_->InitBuffer(maxhalfScaleBuffer_, maxBufSize);
         // (ubFactorDim0_ * ubFactorDim1_ * sizeof(T_X) + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE);
-             int64_t outBufSize =
+        int64_t outBufSize =
             CeilAlign(tilingData_->mUbFactor * tilingData_->numNMxBlockAligned * sizeof(uint8_t), UB_BLOCK_SIZE);
         pipe_->InitBuffer(outBuffer_, outBufSize);
         // (ubFactorDim0_ * ubFactorDim1_ * tilingData_->mxBlockSize + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE *
@@ -534,6 +542,12 @@ public:
         LocalTensor<uint16_t> mxScaleLocal = outMxScaleQueue_.AllocTensor<uint16_t>();
         auto mxScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(mxScaleLocal.GetPhyAddr());
 
+        LocalTensor<uint16_t> padMxScaleLocal = mxScaleLocal;
+        if (tilingData_->needPadScale) {
+            padMxScaleLocal = scalePadBuffer_.Get<uint16_t>();
+        }
+        auto padMxScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(padMxScaleLocal.GetPhyAddr());
+
         LocalTensor<uint16_t> halfScaleLocal = maxhalfScaleBuffer_.Get<uint16_t>();
         auto halfScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(halfScaleLocal.GetPhyAddr());
 
@@ -542,10 +556,15 @@ public:
         maxExpAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
         if (tilingData_->scaleAlg == 0) {
             ComputeMaxExpOCP(srcAddr, maxExpAddr, totalCountInUB, loopNum);
-            ComputeScaleOCP(maxExpAddr, mxScaleLocalAddr, halfScaleLocalAddr, totalScaleInUB, loopNumScale);
+            ComputeScaleOCP(maxExpAddr, padMxScaleLocalAddr, halfScaleLocalAddr, totalScaleInUB, loopNumScale);
         } else {
             ComputeMaxExpcuBLAS(srcAddr, maxExpAddr, totalCountInUB, loopNum);
-            ComputeScalecuBLAS(maxExpAddr, mxScaleLocalAddr, halfScaleLocalAddr, totalScaleInUB, loopNumScale4NV);
+            ComputeScalecuBLAS(maxExpAddr, padMxScaleLocalAddr, halfScaleLocalAddr, totalScaleInUB, loopNumScale4NV);
+        }
+
+        if (tilingData_->needPadScale) {
+            PadScaleData(mxScaleLocalAddr, padMxScaleLocalAddr, realUbFactorDim0, realUbFactorDim1);
+            PipeBarrier<PIPE_V>();
         }
 
         srcAddr = reinterpret_cast<__ubuf__ T_X*>(inLocal.GetPhyAddr());
@@ -571,6 +590,7 @@ public:
         // return;
     }
 
+
     __aicore__ inline void CopyOutScaleAndY(int64_t xOffset, int64_t curMUb, int64_t mxScaleOffset)
     {
         LocalTensor<uint8_t> outLocal = outYQueue_.DeQue<uint8_t>();
@@ -593,10 +613,10 @@ public:
         //     tilingData_->mxBlockSize], outLocal, copyOutParamData);
         LocalTensor<uint8_t> mxScaleLocal = outMxScaleQueue_.DeQue<uint8_t>();
         DataCopyExtParams copyOutParamScale = {0, 0, 0, 0, 0};
-        copyOutParamScale.blockCount = curMUb;
-        copyOutParamScale.blockLen = tilingData_->numNMxBlockNum;
+        copyOutParamScale.blockCount = 1; // curMUb;
+        copyOutParamScale.blockLen = curMUb * tilingData_->numNMxBlockNumAlignedTwo;
         copyOutParamScale.srcStride = 0;
-        copyOutParamScale.dstStride = 0;//tilingData_->numNMxBlockNum - copyOutParamScale.blockLen;
+        copyOutParamScale.dstStride = 0; // tilingData_->numNMxBlockNum - copyOutParamScale.blockLen;
         // PipeBarrier<PIPE_ALL>();
         // DataCopyPad<uint8_t, PaddingMode::Compact>(
         //     workspaceGm_[dim0LoopIdx * ubFactorDim0_ * tilingData_->numNMxBlockAligned + dim1LoopIdx *
@@ -1122,6 +1142,14 @@ public:
         return;
     }
 
+    
+    __aicore__ inline void PadScaleData( 
+        __ubuf__ int8_t* scaleOutLocalAddr, __ubuf__ int8_t* scaleTmpBufLocalAddr, uint16_t loopNum,
+        uint32_t inputUpdateStride)
+    {
+      
+    }
+
     // __aicore__ inline void CopyOut(
     //     int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t usedFactorDim0, int64_t usedFactorDim1, int64_t
     //     isContainPad)
@@ -1224,6 +1252,7 @@ private:
     TBuf<QuePosition::VECCALC> maxExpBuffer_;
     TBuf<QuePosition::VECCALC> maxhalfScaleBuffer_;
     TBuf<QuePosition::VECCALC> outBuffer_;
+    TBuf<QuePosition::VECCALC> scalePadBuffer_;
 
     // rms norm
     // int64_t tilingData_->numNMxBlockAligned = 0;
