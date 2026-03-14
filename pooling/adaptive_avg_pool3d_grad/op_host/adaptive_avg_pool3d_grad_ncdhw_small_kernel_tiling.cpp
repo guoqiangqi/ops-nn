@@ -87,7 +87,7 @@ bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
     kernelD = Ops::Base::CeilDiv(gradOutputD, gradInputD);
     kernelH = Ops::Base::CeilDiv(gradOutputH, gradInputH);
     kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
-    if (kernelD * kernelH * kernelW < 256 || kernelW < 64) {
+    if (kernelD * kernelH * kernelW >= 256) {
         return false;
     }
 
