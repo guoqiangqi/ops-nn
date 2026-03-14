@@ -167,7 +167,7 @@ protected:
             AscendC::PRINTF("\n");
             for (uint32_t i = 0; i < BASE_TILE_SIZE * 10; i++) {
                 auto value = dataLocal.GetValue(i);
-                AscendC::PRINTF("%d ", value);
+                AscendC::PRINTF("%f ", value);
             }
             AscendC::PRINTF("\n");
             AscendC::PRINTF("======================================================================================");
