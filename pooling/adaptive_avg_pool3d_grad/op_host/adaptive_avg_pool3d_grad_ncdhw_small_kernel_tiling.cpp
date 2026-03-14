@@ -166,7 +166,6 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
     splitData.totalBufferSize =
         (splitData.gradBufferSize + splitData.outputBufferSize +
          splitData.transBufferSize + splitData.scratchBufferSize) * SK_DOUBLE_BUFFER;
-}K_DOUBLE_BUFFER;
 }
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::TrySplitNCFirst()
