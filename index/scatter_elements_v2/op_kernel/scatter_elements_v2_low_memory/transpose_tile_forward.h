@@ -117,16 +117,16 @@ protected:
     }
 
     __aicore__ inline void StoreDataToGmContinuous(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
-        auto tasks = colSize / 10;
-        auto leftTasks = colSize % 10;
+        auto tasks = colSize / BLOCK_SIZE;
+        auto leftTasks = colSize % BLOCK_SIZE;
         for (int32_t i = 0; i <= tasks; i++) {
             if (i == tasks && leftTasks == 0) {
                 break;
             }
-            auto taskSize = (i == tasks ? leftTasks : 10);
+            auto taskSize = (i == tasks ? leftTasks : BLOCK_SIZE);
 
             auto dataNums = taskSize * rowSize;
-            auto start = i * 10 * BASE_TILE_SIZE;
+            auto start = i * BLOCK_SIZE * BASE_TILE_SIZE;
 
             Gather(this->srcUbLocal[start], this->dstUbLocal[start], this->gatherIndicesLocal, 0, dataNums);
             PIPE_V_S();
@@ -145,7 +145,7 @@ protected:
             }
 
             DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(dataNums * sizeof(Q)), 0, 0, 0};
-            DataCopyPad(this->dstGm[dstOffset + i * 10 * rowSize], srcLocalQ, dstCopyParams);
+            DataCopyPad(this->dstGm[dstOffset + i * BLOCK_SIZE * rowSize], srcLocalQ, dstCopyParams);
         }
     }
 
