@@ -86,5 +86,47 @@ struct AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35 {
     int64_t gradBufferSize = 0;
 };
 
+struct AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35 {
+    int64_t dInput;
+    int64_t hInput;
+    int64_t wInput;
+
+    int64_t dOutput;
+    int64_t hOutput;
+    int64_t wOutput;
+
+    int64_t highAxisInner;
+    int64_t highAxisTail;
+    int64_t highAxisOuter;
+    int64_t highAxisAligned;
+
+    int64_t dOutputInner;
+    int64_t dOutputTail;
+    int64_t dOutputOuter;
+
+    int64_t hOutputInner;
+    int64_t hOutputTail;
+    int64_t hOutputOuter;
+
+    int64_t wOutputInner;
+    int64_t wOutputTail;
+    int64_t wOutputOuter;
+    int64_t wOutputAligned;
+
+    int64_t dInputInner;
+    int64_t hInputInner;
+    int64_t wInputInner;
+    int64_t wInputAligned;
+
+    int64_t normalCoreProcessNum;
+    int64_t tailCoreProcessNum;
+    int64_t usedCoreNum;
+
+    int64_t inputBufferSize;
+    int64_t inputTransBufferSize;
+    int64_t outputBufferSize;
+    int64_t outputTransBufferSize;
+};
+
 } // namespace AdaptiveAvgPool3dGradOp
 #endif  // MAX_POOL3D_GRAD_WITH_ARGMAX_STRUCT_H_

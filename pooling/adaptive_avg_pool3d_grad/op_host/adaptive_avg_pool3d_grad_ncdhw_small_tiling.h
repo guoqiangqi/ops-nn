@@ -13,8 +13,9 @@
  * \brief
  */
 
-#ifndef ADAPTIVE_AVG_POOL3D_GRAD_Small_KERNEL_TILING_H_
-#define ADAPTIVE_AVG_POOL3D_GRAD_Small_KERNEL_TILING_H_
+#ifndef ADAPTIVE_AVG_POOL3D_GRAD_NCDHW_SMALL_KERNEL_TILING_H_
+#define ADAPTIVE_AVG_POOL3D_GRAD_NCDHW_SMALL_KERNEL_TILING_H_
+
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "op_common/op_host/util/platform_util.h"
@@ -27,11 +28,10 @@ constexpr int64_t FLOAT16_SIZE = 2;
 constexpr int64_t FLOAT32_SIZE = 4;
 constexpr int64_t INT32_SIZE = 4;
 constexpr int64_t INT64_SIZE = 8;
-constexpr int64_t UB_RESVERVED_SIZE = 2048;
+
+constexpr int64_t UB_RESERVED_SIZE = 2048;
 constexpr int64_t UB_TEMP_BUFF_SIZE = 256 * 10;
-constexpr int64_t T3_INT64 = 10;
 constexpr int64_t DOUBLE_BUFFER = 2;
-constexpr int64_t THRESHOLD= 2;
 constexpr int64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
 constexpr int64_t ALIGN_NUM = 32;
 constexpr int64_t MAX_INT32 = 2147483647;
@@ -42,11 +42,7 @@ public:
         : AdaptiveAvgPool3dGradTilingBaseV35(context)
     {}
 
-    ~AdaptiveAvgPool3dGradTilingSmallKernel() override
-    {}
-    
-    AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35* tilingData =
-        context_->GetTilingData<AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35>();
+    ~AdaptiveAvgPool3dGradTilingSmallKernel() override = default;
 
 protected:
     ge::graphStatus DoOpTiling() override;
@@ -57,23 +53,18 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
 
-    bool HasOverlap(int64_t isize, int64_t osize);
-    int64_t CalculateUpperBound(int64_t tileLen, int64_t isize, int64_t osize);
+private:
+    uint64_t CalcIndexBytes() const;
+    bool IsSmallKernel() const;
+
     void InitializationVars();
     void DoBufferCalculate();
     bool IsMeetTargetCoreNum();
     bool IsMeetUBSize();
-    bool TrySplitNC();
-    void SplitUnalignDHW();
     void SearchBestTiling();
     void DoUBTiling();
-    void DynamicAdjustmentDWH();
-    void SplitAlignDHW();
-    void DynamicAdjustmentAlignDWH();
     void DoBlockTiling();
     void SetTilingData();
-    void PrintBaseData();
-    void PrintSplitData();
 
 public:
     AdaptiveAvgPool3dGradNCDHWBaseInfo baseData;
@@ -82,4 +73,4 @@ public:
 
 } // namespace optiling
 
-#endif // OPS_BUILD_IN_OP_TILING_RUNTIME_ADAPTIVE_AVG_POOL3D_GRAD_H_
+#endif // ADAPTIVE_AVG_POOL3D_GRAD_NCDHW_SMALL_KERNEL_TILING_H_
