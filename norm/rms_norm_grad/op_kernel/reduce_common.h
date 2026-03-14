@@ -128,15 +128,15 @@ __aicore__ inline void ReduceSumHalfInterval(
     PipeBarrier<PIPE_V>();
 }
 
-__aicore__ inline int32_t findPowerTwo(int32_t n)
+__aicore__ inline int32_t findPowerTwo(int32_t n2)
 {
     // find max power of 2 no more than n (32 bit)
-    n |= n >> 1; // Set the first digit of n's binary to 1
-    n |= n >> INDEX_TWO;
-    n |= n >> INDEX_FOUR;
-    n |= n >> INDEX_EIGHT;
-    n |= n >> INDEX_SIXTEEN;
-    return (n + 1) >> 1;
+    n2 |= n2 >> 1; // Set the first digit of n's binary to 1
+    n2 |= n2 >> INDEX_TWO;
+    n2 |= n2 >> INDEX_FOUR;
+    n2 |= n2 >> INDEX_EIGHT;
+    n2 |= n2 >> INDEX_SIXTEEN;
+    return (n2 + 1) >> 1;
 }
 
 __aicore__ inline float ReduceSumHalfInterval(const LocalTensor<float>& src_local2, int32_t count)

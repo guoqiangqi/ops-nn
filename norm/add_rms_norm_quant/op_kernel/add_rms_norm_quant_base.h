@@ -54,9 +54,9 @@ __aicore__ inline T CeilDiv(T x, T y)
     return y == 0 ? x : (x + y - 1) / y;
 }
 
-template <typename Tp, Tp v>
+template <typename Tp4, Tp4 v>
 struct integral_constant {
-    static constexpr Tp value = v;
+    static constexpr Tp4 value = v;
 };
 using true_type = integral_constant<bool, true>;
 using false_type = integral_constant<bool, false>;
