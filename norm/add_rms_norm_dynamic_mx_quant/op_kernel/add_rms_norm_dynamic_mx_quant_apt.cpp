@@ -61,11 +61,8 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(
     } else if (TILING_KEY_IS(101)) {
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantTilingData, tilingDataIn, tiling);
         KernelAddRmsNormDynamicMxQuantFullLoadGeneral<DTYPE_X1, DTYPE_GAMMA, DTYPE_Y> op(&pipe);
-        op.Init(x1, x2, gamma, beta, y, x, mxscale, userWS, rstd, &tilingDataIn);
+        op.Init(x1, x2, gamma, beta, y, x, mxscale, mxscale, rstd, &tilingDataIn);
         op.Process();
-        AddRmsNormDynamicMxQuantPost postOp;
-        postOp.Init(mxscale, userWS, &tilingDataIn);
-        postOp.Process();
     }
 
 #if (__NPU_ARCH__ == 3510)
