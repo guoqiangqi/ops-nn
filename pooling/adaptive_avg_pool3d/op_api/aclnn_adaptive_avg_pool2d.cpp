@@ -100,9 +100,6 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
 static bool CheckInputOutputShape(const aclTensor* self, const aclTensor* out)
 {
     auto inputShape = self->GetViewShape();
-    std::cout << "wxw viewshape "<< self->GetViewShape().GetDimNum() <<std::endl;
-    std::cout << "wxw storgeshape "<< self->GetStorageShape().GetDimNum() <<std::endl;
-
     auto outputShape = out->GetViewShape();
     size_t inputDimNum = inputShape.GetDimNum();
     size_t outputDimNum = outputShape.GetDimNum();
@@ -253,7 +250,6 @@ static aclnnStatus DoAdaptiveAvgPool2D(
     const aclTensor* self, const aclIntArray* outputSize, aclTensor* out, aclOpExecutor* executor)
 {
     if(Ops::NN::AclnnUtil::IsRegbase()){
-        std::cout << "wxw aclnn do 1" << std::endl;
         auto pool2dResult950 = l0op::AdaptiveAvgPool2d(self, outputSize, executor);
         CHECK_RET(pool2dResult950 != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto viewCopyResult = l0op::ViewCopy(pool2dResult950, out, executor);
@@ -261,7 +257,6 @@ static aclnnStatus DoAdaptiveAvgPool2D(
         return ACLNN_SUCCESS;
  	} else if (IsSocVersion910B_310P()) {
         // 将2d参数转换为3d可以使用的参数
-        std::cout << "wxw aclnn do 2" << std::endl;
         int64_t newOutputSizeData[] = {1, (*outputSize)[0], (*outputSize)[1]};
         aclIntArray* newOutputSize = executor->AllocIntArray(newOutputSizeData, 3);
         auto inputContiguous = l0op::Contiguous(self, executor);
@@ -304,7 +299,6 @@ static aclnnStatus DoAdaptiveAvgPool2D(
         CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
         return ACLNN_SUCCESS;
     }
-    std::cout << "wxw aclnn do 3" << std::endl;
     aclTensor* input = const_cast<aclTensor*>(self);
     input = Reformat(self, Format::FORMAT_ND);
     auto inputContiguous = l0op::Contiguous(input, executor);
@@ -404,7 +398,12 @@ aclnnStatus aclnnAdaptiveAvgPool2dGetWorkspaceSize(
         return ACLNN_SUCCESS;
     }
 
-    ret = DoFusionAdapativeAvgPool2D(self, outputSize, out, uniqueExecutor.get());
+    if (Ops::NN::AclnnUtil::IsRegbase()){
+        auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
+        CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
+    ret = DoFusionAdapativeAvgPool2D(selfContiguous, outputSize, out, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 固定写法，获取计算过程中需要使用的workspace大小
