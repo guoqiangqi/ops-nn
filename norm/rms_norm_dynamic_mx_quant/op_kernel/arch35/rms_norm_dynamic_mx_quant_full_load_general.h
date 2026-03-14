@@ -590,7 +590,6 @@ public:
         // return;
     }
 
-
     __aicore__ inline void CopyOutScaleAndY(int64_t xOffset, int64_t curMUb, int64_t mxScaleOffset)
     {
         LocalTensor<uint8_t> outLocal = outYQueue_.DeQue<uint8_t>();
@@ -1142,12 +1141,27 @@ public:
         return;
     }
 
-    
-    __aicore__ inline void PadScaleData( 
+    __aicore__ inline void PadScaleData(
         __ubuf__ int8_t* scaleOutLocalAddr, __ubuf__ int8_t* scaleTmpBufLocalAddr, uint16_t loopNum,
         uint32_t inputUpdateStride)
     {
-      
+        __VEC_SCOPE__
+        {
+            AscendC::MicroAPI::UnalignReg uIn;
+            AscendC::MicroAPI::UnalignReg uOut;
+            AscendC::MicroAPI::RegTensor<int8_t> inputRegTensor;
+            uint32_t outputUpdateStride = inputUpdateStride + 1;
+
+            for (uint16_t i = 0; i < loopNum; i++) {
+                AscendC::MicroAPI::DataCopyUnAlignPre(uIn, scaleTmpBufLocalAddr);
+                AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    inputRegTensor, uIn, scaleTmpBufLocalAddr, inputUpdateStride);
+                AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    scaleOutLocalAddr, inputRegTensor, uOut, outputUpdateStride);
+                AscendC::MicroAPI::DataCopyUnAlignPost(scaleOutLocalAddr, uOut, 0);
+            }
+        }
+        return;
     }
 
     // __aicore__ inline void CopyOut(
