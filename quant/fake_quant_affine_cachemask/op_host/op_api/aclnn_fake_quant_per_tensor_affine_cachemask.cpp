@@ -161,13 +161,10 @@ aclnnStatus aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize(
         return ACLNN_SUCCESS;
     }
 
-    const auto& [selfContiguous, scaleContiguous, zeroPointContiguous] =
-        GetContiguousInput(self, scale, zeroPoint, uniqueExecutor.get());
-    CHECK_RET(selfContiguous != nullptr && scaleContiguous!= nullptr && zeroPointContiguous != nullptr,
-        ACLNN_ERR_INNER_NULLPTR);
+    const auto& [selfContiguous, scaleContiguous, zeroPointContiguous] = GetContiguousInput(self, scale, zeroPoint, uniqueExecutor.get());
+    CHECK_RET(selfContiguous != nullptr && scaleContiguous!= nullptr && zeroPointContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    aclTensor* fakeQuantOut = nullptr;
-    aclTensor* fakeQuantMask = nullptr;
+    aclTensor* fakeQuantOut = nullptr, *fakeQuantMask = nullptr;
     if (fakeQuantEnbled < 1.0) {
         // 将结果values_transpose进行transpose，转换成正确的shape
         fakeQuantOut = const_cast<aclTensor*>(selfContiguous);
