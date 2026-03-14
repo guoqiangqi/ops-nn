@@ -4,7 +4,7 @@
  * the CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  */
 
 /*!
@@ -67,22 +67,36 @@ public:
 private:
     __aicore__ inline bool NeedDebug() const
     {
-        return blockIdx_ == 0;
+        return blockIdx_ == 0 && curLoopIdx_ < 2;
     }
 
-    __aicore__ inline void PrintLocalFloat(LocalTensor<float> t, int32_t num)
+    __aicore__ inline void PrintLocalFloat(LocalTensor<float> t, int32_t num, int32_t perLine = 16)
     {
+        int32_t cols = perLine > 0 ? perLine : 16;
         for (int32_t i = 0; i < num; ++i) {
-            PRINTF("%f\n", t.GetValue(i));
+            if (i % cols == 0) {
+                PRINTF("[%d]: ", i);
+            }
+            PRINTF("%f ", t.GetValue(i));
+            if (i % cols == cols - 1 || i == num - 1) {
+                PRINTF("\n");
+            }
         }
         PRINTF("----\n");
     }
 
     template <typename TT>
-    __aicore__ inline void PrintLocalT(LocalTensor<TT> t, int32_t num)
+    __aicore__ inline void PrintLocalT(LocalTensor<TT> t, int32_t num, int32_t perLine = 16)
     {
+        int32_t cols = perLine > 0 ? perLine : 16;
         for (int32_t i = 0; i < num; ++i) {
-            PRINTF("%f\n", static_cast<float>(t.GetValue(i)));
+            if (i % cols == 0) {
+                PRINTF("[%d]: ", i);
+            }
+            PRINTF("%f ", static_cast<float>(t.GetValue(i)));
+            if (i % cols == cols - 1 || i == num - 1) {
+                PRINTF("\n");
+            }
         }
         PRINTF("----\n");
     }
@@ -98,10 +112,10 @@ private:
         int32_t realRows = (ncRows < maxRows) ? ncRows : maxRows;
         int32_t realCols = (cols < maxCols) ? cols : maxCols;
         for (int32_t r = 0; r < realRows; ++r) {
-            PRINTF("row(nc)=%d :\n", r);
+            PRINTF("row(nc)=%d: ", r);
             for (int32_t c = 0; c < realCols; ++c) {
                 int64_t idx = static_cast<int64_t>(r) * cols + c;
-                PRINTF(" %f\n", static_cast<float>(t.GetValue(idx)));
+                PRINTF("%f ", static_cast<float>(t.GetValue(idx)));
             }
             PRINTF("\n");
         }
@@ -118,10 +132,10 @@ private:
         int32_t realRows = (rows < maxRows) ? rows : maxRows;
         int32_t realNcCols = (ncCols < maxNcCols) ? ncCols : maxNcCols;
         for (int32_t r = 0; r < realRows; ++r) {
-            PRINTF("row=%d :\n", r);
+            PRINTF("row=%d: ", r);
             for (int32_t nc = 0; nc < realNcCols; ++nc) {
                 int64_t idx = static_cast<int64_t>(r) * vlNum_ + nc;
-                PRINTF(" %f\n", t.GetValue(idx));
+                PRINTF("%f ", t.GetValue(idx));
             }
             PRINTF("\n");
         }
@@ -142,10 +156,8 @@ private:
     GlobalTensor<T> gradXGm_;
 
     uint32_t blockIdx_ = 0;
+    int64_t curLoopIdx_ = -1;
 
-    // 统一语义：
-    // dInput/hInput/wInput   = x / x_grad 空间
-    // dOutput/hOutput/wOutput = y / y_grad 空间
     int64_t dInput_ = 1;
     int64_t hInput_ = 1;
     int64_t wInput_ = 1;
@@ -183,11 +195,11 @@ private:
     int64_t gradBufferSize_ = 1;
     int64_t avgValueBufferSize_ = 1;
 
-    int64_t gradPlaneSize_ = 1;  // y_grad plane size
-    int64_t outPlaneSize_ = 1;   // x_grad plane size
+    int64_t gradPlaneSize_ = 1;
+    int64_t outPlaneSize_ = 1;
 
-    int64_t inHW_ = 1;   // y_grad HW
-    int64_t outHW_ = 1;  // x_grad HW
+    int64_t inHW_ = 1;
+    int64_t outHW_ = 1;
 
     uint32_t vRegSize_ = 256;
     uint32_t ubBlockSize_ = 32;
@@ -217,8 +229,8 @@ private:
     int64_t wOutputAlignF_ = 1;
     int64_t wGradAlignF_ = 1;
 
-    int64_t gradOffset_ = 0;  // y_grad tile offset
-    int64_t outOffset_ = 0;   // x_grad region offset
+    int64_t gradOffset_ = 0;
+    int64_t outOffset_ = 0;
 };
 
 template <typename T, typename INDEX, int64_t CHANNEL_LAST>
@@ -297,28 +309,29 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
     pipe_.InitBuffer(tempBuf2_, avgValueBufferSize_);
 
     if (NeedDebug()) {
-        PRINTF("[Init] blockIdx=%u usedCoreNum=%ld normalCoreProcessNum=%ld tailCoreProcessNum=%ld\n",
-            blockIdx_, usedCoreNum_, normalCoreProcessNum_, tailCoreProcessNum_);
-        PRINTF("[Init] x(input) D/H/W=(%ld,%ld,%ld)\n", dInput_, hInput_, wInput_);
-        PRINTF("[Init] y(output) D/H/W=(%ld,%ld,%ld)\n", dOutput_, hOutput_, wOutput_);
-        PRINTF("[Init] highAxisInner=%ld highAxisTail=%ld highAxisOuter=%ld\n",
+        PRINTF("[Init] blockIdx=%u usedCoreNum=%ld curCoreProcessNum=%ld\n",
+            blockIdx_, usedCoreNum_, curCoreProcessNum_);
+        PRINTF("[Init] x_grad D/H/W=(%ld,%ld,%ld)\n", dInput_, hInput_, wInput_);
+        PRINTF("[Init] y_grad D/H/W=(%ld,%ld,%ld)\n", dOutput_, hOutput_, wOutput_);
+        PRINTF("[Init] highAxis inner/tail/outer=(%ld,%ld,%ld)\n",
             highAxisInner_, highAxisTail_, highAxisOuter_);
-        PRINTF("[Init] dOutputInner=%ld dOutputTail=%ld dOutputOuter=%ld\n",
+        PRINTF("[Init] dOutput inner/tail/outer=(%ld,%ld,%ld)\n",
             dOutputInner_, dOutputTail_, dOutputOuter_);
-        PRINTF("[Init] hOutputInner=%ld hOutputTail=%ld hOutputOuter=%ld\n",
+        PRINTF("[Init] hOutput inner/tail/outer=(%ld,%ld,%ld)\n",
             hOutputInner_, hOutputTail_, hOutputOuter_);
-        PRINTF("[Init] wOutputInner=%ld wOutputTail=%ld wOutputOuter=%ld\n",
+        PRINTF("[Init] wOutput inner/tail/outer=(%ld,%ld,%ld)\n",
             wOutputInner_, wOutputTail_, wOutputOuter_);
-        PRINTF("[Init] outputBufferSize=%ld gradBufferSize=%ld avgValueBufferSize=%ld\n",
-            outputBufferSize_, gradBufferSize_, avgValueBufferSize_);
-        PRINTF("[Init] yGradPlane=%ld xGradPlane=%ld yHW=%ld xHW=%ld vlNum=%u ubAlignNumT=%u ubAlignNumF=%u\n",
-            gradPlaneSize_, outPlaneSize_, inHW_, outHW_, vlNum_, ubAlignNumT_, ubAlignNumF_);
+        PRINTF("[Init] gradPlaneSize=%ld outPlaneSize=%ld inHW=%ld outHW=%ld vlNum=%u\n",
+            gradPlaneSize_, outPlaneSize_, inHW_, outHW_, vlNum_);
+        PRINTF("[Init] outputBufferSize=%ld gradBufferSize=%ld avgValueBufferSize=%ld ubAlignNumT=%u ubAlignNumF=%u\n",
+            outputBufferSize_, gradBufferSize_, avgValueBufferSize_, ubAlignNumT_, ubAlignNumF_);
     }
 }
 
 template <typename T, typename INDEX, int64_t CHANNEL_LAST>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_LAST>::ScalarCompute(int64_t loopNum)
 {
+    curLoopIdx_ = loopNum;
     int64_t baseBlockIdx = blockIdx_ * normalCoreProcessNum_ + loopNum;
 
     highAxisIndex_ = baseBlockIdx / (dOutputOuter_ * hOutputOuter_ * wOutputOuter_);
@@ -356,26 +369,29 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
     wOutputAlignF_ = ops::CeilAlign(static_cast<uint64_t>(wOutputActual_), static_cast<uint64_t>(ubAlignNumF_));
     wGradAlignF_ = ops::CeilAlign(static_cast<uint64_t>(wGradActual_), static_cast<uint64_t>(ubAlignNumF_));
 
-    // 读 y_grad output tile
     gradOffset_ = highAxisIndex_ * highAxisInner_ * gradPlaneSize_ +
                   dOutputStart_ * inHW_ + hOutputStart_ * wOutput_ + wOutputStart_;
 
-    // 写 x_grad input region
     outOffset_ = highAxisIndex_ * highAxisInner_ * outPlaneSize_ +
                  dGradStart_ * outHW_ + hGradStart_ * wInput_ + wGradStart_;
 
     if (NeedDebug()) {
-        PRINTF("[Scalar] loop=%ld highAxisIndex=%ld highAxisActual=%ld dAxisIndex=%ld dOutputActual=%ld "
-               "hAxisIndex=%ld hOutputActual=%ld wAxisIndex=%ld wOutputActual=%ld\n",
-            loopNum, highAxisIndex_, highAxisActual_, dAxisIndex_, dOutputActual_,
-            hAxisIndex_, hOutputActual_, wAxisIndex_, wOutputActual_);
-        PRINTF("[Scalar] output-tile start=(%ld,%ld,%ld)\n",
-            dOutputStart_, hOutputStart_, wOutputStart_);
-        PRINTF("[Scalar] input-region start=(%ld,%ld,%ld)\n",
+        PRINTF("\n[Scalar] ===== loop=%ld =====\n", loopNum);
+        PRINTF("[Scalar] baseBlockIdx=%ld highAxisIndex=%ld highAxisActual=%ld\n",
+            baseBlockIdx, highAxisIndex_, highAxisActual_);
+        PRINTF("[Scalar] dAxisIndex=%ld dOutputStart=%ld dOutputActual=%ld\n",
+            dAxisIndex_, dOutputStart_, dOutputActual_);
+        PRINTF("[Scalar] hAxisIndex=%ld hOutputStart=%ld hOutputActual=%ld\n",
+            hAxisIndex_, hOutputStart_, hOutputActual_);
+        PRINTF("[Scalar] wAxisIndex=%ld wOutputStart=%ld wOutputActual=%ld\n",
+            wAxisIndex_, wOutputStart_, wOutputActual_);
+        PRINTF("[Scalar] dGradStart=%ld hGradStart=%ld wGradStart=%ld\n",
             dGradStart_, hGradStart_, wGradStart_);
-        PRINTF("[Scalar] input-region actual=(%ld,%ld,%ld) wOutputAlignT=%ld wOutputAlignF=%ld wGradAlignF=%ld\n",
-            dGradActual_, hGradActual_, wGradActual_, wOutputAlignT_, wOutputAlignF_, wGradAlignF_);
-        PRINTF("[Scalar] gradOffset(y_grad)=%ld outOffset(x_grad)=%ld\n", gradOffset_, outOffset_);
+        PRINTF("[Scalar] dGradActual=%ld hGradActual=%ld wGradActual=%ld\n",
+            dGradActual_, hGradActual_, wGradActual_);
+        PRINTF("[Scalar] wOutputAlignT=%ld wOutputAlignF=%ld wGradAlignF=%ld\n",
+            wOutputAlignT_, wOutputAlignF_, wGradAlignF_);
+        PRINTF("[Scalar] gradOffset=%ld outOffset=%ld\n", gradOffset_, outOffset_);
     }
 }
 
@@ -385,29 +401,44 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
     LocalTensor<T> gradLocal = gradQue_.AllocTensor<T>();
     Duplicate<T>(gradLocal, static_cast<T>(0), gradBufferSize_ / sizeof(T));
 
-    // 手动按目标布局搬：
-    // gradLocal: [NC][dOutputActual * hOutputActual * wOutputAlignT]
-    for (int64_t nc = 0; nc < highAxisActual_; ++nc) {
-        int64_t gmNcBase = gradOffset_ + nc * gradPlaneSize_;
-        int64_t ubNcBase = nc * dOutputActual_ * hOutputActual_ * wOutputAlignT_;
+    MultiCopyLoopInfo<4> loopInfo;
+    loopInfo.loopSize[0] = wOutputActual_;
+    loopInfo.loopSize[1] = hOutputActual_;
+    loopInfo.loopSize[2] = dOutputActual_;
+    loopInfo.loopSize[3] = highAxisActual_;
 
-        for (int64_t od = 0; od < dOutputActual_; ++od) {
-            for (int64_t oh = 0; oh < hOutputActual_; ++oh) {
-                int64_t gmBase = gmNcBase + od * inHW_ + oh * wOutput_;
-                int64_t ubBase = ubNcBase + (od * hOutputActual_ + oh) * wOutputAlignT_;
+    loopInfo.loopSrcStride[0] = 1;
+    loopInfo.loopSrcStride[1] = wOutput_;
+    loopInfo.loopSrcStride[2] = inHW_;
+    loopInfo.loopSrcStride[3] = gradPlaneSize_;
 
-                for (int64_t ow = 0; ow < wOutputActual_; ++ow) {
-                    gradLocal.SetValue(ubBase + ow, gradYGm_.GetValue(gmBase + ow));
-                }
-            }
-        }
-    }
+    loopInfo.loopDstStride[0] = 1;
+    loopInfo.loopDstStride[1] = wOutputAlignT_;
+    loopInfo.loopDstStride[2] = hOutputActual_ * wOutputAlignT_;
+    loopInfo.loopDstStride[3] = dOutputActual_ * hOutputActual_ * wOutputAlignT_;
+
+    static constexpr MultiCopyConfig config = {false};
+    MultiCopyParams<T, 4> paramsMain = {loopInfo};
+    DataCopy<T, 4, config>(gradLocal, gradYGm_[gradOffset_], paramsMain);
 
     if (NeedDebug()) {
         int32_t logicalColsT = static_cast<int32_t>(dOutputActual_ * hOutputActual_ * wOutputAlignT_);
-        PRINTF("[CopyIn y_grad output tile] ncRows=%d cols=%d\n",
-            static_cast<int32_t>(highAxisActual_), logicalColsT);
-        PrintNcRowMajor<T>(gradLocal, static_cast<int32_t>(highAxisActual_), logicalColsT, 8, 16);
+        PRINTF("[CopyIn] ncRows=%d cols=%d gradOffset=%ld\n",
+            static_cast<int32_t>(highAxisActual_), logicalColsT, gradOffset_);
+        PrintNcRowMajor<T>(gradLocal, static_cast<int32_t>(highAxisActual_), logicalColsT, 4, 24);
+
+        for (int64_t nc = 0; nc < ((highAxisActual_ < 2) ? highAxisActual_ : 2); ++nc) {
+            int64_t gmNcBase = gradOffset_ + nc * gradPlaneSize_;
+            int64_t showNum = dOutputActual_ * hOutputActual_ * wOutputActual_;
+            if (showNum > 12) {
+                showNum = 12;
+            }
+            PRINTF("[CopyIn GM sample] nc=%ld gmNcBase=%ld: ", nc, gmNcBase);
+            for (int64_t i = 0; i < showNum; ++i) {
+                PRINTF("%f ", static_cast<float>(gradYGm_.GetValue(gmNcBase + i)));
+            }
+            PRINTF("\n");
+        }
     }
 
     gradQue_.EnQue(gradLocal);
@@ -426,15 +457,12 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
 
     const int32_t srcColsT = static_cast<int32_t>(dOutputActual_ * hOutputActual_ * wOutputAlignT_);
     const int32_t srcColsF = static_cast<int32_t>(dOutputActual_ * hOutputActual_ * wOutputAlignF_);
-    const int32_t rowNumForTranspose = srcColsF;
 
     if constexpr (!std::is_same<T, float>::value) {
         Cast(gradCast, gradLocal, RoundMode::CAST_NONE, gradBufferSize_ / sizeof(T));
         PipeBarrier<PIPE_V>();
     }
 
-    // src: [NC][Dout*Hout*WoutAlignT]
-    // dst: [Dout*Hout*WoutAlignF][NC]
     if constexpr (std::is_same<T, float>::value) {
         LocalTensor<float> src = gradLocal.template ReinterpretCast<float>();
         for (int64_t nc = 0; nc < highAxisActual_; ++nc) {
@@ -455,9 +483,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
     PipeBarrier<PIPE_V>();
 
     if (NeedDebug()) {
-        PRINTF("[TransInput gradTrans AFTER transpose] rows=%d ncCols=%u\n",
-            rowNumForTranspose, vlNum_);
-        PrintColNcMajor(gradTrans, rowNumForTranspose, static_cast<int32_t>(vlNum_), 16, 16);
+        PRINTF("[TransInput] rows=%d ncCols=%u\n", srcColsF, vlNum_);
+        PrintColNcMajor(gradTrans, srcColsF, static_cast<int32_t>(vlNum_), 16, 8);
     }
 
     gradQue_.FreeTensor(gradLocal);
@@ -489,27 +516,34 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
                 int64_t kernelSize = kd * kh * kw;
                 float scale = 1.0f / static_cast<float>(kernelSize);
 
-                if (NeedDebug() && od < 1 && oh < 2 && ow < 4) {
-                    PRINTF("[ScaleMap] od=%u oh=%u ow=%u | odGlobal=%ld ohGlobal=%ld owGlobal=%ld | "
-                           "dStart=%ld dEnd=%ld hStart=%ld hEnd=%ld wStart=%ld wEnd=%ld | "
-                           "kernelSize=%ld scale=%f\n",
-                        od, oh, ow, odGlobal, ohGlobal, owGlobal,
-                        dStart, dEnd, hStart, hEnd, wStart, wEnd, kernelSize, scale);
-                }
-
                 int64_t ubOffset = ((od * hOutputActual_ + oh) * wOutputAlignF_ + ow) * vlNum_;
                 Muls(gradTrans[ubOffset], gradTrans[ubOffset], scale, vlNum_);
+
+                if (NeedDebug() && od < 2 && oh < 2 && ow < 4) {
+                    PRINTF("[ScaleInput] od=%u oh=%u ow=%u | global=(%ld,%ld,%ld) "
+                           "k=(%ld,%ld,%ld) kernelSize=%ld scale=%f ubOffset=%ld firstNc=%f\n",
+                        od, oh, ow, odGlobal, ohGlobal, owGlobal,
+                        kd, kh, kw, kernelSize, scale, ubOffset, gradTrans.GetValue(ubOffset));
+                }
             }
         }
     }
+
     PipeBarrier<PIPE_V>();
+
+    if (NeedDebug()) {
+        PRINTF("[ScaleInput after scale]\n");
+        PrintColNcMajor(gradTrans,
+            static_cast<int32_t>(dOutputActual_ * hOutputActual_ * wOutputAlignF_),
+            static_cast<int32_t>(vlNum_), 16, 8);
+    }
 }
 
 template <typename T, typename INDEX, int64_t CHANNEL_LAST>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_LAST>::Compute()
 {
-    LocalTensor<float> gradTrans = tempBuf0_.Get<float>();  // [Dout*Hout*WoutAlignF][NC]
-    LocalTensor<float> xGradLocal = tempBuf1_.Get<float>(); // [Dgrad*Hgrad*WgradAlignF][NC]
+    LocalTensor<float> gradTrans = tempBuf0_.Get<float>();
+    LocalTensor<float> xGradLocal = tempBuf1_.Get<float>();
 
     Duplicate<float>(xGradLocal, 0.0f, avgValueBufferSize_ / sizeof(float));
 
@@ -531,9 +565,11 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
                 int64_t srcBase =
                     ((static_cast<int64_t>(od) * hOutputActual_ + oh) * wOutputAlignF_ + ow) * vlNum_;
 
-                if (NeedDebug() && od < 1 && oh < 2 && ow < 4) {
-                    PRINTF("[Scatter] od=%u oh=%u ow=%u => id[%ld,%ld) ih[%ld,%ld) iw[%ld,%ld)\n",
-                        od, oh, ow, idStart, idEnd, ihStart, ihEnd, iwStart, iwEnd);
+                if (NeedDebug() && od < 2 && oh < 2 && ow < 4) {
+                    PRINTF("[Compute scatter] od=%u oh=%u ow=%u srcBase=%ld => "
+                           "id[%ld,%ld) ih[%ld,%ld) iw[%ld,%ld) firstNc=%f\n",
+                        od, oh, ow, srcBase, idStart, idEnd, ihStart, ihEnd, iwStart, iwEnd,
+                        gradTrans.GetValue(srcBase));
                 }
 
                 for (int64_t id = idStart; id < idEnd; ++id) {
@@ -550,6 +586,12 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
                                 float addVal = gradTrans.GetValue(srcBase + nc);
                                 xGradLocal.SetValue(dstBase + nc, oldVal + addVal);
                             }
+
+                            if (NeedDebug() && od < 1 && oh < 1 && ow < 2 &&
+                                localD < 2 && localH < 2 && localW < 4) {
+                                PRINTF("[Compute write] local(d,h,w)=(%ld,%ld,%ld) dstBase=%ld firstNcNow=%f\n",
+                                    localD, localH, localW, dstBase, xGradLocal.GetValue(dstBase));
+                            }
                         }
                     }
                 }
@@ -558,8 +600,10 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
     }
 
     if (NeedDebug()) {
-        PRINTF("[Compute xGradLocal first 256]\n");
-        PrintLocalFloat(xGradLocal, 256);
+        PRINTF("[Compute xGradLocal structured]\n");
+        PrintColNcMajor(xGradLocal,
+            static_cast<int32_t>(dGradActual_ * hGradActual_ * wGradAlignF_),
+            static_cast<int32_t>(vlNum_), 32, 8);
     }
 }
 
@@ -575,6 +619,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
     uint32_t wGradAlignF = ops::CeilAlign(
         static_cast<uint64_t>(wGradNum),
         static_cast<uint64_t>(ubAlignNumF_));
+
     int64_t rowNum = dGradNum * hGradNum * wGradAlignF;
     int64_t rowNumAlign = ops::CeilAlign(
         static_cast<uint64_t>(rowNum),
@@ -582,13 +627,19 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
 
     Duplicate<T>(outLocal, static_cast<T>(0), outputBufferSize_ / sizeof(T));
 
-    // src : [row][NC]
-    // dst : [NC][rowAlign]
     for (uint32_t nc = 0; nc < static_cast<uint32_t>(highAxisActual_); ++nc) {
         for (int64_t row = 0; row < rowNum; ++row) {
             float val = xGradLocal.GetValue(row * vlNum_ + nc);
             outLocal.SetValue(static_cast<int64_t>(nc) * rowNumAlign + row, static_cast<T>(val));
         }
+    }
+
+    if (NeedDebug()) {
+        PRINTF("[TransOut] dGradNum=%ld hGradNum=%ld wGradNum=%ld wGradAlignF=%u rowNum=%ld rowNumAlign=%ld\n",
+            dGradNum, hGradNum, wGradNum, wGradAlignF, rowNum, rowNumAlign);
+        PrintNcRowMajor<T>(outLocal,
+            static_cast<int32_t>(highAxisActual_),
+            static_cast<int32_t>(rowNumAlign), 8, 32);
     }
 
     outputQue_.EnQue(outLocal);
@@ -599,35 +650,55 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX, CHANNEL_L
 {
     LocalTensor<T> outLocal = outputQue_.DeQue<T>();
 
-    int64_t dhwInStride =
-        ops::CeilAlign(static_cast<uint64_t>(dGradActual_ * hGradActual_ * wGradAlignF_),
-                       static_cast<uint64_t>(TRANS_ADDR_LEN));
+    int64_t rowNum = dGradActual_ * hGradActual_ * wGradAlignF_;
+    int64_t rowNumAlign = ops::CeilAlign(
+        static_cast<uint64_t>(rowNum),
+        static_cast<uint64_t>(TRANS_ADDR_LEN));
 
-    DataCopyExtParams valueParams = {
+    if (NeedDebug()) {
+        PRINTF("[CopyOut] outOffset=%ld highAxisActual=%ld dGradActual=%ld hGradActual=%ld "
+               "wGradActual=%ld wGradAlignF=%ld rowNum=%ld rowNumAlign=%ld\n",
+            outOffset_, highAxisActual_, dGradActual_, hGradActual_, wGradActual_,
+            wGradAlignF_, rowNum, rowNumAlign);
+        PRINTF("[CopyOut] outHW=%ld outPlaneSize=%ld wInput_=%ld\n",
+            outHW_, outPlaneSize_, wInput_);
+    }
+
+    LoopModeParams loopModeParamsT;
+    loopModeParamsT.loop1Size = dGradActual_;
+    loopModeParamsT.loop2Size = highAxisActual_;
+    loopModeParamsT.loop1SrcStride = hGradActual_ * wGradAlignF_ * sizeof(T);
+    loopModeParamsT.loop2SrcStride = rowNumAlign * sizeof(T);
+    loopModeParamsT.loop1DstStride = outHW_ * sizeof(T);
+    loopModeParamsT.loop2DstStride = outPlaneSize_ * sizeof(T);
+
+    SetLoopModePara(loopModeParamsT, DataCopyMVType::UB_TO_OUT);
+
+    DataCopyExtParams copyOutParamT = {
         static_cast<uint16_t>(hGradActual_),
         static_cast<uint32_t>(wGradActual_ * sizeof(T)),
-        static_cast<uint32_t>((wGradAlignF_ - wGradActual_) * sizeof(T)),
+        static_cast<uint32_t>(0),
         static_cast<uint32_t>((wInput_ - wGradActual_) * sizeof(T)),
         static_cast<uint32_t>(0)
     };
 
-    LoopModeParams loopModeParams;
-    loopModeParams.loop1Size = dGradActual_;
-    loopModeParams.loop2Size = highAxisActual_;
-    loopModeParams.loop1SrcStride = hGradActual_ * wGradAlignF_ * sizeof(T);
-    loopModeParams.loop2SrcStride = dhwInStride * sizeof(T);
-    loopModeParams.loop1DstStride = outHW_ * sizeof(T);
-    loopModeParams.loop2DstStride = outPlaneSize_ * sizeof(T);
+    DataCopyPad(gradXGm_[outOffset_], outLocal, copyOutParamT);
+    ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
 
     if (NeedDebug()) {
-        PRINTF("[CopyOut] outOffset=%ld highAxisActual=%ld dGradActual=%ld hGradActual=%ld "
-               "wGradActual=%ld wGradAlignF=%ld dhwInStride=%ld\n",
-            outOffset_, highAxisActual_, dGradActual_, hGradActual_, wGradActual_, wGradAlignF_, dhwInStride);
+        for (int64_t nc = 0; nc < ((highAxisActual_ < 2) ? highAxisActual_ : 2); ++nc) {
+            int64_t gmNcBase = outOffset_ + nc * outPlaneSize_;
+            int64_t showNum = dGradActual_ * hGradActual_ * wGradActual_;
+            if (showNum > 16) {
+                showNum = 16;
+            }
+            PRINTF("[CopyOut GM after write] nc=%ld gmNcBase=%ld: ", nc, gmNcBase);
+            for (int64_t i = 0; i < showNum; ++i) {
+                PRINTF("%f ", static_cast<float>(gradXGm_.GetValue(gmNcBase + i)));
+            }
+            PRINTF("\n");
+        }
     }
-
-    SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
-    DataCopyPad(gradXGm_[outOffset_], outLocal, valueParams);
-    ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
 
     outputQue_.FreeTensor(outLocal);
 }
