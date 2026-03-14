@@ -121,28 +121,6 @@ static __aicore__ inline uint32_t DivDtypeByte(uint32_t a)
     }
 }
 
-template <class Intf, pipe_t srcPipe, pipe_t dstPipe>
-__aicore__ inline void CvCrossCoreSet(Intf *self, uint8_t flagId)
-{
-#if (__NPU_ARCH__ == 5102)
-    AscendC::TQueSync<srcPipe, dstPipe> sync;
-    sync.SetFlag(flagId);
-#else
-    CrossCoreSetFlag<SYNC_MODE, srcPipe>(flagId);
-#endif
-}
-
-template <class Intf, pipe_t srcPipe, pipe_t dstPipe>
-__aicore__ inline void CvCrossCoreWait(Intf *self, uint8_t flagId)
-{
-#if (__NPU_ARCH__ == 5102)
-    AscendC::TQueSync<srcPipe, dstPipe> sync;
-    sync.WaitFlag(flagId);
-#else
-    CrossCoreWaitFlag<SYNC_MODE, dstPipe>(flagId);
-#endif
-}
-
 template <class Intf>
 __aicore__ inline void WaitForVecBeforeLoadToB2(Intf *self)
 {
