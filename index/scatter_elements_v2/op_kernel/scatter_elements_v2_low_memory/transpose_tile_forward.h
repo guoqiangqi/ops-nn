@@ -201,7 +201,7 @@ protected:
         // }
         CreateVecIndex(dataLocal[9 * BASE_TILE_SIZE], -127, this->rows);
         PipeBarrier<PIPE_V>();
-        Muls(dataLocal[9 * BASE_TILE_SIZE], dataLocal[9 * BASE_TILE_SIZE], -1, this->rows);
+        Muls(dataLocal[9 * BASE_TILE_SIZE], dataLocal[9 * BASE_TILE_SIZE], -1f, this->rows);
         PipeBarrier<PIPE_V>();
         // PIPE_S_V();
         for (int32_t i = 0; i < 9; i++) {
