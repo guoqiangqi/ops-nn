@@ -1096,7 +1096,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::CopyOut
         copyOutParamData.dstStride = dim1Size_ / 2 - copyOutParamData.blockLen;
         offset = (blockOffset_ + dim0LoopIdx*factorDim0Size_) * dim1Size_ / 2 + dim1LoopIdx*factorDim1Size_*256;
     }
-    DataCopyPad<uint8_t, PaddingMode::Compact>(yGm_[offset], outLocal, copyOutParamData);
+    DataCopyPad(yGm_[offset], outLocal, copyOutParamData);
 
     DataCopyExtParams copyOutParamScale = {0, 0, 0, 0, 0};
     uint32_t usedFactorDim1 = dim1OnceSizeAlgin / 32;
