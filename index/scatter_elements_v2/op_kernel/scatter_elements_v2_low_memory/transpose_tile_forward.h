@@ -158,7 +158,7 @@ protected:
         }
         PIPE_S_V();
         for (int32_t i = 0; i < 9; i++) {
-            Adds(dataLocal[i * BASE_TILE_SIZE], dataLocal[9 * BASE_TILE_SIZE], static_cast<float>((10 - i) * 128), this->rows);
+            Adds(dataLocal[i * BASE_TILE_SIZE], dataLocal[9 * BASE_TILE_SIZE], static_cast<float>((9 - i) * 128), this->rows);
             PipeBarrier<PIPE_V>();
         }
         PIPE_V_S();
