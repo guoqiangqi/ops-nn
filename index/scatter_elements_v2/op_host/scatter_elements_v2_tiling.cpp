@@ -572,6 +572,8 @@ void ScatterElementsV2Tiling::TilingDataPrint() const
 }
 
 bool ScatterElementsV2Tiling::CacheOpSupport() {
+    // return false;
+
     if (tilingContext == nullptr) {
         OP_LOGD("ScatterElementsV2", "tilingContext is nullptr.");
         return false;
@@ -650,6 +652,24 @@ size_t ScatterElementsV2Tiling::CalculateWorkspaceSize() {
         libApiworkspaceSize += partSize * xDim0 * sizeOfVar;
         libApiworkspaceSize += partSize * indicesDim0 * sizeof(int32_t);
         libApiworkspaceSize += this->updatesIsScalar ? sizeOfVar : partSize * updatesDim0 * sizeOfVar;
+        // 用于转置x时，搬出转连续（xForward）
+        libApiworkspaceSize += 32 * 128 * sizeof(uint32_t);
+        // 用于转置indices时，搬出转连续（indicesForward）
+        libApiworkspaceSize += 32 * 128 * sizeof(uint32_t);
+        // 用于转置updates时，搬出转连续（updatesForward）
+        libApiworkspaceSize += 32 * 128 * sizeof(uint32_t);
+        // 用于x转置回来时，搬入转连续（xBackward）
+        libApiworkspaceSize += 32 * 128 * sizeof(uint32_t);
+
+        // 用于整块处理时，直接使用gather做转置，无需pad/unpad，也无需TransDataTo5HD。（xForward）
+        libApiworkspaceSize += 128 * 128 * sizeof(uint32_t);
+        // 用于整块处理时，直接使用gather做转置，无需pad/unpad，也无需TransDataTo5HD。（indicesForward）
+        libApiworkspaceSize += 128 * 128 * sizeof(uint32_t);
+        // 用于整块处理时，直接使用gather做转置，无需pad/unpad，也无需TransDataTo5HD。（updatesForward）
+        libApiworkspaceSize += 128 * 128 * sizeof(uint32_t);
+        // 用于整块处理时，直接使用gather做转置，无需pad/unpad，也无需TransDataTo5HD。（xBackward）
+        libApiworkspaceSize += 128 * 128 * sizeof(uint32_t);
+        // 以上八块共320KB, 初始化总耗时约10 us
     }
     if (batchSize > 1 && realDim == 1) { // 中轴需要转置
         libApiworkspaceSize += xDim0 * xDim1 * sizeOfVar;
@@ -788,6 +808,7 @@ ge::graphStatus ScatterElementsV2Tiling::RunCacheOpTiling() {
     
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
     usedCoreNum = ascendcPlatform.GetCoreNumAiv();
+    // usedCoreNum = 1;
     OP_LOGD(tilingContext, "ascendcPlatform CoreNum is: %d.", usedCoreNum);
     return SetCacheOpTiling();
 }
