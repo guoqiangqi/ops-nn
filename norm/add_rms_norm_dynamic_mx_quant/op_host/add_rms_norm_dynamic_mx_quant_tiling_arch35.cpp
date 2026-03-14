@@ -536,6 +536,10 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetTilingParams()
 
 ge::graphStatus AddRmsNormDynamicMxQuantTiling::GetShapeAttrsInfo()
 {
+    // Get vector/block sizes
+    vecLengthFP32_ = Ops::Base::GetVRegSize(context_) / FP32_SIZE;
+    ubBlockSize_ = Ops::Base::GetUbBlockSize(context_);
+    
     OP_LOGD(nodeName.c_str(), "Enter GetShapeAttrsInfo.");
     OP_CHECK_IF(!CheckShapeNull(), OP_LOGE(nodeName.c_str(), "Required input is null."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckOptionalInput(), OP_LOGE(nodeName.c_str(), "Optional input check failed."),
@@ -580,10 +584,6 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::DoOpTiling()
         totalCoreNum_ = ascendcPlatform.GetCoreNumAiv();
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, maxUbSize_);
     }
-
-    // Get vector/block sizes
-    vecLengthFP32_ = Ops::Base::GetVRegSize(context_) / FP32_SIZE;
-    ubBlockSize_ = Ops::Base::GetUbBlockSize(context_);
 
     // Multi-core split on A axis
     mPerCore_ = Ops::Base::CeilDiv(numRow_, totalCoreNum_);
