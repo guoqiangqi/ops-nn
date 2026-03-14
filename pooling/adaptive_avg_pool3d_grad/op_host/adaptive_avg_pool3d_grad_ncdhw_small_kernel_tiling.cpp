@@ -4,7 +4,7 @@
  * the CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  */
 
 /*!
@@ -16,22 +16,32 @@
 namespace optiling {
 using namespace AdaptiveAvgPool3dGradOp;
 
+namespace {
+constexpr int64_t FLOAT16_SIZE = 2;
+constexpr int64_t FLOAT32_SIZE = 4;
+constexpr int64_t UB_RESERVED_SIZE = 0;
+constexpr int64_t UB_TEMP_BUFF_SIZE = 0;
+constexpr int64_t TRANS_ADDR_LEN = 16;
+constexpr int64_t SMALL_KERNEL_SIZE_LIMIT = 128;
+constexpr int64_t DOUBLE_BUFFER = 1;
+}  // namespace
+
 void AdaptiveAvgPool3dGradTilingSmallKernel::InitializationVars()
 {
-    // 统一语义：
-    // gradInput*  = x / x_grad 空间
-    // gradOutput* = y / y_grad 空间
-    gradInputN = inputData.nX;
-    gradInputC = inputData.cX;
-    gradInputD = inputData.dX;
-    gradInputH = inputData.hX;
-    gradInputW = inputData.wX;
+    // 与 big-kernel 统一语义：
+    // dInput/hInput/wInput   -> y_grad
+    // dOutput/hOutput/wOutput -> x_grad
+    gradInputN = inputData.nGrad;
+    gradInputC = inputData.cGrad;
+    gradInputD = inputData.dGrad;
+    gradInputH = inputData.hGrad;
+    gradInputW = inputData.wGrad;
 
-    gradOutputN = inputData.nGrad;
-    gradOutputC = inputData.cGrad;
-    gradOutputD = inputData.dGrad;
-    gradOutputH = inputData.hGrad;
-    gradOutputW = inputData.wGrad;
+    gradOutputN = inputData.nX;
+    gradOutputC = inputData.cX;
+    gradOutputD = inputData.dX;
+    gradOutputH = inputData.hX;
+    gradOutputW = inputData.wX;
 
     baseData.vRegSize = Ops::Base::GetVRegSize(context_);
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
@@ -43,11 +53,12 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::InitializationVars()
     baseData.maxDataNumInOneBlockT = baseData.ubBlockSize / baseData.inputBytes;
     baseData.maxDataNumInOneBlockF = baseData.ubBlockSize / FLOAT32_SIZE;
     baseData.floatVfLen = baseData.vRegSize / FLOAT32_SIZE;
-    baseData.inputNCSize = gradInputN * gradInputC;
+    baseData.inputNCSize = gradOutputN * gradOutputC;
 
-    kernelD = Ops::Base::CeilDiv(gradInputD, gradOutputD);
-    kernelH = Ops::Base::CeilDiv(gradInputH, gradOutputH);
-    kernelW = Ops::Base::CeilDiv(gradInputW, gradOutputW);
+    // small-kernel 判定仍基于单个 y_grad window 覆盖到的 x_grad kernel size
+    kernelD = Ops::Base::CeilDiv(gradOutputD, gradInputD);
+    kernelH = Ops::Base::CeilDiv(gradOutputH, gradInputH);
+    kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
 }
 
 bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
@@ -57,110 +68,101 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
     if (inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
         return false;
     }
-
     if (baseData.inputNCSize <= 0) {
         return false;
     }
-
     if (kernelD <= 0 || kernelH <= 0 || kernelW <= 0) {
         return false;
     }
-
     if (kernelD * kernelH * kernelW >= SMALL_KERNEL_SIZE_LIMIT) {
         return false;
     }
-
     if (baseData.inputNCSize < (baseData.floatVfLen / 2)) {
         return false;
     }
 
+    // 与 big-kernel 统一：d/h/w inner 表示 x_grad owner tile
     splitData.highAxisInner = std::min(baseData.inputNCSize, baseData.floatVfLen);
-    splitData.dOutputInner = 1;
-    splitData.hOutputInner = 1;
-    splitData.wOutputInner = 1;
+    splitData.dOutputInner = gradOutputD;
+    splitData.hOutputInner = gradOutputH;
+    splitData.wOutputInner = gradOutputW;
 
     DoBufferCalculate();
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 
-int64_t AdaptiveAvgPool3dGradTilingSmallKernel::CalInputSpan(int64_t outInner, int64_t inSize, int64_t outSize) const
+int64_t AdaptiveAvgPool3dGradTilingSmallKernel::CalCoverInputSpan(
+    int64_t outOwnerInner, int64_t gradInputSize, int64_t gradOutputSize) const
 {
-    return Ops::Base::CeilDiv(outInner * inSize, outSize) + 1;
+    // 这和 big-kernel DoBufferCalculate 语义一致：
+    // 给定 x_grad owner tile 大小，反推覆盖的 y_grad 读域上界
+    return Ops::Base::CeilDiv(outOwnerInner * gradInputSize, gradOutputSize) + 1;
 }
 
-int64_t AdaptiveAvgPool3dGradTilingSmallKernel::CalWGradAlignT(int64_t wOutputInner) const
+int64_t AdaptiveAvgPool3dGradTilingSmallKernel::CalWInputAlignT(int64_t wInputInner) const
 {
-    int64_t wGradInner = CalInputSpan(wOutputInner, gradInputW, gradOutputW);
-    return Ops::Base::CeilAlign(wGradInner, baseData.maxDataNumInOneBlockT);
+    return Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlockT);
 }
 
-int64_t AdaptiveAvgPool3dGradTilingSmallKernel::CalWGradAlignF(int64_t wOutputInner) const
+int64_t AdaptiveAvgPool3dGradTilingSmallKernel::CalWInputAlignF(int64_t wInputInner) const
 {
-    int64_t wGradInner = CalInputSpan(wOutputInner, gradInputW, gradOutputW);
-    return Ops::Base::CeilAlign(wGradInner, baseData.maxDataNumInOneBlockF);
+    return Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlockF);
 }
 
-int64_t AdaptiveAvgPool3dGradTilingSmallKernel::CalWOutAlignT(int64_t wOutputInner) const
-{
-    return Ops::Base::CeilAlign(wOutputInner, baseData.maxDataNumInOneBlockT);
-}
-
-int64_t AdaptiveAvgPool3dGradTilingSmallKernel::CalWOutAlignF(int64_t wOutputInner) const
+int64_t AdaptiveAvgPool3dGradTilingSmallKernel::CalWOutputAlignF(int64_t wOutputInner) const
 {
     return Ops::Base::CeilAlign(wOutputInner, baseData.maxDataNumInOneBlockF);
 }
 
-int64_t AdaptiveAvgPool3dGradTilingSmallKernel::CalMaxDhwAlign16() const
-{
-    int64_t dGradInner = CalInputSpan(splitData.dOutputInner, gradInputD, gradOutputD);
-    int64_t hGradInner = CalInputSpan(splitData.hOutputInner, gradInputH, gradOutputH);
-    int64_t wGradAlignF = CalWGradAlignF(splitData.wOutputInner);
-    int64_t wOutAlignF = CalWOutAlignF(splitData.wOutputInner);
-
-    int64_t xGradTileDhw = dGradInner * hGradInner * wGradAlignF;
-    int64_t yGradTileDhw = splitData.dOutputInner * splitData.hOutputInner * wOutAlignF;
-    int64_t maxDhw = std::max(xGradTileDhw, yGradTileDhw);
-
-    return Ops::Base::CeilAlign(maxDhw, TRANS_ADDR_LEN);
-}
-
 void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
 {
-    int64_t dGradInner = CalInputSpan(splitData.dOutputInner, gradInputD, gradOutputD);
-    int64_t hGradInner = CalInputSpan(splitData.hOutputInner, gradInputH, gradOutputH);
-    int64_t wGradAlignF = CalWGradAlignF(splitData.wOutputInner);
-    int64_t wOutAlignT = CalWOutAlignT(splitData.wOutputInner);
-    int64_t maxDhwAlign16 = CalMaxDhwAlign16();
+    // 注意：
+    // dOutputInner/hOutputInner/wOutputInner 是 x_grad owner tile
+    // 覆盖的 y_grad slab 是 dInputInner/hInputInner/wInputInner
+    int64_t dInputInner = CalCoverInputSpan(splitData.dOutputInner, gradInputD, gradOutputD);
+    int64_t hInputInner = CalCoverInputSpan(splitData.hOutputInner, gradInputH, gradOutputH);
+    int64_t wInputInner = CalCoverInputSpan(splitData.wOutputInner, gradInputW, gradOutputW);
 
-    (void)dGradInner;
-    (void)hGradInner;
-    (void)wGradAlignF;
+    int64_t wInputAlignT = CalWInputAlignT(wInputInner);
+    int64_t wInputAlignF = CalWInputAlignF(wInputInner);
+    int64_t wOutputAlignF = CalWOutputAlignF(splitData.wOutputInner);
 
-    // CopyIn 读 y_grad output tile
+    int64_t inputRows = dInputInner * hInputInner * wInputAlignF;     // y_grad cover rows
+    int64_t outputRows = splitData.dOutputInner * splitData.hOutputInner * wOutputAlignF; // x_grad tile rows
+
+    int64_t inputRowsAlign16 = Ops::Base::CeilAlign(inputRows, TRANS_ADDR_LEN);
+    int64_t outputRowsAlign16 = Ops::Base::CeilAlign(outputRows, TRANS_ADDR_LEN);
+    int64_t maxRowsAlign16 = std::max(inputRowsAlign16, outputRowsAlign16);
+
+    // gradBufferSize: 从 GM copy in 的 y_grad cover 区，按 T 存
     splitData.gradBufferSize =
-        baseData.floatVfLen *
-        splitData.dOutputInner *
-        splitData.hOutputInner *
-        wOutAlignT *
-        baseData.inputBytes;
+        splitData.highAxisInner * dInputInner * hInputInner * wInputAlignT * baseData.inputBytes;
 
-    // TransOut 后的 x_grad input region
+    // outputBufferSize: TransOut 后准备写回 x_grad owner tile，按 T 存
     splitData.outputBufferSize =
-        maxDhwAlign16 * baseData.floatVfLen * baseData.inputBytes;
+        splitData.highAxisInner * outputRowsAlign16 * baseData.inputBytes;
 
-    // tempBuf0/tempBuf1/tempBuf2 都按 float 预算
+    // avgValueBufferSize: tempBuf0/tempBuf1/tempBuf2 都按 float 算
     splitData.avgValueBufferSize =
-        maxDhwAlign16 * baseData.floatVfLen * FLOAT32_SIZE;
+        splitData.highAxisInner * maxRowsAlign16 * FLOAT32_SIZE;
 
     splitData.totalBufferSize =
-        splitData.gradBufferSize +
-        splitData.outputBufferSize +
-        splitData.avgValueBufferSize * 3;
+        (splitData.gradBufferSize + splitData.outputBufferSize + splitData.avgValueBufferSize * 3) * DOUBLE_BUFFER;
 }
 
 bool AdaptiveAvgPool3dGradTilingSmallKernel::IsMeetUBSize() const
 {
     return splitData.totalBufferSize <= baseData.availableUb;
+}
+
+bool AdaptiveAvgPool3dGradTilingSmallKernel::IsMeetTargetCoreNum() const
+{
+    int64_t tmpWOutputOuter = Ops::Base::CeilDiv(gradOutputW, splitData.wOutputInner);
+    int64_t tmpHOutputOuter = Ops::Base::CeilDiv(gradOutputH, splitData.hOutputInner);
+    int64_t tmpDOutputOuter = Ops::Base::CeilDiv(gradOutputD, splitData.dOutputInner);
+    int64_t tmpHighAxisOuter = Ops::Base::CeilDiv(baseData.inputNCSize, splitData.highAxisInner);
+
+    return tmpDOutputOuter * tmpHOutputOuter * tmpWOutputOuter * tmpHighAxisOuter >= baseData.coreUsedForBestPerformance;
 }
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::BinarySearchOneFactor(int64_t& factor, char dimTag)
@@ -219,64 +221,79 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::BinarySearchOneFactor(int64_t& fact
     }
 }
 
-void AdaptiveAvgPool3dGradTilingSmallKernel::SearchUbFactorOnDHW()
+bool AdaptiveAvgPool3dGradTilingSmallKernel::TrySplitNC()
 {
-    DoBufferCalculate();
-    if (IsMeetUBSize()) {
-        return;
+    splitData.wOutputInner = gradOutputW;
+    splitData.hOutputInner = gradOutputH;
+    splitData.dOutputInner = gradOutputD;
+    splitData.highAxisInner = Ops::Base::CeilDiv(baseData.inputNCSize, baseData.coreUsedForBestPerformance);
+
+    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
+        return true;
     }
 
-    BinarySearchOneFactor(splitData.wOutputInner, 'w');
-    DoBufferCalculate();
-    if (IsMeetUBSize()) {
-        return;
+    splitData.highAxisInner = 1;
+    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
+        int64_t left = 1;
+        int64_t right = baseData.inputNCSize;
+        int64_t bestSplit = 1;
+
+        while (left <= right) {
+            int64_t mid = left + (right - left) / 2;
+            splitData.highAxisInner = mid;
+            if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
+                bestSplit = mid;
+                left = mid + 1;
+            } else {
+                right = mid - 1;
+            }
+        }
+        splitData.highAxisInner = bestSplit;
+        return true;
     }
 
-    BinarySearchOneFactor(splitData.dOutputInner, 'd');
-    DoBufferCalculate();
-    if (IsMeetUBSize()) {
-        return;
-    }
-
-    BinarySearchOneFactor(splitData.hOutputInner, 'h');
-    DoBufferCalculate();
+    return false;
 }
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::SearchBestTiling()
 {
-    splitData.highAxisInner = std::min(baseData.inputNCSize, baseData.floatVfLen);
+    if (TrySplitNC()) {
+        return;
+    }
 
+    splitData.highAxisInner = std::min(baseData.inputNCSize, baseData.floatVfLen);
     splitData.dOutputInner = gradOutputD;
     splitData.hOutputInner = gradOutputH;
     splitData.wOutputInner = gradOutputW;
 
     DoBufferCalculate();
-    if (IsMeetUBSize()) {
+    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
         return;
     }
 
-    SearchUbFactorOnDHW();
+    BinarySearchOneFactor(splitData.wOutputInner, 'w');
     DoBufferCalculate();
-    if (IsMeetUBSize()) {
+    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
         return;
     }
 
-    splitData.wOutputInner = std::min<int64_t>(gradOutputW, baseData.maxDataNumInOneBlockF);
+    BinarySearchOneFactor(splitData.hOutputInner, 'h');
     DoBufferCalculate();
-    if (IsMeetUBSize()) {
+    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
         return;
     }
 
-    while (!IsMeetUBSize() &&
-           (splitData.wOutputInner > 1 || splitData.dOutputInner > 1 || splitData.hOutputInner > 1)) {
-        if (splitData.wOutputInner > 1) {
-            splitData.wOutputInner = std::max<int64_t>(1, splitData.wOutputInner / 2);
-        } else if (splitData.dOutputInner > 1) {
-            splitData.dOutputInner = std::max<int64_t>(1, splitData.dOutputInner / 2);
-        } else if (splitData.hOutputInner > 1) {
-            splitData.hOutputInner = std::max<int64_t>(1, splitData.hOutputInner / 2);
-        }
-        DoBufferCalculate();
+    BinarySearchOneFactor(splitData.dOutputInner, 'd');
+    DoBufferCalculate();
+
+    if (splitData.wOutputInner < 1) {
+        splitData.wOutputInner = 1;
+    }
+    if (splitData.hOutputInner < 1) {
+        splitData.hOutputInner = 1;
+    }
+    if (splitData.dOutputInner < 1) {
+        splitData.dOutputInner = 1;
     }
 }
 
@@ -285,20 +302,19 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoUBTiling()
     SearchBestTiling();
     DoBufferCalculate();
 
-    splitData.dOutputOuter = Ops::Base::CeilDiv(gradOutputD, splitData.dOutputInner);
-    splitData.hOutputOuter = Ops::Base::CeilDiv(gradOutputH, splitData.hOutputInner);
     splitData.wOutputOuter = Ops::Base::CeilDiv(gradOutputW, splitData.wOutputInner);
+    int64_t tempWOutputTail = gradOutputW % splitData.wOutputInner;
+    splitData.wOutputTail = (tempWOutputTail == 0) ? splitData.wOutputInner : tempWOutputTail;
+
+    splitData.hOutputOuter = Ops::Base::CeilDiv(gradOutputH, splitData.hOutputInner);
+    int64_t tempHOutputTail = gradOutputH % splitData.hOutputInner;
+    splitData.hOutputTail = (tempHOutputTail == 0) ? splitData.hOutputInner : tempHOutputTail;
+
+    splitData.dOutputOuter = Ops::Base::CeilDiv(gradOutputD, splitData.dOutputInner);
+    int64_t tempDOutputTail = gradOutputD % splitData.dOutputInner;
+    splitData.dOutputTail = (tempDOutputTail == 0) ? splitData.dOutputInner : tempDOutputTail;
+
     splitData.highAxisOuter = Ops::Base::CeilDiv(baseData.inputNCSize, splitData.highAxisInner);
-
-    int64_t tempDTail = gradOutputD % splitData.dOutputInner;
-    splitData.dOutputTail = (tempDTail == 0) ? splitData.dOutputInner : tempDTail;
-
-    int64_t tempHTail = gradOutputH % splitData.hOutputInner;
-    splitData.hOutputTail = (tempHTail == 0) ? splitData.hOutputInner : tempHTail;
-
-    int64_t tempWTail = gradOutputW % splitData.wOutputInner;
-    splitData.wOutputTail = (tempWTail == 0) ? splitData.wOutputInner : tempWTail;
-
     int64_t tempHighAxisTail = baseData.inputNCSize % splitData.highAxisInner;
     splitData.highAxisTail = (tempHighAxisTail == 0) ? splitData.highAxisInner : tempHighAxisTail;
 }
@@ -306,10 +322,7 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoUBTiling()
 void AdaptiveAvgPool3dGradTilingSmallKernel::DoBlockTiling()
 {
     splitData.totalBaseBlockNum =
-        splitData.highAxisOuter *
-        splitData.dOutputOuter *
-        splitData.hOutputOuter *
-        splitData.wOutputOuter;
+        splitData.highAxisOuter * splitData.dOutputOuter * splitData.hOutputOuter * splitData.wOutputOuter;
 
     splitData.normalCoreProcessNum =
         Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum);
@@ -324,6 +337,9 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBlockTiling()
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::SetTilingData()
 {
+    // 与 big-kernel 对齐：
+    // dInput = y_grad dims
+    // dOutput = x_grad dims
     tilingData->dInput = gradInputD;
     tilingData->hInput = gradInputH;
     tilingData->wInput = gradInputW;
