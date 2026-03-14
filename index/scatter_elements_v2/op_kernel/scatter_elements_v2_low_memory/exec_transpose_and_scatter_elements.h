@@ -67,7 +67,33 @@ public:
 
     __aicore__ inline void ProcessMiddleDim() {
         if (this->batchSize == 1) {
-            this->ProcessMiddleDimBatchSizeOne();
+            // this->ProcessMiddleDimBatchSizeOne();
+            auto targetParts = this->indicesDim1 / this->coreNums;
+            targetParts = targetParts > 0 ? targetParts : 1;
+            targetParts = targetParts > 5 ? 5 : targetParts; // 限制使用20%额外内存，特别多的时候再放开。
+            auto partSize = this->indicesDim1 / targetParts; // 每个part的大小
+            auto extraSize = this->indicesDim1 % targetParts; // 额外的大小
+
+            using V = typename std::conditional<
+                    std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
+                    half,
+                    T
+                    >::type;
+            ScatterElementsV2NS::TransposeTileForward<T, V, T> transposeVarTileForward;
+            uint32_t coreId = 0;
+            // 转置var
+            for (uint32_t i = 0; i <= targetParts; i++) {
+                if (i == targetParts && extraSize == 0) {
+                    break;
+                }
+                auto tileSize = (i == targetParts) ? extraSize : partSize;
+                transposeVarTileForward.SetCoreId(&coreId);
+                transposeVarTileForward.Init(this->xGm, this->updatesGm, this->allUbLocal);
+                transposeVarTileForward.SetShape(this->xDim0, this->xDim1, i * partSize, tileSize);
+                transposeVarTileForward.SetCoreNums(this->coreNums);
+                transposeVarTileForward.Process();
+            }
+
         } else {
             this->ProcessMiddleDimBatchSizeMore();
             // 调试代码
