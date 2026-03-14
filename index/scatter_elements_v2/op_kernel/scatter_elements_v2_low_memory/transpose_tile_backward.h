@@ -90,28 +90,37 @@ private:
     }
 
     __aicore__ inline void DoTileTranspose(uint32_t startCol, uint32_t taskCols, uint32_t startRow, uint32_t taskRows) {
-        uint32_t colBlocks = taskCols / BASE_TILE_SIZE;
-        uint32_t colLeft = taskCols % BASE_TILE_SIZE;
-        uint32_t rowBlocks = taskRows / BASE_TILE_SIZE;
-        uint32_t rowsLeft = taskRows % BASE_TILE_SIZE;
+        uint32_t colTileSize = BASE_TILE_SIZE;
+        uint32_t rowTileSize = BASE_TILE_SIZE;
+        // rows少，colTileSize变大
+        uint32_t taskColsAligned = (taskCols + 32 - 1) / 32 * 32;
+        uint32_t multiple = BASE_TILE_SIZE / taskColsAligned;
+        multiple = multiple > 0 ? multiple : 1;
+        colTileSize = colTileSize / multiple;
+        rowTileSize = rowTileSize * multiple;
+
+        uint32_t colBlocks = taskCols / colTileSize;
+        uint32_t colLeft = taskCols % colTileSize;
+        uint32_t rowBlocks = taskRows / rowTileSize;
+        uint32_t rowsLeft = taskRows % rowTileSize;
         
         for (uint32_t rowBlockIdx = 0; rowBlockIdx <= rowBlocks; rowBlockIdx++) {
             if (rowBlockIdx == rowBlocks && rowsLeft == 0) {
                 break;
             }
-            uint32_t rowNums = (rowBlockIdx == rowBlocks ? rowsLeft : BASE_TILE_SIZE); 
+            uint32_t rowNums = (rowBlockIdx == rowBlocks ? rowsLeft : rowTileSize); 
             for (uint32_t colBlockIdx = 0; colBlockIdx <= colBlocks; colBlockIdx++) {
                 if (colBlockIdx == colBlocks && colLeft == 0) {
                     break;
                 }
-                uint32_t colSize = (colBlockIdx == colBlocks ? colLeft : BASE_TILE_SIZE); 
-                uint32_t srcOffset = (startRow + rowBlockIdx * BASE_TILE_SIZE) * this->cols +
-                                      startCol + colBlockIdx * BASE_TILE_SIZE;
-                uint32_t dstOffset = (startCol + colBlockIdx * BASE_TILE_SIZE) * this->tensorCols +
-                                      this->tileStartCol + startRow + rowBlockIdx * BASE_TILE_SIZE;
+                uint32_t colSize = (colBlockIdx == colBlocks ? colLeft : colTileSize); 
+                uint32_t srcOffset = (startRow + rowBlockIdx * rowTileSize) * this->cols +
+                                      startCol + colBlockIdx * colTileSize;
+                uint32_t dstOffset = (startCol + colBlockIdx * colTileSize) * this->tensorCols +
+                                      this->tileStartCol + startRow + rowBlockIdx * rowTileSize;
                 this->LoadDataToUb(srcOffset, rowNums, colSize, this->cols);
                 PIPE_MTE2_S();
-                this->DoTranspose();
+                this->DoTranspose(rowNums, colSize);
                 PIPE_V_S();
                 this->StoreDataToGm(dstOffset, rowNums, colSize, this->tensorCols);
                 PIPE_MTE3_S();
