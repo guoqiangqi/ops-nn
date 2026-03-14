@@ -199,9 +199,9 @@ protected:
         //     int32_t index = 9 * BASE_TILE_SIZE + i;
         //     dataLocal.SetValue(index, vlaue);
         // }
-        CreateVecIndex(dataLocal[9 * BASE_TILE_SIZE], -127f, this->rows);
+        CreateVecIndex(dataLocal[9 * BASE_TILE_SIZE], (float)(-127), this->rows);
         PipeBarrier<PIPE_V>();
-        Muls(dataLocal[9 * BASE_TILE_SIZE], dataLocal[9 * BASE_TILE_SIZE], -1f, this->rows);
+        Muls(dataLocal[9 * BASE_TILE_SIZE], dataLocal[9 * BASE_TILE_SIZE], (float)(-1), this->rows);
         PipeBarrier<PIPE_V>();
         // PIPE_S_V();
         for (int32_t i = 0; i < 9; i++) {
