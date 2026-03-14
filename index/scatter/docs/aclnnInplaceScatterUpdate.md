@@ -157,6 +157,7 @@ aclnnStatus aclnnInplaceScatterUpdate(
     </tbody></table>
 
     - <term>Atlas 训练系列产品</term>：数据类型不支持UINT8、BFLOAT16。
+    - <term>Ascend 950PR/Ascend 950DT</term>：FLOAT8_E4M3FN、FLOAT8_E5M2、FLOAT8_E8M0、HIFLOAT8等数据类型仅在该型号支持。
 
 - **返回值**
 
