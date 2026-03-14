@@ -19,7 +19,7 @@ namespace FakeQuantCommon {
 
 auto nullptrInner = std::tuple<aclTensor*, aclTensor*, aclTensor*>(nullptr, nullptr, nullptr);
 
-std::tuple<aclTensor*, aclTensor*, aclTensor*> GetContiguousInput(const aclTensor* self, const aclTensor* scale,
+std::tuple<const aclTensor*, const aclTensor*, const aclTensor*> GetContiguousInput(const aclTensor* self, const aclTensor* scale,
     const aclTensor* zeroPoint, aclOpExecutor* executor)
 {
     auto selfContiguous = l0op::Contiguous(self, executor);
@@ -40,7 +40,7 @@ std::tuple<aclTensor*, aclTensor*, aclTensor*> GetContiguousInput(const aclTenso
     auto zeroPointContiguous = l0op::Contiguous(zeroPoint, executor);
     OP_CHECK_NULL(zeroPointContiguous, return nullptrInner);
 
-    return std::tuple<aclTensor*, aclTensor*, aclTensor*>(selfCasted, scaleCasted, zeroPointContiguous);
+    return std::tuple<const aclTensor*, const aclTensor*, const aclTensor*>(selfCasted, scaleCasted, zeroPointContiguous);
 }
 
 }
