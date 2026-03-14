@@ -38,7 +38,7 @@ protected:
     }
 };
 
-TEST_F(ThresholdGradV2DTiling, elu_grad_float32_success) {
+TEST_F(ThresholdGradV2DTiling, threshold_grad_v2_float32_success) {
     // input
     gert::StorageShape x1_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
     gert::StorageShape x2_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
