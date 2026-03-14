@@ -11,6 +11,7 @@
 #include <iostream>
 #include <memory>
 #include <vector>
+#include <cstdint>
 
 #include "acl/acl.h"
 #include "aclnnop/aclnn_quant_matmul_v5.h"
@@ -136,10 +137,33 @@ int AclnnQuantMatmulV5Int4Int4Test(int32_t deviceId, aclrtStream& stream)
     aclTensor* out = nullptr;
     
     // 构造输入数据
-    // x1: INT4，每个int8存储2个int4值
-    std::vector<int8_t> x1HostData(m * k / 2, 0b00010001); // 每个int8存储两个1
-    // x2: INT4，每个int8存储2个int4值
-    std::vector<int8_t> x2HostData(n * k / 2, 0b00010001); // 每个int8存储两个1
+    // x1/x2: INT4，每个int8存储2个int4值（低4bit + 高4bit）
+    auto PackInt4Pair = [](int8_t low, int8_t high) -> int8_t {
+        uint8_t lowNibble = static_cast<uint8_t>(low) & 0x0F;
+        uint8_t highNibble = (static_cast<uint8_t>(high) & 0x0F) << 4;
+        return static_cast<int8_t>(highNibble | lowNibble);
+    };
+
+    std::vector<int8_t> x1HostData(m * k / 2, 0);
+    std::vector<int8_t> x2HostData(n * k / 2, 0);
+
+    // x1 按 0 -> 7 循环递增
+    for (int64_t i = 0; i < m * k / 2; ++i) {
+        int64_t idx0 = 2 * i;
+        int64_t idx1 = idx0 + 1;
+        int8_t v0 = static_cast<int8_t>(idx0 % 8);
+        int8_t v1 = static_cast<int8_t>(idx1 % 8);
+        x1HostData[i] = PackInt4Pair(v0, v1);
+    }
+
+    // x2 按 7 -> 0 循环递减
+    for (int64_t i = 0; i < n * k / 2; ++i) {
+        int64_t idx0 = 2 * i;
+        int64_t idx1 = idx0 + 1;
+        int8_t v0 = static_cast<int8_t>(7 - (idx0 % 8));
+        int8_t v1 = static_cast<int8_t>(7 - (idx1 % 8));
+        x2HostData[i] = PackInt4Pair(v0, v1);
+    }
     // x1Scale: FLOAT32，全1
     std::vector<float> x1ScaleHostData(m, 1.0f);
     // x2Scale: FLOAT32，全1
