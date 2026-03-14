@@ -205,7 +205,17 @@ public:
         ScatterElementsV2NS::TransposeTileForward<U, int32_t, int32_t> transposeIndicesTileForward;
         ScatterElementsV2NS::TransposeTileBackward<T, V, T> transposeDataTileBackward;
         ScatterElementsV2NS::ScatterElements<T, int32_t, MODE, IsScalar> scatterElements;
-
+        if (this->xDim0 <= 128) {
+            this->InitGatherIndices<V>(this->xDim0, 0);
+        }
+        if (this->indicesDim0 <= 128) {
+            this->InitGatherIndices<int32_t>(this->indicesDim0, 1);
+        }
+        if constexpr (!IsScalar) {
+            if (this->updatesDim0 <= 128) {
+                this->InitGatherIndices<V>(this->updatesDim0, 2);
+            }
+        }
         for (uint32_t i = 0; i <= targetParts; i++) {
             if (i == targetParts && extraSize == 0) {
                 break;
@@ -275,7 +285,8 @@ public:
         scatterElements.Process();
     }
 
-    __aicore__ inline void InitGatherIndices() {
+    template <typename M>
+    __aicore__ inline void InitGatherIndices(uint32_t rows, uint32_t ID) {
         // gather 32 * BASE_TILE_SIZE
         int32_t blockNums = 32;
         auto  srcAndDstLength = CACHE_CAPACITY * sizeof(int32_t) * 2;
@@ -286,15 +297,16 @@ public:
         auto gatherIndices = gatherIndicesLocal.template ReinterpretCast<int32_t>();
         CreateVecIndex(gatherIndices, 0, gatherIndicesNums);
         PipeBarrier<PIPE_V>();
+         Muls(gatherIndices, gatherIndices, (int32_t)(sizeof(M)), gatherIndicesNums);
         auto dataLocal = this->allUbLocal[srcAndDstLength + gatherIndicesNums * sizeof(uint32_t)].template ReinterpretCast<float>();
         Duplicate(dataLocal, (float)0, blockNums * BASE_TILE_SIZE);
         PIPE_V_S();
-        CreateVecIndex(dataLocal[baseInitStart], (float)(-127), this->rows);
+        CreateVecIndex(dataLocal[baseInitStart], (float)(-127), rows);
         PipeBarrier<PIPE_V>();
-        Muls(dataLocal[baseInitStart], dataLocal[baseInitStart], (float)(-1), this->rows);
+        Muls(dataLocal[baseInitStart], dataLocal[baseInitStart], (float)(-1), rows);
         PipeBarrier<PIPE_V>();
         for (int32_t i = 0; i < (blockNums - 1); i++) {
-            Adds(dataLocal[i * BASE_TILE_SIZE], dataLocal[baseInitStart], static_cast<float>(((blockNums - 1) - i) * 128), this->rows);
+            Adds(dataLocal[i * BASE_TILE_SIZE], dataLocal[baseInitStart], static_cast<float>(((blockNums - 1) - i) * 128), rows);
             PipeBarrier<PIPE_V>();
         }
         PIPE_V_S();

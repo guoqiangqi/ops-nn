@@ -245,7 +245,7 @@ public:
 
     __aicore__ inline void Process() {
         if (this->tileCols >= this->rows) {
-            if (this->rows < 128) { // 搬出时可以合并后连续搬出。
+            if (this->rows <= 128) { // 搬出时可以合并后连续搬出。
                 this->InitGatherIndices();
             }
             this->CoreSplitByColumns(this->tileCols);
