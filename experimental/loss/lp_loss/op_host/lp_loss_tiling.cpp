@@ -206,6 +206,10 @@ static ge::graphStatus CalculateCoreBlockNums(
 
 static ge::graphStatus LpLossTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGE(context, "XXXXXX-lplosscontext-XXXXXX\n");
+    fprintf(stderr, "XXXXXX-lplosserr-XXXXXX\n");
+    fprintf(stdout, "XXXXXX-lplossoutput-XXXXXX\n");
+    fflush(stdout);
     auto* tiling = context->GetTilingData<LpLossTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(LpLossTilingData), 0, sizeof(LpLossTilingData)) != EOK,
