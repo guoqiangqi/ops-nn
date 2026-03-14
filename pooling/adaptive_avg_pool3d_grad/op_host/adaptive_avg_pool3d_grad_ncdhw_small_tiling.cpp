@@ -93,7 +93,6 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
     buffer分配：
         inputQueue:根据input计算出单次搬运窗口个数
         outputQueue:切分output后，UB能放下的output大小，通过二分计算获得
-        avgValue:保存每个窗口的平均数
     */
     //计算output所需要的buffer
     int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock); //w对齐
@@ -107,9 +106,7 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
     int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock); 
     int64_t inputPlaneSizeDHW = dInputInner * hInputInner * wInputInnerAligned * baseData.inputBytes;   
     splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeDHW;
-    //预留一部分空间给平均后的值 //
-    splitData.avgValueBufferSize = inputPlaneSizeDHW;
-    int64_t tmpTotalBufferSize = splitData.outputBufferSize + splitData.gradBufferSize + splitData.avgValueBufferSize;
+    int64_t tmpTotalBufferSize = splitData.outputBufferSize + splitData.gradBufferSize;
     splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
     
 }
