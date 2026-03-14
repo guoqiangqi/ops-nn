@@ -148,10 +148,9 @@ protected:
         this->gatherIndicesLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2].template ReinterpretCast<uint32_t>();
         auto gatherIndices = this->gatherIndicesLocal.template ReinterpretCast<int32_t>();
         CreateVecIndex(gatherIndices, 0, BASE_TILE_SIZE * 10);
-        PIPE_V_S();
         auto dataLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t)].template ReinterpretCast<float>();
-        Duplicate(dataLocal[9 * BASE_TILE_SIZE], (float)0, BASE_TILE_SIZE);
-
+        Duplicate(dataLocal, (float)0, 10 * BASE_TILE_SIZE);
+        PIPE_V_S();
         for (int32_t i = 0; i < this->rows; i++) {
             float vlaue = static_cast<float>(127 - i);
             int32_t index = 9 * BASE_TILE_SIZE + i;
@@ -159,7 +158,7 @@ protected:
         }
         PIPE_S_V();
         for (int32_t i = 0; i < 9; i++) {
-            Muls(dataLocal[i * BASE_TILE_SIZE], dataLocal[9 * BASE_TILE_SIZE], static_cast<float>(10 - i), BASE_TILE_SIZE);
+            Adds(dataLocal[i * BASE_TILE_SIZE], dataLocal[9 * BASE_TILE_SIZE], static_cast<float>((10 - i) * 128), this->rows);
             PipeBarrier<PIPE_V>();
         }
         PIPE_V_S();
