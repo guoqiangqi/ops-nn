@@ -264,7 +264,7 @@ private:
         LocalTensor<T_X> yLocal = outQueueX.AllocTensor<T_X>();
         if (ifDup_) {
             Duplicate<T_X>(yLocal, static_cast<T_X>(0), curRows * numColAlign_);
-            PipeBarrier<PIPE_ALL>();
+            PipeBarrier<PIPE_V>();
         }
         if (betaFlag_ == 1) {
             CalculateY<true>(xFp32Local, yLocal, rstdLocal, curRows);
