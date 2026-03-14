@@ -15,6 +15,7 @@
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
 #include "arch35/adaptive_avg_pool3d_grad_simt.h"
 #include "arch35/adaptive_avg_pool3d_grad_struct.h"
+#include "arch35/adaptive_avg_pool3d_grad_ncdhw_small_kernel.h"
 #else
 #include "adaptive_avg_pool3d_grad_float.h"
 #include "adaptive_avg_pool3d_grad_cast.h"
@@ -49,13 +50,13 @@ __global__ __aicore__ void adaptive_avg_pool3d_grad(
          REGISTER_TILING_FOR_TILINGKEY("INDEX_DTYPE == TPL_INT32 && IS_SIMT == 0", AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35);
          GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35, tilingData, tiling);
          AdaptiveAvgPool3dGradNCDHWSmallKernel<DTYPE_X, int32_t, false> op;
-         op.Init(y_grad, x_grad, pipe, tilingData);
+         op.Init(y_grad, x_grad, tilingData);
          op.Process();
      } else if constexpr (INDEX_DTYPE == TPL_INT64 && IS_SIMT == 0) {
          REGISTER_TILING_FOR_TILINGKEY("INDEX_DTYPE == TPL_INT64 && IS_SIMT == 0", AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35);
          GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35, tilingData, tiling);
          AdaptiveAvgPool3dGradNCDHWSmallKernel<DTYPE_X, int64_t, false> op;
-         op.Init(y_grad, x_grad, pipe, tilingData);
+         op.Init(y_grad, x_grad, tilingData);
          op.Process();
      }
 }
