@@ -157,6 +157,7 @@ protected:
             int32_t index = 9 * BASE_TILE_SIZE + i;
             dataLocal.SetValue(index, vlaue);
         }
+        PIPE_S_V();
         for (int32_t i = 0; i < 9; i++) {
             Muls(dataLocal[i * BASE_TILE_SIZE], dataLocal[9 * BASE_TILE_SIZE], static_cast<float>(10 - i), BASE_TILE_SIZE);
             PipeBarrier<PIPE_V>();
