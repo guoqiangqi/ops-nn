@@ -156,20 +156,20 @@ public:
             transposeIndicesBatchForward.SetCoreNums(this->coreNums);
             transposeIndicesBatchForward.Process();
             SyncAll();
-            // scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
-            // scatterElements.SetXInfo(this->xDim1, this->xDim0);
-            // scatterElements.SetIndicesInfo(this->indicesDim1, this->indicesDim0);
-            // scatterElements.SetUpdatesInfo(this->updatesDim1, this->updatesDim0);
-            // scatterElements.SetCoreNums(this->coreNums);
-            // scatterElements.Process();
-            // SyncAll();
-            // coreId = 0;
-            // transposeDataBatchBackward.Init(xDstGm, xSrcGm, this->allUbLocal);
-            // transposeDataBatchBackward.SetCoreId(&coreId);
-            // transposeDataBatchBackward.SetShape(tileBatchSize, this->xDim1, this->xDim0);
-            // transposeDataBatchBackward.SetCoreNums(this->coreNums);
-            // transposeDataBatchBackward.Process();
-            // SyncAll();
+            scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
+            scatterElements.SetXInfo(this->xDim1, this->xDim0);
+            scatterElements.SetIndicesInfo(this->indicesDim1, this->indicesDim0);
+            scatterElements.SetUpdatesInfo(this->updatesDim1, this->updatesDim0);
+            scatterElements.SetCoreNums(this->coreNums);
+            scatterElements.Process();
+            SyncAll();
+            coreId = 0;
+            transposeDataBatchBackward.Init(xDstGm, xSrcGm, this->allUbLocal);
+            transposeDataBatchBackward.SetCoreId(&coreId);
+            transposeDataBatchBackward.SetShape(tileBatchSize, this->xDim1, this->xDim0);
+            transposeDataBatchBackward.SetCoreNums(this->coreNums);
+            transposeDataBatchBackward.Process();
+            SyncAll();
         }
     }
 
