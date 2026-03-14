@@ -275,6 +275,38 @@ public:
         scatterElements.Process();
     }
 
+    __aicore__ inline void InitGatherIndices() {
+        // gather 32 * BASE_TILE_SIZE
+        int32_t blockNums = 32;
+        auto  srcAndDstLength = CACHE_CAPACITY * sizeof(int32_t) * 2;
+        auto gatherIndicesNums = BASE_TILE_SIZE * blockNums;
+        auto baseInitStart = (blockNums - 1) * BASE_TILE_SIZE;
+
+        LocalTensor<uint32_t> gatherIndicesLocal = this->allUbLocal[srcAndDstLength].template ReinterpretCast<uint32_t>();
+        auto gatherIndices = gatherIndicesLocal.template ReinterpretCast<int32_t>();
+        CreateVecIndex(gatherIndices, 0, gatherIndicesNums);
+        PipeBarrier<PIPE_V>();
+        auto dataLocal = this->allUbLocal[srcAndDstLength + gatherIndicesNums * sizeof(uint32_t)].template ReinterpretCast<float>();
+        Duplicate(dataLocal, (float)0, blockNums * BASE_TILE_SIZE);
+        PIPE_V_S();
+        CreateVecIndex(dataLocal[baseInitStart], (float)(-127), this->rows);
+        PipeBarrier<PIPE_V>();
+        Muls(dataLocal[baseInitStart], dataLocal[baseInitStart], (float)(-1), this->rows);
+        PipeBarrier<PIPE_V>();
+        for (int32_t i = 0; i < (blockNums - 1); i++) {
+            Adds(dataLocal[i * BASE_TILE_SIZE], dataLocal[baseInitStart], static_cast<float>(((blockNums - 1) - i) * 128), this->rows);
+            PipeBarrier<PIPE_V>();
+        }
+        PIPE_V_S();
+        auto sortDstLocal = this->allUbLocal[srcAndDstLength + gatherIndicesNums * sizeof(uint32_t) * 2].template ReinterpretCast<float>();
+        auto sortTempLocal = this->allUbLocal.template ReinterpretCast<float>();
+        uint32_t repeatTimes = gatherIndicesNums / 32;
+        Sort<float, true>(sortDstLocal, dataLocal, gatherIndicesLocal, sortTempLocal, static_cast<int32_t>(repeatTimes));
+        PIPE_V_S();
+        Extract(dataLocal, gatherIndicesLocal, sortDstLocal, static_cast<int32_t>(repeatTimes));
+        PIPE_V_S();
+    }
+
 private:
     GM_ADDR workspace;
     GlobalTensor<T> xGm;
