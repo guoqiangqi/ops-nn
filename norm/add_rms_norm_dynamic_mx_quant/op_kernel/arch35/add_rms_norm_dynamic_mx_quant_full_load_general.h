@@ -262,6 +262,10 @@ private:
         // PipeBarrier<PIPE_ALL>();
         // --- Y = x * rstd * gamma + beta (KEEP IN UB - this is the fusion point!) ---
         LocalTensor<T_X> yLocal = outQueueX.AllocTensor<T_X>();
+        if (ifDup_) {
+            Duplicate<T_X>(yLocal, static_cast<T_X>(0), curRows * numColAlign_);
+            PipeBarrier<PIPE_ALL>();
+        }
         if (betaFlag_ == 1) {
             CalculateY<true>(xFp32Local, yLocal, rstdLocal, curRows);
         } else {
@@ -1097,11 +1101,6 @@ private:
         
         if (ifDup_) {
             extParams.dstStride += 2;
-            Duplicate<T_X>(xLocal1, static_cast<T_X>(0), curRows * numColAlign_);
-            Duplicate<T_X>(xLocal2, static_cast<T_X>(0), curRows * numColAlign_);
-            event_t eventIDVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-            SetFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
-            WaitFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
         }
 
         DataCopyPad(xLocal1, x1Gm[offset], extParams, padParams);
