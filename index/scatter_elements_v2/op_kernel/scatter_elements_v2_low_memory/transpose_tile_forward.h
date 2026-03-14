@@ -117,7 +117,7 @@ protected:
     }
 
     __aicore__ inline void StoreDataToGmContinuous(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
-        int32_t blockNums = 10;
+        int32_t blockNums = 32;
 
         auto tasks = colSize / blockNums;
         auto leftTasks = colSize % blockNums;
@@ -187,8 +187,8 @@ protected:
     }
 
     __aicore__ inline void InitGatherIndices() {
-        // gather 10 * BASE_TILE_SIZE
-        int32_t blockNums = 10;
+        // gather 32 * BASE_TILE_SIZE
+        int32_t blockNums = 32;
         this->gatherIndicesLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2].template ReinterpretCast<uint32_t>();
         auto gatherIndices = this->gatherIndicesLocal.template ReinterpretCast<int32_t>();
         CreateVecIndex(gatherIndices, 0, BASE_TILE_SIZE * blockNums);
