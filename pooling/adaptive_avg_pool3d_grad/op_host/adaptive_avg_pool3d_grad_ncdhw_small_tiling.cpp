@@ -57,7 +57,7 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
 
     int64_t nc = inputData.nX * inputData.cX;
 
-    // 不满足小kernel模板
+    // 不满足小kernel模板 
     if (!(nc > baseData.vRegSize / 2 && kernelSize < 256)) {
         std::cout<<"未进入到小kernel模板里"<<std::endl;
         return false;
@@ -130,7 +130,7 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsMeetUBSize()
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 
-bool AdaptiveAvgPool3dGradTilingSmallKernel::TrySplitNC()
+bool AdaptiveAvgPool3dGradTilingSmallKernel::TrySplitNC() 
 {
     splitData.wOutputInner = inputData.wX;
     splitData.hOutputInner = inputData.hX;
