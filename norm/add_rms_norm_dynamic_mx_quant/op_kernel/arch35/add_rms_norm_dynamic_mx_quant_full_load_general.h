@@ -262,7 +262,7 @@ private:
         // PipeBarrier<PIPE_ALL>();
         // --- Y = x * rstd * gamma + beta (KEEP IN UB - this is the fusion point!) ---
         LocalTensor<T_X> yLocal = outQueueX.AllocTensor<T_X>();
-        if (ifDup_) {
+        if (ifDup_ || isPad_) {
             Duplicate<T_X>(yLocal, static_cast<T_X>(0), curRows * numColAlign_);
             PipeBarrier<PIPE_V>();
         }
