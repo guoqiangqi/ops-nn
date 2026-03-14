@@ -186,7 +186,7 @@ protected:
 
     __aicore__ inline void InitGatherIndices() {
         // gather 32 * BASE_TILE_SIZE
-        auto blockNums = BLOCK_SIZE;
+        int32_t blockNums = BLOCK_SIZE;
         this->gatherIndicesLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2].template ReinterpretCast<uint32_t>();
         auto gatherIndices = this->gatherIndicesLocal.template ReinterpretCast<int32_t>();
         CreateVecIndex(gatherIndices, 0, BASE_TILE_SIZE * blockNums);
