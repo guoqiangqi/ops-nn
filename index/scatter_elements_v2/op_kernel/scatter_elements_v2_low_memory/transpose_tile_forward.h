@@ -194,12 +194,16 @@ protected:
         auto dataLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t)].template ReinterpretCast<float>();
         Duplicate(dataLocal, (float)0, 10 * BASE_TILE_SIZE);
         PIPE_V_S();
-        for (int32_t i = 0; i < this->rows; i++) {
-            float vlaue = static_cast<float>(127 - i);
-            int32_t index = 9 * BASE_TILE_SIZE + i;
-            dataLocal.SetValue(index, vlaue);
-        }
-        PIPE_S_V();
+        // for (int32_t i = 0; i < this->rows; i++) {
+        //     float vlaue = static_cast<float>(127 - i);
+        //     int32_t index = 9 * BASE_TILE_SIZE + i;
+        //     dataLocal.SetValue(index, vlaue);
+        // }
+        CreateVecIndex(dataLocal[9 * BASE_TILE_SIZE], -127, this->rows);
+        PipeBarrier<PIPE_V>();
+        Muls(dataLocal[9 * BASE_TILE_SIZE], dataLocal[9 * BASE_TILE_SIZE], -1, this->rows);
+        PipeBarrier<PIPE_V>();
+        // PIPE_S_V();
         for (int32_t i = 0; i < 9; i++) {
             Adds(dataLocal[i * BASE_TILE_SIZE], dataLocal[9 * BASE_TILE_SIZE], static_cast<float>((9 - i) * 128), this->rows);
             PipeBarrier<PIPE_V>();
