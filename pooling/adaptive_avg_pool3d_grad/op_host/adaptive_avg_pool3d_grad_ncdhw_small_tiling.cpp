@@ -18,12 +18,12 @@
 #include <iostream>
 
 namespace optiling {
-
 namespace {
-constexpr int64_t TRANS_ADDR_LEN_SMALL_KERNEL = 16;
+constexpr uint64_t KERNEL_SIZE_LIMIT = 256;
+constexpr uint64_t DOUBLE = 2;
+constexpr uint64_t TRANS_ADDR_LEN = 16;
 }  // namespace
 
-// 判断窗口是否重叠
 bool AdaptiveAvgPool3dGradTilingSmallKernel::HasOverlap(int64_t isize, int64_t osize)
 {
     return (isize % osize) != 0;
@@ -38,7 +38,7 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::InitializationVars()
     baseData.totalCoreNum = coreNum_;
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
     baseData.maxDataNumInOneBlock = baseData.ubBlockSize / baseData.inputBytes;
-    baseData.proDataNumInOneBeat = baseData.vRegSize / baseData.inputBytes;  // vfLen
+    baseData.proDataNumInOneBeat = baseData.vRegSize / baseData.inputBytes;
     baseData.inputNCSize = inputData.nX * inputData.cX;
     baseData.isOverlap = (HasOverlap(inputData.dX, inputData.dGrad) ||
                           HasOverlap(inputData.hX, inputData.hGrad) ||
@@ -54,52 +54,44 @@ uint64_t AdaptiveAvgPool3dGradTilingSmallKernel::GetTilingKey() const
     return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, splitData.isCheckRange);
 }
 
-// 对 x_grad tile，反查需要的 grad region 上界
 int64_t AdaptiveAvgPool3dGradTilingSmallKernel::CalculateUpperBound(int64_t tileLen, int64_t isize, int64_t osize)
 {
-    // 保守上界，方向正确
     return (tileLen * isize + osize - 1) / osize + 1;
 }
 
-/*
- * 语义保持：
- * dInput/hInput/wInput   -> grad 空间（小）
- * dOutput/hOutput/wOutput-> x_grad 空间（大）
- *
- * Buffer 语义：
- * outputBufferSize   -> x_grad tile，本地按 fp32 accumulate
- * gradBufferSize     -> grad tile，本地按 T
- * avgValueBufferSize -> grad 转置后，本地按 T
- */
 void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
 {
-    // 当前处理的 x_grad tile
+    // x_grad tile 对应的输出面
     int64_t wOutputInnerAligned =
         Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
-    int64_t outputPlaneSizeDHW =
+    int64_t outPlaneDhw =
         splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
 
-    // x_grad tile local，按 float
-    splitData.outputBufferSize =
-        splitData.highAxisInner * outputPlaneSizeDHW * FLOAT32_SIZE;
-
-    // 反查这块 x_grad tile 所需的 grad 子区域
+    // 反查所需 grad 子区域上界
     int64_t dInputInner = CalculateUpperBound(splitData.dOutputInner, inputData.dGrad, inputData.dX);
     int64_t hInputInner = CalculateUpperBound(splitData.hOutputInner, inputData.hGrad, inputData.hX);
     int64_t wInputInner = CalculateUpperBound(splitData.wOutputInner, inputData.wGrad, inputData.wX);
     int64_t wInputInnerAligned =
         Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
-    int64_t inputPlaneSizeDHW = dInputInner * hInputInner * wInputInnerAligned;
+    int64_t inPlaneDhw = dInputInner * hInputInner * wInputInnerAligned;
 
+    // 仿 adaptive_max_pool3d_para_tiling.cpp：
+    // 统一按 maxD/maxH/maxW 做 buffer 上界，再对 dhw 做 16 对齐
+    int64_t maxD = std::max(splitData.dOutputInner, dInputInner);
+    int64_t maxH = std::max(splitData.hOutputInner, hInputInner);
+    int64_t maxW = std::max(wOutputInnerAligned, wInputInnerAligned);
+    int64_t maxDhw = Ops::Base::CeilAlign(maxD * maxH * maxW, static_cast<int64_t>(TRANS_ADDR_LEN));
+
+    splitData.outputBufferSize =
+        splitData.highAxisInner * maxDhw * FLOAT32_SIZE;
     splitData.gradBufferSize =
-        splitData.highAxisInner * inputPlaneSizeDHW * baseData.inputBytes;
-
+        splitData.highAxisInner * maxDhw * baseData.inputBytes;
     splitData.avgValueBufferSize =
-        splitData.highAxisInner * inputPlaneSizeDHW * baseData.inputBytes;
+        splitData.highAxisInner * maxDhw * baseData.inputBytes;
 
-    int64_t tmpTotalBufferSize =
-        splitData.outputBufferSize + splitData.gradBufferSize + splitData.avgValueBufferSize;
-    splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
+    // 保留真实面大小，方便 debug 理解
+    splitData.totalBufferSize =
+        (splitData.outputBufferSize + splitData.gradBufferSize + splitData.avgValueBufferSize) * DOUBLE_BUFFER;
 }
 
 bool AdaptiveAvgPool3dGradTilingSmallKernel::IsMeetTargetCoreNum()
@@ -119,7 +111,6 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsMeetUBSize()
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 
-// 仿 adaptive_max_pool3d_parall_pool：NC 固定为一拍，不搜索 NC
 bool AdaptiveAvgPool3dGradTilingSmallKernel::TrySplitNC()
 {
     splitData.highAxisInner = baseData.proDataNumInOneBeat;
@@ -188,18 +179,13 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
     int64_t kernelSize = kernelD * kernelH * kernelW;
     int64_t nc = inputData.nX * inputData.cX;
 
-    if (kernelSize >= 256) {
+    if (kernelSize >= static_cast<int64_t>(KERNEL_SIZE_LIMIT)) {
+        std::cout<<"未进入小kernel模板 --kSize太大"<<std::endl;
         return false;
     }
 
-    // small-kernel 场景要求 NC 足够大，否则 VF 利用率差
     if (nc < baseData.proDataNumInOneBeat / 2) {
-        return false;
-    }
-
-    // transpose 实现按 16 行一组做，显式约束这个前提
-    if (baseData.proDataNumInOneBeat < TRANS_ADDR_LEN_SMALL_KERNEL ||
-        (baseData.proDataNumInOneBeat % TRANS_ADDR_LEN_SMALL_KERNEL) != 0) {
+        std::cout<<"未进入小kernel模板 --nc太小"<<std::endl;
         return false;
     }
 
@@ -303,7 +289,6 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::PrintSplitData()
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::SetTilingData()
 {
-    // 保持语义
     tilingData->dInput = inputData.dGrad;
     tilingData->hInput = inputData.hGrad;
     tilingData->wInput = inputData.wGrad;
