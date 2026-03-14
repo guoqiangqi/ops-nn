@@ -25,21 +25,22 @@ using AscendC::Dn2NzParams;
 using AscendC::Nd2NzParams;
 
 namespace Convolution3DBackpropFunc {
-template <class Intf>
-__aicore__ inline void InitZeroValue(Intf *self, const LocalTensor<typename Intf::SrcT> &buf)
+template <class Intf, typename SrcType>
+      __aicore__ inline void InitZeroValue(Intf *self, const LocalTensor<SrcType> &buf)
 {
-    uint32_t len = buf.GetSize() * sizeof(typename Intf::SrcT);
-    if constexpr(std::is_same<typename Intf::SrcT, hifloat8_t>::value ||
-        std::is_same<typename Intf::SrcT, fp8_e4m3fn_t>::value) {
+    uint32_t len = buf.GetSize() * sizeof(SrcType);
+    if constexpr(std::is_same<SrcType, hifloat8_t>::value ||
+        std::is_same<SrcType, fp8_e4m3fn_t>::value ||
+        std::is_same<SrcType, int8_t>::value) {
         InitConstValue(buf.template ReinterpretCast<uint16_t>(), {1, static_cast<uint16_t>(len >> 5), 0, 0});
-    } else {
-        AscendC::InitConstValueParams<typename Intf::SrcT> initConstValueParams;
-        initConstValueParams.repeatTimes = 1;
-        initConstValueParams.blockNum = len >> 5;  // 除以blockSize
-        initConstValueParams.dstGap = 0;
-        initConstValueParams.initValue = (typename Intf::SrcT)(0);
-        InitConstValue(buf, initConstValueParams);
-    }
+        } else {
+            AscendC::InitConstValueParams<SrcType> initConstValueParams;
+            initConstValueParams.repeatTimes = 1;
+            initConstValueParams.blockNum = len >> 5;  // 除以blockSize
+            initConstValueParams.dstGap = 0;
+            initConstValueParams.initValue = (SrcType)(0);
+            InitConstValue(buf, initConstValueParams);
+        }
     PipeBarrier<PIPE_MTE2>();
 }
 
