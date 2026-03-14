@@ -284,7 +284,7 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, const Dyna
             OP_LOGE(
                 context->GetNodeName(),
                 "When output y's data type is FLOAT4_E2M1/FLOAT4_E1M2, the last axis should be even, please check."),
-            return ge::GRAPH_FAILED);
+            return ge::GRAPH_FAILED); // 这里的校验，是不是影响我们的计算
     }
 
     auto yShapePtr = context->GetOutputShape(0);
@@ -393,7 +393,7 @@ static void CalcAxisSize(DynamicMxQuantTilingParam& tilingParam, const gert::Sha
 {
     int64_t dimSize = xShape.GetDim(tilingParam.axis);
     if (dimSize < tilingParam.blockSize) {
-        tilingParam.blockSize = dimSize;
+        tilingParam.blockSize = dimSize; // ? 此处是对的吗，当量化轴比较小的时候blocksize设为量化轴大小
     }
     for (int64_t i = 0; i < tilingParam.axis; i++) {
         tilingParam.preAxisSize *= xShape.GetDim(i);

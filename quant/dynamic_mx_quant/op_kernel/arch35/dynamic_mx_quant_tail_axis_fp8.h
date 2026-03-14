@@ -172,7 +172,7 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U>::Init(
         (ubFactorDim0Four_ * ubFactorDim1_ * blockSize_ + UBBlockSize_ - 1) / UBBlockSize_ * UBBlockSize_);
     pipe_.InitBuffer(
         mxScaleQueue_, DB_BUFFER,
-        (ubFactorDim0_ * ubFactorDim1_ * sizeof(T) + UBBlockSize_ - 1) / UBBlockSize_ * UBBlockSize_);
+        (ubFactorDim0_ * ubFactorDim1_ * sizeof(T) + UBBlockSize_ - 1) / UBBlockSize_ * UBBlockSize_); // 为什么要乘以sizeof(T)
 
     pipe_.InitBuffer(
         maxExpBuffer_, (ubFactorDim0_ * ubFactorDim1_ * sizeof(T) + UBBlockSize_ - 1) / UBBlockSize_ * UBBlockSize_);
