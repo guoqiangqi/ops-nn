@@ -93,11 +93,11 @@ bool QuantBatchMatmulV4PerblockTiling::AnalyzeAttrs()
     OP_TILING_CHECK(inputParams_.groupSizeM == 0,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size M cannot be 0."),
                     return false);
-    OP_TILING_CHECK(inputParams_.groupSizeK == 0,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size K cannot be 0."),
+    OP_TILING_CHECK(inputParams_.groupSizeK != 128,
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size K should be 128."),
                     return false);
-    OP_TILING_CHECK(inputParams_.groupSizeN == 0,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size N cannot be 0."),
+    OP_TILING_CHECK(inputParams_.groupSizeN != 128,
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size N should be 128."),
                     return false);
 
     // check transposeX1
