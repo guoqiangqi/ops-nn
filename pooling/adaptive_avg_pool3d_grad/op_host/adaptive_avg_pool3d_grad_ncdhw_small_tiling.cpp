@@ -20,7 +20,6 @@ using namespace AdaptiveAvgPool3dGradOp;
 
 constexpr uint64_t SMALL_KERNEL_THRESHOLD = 256;
 constexpr uint64_t SMALL_KERNEL_W_THRESHOLD = 64;
-constexpr uint64_t TRANS_ADDR_LEN = 16;
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::InitializationVars()
 {
@@ -96,9 +95,12 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
     int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner * gradInputH, gradOutputH) + 1;
     int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner * gradInputW, gradOutputW) + 1;
 
-    int64_t ncAligned = Ops::Base::CeilAlign(splitData.highAxisInner, static_cast<int64_t>(baseData.maxDataNumInOneBlock));
-    int64_t wInputAlign = Ops::Base::CeilAlign(wInputInner, static_cast<int64_t>(baseData.maxDataNumInOneBlock));
-    int64_t wOutputAlign = Ops::Base::CeilAlign(splitData.wOutputInner, static_cast<int64_t>(baseData.maxDataNumInOneBlock));
+    int64_t ncAligned = Ops::Base::CeilAlign(splitData.highAxisInner,
+                                             static_cast<int64_t>(baseData.maxDataNumInOneBlock));
+    int64_t wInputAlign = Ops::Base::CeilAlign(wInputInner,
+                                               static_cast<int64_t>(baseData.maxDataNumInOneBlock));
+    int64_t wOutputAlign = Ops::Base::CeilAlign(splitData.wOutputInner,
+                                                static_cast<int64_t>(baseData.maxDataNumInOneBlock));
 
     int64_t dhwInput = dInputInner * hInputInner * wInputAlign;
     int64_t dhwOutput = splitData.dOutputInner * splitData.hOutputInner * wOutputAlign;
@@ -110,24 +112,28 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
     splitData.wOutputAligned = wOutputAlign;
     splitData.highAxisAligned = ncAligned;
 
-    // inputQue:       [NC][D][H][W_align]
-    // inputTransBuf:  [D][H][W_align][NC_align]
-    // outputBuffer:   [Dout][Hout][Wout_align][NC_align] (float)
-    // outputTransBuf: [NC][Dout][Hout][Wout_align] (float/T)
-    splitData.inputBufferSize =
+    // 单 buffer 大小
+    int64_t inputBufferSizeSingle =
         Ops::Base::CeilAlign(splitData.highAxisInner * dhwInput * baseData.inputBytes, ALIGN_NUM);
-    splitData.inputTransBufferSize =
+    int64_t inputTransBufferSizeSingle =
         Ops::Base::CeilAlign(dInputInner * hInputInner * wInputAlign * ncAligned * baseData.inputBytes, ALIGN_NUM);
-    splitData.outputBufferSize =
-        Ops::Base::CeilAlign(splitData.dOutputInner * splitData.hOutputInner * wOutputAlign * ncAligned * FLOAT32_SIZE, ALIGN_NUM);
-    splitData.outputTransBufferSize =
+    int64_t outputBufferSizeSingle =
+        Ops::Base::CeilAlign(splitData.dOutputInner * splitData.hOutputInner * wOutputAlign * ncAligned * FLOAT32_SIZE,
+                             ALIGN_NUM);
+    int64_t outputTransBufferSizeSingle =
         Ops::Base::CeilAlign(splitData.highAxisInner * dhwOutput * FLOAT32_SIZE, ALIGN_NUM);
 
+    // kernel 双缓冲：queue 里的 input/output 两套，trans buffer 常驻一套
+    splitData.inputBufferSize = inputBufferSizeSingle;
+    splitData.inputTransBufferSize = inputTransBufferSizeSingle;
+    splitData.outputBufferSize = outputBufferSizeSingle;
+    splitData.outputTransBufferSize = outputTransBufferSizeSingle;
+
     splitData.totalBufferSize =
-        (splitData.inputBufferSize +
-        splitData.inputTransBufferSize +
-        splitData.outputBufferSize +
-        splitData.outputTransBufferSize)*2;
+        inputBufferSizeSingle * DOUBLE_BUFFER +
+        outputTransBufferSizeSingle * DOUBLE_BUFFER +
+        inputTransBufferSizeSingle +
+        outputBufferSizeSingle;
 }
 
 bool AdaptiveAvgPool3dGradTilingSmallKernel::IsMeetUBSize()
@@ -149,13 +155,11 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsMeetTargetCoreNum()
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::SearchBestTiling()
 {
-    // small kernel：优先扩大 NC 并行
     splitData.dOutputInner = gradOutputD;
     splitData.hOutputInner = gradOutputH;
     splitData.wOutputInner = gradOutputW;
     splitData.highAxisInner = std::min<int64_t>(baseData.inputNCSize, baseData.proDataNumInOneBeatT);
 
-    // 先二分最大 NC
     int64_t leftNc = 1;
     int64_t rightNc = baseData.inputNCSize;
     int64_t bestNc = splitData.highAxisInner;
@@ -171,7 +175,6 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::SearchBestTiling()
     }
     splitData.highAxisInner = bestNc;
 
-    // 再根据 UB / core 逐步收缩输出 tile
     while ((!IsMeetUBSize()) || (!IsMeetTargetCoreNum())) {
         if (splitData.wOutputInner > 1) {
             splitData.wOutputInner = Ops::Base::CeilDiv(splitData.wOutputInner, static_cast<int64_t>(2));
@@ -315,11 +318,11 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::PrintSplitData()
     info << ", wInputInner=" << splitData.wInputInner;
     info << ", wInputAligned=" << splitData.wInputAligned;
 
-    info << ", inputBufferSize=" << splitData.inputBufferSize;
-    info << ", inputTransBufferSize=" << splitData.inputTransBufferSize;
-    info << ", outputBufferSize=" << splitData.outputBufferSize;
-    info << ", outputTransBufferSize=" << splitData.outputTransBufferSize;
-    info << ", totalBufferSize=" << splitData.totalBufferSize;
+    info << ", inputBufferSize(single)=" << splitData.inputBufferSize;
+    info << ", inputTransBufferSize(single)=" << splitData.inputTransBufferSize;
+    info << ", outputBufferSize(single)=" << splitData.outputBufferSize;
+    info << ", outputTransBufferSize(single)=" << splitData.outputTransBufferSize;
+    info << ", totalBufferSize(double_buffer)=" << splitData.totalBufferSize;
 
     info << ", totalBaseBlockNum=" << splitData.totalBaseBlockNum;
     info << ", normalCoreProcessNum=" << splitData.normalCoreProcessNum;
