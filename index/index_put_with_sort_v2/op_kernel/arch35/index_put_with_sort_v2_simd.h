@@ -52,8 +52,8 @@ private:
     
     __aicore__ inline void GetComputeRangeIdx(IDX_TYPE &startIdx, IDX_TYPE &endIdx, IDX_TYPE &indexValue) ;
     __aicore__ inline void CopyInValueFromWs(int64_t offset, int64_t dataLen);
-    __aicore__ inline void GetSumValueStep2(int64_t count);
-    __aicore__ inline void CastSumValueStep2(int64_t count);
+    __aicore__ inline void GetSumValueStep2(int64_t offset, int64_t dataLen);
+    __aicore__ inline void CastSumValueStep2(int64_t offset, int64_t dataLen);
     
 private:
     TPipe *pipe_;
@@ -355,7 +355,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     }
     startIdx = afterIdx;
     indexValue = indexSumWsGm_(afterIdx);
-    for (IDX_TYPE idx = startIdx + indexBlockNum_; idx += indexBlockNum_ * TWO;idx < indexBlockNum_ * TWO * tilingData_->rowUseCoreNum * tilingData_->colUseCoreNum) {
+    for (IDX_TYPE idx = startIdx + indexBlockNum_; idx < indexBlockNum_ * TWO * tilingData_->rowUseCoreNum * tilingData_->colUseCoreNum; idx += indexBlockNum_ * TWO) {
         if (indexSumWsGm_(idx) == indexSumWsGm_(afterIdx)) { // 结束于某个核前半部分
             endIdx = idx;
             break;
@@ -383,8 +383,8 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     __local_mem__ CAST_TYPE* valueSumAddr = (__ubuf__ CAST_TYPE*)valueSumLocal.GetPhyAddr();
     
     uint32_t vfLen = V_REG_SIZE / sizeof(CAST_TYPE);
-    uint16_t loopCnt = (count + vfLen - 1) / vfLen;
-    uint32_t maskCount = static_cast<uint32_t>(count);
+    uint16_t loopCnt = (dataLen + vfLen - 1) / vfLen;
+    uint32_t maskCount = static_cast<uint32_t>(dataLen);
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::RegTensor<CAST_TYPE> valueReg;
@@ -414,8 +414,8 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     __local_mem__ SELF_TYPE* valueResultAddr = (__ubuf__ SELF_TYPE*)valueResult.GetPhyAddr();
     
     uint32_t vfLen = V_REG_SIZE / sizeof(CAST_TYPE);
-    uint16_t loopCnt = (count + vfLen - 1) / vfLen;
-    uint32_t maskCount = static_cast<uint32_t>(count);
+    uint16_t loopCnt = (dataLen + vfLen - 1) / vfLen;
+    uint32_t maskCount = static_cast<uint32_t>(dataLen);
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::RegTensor<CAST_TYPE> valueSumReg;
@@ -432,7 +432,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     valueSumQue_.EnQue(valueResult);
 }
 
-template <typename VAR_T>
+template <AscendC::HardEvent VAR_T>
 __aicore__ inline void EventMsg() {
     event_t event = static_cast<event_t>(GetTPipePtr()->FetchEventID(VAR_T));
     SetFlag<VAR_T>(event);
