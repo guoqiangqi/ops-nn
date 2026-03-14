@@ -51,15 +51,6 @@ public:
         tilingData_ = tilingData;
         blockIdx_ = GetBlockIdx();
 
-        // ParseTilingData(tilingData);
-        // inputRowBytes_ = inputShapeDim1_ * sizeof(T_X);
-        // outputDataRowBytes_ = inputShapeDim1_ * sizeof(uint8_t);
-        // tilingData_->numNMxBlockAligned = (inputShapeDim1_ + tilingData_->mxBlockSize - 1) /
-        // tilingData_->mxBlockSize; coreDim0RowCount_ = ubFactorDim0_ * blockFactorDim0_; ubFactorDim0Four_ =
-        // (ubFactorDim0_ + DIGIT_FOUR - 1) / DIGIT_FOUR * DIGIT_FOUR;
-
-        // oneBlockCount_ = UB_BLOCK_SIZE / sizeof(T_X);
-
         // set gm
         gammaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)gamma);
         if (tilingData_->hasInputBeta) {
@@ -73,13 +64,7 @@ public:
         yGm_.SetGlobalBuffer((__gm__ uint8_t*)y);
         mxScaleGm_.SetGlobalBuffer((__gm__ uint8_t*)mxScale);
 
-        // xGm_.SetGlobalBuffer((__gm__ T_X*)x + blockIdx_ * coreDim0RowCount_ * (inputRowBytes_ / sizeof(T_X)));
-        // yGm_.SetGlobalBuffer((__gm__ uint8_t*)y + blockIdx_ * coreDim0RowCount_ * outputDataRowBytes_);
-        // mxScaleGm_.SetGlobalBuffer((__gm__ uint8_t*)mxScale + blockIdx_ * coreDim0RowCount_ *
-        // tilingData_->numNMxBlockAligned); workspaceGm_.SetGlobalBuffer((__gm__ uint8_t*)workspace + blockIdx_ *
-        // coreDim0RowCount_ * tilingData_->numNMxBlockAligned);
-
-        // buffer
+        // rms norm
         int64_t gammaAlignedSize = CeilAlign(tilingData_->numN * sizeof(T_GAMMA), UB_BLOCK_SIZE);
         pipe_->InitBuffer(inGammaQueue_, 1, gammaAlignedSize);
 
@@ -87,10 +72,8 @@ public:
             pipe_->InitBuffer(inBetaQueue_, 1, gammaAlignedSize);
         }
 
-        // if (tilingData_->hasOutputRstd) {
         int64_t rstdAlignedSize = CeilAlign(tilingData_->mUbFactor * sizeof(float), UB_BLOCK_SIZE);
         pipe_->InitBuffer(outRstdQueue_, 2, rstdAlignedSize);
-        // }
 
         int64_t xUbBlockAligned = CeilAlign(tilingData_->mUbFactor * tilingData_->numN, UB_BLOCK_SIZE / sizeof(T_X));
         pipe_->InitBuffer(inXQueue_, DOUBLE_BUFFER, xUbBlockAligned * sizeof(T_X));
@@ -99,51 +82,41 @@ public:
         int64_t mUbFactorAlignedSize = CeilAlign(tilingData_->mUbFactor * sizeof(float), UB_BLOCK_SIZE);
         pipe_->InitBuffer(rmsNormXReduceSumBuffer_, mUbFactorAlignedSize);
 
-        // tilingData_->numNMxBlockAligned = CeilAlign(tilingData_->numN, tilingData_->mxBlockSize);
-
-        // tilingData_->numNMxBlockNum = tilingData_->numNMxBlockAligned / tilingData_->mxBlockSize;
-
-        // tilingData_->hasPad = tilingData_->numNMxBlockAligned == tilingData_->numN ? 0 : 1;
-
         int64_t rmsOutBufSize =
             CeilAlign(tilingData_->mUbFactor * tilingData_->numNMxBlockAligned * sizeof(T_X), UB_BLOCK_SIZE);
         pipe_->InitBuffer(rmsNormOutBuffer_, rmsOutBufSize);
 
-        // pipe_->InitBuffer(
-        //     inXQueue_, DOUBLE_BUFFER,
-        //     (ubFactorDim0_ * ubFactorDim1_ * tilingData_->mxBlockSize * sizeof(T_X) + UB_BLOCK_SIZE - 1) /
-        //     UB_BLOCK_SIZE *
-        //         UB_BLOCK_SIZE);
-
+        // dynamic mx quant
         int64_t mUbFactorAlignedFour = CeilAlign(tilingData_->mUbFactor, DIGIT_FOUR);
 
+        ubFactorDim1_ = tilingData_->numNMxBlockNum < DIM1_BLOCK_COUNT ? tilingData_->numNMxBlockNum : DIM1_BLOCK_COUNT;
+        ubFactorDim1Aligned2_ = CeilAlign(ubFactorDim1_, DIGIT_TWO);
+
         int64_t yOutBufSize =
-            CeilAlign(mUbFactorAlignedFour * tilingData_->numNMxBlockAligned * sizeof(uint8_t), UB_BLOCK_SIZE);
+            CeilAlign(mUbFactorAlignedFour * ubFactorDim1_ * tilingData_->mxBlockSize * sizeof(uint8_t), UB_BLOCK_SIZE);
         pipe_->InitBuffer(outYQueue_, DOUBLE_BUFFER, yOutBufSize);
         // (ubFactorDim0Four_ * ubFactorDim1_ * tilingData_->mxBlockSize + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE *
         // UB_BLOCK_SIZE); pipe_->InitBuffer(
         //     outMxScaleQueue_, DOUBLE_BUFFER,
         //     (ubFactorDim0_ * ubFactorDim1_ * sizeof(T_X) + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE);
 
-        int64_t mxScaleBufSize =
-            CeilAlign(tilingData_->mUbFactor * tilingData_->numNMxBlockNumAlignedTwo * sizeof(T_X), UB_BLOCK_SIZE);
+        int64_t scalePadBufSize =
+            CeilAlign(tilingData_->mUbFactor * ubFactorDim1Aligned2_ * sizeof(T_X), UB_BLOCK_SIZE);
+
         if (tilingData_->needPadScale) {
-            int64_t scalePadBufSize =
-                CeilAlign(tilingData_->mUbFactor * tilingData_->numNMxBlockNumAlignedTwo * sizeof(T_X), UB_BLOCK_SIZE);
             pipe_->InitBuffer(scalePadBuffer_, scalePadBufSize);
         }
 
-        pipe_->InitBuffer(outMxScaleQueue_, DOUBLE_BUFFER, maxBufSize);
+        pipe_->InitBuffer(outMxScaleQueue_, DOUBLE_BUFFER, scalePadBufSize);
 
-        int64_t maxBufSize =
-            CeilAlign(tilingData_->mUbFactor * tilingData_->numNMxBlockNum * sizeof(T_X), UB_BLOCK_SIZE);
+        int64_t maxBufSize = CeilAlign(tilingData_->mUbFactor * ubFactorDim1_ * sizeof(T_X), UB_BLOCK_SIZE);
 
         pipe_->InitBuffer(maxExpBuffer_, maxBufSize);
         // (ubFactorDim0_ * ubFactorDim1_ * sizeof(T_X) + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE);
         pipe_->InitBuffer(maxhalfScaleBuffer_, maxBufSize);
         // (ubFactorDim0_ * ubFactorDim1_ * sizeof(T_X) + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE);
-        int64_t outBufSize =
-            CeilAlign(tilingData_->mUbFactor * tilingData_->numNMxBlockAligned * sizeof(uint8_t), UB_BLOCK_SIZE);
+        int64_t outBufSize = CeilAlign(
+            tilingData_->mUbFactor * ubFactorDim1_ * tilingData_->mxBlockSize * sizeof(uint8_t), UB_BLOCK_SIZE);
         pipe_->InitBuffer(outBuffer_, outBufSize);
         // (ubFactorDim0_ * ubFactorDim1_ * tilingData_->mxBlockSize + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE *
         // UB_BLOCK_SIZE);
@@ -219,8 +192,7 @@ public:
         }
         int64_t xGmOffset = blockIdx_ * tilingData_->mPerCore * tilingData_->numN;
         int64_t rstdGmOffset = blockIdx_ * tilingData_->mPerCore;
-        int64_t mxScaleGmOffset =
-            blockIdx_ * tilingData_->mPerCore * tilingData_->numNMxBlockAligned / tilingData_->mxBlockSize;
+        int64_t mxScaleGmOffset = blockIdx_ * tilingData_->mPerCore * tilingData_->numNMxBlockNumAlignedTwo;
 
         int64_t curM = tilingData_->mPerCore;
         if (blockIdx_ == tilingData_->usedCoreNum - 1) {
@@ -230,41 +202,43 @@ public:
         int64_t curMLoop = CeilDiv(curM, tilingData_->mUbFactor);
         int64_t mUbTail = curM - (curMLoop - 1) * tilingData_->mUbFactor;
 
+        // int64_t quantLoop = CeilDiv(ubFactorDim1_, DIM1_BLOCK_COUNT);
+        // int64_t dim1Tail = ubFactorDim1_ - (quantLoop - 1) * DIM1_BLOCK_COUNT;
+        // int64_t yChunkTailLen = tilingData_->numN - (quantLoop - 1) * DIM1_BLOCK_COUNT * tilingData_->mUbFactor;
+
         for (int64_t i = 0; i < curMLoop; i++) {
             int64_t curMUb = (i == (curMLoop - 1)) ? tilingData_->mUbFactor : mUbTail;
             int64_t xOffset = xGmOffset + i * tilingData_->mUbFactor * tilingData_->numN;
             int64_t rstdOffset = rstdGmOffset + i * tilingData_->mUbFactor;
-            int64_t mxScaleOffset = mxScaleGmOffset + i * tilingData_->numNMxBlockAligned / tilingData_->mxBlockSize;
+            int64_t mxScaleOffset = mxScaleGmOffset + i * tilingData_->numNMxBlockNumAlignedTwo;
             CopyInX(xOffset, curMUb);
             ComputeRmsNorm(curMUb, rstdOffset);
 
 #if (__NPU_ARCH__ == 3510)
             AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
 #endif
-
-            // __aicore__ inline void ProcessDim1SplitTailCore()
-            // {
-            //     LoopParamsFP8 runningParams;
-            //     runningParams.runningBlockFactorDim0 = currentBlockFactorDim0_;
-            //     runningParams.runningBlockFactorDim1 = tailBlockFactorDim1ForSplitDim1_;
-            //     runningParams.runningUbFactorDim0 = ubFactorDim0_;
-            //     runningParams.runningUbFactorDim1 = ubFactorDim1_;
-            //     runningParams.runningTailUbFactorDim0 = ubFactorDim0Tail_;
-            //     runningParams.runningTailUbFactorDim1 = tailLoopBlockTailCoreDim1ForSplitDim1_;
-            //     runningParams.isPad = tilingData_->hasPad;
-            //     CommonFlowProcess<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(runningParams);
-
             ComputeDynamicMxQuant<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(curMUb, xOffset, mxScaleOffset);
+
+            // for (int64_t j = 0; j < quantLoop; j++) {
+            //     int64_t hasPad = 0;
+            //     int64_t yOutOffset = xOffset + j * DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
+            //     int64_t scaleOutOffset = mxScaleOffset + j * DIM1_BLOCK_COUNT;
+            //     int64_t dim1 = DIM1_BLOCK_COUNT;
+            //     int64_t yOutBurtLen = DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
+            //     int64_t needPadScale = 0;
+            //     if (j == quantLoop - 1) {
+            //         hasPad = tilingData_->hasPad;
+            //         dim1 = dim1Tail;
+            //         yOutBurtLen = yChunkTailLen;
+            //         needPadScale = tilingData_->needPadScale;
+            //     }
+            //     ComputeDynamicMxQuant<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
+            //         curMUb, dim1, yOutOffset, scaleOutOffset, yOutBurtLen, hasPad, needPadScale);
+            // }
 #if (__NPU_ARCH__ == 3510)
             AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
 #endif
         }
-
-        // if (isSplitDim1_ == 1) {
-        //     ProcessDim1Split();
-        // } else {
-        // ProcessDim1NotSplit();
-        // }
 
         inGammaQueue_.FreeTensor(gammaLocal_);
         if (tilingData_->hasInputBeta) {
@@ -343,12 +317,13 @@ public:
         }
 
         // y
-        Duplicate(rmsNormOutLocal_, static_cast<T_X>(0), tilingData_->mUbFactor * tilingData_->numNMxBlockAligned);
-        if (tilingData_->hasInputBeta) {
-            ComputeY<true>(xLocal, gammaLocal_, betaLocal_, rstdLocal, rmsNormOutLocal_, curMUb);
-        } else {
-            ComputeY<false>(xLocal, gammaLocal_, betaLocal_, rstdLocal, rmsNormOutLocal_, curMUb);
-        }
+        // Duplicate(rmsNormOutLocal_, static_cast<T_X>(0), tilingData_->mUbFactor * tilingData_->numNMxBlockAligned);
+        // if (tilingData_->hasInputBeta) {
+        //     ComputeY<true>(xLocal, gammaLocal_, betaLocal_, rstdLocal, rmsNormOutLocal_, curMUb);
+        // } else {
+        //     ComputeY<false>(xLocal, gammaLocal_, betaLocal_, rstdLocal, rmsNormOutLocal_, curMUb);
+        // }
+        ComputeY(xLocal, gammaLocal_, betaLocal_, rstdLocal, rmsNormOutLocal_, curMUb);
         inXQueue_.FreeTensor(xLocal);
         outRstdQueue_.FreeTensor(rstdLocal);
     }
@@ -446,26 +421,61 @@ public:
         }
     }
 
-    template <bool hasInputBeta = false>
+        // template <bool hasInputBeta = false>
     __aicore__ inline void ComputeY(
         LocalTensor<T_X> xLocal, LocalTensor<T_GAMMA> gammaLocal, LocalTensor<T_GAMMA> betaLocal,
-        LocalTensor<float> rstdLocal, LocalTensor<T_X> yLocal, int64_t curUbFactor)
+        LocalTensor<float> rstdLocal, LocalTensor<T_X> yLocal, int64_t curM) {
+
+            int64_t chunk = DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
+            int64_t chunkLoop = CeilDiv(tilingData_->numN, chunk);
+            int64_t chunkTail = tilingData_->numN - (chunkLoop-1) * chunk;
+            int64_t xInputStride = tilingData_->numN;
+            int64_t yOutTailStride = tilingData_->numNMxBlockAligned -(chunkLoop-1) * chunk;
+
+            for (int64_t i = 0; i<chunkLoop; i++) {
+                int64_t gammaOffset = i*chunk;
+                int64_t curN = chunk;
+                int64_t curNStride = chunk;
+                if (i == chunkLoop -1) {
+                    curN = chunkTail;
+                    curNStride = yOutTailStride;
+                    Duplicate(yLocal[gammaOffset * curM], static_cast<T_X>(0), curM * yOutTailStride);
+                }
+
+                if (tilingData_->hasInputBeta) {
+                    ComputeYTask<true>(
+                        xLocal, gammaLocal, betaLocal, rstdLocal, yLocal, gammaOffset, curM, curN, curNStride);
+                } else {
+                    ComputeYTask<false>(
+                        xLocal, gammaLocal, betaLocal, rstdLocal, yLocal, gammaOffset, curM, curN, curNStride);
+                }
+            }
+
+
+        }
+    
+    template <bool hasInputBeta = false>
+    __aicore__ inline void ComputeYTask(
+        LocalTensor<T_X> xLocal, LocalTensor<T_GAMMA> gammaLocal, LocalTensor<T_GAMMA> betaLocal,
+        LocalTensor<float> rstdLocal, LocalTensor<T_X> yLocal, int64_t gammaOffset, int64_t curM, int64_t curN, int64_t curNStride)
     {
-        __local_mem__ T_X* xLocalAddr = (__local_mem__ T_X*)xLocal.GetPhyAddr();
-        __local_mem__ T_GAMMA* gammaLocalUbAddr = (__local_mem__ T_GAMMA*)gammaLocal.GetPhyAddr();
+        __local_mem__ T_X* xLocalAddr = (__local_mem__ T_X*)xLocal[gammaOffset].GetPhyAddr();
+        __local_mem__ T_GAMMA* gammaLocalUbAddr = (__local_mem__ T_GAMMA*)gammaLocal[gammaOffset].GetPhyAddr();
         __local_mem__ T_GAMMA* betaLocalUbAddr;
         if constexpr (hasInputBeta) {
-            betaLocalUbAddr = (__local_mem__ T_GAMMA*)betaLocal.GetPhyAddr();
+            betaLocalUbAddr = (__local_mem__ T_GAMMA*)betaLocal[gammaOffset].GetPhyAddr();
         }
 
         __local_mem__ float* rstdLocalUbAddr = (__local_mem__ float*)rstdLocal.GetPhyAddr();
-        __local_mem__ T_X* yLocalUbAddr = (__local_mem__ T_X*)yLocal.GetPhyAddr();
+        int64_t yOffset = gammaOffset * curM;
+        __local_mem__ T_X* yLocalUbAddr = (__local_mem__ T_X*)yLocal[yOffset].GetPhyAddr();
 
         uint32_t vl_fp32 = static_cast<uint32_t>(VL_FP32);
-        uint32_t nNum = static_cast<uint32_t>(tilingData_->numN);
-        uint16_t mloops = static_cast<uint16_t>(curUbFactor);
+        uint32_t nNum = static_cast<uint32_t>(curN);
+        uint16_t mloops = static_cast<uint16_t>(curM);
         uint16_t nloops = static_cast<uint16_t>(CeilDiv(nNum, vl_fp32));
-        uint32_t nNumStride = static_cast<uint32_t>(tilingData_->numNMxBlockAligned);
+        uint32_t xInputStride = static_cast<uint32_t>(tilingData_->numN);
+        uint32_t yOutputStride = static_cast<uint32_t>(curNStride);
         __VEC_SCOPE__
         {
             RegTensor<float> xReg;
@@ -482,8 +492,8 @@ public:
                 for (uint16_t j = 0; j < nloops; j++) {
                     pregMask = UpdateMask<float>(sreg);
                     uint32_t gammOffset = j * vl_fp32;
-                    uint32_t xOffset = i * nNum + gammOffset;
-                    uint32_t yOffset = i * nNumStride + gammOffset;
+                    uint32_t xOffset = i * xInputStride + gammOffset;
+                    uint32_t yOffset = i * yOutputStride + gammOffset;
                     LoadTensorForDtypeT<T_X>(xLocalAddr, xReg, pregMask, xOffset);
 
                     Mul(yReg, xReg, RstdReg, pregMask);
@@ -500,33 +510,97 @@ public:
         }
     }
 
+    // template <bool hasInputBeta = false>
+    // __aicore__ inline void ComputeY(
+    //     LocalTensor<T_X> xLocal, LocalTensor<T_GAMMA> gammaLocal, LocalTensor<T_GAMMA> betaLocal,
+    //     LocalTensor<float> rstdLocal, LocalTensor<T_X> yLocal, int64_t curUbFactor)
+    // {
+    //     __local_mem__ T_X* xLocalAddr = (__local_mem__ T_X*)xLocal.GetPhyAddr();
+    //     __local_mem__ T_GAMMA* gammaLocalUbAddr = (__local_mem__ T_GAMMA*)gammaLocal.GetPhyAddr();
+    //     __local_mem__ T_GAMMA* betaLocalUbAddr;
+    //     if constexpr (hasInputBeta) {
+    //         betaLocalUbAddr = (__local_mem__ T_GAMMA*)betaLocal.GetPhyAddr();
+    //     }
+
+    //     __local_mem__ float* rstdLocalUbAddr = (__local_mem__ float*)rstdLocal.GetPhyAddr();
+    //     __local_mem__ T_X* yLocalUbAddr = (__local_mem__ T_X*)yLocal.GetPhyAddr();
+
+    //     uint32_t vl_fp32 = static_cast<uint32_t>(VL_FP32);
+    //     uint32_t nNum = static_cast<uint32_t>(tilingData_->numN);
+    //     uint16_t mloops = static_cast<uint16_t>(curUbFactor);
+    //     uint16_t nloops = static_cast<uint16_t>(CeilDiv(nNum, vl_fp32));
+    //     uint32_t nNumStride = static_cast<uint32_t>(tilingData_->numNMxBlockAligned);
+    //     __VEC_SCOPE__
+    //     {
+    //         RegTensor<float> xReg;
+    //         RegTensor<float> RstdReg;
+    //         RegTensor<float> gammaReg;
+    //         RegTensor<float> betaReg;
+
+    //         RegTensor<float> yReg;
+
+    //         MaskReg pregMask;
+    //         for (uint16_t i = 0; i < mloops; i++) {
+    //             uint32_t sreg = nNum;
+    //             DataCopy<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + i);
+    //             for (uint16_t j = 0; j < nloops; j++) {
+    //                 pregMask = UpdateMask<float>(sreg);
+    //                 uint32_t gammOffset = j * vl_fp32;
+    //                 uint32_t xOffset = i * nNum + gammOffset;
+    //                 uint32_t yOffset = i * nNumStride + gammOffset;
+    //                 LoadTensorForDtypeT<T_X>(xLocalAddr, xReg, pregMask, xOffset);
+
+    //                 Mul(yReg, xReg, RstdReg, pregMask);
+    //                 LoadTensorForDtypeT<T_GAMMA>(gammaLocalUbAddr, gammaReg, pregMask, gammOffset);
+    //                 Mul(yReg, yReg, gammaReg, pregMask);
+    //                 if constexpr (hasInputBeta) {
+    //                     LoadTensorForDtypeT<T_GAMMA>(betaLocalUbAddr, betaReg, pregMask, gammOffset);
+    //                     Add(yReg, yReg, betaReg, pregMask);
+    //                 }
+
+    //                 StoreTensorForDtypeT(yLocalUbAddr, yReg, pregMask, yOffset);
+    //             }
+    //         }
+    //     }
+    // }
+
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
     __aicore__ inline void ComputeDynamicMxQuant(int64_t curMUb, int64_t xOffset, int64_t mxScaleOffset)
     {
-        // CopyIn(
-        //     dim0LoopIdx, runningParams.runningBlockFactorDim1 - 1, runningParams.runningUbFactorDim0,
-        //     runningParams.runningTailUbFactorDim1, runningParams.isPad);
+        int64_t quantLoop = CeilDiv(ubFactorDim1_, DIM1_BLOCK_COUNT);
+        int64_t dim1Tail = ubFactorDim1_ - (quantLoop - 1) * DIM1_BLOCK_COUNT;
+        int64_t yChunkTailLen = tilingData_->numN - (quantLoop - 1) * DIM1_BLOCK_COUNT * tilingData_->mUbFactor;
 
-        // rmsNormOutBuffer_   curMUb * tilingData_->numNMxBlockAligned    tilingData_->numNMxBlockAligned =
-        // n*mxBlockSize
+        for (int64_t j = 0; j < quantLoop; j++) {
+            int64_t hasPad = 0;
+            int64_t yOutOffset = xOffset + j * DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
+            int64_t scaleOutOffset = mxScaleOffset + j * DIM1_BLOCK_COUNT;
+            int64_t dim1 = DIM1_BLOCK_COUNT;
+            int64_t yOutBurtLen = DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
+            int64_t needPadScale = 0;
+            if (j == quantLoop - 1) {
+                hasPad = tilingData_->hasPad;
+                dim1 = dim1Tail;
+                yOutBurtLen = yChunkTailLen;
+                needPadScale = tilingData_->needPadScale;
+            }
 
-        // int64_t tilingData_->numNMxBlockNum = tilingData_->numNMxBlockAligned / tilingData_->mxBlockSize;
+            int64_t rmsOutOffset = curMUb * j * DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
 
-        Compute<toBf16RoundMode, roundMode>(curMUb, tilingData_->numNMxBlockNum, tilingData_->hasPad);
+            Compute<toBf16RoundMode, roundMode>(rmsOutOffset, curMUb, dim1, hasPad, needPadScale);
 
-        // CopyOut(
-        //     dim0LoopIdx, runningParams.runningBlockFactorDim1 - 1, runningParams.runningUbFactorDim0,
-        //     runningParams.runningTailUbFactorDim1, tilingData_->hasPad);
-        CopyOutScaleAndY(xOffset, curMUb, mxScaleOffset);
-        // int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t usedFactorDim0, tilingData_->numNMxBlockNum, int64_t
-        // isContainPad);
+            int64_t scaleOutBurstLen = needPadScale == 0 ? dim1 : (dim1 + 1);
+            CopyOutScaleAndY(yOutOffset, scaleOutOffset, curMUb, yOutBurtLen, scaleOutBurstLen);
+        }
     }
 
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
-    __aicore__ inline void Compute(int64_t realUbFactorDim0, int64_t realUbFactorDim1, int64_t isContainPad) //
+    __aicore__ inline void Compute(
+        int64_t offset, int64_t realUbFactorDim0, int64_t realUbFactorDim1, int64_t isContainPad,
+        int64_t needPadScale) //
     {
         // LocalTensor<T_X> inLocal = inXQueue_.DeQue<T_X>();
-        LocalTensor<T_X> inLocal = rmsNormOutLocal_;
+        LocalTensor<T_X> inLocal = rmsNormOutLocal_[offset];
         LocalTensor<uint16_t> maxExpLocal = maxExpBuffer_.Get<uint16_t>();
 
         uint32_t totalScaleInUB = realUbFactorDim0 * realUbFactorDim1;
@@ -543,7 +617,7 @@ public:
         auto mxScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(mxScaleLocal.GetPhyAddr());
 
         LocalTensor<uint16_t> padMxScaleLocal = mxScaleLocal;
-        if (tilingData_->needPadScale) {
+        if (needPadScale) {
             padMxScaleLocal = scalePadBuffer_.Get<uint16_t>();
         }
         auto padMxScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(padMxScaleLocal.GetPhyAddr());
@@ -562,8 +636,11 @@ public:
             ComputeScalecuBLAS(maxExpAddr, padMxScaleLocalAddr, halfScaleLocalAddr, totalScaleInUB, loopNumScale4NV);
         }
 
-        if (tilingData_->needPadScale) {
-            PadScaleData(mxScaleLocalAddr, padMxScaleLocalAddr, realUbFactorDim0, realUbFactorDim1);
+        if (needPadScale) {
+            auto tmpLocal = reinterpret_cast<__ubuf__ int8_t*>(padMxScaleLocal.GetPhyAddr());
+            auto dstLocal = reinterpret_cast<__ubuf__ int8_t*>(mxScaleLocal.GetPhyAddr());
+
+            PadScaleData(dstLocal, tmpLocal, realUbFactorDim0, realUbFactorDim1);
             PipeBarrier<PIPE_V>();
         }
 
@@ -590,21 +667,22 @@ public:
         // return;
     }
 
-    __aicore__ inline void CopyOutScaleAndY(int64_t xOffset, int64_t curMUb, int64_t mxScaleOffset)
+    __aicore__ inline void CopyOutScaleAndY(
+        int64_t yOutOffset, int64_t scaleOutOffset, int64_t curMUb, int64_t yOutBurtLen, int64_t scaleOutBurstLen)
     {
         LocalTensor<uint8_t> outLocal = outYQueue_.DeQue<uint8_t>();
         DataCopyExtParams copyOutParamData = {0, 0, 0, 0, 0};
         copyOutParamData.blockCount = curMUb;
-        copyOutParamData.blockLen = tilingData_->numN;
+        copyOutParamData.blockLen = yOutBurtLen;
 
         // copyOutParamData.blockLen = usedFactorDim1 * tilingData_->mxBlockSize;
         // if (isContainPad == 1) {
         //     copyOutParamData.blockLen = ((usedFactorDim1 - 1) * tilingData_->mxBlockSize + tailDataCountNotAlign_);
         // }
         copyOutParamData.srcStride = 0;
-        copyOutParamData.dstStride = 0; // outputDataRowBytes_ - copyOutParamData.blockLen;
+        copyOutParamData.dstStride = tilingData_->numN - copyOutParamData.blockLen;
 
-        DataCopyPad<uint8_t, PaddingMode::Compact>(yGm_[xOffset], outLocal, copyOutParamData);
+        DataCopyPad<uint8_t, PaddingMode::Compact>(yGm_[yOutOffset], outLocal, copyOutParamData);
         outYQueue_.FreeTensor(outLocal);
 
         // DataCopyPad<uint8_t, PaddingMode::Compact>(
@@ -612,119 +690,20 @@ public:
         //     tilingData_->mxBlockSize], outLocal, copyOutParamData);
         LocalTensor<uint8_t> mxScaleLocal = outMxScaleQueue_.DeQue<uint8_t>();
         DataCopyExtParams copyOutParamScale = {0, 0, 0, 0, 0};
-        copyOutParamScale.blockCount = 1; // curMUb;
-        copyOutParamScale.blockLen = curMUb * tilingData_->numNMxBlockNumAlignedTwo;
+        copyOutParamScale.blockCount = curMUb;
+        copyOutParamScale.blockLen = scaleOutBurstLen;
         copyOutParamScale.srcStride = 0;
-        copyOutParamScale.dstStride = 0; // tilingData_->numNMxBlockNum - copyOutParamScale.blockLen;
+        copyOutParamScale.dstStride = tilingData_->numNMxBlockNumAlignedTwo - copyOutParamScale.blockLen;
         // PipeBarrier<PIPE_ALL>();
         // DataCopyPad<uint8_t, PaddingMode::Compact>(
         //     workspaceGm_[dim0LoopIdx * ubFactorDim0_ * tilingData_->numNMxBlockAligned + dim1LoopIdx *
         //     ubFactorDim1_], mxScaleLocal, copyOutParamScale);
 
-        DataCopyPad<uint8_t, PaddingMode::Compact>(mxScaleGm_[mxScaleOffset], mxScaleLocal, copyOutParamScale);
+        DataCopyPad<uint8_t, PaddingMode::Compact>(mxScaleGm_[scaleOutOffset], mxScaleLocal, copyOutParamScale);
         outMxScaleQueue_.FreeTensor(mxScaleLocal);
         // return;
     }
-
-    // template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
-    // __aicore__ inline void CommonFlowProcess(const LoopParamsFP8& runningParams) //
-    // {
-    //     for (int64_t dim0LoopIdx = 0; dim0LoopIdx < runningParams.runningBlockFactorDim0; dim0LoopIdx++) {
-    //         for (int64_t dim1LoopIdx = 0; dim1LoopIdx < runningParams.runningBlockFactorDim1 - 1; dim1LoopIdx++) {
-    //             CopyIn(
-    //                 dim0LoopIdx, dim1LoopIdx, runningParams.runningUbFactorDim0, runningParams.runningUbFactorDim1,
-    //                 0);
-    //             Compute<toBf16RoundMode, roundMode>(
-    //                 runningParams.runningUbFactorDim0, runningParams.runningUbFactorDim1, 0);
-    //             CopyOut(
-    //                 dim0LoopIdx, dim1LoopIdx, runningParams.runningUbFactorDim0, runningParams.runningUbFactorDim1,
-    //                 0);
-    //         }
-
-    //         CopyIn(
-    //             dim0LoopIdx, runningParams.runningBlockFactorDim1 - 1, runningParams.runningUbFactorDim0,
-    //             runningParams.runningTailUbFactorDim1, runningParams.isPad);
-
-    //         Compute<toBf16RoundMode, roundMode>(
-    //             runningParams.runningUbFactorDim0, runningParams.runningTailUbFactorDim1, runningParams.isPad);
-
-    //         CopyOut(
-    //             dim0LoopIdx, runningParams.runningBlockFactorDim1 - 1, runningParams.runningUbFactorDim0,
-    //             runningParams.runningTailUbFactorDim1, runningParams.isPad);
-    //     }
-    //     if (blockIdx_ >= tailDim0StartCoreIdx_) {
-    //         for (int64_t dim1LoopIdx = 0; dim1LoopIdx < runningParams.runningBlockFactorDim1 - 1; dim1LoopIdx++) {
-    //             CopyIn(
-    //                 runningParams.runningBlockFactorDim0, dim1LoopIdx, runningParams.runningTailUbFactorDim0,
-    //                 runningParams.runningUbFactorDim1, 0);
-    //             Compute<toBf16RoundMode, roundMode>(
-    //                 runningParams.runningTailUbFactorDim0, runningParams.runningUbFactorDim1, 0);
-    //             CopyOut(
-    //                 runningParams.runningBlockFactorDim0, dim1LoopIdx, runningParams.runningTailUbFactorDim0,
-    //                 runningParams.runningUbFactorDim1, 0);
-    //         }
-
-    //         CopyIn(
-    //             runningParams.runningBlockFactorDim0, runningParams.runningBlockFactorDim1 - 1,
-    //             runningParams.runningTailUbFactorDim0, runningParams.runningTailUbFactorDim1, runningParams.isPad);
-    //         Compute<toBf16RoundMode, roundMode>(
-    //             runningParams.runningTailUbFactorDim0, runningParams.runningTailUbFactorDim1, runningParams.isPad);
-    //         CopyOut(
-    //             runningParams.runningBlockFactorDim0, runningParams.runningBlockFactorDim1 - 1,
-    //             runningParams.runningTailUbFactorDim0, runningParams.runningTailUbFactorDim1, runningParams.isPad);
-    //     }
-    //     return;
-    // }
-
-    // __aicore__ inline void ProcessDim1NotSplit() //
-    // {
-    //     LoopParamsFP8 runningParams;
-    //     runningParams.runningBlockFactorDim0 = currentBlockFactorDim0_;
-    //     runningParams.runningBlockFactorDim1 = blockFactorDim1_;
-    //     runningParams.runningUbFactorDim0 = ubFactorDim0_;
-    //     runningParams.runningUbFactorDim1 = ubFactorDim1_;
-    //     runningParams.runningTailUbFactorDim0 = ubFactorDim0Tail_;
-    //     runningParams.runningTailUbFactorDim1 = tailCoreDim1NotSplitDim1_;
-    //     runningParams.isPad = tilingData_->hasPad;
-    //     CommonFlowProcess<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(runningParams);
-    //     return;
-    // }
-
-    // __aicore__ inline void CopyIn(
-    //     int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t usedFactorDim0, int64_t usedFactorDim1, int64_t
-    //     isContainPad)
-    // {
-    //     LocalTensor<T_X> inLocal = inXQueue_.AllocTensor<T_X>();
-    //     DataCopyExtParams copyInParam = {0, 0, 0, 0, 0};
-    //     DataCopyPadExtParams<T_X> padParams = {false, 0, 0, 0};
-    //     copyInParam.blockCount = usedFactorDim0;
-    //     copyInParam.blockLen = usedFactorDim1 * tilingData_->mxBlockSize * sizeof(T_X);
-    //     if (isContainPad == 1) {
-    //         copyInParam.blockLen =
-    //             (usedFactorDim1 - 1) * tilingData_->mxBlockSize * sizeof(T_X) + tailDataCountNotAlign_ * sizeof(T_X);
-    //         padParams.isPad = true;
-    //         padParams.leftPadding = 0;
-    //         if (tailDataCountNotAlign_ > oneBlockCount_) {
-    //             padParams.rightPadding = oneBlockCount_ - (tailDataCountNotAlign_ - oneBlockCount_);
-    //         } else {
-    //             padParams.rightPadding = oneBlockCount_;
-    //         }
-    //         padParams.paddingValue = 0;
-    //     }
-    //     copyInParam.srcStride = inputRowBytes_ - copyInParam.blockLen;
-    //     copyInParam.dstStride = 0;
-
-    //     DataCopyPad(
-    //         inLocal,
-    //         xGm_
-    //             [dim0LoopIdx * ubFactorDim0_ * (inputRowBytes_ / sizeof(T_X)) +
-    //              dim1LoopIdx * ubFactorDim1_ * tilingData_->mxBlockSize],
-    //         copyInParam, padParams);
-
-    //     inXQueue_.EnQue(inLocal);
-    //     return;
-    // }
-
+    
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
     __aicore__ inline void ComputeData( //
         __ubuf__ T_X* srcAddr, __ubuf__ uint16_t* halfScaleLocalAddr, __ubuf__ int8_t* outLocalAddr,
@@ -1322,6 +1301,9 @@ private:
     uint32_t zeroForAll = 0x00000000;
     uint32_t Exp254 = 0x000000fe;
     uint32_t halfForMan = 0x00400000;
+
+    int64_t ubFactorDim1_ = 0;
+    int64_t ubFactorDim1Aligned2_ = 0;
 };
 } // namespace RmsNormDynamicMxQuantNs
 

@@ -36,6 +36,8 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
     int64_t numNMxBlockNumAlignedTwo = (numNMxBlockNum +1)/2*2;
     int64_t needPadScale = numNMxBlockNumAlignedTwo == numNMxBlockNum ? 0:1;
 
+    int64_t numNMxBlockNumSplitNum = numNMxBlockNum/DIM1_BLOCK_COUNT;
+
     // 分核
     usedCoreNum_ = std::min(numM_, totalCoreNum_);
     int64_t mPerCore = Ops::Base::CeilDiv(numM_, usedCoreNum_);
@@ -54,6 +56,7 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
     tilingData_.set_numNMxBlockAligned(numNMxBlockAligned);
     tilingData_.set_numNMxBlockNum(numNMxBlockNum);
     tilingData_.set_numNMxBlockNumAlignedTwo(numNMxBlockNumAlignedTwo);
+    tilingData_.set_numNMxBlockNumSplitNum(numNMxBlockNumSplitNum);    
     tilingData_.set_hasPad(hasPad);
     tilingData_.set_needPadScale(needPadScale);
     tilingData_.set_scaleAlg(quantAlg_);
