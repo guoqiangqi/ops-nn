@@ -149,19 +149,6 @@ protected:
         auto gatherIndices = this->gatherIndicesLocal.template ReinterpretCast<int32_t>();
         CreateVecIndex(gatherIndices, 0, BASE_TILE_SIZE * 10);
         PIPE_V_S();
-
-        if (GetBlockIdx() == 0) {
-            AscendC::PRINTF("===================================createVecIndex================================================");
-             AscendC::PRINTF("\n");
-            for (uint32_t i = 0; i < BASE_TILE_SIZE * 10; i++) {
-                auto value = this->gatherIndicesLocal.GetValue(i);
-                AscendC::PRINTF("%u ", value);
-            }
-            AscendC::PRINTF("\n");
-            AscendC::PRINTF("===================================createVecIndex================================================");
-            AscendC::PRINTF("\n");
-        }
-
         auto dataLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t)].template ReinterpretCast<float>();
         Duplicate(dataLocal[9 * BASE_TILE_SIZE], (float)0, BASE_TILE_SIZE);
 
@@ -175,6 +162,18 @@ protected:
             PipeBarrier<PIPE_V>();
         }
         PIPE_V_S();
+        if (GetBlockIdx() == 0) {
+            AscendC::PRINTF("=========================================data Local========================================");
+            AscendC::PRINTF("\n");
+            for (uint32_t i = 0; i < BASE_TILE_SIZE * 10; i++) {
+                auto value = dataLocal.GetValue(i);
+                AscendC::PRINTF("%d ", value);
+            }
+            AscendC::PRINTF("\n");
+            AscendC::PRINTF("======================================================================================");
+            AscendC::PRINTF("\n");
+        }
+
         auto sortDstLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t) * 2].template ReinterpretCast<float>();
         auto sortTempLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t) * 4].template ReinterpretCast<float>();
         uint32_t repeatTimes = BASE_TILE_SIZE * 10 / 32;
