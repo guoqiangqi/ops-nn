@@ -67,18 +67,19 @@ public:
 
     __aicore__ inline void ProcessMiddleDim() {
         if (this->batchSize == 1) {
-            using V = typename std::conditional<
-                    std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
-                    half,
-                    T
-                    >::type;
-            ScatterElementsV2NS::TransposeTileForward<T, V, T> transposeVarTileForward;
-            uint32_t coreId = 0;
-            transposeVarTileForward.SetCoreId(&coreId);
-            transposeVarTileForward.Init(this->xGm, this->updatesGm, this->allUbLocal);
-            transposeVarTileForward.SetShape(this->xDim0, this->xDim1, 0, this->xDim1);
-            transposeVarTileForward.SetCoreNums(this->coreNums);
-            transposeVarTileForward.Process();
+            this->ProcessMiddleDimBatchSizeOne();
+            // using V = typename std::conditional<
+            //         std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
+            //         half,
+            //         T
+            //         >::type;
+            // ScatterElementsV2NS::TransposeTileForward<T, V, T> transposeVarTileForward;
+            // uint32_t coreId = 0;
+            // transposeVarTileForward.SetCoreId(&coreId);
+            // transposeVarTileForward.Init(this->xGm, this->updatesGm, this->allUbLocal);
+            // transposeVarTileForward.SetShape(this->xDim0, this->xDim1, 0, this->xDim1);
+            // transposeVarTileForward.SetCoreNums(this->coreNums);
+            // transposeVarTileForward.Process();
 
         } else {
             this->ProcessMiddleDimBatchSizeMore();

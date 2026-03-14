@@ -102,9 +102,9 @@ protected:
     }
 
     __aicore__ inline void DoTranspose() {
-        PRINTF("==========\n");
-        PRINTF("work ID: %u\n", GetBlockIdx());
-        PRINTF("==========\n");
+        // PRINTF("==========\n");
+        // PRINTF("work ID: %u\n", GetBlockIdx());
+        // PRINTF("==========\n");
         if constexpr (std::is_same<U, float>::value || std::is_same<U, int32_t>::value) {
             LocalTensor<float> dstLocal = this->dstUbLocal.template ReinterpretCast<float>();
             LocalTensor<float> srcLocal = this->srcUbLocal.template ReinterpretCast<float>();
