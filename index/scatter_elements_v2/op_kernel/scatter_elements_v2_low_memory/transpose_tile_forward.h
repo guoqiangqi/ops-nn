@@ -117,16 +117,17 @@ protected:
     }
 
     __aicore__ inline void StoreDataToGmContinuous(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
-        auto tasks = colSize / BLOCK_SIZE;
-        auto leftTasks = colSize % BLOCK_SIZE;
+        int32_t blockNums = 10;
+        auto tasks = colSize / blockNums;
+        auto leftTasks = colSize % blockNums;
         for (int32_t i = 0; i <= tasks; i++) {
             if (i == tasks && leftTasks == 0) {
                 break;
             }
-            auto taskSize = (i == tasks ? leftTasks : BLOCK_SIZE);
+            auto taskSize = (i == tasks ? leftTasks : blockNums);
 
             auto dataNums = taskSize * rowSize;
-            auto start = i * BLOCK_SIZE * BASE_TILE_SIZE;
+            auto start = i * blockNums * BASE_TILE_SIZE;
 
             Gather(this->srcUbLocal[start], this->dstUbLocal[start], this->gatherIndicesLocal, 0, dataNums);
             PIPE_V_S();
@@ -145,7 +146,7 @@ protected:
             }
 
             DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(dataNums * sizeof(Q)), 0, 0, 0};
-            DataCopyPad(this->dstGm[dstOffset + i * BLOCK_SIZE * rowSize], srcLocalQ, dstCopyParams);
+            DataCopyPad(this->dstGm[dstOffset + i * blockNums * rowSize], srcLocalQ, dstCopyParams);
         }
     }
 
@@ -186,7 +187,7 @@ protected:
 
     __aicore__ inline void InitGatherIndices() {
         // gather 32 * BASE_TILE_SIZE
-        int32_t blockNums = BLOCK_SIZE;
+        int32_t blockNums = 10;
         this->gatherIndicesLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2].template ReinterpretCast<uint32_t>();
         auto gatherIndices = this->gatherIndicesLocal.template ReinterpretCast<int32_t>();
         CreateVecIndex(gatherIndices, 0, BASE_TILE_SIZE * blockNums);
