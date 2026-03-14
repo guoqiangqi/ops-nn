@@ -217,7 +217,7 @@ protected:
         scaleDxType, conv3dConfig> dedx_;
 
     GlobalTensor<filterType> filterGm_;
-    GlobalTensor<dedyType> dedyGm_;
+    GlobalTensor<filterType> dedyGm_;
     GlobalTensor<yType> yGm_;
 #if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
     GlobalTensor<biasType> biasGm_;

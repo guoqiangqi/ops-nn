@@ -104,13 +104,8 @@ protected:
      __aicore__ inline void CrossCoreWaitVecTrans()
     {
         if (this->enableVecTrans_) {
-            if ASCEND_IS_AIC_SCALAR {
-//#if (__NPU_ARCH__ == 5102)
-//                AscendC::TQueSync<PIPE_MTE3, PIPE_MTE2> sync;
-//                sync.WaitFlag((event_t)SYNC_AIV_AIC_DET_FLAG);
-//#else
+            if ASCEND_IS_AIC {
                 CrossCoreWaitFlag<SYNC_MODE2, PIPE_MTE2>(SYNC_AIV_AIC_DET_FLAG);
-//#endif
             }
         }
     }
