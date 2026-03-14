@@ -102,6 +102,9 @@ protected:
     }
 
     __aicore__ inline void DoTranspose() {
+        PRINTF("==========\n");
+        PRINTF("work ID: %u\n", GetBlockIdx());
+        PRINTF("==========\n");
         if constexpr (std::is_same<U, float>::value || std::is_same<U, int32_t>::value) {
             LocalTensor<float> dstLocal = this->dstUbLocal.template ReinterpretCast<float>();
             LocalTensor<float> srcLocal = this->srcUbLocal.template ReinterpretCast<float>();
@@ -162,18 +165,6 @@ protected:
             PipeBarrier<PIPE_V>();
         }
         PIPE_V_S();
-        if (GetBlockIdx() == 0) {
-            AscendC::PRINTF("=========================================data Local========================================");
-            AscendC::PRINTF("\n");
-            for (uint32_t i = 0; i < BASE_TILE_SIZE * 10; i++) {
-                auto value = dataLocal.GetValue(i);
-                AscendC::PRINTF("%f ", value);
-            }
-            AscendC::PRINTF("\n");
-            AscendC::PRINTF("======================================================================================");
-            AscendC::PRINTF("\n");
-        }
-
         auto sortDstLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t) * 2].template ReinterpretCast<float>();
         auto sortTempLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t) * 4].template ReinterpretCast<float>();
         uint32_t repeatTimes = BASE_TILE_SIZE * 10 / 32;
@@ -181,17 +172,6 @@ protected:
         PIPE_V_S();
         Extract(dataLocal, this->gatherIndicesLocal, sortDstLocal, static_cast<int32_t>(repeatTimes));
         PIPE_V_S();
-
-
-        if (GetBlockIdx() == 0) {
-            for (uint32_t i = 0; i < BASE_TILE_SIZE * 10; i++) {
-                auto value = this->gatherIndicesLocal.GetValue(i);
-                AscendC::PRINTF("%u ", value);
-            }
-            AscendC::PRINTF("\n");
-            AscendC::PRINTF("======================================================================================");
-            AscendC::PRINTF("\n");
-        }
     }
 
 protected:
@@ -220,9 +200,9 @@ public:
 
     __aicore__ inline void Process() {
         if (this->tileCols >= this->rows) {
-            // if (this->rows < 128) { // 搬出时可以合并后连续搬出。
+            if (this->rows < 128) { // 搬出时可以合并后连续搬出。
                 this->InitGatherIndices();
-            // }
+            }
             this->CoreSplitByColumns(this->tileCols);
         } else {
             this->CoreSplitByRows(this->tileCols);
