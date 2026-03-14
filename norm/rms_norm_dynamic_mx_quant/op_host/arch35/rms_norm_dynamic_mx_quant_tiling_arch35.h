@@ -105,6 +105,7 @@ TILING_DATA_FIELD_DEF(int64_t, mxBlockSize);          // 进行微缩的数据�
 TILING_DATA_FIELD_DEF(int64_t, numNMxBlockAligned);
 TILING_DATA_FIELD_DEF(int64_t, numNMxBlockNum);  
 TILING_DATA_FIELD_DEF(int64_t, numNMxBlockNumAlignedTwo); 
+TILING_DATA_FIELD_DEF(int64_t, numNMxBlockNumSplitNum); 
 TILING_DATA_FIELD_DEF(int64_t, hasPad);
 TILING_DATA_FIELD_DEF(int64_t, needPadScale);
 TILING_DATA_FIELD_DEF(int64_t, scaleAlg);           // scale计算方法
