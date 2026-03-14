@@ -213,7 +213,8 @@ protected:
         }
         PIPE_V_S();
         auto sortDstLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * blockNums * sizeof(uint32_t) * 2].template ReinterpretCast<float>();
-        auto sortTempLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * blockNums * sizeof(uint32_t) * 4].template ReinterpretCast<float>();
+        // auto sortTempLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * blockNums * sizeof(uint32_t) * 4].template ReinterpretCast<float>();
+        auto sortTempLocal = this->srcUbLocal.template ReinterpretCast<float>();
         uint32_t repeatTimes = BASE_TILE_SIZE * blockNums / 32;
         Sort<float, true>(sortDstLocal, dataLocal, this->gatherIndicesLocal, sortTempLocal, static_cast<int32_t>(repeatTimes));
         PIPE_V_S();
