@@ -117,25 +117,36 @@ protected:
     }
 
     __aicore__ inline void StoreDataToGmContinuous(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
-        auto dataNums = colSize * rowSize;
-        Gather(this->srcUbLocal, this->dstUbLocal, this->gatherIndicesLocal, 0, dataNums);
-        PIPE_V_S();
-        LocalTensor<Q> srcLocalQ;
-        if constexpr (!std::is_same<U, Q>::value) {
-            auto srcLocalU = this->srcUbLocal.template ReinterpretCast<U>();
-            srcLocalQ = this->dstUbLocal.template ReinterpretCast<Q>();
-            if constexpr (!std::is_same<Q, bool>::value) {
-                Cast(srcLocalQ, srcLocalU, RoundMode::CAST_RINT, dataNums);
-            } else {
-                Cast(srcLocalQ.template ReinterpretCast<uint8_t>(), srcLocalU, RoundMode::CAST_RINT, dataNums);
+        auto tasks = colSize / 10;
+        auto leftTasks = colSize % 10;
+        for (int32_t i = 0; i <= tasks; i++) {
+            if (i == tasks && leftTasks == 0) {
+                break;
             }
-            PIPE_V_S();
-        } else {
-            srcLocalQ = this->srcUbLocal;
-        }
+            auto taskSize = (i == tasks ? leftTasks : 10);
 
-        DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(dataNums * sizeof(Q)), 0, 0, 0};
-        DataCopyPad(this->dstGm[dstOffset], srcLocalQ, dstCopyParams);
+            auto dataNums = taskSize * rowSize;
+            auto start = i * 10 * BASE_TILE_SIZE;
+
+            Gather(this->srcUbLocal[start], this->dstUbLocal[start], this->gatherIndicesLocal, 0, dataNums);
+            PIPE_V_S();
+            LocalTensor<Q> srcLocalQ;
+            if constexpr (!std::is_same<U, Q>::value) {
+                auto srcLocalU = this->srcUbLocal[start].template ReinterpretCast<U>();
+                srcLocalQ = this->dstUbLocal[start].template ReinterpretCast<Q>();
+                if constexpr (!std::is_same<Q, bool>::value) {
+                    Cast(srcLocalQ, srcLocalU, RoundMode::CAST_RINT, dataNums);
+                } else {
+                    Cast(srcLocalQ.template ReinterpretCast<uint8_t>(), srcLocalU, RoundMode::CAST_RINT, dataNums);
+                }
+                PIPE_V_S();
+            } else {
+                srcLocalQ = this->srcUbLocal[start];
+            }
+
+            DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(dataNums * sizeof(Q)), 0, 0, 0};
+            DataCopyPad(this->dstGm[dstOffset + i * 10 * rowSize], srcLocalQ, dstCopyParams);
+        }
     }
 
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
