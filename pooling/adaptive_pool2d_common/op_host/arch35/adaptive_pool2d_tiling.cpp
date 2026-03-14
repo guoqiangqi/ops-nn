@@ -51,6 +51,7 @@ ge::graphStatus AdaptivePool2dBaseTiling::GetShapeAttrsInfo()
     input_.xDtype = xDtype;
 
     gert::Shape xShape = Ops::NN::OpTiling::EnsureNotScalar(inputX->GetStorageShape());
+    std::cout << "wxw xShape" <<xShape.GetDimNum()<< std::endl;
     if (xShape.GetDimNum() == DIM_NUM_FOUR) {
         input_.nIn = xShape.GetDim(DIM_N);
         input_.cIn = xShape.GetDim(DIM_C);
