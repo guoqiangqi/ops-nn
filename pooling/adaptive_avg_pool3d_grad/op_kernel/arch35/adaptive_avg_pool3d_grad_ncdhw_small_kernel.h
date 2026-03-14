@@ -268,7 +268,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ParseTil
 
     outputBufferSize_ = tilingData.outputBufferSize;
     gradBufferSize_ = tilingData.gradBufferSize;
-    avgValueBufferSize_ = tilingData.avgValueBufferSize;
 }
 
 template <typename T, typename INDEX>
