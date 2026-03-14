@@ -98,7 +98,7 @@ bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
     // wX 和 单reg可放数据量最小值
     splitData.wOutputInner = std::min(gradOutputW, baseData.proDataNumInOneBeatT2);
     DoBufferCalculate();
-    return splitData.totalBufferSize <= baseData.availableUb;
+    return false;
 }
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsMeetTargetCoreNum()
