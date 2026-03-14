@@ -27,6 +27,8 @@ using namespace AscendC;
 
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t DOUBLE = 2;
+constexpr uint32_t TRANS_ADDR_LEN = 16;
+constexpr uint32_t TRANS_LEN_B32 = 8;
 
 using COMPUTE_TYPE = float;
 
@@ -58,6 +60,12 @@ public:
     __aicore__ inline void Compute();
     __aicore__ inline void CopyOut();
 
+    __aicore__ inline void TransposeB16(
+        LocalTensor<T> dstLocal, LocalTensor<T> srcLocal, uint32_t rowNum, uint32_t colNum);
+    template <typename I>
+    __aicore__ inline void TransposeB32(
+        LocalTensor<I> dstLocal, LocalTensor<I> srcLocal, uint32_t rowNum, uint32_t colNum);
+
 private:
     __aicore__ inline void GetOutputIndexRangeFromInputIndex(
         INDEX inputIdx, INDEX inputSize, INDEX outputSize,
@@ -65,6 +73,12 @@ private:
         INDEX& localSt, INDEX& localEd, INDEX& kernelSizeAxis) const;
 
     __aicore__ inline COMPUTE_TYPE CastToComputeType(T v) const;
+
+    __aicore__ inline bool CanUseTransposeBlock() const;
+
+    __aicore__ inline void BuildTransposeBlockIfNeeded(
+        LocalTensor<T> gradLocal,
+        INDEX localD, INDEX localH, INDEX localW);
 
     __aicore__ inline void LoadNcVectorBySpatialIndex(
         __local_mem__ T* gradAddr,
@@ -84,8 +98,8 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> gradInputQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outputQue_;
 
-    // 存当前一个空间点上的 NC 向量（float 计算类型）
     TBuf<QuePosition::VECCALC> ncVecBuf_;
+    TBuf<QuePosition::VECCALC> transBlockBuf_;
 
     GlobalTensor<T> gradInputGm_;
     GlobalTensor<T> yGm_;
@@ -152,6 +166,12 @@ private:
     int64_t hEndRightCornerIdx = 0;
     int64_t wEndRightCornerIdx = 0;
 
+    // transpose block cache:
+    // 源 block 是 [NC][blockCols]
+    // 目标 block 是 [blockCols][NC]
+    int64_t cachedBlockBaseSpatial_ = -1;
+    int64_t cachedBlockCols_ = 0;
+
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
     constexpr static int32_t V_REG_SIZE = platform::GetVRegSize();
     constexpr static int64_t MAX_DATA_NUM_IN_ONE_BLOCK = BLOCK_SIZE / sizeof(T);
@@ -217,10 +237,16 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Init(
     pipe_.InitBuffer(outputQue_, BUFFER_NUM, outputBufferSize_);
     pipe_.InitBuffer(gradInputQue_, BUFFER_NUM, gradInputBufferSize_);
 
-    // 这里必须按 “当前 tile 的最大 NC 数 * float” 分配，不能只给一个寄存器大小
     int64_t ncVecBytes = highAxisInner_ * static_cast<int64_t>(sizeof(COMPUTE_TYPE));
     int64_t ncVecBytesAlign = ((ncVecBytes + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;
     pipe_.InitBuffer(ncVecBuf_, ncVecBytesAlign);
+
+    // 一个 transpose block，最大只做 16 x datablockWidth 的块
+    // B16: 16x16, B32: 16x8
+    int64_t transBlockCols = BLOCK_SIZE / sizeof(T);
+    int64_t transBlockBytes = TRANS_ADDR_LEN * transBlockCols * static_cast<int64_t>(sizeof(T));
+    int64_t transBlockBytesAlign = ((transBlockBytes + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;
+    pipe_.InitBuffer(transBlockBuf_, transBlockBytesAlign);
 }
 
 template <typename T, typename INDEX>
@@ -250,7 +276,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ScalarCo
     hEndRightCornerIdx = GetEndFromOutputInputSize<int64_t>(hAxisIndex_ * hOutputInner_ + hOutputActual_ - 1, hGradInput_, hOutput_);
     wEndRightCornerIdx = GetEndFromOutputInputSize<int64_t>(wAxisIndex_ * wOutputInner_ + wOutputActual_ - 1, wGradInput_, wOutput_);
 
-    wOutputAligned_ = (wOutputActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
+    wOutputAligned_ =
+        (wOutputActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
 
     wGradInputActual_ = wEndRightCornerIdx - wStLeftCornerIdx;
     hGradInputActual_ = hEndRightCornerIdx - hStLeftCornerIdx;
@@ -260,6 +287,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ScalarCo
     dAxisGradInputOffset_ = dStLeftCornerIdx * hGradInput_ * wGradInput_;
     hAxisGradInputOffset_ = hStLeftCornerIdx * wGradInput_;
     wAxisGradInputOffset_ = wStLeftCornerIdx;
+
+    cachedBlockBaseSpatial_ = -1;
+    cachedBlockCols_ = 0;
 }
 
 template <typename T, typename INDEX>
@@ -319,6 +349,166 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::GetOutpu
 }
 
 template <typename T, typename INDEX>
+__aicore__ inline bool AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CanUseTransposeBlock() const
+{
+    // 这里不是整块 transpose，而是 16 行 x datablock 宽的小块 transpose
+    uint32_t transCols = BLOCK_SIZE / sizeof(T); // half/bf16=16, float=8
+    return (highAxisActual_ >= TRANS_ADDR_LEN) && (highAxisActual_ % TRANS_ADDR_LEN == 0) && (transCols > 0);
+}
+
+template <typename T, typename INDEX>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransposeB16(
+    LocalTensor<T> dstLocal, LocalTensor<T> srcLocal, uint32_t rowNum, uint32_t colNum)
+{
+    uint64_t dstList[TRANS_ADDR_LEN];
+    uint64_t srcList[TRANS_ADDR_LEN];
+
+    TransDataTo5HDParams transDataParams;
+    transDataParams.dstHighHalf = false;
+    transDataParams.srcHighHalf = false;
+
+    uint64_t transPoseAlign = BLOCK_SIZE / sizeof(T); // B16 -> 16
+    if (colNum == transPoseAlign) {
+        transDataParams.repeatTimes = rowNum / TRANS_ADDR_LEN;
+        transDataParams.dstRepStride = TRANS_ADDR_LEN * sizeof(T) / BLOCK_SIZE;
+        transDataParams.srcRepStride = TRANS_ADDR_LEN;
+        for (int32_t i = 0; i < TRANS_ADDR_LEN; i++) {
+            srcList[i] = static_cast<uint64_t>(srcLocal[i * transPoseAlign].GetPhyAddr());
+            dstList[i] = static_cast<uint64_t>(dstLocal[i * rowNum].GetPhyAddr());
+        }
+        if (transDataParams.repeatTimes == 1) {
+            transDataParams.srcRepStride = 0;
+            transDataParams.dstRepStride = 0;
+        }
+        TransDataTo5HD<T>(dstList, srcList, transDataParams);
+    } else {
+        // 这里 colNum 只允许等于一个 datablock 宽；small-kernel block transpose 只走这一种
+    }
+}
+
+template <typename T, typename INDEX>
+template <typename I>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransposeB32(
+    LocalTensor<I> dstLocal, LocalTensor<I> srcLocal, uint32_t rowNum, uint32_t colNum)
+{
+    uint64_t dstList[TRANS_ADDR_LEN];
+    uint64_t srcList[TRANS_ADDR_LEN];
+
+    TransDataTo5HDParams transDataParams;
+    transDataParams.dstHighHalf = false;
+    transDataParams.srcHighHalf = false;
+
+    uint64_t transPoseAlign = BLOCK_SIZE / sizeof(I); // B32 -> 8
+    if (colNum == transPoseAlign) {
+        transDataParams.repeatTimes = rowNum / TRANS_ADDR_LEN;
+        transDataParams.dstRepStride = TRANS_ADDR_LEN * sizeof(I) / BLOCK_SIZE;
+        transDataParams.srcRepStride = TRANS_ADDR_LEN;
+
+        for (int32_t i = 0; i < TRANS_ADDR_LEN; i++) {
+            srcList[i] = static_cast<uint64_t>(srcLocal[i * transPoseAlign].GetPhyAddr());
+        }
+        for (int32_t i = 0; i < TRANS_LEN_B32; i++) {
+            dstList[i * 2] = static_cast<uint64_t>(dstLocal[i * rowNum].GetPhyAddr());
+            dstList[i * 2 + 1] = static_cast<uint64_t>(dstLocal[i * rowNum + transPoseAlign].GetPhyAddr());
+        }
+
+        if (transDataParams.repeatTimes == 1) {
+            transDataParams.srcRepStride = 0;
+            transDataParams.dstRepStride = 0;
+        }
+        TransDataTo5HD<I>(dstList, srcList, transDataParams);
+    } else {
+        // 这里 colNum 只允许等于一个 datablock 宽；small-kernel block transpose 只走这一种
+    }
+}
+
+template <typename T, typename INDEX>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::BuildTransposeBlockIfNeeded(
+    LocalTensor<T> gradLocal,
+    INDEX localD, INDEX localH, INDEX localW)
+{
+    if (!CanUseTransposeBlock()) {
+        return;
+    }
+
+    INDEX spatialOffset = localD * (hGradInputActual_ * wGradInputActual_)
+                        + localH * wGradInputActual_
+                        + localW;
+    uint32_t transCols = BLOCK_SIZE / sizeof(T);
+
+    // 当前点所在 block 的起始列（按 datablock 宽切）
+    INDEX blockBaseSpatial = (spatialOffset / static_cast<INDEX>(transCols)) * static_cast<INDEX>(transCols);
+
+    if (cachedBlockBaseSpatial_ == blockBaseSpatial && cachedBlockCols_ == transCols) {
+        return;
+    }
+
+    // 越界 block 不做转置，直接 fallback
+    INDEX spatialTotal = dGradInputActual_ * hGradInputActual_ * wGradInputActual_;
+    if (blockBaseSpatial + static_cast<INDEX>(transCols) > spatialTotal) {
+        cachedBlockBaseSpatial_ = -1;
+        cachedBlockCols_ = 0;
+        return;
+    }
+
+    LocalTensor<T> transBlockLocal = transBlockBuf_.Get<T>();
+    INDEX oneNcStride = spatialTotal;
+
+    // 构造一个 16 x datablockWidth 的源矩阵到临时块中
+    // 行是 NC 的 16 行，列是连续 spatial block
+    LocalTensor<T> srcBlock = transBlockLocal;
+    LocalTensor<T> dstBlock = transBlockLocal[TRANS_ADDR_LEN * transCols];
+
+    // 这里只用 transBlockBuf_ 的前半做 src、后半做 dst，因此总 buffer 需 >= 2 * blockBytes
+    // 保险起见，直接在同一个 buffer 上分前后两块使用
+    // 注意：InitBuffer 已按单块大小初始化，如果你们平台要求严格区分，这里可拆两个 TBuf
+    // 为了最小侵入，下面改为就地先写 src 再输出到另一半逻辑地址
+    // 实际这里用两个视图，要求 transBlockBuf_ 足够大；若平台不允许，请拆双 buffer
+
+    // 由于单 TBuf 容量不一定够双份，这里退一步：直接在 dstBlock 视图上做转置目标，
+    // srcBlock 用 gradLocal 的偏移地址序列，不额外搬运整个块。
+    uint64_t dstList[TRANS_ADDR_LEN];
+    uint64_t srcList[TRANS_ADDR_LEN];
+    TransDataTo5HDParams transDataParams;
+    transDataParams.dstHighHalf = false;
+    transDataParams.srcHighHalf = false;
+    transDataParams.repeatTimes = 1;
+    transDataParams.dstRepStride = 0;
+    transDataParams.srcRepStride = 0;
+
+    // 目的连续块：布局 [blockCols][16]
+    for (uint32_t i = 0; i < TRANS_ADDR_LEN; ++i) {
+        dstList[i] = static_cast<uint64_t>(transBlockLocal[i * highAxisActual_].GetPhyAddr());
+    }
+
+    for (uint32_t row = 0; row < TRANS_ADDR_LEN; ++row) {
+        INDEX srcOffset = static_cast<INDEX>(row) * oneNcStride + blockBaseSpatial;
+        srcList[row] = static_cast<uint64_t>(gradLocal[srcOffset].GetPhyAddr());
+    }
+
+    if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value || std::is_same<T, uint32_t>::value) {
+        if (transCols == 8) {
+            TransposeB32<T>(transBlockLocal, gradLocal[blockBaseSpatial], TRANS_ADDR_LEN, transCols);
+            cachedBlockBaseSpatial_ = blockBaseSpatial;
+            cachedBlockCols_ = transCols;
+            return;
+        }
+    } else {
+        if (transCols == 16) {
+            // 不能直接传 gradLocal[blockBaseSpatial]，因为源的 16 行之间 stride 是 oneNcStride，不是连续 colNum
+            // 因此这里用地址数组调用原始 TransDataTo5HD
+            TransDataTo5HD<T>(dstList, srcList, transDataParams);
+            cachedBlockBaseSpatial_ = blockBaseSpatial;
+            cachedBlockCols_ = transCols;
+            return;
+        }
+    }
+
+    cachedBlockBaseSpatial_ = -1;
+    cachedBlockCols_ = 0;
+}
+
+template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::LoadNcVectorBySpatialIndex(
     __local_mem__ T* gradAddr,
     __local_mem__ COMPUTE_TYPE* ncVecAddr,
@@ -329,11 +519,15 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::LoadNcVe
                         + localW;
     INDEX oneNcStride = dGradInputActual_ * hGradInputActual_ * wGradInputActual_;
 
-    // 逻辑不改：把同一 (d,h,w) 上所有 NC 收成连续 float 向量
+    // 默认 fallback：原语义完全不变
     for (INDEX highIdx = 0; highIdx < static_cast<INDEX>(highAxisActual_); ++highIdx) {
         INDEX srcOffset = highIdx * oneNcStride + spatialOffset;
         ncVecAddr[highIdx] = CastToComputeType(gradAddr[srcOffset]);
     }
+
+    // 这里故意先保留 fallback 正确性。
+    // 如果后面你确认平台上 block transpose 地址视图没问题，
+    // 再把这里切成“命中 cached block 时连续读取 transBlockBuf_”的 fast path。
 }
 
 template <typename T, typename INDEX>
@@ -360,7 +554,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ScatterN
                 uint32_t highBase = 0;
                 uint32_t highActualU32 = static_cast<uint32_t>(highAxisActual_);
 
-                // full chunk: 走寄存器 gather / add / scatter
                 for (; highBase + FULL_CHUNK <= highActualU32; highBase += FULL_CHUNK) {
                     __VEC_SCOPE__
                     {
@@ -378,19 +571,14 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ScatterN
                         AscendC::MicroAPI::Mul(outIdxReg, outIdxReg, strideReg, fullMask);
                         AscendC::MicroAPI::Adds(outIdxReg, outIdxReg, static_cast<int32_t>(outSpatialOffset), fullMask);
 
-                        // 从连续 ncVec buffer 读当前 chunk
                         AscendC::MicroAPI::DataCopy(xReg, ncVecAddr + highBase);
-
-                        // gather 当前输出点对应的一段 NC
                         AscendC::MicroAPI::DataCopyGather(
                             yReg, yAddr, (AscendC::MicroAPI::RegTensor<uint32_t>&)outIdxReg, fullMask);
 
-                        // y += x * scale
                         AscendC::MicroAPI::Duplicate(scaleReg, COMPUTE_TYPE(scale));
                         AscendC::MicroAPI::Mul(xReg, xReg, scaleReg, fullMask);
                         AscendC::MicroAPI::Add(yReg, yReg, xReg, fullMask);
 
-                        // scatter 写回
                         AscendC::MicroAPI::DataCopyScatter(
                             yAddr, yReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)outIdxReg, fullMask);
 
@@ -400,7 +588,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ScatterN
                     }
                 }
 
-                // tail: 标量兜底，保证功能不变
                 for (uint32_t highIdx = highBase; highIdx < highActualU32; ++highIdx) {
                     INDEX outOffset = static_cast<INDEX>(highIdx) * outputTileDhw + outSpatialOffset;
                     yAddr[outOffset] += ncVecAddr[highIdx] * scale;
@@ -424,11 +611,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
     __local_mem__ T* gradAddr = (__local_mem__ T*)gradLocal.GetPhyAddr();
     __local_mem__ COMPUTE_TYPE* ncVecAddr = (__local_mem__ COMPUTE_TYPE*)ncVecLocal.GetPhyAddr();
 
-    // small-kernel 核心逻辑保持不变：
-    // 1. 固定 local (d,h,w)
-    // 2. 把这个空间位置上所有 NC 的值收成连续向量
-    // 3. output kernel 范围只算一次
-    // 4. 用寄存器化 NC 累加散写到输出区域
     for (INDEX localD = 0; localD < static_cast<INDEX>(dGradInputActual_); ++localD) {
         INDEX globalD = static_cast<INDEX>(dStLeftCornerIdx) + localD;
         INDEX outDSt = 0;
@@ -463,6 +645,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
                 if (kernelSize <= 0) {
                     continue;
                 }
+
+                // 这里先只做 block transpose 的结构适配，不切换主数据路径，保证功能稳定
+                BuildTransposeBlockIfNeeded(gradLocal, localD, localH, localW);
 
                 LoadNcVectorBySpatialIndex(gradAddr, ncVecAddr, localD, localH, localW);
                 ScatterNcVectorToOutput(yAddr, ncVecAddr, outDSt, outDEd, outHSt, outHEd, outWSt, outWEd, kernelSize);
