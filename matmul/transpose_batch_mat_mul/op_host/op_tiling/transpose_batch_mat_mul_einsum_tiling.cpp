@@ -37,6 +37,7 @@ void TransposeBatchMatMulEinsumTiling::DoTiling()
 {
     auto inputDType = context_->GetInputDesc(0)->GetDataType();
     matMulInfo_.sizeInDtype = ge::GetSizeByDataType(inputDType);
+    matMulInfo_.isInt8 = isQuantBatchMatmulV3_;
     GetHardwareInfo();
     (void)GetMatMulInfo();
     (void)GetTilingKey();
@@ -57,7 +58,8 @@ bool TransposeBatchMatMulEinsumTiling::GetMatMulInfo()
     size_t idx = 0;
     auto inputAStorageShape = isQuantBatchMatmulV3_ ? context_->GetInputShape(indexA)->GetOriginShape() :
                                                  context_->GetInputShape(indexA)->GetStorageShape();
-    auto outputCStorageShape = context_->GetOutputShape(idxC)->GetStorageShape();
+    auto outputCStorageShape = isQuantBatchMatmulV3_ ? context_->GetOutputShape(idxC)->GetOriginShape() :
+                                                       context_->GetOutputShape(idxC)->GetStorageShape();
 
     if (isQuantBatchMatmulV3_) {
         if (inputAStorageShape.GetDimNum() == 2) {
