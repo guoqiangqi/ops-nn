@@ -88,11 +88,10 @@ public:
         : AdaptiveAvgPool3dGradTilingBaseV35(context)
     {}
 
-    ge::graphStatus DoOpTiling() override;
-    ge::graphStatus GetWorkspaceSize() override;
-    ge::graphStatus PostTiling() override;
-    ge::graphStatus DoLibApiTiling() override;
-    uint64_t GetTilingKey() const override;
+    ~AdaptiveAvgPool3dGradTilingSmallKernel() override = default;
+
+    AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35* tilingData =
+        context_->GetTilingData<AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35>();
 
 protected:
     bool IsCapable() override;
@@ -138,11 +137,6 @@ private:
     int64_t kernelD = 0;
     int64_t kernelH = 0;
     int64_t kernelW = 0;
-
-    AdaptiveAvgPool3dGradNCDHWSmallBaseInfo baseData;
-    AdaptiveAvgPool3dGradNCDHWSmallSplitInfo splitData;
-};
-
 }  // namespace optiling
 
 #endif  // ADAPTIVE_AVG_POOL3D_GRAD_NCDHW_SMALL_KERNEL_TILING_H_
