@@ -129,9 +129,10 @@ __aicore__ inline void TransposeQuantBatchMatMulAswBlock::CalcGMOffset(bool isMx
     uint64_t nOffset = params_.nIndex * tilingData_->matMulTilingData.tCubeTiling.baseN;
     offset_.offsetA = mOffset * tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.Ka +
                       offset_.batchOffset * tilingData_->matMulTilingData.tCubeTiling.Ka;
-    offset_.offsetB = offset_.batchOffset * tilingData_->matMulTilingData.tCubeTiling.N *
-                          tilingData_->matMulTilingData.tCubeTiling.Kb +
-                      nOffset;
+    uint64_t offsetBBatch = offset_.batchOffset * tilingData_->matMulTilingData.tCubeTiling.N *
+                            tilingData_->matMulTilingData.tCubeTiling.Kb;
+    offset_.offsetB =
+        bTrans ? offsetBBatch + nOffset * tilingData_->matMulTilingData.tCubeTiling.Kb : offsetBBatch + nOffset;
     offset_.offsetC = mOffset * tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.N +
                       offset_.batchOffset * tilingData_->matMulTilingData.tCubeTiling.N + nOffset;
     if (isMxType) {

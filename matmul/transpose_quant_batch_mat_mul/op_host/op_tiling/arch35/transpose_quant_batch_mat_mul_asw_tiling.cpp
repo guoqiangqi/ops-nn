@@ -29,21 +29,23 @@ MM_REGISTER_TILING_TEMPLATE(TransposeQuantBatchMatMul, TransposeQuantBatchMatMul
 ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
 {
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
-
-    runInfo_.baseM = std::min(args_.mValue, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
-    runInfo_.baseM = ops::CeilAlign(runInfo_.baseM, CUBE_BLOCK);
-    runInfo_.baseN = std::min(args_.nValue, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
-    runInfo_.baseN = ops::CeilAlign(runInfo_.baseN, L1_ALIGN_SIZE);
-    uint64_t baseKDefaultSize = BASIC_BLOCK_SIZE_128;
-    runInfo_.baseK = ops::CeilAlign(std::min(baseKDefaultSize, args_.kValue), CUBE_REDUCE_BLOCK);
-    AdjustBasicBlock();
-    runInfo_.singleCoreM = runInfo_.baseM;
-    runInfo_.singleCoreN = runInfo_.baseN;
     if (IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX))) {
+        precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_MXFP8;
         CalL1Tiling();
     } else {
+        precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_FP8;
+        runInfo_.baseM = std::min(args_.mValue, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
+        runInfo_.baseM = ops::CeilAlign(runInfo_.baseM, CUBE_BLOCK);
+        runInfo_.baseN = std::min(args_.nValue, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
+        runInfo_.baseN = ops::CeilAlign(runInfo_.baseN, L1_ALIGN_SIZE);
+        uint64_t baseKDefaultSize = BASIC_BLOCK_SIZE_128;
+        runInfo_.baseK = ops::CeilAlign(std::min(baseKDefaultSize, args_.kValue), CUBE_REDUCE_BLOCK);
+        AdjustBasicBlock();
+        runInfo_.singleCoreM = runInfo_.baseM;
+        runInfo_.singleCoreN = runInfo_.baseN;
         MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     }
+    GetTransposeBatchMatMulInfo();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -111,6 +113,33 @@ void TransposeQuantBatchMatMulAswTiling::AdjustBasicBlock()
             runInfo_.baseK = std::min(kValueAlign, kValueMax);
             runInfo_.baseK = runInfo_.baseK > BASEK_LIMIT ? runInfo_.baseK / NUM_HALF : runInfo_.baseK;
         }
+    }
+}
+
+void TransposeQuantBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
+{
+    auto attrs = context_->GetAttrs();
+    const gert::ContinuousVector* aPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_X1_IDX);
+    const gert::ContinuousVector* bPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_X2_IDX);
+    if (aPermList != nullptr && aPermList->GetSize() == ALLOW_DIM) {
+        const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
+        if ((aPerm[BATCH_IDX] == 1L) && (aPerm[M_IDX] == 0L) && (aPerm[KA_IDX] == 2L)) {
+            permX1_ = TQBMMPermX1::PERM_X1_1_0_2;
+        } else if ((aPerm[BATCH_IDX] == 0L) && (aPerm[M_IDX] == 1L) && (aPerm[KA_IDX] == 2L)) {
+            permX1_ = TQBMMPermX1::PERM_X1_0_1_2;
+        }
+    }
+    if (bPermList != nullptr && bPermList->GetSize() == ALLOW_DIM) {
+        const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
+        if ((bPerm[BATCH_IDX] == 0L) && (bPerm[M_IDX] == 1L) && (bPerm[KA_IDX] == 2L)) {
+            permX2_ = TQBMMPermX2::PERM_X2_0_1_2;
+        } else if ((bPerm[BATCH_IDX] == 0L) && (bPerm[M_IDX] == 2L) && (bPerm[KA_IDX] == 1L)) {
+            permX2_ = TQBMMPermX2::PERM_X2_0_2_1;
+        }
+    }
+    if (attrs->GetAttrNum() >= ATTR_NUM) {
+        batchSplitFactor_ = std::max(*(attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1)), 1);
+        batchSplitMode_ = batchSplitFactor_ > 1 ? TQBMMBatchSplit::BATCH_SPLIT_TRUE : TQBMMBatchSplit::BATCH_SPLIT_FALSE;
     }
 }
 
@@ -246,7 +275,7 @@ uint64_t TransposeQuantBatchMatMulAswTiling::GetDepthA1B1(uint64_t leftSize, uin
 uint64_t TransposeQuantBatchMatMulAswTiling::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(static_cast<uint64_t>(permX1_), static_cast<uint64_t>(permX2_),
-                              static_cast<uint64_t>(batchSplitMode_));
+                              static_cast<uint64_t>(batchSplitMode_), static_cast<uint64_t>(precisionMode_));
 }
 
 uint64_t TransposeQuantBatchMatMulAswTiling::GetNumBlocks() const
