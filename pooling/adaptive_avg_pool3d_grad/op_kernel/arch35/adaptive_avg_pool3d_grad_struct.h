@@ -60,51 +60,30 @@ struct AdaptiveAvgPool3dGradTilingDataV35 {
 };
 
 // 小 kernel tiling data
-struct AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35 {
+struct AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35 {
     int64_t dInput = 0;
     int64_t hInput = 0;
     int64_t wInput = 0;
     int64_t dOutput = 0;
     int64_t hOutput = 0;
     int64_t wOutput = 0;
-
     int64_t highAxisInner = 0;
     int64_t highAxisTail = 0;
     int64_t highAxisOuter = 0;
-
     int64_t dOutputInner = 0;
     int64_t dOutputTail = 0;
     int64_t dOutputOuter = 0;
-
     int64_t hOutputInner = 0;
     int64_t hOutputTail = 0;
     int64_t hOutputOuter = 0;
-
     int64_t wOutputInner = 0;
     int64_t wOutputTail = 0;
     int64_t wOutputOuter = 0;
-
     int64_t normalCoreProcessNum = 0;
     int64_t tailCoreProcessNum = 0;
     int64_t usedCoreNum = 0;
-
-    // 原始 y_grad tile buffer（NCDHW tile）
-    int64_t gradBufferSize = 0;
-    // gradInput 输出 tile buffer（最终写回 gradInput）
     int64_t outputBufferSize = 0;
-    // 转置后 [ROW, NC_ALIGNED] buffer
-    int64_t transBufferSize = 0;
-    // kernelSize / scale / tmp 等 scratch
-    int64_t scratchBufferSize = 0;
-
-    // small-kernel 专用向量化参数
-    int64_t ncInner = 0;
-    int64_t ncTail = 0;
-    int64_t ncAligned = 0;
-    int64_t rowNum = 0;
-    int64_t rowAligned = 0;
-
-    int64_t maxKernelSize = 0;
+    int64_t gradInputBufferSize = 0;
 };
 
 }  // namespace AdaptiveAvgPool3dGradOp
