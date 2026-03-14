@@ -288,7 +288,6 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::PrintSplitData()
 
     info << "splitData.outputBufferSize: " << splitData.outputBufferSize << std::endl;
     info << "splitData.gradBufferSize: " << splitData.gradBufferSize << std::endl;
-    info << "splitData.avgValueBufferSize: " << splitData.avgValueBufferSize << std::endl;
     info << "splitData.totalBufferSize: " << splitData.totalBufferSize << std::endl;
 
     OP_LOGI("AdaptiveAvgPool3dGradNCDHW", "%s", info.str().c_str());
@@ -318,7 +317,6 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::SetTilingData()
     tilingData->tailCoreProcessNum=splitData.tailCoreProcessNum;
     tilingData->usedCoreNum=splitData.usedCoreNum;
     tilingData->outputBufferSize=splitData.outputBufferSize;
-    tilingData->avgValueBufferSize=splitData.avgValueBufferSize;
     tilingData->gradBufferSize=splitData.gradBufferSize;
 }
 
