@@ -49,7 +49,7 @@ namespace ge {
  *     by a lock; otherwise the behavior is undefined, but may exhibit less
  *     contention.
  *@li use_nesterov: An optional bool. Defaults to "False".
-      If "True", uses the nesterov update.
+ *     If "True", uses the nesterov update.
  *
  *@par Outputs:
  *@li var: A mutable tensor. Has the same type as input "var". \n
