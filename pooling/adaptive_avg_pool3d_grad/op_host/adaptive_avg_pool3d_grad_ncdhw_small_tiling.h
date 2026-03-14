@@ -18,12 +18,13 @@
 
 #include <algorithm>
 #include <cstdint>
-#include "adaptive_avg_pool3d_grad_tiling_base.h"
+
+#include "adaptive_avg_pool3d_grad_tiling.h"
 #include "adaptive_avg_pool3d_grad_struct.h"
 
 namespace optiling {
 
-class AdaptiveAvgPool3dGradTilingSmallKernel : public AdaptiveAvgPool3dGradTilingBase {
+class AdaptiveAvgPool3dGradTilingSmallKernel : public AdaptiveAvgPool3dGradTiling {
 public:
     AdaptiveAvgPool3dGradTilingSmallKernel() = default;
     ~AdaptiveAvgPool3dGradTilingSmallKernel() override = default;
