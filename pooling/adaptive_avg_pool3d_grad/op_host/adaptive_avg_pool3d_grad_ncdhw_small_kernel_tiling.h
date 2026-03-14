@@ -21,40 +21,33 @@
 #include "../op_kernel/arch35/adaptive_avg_pool3d_grad_struct.h"
 
 namespace optiling {
-using namespace AdaptiveAvgPool3dGradOp;
 
-constexpr int64_t FLOAT16_SIZE = 2;
-constexpr int64_t FLOAT32_SIZE = 4;
-constexpr int64_t INT32_SIZE = 4;
-constexpr int64_t INT64_SIZE = 8;
+constexpr int64_t SK_FLOAT16_SIZE = 2;
+constexpr int64_t SK_FLOAT32_SIZE = 4;
+constexpr int64_t SK_INT32_SIZE = 4;
+constexpr int64_t SK_INT64_SIZE = 8;
+constexpr int64_t SK_UB_RESERVED_SIZE = 2048;
+constexpr int64_t SK_UB_TEMP_BUFF_SIZE = 256 * 16;
+constexpr int64_t SK_DOUBLE_BUFFER = 2;
+constexpr int64_t SK_ALIGN_NUM = 32;
+constexpr int64_t SK_WORKSPACE_SIZE = 16 * 1024 * 1024;
+constexpr int64_t SK_MAX_INT32 = 2147483647;
 
-constexpr int64_t UB_RESERVED_SIZE = 2048;
-constexpr int64_t UB_TEMP_BUFF_SIZE = 256 * 10;
-constexpr int64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
-constexpr int64_t ALIGN_NUM = 32;
-constexpr int64_t MAX_INT32 = 2147483647;
-constexpr int64_t SMALL_KERNEL_SIZE_LIMIT = 256;
-constexpr int64_t TRANS_ADDR_LEN = 16;
-
-struct AdaptiveAvgPool3dGradNCDHWSmallBaseInfo {
+struct AdaptiveAvgPool3dGradSmallKernelBaseInfo {
     int64_t vRegSize{0};
     int64_t ubBlockSize{0};
-
     int64_t inputBytes{0};
+    int64_t indexBytes{0};
     int64_t availableUb{0};
-
     int64_t totalCoreNum{0};
     int64_t coreUsedForBestPerformance{0};
-
     int64_t inputNCSize{0};
-
-    int64_t maxDataNumInOneBlockT{0};   // 32B / sizeof(T)
-    int64_t maxDataNumInOneBlockF{0};   // 32B / sizeof(float)
-
-    int64_t floatVfLen{0};              // 256B / sizeof(float)
+    int64_t maxDataNumInOneBlock{0};
+    int64_t proDataNumInOneBeatT2{0};
+    int64_t ncVectorNum{0};   // vReg / sizeof(T)
 };
 
-struct AdaptiveAvgPool3dGradNCDHWSmallSplitInfo {
+struct AdaptiveAvgPool3dGradSmallKernelSplitInfo {
     int64_t highAxisInner{0};
     int64_t highAxisTail{0};
     int64_t highAxisOuter{0};
@@ -78,8 +71,16 @@ struct AdaptiveAvgPool3dGradNCDHWSmallSplitInfo {
 
     int64_t gradBufferSize{0};
     int64_t outputBufferSize{0};
-    int64_t avgValueBufferSize{0};
+    int64_t transBufferSize{0};
+    int64_t scratchBufferSize{0};
     int64_t totalBufferSize{0};
+
+    int64_t ncInner{0};
+    int64_t ncTail{0};
+    int64_t ncAligned{0};
+    int64_t rowNum{0};
+    int64_t rowAligned{0};
+    int64_t maxKernelSize{0};
 };
 
 class AdaptiveAvgPool3dGradTilingSmallKernel : public AdaptiveAvgPool3dGradTilingBaseV35 {
@@ -90,8 +91,8 @@ public:
 
     ~AdaptiveAvgPool3dGradTilingSmallKernel() override = default;
 
-    AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35* tilingData =
-        context_->GetTilingData<AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dGradNCDHWSmallKernelTilingDataV35>();
+    AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35* tilingData =
+        context_->GetTilingData<AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35>();
 
 protected:
     ge::graphStatus DoOpTiling() override;
@@ -102,25 +103,22 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
 
-private:
     void InitializationVars();
-    void DoBufferCalculate();
     void SearchBestTiling();
-    void SearchUbFactorOnDHW();
-    void BinarySearchOneFactor(int64_t& factor, char dimTag);
-    bool IsMeetUBSize() const;
+    void TrySplitNCFirst();
+    void ShrinkDHWIfNeeded();
+    void DoBufferCalculate();
+    bool IsMeetUBSize();
+    bool IsMeetTargetCoreNum();
     void DoUBTiling();
     void DoBlockTiling();
     void SetTilingData();
 
-    int64_t CalInputSpan(int64_t outInner, int64_t inSize, int64_t outSize) const;
-    int64_t CalWGradAlignT(int64_t wOutputInner) const;
-    int64_t CalWGradAlignF(int64_t wOutputInner) const;
-    int64_t CalWOutAlignF(int64_t wOutputInner) const;
-    int64_t CalMaxDhwAlign16() const;
-    int64_t CalWOutAlignT(int64_t wOutputInner) const;
+    int64_t GetStartFromOutputInputSize(int64_t idx, int64_t sizeA, int64_t sizeB) const;
+    int64_t GetEndFromOutputInputSize(int64_t idx, int64_t sizeA, int64_t sizeB) const;
+    int64_t EstimateMaxKernelSize() const;
 
-private:
+public:
     int64_t gradInputN{0};
     int64_t gradInputC{0};
     int64_t gradInputD{0};
@@ -133,14 +131,14 @@ private:
     int64_t gradOutputH{0};
     int64_t gradOutputW{0};
 
-    int64_t kernelD{0};
-    int64_t kernelH{0};
-    int64_t kernelW{0};
+    int64_t approxKernelD{0};
+    int64_t approxKernelH{0};
+    int64_t approxKernelW{0};
 
-    AdaptiveAvgPool3dGradNCDHWSmallBaseInfo baseData;
-    AdaptiveAvgPool3dGradNCDHWSmallSplitInfo splitData;
+    AdaptiveAvgPool3dGradSmallKernelBaseInfo baseData;
+    AdaptiveAvgPool3dGradSmallKernelSplitInfo splitData;
 };
 
-}  // namespace optiling
+} // namespace optiling
 
-#endif  // ADAPTIVE_AVG_POOL3D_GRAD_NCDHW_SMALL_KERNEL_TILING_H_
+#endif // ADAPTIVE_AVG_POOL3D_GRAD_NCDHW_SMALL_KERNEL_TILING_H_
