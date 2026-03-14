@@ -114,8 +114,11 @@ public:
         //     (ubFactorDim0_ * ubFactorDim1_ * tilingData_->mxBlockSize * sizeof(T_X) + UB_BLOCK_SIZE - 1) /
         //     UB_BLOCK_SIZE *
         //         UB_BLOCK_SIZE);
+
+        int64_t mUbFactorAlignedFour =  CeilAlign(tilingData_->mUbFactor , DIGIT_FOUR);
+
         int64_t yOutBufSize =
-            CeilAlign(tilingData_->mUbFactor * tilingData_->numNMxBlockAligned * sizeof(uint8_t), UB_BLOCK_SIZE);
+            CeilAlign(mUbFactorAlignedFour * tilingData_->numNMxBlockAligned * sizeof(uint8_t), UB_BLOCK_SIZE);
         pipe_->InitBuffer(outYQueue_, DOUBLE_BUFFER, yOutBufSize);
         // (ubFactorDim0Four_ * ubFactorDim1_ * tilingData_->mxBlockSize + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE *
         // UB_BLOCK_SIZE); pipe_->InitBuffer(
@@ -131,7 +134,9 @@ public:
         // (ubFactorDim0_ * ubFactorDim1_ * sizeof(T_X) + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE);
         pipe_->InitBuffer(maxhalfScaleBuffer_, maxBufSize);
         // (ubFactorDim0_ * ubFactorDim1_ * sizeof(T_X) + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE);
-        pipe_->InitBuffer(outBuffer_, yOutBufSize);
+             int64_t outBufSize =
+            CeilAlign(tilingData_->mUbFactor * tilingData_->numNMxBlockAligned * sizeof(uint8_t), UB_BLOCK_SIZE);
+        pipe_->InitBuffer(outBuffer_, outBufSize);
         // (ubFactorDim0_ * ubFactorDim1_ * tilingData_->mxBlockSize + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE *
         // UB_BLOCK_SIZE);
 
@@ -548,7 +553,7 @@ public:
         LocalTensor<int8_t> outBufferLocal = outBuffer_.Get<int8_t>();
         auto outBufferLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(outBufferLocal.GetPhyAddr());
 
-        if (isContainPad == 1) {
+        if (tilingData_->hasPad) {
             ComputeData<toBf16RoundMode, roundMode>(
                 srcAddr, halfScaleLocalAddr, outBufferLocalAddr, totalCountInUB, loopNum);
             uint32_t inputUpdateStride = realUbFactorDim1 * tilingData_->mxBlockSize;
