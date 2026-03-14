@@ -118,7 +118,6 @@ private:
     int64_t CalWGradAlignF(int64_t wOutputInner) const;
     int64_t CalWOutAlignF(int64_t wOutputInner) const;
     int64_t CalMaxDhwAlign16() const;
-    int64_t CalWGradAlignT(int64_t wOutputInner) const;
     int64_t CalWOutAlignT(int64_t wOutputInner) const;
 
 private:
