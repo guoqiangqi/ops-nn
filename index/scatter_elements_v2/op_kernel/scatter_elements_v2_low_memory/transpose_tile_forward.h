@@ -199,7 +199,7 @@ protected:
         //     int32_t index = 9 * BASE_TILE_SIZE + i;
         //     dataLocal.SetValue(index, vlaue);
         // }
-        CreateVecIndex(dataLocal[9 * BASE_TILE_SIZE], -127, this->rows);
+        CreateVecIndex(dataLocal[9 * BASE_TILE_SIZE], -127f, this->rows);
         PipeBarrier<PIPE_V>();
         Muls(dataLocal[9 * BASE_TILE_SIZE], dataLocal[9 * BASE_TILE_SIZE], -1f, this->rows);
         PipeBarrier<PIPE_V>();
