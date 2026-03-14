@@ -27,6 +27,7 @@ using namespace AscendC;
 
 constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr uint32_t TWO = 2;
+constexpr uint32_t ONE = 1;
 constexpr uint32_t HIGH_TYPE = 4;
 constexpr uint64_t UB_BLOCK = 512;
 constexpr uint32_t IDX_BLOCK = 128;
@@ -49,7 +50,7 @@ private:
     __aicore__ inline void CopyInIdx(int64_t rowIdx, int64_t rowLen, bool isRowLoopEnd);
     __aicore__ inline void ComputeFirstStep(int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen, bool isRowLoopEnd);
     
-    __aicore__ inline void GetComputeRangeIdx();
+    __aicore__ inline void GetComputeRangeIdx(IDX_TYPE &startIdx, IDX_TYPE &endIdx, IDX_TYPE &indexValue) ;
     __aicore__ inline void CopyInValueFromWs(int64_t offset, int64_t dataLen);
     __aicore__ inline void GetSumValueStep2(int64_t count);
     __aicore__ inline void CastSumValueStep2(int64_t count);
@@ -73,12 +74,6 @@ private:
     TBuf<TPosition::VECCALC> valueCastBuff_;
 
     constexpr static uint32_t V_REG_SIZE = platform::GetVRegSize();
-
-
-    IDX_TYPE indexValue_=-1;
-    IDX_TYPE startIdx_=-1;
-    IDX_TYPE endIdx_=-1;
-
     int64_t valueCols_{0};
     int64_t blockId_{0};
     int64_t blockNum_{0};
@@ -347,25 +342,27 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
 
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
-__aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::GetComputeRangeIdx() 
+__aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::GetComputeRangeIdx(
+    IDX_TYPE &startIdx, IDX_TYPE &endIdx, IDX_TYPE &indexValue) 
 {
-    int64_t gmOffset = 128;
-    IDX_TYPE afterIdx = (GetBlockIdx() * 2 + 1) * gmOffset;
-    if (indexSumWsGm_(afterIdx) == - 1 ){ // 当前核本身没有起始点
+    IDX_TYPE afterIdx = (blockId_ * TWO + ONE) * indexBlockNum_;
+    if (indexSumWsGm_(afterIdx) == -1){ // 当前核本身没有起始点
         return;
     }
-    IDX_TYPE preCoreAfterIdx = afterIdx - gmOffset * 2;
-    if (preCoreAfterIdx  > 0 && indexSumWsGm_(preCoreAfterIdx) == indexSumWsGm_(afterIdx) ){ // 当前核是中间位置
+    IDX_TYPE preCoreAfterIdx = afterIdx - indexBlockNum_ * TWO;
+    if (preCoreAfterIdx  >= 0 && indexSumWsGm_(preCoreAfterIdx) == indexSumWsGm_(afterIdx) ){ // 当前核是中间位置
         return;
     }
-    startIdx_ = afterIdx;
-    indexValue_ = indexSumWsGm_(afterIdx);
-    for (IDX_TYPE idx = startIdx_ + gmOffset; idx += gmOffset * 2;idx < gmOffset * 2 * tilingData_->rowUseCoreNum * tilingData_->colUseCoreNum) {
+    startIdx = afterIdx;
+    indexValue = indexSumWsGm_(afterIdx);
+    for (IDX_TYPE idx = startIdx + indexBlockNum_; idx += indexBlockNum_ * TWO;idx < indexBlockNum_ * TWO * tilingData_->rowUseCoreNum * tilingData_->colUseCoreNum) {
         if (indexSumWsGm_(idx) == indexSumWsGm_(afterIdx)) { // 结束于某个核前半部分
-            endIdx_ = idx;
+            endIdx = idx;
             break;
         }
     }
+    startIdx /= indexBlockNum_;
+    endIdx /= indexBlockNum_;
 }
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
@@ -379,13 +376,13 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
 }
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
-__aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::GetSumValueStep2(int64_t count) {
+__aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::GetSumValueStep2(int64_t offset, int64_t dataLen) {
     LocalTensor<CAST_TYPE> valueLocal = valueQue_.DeQue<CAST_TYPE>();
     __local_mem__ CAST_TYPE* valueAddr = (__ubuf__ CAST_TYPE*)valueLocal.GetPhyAddr();
     LocalTensor<CAST_TYPE> valueSumLocal = valueCastBuff_.Get<CAST_TYPE>();
     __local_mem__ CAST_TYPE* valueSumAddr = (__ubuf__ CAST_TYPE*)valueSumLocal.GetPhyAddr();
     
-    uint32_t vfLen = 32 / sizeof(CAST_TYPE);
+    uint32_t vfLen = V_REG_SIZE / sizeof(CAST_TYPE);
     uint16_t loopCnt = (count + vfLen - 1) / vfLen;
     uint32_t maskCount = static_cast<uint32_t>(count);
     __VEC_SCOPE__
@@ -395,7 +392,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
         AscendC::MicroAPI::MaskReg valueMaskReg;
         for (uint16_t i = 0; i < loopCnt; i++) {
             valueMaskReg = AscendC::MicroAPI::UpdateMask<CAST_TYPE>(maskCount);
-            auto addrOfst = i * vfLen;
+            auto addrOfst = i * vfLen + offset;
             DataCopy(valueReg, valueAddr + addrOfst);
             DataCopy(sumReg, valueSumAddr + addrOfst);
             if constexpr(IsSameType<SELF_TYPE, bool>::value) {
@@ -406,16 +403,17 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
             DataCopy(valueSumAddr + addrOfst, sumReg, valueMaskReg);
         }
     }
+    valueQue_.FreeTensor(valueLocal);
 }
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
-__aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::CastSumValueStep2(int64_t count) {
+__aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::CastSumValueStep2(int64_t offset, int64_t dataLen) {
     LocalTensor<CAST_TYPE> valueSumLocal = valueCastBuff_.Get<CAST_TYPE>();
     __local_mem__ CAST_TYPE* valueSumAddr = (__ubuf__ CAST_TYPE*)valueSumLocal.GetPhyAddr();
-    LocalTensor<SELF_TYPE> valueResult = valueSumQue_.DeQue<SELF_TYPE>();
+    LocalTensor<SELF_TYPE> valueResult = valueSumQue_.AllocTensor<SELF_TYPE>();
     __local_mem__ SELF_TYPE* valueResultAddr = (__ubuf__ SELF_TYPE*)valueResult.GetPhyAddr();
     
-    uint32_t vfLen = 32 / sizeof(CAST_TYPE);
+    uint32_t vfLen = V_REG_SIZE / sizeof(CAST_TYPE);
     uint16_t loopCnt = (count + vfLen - 1) / vfLen;
     uint32_t maskCount = static_cast<uint32_t>(count);
     __VEC_SCOPE__
@@ -425,25 +423,26 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
         AscendC::MicroAPI::MaskReg valueMaskReg;
         for (uint16_t i = 0; i < loopCnt; i++) {
             valueMaskReg = AscendC::MicroAPI::UpdateMask<CAST_TYPE>(maskCount);
-            auto addrOfst = i * vfLen;
+            auto addrOfst = i * vfLen + offset;
             DataCopy(valueSumReg, valueSumAddr + addrOfst);
             AscendC::MicroAPI::Cast<SELF_TYPE, CAST_TYPE, castTraitFloatTo16>(valueResultReg, valueSumReg, valueMaskReg);
             DataCopy(valueResultAddr + addrOfst, valueResultReg, valueMaskReg);
         }
     }
+    valueSumQue_.EnQue(valueResult);
 }
 
-// template <typename VAR_T>
-// // __aicore__ inline void PIPE_E() {
-//     event_t eventIdVToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(VAR_T));
-//     SetFlag<VAR_T>(eventIdVToMte2);
-//     WaitFlag<VAR_T>(eventIdVToMte2);
-// }
+template <typename VAR_T>
+__aicore__ inline void EventMsg() {
+    event_t event = static_cast<event_t>(GetTPipePtr()->FetchEventID(VAR_T));
+    SetFlag<VAR_T>(event);
+    WaitFlag<VAR_T>(event);
+}
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
 __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::ProcessSecondStep()
 {
-    if (GetBlockIdx() >= tilingData_->rowUseCoreNum * tilingData_->colUseCoreNum) {
+    if (GetBlockIdx() >= tilingData_->rowUseCoreNum) {
         return;
     }
     pipe_->Reset(); //
@@ -452,35 +451,36 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     if constexpr (IS_CAST) {
         pipe_->InitBuffer(valueSumQue_, DOUBLE_BUFFER, tilingData_->ubFactor * sizeof(SELF_TYPE));
     }
-
-    GetComputeRangeIdx();
-    // PIPE_E<HardEvent::S_V>();
-    int64_t gmOffset = 128;
+    IDX_TYPE indexValue = -1, startIdx = -1, endIdx = -1;
+    GetComputeRangeIdx(startIdx, endIdx, indexValue);
+    if (indexValue == -1) {
+        return;
+    }
     LocalTensor<CAST_TYPE> castLocal = valueCastBuff_.Get<CAST_TYPE>();
     Duplicate(castLocal, (CAST_TYPE)0, tilingData_->nonIndexedDimSize);
     for (int32_t i = 0; i < tilingData_->colLoop; i++) {
         int64_t colOffset = i * tilingData_->ubFactor;
         int64_t curUbFactor = (i == tilingData_->colLoop -1) ? tilingData_->ubTailFactor : tilingData_->ubFactor;
-        for (IDX_TYPE idx = startIdx_ / gmOffset; idx <= endIdx_/gmOffset; idx++) {
-            // PIPE_E<HardEvent::V_S>();
-            if (indexSumWsGm_(idx) == -1) {
+        for (IDX_TYPE idx = startIdx; idx >=0 && idx <= endIdx; idx++) {
+            if (indexSumWsGm_(idx * indexBlockNum_) == -1) {
                 continue;
             }
-            CopyInValueFromWs(idx * tilingData_->nonIndexedDimSize + colOffset, curUbFactor);
-            GetSumValueStep2(curUbFactor);   // castbuf
+            CopyInValueFromWs(idx * valueTmpCols_ + colOffset, curUbFactor);
+            GetSumValueStep2(colOffset, curUbFactor);
         }
 
+        int64_t outLineOffset = indexValue * tilingData_->nonIndexedDimSize + colOffset;
         if constexpr (IS_CAST) {
-            CastSumValueStep2(curUbFactor); // out
+            CastSumValueStep2(colOffset, curUbFactor);
             LocalTensor<SELF_TYPE> valueLocal = valueSumQue_.DeQue<SELF_TYPE>();
             DataCopyExtParams outParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(curUbFactor * sizeof(SELF_TYPE)), 0, 0, 0 };
-            DataCopyPad(outputGm_[indexValue_ * tilingData_->nonIndexedDimSize + colOffset], valueLocal, outParams);
+            DataCopyPad(outputGm_[outLineOffset], valueLocal, outParams);
             valueSumQue_.FreeTensor(valueLocal);
         } else {
             LocalTensor<CAST_TYPE> valueLocal = valueCastBuff_.Get<CAST_TYPE>();
             DataCopyExtParams outParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(curUbFactor * sizeof(CAST_TYPE)), 0, 0, 0 };
-            // PIPE_E<HardEvent::V_MTE3>();
-            DataCopyPad(outputGm_[indexValue_ * tilingData_->nonIndexedDimSize + colOffset], valueLocal, outParams);
+            EventMsg<HardEvent::V_MTE3>();
+            DataCopyPad(outputGm_[outLineOffset], valueLocal, outParams);
         }
     }
 }
