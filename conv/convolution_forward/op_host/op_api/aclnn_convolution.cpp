@@ -2488,7 +2488,7 @@ struct Conv2DParams {
   const aclTensor *weight;
   const aclIntArray *padding;
   const aclIntArray *dilation;
-  int groups;
+  int64_t groups;
 };
 
 const vector<vector<int64_t>> CONV2D_WHITE_LIST =
