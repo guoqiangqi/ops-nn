@@ -1687,6 +1687,10 @@ void Conv3dTilingEngine::NumBlocksFactorMix(uint32_t orgDim, std::vector<uint32_
 
 void Conv3dTilingEngine::NumBlocksRangesFilter(uint32_t orgDim, std::vector<uint32_t>& inputRange) const
 {
+    // conv3dv2 optimization without pointwise
+    if (isPointWise) {
+      return;
+    }
     std::vector<uint32_t> tmpSelectRange;
     for (auto numBlocks : inputRange) {
         uint32_t elemPerCore = CeilDiv(orgDim, numBlocks);
