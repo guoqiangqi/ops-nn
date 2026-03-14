@@ -116,7 +116,34 @@ protected:
         }
     }
 
+    __aicore__ inline void StoreDataToGmContinuous(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
+        auto dataNums = colSize * rowSize;
+        Gather(this->srcUbLocal, this->dstUbLocal, this->gatherIndicesLocal, 0, dataNums);
+        PIPE_V_S();
+        LocalTensor<Q> srcLocalQ;
+        if constexpr (!std::is_same<U, Q>::value) {
+            auto srcLocalU = this->srcUbLocal.template ReinterpretCast<U>();
+            srcLocalQ = this->dstUbLocal.template ReinterpretCast<Q>();
+            if constexpr (!std::is_same<Q, bool>::value) {
+                Cast(srcLocalQ, srcLocalU, RoundMode::CAST_RINT, dataNums);
+            } else {
+                Cast(srcLocalQ.template ReinterpretCast<uint8_t>(), srcLocalU, RoundMode::CAST_RINT, dataNums);
+            }
+            PIPE_V_S();
+        } else {
+            srcLocalQ = this->srcUbLocal;
+        }
+
+        DataCopyExtParams dstCopyParams{1, dataNums * sizeof(Q), 0, 0, 0};
+        DataCopyPad(this->dstGm[dstOffset], srcLocalQ, dstCopyParams);
+    }
+
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
+        if (rowLength == rowSize) {
+            this->StoreDataToGmContinuous(dstOffset, rowSize, colSize, rowLength);
+            return;
+        }
+
         LocalTensor<Q> srcLocalQ;
         if constexpr (!std::is_same<U, Q>::value) {
             auto srcLocalU = this->srcUbLocal.template ReinterpretCast<U>();
@@ -151,6 +178,8 @@ protected:
         this->gatherIndicesLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2].template ReinterpretCast<uint32_t>();
         auto gatherIndices = this->gatherIndicesLocal.template ReinterpretCast<int32_t>();
         CreateVecIndex(gatherIndices, 0, BASE_TILE_SIZE * 10);
+        PipeBarrier<PIPE_V>();
+        Muls(gatherIndices, gatherIndices, (int32_t)(sizeof(U)), BASE_TILE_SIZE * 10);
         auto dataLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t)].template ReinterpretCast<float>();
         Duplicate(dataLocal, (float)0, 10 * BASE_TILE_SIZE);
         PIPE_V_S();
