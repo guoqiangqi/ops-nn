@@ -1079,7 +1079,7 @@ private:
             static_cast<uint16_t>(curRows),
             static_cast<uint32_t>(numCol_ * sizeof(T_X)),
             static_cast<uint32_t>(0),
-            static_cast<uint32_t>((numColAlign_ - numCol_) * sizeof(T_X) / UB_BLOCK_SIZE),
+            static_cast<uint32_t>(0),
             0
         };
         DataCopyPadExtParams<T_X> padParams{false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<T_X>(0.0)};
@@ -1092,11 +1092,13 @@ private:
                 padParams.rightPadding = oneBlockCount_;
             }
             padParams.paddingValue = static_cast<T_X>(0);
+            extParams.dstStride = 0;
         }
         
         if (ifDup_) {
-            Duplicate<T_X>(xLocal1, static_cast<T_X>(0), numColAlign_);
-            Duplicate<T_X>(xLocal2, static_cast<T_X>(0), numColAlign_);
+            extParams.dstStride += 2;
+            Duplicate<T_X>(xLocal1, static_cast<T_X>(0), curRows * numColAlign_);
+            Duplicate<T_X>(xLocal2, static_cast<T_X>(0), curRows * numColAlign_);
             event_t eventIDVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
             SetFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
             WaitFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
