@@ -63,15 +63,22 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
         return false;
     }
 
-    // small-kernel 模板仅覆盖 kernel 小的场景
-    if (kernelD * kernelH * kernelW >= SMALL_KERNEL_SIZE_LIMIT && kernelW >= baseData.floatVfLen) {
+    // small-kernel 模板只覆盖 kernel 小的场景
+    if (kernelD * kernelH * kernelW >= SMALL_KERNEL_SIZE_LIMIT) {
         return false;
     }
 
+    // NC 太短时，NC 转尾轴向量化收益很差，直接不走 small-kernel
+    if (baseData.inputNCSize < (baseData.floatVfLen / 2)) {
+        return false;
+    }
+
+    // 和 big-kernel 思路一致：这里只检查“最小 tile 是否可行”
+    // 不要用 full tile 在 IsCapable 阶段把模板拦掉
     splitData.highAxisInner = std::min(baseData.inputNCSize, baseData.floatVfLen);
-    splitData.dOutputInner = gradOutputD;
-    splitData.hOutputInner = gradOutputH;
-    splitData.wOutputInner = gradOutputW;
+    splitData.dOutputInner = 1;
+    splitData.hOutputInner = 1;
+    splitData.wOutputInner = 1;
 
     DoBufferCalculate();
     return splitData.totalBufferSize <= baseData.availableUb;
@@ -122,8 +129,7 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
 
     int64_t maxDhwAlign16 = CalMaxDhwAlign16();
 
-    // 注意：kernel 中间转置是按 float VL 做的，因此 grad/input 输出缓冲都按 floatVL 预算，
-    // 这样即使 highAxisTail < floatVfLen 也能通过 Duplicate 清零后安全转置。
+    // kernel 中间转置/规约按 float 做，NC 维按 floatVL 预算
     splitData.gradBufferSize =
         baseData.floatVfLen * dGradInner * hGradInner * wGradAlignT * baseData.inputBytes;
 
@@ -207,6 +213,13 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::SearchUbFactorOnDHW()
         return;
     }
 
+    // small-kernel 模板里 W 对齐最敏感，优先缩 W
+    BinarySearchOneFactor(splitData.wOutputInner, 'w');
+    DoBufferCalculate();
+    if (IsMeetUBSize()) {
+        return;
+    }
+
     BinarySearchOneFactor(splitData.dOutputInner, 'd');
     DoBufferCalculate();
     if (IsMeetUBSize()) {
@@ -215,26 +228,46 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::SearchUbFactorOnDHW()
 
     BinarySearchOneFactor(splitData.hOutputInner, 'h');
     DoBufferCalculate();
-    if (IsMeetUBSize()) {
-        return;
-    }
-
-    BinarySearchOneFactor(splitData.wOutputInner, 'w');
-    DoBufferCalculate();
 }
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::SearchBestTiling()
 {
     splitData.highAxisInner = std::min(baseData.inputNCSize, baseData.floatVfLen);
+
+    // 先从 full tile 开始搜索
     splitData.dOutputInner = gradOutputD;
     splitData.hOutputInner = gradOutputH;
     splitData.wOutputInner = gradOutputW;
 
-    SearchUbFactorOnDHW();
+    DoBufferCalculate();
+    if (IsMeetUBSize()) {
+        return;
+    }
 
-    // 保底：至少保证 W 不超过一个合理范围
-    if (!IsMeetUBSize()) {
-        splitData.wOutputInner = std::min(gradOutputW, baseData.floatVfLen);
+    // 优先缩 W，再缩 D/H
+    SearchUbFactorOnDHW();
+    DoBufferCalculate();
+    if (IsMeetUBSize()) {
+        return;
+    }
+
+    // 第一层兜底：W 先收敛到一个 float block 宽
+    splitData.wOutputInner = std::min<int64_t>(gradOutputW, baseData.maxDataNumInOneBlockF);
+    DoBufferCalculate();
+    if (IsMeetUBSize()) {
+        return;
+    }
+
+    // 第二层兜底：逐步缩小直到放进 UB
+    while (!IsMeetUBSize() &&
+           (splitData.wOutputInner > 1 || splitData.dOutputInner > 1 || splitData.hOutputInner > 1)) {
+        if (splitData.wOutputInner > 1) {
+            splitData.wOutputInner = std::max<int64_t>(1, splitData.wOutputInner / 2);
+        } else if (splitData.dOutputInner > 1) {
+            splitData.dOutputInner = std::max<int64_t>(1, splitData.dOutputInner / 2);
+        } else if (splitData.hOutputInner > 1) {
+            splitData.hOutputInner = std::max<int64_t>(1, splitData.hOutputInner / 2);
+        }
         DoBufferCalculate();
     }
 }
