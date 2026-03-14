@@ -33,11 +33,13 @@ struct AdaptiveAvgPool3dGradInputInfo {
     int64_t dX{1};
     int64_t hX{1};
     int64_t wX{1};
+
     int64_t nGrad{1};
     int64_t cGrad{1};
     int64_t dGrad{1};
     int64_t hGrad{1};
     int64_t wGrad{1};
+
     int64_t gradShapeSize{0};
     ge::DataType inputDtype{ge::DataType::DT_FLOAT};
     ge::Format inputFormat{ge::Format::FORMAT_NCDHW};
@@ -46,13 +48,19 @@ struct AdaptiveAvgPool3dGradInputInfo {
 
 struct AdaptiveAvgPool3dGradNCDHWBaseInfo {
     int64_t vRegSize{0};
+    int64_t inputBytes{0};
+    int64_t indexBytes{0};
     int64_t ubBlockSize{0};
     int64_t availableUb{0};
+    int64_t isOverlap{0};
     int64_t totalCoreNum{0};
     int64_t coreUsedForBestPerformance{0};
     int64_t inputNCSize{0};
     int64_t maxDataNumInOneBlock{0};
-    int64_t proDataNumInOneBeatT2{0};
+
+    // big kernel / small kernel 可共用，small kernel 用这个字段
+    int64_t proDataNumInOneBeat{0};
+    int64_t proDataNumInOneBeatT{0};
 };
 
 struct AdaptiveAvgPool3dGradNCDHWSplitInfo {
@@ -62,6 +70,7 @@ struct AdaptiveAvgPool3dGradNCDHWSplitInfo {
     int64_t highAxisInner{0};
     int64_t highAxisTail{0};
     int64_t highAxisOuter{0};
+    int64_t highAxisAligned{0};
 
     int64_t dOutputInner{0};
     int64_t dOutputTail{0};
@@ -74,6 +83,13 @@ struct AdaptiveAvgPool3dGradNCDHWSplitInfo {
     int64_t wOutputInner{0};
     int64_t wOutputTail{0};
     int64_t wOutputOuter{0};
+    int64_t wOutputAligned{0};
+
+    // 当前 output tile 覆盖到的 gradInput patch 信息
+    int64_t dInputInner{0};
+    int64_t hInputInner{0};
+    int64_t wInputInner{0};
+    int64_t wInputAligned{0};
 
     // DoBlockTiling
     int64_t normalCoreProcessNum{0};
@@ -82,21 +98,27 @@ struct AdaptiveAvgPool3dGradNCDHWSplitInfo {
     int64_t totalBaseBlockNum{0};
 
     // DoBufferCalculate
+    // 兼容旧 big kernel 字段
     int64_t outputBufferSize{0};
     int64_t gradBufferSize{0};
+
+    // small kernel 新增字段
+    int64_t inputBufferSize{0};
+    int64_t inputTransBufferSize{0};
+    int64_t outputTransBufferSize{0};
+
     int64_t totalBufferSize{0};
 };
 
 class AdaptiveAvgPool3dGradTilingBaseV35 : public TilingBaseClass {
 public:
-    explicit AdaptiveAvgPool3dGradTilingBaseV35(gert::TilingContext* context) : TilingBaseClass(context)
+    explicit AdaptiveAvgPool3dGradTilingBaseV35(gert::TilingContext* context)
+        : TilingBaseClass(context)
     {}
-    ~AdaptiveAvgPool3dGradTilingBaseV35() override
-    {}
+    ~AdaptiveAvgPool3dGradTilingBaseV35() override = default;
 
     const std::string nodeName = "AdaptiveAvgPool3dGrad";
-    //71TilingData
-    AdaptiveAvgPool3dGradTilingDataV35* tilingData_ = context_->GetTilingData<AdaptiveAvgPool3dGradTilingDataV35>();
+
     AdaptiveAvgPool3dGradInputInfo inputData;
     int64_t coreNum_{0};
     int64_t ubSize_{0};
@@ -124,8 +146,7 @@ public:
     explicit AdaptiveAvgPool3dGradTilingSimt(gert::TilingContext* context)
         : AdaptiveAvgPool3dGradTilingBaseV35(context)
     {}
-    ~AdaptiveAvgPool3dGradTilingSimt() override
-    {}
+    ~AdaptiveAvgPool3dGradTilingSimt() override = default;
 
 protected:
     bool IsCapable() override;
