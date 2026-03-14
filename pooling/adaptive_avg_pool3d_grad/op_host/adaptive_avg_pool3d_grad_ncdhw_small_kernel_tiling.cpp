@@ -129,17 +129,20 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
     int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner * gradInputH, gradOutputH) + 1;
     int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner * gradInputW, gradOutputW) + 1;
 
-    int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
-    int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
+    int64_t wInputInnerAligned =
+        Ops::Base::CeilAlign(wInputInner, static_cast<int64_t>(baseData.maxDataNumInOneBlock));
 
     int64_t gradTileElems =
         splitData.highAxisInner * dInputInner * hInputInner * wInputInnerAligned;
     int64_t outputTileElems =
         splitData.highAxisInner * dInputInner * hInputInner * wInputInnerAligned;
 
-    int64_t rowNum = splitData.dOutputInner * splitData.hOutputInner * splitData.wOutputInner;
-    int64_t ncAligned = Ops::Base::CeilAlign(splitData.highAxisInner, baseData.maxDataNumInOneBlock);
-    int64_t rowAligned = Ops::Base::CeilAlign(rowNum, 16); // transpose 友好
+    int64_t rowNum =
+        splitData.dOutputInner * splitData.hOutputInner * splitData.wOutputInner;
+    int64_t ncAligned =
+        Ops::Base::CeilAlign(splitData.highAxisInner, static_cast<int64_t>(baseData.maxDataNumInOneBlock));
+    int64_t rowAligned =
+        Ops::Base::CeilAlign(rowNum, static_cast<int64_t>(16));
 
     splitData.rowNum = rowNum;
     splitData.rowAligned = rowAligned;
@@ -148,20 +151,22 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
     splitData.ncAligned = ncAligned;
 
     splitData.gradBufferSize =
-        Ops::Base::CeilAlign(gradTileElems * baseData.inputBytes, SK_ALIGN_NUM);
+        Ops::Base::CeilAlign(gradTileElems * baseData.inputBytes, static_cast<int64_t>(SK_ALIGN_NUM));
     splitData.outputBufferSize =
-        Ops::Base::CeilAlign(outputTileElems * SK_FLOAT32_SIZE, SK_ALIGN_NUM);
+        Ops::Base::CeilAlign(outputTileElems * SK_FLOAT32_SIZE, static_cast<int64_t>(SK_ALIGN_NUM));
     splitData.transBufferSize =
-        Ops::Base::CeilAlign(rowAligned * ncAligned * baseData.inputBytes, SK_ALIGN_NUM);
+        Ops::Base::CeilAlign(rowAligned * ncAligned * baseData.inputBytes, static_cast<int64_t>(SK_ALIGN_NUM));
 
-    // scratch: kernelSize + start/end + scale
+    // scratch: kernelSize + d/h/w start/end + scale
     int64_t scratchPerRowBytes =
         (SK_INT64_SIZE * 7 + SK_FLOAT32_SIZE) * rowAligned;
-    splitData.scratchBufferSize = Ops::Base::CeilAlign(scratchPerRowBytes, SK_ALIGN_NUM);
+    splitData.scratchBufferSize =
+        Ops::Base::CeilAlign(scratchPerRowBytes, static_cast<int64_t>(SK_ALIGN_NUM));
 
     splitData.totalBufferSize =
-        (splitData.gradBufferSize + splitData.outputBufferSize + splitData.transBufferSize + splitData.scratchBufferSize)
-        * SK_DOUBLE_BUFFER;
+        (splitData.gradBufferSize + splitData.outputBufferSize +
+         splitData.transBufferSize + splitData.scratchBufferSize) * SK_DOUBLE_BUFFER;
+}K_DOUBLE_BUFFER;
 }
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::TrySplitNCFirst()
