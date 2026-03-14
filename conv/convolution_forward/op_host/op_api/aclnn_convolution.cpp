@@ -3416,13 +3416,12 @@ static bool IsConv2DWhiteListCase(const vector<int64_t> &caseInfo, const vector<
   int64_t h = stride[0];
   int64_t w = stride[1];
   bool isStrideRight = (h == 1 && w == 1) || (h == 2 && w == 2);
-  bool isCaseRight = false;
   for (auto it = whiteList.begin(); it != whiteList.end(); ++it) {
     if (*it == caseInfo) {
-      isCaseRight = true;
+      return isStrideRight;
     }
   }
-  return isStrideRight && isCaseRight;
+  return false;
 }
 
 // 更新convolution所需要的dtype format
