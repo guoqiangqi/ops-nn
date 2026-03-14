@@ -186,32 +186,33 @@ protected:
 
     __aicore__ inline void InitGatherIndices() {
         // gather 10 * BASE_TILE_SIZE
+        int32_t blockNums = 10;
         this->gatherIndicesLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2].template ReinterpretCast<uint32_t>();
         auto gatherIndices = this->gatherIndicesLocal.template ReinterpretCast<int32_t>();
-        CreateVecIndex(gatherIndices, 0, BASE_TILE_SIZE * 10);
+        CreateVecIndex(gatherIndices, 0, BASE_TILE_SIZE * blockNums);
         PipeBarrier<PIPE_V>();
-        Muls(gatherIndices, gatherIndices, (int32_t)(sizeof(U)), BASE_TILE_SIZE * 10);
-        auto dataLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t)].template ReinterpretCast<float>();
-        Duplicate(dataLocal, (float)0, 10 * BASE_TILE_SIZE);
+        Muls(gatherIndices, gatherIndices, (int32_t)(sizeof(U)), BASE_TILE_SIZE * blockNums);
+        auto dataLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * blockNums * sizeof(uint32_t)].template ReinterpretCast<float>();
+        Duplicate(dataLocal, (float)0, blockNums * BASE_TILE_SIZE);
         PIPE_V_S();
         // for (int32_t i = 0; i < this->rows; i++) {
         //     float vlaue = static_cast<float>(127 - i);
         //     int32_t index = 9 * BASE_TILE_SIZE + i;
         //     dataLocal.SetValue(index, vlaue);
         // }
-        CreateVecIndex(dataLocal[9 * BASE_TILE_SIZE], (float)(-127), this->rows);
+        CreateVecIndex(dataLocal[(blockNums - 1) * BASE_TILE_SIZE], (float)(-127), this->rows);
         PipeBarrier<PIPE_V>();
-        Muls(dataLocal[9 * BASE_TILE_SIZE], dataLocal[9 * BASE_TILE_SIZE], (float)(-1), this->rows);
+        Muls(dataLocal[(blockNums - 1) * BASE_TILE_SIZE], dataLocal[(blockNums - 1) * BASE_TILE_SIZE], (float)(-1), this->rows);
         PipeBarrier<PIPE_V>();
         // PIPE_S_V();
-        for (int32_t i = 0; i < 9; i++) {
-            Adds(dataLocal[i * BASE_TILE_SIZE], dataLocal[9 * BASE_TILE_SIZE], static_cast<float>((9 - i) * 128), this->rows);
+        for (int32_t i = 0; i < (blockNums - 1); i++) {
+            Adds(dataLocal[i * BASE_TILE_SIZE], dataLocal[(blockNums - 1) * BASE_TILE_SIZE], static_cast<float>(((blockNums - 1) - i) * 128), this->rows);
             PipeBarrier<PIPE_V>();
         }
         PIPE_V_S();
-        auto sortDstLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t) * 2].template ReinterpretCast<float>();
-        auto sortTempLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * 10 * sizeof(uint32_t) * 4].template ReinterpretCast<float>();
-        uint32_t repeatTimes = BASE_TILE_SIZE * 10 / 32;
+        auto sortDstLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * blockNums * sizeof(uint32_t) * 2].template ReinterpretCast<float>();
+        auto sortTempLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(U) * 2 + BASE_TILE_SIZE * blockNums * sizeof(uint32_t) * 4].template ReinterpretCast<float>();
+        uint32_t repeatTimes = BASE_TILE_SIZE * blockNums / 32;
         Sort<float, true>(sortDstLocal, dataLocal, this->gatherIndicesLocal, sortTempLocal, static_cast<int32_t>(repeatTimes));
         PIPE_V_S();
         Extract(dataLocal, this->gatherIndicesLocal, sortDstLocal, static_cast<int32_t>(repeatTimes));
