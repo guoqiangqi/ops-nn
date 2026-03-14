@@ -24,7 +24,7 @@
 namespace AdaptiveAvgPool3dGradOp {
 using namespace AscendC;
 
-constexpr uint32_t BUFFER_NUM = 1;
+constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t TRANS_ADDR_LEN = 16;
 constexpr uint32_t TRANS_LEN_B32 = 8;
 using COMPUTE_TYPE = float;

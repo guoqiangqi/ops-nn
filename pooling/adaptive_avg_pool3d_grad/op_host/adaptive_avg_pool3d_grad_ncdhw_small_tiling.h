@@ -16,6 +16,7 @@
 #ifndef ADAPTIVE_AVG_POOL3D_GRAD_NCDHW_SMALL_KERNEL_TILING_H_
 #define ADAPTIVE_AVG_POOL3D_GRAD_NCDHW_SMALL_KERNEL_TILING_H_
 
+#include <sstream>
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "op_common/op_host/util/platform_util.h"
@@ -65,6 +66,9 @@ private:
     void DoUBTiling();
     void DoBlockTiling();
     void SetTilingData();
+
+    void PrintBaseData();
+    void PrintSplitData();
 
 public:
     AdaptiveAvgPool3dGradNCDHWBaseInfo baseData;
