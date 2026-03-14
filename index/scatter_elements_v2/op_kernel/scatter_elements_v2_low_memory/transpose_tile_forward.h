@@ -150,7 +150,7 @@ protected:
     }
 
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
-        if (rowLength == rowSize && sizeof(U) == 2) {
+        if (rowLength == rowSize) {
             this->StoreDataToGmContinuous(dstOffset, rowSize, colSize, rowLength);
             return;
         }
