@@ -161,10 +161,8 @@ aclnnStatus aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize(
         return ACLNN_SUCCESS;
     }
 
-    auto contiguousOut = GetContiguousInput(self, scale, zeroPoint, uniqueExecutor.get());
-    const aclTensor *selfContiguous = std::get<0>(contiguousOut);
-    const aclTensor *scaleContiguous = std::get<1>(contiguousOut);
-    const aclTensor *zeroPointContiguous = std::get<2>(contiguousOut);
+    const auto& [selfContiguous, scaleContiguous, zeroPointContiguous] =
+        GetContiguousInput(self, scale, zeroPoint, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr && scaleContiguous!= nullptr && zeroPointContiguous != nullptr,
         ACLNN_ERR_INNER_NULLPTR);
 
