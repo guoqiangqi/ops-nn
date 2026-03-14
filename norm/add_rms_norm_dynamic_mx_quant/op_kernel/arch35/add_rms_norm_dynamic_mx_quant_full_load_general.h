@@ -1086,7 +1086,11 @@ private:
         if (isPad_ == 1) {
             padParams.isPad = true;
             padParams.leftPadding = 0;
-            padParams.rightPadding = 0; // isPad配置True，rightPadding配置0，表示自动Pad到32B对齐
+            if (tailDataCountNotAlign_ > oneBlockCount_) {
+                padParams.rightPadding = oneBlockCount_ - (tailDataCountNotAlign_ - oneBlockCount_);
+            } else {
+                padParams.rightPadding = oneBlockCount_;
+            }
             padParams.paddingValue = static_cast<T_X>(0);
         }
         

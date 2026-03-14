@@ -430,7 +430,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetInputParams()
     // MX quant derived params
     mxBlockSize_ = MX_BLOCK_SIZE_32;
     blockNumInColAxis_ = Ops::Base::CeilDiv(static_cast<int64_t>(numColAlign_), static_cast<int64_t>(mxBlockSize_));
-    isPad_ = (numCol % ubBlockSize_ != 0) ? 1 : 0;
+    isPad_ = (numCol % mxBlockSize_ != 0) ? 1 : 0;
     // mxscale output size per row: CeilAlign(CeilDiv(R, 32), 2) for even-pad
     mxScaleSize_ = Ops::Base::CeilAlign(blockNumInColAxis_, static_cast<int64_t>(NUM_TWO));
 
@@ -539,7 +539,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::GetShapeAttrsInfo()
     // Get vector/block sizes
     vecLengthFP32_ = Ops::Base::GetVRegSize(context_) / FP32_SIZE;
     ubBlockSize_ = Ops::Base::GetUbBlockSize(context_);
-    
+
     OP_LOGD(nodeName.c_str(), "Enter GetShapeAttrsInfo.");
     OP_CHECK_IF(!CheckShapeNull(), OP_LOGE(nodeName.c_str(), "Required input is null."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckOptionalInput(), OP_LOGE(nodeName.c_str(), "Optional input check failed."),
