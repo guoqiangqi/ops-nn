@@ -28,7 +28,7 @@ namespace optiling {
 using namespace Ops::NN::OpTiling;
 
 #define UB_NUM_F32_F16 7U
-#define UB_NUM_INT8_UINT8_BF16 9U
+#define UB_NUM_INT8_UINT8_BF16 10U
 #define UB_NUM_INT32 8U
 #define BLOCK_SIZE 256U
 constexpr uint32_t BUFFER_NUM = 2;
