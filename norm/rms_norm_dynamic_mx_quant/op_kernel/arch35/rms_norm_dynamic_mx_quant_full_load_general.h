@@ -552,7 +552,7 @@ public:
 
             int64_t rmsOutOffset = curMUb * j * DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
 
-            Compute<toBf16RoundMode, roundMode>(rmsOutOffset, curMUb, dim1, hasPad, needPadScale);
+            Compute<toBf16RoundMode, roundMode>(rmsOutOffset, curMUb, dim1, hasPad, needPadScale, yOutBurtLen);
 
             int64_t scaleOutBurstLen = needPadScale == 0 ? dim1 : (dim1 + 1);
             CopyOutScaleAndY(yOutOffset, scaleOutOffset, curMUb, yOutBurtLen, scaleOutBurstLen);
@@ -562,7 +562,7 @@ public:
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
     __aicore__ inline void Compute(
         int64_t offset, int64_t realUbFactorDim0, int64_t realUbFactorDim1, int64_t isContainPad,
-        int64_t needPadScale) //
+        int64_t needPadScale, int64_t yOutBurtLen) //
     {
         // LocalTensor<T_X> inLocal = inXQueue_.DeQue<T_X>();
         LocalTensor<T_X> inLocal = rmsNormOutLocal_[offset];
@@ -618,8 +618,8 @@ public:
             ComputeData<toBf16RoundMode, roundMode>(
                 srcAddr, halfScaleLocalAddr, outBufferLocalAddr, totalCountInUB, loopNum);
             uint32_t inputUpdateStride = realUbFactorDim1 * tilingData_->mxBlockSize;
-            uint32_t outputUpdateStride =
-                tilingData_->numN; //((realUbFactorDim1 - 1) * tilingData_->mxBlockSize + tailDataCountNotAlign_);
+            uint32_t outputUpdateStride = yOutBurtLen;
+                // tilingData_->numN; //((realUbFactorDim1 - 1) * tilingData_->mxBlockSize + tailDataCountNotAlign_);
             outBufferLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(outBufferLocal.GetPhyAddr());
             DeletePadData(outLocalAddr, outBufferLocalAddr, realUbFactorDim0, inputUpdateStride, outputUpdateStride);
         } else {
