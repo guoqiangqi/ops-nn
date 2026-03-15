@@ -28,8 +28,8 @@ constexpr uint64_t GROUP_MKN_BIT_SIZE = 0xFFFF;
 constexpr int ALIGN1024 = 1024;
 constexpr int ALIGN256 = 256;
 constexpr int64_t GROUP_SIZE_K = 256;
-constexpr uint64_t L2_REAL_SIZE = 168;  // B4真实的L2Size大小
-constexpr uint64_t L2_FAKE_SIZE = 96;   // B4被上层修改后的L2Size大小
+constexpr uint64_t L2_REAL_SIZE = 168; // B4真实的L2Size大小
+constexpr uint64_t L2_FAKE_SIZE = 96;  // B4被上层修改后的L2Size大小
 } // namespace
 
 const gert::Shape QuantBatchMatmulV4Pergroup950PrTiling::GetShape(const size_t index)
@@ -42,7 +42,8 @@ const gert::Shape QuantBatchMatmulV4Pergroup950PrTiling::GetOptionShape(const si
     return context_->GetOptionalInputShape(index)->GetStorageShape();
 }
 
-ge::graphStatus QuantBatchMatmulV4Pergroup950PrTiling::CalcDequantTiling(uint32_t baseM, uint32_t baseN, uint32_t groupSizeK)
+ge::graphStatus QuantBatchMatmulV4Pergroup950PrTiling::CalcDequantTiling(
+    uint32_t baseM, uint32_t baseN, uint32_t groupSizeK)
 {
     uint64_t ubSize = aicoreParams_.ubSize;
     uint64_t elesize = ubSize / sizeof(float);
@@ -73,7 +74,7 @@ ge::graphStatus QuantBatchMatmulV4Pergroup950PrTiling::DoOpTiling()
     SetTransAttr(trans_);
     OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfoForTiling fail");
 
-    auto *platformInfoPtr = context_->GetPlatformInfo();
+    auto* platformInfoPtr = context_->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     bool is950pr = (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510);
 
@@ -92,7 +93,7 @@ ge::graphStatus QuantBatchMatmulV4Pergroup950PrTiling::DoOpTiling()
     constexpr uint32_t DEPTH_B1 = 8;
     constexpr uint32_t DB_L0C = 1;
     constexpr uint32_t DB_L0A = 2;
-    constexpr uint32_t DB_L0B = 2;
+    constexpr uint32_t DB_L0B = 1;
 
     basicTiling_.baseM = BASE_M;
     basicTiling_.baseN = BASE_N;
@@ -108,8 +109,9 @@ ge::graphStatus QuantBatchMatmulV4Pergroup950PrTiling::DoOpTiling()
         stepK = std::max(1U, stepK);
         basicTiling_.stepKa = stepK;
         basicTiling_.stepKb = stepK;
-        OP_LOGD(inputParams_.opName, "950PR int8 tiling: groupSizeK=%u, stepK=%u, l1Size=%u",
-                inputParams_.groupSizeK, stepK, l1Size);
+        OP_LOGD(
+            inputParams_.opName, "950PR int8 tiling: groupSizeK=%u, stepK=%u, l1Size=%u", inputParams_.groupSizeK,
+            stepK, l1Size);
     } else {
         constexpr uint32_t STEP_KA = 4;
         constexpr uint32_t STEP_KB = 4;
@@ -200,7 +202,7 @@ ge::graphStatus QuantBatchMatmulV4Pergroup950PrTiling::GetShapeAttrsInfo()
 bool QuantBatchMatmulV4Pergroup950PrTiling::IsCapable()
 {
     // 仅 950PR 生效；其它芯片回退到原有 pergroup 实现
-    auto *platformInfo = context_->GetPlatformInfo();
+    auto* platformInfo = context_->GetPlatformInfo();
     if (platformInfo == nullptr) {
         return false;
     }
@@ -451,4 +453,4 @@ ge::graphStatus QuantBatchMatmulV4Pergroup950PrTiling::GetWorkspaceSize()
     return QuantBatchMatmulV3Tiling::GetWorkspaceSize();
 }
 
-}  // namespace optiling
+} // namespace optiling
