@@ -247,7 +247,7 @@ public:
         copyParams.dstStride = 0; //(tilingData_->numNMxBlockAligned - tilingData_->numN)*sizeof(T_X)/UB_BLOCK_SIZE;
 
         LocalTensor<T_X> xLocal = inXQueue_.AllocTensor<T_X>();
-        DataCopyPad(xLocal, xGm_, copyParams, padParams);
+        DataCopyPad(xLocal, xGm_[offset], copyParams, padParams);
         inXQueue_.EnQue(xLocal);
     }
 
