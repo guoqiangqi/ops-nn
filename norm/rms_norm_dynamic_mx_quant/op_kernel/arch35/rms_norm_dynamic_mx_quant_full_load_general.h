@@ -138,41 +138,6 @@ public:
         elementAfterReduce_ = Ops::Base::GetVRegSize() / UB_BLOCK_SIZE;
     }
 
-    // __aicore__ inline void ParseTilingData(const RmsNormDynamicMxQuantFullLoadGeneralTilingData* tilingData) //
-    // {
-    //     totalCoreNum_ = tilingData->totalCoreNum;
-    //     tilingData_->usedCoreNum = tilingData->usedCoreNum;
-    //     roundMode_ = tilingData->roundMode;
-    //     tilingData_->mxBlockSize = tilingData->blockSize;
-    //     dstType_ = tilingData->dstType;
-    //     tilingData_->scaleAlg = tilingData->scaleAlg;
-
-    //     ubFactorDim0_ = tilingData->ubFactorDim0TailAxis;
-    //     ubFactorDim1_ = tilingData->ubFactorDim1TailAxis;
-    //     blockFactorDim0_ = tilingData->blockFactorDim0TailAxis;
-    //     blockFactorDim1_ = tilingData->blockFactorDim1TailAxis;
-    //     blockFactorDim0Tail_ = tilingData->tailBlockFactorDim0TailAxis;
-    //     ubFactorDim0Tail_ = tilingData->tailUbFactorDim0TailAxis;
-
-    //     tailCoreDim1NotSplitDim1_ = tilingData->tailBlockCountDim1TailAxis;
-    //     tailDim0StartCoreIdx_ = tilingData->tailCoreStartIdxDim0TailAxis;
-    //     // isSplitDim1_ = tilingData->isSplitDim1TailAxis;
-
-    //     blockFactorDim1ForSplitDim1_ = tilingData->blockFactorDim1TailAxis;
-    //     tailBlockFactorDim1ForSplitDim1_ = tilingData->tailBlockFactorDim1ForSplitDim1;
-
-    //     blockCountDim1EachCoreForSplitDim1_ = tilingData->dim1EachCoreForSplitDim1;
-
-    //     tailLoopBlockDim1ForSplitDim1_ = tilingData->tailBlockCountDim1TailAxis;
-    //     tailLoopBlockTailCoreDim1ForSplitDim1_ = tilingData->tailLoopBlockTailCoreDim1ForSplitDim1;
-
-    //     cutNumberForDim1_ = tilingData->cutNumberForDim1TailAxis;
-    //     inputShapeDim1_ = tilingData->inputShapeDim1TailAxis;
-    //     tilingData_->hasPad = tilingData->isPad;
-    //     tailDataCountNotAlign_ = tilingData->tailBlockSize;
-    //     return;
-    // }
-
     __aicore__ inline void Process()
     {
 #if (__NPU_ARCH__ == 3510)
@@ -1121,7 +1086,7 @@ public:
     }
 
     __aicore__ inline void PadScaleData(
-        __ubuf__ int8_t* scaleOutLocalAddr, __ubuf__ int8_t* scaleTmpBufLocalAddr, uint16_t loopNum,
+        __ubuf__ int8_t* outLocalAddr, __ubuf__ int8_t* inLocalAddr, uint16_t loopNum,
         uint32_t inputUpdateStride)
     {
         __VEC_SCOPE__
@@ -1129,15 +1094,19 @@ public:
             AscendC::MicroAPI::UnalignReg uIn;
             AscendC::MicroAPI::UnalignReg uOut;
             AscendC::MicroAPI::RegTensor<int8_t> inputRegTensor;
-            uint32_t outputUpdateStride = inputUpdateStride + 1;
+            AscendC::MicroAPI::RegTensor<int8_t> zeroRegTensor;
+
+            AscendC::MicroAPI::Duplicate<int8_t>(zeroRegTensor, 0);
 
             for (uint16_t i = 0; i < loopNum; i++) {
-                AscendC::MicroAPI::DataCopyUnAlignPre(uIn, scaleTmpBufLocalAddr);
+                AscendC::MicroAPI::DataCopyUnAlignPre(uIn, inLocalAddr);
                 AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                    inputRegTensor, uIn, scaleTmpBufLocalAddr, inputUpdateStride);
+                    inputRegTensor, uIn, inLocalAddr, inputUpdateStride);
                 AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                    scaleOutLocalAddr, inputRegTensor, uOut, outputUpdateStride);
-                AscendC::MicroAPI::DataCopyUnAlignPost(scaleOutLocalAddr, uOut, 0);
+                    outLocalAddr, inputRegTensor, uOut, inputUpdateStride);
+                AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    outLocalAddr, zeroRegTensor, uOut, 1);
+                AscendC::MicroAPI::DataCopyUnAlignPost(outLocalAddr, uOut, 0);
             }
         }
         return;
