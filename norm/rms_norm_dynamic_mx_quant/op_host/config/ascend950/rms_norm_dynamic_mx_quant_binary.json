@@ -87,6 +87,11 @@
                     "name": "round_mode",
                     "dtype": "string",
                     "value": null
+                },
+                {
+                    "name": "output_rstd",
+                    "dtype": "bool",
+                    "value": null
                 }
             ]
         },
@@ -175,6 +180,11 @@
                 {
                     "name": "round_mode",
                     "dtype": "string",
+                    "value": null
+                },
+                {
+                    "name": "output_rstd",
+                    "dtype": "bool",
                     "value": null
                 }
             ]
@@ -265,6 +275,11 @@
                     "name": "round_mode",
                     "dtype": "string",
                     "value": null
+                },
+                {
+                    "name": "output_rstd",
+                    "dtype": "bool",
+                    "value": null
                 }
             ]
         },
@@ -353,6 +368,11 @@
                 {
                     "name": "round_mode",
                     "dtype": "string",
+                    "value": null
+                },
+                {
+                    "name": "output_rstd",
+                    "dtype": "bool",
                     "value": null
                 }
             ]
@@ -443,6 +463,11 @@
                     "name": "round_mode",
                     "dtype": "string",
                     "value": null
+                },
+                {
+                    "name": "output_rstd",
+                    "dtype": "bool",
+                    "value": null
                 }
             ]
         },
@@ -531,6 +556,11 @@
                 {
                     "name": "round_mode",
                     "dtype": "string",
+                    "value": null
+                },
+                {
+                    "name": "output_rstd",
+                    "dtype": "bool",
                     "value": null
                 }
             ]
@@ -621,6 +651,11 @@
                     "name": "round_mode",
                     "dtype": "string",
                     "value": null
+                },
+                {
+                    "name": "output_rstd",
+                    "dtype": "bool",
+                    "value": null
                 }
             ]
         },
@@ -709,6 +744,11 @@
                 {
                     "name": "round_mode",
                     "dtype": "string",
+                    "value": null
+                },
+                {
+                    "name": "output_rstd",
+                    "dtype": "bool",
                     "value": null
                 }
             ]
@@ -799,6 +839,11 @@
                     "name": "round_mode",
                     "dtype": "string",
                     "value": null
+                },
+                {
+                    "name": "output_rstd",
+                    "dtype": "bool",
+                    "value": null
                 }
             ]
         },
@@ -887,6 +932,11 @@
                 {
                     "name": "round_mode",
                     "dtype": "string",
+                    "value": null
+                },
+                {
+                    "name": "output_rstd",
+                    "dtype": "bool",
                     "value": null
                 }
             ]
@@ -977,6 +1027,11 @@
                     "name": "round_mode",
                     "dtype": "string",
                     "value": null
+                },
+                {
+                    "name": "output_rstd",
+                    "dtype": "bool",
+                    "value": null
                 }
             ]
         },
@@ -1065,6 +1120,11 @@
                 {
                     "name": "round_mode",
                     "dtype": "string",
+                    "value": null
+                },
+                {
+                    "name": "output_rstd",
+                    "dtype": "bool",
                     "value": null
                 }
             ]
@@ -1155,6 +1215,11 @@
                     "name": "round_mode",
                     "dtype": "string",
                     "value": null
+                },
+                {
+                    "name": "output_rstd",
+                    "dtype": "bool",
+                    "value": null
                 }
             ]
         },
@@ -1243,6 +1308,11 @@
                 {
                     "name": "round_mode",
                     "dtype": "string",
+                    "value": null
+                },
+                {
+                    "name": "output_rstd",
+                    "dtype": "bool",
                     "value": null
                 }
             ]
@@ -1333,6 +1403,11 @@
                     "name": "round_mode",
                     "dtype": "string",
                     "value": null
+                },
+                {
+                    "name": "output_rstd",
+                    "dtype": "bool",
+                    "value": null
                 }
             ]
         },
@@ -1421,6 +1496,11 @@
                 {
                     "name": "round_mode",
                     "dtype": "string",
+                    "value": null
+                },
+                {
+                    "name": "output_rstd",
+                    "dtype": "bool",
                     "value": null
                 }
             ]
