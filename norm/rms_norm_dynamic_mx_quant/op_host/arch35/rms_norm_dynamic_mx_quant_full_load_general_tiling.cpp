@@ -68,8 +68,8 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
     OP_LOGI(
         context_->GetNodeName(),
         "FullLoadGeneral Tiling: usedCoreNum: %ld, numM: %ld, numN: %ld, "
-        "mPerCore: %ld, mLastCore: %ld, hasPad: %ld",
-        usedCoreNum_, numM_, numN_, mPerCore, mLastCore, hasPad);
+        "mPerCore: %ld, mTailCores: %ld, hasPad: %ld",
+        usedCoreNum_, numM_, numN_, mPerCore, mTailCores, hasPad);
 
     return ge::GRAPH_SUCCESS;
 }
