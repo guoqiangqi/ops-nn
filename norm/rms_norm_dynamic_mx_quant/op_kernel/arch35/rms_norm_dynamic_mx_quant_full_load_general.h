@@ -532,9 +532,9 @@ public:
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
     __aicore__ inline void ComputeDynamicMxQuant(int64_t curMUb, int64_t xOffset, int64_t mxScaleOffset)
     {
-        int64_t quantLoop = CeilDiv(ubFactorDim1_, DIM1_BLOCK_COUNT);
-        int64_t dim1Tail = ubFactorDim1_ - (quantLoop - 1) * DIM1_BLOCK_COUNT;
-        int64_t yChunkTailLen = tilingData_->numN - (quantLoop - 1) * DIM1_BLOCK_COUNT * tilingData_->mUbFactor;
+        int64_t quantLoop = CeilDiv(tilingData_->numNMxBlockNum, DIM1_BLOCK_COUNT);
+        int64_t dim1Tail = tilingData_->numNMxBlockNum - (quantLoop - 1) * DIM1_BLOCK_COUNT;
+        int64_t yChunkTailLen = tilingData_->numN - (quantLoop - 1) * DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
 
         for (int64_t j = 0; j < quantLoop; j++) {
             int64_t hasPad = 0;
