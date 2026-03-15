@@ -115,6 +115,33 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckDtype()
             Ops::Base::ToString(static_cast<ge::DataType>(yDtype_)).c_str()),
         return ge::GRAPH_FAILED);
 
+    int checkDstType = static_cast<int>(dstType_);
+    OP_CHECK_IF(
+        (yDtype_ == ge::DT_FLOAT4_E2M1 && checkDstType != 40) ||
+            (yDtype_ == ge::DT_FLOAT4_E1M2 && checkDstType != 41) ||
+            (yDtype_ == ge::DT_FLOAT8_E4M3FN && checkDstType != 36) ||
+            (yDtype_ == ge::DT_FLOAT8_E5M2 && checkDstType != 35),
+        OP_LOGE(
+            context_->GetNodeName(),
+            "y's data type[%s] and dst_type[%d] is not corresponded, y's data type: "
+            "FLOAT4_E2M1/FLOAT4_E1M2/FLOAT8_E4M3FN/FLOAT8_E5M2 correspond to dst_type: 40/41/36/35, please check.",
+            Ops::Base::ToString(static_cast<ge::DataType>(yDtype_)).c_str(), checkDstType),
+        return ge::GRAPH_FAILED);
+
+    // 暂不支持fp4的cublass方案
+    OP_CHECK_IF(
+        scaleAlg_ == 1 && Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0,
+        OP_LOGE(context_->GetNodeName(), "When y's data type is FLOAT4_E2M1/FLOAT4_E1M2, scale_alg must be set to 0."),
+        return ge::GRAPH_FAILED);
+
+    // y输出为fp8时只支持rint
+    OP_CHECK_IF(
+        Y_SUPPORT_DTYPE_FP8_SET.count(yDtype_) != 0 && roundMode_ != static_cast<int64_t>(RoundModeList::MODE_RINT),
+        OP_LOGE(
+            context_->GetNodeName(),
+            "When output y's data type is FLOAT8_E4M3FN/FLOAT8_E5M2, round_mode only support rint, please check."),
+        return ge::GRAPH_FAILED);
+
     auto outputMxScalePtr = context_->GetOutputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputMxScalePtr);
     auto mxscaleDtype = outputMxScalePtr->GetDataType();
@@ -125,8 +152,7 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckDtype()
             Ops::Base::ToString(static_cast<ge::DataType>(mxscaleDtype)).c_str()),
         return ge::GRAPH_FAILED);
 
-    auto rstdShapePtr = context_->GetOutputShape(2);
-    if (rstdShapePtr != nullptr) {
+    if (hasOutputRstd_) {
         auto outputRstdPtr = context_->GetOutputDesc(2);
         OP_CHECK_NULL_WITH_CONTEXT(context_, outputRstdPtr);
         auto rstdDtype = outputRstdPtr->GetDataType();
@@ -150,17 +176,11 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetAttr()
     const float* epsilonPtr = attrs->GetAttrPointer<float>(0);
     epsilon_ = (epsilonPtr != nullptr) ? *epsilonPtr : EPSILON_DEFAULT;
 
-    const int64_t* quantAlgPtr = attrs->GetAttrPointer<int64_t>(1);
-    quantAlg_ = (quantAlgPtr != nullptr) ? static_cast<int64_t>(*quantAlgPtr) : QUANT_ALG_DEFAULT;
+    const int64_t* scaleAlgPtr = attrs->GetAttrPointer<int64_t>(1);
+    scaleAlg_ = (scaleAlgPtr != nullptr) ? static_cast<int64_t>(*scaleAlgPtr) : QUANT_ALG_DEFAULT;
     OP_CHECK_IF(
-        quantAlg_ != 0 && quantAlg_ != 1,
-        OP_LOGE(context_->GetNodeName(), "The quant_alg[%ld] should be 0 or 1, please check.", quantAlg_),
-        return ge::GRAPH_FAILED);
-
-    // 赞不支持fp4的cublass方案
-    OP_CHECK_IF(
-        quantAlg_ == 1 && Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0,
-        OP_LOGE(context_->GetNodeName(), "When y's data type is FLOAT4_E2M1/FLOAT4_E1M2, quant_alg must be set to 0."),
+        scaleAlg_ != 0 && scaleAlg_ != 1,
+        OP_LOGE(context_->GetNodeName(), "The scale_alg[%ld] should be 0 or 1, please check.", scaleAlg_),
         return ge::GRAPH_FAILED);
 
     const char* roundModePtr = attrs->GetAttrPointer<char>(2);
@@ -173,35 +193,18 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetAttr()
                 context_->GetNodeName(), "invalid round_mode:%s; round_mode should be one of {rint, round, floor}",
                 roundModePtr),
             return ge::GRAPH_FAILED);
-        // y输出为fp8时只支持rint
-        OP_CHECK_IF(
-            Y_SUPPORT_DTYPE_FP8_SET.count(yDtype_) != 0 && roundMode != RoundModeList::MODE_RINT,
-            OP_LOGE(
-                context_->GetNodeName(),
-                "When output y's data type is FLOAT8_E4M3FN/FLOAT8_E5M2, round_mode only support rint, please check."),
-            return ge::GRAPH_FAILED);
+
         roundMode_ = static_cast<int64_t>(roundMode);
+
     } else {
         roundMode_ = ROUND_MODE_DEFAULT;
     }
 
     const int64_t* dstTypePtr = attrs->GetAttrPointer<int64_t>(3);
     dstType_ = (dstTypePtr != nullptr) ? static_cast<int64_t>(*dstTypePtr) : DST_TYPE_DEFAULT;
-    int checkDstType = static_cast<int>(dstType_);
-    OP_CHECK_IF(
-        (yDtype_ == ge::DT_FLOAT4_E2M1 && checkDstType != 40) ||
-            (yDtype_ == ge::DT_FLOAT4_E1M2 && checkDstType != 41) ||
-            (yDtype_ == ge::DT_FLOAT8_E4M3FN && checkDstType != 36) ||
-            (yDtype_ == ge::DT_FLOAT8_E5M2 && checkDstType != 35),
-        OP_LOGE(
-            context_->GetNodeName(),
-            "y's data type[%s] and dst_type[%d] is not corresponded, y's data type: "
-            "FLOAT4_E2M1/FLOAT4_E1M2/FLOAT8_E4M3FN/FLOAT8_E5M2 correspond to dst_type: 40/41/36/35, please check.",
-            Ops::Base::ToString(static_cast<ge::DataType>(yDtype_)).c_str(), checkDstType),
-        return ge::GRAPH_FAILED);
 
-    auto rstdShapePtr = context_->GetOutputShape(2);
-    hasOutputRstd_ = (rstdShapePtr != nullptr) ? 1 : 0;
+    const bool* outputRstdPtr = attrs->GetAttrPointer<bool>(4);
+    hasOutputRstd_ = (outputRstdPtr != nullptr) ? static_cast<int64_t>(*outputRstdPtr) : 0;
 
     auto inputBetaPtr = context_->GetOptionalInputDesc(2);
     hasInputBeta_ = (inputBetaPtr != nullptr) ? 1 : 0;
@@ -230,7 +233,7 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
         numM_ *= xShape.GetDim(i);
     }
     numN_ = xLastDim;
-    avgFactor_ = float(1.0)/float(numN_);
+    avgFactor_ = float(1.0) / float(numN_);
 
     if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
         OP_CHECK_IF(
@@ -283,8 +286,8 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
             Shape2String(yShape).c_str(), Shape2String(xShape).c_str()),
         return ge::GRAPH_FAILED);
 
-    auto rstdShapePtr = context_->GetOutputShape(2);
-    if (rstdShapePtr != nullptr) {
+    if (hasOutputRstd_) {
+        auto rstdShapePtr = context_->GetOutputShape(2);
         auto rstdShape = rstdShapePtr->GetStorageShape();
         OP_CHECK_IF(
             rstdShape.GetDimNum() != xShapeDimNum && rstdShape.GetDimNum() != xShapeDimNum - 1 &&
@@ -331,7 +334,7 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
         return ge::GRAPH_FAILED);
 
     auto newScaleShape = xShape;
-    newScaleShape.SetDim(xShapeDimNum -1, Ops::Base::CeilDiv( Ops::Base::CeilDiv(xLastDim, MX_BLOCK_SIZE), TWO));
+    newScaleShape.SetDim(xShapeDimNum - 1, Ops::Base::CeilDiv(Ops::Base::CeilDiv(xLastDim, MX_BLOCK_SIZE), TWO));
     newScaleShape.AppendDim(TWO);
 
     OP_CHECK_IF(
@@ -358,7 +361,7 @@ bool RmsNormDynamicMxQuantTilingBase::IsOptimizeCondition()
     if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) == 0) {
         return false;
     }
-    if (quantAlg_ != 0) {
+    if (scaleAlg_ != 0) {
         return false;
     }
     if (roundMode_ != static_cast<int64_t>(RoundModeList::MODE_RINT) &&
@@ -375,13 +378,13 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetShapeAttrsInfo()
         context_ == nullptr, OP_LOGE("RmsNormDynamicMxQuantTilingBase", "context is nullptr."),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckDtype() != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
     OP_CHECK_IF(GetAttr() != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckDtype() != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckShape() != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
     OP_LOGD(
         context_->GetNodeName(), "numM: %ld, numN: %ld, epsilon: %f, dstType: %ld, quantAlg: %ld, roundMode: %ld",
-        numM_, numN_, epsilon_, dstType_, quantAlg_, roundMode_);
+        numM_, numN_, epsilon_, dstType_, scaleAlg_, roundMode_);
 
     return ge::GRAPH_SUCCESS;
 }

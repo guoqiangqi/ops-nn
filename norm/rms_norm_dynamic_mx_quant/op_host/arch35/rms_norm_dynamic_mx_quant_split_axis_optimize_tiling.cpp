@@ -100,7 +100,7 @@ ge::graphStatus RmsNormDynamicMxQuantSplitAxisOptimizeTiling::DoOpTiling()
     tilingData_.set_groupPerTail(groupPerTail_);
     tilingData_.set_epsilon(epsilon_);
     tilingData_.set_dstType(dstType_);
-    tilingData_.set_quantAlg(quantAlg_);
+    tilingData_.set_scaleAlg(scaleAlg_);
     tilingData_.set_roundMode(roundMode_);
     tilingData_.set_isOutputRstd(hasOutputRstd_);
     tilingData_.set_isPad(isPad_);

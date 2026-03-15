@@ -48,7 +48,7 @@ public:
         isOutputRstd = tiling->isOutputRstd;
         dstType = tiling->dstType;
         roundMode = tiling->roundMode;
-        scaleAlg = tiling->quantAlg;
+        scaleAlg = tiling->scaleAlg;
         isPad = tiling->isPad;
 
         curBlockIdx = GetBlockIdx();
