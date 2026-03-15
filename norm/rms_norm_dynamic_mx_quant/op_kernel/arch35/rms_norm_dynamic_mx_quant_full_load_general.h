@@ -155,14 +155,15 @@ public:
         if (tilingData_->hasInputBeta) {
             betaLocal_ = inBetaQueue_.DeQue<T_GAMMA>();
         }
-        int64_t xGmOffset = blockIdx_ * tilingData_->mPerCore * tilingData_->numN;
+
+        int64_t usedTailCores = blockIdx_ < tilingData_->mTailCores ? blockIdx_ : tilingData_->mTailCores;
+
+        int64_t xGmOffset = blockIdx_ * (tilingData_->mPerCore + usedTailCores )* tilingData_->numN;
         int64_t rstdGmOffset = blockIdx_ * tilingData_->mPerCore;
         int64_t mxScaleGmOffset = blockIdx_ * tilingData_->mPerCore * tilingData_->numNMxBlockNumAlignedTwo;
 
         int64_t curM = tilingData_->mPerCore;
-        if (blockIdx_ == tilingData_->usedCoreNum - 1) {
-            curM = tilingData_->mLastCore;
-        }
+        curM = blockIdx_ < tilingData_->mTailCores ? (curM + 1) : curM;
 
         int64_t curMLoop = CeilDiv(curM, tilingData_->mUbFactor);
         int64_t mUbTail = curM - (curMLoop - 1) * tilingData_->mUbFactor;
