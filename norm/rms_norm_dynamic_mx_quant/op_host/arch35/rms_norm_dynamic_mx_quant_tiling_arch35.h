@@ -96,10 +96,10 @@ const std::set<ge::DataType> RSTD_SUPPORT_DTYPE_SET = {ge::DT_FLOAT};
 
 BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantFullLoadGeneralTilingData)
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
+TILING_DATA_FIELD_DEF(int64_t, mTailCores);
 TILING_DATA_FIELD_DEF(int64_t, numM);
 TILING_DATA_FIELD_DEF(int64_t, numN);
 TILING_DATA_FIELD_DEF(int64_t, mPerCore);
-TILING_DATA_FIELD_DEF(int64_t, mLastCore);
 TILING_DATA_FIELD_DEF(int64_t, mUbFactor);
 TILING_DATA_FIELD_DEF(int64_t, mxBlockSize);          // 进行微缩的数据块大小
 TILING_DATA_FIELD_DEF(int64_t, numNMxBlockAligned);
