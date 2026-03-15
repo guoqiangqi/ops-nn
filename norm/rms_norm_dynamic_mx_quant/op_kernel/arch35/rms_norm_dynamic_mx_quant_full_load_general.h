@@ -158,9 +158,10 @@ public:
 
         int64_t usedTailCores = blockIdx_ < tilingData_->mTailCores ? blockIdx_ : tilingData_->mTailCores;
 
-        int64_t xGmOffset = blockIdx_ * (tilingData_->mPerCore + usedTailCores )* tilingData_->numN;
-        int64_t rstdGmOffset = blockIdx_ * tilingData_->mPerCore;
-        int64_t mxScaleGmOffset = blockIdx_ * tilingData_->mPerCore * tilingData_->numNMxBlockNumAlignedTwo;
+        int64_t xGmOffset = (blockIdx_ * tilingData_->mPerCore + usedTailCores) * tilingData_->numN;
+        int64_t rstdGmOffset = blockIdx_ * tilingData_->mPerCore + usedTailCores;
+        int64_t mxScaleGmOffset =
+            (blockIdx_ * tilingData_->mPerCore + usedTailCores) * tilingData_->numNMxBlockNumAlignedTwo;
 
         int64_t curM = tilingData_->mPerCore;
         curM = blockIdx_ < tilingData_->mTailCores ? (curM + 1) : curM;
@@ -387,43 +388,42 @@ public:
         }
     }
 
-        // template <bool hasInputBeta = false>
+    // template <bool hasInputBeta = false>
     __aicore__ inline void ComputeY(
         LocalTensor<T_X> xLocal, LocalTensor<T_GAMMA> gammaLocal, LocalTensor<T_GAMMA> betaLocal,
-        LocalTensor<float> rstdLocal, LocalTensor<T_X> yLocal, int64_t curM) {
+        LocalTensor<float> rstdLocal, LocalTensor<T_X> yLocal, int64_t curM)
+    {
+        int64_t chunk = DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
+        int64_t chunkLoop = CeilDiv(tilingData_->numN, chunk);
+        int64_t chunkTail = tilingData_->numN - (chunkLoop - 1) * chunk;
+        int64_t xInputStride = tilingData_->numN;
+        int64_t yOutTailStride = tilingData_->numNMxBlockAligned - (chunkLoop - 1) * chunk;
 
-            int64_t chunk = DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
-            int64_t chunkLoop = CeilDiv(tilingData_->numN, chunk);
-            int64_t chunkTail = tilingData_->numN - (chunkLoop-1) * chunk;
-            int64_t xInputStride = tilingData_->numN;
-            int64_t yOutTailStride = tilingData_->numNMxBlockAligned -(chunkLoop-1) * chunk;
-
-            for (int64_t i = 0; i<chunkLoop; i++) {
-                int64_t gammaOffset = i*chunk;
-                int64_t curN = chunk;
-                int64_t curNStride = chunk;
-                if (i == chunkLoop -1) {
-                    curN = chunkTail;
-                    curNStride = yOutTailStride;
-                    Duplicate(yLocal[gammaOffset * curM], static_cast<T_X>(0), curM * yOutTailStride);
-                }
-
-                if (tilingData_->hasInputBeta) {
-                    ComputeYTask<true>(
-                        xLocal, gammaLocal, betaLocal, rstdLocal, yLocal, gammaOffset, curM, curN, curNStride);
-                } else {
-                    ComputeYTask<false>(
-                        xLocal, gammaLocal, betaLocal, rstdLocal, yLocal, gammaOffset, curM, curN, curNStride);
-                }
+        for (int64_t i = 0; i < chunkLoop; i++) {
+            int64_t gammaOffset = i * chunk;
+            int64_t curN = chunk;
+            int64_t curNStride = chunk;
+            if (i == chunkLoop - 1) {
+                curN = chunkTail;
+                curNStride = yOutTailStride;
+                Duplicate(yLocal[gammaOffset * curM], static_cast<T_X>(0), curM * yOutTailStride);
             }
 
-
+            if (tilingData_->hasInputBeta) {
+                ComputeYTask<true>(
+                    xLocal, gammaLocal, betaLocal, rstdLocal, yLocal, gammaOffset, curM, curN, curNStride);
+            } else {
+                ComputeYTask<false>(
+                    xLocal, gammaLocal, betaLocal, rstdLocal, yLocal, gammaOffset, curM, curN, curNStride);
+            }
         }
-    
+    }
+
     template <bool hasInputBeta = false>
     __aicore__ inline void ComputeYTask(
         LocalTensor<T_X> xLocal, LocalTensor<T_GAMMA> gammaLocal, LocalTensor<T_GAMMA> betaLocal,
-        LocalTensor<float> rstdLocal, LocalTensor<T_X> yLocal, int64_t gammaOffset, int64_t curM, int64_t curN, int64_t curNStride)
+        LocalTensor<float> rstdLocal, LocalTensor<T_X> yLocal, int64_t gammaOffset, int64_t curM, int64_t curN,
+        int64_t curNStride)
     {
         __local_mem__ T_X* xLocalAddr = (__local_mem__ T_X*)xLocal[gammaOffset].GetPhyAddr();
         __local_mem__ T_GAMMA* gammaLocalUbAddr = (__local_mem__ T_GAMMA*)gammaLocal[gammaOffset].GetPhyAddr();
@@ -562,8 +562,8 @@ public:
 
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
     __aicore__ inline void Compute(
-        int64_t offset, int64_t realUbFactorDim0, int64_t realUbFactorDim1, int64_t isContainPad,
-        int64_t needPadScale, int64_t yOutBurtLen) //
+        int64_t offset, int64_t realUbFactorDim0, int64_t realUbFactorDim1, int64_t isContainPad, int64_t needPadScale,
+        int64_t yOutBurtLen) //
     {
         // LocalTensor<T_X> inLocal = inXQueue_.DeQue<T_X>();
         LocalTensor<T_X> inLocal = rmsNormOutLocal_[offset];
@@ -620,7 +620,7 @@ public:
                 srcAddr, halfScaleLocalAddr, outBufferLocalAddr, totalCountInUB, loopNum);
             uint32_t inputUpdateStride = realUbFactorDim1 * tilingData_->mxBlockSize;
             uint32_t outputUpdateStride = yOutBurtLen;
-                // tilingData_->numN; //((realUbFactorDim1 - 1) * tilingData_->mxBlockSize + tailDataCountNotAlign_);
+            // tilingData_->numN; //((realUbFactorDim1 - 1) * tilingData_->mxBlockSize + tailDataCountNotAlign_);
             outBufferLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(outBufferLocal.GetPhyAddr());
             DeletePadData(outLocalAddr, outBufferLocalAddr, realUbFactorDim0, inputUpdateStride, outputUpdateStride);
         } else {
@@ -669,7 +669,7 @@ public:
         outMxScaleQueue_.FreeTensor(mxScaleLocal);
         // return;
     }
-    
+
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
     __aicore__ inline void ComputeData( //
         __ubuf__ T_X* srcAddr, __ubuf__ uint16_t* halfScaleLocalAddr, __ubuf__ int8_t* outLocalAddr,
@@ -1087,8 +1087,7 @@ public:
     }
 
     __aicore__ inline void PadScaleData(
-        __ubuf__ int8_t* outLocalAddr, __ubuf__ int8_t* inLocalAddr, uint16_t loopNum,
-        uint32_t inputUpdateStride)
+        __ubuf__ int8_t* outLocalAddr, __ubuf__ int8_t* inLocalAddr, uint16_t loopNum, uint32_t inputUpdateStride)
     {
         __VEC_SCOPE__
         {
