@@ -83,7 +83,7 @@ public:
             // transposeVarTileForward.Process();
 
             auto srcLocal = this->allUbLocal.template ReinterpretCast<float>();
-            uint64_t h = 32;
+            uint64_t h = 10;
             uint64_t w = 32;
             auto dstLocal = this->allUbLocal[h * w * 4].template ReinterpretCast<float>();
             CreateVecIndex(srcLocal, (float)(0), h * w);
