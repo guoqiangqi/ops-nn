@@ -77,17 +77,17 @@ def process_output_format(out, output_format, input_format):
 
 def convert_output_dtype(out, output_dtype):
     """Convert output to specified dtype"""
-    if output_dtype.name == 'float16':
+    if output_dtype == 'float16':
         out = due_fp16_overflow(out).astype(np.float16)
-    elif output_dtype.name == 'float32':
+    elif output_dtype == 'float32':
         out = out.astype(np.float32)
-    elif output_dtype.name == 'bfloat16':
+    elif output_dtype == 'bfloat16':
         out = due_fp16_overflow(out).astype(BFLOAT16)
-    elif output_dtype.name == 'hifloat8':
+    elif output_dtype == 'hifloat8':
         out = out.astype(HIFLOAT8)
-    elif output_dtype.name == 'float8_e4m3fn':
+    elif output_dtype == 'float8_e4m3fn':
         out = out.astype(FLOAT8_E4M3FN)
-    elif output_dtype.name == 'int8':
+    elif output_dtype == 'int8':
         out = out.astype(np.int8)
     else:
         raise ValueError(
