@@ -723,7 +723,7 @@ def get_target_name(target_conf) -> str:
     return target_name
 
 
-def expand_dir(file_info: FileInfo, get_dst_target_func: Callable[[FileInfo], str],  env: ParseEnv):
+def expand_dir(file_info: FileInfo, get_dst_target_func: Callable[[FileInfo], str], env: ParseEnv):
     """
     如果file_info中配置的路径是文件夹，需要展开到文件
     """
