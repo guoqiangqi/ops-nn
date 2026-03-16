@@ -326,6 +326,50 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel()
     return true;
 }
 
+void QuantBatchMatmulV4MsdTiling::SetMatmulTilingFromBasicTiling()
+{
+    tilingData_->matmulTiling.M = inputParams_.GetTotalMatmulApiMSize(basicTiling_.baseM);
+    tilingData_->matmulTiling.N = inputParams_.nSize;
+    tilingData_->matmulTiling.Ka = inputParams_.kSize;
+    tilingData_->matmulTiling.Kb = inputParams_.kSize;
+    tilingData_->matmulTiling.usedCoreNum = basicTiling_.usedCoreNum;
+    tilingData_->matmulTiling.singleCoreM = basicTiling_.baseM;
+    tilingData_->matmulTiling.singleCoreN = basicTiling_.baseN;
+    tilingData_->matmulTiling.singleCoreK = basicTiling_.singleCoreK;
+    tilingData_->matmulTiling.baseM = basicTiling_.baseM;
+    tilingData_->matmulTiling.baseN = basicTiling_.baseN;
+    tilingData_->matmulTiling.baseK = basicTiling_.baseK;
+    tilingData_->matmulTiling.depthA1 = basicTiling_.depthA1;
+    tilingData_->matmulTiling.depthB1 = basicTiling_.depthB1;
+    tilingData_->matmulTiling.stepM = basicTiling_.stepM;
+    tilingData_->matmulTiling.stepN = basicTiling_.stepN;
+    tilingData_->matmulTiling.stepKa = basicTiling_.stepKa;
+    tilingData_->matmulTiling.stepKb = basicTiling_.stepKb;
+    tilingData_->matmulTiling.iterateOrder = basicTiling_.iterateOrder;
+    tilingData_->matmulTiling.dbL0C = basicTiling_.dbL0c;  // 1: off, 2:on
+
+    tilingData_->groupSize = inputParams_.groupSize;
+    tilingData_->kSize = inputParams_.kSize;
+    tilingData_->nSize = inputParams_.nSize;
+    tilingData_->mSize = actualMSize;
+    tilingData_->ubCalSize = 32U * 256U;
+    tilingData_->vBaseM = 32;
+    tilingData_->ubRestBytes = 9U * 32U * 256U;
+    tilingData_->parallNum = 4;
+    // tilingData_.tileL2cacheTiling.mTileCntL2 = basicTiling_.mTileCntl2;
+    // tilingData_.tileL2cacheTiling.nTileCntL2 = basicTiling_.nTileCntl2;
+    // tilingData_.tileL2cacheTiling.mTileBlock = basicTiling_.mTileBlock;
+    // tilingData_.tileL2cacheTiling.nTileBlock = basicTiling_.nTileBlock;
+    // tilingData_.tileL2cacheTiling.calOrder = basicTiling_.calOrder;
+    // tilingData_.tileL2cacheTiling.isBasicTiling = 1U;
+    // tilingData_.params.isMClash = basicTiling_.isMclash;  // 判断是不是冲突的标志位
+    // tilingData_.params.isNClash = basicTiling_.isNclash;
+    // tilingData_.params.batchA = inputParams_.batchA;
+    // tilingData_.params.batchB = inputParams_.batchB;
+    // tilingData_.params.batchC = inputParams_.batchC;
+    // tilingData_.params.biasThreeDim = static_cast<uint32_t>(inputParams_.batchBias > 1);
+}
+
 
 bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerGroup()
 {
