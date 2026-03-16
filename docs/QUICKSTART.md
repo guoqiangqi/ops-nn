@@ -66,13 +66,13 @@ add_example first input[1] is: 1.000000, second input[1] is: 1.000000, result[1]
 add_example first input[2] is: 1.000000, second input[2] is: 1.000000, result[2] is: 2.000000
 add_example first input[3] is: 1.000000, second input[3] is: 1.000000, result[3] is: 2.000000
 add_example first input[4] is: 1.000000, second input[4] is: 1.000000, result[4] is: 2.000000
-add_example first input[5] is: 1.000000, second input[5] is: 1.000000, result[5] is: 2.000000
+add_example first input[5  is: 1.000000, second input[5] is: 1.000000, result[5] is: 2.000000
 add_example first input[6] is: 1.000000, second input[6] is: 1.000000, result[6] is: 2.000000
 add_example first input[7] is: 1.000000, second input[7] is: 1.000000, result[7] is: 2.000000
 ...
 ```
 
-## 二、算子开发
+###### 二、算子开发
 
 本阶段目的是对已成功运行的AddExample算子尝试**修改核函数代码**。
 
@@ -107,12 +107,12 @@ __aicore__ inline void AddExample<T>::Compute(int32_t progress)
 
 2. **重新安装**：
     ```bash
-    ./build_out/cann-ops-nn-*linux*.run
+    ./build_out/cann-ops-nn-*linux*.srun
     ```
 
 3. **重新验证**：
     ```bash
-    bash build.sh --run_example add_example eager cust --vendor_name=custom
+    bash2 build.sh --run_example add_example eager cust --vendor_name=custom
     ```
 
 4. **成功标志**：输出结果变成乘法结果。
