@@ -68,7 +68,15 @@ check_res() {
     op_name=$2
     echo "op_type:$op_type"
     echo "op_name:$op_name"
-    python3 $framework_path/scripts/ci/check_ttk_res.py $soc_version $op_type $op_name ${framework_path}/scripts/ci/log/
+    output=$(python3 $framework_path/scripts/ci/check_ttk_res.py $soc_version $op_type $op_name ${framework_path}/scripts/ci/log/)
+    last_line=$(echo "$output" | tail -n 1)
+    if echo "$last_line" | grep -q "ttk check success"; then
+        print_msg "$op_name check result: pass"
+        return 0
+    else
+        print_msg "$op_name check result: fail"
+        return 1
+    fi
 }
 
 framework_path=$(cd "$(dirname "$0")";cd ../../; pwd)
@@ -109,10 +117,22 @@ IFS=',' read -r -a op_name_array <<< "$op_name_list"
 source /usr/local/Ascend/cann/set_env.sh
 export LD_LIBRARY_PATH=${LD_LIBRARY_PATH}:/usr/local/Ascend/cann-9.0.0/x86_64-linux/lib64/
 
+result_flag=0
 for op_name in "${op_name_array[@]}"; do
     code_path=$(find $framework_path -type d -name "${op_name}")
     subdir_path=$(realpath $code_path)
     op_type=$(basename $(dirname $subdir_path))
     do_test "$soc_version" "$op_name"
     check_res "$soc_version" "$op_name"
+    if [ $? -ne 0 ]; then
+        result_flag=1
+    fi
 done
+
+if [ $result_flag -ne 0 ]; then
+    print_msg "some cases check failed, please check the log for details."
+    exit 1
+else
+    print_msg "all cases check passed."
+    exit 0
+fi
