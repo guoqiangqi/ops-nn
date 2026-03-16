@@ -83,16 +83,29 @@ public:
             // transposeVarTileForward.Process();
 
             // auto srcLocal = this->allUbLocal.template ReinterpretCast<float>();
-            // uint64_t h = 32; //转置后。即转置前的col
-            // uint64_t w = 10;
+            // uint64_t h = 8; //转置后。即转置前的col
+            // uint64_t w = 20;
+            // uint64_t halign = (h + 16 - 1) / 16 * 16;
+            // uint64_t walign = (w + 16 - 1) / 16 * 16;
             // auto dstLocal = this->allUbLocal[h * w * 4].template ReinterpretCast<float>();
             // CreateVecIndex(srcLocal, (float)(0), h * w);
             // PIPE_V_S();
+            // if (GetBlockIdx() == 0) {
+            //     for (uint64_t i = 0 ; i < h * w; i++) {
+            //         PRINTF("%f ", srcLocal.GetValue(i));
+            //     }
+
+            //     PRINTF("\n");
+            //     PRINTF("###################################################\n");
+            // }
             // TransposeFloat(dstLocal, srcLocal, h, w);
             // PIPE_V_S();
             // if (GetBlockIdx() == 0) {
-            //     for (uint64_t i = 0 ; i < h * w; i++) {
-            //         PRINTF("%f ", dstLocal.GetValue(i));
+            //     for (uint64_t i = 0 ; i < halign; i++) {
+            //         for (uint64_t j = 0; j < walign; j++) {
+            //             PRINTF("%f ", dstLocal.GetValue(i * halign + j));
+            //         }
+            //         PRINTF("\n");
             //     }
             // }
 
@@ -272,7 +285,6 @@ public:
             transposeDataTileBackward.Init(xDstGm, this->xGm, this->allUbLocal);
             transposeDataTileBackward.SetShape(tileSize, this->xDim0, i * partSize, this->xDim1);
             transposeDataTileBackward.SetCoreNums(this->coreNums);
-            transposeDataTileBackward.SetGatherIndicesId(-1);
             transposeDataTileBackward.Process();
             SyncAll();
         }
