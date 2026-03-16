@@ -16,8 +16,6 @@
 #ifndef CONV3D_BP_UTIL_H
 #define CONV3D_BP_UTIL_H
 
-#include "kernel_operator.h"
-
 static __aicore__ inline uint64_t ShiftCeilBlockCube(uint64_t a)
 {
     return (a + 15) >> 4; // 4: bit; 15: 2**4 - 1
