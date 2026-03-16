@@ -315,7 +315,8 @@ bool QuantBatchMatmulV3Checker::CheckDtypesInRange() const
 bool QuantBatchMatmulV3Checker::CheckDtype4WeightNz() const
 {
     OP_TILING_CHECK(
-        !(inputParams_.aDtype == ge::DT_INT8 || inputParams_.aDtype == ge::DT_FLOAT4_E2M1 || 
+        !(inputParams_.aDtype == ge::DT_INT8 ||
+          (inputParams_.aDtype == ge::DT_FLOAT4_E2M1 && inputParams_.bDtype == ge::DT_FLOAT4_E2M1) ||
           (inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN && inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN)),
         CUBE_INNER_ERR_REPORT(
             inputParams_.opName,
@@ -326,7 +327,7 @@ actual x1 is %s, x2 is %s.",
         return false);
     OP_TILING_CHECK(
         ((inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN && inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN) ||
-         (inputParams_.aDtype == ge::DT_FLOAT4_E2M1 && inputParams_.bDtype == ge::DT_FLOAT4_E2M1))&&
+         (inputParams_.aDtype == ge::DT_FLOAT4_E2M1 && inputParams_.bDtype == ge::DT_FLOAT4_E2M1)) &&
             !(inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 && inputParams_.perTokenScaleDtype == ge::DT_FLOAT8_E8M0),
         CUBE_INNER_ERR_REPORT(inputParams_.opName,
                               "When format of x2 is FRACTAL_NZ and input dtype is FLOAT8_E4M3FN or FLOAT4_E2M1, scale \
@@ -795,7 +796,7 @@ but it is %zu while n is %lu.",
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::ExtraInputCheck(const gert::Shape &weightShape) const
+bool QuantBatchMatmulV3Checker::ExtraInputCheck() const
 {
     bool isFloatInput = std::find(LOW_FLOAT_INPUT_LIST.begin(), LOW_FLOAT_INPUT_LIST.end(), inputParams_.aDtype)
                             == LOW_FLOAT_INPUT_LIST.end();
@@ -907,7 +908,7 @@ bool QuantBatchMatmulV3Checker::CheckShape(const std::vector<gert::Shape *> &man
          !CheckInputValidInMxPerGroupMode(x2Shape, scaleShape, pertokenShape, dimValueOfMKN))) {
         return false;
     }
-    if (!ExtraInputCheck(x2Shape)) {
+    if (!ExtraInputCheck()) {
         return false;
     }
     return true;
