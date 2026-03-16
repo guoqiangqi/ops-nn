@@ -26,12 +26,6 @@ const int64_t kCast1CaptureIdx = 3l;
 
 const int64_t kGammaInputIndex = 2;
 const int64_t kBetaInputIndex = 3;
-const bool KGammaExist = true;
-const bool KGammaNotExist = false;
-const bool KBetaExist = true;
-const bool KBetaNotExist = false;
-const bool KCast1AsOutput = true;
-const bool KCast1NotAsOutput = false;
 
 bool GetOptionalInputIfExist(const GNode& node, int32_t input_index, TensorDesc& input_desc)
 {
@@ -63,24 +57,37 @@ bool IsOptionalInputDescAsExpect(const TensorDesc& input_desc, const Shape& x1_s
     return true;
 }
 
-PatternUniqPtr MakePatternForLayernormV4(bool is_gamma_exist, bool is_beta_exist, bool make_cast1_as_output)
+std::string GetPatternNameByParamConfig(const std::array<bool, 6> &param_config){
+	auto pattern_name = param_config[0] ? kPassName + "Cast1" : kPassName;
+    pattern_name = param_config[1] ? kPassName + "Gamma" : kPassName;
+    pattern_name = param_config[2] ? kPassName + "Beta" : kPassName;
+    pattern_name = param_config[3] ? pattern_name + "Add2" : pattern_name;
+    pattern_name = param_config[4] ? pattern_name + "BiasFirst" : pattern_name + "BiasSecond";
+    pattern_name = param_config[5] ? pattern_name + "AddFirst" : pattern_name + "AddSecond";
+	return pattern_name;
+}
+
+PatternUniqPtr MakePatternForLayernormV4(const std::array<bool, 6> &param_config)
 {
-    auto pattern_name = make_cast1_as_output ? "S2" : "S1";
+    auto pattern_name = GetPatternNameByParamConfig(param_config);
     auto graph_builder = es::EsGraphBuilder(pattern_name);
     auto [x1, x2, bias, normalized_shape] = graph_builder.CreateInputs<4>();
-    auto add1 = x2 + bias;
-    auto add2 = x1 + add1;
+	auto add1 = param_config[4]? bias + x2 : x2 + bias;
+    auto add2 = param_config[5]? add1 + x1 : x1 + add1;
     auto cast1 = es::Cast(add2, DT_FLOAT);
     int64_t cur_data_index = 3;
-    es::EsTensorHolder gamma = is_gamma_exist ? graph_builder.CreateInput(++cur_data_index) : nullptr;
-    es::EsTensorHolder beta = is_beta_exist ? graph_builder.CreateInput(++cur_data_index) : nullptr;
+    es::EsTensorHolder gamma = param_config[1] ? graph_builder.CreateInput(++cur_data_index) : nullptr;
+    es::EsTensorHolder beta = param_config[2] ? graph_builder.CreateInput(++cur_data_index) : nullptr;
 
     auto [y, mean, rstd] = es::LayerNormV4(cast1, normalized_shape, gamma, beta);
     y = es::Cast(y, DT_FLOAT16);
 
     std::vector<es::EsTensorHolder> pattern_outputs = {y, mean, rstd};
-    if (make_cast1_as_output) {
+    if (param_config[0]) { // param_config[0]表示是否将cast1作为输出
         pattern_outputs.emplace_back(cast1);
+    }
+	if (param_config[3]) { // param_config[3]表示是否将add2作为输出
+        pattern_outputs.emplace_back(add2);
     }
     auto graph = graph_builder.BuildAndReset(pattern_outputs);
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
@@ -285,13 +292,11 @@ es::EsTensorHolder GetOrFillOptionalInput(
 std::vector<PatternUniqPtr> AddLayerNormV4FusionPass::Patterns()
 {
     std::vector<PatternUniqPtr> pattern_graphs;
-    pattern_graphs.emplace_back(MakePatternForLayernormV4(KGammaExist, KBetaExist, KCast1NotAsOutput));
-    pattern_graphs.emplace_back(MakePatternForLayernormV4(KGammaNotExist, KBetaNotExist, KCast1NotAsOutput));
-    pattern_graphs.emplace_back(MakePatternForLayernormV4(KGammaExist, KBetaNotExist, KCast1NotAsOutput));
-
-    pattern_graphs.emplace_back(MakePatternForLayernormV4(KGammaExist, KBetaExist, KCast1AsOutput));
-    pattern_graphs.emplace_back(MakePatternForLayernormV4(KGammaNotExist, KBetaNotExist, KCast1AsOutput));
-    pattern_graphs.emplace_back(MakePatternForLayernormV4(KGammaExist, KBetaNotExist, KCast1AsOutput));
+	// 遍历所有参数情况
+	for (int i = 0; i < 64; ++i) {
+		std::array<bool, 6> param_config{(i & 1) != 0, (i & 2) != 0, (i & 4) != 0, (i & 8) != 0), (i & 16) != 0, (i & 32) != 0};
+	    pattern_graphs.emplace_back(MakePatternForLayernormV4(param_config));
+	}
     return pattern_graphs;
 }
 
@@ -312,6 +317,14 @@ bool AddLayerNormV4FusionPass::MeetRequirements(const std::unique_ptr<MatchResul
     }
     if (IsCast1HasControlEdge(match_result, kCast1CaptureIdx, kPassName)) {
         OPS_LOG_D(kPassName.c_str(), "Not support cast_1 have control edge.");
+        return false;
+    }
+    NodeIo layer_norm_output;
+    OP_LOGE_IF(
+        match_result->GetCapturedTensor(kLayerNormV4CaptureIdx, layer_norm_output) != SUCCESS, false, kPassName,
+        "Failed to get layernorm in meetrequirements");
+    auto y_output_nodes = layer_norm_output.node.GetOutDataNodesAndPortIndexs(0);
+    if (y_output_nodes.size() != 1) {
         return false;
     }
     return true;
