@@ -491,7 +491,7 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::CheckShape()
     auto yDtype = outputYPtr->GetDataType();
     if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype) != 0) {
         OP_CHECK_IF(
-            GetRemainder(xShape.GetDim(xShape.GetDimNum() - 1), DIGIT_TWO) != 0,
+            GetRemainder(static_cast<uint64_t>(xShape.GetDim(xShape.GetDimNum() - 1)), DIGIT_TWO) != 0,
             OP_LOGE(
                 context_->GetNodeName(),
                 "When output y's data type is FLOAT4_E2M1/FLOAT4_E1M2, the last axis should be even, please check."),
