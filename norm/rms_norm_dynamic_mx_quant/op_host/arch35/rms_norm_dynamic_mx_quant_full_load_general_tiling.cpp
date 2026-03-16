@@ -59,7 +59,6 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
             context_->GetNodeName(), "fused input shape (%ld, %ld) too large, full_load_template out of ub[%ld].",
             numM_, numN_, ubSize_),
         return ge::GRAPH_FAILED);
-    mUbFactor = 1;
 
     tilingData_.set_usedCoreNum(usedCoreNum_);
     tilingData_.set_mTailCores(mTailCores);
