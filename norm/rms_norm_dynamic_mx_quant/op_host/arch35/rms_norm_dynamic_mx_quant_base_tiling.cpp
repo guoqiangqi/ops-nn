@@ -386,6 +386,19 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
+// ============== Tiling ==============
+ge::graphStatus TilingForRmsNormDynamicMxQuant(gert::TilingContext* context)
+{
+    if (context == nullptr) {
+        OP_LOGE("RmsNormDynamicMxQuant", "Tiling context is nullptr");
+        return ge::GRAPH_FAILED;
+    }
+
+    OP_LOGD(context->GetNodeName(), "TilingForRmsNormDynamicMxQuant enter");
+
+    return TilingRegistry::GetInstance().DoTilingImpl(context);
+}
+
 // ============== TilingPrepare ==============
 ge::graphStatus TilingPrepareForRmsNormDynamicMxQuant(gert::TilingParseContext* context)
 {
@@ -414,19 +427,6 @@ ge::graphStatus TilingPrepareForRmsNormDynamicMxQuant(gert::TilingParseContext* 
         compileInfo->coreNum, compileInfo->ubSize);
 
     return ge::GRAPH_SUCCESS;
-}
-
-// ============== Tiling ==============
-ge::graphStatus TilingForRmsNormDynamicMxQuant(gert::TilingContext* context)
-{
-    if (context == nullptr) {
-        OP_LOGE("RmsNormDynamicMxQuant", "Tiling context is nullptr");
-        return ge::GRAPH_FAILED;
-    }
-
-    OP_LOGD(context->GetNodeName(), "TilingForRmsNormDynamicMxQuant enter");
-
-    return TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
 // ============== Register ==============
