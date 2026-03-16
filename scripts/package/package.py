@@ -474,7 +474,7 @@ def check_path_is_conflict(xml_config):
         CommLog.cilog_info('intersection:{}'.format(install_path_list & pkg_softlink_list))
         CommLog.cilog_info('path conflicting: pkg_inner_softlink dir equals install_path!!')
         return FAIL
-    return SUCCESS
+    return SUCC
 
 
 def checksum_value(limit_value, release_dir):
@@ -674,7 +674,7 @@ def main(pkg_name='', xml_file='', main_args=None):
     """
     功能描述: 执行打包流程(解析配置--->生成文件列表--->执行拷贝/打包动作)
     参数: pkg_name, os_arch, type
-    返回值: SUCCESS/FAIL
+    返回值:SUCC/FAIL
     """
     delivery_dir = os.path.join(TOP_DIR, DELIVERY_PATH)
     if not os.path.exists(delivery_dir):
