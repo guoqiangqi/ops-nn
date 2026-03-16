@@ -393,7 +393,7 @@ void QuantBatchMatmulV4MsdTiling::InitCompileInfo()
     compileInfo_= compileInfo;
 }
 
-void QuantBatchMatmulV4MsdTiling::InitPlatformInfo(const QuantBatchMatmulV4CompileInfo* compileInfoPtr_, matmul_tiling::PlatformInfo& platformInfo) const
+void QuantBatchMatmulV4MsdTiling::InitPlatformInfo(const QuantBatchMatmulV3CompileInfo* compileInfoPtr_, matmul_tiling::PlatformInfo& platformInfo) const
 {
     platformInfo.socVersion = compileInfoPtr_->socVersion;
     platformInfo.l1Size = compileInfoPtr_->l1Size;

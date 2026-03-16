@@ -62,7 +62,7 @@ protected:
     bool AnalyzeYOffsetInputs();
     // void Reset();
     void InitCompileInfo();
-    void InitPlatformInfo(const QuantBatchMatmulV4CompileInfo* compileInfoPtr_, matmul_tiling::PlatformInfo& platformInfo) const;
+    void InitPlatformInfo(const QuantBatchMatmulV3CompileInfo* compileInfoPtr_, matmul_tiling::PlatformInfo& platformInfo) const;
     ge::graphStatus CheckContext();
     ge::graphStatus InstantiateTilingData();
     void PrintTilingData() const;
