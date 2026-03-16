@@ -26,11 +26,9 @@ namespace optiling {
 using namespace IndexFill;
 
 constexpr uint64_t BUFFER_NUM = 2;
-constexpr uint64_t DCACHE_SIZE_SIMT = 32 * 1024;
 constexpr uint64_t SPLITQ_SIZE = 2048;
 constexpr uint64_t MAX_MASK_SIZE = 2048;
 constexpr uint64_t SIMD_THRESHPLD = 128;
-constexpr uint64_t SIMD_RESERVED_SIZE = static_cast<uint64_t>(8) * 1024;
 
 bool IndexFillSimdTiling::IsCapable()
 {
@@ -74,7 +72,7 @@ void IndexFillSimdTiling::CalcUsedCoreNum()
 void IndexFillSimdTiling::CalcUBBlock()
 {
     OP_LOGI(context_->GetNodeName(), "-----CalcUBBlock enter 01---");
-    ubSize_ = ubSize_ - SIMD_RESERVED_SIZE - DCACHE_SIZE_SIMT;
+    ubSize_ = ubSize_ - SIMT_DCACHE_SIZE;
     uint64_t ubBlock = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_));
     uint64_t oneBlockNum = ubBlock / inputData.dtypeSize;
 

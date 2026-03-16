@@ -26,6 +26,8 @@ namespace optiling
 {
 using namespace IndexFill;
 
+constexpr uint64_t DCACHE_SIZE_SIMT = 128 * 1024;
+
 bool IndexFillSimtTiling::IsCapable()
 {
     return true;
@@ -59,7 +61,7 @@ void IndexFillSimtTiling::DoUBTiling()
         // 判断numelPerCore是否超过ub大小，进行ub切分
         int64_t oneBlockNum = Ops::Base::GetUbBlockSize(context_) / inputData.dtypeSize;
         // maxUbAvailable表示ub最大能承载的元素数
-        int64_t maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>((ubSize_ - SIMT_DCACHE_SIZE - UB_RESVERVED_SIZE) / N_BUFFER / inputData.dtypeSize), oneBlockNum);
+        int64_t maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>((ubSize_ - DCACHE_SIZE_SIMT) / N_BUFFER / inputData.dtypeSize), oneBlockNum);
         int64_t ubFactor = std::min(numelPerCore, maxUbAvailable);
 
         blockSize = ubFactor;
