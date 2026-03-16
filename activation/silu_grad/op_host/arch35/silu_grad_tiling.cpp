@@ -52,7 +52,7 @@ ge::graphStatus SiluGradTiling::GetPlatformInfo()
         coreNum = ascendcPlatform.GetCoreNumAiv();
         uint64_t ubSizePlatForm;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
-        ubSize = ubSizePlatForm;
+        ubSize = static_cast<int64_t>(ubSizePlatForm);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -190,7 +190,7 @@ ge::graphStatus SiluGradTiling::DoOpTiling()
     }
 
     tilingKey_ = GenerateTilingKey(broadcastTilingData.innerKey);
-    blockNum = broadcastTilingData.blockNum;
+    blockNum = static_cast<uint64_t>(broadcastTilingData.blockNum);
     tilingData.set_blockFormer(broadcastTilingData.blockFormer);
     tilingData.set_ubFormer(broadcastTilingData.ubFormer);
     tilingData.set_ubOuter(broadcastTilingData.ubOuter);
