@@ -284,26 +284,15 @@ int main()
               numRows, numCols, scaleNum, isFp4);
     fflush(stdout);
 
-    // Compute aligned output buffer sizes.
-    // Kernel writes output with aligned strides (all 32-byte multiples) so that
-    // DataCopyPad GM destination addresses are always 32-byte aligned.
-    // These sizes must match the kernel's yUbStride / scaleUbStride calculations.
-    const int64_t ELEM_BYTES_HOST = useFp32Input ? 4 : 2;  // fp32=4, bf16/fp16=2
-    int64_t numColAlign_host = ((numCols * ELEM_BYTES_HOST + 31) / 32) * 32 / ELEM_BYTES_HOST;
-    const int64_t VL_BF16_HOST = 128;  // VL_SIZE(256) / sizeof(bf16)(2)
-    int64_t dataLoopNum_host = (numCols + VL_BF16_HOST * 2 - 1) / (VL_BF16_HOST * 2);  // ceil(numCols/256)
-    int64_t yUbStride_host;
-    if (isFp4) {
-        int64_t fp4Write   = dataLoopNum_host * 2 * 64;
-        int64_t fp4Nominal = numColAlign_host / 2;
-        yUbStride_host = (fp4Write > fp4Nominal) ? fp4Write : fp4Nominal;
-    } else {
-        yUbStride_host = dataLoopNum_host * 4 * 64;  // fp8WriteStride (256-byte multiple)
-    }
+    // Logical output sizes (kernel writes tight-packed with logical GM strides).
     int64_t scaleNumAlign_host = ((scaleNum + 1) / 2) * 2;  // CeilAlign(scaleNum, 2)
-    int64_t scaleUbStride_host = ((scaleNumAlign_host + 31) / 32) * 32;
-    LOG_PRINT("AlignedSizes: numColAlign=%ld, yUbStride=%ld, scaleUbStride=%ld\n",
-              numColAlign_host, yUbStride_host, scaleUbStride_host);
+    int64_t yLogicalBytesPerRow = isFp4 ? (numCols / 2) : numCols;
+    int64_t yTotalBytes = numRows * yLogicalBytesPerRow;
+    int64_t scaleTotalBytes = numRows * scaleNumAlign_host;
+    const int64_t ELEM_BYTES_HOST = useFp32Input ? 4 : 2;
+    int64_t xOutTotalBytes = numRows * numCols * ELEM_BYTES_HOST;
+    LOG_PRINT("LogicalSizes: yPerRow=%ld, scalePerRow=%ld, xOutPerRow=%ld\n",
+              yLogicalBytesPerRow, scaleNumAlign_host, numCols * ELEM_BYTES_HOST);
 
     // Debug: print critical environment variables
     const char* envVars[] = {"ASCEND_HOME_PATH", "ASCEND_OPP_PATH", "ASCEND_CUSTOM_OPP_PATH",
@@ -582,22 +571,22 @@ int main()
     aclTensor* mxscaleTensor = nullptr;
     aclTensor* xOutTensor   = nullptr;
 
-    // y output: allocate aligned buffer (kernel writes with yUbStride per row)
+    // y output: logical allocation (kernel writes tight-packed with yLogicalBytesPerRow per row)
     aclDataType yAclType = static_cast<aclDataType>(dstType);
     ret = CreateOutputAclTensor(yShape, 1, &yDeviceAddr, yAclType, &yTensor,
-                                static_cast<size_t>(numRows * yUbStride_host));
+                                static_cast<size_t>(yTotalBytes) + 32);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // mxscale: fp8_e8m0, allocate aligned buffer (kernel writes with scaleUbStride per row)
+    // mxscale: fp8_e8m0, logical allocation
     ret = CreateOutputAclTensor(mxscaleShape, 1, &mxscaleDeviceAddr,
                                 aclDataType::ACL_FLOAT8_E8M0, &mxscaleTensor,
-                                static_cast<size_t>(numRows * scaleUbStride_host));
+                                static_cast<size_t>(scaleTotalBytes) + 32);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // x_out: same dtype as input, allocate aligned buffer (kernel writes numColAlign elems/row)
+    // x_out: same dtype as input, logical allocation
     size_t xOutElemBytes = useFp32Input ? 4 : 2;
     ret = CreateOutputAclTensor(xOutShape, xOutElemBytes, &xOutDeviceAddr, inputAclType, &xOutTensor,
-                                static_cast<size_t>(numRows * numColAlign_host * xOutElemBytes));
+                                static_cast<size_t>(xOutTotalBytes) + 32);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // rstd: float32, one value per row, aligned to 32 bytes
@@ -649,35 +638,32 @@ int main()
     // -----------------------------------------------------------------------
     // 8. Copy output from device to host and save to binary files
     // -----------------------------------------------------------------------
-    // y output: copy back aligned bytes (kernel wrote with yUbStride per row)
-    int64_t yBytesAligned = numRows * yUbStride_host;
-    std::vector<uint8_t> yHostData(static_cast<size_t>(yBytesAligned));
-    ret = aclrtMemcpy(yHostData.data(), static_cast<size_t>(yBytesAligned),
-                      yDeviceAddr, static_cast<size_t>(yBytesAligned),
+    // y output: copy back logical bytes (kernel writes tight-packed)
+    std::vector<uint8_t> yHostData(static_cast<size_t>(yTotalBytes));
+    ret = aclrtMemcpy(yHostData.data(), static_cast<size_t>(yTotalBytes),
+                      yDeviceAddr, static_cast<size_t>(yTotalBytes),
                       ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS,
         LOG_PRINT("copy y from device to host failed. ERROR: %d\n", ret); return ret);
-    SaveBinaryFile("output_y.bin", yHostData.data(), static_cast<size_t>(yBytesAligned));
+    SaveBinaryFile("output_y.bin", yHostData.data(), static_cast<size_t>(yTotalBytes));
 
-    // mxscale: copy back aligned bytes (kernel wrote with scaleUbStride per row)
-    int64_t mxscaleBytesAligned = numRows * scaleUbStride_host;
-    std::vector<uint8_t> mxscaleHostData(static_cast<size_t>(mxscaleBytesAligned));
-    ret = aclrtMemcpy(mxscaleHostData.data(), static_cast<size_t>(mxscaleBytesAligned),
-                      mxscaleDeviceAddr, static_cast<size_t>(mxscaleBytesAligned),
+    // mxscale: copy back logical bytes
+    std::vector<uint8_t> mxscaleHostData(static_cast<size_t>(scaleTotalBytes));
+    ret = aclrtMemcpy(mxscaleHostData.data(), static_cast<size_t>(scaleTotalBytes),
+                      mxscaleDeviceAddr, static_cast<size_t>(scaleTotalBytes),
                       ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS,
         LOG_PRINT("copy mxscale from device to host failed. ERROR: %d\n", ret); return ret);
-    SaveBinaryFile("output_mxscale.bin", mxscaleHostData.data(), static_cast<size_t>(mxscaleBytesAligned));
+    SaveBinaryFile("output_mxscale.bin", mxscaleHostData.data(), static_cast<size_t>(scaleTotalBytes));
 
-    // x_out: copy back aligned bytes (kernel wrote numColAlign elems/row)
-    int64_t xOutBytesAligned = numRows * numColAlign_host * static_cast<int64_t>(xOutElemBytes);
-    std::vector<uint8_t> xOutHostData(static_cast<size_t>(xOutBytesAligned));
-    ret = aclrtMemcpy(xOutHostData.data(), static_cast<size_t>(xOutBytesAligned),
-                      xOutDeviceAddr, static_cast<size_t>(xOutBytesAligned),
+    // x_out: copy back logical bytes
+    std::vector<uint8_t> xOutHostData(static_cast<size_t>(xOutTotalBytes));
+    ret = aclrtMemcpy(xOutHostData.data(), static_cast<size_t>(xOutTotalBytes),
+                      xOutDeviceAddr, static_cast<size_t>(xOutTotalBytes),
                       ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS,
         LOG_PRINT("copy x_out from device to host failed. ERROR: %d\n", ret); return ret);
-    SaveBinaryFile("output_x.bin", xOutHostData.data(), static_cast<size_t>(xOutBytesAligned));
+    SaveBinaryFile("output_x.bin", xOutHostData.data(), static_cast<size_t>(xOutTotalBytes));
 
     // rstd: copy back float32 values
     std::vector<uint8_t> rstdHostData(rstdAllocBytes);
@@ -699,13 +685,13 @@ int main()
     const char* yTypeStr = isFp4 ? (dstType == 40 ? "fp4_e2m1" : "fp4_e1m2") :
                            (dstType == 36 ? "fp8_e4m3fn" : "fp8_e5m2");
     LOG_PRINT("\n--- y (%s, raw hex) first 16 bytes ---\n", yTypeStr);
-    for (int64_t i = 0; i < 16 && i < yBytesAligned; i++) {
+    for (int64_t i = 0; i < 16 && i < yTotalBytes; i++) {
         LOG_PRINT("  y[%ld] = 0x%02X\n", i, yHostData[static_cast<size_t>(i)]);
     }
 
     int64_t mxscaleNumElem = GetShapeSize(mxscaleShape);  // logical count for display
     LOG_PRINT("\n--- mxscale (fp8_e8m0, raw hex) all %ld logical elements ---\n", mxscaleNumElem);
-    for (int64_t i = 0; i < mxscaleNumElem && i < mxscaleBytesAligned; i++) {
+    for (int64_t i = 0; i < mxscaleNumElem && i < scaleTotalBytes; i++) {
         LOG_PRINT("  mxscale[%ld] = 0x%02X\n", i, mxscaleHostData[static_cast<size_t>(i)]);
     }
 
@@ -737,10 +723,10 @@ int main()
             fprintf(fp, "round_mode=%s\n", roundMode);
             fprintf(fp, "use_beta=%d\n", useBeta ? 1 : 0);
             fprintf(fp, "data_mode=%d\n", dataMode);
-            // Aligned stride params (for golden script to read output bins correctly)
-            fprintf(fp, "num_col_align=%ld\n", numColAlign_host);
-            fprintf(fp, "y_ub_stride=%ld\n", yUbStride_host);
-            fprintf(fp, "scale_ub_stride=%ld\n", scaleUbStride_host);
+            // Logical stride params (kernel writes tight-packed to GM)
+            fprintf(fp, "num_col_align=%ld\n", numCols);
+            fprintf(fp, "y_bytes_per_row=%ld\n", yLogicalBytesPerRow);
+            fprintf(fp, "scale_bytes_per_row=%ld\n", scaleNumAlign_host);
             fclose(fp);
             LOG_PRINT("\nSaved test_meta.txt\n");
         }

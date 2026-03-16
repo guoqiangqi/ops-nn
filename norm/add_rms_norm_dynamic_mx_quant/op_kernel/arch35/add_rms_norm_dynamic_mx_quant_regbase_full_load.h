@@ -71,6 +71,12 @@ public:
         }
         scaleUbStride = CeilDiv(scaleNumAlign, static_cast<uint64_t>(BLOCK_SIZE)) * BLOCK_SIZE;
 
+        // Logical GM bytes per row — must match InferShape output layout (tight-packed).
+        // UB uses padded strides (yUbStride, scaleUbStride, numColAlign) for VF alignment,
+        // but GM must use logical sizes to avoid overflowing framework-allocated buffers.
+        yGmBytesPerRow = isFp4 ? (numCol / 2) : numCol;
+        scaleGmBytesPerRow = scaleNumAlign;
+
         xGm1.SetGlobalBuffer((__gm__ T*)x1 + GetBlockIdx() * blockFactor * numCol, rowWork * numCol);
         xGm2.SetGlobalBuffer((__gm__ T*)x2 + GetBlockIdx() * blockFactor * numCol, rowWork * numCol);
         gammaGm.SetGlobalBuffer((__gm__ T*)gamma, numCol);
@@ -78,15 +84,14 @@ public:
             betaGm.SetGlobalBuffer((__gm__ T*)beta, numCol);
         }
 
-        // Use aligned strides for output GM tensors so DataCopyPad destination addresses are
-        // always 32-byte aligned. DataCopyPad (MTE2 STORE) silently writes nothing when the
-        // destination address is not 32-byte aligned (observed on cannsim for blockLen > 128B).
-        yGm.SetGlobalBuffer((__gm__ uint8_t*)y + GetBlockIdx() * blockFactor * yUbStride,
-            rowWork * yUbStride);
-        mxscaleGm.SetGlobalBuffer((__gm__ uint8_t*)mxscale + GetBlockIdx() * blockFactor * scaleUbStride,
-            rowWork * scaleUbStride);
-        xOutGm.SetGlobalBuffer((__gm__ T*)xOut + GetBlockIdx() * blockFactor * numColAlign,
-            rowWork * numColAlign);
+        // Output GM tensors use logical (tight-packed) strides matching InferShape.
+        // CopyOut functions handle UB-to-GM stride conversion per row.
+        yGm.SetGlobalBuffer((__gm__ uint8_t*)y + GetBlockIdx() * blockFactor * yGmBytesPerRow,
+            rowWork * yGmBytesPerRow);
+        mxscaleGm.SetGlobalBuffer((__gm__ uint8_t*)mxscale + GetBlockIdx() * blockFactor * scaleGmBytesPerRow,
+            rowWork * scaleGmBytesPerRow);
+        xOutGm.SetGlobalBuffer((__gm__ T*)xOut + GetBlockIdx() * blockFactor * numCol,
+            rowWork * numCol);
         if (hasRstd) {
             rstdGm.SetGlobalBuffer((__gm__ float*)rstdOut + GetBlockIdx() * blockFactor, rowWork);
         }
@@ -104,7 +109,13 @@ public:
         pPipe->InitBuffer(outQueueXOut, DOUBLE_BUFFER_NUM, numColAlign * sizeof(T) * rowFactor);
         pPipe->InitBuffer(xFp32Buf, numColAlign * sizeof(float) * rowFactor);
         // normOut stored as NormT: half when T=half (enables fp32 VF path), bf16 otherwise
-        pPipe->InitBuffer(normOutBuf, numColAlign * sizeof(NormT) * rowFactor);
+        // VF functions (DIST_DINTLV_B16) read vlForT*2 elements per loop from normOut.
+        // Buffer must be large enough to avoid read overflow into adjacent buffers.
+        {
+            uint64_t vlForNormT2 = static_cast<uint64_t>(VL_SIZE) / sizeof(NormT) * 2;
+            uint64_t normOutPerRow = (numColAlign < vlForNormT2) ? vlForNormT2 : numColAlign;
+            pPipe->InitBuffer(normOutBuf, normOutPerRow * sizeof(NormT) * rowFactor);
+        }
         // Allocate rstdBuf BEFORE maxExpBuf/invScaleBuf to isolate it from potential
         // VF function writes that may exceed their nominal buffer boundaries.
         pPipe->InitBuffer(rstdBuf, rstdUbSize);
@@ -398,6 +409,20 @@ private:
                         StoreTensorForDtypeTOut<NormT>(normOutAddr + row * numColAlign, normReloaded, pregLoop, off);
                     }
                 }
+                // Zero-fill padding region [numCol, numColAlign) to prevent stale data
+                // from affecting FP4 quantization via DIST_PACK4_B32 writes
+                if (numCol < numColAlign) {
+                    uint32_t padElems = numColAlign - numCol;
+                    uint32_t padLoops = (padElems + VL_FP32 - 1) / VL_FP32;
+                    RegTensor<float> zeroFp32;
+                    Duplicate(zeroFp32, 0.0f);
+                    __local_mem__ float* padAddr = (__local_mem__ float*)(normOutAddr + row * numColAlign + numCol);
+                    uint32_t padSreg = padElems * sizeof(NormT) / sizeof(float);
+                    for (uint16_t pi = 0; pi < padLoops; pi++) {
+                        MaskReg padMask = UpdateMask<float>(padSreg);
+                        DataCopy(padAddr + pi * VL_FP32, zeroFp32, padMask);
+                    }
+                }
             }
         }
     }
@@ -474,38 +499,38 @@ private:
     __aicore__ inline void CopyOutXOut(uint64_t rowStart, uint32_t curRows)
     {
         LocalTensor<T> xOutLocal = outQueueXOut.DeQue<T>();
-        // GM stride = numColAlign (always 32B-aligned: numColAlign*sizeof(T) is multiple of 32).
-        // UB stride = numColAlign. Multi-row DataCopyPad writes curRows rows consecutively.
-        uint32_t colAlignBytes = static_cast<uint32_t>(numColAlign * sizeof(T));
-        DataCopyExtParams copyParams{static_cast<uint16_t>(curRows), colAlignBytes, 0, 0, 0};
-        DataCopyPad(xOutGm[rowStart * numColAlign], xOutLocal, copyParams);
+        // Per-row copy: UB uses numColAlign stride, GM uses numCol (logical) stride.
+        uint32_t blockLen = static_cast<uint32_t>(numCol * sizeof(T));
+        for (uint32_t r = 0; r < curRows; r++) {
+            DataCopyExtParams copyParams{1, blockLen, 0, 0, 0};
+            DataCopyPad(xOutGm[(rowStart + r) * numCol], xOutLocal[r * numColAlign], copyParams);
+        }
         outQueueXOut.FreeTensor(xOutLocal);
     }
 
     __aicore__ inline void CopyOutY(uint64_t rowStart, uint32_t curRows)
     {
         LocalTensor<uint8_t> yLocal = outQueueY.DeQue<uint8_t>();
-        // Both FP4 and FP8: yGm stride = yUbStride (32B-aligned multiple of 128 or 256).
-        // UB rows are also at yUbStride spacing. DataCopyPad writes curRows*yUbStride bytes.
-        DataCopyExtParams copyParams{
-            static_cast<uint16_t>(curRows),
-            static_cast<uint32_t>(yUbStride),
-            0, 0, 0};
-        DataCopyPad(yGm[rowStart * yUbStride], yLocal, copyParams);
+        // Per-row copy: UB uses yUbStride (padded for VF), GM uses yGmBytesPerRow (logical).
+        uint32_t blockLen = static_cast<uint32_t>(yGmBytesPerRow);
+        for (uint32_t r = 0; r < curRows; r++) {
+            DataCopyExtParams copyParams{1, blockLen, 0, 0, 0};
+            DataCopyPad(yGm[(rowStart + r) * yGmBytesPerRow], yLocal[r * yUbStride], copyParams);
+        }
         outQueueY.FreeTensor(yLocal);
     }
 
     __aicore__ inline void CopyOutYScale(uint32_t rowRepeat, uint32_t curRows)
     {
         LocalTensor<uint8_t> mxscaleLocal = outQueueYScale.DeQue<uint8_t>();
-        // mxscaleGm stride = scaleUbStride (= CeilDiv(scaleNumAlign,32)*32, always 32B-aligned).
-        // UB rows are at scaleUbStride spacing. Multi-row DataCopyPad writes curRows rows.
-        uint64_t gmBaseOffset = static_cast<uint64_t>(rowRepeat) * rowFactor * scaleUbStride;
-        DataCopyExtParams copyParams{
-            static_cast<uint16_t>(curRows),
-            static_cast<uint32_t>(scaleUbStride),
-            0, 0, 0};
-        DataCopyPad(mxscaleGm[gmBaseOffset], mxscaleLocal, copyParams);
+        // Per-row copy: UB uses scaleUbStride (padded), GM uses scaleGmBytesPerRow (logical).
+        uint32_t blockLen = static_cast<uint32_t>(scaleGmBytesPerRow);
+        uint64_t gmRowBase = static_cast<uint64_t>(rowRepeat) * rowFactor;
+        for (uint32_t r = 0; r < curRows; r++) {
+            DataCopyExtParams copyParams{1, blockLen, 0, 0, 0};
+            DataCopyPad(mxscaleGm[(gmRowBase + r) * scaleGmBytesPerRow],
+                mxscaleLocal[r * scaleUbStride], copyParams);
+        }
         outQueueYScale.FreeTensor(mxscaleLocal);
     }
 
@@ -551,9 +576,13 @@ private:
     // FP8: dataLoopNum*4*OUT_ELE_NUM_ONE_BLK = fp8WriteStride (256B multiple, >= numColAlign)
     // Both are multiples of BLOCK_SIZE (32B), satisfying DataCopyPad GM alignment requirement.
     uint64_t yUbStride;
-    // scaleUbStride: UB/GM bytes per row for the mxscale output buffer.
-    // = CeilDiv(scaleNumAlign, BLOCK_SIZE) * BLOCK_SIZE (32B multiple).
+    // scaleUbStride: UB bytes per row for the mxscale output buffer (padded for 32B alignment).
     uint64_t scaleUbStride;
+    // Logical GM bytes per row (tight-packed, matching InferShape output layout).
+    // yGmBytesPerRow: FP4 = numCol/2, FP8 = numCol.
+    // scaleGmBytesPerRow: = scaleNumAlign (InferShape pads scale count to even).
+    uint64_t yGmBytesPerRow;
+    uint64_t scaleGmBytesPerRow;
 };
 
 } // namespace AddRmsNormDynamicMxQuant

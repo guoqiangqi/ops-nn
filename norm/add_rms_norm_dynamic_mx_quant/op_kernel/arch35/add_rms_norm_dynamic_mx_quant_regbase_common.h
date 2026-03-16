@@ -87,6 +87,11 @@ constexpr uint32_t NUMBER_HALF = 0x00400000;
 constexpr float FP8_E4M3_INV_MAX = 0.002232142857f;
 constexpr float FP8_E5M2_INV_MAX = 0.000017438616f;
 
+// Round mode constants (must match tiling.h)
+constexpr int64_t ROUND_MODE_RINT = 0;
+constexpr int64_t ROUND_MODE_FLOOR = 1;
+constexpr int64_t ROUND_MODE_ROUND = 2;
+
 // FP32-domain constants for ComputeFP4FromHalf
 constexpr int32_t FP32_BIAS = 127;
 constexpr int32_t FP32_BIAS_NEG = -127;
@@ -369,7 +374,7 @@ __simd_vf__ inline void vfComputeDataFP8(
 // Handles -0 preservation via mask logic
 // Ref: dynamic_mx_quant_tail_axis_optimize_fp16.h ComputeFP4FromHalf (lines 782-825)
 template <typename U>
-__simd_callee__ inline void vfComputeFP4FromHalf(RegTensor<float>& reg)
+__simd_callee__ inline void vfComputeFP4FromHalf(RegTensor<float>& reg, int64_t roundMode = 0)
 {
     MaskReg pregAll32 = CreateMask<uint32_t, MaskPattern::ALL>();
     MaskReg zeroMask;
@@ -388,7 +393,11 @@ __simd_callee__ inline void vfComputeFP4FromHalf(RegTensor<float>& reg)
         // E1M2: simple scaling — x4 -> truncate -> x0.25
         Muls(reg, reg, FOUR, pregAll32);
         CompareScalar<float, CMPMODE::LT>(specialMask, reg, 0.0f, pregAll32);
-        Truncate<float, RoundMode::CAST_RINT>(reg, reg, pregAll32);
+        if (roundMode == ROUND_MODE_FLOOR) {
+            Truncate<float, RoundMode::CAST_FLOOR>(reg, reg, pregAll32);
+        } else {
+            Truncate<float, RoundMode::CAST_RINT>(reg, reg, pregAll32);
+        }
         Muls(reg, reg, ONE_FOURTH, pregAll32);
     } else {
         // E2M1: exponent extraction and bit-manipulation
@@ -406,7 +415,11 @@ __simd_callee__ inline void vfComputeFP4FromHalf(RegTensor<float>& reg)
         Adds(exp0FP32, exp0FP32, FP32_BIAS, pregAll32);
         ShiftLefts(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
         CompareScalar<float, CMPMODE::LT>(specialMask, reg, 0.0f, pregAll32);
-        Truncate<float, RoundMode::CAST_RINT>(reg, reg, pregAll32);
+        if (roundMode == ROUND_MODE_FLOOR) {
+            Truncate<float, RoundMode::CAST_FLOOR>(reg, reg, pregAll32);
+        } else {
+            Truncate<float, RoundMode::CAST_RINT>(reg, reg, pregAll32);
+        }
         Mul(reg, reg, (RegTensor<float>&)exp0FP32, pregAll32);
     }
 
@@ -456,8 +469,8 @@ __simd_vf__ inline void vfComputeDataFP4(
             Cast<float, T, traitB16ToB32Layout1>(x0FP32One, x0, maskAllB16);
             Mul(x0FP32Zero, x0FP32Zero, invScaleFP32, maskAllB32);
             Mul(x0FP32One, x0FP32One, invScaleFP32, maskAllB32);
-            vfComputeFP4FromHalf<U>(x0FP32Zero);
-            vfComputeFP4FromHalf<U>(x0FP32One);
+            vfComputeFP4FromHalf<U>(x0FP32Zero, roundMode);
+            vfComputeFP4FromHalf<U>(x0FP32One, roundMode);
 
             // x0: fp32->bf16 -> Pack -> Interleave(Layout0, Layout1)
             Cast<bfloat16_t, float, traitB32ToBf16Layout0NoSat>(x0ZeroBF16, x0FP32Zero, maskAllB32);
@@ -473,8 +486,8 @@ __simd_vf__ inline void vfComputeDataFP4(
             Cast<float, T, traitB16ToB32Layout1>(x1FP32One, x1, maskAllB16);
             Mul(x1FP32Zero, x1FP32Zero, invScaleFP32, maskAllB32);
             Mul(x1FP32One, x1FP32One, invScaleFP32, maskAllB32);
-            vfComputeFP4FromHalf<U>(x1FP32Zero);
-            vfComputeFP4FromHalf<U>(x1FP32One);
+            vfComputeFP4FromHalf<U>(x1FP32Zero, roundMode);
+            vfComputeFP4FromHalf<U>(x1FP32One, roundMode);
             Cast<bfloat16_t, float, traitB32ToBf16Layout0NoSat>(x1ZeroBF16, x1FP32Zero, maskAllB32);
             Cast<bfloat16_t, float, traitB32ToBf16Layout0NoSat>(x1OneBF16, x1FP32One, maskAllB32);
             Pack<uint16_t, uint32_t, HighLowPart::LOWEST>(
@@ -612,7 +625,7 @@ __simd_vf__ inline void vfComputeScaleCeilAlg(
         Compare<uint16_t, CMPMODE::EQ>(maskExpEq0, expBits, zeroB16, mask);
         Compare<uint16_t, CMPMODE::GT>(maskManGtHalf, manBits, constHalfBF16, mask);
         MaskAnd(maskExpEq0, maskExpEq0, maskManGtHalf, mask);
-        MaskXor(maskCeil, maskCeil, maskExpEq0, mask);
+        MaskOr(maskCeil, maskCeil, maskExpEq0, mask);
 
         // mxScale = expBits + (1 if ceil else 0)
         // Use Sub(x, negOne) = x - (-1) = x + 1 to avoid potential Adds type issues

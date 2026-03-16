@@ -201,7 +201,7 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
         yBytesPerRow * DOUBLE_BUFFER_NUM +                     // y (fp4 or fp8)
         flMxscaleBufSize * DOUBLE_BUFFER_NUM +                  // mxscale (block-aligned)
         numColAlign * sizeof(float) +                          // fp32 intermediate
-        numColAlign * 2 +                                      // normOut (always bf16)
+        std::max(numColAlign, vRegSize / 2 * 2) * 2 +          // normOut (always bf16, sized for VF DIST_DINTLV_B16 read stride)
         sizeof(float);                                         // rstd per row
 
     // Fixed cost (allocated once, not per rowFactor):
@@ -295,7 +295,7 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
                 yTileBufSize * DOUBLE_BUFFER_NUM +                    // y fp4/fp8 double buffer
                 mxscaleBufSize * DOUBLE_BUFFER_NUM +                   // mxscale double buffer (block-aligned)
                 baseNAlign * sizeof(float) +                          // fp32 intermediate
-                baseNAlign * 2 +                                      // normOut (always bf16)
+                std::max(baseNAlign, vRegSize / 2 * 2) * 2 +         // normOut (always bf16, sized for VF read stride)
                 maxExpBufSize +                                       // maxExp (block-aligned)
                 invScaleBufSize +                                     // invScale (block-aligned)
                 UB_RESERVE_BYTES;                                     // rstd + cache + binAdd work
@@ -392,8 +392,15 @@ static ge::graphStatus TilingAddRmsNormDynamicMxQuant(gert::TilingContext* conte
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus TilingPrepare4AddRmsNormDynamicMxQuant(gert::TilingParseContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "TilingPrepare4AddRmsNormDynamicMxQuant entering.");
+    return ge::GRAPH_SUCCESS;
+}
+
 IMPL_OP_OPTILING(AddRmsNormDynamicMxQuant)
-    .Tiling(TilingAddRmsNormDynamicMxQuant);
+    .Tiling(TilingAddRmsNormDynamicMxQuant)
+    .TilingParse<AddRmsNormDynamicMxQuantCompileInfo>(TilingPrepare4AddRmsNormDynamicMxQuant);
 
 } // namespace optiling
 

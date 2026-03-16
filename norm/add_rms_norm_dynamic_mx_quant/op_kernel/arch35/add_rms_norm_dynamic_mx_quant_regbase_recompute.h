@@ -124,7 +124,13 @@ public:
         pPipe->InitBuffer(outQueueXOut, DOUBLE_BUFFER_NUM, baseNAlign * sizeof(T));
         pPipe->InitBuffer(xFp32Buf, baseNAlign * sizeof(float));
         // normOut stored as NormT: half when T=half (enables fp32 VF path), bf16 otherwise
-        pPipe->InitBuffer(normOutBuf, baseNAlign * sizeof(NormT));
+        // VF functions (DIST_DINTLV_B16) read vlForT*2 elements per loop from normOut.
+        // Buffer must be large enough to avoid read overflow into adjacent buffers.
+        {
+            uint64_t vlForNormT2 = static_cast<uint64_t>(VL_SIZE) / sizeof(NormT) * 2;
+            uint64_t normOutSize = (baseNAlign < vlForNormT2) ? vlForNormT2 : baseNAlign;
+            pPipe->InitBuffer(normOutBuf, normOutSize * sizeof(NormT));
+        }
         // Allocate rstdBuf BEFORE maxExpBuf/invScaleBuf to isolate it from potential
         // VF function writes that may exceed their nominal buffer boundaries.
         pPipe->InitBuffer(rstdBuf,
