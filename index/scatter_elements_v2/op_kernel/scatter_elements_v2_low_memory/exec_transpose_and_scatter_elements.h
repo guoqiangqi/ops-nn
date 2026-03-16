@@ -110,7 +110,7 @@ public:
             uint64_t h = 10;
             uint64_t w = 100;
             auto dstLocal = this->allUbLocal[1024 * 4].template ReinterpretCast<float>();
-            CreateVecIndex(dataLocal, (float)(0), 1000);
+            CreateVecIndex(dstLocal, (float)(0), 1000);
             TransposeFloat(dstLocal, srcLocal, h, w);
             PIPE_V_S();
             if (GetBlockIdx() == 0) {
