@@ -349,8 +349,8 @@ install_es_whl()
   chmod u+w "${whl_install_dir_path}" 2> /dev/null
   install_whl_package "${es_whl_path}" "${python_es_whl_name}" "${whl_install_dir_path}"
 
-  if [ -d "${TARGET_VERSION_DIR}/ops_cv" ]; then
- 	  rm -rf "${TARGET_VERSION_DIR}/ops_cv"
+  if [ -d "${TARGET_VERSION_DIR}/ops_nn" ]; then
+ 	  rm -rf "${TARGET_VERSION_DIR}/ops_nn"
  	fi
 }
 
