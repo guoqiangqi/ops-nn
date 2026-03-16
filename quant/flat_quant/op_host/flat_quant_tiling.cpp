@@ -20,6 +20,7 @@
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "flat_quant_tiling.h"
+#include "platform/soc_spec.h"
 
 namespace optiling {
 using namespace Ops::NN::OpTiling;
@@ -260,6 +261,10 @@ static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext* context)
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAic();
     compileInfo->aivNum = ascendcPlatform.GetCoreNumAiv();
     compileInfo->socVersion = ascendcPlatform.GetSocVersion();
+    NpuArch npuArch = ascendcPlatform.GetCurNpuArch();
+    bool IsArch3510 = npuArch == NpuArch::DAV_3510;
+    
+
 
     OP_LOGI(
         "FlatQuant", "parse compile info success soc:%d, aicNum:%lu, aivNum:%lu",
@@ -267,7 +272,7 @@ static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext* context)
     OP_CHECK_IF(
         compileInfo->coreNum <= 0, OP_LOGE(context->GetNodeName(), "FlatQuant is not supported for aicNum <=0 "),
         return ge::GRAPH_FAILED);
-    if (compileInfo->socVersion == platform_ascendc::SocVersion::ASCEND950) {
+    if (IsArch3510) {
         OP_CHECK_IF(
             compileInfo->aivNum != (compileInfo->coreNum * 2), // aivNum must == aicNum*2
             OP_LOGE(context->GetNodeName(), "FlatQuantTiling is only supported for aivNum == aicNum*2 "),
