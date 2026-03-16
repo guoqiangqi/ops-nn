@@ -1086,7 +1086,6 @@ HPTG5@ops-nn:
         - ops/ops-nn/norm/group_norm_silu/op_host/group_norm_silu_infershape.cpp
         - ops/ops-nn/norm/group_norm_silu/op_host/group_norm_silu_tiling.cpp
         - ops/ops-nn/norm/group_norm_silu/op_host/group_norm_silu_tiling.h
-
       opensource_style: null
       kernel_style: null
     unrelease:
