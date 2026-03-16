@@ -301,7 +301,7 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel()
     constexpr uint32_t cvParallNum = 4;
     constexpr uint32_t THIRTY_TWO = 32;
     constexpr uint32_t UBCALSIZE = 32U * 256U;
-    constexpr uint32_t UBRESTBYTES = 9U * 32U * 256U;
+    constexpr uint32_t UBRESTBYTES = 4U * 4U * 32U * 256U;
     constexpr uint32_t EIGHT = 8;
     uint32_t singleN = 256;
     uint32_t singleM = 128;
