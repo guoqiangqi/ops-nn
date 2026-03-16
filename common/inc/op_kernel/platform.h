@@ -17,10 +17,12 @@
 
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
 #include "kernel_operators.h"
 #endif
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_utils.h"
+
 #ifndef KERNEL_API
 #define KERNEL_API extern "C" __global__ __aicore__
 #endif
