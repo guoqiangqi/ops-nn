@@ -351,8 +351,11 @@ bool QuantMatmulChecker::CheckShapeForWeightNz() const
     const op::Shape x2Shape = x2_->GetStorageShape();
     auto x2DimNum = x2_->GetStorageShape().GetDimNum();
     int64_t x2K1Dim = transposeX2_ ? x2Shape[x2DimNum - NZ_K1_INDEX_TRANS] : x2Shape[x2DimNum - NZ_K1_INDEX];
-    int64_t nz_k0_value_trans = (x1_->GetDataType() == op::DataType::DT_INT32 || x1_->GetDataType() == op::DataType::DT_INT4) ? 
-        NZ_K0_VALUE_INT4_TRANS : NZ_K0_VALUE_INT8_TRANS;
+    int64_t nz_k0_value_trans =
+        (x1_->GetDataType() == op::DataType::DT_INT32 || x1_->GetDataType() == op::DataType::DT_INT4 ||
+         x1_->GetDataType() == op::DataType::DT_FLOAT4_E2M1) ?
+            NZ_K0_VALUE_INT4_TRANS :
+            NZ_K0_VALUE_INT8_TRANS;
     int64_t aligneValue = transposeX2_ ? nz_k0_value_trans : NZ_K0_VALUE_INT8_INT4;
     int64_t alignedX1K = ((x1KDim_ + aligneValue - 1) / aligneValue) * aligneValue;
     if (alignedX1K != x2K1Dim * aligneValue) {
