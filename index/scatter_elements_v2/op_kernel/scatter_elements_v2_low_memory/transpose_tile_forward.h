@@ -153,11 +153,6 @@ protected:
     }
 
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
-        // if (rowLength == rowSize && this->gatherUbLocalId != -1) {
-        //     this->StoreDataToGmContinuous(dstOffset, rowSize, colSize, rowLength);
-        //     return;
-        // }
-
         LocalTensor<Q> srcLocalQ;
         if constexpr (!std::is_same<U, Q>::value) {
             auto srcLocalU = this->srcUbLocal.template ReinterpretCast<U>();
@@ -187,12 +182,6 @@ protected:
         DataCopyPad(this->dstGm[dstOffset], srcLocalQ, dstCopyParams);
     }
 
-    __aicore__ inline void InitGatherIndices() {
-        int32_t blockNums = 32;
-        auto gatherLocalStart = CACHE_CAPACITY * sizeof(int32_t) * 2 + blockNums * BASE_TILE_SIZE * this->gatherUbLocalId;
-        this->gatherIndicesLocal = this->allUbLocal[gatherLocalStart].template ReinterpretCast<uint32_t>();
-    }
-
 protected:
     GlobalTensor<T> srcGm;
     GlobalTensor<Q> dstGm;
@@ -220,9 +209,6 @@ public:
 
     __aicore__ inline void Process() {
         if (this->tileCols >= this->rows) {
-            if (this->rows <= 128 && this->gatherUbLocalId != -1) { // 搬出时可以合并后连续搬出。
-                this->InitGatherIndices();
-            }
             this->CoreSplitByColumns(this->tileCols);
         } else {
             this->CoreSplitByRows(this->tileCols);
