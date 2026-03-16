@@ -35,11 +35,12 @@ namespace ge {
 
 * @par Attributes:
 * @li epsilon: An optional float. A small value added to the variance for numerical stability. Defaults to 1e-06.
-* @li quant_alg: An optional int. The quantization algorithm. Defaults to 0.
+* @li scale_alg: An optional int. The quantization algorithm. Defaults to 0.
 * Support OCP(0) or CUSTOM_NV(1).
 * @li round_mode: An optional string. Defaults to "rint".
 * @li dst_type: An optional int. Declare the output y dtype. Support FLOAT4_E2M1, FLOAT4_E1M2,
 * FLOAT8_E4M3FN or FLOAT8_E5M2. Defaults to FLOAT4_E2M1.
+* @li output_rstd: An optional bool. Whether to output rstd. Defaults to false.
 
 * @par Outputs:
 * @li y: Quantized output tensor. It has the same shape and rank as input x.
@@ -58,15 +59,14 @@ REG_OP(RmsNormDynamicMxQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
     .INPUT(gamma, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
     .OPTIONAL_INPUT(beta, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .OUTPUT(
-        y,
-        TensorType({DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT6_E3M2, DT_FLOAT6_E2M3, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))
+    .OUTPUT(y, TensorType({DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))
     .OUTPUT(mxscale, TensorType({DT_FLOAT8_E8M0}))
     .OUTPUT(rstd, TensorType({DT_FLOAT}))
     .ATTR(epsilon, Float, 1e-06)
-    .ATTR(quant_alg, Int, 0)
+    .ATTR(scale_alg, Int, 0)
     .ATTR(round_mode, String, "rint")
-    .ATTR(dst_type, Int, DT_FLOAT4_E2M1)
+    .ATTR(dst_type, Int, 40)
+    .ATTR(output_rstd, Bool, false)
     .OP_END_FACTORY_REG(RmsNormDynamicMxQuant)
 
 } // namespace ge
