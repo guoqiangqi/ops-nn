@@ -75,10 +75,10 @@ public:
             }
         }
 
-        if (GetAicBlockIdx() >= this->usedCoreNum_) {
-            ProcessForUnUsedCore();
-            return;
-        }
+        //if (GetAicBlockIdx() >= this->usedCoreNum_) {
+        //    ProcessForUnUsedCore();
+        //    return;
+       // }
 
         CalBasicBlock();
         this->dedx_.End();
@@ -297,7 +297,7 @@ protected:
             }
 #endif
             if (j == 0) {
-                this->CrossCoreWaitVecTrans();
+                //this->CrossCoreWaitVecTrans();
             }
             this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0);  // 1 means atomic
         }
