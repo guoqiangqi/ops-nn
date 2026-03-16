@@ -12,7 +12,6 @@
  * \file quant_matmul_checker.cpp
  * \brief
  */
-#include <cstdio>
 #include "quant_matmul_checker.h"
 
 using namespace op;
@@ -252,8 +251,8 @@ void QuantMatmulChecker::Init()
     groupSize_ = std::get<INDEX_GROUP_SIZE_IN_QUANT_TUPLE>(quantTensors_);
     transposeX1_ = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans_);
     transposeX2_ = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans_);
-    printf("Debug V3 Checker Init: transposeX1_=%d, transposeX2_=%d\n",
-           static_cast<int>(transposeX1_), static_cast<int>(transposeX2_));
+    OP_LOGD("Debug V3 Checker Init: transposeX1_=%d, transposeX2_=%d",
+            static_cast<int>(transposeX1_), static_cast<int>(transposeX2_));
     interfaceType_ = std::get<INDEX_INTERFACE_TYPE_IN_QUANT_TUPLE>(quantTensors_);
     if (out_ != nullptr) {
         outType_ = out_->GetDataType();
@@ -497,13 +496,13 @@ bool QuantMatmulChecker::ReCalcGroupSize(int64_t inputSize, int64_t scaleSize, i
     }
     if (groupSize == 0ULL) {
         if (inputSize % scaleSize != 0UL) {
-            printf("Debug ReCalcGroupSize: dim=%s, inputSize=%ld, scaleSize=%ld, rawGroupSize=%ld, "
-                   "x1Shape=%s, x2Shape=%s, x1ScaleShape=%s, x2ScaleShape=%s.\n",
-                   dimensionName, inputSize, scaleSize, groupSize_,
-                   op::ToString(x1_->GetViewShape()).GetString(),
-                   op::ToString(x2_->GetViewShape()).GetString(),
-                   (x1Scale_ == nullptr ? "null" : op::ToString(x1Scale_->GetViewShape()).GetString()),
-                   (x2Scale_ == nullptr ? "null" : op::ToString(x2Scale_->GetViewShape()).GetString()));
+            OP_LOGD("Debug ReCalcGroupSize: dim=%s, inputSize=%ld, scaleSize=%ld, rawGroupSize=%ld, "
+                    "x1Shape=%s, x2Shape=%s, x1ScaleShape=%s, x2ScaleShape=%s.",
+                    dimensionName, inputSize, scaleSize, groupSize_,
+                    op::ToString(x1_->GetViewShape()).GetString(),
+                    op::ToString(x2_->GetViewShape()).GetString(),
+                    (x1Scale_ == nullptr ? "null" : op::ToString(x1Scale_->GetViewShape()).GetString()),
+                    (x2Scale_ == nullptr ? "null" : op::ToString(x2Scale_->GetViewShape()).GetString()));
             std::string scaleName = "x1Scale(pertokenScale)";
             std::string inputName = "x1";
             if (strcmp(dimensionName, "n") == 0) {
