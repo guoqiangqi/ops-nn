@@ -160,8 +160,8 @@ __global__ __aicore__ void quant_batch_matmul_v4(
         /**
          *
          */
-         AscendC::TPipe tPipe1;
-         auto* tilingData_ = static_cast< QuantBatchMatmulV3TilingData*>(&tilingData);
+        AscendC::TPipe tPipe1;
+        auto* tilingData_ = static_cast< QuantBatchMatmulV3TilingData*>(&tilingData);
         uint64_t m = tilingData_->matmulTiling.M;
         uint64_t n = tilingData_->matmulTiling.N;
         uint64_t k = tilingData_->matmulTiling.Ka;
