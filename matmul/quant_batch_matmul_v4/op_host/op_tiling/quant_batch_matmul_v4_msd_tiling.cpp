@@ -147,11 +147,11 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeDtype()
 
 bool QuantBatchMatmulV4MsdTiling::AnalyzeInputs()
 {
-    auto aFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X1_IDX)->GetStorageFormat()));
-    OP_TILING_CHECK(aFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat Only support Nd"), return false);
-    auto bFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X2_IDX)->GetStorageFormat()));
+    inputParams_.aFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X1_IDX)->GetStorageFormat()));
+    OP_TILING_CHECK(inputParams_.aFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat Only support Nd"), return false);
+    inputParams_.bFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X2_IDX)->GetStorageFormat()));
     if (antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
-        OP_TILING_CHECK(aFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat Only support Nd"), return false);
+        OP_TILING_CHECK(inputParams_.bFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "bFormat Only support Nd"), return false);
     }
     auto x1Shape = GetShape(X1_IDX);
     auto x1ShapeLen = x1Shape.GetDimNum();
@@ -162,13 +162,11 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeInputs()
     inputParams_.mSize = x1Shape.GetDim(0);
     inputParams_.kSize = x1Shape.GetDim(1);
 
-    if (bFormat == ge::FORMAT_FRACTAL_NZ) {
-        inputParams_.weightNz = true;
+    if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ) {
         auto x2ScaleShape = GetOptionShape(X2_SCALE_IDX);
         auto x2ScaleShapeLen = x2ScaleShape.GetDimNum();
         inputParams_.nSize = x2ScaleShape[x2ScaleShapeLen - 1];
     } else {
-        inputParams_.weightNz = false;
         auto x2Shape = GetShape(X2_IDX);
         auto x2ShapeLen = x2Shape.GetDimNum();
         OP_TILING_CHECK(x2ShapeLen != 2,
@@ -327,7 +325,7 @@ bool QuantBatchMatmulV4MsdTiling::SetMatmulTiling()
     InitPlatformInfo(&compileInfo_, platformInfo);
     matmul_tiling::MultiCoreMatmulTiling mm(platformInfo);
     mm.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_INT4, false);
-    if (inputParams_.weightNz) {
+    if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ) {
         mm.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::NZ, matmul_tiling::DataType::DT_INT4, inputParams_.transB);      
     } else {
         mm.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_INT4, inputParams_.transB);        
@@ -409,8 +407,9 @@ uint64_t QuantBatchMatmulV4MsdTiling::GetTilingKey() const
 {
     uint64_t trans =
         (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
-    return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(antiQuantType), static_cast<uint64_t>(inputParams_.hasAntiQuantOffset),
-                              static_cast<uint64_t>(inputParams_.weightNz), static_cast<uint64_t>(KernelTemplateType::MSD_BASIS));
+    bool weightNz = inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ;
+    return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(antiQuantType), uint64_t(0),
+                            static_cast<uint64_t>(weightNz), static_cast<uint64_t>(KernelTemplateType::MSD_BASIS));
 }
 
 const gert::Shape QuantBatchMatmulV4MsdTiling::GetShape(const size_t index) const
