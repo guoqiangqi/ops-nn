@@ -40,7 +40,7 @@ static constexpr int64_t PADDING_TILING_KEY = 400002;
 static constexpr int64_t MAX_BANDWIDTH_COEFFICIENTS = 2;
 static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t CACHE_LINE_SIZE = 128;
-static constexpr int64_t MIN_OUTPUT_THRESHOLD = 16;
+static constexpr int64_t MIN_OUTPUT_THRESHOLD = 32;
 static constexpr int64_t DILATION_THRESHOLD = 1;
 
 static constexpr int64_t NCDHW_DIMS = 5;
