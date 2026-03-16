@@ -328,15 +328,6 @@ public:
         PIPE_V_S();
         Extract(dataLocal, gatherIndicesLocal, sortDstLocal, static_cast<int32_t>(repeatTimes));
         PIPE_V_S();
-        // if (GetBlockIdx() == 0) {
-        //     PRINTF("ID: %u, rows: %u\n", ID, rows);
-        //     for (uint32_t i = 0; i < blockNums; i++) {
-        //         for (uint32_t j = 0; j < rows; j++) {
-        //             PRINTF("%u ", gatherIndicesLocal.GetValue(i * rows + j));
-        //         }
-        //         PRINTF("\n");
-        //     }
-        // }
     }
 
 private:
