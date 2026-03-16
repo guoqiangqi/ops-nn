@@ -757,7 +757,7 @@ struct IterateAll {
     {
         if (self->ctx.tiling_->group == self->ctx.tiling_->realGroup) {
             while (self->template Iterate<sync>()) {
-                if (ctx.isFirstIter_) {
+                if (self->ctx.isFirstIter_) {
                     if ASCEND_IS_AIC {
                         CrossCoreWaitFlag(9);
                     }
