@@ -276,7 +276,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeYOffsetInputs()
     return true;
 }
 
- ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
+ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
 {
     InitCompileInfo();
     OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfoForTiling fail");
@@ -295,7 +295,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeYOffsetInputs()
     return ge::GRAPH_SUCCESS;
 }
 
-bool DoOpTilingPerChannel()
+bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel()
 {
     constexpr uint32_t SYS_WORKSPACE_SIZE = 16U * 1024U * 1024U;
     constexpr uint32_t cvParallNum = 4;
@@ -323,7 +323,7 @@ bool DoOpTilingPerChannel()
 }
 
 
-bool DoOpTilingPerGroup()
+bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerGroup()
 {
     constexpr uint32_t SYS_WORKSPACE_SIZE = 16U * 1024U * 1024U;
     constexpr uint32_t cvParallNum = 4;
