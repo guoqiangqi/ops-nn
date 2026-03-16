@@ -23,6 +23,9 @@ using Ops::NN::MathUtil;
 
 namespace {
 constexpr uint64_t KERNEL_TEMPLATE_TYPE_PPMATMUL = 3;
+constexpr uint64_t PPMATMUL_PRIORITY_M = 1024;
+constexpr uint64_t PPMATMUL_WORKSPACE_SIZE = 24 * 1024 * 1024;
+constexpr uint64_t NO_BATCH_DIM_SUM = 2;
 }  // namespace
 
 namespace optiling {
@@ -60,9 +63,9 @@ bool PpMatmulInt8Tiling::IsCapable()
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     auto socVersion = ascendcPlatform.GetSocVersion();
     auto inputAShape = context_->GetInputShape(0)->GetOriginShape();
-    uint32_t M = inputAShape.GetDimNum() == 2 ? inputAShape[0] : inputAShape[1];
-
-    if (socVersion == platform_ascendc::SocVersion::ASCEND310P && M >= 1024) {
+    uint32_t M = inputAShape.GetDimNum() == NO_BATCH_DIM_SUM ? inputAShape[0] : inputAShape[1];
+    auto biasShape = GetBiasShape(GetBiasIdx());
+    if (socVersion == platform_ascendc::SocVersion::ASCEND310P && M >= PPMATMUL_PRIORITY_M && biasShape != nullptr) {
         return true;
     }
     return false;
