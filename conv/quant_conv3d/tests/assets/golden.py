@@ -2,12 +2,12 @@
 # -*- coding: UTF-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# This program is free software, you can redistribute it and/or modify it under terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
-# Please refer to the License for details. You may not use this file except in compliance with the License.
+# Please refer to License for details. You may not use this file except in compliance with License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-# See LICENSE in the root of the software repository for the full text of the License.
+# See LICENSE in免 root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
 import numpy as np
@@ -31,10 +31,77 @@ def due_fp16_overflow(data):
     return data
 
 
-def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,  # inputs
-                         strides=None, pads=None, dilations=None, groups=1,  # attributes
-                         data_format="NDHWC",  # optional attributes
-                         **kwargs):
+def is_ascend950(short_soc_version):
+    """Check if the target is Ascend 950PR/950DT"""
+    return (short_soc_version == "Ascend950")
+
+
+def process_formats(x, filter, input_formats):
+    """
+    处理Ascend 950PR/950DT的格式转换
+    约束：
+    - x支持: NCDHW, NDHWC
+    - filter支持: NCDHW, DHWCN
+    - 当x为NCDHW时，filter为NCDHW
+    - 当x为NDHWC时，filter为DHWCN
+    """
+    x_np = x.copy()
+    filter_np = filter.copy()
+    
+    input_data_format, input_filter_format = input_formats[0], input_formats[1]
+    
+    if input_data_format == "NDHWC":
+        x_np = x_np.transpose(0, 4, 1, 2, 3)
+    
+    if input_filter_format == "DHWCN":
+        filter_np = filter_np.transpose(4, 3, 0, 1, 2)
+    
+    return x_np, filter_np
+
+
+def process_output_format(out, output_format, input_format):
+    """
+    处理Ascend 950PR/950DT的输出格式转换
+    约束：
+    - y支持: NCDHW, NDHWC
+    - 当x为NCDHW时，y为NCDHW
+    - 当x为NDHWC时，y为NDHWC
+    """
+    if output_format == "NDHWC" and input_format == "NCDHW":
+        out = out.transpose((0, 2, 3, 4, 1))
+    elif output_format == "NCDHW" and input_format == "NDHWC":
+        out = out.transpose((0, 4, 1, 2, 3))
+    
+    return out
+
+
+def convert_output_dtype(out, output_dtype):
+    """Convert output to specified dtype"""
+    if output_dtype.name == 'float16':
+        out = due_fp16_overflow(out).astype(np.float16)
+    elif output_dtype.name == 'float32':
+        out = out.astype(np.float32)
+    elif output_dtype.name == 'bfloat16':
+        out = due_fp16_overflow(out).astype(BFLOAT16)
+    elif output_dtype.name == 'hifloat8':
+        out = out.astype(HIFLOAT8)
+    elif output_dtype.name == 'float8_e4m3fn':
+        out = out.astype(FLOAT8_E4M3FN)
+    elif output_dtype.name == 'int8':
+        out = out.astype(np.int8)
+    else:
+        raise ValueError(
+            f"Unsupported output dtype: {output_dtype}. "
+            "Supported dtypes: float16, float32, bfloat16, hifloat8, float8_e4m3fn, int8"
+        )
+    
+    return out
+
+
+def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,
+                        strides=None, pads=None, dilations=None, groups=1,
+                        pad_mode="SPECIFIC", offset_x=0, round_mode="rint",
+                        **kwargs):
     '''
     Kernel golden for quant_conv3d.
     All parameters follow @quant_conv3d_def.cpp without outputs.
@@ -49,28 +116,31 @@ def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,  # inputs
     x_dtype = x.dtype
     filter_dtype = filter.dtype
     
-    # Determine calculation dtype for precision
-    calc_dtype = np.float64 if x_dtype.name == 'float32' else np.float32
-    calc_dtype_torch = torch.float64 if x_dtype.name == np.float32 else torch.float32
-
-    # Convert to calculation dtype
-    x = x.astype(calc_dtype)
-    filter = filter.astype(calc_dtype)
-    scale = scale.astype(calc_dtype)
+    short_soc_version = kwargs.get("short_soc_version", "")
     
-    # Convert to torch tensors
-    x_torch = torch.from_numpy(x)
-    filter_torch = torch.from_numpy(filter)
-    scale_torch = torch.from_numpy(scale)
+    input_formats = kwargs.get("input_formats", ["NCDHW", "NCDHW"])
+    input_format = input_formats[0]
     
-    # Handle bias
+    input_dtypes = kwargs.get("input_dtypes", ["float32", "float32"])
+    x_dtype_str = input_dtypes[0]
+    filter_dtype_str = input_dtypes[1]
+    
+    x_np, filter_np = process_formats(x, filter, input_formats)
+    
+    calc_dtype = np.float64 if x_dtype_str == 'float32' else np.float32
+    x_np = x_np.astype(calc_dtype)
+    filter_np = filter_np.astype(calc_dtype)
+    
     if bias is not None:
-        bias = bias.astype(calc_dtype)
-        bias_torch = torch.from_numpy(bias)
+        bias_np = bias.astype(calc_dtype)
     else:
-        bias_torch = None
+        bias_np = None
     
-    # Parse attributes
+    if scale is not None:
+        scale_np = scale.astype(np.float64)
+    else:
+        scale_np = None
+    
     if strides is None:
         strides = [1, 1, 1]
     if dilations is None:
@@ -78,17 +148,19 @@ def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,  # inputs
     if pads is None:
         pads = [0, 0, 0, 0, 0, 0]
     
-    # Parse strides and dilations
     if isinstance(strides, (list, tuple)):
         if len(strides) == 5:
-            stride_d, stride_h, stride_w = strides[2], strides[3], strides[4]
+            if input_format == "NCDHW":
+                stride_d, stride_h, stride_w = strides[2], strides[3], strides[4]
+            else:
+                stride_d, stride_h, stride_w = strides[1], strides[2], strides[3]
         elif len(strides) == 3:
             stride_d, stride_h, stride_w = strides[0], strides[1], strides[2]
         else:
             stride_d = stride_h = stride_w = strides[0]
     else:
         stride_d = stride_h = stride_w = int(strides)
-
+    
     if isinstance(dilations, (list, tuple)):
         if len(dilations) == 5:
             dilation_d, dilation_h, dilation_w = dilations[2], dilations[3], dilations[4]
@@ -99,12 +171,11 @@ def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,  # inputs
     else:
         dilation_d = dilation_h = dilation_w = int(dilations)
     
-    # Parse padding
     if isinstance(pads, (list, tuple)):
         if len(pads) == 6:
             pad_d_front, pad_d_back = pads[0], pads[1]
             pad_top, pad_bottom = pads[2], pads[3]
-            pad_left, pad_right =  pads[4], pads[5]
+            pad_left, pad_right = pads[4], pads[5]
         elif len(pads) == 3:
             pad_d_front = pad_d_back = pads[0]
             pad_top = pad_bottom = pads[1]
@@ -116,63 +187,84 @@ def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,  # inputs
         pad_val = int(pads)
         pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = pad_val
     
-    # Handle data format
-    if data_format not in ["NCDHW", "NDHWC"]:
-        raise ValueError("Unsupported data_format: {}".format(data_format))
-
-    if data_format == "NDHWC":
-        # Input is NDHWC, need to permute to NCDHW
-        x_torch = x_torch.permute(0, 4, 1, 2, 3)
-        # Filter is DHWCN (kernel_d, kernel_h, kernel_w, in_channels/groups, out_channels)
-        # Need to permute to (out_channels, in_channels/groups, kernel_d, kernel_h, kernel_w)
-        filter_torch = filter_torch.permute(4, 3, 0, 1, 2)     
+    if pad_mode.upper() == "VALID":
+        pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = 0
+    elif pad_mode.upper() == "SAME":
+        if pads is None or all(p == 0 for p in pads):
+            pad_d_front = pad_d_back = (dilation_d * (filter_np.shape[2] - 1)) // 2
+            pad_top = pad_bottom = (dilation_h * (filter_np.shape[3] - 1)) // 2
+            pad_left = pad_right = (dilation_w * (filter_np.shape[4] - 1)) // 2
+    elif pad_mode.upper() == "SAME_UPPER":
+        if pads is None or all(p == 0 for p in pads):
+            pad_d_front = (dilation_d * (filter_np.shape[2] - 1) + 1) // 2
+            pad_d_back = (dilation_d * (filter_np.shape[2] - 1)) // 2
+            pad_top = (dilation_h * (filter_np.shape[3] - 1) + 1) // 2
+            pad_bottom = (dilation_h * (filter_np.shape[3] - 1)) // 2
+            pad_left = (dilation_w * (filter_np.shape[4] - 1) + 1) // 2
+            pad_right = (dilation_w * (filter_np.shape[4] - 1)) // 2
+    elif pad_mode.upper() == "SAME_LOWER":
+        if pads is None or all(p == 0 for p in pads):
+            pad_d_front = (dilation_d * (filter_np.shape[2] - 1)) // 2
+            pad_d_back = (dilation_d * (filter_np.shape[2] - 1) + 1) // 2
+            pad_top = (dilation_h * (filter_np.shape[3] - 1)) // 2
+            pad_bottom = (dilation_h * (filter_np.shape[3] - 1) + 1) // 2
+            pad_left = (dilation_w * (filter_np.shape[4] - 1)) // 2
+            pad_right = (dilation_w * (filter_np.shape[4] - 1) + 1) // 2
     
-    # Pad input if needed
-    pad_d = min(pad_d_front, pad_d_back)
-    pad_h = min(pad_top, pad_bottom)
-    pad_w = min(pad_left, pad_right)
+    pads = [pad_d_front, pad_d_back, pad_top, pad_bottom, pad_left, pad_right]
     
-    if pad_d > 0 or pad_h > 0 or pad_w > 0:
-        x_torch = F.pad(x_torch, [pad_w, pad_w, pad_h, pad_h, pad_d, pad_d])
+    output_dtypes = kwargs.get("output_dtypes", ["float32"])
+    output_dtype = output_dtypes[0]
+    output_formats = kwargs.get("output_formats", ["NCDHW"])
+    output_format = output_formats[0]
     
-    # Perform 3D convolution using PyTorch
-    y_torch = F.conv3d(
-        input=x_torch,
-        weight=filter_torch,
-        bias=bias_torch,
-        stride=[stride_d, stride_h, stride_w],
-        padding=0,
-        dilation=[dilation_d, dilation_h, dilation_w],
-        groups=groups
+    sym_pad_d = min(pad_d_front, pad_d_back)
+    sym_pad_h = min(pad_top, pad_bottom)
+    sym_pad_w = min(pad_left, pad_right)
+    
+    extra_pad_d_front = max(0, pad_d_front - pad_d_back)
+    extra_pad_d_back = max(0, pad_d_back - pad_d_front)
+    extra_pad_top = max(0, pad_top - pad_bottom)
+    extra_pad_bottom = max(0, pad_bottom - pad_top)
+    extra_pad_left = max(0, pad_left - pad_right)
+    extra_pad_right = max(0, pad_right - pad_left)
+    
+    input_pad = np.pad(
+        x_np,
+        (
+            (0, 0),
+            (0, 0),
+            (extra_pad_d_front, extra_pad_d_back),
+            (extra_pad_top, extra_pad_bottom),
+            (extra_pad_left, extra_pad_right),
+        ),
+        "constant",
+        constant_values=(offset_x, offset_x),
     )
     
-    # Multiply by scale
-    scale_torch = scale_torch.view(1, -1, 1, 1, 1)
-    y_torch = torch.mul(y_torch, scale_torch)
+    input_torch = torch.from_numpy(input_pad)
+    weight_torch = torch.from_numpy(filter_np)
+    bias_torch = torch.from_numpy(bias_np) if bias_np is not None else None
     
-    # Convert back to original data format if needed
-    if data_format == "NDHWC":
-        # Output is NCDHW, need to permute back to NDHWC
-        y_torch = y_torch.permute(0, 2, 3, 4, 1)
+    stridedhw = [stride_d, stride_h, stride_w]
+    dilationdhw = [dilation_d, dilation_h, dilation_w]
+    pad_torch = [sym_pad_d, sym_pad_h, sym_pad_w]
     
-    # Get output dtype from kwargs
-    output_dtype = kwargs.get('output_dtypes')[0]
+    out = torch.nn.functional.conv3d(
+        input_torch,
+        weight_torch,
+        bias_torch,
+        stride=stridedhw,
+        padding=pad_torch,
+        dilation=dilationdhw,
+        groups=groups,
+    ).numpy()
     
-    # Convert output to numpy with appropriate dtype
-    if output_dtype.name == 'float16':
-        y_out = due_fp16_overflow(y_torch.numpy()).astype(np(np.float16))
-    elif output_dtype.name == 'float32':
-        y_out = y_torch.numpy().astype(np.float32)
-    elif output_dtype.name == 'bfloat16':
-        y_out = due_fp16_overflow(y_torch.numpy()).astype(BFLOAT16)
-    elif output_dtype.name == 'hifloat8':
-        y_out = y_torch.numpy().astype(HIFLOAT8)
-    elif output_dtype.name == 'float8_e4m3fn':
-        y_out = y_torch.numpy().astype(FLOAT8_E4M3FN)
-    else:
-        raise ValueError(
-                    f"Unsupported output dtype: {output_dtype}. "
-                    "Supported dtypes: float16, float32, bfloat16, hifloat8, float8_e4m3fn"
-                    )
+    if scale_np is not None:
+        out = out * scale_np
     
-    return y_out
+    out = convert_output_dtype(out, output_dtype)
+    
+    out = process_output_format(out, output_format, input_format)
+    
+    return out
