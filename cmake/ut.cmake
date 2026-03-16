@@ -497,8 +497,6 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
                         COMPUTE_UNIT ${compute_unit}
                     )
 
-                    add_dependencies(merge_ini_${compute_unit}_${opName})
-
                     add_ops_info_target_v1(
                         TARGET ops_info_gen_${lowerSocVersion}_${opName}
                         OUTPUT ${opsInfo}
