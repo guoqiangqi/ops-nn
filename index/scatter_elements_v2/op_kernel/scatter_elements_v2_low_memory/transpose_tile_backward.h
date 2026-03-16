@@ -111,7 +111,7 @@ private:
                                       this->tileStartCol + startRow + rowBlockIdx * BASE_TILE_SIZE;
                 this->LoadDataToUb(srcOffset, rowNums, colSize, this->cols);
                 PIPE_MTE2_S();
-                this->DoTranspose();
+                this->DoTranspose(BASE_TILE_SIZE);
                 PIPE_V_S();
                 this->StoreDataToGm(dstOffset, rowNums, colSize, this->tensorCols);
                 PIPE_MTE3_S();
