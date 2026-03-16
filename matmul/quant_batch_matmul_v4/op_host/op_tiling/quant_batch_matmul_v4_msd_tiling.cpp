@@ -290,7 +290,7 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
     uint32_t singleN = 256;
     uint32_t singleM = 128;
     tilingData_->coreNum = compileInfo_.aicNum;
-    std::cout<<"compileInfo.aicNum"<<std::endl;
+    std::cout<<"compileInfo.aicNum"<<compileInfo_.aicNum<<std::endl;
     tilingData_->groupSize = inputParams_.groupSize;
     tilingData_->kSize = inputParams_.kSize;
     tilingData_->nSize = inputParams_.nSize;
