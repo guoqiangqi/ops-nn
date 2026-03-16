@@ -302,9 +302,6 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel()
     constexpr uint32_t THIRTY_TWO = 32;
     constexpr uint32_t UBCALSIZE = 32U * 256U;
     constexpr uint32_t UBRESTBYTES = 4U * 4U * 32U * 256U;
-    constexpr uint32_t EIGHT = 8;
-    uint32_t singleN = 256;
-    uint32_t singleM = 128;
     // std::cout<<"compileInfo.aicNum"<<compileInfo_.aicNum<<std::endl;
     // tilingData_->groupSize = inputParams_.groupSize;
     // tilingData_->kSize = inputParams_.kSize;
@@ -322,7 +319,7 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel()
     SetTransAttr(trans_);
     OP_LOGE_IF(!QuantBatchMatmulV3BasicTiling::DoBasicTiling(), ge::GRAPH_FAILED, inputParams_.opName, "DoBasicTiling failed.");
     SetMatmulTilingFromBasicTiling();
-    workspaceSize_ = SYS_WORKSPACE_SIZE + cvParallNum * basicTiling_.usedCoreNum * basicTiling_.baseM * basicTiling_.baseN * sizeof(int32_t) * EIGHT;
+    workspaceSize_ = SYS_WORKSPACE_SIZE + cvParallNum * basicTiling_.usedCoreNum * basicTiling_.baseM * basicTiling_.baseN * sizeof(int32_t);
 
     return true;
 }
