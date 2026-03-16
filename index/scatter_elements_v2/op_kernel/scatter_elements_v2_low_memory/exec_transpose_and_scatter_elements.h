@@ -246,7 +246,7 @@ public:
             if constexpr (!IsScalar) {
                 transposeUpdatesTileForward.SetCoreId(&coreId);
                 transposeUpdatesTileForward.Init(this->updatesGm, updatesDstGm, this->allUbLocal);
-                transposeUpdatesTileForward.SetShape(this->updatesDim0, this->updatesDim1, i * partSize, tileSize);
+                transposeUpdatesTileForward.SetShape(this->updatesDim0, this->updatesDim1, i * partSize, tileSize); // 按索引
                 transposeUpdatesTileForward.SetCoreNums(this->coreNums);
                 transposeUpdatesTileForward.Process();
             } else {
@@ -289,16 +289,17 @@ public:
     __aicore__ inline void InitGatherIndices(uint32_t rows, uint32_t ID) {
         // gather 32 * BASE_TILE_SIZE
         int32_t blockNums = 32;
-        auto  srcAndDstLength = CACHE_CAPACITY * sizeof(int32_t) * 2;
+        auto  gatherLocalStart = CACHE_CAPACITY * sizeof(int32_t) * 2 + blockNums * BASE_TILE_SIZE * ID;
         auto gatherIndicesNums = BASE_TILE_SIZE * blockNums;
         auto baseInitStart = (blockNums - 1) * BASE_TILE_SIZE;
 
-        LocalTensor<uint32_t> gatherIndicesLocal = this->allUbLocal[srcAndDstLength].template ReinterpretCast<uint32_t>();
+        LocalTensor<uint32_t> gatherIndicesLocal = this->allUbLocal[gatherLocalStart].template ReinterpretCast<uint32_t>();
         auto gatherIndices = gatherIndicesLocal.template ReinterpretCast<int32_t>();
         CreateVecIndex(gatherIndices, 0, gatherIndicesNums);
         PipeBarrier<PIPE_V>();
-         Muls(gatherIndices, gatherIndices, (int32_t)(sizeof(M)), gatherIndicesNums);
-        auto dataLocal = this->allUbLocal[srcAndDstLength + gatherIndicesNums * sizeof(uint32_t)].template ReinterpretCast<float>();
+        Muls(gatherIndices, gatherIndices, (int32_t)(sizeof(M)), gatherIndicesNums);
+
+        auto dataLocal = this->allUbLocal.template ReinterpretCast<float>();
         Duplicate(dataLocal, (float)0, blockNums * BASE_TILE_SIZE);
         PIPE_V_S();
         CreateVecIndex(dataLocal[baseInitStart], (float)(-127), rows);
@@ -310,13 +311,21 @@ public:
             PipeBarrier<PIPE_V>();
         }
         PIPE_V_S();
-        auto sortDstLocal = this->allUbLocal[srcAndDstLength + gatherIndicesNums * sizeof(uint32_t) * 2].template ReinterpretCast<float>();
-        auto sortTempLocal = this->allUbLocal.template ReinterpretCast<float>();
+        auto sortDstLocal = this->allUbLocal[gatherIndicesNums * sizeof(float)].template ReinterpretCast<float>();
+        auto sortTempLocal = this->allUbLocal[gatherIndicesNums * sizeof(float) * 3].template ReinterpretCast<float>();
         uint32_t repeatTimes = gatherIndicesNums / 32;
         Sort<float, true>(sortDstLocal, dataLocal, gatherIndicesLocal, sortTempLocal, static_cast<int32_t>(repeatTimes));
         PIPE_V_S();
         Extract(dataLocal, gatherIndicesLocal, sortDstLocal, static_cast<int32_t>(repeatTimes));
         PIPE_V_S();
+        if (GetBlockIdx() == 0) {
+            for (uint32_t i = 0; i < blockNums; i++) {
+                for (uint32_t j = 0; j < BASE_TILE_SIZE; j++) {
+                    PRINTF("%u ", this->gatherIndicesLocal.GetValue(i * BASE_TILE_SIZE + j));
+                }
+                print("\n");
+            }
+        }
     }
 
 private:
