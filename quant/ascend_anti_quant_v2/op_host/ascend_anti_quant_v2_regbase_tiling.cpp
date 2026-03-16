@@ -540,17 +540,12 @@ void AscendAntiQuantV2Regbase::CalcTiling()
         actCoreNum_ = actCoreNum0 >= actCoreNum1 ? actCoreNum0 : actCoreNum1;
         int64_t size = actCoreNum0 >= actCoreNum1 ? shape0 : cacheLineNum;
         CalcPerChannelBlockFactor(size);
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
->>>>>>> AscendC::MicroAPI::整改
         if (shape1 < LAST_DIM_NUM && blockAxis_ == 0) {
             mode_ = TPL_PER_CHANNEL_NDDMA;
             CalcPerChannelNddmaUBFactor();
         } else {
             CalcPerChannelUBFactor(cacheLine_ / dtypeSize);
         }
-<<<<<<< HEAD
     } else if (mode_ == static_cast<int64_t>(TPL_PER_HEAD)) {
         CalcPerHeadTiling();
     }
@@ -714,174 +709,6 @@ uint32_t AscendAntiQuantV2Regbase::GetCoreNumDoubleCut(int64_t shape0, int64_t s
     if (yCoreNum == 0) {
         return static_cast<uint32_t>(yCoreNum);
     }
-=======
-        CalcPerChannelUBFactor(cacheLine_ / dtypeSize);
-=======
->>>>>>> AscendC::MicroAPI::整改
-    } else if (mode_ == static_cast<int64_t>(TPL_PER_HEAD)) {
-        CalcPerHeadTiling();
-    }
-}
-
-void AscendAntiQuantV2Regbase::CalcPerHeadTiling()
-{
-    int64_t shape0 = xInputShape_.GetDim(g_FirstShapeDim);
-    int64_t shape1 = xInputShape_.GetDim(g_SecondShapeDim);
-    int64_t shape2 = xInputShape_.GetDim(g_ThirdShapeDim);
-    int64_t dtypeSize = ge::GetSizeByDataType(ge::DT_INT8);
-    OP_CHECK_IF(dtypeSize == 0, OP_LOGE(context_->GetNodeName(), "dtypeSize should not be zero."), return);
-
-    if (cacheLine_ == 0 || dtypeSize == 0) {
-        return;
-    }
-    int64_t cacheLineNum = Ops::Base::CeilDiv(shape2, cacheLine_ / dtypeSize);
-    // split core in S, N, D
-    // eg. [20, x, x] 40
-    int64_t actCoreNum0 = static_cast<int64_t>(GetCoreNum(shape0, coreNum_));
-    int64_t actCoreNum1 = static_cast<int64_t>(GetCoreNumDoubleCut(shape0, shape1, coreNum_));
-    int64_t actCoreNum2 = static_cast<int64_t>(GetCoreNumDoubleCut(shape0 * shape1, cacheLineNum, coreNum_));
-
-    blockAxis_ = 0;
-    actCoreNum_ = actCoreNum0;
-    if (actCoreNum1 > actCoreNum_) {
-        blockAxis_ = 1;
-        actCoreNum_ = actCoreNum1;
-    }
-    if (actCoreNum2 > actCoreNum_ && shape2 > g_BlockSize) {
-        blockAxis_ = static_cast<int64_t>(g_ThirdShapeDim);
-        actCoreNum_ = actCoreNum2;
-    }
-
-    CalcPerHeadBlockFactor();
-    if (shape2 < LAST_DIM_NUM && (blockAxis_ == 0 || blockAxis_ == 1)) {
-        mode_ = TPL_PER_HEAD_NDDMA;
-        CalcPerHeadNddmaUBFactor();
-    } else {
-        CalcPerHeadUBFactor(cacheLine_ / dtypeSize);
-    }
-}
-
-void AscendAntiQuantV2Regbase::CalcPerHeadBlockFactor()
-{
-    int64_t shape0 = xInputShape_.GetDim(g_FirstShapeDim);
-    int64_t shape1 = xInputShape_.GetDim(g_SecondShapeDim);
-    int64_t shape2 = xInputShape_.GetDim(g_ThirdShapeDim);
-    int64_t dtypeSize = ge::GetSizeByDataType(ge::DT_INT8);
-    if (blockAxis_ == 0) {
-        blockFactor_ = Ops::Base::CeilDiv(shape0, actCoreNum_);
-        blockTailFactor_ = shape0 - blockFactor_ * (actCoreNum_ - 1);
-    } else if (blockAxis_ == 1) {
-        if (shape0 == 0) {
-            return;
-        }
-        blockUnion_ = actCoreNum_ / shape0;
-        blockFactor_ = Ops::Base::CeilDiv(shape1, blockUnion_);
-        blockTailFactor_ = shape1 - blockFactor_ * (blockUnion_ - 1);
-    } else {
-        if (cacheLine_ == 0 || dtypeSize == 0) {
-            return;
-        }
-        int64_t cacheLineNum = Ops::Base::CeilDiv(shape2, cacheLine_ / dtypeSize);
-        if (shape0 == 0 || shape1 == 0) {
-            return;
-        }
-        blockUnion_ = actCoreNum_ / shape0 / shape1;
-        blockFactor_ = Ops::Base::CeilDiv(cacheLineNum, blockUnion_) * cacheLine_ / dtypeSize;
-        blockTailFactor_ = shape2 - blockFactor_ * (blockUnion_ - 1);
-    }
-    blockTailFactor_ = blockTailFactor_ == 0 ? blockFactor_ : blockTailFactor_;
-}
-
-void AscendAntiQuantV2Regbase::CalcPerHeadNddmaUBFactor() 
-{
-    int64_t shape1 = xInputShape_.GetDim(g_SecondShapeDim);
-    int64_t shape2 = xInputShape_.GetDim(g_ThirdShapeDim);
-
-    int64_t availableUb = static_cast<int64_t>(ubSize_) - reserveUb_;
-    int64_t maxBase = CalcMaxBaseLen(availableUb);
-
-    // 圈复杂度重构
-    if (blockAxis_ == 0) {
-        if (shape1 * shape2 <= maxBase) {
-            baseN_ = shape1;
-            baseLen_ = shape2;
-        } else if (shape2 <= maxBase) {
-            if (shape2 == 0) {
-                return;
-            }
-            baseN_ = maxBase / shape2; // must less than shape1
-            baseLen_ = shape2;
-        } else {
-            baseN_ = 1;
-            baseLen_ = maxBase;
-        }
-    } else {
-        if (shape2 <= maxBase) {
-            if (shape2 == 0) {
-                return;
-            }
-            baseN_ = std::min(blockFactor_, maxBase / shape2);
-            baseLen_ = shape2;
-        } else {
-            baseN_ = 1;
-            baseLen_ = maxBase;
-        }
-    }
-}
-
-void AscendAntiQuantV2Regbase::CalcPerHeadUBFactor(int64_t cacheLineNum)
-{
-    int64_t shape1 = xInputShape_.GetDim(g_SecondShapeDim);
-    int64_t shape2 = xInputShape_.GetDim(g_ThirdShapeDim);
-    shape2 = Ops::Base::CeilAlign(shape2, cacheLineNum);
-
-    int64_t availableUb = static_cast<int64_t>(ubSize_) - reserveUb_;
-    int64_t maxBase = CalcMaxBaseLen(availableUb);
-    maxBase = Ops::Base::FloorAlign(maxBase, cacheLineNum);
-    int64_t blockBase = Ops::Base::CeilAlign(blockFactor_, cacheLineNum);
-
-    // 圈复杂度重构
-    if (blockAxis_ == 0) {
-        if (shape1 * shape2 <= maxBase) {
-            baseN_ = shape1;
-            baseLen_ = shape2;
-        } else if (shape2 <= maxBase) {
-            if (shape2 == 0) {
-                return;
-            }
-            baseN_ = maxBase / shape2; // must less than shape1
-            baseLen_ = shape2;
-        } else {
-            baseN_ = 1;
-            baseLen_ = maxBase;
-        }
-    } else if (blockAxis_ == 1) {
-        if (shape2 <= maxBase) {
-            if (shape2 == 0) {
-                return;
-            }
-            baseN_ = std::min(blockFactor_, maxBase / shape2);
-            baseLen_ = shape2;
-        } else {
-            baseN_ = 1;
-            baseLen_ = maxBase;
-        }
-    } else {
-        baseN_ = 1;
-        baseLen_ = std::min(blockBase, maxBase);
-    }
-}
-
-uint32_t AscendAntiQuantV2Regbase::GetCoreNumDoubleCut(int64_t shape0, int64_t shape1, int64_t coreNum) const
-{
-    if (shape0 == 0) {
-        return 0;
-    }
-    int64_t yCoreNum = coreNum / shape0;
-    if (yCoreNum == 0) {
-        return static_cast<uint32_t>(yCoreNum);
-    }
->>>>>>> add AscendAntiQuantV2
     uint32_t actCoreNum = GetCoreNum(shape1, yCoreNum);
     return static_cast<uint32_t>(shape0 * static_cast<int64_t>(actCoreNum));
 }
@@ -912,16 +739,7 @@ ge::graphStatus AscendAntiQuantV2Regbase::WriteTilingData()
 
     tilingData.numCore = actCoreNum_;
     tilingData.blockAxis = blockAxis_;
-<<<<<<< HEAD
-<<<<<<< HEAD
     tilingData.blockUnion = blockUnion_;
-=======
-    tilingData_->ubAxis = static_cast<int64_t>(ubAxis_);
-    tilingData_->blockUnion = blockUnion_;
->>>>>>> add AscendAntiQuantV2
-=======
-    tilingData.blockUnion = blockUnion_;
->>>>>>> add AscendAntiQuantV2
     tilingData.dim0 = shape0;
     tilingData.dim1 = shape1;
     tilingData.dim2 = shape2;

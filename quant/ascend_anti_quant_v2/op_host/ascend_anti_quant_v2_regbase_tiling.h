@@ -56,14 +56,6 @@ protected:
     void CalcTiling();
     void CalcTilingKey();
     void CalcPerHeadTiling();
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
-    void CalcPerHeadBlockFactor();
-    void CalcPerHeadUBFactor(int64_t cacheLineNum);
->>>>>>> add AscendAntiQuantV2
-=======
->>>>>>> add AscendAntiQuantV2
     int64_t CalcMaxBaseLen(int64_t ubSize) const;
     int64_t CalcMaxN(int64_t ubSize, int64_t base) const;
     int64_t CalcPerChannelNddmaMaxN(int64_t ubSize, int64_t base) const;
@@ -71,22 +63,10 @@ protected:
     void CalcPerChannelBlockFactor(int64_t size);
     void CalcPerTensorUBFactor(int64_t numPerCache);
     void CalcPerChannelUBFactor(int64_t numPerCache);
-<<<<<<< HEAD
-<<<<<<< HEAD
     void CalcPerChannelNddmaUBFactor();
     void CalcPerHeadBlockFactor();
     void CalcPerHeadUBFactor(int64_t cacheLineNum);
     void CalcPerHeadNddmaUBFactor();
-=======
-    void CalcPerHeadBlockFactor();
-    void CalcPerHeadUBFactor(int64_t cacheLineNum);
->>>>>>> add AscendAntiQuantV2
-=======
-    void CalcPerChannelNddmaUBFactor();
-    void CalcPerHeadBlockFactor();
-    void CalcPerHeadUBFactor(int64_t cacheLineNum);
-    void CalcPerHeadNddmaUBFactor();
->>>>>>> AscendC::MicroAPI::整改
 
     ge::graphStatus CheckShapeEqual(const gert::Shape& shape1, const gert::Shape& shape2) const;
     ge::graphStatus CheckInputDtype();
