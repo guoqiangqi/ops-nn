@@ -385,7 +385,7 @@ public:
 
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
     __aicore__ inline void Compute(
-        int64_t offset, int64_t realUbFactorDim0, int64_t realUbFactorDim1, int64_t isContainPad, int64_t needPadScale,
+        int64_t offset, int64_t realUbFactorDim0, int64_t realUbFactorDim1, int64_t needPadN, int64_t needPadScale,
         int64_t yOutBurtLen) //
     {
         LocalTensor<T_X> inLocal = rmsNormOutLocal_[offset];
@@ -435,7 +435,7 @@ public:
         srcAddr = reinterpret_cast<__ubuf__ T_X*>(inLocal.GetPhyAddr());
         halfScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(halfScaleLocal.GetPhyAddr());
 
-        if (tilingData_->needPadN) {
+        if (needPadN) {
             LocalTensor<int8_t> outBufferLocal = yOutTmpBuffer_.Get<int8_t>();
             auto outBufferLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(outBufferLocal.GetPhyAddr());
 
