@@ -718,6 +718,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Process(
     }
 }
 
-} // namespace AdaptiveAvgPool3dGradOp
+} // namespace AdaptiveAvgPool3dGradOp   
 
 #endif
