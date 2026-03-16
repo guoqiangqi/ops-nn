@@ -18,7 +18,6 @@
 
 #include "hardware.h"
 #include "kernel_operator_block_sync_intf.h"
-#include "kernel_tensor.h"
 
 namespace PpMatMulNS {
 enum class BufferType : uint32_t
