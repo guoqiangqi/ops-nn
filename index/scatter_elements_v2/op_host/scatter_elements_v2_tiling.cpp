@@ -572,7 +572,7 @@ void ScatterElementsV2Tiling::TilingDataPrint() const
 }
 
 bool ScatterElementsV2Tiling::CacheOpSupport() {
-    return false;
+    // return false;
 
     if (tilingContext == nullptr) {
         OP_LOGD("ScatterElementsV2", "tilingContext is nullptr.");
