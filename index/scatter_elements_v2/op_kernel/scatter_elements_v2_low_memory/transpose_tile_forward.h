@@ -188,36 +188,39 @@ protected:
     }
 
     __aicore__ inline void InitGatherIndices() {
-        // gather 32 * BASE_TILE_SIZE
         int32_t blockNums = 32;
-        auto  srcAndDstLength = CACHE_CAPACITY * sizeof(int32_t) * 2;
-        auto gatherIndicesNums = BASE_TILE_SIZE * blockNums;
-        auto baseInitStart = (blockNums - 1) * BASE_TILE_SIZE;
+        auto gatherLocalStart = CACHE_CAPACITY * sizeof(int32_t) * 2 + blockNums * BASE_TILE_SIZE * this->gatherUbLocalId;
+        this->gatherIndicesLocal = this->allUbLocal[gatherLocalStart].template ReinterpretCast<uint32_t>();
+        // // gather 32 * BASE_TILE_SIZE
+        // int32_t blockNums = 32;
+        // auto  srcAndDstLength = CACHE_CAPACITY * sizeof(int32_t) * 2;
+        // auto gatherIndicesNums = BASE_TILE_SIZE * blockNums;
+        // auto baseInitStart = (blockNums - 1) * BASE_TILE_SIZE;
 
-        this->gatherIndicesLocal = this->allUbLocal[srcAndDstLength].template ReinterpretCast<uint32_t>();
-        auto gatherIndices = this->gatherIndicesLocal.template ReinterpretCast<int32_t>();
-        CreateVecIndex(gatherIndices, 0, gatherIndicesNums);
-        PipeBarrier<PIPE_V>();
-        Muls(gatherIndices, gatherIndices, (int32_t)(sizeof(U)), gatherIndicesNums);
-        auto dataLocal = this->allUbLocal[srcAndDstLength + gatherIndicesNums * sizeof(uint32_t)].template ReinterpretCast<float>();
-        Duplicate(dataLocal, (float)0, blockNums * BASE_TILE_SIZE);
-        PIPE_V_S();
-        CreateVecIndex(dataLocal[baseInitStart], (float)(-127), this->rows);
-        PipeBarrier<PIPE_V>();
-        Muls(dataLocal[baseInitStart], dataLocal[baseInitStart], (float)(-1), this->rows);
-        PipeBarrier<PIPE_V>();
-        for (int32_t i = 0; i < (blockNums - 1); i++) {
-            Adds(dataLocal[i * BASE_TILE_SIZE], dataLocal[baseInitStart], static_cast<float>(((blockNums - 1) - i) * 128), this->rows);
-            PipeBarrier<PIPE_V>();
-        }
-        PIPE_V_S();
-        auto sortDstLocal = this->allUbLocal[srcAndDstLength + gatherIndicesNums * sizeof(uint32_t) * 2].template ReinterpretCast<float>();
-        auto sortTempLocal = this->srcUbLocal.template ReinterpretCast<float>();
-        uint32_t repeatTimes = gatherIndicesNums / 32;
-        Sort<float, true>(sortDstLocal, dataLocal, this->gatherIndicesLocal, sortTempLocal, static_cast<int32_t>(repeatTimes));
-        PIPE_V_S();
-        Extract(dataLocal, this->gatherIndicesLocal, sortDstLocal, static_cast<int32_t>(repeatTimes));
-        PIPE_V_S();
+        // this->gatherIndicesLocal = this->allUbLocal[srcAndDstLength].template ReinterpretCast<uint32_t>();
+        // auto gatherIndices = this->gatherIndicesLocal.template ReinterpretCast<int32_t>();
+        // CreateVecIndex(gatherIndices, 0, gatherIndicesNums);
+        // PipeBarrier<PIPE_V>();
+        // Muls(gatherIndices, gatherIndices, (int32_t)(sizeof(U)), gatherIndicesNums);
+        // auto dataLocal = this->allUbLocal[srcAndDstLength + gatherIndicesNums * sizeof(uint32_t)].template ReinterpretCast<float>();
+        // Duplicate(dataLocal, (float)0, blockNums * BASE_TILE_SIZE);
+        // PIPE_V_S();
+        // CreateVecIndex(dataLocal[baseInitStart], (float)(-127), this->rows);
+        // PipeBarrier<PIPE_V>();
+        // Muls(dataLocal[baseInitStart], dataLocal[baseInitStart], (float)(-1), this->rows);
+        // PipeBarrier<PIPE_V>();
+        // for (int32_t i = 0; i < (blockNums - 1); i++) {
+        //     Adds(dataLocal[i * BASE_TILE_SIZE], dataLocal[baseInitStart], static_cast<float>(((blockNums - 1) - i) * 128), this->rows);
+        //     PipeBarrier<PIPE_V>();
+        // }
+        // PIPE_V_S();
+        // auto sortDstLocal = this->allUbLocal[srcAndDstLength + gatherIndicesNums * sizeof(uint32_t) * 2].template ReinterpretCast<float>();
+        // auto sortTempLocal = this->srcUbLocal.template ReinterpretCast<float>();
+        // uint32_t repeatTimes = gatherIndicesNums / 32;
+        // Sort<float, true>(sortDstLocal, dataLocal, this->gatherIndicesLocal, sortTempLocal, static_cast<int32_t>(repeatTimes));
+        // PIPE_V_S();
+        // Extract(dataLocal, this->gatherIndicesLocal, sortDstLocal, static_cast<int32_t>(repeatTimes));
+        // PIPE_V_S();
     }
 
 protected:
@@ -247,9 +250,9 @@ public:
 
     __aicore__ inline void Process() {
         if (this->tileCols >= this->rows) {
-            // if (this->rows <= 128) { // 搬出时可以合并后连续搬出。
-            //     this->InitGatherIndices();
-            // }
+            if (this->rows <= 128 && this->gatherUbLocalId != -1) { // 搬出时可以合并后连续搬出。
+                this->InitGatherIndices();
+            }
             this->CoreSplitByColumns(this->tileCols);
         } else {
             this->CoreSplitByRows(this->tileCols);
