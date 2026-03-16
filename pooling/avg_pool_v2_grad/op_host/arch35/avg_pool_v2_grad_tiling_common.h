@@ -20,7 +20,7 @@
 
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
 
@@ -61,11 +61,11 @@ struct AvgPoolV2GradInputInfo {
     int64_t hasDivisor = 0;
 };
 
-static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape) {
- if (inShape.IsScalar()) {
-   return g_vec_1_shape;
- }
- return inShape;
+static inline const gert::Shape& EnsureNotScalar(const gert::Shape& inShape) {
+if (inShape.IsScalar()) {
+  return g_vec_1_shape;
+}
+  return inShape;
 }
 } // namespace optiling
 

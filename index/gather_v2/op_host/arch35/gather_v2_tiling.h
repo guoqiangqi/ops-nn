@@ -18,7 +18,7 @@
 #include <cmath>
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "gather_v2_tiling_arch35.h"
 
 namespace optiling {
@@ -194,7 +194,7 @@ private:
     bool IsSimtTwoDim();
     void LastGatherUbTiling(int32_t &inputUbSize, int32_t &indiceUbSize, int32_t &outUbSize, int32_t &indiceCastUbSize, int32_t &inputNum, int32_t &indicesNum, int32_t &ubCols, int32_t &ubRows, int64_t blockFactor, int64_t gFactor);
     void CalcMaxUbcolAndIndiceFactor(int32_t &ubCols, int32_t ubRows, int32_t ubSize, int32_t minCols, int32_t inputNum, int32_t outputNum, int32_t indiceNUm, int32_t castUbRatio);
-    int64_t aivNum_;
+    int64_t aivNum_ = 0;
 
     const char *opName_ = "";
     GatherV2TilingData gatherV2TilingData_;
@@ -210,8 +210,8 @@ private:
 #endif
     gert::Shape xShape_;
     gert::Shape indicesShape_;
-    ge::DataType xDtype_;
-    ge::DataType indicesDtype_;
+    ge::DataType xDtype_ = ge::DT_FLOAT;
+    ge::DataType indicesDtype_ = ge::DT_FLOAT;
     int64_t axis_ = 0;
     int64_t batchDims_ = 0;
     int64_t ySize_ = 1;
