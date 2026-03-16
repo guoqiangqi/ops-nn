@@ -112,7 +112,7 @@ aclnnStatus aclnnInplaceScatter(
         <td>self（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的`self`。</td>
-        <td>数据类型需要与src一致。<br>维度数量需要与index、src相同。<br>支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>数据类型需要与src一致。<br>维度数量需要与index、src相同。</td>
         <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、FLOAT32、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16</td>
         <td>ND</td>
         <td>0-8</td>
@@ -132,7 +132,7 @@ aclnnStatus aclnnInplaceScatter(
         <td>index（aclTensor*）</td>
         <td>输入</td>
         <td>索引张量。</td>
-        <td>维度数量需要与self、src相同。<br>支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>维度数量需要与self、src相同。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
         <td>0-8</td>
@@ -142,7 +142,7 @@ aclnnStatus aclnnInplaceScatter(
         <td>src（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的`src`。</td>
-        <td>数据类型需要与self一致。<br>维度数量需要与self、index相同。<br>支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>数据类型需要与self一致。<br>维度数量需要与self、index相同。</td>
         <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、FLOAT32、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16</td>
         <td>ND</td>
         <td>0-8</td>
@@ -310,7 +310,7 @@ aclnnStatus aclnnInplaceScatter(
         <td>selfRef（aclTensor*）</td>
         <td>输入/输出</td>
         <td>scatter的目标张量。</td>
-        <td>shape需要与index和src的维度数量相同。<br>数据类型与src的数据类型一致。<br>支持空Tensor，支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>shape需要与index和src的维度数量相同。<br>数据类型与src的数据类型一致。<br>支持空Tensor。</td>
         <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、FLOAT32、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16</td>
         <td>ND</td>
         <td>0-8</td>
@@ -330,7 +330,7 @@ aclnnStatus aclnnInplaceScatter(
         <td>index（aclTensor*）</td>
         <td>输入</td>
         <td>索引张量。</td>
-        <td>用于指定src张量中散布到self张量中的位置。<br>支持空Tensor，支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>用于指定src张量中散布到self张量中的位置。<br>支持空Tensor。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
         <td>0-8</td>
@@ -340,7 +340,7 @@ aclnnStatus aclnnInplaceScatter(
         <td>src（aclTensor*）</td>
         <td>输入</td>
         <td>源张量。</td>
-        <td>数据类型需要与selfRef一致。<br>支持空Tensor，支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>数据类型需要与selfRef一致。<br>支持空Tensor。</td>
         <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、FLOAT32、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16</td>
         <td>ND</td>
         <td>0-8</td>

@@ -114,7 +114,7 @@ aclnnStatus aclnnScatterAdd(
         <td>self（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入`self`，scatter的目标张量。</td>
-        <td>维度数量需要与index和src相同。<br>数据类型与src的数据类型一致。<br>支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>维度数量需要与index和src相同。<br>数据类型与src的数据类型一致。</td>
         <td>BFLOAT16、FLOAT16、FLOAT32、DOUBLE、INT64、INT32、INT16、INT8、UINT8、BOOL、COMPLEX64、COMPLEX128</td>
         <td>ND</td>
         <td>0-8</td>
@@ -134,7 +134,7 @@ aclnnStatus aclnnScatterAdd(
         <td>index（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入`index`。</td>
-        <td>维度数量需要与src相同。<br>支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>维度数量需要与src相同。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
         <td>-</td>
