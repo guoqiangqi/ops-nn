@@ -278,7 +278,7 @@ __aicore__ inline void MaskedScatterImpl<T, U>::ComputePreCoreMaskSum()
         WaitFlag<HardEvent::V_S>(sWiatVEventID);
         preCoreMaskSum_ = tmpLocal.GetValue(0);
     }
-    assert(preCoreMaskSum_ + curMaskSum_ <= tilingData_.updateEleNums,
+    ascendc_assert((preCoreMaskSum_ + curMaskSum_ <= tilingData_.updateEleNums),
         "The num of true in mask is larger than the num of elements in update.");
 }
 
