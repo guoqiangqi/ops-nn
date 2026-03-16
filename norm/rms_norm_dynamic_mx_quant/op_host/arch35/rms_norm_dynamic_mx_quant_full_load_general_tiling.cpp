@@ -45,7 +45,7 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
     int64_t mTailCores = numM_ - usedCoreNum_ * mPerCore;
 
     // ub切分
-    int64_t gammaAlignedSize = (numM_ * gammaDtypeSize_ + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE;
+    int64_t gammaAlignedSize = (numN_ * gammaDtypeSize_ + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE;
     int64_t gammaUbSize = hasInputBeta_ ? gammaAlignedSize * 2 : gammaAlignedSize;
 
     int64_t mUbFactor = (ubSize_ - gammaUbSize - 7 * sizeof(float) * 3 - 3 * nMxBlockNumProcOnce * mxBlockSize * 2 -
