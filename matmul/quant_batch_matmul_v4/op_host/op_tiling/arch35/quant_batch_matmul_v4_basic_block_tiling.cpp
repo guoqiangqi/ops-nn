@@ -655,13 +655,19 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetFallbackTiling()
 
     // baseM=256, baseN=256
     constexpr int64_t DEFAULT_FALLBACK_BASEM = 256L;
-    const int64_t alignSize = isMxType_ ? (weightNzFlag_ ? BLOCK_CUBE : NZ_BASIC_BLOCK_ALIGN_SIZE) : NZ_BASIC_BLOCK_ALIGN_SIZE;
+    const int64_t alignSize =
+        isMxType_ ? (weightNzFlag_ ? BLOCK_CUBE : NZ_BASIC_BLOCK_ALIGN_SIZE) : NZ_BASIC_BLOCK_ALIGN_SIZE;
     const int64_t maxMNSize = isMxType_ ? BASE_MN_LIMIT_BUFF_2 : BASE_MN_LIMIT_BUFF_1;
-    basicBlockParam_.basicBlock.baseM = ops::CeilAlign(std::min(basicBlockParam_.mSize, DEFAULT_FALLBACK_BASEM), BLOCK_CUBE);
-    basicBlockParam_.mDim = min(CeilDiv(basicBlockParam_.mSize, basicBlockParam_.basicBlock.baseM), platformParam_.blockNum);
+    basicBlockParam_.basicBlock.baseM =
+        ops::CeilAlign(std::min(basicBlockParam_.mSize, DEFAULT_FALLBACK_BASEM), BLOCK_CUBE);
+    basicBlockParam_.mDim =
+        min(CeilDiv(basicBlockParam_.mSize, basicBlockParam_.basicBlock.baseM), platformParam_.blockNum);
     basicBlockParam_.singleM = ops::CeilAlign(CeilDiv(basicBlockParam_.mSize, basicBlockParam_.mDim), BLOCK_CUBE);
-    basicBlockParam_.basicBlock.baseN = min(BASE_BLOCK_MAX, (maxMNSize / basicBlockParam_.basicBlock.baseM) / BLOCK_CUBE * BLOCK_CUBE);
-    basicBlockParam_.nDim = min(CeilDiv(basicBlockParam_.nSize, basicBlockParam_.basicBlock.baseN), platformParam_.blockNum / basicBlockParam_.mDim);
+    basicBlockParam_.basicBlock.baseN =
+        min(BASE_BLOCK_MAX, (maxMNSize / basicBlockParam_.basicBlock.baseM) / BLOCK_CUBE * BLOCK_CUBE);
+    basicBlockParam_.nDim =
+        min(CeilDiv(basicBlockParam_.nSize, basicBlockParam_.basicBlock.baseN),
+            platformParam_.blockNum / basicBlockParam_.mDim);
     basicBlockParam_.singleN = ops::CeilAlign(CeilDiv(basicBlockParam_.nSize, basicBlockParam_.nDim), alignSize);
 
     basicBlockParam_.mDim = CeilDiv(basicBlockParam_.mSize, basicBlockParam_.singleM);
