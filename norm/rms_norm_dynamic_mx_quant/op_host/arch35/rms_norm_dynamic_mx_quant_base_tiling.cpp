@@ -395,13 +395,19 @@ ge::graphStatus TilingPrepareForRmsNormDynamicMxQuant(gert::TilingParseContext* 
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
 
     auto platformInfo = context->GetPlatformInfo();
-    if (platformInfo != nullptr) {
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-        compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-        uint64_t ubSize = 0;
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-        compileInfo->ubSize = static_cast<int64_t>(ubSize);
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
+    OP_CHECK_IF(
+        (compileInfo->coreNum <= 0), OP_LOGE(context->GetNodeName(), "Failed to get core num."),
+        return ge::GRAPH_FAILED);
+
+    uint64_t ubSize = 0;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    compileInfo->ubSize = static_cast<int64_t>(ubSize);
+    OP_CHECK_IF(
+        (compileInfo->ubSize <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size."), return ge::GRAPH_FAILED);
 
     OP_LOGD(
         context->GetNodeName(), "TilingPrepareForRmsNormDynamicMxQuant: coreNum: %ld, ubSize: %ld",
