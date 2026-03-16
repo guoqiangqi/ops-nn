@@ -66,6 +66,10 @@ static ge::graphStatus CheckDTypeParams(gert::TilingContext* context, ReverseInp
     OP_CHECK_IF(SEQ_LENGTHS_DTYPES.find(seqLengthsDtype) == SEQ_LENGTHS_DTYPES.end(),
         OP_LOGE(context->GetNodeName(), "Input seqLengths dtype not supports %d.", static_cast<int32_t>(seqLengthsDtype)), return ge::GRAPH_FAILED);
     
+    inputData.seqLengthsDtypeSize = ge::GetSizeByDataType(seqLengthsDtype);
+    OP_CHECK_IF(inputData.seqLengthsDtypeSize <= 0, 
+        OP_LOGE(context->GetNodeName(), "Get seqLengthsDtypeSize[%ld] failed.", inputData.seqLengthsDtypeSize), return ge::GRAPH_FAILED);
+    
     auto yDescPtr = context->GetOutputDesc(Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, yDescPtr);
     ge::DataType yDtype = yDescPtr->GetDataType();
