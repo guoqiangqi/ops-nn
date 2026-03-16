@@ -129,6 +129,7 @@ void TestCase1_SmallInput_FP16_to_FP8E4M3FN()
     int64_t quantAlg = 0; // OCP algorithm
     char* roundModeOptional = const_cast<char*>("rint");
     int64_t dstType = GE_DT_FLOAT8_E4M3FN;
+    bool outputRstd = true;
 
     LOG_PRINT("Input shape: [%ld, %ld], Total elements: %ld\n", H, N, H * N);
     LOG_PRINT("MX block size: 32, Num blocks: %ld\n", mxBlockNum);
@@ -190,8 +191,8 @@ void TestCase1_SmallInput_FP16_to_FP8E4M3FN()
 
     LOG_PRINT("Calling aclnnRmsNormDynamicMxQuantGetWorkspaceSize...\n");
     ret = aclnnRmsNormDynamicMxQuantGetWorkspaceSize(
-        x, gamma, nullptr, epsilon, quantAlg, roundModeOptional, dstType, yOut, mxscaleOut, rstdOut, &workspaceSize,
-        &executor);
+        x, gamma, nullptr, epsilon, quantAlg, roundModeOptional, dstType, outputRstd, yOut, mxscaleOut, rstdOut,
+        &workspaceSize, &executor);
 
     if (ret != ACL_SUCCESS) {
         LOG_PRINT("aclnnRmsNormDynamicMxQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
@@ -323,6 +324,7 @@ void TestCase2_MediumInput_BF16_to_FP8E5M2()
     int64_t quantAlg = 0; // OCP
     char* roundModeOptional = const_cast<char*>("rint");
     int64_t dstType = GE_DT_FLOAT8_E5M2; // E5M2
+    bool outputRstd = true;
 
     LOG_PRINT("Input shape: [%ld, %ld], Total elements: %ld\n", H, N, H * N);
     LOG_PRINT("MX block size: 32, Num blocks: %ld\n", mxBlockNum);
@@ -355,8 +357,8 @@ void TestCase2_MediumInput_BF16_to_FP8E5M2()
 
     LOG_PRINT("Calling aclnnRmsNormDynamicMxQuantGetWorkspaceSize...\n");
     ret = aclnnRmsNormDynamicMxQuantGetWorkspaceSize(
-        x, gamma, nullptr, epsilon, quantAlg, roundModeOptional, dstType, yOut, mxscaleOut, rstdOut, &workspaceSize,
-        &executor);
+        x, gamma, nullptr, epsilon, quantAlg, roundModeOptional, dstType, outputRstd, yOut, mxscaleOut, rstdOut,
+        &workspaceSize, &executor);
 
     if (ret != ACL_SUCCESS) {
         LOG_PRINT("aclnnRmsNormDynamicMxQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
