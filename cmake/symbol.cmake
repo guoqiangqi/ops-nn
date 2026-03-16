@@ -74,7 +74,7 @@ function(gen_es_nn_lib_ready)
     OPTIONAL
   )
   install(
-    DIRECTORY ${CMAKE_BINARY_DIR}/es_packages/include/es_cv
+    DIRECTORY ${CMAKE_BINARY_DIR}/es_packages/include/es_nn
     DESTINATION ${VERSION_INFO_INSTALL_DIR}/include/es
     OPTIONAL
     )
