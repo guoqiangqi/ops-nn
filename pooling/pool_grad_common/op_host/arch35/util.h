@@ -16,8 +16,6 @@
 #ifndef POOL_GRAD_COMMON_UTIL_H
 #define POOL_GRAD_COMMON_UTIL_H
 
-#include "max_pool_grad_with_argmax_tiling_common.h"
-
 struct PoolGradInputInfoCommon {
     int64_t hPad{0};
     int64_t wPad{0};
