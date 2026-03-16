@@ -21,7 +21,8 @@ namespace optiling {
 
 bool RmsNormDynamicMxQuantFullLoadGeneralTiling::IsCapable()
 {
-    return numN_ <= FULL_LOAD_THRESHOLD;
+    // return numN_ <= FULL_LOAD_THRESHOLD;
+    return true;
 }
 
 ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
