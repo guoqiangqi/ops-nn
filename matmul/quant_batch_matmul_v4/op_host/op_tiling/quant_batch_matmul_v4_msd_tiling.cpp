@@ -316,10 +316,10 @@ bool DoOpTilingPerChannel()
     tilingData_->ubRestBytes = UBRESTBYTES;
     tilingData_->parallNum = cvParallNum;
     if(!SetMatmulTilingPerGroup()) {
-        return ge::GRAPH_FAILED;
+        return false;
     }
     workspaceSize_ = SYS_WORKSPACE_SIZE + cvParallNum * compileInfo_.aicNum * singleN * singleM * sizeof(int32_t) * EIGHT;
-    return ge::GRAPH_SUCCESS;
+    return true;
 }
 
 
@@ -343,10 +343,10 @@ bool DoOpTilingPerGroup()
     tilingData_->ubRestBytes = UBRESTBYTES;
     tilingData_->parallNum = cvParallNum;
     if(!SetMatmulTilingPerGroup()) {
-        return ge::GRAPH_FAILED;
+        return false;
     }
     workspaceSize_ = SYS_WORKSPACE_SIZE + cvParallNum * compileInfo_.aicNum * singleN * singleM * sizeof(int32_t) * EIGHT;
-    return ge::GRAPH_SUCCESS;
+    return true;
 }
 
 bool QuantBatchMatmulV4MsdTiling::SetMatmulTilingPerGroup()
