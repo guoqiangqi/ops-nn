@@ -53,7 +53,7 @@ constexpr uint32_t B32_BLOCK_NUM = 8;
 constexpr uint64_t ALIGN_FACTOR_512 = 512;
 constexpr uint64_t COL_ALIGN_NUM = 64;
 constexpr uint32_t UB_RESERVE_FOR_RSTD_ALIGN = 1024;
-constexpr uint32_t UB_RESERVE_FOR_OUTPUT_Y_ALIGN = 768;
+constexpr uint32_t UB_RESERVE_FOR_OUTPUT_Y_ALIGN = 1536;
 
 // Tiling key encoding
 constexpr uint64_t DTYPE_KEY_FP16 = 1;
