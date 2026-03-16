@@ -168,7 +168,8 @@ private:
 
     // transpose block cache:
     // 源 block 是 [NC][blockCols]
-    // 目标 block 是 [blockCols][NC]
+    // 目标 block 是 [blockCols][NC] 
+    
     int64_t cachedBlockBaseSpatial_ = -1;
     int64_t cachedBlockCols_ = 0;
 
