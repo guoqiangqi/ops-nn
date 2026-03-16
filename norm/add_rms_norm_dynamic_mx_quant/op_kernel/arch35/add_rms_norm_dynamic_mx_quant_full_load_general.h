@@ -169,8 +169,8 @@ public:
         // MxScale output: blockNumInColAxis_ bytes per row
         uint64_t scaleBufPerIter = CeilAlign(mxScaleSize_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_;
 
-        // outBuff for pad handling
-        uint64_t outBuffSize = CeilAlign(numColAlign_, UB_BLOCK_SIZE) * rowFactor_;
+        // // outBuff for pad handling
+        // uint64_t outBuffSize = CeilAlign(numColAlign_, UB_BLOCK_SIZE) * rowFactor_;
 
         // === Init buffers ===
         // AddRmsNorm buffers
@@ -183,6 +183,7 @@ public:
         }
 
         pPipe->InitBuffer(outQueueX, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);
+        pPipe->InitBuffer(normQueueY, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);
         pPipe->InitBuffer(outQueueRstd, DOUBLE_BUFFER_NUM, rstdUbSizeAlignSize);
         pPipe->InitBuffer(xReduceBuff, rstdUbSizeAlignSize);
         pPipe->InitBuffer(xFp32Buff, CeilAlign(numColAlign_ * sizeof(float), UB_BLOCK_SIZE) * rowFactor_);
@@ -196,7 +197,7 @@ public:
         pPipe->InitBuffer(halfScaleBuff, halfScaleBufSize);
         pPipe->InitBuffer(outQueueQuantY, DOUBLE_BUFFER_NUM, quantYBufSize);
         pPipe->InitBuffer(mxScaleQueue, DOUBLE_BUFFER_NUM, scaleBufPerIter);
-        pPipe->InitBuffer(outBuff, outBuffSize);
+        // pPipe->InitBuffer(outBuff, outBuffSize);
     }
 
     __aicore__ inline void Process()
@@ -261,7 +262,7 @@ private:
 
         // PipeBarrier<PIPE_ALL>();
         // --- Y = x * rstd * gamma + beta (KEEP IN UB - this is the fusion point!) ---
-        LocalTensor<T_X> yLocal = outQueueX.AllocTensor<T_X>();
+        LocalTensor<T_X> yLocal = normQueueY.AllocTensor<T_X>();
         if (ifDup_ || isPad_) {
             Duplicate<T_X>(yLocal, static_cast<T_X>(0), curRows * numColAlign_);
             PipeBarrier<PIPE_V>();
@@ -272,18 +273,18 @@ private:
             CalculateY<false>(xFp32Local, yLocal, rstdLocal, curRows);
         }
         outQueueRstd.FreeTensor(rstdLocal);
-        outQueueX.EnQue<T_X>(yLocal);
+        normQueueY.EnQue<T_X>(yLocal);
         // CopyOutY(offset, curRows);
         // LocalTensor<T_X> xLocal3 = outQueueX.DeQue<T_X>();
         // outQueueX.FreeTensor(xLocal3);
         // PipeBarrier<PIPE_ALL>();
-        yLocal = outQueueX.DeQue<T_X>();
+        yLocal = normQueueY.DeQue<T_X>();
 
         // ================================================================
         // Phase 2: MxQuant FP8 (back half) - quantize Y from UB directly
         // ================================================================
         DynamicMxQuantPhase<RoundMode::CAST_RINT>(yLocal, curRows);
-        outQueueX.FreeTensor(yLocal);
+        normQueueY.FreeTensor(yLocal);
 
         // CopyOut FP8 quantized Y
         CopyOutQuantY(offset, curRows);
@@ -664,8 +665,8 @@ private:
 
         srcAddr = reinterpret_cast<__ubuf__ T_X*>(yLocal.GetPhyAddr());
         halfScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(halfScaleLocal.GetPhyAddr());
-        LocalTensor<int8_t> outBufferLocal = outBuff.Get<int8_t>();
-        auto outBufferLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(outBufferLocal.GetPhyAddr());
+        // LocalTensor<int8_t> outBufferLocal = outBuff.Get<int8_t>();
+        // auto outBufferLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(outBufferLocal.GetPhyAddr());
 
         MxQuantComputeData<roundMode>(srcAddr, halfScaleLocalAddr, outLocalAddr, totalCountInUB, loopNum);
 
@@ -1200,6 +1201,7 @@ private:
     TQue<QuePosition::VECIN, 1> inQueueX2;
     TQue<QuePosition::VECIN, 1> inQueueGammabeta;
     TQue<QuePosition::VECOUT, 1> outQueueX;
+    TQue<QuePosition::VECOUT, 1> normQueueY;
     TQue<QuePosition::VECOUT, 1> outQueueRstd;
     TBuf<TPosition::VECCALC> xReduceBuff;
     TBuf<TPosition::VECCALC> xFp32Buff;
@@ -1213,7 +1215,7 @@ private:
     TBuf<TPosition::VECCALC> halfScaleBuff;
     TQue<QuePosition::VECOUT, 1> outQueueQuantY;
     TQue<QuePosition::VECOUT, 1> mxScaleQueue;
-    TBuf<TPosition::VECCALC> outBuff;
+    // TBuf<TPosition::VECCALC> outBuff;
 
     LocalTensor<T_GAMMA> gammaLocal;
     LocalTensor<T_GAMMA> betaLocal;
