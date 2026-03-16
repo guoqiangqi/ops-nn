@@ -3444,7 +3444,8 @@ void GetConvOpInfo(
         CanSwitchC04(input, weight, bias, output, stride, padding, dilation, groups, transposed)) {
         OP_LOGD("Entering float16 C04 branch");
         GetConvolutionOpFormatC04(opInfo);
-    } else if (!isConv2DWhiteListCase &&
+    } else if (
+        !isConv2DWhiteListCase &&
         CanSwitchC04InBF16Scene(opInfo) &&
         CanSwitchC04(input, weight, bias, output, stride, padding, dilation, groups, transposed)) {
         OP_LOGD("Entering bfloat16 C04 branch");
