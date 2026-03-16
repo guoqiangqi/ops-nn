@@ -153,10 +153,10 @@ protected:
     }
 
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
-        if (rowLength == rowSize && this->gatherUbLocalId != -1) {
-            this->StoreDataToGmContinuous(dstOffset, rowSize, colSize, rowLength);
-            return;
-        }
+        // if (rowLength == rowSize && this->gatherUbLocalId != -1) {
+        //     this->StoreDataToGmContinuous(dstOffset, rowSize, colSize, rowLength);
+        //     return;
+        // }
 
         LocalTensor<Q> srcLocalQ;
         if constexpr (!std::is_same<U, Q>::value) {

@@ -69,32 +69,32 @@ public:
         if (this->batchSize == 1) {
             this->ProcessMiddleDimBatchSizeOne();
             // 调试代码
-            // using V = typename std::conditional<
-            //         std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
-            //         half,
-            //         T
-            //         >::type;
-            // ScatterElementsV2NS::TransposeTileForward<T, V, T> transposeVarTileForward;
-            // uint32_t coreId = 0;
-            // transposeVarTileForward.SetCoreId(&coreId);
-            // transposeVarTileForward.Init(this->xGm, this->updatesGm, this->allUbLocal);
-            // transposeVarTileForward.SetShape(this->xDim0, this->xDim1, 0, this->xDim1);
-            // transposeVarTileForward.SetCoreNums(this->coreNums);
-            // transposeVarTileForward.Process();
+            using V = typename std::conditional<
+                    std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
+                    half,
+                    T
+                    >::type;
+            ScatterElementsV2NS::TransposeTileForward<T, V, T> transposeVarTileForward;
+            uint32_t coreId = 0;
+            transposeVarTileForward.SetCoreId(&coreId);
+            transposeVarTileForward.Init(this->xGm, this->updatesGm, this->allUbLocal);
+            transposeVarTileForward.SetShape(this->xDim0, this->xDim1, 0, this->xDim1);
+            transposeVarTileForward.SetCoreNums(this->coreNums);
+            transposeVarTileForward.Process();
 
-            auto srcLocal = this->allUbLocal.template ReinterpretCast<float>();
-            uint64_t h = 32; //转置后。即转置前的col
-            uint64_t w = 10;
-            auto dstLocal = this->allUbLocal[h * w * 4].template ReinterpretCast<float>();
-            CreateVecIndex(srcLocal, (float)(0), h * w);
-            PIPE_V_S();
-            TransposeFloat(dstLocal, srcLocal, h, w);
-            PIPE_V_S();
-            if (GetBlockIdx() == 0) {
-                for (uint64_t i = 0 ; i < h * w; i++) {
-                    PRINTF("%f ", dstLocal.GetValue(i));
-                }
-            }
+            // auto srcLocal = this->allUbLocal.template ReinterpretCast<float>();
+            // uint64_t h = 32; //转置后。即转置前的col
+            // uint64_t w = 10;
+            // auto dstLocal = this->allUbLocal[h * w * 4].template ReinterpretCast<float>();
+            // CreateVecIndex(srcLocal, (float)(0), h * w);
+            // PIPE_V_S();
+            // TransposeFloat(dstLocal, srcLocal, h, w);
+            // PIPE_V_S();
+            // if (GetBlockIdx() == 0) {
+            //     for (uint64_t i = 0 ; i < h * w; i++) {
+            //         PRINTF("%f ", dstLocal.GetValue(i));
+            //     }
+            // }
 
         } else {
             // this->ProcessMiddleDimBatchSizeMore();
