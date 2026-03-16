@@ -98,8 +98,10 @@ public:
     constexpr static uint32_t FINAL_ACCUMULATION = 3;
     constexpr static uint32_t NON_FINAL_ACCUMULATION = 2;
 
-    using MakeLayoutAL1 = AscendC::Std::conditional_t<transA, AscendC::Te::ZnLayoutFormat<AType>, AscendC::Te::NzLayoutFormat<AType>>;
-    using MakeLayoutBL1 = AscendC::Std::conditional_t<transB, AscendC::Te::ZnLayoutFormat<BType>, AscendC::Te::NzLayoutFormat<BType>>;
+    using MakeLayoutAL1 =
+        AscendC::Std::conditional_t<transA, AscendC::Te::ZnLayoutFormat<AType>, AscendC::Te::NzLayoutFormat<AType>>;
+    using MakeLayoutBL1 =
+        AscendC::Std::conditional_t<transB, AscendC::Te::ZnLayoutFormat<BType>, AscendC::Te::NzLayoutFormat<BType>>;
 
     uint64_t abL1LoopCnt_{0};
     uint64_t scaleLoopCnt_{0};
@@ -170,7 +172,8 @@ public:
         }
         scaleBL1OneBuffer_ = baseN_ * Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE;
         if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
-            scaleBL1OneBuffer_ = (baseN_ * Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE) >> 1;
+            scaleBL1OneBuffer_ =
+                (baseN_ * Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE) >> 1;
         }
         if (isBias_) {
             biasL1OneBuffer_ = baseN_ * sizeof(BiasType);
@@ -189,11 +192,7 @@ public:
         }
         for (int32_t bufferId = 0; bufferId < SCALE_BUFFER_NUM; bufferId++) {
             // u8 element
-            if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
-                l1BufferScaleAOffset_[bufferId] = l1BufferBOffset_[bufferId] + (bL1OneBuffer_ << 1) * (l1BufNum_ >> 1);
-            } else {
-                l1BufferScaleAOffset_[bufferId] = l1BufferBOffset_[bufferId] + bL1OneBuffer_ * (l1BufNum_ >> 1);
-            }
+            l1BufferScaleAOffset_[bufferId] = l1BufferBOffset_[bufferId] + bL1OneBuffer_ * (l1BufNum_ >> 1);
             l1BufferScaleBOffset_[bufferId] = l1BufferScaleAOffset_[bufferId] + scaleAL1OneBuffer_;
             l1BufferBiasOffset_[bufferId] = l1BufferScaleBOffset_[bufferId] + scaleBL1OneBuffer_;
         }
@@ -216,6 +215,7 @@ public:
             uint64_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
             uint64_t scaleL1BufId = scaleLoopCnt_ & 1;
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
+            biasBufId_ = abL1LoopCnt_ & 1;
             auto curGmBKL1 = (iter0 + 1 == kL1Iter_) ? (k_ - iter0 * kL1_) : kL1_;
             auto curPadBKL1 = Cmct::Gemm::CeilAlign(curGmBKL1, MXFP_DIVISOR_SIZE); // pad to 64 align
             auto curGmAKL1 = curGmBKL1;
@@ -278,6 +278,17 @@ public:
                 AscendC::Te::Copy(
                     AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<Cmct::Gemm::Tile::CopyScaleGM2L1>>{}, tensorScaleBL1,
                     gmBlockScaleB);
+            }
+
+            // bias GM->L1
+            if (isBias_ && iter0 == 0) {
+                auto layoutBiasL1 = AscendC::Te::MakeNDLayout<BiasType>(1L, curN);
+                auto tensorBiasL1 = AscendC::Te::MakeTensor(
+                    AscendC::Te::MakeL1memPtr((__cbuf__ BiasType*)l1BufferBiasOffset_[biasBufId_]), layoutBiasL1);
+                AscendC::Te::Copy(
+                    AscendC::Te::CopyAtom<
+                        AscendC::Te::CopyTraits<AscendC::Te::CopyGM2L1, AscendC::Te::DataCopyTraitDefault>>{},
+                    tensorBiasL1, gmBias);
             }
 
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
@@ -345,18 +356,42 @@ public:
                     AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<Cmct::Gemm::Tile::CopyL12L0MxScaleB3510>>{},
                     tensorScaleBL0, tensorBlockScaleBL1, AscendC::Te::MakeCoord(iter1 * baseK_, 0));
 
+                // bias L1->BT
+                auto layoutBt = AscendC::Te::MakeNDLayout<float>(1L, Cmct::Gemm::Align(curN, AscendC::BLOCK_CUBE));
+                auto tensorBt = AscendC::Te::MakeTensor(
+                    AscendC::Te::MakeBiasmemPtr((__biasbuf__ float*)(baseN_ * biasBufId_ * sizeof(float))), layoutBt);
+                if (NeedBias(iter0, iter1)) {
+                    auto layoutBiasL1 =
+                        AscendC::Te::MakeNDLayout<BiasType>(1L, Cmct::Gemm::Align(curN, AscendC::BLOCK_CUBE));
+                    auto tensorBiasL1 = AscendC::Te::MakeTensor(
+                        AscendC::Te::MakeL1memPtr((__cbuf__ BiasType*)l1BufferBiasOffset_[biasBufId_]), layoutBiasL1);
+                    AscendC::Te::Copy(
+                        AscendC::Te::CopyAtom<
+                            AscendC::Te::CopyTraits<AscendC::Te::CopyL12BT, AscendC::Te::DataCopyTraitDefault>>{},
+                        tensorBt, tensorBiasL1);
+                }
+
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
                 // mmad_mx
                 uint8_t mmadUnitFlag =
                     (iter0 + 1 == kL1Iter_ && iter1 + 1 == kL0Iter) ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION;
                 bool mmadCmatrixInitVal = (iter0 == 0 && iter1 == 0 && !isBias_);
-                AscendC::Te::Mad(
-                    AscendC::Te::MmadAtom<AscendC::Te::MmadTraits<Tile::MmadMx>>{}.with(
-                        static_cast<uint16_t>(curM),
-                        static_cast<uint16_t>(Cmct::Gemm::CeilAlign(curKL0, MXFP_DIVISOR_SIZE)),
-                        static_cast<uint16_t>(curN), mmadUnitFlag, false, mmadCmatrixInitVal),
-                    tensorL0C, tensorAL0, tensorBL0);
+                if (NeedBias(iter0, iter1)) {
+                    AscendC::Te::Mad(
+                        AscendC::Te::MmadAtom<AscendC::Te::MmadTraits<Tile::MmadMxWithBias>>{}.with(
+                            static_cast<uint16_t>(curM),
+                            static_cast<uint16_t>(Cmct::Gemm::CeilAlign(curKL0, MXFP_DIVISOR_SIZE)),
+                            static_cast<uint16_t>(curN), mmadUnitFlag, true, mmadCmatrixInitVal),
+                        tensorL0C, tensorAL0, tensorBL0, tensorBt);
+                } else {
+                    AscendC::Te::Mad(
+                        AscendC::Te::MmadAtom<AscendC::Te::MmadTraits<Tile::MmadMx>>{}.with(
+                            static_cast<uint16_t>(curM),
+                            static_cast<uint16_t>(Cmct::Gemm::CeilAlign(curKL0, MXFP_DIVISOR_SIZE)),
+                            static_cast<uint16_t>(curN), mmadUnitFlag, false, mmadCmatrixInitVal),
+                        tensorL0C, tensorAL0, tensorBL0);
+                }
                 AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
                 l0PingPong_++;
             }
@@ -370,15 +405,19 @@ public:
         }
         // C L0C->GM
         AscendC::Te::Copy(
-            AscendC::Te::CopyAtom<
-                AscendC::Te::CopyTraits<AscendC::Te::CopyL0C2GM, AscendC::Te::MxFixpipeTrait>>{},
-            gmC, tensorL0C);
+            AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<AscendC::Te::CopyL0C2GM, AscendC::Te::MxFixpipeTrait>>{}, gmC,
+            tensorL0C);
         if (enableL0cPingPong_) {
             l0cPingPong_++;
         }
     }
 
 private:
+    __aicore__ inline bool NeedBias(uint64_t kIter0, uint64_t kIter1)
+    {
+        return isBias_ && kIter0 == 0 && kIter1 == 0;
+    }
+
     constexpr static uint16_t SCALE_BUFFER_FLAG_0 = 4;
     constexpr static uint16_t SCALE_BUFFER_FLAG_1 = 5;
     uint16_t biasBufId_ = 0;
