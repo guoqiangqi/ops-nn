@@ -196,6 +196,7 @@ void CTCLossV2GradTiling4AscendC::InitLogBetaThreadParams(const int64_t maxThrea
 
 bool CTCLossV2GradTiling4AscendC::IsLargeSize() const
 {
+    OP_LOGD(nodeName, "INT32_MAX is %ld.", INT32_MAX);
     return (batchSize > INT32_MAX) || (symbolSet > INT32_MAX) || (maxInputLength > INT32_MAX) ||
            (alphaLength > INT32_MAX) || (batchSize * symbolSet > INT32_MAX) ||
            (batchSize * logAlphaT * alphaLength > INT32_MAX);
@@ -231,8 +232,10 @@ ge::graphStatus CTCLossV2GradTiling4AscendC::RunKernelTiling()
 {
     if (IsLargeSize()) {
         context_->SetTilingKey(TILING_KEY_INT64);
+        OP_LOGD(context_->GetNodeName(), "!!!!!!!!!!!!!!!!!");
     } else {
         context_->SetTilingKey(TILING_KEY_INT32);
+        OP_LOGD(context_->GetNodeName(), "@@@@@@@@@@@@@@@@@@@@@@");
     }
     context_->SetBlockDim(coreNum);
     context_->SetScheduleMode(1);   // 全核同步
