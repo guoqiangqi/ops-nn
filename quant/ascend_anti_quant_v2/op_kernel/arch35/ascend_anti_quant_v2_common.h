@@ -17,6 +17,7 @@
 #define QUANTIZE_H
 
 #include "kernel_operator.h"
+#include "basic_api/reg_compute/kernel_reg_compute_intf.h"
 
 namespace AscendAntiQuantV2 {
 using namespace AscendC;
@@ -48,37 +49,37 @@ protected:
     using xCopyDtype = std::conditional_t<IsSameType<T, int4b_t>::value, uint8_t, T>;
 
 protected:
-    constexpr static AscendC::MicroReg::CastTrait CAST_TRAIT_INT8_TO_HALF = {
-        AscendC::MicroReg::RegLayout::ZERO, AscendC::MicroReg::SatMode::UNKNOWN,
-        AscendC::MicroReg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    constexpr static AscendC::Reg::CastTrait CAST_TRAIT_INT8_TO_HALF = {
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
-    constexpr static AscendC::MicroReg::CastTrait CAST_TRAIT_HALF_TO_FP32 = {
-        AscendC::MicroReg::RegLayout::ZERO, AscendC::MicroReg::SatMode::UNKNOWN,
-        AscendC::MicroReg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    constexpr static AscendC::Reg::CastTrait CAST_TRAIT_HALF_TO_FP32 = {
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
-    constexpr static AscendC::MicroReg::CastTrait CAST_TRAIT_BF16_TO_FP32 = {
-        AscendC::MicroReg::RegLayout::ZERO, AscendC::MicroReg::SatMode::UNKNOWN,
-        AscendC::MicroReg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    constexpr static AscendC::Reg::CastTrait CAST_TRAIT_BF16_TO_FP32 = {
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
-    constexpr static AscendC::MicroReg::CastTrait CAST_TRAIT_HIFP8_TO_FP32 = {
-        AscendC::MicroReg::RegLayout::ZERO, AscendC::MicroReg::SatMode::UNKNOWN,
-        AscendC::MicroReg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    constexpr static AscendC::Reg::CastTrait CAST_TRAIT_HIFP8_TO_FP32 = {
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
-    constexpr static AscendC::MicroReg::CastTrait CAST_TRAIT_FP8E5M2_TO_FP32 = {
-        AscendC::MicroReg::RegLayout::ZERO, AscendC::MicroReg::SatMode::UNKNOWN,
-        AscendC::MicroReg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    constexpr static AscendC::Reg::CastTrait CAST_TRAIT_FP8E5M2_TO_FP32 = {
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
-    constexpr static AscendC::MicroReg::CastTrait CAST_TRAIT_FP8E4M3_TO_FP32 = {
-        AscendC::MicroReg::RegLayout::ZERO, AscendC::MicroReg::SatMode::UNKNOWN,
-        AscendC::MicroReg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    constexpr static AscendC::Reg::CastTrait CAST_TRAIT_FP8E4M3_TO_FP32 = {
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
-    constexpr static AscendC::MicroReg::CastTrait CAST_TRAIT_FP32_TO_HALF = {
-        AscendC::MicroReg::RegLayout::ZERO, AscendC::MicroReg::SatMode::NO_SAT,
-        AscendC::MicroReg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+    constexpr static AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_HALF = {
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
-    constexpr static AscendC::MicroReg::CastTrait CAST_TRAIT_FP32_TO_BF16 = {
-        AscendC::MicroReg::RegLayout::ZERO, AscendC::MicroReg::SatMode::NO_SAT,
-        AscendC::MicroReg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+    constexpr static AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_BF16 = {
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+        AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 };
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
