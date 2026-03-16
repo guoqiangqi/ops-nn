@@ -69,7 +69,7 @@ function(gen_es_nn_lib_ready)
     OUTPUT_PATH ${CMAKE_BINARY_DIR}/es_packages
   )
   install(
-    DIRECTORY ${CMAKE_BINARY_DIR}/es_packages/lib64/libes_nn.so
+    FILES ${CMAKE_BINARY_DIR}/es_packages/lib64/libes_nn.so
     DESTINATION ${VERSION_INFO_INSTALL_DIR}/lib64
     OPTIONAL
   )
