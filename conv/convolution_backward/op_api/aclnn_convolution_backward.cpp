@@ -1863,9 +1863,10 @@ static aclnnStatus CalculateW1B1FmNDxByMm(ConvolutionBackwardInputTensor &inputT
   auto wTensor = inputTensor.weight;
   op::Shape weightShape = wTensor->GetViewShape();
   auto gradOutTensor = params.transposed ? inputTensor.input : inputTensor.gradOutput;
-  op::Shape gradOutShape = gradOutTensor->GetViewShape();
+  auto gradOutContiguous = IsContiguous(gradOutTensor) ? gradOutTensor : l0op::Contiguous(gradOutTensor, executor);
+  op::Shape gradOutShape = gradOutContiguous->GetViewShape();
   OP_LOGD("wTensor is: %s", wTensor->ToString().GetString());
-  OP_LOGD("gradOutTensor is: %s", gradOutTensor->ToString().GetString());
+  OP_LOGD("gradOutTensor is: %s", gradOutContiguous->ToString().GetString());
   int64_t cOutDim = weightShape.GetDim(NCDHW_N_DIM);
   int64_t cInDim = weightShape.GetDim(NCDHW_C_DIM);
   int64_t dOutDim = gradOutShape.GetDim(NCDHW_D_DIM);
@@ -1888,7 +1889,7 @@ static aclnnStatus CalculateW1B1FmNDxByMm(ConvolutionBackwardInputTensor &inputT
   FVector<int64_t> mat2ShapeVec = {cOutDim, dOutDim * hOutDim * wOutDim};
   aclIntArray *mat2ShapeArray = executor->AllocIntArray(mat2ShapeVec.data(), mat2ShapeVec.size());
   OP_CHECK_NULL(mat2ShapeArray, return ACLNN_ERR_INNER_NULLPTR);
-  auto mat2ForMm = l0op::Reshape(gradOutTensor, mat2ShapeArray, executor);
+  auto mat2ForMm = l0op::Reshape(gradOutContiguous, mat2ShapeArray, executor);
   OP_CHECK_NULL(mat2ForMm, return ACLNN_ERR_INNER_NULLPTR);
   OP_LOGD("mat2ForMm is: %s", mat2ForMm->ToString().GetString());
 
