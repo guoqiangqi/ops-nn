@@ -25,7 +25,7 @@ static constexpr uint32_t ALIGN_SIZE = 128;
 
 bool UnsortedSegmentSortSimtTiling::IsCapable() 
 {
-    if (inputOuterDim_ / outputOuterDim_ >= IN_OUT_RATE_THRESHOLD && innerDim_ * dataTypeBytes_ < INNER_DIM_THRESHOLD) {
+    if (inputOuterDim_ / outputOuterDim_ >= IN_OUT_RATE_THRESHOLD) {
         return true;
     }
     return false;
