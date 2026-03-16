@@ -487,11 +487,10 @@ uint64_t AddRmsNormDynamicMxQuantTiling::CalUBTotalSize()
 
     uint64_t maxTmpBuf = maxTmpPerRow;
     uint64_t halfTmpBuf = halfTmpPerRow;
-    uint64_t outTmpBuf = Ops::Base::CeilAlign(R_Align, ubBlockSize_);
 
     uint64_t total = x1Buf + x2Buf + normYBuf +
                      yBuf + xOutBuf + mxscaleBuf + rstdBuf +
-                     xTmpBuf + binAddBuf + xReduceBuff + maxTmpBuf + halfTmpBuf + outTmpBuf;
+                     xTmpBuf + binAddBuf + xReduceBuff + maxTmpBuf + halfTmpBuf;
 
     return total;
 }
