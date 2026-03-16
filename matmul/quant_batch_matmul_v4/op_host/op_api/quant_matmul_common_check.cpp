@@ -29,16 +29,34 @@ bool CheckSpecialCase(const aclTensor *tensor, int64_t firstLastDim, int64_t sec
 }
 
 bool GetTransposeAttrValue(const aclTensor *tensor, bool transpose) {
-    int64_t dim1 = tensor->GetViewShape().GetDimNum() - 1;
-    int64_t dim2 = tensor->GetViewShape().GetDimNum() - PENULTIMATE_DIM;
+    auto shape = tensor->GetViewShape();
+    auto strides = tensor->GetViewStrides();
+    int64_t dimNum = shape.GetDimNum();
+    int64_t dim1 = dimNum - 1;
+    int64_t dim2 = dimNum - PENULTIMATE_DIM;
+
+    OP_LOGD("Debug*** GetTransposeAttrValue enter: transpose=%d, dimNum=%ld, "
+            "shape=%s, strides=[...,%ld,%ld] (dim2,dim1)",
+            static_cast<int>(transpose), dimNum,
+            op::ToString(shape).GetString(),
+            strides[dim2], strides[dim1]);
+
     // check if tensor is contiguous layout
-    if (tensor->GetViewStrides()[dim2] == 1 && tensor->GetViewStrides()[dim1] == tensor->GetViewShape().GetDim(dim2)) {
-        OP_LOGD("QuantMatmul GetTransposeAttrValue, find tensor is not contiguous.");
-        const_cast<aclTensor *>(tensor)->SetViewShape(SwapLastTwoDimValue(tensor->GetViewShape()));
-        if (!CheckSpecialCase(tensor, dim1, dim2)) {
-            return !transpose;
+    if (strides[dim2] == 1 && strides[dim1] == shape.GetDim(dim2)) {
+        OP_LOGD("Debug*** GetTransposeAttrValue: detect non-contiguous last-two dims, swap view shape.");
+        const_cast<aclTensor *>(tensor)->SetViewShape(SwapLastTwoDimValue(shape));
+        bool isSpecial = CheckSpecialCase(tensor, dim1, dim2);
+        OP_LOGD("Debug*** GetTransposeAttrValue: CheckSpecialCase result=%d (0 means normal swap).",
+                static_cast<int>(isSpecial));
+        if (!isSpecial) {
+            bool newTranspose = !transpose;
+            OP_LOGD("Debug*** GetTransposeAttrValue: flip transpose from %d to %d.",
+                    static_cast<int>(transpose), static_cast<int>(newTranspose));
+            return newTranspose;
         }
     }
+    OP_LOGD("Debug*** GetTransposeAttrValue exit: transpose=%d (unchanged).",
+            static_cast<int>(transpose));
     return transpose;
 }
 
@@ -104,6 +122,8 @@ inline bool TensorContiguousProcess(const aclTensor *&contiguousTensor, bool &tr
         OP_LOGD("QuantMatmul no need to do contiguous process.");
         return true;
     }
+    OP_LOGD("Debug*** TensorContiguousProcess enter: transpose=%d, shape=%s",
+            static_cast<int>(transpose), op::ToString(contiguousTensor->GetViewShape()).GetString());
     auto transposeFlag = IsTransposeLastTwoDims(contiguousTensor);
     // swap tensor if its viewshape not satisfy request shape without adding a transpose node
     if (transposeFlag) {
@@ -113,6 +133,9 @@ inline bool TensorContiguousProcess(const aclTensor *&contiguousTensor, bool &tr
     } else {
         contiguousTensor = l0op::Contiguous(contiguousTensor, executor);
     }
+    OP_LOGD("Debug*** TensorContiguousProcess exit: transpose=%d, transposeFlag=%d, newShape=%s",
+            static_cast<int>(transpose), static_cast<int>(transposeFlag),
+            op::ToString(contiguousTensor->GetViewShape()).GetString());
     CHECK_RET(contiguousTensor != nullptr, false);
     return true;
 }
@@ -184,10 +207,20 @@ void GetDtypeAndTranspose(TupleTensor mandatoryTensors, int64_t &dtype, bool &tr
     auto x1 = std::get<0>(mandatoryTensors);
     auto x2 = std::get<1>(mandatoryTensors);
     auto out = std::get<INDEX_OUT_IN_TUPLE>(mandatoryTensors);
+    OP_LOGD("Debug*** GetDtypeAndTranspose enter: "
+            "init transposeX1=%d, transposeX2=%d, "
+            "x1Shape=%s, x2Shape=%s, outShape=%s",
+            static_cast<int>(transposeX1), static_cast<int>(transposeX2),
+            op::ToString(x1->GetViewShape()).GetString(),
+            op::ToString(x2->GetViewShape()).GetString(),
+            op::ToString(out->GetViewShape()).GetString());
     dtype = static_cast<int64_t> (out->GetDataType());
+    OP_LOGD("Debug*** GetDtypeAndTranspose: out dtype=%s",
+            op::ToString(out->GetDataType()).GetString());
     transposeX1 = GetTransposeAttrValue(x1, transposeX1);
     transposeX2 = GetTransposeAttrValue(x2, transposeX2);
-    OP_LOGD("QuantMatmul attr transposeX1 is %d, transposeX2 is %d.", transposeX1, transposeX2);
+    OP_LOGD("Debug*** GetDtypeAndTranspose exit: final transposeX1=%d, transposeX2=%d.",
+            static_cast<int>(transposeX1), static_cast<int>(transposeX2));
 }
 
 aclnnStatus SetSpecilNZTensorToNormalNZFormat(const aclTensor *&input, aclOpExecutor *executor) {

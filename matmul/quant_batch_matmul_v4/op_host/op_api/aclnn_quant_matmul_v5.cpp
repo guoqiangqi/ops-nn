@@ -779,7 +779,11 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput &inputTensors, TupleQuant &qu
     CHECK_RET(CheckInputExistence(inputTensors, quantTensors, out, isA8W4), ACLNN_ERR_PARAM_NULLPTR);
 
     bool tempTransposeValue = false;
+    OP_LOGD("Debug*** PreMatmul before TensorContiguousProcess x1: transposeX1=%d",
+            static_cast<int>(transposeX1));
     CHECK_RET(TensorContiguousProcess(x1, transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
+    OP_LOGD("Debug*** PreMatmul after TensorContiguousProcess x1: transposeX1=%d",
+            static_cast<int>(transposeX1));
     if (x1Scale != nullptr) {
         if (IsMicroScaling(x1Scale, x2Scale) && (IsFp4Input(x1, x2) || IsFp8Input(x1, x2) || isA8W4Float(x1, x2))) {
             CHECK_RET(MxScaleContiguousProcess(x1Scale, executor), ACLNN_ERR_INNER_NULLPTR);
