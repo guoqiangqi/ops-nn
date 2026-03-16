@@ -30,7 +30,7 @@ static const std::set<ge::DataType> setAtomicNotSupport = {ge::DT_UINT32, ge::DT
 
 bool UnsortedSegmentSimdDynSortTiling::IsCapable()
 {
-    if (innerDim_ * dataTypeBytes_ >= LAST_DIM_SIMD_COND &&
+    if (innerDim_ * dataTypeBytes_ >= LAST_DIM_SIMD_COND && ratio_ > RATIO_BY_SORT &&
         setAtomicNotSupport.find(dataType_) == setAtomicNotSupport.end()) {
         return true;
     }
