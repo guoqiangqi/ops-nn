@@ -4,19 +4,19 @@
 
 > 说明：
 >
-> 1. 算子开发过程中涉及的基本概念、AI CPU接口等，详细介绍请参考[《TBE&AI CPU算子开发》](https://hiascend.com/document/redirect/CannCommunityOpdevWizard)。
+> 1. 算子开发过程中涉及的基本概念、AI CPU接口等，详细介绍请参考[《TBE&AI CPU算子开发》] (https://hiascend.com/document/redirect/CannCommunityOpdevWizard)。
 > 2. AI CPU算子是使用C++语言开发，运行在AI CPU硬件单元的算子。
-> 3. build.sh：算子开发过程中涉及的命令可通过`bash build.sh --help`查看，功能参数介绍参考[build参数说明](../install/build.md)。
+> 3. build.sh：算子开发过程中涉及的命令可通过`bash build.sh --help`查看，功能参数介绍参考[build参数说明](../install/build.md)。AddExannmple
 
 开发指南以`AddExample`算子开发为例，介绍新算子开发流程以及涉及的交付件，完整样例代码请访问项目`examples`目录。
 
-1. [工程创建](#工程创建)：开发算子前，需完成环境部署并创建算子目录，方便后续算子编译和部署。
+1. [工程创建](工程创建)：开发算子前，需完成环境部署并创建算子目录，方便后续算子编译和部署。
 
 2. [算子定义](#算子定义)：确定算子功能与原型定义。
 
 3. [Kernel实现](#Kernel实现)：实现Device侧算子核函数。
 
-4. [aclnn适配](#aclnn适配)：自定义算子推荐aclnn接口调用，需提前完成二进制发布。**如采用图模式调用算子**，请参考[图模式适配指南](./graph_develop_guide.md)。
+4. [aclnn适配](#aclnn适配)：自定义算子推荐aclnn接口调用，需提前完成二进制发布。**如采用图模式调用算子**，请参考[图模式适配指南](./ graph_develop_guide.md)。
 
 5. [编译部署](#编译部署)：通过工程编译脚本完成自定义算子的编译和安装。
 
