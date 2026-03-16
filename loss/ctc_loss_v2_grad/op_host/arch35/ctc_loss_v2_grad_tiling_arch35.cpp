@@ -196,7 +196,7 @@ void CTCLossV2GradTiling4AscendC::InitLogBetaThreadParams(const int64_t maxThrea
 
 bool CTCLossV2GradTiling4AscendC::IsLargeSize() const
 {
-    OP_LOGD(nodeName, "INT32_MAX is %ld.", INT32_MAX);
+    OP_LOGD(context_->GetNodeName(), "INT32_MAX is %ld.", INT32_MAX);
     return (batchSize > INT32_MAX) || (symbolSet > INT32_MAX) || (maxInputLength > INT32_MAX) ||
            (alphaLength > INT32_MAX) || (batchSize * symbolSet > INT32_MAX) ||
            (batchSize * logAlphaT * alphaLength > INT32_MAX);
