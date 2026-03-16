@@ -591,6 +591,7 @@ __aicore__ inline void FullLoadBias(Intf *self)
 
     // L1 -> BT
     LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTQue_.template AllocTensor<typename Intf::L0cT>();
+    InitZeroValue(self, useBT);
     // BT Buffer 需要64字节对齐
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
