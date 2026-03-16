@@ -127,7 +127,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     LocalTensor<IDX_TYPE> indexLocal = indexQue_.AllocTensor<IDX_TYPE>();
     LocalTensor<int32_t> posidxLocal = posidxQue_.AllocTensor<int32_t>(); 
   
-    int64_t posidxGmOfst = blockRow * tilingData_->rowBlockFactor + rowIdx * indexFactor_;
+    int64_t posidxGmOfst = blockRow_ * tilingData_->rowBlockFactor + rowIdx * indexFactor_;
     int64_t indexGmOfst = posidxGmOfst;
     int64_t indexLen = rowLen + TWO;      //头尾多搬一个
 
@@ -173,6 +173,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
 
     uint16_t loopCnt = (colLen + vfLen - 1) / vfLen;
     int64_t repeatCount = 0;
+    bool firstFlag = true;
 
     for (int64_t row = 0; row < rowLen; row++) {
         IDX_TYPE preIndex = -1;
@@ -183,7 +184,8 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
             IDX_TYPE curPreIndex = indexLocal(row - repeatCount + 1);
             preIndex = (lastLoopRepateCount_ == 0) ? curPreIndex : lastLoopPreIndex_;
             for (int64_t k = 0; k < repeatCount; k++) {
-                if ((rowIdx == 0 && row == 0) || (curIndex != curPreIndex && k == 0)) {         //index在该核第一次出现或者第一次循环
+                if ((rowIdx == 0 && firstFlag) || (curIndex != curPreIndex && k == 0)) {         //index在该核第一次出现或者第一次循环
+                    firstFlag = false;
                     if constexpr (IS_CAST) {
                         Duplicate(castLocal, (CAST_TYPE)0, colLen);
                     } else {
@@ -314,7 +316,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     colFactor_ = curCoreProcessColCount >= tilingData_->ubFactor ? tilingData_->ubFactor : curCoreProcessColCount;
     colLoopDataLen= colFactor_;
     colLoopNum = ops::CeilDiv(curCoreProcessColCount, colLoopDataLen);
-    colTailDataLen = curCoreProcessColCount - colLoopDataLen * (rowLoopNum - 1); 
+    colTailDataLen = curCoreProcessColCount - colLoopDataLen * (colLoopNum - 1); 
 
     LocalTensor<SELF_TYPE> valueSumLocal = valueSumQue_.AllocTensor<SELF_TYPE>();
     valueSumLocal.EnQue(valueSumLocal);
