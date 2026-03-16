@@ -34,9 +34,9 @@ bool FusedMatMulIterBatchApiTiling::IsCapable()
         return false;
     }
     if (opType == "add" || opType == "mul") {
-        // when optype is "add" or "mul", aivNum must >= aicNum * 2
-        if (compileInfo_.aivNum < (compileInfo_.aicNum * NUM_TWO)) {
-            OP_LOGW(args_.opName, "FusedMatMul IterBatch model only support aivNum >= aicNum *2");
+        // when optype is "add" or "mul", aivNum must == aicNum * 2
+        if (compileInfo_.aivNum != (compileInfo_.aicNum * NUM_TWO)) {
+            OP_LOGW(args_.opName, "FusedMatMul IterBatch model only support aivNum == aicNum *2");
             return false;
         }
     }

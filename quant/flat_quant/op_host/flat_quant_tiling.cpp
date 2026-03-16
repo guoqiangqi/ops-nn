@@ -269,8 +269,8 @@ static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext* context)
         return ge::GRAPH_FAILED);
     if (compileInfo->socVersion == platform_ascendc::SocVersion::ASCEND950) {
         OP_CHECK_IF(
-            compileInfo->aivNum < (compileInfo->coreNum * 2), // aivNum must be >= aicNum*2
-            OP_LOGE(context->GetNodeName(), "FlatQuantTiling is not supported for aivNum < aicNum*2 "),
+            compileInfo->aivNum != (compileInfo->coreNum * 2), // aivNum must == aicNum*2
+            OP_LOGE(context->GetNodeName(), "FlatQuantTiling is only supported for aivNum == aicNum*2 "),
             return ge::GRAPH_FAILED);
     }
 
