@@ -21,8 +21,7 @@
 #include "ut_op_util.h"
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
-#include "platform/platform_info.h"   // 新增：给 Ascend950 注入全局平台信息
-#include "platform/platform_info_manager.h" // 如果你们环境里没有这个头，可删掉，仅保留 platform_info.h 试一下
+#include "platform/platform_info.h"   
 
 using namespace std;
 using namespace ge;
