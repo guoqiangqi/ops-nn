@@ -170,10 +170,10 @@ __aicore__ inline void CommonCopyOut(GlobalTensor<T> dstGm, LocalTensor<T> srcLo
 template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline int8_t IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::GetMask(uint64_t startIdx, uint64_t endIdx)
 {
+    uint64_t startNIdx = startIdx % tilingData_.n;
     //UB中没有所需索引，需重新拷贝
-    if (startIdx >= indicesOffsetBase_ + curIndexSize_ || startIdx < indicesOffsetBase_) {
+    if (startNIdx >= indicesOffsetBase_ + curIndexSize_ || startNIdx < indicesOffsetBase_) {
         uint64_t startPIdx = Div(startIdx, tilingData_.n);
-        uint64_t startNIdx = startIdx % tilingData_.n;
         uint64_t endPIdx = Div(endIdx, tilingData_.n);
         uint64_t endNIdx = endIdx % tilingData_.n;
         uint64_t copyLen = 0;
@@ -208,8 +208,8 @@ __aicore__ inline int8_t IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::GetMask(uint64
         SetFlag<HardEvent::MTE2_S>(eventIdMTE2toS);
         WaitFlag<HardEvent::MTE2_S>(eventIdMTE2toS);
     }
-    LocalTensor<INDEX_TYPE> indicesLocal = indicesBuf_.Get<INDEX_TYPE>();
-    return indicesLocal.GetValue(startIdx - indicesOffsetBase_);
+    LocalTensor<int8_t> indicesLocal = indicesBuf_.Get<int8_t>();
+    return indicesLocal.GetValue(startNIdx - indicesOffsetBase_);
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
@@ -283,7 +283,7 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
             uint64_t pnIdx = Div(idx, tilingData_.n);
             uint64_t nIdx = idx % tilingData_.n;
             uint64_t dstOffset = idx * tilingData_.q;
-            int8_t needReplace = maskGm_.GetValue(nIdx);
+            int8_t needReplace = GetMask(idx, endIdx);
             if (needReplace) {
                 for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ - 1; i++) {
                     CommonCopyOut(yGm_, valLocal, dstOffset, tilingData_.blockFactorUbFactorQ);
