@@ -276,13 +276,27 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeYOffsetInputs()
     return true;
 }
 
-ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
+ ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
 {
     InitCompileInfo();
     OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfoForTiling fail");
     OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "unable to get pointer of tiling data"),
                     return ge::GRAPH_FAILED);
+    if (antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
+        OP_TILING_CHECK(DoOpTilingPerGroup() == false,
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "unable to get pointer of tiling data"),
+                        return ge::GRAPH_FAILED);
+    } else {
+        OP_TILING_CHECK(DoOpTilingPerChannel() == false,
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "unable to get pointer of tiling data"),
+                        return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+bool DoOpTilingPerChannel()
+{
     constexpr uint32_t SYS_WORKSPACE_SIZE = 16U * 1024U * 1024U;
     constexpr uint32_t cvParallNum = 4;
     constexpr uint32_t THIRTY_TWO = 32;
@@ -301,14 +315,42 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
     tilingData_->vBaseM = THIRTY_TWO;
     tilingData_->ubRestBytes = UBRESTBYTES;
     tilingData_->parallNum = cvParallNum;
-    if(!SetMatmulTiling()) {
+    if(!SetMatmulTilingPerGroup()) {
         return ge::GRAPH_FAILED;
     }
     workspaceSize_ = SYS_WORKSPACE_SIZE + cvParallNum * compileInfo_.aicNum * singleN * singleM * sizeof(int32_t) * EIGHT;
     return ge::GRAPH_SUCCESS;
 }
 
-bool QuantBatchMatmulV4MsdTiling::SetMatmulTiling()
+
+bool DoOpTilingPerGroup()
+{
+    constexpr uint32_t SYS_WORKSPACE_SIZE = 16U * 1024U * 1024U;
+    constexpr uint32_t cvParallNum = 4;
+    constexpr uint32_t THIRTY_TWO = 32;
+    constexpr uint32_t UBCALSIZE = 32U * 256U;
+    constexpr uint32_t UBRESTBYTES = 9U * 32U * 256U;
+    constexpr uint32_t EIGHT = 8;
+    uint32_t singleN = 256;
+    uint32_t singleM = 128;
+    tilingData_->coreNum = compileInfo_.aicNum;
+    std::cout<<"compileInfo.aicNum"<<compileInfo_.aicNum<<std::endl;
+    tilingData_->groupSize = inputParams_.groupSize;
+    tilingData_->kSize = inputParams_.kSize;
+    tilingData_->nSize = inputParams_.nSize;
+    tilingData_->mSize = actualMSize;
+    tilingData_->ubCalSize = UBCALSIZE;
+    tilingData_->vBaseM = THIRTY_TWO;
+    tilingData_->ubRestBytes = UBRESTBYTES;
+    tilingData_->parallNum = cvParallNum;
+    if(!SetMatmulTilingPerGroup()) {
+        return ge::GRAPH_FAILED;
+    }
+    workspaceSize_ = SYS_WORKSPACE_SIZE + cvParallNum * compileInfo_.aicNum * singleN * singleM * sizeof(int32_t) * EIGHT;
+    return ge::GRAPH_SUCCESS;
+}
+
+bool QuantBatchMatmulV4MsdTiling::SetMatmulTilingPerGroup()
 {
     constexpr uint32_t baseM = 16;  //基本块大小，参考设计文档
     constexpr uint32_t baseK = 256; //基本块大小，参考设计文档
