@@ -83,15 +83,15 @@ public:
             // transposeVarTileForward.Process();
 
             auto srcLocal = this->allUbLocal.template ReinterpretCast<float>();
-            uint64_t h = 128;
-            uint64_t w = 128;
-            auto dstLocal = this->allUbLocal[128 * 128 * 4].template ReinterpretCast<float>();
-            CreateVecIndex(srcLocal, (float)(0), 128 * 128);
+            uint64_t h = 32;
+            uint64_t w = 32;
+            auto dstLocal = this->allUbLocal[h * w * 4].template ReinterpretCast<float>();
+            CreateVecIndex(srcLocal, (float)(0), h * w);
             PIPE_V_S();
             TransposeFloat(dstLocal, srcLocal, h, w);
             PIPE_V_S();
             if (GetBlockIdx() == 0) {
-                for (uint64_t i = 0 ; i < 128 * 128; i++) {
+                for (uint64_t i = 0 ; i < h * w; i++) {
                     PRINTF("%f ", dstLocal.GetValue(i));
                 }
             }
