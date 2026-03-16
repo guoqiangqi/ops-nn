@@ -74,7 +74,7 @@ public :
     MaxPoolGradWithArgmaxHardwareInfo hardwareData;
 };
  
-static inline bool CheckGradShape(const MaxPoolGradWithArgmaxInputInfoCommon& inputData,const std::string padModeStr)
+static inline bool CheckGradShape(const PoolGradInputInfoCommon& inputData,const std::string padModeStr)
  {
     int64_t tmpHGrad = 0, tmpWGrad = 0;
     if (padModeStr == "VALID") {
@@ -96,7 +96,7 @@ static inline bool CheckGradShape(const MaxPoolGradWithArgmaxInputInfoCommon& in
     return true;
  }
 
-static inline bool IsGreaterThanInt32MaxNHWC(const MaxPoolGradWithArgmaxInputInfoCommon& inputData)
+static inline bool IsGreaterThanInt32MaxNHWC(const PoolGradInputInfoCommon& inputData)
  {
      int64_t planeSize = inputData.hX * inputData.wX * inputData.cX;
      return planeSize > static_cast<int64_t>(INT32_MAX);
