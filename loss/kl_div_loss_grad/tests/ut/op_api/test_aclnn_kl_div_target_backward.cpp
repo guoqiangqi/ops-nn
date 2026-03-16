@@ -207,15 +207,15 @@ TEST_F(l2_kl_div_target_backward_test, case_NHWC)
     ut.TestPrecision();
 }
 
-TEST_F(l2_kl_div_target_backward_test, case_NDHWC)
+TEST_F(l2_kl_div_target_backward_test, case_NZ)
 {
-    auto gradDesc = TensorDesc({3, 1, 2, 5, 4}, ACL_FLOAT, ACL_FORMAT_NDHWC).ValueRange(-1, 1);
-    auto selfDesc = TensorDesc({3, 1, 2, 5, 4}, ACL_FLOAT, ACL_FORMAT_NDHWC).ValueRange(-1, 1);
-    auto targetDesc = TensorDesc({3, 1, 2, 5, 4}, ACL_FLOAT, ACL_FORMAT_NDHWC).ValueRange(-1, 1);
+    auto gradDesc = TensorDesc({3, 1, 2, 5, 4}, ACL_FLOAT, ACL_FORMAT_NZ).ValueRange(-1, 1);
+    auto selfDesc = TensorDesc({3, 1, 2, 5, 4}, ACL_FLOAT, ACL_FORMAT_NZ).ValueRange(-1, 1);
+    auto targetDesc = TensorDesc({3, 1, 2, 5, 4}, ACL_FLOAT, ACL_FORMAT_NZ).ValueRange(-1, 1);
     int64_t reduction = 0;
     bool logTarget = true;
 
-    auto gradTargetDesc = TensorDesc({3, 1, 2, 5, 4}, ACL_FLOAT, ACL_FORMAT_NDHWC).Precision(0.0001, 0.0001);
+    auto gradTargetDesc = TensorDesc({3, 1, 2, 5, 4}, ACL_FLOAT, ACL_FORMAT_NZ).Precision(0.0001, 0.0001);
 
     auto ut =
         OP_API_UT(aclnnKlDivTargetBackward, INPUT(gradDesc, selfDesc, targetDesc, reduction, logTarget), OUTPUT(gradTargetDesc));
