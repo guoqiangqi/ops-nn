@@ -192,11 +192,27 @@ static AdaptiveAvgPool3dGradTilingTestParam cases[] = {
 
 INSTANTIATE_TEST_CASE_P(AdaptiveAvgPool3dGrad, AdaptiveAvgPool3dGradTilingTest, testing::ValuesIn(cases));
 
+namespace {
+static void SetAscend950GlobalPlatformInfo()
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+}
+} // namespace
+
 class AdaptiveAvgPool3dGradTiling950Test : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
         std::cout << "AdaptiveAvgPool3dGradTiling950Test SetUp" << std::endl;
+        SetAscend950GlobalPlatformInfo();
     }
 
     static void TearDownTestCase()
@@ -229,17 +245,14 @@ static void ExecuteAdaptiveAvgPool3dGrad950TestCase(gert::StorageShape yGradShap
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
-
     std::map<std::string, std::string> soc_version_infos = {
         {"Short_SoC_version", "Ascend950"},
         {"NpuArch", "3510"}
     };
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
 
-    // compile info
     AdaptiveAvgPool3dGradCompileInfo compile_info;
 
     std::string op_type("AdaptiveAvgPool3dGrad");
@@ -247,7 +260,6 @@ static void ExecuteAdaptiveAvgPool3dGrad950TestCase(gert::StorageShape yGradShap
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    // tilingParseFunc simulate
     auto kernel_holder =
         gert::KernelRunContextFaker()
             .KernelIONum(2, 1)
@@ -266,7 +278,6 @@ static void ExecuteAdaptiveAvgPool3dGrad950TestCase(gert::StorageShape yGradShap
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simulate
     auto tiling_data = gert::TilingData::CreateCap(4096);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
@@ -297,7 +308,10 @@ static void ExecuteAdaptiveAvgPool3dGrad950TestCase(gert::StorageShape yGradShap
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes(
         "version", soc_version_infos);
 
+    std::cout << "[950] before tiling_func" << std::endl;
     auto ret = tiling_func(tiling_context);
+    std::cout << "[950] after tiling_func, ret=" << ret << std::endl;
+
     ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
 
     auto real_tiling_key = tiling_context->GetTilingKey();
@@ -311,32 +325,16 @@ static void ExecuteAdaptiveAvgPool3dGrad950TestCase(gert::StorageShape yGradShap
 
 TEST_F(AdaptiveAvgPool3dGradTiling950Test, adaptive_avg_pool3d_grad_tilingkey_258_ascend950)
 {
-    std::cout << "run case: adaptive_avg_pool3d_grad_tilingkey_258_ascend950" << std::endl;
-
     gert::StorageShape yGradShape = {{1, 1, 1, 1, 32768}, {1, 1, 1, 1, 32768}};
     gert::StorageShape xShape = {{1, 1, 1, 1, 16777216}, {1, 1, 1, 1, 16777216}};
     gert::StorageShape xGradShape = {{1, 1, 1, 1, 16777216}, {1, 1, 1, 1, 16777216}};
-
-    ExecuteAdaptiveAvgPool3dGrad950TestCase(
-        yGradShape,
-        xShape,
-        xGradShape,
-        ge::DT_FLOAT,
-        258);
+    ExecuteAdaptiveAvgPool3dGrad950TestCase(yGradShape, xShape, xGradShape, ge::DT_FLOAT, 258);
 }
 
 TEST_F(AdaptiveAvgPool3dGradTiling950Test, adaptive_avg_pool3d_grad_tilingkey_257_ascend950)
 {
-    std::cout << "run case: adaptive_avg_pool3d_grad_tilingkey_257_ascend950" << std::endl;
-
     gert::StorageShape yGradShape = {{3, 30, 37, 6, 29}, {3, 30, 37, 6, 29}};
     gert::StorageShape xShape = {{3, 30, 5, 1, 24}, {3, 30, 5, 1, 24}};
     gert::StorageShape xGradShape = {{3, 30, 5, 1, 24}, {3, 30, 5, 1, 24}};
-
-    ExecuteAdaptiveAvgPool3dGrad950TestCase(
-        yGradShape,
-        xShape,
-        xGradShape,
-        ge::DT_FLOAT,
-        257);
+    ExecuteAdaptiveAvgPool3dGrad950TestCase(yGradShape, xShape, xGradShape, ge::DT_FLOAT, 257);
 }
