@@ -489,6 +489,13 @@ x2 need to satisfy the relationship: ceil(k_x2, 128) == k_x2Scale, actual k_x2 i
 bool QuantMatmulChecker::ReCalcGroupSize(int64_t inputSize, int64_t scaleSize, int64_t &groupSize,
                                          const char *dimensionName) const
 {
+    OP_LOGD("Debug ReCalcGroupSize: dim=%s, inputSize=%ld, scaleSize=%ld, rawGroupSize=%ld, "
+                    "x1Shape=%s, x2Shape=%s, x1ScaleShape=%s, x2ScaleShape=%s.",
+                    dimensionName, inputSize, scaleSize, groupSize_,
+                    op::ToString(x1_->GetViewShape()).GetString(),
+                    op::ToString(x2_->GetViewShape()).GetString(),
+                    (x1Scale_ == nullptr ? "null" : op::ToString(x1Scale_->GetViewShape()).GetString()),
+                    (x2Scale_ == nullptr ? "null" : op::ToString(x2Scale_->GetViewShape()).GetString()));
     if (scaleSize == 0ULL) {
         std::string scaleName = strcmp(dimensionName, "n") == 0 ? "x2Scale(scale)" : "x1Scale(pertokenScale)";
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The %s dimension of %s is 0, invalid shape!", dimensionName, scaleName.c_str());
@@ -496,13 +503,6 @@ bool QuantMatmulChecker::ReCalcGroupSize(int64_t inputSize, int64_t scaleSize, i
     }
     if (groupSize == 0ULL) {
         if (inputSize % scaleSize != 0UL) {
-            OP_LOGD("Debug ReCalcGroupSize: dim=%s, inputSize=%ld, scaleSize=%ld, rawGroupSize=%ld, "
-                    "x1Shape=%s, x2Shape=%s, x1ScaleShape=%s, x2ScaleShape=%s.",
-                    dimensionName, inputSize, scaleSize, groupSize_,
-                    op::ToString(x1_->GetViewShape()).GetString(),
-                    op::ToString(x2_->GetViewShape()).GetString(),
-                    (x1Scale_ == nullptr ? "null" : op::ToString(x1Scale_->GetViewShape()).GetString()),
-                    (x2Scale_ == nullptr ? "null" : op::ToString(x2Scale_->GetViewShape()).GetString()));
             std::string scaleName = "x1Scale(pertokenScale)";
             std::string inputName = "x1";
             if (strcmp(dimensionName, "n") == 0) {
