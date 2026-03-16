@@ -323,7 +323,7 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel()
     SetTransAttr(trans_);
     OP_LOGE_IF(!QuantBatchMatmulV3BasicTiling::DoBasicTiling(), ge::GRAPH_FAILED, inputParams_.opName, "DoBasicTiling failed.");
     SetMatmulTilingFromBasicTiling();
-    workspaceSize_ = SYS_WORKSPACE_SIZE + cvParallNum * compileInfo_.aicNum * singleN * singleM * sizeof(int32_t) * EIGHT;
+    workspaceSize_ = SYS_WORKSPACE_SIZE + cvParallNum * compileInfo_.aicNum * basicTiling_.baseM * basicTiling_.baseN * sizeof(int32_t) * EIGHT;
 
     return true;
 }
