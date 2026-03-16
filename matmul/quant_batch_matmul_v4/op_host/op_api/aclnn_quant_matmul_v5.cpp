@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <cstdio>
 #include <cmath>
 #include <dlfcn.h>
 #include "matmul/common/op_host/op_api/matmul_util.h"
