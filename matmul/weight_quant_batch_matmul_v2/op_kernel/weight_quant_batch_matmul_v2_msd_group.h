@@ -283,7 +283,7 @@ __aicore__ inline void WeightQuantBatchMatMulV2MsdGroupKernel<
     uint64_t aUnfoldSize =
         CeilDiv(2 * tiling_->mSize * tiling_->kSize, GM_ADDR_ALIGN_BASIC_BLOCK) * GM_ADDR_ALIGN_BASIC_BLOCK;
     uint64_t atomicAddSize =
-        CeilDiv(tiling_->mSize * tiling_->nSize * sizeof(float), GM_ADDR_ALIGN_BASIC_BLOCK) * GM_ADDR_ALIGN_BASIC_BLOCK;
+        CeilDiv(tiling_->mSize * tiling_->nSize, GM_ADDR_ALIGN_BASIC_BLOCK) * GM_ADDR_ALIGN_BASIC_BLOCK;
     uint64_t reduceSumSize =
         CeilDiv(tiling_->mSize * groupNum_ * GROUP_DIM, GM_ADDR_ALIGN_BASIC_BLOCK) * GM_ADDR_ALIGN_BASIC_BLOCK;
 
