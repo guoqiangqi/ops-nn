@@ -109,10 +109,10 @@ struct DynamicMxQuantCompileInfo {
 struct DynamicMxQuantTilingParam {
     int64_t totalCoreNum{0};
     int64_t ubSize{0};
-    uint32_t vfLen{0};
-    uint32_t workspaceSize{0};
+    int64_t vfLen{0};
+    int64_t workspaceSize{0};
     int64_t axis{0};
-    int64_t roundMode{0};
+    int64_t roundMode;
     int64_t dstType{0};
     int64_t blockSize{0};
     int64_t scaleAlg{0};

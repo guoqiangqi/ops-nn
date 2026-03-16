@@ -216,7 +216,7 @@ ge::graphStatus AscendQuantRegbase::CheckShape(const gert::Shape& xShape, const 
         xDimNum > 8 || xDimNum < 1, OP_LOGE(context_->GetNodeName(), "input x dim num should be in range [1, 8]"),
         return ge::GRAPH_FAILED);
 
-    if (dstType_ == ge::DT_INT4 && (xShape.GetDim(xDimNum - 1) % INT4_NUMS_IN_INT8_SPACE)) {
+    if (dstType_ == ge::DT_INT4 && (xShape.GetDim(xDimNum - 1) % INT4_NUMS_IN_INT8_SPACE) != 0) {
         OP_LOGE(
             context_->GetNodeName(), "if dst_type represents DT_INT4, x last dim:%ld must be divisible by 2",
             xShape.GetDim(xDimNum - 1));
@@ -254,7 +254,7 @@ ge::graphStatus AscendQuantRegbase::GetOpParam()
     OP_CHECK_NULL_WITH_CONTEXT(context_, yOutput);
     const gert::Shape& yOutputShape = EnsureNotScalar(yOutput->GetStorageShape());
 
-    size_t xSizeNum = xInputShape.GetShapeSize();
+    size_t xSizeNum = static_cast<size_t>(xInputShape.GetShapeSize());
     if (xSizeNum == 0ULL) {
         OP_LOGE(context_->GetNodeName(), "ascend_quant does not support empty tensor.");
         return ge::GRAPH_FAILED;

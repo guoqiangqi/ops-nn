@@ -26,48 +26,48 @@ using namespace AscendC;
 using namespace DynamicQuantOp;
 
 namespace optiling {
-constexpr uint32_t OUTPUT_NUM_DYNAMIC_QUANT_V2 = 3;
-constexpr uint32_t X_INDEX = 0;
-constexpr uint32_t SMOOTH_INDEX = 1;
-constexpr uint32_t GROUP_INDEX = 2;
-constexpr uint32_t DST_TYPE_ATTR_INDEX = 0;
-constexpr uint32_t IS_SYMMETRICAL_ATTR_INDEX = 1;
-constexpr uint32_t QUANT_MODE_ATTR_INDEX = 2;
-constexpr uint32_t Y_INDEX = 0;
-constexpr uint32_t SCALE_INDEX = 1;
-constexpr uint32_t OFFSET_INDEX = 2;
+constexpr int64_t OUTPUT_NUM_DYNAMIC_QUANT_V2 = 3;
+constexpr int64_t X_INDEX = 0;
+constexpr int64_t SMOOTH_INDEX = 1;
+constexpr int64_t GROUP_INDEX = 2;
+constexpr int64_t DST_TYPE_ATTR_INDEX = 0;
+constexpr int64_t IS_SYMMETRICAL_ATTR_INDEX = 1;
+constexpr int64_t QUANT_MODE_ATTR_INDEX = 2;
+constexpr int64_t Y_INDEX = 0;
+constexpr int64_t SCALE_INDEX = 1;
+constexpr int64_t OFFSET_INDEX = 2;
 constexpr uint32_t ONE = 1;
 // 16 * 1024 * 1024
-constexpr uint32_t SYS_WORKSPACE_SIZE = 16777216;
+constexpr int64_t SYS_WORKSPACE_SIZE = 16777216;
 constexpr uint32_t COMPARE_INT = 255;
 constexpr uint32_t RESERVED_LENGTH = 1024;
-constexpr uint32_t MAX_EXPERT_NUM = 1024;
-constexpr uint32_t MOE_SMOOTH_NUM = 2;
+constexpr int64_t MAX_EXPERT_NUM = 1024;
+constexpr int64_t MOE_SMOOTH_NUM = 2;
 constexpr int64_t TILING_KEY_EMPTY_TENSOR = 999;
 constexpr int64_t EVEN_FACTOR = 2;
-constexpr uint32_t FLOAT_NUM_ONE_RPT = 128;
-constexpr uint32_t ASYMMETRICAL = 2;
-constexpr uint32_t USE_BUFFER_NUM = 2;
-constexpr uint32_t SUM_INPUT_OUTPUT_NUM = 2;
+constexpr int64_t FLOAT_NUM_ONE_RPT = 128;
+constexpr int64_t ASYMMETRICAL = 2;
+constexpr int64_t USE_BUFFER_NUM = 2;
+constexpr int64_t SUM_INPUT_OUTPUT_NUM = 2;
 // optional B16 smooth is 2 bytes
-constexpr uint64_t SMOOTH_BYTES_SIZE = 2;
+constexpr int64_t SMOOTH_BYTES_SIZE = 2;
 // B16 x is 2 bytes, B8/B4 y is 1 bytes, B32 scale is 4 bytes
-constexpr uint64_t REQUIRED_BYTES_SIZE = 7;
+constexpr int64_t REQUIRED_BYTES_SIZE = 7;
 // offset B32 offset is 4 bytes
-constexpr uint64_t OFFSET_BYTES_SIZE = 4;
+constexpr int64_t OFFSET_BYTES_SIZE = 4;
 // double buffer offset B32 offset is 4 bytes
-constexpr uint64_t DB_OFFSET_BYTES_SIZE = 8;
+constexpr int64_t DB_OFFSET_BYTES_SIZE = 8;
 // double buffer optional B16 smooth is 4 bytes
-constexpr uint64_t DB_SMOOTH_BYTES_SIZE = 4;
+constexpr int64_t DB_SMOOTH_BYTES_SIZE = 4;
 // double buffer B16 x, B8/B4 y, B32 scale are 14 bytes
-constexpr uint64_t DB_REQUIRED_BYTES_SIZE = 14;
+constexpr int64_t DB_REQUIRED_BYTES_SIZE = 14;
 static map<const ge::DataType, const uint32_t> g_dTypeLen = {{ge::DT_INT32, 4}, {ge::DT_INT64, 8}};
 
 // perchannel constants
 // each element is 2 byte, so n base size is 128 elements for one register.
-constexpr uint32_t SPLIT_M_SCHEDULE_MODE = 1;
-constexpr uint32_t PER_CHANNEL_EXCLUDE_DIM = 2;
-constexpr uint32_t PER_CHANNEL_N_BASE_SIZE = 64;
+constexpr int64_t SPLIT_M_SCHEDULE_MODE = 1;
+constexpr int64_t PER_CHANNEL_EXCLUDE_DIM = 2;
+constexpr int64_t PER_CHANNEL_N_BASE_SIZE = 64;
 
 template <uint32_t base, typename T = uint32_t>
 auto AlignUp(T a) -> T
@@ -144,7 +144,7 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckOpInputShape(gert::TilingContext
 
         size_t smoothDimNum = smoothShape->GetStorageShape().GetDimNum();
         // 针对moe场景下的校验
-        if (groupNum >= 1UL) {
+        if (groupNum >= static_cast<int64_t>(1UL)) {
             OP_CHECK_IF(
                 (smoothDimNum != MOE_SMOOTH_NUM),
                 OP_LOGE(context, "In moe scenario, smooth_scales dim num must be two."),
@@ -460,12 +460,12 @@ void DynamicQuantRegbaseTiling::CalculateCoreNum(const gert::TilingContext* cont
     rowLen = xShape->GetStorageShape().GetDim(xShape->GetStorageShape().GetDimNum() - 1);
     // 获取输入x的维度x-1
     size_t dimNum = xShape->GetStorageShape().GetDimNum() - 1;
-    uint64_t tempHeadCoreNum = 1;
+    int64_t tempHeadCoreNum = 1;
     for (size_t i = 0; i < dimNum; i++) {
         tempHeadCoreNum *= xShape->GetStorageShape().GetDim(i);
     }
     // 设置rowNum为x除了最后一维以外所有维度的乘积
-    rowNum = tempHeadCoreNum;
+    rowNum = static_cast<uint32_t>(tempHeadCoreNum);
     headCoreNum = rowNum % vectorCoreNum;
     rowPerHeadCore = (rowNum + vectorCoreNum - 1U) / vectorCoreNum;
     rowPerTailCore = rowNum / vectorCoreNum;
@@ -481,8 +481,8 @@ void DynamicQuantRegbaseTiling::CalculateTilingData()
     // 每个row的元素数量对齐16
     uint32_t alignedRowLen = AlignUp<16>(rowLen);
     uint64_t maxUseUbSize = ubSize - RESERVED_LENGTH;
-    uint32_t smoothBuffer = (hasSmooth ? 1UL : 0UL);
-    uint32_t offsetBuffer = 1UL;
+    uint32_t smoothBuffer = (hasSmooth ? static_cast<uint32_t>(1UL) : static_cast<uint32_t>(0UL));
+    uint32_t offsetBuffer = static_cast<uint32_t>(1UL);
 
     uint64_t calcSize = static_cast<uint64_t>(alignedRowLen) *
                         (smoothBuffer * SMOOTH_BYTES_SIZE + REQUIRED_BYTES_SIZE + offsetBuffer * OFFSET_BYTES_SIZE);
@@ -657,7 +657,7 @@ ge::graphStatus DynamicQuantRegbaseTiling::CalculateTilingDataForPerChannel(gert
     IsCapableForRecompute(context);
     // check split m template
     IsCapableForSplitM(context);
-    headCoreNum = totalBlockNum % vectorCoreNum;
+    headCoreNum = static_cast<uint32_t>(totalBlockNum % vectorCoreNum);
     headCoreNum = headCoreNum > 0 ? headCoreNum : vectorCoreNum;
     blockPerHead = Ops::Base::CeilDiv(totalBlockNum, static_cast<int64_t>(vectorCoreNum));
     blockPerTail = blockPerHead - 1;    
