@@ -24,26 +24,10 @@
 namespace optiling {
 
 struct PixelShuffleCompileInfo {};
-enum class PixelShuffleTilingKey : uint32_t
+
+// 获取并校验属性 r
+static ge::graphStatus GetAndValidateAttrs(gert::TilingContext* context, int64_t& r)
 {
-    TILING_KEY_EXAMPLE_FLOAT = 0,
-    TILING_KEY_EXAMPLE_FLOAT16 = 1,
-};
-
-// tiling 分发入口
-static ge::graphStatus PixelShuffleTilingFunc(gert::TilingContext* context)
-{
-    OP_LOGD(context->GetNodeName(), "Begin to do PixelShuffleTilingFunc");
-
-    // ND格式 tiling 逻辑
-    auto inputShape = context->GetInputShape(0);
-    auto outputShape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
-
-    auto xShape = inputShape->GetOriginShape();
-
-    // 获取算子属性
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
     if (attrs == nullptr) {
         OP_LOGW(context->GetNodeName(), "No attributes found");
@@ -55,84 +39,91 @@ static ge::graphStatus PixelShuffleTilingFunc(gert::TilingContext* context)
         OP_LOGE(context->GetNodeName(), "r attribute is required but not set");
         return ge::GRAPH_FAILED;
     }
-    int64_t r = *scale_ptr;
+
+    r = *scale_ptr;
     if (r < 2) {
         OP_LOGE(context->GetNodeName(), "r must be >= 2, got %ld", r);
         return ge::GRAPH_FAILED;
     }
+    return ge::GRAPH_SUCCESS;
+}
 
-    // 根据输入输出信息和算子属性构造tiling数据结构
+// 根据 DataType 获取每个元素的字节数
+static uint32_t GetElementSize(ge::DataType dt)
+{
+    if (dt == ge::DT_FLOAT16) {
+        return 2;
+    }
+    return 4; // Default float32
+}
+
+// 计算具体的 Tiling 参数
+static void ComputeTilingParameters(PixelShuffleTilingData* tilingData, uint32_t elementSize)
+{
+    const uint64_t kDefaultTileByteLimit = 64ull * 1024ull * 1024ull; // 64MB
+    uint64_t elemsPerTile = kDefaultTileByteLimit / elementSize;
+    
+    int64_t totalLen = tilingData->totalLength;
+    int64_t suggestedTiles = 1;
+
+    if (totalLen > 0 && elemsPerTile > 0) {
+        suggestedTiles = static_cast<int64_t>((static_cast<uint64_t>(totalLen) + elemsPerTile - 1) / elemsPerTile);
+    }
+    
+    tilingData->tileNum = std::max<int64_t>(1, suggestedTiles);
+    tilingData->tileDataNum = static_cast<uint32_t>((totalLen + tilingData->tileNum - 1) / tilingData->tileNum);
+    if (tilingData->tileDataNum == 0) {
+        tilingData->tileDataNum = 1;
+    }
+}
+
+// tiling 分发入口
+static ge::graphStatus PixelShuffleTilingFunc(gert::TilingContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do PixelShuffleTilingFunc");
+
+    auto inputShape = context->GetInputShape(0);
+    auto outputShape = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
+
+    int64_t r = 0;
+    if (GetAndValidateAttrs(context, r) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    auto xShape = inputShape->GetOriginShape();
     PixelShuffleTilingData* tilingData = context->GetTilingData<PixelShuffleTilingData>();
     tilingData->N = xShape.GetDim(0);
     tilingData->C_in = xShape.GetDim(1);
     tilingData->H = xShape.GetDim(2);
     tilingData->W = xShape.GetDim(3);
     tilingData->r = r;
-    
-    if (tilingData->N <= 0 || tilingData->C_in <= 0 || tilingData->H <= 0 || tilingData->W <= 0 || tilingData->r <= 0) {
-        OP_LOGE(context->GetNodeName(), "Invalid tiling dims (non-positive)");
-        return ge::GRAPH_FAILED;
-    }
-    // totalLength
     tilingData->totalLength = tilingData->N * tilingData->C_in * tilingData->H * tilingData->W;
 
-    // check channel divisibility C_in % (r*r) == 0
-    int64_t denom = tilingData->r * tilingData->r;
-    if (denom == 0 || (tilingData->C_in % denom != 0)) {
-        OP_LOGE(context->GetNodeName(), "C_in must be divisible by r*r: C_in=%ld r=%ld", tilingData->C_in, tilingData->r);
+    if (tilingData->totalLength <= 0 || (tilingData->C_in % (r * r) != 0)) {
+        OP_LOGE(context->GetNodeName(), "Invalid dims or C_in not divisible by r*r");
         return ge::GRAPH_FAILED;
     }
-    
-    // 估算默认 tileNum（根据一个保守的每-tile字节限制），以便后续模板选择使用
-    const uint64_t kDefaultTileByteLimit = 64ull * 1024ull * 1024ull; // 64MB
 
-    // 根据输入数据类型调整每元素字节数（支持 float 和 float16）
-
-    const std::set<ge::DataType> supportedDtypeALL = {ge::DT_FLOAT, ge::DT_FLOAT16};
-    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16};
-    uint32_t elementSize = 4; // default float32
+    // 处理数据类型
+    uint32_t elementSize = 4;
     auto inputDesc = context->GetInputDesc(0);
     if (inputDesc) {
-        auto dt = inputDesc->GetDataType();
-        if(supportedDtypeALL.count(dt) == 0) {
+        ge::DataType dt = inputDesc->GetDataType();
+        if (dt != ge::DT_FLOAT && dt != ge::DT_FLOAT16) {
             OP_LOGE(context->GetNodeName(), "Unsupported data type: %d", dt);
             return ge::GRAPH_FAILED;
         }
-
-        if (supportedDtype.count(dt) == 0) elementSize = 4;
-        else elementSize = 2;
-    }else {
-        OP_LOGW(context->GetNodeName(), "Input descriptor not found, defaulting to float32 element size");
+        elementSize = GetElementSize(dt);
     }
 
-    uint64_t elemsPerTile = 0;
-    if (elementSize > 0) elemsPerTile = kDefaultTileByteLimit / elementSize;
-    int64_t suggestedTiles = 1;
-    if (tilingData->totalLength <= 0) {
-        suggestedTiles = 1;
-    } else if (elemsPerTile == 0) {
-        suggestedTiles = tilingData->totalLength;
-    } else {
-        suggestedTiles = static_cast<int64_t>((static_cast<uint64_t>(tilingData->totalLength) + elemsPerTile - 1) / elemsPerTile);
-    }
-    if (suggestedTiles < 1) suggestedTiles = 1;
-    tilingData->tileNum = suggestedTiles;
+    ComputeTilingParameters(tilingData, elementSize);
 
-    // 根据 tileNum 计算每个 tile 的元素数量（向上取整），并保证非零。
-    if (tilingData->tileNum <= 0) tilingData->tileNum = 1;
-    tilingData->tileDataNum = static_cast<uint32_t>((tilingData->totalLength + tilingData->tileNum - 1) / tilingData->tileNum);
-    if (tilingData->tileDataNum == 0) tilingData->tileDataNum = 1;
+    OP_LOGI(context->GetNodeName(), "Tiling: totalLen=%ld, tileNum=%ld", tilingData->totalLength, tilingData->tileNum);
 
-    OP_LOGI(context->GetNodeName(),
-            "PixelShuffle tiling data: N=%ld C_in=%ld H=%ld W=%ld r=%ld totalLen=%ld tileNum=%ld",
-            tilingData->N, tilingData->C_in, tilingData->H, tilingData->W, tilingData->r,
-            tilingData->totalLength, tilingData->tileNum);
-
-    // Ensure blockDim is set (non-zero) so runtime kernel launch receives a valid value.
-    // Use a conservative default: no more than 4 blocks and not more than tileNum.
     uint32_t block_dim = static_cast<uint32_t>(std::min<int64_t>(tilingData->tileNum, 4));
-    if (block_dim == 0) block_dim = 1;
-    context->SetBlockDim(block_dim);
+    context->SetBlockDim(std::max<uint32_t>(1, block_dim));
 
     return ge::GRAPH_SUCCESS;
 }
@@ -142,6 +133,5 @@ static ge::graphStatus TilingParseForPixelShuffle([[maybe_unused]] gert::TilingP
     return ge::GRAPH_SUCCESS;
 }
 
-// tiling注册入口.
 IMPL_OP_OPTILING(PixelShuffle).Tiling(PixelShuffleTilingFunc).TilingParse<PixelShuffleCompileInfo>(TilingParseForPixelShuffle);
 } // namespace optiling
