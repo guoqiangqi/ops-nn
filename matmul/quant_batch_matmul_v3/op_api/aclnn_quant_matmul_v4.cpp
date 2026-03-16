@@ -613,6 +613,8 @@ static inline int64_t SelectNzK0Value(op::DataType dataType) {
     switch (dataType) {
         case op::DataType::DT_INT4:
             return NZ_K0_VALUE_INT4_TRANS;
+        case op::DataType::DT_FLOAT4_E2M1:
+            return NZ_K0_VALUE_INT4_TRANS;
         case op::DataType::DT_INT32:
             return NZ_K0_VALUE_INT32_TRANS;
         default:
