@@ -276,22 +276,29 @@ public:
         int64_t xInputStride = tilingData_->numN;
         int64_t yOutTailStride = tilingData_->totalNMxBlockAligned - (chunkLoop - 1) * chunk;
 
-        for (int64_t i = 0; i < chunkLoop; i++) {
+        // 处理完整块（无分支判断）
+        for (int64_t i = 0; i < chunkLoop - 1; i++) {
             int64_t gammaOffset = i * chunk;
-            int64_t curN = chunk;
-            int64_t curNStride = chunk;
-            if (i == chunkLoop - 1) {
-                curN = chunkTail;
-                curNStride = yOutTailStride;
-                Duplicate(yLocal[gammaOffset * curM], static_cast<T_X>(0), curM * yOutTailStride);
-            }
-
             if (tilingData_->hasInputBeta) {
                 ComputeYTask<true>(
-                    xLocal, gammaLocal, betaLocal, rstdLocal, yLocal, gammaOffset, curM, curN, curNStride);
+                    xLocal, gammaLocal, betaLocal, rstdLocal, yLocal, gammaOffset, curM, chunk, chunk);
             } else {
                 ComputeYTask<false>(
-                    xLocal, gammaLocal, betaLocal, rstdLocal, yLocal, gammaOffset, curM, curN, curNStride);
+                    xLocal, gammaLocal, betaLocal, rstdLocal, yLocal, gammaOffset, curM, chunk, chunk);
+            }
+        }
+
+        // 单独处理尾块（需要padding）
+        if (chunkLoop > 0) {
+            int64_t i = chunkLoop - 1;
+            int64_t gammaOffset = i * chunk;
+            Duplicate(yLocal[gammaOffset * curM], static_cast<T_X>(0), curM * yOutTailStride);
+            if (tilingData_->hasInputBeta) {
+                ComputeYTask<true>(
+                    xLocal, gammaLocal, betaLocal, rstdLocal, yLocal, gammaOffset, curM, chunkTail, yOutTailStride);
+            } else {
+                ComputeYTask<false>(
+                    xLocal, gammaLocal, betaLocal, rstdLocal, yLocal, gammaOffset, curM, chunkTail, yOutTailStride);
             }
         }
     }
@@ -360,26 +367,31 @@ public:
         int64_t dim1Tail = tilingData_->totalNMxBlockNum - (quantLoop - 1) * DIM1_BLOCK_COUNT;
         int64_t yChunkTailLen = tilingData_->numN - (quantLoop - 1) * DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
 
-        for (int64_t j = 0; j < quantLoop; j++) {
-            int64_t needPadN = 0;
+        // 处理完整块（无分支判断）
+        for (int64_t j = 0; j < quantLoop - 1; j++) {
             int64_t yOutOffset = xOffset + j * DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
             int64_t scaleOutOffset = mxScaleOffset + j * DIM1_BLOCK_COUNT;
-            int64_t dim1 = DIM1_BLOCK_COUNT;
-            int64_t yOutBurtLen = DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
-            int64_t needPadScale = 0;
-            if (j == quantLoop - 1) {
-                needPadN = tilingData_->needPadN;
-                dim1 = dim1Tail;
-                yOutBurtLen = yChunkTailLen;
-                needPadScale = tilingData_->needPadScale;
-            }
-
             int64_t rmsOutOffset = curMUb * j * DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
 
-            Compute<toBf16RoundMode, roundMode>(rmsOutOffset, curMUb, dim1, needPadN, needPadScale, yOutBurtLen);
+            Compute<toBf16RoundMode, roundMode>(rmsOutOffset, curMUb, DIM1_BLOCK_COUNT, 0, 0, 
+                DIM1_BLOCK_COUNT * tilingData_->mxBlockSize);
 
-            int64_t scaleOutBurstLen = needPadScale == 0 ? dim1 : (dim1 + 1);
-            CopyOutScaleAndY(yOutOffset, scaleOutOffset, curMUb, yOutBurtLen, scaleOutBurstLen);
+            CopyOutScaleAndY(yOutOffset, scaleOutOffset, curMUb, 
+                DIM1_BLOCK_COUNT * tilingData_->mxBlockSize, DIM1_BLOCK_COUNT);
+        }
+
+        // 单独处理尾块
+        if (quantLoop > 0) {
+            int64_t j = quantLoop - 1;
+            int64_t yOutOffset = xOffset + j * DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
+            int64_t scaleOutOffset = mxScaleOffset + j * DIM1_BLOCK_COUNT;
+            int64_t rmsOutOffset = curMUb * j * DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
+            int64_t scaleOutBurstLen = tilingData_->needPadScale == 0 ? dim1Tail : (dim1Tail + 1);
+
+            Compute<toBf16RoundMode, roundMode>(rmsOutOffset, curMUb, dim1Tail, 
+                tilingData_->needPadN, tilingData_->needPadScale, yChunkTailLen);
+
+            CopyOutScaleAndY(yOutOffset, scaleOutOffset, curMUb, yChunkTailLen, scaleOutBurstLen);
         }
     }
 
