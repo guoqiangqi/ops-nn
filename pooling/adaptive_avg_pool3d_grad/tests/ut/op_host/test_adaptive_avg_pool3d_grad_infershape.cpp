@@ -41,8 +41,6 @@ protected:
 TEST_F(AdaptiveAvgPool3DGradInferShapeTest, adaptive_avg_pool3d_grad_infershape_test01)
 {
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("AdaptiveAvgPool3dGrad")->infer_shape;
-
-    // 复用你新增 950 UT 里的 5D 用例
     gert::StorageShape yGradShape = {{3, 30, 37, 6, 29}, {3, 30, 37, 6, 29}};
     gert::StorageShape xShape = {{3, 30, 5, 1, 24}, {3, 30, 5, 1, 24}};
     gert::StorageShape xGradShape = {{3, 30, 5, 1, 24}, {3, 30, 5, 1, 24}};
@@ -68,8 +66,6 @@ TEST_F(AdaptiveAvgPool3DGradInferShapeTest, adaptive_avg_pool3d_grad_infershape_
 TEST_F(AdaptiveAvgPool3DGradInferShapeTest, adaptive_avg_pool3d_grad_infershape_test02)
 {
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("AdaptiveAvgPool3dGrad")->infer_shape;
-
-    // 复用你新增 950 UT 里的另一个 5D 用例
     gert::StorageShape yGradShape = {{1, 1, 1, 1, 32768}, {1, 1, 1, 1, 32768}};
     gert::StorageShape xShape = {{1, 1, 1, 1, 16777216}, {1, 1, 1, 1, 16777216}};
     gert::StorageShape xGradShape = {{1, 1, 1, 1, 16777216}, {1, 1, 1, 1, 16777216}};
