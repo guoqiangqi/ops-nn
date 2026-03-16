@@ -600,14 +600,14 @@ void Quantize::CalcPerHeadUBFactor(int64_t cacheLineNum)
     }
 }
 
-uint32_t Quantize::GetCoreNumDoubleCut(int64_t shapeDim0, int64_t shapeDim1, int64_t coreNum)
+int64_t Quantize::GetCoreNumDoubleCut(int64_t shapeDim0, int64_t shapeDim1, int64_t coreNum)
 {
     int64_t yCoreNum = coreNum / shapeDim0;
     if (yCoreNum == 0) {
         return yCoreNum;
     }
-    uint32_t usedCoreNum = GetCoreNum(shapeDim1, yCoreNum);
-    return static_cast<uint32_t>(shapeDim0 * usedCoreNum);
+    int64_t usedCoreNum = GetCoreNum(shapeDim1, yCoreNum);
+    return shapeDim0 * usedCoreNum;
 }
 
 void Quantize::CalcTiling()
@@ -652,11 +652,11 @@ void Quantize::CalcTiling()
         // 计算缓存对齐后的第三维度分块数
         int64_t cacheLineNum = Ops::Base::CeilDiv(shape2, cacheLine_ / dataTypeSize);
         // 分三种维度分配核数
-        uint32_t usedCoreNum0 = GetCoreNum(shape0, coreNum_);  // 切第0个维度来分核
-        uint32_t usedCoreNum1 =
-            GetCoreNumDoubleCut(shape0, shape1, static_cast<int64_t>(coreNum_));  // 切第0维和第1维来分核
-        uint32_t usedCoreNum2 =
-            GetCoreNumDoubleCut(shape0 * shape1, cacheLineNum, static_cast<int64_t>(coreNum_));  // 切第3维来分核
+        int64_t usedCoreNum0 = GetCoreNum(shape0, coreNum_);  // 切第0个维度来分核
+        int64_t usedCoreNum1 =
+            GetCoreNumDoubleCut(shape0, shape1, coreNum_);  // 切第0维和第1维来分核
+        int64_t usedCoreNum2 =
+            GetCoreNumDoubleCut(shape0 * shape1, cacheLineNum, coreNum_);  // 切第3维来分核
 
         blockAxis_ = FIRST_SHAPE_DIM;
         actCoreNum_ = usedCoreNum0;
@@ -694,7 +694,8 @@ void Quantize::CalTilingKey()
     uint32_t zeroPointType = getTplForDtype(zeroPointsDtype_);
     OP_LOGD(context_->GetNodeName(), "mode_:%d, zeroPointType:%d, divMode:%d, roundMode:%d, sqrtMode:%d", mode_,
             zeroPointType, TPL_DIV_MODE_DIV, TPL_ROUND_MODE_NONE, TPL_NO_SQRT_MODE);
-    tilingKey_ = GET_TPL_TILING_KEY(mode_, zeroPointType, TPL_DIV_MODE_DIV, TPL_ROUND_MODE_NONE, TPL_NO_SQRT_MODE);
+    tilingKey_ = static_cast<int64_t>(
+        GET_TPL_TILING_KEY(mode_, zeroPointType, TPL_DIV_MODE_DIV, TPL_ROUND_MODE_NONE, TPL_NO_SQRT_MODE));
 }
 
 void Quantize::WriteTilingData()
