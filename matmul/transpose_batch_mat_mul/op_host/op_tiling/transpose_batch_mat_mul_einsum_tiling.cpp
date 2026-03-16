@@ -42,10 +42,10 @@ void TransposeBatchMatMulEinsumTiling::DoTiling()
     auto inputDType = context_->GetInputDesc(0)->GetDataType();
     matMulInfo_.sizeInDtype = ge::GetSizeByDataType(inputDType);
     matMulInfo_.isInt8 = isQuantBatchMatmulV3_;
+    matMulInfo_.isQuantBatchMatmulV3 = isQuantBatchMatmulV3_;
     GetHardwareInfo();
     (void)GetMatMulInfo();
     (void)GetTilingKey();
-    ppMatmulDefaultTilingData_.isQuantBatchMatmulV3 = isQuantBatchMatmulV3_;
     (void)GetMatMulTilingData();
     PrintTiling();
 }

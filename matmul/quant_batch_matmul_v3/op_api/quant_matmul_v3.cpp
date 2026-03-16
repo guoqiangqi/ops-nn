@@ -68,7 +68,7 @@ const aclTensor *QuantBatchMatmulV3OutNz(const aclTensor *x1, const aclTensor *x
                                          int64_t dtype, bool transposeX1, bool transposeX2, int64_t groupSize,
                                          aclOpExecutor *executor)
 {
-    L0_DFX(QuantBatchMatmulV3, x1, x2, scale, offset, bias, pertokenScale, transposeX1, transposeX2, groupSize);
+    L0_DFX(QuantBatchMatmulV3OutNz, x1, x2, scale, offset, bias, pertokenScale, transposeX1, transposeX2, groupSize);
     DataType outType = DataType::DT_INT8;
     if (dtype == TYPE_FP16) {
         outType = DataType::DT_FLOAT16;
