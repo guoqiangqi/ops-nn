@@ -1,7 +1,7 @@
 # 算子列表
 
 > 说明：
-> - **算子目录**：目录名为算子名小写下划线形式，每个目录承载该算子所有交付件，包括代码实现、examples、文档等，目录介绍参见[项目目录](./context/dir_structure.md)。
+> - **算子目录**：目录名为算子名小写下划线形式，每个目录承载该算子所有交付件，包括代码实现、examples、文档等，目录介绍参见[项目目录](./install/dir_structure.md)。
 > - **算子执行硬件单元**：大部分算子运行在AI Core，少部分算子运行在AI CPU。默认情况下，项目中提到的算子一般指AI Core算子。关于AI Core和AI CPU详细介绍参见[《Ascend C算子开发》](https://hiascend.com/document/redirect/CannCommunityOpdevAscendC)中“概念原理和术语 > 硬件架构与数据处理原理”。
 > - **算子接口列表**：为方便调用算子，CANN提供一套C API执行算子，一般以aclnn为前缀，全量接口参见[aclnn列表](op_api_list.md)。
 
@@ -302,7 +302,7 @@
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对应logsigmoid操作的反向传播梯度。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -356,23 +356,23 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/prelu_grad_reduce/README.md">prelu_grad_reduce</a></td>
-    <td>✗</td>
+    <td><a href="../../activation/p_relu_grad_reduce/README.md">p_relu_grad_reduce</a></td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对应PRelu的的反向传播梯度实现的vector计算部分。</td>
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/prelu_grad_update/README.md">prelu_grad_update</a></td>
-    <td>✗</td>
+    <td><a href="../../activation/p_relu_grad_update/README.md">p_relu_grad_update</a></td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对应PRelu的的反向传播梯度实现的reduce计算部分。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -1366,6 +1366,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/broadcast_gradient_args/README.md">broadcast_gradient_args</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>接收两个输入shape，并输出两个整数向量，通过广播机制，分别得出两个输入shape在梯度计算时需要在哪些维度上进行聚合。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/embedding_bag/README.md">embedding_bag</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1667,6 +1677,16 @@
   <tr>
     <td>index</td>
     <td><a href="../../index/scatter_update/README.md">scatter_update</a></td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/tf_scatter_add/README.md">tf_scatter_add</a></td>
     <td>✗</td>
     <td>✓</td>
     <td>✓</td>
@@ -2456,6 +2476,16 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/instance_norm/README.md">instance_norm</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>用于执行Instance Normalization（实例归一化）操作。相比BatchNorm算子，InstanceNorm在每个样本的实例上进行归一化，而不是在整个批次上进行归一化，这使得该函数更适合处理图像等数据。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/instance_norm_v3/README.md">instance_norm_v3</a></td>
     <td>✗</td>
     <td>✓</td>
@@ -2463,6 +2493,16 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
+    <td><a href="../../norm/layer_norm/README.md">layer_norm</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对指定层进行均值为0、标准差为1的归一化计算。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -2483,6 +2523,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>LayerNormV4的反向传播。用于计算输入张量的梯度，以便在反向传播过程中更新模型参数。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
+    <td><a href="../../norm/layer_norm_quant/README.md">layer_norm_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>算子将LayerNorm归一化输出和下游的量化算子融合起来，减少搬入搬出操作。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -3053,6 +3103,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>完成量化计算参数scale数据类型的转换，将FLOAT32的数据类型转换为硬件需要的UINT64类型。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/ifmr/README.md">ifmr</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>输入特征图重建的量化方法。</td>
   </tr>
    <tr>
     <td>rnn</td>

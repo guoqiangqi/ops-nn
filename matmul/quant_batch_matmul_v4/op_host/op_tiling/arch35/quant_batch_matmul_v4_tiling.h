@@ -20,7 +20,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "../../../../common/op_host/op_tiling/tiling_type.h"
 #include "op_cache_tiling.h"
 
@@ -57,8 +57,8 @@ constexpr size_t GROUP_SIZE_INDEX = 4UL;
 // valid dim
 constexpr size_t VALID_INPUT_DIM_NUM = 2UL;
 constexpr size_t MATMUL_SHAPE_DIM_NUM = 2UL;
-constexpr size_t VALID_X1_SCALE_DIM_NUM = 2UL;
-constexpr size_t VALID_X2_SCALE_DIM_NUM = 2UL;
+constexpr size_t VALID_X1_SCALE_DIM_NUM = 3UL;
+constexpr size_t VALID_X2_SCALE_DIM_NUM = 3UL;
 constexpr size_t VALID_WEIGHT_NZ_DIM_NUM = 4UL;
 constexpr size_t VALID_BIAS_MIN_DIM = 1;
 constexpr size_t VALID_BIAS_MAX_DIM = 2;
@@ -215,7 +215,10 @@ protected:
     void Convert2AscendCTiling(const CacheTilingData &tbeTiling, TCubeTiling &matmulTiling);
     MatrixTraverse GetIteratorOrder(const CacheTilingData &tbeTiling, int32_t singleCoreM, int32_t singleCoreN,
                                     int32_t singleCoreK) const;
-
+    virtual bool CheckCoreNum() const
+    {
+        return true;
+    }
     matmul_v4::QuantBatchMatmulInfo inputParams_;
     uint64_t cubeBaseN_;
     int32_t templateId_ = -1;
@@ -279,6 +282,7 @@ protected:
     uint64_t GetBubSize(uint64_t bubN, uint64_t bubD, bool isWeightNz) const;
     void PrintCVTilingData(const bool debugLevel) const;
     ge::graphStatus PostTiling() override;
+    bool CheckCoreNum() const override;
 
     QuantBatchMatmulV4BasicBlockTiling tilingSolver_;
 };

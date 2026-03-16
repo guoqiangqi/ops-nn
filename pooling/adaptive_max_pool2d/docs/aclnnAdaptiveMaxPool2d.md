@@ -1,4 +1,4 @@
-`# aclnnAdaptiveMaxPool2d
+# aclnnAdaptiveMaxPool2d
 
 [📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/pooling/adaptive_max_pool3d)
 
@@ -78,7 +78,7 @@ aclnnStatus aclnnAdaptiveMaxPool2d(
         <td>输入</td>
         <td>表示输出结果在H和W维度上的空间大小。</td>
         <td>-</td>
-        <td>-</td>
+        <td>INT32</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -393,4 +393,4 @@ int main() {
   aclFinalize();
   return 0;
 }
-````
+```

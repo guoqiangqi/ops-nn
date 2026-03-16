@@ -16,7 +16,7 @@
 #ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_INDEX_TILING_COMMON_H_
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_INDEX_TILING_COMMON_H_
 #pragma once
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "tiling/tiling_api.h"
 #include "index_tiling.h"
 
@@ -32,7 +32,7 @@ protected:
     {
         auto platformPtr = context_->GetPlatformInfo();
         if (platformPtr == nullptr) {
-            auto compileInfoPtr = reinterpret_cast<const IndexCompileInfo*>(context_->GetCompileInfo());
+            auto compileInfoPtr = static_cast<const IndexCompileInfo*>(context_->GetCompileInfo());
             OP_CHECK_IF(
                 compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"),
                 return ge::GRAPH_FAILED);

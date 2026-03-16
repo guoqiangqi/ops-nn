@@ -17,13 +17,10 @@
 
 #include "log/log.h"
 #include "tiling/tiling_api.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "error_util.h"
-#include "common/inc/error_util.h"
+#include "error_util.h"
 #include "tiling/platform/platform_ascendc.h"
-
-using AscendC::BLOCK_CUBE;
-using AscendC::ONE_BLK_SIZE;
 
 namespace optiling::tool {
 

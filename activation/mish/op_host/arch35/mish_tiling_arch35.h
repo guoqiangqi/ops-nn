@@ -11,7 +11,7 @@
 #define OPS_BUILD_IN_OP_TILING_RUNTIME_MISH_REGBASE_OPTILING
 
 #include "register/tilingdata_base.h"
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "atvoss/elewise/elewise_tiling.h"
 
 namespace optiling {
@@ -30,8 +30,8 @@ namespace optiling {
         ge::graphStatus CheckShape();
     private:
         gert::TilingContext* tilingContext;
-        ge::DataType outputDtype;
-        ge::DataType inputDtype;
+        ge::DataType outputDtype = ge::DT_UNDEFINED;
+        ge::DataType inputDtype = ge::DT_UNDEFINED;
         uint64_t dType = 0;
     };
 } // namespace optiling
