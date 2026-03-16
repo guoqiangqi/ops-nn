@@ -348,7 +348,9 @@ void QuantBatchMatmulV4MsdTiling::SetMatmulTilingFromBasicTiling()
     tilingData_->nSize = inputParams_.nSize;
     tilingData_->mSize = actualMSize;
     tilingData_->ubCalSize = 32U * 256U;
-    tilingData_->vBaseM = tilingData_->ubCalSize / basicTiling_.baseN;
+    uint32_t vBaseMMax = tilingData_->ubCalSize / basicTiling_.baseN;
+    uint32_t vBaseMOneVector = basicTiling_.baseM / 2;
+    tilingData_->vBaseM =  vBaseMMax < vBaseMOneVector? vBaseMMax : vBaseMOneVector ;
     tilingData_->ubRestBytes = tilingData_->ubCalSize * 22;
     tilingData_->parallNum = 4;
     tilingData_->coreNum = basicTiling_.usedCoreNum;
