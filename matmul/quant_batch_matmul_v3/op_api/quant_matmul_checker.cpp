@@ -1368,11 +1368,6 @@ aclnnStatus QuantMatmulChecker::CheckDtypeL0c2outOrL0c2ub() const
     if (ge::GetPrimaryFormat(x2_->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ && !CheckDtype4WeightNz()) {
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (isA4W4_) {
-        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR,
-                "QuantBatchMatmul support for %s is not implemented in a4w4 senario.",
-                op::ToString(socVersion_).GetString());
-    }
     if (outType_ == op::DataType::DT_INT32 && x1Scale_ != nullptr) { 
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,"The pertokenScaleOptional/x1Scale(pertokenScale) should be nullptr when out is INT32."); 
         return ACLNN_ERR_PARAM_INVALID; 
