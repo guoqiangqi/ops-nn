@@ -469,7 +469,7 @@ uint64_t AddRmsNormDynamicMxQuantTiling::CalUBTotalSize()
     uint64_t x1Buf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
     uint64_t x2Buf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
 
-    uint64_t normYBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
+    // uint64_t normYBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
 
     // OutQue
     uint64_t yBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align, ubBlockSize_);
@@ -488,7 +488,7 @@ uint64_t AddRmsNormDynamicMxQuantTiling::CalUBTotalSize()
     uint64_t maxTmpBuf = maxTmpPerRow;
     uint64_t halfTmpBuf = halfTmpPerRow;
 
-    uint64_t total = x1Buf + x2Buf + normYBuf +
+    uint64_t total = x1Buf + x2Buf +
                      yBuf + xOutBuf + mxscaleBuf + rstdBuf +
                      xTmpBuf + binAddBuf + xReduceBuff + maxTmpBuf + halfTmpBuf;
 

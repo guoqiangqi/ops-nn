@@ -183,7 +183,7 @@ public:
         }
 
         pPipe->InitBuffer(outQueueX, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);
-        pPipe->InitBuffer(normQueueY, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);
+        // pPipe->InitBuffer(normQueueY, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);
         pPipe->InitBuffer(outQueueRstd, DOUBLE_BUFFER_NUM, rstdUbSizeAlignSize);
         pPipe->InitBuffer(xReduceBuff, rstdUbSizeAlignSize);
         pPipe->InitBuffer(xFp32Buff, CeilAlign(numColAlign_ * sizeof(float), UB_BLOCK_SIZE) * rowFactor_);
@@ -262,7 +262,7 @@ private:
 
         // PipeBarrier<PIPE_ALL>();
         // --- Y = x * rstd * gamma + beta (KEEP IN UB - this is the fusion point!) ---
-        LocalTensor<T_X> yLocal = normQueueY.AllocTensor<T_X>();
+        LocalTensor<T_X> yLocal = outQueueX.AllocTensor<T_X>();
         if (ifDup_ || isPad_) {
             Duplicate<T_X>(yLocal, static_cast<T_X>(0), curRows * numColAlign_);
             PipeBarrier<PIPE_V>();
@@ -273,18 +273,18 @@ private:
             CalculateY<false>(xFp32Local, yLocal, rstdLocal, curRows);
         }
         outQueueRstd.FreeTensor(rstdLocal);
-        normQueueY.EnQue<T_X>(yLocal);
+        outQueueX.EnQue<T_X>(yLocal);
         // CopyOutY(offset, curRows);
         // LocalTensor<T_X> xLocal3 = outQueueX.DeQue<T_X>();
         // outQueueX.FreeTensor(xLocal3);
         // PipeBarrier<PIPE_ALL>();
-        yLocal = normQueueY.DeQue<T_X>();
+        yLocal = outQueueX.DeQue<T_X>();
 
         // ================================================================
         // Phase 2: MxQuant FP8 (back half) - quantize Y from UB directly
         // ================================================================
         DynamicMxQuantPhase<RoundMode::CAST_RINT>(yLocal, curRows);
-        normQueueY.FreeTensor(yLocal);
+        outQueueX.FreeTensor(yLocal);
 
         // CopyOut FP8 quantized Y
         CopyOutQuantY(offset, curRows);
@@ -1145,7 +1145,7 @@ private:
 
     __aicore__ inline void CopyOutY(uint64_t offset, uint32_t curRows)
     {
-        LocalTensor<T_X> xLocal = normQueueY.DeQue<T_X>();
+        LocalTensor<T_X> xLocal = outQueueX.DeQue<T_X>();
         uint32_t srcStride = (numColAlign_ - numCol_) * sizeof(T_X) / UB_BLOCK_SIZE;
         DataCopyExtParams copyParams{
             static_cast<uint16_t>(curRows),
@@ -1155,7 +1155,7 @@ private:
             0
         };
         DataCopyPad(xOutGm[offset], xLocal, copyParams);
-        normQueueY.FreeTensor(xLocal);
+        outQueueX.FreeTensor(xLocal);
     }
 
     __aicore__ inline void CopyOutQuantY(uint64_t gmOffset, uint32_t curRows)
@@ -1201,7 +1201,7 @@ private:
     TQue<QuePosition::VECIN, 1> inQueueX2;
     TQue<QuePosition::VECIN, 1> inQueueGammabeta;
     TQue<QuePosition::VECOUT, 1> outQueueX;
-    TQue<QuePosition::VECOUT, 1> normQueueY;
+    // TQue<QuePosition::VECOUT, 1> normQueueY;
     TQue<QuePosition::VECOUT, 1> outQueueRstd;
     TBuf<TPosition::VECCALC> xReduceBuff;
     TBuf<TPosition::VECCALC> xFp32Buff;
