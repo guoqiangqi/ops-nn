@@ -39,12 +39,14 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
         list(APPEND in_srcs ${file})
       endif()
     endforeach()
-    npu_op_code_gen(
-      SRC ${in_srcs}
-      PACKAGE opbuild_gen_${prefix}
-      OPTIONS OPS_PROTO_SEPARATE 1 OPS_PROJECT_NAME ${prefix} OPS_ACLNN_GEN ${need_gen_aclnn}
-      OUT_DIR ${out_src_path}
-    )
+    if (in_srcs)
+      npu_op_code_gen(
+        SRC ${in_srcs}
+        PACKAGE opbuild_gen_${prefix}
+        OPTIONS OPS_PROTO_SEPARATE 1 OPS_PROJECT_NAME ${prefix} OPS_ACLNN_GEN ${need_gen_aclnn}
+        OUT_DIR ${out_src_path}
+      )
+    endif()
   else()
     message(STATUS "No ${prefix} srcs, skip ${prefix}")
   endif()
