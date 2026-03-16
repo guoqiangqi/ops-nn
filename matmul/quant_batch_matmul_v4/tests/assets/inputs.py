@@ -9,7 +9,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-__golden__ = {
+__input__ = {
         "kernel": {
             "quant_batch_matmul_v4": "quant_batch_matmul_v4_inputs"
         }
@@ -58,15 +58,12 @@ def quant_batch_matmul_v4_inputs(x1, x2, bias, x1_scale, x2_scale, y_scale,
         has_offset = x1_scale is not None
         out_dtype = output_dtypes[0]
         y_scale = afp8wfp4_scale_generate(y_scale_shape, has_offset, out_dtype, testcase_name)
-    # print("x1 = ", x1, x1.shape, x1.dtype, "\nx2 = ", x2,x2.shape, x2.dtype, "\nx1_scale = ", x1_scale, x1_scale.shape, x1_scale.dtype, "\nx2_scale = ", x2_scale, x2_scale.shape, x2_scale.dtype)
     if (x2_scale is not None) and (x2_scale.dtype == "uint64"):
         x2_scale = u64_scale_generate(x2_scale.shape, testcase_name)
-    elif (x2_ori_dtype == 'float4_e1m2' or x2_ori_dtype == 'hifloat4') and (x2_scale is not None) and (x2_scale.dtype == "float32"):
+    elif (x2_ori_dtype == 'float4_e1m2') and (x2_scale is not None) and (x2_scale.dtype == "float32"):
         x2_scale = qbmv4_hif4_scale_generate(x2_scale, ranges[4])
-        # x2_scale = gen_hif4_scale(x2_scale, get(context.input_data_ranges, 4))
 
-    return (x1, npu_x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table),\
-           (x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table)
+    return x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table
 
 def trans_np_bfloat16_tensor_to_fp4_e2m1(in_tensor):
     import numpy as np

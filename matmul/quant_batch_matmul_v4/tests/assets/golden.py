@@ -23,6 +23,8 @@ import tensorflow as tf
 import torch
 from ml_dtypes import bfloat16
 from en_dtypes import float4_e1m2
+from ml_dtypes import float8_e4m3fn
+from ml_dtypes import float8_e5m2
 
 def quant_batch_matmul_v4_golden(x1, x2, bias, x1_scale, x2_scale, y_scale,
                                  x1_offset, x2_offset, y_offset, x2_table,

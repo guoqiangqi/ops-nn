@@ -26,7 +26,7 @@ def gen_golden_data(x_shape, x_dtype, x_format, bias_shape, epsilon):
     input_scale = np.random.uniform(2, 2, (1)).astype(np.float32);
     input_zero_point = np.random.uniform(2, 2, (1)).astype(np.int32);
     output_scale = np.random.uniform(2, 2, (1)).astype(np.float32);
-    output_zero_point = np.random.uniform(2, 2, (1))).astype(np.int32);
+    output_zero_point = np.random.uniform(2, 2, (1)).astype(np.int32);
 
     x.tofile("./x.bin")
     mean.tofile("./mean.bin")
