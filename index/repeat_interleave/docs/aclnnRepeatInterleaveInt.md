@@ -104,7 +104,7 @@ aclnnStatus aclnnRepeatInterleaveInt(
         <td>out（aclTensor*）</td>
         <td>输出</td>
         <td>功能说明中数据复制完成的输出tensor。</td>
-        <td>支持空Tensor。数据类型需要与self一致。shape为1D Tensor，shape大小与outputSize相同。</td>
+        <td>支持空Tensor。<br>数据类型需要与self一致。<br>shape为1D Tensor，shape大小与outputSize相同。</td>
         <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、BFLOAT16、FLOAT</td>
         <td>ND</td>
         <td>1</td>
@@ -138,10 +138,10 @@ aclnnStatus aclnnRepeatInterleaveInt(
 
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed; width: 1100px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
     <col style="width: 300px">
-    <col style="width: 150px">
-    <col style="width: 650px">
+    <col style="width: 134px">
+    <col style="width: 716px">
     </colgroup>
     <thead>
       <tr>
@@ -156,9 +156,18 @@ aclnnStatus aclnnRepeatInterleaveInt(
         <td>self或out存在空指针。</td>
       </tr>
       <tr>
-        <td>ACLNN_ERR_PARAM_INVALID</td>
-        <td>161002</td>
-        <td><ul><li>self的数据类型不在支持范围内。</li><li>self、out的数据类型不一致。</li><li>repeats不为自然数。</li><li>self的维度数超过8。</li></ul></td>
+        <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="4">161002</td>
+        <td>self的数据类型不在支持范围内。</td>
+      </tr>
+      <tr>
+        <td>self、out的数据类型不一致。</td>
+      </tr>
+      <tr>
+        <td>repeats不为自然数。</td>
+      </tr>
+      <tr>
+        <td>self的维度数超过8。</td>
       </tr>
     </tbody></table>
 

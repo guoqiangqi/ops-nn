@@ -69,7 +69,7 @@ aclnnStatus aclnnScatterNd(
         <td>data（aclTensor*）</td>
         <td>输入</td>
         <td>待拷贝数据的输入。</td>
-        <td>数据类型与updates、out一致。支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>数据类型与updates、out一致。<br>支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>FLOAT16、FLOAT、BOOL、BFLOAT16</td>
         <td>ND</td>
         <td>1-8</td>
@@ -79,7 +79,7 @@ aclnnStatus aclnnScatterNd(
         <td>indices（aclTensor*）</td>
         <td>输入</td>
         <td>索引。</td>
-        <td>仅支持非负索引。indices中的索引数据不支持越界。支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>仅支持非负索引。<br>indices中的索引数据不支持越界。<br>支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
         <td>1-8</td>
@@ -89,7 +89,7 @@ aclnnStatus aclnnScatterNd(
         <td>updates（aclTensor*）</td>
         <td>输入</td>
         <td>更新的数据。</td>
-        <td>数据类型与data、out一致。支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>数据类型与data、out一致。<br>支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>FLOAT16、FLOAT、BOOL、BFLOAT16</td>
         <td>ND</td>
         <td>1-8</td>
@@ -99,7 +99,7 @@ aclnnStatus aclnnScatterNd(
         <td>out（aclTensor*）</td>
         <td>输出</td>
         <td>计算结果。</td>
-        <td>数据类型与data、out一致，shape与data一致。支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>数据类型与data、out一致。<br>shape与data一致。<br>支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>FLOAT16、FLOAT、BOOL、BFLOAT16</td>
         <td>ND</td>
         <td>-</td>
@@ -133,10 +133,10 @@ aclnnStatus aclnnScatterNd(
 
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed; width: 1100px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
     <col style="width: 300px">
-    <col style="width: 150px">
-    <col style="width: 650px">
+    <col style="width: 134px">
+    <col style="width: 716px">
     </colgroup>
     <thead>
       <tr>
@@ -151,9 +151,21 @@ aclnnStatus aclnnScatterNd(
         <td>传入的data、indices、updates、out中有空指针。</td>
       </tr>
       <tr>
-        <td>ACLNN_ERR_PARAM_INVALID</td>
-        <td>161002</td>
-        <td><ul><li>数据类型不在支持的范围之内。</li><li>shape不满足要求：1<=rank(data)<=8, 1<=rank(indices)<=8, rank(updates)=rank(data)+rank(indices)- indices.shape[-1] -1。</li><li>shape不满足要求：1<=rank(indices)<=8, indices.shape[-1] <= rank(data)。</li><li>shape不满足要求：1<=rank(updates)<=8, updates.shape == indices.shape[:-1] + data.shape[indices.shape[-1] :]。</li><li>shape不满足要求：data.shape == out.shape。</li></ul></td>
+        <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="5">161002</td>
+        <td>数据类型不在支持的范围之内。</td>
+      </tr>
+      <tr>
+        <td>shape不满足要求：1<=rank(data)<=8, 1<=rank(indices)<=8, rank(updates)=rank(data)+rank(indices)- indices.shape[-1] -1。</td>
+      </tr>
+      <tr>
+        <td>shape不满足要求：1<=rank(indices)<=8, indices.shape[-1] <= rank(data)。</td>
+      </tr>
+      <tr>
+        <td>shape不满足要求：1<=rank(updates)<=8, updates.shape == indices.shape[:-1] + data.shape[indices.shape[-1] :]。</td>
+      </tr>
+      <tr>
+        <td>shape不满足要求：data.shape == out.shape。</td>
       </tr>
     </tbody></table>
 

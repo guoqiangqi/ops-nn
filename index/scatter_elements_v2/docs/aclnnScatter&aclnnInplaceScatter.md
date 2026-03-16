@@ -112,7 +112,7 @@ aclnnStatus aclnnInplaceScatter(
         <td>self（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的`self`。</td>
-        <td>数据类型需要与src一致，维度数量需要与index、src相同。支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>数据类型需要与src一致。<br>维度数量需要与index、src相同。<br>支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、FLOAT32、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16</td>
         <td>ND</td>
         <td>0-8</td>
@@ -132,7 +132,7 @@ aclnnStatus aclnnInplaceScatter(
         <td>index（aclTensor*）</td>
         <td>输入</td>
         <td>索引张量。</td>
-        <td>维度数量需要与self、src相同。支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>维度数量需要与self、src相同。<br>支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
         <td>0-8</td>
@@ -142,7 +142,7 @@ aclnnStatus aclnnInplaceScatter(
         <td>src（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的`src`。</td>
-        <td>数据类型需要与self一致，维度数量需要与self、index相同。支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>数据类型需要与self一致。<br>维度数量需要与self、index相同。<br>支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、FLOAT32、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16</td>
         <td>ND</td>
         <td>0-8</td>
@@ -152,7 +152,7 @@ aclnnStatus aclnnInplaceScatter(
         <td>reduce（int64_t）</td>
         <td>输入</td>
         <td>选择应用的reduction操作。</td>
-        <td>可选的操作选项以及对应的int值为 (add, 1)，(mul, 2)，(none, 0)。具体操作含义如下：0表示替换，1表示累加，2表示累乘。</td>
+        <td>可选的操作选项以及对应的int值为 (add, 1)，(mul, 2)，(none, 0)。<br>具体操作含义如下：0表示替换，1表示累加，2表示累乘。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -162,7 +162,7 @@ aclnnStatus aclnnInplaceScatter(
         <td>out（aclTensor*）</td>
         <td>输出</td>
         <td>计算结果。</td>
-        <td>数据类型需要与self一致。shape需要与self一致。</td>
+        <td>数据类型需要与self一致。<br>shape需要与self一致。</td>
         <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、FLOAT32、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16</td>
         <td>ND</td>
         <td>0-8</td>
@@ -196,10 +196,10 @@ aclnnStatus aclnnInplaceScatter(
 
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed; width: 1100px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
     <col style="width: 300px">
-    <col style="width: 150px">
-    <col style="width: 650px">
+    <col style="width: 134px">
+    <col style="width: 716px">
     </colgroup>
     <thead>
       <tr>
@@ -214,9 +214,27 @@ aclnnStatus aclnnInplaceScatter(
         <td>self、index、src或out存在空指针。</td>
       </tr>
       <tr>
-        <td>ACLNN_ERR_PARAM_INVALID</td>
-        <td>161002</td>
-        <td><ul><li>self、index、src或out的数据类型不在支持范围内。</li><li>self、src、out的数据类型不一样。</li><li>self、index、src的维度数不一致。</li><li>self和out的shape不一致。</li><li>dim的值不在[-self的维度数量， self的维度数量-1]之间。</li><li>self的维度数超过8。</li><li>self、index、src的shape不符合限制：对于每一个维度d，有index.size(d) <= src.size(d)；且d != dim时，index.size(d) <= self.size(d)。</li></ul></td>
+        <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="7">161002</td>
+        <td>self、index、src或out的数据类型不在支持范围内。</td>
+      </tr>
+      <tr>
+        <td>self、src、out的数据类型不一样。</td>
+      </tr>
+      <tr>
+        <td>self、index、src的维度数不一致。</td>
+      </tr>
+      <tr>
+        <td>self和out的shape不一致。</td>
+      </tr>
+      <tr>
+        <td>dim的值不在[-self的维度数量， self的维度数量-1]之间。</td>
+      </tr>
+      <tr>
+        <td>self的维度数超过8。</td>
+      </tr>
+      <tr>
+        <td>self、index、src的shape不符合限制：对于每一个维度d，有index.size(d) <= src.size(d)；且d != dim时，index.size(d) <= self.size(d)。</td>
       </tr>
     </tbody></table>
 
@@ -292,7 +310,7 @@ aclnnStatus aclnnInplaceScatter(
         <td>selfRef（aclTensor*）</td>
         <td>输入/输出</td>
         <td>scatter的目标张量。</td>
-        <td>shape需要与index和src的维度数量相同。数据类型与src的数据类型一致。支持空Tensor，支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>shape需要与index和src的维度数量相同。<br>数据类型与src的数据类型一致。<br>支持空Tensor，支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、FLOAT32、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16</td>
         <td>ND</td>
         <td>0-8</td>
@@ -312,7 +330,7 @@ aclnnStatus aclnnInplaceScatter(
         <td>index（aclTensor*）</td>
         <td>输入</td>
         <td>索引张量。</td>
-        <td>用于指定src张量中散布到self张量中的位置。支持空Tensor，支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>用于指定src张量中散布到self张量中的位置。<br>支持空Tensor，支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
         <td>0-8</td>
@@ -322,7 +340,7 @@ aclnnStatus aclnnInplaceScatter(
         <td>src（aclTensor*）</td>
         <td>输入</td>
         <td>源张量。</td>
-        <td>数据类型需要与selfRef一致。支持空Tensor，支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>数据类型需要与selfRef一致。<br>支持空Tensor，支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、FLOAT32、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16</td>
         <td>ND</td>
         <td>0-8</td>
@@ -366,10 +384,10 @@ aclnnStatus aclnnInplaceScatter(
 
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed; width: 1100px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
     <col style="width: 300px">
-    <col style="width: 150px">
-    <col style="width: 650px">
+    <col style="width: 134px">
+    <col style="width: 716px">
     </colgroup>
     <thead>
       <tr>
@@ -384,9 +402,24 @@ aclnnStatus aclnnInplaceScatter(
         <td>selfRef、index、src存在空指针。</td>
       </tr>
       <tr>
-        <td>ACLNN_ERR_PARAM_INVALID</td>
-        <td>161002</td>
-        <td><ul><li>selfRef、index、src数据类型不在支持范围内。</li><li>selfRef、src数据类型不一样。</li><li>selfRef、index、src的维度数不一致。</li><li>dim的值不在[-selfRef的维度数量, selfRef的维度数量-1]之间。</li><li>selfRef的维度数超过8。</li><li>shape不符合限制：对于每一个维度d，有index.size(d) <= src.size(d)；且d != dim时，index.size(d) <= selfRef.size(d)。</li></ul></td>
+        <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="6">161002</td>
+        <td>selfRef、index、src数据类型不在支持范围内。</td>
+      </tr>
+      <tr>
+        <td>selfRef、src数据类型不一样。</td>
+      </tr>
+      <tr>
+        <td>selfRef、index、src的维度数不一致。</td>
+      </tr>
+      <tr>
+        <td>dim的值不在[-selfRef的维度数量, selfRef的维度数量-1]之间。</td>
+      </tr>
+      <tr>
+        <td>selfRef的维度数超过8。</td>
+      </tr>
+      <tr>
+        <td>shape不符合限制：对于每一个维度d，有index.size(d) <= src.size(d)；且d != dim时，index.size(d) <= selfRef.size(d)。</td>
       </tr>
     </tbody></table>
 
