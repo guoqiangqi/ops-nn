@@ -40,9 +40,9 @@ public:
         if ASCEND_IS_AIV {
             OutputClearZeroWithUb2Gm();
         }
-        if ASCEND_IS_AIC {
-            CrossCoreWaitFlag(VEC_FALG_ID);
-        }
+        // if ASCEND_IS_AIC {
+        //     CrossCoreWaitFlag(VEC_FALG_ID);
+        // }
         return;
     }
 
