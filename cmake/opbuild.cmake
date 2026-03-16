@@ -30,17 +30,25 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
   file(MAKE_DIRECTORY ${out_src_path})
   get_filename_component(out_src_path ${out_src_path} REALPATH)
   # opbuild_gen_aclnn/opbuild_gen_aclnnInner/opbuild_gen_aclnnExc
-  if(NOT module_sources OR PREPROCESS_ONLY)
+  if(module_sources AND ENABLE_GEN_ACLNN)
+    set(in_srcs)
+    foreach(file ${module_sources})
+      execute_process(COMMAND bash -c "grep -E '(AddConfig|REGISTER_OP_AICORE_CONFIG|SetAscendConfig).*${ASCEND_COMPUTE_UNIT}' ${file}"
+        OUTPUT_VARIABLE op_suppored)
+      if(op_suppored)
+        list(APPEND in_srcs ${file})
+      endif()
+    endforeach()
+    npu_op_code_gen(
+      SRC ${in_srcs}
+      PACKAGE opbuild_gen_${prefix}
+      OPTIONS OPS_PROTO_SEPARATE 1 OPS_PROJECT_NAME ${prefix} OPS_ACLNN_GEN ${need_gen_aclnn}
+      OUT_DIR ${out_src_path}
+    )
+  else()
     message(STATUS "No ${prefix} srcs, skip ${prefix}")
-    return()
   endif()
 
-  npu_op_code_gen(
-    SRC ${module_sources}
-    PACKAGE opbuild_gen_${prefix}
-    OPTIONS OPS_PROTO_SEPARATE 1 OPS_PROJECT_NAME ${prefix} OPS_ACLNN_GEN ${need_gen_aclnn}
-    OUT_DIR ${out_src_path}
-  )
   if("${prefix}" STREQUAL "aclnnExc")
     get_target_property(exclude_headers ${OPHOST_NAME}_aclnn_exclude_headers INTERFACE_SOURCES)
     if(exclude_headers)
