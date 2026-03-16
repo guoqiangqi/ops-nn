@@ -52,10 +52,6 @@ public:
         this->coreId = coreId;
     }
 
-    __aicore__ inline void SetGatherIndicesId(int32_t gatherUbLocalId) {
-        this->gatherUbLocalId = gatherUbLocalId;
-    }
-
 protected:
     __aicore__ inline void GetNextCore(uint32_t* coreId) {
         *coreId += 1;
@@ -191,7 +187,6 @@ protected:
     uint32_t coreNums = 0;
     uint32_t* coreId = nullptr;
     uint32_t tileStartCol = 0;
-    int32_t gatherUbLocalId = -1;
     LocalTensor<U> srcUbLocal;
     LocalTensor<U> dstUbLocal;
     LocalTensor<uint32_t> gatherIndicesLocal;
