@@ -1145,7 +1145,7 @@ private:
 
     __aicore__ inline void CopyOutY(uint64_t offset, uint32_t curRows)
     {
-        LocalTensor<T_X> xLocal = outQueueX.DeQue<T_X>();
+        LocalTensor<T_X> xLocal = normQueueY.DeQue<T_X>();
         uint32_t srcStride = (numColAlign_ - numCol_) * sizeof(T_X) / UB_BLOCK_SIZE;
         DataCopyExtParams copyParams{
             static_cast<uint16_t>(curRows),
@@ -1155,7 +1155,7 @@ private:
             0
         };
         DataCopyPad(xOutGm[offset], xLocal, copyParams);
-        outQueueX.FreeTensor(xLocal);
+        normQueueY.FreeTensor(xLocal);
     }
 
     __aicore__ inline void CopyOutQuantY(uint64_t gmOffset, uint32_t curRows)
