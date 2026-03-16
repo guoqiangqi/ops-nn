@@ -158,8 +158,8 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeInputs()
     OP_TILING_CHECK(x1ShapeLen !=2,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input x1 dimension should equal to 2, but x1 dimension: %zu.",
                                                     x1ShapeLen), return false);
-
-    inputParams_.mSize = x1Shape.GetDim(0);
+    actualMSize = x1Shape.GetDim(0);
+    inputParams_.mSize =  actualMSize * 2;
     inputParams_.kSize = x1Shape.GetDim(1);
 
     if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ) {
@@ -196,9 +196,9 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeScalePerChannel(const gert::Shape &x1Sc
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input x1Scale dimension should equal to 1, but x1Scale dimension %lu", x1ScaleShapeLen),
                     return false);
     auto x1ScaleShapeSize = x1ScaleShape.GetDim(0);
-    OP_TILING_CHECK(static_cast<uint64_t>(x1ScaleShapeSize) != inputParams_.mSize,
+    OP_TILING_CHECK(static_cast<uint64_t>(x1ScaleShapeSize) != actualMSize,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x1Scale size should equal to mSize %zu, but x1Scale inner dim is %ld",
-                                                   inputParams_.mSize, x1ScaleShapeSize),
+                                                   actualMSize, x1ScaleShapeSize),
                     return false);
     OP_TILING_CHECK(x2ScaleShapeLen != 1,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input x2Scale dimension should equal to 1, but x2Scale dimension is %lu", x2ScaleShapeLen),
@@ -218,9 +218,9 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeScalePerGroup(const gert::Shape &x1Scal
                     return false);
     auto x1ScaleShapeInner = x1ScaleShape.GetDim(0);
     auto x1ScaleShapeOuter = x1ScaleShape.GetDim(1);
-    OP_TILING_CHECK(static_cast<uint64_t>(x1ScaleShapeInner) != inputParams_.mSize,
+    OP_TILING_CHECK(static_cast<uint64_t>(x1ScaleShapeInner) != actualMSize,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x1Scale inner dim should equal to mSize %zu, but x1Scale inner dim is %ld",
-                                                   inputParams_.mSize, x1ScaleShapeInner),
+                                                   actualMSize, x1ScaleShapeInner),
                     return false);
     OP_TILING_CHECK(x1ScaleShapeOuter != 1,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x1Scale outer dim should equal to 1, but x1Scale outer dim is %ld",
@@ -293,7 +293,7 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
     tilingData_->groupSize = inputParams_.groupSize;
     tilingData_->kSize = inputParams_.kSize;
     tilingData_->nSize = inputParams_.nSize;
-    tilingData_->mSize = inputParams_.mSize;
+    tilingData_->mSize = actualMSize;
     tilingData_->ubCalSize = UBCALSIZE;
     tilingData_->vBaseM = THIRTY_TWO;
     tilingData_->ubRestBytes = UBRESTBYTES;
