@@ -450,7 +450,17 @@ uint64_t QuantBatchMatmulV4Pergroup950PrTiling::GetTilingKey() const
 
 ge::graphStatus QuantBatchMatmulV4Pergroup950PrTiling::GetWorkspaceSize()
 {
-    return QuantBatchMatmulV3Tiling::GetWorkspaceSize();
+    workspaceSize_ = inputParams_.libApiWorkSpaceSize;
+    constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128;
+    uint64_t aInt8Size = inputParams_.mSize * inputParams_.kSize;
+    uint64_t bInt8Size = inputParams_.kSize * inputParams_.nSize;
+    uint64_t convertWorkspaceSize = ops::CeilAlign(aInt8Size, (uint64_t)BASIC_BLOCK_SIZE_128) +
+                                    ops::CeilAlign(bInt8Size, (uint64_t)BASIC_BLOCK_SIZE_128);
+    workspaceSize_ += convertWorkspaceSize;
+    workspaceSize_ += sizeof(int32_t) * static_cast<uint64_t>(tilingData_.matmulTiling.baseM) *
+                      tilingData_.matmulTiling.baseN * tilingData_.matmulTiling.usedCoreNum * NUM_DB;
+
+    return ge::GRAPH_SUCCESS;
 }
 
 } // namespace optiling
