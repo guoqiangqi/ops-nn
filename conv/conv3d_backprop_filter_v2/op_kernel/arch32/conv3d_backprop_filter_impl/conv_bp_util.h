@@ -16,6 +16,8 @@
 #ifndef CONV_BP_UTIL_H
 #define CONV_BP_UTIL_H
 
+#include "kernel_common.h"
+
 const uint32_t STEP_2 = 2;
 
 __aicore__ inline uint64_t Ceil(uint64_t a, uint32_t b)
