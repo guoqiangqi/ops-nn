@@ -16,6 +16,8 @@
 #ifndef ADAPTIVE_AVG_POOL3D_COMMON_H_
 #define ADAPTIVE_AVG_POOL3D_COMMON_H_
 
+#include "kernel_operator.h"
+
 namespace AdaptiveAvgPool3d {
 using namespace AscendC;
 
