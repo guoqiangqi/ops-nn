@@ -38,6 +38,7 @@
 #include "level0/squeeze.h"
 #include "aclnn_kernels/transpose.h"
 #include "level0/add.h"
+#include "level0/zero_op.h"
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
@@ -827,9 +828,6 @@ static bool CheckNotNull(const aclTensor *input,
     OP_CHECK_NULL(input, return false);
     OP_CHECK_NULL(hc, return false);
     OP_CHECK_NULL(params, return false);
-    OP_CHECK_NULL(dy, return false);
-    OP_CHECK_NULL(dh, return false);
-    OP_CHECK_NULL(dc, return false);
     OP_CHECK_NULL(i, return false);
     OP_CHECK_NULL(j, return false);
     OP_CHECK_NULL(f, return false);
@@ -931,15 +929,15 @@ static bool CheckFormatValid(const aclTensor *input,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input format only support ND/NCL");
         return false;
     }
-    if (dy->GetStorageFormat() != inputFormat) {
+    if (dy != nullptr && dy->GetStorageFormat() != inputFormat) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dy format only support ND/NCL");
         return false;
     }
-    if (dh->GetStorageFormat() != Format::FORMAT_NCL) {
+    if (dh != nullptr && dh->GetStorageFormat() != Format::FORMAT_NCL) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dh format only support NCL");
         return false;
     }
-    if (dc->GetStorageFormat() != Format::FORMAT_NCL) {
+    if (dc != nullptr && dc->GetStorageFormat() != Format::FORMAT_NCL) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dc format only support NCL");
         return false;
     }
@@ -1028,9 +1026,9 @@ static bool CheckDtypeValid(const aclTensor *input,
 {
     ge::DataType baseDtype = input->GetDataType();
     // 检查所有单个张量
-    if (!CheckSingleTensorDtype(dy, "dy", baseDtype)) return false;
-    if (!CheckSingleTensorDtype(dh, "dh", baseDtype)) return false;
-    if (!CheckSingleTensorDtype(dc, "dc", baseDtype)) return false;
+    if (dy != nullptr && !CheckSingleTensorDtype(dy, "dy", baseDtype)) return false;
+    if (dh != nullptr && !CheckSingleTensorDtype(dh, "dh", baseDtype)) return false;
+    if (dc != nullptr && !CheckSingleTensorDtype(dc, "dc", baseDtype)) return false;
     if (!CheckSingleTensorDtype(dx, "dx", baseDtype)) return false;
     if (!CheckSingleTensorDtype(dhPrev, "dhPrev", baseDtype)) return false;
     if (!CheckSingleTensorDtype(dcPrev, "dcPrev", baseDtype)) return false;
@@ -1095,18 +1093,18 @@ static bool CheckShapeValid(const aclTensor *input,
     bool batchFirst,
     const aclTensor *batchSizes=nullptr)
 {
-    OP_CHECK_WRONG_DIMENSION(dh, DIM_THREE, return false);
+    OP_CHECK_WRONG_DIMENSION((*i)[0], DIM_THREE, return false);
     bool hasSeqlength = batchSizes != nullptr;
     size_t inputDimsNum = hasSeqlength ? DIM_TWO : DIM_THREE;
     OP_CHECK_WRONG_DIMENSION(input, inputDimsNum, return false);
     if (hasSeqlength) {
         OP_CHECK_WRONG_DIMENSION(batchSizes, DIM_ONE, return false);
     }
-    auto dhShape = dh->GetViewShape();
+    auto iShape = (*i)[0]->GetViewShape();
     auto inputShape = input->GetViewShape();
     int64_t inputSize = inputShape[inputDimsNum - 1];
-    int64_t hiddenSize = dhShape[HIDDEN_DIM];
-    int64_t batch = dhShape[BATCH_DIM];
+    int64_t hiddenSize = iShape[HIDDEN_DIM];
+    int64_t batch = iShape[BATCH_DIM];
     
     int64_t timeStep = hasSeqlength ? batchSizes->GetViewShape()[SEQUENCE_DIM] :
                        batchFirst ? inputShape[BATCH_DIM] : inputShape[SEQUENCE_DIM];
@@ -1128,112 +1126,79 @@ static bool CheckShapeValid(const aclTensor *input,
                 ValidateInputShape(input, inputDim, "input") &&
                 ValidateInputShape((*hc)[0], inithDim, "inith") &&
                 ValidateInputShape((*hc)[1], inithDim, "initc") &&
-                ValidateInputShape(dy, outHiddenDim, "dy") &&
-                ValidateInputShape(dh, inithDim, "dh") &&
-                ValidateInputShape(dc, inithDim, "dc") &&
                 ValidateInputShape(dx, inputDim, "dx") &&
                 ValidateInputShape(dhPrev, inithDim, "dhPrev") &&
                 ValidateInputShape(dcPrev, inithDim, "dcPrev");
-    
+    if (dy) {
+        ret = ret && ValidateInputShape(dy, outHiddenDim, "dy");
+    }
+    if (dh) {
+        ret = ret && ValidateInputShape(dh, inithDim, "dh");
+    }
+    if (dc) {
+        ret = ret && ValidateInputShape(dc, inithDim, "dc");
+    }
+
     for (int64_t layerIdx = 0; layerIdx < numLayers; layerIdx++) {
-        inputSize = layerIdx == 0 ? inputSize : bid * hiddenSize;
-        std::vector<int64_t> weightInputDim = {GATE_COUNT * hiddenSize, inputSize};
-        if (hasBias && bidirectional) {
-            ret = ret && ValidateInputShape(
-                (*params)[NUM_WITH_B_AND_BID * layerIdx + WEIGHT_INPUT_INDEX], weightInputDim, "wi");
-            ret = ret && ValidateInputShape(
-                (*params)[NUM_WITH_B_AND_BID * layerIdx + WEIGHT_HIDDEN_INDEX], weightHiddenDim, "wh");
-            ret = ret && ValidateInputShape((*params)[NUM_WITH_B_AND_BID * layerIdx + BIAS_INPUT_INDEX], biasDim, "bi");
-            ret = ret && ValidateInputShape(
-                (*params)[NUM_WITH_B_AND_BID * layerIdx + BIAS_HIDDEN_INDEX], biasDim, "bh");
-            ret = ret && ValidateInputShape(
-                (*params)[NUM_WITH_B_AND_BID * layerIdx + NUM_WITH_B_AND_BID / BI_DIRECTION + WEIGHT_INPUT_INDEX], weightInputDim,
-                "wi");
-            ret = ret && ValidateInputShape(
-                (*params)[NUM_WITH_B_AND_BID * layerIdx + NUM_WITH_B_AND_BID / BI_DIRECTION + WEIGHT_HIDDEN_INDEX],
-                weightHiddenDim, "wh");
-            ret = ret && ValidateInputShape(
-                (*params)[NUM_WITH_B_AND_BID * layerIdx + NUM_WITH_B_AND_BID / BI_DIRECTION + BIAS_INPUT_INDEX], biasDim, "bi");
-            ret = ret && ValidateInputShape(
-                (*params)[NUM_WITH_B_AND_BID * layerIdx + NUM_WITH_B_AND_BID / BI_DIRECTION + BIAS_HIDDEN_INDEX], biasDim, "bh");
-
-            ret = ret && ValidateInputShape(
-                (*dparams)[NUM_WITH_B_AND_BID * layerIdx + WEIGHT_INPUT_INDEX], weightInputDim, "dwi");
-            ret = ret && ValidateInputShape(
-                (*dparams)[NUM_WITH_B_AND_BID * layerIdx + WEIGHT_HIDDEN_INDEX], weightHiddenDim, "dwh");
-            ret = ret && ValidateInputShape(
-                (*dparams)[NUM_WITH_B_AND_BID * layerIdx + BIAS_INPUT_INDEX], biasDim, "dbi");
-            ret = ret && ValidateInputShape(
-                (*dparams)[NUM_WITH_B_AND_BID * layerIdx + BIAS_HIDDEN_INDEX], biasDim, "dbh");
-            ret = ret && ValidateInputShape(
-                (*dparams)[NUM_WITH_B_AND_BID * layerIdx + NUM_WITH_B_AND_BID / BI_DIRECTION + WEIGHT_INPUT_INDEX], weightInputDim,
-                "dwi");
-            ret = ret && ValidateInputShape(
-                (*dparams)[NUM_WITH_B_AND_BID * layerIdx + NUM_WITH_B_AND_BID / BI_DIRECTION + WEIGHT_HIDDEN_INDEX],
-                weightHiddenDim, "dwh");
-            ret = ret && ValidateInputShape(
-                (*dparams)[NUM_WITH_B_AND_BID * layerIdx + NUM_WITH_B_AND_BID / BI_DIRECTION + BIAS_INPUT_INDEX], biasDim, "dbi");
-            ret = ret && ValidateInputShape(
-                (*dparams)[NUM_WITH_B_AND_BID * layerIdx + NUM_WITH_B_AND_BID / BI_DIRECTION + BIAS_HIDDEN_INDEX], biasDim, "dbh");
-        } else if (hasBias && !bidirectional) {
-            ret = ret && ValidateInputShape((*params)[NUM_WITH_B_OR_BID * layerIdx + WEIGHT_INPUT_INDEX],
-                weightInputDim, "wi");
-            ret = ret && ValidateInputShape((*params)[NUM_WITH_B_OR_BID * layerIdx + WEIGHT_HIDDEN_INDEX],
-                weightHiddenDim, "wh");
-            ret = ret && ValidateInputShape((*params)[NUM_WITH_B_OR_BID * layerIdx + BIAS_INPUT_INDEX], biasDim, "bi");
-            ret = ret && ValidateInputShape((*params)[NUM_WITH_B_OR_BID * layerIdx + BIAS_HIDDEN_INDEX], biasDim, "bh");
-
-            ret = ret && ValidateInputShape((*dparams)[NUM_WITH_B_OR_BID * layerIdx + WEIGHT_INPUT_INDEX],
-                weightInputDim, "dwi");
-            ret = ret && ValidateInputShape((*dparams)[NUM_WITH_B_OR_BID * layerIdx + WEIGHT_HIDDEN_INDEX],
-                weightHiddenDim, "dwh");
-            ret = ret && ValidateInputShape(
-                (*dparams)[NUM_WITH_B_OR_BID * layerIdx + BIAS_INPUT_INDEX], biasDim, "dbi");
-            ret = ret && ValidateInputShape(
-                (*dparams)[NUM_WITH_B_OR_BID * layerIdx + BIAS_HIDDEN_INDEX], biasDim, "dbh");
-        } else if (!hasBias && bidirectional) {
-            ret = ret && ValidateInputShape(
-                (*params)[NUM_WITH_B_OR_BID * layerIdx + WEIGHT_INPUT_INDEX], weightInputDim, "wi");
-            ret = ret && ValidateInputShape(
-                (*params)[NUM_WITH_B_OR_BID * layerIdx + WEIGHT_HIDDEN_INDEX], weightHiddenDim, "wh");
-            ret = ret && ValidateInputShape(
-                (*params)[NUM_WITH_B_OR_BID * layerIdx + NUM_WITH_B_OR_BID / BI_DIRECTION + WEIGHT_INPUT_INDEX], weightInputDim,
-                "wi");
-            ret = ret && ValidateInputShape(
-                (*params)[NUM_WITH_B_OR_BID * layerIdx + NUM_WITH_B_OR_BID / BI_DIRECTION + WEIGHT_HIDDEN_INDEX], weightHiddenDim,
-                "wh");
-
-            ret = ret && ValidateInputShape(
-                (*dparams)[NUM_WITH_B_OR_BID * layerIdx + WEIGHT_INPUT_INDEX], weightInputDim, "dwi");
-            ret = ret && ValidateInputShape(
-                (*dparams)[NUM_WITH_B_OR_BID * layerIdx + WEIGHT_HIDDEN_INDEX], weightHiddenDim, "dwh");
-            ret = ret && ValidateInputShape(
-                (*dparams)[NUM_WITH_B_OR_BID * layerIdx + NUM_WITH_B_OR_BID / BI_DIRECTION + WEIGHT_INPUT_INDEX], weightInputDim,
-                "dwi");
-            ret = ret && ValidateInputShape(
-                (*dparams)[NUM_WITH_B_OR_BID * layerIdx + NUM_WITH_B_OR_BID / BI_DIRECTION + WEIGHT_HIDDEN_INDEX], weightHiddenDim,
-                "dwh");
-        } else {
-            ret = ret && ValidateInputShape(
-                (*params)[NUM_NO_B_NO_BIDIR * layerIdx + WEIGHT_INPUT_INDEX], weightInputDim, "wi");
-            ret = ret && ValidateInputShape(
-                (*params)[NUM_NO_B_NO_BIDIR * layerIdx + WEIGHT_HIDDEN_INDEX], weightHiddenDim, "wh");
-            ret = ret && ValidateInputShape(
-                (*dparams)[NUM_NO_B_NO_BIDIR * layerIdx + WEIGHT_INPUT_INDEX], weightInputDim, "dwi");
-            ret = ret && ValidateInputShape(
-                (*dparams)[NUM_NO_B_NO_BIDIR * layerIdx + WEIGHT_HIDDEN_INDEX], weightHiddenDim, "dwh");
-        }
+    inputSize = layerIdx == 0 ? inputSize : bid * hiddenSize;
+    std::vector<int64_t> weightInputDim = {GATE_COUNT * hiddenSize, inputSize};
+    if (hasBias && bidirectional) {
+        ret = ret &&
+            ValidateInputShape((*params)[NUM_WITH_B_AND_BID * layerIdx + WEIGHT_INPUT_INDEX], weightInputDim, "wi") &&
+            ValidateInputShape((*params)[NUM_WITH_B_AND_BID * layerIdx + WEIGHT_HIDDEN_INDEX], weightHiddenDim, "wh") &&
+            ValidateInputShape((*params)[NUM_WITH_B_AND_BID * layerIdx + BIAS_INPUT_INDEX], biasDim, "bi") &&
+            ValidateInputShape((*params)[NUM_WITH_B_AND_BID * layerIdx + BIAS_HIDDEN_INDEX], biasDim, "bh") &&
+            ValidateInputShape((*params)[NUM_WITH_B_AND_BID * layerIdx + NUM_WITH_B_AND_BID / BI_DIRECTION + WEIGHT_INPUT_INDEX], weightInputDim, "wi") &&
+            ValidateInputShape((*params)[NUM_WITH_B_AND_BID * layerIdx + NUM_WITH_B_AND_BID / BI_DIRECTION + WEIGHT_HIDDEN_INDEX], weightHiddenDim, "wh") &&
+            ValidateInputShape((*params)[NUM_WITH_B_AND_BID * layerIdx + NUM_WITH_B_AND_BID / BI_DIRECTION + BIAS_INPUT_INDEX], biasDim, "bi") &&
+            ValidateInputShape((*params)[NUM_WITH_B_AND_BID * layerIdx + NUM_WITH_B_AND_BID / BI_DIRECTION + BIAS_HIDDEN_INDEX], biasDim, "bh") &&
+            ValidateInputShape((*dparams)[NUM_WITH_B_AND_BID * layerIdx + WEIGHT_INPUT_INDEX], weightInputDim, "dwi") &&
+            ValidateInputShape((*dparams)[NUM_WITH_B_AND_BID * layerIdx + WEIGHT_HIDDEN_INDEX], weightHiddenDim, "dwh") &&
+            ValidateInputShape((*dparams)[NUM_WITH_B_AND_BID * layerIdx + BIAS_INPUT_INDEX], biasDim, "dbi") &&
+            ValidateInputShape((*dparams)[NUM_WITH_B_AND_BID * layerIdx + BIAS_HIDDEN_INDEX], biasDim, "dbh") &&
+            ValidateInputShape((*dparams)[NUM_WITH_B_AND_BID * layerIdx + NUM_WITH_B_AND_BID / BI_DIRECTION + WEIGHT_INPUT_INDEX], weightInputDim, "dwi") &&
+            ValidateInputShape((*dparams)[NUM_WITH_B_AND_BID * layerIdx + NUM_WITH_B_AND_BID / BI_DIRECTION + WEIGHT_HIDDEN_INDEX], weightHiddenDim, "dwh") &&
+            ValidateInputShape((*dparams)[NUM_WITH_B_AND_BID * layerIdx + NUM_WITH_B_AND_BID / BI_DIRECTION + BIAS_INPUT_INDEX], biasDim, "dbi") &&
+            ValidateInputShape((*dparams)[NUM_WITH_B_AND_BID * layerIdx + NUM_WITH_B_AND_BID / BI_DIRECTION + BIAS_HIDDEN_INDEX], biasDim, "dbh");
+    } else if (hasBias && !bidirectional) {
+        ret = ret &&
+            ValidateInputShape((*params)[NUM_WITH_B_OR_BID * layerIdx + WEIGHT_INPUT_INDEX], weightInputDim, "wi") &&
+            ValidateInputShape((*params)[NUM_WITH_B_OR_BID * layerIdx + WEIGHT_HIDDEN_INDEX], weightHiddenDim, "wh") &&
+            ValidateInputShape((*params)[NUM_WITH_B_OR_BID * layerIdx + BIAS_INPUT_INDEX], biasDim, "bi") &&
+            ValidateInputShape((*params)[NUM_WITH_B_OR_BID * layerIdx + BIAS_HIDDEN_INDEX], biasDim, "bh") &&
+            ValidateInputShape((*dparams)[NUM_WITH_B_OR_BID * layerIdx + WEIGHT_INPUT_INDEX], weightInputDim, "dwi") &&
+            ValidateInputShape((*dparams)[NUM_WITH_B_OR_BID * layerIdx + WEIGHT_HIDDEN_INDEX], weightHiddenDim, "dwh") &&
+            ValidateInputShape((*dparams)[NUM_WITH_B_OR_BID * layerIdx + BIAS_INPUT_INDEX], biasDim, "dbi") &&
+            ValidateInputShape((*dparams)[NUM_WITH_B_OR_BID * layerIdx + BIAS_HIDDEN_INDEX], biasDim, "dbh");
+    } else if (!hasBias && bidirectional) {
+        ret = ret &&
+            ValidateInputShape((*params)[NUM_WITH_B_OR_BID * layerIdx + WEIGHT_INPUT_INDEX], weightInputDim, "wi") &&
+            ValidateInputShape((*params)[NUM_WITH_B_OR_BID * layerIdx + WEIGHT_HIDDEN_INDEX], weightHiddenDim, "wh") &&
+            ValidateInputShape((*params)[NUM_WITH_B_OR_BID * layerIdx + NUM_WITH_B_OR_BID / BI_DIRECTION + WEIGHT_INPUT_INDEX], weightInputDim, "wi") &&
+            ValidateInputShape((*params)[NUM_WITH_B_OR_BID * layerIdx + NUM_WITH_B_OR_BID / BI_DIRECTION + WEIGHT_HIDDEN_INDEX], weightHiddenDim, "wh") &&
+            ValidateInputShape((*dparams)[NUM_WITH_B_OR_BID * layerIdx + WEIGHT_INPUT_INDEX], weightInputDim, "dwi") &&
+            ValidateInputShape((*dparams)[NUM_WITH_B_OR_BID * layerIdx + WEIGHT_HIDDEN_INDEX], weightHiddenDim, "dwh") &&
+            ValidateInputShape((*dparams)[NUM_WITH_B_OR_BID * layerIdx + NUM_WITH_B_OR_BID / BI_DIRECTION + WEIGHT_INPUT_INDEX], weightInputDim, "dwi") &&
+            ValidateInputShape((*dparams)[NUM_WITH_B_OR_BID * layerIdx + NUM_WITH_B_OR_BID / BI_DIRECTION + WEIGHT_HIDDEN_INDEX], weightHiddenDim, "dwh");
+    } else {
+        ret = ret &&
+            ValidateInputShape((*params)[NUM_NO_B_NO_BIDIR * layerIdx + WEIGHT_INPUT_INDEX], weightInputDim, "wi") &&
+            ValidateInputShape((*params)[NUM_NO_B_NO_BIDIR * layerIdx + WEIGHT_HIDDEN_INDEX], weightHiddenDim, "wh") &&
+            ValidateInputShape((*dparams)[NUM_NO_B_NO_BIDIR * layerIdx + WEIGHT_INPUT_INDEX], weightInputDim, "dwi") &&
+            ValidateInputShape((*dparams)[NUM_NO_B_NO_BIDIR * layerIdx + WEIGHT_HIDDEN_INDEX], weightHiddenDim, "dwh");
     }
+}
 
-    for (int64_t gateIdx = 0; gateIdx < numLayers * bid; gateIdx++) {
-        ret = ret && ValidateInputShape((*i)[gateIdx], hiddenDim, "i");
-        ret = ret && ValidateInputShape((*j)[gateIdx], hiddenDim, "j");
-        ret = ret && ValidateInputShape((*f)[gateIdx], hiddenDim, "f");
-        ret = ret && ValidateInputShape((*o)[gateIdx], hiddenDim, "o");
-        ret = ret && ValidateInputShape((*h)[gateIdx], hiddenDim, "h");
-        ret = ret && ValidateInputShape((*c)[gateIdx], hiddenDim, "c");
-        ret = ret && ValidateInputShape((*tanhc)[gateIdx], hiddenDim, "tanhc");
-    }
+for (int64_t gateIdx = 0; gateIdx < numLayers * bid; gateIdx++) {
+    ret = ret &&
+        ValidateInputShape((*i)[gateIdx], hiddenDim, "i") &&
+        ValidateInputShape((*j)[gateIdx], hiddenDim, "j") &&
+        ValidateInputShape((*f)[gateIdx], hiddenDim, "f") &&
+        ValidateInputShape((*o)[gateIdx], hiddenDim, "o") &&
+        ValidateInputShape((*h)[gateIdx], hiddenDim, "h") &&
+        ValidateInputShape((*c)[gateIdx], hiddenDim, "c") &&
+        ValidateInputShape((*tanhc)[gateIdx], hiddenDim, "tanhc");
+}
 
     return ret;
 }
@@ -1264,15 +1229,13 @@ static aclnnStatus CheckParams(const aclTensor *input,
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(input, hc, params, dy, dh, dc, i, j, f, o, h, c, tanhc, dx, dhPrev, dcPrev, dparams, hasBias,
                            numLayers, bidirectional), ACLNN_ERR_PARAM_NULLPTR);
-
+    printf("checkParams null!!!!!!\n");
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(input, hc, params, dy, dh, dc, i, j, f, o, h, c, tanhc, dx, dhPrev, dcPrev, dparams, batchSizes),
                               ACLNN_ERR_PARAM_INVALID);
-
     // 3. 检查shape是否满足约束
     CHECK_RET(CheckShapeValid(input, hc, params, dy, dh, dc, i, j, f, o, h, c, tanhc, dx, dhPrev, dcPrev, dparams,
                               hasBias, numLayers, bidirectional, batchFirst, batchSizes), ACLNN_ERR_PARAM_INVALID);
-
     // 4. 检查format是否满足约束
     CHECK_RET(CheckFormatValid(input, hc, params, dy, dh, dc, i, j, f, o, h, c, tanhc, dx, dhPrev, dcPrev, dparams,
                                batchSizes), ACLNN_ERR_PARAM_INVALID);
@@ -1671,6 +1634,70 @@ static aclnnStatus ExecLstmDataBackward(
                                    numLayers, paramNumPerLayer, executor);;
 }
 
+aclnnStatus PrepareLSTMBackwardNoneInputs(
+    const aclTensor* input,
+    const aclTensorList* hx,
+    const aclTensor* dh,
+    const aclTensor* dc,
+    const aclTensor* dy,
+    bool bidirectional,
+    aclOpExecutor *executor
+    const aclTensor*& dhOut,
+    const aclTensor*& dcOut,
+    const aclTensor*& dyOut)
+{
+    dhOut = dh;
+    dcOut = dc;
+    dyOut = dy;
+
+    auto dhShape = (*hx)[0]->GetViewShape();
+
+    const aclTensor* dhCreate = nullptr;
+    if (dh == nullptr) {
+        dhCreate = l0op::ZerosLike((*hx)[0], executor);
+        if (dhCreate == nullptr) return ACLNN_ERR_INNER_CREATE_EXECUTOR;
+        FVector<int64_t> reshapeVector{dhShape[0], dhShape[1], dhShape[2]};
+        aclIntArray* reshapeArray = executor->AllocIntArray(reshapeVector.data(), DIM_THREE);
+        if (reshapeArray == nullptr) return ACLNN_ERR_PARAM_NULLPTR;
+        dhCreate = l0op::Reshape(dhCreate, reshapeArray, executor);
+        if (dhCreate == nullptr) return ACLNN_ERR_PARAM_NULLPTR;
+        dhOut = dhCreate;
+    }
+
+    const aclTensor* dcCreate = nullptr;
+    if (dc == nullptr) {
+        dcCreate = l0op::ZerosLike((*hx)[0], executor);
+        if (dcCreate == nullptr) return ACLNN_ERR_INNER_CREATE_EXECUTOR;
+        FVector<int64_t> reshapeVector{dhShape[0], dhShape[1], dhShape[2]};
+        aclIntArray* reshapeArray = executor->AllocIntArray(reshapeVector.data(), DIM_THREE);
+        if (reshapeArray == nullptr) return ACLNN_ERR_PARAM_NULLPTR;
+        dcCreate = l0op::Reshape(dcCreate, reshapeArray, executor);
+        if (dcCreate == nullptr) return ACLNN_ERR_PARAM_NULLPTR;
+        dcOut = dcCreate;
+    }
+
+    const aclTensor* dyCreate = nullptr;
+    if (dy == nullptr) {
+        if (input == nullptr) return ACLNN_ERR_PARAM_NULLPTR;
+        auto dyShape = input->GetViewShape();
+        auto dyType = input->GetDataType();
+        if (dyShape.size() < 3) return ACLNN_ERR_INVALID_PARAM;
+        dyShape[2] = bidirectional ? dhShape[2] * 2 : dhShape[2];  // 调整最后一维
+        dyCreate = executor->AllocTensor(dyShape, dyType, Format::FORMAT_ND);
+        if (dyCreate == nullptr) return ACLNN_ERR_INNER_CREATE_EXECUTOR;
+        dyCreate = l0op::ZerosLike(dyCreate, executor);
+        if (dyCreate == nullptr) return ACLNN_ERR_INNER_CREATE_EXECUTOR;
+        FVector<int64_t> reshapeVector{dyShape[0], dyShape[1], dyShape[2]};
+        aclIntArray* reshapeArray = executor->AllocIntArray(reshapeVector.data(), DIM_THREE);
+        if (reshapeArray == nullptr) return ACLNN_ERR_PARAM_NULLPTR;
+        dyCreate = l0op::Reshape(dyCreate, reshapeArray, executor);
+        if (dyCreate == nullptr) return ACLNN_ERR_PARAM_NULLPTR;
+        dyOut = dyCreate;
+    }
+
+    return ACLNN_SUCCESS;
+}
+
 aclnnStatus aclnnLstmBackwardGetWorkspaceSize(
     const aclTensor *input,
     const aclTensorList *hx,
@@ -1703,20 +1730,28 @@ aclnnStatus aclnnLstmBackwardGetWorkspaceSize(
     L2_DFX_PHASE_1(aclnnLstmBackward,
         DFX_IN(input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc, batchSizesOptional, hasBias, numLayers, dropout, train,
                bidirectional, batchFirst),
-        DFX_OUT(outputMask, dxOut, dhPrevOut, dcPrevOut, dparamsOut));
+        DFX_OUT(dxOut, dhPrevOut, dcPrevOut, dparamsOut));
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     auto ret = CheckParams(input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc, dxOut, dhPrevOut, dcPrevOut,
                            dparamsOut, hasBias, numLayers, bidirectional, batchFirst, batchSizesOptional);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    if (!EmptyCheck(input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc)) {
+    
+    const aclTensor* dhInput = nullptr;
+    const aclTensor* dcInput = nullptr;
+    const aclTensor* dyInput = nullptr;
+    ret = PrepareLSTMBackwardNoneInputs(
+        input, hx, dh, dc, dy, bidirectional,
+        uniqueExecutor.get(), dhInput, dcInput, dyInput);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    if (!EmptyCheck(input, hx, params, dyInput, dhInput, dcInput, i, g, f, o, h, c, tanhc)) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
 
     LSTMContinuousTensors allInputContiguous;
-    CHECK_RET(CreateContiguousTensors(input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc, uniqueExecutor.get(),
+    CHECK_RET(CreateContiguousTensors(input, hx, params, dyInput, dhInput, dcInput, i, g, f, o, h, c, tanhc, uniqueExecutor.get(),
                             &allInputContiguous, batchSizesOptional) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
     
     if (batchSizesOptional == nullptr) {
