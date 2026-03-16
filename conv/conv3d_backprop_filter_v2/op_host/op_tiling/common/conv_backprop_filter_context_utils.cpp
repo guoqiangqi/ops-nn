@@ -116,13 +116,16 @@ bool SetStridesAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
     OP_CHECK_IF(normalized_strides[NCDHW_N_INDEX] != 1 || normalized_strides[NCDHW_C_INDEX] != 1, OP_LOGE(op_name,
         "stride_n and stride_c's dim must be 1, current stride_n is %ld, stride_c is %ld.",
         normalized_strides[NCDHW_N_INDEX], normalized_strides[NCDHW_C_INDEX]), return false);
-    OP_CHECK_IF(!CheckRange(normalized_strides[NCDHW_D_INDEX], STRIDE_LOWER, SHAPE_UPPER),
+    OP_CHECK_IF(!CheckRange<int64_t>(normalized_strides[NCDHW_D_INDEX],
+                static_cast<int64_t>(STRIDE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
         OP_LOGE(op_name, "stride_d is invalid, current is %ld, stride_d support range [%d, %d]",
         normalized_strides[NCDHW_D_INDEX], STRIDE_LOWER, SHAPE_UPPER), return false);
-    OP_CHECK_IF(!CheckRange(normalized_strides[NCDHW_H_INDEX], STRIDE_LOWER, STRIDE_UPPER),
+    OP_CHECK_IF(!CheckRange<int64_t>(normalized_strides[NCDHW_H_INDEX],
+                static_cast<int64_t>(STRIDE_LOWER), static_cast<int64_t>(STRIDE_UPPER)),
         OP_LOGE(op_name, "stride_h is invalid, current is %ld, stride_h support range [%d, %d]",
         normalized_strides[NCDHW_H_INDEX], STRIDE_LOWER, STRIDE_UPPER), return false);
-    OP_CHECK_IF(!CheckRange(normalized_strides[NCDHW_W_INDEX], STRIDE_LOWER, STRIDE_UPPER),
+    OP_CHECK_IF(!CheckRange<int64_t>(normalized_strides[NCDHW_W_INDEX],
+                static_cast<int64_t>(STRIDE_LOWER), static_cast<int64_t>(STRIDE_UPPER)),
         OP_LOGE(op_name, "stride_w is invalid, current is %ld, stride_w support range [%d, %d]",
         normalized_strides[NCDHW_W_INDEX], STRIDE_LOWER, STRIDE_UPPER), return false);
     // stride attrs
@@ -151,15 +154,18 @@ bool SetDilationsAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInf
     OP_CHECK_IF(normalized_dilations[NCDHW_N_INDEX] != 1 || normalized_dilations[NCDHW_C_INDEX] != 1, OP_LOGE(op_name,
         "dilation_n and dilation_c's dim must be 1, current dilation_n is %ld, dilation_c is %ld.",
         normalized_dilations[NCDHW_N_INDEX], normalized_dilations[NCDHW_C_INDEX]), return false);
-    OP_CHECK_IF(!CheckRange(normalized_dilations[NCDHW_D_INDEX], DILATION_LOWWER, SHAPE_UPPER),
+    OP_CHECK_IF(!CheckRange<int64_t>(normalized_dilations[NCDHW_D_INDEX],
+                static_cast<int64_t>(DILATION_LOWWER), static_cast<int64_t>(SHAPE_UPPER)),
         OP_LOGE(op_name, "dilation_d is invalid, current is %ld, dilation_d support range [%d, %d]",
         normalized_dilations[NCDHW_D_INDEX], DILATION_LOWWER, SHAPE_UPPER), return false);
     int32_t dilation_limit =
         context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510 ? SHAPE_UPPER : DILATION_UPPER;
-    OP_CHECK_IF(!CheckRange(normalized_dilations[NCDHW_H_INDEX], DILATION_LOWWER, dilation_limit),
+    OP_CHECK_IF(!CheckRange<int64_t>(normalized_dilations[NCDHW_H_INDEX],
+                static_cast<int64_t>(DILATION_LOWWER), static_cast<int64_t>(dilation_limit)),
         OP_LOGE(op_name, "dilation_h is invalid, current is %ld, dilation_h support range [%d, %d]",
         normalized_dilations[NCDHW_H_INDEX], DILATION_LOWWER, dilation_limit), return false);
-    OP_CHECK_IF(!CheckRange(normalized_dilations[NCDHW_W_INDEX], DILATION_LOWWER, dilation_limit),
+    OP_CHECK_IF(!CheckRange<int64_t>(normalized_dilations[NCDHW_W_INDEX],
+                static_cast<int64_t>(DILATION_LOWWER), static_cast<int64_t>(dilation_limit)),
         OP_LOGE(op_name, "dilation_w is invalid, current is %ld, dilation_w support range [%d, %d]",
         normalized_dilations[NCDHW_W_INDEX], DILATION_LOWWER, dilation_limit), return false);
     // dilation attrs
@@ -421,13 +427,13 @@ bool CheckGradOutputShape(const gert::TilingContext* context, Conv3dBpFilterV2Ru
         runInfoV2.stride_w + 1;
     OP_CHECK_IF(
         do_expect != runInfoV2.dout, OP_LOGE(op_name,
-            "out_backprop's D = %ld is not equal with inferred D = %ld", runInfoV2.dout, do_expect), return false);
+            "out_backprop's D = %d is not equal with inferred D = %ld", runInfoV2.dout, do_expect), return false);
     OP_CHECK_IF(
         ho_expect != runInfoV2.ho, OP_LOGE(op_name,
-            "out_backprop's H = %ld is not equal with inferred H = %ld", runInfoV2.ho, ho_expect), return false);
+            "out_backprop's H = %d is not equal with inferred H = %ld", runInfoV2.ho, ho_expect), return false);
     OP_CHECK_IF(
         wo_expect != runInfoV2.wo, OP_LOGE(op_name,
-            "out_backprop's W = %ld is not equal with inferred W = %ld", runInfoV2.wo, wo_expect), return false);
+            "out_backprop's W = %d is not equal with inferred W = %ld", runInfoV2.wo, wo_expect), return false);
     return true;
 }
 
