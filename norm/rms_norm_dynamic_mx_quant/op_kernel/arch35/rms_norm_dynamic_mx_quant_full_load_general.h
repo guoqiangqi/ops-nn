@@ -341,20 +341,20 @@ public:
                 DataCopy<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + i);
                 for (uint16_t j = 0; j < nloops; j++) {
                     pregMask = UpdateMask<float>(sreg);
-                    uint32_t gammOffset = j * vl_fp32;
-                    uint32_t xOffset = i * xInputStride + gammOffset;
-                    uint32_t yOffset = i * yOutputStride + gammOffset;
-                    LoadTensorForDtypeT<T_X>(xLocalAddr, xReg, pregMask, xOffset);
+                    uint32_t gammaElemOffset = j * vl_fp32;
+                    uint32_t xElemOffset = i * xInputStride + gammaElemOffset;
+                    uint32_t yElemOffset = i * yOutputStride + gammaElemOffset;
+                    LoadTensorForDtypeT<T_X>(xLocalAddr, xReg, pregMask, xElemOffset);
 
                     Mul(yReg, xReg, RstdReg, pregMask);
-                    LoadTensorForDtypeT<T_GAMMA>(gammaLocalUbAddr, gammaReg, pregMask, gammOffset);
+                    LoadTensorForDtypeT<T_GAMMA>(gammaLocalUbAddr, gammaReg, pregMask, gammaElemOffset);
                     Mul(yReg, yReg, gammaReg, pregMask);
                     if constexpr (hasInputBeta) {
-                        LoadTensorForDtypeT<T_GAMMA>(betaLocalUbAddr, betaReg, pregMask, gammOffset);
+                        LoadTensorForDtypeT<T_GAMMA>(betaLocalUbAddr, betaReg, pregMask, gammaElemOffset);
                         Add(yReg, yReg, betaReg, pregMask);
                     }
 
-                    StoreTensorForDtypeT(yLocalUbAddr, yReg, pregMask, yOffset);
+                    StoreTensorForDtypeT(yLocalUbAddr, yReg, pregMask, yElemOffset);
                 }
             }
         }
@@ -398,7 +398,7 @@ public:
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
     __aicore__ inline void Compute(
         int64_t offset, int64_t realUbFactorDim0, int64_t realUbFactorDim1, int64_t needPadN, int64_t needPadScale,
-        int64_t yOutBurtLen) //
+        int64_t yOutBurstLen) //
     {
         LocalTensor<T_X> inLocal = rmsNormOutLocal_[offset];
         LocalTensor<uint16_t> maxExpLocal = maxExpBuffer_.Get<uint16_t>();
@@ -454,7 +454,7 @@ public:
             ComputeData<toBf16RoundMode, roundMode>(
                 srcAddr, halfScaleLocalAddr, outBufferLocalAddr, totalCountInUB, loopNum);
             uint32_t inputUpdateStride = realUbFactorDim1 * tilingData_->mxBlockSize;
-            uint32_t outputUpdateStride = yOutBurtLen;
+            uint32_t outputUpdateStride = yOutBurstLen;
             outBufferLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(outBufferLocal.GetPhyAddr());
             DeletePadData(outLocalAddr, outBufferLocalAddr, realUbFactorDim0, inputUpdateStride, outputUpdateStride);
         } else {
@@ -466,12 +466,12 @@ public:
     }
 
     __aicore__ inline void CopyOutScaleAndY(
-        int64_t yOutOffset, int64_t scaleOutOffset, int64_t curMUb, int64_t yOutBurtLen, int64_t scaleOutBurstLen)
+        int64_t yOutOffset, int64_t scaleOutOffset, int64_t curMUb, int64_t yOutBurstLen, int64_t scaleOutBurstLen)
     {
         LocalTensor<uint8_t> outLocal = yOutQueue_.DeQue<uint8_t>();
         DataCopyExtParams copyOutParamData = {0, 0, 0, 0, 0};
         copyOutParamData.blockCount = curMUb;
-        copyOutParamData.blockLen = yOutBurtLen;
+        copyOutParamData.blockLen = yOutBurstLen;
 
         copyOutParamData.srcStride = 0;
         copyOutParamData.dstStride = tilingData_->numN - copyOutParamData.blockLen;
