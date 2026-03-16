@@ -423,10 +423,8 @@ ge::graphStatus TilingForRmsNormDynamicMxQuant(gert::TilingContext* context)
         OP_LOGE("RmsNormDynamicMxQuant", "Tiling context is nullptr");
         return ge::GRAPH_FAILED;
     }
-    OP_LOGD(context->GetNodeName(), "TilingForRmsNormDynamicMxQuant enter");
 
-    auto compileInfo = context->GetCompileInfo<RmsNormDynamicMxQuantCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    OP_LOGD(context->GetNodeName(), "TilingForRmsNormDynamicMxQuant enter");
 
     return TilingRegistry::GetInstance().DoTilingImpl(context);
 }
