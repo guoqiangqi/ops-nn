@@ -1,0 +1,429 @@
+{
+    "op_type": "SwigluMxQuant",
+    "op_list": [
+      {
+        "bin_filename": "SwigluMxQuant_fp16_fp4e2m1_1000",
+        "inputs": [
+          {
+            "name": "x",
+            "index": 0,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "group_index",
+            "index": 1,
+            "dtype": "int32",
+            "format": "ND",
+            "paramType": "optional",
+            "shape": [-2]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float4_e2m1",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "mxscale",
+            "index": 1,
+            "dtype": "float8_e8m0",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          }
+        ],
+        "attrs": [
+          {"name": "activate_left", "dtype": "bool", "value": false},
+          {"name": "activate_dim", "dtype": "int", "value": -1},
+          {"name": "swiglu_mode", "dtype": "int", "value": 0},
+          {"name": "clamp_limit", "dtype": "float", "value": 7.0},
+          {"name": "glu_alpha", "dtype": "float", "value": 1.702},
+          {"name": "glu_bias", "dtype": "float", "value": 1.0},
+          {"name": "group_mode", "dtype": "int", "value": 0},
+          {"name": "axis", "dtype": "int", "value": -1},
+          {"name": "dst_type", "dtype": "int", "value": 40},
+          {"name": "round_mode", "dtype": "string", "value": "rint"},
+          {"name": "scale_alg", "dtype": "int", "value": 0},
+          {"name": "max_dtype_value", "dtype": "float", "value": 0.0}
+        ]
+      },
+      {
+        "bin_filename": "SwigluMxQuant_bf16_fp4e2m1_1000",
+        "inputs": [
+          {
+            "name": "x",
+            "index": 0,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "group_index",
+            "index": 1,
+            "dtype": "int32",
+            "format": "ND",
+            "paramType": "optional",
+            "shape": [-2]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float4_e2m1",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "mxscale",
+            "index": 1,
+            "dtype": "float8_e8m0",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          }
+        ],
+        "attrs": [
+          {"name": "activate_left", "dtype": "bool", "value": false},
+          {"name": "activate_dim", "dtype": "int", "value": -1},
+          {"name": "swiglu_mode", "dtype": "int", "value": 0},
+          {"name": "clamp_limit", "dtype": "float", "value": 7.0},
+          {"name": "glu_alpha", "dtype": "float", "value": 1.702},
+          {"name": "glu_bias", "dtype": "float", "value": 1.0},
+          {"name": "group_mode", "dtype": "int", "value": 0},
+          {"name": "axis", "dtype": "int", "value": -1},
+          {"name": "dst_type", "dtype": "int", "value": 40},
+          {"name": "round_mode", "dtype": "string", "value": "rint"},
+          {"name": "scale_alg", "dtype": "int", "value": 0},
+          {"name": "max_dtype_value", "dtype": "float", "value": 0.0}
+        ]
+      },
+      {
+        "bin_filename": "SwigluMxQuant_fp16_fp4e1m2_1100",
+        "inputs": [
+          {
+            "name": "x",
+            "index": 0,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "group_index",
+            "index": 1,
+            "dtype": "int32",
+            "format": "ND",
+            "paramType": "optional",
+            "shape": [-2]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float4_e1m2",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "mxscale",
+            "index": 1,
+            "dtype": "float8_e8m0",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          }
+        ],
+        "attrs": [
+          {"name": "activate_left", "dtype": "bool", "value": false},
+          {"name": "activate_dim", "dtype": "int", "value": -1},
+          {"name": "swiglu_mode", "dtype": "int", "value": 0},
+          {"name": "clamp_limit", "dtype": "float", "value": 7.0},
+          {"name": "glu_alpha", "dtype": "float", "value": 1.702},
+          {"name": "glu_bias", "dtype": "float", "value": 1.0},
+          {"name": "group_mode", "dtype": "int", "value": 0},
+          {"name": "axis", "dtype": "int", "value": -1},
+          {"name": "dst_type", "dtype": "int", "value": 41},
+          {"name": "round_mode", "dtype": "string", "value": "rint"},
+          {"name": "scale_alg", "dtype": "int", "value": 0},
+          {"name": "max_dtype_value", "dtype": "float", "value": 0.0}
+        ]
+      },
+      {
+        "bin_filename": "SwigluMxQuant_bf16_fp4e1m2_1100",
+        "inputs": [
+          {
+            "name": "x",
+            "index": 0,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "group_index",
+            "index": 1,
+            "dtype": "int32",
+            "format": "ND",
+            "paramType": "optional",
+            "shape": [-2]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float4_e1m2",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "mxscale",
+            "index": 1,
+            "dtype": "float8_e8m0",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          }
+        ],
+        "attrs": [
+          {"name": "activate_left", "dtype": "bool", "value": false},
+          {"name": "activate_dim", "dtype": "int", "value": -1},
+          {"name": "swiglu_mode", "dtype": "int", "value": 0},
+          {"name": "clamp_limit", "dtype": "float", "value": 7.0},
+          {"name": "glu_alpha", "dtype": "float", "value": 1.702},
+          {"name": "glu_bias", "dtype": "float", "value": 1.0},
+          {"name": "group_mode", "dtype": "int", "value": 0},
+          {"name": "axis", "dtype": "int", "value": -1},
+          {"name": "dst_type", "dtype": "int", "value": 41},
+          {"name": "round_mode", "dtype": "string", "value": "rint"},
+          {"name": "scale_alg", "dtype": "int", "value": 0},
+          {"name": "max_dtype_value", "dtype": "float", "value": 0.0}
+        ]
+      },
+      {
+        "bin_filename": "SwigluMxQuant_fp16_fp8e4m3_1200",
+        "inputs": [
+          {
+            "name": "x",
+            "index": 0,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "group_index",
+            "index": 1,
+            "dtype": "int32",
+            "format": "ND",
+            "paramType": "optional",
+            "shape": [-2]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float8_e4m3fn",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "mxscale",
+            "index": 1,
+            "dtype": "float8_e8m0",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          }
+        ],
+        "attrs": [
+          {"name": "activate_left", "dtype": "bool", "value": false},
+          {"name": "activate_dim", "dtype": "int", "value": -1},
+          {"name": "swiglu_mode", "dtype": "int", "value": 0},
+          {"name": "clamp_limit", "dtype": "float", "value": 7.0},
+          {"name": "glu_alpha", "dtype": "float", "value": 1.702},
+          {"name": "glu_bias", "dtype": "float", "value": 1.0},
+          {"name": "group_mode", "dtype": "int", "value": 0},
+          {"name": "axis", "dtype": "int", "value": -1},
+          {"name": "dst_type", "dtype": "int", "value": 36},
+          {"name": "round_mode", "dtype": "string", "value": "rint"},
+          {"name": "scale_alg", "dtype": "int", "value": 0},
+          {"name": "max_dtype_value", "dtype": "float", "value": 0.0}
+        ]
+      },
+      {
+        "bin_filename": "SwigluMxQuant_bf16_fp8e4m3_1200",
+        "inputs": [
+          {
+            "name": "x",
+            "index": 0,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "group_index",
+            "index": 1,
+            "dtype": "int32",
+            "format": "ND",
+            "paramType": "optional",
+            "shape": [-2]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float8_e4m3fn",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "mxscale",
+            "index": 1,
+            "dtype": "float8_e8m0",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          }
+        ],
+        "attrs": [
+          {"name": "activate_left", "dtype": "bool", "value": false},
+          {"name": "activate_dim", "dtype": "int", "value": -1},
+          {"name": "swiglu_mode", "dtype": "int", "value": 0},
+          {"name": "clamp_limit", "dtype": "float", "value": 7.0},
+          {"name": "glu_alpha", "dtype": "float", "value": 1.702},
+          {"name": "glu_bias", "dtype": "float", "value": 1.0},
+          {"name": "group_mode", "dtype": "int", "value": 0},
+          {"name": "axis", "dtype": "int", "value": -1},
+          {"name": "dst_type", "dtype": "int", "value": 36},
+          {"name": "round_mode", "dtype": "string", "value": "rint"},
+          {"name": "scale_alg", "dtype": "int", "value": 0},
+          {"name": "max_dtype_value", "dtype": "float", "value": 0.0}
+        ]
+      },
+      {
+        "bin_filename": "SwigluMxQuant_fp16_fp8e5m2_1300",
+        "inputs": [
+          {
+            "name": "x",
+            "index": 0,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "group_index",
+            "index": 1,
+            "dtype": "int32",
+            "format": "ND",
+            "paramType": "optional",
+            "shape": [-2]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float8_e5m2",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "mxscale",
+            "index": 1,
+            "dtype": "float8_e8m0",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          }
+        ],
+        "attrs": [
+          {"name": "activate_left", "dtype": "bool", "value": false},
+          {"name": "activate_dim", "dtype": "int", "value": -1},
+          {"name": "swiglu_mode", "dtype": "int", "value": 0},
+          {"name": "clamp_limit", "dtype": "float", "value": 7.0},
+          {"name": "glu_alpha", "dtype": "float", "value": 1.702},
+          {"name": "glu_bias", "dtype": "float", "value": 1.0},
+          {"name": "group_mode", "dtype": "int", "value": 0},
+          {"name": "axis", "dtype": "int", "value": -1},
+          {"name": "dst_type", "dtype": "int", "value": 35},
+          {"name": "round_mode", "dtype": "string", "value": "rint"},
+          {"name": "scale_alg", "dtype": "int", "value": 0},
+          {"name": "max_dtype_value", "dtype": "float", "value": 0.0}
+        ]
+      },
+      {
+        "bin_filename": "SwigluMxQuant_bf16_fp8e5m2_1300",
+        "inputs": [
+          {
+            "name": "x",
+            "index": 0,
+            "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "group_index",
+            "index": 1,
+            "dtype": "int32",
+            "format": "ND",
+            "paramType": "optional",
+            "shape": [-2]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float8_e5m2",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          },
+          {
+            "name": "mxscale",
+            "index": 1,
+            "dtype": "float8_e8m0",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [-2]
+          }
+        ],
+        "attrs": [
+          {"name": "activate_left", "dtype": "bool", "value": false},
+          {"name": "activate_dim", "dtype": "int", "value": -1},
+          {"name": "swiglu_mode", "dtype": "int", "value": 0},
+          {"name": "clamp_limit", "dtype": "float", "value": 7.0},
+          {"name": "glu_alpha", "dtype": "float", "value": 1.702},
+          {"name": "glu_bias", "dtype": "float", "value": 1.0},
+          {"name": "group_mode", "dtype": "int", "value": 0},
+          {"name": "axis", "dtype": "int", "value": -1},
+          {"name": "dst_type", "dtype": "int", "value": 35},
+          {"name": "round_mode", "dtype": "string", "value": "rint"},
+          {"name": "scale_alg", "dtype": "int", "value": 0},
+          {"name": "max_dtype_value", "dtype": "float", "value": 0.0}
+        ]
+      }
+    ]
+}
