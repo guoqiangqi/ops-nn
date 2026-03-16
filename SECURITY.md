@@ -19,9 +19,9 @@
 
 - 建议用户结合运行环境资源状况编写对应算子调用脚本。若算子调用脚本与资源状况不匹配，如生成输入数据或标杆计算结果使用空间超出内存容量限制、脚本在本地保存数据超过磁盘空间大小等情况，可能会引发错误并导致进程意外退出。
 - 算子在运行异常时会退出进程并打印报错信息，建议根据报错提示定位具体错误原因，包括设定算子同步执行、查看日志文件等方式。
-- 算子通过[PyTorch](https://gitee.com/ascend/pytorch)方式调用时，可能会因为版本不匹配导致运行错误，具体请参考[PyTorch安全声明](https://gitee.com/ascend/pytorch#%E5%AE%89%E5%85%A8%E5%A3%B0%E6%98%8E)。
+-  算子通过[PyTorch](https://gitee.com/ascend/pytorch)方式调用时，可能会因为版本不匹配导致运行错误，具体请参考[PyTorch安全声明](https://gitee.com/ascend/pytorch#%E5%AE%89%E5%85%A8%E5%A3%B0%E6%98%8E)。
 
-## 公网地址声明
+#### 公网地址声明
 本项目代码中包含的公网地址声明如下所示：
 
 |      类型      |                                           开源代码地址                                           |                            文件名                             |             公网IP地址/公网URL地址/域名/邮箱地址/压缩文件地址             |                   用途说明                    |
@@ -32,7 +32,7 @@
 |  依赖  | 不涉及  | cmake/third_party/eigen.cmake | https://gitcode.com/cann-src-third-party/eigen/releases/download/5.0.0-h0.trunk/eigen-5.0.0.tar.gz | 从gitcode下载eigen源码，作用编译依赖 |
 |  依赖  | 不涉及  | ops-nn/install_deps.sh | https://apt.kitware.com/keys/kitware-archive-latest.asc | 从gitcode下载install_deps源码，作用编译依赖 |
 |  依赖  | 不涉及  | ops-nn/install_deps.sh | https://apt.kitware.com/ubuntu/ | 从gitcode下载install_deps源码，作用编译依赖 |
-|  依赖  | 不涉及  | cmake | https://apt.kitware.com/keys/kitware-archive-latest.asc | 从kitware下载cmake软件，作用编译依赖 |
+|  依赖  | 不涉及  | cmake   https://apt.kitware.com/keys/kitware-archive-latest.asc | 从kitware下载cmake软件，作用编译依赖 |
 |  依赖  | 不涉及  | cmake | https://apt.kitware.com/ubuntu/ | 从kitware下载cmake软件，作用编译依赖 |
 
 ## 漏洞机制说明
@@ -40,7 +40,7 @@
 
 ## 附录
 
-### A-文件（夹）各场景权限管控推荐最大值
+### A-文件（夹）各场景权限管控推荐最大值,<a> aaa<a>
 
 | 类型           | Linux权限参考最大值 |
 | -------------- | ---------------  |
