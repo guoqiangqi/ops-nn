@@ -49,6 +49,7 @@ struct QuantBatchMatmulMsdInfo {
     const char *opName;
 };
 
+WeightQuantBatchMatmulCacheTilingData
 
 class QuantBatchMatmulV4MsdTiling : public TilingBaseClass {
 public:
