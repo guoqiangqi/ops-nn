@@ -14,7 +14,7 @@ SUPPORT_COMPUTE_UNIT_SHORT=("ascend031" "ascend035" "ascend310b" "ascend310p" "a
 declare -A SOC_TO_ARCH
 SOC_TO_ARCH=(["ascend910b"]="arch22" ["ascend950"]="arch35" )
 
-print_msg() {
+print_msg() { 
     msg=$1
     date_time=`date +%Y-%m-%d/%H.%M.%S`
     echo "[INFO]$date_time: $msg"
@@ -105,6 +105,10 @@ fi
 echo "soc_version:$soc_version"
 echo "op_name_list:$op_name_list"
 IFS=',' read -r -a op_name_array <<< "$op_name_list"
+
+source /usr/local/Ascend/cann/set_env.sh
+export LD_LIBRARY_PATH=${LD_LIBRARY_PATH}:/usr/local/Ascend/cann-9.0.0/x86_64-linux/lib64/
+
 for op_name in "${op_name_array[@]}"; do
     code_path=$(find $framework_path -type d -name "${op_name}")
     subdir_path=$(realpath $code_path)
