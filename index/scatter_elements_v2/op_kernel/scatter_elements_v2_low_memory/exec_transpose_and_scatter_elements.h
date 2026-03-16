@@ -234,12 +234,18 @@ public:
             transposeVarTileForward.Init(this->xGm, xDstGm, this->allUbLocal);
             transposeVarTileForward.SetShape(this->xDim0, this->xDim1, i * partSize, tileSize);
             transposeVarTileForward.SetCoreNums(this->coreNums);
+            if (this->xDim0 <= 128) {
+                transposeVarTileForward.SetGatherIndicesId(0);
+            }
             transposeVarTileForward.Process();
             // 转置indices
             transposeIndicesTileForward.SetCoreId(&coreId);
             transposeIndicesTileForward.Init(this->indicesGm, indicesDstGm, this->allUbLocal);
             transposeIndicesTileForward.SetShape(this->indicesDim0, this->indicesDim1, i * partSize, tileSize);
             transposeIndicesTileForward.SetCoreNums(this->coreNums);
+            if (this->xDim1 <= 128) {
+                transposeVarTileForward.SetGatherIndicesId(1);
+            }
             transposeIndicesTileForward.Process();
 
             // 转置updates
@@ -248,6 +254,9 @@ public:
                 transposeUpdatesTileForward.Init(this->updatesGm, updatesDstGm, this->allUbLocal);
                 transposeUpdatesTileForward.SetShape(this->updatesDim0, this->updatesDim1, i * partSize, tileSize); // 按索引
                 transposeUpdatesTileForward.SetCoreNums(this->coreNums);
+                if (this->updatesDim0 <= 128) {
+                    transposeVarTileForward.SetGatherIndicesId(2);
+                }
                 transposeUpdatesTileForward.Process();
             } else {
                 updatesDstGm = this->updatesGm;
@@ -269,6 +278,7 @@ public:
             transposeDataTileBackward.Init(xDstGm, this->xGm, this->allUbLocal);
             transposeDataTileBackward.SetShape(tileSize, this->xDim0, i * partSize, this->xDim1);
             transposeDataTileBackward.SetCoreNums(this->coreNums);
+            transposeDataTileBackward.SetGatherIndicesId(-1);
             transposeDataTileBackward.Process();
             SyncAll();
         }
@@ -318,15 +328,15 @@ public:
         PIPE_V_S();
         Extract(dataLocal, gatherIndicesLocal, sortDstLocal, static_cast<int32_t>(repeatTimes));
         PIPE_V_S();
-        if (GetBlockIdx() == 0) {
-            PRINTF("ID: %u, rows: %u\n", ID, rows);
-            for (uint32_t i = 0; i < blockNums; i++) {
-                for (uint32_t j = 0; j < rows; j++) {
-                    PRINTF("%u ", gatherIndicesLocal.GetValue(i * rows + j));
-                }
-                PRINTF("\n");
-            }
-        }
+        // if (GetBlockIdx() == 0) {
+        //     PRINTF("ID: %u, rows: %u\n", ID, rows);
+        //     for (uint32_t i = 0; i < blockNums; i++) {
+        //         for (uint32_t j = 0; j < rows; j++) {
+        //             PRINTF("%u ", gatherIndicesLocal.GetValue(i * rows + j));
+        //         }
+        //         PRINTF("\n");
+        //     }
+        // }
     }
 
 private:

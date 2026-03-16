@@ -52,6 +52,10 @@ public:
         this->coreId = coreId;
     }
 
+    __aicore__ inline void SetGatherIndicesId(int32_t gatherUbLocalId) {
+        this->gatherUbLocalId = gatherUbLocalId;
+    }
+
 protected:
     __aicore__ inline void GetNextCore(uint32_t* coreId) {
         *coreId += 1;
@@ -102,9 +106,6 @@ protected:
     }
 
     __aicore__ inline void DoTranspose() {
-        // PRINTF("==========\n");
-        // PRINTF("work ID: %u\n", GetBlockIdx());
-        // PRINTF("==========\n");
         if constexpr (std::is_same<U, float>::value || std::is_same<U, int32_t>::value) {
             LocalTensor<float> dstLocal = this->dstUbLocal.template ReinterpretCast<float>();
             LocalTensor<float> srcLocal = this->srcUbLocal.template ReinterpretCast<float>();
@@ -152,7 +153,7 @@ protected:
     }
 
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
-        if (rowLength == rowSize) {
+        if (rowLength == rowSize && this->gatherUbLocalId != -1) {
             this->StoreDataToGmContinuous(dstOffset, rowSize, colSize, rowLength);
             return;
         }
@@ -228,6 +229,7 @@ protected:
     uint32_t coreNums = 0;
     uint32_t* coreId = nullptr;
     uint32_t tileStartCol = 0;
+    int32_t gatherUbLocalId = -1;
     LocalTensor<U> srcUbLocal;
     LocalTensor<U> dstUbLocal;
     LocalTensor<uint32_t> gatherIndicesLocal;
@@ -245,9 +247,9 @@ public:
 
     __aicore__ inline void Process() {
         if (this->tileCols >= this->rows) {
-            if (this->rows <= 128) { // 搬出时可以合并后连续搬出。
-                this->InitGatherIndices();
-            }
+            // if (this->rows <= 128) { // 搬出时可以合并后连续搬出。
+            //     this->InitGatherIndices();
+            // }
             this->CoreSplitByColumns(this->tileCols);
         } else {
             this->CoreSplitByRows(this->tileCols);
