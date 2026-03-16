@@ -82,6 +82,19 @@ public:
             // transposeVarTileForward.SetCoreNums(this->coreNums);
             // transposeVarTileForward.Process();
 
+            auto srcLocal = this->allUbLocal.template ReinterpretCast<float>();
+            uint64_t h = 10;
+            uint64_t w = 100;
+            auto dstLocal = this->allUbLocal[1024 * 4].template ReinterpretCast<float>();
+            CreateVecIndex(dstLocal, (float)(0), 1000);
+            TransposeFloat(dstLocal, srcLocal, h, w);
+            PIPE_V_S();
+            if (GetBlockIdx() == 0) {
+                for (uint64_t i = 0 ; i < 1000; i++) {
+                    PRINTF("%f \n", dstLocal.GetValue(i));
+                }
+            }
+
         } else {
             // this->ProcessMiddleDimBatchSizeMore();
             // 调试代码
@@ -106,18 +119,6 @@ public:
             // transposeDataBatchBackward.SetShape(this->batchSize, this->xDim1, this->xDim0);
             // transposeDataBatchBackward.SetCoreNums(this->coreNums);
             // transposeDataBatchBackward.Process();
-            auto srcLocal = this->allUbLocal.template ReinterpretCast<float>();
-            uint64_t h = 10;
-            uint64_t w = 100;
-            auto dstLocal = this->allUbLocal[1024 * 4].template ReinterpretCast<float>();
-            CreateVecIndex(dstLocal, (float)(0), 1000);
-            TransposeFloat(dstLocal, srcLocal, h, w);
-            PIPE_V_S();
-            if (GetBlockIdx() == 0) {
-                for (uint64_t i = 0 ; i < 1000; i++) {
-                    PRINTF("%f ", dstLocal.GetValue(i));
-                }
-            }
         }
     }
 
