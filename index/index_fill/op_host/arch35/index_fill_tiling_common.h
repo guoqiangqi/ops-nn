@@ -27,6 +27,7 @@ constexpr int64_t INDEX_INPUT_INDICES = 1;
 constexpr int64_t INDEX_INPUT_VALUE = 2;
 constexpr int64_t INDEX_OUTPUT_Y = 0;
 constexpr int64_t ROW_ELE_NUM_THRESHOLD = 128;
+constexpr int64_t MAX_INT32 = static_cast<int64_t>(std::numeric_limits<int32_t>::max());
 constexpr uint64_t BLOCK_SPLIT_THREHOLD = 1024;
 constexpr int64_t N_BUFFER = 2;
 constexpr int64_t DOUBLE_BUFFER = 2;
