@@ -71,6 +71,7 @@ protected:
     bool SetMatmulTilingPerGroup();
     bool DoOpTilingPerGroup();
     bool DoOpTilingPerChannel();
+    void SetMatmulTilingFromBasicTiling();
     bool AnalyzeScalePerChannel(const gert::Shape &x1ScaleShape, const gert::Shape &x2ScaleShape,
                                 int64_t x1ScaleShapeLen, int64_t x2ScaleShapeLen);
     bool AnalyzeScalePerGroup(const gert::Shape &x1ScaleShape, const gert::Shape &x2ScaleShape,
