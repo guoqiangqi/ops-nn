@@ -545,8 +545,13 @@ bool QuantMatmulChecker::InferGroupSize(int64_t &groupSize)
     if (IsMicroScaling(x1Scale, x2Scale)) {
         scaleSizeN = x2Scale->GetViewShape().GetDim(transX2 ? 0 : 1);
     } else {
-        scaleSizeN = transX2 ? x2Scale->GetViewShape().GetDim(x2ScaleDimNum - PENULTIMATE_DIM)
-                             : x2Scale->GetViewShape().GetDim(x2ScaleDimNum - 1);
+        if (IsA4W4PergroupNonSymmetric(groupSizeK)) {
+            scaleSizeN = transX2 ? x2Scale->GetViewShape().GetDim(x2ScaleDimNum - 1)
+                                : x2Scale->GetViewShape().GetDim(x2ScaleDimNum - PENULTIMATE_DIM);
+        } else {
+            scaleSizeN = transX2 ? x2Scale->GetViewShape().GetDim(x2ScaleDimNum - PENULTIMATE_DIM)
+                                : x2Scale->GetViewShape().GetDim(x2ScaleDimNum - 1);
+        }
     }
     CHECK_RET(ReCalcGroupSize(inputSizeN, scaleSizeN, groupSizeN, "n"), false);
     OP_LOGD("Infered groupSize: groupSizeM: %lu, groupSizeN: %lu, groupSizeK: %lu.", groupSizeM, groupSizeN, groupSizeK);
