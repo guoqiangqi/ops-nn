@@ -49,9 +49,6 @@ public:
 #if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetBias, Intf);
 #endif
-#if (__NPU_ARCH__ == 5102)
-    DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetScale, Intf);
-#endif
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetOutBackprop, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetKernelSplitParams, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, SetSingleShapeParams, Intf);
@@ -82,7 +79,6 @@ public:
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, l0cPong_, TPosition::CO1, 1);
         DEFINE_STUCT_FIELD(uint8_t, l0cPingPongFlag_);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, biasL1Que_, TPosition::A1, 1);
-        DEFINE_STUCT_TEMPLATE_FIELD(TQue, scaleL1Que_, TPosition::A1, 1);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, biasBTQue_, TPosition::C2, 1);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0aBuf_, TPosition::A2);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0bBuf_, TPosition::B2);
@@ -175,8 +171,6 @@ public:
         DEFINE_STUCT_FIELD(GlobalTensor<typename Intf::BiasT>, biasGlobal_);
         DEFINE_STUCT_FIELD(LocalTensor<typename Intf::BiasT>, biasL1Buf_);
         DEFINE_STUCT_FIELD(LocalTensor<typename Intf::L0cT>, biasBTBuf_);
-        DEFINE_STUCT_FIELD(GlobalTensor<typename Intf::ScaleT>, scaleGlobal_);
-        DEFINE_STUCT_FIELD(LocalTensor<typename Intf::ScaleT>, scaleL1Buf_);
         DEFINE_STUCT_FIELD(GlobalTensor<float>, l0cOutGm_); // tmp workspace to store result data with fp32
         DEFINE_STUCT_FIELD(GlobalTensor<typename Intf::DstT>, l0cOutWorkspace_); // tmp workspace for kernel split
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102) || defined(__DAV_310R6__)
@@ -219,7 +213,6 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, l0aPingPongAddr_);
         DEFINE_STUCT_FIELD(uint32_t, l0bPingPongAddr_);
         DEFINE_STUCT_FIELD(uint32_t, realWoSize_);
-        DEFINE_STUCT_FIELD(uint64_t, deqScalar_);
 #endif
     };
 };

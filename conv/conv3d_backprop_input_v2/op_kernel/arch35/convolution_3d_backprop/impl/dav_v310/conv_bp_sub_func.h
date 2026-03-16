@@ -629,25 +629,6 @@ __aicore__ inline void LoadBiasToBT(Intf *self)
     self->ctx.biasBTBuf_ = self->ctx.biasBTQue_.template DeQue<typename Intf::L0cT>();
 }
 
-#if (__NPU_ARCH__ == 5102)
-template <class Intf>
-__aicore__ inline void FullLoadToScaleL1(Intf *self)
-{
-    if ASCEND_IS_AIV_SHOULD_RETURN {
-        return ;
-    }
-    LocalTensor<typename Intf::ScaleT> useScaleL1 = self->ctx.scaleL1Que_.template AllocTensor<typename Intf::ScaleT>();
-    uint16_t blockLen = self->ctx.singleShapeCin_ * sizeof(typename Intf::ScaleT);
-    DataCopyParams dataCopyParams(1, blockLen, 0, 0);
-    // 4 is B64 data num per block, currently scale is always uint64
-    uint8_t rightPadding = DivCeil(self->ctx.singleShapeCin_, 4) * 4 - self->ctx.singleShapeCin_;
-    DataCopyPadParams padParams(true, 0, rightPadding, 0);
-    DataCopyPad<typename Intf::ScaleT>(useScaleL1, self->ctx.scaleGlobal_, dataCopyParams, padParams);
-    self->ctx.scaleL1Que_.EnQue(useScaleL1);
-    self->ctx.scaleL1Buf_ = self->ctx.scaleL1Que_.template DeQue<typename Intf::ScaleT>();
-}
-#endif
-
 template <class Intf>
 static __aicore__ inline void LoadL0c2OutForNz2Dn(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
     LocalTensor<typename Intf::L0cT> &useC1Buf)

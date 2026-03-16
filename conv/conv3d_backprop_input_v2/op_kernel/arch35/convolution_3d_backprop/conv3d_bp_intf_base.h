@@ -34,7 +34,6 @@ struct ConvBpIntf {
     using DstT = typename Config::DstT;
     using L0cT = typename Config::L0cT;
     using BiasT = typename Config::BiasT;
-    using ScaleT = typename Config::ScaleT;
     using IndexT = typename AscendC::Conditional<
         AscendC::IsSameType<SrcBT, float>::value, uint32_t, uint16_t>::type;
     using ContextData = typename Ext::ContextData;
@@ -85,16 +84,6 @@ public:
         using Local = typename Ext::SetBias;
         if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, bias)) {
             Local::call(this, bias);
-        }
-    }
-#endif
-
-#if (__NPU_ARCH__ == 5102)
-    __aicore__ inline void SetScale(const GlobalTensor<ScaleT> &scale)
-    {
-        using Local = typename Ext::SetScale;
-        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, scale)) {
-            Local::call(this, scale);
         }
     }
 #endif

@@ -57,27 +57,16 @@ __aicore__ inline constexpr Convolution3DBackprop::CubeFormat GetFormat(int form
     }
 }
 
-template <typename filterType>
-__aicore__ inline constexpr Convolution3DBackprop::CubeFormat GetScaleFormat(int format)
-{
-    if (std::is_same_v<filterType, int8_t> && ((format == FORMAT_ND) || (format == FORMAT_NCHW))) {
-        return Convolution3DBackprop::CubeFormat::ND;
-    } else {
-        return Convolution3DBackprop::CubeFormat::UNSUPPORT;
-    }
-}
-
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
         typename biasType, int biasFormat,
         uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
         uint8_t b1Condition = TPL_GM_TO_L1,
-        bool enableC04Flag = false, typename scaleType = uint64_t, int scaleFormat = FORMAT_MAX>
+        bool enableC04Flag = false>
 class Conv3dDx {
 public:
     __aicore__ inline Conv3dDx(){};
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
-                                const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData, GM_ADDR bias = nullptr,
-                                GM_ADDR scale=nullptr)
+                                const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData, GM_ADDR bias = nullptr)
     {
         InitTilingData(tilingData);
         enableSplitDk_ = tiling_->singleIterateDk != tiling_->dk;
@@ -103,11 +92,6 @@ public:
 #if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
         if constexpr (biasFormat != FORMAT_MAX) {
             biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
-        }
-#endif
-#if (__NPU_ARCH__ == 5102)
-        if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
         }
 #endif
 
@@ -152,11 +136,6 @@ public:
                     dedx_.SetBias(biasGm_[offsetBias_]);
                 }
 #endif
-#if (__NPU_ARCH__ == 5102)
-                if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-                    dedx_.SetScale(scaleGm_[offsetScale_]);
-                }
-#endif
                 dedx_.IterateAll(yGm_[offsetC_], 0);  // 1 means atomic add
                 CalcBatchOffset();
             }
@@ -187,11 +166,6 @@ public:
                     dedx_.SetBias(biasGm_[offsetBias_]);
                 }
 #endif
-#if (__NPU_ARCH__ == 5102)
-                if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-                    dedx_.SetScale(scaleGm_[offsetScale_]);
-                }
-#endif
                 dedx_.IterateAll(yGm_[offsetC_], 0);  // 1 means atomic add
                 CalcGroupOffset();
             }
@@ -204,26 +178,20 @@ protected:
     static constexpr Convolution3DBackprop::CubeFormat dedyCubeFormat = GetFormat(dedyFormat);
     static constexpr Convolution3DBackprop::CubeFormat yCubeFormat = GetFormat(yFormat);
     static constexpr Convolution3DBackprop::CubeFormat biasCubeFormat = GetFormat(biasFormat);
-    static constexpr Convolution3DBackprop::CubeFormat scaleCubeFormat = GetScaleFormat<filterType>(scaleFormat);
     using filterDxType = Convolution3DBackprop::ConvType<TPosition::GM, filterCubeFormat, filterType>;
     using inputSizeDxType =
         Convolution3DBackprop::ConvType<TPosition::GM, Convolution3DBackprop::CubeFormat::ND, int32_t>;
     using dedyDxType = Convolution3DBackprop::ConvType<TPosition::GM, dedyCubeFormat, dedyType>;
     using yDxType = Convolution3DBackprop::ConvType<TPosition::GM, yCubeFormat, yType>;
     using biasDxType = Convolution3DBackprop::ConvType<TPosition::GM, biasCubeFormat, biasType>;
-    using scaleDxType = Convolution3DBackprop::ConvType<TPosition::GM, scaleCubeFormat, scaleType>;
     static constexpr Conv3dConfig conv3dConfig = {b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag};
-    Convolution3DBackprop::Conv3DBackpropInput<filterDxType, inputSizeDxType, dedyDxType, yDxType, biasDxType,
-        scaleDxType, conv3dConfig> dedx_;
+    Convolution3DBackprop::Conv3DBackpropInput<filterDxType, inputSizeDxType, dedyDxType, yDxType, biasDxType, conv3dConfig> dedx_;
 
     GlobalTensor<filterType> filterGm_;
     GlobalTensor<filterType> dedyGm_;
     GlobalTensor<yType> yGm_;
 #if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
     GlobalTensor<biasType> biasGm_;
-#endif
-#if (__NPU_ARCH__ == 5102)
-    GlobalTensor<scaleType> scaleGm_;
 #endif
 
     uint64_t batchStrideA_ = 1;
@@ -241,9 +209,7 @@ protected:
 #if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
     uint64_t offsetBias_ = 0;
 #endif
-#if (__NPU_ARCH__ == 5102)
-    uint64_t offsetScale_ = 0;
-#endif
+
     uint32_t kSCoreIdx_ = 0;
     uint32_t batchCoreIdx_ = 0;
     uint32_t mCoreIdx_ = 0;

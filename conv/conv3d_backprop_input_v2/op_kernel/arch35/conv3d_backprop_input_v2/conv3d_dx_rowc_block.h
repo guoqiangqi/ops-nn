@@ -32,14 +32,13 @@ template <typename filterType, int filterFormat, typename dedyType, int dedyForm
     typename biasType, int biasFormat,
     uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
     uint8_t b1Condition = TPL_GM_TO_L1,
-    bool enableC04Flag = false, typename scaleType = uint64_t, int scaleFormat = FORMAT_MAX>
+    bool enableC04Flag = false>
 class Conv3dDxOswBlock : public Conv3dDx<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat,
-    b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag, scaleType, scaleFormat> {
+    b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag> {
 public:
     __aicore__ inline Conv3dDxOswBlock() {};
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
-                                const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData,
-                                GM_ADDR bias = nullptr, GM_ADDR scale=nullptr)
+                                const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData)
     {
         if constexpr (!enableC04Flag && !groupMode) {
             if ASCEND_IS_AIV_SHOULD_RETURN {
@@ -58,10 +57,6 @@ public:
 #if (__NPU_ARCH__ == 5102)
         if constexpr (biasFormat != FORMAT_MAX) {
             this->biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
-        }
-
-        if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            this->scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
         }
 #endif
         this->dedx_.Init(&(tilingData->conv3DDxTiling));
@@ -211,7 +206,7 @@ protected:
 
     __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData* tilingData) {
         Conv3dDx<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat,
-            b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag, scaleType, scaleFormat>::InitTilingData(tilingData);
+            b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag>::InitTilingData(tilingData);
         this->singleShapeM_ = this->tiling_->singleCoreM;
         if(unlikely(this->tiling_->group > 1)) {
             if constexpr (b1Condition == TPL_GM_TO_L1) {
@@ -288,9 +283,6 @@ protected:
 #if (__NPU_ARCH__ == 5102)
             if constexpr (biasFormat != FORMAT_MAX) {
                 this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
-            }
-            if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-                this->dedx_.SetScale(this->scaleGm_[this->offsetScale_]);
             }
 #endif
             if (j == 0) {

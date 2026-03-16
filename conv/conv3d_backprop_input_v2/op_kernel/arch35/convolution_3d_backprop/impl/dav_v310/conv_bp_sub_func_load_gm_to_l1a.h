@@ -295,7 +295,7 @@ static __aicore__ inline void CalcLoadToA1Nd2NzParams(Intf *self, Nd2NzParams &n
 }
 
 template <class Intf, class src0_T>
-__aicore__ inline void LoadToA1ForDn2Nz(Intf *self, LocalTensor<typename Intf::SrcAT> &useA1Buf,
+__aicore__ inline void LoadToA1ForDn2Nz(Intf *self, LocalTensor<typename Intf::SrcT> &useA1Buf,
     uint32_t kIdx, uint32_t curDoutIdx)
 {
     Dn2NzParams dn2NzParams;
