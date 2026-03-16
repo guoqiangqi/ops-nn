@@ -50,7 +50,6 @@ public:
 
 protected:
     bool IsCapable() override;
-    ge::graphStatus GetPlatformInfo() override;
     ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override;
@@ -61,7 +60,6 @@ protected:
     bool AnalyzeScaleInputs();
     bool AnalyzeYOffsetInputs();
     // void Reset();
-    void InitCompileInfo();
     void InitPlatformInfo(const QuantBatchMatmulV3CompileInfo* compileInfoPtr_, matmul_tiling::PlatformInfo& platformInfo) const;
     ge::graphStatus CheckContext();
     ge::graphStatus InstantiateTilingData();
