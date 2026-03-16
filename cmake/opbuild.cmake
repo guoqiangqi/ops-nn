@@ -34,17 +34,19 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
     set(in_srcs)
     foreach(file ${module_sources})
       execute_process(COMMAND bash -c "grep -E '(AddConfig|REGISTER_OP_AICORE_CONFIG|SetAscendConfig).*${ASCEND_COMPUTE_UNIT}' ${file}"
-        OUTPUT_VARIABLE op_suppored)
-      if(op_suppored)
+        OUTPUT_VARIABLE op_supported)
+      if(op_supported)
         list(APPEND in_srcs ${file})
       endif()
     endforeach()
-    npu_op_code_gen(
-      SRC ${in_srcs}
-      PACKAGE opbuild_gen_${prefix}
-      OPTIONS OPS_PROTO_SEPARATE 1 OPS_PROJECT_NAME ${prefix} OPS_ACLNN_GEN ${need_gen_aclnn}
-      OUT_DIR ${out_src_path}
-    )
+    if (in_srcs)
+      npu_op_code_gen(
+        SRC ${in_srcs}
+        PACKAGE opbuild_gen_${prefix}
+        OPTIONS OPS_PROTO_SEPARATE 1 OPS_PROJECT_NAME ${prefix} OPS_ACLNN_GEN ${need_gen_aclnn}
+        OUT_DIR ${out_src_path}
+      )
+    endif()
   else()
     message(STATUS "No ${prefix} srcs, skip ${prefix}")
   endif()
