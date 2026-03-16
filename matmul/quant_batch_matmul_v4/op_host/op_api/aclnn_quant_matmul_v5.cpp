@@ -988,6 +988,15 @@ aclnnStatus aclnnQuantMatmulV5GetWorkspaceSize(const aclTensor *x1, const aclTen
                    DFX_IN(x1, x2, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, bias, transposeX1, transposeX2,
                           groupSize),
                    DFX_OUT(out));
+    if (x1 != nullptr && x2 != nullptr) {
+        OP_LOGD("Debug*** V5 API enter: transposeX1=%d, transposeX2=%d, "
+                "x1Shape=%s, x2Shape=%s, outShape=%s, groupSize=%ld",
+                static_cast<int>(transposeX1), static_cast<int>(transposeX2),
+                op::ToString(x1->GetViewShape()).GetString(),
+                op::ToString(x2->GetViewShape()).GetString(),
+                (out == nullptr ? "null" : op::ToString(out->GetViewShape()).GetString()),
+                groupSize);
+    }
     auto uniqueExecutor = CREATE_EXECUTOR();
     TupleInput inputTuple = std::tie(x1, x2);
     // 5 represents the aclnnQuantMatmulV5 interface
