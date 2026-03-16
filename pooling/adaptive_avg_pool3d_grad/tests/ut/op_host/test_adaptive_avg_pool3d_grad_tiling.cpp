@@ -145,7 +145,9 @@ TEST_P(AdaptiveAvgPool3dGradTilingTest, test_case_adaptive_avg_pool3d_grad_tilin
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
+    // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    // check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, param.expected_tiling_key);
     auto block_dim = tiling_context->GetBlockDim();
@@ -191,6 +193,11 @@ static AdaptiveAvgPool3dGradTilingTestParam cases[] = {
 };
 
 INSTANTIATE_TEST_CASE_P(AdaptiveAvgPool3dGrad, AdaptiveAvgPool3dGradTilingTest, testing::ValuesIn(cases));
+
+/* =====================================================================================
+ * 新增：Ascend950 UT
+ * 上面 910B 全部保留不动
+ * ===================================================================================== */
 
 namespace {
 static void SetAscend950GlobalPlatformInfo()
@@ -291,9 +298,12 @@ static void ExecuteAdaptiveAvgPool3dGrad950TestCase(gert::StorageShape yGradShap
                       .OutputShapes({&xGradShape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(0, dtype, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(1, dtype, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeOutputTd(0, dtype, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeAttrs({
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")}
+                      })
                       .TilingData(tiling_data.get())
                       .Workspace(ws_size)
                       .Build();
@@ -325,16 +335,32 @@ static void ExecuteAdaptiveAvgPool3dGrad950TestCase(gert::StorageShape yGradShap
 
 TEST_F(AdaptiveAvgPool3dGradTiling950Test, adaptive_avg_pool3d_grad_tilingkey_258_ascend950)
 {
+    std::cout << "run case: adaptive_avg_pool3d_grad_tilingkey_258_ascend950" << std::endl;
+
     gert::StorageShape yGradShape = {{1, 1, 1, 1, 32768}, {1, 1, 1, 1, 32768}};
     gert::StorageShape xShape = {{1, 1, 1, 1, 16777216}, {1, 1, 1, 1, 16777216}};
     gert::StorageShape xGradShape = {{1, 1, 1, 1, 16777216}, {1, 1, 1, 1, 16777216}};
-    ExecuteAdaptiveAvgPool3dGrad950TestCase(yGradShape, xShape, xGradShape, ge::DT_FLOAT, 258);
+
+    ExecuteAdaptiveAvgPool3dGrad950TestCase(
+        yGradShape,
+        xShape,
+        xGradShape,
+        ge::DT_FLOAT,
+        258);
 }
 
 TEST_F(AdaptiveAvgPool3dGradTiling950Test, adaptive_avg_pool3d_grad_tilingkey_257_ascend950)
 {
+    std::cout << "run case: adaptive_avg_pool3d_grad_tilingkey_257_ascend950" << std::endl;
+
     gert::StorageShape yGradShape = {{3, 30, 37, 6, 29}, {3, 30, 37, 6, 29}};
     gert::StorageShape xShape = {{3, 30, 5, 1, 24}, {3, 30, 5, 1, 24}};
     gert::StorageShape xGradShape = {{3, 30, 5, 1, 24}, {3, 30, 5, 1, 24}};
-    ExecuteAdaptiveAvgPool3dGrad950TestCase(yGradShape, xShape, xGradShape, ge::DT_FLOAT, 257);
+
+    ExecuteAdaptiveAvgPool3dGrad950TestCase(
+        yGradShape,
+        xShape,
+        xGradShape,
+        ge::DT_FLOAT,
+        257);
 }
