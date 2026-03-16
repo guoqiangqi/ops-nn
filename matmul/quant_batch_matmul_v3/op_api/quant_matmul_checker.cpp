@@ -252,6 +252,8 @@ void QuantMatmulChecker::Init()
     groupSize_ = std::get<INDEX_GROUP_SIZE_IN_QUANT_TUPLE>(quantTensors_);
     transposeX1_ = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans_);
     transposeX2_ = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans_);
+    printf("Debug V3 Checker Init: transposeX1_=%d, transposeX2_=%d\n",
+           static_cast<int>(transposeX1_), static_cast<int>(transposeX2_));
     interfaceType_ = std::get<INDEX_INTERFACE_TYPE_IN_QUANT_TUPLE>(quantTensors_);
     if (out_ != nullptr) {
         outType_ = out_->GetDataType();
