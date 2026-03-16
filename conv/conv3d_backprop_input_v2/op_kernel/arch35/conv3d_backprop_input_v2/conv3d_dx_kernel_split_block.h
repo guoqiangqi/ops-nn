@@ -36,7 +36,7 @@ public:
                                 GM_ADDR bias = nullptr, GM_ADDR scale=nullptr)
     {
         if constexpr (kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
-            if ASCEND_IS_AIV_SHOULD_RETURN {
+            if ASCEND_IS_AIV {
                 return;
             }
         }
@@ -71,7 +71,7 @@ public:
 
     __aicore__ inline void Process() {
         if constexpr (kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
-            if ASCEND_IS_AIV_SHOULD_RETURN {
+            if ASCEND_IS_AIV {
                 return;
             }
         }
@@ -323,7 +323,7 @@ protected:
             CalBasicBlockCoreForSplitH(blockIdx, blockNum);
         } else {
             this->CalBasicBlockCore(blockIdx, blockNum);
-            if ASCEND_IS_AIC_SCALAR {
+            if ASCEND_IS_AIC {
                 // dk等于1且B矩阵全载，则整个循环过程中B矩阵仅需要加载一次，在循环结束后释放
                 this->dedx_.FreeB1Tensor();
             }

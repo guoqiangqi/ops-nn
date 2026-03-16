@@ -140,7 +140,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        if ASCEND_IS_AIV_SHOULD_RETURN {
+        if ASCEND_IS_AIV {
             return;
         }
 

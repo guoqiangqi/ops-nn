@@ -42,7 +42,7 @@ public:
                                 GM_ADDR bias = nullptr, GM_ADDR scale=nullptr)
     {
         if constexpr (!enableC04Flag && !groupMode) {
-            if ASCEND_IS_AIV_SHOULD_RETURN {
+            if ASCEND_IS_AIV {
                 return;
             }
         }
@@ -70,15 +70,15 @@ public:
 
     __aicore__ inline void Process() {
         if constexpr (!enableC04Flag && !groupMode) {
-            if ASCEND_IS_AIV_SHOULD_RETURN {
+            if ASCEND_IS_AIV {
                 return;
             }
         }
 
-        //if (GetAicBlockIdx() >= this->usedCoreNum_) {
-        //    ProcessForUnUsedCore();
-        //    return;
-       // }
+        if (GetAicBlockIdx() >= this->usedCoreNum_) {
+            ProcessForUnUsedCore();
+            return;
+        }
 
         CalBasicBlock();
         this->dedx_.End();
@@ -297,7 +297,7 @@ protected:
             }
 #endif
             if (j == 0) {
-                //this->CrossCoreWaitVecTrans();
+                this->CrossCoreWaitVecTrans();
             }
             this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0);  // 1 means atomic
         }
@@ -313,7 +313,7 @@ protected:
         uint64_t blockNum = this->usedCoreNum_;
         CalBasicBlockCore(blockIdx, blockNum);
 
-        if ASCEND_IS_AIC_SCALAR {
+        if ASCEND_IS_AIC {
             // 当b1全载且dk=1时，只需要加载一次b1，在循环结束后释放
             this->dedx_.FreeB1Tensor();
         }

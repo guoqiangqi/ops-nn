@@ -673,7 +673,7 @@ template <class Intf>
 __aicore__ inline void CastToDstType(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
                                          uint8_t enAtomic = 0, bool enSequentialWrite = false)
 {
-    if ASCEND_IS_AIC_SHOULD_RETURN {
+    if ASCEND_IS_AIC {
         return;
     }
     if (GetSubBlockIdx() > 0) {
@@ -1054,7 +1054,7 @@ static __aicore__ inline void LoadUb4C04(Intf *self, uint32_t cinBlockSize, uint
     loopParams.loop1DstStride = 0;
     SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
 
-    // The size of 'self->ctx.dkHkWk_ * sizeof(typename Intf::SrcBT)' is not larger than the size of UB.
+    // The size of 'self->ctx.dkHkWk_ * sizeof(typename Intf::SrcT)' is not larger than the size of UB.
     // It will be checked in CheckC04Enable(), in range of uint32_t.
     uint32_t cinDataLen = static_cast<uint32_t>(self->ctx.dkHkWk_) * sizeof(typename Intf::SrcT);
     uint32_t oriBlockLen = cinBlockSize * cinDataLen;
@@ -1311,21 +1311,21 @@ __aicore__ inline void InitUbByteSize(Intf *self)
             return;
         }
         if (self->ctx.kSUseWorkSpace_) {
-            if ASCEND_IS_AIV_SCALAR {
+            if ASCEND_IS_AIV {
                 self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, UB_SIZE);
             }
         } else {
             self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, UB_SIZE);
         }
     } else if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
-        if ASCEND_IS_AIV_SCALAR {
+        if ASCEND_IS_AIV {
             constexpr uint32_t GROUP_UB_BUF_SIZE = (UB_SIZE - AscendC::VECTOR_REG_WIDTH) / HALF_FACTOR;
             self->ctx.pipe_.InitBuffer(self->ctx.ndVecBuf_, GROUP_UB_BUF_SIZE);
             self->ctx.pipe_.InitBuffer(self->ctx.nzVecBuf_, GROUP_UB_BUF_SIZE);
             self->ctx.pipe_.InitBuffer(self->ctx.idxVecBuf_, AscendC::VECTOR_REG_WIDTH);
         }
     } else if constexpr (Intf::conv3dConfig.enableC04Flag) {
-        if ASCEND_IS_AIV_SCALAR {
+        if ASCEND_IS_AIV {
             constexpr uint32_t C04_UB_BUF_SIZE = (UB_SIZE - AscendC::VECTOR_REG_WIDTH -
                 MASK_REG_WIDTH - AscendC::ONE_BLOCK_SIZE) >> 1;
             self->ctx.pipe_.InitBuffer(self->ctx.ndVecBuf_, C04_UB_BUF_SIZE);
@@ -1334,7 +1334,7 @@ __aicore__ inline void InitUbByteSize(Intf *self)
             self->ctx.pipe_.InitBuffer(self->ctx.maskVecBuf_, MASK_REG_WIDTH);
         }
     } else {
-        if ASCEND_IS_AIV_SCALAR {
+        if ASCEND_IS_AIV {
             self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, UB_SIZE);
         }
     }
@@ -1355,7 +1355,7 @@ template <class Intf>
 __aicore__ inline void CrossCoreSetHead(Intf *self)
 {
 #ifndef __CCE_KT_TEST__
-    if ASCEND_IS_AIC_SCALAR {
+    if ASCEND_IS_AIC {
         if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
             CrossCoreSetFlag<SYNC_MODE, PIPE_MTE1>(FLAG_MTE1_ID_2);
         }
@@ -1367,7 +1367,7 @@ template <class Intf>
 __aicore__ inline void CrossCoreWaitTail(Intf *self)
 {
 #ifndef __CCE_KT_TEST__
-    if ASCEND_IS_AIV_SCALAR {
+    if ASCEND_IS_AIV {
         if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
             if (GetSubBlockIdx() == 0) {
                 CrossCoreWaitFlag<SYNC_MODE, PIPE_V>(FLAG_MTE1_ID_2);
@@ -1381,14 +1381,14 @@ template <class Intf>
 __aicore__ inline void CrossCoreSetHeadForMix(Intf *self)
 {
 #ifndef __CCE_KT_TEST__
-    if ASCEND_IS_AIV_SCALAR {
+    if ASCEND_IS_AIV {
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             CrossCoreSetFlag<SYNC_MODE, PIPE_MTE3>(FLAG_FIXP_ID);
         } else if (self->ctx.enableSplitDk_) {
             CrossCoreSetFlag<SYNC_MODE, PIPE_MTE3>(FLAG_FIXP_ID);
         }
     }
-    if ASCEND_IS_AIV_SCALAR {
+    if ASCEND_IS_AIV {
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
             CrossCoreSetFlag<SYNC_MODE, PIPE_MTE1>(FLAG_MTE1_ID_2);
             CrossCoreSetFlag<SYNC_MODE, PIPE_MTE1>(FLAG_MTE1_ID_2 + CROSS_CORE_FLAG_ID_MAX);
@@ -1401,14 +1401,14 @@ template <class Intf>
 __aicore__ inline void CrossCoreWaitTailForMix(Intf *self)
 {
 #ifndef __CCE_KT_TEST__
-    if ASCEND_IS_AIC_SCALAR {
+    if ASCEND_IS_AIC {
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             CrossCoreWaitFlag<SYNC_MODE, PIPE_FIX>(FLAG_FIXP_ID);
         } else if (self->ctx.enableSplitDk_) {
             CrossCoreWaitFlag<SYNC_MODE, PIPE_FIX>(FLAG_FIXP_ID);
         }
     }
-    if ASCEND_IS_AIV_SCALAR {
+    if ASCEND_IS_AIV {
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
             CrossCoreWaitFlag<SYNC_MODE, PIPE_MTE3>(FLAG_MTE1_ID_2);
         }

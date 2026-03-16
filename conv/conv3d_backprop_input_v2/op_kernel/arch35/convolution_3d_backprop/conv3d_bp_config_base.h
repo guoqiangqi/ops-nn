@@ -126,7 +126,7 @@ struct ConvBpContext {
     using DstT = typename D::Type;
     using BiasT = typename E::Type;
     using ScaleT = typename F::Type;
-    using L0cT = typename GetDstType<SrcAT>::Type;
+    using L0cT = typename GetDstType<SrcT>::Type;
 
     constexpr static auto formatA = A::format;
     constexpr static auto formatB = B::format;

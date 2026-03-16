@@ -413,18 +413,18 @@ __aicore__ inline void LoadToB1(Intf *self, uint64_t kIdx, uint32_t curDkIdx, bo
     }
 
     if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
-        if ASCEND_IS_AIV_SCALAR {
+        if ASCEND_IS_AIV {
             GroupTransdataWeight<Intf>(self, kIdx, curDkIdx);
         }
         self->ctx.groupIterIdx_ += 1;
     } else if constexpr (Intf::conv3dConfig.enableC04Flag) {
-        if ASCEND_IS_AIV_SCALAR {
+        if ASCEND_IS_AIV {
             C04TransdataWeight<Intf>(self, kIdx, curDkIdx);
         }
         self->ctx.c04LoadToB1IterIdx_ += 1;
     } else {
-        if ASCEND_IS_AIC_SCALAR {
-            LoadGmDataToB1<Intf, typename Intf::SrcBT>(self, kIdx, curDkIdx);
+        if ASCEND_IS_AIC {
+            LoadGmDataToB1<Intf, typename Intf::SrcT>(self, kIdx, curDkIdx);
         }
     }
 }

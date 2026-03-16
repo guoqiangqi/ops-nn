@@ -158,17 +158,17 @@ public:
         DEFINE_STUCT_FIELD(uint8_t, enableL0PingPong_);
         DEFINE_STUCT_FIELD(MmadParams, mmad_);
         DEFINE_STUCT_FIELD(LoadData2DParams, load2d_);
-        using NDDMACopyParams = MultiCopyParams<typename Intf::SrcBT, GROUP_NDDMA_DIM_NUM>;
+        using NDDMACopyParams = MultiCopyParams<typename Intf::SrcT, GROUP_NDDMA_DIM_NUM>;
         DEFINE_STUCT_FIELD(NDDMACopyParams, groupCopyParams_);
 
-        using LoadData3DParamsV2SrcT = LoadData3DParamsV2<typename Intf::SrcAT>;
+        using LoadData3DParamsV2SrcT = LoadData3DParamsV2<typename Intf::SrcT>;
         DEFINE_STUCT_FIELD(LoadData3DParamsV2SrcT, load3d_);
-        using srcLocalTensorA = LocalTensor<typename Intf::SrcAT>;
-        using srcLocalTensorB = LocalTensor<typename Intf::SrcBT>;
+        using srcLocalTensorA = LocalTensor<typename Intf::SrcT>;
+        using srcLocalTensorB = LocalTensor<typename Intf::SrcT>;
         DEFINE_STUCT_FIELD(srcLocalTensorA, cacheA1Buf_);
         DEFINE_STUCT_FIELD(srcLocalTensorB, cacheB1Buf_);
-        using GlobalTnesorA = GlobalTensor<typename Intf::SrcAT>;
-        using GlobalTnesorB = GlobalTensor<typename Intf::SrcBT>;
+        using GlobalTnesorA = GlobalTensor<typename Intf::SrcT>;
+        using GlobalTnesorB = GlobalTensor<typename Intf::SrcT>;
         DEFINE_STUCT_FIELD(GlobalTnesorA, outBackPropGlobal_);
         DEFINE_STUCT_FIELD(GlobalTnesorA, fmapGlobal_);
         DEFINE_STUCT_FIELD(GlobalTnesorB, weightGlobal_);
@@ -187,7 +187,7 @@ public:
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, nzVecBuf_, TPosition::VECOUT);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, idxVecBuf_, TPosition::VECCALC);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, maskVecBuf_, TPosition::VECCALC);
-        using ubLocalTensor = LocalTensor<typename Intf::SrcBT>;
+        using ubLocalTensor = LocalTensor<typename Intf::SrcT>;
         DEFINE_STUCT_FIELD(ubLocalTensor, vecInBuf_);
         using ubDstLocalTensor = LocalTensor<typename Intf::DstT>;
         DEFINE_STUCT_FIELD(ubDstLocalTensor, vecOutBuf_);

@@ -85,13 +85,13 @@ public:
         if constexpr ((kernelSplitMode != TPL_SPLIT_KERNEL_HW) &&
             groupMode == TPL_GROUP_MODE_ORIGIN) {
             if (!enableSplitDk_) {
-                if ASCEND_IS_AIV_SHOULD_RETURN {
+                if ASCEND_IS_AIV {
                     return;
                 }
             }
         }
 #else
-        if ASCEND_IS_AIV_SHOULD_RETURN {
+        if ASCEND_IS_AIV {
             return;
         }
 #endif
@@ -124,13 +124,13 @@ public:
         if constexpr ((kernelSplitMode != TPL_SPLIT_KERNEL_HW) &&
             groupMode == TPL_GROUP_MODE_ORIGIN) {
             if (!enableSplitDk_) {
-                if ASCEND_IS_AIV_SHOULD_RETURN {
+                if ASCEND_IS_AIV {
                     return;
                 }
             }
         }
 #else
-        if ASCEND_IS_AIV_SHOULD_RETURN {
+        if ASCEND_IS_AIV {
             return;
         }
 #endif

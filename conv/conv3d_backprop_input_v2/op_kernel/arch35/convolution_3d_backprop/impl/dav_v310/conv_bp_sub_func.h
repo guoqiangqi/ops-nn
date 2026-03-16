@@ -239,8 +239,8 @@ static __aicore__ inline void UpdateLoadToB2ParamsKForKernelSplit(Intf *self, ui
 }
 
 template <class Intf>
-static __aicore__ inline void LoadToB2NoTransposeNoReverse(Intf *self, const LocalTensor<typename Intf::SrcBT> &l1B1Matrix,
-    uint32_t srcB1Offset, uint32_t kPos, LocalTensor<typename Intf::SrcBT> &l0b)
+static __aicore__ inline void LoadToB2NoTransposeNoReverse(Intf *self, const LocalTensor<typename Intf::SrcT> &l1B1Matrix,
+    uint32_t srcB1Offset, uint32_t kPos, LocalTensor<typename Intf::SrcT> &l0b)
 {
     self->ctx.load2dv2_.mStartPosition = 0;
     self->ctx.load2dv2_.kStartPosition = 0;
@@ -251,8 +251,8 @@ static __aicore__ inline void LoadToB2NoTransposeNoReverse(Intf *self, const Loc
 }
 
 template <class Intf>
-static __aicore__ inline void LoadToB2ReverseOnlyCommon(Intf *self, const LocalTensor<typename Intf::SrcBT> &l1B1Matrix,
-    uint32_t blockSize, uint32_t srcB1Offset, uint32_t dstB2Offset, const uint32_t kPos, LocalTensor<typename Intf::SrcBT> &l0b)
+static __aicore__ inline void LoadToB2ReverseOnlyCommon(Intf *self, const LocalTensor<typename Intf::SrcT> &l1B1Matrix,
+    uint32_t blockSize, uint32_t srcB1Offset, uint32_t dstB2Offset, const uint32_t kPos, LocalTensor<typename Intf::SrcT> &l0b)
 {
     // baseK可能会跨越HkWk,分多组HkWk进行逆序,以baseK=256,HkWk=9,kPos=1为例
     // *******kk  loop1: kStep=2
@@ -281,8 +281,8 @@ static __aicore__ inline void LoadToB2ReverseOnlyCommon(Intf *self, const LocalT
 }
 
 template <class Intf>
-static __aicore__ inline void LoadToB2ForKernelSplitB1FullLoad(Intf *self, const LocalTensor<typename Intf::SrcBT> &l1B1Matrix,
-    uint32_t blockSize, uint32_t srcB1Offset, uint32_t dstB2Offset, LocalTensor<typename Intf::SrcBT> &l0b)
+static __aicore__ inline void LoadToB2ForKernelSplitB1FullLoad(Intf *self, const LocalTensor<typename Intf::SrcT> &l1B1Matrix,
+    uint32_t blockSize, uint32_t srcB1Offset, uint32_t dstB2Offset, LocalTensor<typename Intf::SrcT> &l0b)
 {
     if (self->ctx.tiling_->strideH == self->ctx.tiling_->hk) {
         uint32_t kRepeat = self->ctx.baseUseK_ >> self->ctx.tiling_->c0BitsB;
@@ -312,8 +312,8 @@ static __aicore__ inline void LoadToB2ForKernelSplitB1FullLoad(Intf *self, const
 }
 
 template <class Intf>
-static __aicore__ inline void LoadToB2ReverseOnly(Intf *self, const LocalTensor<typename Intf::SrcBT> &l1B1Matrix,
-    uint32_t blockSize, uint32_t srcB1Offset, uint32_t dstB2Offset, const uint32_t kPos, LocalTensor<typename Intf::SrcBT> &l0b)
+static __aicore__ inline void LoadToB2ReverseOnly(Intf *self, const LocalTensor<typename Intf::SrcT> &l1B1Matrix,
+    uint32_t blockSize, uint32_t srcB1Offset, uint32_t dstB2Offset, const uint32_t kPos, LocalTensor<typename Intf::SrcT> &l0b)
 {
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         if (self->ctx.kSCoutFullLoad_) {  // B1全载时，在load2b2阶段完成子kernel重排
@@ -332,7 +332,7 @@ static __aicore__ inline void LoadToB2ReverseOnly(Intf *self, const LocalTensor<
 }
 
 template <class Intf>
-static __aicore__ inline void LoadToB2(Intf *self, const LocalTensor<typename Intf::SrcBT> &l1B1Matrix, uint32_t kPos, LocalTensor<typename Intf::SrcBT> &l0b)
+static __aicore__ inline void LoadToB2(Intf *self, const LocalTensor<typename Intf::SrcT> &l1B1Matrix, uint32_t kPos, LocalTensor<typename Intf::SrcT> &l0b)
 {
     uint32_t blockSize = self->ctx.tiling_->c0 << 4;
     uint32_t srcB1Offset = 0;
@@ -367,7 +367,7 @@ static __aicore__ inline void LoadToB2(Intf *self, const LocalTensor<typename In
 
 // 数据从A1加载到A2
 template <class Intf>
-static __aicore__ inline void LoadToA2(Intf *self, const LocalTensor<typename Intf::SrcAT> &l1A1Matrix, LocalTensor<typename Intf::SrcAT> &l0a)
+static __aicore__ inline void LoadToA2(Intf *self, const LocalTensor<typename Intf::SrcT> &l1A1Matrix, LocalTensor<typename Intf::SrcT> &l0a)
 {
     LoadData(l0a, l1A1Matrix, self->ctx.load3d_);
 }
@@ -560,7 +560,7 @@ static __aicore__ inline void FreeTensorC1Buf(Intf *self, LocalTensor<typename I
 template <class Intf>
 static __aicore__ inline void L0CDeQue(Intf *self, LocalTensor<typename Intf::L0cT> &useC1Buf)
 {
-    if ASCEND_IS_AIV_SHOULD_RETURN {
+    if ASCEND_IS_AIV {
         return;
     }
     
@@ -574,7 +574,7 @@ static __aicore__ inline void L0CDeQue(Intf *self, LocalTensor<typename Intf::L0
 template <class Intf>
 __aicore__ inline void FullLoadBias(Intf *self)
 {
-    if ASCEND_IS_AIV_SHOULD_RETURN {
+    if ASCEND_IS_AIV {
         return ;
     }
     // GM -> L1
@@ -602,7 +602,7 @@ __aicore__ inline void FullLoadBias(Intf *self)
 template <class Intf>
 __aicore__ inline void LoadBiasToBT(Intf *self)
 {
-    if ASCEND_IS_AIV_SHOULD_RETURN {
+    if ASCEND_IS_AIV {
         return ;
     }
     uint32_t btCinSize = self->ctx.singleShapeCin_ < self->ctx.baseUseN_ ? self->ctx.singleShapeCin_ : self->ctx.baseUseN_;
@@ -633,7 +633,7 @@ __aicore__ inline void LoadBiasToBT(Intf *self)
 template <class Intf>
 __aicore__ inline void FullLoadToScaleL1(Intf *self)
 {
-    if ASCEND_IS_AIV_SHOULD_RETURN {
+    if ASCEND_IS_AIV {
         return ;
     }
     LocalTensor<typename Intf::ScaleT> useScaleL1 = self->ctx.scaleL1Que_.template AllocTensor<typename Intf::ScaleT>();
@@ -666,7 +666,7 @@ static __aicore__ inline void LoadL0c2Gm(Intf *self, const GlobalTensor<typename
                                          uint8_t enAtomic = 0, bool enSequentialWrite = false)
 {
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
-        if ASCEND_IS_AIV_SHOULD_RETURN {
+        if ASCEND_IS_AIV {
             return;
         }
     }
