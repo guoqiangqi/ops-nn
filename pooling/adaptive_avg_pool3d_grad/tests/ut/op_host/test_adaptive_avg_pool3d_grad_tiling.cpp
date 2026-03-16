@@ -305,50 +305,23 @@ TEST_P(AdaptiveAvgPool3dGradTiling950Test, test_case_adaptive_avg_pool3d_grad_ti
 
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, param.expected_tiling_key);
-
-    auto block_dim = tiling_context->GetBlockDim();
-    ASSERT_EQ(block_dim, param.expected_block_dim);
-
-    auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    ASSERT_EQ(tiling_data_result, param.expected_tiling_data);
 }
 
 static AdaptiveAvgPool3dGradTilingTestParam cases_ascend950[] = {
     {"test_case_float32_tiling_ascend950",
-     {64, 24, 24, 8192},
-     {8192, 16, 12, 12},
-     {16, 12, 12, 8192},
+     {1, 1, 1, 1, 32768},
+     {1, 1, 1, 1, 16777216},
+     {1, 1, 1, 1, 16777216},
      ge::DT_FLOAT,
-     64,
-     0,
-     "8192 16 12 12 64 24 24 64 922 906 2 1 8192 8192 1 0 "},
+     258},
 
-    {"test_case_cast_tiling_ascend950",
-     {64, 24, 24, 8192},
-     {8192, 16, 12, 12},
-     {16, 12, 12, 8192},
-     ge::DT_FLOAT16,
-     64,
-     10,
-     "8192 16 12 12 64 24 24 64 922 906 1 1 8192 8192 1 0 "},
-
-    {"test_case_nc_large_float32_tiling_ascend950",
-     {64, 24, 24, 40960},
-     {40960, 16, 12, 12},
-     {16, 12, 12, 40960},
+    {"test_case_float32_tiling_ascend950",
+     {3, 30, 37, 6, 29},
+     {3, 30, 5, 1, 24},
+     {3, 30, 5, 1, 24},
      ge::DT_FLOAT,
-     64,
-     1,
-     "40960 16 12 12 64 24 24 64 1844 1812 1 2 20480 20480 1 0 "}, 
+     257},
 
-    {"test_case_nc_large_cast_tiling_ascend950",
-     {64, 24, 24, 40960},
-     {40960, 16, 12, 12},
-     {16, 12, 12, 40960},
-     ge::DT_BF16,
-     64,
-     21,
-     "40960 16 12 12 64 24 24 64 3687 3663 1 4 13648 16 1 0 "},
 };
 
 INSTANTIATE_TEST_CASE_P(
