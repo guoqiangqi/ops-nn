@@ -1705,11 +1705,6 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor man
         matmulRet = l0op::QuantBatchMatmulV4(
             reformatedX1, reformatedX2, reformatedBias, reformatedpertokenScaleOptional, castedScale, reformatedYScale,
             nullptr, nullptr, yOffset, nullptr, dtype, -1, transposeX1, transposeX2, groupSize, executor);
-    } else if (isPpMatmul) {
-        // 调用l0算子QuantBatchMatmulV3OutNz进行计算
-        matmulRet = l0op::QuantBatchMatmulV3OutNz(reformatedX1, reformatedX2, castedScale, offset, reformatedBias,
-                                                  reformatedpertokenScaleOptional, dtype, transposeX1, transposeX2,
-                                                  groupSize, executor);
     } else {
         // 调用l0算子QuantBatchMatmulV3进行计算
         matmulRet = l0op::QuantBatchMatmulV3(reformatedX1, reformatedX2, castedScale, offset, reformatedBias,

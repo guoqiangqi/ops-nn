@@ -29,6 +29,8 @@ constexpr int64_t TYPE_INT32 = 3;
 constexpr int64_t TYPE_HIF8 = 34;
 constexpr int64_t TYPE_FP8_E4M3FN = 36;
 constexpr int64_t TYPE_FP32 = 0;
+constexpr int64_t PPMATMUL_PRIORITY_M = 1024;
+constexpr int64_t NO_BATCH_DIM_SUM = 2;
 
 const aclTensor* QuantBatchMatmulV3(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
                                     const aclTensor* offset, const aclTensor* bias, const aclTensor* pertokenScale,
@@ -50,39 +52,18 @@ const aclTensor* QuantBatchMatmulV3(const aclTensor* x1, const aclTensor* x2, co
         OP_LOGD("Npu_Arch = 2002 pertoken mode need transData out");
         format = Format::FORMAT_FRACTAL_NZ;
     }
+    auto inputAShape = x1->GetViewShape();
+    uint32_t M = inputAShape.GetDimNum() == NO_BATCH_DIM_SUM ? inputAShape[0] : inputAShape[1];
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P && M >= PPMATMUL_PRIORITY_M &&
+        bias != nullptr && !transposeX1 && transposeX2 && dtype != DataType::DT_BF16) {
+        OP_LOGD("Using PpMatmul mode need transData out");
+        format = Format::FORMAT_FRACTAL_NZ;
+    }
 
     auto output = executor->AllocTensor(outType, format, format);
 
     auto ret = INFER_SHAPE(QuantBatchMatmulV3, OP_INPUT(x1, x2, scale, offset, bias, pertokenScale), OP_OUTPUT(output),
                             OP_ATTR(dtype, transposeX1, transposeX2, groupSize));
-    OP_CHECK_INFERSHAPE(ret != ACLNN_SUCCESS, return nullptr, "QuantBatchMatmulV3 InferShape failed.");
-    ret = ADD_TO_LAUNCHER_LIST_AICORE(QuantBatchMatmulV3, OP_INPUT(x1, x2, scale, offset, bias, pertokenScale),
-                                      OP_OUTPUT(output), OP_ATTR(dtype, transposeX1, transposeX2, groupSize));
-    OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return nullptr,
-                                         "QuantBatchMatmulV3 ADD_TO_LAUNCHER_LIST_AICORE failed.");
-    return output;
-}
-
-const aclTensor *QuantBatchMatmulV3OutNz(const aclTensor *x1, const aclTensor *x2, const aclTensor *scale,
-                                         const aclTensor *offset, const aclTensor *bias, const aclTensor *pertokenScale,
-                                         int64_t dtype, bool transposeX1, bool transposeX2, int64_t groupSize,
-                                         aclOpExecutor *executor)
-{
-    L0_DFX(QuantBatchMatmulV3OutNz, x1, x2, scale, offset, bias, pertokenScale, transposeX1, transposeX2, groupSize);
-    DataType outType = DataType::DT_INT8;
-    if (dtype == TYPE_FP16) {
-        outType = DataType::DT_FLOAT16;
-    } else if (dtype == TYPE_INT32) {
-        outType = DataType::DT_INT32;
-    } else if (dtype == TYPE_FP32) {
-        outType = DataType::DT_FLOAT;
-    }
-    Format format = Format::FORMAT_FRACTAL_NZ;
-
-    auto output = executor->AllocTensor(outType, format, format);
-
-    auto ret = INFER_SHAPE(QuantBatchMatmulV3, OP_INPUT(x1, x2, scale, offset, bias, pertokenScale), OP_OUTPUT(output),
-                           OP_ATTR(dtype, transposeX1, transposeX2, groupSize));
     OP_CHECK_INFERSHAPE(ret != ACLNN_SUCCESS, return nullptr, "QuantBatchMatmulV3 InferShape failed.");
     ret = ADD_TO_LAUNCHER_LIST_AICORE(QuantBatchMatmulV3, OP_INPUT(x1, x2, scale, offset, bias, pertokenScale),
                                       OP_OUTPUT(output), OP_ATTR(dtype, transposeX1, transposeX2, groupSize));
