@@ -91,7 +91,7 @@ public:
             PIPE_V_S();
             if (GetBlockIdx() == 0) {
                 for (uint64_t i = 0 ; i < 1000; i++) {
-                    PRINTF("%f \n", dstLocal.GetValue(i));
+                    PRINTF("%f ", dstLocal.GetValue(i));
                 }
             }
 
