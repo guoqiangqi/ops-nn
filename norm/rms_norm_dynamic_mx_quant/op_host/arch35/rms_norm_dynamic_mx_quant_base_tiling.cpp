@@ -82,24 +82,26 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckDtype()
 
     auto inputGammaPtr = context_->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputGammaPtr);
-    auto gammaDtype = inputGammaPtr->GetDataType();
+    gammaDtype_ = inputGammaPtr->GetDataType();
     OP_CHECK_IF(
-        gammaDtype != xDtype_ && gammaDtype != ge::DT_FLOAT,
+        gammaDtype_ != xDtype_ && gammaDtype_ != ge::DT_FLOAT,
         OP_LOGE(
             context_->GetNodeName(), "Input gamma's data type[%s] should be same as x[%s] or FLOAT, please check.",
-            Ops::Base::ToString(static_cast<ge::DataType>(gammaDtype)).c_str(),
+            Ops::Base::ToString(static_cast<ge::DataType>(gammaDtype_)).c_str(),
             Ops::Base::ToString(static_cast<ge::DataType>(xDtype_)).c_str()),
         return ge::GRAPH_FAILED);
+
+    gammaDtypeSize_ = gammaDtype_ == ge::DT_FLOAT ? 4 : 2;
 
     auto inputBetaPtr = context_->GetOptionalInputDesc(2);
     if (inputBetaPtr != nullptr) {
         auto betaDtype = inputBetaPtr->GetDataType();
         OP_CHECK_IF(
-            betaDtype != gammaDtype,
+            betaDtype != gammaDtype_,
             OP_LOGE(
                 context_->GetNodeName(), "Input beta's data type[%s] should be same as gamma[%s], please check.",
                 Ops::Base::ToString(static_cast<ge::DataType>(betaDtype)).c_str(),
-                Ops::Base::ToString(static_cast<ge::DataType>(gammaDtype)).c_str()),
+                Ops::Base::ToString(static_cast<ge::DataType>(gammaDtype_)).c_str()),
             return ge::GRAPH_FAILED);
     }
 
@@ -343,11 +345,6 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
             context_->GetNodeName(), "The shape of output mxscale %s is incorrect, correct shape is %s, please check.",
             Shape2String(mxscaleShape).c_str(), Shape2String(newScaleShape).c_str()),
         return ge::GRAPH_FAILED);
-
-    scaleSize_ = 1;
-    for (size_t i = 0; i < newScaleShape.GetDimNum(); i++) {
-        scaleSize_ *= newScaleShape.GetDim(i);
-    }
 
     return ge::GRAPH_SUCCESS;
 }
