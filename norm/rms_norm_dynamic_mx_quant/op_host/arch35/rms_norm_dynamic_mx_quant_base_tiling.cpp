@@ -390,6 +390,23 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetShapeAttrsInfo()
 ge::graphStatus TilingPrepareForRmsNormDynamicMxQuant(gert::TilingParseContext* context)
 {
     OP_LOGD(context->GetNodeName(), "TilingPrepareForRmsNormDynamicMxQuant enter.");
+
+    auto compileInfo = context->GetCompiledInfo<RmsNormDynamicMxQuantCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo != nullptr) {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+        compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
+        uint64_t ubSize = 0;
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+        compileInfo->ubSize = static_cast<int64_t>(ubSize);
+    }
+
+    OP_LOGD(
+        context->GetNodeName(), "TilingPrepareForRmsNormDynamicMxQuant: coreNum: %ld, ubSize: %ld",
+        compileInfo->coreNum, compileInfo->ubSize);
+
     return ge::GRAPH_SUCCESS;
 }
 
