@@ -278,6 +278,8 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeYOffsetInputs()
 
 ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
 {
+    InitCompileInfo();
+    OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfoForTiling fail");
     OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "unable to get pointer of tiling data"),
                     return ge::GRAPH_FAILED);
@@ -496,34 +498,6 @@ bool QuantBatchMatmulV4MsdTiling::IsCapable()
 //     antiQuantType = QuantBatchMatmulV4QuantType::K_C;
 //     inputParams_.opName = nullptr;
 // }
-
-ge::graphStatus QuantBatchMatmulV4MsdTiling::GetPlatformInfo()
-{
-    // if (!compileInfoInit_) {
-    //     auto compileInfoPtr = reinterpret_cast<const QuantBatchMatmulV4CompileInfo *>(context_->GetCompileInfo());
-    //     OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context_->GetNodeName(), "compileInfoPtr is null");
-    //     compileInfo_ = *compileInfoPtr;
-    // }
-
-    aicoreParams_.blockDim = 0;
-    aicoreParams_.ubSize = compileInfo_.ubSize;
-    aicoreParams_.l1Size = compileInfo_.l1Size;
-    aicoreParams_.l0cSize = compileInfo_.l0cSize;
-    aicoreParams_.l0cSize = compileInfo_.l0cSize;
-    aicoreParams_.l0aSize = compileInfo_.l0aSize;
-    aicoreParams_.l0bSize = compileInfo_.l0bSize;
-    inputParams_.libApiWorkSpaceSize = compileInfo_.workspaceNum;
-
-    OP_LOGI(inputParams_.opName,
-        "get platform: ubSize(%lu) l1Size(%lu) l0aSize(%lu) l0bSize(%lu) l0cSize(%lu)",
-        aicoreParams_.ubSize,
-        aicoreParams_.l1Size,
-        aicoreParams_.l0aSize,
-        aicoreParams_.l0bSize,
-        aicoreParams_.l0cSize);
-
-    return ge::GRAPH_SUCCESS;
-}
 
 ge::graphStatus QuantBatchMatmulV4MsdTiling::PostTiling()
 {
