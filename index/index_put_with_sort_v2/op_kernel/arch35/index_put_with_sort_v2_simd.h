@@ -84,6 +84,9 @@ private:
     int64_t indexBlockNum_{0};
     int64_t coreLoopOfst_{0};
     int64_t lastLoopIdxCount_{0};
+    int64_t blockRow_{0};
+    int64_t blockCol_{0};
+    int64_t colFactor_{0};
 };
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
@@ -101,6 +104,8 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     colUseCoreNum_ = tilingData_->colUseCoreNum;
     rowBlockFactor_ = (blockId_ == blockNum_ - 1) ? tilingData_->rowTailBlockFactor : tilingData_->rowBlockFactor;
     coreLoopOfst_ = UB_BLOCK / sizeof(IDX_TYPE);
+    blockRow_ = blockId_ / colUseCoreNum_;
+    blockCol_ = blockId_ % colUseCoreNum_; 
 
     valueTmpCols_ = ops::CeilAlign(tilingData_->nonIndexedDimSize * sizeof(CAST_TYPE), COL_ALIGN) / sizeof(CAST_TYPE);
     indexBlockNum_ = IDX_BLOCK / sizeof(IDX_TYPE);
@@ -121,18 +126,16 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
 {
     LocalTensor<IDX_TYPE> indexLocal = indexQue_.AllocTensor<IDX_TYPE>();
     LocalTensor<int32_t> posidxLocal = posidxQue_.AllocTensor<int32_t>(); 
-
-    int64_t blockRow = blockId_ / colUseCoreNum_;
-    int64_t blockCol = blockId_ % colUseCoreNum_;    
+  
     int64_t posidxGmOfst = blockRow * tilingData_->rowBlockFactor + rowIdx * indexFactor_;
     int64_t indexGmOfst = posidxGmOfst;
-    int64_t indexLen = rowLen + 2;      //头尾多搬一个
+    int64_t indexLen = rowLen + TWO;      //头尾多搬一个
 
-    if ((blockId_ == 0) && (rowIdx == 0)) {     //第一个核的第一次循环，头部少搬一个
+    if ((blockRow_ == 0) && (rowIdx == 0)) {     //第一个核的第一次循环，头部少搬一个
         indexLen -= 1;
         CopyIn<IDX_TYPE>(indexLocal[coreLoopOfst_], indicesGm_[indexGmOfst], indexLen);
         indexLocal.SetValue(coreLoopOfst_ - 1, (IDX_TYPE)-1);
-    } else if ((blockId_ == blockNum_ - 1) && isRowLoopEnd) {       //最后一个核的最后一次循环，尾部少搬一个
+    } else if ((blockRow_ == rowUseCoreNum_ - 1) && isRowLoopEnd) {       //最后一个核的最后一次循环，尾部少搬一个
         indexLen -= 1;
         indexGmOfst -= 1;
         CopyIn<IDX_TYPE>(indexLocal, indicesGm_[indexGmOfst], indexLen);
@@ -155,7 +158,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     LocalTensor<int32_t> posidxLocal = posidxQue_.DeQue<int32_t>();
     LocalTensor<SELF_TYPE> valueSumLocal = valueSumQue_.DeQue<SELF_TYPE>();   //存放除cast外累加结果     
     LocalTensor<SELF_TYPE> valueLocal = valueQue_.AllocTensor<SELF_TYPE>();   
-    LocalTensor<IDX_TYPE> indexLocal = ((blockId_ == 0) && (rowIdx == 0)) ? indexTotalLocal[coreLoopOfst_ - 1] : indexTotalLocal[0];
+    LocalTensor<IDX_TYPE> indexLocal = ((blockRow_ == 0) && (rowIdx == 0)) ? indexTotalLocal[coreLoopOfst_ - 1] : indexTotalLocal[0];
     LocalTensor<CAST_TYPE> castLocal;    //存放cast累加结果
 
     __local_mem__ SELF_TYPE* valueAddr = (__ubuf__ SELF_TYPE*)valueLocal.GetPhyAddr();
@@ -168,8 +171,6 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
         vfLen = V_REG_SIZE / sizeof(CAST_TYPE);
     }
 
-    int64_t blockRow = blockId_ / colUseCoreNum_;
-    int64_t blockCol = blockId_ % colUseCoreNum_; 
     uint16_t loopCnt = (colLen + vfLen - 1) / vfLen;
     int64_t repeatCount = 0;
 
@@ -184,24 +185,24 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
             for (int64_t k = 0; k < repeatCount; k++) {
                 if ((rowIdx == 0 && row == 0) || (curIndex != curPreIndex && k == 0)) {         //index在该核第一次出现或者第一次循环
                     if constexpr (IS_CAST) {
-                        Duplicate(castLocal, (CAST_TYPE)0, tilingData_->ubFactor);
+                        Duplicate(castLocal, (CAST_TYPE)0, colLen);
                     } else {
-                        Duplicate(valueSumLocal, (SELF_TYPE)0, tilingData_->ubFactor);
+                        Duplicate(valueSumLocal, (SELF_TYPE)0, colLen);
                     }
                 }
                 if constexpr (!ACCUMULATE) {
                     if (preIndex != curIndex && k == 0) {
-                        int64_t gmOfset = curIndex + blockCol * tilingData_->colBlockFactor
-                                + colIdx * tilingData_->ubFactor;
-                        int64_t valueGmOfst = posidxLocal(row) * tilingData_->nonIndexedDimSize + blockCol * tilingData_->colBlockFactor
-                            + colIdx * tilingData_->ubFactor;
+                        int64_t gmOfset = curIndex + blockCol_ * tilingData_->colBlockFactor
+                                + colIdx * colFactor_;
+                        int64_t valueGmOfst = posidxLocal(row) * tilingData_->nonIndexedDimSize + blockCol_ * tilingData_->colBlockFactor
+                            + colIdx * colFactor_;
                         CopyIn<SELF_TYPE>(valueLocal, valuesGm_[valueGmOfst], colLen);
                         CopyOut<SELF_TYPE>(outputGm_[gmOfset], valueLocal, colLen);
                         break;
                     }
                 } else {
                     if (preIndex != curIndex && k == 0) {    //索引在全局第一次出现,需要先将src完成累加
-                        int64_t selfGmOfst = curIndex + blockCol * tilingData_->colBlockFactor + colIdx * tilingData_->ubFactor;
+                        int64_t selfGmOfst = curIndex + blockCol_ * tilingData_->colBlockFactor + colIdx * colFactor_;
                         if constexpr (IS_CAST || IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8_t>::value || 
                                     IsSameType<SELF_TYPE, bool>::value) {
                             CopyIn<SELF_TYPE>(valueLocal, outputGm_[selfGmOfst], colLen);
@@ -213,8 +214,8 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                     }
                 }
 
-                int64_t valueGmOfst = posidxLocal(row) * tilingData_->nonIndexedDimSize + blockCol * tilingData_->colBlockFactor
-                    + colIdx * tilingData_->ubFactor;
+                int64_t valueGmOfst = posidxLocal(row) * tilingData_->nonIndexedDimSize + blockCol_ * tilingData_->colBlockFactor
+                    + colIdx * colFactor_;
                 CopyIn<SELF_TYPE>(valueLocal, valuesGm_[valueGmOfst], colLen);
                 event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
                 SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
@@ -230,11 +231,11 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                 int64_t sumWsOfset = 0;
                 int64_t idxWsOfset = 0;
                 if (isFullUniqueIdx || isRearHalf) {
-                    sumWsOfset = (blockRow * TWO + 1) * valueTmpCols_ + colIdx * tilingData_->ubFactor;
-                    idxWsOfset = blockRow * indexBlockNum_ + 1;
+                    sumWsOfset = (blockRow_ * TWO + 1) * valueTmpCols_ + colIdx * colFactor_;
+                    idxWsOfset = blockRow_ * indexBlockNum_ + 1;
                 } else {
-                    sumWsOfset = blockRow * TWO * valueTmpCols_ + colIdx * tilingData_->ubFactor;
-                    idxWsOfset = blockRow * indexBlockNum_;
+                    sumWsOfset = blockRow_ * TWO * valueTmpCols_ + colIdx * colFactor_;
+                    idxWsOfset = blockRow_ * indexBlockNum_;
                 }
                 indexSumWsGm_.SetValue(idxWsOfset, curIndex);
                 if constexpr (IS_CAST) {
@@ -246,7 +247,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                 SetFlag<HardEvent::MTE3_S>(eventIdMte3ToS);
                 WaitFlag<HardEvent::MTE3_S>(eventIdMte3ToS);
             } else if (curIndex != preIndex && curIndex != nextIndex && ACCUMULATE) {
-                int64_t gmOfset = curIndex + blockCol * tilingData_->colBlockFactor + colIdx * tilingData_->ubFactor;
+                int64_t gmOfset = curIndex + blockCol_ * tilingData_->colBlockFactor + colIdx * colFactor_;
                 if constexpr (IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8_t>::value || IsSameType<SELF_TYPE, bool>::value) {        
                     CopyOut<SELF_TYPE>(outputGm_[gmOfset], valueSumLocal, colLen);
                 } else if (IS_CAST) {
@@ -300,18 +301,18 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     int64_t colTailDataLen = 0;
 
     int64_t actualIndicesFactor = tilingData_->indicesFactor - coreLoopOfst_ - 1;
-    curCoreProcessRowCount = (blockId_ == blockNum_ - 1) ? tilingData_->rowTailBlockFactor : tilingData_->rowBlockFactor;
+    curCoreProcessRowCount = (blockRow_ == rowUseCoreNum_ - 1) ? tilingData_->rowTailBlockFactor : tilingData_->rowBlockFactor;
     indicesFactor_ = actualIndicesFactor >= curCoreProcessRowCount ? curCoreProcessRowCount : actualIndicesFactor;
     rowLoopDataLen = indicesFactor_;
     rowLoopNum = ops::CeilDiv(curCoreProcessRowCount, rowLoopDataLen);
     rowTailDataLen = curCoreProcessRowCount - rowLoopDataLen * (rowLoopNum - 1);
-    colLoopDataLen = tilingData_->ubFactor;
     if (colUseCoreNum_ == 1) {
         curCoreProcessColCount = tilingData_->colBlockFactor;
     } else {
-        int32_t modNum = blockId_ % colUseCoreNum_;
-        curCoreProcessColCount = (modNum == (colUseCoreNum_ - 1)) ? tilingData_->colBlockFactor : tilingData_->colTailBlockFactor;
+        curCoreProcessColCount = (blockCol_ == colUseCoreNum_ - 1) ? tilingData_->colBlockFactor : tilingData_->colTailBlockFactor;
     }
+    colFactor_ = curCoreProcessColCount >= tilingData_->ubFactor ? tilingData_->ubFactor : curCoreProcessColCount;
+    colLoopDataLen= colFactor_;
     colLoopNum = ops::CeilDiv(curCoreProcessColCount, colLoopDataLen);
     colTailDataLen = curCoreProcessColCount - colLoopDataLen * (rowLoopNum - 1); 
 
