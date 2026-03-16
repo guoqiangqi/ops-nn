@@ -45,6 +45,7 @@ MXSCALE_DTYPE = 'float8_e8m0'
 # input_data_ranges 取值范围及概率
 # float16: 概率 [0.2, 0.2, 0.2, 0.2, 0.1, 0.1]
 FLOAT16_DATA_RANGES = [
+    ((-6.10352e-05, 6.10352e-05), (1, 2)),
     ((-1, 1), (1, 2)),
     ((-10, 10), (1, 2)),
     ((-4096, 4096), (1, 2)),
@@ -52,10 +53,11 @@ FLOAT16_DATA_RANGES = [
     ((-3.4028234e+38, 3.4028234e+38), (1, 2)),
     ((float('-inf'), float('inf'), float('nan'), 0, -0), (1, 2)),
 ]
-FLOAT16_WEIGHTS = [0.2, 0.3, 0.2, 0.1, 0.1, 0.1]
+FLOAT16_WEIGHTS = [0.1, 0.2, 0.2, 0.2, 0.1, 0.1, 0.1]
 
 # bfloat16: 概率 [0.2, 0.2, 0.2, 0.2, 0.1, 0.1]
 BFLOAT16_DATA_RANGES = [
+    ((-1.1755e-38, 1.1755e-38), (1, 2)),
     ((-1, 1), (1, 2)),
     ((-10, 10), (1, 2)),
     ((-512, 512), (1, 2)),
@@ -63,7 +65,7 @@ BFLOAT16_DATA_RANGES = [
     ((-65504, 65504), (1, 2)),
     ((float('-inf'), float('inf'), float('nan'), 0, -0), (1, 2)),
 ]
-BFLOAT16_WEIGHTS = [0.2, 0.3, 0.2, 0.1, 0.1, 0.1]
+BFLOAT16_WEIGHTS = [0.1, 0.2, 0.2, 0.2, 0.1, 0.1, 0.1]
 
 
 def format_data_ranges(data_range):
@@ -89,7 +91,7 @@ def format_data_ranges(data_range):
 
 
 def generate_x_shape():
-    """生成x的shape：2D-7D维度泛化，尾轴是4的倍数，所有轴乘积不大于200000000"""
+    """生成x的shape：2D-7D维度泛化，尾轴是4的倍数，所有轴乘积不大于20000000"""
     ndim = random.randint(2, 7)
 
     shape = []
@@ -100,8 +102,8 @@ def generate_x_shape():
         shape.append(dim_size)
 
     # 最后一维必须是4的倍数，使用随机值
-    # 尾轴范围：64到32768，且是4的倍数
-    last_dim_base = random.randint(16, 8192)  # 16*4=64 到 8192*4=32768
+    # 尾轴范围：4到32768，且是4的倍数
+    last_dim_base = random.randint(1, 8192)  # 1*4=4 到 8192*4=32768
     last_dim = last_dim_base * 4
 
     # 检查总乘积是否超过限制
@@ -111,7 +113,7 @@ def generate_x_shape():
     total_size *= last_dim
 
     # 如果超过限制，缩小维度
-    while total_size > 200000000:
+    while total_size > 20000000:
         if len(shape) > 0:
             idx = random.randint(0, len(shape) - 1)
             if shape[idx] > 1:
@@ -263,7 +265,7 @@ def main():
 
     # 生成200条用例
     test_cases = []
-    for i in range(1, 201):
+    for i in range(1, 401):
         test_case = generate_test_case(i)
         test_cases.append(test_case)
 
