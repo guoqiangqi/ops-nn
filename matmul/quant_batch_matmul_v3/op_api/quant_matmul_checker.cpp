@@ -12,6 +12,7 @@
  * \file quant_matmul_checker.cpp
  * \brief
  */
+#include <cstdio>
 #include "quant_matmul_checker.h"
 
 using namespace op;
@@ -494,6 +495,13 @@ bool QuantMatmulChecker::ReCalcGroupSize(int64_t inputSize, int64_t scaleSize, i
     }
     if (groupSize == 0ULL) {
         if (inputSize % scaleSize != 0UL) {
+            printf("Debug ReCalcGroupSize: dim=%s, inputSize=%ld, scaleSize=%ld, rawGroupSize=%ld, "
+                   "x1Shape=%s, x2Shape=%s, x1ScaleShape=%s, x2ScaleShape=%s.\n",
+                   dimensionName, inputSize, scaleSize, groupSize_,
+                   op::ToString(x1_->GetViewShape()).GetString(),
+                   op::ToString(x2_->GetViewShape()).GetString(),
+                   (x1Scale_ == nullptr ? "null" : op::ToString(x1Scale_->GetViewShape()).GetString()),
+                   (x2Scale_ == nullptr ? "null" : op::ToString(x2Scale_->GetViewShape()).GetString()));
             std::string scaleName = "x1Scale(pertokenScale)";
             std::string inputName = "x1";
             if (strcmp(dimensionName, "n") == 0) {
