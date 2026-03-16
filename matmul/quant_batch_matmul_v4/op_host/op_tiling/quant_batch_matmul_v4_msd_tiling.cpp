@@ -306,23 +306,25 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel()
     uint32_t singleN = 256;
     uint32_t singleM = 128;
     tilingData_->coreNum = compileInfo_.aicNum;
-    std::cout<<"compileInfo.aicNum"<<compileInfo_.aicNum<<std::endl;
-    tilingData_->groupSize = inputParams_.groupSize;
-    tilingData_->kSize = inputParams_.kSize;
-    tilingData_->nSize = inputParams_.nSize;
-    tilingData_->mSize = actualMSize;
-    tilingData_->ubCalSize = UBCALSIZE;
-    tilingData_->vBaseM = THIRTY_TWO;
-    tilingData_->ubRestBytes = UBRESTBYTES;
-    tilingData_->parallNum = cvParallNum;
-    if(!SetMatmulTilingPerGroup()) {
-        return false;
-    }
+    // std::cout<<"compileInfo.aicNum"<<compileInfo_.aicNum<<std::endl;
+    // tilingData_->groupSize = inputParams_.groupSize;
+    // tilingData_->kSize = inputParams_.kSize;
+    // tilingData_->nSize = inputParams_.nSize;
+    // tilingData_->mSize = actualMSize;
+    // tilingData_->ubCalSize = UBCALSIZE;
+    // tilingData_->vBaseM = THIRTY_TWO;
+    // tilingData_->ubRestBytes = UBRESTBYTES;
+    // tilingData_->parallNum = cvParallNum;
+    // if(!SetMatmulTilingPerGroup()) {
+    //     return false;
+    // }
+    // workspaceSize_ = SYS_WORKSPACE_SIZE + cvParallNum * compileInfo_.aicNum * singleN * singleM * sizeof(int32_t) * EIGHT;
+    // return true;
+    SetTransAttr(trans_);
+    OP_LOGE_IF(!QuantBatchMatmulV3BasicTiling::DoBasicTiling(), ge::GRAPH_FAILED, inputParams_.opName, "DoBasicTiling failed.");
+    SetMatmulTilingFromBasicTiling();
     workspaceSize_ = SYS_WORKSPACE_SIZE + cvParallNum * compileInfo_.aicNum * singleN * singleM * sizeof(int32_t) * EIGHT;
-    return true;
-    // SetTransAttr(trans_);
-    // OP_LOGE_IF(!QuantBatchMatmulV3BasicTiling::DoBasicTiling(), ge::GRAPH_FAILED, inputParams_.opName, "DoBasicTiling failed.");
-    // SetMatmulTilingFromBasicTiling();
+
     return true;
 }
 
