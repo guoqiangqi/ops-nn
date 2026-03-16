@@ -67,7 +67,7 @@ public:
 
     __aicore__ inline void ProcessMiddleDim() {
         if (this->batchSize == 1) {
-            this->ProcessMiddleDimBatchSizeOne();
+            // this->ProcessMiddleDimBatchSizeOne();
             // 调试代码
             using V = typename std::conditional<
                     std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
