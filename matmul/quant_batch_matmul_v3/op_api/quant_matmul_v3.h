@@ -18,6 +18,10 @@ const aclTensor* QuantBatchMatmulV3(const aclTensor* x1, const aclTensor* x2, co
                                     const aclTensor* offset, const aclTensor* bias, const aclTensor* pertokenScale,
                                     int64_t dtype, bool transposeX1, bool transposeX2, int64_t groupSize,
                                     aclOpExecutor* executor);
+const aclTensor *QuantBatchMatmulV3OutNz(const aclTensor *x1, const aclTensor *x2, const aclTensor *scale,
+                                         const aclTensor *offset, const aclTensor *bias, const aclTensor *pertokenScale,
+                                         int64_t dtype, bool transposeX1, bool transposeX2, int64_t groupSize,
+                                         aclOpExecutor *executor);
 }
 
 #endif // OP_API_OP_API_COMMON_INC_LEVEL0_OP_QUANT_BATCH_MATMUL_V3_H
