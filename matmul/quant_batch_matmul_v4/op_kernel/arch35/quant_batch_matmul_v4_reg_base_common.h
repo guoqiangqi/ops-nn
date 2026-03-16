@@ -695,7 +695,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     params.groupNumUb = bubKLen / tiling_->groupSize;
     params.vLLoopNumInGroup = tiling_->groupSize * C0_SIZE_B8 / VECTOR_REG_WIDTH;
     params.n1LoopNum = CeilDiv(bubNLen, C0_SIZE_B8);
-    params.bubNLen = bubNLen;
+    params.bubNLen = CeilAlign(bubNLen, 32);
     params.scaleN1Stride = C0_SIZE_B8;
     params.weightInGroupIdStride = tiling_->groupSize * C0_SIZE_B8 / 2;
     params.weighInN1Stride = params.weightInGroupIdStride * params.groupNumUb;
@@ -992,7 +992,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     if (idx_ >= tiling_->BL1Pingpong) {
         WaitFlag<HardEvent::V_MTE2>(ubBufIdx_);
     }
-    int32_t bubNLen = Min(vecNBL1Len_, tiling_->nBubSize);
+    int32_t bubNLen = CeilAlign(Min(vecNBL1Len_, tiling_->nBubSize), 32);
     CopyInScaleOffset(nBL1Offset, bubNLen, 0, 0, kBL1Offset, 1);
     MovWeightAndCompute(kBL1Offset, nBL1Offset, bubKLen, bubNLen);
 
