@@ -675,10 +675,12 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::PostTiling()
 uint64_t AddRmsNormDynamicMxQuantTiling::GetTilingKey() const
 {
     // Tiling key encoding:
+    //   十位: 输出是否为FP4
     //   个位: 尾轴是否是奇数
     uint64_t isOddKey = numCol_ % 2;
+    uint64_t isFp4Key = (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) ? 1 : 0;
 
-    uint64_t key = 100 + isOddKey;
+    uint64_t key = 100 + isFp4Key * 10 + isOddKey;
     OP_LOGD(nodeName.c_str(), "TilingKey is %lu.", key);
     return key;
 }

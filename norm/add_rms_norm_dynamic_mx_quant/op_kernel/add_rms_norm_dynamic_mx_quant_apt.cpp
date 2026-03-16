@@ -14,6 +14,7 @@
  */
 
 #include "arch35/add_rms_norm_dynamic_mx_quant_full_load_general.h"
+#include "arch35/add_rms_norm_dynamic_mx_quant_full_load_general_fp4.h"
 #include "arch35/add_rms_norm_dynamic_mx_quant_post.h"
 
 using namespace AscendC;
@@ -61,6 +62,12 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(
     } else if (TILING_KEY_IS(101)) {
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantTilingData, tilingDataIn, tiling);
         KernelAddRmsNormDynamicMxQuantFullLoadGeneral<DTYPE_X1, DTYPE_GAMMA, DTYPE_Y> op(&pipe);
+        op.Init(x1, x2, gamma, beta, y, x, mxscale, mxscale, rstd, &tilingDataIn);
+        op.Process();
+    // --- FP4 output (tiling key 十位=1) ---
+    } else if (TILING_KEY_IS(110)) {
+        GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantTilingData, tilingDataIn, tiling);
+        KernelAddRmsNormDynamicMxQuantFullLoadGeneralFP4<DTYPE_X1, DTYPE_GAMMA, DTYPE_Y> op(&pipe);
         op.Init(x1, x2, gamma, beta, y, x, mxscale, mxscale, rstd, &tilingDataIn);
         op.Process();
     }
