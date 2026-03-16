@@ -74,13 +74,13 @@ public:
         // dynamic mx quant
         int64_t mUbFactorAlignedFour = CeilAlign(tilingData_->mUbFactor, DIGIT_FOUR);
         int64_t yOutBufSize = CeilAlign(
-            mUbFactorAlignedFour * tilingData_->nMxBlockNumProcOnce * tilingData_->mxBlockSize * sizeof(uint8_t),
+            mUbFactorAlignedFour * Mx_BLOCK_NUM_PROC_ONCE * tilingData_->mxBlockSize * sizeof(uint8_t),
             UB_BLOCK_SIZE);
         pipe_->InitBuffer(yOutQueue_, DOUBLE_BUFFER, yOutBufSize);
 
-        int64_t nMxBlockNumProcOnceAlignedTwo = CeilAlign(tilingData_->nMxBlockNumProcOnce, DIGIT_TWO);
+        // int64_t nMxBlockNumProcOnceAlignedTwo = CeilAlign(tilingData_->nMxBlockNumProcOnce, DIGIT_TWO);
         int64_t scalePadBufSize =
-            CeilAlign(tilingData_->mUbFactor * nMxBlockNumProcOnceAlignedTwo * sizeof(T_X), UB_BLOCK_SIZE);
+            CeilAlign(tilingData_->mUbFactor * Mx_BLOCK_NUM_PROC_ONCE * sizeof(T_X), UB_BLOCK_SIZE);
 
         if (tilingData_->needPadScale) {
             pipe_->InitBuffer(mxScaleOutTmpBuffer_, scalePadBufSize);
@@ -91,7 +91,7 @@ public:
 
         if (tilingData_->needPadN) {
             int64_t yOutTmpBufSize = CeilAlign(
-                tilingData_->mUbFactor * tilingData_->nMxBlockNumProcOnce * tilingData_->mxBlockSize * sizeof(uint8_t),
+                tilingData_->mUbFactor * Mx_BLOCK_NUM_PROC_ONCE * tilingData_->mxBlockSize * sizeof(uint8_t),
                 UB_BLOCK_SIZE);
             pipe_->InitBuffer(yOutTmpBuffer_, yOutTmpBufSize);
         }
