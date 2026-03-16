@@ -40,6 +40,7 @@ constexpr int64_t FP32_BYTE_SIZE = 4;
 constexpr int64_t FP16_BYTE_SIZE = 2;
 static constexpr int64_t INT4_NUMS_IN_INT8_SPACE = 2;
 constexpr int64_t DEFAULT_BASE_LEN = 128;
+constexpr int64_t LAST_DIM_NUM = 128;
 constexpr int64_t BUFF_NUM = 2;
 static const gert::Shape g_vec_1_shape = {1};
 static const gert::Shape g_vec_8_shape = {8};
@@ -398,6 +399,26 @@ int64_t AscendAntiQuantV2Regbase::CalcMaxN(int64_t ubSize, int64_t base) const
     return leftXBytes / totalNBytes / base / BUFF_NUM;
 }
 
+int64_t AscendAntiQuantV2Regbase::CalcPerChannelNddmaMaxN(int64_t ubSize, int64_t base) const
+{
+    int64_t xDtypeSize = ge::GetSizeByDataType(ge::DT_INT8);
+    int64_t yDtypeSize = ge::GetSizeByDataType(yDtype_);
+    int64_t scalesDtypeSize = ge::GetSizeByDataType(scaleDtype_);
+    int64_t offsetDtypeSize = 0;
+    int64_t totalNBytes = 0;
+    int64_t leftXBytes = 0;
+    if (hasOffset_) {
+        offsetDtypeSize = ge::GetSizeByDataType(scaleDtype_);
+    }
+    totalNBytes = base * (xDtypeSize + yDtypeSize + scalesDtypeSize + offsetDtypeSize) * BUFF_NUM;
+    leftXBytes = ubSize - totalNBytes;
+    if (leftXBytes <= 0) {
+        return 1;
+    }
+
+    return leftXBytes / totalNBytes;
+}
+
 void AscendAntiQuantV2Regbase::CalcPerTensorBlockFactor(int64_t size)
 {
     // 以一个cache为基本单位，计算block块的宽度
@@ -464,6 +485,26 @@ void AscendAntiQuantV2Regbase::CalcPerChannelUBFactor(int64_t numPerCache)
     }
 }
 
+void AscendAntiQuantV2Regbase::CalcPerChannelNddmaUBFactor()
+{
+    // ub can split to three input: x_dtype_size * n * base, x_dtype_size * base, x_dtype_size * base
+    // and one output: y_dtype_size * n * base
+    int64_t availableUb = ubSize_ - reserveUb_;
+    int64_t maxBase = CalcMaxBaseLen(availableUb);                                // 一个UB能算的数
+    int64_t blockBase = blockAxis_ == 0 ? xInputShape_.GetDim(1) : blockFactor_;  // block的宽度，n方向
+    // 至少能放下2行时走第一分支
+    if (blockBase <= maxBase / 2) {
+        // need calc max n with real base
+        int64_t maxN = CalcPerChannelNddmaMaxN(availableUb, blockBase);  // 一个UB能处理几行
+        int64_t blockInnerSize = blockAxis_ == 0 ? blockFactor_ : xInputShape_.GetDim(0);
+        baseN_ = std::min(maxN, blockInnerSize);  // UB块的行数
+        baseLen_ = blockBase;                     // UB块的宽度
+    } else {
+        baseN_ = 1;
+        baseLen_ = std::min(blockBase, maxBase);
+    }
+}
+
 void AscendAntiQuantV2Regbase::CalcTiling()
 {
     if (mode_ == static_cast<int64_t>(TPL_PER_TENSOR)) {
@@ -499,7 +540,12 @@ void AscendAntiQuantV2Regbase::CalcTiling()
         actCoreNum_ = actCoreNum0 >= actCoreNum1 ? actCoreNum0 : actCoreNum1;
         int64_t size = actCoreNum0 >= actCoreNum1 ? shape0 : cacheLineNum;
         CalcPerChannelBlockFactor(size);
-        CalcPerChannelUBFactor(cacheLine_ / dtypeSize);
+        if (shape1 < LAST_DIM_NUM && blockAxis_ == 0) {
+            mode_ = TPL_PER_CHANNEL_NDDMA;
+            CalcPerChannelNddmaUBFactor();
+        } else {
+            CalcPerChannelUBFactor(cacheLine_ / dtypeSize);
+        }
     } else if (mode_ == static_cast<int64_t>(TPL_PER_HEAD)) {
         CalcPerHeadTiling();
     }
@@ -535,7 +581,12 @@ void AscendAntiQuantV2Regbase::CalcPerHeadTiling()
     }
 
     CalcPerHeadBlockFactor();
-    CalcPerHeadUBFactor(cacheLine_ / dtypeSize);
+    if (shape2 < LAST_DIM_NUM && (blockAxis_ == 0 || blockAxis_ == 1)) {
+        mode_ = TPL_PER_HEAD_NDDMA;
+        CalcPerHeadNddmaUBFactor();
+    } else {
+        CalcPerHeadUBFactor(cacheLine_ / dtypeSize);
+    }
 }
 
 void AscendAntiQuantV2Regbase::CalcPerHeadBlockFactor()
@@ -567,6 +618,43 @@ void AscendAntiQuantV2Regbase::CalcPerHeadBlockFactor()
         blockTailFactor_ = shape2 - blockFactor_ * (blockUnion_ - 1);
     }
     blockTailFactor_ = blockTailFactor_ == 0 ? blockFactor_ : blockTailFactor_;
+}
+
+void AscendAntiQuantV2Regbase::CalcPerHeadNddmaUBFactor() 
+{
+    int64_t shape1 = xInputShape_.GetDim(g_SecondShapeDim);
+    int64_t shape2 = xInputShape_.GetDim(g_ThirdShapeDim);
+
+    int64_t availableUb = static_cast<int64_t>(ubSize_) - reserveUb_;
+    int64_t maxBase = CalcMaxBaseLen(availableUb);
+
+    // 圈复杂度重构
+    if (blockAxis_ == 0) {
+        if (shape1 * shape2 <= maxBase) {
+            baseN_ = shape1;
+            baseLen_ = shape2;
+        } else if (shape2 <= maxBase) {
+            if (shape2 == 0) {
+                return;
+            }
+            baseN_ = maxBase / shape2; // must less than shape1
+            baseLen_ = shape2;
+        } else {
+            baseN_ = 1;
+            baseLen_ = maxBase;
+        }
+    } else {
+        if (shape2 <= maxBase) {
+            if (shape2 == 0) {
+                return;
+            }
+            baseN_ = std::min(blockFactor_, maxBase / shape2);
+            baseLen_ = shape2;
+        } else {
+            baseN_ = 1;
+            baseLen_ = maxBase;
+        }
+    }
 }
 
 void AscendAntiQuantV2Regbase::CalcPerHeadUBFactor(int64_t cacheLineNum)

@@ -22,6 +22,10 @@
 #include "arch35/ascend_anti_quant_v2_per_tensor_regbase.h"
 #include "arch35/ascend_anti_quant_v2_per_head_no_offset_regbase.h"
 #include "arch35/ascend_anti_quant_v2_per_head_regbase.h"
+#include "arch35/ascend_anti_quant_v2_per_channel_nddma_regbase.h"
+#include "arch35/ascend_anti_quant_v2_per_channel_nddma_no_offset_regbase.h"
+#include "arch35/ascend_anti_quant_v2_per_head_nddma_regbase.h"
+#include "arch35/ascend_anti_quant_v2_per_head_nddma_no_offset_regbase.h"
 
 using namespace AscendC;
 using namespace AscendAntiQuantV2;
@@ -57,16 +61,40 @@ __global__ __aicore__ void ascend_anti_quant_v2(
             op.Process();
         }
     } else if constexpr (perMode == TPL_PER_HEAD) {
-         REGISTER_TILING_DEFAULT(AscendAntiQuantV2TilingData);
-         GET_TILING_DATA_WITH_STRUCT(AscendAntiQuantV2TilingData, tilingData, tiling);
-         if constexpr (zeroPointsType == TPL_HAS_OFFSET) {
-             AscendAntiQuantV2PerHeadRegbase<DTYPE_X, DTYPE_SCALE, DTYPE_SCALE, DTYPE_Y, sqrtMode> op(&tilingData);
-             op.Init(x, scale, offset, y);
-             op.Process();
-         } else {
-             AscendAntiQuantV2PerHeadNoOffsetRegbase<DTYPE_X, DTYPE_SCALE, DTYPE_SCALE, DTYPE_Y, sqrtMode> op(&tilingData);
-             op.Init(x, scale, offset, y);
-             op.Process();
-         }
-     }
+        REGISTER_TILING_DEFAULT(AscendAntiQuantV2TilingData);
+        GET_TILING_DATA_WITH_STRUCT(AscendAntiQuantV2TilingData, tilingData, tiling);
+        if constexpr (zeroPointsType == TPL_HAS_OFFSET) {
+            AscendAntiQuantV2PerHeadRegbase<DTYPE_X, DTYPE_SCALE, DTYPE_SCALE, DTYPE_Y, sqrtMode> op(&tilingData);
+            op.Init(x, scale, offset, y);
+            op.Process();
+        } else {
+            AscendAntiQuantV2PerHeadNoOffsetRegbase<DTYPE_X, DTYPE_SCALE, DTYPE_SCALE, DTYPE_Y, sqrtMode> op(&tilingData);
+            op.Init(x, scale, offset, y);
+            op.Process();
+        }
+    } else if constexpr (perMode == TPL_PER_CHANNEL_NDDMA) {
+        REGISTER_TILING_DEFAULT(AscendAntiQuantV2TilingData);
+        GET_TILING_DATA_WITH_STRUCT(AscendAntiQuantV2TilingData, tilingData, tiling);
+        if constexpr (zeroPointsType == TPL_HAS_OFFSET) {
+            AscendAntiQuantV2PerChannelNddmaRegbase<DTYPE_X, DTYPE_SCALE, DTYPE_SCALE, DTYPE_Y, sqrtMode> op(&tilingData);
+            op.Init(x, scale, offset, y);
+            op.Process();
+        } else {
+            AscendAntiQuantV2PerChannelNddmaNoOffsetRegbase<DTYPE_X, DTYPE_SCALE, DTYPE_SCALE, DTYPE_Y, sqrtMode> op(&tilingData);
+            op.Init(x, scale, offset, y);
+            op.Process();
+        }
+    } else if constexpr (perMode == TPL_PER_HEAD_NDDMA) {
+        REGISTER_TILING_DEFAULT(AscendAntiQuantV2TilingData);
+        GET_TILING_DATA_WITH_STRUCT(AscendAntiQuantV2TilingData, tilingData, tiling);
+        if constexpr (zeroPointsType == TPL_HAS_OFFSET) {
+            AscendAntiQuantV2PerHeadNddmaRegbase<DTYPE_X, DTYPE_SCALE, DTYPE_SCALE, DTYPE_Y, sqrtMode> op(&tilingData);
+            op.Init(x, scale, offset, y);
+            op.Process();
+        } else {
+            AscendAntiQuantV2PerHeadNddmaNoOffsetRegbase<DTYPE_X, DTYPE_SCALE, DTYPE_SCALE, DTYPE_Y, sqrtMode> op(&tilingData);
+            op.Init(x, scale, offset, y);
+            op.Process();
+        }
+    }
 }

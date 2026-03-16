@@ -21,6 +21,7 @@
 #include "../inc/kernel_utils.h"
 #include "ascend_anti_quant_v2_common.h"
 
+
 namespace AscendAntiQuantV2 {
 using namespace AscendC;
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
@@ -49,6 +50,12 @@ private:
     int64_t blockN_ = 1;
     int64_t blockLen_ = 1;
     int64_t blockS_ = 1;
+    int64_t nLoopLen = 0;
+    int64_t nLoopNum = 0;
+    int64_t nLoopTail = 0;
+    int64_t loopLen = 0;
+    int64_t lenLoopNum = 0;
+    int64_t lenLoopTail = 0;
 
 private:
     __aicore__ inline void ProcessInputLoop(int64_t nLoopLen, int64_t baseXOffset, LocalTensor<T1>& scaleLocal);
@@ -78,7 +85,7 @@ __aicore__ inline void AscendAntiQuantV2PerHeadNoOffsetRegbase<T, T1, T2, U, Sqr
 
     // calc n size to alloc queue
     pipe_.InitBuffer(inQueueX_, bufferNum, tilingData_->baseN * tilingData_->baseLen * sizeof(xCopyDtype));
-    pipe_.InitBuffer(inQueueScale_, bufferNum, tilingData_->baseN * tilingData_->baseLen * sizeof(T1));
+    pipe_.InitBuffer(inQueueScale_, bufferNum, tilingData_->baseN * sizeof(T1));
 
     pipe_.InitBuffer(outQueueY_, bufferNum, tilingData_->baseN * tilingData_->baseLen * sizeof(U));
 }
@@ -105,12 +112,15 @@ __aicore__ inline void AscendAntiQuantV2PerHeadNoOffsetRegbase<T, T1, T2, U, Sqr
         gmSOffset_ = blockIdx_ / tilingData_->blockUnion;
     }
 
-    for (int64_t i = 0; i < blockS_; ++i) {
-        // main loop with column, for scale and offset only need copy once
-        auto nLoopLen = tilingData_->baseN;
-        auto nLoopNum = blockN_ / nLoopLen;
-        auto nLoopTail = blockN_ % nLoopLen;
+    nLoopLen = tilingData_->baseN;
+    nLoopNum = blockN_ / nLoopLen;
+    nLoopTail = blockN_ % nLoopLen;
 
+    loopLen = tilingData_->baseLen;
+    lenLoopNum = blockLen_ / loopLen;
+    lenLoopTail = blockLen_ % loopLen;
+
+    for (int64_t i = 0; i < blockS_; ++i) {
         // scale allows start from begin on each core
         int64_t baseSOffset = gmSOffset_;
         int64_t baseXOffset = gmXOffset_;
@@ -190,9 +200,6 @@ template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
 __aicore__ inline void AscendAntiQuantV2PerHeadNoOffsetRegbase<T, T1, T2, U, SqrtMode>::ProcessInputLoop(
         int64_t nLoopLen, int64_t baseXOffset, LocalTensor<T1>& scaleLocal)
 {
-    auto loopLen = tilingData_->baseLen;
-    auto lenLoopNum = blockLen_ / loopLen;
-    auto lenLoopTail = blockLen_ % loopLen;
     for (auto i = 0; i < lenLoopNum; ++i) {
         CopyInX(nLoopLen, loopLen, baseXOffset);
         Compute(nLoopLen, loopLen, scaleLocal);
@@ -271,67 +278,67 @@ __aicore__ inline void AscendAntiQuantV2PerHeadNoOffsetRegbase<T, T1, T2, U, Sqr
     __VEC_SCOPE__
     {
         // x: int4, int8, hifp8, fp8_e5m2, fp8_e4m3
-        AscendC::MicroAPI::RegTensor<xCopyDtype> vregX;
-        AscendC::MicroAPI::RegTensor<half> vregHalfX;
-        AscendC::MicroAPI::RegTensor<float> vregFloatX;
+        AscendC::MicroReg::RegTensor<xCopyDtype> vregX;
+        AscendC::MicroReg::RegTensor<half> vregHalfX;
+        AscendC::MicroReg::RegTensor<float> vregFloatX;
         // scales: fp32, bf16
-        AscendC::MicroAPI::RegTensor<T1> vregS;
-        AscendC::MicroAPI::RegTensor<float> vregFloatS;
+        AscendC::MicroReg::RegTensor<T1> vregS;
+        AscendC::MicroReg::RegTensor<float> vregFloatS;
         // y: fp16, bf16
-        AscendC::MicroAPI::RegTensor<float> vregFloatY;
-        AscendC::MicroAPI::RegTensor<U> vregY;
+        AscendC::MicroReg::RegTensor<float> vregFloatY;
+        AscendC::MicroReg::RegTensor<U> vregY;
 
-        AscendC::MicroAPI::MaskReg mask;
+        AscendC::MicroReg::MaskReg mask;
 
-        mask = AscendC::MicroAPI::CreateMask<float>();
+        mask = AscendC::MicroReg::CreateMask<float>();
         for (uint16_t j = 0; j < static_cast<uint16_t>(nRow); ++j) {
             uint32_t count = dataCount;
             for (uint16_t i = 0; i < vfLoopNum; i++) {
-                mask = AscendC::MicroAPI::UpdateMask<float>(count);
+                mask = AscendC::MicroReg::UpdateMask<float>(count);
                 // ld and cast for x
                 if constexpr (IsSameType<T, hifloat8_t>::value) {
                     // hifp8
-                    AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+                    AscendC::MicroReg::DataCopy<T, AscendC::MicroReg::LoadDist::DIST_UNPACK4_B8>(
                         vregX, xLocalAddr + i * VL + j * xLocalOffset);
-                    AscendC::MicroAPI::Cast<
+                    AscendC::MicroReg::Cast<
                         float, T, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_HIFP8_TO_FP32>(
                         vregFloatX, vregX, mask);
                 } else if constexpr (IsSameType<T, fp8_e5m2_t>::value) {
                     // fp8_e5m2
-                    AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+                    AscendC::MicroReg::DataCopy<T, AscendC::MicroReg::LoadDist::DIST_UNPACK4_B8>(
                         vregX, xLocalAddr + i * VL + j * xLocalOffset);
-                    AscendC::MicroAPI::Cast<
+                    AscendC::MicroReg::Cast<
                         float, T, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_FP8E5M2_TO_FP32>(
                         vregFloatX, vregX, mask);
                 } else if constexpr (IsSameType<T, fp8_e4m3fn_t>::value) {
                     // fp8_e4m3
-                    AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+                    AscendC::MicroReg::DataCopy<T, AscendC::MicroReg::LoadDist::DIST_UNPACK4_B8>(
                         vregX, xLocalAddr + i * VL + j * xLocalOffset);
-                    AscendC::MicroAPI::Cast<
+                    AscendC::MicroReg::Cast<
                         float, T, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_FP8E4M3_TO_FP32>(
                         vregFloatX, vregX, mask);
                 } else if constexpr (IsSameType<T, int8_t>::value) {
                     // int8
-                    AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+                    AscendC::MicroReg::DataCopy<T, AscendC::MicroReg::LoadDist::DIST_UNPACK4_B8>(
                         vregX, xLocalAddr + i * VL + j * xLocalOffset);
-                    AscendC::MicroAPI::Cast<
+                    AscendC::MicroReg::Cast<
                         half, T, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_INT8_TO_HALF>(
                         vregHalfX, vregX, mask);
-                    AscendC::MicroAPI::Cast<
+                    AscendC::MicroReg::Cast<
                         float, half, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_HALF_TO_FP32>(
                         vregFloatX, vregHalfX, mask);
                 } else if constexpr (IsSameType<T, int4b_t>::value) {
                     // int4
-                    AscendC::MicroAPI::RegTensor<half> vregTmpX;
-                    AscendC::MicroAPI::RegTensor<uint16_t> vregTmpU16X;
-                    AscendC::MicroAPI::DataCopy<xCopyDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+                    AscendC::MicroReg::RegTensor<half> vregTmpX;
+                    AscendC::MicroReg::RegTensor<uint16_t> vregTmpU16X;
+                    AscendC::MicroReg::DataCopy<xCopyDtype, AscendC::MicroReg::LoadDist::DIST_UNPACK4_B8>(
                         vregX, xLocalAddr + i * HalfVL + j * xLocalOffset);
-                    AscendC::MicroAPI::Cast<
+                    AscendC::MicroReg::Cast<
                         half, int4x2_t, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_INT8_TO_HALF>(
-                        (AscendC::MicroAPI::RegTensor<half>&)vregTmpU16X,
-                        (AscendC::MicroAPI::RegTensor<int4x2_t>&)vregX, mask);
-                    AscendC::MicroAPI::UnPack((AscendC::MicroAPI::RegTensor<uint32_t>&)vregTmpX, vregTmpU16X);
-                    AscendC::MicroAPI::Cast<
+                        (AscendC::MicroReg::RegTensor<half>&)vregTmpU16X,
+                        (AscendC::MicroReg::RegTensor<int4x2_t>&)vregX, mask);
+                    AscendC::MicroReg::UnPack((AscendC::MicroReg::RegTensor<uint32_t>&)vregTmpX, vregTmpU16X);
+                    AscendC::MicroReg::Cast<
                         float, half, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_HALF_TO_FP32>(
                         vregFloatX, vregTmpX, mask);
                 }
@@ -339,36 +346,36 @@ __aicore__ inline void AscendAntiQuantV2PerHeadNoOffsetRegbase<T, T1, T2, U, Sqr
                 // ld and cast for scale
                 if constexpr (IsSameType<T1, float>::value) {
                     // fp32
-                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(
+                    AscendC::MicroReg::DataCopy<float, AscendC::MicroReg::LoadDist::DIST_BRC_B32>(
                         vregFloatS, scaleLocalAddr + j);
                 } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
                     // bf16
-                    AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::LoadDist::DIST_BRC_B16>(vregS, scaleLocalAddr + j);
-                    AscendC::MicroAPI::Cast<
+                    AscendC::MicroReg::DataCopy<T1, AscendC::MicroReg::LoadDist::DIST_BRC_B16>(vregS, scaleLocalAddr + j);
+                    AscendC::MicroReg::Cast<
                         float, T1, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_BF16_TO_FP32>(
                         vregFloatS, vregS, mask);
                 }
 
                 // compute
                 if constexpr (SqrtMode == TPL_SQRT_MODE) {
-                    AscendC::MicroAPI::Mul(vregFloatS, vregFloatS, vregFloatS, mask);
+                    AscendC::MicroReg::Mul(vregFloatS, vregFloatS, vregFloatS, mask);
                 }
-                AscendC::MicroAPI::Mul(vregFloatY, vregFloatX, vregFloatS, mask);
+                AscendC::MicroReg::Mul(vregFloatY, vregFloatX, vregFloatS, mask);
 
                 // cast and sd for y
                 if constexpr (IsSameType<U, half>::value) {
                     // fp16
-                    AscendC::MicroAPI::Cast<
+                    AscendC::MicroReg::Cast<
                         half, float, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_FP32_TO_HALF>(
                         vregY, vregFloatY, mask);
-                    AscendC::MicroAPI::DataCopy<U, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
+                    AscendC::MicroReg::DataCopy<U, AscendC::MicroReg::StoreDist::DIST_PACK_B32>(
                         outLocalAddr + i * VL + j * xLocalOffset, vregY, mask);
                 } else if constexpr (IsSameType<U, bfloat16_t>::value) {
                     // bf16
-                    AscendC::MicroAPI::Cast<
+                    AscendC::MicroReg::Cast<
                         U, float, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_FP32_TO_BF16>(
                         vregY, vregFloatY, mask);
-                    AscendC::MicroAPI::DataCopy<U, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
+                    AscendC::MicroReg::DataCopy<U, AscendC::MicroReg::StoreDist::DIST_PACK_B32>(
                         outLocalAddr + i * VL + j * xLocalOffset, vregY, mask);
                 }
             }

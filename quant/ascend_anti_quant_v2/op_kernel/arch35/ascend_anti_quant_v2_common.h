@@ -17,7 +17,6 @@
 #define QUANTIZE_H
 
 #include "kernel_operator.h"
-#include "kernel_operator_intf.h"
 
 namespace AscendAntiQuantV2 {
 using namespace AscendC;
@@ -40,6 +39,7 @@ protected:
         int64_t dim1, int64_t baseLen, int64_t xN, int64_t xLen, DataCopyParams& copyParams);
     __aicore__ inline void GetOutCopyParams(
         int64_t dim1, int64_t baseLen, int64_t yN, int64_t yLen, DataCopyExtParams& copyParams);
+    __aicore__ inline int64_t CeilAlign(int64_t i, int64_t align);
 
 protected:
     constexpr static int32_t BLOCK_SIZE = GetUbBlockSize();
@@ -48,38 +48,47 @@ protected:
     using xCopyDtype = std::conditional_t<IsSameType<T, int4b_t>::value, uint8_t, T>;
 
 protected:
-    constexpr static AscendC::MicroAPI::CastTrait CAST_TRAIT_INT8_TO_HALF = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    constexpr static AscendC::MicroReg::CastTrait CAST_TRAIT_INT8_TO_HALF = {
+        AscendC::MicroReg::RegLayout::ZERO, AscendC::MicroReg::SatMode::UNKNOWN,
+        AscendC::MicroReg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
-    constexpr static AscendC::MicroAPI::CastTrait CAST_TRAIT_HALF_TO_FP32 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    constexpr static AscendC::MicroReg::CastTrait CAST_TRAIT_HALF_TO_FP32 = {
+        AscendC::MicroReg::RegLayout::ZERO, AscendC::MicroReg::SatMode::UNKNOWN,
+        AscendC::MicroReg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
-    constexpr static AscendC::MicroAPI::CastTrait CAST_TRAIT_BF16_TO_FP32 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    constexpr static AscendC::MicroReg::CastTrait CAST_TRAIT_BF16_TO_FP32 = {
+        AscendC::MicroReg::RegLayout::ZERO, AscendC::MicroReg::SatMode::UNKNOWN,
+        AscendC::MicroReg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
-    constexpr static AscendC::MicroAPI::CastTrait CAST_TRAIT_HIFP8_TO_FP32 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    constexpr static AscendC::MicroReg::CastTrait CAST_TRAIT_HIFP8_TO_FP32 = {
+        AscendC::MicroReg::RegLayout::ZERO, AscendC::MicroReg::SatMode::UNKNOWN,
+        AscendC::MicroReg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
-    constexpr static AscendC::MicroAPI::CastTrait CAST_TRAIT_FP8E5M2_TO_FP32 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    constexpr static AscendC::MicroReg::CastTrait CAST_TRAIT_FP8E5M2_TO_FP32 = {
+        AscendC::MicroReg::RegLayout::ZERO, AscendC::MicroReg::SatMode::UNKNOWN,
+        AscendC::MicroReg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
-    constexpr static AscendC::MicroAPI::CastTrait CAST_TRAIT_FP8E4M3_TO_FP32 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    constexpr static AscendC::MicroReg::CastTrait CAST_TRAIT_FP8E4M3_TO_FP32 = {
+        AscendC::MicroReg::RegLayout::ZERO, AscendC::MicroReg::SatMode::UNKNOWN,
+        AscendC::MicroReg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
-    constexpr static AscendC::MicroAPI::CastTrait CAST_TRAIT_FP32_TO_HALF = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+    constexpr static AscendC::MicroReg::CastTrait CAST_TRAIT_FP32_TO_HALF = {
+        AscendC::MicroReg::RegLayout::ZERO, AscendC::MicroReg::SatMode::NO_SAT,
+        AscendC::MicroReg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
-    constexpr static AscendC::MicroAPI::CastTrait CAST_TRAIT_FP32_TO_BF16 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+    constexpr static AscendC::MicroReg::CastTrait CAST_TRAIT_FP32_TO_BF16 = {
+        AscendC::MicroReg::RegLayout::ZERO, AscendC::MicroReg::SatMode::NO_SAT,
+        AscendC::MicroReg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 };
+
+template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
+__aicore__ inline int64_t AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CeilAlign(int64_t i, int64_t align)
+{
+    if (align == 0) {
+        return i;
+    }
+    return (i + align - 1) / align * align;
+}
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
 __aicore__ inline void AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::GetOutCopyParams(

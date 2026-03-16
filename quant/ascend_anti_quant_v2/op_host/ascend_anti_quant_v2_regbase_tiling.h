@@ -58,12 +58,15 @@ protected:
     void CalcPerHeadTiling();
     int64_t CalcMaxBaseLen(int64_t ubSize) const;
     int64_t CalcMaxN(int64_t ubSize, int64_t base) const;
+    int64_t CalcPerChannelNddmaMaxN(int64_t ubSize, int64_t base) const;
     void CalcPerTensorBlockFactor(int64_t size);
     void CalcPerChannelBlockFactor(int64_t size);
     void CalcPerTensorUBFactor(int64_t numPerCache);
     void CalcPerChannelUBFactor(int64_t numPerCache);
+    void CalcPerChannelNddmaUBFactor();
     void CalcPerHeadBlockFactor();
     void CalcPerHeadUBFactor(int64_t cacheLineNum);
+    void CalcPerHeadNddmaUBFactor();
 
     ge::graphStatus CheckShapeEqual(const gert::Shape& shape1, const gert::Shape& shape2) const;
     ge::graphStatus CheckInputDtype();
