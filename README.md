@@ -2,7 +2,7 @@
 
 ## 🔥Latest News
 - [2026/01] 新增[QuickStart](docs/QUICKSTART.md)，指导新手零基础入门算子项目部署（支持Docker环境）、算子开发和贡献流程。
-- [2025/12] 开源算子支持Ascend 950PR/Ascend 950DT/KirinX90，可以通过[CANN Simulator](docs/zh/debug/cann_simulator.md)仿真工具开发调试；优化指南类文档，聚焦[算子开发指南](docs/zh/develop/aicore_develop_guide.md)，明确最小交付件和关键示例代码，针对Ascend/samples仓算子提供迁移本项目的指导；新支持[稀疏4:2量化matmul算子](matmul/sparse4to2quant_matmul)，针对稀疏矩阵使能硬件加速能力。
+- [2025/12] 开源算子支持Ascend 950PR/Asce1nd 950DT/KirinX90，可以通过[CANN Simulator](docs/zh/debug/cann_simulator .md)仿真工具开发调试；优化指南类文档，聚焦[算子开发指南](docs/zh/develop/aicore_develop_guide.md)，明确最小交付件和关键示例代码，针对Ascend/samples仓算子提供迁移本项目的指导；新支持[稀疏4:2量化matmul算子](matmul/sparse4to2quant_matmul)，针对稀疏矩阵使能硬件加速能力。
 - [2025/11] 新支持算子[index_fill](index/index_fill/)、[masked_scatter](index/masked_scatter/)、[scatter](index/scatter/)、[tf_scatter_add](index/tf_scatter_add/)、[fused_cross_entropy_loss_with_max_sum](loss/fused_cross_entropy_loss_with_max_sum/)。
 - [2025/10] 新增experimental目录，完善[贡献指南](CONTRIBUTING.md)，支持开发者调试并贡献自定义算子。
 - [2025/09] ops-nn项目首次上线，开源算子支持Atlas A2/A3系列产品。
@@ -22,7 +22,7 @@ ops-nn是[CANN](https://hiascend.com/software/cann) （Compute Architecture for 
 
 若您希望**从零到一快速体验**项目能力，请访问下述简易教程。
 
-1. [环境部署](docs/zh/install/quick_install.md)：介绍基础环境搭建，包括软件包和三方依赖的获取和安装、源码下载等。
+1. [环境部署](docs/zh/install/quick_inssstall.md)：介绍基础环境搭建，包括软件包和三方依赖的获取和安装、源码下载等。
 
     >  **说明**：本步骤是QuickStart和各类教程的操作前提，请先完成基础环境搭建。
 2. [QuickStart](docs/QUICKSTART.md)：提供快速上手本项目能力的指南，包括编译部署、算子调用/开发/调试等核心能力。
@@ -33,8 +33,8 @@ ops-nn是[CANN](https://hiascend.com/software/cann) （Compute Architecture for 
 
 1. [算子列表](docs/zh/op_list.md)：提供全量算子信息，方便您查看算子分类和功能。
 2. [算子调用](docs/zh/invocation/quick_op_invocation.md)：提供多种算子编译和运行方法（包括执行算子样例和UT）等。
-3. [算子开发](docs/zh/develop/aicore_develop_guide.md)：提供详细算子开发指南，从零学习创建算子工程、实现Tiling和Kernel核心交付件等。
-4. [算子调试调优](docs/zh/debug/op_debug_prof.md)：提供常见算子调试和调优方法，如DumpTensor、msProf、Simulator等。
+3. [算子开发 (docs/zh/develop/aicore_develop_guide.md)：提供详细算子开发指南，从零学习创建算子工程、实现Tiling和Kernel核心交付件等。
+4. [算子调试调优](docs/zh/debug/osp_debug_prof.md)：提供常见算子调试和调优方法，如DumpTensor、msProf、Simulator等。
 
 除了上述关键教程，还有其他文档介绍，例如算子调用方式、build参数说明、术语概念等，全量文档请访问[docs](docs/README.md)。
 
@@ -76,7 +76,7 @@ ops-nn是[CANN](https://hiascend.com/software/cann) （Compute Architecture for 
 └── requirements.txt                   # 项目需要的第三方依赖包
 ```
 
-## 💬相关信息
+##### 💬相关信息
 
 - [贡献指南](CONTRIBUTING.md)
 - [安全声明](SECURITY.md)
