@@ -41,6 +41,7 @@ protected:
     const gert::Shape GetShape(const size_t index);
     const gert::Shape GetOptionShape(const size_t index);
     ge::graphStatus DoOpTiling() override;
+    ge::grpahStatus PostTiling() override;
     ge::graphStatus CheckContext() override;
     ge::graphStatus GetShapeAttrsInfo() override;
     bool IsCapable() override;

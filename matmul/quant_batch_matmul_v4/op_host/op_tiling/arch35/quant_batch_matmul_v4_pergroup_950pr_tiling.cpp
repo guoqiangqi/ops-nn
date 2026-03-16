@@ -133,6 +133,16 @@ ge::graphStatus QuantBatchMatmulV4Pergroup950PrTiling::DoOpTiling()
     return CalcDequantTiling(basicTiling_.baseM, basicTiling_.baseN, inputParams_.groupSizeK);
 }
 
+ge::graphStatus QuantBatchMatmulV4Pergroup950PrTiling::PostTiling()
+{
+    ge::graphStatus ret = QuantBatchMatmulV3BasicTiling::PostTiling();
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    context_->SetScheduleMode(1);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus QuantBatchMatmulV4Pergroup950PrTiling::CheckContext()
 {
     auto x1Shape = context_->GetInputShape(X1_IDX);

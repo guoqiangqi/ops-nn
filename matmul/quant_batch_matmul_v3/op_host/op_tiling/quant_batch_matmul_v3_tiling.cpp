@@ -989,7 +989,6 @@ ge::graphStatus QuantBatchMatmulV3Tiling::PostTiling()
     if (NeedAtomiClean() && compileInfo_.supportL0c2Out) {
         context_->SetScheduleMode(1); // 独占全核，设置以后会让所有核空闲以后才启动，有多核同步指令需要做此设置避免影响整网其他算子
     }
-    context_->SetScheduleMode(1);
     size_t *workspaces = context_->GetWorkspaceSizes(1); // set workspace
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;
