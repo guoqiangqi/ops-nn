@@ -22,7 +22,7 @@
 
 namespace IndexFill {
 using namespace AscendC;
-constexpr uint32_t THREAD_NUM = 512;
+constexpr uint32_t THREAD_NUM = 2048;
 constexpr uint8_t DB_BUFFER = 2;
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
