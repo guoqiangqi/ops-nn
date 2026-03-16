@@ -18,6 +18,7 @@ import numpy as np
 
 __golden__ = {
     "kernel": {
+        "conv3dv2": "conv3d_v2_golden",
         "conv3d_v2": "conv3d_v2_golden"
     }
 }
@@ -147,6 +148,9 @@ def conv3d_v2_golden(
     x,
     filter,
     bias=None,
+    scale=None,
+    offset=None,
+    offset_w=None,
     strides=None,
     pads=None,
     dilations=None,
@@ -154,7 +158,6 @@ def conv3d_v2_golden(
     data_format="NDHWC",
     pad_mode="SPECIFIC",
     enable_hf32=False,  # optional attributes
-    offset_x=0.0,
     **kwargs,
 ):
     """
@@ -319,7 +322,7 @@ def conv3d_v2_golden(
         filter_torch = filter_torch.permute(4, 3, 0, 1, 2)
 
     # Check if we should use TensorFlow or PyTorch
-    is_v121_conv3d = (short_soc_version == "Ascend910_96")
+    is_v121_conv3d = (short_soc_version in ["Ascend910_96", "Ascend950"])
     is_tf_golden = (groups == 1 and dilation_d == 1 and not is_v121_conv3d)
 
     if is_tf_golden:
@@ -328,18 +331,17 @@ def conv3d_v2_golden(
 
         tf.compat.v1.disable_eager_execution()
 
-        # dedx > NDHWC
-        dedx_np = x_torch.numpy().astype(np.float32)
-        # filter to DHWCN
-        filter_np = filter_torch.numpy().astype(np.float32)
+        if input_data_format == "NCDHW" and data_format == "NDHWC":
+            x = x.transpose((0, 2, 3, 4, 1))
+        filter = filter.transpose((2, 3, 4, 1, 0))
 
         if list(pads) == [0, 0, 0, 0, 0, 0]:
             padding = "VALID"
         else:
             padding = "SAME"
 
-        tensor_x = tf.compat.v1.placeholder(dedx_np.dtype, shape=dedx_np.shape)
-        tensor_filter = tf.compat.v1.placeholder(filter_np.dtype, shape=filter_np.shape)
+        tensor_x = tf.compat.v1.placeholder(x.dtype, shape=dedx_np.shape)
+        tensor_filter = tf.compat.v1.placeholder(filter.dtype, shape=filter.shape)
         tf_conv3d_result = tf.compat.v1.nn.conv3d(
             tensor_x,
             tensor_filter,
@@ -348,7 +350,7 @@ def conv3d_v2_golden(
             data_format=data_format,
             dilations=[1, dilation_d, dilation_h, dilation_w, 1],
         )
-        feed_dict = {tensor_x: dedx_np, tensor_filter: filter_np}
+        feed_dict = {tensor_x: x, tensor_filter: filter}
         init_op = tf.compat.v1.global_variables_initializer()
         with tf.compat.v1.Session() as sess:
             sess.run(init_op)
@@ -422,7 +424,7 @@ def conv3d_v2_golden(
         out = torch.nn.functional.conv3d(
             input_torch,
             weight_torch,
-            bias_torch=bias_torch,
+            bias_torch,
             stride=stridedhw,
             padding=pad_torch,
             dilation=dilationdhw,
