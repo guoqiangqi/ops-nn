@@ -299,9 +299,6 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel()
 {
     constexpr uint32_t SYS_WORKSPACE_SIZE = 16U * 1024U * 1024U;
     constexpr uint32_t cvParallNum = 4;
-    constexpr uint32_t THIRTY_TWO = 32;
-    constexpr uint32_t UBCALSIZE = 32U * 256U;
-    constexpr uint32_t UBRESTBYTES = 4U * 4U * 32U * 256U;
     // std::cout<<"compileInfo.aicNum"<<compileInfo_.aicNum<<std::endl;
     // tilingData_->groupSize = inputParams_.groupSize;
     // tilingData_->kSize = inputParams_.kSize;
@@ -352,7 +349,7 @@ void QuantBatchMatmulV4MsdTiling::SetMatmulTilingFromBasicTiling()
     tilingData_->mSize = actualMSize;
     tilingData_->ubCalSize = 32U * 256U;
     tilingData_->vBaseM = 32;
-    tilingData_->ubRestBytes = 9U * 32U * 256U;
+    tilingData_->ubRestBytes = 16U * 32U * 256U;
     tilingData_->parallNum = 4;
     tilingData_->coreNum = basicTiling_.usedCoreNum;
     // tilingData_.tileL2cacheTiling.mTileCntL2 = basicTiling_.mTileCntl2;
