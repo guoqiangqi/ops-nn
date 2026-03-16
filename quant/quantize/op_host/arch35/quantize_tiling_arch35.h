@@ -49,7 +49,7 @@ protected:
     void CalcTiling();
     int64_t CalcMaxBaseLen(int64_t ubSize);
     int64_t CalcPerChannelMaxN(int64_t ubSize, int64_t base);
-    uint32_t GetCoreNumDoubleCut(int64_t shapeDim0, int64_t shapeDim1, int64_t coreNum);
+    int64_t GetCoreNumDoubleCut(int64_t shapeDim0, int64_t shapeDim1, int64_t coreNum);
     void CalTilingKey();
     void WriteTilingData();
 
