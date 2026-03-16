@@ -34,7 +34,7 @@ constexpr uint32_t VL_B16 = VECTOR_LENGTH / sizeof(half);
 constexpr int64_t UB_BLOCK_SIZE = static_cast<int64_t>(Ops::Base::GetUbBlockSize());
 
 constexpr int64_t DIM1_BLOCK_COUNT = 8;
-
+constexpr int64_t Mx_BLOCK_NUM_PROC_ONCE = 8;
 template <typename T1, typename T2>
 __aicore__ inline T1 CeilAlign(T1 a, T2 b)
 {
