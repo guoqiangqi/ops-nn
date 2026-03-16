@@ -67,9 +67,9 @@ constexpr int64_t UINT16_BYTES_SIZE = 2;
 constexpr int64_t UINT8_BYTES_SIZE = 1;
 
 template <typename T>
-static inline uint64_t GetRemainder(uint64_t num, T div)
+static inline auto GetRemainder(T num, T div) -> typename std::enable_if<std::is_integral<T>::value, T>::type
 {
-    return div == 0 ? div : num % div;
+    return div == 0 ? T{} : num % div;
 }
 
 ge::graphStatus DynamicMxQuantOptimzieTiling::GetShapeAttrsInfo()
@@ -154,12 +154,13 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::PostTiling()
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
 
-    OP_LOGD(nodeName.c_str(), "Tiling usedCoreNum is %lu.", tilingParams.usedCoreNum);
+    OP_LOGD(nodeName.c_str(), "Tiling usedCoreNum is %ld.", tilingParams.usedCoreNum);
     context_->SetBlockDim(tilingParams.usedCoreNum);
 
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = tilingParams.workspaceSize + Ops::Base::CeilAlign(tilingParams.mxScaleSize, WORKSPACE_ALIGN_SIZE);
+    workspaces[0] = static_cast<size_t>(tilingParams.workspaceSize +
+                    Ops::Base::CeilAlign(tilingParams.mxScaleSize, WORKSPACE_ALIGN_SIZE));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -179,7 +180,8 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::SetTilingParams()
     OP_CHECK_NULL_WITH_CONTEXT(context_, xShapePtr);
     auto xShape = xShapePtr->GetStorageShape();
     // 调整axis取值，使其始终为非负整数
-    tilingParams.axis = tilingParams.axis >= 0 ? tilingParams.axis : tilingParams.axis + xShape.GetDimNum();
+    tilingParams.axis =
+        tilingParams.axis >= 0 ? tilingParams.axis : tilingParams.axis + static_cast<int64_t>(xShape.GetDimNum());
 
     // 获取量化轴输入的shape大小
     int64_t dimSize = xShape.GetDim(tilingParams.axis);
@@ -200,7 +202,7 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::SetTilingParams()
     }
 
     tilingParams.quantAxisSize = dimSize;
-    for (size_t i = tilingParams.axis + 1; i < xShape.GetDimNum(); i++) {
+    for (size_t i = static_cast<size_t>(tilingParams.axis) + 1; i < xShape.GetDimNum(); i++) {
         tilingParams.postAxisSize *= xShape.GetDim(i);
     }
 
@@ -212,12 +214,12 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::SetTilingParams()
     CalShapeAlign(nAlignNum);
 
     // 一次ub可以算多少个group
-    uint64_t xUbSize = nAlignNum * tilingParams.blockSize * BLOCK_PER_GROUP * BYTES_OF_INPUT_TYPE;
-    uint64_t yUbSize = nAlignNum * tilingParams.blockSize * BLOCK_PER_GROUP * MAX_BYTES_OF_OUTPUT_TYPE;
-    uint64_t scaleUbSize = BLOCK_PER_GROUP * nAlignNum * UINT8_BYTES_SIZE; // scale is fp8
+    int64_t xUbSize = nAlignNum * tilingParams.blockSize * BLOCK_PER_GROUP * BYTES_OF_INPUT_TYPE;
+    int64_t yUbSize = nAlignNum * tilingParams.blockSize * BLOCK_PER_GROUP * MAX_BYTES_OF_OUTPUT_TYPE;
+    int64_t scaleUbSize = nAlignNum * BLOCK_PER_GROUP * UINT8_BYTES_SIZE; // scale is fp8
     if (tilingParams.postAxisSize > N_ALIGN128) {
-        uint64_t tmpBufferUbSize = BLOCK_PER_GROUP * nAlignNum * UINT16_BYTES_SIZE;     // for 1 / scale
-        uint64_t tmpScaleBufferUbSize = BLOCK_PER_GROUP * nAlignNum * UINT8_BYTES_SIZE; // for scale interleave
+        int64_t tmpBufferUbSize = nAlignNum * BLOCK_PER_GROUP * UINT16_BYTES_SIZE; // for 1 / scale
+        int64_t tmpScaleBufferUbSize = nAlignNum * BLOCK_PER_GROUP * UINT8_BYTES_SIZE; // for scale interleave
         tilingParams.groupPerUb = (tilingParams.ubSize - RESERVED_UB_SIZE) / N_BUFFER /
                                   (xUbSize + yUbSize + scaleUbSize + tmpBufferUbSize + tmpScaleBufferUbSize);
     } else {
@@ -239,7 +241,7 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::SetTilingParams()
         tilingParams.totalGroupNum =
             tilingParams.preAxisSize * tilingParams.mAlignGroupSize * tilingParams.nAlignBlockSize;
         tilingParams.groupPerCore = Ops::Base::CeilDiv(tilingParams.totalGroupNum, tilingParams.totalCoreNum);
-        tilingParams.groupPerTail = tilingParams.totalGroupNum % tilingParams.groupPerCore;
+        tilingParams.groupPerTail = GetRemainder(tilingParams.totalGroupNum, tilingParams.groupPerCore);
         tilingParams.usedCoreNum = Ops::Base::CeilDiv(tilingParams.totalGroupNum, tilingParams.groupPerCore);
         tilingParams.totalBlockNum = tilingParams.totalGroupNum * BLOCK_PER_GROUP;
 
