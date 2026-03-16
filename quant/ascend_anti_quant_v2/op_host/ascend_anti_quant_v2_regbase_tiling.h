@@ -72,6 +72,7 @@ protected:
     void CalcPerTensorUBFactor(int64_t numPerCache);
     void CalcPerChannelUBFactor(int64_t numPerCache);
 <<<<<<< HEAD
+<<<<<<< HEAD
     void CalcPerChannelNddmaUBFactor();
     void CalcPerHeadBlockFactor();
     void CalcPerHeadUBFactor(int64_t cacheLineNum);
@@ -80,6 +81,12 @@ protected:
     void CalcPerHeadBlockFactor();
     void CalcPerHeadUBFactor(int64_t cacheLineNum);
 >>>>>>> add AscendAntiQuantV2
+=======
+    void CalcPerChannelNddmaUBFactor();
+    void CalcPerHeadBlockFactor();
+    void CalcPerHeadUBFactor(int64_t cacheLineNum);
+    void CalcPerHeadNddmaUBFactor();
+>>>>>>> AscendC::MicroAPI::整改
 
     ge::graphStatus CheckShapeEqual(const gert::Shape& shape1, const gert::Shape& shape2) const;
     ge::graphStatus CheckInputDtype();

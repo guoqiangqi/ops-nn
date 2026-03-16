@@ -541,12 +541,16 @@ void AscendAntiQuantV2Regbase::CalcTiling()
         int64_t size = actCoreNum0 >= actCoreNum1 ? shape0 : cacheLineNum;
         CalcPerChannelBlockFactor(size);
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> AscendC::MicroAPI::整改
         if (shape1 < LAST_DIM_NUM && blockAxis_ == 0) {
             mode_ = TPL_PER_CHANNEL_NDDMA;
             CalcPerChannelNddmaUBFactor();
         } else {
             CalcPerChannelUBFactor(cacheLine_ / dtypeSize);
         }
+<<<<<<< HEAD
     } else if (mode_ == static_cast<int64_t>(TPL_PER_HEAD)) {
         CalcPerHeadTiling();
     }
@@ -712,6 +716,8 @@ uint32_t AscendAntiQuantV2Regbase::GetCoreNumDoubleCut(int64_t shape0, int64_t s
     }
 =======
         CalcPerChannelUBFactor(cacheLine_ / dtypeSize);
+=======
+>>>>>>> AscendC::MicroAPI::整改
     } else if (mode_ == static_cast<int64_t>(TPL_PER_HEAD)) {
         CalcPerHeadTiling();
     }
@@ -747,7 +753,12 @@ void AscendAntiQuantV2Regbase::CalcPerHeadTiling()
     }
 
     CalcPerHeadBlockFactor();
-    CalcPerHeadUBFactor(cacheLine_ / dtypeSize);
+    if (shape2 < LAST_DIM_NUM && (blockAxis_ == 0 || blockAxis_ == 1)) {
+        mode_ = TPL_PER_HEAD_NDDMA;
+        CalcPerHeadNddmaUBFactor();
+    } else {
+        CalcPerHeadUBFactor(cacheLine_ / dtypeSize);
+    }
 }
 
 void AscendAntiQuantV2Regbase::CalcPerHeadBlockFactor()
@@ -779,6 +790,43 @@ void AscendAntiQuantV2Regbase::CalcPerHeadBlockFactor()
         blockTailFactor_ = shape2 - blockFactor_ * (blockUnion_ - 1);
     }
     blockTailFactor_ = blockTailFactor_ == 0 ? blockFactor_ : blockTailFactor_;
+}
+
+void AscendAntiQuantV2Regbase::CalcPerHeadNddmaUBFactor() 
+{
+    int64_t shape1 = xInputShape_.GetDim(g_SecondShapeDim);
+    int64_t shape2 = xInputShape_.GetDim(g_ThirdShapeDim);
+
+    int64_t availableUb = static_cast<int64_t>(ubSize_) - reserveUb_;
+    int64_t maxBase = CalcMaxBaseLen(availableUb);
+
+    // 圈复杂度重构
+    if (blockAxis_ == 0) {
+        if (shape1 * shape2 <= maxBase) {
+            baseN_ = shape1;
+            baseLen_ = shape2;
+        } else if (shape2 <= maxBase) {
+            if (shape2 == 0) {
+                return;
+            }
+            baseN_ = maxBase / shape2; // must less than shape1
+            baseLen_ = shape2;
+        } else {
+            baseN_ = 1;
+            baseLen_ = maxBase;
+        }
+    } else {
+        if (shape2 <= maxBase) {
+            if (shape2 == 0) {
+                return;
+            }
+            baseN_ = std::min(blockFactor_, maxBase / shape2);
+            baseLen_ = shape2;
+        } else {
+            baseN_ = 1;
+            baseLen_ = maxBase;
+        }
+    }
 }
 
 void AscendAntiQuantV2Regbase::CalcPerHeadUBFactor(int64_t cacheLineNum)

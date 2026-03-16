@@ -23,12 +23,18 @@
 #include "arch35/ascend_anti_quant_v2_per_head_no_offset_regbase.h"
 #include "arch35/ascend_anti_quant_v2_per_head_regbase.h"
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> AscendC::MicroAPI::整改
 #include "arch35/ascend_anti_quant_v2_per_channel_nddma_regbase.h"
 #include "arch35/ascend_anti_quant_v2_per_channel_nddma_no_offset_regbase.h"
 #include "arch35/ascend_anti_quant_v2_per_head_nddma_regbase.h"
 #include "arch35/ascend_anti_quant_v2_per_head_nddma_no_offset_regbase.h"
+<<<<<<< HEAD
 =======
 >>>>>>> add AscendAntiQuantV2
+=======
+>>>>>>> AscendC::MicroAPI::整改
 
 using namespace AscendC;
 using namespace AscendAntiQuantV2;
@@ -102,6 +108,7 @@ __global__ __aicore__ void ascend_anti_quant_v2(
             op.Process();
         }
     }
+<<<<<<< HEAD
 =======
     } else if constexpr (perNode == TPL_PER_HEAD) {
 =======
@@ -120,4 +127,6 @@ __global__ __aicore__ void ascend_anti_quant_v2(
          }
      }
 >>>>>>> add AscendAntiQuantV2
+=======
+>>>>>>> AscendC::MicroAPI::整改
 }
