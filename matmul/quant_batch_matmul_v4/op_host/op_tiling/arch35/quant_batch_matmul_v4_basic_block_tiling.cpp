@@ -600,27 +600,8 @@ bool QuantBatchMatmulV4BasicBlockTiling::ValidateTilingResult() const
     return true;
 }
 
-bool QuantBatchMatmulV4BasicBlockTiling::GetFallbackTiling()
+bool QuantBatchMatmulV4BasicBlockTiling::GetFallbackBaseK()
 {
-    OP_LOGD(opName_, "The optional results is empty, using fallback tiling");
-
-    InitL1TilingParam();
-    basicBlockParam_.l1Param.scaleFactor = 1;
-
-    // baseM=256, baseN=256
-    int64_t alignSize = isMxType_ ? (weightNzFlag_ ? BLOCK_CUBE : NZ_SINGLE_N_ALIGN_SIZE) : NZ_SINGLE_N_ALIGN_SIZE;
-    basicBlockParam_.mDim = 32; // ops::CeilDiv(basicBlockParam_.mSize, basicBlockParam_.singleM);
-    basicBlockParam_.singleM = ops::CeilAlign(CeilDiv(basicBlockParam_.mSize, basicBlockParam_.mDim), BLOCK_CUBE);
-    basicBlockParam_.nDim =
-        min(ops::CeilDiv(basicBlockParam_.nSize, BLOCK_CUBE), platformParam_.blockNum / basicBlockParam_.mDim);
-    basicBlockParam_.singleN = ops::CeilAlign(CeilDiv(basicBlockParam_.nSize, basicBlockParam_.nDim), alignSize);
-
-    basicBlockParam_.mDim = CeilDiv(basicBlockParam_.mSize, basicBlockParam_.singleM);
-    basicBlockParam_.nDim = CeilDiv(basicBlockParam_.nSize, basicBlockParam_.singleN);
-
-    basicBlockParam_.basicBlock.baseM = ops::CeilAlign(std::min(basicBlockParam_.singleM, 256L), BLOCK_CUBE);
-    basicBlockParam_.basicBlock.baseN = ops::CeilAlign(std::min(basicBlockParam_.singleN, 256L), alignSize);
-
     // baseK选取能开启L0 DB的最大值，另外满足32对齐，方便MTE2 cache line对齐
     int64_t baseKMax =
         max((BASE_MK_LIMIT / max(basicBlockParam_.basicBlock.baseM, basicBlockParam_.basicBlock.baseN)) / BLOCK_CUBE *
@@ -645,6 +626,12 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetFallbackTiling()
                 continue;
             }
 
+            const int64_t stepKMax = CeilDiv(basicBlockParam_.singleK, baseK);
+            const int64_t bufferNum = min(stepKMax, BUFF_NUM_4);
+            if (isMxType_ and weightNzFlag_ and bufferNum != BUFF_NUM_4 and bufferNum != BUFF_NUM_1) {
+                continue;
+            }
+
             basicBlockParam_.basicBlock.baseK = baseK;
             return true;
         }
@@ -657,6 +644,36 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetFallbackTiling()
         }
     }
     return false;
+}
+
+bool QuantBatchMatmulV4BasicBlockTiling::GetFallbackTiling()
+{
+    OP_LOGD(opName_, "The optional results is empty, using fallback tiling");
+
+    InitL1TilingParam();
+    basicBlockParam_.l1Param.scaleFactor = 1;
+
+    // baseM=256, baseN=256
+    constexpr int64_t DEFAULT_FALLBACK_BASEM = 256L;
+    const int64_t alignSize =
+        isMxType_ ? (weightNzFlag_ ? BLOCK_CUBE : NZ_BASIC_BLOCK_ALIGN_SIZE) : NZ_BASIC_BLOCK_ALIGN_SIZE;
+    const int64_t maxMNSize = isMxType_ ? BASE_MN_LIMIT_BUFF_2 : BASE_MN_LIMIT_BUFF_1;
+    basicBlockParam_.basicBlock.baseM =
+        ops::CeilAlign(std::min(basicBlockParam_.mSize, DEFAULT_FALLBACK_BASEM), BLOCK_CUBE);
+    basicBlockParam_.mDim =
+        min(CeilDiv(basicBlockParam_.mSize, basicBlockParam_.basicBlock.baseM), platformParam_.blockNum);
+    basicBlockParam_.singleM = ops::CeilAlign(CeilDiv(basicBlockParam_.mSize, basicBlockParam_.mDim), BLOCK_CUBE);
+    basicBlockParam_.basicBlock.baseN =
+        min(BASE_BLOCK_MAX, (maxMNSize / basicBlockParam_.basicBlock.baseM) / BLOCK_CUBE * BLOCK_CUBE);
+    basicBlockParam_.nDim =
+        min(CeilDiv(basicBlockParam_.nSize, basicBlockParam_.basicBlock.baseN),
+            platformParam_.blockNum / basicBlockParam_.mDim);
+    basicBlockParam_.singleN = ops::CeilAlign(CeilDiv(basicBlockParam_.nSize, basicBlockParam_.nDim), alignSize);
+
+    basicBlockParam_.mDim = CeilDiv(basicBlockParam_.mSize, basicBlockParam_.singleM);
+    basicBlockParam_.nDim = CeilDiv(basicBlockParam_.nSize, basicBlockParam_.singleN);
+    basicBlockParam_.basicBlock.baseN = min(basicBlockParam_.basicBlock.baseN, basicBlockParam_.singleN);
+    return GetFallbackBaseK();
 }
 
 bool QuantBatchMatmulV4BasicBlockTiling::GetFinalResult()
