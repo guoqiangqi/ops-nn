@@ -84,9 +84,9 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeAttrs()
     auto x1ScaleShape = GetOptionShape(X1_SCALE_IDX);
     auto x2ScaleShape = GetOptionShape(X2_SCALE_IDX);
     if (x1ScaleShape.GetDimNum() == 1 && x2ScaleShape.GetDimNum() == 1) {
-        inputParams_.antiQuantType = QuantBatchMatmulV4QuantType::K_C;
+        antiQuantType = QuantBatchMatmulV4QuantType::K_C;
     } else {
-        inputParams_.antiQuantType = QuantBatchMatmulV4QuantType::K_G;
+        antiQuantType = QuantBatchMatmulV4QuantType::K_G;
         const int64_t *groupSizePtr = attrs->GetAttrPointer<int64_t>(GROUP_SIZE_IDX);
         OP_TILING_CHECK(groupSizePtr == nullptr,
                         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size can not be nullptr."),
@@ -122,7 +122,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeDtype()
     inputParams_.bDtype = context_->GetInputDesc(X2_IDX)->GetDataType();
     inputParams_.x1ScaleDtype = context_->GetOptionalInputDesc(X1_SCALE_IDX)->GetDataType();
     inputParams_.x2ScaleDtype = context_->GetOptionalInputDesc(X2_SCALE_IDX)->GetDataType();
-    inputParams_.yOffsetDtype = context_->GetOptionalInputDesc(Y_OFFSET_IDX)->GetDataType();
+    yOffsetDtype = context_->GetOptionalInputDesc(Y_OFFSET_IDX)->GetDataType();
     inputParams_.cDtype = context_->GetOutputDesc(Y_OUTPUT_IDX)->GetDataType();
     OP_TILING_CHECK(inputParams_.aDtype != ge::DT_INT8,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,"Input dtype of x1 should be int8, actual dtype is %s",
@@ -136,9 +136,9 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeDtype()
     OP_TILING_CHECK(inputParams_.x2ScaleDtype != ge::DT_UINT64,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,"Input dtype of x2Scale should be uint64, actual dtype is %s",
                                                    ge::TypeUtils::DataTypeToSerialString(inputParams_.x2ScaleDtype).c_str()),return false);
-    OP_TILING_CHECK(inputParams_.yOffsetDtype != ge::DT_FLOAT,
+    OP_TILING_CHECK(yOffsetDtype != ge::DT_FLOAT,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,"Input dtype of yOffset should be float32, actual dtype is %s",
-                                                   ge::TypeUtils::DataTypeToSerialString(inputParams_.yOffsetDtype).c_str()),return false);
+                                                   ge::TypeUtils::DataTypeToSerialString(yOffsetDtype).c_str()),return false);
     OP_TILING_CHECK(!(inputParams_.cDtype == ge::DT_FLOAT16 || inputParams_.cDtype == ge::DT_BF16),
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,"Output dtype  should be float16 or bfloat16, actual dtype is %s",
                                                    ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),return false);
@@ -150,7 +150,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeInputs()
     auto aFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X1_IDX)->GetStorageFormat()));
     OP_TILING_CHECK(aFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat Only support Nd"), return false);
     auto bFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X2_IDX)->GetStorageFormat()));
-    if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
+    if (antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
         OP_TILING_CHECK(aFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat Only support Nd"), return false);
     }
     auto x1Shape = GetShape(X1_IDX);
@@ -250,7 +250,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeScaleInputs()
     auto x2ScaleShape = GetOptionShape(X2_SCALE_IDX);
     auto x1ScaleShapeLen = x1ScaleShape.GetDimNum();
     auto x2ScaleShapeLen = x2ScaleShape.GetDimNum();
-    if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_C) {
+    if (antiQuantType == QuantBatchMatmulV4QuantType::K_C) {
         OP_TILING_CHECK(!AnalyzeScalePerChannel(x1ScaleShape, x2ScaleShape, x1ScaleShapeLen, x2ScaleShapeLen),
                         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "A8W4 perchannel scale check failed"),
                         return false);
@@ -409,7 +409,7 @@ uint64_t QuantBatchMatmulV4MsdTiling::GetTilingKey() const
 {
     uint64_t trans =
         (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
-    return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(inputParams_.antiQuantType), static_cast<uint64_t>(inputParams_.hasAntiQuantOffset),
+    return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(antiQuantType), static_cast<uint64_t>(inputParams_.hasAntiQuantOffset),
                               static_cast<uint64_t>(inputParams_.weightNz), static_cast<uint64_t>(KernelTemplateType::MSD_BASIS));
 }
 
@@ -483,7 +483,7 @@ bool QuantBatchMatmulV4MsdTiling::IsCapable()
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "K should be less than 29576 on the A8W4 scenario,"
                                                     "but now is %lu", inputParams_.kSize),
                     return false);
-    if (inputParams_.antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
+    if (antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
         OP_TILING_CHECK(inputParams_.kSize % inputParams_.groupSize != 0 ,
                         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "K should be divisible by groupSizek, but now k = %lu,"
                                                         "groupSize is %lu", inputParams_.kSize, inputParams_.groupSize),
@@ -502,26 +502,26 @@ bool QuantBatchMatmulV4MsdTiling::IsCapable()
     return true;
 }
 
-void QuantBatchMatmulV4MsdTiling::Reset()
-{
-    inputParams_.transA = false;
-    inputParams_.transB = false;
-    inputParams_.hasAntiQuantOffset = false;
-    inputParams_.weightNz = false;
-    inputParams_.groupSize = 0UL;
-    inputParams_.libApiWorkSpaceSize = 0U;
-    inputParams_.mSize = 0L;
-    inputParams_.kSize = 0L;
-    inputParams_.nSize = 0L;
-    inputParams_.aDtype = ge::DT_INT8;
-    inputParams_.bDtype = ge::DT_INT4;
-    inputParams_.cDtype = ge::DT_FLOAT16;
-    inputParams_.x1ScaleDtype = ge::DT_FLOAT;
-    inputParams_.x2ScaleDtype = ge::DT_UINT64;
-    inputParams_.yOffsetDtype = ge::DT_FLOAT;
-    inputParams_.antiQuantType = QuantBatchMatmulV4QuantType::K_C;
-    inputParams_.opName = nullptr;
-}
+// void QuantBatchMatmulV4MsdTiling::Reset()
+// {
+//     inputParams_.transA = false;
+//     inputParams_.transB = false;
+//     inputParams_.hasAntiQuantOffset = false;
+//     inputParams_.weightNz = false;
+//     inputParams_.groupSize = 0UL;
+//     inputParams_.libApiWorkSpaceSize = 0U;
+//     inputParams_.mSize = 0L;
+//     inputParams_.kSize = 0L;
+//     inputParams_.nSize = 0L;
+//     inputParams_.aDtype = ge::DT_INT8;
+//     inputParams_.bDtype = ge::DT_INT4;
+//     inputParams_.cDtype = ge::DT_FLOAT16;
+//     inputParams_.x1ScaleDtype = ge::DT_FLOAT;
+//     inputParams_.x2ScaleDtype = ge::DT_UINT64;
+//     yOffsetDtype = ge::DT_FLOAT;
+//     antiQuantType = QuantBatchMatmulV4QuantType::K_C;
+//     inputParams_.opName = nullptr;
+// }
 
 ge::graphStatus QuantBatchMatmulV4MsdTiling::GetPlatformInfo()
 {

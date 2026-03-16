@@ -60,7 +60,7 @@ protected:
 
     bool AnalyzeScaleInputs();
     bool AnalyzeYOffsetInputs();
-    void Reset();
+    // void Reset();
     void InitCompileInfo();
     void InitPlatformInfo(const QuantBatchMatmulV4CompileInfo* compileInfoPtr_, matmul_tiling::PlatformInfo& platformInfo) const;
     ge::graphStatus CheckContext();
@@ -81,8 +81,11 @@ protected:
     QuantBatchMatmulV4MsdTilingData* tilingData_ = nullptr;
     QuantBatchMatmulV4CompileInfo compileInfo_;
     bool compileInfoInit_ = false;
+private:
     gert::TilingContext* context;
-
+    QuantBatchMatmulV4QuantType antiQuantType;
+    uint32_t actualMSize;
+    ge::DataType yOffsetDtype;
 };
 }   // namespace optiling
 #endif  // QUANT_BATCH_MATMUL_V4_MSD_TILING_H
