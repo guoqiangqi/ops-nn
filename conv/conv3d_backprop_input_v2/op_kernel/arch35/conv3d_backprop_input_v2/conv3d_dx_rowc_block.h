@@ -55,11 +55,12 @@ public:
         }
         this->dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
         this->yGm_.SetGlobalBuffer((__gm__ yType *)y);
-#if (__NPU_ARCH__ == 5102)
+#if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
         if constexpr (biasFormat != FORMAT_MAX) {
             this->biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
-
+#endif
+#if (__NPU_ARCH__ == 5102)
         if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             this->scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
         }
@@ -285,10 +286,12 @@ protected:
 
             this->CheckFullLoadEnable();
             this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
-#if (__NPU_ARCH__ == 5102)
+#if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
             if constexpr (biasFormat != FORMAT_MAX) {
                 this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
             }
+#endif
+#if (__NPU_ARCH__ == 5102)
             if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
                 this->dedx_.SetScale(this->scaleGm_[this->offsetScale_]);
             }
