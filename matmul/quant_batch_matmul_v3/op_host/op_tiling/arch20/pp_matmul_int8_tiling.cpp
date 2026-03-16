@@ -126,16 +126,6 @@ ge::graphStatus PpMatmulInt8Tiling::PostTiling()
     tilingData_.swizzleDirect = ppMatmulDefaultTilingData_.swizzleDirect;
     tilingData_.splitk = ppMatmulDefaultTilingData_.splitk;
     tilingData_.enShuffleK = ppMatmulDefaultTilingData_.enShuffleK;
-    printf("tilingData_.batch:%u\n", tilingData_.batch);
-    printf("tilingData_.m:%u\n", tilingData_.m);
-    printf("tilingData_.k:%u\n", tilingData_.k);
-    printf("tilingData_.n:%u\n", tilingData_.n);
-    printf("tilingData_.m0:%u\n", tilingData_.m0);
-    printf("tilingData_.k0:%u\n", tilingData_.k0);
-    printf("tilingData_.n0:%u\n", tilingData_.n0);
-    printf("tilingData_.mLoop:%u\n", tilingData_.mLoop);
-    printf("tilingData_.kLoop:%u\n", tilingData_.kLoop);
-    printf("tilingData_.nLoop:%u\n", tilingData_.nLoop);
 
     OP_TILING_CHECK(
         tilingDataSize_ % sizeof(uint64_t) != 0UL,
