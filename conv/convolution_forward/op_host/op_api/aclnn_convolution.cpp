@@ -3207,7 +3207,6 @@ const vector<vector<int64_t>> CONV2D_WHITE_LIST =
   }
 };
 
-
 static bool isNotDMAFromPad(bool isDMASpec, const aclIntArray* padding)
 {
     if (padding->Size() == CONV_2D_PAD_DIM) {
