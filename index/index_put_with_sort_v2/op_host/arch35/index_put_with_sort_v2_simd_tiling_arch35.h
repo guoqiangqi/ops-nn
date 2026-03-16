@@ -38,10 +38,8 @@ protected:
     ge::graphStatus PostTiling() override;
 
     int64_t inOutUb_ = 0;
-    int64_t castUb_ = 0;
     int64_t xCastDtypeSize_ = 0;
     bool isCast_ = false;
-    int64_t useCoreNum_ = 0;
 
     int64_t indicesFactor_ = 0;
     int64_t ubFactor_ = 0;
