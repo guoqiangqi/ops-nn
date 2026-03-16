@@ -870,7 +870,7 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     int64_t interfaceType = std::get<INDEX_INTERFACE_TYPE_IN_QUANT_TUPLE>(quantTensors);
     bool &transposeX1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans);
     bool &transposeX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans);
-    OP_LOGD("Debug V5: transposeX1=%d, transposeX2=%d", static_cast<int>(transposeX1), static_cast<int>(transposeX2));
+    OP_LOGD("Debug*** V5: transposeX1=%d, transposeX2=%d", static_cast<int>(transposeX1), static_cast<int>(transposeX2));
     bool isA8W4 = false;
     bool isA8W4F = isA8W4Float(x1, x2);
     if (isA8W4F) {

@@ -251,7 +251,7 @@ void QuantMatmulChecker::Init()
     groupSize_ = std::get<INDEX_GROUP_SIZE_IN_QUANT_TUPLE>(quantTensors_);
     transposeX1_ = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans_);
     transposeX2_ = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans_);
-    OP_LOGD("Debug V3 Checker Init: transposeX1_=%d, transposeX2_=%d",
+    OP_LOGD("Debug*** V3 Checker Init: transposeX1_=%d, transposeX2_=%d",
             static_cast<int>(transposeX1_), static_cast<int>(transposeX2_));
     interfaceType_ = std::get<INDEX_INTERFACE_TYPE_IN_QUANT_TUPLE>(quantTensors_);
     if (out_ != nullptr) {
@@ -489,7 +489,7 @@ x2 need to satisfy the relationship: ceil(k_x2, 128) == k_x2Scale, actual k_x2 i
 bool QuantMatmulChecker::ReCalcGroupSize(int64_t inputSize, int64_t scaleSize, int64_t &groupSize,
                                          const char *dimensionName) const
 {
-    OP_LOGD("Debug ReCalcGroupSize: dim=%s, inputSize=%ld, scaleSize=%ld, rawGroupSize=%ld, "
+    OP_LOGD("Debug*** ReCalcGroupSize: dim=%s, inputSize=%ld, scaleSize=%ld, rawGroupSize=%ld, "
                     "x1Shape=%s, x2Shape=%s, x1ScaleShape=%s, x2ScaleShape=%s.",
                     dimensionName, inputSize, scaleSize, groupSize_,
                     op::ToString(x1_->GetViewShape()).GetString(),
