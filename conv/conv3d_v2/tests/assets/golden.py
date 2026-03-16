@@ -144,6 +144,151 @@ def to_NDC1HWC0(data, ori_format, target_shape):
     return data
 
 
+def is_ascend950(short_soc_version):
+    """Check if the target is Ascend 950PR/950DT"""
+    return (short_soc_version == "Ascend950")
+
+
+def is_atlas_a2_a3(short_soc_version):
+    """Check if the target is Atlas A2/A3 series"""
+    return (short_soc_version == "Ascend910B")
+
+
+def process_formats_a2_a3(x, filter, input_formats, input_ori_shapes, groups):
+    """
+    处理A2/A3系列的格式转换
+    约束：
+    - x支持: NCDHW, NDC1HWC0
+    - filter支持: NCDHW, FRACTAL_Z_3D
+    - 不支持DHWCN格式
+    """
+    x_np = x.copy()
+    filter_np = filter.copy()
+    
+    input_data_format, input_filter_format = input_formats[0], input_formats[1]
+    
+    if input_data_format == "NDC1HWC0":
+        if input_ori_shapes is not None:
+            x_np = to_NCDHW_from_NDC1HWC0(x_np, input_ori_shapes[0])
+    
+    if input_filter_format == "FRACTAL_Z_3D":
+        if input_ori_shapes is not None:
+            filter_np = to_NCDHW_from_FRACTAL_Z_3D(filter_np, input_ori_shapes[1], groups)
+    
+    return x_np, filter_np
+
+
+def process_formats_a5(x, filter, input_formats):
+    """
+    处理Ascend 950PR/950DT (A5)的格式转换
+    约束：
+    - x支持: NCDHW, NDHWC
+    - filter支持: NCDHW, DHWCN
+    """
+    x_np = x.copy()
+    filter_np = filter.copy()
+    
+    input_data_format, input_filter_format = input_formats[0], input_formats[1]
+    
+    if input_data_format == "NDHWC":
+        x_np = x_np.transpose(0, 4, 1, 2, 3)
+    
+    if input_filter_format == "DHWCN":
+        filter_np = filter_np.transpose(4, 3, 0, 1, 2)
+    
+    return x_np, filter_np
+
+
+def process_output_format_a2_a3(out, output_format, input_format, output_ori_shapes):
+    """
+    处理A2/A3系列的输出格式转换
+    约束：
+    - y支持: NCDHW, NDC1HWC0
+    """
+    if output_format == "NDC1HWC0":
+        if output_ori_shapes is not None:
+            target_shape = output_ori_shapes[0]
+            out = to_NDC1HWC0_from_NCDHW(out, target_shape)
+    elif output_format == "NCDHW" and input_format == "NDHWC":
+        out = out.transpose((0, 4, 1, 2, 3))
+    
+    return out
+
+
+def process_output_format_a5(out, output_format, input_format):
+    """
+    处理Ascend 950PR/950DT (A5)的输出格式转换
+    约束：
+    - y支持: NCDHW, NDHWC, DHWCN
+    """
+    if output_format == "NDHWC" and input_format == "NCDHW":
+        out = out.transpose((0, 2, 3, 4, 1))
+    elif output_format == "NCDHW" and input_format == "NDHWC":
+        out = out.transpose((0, 4, 1, 2, 3))
+    
+    return out
+
+
+def to_NCDHW_from_NDC1HWC0(data, ori_shape):
+    """Convert from NDC1HWC0 to NCDHW format"""
+    n, d, h, w, c = ori_shape
+    c0 = determine_c0(data.dtype.name, None)
+    c1 = (c + c0 - 1) // c0
+    
+    data = data.reshape((n, d, h, w, c1, c0))
+    data = data.transpose(0, 4, 1, 2, 3)
+    data = data.reshape((n, c, d, h, w))
+    
+    return data
+
+
+def to_NCDHW_from_FRACTAL_Z_3D(data, ori_shape, groups=1):
+    """Convert from FRACTAL_Z_3D to NCDHW format"""
+    n, c_in, d, h, w = ori_shape
+    c0 = 16
+    c1 = (c_in + c0 - 1) // c0
+    
+    cube_k = 16
+    cube_n1 = 16
+    cube_n0 = 16
+    
+    data = data.reshape((n, c1, d, h, w, cube_n1, cube_n0))
+    data = data.transpose(0, 1, 2, 3, 4, 5, 6)
+    data = data.reshape((n, c_in, d, h, w))
+    
+    return data
+
+
+def to_NDC1HWC0_from_NCDHW(data, ori_shape):
+    """Convert from NCDHW to NDC1HWC0 format"""
+    n, c, d, h, w = ori_shape
+    c0 = determine_c0(data.dtype.name, None)
+    c1 = (c + c0 - 1) // c0
+    
+    data = data.reshape((n, c, d, h, w))
+    data = data.transpose(0, 2, 3, 4, 1)
+    data = data.reshape((n, d, h, w, c1, c0))
+    
+    return data
+
+
+def to_FRACTAL_Z_3D_from_NCDHW(data, ori_shape, groups=1):
+    """Convert from NCDHW to FRACTAL_Z_3D format"""
+    n, c_out, d, h, w = ori_shape
+    c0 = 16
+    c1 = (c_out + c0 - 1) // c0
+    
+    cube_k = 16
+    cube_n1 = 16
+    cube_n0 = 16
+    
+    data = data.reshape((n, c_out, d, h, w))
+    data = data.transpose(0, 1, 2, 3, 4)
+    data = data.reshape((n, c1, d, h, w, cube_n1, cube_n0))
+    
+    return data
+
+
 def conv3d_v2_golden(
     x,
     filter,
@@ -154,10 +299,9 @@ def conv3d_v2_golden(
     strides=None,
     pads=None,
     dilations=None,
-    groups=1,  # attributes
-    data_format="NDHWC",
+    groups=1,
     pad_mode="SPECIFIC",
-    enable_hf32=False,  # optional attributes
+    enable_hf32=False,
     **kwargs,
 ):
     """
@@ -172,54 +316,50 @@ def conv3d_v2_golden(
     import torch.nn.functional as F
 
     x_dtype = x.dtype
-
-    # Get input format for reference
+    filter_dtype = filter.dtype
+    
+    short_soc_version = kwargs.get("short_soc_version", "")
+    is_950 = is_ascend950(short_soc_version)
+    is_a2_a3 = is_atlas_a2_a3(short_soc_version)
+    
     input_formats = kwargs.get("input_formats", ["NCDHW", "NCDHW"])
-    input_data_format, input_filter_format = (
-        input_formats[0],
-        input_formats[1],
-    )
-    if input_data_format == "NDHWC":
-        # Convert to NCDHW for calculation
-        x = x.transpose(0, 4, 1, 2, 3)
-    if input_filter_format == "DHWCN":
-        # Convert to NCDHW for calculation
-        filter = filter.transpose(4, 3, 0, 1, 2)
-
-    # Determine calculation dtype for precision
-    # Handle HF32 mode: when enable_hf32=True and input is float32, use reduced precision
-    if enable_hf32 and x_dtype.name == "float32":
-        # HF32 mode: use float32 but with reduced mantissa precision
+    input_dtypes = kwargs.get("input_dtypes", ["float32", "float32"])
+    x_dtype_str = input_dtypes[0]
+    filter_dtype_str = input_dtypes[1]
+    
+    input_ori_shapes = kwargs.get("input_ori_shapes", None)
+    
+    if is_a2_a3:
+        x_np, filter_np = process_formats_a2_a3(x, filter, input_formats, input_ori_shapes, groups)
+    else:
+        x_np, filter_np = process_formats_a5(x, filter, input_formats)
+    
+    if enable_hf32 and x_dtype_str == "float32":
         calc_dtype = np.float32
-        # Apply HF32 precision simulation to inputs
-        x = simulate_hf32_precision(x.astype(np.float32))
-        filter = simulate_hf32_precision(filter.astype(np.float32))
+        x_np = simulate_hf32_precision(x_np.astype(np.float32))
+        filter_np = simulate_hf32_precision(filter_np.astype(np.float32))
     else:
-        calc_dtype = np.float64 if x_dtype.name == "float32" else np.float32
-        # Convert to calculation dtype
-        x = x.astype(calc_dtype)
-        filter = filter.astype(calc_dtype)
-
-    # Convert to torch tensors
-    x_torch = torch.from_numpy(x)
-    filter_torch = torch.from_numpy(filter)
-
-    # Handle bias
+        calc_dtype = np.float64 if x_dtype_str == "float32" else np.float32
+        x_np = x_np.astype(calc_dtype)
+        filter_np = filter_np.astype(calc_dtype)
+    
     if bias is not None:
-        bias = bias.astype(calc_dtype)
-        bias_torch = torch.from_numpy(bias)
+        bias_np = bias.astype(calc_dtype)
     else:
-        bias_torch = None
-
-    # Parse attributes
+        bias_np = None
+    
+    if scale is not None:
+        scale_np = scale.astype(np.float32)
+    else:
+        scale_np = None
+    
     if strides is None:
         strides = [1, 1, 1]
     if dilations is None:
         dilations = [1, 1, 1]
     if pads is None:
         pads = [0, 0, 0, 0, 0, 0]
-
-    # Parse strides and dilations
+    
     if isinstance(strides, (list, tuple)):
         if len(strides) == 5:
             stride_d, stride_h, stride_w = strides[2], strides[3], strides[4]
@@ -229,26 +369,17 @@ def conv3d_v2_golden(
             stride_d = stride_h = stride_w = strides[0]
     else:
         stride_d = stride_h = stride_w = int(strides)
-
+    
     if isinstance(dilations, (list, tuple)):
         if len(dilations) == 5:
-            dilation_d, dilation_h, dilation_w = (
-                dilations[2],
-                dilations[3],
-                dilations[4],
-            )
+            dilation_d, dilation_h, dilation_w = dilations[2], dilations[3], dilations[4]
         elif len(dilations) == 3:
-            dilation_d, dilation_h, dilation_w = (
-                dilations[0],
-                dilations[1],
-                dilations[2],
-            )
+            dilation_d, dilation_h, dilation_w = dilations[0], dilations[1], dilations[2]
         else:
             dilation_d = dilation_h = dilation_w = dilations[0]
     else:
         dilation_d = dilation_h = dilation_w = int(dilations)
-
-    # Parse padding
+    
     if isinstance(pads, (list, tuple)):
         if len(pads) == 6:
             pad_d_front, pad_d_back = pads[0], pads[1]
@@ -260,193 +391,120 @@ def conv3d_v2_golden(
             pad_left = pad_right = pads[2]
         else:
             pad_val = pads[0]
-            pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = (
-                pad_val
-            )
+            pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = pad_val
     else:
         pad_val = int(pads)
         pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = pad_val
-
-    # Handle pad_mode for different padding modes
-    if pad_mode.upper() == "VALID":
-        # VALID mode: no padding
-        pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = 0
-    elif pad_mode.upper() == "SAME":
-        # SAME mode: calculate padding to keep output size same as input
-        # For 3D convolution, we need to calculate padding for each dimension
-        # This is a simplified implementation - actual SAME padding depends on input size
-        # For now, we'll use the provided pads if available, otherwise calculate
-        if pads is None or all(p == 0 for p in pads):
-            # Calculate SAME padding
-            # Note: This is a simplified calculation
-            # In practice, SAME padding should be calculated based on input size, kernel size, stride, dilation
-            pad_d_front = pad_d_back = (dilation_d * (filter.shape[2] - 1)) // 2
-            pad_top = pad_bottom = (dilation_h * (filter.shape[3] - 1)) // 2
-            pad_left = pad_right = (dilation_w * (filter.shape[4] - 1)) // 2
-    elif pad_mode.upper() == "SAME_UPPER":
-        # SAME_UPPER: prefer more padding at the beginning
-        if pads is None or all(p == 0 for p in pads):
-            pad_d_front = (dilation_d * (filter.shape[2] - 1) + 1) // 2
-            pad_d_back = (dilation_d * (filter.shape[2] - 1)) // 2
-            pad_top = (dilation_h * (filter.shape[3] - 1) + 1) // 2
-            pad_bottom = (dilation_h * (filter.shape[3] - 1)) // 2
-            pad_left = (dilation_w * (filter.shape[4] - 1) + 1) // 2
-            pad_right = (dilation_w * (filter.shape[4] - 1)) // 2
-    elif pad_mode.upper() == "SAME_LOWER":
-        # SAME_LOWER: prefer more padding at the end
-        if pads is None or all(p == 0 for p in pads):
-            pad_d_front = (dilation_d * (filter.shape[2] - 1)) // 2
-            pad_d_back = (dilation_d * (filter.shape[2] - 1) + 1) // 2
-            pad_top = (dilation_h * (filter.shape[3] - 1)) // 2
-            pad_bottom = (dilation_h * (filter.shape[3] - 1) + 1) // 2
-            pad_left = (dilation_w * (filter.shape[4] - 1)) // 2
-            pad_right = (dilation_w * (filter.shape[4] - 1) + 1) // 2
-    # SPECIFIC mode: use the provided pads (already parsed above)
-
-    # Update pads list with calculated values for consistency
+    
+    if is_a2_a3:
+        if pad_mode.upper() == "VALID":
+            pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = 0
+        elif pad_mode.upper() == "SAME":
+            if pads is None or all(p == 0 for p in pads):
+                pad_d_front = pad_d_back = (dilation_d * (filter_np.shape[2] - 1)) // 2
+                pad_top = pad_bottom = (dilation_h * (filter_np.shape[3] - 1)) // 2
+                pad_left = pad_right = (dilation_w * (filter_np.shape[4] - 1)) // 2
+        elif pad_mode.upper() == "SAME_UPPER":
+            if pads is None or all(p == 0 for p in pads):
+                pad_d_front = (dilation_d * (filter_np.shape[2] - 1) + 1) // 2
+                pad_d_back = (dilation_d * (filter_np.shape[2] - 1)) // 2
+                pad_top = (dilation_h * (filter_np.shape[3] - 1) + 1) // 2
+                pad_bottom = (dilation_h * (filter_np.shape[3] - 1)) // 2
+                pad_left = (dilation_w * (filter_np.shape[4] - 1) + 1) // 2
+                pad_right = (dilation_w * (filter_np.shape[4] - 1)) // 2
+        elif pad_mode.upper() == "SAME_LOWER":
+            if pads is None or all(p == 0 for p in pads):
+                pad_d_front = (dilation_d * (filter_np.shape[2] - 1)) // 2
+                pad_d_back = (dilation_d * (filter_np.shape[2] - 1) + 1) // 2
+                pad_top = (dilation_h * (filter_np.shape[3] - 1)) // 2
+                pad_bottom = (dilation_h * (filter_np.shape[3] - 1) + 1) // 2
+                pad_left = (dilation_w * (filter_np.shape[4] - 1)) // 2
+                pad_right = (dilation_w * (filter_np.shape[4] - 1) + 1) // 2
+    else:
+        if pad_mode.upper() == "VALID":
+            pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = 0
+        elif pad_mode.upper() == "SAME":
+            if pads is None or all(p == 0 for p in pads):
+                pad_d_front = pad_d_back = (dilation_d * (filter_np.shape[2] - 1)) // 2
+                pad_top = pad_bottom = (dilation_h * (filter_np.shape[3] - 1)) // 2
+                pad_left = pad_right = (dilation_w * (filter_np.shape[4] - 1)) // 2
+        elif pad_mode.upper() == "SAME_UPPER":
+            if pads is None or all(p == 0 for p in pads):
+                pad_d_front = (dilation_d * (filter_np.shape[2] - 1) + 1) // 2
+                pad_d_back = (dilation_d * (filter_np.shape[2] - 1)) // 2
+                pad_top = (dilation_h * (filter_np.shape[3] - 1) + 1) // 2
+                pad_bottom = (dilation_h * (filter_np.shape[3] - 1)) // 2
+                pad_left = (dilation_w * (filter_np.shape[4] - 1) + 1) // 2
+                pad_right = (dilation_w * (filter_np.shape[4] - 1)) // 2
+        elif pad_mode.upper() == "SAME_LOWER":
+            if pads is None or all(p == 0 for p in pads):
+                pad_d_front = (dilation_d * (filter_np.shape[2] - 1)) // 2
+                pad_d_back = (dilation_d * (filter_np.shape[2] - 1) + 1) // 2
+                pad_top = (dilation_h * (filter_np.shape[3] - 1)) // 2
+                pad_bottom = (dilation_h * (filter_np.shape[3] - 1) + 1) // 2
+                pad_left = (dilation_w * (filter_np.shape[4] - 1)) // 2
+                pad_right = (dilation_w * (filter_np.shape[4] - 1) + 1) // 2
+    
     pads = [pad_d_front, pad_d_back, pad_top, pad_bottom, pad_left, pad_right]
-
-    # Get output format and dtype from kwargs
+    
     output_dtypes = kwargs.get("output_dtypes", ["float32"])
     output_dtype = output_dtypes[0]
     output_formats = kwargs.get("output_formats", ["NCDHW"])
     output_format = output_formats[0]
-    short_soc_version = kwargs.get("short_soc_version", "")
-
-    # Handle data format
-    if data_format not in ["NCDHW", "NDHWC"]:
-        raise ValueError("Unsupported data_format: {}".format(data_format))
+    input_format = input_formats[0]
     
-    if data_format == "NDHWC":
-        x_torch = x_torch.permute(0, 4, 1, 2, 3)
-        filter_torch = filter_torch.permute(4, 3, 0, 1, 2)
-
-    # Check if we should use TensorFlow or PyTorch
-    is_v121_conv3d = (short_soc_version in ["Ascend910_96", "Ascend950"])
-    is_tf_golden = (groups == 1 and dilation_d == 1 and not is_v121_conv3d)
-
-    if is_tf_golden:
-        # Use TensorFlow implementation (same as opstest)
-        import tensorflow as tf
-
-        tf.compat.v1.disable_eager_execution()
-
-        if input_data_format == "NCDHW" and data_format == "NDHWC":
-            x = x.transpose((0, 2, 3, 4, 1))
-        filter = filter.transpose((2, 3, 4, 1, 0))
-
-        if list(pads) == [0, 0, 0, 0, 0, 0]:
-            padding = "VALID"
-        else:
-            padding = "SAME"
-
-        tensor_x = tf.compat.v1.placeholder(x.dtype, shape=dedx_np.shape)
-        tensor_filter = tf.compat.v1.placeholder(filter.dtype, shape=filter.shape)
-        tf_conv3d_result = tf.compat.v1.nn.conv3d(
-            tensor_x,
-            tensor_filter,
-            strides=[1, stride_d, stride_h, stride_w, 1],
-            padding=padding,
-            data_format=data_format,
-            dilations=[1, dilation_d, dilation_h, dilation_w, 1],
-        )
-        feed_dict = {tensor_x: x, tensor_filter: filter}
-        init_op = tf.compat.v1.global_variables_initializer()
-        with tf.compat.v1.Session() as sess:
-            sess.run(init_op)
-            out = sess.run(tf_conv3d_result, feed_dict=feed_dict)
-
-        # Add bias if needed
-        if bias is not None and not is_v121_conv3d:
-            bias = bias.astype(np.float32)
-            tensor_bias = tf.compat.v1.placeholder(bias.dtype, shape=bias.shape)
-            tf_conv3d_result = tf.compat.v1.nn.bias_add(out, tensor_bias)
-            feed_dict[tensor_bias] = bias
-            init_op = tf.compat.v1.global_variables_initializer()
-            with tf.compat.v1.Session() as sess:
-                sess.run(init_op)
-                out = sess.run(tf_conv3d_result, feed_dict=feed_dict)
-                sess.close()
-        if data_format == "NDHWC":
-            out = out.transpose((0, 2, 3, 4, 1))  # NCDHW
-
-    else:
-        # Use PyTorch implementation
-        # dedx > NCDHW
-        # filter to NCDHW
-        dedx_np = x_torch.numpy().astype(np.float32)
-        # filter to NCDHW
-        filter_np = filter_torch.numpy().astype(np.float32)
-
-        # For PyTorch implementation, we need to handle padding properly
-        # PyTorch conv3d expects symmetric padding, so we:
-        # 1. Use min(pad_front, pad_back) for PyTorch's padding parameter
-        # 2. Manually pad the extra amount on the appropriate side
-
-        # Calculate symmetric padding for PyTorch
-        sym_pad_d = min(pad_d_front, pad_d_back)
-        sym_pad_h = min(pad_top, pad_bottom)
-        sym_pad_w = min(pad_left, pad_right)
-
-        # Calculate extra padding needed on each side
-        extra_pad_d_front = max(0, pad_d_front - pad_d_back)
-        extra_pad_d_back = max(0, pad_d_back - pad_d_front)
-        extra_pad_top = max(0, pad_top - pad_bottom)
-        extra_pad_bottom = max(0, pad_bottom - pad_top)
-        extra_pad_left = max(0, pad_left - pad_right)
-        extra_pad_right = max(0, pad_right - pad_left)
-
-        # Apply manual padding for asymmetric part
-        input_pad = np.pad(
-            dedx_np,
-            (
-                (0, 0),  # batch dimension
-                (0, 0),  # channel dimension
-                (extra_pad_d_front, extra_pad_d_back),  # depth dimension
-                (extra_pad_top, extra_pad_bottom),  # height dimension
-                (extra_pad_left, extra_pad_right),  # width dimension
-            ),
-            "constant",
-            constant_values=(0, 0),
-        )
-        input_torch = torch.from_numpy(input_pad)
-        weight_torch = torch.from_numpy(filter_np)
-        bias_torch = None
-        if bias is not None and is_v121_conv3d:
-            bias_torch = torch.from_numpy(bias.astype(np.float32))
-
-        stridedhw = [stride_d, stride_h, stride_w]
-        dilationdhw = [dilation_d, dilation_h, dilation_w]
-        # Use symmetric padding for PyTorch conv3d
-        pad_torch = [sym_pad_d, sym_pad_h, sym_pad_w]
-
-        # out Shape in Torch is NCDHW
-        out = torch.nn.functional.conv3d(
-            input_torch,
-            weight_torch,
-            bias_torch,
-            stride=stridedhw,
-            padding=pad_torch,
-            dilation=dilationdhw,
-            groups=groups,
-        ).numpy()
-
-    # Convert output to numpy
+    sym_pad_d = min(pad_d_front, pad_d_back)
+    sym_pad_h = min(pad_top, pad_bottom)
+    sym_pad_w = min(pad_left, pad_right)
+    
+    extra_pad_d_front = max(0, pad_d_front - pad_d_back)
+    extra_pad_d_back = max(0, pad_d_back - pad_d_front)
+    extra_pad_top = max(0, pad_top - pad_bottom)
+    extra_pad_bottom = max(0, pad_bottom - pad_top)
+    extra_pad_left = max(0, pad_left - pad_right)
+    extra_pad_right = max(0, pad_right - pad_left)
+    
+    input_pad = np.pad(
+        x_np,
+        (
+            (0, 0),
+            (0, 0),
+            (extra_pad_d_front, extra_pad_d_back),
+            (extra_pad_top, extra_pad_bottom),
+            (extra_pad_left, extra_pad_right),
+        ),
+        "constant",
+        constant_values=(0, 0),
+    )
+    
+    input_torch = torch.from_numpy(input_pad)
+    weight_torch = torch.from_numpy(filter_np)
+    bias_torch = torch.from_numpy(bias_np) if bias_np is not None else None
+    
+    stridedhw = [stride_d, stride_h, stride_w]
+    dilationdhw = [dilation_d, dilation_h, dilation_w]
+    pad_torch = [sym_pad_d, sym_pad_h, sym_pad_w]
+    
+    out = torch.nn.functional.conv3d(
+        input_torch,
+        weight_torch,
+        bias_torch,
+        stride=stridedhw,
+        padding=pad_torch,
+        dilation=dilationdhw,
+        groups=groups,
+    ).numpy()
+    
+    if scale_np is not None:
+        out = out * scale_np
+    
     out = convert_output_dtype(out, output_dtype, enable_hf32)
-
-    # Handle output format conversion if needed
-    if output_format == "NDC1HWC0":
-        # Convert to NDC1HWC0 format
-        target_shape = kwargs.get("stc_outputs", None)
-        out = to_NDC1HWC0(out, data_format, target_shape)
-    elif output_format == "NDHWC" and data_format == "NCDHW":
-        # Convert from NCDHW to NDHWC
-        out = out.transpose((0, 2, 3, 4, 1))
-    elif output_format == "NCDHW" and data_format == "NDHWC":
-        # Convert from NDHWC to NCDHW
-        out = out.transpose((0, 4, 1, 2, 3))
-    elif output_format == "DHWCN":
-        # Convert to DHWCN format
-        out = out.transpose((2, 3, 4, 1, 0))
-
+    
+    output_ori_shapes = kwargs.get("output_ori_shapes", None)
+    
+    if is_a2_a3:
+        out = process_output_format_a2_a3(out, output_format, input_format, output_ori_shapes)
+    else:
+        out = process_output_format_a5(out, output_format, input_format)
+    
     return out
