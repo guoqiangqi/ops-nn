@@ -120,8 +120,8 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeDtype()
 {
     inputParams_.aDtype = context_->GetInputDesc(X1_IDX)->GetDataType();
     inputParams_.bDtype = context_->GetInputDesc(X2_IDX)->GetDataType();
-    inputParams_.x1ScaleDtype = context_->GetOptionalInputDesc(X1_SCALE_IDX)->GetDataType();
-    inputParams_.x2ScaleDtype = context_->GetOptionalInputDesc(X2_SCALE_IDX)->GetDataType();
+    inputParams_.perTokenScaleDtype = context_->GetOptionalInputDesc(X1_SCALE_IDX)->GetDataType();
+    inputParams_.scaleDtype = context_->GetOptionalInputDesc(X2_SCALE_IDX)->GetDataType();
     yOffsetDtype = context_->GetOptionalInputDesc(Y_OFFSET_IDX)->GetDataType();
     inputParams_.cDtype = context_->GetOutputDesc(Y_OUTPUT_IDX)->GetDataType();
     OP_TILING_CHECK(inputParams_.aDtype != ge::DT_INT8,
@@ -130,12 +130,12 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeDtype()
     OP_TILING_CHECK(inputParams_.bDtype != ge::DT_INT4,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,"Input dtype of x2 should be int4, actual dtype is %s",
                                                    ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),return false);
-    OP_TILING_CHECK(inputParams_.x1ScaleDtype != ge::DT_FLOAT,
+    OP_TILING_CHECK(inputParams_.perTokenScaleDtype != ge::DT_FLOAT,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,"Input dtype of x1Scale should be float32, actual dtype is %s",
-                                                   ge::TypeUtils::DataTypeToSerialString(inputParams_.x1ScaleDtype).c_str()),return false);
-    OP_TILING_CHECK(inputParams_.x2ScaleDtype != ge::DT_UINT64,
+                                                   ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str()),return false);
+    OP_TILING_CHECK(inputParams_.scaleDtype != ge::DT_UINT64,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,"Input dtype of x2Scale should be uint64, actual dtype is %s",
-                                                   ge::TypeUtils::DataTypeToSerialString(inputParams_.x2ScaleDtype).c_str()),return false);
+                                                   ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str()),return false);
     OP_TILING_CHECK(yOffsetDtype != ge::DT_FLOAT,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,"Input dtype of yOffset should be float32, actual dtype is %s",
                                                    ge::TypeUtils::DataTypeToSerialString(yOffsetDtype).c_str()),return false);
@@ -439,27 +439,27 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::DoLibApiTiling()
 
 void QuantBatchMatmulV4MsdTiling::PrintTilingData() const
 {
-    if (CheckLogLevel(OP, DLOG_DEBUG) != 1) {
-        return;
-    }
-    std::stringstream ss;
-    ss << " CoreNum: " << tilingData_->coreNum << " vBaseM: " << tilingData_->vBaseM
+    // if (CheckLogLevel(OP, DLOG_DEBUG) != 1) {
+    //     return;
+    // }
+    // std::stringstream ss;
+    std::cout << " CoreNum: " << int(tilingData_->coreNum) << " vBaseM: " << tilingData_->vBaseM
        << " ubRestBytes: " << tilingData_->ubRestBytes << " parallNum: " << tilingData_->parallNum
        << " ubCalSize: " << tilingData_->ubCalSize << " mSize: " << tilingData_->mSize
        << " kSize: " << tilingData_->kSize << " nSize: " << tilingData_->nSize
        << " groupSize: " << tilingData_->groupSize;
-    OPS_LOG_D(inputParams_.opName, "api tiling: %s", ss.str().c_str());
+    // OPS_LOG_D(inputParams_.opName, "api tiling: %s", ss.str().c_str());
     PrintMatmulTilingData();
 }
 
 void QuantBatchMatmulV4MsdTiling::PrintMatmulTilingData() const
 {
-    if (CheckLogLevel(OP, DLOG_DEBUG) != 1) {
-        return;
-    }
+    // if (CheckLogLevel(OP, DLOG_DEBUG) != 1) {
+    //     return;
+    // }
     auto &matmulTiling = tilingData_->matmulTiling;
-    std::stringstream ss;
-    ss << " usedCoreNum: " << matmulTiling.usedCoreNum << " M: " << matmulTiling.M << " N: " << matmulTiling.N
+    // std::stringstream ss;
+    std::cout << " usedCoreNum: " << matmulTiling.usedCoreNum << " M: " << matmulTiling.M << " N: " << matmulTiling.N
        << " Ka: " << matmulTiling.Ka << " Kb: " << matmulTiling.Kb << " singleCoreM: " << matmulTiling.singleCoreM
        << " singleCoreN: " << matmulTiling.singleCoreN << " singleCoreK: " << matmulTiling.singleCoreK
        << " baseM: " << matmulTiling.baseM << " baseN: " << matmulTiling.baseN << " baseK: " << matmulTiling.baseK
@@ -473,7 +473,7 @@ void QuantBatchMatmulV4MsdTiling::PrintMatmulTilingData() const
        << " usedUBSize: " << matmulTiling.shareUbSize << " batchM: " << matmulTiling.batchM
        << " batchN: " << matmulTiling.batchN << " singleBatchM: " << matmulTiling.singleBatchM
        << " singleBatchN: " << matmulTiling.singleBatchN;
-    OPS_LOG_D(inputParams_.opName, "matmulTiling: %s", ss.str().c_str());
+    // OPS_LOG_D(inputParams_.opName, "matmulTiling: %s", ss.str().c_str());
 }
 
 bool QuantBatchMatmulV4MsdTiling::IsCapable()
@@ -515,8 +515,8 @@ bool QuantBatchMatmulV4MsdTiling::IsCapable()
 //     inputParams_.aDtype = ge::DT_INT8;
 //     inputParams_.bDtype = ge::DT_INT4;
 //     inputParams_.cDtype = ge::DT_FLOAT16;
-//     inputParams_.x1ScaleDtype = ge::DT_FLOAT;
-//     inputParams_.x2ScaleDtype = ge::DT_UINT64;
+//     inputParams_.perTokenScaleDtype = ge::DT_FLOAT;
+//     inputParams_.scaleDtype = ge::DT_UINT64;
 //     yOffsetDtype = ge::DT_FLOAT;
 //     antiQuantType = QuantBatchMatmulV4QuantType::K_C;
 //     inputParams_.opName = nullptr;
