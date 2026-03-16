@@ -89,7 +89,7 @@ aclnnStatus aclnnRepeatInterleaveWithDim(
         <td>repeats（aclTensor*）</td>
         <td>输入</td>
         <td>重复的次数。</td>
-        <td>支持空Tensor。只能为0D/1D tensor。如果为1D tensor，那么repeats的size必须为1或self的dim维度的size。</td>
+        <td>支持空Tensor。<br>只能为0D/1D tensor。<br>如果为1D tensor，那么repeats的size必须为1或self的dim维度的size。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
         <td>0-1</td>
@@ -109,7 +109,7 @@ aclnnStatus aclnnRepeatInterleaveWithDim(
         <td>outputSize（int64_t）</td>
         <td>输入</td>
         <td>dim维度再进行重复后的最终大小。</td>
-        <td>如果repeats中有多个值，则outputSize值必须为repeats的求和。如果repeats只有一个元素时，则outputSize值必须为repeats * self的dim维度size。</td>
+        <td>如果repeats中有多个值，则outputSize值必须为repeats的求和。<br>如果repeats只有一个元素时，则outputSize值必须为repeats * self的dim维度size。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -119,7 +119,7 @@ aclnnStatus aclnnRepeatInterleaveWithDim(
         <td>out（aclTensor*）</td>
         <td>输出</td>
         <td>功能说明中数据复制完成的输出tensor。</td>
-        <td>数据类型需要与self一致。如果repeats中有多个值，out的shape在dim维度下的size等于repeats中所有元素的和；如果repeats只有一个元素时，out的shape在dim维度下的size等于repeats * self的dim维度下的size。</td>
+        <td>数据类型需要与self一致。<br>如果repeats中有多个值，out的shape在dim维度下的size等于repeats中所有元素的和。<br>如果repeats只有一个元素时，out的shape在dim维度下的size等于repeats * self的dim维度下的size。</td>
         <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、BFLOAT16、FLOAT</td>
         <td>ND</td>
         <td>-</td>
@@ -153,10 +153,10 @@ aclnnStatus aclnnRepeatInterleaveWithDim(
 
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed; width: 1100px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
     <col style="width: 300px">
-    <col style="width: 150px">
-    <col style="width: 650px">
+    <col style="width: 134px">
+    <col style="width: 716px">
     </colgroup>
     <thead>
       <tr>
@@ -171,9 +171,27 @@ aclnnStatus aclnnRepeatInterleaveWithDim(
         <td>self、repeats或out存在空指针。</td>
       </tr>
       <tr>
-        <td>ACLNN_ERR_PARAM_INVALID</td>
-        <td>161002</td>
-        <td><ul><li>self、repeats的数据类型不在支持范围内。</li><li>self、out的数据类型不一样。</li><li>repeats不为0D/1D tensor。</li><li>dim的值不在[-self的维度数量, self的维度数量-1]之间。</li><li>当repeats为1D tensors，repeats的size不为1，且不为self的dim维度的size。</li><li>self的维度数超过8。</li><li>当self为0维时，不支持传入dim。</li></ul></td>
+        <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="7">161002</td>
+        <td>self、repeats的数据类型不在支持范围内。</td>
+      </tr>
+      <tr>
+        <td>self、out的数据类型不一样。</td>
+      </tr>
+      <tr>
+        <td>repeats不为0D/1D tensor。</td>
+      </tr>
+      <tr>
+        <td>dim的值不在[-self的维度数量, self的维度数量-1]之间。</td>
+      </tr>
+      <tr>
+        <td>当repeats为1D tensors，repeats的size不为1，且不为self的dim维度的size。</td>
+      </tr>
+      <tr>
+        <td>self的维度数超过8。</td>
+      </tr>
+      <tr>
+        <td>当self为0维时，不支持传入dim。</td>
       </tr>
     </tbody></table>
 

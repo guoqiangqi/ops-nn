@@ -114,7 +114,7 @@ aclnnStatus aclnnScatterAdd(
         <td>self（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入`self`，scatter的目标张量。</td>
-        <td>维度数量需要与index和src相同。数据类型与src的数据类型一致。支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>维度数量需要与index和src相同。<br>数据类型与src的数据类型一致。<br>支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>BFLOAT16、FLOAT16、FLOAT32、DOUBLE、INT64、INT32、INT16、INT8、UINT8、BOOL、COMPLEX64、COMPLEX128</td>
         <td>ND</td>
         <td>0-8</td>
@@ -134,7 +134,7 @@ aclnnStatus aclnnScatterAdd(
         <td>index（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入`index`。</td>
-        <td>维度数量需要与src相同。支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>维度数量需要与src相同。<br>支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
         <td>-</td>
@@ -144,7 +144,7 @@ aclnnStatus aclnnScatterAdd(
         <td>src（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入`src`，源张量。</td>
-        <td>维度数量需要与index相同。数据类型与self的数据类型一致。</td>
+        <td>维度数量需要与index相同。<br>数据类型与self的数据类型一致。</td>
         <td>BFLOAT16、FLOAT16、FLOAT32、DOUBLE、INT64、INT32、INT16、INT8、UINT8、BOOL、COMPLEX64、COMPLEX128</td>
         <td>ND</td>
         <td>-</td>
@@ -154,7 +154,7 @@ aclnnStatus aclnnScatterAdd(
         <td>out（aclTensor*）</td>
         <td>输出</td>
         <td>公式中的`output`。</td>
-        <td>shape需要与self一致。数据类型与self的数据类型一致。</td>
+        <td>shape需要与self一致。<br>数据类型与self的数据类型一致。</td>
         <td>BFLOAT16、FLOAT16、FLOAT32、DOUBLE、INT64、INT32、INT16、INT8、UINT8、BOOL、COMPLEX64、COMPLEX128</td>
         <td>ND</td>
         <td>-</td>
@@ -188,10 +188,10 @@ aclnnStatus aclnnScatterAdd(
 
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed; width: 1100px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
     <col style="width: 300px">
-    <col style="width: 150px">
-    <col style="width: 650px">
+    <col style="width: 134px">
+    <col style="width: 716px">
     </colgroup>
     <thead>
       <tr>
@@ -206,9 +206,15 @@ aclnnStatus aclnnScatterAdd(
         <td>传入的self、index、src或out是空指针。</td>
       </tr>
       <tr>
-        <td>ACLNN_ERR_PARAM_INVALID</td>
-        <td>161002</td>
-        <td><ul><li>self、index、src或out的数据类型不在支持的范围之内。</li><li>self和out的shape不一致。</li><li>src或index的shape不合法。</li></ul></td>
+        <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="3">161002</td>
+        <td>self、index、src或out的数据类型不在支持的范围之内。</td>
+      </tr>
+      <tr>
+        <td>self和out的shape不一致。</td>
+      </tr>
+      <tr>
+        <td>src或index的shape不合法。</td>
       </tr>
     </tbody></table>
 

@@ -68,7 +68,7 @@ aclnnStatus aclnnScatterNdUpdate(
         <td>varRef（aclTensor*）</td>
         <td>输入/输出</td>
         <td>被更新的目标张量。</td>
-        <td>数据类型需要与updates一致。支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>数据类型需要与updates一致。<br>支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>FLOAT16、BFLOAT16、FLOAT32、INT64、BOOL、INT8</td>
         <td>ND</td>
         <td>1-8</td>
@@ -78,7 +78,7 @@ aclnnStatus aclnnScatterNdUpdate(
         <td>indices（aclTensor*）</td>
         <td>输入</td>
         <td>指定的索引张量。</td>
-        <td>indices中的索引数据不支持越界。支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>indices中的索引数据不支持越界。<br>支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
         <td>-</td>
@@ -88,7 +88,7 @@ aclnnStatus aclnnScatterNdUpdate(
         <td>updates（aclTensor*）</td>
         <td>输入</td>
         <td>更新的数据张量。</td>
-        <td>数据类型需要与varRef一致。支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
+        <td>数据类型需要与varRef一致。<br>支持<a href="../../../docs/zh/context/非连续的Tensor.md" target="_blank">非连续的Tensor</a>。</td>
         <td>FLOAT16、BFLOAT16、FLOAT32、INT64、BOOL、INT8</td>
         <td>ND</td>
         <td>-</td>
@@ -122,10 +122,10 @@ aclnnStatus aclnnScatterNdUpdate(
 
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed; width: 1100px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
     <col style="width: 300px">
-    <col style="width: 150px">
-    <col style="width: 650px">
+    <col style="width: 134px">
+    <col style="width: 716px">
     </colgroup>
     <thead>
       <tr>
@@ -140,9 +140,12 @@ aclnnStatus aclnnScatterNdUpdate(
         <td>传入的varRef、indices、updates是空指针。</td>
       </tr>
       <tr>
-        <td>ACLNN_ERR_PARAM_INVALID</td>
-        <td>161002/561103</td>
-        <td><ul><li>varRef、indices、updates的shape不符合要求。</li><li>varRef、indices、updates的数据类型不在支持的范围之内。</li></ul></td>
+        <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="2">161002/561103</td>
+        <td>varRef、indices、updates的shape不符合要求。</td>
+      </tr>
+      <tr>
+        <td>varRef、indices、updates的数据类型不在支持的范围之内。</td>
       </tr>
     </tbody></table>
 

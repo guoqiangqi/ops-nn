@@ -88,7 +88,7 @@ aclnnStatus aclnnRepeatInterleave(
         <td>repeats（aclTensor*）</td>
         <td>输入</td>
         <td>重复的次数。</td>
-        <td>支持空Tensor。只能为0D/1D Tensor。如果为1D Tensor，那么repeats的size必须为1或self的元素个数。</td>
+        <td>支持空Tensor。<br>只能为0D/1D Tensor。<br>如果为1D Tensor，那么repeats的size必须为1或self的元素个数。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
         <td>0-1</td>
@@ -98,7 +98,7 @@ aclnnStatus aclnnRepeatInterleave(
         <td>outputSize（int64_t）</td>
         <td>输入</td>
         <td>进行重复后的tensor最终大小。</td>
-        <td>当repeats中只有一个元素时，outputSize = self的元素个数 * repeats的值。当repeats中有多个值时，outputSize = repeats的值之和。</td>
+        <td>当repeats中只有一个元素时，outputSize = self的元素个数 * repeats的值。<br>当repeats中有多个值时，outputSize = repeats的值之和。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -108,7 +108,7 @@ aclnnStatus aclnnRepeatInterleave(
         <td>out（aclTensor*）</td>
         <td>输出</td>
         <td>功能说明中数据复制完成的输出tensor。</td>
-        <td>数据类型需要与self一致。shape为1D Tensor，shape大小与outputSize相同。</td>
+        <td>数据类型需要与self一致。<br>shape为1D Tensor，shape大小与outputSize相同。</td>
         <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、BFLOAT16、FLOAT</td>
         <td>ND</td>
         <td>1</td>
@@ -142,10 +142,10 @@ aclnnStatus aclnnRepeatInterleave(
 
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed; width: 1100px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
     <col style="width: 300px">
-    <col style="width: 150px">
-    <col style="width: 650px">
+    <col style="width: 134px">
+    <col style="width: 716px">
     </colgroup>
     <thead>
       <tr>
@@ -160,9 +160,27 @@ aclnnStatus aclnnRepeatInterleave(
         <td>self、repeats或out存在空指针。</td>
       </tr>
       <tr>
-        <td>ACLNN_ERR_PARAM_INVALID</td>
-        <td>161002</td>
-        <td><ul><li>self、repeats的数据类型不在支持范围内。</li><li>self、out的数据类型不一样。</li><li>repeats不为0D/1D tensor。</li><li>当repeats为1D tensors，repeats的size不为1，且不为self的元素个数。</li><li>self的维度数超过8。</li><li>当self为空tensor时，repeats不为空tensor，不为0维1元素，不为1维1元素。</li><li>当self不为空tensor，但repeats为空tensor时。</li></ul></td>
+        <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="7">161002</td>
+        <td>self、repeats的数据类型不在支持范围内。</td>
+      </tr>
+      <tr>
+        <td>self、out的数据类型不一样。</td>
+      </tr>
+      <tr>
+        <td>repeats不为0D/1D tensor。</td>
+      </tr>
+      <tr>
+        <td>当repeats为1D tensors，repeats的size不为1，且不为self的元素个数。</td>
+      </tr>
+      <tr>
+        <td>self的维度数超过8。</td>
+      </tr>
+      <tr>
+        <td>当self为空tensor时，repeats不为空tensor，不为0维1元素，不为1维1元素。</td>
+      </tr>
+      <tr>
+        <td>当self不为空tensor，但repeats为空tensor时。</td>
       </tr>
     </tbody></table>
 

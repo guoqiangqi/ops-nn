@@ -116,7 +116,7 @@ aclnnStatus aclnnRepeatInterleaveIntWithDim(
         <td>out（aclTensor*）</td>
         <td>输出</td>
         <td>功能说明中数据复制完成的输出tensor。</td>
-        <td>数据类型需要与self一致，shape维度数量与self一致，out的shape在dim维度下的size等于repeats * self在dim维度下的size。</td>
+        <td>数据类型需要与self一致。<br>shape维度数量与self一致，out的shape在dim维度下的size等于repeats * self在dim维度下的size。</td>
         <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、BFLOAT16、FLOAT</td>
         <td>ND</td>
         <td>1-8</td>
@@ -150,10 +150,10 @@ aclnnStatus aclnnRepeatInterleaveIntWithDim(
 
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed; width: 1100px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
     <col style="width: 300px">
-    <col style="width: 150px">
-    <col style="width: 650px">
+    <col style="width: 134px">
+    <col style="width: 716px">
     </colgroup>
     <thead>
       <tr>
@@ -168,9 +168,24 @@ aclnnStatus aclnnRepeatInterleaveIntWithDim(
         <td>self或out存在空指针。</td>
       </tr>
       <tr>
-        <td>ACLNN_ERR_PARAM_INVALID</td>
-        <td>161002</td>
-        <td><ul><li>self的数据类型不在支持范围内。</li><li>self、out的数据类型不一样。</li><li>repeats不为自然数。</li><li>dim的值不在[-self的维度数量， self的维度数量-1]之间。</li><li>self的维度数超过8。</li><li>当self为0维时，不支持传入dim。</li></ul></td>
+        <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="6">161002</td>
+        <td>self的数据类型不在支持范围内。</td>
+      </tr>
+      <tr>
+        <td>self、out的数据类型不一样。</td>
+      </tr>
+      <tr>
+        <td>repeats不为自然数。</td>
+      </tr>
+      <tr>
+        <td>dim的值不在[-self的维度数量， self的维度数量-1]之间。</td>
+      </tr>
+      <tr>
+        <td>self的维度数超过8。</td>
+      </tr>
+      <tr>
+        <td>当self为0维时，不支持传入dim。</td>
       </tr>
     </tbody></table>
 
