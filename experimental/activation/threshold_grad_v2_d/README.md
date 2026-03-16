@@ -2,33 +2,33 @@
 
 ## 需求来源背景介绍
 
-### ThreSholdV2D算子实现优化
+### ThresholdGradV2D算子实现优化
 
-基于ThreSholdV2D算子历史TBE版本使用Ascend C编程语言进行优化。
+基于ThresholdGradV2D算子历史TBE版本使用Ascend C编程语言进行优化。
 
-ThreSholdV2D算子（TBE）实现路径和相关API路径
+ThresholdGradV2D算子（TBE）实现路径和相关API路径
 
-ThreSholdV2D算子实现路径为：/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl
+ThresholdGradV2D算子实现路径为：/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl
 
-ThreSholdV2D算子实现中的API路径：/usr/local/Ascend/ascend-toolkit/latest/python/site-packages/tbe/dsl
+ThresholdGradV2D算子实现中的API路径：/usr/local/Ascend/ascend-toolkit/latest/python/site-packages/tbe/dsl
 
-### ThreSholdV2D算子现状分析
+### ThresholdGradV2D算子现状分析
 
-通过对ThreSholdV2D算子TBE版本的功能分析，当前支持的能力如下：
+通过对ThresholdGradV2D算子TBE版本的功能分析，当前支持的能力如下：
 
-①输出参数为y，输入参数有1个, x是参与计算的参数，支持float16，float32，bfloat16、int32、int8、uint8  六种格式的输入, 两个attr参数threshold和value.
+①输出参数为output_backprops，输入参数有2个, input_gradient和input_feature是参与计算的参数，支持float16，float32，bfloat16、int32、int8、uint8  六种格式的输入, attr参数threshold.
 
-②ThreSholdV2D算子功能是
+②ThresholdGradV2D算子功能是
 $$
-y = 
+output_backprops = 
 \begin{cases} 
-x, & x > threshold \\
-value, & x<= threshold
+input\_ gradient, & input\_ feature > threshold \\
+0, & input\_ feature <= threshold
 \end{cases}
 $$
-不需要支持int64类型，所以不增加该逻辑分支
-ThreSholdV2D算子TBE版本的整体流程图如下图所示：
-![]()
+
+ThresholdGradV2D算子TBE版本的整体流程图如下图所示：
+![tbe.jpg](https://raw.gitcode.com/user-images/assets/7665709/c184ad3e-8a44-453d-8b49-060570d55340/tbe.jpg 'tbe.jpg')
 
 # 需求分析
 
@@ -51,10 +51,10 @@ ThreSholdV2D算子TBE版本的整体流程图如下图所示：
 |        |      |                |        |        |      |
 | ------ | ---- | -------------- | ------ | ------ | ---- |
 | 名称   | 类别 | dtype          | format | shape  | 介绍 |
-| x      | 输入 | fp16/fp32/bf16/int8/int32/uint8 | ND     | all    | 输入 |
-| value    | 输入 | float  | ND     | all      | 属性 |
+| input_gradient      | 输入 | fp16/fp32/bf16/int8/int32/uint8 | ND     | all    | 输入 |
+| input_feature      | 输入 | fp16/fp32/bf16/int8/int32/uint8 | ND     | all    | 输入 |
 | threshold    | 输入 | float  | ND     | all      | 属性 |
-| y    | 输出 | fp16/fp32/bf16/int8/int32/uint8 | ND     | 同输入 | 输出 |
+| output_backprops    | 输出 | fp16/fp32/bf16/int8/int32/uint8 | ND     | 同输入 | 输出 |
 
 1. 相关约束
 
@@ -110,7 +110,7 @@ Tile块计算：根据UB内存大小和预定义的BLOCK_SIZE及BUFFER_NUM，计
 
 数据切分：将输入数据按照计算出的Tile块大小进行切分，计算出每个core需要处理的数据块数量和最后一个block的剩余数据量。
 
-设置切分参数：将计算出的切分参数（如每个core的数据量、Tile块大小等）设置到ThreSholdV2DTilingData对象中。
+设置切分参数：将计算出的切分参数（如每个core的数据量、Tile块大小等）设置到ThresholdGradV2DTilingData对象中。
 
 这些策略确保了数据在多个核心之间的均匀分布，并且在单个核心内进行了合理的切分，以提高并行处理的效率。
 
@@ -125,12 +125,12 @@ Tile块计算：根据UB内存大小和预定义的BLOCK_SIZE及BUFFER_NUM，计
 
 进行Init和Process两个阶段，其中Process包括数据搬入（CopyIn）、计算（Compute）、搬出（CopyOut）三个阶段。
 
-1. 由于支持Ascend C开发的硬件中AscendC::ThreSholdV2D支持int32、int8、uint8、float16、float32和bfloat16数据的输入，可以将bfloat16的数据转成float32进行计算，int8和uint8转成float16，int32转换成float32，计算完成后在将精度转换回去.
+1. 由于支持Ascend C开发的硬件中AscendC::ThresholdGradV2D支持int32、int8、uint8、float16、float32和bfloat16数据的输入，可以将bfloat16的数据转成float32进行计算，int8和uint8转成float16，int32转换成float32，计算完成后在将精度转换回去.
 2. tilingkey始终为0。
 3. 会用到的API有：Cast、Select、Compare等等。
-4. Ascend C的ThreSholdV2D算子流程见下图。
-
-![]()
+4. tbe原型中是将int8和uint8转换成float32处理，但根据计算过程推测没有出现越界的问题，float16够用。
+5. Ascend C的ThresholdGradV2D算子流程见下图。
+![AscendC.jpg](https://raw.gitcode.com/user-images/assets/7665709/8eca9d95-d155-47a0-8180-da9a8c56d9c7/AscendC.jpg 'AscendC.jpg')
 
 ## 支持硬件
 
