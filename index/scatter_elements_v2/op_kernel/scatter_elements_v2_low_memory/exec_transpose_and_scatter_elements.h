@@ -82,20 +82,6 @@ public:
             // transposeVarTileForward.SetCoreNums(this->coreNums);
             // transposeVarTileForward.Process();
 
-            // auto srcLocal = this->allUbLocal.template ReinterpretCast<float>();
-            // uint64_t h = 32; //转置后。即转置前的col
-            // uint64_t w = 10;
-            // auto dstLocal = this->allUbLocal[h * w * 4].template ReinterpretCast<float>();
-            // CreateVecIndex(srcLocal, (float)(0), h * w);
-            // PIPE_V_S();
-            // TransposeFloat(dstLocal, srcLocal, h, w);
-            // PIPE_V_S();
-            // if (GetBlockIdx() == 0) {
-            //     for (uint64_t i = 0 ; i < h * w; i++) {
-            //         PRINTF("%f ", dstLocal.GetValue(i));
-            //     }
-            // }
-
         } else {
             // this->ProcessMiddleDimBatchSizeMore();
             // 调试代码
@@ -257,14 +243,14 @@ public:
             }
             SyncAll();
             
-            // 执行scatter
-            scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
-            scatterElements.SetXInfo(tileSize, this->xDim0);
-            scatterElements.SetIndicesInfo(tileSize, this->indicesDim0);
-            scatterElements.SetUpdatesInfo(tileSize, this->updatesDim0);
-            scatterElements.SetCoreNums(this->coreNums);
-            scatterElements.Process();
-            SyncAll();
+            // // 执行scatter
+            // scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
+            // scatterElements.SetXInfo(tileSize, this->xDim0);
+            // scatterElements.SetIndicesInfo(tileSize, this->indicesDim0);
+            // scatterElements.SetUpdatesInfo(tileSize, this->updatesDim0);
+            // scatterElements.SetCoreNums(this->coreNums);
+            // scatterElements.Process();
+            // SyncAll();
             
             // 转置回来
             coreId = 0;
@@ -272,7 +258,6 @@ public:
             transposeDataTileBackward.Init(xDstGm, this->xGm, this->allUbLocal);
             transposeDataTileBackward.SetShape(tileSize, this->xDim0, i * partSize, this->xDim1);
             transposeDataTileBackward.SetCoreNums(this->coreNums);
-            transposeDataTileBackward.SetGatherIndicesId(-1);
             transposeDataTileBackward.Process();
             SyncAll();
         }
