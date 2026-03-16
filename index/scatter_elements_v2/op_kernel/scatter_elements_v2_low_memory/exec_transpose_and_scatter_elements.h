@@ -321,8 +321,8 @@ public:
         if (GetBlockIdx() == 0) {
             PRINTF("ID: %u, rows: %u\n", ID, rows);
             for (uint32_t i = 0; i < blockNums; i++) {
-                for (uint32_t j = 0; j < BASE_TILE_SIZE; j++) {
-                    PRINTF("%u ", gatherIndicesLocal.GetValue(i * BASE_TILE_SIZE + j));
+                for (uint32_t j = 0; j < rows; j++) {
+                    PRINTF("%u ", gatherIndicesLocal.GetValue(i * rows + j));
                 }
                 PRINTF("\n");
             }
