@@ -24,57 +24,29 @@
 #include "quant_batch_matmul_v4_tiling_info.h"
 #include "op_host/tiling_base.h"
 
+
+#include "op_host/tiling_templates_registry.h"
+#include "common/op_host/op_tiling/tiling_type.h"
+#include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_basic_tiling.h"
+#include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling.h"
+#include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h"
+
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
 
-struct QuantBatchMatmulMsdInfo {
-    bool transA;
-    bool transB;
-    bool weightNz;
-    bool hasAntiQuantOffset;
-    bool hasBias;
-    uint32_t libApiWorkSpaceSize;
-    uint64_t groupSize;
-    uint64_t mSize;
-    uint64_t kSize;
-    uint64_t nSize;
-    uint32_t useCoreNum;
-    ge::DataType aDtype;
-    ge::DataType bDtype;
-    ge::DataType cDtype;
-    ge::DataType x1ScaleDtype;
-    ge::DataType x2ScaleDtype;
-    ge::DataType yOffsetDtype;
-    QuantBatchMatmulV4QuantType antiQuantType;
-    const char *opName;
-};
 
-WeightQuantBatchMatmulCacheTilingData
 
-class QuantBatchMatmulV4MsdTiling : public TilingBaseClass {
+class QuantBatchMatmulV4MsdTiling : public QuantBatchMatmulV3BasicTiling
+{
 public:
-    explicit QuantBatchMatmulV4MsdTiling(gert::TilingContext *context) : TilingBaseClass(context)
-    {
-        Reset();
-        if (context->GetCompileInfo() == nullptr) {
-            InitCompileInfo();
-        }
-    }
-
-    explicit QuantBatchMatmulV4MsdTiling(gert::TilingContext *context, QuantBatchMatmulV4MsdTilingData * out)
-        : TilingBaseClass(context)
-    {
-        Reset();
-        tilingData_ = out;
-        InitCompileInfo();
-    }
+    explicit QuantBatchMatmulV4MsdTiling(gert::TilingContext* contextIn)
+        : QuantBatchMatmulV3BasicTiling(contextIn), context(contextIn)
+    {}
+    QuantBatchMatmulV4MsdTiling(gert::TilingContext* contextIn, QuantBatchMatmulV3TilingData* out)
+        : QuantBatchMatmulV3BasicTiling(contextIn, out), context(contextIn)
+    {}
 
     ~QuantBatchMatmulV4MsdTiling() override = default;
-
-    void Reset(gert::TilingContext * context) override {
-        TilingBaseClass::Reset(context);
-        Reset();
-    }
 
 protected:
     bool IsCapable() override;
