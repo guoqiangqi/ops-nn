@@ -916,7 +916,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
                 AscendC::MicroAPI::Muls(mulsReg, minsReg, negAplha, mask);
                 AscendC::MicroAPI::Exp(expReg, mulsReg, mask);
                 AscendC::MicroAPI::Adds(addsReg, expReg, scalarOne, mask);
-                AscendC::MicroAPI::Div(sigmoidReg, vregX1DeF, addsReg, mask);
+                AscendC::MicroAPI::Div(sigmoidReg, minsReg, addsReg, mask);
 
                 AscendC::MicroAPI::Mins(vregX2DeF, vregX2DeF, clampLimit, mask);
                 AscendC::MicroAPI::Maxs(vregX2DeF, vregX2DeF, negClampLimit, mask);
@@ -942,7 +942,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
                 AscendC::MicroAPI::Muls(mulsReg, minsReg, negAplha, mask1);
                 AscendC::MicroAPI::Exp(expReg, mulsReg, mask1);
                 AscendC::MicroAPI::Adds(addsReg, expReg, scalarOne, mask1);
-                AscendC::MicroAPI::Div(sigmoidReg, vregX1DeF, addsReg, mask1);
+                AscendC::MicroAPI::Div(sigmoidReg, minsReg, addsReg, mask1);
 
                 AscendC::MicroAPI::Mins(vregX2DeF, vregX2DeF, clampLimit, mask1);
                 AscendC::MicroAPI::Maxs(vregX2DeF, vregX2DeF, negClampLimit, mask1);
