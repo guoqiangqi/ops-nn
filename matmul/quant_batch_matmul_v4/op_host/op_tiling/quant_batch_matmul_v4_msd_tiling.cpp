@@ -524,11 +524,11 @@ bool QuantBatchMatmulV4MsdTiling::IsCapable()
 
 ge::graphStatus QuantBatchMatmulV4MsdTiling::GetPlatformInfo()
 {
-    if (!compileInfoInit_) {
-        auto compileInfoPtr = reinterpret_cast<const QuantBatchMatmulV4CompileInfo *>(context_->GetCompileInfo());
-        OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context_->GetNodeName(), "compileInfoPtr is null");
-        compileInfo_ = *compileInfoPtr;
-    }
+    // if (!compileInfoInit_) {
+    //     auto compileInfoPtr = reinterpret_cast<const QuantBatchMatmulV4CompileInfo *>(context_->GetCompileInfo());
+    //     OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context_->GetNodeName(), "compileInfoPtr is null");
+    //     compileInfo_ = *compileInfoPtr;
+    // }
 
     aicoreParams_.blockDim = 0;
     aicoreParams_.ubSize = compileInfo_.ubSize;
