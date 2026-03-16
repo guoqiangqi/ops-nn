@@ -344,7 +344,6 @@ std::unique_ptr<Graph> AddLayerNormV4FusionPass::Replacement(const std::unique_p
 {
     OPS_LOG_D(FUSION_OP_TYPE.c_str(), "Enter AddLayerNormV4FusionPass Replacement");
     auto replace_graph_builder = es::EsGraphBuilder("replacement");
-
     std::vector<SubgraphInput> subgraph_inputs;
     match_result->ToSubgraphBoundary()->GetAllInputs(subgraph_inputs);
     std::vector<Shape> input_shapes;
@@ -352,29 +351,22 @@ std::unique_ptr<Graph> AddLayerNormV4FusionPass::Replacement(const std::unique_p
     std::vector<Format> input_formats;
     GetInputsInfo(subgraph_inputs, input_shapes, input_dtpyes, input_formats);
 
-    auto r_x1 = replace_graph_builder.CreateInput(
-        0, "x1", input_dtpyes[0], input_formats[0], input_shapes[0].GetDims());
-    auto r_x2 = replace_graph_builder.CreateInput(
-        1, "x2", input_dtpyes[1], input_formats[1], input_shapes[1].GetDims());
-    auto r_bias = replace_graph_builder.CreateInput(
-        2, "bias", input_dtpyes[2], input_formats[2], input_shapes[2].GetDims());
-    auto r_normalize_shape = replace_graph_builder.CreateInput(
-        3, "normalize_shape", input_dtpyes[3], input_formats[3], input_shapes[3].GetDims());
-
+    auto r_x1 = replace_graph_builder.CreateInput(0, "x1", input_dtpyes[0], input_formats[0], input_shapes[0].GetDims());
+    auto r_x2 = replace_graph_builder.CreateInput(1, "x2", input_dtpyes[1], input_formats[1], input_shapes[1].GetDims());
+    auto r_bias = replace_graph_builder.CreateInput(2, "bias", input_dtpyes[2], input_formats[2], input_shapes[2].GetDims());
+    auto r_normalize_shape = replace_graph_builder.CreateInput(3, "normalize_shape", input_dtpyes[3], input_formats[3], input_shapes[3].GetDims());
     int64_t current_data_index = 3;
     NodeIo layer_norm_v4_node;
     if (match_result->GetCapturedTensor(kLayerNormV4CaptureIdx, layer_norm_v4_node) != SUCCESS) {
         OPS_LOG_E(kPassName.c_str(), "get layernorm node failed.");
     }
     auto r_gamma = GetOrFillOptionalInput(
-        layer_norm_v4_node.node, r_normalize_shape, {kGammaInputIndex, 1.0f}, replace_graph_builder,
-        current_data_index);
+        layer_norm_v4_node.node, r_normalize_shape, {kGammaInputIndex, 1.0f}, replace_graph_builder,current_data_index);
     auto r_beta = GetOrFillOptionalInput(
         layer_norm_v4_node.node, r_normalize_shape, {kBetaInputIndex, 0.0f}, replace_graph_builder, current_data_index);
     float32_t epsilon;
     layer_norm_v4_node.node.GetAttr("epsilon", epsilon);
     es::AddLayerNormOutput addlayernorm = es::AddLayerNorm(r_x1, r_x2, r_gamma, r_beta, r_bias, epsilon, true);
-
     GNode addlayernorm_node = *addlayernorm.y.GetProducer();
     auto layernorm_node_format = input_formats[3];
     UpdateAddLayerNormFormat(layernorm_node_format, addlayernorm_node);
@@ -395,7 +387,6 @@ std::unique_ptr<Graph> AddLayerNormV4FusionPass::Replacement(const std::unique_p
         replaceGraph->AddControlEdge(*r_normalize_shape.GetProducer(),*addlayernorm.y.GetProducer()) != SUCCESS,
         kPassName.c_str(), "Add control edge failed.");
     OPS_LOG_I(kPassName.c_str(), "Add control edge from normalize_shape to addlayernorm.");
-
     if (InferShape(replaceGraph, subgraph_inputs) != SUCCESS) {
         OPS_LOG_E(kPassName.c_str(), "Infershape for replacement failed.");
         return nullptr;
