@@ -114,6 +114,26 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     const int64_t oneBufferGroupSize =
         splitData.gradInputBufferSize + splitData.gradInputBufferSize + splitData.outputBufferSize + splitData.outputBufferSize;
     splitData.totalBufferSize = oneBufferGroupSize * DOUBLE;
+    int64_t inputBytes =
+        highAxisAligned_ * inputColNum_ * sizeof(T);
+
+    int64_t wStageBytes =
+        highAxisAligned_ *
+        (dGradInputActual_ * hGradInputActual_ *
+        CeilAlign(wOutputActual_, (int64_t)MAX_DATA_NUM_IN_ONE_BLOCK)) * sizeof(T);
+
+    int64_t hStageBytes =
+        highAxisAligned_ *
+        (dGradInputActual_ * hOutputActual_ *
+        CeilAlign(wOutputActual_, (int64_t)MAX_DATA_NUM_IN_ONE_BLOCK)) * sizeof(T);
+
+    int64_t dStageBytes =
+        highAxisAligned_ * outputRowNumAligned_ * sizeof(T);
+
+    printf("inputBytes=%ld wStageBytes=%ld hStageBytes=%ld dStageBytes=%ld\n",
+        inputBytes, wStageBytes, hStageBytes, dStageBytes);
+    printf("gradInputBufferSize_=%ld outputBufferSize_=%ld\n",
+        gradInputBufferSize, outputBufferSize);
 }
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
