@@ -673,10 +673,9 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
         AscendC::MicroAPI::MaskReg p0;
         AscendC::MicroAPI::MaskReg p1;
         AscendC::MicroAPI::MaskReg p2;
-        AscendC::MicroAPI::MaskReg preMaskScale;
-        AscendC::MicroAPI::MaskReg maskHalf = CreateMask<uint16_t, AscendC::MicroAPI::MaskPattern::VL64>();
-        preMaskScale = AscendC::MicroAPI::CreateMask<uint32_t>();
-        AscendC::MicroAPI::MaskReg mask = CreateMask<uint16_t, AscendC::MicroAPI::MaskPattern::VL128>();
+        AscendC::MicroAPI::MaskReg maskHalf = AscendC::MicroAPI::CreateMask<uint16_t, AscendC::MicroAPI::MaskPattern::VL64>();
+        AscendC::MicroAPI::MaskReg preMaskScale = AscendC::MicroAPI::CreateMask<uint32_t>();
+        AscendC::MicroAPI::MaskReg mask = AscendC::MicroAPI::CreateMask<uint16_t>();
 
         for (uint16_t i = 0; i < loopNumScale; i++) {
             AscendC::MicroAPI::DataCopy<
