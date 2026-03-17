@@ -32,6 +32,9 @@ extern "C" __global__ __aicore__ void swiglu_mx_quant(GM_ADDR x, GM_ADDR group_i
     // Get data type information from tiling
     // For current implementation: only support FP8_E4M3FN (dst_type=2)
     // with FP16 input and FP32 computation
+#if (__NPU_ARCH__ == 3510)
+    int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+#endif
     if (TILING_KEY_IS(1000)) {
         // activate_dim=-1, axis=-1 group_index不存在
         SwigluMxQuant::SwigluMxQuantLastLast<DTYPE_X, DTYPE_Y, int32_t, false> op;
@@ -50,5 +53,8 @@ extern "C" __global__ __aicore__ void swiglu_mx_quant(GM_ADDR x, GM_ADDR group_i
         op.Init(x, group_index,y, mxscale, usrWorkspace, &tilingData, &pipe);
         op.Process();
     }
+#if (__NPU_ARCH__ == 3510)
+    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
+#endif
 }
 

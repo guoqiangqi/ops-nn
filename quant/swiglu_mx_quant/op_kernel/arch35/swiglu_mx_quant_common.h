@@ -16,6 +16,8 @@
 #ifndef SWIGLU_MX_QUANT_COMMON_H
 #define SWIGLU_MX_QUANT_COMMON_H
 
+#define FLOAT_OVERFLOW_MODE_CTRL 60
+
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "op_kernel/math_util.h"
