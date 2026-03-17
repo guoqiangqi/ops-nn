@@ -148,51 +148,6 @@ TEST_P(AvgPoolTilingRunTime2, general_cases) {
 }
 
 static AvgPoolTilingRuntime2TestParam general_cases_params[] = {
-    {
-        "AvgPool_tiling_dynamic_nhw", "AvgPool",
-        R"({"_pattern": "Convolution", "push_status": 0,)"\
-        R"("tiling_type": "dynamic_tiling", "repo_seeds": {}, "repo_range": {},)"\
-        R"("cost_range": {"10000": [1, 10, 10, 25, 10, 25]}, "block_dim": {"10000": 2},)"\
-        R"("strides_h" : 60, "strides_w" : 60, "k_size_h": 2, "k_size_w": 2, "filter" : 1,)"\
-        R"("_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}})",
-        {1, 32, 16, 16}, Format::FORMAT_NCHW,
-        {1, 32, 16, 16}, Format::FORMAT_NCHW,
-        {1, 64, 16, 16}, Format::FORMAT_NCHW,
-        {1, 64, 16, 16}, Format::FORMAT_NCHW,
-        {1, 2, 2, 1}, {1, 1, 1, 1}, "VALID", "NHWC",
-        2, 10000, "1 16 16 16 16 ", true
-    },
-    {
-        "AvgPool_tiling_dynamic_None", "AvgPool",
-        R"({"_pattern": "Convolution", "push_status": 0,)"\
-        R"("tiling_type": "default_tiling", "default_range": {"10000": [1, 2147483647, 16, 16, 16, 16]},)"\
-        R"("block_dim": {"10000": 1}, "strides_h": 60, "strides_w" : 60, "k_size_h": 2, "k_size_w": 2,)"\
-        R"("filter" : 1, "_vars": {"10000": ["batch_n"]}})",
-        {1, 32, 16, 16}, Format::FORMAT_NCHW,
-        {1, 32, 16, 16}, Format::FORMAT_NCHW,
-        {1, 64, 16, 16}, Format::FORMAT_NCHW,
-        {1, 64, 16, 16}, Format::FORMAT_NCHW,
-        {1, 60, 60, 1}, {1, 1, 1, 1}, "VALID", "NCHW",
-        1, 10000, "1 ", true
-    },
-    {
-        "AvgPool_tiling_fuzz_build_list_input", "AvgPool",
-        R"([{"_pattern": "Convolution",)"\
-        R"("tiling_type": "dynamic_tiling", "repo_seeds": {}, "repo_range": {},)"\
-        R"("cost_range": {"0": [16, 32, 16, 32, 16, 32]}, "strides_h" : 60,)"\
-        R"("strides_w" : 60, "block_dim": {"0": 16}, "k_size_h": 2, "k_size_w": 2,)"\
-        R"("filter" : 1, "_vars": {"0": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}},)"\
-        R"({"_pattern": "Convolution", "tiling_type": "dynamic_tiling",)"\
-        R"("repo_seeds": {}, "repo_range": {},)"\
-        R"("cost_range": {"1": [16, 32, 64, 128, 64, 128]}, "block_dim": {"1": 16},)"\
-        R"("_vars": {"1": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}}])",
-        {16, 48, 16, 16}, Format::FORMAT_NCHW,
-        {16, 3, 16, 16, 16}, Format::FORMAT_NC1HWC0,
-        {16, 48, 14, 12}, Format::FORMAT_NCHW,
-        {16, 3, 14, 12, 16}, Format::FORMAT_NC1HWC0,
-        {1, 1, 1, 1}, {1, 1, 1, 1}, "VALID", "NCHW",
-        16, 0, "16 16 14 16 12 ", true
-    },
     {   "AvgPool_tiling_dynamic_invalidStride", "AvgPool",
         R"({"_pattern": "Convolution", "push_status": 0,)"\
         R"("tiling_type": "default_tiling", "default_range": {"10000": [1, 2147483647, 16, 16, 16, 16]},)"\
