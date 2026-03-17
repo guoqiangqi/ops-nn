@@ -1,0 +1,47 @@
+Reading test metadata from /mnt/workspace/code/ops-nn/norm/add_rms_norm_dynamic_mx_quant/tests/boundary/results/dtype_bf16_fp4e1m2/test_meta.txt
+  AlignedStrides: num_col_align=128, y_ub_stride=128, scale_ub_stride=32
+Parameters: rows=2, cols=128, dst_type=41 (FP4_E1M2), input_dtype=bf16, scale_alg=0
+Loading fp32 source data from binary files...
+
+Golden computation completed.
+  x_out shape: (2, 128) (bf16)
+  y shape:     (2, 128) (FP4_E1M2)
+  y_scale shape: (2, 4) (fp8_e8m0)
+  Golden outputs saved to /mnt/workspace/code/ops-nn/norm/add_rms_norm_dynamic_mx_quant/tests/boundary/results/dtype_bf16_fp4e1m2/golden/
+
+============================================================
+Comparing device outputs with golden reference
+============================================================
+
+=== x_out (residual) (bf16) comparison ===
+  Shape:              (2, 128)
+  Exact bit match:    256/256 (100.0%)
+  Max absolute error: 0.000000e+00
+  Max relative error: 0.000000e+00
+  Cosine similarity:  1.0000000000
+
+=== y (quantised) (fp4_e1m2) comparison ===
+  Shape:              (2, 128)
+  Exact bit match:    251/256 (98.0%)
+  Max absolute error: 2.500000e-01
+  Max relative error: 1.000000e+00
+  Cosine similarity:  0.9984319503
+
+=== y_scale (fp8_e8m0 scale) comparison ===
+  Shape:              (2, 4)
+  Exact bit match:    8/8 (100.0%)
+  Max bit difference: 0 ULP
+  Golden scales:      [1.  0.5 1.  1.  2.  1.  1.  1. ]
+  Actual scales:      [1.  0.5 1.  1.  2.  1.  1.  1. ]
+
+============================================================
+PRECISION SUMMARY
+============================================================
+  Test case:   bf16 -> FP4_E1M2
+  x_out:   cos_sim=1.0000000000  max_abs=0.000000e+00  PASS=True
+  y:       cos_sim=0.9984319503  max_abs=2.500000e-01  PASS=True (threshold>0.9)
+  y_scale: exact_or_1ulp=PASS
+
+  OVERALL: PASS
+
+  Report saved to /mnt/workspace/code/ops-nn/norm/add_rms_norm_dynamic_mx_quant/tests/boundary/results/dtype_bf16_fp4e1m2/precision_result.json

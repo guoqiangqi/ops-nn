@@ -1,0 +1,9 @@
+# cannsim 运行时产物（不提交）
+*.bin
+test_aclnn_add_rms_norm_dynamic_mx_quant
+route_table.txt
+rtb_debug.txt
+precision_result.json
+test_meta.txt
+golden/
+cannsim_output.txt

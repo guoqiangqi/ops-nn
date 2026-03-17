@@ -1,0 +1,13 @@
+rows=128
+cols=32
+scale_num=1
+is_fp4=0
+dst_type=36
+input_dtype=bf16
+quant_alg=0
+round_mode=rint
+use_beta=0
+data_mode=12
+num_col_align=32
+y_ub_stride=256
+scale_ub_stride=32
