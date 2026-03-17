@@ -59,35 +59,10 @@ outputDataNum = inputNum // 输出 backprops 总元素数，与 gradients 完全
 #### 1)分核策略  
 优先使用满核的原则，结合 32B 内存对齐规则（BLOCK_SIZE=32），按高维度优先级拆分数据：
 维度拆分优先级：优先拆分 N 维度，N 维度无法均分则拆分 H 维度，其次为 W、C1 维度；C0 维度（昇腾硬件最小计算粒度）不拆分，保留在单个核心内处理。  
-核数分配规则：  
-计算 32B 对齐的输入总块数：totalInputBlockNum = (inputNum * inputBytes + BLOCK_SIZE - 1) / BLOCK_SIZE  
-核心数边界约束：  
-若单块数据量（BLOCK_SIZE/inputBytes）≥inputNum，强制核数 = 1，避免资源浪费；  
-若可用核心数 coreNum 超过 totalInputBlockNum，核数取 totalInputBlockNum；  
-核间数据分配：  
-everyCoreBlockNum = totalInputBlockNum /coreNum// 每个核心基础处理块数  
-tailBlockNum = totalInputBlockNum % coreNum // 需要额外处理块的核数  
-smallCoreDataNum = (everyCoreBlockNum * BLOCK_SIZE) /inputBytes// 小核处理元素数  
-bigCoreDataNum = ((everyCoreBlockNum + 1) * BLOCK_SIZE) /inputBytes// 大核处理元素数  
-前 tailBlockNum 个核心处理 bigCoreDataNum 个元素，其余核心处理 smallCoreDataNum 个元素；若核间能均分，所有核心处理的数据块大小一致。  
+
 #### 2)数据分块和内存优化策略
 充分使用 UB 空间的原则，兼顾 Double Buffer 机制（BUFFER_NUM=2）、不同精度适配及昇腾 C0 维度对齐规则：需考虑不同硬件的 UB 大小差异、Double Buffer 机制、多数据类型内存占用，以及 C0 对齐规则（float16/bfloat16=C0_16、float32/int32=C0_8、int8/uint8=C0_32），综合优化单核内切分大小。  
-获取 UB 内存大小：ascendcPlatform.GetCoreMemSize (platform_ascendc::CoreMemType::UB, ubSize)  
-按数据类型及 C0 对齐分配 UB 分块数（保证硬件指令兼容性）：  
-float16/bfloat16：UB_DATA_NUM = ubSize / (2 * 16) / BUFFER_NUM // C0=16，单元素 2 字节  
-float32/int32：UB_DATA_NUM = ubSize / (4 * 8) / BUFFER_NUM // C0=8，单元素 4 字节  
-int8/uint8：UB_DATA_NUM = ubSize / (1 * 32) / BUFFER_NUM // C0=32，单元素 1 字节  
-计算分块基础参数（兼容不同数据类型）：  
-tileBlockNum = UB_DATA_NUM // 考虑 Double Buffer 的单核 UB 分块数（基于 C0 对齐）  
-tileDataNum = tileBlockNum * C0_SIZE // 单核单次处理元素数（C0_SIZE 为对应类型的 C0 值）
-计算 32B 对齐的输入总长度：  
-inputLengthAlgin32 = (((inputNum * inputBytes) + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE  
-计算单核分块数量：  
-smallTileNum = smallCoreDataNum /tileDataNum// 小核分块数  
-finalSmallTileNum = (smallCoreDataNum % tileDataNum == 0) ? smallTileNum : smallTileNum + 1 // 小核最终分块数  
-bigTileNum = bigCoreDataNum /tileDataNum// 大核分块数  
-finalBigTileNum = (bigCoreDataNum % tileDataNum == 0) ? bigTileNum : bigTileNum + 1 // 大核最终分块数  
-对于每个核心，按照 tileDataNum 大小分块处理数据：每次从全局内存搬运 tileDataNum 个 gradients 和 mask 元素到 UB（一次加载），在 UB 内完成逐元素条件选择计算后，将 tileDataNum 个 backprops 元素写回全局内存（一次写回）；若为动态形状（维度为未知值），设置默认分块参数（inputNum=-1，tileDataNum 默认按 float16/C0=16 计算）兜底。  
+
 #### 3)tilingkey规划策略
 由于 ReluGradV2 算子为标准 Elemwise 算子，计算模式固定，结合 AscendC 标准 TilingKey 生成规范，采用极简的标准化策略：tilingKey = GET_TPL_TILING_KEY (0) // 基于 Elemwise 模板的标准化 TilingKey，替代自定义拼接逻辑同时需将 BlockDim 设置为实际使用的核心数（coreNum），并在 TilingKey 中补充 C0 对齐粒度、数据类型标识，保证核数分配及分块规则正确。  
 
