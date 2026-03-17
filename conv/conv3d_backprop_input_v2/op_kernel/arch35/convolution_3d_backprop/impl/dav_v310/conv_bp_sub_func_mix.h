@@ -1388,7 +1388,7 @@ __aicore__ inline void CrossCoreSetHeadForMix(Intf *self)
             CrossCoreSetFlag<SYNC_MODE, PIPE_MTE3>(FLAG_FIXP_ID);
         }
     }
-    if ASCEND_IS_AIV {
+    if ASCEND_IS_AIC {
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
             CrossCoreSetFlag<SYNC_MODE, PIPE_MTE1>(FLAG_MTE1_ID_2);
             CrossCoreSetFlag<SYNC_MODE, PIPE_MTE1>(FLAG_MTE1_ID_2 + CROSS_CORE_FLAG_ID_MAX);
