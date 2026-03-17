@@ -100,7 +100,7 @@ public:
             ndDmaParams.loopInfo.loopDstStride[0] = 1;
             ndDmaParams.loopInfo.loopDstStride[1] = static_cast<uint32_t>(baseMN_);
             ndDmaParams.loopInfo.loopSize[0] = static_cast<uint32_t>(baseMN_);
-            ndDmaParams.loopInfo.loopSize[1] = static_cast<uint32_t>(baseK_);
+            ndDmaParams.loopInfo.loopSize[1] = static_cast<uint32_t>(currentK_);
             ndDmaParams.loopInfo.loopLpSize[0] = 0;
             ndDmaParams.loopInfo.loopLpSize[1] = 0;
             ndDmaParams.loopInfo.loopRpSize[0] = 0;
@@ -113,7 +113,7 @@ public:
             ndDmaParams.loopInfo.loopDstStride[0] = 1;
             ndDmaParams.loopInfo.loopDstStride[1] = static_cast<uint32_t>(baseK_);
             ndDmaParams.loopInfo.loopSize[0] = static_cast<uint32_t>(baseK_);
-            ndDmaParams.loopInfo.loopSize[1] = static_cast<uint32_t>(baseMN_);
+            ndDmaParams.loopInfo.loopSize[1] = static_cast<uint32_t>(tailMN_);
             ndDmaParams.loopInfo.loopLpSize[0] = 0;
             ndDmaParams.loopInfo.loopLpSize[1] = 0;
             ndDmaParams.loopInfo.loopRpSize[0] = 0;
@@ -177,7 +177,6 @@ public:
         const AscendC::GlobalTensor<float>& cGlobal, const AscendC::GlobalTensor<float>& aGlobal,
         const AscendC::GlobalTensor<float>& bGlobal, const AscendC::GlobalTensor<float>& biasGlobal)
     {
-        // 这些地址偏移可以在tiling侧算好
         uint64_t ubOffsetAPing = 0;
         uint64_t ubOffsetBPing = baseMN_ * baseK_ + ubOffsetAPing;
         uint64_t ubOffsetAPong = baseMN_ * baseK_ + ubOffsetBPing;
@@ -192,16 +191,13 @@ public:
         // k累加地址 ubOffsetC 需要清0
         AscendC::Duplicate<float>(ubLocal_[ubOffsetC], 0, static_cast<int32_t>(baseMN_ * baseK_));
         for (uint64_t j = 0; j < loopK_; ++j) {
-            currentK_ = baseK_;
+            currentK_ = (j + 1 == loopK_) ? tailK_ : baseK_;
             if (j == loopK_ - 1) {
-                currentK_ = tailK_;
                 // 尾轮不允许脏数据污染
                 AscendC::Duplicate<float>(ubLocal_[ubOffsetB[j & 0x1]], 0, static_cast<int32_t>(baseMN_ * baseK_));
                 AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(0x2);
                 AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(0x2);
             }
-            AscendC::SetFlag<AscendC::HardEvent::S_MTE2>(0x0);
-            AscendC::WaitFlag<AscendC::HardEvent::S_MTE2>(0x0);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(j & 0x1);
             if (m_ == 1) {
                 CopyInA(aGlobal[j * baseK_], ubLocal_[ubOffsetA[j & 0x1]]);
