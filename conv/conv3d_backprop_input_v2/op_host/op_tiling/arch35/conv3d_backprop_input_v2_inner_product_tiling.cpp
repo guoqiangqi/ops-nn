@@ -427,9 +427,186 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(
     tilingData_.params.coreNum = std::min(totalCnt, static_cast<uint64_t>(coreNum_));
 }
 
+bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
+{
+    std::shared_ptr<void> inputArgs = nullptr;
+    std::size_t inputArgsSize = 0;
+    if (!GetTilingInputArgs(inputArgs, inputArgsSize)) {
+        return false;
+    }
+
+    std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = nullptr;
+    std::string socVersion = std::to_string(static_cast<uint64_t>(context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->soc_version));
+    uint32_t ret = Ops::NN::QueryBank(
+        inputArgs.get(), inputArgsSize, "Conv3DbackpropInputV2", socVersion, coreNum_, tuningTiling);
+    if (ret != VALID_VALUE || tuningTiling == nullptr) {
+        return false;
+    }
+    return TranslateTunnerTiling(tuningTiling);
+}
+
+bool Conv3DDXV2InnerProductTiling::GetTilingInputArgs(std::shared_ptr<void>& inputArgs, std::size_t& inputArgsSize)
+{
+    std::shared_ptr<tuningtiling::Conv3DBackpropInputArgs> conv3DBackpropInput = nullptr;
+    try {
+        conv3DBackpropInput = std::make_shared<tuningtiling::Conv3DBackpropInputArgs>();
+    } catch (const std::bad_alloc& e) {
+        OP_LOGI(context_, "Failed to allocate memory for Conv3DBackpropInputArgs, error: %s", e.what());
+        return false;
+    }
+
+    conv3DBackpropInput->batch_n = runInfo_.batch_n;
+    conv3DBackpropInput->groups = runInfo_.groups;
+    conv3DBackpropInput->dedx_d = runInfo_.dedx_d;
+    conv3DBackpropInput->dedx_cin = runInfo_.dedx_cin;
+    conv3DBackpropInput->dedx_h = runInfo_.dedx_h;
+    conv3DBackpropInput->dedx_w = runInfo_.dedx_w;
+    conv3DBackpropInput->dedy_d = runInfo_.dedy_d;
+    conv3DBackpropInput->dedy_cout = runInfo_.dedy_cout;
+    conv3DBackpropInput->dedy_h = runInfo_.dedy_h;
+    conv3DBackpropInput->dedy_w = runInfo_.dedy_w;
+    conv3DBackpropInput->kernel_d = runInfo_.kernel_d;
+    conv3DBackpropInput->kernel_h = runInfo_.kernel_h;
+    conv3DBackpropInput->kernel_w = runInfo_.kernel_w;
+    conv3DBackpropInput->stride_d = runInfo_.stride_d;
+    conv3DBackpropInput->stride_h = runInfo_.stride_h;
+    conv3DBackpropInput->stride_w = runInfo_.stride_w;
+    conv3DBackpropInput->pad_h = runInfo_.pad_h;
+    conv3DBackpropInput->pad_t = runInfo_.pad_t;
+    conv3DBackpropInput->pad_u = runInfo_.pad_u;
+    conv3DBackpropInput->pad_d = runInfo_.pad_d;
+    conv3DBackpropInput->pad_l = runInfo_.pad_l;
+    conv3DBackpropInput->pad_r = runInfo_.pad_r;
+    conv3DBackpropInput->dilation_d = runInfo_.dilation_d;
+    conv3DBackpropInput->dilation_h = runInfo_.dilation_h;
+    conv3DBackpropInput->dilation_w = runInfo_.dilation_w;
+    conv3DBackpropInput->backprop_pad_h = runInfo_.backprop_pad_h;
+    conv3DBackpropInput->backprop_pad_t = runInfo_.backprop_pad_t;
+    conv3DBackpropInput->backprop_pad_u = runInfo_.backprop_pad_u;
+    conv3DBackpropInput->backprop_pad_d = runInfo_.backprop_pad_d;
+    conv3DBackpropInput->backprop_pad_l = runInfo_.backprop_pad_l;
+    conv3DBackpropInput->backprop_pad_r = runInfo_.backprop_pad_r;
+    conv3DBackpropInput->hf32_flag = runInfo_.hf32_flag;
+    conv3DBackpropInput->a_dtype_bytes = runInfo_.a_dtype_bytes;
+    conv3DBackpropInput->b_dtype_bytes = runInfo_.b_dtype_bytes;
+    conv3DBackpropInput->c_dtype_bytes = runInfo_.c_dtype_bytes;
+    conv3DBackpropInput->outBackpropFormat = runInfo_.outBackpropFormat;
+    conv3DBackpropInput->filterFormat = runInfo_.filterFormat;
+    conv3DBackpropInput->yFormat = runInfo_.yFormat;
+
+    inputArgs = conv3DBackpropInput;
+    inputArgsSize = sizeof(tuningtiling::Conv3DBackpropInputArgs);
+
+    return true;
+}
+
+bool Conv3DDXV2InnerProductTiling::TranslateTunnerTiling(tuningtiling::TuningTilingDefPtr &tuningTiling)
+{
+    auto tunnerTiling = std::static_pointer_cast<tuningtiling::Conv3DBackpropInputTunnerTiling>(tuningTiling);
+    if (tunnerTiling == nullptr) {
+        return false;
+    }
+
+    TranslateRunInfoData();
+    TranslateTuningData(tunnerTiling);
+
+    return true;
+}
+
+void Conv3DDXV2InnerProductTiling::TranslateRunInfoData() {
+    tilingData_.conv3DDxTiling.hf32Flag = runInfo_.hf32_flag;
+    tilingData_.conv3DDxTiling.batch = runInfo_.batch_n;
+    tilingData_.conv3DDxTiling.cin = runInfo_.dedx_cin;
+    tilingData_.conv3DDxTiling.cout = runInfo_.dedy_cout;
+    tilingData_.conv3DDxTiling.dout = runInfo_.dout_dtype_bytes;
+    tilingData_.conv3DDxTiling.ho = runInfo_.dedx_h;
+    tilingData_.conv3DDxTiling.wo = runInfo_.dedx_w;
+    tilingData_.conv3DDxTiling.di = runInfo_.dedx_d;
+    tilingData_.conv3DDxTiling.hi = runInfo_.dedx_h;
+    tilingData_.conv3DDxTiling.wi = runInfo_.dedx_w;
+    tilingData_.conv3DDxTiling.dk = runInfo_.kernel_d;
+    tilingData_.conv3DDxTiling.hk = runInfo_.kernel_h;
+    tilingData_.conv3DDxTiling.wk = runInfo_.kernel_w;
+    tilingData_.conv3DDxTiling.group = runInfo_.groups;
+    tilingData_.conv3DDxTiling.oriGroup = runInfo_.ori_groups;
+    tilingData_.conv3DDxTiling.strideD = runInfo_.stride_d;
+    tilingData_.conv3DDxTiling.strideH = runInfo_.stride_h;
+    tilingData_.conv3DDxTiling.strideW = runInfo_.stride_w;
+    tilingData_.conv3DDxTiling.padFront = runInfo_.pad_h;
+    tilingData_.conv3DDxTiling.padBack = runInfo_.pad_t;
+    tilingData_.conv3DDxTiling.padUp = runInfo_.pad_u;
+    tilingData_.conv3DDxTiling.padDown = runInfo_.pad_d;
+    tilingData_.conv3DDxTiling.padLeft = runInfo_.pad_l;
+    tilingData_.conv3DDxTiling.padRight = runInfo_.pad_r;
+    tilingData_.conv3DDxTiling.backpropPadTail = runInfo_.backprop_pad_t;
+    tilingData_.conv3DDxTiling.backpropPadUp = runInfo_.backprop_pad_u;
+    tilingData_.conv3DDxTiling.backpropPadDown = runInfo_.backprop_pad_d;
+    tilingData_.conv3DDxTiling.backpropPadLeft = runInfo_.backprop_pad_l;
+    tilingData_.conv3DDxTiling.backpropPadRight = runInfo_.backprop_pad_r;
+    tilingData_.conv3DDxTiling.dilationD = runInfo_.dilation_d;
+    tilingData_.conv3DDxTiling.dilationH = runInfo_.dilation_h;
+    tilingData_.conv3DDxTiling.dilationW = runInfo_.dilation_w;
+}
+    
+void Conv3dBaseTiling::TranslateTuningData(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunnerTiling> tunnerTiling) {
+    tilingData_.conv3DDxTiling.al0Pbuffer = tunnerTiling->al0Pbuffer;
+    tilingData_.conv3DDxTiling.bl0Pbuffer = tunnerTiling->bl0Pbuffer;
+    tilingData_.conv3DDxTiling.cl0Pbuffer = tunnerTiling->cl0Pbuffer;
+    tilingData_.conv3DDxTiling.al1Pbuffer = tunnerTiling->al1Pbuffer;
+    tilingData_.conv3DDxTiling.bl1Pbuffer = tunnerTiling->bl1Pbuffer;
+    tilingData_.conv3DDxTiling.iterateOrder = tunnerTiling->iterateOrder;
+    tilingData_.conv3DDxTiling.c0 = tunnerTiling->c0;
+    tilingData_.conv3DDxTiling.c0BitsA = tunnerTiling->c0BitsA;
+    tilingData_.conv3DDxTiling.c0BitsB = tunnerTiling->c0BitsB;
+    tilingData_.conv3DDxTiling.enlarge = tunnerTiling->enlarge;
+    tilingData_.conv3DDxTiling.initOutputFlag = tunnerTiling->initOutputFlag;
+    tilingData_.conv3DDxTiling.isBiasFullLoad = tunnerTiling->isBiasFullLoad;
+    tilingData_.conv3DDxTiling.enableVecTrans = tunnerTiling->enableVecTrans;
+    tilingData_.conv3DDxTiling.enableFullLoad = tunnerTiling->enableFullLoad;
+    tilingData_.conv3DDxTiling.quantMode = tunnerTiling->quantMode;
+    tilingData_.conv3DDxTiling.cinG = tunnerTiling->cinG;
+    tilingData_.conv3DDxTiling.coutG = tunnerTiling->coutG;
+    tilingData_.conv3DDxTiling.cout1 = tunnerTiling->cout1;
+    tilingData_.conv3DDxTiling.cin1 = tunnerTiling->cin1;
+    tilingData_.conv3DDxTiling.cout1G = tunnerTiling->cout1G;
+    tilingData_.conv3DDxTiling.cin1G = tunnerTiling->cin1G;
+    tilingData_.conv3DDxTiling.singleCoreGroup = tunnerTiling->singleCoreGroup;
+    tilingData_.conv3DDxTiling.singleCoreCout = tunnerTiling->singleCoreCout;
+    tilingData_.conv3DDxTiling.singleCoreCin = tunnerTiling->singleCoreCin;
+    tilingData_.conv3DDxTiling.singleCoreDin = tunnerTiling->singleCoreDin;
+    tilingData_.conv3DDxTiling.baseM = tunnerTiling->baseM;
+    tilingData_.conv3DDxTiling.baseK = tunnerTiling->baseK;
+    tilingData_.conv3DDxTiling.baseN = tunnerTiling->baseN;
+    tilingData_.conv3DDxTiling.stepM = tunnerTiling->stepM;
+    tilingData_.conv3DDxTiling.stepN = tunnerTiling->stepN;
+    tilingData_.conv3DDxTiling.stepKa = tunnerTiling->stepKa;
+    tilingData_.conv3DDxTiling.stepKb = tunnerTiling->stepKb;
+    tilingData_.conv3DDxTiling.singleIterateDk = tunnerTiling->singleIterateDk;
+    tilingData_.conv3DDxTiling.singleCoreBatch = tunnerTiling->singleCoreBatch;
+    tilingData_.conv3DDxTiling.singleCoreM = tunnerTiling->singleCoreM;
+    tilingData_.conv3DDxTiling.enRelu = tunnerTiling->enRelu;
+    tilingData_.params.coreNum = tunnerTiling->coreNum;
+    tilingData_.conv3DDxKSTiling.kSCoutFullLoad = tunnerTiling->kSCoutFullLoad;
+    tilingData_.conv3DDxKSTiling.kSUseWorkSpace = tunnerTiling->kSUseWorkSpace;
+
+    loadB1Condition_ = tunnerTiling->loadB1Condition;
+    loadB2Condition_ = tunnerTiling->loadB2Condition;
+    if (tilingData_.conv3DDxTiling.enlarge == 1) {
+        groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
+    } else {
+        groupConvMode_ = TILING_GROUP_MODE_ENLARGE;
+    }
+}
+
 ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable inneProduct tiling");
+
+    if (Conv3DDXV2InnerProductTiling::GetTilingFromRepo()) {
+        OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: get tiling from knowledge_tiling.");
+        PrintTilingData();
+        return ge::GRAPH_SUCCESS;
+    }
 
     // 更新并设置L0基本块
     L0TilingParams l0Params;
