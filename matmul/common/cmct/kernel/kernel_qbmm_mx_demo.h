@@ -69,10 +69,14 @@ public:
     using BlockOffset = AscendC::Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
     using BlockSchedulerParams = typename BlockSchedulerOp::Params;
 
-    using MakeLayoutA = AscendC::Std::conditional_t<transA, AscendC::Te::DNLayoutFormat<AType>, AscendC::Te::NDLayoutFormat<AType>>;
-    using MakeLayoutB = AscendC::Std::conditional_t<transB, AscendC::Te::DNLayoutFormat<BType>, AscendC::Te::NDLayoutFormat<BType>>;
-    using MakeLayoutScaleA = AscendC::Std::conditional_t<transA, AscendC::Te::ScaleADNLayoutFormat<fp8_e8m0_t>, AscendC::Te::ScaleANDLayoutFormat<fp8_e8m0_t>>;
-    using MakeLayoutScaleB = AscendC::Std::conditional_t<transB, AscendC::Te::ScaleBDNLayoutFormat<fp8_e8m0_t>, AscendC::Te::ScaleBNDLayoutFormat<fp8_e8m0_t>>;
+    using MakeLayoutA =
+        AscendC::Std::conditional_t<transA, AscendC::Te::DNLayoutFormat<AType>, AscendC::Te::NDLayoutFormat<AType>>;
+    using MakeLayoutB =
+        AscendC::Std::conditional_t<transB, AscendC::Te::DNLayoutFormat<BType>, AscendC::Te::NDLayoutFormat<BType>>;
+    using MakeLayoutScaleA = AscendC::Std::conditional_t<
+        transA, AscendC::Te::ScaleADNLayoutFormat<fp8_e8m0_t>, AscendC::Te::ScaleANDLayoutFormat<fp8_e8m0_t>>;
+    using MakeLayoutScaleB = AscendC::Std::conditional_t<
+        transB, AscendC::Te::ScaleBDNLayoutFormat<fp8_e8m0_t>, AscendC::Te::ScaleBNDLayoutFormat<fp8_e8m0_t>>;
 
     struct QBMMTiling {
         uint32_t batchA1;
@@ -131,7 +135,7 @@ private:
     __gm__ AType* aGmAddr_;
     __gm__ BType* bGmAddr_;
     __gm__ CType* cGmAddr_;
-    __gm__ BiasType* biasGmAddr_ = nullptr;  // 可选输入，直接初始化
+    __gm__ BiasType* biasGmAddr_ = nullptr; // 可选输入，直接初始化
     __gm__ fp8_e8m0_t* pertokenScaleGmAddr_;
     __gm__ fp8_e8m0_t* scaleGmAddr_;
 
@@ -258,7 +262,9 @@ QBMM_MX_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::AddBatchOffset(const Params& params)
 {
     ResetGmAddr(params);
-    aGmAddr_ += batchAOffset_ * params.problemShape.m * params.problemShape.k;
+    constexpr bool isFp4Type = AscendC::IsSameType<AType, fp4x2_e2m1_t>::value;
+    constexpr uint64_t sizeShift = isFp4Type ? 1 : 0;
+    aGmAddr_ += (batchAOffset_ * params.problemShape.m * params.problemShape.k) >> sizeShift;
     if constexpr (FormatB == CubeFormat::NZ) {
         if constexpr (transB) {
             bGmAddr_ += batchBOffset_ * Cmct::Gemm::CeilDiv(params.problemShape.k, C0_SIZE_B8) *
@@ -270,7 +276,7 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::AddBatchOf
                         C0_SIZE_B8;
         }
     } else {
-        bGmAddr_ += batchBOffset_ * params.problemShape.n * params.problemShape.k;
+        bGmAddr_ += (batchBOffset_ * params.problemShape.n * params.problemShape.k) >> sizeShift;
     }
     cGmAddr_ += batchCOffset_ * params.problemShape.m * params.problemShape.n;
     if (isBiasThreeDim_) {
@@ -283,11 +289,9 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
     const Params& params, BlockSchedulerOp& bs, uint64_t restBatch, bool isTailRound)
 {
     auto layoutA = MakeLayoutA{}(params.problemShape.m, params.problemShape.k);
-    auto layoutScaleA =
-        MakeLayoutScaleA{}(params.problemShape.m, Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2);
+    auto layoutScaleA = MakeLayoutScaleA{}(params.problemShape.m, Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2);
     auto layoutB = MakeLayoutB{}(params.problemShape.k, params.problemShape.n);
-    auto layoutScaleB =
-        MakeLayoutScaleB{}(Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2, params.problemShape.n);
+    auto layoutScaleB = MakeLayoutScaleB{}(Cmct::Gemm::CeilDiv(params.problemShape.k, 64) * 2, params.problemShape.n);
     auto gmA = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(aGmAddr_), layoutA);
     auto gmScaleA = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(pertokenScaleGmAddr_), layoutScaleA);
     auto gmB = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr(bGmAddr_), layoutB);
@@ -300,7 +304,7 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
     BlockCoord blockIdx;
     int64_t mPos = 0L;
     int64_t nPos = 0L;
-    constexpr int64_t kPos = 0L;  // 不切K，所以坐标是0
+    constexpr int64_t kPos = 0L; // 不切K，所以坐标是0
     while (bs.GetTileIdx(blockIdx)) {
         BlockShape singleShape = bs.template GetBlockShape<
             QuantBatchMatmul::QuantMode::MX_PERGROUP_MODE, QuantBatchMatmul::QuantMode::MX_PERGROUP_MODE, FormatB>(

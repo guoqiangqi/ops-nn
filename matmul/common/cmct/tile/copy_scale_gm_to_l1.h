@@ -26,7 +26,6 @@ using AscendC::Te::IsScaleANDFormat;
 using AscendC::Te::IsScaleBNDFormat;
 using AscendC::Te::IsZZFormat;
 using AscendC::Te::MX_SCALE_K0;
-using AscendC::Te::ZeroCoord2DType;
 
 namespace Cmct::Gemm::Tile {
 // TODO: VerifyingDataCopyTemplate
