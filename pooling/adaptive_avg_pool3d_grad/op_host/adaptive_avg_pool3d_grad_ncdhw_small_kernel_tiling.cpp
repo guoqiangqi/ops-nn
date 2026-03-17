@@ -15,7 +15,6 @@
  */
 
 #include "adaptive_avg_pool3d_grad_ncdhw_small_kernel_tiling.h"
-#include <iostream>
 
 namespace optiling {
 using namespace AdaptiveAvgPool3dGradOp;
@@ -51,16 +50,16 @@ void AdaptiveAvgPool3dGradTilingBigKernel::InitializationVars()
     // 一个 vreg 能装下多少个 T
     baseData.proDataNumInOneBeatT2 = baseData.vRegSize / baseData.inputBytes;
 
-    // N*C
+    // N * C
     baseData.inputNCSize = gradOutputN * gradOutputC;
 }
 
 void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
 {
-    const int64_t transRowAlign = TRANS_ADDR_LEN;                // 16
+    const int64_t transRowAlign = TRANS_ADDR_LEN;                 // 16
     const int64_t transColAlign = baseData.maxDataNumInOneBlock; // fp32=8, fp16/bf16=16
 
-    // 当前输出 tile 反推覆盖到的 gradInput patch 尺寸
+    // 当前 output inner tile 覆盖到的 source patch 最大尺寸（按 inner 估算，tail 不会更大）
     const int64_t dInputInner =
         Ops::Base::CeilDiv(splitData.dOutputInner * gradInputD, gradOutputD) + 1;
     const int64_t hInputInner =
@@ -68,76 +67,66 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     const int64_t wInputInner =
         Ops::Base::CeilDiv(splitData.wOutputInner * gradInputW, gradOutputW) + 1;
 
-    // ===== 1) CopyIn / TransInput 使用的输入矩阵 =====
-    // CopyIn 后 UB 中布局目标：
-    // [highAxisAligned][dInputInner * hInputInner * wInputInnerAligned]
     const int64_t highAxisInnerAligned =
         Ops::Base::CeilAlign(splitData.highAxisInner, transRowAlign);
+
     const int64_t wInputInnerAligned =
         Ops::Base::CeilAlign(wInputInner, transColAlign);
 
+    const int64_t wOutputInnerAligned =
+        Ops::Base::CeilAlign(splitData.wOutputInner, transColAlign);
+
+    // ========= 各阶段真实需要的元素数 =========
+    // 1) CopyIn 后 / TransInput 前: [NC][source_rows]
+    //    source_rows = dInputInner * hInputInner * wInputInnerAligned
     const int64_t inputColNum =
         dInputInner * hInputInner * wInputInnerAligned;
-    const int64_t inputColNumAligned =
-        Ops::Base::CeilAlign(inputColNum, transColAlign);
+    const int64_t inputElemCnt =
+        highAxisInnerAligned * inputColNum;
 
-    const int64_t inputTransposeFriendlyElemCnt =
-        highAxisInnerAligned * inputColNumAligned;
+    // 2) W 阶段输出: [id][ih][owAlign][nc]
+    const int64_t wStageElemCnt =
+        highAxisInnerAligned *
+        (dInputInner * hInputInner * wOutputInnerAligned);
 
-    // gradInputQue_ / transQue_ 都按这个大小申请
-    splitData.gradInputBufferSize =
-        inputTransposeFriendlyElemCnt * baseData.inputBytes;
+    // 3) H 阶段输出: [id][oh][owAlign][nc]
+    const int64_t hStageElemCnt =
+        highAxisInnerAligned *
+        (dInputInner * splitData.hOutputInner * wOutputInnerAligned);
 
-    // ===== 2) TransOut / CopyOut 使用的输出矩阵 =====
-    // 中间计算（先占位）约定输出布局为 [ROW][NC]
-    // 其中：
-    //   ROW = dOutputInner * hOutputInner * wOutputInnerAligned
-    // 为了能直接喂 TransOut：
-    //   rowNum 需要按 16 对齐
-    const int64_t wOutputInnerAligned =
-        Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
+    // 4) D 阶段输出 / TransOut 输入: [od][oh][owAlign][nc]
+    //    TransOut 需要 row 按 16 对齐
     const int64_t outputRowNum =
         splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
     const int64_t outputRowNumAligned =
         Ops::Base::CeilAlign(outputRowNum, transRowAlign);
+    const int64_t dStageElemCnt =
+        highAxisInnerAligned * outputRowNumAligned;
 
-    // outputQue_ 存的还是 T，不混 float
-    // 矩阵语义：[outputRowNumAligned][highAxisInnerAligned]
-    // 实际元素总数一样是 row * col
+    const int64_t inputBytes = inputElemCnt * baseData.inputBytes;
+    const int64_t wStageBytes = wStageElemCnt * baseData.inputBytes;
+    const int64_t hStageBytes = hStageElemCnt * baseData.inputBytes;
+    const int64_t dStageBytes = dStageElemCnt * baseData.inputBytes;
+
+    // gradInputQue_ : CopyIn 原始输入 + TransOut 后最终输出
+    // transQue_     : TransInput 后转置输入 + H阶段中间结果
+    // 由于 kernel 当前只下发 gradInputBufferSize / outputBufferSize 两个字段，
+    // 这里让 gradInputBufferSize 同时兜住 gradInputQue_ 和 transQue_。
+    splitData.gradInputBufferSize =
+        std::max(std::max(inputBytes, hStageBytes), dStageBytes);
+
+    // outputQue_ : W阶段结果 + D阶段结果
     splitData.outputBufferSize =
-        outputRowNumAligned * highAxisInnerAligned * baseData.inputBytes;
+        std::max(wStageBytes, dStageBytes);
 
-    // ===== 3) 总 buffer =====
-    // 当前 kernel 使用 3 组 queue：
-    //  - gradInputQue_ : BUFFER_NUM=2
-    //  - transQue_     : BUFFER_NUM=2
-    //  - outputQue_    : BUFFER_NUM=2
-    const int64_t oneBufferGroupSize =
-        splitData.gradInputBufferSize + splitData.gradInputBufferSize + splitData.outputBufferSize + splitData.outputBufferSize;
-    splitData.totalBufferSize = oneBufferGroupSize * DOUBLE;
-    int64_t inputBytes =
-        highAxisAligned_ * inputColNum_ * sizeof(T);
-
-    int64_t wStageBytes =
-        highAxisAligned_ *
-        (dGradInputActual_ * hGradInputActual_ *
-        CeilAlign(wOutputActual_, (int64_t)MAX_DATA_NUM_IN_ONE_BLOCK)) * sizeof(T);
-
-    int64_t hStageBytes =
-        highAxisAligned_ *
-        (dGradInputActual_ * hOutputActual_ *
-        CeilAlign(wOutputActual_, (int64_t)MAX_DATA_NUM_IN_ONE_BLOCK)) * sizeof(T);
-
-    int64_t dStageBytes =
-        highAxisAligned_ * outputRowNumAligned_ * sizeof(T);
-
-    std::cout << "[UBCheck] inputBytes=" << inputBytes
-            << ", wStageBytes=" << wStageBytes
-            << ", hStageBytes=" << hStageBytes
-            << ", dStageBytes=" << dStageBytes
-            << ", gradInputBufferSize_=" << splitData.gradInputBufferSize
-            << ", outputBufferSize_=" << splitData.outputBufferSize
-            << std::endl;
+    // BUFFER_NUM=2，三个队列分别是：
+    //   gradInputQue_ : 2 * gradInputBufferSize
+    //   transQue_     : 2 * gradInputBufferSize
+    //   outputQue_    : 2 * outputBufferSize
+    splitData.totalBufferSize =
+        DOUBLE * (splitData.gradInputBufferSize +
+                  splitData.gradInputBufferSize +
+                  splitData.outputBufferSize);
 }
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
@@ -313,7 +302,13 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SearchBestTiling()
     if (TrySplitNC()) {
         return;
     }
+
     SplitAlignDHW();
+    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
+        return;
+    }
+
+    SplitUnalignDHW();
 }
 
 void AdaptiveAvgPool3dGradTilingBigKernel::DoUBTiling()
