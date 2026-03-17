@@ -297,7 +297,7 @@ __aicore__ inline void WeightQuantBatchMatMulV2MsdGroupKernel<
 
     // reduce sum和reduce max各需要占用一份reduceSumSize的空间
     workspaceCGlobal_.SetGlobalBuffer(
-        reinterpret_cast<__gm__ preciseType*>(workspace + aUnfoldSize + atomicAddSize + 2 * reduceSumSize),
+        reinterpret_cast<__gm__ preciseType*>(workspace + aUnfoldSize + atomicAddSize * sizeof(float) + 2 * reduceSumSize),
         multiScaleTimes_ * tiling_->mSize * tiling_->nSize * DOUBLE_BUFFER_NUM * sizeof(preciseType));
 
     InitAtomicAddr(workspaceAtomicGlobal_, atomicAddSize, curBlockIdx_);
