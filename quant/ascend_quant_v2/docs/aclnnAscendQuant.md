@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 接口功能：根据输入的sacle和offset对输入x进行量化，且scale和offset的size需要是x的最后一维或1。
+- 接口功能：根据输入的scale和offset对输入x进行量化，且scale和offset的size需要是x的最后一维或1。
 - 计算公式：
   - sqrtMode为false时，计算公式为:
 
