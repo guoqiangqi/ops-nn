@@ -22,6 +22,7 @@
 
 #ifndef ADD_RMS_NORM_DYNAMIC_MX_QUANT_FULL_LOAD_GENERAL_H
 #define ADD_RMS_NORM_DYNAMIC_MX_QUANT_FULL_LOAD_GENERAL_H
+#define FLOAT_OVERFLOW_MODE_CTRL 60
 
 #include "add_rms_norm_dynamic_mx_quant_common.h"
 
@@ -91,6 +92,9 @@ public:
         GM_ADDR x, GM_ADDR mxscale, GM_ADDR workspace, GM_ADDR rstd,
         const AddRmsNormDynamicMxQuantTilingData* tiling)
     {
+    #if (__NPU_ARCH__ == 3510)
+        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+    #endif
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
 
         // === Parse AddRmsNorm tiling fields ===
