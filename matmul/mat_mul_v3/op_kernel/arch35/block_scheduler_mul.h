@@ -40,7 +40,6 @@ public:
     int64_t baseK_{0};
     int64_t tailK_{0};
     int64_t loopK_{0};
-    bool hasBias_{false};
 
     using TupleShape = Shape<int64_t, int64_t, int64_t, int64_t>;
     using ProblemShape = ProblemShape_;
@@ -58,7 +57,6 @@ public:
         baseK_ = params.tilingData->baseK;
         tailK_ = params.tilingData->tailK;
         loopK_ = params.tilingData->loopK;
-        hasBias_ = params.tilingData->hasBias;
         n_ = shape.n;
         k_ = shape.k;
     }
@@ -81,11 +79,6 @@ public:
     __aicore__ inline TupleShape GetBlockInfo()
     {
         return {baseMN_, tailMN_, baseK_, tailK_};
-    }
-
-    __aicore__ inline bool GetBias()
-    {
-        return hasBias_;
     }
 };
 
