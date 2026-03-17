@@ -24,6 +24,9 @@ using namespace strategy;
 using StrideIndexPairs = std::vector<std::pair<int64_t, std::pair<int64_t, int64_t>>>;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchBasicApiTiling, DAV_3510, ITER_BATCH_BASICAPI);
 
+//supportMmadS8S4平台
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchBasicApiTiling, DAV_RESV, ITER_BATCH_BASICAPI);
+
 bool BatchMatMulV3IterBatchBasicApiTiling::IsContiguousStride(StrideIndexPairs& strideIndexPairs) const
 {
     int64_t expectStride = 1;
@@ -92,6 +95,10 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsMat2TransposeNonContiguous(
 
 bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
 {
+    if (args_.aFormat == ge::FORMAT_FRACTAL_NZ || args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+        OP_LOGD(args_.opName, "[iterbatch_basicapi] The NZ format is not supported in this strategy.");
+        return false;
+    }
     if (batchInfo_->batchBias > 1UL) {
         return false;
     }

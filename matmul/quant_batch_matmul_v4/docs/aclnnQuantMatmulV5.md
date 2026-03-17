@@ -10,17 +10,22 @@
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √    |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×    |
-| <term>Atlas 推理系列产品</term>                             |    ×    |
+| <term>Atlas 推理系列产品</term>                             |    √    |
 | <term>Atlas 训练系列产品</term>                              |    ×    |
 
 ## 功能说明
 
 - 接口功能：完成量化的矩阵乘计算。
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：兼容aclnnQuantMatmulV3、aclnnQuantMatmulV4接口功能。完成量化的矩阵乘计算，最小支持输入维度为1维，最大支持输入维度为2维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）。
-  - <term>Ascend 950PR/Ascend 950DT</term>：兼容aclnnQuantMatmulV3、aclnnQuantMatmulV4接口功能，在其基础上新增支持G-B、B-B、T-CG、mx[量化模式](../../../docs/zh/context/量化介绍.md)等特性，新增x1，x2输入支持dtype为FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、FLOAT4_E2M1。完成量化的矩阵乘计算，最小支持输入维度为2维，最大支持输入维度为6维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度）。
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+
+    兼容aclnnQuantMatmulV3、aclnnQuantMatmulV4接口功能。完成量化的矩阵乘计算，最小支持输入维度为1维，最大支持输入维度为2维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）。
+  - <term>Ascend 950PR/Ascend 950DT</term>：
+
+    兼容aclnnQuantMatmulV3、aclnnQuantMatmulV4接口功能，在其基础上新增支持G-B、B-B、T-CG、mx[量化模式](../../../docs/zh/context/量化介绍.md)等特性，新增x1，x2输入支持dtype为FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、FLOAT4_E2M1。完成量化的矩阵乘计算，最小支持输入维度为2维，最大支持输入维度为6维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度）。
 
 - 计算公式：
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+
     支持K-C && K-T、T-C && T-T、G-B、K-G[量化模式](../../../docs/zh/context/量化介绍.md)，不同量化模式对应的输入输出数据类型组合参见[约束说明](#约束说明)。
 
     <details>
@@ -97,6 +102,28 @@
 
         $$
         out = (x1 @ x2) * x1Scale * x2Scale + bias
+        $$
+
+    </details>
+
+  - <term>Atlas 推理系列产品：</term>：
+
+    支持K-C[量化模式](../../../docs/zh/context/量化介绍.md)，不同量化模式对应的输入输出数据类型组合参见[约束说明](#约束说明)。
+
+    <details>
+
+    <summary><term><strong>K-C量化模式</strong></term></summary>
+
+      - x1Scale无bias：
+
+        $$
+        out = x1@x2 * x2Scale * x1Scale
+        $$
+
+      - x1Scale，bias INT32（此场景无offset）：
+
+        $$
+        out = (x1@x2 + bias) * x2Scale * x1Scale
         $$
 
     </details>
@@ -200,6 +227,7 @@ aclnnStatus aclnnQuantMatmulV5GetWorkspaceSize(
   uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
 ```
+
 ```c++
 aclnnStatus aclnnQuantMatmulV5(
   void          *workspace,
@@ -215,9 +243,9 @@ aclnnStatus aclnnQuantMatmulV5(
   <table style="undefined;table-layout: fixed; width: 1554px"><colgroup>
   <col style="width: 248px">
   <col style="width: 121px">
-  <col style="width: 170px">
-  <col style="width: 397px">
-  <col style="width: 220px">
+  <col style="width: 210px">
+  <col style="width: 327px">
+  <col style="width: 250px">
   <col style="width: 115px">
   <col style="width: 138px">
   <col style="width: 145px">
@@ -388,11 +416,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>groupSize(int64_t)</td>
         <td>可选输入</td>
         <td>用于输入m、n、k方向上的量化分组大小。</td>
-        <td>
-        <ul>
-            <li>由3个方向的groupSizeM，groupSizeN，groupSizeK 三个值拼接组成，每个值占16位，共占用int64_t类型groupSize的低48位（groupSize中的高16位的数值无效），计算公式见表格下方。</li>
-          </ul>
-        </td>
+        <td>由3个方向的groupSizeM，groupSizeN，groupSizeK 三个值拼接组成，每个值占16位，共占用int64_t类型groupSize的低48位（groupSize中的高16位的数值无效），计算公式见表格下方。</td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
@@ -407,10 +431,10 @@ aclnnStatus aclnnQuantMatmulV5(
             <li>不支持空Tensor。</li>
           </ul>
         </td>
-        <td>FLOAT16、INT8、BFLOAT16、INT32</td>
+        <td>FLOAT16、INT8、BFLOAT16、INT32、FLOAT32</td>
         <td>ND</td>
         <td>2</td>
-        <td>✓</td>
+        <td>-</td>
       </tr>
       <tr>
         <td>workspaceSize(uint64_t)</td>
@@ -537,7 +561,41 @@ aclnnStatus aclnnQuantMatmulV5(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnGroupedMatmulV5默认确定性实现。
+  - aclnnQuantMatmulV5默认确定性实现。
+
+<details>
+
+<summary><term>Atlas 推理系列产品</term></summary>
+
+- **公共约束：**
+  <a id="公共约束"></a>
+  - 当前版本不支持yScale、x1Offset、x2Offset、yOffset，需要传入nullptr。
+
+  <details>
+
+  <summary><term><strong>K-C 量化场景约束：</strong></term></summary>
+  <a id="K-C 量化"></a>
+
+  - 输入和输出支持以下数据类型组合：
+  <a id="输入和输出支持以下数据类型组合K-C && K-T"></a>
+
+    | x1         | x2           | x1Scale     | x2Scale      | x1Offset    | x2Offset    | yScale   | yOffset    | bias         | out                |
+    | -----------| ------------ | ----------- | -----------  | ----------- |-----------  | -------  | -----------| ------------ | -------------------|
+    | INT8       | INT8         | FLOAT32     | FLOAT32      | null        | null        | null     | null       | null/INT32   | FLOAT16            |
+  - x1的约束：
+    - x1的最后一维大小不能超过65535，transposeX1仅支持false。
+    - x1仅支持shape为2维（m，k）或3维（b，m，k）。
+  - x2的约束：
+    - x2的最后一维大小不能超过65535，transposeX2仅支持true。
+    - 各个维度表示：（batch，k1，n1，n0，k0），batch可不存在，其中k0 = 32， n0 = 16， x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 32） = k1。
+    - x2需要通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)对format为ND的x2处理得到AI处理器亲和数据排布格式。
+  - x1Scale的约束：数据格式支持ND，shape是1维（t，），t = m，其中m与x1的m一致。
+  - x2Scale的约束：数据格式支持ND，shape是1维（t，），t = n，其中n与x2的n一致。
+  - bias的约束：数据格式支持ND，shape支持1维（n，）或3维（batch，1，n），n与x2的n一致。
+      
+  </details>
+
+</details>
 
 <details>
 
@@ -553,8 +611,19 @@ aclnnStatus aclnnQuantMatmulV5(
       - 为false时X2维度为：（batch，n1，k1，k0，n0），batch可不存在，其中k0 = 16，n0 = 32，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 16） = k1。
       - 可使用aclnnCalculateMatmulWeightSizeV2接口以及aclnnTransMatmulWeight接口完成输入Format从ND到NZ格式的转换。
   - 当前版本不支持yScale，需要传入nullptr。
-  - x2Offset仅当out数据类型为INT8时支持，数据类型支持FLOAT32。其他输入类型需要传入nullptr。
   - out的shape支持2~6维，（batch，m，n），batch可不存在。数据类型支持FLOAT16、INT8、BFLOAT16、INT32。
+  - x1，x2为INT8，out为INT32，bias为INT32或nullptr时，各scale实际不参与计算，计算公式如下：
+    - bias INT32
+
+        $$
+        out = x1@x2 + bias
+        $$
+
+    - 无bias
+
+        $$
+        out = x1@x2
+        $$
 
   <details>
 
@@ -605,15 +674,16 @@ aclnnStatus aclnnQuantMatmulV5(
   - x1的约束：
     - 当数据类型为INT4时，transposeX1为false。维度为：（m，k），要求k为偶数。
     - 当数据类型为INT32时，transposeX1为false。每个INT32数据存放8个INT4数据，对应维度表示：（m，ceil(k / 8)），要求k为8的倍数。
+    - 当数据类型为INT8时，且x2的数据类型为INT32时，transposeX1为false。维度为：（m，k），要求k为偶数。
   - x2的约束：
     - 数据类型为INT4时：
       - 当前仅支持2维ND格式。
       - transposeX2为true时维度为：（n，k），要求k为偶数。
       - transposeX2为false时维度为：（k，n），要求n为偶数。
     - 数据类型为INT32时，每个INT32数据存放8个INT4数据，
-      - 当前仅支持2维ND格式。
-      - transposeX2为true时维度为：（n，ceil(k / 8)），要求k为8的倍数。
-      - transposeX2为false时维度为：（k，ceil(n / 8)），要求n为8的倍数。
+       - 当前仅支持2维ND格式。
+       - transposeX2为true时维度为：（n，ceil(k / 8)），要求k为8的倍数。
+       - transposeX2为false时维度为：（k，ceil(n / 8)），要求n为8的倍数。
       - 可使用aclnnConvertWeightToINT4Pack接口完成x2从INT32（1个int32在0~3bit位存储1个int4）到INT32（1个int32存储8个int4）或INT4（1个int4表示1个int4）的数据格式转换，具体参见[aclnnConvertWeightToINT4Pack接口](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)。
   - x1Scale的约束：数据格式支持ND，shape是1维（t，），t = m，其中m与x1的m一致。
   - x2Scale的约束：数据格式支持ND，shape是1维（t，），t = 1或n，其中n与x2的n一致。
@@ -622,7 +692,7 @@ aclnnStatus aclnnQuantMatmulV5(
       - 数据格式支持ND。shape支持1维（n，）或3维（batch，1，n），n与x2的n一致。
       - 当x1和x2为INT32、INT4时，bias的shape只支持1维（n，）。
       - 当out的shape为2、4、5、6维时，bias的shape只支持1维（n，）。
-  - yOffset的约束：shape支持1维（n）。为计算过程中离线计算的辅助结果，值要求为8*x2*x2Scale，并在第1维累加。
+  - yOffset的约束：shape支持1维（n）。为计算过程中离线计算的辅助结果，值要求为8 * x2 * x2Scale，并在第1维累加。
 
   </details>
 
@@ -639,10 +709,10 @@ aclnnStatus aclnnQuantMatmulV5(
       | INT4                      | INT4                      | FLOAT32     | FLOAT32         | FLOAT16     | null     | null         | null       | BFLOAT16                               |
 
   - x1、x2、x1Scale、x2Scale和groupSize的取值关系：
-    |量化类型| x1数据类型                 | x2数据类型                 | x1Scale数据类型| x2Scale数据类型| x1 shape | x2 shape| x1Scale shape| x2Scale shape| yOffset shape| [gsM，gsN，gsK]|
-    | ----- | ------------------------- | ------------------------- | -------------- | ------------- | -------- | ------- | ------------ | ------------ | ------------ | ------------ |
-    | K-G量化 | INT8                    |INT32                   |FLOAT32              |UINT64             |(m, k) |(k, ceil(n / 8))|(m, 1)|(ceil(k / 256), n)| (n) | [0, 0, 256]|
-    | K-G量化 | INT4                    |INT4                    |FLOAT32              |FLOAT32             |(m, k)|(n, k)|(m, 1)|(ceil(k / 256), n)| null | [0, 0, 256]|
+    |量化类型| x1数据类型                 | x2数据类型                 | x1Scale数据类型| x2Scale数据类型| x1 shape | x2 shape| x1Scale shape| x2Scale shape|x2Offset shape| yOffset shape| [gsM，gsN，gsK]|
+    | ----- | ------------------------- | ------------------------- | -------------- | ------------- | -------- | ------- | ------------ | ------ |------------ | ------------ | ------------ |
+    | K-G量化 | INT8                    |INT32                   |FLOAT32              |UINT64       |(m, k) |(k, ceil(n / 8))|(m, 1)|(ceil(k / 256), n)|null| (n) | [0, 0, 256]|
+    | K-G量化 | INT4                    |INT4                    |FLOAT32              |FLOAT32      |(m, k)|(n, k)|(m, 1)|(ceil(k / 256), n)|(ceil(k / 256), n)| null | [0, 0, 256]|
   - x1的约束：
     - 当数据类型为INT8时，k需与256对齐，并小于18432。transposeX1为false。
     - 当数据类型为INT4时，k需与1024对齐。transposeX1为false。
@@ -684,6 +754,18 @@ aclnnStatus aclnnQuantMatmulV5(
     $$
 
   - out的shape支持2~6维，(batch, m, n)，batch可不存在，支持x1与x2的batch维度broadcast，输出batch与broadcast之后的batch一致，m与x1的m一致，n与x2的n一致。
+  - x1，x2为INT8，out为INT32，bias为INT32或nullptr时，各scale实际不参与计算，计算公式如下：
+    - bias INT32
+
+        $$
+        out = x1@x2 + bias
+        $$
+
+    - 无bias
+
+        $$
+        out = x1@x2
+        $$
 
   <details>
 
