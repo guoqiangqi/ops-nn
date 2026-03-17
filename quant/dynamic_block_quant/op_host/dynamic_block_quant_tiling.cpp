@@ -486,6 +486,7 @@ inline static void SetTilingData(
     tilingData.set_dstType(tilingParam.dstType);
     tilingData.set_blockSizeRow(tilingParam.blockSizeRow);
     tilingData.set_blockSizeCol(tilingParam.blockSizeCol);
+    tilingData.set_dstTypeMax(tilingParam.dstTypeMax);
     tilingData.set_batchNum(tilingParam.batchNum);
     tilingData.set_rowNum(tilingParam.rowNum);
     tilingData.set_colNum(tilingParam.colNum);
