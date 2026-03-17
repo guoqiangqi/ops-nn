@@ -61,6 +61,7 @@ public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y);
     __aicore__ inline void CopyIn(int64_t offset, int64_t blockLen, int64_t blockCount, int64_t loopCount);
     __aicore__ inline void CalcWindowSize(int64_t curIdx);
+    __aicore__ inline void CalcMultiWindowSize(int64_t startIdx, int64_t outIdSize);
     __aicore__ inline void CopyOut(int64_t copyCount, int64_t offset);
     __aicore__ inline void CalcBatchWindowSize(int64_t startOutIdx, int64_t endOutIdx);
     template <typename U>
@@ -172,6 +173,12 @@ __aicore__ inline void AdaptivePool3dBigKernel<T>::Init(GM_ADDR x, GM_ADDR y)
     yGm_.SetGlobalBuffer((__gm__ T*)y);
     pipe_.InitBuffer(inputQue_, USE_BUFFER_NUM, tilingData_.maxCount * sizeof(T));
     pipe_.InitBuffer(maxUB_, BATCH_COPYOUT_COUNT * sizeof(T));
+}
+
+template <typename T>
+__aicore__ inline void AdaptivePool3dBigKernel<T>::CalcMultiWindowSize(int64_t startIdx, int64_t outIdSize)
+{
+    curNc_ = curOutIdx / outDHW_;
 }
 
 template <typename T>

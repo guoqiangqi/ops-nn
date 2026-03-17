@@ -52,7 +52,7 @@ private:
 };
 
 template <typename T, typename TINDEX, uint64_t IS_MULTI>
-__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::InitOutputBuffer()
+__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::InitOutputBuffer()
 {
     event_t eventIdMTE3toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
     SetFlag<HardEvent::MTE3_V>(eventIdMTE3toV);
@@ -91,7 +91,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::InitOutputBuffer()
 }
 
 template <typename T, typename TINDEX, uint64_t IS_MULTI>
-__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::CopyOutIndices(int64_t copyCount, int64_t offset)
+__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::CopyOutIndices(int64_t copyCount, int64_t offset)
 {
     event_t eventIdVtoMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
     SetFlag<HardEvent::V_MTE3>(eventIdVtoMTE3);
@@ -107,7 +107,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::CopyOutIndices(int
 
 template <typename T, typename TINDEX, uint64_t IS_MULTI>
 template <int32_t SPLIT_MODE, typename U, typename UINDEX>
-__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeMax(
+__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::ComputeMax(
     LocalTensor<T> xLocal, int64_t localCurIdx, int64_t dataCount, int64_t curOffset)
 {
     LocalTensor<T> maxLocal = this->maxUB_.template Get<T>();
@@ -173,7 +173,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeMax(
 }
 
 template <typename T, typename TINDEX, uint64_t IS_MULTI>
-__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeSplitD(int64_t curIdx)
+__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::ComputeSplitD(int64_t curIdx)
 {
     int64_t dFactor = this->tilingData_.maxCount / this->curkHW_;
     int64_t dLoops = ops::CeilDiv(this->curkD_, dFactor);
@@ -194,7 +194,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeSplitD(int6
 }
 
 template <typename T, typename TINDEX, uint64_t IS_MULTI>
-__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeSplitH(int64_t curIdx)
+__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::ComputeSplitH(int64_t curIdx)
 {
     int64_t hFactor = this->tilingData_.maxCount / this->curkW_;
     int64_t hLoops = ops::CeilDiv(this->curkH_, hFactor);
@@ -217,7 +217,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeSplitH(int6
 }
 
 template <typename T, typename TINDEX, uint64_t IS_MULTI>
-__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeSplitW(int64_t curIdx)
+__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::ComputeSplitW(int64_t curIdx)
 {
     int64_t wFactor = this->tilingData_.maxCount;
     int64_t wLoops = ops::CeilDiv(this->curkW_, wFactor);
@@ -243,7 +243,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeSplitW(int6
 }
 
 template <typename T, typename TINDEX, uint64_t IS_MULTI>
-__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::NoSplitProcess(int64_t curIdx)
+__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::NoSplitProcess(int64_t curIdx)
 {
     AdaptivePool3dBigKernel<T>::CopyIn(this->curInOffset_, this->curkW_, this->curkH_, this->curkD_);
     LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
@@ -256,7 +256,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::NoSplitProcess(int
 }
 
 template <typename T, typename TINDEX, uint64_t IS_MULTI>
-__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::SplitProcess(int64_t curIdx)
+__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::SplitProcess(int64_t curIdx)
 {
     if (this->curkHW_ <= this->tilingData_.maxCount) {
         ComputeSplitD(curIdx);
@@ -268,7 +268,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::SplitProcess(int64
 }
 
 template <typename T, typename TINDEX, uint64_t IS_MULTI>
-__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::BaseCompute(int64_t curIdx)
+__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::BaseCompute(int64_t curIdx)
 {
     if (this->curkDHW_ <= this->tilingData_.maxCount) {
         NoSplitProcess(curIdx);
@@ -278,13 +278,13 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::BaseCompute(int64_
 }
 
 template <typename T, typename TINDEX, uint64_t IS_MULTI>
-__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::MultiCompute(int64_t curIdx, int64_t batchCount)
+__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::MultiCompute(int64_t curIdx, int64_t batchCount)
 {
 
 }
 
 template <typename T, typename TINDEX, uint64_t IS_MULTI>
-__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::Init(
+__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::Init(
     GM_ADDR x, GM_ADDR y, GM_ADDR indices)
 {
     // AdaptivePool3dBigKernel init
@@ -301,7 +301,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::Init(
 }
 
 template <typename T, typename TINDEX, uint64_t IS_MULTI>
-__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::Process()
+__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::Process()
 {
     int64_t beginIdx = 0;
     int64_t endIdx = 0;
@@ -323,7 +323,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::Process()
 }
 
 template <typename T, typename TINDEX, uint64_t IS_MULTI>
-__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ProcessSingle(int64_t beginIdx, int64_t endIdx)
+__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::ProcessSingle(int64_t beginIdx, int64_t endIdx)
 {
     int64_t curLocalIdx = 0;
     int64_t outputOffset = beginIdx;
@@ -346,7 +346,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ProcessSingle(int6
 }
 
 template <typename T, typename TINDEX, uint64_t IS_MULTI>
-__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ProcessMulti(int64_t beginIdx, int64_t endIdx)
+__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::ProcessMulti(int64_t beginIdx, int64_t endIdx)
 {
     int64_t curLocalIdx = 0;
     int64_t curLocalOutIdx = beginIdx;
