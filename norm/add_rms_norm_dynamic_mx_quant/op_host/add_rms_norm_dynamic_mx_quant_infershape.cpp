@@ -24,9 +24,12 @@ static constexpr int Y_IDX = 0;
 static constexpr int X_IDX = 1;
 static constexpr int MXSCALE_IDX = 2;
 static constexpr int RSTD_IDX = 3;
+static constexpr int OUTPUT_RSTD_IDX = 4;
 
 static constexpr int ATTR_INDEX_OF_DST_TYPE = 3;
 static constexpr int64_t MX_BLOCK_SIZE = 32;
+static constexpr int64_t ALIGN_NUM = 2;
+static constexpr int64_t UNKNOWN_DIM_VALUE_ = -1;
 
 using namespace ge;
 using namespace Ops::Base;
@@ -53,6 +56,12 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     gert::Shape* xShape = context->GetOutputShape(X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
 
+    // Attr
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const bool* output_rstd = attrs->GetAttrPointer<bool>(OUTPUT_RSTD_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, output_rstd);
+
     // y and x output shapes = x1 shape
     *yShape = *x1Shape;
     *xShape = *x1Shape;
@@ -78,21 +87,23 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     for (size_t i = 0; i < gammaDimNum; i++) {
         numCol *= gammaShape->GetDim(i);
     }
-    int64_t mxscaleLastDim = ((numCol + MX_BLOCK_SIZE - 1) / MX_BLOCK_SIZE);
-    // Even-pad: CeilAlign to 2
-    mxscaleLastDim = ((mxscaleLastDim + 1) / 2) * 2;
 
-    // mxscale shape: [batch_dims..., mxscaleLastDim]
-    size_t mxscaleDimNum = x1DimNum - gammaDimNum + 1;
-    mxscaleShape->SetDimNum(mxscaleDimNum);
-    for (size_t i = 0; i < x1DimNum - gammaDimNum; i++) {
-        mxscaleShape->SetDim(i, x1Shape->GetDim(i));
+    size_t dim = x1Shape->GetDimNum() - 1;
+    int64_t dimSize = 0;
+    if (x1Shape->GetDim(dim) == UNKNOWN_DIM_VALUE_) {
+        dimSize = UNKNOWN_DIM_VALUE_;
+    } else {
+        dimSize = CeilDiv(x1Shape->GetDim(dim), MX_BLOCK_SIZE);
+        dimSize = (dimSize + ALIGN_NUM - 1) / ALIGN_NUM;
     }
-    mxscaleShape->SetDim(mxscaleDimNum - 1, mxscaleLastDim);
+
+    *mxscaleShape = *x1Shape;
+    mxscaleShape->SetDim(dim, dimSize);
+    mxscaleShape->AppendDim(ALIGN_NUM);
 
     // rstd shape (optional): same dims as x1, trailing gamma dims set to 1
     gert::Shape* rstdShape = context->GetOutputShape(RSTD_IDX);
-    if (rstdShape != nullptr) {
+    if (*output_rstd) {
         rstdShape->SetDimNum(x1DimNum);
         for (size_t i = 0; i < x1DimNum; i++) {
             if (i < x1DimNum - gammaDimNum) {
