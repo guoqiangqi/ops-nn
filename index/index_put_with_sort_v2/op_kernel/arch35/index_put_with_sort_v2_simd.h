@@ -190,7 +190,9 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                     if constexpr (IS_CAST) {
                         Duplicate(castLocal, (CAST_TYPE)0, colLen);
                     } else {
-                        Duplicate(valueSumLocal, (SELF_TYPE)0, colLen);
+                        int64_t count = (colLen * sizeof(SELE_TYPE) + sizeof(uint16_t) - 1) / sizeof(uint16_t);
+                        LocalTensor<uint16_t> valueSumTempLocal = valueSumLocal.template ReinterpretCast<uint16_t>(); 
+                        Duplicate(valueSumTempLocal, (uint16_t)0, count);
                     }
                 }
                 if constexpr (!ACCUMULATE) {
@@ -278,7 +280,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
         }
     }
     valueSumQue_.EnQue(valueSumLocal);
-    indexQue_.FreeTensor(indexLocal);
+    indexQue_.FreeTensor(indexTotalLocal);
     posidxQue_.FreeTensor(posidxLocal);
     valueQue_.FreeTensor(valueLocal);
 }
