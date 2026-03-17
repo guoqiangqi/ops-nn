@@ -95,8 +95,12 @@ def quant_batch_matmul_v4_golden(x1, x2, bias, x1_scale, x2_scale, y_scale,
             x1_scale = transpose_input(x1_scale, transpose_x1)
     if transpose_x2:
         x2 = transpose_input(x2, transpose_x2)
+        if len(x2_scale.shape) == 3:
+            x2_scale = x2_scale.reshape(x2_scale.shape[0], -1)
         x2_scale = transpose_input(x2_scale, transpose_x2)
     if is_mx:
+        if len(x1_scale.shape) == 3:
+            x1_scale = x1_scale.reshape(x1_scale.shape[0], -1)
         k = x1.shape[-1]
         x1 = x1.astype(np.float32)
 
