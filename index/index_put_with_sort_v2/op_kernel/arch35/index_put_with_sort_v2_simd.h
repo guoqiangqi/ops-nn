@@ -113,10 +113,10 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
 
     valuesTempSumWsGm_.SetGlobalBuffer((__gm__ CAST_TYPE*)workspace, valueTmpCols_ * rowUseCoreNum_ * TWO);
     auto indexSumStartAddr = (__gm__ CAST_TYPE*)workspace + valueTmpCols_ * rowUseCoreNum_ * TWO;
-    indexSumWsGm_.SetGlobalBuffer((__gm__ IDX_TYPE*)indexSumStartAddr, rowUseCoreNum_ * indexBlockNum_);
+    indexSumWsGm_.SetGlobalBuffer((__gm__ IDX_TYPE*)indexSumStartAddr, rowUseCoreNum_ * indexBlockNum_ * TWO);
     if (blockId_ < rowUseCoreNum_) {
-        indexSumInitWsGm_.SetGlobalBuffer((__gm__ IDX_TYPE*)indexSumStartAddr + blockId_ * indexBlockNum_, indexBlockNum_);
-        InitGlobalMemory(indexSumInitWsGm_, indexBlockNum_, IDX_TYPE(-1));
+        indexSumInitWsGm_.SetGlobalBuffer((__gm__ IDX_TYPE*)indexSumStartAddr + blockId_ * indexBlockNum_ * TWO, indexBlockNum_ * TWO);
+        InitGlobalMemory(indexSumInitWsGm_, indexBlockNum_ * TWO, IDX_TYPE(-1));
     }
     AscendC::SyncAll();
 }
