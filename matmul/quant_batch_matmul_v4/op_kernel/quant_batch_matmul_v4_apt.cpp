@@ -156,11 +156,11 @@ __global__ __aicore__ void quant_batch_matmul_v4(
         preprocessOp.Init(x1, x2, userWS, &tilingData, tPipe);
         preprocessOp.Process();
         SyncAll<false>();
-        tPipe.Destroy();
+        tPipe.Reset();
         /**
          *
          */
-        AscendC::TPipe tPipe1;
+        // AscendC::TPipe tPipe1;
         auto* tilingData_ = static_cast< QuantBatchMatmulV3TilingData*>(&tilingData);
         uint64_t m = tilingData_->matmulTiling.M;
         uint64_t n = tilingData_->matmulTiling.N;
@@ -174,9 +174,9 @@ __global__ __aicore__ void quant_batch_matmul_v4(
         AscendC::QuantBatchMatmulV4Pergroup<int8_t, int8_t, float, float, DTYPE_Y> op;
         op.Init(
             userWS + offsetA, userWS + offsetB, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y,
-            userWS + offsetMMOut, tilingData_, &tPipe1);
+            userWS + offsetMMOut, tilingData_, &tPipe);
         op.Process();
-        tPipe1.Destroy();
+        tPipe.Destroy();
     }
 #else
     REGISTER_TILING_DEFAULT(DequantBmm::QuantBatchMatmulV3TilingDataParams);
