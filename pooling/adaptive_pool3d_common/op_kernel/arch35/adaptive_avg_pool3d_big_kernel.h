@@ -283,7 +283,7 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::NoSplitProcess(int64_t cur
 {
     AdaptivePool3dBigKernel<T>::CopyIn(this->curInOffset_, this->curkW_, this->curkH_, this->curkD_);
     LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
-    ComputeSum<NO_SPLIT, float>(xLocal, curIdx, this->curkDHW_, this->curInOffset_);
+    ComputeSum<NO_SPLIT, float>(xLocal, curIdx, this->curkDHW_);
     this->inputQue_.template FreeTensor<T>(xLocal);
 }
 
