@@ -185,12 +185,9 @@ def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter,
     import torch
     
     input_formats = kwargs.get('input_formats', ['NDHWC'])
-    output_formats = kwargs.get('output_formats', ['NDHWC'])
-    input_dtypes = kwargs.get('input_dtypes', ['float16'])
     output_dtypes = kwargs.get('output_dtypes', ['float16'])
     
-    input_format, filter_format = input_formats[0], input_formats[1]
-    output_format = output_formats[0]
+    input_format, filter_format = input_formats[1], input_formats[2]
     
     out_backprop_dtype = out_backprop.dtype
     filter_dtype = filter.dtype
