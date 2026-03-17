@@ -5,10 +5,6 @@
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
- */
-
-/*!
  * \file adaptive_avg_pool3d_grad_tiling.cpp
  * \brief
  *
@@ -70,17 +66,17 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     const int64_t wInputInnerAligned =
         Ops::Base::CeilAlign(wInputInner, transColAlign);
 
+    // inputQue / transInputQue
     // CopyIn 原始输入 patch: [NC][inputCol]
+    // TransInput 后:       [inputCol][NC]
     const int64_t inputColNum =
         dInputInner * hInputInner * wInputInnerAligned;
     const int64_t inputBytes =
         highAxisInnerAligned * inputColNum * baseData.inputBytes;
-
-    // TransInput 后: [inputCol][NC]
     const int64_t transInputBytes =
         inputColNum * highAxisInnerAligned * baseData.inputBytes;
 
-    // ===== 改回 MaxPool 风格 =====
+    // computeOutQue / transOutQue
     // Compute 输出 / TransOut 输入: [do][ho][woAlign][NC]
     const int64_t wOutputInnerAligned =
         Ops::Base::CeilAlign(splitData.wOutputInner, transColAlign);
@@ -89,20 +85,25 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     const int64_t outputRowNumAligned =
         Ops::Base::CeilAlign(outputRowNum, transRowAlign);
 
+    // [rowAlign][NC] 或转回后的 [NC][rowAlign]，字节数相同
     const int64_t outputBytes =
         outputRowNumAligned * highAxisInnerAligned * baseData.inputBytes;
 
-    // inputQue 既承接 CopyIn，也承接 TransOut 后 [NC][do][ho][woAlign]
-    splitData.gradInputBufferSize =
-        std::max(std::max(inputBytes, transInputBytes), outputBytes);
-
-    // outputQue 承接 Compute 后 [do][ho][woAlign][NC]
+    // 不新增tiling字段，继续复用两个size语义：
+    // gradInputBufferSize: inputQue/transInputQue 使用
+    // outputBufferSize:    computeOutQue/transOutQue 使用
+    splitData.gradInputBufferSize = std::max(inputBytes, transInputBytes);
     splitData.outputBufferSize = outputBytes;
 
+    // 4个独立queue:
+    // inputQue + transInputQue + computeOutQue + transOutQue
     splitData.totalBufferSize =
-        BUFFER_NUM * (splitData.gradInputBufferSize +
-                      splitData.gradInputBufferSize +
-                      splitData.outputBufferSize);
+        BUFFER_NUM * (
+            splitData.gradInputBufferSize +
+            splitData.gradInputBufferSize +
+            splitData.outputBufferSize +
+            splitData.outputBufferSize
+        );
 }
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
