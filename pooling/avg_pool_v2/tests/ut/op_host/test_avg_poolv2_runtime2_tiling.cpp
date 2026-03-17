@@ -105,7 +105,6 @@ TEST_P(AvgPoolV2TilingRunTime2, general_cases) {
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     GetPlatFormInfos(platform_info_str.c_str(), soc_infos, aicore_spec, intrinsics);
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
     fe::PlatFormInfos platform_info;
     platform_info.Init();
 
@@ -155,7 +154,6 @@ TEST_P(AvgPoolV2TilingRunTime2, general_cases) {
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
 
     if (param.result) {
         ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
