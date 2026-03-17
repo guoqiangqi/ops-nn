@@ -27,9 +27,7 @@
 #include "util/platform_util.h"
 
 namespace optiling {
-
-
-const int32_t INDICES_MASK = 2;
+constexpr size_t MAX_DIM_NUM = 8;
 
 struct IndexPutV2SimdCompileInfo {
     uint64_t coreNum;
@@ -58,16 +56,43 @@ protected:
 
 private:
     const std::string opName_;
-    uint64_t inputLength_ = 0;
-    uint64_t outputLength_ = 0;
-    uint64_t indexSize_ = 0;
-    uint64_t inputDimNum_ = 0;
+    ge::DataType valueType;
+    ge::DataType indicesType;
+    int32_t valueTypeSize = 0;
+    int32_t indicesTypeSize = 0;
+    uint64_t ubSize_ = 0;   // 可用ub
+    uint64_t totalCoreNum_ = 0;  // 平台核数
+    uint64_t needCoreNum_ = 0;  // 所需核数
+    uint64_t tmp_buf = 0;
+    uint64_t inputLength_ = 0;  // 输入shape长度
+    uint64_t valueLength_ = 0;  // value长度
+    uint64_t indexLength_ = 0;  // 索引长度
+    uint64_t inputDimNum_ = 0;  // 输入的维度数
     uint64_t indexedDimNum_ = 0;
-    uint64_t indexedSizesNum_ = 0;
-    uint64_t accumulateMode_ = 0;
-    uint64_t inputShape_[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-    uint64_t isSimd_ = 0;
-    int64_t nonIndexedDimSize_{1};
+    uint64_t indexedSizesNum_ = 0;  // 第三个输入index_size的维度数
+    uint64_t accumulateMode_ = 0;   // 累加标志位
+    uint64_t inputShape_[8] = {0, 0, 0, 0, 0, 0, 0, 0}; // 输出的每个维度
+    uint64_t indexedStrides_[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    uint64_t isSimd_ = 0;           // 是否是simd模板
+    int64_t nonIndexedDimSize_{1};  // 
+    int64_t indexLength_ = 0;      // 索引轴所有维度乘积
+    int64_t nonIndexedLength_ = 0; // 非索引轴所有维度乘积
+    uint64_t valueTypeBytes_ = 0;   // value数据类型对应的字节数
+    int64_t indexedSizes_[MAX_DIM_NUM];    // 获取runtime param
+    int64_t nonIndexDims_[MAX_DIM_NUM] = {0};   // 获取非索引轴的维度
+    int64_t indexDims_[MAX_DIM_NUM] = {0};   // 获取索引轴的维度
+    int64_t normalCoreRowsNum_ = 0;
+    int64_t normalCoreColsNum_ = 0;
+    uint64_t tailCoreRowsNum_ = 0;  // 行方向尾块
+    uint64_t tailCoreColsNum_ = 0;  // 列方向尾块
+    uint64_t blockNumInCol_ = 0;    // 列方向块数
+    uint64_t blockNumInRow_ = 0;    // 行方向块
+    uint64_t colsFactor_ = 0;     // UB内切分每次处理列方向的元素数量
+    uint64_t rowsFactor_ = 0;     // UB内切分每次处理行方向的元素数量
+
+
+    bool IsContinuous(int64_t indexedSizes[MAX_DIM_NUM], indexedSizesNum);
+    void AutoTilingRowCol();
 
 
     gert::Shape xShape_;

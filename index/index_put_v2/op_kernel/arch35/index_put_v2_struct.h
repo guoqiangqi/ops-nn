@@ -48,14 +48,26 @@ ASCENDC_TPL_SEL(
 class IndexPutV2SimdTilingData {
 public:
     uint64_t inputLength = 0;
-    uint64_t outputLength = 0;
+    uint64_t valueLength = 0;
     uint64_t indexSize = 0;
     uint64_t inputDimNum = 0;
     uint64_t indexedDimNum = 0;
     uint64_t indexedSizesNum = 0;
     uint64_t accumulateMode = 0;
-    uint64_t inputShape[TILING_ARRAY_LEN_EIGHT];
     uint64_t isSimd = 0;
+    uint64_t m = 0; // value的行 = indices的维度数乘积
+    uint64_t n = 0; // value的列 = 非索引轴合轴
+    uint64_t normalCoreRowsNum = 0; // 正常核每个block行方向包含的元素数量
+    uint64_t normalCoreColsNum = 0; // 正常核每个block列方向包含的元素数量
+    uint64_t tailCoreRowsNum = 0;   // 尾核每个block行方向包含的元素数量
+    uint64_t tailCoreColsNum = 0;   // 尾核每个block列方向包含的元素数量
+    uint64_t blockNumInCol = 0;    // 列方向块数
+    uint64_t blockNumInRow = 0;    // 行方向块数
+    uint64_t rowsFactor = 0;        // 一个ub最多能够处理的value行数
+    uint64_t colsFactor = 0;        // 一个ub最多能够处理的value列数
+    uint64_t coreNum = 0;   // 所需核数
+    uint64_t inputShape[TILING_ARRAY_LEN_EIGHT];    // 负索引处理时需要
+    uint64_t indexedStrides[TILING_ARRAY_LEN_EIGHT];    // 索引轴对应步长，索引多维合一时使用
 };
 
 class IndexPutV2SimtTilingData {

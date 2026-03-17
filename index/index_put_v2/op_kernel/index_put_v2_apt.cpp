@@ -39,7 +39,7 @@ extern "C" __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value
   if (IS_SIMD) {
       GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, simdTilingData, tiling);
       AscendC::IndexPutV2Simd<DTYPE_SELF, DTYPE_LINEAR_INDEX, ACCUMULATE> op(&tpipe, &simdTilingData);
-      op.init();
+      op.init(inputX, value, indexedSizes, indexedStrides, indices, simdTilingData);
       op.Process();
   }
 
