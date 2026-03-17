@@ -78,6 +78,11 @@ public:
     __aicore__ inline void TransOut();
     __aicore__ inline void CopyOut();
 
+    __aicore__ inline void TransposeB16(LocalTensor<T> dst, LocalTensor<T> src, uint32_t rowNum, uint32_t colNum);
+
+    template <typename I>
+    __aicore__ inline void TransposeB32(LocalTensor<I> dst, LocalTensor<I> src, uint32_t rowNum, uint32_t colNum);
+
 private:
     TPipe pipe_;
 
@@ -155,8 +160,12 @@ private:
     int64_t wGradInputAligned_ = 1;
     int64_t wOutputAligned_ = 1;
     int64_t inputColNum_ = 1;
-    int64_t outputRowNum_ = 1;
-    int64_t outputRowNumAligned_ = 1;
+
+    // 逻辑输出面：带 wAlign 的临时面
+    int64_t outputLogicalRowNum_ = 1;
+    // pack 后紧密输出面：d*h*wActual
+    int64_t outputPackedRowNum_ = 1;
+    int64_t outputPackedRowNumAligned_ = 1;
 
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
     constexpr static int64_t MAX_DATA_NUM_IN_ONE_BLOCK = BLOCK_SIZE / sizeof(T);
@@ -258,14 +267,15 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ScalarCo
     hGradInputActual_ = hEndRightCornerIdx_ - hStLeftCornerIdx_;
     wGradInputActual_ = wEndRightCornerIdx_ - wStLeftCornerIdx_;
 
-    // ===== 关键：NC 和 W 都做对齐 =====
     highAxisAligned_ = CeilAlign(highAxisActual_, static_cast<int64_t>(TRANS_ADDR_LEN));
     wGradInputAligned_ = CeilAlign(wGradInputActual_, static_cast<int64_t>(MAX_DATA_NUM_IN_ONE_BLOCK));
     wOutputAligned_ = CeilAlign(wOutputActual_, static_cast<int64_t>(MAX_DATA_NUM_IN_ONE_BLOCK));
 
     inputColNum_ = dGradInputActual_ * hGradInputActual_ * wGradInputAligned_;
-    outputRowNum_ = dOutputActual_ * hOutputActual_ * wOutputAligned_;
-    outputRowNumAligned_ = CeilAlign(outputRowNum_, static_cast<int64_t>(TRANS_ADDR_LEN));
+
+    outputLogicalRowNum_ = dOutputActual_ * hOutputActual_ * wOutputAligned_;
+    outputPackedRowNum_ = dOutputActual_ * hOutputActual_ * wOutputActual_;
+    outputPackedRowNumAligned_ = CeilAlign(outputPackedRowNum_, static_cast<int64_t>(TRANS_ADDR_LEN));
 
     highAxisGradInputOffset_ = highAxisIndex_ * highAxisInner_ * gradInputPlaneSize_;
     dAxisGradInputOffset_ = dStLeftCornerIdx_ * hGradInput_ * wGradInput_;
@@ -307,6 +317,103 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyIn()
 }
 
 template <typename T, typename INDEX>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransposeB16(
+    LocalTensor<T> dst, LocalTensor<T> src, uint32_t rowNum, uint32_t colNum)
+{
+    uint64_t dstList[TRANS_ADDR_LEN];
+    uint64_t srcList[TRANS_ADDR_LEN];
+
+    TransDataTo5HDParams transDataParams;
+    transDataParams.dstHighHalf = false;
+    transDataParams.srcHighHalf = false;
+
+    const uint32_t transPoseAlign = BLOCK_SIZE / sizeof(T);
+
+    if (colNum == transPoseAlign) {
+        transDataParams.repeatTimes = rowNum / TRANS_ADDR_LEN;
+        transDataParams.dstRepStride = TRANS_ADDR_LEN * sizeof(T) / BLOCK_SIZE;
+        transDataParams.srcRepStride = TRANS_ADDR_LEN;
+
+        for (int32_t i = 0; i < TRANS_ADDR_LEN; i++) {
+            srcList[i] = static_cast<uint64_t>(src[i * transPoseAlign].GetPhyAddr());
+            dstList[i] = static_cast<uint64_t>(dst[i * rowNum].GetPhyAddr());
+        }
+        if (transDataParams.repeatTimes == 1) {
+            transDataParams.srcRepStride = 0;
+            transDataParams.dstRepStride = 0;
+        }
+        TransDataTo5HD<T>(dstList, srcList, transDataParams);
+    } else {
+        transDataParams.repeatTimes = colNum / transPoseAlign;
+        transDataParams.dstRepStride = rowNum;
+        transDataParams.srcRepStride = 1;
+
+        for (int32_t rowLoopIdx = 0; rowLoopIdx < static_cast<int32_t>(rowNum / TRANS_ADDR_LEN); rowLoopIdx++) {
+            for (int32_t i = 0; i < TRANS_ADDR_LEN; i++) {
+                srcList[i] =
+                    static_cast<uint64_t>(src[rowLoopIdx * TRANS_ADDR_LEN * colNum + i * colNum].GetPhyAddr());
+                dstList[i] =
+                    static_cast<uint64_t>(dst[rowLoopIdx * TRANS_ADDR_LEN + i * rowNum].GetPhyAddr());
+            }
+            TransDataTo5HD<T>(dstList, srcList, transDataParams);
+        }
+    }
+}
+
+template <typename T, typename INDEX>
+template <typename I>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransposeB32(
+    LocalTensor<I> dst, LocalTensor<I> src, uint32_t rowNum, uint32_t colNum)
+{
+    uint64_t dstList[TRANS_ADDR_LEN];
+    uint64_t srcList[TRANS_ADDR_LEN];
+
+    TransDataTo5HDParams transDataParams;
+    transDataParams.dstHighHalf = false;
+    transDataParams.srcHighHalf = false;
+
+    const uint32_t transPoseAlign = BLOCK_SIZE / sizeof(I);
+
+    if (colNum == transPoseAlign) {
+        transDataParams.repeatTimes = rowNum / TRANS_ADDR_LEN;
+        transDataParams.dstRepStride = TRANS_ADDR_LEN * sizeof(I) / BLOCK_SIZE;
+        transDataParams.srcRepStride = TRANS_ADDR_LEN;
+
+        for (int32_t i = 0; i < TRANS_ADDR_LEN; i++) {
+            srcList[i] = static_cast<uint64_t>(src[i * transPoseAlign].GetPhyAddr());
+        }
+        for (int32_t i = 0; i < TRANS_LEN_B32; i++) {
+            dstList[i * 2] = static_cast<uint64_t>(dst[i * rowNum].GetPhyAddr());
+            dstList[i * 2 + 1] = static_cast<uint64_t>(dst[i * rowNum + transPoseAlign].GetPhyAddr());
+        }
+
+        if (transDataParams.repeatTimes == 1) {
+            transDataParams.srcRepStride = 0;
+            transDataParams.dstRepStride = 0;
+        }
+        TransDataTo5HD<I>(dstList, srcList, transDataParams);
+    } else {
+        transDataParams.repeatTimes = colNum / transPoseAlign;
+        transDataParams.dstRepStride = rowNum;
+        transDataParams.srcRepStride = 1;
+
+        for (int32_t rowLoopIdx = 0; rowLoopIdx < static_cast<int32_t>(rowNum / TRANS_ADDR_LEN); rowLoopIdx++) {
+            for (int32_t i = 0; i < TRANS_ADDR_LEN; i++) {
+                srcList[i] =
+                    static_cast<uint64_t>(src[rowLoopIdx * TRANS_ADDR_LEN * colNum + i * colNum].GetPhyAddr());
+            }
+            for (int32_t i = 0; i < TRANS_LEN_B32; i++) {
+                dstList[i * 2] =
+                    static_cast<uint64_t>(dst[rowLoopIdx * TRANS_ADDR_LEN + i * rowNum].GetPhyAddr());
+                dstList[i * 2 + 1] =
+                    static_cast<uint64_t>(dst[rowLoopIdx * TRANS_ADDR_LEN + i * rowNum + transPoseAlign].GetPhyAddr());
+            }
+            TransDataTo5HD<I>(dstList, srcList, transDataParams);
+        }
+    }
+}
+
+template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInput(uint32_t rowNum, uint32_t colNum)
 {
     LocalTensor<T> srcLocal = gradInputQue_.DeQue<T>();
@@ -315,9 +422,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInp
     Duplicate(dstLocal, (T)0, gradInputBufferSize_ / sizeof(T));
 
     if constexpr (IsSameType<T, float>::value) {
-        TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
+        this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
     } else {
-        TransposeB16(dstLocal, srcLocal, rowNum, colNum);
+        this->TransposeB16(dstLocal, srcLocal, rowNum, colNum);
     }
 
     gradInputQue_.FreeTensor(srcLocal);
@@ -327,22 +434,18 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInp
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute()
 {
-    // CopyIn 后把 [NC][inputCol] 转成 [inputCol][NC]
+    // [NC][inputCol] -> [inputCol][NC]
     TransInput(static_cast<uint32_t>(highAxisAligned_), static_cast<uint32_t>(inputColNum_));
 
     LocalTensor<T> srcLocal = transQue_.DeQue<T>();
     LocalTensor<T> dstLocal = outputQue_.AllocTensor<T>();
 
-    // 整个输出标准矩阵先清零:
-    // [outputRowNumAligned_][highAxisAligned_]
+    // 这里先写“逻辑面”：[d][h][wAlign][NC]
     Duplicate(dstLocal, (T)0, outputBufferSize_ / sizeof(T));
 
     __ubuf__ T* srcAddr = (__ubuf__ T*)srcLocal.GetPhyAddr();
     __ubuf__ T* dstAddr = (__ubuf__ T*)dstLocal.GetPhyAddr();
 
-    // src layout: [inputRow][NCAligned]
-    // dst layout: [outputRowAligned16][NCAligned]
-    // 逻辑有效输出只写到 outputRowNum_ 内；其余 padding row 保持 0
     for (int64_t od = 0; od < dOutputActual_; ++od) {
         const int64_t odGlobal = dAxisIndex_ * dOutputInner_ + od;
 
@@ -361,8 +464,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
                 const int64_t swCandStart = GetStartFromOutputInputSize(owGlobal, wGradInput_, wOutput_);
                 const int64_t swCandEnd   = GetEndFromOutputInputSize(owGlobal, wGradInput_, wOutput_);
 
-                // 标准规则矩阵里的 row 组织:
-                // row = ((od * h) + oh) * wOutputAligned + ow
                 const int64_t outRow = (od * hOutputActual_ + oh) * wOutputAligned_ + ow;
                 const int64_t outBase = outRow * highAxisAligned_;
 
@@ -432,25 +533,56 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransOut()
 {
-    // src layout before TransOut:
-    // [outputRowNumAligned_][highAxisAligned_]
-    //
-    // dst layout after TransOut:
-    // [highAxisAligned_][outputRowNumAligned_]
-
-    const uint32_t rowNum = static_cast<uint32_t>(outputRowNumAligned_);
-    const uint32_t colNum = static_cast<uint32_t>(highAxisAligned_);
-
+    // 关键修复：
+    // 先把 [d][h][wAlign][NC] pack 成 [packedRow][NC]
+    // packedRow = d*h*wActual，行间不带 wAlign padding
+    // 然后再 transpose -> [NC][packedRowAlign16]
     LocalTensor<T> srcLocal = outputQue_.DeQue<T>();
     LocalTensor<T> dstLocal = gradInputQue_.AllocTensor<T>();
 
     Duplicate(dstLocal, (T)0, gradInputBufferSize_ / sizeof(T));
 
-    if constexpr (IsSameType<T, float>::value) {
-        TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
-    } else {
-        TransposeB16(dstLocal, srcLocal, rowNum, colNum);
+    __ubuf__ T* srcAddr = (__ubuf__ T*)srcLocal.GetPhyAddr();
+    __ubuf__ T* dstAddr = (__ubuf__ T*)dstLocal.GetPhyAddr();
+
+    // 先在 dstLocal 前半区构造 packed matrix: [outputPackedRowNum_][highAxisAligned_]
+    for (int64_t od = 0; od < dOutputActual_; ++od) {
+        for (int64_t oh = 0; oh < hOutputActual_; ++oh) {
+            for (int64_t ow = 0; ow < wOutputActual_; ++ow) {
+                const int64_t srcRow = (od * hOutputActual_ + oh) * wOutputAligned_ + ow;
+                const int64_t dstRow = (od * hOutputActual_ + oh) * wOutputActual_ + ow;
+
+                const int64_t srcBase = srcRow * highAxisAligned_;
+                const int64_t dstBase = dstRow * highAxisAligned_;
+
+                for (int64_t nc = 0; nc < highAxisActual_; ++nc) {
+                    dstAddr[dstBase + nc] = srcAddr[srcBase + nc];
+                }
+            }
+        }
     }
+
+    // 现在 dstLocal 前半区是 [packedRow][NC]，再转到 srcLocal 里作为 [NC][packedRowAlign16]
+    Duplicate(srcLocal, (T)0, outputBufferSize_ / sizeof(T));
+
+    const uint32_t rowNum = static_cast<uint32_t>(outputPackedRowNumAligned_);
+    const uint32_t colNum = static_cast<uint32_t>(highAxisAligned_);
+
+    if constexpr (IsSameType<T, float>::value) {
+        this->template TransposeB32<T>(srcLocal, dstLocal, rowNum, colNum);
+    } else {
+        this->TransposeB16(srcLocal, dstLocal, rowNum, colNum);
+    }
+
+    // 最终结果放回 gradInputQue_
+    Duplicate(dstLocal, (T)0, gradInputBufferSize_ / sizeof(T));
+    DataCopyExtParams cpParam;
+    cpParam.blockCount = 1;
+    cpParam.blockLen = static_cast<uint32_t>(highAxisAligned_ * outputPackedRowNumAligned_ * sizeof(T));
+    cpParam.srcStride = 0;
+    cpParam.dstStride = 0;
+    cpParam.rsv = 0;
+    DataCopyPad(dstLocal, srcLocal, cpParam);
 
     outputQue_.FreeTensor(srcLocal);
     gradInputQue_.EnQue(dstLocal);
@@ -473,22 +605,16 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyOut(
     const int64_t outputGmOffset =
         highAxisOutputOffset + dAxisOutputOffset + hAxisOutputOffset + wAxisOutputOffset;
 
-    // ===== 完全按 MaxPool 风格搬 =====
-    // yLocal layout after TransOut:
-    // [highAxisAligned_][outputRowNumAligned_]
-    //
-    // 逻辑上每个 NC plane 内:
-    //   d stride = hOutputActual_ * wOutputAligned_
-    //   h stride = wOutputAligned_
-    //
-    // plane stride in UB = outputRowNumAligned_
-    // plane stride in GM = outputPlaneSize_
+    // 现在 yLocal 布局是：
+    // [NC][packedRowAlign16]
+    // packedRow = [d][h][wActual]，行间 source 紧密排列
+    // 所以可以像 MaxPool 一样 srcStride = 0
 
     LoopModeParams loopModeParams;
     loopModeParams.loop1Size = dOutputActual_;
     loopModeParams.loop2Size = highAxisActual_;
-    loopModeParams.loop1SrcStride = hOutputActual_ * wOutputAligned_ * sizeof(T);
-    loopModeParams.loop2SrcStride = outputRowNumAligned_ * sizeof(T);
+    loopModeParams.loop1SrcStride = hOutputActual_ * wOutputActual_ * sizeof(T);
+    loopModeParams.loop2SrcStride = outputPackedRowNumAligned_ * sizeof(T);
     loopModeParams.loop1DstStride = hOutput_ * wOutput_ * sizeof(T);
     loopModeParams.loop2DstStride = outputPlaneSize_ * sizeof(T);
 
@@ -497,8 +623,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyOut(
     DataCopyExtParams copyOutParam;
     copyOutParam.blockCount = static_cast<uint16_t>(hOutputActual_);
     copyOutParam.blockLen = static_cast<uint32_t>(wOutputActual_ * sizeof(T));
-    copyOutParam.srcStride =
-        static_cast<uint32_t>(((wOutputAligned_ - wOutputActual_) * sizeof(T)) / BLOCK_SIZE);
+    copyOutParam.srcStride = 0;
     copyOutParam.dstStride =
         static_cast<uint32_t>((wOutput_ - wOutputActual_) * sizeof(T));
     copyOutParam.rsv = 0;
