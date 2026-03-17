@@ -10,7 +10,7 @@
 
 /*!
  * \file sigmoid_cross_entropy_with_logits_tiling.h
- * \brief
+ * \brief SigmoidCrossEntropyWithLogits 算子 Tiling 头文件
  */
 #ifndef SIGMOID_CROSS_ENTROPY_WITH_LOGITS_TILING_H_
 #define SIGMOID_CROSS_ENTROPY_WITH_LOGITS_TILING_H_

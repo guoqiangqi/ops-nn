@@ -10,7 +10,7 @@
 
 /*!
  * \file sigmoid_cross_entropy_with_logits_infershape.cpp
- * \brief
+ * \brief SigmoidCrossEntropyWithLogits 算子形状推导实现
  */
 #include "log/log.h"
 #include "register/op_impl_registry.h"

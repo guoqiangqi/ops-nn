@@ -10,7 +10,7 @@
 
 /*!
  * \file test_sigmoid_cross_entropy_with_logits_tiling.cpp
- * \brief
+ * \brief SigmoidCrossEntropyWithLogits 算子 Tiling 单元测试
  */
 
 #include <gtest/gtest.h>

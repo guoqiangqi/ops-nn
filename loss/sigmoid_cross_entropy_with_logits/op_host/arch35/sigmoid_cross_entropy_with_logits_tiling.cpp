@@ -10,7 +10,7 @@
 
 /*!
  * \file sigmoid_cross_entropy_with_logits_tiling.cpp
- * \brief
+ * \brief SigmoidCrossEntropyWithLogits 算子 Tiling 实现
  */
 #include "sigmoid_cross_entropy_with_logits_tiling.h"
 #include <graph/utils/type_utils.h>

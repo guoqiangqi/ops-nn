@@ -13,7 +13,7 @@
 
 /*!
  * \file sigmoid_cross_entropy_with_logits_tiling_data.h
- * \brief
+ * \brief SigmoidCrossEntropyWithLogits 算子 Tiling 数据结构定义
  */
 
 #include "atvoss/elewise/elewise_base_struct.h"

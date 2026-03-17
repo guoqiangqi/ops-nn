@@ -10,7 +10,7 @@
 
 /*!
  * \file sigmoid_cross_entropy_with_logits_proto.h
- * \brief
+ * \brief 定义 SigmoidCrossEntropyWithLogits 算子的原型注册接口
  */
 #ifndef OPS_BUILT_IN_OP_PROTO_INC_NN_SIGMOID_CROSS_ENTROPY_WITH_LOGITS_H_
 #define OPS_BUILT_IN_OP_PROTO_INC_NN_SIGMOID_CROSS_ENTROPY_WITH_LOGITS_H_
