@@ -1114,8 +1114,13 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
   bool isHighPrecision = accumulate && (selfRef->GetDataType() == op::DataType::DT_FLOAT16 || 
                                         selfRef->GetDataType() == op::DataType::DT_BF16 ||selfRef->GetDataType() == op::DataType::DT_INT8 
                                         || selfRef->GetDataType() == op::DataType::DT_UINT8);
-  bool valueScalar = value->GetViewShape().isScalar();
-  bool isNonContiguous = isIndexPutV2 && nonContiguous && !isAiCpu && !isHighPrecision && !valueScalar;    // 非连续+AiCore+IndexPutV2分支
+  bool isValueScalar = value->GetViewShape().isScalar();
+  bool isNonContiguous = isIndexPutV2 && nonContiguous && !isAiCpu && !isHighPrecision && !isValueScalar;    // 非连续+AiCore+IndexPutV2分支
+  OP_LOGI("isIndexPutV2 is %s", isIndexPutV2 ? "true" : "false");
+  OP_LOGI("nonContiguous is %s", nonContiguous ? "true" : "false");
+  OP_LOGI("isAiCpu is %s", isAiCpu ? "true" : "false");
+  OP_LOGI("isHighPrecision is %s", isHighPrecision ? "true" : "false");
+  OP_LOGI("isValueScalar is %s", isValueScalar ? "true" : "false");
   OP_LOGI("isNonContiguous is %s", isNonContiguous ? "true" : "false");
   int64_t indicesSize = static_cast<int64_t>(indices->Size());
   int64_t selfSize = selfCast->GetViewShape().GetDimNum();
