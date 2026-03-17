@@ -1,0 +1,23 @@
+{
+  "op_name": "add_rms_norm_dynamic_mx_quant",
+  "test_type": "algorithm_verification",
+  "total_configs": 9,
+  "passed": 9,
+  "failed": 0,
+  "pass_rate": "100%",
+  "failure_type": null,
+  "note": "Algorithm-only verification (no hardware). Validates golden reference correctness.",
+  "details": {
+    "BF16->FP8_E4M3FN, alg=0": "PASS",
+    "BF16->FP8_E5M2, alg=0": "PASS",
+    "BF16->FP4_E2M1, alg=0": "PASS",
+    "BF16->FP4_E1M2, alg=0": "PASS",
+    "BF16->FP8_E4M3FN, alg=1": "PASS",
+    "BF16->FP8_E5M2, alg=1": "PASS",
+    "BF16->FP8_E4M3FN, alg=0, large": "PASS",
+    "BF16->FP4_E2M1, alg=0, large": "PASS",
+    "Edge Cases": "PASS"
+  },
+  "hardware_test_pending": true,
+  "hardware_requirement": "ascend950 device or cannsim on non-910b host"
+}
