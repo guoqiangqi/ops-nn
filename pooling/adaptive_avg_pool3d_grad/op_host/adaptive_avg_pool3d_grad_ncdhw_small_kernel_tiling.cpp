@@ -44,7 +44,6 @@ void AdaptiveAvgPool3dGradTilingBigKernel::InitializationVars()
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
 
     const int64_t oneBlockNum = baseData.ubBlockSize / baseData.inputBytes;
-
     baseData.maxDataNumInOneBlock = oneBlockNum;
     baseData.proDataNumInOneBeatT2 = baseData.vRegSize / baseData.inputBytes;
 
@@ -54,8 +53,8 @@ void AdaptiveAvgPool3dGradTilingBigKernel::InitializationVars()
 
 void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
 {
-    const int64_t transRowAlign = TRANS_ADDR_LEN;                  // 16
-    const int64_t transColAlign = baseData.maxDataNumInOneBlock;  // fp32=8, fp16/bf16=16
+    const int64_t transRowAlign = TRANS_ADDR_LEN;                 // 16
+    const int64_t transColAlign = baseData.maxDataNumInOneBlock; // fp32=8, fp16/bf16=16
 
     // 当前 output tile 覆盖到的 source patch 大小（上界）
     const int64_t dInputInner =
@@ -65,6 +64,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     const int64_t wInputInner =
         Ops::Base::CeilDiv(splitData.wOutputInner * gradInputW, gradOutputW) + 1;
 
+    // ===== 关键：NC 和 DHW 面都建模成对齐后的规则矩阵 =====
     const int64_t highAxisInnerAligned =
         Ops::Base::CeilAlign(splitData.highAxisInner, transRowAlign);
     const int64_t wInputInnerAligned =
@@ -72,29 +72,35 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     const int64_t wOutputInnerAligned =
         Ops::Base::CeilAlign(splitData.wOutputInner, transColAlign);
 
-    // CopyIn 原始输入 patch: [NC][inputCol]
+    // CopyIn 原始 patch 视图: [NC][inputCol]
     const int64_t inputColNum =
         dInputInner * hInputInner * wInputInnerAligned;
+
+    // 整个输入 patch buffer 视图:
+    // [highAxisInnerAligned][inputColNum]
     const int64_t inputBytes =
         highAxisInnerAligned * inputColNum * baseData.inputBytes;
 
-    // TransInput 后是 [inputCol][NC]
+    // TransInput 后:
+    // [inputColNum][highAxisInnerAligned]
     const int64_t transInputBytes =
         inputColNum * highAxisInnerAligned * baseData.inputBytes;
 
-    // 计算输出在 TransOut 前的布局是 [outputRow][NC]
+    // Compute 输出、TransOut 输入:
+    // 标准规则矩阵 [outputRowNumAligned][highAxisInnerAligned]
     const int64_t outputRowNum =
         splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
     const int64_t outputRowNumAligned =
         Ops::Base::CeilAlign(outputRowNum, transRowAlign);
+
     const int64_t outputBytes =
         outputRowNumAligned * highAxisInnerAligned * baseData.inputBytes;
 
-    // gradInputQue_ 既承接 CopyIn，又承接 TransOut 后 [NC][outputRow]
+    // gradInputQue_ 既承接 CopyIn，也承接 TransOut 后 [NC][outputRowNumAligned]
     splitData.gradInputBufferSize =
         std::max(std::max(inputBytes, transInputBytes), outputBytes);
 
-    // outputQue_ 承接 Compute 后 [outputRow][NC]
+    // outputQue_ 承接 Compute 后 [outputRowNumAligned][highAxisInnerAligned]
     splitData.outputBufferSize = outputBytes;
 
     // transQue_ 复用 gradInputBufferSize
