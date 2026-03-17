@@ -994,7 +994,7 @@ aclnnStatus aclnnQuantMatmulV5GetWorkspaceSize(const aclTensor *x1, const aclTen
             return ACLNN_ERR_PARAM_INVALID);
     }
     auto uniqueExecutor = CREATE_EXECUTOR();
-    TupleInput inputTuple = std::tie(x1, x2);
+    TupleInput inputTuple = std::tie(x1, x2); 
     // 5 represents the aclnnQuantMatmulV5 interface
     const int64_t interfaceType = 5;
     TupleQuant quantTuple = std::tie(x1Scale, x2Scale, yScale, x1Offset,
