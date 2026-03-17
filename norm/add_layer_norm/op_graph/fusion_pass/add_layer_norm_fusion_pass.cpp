@@ -35,8 +35,8 @@ using namespace fusion;
 namespace ops {
 namespace {
 const std::string kPassName = "AddLayerNormFusionPass";
-// 在第二个场景中MATCH_RESULT的输出个数
-const int64_t KMatchResultOutputsNumInSituation2 = 4;
+const std::string kPatternOutputCast = "Cast1";
+const std::string kPatternOutputAdd = "Add2";
 const int64_t kLayerNormCaptureIdx = 0l;
 const int64_t kAdd1CaptureIdx = 1l;
 const int64_t kAdd2CaptureIdx = 2l;
@@ -335,10 +335,14 @@ GraphUniqPtr AddLayerNormFusionPass::Replacement(const std::unique_ptr<MatchResu
     std::vector<es::EsTensorHolder> replace_outputs = {addlayernorm.y, addlayernorm.mean, addlayernorm.rstd};
     std::vector<SubgraphOutput> subgraph_outputs;
     match_result->ToSubgraphBoundary()->GetAllOutputs(subgraph_outputs);
-    int64_t output_num = subgraph_outputs.size();
-    if (output_num == KMatchResultOutputsNumInSituation2) {
-        OPS_LOG_D(kPassName.c_str(), "output_num is %d, now in situation 2", output_num);
+    AscendString pattern_name;
+    match_result->GetPatternGraph().GetName(pattern_name);
+    std::string pattern_name_str = pattern_name.GetString();
+    if (pattern_name_str.find(kPatternOutputCast) != std::string::npos) {
         replace_outputs.emplace_back(es::Cast(addlayernorm.x, DT_FLOAT));
+    }
+    if (pattern_name_str.find(kPatternOutputAdd) != std::string::npos) {
+        replace_outputs.emplace_back(addlayernorm.x);
     }
     GraphUniqPtr replaceGraph = replace_graph_builder.BuildAndReset(replace_outputs);
     //infershape
