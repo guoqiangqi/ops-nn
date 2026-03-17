@@ -9,7 +9,7 @@
  */
 
 #include "adaptive_avg_pool2d_assist_matrix.h"
-#include "adaptive_avg_pool3d.h"
+#include "../../adaptive_avg_pool3d/op_api/adaptive_avg_pool3d.h"
 #include "adaptive_avg_pool2d.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
