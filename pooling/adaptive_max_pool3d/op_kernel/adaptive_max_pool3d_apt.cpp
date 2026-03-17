@@ -31,7 +31,7 @@ __global__ __aicore__ void adaptive_max_pool3d(
     REGISTER_TILING_DEFAULT(AdaptivePool3DTiling::AdaptivePool3dBigKernelTilingData);
     if constexpr (TEMPLATE_MODE == TPL_MODE_1 && DYTPE_MODE == TPL_DYTPE_0) {
         REGISTER_TILING_FOR_TILINGKEY(
-        "TEMPLATE_MODE == TPL_MODE_1 && DYTPE_MODE == TPL_DYTPE_0 && MULTI_MODE == TPL_MULTI_MODE_0", AdaptivePool3DTiling::AdaptivePool3dBigKernelTilingData);
+        "TEMPLATE_MODE == TPL_MODE_1 && DYTPE_MODE == TPL_DYTPE_0", AdaptivePool3DTiling::AdaptivePool3dBigKernelTilingData);
         GET_TILING_DATA_WITH_STRUCT(AdaptivePool3DTiling::AdaptivePool3dBigKernelTilingData, tilingData, tiling);
         AdaptivePool3d::AdaptiveMaxPool3dBigKernel<DTYPE_X, DTYPE_INDICES, MULTI_MODE> op(tilingData, pipeBase);
         op.Init(x, y, indices);
