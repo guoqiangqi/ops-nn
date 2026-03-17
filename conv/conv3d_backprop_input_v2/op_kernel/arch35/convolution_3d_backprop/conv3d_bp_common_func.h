@@ -261,6 +261,7 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
             WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
             l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcT>();
             l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcT>();
+            InitA2ZeroValue(self,l0a);
             if (l0PingPongFlag) {
                 l0a = l0a[self->ctx.l0aPingPongAddr_];
                 l0b = l0b[self->ctx.l0bPingPongAddr_];
