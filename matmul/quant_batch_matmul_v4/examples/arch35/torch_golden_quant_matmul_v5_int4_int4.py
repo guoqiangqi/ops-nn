@@ -1,4 +1,5 @@
 import argparse
+from pathlib import Path
 
 import torch
 
@@ -31,10 +32,36 @@ def build_inputs(m: int, k: int, n: int, group_size: int):
     x1 = unpack_int4(x1_packed, m, k).to(torch.float32)
     x2 = unpack_int4(x2_packed, n, k).to(torch.float32)
 
-    x1_scale = torch.ones((m, 1), dtype=torch.float32)
-    x2_scale = torch.ones((k // group_size, n), dtype=torch.float32)
+    row_idx = torch.arange(m, dtype=torch.float32).unsqueeze(1)
+    group_ids = torch.arange(k // group_size, dtype=torch.float32).unsqueeze(1)
+    col_ids = torch.arange(n, dtype=torch.float32).unsqueeze(0)
+
+    x1_scale = 0.5 + torch.remainder(row_idx, 4.0) * 0.375
+    x2_scale = 0.25 + torch.remainder(group_ids * 3.0 + col_ids, 6.0) * 0.25
     x2_offset = torch.zeros((k // group_size, n), dtype=torch.float16)
-    return x1, x2, x1_scale, x2_scale, x2_offset
+    return x1_packed, x2_packed, x1, x2, x1_scale, x2_scale, x2_offset
+
+
+def dump_tensor(path: Path, tensor: torch.Tensor) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(tensor.contiguous().cpu().numpy().tobytes())
+
+
+def dump_case(
+    output_dir: Path,
+    x1_packed: torch.Tensor,
+    x2_packed: torch.Tensor,
+    x1_scale: torch.Tensor,
+    x2_scale: torch.Tensor,
+    x2_offset: torch.Tensor,
+    out_bf16: torch.Tensor,
+) -> None:
+    dump_tensor(output_dir / "x1_int4_packed.bin", x1_packed.to(torch.int8))
+    dump_tensor(output_dir / "x2_int4_packed.bin", x2_packed.to(torch.int8))
+    dump_tensor(output_dir / "x1_scale_fp32.bin", x1_scale.to(torch.float32))
+    dump_tensor(output_dir / "x2_scale_fp32.bin", x2_scale.to(torch.float32))
+    dump_tensor(output_dir / "x2_offset_fp16.bin", x2_offset.to(torch.float16))
+    dump_tensor(output_dir / "golden_bf16.bin", out_bf16.contiguous().view(torch.uint16))
 
 
 def golden_quant_matmul_v5_int4_int4(
@@ -74,10 +101,17 @@ def main():
     parser.add_argument("--n", type=int, default=1024)
     parser.add_argument("--group-size", type=int, default=256)
     parser.add_argument("--print-elements", type=int, default=10)
+    parser.add_argument("--dump-dir", type=Path, default=None)
     args = parser.parse_args()
 
-    x1, x2, x1_scale, x2_scale, x2_offset = build_inputs(args.m, args.k, args.n, args.group_size)
+    x1_packed, x2_packed, x1, x2, x1_scale, x2_scale, x2_offset = build_inputs(
+        args.m, args.k, args.n, args.group_size
+    )
     out_bf16 = golden_quant_matmul_v5_int4_int4(x1, x2, x1_scale, x2_scale, x2_offset, args.group_size)
+
+    if args.dump_dir is not None:
+        dump_case(args.dump_dir, x1_packed, x2_packed, x1_scale, x2_scale, x2_offset, out_bf16)
+        print(f"Dumped inputs and golden to: {args.dump_dir}")
 
     flat_fp32 = out_bf16.flatten().to(torch.float32)
     flat_u16 = out_bf16.contiguous().view(torch.uint16).flatten().to(torch.int32)

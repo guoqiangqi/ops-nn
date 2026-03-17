@@ -12,6 +12,10 @@
 #include <memory>
 #include <vector>
 #include <cstdint>
+#include <fstream>
+#include <string>
+#include <cmath>
+#include <algorithm>
 
 #include "acl/acl.h"
 #include "aclnnop/aclnn_quant_matmul_v5.h"
@@ -43,6 +47,74 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
         shapeSize *= i;
     }
     return shapeSize;
+}
+
+float Bf16ToFloat(uint16_t h)
+{
+    uint32_t bits = static_cast<uint32_t>(h) << 16;
+    return *reinterpret_cast<float*>(&bits);
+}
+
+template <typename T>
+bool ReadBinaryFile(const std::string& path, std::vector<T>& data)
+{
+    std::ifstream input(path, std::ios::binary);
+    if (!input.is_open()) {
+        return false;
+    }
+    input.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(data.size() * sizeof(T)));
+    return input.good() || input.eof();
+}
+
+int CompareWithGolden(
+    const std::vector<uint16_t>& resultData, const std::vector<int64_t>& outShape, const std::string& goldenDir)
+{
+    if (goldenDir.empty()) {
+        LOG_PRINT("No golden directory specified, skip compare.\n");
+        return ACL_SUCCESS;
+    }
+
+    std::vector<uint16_t> goldenData(GetShapeSize(outShape), 0);
+    const std::string goldenPath = goldenDir + "/golden_bf16.bin";
+    if (!ReadBinaryFile(goldenPath, goldenData)) {
+        LOG_PRINT("Failed to read golden file: %s\n", goldenPath.c_str());
+        return ACL_ERROR_FAILURE;
+    }
+
+    int64_t mismatchCount = 0;
+    float maxAbsDiff = 0.0f;
+    int64_t maxDiffIndex = -1;
+    for (size_t i = 0; i < resultData.size(); ++i) {
+        float diff = std::fabs(Bf16ToFloat(resultData[i]) - Bf16ToFloat(goldenData[i]));
+        if (diff > maxAbsDiff) {
+            maxAbsDiff = diff;
+            maxDiffIndex = static_cast<int64_t>(i);
+        }
+        if (resultData[i] != goldenData[i]) {
+            ++mismatchCount;
+            if (mismatchCount <= 10) {
+                LOG_PRINT(
+                    "mismatch[%zu]: actual_raw=%u golden_raw=%u actual_fp32=%f golden_fp32=%f\n",
+                    i,
+                    resultData[i],
+                    goldenData[i],
+                    Bf16ToFloat(resultData[i]),
+                    Bf16ToFloat(goldenData[i]));
+            }
+        }
+    }
+
+    if (mismatchCount == 0) {
+        LOG_PRINT("Compare passed: all %zu elements match golden.\n", resultData.size());
+        return ACL_SUCCESS;
+    }
+
+    LOG_PRINT(
+        "Compare failed: mismatch_count=%ld, max_abs_diff=%f, max_diff_index=%ld\n",
+        mismatchCount,
+        maxAbsDiff,
+        maxDiffIndex);
+    return ACL_ERROR_FAILURE;
 }
 
 int Init(int32_t deviceId, aclrtStream* stream)
@@ -90,17 +162,16 @@ void Finalize(int32_t deviceId, aclrtStream stream)
     aclFinalize();
 }
 
-int AclnnQuantMatmulV5Int4Int4Test(int32_t deviceId, aclrtStream& stream)
+int AclnnQuantMatmulV5Int4Int4Test(int32_t deviceId, aclrtStream& stream, const std::string& goldenDir)
 {
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
     // 2. 构造输入与输出，需要根据API的接口自定义构造
+    // K-CG量化模式：x1和x2为INT4，x1Scale和x2Scale为FLOAT32，x2Offset为FLOAT16，out为BFLOAT16
     int64_t m = 1024;
     int64_t k = 1024;
     int64_t n = 1024;
-    
-    // K-CG量化模式：x1和x2为INT4，x1Scale和x2Scale为FLOAT32，x2Offset为FLOAT16，out为BFLOAT16
     aclDataType x1Dtype = aclDataType::ACL_INT4;
     aclDataType x2Dtype = aclDataType::ACL_INT4;
     aclDataType x1ScaleDtype = aclDataType::ACL_FLOAT;
@@ -172,6 +243,13 @@ int AclnnQuantMatmulV5Int4Int4Test(int32_t deviceId, aclrtStream& stream)
     std::vector<uint16_t> x2OffsetHostData((k / 256) * n, 0);
     // out: BFLOAT16，用于接收结果
     std::vector<uint16_t> outHostData(m * n, 0);
+    if (!goldenDir.empty()) {
+        ReadBinaryFile(goldenDir + "/x1_int4_packed.bin", x1HostData);
+        ReadBinaryFile(goldenDir + "/x2_int4_packed.bin", x2HostData);
+        ReadBinaryFile(goldenDir + "/x1_scale_fp32.bin", x1ScaleHostData);
+        ReadBinaryFile(goldenDir + "/x2_scale_fp32.bin", x2ScaleHostData);
+        ReadBinaryFile(goldenDir + "/x2_offset_fp16.bin", x2OffsetHostData);
+    }
     
     // 创建x1 aclTensor
     ret = CreateAclTensor(x1HostData, x1Shape, &x1DeviceAddr, x1Dtype, &x1);
@@ -214,7 +292,7 @@ int AclnnQuantMatmulV5Int4Int4Test(int32_t deviceId, aclrtStream& stream)
     bool transposeX2 = true; // K-CG量化模式下x2需要转置
     
     // groupSize设置：K-CG量化模式下为[0, 0, 256]
-    int64_t groupSize = 256; // groupSizeK = 256
+    int64_t groupSize = 256; // groupSizeK
     
     // 3. 调用CANN算子库API
     uint64_t workspaceSize = 0;
@@ -255,20 +333,24 @@ int AclnnQuantMatmulV5Int4Int4Test(int32_t deviceId, aclrtStream& stream)
     
     // 打印部分结果
     LOG_PRINT("First 10 results:\n");
-    for (int64_t i = 0; i < 10; i++) {
+    for (int64_t i = 0; i < std::min<int64_t>(10, size); i++) {
         LOG_PRINT("result[%ld] is: %u\n", i, resultData[i]);
     }
-    
-    return ACL_SUCCESS;
+
+    return CompareWithGolden(resultData, outShape, goldenDir);
 }
 
-int main()
+int main(int argc, char* argv[])
 {
     // 1. （固定写法）device/stream初始化，参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
+    std::string goldenDir;
+    if (argc > 1) {
+        goldenDir = argv[1];
+    }
     aclrtStream stream;
-    auto ret = AclnnQuantMatmulV5Int4Int4Test(deviceId, stream);
+    auto ret = AclnnQuantMatmulV5Int4Int4Test(deviceId, stream, goldenDir);
     CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("AclnnQuantMatmulV5Int4Int4Test failed. ERROR: %d\n", ret); return ret);
 
     Finalize(deviceId, stream);

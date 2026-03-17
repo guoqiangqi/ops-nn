@@ -595,7 +595,7 @@ private:
                          * 一般来说 cube 比较快，然后cube 往这个地址写，感觉有风险
                          * 如果是v 的话，CopyInMMOut 中加了 set wait，这个指令 被当做V 指令，可以防止这个错误
                          */
-                        CrossCoreSetFlag<4, PIPE_MTE2>(V2C_PING_FLAG | wsPingFlag_);
+                        CrossCoreSetFlag<4, PIPE_V>(V2C_PING_FLAG | wsPingFlag_);
 #else
                         CrossCoreSetFlag<2, PIPE_MTE2>(V2C_PING_FLAG | wsPingFlag_);
 #endif
