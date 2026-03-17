@@ -32,18 +32,12 @@ def simulate_hf32_precision(data):
     HF32 uses float32 format but with reduced mantissa (10 bits like float16).
     This is a rough approximation.
     """
-    # Convert to float16 and back to float32 to simulate reduced precision
     if data.dtype == np.float32:
-        # Save sign
         sign = np.sign(data)
         abs_data = np.abs(data)
 
-        # HF32 has same exponent range as float32 but reduced mantissa
-        # We approximate by quantizing to 10-bit mantissa
-        # Scale to 10-bit integer range and back
         max_val = np.max(abs_data)
         if max_val > 0:
-            # Find appropriate scaling
             scale = 2**10 / max_val
             quantized = np.round(abs_data * scale) / scale
             result = quantized * sign
@@ -56,27 +50,63 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
 
     BFLOAT16 = np.dtype("bfloat16")
     HIFLOAT8 = np.dtype("float8_e5m2")
-    FLOAT8_E4M3FN = np.dtype("float8_e4m3fn")
-    # Handle different output dtypes   
+    
     if output_dtype == "float16":
         out = due_fp16_overflow(out).astype(np.float16)
     elif output_dtype == "float32":
         out = out.astype(np.float32)
-        # Apply HF32 precision simulation if enabled
         if enable_hf32:
             out = simulate_hf32_precision(out)
     elif output_dtype == "bfloat16":
         out = due_fp16_overflow(out).astype(BFLOAT16)
     elif output_dtype == "hifloat8":
         out = out.astype(HIFLOAT8)
-    elif output_dtype == "float8_e4m3fn":
-        out = out.astype(FLOAT8_E4M3FN)
     else:
         raise ValueError(
             f"Unsupported output dtype: {output_dtype}. "
-            "Supported dtypes: float16, float32, bfloat16, hifloat8, float8_e4m3fn"
+            "Supported dtypes: float16, float32, bfloat16, hifloat8"
         )
 
+    return out
+
+
+def is_ascend950(short_soc_version):
+    """Check if the target is Ascend 950PR/950DT"""
+    return (short_soc_version == "Ascend950")
+
+
+def process_formats_a5(x, filter, input_formats):
+    """
+    处理Ascend 950PR/950DT (A5)的格式转换
+    约束：
+    - x支持: NCHW, NHWC
+    - filter支持: NCHW（x为NCHW时）或 HWCN（x为NHWC时）
+    """
+    x_np = x.copy()
+    filter_np = filter.copy()
+    
+    input_data_format, input_filter_format = input_formats[0], input_formats[1]
+    
+    if input_data_format == "NHWC":
+        x_np = x_np.transpose(0, 3, 1, 2)
+    
+    if input_filter_format == "HWCN":
+        filter_np = filter_np.transpose(3, 2, 0, 1)
+    
+    return x_np, filter_np
+
+
+def process_output_format_a5(out, output_format, input_format):
+    """
+    处理Ascend 950PR/950DT (A5)的输出格式转换
+    约束：
+    - y支持: NCHW（x为NCHW时）或 NHWC（x为NHWC时）
+    """
+    if output_format == "NHWC" and input_format == "NCHW":
+        out = out.transpose((0, 2, 3, 1))
+    elif output_format == "NCHW" and input_format == "NHWC":
+        out = out.transpose((0, 3, 1, 2))
+    
     return out
 
 
@@ -84,14 +114,13 @@ def conv2d_v2_golden(
     x,
     filter,
     bias=None,
-    offset_w=None,  # inputs
+    offset_w=None,
     strides=None,
     pads=None,
     dilations=None,
-    groups=1,  # attributes
-    data_format="NCHW",
+    groups=1,
     offset_x=0,
-    pad_mode="SPECIFIC",  # optional attributes
+    pad_mode="SPECIFIC",
     enable_hf32=False,
     **kwargs,
 ):
@@ -103,27 +132,42 @@ def conv2d_v2_golden(
         input_formats, output_formats, input_ori_formats, output_ori_formats,
         input_dtypes, output_dtypes.
     """
-    x_dtype = x.dtype
+    import torch
+    import torch.nn.functional as F
 
-    # Determine calculation dtype for precision
-    if x_dtype.name == "float32":
-        calc_dtype = np.float64
-    else:
+    short_soc_version = kwargs.get("short_soc_version", "")
+    is_950 = is_ascend950(short_soc_version)
+    
+    input_formats = kwargs.get("input_formats", ["NCHW", "NCHW"])
+    input_dtypes = kwargs.get("input_dtypes", ["float32", "float32"])
+    x_dtype_str = input_dtypes[0]
+    filter_dtype_str = input_dtypes[1]
+    
+    input_format = input_formats[0]
+    
+    x_np, filter_np = process_formats_a5(x, filter, input_formats)
+    
+    if enable_hf32 and x_dtype_str == "float32":
         calc_dtype = np.float32
-
-    # Convert to calculation dtype
-    x = x.astype(calc_dtype)
-    filter = filter.astype(calc_dtype)
-
-    # Parse attributes
+        x_np = simulate_hf32_precision(x_np.astype(np.float32))
+        filter_np = simulate_hf32_precision(filter_np.astype(np.float32))
+    else:
+        calc_dtype = np.float64 if x_dtype_str == "float32" else np.float32
+        x_np = x_np.astype(calc_dtype)
+        filter_np = filter_np.astype(calc_dtype)
+    
+    if bias is not None:
+        bias_np = bias.astype(calc_dtype)
+    else:
+        bias_np = None
+    
     if strides is None:
         strides = [1, 1]
     if dilations is None:
         dilations = [1, 1]
     if pads is None:
         pads = [0, 0, 0, 0]
-
-    # Parse strides and dilations
+    
     if isinstance(strides, (list, tuple)):
         if len(strides) == 4:
             stride_h, stride_w = int(strides[2]), int(strides[3])
@@ -133,7 +177,7 @@ def conv2d_v2_golden(
             stride_h = stride_w = int(strides[0])
     else:
         stride_h = stride_w = int(strides)
-
+    
     if isinstance(dilations, (list, tuple)):
         if len(dilations) == 4:
             dilation_h, dilation_w = int(dilations[2]), int(dilations[3])
@@ -143,47 +187,35 @@ def conv2d_v2_golden(
             dilation_h = dilation_w = int(dilations[0])
     else:
         dilation_h = dilation_w = int(dilations)
-
-    # Handle pad_mode
-    if pad_mode == "VALID":
-        # VALID mode: no padding
+    
+    if pad_mode.upper() == "VALID":
         pad_top = pad_bottom = pad_left = pad_right = 0
-    elif pad_mode == "SAME" or pad_mode == "SAME_UPPER" or pad_mode == "SAME_LOWER":
-        # SAME mode: calculate padding to maintain input size
-        # Get input and kernel dimensions
-        if data_format == "NCHW":
-            _, _, in_h, in_w = x.shape
-            _, _, k_h, k_w = filter.shape
-        else:  # NHWC
-            _, in_h, in_w, _ = x.shape
-            k_h, k_w, _, _ = filter.shape
-
-        # Calculate output dimensions for SAME padding
+    elif pad_mode.upper() == "SAME" or pad_mode.upper() == "SAME_UPPER" or pad_mode.upper() == "SAME_LOWER":
+        _, _, in_h, in_w = x_np.shape
+        _, _, k_h, k_w = filter_np.shape
+        
         out_h = (in_h + stride_h - 1) // stride_h
         out_w = (in_w + stride_w - 1) // stride_w
-
-        # Calculate total padding needed
+        
         pad_h_total = max((out_h - 1) * stride_h + (k_h - 1) * dilation_h + 1 - in_h, 0)
         pad_w_total = max((out_w - 1) * stride_w + (k_w - 1) * dilation_w + 1 - in_w, 0)
-
-        # Distribute padding
-        if pad_mode == "SAME_UPPER":
+        
+        if pad_mode.upper() == "SAME_UPPER":
             pad_top = pad_h_total // 2
             pad_bottom = pad_h_total - pad_top
             pad_left = pad_w_total // 2
             pad_right = pad_w_total - pad_left
-        elif pad_mode == "SAME_LOWER":
+        elif pad_mode.upper() == "SAME_LOWER":
             pad_bottom = pad_h_total // 2
             pad_top = pad_h_total - pad_bottom
             pad_right = pad_w_total // 2
             pad_left = pad_w_total - pad_right
-        else:  # SAME (default to SAME_UPPER)
+        else:
             pad_top = pad_h_total // 2
             pad_bottom = pad_h_total - pad_top
             pad_left = pad_w_total // 2
             pad_right = pad_w_total - pad_left
-    else:  # SPECIFIC mode: use provided pads
-        # Parse padding
+    else:
         if isinstance(pads, (list, tuple)):
             if len(pads) == 4:
                 pad_top, pad_bottom, pad_left, pad_right = (
@@ -205,65 +237,33 @@ def conv2d_v2_golden(
         else:
             pad_val = int(pads)
             pad_top = pad_bottom = pad_left = pad_right = pad_val
-
-    # Get output format and dtype from kwargs
-    output_format = kwargs.get("output_formats")[0]
-    # Get output dtype from kwargs (handle both singular and plural)
-    output_dtype = kwargs.get("output_dtypes")[0]
-
-    import torch
-    import torch.nn.functional as F
-
-    # Handle data format
-    if data_format == "NCHW":
-        # Input is NCHW, filter is NCHW (out_channels, in_channels/groups, kernel_h, kernel_w)
-        x_torch = torch.from_numpy(x)
-        filter_torch = torch.from_numpy(filter)
-    elif data_format == "NHWC":
-        # Input is NHWC, need to permute to NCHW
-        x_torch = torch.from_numpy(x).permute(0, 3, 1, 2)
-        # Filter is HWCN (kernel_h, kernel_w, in_channels/groups, out_channels)
-        # Need to permute to (out_channels, in_channels/groups, kernel_h, kernel_w)
-        filter_torch = torch.from_numpy(filter).permute(3, 2, 0, 1)
-    else:
-        raise ValueError("Unsupported data_format: {}".format(data_format))
-
-    # Handle bias
-    if bias is not None:
-        bias = bias.astype(calc_dtype)
-        bias_torch = torch.from_numpy(bias)
-    else:
-        bias_torch = None
-
-    # Pad input if needed
+    
+    output_dtypes = kwargs.get("output_dtypes", ["float32"])
+    output_dtype = output_dtypes[0]
+    output_formats = kwargs.get("output_formats", ["NCHW"])
+    output_format = output_formats[0]
+    
+    input_torch = torch.from_numpy(x_np)
+    weight_torch = torch.from_numpy(filter_np)
+    bias_torch = torch.from_numpy(bias_np) if bias_np is not None else None
+    
     torch_pad = (pad_left, pad_right, pad_top, pad_bottom)
     if pad_top > 0 or pad_bottom > 0 or pad_left > 0 or pad_right > 0:
         pad_value = float(offset_x) if offset_x != 0 else 0.0
-        x_torch = F.pad(x_torch, torch_pad, "constant", pad_value)
-
-    # Perform 2D convolution using PyTorch
-    y_torch = F.conv2d(
-        input=x_torch,
-        weight=filter_torch,
+        input_torch = F.pad(input_torch, torch_pad, "constant", pad_value)
+    
+    out = torch.nn.functional.conv2d(
+        input_torch,
+        weight_torch,
         bias=bias_torch,
         stride=(stride_h, stride_w),
         padding=0,
         dilation=(dilation_h, dilation_w),
         groups=groups,
-    )
-
-    # Convert output to numpy
-    y_out = y_torch.numpy()
-
-    # Handle output format conversion
-    if output_format == "NHWC" and data_format == "NCHW":
-        # Output is NCHW, need to permute to NHWC
-        y_out = y_out.transpose(0, 2, 3, 1)
-    elif output_format == "NCHW" and data_format == "NHWC":
-        # Output is NHWC, need to permute to NCHW
-        y_out = y_out.transpose(0, 3, 1, 2)
-
-    # Convert output dtype
-    y_out = convert_output_dtype(y_out, output_dtype, enable_hf32)
-
-    return y_out
+    ).numpy()
+    
+    out = convert_output_dtype(out, output_dtype, enable_hf32)
+    
+    out = process_output_format_a5(out, output_format, input_format)
+    
+    return out

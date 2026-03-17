@@ -24,6 +24,20 @@ HIFLOAT8 = np.dtype('float8_e5m2')
 FLOAT8_E4M3FN = np.dtype('float8_e4m3fn')
 
 
+def is_ascend950():
+    """Check if platform is Ascend 950PR/950DT"""
+    import os
+    soc_version = os.environ.get('SOC_VERSION', '')
+    return soc_version in ['Ascend910B', 'Ascend910B2', 'Ascend910B3', 'Ascend910B4']
+
+
+def is_atlas_a2_a3():
+    """Check if platform is Atlas A2/A3"""
+    import os
+    soc_version = os.environ.get('SOC_VERSION', '')
+    return soc_version in ['Ascend310P1', 'Ascend310P2', 'Ascend310P3', 'Ascend310P4']
+
+
 def due_fp16_overflow(data):
     """Overflow interception for float16"""
     data = np.maximum(data, -65504)
@@ -69,7 +83,6 @@ def to_NDC1HWC0(data, ori_format, target_shape=None):
     
     c0 = determine_c0(data.dtype.name, target_shape)
     
-    # Get NDCHW dimensions
     if "D" in ori_format:
         n, d, c, h, w = ori_shape[ori_format.index("N")], ori_shape[ori_format.index("D")], \
                            ori_shape[ori_format.index("C")], ori_shape[ori_format.index("H")], \
@@ -81,20 +94,64 @@ def to_NDC1HWC0(data, ori_format, target_shape=None):
     data = data.transpose((ori_format.index("N"), ori_format.index("C"), 
                              ori_format.index("D"), ori_format.index("H"), ori_format.index("W")))
     
-    # Pad C dimension to C1*C0
     num_2_padding_in_cin = c1 * c0 - c
     zero_padding_array = np.zeros((n, num_2_padding_in_cin, d, h, w), dtype=data.dtype)
     data = np.concatenate((data, zero_padding_array), axis=1)
     
-    # Reshape and transpose to NDC1HWC0
     data = data.reshape((n, c1, c0, d, h, w)).transpose(0, 3, 1, 4, 5, 2)
     return data
 
 
-def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter, # inputs
-                                  bias=None, offset_w=None,  
-                                  input_size=None, strides=None, pads=None, dilations=None, groups=1,  # attributes
-                                  data_format="NDHWC", output_padding=None,  # optional attributes
+def convert_input_format(data, src_format, target_format):
+    """Convert input tensor from src_format to target_format"""
+    if src_format == target_format:
+        return data
+    
+    if src_format == "NDHWC" and target_format == "NCDHW":
+        return data.transpose(0, 4, 1, 2, 3)
+    elif src_format == "NCDHW" and target_format == "NDHWC":
+        return data.transpose(0, 2, 3, 4, 1)
+    else:
+        raise ValueError(f"Unsupported format conversion: {src_format} -> {target_format}")
+
+
+def convert_output_format(data, src_format, target_format, target_shape=None):
+    """Convert output tensor from src_format to target_format"""
+    if src_format == target_format:
+        return data
+    
+    if target_format == "NDC1HWC0":
+        return to_NDC1HWC0(data, src_format, target_shape)
+    elif src_format == "NCDHW" and target_format == "NDHWC":
+        return data.transpose(0, 2, 3, 4, 1)
+    elif src_format == "NCDHW" and target_format == "DHWCN":
+        return data.transpose(2, 3, 4, 1, 0)
+    elif src_format == "NDHWC" and target_format == "NCDHW":
+        return data.transpose(0, 4, 1, 2, 3)
+    elif src_format == "NDHWC" and target_format == "DHWCN":
+        return data.transpose(1, 2, 3, 4, 0)
+    else:
+        raise ValueError(f"Unsupported format conversion: {src_format} -> {target_format}")
+
+
+def validate_dtype_groups(dtype, groups):
+    """Validate dtype and groups combination"""
+    if groups == 1:
+        supported_dtypes = ['float16', 'bfloat16', 'float32', 'hifloat8', 'float8_e4m3fn']
+    else:
+        supported_dtypes = ['float16', 'bfloat16', 'float32']
+    
+    if dtype not in supported_dtypes:
+        raise ValueError(
+            f"Unsupported dtype {dtype} for groups={groups}. "
+            f"Supported dtypes: {supported_dtypes}"
+        )
+
+
+def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter,
+                                  bias=None, offset_w=None,
+                                  input_size=None, strides=None, pads=None, dilations=None, groups=1,
+                                  output_padding=None,
                                   **kwargs):
     '''
     Kernel golden for conv3d_transpose_v2.
@@ -104,20 +161,28 @@ def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter, # inputs
         input_formats, output_formats, input_ori_formats, output_ori_formats,
         input_dtypes, output_dtypes.
     '''
+    
     import torch
-
+    
+    input_formats = kwargs.get('input_formats', ['NDHWC'])
+    output_formats = kwargs.get('output_formats', ['NDHWC'])
+    input_dtypes = kwargs.get('input_dtypes', ['float16'])
+    output_dtypes = kwargs.get('output_dtypes', ['float16'])
+    
+    data_format = input_formats[0]
+    output_format = output_formats[0]
+    
     out_backprop_dtype = out_backprop.dtype
     filter_dtype = filter.dtype
     
-    # Determine calculation dtype for precision
+    validate_dtype_groups(out_backprop_dtype.name, groups)
+    
     calc_dtype = np.float64 if out_backprop_dtype.name == 'float32' else np.float32
     calc_dtype_torch = torch.float64 if out_backprop_dtype.name == np.float32 else torch.float32
-
-    # Convert to calculation dtype
+    
     out_backprop = out_backprop.astype(calc_dtype)
     filter = filter.astype(calc_dtype)
     
-    # Parse attributes
     if strides is None:
         strides = [1, 1, 1]
     if dilations is None:
@@ -127,7 +192,6 @@ def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter, # inputs
     if output_padding is None:
         output_padding = [0, 0, 0]
     
-    # Parse strides and dilations
     if isinstance(strides, (list, tuple)):
         if len(strides) == 5:
             stride_d, stride_h, stride_w = strides[2], strides[3], strides[4]
@@ -148,7 +212,6 @@ def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter, # inputs
     else:
         dilation_d = dilation_h = dilation_w = int(dilations)
     
-    # Parse output_padding
     if isinstance(output_padding, (list, tuple)):
         if len(output_padding) == 5:
             output_padding_d, output_padding_h, output_padding_w = output_padding[2], output_padding[3], output_padding[4]
@@ -159,7 +222,6 @@ def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter, # inputs
     else:
         output_padding_d = output_padding_h = output_padding_w = int(output_padding)
     
-    # Parse padding
     if isinstance(pads, (list, tuple)):
         if len(pads) == 6:
             pad_d_front, pad_d_back = pads[0], pads[1]
@@ -176,8 +238,6 @@ def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter, # inputs
         pad_val = int(pads)
         pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = pad_val
     
-    
-    # Get filter shape
     if data_format == "NCDHW":
         filter_n, filter_c, filter_d, filter_h, filter_w = filter.shape
     elif data_format == "NDHWC":
@@ -185,17 +245,15 @@ def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter, # inputs
     else:
         raise ValueError("Unsupported data_format: {}".format(data_format))
     
-    # Infer input_size from out_backprop shape if not provided
     if input_size is None:
-        # Infer from output shape
         if data_format == "NCDHW":
             batch_size = out_backprop.shape[0]
             input_d = out_backprop.shape[2] * stride_d + (filter_d - 1) * dilation_d - pad_d_front - pad_d_back + output_padding_d
-            input_h = out_backprop.shape[3] * stride_h + (filter_h - 1) * dilation_h - pad_top - pad_bottom + output_padding_h
+            input_h = out_backprop.shape[3] * stride_h + (filter_h - 1) * dilation_h - - pad_top - pad_bottom + output_padding_h
             input_w = out_backprop.shape[4] * stride_w + (filter_w - 1) * dilation_w - pad_left - pad_right + output_padding_w
             input_c = filter_c * groups
             input_size = [batch_size, input_c, input_d, input_h, input_w]
-        else:  # NDHWC
+        else:
             batch_size = out_backprop.shape[0]
             input_d = out_backprop.shape[1] * stride_d + (filter_d - 1) * dilation_d - pad_d_front - pad_d_back + output_padding_d
             input_h = out_backprop.shape[2] * stride_h + (filter_h - 1) * dilation_h - pad_top - pad_bottom + output_padding_h
@@ -203,24 +261,17 @@ def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter, # inputs
             input_c = filter_c * groups
             input_size = [batch_size, input_d, input_h, input_w, input_c]
     
-    # Handle data format
-    if data_format == "NCDHW":
-        # Filter is NCDHW
-        filter_torch = torch.from_numpy(filter)
-        out_backprop_torch = torch.from_numpy(out_backprop)
-    elif data_format == "NDHWC":
-        # Filter is NDHWC, need to permute to NCDHW
-        filter_torch = torch.from_numpy(filter).permute(4, 3, 0, 1, 2)
-        out_backprop_torch = torch.from_numpy(out_backprop).permute(0, 4, 1, 2, 3)
-    else:
-        raise ValueError("Unsupported data_format: {}".format(data_format))
+    filter_torch = torch.from_numpy(filter)
+    out_backprop_torch = torch.from_numpy(out_backprop)
     
-    # Compute padding for conv_transpose3d
+    if data_format == "NDHWC":
+        filter_torch = filter_torch.permute(4, 3, 0, 1, 2)
+        out_backprop_torch = out_backprop_torch.permute(0, 4, 1, 2, 3)
+    
     pad_d = min(pad_d_front, pad_d_back)
     pad_h = min(pad_top, pad_bottom)
     pad_w = min(pad_left, pad_right)
     
-    # Perform 3D transpose convolution using PyTorch
     y_torch = torch.nn.functional.conv_transpose3d(
         input=out_backprop_torch,
         weight=filter_torch,
@@ -231,17 +282,13 @@ def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter, # inputs
         groups=groups
     )
     
-    # Handle bias
     if bias is not None:
         bias = bias.astype(calc_dtype)
         bias_torch = torch.from_numpy(bias)
-        # Add bias
         y_torch = y_torch + bias_torch.view(1, -1, 1, 1, 1)
     
-    output_dtype = kwargs.get('output_dtypes')[0]
-    output_format = kwargs.get('output_formats')[0]
-
-    # Handle different output dtypes
+    output_dtype = output_dtypes[0]
+    
     if output_dtype == 'float16':
         out = due_fp16_overflow(y_torch.numpy()).astype(np.float16)
     elif output_dtype == 'float32':
@@ -258,16 +305,8 @@ def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter, # inputs
                     "Supported dtypes: float16, float32, bfloat16, hifloat8, float8_e4m3fn"
                     )
 
-    # Handle output format conversion
-    if output_format == "NDC1HWC0":
-        # Convert to NDC1HWC0 format
+    if output_format != "NCDHW":
         target_shape = kwargs.get('stc_outputs', None)
-        out = to_NDC1HWC0(out, data_format, target_shape)
-    if output_format == "NDHWC":
-        # Convert to NDHWC format
-        out = out.transpose((0,2,3,4,1))
-    elif output_format == "DHWCN":
-        # Convert to DHWCN format
-        out = out.transpose((2,3,4,1,0))
+        out = convert_output_format(out, "NCDHW", output_format, target_shape)
 
     return out

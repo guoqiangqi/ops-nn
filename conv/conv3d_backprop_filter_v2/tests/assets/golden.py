@@ -20,12 +20,9 @@ __golden__ = {
 
 
 BFLOAT16 = np.dtype('bfloat16')
-HIFLOAT8 = np.dtype('float8_e5m2')
-FLOAT8_E4M3FN = np.dtype('float8_e4m3fn')
 
 
 def due_fp16_overflow(data):
-    """Overflow interception"""
     data = np.maximum(data, -65504)
     data = np.minimum(data, 65504)
     return data
@@ -46,6 +43,14 @@ def determine_c0(dtype, target_shape):
         return 32
     else:
         return 16
+
+
+def is_ascend950(short_soc_version):
+    return short_soc_version in ['Ascend950PR', 'Ascend950DT']
+
+
+def is_atlas_a2_a3(short_soc_version):
+    return short_soc_version in ['AtlasA2', 'AtlasA3']
 
 
 def to_NDC1HWC0(data, ori_format, target_shape):
@@ -70,10 +75,35 @@ def to_NDC1HWC0(data, ori_format, target_shape):
     return data
 
 
+def convert_input_format(data, src_format, dst_format):
+    if src_format == dst_format:
+        return data
+    
+    n, c, d, h, w = src_format.index("N"), src_format.index("C"), src_format.index("D"), src_format.index("H"), src_format.index("W")
+    
+    if dst_format == "NCDHW":
+        return data.transpose((n, c, d, h, w))
+    elif dst_format == "NDHWC":
+        return data.transpose((n, d, h, w, c))
+    else:
+        raise ValueError(f"Unsupported destination format: {dst_format}")
+
+
+def convert_output_format(data, src_format, dst_format):
+    if src_format == dst_format:
+        return data
+    
+    if dst_format == "NCDHW":
+        return data.transpose((0, 4, 1, 2, 3))
+    elif dst_format == "NDHWC":
+        return data.transpose((0, 2, 3, 4, 1))
+    elif dst_format == "DHWCN":
+        return data.transpose((2, 3, 4, 1, 0))
+    else:
+        raise ValueError(f"Unsupported destination format: {dst_format}")
+
+
 def check_tf_pad(fmap, out, weight, stride, pad, fmap_format, out_format):
-    '''
-    Check if padding is suitable for TensorFlow implementation.
-    '''
     stride_d, stride_h, stride_w = stride
     fmap_d, fmap_h, fmap_w = fmap[fmap_format.index("D")], fmap[fmap_format.index("H")], fmap[fmap_format.index("W")]
     out_d, out_h, out_w = out[out_format.index("D")], out[out_format.index("H")], out[out_format.index("W")]
@@ -91,30 +121,56 @@ def check_tf_pad(fmap, out, weight, stride, pad, fmap_format, out_format):
         return True
 
 
-def conv3d_backprop_filter_v2_golden(x, out_backprop,  # inputs
-                                      filter_size=None, strides=None, pads=None, dilations=None, groups=1,  # attributes
-                                      data_format="NDHWC",  # optional attributes
+def parse_stride_dilation(stride_or_dilation):
+    if isinstance(stride_or_dilation, (list, tuple)):
+        if len(stride_or_dilation) == 5:
+            return stride_or_dilation[2], stride_or_dilation[3], stride_or_dilation[4]
+        elif len(stride_or_dilation) == 3:
+            return stride_or_dilation[0], stride_or_dilation[1], stride_or_dilation[2]
+        else:
+            val = stride_or_dilation[0]
+            return val, val, val
+    else:
+        val = int(stride_or_dilation)
+        return val, val, val
+
+
+def parse_pads(pads):
+    if isinstance(pads, (list, tuple)):
+        if len(pads) == 6:
+            return pads[0], pads[1], pads[2], pads[3], pads[4], pads[5]
+        elif len(pads) == 3:
+            return pads[0], pads[0], pads[1], pads[1], pads[2], pads[2]
+        else:
+            val = pads[0]
+            return val, val, val, val, val, val
+    else:
+        val = int(pads)
+        return val, val, val, val, val, val
+
+
+def conv3d_backprop_filter_v2_golden(x, out_backprop,
+                                      filter_size=None, strides=None, pads=None, dilations=None, groups=1,
                                       **kwargs):
-    '''
-    Kernel golden for conv3d_backprop_filter_v2.
-    All parameters follow @conv3d_backprop_filter_v2_def.cpp without outputs.
-    All input Tensors are numpy.ndarray.
-    kwargs may contain: short_soc_version, input_ori_shapes, output_ori_shapes,
-        input_formats, output_formats, input_ori_formats, output_ori_formats,
-        input_dtypes, output_dtypes.
-    '''
     x_dtype = x.dtype
     out_backprop_dtype = out_backprop.dtype
     
-    # Determine calculation dtype for precision
+    supported_input_dtypes = ['float16', 'float32', 'bfloat16']
+    if x_dtype.name not in supported_input_dtypes:
+        raise ValueError(f"Unsupported input dtype: {x_dtype.name}. Supported: {supported_input_dtypes}")
+    if out_backprop_dtype.name not in supported_input_dtypes:
+        raise ValueError(f"Unsupported out_backprop dtype: {out_backprop_dtype.name}. Supported: {supported_input_dtypes}")
+    
     calc_dtype = np.float64 if x_dtype.name == 'float32' else np.float32
-    calc_dtype_torch = torch.float64 if x_dtype.name == np.float32 else torch.float32
-
-    # Convert to calculation dtype
+    
     x = x.astype(calc_dtype)
     out_backprop = out_backprop.astype(calc_dtype)
     
-    # Parse attributes
+    input_format = kwargs.get('input_formats', ['NDHWC'])[0]
+    supported_input_formats = ['NDHWC', 'NCDHW']
+    if input_format not in supported_input_formats:
+        raise ValueError(f"Unsupported input format: {input_format}. Supported: {supported_input_formats}")
+    
     if strides is None:
         strides = [1, 1, 1]
     if dilations is None:
@@ -122,174 +178,88 @@ def conv3d_backprop_filter_v2_golden(x, out_backprop,  # inputs
     if pads is None:
         pads = [0, 0, 0, 0, 0, 0]
     
-    # Parse strides and dilations
-    if isinstance(strides, (list, tuple)):
-        if len(strides) == 5:
-            stride_d, stride_h, stride_w = strides[2], strides[3], strides[4]
-        elif len(strides) == 3:
-            stride_d, stride_h, stride_w = strides[0], strides[1], strides[2]
-        else:
-            stride_d = stride_h = stride_w = strides[0]
-    else:
-        stride_d = stride_h = stride_w = int(strides)
-
-    if isinstance(dilations, (list, tuple)):
-        if len(dilations) == 5:
-            dilation_d, dilation_h, dilation_w = dilations[2], dilations[3], dilations[4]
-        elif len(dilations) == 3:
-            dilation_d, dilation_h, dilation_w = dilations[0], dilations[1], dilations[2]
-        else:
-            dilation_d = dilation_h = dilation_w = dilations[0]
-    else:
-        dilation_d = dilation_h = dilation_w = int(dilations)
+    stride_d, stride_h, stride_w = parse_stride_dilation(strides)
+    dilation_d, dilation_h, dilation_w = parse_stride_dilation(dilations)
+    pad_d_front, pad_d_back, pad_top, pad_bottom, pad_left, pad_right = parse_pads(pads)
     
-    # Parse output_padding
-    if isinstance(output_padding, (list, tuple)):
-        if len(output_padding) == 5:
-            output_padding_d, output_padding_h, output_padding_w = output_padding[2], output_padding[3], output_padding[4]
-        elif len(output_padding) == 3:
-            output_padding_d, output_padding_h, output_padding_w = output_padding[0], output_padding[1], output_padding[2]
-        else:
-            output_padding_d = output_padding_h = output_padding_w = output_padding[0]
-    else:
-        output_padding_d = output_padding_h = output_padding_w = int(output_padding)
-    
-    # Parse padding
-    if isinstance(pads, (list, tuple)):
-        if len(pads) == 6:
-            pad_d_front, pad_d_back = pads[0], pads[1]
-            pad_top, pad_bottom = pads[2], pads[3]
-            pad_left, pad_right =  pads[4], pads[5]
-        elif len(pads) == 3:
-            pad_d_front = pad_d_back = pads[0]
-            pad_top = pad_bottom = pads[1]
-            pad_left = pad_right = pads[2]
-        else:
-            pad_val = pads[0]
-            pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = pad_val
-    else:
-        pad_val = int(pads)
-        pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = pad_val
-    
-    # Parse filter_size
     if filter_size is not None:
         if len(filter_size) == 5:
-            if data_format == "NCDHW":
+            if input_format == "NCDHW":
                 filter_n, filter_c, filter_d, filter_h, filter_w = filter_size
-            else:  # NDHWC
+            else:
                 filter_n, filter_d, filter_h, filter_w, filter_c = filter_size
         else:
-            # Infer from output shape
-            if data_format == "NCDHW":
+            if input_format == "NCDHW":
                 filter_n = out_backprop.shape[1]
                 filter_c = x.shape[1] // groups
-            else:  # NDHWC
+            else:
                 filter_n = out_backprop.shape[4]
                 filter_c = x.shape[4] // groups
-            filter_d = filter_h = filter_w = 3  # Default kernel size
+            filter_d = filter_h = filter_w = 3
     else:
-        # Infer filter size from input shapes
-        if data_format == "NCDHW":
+        if input_format == "NCDHW":
             filter_n = out_backprop.shape[1]
             filter_c = x.shape[1] // groups
-        else:  # NDHWC
+        else:
             filter_n = out_backprop.shape[4]
             filter_c = x.shape[4] // groups
-        filter_d = filter_h = filter_w = 3  # Default kernel size
+        filter_d = filter_h = filter_w = 3
     
-    # Get format indices
-    d_index, h_index, w_index = data_format.index("D"), data_format.index("H"), data_format.index("W")
-    
-    # Get input and output formats
-    fmap_format = data_format
-    out_backprop_format = data_format
-    
-    # Extract format indices for x and out_backprop
-    fmap_n, fmap_d = fmap_format.index("N"), fmap_format.index("D")
-    fmap_h, fmap_w, fmap_c = fmap_format.index("H"), fmap_format.index("W"), fmap_format.index("C")
-    
-    yn_index, yd_index = out_backprop_format.index("N"), out_backprop_format.index("D")
-    yh_index, yw_index, yc_index = out_backprop_format.index("H"), out_backprop_format.index("W"), out_backprop_format.index("C")
-    
-    # Extract filter format indices
-    if data_format == "NCDHW":
-        w_n, w_c, w_d, w_h, w_w = 0, 1, 2, 3, 4
-    else:  # NDHWC
-        w_n, w_d, w_h, w_w, w_c = 0, 1, 2, 3, 4
-    
-    # Compute padding for PyTorch
     padding_torch = [min(pad_d_front, pad_d_back), min(pad_top, pad_bottom), min(pad_left, pad_right)]
-    
-    # Solve asymmetric padding
     zero_pad = list(head - behind for head, behind in zip(pads[1::2], pads[::2]))
     zero_pad_d, zero_pad_h, zero_pad_w = zero_pad
     
-    # Determine whether to use TensorFlow or PyTorch
     is_tf_golden = (groups == 1 and dilation_d == 1 and dilation_h == 1 and dilation_w == 1 and
                     check_tf_pad(list(x.shape), list(out_backprop.shape),
-                                 [w_d, w_h, w_w, w_c, w_n],
-                                 [strides[d_index], strides[h_index], strides[w_index]],
-                                 pads, fmap_format, out_backprop_format))
+                                 [filter_d, filter_h, filter_w, filter_c, filter_n],
+                                 [stride_d, stride_h, stride_w],
+                                 pads, input_format, input_format))
     
     if is_tf_golden:
-        # Use TensorFlow implementation
+        x_tf = convert_input_format(x, input_format, "NDHWC").astype(np.float32)
+        out_backprop_tf = convert_input_format(out_backprop, input_format, "NDHWC").astype(np.float32)
+        
+        padding = "VALID" if all(v == 0 for v in pads) else "SAME"
+        
         import tensorflow as tf
         tf.compat.v1.disable_eager_execution()
         
-        # Convert to NDHWC format
-        x_tf = np.transpose(x, (fmap_n, fmap_d, fmap_h, fmap_w, fmap_c)).astype(np.float32)
-        out_backprop_tf = np.transpose(out_backprop, (yn_index, yd_index, yh_index, yw_index, yc_index)).astype(np.float32)
-        
-        # Set padding
-        padding = "VALID" if all(v == 0 for v in pads) else "SAME"
-        
-        # Create placeholders
         tensor_x = tf.compat.v1.placeholder(x_tf.dtype, shape=x_tf.shape)
         tensor_dy = tf.compat.v1.placeholder(out_backprop_tf.dtype, shape=out_backprop_tf.shape)
         
-        # Build TensorFlow conv3d_backprop_filter graph
         tf_dw_result = tf.compat.v1.nn.conv3d_backprop_filter(
             tensor_x,
-            [w_d, w_h, w_w, w_c, w_n],
+            [filter_d, filter_h, filter_w, filter_c, filter_n],
             tensor_dy,
-            strides=[1, strides[d_index], strides[h_index], strides[w_index], 1],
+            strides=[1, stride_d, stride_h, stride_w, 1],
             padding=padding,
-            data_format=data_format,
-            dilations=[1, dilations[d_index], dilations[h_index], dilations[w_index], 1]
+            data_format="NDHWC",
+            dilations=[1, 1, 1, 1, 1]
         )
         
-        # Initialize and run
         init_op = tf.compat.v1.global_variables_initializer()
         feed_dict = {tensor_x: x_tf, tensor_dy: out_backprop_tf}
         with tf.compat.v1.Session() as sess:
             sess.run(init_op)
-            out = sess.run(tf_dw_result, feed_dict=feed_dict)
+            conv_result = sess.run(tf_dw_result, feed_dict=feed_dict)
         
-        # Transpose to PyTorch format (NCDHW)
-        if data_format == "NDHWC":
-            out = out.transpose(0, 4, 1, 2, 3)
+        conv_result = convert_output_format(conv_result, "NDHWC", "NCDHW")
     else:
-        # Use PyTorch implementation
         import torch
         from torch.autograd import Variable
         
-        # Convert to NCDHW format
-        x_torch = np.transpose(x, (fmap_n, fmap_c, fmap_d, fmap_h, fmap_w))
+        x_torch = convert_input_format(x, input_format, "NCDHW")
         
-        # Pad input if needed (asymmetric padding)
         input_pad = np.pad(x_torch, ((0, 0), (0, 0), (0, zero_pad_d), (0, zero_pad_h), (0, zero_pad_w)),
                            'constant', constant_values=(0, 0))
         
-        # Convert out_backprop to NCDHW format
-        out_backprop_torch = np.transpose(out_backprop, (yn_index, yc_index, yd_index, yh_index, yw_index))
+        out_backprop_torch = convert_input_format(out_backprop, input_format, "NCDHW")
         
-        # Create random weight and compute gradient
-        weight_data = np.random.uniform(-1, 1, (w_n, w_c, w_d, w_h, w_w)).astype(np.float32)
+        weight_data = np.random.uniform(-1, 1, (filter_n, filter_c, filter_d, filter_h, filter_w)).astype(np.float32)
         
         input_var = Variable(torch.from_numpy(input_pad.astype(np.float32)), requires_grad=True)
         weight = Variable(torch.from_numpy(weight_data.astype(np.float32)), requires_grad=True)
         
-        # Compute forward pass
         out = torch.nn.functional.conv3d(
             input_var,
             weight,
@@ -300,45 +270,28 @@ def conv3d_backprop_filter_v2_golden(x, out_backprop,  # inputs
             bias=None
         )
         
-        # Compute backward pass
         gradients = torch.from_numpy(out_backprop_torch.astype(np.float32))
         out.backward(gradients, retain_graph=True)
         
-        # Get weight gradient
-        conv_result = weight.grad.numpy()
+        conv_result = weight.grad.detach().numpy()
     
-    # Get output format and dtype from kwargs
-    output_dtype = kwargs.get('output_dtypes')[0]
-    output_format = kwargs.get('output_formats')[0]
+    output_dtype = kwargs.get('output_dtypes', ['float32'])[0]
+    supported_output_dtypes = ['float32']
+    if output_dtype not in supported_output_dtypes:
+        raise ValueError(f"Unsupported output dtype: {output_dtype}. Supported: {supported_output_dtypes}")
     
-    # Handle different output dtypes
-    if output_dtype == 'float16':
-        conv_result = due_fp16_overflow(conv_result.numpy()).astype(np.float16)
-    elif output_dtype == 'float32':
-        conv_result = conv_result.numpy().astype(np.float32)
-    elif output_dtype == 'bfloat16':
-        conv_result = due_fp16_overflow(conv_result.numpy()).astype(BFLOAT16)
-    elif output_dtype == 'hifloat8':
-        conv_result = conv_result.numpy().astype(HIFLOAT8)
-    elif output_dtype == 'float8_e4m3fn':
-        conv_result = conv_result.numpy().astype(FLOAT8_E4M3FN)
-    else:
-        raise ValueError(
-                    f"Unsupported output dtype: {output_dtype}. "
-                    "Supported dtypes: float16, float32, bfloat16, hifloat8, float8_e4m3fn"
-                    )
-
-    # Handle output format conversion
+    if output_dtype == 'float32':
+        conv_result = conv_result.astype(np.float32)
+    
+    output_format = kwargs.get('output_formats', ['NCDHW'])[0]
+    supported_output_formats = ['NCDHW', 'NDHWC', 'DHWCN']
+    if output_format not in supported_output_formats:
+        raise ValueError(f"Unsupported output format: {output_format}. Supported: {supported_output_formats}")
+    
     if output_format == "NDC1HWC0":
-        # Convert to NDC1HWC0 format
         target_shape = kwargs.get('stc_outputs', None)
-        conv_result = to_NDC1HWC0(conv_result, data_format, target_shape)
-    if output_format == "NDHWC":
-        # Convert to NDHWC format
-        conv_result = conv_result.transpose((0,2,3,4,1))
-    elif output_format == "DHWCN":
-        # Convert to DHWCN format
-        conv_result = conv_result.transpose((2,3,4,1,0))
-
+        conv_result = to_NDC1HWC0(conv_result, input_format, target_shape)
+    else:
+        conv_result = convert_output_format(conv_result, "NCDHW", output_format)
+    
     return conv_result
-

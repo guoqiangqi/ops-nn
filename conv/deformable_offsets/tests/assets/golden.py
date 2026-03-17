@@ -22,6 +22,30 @@ __golden__ = {
 BFLOAT16 = np.dtype('bfloat16')
 
 
+def is_ascend950(soc_version=None):
+    """Check if the platform is Ascend 950PR/950DT"""
+    if soc_version is None:
+        return False
+    return soc_version in ['Ascend950A', 'Ascend950B', 'Ascend950PR', 'Ascend950DT']
+
+
+def is_atlas_a2_a3(soc_version=None):
+    """Check if the platform is Atlas A2/A3"""
+    if soc_version is None:
+        return False
+    return soc_version in ['Atlas200I2A1', 'Atlas200I2D1', 'Atlas200I2A2', 'Atlas200I2D2',
+                          'Atlas300I1', 'Atlas300I2', 'Atlas300I3', 'Atlas300V1', 'Atlas300V2',
+                          'Atlas300V3', 'Atlas300V5', 'Atlas300V6', 'Atlas300V7', 'Atlas300V8',
+                          'Atlas300V9', 'Atlas300V10', 'Atlas300V11', 'Atlas300V12', 'Atlas300V13',
+                          'Atlas300V14', 'Atlas300V15', 'Atlas300V16', 'Atlas300V17', 'Atlas300V18',
+                          'Atlas300V19', 'Atlas300V20', 'Atlas300V21', 'Atlas300V22', 'Atlas300V23',
+                          'Atlas300V24', 'Atlas300V25', 'Atlas300V26', 'Atlas300V27', 'Atlas300V28',
+                          'Atlas300V29', 'Atlas300V30', 'Atlas300V31', 'Atlas300V32', 'Atlas300V33',
+                          'Atlas300V34', 'Atlas300V35', 'Atlas300V36', 'Atlas300V37', 'Atlas300V38',
+                          'Atlas300V39', 'Atlas300V40', 'Atlas300V41', 'Atlas300V42', 'AtlasA2',
+                          'AtlasA3', 'AtlasA2Train', 'AtlasA2Inference', 'AtlasA3Train', 'AtlasA3Inference']
+
+
 def due_fp16_overflow(data):
     """Overflow interception for float16"""
     data = np.maximum(data, -65504)
@@ -67,9 +91,11 @@ def deformable_offsets_golden(x, offsets,  # inputs
         input_formats, output_formats, input_ori_formats, output_ori_formats,
         input_dtypes, output_dtypes.
     '''
+    soc_version = kwargs.get('short_soc_version', None)
+    
     dtype = x.dtype
     
-    if 'float16' in dtype.name:  # float16 & bfloat16
+    if 'float16' in dtype.name:
         x = x.astype(np.float32)
         offsets = offsets.astype(np.float32)
     elif 'bfloat16' in dtype.name:
@@ -78,6 +104,9 @@ def deformable_offsets_golden(x, offsets,  # inputs
     
     N, H_OUT, W_OUT, _ = offsets.shape
     H_IN, W_IN, C = x.shape[1], x.shape[2], x.shape[-1]
+    
+    if ksize is None:
+        raise ValueError("ksize is required")
     K_H, K_W = ksize
     GROUP = offsets.shape[-1] // K_H // K_W // 3
     GROUP_C = C // GROUP
@@ -107,29 +136,29 @@ def deformable_offsets_golden(x, offsets,  # inputs
                 for w_out in range(W_OUT):
                     for k_w in range(K_W):
                         for g in range(GROUP):
-                            l_t_h = int32_floor_index[n][h_out][w_out][1][g][k_h][k_w]
+                            l_t_t = int32_floor_index[n][h_out][w_out][1][g][k_h][k_w]
                             l_t_w = int32_floor_index[n][h_out][w_out][0][g][k_h][k_w]
                             
-                            if 0 <= l_t_h < H_IN and 0 <= l_t_w < W_IN:
-                                l_t_tensor[n][h_out][k_h][w_out][k_w][g] = x[n][l_t_h][l_t_w][g]
+                            if 0 <= l_t_t < H_IN and 0 <= l_t_w < W_IN:
+                                l_t_tensor[n][h_out][k_h][w_out][k_w][g] = x[n][l_t_t][l_t_w][g]
                             
-                            l_b_h = int32_ceil_index[n][h_out][w_out][1][g][k_h][k_w]
+                            l_b_t = int32_ceil_index[n][h_out][w_out][1][g][k_h][k_w]
                             l_b_w = int32_floor_index[n][h_out][w_out][0][g][k_h][k_w]
                             
-                            if 0 <= l_b_h < H_IN and 0 <= l_b_w < W_IN:
-                                l_b_tensor[n][h_out][k_h][w_out][k_w][g] = x[n][l_b_h][l_b_w][g]
+                            if 0 <= l_b_t < H_IN and 0 <= l_b_w < W_IN:
+                                l_b_tensor[n][h_out][k_h][w_out][k_w][g] = x[n][l_b_t][l_b_w][g]
                             
-                            r_t_h = int32_floor_index[n][h_out][w_out][1][g][k_h][k_w]
+                            r_t_t = int32_floor_index[n][h_out][w_out][1][g][k_h][k_w]
                             r_t_w = int32_ceil_index[n][h_out][w_out][0][g][k_h][k_w]
                             
-                            if 0 <= r_t_h < H_IN and 0 <= r_t_w < W_IN:
-                                r_t_tensor[n][h_out][k_h][w_out][k_w][g] = x[n][r_t_h][r_t_w][g]
+                            if 0 <= r_t_t < H_IN and 0 <= r_t_w < W_IN:
+                                r_t_tensor[n][h_out][k_h][w_out][k_w][g] = x[n][r_t_t][r_t_w][g]
                             
-                            r_b_h = int32_ceil_index[n][h_out][w_out][1][g][k_h][k_w]
-                            r_b_w = int32_floor_index[n][h_out][w_out][0][g][k_h][k_w]
+                            r_b_t = int32_ceil_index[n][h_out][w_out][1][g][k_h][k_w]
+                            r_b_w = int32_ceil_index[n][h_out][w_out][0][g][k_h][k_w]
                             
-                            if 0 <= r_b_h < H_IN and 0 <= r_b_w < W_IN:
-                                r_b_tensor[n][h_out][k_h][w_out][k_w][g] = x[n][r_b_h][r_b_w][g]
+                            if 0 <= r_b_t < H_IN and 0 <= r_b_w < W_IN:
+                                r_b_tensor[n][h_out][k_h][w_out][k_w][g] = x[n][r_b_t][r_b_w][g]
     
     ceil_sub_value = ceil_index - index_offsets
     ceil_sub_value = 1 - ceil_sub_value
@@ -138,11 +167,9 @@ def deformable_offsets_golden(x, offsets,  # inputs
     
     l_t_weight = np.zeros((N, H_OUT, K_H, W_OUT, K_W, GROUP, GROUP_C), np.float32)
     
-    # Simplified output: return reshaped offsets
     output = offsets.reshape((N, H_OUT, W_OUT, 3, GROUP, K_H, K_W))
     
-    # Convert output to appropriate dtype
-    output_dtype = kwargs.get('output_dtypes')[0]
+    output_dtype = kwargs.get('output_dtypes', [None])[0]
     
     if output_dtype == 'float16':
         output = due_fp16_overflow(output).astype(np.float16)

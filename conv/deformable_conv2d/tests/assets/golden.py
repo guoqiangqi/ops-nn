@@ -22,6 +22,22 @@ __golden__ = {
 BFLOAT16 = np.dtype('bfloat16')
 
 
+def is_atlas_a2_a3():
+    """
+    Check if current platform is Atlas A2 or A3.
+    
+    Returns:
+        bool: True if platform is Atlas A2 or A3, False otherwise.
+    """
+    try:
+        import torch
+        import torch_npu
+        device_name = torch.npu.get_device_name(0).lower()
+        return 'ascend910b' in device_name or 'ascend910c' in device_name
+    except Exception:
+        return False
+
+
 def due_fp16_overflow(data):
     """Overflow interception for float16"""
     data = np.maximum(data, -65504)
@@ -40,9 +56,43 @@ def deformable_conv2d_golden(x, weight, offset, bias=None,  # inputs
     kwargs may contain: short_soc_version, input_ori_shapes, output_ori_shapes,
         input_formats, output_formats, input_ori_formats, output_ori_formats,
         input_dtypes, output_dtypes.
+    
+    Constraints (Atlas A2/A3 only):
+    - Supported dtypes: FLOAT32, FLOAT16, BFLOAT16
+    - Supported formats: ND (no special format requirements)
+    - groups: [1, 65535]
+    - deformable_groups: [1, 65535]
+    - modulated: true/false
     '''
     import torch
     import torchvision.ops as ops
+    
+    # Platform check
+    if not is_atlas_a2_a3():
+        raise RuntimeError("deformable_conv2d only supports Atlas A2/A3 platforms")
+    
+    # Validate dtypes
+    supported_dtypes = ['float32', 'float16', 'bfloat16']
+    for tensor, name in [(x, 'x'), (weight, 'weight'), (offset, 'offset')]:
+        if tensor.dtype.name not in supported_dtypes:
+            raise ValueError(
+                f"Unsupported dtype for {name}: {tensor.dtype}. "
+                f"Supported dtypes: {', '.join(supported_dtypes)}"
+            )
+    
+    if bias is not None and bias.dtype.name not in supported_dtypes:
+        raise ValueError(
+            f"Unsupported dtype for bias: {bias.dtype}. "
+            f"Supported dtypes: {', '.join(supported_dtypes)}"
+        )
+    
+    # Validate groups range
+    if not (1 <= groups <= 65535):
+        raise ValueError(f"groups must be in range [1, 65535], got {groups}")
+    
+    # Validate deformable_groups range
+    if not (1 <= deformable_groups <= 65535):
+        raise ValueError(f"deformable_groups must be in range [1, 65535], got {deformable_groups}")
     
     x_dtype = x.dtype
     weight_dtype = weight.dtype
@@ -67,32 +117,42 @@ def deformable_conv2d_golden(x, weight, offset, bias=None,  # inputs
         dilations = [1, 1]
     
     # Parse kernel_size
-    if len(kernel_size) == 2:
+    if isinstance(kernel_size, (list, tuple)) and len(kernel_size) == 2:
         kernel_h, kernel_w = kernel_size[0], kernel_size[1]
     else:
         kernel_h = kernel_w = int(kernel_size)
     
     # Parse strides
-    if len(strides) == 4:
-        stride_h, stride_w = strides[2], strides[3]
-    elif len(strides) == 2:
-        stride_h, stride_w = strides[0], strides[1]
+    if isinstance(strides, (list, tuple)):
+        if len(strides) == 4:
+            stride_h, stride_w = strides[2], strides[3]
+        elif len(strides) == 2:
+            stride_h, stride_w = strides[0], strides[1]
+        else:
+            stride_h = stride_w = int(strides[0])
     else:
         stride_h = stride_w = int(strides)
     
     # Parse dilations
-    if len(dilations) == 4:
-        dilation_h, dilation_w = dilations[2], dilations[3]
-    elif len(dilations) == 2:
-        dilation_h, dilation_w = dilations[0], dilations[1]
+    if isinstance(dilations, (list, tuple)):
+        if len(dilations) == 4:
+            dilation_h, dilation_w = dilations[2], dilations[3]
+        elif len(dilations) == 2:
+            dilation_h, dilation_w = dilations[0], dilations[1]
+        else:
+            dilation_h = dilation_w = int(dilations[0])
     else:
         dilation_h = dilation_w = int(dilations)
     
     # Parse padding
-    if len(padding) == 4:
-        pad_top, pad_bottom, pad_left, pad_right = int(padding[0]), int(padding[1]), int(padding[2]), int(padding[3])
-    elif len(padding) == 2:
-        pad_top, pad_bottom, pad_left, pad_right = int(padding[0]), int(padding[0]), int(padding[1]), int(padding[1])
+    if isinstance(padding, (list, tuple)):
+        if len(padding) == 4:
+            pad_top, pad_bottom, pad_left, pad_right = int(padding[0]), int(padding[1]), int(padding[2]), int(padding[3])
+        elif len(padding) == 2:
+            pad_top, pad_bottom, pad_left, pad_right = int(padding[0]), int(padding[0]), int(padding[1]), int(padding[1])
+        else:
+            pad_val = int(padding[0])
+            pad_top = pad_bottom = pad_left = pad_right = pad_val
     else:
         pad_val = int(padding)
         pad_top = pad_bottom = pad_left = pad_right = pad_val
@@ -109,28 +169,36 @@ def deformable_conv2d_golden(x, weight, offset, bias=None,  # inputs
     else:
         bias_torch = None
     
-    # Split offset into offsetHW and mask
-    # offset shape: [N, H_out, W_out, 3 * group * K_H * K_W]
-    # offsetHW = offset[:, :, :, 0:group]  # [N, H_out, W_out, 3 * group * K_H * K_W]
-    # mask = offset[:, :, :, 2:group]  # [N, H_out, W_out, 3 * group * K_H * K_W]
-    offsetHW = offset_torch[:, :, :, 0:groups]
-    mask = offset_torch[:, :, :, 2:groups]
+    # Split offset into offsetHW and mask based on modulated flag
+    # offset shape: [N, H_out, W_out, 2 * deformable_groups * K_H * K_W] (modulated=False)
+    # offset shape: [N, H_out, W_out, 3 * deformable_groups * K_H * K_W] (modulated=True)
+    offset_channels = offset_torch.shape[-1]
+    
+    if modulated:
+        # Modulated deformable convolution: offset contains 3 * deformable_groups * K_H * K_W
+        # Last channel is mask
+        offsetHW = offset_torch[:, :, :, 0:2*deformable_groups*kernel_h*kernel_w]
+        mask = offset_torch[:, :, :, 2*deformable_groups*kernel_h*kernel_w:3*deformable_groups*kernel_h*kernel_w]
+    else:
+        # Non-modulated deformable convolution: offset contains 2 * deformable_groups * K_H * K_W
+        offsetHW = offset_torch
+        mask = None
     
     # Perform deformable convolution using torchvision
-    # Note: deformable_conv2d expects offset in format [offset_tensors[1], offset_tensors[0]]
-    offsetHW = torch.cat([offset_torch[:, :, :, 1:groups], offset_torch[:, :, :, 0:groups]], dim=1)
-    
-    out, deform_out = ops.deform_conv2d(
+    # torchvision expects padding as (pad_left, pad_right)
+    out = ops.deform_conv2d(
         x_torch,
         offsetHW,
         weight_torch,
         bias_torch,
-        stride=[stride_h, stride_w],
-        padding=[pad_top, pad_left, pad_bottom, pad_right],
-        dilation=[dilation_h, dilation_w],
-        groups=groups,
+        stride=(stride_h, stride_w),
+        padding=(pad_left, pad_right),
+        dilation=(dilation_h, dilation_w),
         mask=mask
     )
+    
+    # For deformable_conv2d, deform_out is the same as out in torchvision
+    deform_out = out
     
     # Convert output to numpy with appropriate dtype
     output_dtype = kwargs.get('output_dtype', x_dtype)
