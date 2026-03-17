@@ -140,7 +140,7 @@ public:
         int64_t mUbTail = curM - (curMLoop - 1) * tilingData_->mUbFactor;
 
         for (int64_t i = 0; i < curMLoop; i++) {
-            int64_t curMUb = (i == (curMLoop - 1)) ? tilingData_->mUbFactor : mUbTail;
+            int64_t curMUb = (i == (curMLoop - 1)) ? mUbTail: tilingData_->mUbFactor ;
             int64_t xOffset = xGmOffset + i * tilingData_->mUbFactor * tilingData_->numN;
             int64_t rstdOffset = rstdGmOffset + i * tilingData_->mUbFactor;
             int64_t mxScaleOffset = mxScaleGmOffset + i * tilingData_->totalNMxBlockNumAlignedTwo;
