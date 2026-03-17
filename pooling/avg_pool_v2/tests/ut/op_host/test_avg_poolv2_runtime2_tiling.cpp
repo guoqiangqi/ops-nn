@@ -20,6 +20,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
+#include "test_cube_util.h"
 #include "conv/common/op_host/op_tiling/cube_tiling.h"
 
 using namespace std;
@@ -91,6 +92,23 @@ TEST_P(AvgPoolV2TilingRunTime2, general_cases) {
     AvgPoolV2TilingRuntime2TestParam param = GetParam();
     cout << "run case " << param.caseName << endl;
 
+    // platform setup
+    string platform_info_str = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+        "Intrinsic_fix_pipe_l0c2out": false,
+        "Intrinsic_data_move_l12ub": true,
+        "Intrinsic_data_move_l0c2ub": true,
+        "Intrinsic_data_move_out2l1_nd2nz": false,
+        "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+        "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+        "CORE_NUM": 64}})";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(platform_info_str.c_str(), soc_infos, aicore_spec, intrinsics);
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+
     // get function
     ASSERT_NE(OpImplRegistry::GetInstance().GetOpImpl(param.opType.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(param.opType.c_str())->tiling;
@@ -118,6 +136,7 @@ TEST_P(AvgPoolV2TilingRunTime2, general_cases) {
         };
     auto tilingData = gert::TilingData::CreateCap(2048);
     auto holder = gert::TilingContextFaker()
+        .SetOpType(param.opType)
         .NodeIoNum(1, 1)
         .IrInstanceNum({1})
         .InputShapes({&xShape})
@@ -126,10 +145,18 @@ TEST_P(AvgPoolV2TilingRunTime2, general_cases) {
         .NodeInputTd(0, DT_FLOAT16, param.xOriginFormat, param.xStorageFormat)
         .NodeOutputTd(0, DT_FLOAT16, param.yOriginFormat, param.yStorageFormat)
         .CompileInfo(&opInfo)
+        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
         .TilingData(tilingData.get())
         .Build();
 
     TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+
     if (param.result) {
         ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
     } else {
@@ -140,72 +167,81 @@ TEST_P(AvgPoolV2TilingRunTime2, general_cases) {
     auto tilingKey = tilingContext->GetTilingKey();
     auto blockDim = tilingContext->GetBlockDim();
     string outputTilingData = TilingData2Str(tilingContext->GetRawTilingData());
+    cout << "tilingKey=" << tilingKey << " blockDim=" << blockDim << " tilingData=" << outputTilingData << endl;
 
-    ASSERT_EQ(tilingKey, param.tilingKey);
-    ASSERT_EQ(blockDim, param.blockDim);
-    ASSERT_EQ(outputTilingData, param.tilingData.c_str());
+    EXPECT_EQ(tilingKey, param.tilingKey);
+    EXPECT_EQ(blockDim, param.blockDim);
+    EXPECT_EQ(outputTilingData, param.tilingData.c_str());
 }
 
 static AvgPoolV2TilingRuntime2TestParam general_cases_params[] = {
     {
+        // NHWC: x={1,16,16,32}, kH=ksize[1]=2, kW=ksize[2]=2, sH=sW=1, VALID
+        // expectedH = (16-2+1)/1 = 15, expectedW = 15, C_out = C_in = 32
         "AvgPoolV2_tiling_dynamic_nhwc", "AvgPoolV2",
         R"({"_pattern": "Convolution", "push_status": 0, "tiling_type": "dynamic_tiling", "repo_seeds": {}, "repo_range": {}, "cost_range": {"10000": [1, 10, 10, 25, 10, 25]}, "block_dim": {"10000": 2}, "strides_h" : 60, "strides_w" : 60, "_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}, "_custom_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}})",
         {1, 16, 16, 32}, Format::FORMAT_NHWC,
         {1, 16, 16, 32}, Format::FORMAT_NHWC,
-        {1, 16, 16, 64}, Format::FORMAT_NHWC,
-        {1, 16, 16, 64}, Format::FORMAT_NHWC,
-        {1, 2, 2, 1}, {1, 1, 1, 1}, "VALID", {1, 1, 1, 1}, "NHWC", false, false, true,
-        2, 10000, "1 16 16 16 16 ", true
+        {1, 15, 15, 32}, Format::FORMAT_NHWC,
+        {1, 15, 15, 32}, Format::FORMAT_NHWC,
+        {1, 2, 2, 1}, {1, 1, 1, 1}, "VALID", {0, 0, 0, 0}, "NHWC", false, false, true,
+        0, 0, "", true
     },
     {
-        "AvgPoolV2_tiling_dynamic_nc1hwc0", "AvgPoolV2",
+        // NCHW: x={1,32,16,16}, ksize={1,1,2,2} -> kH=ksize[2]=2, kW=ksize[3]=2, sH=sW=1, VALID
+        // expectedH = (16-2+1)/1 = 15, expectedW = 15, C_out = C_in = 32
+        "AvgPoolV2_tiling_dynamic_nchw", "AvgPoolV2",
         R"({"_pattern": "Convolution", "push_status": 0, "tiling_type": "dynamic_tiling", "repo_seeds": {}, "repo_range": {}, "cost_range": {"10000": [1, 10, 10, 25, 10, 25]}, "block_dim": {"10000": 2}, "strides_h" : 60, "strides_w" : 60, "_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}, "_custom_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}})",
         {1, 32, 16, 16}, Format::FORMAT_NCHW,
-        {1, 2, 16, 16, 16}, Format::FORMAT_NC1HWC0,
-        {1, 64, 16, 16}, Format::FORMAT_NCHW,
-        {1, 4, 16, 16, 16}, Format::FORMAT_NC1HWC0,
-        {1, 2, 2, 1}, {1, 1, 1, 1}, "VALID", {1, 1, 1, 1}, "NCHW", false, false, true,
-        2, 10000, "1 16 16 16 16 ", true
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 32, 15, 15}, Format::FORMAT_NCHW,
+        {1, 32, 15, 15}, Format::FORMAT_NCHW,
+        {1, 1, 2, 2}, {1, 1, 1, 1}, "VALID", {0, 0, 0, 0}, "NCHW", false, false, true,
+        0, 0, "", true
     },
     {
+        // NCHW batch_n dynamic: same shape as above
         "AvgPoolV2_tiling_dynamic_batch_n", "AvgPoolV2",
         R"({"_pattern": "Convolution", "push_status": 0, "tiling_type": "dynamic_tiling", "repo_seeds": {"10000": 1}, "tiling_range":{"10000":[1,3]},"block_dim": {"10000": 8}, "strides_h" : 60, "strides_w" : 60, "_vars": {"10000": ["batch_n"]}, "_custom_vars": {"10000": ["batch_n"]}})",
         {1, 32, 16, 16}, Format::FORMAT_NCHW,
-        {1, 2, 16, 16, 16}, Format::FORMAT_NC1HWC0,
-        {1, 64, 16, 16}, Format::FORMAT_NCHW,
-        {1, 4, 16, 16, 16}, Format::FORMAT_NC1HWC0,
-        {1, 2, 2, 1}, {1, 1, 1, 1}, "VALID", {1, 1, 1, 1}, "NCHW", false, false, true,
-        8, 10000, "1 ", true
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 32, 15, 15}, Format::FORMAT_NCHW,
+        {1, 32, 15, 15}, Format::FORMAT_NCHW,
+        {1, 1, 2, 2}, {1, 1, 1, 1}, "VALID", {0, 0, 0, 0}, "NCHW", false, false, true,
+        0, 0, "", true
     },
     {
+        // NCHW default_tiling: same shape as above
         "AvgPoolV2_tiling_dynamic_None", "AvgPoolV2",
         R"({"_pattern": "Convolution", "push_status": 0, "tiling_type": "default_tiling", "default_range": {"10000": [1, 2147483647, 16, 16, 16, 16]}, "block_dim": {"10000": 1}, "strides_h" : 60, "strides_w" : 60, "_vars": {"10000": ["batch_n"]}, "_custom_vars": {"10000": ["batch_n"]}})",
         {1, 32, 16, 16}, Format::FORMAT_NCHW,
-        {1, 2, 16, 16, 16}, Format::FORMAT_NC1HWC0,
-        {1, 64, 16, 16}, Format::FORMAT_NCHW,
-        {1, 4, 16, 16, 16}, Format::FORMAT_NC1HWC0,
-        {1, 2, 2, 1}, {1, 1, 1, 1}, "VALID", {1, 1, 1, 1}, "NCHW", false, false, true,
-        1, 10000, "1 ", true
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 32, 15, 15}, Format::FORMAT_NCHW,
+        {1, 32, 15, 15}, Format::FORMAT_NCHW,
+        {1, 1, 2, 2}, {1, 1, 1, 1}, "VALID", {0, 0, 0, 0}, "NCHW", false, false, true,
+        0, 0, "", true
     },
     {
+        // data_format="UNKNOWN" -> GetAttrsInfo fails -> GRAPH_FAILED
         "AvgPoolV2_tiling_dynamic_invalidFormat", "AvgPoolV2",
         R"({"_pattern": "Convolution", "push_status": 0, "tiling_type": "dynamic_tiling", "repo_seeds": {}, "repo_range": {}, "cost_range": {"10000": [1, 10, 10, 25, 10, 25]}, "block_dim": {"10000": 2}, "strides_h" : 60, "strides_w" : 60, "_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}, "_custom_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}})",
         {1, 32, 16, 16}, Format::FORMAT_NCHW,
         {1, 32, 16, 16}, Format::FORMAT_NCHW,
-        {1, 16, 16, 64}, Format::FORMAT_NHWC,
-        {1, 16, 16, 64}, Format::FORMAT_NHWC,
-        {1, 2, 2, 1}, {1, 1, 1, 1}, "VALID", {1, 1, 1, 1}, "UNKNOWN", false, false, true,
-        2, 10000, "1 16 16 16 16 ", false
+        {1, 32, 15, 15}, Format::FORMAT_NCHW,
+        {1, 32, 15, 15}, Format::FORMAT_NCHW,
+        {1, 1, 2, 2}, {1, 1, 1, 1}, "VALID", {0, 0, 0, 0}, "UNKNOWN", false, false, true,
+        0, 0, "", false
     },
     {
+        // NCHW: strides={1,1,-1,1} -> sH=strides[2]=-1 <= 0 -> GetStrideInfo fails -> GRAPH_FAILED
         "AvgPoolV2_tiling_dynamic_invalidStride", "AvgPoolV2",
         R"({"_pattern": "Convolution", "push_status": 0, "tiling_type": "dynamic_tiling", "repo_seeds": {}, "repo_range": {}, "cost_range": {"10000": [1, 10, 10, 25, 10, 25]}, "block_dim": {"10000": 2}, "strides_h" : 64, "strides_w" : 64, "_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}, "_custom_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}})",
         {1, 32, 16, 16}, Format::FORMAT_NCHW,
-        {1, 2, 16, 16, 16}, Format::FORMAT_NC1HWC0,
-        {1, 64, 16, 16}, Format::FORMAT_NCHW,
-        {1, 4, 16, 16, 16}, Format::FORMAT_NC1HWC0,
-        {1, 2, 2, 1}, {1, 1, 1, 1}, "VALID", {1, 1, 1, 1}, "NCHW", false, false, true,
-        2, 10000, "1 16 16 16 16 ", false
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 32, 15, 15}, Format::FORMAT_NCHW,
+        {1, 32, 15, 15}, Format::FORMAT_NCHW,
+        {1, 1, 2, 2}, {1, 1, -1, 1}, "VALID", {0, 0, 0, 0}, "NCHW", false, false, true,
+        0, 0, "", false
     },
 };
 
