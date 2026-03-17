@@ -54,62 +54,51 @@ void AdaptiveAvgPool3dGradTilingBigKernel::InitializationVars()
 
 void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
 {
-    // 保持切分逻辑不变，只统一 buffer 的 shape 契约
-    // CopyIn 读取的是 y_grad source patch
-    // Compute 输出的是 x_grad packed rows
-    // 然后再转成 [NC][packedRowAlign16] 供 CopyOut 使用
-
     const int64_t transRowAlign = TRANS_ADDR_LEN;                  // 16
     const int64_t transColAlign = baseData.maxDataNumInOneBlock;  // fp32=8, fp16/bf16=16
 
-    // 当前 x_grad output tile 覆盖到的 y_grad source patch 上界
-    const int64_t srcPatchD =
+    // 当前 x_grad tile 覆盖到的 y_grad source patch 大小（上界）
+    const int64_t dInputInner =
         Ops::Base::CeilDiv(splitData.dOutputInner * gradInputD, gradOutputD) + 1;
-    const int64_t srcPatchH =
+    const int64_t hInputInner =
         Ops::Base::CeilDiv(splitData.hOutputInner * gradInputH, gradOutputH) + 1;
-    const int64_t srcPatchW =
+    const int64_t wInputInner =
         Ops::Base::CeilDiv(splitData.wOutputInner * gradInputW, gradOutputW) + 1;
 
-    const int64_t highAxisAligned =
+    const int64_t highAxisInnerAligned =
         Ops::Base::CeilAlign(splitData.highAxisInner, transRowAlign);
-    const int64_t srcPatchWAligned =
-        Ops::Base::CeilAlign(srcPatchW, transColAlign);
+    const int64_t wInputInnerAligned =
+        Ops::Base::CeilAlign(wInputInner, transColAlign);
 
-    // CopyIn layout: [highAxis][srcPatchCol]
-    const int64_t srcPatchColNum =
-        srcPatchD * srcPatchH * srcPatchWAligned;
-    const int64_t copyInBytes =
-        highAxisAligned * srcPatchColNum * baseData.inputBytes;
+    // CopyIn 原始输入 patch: [NC][inputCol]
+    const int64_t inputColNum =
+        dInputInner * hInputInner * wInputInnerAligned;
+    const int64_t inputBytes =
+        highAxisInnerAligned * inputColNum * baseData.inputBytes;
 
-    // TransInput layout: [srcPatchCol][highAxis]
+    // TransInput 后: [inputCol][NC]
     const int64_t transInputBytes =
-        srcPatchColNum * highAxisAligned * baseData.inputBytes;
+        inputColNum * highAxisInnerAligned * baseData.inputBytes;
 
-    // Compute / TransOut 使用 packed 输出行
-    const int64_t dstPackedRowNum =
-        splitData.dOutputInner * splitData.hOutputInner * splitData.wOutputInner;
-    const int64_t dstPackedRowNumAligned =
-        Ops::Base::CeilAlign(dstPackedRowNum, transRowAlign);
+    // ===== 改回 MaxPool 风格 =====
+    // Compute 输出 / TransOut 输入: [do][ho][woAlign][NC]
+    const int64_t wOutputInnerAligned =
+        Ops::Base::CeilAlign(splitData.wOutputInner, transColAlign);
+    const int64_t outputRowNum =
+        splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
+    const int64_t outputRowNumAligned =
+        Ops::Base::CeilAlign(outputRowNum, transRowAlign);
 
-    // Compute output layout: [dstPackedRowAlign16][highAxis]
-    const int64_t computeOutputBytes =
-        dstPackedRowNumAligned * highAxisAligned * baseData.inputBytes;
+    const int64_t outputBytes =
+        outputRowNumAligned * highAxisInnerAligned * baseData.inputBytes;
 
-    // TransOut dest layout: [highAxis][dstPackedRowAlign16]
-    const int64_t transOutBytes =
-        highAxisAligned * dstPackedRowNumAligned * baseData.inputBytes;
-
-    // gradInputBufferSize 对应 inputQue / transOut dst，需要覆盖：
-    // 1) CopyIn 后 [highAxis][srcPatchCol]
-    // 2) TransInput 后 [srcPatchCol][highAxis]
-    // 3) TransOut 后 [highAxis][dstPackedRowAlign16]
+    // inputQue 既承接 CopyIn，也承接 TransOut 后 [NC][do][ho][woAlign]
     splitData.gradInputBufferSize =
-        std::max(std::max(copyInBytes, transInputBytes), transOutBytes);
+        std::max(std::max(inputBytes, transInputBytes), outputBytes);
 
-    // outputQue 只承接 Compute 后 [dstPackedRowAlign16][highAxis]
-    splitData.outputBufferSize = computeOutputBytes;
+    // outputQue 承接 Compute 后 [do][ho][woAlign][NC]
+    splitData.outputBufferSize = outputBytes;
 
-    // 3 个 queue，双 buffer
     splitData.totalBufferSize =
         BUFFER_NUM * (splitData.gradInputBufferSize +
                       splitData.gradInputBufferSize +
@@ -389,8 +378,8 @@ uint64_t AdaptiveAvgPool3dGradTilingBigKernel::GetTilingKey() const
         inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
     const uint32_t idxDtype =
         outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
-    const uint32_t isSimt = 0;
     const uint32_t isChannelLast = 0;
+    const uint32_t isSimt = 0;
     const uint32_t isCheckRange = 0;
     return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange);
 }
