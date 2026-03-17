@@ -16,6 +16,11 @@
 #ifndef POOL_GRAD_COMMON_UTIL_H
 #define POOL_GRAD_COMMON_UTIL_H
 
+ static const gert::Shape g_vec_1_shape = {1};	 
+ constexpr int64_t MAX_INT32 = 2147483647;	 
+ static constexpr int64_t DIGIT_TWO = 2;	 
+ static constexpr size_t WS_SYS_SIZE = static_cast<size_t>(16 * 1024 * 1024);
+
 struct PoolGradInputInfoCommon {
     int64_t hPad{0};
     int64_t wPad{0};
