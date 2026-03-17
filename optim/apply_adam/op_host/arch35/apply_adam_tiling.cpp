@@ -26,7 +26,7 @@
 using namespace ge;
 
 namespace optiling {
-const uint64_t SYS_WORKSPACE = 32; // 16M
+const uint64_t SYS_WORKSPACE = 32;
 
 constexpr int32_t VAR_INDEX = 0;
 constexpr int32_t M_INDEX = 1;
@@ -43,6 +43,9 @@ constexpr int32_t VAR_OUT_INDEX = 0;
 constexpr int32_t M_OUT_INDEX = 1;
 constexpr int32_t V_OUT_INDEX = 2;
 constexpr int32_t OUTPUT_NUM = 1;
+constexpr int64_t KEY_FP16 = 101;
+constexpr int64_t KEY_BF16 = 102;
+constexpr int64_t KEY_FP32 = 103;
 
 class ApplyAdamTiling {
 public:
@@ -76,14 +79,15 @@ ge::graphStatus ApplyAdamTiling::SetTilingData()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, rawTilingData);
 
     size_t* currentWorkspace = tilingContext_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, currentWorkspace);
     currentWorkspace[0] = SYS_WORKSPACE;
 
     if (this->varDtype_ == ge::DT_FLOAT16) {
-        tilingContext_->SetTilingKey(101UL);
+        tilingContext_->SetTilingKey(KEY_FP16);
     } else if (this->varDtype_ == ge::DT_BF16) {
-        tilingContext_->SetTilingKey(102UL);
+        tilingContext_->SetTilingKey(KEY_BF16);
     } else {
-        tilingContext_->SetTilingKey(103UL);
+        tilingContext_->SetTilingKey(KEY_FP32);
     }
 
     tilingContext_->SetBlockDim(tiling_->baseTiling.blockNum);
