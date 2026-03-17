@@ -62,6 +62,7 @@ constexpr uint64_t L0A_SIZE = 65536;
 constexpr uint64_t L0B_SIZE = 65536;
 constexpr uint64_t L0C_SIZE = 131072;
 constexpr uint32_t BF16_DTYPE_SIZE = 2;
+constexpr uint32_t L0C_DTYPE_BYTE = 4;
 constexpr uint64_t WORKSPACE_SYS_SIZE = 16UL * 1024UL * 1024UL; // 16MB libapi workspace
 }  // namespace
 
@@ -295,6 +296,73 @@ void Conv3DDWV2BasicBlockTiling::UpdateStreamK()
     }
 }
 
+void Conv3DDWV2BasicBlockTiling::AdjustSingleNForStreamK()
+{
+    if (blockTiling_.coreBindDirection != SPLIT_M_N_STREAMK) {
+        return;
+    }
+
+    uint64_t targetCoreNum = static_cast<uint64_t>(blockTiling_.usedCoreNum);
+    uint64_t currentTotalCnt = blockTiling_.totalCnt;
+    
+    if (currentTotalCnt % targetCoreNum == 0 && mmInfo_.nValue == blockTiling_.singleCoreN) {
+        return;
+    }
+
+    uint64_t mCnt = Ops::Base::CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(blockTiling_.singleCoreM));
+    uint64_t kCnt = Ops::Base::CeilDiv(mmInfo_.kValue, static_cast<uint64_t>(blockTiling_.singleCoreK));
+    bool splitDk = (runInfo_.real_g > 1) || (runInfo_.dilation_d > 1) || context_->GetDeterministic();
+    uint64_t groupCnt = splitDk ? static_cast<uint64_t>(runInfo_.real_g) : 1UL;
+    uint64_t dkCnt = splitDk ? static_cast<uint64_t>(runInfo_.kd) : 1UL;
+
+    uint64_t totalCntWithoutN;
+    if (context_->GetDeterministic()) {
+        totalCntWithoutN = mCnt * kCnt * groupCnt * dkCnt;
+    } else {
+        totalCntWithoutN = static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout * mCnt * kCnt * groupCnt * dkCnt;
+    }
+
+    if (totalCntWithoutN == 0) {
+        return;
+    }
+
+    uint64_t gcdVal = std::gcd(totalCntWithoutN, targetCoreNum);
+    uint64_t missingFactor = targetCoreNum / gcdVal;
+
+    uint64_t khwMulC = (static_cast<uint64_t>(runInfo_.kh) * static_cast<uint64_t>(runInfo_.kw) *
+        static_cast<uint64_t>(tilingData_.dwTiling.channelSize));
+
+    uint64_t maxCin1 = static_cast<uint64_t>(runInfo_.cin1_g);
+
+    uint64_t newSingleCoreCin1 = Ops::Base::CeilDiv(maxCin1, missingFactor);
+
+    uint64_t newSingleCoreN = newSingleCoreCin1 * khwMulC;
+    newSingleCoreN = std::min(newSingleCoreN, mmInfo_.nValue);
+    newSingleCoreN = std::max(newSingleCoreN, blockTiling_.singleCoreN);
+
+    uint64_t newNCnt = Ops::Base::CeilDiv(mmInfo_.nValue, newSingleCoreN);
+
+    if (newNCnt * totalCntWithoutN % targetCoreNum != 0) {
+        return;
+    }
+
+    blockTiling_.singleCoreN = newSingleCoreN;
+    blockTiling_.totalCnt = totalCntWithoutN * newNCnt;
+}
+
+void Conv3DDWV2BasicBlockTiling::AdjustBaseNForStreamK()
+{
+    if (blockTiling_.coreBindDirection != SPLIT_M_N_STREAMK) {
+        return;
+    }
+
+    if (blockTiling_.blockBaseM * blockTiling_.blockBaseN * DB_ON * L0C_DTYPE_BYTE <= L0C_SIZE) {
+        blockTiling_.dbL0C = DB_ON;
+    } else {
+        blockTiling_.dbL0C = DB_OFF;
+    }
+}
+
 void Conv3DDWV2BasicBlockTiling::InitBaseMNK()
 {
     if (blockTiling_.coreBindDirection == SPLIT_M_N || 
@@ -313,7 +381,7 @@ void Conv3DDWV2BasicBlockTiling::InitBaseMNK()
         // 切K算法, 默认128基本块保证L0C能开PingPong, 否则会断流
         blockTiling_.blockBaseM = BASIC_BLOCK_SIZE_128;
         blockTiling_.blockBaseN = BASIC_BLOCK_SIZE_128;
-        blockTiling_.blockBaseK = BASIC_BLOCK_SIZE_128 * BF16_DTYPE_SIZE / dtypeByte_; // K方向基本块大小优先满足搬运对齐，128基本块时BF16正好对齐，FP16需要调整为256基本块
+        blockTiling_.blockBaseK = BASIC_BLOCK_SIZE_128 * BF16_DTYPE_SIZE / dtypeByte_;
         blockTiling_.dbL0C = DB_ON;
     }
 
@@ -483,6 +551,8 @@ void Conv3DDWV2BasicBlockTiling::MultiCoreSplitMN()
     }
 
     UpdateSingleCoreInfo();
+    AdjustSingleNForStreamK();
+    AdjustBaseNForStreamK();
     if (blockTiling_.totalCnt < blockTiling_.usedCoreNum) {
         if (blockTiling_.coreBindDirection == SPLIT_M_N_STREAMK) {
             blockTiling_.usedCoreNum = blockTiling_.totalCnt > blockTiling_.usedCoreNum / 2 ?

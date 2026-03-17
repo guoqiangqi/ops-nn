@@ -99,6 +99,8 @@ protected:
     bool IsSplitBatchDoutBetter();
     void DoStreamkByBatchDout();
     void DoStreamkByHWout();
+    void AdjustSingleNForStreamK();
+    void AdjustBaseNForStreamK();
 
     BasicBlockTilingParams blockTiling_;
     MatMulInfo mmInfo_;
