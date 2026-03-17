@@ -614,7 +614,6 @@ bool QuantBatchMatmulV3Checker::CheckKAxisGreaterThanTwo() const
 
 bool QuantBatchMatmulV3Checker::CheckNZSceneNoOnesInLastTwoDims() const
 {
-   // 仅对NZ格式和MXFP4数据类型进行检查
    if (inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ || inputParams_.aDtype != ge::DT_FLOAT4_E2M1) {
        return true;
    }
@@ -643,16 +642,13 @@ number when input type is FLOAT4.",
 
 bool QuantBatchMatmulV3Checker::CheckMXFP4Constraints(const std::vector<int64_t> &dimValueOfMKN) const
 {
-    // 1. K大于2检查
     if (!CheckKAxisGreaterThanTwo()) {
         return false;
     }
-    // 2. 内轴大于为偶数检查
     if (!CheckInnerAxisIsEven(dimValueOfMKN)) {
         return false;
     }
 
-    // 3. NZ场景后两维不含1检查
     if (!CheckNZSceneNoOnesInLastTwoDims()) {
         return false;
     }
@@ -859,8 +855,8 @@ bool QuantBatchMatmulV3Checker::CheckDimValue(const gert::Shape & scaleShape, co
                                               const gert::StorageShape *offsetShape,
                                               const std::vector<int64_t> &dimValueOfMKN) const
 {
-    auto x2Inner = dimValueOfMKN[X2_INNER_IDX]; // using index 2 to get x2Inner
-    auto x2Outer = dimValueOfMKN[X2_INNER_IDX]; // using index 3 to get x2Outer
+    auto x2Inner = dimValueOfMKN[X2_INNER_IDX];
+    auto x2Outer = dimValueOfMKN[X2_OUTER_IDX];
     auto kBSize = static_cast<uint64_t>(inputParams_.transB ? x2Inner : x2Outer);
     OP_TILING_CHECK(inputParams_.kSize != kBSize,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "The size of k dimension of x1[%lu] is not equal to \
