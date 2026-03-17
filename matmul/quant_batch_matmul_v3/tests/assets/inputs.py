@@ -27,6 +27,7 @@ def quant_batch_matmul_v3_inputs(x1, x2, scale, offset, bias, pertoken_scale, dt
     output_dtypes = kwargs['output_dtypes']
     out_dtype = output_dtypes[0]
     print("x1.dtype: ", x1.dtype)
+    testcase_name = kwargs['testcase_name']
 
     # 重新生成float4_e2m1或float4_e2m1的x1和x2数据
     if x1.dtype == 'float4_e2m1':
@@ -60,7 +61,7 @@ def quant_batch_matmul_v3_inputs(x1, x2, scale, offset, bias, pertoken_scale, dt
     # convert scale to uint64
     if input_deq_scale.dtype == "uint64" and pertoken_scale is None:
         deq_scale_shape = scale.shape
-        input_deq_scale = scale_generate(deq_scale_shape, offset, out_dtype)
+        input_deq_scale = scale_generate(deq_scale_shape, offset, out_dtype, testcase_name)
     # generate fp8_e8m0 scales
     elif input_deq_scale.dtype == "float8_e8m0" and pertoken_scale.dtype == "float8_e8m0":
         x1_mx_gm = np.random.uniform(127, 130, size=pertoken_scale.shape).astype(np.uint8)
@@ -244,10 +245,8 @@ def cvt_bfloat16_to_fp4_e1m2(x):
 
     return (((sRet) << 3) | ((eRet) << 2) | ((mRet) & 3))
 
-def scale_generate(deq_scale_shape, offset, out_dtype):
-    deq_scale_shape = context.input_arrays[2].shape
-    has_offset = context.input_arrays[3] is not None
-    out_dtype = context.output_dtypes[0]
+def scale_generate(deq_scale_shape, offset, out_dtype, testcase_name):
+    has_offset = offset is not None
 
     fp32_deq_scale = np.random.uniform(low=-5, high=5, size=deq_scale_shape).astype(np.float32)
     uint32_deq_scale = np.frombuffer(fp32_deq_scale, np.uint32).reshape(deq_scale_shape)
@@ -255,22 +254,22 @@ def scale_generate(deq_scale_shape, offset, out_dtype):
     uint32_deq_scale &= 0XFFFFE000
 
     if has_offset:
-        offset_shape = context.input_arrays[3].shape
+        offset_shape = offset.shape
         fp32_offset = np.random.uniform(low=-5, high=5, size=offset_shape).astype(np.float32)
 
     # dequant
     if out_dtype != "int8":
         fp32_deq_scale = np.frombuffer(uint32_deq_scale, np.float32).reshape(deq_scale_shape)
-        np.save(context.testcase_name + "_deq_scale.npy", fp32_deq_scale)
+        np.save(testcase_name + "_deq_scale.npy", fp32_deq_scale)
         uint64_deq_scale = np.zeros(deq_scale_shape, np.uint64)
         uint64_deq_scale |= np.uint64(uint32_deq_scale)
     # requant
     elif out_dtype == "int8":
         fp32_deq_scale = np.frombuffer(uint32_deq_scale, np.float32).reshape(deq_scale_shape)
-        np.save(context.testcase_name + "_deq_scale.npy", fp32_deq_scale)
+        np.save(testcase_name + "_deq_scale.npy", fp32_deq_scale)
         s9_offset = 0
         if has_offset:
-            np.save(context.testcase_name + "_offset.npy", fp32_offset)
+            np.save(testcase_name + "_offset.npy", fp32_offset)
             s9_offset = f32_2_s9(fp32_offset).astype(int).reshape(offset_shape)
             s9_offset &= 0X1FF
             s9_offset = s9_offset[0] if deq_scale_shape[-1] < offset_shape[-1] else s9_offset

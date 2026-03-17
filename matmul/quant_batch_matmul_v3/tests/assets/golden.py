@@ -19,6 +19,9 @@ import torch
 import os
 import numpy as np
 import struct
+from typing import Optional
+
+BFP16_NEEDS_FP32_FOR_NPY: Optional[bool] = None
 
 def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dtype: int = -1,
                                  transpose_x1: bool = False, transpose_x2: bool = False,
@@ -482,3 +485,30 @@ def scale_generate(fp32_deq_scale):
     fp32_deq_scale = np.frombuffer(uint32_deq_scale, np.float32)
 
     return fp32_deq_scale
+
+def numpy_bfloat16():
+    try:
+        # noinspection PyUnresolvedReferences
+        from ml_dtypes import bfloat16
+    except ModuleNotFoundError:
+        try:
+            # noinspection PyUnresolvedReferences
+            import tensorflow
+            bfloat16 = tensorflow.bfloat16.as_numpy_dtype
+        except ModuleNotFoundError:
+            raise RuntimeError("ml-dtypes or tensorflow is needed to support bfloat16 dtype!!! "
+                               "Please install with `pip3 install ml-dtypes` "
+                               "or `pip3 install tensorflow`")
+    # some older TF version (v1.15.0) bfp16 needs to convert to fp32 to calculate in numpy
+    global BFP16_NEEDS_FP32_FOR_NPY
+    if BFP16_NEEDS_FP32_FOR_NPY is None:
+        test_array = np.array([1, 2, 3], dtype=bfloat16)
+        try:
+            np.max(test_array)
+        except TypeError:
+            # TypeError: No loop matching the specified signature
+            # and casting was found for ufunc maximum
+            BFP16_NEEDS_FP32_FOR_NPY = True
+        else:
+            BFP16_NEEDS_FP32_FOR_NPY = False
+    return bfloat16
