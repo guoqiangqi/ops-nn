@@ -66,17 +66,16 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     const int64_t wInputInnerAligned =
         Ops::Base::CeilAlign(wInputInner, transColAlign);
 
-    // inputQue / transInputQue
     // CopyIn 原始输入 patch: [NC][inputCol]
-    // TransInput 后:       [inputCol][NC]
     const int64_t inputColNum =
         dInputInner * hInputInner * wInputInnerAligned;
     const int64_t inputBytes =
         highAxisInnerAligned * inputColNum * baseData.inputBytes;
+
+    // TransInput 后: [inputCol][NC]
     const int64_t transInputBytes =
         inputColNum * highAxisInnerAligned * baseData.inputBytes;
 
-    // computeOutQue / transOutQue
     // Compute 输出 / TransOut 输入: [do][ho][woAlign][NC]
     const int64_t wOutputInnerAligned =
         Ops::Base::CeilAlign(splitData.wOutputInner, transColAlign);
@@ -85,24 +84,23 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     const int64_t outputRowNumAligned =
         Ops::Base::CeilAlign(outputRowNum, transRowAlign);
 
-    // [rowAlign][NC] 或转回后的 [NC][rowAlign]，字节数相同
     const int64_t outputBytes =
         outputRowNumAligned * highAxisInnerAligned * baseData.inputBytes;
 
-    // 不新增tiling字段，继续复用两个size语义：
-    // gradInputBufferSize: inputQue/transInputQue 使用
-    // outputBufferSize:    computeOutQue/transOutQue 使用
-    splitData.gradInputBufferSize = std::max(inputBytes, transInputBytes);
-    splitData.outputBufferSize = outputBytes;
+    // 方案A：
+    // inputQue_ 使用 gradInputBufferSize
+    // maxQue_ / maxTransQue_ 使用 outputBufferSize
+    splitData.gradInputBufferSize =
+        std::max(inputBytes, transInputBytes);
 
-    // 4个独立queue:
-    // inputQue + transInputQue + computeOutQue + transOutQue
+    splitData.outputBufferSize =
+        std::max(transInputBytes, outputBytes);
+
     splitData.totalBufferSize =
         BUFFER_NUM * (
-            splitData.gradInputBufferSize +
-            splitData.gradInputBufferSize +
-            splitData.outputBufferSize +
-            splitData.outputBufferSize
+            splitData.gradInputBufferSize +   // inputQue_
+            splitData.outputBufferSize +      // maxQue_
+            splitData.outputBufferSize        // maxTransQue_
         );
 }
 
