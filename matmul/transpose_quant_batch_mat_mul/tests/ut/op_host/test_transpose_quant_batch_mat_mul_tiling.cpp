@@ -226,6 +226,8 @@ static TilingTestParam ascend950_cases_params[] = {
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, {777, 118, 512}, {118, 512, 128}, {777},  {128}, {777, 118, 128}, false, 0, 0, 32, 1UL,
     "32 777 128 512 512 32 128 512 32 128 256 32 8 1 1 0 0 0 0 131072 14336 0 1 1 1 1 16 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 4 0 118 118 118 1 1 1 1 1 1 1 1 1 1 118 118 118 0 1 1 ",
     1, 0, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}, 1, DT_FLOAT8_E4M3FN, DT_FLOAT, DT_FLOAT16
+
+    
   }
 };
 
