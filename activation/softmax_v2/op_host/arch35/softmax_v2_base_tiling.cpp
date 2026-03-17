@@ -295,10 +295,10 @@ ge::graphStatus TilingForSoftmaxV2(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     OP_LOGD(context->GetNodeName(), "TilingForSoftmaxV2 enter");
-    auto compileInfo = reinterpret_cast<const SoftmaxV2CompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<SoftmaxV2CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     OP_LOGD(context->GetNodeName(), "SoftmaxV2TilingBase Ascendc enter");
-    return TilingRegistry::GetInstance().DoTilingImpl(context);
+    return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
 ge::graphStatus TilingPrepareForSoftmaxV2(gert::TilingParseContext* context)
