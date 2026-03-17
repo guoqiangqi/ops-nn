@@ -80,32 +80,22 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
         inputColNum * highAxisInnerAligned * baseData.inputBytes;
 
     // ===== 关键修改 =====
-    // 输出面不再按 wOutputInnerAligned 建模，而是按实际 wo 打包后的紧密面建模
-    // packedOutputRowNum = dOutputInner * hOutputInner * wOutputInner
-    const int64_t outputRowNumPacked =
+    // 输出直接按 packed 面建模：d*h*wActual，不再按 wAlign 建模
+    const int64_t packedOutputRowNum =
         splitData.dOutputInner * splitData.hOutputInner * splitData.wOutputInner;
-    const int64_t outputRowNumPackedAligned =
-        Ops::Base::CeilAlign(outputRowNumPacked, transRowAlign);
+    const int64_t packedOutputRowNumAligned =
+        Ops::Base::CeilAlign(packedOutputRowNum, transRowAlign);
 
-    // outputQue 承接 Compute 后的中间矩阵，仍按 worst-case 输出面大小分配
-    // 我们在 kernel 中会先写一个带 wAlign 的临时逻辑矩阵，再 pack 成紧密面后 TransOut
-    // 因此 outputQue 仍需要容纳带 wAlign 的版本
-    const int64_t wOutputInnerAligned =
-        Ops::Base::CeilAlign(splitData.wOutputInner, transColAlign);
-    const int64_t outputRowNumLogical =
-        splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
-    const int64_t outputLogicalBytes =
-        outputRowNumLogical * highAxisInnerAligned * baseData.inputBytes;
-
-    // pack 后 / TransOut 后使用的是紧密面
-    const int64_t packedBytes =
-        outputRowNumPackedAligned * highAxisInnerAligned * baseData.inputBytes;
-
-    splitData.outputBufferSize = std::max(outputLogicalBytes, packedBytes);
+    // Compute 输出 / TransOut 输入：[packedRowAlign16][NC]
+    const int64_t outputBytes =
+        packedOutputRowNumAligned * highAxisInnerAligned * baseData.inputBytes;
 
     // gradInputQue_ 既承接 CopyIn，也承接 TransOut 后 [NC][packedRowAlign16]
     splitData.gradInputBufferSize =
-        std::max(std::max(inputBytes, transInputBytes), packedBytes);
+        std::max(std::max(inputBytes, transInputBytes), outputBytes);
+
+    // outputQue_ 承接 Compute 后 [packedRowAlign16][NC]
+    splitData.outputBufferSize = outputBytes;
 
     splitData.totalBufferSize =
         DOUBLE * (splitData.gradInputBufferSize +
@@ -227,6 +217,48 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SplitAlignDHW()
            splitData.wOutputInner > baseData.proDataNumInOneBeatT2) {
         if (!IsMeetTargetCoreNum() || !IsMeetUBSize()) {
             DynamicAdjustmentAlignDWH();
+        } else {
+            return;
+        }
+    }
+
+    splitData.wOutputInner =
+        std::min<int64_t>(gradOutputW, baseData.proDataNumInOneBeatT2);
+}
+
+void AdaptiveAvgPool3dGradTilingBigKernel::DynamicAdjustmentDWH()
+{
+    if (splitData.dOutputInner != 1) {
+        splitData.dOutputOuter++;
+        splitData.dOutputInner = Ops::Base::CeilDiv(gradOutputD, splitData.dOutputOuter);
+        return;
+    }
+    if (splitData.hOutputInner != 1) {
+        splitData.hOutputOuter++;
+        splitData.hOutputInner = Ops::Base::CeilDiv(gradOutputH, splitData.hOutputOuter);
+        return;
+    }
+    splitData.wOutputOuter++;
+    splitData.wOutputInner = Ops::Base::CeilDiv(gradOutputW, splitData.wOutputOuter);
+}
+
+void AdaptiveAvgPool3dGradTilingBigKernel::SplitUnalignDHW()
+{
+    splitData.highAxisInner =
+        std::min<int64_t>(baseData.inputNCSize, baseData.proDataNumInOneBeatT2);
+    splitData.hOutputInner = gradOutputH;
+    splitData.wOutputInner = gradOutputW;
+    splitData.dOutputInner = gradOutputD;
+
+    splitData.wOutputOuter = Ops::Base::CeilDiv(gradOutputW, splitData.wOutputInner);
+    splitData.hOutputOuter = Ops::Base::CeilDiv(gradOutputH, splitData.hOutputInner);
+    splitData.dOutputOuter = Ops::Base::CeilDiv(gradOutputD, splitData.dOutputInner);
+
+    while (splitData.hOutputInner != 1 ||
+           splitData.dOutputInner != 1 ||
+           splitData.wOutputInner > baseData.proDataNumInOneBeatT2) {
+        if (!IsMeetTargetCoreNum() || !IsMeetUBSize()) {
+            DynamicAdjustmentDWH();
         } else {
             return;
         }
