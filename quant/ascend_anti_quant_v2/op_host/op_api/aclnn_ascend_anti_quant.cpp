@@ -137,6 +137,12 @@ static bool CheckDtypeValid(
         return false;
     }
 
+    if (scale->GetDataType() != op::DataType::DT_FLOAT && (x->GetDataType() == op::DataType::DT_HIFLOAT8 || 
+        x->GetDataType() == op::DataType::DT_FLOAT8_E5M2 || x->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "when x is of type %s, scale must be FLOAT", op::ToString(x->GetDataType()).GetString());
+        return false;
+    }
+
     return true;
 }
 
@@ -268,6 +274,10 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
 
         OP_CHECK_BROADCAST_WITH_SHAPE(scale, y->GetViewShape(), return false);
     } else {
+        if (offset != nullptr) {
+            OP_CHECK_SHAPE_NOT_EQUAL(scale, offset, return false);
+        }
+        
         size_t dimNum = static_cast<size_t>(x->GetViewShape().GetDimNum());
         if (dimNum == 0 && x->GetDataType() != op::DataType::DT_INT32) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
@@ -280,8 +290,19 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
     return true;
 }
 
+static bool CheckAttrValid(const aclTensor* x, bool sqrtMode)
+{
+    if (sqrtMode != false && (x->GetDataType() == op::DataType::DT_HIFLOAT8 || x->GetDataType() == op::DataType::DT_FLOAT8_E5M2 
+        || x->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "when x is of type %s, sqrtMode must be False", op::ToString(x->GetDataType()).GetString());
+        return false;
+    }
+
+    return true;
+}
+
 static aclnnStatus CheckParams(
-    const aclTensor* x, const aclTensor* scale, const aclTensor* offset, int64_t dstType, const aclTensor* y)
+    const aclTensor* x, const aclTensor* scale, const aclTensor* offset, int64_t dstType, bool sqrtMode, const aclTensor* y)
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(x, scale, y), ACLNN_ERR_PARAM_NULLPTR);
@@ -289,7 +310,10 @@ static aclnnStatus CheckParams(
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(x, scale, offset, y, dstType), ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查shape是否满足约束
+    // 3. 检查属性是否合法
+    CHECK_RET(CheckAttrValid(x, sqrtMode), ACLNN_ERR_PARAM_INVALID);
+
+    // 4. 检查shape是否满足约束
     CHECK_RET(CheckShape(x, y, scale, offset), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
@@ -333,7 +357,7 @@ aclnnStatus aclnnAscendAntiQuantGetWorkspaceSize(
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 固定写法，参数检查
-    auto ret = CheckParams(x, scale, offset, dstType, y);
+    auto ret = CheckParams(x, scale, offset, dstType, sqrtMode, y);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 空Tensor处理
