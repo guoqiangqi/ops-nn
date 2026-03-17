@@ -27,6 +27,7 @@ using namespace AscendC;
 
 constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr uint32_t TWO = 2;
+constexpr uint32_t ONE = 1;
 constexpr uint32_t HIGH_TYPE = 4;
 constexpr uint64_t UB_BLOCK = 32;
 constexpr uint64_t COL_ALIGN = 512;
@@ -237,10 +238,10 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                 int64_t idxWsOfset = 0;
                 if (isFullUniqueIdx || isRearHalf) {
                     sumWsOfset = (blockRow_ * TWO + 1) * valueTmpCols_ + colIdx * colFactor_;
-                    idxWsOfset = blockRow_ * indexBlockNum_ + 1;
+                    idxWsOfset = (blockRow_ * TWO + ONE) * indexBlockNum_;
                 } else {
                     sumWsOfset = blockRow_ * TWO * valueTmpCols_ + colIdx * colFactor_;
-                    idxWsOfset = blockRow_ * indexBlockNum_;
+                    idxWsOfset = blockRow_ * TWO * indexBlockNum_;
                 }
                 indexSumWsGm_.SetValue(idxWsOfset, curIndex);
                 if constexpr (IS_CAST) {
