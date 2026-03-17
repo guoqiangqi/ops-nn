@@ -391,7 +391,7 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(Intf *self, const GlobalTensor<
     // loop1_src_stride, c0_size, cin1
     fixPipeParams.srcStride = AlignUp16(self->ctx.baseUseM_); // src N stride, loop1_src_stride (unit: 32B)
     uint64_t dstOffset = 0;
-    if (self->ctx.enableSplitDk_ || self->ctx.enableSplitHk_) {
+    if (self->ctx.enableSplitDk_) {
         // workspace格式: D singleCoreCin/baseN singleCoreM/baseM baseN baseM
         fixPipeParams.dstStride = self->ctx.baseUseM_;
         uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
@@ -420,7 +420,7 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(Intf *self, const GlobalTensor<
         fixPipeParams.quantPre = QuantMode_t::QF322FP8_PRE;
         fixPipeParams.deqScalar = DQ_SCALAR_ONE;
     }
-    if (self->ctx.enableSplitDk_ || self->ctx.enableSplitHk_) {
+    if (self->ctx.enableSplitDk_) {
         Fixpipe<float, float, CFG_COLUMN_MAJOR>(self->ctx.l0cOutGm_[dstOffset],
             useC1Buf, fixPipeParams);
     } else {
@@ -659,16 +659,16 @@ static __aicore__ inline void LoadL0c2Gm(Intf *self, const GlobalTensor<typename
     LocalTensor<typename Intf::L0cT> useC1Buf;
     L0CDeQue<Intf>(self, useC1Buf);
 
-//    if (self->ctx.enableSplitHk_ && !self->ctx.isValidHk_) {
-//        FreeTensorC1Buf(self, useC1Buf);
-//        printf("[LoadL0c2Gm] Ban l0c out");
-//        return;
-//    }
+    if (self->ctx.enableSplitHk_ && !self->ctx.isValidHk_) {
+        FreeTensorC1Buf(self, useC1Buf);
+        printf("[LoadL0c2Gm] Ban l0c out");
+        return;
+    }
 
     if constexpr(std::is_same<typename Intf::DstT, float>::value) {
-//        if (enAtomic == 1) {
-//            SetAtomicAdd<typename Intf::DstT>();
-//        }
+        if (enAtomic == 1) {
+            SetAtomicAdd<typename Intf::DstT>();
+        }
 
         if (self->ctx.enableSplitHk_) {
             printf("getTensorC-> self->ctx.isValidHk_:%d \n", self->ctx.isValidHk_);
