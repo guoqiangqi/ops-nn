@@ -383,9 +383,9 @@ bool QuantBatchMatmulV4BasicBlockTiling::CheckL1TilingInvalid(int64_t stepKa, in
     }
     if (weightNzFlag_) {
         int64_t kBl1Size =
-            std::min(basicBlockParam_.singleK, basicBlockParam_.l1Param.stepKb * basicBlockParam_.basicBlock.baseK);
+            min(basicBlockParam_.singleK, basicBlockParam_.l1Param.stepKb * basicBlockParam_.basicBlock.baseK);
         int64_t nBl1Size =
-            std::min(basicBlockParam_.singleN, basicBlockParam_.l1Param.stepN * basicBlockParam_.basicBlock.baseN);
+            min(basicBlockParam_.singleN, basicBlockParam_.l1Param.stepN * basicBlockParam_.basicBlock.baseN);
         invalidFlag =
             invalidFlag ||
             (!transB_ && (nBl1Size % NZ_BASIC_BLOCK_ALIGN_SIZE != 0 && kBl1Size % NZ_BASIC_BLOCK_ALIGN_SIZE != 0)) ||
@@ -628,7 +628,7 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetFallbackBaseK()
 
             const int64_t stepKMax = CeilDiv(basicBlockParam_.singleK, baseK);
             const int64_t bufferNum = min(stepKMax, BUFF_NUM_4);
-            if (weightNzFlag_ and bufferNum != BUFF_NUM_4 and bufferNum != BUFF_NUM_1) {
+            if (bufferNum != BUFF_NUM_4 && bufferNum != BUFF_NUM_1) {
                 continue;
             }
 
@@ -636,7 +636,7 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetFallbackBaseK()
             return true;
         }
     } else {
-        int baseK = min(ops::CeilAlign(basicBlockParam_.kSize, BLOCK_CUBE), ops::CeilAlign(baseKMax, VF_PROCESS_ELEM));
+        int64_t baseK = min(ops::CeilAlign(basicBlockParam_.kSize, BLOCK_CUBE), ops::CeilAlign(baseKMax, VF_PROCESS_ELEM));
         if (basicBlockParam_.basicBlock.baseM * baseK * BUFF_NUM_2 <= platformParam_.l0aSize &&
             basicBlockParam_.basicBlock.baseN * baseK * BUFF_NUM_2 <= platformParam_.l0bSize) {
             basicBlockParam_.basicBlock.baseK = baseK;
@@ -654,12 +654,11 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetFallbackTiling()
     basicBlockParam_.l1Param.scaleFactor = 1;
 
     // baseM=256, baseN=256
-    constexpr int64_t DEFAULT_FALLBACK_BASEM = 256L;
     const int64_t alignSize =
         isMxType_ ? (weightNzFlag_ ? BLOCK_CUBE : NZ_BASIC_BLOCK_ALIGN_SIZE) : NZ_BASIC_BLOCK_ALIGN_SIZE;
     const int64_t maxMNSize = isMxType_ ? BASE_MN_LIMIT_BUFF_2 : BASE_MN_LIMIT_BUFF_1;
     basicBlockParam_.basicBlock.baseM =
-        ops::CeilAlign(std::min(basicBlockParam_.mSize, DEFAULT_FALLBACK_BASEM), BLOCK_CUBE);
+        ops::CeilAlign(min(basicBlockParam_.mSize, DEFAULT_FALLBACK_BASEM), BLOCK_CUBE);
     basicBlockParam_.mDim =
         min(CeilDiv(basicBlockParam_.mSize, basicBlockParam_.basicBlock.baseM), platformParam_.blockNum);
     basicBlockParam_.singleM = ops::CeilAlign(CeilDiv(basicBlockParam_.mSize, basicBlockParam_.mDim), BLOCK_CUBE);

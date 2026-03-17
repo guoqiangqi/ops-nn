@@ -70,6 +70,7 @@ constexpr int64_t K_MTE2_ALIGN_K_THRESHOLD = 4096; // 当原始K大于等于这�
 constexpr int64_t BASE_N_THRESHOLD = 128;
 constexpr int64_t BASE_M_THRESHOLD = 64;
 constexpr double EPSILON = 1e-9;
+constexpr int64_t DEFAULT_FALLBACK_BASEM = 256L;
 
 struct PlatformParam {
     int64_t blockNum = 0;
