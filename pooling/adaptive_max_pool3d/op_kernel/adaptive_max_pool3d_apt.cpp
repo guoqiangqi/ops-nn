@@ -29,11 +29,11 @@ __global__ __aicore__ void adaptive_max_pool3d(
     AscendC::TPipe pipeBase;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(AdaptivePool3DTiling::AdaptivePool3dBigKernelTilingData);
-    if constexpr (TEMPLATE_MODE == TPL_MODE_1 && DYTPE_MODE == TPL_DYTPE_0 && MULTI_MODE == TPL_MULTI_MODE_0) {
+    if constexpr (TEMPLATE_MODE == TPL_MODE_1 && DYTPE_MODE == TPL_DYTPE_0) {
         REGISTER_TILING_FOR_TILINGKEY(
         "TEMPLATE_MODE == TPL_MODE_1 && DYTPE_MODE == TPL_DYTPE_0 && MULTI_MODE == TPL_MULTI_MODE_0", AdaptivePool3DTiling::AdaptivePool3dBigKernelTilingData);
         GET_TILING_DATA_WITH_STRUCT(AdaptivePool3DTiling::AdaptivePool3dBigKernelTilingData, tilingData, tiling);
-        AdaptivePool3d::AdaptiveMaxPool3dBigKernel<DTYPE_X, DTYPE_INDICES> op(tilingData, pipeBase);
+        AdaptivePool3d::AdaptiveMaxPool3dBigKernel<DTYPE_X, DTYPE_INDICES, MULTI_MODE> op(tilingData, pipeBase);
         op.Init(x, y, indices);
         op.Process();
  	}else if constexpr (TEMPLATE_MODE == TPL_MODE_2 && DYTPE_MODE == TPL_INT32_UINT32 && MULTI_MODE == TPL_MULTI_MODE_0 ) {
