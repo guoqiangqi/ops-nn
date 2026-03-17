@@ -1588,7 +1588,7 @@ static bool IsConv2DBp2MmMode(const ConvolutionBackwardInputTensor &inputTensor,
     return true;
   }
   // kernel=1*1或2*2走拆分性能略好于matmul
-  bool notKernelSplit = (*params.stride)[0] > 2 || (*params.stride)[1] > 2;
+  bool notKernelSplit = (*params.stride)[0] > 1 || (*params.stride)[1] > 1;
   if (isStrideEqKernel && notKernelSplit) {
     return true;
   }
@@ -1639,7 +1639,10 @@ static Conv3DBp2MmMode GetConv3DBp2MmMode(ConvolutionBackwardInputTensor &inputT
   }
   // kernel=1*1或2*2走拆分性能略好于matmul
   bool notKernelSplit = (*params.stride)[1] != (*params.stride)[2] || (*params.stride)[1] > 2;
-  if (isStrideEqKernel && notKernelSplit) {
+  if (Ops::NN::AclnnUtil::IsRegbase() && isStrideEqKernel && notKernelSplit) {
+    return Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL;
+  }
+  if (!Ops::NN::AclnnUtil::IsRegbase() && isStrideEqKernel && ((*params.kernel)[0] > 1 || (*params.kernel)[1] > 1 || (*params.kernel)[2] > 1)) {
     return Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL;
   }
   return Conv3DBp2MmMode::CONV3D_BP_NO_MM;
