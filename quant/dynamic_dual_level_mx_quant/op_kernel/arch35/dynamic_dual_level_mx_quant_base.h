@@ -70,15 +70,15 @@ private:
     __aicore__ inline void CopyIn(int64_t xGmAddr, int64_t inBlockLen, int64_t inBurst);
     __aicore__ inline void ComputeAll(int64_t dataLen, int64_t inBurst);
     __simd_vf__ inline void ComputeLevel0Quant(
-        int64_t LoopNum, __ubuf__ xDtype* xUbAddr, __ubuf__ xDtype* xTmpUbAddr, __ubuf__ float* level0ScaleUbAddr);
+        int64_t LoopNum, __ubuf__ xDtype* xUbAddr, __ubuf__ float* level0ScaleUbAddr);
     __simd_callee__ inline void CalcXTmp(
-        __ubuf__ xDtype* xTmpUbAddr, MicroAPI::RegTensor<float> level0ScaleReg, MicroAPI::RegTensor<xDtype> xReg,
+        __ubuf__ xDtype* xUbAddr, MicroAPI::RegTensor<float> level0ScaleReg, MicroAPI::RegTensor<xDtype> xReg,
         MicroAPI::RegTensor<float>& xZeroFP32, MicroAPI::RegTensor<float>& xOneFP32);
     __simd_vf__ inline void ComputeLevel1Scale(
-        int64_t loopNum, __ubuf__ xDtype* xTmpUbAddr, __ubuf__ uint8_t* level1ScaleUbAddr,
+        int64_t loopNum, __ubuf__ xDtype* xUbAddr, __ubuf__ uint8_t* level1ScaleUbAddr,
         __ubuf__ uint16_t* level1ScaleReciprocalUbAddr);
     __simd_vf__ inline void ComputeY(
-        int64_t loopNum, __ubuf__ xDtype* xTmpUbAddr, __ubuf__ uint8_t* yAddr,
+        int64_t loopNum, __ubuf__ xDtype* xUbAddr, __ubuf__ uint8_t* yAddr,
         __ubuf__ uint16_t* level1ScaleReciprocalUbAddr);
     __simd_callee__ inline void ComputeFP4FromHalf(MicroAPI::RegTensor<float>& Reg);
 
@@ -108,7 +108,6 @@ private:
     TQue<QuePosition::VECOUT, DB_BUFFER> outQueue;
     TQue<QuePosition::VECOUT, DB_BUFFER> level0ScaleQueue;
     TQue<QuePosition::VECOUT, DB_BUFFER> level1ScaleQueue;
-    TBuf<TPosition::VECCALC> xTmpBuf;
     TBuf<TPosition::VECCALC> level1ScaleReciprocalBuf;
 
     // gm
@@ -138,7 +137,6 @@ private:
     int64_t yBufferSize_ = 0;
     int64_t level0ScaleBufferSize_ = 0;
     int64_t level1ScaleBufferSize_ = 0;
-    int64_t xTmpBufferSize_ = 0;
     int64_t level1ScaleReciprocalBufferSize_ = 0;
 
     int64_t vlForHalfNumber_ = platform::GetVRegSize() / sizeof(uint16_t);
@@ -168,14 +166,12 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode>::Init(
     level0ScaleBufferSize_ = ubFactor_ * blockSizeCol_ * UBBlockSize_;
     level1ScaleBufferSize_ = ubFactor_ * blockSizeCol_ * UBBlockSize_;
 
-    xTmpBufferSize_ = ubFactor_ * blockSizeCol_ * blockSizeRow_ * sizeof(xDtype);
     level1ScaleReciprocalBufferSize_ = ubFactor_ * blockSizeCol_ * UBBlockSize_;
 
     pipe_->InitBuffer(inQueue, DB_BUFFER, xBufferSize_);
     pipe_->InitBuffer(outQueue, DB_BUFFER, yBufferSize_);
     pipe_->InitBuffer(level0ScaleQueue, DB_BUFFER, level0ScaleBufferSize_);
     pipe_->InitBuffer(level1ScaleQueue, DB_BUFFER, level1ScaleBufferSize_);
-    pipe_->InitBuffer(xTmpBuf, xTmpBufferSize_);
     pipe_->InitBuffer(level1ScaleReciprocalBuf, level1ScaleReciprocalBufferSize_);
 }
 
@@ -366,14 +362,12 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode>::ComputeAl
     LocalTensor<float> level0Scale = level0ScaleQueue.AllocTensor<float>();
     LocalTensor<uint8_t> level1Scale = level1ScaleQueue.AllocTensor<uint8_t>();
     LocalTensor<uint8_t> y = outQueue.AllocTensor<uint8_t>();
-    LocalTensor<xDtype> xTmp = xTmpBuf.Get<xDtype>();
     LocalTensor<uint16_t> level1ScaleReciprocal = level1ScaleReciprocalBuf.Get<uint16_t>();
 
     auto xUbAddr = (__ubuf__ xDtype*)x.GetPhyAddr();
     auto yUbAddr = (__ubuf__ uint8_t*)y.GetPhyAddr();
     auto level0ScaleUbAddr = (__ubuf__ float*)level0Scale.GetPhyAddr();
     auto level1ScaleUbAddr = (__ubuf__ uint8_t*)level1Scale.GetPhyAddr();
-    auto xTmpUbAddr = (__ubuf__ xDtype*)xTmp.GetPhyAddr();
     auto level1ScaleReciprocalUbAddr = (__ubuf__ uint16_t*)level1ScaleReciprocal.GetPhyAddr();
 
     int64_t xUbOffset = 0;
@@ -392,15 +386,13 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode>::ComputeAl
         level0ScaleUbOffset = i * ops::CeilAlign(rowLoopNum, DIGIT_EIGHT);
         level1ScaleUbOffset = i * ops::CeilAlign(ops::CeilDiv(dataLen, DIGIT_32), DIGIT_32);
         level1ScaleReciprocalUbOffset = i * rowLoopNum * UBBlockSize_ / sizeof(bfloat16_t) * DIGIT_TWO;
-        xTmpUbOffset = xUbOffset;
         ComputeLevel0Quant(
-            rowLoopNum, xUbAddr + xUbOffset, xTmpUbAddr + xTmpUbOffset,
-            level0ScaleUbAddr + level0ScaleUbOffset); // 512
+            rowLoopNum, xUbAddr + xUbOffset, level0ScaleUbAddr + level0ScaleUbOffset); // 512
         ComputeLevel1Scale(
-            rowLoopNum * DIGIT_TWO, xTmpUbAddr + xTmpUbOffset, level1ScaleUbAddr + level1ScaleUbOffset,
+            rowLoopNum * DIGIT_TWO, xUbAddr + xUbOffset, level1ScaleUbAddr + level1ScaleUbOffset,
             level1ScaleReciprocalUbAddr + level1ScaleReciprocalUbOffset); // 256
         ComputeY(
-            rowLoopNum * DIGIT_TWO, xTmpUbAddr + xTmpUbOffset, yUbAddr + yUbOffset,
+            rowLoopNum * DIGIT_TWO, xUbAddr + xUbOffset, yUbAddr + yUbOffset,
             level1ScaleReciprocalUbAddr + level1ScaleReciprocalUbOffset); // 256
     }
 
@@ -412,8 +404,9 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode>::ComputeAl
 
 template <typename xDtype, AscendC::RoundMode roundMode>
 __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode>::ComputeLevel0Quant(
-    int64_t loopNum, __ubuf__ xDtype* xUbAddr, __ubuf__ xDtype* xTmpUbAddr, __ubuf__ float* level0ScaleUbAddr)
+    int64_t loopNum, __ubuf__ xDtype* xUbAddr, __ubuf__ float* level0ScaleUbAddr)
 {
+    __ubuf__ xDtype *xTmpAddr = xUbAddr;
     MicroAPI::RegTensor<xDtype> x0;
     MicroAPI::RegTensor<xDtype> x1;
     MicroAPI::RegTensor<xDtype> x2;
@@ -456,13 +449,13 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode>::ComputeL
 
     for (uint16_t j = 0; j < static_cast<uint16_t>(loopNum); j++) {
         MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
-            x0, xUbAddr, vlForHalfNumber_);
+            x0, xTmpAddr, vlForHalfNumber_);
         MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
-            x1, xUbAddr, vlForHalfNumber_);
+            x1, xTmpAddr, vlForHalfNumber_);
         MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
-            x2, xUbAddr, vlForHalfNumber_);
+            x2, xTmpAddr, vlForHalfNumber_);
         MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
-            x3, xUbAddr, vlForHalfNumber_);
+            x3, xTmpAddr, vlForHalfNumber_);
 
         MicroAPI::And(absX0, (AscendC::MicroAPI::RegTensor<uint16_t>&)x0, absForX, maskAll16);
         MicroAPI::And(absX1, (AscendC::MicroAPI::RegTensor<uint16_t>&)x1, absForX, maskAll16);
@@ -499,10 +492,10 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode>::ComputeL
         MicroAPI::Duplicate(level0Scale, level0Scale, maskAll32);
 
         // fp32类型，一次计算128个元素，共四次
-        CalcXTmp(xTmpUbAddr + j * blockSizeRow_, level0Scale, x0, x0ZeroFP32, x0OneFP32);
-        CalcXTmp(xTmpUbAddr + j * blockSizeRow_ + DIGIT_128, level0Scale, x1, x1ZeroFP32, x1OneFP32);
-        CalcXTmp(xTmpUbAddr + j * blockSizeRow_ + DIGIT_256, level0Scale, x2, x2ZeroFP32, x2OneFP32);
-        CalcXTmp(xTmpUbAddr + j * blockSizeRow_ + DIGIT_384, level0Scale, x3, x3ZeroFP32, x3OneFP32);
+        CalcXTmp(xUbAddr + j * blockSizeRow_, level0Scale, x0, x0ZeroFP32, x0OneFP32);
+        CalcXTmp(xUbAddr + j * blockSizeRow_ + DIGIT_128, level0Scale, x1, x1ZeroFP32, x1OneFP32);
+        CalcXTmp(xUbAddr + j * blockSizeRow_ + DIGIT_256, level0Scale, x2, x2ZeroFP32, x2OneFP32);
+        CalcXTmp(xUbAddr + j * blockSizeRow_ + DIGIT_384, level0Scale, x3, x3ZeroFP32, x3OneFP32);
     }
     MicroAPI::StoreUnAlignPost<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
         level0ScaleUbAddr, ureg, static_cast<int32_t>(0));
@@ -510,7 +503,7 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode>::ComputeL
 
 template <typename xDtype, AscendC::RoundMode roundMode>
 __simd_callee__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode>::CalcXTmp(
-    __ubuf__ xDtype* xTmpUbAddr, MicroAPI::RegTensor<float> level0ScaleReg, MicroAPI::RegTensor<xDtype> xReg,
+    __ubuf__ xDtype* xUbAddr, MicroAPI::RegTensor<float> level0ScaleReg, MicroAPI::RegTensor<xDtype> xReg,
     MicroAPI::RegTensor<float>& xZeroFP32, MicroAPI::RegTensor<float>& xOneFP32)
 {
     MicroAPI::RegTensor<xDtype> xZero;
@@ -542,12 +535,12 @@ __simd_callee__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode>::Calc
     MicroAPI::Select<xDtype>(xZero, xReg, xZero, zeroMask);
 
     // 连续搬出128个float32的xTmp
-    MicroAPI::DataCopy(xTmpUbAddr, xZero, maskAll16);
+    MicroAPI::DataCopy(xUbAddr, xZero, maskAll16);
 }
 
 template <typename xDtype, AscendC::RoundMode roundMode>
 __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode>::ComputeLevel1Scale(
-    int64_t loopNum, __ubuf__ xDtype* xTmpUbAddr, __ubuf__ uint8_t* level1ScaleUbAddr,
+    int64_t loopNum, __ubuf__ xDtype* xUbAddr, __ubuf__ uint8_t* level1ScaleUbAddr,
     __ubuf__ uint16_t* level1ScaleReciprocalUbAddr)
 {
     MicroAPI::RegTensor<xDtype> xTmp0;
@@ -593,7 +586,7 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode>::ComputeL
     for (uint16_t i = 0; i < static_cast<uint16_t>(loopNum); i++) {
         // 交织搬运，一次搬256个B16
         MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(
-            xTmp0, xTmp1, xTmpUbAddr, vlForHalfNumber_ * DIGIT_TWO);
+            xTmp0, xTmp1, xUbAddr, vlForHalfNumber_ * DIGIT_TWO);
 
         if constexpr (IsSameType<xDtype, half>::value) {
             // 提取指数位
@@ -660,7 +653,7 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode>::ComputeL
 
 template <typename xDtype, AscendC::RoundMode roundMode>
 __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode>::ComputeY(
-    int64_t loopNum, __ubuf__ xDtype* xTmpUbAddr, __ubuf__ uint8_t* yAddr,
+    int64_t loopNum, __ubuf__ xDtype* xUbAddr, __ubuf__ uint8_t* yAddr,
     __ubuf__ uint16_t* level1ScaleReciprocalUbAddr)
 {
     MicroAPI::RegTensor<xDtype> xTmp0;
@@ -691,7 +684,7 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode>::ComputeY
 
         // 交织搬入256个xTmp(bfloat16_t)
         MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(
-            xTmp0, xTmp1, xTmpUbAddr, vlForHalfNumber_ * DIGIT_TWO);
+            xTmp0, xTmp1, xUbAddr, vlForHalfNumber_ * DIGIT_TWO);
 
         if constexpr (IsSameType<xDtype, half>::value) {
             MicroAPI::Cast<float, bfloat16_t, castTraitXdtypetoFp32Zero>(
