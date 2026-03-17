@@ -1255,19 +1255,18 @@ static bool CheckShapeValid(const aclTensor *input,
                                     : batchFirst ? std::vector<int64_t>{batch, timeStep, inputSize} :
                                     std::vector<int64_t>{timeStep, batch, inputSize};
     if (!ValidateCoreShapes(numLayers, input, inputDim, hc, inithDim, dx, dhPrev, dcPrev, dy, outHiddenDim, dh, dc)) return false;
-    for (int64_t layerIdx = 0; layerIdx < numLayers; layerIdx++) {
-        inputSize = (layerIdx == 0) ? inputSize : bid * hiddenSize;
-        const std::vector<int64_t> weightInputDim = {GATE_COUNT * hiddenSize, inputSize};
-        if (hasBias && bidirectional) {
-            if (!ValidateLayerWithBiasAndBidir(params, dparams, layerIdx, weightInputDim, weightHiddenDim,
-                                                       biasDim)) return false;
-        } else if (hasBias && !bidirectional) {
-            if (!ValidateLayerWithBiasOnly(params, dparams, layerIdx, weightInputDim, weightHiddenDim, biasDim)) return false;
-        } else if (!hasBias && bidirectional) {
-            if (!ValidateLayerWithBidirOnly(params, dparams, layerIdx, weightInputDim, weightHiddenDim)) return false;
-        } else {
-            if (!ValidateLayerNoBiasNoBidir(params, dparams, layerIdx, weightInputDim, weightHiddenDim)) return false;
+    int typeIdx = (hasBias ? 2 : 0) + (bidirectional ? 1 : 0);
+    for (int64_t layerIdx = 0; layerIdx < numLayers; ++layerIdx) {
+        int64_t curInputSize = (layerIdx == 0) ? inputSize : bid * hiddenSize;
+        const std::vector<int64_t> weightInputDim = {GATE_COUNT * hiddenSize, curInputSize};
+        bool ok = true;
+        switch (typeIdx) {
+            case 0: ok = ValidateLayerNoBiasNoBidir(params, dparams, layerIdx, weightInputDim, weightHiddenDim); break;
+            case 1: ok = ValidateLayerWithBidirOnly(params, dparams, layerIdx, weightInputDim, weightHiddenDim); break;
+            case 2: ok = ValidateLayerWithBiasOnly(params, dparams, layerIdx, weightInputDim, weightHiddenDim, biasDim); break;
+            case 3: ok = ValidateLayerWithBiasAndBidir(params, dparams, layerIdx, weightInputDim, weightHiddenDim, biasDim); break;
         }
+        if (!ok) return false;
     }
 
     for (int64_t gateIdx = 0; gateIdx < numLayers * bid; gateIdx++) {
