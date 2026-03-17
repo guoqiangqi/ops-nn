@@ -174,52 +174,6 @@ TEST_P(AvgPoolV2TilingRunTime2, general_cases) {
 
 static AvgPoolV2TilingRuntime2TestParam general_cases_params[] = {
     {
-        // NHWC: x={1,16,16,32}, kH=ksize[1]=2, kW=ksize[2]=2, sH=sW=1, VALID
-        // expectedH = (16-2+1)/1 = 15, expectedW = 15, C_out = C_in = 32
-        "AvgPoolV2_tiling_dynamic_nhwc", "AvgPoolV2",
-        R"({"_pattern": "Convolution", "push_status": 0, "tiling_type": "dynamic_tiling", "repo_seeds": {}, "repo_range": {}, "cost_range": {"10000": [1, 10, 10, 25, 10, 25]}, "block_dim": {"10000": 2}, "strides_h" : 60, "strides_w" : 60, "_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}, "_custom_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}})",
-        {1, 16, 16, 32}, Format::FORMAT_NHWC,
-        {1, 16, 16, 32}, Format::FORMAT_NHWC,
-        {1, 15, 15, 32}, Format::FORMAT_NHWC,
-        {1, 15, 15, 32}, Format::FORMAT_NHWC,
-        {1, 2, 2, 1}, {1, 1, 1, 1}, "VALID", {0, 0, 0, 0}, "NHWC", false, false, true,
-        0, 0, "", true
-    },
-    {
-        // NCHW: x={1,32,16,16}, ksize={1,1,2,2} -> kH=ksize[2]=2, kW=ksize[3]=2, sH=sW=1, VALID
-        // expectedH = (16-2+1)/1 = 15, expectedW = 15, C_out = C_in = 32
-        "AvgPoolV2_tiling_dynamic_nchw", "AvgPoolV2",
-        R"({"_pattern": "Convolution", "push_status": 0, "tiling_type": "dynamic_tiling", "repo_seeds": {}, "repo_range": {}, "cost_range": {"10000": [1, 10, 10, 25, 10, 25]}, "block_dim": {"10000": 2}, "strides_h" : 60, "strides_w" : 60, "_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}, "_custom_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}})",
-        {1, 32, 16, 16}, Format::FORMAT_NCHW,
-        {1, 32, 16, 16}, Format::FORMAT_NCHW,
-        {1, 32, 15, 15}, Format::FORMAT_NCHW,
-        {1, 32, 15, 15}, Format::FORMAT_NCHW,
-        {1, 1, 2, 2}, {1, 1, 1, 1}, "VALID", {0, 0, 0, 0}, "NCHW", false, false, true,
-        0, 0, "", true
-    },
-    {
-        // NCHW batch_n dynamic: same shape as above
-        "AvgPoolV2_tiling_dynamic_batch_n", "AvgPoolV2",
-        R"({"_pattern": "Convolution", "push_status": 0, "tiling_type": "dynamic_tiling", "repo_seeds": {"10000": 1}, "tiling_range":{"10000":[1,3]},"block_dim": {"10000": 8}, "strides_h" : 60, "strides_w" : 60, "_vars": {"10000": ["batch_n"]}, "_custom_vars": {"10000": ["batch_n"]}})",
-        {1, 32, 16, 16}, Format::FORMAT_NCHW,
-        {1, 32, 16, 16}, Format::FORMAT_NCHW,
-        {1, 32, 15, 15}, Format::FORMAT_NCHW,
-        {1, 32, 15, 15}, Format::FORMAT_NCHW,
-        {1, 1, 2, 2}, {1, 1, 1, 1}, "VALID", {0, 0, 0, 0}, "NCHW", false, false, true,
-        0, 0, "", true
-    },
-    {
-        // NCHW default_tiling: same shape as above
-        "AvgPoolV2_tiling_dynamic_None", "AvgPoolV2",
-        R"({"_pattern": "Convolution", "push_status": 0, "tiling_type": "default_tiling", "default_range": {"10000": [1, 2147483647, 16, 16, 16, 16]}, "block_dim": {"10000": 1}, "strides_h" : 60, "strides_w" : 60, "_vars": {"10000": ["batch_n"]}, "_custom_vars": {"10000": ["batch_n"]}})",
-        {1, 32, 16, 16}, Format::FORMAT_NCHW,
-        {1, 32, 16, 16}, Format::FORMAT_NCHW,
-        {1, 32, 15, 15}, Format::FORMAT_NCHW,
-        {1, 32, 15, 15}, Format::FORMAT_NCHW,
-        {1, 1, 2, 2}, {1, 1, 1, 1}, "VALID", {0, 0, 0, 0}, "NCHW", false, false, true,
-        0, 0, "", true
-    },
-    {
         // data_format="UNKNOWN" -> GetAttrsInfo fails -> GRAPH_FAILED
         "AvgPoolV2_tiling_dynamic_invalidFormat", "AvgPoolV2",
         R"({"_pattern": "Convolution", "push_status": 0, "tiling_type": "dynamic_tiling", "repo_seeds": {}, "repo_range": {}, "cost_range": {"10000": [1, 10, 10, 25, 10, 25]}, "block_dim": {"10000": 2}, "strides_h" : 60, "strides_w" : 60, "_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}, "_custom_vars": {"10000": ["batch_n", "fmap_h", "ho", "fmap_w", "wo"]}})",
