@@ -85,13 +85,13 @@ public:
         if constexpr ((kernelSplitMode != TPL_SPLIT_KERNEL_HW) &&
             groupMode == TPL_GROUP_MODE_ORIGIN) {
             if (!enableSplitDk_) {
-                if ASCEND_IS_AIV {
+                if ASCEND_IS_AIV_SHOULD_RETURN {
                     return;
                 }
             }
         }
 #else
-        if ASCEND_IS_AIV {
+        if ASCEND_IS_AIV_SHOULD_RETURN {
             return;
         }
 #endif
@@ -124,13 +124,13 @@ public:
         if constexpr ((kernelSplitMode != TPL_SPLIT_KERNEL_HW) &&
             groupMode == TPL_GROUP_MODE_ORIGIN) {
             if (!enableSplitDk_) {
-                if ASCEND_IS_AIV {
+                if ASCEND_IS_AIV_SHOULD_RETURN {
                     return;
                 }
             }
         }
 #else
-        if ASCEND_IS_AIV {
+        if ASCEND_IS_AIV_SHOULD_RETURN {
             return;
         }
 #endif
@@ -217,7 +217,7 @@ protected:
         scaleDxType, conv3dConfig> dedx_;
 
     GlobalTensor<filterType> filterGm_;
-    GlobalTensor<filterType> dedyGm_;
+    GlobalTensor<dedyType> dedyGm_;
     GlobalTensor<yType> yGm_;
 #if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
     GlobalTensor<biasType> biasGm_;
