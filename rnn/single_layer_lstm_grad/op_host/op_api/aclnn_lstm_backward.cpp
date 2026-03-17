@@ -1178,6 +1178,30 @@ static bool CheckGateTensorsForIndex(
     return true;
 }
 
+static bool ValidateCoreShapes(
+    int64_t numLayers,
+    const aclTensor* input, const std::vector<int64_t>& inputDim,
+    const aclTensorList* hc, const std::vector<int64_t>& inithDim,
+    const aclTensor* dx,
+    const aclTensor* dhPrev,
+    const aclTensor* dcPrev,
+    const aclTensor* dy, const std::vector<int64_t>& outHiddenDim,
+    const aclTensor* dh,
+    const aclTensor* dc)
+{
+    if (numLayers <= 0) return false;
+    if (!ValidateInputShape(input, inputDim, "input") || !ValidateInputShape((*hc)[0], inithDim, "inith") ||
+        !ValidateInputShape((*hc)[1], inithDim, "initc") || !ValidateInputShape(dx, inputDim, "dx") ||
+        !ValidateInputShape(dhPrev, inithDim, "dhPrev") || !ValidateInputShape(dcPrev, inithDim, "dcPrev")) {
+        return false;
+    }
+    if (dy && !ValidateInputShape(dy, outHiddenDim, "dy")) return false;
+    if (dh && !ValidateInputShape(dh, inithDim, "dh")) return false;
+    if (dc && !ValidateInputShape(dc, inithDim, "dc")) return false;
+
+    return true;
+}
+
 static bool CheckShapeValid(const aclTensor *input,
     const aclTensorList *hc,
     const aclTensorList *params,
@@ -1230,16 +1254,7 @@ static bool CheckShapeValid(const aclTensor *input,
                                     ? std::vector<int64_t>{timeStep * batch, inputSize}
                                     : batchFirst ? std::vector<int64_t>{batch, timeStep, inputSize} :
                                     std::vector<int64_t>{timeStep, batch, inputSize};
-    bool ret = numLayers > 0 &&
-                ValidateInputShape(input, inputDim, "input") &&
-                ValidateInputShape((*hc)[0], inithDim, "inith") &&
-                ValidateInputShape((*hc)[1], inithDim, "initc") &&
-                ValidateInputShape(dx, inputDim, "dx") &&
-                ValidateInputShape(dhPrev, inithDim, "dhPrev") &&
-                ValidateInputShape(dcPrev, inithDim, "dcPrev");
-    if (dy && !ValidateInputShape(dy, outHiddenDim, "dy")) return false;
-    if (dh && !ValidateInputShape(dh, inithDim, "dh")) return false;
-    if (dc && !ValidateInputShape(dc, inithDim, "dc")) return false;
+    if (!ValidateCoreShapes(numLayers, input, inputDim, hc, inithDim, dx, dhPrev, dcPrev, dy, outHiddenDim, dh, dc)) return false;
     for (int64_t layerIdx = 0; layerIdx < numLayers; layerIdx++) {
         inputSize = (layerIdx == 0) ? inputSize : bid * hiddenSize;
         const std::vector<int64_t> weightInputDim = {GATE_COUNT * hiddenSize, inputSize};
@@ -1258,7 +1273,7 @@ static bool CheckShapeValid(const aclTensor *input,
     for (int64_t gateIdx = 0; gateIdx < numLayers * bid; gateIdx++) {
         if (!CheckGateTensorsForIndex(i, j, f, o, h, c, tanhc, gateIdx, hiddenDim)) return false;
     }
-    return ret;
+    return true;
 }
 
 static aclnnStatus CheckParams(const aclTensor *input,
