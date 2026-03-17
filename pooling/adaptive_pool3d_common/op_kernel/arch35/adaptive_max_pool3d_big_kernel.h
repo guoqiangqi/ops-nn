@@ -216,7 +216,7 @@ __aicore__ inline void UpdateMaxAndIndex(MicroAPI::RegTensor<T2>& res, MicroAPI:
     MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_LOAD, MicroAPI::MemType::VEC_STORE>();
 }
 
-template <typename T, typename TINDEX>
+template <typename T, typename TINDEX, bool IS_MULTI>
 class AdaptiveMaxPool3dBigKernel : public AdaptivePool3dBigKernel<T>
 {
 public:
@@ -226,6 +226,8 @@ public:
     __aicore__ inline void Process();
 
 private:
+    __aicore__ inline void ProcessSingle(int64_t beginIdx, int64_t endIdx);
+    __aicore__ inline void ProcessMulti(int64_t beginIdx, int64_t endIdx);
     __aicore__ inline void InitOutputBuffer();
     __aicore__ inline void BaseCompute(int64_t curIdx);
     __aicore__ inline void NoSplitProcess(int64_t curIdx);
@@ -243,7 +245,7 @@ private:
     GlobalTensor<TINDEX> indicesGm_;
 };
 
-template <typename T, typename TINDEX>
+template <typename T, typename TINDEX, bool IS_MULTI>
 __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::InitOutputBuffer()
 {
     event_t eventIdMTE3toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
@@ -282,7 +284,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::InitOutputBuffer()
     }
 }
 
-template <typename T, typename TINDEX>
+template <typename T, typename TINDEX, bool IS_MULTI>
 __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::CopyOutIndices(int64_t copyCount, int64_t offset)
 {
     event_t eventIdVtoMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
@@ -297,7 +299,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::CopyOutIndices(int
     DataCopyPad(indicesGm_[offset], indicesLocal, indicesExtParams);
 }
 
-template <typename T, typename TINDEX>
+template <typename T, typename TINDEX, bool IS_MULTI>
 template <int32_t SPLIT_MODE, typename U, typename UINDEX>
 __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeMax(
     LocalTensor<T> xLocal, int64_t localCurIdx, int64_t dataCount, int64_t curOffset)
@@ -364,7 +366,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeMax(
     }
 }
 
-template <typename T, typename TINDEX>
+template <typename T, typename TINDEX, bool IS_MULTI>
 __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeSplitD(int64_t curIdx)
 {
     int64_t dFactor = this->tilingData_.maxCount / this->curkHW_;
@@ -385,7 +387,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeSplitD(int6
     }
 }
 
-template <typename T, typename TINDEX>
+template <typename T, typename TINDEX, bool IS_MULTI>
 __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeSplitH(int64_t curIdx)
 {
     int64_t hFactor = this->tilingData_.maxCount / this->curkW_;
@@ -408,7 +410,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeSplitH(int6
     }
 }
 
-template <typename T, typename TINDEX>
+template <typename T, typename TINDEX, bool IS_MULTI>
 __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeSplitW(int64_t curIdx)
 {
     int64_t wFactor = this->tilingData_.maxCount;
@@ -434,7 +436,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeSplitW(int6
     }
 }
 
-template <typename T, typename TINDEX>
+template <typename T, typename TINDEX, bool IS_MULTI>
 __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::NoSplitProcess(int64_t curIdx)
 {
     AdaptivePool3dBigKernel<T>::CopyIn(this->curInOffset_, this->curkW_, this->curkH_, this->curkD_);
@@ -447,7 +449,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::NoSplitProcess(int
     this->inputQue_.template FreeTensor<T>(xLocal);
 }
 
-template <typename T, typename TINDEX>
+template <typename T, typename TINDEX, bool IS_MULTI>
 __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::SplitProcess(int64_t curIdx)
 {
     if (this->curkHW_ <= this->tilingData_.maxCount) {
@@ -459,7 +461,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::SplitProcess(int64
     }
 }
 
-template <typename T, typename TINDEX>
+template <typename T, typename TINDEX, bool IS_MULTI>
 __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::BaseCompute(int64_t curIdx)
 {
     if (this->curkDHW_ <= this->tilingData_.maxCount) {
@@ -469,7 +471,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::BaseCompute(int64_
     }
 }
 
-template <typename T, typename TINDEX>
+template <typename T, typename TINDEX, bool IS_MULTI>
 __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::Init(
     GM_ADDR x, GM_ADDR y, GM_ADDR indices)
 {
@@ -486,7 +488,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::Init(
     }
 }
 
-template <typename T, typename TINDEX>
+template <typename T, typename TINDEX, bool IS_MULTI>
 __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::Process()
 {
     int64_t beginIdx = 0;
@@ -498,8 +500,19 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::Process()
         beginIdx = GetBlockIdx() * this->tilingData_.blockFactor + this->tilingData_.blockTail;
         endIdx = beginIdx + this->tilingData_.blockFactor;
     }
-
+    // init output buffer
     InitOutputBuffer();
+
+    if constexpr (IS_MULTI) {
+        ProcessMulti(beginIdx, endIdx);
+    } else {
+        ProcessSingle(beginIdx, endIdx);
+    }
+}
+
+template <typename T, typename TINDEX, bool IS_MULTI>
+__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ProcessSingle(int64_t beginIdx, int64_t endIdx)
+{
     int64_t curLocalIdx = 0;
     int64_t outputOffset = beginIdx;
     for (int64_t outIdx = beginIdx; outIdx < endIdx; outIdx++) {
@@ -518,6 +531,12 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::Process()
         AdaptivePool3dBigKernel<T>::CopyOut(curLocalIdx, outputOffset);
         CopyOutIndices(curLocalIdx, outputOffset);
     }
+}
+
+template <typename T, typename TINDEX, bool IS_MULTI>
+__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ProcessMulti(int64_t beginIdx, int64_t endIdx)
+{
+
 }
 } // namespace AdaptivePool3d
 #endif // ADAPTIVE_MAX_POOL3D_BIG_KERNEL_H
