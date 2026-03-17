@@ -8,20 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file add_rms_norm_dynamic_mx_quant_def.cpp
- * \brief Operator definition with 16 dtype combinations (4 input x 4 output).
- *
- * Input dtypes:  bf16, fp16, fp32
- * Output dtypes: fp4_e2m1, fp4_e1m2, fp8_e4m3fn, fp8_e5m2
- * Scale dtype:   fp8_e8m0 (always)
- * Attrs:         epsilon (Float), dst_type (Int), quant_alg (Int), round_mode (String)
- */
 #include "register/op_def_registry.h"
 
 namespace ops {
 
-// Input x1/x2/gamma dtype combinations: 16 entries (bf16 x4, fp16 x4, fp32 x4)
+// Input x1/x2/gamma dtype combinations
 static const std::vector<ge::DataType> xDataType = {
     ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16,
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
@@ -36,7 +27,7 @@ static const std::vector<ge::DataType> gammaBetaDataType = {
     ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT
 };
 
-// Output y dtype combinations: fp4_e2m1, fp4_e1m2, fp8_e4m3fn, fp8_e5m2 x3
+// Output y dtype combinations: fp4_e2m1, fp4_e1m2, fp8_e4m3fn, fp8_e5m2
 static const std::vector<ge::DataType> yDataType = {
     ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2,
     ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2,
@@ -118,9 +109,9 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
 
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-6);
-        this->Attr("dst_type").AttrType(OPTIONAL).Int(40);  // default: FP4_E2M1
-        this->Attr("quant_alg").AttrType(OPTIONAL).Int(0);  // default: floor-log2
-        this->Attr("round_mode").AttrType(OPTIONAL).String("rint");  // "rint", "floor", "round"
+        this->Attr("dst_type").AttrType(OPTIONAL).Int(40);
+        this->Attr("quant_alg").AttrType(OPTIONAL).Int(0);
+        this->Attr("round_mode").AttrType(OPTIONAL).String("rint");
 
         OpAICoreConfig config950;
         config950.Input("x1")
