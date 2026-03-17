@@ -153,7 +153,6 @@ static bool CheckDim(
 {
     auto xShape = x->GetViewShape();
     auto p1Shape = kroneckerP1->GetViewShape();
-    auto p2Shape = kroneckerP2->GetViewShape();
     auto outShape = out->GetViewShape();
     auto quantScaleShape = quantScale->GetViewShape();
     if (out->GetDataType() == op::DataType::DT_INT32 || out->GetDataType() == op::DataType::DT_INT4) {
@@ -163,9 +162,6 @@ static bool CheckDim(
     }
     OP_CHECK(
         p1Shape.GetDimNum() == P_DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP1 tensor should be 2D."),
-        return false);
-    OP_CHECK(
-        p2Shape.GetDimNum() == P_DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP2 tensor should be 2D."),
         return false);
     OP_CHECK(xShape.GetDimNum() == DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x tensor should be 3D."), return false);
     if (out->GetDataType() == DataType::DT_FLOAT4_E2M1) {
@@ -201,9 +197,15 @@ static bool CheckDim(
     OP_CHECK(
         p1Shape.GetDim(0) == M && p1Shape.GetDim(1) == M,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP1 dim0 and dim1 should be same with x dim1."), return false);
-    OP_CHECK(
-        p2Shape.GetDim(0) == N && p2Shape.GetDim(1) == N,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP2 dim0 and dim1 should be same with x dim2."), return false);
+    if (kroneckerP2 != nullptr) {
+        auto p2Shape = kroneckerP2->GetViewShape();
+        OP_CHECK(
+            p2Shape.GetDimNum() == P_DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP2 tensor should be 2D."),
+            return false);
+        OP_CHECK(
+            p2Shape.GetDim(0) == N && p2Shape.GetDim(1) == N,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP2 dim0 and dim1 should be same with x dim2."), return false);
+    }
     OP_CHECK(
         quantScaleShape.GetDim(0) == K, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantScale dim0 should be same with x dim0."),
         return false);
@@ -243,12 +245,11 @@ static bool CheckFormat(const aclTensor* x, const aclTensor* out, const aclTenso
     return true;
 }
 
-static bool CheckNotNull(const aclTensor *x, const aclTensor *kroneckerP1, const aclTensor *kroneckerP2,
+static bool CheckNotNull(const aclTensor *x, const aclTensor *kroneckerP1,
     const aclTensor *out, const aclTensor *quantScale)
 {
     OP_CHECK_NULL(x, return false);
     OP_CHECK_NULL(kroneckerP1, return false);
-    OP_CHECK_NULL(kroneckerP2, return false);
     OP_CHECK_NULL(out, return false);
     OP_CHECK_NULL(quantScale, return false);
     return true;
@@ -259,7 +260,9 @@ static bool CheckDtypeValid(const aclTensor *x, const aclTensor *kroneckerP1, co
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(x, GetDtypeSupportList(SOC_IN_SUPPORT_DTYPES), return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(kroneckerP1, GetDtypeSupportList(SOC_IN_SUPPORT_DTYPES), return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(kroneckerP2, GetDtypeSupportList(SOC_IN_SUPPORT_DTYPES), return false);
+    if (kroneckerP2 != nullptr) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(kroneckerP2, GetDtypeSupportList(SOC_IN_SUPPORT_DTYPES), return false);
+    }
     auto outList = GetDtypeSupportList(SOC_OUT_SUPPORT_DTYPES);
     auto scaleList = GetDtypeSupportList(SOC_SCALE_SUPPORT_DTYPES);
     OP_CHECK(
@@ -289,7 +292,7 @@ static bool CheckRatioValid(double clipRatio) {
 static aclnnStatus CheckParams(const aclTensor *x, const aclTensor *kroneckerP1, const aclTensor *kroneckerP2,
     const aclTensor *out, const aclTensor *quantScale)
 {
-    CHECK_RET(CheckNotNull(x, kroneckerP1, kroneckerP2, out, quantScale), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckNotNull(x, kroneckerP1, out, quantScale), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckDtypeValid(x, kroneckerP1, kroneckerP2, out, quantScale), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(x, kroneckerP1, kroneckerP2, out, quantScale), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckFormat(x, out, quantScale), ACLNN_ERR_PARAM_INVALID);
@@ -318,9 +321,12 @@ aclnnStatus aclnnFlatQuantGetWorkspaceSize(const aclTensor *x, const aclTensor *
     auto p1Contiguous = l0op::Contiguous(kroneckerP1, uniqueExecutor.get());
     CHECK_RET(p1Contiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto p2Contiguous = l0op::Contiguous(kroneckerP2, uniqueExecutor.get());
-    CHECK_RET(p2Contiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
+    const aclTensor* p2Contiguous = nullptr;
+    if (kroneckerP2 != nullptr){
+        p2Contiguous = l0op::Contiguous(kroneckerP2, uniqueExecutor.get());
+        CHECK_RET(p2Contiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+    
     auto outputDtype = out->GetDataType();
     std::tuple<aclTensor*, aclTensor*> result = l0op::FlatQuant(
         selfContiguous, p1Contiguous, p2Contiguous, static_cast<float>(clipRatio), outputDtype, out, quantScale,

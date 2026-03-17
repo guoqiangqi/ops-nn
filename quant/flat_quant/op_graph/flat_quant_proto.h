@@ -44,7 +44,7 @@ namespace ge {
 REG_OP(FlatQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
     .INPUT(kronecker_p1, TensorType({DT_FLOAT16, DT_BF16}))
-    .INPUT(kronecker_p2, TensorType({DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(kronecker_p2, TensorType({DT_FLOAT16, DT_BF16}))
     .OUTPUT(out, TensorType({DT_INT4, DT_FLOAT4_E2M1}))
     .OUTPUT(quant_scale, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))
     .ATTR(clip_ratio, Float, 1)

@@ -29,7 +29,7 @@
                     "index": 2,
                     "dtype": "float16",
                     "format": "ND",
-                    "paramType": "required",
+                    "paramType": "optional",
                     "shape": [
                         -2
                     ]
@@ -98,7 +98,7 @@
                     "index": 2,
                     "dtype": "bfloat16",
                     "format": "ND",
-                    "paramType": "required",
+                    "paramType": "optional",
                     "shape": [
                         -2
                     ]
@@ -167,7 +167,7 @@
                     "index": 2,
                     "dtype": "float16",
                     "format": "ND",
-                    "paramType": "required",
+                    "paramType": "optional",
                     "shape": [
                         -2
                     ]
@@ -236,7 +236,7 @@
                     "index": 2,
                     "dtype": "bfloat16",
                     "format": "ND",
-                    "paramType": "required",
+                    "paramType": "optional",
                     "shape": [
                         -2
                     ]
