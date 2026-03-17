@@ -47,7 +47,9 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
 
-    enableSplitKernel_ = CheckKernelSplitEnable();
+//    enableSplitKernel_ = CheckKernelSplitEnable();
+    // todo 调测用 暂时禁用ks
+    enableSplitKernel_ = false;
     if (!enableSplitKernel_) {
         return ge::GRAPH_SUCCESS;
     }

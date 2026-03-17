@@ -659,10 +659,25 @@ static __aicore__ inline void LoadL0c2Gm(Intf *self, const GlobalTensor<typename
     LocalTensor<typename Intf::L0cT> useC1Buf;
     L0CDeQue<Intf>(self, useC1Buf);
 
+    if (self->ctx.enableSplitHk_ && !self->ctx.isValidHk_) {
+        FreeTensorC1Buf(self, useC1Buf);
+        printf("[LoadL0c2Gm] Ban l0c out");
+        return;
+    }
+
     if constexpr(std::is_same<typename Intf::DstT, float>::value) {
         if (enAtomic == 1) {
             SetAtomicAdd<typename Intf::DstT>();
         }
+
+        if (self->ctx.enableSplitHk_) {
+            printf("getTensorC-> self->ctx.isValidHk_:%d \n", self->ctx.isValidHk_);
+            enAtomic = (self->ctx.curHkIdx_ > self->ctx.curHkStartIdx_) && self->ctx.isValidHk_;
+            if (enAtomic == 1) {
+                SetAtomicAdd<typename Intf::DstT>();
+            }
+        }
+        printf("fp32 l0c enAtomic:%d", enAtomic);
     } else if constexpr(std::is_same<typename Intf::DstT, bfloat16_t>::value || std::is_same<typename Intf::DstT, half>::value) {
         if (self->ctx.enableSplitDk_) {
             // 满足此条件时当前Din不是第一次计算，开启累加
@@ -672,6 +687,15 @@ static __aicore__ inline void LoadL0c2Gm(Intf *self, const GlobalTensor<typename
                 SetAtomicAdd<float>();
             }
         }
+
+        if (self->ctx.enableSplitHk_) {
+            printf("getTensorC-> self->ctx.isValidHk_:%d \n", self->ctx.isValidHk_);
+            enAtomic = (self->ctx.curHkIdx_ > self->ctx.curHkStartIdx_) && self->ctx.isValidHk_;
+            if (enAtomic == 1) {
+                SetAtomicAdd<float>();
+            }
+        }
+        printf("fp16 l0c enAtomic:%d", enAtomic);
     }
     if constexpr (Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
         if (!enSequentialWrite) {

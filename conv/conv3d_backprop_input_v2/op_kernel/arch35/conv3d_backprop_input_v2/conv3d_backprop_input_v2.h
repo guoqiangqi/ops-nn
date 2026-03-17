@@ -217,6 +217,7 @@ protected:
     uint64_t singleShapeKInGroup_ = 0;
     bool enableSplitDk_ = false;
     bool enableVecTrans_ = false;
+    bool enableSplitHk_ = false;
 
     const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling_;
     const conv_bp_v2_kernel::Conv3DBackpropInputV2Params* params_;
