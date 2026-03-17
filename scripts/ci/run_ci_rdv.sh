@@ -31,8 +31,8 @@ do_ttk_test() {
                 echo "testcase_name:${testcase_name}"
                 echo "case_csv:$case_csv"
                 cd $ttk_path
-                echo "cd $ttk_path; bash run.sh $case_csv_path ${testcase_name}_result.csv -c=true -d=false --proc-no-reuse --overflow-mode=1 > ${testcase_name}_run.log"
-                bash run.sh $case_csv_path ${testcase_name}_result.csv -c=true -d=false --proc-no-reuse --overflow-mode=1 > ${testcase_name}_run.log
+                echo "cd $ttk_path; bash run.sh $case_csv_path ${testcase_name}_result.csv -c=true -d=false --proc-no-reuse --overflow-mode=1 | tee ${testcase_name}_run.log"
+                bash run.sh $case_csv_path ${testcase_name}_result.csv -c=true -d=false --proc-no-reuse --overflow-mode=1 | tee ${testcase_name}_run.log
                 mkdir -p $log_path/${op_name}/${testcase_name}
                 cp $ttk_path/*.csv $log_path/${op_name}/${testcase_name}
                 cp $ttk_path/*.log $log_path/${op_name}/${testcase_name}
