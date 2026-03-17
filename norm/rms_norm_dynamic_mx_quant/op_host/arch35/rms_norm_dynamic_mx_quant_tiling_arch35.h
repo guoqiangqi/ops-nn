@@ -105,9 +105,9 @@ TILING_DATA_FIELD_DEF(int64_t, mUbFactor);
 TILING_DATA_FIELD_DEF(int64_t, mxBlockSize);        
 TILING_DATA_FIELD_DEF(int64_t, totalNMxBlockAligned);
 TILING_DATA_FIELD_DEF(int64_t, totalNMxBlockNum);  
-TILING_DATA_FIELD_DEF(int64_t, totalNMxBlockNumAlignedTwo); 
 TILING_DATA_FIELD_DEF(int64_t, nMxBlockNumProcOnce); 
-
+TILING_DATA_FIELD_DEF(int64_t, nNumsRepeateTimes); 
+TILING_DATA_FIELD_DEF(int64_t, nNumsProcTail); 
 TILING_DATA_FIELD_DEF(int64_t, needPadN);
 TILING_DATA_FIELD_DEF(int64_t, needPadScale);
 TILING_DATA_FIELD_DEF(int64_t, scaleAlg);          

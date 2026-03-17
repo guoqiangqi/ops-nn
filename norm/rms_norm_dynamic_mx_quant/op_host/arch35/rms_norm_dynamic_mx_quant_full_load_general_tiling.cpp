@@ -37,8 +37,9 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
     int64_t totalNMxBlockNumAlignedTwo = (totalNMxBlockNum +1)/2*2;
     int64_t needPadScale = totalNMxBlockNumAlignedTwo == totalNMxBlockNum ? 0:1;
 
-    int64_t nMxBlockNumProcOnce = totalNMxBlockNum < Mx_BLOCK_NUM_PROC_ONCE ? totalNMxBlockNum : Mx_BLOCK_NUM_PROC_ONCE;
-    int64_t nMxBlockNumProcOnceAlignedTwo = (nMxBlockNumProcOnce +1)/2*2;
+    int64_t nNumsProcOnce = mxBlockSize * Mx_BLOCK_NUM_PROC_ONCE;
+    int64_t nNumsRepeateTimes = (numN_ + nNumsProcOnce -1)/nNumsProcOnce;
+    int64_t nNumsProcTail = numN_ - (nNumsRepeateTimes -1)*nNumsProcOnce;
 
     // 分核
     usedCoreNum_ = std::min(numM_, totalCoreNum_);
@@ -75,8 +76,9 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
     tilingData_.set_mxBlockSize(mxBlockSize);
     tilingData_.set_totalNMxBlockAligned(totalNMxBlockAligned);
     tilingData_.set_totalNMxBlockNum(totalNMxBlockNum);
-    tilingData_.set_totalNMxBlockNumAlignedTwo(totalNMxBlockNumAlignedTwo);
-    tilingData_.set_nMxBlockNumProcOnce(nMxBlockNumProcOnce);    
+    tilingData_.set_nNumsProcOnce(nNumsProcOnce);    
+    tilingData_.set_nNumsRepeateTimes(nNumsRepeateTimes);  
+    tilingData_.set_nNumsProcTail(nNumsProcTail),
     tilingData_.set_needPadN(needPadN);
     tilingData_.set_needPadScale(needPadScale);
     tilingData_.set_scaleAlg(scaleAlg_);
