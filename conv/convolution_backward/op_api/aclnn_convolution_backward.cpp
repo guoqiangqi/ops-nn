@@ -1588,7 +1588,7 @@ static bool IsConv2DBp2MmMode(const ConvolutionBackwardInputTensor &inputTensor,
     return true;
   }
   // kernel=1*1或2*2走拆分性能略好于matmul
-  bool notKernelSplit = (*params.stride)[1] != (*params.stride)[2] || (*params.stride)[1] > 2;
+  bool notKernelSplit = (*params.stride)[0] > 2 || (*params.stride)[1] > 2;
   if (isStrideEqKernel && notKernelSplit) {
     return true;
   }
