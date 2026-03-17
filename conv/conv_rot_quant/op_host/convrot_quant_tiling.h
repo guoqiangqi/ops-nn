@@ -72,4 +72,3 @@ REGISTER_TILING_DATA_CLASS(ConvRotQuant, ConvRotQuantTilingData);
 } // namespace optiling
 
 #endif // __OP_HOST_CONVROT_QUANT_TILING_H__
-这个代码什么难度
