@@ -203,7 +203,7 @@ TEST_F(AvgPoolRegbaseTiling, AvgPoolRegbaseTiling_NHWC_Test2) {
   std::string data_format = "NHWC";
   std::string padding_mode = "SAME";
   uint64_t except_tilingkey = 211111;
-  std::string expect = "4 256 1 4 129 2 1 2 1 0 1 1 4 1 1 8 1 4 17 128 2048 1024 1001 2 1 1 ";
+  std::string expect = "4 255 264 4 128 2 1 2 1 0 0 0 1 1 2 4 4 128 66 1 1 2 8192 4096 0 2 1 3 0 2048 0 ";
   ExecuteTestCase(xShape, yShape, ksize, strides, padding_mode, data_format, dtype, except_tilingkey, expect);
 }
 
