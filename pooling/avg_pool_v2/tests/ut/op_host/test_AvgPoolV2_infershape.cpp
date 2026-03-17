@@ -13,7 +13,6 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "gtest/gtest.h"
 #include "kernel_run_context_facker.h"
-#include "nn_pooling_ops.h"
 #include "register/op_impl_registry_base.h"
 #include "register/op_impl_registry.h"
 
@@ -59,14 +58,14 @@ TEST_P(AvgPoolV2RuntimeInferShape, general_cases) {
                         .IrInstanceNum({1, 1})
                         .NodeInputTd(0, ge::DT_FLOAT16, param.xFormat, ge::Format::FORMAT_RESERVED)
                         .NodeOutputTd(0, ge::DT_FLOAT16, param.yFormat, ge::Format::FORMAT_RESERVED)
-                        .NodeAttrs({{"ksize", ge::AnyValue::CreateFrom<std::vector<int64_t>>(param.ksize)},
-                                    {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
-                                    {"padding_mode", ge::AnyValue::CreateFrom<std::string>(param.paddingMode)},
-                                    {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
-                                    {"data_format", ge::AnyValue::CreateFrom<std::string>(param.dataFormat)},
-                                    {"global_pooling", ge::AnyValue::CreateFrom<bool>(param.globalPooling)},
-                                    {"ceil_mode", ge::AnyValue::CreateFrom<bool>(param.ceilMode)},
-                                    {"exclusive", ge::AnyValue::CreateFrom<bool>(param.exclusive)}})
+                        .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.ksize)},
+                                    {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
+                                    {"padding_mode", Ops::NN::AnyValue::CreateFrom<std::string>(param.paddingMode)},
+                                    {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
+                                    {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.dataFormat)},
+                                    {"global_pooling", Ops::NN::AnyValue::CreateFrom<bool>(param.globalPooling)},
+                                    {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(param.ceilMode)},
+                                    {"exclusive", Ops::NN::AnyValue::CreateFrom<bool>(param.exclusive)}})
                         .InputShapes({&xShape})
                         .OutputShapes({&yShape})
                         .Build();

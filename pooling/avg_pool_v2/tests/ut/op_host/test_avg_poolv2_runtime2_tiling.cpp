@@ -14,23 +14,16 @@
 #include <nlohmann/json.hpp>
 #include <gtest/gtest.h>
 #include "array_ops.h"
-#include "nn_pooling_ops.h"
-#include "graph/compute_graph.h"
-#include "graph/graph.h"
-#include "graph/utils/graph_utils.h"
-//#include "graph/utils/op_desc_utils.h"
-#include "common_unittest.h"
-#include "register/op_tiling_registry.h"
-#include "common/utils/ut_op_util.h"
+#include "ut_op_common.h"
+#include "ut_op_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
-#include "op_tiling/cube_tiling.h"
+#include "conv/common/op_host/op_tiling/cube_tiling.h"
 
 using namespace std;
 using namespace ge;
-using namespace op;
 using namespace gert;
 using namespace optiling;
 
@@ -113,15 +106,15 @@ TEST_P(AvgPoolV2TilingRunTime2, general_cases) {
 
     StorageShape xShape = {param.xOriginShape, param.xStorageShape};
     StorageShape yShape = {param.yOriginShape, param.yStorageShape};
-    vector<pair<string, AnyValue>> attrsPairs = {
-        make_pair("ksize", AnyValue::CreateFrom<vector<int64_t>>(param.ksize)),
-        make_pair("strides", AnyValue::CreateFrom<vector<int64_t>>(param.strides)),
-        make_pair("padding_mode", AnyValue::CreateFrom<string>(param.paddingMode)),
-        make_pair("pads", AnyValue::CreateFrom<vector<int64_t>>(param.pads)),
-        make_pair("data_format", AnyValue::CreateFrom<string>(param.dataFormat)),
-        make_pair("global_pooling", AnyValue::CreateFrom<bool>(param.globalPooling)),
-        make_pair("ceil_mode", AnyValue::CreateFrom<bool>(param.ceilMode)),
-        make_pair("exclusive", AnyValue::CreateFrom<bool>(param.exclusive)),
+    vector<pair<string, Ops::NN::AnyValue>> attrsPairs = {
+        make_pair("ksize", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(param.ksize)),
+        make_pair("strides", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(param.strides)),
+        make_pair("padding_mode", Ops::NN::AnyValue::CreateFrom<string>(param.paddingMode)),
+        make_pair("pads", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(param.pads)),
+        make_pair("data_format", Ops::NN::AnyValue::CreateFrom<string>(param.dataFormat)),
+        make_pair("global_pooling", Ops::NN::AnyValue::CreateFrom<bool>(param.globalPooling)),
+        make_pair("ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(param.ceilMode)),
+        make_pair("exclusive", Ops::NN::AnyValue::CreateFrom<bool>(param.exclusive)),
         };
     auto tilingData = gert::TilingData::CreateCap(2048);
     auto holder = gert::TilingContextFaker()
