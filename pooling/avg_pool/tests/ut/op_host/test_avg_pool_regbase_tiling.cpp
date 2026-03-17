@@ -25,6 +25,19 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "conv/common/op_host/op_tiling/cube_tiling.h"
+#include "log/log.h"
+
+template <typename T>
+static std::string to_string(void* buf, size_t size) {
+    std::string result;
+    const T* data = reinterpret_cast<const T*>(buf);
+    size_t len = size / sizeof(T);
+    for (size_t i = 0; i < len; i++) {
+        result += std::to_string(data[i]);
+        result += " ";
+    }
+    return result;
+}
 
 using namespace std;
 using namespace ge;
