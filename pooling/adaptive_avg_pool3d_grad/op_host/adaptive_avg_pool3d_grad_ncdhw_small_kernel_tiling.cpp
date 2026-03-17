@@ -57,8 +57,6 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     const int64_t transRowAlign = TRANS_ADDR_LEN;                  // 16
     const int64_t transColAlign = baseData.maxDataNumInOneBlock;  // fp32=8, fp16/bf16=16
 
-    // 用 inner tile 估算单次 loop 的最大 buffer 需求
-    // tail 不会比 inner 更大
     const int64_t dInputInner =
         Ops::Base::CeilDiv(splitData.dOutputInner * gradInputD, gradOutputD) + 1;
     const int64_t hInputInner =
@@ -73,38 +71,25 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     const int64_t wOutputInnerAligned =
         Ops::Base::CeilAlign(splitData.wOutputInner, transColAlign);
 
-    // =========================
-    // 1) CopyIn 原始输入区
-    // layout: [highAxisAligned][dInputInner * hInputInner * wInputInnerAligned]
-    // =========================
+    // 1) CopyIn 原始输入 / TransInput 输入
     const int64_t inputColNum =
         dInputInner * hInputInner * wInputInnerAligned;
     const int64_t inputBytes =
         highAxisInnerAligned * inputColNum * baseData.inputBytes;
 
-    // =========================
-    // 2) W stage 输出区
-    // layout: [dInputInner * hInputInner * wOutputInnerAligned][highAxisAligned]
-    // =========================
+    // 2) W stage 输出（outputQue_）
     const int64_t wStageBytes =
         highAxisInnerAligned *
         (dInputInner * hInputInner * wOutputInnerAligned) *
         baseData.inputBytes;
 
-    // =========================
-    // 3) H stage 输出区
-    // layout: [dInputInner * hOutputInner * wOutputInnerAligned][highAxisAligned]
-    // =========================
+    // 3) H stage 输出（transQue_）
     const int64_t hStageBytes =
         highAxisInnerAligned *
         (dInputInner * splitData.hOutputInner * wOutputInnerAligned) *
         baseData.inputBytes;
 
-    // =========================
-    // 4) D stage 输出 / TransOut 输入区
-    // layout: [outputRowNumAligned][highAxisAligned]
-    // outputRowNum = dOutputInner * hOutputInner * wOutputInnerAligned
-    // =========================
+    // 4) D stage 输出 / TransOut 输入
     const int64_t outputRowNum =
         splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
     const int64_t outputRowNumAligned =
@@ -112,25 +97,21 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     const int64_t dStageBytes =
         outputRowNumAligned * highAxisInnerAligned * baseData.inputBytes;
 
-    // gradInputQue_ 只负责：
-    //   1) CopyIn 原始输入
-    //   2) TransOut 后最终输出
+    // gradInputQue_ + transQue_ 都使用 gradInputBufferSize_
+    // 所以它必须兜住：
+    //   - CopyIn 输入
+    //   - H stage 输出
+    //   - TransOut 最终输出
     splitData.gradInputBufferSize =
-        std::max(inputBytes, dStageBytes);
+        std::max(std::max(inputBytes, hStageBytes), dStageBytes);
 
-    // transQue_ / outputQue_ 都可能承载中间结果：
-    //   TransInput 输出 / W阶段输出 / H阶段输出 / D阶段输出
+    // outputQue_ 负责 W stage / D stage
     splitData.outputBufferSize =
-        std::max(std::max(inputBytes, wStageBytes),
-                 std::max(hStageBytes, dStageBytes));
+        std::max(wStageBytes, dStageBytes);
 
-    // 三个队列，每个 BUFFER_NUM = 2
-    // gradInputQue_: 2 * gradInputBufferSize
-    // transQue_    : 2 * outputBufferSize
-    // outputQue_   : 2 * outputBufferSize
     splitData.totalBufferSize =
         DOUBLE * (splitData.gradInputBufferSize +
-                  splitData.outputBufferSize +
+                  splitData.gradInputBufferSize +
                   splitData.outputBufferSize);
 }
 
