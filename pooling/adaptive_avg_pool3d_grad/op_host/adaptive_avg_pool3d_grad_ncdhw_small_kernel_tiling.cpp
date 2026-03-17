@@ -57,7 +57,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     const int64_t transRowAlign = TRANS_ADDR_LEN;                  // 16
     const int64_t transColAlign = baseData.maxDataNumInOneBlock;  // fp32=8, fp16/bf16=16
 
-    // 当前 output tile 覆盖到的 source patch 大小
+    // 当前 output tile 覆盖到的 source patch 大小（上界）
     const int64_t dInputInner =
         Ops::Base::CeilDiv(splitData.dOutputInner * gradInputD, gradOutputD) + 1;
     const int64_t hInputInner =
@@ -69,36 +69,35 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
         Ops::Base::CeilAlign(splitData.highAxisInner, transRowAlign);
     const int64_t wInputInnerAligned =
         Ops::Base::CeilAlign(wInputInner, transColAlign);
+    const int64_t wOutputInnerAligned =
+        Ops::Base::CeilAlign(splitData.wOutputInner, transColAlign);
 
-    // CopyIn 输入 patch: [NC][ROW]
+    // CopyIn 原始输入 patch: [NC][inputCol]
     const int64_t inputColNum =
         dInputInner * hInputInner * wInputInnerAligned;
     const int64_t inputBytes =
         highAxisInnerAligned * inputColNum * baseData.inputBytes;
 
-    // debug kernel 的 TransOut 参考 AdaptiveMaxPool3dParaPool:
-    // rowNum 需要按16对齐
-    const int64_t inputColNumAligned16 =
-        Ops::Base::CeilAlign(inputColNum, transRowAlign);
+    // TransInput 后是 [inputCol][NC]
+    const int64_t transInputBytes =
+        inputColNum * highAxisInnerAligned * baseData.inputBytes;
 
-    // TransInput 之后 / TransOut 之前的 pass-through buffer:
-    // [ROW][NC]，ROW 用 aligned16
-    const int64_t debugTransBytes =
-        inputColNumAligned16 * highAxisInnerAligned * baseData.inputBytes;
+    // 计算输出在 TransOut 前的布局是 [outputRow][NC]
+    const int64_t outputRowNum =
+        splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
+    const int64_t outputRowNumAligned =
+        Ops::Base::CeilAlign(outputRowNum, transRowAlign);
+    const int64_t outputBytes =
+        outputRowNumAligned * highAxisInnerAligned * baseData.inputBytes;
 
-    // 为了兼容当前 debug kernel：
-    // gradInputQue_ 需要兜住：
-    //   1) CopyIn 输入
-    //   2) TransOut 之后恢复出的 [NC][ROW]
+    // gradInputQue_ 既承接 CopyIn，又承接 TransOut 后 [NC][outputRow]
     splitData.gradInputBufferSize =
-        std::max(inputBytes, debugTransBytes);
+        std::max(std::max(inputBytes, transInputBytes), outputBytes);
 
-    // outputQue_ 当前 debug 版承载的是：
-    //   TransInput 后 pass-through 的 [ROW][NC]
-    splitData.outputBufferSize =
-        debugTransBytes;
+    // outputQue_ 承接 Compute 后 [outputRow][NC]
+    splitData.outputBufferSize = outputBytes;
 
-    // transQue_ 依然用 gradInputBufferSize_
+    // transQue_ 复用 gradInputBufferSize
     splitData.totalBufferSize =
         DOUBLE * (splitData.gradInputBufferSize +
                   splitData.gradInputBufferSize +
