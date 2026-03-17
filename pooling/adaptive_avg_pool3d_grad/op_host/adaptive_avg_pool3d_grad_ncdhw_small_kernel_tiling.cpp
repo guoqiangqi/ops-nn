@@ -57,6 +57,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     const int64_t transRowAlign = TRANS_ADDR_LEN;                  // 16
     const int64_t transColAlign = baseData.maxDataNumInOneBlock;  // fp32=8, fp16/bf16=16
 
+    // 当前 output tile 覆盖到的 source patch 大小
     const int64_t dInputInner =
         Ops::Base::CeilDiv(splitData.dOutputInner * gradInputD, gradOutputD) + 1;
     const int64_t hInputInner =
@@ -68,47 +69,36 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
         Ops::Base::CeilAlign(splitData.highAxisInner, transRowAlign);
     const int64_t wInputInnerAligned =
         Ops::Base::CeilAlign(wInputInner, transColAlign);
-    const int64_t wOutputInnerAligned =
-        Ops::Base::CeilAlign(splitData.wOutputInner, transColAlign);
 
-    // 1) CopyIn 原始输入 / TransInput 输入
+    // CopyIn 输入 patch: [NC][ROW]
     const int64_t inputColNum =
         dInputInner * hInputInner * wInputInnerAligned;
     const int64_t inputBytes =
         highAxisInnerAligned * inputColNum * baseData.inputBytes;
 
-    // 2) W stage 输出（outputQue_）
-    const int64_t wStageBytes =
-        highAxisInnerAligned *
-        (dInputInner * hInputInner * wOutputInnerAligned) *
-        baseData.inputBytes;
+    // debug kernel 的 TransOut 参考 AdaptiveMaxPool3dParaPool:
+    // rowNum 需要按16对齐
+    const int64_t inputColNumAligned16 =
+        Ops::Base::CeilAlign(inputColNum, transRowAlign);
 
-    // 3) H stage 输出（transQue_）
-    const int64_t hStageBytes =
-        highAxisInnerAligned *
-        (dInputInner * splitData.hOutputInner * wOutputInnerAligned) *
-        baseData.inputBytes;
+    // TransInput 之后 / TransOut 之前的 pass-through buffer:
+    // [ROW][NC]，ROW 用 aligned16
+    const int64_t debugTransBytes =
+        inputColNumAligned16 * highAxisInnerAligned * baseData.inputBytes;
 
-    // 4) D stage 输出 / TransOut 输入
-    const int64_t outputRowNum =
-        splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
-    const int64_t outputRowNumAligned =
-        Ops::Base::CeilAlign(outputRowNum, transRowAlign);
-    const int64_t dStageBytes =
-        outputRowNumAligned * highAxisInnerAligned * baseData.inputBytes;
-
-    // gradInputQue_ + transQue_ 都使用 gradInputBufferSize_
-    // 所以它必须兜住：
-    //   - CopyIn 输入
-    //   - H stage 输出
-    //   - TransOut 最终输出
+    // 为了兼容当前 debug kernel：
+    // gradInputQue_ 需要兜住：
+    //   1) CopyIn 输入
+    //   2) TransOut 之后恢复出的 [NC][ROW]
     splitData.gradInputBufferSize =
-        std::max(std::max(inputBytes, hStageBytes), dStageBytes);
+        std::max(inputBytes, debugTransBytes);
 
-    // outputQue_ 负责 W stage / D stage
+    // outputQue_ 当前 debug 版承载的是：
+    //   TransInput 后 pass-through 的 [ROW][NC]
     splitData.outputBufferSize =
-        std::max(wStageBytes, dStageBytes);
+        debugTransBytes;
 
+    // transQue_ 依然用 gradInputBufferSize_
     splitData.totalBufferSize =
         DOUBLE * (splitData.gradInputBufferSize +
                   splitData.gradInputBufferSize +
