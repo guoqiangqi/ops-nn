@@ -158,7 +158,7 @@ ge::graphStatus IndexPutWithSortV2SIMDTiling::DoOpTiling()
         indicesFactor_ = MIN_UB_FOR_INDICES / B2_SIZE / indicesTypeSize_;
         ubFactor_ = Ops::Base::FloorAlign((availableUb - MIN_UB_FOR_INDICES) / B2_SIZE, UB_BLOCK) / xCastDtypeSize_; 
         colLoop_ = (nonIndexedDimSize_ + ubFactor_ - 1 ) / ubFactor_;
-        ubTailFactor_ = nonIndexedDimSize_ - colLoop_ * ubFactor_;
+        ubTailFactor_ = nonIndexedDimSize_ - (colLoop_ - 1) * ubFactor_;
     }
 
     SetTilingData();

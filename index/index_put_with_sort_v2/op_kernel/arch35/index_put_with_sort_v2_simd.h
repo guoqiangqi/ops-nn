@@ -320,7 +320,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     colFactor_ = curCoreProcessColCount >= tilingData_->ubFactor ? tilingData_->ubFactor : curCoreProcessColCount;
     colLoopDataLen= colFactor_;
     colLoopNum = ops::CeilDiv(curCoreProcessColCount, colLoopDataLen);
-    colTailDataLen = curCoreProcessColCount - colLoopDataLen * (rowLoopNum - 1); 
+    colTailDataLen = curCoreProcessColCount - colLoopDataLen * (colLoopNum - 1); 
 
     LocalTensor<SELF_TYPE> valueSumLocal = valueSumQue_.AllocTensor<SELF_TYPE>();
     valueSumLocal.EnQue(valueSumLocal);
