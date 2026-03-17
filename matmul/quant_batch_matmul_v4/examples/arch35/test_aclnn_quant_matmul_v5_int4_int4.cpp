@@ -345,10 +345,7 @@ int main(int argc, char* argv[])
     // 1. （固定写法）device/stream初始化，参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
-    std::string goldenDir;
-    if (argc > 1) {
-        goldenDir = argv[1];
-    }
+    std::string goldenDir = "";
     aclrtStream stream;
     auto ret = AclnnQuantMatmulV5Int4Int4Test(deviceId, stream, goldenDir);
     CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("AclnnQuantMatmulV5Int4Int4Test failed. ERROR: %d\n", ret); return ret);

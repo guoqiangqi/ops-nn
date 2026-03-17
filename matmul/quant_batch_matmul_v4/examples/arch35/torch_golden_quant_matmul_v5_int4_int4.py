@@ -17,7 +17,9 @@ def unpack_int4(packed: torch.Tensor, rows: int, cols: int) -> torch.Tensor:
     return values
 
 
-def build_inputs(m: int, k: int, n: int, group_size: int):
+def build_inputs(
+    m: int, k: int, n: int, group_size: int
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     if k % 2 != 0:
         raise ValueError(f"k must be even for INT4 packing, got {k}")
     if k % group_size != 0:
@@ -32,13 +34,15 @@ def build_inputs(m: int, k: int, n: int, group_size: int):
     x1 = unpack_int4(x1_packed, m, k).to(torch.float32)
     x2 = unpack_int4(x2_packed, n, k).to(torch.float32)
 
-    row_idx = torch.arange(m, dtype=torch.float32).unsqueeze(1)
+    row_ids = torch.arange(m, dtype=torch.float32).unsqueeze(1)
     group_ids = torch.arange(k // group_size, dtype=torch.float32).unsqueeze(1)
     col_ids = torch.arange(n, dtype=torch.float32).unsqueeze(0)
 
-    x1_scale = 0.5 + torch.remainder(row_idx, 4.0) * 0.375
-    x2_scale = 0.25 + torch.remainder(group_ids * 3.0 + col_ids, 6.0) * 0.25
-    x2_offset = torch.zeros((k // group_size, n), dtype=torch.float16)
+    x1_scale = 0.5 + (row_ids % 4.0) * 0.375
+    x2_scale = 0.25 + ((group_ids * 3.0 + col_ids) % 6.0) * 0.25
+    x2_offset = (((group_ids + col_ids) % 5.0) - 2.5) * 0.8
+    x2_offset = x2_offset.to(torch.float16)
+
     return x1_packed, x2_packed, x1, x2, x1_scale, x2_scale, x2_offset
 
 
@@ -64,31 +68,46 @@ def dump_case(
     dump_tensor(output_dir / "golden_bf16.bin", out_bf16.contiguous().view(torch.uint16))
 
 
+def tree_reduce_sum_dim1_fp16_to_fp32(values: torch.Tensor) -> torch.Tensor:
+    if values.ndim != 2:
+        raise ValueError(f"tree_reduce_sum_dim1_fp16_to_fp32 expects a 2D tensor, got ndim={values.ndim}")
+
+    partial = values.to(torch.float16).to(torch.float32)
+    while partial.shape[1] > 1:
+        if partial.shape[1] % 2 != 0:
+            pad = torch.zeros((partial.shape[0], 1), dtype=partial.dtype, device=partial.device)
+            partial = torch.cat((partial, pad), dim=1)
+        partial = partial.reshape(partial.shape[0], -1, 2).sum(dim=2)
+    return partial
+
+
 def golden_quant_matmul_v5_int4_int4(
     x1: torch.Tensor,
     x2: torch.Tensor,
     x1_scale: torch.Tensor,
     x2_scale: torch.Tensor,
     x2_offset: torch.Tensor,
-    group_size: int,
+    group_size_k: int,
 ) -> torch.Tensor:
     m, k = x1.shape
     n, k_x2 = x2.shape
     if k != k_x2:
         raise ValueError(f"x1.shape[1] != x2.shape[1], got {k} vs {k_x2}")
+    if k % group_size_k != 0:
+        raise ValueError(f"k must be divisible by group_size_k, got k={k}, group_size_k={group_size_k}")
 
-    group_num = k // group_size
+    group_num = k // group_size_k
     out = torch.zeros((m, n), dtype=torch.float32)
 
-    for g in range(group_num):
-        start = g * group_size
-        end = start + group_size
+    for group_idx in range(group_num):
+        start = group_idx * group_size_k
+        end = start + group_size_k
         x1_g = x1[:, start:end]
         x2_g = x2[:, start:end]
-        mm = x1_g @ x2_g.transpose(0, 1)
-        row_sum = x1_g.sum(dim=1, keepdim=True)
-        offset_term = row_sum * x2_offset[g].to(torch.float32).unsqueeze(0)
-        out += (mm - offset_term) * x2_scale[g].unsqueeze(0)
+        mm = torch.matmul(x1_g, x2_g.transpose(0, 1)).to(torch.float32)
+        row_sum = tree_reduce_sum_dim1_fp16_to_fp32(x1_g)
+        offset_term = row_sum * x2_offset[group_idx].to(torch.float32).unsqueeze(0)
+        out += (mm - offset_term) * x2_scale[group_idx].unsqueeze(0)
 
     out *= x1_scale
     return out.to(torch.bfloat16)
