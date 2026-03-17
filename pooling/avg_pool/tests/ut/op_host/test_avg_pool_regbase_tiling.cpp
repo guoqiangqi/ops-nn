@@ -17,23 +17,15 @@
 #include <fstream>
 #include <vector>
 #include <gtest/gtest.h>
-#include "op_log.h"
-#include "register/op_tiling_registry.h"
-#include "test_common.h"
-#include "pad_ops.h"
 #include "array_ops.h"
-#include "common/utils/ut_op_util.h"
-//#include "op_tiling/op_tiling_util.h"
-#include "common_unittest.h"
-#include "runtime/avg_pool/avg_pool_common_nhwc_small_kernel_tiling.h"
+#include "ut_op_common.h"
+#include "ut_op_util.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
-#include "experiment_ops.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
-#include "op_tiling/cube_tiling.h"
+#include "conv/common/op_host/op_tiling/cube_tiling.h"
 
-using namespace ut_util;
 using namespace std;
 using namespace ge;
 
@@ -92,6 +84,7 @@ static void ExecuteTestCase(gert::StorageShape xShape,
   // compile info
   AvgPoolTilingParseInfo compile_info;
 
+  std::string op_type("AvgPool");
   ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
   auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
   auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -129,10 +122,10 @@ static void ExecuteTestCase(gert::StorageShape xShape,
                     .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                     .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeAttrs({{"ksize", ge::AnyValue::CreateFrom<std::vector<int64_t>>(ksize)},
-                                {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
-                                {"padding", ge::AnyValue::CreateFrom<std::string>(padding_mode)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>(data_format)}
+                    .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(ksize)},
+                                {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                                {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(padding_mode)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)}
                                 })
                     .TilingData(param.get())
                     .Workspace(ws_size)
