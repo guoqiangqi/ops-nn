@@ -96,7 +96,7 @@ public:
     uint64_t n_{0};
     uint64_t k_{0};
     uint64_t b_{0};
-    bool isBias_ = false;
+    bool hasBias_ = false;
 
     struct Arguments {
         ProblemShape problemShape;
@@ -133,8 +133,8 @@ public:
         bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.bGmAddr));
         cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.cGmAddr));
         if (blockMmadParams_.biasGmAddr != nullptr) {
-            isBias_ = true;
-            biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(blockMmadParams_.biasGmAddr));
+            hasBias_ = true;
+            biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.biasGmAddr));
         }
     }
 
@@ -168,8 +168,7 @@ public:
         if ((m_ == 1 && !transB) || (n_ == 1 && transA)) {
             dataCopyMode = true;
         }
-        blockMmadOp.Init(problemShape_, blockInfo, loopK, isBias_, dataCopyMode);
-        // todo:尾快剩余n的处理
+        blockMmadOp.Init(problemShape_, blockInfo, loopK, hasBias_, dataCopyMode);
         int64_t loopOffsetA = baseMN;
         int64_t loopOffsetB = baseMN;
         if (m_ == 1 && transB) {
@@ -184,8 +183,8 @@ public:
             }
             int64_t offsetA = m_ == 1 ? 0 : tileIdx * loopOffsetA;
             int64_t offsetB = n_ == 1 ? 0 : tileIdx * loopOffsetB;
-            int64_t offsetBias = tileIdx * baseMN;
             int64_t offsetC = tileIdx * baseMN;
+            int64_t offsetBias = m_ == 1 ? tileIdx * baseMN : 0;
             blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias]);
         }
     }

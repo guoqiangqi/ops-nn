@@ -55,12 +55,12 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(0x1);
         AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(0x0);
         AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(0x1);
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(0x3);
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(SYNC_FLAG2);
     }
 
     __aicore__ inline ~BlockMmad()
     {
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(0x3);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(SYNC_FLAG2);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(0x0);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(0x1);
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(0x0);
@@ -99,8 +99,8 @@ public:
             ndDmaParams.loopInfo.loopSrcStride[1] = 1;
             ndDmaParams.loopInfo.loopDstStride[0] = 1;
             ndDmaParams.loopInfo.loopDstStride[1] = static_cast<uint32_t>(baseMN_);
-            ndDmaParams.loopInfo.loopSize[0] = static_cast<uint32_t>(baseMN_);
-            ndDmaParams.loopInfo.loopSize[1] = static_cast<uint32_t>(baseK_);
+            ndDmaParams.loopInfo.loopSize[0] = static_cast<uint32_t>(tailMN_);
+            ndDmaParams.loopInfo.loopSize[1] = static_cast<uint32_t>(currentK_);
             ndDmaParams.loopInfo.loopLpSize[0] = 0;
             ndDmaParams.loopInfo.loopLpSize[1] = 0;
             ndDmaParams.loopInfo.loopRpSize[0] = 0;
@@ -112,8 +112,8 @@ public:
             ndDmaParams.loopInfo.loopSrcStride[1] = 0;
             ndDmaParams.loopInfo.loopDstStride[0] = 1;
             ndDmaParams.loopInfo.loopDstStride[1] = static_cast<uint32_t>(baseK_);
-            ndDmaParams.loopInfo.loopSize[0] = static_cast<uint32_t>(baseK_);
-            ndDmaParams.loopInfo.loopSize[1] = static_cast<uint32_t>(baseMN_);
+            ndDmaParams.loopInfo.loopSize[0] = static_cast<uint32_t>(currentK_);
+            ndDmaParams.loopInfo.loopSize[1] = static_cast<uint32_t>(tailMN_);
             ndDmaParams.loopInfo.loopLpSize[0] = 0;
             ndDmaParams.loopInfo.loopLpSize[1] = 0;
             ndDmaParams.loopInfo.loopRpSize[0] = 0;
@@ -130,7 +130,7 @@ public:
             uint8_t rightPadding = static_cast<uint8_t>(alignMN - tailMN_);
             AscendC::DataCopyPadExtParams<float> copyPadParams{true, 0, rightPadding, 0};
             uint32_t srcStride = static_cast<uint32_t>((shapeMN_ - tailMN_) * sizeof(float));
-            uint32_t dstStride = static_cast<uint32_t>((baseMN_ - tailMN_) / ALIGN_NUM);
+            uint32_t dstStride = static_cast<uint32_t>((baseMN_ - alignMN) / ALIGN_NUM);
             AscendC::DataCopyExtParams copyParams{
                 static_cast<uint16_t>(currentK_), static_cast<uint32_t>(tailMN_ * sizeof(float)), srcStride, dstStride,
                 0};
@@ -140,7 +140,7 @@ public:
             uint8_t rightPadding = static_cast<uint8_t>(alignK - currentK_);
             AscendC::DataCopyPadExtParams<float> copyPadParams{true, 0, rightPadding, 0};
             uint32_t srcStride = static_cast<uint32_t>((k_ - currentK_) * sizeof(float));
-            uint32_t dstStride = static_cast<uint32_t>((baseK_ - currentK_) / ALIGN_NUM);
+            uint32_t dstStride = static_cast<uint32_t>((baseK_ - alignK) / ALIGN_NUM);
             AscendC::DataCopyExtParams copyParams{
                 static_cast<uint16_t>(tailMN_), static_cast<uint32_t>(currentK_ * sizeof(float)), srcStride, dstStride,
                 0};
@@ -151,9 +151,15 @@ public:
     __aicore__ inline void CopyInBias(
         const AscendC::GlobalTensor<float>& biasGlobal, const AscendC::LocalTensor<float>& biasubLocal)
     {
-        AscendC::DataCopyPadExtParams<float> copyPadParams{false, 0, 0, 0};
-        AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(tailMN_ * sizeof(float)), 0, 0, 0};
-        AscendC::DataCopyPad(biasubLocal, biasGlobal, copyParams, copyPadParams);
+        if (n_ == 1) {
+            AscendC::DataCopyPadExtParams<float> copyPadParams{false, 0, 0, 0};
+            AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
+            AscendC::DataCopyPad(biasubLocal, biasGlobal, copyParams, copyPadParams);
+        } else {
+            AscendC::DataCopyPadExtParams<float> copyPadParams{false, 0, 0, 0};
+            AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(tailMN_ * sizeof(float)), 0, 0, 0};
+            AscendC::DataCopyPad(biasubLocal, biasGlobal, copyParams, copyPadParams);
+        }
     }
 
     __aicore__ inline void AivProcess(uint64_t ubOffsetA, uint64_t ubOffsetB, uint64_t ubOffsetC)
@@ -177,7 +183,6 @@ public:
         const AscendC::GlobalTensor<float>& cGlobal, const AscendC::GlobalTensor<float>& aGlobal,
         const AscendC::GlobalTensor<float>& bGlobal, const AscendC::GlobalTensor<float>& biasGlobal)
     {
-        // 这些地址偏移可以在tiling侧算好
         uint64_t ubOffsetAPing = 0;
         uint64_t ubOffsetBPing = baseMN_ * baseK_ + ubOffsetAPing;
         uint64_t ubOffsetAPong = baseMN_ * baseK_ + ubOffsetBPing;
@@ -192,16 +197,13 @@ public:
         // k累加地址 ubOffsetC 需要清0
         AscendC::Duplicate<float>(ubLocal_[ubOffsetC], 0, static_cast<int32_t>(baseMN_ * baseK_));
         for (uint64_t j = 0; j < loopK_; ++j) {
-            currentK_ = baseK_;
+            currentK_ = (j + 1 == loopK_) ? tailK_ : baseK_;
             if (j == loopK_ - 1) {
-                currentK_ = tailK_;
                 // 尾轮不允许脏数据污染
                 AscendC::Duplicate<float>(ubLocal_[ubOffsetB[j & 0x1]], 0, static_cast<int32_t>(baseMN_ * baseK_));
-                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(0x2);
-                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(0x2);
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(SYNC_FLAG1);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(SYNC_FLAG1);
             }
-            AscendC::SetFlag<AscendC::HardEvent::S_MTE2>(0x0);
-            AscendC::WaitFlag<AscendC::HardEvent::S_MTE2>(0x0);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(j & 0x1);
             if (m_ == 1) {
                 CopyInA(aGlobal[j * baseK_], ubLocal_[ubOffsetA[j & 0x1]]);
@@ -230,13 +232,20 @@ public:
                 ubLocal_[ubOffsetOut], ubLocal_[ubOffsetC], shape, true);
         }
         if (hasBias_) {
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(0x3);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(SYNC_FLAG2);
             CopyInBias(biasGlobal, ubLocal_[ubOffsetBias]);
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0x2);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0x2);
-            AscendC::Add(
-                ubLocal_[ubOffsetOut], ubLocal_[ubOffsetOut], ubLocal_[ubOffsetBias], static_cast<int32_t>(tailMN_));
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(0x3);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(SYNC_FLAG1);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(SYNC_FLAG1);
+            if (m_ == 1) {
+                AscendC::Add(
+                    ubLocal_[ubOffsetOut], ubLocal_[ubOffsetOut], ubLocal_[ubOffsetBias],
+                    static_cast<int32_t>(tailMN_));
+            } else {
+                AscendC::Adds(
+                    ubLocal_[ubOffsetOut], ubLocal_[ubOffsetOut], ubLocal_[ubOffsetBias][0],
+                    static_cast<int32_t>(tailMN_));
+            }
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(SYNC_FLAG2);
         }
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0x0);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0x0);
@@ -254,6 +263,8 @@ private:
     constexpr static uint16_t DIMENSION_TAIL_K = 3;
     constexpr static uint16_t DOUBLE_BUFFER_NUM = 2;
     constexpr static uint64_t ALIGN_NUM = 8;
+    constexpr static uint16_t SYNC_FLAG1 = 2;
+    constexpr static uint16_t SYNC_FLAG2 = 3;
     AscendC::LocalTensor<float> ubLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
 };
 } // namespace Block
