@@ -36,7 +36,6 @@ def quant_batch_matmul_v4_inputs(x1, x2, bias, x1_scale, x2_scale, y_scale,
         x1_ori = np.random.uniform(0, 34, x1.shape).astype(np.float64)
         x1 = trans_np_bfloat16_tensor_to_fp4_e1m2(x1_ori.astype(bfloat16))
 
-    x2_ori_dtype = x2.dtype
     x2_data_range = ranges[1]
     print("x2_data_range == ", x2_data_range)
     if x2.dtype == 'float4_e2m1':
@@ -47,11 +46,6 @@ def quant_batch_matmul_v4_inputs(x1, x2, bias, x1_scale, x2_scale, y_scale,
         x2_ori = np.random.uniform(*x2_data_range, size=x2.shape).astype(np.float64)
         x2 = trans_np_bfloat16_tensor_to_fp4_e1m2(x2_ori.astype(bfloat16))
 
-    if x2_ori_dtype == "float4_e2m1":
-        npu_x2 = pack_4bits(x2)
-    else:
-        npu_x2 = x2
-
     # convert scale to uint64
     if (y_scale is not None) and (y_scale.dtype == "uint64"):
         y_scale_shape = y_scale.shape
@@ -60,8 +54,6 @@ def quant_batch_matmul_v4_inputs(x1, x2, bias, x1_scale, x2_scale, y_scale,
         y_scale = afp8wfp4_scale_generate(y_scale_shape, has_offset, out_dtype, testcase_name)
     if (x2_scale is not None) and (x2_scale.dtype == "uint64"):
         x2_scale = u64_scale_generate(x2_scale.shape, testcase_name)
-    elif (x2_ori_dtype == 'float4_e1m2') and (x2_scale is not None) and (x2_scale.dtype == "float32"):
-        x2_scale = qbmv4_hif4_scale_generate(x2_scale, ranges[4])
 
     return x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table
 
@@ -236,22 +228,6 @@ def cvt_bfloat16_to_fp4_e1m2(x):
 
     return (((sRet) << 3) | ((eRet) << 2) | ((mRet) & 3))
 
-def pack_4bits(src: np.ndarray):
-    """
-    Pack int4/float4 numpy array (each int4 number stored in one byte actually) to be continuous bytes stored in uint8
-    """
-    if "int4" not in str(src.dtype) and "float4" not in str(src.dtype):
-        raise RuntimeError(f"Dtype of source tensor only support int4/float4")
-    pack_size = 2
-    shift = np.array([0, 4], dtype=np.uint8)
-    array = src
-    if src.size % pack_size != 0:
-        array = np.pad(src.flatten(), (0, pack_size - src.size % pack_size), mode='constant')
-    reshaped = array.reshape([-1, 2])
-    # bitwise_and is for arm
-    out = np.sum(np.bitwise_and(reshaped.view(np.uint8), 0b00001111) << shift, axis=1, dtype=np.uint8)
-    return out
-
 def afp8wfp4_scale_generate(y_scale_shape, has_offset, out_dtype, testcase_name):
     fp32_deq_scale = np.random.uniform(low=-5, high=5, size=y_scale_shape).astype(np.float32)
     uint32_deq_scale = np.frombuffer(fp32_deq_scale, np.uint32).reshape(y_scale_shape)
@@ -278,17 +254,3 @@ def u64_scale_generate(scale_shape, testcase_name):
     uint64_deq_scale |= np.uint64(uint32_deq_scale)
 
     return uint64_deq_scale
-
-def qbmv4_hif4_scale_generate(input_scale, scale_data_range):
-    print(f"hif4 scale generate: shape = {input_scale.shape}, data_range = {scale_data_range}")
-    uint32_scale = np.random.randint(*scale_data_range, size=input_scale.shape, dtype=np.uint32)
-
-    # 高24 bits:E1_8+E1_16生成
-    random_bits = np.random.randint(0, 2**24-0, size=uint32_scale.shape, dtype=np.uint32)
-    random_upper = random_bits << 8
-
-    # 低8 bits：E8(E6M2格式)生成
-    lower_bits_hif4_scale = uint32_scale & 0xFF
-    uint32_scale[:] = random_upper | lower_bits_hif4_scale
-
-    return uint32_scale

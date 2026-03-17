@@ -44,16 +44,9 @@ def quant_batch_matmul_v4_golden(x1, x2, bias, x1_scale, x2_scale, y_scale,
     y_dtype = output_dtypes[0]
     weight_format = input_formats[1]
     x2_input_dtype = input_dtypes[1]
-    is_hif4 = ((x2_input_dtype == 'float4_e1m2' or x2_input_dtype == 'hifloat4') and (x2_scale is not None)
-        and (input_dtypes[4] == "float32"))
     testcase_name = kwargs['testcase_name']
     print(f"x2_input_dtype = {x2_input_dtype}, x2.dtype = {x2.dtype}")
     print(f"x2_scale_input_dtype = {input_dtypes[4]}, x2_scale.dtype = {x2_scale.dtype}")
-
-
-    if is_hif4:
-        print("######is_hif4 = ", is_hif4)
-        return qbmv4_hif4_golden(x1, x2, transpose_x1, transpose_x2, bias, x1_scale, x2_scale, weight_format, y_dtype)
 
     is_mx = False
     if (x2_scale is not None) and (input_dtypes[4] == "float8_e8m0"): #mxfp4
@@ -143,48 +136,6 @@ def quant_batch_matmul_v4_golden(x1, x2, bias, x1_scale, x2_scale, y_scale,
             os.remove(testcase_name + "_deq_scale.npy")
     return out
 
-def qbmv4_hif4_golden(x1, x2, trans_a, trans_b, bias, x1_scale, x2_scale, weight_format, y_dtype):
-    print("###############start to run qbmv4_hif4_golden ttk golden #################")
-
-    # 处理x1矩阵和x1 scale矩阵
-    if trans_a:
-        x1 = transpose_input(x1, trans_a)
-        if (x1_scale is not None):
-            x1_scale = transpose_input(x1_scale, trans_a)
-
-    x1 = x1.astype(np.float32)
-    k = x1.shape[-1]
-    for i in range(k):
-        group_size_dim = i // 32 # MX类型group size = 32
-        x1[:, i] = (x1[:, i]) * x1_scale[:, group_size_dim]
-
-    x1 = torch.from_numpy(x1.astype(np.float32))
-
-    # 处理x2矩阵和x2 scale矩阵
-    ori_x2_shape = x2.shape
-    if weight_format == "FRACTAL_NZ":
-        x2 = trans_nz2nd(x2)
-    print(f"ori_x2_shape= {ori_x2_shape}, x2.shape= = {x2.shape}")
-    ori_x2_scale_shape = x2_scale.shape
-    # 将hif4的scale从(n,k/64)转为(n,k)，按照2**(E6M2+E1_8+E1_16)计算出每个数的scale
-    x2_scale = repack_hif4_scale(x2_scale)
-    print(f"ori_x2_scale_shape= {ori_x2_scale_shape}, x2_scale.shape= = {x2_scale.shape}")
-
-    x2 = torch.from_numpy(trans_np_fp4_e1m2_tensor_to_bfloat16(x2).astype(np.float32))
-    if trans_b:
-        x2 = transpose_input(x2, trans_b)
-        x2_scale = transpose_input(x2_scale, trans_b)
-
-    print(f"x2.shape = {x2.shape}, x2_scale.shape = {x2_scale.shape}")
-    # x2 scale的shape已经从(n,k/gs)转为(n,k)，左矩阵不需要再按照pergroup的方式处理，直接相乘即可
-    x2 = x2 * x2_scale
-
-    out = torch.matmul(x1, x2)
-    if (bias is not None):
-        out += bias
-    out = out.numpy().astype(y_dtype)
-    return out
-
 # kn : n1 k1 k0 n0
 # nk : k1 n1 n0 k0
 def trans_nz2nd(input_data):
@@ -266,37 +217,6 @@ def transpose_input(x, trans):
 
 def gen_axes_for_transpose(offset, base):
     return [x for x in range(offset)] + [x + offset for x in base]
-
-def repack_hif4_scale(scale):
-    # 获取 scale 的形状
-    original_shape = scale.shape
-
-    # 计算新的形状：最后一维扩展为原来的 64 倍
-    new_shape = list(original_shape[:-1]) + [original_shape[-1] * 64]
-
-    # 创建一个空的数组，数据类型为 fp32
-    result = np.zeros(new_shape, dtype=np.float32)
-
-    # 计算每个元素的值
-    for idx in np.ndindex(original_shape):
-        scale_value = np.uint32(scale[idx])
-        for k in range(64):
-            # 计算新的索引
-            new_idx = list(idx)
-            new_idx[-1] = idx[-1] * 64 + k
-            new_idx = tuple(new_idx)
-            high_8bits = (scale_value ) & 0xFF
-            bits_9_to_16 = (scale_value >> 8) & 0xFF
-            secd_idx = k // 8
-            secd_bit = (bits_9_to_16 >> secd_idx) & 0x1
-            high_16 = (scale_value >> 16) & 0xFFFF
-            third_idx = k // 4
-            third_bit = (high_16 >> third_idx) & 1
-            m2=high_8bits & 0x3
-            e6=high_8bits >>2
-            result[new_idx] = np.float32(np.power(np.float32(2),(e6-48) + secd_bit + third_bit)*np.float32(1+(m2 >> 1)*(0.5)+(m2 & 0x1)*(0.5)**(2)))
-            tmp = high_8bits + secd_bit + third_bit
-    return result
 
 def a8w4_pergroup_golden(x1, x2, trans_b, x1_scale, x2_scale, group_size, testcase_name, y_dtype):
 
