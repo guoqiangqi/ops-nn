@@ -12,6 +12,7 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "gtest/gtest.h"
+#include "infershape_test_util.h"
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
 
@@ -72,7 +73,7 @@ TEST_P(AvgPoolV2RuntimeInferShape, general_cases) {
     if (param.result) {
         ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
         gert::Shape *output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-        ASSERT_EQ(ge::Shape2String(*output), ge::DebugString(std::vector<int64_t>(param.yOriginShape)));
+        ASSERT_EQ(Shape2String(*output), Shape2String(CreateShape(std::vector<int64_t>(param.yOriginShape))));
     } else {
         ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
     }
