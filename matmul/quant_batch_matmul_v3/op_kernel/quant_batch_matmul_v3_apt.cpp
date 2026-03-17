@@ -183,41 +183,29 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
     REGISTER_TILING_DEFAULT(DequantBmm::QuantBatchMatmulV3TilingDataParams);
 
 #ifdef IS_A4W4I
+{
     #if defined(ORIG_DTYPE_SCALE) && (ORIG_DTYPE_SCALE == DT_UINT64 || ORIG_DTYPE_SCALE == DT_INT64)
-        {
             GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling); 
             uint64_t m      = tilingData.matmulTiling.m;
             uint64_t n      = tilingData.matmulTiling.n;
             uint64_t k      = tilingData.matmulTiling.k;
             uint64_t batchC = tilingData.params.batchC;
-            uint64_t totalCores = GetBlockNum();
-
-            QbmmInt4ToInt8Preprocess preprocessOp;
-            preprocessOp.Init(x1, x2, user1, tPipe, m, n, k, batchC, totalCores); 
-            preprocessOp.Process();
-
-            SyncAll<false>();
-            x1 = preprocessOp.GetX1Out();
-            x2 = preprocessOp.GetX2Out();
-        }
     #else
-        {
             GET_TILING_DATA(tilingData, tiling);
             uint64_t m      = tilingData.matmulTiling.M;
             uint64_t n      = tilingData.matmulTiling.N;
             uint64_t k      = tilingData.matmulTiling.Ka;
             uint64_t batchC = tilingData.params.batchC;
-            uint64_t totalCores = tilingData.matmulTiling.usedCoreNum;
             
-            QbmmInt4ToInt8Preprocess preprocessOp;
-            preprocessOp.Init(x1, x2, user1, tPipe, m, n, k, batchC, totalCores); 
-            preprocessOp.Process();
-
-            SyncAll<false>();
-            x1 = preprocessOp.GetX1Out();
-            x2 = preprocessOp.GetX2Out();
-        }
     #endif
+        QbmmInt4ToInt8Preprocess preprocessOp;
+        preprocessOp.Init(x1, x2, user1, tPipe, m, n, k, batchC); 
+        preprocessOp.Process();
+
+        SyncAll<false>();
+        x1 = preprocessOp.GetX1Out();
+        x2 = preprocessOp.GetX2Out();
+}
 #endif
 
 #if (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)

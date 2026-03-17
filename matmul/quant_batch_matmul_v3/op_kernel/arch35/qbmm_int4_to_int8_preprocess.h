@@ -36,7 +36,7 @@ public:
 
     __aicore__ inline void Init(GM_ADDR x1In, GM_ADDR x2In, GM_ADDR workspace,
                                 TPipe& pipe,  uint64_t m, uint64_t n,
-                                uint64_t k, uint64_t batchC, uint64_t totalCores);
+                                uint64_t k, uint64_t batchC);
     __aicore__ inline void Process();
 
     __aicore__ inline GM_ADDR GetX1Out() const { return x1Out_; }
@@ -60,14 +60,14 @@ private:
     GM_ADDR x2Out_;
 
     bool    isX1Core_;
-    uint64_t blockLength_;
-    uint32_t ubLength_;
+    uint64_t blockLength_ = 0;
+    uint32_t ubLength_ = 0;
 };
 
 
 __aicore__ inline void QbmmInt4ToInt8Preprocess::Init(GM_ADDR x1In, GM_ADDR x2In, GM_ADDR workspace,
                                                         TPipe& pipe, uint64_t m, uint64_t n, uint64_t k,
-                                                        uint64_t batchC, uint64_t totalCores)
+                                                        uint64_t batchC)
 {
     uint64_t x1TotalElems = batchC * m * k;
     uint64_t x2TotalElems = batchC * k * n;
@@ -76,6 +76,7 @@ __aicore__ inline void QbmmInt4ToInt8Preprocess::Init(GM_ADDR x1In, GM_ADDR x2In
     x2Out_ = workspace + DequantBmm::Align(x1TotalElems * sizeof(int8_t), ALIGN_SIZE_128);
 
     // ---- core assignment by m:n ratio ----
+    uint64_t totalCores = GetBlockNum();
     uint64_t coresForX1 = (totalCores * m + (m + n) / 2) / (m + n);
     if (coresForX1 < 1)           coresForX1 = 1;
     if (coresForX1 >= totalCores) coresForX1 = totalCores - 1;
@@ -141,6 +142,7 @@ __aicore__ inline void QbmmInt4ToInt8Preprocess::Process()
         Compute(currentNum);
         CopyOut(i, currentNum);
     }
+    tPipe.Reset();
 }
 
 
