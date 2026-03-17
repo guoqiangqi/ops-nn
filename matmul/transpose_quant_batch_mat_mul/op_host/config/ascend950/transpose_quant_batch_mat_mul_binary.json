@@ -40,7 +40,7 @@
           "index": 3,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "optional",
+          "paramType": "required",
           "shape": [
             -2
           ]
@@ -139,7 +139,7 @@
           "index": 3,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "optional",
+          "paramType": "required",
           "shape": [
             -2
           ]
@@ -238,7 +238,7 @@
           "index": 3,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "optional",
+          "paramType": "required",
           "shape": [
             -2
           ]
@@ -337,7 +337,7 @@
           "index": 3,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "optional",
+          "paramType": "required",
           "shape": [
             -2
           ]
@@ -436,7 +436,7 @@
           "index": 3,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "optional",
+          "paramType": "required",
           "shape": [
             -2
           ]
@@ -535,7 +535,7 @@
           "index": 3,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "optional",
+          "paramType": "required",
           "shape": [
             -2
           ]
@@ -634,7 +634,7 @@
           "index": 3,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "optional",
+          "paramType": "required",
           "shape": [
             -2
           ]
@@ -733,7 +733,7 @@
           "index": 3,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "optional",
+          "paramType": "required",
           "shape": [
             -2
           ]
@@ -832,7 +832,7 @@
           "index": 3,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "optional",
+          "paramType": "required",
           "shape": [
             -2
           ]
@@ -931,7 +931,7 @@
           "index": 3,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "optional",
+          "paramType": "required",
           "shape": [
             -2
           ]
@@ -1030,7 +1030,7 @@
           "index": 3,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "optional",
+          "paramType": "required",
           "shape": [
             -2
           ]
@@ -1129,7 +1129,7 @@
           "index": 3,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "optional",
+          "paramType": "required",
           "shape": [
             -2
           ]
@@ -1228,7 +1228,7 @@
           "index": 3,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "optional",
+          "paramType": "required",
           "shape": [
             -2
           ]
@@ -1327,7 +1327,7 @@
           "index": 3,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "optional",
+          "paramType": "required",
           "shape": [
             -2
           ]
@@ -1426,7 +1426,7 @@
           "index": 3,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "optional",
+          "paramType": "required",
           "shape": [
             -2
           ]
@@ -1525,7 +1525,7 @@
           "index": 3,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "optional",
+          "paramType": "required",
           "shape": [
             -2
           ]
@@ -1624,7 +1624,7 @@
           "index": 3,
           "dtype": "float8_e8m0",
           "format": "ND",
-          "paramType": "optional",
+          "paramType": "required",
           "shape": [
             -2
           ]
@@ -1723,7 +1723,7 @@
           "index": 3,
           "dtype": "float8_e8m0",
           "format": "ND",
-          "paramType": "optional",
+          "paramType": "required",
           "shape": [
             -2
           ]
