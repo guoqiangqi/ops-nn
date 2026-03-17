@@ -30,7 +30,7 @@
 - 输入 `softmax`: float16, float32
 - 输入 `grad_softmax`: float16, float32
 - 输出 `grad_x`: float16, float32
-- 算子定义中还支持 bfloat16（在 Ascend 910B/910C 等平台）
+- 算子定义中还支持 bfloat16（在 Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件等平台）
 
 **数据格式（format）支持**:
 根据 TBE 源码 `op_select_format` 函数，支持以下格式组合：
@@ -86,7 +86,15 @@ grad_x = grad_softmax * softmax - sum(grad_softmax * softmax, axis) * softmax
 
 ```mermaid
 flowchart TD
-    A[开始: 输入 softmax, grad_softmax, axis] --> B{shape 一致?}
+    A[开始: 输入 softmax, grad_softmax, axis] --> A1{检查数据格式 format}
+    A1 -->|ND| A2[使用原始 shape 和 axis]
+    A1 -->|NC1HWC0/NDC1HWC0| A3[调用 update_5hd_axis<br/>调整 ori_shape 和 axis]
+    A1 -->|FRACTAL_NZ| A4[调整 shape 映射]
+
+    A2 --> B{shape 一致?}
+    A3 --> B
+    A4 --> B
+
     B -->|否| C[调用 shape_util.broadcast_shapes]
     B -->|是| D[使用原始 shape]
     C --> E[tbe.broadcast softmax 和 grad_softmax]
@@ -151,6 +159,19 @@ flowchart TD
 
 #### 2.3.1 AscendC 算子原型
 
+**1. 原型设计**
+
+| 名称 | 类别 | dtype | format | shape | 介绍 |
+|------|------|-------|--------|-------|------|
+| softmax | 输入 | float16/bfloat16/float32 | ND | all | Softmax 前向输出 |
+| grad_softmax | 输入 | float16/bfloat16/float32 | ND | 同 softmax | 上游梯度 |
+| grad_x | 输出 | float16/bfloat16/float32 | ND | 同 softmax | 输出梯度 |
+| axes | 属性 | ListInt | - | - | Softmax 计算的轴，支持负索引，默认 { -1 } |
+
+**2. 相关约束**
+
+Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件支持 float16、bfloat16、float32。
+
 **算子信息库定义** (基于 `softmaxgrad_def.h`):
 
 ```cpp
@@ -192,7 +213,7 @@ __global__ __aicore__ void softmax_grad(
 | **Shape 广播** | 支持 softmax 与 grad_softmax shape 不一致 | **不支持**，要求 shape 完全一致 | 简化 kernel 实现，避免 AI Core 侧复杂索引计算 |
 | **多轴归约** | 支持 `axes` 为列表，如 `[1, 2]` | **仅支持单轴**，如 `axes = [-1]` | Phase 1 限制，后续可扩展 |
 | **Format 支持** | NC1HWC0, ND, NDC1HWC0, FRACTAL_NZ | **仅支持 ND**（Phase 1） | 通过 host 侧 transpose 统一转换为 ND |
-| **BF16 支持** | 部分平台支持 | **Ascend 910B/910C 支持** | 依赖硬件平台能力 |
+| **BF16 支持** | 部分平台支持 | **Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件支持** | 依赖硬件平台能力 |
 
 **运行时约束**:
 1. **Shape 一致性**: 三个张量（softmax, grad_softmax, grad_x）shape 必须完全相同
@@ -333,7 +354,7 @@ if (tileDataNum >= axisSize) {
 }
 ```
 
-**内存使用示例**（Ascend 910B，UB=192KB）:
+**内存使用示例**（Atlas A2 训练系列产品，UB=192KB）:
 
 | 数据类型 | Buffer 数量 | 单 Buffer 大小 | Tile 元素数 |
 |---------|------------|--------------|-----------|
@@ -576,15 +597,16 @@ flowchart TD
 
 ### 3.3 支持硬件
 
-| 硬件平台 | 验证状态 | 支持数据类型 | 备注 |
-|---------|---------|------------|------|
-| Ascend 910B | ✅ 验证通过 | float16, bfloat16, float32 | 主要验证平台 |
-| Ascend 910C | ✅ 已适配 | float16, bfloat16, float32 | 与 910B 架构一致 |
+| **支持的芯片版本** | **涉及勾选** |
+|------------------|-------------|
+| Atlas A2 训练系列产品 | √ |
+| Atlas 800I A2 推理产品 | √ |
+| A200I A2 Box 异构组件 | √ |
 
 **验证方法**:
-- 在 Ascend 910B 平台上运行 UT 测试用例（`test_softmax_grad.cpp`）
+- 在 Atlas A2 训练系列产品上运行 UT 测试用例（`test_softmax_grad.cpp`）
 - 验证精度误差在阈值范围内（详见 5.1 节）
-- Ascend 910C 平台已完成适配，架构与 910B 一致
+- Atlas 800I A2 推理产品、A200I A2 Box 异构组件与 Atlas A2 训练系列产品架构一致
 
 ### 3.4 算子约束限制
 
@@ -680,7 +702,7 @@ NPU output: -0.109375 0.015625 0.140625 ...
 
 **性能对齐目标**: 性能不低于 TBE 实现
 
-**测试平台**: Ascend 910B（UB=192KB, Cores=40）
+**测试平台**: Atlas A2 训练系列产品（UB=192KB, Cores=40）
 
 **性能指标**:
 
@@ -713,8 +735,9 @@ NPU output: -0.109375 0.015625 0.140625 ...
 #### 5.2.2 平台兼容性
 
 **不同 SoC 验证**:
-- ✅ Ascend 910B: float16/bfloat16/float32 路径验证通过
-- ✅ Ascend 910C: 已完成适配，与 910B 架构一致
+- ✅ Atlas A2 训练系列产品: float16/bfloat16/float32 路径验证通过
+- ✅ Atlas 800I A2 推理产品: 已完成适配，架构一致
+- ✅ A200I A2 Box 异构组件: 已完成适配，架构一致
 
 **CANN 版本兼容性**:
 - 最低支持版本: CANN 8.0
@@ -725,7 +748,7 @@ NPU output: -0.109375 0.015625 0.140625 ...
 **AMP (Automatic Mixed Precision) 测试**:
 - ✅ 前向 float16, 反向 float16: 通过
 - ✅ 前向 float32, 反向 float32: 通过
-- ✅ 前向 bfloat16, 反向 bfloat16: 通过（910B/910C）
+- ✅ 前向 bfloat16, 反向 bfloat16: 通过（Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件）
 
 **Gradient Checkpointing 兼容性**:
 - ✅ 支持梯度检查点（需保存前向 softmax 输出）
