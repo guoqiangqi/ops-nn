@@ -20,10 +20,9 @@
 #include "op_host/tiling_base.h"
 #include "register/op_impl_registry.h"
 #include <vector>
+#include <string>
 #include <exe_graph/runtime/tiling_context.h>
 
-using namespace Ops::NN::Optiling;
-using namespace std;
 namespace optiling
 {
 // ar小尾轴
@@ -199,15 +198,15 @@ constexpr uint32_t ROW_SEVEN_OFFSET = 7;
 // 框架侧占位可以只预留32B（ttk正常），debugTool执行时需要预留16M
 constexpr uint32_t MINIMAL_WORKSPACE = 16 * 1024 * 1024;
 
-class SoftmaxV2TilingBase : virtual public TilingBaseClass
+class SoftmaxV2TilingBase : virtual public Ops::NN::Optiling::TilingBaseClass
 {
 public:
-    explicit SoftmaxV2TilingBase(gert::TilingContext* context) : TilingBaseClass(context)
+    explicit SoftmaxV2TilingBase(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context)
     {
     }
     void Reset(gert::TilingContext* context) override
     {
-        TilingBaseClass::Reset(context);
+        Ops::NN::Optiling::TilingBaseClass::Reset(context);
     }
     ~SoftmaxV2TilingBase() override = default;
 
@@ -268,7 +267,7 @@ protected:
     int64_t yDtypeSize_{0};
 
     int64_t xShapeSize_;
-    vector<int64_t> xShape_;
+    std::vector<int64_t> xShape_;
 
     int64_t a1_{DIM_NUM_ONE};
     int64_t r_{DIM_NUM_ONE};
@@ -282,7 +281,7 @@ protected:
 class SoftmaxV2TilingArSmallR : virtual public SoftmaxV2TilingBase
 {
 public:
-    explicit SoftmaxV2TilingArSmallR(gert::TilingContext* context) : TilingBaseClass(context), SoftmaxV2TilingBase(context)
+    explicit SoftmaxV2TilingArSmallR(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context), SoftmaxV2TilingBase(context)
     {
     }
     ~SoftmaxV2TilingArSmallR() override = default;
@@ -306,7 +305,7 @@ protected:
 class SoftmaxV2TilingAR : virtual public SoftmaxV2TilingBase
 {
 public:
-    explicit SoftmaxV2TilingAR(gert::TilingContext* context) : TilingBaseClass(context), SoftmaxV2TilingBase(context)
+    explicit SoftmaxV2TilingAR(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context), SoftmaxV2TilingBase(context)
     {
     }
     ~SoftmaxV2TilingAR() override = default;
@@ -331,7 +330,7 @@ class SoftmaxV2TilingARRecompute : virtual public SoftmaxV2TilingBase
 {
 public:
     explicit SoftmaxV2TilingARRecompute(gert::TilingContext* context)
-        : TilingBaseClass(context), SoftmaxV2TilingBase(context)
+        : Ops::NN::Optiling::TilingBaseClass(context), SoftmaxV2TilingBase(context)
     {
     }
     ~SoftmaxV2TilingARRecompute() override = default;
@@ -360,7 +359,7 @@ private:
 class SoftmaxV2ARATiling : virtual public SoftmaxV2TilingBase
 {
 public:
-    explicit SoftmaxV2ARATiling(gert::TilingContext* context) : TilingBaseClass(context), SoftmaxV2TilingBase(context)
+    explicit SoftmaxV2ARATiling(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context), SoftmaxV2TilingBase(context)
     {
     }
     ~SoftmaxV2ARATiling() override = default;
@@ -389,7 +388,7 @@ class SoftmaxV2ARARecomputeTiling : virtual public SoftmaxV2TilingBase
 {
 public:
     explicit SoftmaxV2ARARecomputeTiling(gert::TilingContext* context)
-        : TilingBaseClass(context), SoftmaxV2TilingBase(context)
+        : Ops::NN::Optiling::TilingBaseClass(context), SoftmaxV2TilingBase(context)
     {
     }
     ~SoftmaxV2ARARecomputeTiling() override = default;
