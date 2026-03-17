@@ -43,7 +43,8 @@ constexpr int64_t BYTES_OF_INT16 = 2;
 constexpr int64_t BYTES_OF_FP16 = 2;
 constexpr int64_t BYTES_OF_FP32 = 4;
 constexpr int64_t BYTES_OF_FP8 = 1;
-constexpr int64_t RESERVED_UB_SIZE = 32;
+constexpr int64_t RESERVED_UB_FOR_GROUP = 32;
+constexpr int64_t RESERVED_UB_FOR_ALIGN = 128;
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t TILING_KEY_BASE = 1000;
 constexpr int64_t INPUT_GROUP_INDEX = 1;
@@ -394,7 +395,7 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::CalculateTiling()
     }
 
     // Calculate available UB size
-    int64_t availableUB = compileInfo_.ubSize - RESERVED_UB_SIZE;
+    int64_t availableUB = compileInfo_.ubSize - RESERVED_UB_FOR_GROUP - RESERVED_UB_FOR_ALIGN;
 
     // UB capacity calculation per iteration
     int64_t bytesPerIteration = 0;
