@@ -117,8 +117,8 @@ TUNING_TILING_DATA_FIELD_DEF(uint64_t, enRelu);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, coreNum);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, kSCoutFullLoad);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, kSUseWorkSpace);
-TUNING_TILING_DATA_FIELD_DEF(uint8_t, loadB2Condition_);
-TUNING_TILING_DATA_FIELD_DEF(uint8_t, loadB1Condition_);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, loadB2Condition);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, loadB1Condition);
 END_TUNING_TILING_DEF
 DECLARE_SCHEMA(Conv3DBackpropInputTunnerTiling,
   FIELD(Conv3DBackpropInputTunnerTiling, al0Pbuffer),
@@ -160,7 +160,7 @@ DECLARE_SCHEMA(Conv3DBackpropInputTunnerTiling,
   FIELD(Conv3DBackpropInputTunnerTiling, coreNum),
   FIELD(Conv3DBackpropInputTunnerTiling, kSCoutFullLoad),
   FIELD(Conv3DBackpropInputTunnerTiling, kSUseWorkSpace),
-  FIELD(Conv3DBackpropInputTunnerTiling, loadB2Condition_),
-  FIELD(Conv3DBackpropInputTunnerTiling, loadB1Condition_));
+  FIELD(Conv3DBackpropInputTunnerTiling, loadB2Condition),
+  FIELD(Conv3DBackpropInputTunnerTiling, loadB1Condition));
 }  // namespace tuningtiling
 #endif
