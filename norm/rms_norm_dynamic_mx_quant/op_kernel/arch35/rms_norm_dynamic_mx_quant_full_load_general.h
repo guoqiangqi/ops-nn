@@ -41,6 +41,11 @@ public:
         tilingData_ = tilingData;
         blockIdx_ = GetBlockIdx();
 
+#if (__NPU_ARCH__ == 3510)
+        // Init中获取原始SPR配置，避免循环内反复获取
+        oriOverflowMode_ = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+#endif
+
         // set gm
         gammaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)gamma);
         if (tilingData_->hasInputBeta) {
@@ -69,7 +74,10 @@ public:
             CeilAlign(tilingData_->mUbFactor * tilingData_->totalNMxBlockAligned, UB_BLOCK_SIZE / sizeof(T_X));
         pipe_->InitBuffer(xInQueue_, DOUBLE_BUFFER, xMxBlockAligned * sizeof(T_X));
         pipe_->InitBuffer(xSquareBuffer_, xMxBlockAligned * sizeof(float));
-        pipe_->InitBuffer(rmsNormOutBuffer_, xMxBlockAligned * sizeof(T_X));
+        // 只需要存储一个 chunk 的 Y 结果 (DIM1_BLOCK_COUNT * mxBlockSize)
+        int64_t yChunkSize = CeilAlign(tilingData_->mUbFactor * DIM1_BLOCK_COUNT * tilingData_->mxBlockSize, 
+                                       UB_BLOCK_SIZE / sizeof(T_X));
+        pipe_->InitBuffer(yChunkBuffer_, yChunkSize * sizeof(T_X));
 
         // dynamic mx quant
         int64_t mUbFactorAlignedFour = CeilAlign(tilingData_->mUbFactor, DIGIT_FOUR);
@@ -110,10 +118,6 @@ public:
 
     __aicore__ inline void Process()
     {
-#if (__NPU_ARCH__ == 3510)
-        int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
-#endif
-
         if (blockIdx_ >= tilingData_->usedCoreNum) {
             return;
         }
@@ -140,21 +144,14 @@ public:
         int64_t mUbTail = curM - (curMLoop - 1) * tilingData_->mUbFactor;
 
         for (int64_t i = 0; i < curMLoop; i++) {
-            int64_t curMUb = (i == (curMLoop - 1)) ? mUbTail: tilingData_->mUbFactor ;
+            int64_t curMUb = (i == (curMLoop - 1)) ? mUbTail:tilingData_->mUbFactor;
             int64_t xOffset = xGmOffset + i * tilingData_->mUbFactor * tilingData_->numN;
             int64_t rstdOffset = rstdGmOffset + i * tilingData_->mUbFactor;
             int64_t mxScaleOffset = mxScaleGmOffset + i * tilingData_->totalNMxBlockNumAlignedTwo;
             CopyInX(xOffset, curMUb);
-            ComputeRmsNorm(curMUb, rstdOffset);
 
-#if (__NPU_ARCH__ == 3510)
-            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
-#endif
-            ComputeDynamicMxQuant<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(curMUb, xOffset, mxScaleOffset);
-
-#if (__NPU_ARCH__ == 3510)
-            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
-#endif
+            // 融合 RMSNorm 计算和量化
+            ComputeRmsNormAndQuant(curMUb, rstdOffset, xOffset, mxScaleOffset);
         }
 
         gammaInQueue_.FreeTensor(gammaLocal_);
@@ -203,7 +200,7 @@ public:
         xInQueue_.EnQue(xLocal);
     }
 
-    __aicore__ inline void ComputeRmsNorm(int64_t curMUb, int64_t rstdOffset)
+    __aicore__ inline void ComputeRmsNormAndQuant(int64_t curMUb, int64_t rstdOffset, int64_t xOffset, int64_t mxScaleOffset)
     {
         LocalTensor<T_X> xLocal = xInQueue_.DeQue<T_X>();
         LocalTensor<float> rstdLocal;
@@ -212,8 +209,6 @@ public:
 
         LocalTensor<float> xSquareTmpLocal = xSquareBuffer_.Get<float>();
         LocalTensor<float> xReduceSumTmpLocal = xReduceSumBuffer_.Get<float>();
-
-        rmsNormOutLocal_ = rmsNormOutBuffer_.Get<T_X>();
 
         ComputeSquare(xSquareTmpLocal, xLocal, curMUb);
         uint32_t srcShape[2] = {uint32_t(curMUb), uint32_t(tilingData_->numN)};
@@ -232,7 +227,10 @@ public:
             DataCopyPad(rstdGm_[rstdOffset], rstdLocal, copyOutParamsRstd);
         }
 
-        ComputeY(xLocal, gammaLocal_, betaLocal_, rstdLocal, rmsNormOutLocal_, curMUb);
+        // 融合量化：边计算 Y chunk 边量化
+        ComputeYAndQuant<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
+            xLocal, gammaLocal_, betaLocal_, rstdLocal, curMUb, xOffset, mxScaleOffset);
+        
         xInQueue_.FreeTensor(xLocal);
         rstdOutQueue_.FreeTensor(rstdLocal);
     }
@@ -361,56 +359,93 @@ public:
     }
 
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
-    __aicore__ inline void ComputeDynamicMxQuant(int64_t curMUb, int64_t xOffset, int64_t mxScaleOffset)
+    __aicore__ inline void ComputeYAndQuant(
+        LocalTensor<T_X> xLocal, LocalTensor<T_GAMMA> gammaLocal, LocalTensor<T_GAMMA> betaLocal,
+        LocalTensor<float> rstdLocal, int64_t curM, int64_t xOffset, int64_t mxScaleOffset)
     {
+        // 分配 chunk 临时缓冲区
+        LocalTensor<T_X> yChunkLocal = yChunkBuffer_.Get<T_X>();
+
+        int64_t chunk = DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
+        int64_t chunkLoop = CeilDiv(tilingData_->numN, chunk);
+        int64_t chunkTail = tilingData_->numN - (chunkLoop - 1) * chunk;
+        int64_t yOutTailStride = tilingData_->totalNMxBlockAligned - (chunkLoop - 1) * chunk;
+
         int64_t quantLoop = CeilDiv(tilingData_->totalNMxBlockNum, DIM1_BLOCK_COUNT);
         int64_t dim1Tail = tilingData_->totalNMxBlockNum - (quantLoop - 1) * DIM1_BLOCK_COUNT;
         int64_t yChunkTailLen = tilingData_->numN - (quantLoop - 1) * DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
 
-        // 处理完整块（无分支判断）
-        for (int64_t j = 0; j < quantLoop - 1; j++) {
-            int64_t yOutOffset = xOffset + j * DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
-            int64_t scaleOutOffset = mxScaleOffset + j * DIM1_BLOCK_COUNT;
-            int64_t rmsOutOffset = curMUb * j * DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
+        // 处理完整块（边计算Y边量化）
+        for (int64_t i = 0; i < chunkLoop - 1; i++) {
+            int64_t gammaOffset = i * chunk;
+            // 1. 计算当前 chunk 的 Y
+            if (tilingData_->hasInputBeta) {
+                ComputeYTask<true>(
+                    xLocal, gammaLocal, betaLocal, rstdLocal, yChunkLocal, 0, curM, chunk, chunk);
+            } else {
+                ComputeYTask<false>(
+                    xLocal, gammaLocal, betaLocal, rstdLocal, yChunkLocal, 0, curM, chunk, chunk);
+            }
 
-            Compute<toBf16RoundMode, roundMode>(rmsOutOffset, curMUb, DIM1_BLOCK_COUNT, 0, 0, 
-                DIM1_BLOCK_COUNT * tilingData_->mxBlockSize);
+            // 2. 立即量化当前 chunk
+            int64_t yOutOffset = xOffset + i * DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
+            int64_t scaleOutOffset = mxScaleOffset + i * DIM1_BLOCK_COUNT;
+            int64_t yOutBurstLen = DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
 
-            CopyOutScaleAndY(yOutOffset, scaleOutOffset, curMUb, 
-                DIM1_BLOCK_COUNT * tilingData_->mxBlockSize, DIM1_BLOCK_COUNT);
+#if (__NPU_ARCH__ == 3510)
+            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+#endif
+            ComputeMxQuantAndOutput<toBf16RoundMode, roundMode>(
+                yChunkLocal, curM, DIM1_BLOCK_COUNT, 0, 0, yOutBurstLen, yOutOffset, scaleOutOffset, DIM1_BLOCK_COUNT);
+#if (__NPU_ARCH__ == 3510)
+            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode_);
+#endif
         }
 
-        // 单独处理尾块
-        if (quantLoop > 0) {
-            int64_t j = quantLoop - 1;
-            int64_t yOutOffset = xOffset + j * DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
-            int64_t scaleOutOffset = mxScaleOffset + j * DIM1_BLOCK_COUNT;
-            int64_t rmsOutOffset = curMUb * j * DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
+        // 处理尾块
+        if (chunkLoop > 0) {
+            int64_t i = chunkLoop - 1;
+            // 计算尾块 Y
+            Duplicate(yChunkLocal[0], static_cast<T_X>(0), curM * yOutTailStride);
+            if (tilingData_->hasInputBeta) {
+                ComputeYTask<true>(
+                    xLocal, gammaLocal, betaLocal, rstdLocal, yChunkLocal, 0, curM, chunkTail, yOutTailStride);
+            } else {
+                ComputeYTask<false>(
+                    xLocal, gammaLocal, betaLocal, rstdLocal, yChunkLocal, 0, curM, chunkTail, yOutTailStride);
+            }
+
+            // 量化尾块
+            int64_t yOutOffset = xOffset + i * DIM1_BLOCK_COUNT * tilingData_->mxBlockSize;
+            int64_t scaleOutOffset = mxScaleOffset + i * DIM1_BLOCK_COUNT;
             int64_t scaleOutBurstLen = tilingData_->needPadScale == 0 ? dim1Tail : (dim1Tail + 1);
 
-            Compute<toBf16RoundMode, roundMode>(rmsOutOffset, curMUb, dim1Tail, 
-                tilingData_->needPadN, tilingData_->needPadScale, yChunkTailLen);
-
-            CopyOutScaleAndY(yOutOffset, scaleOutOffset, curMUb, yChunkTailLen, scaleOutBurstLen);
+#if (__NPU_ARCH__ == 3510)
+            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+#endif
+            ComputeMxQuantAndOutput<toBf16RoundMode, roundMode>(
+                yChunkLocal, curM, dim1Tail, tilingData_->needPadN, tilingData_->needPadScale,
+                yChunkTailLen, yOutOffset, scaleOutOffset, scaleOutBurstLen);
+#if (__NPU_ARCH__ == 3510)
+            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode_);
+#endif
         }
     }
 
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
-    __aicore__ inline void Compute(
-        int64_t offset, int64_t realUbFactorDim0, int64_t realUbFactorDim1, int64_t needPadN, int64_t needPadScale,
-        int64_t yOutBurstLen) //
+    __aicore__ inline void ComputeMxQuantAndOutput(
+        LocalTensor<T_X> yChunkLocal, int64_t curMUb, int64_t realUbFactorDim1, 
+        int64_t needPadN, int64_t needPadScale, int64_t yOutBurstLen,
+        int64_t yOutOffset, int64_t scaleOutOffset, int64_t scaleOutBurstLen)
     {
-        LocalTensor<T_X> inLocal = rmsNormOutLocal_[offset];
         LocalTensor<uint16_t> maxExpLocal = maxExpBuffer_.Get<uint16_t>();
-
-        uint32_t totalScaleInUB = realUbFactorDim0 * realUbFactorDim1;
-        uint32_t totalCountInUB = realUbFactorDim0 * realUbFactorDim1 * tilingData_->mxBlockSize;
-
+        uint32_t totalScaleInUB = curMUb * realUbFactorDim1;
+        uint32_t totalCountInUB = curMUb * realUbFactorDim1 * tilingData_->mxBlockSize;
         uint16_t loopNum = (totalCountInUB + VL_B16 * DIGIT_TWO - 1) / (VL_B16 * DIGIT_TWO);
         uint16_t loopNumScale = (totalScaleInUB + VL_B16 - 1) / VL_B16;
         uint16_t loopNumScale4NV = (totalScaleInUB + VL_FP32 - 1) / VL_FP32;
 
-        auto srcAddr = reinterpret_cast<__ubuf__ T_X*>(inLocal.GetPhyAddr());
+        auto srcAddr = reinterpret_cast<__ubuf__ T_X*>(yChunkLocal.GetPhyAddr());
         auto maxExpAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
 
         LocalTensor<uint16_t> mxScaleLocal = mxScaleOutQueue_.AllocTensor<uint16_t>();
@@ -427,7 +462,7 @@ public:
 
         LocalTensor<int8_t> outLocal = yOutQueue_.AllocTensor<int8_t>();
         auto outLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(outLocal.GetPhyAddr());
-        maxExpAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
+        
         if (tilingData_->scaleAlg == 0) {
             ComputeMaxExpOCP(srcAddr, maxExpAddr, totalCountInUB, loopNum);
             ComputeScaleOCP(maxExpAddr, padMxScaleLocalAddr, halfScaleLocalAddr, totalScaleInUB, loopNumScale);
@@ -439,30 +474,31 @@ public:
         if (needPadScale) {
             auto tmpLocal = reinterpret_cast<__ubuf__ int8_t*>(padMxScaleLocal.GetPhyAddr());
             auto dstLocal = reinterpret_cast<__ubuf__ int8_t*>(mxScaleLocal.GetPhyAddr());
-
-            PadScaleData(dstLocal, tmpLocal, realUbFactorDim0, realUbFactorDim1);
+            PadScaleData(dstLocal, tmpLocal, curMUb, realUbFactorDim1);
             PipeBarrier<PIPE_V>();
         }
 
-        srcAddr = reinterpret_cast<__ubuf__ T_X*>(inLocal.GetPhyAddr());
+        srcAddr = reinterpret_cast<__ubuf__ T_X*>(yChunkLocal.GetPhyAddr());
         halfScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(halfScaleLocal.GetPhyAddr());
 
         if (needPadN) {
             LocalTensor<int8_t> outBufferLocal = yOutTmpBuffer_.Get<int8_t>();
             auto outBufferLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(outBufferLocal.GetPhyAddr());
-
             ComputeData<toBf16RoundMode, roundMode>(
                 srcAddr, halfScaleLocalAddr, outBufferLocalAddr, totalCountInUB, loopNum);
             uint32_t inputUpdateStride = realUbFactorDim1 * tilingData_->mxBlockSize;
             uint32_t outputUpdateStride = yOutBurstLen;
             outBufferLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(outBufferLocal.GetPhyAddr());
-            DeletePadData(outLocalAddr, outBufferLocalAddr, realUbFactorDim0, inputUpdateStride, outputUpdateStride);
+            DeletePadData(outLocalAddr, outBufferLocalAddr, curMUb, inputUpdateStride, outputUpdateStride);
         } else {
             ComputeData<toBf16RoundMode, roundMode>(srcAddr, halfScaleLocalAddr, outLocalAddr, totalCountInUB, loopNum);
         }
 
         yOutQueue_.EnQue(outLocal);
         mxScaleOutQueue_.EnQue(mxScaleLocal);
+
+        // 立即输出
+        CopyOutScaleAndY(yOutOffset, scaleOutOffset, curMUb, yOutBurstLen, scaleOutBurstLen);
     }
 
     __aicore__ inline void CopyOutScaleAndY(
@@ -944,7 +980,6 @@ private:
 
     LocalTensor<T_GAMMA> gammaLocal_;
     LocalTensor<T_GAMMA> betaLocal_;
-    LocalTensor<T_X> rmsNormOutLocal_;
 
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> gammaInQueue_;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> betaInQueue_;
@@ -955,7 +990,7 @@ private:
 
     TBuf<QuePosition::VECCALC> xSquareBuffer_;
     TBuf<QuePosition::VECCALC> xReduceSumBuffer_;
-    TBuf<QuePosition::VECCALC> rmsNormOutBuffer_; // y
+    TBuf<QuePosition::VECCALC> yChunkBuffer_; // 临时存储单个 chunk 的 Y 结果
 
     TBuf<QuePosition::VECCALC> maxExpBuffer_;
     TBuf<QuePosition::VECCALC> maxhalfScaleBuffer_;
@@ -969,6 +1004,9 @@ private:
     uint32_t zeroForAll = 0x00000000;
     uint32_t Exp254 = 0x000000fe;
     uint32_t halfForMan = 0x00400000;
+#if (__NPU_ARCH__ == 3510)
+    int64_t oriOverflowMode_ = 0;  // 存储原始SPR配置
+#endif
 };
 } // namespace RmsNormDynamicMxQuantNs
 

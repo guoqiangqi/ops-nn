@@ -44,6 +44,7 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
     usedCoreNum_ = std::min(numM_, totalCoreNum_);
     int64_t mPerCore = numM_ / usedCoreNum_;
     int64_t mTailCores = numM_ - usedCoreNum_ * mPerCore;
+    int64_t mPerTailCore = mTailCores > 0 ? (mPerCore +1):mPerCore;
 
     // ub切分
     int64_t gammaAlignedSize = (numN_ * gammaDtypeSize_ + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE;
@@ -51,17 +52,19 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
 
     int64_t blockAlignReserve = 1024;
 
-    int64_t mUbFactor = (ubSize_ - gammaUbSize - blockAlignReserve) /
+    int64_t mUbFactorMax = (ubSize_ - gammaUbSize - blockAlignReserve) /
                         (sizeof(float) * 3 + totalNMxBlockAligned * 10 + Mx_BLOCK_NUM_PROC_ONCE * mxBlockSize * 2 +
                          Mx_BLOCK_NUM_PROC_ONCE * (4 + needPadScale) * 2 + Mx_BLOCK_NUM_PROC_ONCE * mxBlockSize);
 
     OP_CHECK_IF(
-        mUbFactor < 1,
+        mUbFactorMax < 1,
         OP_LOGE(
             context_->GetNodeName(), "fused input shape (%ld, %ld) too large, full_load_template out of ub[%ld].",
             numM_, numN_, ubSize_),
         return ge::GRAPH_FAILED);
-    
+   
+    int64_t mUbFactor =  std::min(mPerTailCore, mUbFactorMax);
+        
     tilingData_.set_usedCoreNum(usedCoreNum_);
     tilingData_.set_mTailCores(mTailCores);
     tilingData_.set_numM(numM_);
@@ -84,8 +87,8 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
     OP_LOGI(
         context_->GetNodeName(),
         "FullLoadGeneral Tiling: usedCoreNum: %ld, numM: %ld, numN: %ld, "
-        "mPerCore: %ld, mTailCores: %ld, needPadN: %ld, mUbFactor: %ld",
-        usedCoreNum_, numM_, numN_, mPerCore, mTailCores, needPadN, mUbFactor);
+        "mPerCore: %ld, mTailCores: %ld, needPadN: %ld, mUbFactor: %ld, mUbFactorMax: %ld",
+        usedCoreNum_, numM_, numN_, mPerCore, mTailCores, needPadN, mUbFactor, mUbFactorMax);
 
     return ge::GRAPH_SUCCESS;
 }
