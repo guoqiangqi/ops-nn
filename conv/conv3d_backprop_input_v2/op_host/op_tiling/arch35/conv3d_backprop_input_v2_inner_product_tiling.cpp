@@ -25,6 +25,8 @@
 #include "error_util.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h"
+#include "conv3d_v2_base_tiling.h"
+#include "runtime_kb_api.h"
 
 using Ops::NN::Optiling::RecursiveSum;
 
@@ -548,7 +550,7 @@ void Conv3DDXV2InnerProductTiling::TranslateRunInfoData() {
     tilingData_.conv3DDxTiling.dilationW = runInfo_.dilation_w;
 }
     
-void Conv3dBaseTiling::TranslateTuningData(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunnerTiling> tunnerTiling) {
+void Conv3DDXV2InnerProductTiling::TranslateTuningData(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunnerTiling> tunnerTiling) {
     tilingData_.conv3DDxTiling.al0Pbuffer = tunnerTiling->al0Pbuffer;
     tilingData_.conv3DDxTiling.bl0Pbuffer = tunnerTiling->bl0Pbuffer;
     tilingData_.conv3DDxTiling.cl0Pbuffer = tunnerTiling->cl0Pbuffer;
