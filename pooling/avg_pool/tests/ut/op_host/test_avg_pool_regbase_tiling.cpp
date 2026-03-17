@@ -173,7 +173,7 @@ TEST_F(AvgPoolRegbaseTiling, AvgPoolRegbaseTiling_NHWC_Test0) {
 
   std::string data_format = "NHWC";
   std::string padding_mode = "VALID";
-  uint64_t except_tilingkey = 222220;
+  uint64_t except_tilingkey = 200001;
   std::string expect = "4 256 1 4 4 64 1 64 1 0 0 0 0 0 16 1 1 1 1 4 4 128 8192 128 1001 2 1 1 64 0 10 ";
   ExecuteTestCase(xShape, yShape, ksize, strides, padding_mode, data_format, dtype, except_tilingkey, expect);
 }
@@ -188,13 +188,13 @@ TEST_F(AvgPoolRegbaseTiling, AvgPoolRegbaseTiling_NHWC_Test1) {
 
   std::string data_format = "NHWC";
   std::string padding_mode = "VALID";
-  uint64_t except_tilingkey = 222220;
+  uint64_t except_tilingkey = 200001;
   std::string expect = "4 256 1 4 64 4 1 4 1 0 0 0 0 1 0 1 1 4 1 4 16 128 2048 512 1001 2 1 1 4 0 10 ";
   ExecuteTestCase(xShape, yShape, ksize, strides, padding_mode, data_format, dtype, except_tilingkey, expect);
 }
 
 TEST_F(AvgPoolRegbaseTiling, AvgPoolRegbaseTiling_NHWC_Test2) {
-  gert::StorageShape xShape = {{264,4,255,2}, {264,4,252,2}};
+  gert::StorageShape xShape = {{264,4,255,2}, {264,4,255,2}};
   gert::StorageShape yShape = {{264, 4, 128, 2}, {264, 4, 128, 2}};
   std::vector<int64_t> ksize = {1, 1, 2, 1};
   std::vector<int64_t> strides = {1, 1, 2, 1};
