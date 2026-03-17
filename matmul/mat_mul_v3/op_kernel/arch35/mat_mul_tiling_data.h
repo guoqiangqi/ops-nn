@@ -194,7 +194,6 @@ struct MatMulToMulBasicTilingData{
     uint32_t baseK = 0;
     uint32_t tailK = 0;
     uint32_t loopK = 1;
-    bool hasBias = false;
 };
 #pragma pack(pop)
 

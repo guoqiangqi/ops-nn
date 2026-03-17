@@ -88,6 +88,7 @@ public:
     AscendC::GlobalTensor<float> aGlobal_;
     AscendC::GlobalTensor<float> bGlobal_;
     AscendC::GlobalTensor<float> cGlobal_;
+    AscendC::GlobalTensor<float> biasGlobal_;
 
     // Shape
     TupleShape problemShape_{};
@@ -95,6 +96,7 @@ public:
     uint64_t n_{0};
     uint64_t k_{0};
     uint64_t b_{0};
+    bool isBias_ = false;
 
     struct Arguments {
         ProblemShape problemShape;
@@ -130,6 +132,10 @@ public:
         aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.aGmAddr));
         bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.bGmAddr));
         cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.cGmAddr));
+        if (blockMmadParams_.biasGmAddr != nullptr) {
+            isBias_ = true;
+            biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(blockMmadParams_.biasGmAddr));
+        }
     }
 
     __aicore__ inline void Run(const Params& params)
@@ -158,12 +164,11 @@ public:
         int64_t tailK = Get<MNK_B>(blockInfo);
         int64_t tileNum = bs.GetTileNum();
         int64_t loopK = bs.GetLoopK();
-        bool hasBias = bs.GetBias();
         bool dataCopyMode = false;
         if ((m_ == 1 && !transB) || (n_ == 1 && transA)) {
             dataCopyMode = true;
         }
-        blockMmadOp.Init(problemShape_, blockInfo, loopK, hasBias, dataCopyMode);
+        blockMmadOp.Init(problemShape_, blockInfo, loopK, isBias_, dataCopyMode);
         // todo:尾快剩余n的处理
         int64_t loopOffsetA = baseMN;
         int64_t loopOffsetB = baseMN;
@@ -179,8 +184,9 @@ public:
             }
             int64_t offsetA = m_ == 1 ? 0 : tileIdx * loopOffsetA;
             int64_t offsetB = n_ == 1 ? 0 : tileIdx * loopOffsetB;
+            int64_t offsetBias = tileIdx * baseMN;
             int64_t offsetC = tileIdx * baseMN;
-            blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB]);
+            blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias]);
         }
     }
 
