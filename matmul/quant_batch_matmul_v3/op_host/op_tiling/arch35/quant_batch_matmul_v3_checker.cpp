@@ -602,8 +602,8 @@ actual is [%ld].",
 }
 
 bool QuantBatchMatmulV3Checker::CheckKAxisGreaterThanTwo() const
-{
-   if (inputParams_.kSize <= 2) {
+{   
+   if (inputParams_.kSize <= 2) { // k axis cannot be less than 2 in 4B case
        CUBE_INNER_ERR_REPORT(
            inputParams_.opName,
            "When input dtype is FLOAT4_E2M1, k axis must be greater than 2, actual is %ld.",
@@ -613,27 +613,9 @@ bool QuantBatchMatmulV3Checker::CheckKAxisGreaterThanTwo() const
    return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckNZSceneNoOnesInLastTwoDims() const
-{
-   // 仅对NZ格式和MXFP4数据类型进行检查
-   if (inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ || inputParams_.aDtype != ge::DT_FLOAT4_E2M1) {
-       return true;
-   }
-
-   if (inputParams_.kSize == 1 || inputParams_.nSize == 1) {
-       CUBE_INNER_ERR_REPORT(
-           inputParams_.opName,
-           "When format is FRACTAL_NZ and dtype is FLOAT4_E2M1, the k or n dim of weight shape cannot \
-be 1. Actual dim of k and n are: [%ld, %ld].",
-           inputParams_.kSize, inputParams_.nSize);
-       return false;
-   }
-
-   return true;
-}
-
 bool QuantBatchMatmulV3Checker::CheckInnerAxisIsEven(const std::vector<int64_t> &dimValueOfMKN) const
-{
+{   
+    // mod by 2 to check if it is a even number
     OP_TILING_CHECK(dimValueOfMKN[X2_INNER_IDX] % 2 != 0 || dimValueOfMKN[X1_INNER_IDX] % 2 != 0,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                           "The x1 inner[%ld] or x2 inner[%ld] is not even \
@@ -644,17 +626,10 @@ number when input type is FLOAT4.",
 
 bool QuantBatchMatmulV3Checker::CheckMXFP4Constraints(const std::vector<int64_t> &dimValueOfMKN) const
 {
-    // 1. K大于2检查
     if (!CheckKAxisGreaterThanTwo()) {
         return false;
     }
-    // 2. 内轴大于为偶数检查
     if (!CheckInnerAxisIsEven(dimValueOfMKN)) {
-        return false;
-    }
-
-    // 3. NZ场景后两维不含1检查
-    if (!CheckNZSceneNoOnesInLastTwoDims()) {
         return false;
     }
 
@@ -860,8 +835,8 @@ bool QuantBatchMatmulV3Checker::CheckDimValue(const gert::Shape & scaleShape, co
                                               const gert::StorageShape *offsetShape,
                                               const std::vector<int64_t> &dimValueOfMKN) const
 {
-    auto x2Inner = dimValueOfMKN[X2_INNER_IDX]; // using index 2 to get x2Inner
-    auto x2Outer = dimValueOfMKN[X2_INNER_IDX]; // using index 3 to get x2Outer
+    auto x2Inner = dimValueOfMKN[X2_INNER_IDX];
+    auto x2Outer = dimValueOfMKN[X2_OUTER_IDX];
     auto kBSize = static_cast<uint64_t>(inputParams_.transB ? x2Inner : x2Outer);
     OP_TILING_CHECK(inputParams_.kSize != kBSize,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "The size of k dimension of x1[%lu] is not equal to \
