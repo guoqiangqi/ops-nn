@@ -1163,6 +1163,21 @@ static bool ValidateLayerNoBiasNoBidir(
            ValidateInputShape((*dparams)[stride * layerIdx + WEIGHT_HIDDEN_INDEX], weightHiddenDim, "dwh");
 }
 
+static bool CheckGateTensorsForIndex(
+    const aclTensorList* i, const aclTensorList* j, const aclTensorList* f,
+    const aclTensorList* o, const aclTensorList* h, const aclTensorList* c,
+    const aclTensorList* tanhc, int64_t idx, const std::vector<int64_t>& hiddenDim)
+{
+    if (!ValidateInputShape((*i)[idx], hiddenDim, "i")) return false;
+    if (!ValidateInputShape((*j)[idx], hiddenDim, "j")) return false;
+    if (!ValidateInputShape((*f)[idx], hiddenDim, "f")) return false;
+    if (!ValidateInputShape((*o)[idx], hiddenDim, "o")) return false;
+    if (!ValidateInputShape((*h)[idx], hiddenDim, "h")) return false;
+    if (!ValidateInputShape((*c)[idx], hiddenDim, "c")) return false;
+    if (!ValidateInputShape((*tanhc)[idx], hiddenDim, "tanhc")) return false;
+    return true;
+}
+
 static bool CheckShapeValid(const aclTensor *input,
     const aclTensorList *hc,
     const aclTensorList *params,
@@ -1215,43 +1230,34 @@ static bool CheckShapeValid(const aclTensor *input,
                                     ? std::vector<int64_t>{timeStep * batch, inputSize}
                                     : batchFirst ? std::vector<int64_t>{batch, timeStep, inputSize} :
                                     std::vector<int64_t>{timeStep, batch, inputSize};
-    if (numLayers <= 0) return false;
-    if (!ValidateInputShape(input, inputDim, "input")) return false;
-    if (!ValidateInputShape((*hc)[0], inithDim, "inith")) return false;
-    if (!ValidateInputShape((*hc)[1], inithDim, "initc")) return false;
-    if (!ValidateInputShape(dx, inputDim, "dx")) return false;
-    if (!ValidateInputShape(dhPrev, inithDim, "dhPrev")) return false;
-    if (!ValidateInputShape(dcPrev, inithDim, "dcPrev")) return false;
+    bool ret = numLayers > 0 &&
+                ValidateInputShape(input, inputDim, "input") &&
+                ValidateInputShape((*hc)[0], inithDim, "inith") &&
+                ValidateInputShape((*hc)[1], inithDim, "initc") &&
+                ValidateInputShape(dx, inputDim, "dx") &&
+                ValidateInputShape(dhPrev, inithDim, "dhPrev") &&
+                ValidateInputShape(dcPrev, inithDim, "dcPrev");
     if (dy && !ValidateInputShape(dy, outHiddenDim, "dy")) return false;
     if (dh && !ValidateInputShape(dh, inithDim, "dh")) return false;
     if (dc && !ValidateInputShape(dc, inithDim, "dc")) return false;
-    bool ret = true;
     for (int64_t layerIdx = 0; layerIdx < numLayers; layerIdx++) {
         inputSize = (layerIdx == 0) ? inputSize : bid * hiddenSize;
         const std::vector<int64_t> weightInputDim = {GATE_COUNT * hiddenSize, inputSize};
         if (hasBias && bidirectional) {
-            ret = ret && ValidateLayerWithBiasAndBidir(params, dparams, layerIdx, weightInputDim, weightHiddenDim,
-                                                       biasDim);
+            if (!ValidateLayerWithBiasAndBidir(params, dparams, layerIdx, weightInputDim, weightHiddenDim,
+                                                       biasDim)) return false;
         } else if (hasBias && !bidirectional) {
-            ret = ret && ValidateLayerWithBiasOnly(params, dparams, layerIdx, weightInputDim, weightHiddenDim, biasDim);
+            if (!ValidateLayerWithBiasOnly(params, dparams, layerIdx, weightInputDim, weightHiddenDim, biasDim)) return false;
         } else if (!hasBias && bidirectional) {
-            ret = ret && ValidateLayerWithBidirOnly(params, dparams, layerIdx, weightInputDim, weightHiddenDim);
+            if (!ValidateLayerWithBidirOnly(params, dparams, layerIdx, weightInputDim, weightHiddenDim)) return false;
         } else {
-            ret = ret && ValidateLayerNoBiasNoBidir(params, dparams, layerIdx, weightInputDim, weightHiddenDim);
+            if (!ValidateLayerNoBiasNoBidir(params, dparams, layerIdx, weightInputDim, weightHiddenDim)) return false;
         }
     }
 
     for (int64_t gateIdx = 0; gateIdx < numLayers * bid; gateIdx++) {
-        ret = ret &&
-            ValidateInputShape((*i)[gateIdx], hiddenDim, "i") &&
-            ValidateInputShape((*j)[gateIdx], hiddenDim, "j") &&
-            ValidateInputShape((*f)[gateIdx], hiddenDim, "f") &&
-            ValidateInputShape((*o)[gateIdx], hiddenDim, "o") &&
-            ValidateInputShape((*h)[gateIdx], hiddenDim, "h") &&
-            ValidateInputShape((*c)[gateIdx], hiddenDim, "c") &&
-            ValidateInputShape((*tanhc)[gateIdx], hiddenDim, "tanhc");
+        if (!CheckGateTensorsForIndex(i, j, f, o, h, c, tanhc, gateIdx, hiddenDim)) return false;
     }
-
     return ret;
 }
 
