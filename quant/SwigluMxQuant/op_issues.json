@@ -1,0 +1,77 @@
+{
+  "op_name": "SwigluMxQuant",
+  "issues": [
+    {
+      "id": 1,
+      "stage": "phase1_compile_fix",
+      "agent": "implementer",
+      "task": "1.3",
+      "type": "compile_error",
+      "summary": "GetAttrPointer<T> and GetTilingData<T> template methods unresolved due to missing includes in tiling header",
+      "root_cause": "The _tiling_arch35.h file was missing #include \"register/op_impl_registry.h\" and #include \"tiling/platform/platform_ascendc.h\", which provide the complete gert::RuntimeAttrs and gert::TilingContext type definitions.",
+      "resolution": "Added missing includes to _tiling_arch35.h.",
+      "files_affected": [
+        "op_host/arch35/SwigluMxQuant_tiling_arch35.h",
+        "op_host/arch35/SwigluMxQuant_tiling_arch35.cpp"
+      ],
+      "timestamp": "2026-03-13T00:00:00Z"
+    },
+    {
+      "id": 2,
+      "stage": "precision_debug",
+      "agent": "precision_debugger",
+      "task": "precision_fix_1",
+      "type": "precision_error",
+      "summary": "Output all-zeros due to kernel using non-tail-axis data model for tail-axis case.",
+      "root_cause": "The regbase.h Init/Process/CopyIn/CopyOut code was built on a non-tail-axis data model, but the test runs tail-axis.",
+      "resolution": "Rewrote regbase.h following DynamicMxQuantTailAxis pattern. Fixed tiling CalcUbFactor and CalcMultiCoreParams.",
+      "files_affected": [
+        "op_kernel/arch35/swiglu_mx_quant_regbase.h",
+        "op_host/arch35/swiglu_mx_quant_tiling_arch35.cpp"
+      ],
+      "timestamp": "2026-03-14T00:00:00Z"
+    },
+    {
+      "id": 3,
+      "stage": "precision_debug",
+      "agent": "precision_debugger",
+      "task": "precision_fix_1",
+      "type": "precision_error",
+      "summary": "Even-scale paths pass userWS as workspace instead of mxscale.",
+      "root_cause": "For even-scale paths, CopyOut writes scales to workspaceGm_ which should point to mxscale GM.",
+      "resolution": "Changed 64 even-scale op.Init() calls to pass mxscale instead of userWS.",
+      "files_affected": [
+        "op_kernel/swiglu_mx_quant_apt.cpp"
+      ],
+      "timestamp": "2026-03-14T00:00:00Z"
+    },
+    {
+      "id": 4,
+      "stage": "precision_debug",
+      "agent": "precision_debugger",
+      "task": "precision_fix_2",
+      "type": "precision_error",
+      "summary": "MxQuantTailAxisVF Pass 1: DataCopyUnAlignPost called inside loop resets UnalignReg state, causing iteration 1+ writes (mxScale and halfScale for rows 2-3) to be lost. Only first iteration's data (rows 0-1) is properly written.",
+      "root_cause": "In swiglu_mx_quant_mxquant_tailaxis_vf.h Pass 1, DataCopyUnAlign (without POST_MODE_UPDATE) + DataCopyUnAlignPost was called on every loop iteration for both mxScale and halfScale writes. DataCopyUnAlignPost finalizes and resets the UnalignReg state, so iteration 1's DataCopyUnAlign starts with a reset UnalignReg while the destination pointer was manually advanced. This caused the second iteration's writes to be lost/corrupted. The reference DynamicMxQuantTailAxis::ComputeMaxExp uses DataCopyUnAlign<T, POST_MODE_UPDATE> inside the loop and calls DataCopyUnAlignPost only once after the loop.",
+      "resolution": "Changed DataCopyUnAlign to DataCopyUnAlign<T, POST_MODE_UPDATE> inside the loop for both mxScale and halfScale writes. Moved DataCopyUnAlignPost calls outside the loop (after loop ends). Removed manual pointer advances (POST_MODE_UPDATE handles auto-advance).",
+      "files_affected": [
+        "op_kernel/arch35/swiglu_mx_quant_mxquant_tailaxis_vf.h"
+      ],
+      "timestamp": "2026-03-14T00:00:00Z"
+    },
+    {
+      "id": 5,
+      "stage": "precision_debug",
+      "agent": "precision_debugger",
+      "task": "precision_fix_3",
+      "type": "precision_error",
+      "summary": "FP8 output bytes are interleaved: even-position bytes match golden, odd-position bytes are a separate group. Quantized values are numerically correct but in wrong byte order.",
+      "root_cause": "In swiglu_mx_quant_mxquant_tailaxis_vf.h Pass 2, the Interleave(vdExp0, vdExp1, vdExp0, vdExp1) call was applied to BOTH FP4 and FP8 paths. The FP8 path uses 4-layout Cast (ZERO/ONE/TWO/THREE) + Add + DIST_NORM_B8 which is specifically designed to reconstruct correct byte order from de-interleaved vdExp0/vdExp1 registers (even/odd elements from DIST_DINTLV_B16). Calling Interleave before this pattern re-mixes the data, causing the 4-layout Cast to produce doubly-scrambled output. The reference DynamicMxQuantTailAxisFP8::ComputeData does NOT call Interleave before the FP8 4-layout Cast pattern.",
+      "resolution": "Moved the Interleave call inside the `if constexpr (isFp4)` block so it only applies to the FP4 path. The FP8 else-branch now receives de-interleaved vdExp0/vdExp1 directly, matching the reference implementation.",
+      "files_affected": [
+        "op_kernel/arch35/swiglu_mx_quant_mxquant_tailaxis_vf.h"
+      ],
+      "timestamp": "2026-03-14T00:00:00Z"
+    }
+  ]
+}

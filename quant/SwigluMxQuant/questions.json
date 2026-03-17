@@ -1,0 +1,118 @@
+{
+  "op_name": "SwigluMxQuant",
+  "analysis_summary": {
+    "description": "融合算子：对输入 x 执行 Swiglu 激活（SiLU(x1) * x2，x 沿最后维度对半拆分），然后执行 MX 格式动态量化——当可选输入 group_index 存在时执行 GroupedDynamicMxQuant，否则执行 DynamicMxQuant；输出量化结果 y（fp4/fp8）和 MX scale（fp8_e8m0）",
+    "catalog_match": "similar",
+    "catalog_matches": ["add_rms_norm_dynamic_mx_quant", "add_rms_norm_mxfp8_quant"],
+    "detected_pattern": "elementwise",
+    "detected_complexity": 3,
+    "detected_category": "activation"
+  },
+  "confirmed_facts": [
+    {"field": "target_soc", "value": ["ascend950"], "source": "user_step0"},
+    {"field": "paradigm", "value": "regbase", "source": "user_step0"},
+    {"field": "repo", "value": "ops-nn", "source": "user_step0"},
+    {"field": "input_x_dtypes", "value": ["bf16", "fp16"], "source": "user_step0"},
+    {"field": "input_group_index_dtypes", "value": ["int32", "int64"], "source": "user_step0"},
+    {"field": "output_y_dtypes", "value": ["fp4_e1m2", "fp4_e2m1", "fp8_e4m3fn", "fp8_e5m2"], "source": "user_step0"},
+    {"field": "output_mxscale_dtype", "value": ["fp8_e8m0"], "source": "user_step0"},
+    {"field": "data_scale", "value": ["full-load", "non-full-load"], "source": "user_step0"},
+    {"field": "group_index_optional", "value": true, "source": "user_step0"}
+  ],
+  "questions": [
+    {
+      "id": "Q1",
+      "field": "quantization_params",
+      "severity": "critical",
+      "trigger": "rule:PT-7",
+      "question": "请确认 MX 量化参数：(1) block size 是多少（如 32）？(2) DynamicMxQuant 和 GroupedDynamicMxQuant 的 block size 是否相同？(3) scale 的计算是每个 block 取绝对值最大值还是其他方式？",
+      "options": [
+        "block_size=32，两种模式 block size 相同，scale = max(|x|) / dtype_max",
+        "block_size=16，两种模式 block size 相同，scale = max(|x|) / dtype_max",
+        "DynamicMxQuant 与 GroupedDynamicMxQuant 使用不同 block size（请说明）",
+        "其他（请说明）"
+      ],
+      "default_if_skipped": null,
+      "assumption_risk": "critical"
+    },
+    {
+      "id": "Q2",
+      "field": "swiglu_split_axis",
+      "severity": "critical",
+      "trigger": "ai:discovery",
+      "question": "Swiglu 激活中，输入 x 沿哪个轴拆分为两半（gate 和 up）？是否固定为最后一个轴（-1/last dim），还是可以通过属性指定？",
+      "options": [
+        "固定沿最后一个轴拆分（x 的最后维度必须为偶数）",
+        "通过属性 axis 指定拆分轴",
+        "其他"
+      ],
+      "default_if_skipped": "固定沿最后一个轴拆分",
+      "assumption_risk": "high"
+    },
+    {
+      "id": "Q3",
+      "field": "group_index_semantics",
+      "severity": "critical",
+      "trigger": "ai:discovery",
+      "question": "可选输入 group_index 的含义是什么？它是每个 token 对应的 group 编号（用于将不同 token 的激活映射到不同量化 group），还是其他含义？group 的总数（num_groups）是否需要作为属性传入？",
+      "options": [
+        "group_index 是每个 token 的 group 编号（shape=[batch*seq_len]），num_groups 通过属性传入",
+        "group_index 是每个 token 的 group 编号（shape=[batch*seq_len]），num_groups 从 group_index 最大值推断",
+        "group_index 含义不同（请说明）"
+      ],
+      "default_if_skipped": null,
+      "assumption_risk": "critical"
+    },
+    {
+      "id": "Q4",
+      "field": "output_y_dtype_mapping",
+      "severity": "critical",
+      "trigger": "rule:PT-6",
+      "question": "输入 x（bf16/fp16）到输出 y 的 dtype 映射关系：一次编译是否需要同时支持 fp4 和 fp8 两类输出，还是每次编译只选一种输出 dtype？不同输出 dtype（e1m2/e2m1/e4m3fn/e5m2）的 AddConfig 如何组合？",
+      "options": [
+        "每种 (input_dtype, output_dtype) 组合各注册一个独立 kernel（如 bf16→fp4_e2m1 一个，bf16→fp8_e4m3fn 一个，共 4*2=8 种）",
+        "fp4 和 fp8 用同一 kernel，通过属性/tiling key 区分",
+        "其他（请说明）"
+      ],
+      "default_if_skipped": null,
+      "assumption_risk": "critical"
+    },
+    {
+      "id": "Q5",
+      "field": "mxscale_shape",
+      "severity": "high",
+      "trigger": "rule:PT-7",
+      "question": "输出 mxscale（fp8_e8m0）的 shape 是什么？是否满足 mxscale_size = ceil(swiglu_output_size / block_size)？以及 mxscale 在 Grouped 模式下的 shape 是否与非 Grouped 模式不同？",
+      "options": [
+        "mxscale shape = [ceil(H/block_size)]，Grouped 模式下按 group 独立计算 scale（shape 相同）",
+        "mxscale shape 在 Grouped 模式下不同（请说明）",
+        "其他（请说明）"
+      ],
+      "default_if_skipped": "mxscale shape = ceil(swiglu_output_numel / block_size)，两种模式 shape 格式相同",
+      "assumption_risk": "high"
+    }
+  ],
+  "assumptions_if_skipped": [
+    {
+      "id": "A1",
+      "field": "swiglu_split_axis",
+      "value": "last_axis",
+      "confidence": "high",
+      "rationale": "Swiglu/SwiGLU 惯例：输入 x 沿最后维度对半拆分，前半为 gate（经 SiLU），后半为 up，输出 = SiLU(gate) * up"
+    },
+    {
+      "id": "A2",
+      "field": "data_scale",
+      "value": "non-full-load",
+      "confidence": "high",
+      "rationale": "用户已指明支持 full-load 和 non-full-load，保守选择 non-full-load 设计（向下兼容 full-load 场景）"
+    },
+    {
+      "id": "A3",
+      "field": "performance_target",
+      "value": "no_specific_target",
+      "confidence": "medium",
+      "rationale": "用户未指定性能约束，复杂度 Level 3 级算子，可后续根据 profiling 结果优化"
+    }
+  ]
+}

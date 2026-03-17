@@ -1,0 +1,179 @@
+{
+  "op_name": "SwigluMxQuant",
+  "class_name": "SwigluMxQuant",
+  "category": "quant",
+  "repo": "ops-nn",
+  "description": "融合算子：对输入 x 执行 SwiGLU 激活（沿 activate_dim 轴拆分，支持左右拆分和奇偶拆分两种模式），然后执行 MX（MicroScaling）格式动态量化，输出量化结果 y（fp4/fp8）和 MX scale（fp8_e8m0）。支持通过 group_index 将行分组，每组独立计算 MX scale。",
+  "inputs": [
+    {
+      "name": "x",
+      "param_type": "REQUIRED",
+      "description": "输入张量，支持 1-7 维。activate_dim 指定的维度大小必须能被 2 整除，SwiGLU 激活沿该维度拆分（前半为 gate 经 SiLU，后半为 up），输出 = SiLU(gate) * up，activate_dim 维度大小减半。",
+      "dtype": ["fp16", "bf16"]
+    },
+    {
+      "name": "group_index",
+      "param_type": "OPTIONAL",
+      "description": "1D 整数张量，将输入行划分为若干 group，每个 group 独立计算 MX scale。group_mode=0 时为 count 模式（每个值表示当前 group 包含的行数），group_mode=1 时为 cumsum 模式（每个值表示当前 group 结束行的索引）。功能类似 grouped_dynamic_mx_quant 中的 group 参数。当 group_index 不传入时，所有行视为同一个 group。",
+      "dtype": ["int32", "int64"]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "y",
+      "param_type": "REQUIRED",
+      "description": "SwiGLU 激活后执行 MX 量化的输出张量。Shape 与输入 x 相同，但 activate_dim 对应维度减半。数据类型由属性 dst_type 决定（40=FP4_E2M1, 41=FP4_E1M2, 36=FP8_E4M3FN, 35=FP8_E5M2）。",
+      "dtype": ["fp4_e2m1", "fp4_e1m2", "fp8_e4m3fn", "fp8_e5m2"]
+    },
+    {
+      "name": "mxscale",
+      "param_type": "REQUIRED",
+      "description": "MX 量化的 scale 因子，数据类型为 fp8_e8m0（E8M0 格式）。Shape 计算规则（以 IR 原型为权威）：令 act_shape = SwiGLU 后的形状（输入 x 的 shape 在 activate_dim 维度减半），axis_idx = axis（若 axis < 0 则 axis_idx = axis + rank(act_shape)），则 mxscale.shape = act_shape，然后：(1) mxscale.shape[axis_idx] = ceil(act_shape[axis_idx] / blockSize)；(2) mxscale.shape[-1] = (mxscale.shape[-1] + 1) // 2（最后维紧凑打包存储）；(3) mxscale.shape = mxscale.shape + [2]（末尾追加维度 2，用于实部/虚部存储）。",
+      "dtype": ["fp8_e8m0"]
+    }
+  ],
+  "attrs": [
+    {
+      "name": "activate_left",
+      "type": "Bool",
+      "required": false,
+      "default": false,
+      "description": "仅 swiglu_mode=0 时生效。activate_left=1 时交换左右半边的角色：左半为 up（不激活），右半为 gate（经 SiLU 激活），计算 left * SiLU(right)。默认 activate_left=0 时左半为 gate，右半为 up，计算 SiLU(left) * right。"
+    },
+    {
+      "name": "activate_dim",
+      "type": "Int",
+      "required": false,
+      "default": -1,
+      "description": "指定 SwiGLU 拆分的维度轴，必须为 -1（最后维）或 -2（倒数第二维）。该维度大小必须能被 2 整除，SwiGLU 激活后该维度大小减半。"
+    },
+    {
+      "name": "swiglu_mode",
+      "type": "Int",
+      "required": false,
+      "default": 0,
+      "description": "SwiGLU 计算模式。0=左右拆分模式：沿 activate_dim 对半拆分为左右两半，计算 SiLU(gate)*up（activate_left 控制哪半是 gate）。1=奇偶拆分模式（变体 SwiGLU）：偶数位为 x_glu，奇数位为 x_linear，使用 clamp_limit/glu_alpha/glu_bias 参数。"
+    },
+    {
+      "name": "clamp_limit",
+      "type": "Float",
+      "required": false,
+      "default": 7.0,
+      "description": "预留参数（Reserved），SwiGLU 变体中的 clamp 上限。当前不生效。"
+    },
+    {
+      "name": "glu_alpha",
+      "type": "Float",
+      "required": false,
+      "default": 1.702,
+      "description": "预留参数（Reserved），SwiGLU 变体中的 alpha 值。当前不生效。"
+    },
+    {
+      "name": "glu_bias",
+      "type": "Float",
+      "required": false,
+      "default": 1.0,
+      "description": "预留参数（Reserved），SwiGLU 变体中的 bias 值。当前不生效。"
+    },
+    {
+      "name": "group_mode",
+      "type": "Int",
+      "required": false,
+      "default": 0,
+      "description": "group_index 的解释模式，仅当 group_index 输入存在时有效。0=count 模式（group_index[i] 表示第 i 个 group 的行数），1=cumsum 模式（group_index[i] 表示前 i+1 个 group 的累计行数，即第 i 个 group 的结束行索引）。"
+    },
+    {
+      "name": "axis",
+      "type": "Int",
+      "required": false,
+      "default": -1,
+      "description": "沿哪个轴执行 block-wise 量化，必须为 -1（最后维）或 -2（倒数第二维）。控制 mxscale shape 中按 blockSize 压缩的维度。"
+    },
+    {
+      "name": "dst_type",
+      "type": "Int",
+      "required": false,
+      "default": 40,
+      "description": "目标量化数据类型枚举值。40=FP4_E2M1（默认），41=FP4_E1M2，36=FP8_E4M3FN，35=FP8_E5M2。每种 (input_dtype, dst_type) 组合对应一个独立注册的 kernel。"
+    },
+    {
+      "name": "round_mode",
+      "type": "String",
+      "required": false,
+      "default": "rint",
+      "description": "量化的舍入模式，支持 'rint'（四舍五入到最近偶数）、'floor'（向下取整）、'round'（普通四舍五入）。"
+    },
+    {
+      "name": "scale_alg",
+      "type": "Int",
+      "required": false,
+      "default": 0,
+      "description": "scale 因子计算算法。0=OCP（默认），1=cuBLAS，2=RNE。"
+    },
+    {
+      "name": "max_dtype_value",
+      "type": "Float",
+      "required": false,
+      "default": 0.0,
+      "description": "预留参数（Reserved），dtype 最大值。在 scale_alg=2 且 dst_type=FP4_E1M2（41）时使用。其他情况不生效。"
+    }
+  ],
+  "dtypes": ["fp16", "bf16", "fp4_e2m1", "fp4_e1m2", "fp8_e4m3fn", "fp8_e5m2", "fp8_e8m0", "int32", "int64"],
+  "shape_constraint": "custom",
+  "kernel_registrations": {
+    "count": 8,
+    "description": "每种 (input_dtype, output_dtype) 组合独立注册一个 kernel，共 2 输入 dtype × 4 输出 dtype = 8 种。output_dtype 由属性 dst_type 的枚举值对应。",
+    "combinations": [
+      {"input": "fp16", "output": "fp4_e2m1", "dst_type_value": 40},
+      {"input": "fp16", "output": "fp4_e1m2", "dst_type_value": 41},
+      {"input": "fp16", "output": "fp8_e4m3fn",  "dst_type_value": 36},
+      {"input": "fp16", "output": "fp8_e5m2",    "dst_type_value": 35},
+      {"input": "bf16", "output": "fp4_e2m1", "dst_type_value": 40},
+      {"input": "bf16", "output": "fp4_e1m2", "dst_type_value": 41},
+      {"input": "bf16", "output": "fp8_e4m3fn",  "dst_type_value": 36},
+      {"input": "bf16", "output": "fp8_e5m2",    "dst_type_value": 35}
+    ]
+  },
+  "reference_ops": ["dequant_swiglu_quant", "dynamic_mx_quant", "grouped_dynamic_mx_quant"],
+  "target_soc": ["ascend950"],
+  "paradigm": "regbase",
+  "complexity_level": 3,
+  "complexity_type": "performance",
+  "multi_pass": false,
+  "global_aggregation": false,
+  "recommended_tiling": "custom",
+  "recommended_optimization": ["vectorization", "double_buffer", "non_full_load_support"],
+  "special_notes": "1. group_index 为 OPTIONAL 输入，传入时将行按分组独立计算 MX scale（group_mode 控制解释模式），不传时所有行视为同一 group。2. activate_dim 支持 -1 或 -2（不限于最后轴），决定 SwiGLU 拆分轴以及 y.shape 的变化（该维减半）。3. mxscale shape 计算以 IR 原型为权威：在 SwiGLU 后的形状基础上，axis_idx 维按 ceil(x/32) 压缩，最后维取 (N+1)//2 紧凑存储，再追加尾部维度 [2]。4. swiglu_mode 控制 SwiGLU 拆分模式（0=左右拆分，1=奇偶拆分），activate_left 在 swiglu_mode=0 时控制左右半边角色交换。clamp_limit/glu_alpha/glu_bias 在 swiglu_mode=1 时生效。5. dst_type 枚举值：40=FP4_E2M1（默认），41=FP4_E1M2，36=FP8_E4M3FN，35=FP8_E5M2。6. block_size 固定为 32，不作为用户参数传入，算子内部硬编码。7. 支持 full-load 和 non-full-load 两种数据规模，tiling 须处理尾块。8. scale_alg=2 且 dst_type=FP4_E1M2（41）时使用 max_dtype_value。",
+  "resolved_questions": [
+    {
+      "id": "Q1",
+      "field": "quantization_params",
+      "answer": "block_size=32，两种模式 block size 相同",
+      "source": "user"
+    },
+    {
+      "id": "Q2",
+      "field": "swiglu_split_axis",
+      "answer": "通过属性 activate_dim 指定，支持 -1 或 -2（IR 原型权威覆盖早期假设'固定最后轴'）",
+      "source": "ir_prototype"
+    },
+    {
+      "id": "Q3",
+      "field": "group_index_semantics",
+      "answer": "group_index 为 OPTIONAL 输入，将行分组独立计算 MX scale。group_mode=0 为 count 模式，group_mode=1 为 cumsum 模式。功能类似 grouped_dynamic_mx_quant 的 group 参数。",
+      "source": "user"
+    },
+    {
+      "id": "Q4",
+      "field": "output_y_dtype_mapping",
+      "answer": "每种 (input_dtype, output_dtype) 组合各注册独立 kernel，共 8 种",
+      "source": "user"
+    },
+    {
+      "id": "Q5",
+      "field": "mxscale_shape",
+      "answer": "按 IR 原型公式：act_shape 的 axis_idx 维按 ceil(x/32) 压缩，最后维取 (N+1)//2，末尾追加 [2]。IR 原型覆盖之前 Q5 中描述的 shape 计算方式。",
+      "source": "ir_prototype"
+    }
+  ]
+}

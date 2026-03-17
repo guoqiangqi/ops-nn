@@ -488,16 +488,33 @@ __aicore__ inline void SwigluMxQuantRegbase<T, U>::ProcessWithGroupIndex()
                     gateParams.srcStride = static_cast<uint32_t>(srcStrideBytes);
                     gateParams.dstStride = 0;
 
-                    DataCopyPad<T, PaddingMode::Compact>(inLocal, xGm_[gmGateOffset], gateParams, padParams);
+                    if (swigluMode_ == 0) {
+                        // Mode 0: load gate and up as separate halves
+                        DataCopyPad<T, PaddingMode::Compact>(inLocal, xGm_[gmGateOffset], gateParams, padParams);
 
-                    int64_t gateElemsPerRow = usedDim1 * blockSize_;
-                    int64_t halfElems = usedDim0 * gateElemsPerRow;
-                    constexpr int64_t UB_BLOCK_SIZE = 32;
-                    int64_t halfBytes = halfElems * static_cast<int64_t>(sizeof(T));
-                    halfBytes = (halfBytes + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE;
-                    int64_t halfElemsAligned = halfBytes / static_cast<int64_t>(sizeof(T));
+                        int64_t gateElemsPerRow = usedDim1 * blockSize_;
+                        int64_t halfElems = usedDim0 * gateElemsPerRow;
+                        constexpr int64_t UB_BLOCK_SIZE2 = 32;
+                        int64_t halfBytes = halfElems * static_cast<int64_t>(sizeof(T));
+                        halfBytes = (halfBytes + UB_BLOCK_SIZE2 - 1) / UB_BLOCK_SIZE2 * UB_BLOCK_SIZE2;
+                        int64_t halfElemsAligned = halfBytes / static_cast<int64_t>(sizeof(T));
 
-                    DataCopyPad<T, PaddingMode::Compact>(inLocal[halfElemsAligned], xGm_[gmUpOffset], gateParams, padParams);
+                        DataCopyPad<T, PaddingMode::Compact>(inLocal[halfElemsAligned], xGm_[gmUpOffset], gateParams, padParams);
+                    } else {
+                        // Mode 1: load full 2H interleaved elements contiguously
+                        int64_t fullBlockLen = usedDim1 * blockSize_ * DIGIT_TWO_K * static_cast<int64_t>(sizeof(T));
+                        DataCopyExtParams fullParams = {0, 0, 0, 0, 0};
+                        DataCopyPadExtParams<T> fullPadParams = {false, 0, 0, static_cast<T>(0)};
+                        fullParams.blockCount = static_cast<uint16_t>(usedDim0);
+                        fullParams.blockLen = static_cast<uint32_t>(fullBlockLen);
+                        int64_t fullSrcStride = inputRowBytes_ - fullBlockLen;
+                        fullParams.srcStride = static_cast<uint32_t>(fullSrcStride);
+                        fullParams.dstStride = 0;
+
+                        int64_t gmFullOffset = batchRowStart * inputFullDim_ +
+                                               dim1Idx * ubFactorCol_ * blockSize_ * DIGIT_TWO_K;
+                        DataCopyPad<T, PaddingMode::Compact>(inLocal, xGm_[gmFullOffset], fullParams, fullPadParams);
+                    }
 
                     inQueue_.EnQue(inLocal);
                 }
@@ -626,19 +643,37 @@ __aicore__ inline void SwigluMxQuantRegbase<T, U>::CopyIn(
     gateParams.srcStride = static_cast<uint32_t>(srcStrideBytes);
     gateParams.dstStride = 0;
 
-    // Copy gate data to first half of inLocal
-    DataCopyPad<T, PaddingMode::Compact>(inLocal, xGm_[gmGateOffset], gateParams, padParams);
+    if (swigluMode_ == 0) {
+        // Mode 0: load gate and up as separate halves
+        DataCopyPad<T, PaddingMode::Compact>(inLocal, xGm_[gmGateOffset], gateParams, padParams);
 
-    // Copy up data to second half of inLocal
-    int64_t gateElemsPerRow = usedFactorDim1 * blockSize_;
-    int64_t halfElems = usedFactorDim0 * gateElemsPerRow;  // gate data occupies this many elements
-    // Align halfElems to 32-byte boundary for UB addressing
-    constexpr int64_t UB_BLOCK_SIZE = 32;
-    int64_t halfBytes = halfElems * static_cast<int64_t>(sizeof(T));
-    halfBytes = (halfBytes + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE;
-    int64_t halfElemsAligned = halfBytes / static_cast<int64_t>(sizeof(T));
+        int64_t gateElemsPerRow = usedFactorDim1 * blockSize_;
+        int64_t halfElems = usedFactorDim0 * gateElemsPerRow;
+        constexpr int64_t UB_BLOCK_SIZE = 32;
+        int64_t halfBytes = halfElems * static_cast<int64_t>(sizeof(T));
+        halfBytes = (halfBytes + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE;
+        int64_t halfElemsAligned = halfBytes / static_cast<int64_t>(sizeof(T));
 
-    DataCopyPad<T, PaddingMode::Compact>(inLocal[halfElemsAligned], xGm_[gmUpOffset], gateParams, padParams);
+        DataCopyPad<T, PaddingMode::Compact>(inLocal[halfElemsAligned], xGm_[gmUpOffset], gateParams, padParams);
+    } else {
+        // Mode 1: load full 2H interleaved elements contiguously
+        // SwigluVFMode1 expects [x_glu_0, x_linear_0, x_glu_1, x_linear_1, ...]
+        // which is the raw input layout [0:2H] per row.
+        int64_t fullBlockLen = usedFactorDim1 * blockSize_ * DIGIT_TWO_K * static_cast<int64_t>(sizeof(T));
+        DataCopyExtParams fullParams = {0, 0, 0, 0, 0};
+        DataCopyPadExtParams<T> fullPadParams = {false, 0, 0, static_cast<T>(0)};
+        fullParams.blockCount = static_cast<uint16_t>(usedFactorDim0);
+        fullParams.blockLen = static_cast<uint32_t>(fullBlockLen);
+        // srcStride: skip to next row (inputFullDim * sizeof(T) - blockLen)
+        int64_t fullSrcStride = inputRowBytes_ - fullBlockLen;
+        fullParams.srcStride = static_cast<uint32_t>(fullSrcStride);
+        fullParams.dstStride = 0;
+
+        // For mode 1, load from row start (gate and up interleaved)
+        int64_t gmFullOffset = dim0LoopIdx * ubFactorRow_ * inputFullDim_ +
+                               dim1LoopIdx * ubFactorCol_ * blockSize_ * DIGIT_TWO_K;
+        DataCopyPad<T, PaddingMode::Compact>(inLocal, xGm_[gmFullOffset], fullParams, fullPadParams);
+    }
 
     inQueue_.EnQue(inLocal);
 }

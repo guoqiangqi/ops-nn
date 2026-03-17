@@ -1,0 +1,98 @@
+[
+  {
+    "case_id": 6,
+    "x_shape": [
+      2,
+      128
+    ],
+    "y_shape": [
+      2,
+      64
+    ],
+    "mxscale_shape": [
+      2,
+      1,
+      2
+    ],
+    "input_dtype": "bf16",
+    "dst_type": 36,
+    "dst_name": "FP8_E4M3FN",
+    "scale_alg": 1,
+    "seed": 50,
+    "scales_per_row": [
+      [
+        "118",
+        "118"
+      ],
+      [
+        "118",
+        "118"
+      ]
+    ],
+    "case_dir": "/mnt/workspace/gitCode/cann/cheng-ziyang2/ascendc-agent/output/SwigluMxQuant/test_cases/case6"
+  },
+  {
+    "case_id": 7,
+    "x_shape": [
+      2,
+      128
+    ],
+    "y_shape": [
+      2,
+      64
+    ],
+    "mxscale_shape": [
+      2,
+      1,
+      2
+    ],
+    "input_dtype": "bf16",
+    "dst_type": 35,
+    "dst_name": "FP8_E5M2",
+    "scale_alg": 1,
+    "seed": 51,
+    "scales_per_row": [
+      [
+        "110",
+        "111"
+      ],
+      [
+        "111",
+        "110"
+      ]
+    ],
+    "case_dir": "/mnt/workspace/gitCode/cann/cheng-ziyang2/ascendc-agent/output/SwigluMxQuant/test_cases/case7"
+  },
+  {
+    "case_id": 8,
+    "x_shape": [
+      2,
+      128
+    ],
+    "y_shape": [
+      2,
+      64
+    ],
+    "mxscale_shape": [
+      2,
+      1,
+      2
+    ],
+    "input_dtype": "fp16",
+    "dst_type": 36,
+    "dst_name": "FP8_E4M3FN",
+    "scale_alg": 1,
+    "seed": 52,
+    "scales_per_row": [
+      [
+        "118",
+        "117"
+      ],
+      [
+        "117",
+        "118"
+      ]
+    ],
+    "case_dir": "/mnt/workspace/gitCode/cann/cheng-ziyang2/ascendc-agent/output/SwigluMxQuant/test_cases/case8"
+  }
+]

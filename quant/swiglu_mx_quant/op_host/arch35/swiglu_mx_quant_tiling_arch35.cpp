@@ -732,6 +732,11 @@ ge::graphStatus SwigluMxQuantTiling::RunTiling()
         return ret;
     }
 
+    // Validate: scale_alg=1 (cuBLAS) only supported for FP8 output types
+    if (scaleAlg_ == 1 && IsFp4(dstType_)) {
+        return ge::GRAPH_FAILED;
+    }
+
     ret = CalcBasicBlockParams();
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
