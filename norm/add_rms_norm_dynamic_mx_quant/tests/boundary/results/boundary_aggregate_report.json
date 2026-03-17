@@ -1,0 +1,1664 @@
+{
+  "operator": "AddRmsNormDynamicMxQuant",
+  "suite": "boundary_values",
+  "platform": "ascend950",
+  "method": "cannsim",
+  "total": 68,
+  "passed": 57,
+  "failed": 8,
+  "errors": 3,
+  "pass_rate": "83.8%",
+  "results": [
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 0.9999999999999999,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9981440394795446,
+        "max_abs_err": 224.0,
+        "max_rel_err": 0.5555555555555556,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N01"
+    },
+    {
+      "test_case": "bf16_FP8_E5M2",
+      "input_dtype": "bf16",
+      "dst_type": 35,
+      "dst_type_name": "FP8_E5M2",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 0.9999999999999999,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.998065385452018,
+        "max_abs_err": 32768.0,
+        "max_rel_err": 0.6,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N02"
+    },
+    {
+      "test_case": "bf16_FP4_E2M1",
+      "input_dtype": "bf16",
+      "dst_type": 40,
+      "dst_type_name": "FP4_E2M1",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 0.9999999999999999,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9809539435138503,
+        "max_abs_err": 3.0,
+        "max_rel_err": 1.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N03"
+    },
+    {
+      "test_case": "bf16_FP4_E1M2",
+      "input_dtype": "bf16",
+      "dst_type": 41,
+      "dst_type_name": "FP4_E1M2",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 0.9999999999999999,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9979439067385095,
+        "max_abs_err": 1.0,
+        "max_rel_err": 1.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N04"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 0.9999999999999999,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.997523706873466,
+        "max_abs_err": 240.0,
+        "max_rel_err": 1.2222222222222223,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N05"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 0.9999999999999998,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9997007544554772,
+        "max_abs_err": 224.0,
+        "max_rel_err": 0.5555555555555556,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N06"
+    },
+    {
+      "test_case": "bf16_FP8_E5M2",
+      "input_dtype": "bf16",
+      "dst_type": 35,
+      "dst_type_name": "FP8_E5M2",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 0.9999999999999998,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.999559551984596,
+        "max_abs_err": 28672.0,
+        "max_rel_err": 0.5,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N07"
+    },
+    {
+      "test_case": "bf16_FP4_E2M1",
+      "input_dtype": "bf16",
+      "dst_type": 40,
+      "dst_type_name": "FP4_E2M1",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 0.9999999999999998,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9810701202034415,
+        "max_abs_err": 3.0,
+        "max_rel_err": 1.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N08"
+    },
+    {
+      "test_case": "bf16_FP4_E1M2",
+      "input_dtype": "bf16",
+      "dst_type": 41,
+      "dst_type_name": "FP4_E1M2",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 0.9999999999999998,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9993560669742105,
+        "max_abs_err": 1.0,
+        "max_rel_err": 1.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N09"
+    },
+    {
+      "test_case": "fp16_FP8_E4M3FN",
+      "input_dtype": "fp16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9997001663663676,
+        "max_abs_err": 224.0,
+        "max_rel_err": 0.5,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N10"
+    },
+    {
+      "test_case": "fp32_FP8_E4M3FN",
+      "input_dtype": "fp32",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9996782807897001,
+        "max_abs_err": 224.0,
+        "max_rel_err": 1953125000.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N11"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "note": "all-zero output (boundary test)",
+      "case_dir": "N12"
+    },
+    {
+      "test_case": "bf16_FP4_E2M1",
+      "input_dtype": "bf16",
+      "dst_type": 40,
+      "dst_type_name": "FP4_E2M1",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "note": "all-zero output (boundary test)",
+      "case_dir": "N13"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "note": "all-zero output (boundary test)",
+      "case_dir": "N14"
+    },
+    {
+      "test_case": "bf16_FP4_E1M2",
+      "input_dtype": "bf16",
+      "dst_type": 41,
+      "dst_type_name": "FP4_E1M2",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "note": "all-zero output (boundary test)",
+      "case_dir": "N15"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0000000000000002,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9999453877875533,
+        "max_abs_err": 32.0,
+        "max_rel_err": 0.07692307692307693,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": false
+      },
+      "overall": "FAIL",
+      "case_dir": "N16"
+    },
+    {
+      "test_case": "bf16_FP4_E2M1",
+      "input_dtype": "bf16",
+      "dst_type": 40,
+      "dst_type_name": "FP4_E2M1",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0000000000000002,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9989487498618487,
+        "max_abs_err": 2.0,
+        "max_rel_err": 0.5,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": false
+      },
+      "overall": "FAIL",
+      "case_dir": "N17"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0000000000000002,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9923446126046224,
+        "max_abs_err": 224.0,
+        "max_rel_err": 1.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": false
+      },
+      "overall": "FAIL",
+      "case_dir": "N18"
+    },
+    {
+      "test_case": "fp16_FP8_E4M3FN",
+      "input_dtype": "fp16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 0.9999999999999998,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9998320253518367,
+        "max_abs_err": 32.0,
+        "max_rel_err": 0.09090909090909091,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": false
+      },
+      "overall": "FAIL",
+      "case_dir": "N19"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 0.9999999999999999,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9994599163910225,
+        "max_abs_err": 224.0,
+        "max_rel_err": 0.5555555555555556,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N20"
+    },
+    {
+      "test_case": "bf16_FP8_E5M2",
+      "input_dtype": "bf16",
+      "dst_type": 35,
+      "dst_type_name": "FP8_E5M2",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 0.9999999999999999,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9993337574269534,
+        "max_abs_err": 32768.0,
+        "max_rel_err": 0.6,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N21"
+    },
+    {
+      "test_case": "bf16_FP4_E2M1",
+      "input_dtype": "bf16",
+      "dst_type": 40,
+      "dst_type_name": "FP4_E2M1",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 0.9999999999999999,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9818847695616226,
+        "max_abs_err": 3.0,
+        "max_rel_err": 1.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N22"
+    },
+    {
+      "test_case": "bf16_FP4_E1M2",
+      "input_dtype": "bf16",
+      "dst_type": 41,
+      "dst_type_name": "FP4_E1M2",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 0.9999999999999999,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9992638458049102,
+        "max_abs_err": 1.0,
+        "max_rel_err": 1.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N23"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 0.9999999999999999,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9999999999999998,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N24"
+    },
+    {
+      "test_case": "bf16_FP4_E2M1",
+      "input_dtype": "bf16",
+      "dst_type": 40,
+      "dst_type_name": "FP4_E2M1",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 0.9999999999999999,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9999999999999998,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N25"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 0.9999999999999999,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9999999999999998,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N26"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0000000000000002,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9999999999999998,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": false
+      },
+      "overall": "FAIL",
+      "case_dir": "N27"
+    },
+    {
+      "test_case": "bf16_FP8_E5M2",
+      "input_dtype": "bf16",
+      "dst_type": 35,
+      "dst_type_name": "FP8_E5M2",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0000000000000002,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9999999999999998,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": false
+      },
+      "overall": "FAIL",
+      "case_dir": "N28"
+    },
+    {
+      "test_case": "bf16_FP4_E2M1",
+      "input_dtype": "bf16",
+      "dst_type": 40,
+      "dst_type_name": "FP4_E2M1",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0000000000000002,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9999999999999998,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": false
+      },
+      "overall": "FAIL",
+      "case_dir": "N29"
+    },
+    {
+      "test_case": "bf16_FP4_E1M2",
+      "input_dtype": "bf16",
+      "dst_type": 41,
+      "dst_type_name": "FP4_E1M2",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0000000000000002,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9999999999999998,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": false
+      },
+      "overall": "FAIL",
+      "case_dir": "N30"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9998657144146782,
+        "max_abs_err": 224.0,
+        "max_rel_err": 0.5384615384615384,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N31"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9998657144146782,
+        "max_abs_err": 224.0,
+        "max_rel_err": 0.5384615384615384,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N32"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9979897578120729,
+        "max_abs_err": 224.0,
+        "max_rel_err": 0.5555555555555556,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N33"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9979897578120729,
+        "max_abs_err": 224.0,
+        "max_rel_err": 0.5555555555555556,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N34"
+    },
+    {
+      "test_case": "bf16_FP8_E5M2",
+      "input_dtype": "bf16",
+      "dst_type": 35,
+      "dst_type_name": "FP8_E5M2",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9979114768369692,
+        "max_abs_err": 32768.0,
+        "max_rel_err": 0.6,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N35"
+    },
+    {
+      "test_case": "bf16_FP8_E5M2",
+      "input_dtype": "bf16",
+      "dst_type": 35,
+      "dst_type_name": "FP8_E5M2",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9997426585492488,
+        "max_abs_err": 8192.0,
+        "max_rel_err": 0.2,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N36"
+    },
+    {
+      "test_case": "bf16_FP4_E2M1",
+      "input_dtype": "bf16",
+      "dst_type": 40,
+      "dst_type_name": "FP4_E2M1",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9810391174876326,
+        "max_abs_err": 3.0,
+        "max_rel_err": 1.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N37"
+    },
+    {
+      "test_case": "bf16_FP4_E2M1",
+      "input_dtype": "bf16",
+      "dst_type": 40,
+      "dst_type_name": "FP4_E2M1",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9817280153935537,
+        "max_abs_err": 3.0,
+        "max_rel_err": 1.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N38"
+    },
+    {
+      "test_case": "bf16_FP4_E1M2",
+      "input_dtype": "bf16",
+      "dst_type": 41,
+      "dst_type_name": "FP4_E1M2",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9981515812384402,
+        "max_abs_err": 1.0,
+        "max_rel_err": 1.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N39"
+    },
+    {
+      "test_case": "bf16_FP4_E1M2",
+      "input_dtype": "bf16",
+      "dst_type": 41,
+      "dst_type_name": "FP4_E1M2",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9993493678529323,
+        "max_abs_err": 1.0,
+        "max_rel_err": 1.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N40"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9979897578120729,
+        "max_abs_err": 224.0,
+        "max_rel_err": 0.5555555555555556,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N41"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9966992665557797,
+        "max_abs_err": 240.0,
+        "max_rel_err": 1.2222222222222223,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N42"
+    },
+    {
+      "id": "N43",
+      "status": "GOLDEN_ERROR",
+      "reason": "golden script failed",
+      "elapsed": 111,
+      "case_dir": "N43"
+    },
+    {
+      "id": "N44",
+      "status": "GOLDEN_ERROR",
+      "reason": "golden script failed",
+      "elapsed": 113,
+      "case_dir": "N44"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "note": "all-zero output (boundary test)",
+      "case_dir": "N45"
+    },
+    {
+      "id": "N46",
+      "status": "GOLDEN_ERROR",
+      "reason": "golden script failed",
+      "elapsed": 106,
+      "case_dir": "N46"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.998394124688252,
+        "max_abs_err": 224.0,
+        "max_rel_err": 0.5555555555555556,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N47"
+    },
+    {
+      "test_case": "bf16_FP8_E5M2",
+      "input_dtype": "bf16",
+      "dst_type": 35,
+      "dst_type_name": "FP8_E5M2",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9983008342764155,
+        "max_abs_err": 32768.0,
+        "max_rel_err": 0.6,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N48"
+    },
+    {
+      "test_case": "bf16_FP4_E2M1",
+      "input_dtype": "bf16",
+      "dst_type": 40,
+      "dst_type_name": "FP4_E2M1",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9811655779963657,
+        "max_abs_err": 3.0,
+        "max_rel_err": 1.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N49"
+    },
+    {
+      "test_case": "bf16_FP4_E1M2",
+      "input_dtype": "bf16",
+      "dst_type": 41,
+      "dst_type_name": "FP4_E1M2",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9981515812384402,
+        "max_abs_err": 1.0,
+        "max_rel_err": 1.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N50"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9997204695706198,
+        "max_abs_err": 32.0,
+        "max_rel_err": 0.07692307692307693,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N51"
+    },
+    {
+      "test_case": "bf16_FP4_E2M1",
+      "input_dtype": "bf16",
+      "dst_type": 40,
+      "dst_type_name": "FP4_E2M1",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 1.0000000000000002,
+        "max_abs_err": 3.0,
+        "max_rel_err": 1.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N52"
+    },
+    {
+      "test_case": "bf16_FP8_E5M2",
+      "input_dtype": "bf16",
+      "dst_type": 35,
+      "dst_type_name": "FP8_E5M2",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 1.0000000000000002,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N53"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0000000000000002,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9999999983968517,
+        "max_abs_err": 0.03125,
+        "max_rel_err": 1953125000.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N54"
+    },
+    {
+      "test_case": "bf16_FP8_E5M2",
+      "input_dtype": "bf16",
+      "dst_type": 35,
+      "dst_type_name": "FP8_E5M2",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0000000000000002,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9999999974505102,
+        "max_abs_err": 8.0,
+        "max_rel_err": 0.2,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N55"
+    },
+    {
+      "test_case": "bf16_FP4_E2M1",
+      "input_dtype": "bf16",
+      "dst_type": 40,
+      "dst_type_name": "FP4_E2M1",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0000000000000002,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 1.0,
+        "max_abs_err": 2.0,
+        "max_rel_err": 0.5,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N56"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0000000000000002,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9999999983968517,
+        "max_abs_err": 0.03125,
+        "max_rel_err": 1953125000.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N57"
+    },
+    {
+      "test_case": "bf16_FP4_E1M2",
+      "input_dtype": "bf16",
+      "dst_type": 41,
+      "dst_type_name": "FP4_E1M2",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0000000000000002,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N58"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9983755476530739,
+        "max_abs_err": 224.0,
+        "max_rel_err": 0.5555555555555556,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N59"
+    },
+    {
+      "test_case": "bf16_FP8_E5M2",
+      "input_dtype": "bf16",
+      "dst_type": 35,
+      "dst_type_name": "FP8_E5M2",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9983000974515244,
+        "max_abs_err": 32768.0,
+        "max_rel_err": 0.6,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N60"
+    },
+    {
+      "test_case": "bf16_FP4_E2M1",
+      "input_dtype": "bf16",
+      "dst_type": 40,
+      "dst_type_name": "FP4_E2M1",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9819482536831752,
+        "max_abs_err": 3.0,
+        "max_rel_err": 1.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N61"
+    },
+    {
+      "test_case": "bf16_FP4_E1M2",
+      "input_dtype": "bf16",
+      "dst_type": 41,
+      "dst_type_name": "FP4_E1M2",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9981967292819846,
+        "max_abs_err": 1.0,
+        "max_rel_err": 1.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N62"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.996486080158904,
+        "max_abs_err": 240.0,
+        "max_rel_err": 1.2222222222222223,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N63"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 64,
+      "x_out": {
+        "cos_sim": 1.0000000000000002,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9998761362783697,
+        "max_abs_err": 32.0,
+        "max_rel_err": 0.1111111111111111,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N64"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 16,
+      "cols": 16384,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9981394112090168,
+        "max_abs_err": 224.0,
+        "max_rel_err": 0.5555555555555556,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N65"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 1,
+      "cols": 4096,
+      "x_out": {
+        "cos_sim": 1.0,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9998083309108166,
+        "max_abs_err": 32.0,
+        "max_rel_err": 0.1111111111111111,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N66"
+    },
+    {
+      "test_case": "bf16_FP4_E2M1",
+      "input_dtype": "bf16",
+      "dst_type": 40,
+      "dst_type_name": "FP4_E2M1",
+      "rows": 128,
+      "cols": 33,
+      "x_out": {
+        "cos_sim": 1.0000000000000002,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9820796756256268,
+        "max_abs_err": 2.0,
+        "max_rel_err": 1.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N67"
+    },
+    {
+      "test_case": "bf16_FP8_E4M3FN",
+      "input_dtype": "bf16",
+      "dst_type": 36,
+      "dst_type_name": "FP8_E4M3FN",
+      "rows": 128,
+      "cols": 32,
+      "x_out": {
+        "cos_sim": 1.0000000000000002,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "pass": true
+      },
+      "y": {
+        "cos_sim": 0.9999999981560158,
+        "max_abs_err": 0.03125,
+        "max_rel_err": 1953125000.0,
+        "pass": true
+      },
+      "y_scale": {
+        "pass": true
+      },
+      "overall": "PASS",
+      "case_dir": "N68"
+    }
+  ]
+}

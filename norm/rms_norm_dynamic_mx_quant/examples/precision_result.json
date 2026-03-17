@@ -1,0 +1,22 @@
+{
+  "test_case": "bf16_FP4_E2M1",
+  "input_dtype": "bf16",
+  "dst_type": 40,
+  "dst_type_name": "FP4_E2M1",
+  "rows": 4,
+  "cols": 128,
+  "y": {
+    "cos_sim": 0.004205292217032716,
+    "max_abs_err": 9.0,
+    "max_rel_err": 6e+30,
+    "pass": false
+  },
+  "mxscale": {
+    "pass": false
+  },
+  "rstd": {
+    "cos_sim": 1.0,
+    "pass": true
+  },
+  "overall": "FAIL"
+}
