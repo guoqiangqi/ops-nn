@@ -32,24 +32,6 @@
 #include "include/experimental/tensor_api/tensor.h"
 
 
-
-template<typename T>
-struct MyMakeDNLayout {
-__aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
-{
-    return AscendC::Te::MakeDNLayout<T>(row, column);
-}
-};
-
-template<typename T>
-struct MyMakeZnLayout {
-__aicore__ inline static decltype(auto) Execute(size_t row, size_t column)
-{
-    return AscendC::Te::MakeZnLayout<T>(row, column);
-}
-};
-
-
 namespace QuantBatchMatmulV4 {
 
 

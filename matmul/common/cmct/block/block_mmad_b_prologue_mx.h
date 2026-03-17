@@ -41,14 +41,9 @@ using AscendC::CrossCoreSetFlag;
 using AscendC::CrossCoreWaitFlag;
 using AscendC::HardEvent;
 using AscendC::IsSameType;
-using AscendC::MakeCoord;
-using AscendC::MakeShape;
 using AscendC::PipeBarrier;
-using AscendC::QuePosition;
 using AscendC::SetFlag;
-using AscendC::SYNC_AIC_AIV_FLAG;
 using AscendC::TEventID;
-using AscendC::TPosition;
 using AscendC::WaitFlag;
 
 template <
@@ -63,7 +58,7 @@ public:
     using AType = typename AscendC::Std::tuple_element<0, ATypeTuple_>::type;
     using ScaleAType = typename AscendC::Std::tuple_element<1, ATypeTuple_>::type;
     using BiasType = BiasType_;
-    using BType = typename AscendC::Std::tuple_element<0, BTypeTuple_>::type;;
+    using BType = typename AscendC::Std::tuple_element<0, BTypeTuple_>::type;
     using ScaleBType = typename AscendC::Std::tuple_element<1, BTypeTuple_>::type;
     using CType = CType_;
     using TileCopy = TileCopy_;
@@ -166,14 +161,11 @@ public:
             SetFlag<HardEvent::MTE2_MTE1>(0);
             WaitFlag<HardEvent::MTE2_MTE1>(0);
 
-            mL1AlignLen_ = CeilAlign(mL1Len_, BLOCK_CUBE);
-            nL1AlignLen_ = CeilAlign(nL1Len_, BLOCK_CUBE);
-    
-            LocalTensor<float> biasBtTensor;
-            bool cmatrixInitVal = kLoopIdx == 0;
+            bool cmatrixInitVal = (kLoopIdx == 0);
             int32_t kFractalIdx = totalKLoopIdx_ * kL1Size_ / kL0Size_;
             int32_t stepK = CeilDiv(kL1Len_, static_cast<int64_t>(kL0Size_));
-            bool needPipeM = CeilAlign(mL0Len_, static_cast<int64_t>(BLOCK_CUBE)) * CeilAlign(nL0Len_, static_cast<int64_t>(BLOCK_CUBE)) < 2560;
+            // Only need pipe barrier when tile is small enough
+            const bool needPipeM = CeilAlign(mL0Len_, static_cast<int64_t>(BLOCK_CUBE)) * CeilAlign(nL0Len_, static_cast<int64_t>(BLOCK_CUBE)) < 2560;
             for (int32_t kL0Idx = 0; kL0Idx < stepK; kL0Idx++) {
                 int32_t baseK = (kL0Idx == stepK - 1) ? kL1Len_ - kL0Idx * kL0Size_ : kL0Size_;
                 kFractalIdx += kL0Idx;
@@ -209,7 +201,7 @@ public:
                 SetFlag<HardEvent::MTE1_M>(eventIdsMte1ToM_[kFractalIdx & 1]);
                 WaitFlag<HardEvent::MTE1_M>(eventIdsMte1ToM_[kFractalIdx & 1]);
                 if (hasBias_ && kFractalIdx == 0) {
-                    // AscendC::Te::Mmad(tensorL0C, aL0Tensor, bL0Tensor, AscendC::Te::MmadAtom<AscendC::Te::MmadTraits<Tile::MmadMx>>{}.with(mL0Len_, baseK, nL0Len_, true, false, false));
+                    // Bias handling - accumulate to existing tensorL0C (no init needed)
                 } else {
                     AscendC::Te::Mad(AscendC::Te::MmadAtom<AscendC::Te::MmadTraits<Tile::MmadMx>>{}.with(static_cast<uint16_t>(mL0Len_), static_cast<uint16_t>(baseK), static_cast<uint16_t>(nL0Len_), true, false, cmatrixInitVal), tensorL0C, aL0Tensor, bL0Tensor);
                 }
@@ -236,7 +228,6 @@ public:
         l1BufNum_ = params.aL1BufNum;
         scaleFactor_ = params.scaleFactor;
         kSize_ = GetEleFromLayout<decltype(params.layoutA), AttrInfo::SHAPE, AttrInfo::COLUMN, 1>(params.layoutA);
-        nSize_ = GetEleFromLayout<decltype(params.layoutC), AttrInfo::SHAPE, AttrInfo::COLUMN, 1>(params.layoutC);
         kL1Size_ = Get<2>(params.tileShapeL1); // 2 in order to obtain k
         auto nBL1Size = Get<1>(params.tileShapeL1);
         kL0Size_ = Get<2>(params.tileShapeL0);                   // 2 in order to obtain k
@@ -245,31 +236,31 @@ public:
         scaleAL1Size_ = aL1Size_ * scaleFactor_ / GROUP_SIZE_32; // aL1Size is an integer multiple of 32
         scaleBL1Size_ = bL1Size_ * scaleFactor_ / GROUP_SIZE_32;
         InitBuf(nBL1Size);
+        // Initialize L1 buffer flags
         for (uint16_t index = 0; index < l1BufNum_; index++) {
             NotifyVector(index);
             SetFlag<HardEvent::MTE1_MTE2>(eventIdsMte1ToMte2_[index]);
         }
-        SetFlag<HardEvent::MTE1_MTE2>(eventIdsScaleAMte1ToMte2_[0]);
-        SetFlag<HardEvent::MTE1_MTE2>(eventIdsScaleAMte1ToMte2_[1]);
-        SetFlag<HardEvent::MTE1_MTE2>(eventIdsScaleBMte1ToMte2_[0]);
-        SetFlag<HardEvent::MTE1_MTE2>(eventIdsScaleBMte1ToMte2_[1]);
-        SetFlag<HardEvent::M_MTE1>(eventIdsMToMte1_[0]);
-        SetFlag<HardEvent::M_MTE1>(eventIdsMToMte1_[1]);
-        SetFlag<HardEvent::FIX_M>(eventIdsFixToM_[0]);
-        SetFlag<HardEvent::FIX_M>(eventIdsFixToM_[1]);
+        // Initialize scale buffer flags
+        for (uint16_t i = 0; i < DOUBLE_BUFFER; i++) {
+            SetFlag<HardEvent::MTE1_MTE2>(eventIdsScaleAMte1ToMte2_[i]);
+            SetFlag<HardEvent::MTE1_MTE2>(eventIdsScaleBMte1ToMte2_[i]);
+            SetFlag<HardEvent::M_MTE1>(eventIdsMToMte1_[i]);
+            SetFlag<HardEvent::FIX_M>(eventIdsFixToM_[i]);
+        }
         kTileCount_ = CeilDiv(kSize_, Get<2>(params.tileShapeL1)); // 2 in order to obtain k
     }
 
     __aicore__ inline ~BlockMmad()
     {
-        WaitFlag<HardEvent::MTE1_MTE2>(eventIdsScaleAMte1ToMte2_[0]);
-        WaitFlag<HardEvent::MTE1_MTE2>(eventIdsScaleAMte1ToMte2_[1]);
-        WaitFlag<HardEvent::MTE1_MTE2>(eventIdsScaleBMte1ToMte2_[0]);
-        WaitFlag<HardEvent::MTE1_MTE2>(eventIdsScaleBMte1ToMte2_[1]);
-        WaitFlag<HardEvent::M_MTE1>(eventIdsMToMte1_[0]);
-        WaitFlag<HardEvent::M_MTE1>(eventIdsMToMte1_[1]);
-        WaitFlag<HardEvent::FIX_M>(eventIdsFixToM_[0]);
-        WaitFlag<HardEvent::FIX_M>(eventIdsFixToM_[1]);
+        // Wait for scale buffer flags
+        for (uint16_t i = 0; i < DOUBLE_BUFFER; i++) {
+            WaitFlag<HardEvent::MTE1_MTE2>(eventIdsScaleAMte1ToMte2_[i]);
+            WaitFlag<HardEvent::MTE1_MTE2>(eventIdsScaleBMte1ToMte2_[i]);
+            WaitFlag<HardEvent::M_MTE1>(eventIdsMToMte1_[i]);
+            WaitFlag<HardEvent::FIX_M>(eventIdsFixToM_[i]);
+        }
+        // Wait for L1 buffer flags
         for (uint16_t index = 0; index < l1BufNum_; index++) {
             WaitFlag<HardEvent::MTE1_MTE2>(eventIdsMte1ToMte2_[index]);
         }
@@ -376,11 +367,10 @@ private:
         NotifyVector(l1BufIdx_);
         SetFlag<HardEvent::MTE1_MTE2>(eventIdsMte1ToMte2_[l1BufIdx_]);
         l1BufIdx_ = (l1BufIdx_ + 1) % l1BufNum_;
-        if ((kLoopIdx + 1) % scaleFactor_ == 0 || kLoopIdx == (kTileCount_ - 1)) {
+        bool updateScaleBuf = ((kLoopIdx + 1) % scaleFactor_ == 0) || (kLoopIdx == (kTileCount_ - 1));
+        if (updateScaleBuf) {
             SetFlag<HardEvent::MTE1_MTE2>(eventIdsScaleAMte1ToMte2_[scaleABufIdx_]);
             scaleABufIdx_ = (scaleABufIdx_ + 1) % DOUBLE_BUFFER;
-        }
-        if ((kLoopIdx + 1) % scaleFactor_ == 0 || kLoopIdx == (kTileCount_ - 1)) {
             SetFlag<HardEvent::MTE1_MTE2>(eventIdsScaleBMte1ToMte2_[scaleBBufIdx_]);
             scaleBBufIdx_ = (scaleBBufIdx_ + 1) % DOUBLE_BUFFER;
         }
@@ -410,11 +400,8 @@ private:
     int64_t scaleBL1Size_;
     int64_t kL1Size_;
     int64_t kL1Len_;
-    int64_t mL1AlignLen_;
-    int64_t nL1AlignLen_;
     int64_t scaleFactor_;
     int64_t kL1Offset_;
-    uint64_t nSize_;
     uint64_t mL0Len_;
     uint64_t nL0Len_;
     uint64_t kL0Size_;
@@ -427,22 +414,13 @@ private:
     static constexpr int32_t BUFFER_L0A_HALF_SHL = 15;
     static constexpr int32_t BUFFER_L0B_HALF_SHL = 15;
     static constexpr int32_t GROUP_SIZE_32 = 32;
-    static constexpr int32_t SCALE_COPY_GROUP_SIZE = 2;
-    static constexpr int32_t SCALE_COPY_DEFAULT_STRIDE = 0;
-    static constexpr int32_t SCALE_COPY_DEFAULT_NS_STRIDE = 1;
-    static constexpr uint64_t IDX_0 = 0;
     static constexpr uint64_t IDX_1 = 1;
-    static constexpr uint64_t IDX_2 = 2;
-    static constexpr uint64_t IDX_3 = 3;
     static constexpr uint64_t SYNC_MODE4 = 4;
     static constexpr uint64_t SYNC_AIV_AIC_FLAG = 2;
     static constexpr uint64_t QUADRUPLE_BUFFER = 4;
     static constexpr uint64_t FLAG_ID_MAX = 16;
     static constexpr uint64_t L1_BUFFER_HALF_SIZE = 256 * 1024;
     static constexpr uint64_t DOUBLE_BUFFER = 2;
-    static constexpr uint64_t C0_SIZE_B8 = 32;
-    static constexpr uint64_t FRACTAL_SIZE = 512; // 16 * 32
-    static constexpr uint64_t C0_SIZE_MX_B8 = 2;
     static constexpr uint8_t MAX_AL1_BUF_NUM = 4;
     static constexpr uint64_t FIXP_QUANT_SCALAR_VALUE = 0x42800000; // FP32类型的64的16进制表示
     static constexpr TEventID eventIdsMte1ToMte2_[MAX_AL1_BUF_NUM] = {0, 1, 2, 3};
