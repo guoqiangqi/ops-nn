@@ -15,6 +15,7 @@
  */
 
 #include "adaptive_avg_pool3d_grad_ncdhw_small_kernel_tiling.h"
+#include <iostream>
 
 namespace optiling {
 using namespace AdaptiveAvgPool3dGradOp;
@@ -130,10 +131,13 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     int64_t dStageBytes =
         highAxisAligned_ * outputRowNumAligned_ * sizeof(T);
 
-    printf("inputBytes=%ld wStageBytes=%ld hStageBytes=%ld dStageBytes=%ld\n",
-        inputBytes, wStageBytes, hStageBytes, dStageBytes);
-    printf("gradInputBufferSize_=%ld outputBufferSize_=%ld\n",
-        gradInputBufferSize, outputBufferSize);
+    std::cout << "[UBCheck] inputBytes=" << inputBytes
+            << ", wStageBytes=" << wStageBytes
+            << ", hStageBytes=" << hStageBytes
+            << ", dStageBytes=" << dStageBytes
+            << ", gradInputBufferSize_=" << splitData.gradInputBufferSize
+            << ", outputBufferSize_=" << splitData.outputBufferSize
+            << std::endl;
 }
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
