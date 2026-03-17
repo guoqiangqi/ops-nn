@@ -54,7 +54,7 @@ constexpr uint32_t DOUBLE = 2;
 constexpr uint32_t THREE = 3;
 constexpr uint32_t TEN = 10;
 constexpr uint64_t SIMD_RESERVED_SIZE = static_cast<uint64_t>(8) * 1024;
-static constexpr uint64_t BASE_A_SIZE = 512;
+static constexpr uint64_t BASE_A_SIZE = 4096;
 static constexpr uint64_t BASE_BLOCK_SIZE = 1024;
 static constexpr uint64_t COL_LIMIT_SIZE = 1024;
 static constexpr uint32_t SORT_STAT_PADDING = 64;
@@ -186,7 +186,7 @@ ge::graphStatus ScatterAddTiling::GetShapeAttrsInfo()
     auto updateShape = updates->GetStorageShape();
     updatesSize_ = updateShape.GetShapeSize();
     uint64_t updateDims = updateShape.GetDimNum();
-    if (updateDims == 0) {
+    if ((updateDims == 1 && updatesSize_ == 1) || updateDims == 0) {
         isUpdateScalar_ = 1;
     } else {
         OP_CHECK_IF(CheckUpdatesShape(varShape, indiceShape, updateShape) != ge::GRAPH_SUCCESS,
