@@ -150,7 +150,11 @@ def parse_pads(pads):
 
 
 def conv3d_backprop_filter_v2_golden(x, out_backprop,
-                                      filter_size=None, strides=None, pads=None, dilations=None, groups=1,
+                                      filter_size=None, 
+                                      strides=None, 
+                                      pads=None, 
+                                      dilations=None, 
+                                      groups=1,
                                       **kwargs):
     x_dtype = x.dtype
     out_backprop_dtype = out_backprop.dtype
@@ -166,10 +170,7 @@ def conv3d_backprop_filter_v2_golden(x, out_backprop,
     x = x.astype(calc_dtype)
     out_backprop = out_backprop.astype(calc_dtype)
     
-    input_format = kwargs.get('input_formats', ['NDHWC'])[0]
-    supported_input_formats = ['NDHWC', 'NCDHW']
-    if input_format not in supported_input_formats:
-        raise ValueError(f"Unsupported input format: {input_format}. Supported: {supported_input_formats}")
+    input_format = kwargs.get('input_formats', ['NCDHW'])[0]
     
     if strides is None:
         strides = [1, 1, 1]
@@ -233,7 +234,6 @@ def conv3d_backprop_filter_v2_golden(x, out_backprop,
             tensor_dy,
             strides=[1, stride_d, stride_h, stride_w, 1],
             padding=padding,
-            data_format="NDHWC",
             dilations=[1, 1, 1, 1, 1]
         )
         

@@ -19,9 +19,29 @@ __golden__ = {
 }
 
 
-BFLOAT16 = np.dtype('bfloat16')
-HIFLOAT8 = np.dtype('float8_e5m2')
-FLOAT8_E4M3FN = np.dtype('float8_e4m3fn')
+def convert_output_dtype(out, output_dtype, enable_hf32=False):
+
+    BFLOAT16 = np.dtype('bfloat16')
+    HIFLOAT8 = np.dtype('float8_e5m2')
+    FLOAT8_E4M3FN = np.dtype('float8_e4m3fn')
+    
+    if output_dtype == "float16":
+        out = due_fp16_overflow(out).astype(np.float16)
+    elif output_dtype == "float32":
+        out = out.astype(np.float32)
+        if enable_hf32:
+            out = simulate_hf32_precision(out)
+    elif output_dtype == "bfloat16":
+        out = due_fp16_overflow(out).astype(BFLOAT16)
+    elif output_dtype == "hifloat8":
+        out = out.astype(HIFLOAT8)
+    else:
+        raise ValueError(
+            f"Unsupported output dtype: {output_dtype}. "
+            "Supported dtypes: float16, float32, bfloat16, hifloat8"
+        )
+
+    return out
 
 
 def is_ascend950():
@@ -169,7 +189,7 @@ def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter,
     input_dtypes = kwargs.get('input_dtypes', ['float16'])
     output_dtypes = kwargs.get('output_dtypes', ['float16'])
     
-    data_format = input_formats[0]
+    input_format, filter_format = input_formats[0], input_formats[1]
     output_format = output_formats[0]
     
     out_backprop_dtype = out_backprop.dtype
@@ -238,15 +258,15 @@ def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter,
         pad_val = int(pads)
         pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = pad_val
     
-    if data_format == "NCDHW":
+    if filter_format == "NCDHW":
         filter_n, filter_c, filter_d, filter_h, filter_w = filter.shape
-    elif data_format == "NDHWC":
+    elif filter_format == "NDHWC":
         filter_n, filter_d, filter_h, filter_w, filter_c = filter.shape
     else:
-        raise ValueError("Unsupported data_format: {}".format(data_format))
+        raise ValueError("Unsupported filter_format: {}".format(filter_format))
     
     if input_size is None:
-        if data_format == "NCDHW":
+        if input_format == "NCDHW":
             batch_size = out_backprop.shape[0]
             input_d = out_backprop.shape[2] * stride_d + (filter_d - 1) * dilation_d - pad_d_front - pad_d_back + output_padding_d
             input_h = out_backprop.shape[3] * stride_h + (filter_h - 1) * dilation_h - - pad_top - pad_bottom + output_padding_h
@@ -264,7 +284,7 @@ def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter,
     filter_torch = torch.from_numpy(filter)
     out_backprop_torch = torch.from_numpy(out_backprop)
     
-    if data_format == "NDHWC":
+    if filter_format == "NDHWC":
         filter_torch = filter_torch.permute(4, 3, 0, 1, 2)
         out_backprop_torch = out_backprop_torch.permute(0, 4, 1, 2, 3)
     
@@ -286,24 +306,14 @@ def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter,
         bias = bias.astype(calc_dtype)
         bias_torch = torch.from_numpy(bias)
         y_torch = y_torch + bias_torch.view(1, -1, 1, 1, 1)
-    
+    out = y_torch.numpy()
+
+    output_dtypes = kwargs.get("output_dtypes", ["float32"])
     output_dtype = output_dtypes[0]
-    
-    if output_dtype == 'float16':
-        out = due_fp16_overflow(y_torch.numpy()).astype(np.float16)
-    elif output_dtype == 'float32':
-        out = y_torch.numpy().astype(np.float32)
-    elif output_dtype == 'bfloat16':
-        out = due_fp16_overflow(y_torch.numpy()).astype(BFLOAT16)
-    elif output_dtype == 'hifloat8':
-        out = y_torch.numpy().astype(HIFLOAT8)
-    elif output_dtype == 'float8_e4m3fn':
-        out = y_torch.numpy().astype(FLOAT8_E4M3FN)
-    else:
-        raise ValueError(
-                    f"Unsupported output dtype: {output_dtype}. "
-                    "Supported dtypes: float16, float32, bfloat16, hifloat8, float8_e4m3fn"
-                    )
+    output_formats = kwargs.get("output_formats", ["NCHW"])
+    output_format = output_formats[0]
+
+    out = convert_output_dtype(out, output_dtype, enable_hf32=False)
 
     if output_format != "NCDHW":
         target_shape = kwargs.get('stc_outputs', None)
