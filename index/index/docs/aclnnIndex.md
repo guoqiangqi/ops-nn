@@ -74,7 +74,7 @@ aclnnStatus aclnnIndex(
         <td>输入</td>
         <td>输入张量。</td>
         <td>-</td>
-        <td>FLOAT、FLOAT16、BFLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL</td>
+        <td>FLOAT、FLOAT16、BFLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL、COMPLEX64</td>
         <td>ND</td>
         <td>1-8</td>
         <td>√</td>

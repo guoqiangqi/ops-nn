@@ -37,7 +37,7 @@
       <td>x</td>
       <td>输入</td>
       <td>输入数据。</td>
-      <td>FLOAT、FLOAT16、BFLOAT16、INT32、INT64、INT8、UINT8、BOOL</td>
+      <td>FLOAT、FLOAT16、BFLOAT16、INT32、INT64、INT8、UINT8、BOOL、COMPLEX64</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -64,7 +64,7 @@
       <td>y</td>
       <td>输出</td>
       <td>根据索引取出后的数据。</td>
-      <td>FLOAT、FLOAT16、BFLOAT16、INT32、INT64、INT8、UINT8、BOOL</td>
+      <td>FLOAT、FLOAT16、BFLOAT16、INT32、INT64、INT8、UINT8、BOOL、COMPLEX64</td>
       <td>ND</td>
     </tr>
   </tbody></table>
