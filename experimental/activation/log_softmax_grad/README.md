@@ -23,10 +23,10 @@
 ##### 1.2.2.1 TBE 算子支持的数据类型和数据格式
 
 **数据类型（dtype）支持**:
-- 输入 `x`: float16, float32（logsoftmax 前向输出）
-- 输入 `grad`: float16, float32（上游梯度）
-- 输出 `y`: float16, float32（输入梯度）
-- 算子定义中还支持 bfloat16（在 Ascend 910B/910C 等平台）
+- 输入 `x`: float16, float32, bfloat16（logsoftmax 前向输出）
+- 输入 `grad`: float16, float32, bfloat16（上游梯度）
+- 输出 `y`: float16, float32, bfloat16（输入梯度）
+- **精度处理策略**: 对于 `float16` 和 `bfloat16` 数据类型，会自动转换为 `float32` 进行计算，计算完成后再转换回原数据类型，以保证数值精度和稳定性
 
 **数据格式（format）支持**:
 根据 TBE 源码 `op_select_format` 函数，支持以下格式组合：
@@ -53,33 +53,27 @@ grad_x = grad - exp(x) * sum(grad, axis)
 
 **详细实现流程**（基于 `log_softmax_grad_compute` 函数）:
 
-1. **输入预处理**:
-   - 读取输入 `x` 和 `grad` 的 shape
-   - 如果两者 shape 不一致，调用 `shape_util.broadcast_shapes` 进行广播
-   - 使用 `tbe.broadcast` 将两个输入张量广播到相同 shape
-
-2. **精度提升**:
+1. **精度提升判断**:
    - 当输入为 `float16` 且平台支持 `float32` 计算时（通过 `api_check_support` 检查）
    - 使用 `tbe.cast_to` 将 `x` 和 `grad` 提升到 `float32` 进行计算
    - 设置标志位 `has_improve_precision = True`
 
-3. **计算 exp(x)**:
+2. **计算 exp(x)**:
    - 计算 `exp_x = tbe.vexp(x)`
    - 由于 `x` 是 logsoftmax 输出（对数值），`exp(x)` 就是 softmax 输出
 
-4. **轴向归约求和**:
+3. **轴向归约求和**:
    - 计算 `sum_grad = tbe.sum(grad, axis=axis, keepdims=True)`
    - `keepdims=True` 保持归约轴的维度为 1，便于后续广播
 
-5. **广播归约结果**:
-   - 如果输入发生过 shape 广播：`sum_grad_broadcast = tbe.broadcast(sum_grad, shape)`
-   - 否则：`sum_grad_broadcast = tbe.broadcast(sum_grad, shape_input)`
+4. **广播归约结果**:
+   - `sum_grad_broadcast = tbe.broadcast(sum_grad, shape_input)`
    - 将归约后的值广播回原始 shape
 
-6. **计算 exp(x) * sum(grad)**:
+5. **计算 exp(x) * sum(grad)**:
    - 计算 `exp_sum = tbe.vmul(exp_x, sum_grad_broadcast)`
 
-7. **最终梯度计算**:
+6. **最终梯度计算**:
    - 计算 `grad_x = tbe.vsub(grad, exp_sum)`
    - 如果启用了精度提升且输出要求 `float16`，则转换回 `float16`
 
@@ -87,12 +81,7 @@ grad_x = grad - exp(x) * sum(grad, axis)
 
 ```mermaid
 flowchart TD
-    A[开始: 输入 x logsoftmax输出, grad 上游梯度, axis] --> B{shape 一致?}
-    B -->|否| C[调用 shape_util.broadcast_shapes]
-    B -->|是| D[使用原始 shape]
-    C --> E[tbe.broadcast x 和 grad]
-    D --> F{dtype == float16 且支持 float32 计算?}
-    E --> F
+    A[开始: 输入 x logsoftmax输出, grad 上游梯度, axis] --> F{dtype == float16 且支持 float32 计算?}
 
     F -->|是| G[cast_to float32<br/>has_improve_precision = True]
     F -->|否| H[保持原 dtype]
@@ -102,12 +91,9 @@ flowchart TD
 
     I --> J[sum_grad = sum grad, axis, keepdims=True]
 
-    J --> K{发生过 shape 广播?}
-    K -->|是| L[broadcast sum_grad 到 shape_max]
-    K -->|否| M[broadcast sum_grad 到 shape_input]
+    J --> M[broadcast sum_grad 到 shape_input]
 
-    L --> N[exp_sum = vmul exp_x, sum_grad_broadcast]
-    M --> N
+    M --> N[exp_sum = vmul exp_x, sum_grad_broadcast]
 
     N --> O[grad_x = vsub grad, exp_sum]
 
@@ -122,8 +108,9 @@ flowchart TD
 **关键实现细节**:
 - TBE 使用 `tbe.vexp` 计算指数函数
 - TBE 使用 `tbe.sum` 进行向量归约，支持多轴和 keepdims
-- 广播逻辑通过 `shape_util` 模块统一处理
+- 使用 `tbe.broadcast` 将归约结果广播回原始 shape
 - 精度提升策略依赖平台能力检查（`api_check_support`）
+- 对于 `float16` 和 `bfloat16` 数据类型，会自动提升到 `float32` 进行计算以保证数值精度
 
 ---
 
@@ -392,12 +379,14 @@ if (tileDataNum >= axisSize) {
 |---------|------------|--------------|-----------|
 | float32 | 8 | 24KB | 6144 |
 | float16 | 10 | 19.2KB | 9600 (转 float32 后) |
+| bfloat16 | 10 | 19.2KB | 9600 (转 float32 后) |
 
 **内存优化策略**:
 1. **双缓冲 Pipeline**: 使用 `BUFFER_NUM = 2` 实现 CopyIn、Compute、CopyOut 并行
-2. **Buffer 复用**: float16 路径中，`tmpXF32` 在计算完成后被复用存储 `gradXF32`
+2. **Buffer 复用**: float16/bfloat16 路径中，`tmpXF32` 在计算完成后被复用存储 `gradXF32`
 3. **Tile 对齐**: 强制 `tileDataNum` 为 `axisSize` 的倍数，避免跨行切分
 4. **TBuf 管理**: 临时变量使用 TBuf 而非队列，减少 UB 占用
+5. **精度提升**: float16/bfloat16 输入自动转换为 float32 进行计算，确保数值精度
 
 ##### 3.2.1.3 Tiling Key 规划策略
 
@@ -608,9 +597,9 @@ outQY.FreeTensor(yLocal);
 **关键优化点**:
 1. **行级归约**: 每次处理一行，避免跨行数据依赖
 2. **标量累加**: 使用 `GetValue` 逐元素累加，确保数值稳定性
-3. **Buffer 复用**: `tmpXF32` 在 float16 路径中被复用存储 `gradXF32`
+3. **Buffer 复用**: `tmpXF32` 在 float16/bfloat16 路径中被复用存储 `gradXF32`
 4. **特殊情况处理**: `axisSize == 1` 时直接输出 0，避免无效计算
-5. **精度保护**: float16/bfloat16 自动提升到 float32 计算
+5. **精度保护**: float16/bfloat16 输入自动提升到 float32 计算，输出时转换回原数据类型
 
 ##### 3.2.2.2 AscendC 实现流程图
 
