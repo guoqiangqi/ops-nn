@@ -98,7 +98,7 @@ ge::graphStatus SigmoidCrossEntropyWithLogitsTiling::SetTilingData() {
     tilingContext_->SetTilingKey(tilingKey_);
 
     uint32_t blockDim = static_cast<uint32_t>(tiling_->elewiseTiling.blockNum);
-    OP_CHECK_IF(blockDim <= 0, OP_LOGE(tilingContext_, "Get blockDim failed"),
+    OP_CHECK_IF(blockDim == 0, OP_LOGE(tilingContext_, "Get blockDim failed, blockDim is 0"),
                 return ge::GRAPH_FAILED);
     tilingContext_->SetBlockDim(blockDim);
     return ge::GRAPH_SUCCESS;
