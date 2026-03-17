@@ -39,8 +39,8 @@ static const std::initializer_list<op::DataType> x1_SUPPORT_LIST = {
     DataType::DT_FLOAT8_E5M2, DataType::DT_FLOAT8_E4M3FN};
 static const std::initializer_list<op::DataType> x2_SUPPORT_LIST = {
     DataType::DT_FLOAT8_E5M2, DataType::DT_FLOAT8_E4M3FN};
-static const std::initializer_list<op::DataType> x1_SCALE_SUPPORT_LIST = {DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> x2_SCALE_SUPPORT_LIST = {DataType::DT_FLOAT};
+static const std::initializer_list<op::DataType> x1_SCALE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT8_E8M0};
+static const std::initializer_list<op::DataType> x2_SCALE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT8_E8M0};
 static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_BF16};
 static constexpr size_t EXPECTED_DIM = 3;
 static constexpr size_t EXPECTED_SCALE_DIM = 1;
@@ -338,7 +338,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulGetWorkspaceSize(
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Not support bias!");
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if(InferGroupSize(groupSize, x1Scale, x2Scale)){
+    if(!InferGroupSize(groupSize, x1Scale, x2Scale)){
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The group_size is invalid!");
         return ACLNN_ERR_PARAM_INVALID;
     }
