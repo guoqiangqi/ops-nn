@@ -356,8 +356,8 @@ void Conv3DDWV2BasicBlockTiling::AdjustBaseNForStreamK()
         return;
     }
 
-    uint32_t alignedSingleCoreN = Ops::Base::CeilAlign(blockTiling_.singleCoreN, static_cast<uint32_t>(BLOCK_CUBE));
-    blockTiling_.blockBaseN = std::min(blockTiling_.blockBaseN, alignedSingleCoreN);
+    uint64_t alignedSingleCoreN = Ops::Base::CeilAlign(blockTiling_.singleCoreN, static_cast<uint64_t>(BLOCK_CUBE));
+    blockTiling_.blockBaseN = std::min(static_cast<uint64_t>(blockTiling_.blockBaseN), alignedSingleCoreN);
 
     if (blockTiling_.blockBaseM * blockTiling_.blockBaseN * DB_ON * L0C_DTYPE_BYTE <= L0C_SIZE) {
         blockTiling_.dbL0C = DB_ON;
