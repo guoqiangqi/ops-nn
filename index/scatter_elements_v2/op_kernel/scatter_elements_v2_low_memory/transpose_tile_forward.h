@@ -223,23 +223,31 @@ private:
     }
 
     __aicore__ inline void DoTileTranspose(uint32_t startCol, uint32_t taskCols, uint32_t startRow, uint32_t taskRows) {
-        uint32_t colBlocks = taskCols / BASE_TILE_SIZE;
-        uint32_t colLeft = taskCols % BASE_TILE_SIZE;
-        uint32_t rowBlocks = taskRows / BASE_TILE_SIZE;
-        uint32_t rowLeft = taskRows % BASE_TILE_SIZE;
+        uint32_t colTileSize = BASE_TILE_SIZE;
+        uint32_t rowTileSize = BASE_TILE_SIZE;
+        uint32_t taskRowsAligned = (taskRows + 32 - 1) / 32 * 32;
+        uint32_t multiple = BASE_TILE_SIZE / taskRowsAligned;
+        multiple = multiple > 0 ? multiple : 1;
+        colTileSize = colTileSize * multiple;
+        rowTileSize = rowTileSize / multiple;
+
+        uint32_t colBlocks = taskCols / colTileSize;
+        uint32_t colLeft = taskCols % colTileSize;
+        uint32_t rowBlocks = taskRows / rowTileSize;
+        uint32_t rowLeft = taskRows % rowTileSize;
         
         for (uint32_t rowBlockIdx = 0; rowBlockIdx <= rowBlocks; rowBlockIdx++) {
             if (rowBlockIdx == rowBlocks && rowLeft == 0) {
                 break;
             }
-            uint32_t rowSize = (rowBlockIdx == rowBlocks ? rowLeft : BASE_TILE_SIZE); 
+            uint32_t rowSize = (rowBlockIdx == rowBlocks ? rowLeft : rowTileSize); 
             for (uint32_t colBlockIdx = 0; colBlockIdx <= colBlocks; colBlockIdx++) {
                 if (colBlockIdx == colBlocks && colLeft == 0) {
                     break;
                 }
-                uint32_t colSize = (colBlockIdx == colBlocks ? colLeft : BASE_TILE_SIZE); 
-                uint32_t srcOffset = ((startRow + rowBlockIdx * BASE_TILE_SIZE) * this->cols + this->tileStartCol + startCol + colBlockIdx * BASE_TILE_SIZE);
-                uint32_t dstOffset = ((startCol + colBlockIdx * BASE_TILE_SIZE) * this->rows + rowBlockIdx * BASE_TILE_SIZE + startRow);
+                uint32_t colSize = (colBlockIdx == colBlocks ? colLeft : colTileSize); 
+                uint32_t srcOffset = ((startRow + rowBlockIdx * rowTileSize) * this->cols + this->tileStartCol + startCol + colBlockIdx * colTileSize);
+                uint32_t dstOffset = ((startCol + colBlockIdx * colTileSize) * this->rows + rowBlockIdx * rowTileSize + startRow);
                 this->LoadDataToUb(srcOffset, rowSize, colSize, this->cols);
                 PIPE_MTE2_S();
                 this->DoTranspose(rowSize, colSize);
