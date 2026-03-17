@@ -462,7 +462,6 @@ protected:
         matmulToMulBasicData.baseK = runInfo_.toMulInfo.baseK;
         matmulToMulBasicData.tailK = runInfo_.toMulInfo.tailK;
         matmulToMulBasicData.loopK = runInfo_.toMulInfo.loopK;
-        matmulToMulBasicData.hasBias = args_.hasBias;
         return ge::GRAPH_SUCCESS;
     }
 

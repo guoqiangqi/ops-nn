@@ -55,10 +55,12 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(0x1);
         AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(0x0);
         AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(0x1);
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(0x3);
     }
 
     __aicore__ inline ~BlockMmad()
     {
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(0x3);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(0x0);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(0x1);
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(0x0);
@@ -76,8 +78,7 @@ public:
         tailMN_ = baseMN_;
         baseK_ = Get<DIMENSION_BASE_K>(blockInfo);
         currentK_ = baseK_;
-        tailK_ =
-            Get<DIMENSION_TAIL_K>(blockInfo) == 0 ? baseK_ : Get<DIMENSION_TAIL_K>(blockInfo);
+        tailK_ = Get<DIMENSION_TAIL_K>(blockInfo) == 0 ? baseK_ : Get<DIMENSION_TAIL_K>(blockInfo);
         loopK_ = loopK;
         hasBias_ = hasBias;
         dataCopyMode_ = dataCopyMode;
@@ -125,10 +126,14 @@ public:
         const AscendC::GlobalTensor<float>& bGlobal, const AscendC::LocalTensor<float>& bubLocal)
     {
         if (dataCopyMode_) {
-            AscendC::DataCopyPadExtParams<float> copyPadParams{false, 0, 0, 0};
+            uint32_t alignMN = AscendC::CeilAlign(tailMN_, ALIGN_NUM);
+            uint8_t rightPadding = static_cast<uint8_t>(alignMN - tailMN_);
+            AscendC::DataCopyPadExtParams<float> copyPadParams{true, 0, rightPadding, 0};
             uint32_t srcStride = static_cast<uint32_t>((shapeMN_ - tailMN_) * sizeof(float));
+            uint32_t dstStride = static_cast<uint32_t>((baseMN_ - tailMN_) / ALIGN_NUM);
             AscendC::DataCopyExtParams copyParams{
-                static_cast<uint16_t>(currentK_), static_cast<uint32_t>(tailMN_ * sizeof(float)), srcStride, 0, 0};
+                static_cast<uint16_t>(currentK_), static_cast<uint32_t>(tailMN_ * sizeof(float)), srcStride, dstStride,
+                0};
             AscendC::DataCopyPad(bubLocal, bGlobal, copyParams, copyPadParams);
         } else {
             uint32_t alignK = AscendC::CeilAlign(currentK_, ALIGN_NUM);
@@ -141,6 +146,14 @@ public:
                 0};
             AscendC::DataCopyPad(bubLocal, bGlobal, copyParams, copyPadParams);
         }
+    }
+
+    __aicore__ inline void CopyInBias(
+        const AscendC::GlobalTensor<float>& biasGlobal, const AscendC::LocalTensor<float>& biasubLocal)
+    {
+        AscendC::DataCopyPadExtParams<float> copyPadParams{false, 0, 0, 0};
+        AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(tailMN_ * sizeof(float)), 0, 0, 0};
+        AscendC::DataCopyPad(biasubLocal, biasGlobal, copyParams, copyPadParams);
     }
 
     __aicore__ inline void AivProcess(uint64_t ubOffsetA, uint64_t ubOffsetB, uint64_t ubOffsetC)
@@ -162,7 +175,7 @@ public:
 
     __aicore__ inline void operator()(
         const AscendC::GlobalTensor<float>& cGlobal, const AscendC::GlobalTensor<float>& aGlobal,
-        const AscendC::GlobalTensor<float>& bGlobal)
+        const AscendC::GlobalTensor<float>& bGlobal, const AscendC::GlobalTensor<float>& biasGlobal)
     {
         // 这些地址偏移可以在tiling侧算好
         uint64_t ubOffsetAPing = 0;
@@ -171,6 +184,7 @@ public:
         uint64_t ubOffsetBPong = baseMN_ * baseK_ + ubOffsetAPong;
         uint64_t ubOffsetC = baseMN_ * baseK_ + ubOffsetBPong;
         uint64_t ubOffsetOut = baseMN_ * baseK_ + ubOffsetC;
+        uint64_t ubOffsetBias = baseMN_ + ubOffsetOut;
         uint64_t ubOffsetA[] = {ubOffsetAPing, ubOffsetAPong};
         uint64_t ubOffsetB[] = {ubOffsetBPing, ubOffsetBPong};
         constexpr bool isReuse = true;
@@ -214,6 +228,15 @@ public:
             uint32_t shape[] = {static_cast<uint32_t>(baseMN_), static_cast<uint32_t>(baseK_)};
             AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, isReuse>(
                 ubLocal_[ubOffsetOut], ubLocal_[ubOffsetC], shape, true);
+        }
+        if (hasBias_) {
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(0x3);
+            CopyInBias(biasGlobal, ubLocal_[ubOffsetBias]);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0x2);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0x2);
+            AscendC::Add(
+                ubLocal_[ubOffsetOut], ubLocal_[ubOffsetOut], ubLocal_[ubOffsetBias], static_cast<int32_t>(tailMN_));
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(0x3);
         }
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0x0);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0x0);
