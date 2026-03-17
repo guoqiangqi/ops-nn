@@ -64,7 +64,6 @@ public:
         rstdFlag_ = tiling->rstdFlag;
 
         vlForHalfNumber = platform::GetVRegSize() / sizeof(T_X);
-        vlForFloat32Number = platform::GetVRegSize() / sizeof(float);
         elementAfterReduce = platform::GetVRegSize() / FP4_UB_BLOCK_SIZE;
         oneBlockCount_ = FP4_UB_BLOCK_SIZE / sizeof(T_X);
         tailDataCountNotAlign_ = numCol_ - numCol_ / mxBlockSize_ * mxBlockSize_;
@@ -103,9 +102,7 @@ public:
         uint64_t halfScaleBufSize = maxExpBufSize;
 
         // FP4 output buffer: numCol/2 bytes per row, packed
-        uint64_t quantYBufSize = CeilAlign(
-            CeilDiv(numColAlign_ * rowFactor_ / DIGIT_TWO, static_cast<uint64_t>(vlForHalfNumber)),
-            static_cast<uint64_t>(MX_DIGIT_FOUR)) * vlForHalfNumber;
+        uint64_t quantYBufSize = CeilAlign(numColAlign_ / DIGIT_TWO, vlForHalfNumber) * rowFactor_;
 
         uint64_t scaleBufPerIter = CeilAlign(mxScaleSize_ * sizeof(T_X), FP4_UB_BLOCK_SIZE) * rowFactor_;
 
@@ -118,7 +115,6 @@ public:
             pPipe->InitBuffer(inQueueGammabeta, 1, CeilAlign(numCol_, FP4_UB_BLOCK_SIZE / sizeof(T_GAMMA)) * sizeof(T_GAMMA));
         }
         pPipe->InitBuffer(outQueueX, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign_ * sizeof(T_X), FP4_UB_BLOCK_SIZE) * rowFactor_);
-        pPipe->InitBuffer(normQueueY, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign_ * sizeof(T_X), FP4_UB_BLOCK_SIZE) * rowFactor_);
         pPipe->InitBuffer(outQueueRstd, DOUBLE_BUFFER_NUM, rstdUbSizeAlignSize);
         pPipe->InitBuffer(xReduceBuff, rstdUbSizeAlignSize);
         pPipe->InitBuffer(xFp32Buff, CeilAlign(numColAlign_ * sizeof(float), FP4_UB_BLOCK_SIZE) * rowFactor_);
@@ -183,7 +179,6 @@ private:
     TQue<QuePosition::VECIN, 1> inQueueX2;
     TQue<QuePosition::VECIN, 1> inQueueGammabeta;
     TQue<QuePosition::VECOUT, 1> outQueueX;
-    TQue<QuePosition::VECOUT, 1> normQueueY;
     TQue<QuePosition::VECOUT, 1> outQueueRstd;
     TBuf<TPosition::VECCALC> xReduceBuff;
     TBuf<TPosition::VECCALC> xFp32Buff;
@@ -293,7 +288,7 @@ __aicore__ inline void KernelAddRmsNormDynamicMxQuantFullLoadGeneralFP4<T_X, T_G
     }
 
     // --- Y = x * rstd * gamma + beta ---
-    LocalTensor<T_X> yLocal = normQueueY.AllocTensor<T_X>();
+    LocalTensor<T_X> yLocal = outQueueX.AllocTensor<T_X>();
     if (ifDup_ || isPad_) {
         Duplicate<T_X>(yLocal, static_cast<T_X>(0), curRows * numColAlign_);
         PipeBarrier<PIPE_V>();
@@ -304,8 +299,8 @@ __aicore__ inline void KernelAddRmsNormDynamicMxQuantFullLoadGeneralFP4<T_X, T_G
         CalculateY<false>(xFp32Local, yLocal, rstdLocal, curRows);
     }
     outQueueRstd.FreeTensor(rstdLocal);
-    normQueueY.EnQue<T_X>(yLocal);
-    yLocal = normQueueY.DeQue<T_X>();
+    outQueueX.EnQue<T_X>(yLocal);
+    yLocal = outQueueX.DeQue<T_X>();
 
     // --- Phase 2: MxQuant FP4 with roundMode dispatch ---
     if (roundMode_ == MODE_RINT) {
@@ -315,7 +310,7 @@ __aicore__ inline void KernelAddRmsNormDynamicMxQuantFullLoadGeneralFP4<T_X, T_G
     } else if (roundMode_ == MODE_FLOOR) {
         DynamicMxQuantPhaseFP4<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(yLocal, curRows);
     }
-    normQueueY.FreeTensor(yLocal);
+    outQueueX.FreeTensor(yLocal);
 
     CopyOutQuantYFP4(offset, curRows);
     CopyOutMxScale(rowRepeat, curRows);

@@ -240,6 +240,7 @@ bool AddRmsNormDynamicMxQuantTiling::CheckOutputDtype()
     }
 
     yDtype_ = yDtype;
+    yDtypeSize_ = ge::GetSizeByDataType(yDtype);
     dstType_ = static_cast<int64_t>(yDtype);
     return true;
 }
@@ -469,10 +470,9 @@ uint64_t AddRmsNormDynamicMxQuantTiling::CalUBTotalSize()
     uint64_t x1Buf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
     uint64_t x2Buf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
 
-    uint64_t normYBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
 
     // OutQue
-    uint64_t yBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align, ubBlockSize_);
+    uint64_t yBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * yDtypeSize_, ubBlockSize_);
     uint64_t xOutBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
     uint64_t mxscaleBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(mxscaleBufPerRow, ubBlockSize_);
     uint64_t rstdBuf = 0;
@@ -488,7 +488,7 @@ uint64_t AddRmsNormDynamicMxQuantTiling::CalUBTotalSize()
     uint64_t maxTmpBuf = maxTmpPerRow;
     uint64_t halfTmpBuf = halfTmpPerRow;
 
-    uint64_t total = x1Buf + x2Buf + normYBuf +
+    uint64_t total = x1Buf + x2Buf +
                      yBuf + xOutBuf + mxscaleBuf + rstdBuf +
                      xTmpBuf + binAddBuf + xReduceBuff + maxTmpBuf + halfTmpBuf;
 
@@ -510,12 +510,14 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetTilingParams()
     }
 
     // Pre-reserve UB for rstd alignment padding
-    uint64_t rstdAlignReserve = rstdFlag_ ? (7 * DOUBLE_BUFFER * FP32_SIZE) : 0;
     uint64_t binaryAddElemtMaxLen = vecLengthFP32_ * vecLengthFP32_ * NUM_TWO * NUM_TWO;
 
     uint64_t gammaBuf = Ops::Base::CeilAlign(numCol_, ubBlockSize_ / gammaDtypeSize_) * gammaDtypeSize_;
     uint64_t betaBuf = Ops::Base::CeilAlign(betaFlag_ * numCol_, ubBlockSize_ / gammaDtypeSize_) * gammaDtypeSize_;
-    uint64_t availableUb = maxUbSize_ - UB_RESERVE_FOR_RSTD_ALIGN - UB_RESERVE_FOR_OUTPUT_Y_ALIGN - gammaBuf - betaBuf;
+    uint64_t availableUb = maxUbSize_ - UB_RESERVE_FOR_RSTD_ALIGN - gammaBuf - betaBuf;
+    if(Y_SUPPORT_DTYPE_FP8_SET.count(yDtype_) != 0){
+        availableUb -= UB_RESERVE_FOR_OUTPUT_Y_ALIGN;
+    }
     uint64_t rowFactor = 0;
 
     // Try R-full-load: find max rowFactor A that fits in UB
