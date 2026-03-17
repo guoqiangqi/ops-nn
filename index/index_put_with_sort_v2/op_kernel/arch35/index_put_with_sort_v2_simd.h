@@ -197,7 +197,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                     if (preIndex != curIndex && k == 0) {
                         int64_t gmOfset = curIndex + blockCol_ * tilingData_->colBlockFactor
                                 + colIdx * colFactor_;
-                        int64_t valueGmOfst = posidxLocal(row) * tilingData_->nonIndexedDimSize + blockCol_ * tilingData_->colBlockFactor
+                        int64_t valueGmOfst = posidxLocal(row - repeatCount + ONE) * tilingData_->nonIndexedDimSize + blockCol_ * tilingData_->colBlockFactor
                             + colIdx * colFactor_;
                         CopyIn<SELF_TYPE>(valueLocal, valuesGm_[valueGmOfst], colLen);
                         CopyOut<SELF_TYPE>(outputGm_[gmOfset], valueLocal, colLen);
@@ -220,7 +220,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                     }
                 }
 
-                int64_t valueGmOfst = posidxLocal(row) * tilingData_->nonIndexedDimSize + blockCol_ * tilingData_->colBlockFactor
+                int64_t valueGmOfst = posidxLocal(row - repeatCount + ONE + k) * tilingData_->nonIndexedDimSize + blockCol_ * tilingData_->colBlockFactor
                     + colIdx * colFactor_;
                 CopyIn<SELF_TYPE>(valueLocal, valuesGm_[valueGmOfst], colLen);
                 event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
