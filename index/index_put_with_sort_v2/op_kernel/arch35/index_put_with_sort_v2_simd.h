@@ -212,6 +212,9 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                             SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
                             WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
                             GetSumValue<IS_CAST, SELF_TYPE, CAST_TYPE>(valueAddr, valueSumAddr, castSumAddr, colLen, vfLen, loopCnt);
+                            event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+                            SetFlag<HardEvent::V_S>(eventIdVToS);
+                            WaitFlag<HardEvent::V_S>(eventIdVToS);
                         }
                     }
                 }
@@ -304,7 +307,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
 
     int64_t actualIndicesFactor = tilingData_->indicesFactor - coreLoopOfst_ - 1;
     curCoreProcessRowCount = (blockRow_ == rowUseCoreNum_ - 1) ? tilingData_->rowTailBlockFactor : tilingData_->rowBlockFactor;
-    indicesFactor_ = actualIndicesFactor >= curCoreProcessRowCount ? curCoreProcessRowCount : actualIndicesFactor;
+    indexFactor_ = actualIndicesFactor >= curCoreProcessRowCount ? curCoreProcessRowCount : actualIndicesFactor;
     rowLoopDataLen = indicesFactor_;
     rowLoopNum = ops::CeilDiv(curCoreProcessRowCount, rowLoopDataLen);
     rowTailDataLen = curCoreProcessRowCount - rowLoopDataLen * (rowLoopNum - 1);
