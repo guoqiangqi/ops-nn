@@ -65,7 +65,6 @@ protected:
                         const gert::StorageShape *pertokenShape) const;
     bool ExtraInputCheck() const;
     bool LogicXOR(bool cond1, bool cond2) const;
-    bool CheckNZSceneNoOnesInLastTwoDims() const;
     bool CheckKAxisGreaterThanTwo() const;
     bool CheckInnerAxisIsEven(const std::vector<int64_t> &dimValueOfMKN) const;
     bool CheckMXFP4Constraints(const std::vector<int64_t> &dimValueOfMKN) const;

@@ -19,10 +19,10 @@
 #include "error_util.h"
 
 namespace {
-constexpr uint64_t MX_GROUP_SIZE = 32;
-constexpr uint64_t MXFP_DIVISOR_SIZE = 64;
-constexpr uint64_t MXFP_MULTI_BASE_SIZE = 2;
-constexpr uint64_t PER_BLOCK_SIZE = 128;
+constexpr uint64_t MX_GROUP_SIZE = 32UL;
+constexpr uint64_t MXFP_DIVISOR_SIZE = 64UL;
+constexpr uint64_t MXFP_MULTI_BASE_SIZE = 2UL;
+constexpr uint64_t PER_BLOCK_SIZE = 128UL;
 constexpr size_t LAST_FIRST_DIM_INDEX = 1;
 constexpr size_t DIM_NUM_TWO = 2;
 constexpr size_t SCALE_THREE_DIM = 3;
@@ -352,6 +352,7 @@ and pertokenScale are FLOAT8_E8M0, actual scale is %s, pertokenScale is %s.",
                               ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
                               ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str()),
         return false);
+    return true;
 }
 
 bool QuantBatchMatmulV3Checker::CheckDtype() const
@@ -413,7 +414,7 @@ bool QuantBatchMatmulV3Checker::CheckInputValidInPerblockMode(const gert::Shape&
 
 bool QuantBatchMatmulV3Checker::CheckGroupValidInPerblockMode() const
 {
-    OP_TILING_CHECK(inputParams_.groupSizeM != PER_BLOCK_SIZE && inputParams_.groupSizeM != 1,
+    OP_TILING_CHECK(inputParams_.groupSizeM != PER_BLOCK_SIZE && inputParams_.groupSizeM != 1UL,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                           "When scale dtype is not FLOAT8_E8M0, \
 input or infered groupSizeM should be 128 or 1, but now is %lu, \
@@ -602,37 +603,19 @@ actual is [%ld].",
 
 bool QuantBatchMatmulV3Checker::CheckKAxisGreaterThanTwo() const
 {
-   if (inputParams_.kSize <= 2) {
-       CUBE_INNER_ERR_REPORT(
-           inputParams_.opName,
-           "When input dtype is FLOAT4_E2M1, k axis must be greater than 2, actual is %ld.",
-           inputParams_.kSize);
-       return false;
-   }
-   return true;
-}
-
-bool QuantBatchMatmulV3Checker::CheckNZSceneNoOnesInLastTwoDims() const
-{
-   // 仅对NZ格式和MXFP4数据类型进行检查
-   if (inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ || inputParams_.aDtype != ge::DT_FLOAT4_E2M1) {
-       return true;
-   }
-
-   if (inputParams_.kSize == 1 || inputParams_.nSize == 1) {
-       CUBE_INNER_ERR_REPORT(
-           inputParams_.opName,
-           "When format is FRACTAL_NZ and dtype is FLOAT4_E2M1, the k or n dim of weight shape cannot \
-be 1. Actual dim of k and n are: [%ld, %ld].",
-           inputParams_.kSize, inputParams_.nSize);
-       return false;
-   }
-
-   return true;
+    if (inputParams_.kSize <= 2UL) { // k axis cannot be less than 2 in 4B case
+        CUBE_INNER_ERR_REPORT(
+            inputParams_.opName,
+            "When input dtype is FLOAT4_E2M1, k axis must be greater than 2, actual is %ld.",
+            inputParams_.kSize);
+        return false;
+    }
+    return true;
 }
 
 bool QuantBatchMatmulV3Checker::CheckInnerAxisIsEven(const std::vector<int64_t> &dimValueOfMKN) const
 {
+    // mod by 2 to check if it is an even number
     OP_TILING_CHECK(dimValueOfMKN[X2_INNER_IDX] % 2 != 0 || dimValueOfMKN[X1_INNER_IDX] % 2 != 0,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                           "The x1 inner[%ld] or x2 inner[%ld] is not even \
@@ -643,17 +626,10 @@ number when input type is FLOAT4.",
 
 bool QuantBatchMatmulV3Checker::CheckMXFP4Constraints(const std::vector<int64_t> &dimValueOfMKN) const
 {
-    // 1. K大于2检查
     if (!CheckKAxisGreaterThanTwo()) {
         return false;
     }
-    // 2. 内轴大于为偶数检查
     if (!CheckInnerAxisIsEven(dimValueOfMKN)) {
-        return false;
-    }
-
-    // 3. NZ场景后两维不含1检查
-    if (!CheckNZSceneNoOnesInLastTwoDims()) {
         return false;
     }
 
@@ -668,7 +644,7 @@ bool QuantBatchMatmulV3Checker::CheckInputValidInMxPerGroupMode(const gert::Shap
     if (!inputParams_.isMxPerGroup) {
         return true;
     }
-    OP_TILING_CHECK(inputParams_.groupSizeM != 1ULL || inputParams_.groupSizeN != 1ULL || inputParams_.groupSizeK != 32ULL,
+    OP_TILING_CHECK(inputParams_.groupSizeM != 1UL || inputParams_.groupSizeN != 1UL || inputParams_.groupSizeK != 32UL,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                           "When scale dtype is FLOAT8_E8M0, \
 input or infered [groupSizeM, groupSizeN ,groupSizeK] should be [1, 1, 32], \
@@ -775,7 +751,7 @@ bool QuantBatchMatmulV3Checker::BiasShapeCheck(const gert::Shape &biasShape, con
                                               "Input bias 1st dimension shape should equal to batchC[%lu], \
 but it is %zu.",
                                               inputParams_.batchC, biasFirstDim), return false);
-        OP_TILING_CHECK(biasSecondDim != 1,
+        OP_TILING_CHECK(biasSecondDim != 1UL,
                         CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                               "Input bias 2nd dimension shape should equal to 1, but it is %zu.",
                                               biasSecondDim), return false);
@@ -805,7 +781,7 @@ but it is %zu while n is %lu.",
 
 bool QuantBatchMatmulV3Checker::ExtraInputCheck() const
 {
-    OP_TILING_CHECK(!IsLowFloatInputType(inputParams_.aDtype) &&
+    OP_TILING_CHECK(IsLowFloatInputType(inputParams_.aDtype) &&
                     context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Not support offset with input dtype(%s) yet.",
                                           ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str()),
@@ -821,7 +797,7 @@ bool QuantBatchMatmulV3Checker::PerTokenDimValueCheck(const gert::Shape &scaleSh
                      inputParams_.aDtype == ge::DT_HIFLOAT8;
     uint64_t perTokenDim0 = static_cast<uint64_t>(pertoken.GetDim(0));
     OP_TILING_CHECK(
-        isFp8HiF8 && !inputParams_.isMxPerGroup && (perTokenDim0 != 1 && perTokenDim0 != inputParams_.mSize) &&
+        isFp8HiF8 && !inputParams_.isMxPerGroup && (perTokenDim0 != 1UL && perTokenDim0 != inputParams_.mSize) &&
         pertoken.GetDimNum() == 1 && scaleShape.GetDimNum() == 1 && scaleShape.GetDim(0) == 1,
         CUBE_INNER_ERR_REPORT(
             inputParams_.opName,
@@ -829,9 +805,9 @@ bool QuantBatchMatmulV3Checker::PerTokenDimValueCheck(const gert::Shape &scaleSh
 dimension 0 size must be equal to m[%lu] or 1, actual is [%ld].",
             inputParams_.mSize, pertoken.GetDim(0)), return false);
     OP_TILING_CHECK(
-        isFp8HiF8 && !inputParams_.isMxPerGroup && inputParams_.mSize != 1 && perTokenDim0 == 1 &&
+        isFp8HiF8 && !inputParams_.isMxPerGroup && inputParams_.mSize != 1UL && perTokenDim0 == 1UL &&
             pertoken.GetDimNum() == 1 && scaleShape.GetDimNum() == 1 &&
-            (scaleShape.GetDim(0) != 1 && static_cast<uint64_t>(scaleShape.GetDim(0)) != inputParams_.nSize),
+            (scaleShape.GetDim(0) != 1L && static_cast<uint64_t>(scaleShape.GetDim(0)) != inputParams_.nSize),
         CUBE_INNER_ERR_REPORT(inputParams_.opName,
                               "When the quantization mode is not mx, perTokenScale dimension 0 size equal to \
 1, m not equal to 1, scale dimension 0 size must be equal to 1 or n[%lu], actual is [%ld].",
@@ -840,7 +816,7 @@ dimension 0 size must be equal to m[%lu] or 1, actual is [%ld].",
     OP_TILING_CHECK(
         pertoken.GetDimNum() == 1 && static_cast<uint64_t>(perTokenDim0) == inputParams_.mSize &&
         scaleShape.GetDimNum() == 1 &&
-        (scaleShape.GetDim(0) != 1 && static_cast<uint64_t>(scaleShape.GetDim(0)) != inputParams_.nSize),
+        (scaleShape.GetDim(0) != 1L && static_cast<uint64_t>(scaleShape.GetDim(0)) != inputParams_.nSize),
         CUBE_INNER_ERR_REPORT(
             inputParams_.opName,
             "PerTokenScale dimension 0 size equal to m[%lu], scale dimension 0 size must be equal to 1 or n[%lu], \
@@ -859,8 +835,8 @@ bool QuantBatchMatmulV3Checker::CheckDimValue(const gert::Shape & scaleShape, co
                                               const gert::StorageShape *offsetShape,
                                               const std::vector<int64_t> &dimValueOfMKN) const
 {
-    auto x2Inner = dimValueOfMKN[X2_INNER_IDX]; // using index 2 to get x2Inner
-    auto x2Outer = dimValueOfMKN[X2_INNER_IDX]; // using index 3 to get x2Outer
+    auto x2Inner = dimValueOfMKN[X2_INNER_IDX];
+    auto x2Outer = dimValueOfMKN[X2_OUTER_IDX];
     auto kBSize = static_cast<uint64_t>(inputParams_.transB ? x2Inner : x2Outer);
     OP_TILING_CHECK(inputParams_.kSize != kBSize,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "The size of k dimension of x1[%lu] is not equal to \
@@ -871,7 +847,7 @@ the size of k dimension of x2[%lu]",
         return false;
     }
     if (offsetShape != nullptr) {
-        OP_TILING_CHECK(inputParams_.cDtype == ge::DT_INT8 && !(offsetShape->GetStorageShape().GetDim(0) == 1 ||
+        OP_TILING_CHECK(inputParams_.cDtype == ge::DT_INT8 && !(offsetShape->GetStorageShape().GetDim(0) == 1L ||
                          static_cast<uint64_t>(offsetShape->GetStorageShape().GetDim(0)) == inputParams_.nSize),
                         CUBE_INNER_ERR_REPORT(inputParams_.opName, "The offset dimension value must be 1 or n[%lu], \
 but it is %ld.",
@@ -894,14 +870,14 @@ but it is %ld.",
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckShape(const std::vector<gert::Shape *> &mandtoryShape,
+bool QuantBatchMatmulV3Checker::CheckShape(const std::vector<gert::Shape *> &mandatoryShape,
                                            const gert::StorageShape *biasShape,
                                            const gert::StorageShape *pertokenShape,
                                            const std::vector<int64_t> &dimValueOfMKN) const
 {
-    auto &x1Shape = *mandtoryShape[0]; // using index 0 to get x1Shape
-    auto &x2Shape = *mandtoryShape[1]; // using index 1 to get x2Shape
-    auto &scaleShape = *mandtoryShape[2]; // using index 2 to get scaleShape
+    auto &x1Shape = *mandatoryShape[0]; // using index 0 to get x1Shape
+    auto &x2Shape = *mandatoryShape[1]; // using index 1 to get x2Shape
+    auto &scaleShape = *mandatoryShape[2]; // using index 2 to get scaleShape
     auto offsetShape = context_->GetOptionalInputShape(GetOffsetIdx());
     size_t outDimNum = std::max(x1Shape.GetDimNum(), x2Shape.GetDimNum());
     if (!CheckShapeInRangeForOptionalInputs(scaleShape, biasShape, pertokenShape, offsetShape, outDimNum) ||
