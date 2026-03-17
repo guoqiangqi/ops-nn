@@ -347,7 +347,7 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode>::CopyIn(
         static_cast<uint32_t>(srcStride * sizeof(xDtype)), static_cast<uint32_t>(dstStride), static_cast<uint32_t>(0)};
     DataCopyPadExtParams<xDtype> padParams{true, 0, static_cast<uint8_t>(rightPadding), 0};
 
-    LocalTensor<xDtype> xLocal = inQueue.template AllocTensor<xDtype>();
+    LocalTensor<xDtype> xLocal = inQueue.AllocTensor<xDtype>();
     if (isRowTail_ && dataLen % blockSizeRow_ != 0) {
         // 非对齐尾块计算时，提前填充0
         Duplicate<xDtype>(xLocal, static_cast<xDtype>(0), xBufferSize_ / sizeof(xDtype));
@@ -356,16 +356,16 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode>::CopyIn(
         WaitFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
     }
     DataCopyPad(xLocal, xGm_[xGmAddr], copyInParams, padParams);
-    inQueue.template EnQue(xLocal);
+    inQueue.EnQue(xLocal);
 }
 
 template <typename xDtype, AscendC::RoundMode roundMode>
 __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode>::ComputeAll(int64_t dataLen, int64_t inBurst)
 {
-    LocalTensor<xDtype> x = inQueue.template DeQue<xDtype>();
-    LocalTensor<float> level0Scale = level0ScaleQueue.template AllocTensor<float>();
-    LocalTensor<uint8_t> level1Scale = level1ScaleQueue.template AllocTensor<uint8_t>();
-    LocalTensor<uint8_t> y = outQueue.template AllocTensor<uint8_t>();
+    LocalTensor<xDtype> x = inQueue.DeQue<xDtype>();
+    LocalTensor<float> level0Scale = level0ScaleQueue.AllocTensor<float>();
+    LocalTensor<uint8_t> level1Scale = level1ScaleQueue.AllocTensor<uint8_t>();
+    LocalTensor<uint8_t> y = outQueue.AllocTensor<uint8_t>();
     LocalTensor<xDtype> xTmp = xTmpBuf.Get<xDtype>();
     LocalTensor<uint16_t> level1ScaleReciprocal = level1ScaleReciprocalBuf.Get<uint16_t>();
 
@@ -404,10 +404,10 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode>::ComputeAl
             level1ScaleReciprocalUbAddr + level1ScaleReciprocalUbOffset); // 256
     }
 
-    level0ScaleQueue.template EnQue(level0Scale);
-    level1ScaleQueue.template EnQue(level1Scale);
-    outQueue.template EnQue(y);
-    inQueue.template FreeTensor(x);
+    level0ScaleQueue.EnQue(level0Scale);
+    level1ScaleQueue.EnQue(level1Scale);
+    outQueue.EnQue(y);
+    inQueue.FreeTensor(x);
 }
 
 template <typename xDtype, AscendC::RoundMode roundMode>
@@ -822,15 +822,15 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode>::CopyOut(
         static_cast<uint16_t>(outBurst), static_cast<uint32_t>(ops::CeilDiv(dataLen, DIGIT_64) * DIGIT_TWO),
         static_cast<uint32_t>(0), static_cast<uint32_t>(dstStrideLevel1Scale), static_cast<uint32_t>(0)};
 
-    LocalTensor<uint8_t> yLocal = outQueue.template DeQue<uint8_t>();
+    LocalTensor<uint8_t> yLocal = outQueue.DeQue<uint8_t>();
     DataCopyPad(yGm_[yGmAddr / 2], yLocal, yCopyOutParams);
     outQueue.FreeTensor(yLocal);
 
-    LocalTensor<float> level0ScaleLocal = level0ScaleQueue.template DeQue<float>();
+    LocalTensor<float> level0ScaleLocal = level0ScaleQueue.DeQue<float>();
     DataCopyPad(level0ScaleGm_[level0ScaleGmAddr], level0ScaleLocal, level0ScaleCopyOutParams);
     level0ScaleQueue.FreeTensor(level0ScaleLocal);
 
-    LocalTensor<uint8_t> level1ScaleLocal = level1ScaleQueue.template DeQue<uint8_t>();
+    LocalTensor<uint8_t> level1ScaleLocal = level1ScaleQueue.DeQue<uint8_t>();
     DataCopyPad(level1ScaleGm_[level1ScaleGmAddr], level1ScaleLocal, level1ScaleCopyOutParams);
     level1ScaleQueue.FreeTensor(level1ScaleLocal);
 }
