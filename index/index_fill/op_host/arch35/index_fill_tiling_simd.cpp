@@ -33,7 +33,7 @@ constexpr uint64_t SIMD_THRESHPLD = 128;
 bool IndexFillSimdTiling::IsCapable()
 {
     OP_LOGI(context_->GetNodeName(), "IndexFill simd IsCapable enter, Q is: %llu, dtypeSize: %llu", inputData.Q, inputData.dtypeSize);
-    if (inputData.Q * inputData.dtypeSize <= SIMD_THRESHPLD) {
+    if (inputData.numel == 0 || inputData.Q * inputData.dtypeSize <= SIMD_THRESHPLD) {
         return false;
     }
     return true;
