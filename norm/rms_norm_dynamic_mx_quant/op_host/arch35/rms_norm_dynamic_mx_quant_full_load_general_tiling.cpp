@@ -41,6 +41,10 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
     int64_t nNumsRepeateTimes = (numN_ + nNumsProcOnce -1)/nNumsProcOnce;
     int64_t nNumsProcTail = numN_ - (nNumsRepeateTimes -1)*nNumsProcOnce;
 
+     int64_t nMxBlockNumProcOnce = totalNMxBlockNum < Mx_BLOCK_NUM_PROC_ONCE ? totalNMxBlockNum : Mx_BLOCK_NUM_PROC_ONCE;
+    int64_t nMxBlockNumProcOnceAlignedTwo = (nMxBlockNumProcOnce +1)/2*2;
+
+
     // 分核
     usedCoreNum_ = std::min(numM_, totalCoreNum_);
     int64_t mPerCore = numM_ / usedCoreNum_;
@@ -76,6 +80,7 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
     tilingData_.set_mxBlockSize(mxBlockSize);
     tilingData_.set_totalNMxBlockAligned(totalNMxBlockAligned);
     tilingData_.set_totalNMxBlockNum(totalNMxBlockNum);
+    tilingData_.set_nMxBlockNumProcOnceAlignedTwo(nMxBlockNumProcOnceAlignedTwo);
     tilingData_.set_nNumsProcOnce(nNumsProcOnce);    
     tilingData_.set_nNumsRepeateTimes(nNumsRepeateTimes);  
     tilingData_.set_nNumsProcTail(nNumsProcTail),
