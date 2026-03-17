@@ -34,7 +34,9 @@ template <uint64_t fullLoadMode = 0>
 struct QuantBatchMatmulV3Scheduler {
     static constexpr uint64_t FULL_LOAD_MODE = fullLoadMode;
 };
+struct BuiltInFlatQuantScheduler {};
 struct BuiltInMulScheduler {};
+struct BuiltInFlatQuantScheduler {};
 } // namespace Gemm
 } // namespace Cmct
 #endif
