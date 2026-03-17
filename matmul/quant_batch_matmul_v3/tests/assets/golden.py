@@ -52,9 +52,6 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
     is_mxFP = pertoken_scale is not None and \
                 x1_dtype in ("float4_e2m1", "float4_e1m2", "float8_e4m3fn", "float8_e5m2") and \
                 deq_scale_dtype in ("float8_e8m0")
-    is_hif4 = pertoken_scale is not None and \
-                x1_dtype in ("hifloat4") and \
-                deq_scale_dtype in ("float32")
     # fp8和hif8，pertoken_scale代表2路scale, 2路scale是用fixpipe中运算的，需要进行高19位与操作，否则会出现精度问题
     is_two_scale = pertoken_scale is not None and x1_dtype in ("float8_e4m3fn", "float8_e5m2", "hifloat8") and \
                    not is_mxFP and deq_scale.shape[0] == 1 and pertoken_scale.shape[0] == 1
@@ -65,7 +62,7 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
     is_perblock = x1_dtype in ("float8_e4m3fn", "float8_e5m2", "hifloat8") and deq_scale_dtype in ("float32") and len(deq_scale.shape) > 1 and len(pertoken_scale.shape) > 1
 
     # mxFP4
-    if is_mxFP or is_hif4:
+    if is_mxFP:
         deq_scale_mx = deq_scale
         pertoken_scale_mx = pertoken_scale
         if input_dtypes[0] == 'float4_e2m1':
@@ -83,60 +80,43 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
             x2 = torch.from_numpy(x2.astype(np.float32))
 
         # mxFP4单独处理transpose，统一使用(M,K)和(K,N)格式处理mxFP4
-        if is_hif4:
-            pertoken_scale_hif4 = repack_hif4_scale(pertoken_scale_mx)
-            deq_scale_hif4 = repack_hif4_scale(deq_scale_mx)
-            if trans_a:
-                x1 = np.swapaxes(x1, -1, -2)
-                pertoken_scale_hif4 = pertoken_scale_hif4.transpose()
-            if trans_b:
-                x2 = np.swapaxes(x2, -1, -2)
-                deq_scale_hif4 = deq_scale_hif4.transpose()
-            x1_dims = len(x1.shape)
-            x2_dims = len(x2.shape)
-            x1_pad_len = pertoken_scale_hif4.shape[-1] - x1.shape[-1]
-            x2_pad_len = deq_scale_hif4.shape[-2] - x2.shape[-2]
-            x1 = np.pad(x1, [(0, 0)] * (x1_dims -1) + [(0, x1_pad_len)], mode='constant', constant_values=0)
-            x2 = np.pad(x2, [(0, 0)] * (x2_dims -2) + [(0, x2_pad_len)] + [(0, 0)], mode='constant', constant_values=0)
-            x1 = x1 * pertoken_scale_hif4
-            x2 = x2 * deq_scale_hif4
+        
+        if trans_a:
+            x1 = np.swapaxes(x1, -1, -2)
+            pertoken_scale_mx = np.swapaxes(pertoken_scale_mx, -1, -2)
+            if len(pertoken_scale_mx.shape) == 3:
+                pertoken_scale_mx = pertoken_scale_mx.reshape(pertoken_scale_mx.shape[0] * pertoken_scale_mx.shape[1], pertoken_scale_mx.shape[2])
+            pertoken_scale_mx = np.swapaxes(pertoken_scale_mx, -1, -2)
         else:
-            if trans_a:
-                x1 = np.swapaxes(x1, -1, -2)
-                pertoken_scale_mx = np.swapaxes(pertoken_scale_mx, -1, -2)
-                if len(pertoken_scale_mx.shape) == 3:
-                    pertoken_scale_mx = pertoken_scale_mx.reshape(pertoken_scale_mx.shape[0] * pertoken_scale_mx.shape[1], pertoken_scale_mx.shape[2])
-                pertoken_scale_mx = np.swapaxes(pertoken_scale_mx, -1, -2)
-            else:
-                if len(pertoken_scale_mx.shape) == 3:
-                    pertoken_scale_mx = pertoken_scale_mx.reshape(pertoken_scale_mx.shape[0], pertoken_scale_mx.shape[1] * pertoken_scale_mx.shape[2])
-            if trans_b:
-                x2 = np.swapaxes(x2, -1, -2)
-                if len(deq_scale_mx.shape) == 3:
-                    deq_scale_mx = deq_scale_mx.reshape(deq_scale_mx.shape[0], deq_scale_mx.shape[1] * deq_scale_mx.shape[2])
-                deq_scale_mx = np.swapaxes(deq_scale_mx, -1, -2)
-            else:
-                deq_scale_mx = np.swapaxes(deq_scale_mx, -1, -2)
-                if len(deq_scale_mx.shape) == 3:
-                    deq_scale_mx = deq_scale_mx.reshape(deq_scale_mx.shape[0] * deq_scale_mx.shape[1], deq_scale_mx.shape[2])
+            if len(pertoken_scale_mx.shape) == 3:
+                pertoken_scale_mx = pertoken_scale_mx.reshape(pertoken_scale_mx.shape[0], pertoken_scale_mx.shape[1] * pertoken_scale_mx.shape[2])
+        if trans_b:
+            x2 = np.swapaxes(x2, -1, -2)
+            if len(deq_scale_mx.shape) == 3:
+                deq_scale_mx = deq_scale_mx.reshape(deq_scale_mx.shape[0], deq_scale_mx.shape[1] * deq_scale_mx.shape[2])
+            deq_scale_mx = np.swapaxes(deq_scale_mx, -1, -2)
+        else:
+            deq_scale_mx = np.swapaxes(deq_scale_mx, -1, -2)
+            if len(deq_scale_mx.shape) == 3:
+                deq_scale_mx = deq_scale_mx.reshape(deq_scale_mx.shape[0] * deq_scale_mx.shape[1], deq_scale_mx.shape[2])
 
-            k_dim = x1.shape[-1]
-            if ceil_div(k_dim, 32) % 2 != 0:
-                pertoken_scale_mx = pertoken_scale_mx[:, :-1]
-                deq_scale_mx = deq_scale_mx[:-1, :]
+        k_dim = x1.shape[-1]
+        if ceil_div(k_dim, 32) % 2 != 0:
+            pertoken_scale_mx = pertoken_scale_mx[:, :-1]
+            deq_scale_mx = deq_scale_mx[:-1, :]
 
-            # broadcast，每个数对应32个数
-            pertoken_scale_mx_broadcast = np.repeat(pertoken_scale_mx, 32, axis=-1)
-            deq_scale_mx_broadcast = np.repeat(deq_scale_mx, 32, axis=-2)
-            x1_dims = len(x1.shape)
-            x2_dims = len(x2.shape)
-            x1_pad_len = pertoken_scale_mx_broadcast.shape[-1] - x1.shape[-1]
-            x2_pad_len = deq_scale_mx_broadcast.shape[-2] - x2.shape[-2]
-            x1 = np.pad(x1, [(0, 0)] * (x1_dims -1) + [(0, x1_pad_len)], mode='constant', constant_values=0)
-            x2 = np.pad(x2, [(0, 0)] * (x2_dims -2) + [(0, x2_pad_len)] + [(0, 0)], mode='constant', constant_values=0)
+        # broadcast，每个数对应32个数
+        pertoken_scale_mx_broadcast = np.repeat(pertoken_scale_mx, 32, axis=-1)
+        deq_scale_mx_broadcast = np.repeat(deq_scale_mx, 32, axis=-2)
+        x1_dims = len(x1.shape)
+        x2_dims = len(x2.shape)
+        x1_pad_len = pertoken_scale_mx_broadcast.shape[-1] - x1.shape[-1]
+        x2_pad_len = deq_scale_mx_broadcast.shape[-2] - x2.shape[-2]
+        x1 = np.pad(x1, [(0, 0)] * (x1_dims -1) + [(0, x1_pad_len)], mode='constant', constant_values=0)
+        x2 = np.pad(x2, [(0, 0)] * (x2_dims -2) + [(0, x2_pad_len)] + [(0, 0)], mode='constant', constant_values=0)
 
-            x1 = x1 * pertoken_scale_mx_broadcast
-            x2 = x2 * deq_scale_mx_broadcast
+        x1 = x1 * pertoken_scale_mx_broadcast
+        x2 = x2 * deq_scale_mx_broadcast
 
     # 升精度 & 转torch
     if x1_dtype in ("float8_e4m3fn", "float8_e5m2", "float4_e2m1", "float4_e1m2", "hifloat8","hifloat4"):
@@ -152,7 +132,7 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
     else:
         x2 = torch.from_numpy(x2).to(torch.int32)
 
-    if not (is_mxFP or is_hif4):
+    if not (is_mxFP):
         if trans_a:
             array_trans = gen_axes_for_transpose(len(x1.shape) - 2, [1, 0])
             x1 = x1.permute(*array_trans)
@@ -166,7 +146,7 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
         print("is perblock no process")
         pass
 
-    if is_mxFP or is_hif4: # mxFP不做scale处理
+    if is_mxFP: # mxFP不做scale处理
         pass
     elif deq_scale_dtype == "uint64":
         deq_scale = np.load(testcase_name + "_deq_scale.npy")
@@ -239,10 +219,10 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
     # 1971新增biasDtype float32 float16,当1971时，不执行这段代码
     if not is1971 and not is_1982_compatible and not is_bias_vec:
         # fp8 hif8 的bias 处理
-        if bias is not None and bias_dtype == "float32" and not (is_mxFP or is_hif4):
+        if bias is not None and bias_dtype == "float32" and not (is_mxFP):
             bias = torch.from_numpy(bias).to(torch.float32)
             out = torch.add(out, bias)
-    if is_mxFP or is_hif4:
+    if is_mxFP:
         if bias is not None:
             bias = torch.from_numpy(bias.astype(np.float32))
             out = (out + bias).numpy().astype(out_dtype)
