@@ -631,7 +631,6 @@ static __aicore__ inline bool CheckFreeA1ForKernelSplit(Intf* self)
     return false;
 }
 
-
 template <class Intf>
 static __aicore__ inline void UpdateFullLoadL1Status(Intf *self)
 {
