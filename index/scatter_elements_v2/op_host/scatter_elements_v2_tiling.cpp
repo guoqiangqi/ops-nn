@@ -790,6 +790,7 @@ ge::graphStatus ScatterElementsV2Tiling::RunCacheOpTiling() {
     
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
     usedCoreNum = ascendcPlatform.GetCoreNumAiv();
+    // usedCoreNum = 1;
     OP_LOGD(tilingContext, "ascendcPlatform CoreNum is: %d.", usedCoreNum);
     return SetCacheOpTiling();
 }

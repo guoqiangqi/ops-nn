@@ -52,6 +52,10 @@ public:
         this->coreId = coreId;
     }
 
+    __aicore__ inline void SetGatherIndicesId(int32_t gatherUbLocalId) {
+ 	    this->gatherUbLocalId = gatherUbLocalId;
+ 	}
+
 protected:
     __aicore__ inline void GetNextCore(uint32_t* coreId) {
         *coreId += 1;
@@ -117,7 +121,48 @@ protected:
         }
     }
 
+    __aicore__ inline void StoreDataToGmContinuous(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
+        int32_t blockNums = 32;
+        auto tasks = colSize / blockNums;
+        auto leftTasks = colSize % blockNums;
+        uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
+        for (int32_t i = 0; i <= tasks; i++) {
+            if (i == tasks && leftTasks == 0) {
+                break;
+            }
+            auto taskSize = (i == tasks ? leftTasks : blockNums);
+
+            auto dataNums = taskSize * rowSize;
+            auto start = i * blockNums * rowSizeAligned;
+
+            Gather(this->srcUbLocal[start], this->dstUbLocal[start], this->gatherIndicesLocal, 0, dataNums);
+            PIPE_V_S();
+
+            LocalTensor<Q> srcLocalQ;
+            if constexpr (!std::is_same<U, Q>::value) {
+                auto srcLocalU = this->srcUbLocal[start].template ReinterpretCast<U>();
+                srcLocalQ = this->dstUbLocal[start].template ReinterpretCast<Q>();
+                if constexpr (!std::is_same<Q, bool>::value) {
+                    Cast(srcLocalQ, srcLocalU, RoundMode::CAST_RINT, dataNums);
+                } else {
+                    Cast(srcLocalQ.template ReinterpretCast<uint8_t>(), srcLocalU, RoundMode::CAST_RINT, dataNums);
+                }
+                PIPE_V_S();
+            } else {
+                srcLocalQ = this->srcUbLocal[start];
+            }
+
+            DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(dataNums * sizeof(Q)), 0, 0, 0};
+            DataCopyPad(this->dstGm[dstOffset + i * blockNums * rowSize], srcLocalQ, dstCopyParams);
+        }
+    }
+
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
+        if (rowLength == rowSize && this->gatherUbLocalId != -1) {
+            this->StoreDataToGmContinuous(dstOffset, rowSize, colSize, rowLength);
+            return;
+        }
+
         uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
         LocalTensor<Q> srcLocalQ;
         if constexpr (!std::is_same<U, Q>::value) {
@@ -149,6 +194,12 @@ protected:
         DataCopyPad(this->dstGm[dstOffset], srcLocalQ, dstCopyParams);
     }
 
+    __aicore__ inline void InitGatherIndices() {
+        int32_t blockNums = 32;
+        auto gatherLocalStart = CACHE_CAPACITY * sizeof(int32_t) * 2 + blockNums * BASE_TILE_SIZE * this->gatherUbLocalId * sizeof(uint32_t);
+        this->gatherIndicesLocal = this->allUbLocal[gatherLocalStart].template ReinterpretCast<uint32_t>();
+    }
+
 protected:
     GlobalTensor<T> srcGm;
     GlobalTensor<Q> dstGm;
@@ -158,6 +209,7 @@ protected:
     uint32_t coreNums = 0;
     uint32_t* coreId = nullptr;
     uint32_t tileStartCol = 0;
+    int32_t gatherUbLocalId = -1;
     LocalTensor<U> srcUbLocal;
     LocalTensor<U> dstUbLocal;
     LocalTensor<uint32_t> gatherIndicesLocal;
@@ -175,6 +227,9 @@ public:
 
     __aicore__ inline void Process() {
         if (this->tileCols >= this->rows) {
+            if (this->rows <= 128 && this->gatherUbLocalId != -1) { // 搬出时可以合并后连续搬出。
+ 	            this->InitGatherIndices();
+ 	        }
             this->CoreSplitByColumns(this->tileCols);
         } else {
             this->CoreSplitByRows(this->tileCols);
