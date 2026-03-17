@@ -294,16 +294,36 @@ __aicore__ inline void SwigluMxQuantRegbase<T, U>::Init(
     pipe_.InitBuffer(mxScaleQueue_, DB_BUFFER, scaleBufSize);
 
     // SwiGLU intermediate buffer: BF16, elemsPerUbLoad elements
-    int64_t bf16BufSize = elemsPerUbLoad * static_cast<int64_t>(sizeof(bfloat16_t));
-    bf16BufSize = (bf16BufSize + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE;
-
+    // For tail-axis path, MxQuantTailAxisVF reads VL_BF16*2=256 bf16 elements per loop
+    // via DIST_DINTLV_B16 (which reads 512 bytes). The BF16 data area must be padded
+    // to at least loopNum * VL_BF16 * 2 * sizeof(bf16) to avoid out-of-bounds UB reads.
+    constexpr int64_t VL2 = 256;  // VL_BF16 * 2 elements per DIST_DINTLV_B16 load
+    int64_t bf16BufSize;
     if (isTailAxis_) {
-        // halfScale work buffer for MxQuantTailAxisVF: 8 uint16_t per loop iteration
-        constexpr int64_t VL2 = 256;  // VL_BF16 * 2
         int64_t maxLoopNum = (elemsPerUbLoad + VL2 - 1) / VL2;
-        int64_t halfScaleBytes = maxLoopNum * 8 * static_cast<int64_t>(sizeof(uint16_t));
-        halfScaleBytes = (halfScaleBytes + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE;
-        bf16BufSize += halfScaleBytes;
+        // Pad BF16 data area to cover full register-width loads
+        int64_t paddedBf16Elems = maxLoopNum * VL2;
+        bf16BufSize = paddedBf16Elems * static_cast<int64_t>(sizeof(bfloat16_t));
+        bf16BufSize = (bf16BufSize + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE;
+        // Work buffers for MxQuantTailAxisVF: halfScaleBuf + maxExpBuf
+        // Both need to be large enough for full-width vector reads:
+        //   OCP path: DataCopy<uint16_t> reads VL_BF16 (128) uint16_t per iteration
+        //   cuBLAS path: DIST_UNPACK_B16 reads VL_FP32 (64) uint16_t per iteration
+        // totalScales = maxLoopNum * 8 (8 scale values per ComputeMaxExp loop)
+        // Each buffer must cover ceil(totalScales / VL_BF16) * VL_BF16 uint16_t values
+        // to avoid out-of-bounds reads from vector-width loads.
+        constexpr int64_t VL_BF16_K = 128;  // VECTOR_REG_WIDTH / sizeof(bfloat16_t)
+        int64_t totalScales = maxLoopNum * 8;
+        int64_t scaleBufElems = ((totalScales + VL_BF16_K - 1) / VL_BF16_K) * VL_BF16_K;
+        int64_t oneScaleBufBytes = scaleBufElems * static_cast<int64_t>(sizeof(uint16_t));
+        oneScaleBufBytes = (oneScaleBufBytes + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE;
+        // Two separate buffers: halfScaleBuf and maxExpBuf (following reference pattern
+        // of maxExpBuffer_ + maxhalfScaleBuffer_ to avoid data corruption in cuBLAS path
+        // where DIST_UNPACK_B16 reads from maxExp while halfScale is written to separate buf)
+        bf16BufSize += oneScaleBufBytes * 2;
+    } else {
+        bf16BufSize = elemsPerUbLoad * static_cast<int64_t>(sizeof(bfloat16_t));
+        bf16BufSize = (bf16BufSize + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE;
     }
     pipe_.InitBuffer(swigluBuffer_, bf16BufSize);
 }
@@ -542,8 +562,14 @@ __aicore__ inline void SwigluMxQuantRegbase<T, U>::ProcessWithGroupIndex()
                     scaleCopyParams.srcStride = 0;
                     scaleCopyParams.dstStride = static_cast<uint32_t>(outputScaleRowBytes_ - usedDim1);
 
-                    DataCopyPad<uint8_t, PaddingMode::Compact>(
-                        workspaceGm_[scaleGmOffset], mxScaleLocal, scaleCopyParams);
+                    bool isOddScaleG = (blockSizeNumInAxis_ % DIGIT_TWO_K != 0);
+                    if (isOddScaleG) {
+                        DataCopyPad<uint8_t, PaddingMode::Compact>(
+                            workspaceGm_[scaleGmOffset], mxScaleLocal, scaleCopyParams);
+                    } else {
+                        DataCopyPad<uint8_t, PaddingMode::Compact>(
+                            mxScaleGm_[scaleGmOffset], mxScaleLocal, scaleCopyParams);
+                    }
                     mxScaleQueue_.FreeTensor(mxScaleLocal);
 
                     // Data output
@@ -702,8 +728,16 @@ __aicore__ inline void SwigluMxQuantRegbase<T, U>::CopyOut(
     scaleCopyParams.srcStride = 0;
     scaleCopyParams.dstStride = static_cast<uint32_t>(outputScaleRowBytes_ - usedFactorDim1);
 
-    DataCopyPad<uint8_t, PaddingMode::Compact>(
-        workspaceGm_[scaleGmOffset], mxScaleLocal, scaleCopyParams);
+    // Odd-scale → write to workspace (Post will interleave to mxScale GM)
+    // Even-scale → write directly to mxScale GM (no Post needed)
+    bool isOddScale = (blockSizeNumInAxis_ % DIGIT_TWO_K != 0);
+    if (isOddScale) {
+        DataCopyPad<uint8_t, PaddingMode::Compact>(
+            workspaceGm_[scaleGmOffset], mxScaleLocal, scaleCopyParams);
+    } else {
+        DataCopyPad<uint8_t, PaddingMode::Compact>(
+            mxScaleGm_[scaleGmOffset], mxScaleLocal, scaleCopyParams);
+    }
     mxScaleQueue_.FreeTensor(mxScaleLocal);
 
     // ---- Quantized data output ----
@@ -791,11 +825,40 @@ __aicore__ inline void SwigluMxQuantRegbase<T, U>::Compute(
 
     // VF2: MX Quantization
     if (isTailAxis_) {
-        int64_t workOffset = (totalElems * static_cast<int64_t>(sizeof(bfloat16_t)) + UB_BLOCK_SIZE - 1)
-                             / UB_BLOCK_SIZE * UB_BLOCK_SIZE;
-        auto workBufAddr = (__ubuf__ uint16_t*)(swigluLocal.GetPhyAddr() + workOffset);
+        // workOffset must skip the padded BF16 data area (loopNum * VL_BF16 * 2 elements)
+        // to reach the halfScale work buffer, matching the Init allocation.
+        constexpr int64_t VL2_K = 256;
+        int64_t maxLoopNum = (totalElems + VL2_K - 1) / VL2_K;
+        int64_t paddedBf16Elems = maxLoopNum * VL2_K;
+        int64_t paddedBf16Bytes = paddedBf16Elems * static_cast<int64_t>(sizeof(bfloat16_t));
+        int64_t workOffset = (paddedBf16Bytes + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE;
+
+        // Zero-pad the BF16 buffer beyond actual data to avoid garbage in extra MX blocks.
+        // MxQuantTailAxisVF reads VL_BF16*2 elements per loop via DIST_DINTLV_B16,
+        // which may extend past totalElems. The padding must be zero so extra blocks
+        // produce maxExp=0 → scale=0, which are safely ignored by CopyOut.
+        if (paddedBf16Elems > totalElems) {
+            // Zero-pad using LocalTensor Duplicate (avoids regbase DataCopy type issues)
+            int64_t padStart = totalElems;
+            int64_t padCount = paddedBf16Elems - totalElems;
+            LocalTensor<bfloat16_t> padLocal = swigluLocal[padStart];
+            Duplicate<bfloat16_t>(padLocal, static_cast<bfloat16_t>(0),
+                                  static_cast<uint32_t>(padCount));
+        }
+
+        // Compute buffer addresses for halfScaleBuf and maxExpBuf.
+        // Layout in swigluBuffer_: [BF16 data (workOffset bytes)] [halfScaleBuf] [maxExpBuf]
+        // Each scale buffer is sized to handle full vector-width reads (see Init).
+        constexpr int64_t VL_BF16_K2 = 128;
+        int64_t totalScalesK = maxLoopNum * 8;
+        int64_t scaleBufElemsK = ((totalScalesK + VL_BF16_K2 - 1) / VL_BF16_K2) * VL_BF16_K2;
+        int64_t oneScaleBufBytesK = scaleBufElemsK * static_cast<int64_t>(sizeof(uint16_t));
+        oneScaleBufBytesK = (oneScaleBufBytesK + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE;
+
+        auto halfScaleBufAddr = (__ubuf__ uint16_t*)(swigluLocal.GetPhyAddr() + workOffset);
+        auto maxExpBufAddr = (__ubuf__ uint16_t*)(swigluLocal.GetPhyAddr() + workOffset + oneScaleBufBytesK);
         MxQuantTailAxisVF<U, toBf16Mode, roundMode>(
-            swigluAddr, outAddr, mxScaleAddr, workBufAddr,
+            swigluAddr, outAddr, mxScaleAddr, halfScaleBufAddr, maxExpBufAddr,
             static_cast<uint32_t>(totalElems), f4Emax_, dstType_, scaleAlg_);
     } else {
         MxQuantVF<U, toBf16Mode, roundMode>(

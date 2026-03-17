@@ -32,7 +32,11 @@ using namespace AscendC;
  * \param srcPtr        UB BF16 input (from SwiGLU)
  * \param outPtr        UB quantized output (fp4/fp8)
  * \param mxScalePtr    UB MX scale output (e8m0)
- * \param halfScaleBuf  UB work buffer for halfScale (>= loopNum * 16 bytes)
+ * \param halfScaleBuf  UB work buffer for halfScale (>= scaleLoopNum * VL_FP32 * 2 bytes for cuBLAS,
+ *                       >= scaleLoopNum * VL_BF16 * 2 bytes for OCP)
+ * \param maxExpBuf     UB work buffer for maxExp (separate from halfScaleBuf, >= same size).
+ *                       Required because cuBLAS DIST_UNPACK_B16 reads at different granularity
+ *                       than DataCopyUnAlign writes, so buffer reuse causes data corruption.
  * \param totalElems    Total BF16 elements (must be multiple of 32)
  * \param f4Emax        Target type max exponent in BF16 exponent field
  * \param dstType       Target type enum (35/36/40/41)
@@ -43,6 +47,7 @@ __aicore__ inline void MxQuantTailAxisVF(
     __ubuf__ int8_t* outPtr,
     __ubuf__ uint8_t* mxScalePtr,
     __ubuf__ uint16_t* halfScaleBuf,
+    __ubuf__ uint16_t* maxExpBuf,
     uint32_t totalElems,
     uint16_t f4Emax,
     int64_t dstType,
@@ -95,12 +100,11 @@ __aicore__ inline void MxQuantTailAxisVF(
         AscendC::MicroAPI::UnalignReg u1;
         AscendC::MicroAPI::UnalignReg u2;
 
-        // ComputeMaxExp: OCP uses BF16_EXP_MASK (0x7f80), cuBLAS uses ABS_MASK (0x7fff)
-        if (scaleAlg == 0) {
-            AscendC::MicroAPI::Duplicate(andMaskReg, BF16_EXP_MASK);
-        } else {
-            AscendC::MicroAPI::Duplicate(andMaskReg, ABS_MASK_FOR_16BIT);
-        }
+        // ComputeMaxExp + ComputeScale (OCP or cuBLAS)
+        // OCP (scaleAlg==0): AND(0x7f80) to extract BF16 exponent → BF16-domain scale
+        // cuBLAS (scaleAlg==1): AND(0x7fff) to get abs value → FP32-domain scale with rounding
+        uint16_t andMaskVal = (scaleAlg == 1) ? ABS_MASK_FOR_16BIT : BF16_EXP_MASK;
+        AscendC::MicroAPI::Duplicate(andMaskReg, andMaskVal);
         AscendC::MicroAPI::Duplicate(targetMaxExpReg, f4Emax);
         AscendC::MicroAPI::Duplicate(fp8NanReg, MAX_EXP_FOR_FP8);
         AscendC::MicroAPI::Duplicate(biasReg, BF16_EXP_BIAS);
@@ -108,60 +112,62 @@ __aicore__ inline void MxQuantTailAxisVF(
         AscendC::MicroAPI::Duplicate(nanReg, BF16_NAN_VAL);
         AscendC::MicroAPI::Duplicate(specialExpReg, SPECIAL_EXP_THRESHOLD);
 
-        // cuBLAS-specific FP32 constant registers
-        AscendC::MicroAPI::RegTensor<uint32_t> invMaxReg32;
-        AscendC::MicroAPI::RegTensor<uint32_t> manMaskFP32Reg;
-        AscendC::MicroAPI::RegTensor<uint32_t> expMaskFP32Reg;
-        AscendC::MicroAPI::RegTensor<uint32_t> zeroReg32;
-        AscendC::MicroAPI::RegTensor<uint32_t> scaleBias32Reg;
-        AscendC::MicroAPI::RegTensor<uint32_t> nanReg32;
-        AscendC::MicroAPI::RegTensor<uint32_t> fp8NanReg32;
-        if (scaleAlg == 1) {
-            AscendC::MicroAPI::Duplicate(invMaxReg32, invDtypeMaxBits);
-            AscendC::MicroAPI::Duplicate(manMaskFP32Reg, MAN_MASK_FLOAT);
-            AscendC::MicroAPI::Duplicate(expMaskFP32Reg, MAX_EXP_FOR_FP32);
-            AscendC::MicroAPI::Duplicate(zeroReg32, NUMBER_ZERO);
-            AscendC::MicroAPI::Duplicate(scaleBias32Reg, FP32_EXP_BIAS_CUBLAS);
-            AscendC::MicroAPI::Duplicate(nanReg32, NAN_CUSTOMIZATION_PACK);
-            AscendC::MicroAPI::Duplicate(fp8NanReg32, MAX_EXP_FOR_FP8_IN_FP32);
-        }
-
-        static constexpr AscendC::MicroAPI::CastTrait castTraitHalf2Float = {
-            AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
-            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-
         auto srcRead = srcPtr;
-        auto mxScaleWrite = mxScalePtr;
+        __ubuf__ uint16_t* mxScaleWrite = reinterpret_cast<__ubuf__ uint16_t*>(mxScalePtr);
         auto halfScaleWrite = halfScaleBuf;
+        auto maxExpWrite = maxExpBuf;
 
+        // ===== Pass 1a: ComputeMaxExp =====
+        // Write maxExp to maxExpBuf (separate from halfScaleBuf).
+        // This is critical for the cuBLAS path where DIST_UNPACK_B16 reads
+        // from maxExpBuf while halfScale is written to halfScaleBuf.
         for (uint16_t i = 0; i < loopNum; i++) {
             uint32_t loadCount = VL_BF16 * 2;
             dataMask = AscendC::MicroAPI::UpdateMask<bfloat16_t>(loadCount);
 
-            // Load 256 bf16 → 128 even (vdExp0) + 128 odd (vdExp1)
             AscendC::MicroAPI::DataCopy<bfloat16_t,
                 AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
                 AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(
                 vdExp0, vdExp1, srcRead, VL_BF16 * 2);
 
-            // AND mask: BF16_EXP_MASK for OCP, ABS_MASK for cuBLAS
             AscendC::MicroAPI::And(
                 vdExpExtract0, (AscendC::MicroAPI::RegTensor<uint16_t>&)vdExp0, andMaskReg, dataMask);
             AscendC::MicroAPI::And(
                 vdExpExtract1, (AscendC::MicroAPI::RegTensor<uint16_t>&)vdExp1, andMaskReg, dataMask);
 
-            // Max of even and odd
             AscendC::MicroAPI::Max(vdMaxExp, vdExpExtract0, vdExpExtract1, dataMask);
-
-            // Reduce within 32-byte data block: 128 values → 8 block maxes
             AscendC::MicroAPI::ReduceMaxWithDataBlock(vdMaxExp, vdMaxExp, dataMask);
 
-            uint32_t scaleCount = ELEMENT_AFTER_REDUCE;
-            scaleMask = AscendC::MicroAPI::UpdateMask<uint16_t>(scaleCount);
+            // Store maxExp to maxExpBuf (separate buffer from halfScaleBuf)
+            AscendC::MicroAPI::DataCopyUnAlign<uint16_t,
+                AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                maxExpWrite, vdMaxExp, u2, ELEMENT_AFTER_REDUCE);
+        }
+        AscendC::MicroAPI::DataCopyUnAlignPost(maxExpWrite, u2, 0);
 
-            if (scaleAlg == 0) {
-                // ===== OCP ComputeScale (BF16 domain) =====
-                AscendC::MicroAPI::Compare<uint16_t, CMPMODE::NE>(infMask, vdMaxExp, andMaskReg, scaleMask);
+        // ===== Pass 1b: ComputeScale (read maxExp from maxExpBuf, compute scale+halfScale) =====
+        // Read maxExp from maxExpBuf (separate buffer); write halfScale to halfScaleBuf.
+        auto maxExpRead = maxExpBuf;
+        halfScaleWrite = halfScaleBuf;
+
+        if (scaleAlg == 0) {
+            // OCP scale computation (BF16 exponent domain)
+            // INF marker for OCP is BF16_EXP_MASK (0x7f80)
+            AscendC::MicroAPI::RegTensor<uint16_t> infMarkerReg;
+            AscendC::MicroAPI::Duplicate(infMarkerReg, BF16_EXP_MASK);
+
+            uint32_t totalScales = loopNum * ELEMENT_AFTER_REDUCE;
+            uint16_t scaleLoopNum = static_cast<uint16_t>(
+                (totalScales + VL_BF16 - 1) / VL_BF16);
+
+            for (uint16_t i = 0; i < scaleLoopNum; i++) {
+                scaleMask = AscendC::MicroAPI::UpdateMask<uint16_t>(totalScales);
+
+                AscendC::MicroAPI::DataCopy<uint16_t,
+                    AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    vdMaxExp, maxExpRead, VL_BF16);
+
+                AscendC::MicroAPI::Compare<uint16_t, CMPMODE::NE>(infMask, vdMaxExp, infMarkerReg, scaleMask);
                 AscendC::MicroAPI::Compare<uint16_t, CMPMODE::NE>(zeroMask, vdMaxExp, zeroReg, scaleMask);
                 AscendC::MicroAPI::Compare<uint16_t, CMPMODE::LE>(
                     invalidDataMask, vdMaxExp, targetMaxExpReg, scaleMask);
@@ -172,10 +178,10 @@ __aicore__ inline void MxQuantTailAxisVF(
                 AscendC::MicroAPI::Select<uint16_t>(scaleValueReg, scaleValueReg, fp8NanReg, infMask);
                 AscendC::MicroAPI::Select<uint16_t>(scaleValueReg, scaleValueReg, zeroReg, zeroMask);
 
-                AscendC::MicroAPI::Pack(mxScalePackReg, scaleValueReg);
-                AscendC::MicroAPI::DataCopyUnAlign<uint8_t,
-                    AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                    mxScaleWrite, mxScalePackReg, u1, ELEMENT_AFTER_REDUCE);
+                AscendC::MicroAPI::DataCopy<uint16_t,
+                    AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
+                    AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(
+                    mxScaleWrite, scaleValueReg, VL_BF16 / DIGIT_TWO_L, scaleMask);
 
                 AscendC::MicroAPI::Compare<uint16_t, CMPMODE::EQ>(
                     specialDataMask, sharedExpReg, biasReg, scaleMask);
@@ -185,100 +191,136 @@ __aicore__ inline void MxQuantTailAxisVF(
                 AscendC::MicroAPI::Select<uint16_t>(
                     halfScaleReg, specialExpReg, halfScaleReg, specialDataMask);
 
-                AscendC::MicroAPI::DataCopyUnAlign<uint16_t,
+                AscendC::MicroAPI::DataCopy<uint16_t,
                     AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                    halfScaleWrite, halfScaleReg, u2, ELEMENT_AFTER_REDUCE);
-            } else {
-                // ===== cuBLAS ComputeScale (FP32 domain) =====
-                // vdMaxExp holds 8 reduced max absolute BF16 values.
-                // Cast to FP32, multiply by inv_dtype_max, extract exp/mantissa,
-                // apply conditional rounding.
-                // Reference: DynamicMxQuantTailAxisFP8::ComputeScalecuBLAS
+                    halfScaleWrite, halfScaleReg, VL_BF16, scaleMask);
+            }
+        } else {
+            // cuBLAS scale computation (FP32 domain with conditional rounding)
+            // Following DynamicMxQuantTailAxisFP8::ComputeScalecuBLAS reference
+            constexpr uint32_t VL_FP32_L = AscendC::VECTOR_REG_WIDTH / sizeof(float);
 
-                AscendC::MicroAPI::MaskReg preMask32 = AscendC::MicroAPI::CreateMask<uint32_t>();
-                AscendC::MicroAPI::MaskReg maskHalf16 = AscendC::MicroAPI::CreateMask<uint16_t>();
+            AscendC::MicroAPI::RegTensor<uint32_t> max32;
+            AscendC::MicroAPI::RegTensor<uint32_t> exp32;
+            AscendC::MicroAPI::RegTensor<uint32_t> man32;
+            AscendC::MicroAPI::RegTensor<uint32_t> expAddOne32;
+            AscendC::MicroAPI::RegTensor<uint32_t> extractExp;
+            AscendC::MicroAPI::RegTensor<uint16_t> expOut;
+            AscendC::MicroAPI::RegTensor<uint32_t> halfScale32;
+            AscendC::MicroAPI::RegTensor<uint16_t> recExpOut;
 
-                AscendC::MicroAPI::RegTensor<uint32_t> max32;
-                AscendC::MicroAPI::RegTensor<uint32_t> exp32;
-                AscendC::MicroAPI::RegTensor<uint32_t> man32;
-                AscendC::MicroAPI::RegTensor<uint32_t> expAddOne32;
-                AscendC::MicroAPI::RegTensor<uint32_t> extractExp;
-                AscendC::MicroAPI::RegTensor<uint16_t> expOut;
-                AscendC::MicroAPI::RegTensor<uint32_t> halfScale32;
-                AscendC::MicroAPI::RegTensor<uint16_t> recExpOut;
-                AscendC::MicroAPI::MaskReg cmpResult;
-                AscendC::MicroAPI::MaskReg zeroMaskCB;
-                AscendC::MicroAPI::MaskReg cbP0;
-                AscendC::MicroAPI::MaskReg cbP1;
-                AscendC::MicroAPI::MaskReg cbP2;
+            AscendC::MicroAPI::RegTensor<uint32_t> invMaxReg;
+            AscendC::MicroAPI::Duplicate(invMaxReg, invDtypeMaxBits);
+            AscendC::MicroAPI::RegTensor<uint32_t> manMaskFP32;
+            AscendC::MicroAPI::Duplicate(manMaskFP32, MAN_MASK_FLOAT);
+            AscendC::MicroAPI::RegTensor<uint32_t> expMaskFP32;
+            AscendC::MicroAPI::Duplicate(expMaskFP32, MAX_EXP_FOR_FP32);
+            AscendC::MicroAPI::RegTensor<uint32_t> zeroRegTensor32;
+            AscendC::MicroAPI::Duplicate(zeroRegTensor32, static_cast<uint32_t>(0));
+            AscendC::MicroAPI::RegTensor<uint32_t> scaleBias32;
+            AscendC::MicroAPI::Duplicate(scaleBias32, FP32_EXP_BIAS_CUBLAS);
+            AscendC::MicroAPI::RegTensor<uint32_t> nanRegTensor32;
+            AscendC::MicroAPI::Duplicate(nanRegTensor32, NAN_CUSTOMIZATION_PACK);
+            AscendC::MicroAPI::RegTensor<uint32_t> fp8NanRegTensor32;
+            AscendC::MicroAPI::Duplicate(fp8NanRegTensor32, MAX_EXP_FOR_FP8_IN_FP32);
 
-                // Cast max abs BF16 → FP32
-                AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitHalf2Float>(
+            AscendC::MicroAPI::MaskReg cmpResultFP32;
+            AscendC::MicroAPI::MaskReg zeroMaskFP32;
+            AscendC::MicroAPI::MaskReg p0, p1, p2;
+            AscendC::MicroAPI::MaskReg preMaskScaleFP32;
+            AscendC::MicroAPI::MaskReg maskHalf16;
+            preMaskScaleFP32 = AscendC::MicroAPI::CreateMask<uint32_t>();
+            maskHalf16 = AscendC::MicroAPI::CreateMask<uint16_t>();
+
+            static constexpr AscendC::MicroAPI::CastTrait castBf16ToFloat = {
+                AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
+                AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+
+            uint32_t totalScales = loopNum * ELEMENT_AFTER_REDUCE;
+            // Read maxExp as normal uint16 (BF16 abs values), then cast to FP32.
+            // VL_BF16=128 per register but VL_FP32=64, so use ZERO layout Cast
+            // which converts lower 64 BF16 elements to 64 FP32 values.
+            uint16_t scaleLoopNumFP32 = static_cast<uint16_t>(
+                (totalScales + VL_FP32_L - 1) / VL_FP32_L);
+
+            for (uint16_t i = 0; i < scaleLoopNumFP32; i++) {
+                // Load maxAbs values as BF16 (uint16) from maxExpBuf
+                AscendC::MicroAPI::DataCopy<uint16_t,
+                    AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    vdMaxExp, maxExpRead, VL_FP32_L);
+
+                // Cast max abs BF16 → FP32 (ZERO layout: lower VL_FP32 elements)
+                AscendC::MicroAPI::Cast<float, bfloat16_t, castBf16ToFloat>(
                     (AscendC::MicroAPI::RegTensor<float>&)max32,
-                    (AscendC::MicroAPI::RegTensor<bfloat16_t>&)vdMaxExp, preMask32);
+                    (AscendC::MicroAPI::RegTensor<bfloat16_t>&)vdMaxExp, preMaskScaleFP32);
 
-                // Check INF/NAN and zero in FP32 domain
-                AscendC::MicroAPI::Compare<uint32_t, CMPMODE::LT>(cmpResult, max32, expMaskFP32Reg, preMask32);
-                AscendC::MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMaskCB, max32, zeroReg32, preMask32);
+                // Check INF/NAN and zero
+                AscendC::MicroAPI::Compare<uint32_t, CMPMODE::LT>(cmpResultFP32, max32, expMaskFP32, preMaskScaleFP32);
+                AscendC::MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMaskFP32, max32, zeroRegTensor32, preMaskScaleFP32);
 
                 // Multiply by inv_dtype_max (1/448 or 1/57344)
                 AscendC::MicroAPI::Mul(
                     (AscendC::MicroAPI::RegTensor<float>&)max32,
                     (AscendC::MicroAPI::RegTensor<float>&)max32,
-                    (AscendC::MicroAPI::RegTensor<float>&)invMaxReg32, preMask32);
+                    (AscendC::MicroAPI::RegTensor<float>&)invMaxReg, preMaskScaleFP32);
 
                 // Extract FP32 exponent and mantissa
-                AscendC::MicroAPI::ShiftRights(exp32, max32, SHR_NUM_FOR_FP32, preMask32);
-                AscendC::MicroAPI::And(man32, max32, manMaskFP32Reg, preMask32);
+                AscendC::MicroAPI::ShiftRights(exp32, max32, SHR_NUM_FOR_FP32, preMaskScaleFP32);
+                AscendC::MicroAPI::And(man32, max32, manMaskFP32, preMaskScaleFP32);
 
-                // Conditional rounding:
-                // Case 1: exp>0 AND exp<254 AND man>0 → round up
-                AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(cbP0, exp32, NUMBER_ZERO, preMask32);
-                AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(cbP1, exp32, NUMBER_TWO_FIVE_FOUR, preMask32);
-                AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(cbP2, man32, NUMBER_ZERO, preMask32);
-                AscendC::MicroAPI::MaskAnd(cbP0, cbP0, cbP1, preMask32);
-                AscendC::MicroAPI::MaskAnd(cbP0, cbP0, cbP2, preMask32);
+                // Conditional rounding: (exp>0 && exp<254 && man>0) || (exp==0 && man>0.5)
+                AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(
+                    p0, exp32, static_cast<uint32_t>(NUMBER_ZERO), preMaskScaleFP32);
+                AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(
+                    p1, exp32, static_cast<uint32_t>(NUMBER_TWO_FIVE_FOUR), preMaskScaleFP32);
+                AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(
+                    p2, man32, static_cast<uint32_t>(NUMBER_ZERO), preMaskScaleFP32);
+                AscendC::MicroAPI::MaskAnd(p0, p0, p1, preMaskScaleFP32);
+                AscendC::MicroAPI::MaskAnd(p0, p0, p2, preMaskScaleFP32);
 
-                // Case 2: exp==0 AND man>0.5 (0x00400000) → round up
-                AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::EQ>(cbP1, exp32, NUMBER_ZERO, preMask32);
-                AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(cbP2, man32, NUMBER_HALF, preMask32);
-                AscendC::MicroAPI::MaskAnd(cbP1, cbP1, cbP2, preMask32);
-                AscendC::MicroAPI::MaskOr(cbP0, cbP0, cbP1, preMask32);
+                AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::EQ>(
+                    p1, exp32, static_cast<uint32_t>(NUMBER_ZERO), preMaskScaleFP32);
+                AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(
+                    p2, man32, static_cast<uint32_t>(NUMBER_HALF), preMaskScaleFP32);
+                AscendC::MicroAPI::MaskAnd(p1, p1, p2, preMaskScaleFP32);
+                AscendC::MicroAPI::MaskOr(p0, p0, p1, preMaskScaleFP32);
 
-                // Select: rounded exp
-                AscendC::MicroAPI::Adds(expAddOne32, exp32, 1, preMask32);
-                AscendC::MicroAPI::Select(extractExp, expAddOne32, exp32, cbP0);
+                // Apply rounding: exp+1 if condition met
+                AscendC::MicroAPI::Adds(expAddOne32, exp32, static_cast<uint32_t>(1), preMaskScaleFP32);
+                AscendC::MicroAPI::Select(extractExp, expAddOne32, exp32, p0);
 
-                // Handle INF/NAN → 0xFF, zero → 0
-                AscendC::MicroAPI::Select<uint32_t>(extractExp, extractExp, fp8NanReg32, cmpResult);
-                AscendC::MicroAPI::Select<uint32_t>(extractExp, extractExp, zeroReg32, zeroMaskCB);
+                // INF → 0xFF, zero → 0
+                AscendC::MicroAPI::Select<uint32_t>(extractExp, extractExp, fp8NanRegTensor32, cmpResultFP32);
+                AscendC::MicroAPI::Select<uint32_t>(extractExp, extractExp, zeroRegTensor32, zeroMaskFP32);
 
-                // Pack FP32 scale to uint16 and store mxScale
-                AscendC::MicroAPI::Pack<uint16_t, uint32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
-                    expOut, extractExp);
-                AscendC::MicroAPI::Pack(mxScalePackReg, expOut);
-                AscendC::MicroAPI::DataCopyUnAlign<uint8_t,
+                // Pack uint32 scale → uint16
+                AscendC::MicroAPI::Pack<uint16_t, uint32_t,
+                    AscendC::MicroAPI::HighLowPart::LOWEST>(expOut, extractExp);
+
+                // Store scale as uint8 via DIST_PACK_B16
+                AscendC::MicroAPI::DataCopy<uint16_t,
+                    AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
+                    AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(
+                    mxScaleWrite, expOut, VL_FP32_L / DIGIT_TWO_L, maskHalf16);
+
+                // Compute halfScale: bias - (finalExp << 7)
+                AscendC::MicroAPI::ShiftLefts(extractExp, extractExp, SHR_NUM_FOR_BF16, preMaskScaleFP32);
+                AscendC::MicroAPI::Sub(halfScale32, scaleBias32, extractExp, preMaskScaleFP32);
+                AscendC::MicroAPI::Select<uint32_t>(halfScale32, halfScale32, nanRegTensor32, cmpResultFP32);
+                AscendC::MicroAPI::Select<uint32_t>(halfScale32, halfScale32, zeroRegTensor32, zeroMaskFP32);
+
+                // Pack uint32 halfScale → uint16
+                AscendC::MicroAPI::Pack<uint16_t, uint32_t,
+                    AscendC::MicroAPI::HighLowPart::LOWEST>(recExpOut, halfScale32);
+
+                AscendC::MicroAPI::DataCopy<uint16_t,
                     AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                    mxScaleWrite, mxScalePackReg, u1, ELEMENT_AFTER_REDUCE);
-
-                // Compute halfScale: scaleBias(0x7f00) - (extractExp << 7)
-                AscendC::MicroAPI::ShiftLefts(extractExp, extractExp, SHR_NUM_FOR_BF16, preMask32);
-                AscendC::MicroAPI::Sub(halfScale32, scaleBias32Reg, extractExp, preMask32);
-                AscendC::MicroAPI::Select<uint32_t>(halfScale32, halfScale32, nanReg32, cmpResult);
-                AscendC::MicroAPI::Select<uint32_t>(halfScale32, halfScale32, zeroReg32, zeroMaskCB);
-
-                // Pack to uint16 and store halfScale
-                AscendC::MicroAPI::Pack<uint16_t, uint32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
-                    recExpOut, halfScale32);
-                AscendC::MicroAPI::DataCopyUnAlign<uint16_t,
-                    AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                    halfScaleWrite, recExpOut, u2, ELEMENT_AFTER_REDUCE);
+                    halfScaleWrite, recExpOut, VL_FP32_L, maskHalf16);
             }
         }
-        // Finalize unaligned writes after loop completes
-        AscendC::MicroAPI::DataCopyUnAlignPost(mxScaleWrite, u1, 0);
-        AscendC::MicroAPI::DataCopyUnAlignPost(halfScaleWrite, u2, 0);
     }
+
+    // (Pass 1b removed — cuBLAS now handled inline in Pass 1 via UB round-trip)
 
     // ================================================================
     // Pass 2: ComputeData
