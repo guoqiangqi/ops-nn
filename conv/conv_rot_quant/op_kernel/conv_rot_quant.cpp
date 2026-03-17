@@ -25,6 +25,9 @@ using namespace ConvRotQuantOpt;
 #define KERNEL_LINKAGE extern "C"
 #endif
 
+constexpr uint32_t AIC_CORE_NUM = 24;
+constexpr uint32_t AIV_CORE_NUM = 48;
+
 KERNEL_LINKAGE __global__ __aicore__ void conv_rot_quant(
     GM_ADDR x,
     GM_ADDR rot,
@@ -58,7 +61,7 @@ KERNEL_LINKAGE __global__ __aicore__ void conv_rot_quant(
     params.tilingData = &tilingData;
 
     if (TILING_KEY_IS(0UL)) {
-        matmul::MatmulImpl<aType, bType, cType> mm;
+        MatmulImplType mm;
         mm.Init(&tilingData.matmulTiling, &pipe);
 
         if (tilingData.dstType == 0) {
@@ -70,7 +73,18 @@ KERNEL_LINKAGE __global__ __aicore__ void conv_rot_quant(
             op.Init(params);
             op.Process();
         }
-    } else {
-        // 其他tiling key的处理可以在这里添加
-    }
+    } else if (TILING_KEY_IS(1UL)) {
+        MatmulImplType mm;
+        mm.Init(&tilingData.matmulTiling, &pipe);
+
+        if (tilingData.dstType == 0) {
+            ConvRotQuant<bfloat16_t, int8_t> op(mm);
+            op.Init(params);
+            op.Process();
+        } else {
+            ConvRotQuant<bfloat16_t, int4b_t> op(mm);
+            op.Init(params);
+            op.Process();
+        }
+    } 
 }

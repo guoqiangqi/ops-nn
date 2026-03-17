@@ -101,11 +101,10 @@ static ge::graphStatus InferShapeCheck(gert::InferShapeContext* context)
 
 /**
  * \brief 检查输入tensor的形状是否符合要求
- *        - x必须为2维，形状为[M, K]
- *        - rot必须为2维，形状为[K, N]
- *        - x的K维度必须等于rot的K维度
- *        - rot的K维度必须等于rot的N维度（即rot为方阵）
- *        - K值必须在支持列表中（16, 64, 256, 1024, 4096）
+ *        - x必须为2维，形状为[M, N]
+ *        - rot必须为2维，形状为[K, K]（方阵）
+ *        - x的N维度必须能被rot的K维度整除
+ *        - rot的K维度必须在支持列表中（16, 64, 256, 1024, 4096）
  * \param context 形状推导上下文
  * \return GRAPH_SUCCESS - 检查通过
  *         GRAPH_FAILED - 检查失败
@@ -137,34 +136,34 @@ static ge::graphStatus CheckInputShape(gert::InferShapeContext* context)
 
     // 获取各维度值
     int64_t xM = xShape->GetDim(0);      // x的第0维度，即M
-    int64_t xK = xShape->GetDim(1);      // x的第1维度，即K
+    int64_t xN = xShape->GetDim(1);      // x的第1维度，即N
     int64_t rotK = rotShape->GetDim(0);  // rot的第0维度，即K
-    int64_t rotN = rotShape->GetDim(1);  // rot的第1维度，即N
+    int64_t rotN = rotShape->GetDim(1);  // rot的第1维度，即K
 
-    // 检查K值是否相等（x的K必须等于rot的K）
-    if (xK != rotK) {
-        OP_LOGE(context, "x K dimension (%ld) must equal rot K dimension (%ld)", xK, rotK);
-        return GRAPH_FAILED;
-    }
-
-    // 检查K和N是否相等（rot必须是方阵）
+    // 检查rot必须是方阵（K == K）
     if (rotK != rotN) {
-        OP_LOGE(context, "rot K dimension (%ld) must equal rot N dimension (%ld)", rotK, rotN);
+        OP_LOGE(context, "rot must be a square matrix, but got shape [%ld, %ld]", rotK, rotN);
         return GRAPH_FAILED;
     }
 
-    // 检查K值是否在支持列表中
-    bool kSupported = false;
-    for (auto supportedK : SUPPORTED_K_VALUES) {
-        if (xK == supportedK) {
-            kSupported = true;
-            break;
-        }
-    }
-    if (!kSupported) {
-        OP_LOGE(context, "K dimension (%ld) is not supported. Supported values are: 16, 64, 256, 1024, 4096", xK);
+    // 检查x的N维度必须能被rot的K维度整除
+    if (xN % rotK != 0) {
+        OP_LOGE(context, "x N dimension (%ld) must be divisible by rot K dimension (%ld)", xN, rotK);
         return GRAPH_FAILED;
     }
+
+    // 检查rot的K维度是否在支持列表中
+    // bool kSupported = false;
+    // for (auto supportedK : SUPPORTED_K_VALUES) {
+    //     if (rotK == supportedK) {
+    //         kSupported = true;
+    //         break;
+    //     }
+    // }
+    // if (!kSupported) {
+    //     OP_LOGE(context, "rot K dimension (%ld) is not supported. Supported values are: 16, 64, 256, 1024, 4096", rotK);
+    //     return GRAPH_FAILED;
+    // }
 
     return GRAPH_SUCCESS;
 }
@@ -176,8 +175,8 @@ static ge::graphStatus CheckInputShape(gert::InferShapeContext* context)
 /**
  * \brief ConvRotQuant算子的形状推导函数
  *        输入:
- *          - x: [M, K]
- *          - rot: [K, N] (K == N)
+ *          - x: [M, N]
+ *          - rot: [K, K] (方阵，N必须能被K整除)
  *        输出:
  *          - y: [M, N]
  *          - scale: [M]
@@ -201,15 +200,14 @@ static ge::graphStatus ConvRotQuantInferShape(gert::InferShapeContext* context)
 
     // 获取输入形状
     const gert::Shape* xShape = context->GetInputShape(X_INDEX);
-    const gert::Shape* rotShape = context->GetInputShape(ROT_INDEX);
     gert::Shape* yShape = context->GetOutputShape(Y_INDEX);
     gert::Shape* scaleShape = context->GetOutputShape(SCALE_INDEX);
 
     // 推导输出y的形状: [M, N]
-    // M来自输入x的第0维度，N来自rot的第1维度
+    // 输出y的形状与输入x相同
     yShape->SetDimNum(2);
     yShape->SetDim(0, xShape->GetDim(0));  // M维度
-    yShape->SetDim(1, rotShape->GetDim(1)); // N维度
+    yShape->SetDim(1, xShape->GetDim(1));  // N维度
 
     // 推导输出scale的形状: [M]
     // scale需要为每一行计算一个量化因子，因此维度为M

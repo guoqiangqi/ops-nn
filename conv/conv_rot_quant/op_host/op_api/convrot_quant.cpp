@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software, you can redistribute and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -12,6 +12,8 @@
 #include "opdev/op_dfx.h"
 #include "opdev/shape_utils.h"
 #include "opdev/make_op_executor.h"
+#include "opdev/format_utils.h"
+#include "aclnn_kernels/common/op_error_check.h"
 
 using namespace op;
 
@@ -39,25 +41,19 @@ std::tuple<aclTensor*, aclTensor*> ConvRotQuant(
     auto xShape = x->GetViewShape();
     auto rotShape = rot->GetViewShape();
 
-    // 输出y的shape为[M, N]，其中M来自x的第一维，N来自rot的第二维
-    op::Shape yShape;
-    yShape.AppendDim(xShape.GetDim(0));  // M
-    yShape.AppendDim(rotShape.GetDim(1)); // N
-
-    // 输出scale的shape为[M]
-    auto scaleShape = GetOutPutShape(x);
-
-    // 根据dstType确定输出数据类型
+    // AllocTensor 只传数据类型和格式，shape 由 INFER_SHAPE 推导
+    Format format = Format::FORMAT_ND;
     op::DataType yDtype = op::DataType::DT_INT8;  // 默认INT8
-    // if (dstType == static_cast<int32_t>(op::DataType::DT_INT4)) {
-    //     yDtype = op::DataType::DT_INT4;
-    // }
 
-    auto yOut = executor->AllocTensor(yShape, yDtype);
-    auto scaleOut = executor->AllocTensor(scaleShape, op::DataType::DT_FLOAT);
+    auto yOut = executor->AllocTensor(yDtype, format, format);
+    auto scaleOut = executor->AllocTensor(op::DataType::DT_FLOAT, format, format);
 
-    OP_LOGD("Ly debug, before tiling");
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
+    // 使用 INFER_SHAPE 推导输出 shape
+    auto ret = INFER_SHAPE(ConvRotQuant, OP_INPUT(x, rot), OP_OUTPUT(yOut, scaleOut));
+    OP_CHECK_INFERSHAPE(ret != ACLNN_SUCCESS, return std::tuple(nullptr, nullptr), "ConvRotQuant InferShape failed.");
+
+    OP_LOGD("Ly debug", "before tiling");
+    ret = ADD_TO_LAUNCHER_LIST_AICORE(
         ConvRotQuant, OP_INPUT(x, rot), OP_OUTPUT(yOut, scaleOut));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ConvRotQuant launch kernel failed.");

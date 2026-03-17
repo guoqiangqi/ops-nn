@@ -15,6 +15,17 @@
 #include "tiling/tiling_api.h"
 
 namespace optiling {
+
+// AIC和AIV核数量常量
+constexpr uint32_t AIC_CORE_NUM = 24;
+constexpr uint32_t AIV_CORE_NUM = 48;
+constexpr int64_t BASE_M = 128;
+constexpr int64_t BASE_K = 256;
+constexpr int64_t MAX_K_NO_SPLIT = 384;
+
+// AIV核处理常量
+constexpr uint32_t VEC_BASE_M = 64;  // vecbaseM = baseM / 2
+
 struct ConvRotQuantCompileInfo {
     uint64_t aicNum{0UL};
     uint64_t aivNum{0UL};
@@ -27,15 +38,32 @@ struct ConvRotQuantCompileInfo {
 };
 
 BEGIN_TILING_DATA_DEF(ConvRotQuantTilingData)
-    TILING_DATA_FIELD_DEF(int64_t, M);                  // X 的原始行数
-    TILING_DATA_FIELD_DEF(int64_t, N);                  // X 的原始列数
-    TILING_DATA_FIELD_DEF(int64_t, K);                  // Rot 矩阵维度
-    TILING_DATA_FIELD_DEF(int64_t, numBlocks);
-    TILING_DATA_FIELD_DEF(int64_t, virtualM);    // 每个原始行变成多少虚拟行 = N/K
-    TILING_DATA_FIELD_DEF(int64_t, coreNum);            // 核数
-    TILING_DATA_FIELD_DEF(int64_t, rowsPerCore);
-    TILING_DATA_FIELD_DEF(int8_t, dstType);             // 输出数据类型（0=INT8, 1=INT4）
+    // 公共参数
+    TILING_DATA_FIELD_DEF(int32_t, M);
+    TILING_DATA_FIELD_DEF(int32_t, N);
+    TILING_DATA_FIELD_DEF(int32_t, K);
+    TILING_DATA_FIELD_DEF(int32_t, totalBaseMBlocks);
+    TILING_DATA_FIELD_DEF(int8_t, dstType);
 
+    // AIC核参数
+    TILING_DATA_FIELD_DEF(int32_t, numBlocks);
+    TILING_DATA_FIELD_DEF(int32_t, virtualM);
+    TILING_DATA_FIELD_DEF(int32_t, aicCoreNum);
+    TILING_DATA_FIELD_DEF(int32_t, aivCoreNum);
+    TILING_DATA_FIELD_DEF(int32_t, rowsPerCore);
+    TILING_DATA_FIELD_DEF(int32_t, kSplitSize);
+    TILING_DATA_FIELD_DEF(int32_t, kSplitCount);
+
+    // AIV核参数
+    TILING_DATA_FIELD_DEF(uint32_t, vecbaseM);
+    TILING_DATA_FIELD_DEF(uint32_t, headCoreNum);
+    TILING_DATA_FIELD_DEF(uint32_t, rowPerHeadCore);
+    TILING_DATA_FIELD_DEF(uint32_t, rowPerTailCore);
+    TILING_DATA_FIELD_DEF(uint32_t, loopPerHeadCore);
+    TILING_DATA_FIELD_DEF(uint32_t, loopPerTailCore);
+    TILING_DATA_FIELD_DEF(uint32_t, ubSize);
+
+    // Matmul tiling (AIC核使用)
     TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, matmulTiling);
 END_TILING_DATA_DEF;
 
@@ -44,3 +72,4 @@ REGISTER_TILING_DATA_CLASS(ConvRotQuant, ConvRotQuantTilingData);
 } // namespace optiling
 
 #endif // __OP_HOST_CONVROT_QUANT_TILING_H__
+这个代码什么难度

@@ -139,15 +139,15 @@ static aclnnStatus CheckShape(const ConvRotQuantParams& params)
     //     "The K (%ld) and N (%ld) dimensions of rot should be equal.", rotK, rotN);
 
     // 检查K值是否在支持列表中
-    bool kSupported = false;
-    for (auto supportedK : SUPPORTED_K_VALUES) {
-        if (rotK == supportedK) {
-            kSupported = true;
-            break;
-        }
-    }
-    CHECK_COND(kSupported, ACLNN_ERR_PARAM_INVALID,
-        "The K dimension (%ld) is not supported. Supported values are: 16, 64, 256, 1024, 4096.", xK);
+    // bool kSupported = false;
+    // for (auto supportedK : SUPPORTED_K_VALUES) {
+    //     if (rotK == supportedK) {
+    //         kSupported = true;
+    //         break;
+    //     }
+    // }
+    // CHECK_COND(kSupported, ACLNN_ERR_PARAM_INVALID,
+    //     "The K dimension (%ld) is not supported. Supported values are: 16, 64, 256, 1024, 4096.", xK);
 
     // 检查y的shape为[M, N]
     CHECK_COND(yShape.GetDimNum() == DIM_MIN, ACLNN_ERR_PARAM_INVALID,
@@ -233,6 +233,13 @@ aclnnStatus aclnnConvRotQuantGetWorkspaceSize(
     auto y = std::get<0>(result);
     auto scale = std::get<1>(result);
     CHECK_RET(y != nullptr && scale != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 拷贝输出到用户输出 tensor
+    auto ret0 = l0op::ViewCopy(y, yOut, uniqueExecutor.get());
+    CHECK_RET(ret0 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto ret1 = l0op::ViewCopy(scale, scaleOut, uniqueExecutor.get());
+    CHECK_RET(ret1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();

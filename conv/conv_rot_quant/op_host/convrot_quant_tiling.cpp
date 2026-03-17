@@ -26,9 +26,6 @@ namespace optiling {
 
 constexpr uint8_t INDEX_ZERO = 0;
 constexpr uint8_t INDEX_ONE = 1;
-constexpr int64_t ALIGN_SIZE = 16;
-constexpr int64_t UB_LIMIT = 128 * 1024;
-constexpr int64_t SAFETY_FACTOR = 3;
 constexpr uint64_t SYS_WORKSPACE_SIZE = 16777216;
 
 class ConvRotQuantTilingClass {
@@ -41,37 +38,35 @@ private:
     ge::graphStatus ParseInputAndAttr();
     void FillTilingData();
     ge::graphStatus DoMatmulTiling();
+    void CalculateAivParams();
     void PrintTilingData();
 
     gert::TilingContext* tilingContext = nullptr;
     ConvRotQuantTilingData tilingData;
 
-    uint32_t aicCoreNum_ = 0;
-    uint32_t aivCoreNum_ = 0;
-
-    int64_t M_ = 0;
-    int64_t N_ = 0;
-    int64_t K_ = 0;
-    int64_t numBlocks_ = 0;
-    int64_t virtualM_ = 0;
-    int32_t yDtype_ = 0;
+    int32_t M_ = 0;
+    int32_t N_ = 0;
+    int32_t K_ = 0;
+    int32_t yDtype_ = ge::DataType::DT_INT8;
+    int32_t numBlocks_ = 0;
+    int32_t virtualM_ = 0;
+    int32_t kSplitSize = 0;
+    int32_t kSplitCount = 0;
 
     size_t workspaceSize_ = 0;
 };
+
+template <typename T>
+auto CeilDiv(T dividend, T divisor) -> T
+{
+    return (divisor == 0) ? 0 : ((dividend + divisor - 1) / divisor);
+}
 
 ge::graphStatus ConvRotQuantTilingClass::ParseInputAndAttr()
 {
     auto compileInfoPtr = tilingContext->GetCompileInfo<ConvRotQuantCompileInfo>();
     if (compileInfoPtr == nullptr) {
         OP_LOGE(tilingContext->GetNodeName(), "GetCompileInfo failed.");
-        return ge::GRAPH_FAILED;
-    }
-
-    aicCoreNum_ = static_cast<uint32_t>(compileInfoPtr->aicNum);
-    aivCoreNum_ = static_cast<uint32_t>(compileInfoPtr->aivNum);
-
-    if (aicCoreNum_ <= 0 || aivCoreNum_ <= 0) {
-        OP_LOGE(tilingContext->GetNodeName(), "Invalid core num: aicNum=%u, aivNum=%u.", aicCoreNum_, aivCoreNum_);
         return ge::GRAPH_FAILED;
     }
 
@@ -82,58 +77,110 @@ ge::graphStatus ConvRotQuantTilingClass::ParseInputAndAttr()
         return ge::GRAPH_FAILED;
     }
 
-    M_ = xShape->GetStorageShape().GetDim(INDEX_ZERO);
-    N_ = xShape->GetStorageShape().GetDim(INDEX_ONE);
-    K_ = rotShape->GetStorageShape().GetDim(INDEX_ZERO);
+    M_ = static_cast<int32_t>(xShape->GetStorageShape().GetDim(INDEX_ZERO));
+    N_ = static_cast<int32_t>(xShape->GetStorageShape().GetDim(INDEX_ONE));
+    K_ = static_cast<int32_t>(rotShape->GetStorageShape().GetDim(INDEX_ZERO));
 
     if (N_ % K_ != 0) {
-        OP_LOGE(tilingContext->GetNodeName(), "N(%ld) must be divisible by K(%ld).", N_, K_);
+        OP_LOGE(tilingContext->GetNodeName(), "N(%d) must be divisible by K(%d).", N_, K_);
         return ge::GRAPH_FAILED;
     }
 
     numBlocks_ = N_ / K_;
     virtualM_ = M_ * numBlocks_;
+
+    // 获取输出y的数据类型
+    auto yDesc = tilingContext->GetOutputDesc(INDEX_ZERO);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, yDesc);
+    yDtype_ = yDesc->GetDataType();
+
     return ge::GRAPH_SUCCESS;
 }
 
 void ConvRotQuantTilingClass::FillTilingData()
 {
-    int64_t coreNum = static_cast<int64_t>(aicCoreNum_);
-
-    int64_t BASE_M = 64;
-    int64_t rowsPerCore_ = (BASE_M + coreNum - 1) / coreNum;
-
-    tilingData.set_rowsPerCore(rowsPerCore_);
+    // 公共参数
     tilingData.set_M(M_);
     tilingData.set_N(N_);
     tilingData.set_K(K_);
+    tilingData.set_totalBaseMBlocks(CeilDiv<int32_t>(M_, BASE_M));
+    tilingData.set_dstType((yDtype_ == ge::DataType::DT_INT4) ? 1 : 0);
+
+    // AIC核参数
+    tilingData.set_aicCoreNum(AIC_CORE_NUM);
+    tilingData.set_aivCoreNum(AIV_CORE_NUM);
+    tilingData.set_rowsPerCore(BASE_M);
     tilingData.set_numBlocks(numBlocks_);
     tilingData.set_virtualM(virtualM_);
-    tilingData.set_coreNum(coreNum);
+    // printf("---------------zzrdebug: %ld, %ld----------------------", AIC_CORE_NUM, AIV_CORE_NUM);
 
+    // K维度切分
+    if (K_ <= MAX_K_NO_SPLIT) {
+        kSplitSize = K_;
+        kSplitCount = 1;
+    } else {
+        kSplitSize = BASE_K;
+        kSplitCount = CeilDiv<int32_t>(K_, kSplitSize);
+    }
+    tilingData.set_kSplitSize(kSplitSize);
+    tilingData.set_kSplitCount(kSplitCount);
 
-
-    int8_t dstType = (yDtype_ == ge::DataType::DT_INT4) ? 1 : 0;
-    tilingData.set_dstType(dstType);
-
+    // workspace大小：用于存储matmul的中间结果
     workspaceSize_ = static_cast<size_t>(M_) * static_cast<size_t>(N_) * sizeof(float);
+
+    // 计算AIV核参数
+    CalculateAivParams();
+}
+
+void ConvRotQuantTilingClass::CalculateAivParams()
+{
+    // AIV核数量是AIC核的2倍（1C2V模式）
+    uint32_t aivCoreNum = AIV_CORE_NUM;
+
+    // vecbaseM = BASE_M / 2 = 64
+    uint32_t vecbaseM = VEC_BASE_M;
+
+    // 按M轴切分，每个AIV核处理vecbaseM行
+    uint32_t loopM = CeilDiv<uint32_t>(static_cast<uint32_t>(M_), vecbaseM);
+
+    // 计算每个AIV核处理的循环次数和行数
+    uint32_t loopPerHeadCore = CeilDiv<uint32_t>(loopM, aivCoreNum);
+    uint32_t rowPerHeadCore = loopPerHeadCore * vecbaseM;
+
+    // 计算实际使用的AIV核数
+    uint32_t usedCoreNum = CeilDiv<uint32_t>(loopM, loopPerHeadCore);
+    uint32_t headCoreNum = usedCoreNum - 1;
+
+    // 尾核处理的循环次数和行数
+    uint32_t loopPerTailCore = loopM - loopPerHeadCore * headCoreNum;
+    uint32_t rowPerTailCore = M_ - rowPerHeadCore * headCoreNum;
+
+    // 设置AIV核参数
+    tilingData.set_vecbaseM(vecbaseM);
+    tilingData.set_headCoreNum(headCoreNum);
+    tilingData.set_rowPerHeadCore(rowPerHeadCore);
+    tilingData.set_rowPerTailCore(rowPerTailCore);
+    tilingData.set_loopPerHeadCore(loopPerHeadCore);
+    tilingData.set_loopPerTailCore(loopPerTailCore);
+
+    auto compileInfoPtr = tilingContext->GetCompileInfo<ConvRotQuantCompileInfo>();
+    if (compileInfoPtr != nullptr) {
+        tilingData.set_ubSize(static_cast<uint32_t>(compileInfoPtr->ubSize));
+    }
 }
 
 ge::graphStatus ConvRotQuantTilingClass::DoMatmulTiling()
 {
-    int64_t virtualM = tilingData.get_virtualM();
-    int64_t rowsPerCore = tilingData.get_rowsPerCore();
-    int64_t numBlocks = tilingData.get_numBlocks();
-    int64_t K = tilingData.get_K();
-    int64_t M = tilingData.get_M();
-    int64_t N = tilingData.get_N();
-
     matmul_tiling::MatmulApiTiling mmTiling;
     mmTiling.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_BF16);
     mmTiling.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_BF16);
     mmTiling.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_FLOAT);
 
-    // 设置为最大的单次matmul shape：BASE_M行，N列
+    // 每个AIC核处理一个完整的BASE_M块
+    int32_t rowsPerCore = tilingData.get_rowsPerCore();
+    int32_t numBlocks = tilingData.get_numBlocks();
+    int32_t K = tilingData.get_K();
+
     mmTiling.SetOrgShape(rowsPerCore * numBlocks, K, K);
     mmTiling.SetShape(rowsPerCore * numBlocks, K, K);
 
@@ -147,15 +194,29 @@ ge::graphStatus ConvRotQuantTilingClass::DoMatmulTiling()
 
 void ConvRotQuantTilingClass::PrintTilingData()
 {
-    OP_LOGD(tilingContext->GetNodeName(), "=== ConvRotQuant Tiling Data ===");
-    OP_LOGD(tilingContext->GetNodeName(), "totalH:      [%ld]", tilingData.get_M());
-    OP_LOGD(tilingContext->GetNodeName(), "N:      [%ld]", tilingData.get_N());
-    OP_LOGD(tilingContext->GetNodeName(), "K:      [%ld]", tilingData.get_K());
-    OP_LOGD(tilingContext->GetNodeName(), "numBlocks:   [%ld]", tilingData.get_numBlocks());
-    OP_LOGD(tilingContext->GetNodeName(), "virtualM:    [%ld]", tilingData.get_virtualM());
-    OP_LOGD(tilingContext->GetNodeName(), "coreNum:     [%ld]", tilingData.get_coreNum());
-    OP_LOGD(tilingContext->GetNodeName(), "dstType:     [%d]", tilingData.get_dstType());
-    OP_LOGD(tilingContext->GetNodeName(), "workspace:   [%zu]", workspaceSize_);
+    OP_LOGD(tilingContext->GetNodeName(), "=== ConvRotQuant Tiling Data (1C2V Mode) ===");
+    OP_LOGD(tilingContext->GetNodeName(), "M:              [%d]", tilingData.get_M());
+    OP_LOGD(tilingContext->GetNodeName(), "N:              [%d]", tilingData.get_N());
+    OP_LOGD(tilingContext->GetNodeName(), "K:              [%d]", tilingData.get_K());
+    OP_LOGD(tilingContext->GetNodeName(), "totalBaseMBlocks:[%d]", tilingData.get_totalBaseMBlocks());
+    OP_LOGD(tilingContext->GetNodeName(), "dstType:        [%d]", tilingData.get_dstType());
+    OP_LOGD(tilingContext->GetNodeName(), "--- AIC Core Parameters ---");
+    OP_LOGD(tilingContext->GetNodeName(), "aicCoreNum:     [%d]", tilingData.get_aicCoreNum());
+    OP_LOGD(tilingContext->GetNodeName(), "rowsPerCore:    [%d]", tilingData.get_rowsPerCore());
+    OP_LOGD(tilingContext->GetNodeName(), "numBlocks:      [%d]", tilingData.get_numBlocks());
+    OP_LOGD(tilingContext->GetNodeName(), "virtualM:       [%d]", tilingData.get_virtualM());
+    OP_LOGD(tilingContext->GetNodeName(), "kSplitSize:     [%d]", tilingData.get_kSplitSize());
+    OP_LOGD(tilingContext->GetNodeName(), "kSplitCount:    [%d]", tilingData.get_kSplitCount());
+    OP_LOGD(tilingContext->GetNodeName(), "--- AIV Core Parameters ---");
+    OP_LOGD(tilingContext->GetNodeName(), "aivCoreNum:     [%d]", tilingData.get_aivCoreNum());
+    OP_LOGD(tilingContext->GetNodeName(), "vecbaseM:       [%d]", tilingData.get_vecbaseM());
+    OP_LOGD(tilingContext->GetNodeName(), "headCoreNum:    [%d]", tilingData.get_headCoreNum());
+    OP_LOGD(tilingContext->GetNodeName(), "rowPerHeadCore: [%d]", tilingData.get_rowPerHeadCore());
+    OP_LOGD(tilingContext->GetNodeName(), "rowPerTailCore: [%d]", tilingData.get_rowPerTailCore());
+    OP_LOGD(tilingContext->GetNodeName(), "loopPerHeadCore:[%d]", tilingData.get_loopPerHeadCore());
+    OP_LOGD(tilingContext->GetNodeName(), "loopPerTailCore:[%d]", tilingData.get_loopPerTailCore());
+    OP_LOGD(tilingContext->GetNodeName(), "ubSize:         [%d]", tilingData.get_ubSize());
+    OP_LOGD(tilingContext->GetNodeName(), "workspace:      [%zu]", workspaceSize_);
     OP_LOGD(tilingContext->GetNodeName(), "=== End Tiling Data ===");
 }
 
@@ -178,10 +239,11 @@ ge::graphStatus ConvRotQuantTilingClass::RunTiling()
         tilingContext->GetRawTilingData()->GetCapacity());
     tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
 
-    // 只使用AIC core进行matmul计算
-    uint32_t blockDim = aicCoreNum_;
+    // 使用AIC核数量作为blockDim，AIV核与AIC核共享tiling空间
+    // 在1C2V模式下，AIC核和AIV核的coreIdx都是0-23
+    uint32_t blockDim = AIC_CORE_NUM;
     tilingContext->SetBlockDim(blockDim);
-    tilingContext->SetScheduleMode(1);
+    tilingContext->SetScheduleMode(1);  // 使用1C2V混合调度模式
     tilingContext->SetTilingKey(0);
 
     size_t* workspaces = tilingContext->GetWorkspaceSizes(1);
@@ -210,22 +272,22 @@ static ge::graphStatus TilingPrepareConvRotQuant(gert::TilingParseContext* conte
         return ge::GRAPH_FAILED;
     }
 
-    fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
-    if (platformInfo == nullptr) {
-        OP_LOGE(context->GetNodeName(), "GetPlatformInfo failed.");
-        return ge::GRAPH_FAILED;
-    }
-
     auto compileInfoPtr = context->GetCompiledInfo<ConvRotQuantCompileInfo>();
     if (compileInfoPtr == nullptr) {
         OP_LOGE(context->GetNodeName(), "GetCompiledInfo failed.");
         return ge::GRAPH_FAILED;
     }
 
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        OP_LOGE(context->GetNodeName(), "GetPlatformInfo failed.");
+        return ge::GRAPH_FAILED;
+    }
+
     platform_ascendc::PlatformAscendC ascendcPlatform(platformInfo);
 
-    compileInfoPtr->aicNum = 24;
-    compileInfoPtr->aivNum = 48;
+    compileInfoPtr->aicNum = ascendcPlatform.GetCoreNumAic();
+    compileInfoPtr->aivNum = ascendcPlatform.GetCoreNumAiv();
 
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfoPtr->l1Size);
