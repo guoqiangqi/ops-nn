@@ -13,7 +13,6 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "gtest/gtest.h"
 #include "kernel_run_context_facker.h"
-#include "register/op_impl_registry_base.h"
 #include "register/op_impl_registry.h"
 
 using ge::FORMAT_NCHW;
