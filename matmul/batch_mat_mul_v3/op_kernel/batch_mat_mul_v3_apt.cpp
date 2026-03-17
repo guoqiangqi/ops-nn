@@ -103,6 +103,9 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         op.Process();                                                                                               \
     } while (0)
 
+
+
+    
 #define BMMV3_IMPL_CLASS_COMMON(templateClass, ...)                                                                   \
     do {                                                                                                              \
         using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y>;                                          \
