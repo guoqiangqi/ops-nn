@@ -155,6 +155,8 @@ TEST_F(FlatQuantTiling, flat_quant_tiling_002)
     gert::StorageShape out_shape = {{16, 64, 64}, {16, 64, 64}};
     gert::StorageShape quant_scale_shape = {{16}, {16}};
 
+    
+
     string compile_info_string = R"({
                                         "hardware_info": {
                                             "BT_SIZE": 0,
