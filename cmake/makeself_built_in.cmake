@@ -75,7 +75,7 @@ configure_file(
     COPYONLY
 )
 
-# 统一设置安装的文件权限为550
+# 统一设置安装的文件权限为555
 execute_process(
     COMMAND find ${STAGING_DIR} -type f -exec chmod 555 {} \;
     RESULT_VARIABLE CHMOD_RESULT
