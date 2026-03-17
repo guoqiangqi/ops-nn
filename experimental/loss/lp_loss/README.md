@@ -51,13 +51,13 @@
   - 执行编译
 
     ```bash
-    bash build.sh --pkg --experimental --soc=ascend910b --ops=lp_loss
+    cd /root/ly/ops-nn && source /usr/local/Ascend/cann-9.0.0-beta.1/set_env.sh && bash build.sh --pkg --experimental --soc=ascend910b --ops=lp_loss --vendor_name=lp_loss
     ```
 
   - 部署算子包
 
     ```bash
-    ./build_out/custom_opp_<vendor_name>_ascend910b_1.0.run
+    ./build_out/cann-ops-nn-lp_loss-linux.aarch64.run
     ```
 
 ### 算子调用
@@ -67,8 +67,28 @@
     bash build.sh --run_example lp_loss eager cust --vendor_name=custom
     ```    
 
+### 本地验证
+  - 执行调用
+
+    ```bash
+    bash build.sh --run_example lp_loss eager cust --vendor_name=lp_loss --experimental
+    ``` 
+
+### 精度测试
+  - 执行调用
+
+    ```bash
+    cd /root/ly/ascendoptest && source /usr/local/Ascend/cann-9.0.0-beta.1/set_env.sh && export ASCEND_CUSTOM_OPP_PATH=/usr/local/Ascend/cann-9.0.0-beta.1/opp/vendors/lp_loss_nn/op_api && export LD_LIBRARY_PATH=/usr/local/Ascend/cann-9.0.0-beta.1/opp/vendors/lp_loss_nn/op_api/lib:$LD_LIBRARY_PATH && export CPLUS_INCLUDE_PATH=/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include:/usr/local/Ascend/cann-9.0.0-beta.1/aarch64-linux/include/aclnnop:$CPLUS_INCLUDE_PATH  && python run_test.py -i /root/ly/case/l1_loss_prototype.json -c /root/ly/case/l1_loss_cases.json --op-path /usr/local/Ascend/ascend-toolkit/latest/opp/vendors/lp_loss_nn/op_api --op-type custom 
+    ```  
+    
+### 性能测试
+  - 执行调用
+
+    ```bash
+    source /usr/local/Ascend/cann-9.0.0-beta.1/set_env.sh && export LD_LIBRARY_PATH=/usr/local/Ascend/ascend-toolkit/latest/opp/vendors/lp_loss_nn/op_api/lib:$LD_LIBRARY_PATH && cd /root/ly/ascendoptest && python run_test.py -i /root/ly/case/l1_loss_prototype.json -c /root/ly/case/l1_loss_cases.json --msprof --op --op-path /usr/local/Ascend/ascend-toolkit/latest/opp/vendors/lp_loss_nn/op_api --op-type custom  -d msprof_lploss
+    ```      
 ## 调用说明
 
 | 调用方式 | 调用样例 | 说明 |
 |---|---|---|
-| aclnn调用 | [test_aclnn_lp_loss](./examples/test_aclnn_lp_loss.cpp) | 通过[aclnnLpLoss](./docs/aclnnLpLoss.md)接口方式调用LpLoss算子。 |
+| aclnn调用 | [test_aclnn_l1_loss](./examples/test_aclnn_l1_loss.cpp) | 通过[aclnnL1Loss](./docs/aclnnL1Loss.md)接口方式调用LpLoss算子。 |

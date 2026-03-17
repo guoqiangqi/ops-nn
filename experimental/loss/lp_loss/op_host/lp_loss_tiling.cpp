@@ -32,7 +32,9 @@ using namespace Ops::NN::OpTiling;
 constexpr uint32_t BLOCK_SIZE = 32;
 constexpr uint32_t TILE_SPLIT_NUM = 1024;
 constexpr uint32_t DATA_NUM_32B = 3;
-constexpr uint32_t DATA_NUM_16B = 5;
+// FP16/BF16 path needs extra float temporary buffers (cast + compute + reduce scratch).
+// Use a conservative per-32B coefficient to avoid UB overflow in both single/double-buffer modes.
+constexpr uint32_t DATA_NUM_16B = 14;
 constexpr uint32_t DATA_NUM_8B = 12;
 constexpr uint32_t SINGLE_BUFFER_NUM = 1;
 constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
@@ -151,8 +153,9 @@ static ge::graphStatus GetShapeAttrsInfo(
             break;
     }
 
+    // UB is per-core. Compare single-buffer need against per-core UB size only.
     uint64_t singleBufferNeedSize = inputLengthAlign32 * ubDataNumber;
-    bufferNum = (singleBufferNeedSize <= static_cast<uint64_t>(coreNum) * ubSize) ? SINGLE_BUFFER_NUM : DOUBLE_BUFFER_NUM;
+    bufferNum = (singleBufferNeedSize <= ubSize) ? SINGLE_BUFFER_NUM : DOUBLE_BUFFER_NUM;
     OP_CHECK_IF(ubDataNumber == 0 || bufferNum == 0, OP_LOGE(context, "ubDataNumber or bufferNum is 0"),
         return ge::GRAPH_FAILED);
 
