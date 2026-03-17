@@ -81,7 +81,7 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     size_t x1DimNum = x1Shape->GetDimNum();
     size_t gammaDimNum = gammaShape->GetDimNum();
 
-    // mxscale shape: same batch dims as x, last dim = CeilAlign(CeilDiv(R, 32), 2)
+    // mxscale shape: same batch dims as x, last dim = CeilDiv(CeilDiv(R, 32), 2)
     // where R is the last gammaDimNum dims of x
     int64_t numCol = 1;
     for (size_t i = 0; i < gammaDimNum; i++) {
@@ -93,7 +93,7 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     if (x1Shape->GetDim(dim) == UNKNOWN_DIM_VALUE_) {
         dimSize = UNKNOWN_DIM_VALUE_;
     } else {
-        dimSize = CeilDiv(x1Shape->GetDim(dim), MX_BLOCK_SIZE);
+        dimSize = Ops::Base::CeilDiv(x1Shape->GetDim(dim), MX_BLOCK_SIZE);
         dimSize = (dimSize + ALIGN_NUM - 1) / ALIGN_NUM;
     }
 
