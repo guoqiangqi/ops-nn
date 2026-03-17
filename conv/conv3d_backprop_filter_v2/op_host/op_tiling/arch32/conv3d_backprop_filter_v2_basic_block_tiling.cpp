@@ -184,9 +184,17 @@ void Conv3DDWV2BasicBlockTiling::UpdateSingleCoreInfo()
 
 uint64_t Conv3DDWV2BasicBlockTiling::GetSingleShapeKByStreamK()
 {
+    uint64_t shapeK = static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo;
+    uint64_t minSingleShapeK = static_cast<uint64_t>(runInfo_.wo);
+    minSingleShapeK = std::max(minSingleShapeK, static_cast<uint64_t>(blockTiling_.blockBaseK));
+    
+    uint32_t maxStreamKDim = static_cast<uint32_t>(Ops::Base::CeilDiv(shapeK, minSingleShapeK));
+    uint32_t actualStreamKDim = std::min(static_cast<uint32_t>(blockTiling_.coreStreamK), maxStreamKDim);
+    actualStreamKDim = std::max(actualStreamKDim, static_cast<uint32_t>(1));
+
     uint64_t singleShapeK = Ops::Base::CeilDiv(
                                 static_cast<uint64_t>(runInfo_.ho),
-                                static_cast<uint64_t>(blockTiling_.coreStreamK)) * runInfo_.wo;
+                                static_cast<uint64_t>(actualStreamKDim)) * runInfo_.wo;
     singleShapeK = Ops::Base::CeilAlign(singleShapeK, static_cast<uint64_t>(runInfo_.wo));
     return singleShapeK;
 }
@@ -201,21 +209,18 @@ bool Conv3DDWV2BasicBlockTiling::IsSplitBatchDoutBetter()
         static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout, singleShapeBatchDout);
     uint64_t singleShapeK = GetSingleShapeKByStreamK();
 
-    // 优先选择切BatchDout或者HWout 分核数多者
     uint64_t shapeK = static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo;
     uint64_t streamkHWoutDim = Ops::Base::CeilDiv(shapeK, singleShapeK);
     if (streamkBatchDim < streamkHWoutDim) {
         return false;
     }
 
-    // 若分核数相同，则选择尾块比例大者
     uint64_t singleShapeKTail = shapeK % singleShapeK;
     double batchDoutTailRatio = static_cast<double>(batchDoutTail) / static_cast<double>(singleShapeBatchDout);
     double kTailTailRatio = static_cast<double>(singleShapeKTail) / static_cast<double>(singleShapeK);
     if (batchDoutTail > 0 && batchDoutTailRatio < kTailTailRatio) {
         return false;
     }
-    // 若尾块比例相同，则选择切BatchDout
     return true;
 }
 
@@ -237,14 +242,15 @@ void Conv3DDWV2BasicBlockTiling::DoStreamkByBatchDout()
 
 void Conv3DDWV2BasicBlockTiling::DoStreamkByHWout()
 {
-    // 当前切HWout只对H方向切块
     uint64_t singleShapeK = GetSingleShapeKByStreamK();
     uint64_t streamkHWoutDim = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo, singleShapeK);
+    
     if (streamkHWoutDim == 1) {
         blockTiling_.streamKType = NO_STREAMK_CALC;
+        blockTiling_.coreStreamK = 0;
     } else {
         blockTiling_.streamKType = STREAMK_HWOUT;
-        blockTiling_.coreStreamK = streamkHWoutDim;
+        blockTiling_.coreStreamK = static_cast<uint32_t>(streamkHWoutDim);
     }
 }
 
@@ -266,19 +272,11 @@ void Conv3DDWV2BasicBlockTiling::UpdateStreamK()
     }
 
     uint32_t coreStreamK = static_cast<uint32_t>(blockTiling_.usedCoreNum / tailCnt);
-    // 需要根据partial K的大小, 来判断是否需要切这么多份
     if (coreStreamK <= 1) {
         return;
     }
     blockTiling_.coreStreamK = coreStreamK;
 
-    /*
-        StreamK可选择切BatchDout或者HWout，此时优先级为：
-        1. 优先选择切BatchDout或者HWout 分核数多者；
-        2. 若分核数相同，则选择尾块比例大者；
-        3. 若尾块比例相同，则选择切BatchDout，保持HWout连续，对并包、stepk的加载数据量更大。
-        4. 若分核数为1，实际没有分核计算，使能streamKType=0
-    */
     if (IsSplitBatchDoutBetter()) {
         DoStreamkByBatchDout();
     } else {
@@ -287,6 +285,13 @@ void Conv3DDWV2BasicBlockTiling::UpdateStreamK()
 
     if (blockTiling_.streamKType == NO_STREAMK_CALC) {
         blockTiling_.coreStreamK = 0;
+    }
+
+    if (tailCnt == blockTiling_.totalCnt) {
+        blockTiling_.usedCoreNum = blockTiling_.streamKType == NO_STREAMK_CALC ?
+                    blockTiling_.totalCnt : blockTiling_.totalCnt * blockTiling_.coreStreamK;
+        blockTiling_.usedCoreNum = std::min(blockTiling_.usedCoreNum, static_cast<uint32_t>(coreNum_));
+        blockTiling_.usedCoreNum = std::max(blockTiling_.usedCoreNum, static_cast<uint32_t>(1));
     }
 }
 
