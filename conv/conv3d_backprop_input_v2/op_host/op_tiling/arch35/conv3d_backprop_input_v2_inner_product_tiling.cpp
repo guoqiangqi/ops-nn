@@ -440,7 +440,7 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     std::string socVersion = std::to_string(static_cast<uint64_t>(context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->soc_version));
     uint32_t ret = Ops::NN::QueryBank(
         inputArgs.get(), inputArgsSize, "Conv3DbackpropInputV2", socVersion, coreNum_, tuningTiling);
-    if (ret != VALID_VALUE || tuningTiling == nullptr) {
+    if (ret != 0 || tuningTiling == nullptr) {
         return false;
     }
     return TranslateTunnerTiling(tuningTiling);
@@ -519,9 +519,9 @@ void Conv3DDXV2InnerProductTiling::TranslateRunInfoData() {
     tilingData_.conv3DDxTiling.batch = runInfo_.batch_n;
     tilingData_.conv3DDxTiling.cin = runInfo_.dedx_cin;
     tilingData_.conv3DDxTiling.cout = runInfo_.dedy_cout;
-    tilingData_.conv3DDxTiling.dout = runInfo_.dout_dtype_bytes;
-    tilingData_.conv3DDxTiling.ho = runInfo_.dedx_h;
-    tilingData_.conv3DDxTiling.wo = runInfo_.dedx_w;
+    tilingData_.conv3DDxTiling.dout = runInfo_.dedy_d;
+    tilingData_.conv3DDxTiling.ho = runInfo_.dedy_h;
+    tilingData_.conv3DDxTiling.wo = runInfo_.dedy_w;
     tilingData_.conv3DDxTiling.di = runInfo_.dedx_d;
     tilingData_.conv3DDxTiling.hi = runInfo_.dedx_h;
     tilingData_.conv3DDxTiling.wi = runInfo_.dedx_w;
@@ -529,7 +529,7 @@ void Conv3DDXV2InnerProductTiling::TranslateRunInfoData() {
     tilingData_.conv3DDxTiling.hk = runInfo_.kernel_h;
     tilingData_.conv3DDxTiling.wk = runInfo_.kernel_w;
     tilingData_.conv3DDxTiling.group = runInfo_.groups;
-    tilingData_.conv3DDxTiling.oriGroup = runInfo_.ori_groups;
+    tilingData_.conv3DDxTiling.oriGroup = runInfo_.groups;
     tilingData_.conv3DDxTiling.strideD = runInfo_.stride_d;
     tilingData_.conv3DDxTiling.strideH = runInfo_.stride_h;
     tilingData_.conv3DDxTiling.strideW = runInfo_.stride_w;
