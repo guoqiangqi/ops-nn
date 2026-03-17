@@ -91,16 +91,19 @@ public:
 private:
     TPipe pipe_;
 
-    // 复用策略：
-    // gradInputQue_ : CopyIn 原始输入 -> 后续复用为 TransOut 后最终输出
-    // transQue_     : 交替保存转置输入 / H阶段中间结果
-    // outputQue_    : 交替保存 W阶段结果 / 最终 D阶段结果
-    //
-    // 对应 tiling 语义：
-    //   gradInputBufferSize_ : 同时兜住 gradInputQue_ 和 transQue_
-    //   outputBufferSize_    : 兜住 outputQue_
+    // gradInputQue_ :
+    //   1) CopyIn 原始输入
+    //   2) TransOut 后最终输出
     TQue<QuePosition::VECIN, BUFFER_NUM> gradInputQue_;
+
+    // transQue_ :
+    //   1) TransInput 输出
+    //   2) H 阶段输出
     TQue<QuePosition::VECOUT, BUFFER_NUM> transQue_;
+
+    // outputQue_ :
+    //   1) W 阶段输出
+    //   2) D 阶段输出
     TQue<QuePosition::VECOUT, BUFFER_NUM> outputQue_;
 
     GlobalTensor<T> gradInputGm_;
@@ -141,6 +144,8 @@ private:
     int64_t curCoreProcessNum_ = 1;
     int64_t usedCoreNum_ = 1;
 
+    // gradInputBufferSize_ : 仅用于 gradInputQue_
+    // outputBufferSize_    : 同时用于 transQue_ / outputQue_
     int64_t outputBufferSize_ = 1;
     int64_t gradInputBufferSize_ = 1;
 
@@ -170,8 +175,8 @@ private:
     // 当前 loop 下的 transpose / copyout 相关尺寸
     int64_t highAxisAligned_ = 1;
     int64_t wGradInputAligned_ = 1;
-    int64_t inputColNum_ = 1;        // source rows after flatten: [id][ih][iwAlign]
-    int64_t outputRowNum_ = 1;       // valid target rows: [od][oh][owAlign]
+    int64_t inputColNum_ = 1;
+    int64_t outputRowNum_ = 1;
     int64_t outputRowNumAligned_ = 1;
 
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
@@ -233,8 +238,12 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Init(
     yGm_.SetGlobalBuffer((__gm__ T*)y);
 
     pipe_ = pipeIn;
+
+    // gradInputQue_ 只需要 gradInputBufferSize_
     pipe_.InitBuffer(gradInputQue_, BUFFER_NUM, gradInputBufferSize_);
-    pipe_.InitBuffer(transQue_, BUFFER_NUM, gradInputBufferSize_);
+
+    // transQue_ / outputQue_ 都用 outputBufferSize_
+    pipe_.InitBuffer(transQue_, BUFFER_NUM, outputBufferSize_);
     pipe_.InitBuffer(outputQue_, BUFFER_NUM, outputBufferSize_);
 }
 
@@ -492,7 +501,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInp
 
     // PrintRawData(srcLocal, rowNum, colNum);
 
-    Duplicate(dstLocal, (T)0, gradInputBufferSize_ / sizeof(T));
+    Duplicate(dstLocal, (T)0, outputBufferSize_ / sizeof(T));
 
     if constexpr (IsSameType<T, float>::value) {
         TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
@@ -560,7 +569,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::AvgGradO
     LocalTensor<T> srcLocal = outputQue_.DeQue<T>();
     LocalTensor<T> dstLocal = transQue_.AllocTensor<T>();
 
-    Duplicate(dstLocal, (T)0, gradInputBufferSize_ / sizeof(T));
+    Duplicate(dstLocal, (T)0, outputBufferSize_ / sizeof(T));
 
     __ubuf__ T* srcAddr = (__ubuf__ T*)srcLocal.GetPhyAddr();
     __ubuf__ T* dstAddr = (__ubuf__ T*)dstLocal.GetPhyAddr();

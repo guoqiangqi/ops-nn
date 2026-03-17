@@ -74,7 +74,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
         Ops::Base::CeilAlign(splitData.wOutputInner, transColAlign);
 
     // =========================
-    // 1) CopyIn / TransInput 输入区
+    // 1) CopyIn 原始输入区
     // layout: [highAxisAligned][dInputInner * hInputInner * wInputInnerAligned]
     // =========================
     const int64_t inputColNum =
@@ -112,25 +112,26 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     const int64_t dStageBytes =
         outputRowNumAligned * highAxisInnerAligned * baseData.inputBytes;
 
-    // gradInputQue_ : CopyIn 原始输入 + TransOut 最终输出
-    // transQue_     : TransInput 转置输入 + H阶段中间结果
-    // 由于 kernel 当前只使用一个 gradInputBufferSize_ 去初始化
-    // gradInputQue_ 和 transQue_，所以必须兜住三者最大值
+    // gradInputQue_ 只负责：
+    //   1) CopyIn 原始输入
+    //   2) TransOut 后最终输出
     splitData.gradInputBufferSize =
-        std::max(inputBytes, std::max(hStageBytes, dStageBytes));
+        std::max(inputBytes, dStageBytes);
 
-    // outputQue_ : W阶段结果 + D阶段结果
+    // transQue_ / outputQue_ 都可能承载中间结果：
+    //   TransInput 输出 / W阶段输出 / H阶段输出 / D阶段输出
     splitData.outputBufferSize =
-        std::max(wStageBytes, dStageBytes);
+        std::max(std::max(inputBytes, wStageBytes),
+                 std::max(hStageBytes, dStageBytes));
 
-    // 三个队列，每个队列 BUFFER_NUM = 2
+    // 三个队列，每个 BUFFER_NUM = 2
     // gradInputQue_: 2 * gradInputBufferSize
-    // transQue_    : 2 * gradInputBufferSize
+    // transQue_    : 2 * outputBufferSize
     // outputQue_   : 2 * outputBufferSize
     splitData.totalBufferSize =
         DOUBLE * (splitData.gradInputBufferSize +
-                      splitData.gradInputBufferSize +
-                      splitData.outputBufferSize);
+                  splitData.outputBufferSize +
+                  splitData.outputBufferSize);
 }
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
