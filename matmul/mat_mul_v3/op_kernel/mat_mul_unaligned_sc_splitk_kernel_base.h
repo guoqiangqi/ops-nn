@@ -206,8 +206,9 @@ MatMulUnAlignedSingleCoreSplitKKernelBase<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLO
         } else {
             innerParams_.nd2nzFlag = static_cast<int32_t>(ND2NZ_SELECT::BOTH_AB);
             innerParams_.castAddr =
-                innerParams_.alignedworkspaceGM + (innerParams_.alignedOriM + innerParams_.alignedOriN) *
-                innerParams_.alignedKaSize * innerParams_.inputDtypeSize;
+                innerParams_.alignedworkspaceGM + (innerParams_.alignedOriM * innerParams_.alignedKaSize +
+                                                   innerParams_.alignedOriN * innerParams_.alignedKbSize) *
+                                                      innerParams_.inputDtypeSize;
         }
     }
     if ASCEND_IS_AIV {
