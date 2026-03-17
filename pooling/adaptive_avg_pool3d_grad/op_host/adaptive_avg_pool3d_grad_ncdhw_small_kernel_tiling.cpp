@@ -41,7 +41,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::InitializationVars()
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
 
     const int64_t oneBlockNum = baseData.ubBlockSize / baseData.inputBytes;
-    baseData.maxDataNumInOneBlock = oneBlockNum;
+    baseData.avgDataNumInOneBlock = oneBlockNum;
     baseData.proDataNumInOneBeatT2 = baseData.vRegSize / baseData.inputBytes;
 
     // N * C
@@ -51,7 +51,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::InitializationVars()
 void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
 {
     const int64_t transRowAlign = TRANS_ADDR_LEN;                  // 16
-    const int64_t transColAlign = baseData.maxDataNumInOneBlock;  // fp32=8, fp16/bf16=16
+    const int64_t transColAlign = baseData.avgDataNumInOneBlock;  // fp32=8, fp16/bf16=16
 
     // 当前 x_grad tile 覆盖到的 y_grad source patch 大小（上界）
     const int64_t dInputInner =
@@ -89,18 +89,18 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
 
     // 方案A：
     // inputQue_ 使用 gradInputBufferSize
-    // maxQue_ / maxTransQue_ 使用 outputBufferSize
+    // avgQue_ / avgTransQue_ 使用 outputBufferSize
     splitData.gradInputBufferSize =
-        std::max(inputBytes, transInputBytes);
+        std::avg(inputBytes, transInputBytes);
 
     splitData.outputBufferSize =
-        std::max(transInputBytes, outputBytes);
+        std::avg(transInputBytes, outputBytes);
 
     splitData.totalBufferSize =
         BUFFER_NUM * (
             splitData.gradInputBufferSize +   // inputQue_
-            splitData.outputBufferSize +      // maxQue_
-            splitData.outputBufferSize        // maxTransQue_
+            splitData.outputBufferSize +      // avgQue_
+            splitData.outputBufferSize        // avgTransQue_
         );
 }
 
