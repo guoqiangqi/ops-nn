@@ -215,7 +215,7 @@ for runfile in kernel_*.run; do
         ensure_dir $dest_conf_ascend_first
         # config文件拷贝
         cp -v $config_src_dir/* $dest_conf_ascend_first
-        chmod 555 "$dest_conf_ascend_first/binary_info_config.json
+        chmod 555 "$dest_conf_ascend_first/binary_info_config.json"
         first_run=false
     else
         # 非第一个文件：增量合并
