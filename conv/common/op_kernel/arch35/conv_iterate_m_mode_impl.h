@@ -200,7 +200,7 @@ __aicore__ inline bool IterateMFirstMMode(Intf *self)
         self->ctx.nBL1Iter++;
         CalcCoDirectionVar<Intf>(self);
         self->ctx.loadBL1Flag = true;
-        if (self->ctx.nBL1Iter != self->ctx.ddr2l1LoopN) {
+        if (self->ctx.nBL1Iter < self->ctx.ddr2l1LoopN) {
             return true;
         }
     }
