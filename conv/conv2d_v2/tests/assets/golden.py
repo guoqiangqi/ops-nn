@@ -108,7 +108,7 @@ def process_formats_a5(x, filter, input_formats):
     return x_np, filter_np
 
 
-def process_output_format_a5(out, output_format, input_format):
+def process_output_format_a5(out, output_format):
     """
     处理Ascend 950PR/950DT (A5)的输出格式转换
     约束：
