@@ -592,7 +592,12 @@ __aicore__ inline void InterleaveUbOutForKernelSplit(Intf *self, int64_t dataLen
 
         for (uint16_t i = 0; i < repeatTimes; i++) {
             MicroAPI::DataCopy(src0, src0Ptr + i * vfLen);
-            MicroAPI::DataCopy(src1, src1Ptr + i * vfLen);
+            if (likely(!kernelFlag1)){
+                MicroAPI::DataCopy(src1, src1Ptr + i * vfLen);
+            } else {
+                ReDstT scalarValue = 0;
+                MicroAPI::Duplicate(src1, scalarValue);
+            }            
             // Interleave指令不支持hif8，需要伪装成uint8
             MicroAPI::Interleave(dst0, dst1, src0, src1);
             MicroAPI::DataCopy(dst0Ptr + i * doubleVfLen, dst0, preg);
