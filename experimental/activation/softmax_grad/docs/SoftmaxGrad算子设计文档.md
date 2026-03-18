@@ -163,9 +163,9 @@ flowchart TD
 
 | 名称 | 类别 | dtype | format | shape | 介绍 |
 |------|------|-------|--------|-------|------|
-| softmax | 输入 | float16/bfloat16/float32 | ND | all | Softmax 前向输出 |
-| grad_softmax | 输入 | float16/bfloat16/float32 | ND | 同 softmax | 上游梯度 |
-| grad_x | 输出 | float16/bfloat16/float32 | ND | 同 softmax | 输出梯度 |
+| softmax | 输入 | float16/bfloat16/float32 | FRACTAL_NZ, NC1HWC0, ND, NDC1HWC0 | all | Softmax 前向输出 |
+| grad_softmax | 输入 | float16/bfloat16/float32 | FRACTAL_NZ, NC1HWC0, ND, NDC1HWC0 | 同 softmax | 上游梯度 |
+| grad_x | 输出 | float16/bfloat16/float32 | FRACTAL_NZ, NC1HWC0, ND, NDC1HWC0 | 同 softmax | 输出梯度 |
 | axes | 属性 | ListInt | - | - | Softmax 计算的轴，支持负索引，默认 { -1 } |
 
 **2. 相关约束**
