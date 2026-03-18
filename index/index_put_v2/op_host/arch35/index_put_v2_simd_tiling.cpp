@@ -15,7 +15,7 @@
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "index_put_v2_simd_tiling.h"
-#include "../op_kernel/arch35/index_put_v2_struct.h"
+#include "../../op_kernel/arch35/index_put_v2_struct.h"
 
 using namespace AscendC; 
 
@@ -28,13 +28,14 @@ constexpr size_t MAX_DIM = 8;
 constexpr size_t INDEXED_SIZES_IDX = 2;
 static constexpr int64_t BASE_BLOCK_ALIGN = 512;
 static constexpr int64_t SINGLE_CORE_THRESHOLD = 4 * 1024;  // 经验值，暂时设定为4k
-Static constexpr int64_t NUM_FOUR = 4;
+static constexpr int64_t NUM_FOUR = 4;
+static constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
 
 const std::set<ge::DataType> SUPPORT_DTYPE = {ge::DT_BOOL};
 
 bool IndexPutV2SimdTiling::IsCapable()
 {
-    bool isContinuous = IsContinuous(indexedSizes[MAX_DIM], indexedSizesNum);   // 为false表明不为[1,1,1,1,0,0]这种场景
+    bool isContinuous = IsContinuous(indexedSizes_, indexedSizesNum);   // 为false表明不为[1,1,1,1,0,0]这种场景
     if (!isContinuous || nonIndexedDimSize_ < 256) {    // 为[1,1,1,1,0,0]且尾轴小于256B
         return false;
     }
@@ -73,7 +74,7 @@ bool IndexPutV2SimdTiling::IsContinuous(int64_t indexedSizes[MAX_DIM], int64_t i
 bool IndexPutV2SimdTiling::CheckInputDtype()
 {
     std::set<ge::DataType> supportType = {ge::DT_INT8, ge::DT_INT16, ge::DT_FLOAT16, 
-                                          ge::DT_BF16, ge::DT_INT32, ge::DT_FLOAT}
+                                          ge::DT_BF16, ge::DT_INT32, ge::DT_FLOAT};
     auto const attrs = context_->GetAttrs();
     auto* accumulateMode = attrs->GetAttrPointer<bool>(0);
     auto inputDtype = context_->GetInputDesc(0)->GetDataType();
@@ -115,7 +116,7 @@ ge::graphStatus IndexPutV2SimdTiling::GetPlatformInfo()
 
 ge::graphStatus IndexPutV2SimdTiling::GetShapeAttrsInfo()
 {
-    OP_LOGD("IndexPutV2", "IndexPutV2SimdTiling is running")
+    OP_LOGD("IndexPutV2", "IndexPutV2SimdTiling is running");
 
     // get input shape & input shape's dim num
     auto const inShape = context_->GetInputShape(0);
@@ -130,11 +131,11 @@ ge::graphStatus IndexPutV2SimdTiling::GetShapeAttrsInfo()
     OP_LOGD("IndexPutV2Simd", "input dim Num: %u", inputDimNum_);
 
     // get value size（这里后续还得改）
-    auto const outputSize = context_->GetInputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, outputSize);
-    auto const outputSizeSal = outputSize->GetStorageShape();
-    outputLength_ = outputSizeSal.GetShapeSize();
-    OP_LOGD("IndexPutV2Simd", "valueLength_: %lu", outputLength_);
+    auto const valueSize = context_->GetInputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, valueSize);
+    auto const valueSizeVal = valueSize->GetStorageShape();
+    valueLength_ = valueSizeVal.GetShapeSize();
+    OP_LOGD("IndexPutV2Simd", "valueLength_: %lu", valueLength_);
 
     // get the size of indices of indexed dim
     auto paramIndicesIdx = INDICES_IDX;
@@ -183,17 +184,17 @@ ge::graphStatus IndexPutV2SimdTiling::GetShapeAttrsInfo()
 
 ge::graphStatus IndexPutV2SimdTiling::SetTilingData()
 {
-    IndexPutV2SimdTiling* tilingData = context_->GetTilingData<IndexPutV2SimdTiling>();
+    IndexPutV2SimdTilingData* tilingData = context_->GetTilingData<IndexPutV2SimdTilingData>();
 
     tilingData->inputLength = inputLength_;
-    tilingData->outputLength = outputLength_;
-    tilingData->indexSize = indexSize_;
+    tilingData->valueLength = valueLength_;
+    // tilingData->indexSize = indexSize_;
     tilingData->inputDimNum = inputDimNum_;
     tilingData->indexedDimNum = indexedDimNum_;
     tilingData->indexedSizesNum = indexedSizesNum_;
     tilingData->accumulateMode = static_cast<int64_t>(accumulateMode_);
     tilingData->isSimd = isSimd_;
-    tilingData->m = IndexedDimNum_;
+    tilingData->m = indexedDimNum_;
     tilingData->n = nonIndexedDimNum_;
     tilingData->normalCoreRowsNum = normalCoreRowsNum_;
     tilingData->normalCoreColsNum = normalCoreColsNum_;
@@ -202,10 +203,8 @@ ge::graphStatus IndexPutV2SimdTiling::SetTilingData()
     tilingData->blockNumInRow = blockNumInRow_;
     tilingData->blockNumInCol = blockNumInCol_;
     tilingData->coreNum = needCoreNum_;
-    tilingData->inputShape = inputShape_;
-    tilingData->indexedStrides = indexedStrides_;
-
-
+    // tilingData->inputShape = inputShape_;
+    // tilingData->indexedStrides = indexedStrides_;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -246,13 +245,13 @@ void IndexPutV2SimdTiling::AutoTilingRowCol(int64_t& blockNumInRow, int64_t& blo
 
         // 行按照blockNumInRow分块
         int64_t normalCoreRowsNum_ = Ops::Base::CeilDiv(rowTotalNum, blockNumInRow);
-        int64_t mReal = Ops::Base::CeilDiv(rowTotalNum, rowNormalBlock);
-        int64_t tailCoreRowsNum_ = rowTotalNum - (mReal - 1) * rowNormalBlock;
+        int64_t mReal = Ops::Base::CeilDiv(rowTotalNum, normalCoreRowsNum_);
+        int64_t tailCoreRowsNum_ = rowTotalNum - (mReal - 1) * normalCoreRowsNum_;
 
         // 列按照n分块
         int64_t normalCoreColsNum_ = Ops::Base::CeilDiv(colBlockTotalNum, blockNumInCol);
-        int64_t nReal = Ops::Base::CeilDiv(colBlockTotalNum, colNormalBlock);
-        int64_t tailCoreColsNum_ = colBlockTotalNum - (nReal - 1) * colNormalBlock;
+        int64_t nReal = Ops::Base::CeilDiv(colBlockTotalNum, normalCoreColsNum_);
+        int64_t tailCoreColsNum_ = colBlockTotalNum - (nReal - 1) * normalCoreColsNum_;
 
         // 同时要求符合要求的m、n，尾块和正常块的大小尽可能接近
         int64_t blockNormal = normalCoreRowsNum_ * normalCoreColsNum_;
@@ -269,7 +268,7 @@ void IndexPutV2SimdTiling::AutoTilingRowCol(int64_t& blockNumInRow, int64_t& blo
     });
 
     // 这步暂且不知道什么作用
-    while (allTiling.size() > 1 && outerDim_ / allTiling[0][0] < std::min(NUM_FOUR, outerDim_)) {
+    while (allTiling.size() > 1 && rowTotalNum / allTiling[0][0] < std::min(NUM_FOUR, rowTotalNum)) {
         allTiling.erase(allTiling.begin());
     }
 
@@ -284,7 +283,8 @@ ge::graphStatus IndexPutV2SimdTiling::DoUBTiling()
     int64_t availableUbsize =  ubSize_;
     int64_t minRows = 8;    // 经验值，后面再定，因为需要确保索引的效率，
     int64_t doubleB = 2;
-    int rankDim = 0;    // indices的维度数(包含几个tensor)
+    int32_t rankDim = 0;    // indices的维度数(包含几个tensor)
+    int64_t oneRowBuffer = 0;
     int64_t ubBlockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context_)); // 32字节对齐
     valueType = context_->GetInputDesc(VALUE_IDX)->GetDataType();
     indicesType = context_->GetInputDesc(INDICES_IDX)->GetDataType();
@@ -327,9 +327,9 @@ ge::graphStatus IndexPutV2SimdTiling::DoOpTiling()
     // value的n为非索引轴合轴的维度乘积
     for (int i = 0; i < indexedDimNum_; i++) {
         if (indexedSizes_[i] == 0) {
-            nonIndexDims_[nonIndexedDimNum_] = selfDims_[i];
+            nonIndexDims_[nonIndexedDimNum_] = inputShapes_[i];
             nonIndexedDimNum_++;
-            nonIndexedLength_ *= selfDims_[i]; 
+            nonIndexedLength_ *= inputShapes_[i]; 
         }
     }
     // value的m为indices一个tensor的维度乘积（每个tensor维度乘积均相同）
@@ -365,7 +365,7 @@ ge::graphStatus IndexPutV2SimdTiling::DoLibApiTiling()
 
 uint64_t IndexPutV2SimdTiling::GetTilingKey() const
 {
-    uint64_t tilingKey = GET_TPL_TILING_KEY(accumulate_, nonIndexedDimSize_, 1);
+    uint64_t tilingKey = GET_TPL_TILING_KEY(accumulateMode_, nonIndexedDimSize_, 1);
     return tilingKey;
 }
 
@@ -373,36 +373,30 @@ ge::graphStatus IndexPutV2SimdTiling::GetWorkspaceSize()
 {
     size_t* workspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspace);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-    workspace[0] = noZeroWorkspaceSize_ * INT64_SIZE + randomWorkspaceSize_ * TWO * INT32_SIZE +
-                   ascendcPlatform.GetLibApiWorkSpaceSize();
+    workspace[0] = ASCENDC_TOOLS_WORKSPACE;
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus IndexPutV2SimdTiling::PostTiling()
 {
-    blockNum_ = !blockNum_ ? 1 : blockNum_;
-    context_->SetBlockDim(blockNum_);
-    context_->SetTilingKey(GetTilingKey());
-    context_->SetScheduleMode(1);
-    return ge::GRAPH_SUCCESS;
+
 }
 
 void IndexPutV2SimdTiling::DumpTilingInfo()
 {
-    std::ostringstream info;
-    info << "inputLength: " << inputLength_;
-    info << "outputLength: " << outputLength_;
-    info << "indexSize: " << indexSize_;
-    info << "inputDimNum: " << inputDimNum_;
-    info << "indexedDimNum: " << indexedDimNum_;
-    info << "indexedSizesNum: " << indexedSizesNum_;
-    info << "accumulateMode: " << accumulateMode_;
-    info << "inputShape: " << inputShape_;  // 需改
-    info << "isSimd: " << isSimd_;
-    info << "ubSize: " << ubSize_;
+    // std::ostringstream info;
+    // info << "inputLength: " << inputLength_;
+    // info << "outputLength: " << outputLength_;
+    // info << "indexSize: " << indexSize_;
+    // info << "inputDimNum: " << inputDimNum_;
+    // info << "indexedDimNum: " << indexedDimNum_;
+    // info << "indexedSizesNum: " << indexedSizesNum_;
+    // info << "accumulateMode: " << accumulateMode_;
+    // info << "inputShape: " << inputShape_;  // 需改
+    // info << "isSimd: " << isSimd_;
+    // info << "ubSize: " << ubSize_;
 
-    OP_LOGI(opName_, "%s", info.str().c_str());
+    // OP_LOGI(opName_, "%s", info.str().c_str());
 }
 
 REGISTER_OPS_TILING_TEMPLATE(IndexPutV2Simd, IndexPutV2SimdTiling, 0);

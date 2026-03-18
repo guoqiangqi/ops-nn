@@ -49,7 +49,7 @@ class IndexPutV2SimdTilingData {
 public:
     uint64_t inputLength = 0;
     uint64_t valueLength = 0;
-    uint64_t indexSize = 0;
+    uint64_t indexedSize = 0;
     uint64_t inputDimNum = 0;
     uint64_t indexedDimNum = 0;
     uint64_t indexedSizesNum = 0;
@@ -70,16 +70,4 @@ public:
     uint64_t indexedStrides[TILING_ARRAY_LEN_EIGHT];    // 索引轴对应步长，索引多维合一时使用
 };
 
-class IndexPutV2SimtTilingData {
-public:
-    uint64_t inputLength = 0;
-    uint64_t outputLength = 0;
-    uint64_t indexSize = 0;
-    uint64_t inputDimNum = 0;
-    uint64_t indexedDimNum = 0;
-    uint64_t indexedSizesNum = 0;
-    uint64_t accumulateMode = 0;
-    uint64_t inputShape[TILING_ARRAY_LEN_EIGHT];
-
-};
 #endif // INDEX_PUT_V2_STRUCT_H

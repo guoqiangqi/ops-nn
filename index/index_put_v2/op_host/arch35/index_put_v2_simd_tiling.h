@@ -27,6 +27,7 @@
 #include "util/platform_util.h"
 
 namespace optiling {
+using Ops::NN::Optiling::TilingBaseClass;
 constexpr size_t MAX_DIM_NUM = 8;
 
 struct IndexPutV2SimdCompileInfo {
@@ -34,7 +35,7 @@ struct IndexPutV2SimdCompileInfo {
     uint64_t ubSize;
 };
 
-class IndexPutV2SimdTiling : public Ops::NN::OpTiling::TilingBaseClass {
+class IndexPutV2SimdTiling : public TilingBaseClass {
 public:
     explicit IndexPutV2SimdTiling(gert::TilingContext* context)
         : TilingBaseClass(context), opName_(context->GetNodeName())
@@ -51,8 +52,10 @@ protected:
     ge::graphStatus PostTiling() override;
     void DumpTilingInfo() override;
 
-    ge::graphStatus ComputeCoreNum();
     ge::graphStatus SetTilingData();
+    void DoUBTiling();
+    bool IsContinuous(int64_t* indexedSizes, int64_t indexedSizesNum);
+    void AutoTilingRowCol(int64_t& blockNumInRow, int64_t& blockNumInCol, int64_t usedCoreNum, int64_t rowTotalNum, int64_t colTotalNum);
 
 private:
     const std::string opName_;
@@ -89,11 +92,6 @@ private:
     uint64_t blockNumInRow_ = 0;    // 行方向块
     uint64_t colsFactor_ = 0;     // UB内切分每次处理列方向的元素数量
     uint64_t rowsFactor_ = 0;     // UB内切分每次处理行方向的元素数量
-
-
-    bool IsContinuous(int64_t indexedSizes[MAX_DIM_NUM], indexedSizesNum);
-    void AutoTilingRowCol();
-
 
     gert::Shape xShape_;
 };
