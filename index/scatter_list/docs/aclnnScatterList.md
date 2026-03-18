@@ -29,22 +29,22 @@ $$
 
 ```Cpp
 aclnnStatus aclnnScatterListGetWorkspaceSize(
-  const aclTensorList *var,
-  const aclTensor      *indices,
-  const aclTensor      *updates,
-  const aclTensor      *mask,
-  const char           *reduce,
-  int64_t               axis,
-  uint64_t             *workspaceSize,
-  aclOpExecutor       **executor)
+  const aclTensorList* var,
+  const aclTensor*     indices,
+  const aclTensor*     updates,
+  const aclTensor*     mask,
+  const char*          reduce,
+  int64_t              axis,
+  uint64_t*            workspaceSize,
+  aclOpExecutor**      executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnScatterList(
-  void              *workspace,
-  uint64_t           workspaceSize,
-  aclOpExecutor     *executor,
-  const aclrtStream  stream)
+  void*             workspace,
+  uint64_t          workspaceSize,
+  aclOpExecutor*    executor,
+  const aclrtStream stream)
 ```
 
 ## aclnnScatterListGetWorkspaceSize
@@ -77,7 +77,7 @@ aclnnStatus aclnnScatterList(
       <td>var</td>
       <td>计算输入/计算输出</td>
       <td>待被更新的张量列表，Device侧的aclTensorList。</td>
-      <td><ul><li>张量列表中的各tensor的shape与updates满足broadcast关系。</li><li>各tensor的数据类型需与updates数据类型相同。</li></ul></td>
+      <td>张量列表中的各tensor的shape与updates满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。<br>各tensor的数据类型需与updates数据类型相同。</td>
       <td>INT8、INT16、INT32、UINT8、UINT16、UINT32、FLOAT16、BFLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -87,7 +87,7 @@ aclnnStatus aclnnScatterList(
       <td>indices</td>
       <td>输入</td>
       <td>索引张量，Device侧的aclTensor。</td>
-      <td>无</td>
+      <td>-</td>
       <td>INT32、INT64</td>
       <td>ND</td>
       <td>0-8</td>
@@ -97,7 +97,7 @@ aclnnStatus aclnnScatterList(
       <td>updates</td>
       <td>输入</td>
       <td>需要更新到var上的值张量，Device侧的aclTensor。</td>
-      <td><ul><li>数据类型需与var中的tensor数据类型相同。</li><li>shape需要与var中各tensor的shape满足broadcast关系。</li></ul></td>
+      <td>数据类型需与var中的tensor数据类型相同。<br>shape需要与var中各tensor的shape满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。</td>
       <td>INT8、INT16、INT32、UINT8、UINT16、UINT32、FLOAT16、BFLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -107,7 +107,7 @@ aclnnStatus aclnnScatterList(
       <td>mask</td>
       <td>输入</td>
       <td>掩码张量，Device侧的aclTensor。</td>
-      <td><ul><li>可选参数，传入nullptr时不使用掩码。</li></ul></td>
+      <td>可选参数，传入nullptr时不使用掩码。</td>
       <td>UINT8</td>
       <td>ND</td>
       <td>0-8</td>
@@ -117,7 +117,7 @@ aclnnStatus aclnnScatterList(
       <td>reduce</td>
       <td>属性</td>
       <td>应用的reduction操作类型。</td>
-      <td><ul><li>当前仅支持"update"。</li></ul></td>
+      <td>当前仅支持"update"。</td>
       <td>string</td>
       <td>-</td>
       <td>-</td>
@@ -127,7 +127,7 @@ aclnnStatus aclnnScatterList(
       <td>axis</td>
       <td>属性</td>
       <td>用来scatter的维度。</td>
-      <td><ul><li>默认值为-2。</li></ul></td>
+      <td>默认值为-2。</td>
       <td>int64_t</td>
       <td>-</td>
       <td>-</td>
