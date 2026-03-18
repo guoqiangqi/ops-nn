@@ -31,7 +31,7 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
 
     // mx quant
     constexpr int64_t B16_BLOCK_NUM = 16;
-    int64_t numNUbAligned =  (numN_ + B16_BLOCK_NUM -1)/B16_BLOCK_NUM;
+    int64_t numNUbAligned = (numN_ + B16_BLOCK_NUM - 1) / B16_BLOCK_NUM * B16_BLOCK_NUM;
 
     uint64_t powerFactor = std::floor(std::log(numNUbAligned - 1) / std::log(2));
     powerFactor = std::pow(2, powerFactor); 
