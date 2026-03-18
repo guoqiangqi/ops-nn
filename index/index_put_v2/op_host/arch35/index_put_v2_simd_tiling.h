@@ -56,6 +56,7 @@ protected:
     bool CheckInputDtype();
     void DoUBTiling();
     bool IsContinuous(int64_t* indexedSizes, int64_t indexedSizesNum);
+    std::set<int64_t> ListFactors(int64_t usedCoreNum);
     void AutoTilingRowCol(int64_t& blockNumInRow, int64_t& blockNumInCol, int64_t usedCoreNum, int64_t rowTotalNum, int64_t colTotalNum);
 
 private:

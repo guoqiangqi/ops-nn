@@ -209,7 +209,7 @@ ge::graphStatus IndexPutV2SimdTiling::SetTilingData()
 }
 
 // 按核数将行列分别分为多少块
-std::set<int64_t> ListFactors(int64_t usedCoreNum)
+std::set<int64_t> IndexPutV2SimdTiling::ListFactors(int64_t usedCoreNum)
 {
     std::set<int64_t> result;
     int64_t upbound = std::ceil(std::sqrt(usedCoreNum) + 1);
