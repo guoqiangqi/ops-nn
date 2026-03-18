@@ -575,7 +575,7 @@ __aicore__ inline void InterleaveUbOutForKernelSplit(Intf *self, int64_t dataLen
     uint32_t doubleVfLen = (vfLen << crossBlockNum);
     uint16_t repeatTimes = (dataLen + vfLen - 1) / vfLen;
     uint64_t twoBlockLen = (dataLen << crossBlockNum);
-
+    bool kernelFlag1 = (self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1);
     auto src0Ptr = (__ubuf__ ReDstT *)self->ctx.vecOutBuf_[0].GetPhyAddr();
     auto src1Ptr = (__ubuf__ ReDstT *)self->ctx.vecOutBuf_[dataLen].GetPhyAddr();
     auto dst0Ptr = (__ubuf__ ReDstT *)self->ctx.vecOutBuf_[twoBlockLen].GetPhyAddr();
