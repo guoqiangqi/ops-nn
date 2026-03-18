@@ -201,7 +201,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
         QbmmInt4ToInt8Preprocess preprocessOp;
         preprocessOp.Init(x1, x2, user1, tPipe, m, n, k, batchC); 
         preprocessOp.Process();
-
+        tPipe.Reset();
         SyncAll<false>();
         x1 = preprocessOp.GetX1Out();
         x2 = preprocessOp.GetX2Out();

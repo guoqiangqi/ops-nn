@@ -142,7 +142,6 @@ __aicore__ inline void QbmmInt4ToInt8Preprocess::Process()
         Compute(currentNum);
         CopyOut(i, currentNum);
     }
-    tPipe.Reset();
 }
 
 
