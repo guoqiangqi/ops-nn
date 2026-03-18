@@ -649,8 +649,8 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         IDX_T curGradCount = noDupCount(i);
         IDX_T curIdx = indicesTensor(idxOffset);
         idxOffset = idxOffset + curGradCount;
-        if (curIdx == 235 && blockIdx_ == 0) {
-            printf("lgyer idx 235, block: %d, gradRowStart: %d, grad: %f, %f, %f i: %d, arNum: %d", blockIdx_, gradRowStart, gradTensor(gradRowStart * gradColAlign), gradTensor[(gradRowStart +1)* gradColAlign] , gradTensor[(gradRowStart +2)* gradColAlign], i, arNum);
+        if (curIdx == 235) {
+            printf("lgyer idx 235, block: %d, gradRowStart: %d, grad: %f, %f, %f, %f i: %d, curGradCount: %d", blockIdx_, gradRowStart, gradTensor(gradRowStart * gradColAlign), gradTensor((gradRowStart +1)* gradColAlign) , gradTensor((gradRowStart +2)* gradColAlign), gradTensor((gradRowStart +3)* gradColAlign),  i, curGradCount);
         }
         if (curIdx != tiling_.paddingIdx && curIdx >= 0) {
             uint32_t resultRow = i * elewiseAligned_;
@@ -853,9 +853,9 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         lastResCount_ = 0;
         elewiseLoopNums_ = ops::CeilDiv(elewiseOuterTail_, static_cast<int64_t>(tiling_.elewiseFactor));
         elewiseTail_ = elewiseOuterTail_ - (elewiseLoopNums_ - 1) * tiling_.elewiseFactor;
+        PipeBarrier<PIPE_ALL>();
         ProcessSplitEltwiseAxis<true>(colBaseOffset);
         CopyIndicesToWs();
-        PipeBarrier<PIPE_ALL>();
         SyncAll();
         if (tiling_.usedCoreNum > 1 && blockIdx_ < tiling_.blockNumForLastProcess) {
             event_t eventMTE3_MTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
