@@ -70,8 +70,9 @@ public:
             CeilAlign(tilingData_->mUbFactor * tilingData_->totalNMxBlockAligned, UB_BLOCK_SIZE / sizeof(T_X));
         pipe_->InitBuffer(xInQueue_, DOUBLE_BUFFER, xMxBlockAligned * sizeof(T_X));
 
-        int64_t binAddVlAligned = CeilAlign(tilingData_->colFlodFactor, VL_FP32);
-        int64_t binAddTmpBufSize =tilingData_->mUbFactor* binAddVlAligned * sizeof(float);
+        int64_t binAddVls = CeilDiv(tilingData_->colFlodFactor, VL_FP32);
+        int64_t binAddVlsAligned = CeilAlign(binAddVls, blockSizeB32);
+        int64_t binAddTmpBufSize = tilingData_->mUbFactor* binAddVlsAligned * sizeof(float);
 
         pipe_->InitBuffer(xTmpLocal, binAddTmpBufSize);
 
