@@ -1,6 +1,6 @@
 #!/bin/bash
 # 全面验证 AddRmsNormDynamicMxQuant 算子（含 rstd）
-# 覆盖：dtype组合、quant_alg、数据模式、边界条件
+# 覆盖：dtype组合、scale_alg、数据模式、边界条件
 set -o pipefail
 
 BINARY_DIR="/mnt/workspace/code/ops-nn/norm/add_rms_norm_dynamic_mx_quant/examples"
@@ -22,7 +22,7 @@ run_test() {
     cd "$BINARY_DIR"
     export TEST_ROWS=$rows TEST_COLS=$cols TEST_DST_TYPE=$dst
     export TEST_INPUT_DTYPE=$input TEST_DATA_MODE=$mode
-    export TEST_QUANT_ALG=$alg TEST_BETA=$beta TEST_ROUND_MODE=$round
+    export TEST_SCALE_ALG=$alg TEST_BETA=$beta TEST_ROUND_MODE=$round
 
     # 运行仿真
     bash "$CANNSIM" > /dev/null 2>&1
@@ -69,7 +69,7 @@ run_test "bf16_fp4e2m1_normal"    2 128 40 bf16 0 0 0 rint
 run_test "fp16_fp8e4m3_normal"    2 128 36 fp16 0 0 0 rint
 
 # ============================================================
-# 组 2: quant_alg=1 (ceil exponent, 仅 FP8)
+# 组 2: scale_alg=1 (ceil exponent, 仅 FP8)
 # ============================================================
 run_test "alg1_bf16_fp8e4m3"      2 128 36 bf16 0 1 0 rint
 run_test "alg1_bf16_fp8e5m2"      2 128 35 bf16 0 1 0 rint

@@ -156,7 +156,7 @@ else                → Recompute 模式
 
 ```
 rowFactor = min(rowFactor, blockFactor)  // 不超过该核的总行数
-tilingKey = SelectTilingKey(dstType, quantAlg, isFullLoad=true)
+tilingKey = SelectTilingKey(dstType, scaleAlg, isFullLoad=true)
 ```
 
 `SelectTilingKey` 函数 (`_tiling_arch35.cpp:48-68`) 编码方案：
@@ -215,7 +215,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(
 通过 12 个 `TILING_KEY_IS(N)` 分支，实例化对应的模板类：
 
 ```cpp
-KernelFullLoad<T, U, CeilExp>   // T=DTYPE_X1, U=输出量化类型, CeilExp=是否 quant_alg=1
+KernelFullLoad<T, U, CeilExp>   // T=DTYPE_X1, U=输出量化类型, CeilExp=是否 scale_alg=1
 KernelRecompute<T, U, CeilExp>
 ```
 
@@ -363,11 +363,11 @@ for (i = 0; i < loopCols; i++) {
 ```cpp
 for (row = 0; row < curRows; row++) {
     if constexpr (CeilExp) {
-        // quant_alg=1: ceil exponent (仅 FP8)
+        // scale_alg=1: ceil exponent (仅 FP8)
         vfComputeMaxExpCeilAlg(normOut, maxExp, ...);
         vfComputeScaleCeilAlg(maxExp, mxscale, invScale, ...);
     } else {
-        // quant_alg=0: 标准 floor-log2
+        // scale_alg=0: 标准 floor-log2
         vfComputeMaxExp(normOut, maxExp, ...);
         vfComputeScale(maxExp, mxscale, invScale, ...);
     }
@@ -466,7 +466,7 @@ Pass 2 对每个 tile 重新加载 x1+x2，并加载 gamma/beta tile，执行与
 
 所有量化核心函数使用 `__simd_vf__` 调用约定（Vector Function），提供比 `__VEC_SCOPE__` 更细粒度的数据布局控制。
 
-### 6.1 vfComputeMaxExp（quant_alg=0）
+### 6.1 vfComputeMaxExp（scale_alg=0）
 
 `_regbase_common.h:178-219`：
 
@@ -484,7 +484,7 @@ normOut(bf16/fp16) → de-interleave 为奇偶两组 → 提取指数域 → Max
 4. `Max(maxExp, exp0, exp1)`：取奇偶组的逐元素最大值
 5. `ReduceMaxWithDataBlock(maxExp)`：在每 32 元素块内取最大
 
-### 6.2 vfComputeScale（quant_alg=0，floor-log2）
+### 6.2 vfComputeScale（scale_alg=0，floor-log2）
 
 `_regbase_common.h:222-275`：
 
@@ -605,11 +605,11 @@ BF16 输入在 BF16 域完成 invScale 乘法，无中间精度损失，沿用�
 Cast<U, bfloat16_t, traitBf16ToFp4>(xQuant, xBf16, maskAllB16);
 ```
 
-### 6.5 vfComputeMaxExpCeilAlg / vfComputeScaleCeilAlg（quant_alg=1）
+### 6.5 vfComputeMaxExpCeilAlg / vfComputeScaleCeilAlg（scale_alg=1）
 
 `_regbase_common.h:477-593`：
 
-quant_alg=1 仅用于 FP8，使用 ceil exponent 方式计算 scale：
+scale_alg=1 仅用于 FP8，使用 ceil exponent 方式计算 scale：
 
 **MaxExp 差异**：提取 |x| 的绝对值最大值（非指数最大值），因为需要在 FP32 精度下计算 `amax / dtype_max`。
 
@@ -678,7 +678,7 @@ BF16 是 16-bit，FP32 是 32-bit。在 regbase 模式下，`Cast<fp32, bf16>` �
 | epsilon | float | RMS epsilon | 用户 attr |
 | avgFactor | float | 1 / numCol | 求均值用 |
 | dstType | int64 | 输出量化类型 | 35/36/40/41 |
-| quantAlg | int64 | 量化算法 | 0 或 1 |
+| scaleAlg | int64 | 量化算法 | 0 或 1 |
 | isFp4 | uint64 | FP4 标记 | dstType ∈ {40,41} ? 1 : 0 |
 | roundMode | int64 | 舍入模式 | 0=rint, 1=floor, 2=round |
 | hasBeta | uint64 | 是否有 beta | optional input 检测 |

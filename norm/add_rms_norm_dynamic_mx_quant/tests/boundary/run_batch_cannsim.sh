@@ -1,6 +1,6 @@
 #!/bin/bash
 # Batch cannsim test for AddRmsNormDynamicMxQuant
-# Covers: dtype combinations, shapes, data modes, quant_alg, beta, round_mode
+# Covers: dtype combinations, shapes, data modes, scale_alg, beta, round_mode
 set -o pipefail
 
 CANN=/mnt/workspace/soft/cann-9.0.0/cann-9.0.0
@@ -35,7 +35,7 @@ run_case() {
     local dst_type="$4"
     local input_dtype="$5"
     local data_mode="$6"
-    local quant_alg="$7"
+    local scale_alg="$7"
     local beta="$8"
     local round_mode="$9"
 
@@ -45,14 +45,14 @@ run_case() {
 
     echo "================================================================"
     echo "[$TOTAL] $name"
-    echo "  rows=$rows cols=$cols dst=$dst_type input=$input_dtype mode=$data_mode alg=$quant_alg beta=$beta round=$round_mode"
+    echo "  rows=$rows cols=$cols dst=$dst_type input=$input_dtype mode=$data_mode alg=$scale_alg beta=$beta round=$round_mode"
     echo "================================================================"
 
     # Run simulation
     cd "$BINARY_DIR"
     export TEST_ROWS=$rows TEST_COLS=$cols TEST_DST_TYPE=$dst_type
     export TEST_INPUT_DTYPE=$input_dtype TEST_DATA_MODE=$data_mode
-    export TEST_QUANT_ALG=$quant_alg TEST_BETA=$beta TEST_ROUND_MODE=$round_mode
+    export TEST_SCALE_ALG=$scale_alg TEST_BETA=$beta TEST_ROUND_MODE=$round_mode
 
     ./test_binary > "$case_dir/sim.log" 2>&1
     local sim_exit=$?
@@ -154,7 +154,7 @@ run_case "data_outlier_block"                 2   128   36   bf16   12   0   0  
 run_case "data_near_max"                      2   128   36   bf16   13   0   0   rint
 
 # ============================================================
-# Group 4: quant_alg=1 (ceil exponent, FP8 only)
+# Group 4: scale_alg=1 (ceil exponent, FP8 only)
 # ============================================================
 run_case "alg1_bf16_fp8e4m3"                  2   128   36   bf16    0   1   0   rint
 run_case "alg1_bf16_fp8e5m2"                  2   128   35   bf16    0   1   0   rint

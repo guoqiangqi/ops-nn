@@ -11,7 +11,7 @@
 /*!
  * \file add_rms_norm_dynamic_mx_quant_regbase_full_load.h
  * \brief Full-load kernel: entire hidden_size fits in UB
- *        Template: T=input dtype, U=output quant type (fp8 or fp4x2), CeilExp=quant_alg==1
+ *        Template: T=input dtype, U=output quant type (fp8 or fp4x2), CeilExp=scale_alg==1
  */
 #ifndef ADD_RMS_NORM_DYNAMIC_MX_QUANT_REGBASE_FULL_LOAD_H
 #define ADD_RMS_NORM_DYNAMIC_MX_QUANT_REGBASE_FULL_LOAD_H
@@ -454,7 +454,7 @@ private:
             __local_mem__ uint8_t* curYScale = mxscaleAddr + row * scaleUbStride;
 
             if constexpr (CeilExp) {
-                // quant_alg=1: ceil exponent (FP8 only)
+                // scale_alg=1: ceil exponent (FP8 only)
                 float invMax;
                 if constexpr (IsSameType<U, fp8_e4m3fn_t>::value) {
                     invMax = FP8_E4M3_INV_MAX;
@@ -465,7 +465,7 @@ private:
                 vfComputeScaleCeilAlg<NormT, U>(maxExpAddr, (__ubuf__ uint16_t*)curYScale, invScaleAddr,
                     scaleElemNum, validScaleElemNum, scaleLoopNum, vlForT, invMax);
             } else {
-                // quant_alg=0: standard floor-log2
+                // scale_alg=0: standard floor-log2
                 vfComputeMaxExp<NormT, U>(curNormOut, maxExpAddr, xElemNum, maxExpLoopNum, vlForT, numVRegBlocks);
                 vfComputeScale<NormT, U>(maxExpAddr, (__ubuf__ uint16_t*)curYScale, invScaleAddr,
                     scaleElemNum, validScaleElemNum, scaleLoopNum, vlForT, expLowerBound);

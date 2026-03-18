@@ -15,11 +15,11 @@
  * Test case:
  *   Inputs:  x1 [2, 128] bf16, x2 [2, 128] bf16, gamma [128] bf16, beta [128] bf16 (optional)
  *   Outputs: y [2, 128] fp8_e4m3fn, mxscale [2, 4] fp8_e8m0, x [2, 128] bf16
- *   Attrs:   epsilon=1e-6, dst_type=36 (FP8_E4M3FN), quant_alg=0, round_mode="rint"
+ *   Attrs:   epsilon=1e-6, dst_type=36 (FP8_E4M3FN), scale_alg=0, round_mode="rint"
  *
  * Env vars: TEST_ROWS, TEST_COLS, TEST_BETA=1 (enable beta), TEST_ROUND_MODE,
  *           TEST_INPUT_DTYPE=bf16|fp16|fp32 (default: bf16),
- *           TEST_QUANT_ALG=0|1 (default: 0; 1=ceil exponent, FP8 only)
+ *           TEST_SCALE_ALG=0|1 (default: 0; 1=ceil exponent, FP8 only)
  *
  * Generates deterministic input data from fp32 random seed, saves all
  * input/output tensors to binary files for golden reference comparison.
@@ -238,9 +238,9 @@ int main()
     // Attributes (must be parsed before shape computation)
     double  epsilon  = 1e-6;
     int64_t dstType  = 36;   // ACL_FLOAT8_E4M3FN
-    int64_t quantAlg = 0;    // standard MX floor-log2
-    const char* envQuantAlg = std::getenv("TEST_QUANT_ALG");
-    if (envQuantAlg) quantAlg = std::atol(envQuantAlg);
+    int64_t scaleAlg = 0;    // standard MX floor-log2
+    const char* envQuantAlg = std::getenv("TEST_SCALE_ALG");
+    if (envQuantAlg) scaleAlg = std::atol(envQuantAlg);
     char roundMode[16] = "rint";
     const char* envRoundMode = std::getenv("TEST_ROUND_MODE");
     if (envRoundMode) {
@@ -274,8 +274,8 @@ int main()
     }
 
     const char* inputDtypeStr = useFp32Input ? "fp32" : (useFp16Input ? "fp16" : "bf16");
-    LOG_PRINT("Config: dst_type=%ld, input_dtype=%s, quant_alg=%ld, round_mode=%s, beta=%d\n",
-              dstType, inputDtypeStr, quantAlg, roundMode, useBeta ? 1 : 0);
+    LOG_PRINT("Config: dst_type=%ld, input_dtype=%s, scale_alg=%ld, round_mode=%s, beta=%d\n",
+              dstType, inputDtypeStr, scaleAlg, roundMode, useBeta ? 1 : 0);
 
     // scale_dim computation depends on output dtype
     int64_t scaleNum = ((numCols + 31) / 32);  // ceil(numCols / MX_BLOCK_SIZE)
@@ -605,7 +605,7 @@ int main()
 
     ret = aclnnAddRmsNormDynamicMxQuantGetWorkspaceSize(
         x1Tensor, x2Tensor, gammaTensor, betaTensor,
-        epsilon, dstType, quantAlg, roundMode,
+        epsilon, dstType, scaleAlg, roundMode,
         yTensor, mxscaleTensor, xOutTensor,
         rstdTensor,
         &workspaceSize, &executor);
@@ -719,7 +719,7 @@ int main()
             fprintf(fp, "is_fp4=%d\n", isFp4 ? 1 : 0);
             fprintf(fp, "dst_type=%ld\n", dstType);
             fprintf(fp, "input_dtype=%s\n", inputDtypeStr);
-            fprintf(fp, "quant_alg=%ld\n", quantAlg);
+            fprintf(fp, "scale_alg=%ld\n", scaleAlg);
             fprintf(fp, "round_mode=%s\n", roundMode);
             fprintf(fp, "use_beta=%d\n", useBeta ? 1 : 0);
             fprintf(fp, "data_mode=%d\n", dataMode);

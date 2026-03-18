@@ -926,7 +926,7 @@ def main():
                 elif k == "cols": cols = int(v)
                 elif k == "dst_type": dst_type = int(v)
                 elif k == "input_dtype": input_dtype = v
-                elif k == "quant_alg": scale_alg = int(v)
+                elif k == "scale_alg": scale_alg = int(v)
                 elif k == "use_beta": use_beta = int(v)
                 elif k == "round_mode": round_mode = v
                 elif k == "num_col_align": num_col_align = int(v)

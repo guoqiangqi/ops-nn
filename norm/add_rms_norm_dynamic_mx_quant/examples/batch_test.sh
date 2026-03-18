@@ -1,6 +1,6 @@
 #!/bin/bash
 # Batch cannsim precision test for AddRmsNormDynamicMxQuant
-# Covers: input_dtype × dst_type × data_mode × beta × quant_alg × shape
+# Covers: input_dtype × dst_type × data_mode × beta × scale_alg × shape
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 GOLDEN=/mnt/workspace/code/ascendc-agent/output/add_rms_norm_dynamic_mx_quant/golden_add_rms_norm_dynamic_mx_quant.py
 
@@ -88,16 +88,16 @@ run_case "fp16→E4M3 mode4 no-beta" \
     env TEST_INPUT_DTYPE=fp16 TEST_DST_TYPE=36 TEST_BETA=0 TEST_DATA_MODE=4
 
 # ---------------------------------------------------------------
-# Group 4: quant_alg=1 (ceil exponent, FP8 only)
+# Group 4: scale_alg=1 (ceil exponent, FP8 only)
 # ---------------------------------------------------------------
 echo ""
-echo "--- Group 4: quant_alg=1 (ceil exponent) ---"
+echo "--- Group 4: scale_alg=1 (ceil exponent) ---"
 run_case "bf16→E4M3 mode0 qalg1 beta" \
-    env TEST_INPUT_DTYPE=bf16 TEST_DST_TYPE=36 TEST_BETA=1 TEST_QUANT_ALG=1 TEST_DATA_MODE=0
+    env TEST_INPUT_DTYPE=bf16 TEST_DST_TYPE=36 TEST_BETA=1 TEST_SCALE_ALG=1 TEST_DATA_MODE=0
 run_case "bf16→E5M2 mode0 qalg1 beta" \
-    env TEST_INPUT_DTYPE=bf16 TEST_DST_TYPE=35 TEST_BETA=1 TEST_QUANT_ALG=1 TEST_DATA_MODE=0
+    env TEST_INPUT_DTYPE=bf16 TEST_DST_TYPE=35 TEST_BETA=1 TEST_SCALE_ALG=1 TEST_DATA_MODE=0
 run_case "fp16→E4M3 mode1 qalg1 no-beta" \
-    env TEST_INPUT_DTYPE=fp16 TEST_DST_TYPE=36 TEST_BETA=0 TEST_QUANT_ALG=1 TEST_DATA_MODE=1
+    env TEST_INPUT_DTYPE=fp16 TEST_DST_TYPE=36 TEST_BETA=0 TEST_SCALE_ALG=1 TEST_DATA_MODE=1
 
 # ---------------------------------------------------------------
 # Group 5: Edge-case data modes with FP4

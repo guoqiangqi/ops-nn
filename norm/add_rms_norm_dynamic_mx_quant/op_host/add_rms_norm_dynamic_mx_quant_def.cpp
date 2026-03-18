@@ -12,7 +12,7 @@
 
 namespace ops {
 
-// Input x1/x2/gamma dtype combinations
+// Input x1/x2/ dtype combinations
 static const std::vector<ge::DataType> xDataType = {
     ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16,
     ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
@@ -110,8 +110,9 @@ public:
 
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-6);
         this->Attr("dst_type").AttrType(OPTIONAL).Int(40);
-        this->Attr("quant_alg").AttrType(OPTIONAL).Int(0);
+        this->Attr("scale_alg").AttrType(OPTIONAL).Int(0);
         this->Attr("round_mode").AttrType(OPTIONAL).String("rint");
+        this->Attr("output_rstd").AttrType(OPTIONAL).Bool(false);
 
         OpAICoreConfig config950;
         config950.Input("x1")

@@ -11,7 +11,7 @@
 /*!
  * \file add_rms_norm_dynamic_mx_quant_regbase_recompute.h
  * \brief Recompute kernel: hidden_size exceeds UB, two-pass approach
- *        Template: T=input dtype, U=output quant type (fp8/fp4x2), CeilExp=quant_alg==1
+ *        Template: T=input dtype, U=output quant type (fp8/fp4x2), CeilExp=scale_alg==1
  *
  * Pass 1: For each row, iterate across column tiles, compute x1+x2, square-reduce to get sum(sq).
  *         Accumulate tile sums via inter-tile binary-add cache. Store final sum into rstdBuf.
@@ -809,7 +809,7 @@ private:
         uint16_t dataLoopNum = maxExpLoopNum;
 
         if constexpr (CeilExp) {
-            // quant_alg=1: ceil exponent (FP8 only)
+            // scale_alg=1: ceil exponent (FP8 only)
             float invMax;
             if constexpr (IsSameType<U, fp8_e4m3fn_t>::value) {
                 invMax = FP8_E4M3_INV_MAX;
@@ -820,7 +820,7 @@ private:
             vfComputeScaleCeilAlg<NormT, U>(maxExpAddr, (__ubuf__ uint16_t*)mxscaleAddr, invScaleAddr,
                 scaleElemNum, validScaleElemNum, scaleLoopNum, vlForT, invMax);
         } else {
-            // quant_alg=0: standard floor-log2
+            // scale_alg=0: standard floor-log2
             vfComputeMaxExp<NormT, U>(normOutAddr, maxExpAddr, xElemNum, maxExpLoopNum, vlForT, numVRegBlocks);
             vfComputeScale<NormT, U>(maxExpAddr, (__ubuf__ uint16_t*)mxscaleAddr, invScaleAddr,
                 scaleElemNum, validScaleElemNum, scaleLoopNum, vlForT, expLowerBound);

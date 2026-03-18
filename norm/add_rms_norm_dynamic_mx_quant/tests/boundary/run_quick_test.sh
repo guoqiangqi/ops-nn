@@ -9,7 +9,7 @@ run_test() {
     cd "$BINARY_DIR"
     export TEST_ROWS=$rows TEST_COLS=$cols TEST_DST_TYPE=$dst
     export TEST_INPUT_DTYPE=$input TEST_DATA_MODE=$mode
-    export TEST_QUANT_ALG=$alg TEST_BETA=$beta TEST_ROUND_MODE=$round
+    export TEST_SCALE_ALG=$alg TEST_BETA=$beta TEST_ROUND_MODE=$round
     bash "$CANNSIM" > /dev/null 2>&1
     python3 "$GOLDEN" --bin-dir . 2>&1 | grep -E "OVERALL|y_scale:|y:.*cos_sim|x_out:|rstd:"
     echo ""
@@ -21,10 +21,10 @@ run_test "large_data_bf16_fp8e4m3" 2 128 36 bf16 1 0 0 rint
 # Test 2: Huge data (overflow test)
 run_test "huge_data_bf16_fp8e4m3" 2 128 36 bf16 2 0 0 rint
 
-# Test 3: quant_alg=1 (previously failing y_scale)
+# Test 3: scale_alg=1 (previously failing y_scale)
 run_test "alg1_bf16_fp8e4m3" 2 128 36 bf16 0 1 0 rint
 
-# Test 4: quant_alg=1 + fp8_e5m2
+# Test 4: scale_alg=1 + fp8_e5m2
 run_test "alg1_bf16_fp8e5m2" 2 128 35 bf16 0 1 0 rint
 
 # Test 5: FP4 quantization
@@ -33,7 +33,7 @@ run_test "bf16_fp4e2m1" 2 128 40 bf16 0 0 0 rint
 # Test 6: fp16 input
 run_test "fp16_fp8e4m3" 2 128 36 fp16 0 0 0 rint
 
-# Test 7: quant_alg=1 + fp16
+# Test 7: scale_alg=1 + fp16
 run_test "alg1_fp16_fp8e4m3" 2 128 36 fp16 0 1 0 rint
 
 # Test 8: boundary - all zeros

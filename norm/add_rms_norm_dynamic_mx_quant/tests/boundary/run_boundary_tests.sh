@@ -59,7 +59,7 @@ if [ ! -f "$GOLDEN" ]; then
 fi
 
 # ============================================================
-# Test case table: id:rows:cols:dst_type:input_dtype:quant_alg:round_mode:use_beta:data_mode:gamma_val:beta_val:description
+# Test case table: id:rows:cols:dst_type:input_dtype:scale_alg:round_mode:use_beta:data_mode:gamma_val:beta_val:description
 # gamma_val=0 means "use mode default", beta_val=0 means "use mode default"
 # ============================================================
 CASES=(
@@ -173,7 +173,7 @@ TOTAL=0; PASS=0; FAIL=0; ERROR=0
 CASE_NUM=0
 
 for entry in "${CASES[@]}"; do
-    IFS=':' read -r id rows cols dst_type input_dtype quant_alg round_mode use_beta data_mode gamma_val beta_val description <<< "$entry"
+    IFS=':' read -r id rows cols dst_type input_dtype scale_alg round_mode use_beta data_mode gamma_val beta_val description <<< "$entry"
     CASE_NUM=$((CASE_NUM + 1))
 
     # Single-case filter
@@ -196,7 +196,7 @@ for entry in "${CASES[@]}"; do
     START_TIME=$(date +%s)
 
     # Build environment
-    ENV_VARS="TEST_ROWS=$rows TEST_COLS=$cols TEST_DST_TYPE=$dst_type TEST_INPUT_DTYPE=$input_dtype TEST_BETA=$use_beta TEST_ROUND_MODE=$round_mode TEST_QUANT_ALG=$quant_alg TEST_DATA_MODE=$data_mode"
+    ENV_VARS="TEST_ROWS=$rows TEST_COLS=$cols TEST_DST_TYPE=$dst_type TEST_INPUT_DTYPE=$input_dtype TEST_BETA=$use_beta TEST_ROUND_MODE=$round_mode TEST_SCALE_ALG=$scale_alg TEST_DATA_MODE=$data_mode"
     if [ "$gamma_val" != "0" ]; then
         ENV_VARS="$ENV_VARS TEST_GAMMA_VAL=$gamma_val"
     fi
