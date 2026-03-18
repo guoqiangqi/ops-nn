@@ -19,6 +19,7 @@
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
 #include "op_kernel/math_util.h"
+#include "index_Put_v2_struct.h"
 
 namespace IndexPutV2Simd {
 using namespace AscendC;
