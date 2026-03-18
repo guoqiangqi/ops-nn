@@ -104,7 +104,7 @@ private:
     int64_t outputScaleRowBytes_ = 0;
     // 后面tilingdata暂定
 };
-template <typename U, RoundMode toBf16RoundMode, RoundMode roundMode>
+template <typename U, AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
 __aicore__ inline void ComputeFP4FromHalf(MicroAPI::RegTensor<float>& reg, MicroAPI::RegTensor<int32_t>& negZero, MicroAPI::MaskReg &pregAll32)
 {
     MicroAPI::MaskReg zeroMask;
@@ -187,8 +187,8 @@ __aicore__ inline void ComputeFp16Data(AscendC::MicroAPI::RegTensor<U>& vdExp0FP
 
     MicroAPI::Mul(vdExp1ZeroFP32, vdExp1ZeroFP32, halfScaleForMulFP32, dataMaskB32);
     MicroAPI::Mul(vdExp1OneFP32, vdExp1OneFP32, halfScaleForMulFP32, dataMaskB32);
-    ComputeFP4FromHalf<U, toBf16RoundMode, roundMode>(vdExp1ZeroFP32, dataMaskB32);
-    ComputeFP4FromHalf<U, toBf16RoundMode, roundMode>(vdExp1OneFP32, dataMaskB32);
+    ComputeFP4FromHalf<U, toBf16RoundMode, roundMode>(vdExp1ZeroFP32, negZero, dataMaskB32);
+    ComputeFP4FromHalf<U, toBf16RoundMode, roundMode>(vdExp1OneFP32, negZero, dataMaskB32);
     AscendC::MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(
         vdExp1ZeroBF16, vdExp1ZeroFP32, dataMaskB32);
     AscendC::MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(
