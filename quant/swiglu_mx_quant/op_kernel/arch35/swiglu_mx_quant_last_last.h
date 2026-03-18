@@ -15,7 +15,6 @@
 
 #ifndef SWIGLU_MX_QUANT_LAST_LAST_H
 #define SWIGLU_MX_QUANT_LAST_LAST_H
-#define FLOAT_OVERFLOW_MODE_CTRL 60
 
 #include "swiglu_mx_quant_common.h"
 #include "kernel_operator.h"
@@ -183,24 +182,27 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Init(GM
     roundMode_= tiling_->roundMode;
 
     // Initialize pipe buffers
-    pipe_->InitBuffer(inQuex_, 2, factorDim0Size_*factorDim1Size_*2*256*sizeof(T));
+    int32_t factorSize = factorDim0Size_*factorDim1Size_;
+    pipe_->InitBuffer(inQuex_, 2, factorSize*2*256*sizeof(T));
     if constexpr (IsSame<U, fp4x2_e2m1_t>::value || IsSame<U, fp4x2_e1m2_t>::value) {
-        pipe_->InitBuffer(outQuey_, 2, (factorDim0Size_*factorDim1Size_*256)/2 *sizeof(uint8_t)); //除以2是因为输出是fp4， 4bit一个数
+        pipe_->InitBuffer(outQuey_, 2, factorSize * 128 * sizeof(uint8_t)); //除以2是因为输出是fp4， 4bit一个数
     } else {
-        pipe_->InitBuffer(outQuey_, 2, (factorDim0Size_*factorDim1Size_*256) *sizeof(uint8_t));
+        pipe_->InitBuffer(outQuey_, 2, (factorSize*256) *sizeof(uint8_t));
     }
-    
-    pipe_->InitBuffer(outQueScale_, 2, ((factorDim0Size_*factorDim1Size_*256) / 32)*sizeof(uint8_t));
+    int32_t scaleUbSize = factorSize * 8;
+    scaleUbSize = ((scaleUbSize + 64 - 1) / 64) * 64;
+    pipe_->InitBuffer(outQueScale_, 2, scaleUbSize);
 
     // Initialize tmp buffers according to new UB allocation scheme
     // group_reserve: 32 bytes (fixed size, pre-reserved for future inputs)
-    pipe_->InitBuffer(swigluBuffer_, factorDim0Size_*factorDim1Size_*256*sizeof(T));
-
+    pipe_->InitBuffer(swigluBuffer_, factorSize*256*sizeof(T));
+    int32_t maxExpUbSize = factorSize * 8 * sizeof(uint16_t);
+    maxExpUbSize = ((maxExpUbSize + 32 -1) / 32) * 32;
     // reciprocal_scale: 8 × sizeof(half) = 16 bytes (8 quantization blocks, stored as FP16)
-    pipe_->InitBuffer(maxExpBuffer_, ((factorDim0Size_*factorDim1Size_*256) / 32)*sizeof(uint16_t));
+    pipe_->InitBuffer(maxExpBuffer_, maxExpUbSize);
 
     // max_exp: 8 × sizeof(int16_t) = 16 bytes (max exponent for OCP algorithm)
-    pipe_->InitBuffer(maxhalfScaleBuffer_, ((factorDim0Size_*factorDim1Size_*256) / 32)*sizeof(uint16_t));
+    pipe_->InitBuffer(maxhalfScaleBuffer_, maxExpUbSize);
     if constexpr(isGroupIndex) {
         pipe_->InitBuffer(reduceSumBuffer_, 32);
     }
@@ -411,10 +413,6 @@ __aicore__ inline void ComputeDataF8(__ubuf__ T* srcAddr, __ubuf__ uint16_t* hal
         AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::MaskReg dataMask1;
-        AscendC::MicroAPI::MaskReg dataMask2;
-        AscendC::MicroAPI::MaskReg dataMask3;
-        AscendC::MicroAPI::MaskReg dataMask4;
         AscendC::MicroAPI::MaskReg maskAll =
             AscendC::MicroAPI::CreateMask<uint16_t, AscendC::MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::RegTensor<uint16_t> halfScaleForMul;
@@ -435,11 +433,6 @@ __aicore__ inline void ComputeDataF8(__ubuf__ T* srcAddr, __ubuf__ uint16_t* hal
         AscendC::MicroAPI::RegTensor<U> vdExp1FP8One;
         AscendC::MicroAPI::RegTensor<bfloat16_t> vdBF16Exp0FP4;
         AscendC::MicroAPI::RegTensor<bfloat16_t> vdBF16Exp1FP4;
-
-        dataMask1 = AscendC::MicroAPI::CreateMask<T>();
-        dataMask2 = AscendC::MicroAPI::CreateMask<T>();
-        dataMask3 = AscendC::MicroAPI::CreateMask<T>();
-        dataMask4 = AscendC::MicroAPI::CreateMask<T>();
         for (uint16_t i = 0; i < loopNum; i++) {
             AscendC::MicroAPI::DataCopy<
                 T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE, AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(
@@ -448,51 +441,51 @@ __aicore__ inline void ComputeDataF8(__ubuf__ T* srcAddr, __ubuf__ uint16_t* hal
                 uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE, AscendC::MicroAPI::LoadDist::DIST_E2B_B16>(
                 halfScaleForMul, halfScaleLocalAddr, elementAfterReduce); // 8
             if constexpr (IsSame<T, half>::value) {
-                AscendC::MicroAPI::Cast<float, T, castTraitZero>(vdExp0FP32Zero, vdExp0, dataMask1);
-                AscendC::MicroAPI::Cast<float, T, castTraitOne>(vdExp0FP32One, vdExp0, dataMask1);
+                AscendC::MicroAPI::Cast<float, T, castTraitZero>(vdExp0FP32Zero, vdExp0, maskAll);
+                AscendC::MicroAPI::Cast<float, T, castTraitOne>(vdExp0FP32One, vdExp0, maskAll);
                 AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitZero>(
                     floatScaleForMul, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul, maskAll);
-                AscendC::MicroAPI::Mul(vdExp0FP32Zero, vdExp0FP32Zero, floatScaleForMul, dataMask3);
-                AscendC::MicroAPI::Mul(vdExp0FP32One, vdExp0FP32One, floatScaleForMul, dataMask4);
+                AscendC::MicroAPI::Mul(vdExp0FP32Zero, vdExp0FP32Zero, floatScaleForMul, maskAll);
+                AscendC::MicroAPI::Mul(vdExp0FP32One, vdExp0FP32One, floatScaleForMul, maskAll);
                 AscendC::MicroAPI::Interleave(vdExp0FP32Zero, vdExp0FP32One, vdExp0FP32Zero, vdExp0FP32One);
-                AscendC::MicroAPI::Cast<float, T, castTraitZero>(vdExp1FP32Zero, vdExp1, dataMask1);
-                AscendC::MicroAPI::Cast<float, T, castTraitOne>(vdExp1FP32One, vdExp1, dataMask1);
-                AscendC::MicroAPI::Mul(vdExp1FP32Zero, vdExp1FP32Zero, floatScaleForMul, dataMask3);
-                AscendC::MicroAPI::Mul(vdExp1FP32One, vdExp1FP32One, floatScaleForMul, dataMask4);
+                AscendC::MicroAPI::Cast<float, T, castTraitZero>(vdExp1FP32Zero, vdExp1, maskAll);
+                AscendC::MicroAPI::Cast<float, T, castTraitOne>(vdExp1FP32One, vdExp1, maskAll);
+                AscendC::MicroAPI::Mul(vdExp1FP32Zero, vdExp1FP32Zero, floatScaleForMul, maskAll);
+                AscendC::MicroAPI::Mul(vdExp1FP32One, vdExp1FP32One, floatScaleForMul, maskAll);
                 AscendC::MicroAPI::Interleave(vdExp1FP32Zero, vdExp1FP32One, vdExp1FP32Zero, vdExp1FP32One);
                 AscendC::MicroAPI::Interleave(vdExp0FP32Zero, vdExp1FP32Zero, vdExp0FP32Zero, vdExp1FP32Zero);
                 AscendC::MicroAPI::Interleave(vdExp0FP32One, vdExp1FP32One, vdExp0FP32One, vdExp1FP32One);
-                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp0FP8Zero, vdExp0FP32Zero, dataMask3);
-                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp0FP8One, vdExp1FP32Zero, dataMask3);
-                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp1FP8Zero, vdExp0FP32One, dataMask4);
-                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp1FP8One, vdExp1FP32One, dataMask4);
+                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp0FP8Zero, vdExp0FP32Zero, maskAll);
+                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp0FP8One, vdExp1FP32Zero, maskAll);
+                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp1FP8Zero, vdExp0FP32One, maskAll);
+                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp1FP8One, vdExp1FP32One, maskAll);
             } else {
-                AscendC::MicroAPI::Mul(vdExp0, vdExp0, (AscendC::MicroAPI::RegTensor<T>&)halfScaleForMul, dataMask1);
-                AscendC::MicroAPI::Mul(vdExp1, vdExp1, (AscendC::MicroAPI::RegTensor<T>&)halfScaleForMul, dataMask1);
+                AscendC::MicroAPI::Mul(vdExp0, vdExp0, (AscendC::MicroAPI::RegTensor<T>&)halfScaleForMul, maskAll);
+                AscendC::MicroAPI::Mul(vdExp1, vdExp1, (AscendC::MicroAPI::RegTensor<T>&)halfScaleForMul, maskAll);
                 AscendC::MicroAPI::Interleave(vdExp0, vdExp1, vdExp0, vdExp1);
-                AscendC::MicroAPI::Cast<float, T, castTraitZero>(vdExp0FP32Zero, vdExp0, dataMask1);
-                AscendC::MicroAPI::Cast<float, T, castTraitOne>(vdExp0FP32One, vdExp0, dataMask1);
+                AscendC::MicroAPI::Cast<float, T, castTraitZero>(vdExp0FP32Zero, vdExp0, maskAll);
+                AscendC::MicroAPI::Cast<float, T, castTraitOne>(vdExp0FP32One, vdExp0, maskAll);
                 AscendC::MicroAPI::Interleave(vdExp0FP32Zero, vdExp0FP32One, vdExp0FP32Zero, vdExp0FP32One);
-                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp0FP8Zero, vdExp0FP32Zero, dataMask3);
-                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp0FP8One, vdExp0FP32One, dataMask3);
-                AscendC::MicroAPI::Cast<float, T, castTraitZero>(vdExp1FP32Zero, vdExp1, dataMask2);
-                AscendC::MicroAPI::Cast<float, T, castTraitOne>(vdExp1FP32One, vdExp1, dataMask2);
+                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp0FP8Zero, vdExp0FP32Zero, maskAll);
+                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp0FP8One, vdExp0FP32One, maskAll);
+                AscendC::MicroAPI::Cast<float, T, castTraitZero>(vdExp1FP32Zero, vdExp1, maskAll);
+                AscendC::MicroAPI::Cast<float, T, castTraitOne>(vdExp1FP32One, vdExp1, maskAll);
                 AscendC::MicroAPI::Interleave(vdExp1FP32Zero, vdExp1FP32One, vdExp1FP32Zero, vdExp1FP32One);
-                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp1FP8Zero, vdExp1FP32Zero, dataMask4);
-                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp1FP8One, vdExp1FP32One, dataMask4);
+                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp1FP8Zero, vdExp1FP32Zero, maskAll);
+                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp1FP8One, vdExp1FP32One, maskAll);
             }
             AscendC::MicroAPI::DataCopy<
                 int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
-                outLocalAddr, (AscendC::MicroAPI::RegTensor<int8_t>&)vdExp0FP8Zero, OUT_ELE_NUM_ONE_BLK, dataMask3);
+                outLocalAddr, (AscendC::MicroAPI::RegTensor<int8_t>&)vdExp0FP8Zero, OUT_ELE_NUM_ONE_BLK, maskAll);
             AscendC::MicroAPI::DataCopy<
                 int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
-                outLocalAddr, (AscendC::MicroAPI::RegTensor<int8_t>&)vdExp0FP8One, OUT_ELE_NUM_ONE_BLK, dataMask3);
+                outLocalAddr, (AscendC::MicroAPI::RegTensor<int8_t>&)vdExp0FP8One, OUT_ELE_NUM_ONE_BLK, maskAll);
             AscendC::MicroAPI::DataCopy<
                 int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
-                outLocalAddr, (AscendC::MicroAPI::RegTensor<int8_t>&)vdExp1FP8Zero, OUT_ELE_NUM_ONE_BLK, dataMask4);
+                outLocalAddr, (AscendC::MicroAPI::RegTensor<int8_t>&)vdExp1FP8Zero, OUT_ELE_NUM_ONE_BLK, maskAll);
             AscendC::MicroAPI::DataCopy<
                 int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
-                outLocalAddr, (AscendC::MicroAPI::RegTensor<int8_t>&)vdExp1FP8One, OUT_ELE_NUM_ONE_BLK, dataMask4);
+                outLocalAddr, (AscendC::MicroAPI::RegTensor<int8_t>&)vdExp1FP8One, OUT_ELE_NUM_ONE_BLK, maskAll);
         }
     }
 }
@@ -683,13 +676,11 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
         AscendC::MicroAPI::MaskReg p0;
         AscendC::MicroAPI::MaskReg p1;
         AscendC::MicroAPI::MaskReg p2;
-        AscendC::MicroAPI::MaskReg preMaskScale;
-        AscendC::MicroAPI::MaskReg maskHalf;
-        preMaskScale = AscendC::MicroAPI::CreateMask<uint32_t>();
-        maskHalf = AscendC::MicroAPI::CreateMask<uint16_t>();
+        AscendC::MicroAPI::MaskReg maskHalf = AscendC::MicroAPI::CreateMask<uint16_t, AscendC::MicroAPI::MaskPattern::VL64>();
+        AscendC::MicroAPI::MaskReg preMaskScale = AscendC::MicroAPI::CreateMask<uint32_t>();
+        AscendC::MicroAPI::MaskReg mask = AscendC::MicroAPI::CreateMask<uint16_t>();
 
         for (uint16_t i = 0; i < loopNumScale; i++) {
-            // preMaskScale = AscendC::MicroAPI::UpdateMask<uint16_t>(totalScaleInUB); 注意为何不用这个？
             AscendC::MicroAPI::DataCopy<
                 uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
                 AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(max16, maxExpAddr, 64);
@@ -734,7 +725,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
             AscendC::MicroAPI::Pack<uint16_t, uint32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(recExpOut, halfScale);
 
             AscendC::MicroAPI::DataCopy<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                halfScaleLocalAddr, recExpOut, 64, maskHalf);
+                halfScaleLocalAddr, recExpOut, 64, mask);
         }
     }
 }
@@ -820,9 +811,11 @@ __aicore__ inline void SwigluMxQuantLastLast<T ,U, T_IDX, isGroupIndex>::Compute
         AscendC::MicroAPI::Duplicate(absMask16Bit, absMaskFor16Bit);
         AscendC::MicroAPI::RegTensor<uint16_t> vdMaxExp;
         AscendC::MicroAPI::MaskReg scaleMask1;
+        AscendC::MicroAPI::MaskReg scaleMask2;
         AscendC::MicroAPI::UnalignReg u1;
         for (uint16_t i = 0; i < loopNum; i++) {
             scaleMask1 = AscendC::MicroAPI::UpdateMask<T>(totalCountInUB);
+            scaleMask2 = AscendC::MicroAPI::UpdateMask<T>(totalCountInUB);
             AscendC::MicroAPI::DataCopy<
                 T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE, AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(
                 vdExp0, vdExp1, srcAddr, 256);
