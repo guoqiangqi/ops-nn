@@ -33,10 +33,10 @@ template <typename T>
 class ReverseV2TensorMoveKernel {
 public:
     __aicore__ inline ReverseV2TensorMoveKernel(){};
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const ReverseV2TensorMoveTilingData &tilingData);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const TensorMoveTilingData &tilingData);
     __aicore__ inline void Process();
 private:
-    __aicore__ inline void ParseTilingData(const ReverseV2TensorMoveTilingData &tilingData);
+    __aicore__ inline void ParseTilingData(const TensorMoveTilingData &tilingData);
     __aicore__ inline void CopyIn(int64_t offset, int64_t dataLen);
     __aicore__ inline void CopyOut(int64_t offset, int64_t dataLen);
 private:
@@ -58,7 +58,7 @@ private:
 
 template <typename T>
 __aicore__ inline void ReverseV2TensorMoveKernel<T>::Init(
-    GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const ReverseV2TensorMoveTilingData &tilingData)
+    GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const TensorMoveTilingData &tilingData)
 {
     printf("===========come new tensor move templete========");
     blockIdx_ = GetBlockIdx();
@@ -72,7 +72,7 @@ __aicore__ inline void ReverseV2TensorMoveKernel<T>::Init(
 }
 
 template <typename T>
-__aicore__ inline void ReverseV2TensorMoveKernel<T>::ParseTilingData(const ReverseV2TensorMoveTilingData &tilingData)
+__aicore__ inline void ReverseV2TensorMoveKernel<T>::ParseTilingData(const TensorMoveTilingData &tilingData)
 {
     totalCoreNum_ = tilingData.totalCoreNum;
     usedCoreNum_ = tilingData.usedCoreNum;

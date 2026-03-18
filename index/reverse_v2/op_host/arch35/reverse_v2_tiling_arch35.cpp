@@ -571,7 +571,7 @@ static ge::graphStatus DoTiling4ReverseV2(const gert::TilingContext *context, Re
     return ge::GRAPH_SUCCESS;
 }
 
-static void SetTilingData4ReverseV2(ReverseV2TensorMoveTilingData& tilingData, const ReverseV2TilingParam& tilingParam)
+static void SetTilingData4ReverseV2(TensorMoveTilingData& tilingData, const ReverseV2TilingParam& tilingParam)
 {
     tilingData.set_totalCoreNum(tilingParam.totalCoreNum);
     tilingData.set_usedCoreNum(tilingParam.usedCoreNum);
@@ -582,7 +582,7 @@ static void SetTilingData4ReverseV2(ReverseV2TensorMoveTilingData& tilingData, c
     tilingData.set_tilingKey(tilingParam.tilingKey);
 }
 
-static void PrintTilingData4ReverseV2(const gert::TilingContext* context, ReverseV2TensorMoveTilingData& tilingData)
+static void PrintTilingData4ReverseV2(const gert::TilingContext* context, TensorMoveTilingData& tilingData)
 {
     OP_LOGI(context->GetNodeName(),
         "ReverseV2 tilingdata: totalCoreNum:%ld, usedCoreNum:%ld,  ubFactor:%ld, tailBlockTailUbFactor:%ld, "
@@ -592,7 +592,7 @@ static void PrintTilingData4ReverseV2(const gert::TilingContext* context, Revers
         tilingData.get_tilingKey());
 }
 
-static ge::graphStatus ReverseV2SetTilingData(gert::TilingContext* context, ReverseV2TensorMoveTilingData& tilingData)
+static ge::graphStatus ReverseV2SetTilingData(gert::TilingContext* context, TensorMoveTilingData& tilingData)
 {
     if (tilingData.GetDataSize() > context->GetRawTilingData()->GetCapacity()) {
         return ge::GRAPH_FAILED;
@@ -619,7 +619,7 @@ static ge::graphStatus ReverseV2ToTensorMoveTilingForAscendC(gert::TilingContext
     // tilingkey由数据类型所占字节(1/2/4/8)*1000 表示
     tilingParam.tilingKey = tilingParam.bytesForOneData * DIGIT_THOUSAND;
 
-    ReverseV2TensorMoveTilingData tilingData;
+    TensorMoveTilingData tilingData;
     SetTilingData4ReverseV2(tilingData, tilingParam);
     OP_CHECK_IF(ReverseV2SetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
         OP_LOGE(context->GetNodeName(), "ReverseV2SetTilingData set tiling data fail."),

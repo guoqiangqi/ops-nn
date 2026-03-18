@@ -67,7 +67,7 @@ TILING_DATA_FIELD_DEF(int64_t, splitDimReversed);
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
 END_TILING_DATA_DEF;
 
-BEGIN_TILING_DATA_DEF(ReverseV2TensorMoveTilingData)
+BEGIN_TILING_DATA_DEF(TensorMoveTilingData)
 TILING_DATA_FIELD_DEF(int64_t, totalCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, blockFactor);
@@ -78,10 +78,10 @@ TILING_DATA_FIELD_DEF(int64_t, tilingKey);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(ReverseV2, ReverseV2TilingData4AscendC)
-REGISTER_TILING_DATA_CLASS(ReverseV2_1000, ReverseV2TensorMoveTilingData)
-REGISTER_TILING_DATA_CLASS(ReverseV2_2000, ReverseV2TensorMoveTilingData)
-REGISTER_TILING_DATA_CLASS(ReverseV2_4000, ReverseV2TensorMoveTilingData)
-REGISTER_TILING_DATA_CLASS(ReverseV2_8000, ReverseV2TensorMoveTilingData)
+REGISTER_TILING_DATA_CLASS(ReverseV2_1000, TensorMoveTilingData)
+REGISTER_TILING_DATA_CLASS(ReverseV2_2000, TensorMoveTilingData)
+REGISTER_TILING_DATA_CLASS(ReverseV2_4000, TensorMoveTilingData)
+REGISTER_TILING_DATA_CLASS(ReverseV2_8000, TensorMoveTilingData)
 
 struct ReverseV2TilingParam {
     int64_t totalCoreNum;
