@@ -50,6 +50,7 @@ static constexpr int TQBMM_VALID_N = 128;
 static const uint64_t GROUP_M_OFFSET = 32;
 static const uint64_t GROUP_N_OFFSET = 16;
 static const uint64_t GROUP_MNK_BIT_SIZE = 0xFFFF;
+static constexpr uint64_t K_ALIGNMENT64 = 64UL;
 static const int64_t SUPPORTED_GROUP_SIZE = 32;
 static const int64_t NUM_TWO = 2;
 static const int64_t NUM_THREE = 3;
@@ -89,9 +90,8 @@ inline static bool CheckDtypeValid(
 }
 
 inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2Scale, int64_t batch, int64_t M,
-                                   int64_t N, int64_t K, const aclIntArray* permX2)
+                                   int64_t N, int64_t K, const aclIntArray* permX2, bool isMxFp)
 {
-    bool isMxFp = IsMicroScaling(x1Scale, x2Scale);
     int64_t numGroup = MathUtil::CeilDivision(MathUtil::CeilDivision(K, SUPPORTED_GROUP_SIZE), NUM_TWO);
     // x1Scale
     if (x1Scale != nullptr) {
@@ -134,7 +134,7 @@ inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2
     return true;
 }
 
-static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY)
+static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY, bool isMxFp)
 {
     if (permX1->Size() != EXPECTED_DIM || permX2->Size() != EXPECTED_DIM || permY->Size() != EXPECTED_DIM) {
         OP_LOGE(
@@ -148,13 +148,16 @@ static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2,
     auto x1Transpose = ((*permX1)[0] == 1 && (*permX1)[1] == 0 && (*permX1)[2] == 2); // 1 0 2
     auto x2Transpose = ((*permX2)[0] == 0 && (*permX2)[1] == 1 && (*permX2)[2] == 2); // 0 1 2
     auto yTranspose = ((*permY)[0] == 1 && (*permY)[1] == 0 && (*permY)[2] == 2);     // 1 0 2
+    if (isMxFp) {
+        x2Transpose = x2Transpose || ((*permX2)[0] == 0 && (*permX2)[1] == 2 && (*permX2)[2] == 1);
+    }
 
     if (!x1Transpose) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x1 for DAV_3510 should be [1, 0, 2].");
         return false;
     }
     if (!x2Transpose) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 for DAV_3510 should be [0, 1, 2].");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 for DAV_3510 is invalid.");
         return false;
     }
     if (!yTranspose) {
@@ -166,7 +169,7 @@ static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2,
 
 static bool CheckShapeValid(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale,
-    const aclIntArray* permX1, const aclIntArray* permX2)
+    const aclIntArray* permX1, const aclIntArray* permX2, bool isMxFp)
 {
     op::Shape x1Shape = x1->GetViewShape();
     op::Shape x2Shape = x2->GetViewShape();
@@ -189,14 +192,21 @@ static bool CheckShapeValid(
             op::ToString(x1Shape).GetString(), op::ToString(x2Shape).GetString());
         return false;
     }
-    // Check shape k n
-    if (K != TQBMM_VALID_K || N != TQBMM_VALID_N) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "The shape of the x2 is not supported, now K are %ld, and N are %ld", K, N);
-        return false;
+    if (isMxFp) {
+        // Check shape k n
+        if (K != TQBMM_VALID_K || N != TQBMM_VALID_N) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The shape of the x2 is not supported, now K are %ld, and N are %ld", K,
+                    N);
+            return false;
+        }
+    } else {
+        if (K % K_ALIGNMENT64 != 0) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "K must be a multiple of 64, now K are %ld", K);
+            return false;
+        }
     }
 
-    return CheckScaleValid(x1Scale, x2Scale, batch, M, N, K, permX2);
+    return CheckScaleValid(x1Scale, x2Scale, batch, M, N, K, permX2, isMxFp);
 }
 
 static inline bool validGroupSize(uint64_t groupSizeM, uint64_t groupSizeN, uint64_t groupSizeK)
@@ -252,13 +262,13 @@ inline static aclnnStatus CheckParams(
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Batch_split_factor[%d] should be 1 currently.", batch_split_factor);
         return ACLNN_ERR_PARAM_INVALID;
     }
-
     CHECK_RET(CheckDtypeValid(x1, x2, x1Scale, x2Scale, out, dtype), ACLNN_ERR_PARAM_INVALID);
 
-    CHECK_RET(CheckPermValid(permX1, permX2, permY), ACLNN_ERR_PARAM_INVALID);
+    bool isMxFp = IsMicroScaling(x1Scale, x2Scale);
+    CHECK_RET(CheckPermValid(permX1, permX2, permY, isMxFp), ACLNN_ERR_PARAM_INVALID);
 
     // check shape
-    CHECK_RET(CheckShapeValid(x1, x2, x1Scale, x2Scale, permX1, permX2), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShapeValid(x1, x2, x1Scale, x2Scale, permX1, permX2, isMxFp), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
@@ -340,7 +350,9 @@ aclnnStatus aclnnTransposeQuantBatchMatMulGetWorkspaceSize(
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Not support bias!");
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if(!InferGroupSize(groupSize)){
+
+    // MxFp8场景groupSize判断
+    if(IsMicroScaling(x1Scale, x2Scale) && !InferGroupSize(groupSize)){
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The group_size is invalid!");
         return ACLNN_ERR_PARAM_INVALID;
     }
