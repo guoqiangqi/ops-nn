@@ -20,7 +20,7 @@
 #include "../utils/integral_constant.h"
 #include "../utils/matmul_layout_type.h"
 #include "./block_mmad_utils.h"
-
+ 
 namespace Cmct {
 namespace Gemm {
 namespace Block {
