@@ -71,8 +71,12 @@ public:
 
     using MakeLayoutA =
         AscendC::Std::conditional_t<transA, AscendC::Te::DNLayoutFormat<AType>, AscendC::Te::NDLayoutFormat<AType>>;
-    using MakeLayoutB =
-        AscendC::Std::conditional_t<transB, AscendC::Te::DNLayoutFormat<BType>, AscendC::Te::NDLayoutFormat<BType>>;
+    using MakeLayoutB = AscendC::Std::conditional_t<
+        transB,
+        AscendC::Std::conditional_t<
+            FormatB == CubeFormat::NZ, AscendC::Te::ZnLayoutFormat<BType>, AscendC::Te::DNLayoutFormat<BType>>,
+        AscendC::Std::conditional_t<
+            FormatB == CubeFormat::NZ, AscendC::Te::NzLayoutFormat<BType>, AscendC::Te::NDLayoutFormat<BType>>>;
     using MakeLayoutScaleA = AscendC::Std::conditional_t<
         transA, AscendC::Te::ScaleADNLayoutFormat<fp8_e8m0_t>, AscendC::Te::ScaleANDLayoutFormat<fp8_e8m0_t>>;
     using MakeLayoutScaleB = AscendC::Std::conditional_t<
