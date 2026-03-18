@@ -20,15 +20,11 @@
  */
 
 #include "scatter_nd_update_tiling_arch35.h"
-#include "tiling/tiling_templates_registry.h"
-#include "tiling/tiling_type.h"
+#include "op_host/tiling_templates_registry.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "platform/platform_info.h"
-#include "op_log.h"
-#include "tiling_handler.h"
-#include "auto_tiling_register.h"
-#include "graph/utils/op_desc_utils.h"
+#include "log/log.h"
 #include "util/platform_util.h"
 
 using namespace AscendC;

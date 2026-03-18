@@ -21,6 +21,9 @@
 #include "scatter_nd_update_tiling.h"
 #include "scatter_nd_update_tiling_arch35.h"
 #include "scatter_nd_update_tiling_910b.h"
+#include "log/log.h"
+#include "platform/platform_info.h"
+#include "tiling/tiling_api.h"
 
 namespace optiling {
 #define ADD_VALUE_TO_STR(str, value) (str) = ((str) + #value + "=" + std::to_string(value) + ", ")

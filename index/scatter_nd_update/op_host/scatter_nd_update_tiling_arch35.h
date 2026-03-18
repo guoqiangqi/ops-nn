@@ -22,7 +22,7 @@
 #ifndef SCATTER_ND_UPDATE_TILING_H_
 #define SCATTER_ND_UPDATE_TILING_H_
 
-#include "tiling/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "register/op_compile_info_base.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
