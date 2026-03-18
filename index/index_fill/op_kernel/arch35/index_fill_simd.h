@@ -49,7 +49,7 @@ private:
     AscendC::GlobalTensor<int8_t> maskGm_;
 
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, DOUBLE_BUFFER> xQueue_;
-    TQue<QuePosition::VECIN, DOUBLE_BUFFER> valueQueue_;
+    TQue<QuePosition::VECOUT, DOUBLE_BUFFER> valueQueue_;
     TBuf<QuePosition::VECCALC> indicesBuf_;
     TPipe& pipe_;
     const IndexFillSimdTilingData& tilingData_;
