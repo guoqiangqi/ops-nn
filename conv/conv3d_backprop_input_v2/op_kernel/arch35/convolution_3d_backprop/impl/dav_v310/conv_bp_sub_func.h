@@ -54,7 +54,7 @@ template <class Intf>
 static __aicore__ inline void MmadLocal(Intf *self, const LocalTensor<typename Intf::SrcAT> &l0a,
     const LocalTensor<typename Intf::SrcBT> &l0b, LocalTensor<typename Intf::L0cT> &l0c)
 {
-#if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 5102)
     // eType is bias Class
     if constexpr (Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         if (self->ctx.mmad_.cmatrixInitVal) {
@@ -676,7 +676,6 @@ __aicore__ inline void LoadBiasToBT(Intf *self)
     self->ctx.biasBTBuf_ = self->ctx.biasBTQue_.template DeQue<typename Intf::L0cT>();
 }
 
-#if (__NPU_ARCH__ == 5102)
 template <class Intf>
 __aicore__ inline void FullLoadToScaleL1(Intf *self)
 {
@@ -693,7 +692,6 @@ __aicore__ inline void FullLoadToScaleL1(Intf *self)
     self->ctx.scaleL1Que_.EnQue(useScaleL1);
     self->ctx.scaleL1Buf_ = self->ctx.scaleL1Que_.template DeQue<typename Intf::ScaleT>();
 }
-#endif
 
 template <class Intf>
 static __aicore__ inline void LoadL0c2OutForNz2Dn(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
