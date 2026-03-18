@@ -67,7 +67,7 @@ static inline bool isA8W4Float(const aclTensor *x1, const aclTensor *x2) {
            FOUR_BIT_FLOAT_INPUT_LIST.end());
 }
 
-static inline bool isA8W4TCG(const aclTensor* x1, const aclTensor* x2)
+static inline bool isA8W4FloatTCG(const aclTensor* x1, const aclTensor* x2)
 {
     return x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN && x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1;
 }
@@ -579,7 +579,7 @@ static inline bool CheckX1X2Shape(const TupleInput &inputTensors, int64_t x1KDim
     auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
     auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
     bool isA8W4INT = isA8W4IntAfterPre(x1, x2);
-    bool isA8W4TCG = isA8W4TCG(x1,x2);
+    bool isA8W4TCG = isA8W4FloatTCG(x1,x2);
     // CHECK x1KDim
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     if (npuArch == NpuArch::DAV_2201) {   // A8W4INT A2 A3
