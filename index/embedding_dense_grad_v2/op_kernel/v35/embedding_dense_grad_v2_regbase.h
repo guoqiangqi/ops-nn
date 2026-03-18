@@ -709,6 +709,8 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         WaitFlag<HardEvent::V_MTE3>(eventV_MTE3);
     }
 
+    printf("lgyer check copy out to wk, block:%d end %d - begin %d", blockIdx_, indicesTensor(0), indicesTensor(indexCountInBlock_));
+
     DataCopyPad(idxEndWsGm_, indicesTensor, copyIdxParam);
     DataCopyPad(idxEndFreqWsGm_, noDupCountTensor, copyIdxParam);
     DataCopyPad(idxBeginWsGm_, indicesTensor[indexCountInBlock_], copyIdxParam);
@@ -901,10 +903,18 @@ __aicore__ inline bool EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
 {
     LocalTensor<IDX_T> indicesBeginTensor = inQueGrad_.template DeQue<IDX_T>();
     LocalTensor<IDX_T> indicesEndTensor = indicesBeginTensor[endOffset];
+    if (blockIdx_ == 0) {
+        printf("lgyer check copy in block:%d end %d - begin %d", blockIdx_, indicesEndTensor(0), indicesBeginTensor(0));
+    }
+
     GatherIndices(indicesBeginTensor, indicesEndTensor, indicesNumber);
 
     LocalTensor<uint8_t> cmpResult = indicesBuf_.Get<uint8_t>();
     Compare(cmpResult, indicesEndTensor, indicesBeginTensor, CMPMODE::EQ, indicesNumber);
+
+    for (uint32_t i = 0; i < indicesNumber; i++) {
+        printf("lgyer !!!!!!!!! block:%d print idx, i: %d, idx: %d - %d", blockIdx_, i, indicesEndTensor(i), indicesBeginTensor(i));
+    }
 
     inQueGrad_.template EnQue<IDX_T>(indicesBeginTensor);
 
@@ -1058,6 +1068,8 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     IDX_T interval = indexCountInBlock_;
     uint32_t beginNumber = indicesNumber;
     uint32_t endNumber = indicesNumber + 1;
+
+    printf("lgyer +++++++++ %d - %d - %d", indices);
 
     __VEC_SCOPE__ {
         RegTensorType index;
