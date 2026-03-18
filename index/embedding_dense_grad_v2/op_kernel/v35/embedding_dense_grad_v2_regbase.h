@@ -649,6 +649,9 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         IDX_T curGradCount = noDupCount(i);
         IDX_T curIdx = indicesTensor(idxOffset);
         idxOffset = idxOffset + curGradCount;
+        if (curIdx == 235) {
+            printf("lgyer idx 235, gradRowStart: %d, grad: %f", gradRowStart, gradTensor(gradRowStart * gradColAlign));
+        }
         if (curIdx != tiling_.paddingIdx && curIdx >= 0) {
             uint32_t resultRow = i * elewiseAligned_;
             LocalTensor<GRAD_T> outLocal = outTensor[resultRow];
@@ -850,10 +853,9 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         lastResCount_ = 0;
         elewiseLoopNums_ = ops::CeilDiv(elewiseOuterTail_, static_cast<int64_t>(tiling_.elewiseFactor));
         elewiseTail_ = elewiseOuterTail_ - (elewiseLoopNums_ - 1) * tiling_.elewiseFactor;
-        PipeBarrier<PIPE_ALL>();
         ProcessSplitEltwiseAxis<true>(colBaseOffset);
         CopyIndicesToWs();
-
+        PipeBarrier<PIPE_ALL>();
         SyncAll();
         if (tiling_.usedCoreNum > 1 && blockIdx_ < tiling_.blockNumForLastProcess) {
             event_t eventMTE3_MTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
@@ -1187,7 +1189,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     uint32_t totalIndicesNumber = tiling_.usedCoreNum * DOUBLE - 1; // End0, Begin1, End1 ... End(usedCore - 1)
     ReInitBuffer(totalIndicesNumber);
     CopyIndicesFromWs(indicesNumber, endOffset);
-
+    printf("lgyer !!!!!!!!!!!!!!! here\n");
     if (CheckHasSameIndices(indicesNumber, endOffset)) {  // 核间存在相同的索引
         int64_t arNum = 0;
         InterleaveIndices(totalIndicesNumber, endOffset);
