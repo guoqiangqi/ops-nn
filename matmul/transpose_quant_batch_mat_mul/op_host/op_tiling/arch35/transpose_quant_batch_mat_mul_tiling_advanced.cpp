@@ -52,7 +52,10 @@ ge::graphStatus TQBMMGetShapeMKN(const gert::Shape& aShape, const gert::Shape& b
         OP_LOGE(args.opName, "illegal value: m[%ld], k[%ld], n[%ld]", m, kA, n);
         return ge::GRAPH_FAILED;
     }
-
+    if (isMxfp8 && (kA % K_ALIGNMENT64 != 0)){
+        OP_LOGE(args.opName, "K must be a multiple of 64, now K are %ld", kA);
+        return ge::GRAPH_FAILED;
+    }
     if (!isMxfp8 && (kA != TQBMM_VALID_K || n != TQBMM_VALID_N)) {
         OP_LOGE(args.opName, "The shape of the x2 is not supported, now K are %ld and N are %ld", kA, n);
         return ge::GRAPH_FAILED;

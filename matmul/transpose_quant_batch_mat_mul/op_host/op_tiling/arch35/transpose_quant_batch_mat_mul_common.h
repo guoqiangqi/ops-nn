@@ -63,6 +63,7 @@ constexpr uint64_t MTE2_MIN_LOAD_SIZE_V100 = 32768;
 constexpr uint32_t BASIC_BLOCK_SIZE_512 = 512;
 constexpr uint32_t BASIC_BLOCK_SIZE_256 = 256;
 constexpr uint64_t MX_GROUP_SIZE = 32;
+constexpr uint64_t K_ALIGNMENT64 = 64UL;
 
 bool inline IsMicroScaling(const gert::CompileTimeTensorDesc* x1Scale, const gert::CompileTimeTensorDesc* x2Scale)
 {
