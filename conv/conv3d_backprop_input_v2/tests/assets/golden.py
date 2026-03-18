@@ -56,25 +56,23 @@ def convert_input_format(data, data_format):
 
     if data_format == "NDHWC":
         # NDHWC --> NCDHW
-        return data.transpose(0, 4, 1, 2, 3)
+        data = data.transpose(0, 4, 1, 2, 3)
 
     if data_format == "DHWCN":
         # DHWCN --> NCDHW
-        return data.transpose(3, 4, 0, 1, 2)
+        data = data.transpose(3, 4, 0, 1, 2)
+
+    return data
 
 
-def convert_output_format(data, ori_format, target_format):
+def convert_output_format(data, out_format):
     """Convert output tensor from ori_format to target_format"""
-    if ori_format == target_format:
-        return data
-    
-    if ori_format == "NCDHW" and target_format == "NDHWC":
-        return data.transpose((0, 2, 3, 4, 1))
-    elif ori_format == "NDHWC" and target_format == "NCDHW":
-        return data.transpose((0, 4, 1, 2, 3))
-    else:
-        raise ValueError(f"Unsupported format conversion: {ori_format} -> {target_format}")
 
+    if out_format == "NDHWC":
+        # NCDHW --> NDHWC
+        data =  data.transpose((0, 2, 3, 4, 1))
+
+    return data
 
 
 def validate_dtypes(filter_dtype, out_backprop_dtype, output_dtype, groups):
@@ -207,10 +205,7 @@ def conv3d_backprop_input_v2_golden(input_size_tensor, filter, out_backprop,
     output_formats = kwargs.get('output_formats')
     output_format = output_formats[0] if output_formats else 'NCDHW'
 
-    if output_format == "NDHWC":
-        # NCDHWC --> NDHWC
-        y_torch = y_torch.permute(0, 2, 3, 4, 1)
-    
-    out = convert_output_dtype(y_torch, output_dtype, enable_hf32=False)
+    out = convert_output_format(y_torch.numpy(), output_format)
+    out = convert_output_dtype(out, output_dtype, enable_hf32=False)
 
-    return y_out
+    return out

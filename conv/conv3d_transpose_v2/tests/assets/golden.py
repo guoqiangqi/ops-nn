@@ -56,11 +56,13 @@ def convert_input_format(data, data_format):
 
     if data_format == "NDHWC":
         # NDHWC --> NCDHW
-        return data.transpose(0, 4, 1, 2, 3)
+        data = data.transpose(0, 4, 1, 2, 3)
 
     if data_format == "DHWCN":
         # DHWCN --> NCDHW
-        return data.transpose(3, 4, 0, 1, 2)
+        data = data.transpose(3, 4, 0, 1, 2)
+    
+    return data
 
 
 def convert_output_format(data, output_format):
@@ -68,7 +70,9 @@ def convert_output_format(data, output_format):
     
     if output_format == "NDHWC":
         # NCDHW --> NDHWC
-        return data.transpose(0, 2, 3, 4, 1)
+        data = data.transpose(0, 2, 3, 4, 1)
+    
+    return data
 
 
 def validate_dtype_groups(dtype, groups):
