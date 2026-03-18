@@ -102,6 +102,7 @@ inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2
                 x1Scale->GetViewShape().GetDim(1) != batch || x1Scale->GetViewShape().GetDim(NUM_TWO) != numGroup ||
                 x1Scale->GetViewShape().GetDim(NUM_THREE) != NUM_TWO) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "MXFp8 Dim of x1ScaleDim != 4 or The x1scale shape invaild");
+                return false;
             }
         } else {
             if (dimTensorScale != EXPECTED_SCALE_DIM || x1Scale->GetViewShape().GetDim(0) != M) {
@@ -120,6 +121,7 @@ inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2
             if (dimTensorScale != EXPECTED_MX_SCALE_DIM || x2Scale->GetViewShape().GetDim(0) != batch || scaleN != N ||
                 scaleGroupNum != numGroup || x2Scale->GetViewShape().GetDim(NUM_THREE) != NUM_TWO) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "MXFp8 Dim of x2ScaleDim != 4 or The x2scale shape invaild");
+                return false;
             }
         } else {
             int64_t scaleDim0 = x2Scale->GetViewShape().GetDim(0);
@@ -203,7 +205,7 @@ static inline bool validGroupSize(uint64_t groupSizeM, uint64_t groupSizeN, uint
            groupSizeK == SUPPORTED_GROUP_SIZE;
 }
 
-static inline bool InferGroupSize(int64_t& groupSize, const aclTensor* x1Scale, const aclTensor* x2Scale)
+static inline bool InferGroupSize(int64_t& groupSize)
 {
     uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
     uint64_t groupSizeN = (static_cast<uint64_t>(groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
@@ -338,7 +340,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulGetWorkspaceSize(
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Not support bias!");
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if(!InferGroupSize(groupSize, x1Scale, x2Scale)){
+    if(!InferGroupSize(groupSize)){
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The group_size is invalid!");
         return ACLNN_ERR_PARAM_INVALID;
     }
