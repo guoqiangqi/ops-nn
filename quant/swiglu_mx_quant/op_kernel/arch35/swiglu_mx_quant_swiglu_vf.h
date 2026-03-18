@@ -55,6 +55,12 @@ __aicore__ inline void SwigluVF(
     __ubuf__ bfloat16_t* dstPtr,
     uint32_t count)
 {
+    // Following dequant_swiglu_quant reference pattern exactly:
+    //   Load: DataCopy<T, DIST_UNPACK_B16>(reg, ubAddr) — no POST_MODE_UPDATE
+    //   Cast: Cast<float, T>(fp32_reg, bf16_reg, mask) — ZERO layout
+    //   Compute: SiLU(gate) * up in FP32
+    //   Cast: Cast<bf16, float>(bf16_reg, fp32_reg, mask)
+    //   Store: DataCopy<bf16, DIST_PACK_B32>(ubAddr, bf16_reg, mask) — manual offset
     constexpr uint32_t VL_FP32 = AscendC::VECTOR_REG_WIDTH / sizeof(float);
     uint16_t loopNum = static_cast<uint16_t>((count + VL_FP32 - 1) / VL_FP32);
     uint32_t tailCount = count % VL_FP32;
@@ -83,9 +89,10 @@ __aicore__ inline void SwigluVF(
             uint32_t sregCount = curCount;
             mask = AscendC::MicroAPI::UpdateMask<float>(sregCount);
 
+            // Manual offset: each iteration processes VL_FP32 bf16 elements
             uint32_t offset = static_cast<uint32_t>(i) * VL_FP32;
 
-            // Load gate and up data, unpack to 32-bit register layout
+            // Load gate and up with DIST_UNPACK_B16 (no POST_MODE_UPDATE, manual offset)
             AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                 vregGateB16, gatePtr + offset);
             AscendC::MicroAPI::Cast<float, T, SWIGLU_CAST_B16_TO_B32>(vregGateFp32, vregGateB16, mask);
@@ -94,19 +101,14 @@ __aicore__ inline void SwigluVF(
                 vregUpB16, upPtr + offset);
             AscendC::MicroAPI::Cast<float, T, SWIGLU_CAST_B16_TO_B32>(vregUpFp32, vregUpB16, mask);
 
-            // SiLU(gate) = gate * sigmoid(gate) = gate / (1 + exp(-gate))
-            // Step 1: negGate = gate * (-1)
+            // SiLU(gate) = gate / (1 + exp(-gate))
             AscendC::MicroAPI::Muls(vregNegGate, vregGateFp32, -1.0f, mask);
-            // Step 2: expNeg = exp(negGate)
             AscendC::MicroAPI::Exp(vregExpNeg, vregNegGate, mask);
-            // Step 3: denom = expNeg + 1.0
             AscendC::MicroAPI::Adds(vregDenom, vregExpNeg, 1.0f, mask);
-            // Step 4: silu = gate / denom
             AscendC::MicroAPI::Div(vregSilu, vregGateFp32, vregDenom, mask);
-            // Step 5: result = silu * up
             AscendC::MicroAPI::Mul(vregResult, vregSilu, vregUpFp32, mask);
 
-            // Cast fp32 result to bf16 and store
+            // Cast fp32 result to bf16 and store with DIST_PACK_B32 (manual offset)
             AscendC::MicroAPI::Cast<bfloat16_t, float, SWIGLU_CAST_B32_TO_BF16>(vregBf16Out, vregResult, mask);
             AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
                 dstPtr + offset, vregBf16Out, mask);

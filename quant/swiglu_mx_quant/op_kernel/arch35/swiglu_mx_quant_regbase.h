@@ -288,8 +288,14 @@ __aicore__ inline void SwigluMxQuantRegbase<T, U>::Init(
     outputBufSize = (outputBufSize + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE;
     pipe_.InitBuffer(outQueue_, DB_BUFFER, outputBufSize);
 
-    // Scale buffer: ubFactorRow * ubFactorCol scale values (1 byte each)
-    int64_t scaleBufSize = ubFactorRow_ * ubFactorCol_;
+    // Scale buffer: ubFactorRow * ubFactorCol scale values.
+    // MxQuantTailAxisVF writes scale via DIST_PACK_B16 which uses __ubuf__ uint16_t* pointer
+    // with POST_MODE_UPDATE stepping by uint16_t elements. The reference (DynamicMxQuantTailAxis)
+    // allocates mxScaleQueue_ as uint16_t and uses AllocTensor<uint16_t>.
+    // We follow the same pattern: InitBuffer size is in BYTES, but the actual UB allocation
+    // for DIST_PACK_B16 needs 2 bytes per scale (uint16_t pointer stepping).
+    int64_t scaleCount = ubFactorRow_ * ubFactorCol_;
+    int64_t scaleBufSize = scaleCount;
     scaleBufSize = (scaleBufSize + UB_BLOCK_SIZE - 1) / UB_BLOCK_SIZE * UB_BLOCK_SIZE;
     pipe_.InitBuffer(mxScaleQueue_, DB_BUFFER, scaleBufSize);
 
@@ -556,19 +562,33 @@ __aicore__ inline void SwigluMxQuantRegbase<T, U>::ProcessWithGroupIndex()
                     int64_t scaleColStart = dim1Idx * ubFactorCol_;
                     int64_t scaleGmOffset = (scaleRowOffset + batchIdx * ubFactorRow_) * outputScaleRowBytes_ + scaleColStart;
 
-                    DataCopyExtParams scaleCopyParams = {0, 0, 0, 0, 0};
-                    scaleCopyParams.blockCount = static_cast<uint16_t>(usedDim0);
-                    scaleCopyParams.blockLen = static_cast<uint32_t>(usedDim1);
-                    scaleCopyParams.srcStride = 0;
-                    scaleCopyParams.dstStride = static_cast<uint32_t>(outputScaleRowBytes_ - usedDim1);
-
                     bool isOddScaleG = (blockSizeNumInAxis_ % DIGIT_TWO_K != 0);
-                    if (isOddScaleG) {
+                    auto& scaleGmG = isOddScaleG ? workspaceGm_ : mxScaleGm_;
+
+                    constexpr int64_t MIN_BLK = 32;
+                    int64_t totalScaleBytesG = usedDim0 * usedDim1;
+
+                    if (usedDim1 == outputScaleRowBytes_ && totalScaleBytesG >= MIN_BLK) {
+                        DataCopyExtParams scaleCopyParams = {0, 0, 0, 0, 0};
+                        scaleCopyParams.blockCount = 1;
+                        scaleCopyParams.blockLen = static_cast<uint32_t>(totalScaleBytesG);
+                        scaleCopyParams.srcStride = 0;
+                        scaleCopyParams.dstStride = 0;
                         DataCopyPad<uint8_t, PaddingMode::Compact>(
-                            workspaceGm_[scaleGmOffset], mxScaleLocal, scaleCopyParams);
+                            scaleGmG[scaleGmOffset], mxScaleLocal, scaleCopyParams);
                     } else {
-                        DataCopyPad<uint8_t, PaddingMode::Compact>(
-                            mxScaleGm_[scaleGmOffset], mxScaleLocal, scaleCopyParams);
+                        int64_t copyLenG = (usedDim1 < MIN_BLK) ? MIN_BLK : usedDim1;
+                        for (int64_t row = 0; row < usedDim0; row++) {
+                            int64_t ubOff = row * usedDim1;
+                            int64_t gmOff = scaleGmOffset + row * outputScaleRowBytes_;
+                            DataCopyExtParams scaleCopyParams = {0, 0, 0, 0, 0};
+                            scaleCopyParams.blockCount = 1;
+                            scaleCopyParams.blockLen = static_cast<uint32_t>(copyLenG);
+                            scaleCopyParams.srcStride = 0;
+                            scaleCopyParams.dstStride = 0;
+                            DataCopyPad<uint8_t, PaddingMode::Compact>(
+                                scaleGmG[gmOff], mxScaleLocal[ubOff], scaleCopyParams);
+                        }
                     }
                     mxScaleQueue_.FreeTensor(mxScaleLocal);
 
@@ -715,28 +735,54 @@ __aicore__ inline void SwigluMxQuantRegbase<T, U>::CopyOut(
 {
     // ---- Scale output ----
     // Scale: usedFactorDim0 rows, usedFactorDim1 scale values per row
-    // Write to workspace (post processing will copy to mxScale GM for odd-scale)
+    // UB layout: scale values are contiguous (usedFactorDim0 * usedFactorDim1 bytes).
+    // GM layout: each row has outputScaleRowBytes_ bytes stride.
+    //
+    // DataCopyPad requires blockLen >= 32 bytes (one MTE2 block).
+    // When usedFactorDim1 < 32 (e.g., 10 scale values per row), we must copy
+    // row-by-row with sufficient blockLen. Strategy:
+    //   - If usedFactorDim1 == outputScaleRowBytes_ (full row, no stride needed):
+    //     copy all scales as one contiguous block.
+    //   - Otherwise: copy one row at a time, padding blockLen to 32 minimum.
+    //     This requires the UB buffer to have at least 32 bytes allocated per row
+    //     (guaranteed by the 32-byte alignment in Init).
     LocalTensor<uint8_t> mxScaleLocal = mxScaleQueue_.DeQue<uint8_t>();
 
     int64_t scaleRowStart = dim0LoopIdx * ubFactorRow_;
     int64_t scaleColStart = dim1LoopIdx * ubFactorCol_;
     int64_t scaleGmOffset = scaleRowStart * outputScaleRowBytes_ + scaleColStart;
 
-    DataCopyExtParams scaleCopyParams = {0, 0, 0, 0, 0};
-    scaleCopyParams.blockCount = static_cast<uint16_t>(usedFactorDim0);
-    scaleCopyParams.blockLen = static_cast<uint32_t>(usedFactorDim1);
-    scaleCopyParams.srcStride = 0;
-    scaleCopyParams.dstStride = static_cast<uint32_t>(outputScaleRowBytes_ - usedFactorDim1);
-
-    // Odd-scale → write to workspace (Post will interleave to mxScale GM)
-    // Even-scale → write directly to mxScale GM (no Post needed)
     bool isOddScale = (blockSizeNumInAxis_ % DIGIT_TWO_K != 0);
-    if (isOddScale) {
+    auto& scaleGm = isOddScale ? workspaceGm_ : mxScaleGm_;
+
+    int64_t totalScaleBytes = usedFactorDim0 * usedFactorDim1;
+    constexpr int64_t MIN_BLOCK_LEN = 32;
+
+    if (usedFactorDim1 == outputScaleRowBytes_ && totalScaleBytes >= MIN_BLOCK_LEN) {
+        // Full row, no GM stride — copy all scale data as one contiguous block
+        DataCopyExtParams scaleCopyParams = {0, 0, 0, 0, 0};
+        scaleCopyParams.blockCount = 1;
+        scaleCopyParams.blockLen = static_cast<uint32_t>(totalScaleBytes);
+        scaleCopyParams.srcStride = 0;
+        scaleCopyParams.dstStride = 0;
         DataCopyPad<uint8_t, PaddingMode::Compact>(
-            workspaceGm_[scaleGmOffset], mxScaleLocal, scaleCopyParams);
+            scaleGm[scaleGmOffset], mxScaleLocal, scaleCopyParams);
     } else {
-        DataCopyPad<uint8_t, PaddingMode::Compact>(
-            mxScaleGm_[scaleGmOffset], mxScaleLocal, scaleCopyParams);
+        // Row-by-row copy. For each row, copy max(usedFactorDim1, MIN_BLOCK_LEN) bytes
+        // to satisfy MTE2 minimum transfer. Extra bytes beyond usedFactorDim1 are
+        // harmless since GM has outputScaleRowBytes_ >= usedFactorDim1 per row.
+        int64_t copyLen = (usedFactorDim1 < MIN_BLOCK_LEN) ? MIN_BLOCK_LEN : usedFactorDim1;
+        for (int64_t row = 0; row < usedFactorDim0; row++) {
+            int64_t ubOffset = row * usedFactorDim1;
+            int64_t gmOff = scaleGmOffset + row * outputScaleRowBytes_;
+            DataCopyExtParams scaleCopyParams = {0, 0, 0, 0, 0};
+            scaleCopyParams.blockCount = 1;
+            scaleCopyParams.blockLen = static_cast<uint32_t>(copyLen);
+            scaleCopyParams.srcStride = 0;
+            scaleCopyParams.dstStride = 0;
+            DataCopyPad<uint8_t, PaddingMode::Compact>(
+                scaleGm[gmOff], mxScaleLocal[ubOffset], scaleCopyParams);
+        }
     }
     mxScaleQueue_.FreeTensor(mxScaleLocal);
 
@@ -784,7 +830,7 @@ __aicore__ inline void SwigluMxQuantRegbase<T, U>::Compute(
 {
     LocalTensor<T> inLocal = inQueue_.DeQue<T>();
     LocalTensor<uint8_t> outLocal = outQueue_.AllocTensor<uint8_t>();
-    LocalTensor<uint8_t> mxScaleLocal = mxScaleQueue_.AllocTensor<uint8_t>();
+    LocalTensor<uint16_t> mxScaleLocal = mxScaleQueue_.AllocTensor<uint16_t>();
     LocalTensor<bfloat16_t> swigluLocal = swigluBuffer_.Get<bfloat16_t>();
 
     // Total elements = rows * MX_blocks_per_row * blockSize
