@@ -9,25 +9,10 @@
  */
 
 /*!
- * \file avg_poolv2_infershape.cpp
+ * \file avg_pool_v2_infershape.cpp
  * \brief
  */
 #include "pooling/avg_pool/op_host/avg_pool_infershape_common.h"
-/*
-REG_OP(AvgPoolV2)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))
-    .REQUIRED_ATTR(ksize, ListInt)
-    .REQUIRED_ATTR(strides, ListInt)
-    .ATTR(padding_mode, String, "CALCULATED")
-    .ATTR(pads, ListInt, {0, 0, 0, 0})
-    .ATTR(data_format, String, "NCHW")
-    .ATTR(global_pooling, Bool, false)
-    .ATTR(ceil_mode, Bool, false)
-    .ATTR(exclusive, Bool, true)
-    .OP_END_FACTORY_REG(AvgPoolV2)
-*/
-
 
 template <class T>
 bool CheckPoolingPadsPositive(const std::string& opName,

@@ -16,7 +16,7 @@
 #define AVG_POOL_NHWC_SMALL_KERNEL_H_
 
 #include "avg_pool_common.h"
-#include "op_kernel/platform_util.h" // #include "../inc/platform.h"
+#include "op_kernel/platform_util.h" 
 #include "../inc/kernel_utils.h"
 #include "avg_pool_struct.h"
 

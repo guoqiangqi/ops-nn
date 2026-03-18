@@ -9,21 +9,10 @@
  */
 
 /*!
- * \file avgpool_infershape.cpp
+ * \file avg_pool_infershape.cpp
  * \brief
  */
 #include "avg_pool_infershape_common.h"
-/*
-REG_OP(AvgPool)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE}))
-    .REQUIRED_ATTR(ksize, ListInt)
-    .REQUIRED_ATTR(strides, ListInt)
-    .REQUIRED_ATTR(padding, String)
-    .ATTR(data_format, String, "NHWC")
-    .OP_END_FACTORY_REG(AvgPool)
-*/
-
 std::string GetInputFormatNotSupportErrMsg(const std::string& param_name, const std::string& expected_format_list,
                                            const std::string& data_format) {
   std::string msg =

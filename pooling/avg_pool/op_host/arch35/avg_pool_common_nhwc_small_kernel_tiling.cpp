@@ -9,19 +9,14 @@
  */
 
 /*!
- * \file avg_pool_small_kernel_ndhwc_tiling.cpp
+ * \file avg_pool_common_nhwc_small_kernel_tiling.cpp
  * \brief
  */
 
-//#include "op_kernel/platform_util.h" // #include "inc/platform.h"
 #include "platform_util.h"
-//#include "external/exe_graph/runtime/shape.h"
 #include "op_host/tiling_templates_registry.h"
 #include "util/math_util.h"
-//#include "op_log.h"
 #include "error_util.h"
-//#include "op_tiling_util.h"
-//#include "graph/utils/op_desc_utils.h"
 #include "platform/platform_info.h"
 #include "pooling/avg_pool/op_host/avg_pool_tiling_common.h"
 #include "pooling/avg_pool_v2/op_host/arch35/avg_pool_v2_common_tiling.h"

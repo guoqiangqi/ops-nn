@@ -12,13 +12,10 @@
  * \file avg_pool_v2_common_tiling.cpp
  * \brief
  */
-//#include "external/exe_graph/runtime/shape.h"
 #include "op_host/tiling_templates_registry.h"
 #include "op_host/tiling_util.h"
 #include "log/log.h"
 #include "error_util.h"
-//#include "op_tiling_util.h"
-//#include "graph/utils/op_desc_utils.h"
 #include "platform/platform_info.h"
 #include "avg_pool_v2_common_tiling.h"
 

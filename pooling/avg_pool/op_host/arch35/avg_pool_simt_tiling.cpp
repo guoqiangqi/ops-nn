@@ -9,17 +9,12 @@
  */
 
 /*!
- * \file pool_simt_tiling.cpp
+ * \file avg_pool_simt_tiling.cpp
  * \brief
  */
 
-//#include "op_kernel/platform_util.h" // #include "inc/platform.h"
-//#include "external/exe_graph/runtime/shape.h"
 #include "op_host/tiling_templates_registry.h"
-//#include "op_log.h"
 #include "error_util.h"
-//#include "op_tiling_util.h"
-//#include "graph/utils/op_desc_utils.h"
 #include "platform/platform_info.h"
 #include "pooling/avg_pool_v2/op_host/arch35/avg_pool_v2_common_tiling.h"
 #include "avg_pool_simt_tiling.h"

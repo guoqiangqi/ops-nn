@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file avg_pool_v2.cc
+ * \file avg_poolv2_tiling_arch35.cpp
  * \brief tiling function of avg_pool_v2
  */
 #include "register/op_impl_registry.h"
