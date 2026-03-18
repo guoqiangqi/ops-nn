@@ -56,7 +56,7 @@ scale = 1.05070098736,alpha = 1.67326324235
 
 #### 1.2.2.3 TBE算子实现流程图
 
-![image-20260306201510056](C:\Users\HZ\AppData\Roaming\Typora\typora-user-images\image-20260306201510056.png)
+![tbepic](./images/tbepic.png)
 
 # 二、需求分析
 
@@ -144,9 +144,7 @@ Process阶段：
 
 #### 3.2.2.2AscendC实现流程图
 
-![image-20260307170857859](C:\Users\HZ\AppData\Roaming\Typora\typora-user-images\image-20260307170857859.png)
-
-
+![kernelpic](./images/kernelpic.png)
 
 ## 3.3算子约束限制
 
