@@ -384,8 +384,13 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(
             auto sortIndice = result.first;
             auto posIdx = result.second;
             CHECK_RET(sortIndice != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            auto outZero = l0op::ZerosLike(outs, uniqueExecutor.get());
-            CHECK_RET(outZero != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            op::Shape outZeroShape;
+            outZeroShape.SetDimNum(2);
+            outZeroShape.SetDim(0, 1);
+            outZeroShape.SetDim(1, 60);
+            auto outZero = uniqueExecutor->AllocTensor(outZeroShape, gradCasted->GetDataType());
+            // auto outZero = l0op::ZerosLike(outs, uniqueExecutor.get());
+            // CHECK_RET(outZero != nullptr, ACLNN_ERR_INNER_NULLPTR);
             embeddingDenseBackwardResult = l0op::EmbeddingDenseGradV2(
                 gradCasted, sortIndice, posIdx, outZero, numWeights, paddingIdx, scaleGradByFreq, uniqueExecutor.get());
         } else {
