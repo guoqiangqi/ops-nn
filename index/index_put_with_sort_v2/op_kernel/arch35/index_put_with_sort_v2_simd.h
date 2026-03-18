@@ -311,7 +311,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     int64_t actualIndicesFactor = tilingData_->indicesFactor - coreLoopOfst_ - 1;
     curCoreProcessRowCount = (blockRow_ == rowUseCoreNum_ - 1) ? tilingData_->rowTailBlockFactor : tilingData_->rowBlockFactor;
     indexFactor_ = actualIndicesFactor >= curCoreProcessRowCount ? curCoreProcessRowCount : actualIndicesFactor;
-    rowLoopDataLen = indicesFactor_;
+    rowLoopDataLen = indexFactor_;
     rowLoopNum = ops::CeilDiv(curCoreProcessRowCount, rowLoopDataLen);
     rowTailDataLen = curCoreProcessRowCount - rowLoopDataLen * (rowLoopNum - 1);
     if (colUseCoreNum_ == 1) {
@@ -325,7 +325,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     colTailDataLen = curCoreProcessColCount - colLoopDataLen * (colLoopNum - 1); 
 
     LocalTensor<SELF_TYPE> valueSumLocal = valueSumQue_.AllocTensor<SELF_TYPE>();
-    valueSumLocal.EnQue(valueSumLocal);
+    valueSumQue_.EnQue(valueSumLocal);
     for (uint64_t rowIdx = 0; rowIdx < rowLoopNum - 1; rowIdx++) {
         CopyInIdx(rowIdx, rowLoopDataLen, false);
         for (uint64_t colIdx = 0; colIdx < colLoopNum - 1; colIdx++) {
