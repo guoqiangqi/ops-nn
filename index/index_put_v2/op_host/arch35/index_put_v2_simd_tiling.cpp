@@ -285,13 +285,13 @@ void IndexPutV2SimdTiling::DoUBTiling()
     int64_t doubleB = 2;
     int32_t rankDim = 0;    // indices的维度数(包含几个tensor)
     int64_t oneRowBuffer = 0;
-    int64_t ubBlockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context_)); // 32字节对齐
+    uint64_t ubBlockSize = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_)); // 32字节对齐
     valueType = context_->GetInputDesc(VALUE_IDX)->GetDataType();
     indicesType = context_->GetInputDesc(INDICES_IDX)->GetDataType();
     valueTypeSize = ge::GetSizeByDataType(valueType);
     indicesTypeSize = ge::GetSizeByDataType(indicesType);
 
-    const gert::Tensor* mask_tensor = context->GetInputTensor(INDEXED_SIZES_IDX);
+    const gert::Tensor* mask_tensor = context_->GetInputTensor(INDEXED_SIZES_IDX);
     const int64_t* mask_arr = mask_tensor->GetData<int64_t>();
     for (int64_t i = 0; i < indexedSizesNum_; i++) {
         if (mask_arr[i] == 1) {
@@ -318,7 +318,6 @@ void IndexPutV2SimdTiling::DoUBTiling()
         colsFactor_ = Ops::Base::FloorAlign(colsFactor_, 128 / static_cast<int64_t>(valueTypeSize));
         colsFactor_ = std::min(colsFactor_, normalCoreColsNum_);
     }
-    return ge::GRAPH_SUCCESS;
 }
 
 // 对value进行切分
@@ -348,7 +347,7 @@ ge::graphStatus IndexPutV2SimdTiling::DoOpTiling()
 
     normalCoreColsNum_ = Ops::Base::CeilDiv(nonIndexedLength_, blockNumInCol_);
     blockNumInCol_ = Ops::Base::CeilDiv(nonIndexedLength_, normalCoreColsNum_);
-    tailCoreColsNum_ = nonIndexLength_ - normalCoreColsNum_ * (blockNumInCol_ - 1);
+    tailCoreColsNum_ = nonIndexedLength_ - normalCoreColsNum_ * (blockNumInCol_ - 1);
 
     needCoreNum_ = blockNumInRow_ * blockNumInCol_;
 
