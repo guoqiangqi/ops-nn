@@ -2688,22 +2688,22 @@ aclnnStatus aclnnConvolutionBackwardGetWorkspaceSize(
     auto ret = convolutionBackwardChecker.CheckParams();
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    if (gradOutput != nullptr) {
-      auto gradOutputContiguous = l0op::Contiguous(gradOutput, uniqueExecutor.get());
-      CHECK_RET(gradOutputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-      inputTensor.gradOutput = gradOutputContiguous;
-    }
-
-    if (input != nullptr) {
-      auto inputContiguous = l0op::Contiguous(input, uniqueExecutor.get());
-      CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-      inputTensor.input = inputContiguous;
-    }
-    if (weight != nullptr) {
-      auto weightContiguous = l0op::Contiguous(weight, uniqueExecutor.get());
-      CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-      inputTensor.weight = weightContiguous;
-    }
+//    if (gradOutput != nullptr) {
+//      auto gradOutputContiguous = l0op::Contiguous(gradOutput, uniqueExecutor.get());
+//      CHECK_RET(gradOutputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+//      inputTensor.gradOutput = gradOutputContiguous;
+//    }
+//
+//    if (input != nullptr) {
+//      auto inputContiguous = l0op::Contiguous(input, uniqueExecutor.get());
+//      CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+//      inputTensor.input = inputContiguous;
+//    }
+//    if (weight != nullptr) {
+//      auto weightContiguous = l0op::Contiguous(weight, uniqueExecutor.get());
+//      CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+//      inputTensor.weight = weightContiguous;
+//    }
 
     // 检查conv3ddw确定性计算
     if ((*outputMask)[1] && (input->GetViewShape().GetDimNum() == CONV3DINPUTDIM ||
@@ -2870,26 +2870,26 @@ aclnnStatus aclnnConvTbcBackwardGetWorkspaceSize(const aclTensor *self, const ac
     auto ret = convTbcBackwardChecker.CheckTbcParams();
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    if (self != nullptr) {
-      auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
-      CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-      inputTensor.self = selfContiguous;
-    }
-    if (weight != nullptr) {
-      auto weightContiguous = l0op::Contiguous(weight, uniqueExecutor.get());
-      CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-      inputTensor.weight = weightContiguous;
-    }
-    if (input != nullptr) {
-      auto inputContiguous = l0op::Contiguous(input, uniqueExecutor.get());
-      CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-      inputTensor.input = inputContiguous;
-    }
-    if (bias != nullptr) {
-      auto biasContiguous = l0op::Contiguous(bias, uniqueExecutor.get());
-      CHECK_RET(biasContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-      inputTensor.bias = biasContiguous;
-    }
+//    if (self != nullptr) {
+//      auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
+//      CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+//      inputTensor.self = selfContiguous;
+//    }
+//    if (weight != nullptr) {
+//      auto weightContiguous = l0op::Contiguous(weight, uniqueExecutor.get());
+//      CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+//      inputTensor.weight = weightContiguous;
+//    }
+//    if (input != nullptr) {
+//      auto inputContiguous = l0op::Contiguous(input, uniqueExecutor.get());
+//      CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+//      inputTensor.input = inputContiguous;
+//    }
+//    if (bias != nullptr) {
+//      auto biasContiguous = l0op::Contiguous(bias, uniqueExecutor.get());
+//      CHECK_RET(biasContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+//      inputTensor.bias = biasContiguous;
+//    }
 
     // 设置param
     FVector<int64_t> newStride = {1};
