@@ -271,7 +271,7 @@ static std::pair<const aclTensor*, const aclTensor*> PorcessIndices(
     // 对index进行sort操作
     indiceViewFloat = l0op::Reshape(indiceViewFloat, {gradRow}, executor);
     if (indiceViewFloat == nullptr) {
-        return {nullptr, nullptr};
+        return {nullptr, nullptr}; 
     }
     auto sortResult = l0op::Sort(indiceViewFloat, -1, false, true, op::DataType::DT_INT32, executor);
     aclTensor* sortIdxOut = std::get<0>(sortResult);

@@ -850,10 +850,10 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         lastResCount_ = 0;
         elewiseLoopNums_ = ops::CeilDiv(elewiseOuterTail_, static_cast<int64_t>(tiling_.elewiseFactor));
         elewiseTail_ = elewiseOuterTail_ - (elewiseLoopNums_ - 1) * tiling_.elewiseFactor;
-        PipeBarrier<PIPE_ALL>();
         ProcessSplitEltwiseAxis<true>(colBaseOffset);
         CopyIndicesToWs();
 
+        PipeBarrier<PIPE_ALL>();
         SyncAll();
         if (tiling_.usedCoreNum > 1 && blockIdx_ < tiling_.blockNumForLastProcess) {
             event_t eventMTE3_MTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
