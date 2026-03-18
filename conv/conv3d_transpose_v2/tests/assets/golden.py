@@ -44,20 +44,6 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
     return out
 
 
-def is_ascend950():
-    """Check if platform is Ascend 950PR/950DT"""
-    import os
-    soc_version = os.environ.get('SOC_VERSION', '')
-    return soc_version in ['Ascend910B', 'Ascend910B2', 'Ascend910B3', 'Ascend910B4']
-
-
-def is_atlas_a2_a3():
-    """Check if platform is Atlas A2/A3"""
-    import os
-    soc_version = os.environ.get('SOC_VERSION', '')
-    return soc_version in ['Ascend310P1', 'Ascend310P2', 'Ascend310P3', 'Ascend310P4']
-
-
 def due_fp16_overflow(data):
     """Overflow interception for float16"""
     data = np.maximum(data, -65504)
@@ -65,93 +51,24 @@ def due_fp16_overflow(data):
     return data
 
 
-def ceil_div(a, b):
-    """Ceiling division"""
-    return (a + b - 1) // b
-
-
-def align(value, c0):
-    """Align value to c0"""
-    return ((value + c0 - 1) // c0) * c0
-
-
-def determine_c0(dtype, target_shape=None):
-    """Determine C0 based on dtype and target shape"""
-    if dtype == "float16":
-        return 16
-    elif dtype == "float32":
-        return 16
-    elif dtype == "bfloat16":
-        return 16
-    elif dtype == "int32":
-        return 16
-    elif dtype == "int8":
-        return 32
-    elif dtype == "uint8":
-        return 32
-    elif target_shape and target_shape[-1] > 0:
-        return target_shape[-1]
-    else:
-        return 16
-
-
-def to_NDC1HWC0(data, ori_format, target_shape=None):
-    """Convert from NDHWC/NCDHW to NDC1HWC0 format"""
-    ori_shape = data.shape
-    if len(ori_shape) > 5:
-        raise RuntimeError(f"to_NDC1HWC0 doesn't support {len(ori_shape)}D shape")
-    
-    c0 = determine_c0(data.dtype.name, target_shape)
-    
-    if "D" in ori_format:
-        n, d, c, h, w = ori_shape[ori_format.index("N")], ori_shape[ori_format.index("D")], \
-                           ori_shape[ori_format.index("C")], ori_shape[ori_format.index("H")], \
-                           ori_shape[ori_format.index("W")]
-    else:
-        raise ValueError(f"Unsupported ori_format: {ori_format}")
-    
-    c1 = ceil_div(c, c0)
-    data = data.transpose((ori_format.index("N"), ori_format.index("C"), 
-                             ori_format.index("D"), ori_format.index("H"), ori_format.index("W")))
-    
-    num_2_padding_in_cin = c1 * c0 - c
-    zero_padding_array = np.zeros((n, num_2_padding_in_cin, d, h, w), dtype=data.dtype)
-    data = np.concatenate((data, zero_padding_array), axis=1)
-    
-    data = data.reshape((n, c1, c0, d, h, w)).transpose(0, 3, 1, 4, 5, 2)
-    return data
-
-
-def convert_input_format(data, src_format, target_format):
+def convert_input_format(data, data_format):
     """Convert input tensor from src_format to target_format"""
-    if src_format == target_format:
-        return data
-    
-    if src_format == "NDHWC" and target_format == "NCDHW":
+
+    if data_format == "NDHWC":
+        # NDHWC --> NCDHW
         return data.transpose(0, 4, 1, 2, 3)
-    elif src_format == "NCDHW" and target_format == "NDHWC":
-        return data.transpose(0, 2, 3, 4, 1)
-    else:
-        raise ValueError(f"Unsupported format conversion: {src_format} -> {target_format}")
+
+    if data_format == "DHWCN":
+        # DHWCN --> NCDHW
+        return data.transpose(3, 4, 0, 1, 2)
 
 
-def convert_output_format(data, src_format, target_format, target_shape=None):
+def convert_output_format(data, output_format):
     """Convert output tensor from src_format to target_format"""
-    if src_format == target_format:
-        return data
     
-    if target_format == "NDC1HWC0":
-        return to_NDC1HWC0(data, src_format, target_shape)
-    elif src_format == "NCDHW" and target_format == "NDHWC":
+    if output_format == "NDHWC":
+        # NCDHW --> NDHWC
         return data.transpose(0, 2, 3, 4, 1)
-    elif src_format == "NCDHW" and target_format == "DHWCN":
-        return data.transpose(2, 3, 4, 1, 0)
-    elif src_format == "NDHWC" and target_format == "NCDHW":
-        return data.transpose(0, 4, 1, 2, 3)
-    elif src_format == "NDHWC" and target_format == "DHWCN":
-        return data.transpose(1, 2, 3, 4, 0)
-    else:
-        raise ValueError(f"Unsupported format conversion: {src_format} -> {target_format}")
 
 
 def validate_dtype_groups(dtype, groups):
@@ -255,35 +172,10 @@ def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter,
         pad_val = int(pads)
         pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = pad_val
     
-    if filter_format == "NCDHW":
-        filter_n, filter_c, filter_d, filter_h, filter_w = filter.shape
-    elif filter_format == "NDHWC":
-        filter_n, filter_d, filter_h, filter_w, filter_c = filter.shape
-    else:
-        raise ValueError("Unsupported filter_format: {}".format(filter_format))
-    
-    if input_size is None:
-        if input_format == "NCDHW":
-            batch_size = out_backprop.shape[0]
-            input_d = out_backprop.shape[2] * stride_d + (filter_d - 1) * dilation_d - pad_d_front - pad_d_back + output_padding_d
-            input_h = out_backprop.shape[3] * stride_h + (filter_h - 1) * dilation_h - - pad_top - pad_bottom + output_padding_h
-            input_w = out_backprop.shape[4] * stride_w + (filter_w - 1) * dilation_w - pad_left - pad_right + output_padding_w
-            input_c = filter_c * groups
-            input_size = [batch_size, input_c, input_d, input_h, input_w]
-        else:
-            batch_size = out_backprop.shape[0]
-            input_d = out_backprop.shape[1] * stride_d + (filter_d - 1) * dilation_d - pad_d_front - pad_d_back + output_padding_d
-            input_h = out_backprop.shape[2] * stride_h + (filter_h - 1) * dilation_h - pad_top - pad_bottom + output_padding_h
-            input_w = out_backprop.shape[3] * stride_w + (filter_w - 1) * dilation_w - pad_left - pad_right + output_padding_w
-            input_c = filter_c * groups
-            input_size = [batch_size, input_d, input_h, input_w, input_c]
-    
+    filter_torch = convert_input_format(filter_torch, input_format)
     filter_torch = torch.from_numpy(filter)
+    out_backprop = convert_input_format(out_backprop, filter_format)
     out_backprop_torch = torch.from_numpy(out_backprop)
-    
-    if filter_format == "NDHWC":
-        filter_torch = filter_torch.permute(4, 3, 0, 1, 2)
-        out_backprop_torch = out_backprop_torch.permute(0, 4, 1, 2, 3)
     
     pad_d = min(pad_d_front, pad_d_back)
     pad_h = min(pad_top, pad_bottom)

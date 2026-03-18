@@ -103,10 +103,8 @@ def process_output_format_a5(out, output_format, input_format):
     约束：
     - y支持: NCHW（x为NCHW时）或 NHWC（x为NHWC时）
     """
-    if output_format == "NHWC" and input_format == "NCHW":
+    if output_format == "NHWC":
         out = out.transpose((0, 2, 3, 1))
-    elif output_format == "NCHW" and input_format == "NHWC":
-        out = out.transpose((0, 3, 1, 2))
     
     return out
 
@@ -239,11 +237,6 @@ def conv2d_v2_golden(
             pad_val = int(pads)
             pad_top = pad_bottom = pad_left = pad_right = pad_val
     
-    output_dtypes = kwargs.get("output_dtypes", ["float32"])
-    output_dtype = output_dtypes[0]
-    output_formats = kwargs.get("output_formats", ["NCHW"])
-    output_format = output_formats[0]
-    
     input_torch = torch.from_numpy(x_np)
     weight_torch = torch.from_numpy(filter_np)
     bias_torch = torch.from_numpy(bias_np) if bias_np is not None else None
@@ -262,9 +255,14 @@ def conv2d_v2_golden(
         dilation=(dilation_h, dilation_w),
         groups=groups,
     ).numpy()
-    
+
+    output_dtypes = kwargs.get("output_dtypes", ["float32"])
+    output_dtype = output_dtypes[0]
+    output_formats = kwargs.get("output_formats", ["NCHW"])
+    output_format = output_formats[0]
+
     out = convert_output_dtype(out, output_dtype, enable_hf32)
     
-    out = process_output_format_a5(out, output_format, input_format)
+    out = process_output_format_a5(out, output_format)
     
     return out
