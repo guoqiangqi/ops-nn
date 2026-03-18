@@ -1069,8 +1069,6 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     uint32_t beginNumber = indicesNumber;
     uint32_t endNumber = indicesNumber + 1;
 
-    printf("lgyer +++++++++ %d - %d - %d", indices);
-
     __VEC_SCOPE__ {
         RegTensorType index;
         RegCastType indexCast;
