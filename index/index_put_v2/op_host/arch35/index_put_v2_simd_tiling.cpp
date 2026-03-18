@@ -35,7 +35,7 @@ const std::set<ge::DataType> SUPPORT_DTYPE = {ge::DT_BOOL};
 
 bool IndexPutV2SimdTiling::IsCapable()
 {
-    bool isContinuous = IsContinuous(indexedSizes_, indexedSizesNum);   // 为false表明不为[1,1,1,1,0,0]这种场景
+    bool isContinuous = IsContinuous(indexedSizes_, indexedSizesNum_);   // 为false表明不为[1,1,1,1,0,0]这种场景
     if (!isContinuous || nonIndexedDimSize_ < 256) {    // 为[1,1,1,1,0,0]且尾轴小于256B
         return false;
     }
@@ -278,7 +278,7 @@ void IndexPutV2SimdTiling::AutoTilingRowCol(int64_t& blockNumInRow, int64_t& blo
 }
 
 // 核间切UB
-ge::graphStatus IndexPutV2SimdTiling::DoUBTiling()
+void IndexPutV2SimdTiling::DoUBTiling()
 {
     int64_t availableUbsize =  ubSize_;
     int64_t minRows = 8;    // 经验值，后面再定，因为需要确保索引的效率，
@@ -299,7 +299,7 @@ ge::graphStatus IndexPutV2SimdTiling::DoUBTiling()
         }
     }
 
-    minRows = min(minRows, normalCoreRowsNum_);
+    minRows = std::min(minRows, normalCoreRowsNum_);
     tmp_buf = minRows * Ops::Base::CeilAlign(normalCoreColsNum_ * valueTypeSize, ubBlockSize) * doubleB
               + Ops::Base::CeilAlign(minRows * indicesTypeSize, ubBlockSize) * (rankDim * doubleB + 1);     // 处理minRows行value需要用到的UB空间
 
@@ -310,13 +310,13 @@ ge::graphStatus IndexPutV2SimdTiling::DoUBTiling()
         oneRowBuffer = Ops::Base::CeilAlign(normalCoreColsNum_ * valueTypeSize, ubBlockSize) * doubleB
                      + Ops::Base::CeilAlign(indicesTypeSize, ubBlockSize) * (rankDim * doubleB + 1);
         rowsFactor_ = availableUbsize / oneRowBuffer;       // 一次能够处理rowsFactor_行
-        rowsFactor_ = min(rowsFactor_, normalCoreRowsNum_);
+        rowsFactor_ = std::min(rowsFactor_, normalCoreRowsNum_);
     // 否则对列进行切分，按照128B向下对齐
     } else {
         rowsFactor_ = minRows;
         colsFactor_ = (availableUbsize - Ops::Base::CeilAlign(rowsFactor_ * indicesTypeSize, ubBlockSize) * (rankDim * doubleB + 1)) / rowsFactor_ / doubleB / valueTypeSize;
-        colsFactor_ = Ops::Base::FloorAlign(colsFactor_, 128 / valueTypeSize);
-        colsFactor_ = min(colsFactor_, normalCoreColsNum_);
+        colsFactor_ = Ops::Base::FloorAlign(colsFactor_, 128 / static_cast<int64_t>(valueTypeSize));
+        colsFactor_ = std::min(colsFactor_, normalCoreColsNum_);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -347,7 +347,7 @@ ge::graphStatus IndexPutV2SimdTiling::DoOpTiling()
     tailCoreRowsNum_ = indexLength_ - normalCoreRowsNum_ * (blockNumInRow_ - 1);
 
     normalCoreColsNum_ = Ops::Base::CeilDiv(nonIndexedLength_, blockNumInCol_);
-    blockNumInCol_ = Ops::Base::CeilDiv(nonindexLength_, normalCoreColsNum_);
+    blockNumInCol_ = Ops::Base::CeilDiv(nonIndexedLength_, normalCoreColsNum_);
     tailCoreColsNum_ = nonIndexLength_ - normalCoreColsNum_ * (blockNumInCol_ - 1);
 
     needCoreNum_ = blockNumInRow_ * blockNumInCol_;
