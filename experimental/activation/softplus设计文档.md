@@ -14,27 +14,31 @@
 
 ### 1.2.1 算子实现优化
 
-原 Softplus 算子为 TBE（Tensor Boost Engine）实现，仅支持 A5 等平台；本次优化基于 Ascend C 语言重新实现，适配 A2 的 AI Core 架构，通过更贴近硬件的指令使用与显式流水线调度，提升算子在 A2 上的性能表现与可维护性。
+原 Softplus 算子为 TBE（Tensor Boost Engine）实现；本次优化基于 Ascend C 语言重新实现，适配 A2 的 AI Core 架构，通过更贴近硬件的指令使用与显式流水线调度，提升算子在 A2 上的性能表现与可维护性。
 
 ### 1.2.2.1 TBE 算子支持的数据类型和数据格式
 
-- **数据类型**：FP16、FP32
+- **数据类型**：BF16、FP16、FP32
 
 - **数据格式**：ND
 
 - **不支持**：广播、int64、double 类型
 
-- **源码路径**：`/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl/dynamic/softplus.py`
+- **1、kernel实现**：`/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl/dynamic/softplus.py`
 
-- **算子信息库路径**：`/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_info/ai_core/softplus.ini`
+- **2、算子原型**：`/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl/dynamic/softplus.py`
 
-结合 aclnn 接口判断，上述文件为 TBE 版 Softplus 的参考实现与注册文件。
+- **3、算子信息库**：`/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/config/ascend910b`
+
+
 
 ### 1.2.2.2 TBE 算子实现逻辑和实现方案
 
-TBE 实现逻辑（为避免数值溢出，采用正负部分拆分 + ln2 修正）如下：
+
+
 
 1. 将输入 `x` 拆分为正部分和负部分：
+
 $$
 \begin{aligned}
 positive\_part &= \max(x, 0) \\
@@ -43,16 +47,19 @@ negative\_part &= \min(x, 0)
 $$
 
 2. 正部分计算：
+
 $$
 res\_positive = \log\left(e^{-positive\_part} + 1\right) + positive\_part
 $$
 
 3. 负部分计算：
+
 $$
 res\_negative = \log\left(e^{negative\_part} + 1\right)
 $$
 
 4. 合并结果并修正 ln2：
+
 $$
 final\_res = res\_positive + res\_negative - \ln 2
 $$
@@ -62,15 +69,43 @@ $$
 ### 1.2.2.3 TBE 算子实现流程图
 
 ```mermaid
-flowchart LR
-    A[输入张量 x] --> B{类型校验?}
-    B -->|FP16/FP32| C[正负部分拆分]
-    C --> D[正部分计算]
-    C --> E[负部分计算]
-    D --> F[结果合并 + ln2 修正]
-    E --> F
-    F --> G[输出张量 y]
-    B -->|其他类型| H[报错退出]
+flowchart TD
+    A["Softplus算子入口 softplus(x, y, kernel_name)"] --> B["读取输入shape和dtype"]
+    B --> C{"dtype是否合法"}
+    C -->|"BF16 / FP16 / FP32"| D["shape_refine并展平为一维shape_x"]
+    C -->|"非法类型"| Z["抛出参数检查错误"]
+
+    D --> E["创建TVM placeholder data"]
+    E --> F["进入softplus_compute"]
+
+    F --> G{"输入dtype是否为FP16且平台支持FP32 vexp"}
+    G -->|"是"| H["将input_x转为FP32计算"]
+    G -->|"否"| I["保持原dtype计算"]
+
+    H --> J["positive_part = vmaxs(x, 0)"]
+    I --> J
+
+    J --> K["negative_part = vmins(x, 0)"]
+    K --> L["pos_to_neg = vmuls(positive_part, -1)"]
+    L --> M["exp_pos = vexp(pos_to_neg)"]
+    M --> N["exp_add_one = vadds(exp_pos, 1)"]
+    N --> O["log_pos = vlog(exp_add_one)"]
+    O --> P["res_positive = vadd(log_pos, positive_part)"]
+
+    K --> Q["exp_neg = vexp(negative_part)"]
+    Q --> R["add_one = vadds(exp_neg, 1)"]
+    R --> S["res_negative = vlog(add_one)"]
+
+    P --> T["res_tmp = vadd(res_positive, res_negative)"]
+    S --> T
+
+    T --> U["res = vadds(res_tmp, -ln2)"]
+    U --> V{"原始dtype是否为FP16"}
+    V -->|"是"| W["将结果cast回FP16"]
+    V -->|"否"| X["保持当前dtype输出"]
+
+    W --> Y["auto_schedule并build生成TBE算子"]
+    X --> Y
 ```
 
 ---
@@ -87,33 +122,55 @@ flowchart LR
 
 4. **ops-nn 编译框架**：依赖开源仓 `ops-nn` 的 `build.sh` 脚本与 CMake 配置，完成算子编译与打包。
 
-## 2.2 内部适配模块
+## 2.2 内部组件依赖
 
 - 适配 `ops-nn` 的算子注册框架、Tiling 切分模块、aclnn 接口适配模块；
 
 - 无额外内部模块依赖，复用现有开源仓的基础设施。
 
+（一）功能实现要求
+1、与原 TBE 算子核心功能完全对齐，支持原算子对应的所有数据类型、数据格式；暂无需支持 int64、double 数据类型，暂无需支持广播操作。
+2、必须实现算子泛化功能，满足各类合法输入场景的计算需求，验收阶段将采用泛化数据进行验收。
+（二）性能要求
+1.算子整体性能需与原 TBE 实现算子持平；
+2.暂仅要求所有核参与计算场景下，性能不低于原 TBE 算子的 95%。
+3.如小shape无法达标（10us以下场景相差3us），提供性能仿真图和分析结论证明Ascend C实现与TBE完全一致或优于TBE实现。
+（三）精度要求
+算子计算精度需满足AscendOpTest工具默认阈值
+
+
 ## 2.3.1 AscendC 算子原型
 
-- **算子原型**：`Softplus(x: tensor) -> tensor`
+### 2.3.1.1 接口原型
 
-- **输入**：`x`（FP16/FP32，ND 格式，任意合法形状）
+`Softplus(x, y, kernel_name="softplus")`
 
-- **输出**：与输入形状、类型、格式完全一致的张量
+其中 AscendC 版本对外表现与 TBE/信息库保持一致，为单输入、单输出、无额外属性的逐元素算子。
 
-- **属性**：无额外属性参数
+### 2.3.1.2 原型设计
 
-## 2.3.2 AscendC 算子相关约束
+|名称|类别|是否必选|dtype|format|shape|说明|
+|---|---|---|---|---|---|---|
+|x|输入|是|bfloat16 / float16 / float32|ND|all|输入张量，支持静态shape、动态shape和动态rank|
+|y|输出|是|bfloat16 / float16 / float32|ND|与x一致|输出张量，shape、dtype、format与输入保持一致|
+|kernel_name|属性|否|string|N/A|标量|默认值为`softplus`，仅用于编译产物命名，不参与数值计算|
 
-除《Softplus 算子开发任务书》中明确不要求适配的部分外，其余与 TBE 算子保持对齐：
+### 2.3.1.3 原型约束
 
-- 仅支持 FP16、FP32 数据类型；
+- 算子语义：`y = log(exp(x) + 1)`；
+- 为增强数值稳定性，实际实现采用分段等价公式：
 
-- 仅支持 ND 数据格式；
+$$
+\begin{aligned}
+positive\_part &= \max(x, 0) \\
+negative\_part &= \min(x, 0) \\
+y &= \log(1 + e^{-positive\_part}) + positive\_part + \log(1 + e^{negative\_part}) - \ln 2
+\end{aligned}
+$$
 
-- 不支持广播、int64、double 类型；
+- 输出张量与输入张量一一对应，不涉及广播和跨元素归约；
+- 根据算子信息库，需支持 `dynamicCompileStatic`、`dynamicShapeSupport` 和 `dynamicRankSupport`。
 
-- 输入形状为任意合法 ND 形状，无额外特殊限制。
 
 ---
 
@@ -127,71 +184,97 @@ flowchart LR
 
 ### 3.2.1.1 分核策略
 
-Softplus 为逐元素算子，无维度间依赖，按输入张量总元素数在 A2 的可用 AI Core 核间进行均衡划分：
+Softplus 为逐元素算子，无维度间依赖，Host 侧将输入展平后按总元素数进行分核和切块：
 
-- 计算公式：`core_tile_num = total_elem / core_num`
-
-- 若存在余数，则由最后一个核处理剩余元素，保证整体负载尽量均衡。
+- 先根据输入 `shape` 和 `dtype` 计算总数据量 `totalLength` 与单元素字节数；
+- 再结合平台 `coreNum`、UB 大小、`BUFFER_NUM` 和 block 对齐要求计算单核建议处理长度；
+- 若 `totalLength` 可被核数整除，则所有核按等长数据块处理；
+- 若不可整除，则按照“大核 + 小核”模式，将余数块优先分配给前若干个核，避免最后一个核负载过高；
+- 每个核内部继续按 tile 拆分，形成 `tileNum`、`tileLength`、`lastTileLength` 等参数，供 kernel 侧循环处理。
 
 ### 3.2.1.2 数据分块和内存优化策略
 
-1. **分块规则**：根据 A2 AI Core 的单核可用 UB 内存（约 32KB）估算单块最大可处理元素数：  
+1. **分块规则**：Host 侧根据平台可用 UB 空间估算单次可搬运的数据量，并预留输入、输出及临时计算空间。Softplus 计算中需要保留正负分段结果、指数结果、对数结果等中间值，因此单 tile 的理论上限不能直接按“UB / 单输入字节数”估算，而是要结合临时张量个数折算。
 
-    - FP16：`max_tile_elem = 32768 / 2 = 16384`
+2. **对齐原则**：tile 长度按 block 大小对齐，保证 GM 拷贝、向量计算和回写都满足硬件对齐要求，减少尾块分支。
 
-    - FP32：`max_tile_elem = 32768 / 4 = 8192`
+3. **双缓冲策略**：采用 `BUFFER_NUM = 2` 的双缓冲，将当前 tile 的 `CopyIn`、上一 tile 的 `Compute`、再上一 tile 的 `CopyOut` 进行重叠，提高访存与计算并行度。
 
-2. **内存优化**：采用双缓冲（`BUFFER_NUM = 2`）策略，在 GM↔UB 数据搬运与计算之间形成流水线，既避免 UB 溢出，又提升整体流水线效率。
+4. **尾块处理**：当最后一个 tile 数据量不足一个完整 block 时，通过 `lastTileLength` 或 `tailTileLength` 单独描述，kernel 侧按尾块分支处理，保证动态 shape 下也能完整覆盖全部元素。
 
 ### 3.2.1.3 TilingKey 规划策略
 
-TilingKey 仅按数据类型（FP16/FP32）进行区分，通过模板参数 `schMode` 进行映射：
+TilingKey 按数据类型和实现分支进行规划：
 
-- `schMode = 0`：对应 FP16 调度分支
+- `schMode = 0`：`float16` 路径；
+- `schMode = 1`：`float32` 路径；
+- `schMode = 2`：`bfloat16` 路径。
 
-- `schMode = 1`：对应 FP32 调度分支
-
-不再引入额外调度模式分支，从而简化 Tiling 逻辑，降低调度复杂度。
+其中 `float16/bfloat16` 可根据硬件能力转为 `float32` 做中间计算后再回写，`float32` 路径直接进行向量计算。若目标硬件缺失关键 `exp/log/cast` 能力，则在 Host 侧提前报错退出，避免进入 kernel 后失败。
 
 ## 3.2.2 Kernel 侧设计
 
 ### 3.2.2.1 kernel 侧实现描述
 
-1. **数据搬移**：从 GM（全局内存）加载输入数据至 UB（本地缓冲区），使用双缓冲在 Load 与 Compute 之间交替，尽量隐藏内存访问延迟。  
-2. **核心计算**：严格复刻 TBE 的“正负部分拆分 + ln2 修正”逻辑，调用 Ascend C 提供的数学函数（如 `exp` / `log` / `fmax` / `fmin` 等），保证数值结果与 TBE 版本在目标精度范围内对齐。  
-3. **数据搬出**：将 UB 中的计算结果回写至 GM，同样结合双缓冲机制，实现计算与写回的并行化。  
-4. **流水线组织**：通过 TPipe 等机制组织 CopyIn、Compute、CopyOut 的流水线执行，最大化提升 A2 AI Core 的计算与访存重叠度。
+1. **初始化阶段**：kernel 根据 Host 下发的 tiling 数据完成全局地址初始化、核内偏移计算、队列与 TPipe 初始化，并确定当前核负责的数据范围。  
+2. **CopyIn 阶段**：从 GM 将本核当前 tile 的输入数据搬入 UB；若开启双缓冲，则在队列中申请下一块输入缓存。  
+3. **Compute 阶段**：在 UB 中执行与 TBE 对齐的数值稳定公式。典型步骤包括 `max/min` 分离正负区间、取反、`Exp`、加常数 1、`Log`、结果相加以及减去 `ln2`。  
+4. **精度转换阶段**：对 `float16`、`bfloat16` 输入，可先提升到 `float32` 完成主要数学运算，再转换回原始类型输出，以降低指数和对数运算带来的累计误差。  
+5. **CopyOut 阶段**：将 UB 中的结果按照原布局回写到 GM 的输出地址。  
+6. **循环推进阶段**：重复执行 `CopyIn -> Compute -> CopyOut`，直到本核 `tileNum` 个数据块全部处理完成。
 
 ### 3.2.2.2 AscendC 实现流程图
 
 ```mermaid
-flowchart LR
-    A[核函数启动] --> B[获取 Tiling 参数]
-    B --> C[双缓冲初始化]
-    C --> D{是否还有待处理数据?}
-    D -->|是| E[CopyIn: GM -> UB]
-    E --> F[Compute: 正负拆分 + ln2 修正]
-    F --> G[CopyOut: UB -> GM]
-    G --> H[双缓冲切换]
-    H --> D
-    D -->|否| I[核函数退出]
+flowchart TD
+    A["Kernel入口"] --> B["读取Host侧下发的tiling参数"]
+    B --> C["计算本核global offset和处理长度"]
+    C --> D["初始化TPipe / TQue / 双缓冲队列"]
+    D --> E{"当前核是否有待处理tile"}
+
+    E -->|"否"| Z["Kernel退出"]
+    E -->|"是"| F["CopyIn: 从GM搬运当前tile到UB"]
+
+    F --> G{"输入dtype"}
+    G -->|"BF16 / FP16"| H["Cast到FP32中间计算类型"]
+    G -->|"FP32"| I["直接进入FP32计算"]
+
+    H --> J["positive_part = Max(x, 0)"]
+    I --> J
+
+    J --> K["negative_part = Min(x, 0)"]
+    K --> L["pos_to_neg = Mul(positive_part, -1)"]
+    L --> M["exp_pos = Exp(pos_to_neg)"]
+    M --> N["log_pos = Log(exp_pos + 1)"]
+    N --> O["res_positive = log_pos + positive_part"]
+
+    K --> P["exp_neg = Exp(negative_part)"]
+    P --> Q["res_negative = Log(exp_neg + 1)"]
+
+    O --> R["res_tmp = res_positive + res_negative"]
+    Q --> R
+
+    R --> S["res = res_tmp - ln2"]
+    S --> T{"输出是否需要降精度"}
+
+    T -->|"是"| U["Cast回BF16或FP16"]
+    T -->|"否"| V["保持FP32结果"]
+
+    U --> W["CopyOut: UB结果写回GM"]
+    V --> W
+
+    W --> X["更新tile索引并切换buffer"]
+    X --> E
 ```
 
-### 3.2.2.3 AscendC 实现流程图与 TBE 流程图存在的差异点和原因
-
-|差异点|TBE 实现|Ascend C 实现|原因说明|
-|---|---|---|---|
-|调度方式|Python DSL 自动调度|显式流水线调度（TPipe）|Ascend C 为原生 AI Core 编程语言，可进行更细粒度的性能调优|
-|内存管理|TBE 内置内存接口|`aicore_malloc`/`aicore_free` 等接口|更贴近硬件，提供更灵活、可控的内存管理能力|
-|语言层面|Python DSL|C++/Ascend C|编译链路更短，执行效率与可维护性更优|
 
 ## 3.3 支持硬件
 
-仅支持 Atlas A2 训练系列（`soc_version = ascend910b`）。
+适配硬件：Atlas A2 训练系列产品
 
 ## 3.4 算子约束限制
 
-1. **数据类型**：仅支持 FP16、FP32；  
+1. **数据类型**：支持 BF16、FP16、FP32；  
 2. **数据格式**：仅支持 ND 格式；  
 3. **不支持**：广播、int64、double 类型；  
 4. **输入形状**：任意合法 ND 形状，无额外特殊限制。
