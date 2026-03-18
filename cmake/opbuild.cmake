@@ -31,20 +31,17 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
   get_filename_component(out_src_path ${out_src_path} REALPATH)
   # opbuild_gen_aclnn/opbuild_gen_aclnnInner/opbuild_gen_aclnnExc
   if(module_sources AND ENABLE_GEN_ACLNN)
-    set(in_srcs)
-    foreach(file ${module_sources})
-      execute_process(COMMAND bash -c "grep -E '(AddConfig|REGISTER_OP_AICORE_CONFIG|SetAscendConfig).*${ASCEND_COMPUTE_UNIT}' ${file}"
-        OUTPUT_VARIABLE op_supported)
-      if(op_supported)
-        list(APPEND in_srcs ${file})
-      endif()
-    endforeach()
-    if (in_srcs)
+    if (module_sources)
       npu_op_code_gen(
-        SRC ${in_srcs}
+        SRC ${module_sources}
         PACKAGE opbuild_gen_${prefix}
         OPTIONS OPS_PROTO_SEPARATE 1 OPS_PROJECT_NAME ${prefix} OPS_ACLNN_GEN ${need_gen_aclnn}
         OUT_DIR ${out_src_path}
+      )
+      execute_process(COMMAND bash -c "rm -fr ${out_src_path}/*.ini"
+        COMMAND 
+          ${CMAKE_COMMAND} -E env OPS_PROTO_SEPARATE=1 OPS_PROJECT_NAME=${prefix} OPS_ACLNN_GEN=${need_gen_aclnn}
+          OPS_PRODUCT_NAME=${ASCEND_COMPUTE_UNIT} ${OP_BUILD_TOOL} ${out_src_path}/libascend_all_ops.so ${out_src_path}
       )
     endif()
   else()
