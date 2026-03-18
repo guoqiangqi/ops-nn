@@ -14,10 +14,10 @@
  */
 
 #include "register/op_def_registry.h"
-#include "op_log.h"
+#include "log/log.h"
 #include "platform/platform_info.h"
 #include "tiling/tiling_api.h"
-#include "tiling/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "scatter_nd_update_tiling_910b.h"
 
 
