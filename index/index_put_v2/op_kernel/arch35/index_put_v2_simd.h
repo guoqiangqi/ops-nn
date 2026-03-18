@@ -20,9 +20,13 @@
 #include "op_kernel/platform_util.h"
 #include "op_kernel/math_util.h"
 #include "index_Put_v2_struct.h"
+#include "kernel_operator_list_tensor_intf.h"
 
 namespace IndexPutV2Simd {
 using namespace AscendC;
+
+constexpr uint32_t DOUBLE_BUFFER = 2;
+
 
 template<typename TX, typename TIDX>
 class IndexPutV2Simd {
