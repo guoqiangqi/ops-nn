@@ -25,8 +25,6 @@
 #include <sstream>
 #include <cctype>
 #include "auto_tiling_rt2.h"
-#include "runtime2_util.h"
-#include "op_const.h"
 #include "shape_utils.h"
 
 namespace optiling {

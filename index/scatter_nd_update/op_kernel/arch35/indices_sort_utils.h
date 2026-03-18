@@ -52,7 +52,7 @@ __aicore__ void IndexStatisticInt32(
     }
     uint16_t mainLoop = rowLen / INDICES_BUCKETS_SIZE;
     uint32_t tailNum = rowLen % INDICES_BUCKETS_SIZE;
-    uint16_t tailLoop = ops::CeilDiv(tailNum, static_cast<uint32_t>(64));
+    uint16_t tailLoop = Ops::Base::CeilDiv(tailNum, static_cast<uint32_t>(64));
     __VEC_SCOPE__
     {
         using namespace AscendC::MicroAPI;
@@ -146,7 +146,7 @@ __aicore__ void IndexStatisticInt64(
         lastDimShift = (bc1 != 1) ? lz : lz - 1; 
     }
     uint32_t dataLen = static_cast<uint32_t>(rowLen);
-    uint16_t loopSize = ops::CeilDiv(rowLen, 32L);
+    uint16_t loopSize = Ops::Base::CeilDiv(rowLen, 32L);
     __VEC_SCOPE__
     {
         using namespace AscendC::MicroAPI;

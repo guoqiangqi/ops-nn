@@ -21,10 +21,9 @@
 
 
 #include "register/op_impl_registry.h"
-#include "runtime_util.h"
-#include "op_util.h"
+#include "util/shape_util.h"
+#include "log/log.h"
 #include "op_log.h"
-#include "op_const.h"
 
 using namespace ge;
 namespace ops {
@@ -42,25 +41,25 @@ graphStatus InferDataType4ScatterNdUpdate(gert::InferDataTypeContext *context) {
 static ge::graphStatus InferShape4ScatterNdUpdate(gert::InferShapeContext* context) {
   OP_LOGD(context->GetNodeName(), "Begin to do ScatterNdUpdate Infershape.");
   const gert::Shape* var_shape = context->GetInputShape(SC_IN_VAR_IDX);
-  OPS_CHECK_NULL_WITH_CONTEXT(context, var_shape);
+  OP_CHECK_NULL_WITH_CONTEXT(context, var_shape);
 
   gert::Shape* output_shape = context->GetOutputShape(SC_OUT_VAR_IDX);
-  OPS_CHECK_NULL_WITH_CONTEXT(context, output_shape);
+  OP_CHECK_NULL_WITH_CONTEXT(context, output_shape);
 
-  if (IsUnknownRank(var_shape)) {
+  if (Ops::Base::IsUnknownRank(*var_shape)) {
     OP_LOGD(context->GetNodeName(), "input shape is UnknownRank, set output shape to (-2, )");
-    return SetUnknownRank(output_shape);
+    return Ops::Base::SetUnKnownShape(output_shape);
   }
 
   *output_shape = *var_shape;
 
-  OP_LOGD(context->GetNodeName(), "output_shape = %s.", ToString(*output_shape).c_str());
+  OP_LOGD(context->GetNodeName(), "output_shape = %s.", Ops::Base::ToString(*output_shape).c_str());
   OP_LOGD(context->GetNodeName(), "End to do ScatterNdUpdate Infershape.");
 
   return ge::GRAPH_SUCCESS;
 }
 
 // register infershape for ScatterNdUpdate op
-IMPL_OP_INFERSHAPE(ScatterNdUpdate).InferShape(InferShape4ScatterNdUpdate).InferDataType(InferDataType4ScatterNdUpdate);
+IMPL_OP(ScatterNdUpdate).InferShape(InferShape4ScatterNdUpdate).InferDataType(InferDataType4ScatterNdUpdate);
 
 }  // namespace ops

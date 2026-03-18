@@ -140,17 +140,17 @@ bool CalRunningParams(const gert::TilingContext* context, ScatterNdUpdateTilingD
                       const int64_t& maxIndice, const bool& shape_support_hp) {
   constexpr int64_t ub_depart_two = 2;
   auto compile_info = reinterpret_cast<const ScatterNdUpdateCompileInfo*>(context->GetCompileInfo());
-  OPS_CHECK_NULL_WITH_CONTEXT(context, compile_info);
-  OP_TILING_CHECK(compile_info->ub_size <= 0,
-                  VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ub_size <= 0 is not support"), return false);
-  OP_TILING_CHECK(compile_info->core_num <= 0,
-                  VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "core_num <= 0 is not support"),
+  OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
+  OP_CHECK_IF(compile_info->ub_size <= 0,
+                  OP_LOGE(context->GetNodeName(), "ub_size <= 0 is not support"), return false);
+  OP_CHECK_IF(compile_info->core_num <= 0,
+                  OP_LOGE(context->GetNodeName(), "core_num <= 0 is not support"),
                   return false);
-  OP_TILING_CHECK(compile_info->var_size <= 0,
-                  VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "var_size <= 0 is not support"),
+  OP_CHECK_IF(compile_info->var_size <= 0,
+                  OP_LOGE(context->GetNodeName(), "var_size <= 0 is not support"),
                   return false);
-  OP_TILING_CHECK(compile_info->indices_size <= 0,
-                  VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "indices_size <= 0 is not support"),
+  OP_CHECK_IF(compile_info->indices_size <= 0,
+                  OP_LOGE(context->GetNodeName(), "indices_size <= 0 is not support"),
                   return false);
 
   tilingdata->tiling_core_num = compile_info->core_num;
@@ -166,10 +166,10 @@ bool CalRunningParams(const gert::TilingContext* context, ScatterNdUpdateTilingD
 
   if (shape_support_hp && compile_info->support_hp) {
     auto src_td = context->GetInputDesc(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, src_td);
+    OP_CHECK_NULL_WITH_CONTEXT(context, src_td);
     ge::DataType var_dtype = src_td->GetDataType();
     src_td = context->GetInputDesc(1);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, src_td);
+    OP_CHECK_NULL_WITH_CONTEXT(context, src_td);
     ge::DataType indices_dtype = src_td->GetDataType();
     if (var_dtype == ge::DT_FLOAT && indices_dtype == ge::DT_INT32) {
       CalHPRuningParams(tilingdata, indicesNum, compile_info);
@@ -179,22 +179,22 @@ bool CalRunningParams(const gert::TilingContext* context, ScatterNdUpdateTilingD
 
   int64_t updateSizeByte = compile_info->var_size * tilingdata->updatesNum;
   int64_t halfUbSize = compile_info->ub_size / ub_depart_two;
-  OP_TILING_CHECK(
+  OP_CHECK_IF(
       halfUbSize < compile_info->var_size,
-      VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "halfUbSize less than var_size is not support"),
+      OP_LOGE(context->GetNodeName(), "halfUbSize less than var_size is not support"),
       return false);
-  OP_TILING_CHECK(tilingdata->indicesLastDim == 0,
-                  VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "indicesLastDim = 0 is not support"),
+  OP_CHECK_IF(tilingdata->indicesLastDim == 0,
+                  OP_LOGE(context->GetNodeName(), "indicesLastDim = 0 is not support"),
                   return false);
-  OP_TILING_CHECK(tilingdata->indicesLastDim == 0,
-                  VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "indicesLastDim = 0 is not support"),
+  OP_CHECK_IF(tilingdata->indicesLastDim == 0,
+                  OP_LOGE(context->GetNodeName(), "indicesLastDim = 0 is not support"),
                   return false);
-  OP_TILING_CHECK(varDataEachBlock == 0,
-                  VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "varDataEachBlock = 0 is not support"),
+  OP_CHECK_IF(varDataEachBlock == 0,
+                  OP_LOGE(context->GetNodeName(), "varDataEachBlock = 0 is not support"),
                   return false);
   int64_t halfUbIndicesNum = halfUbSize / compile_info->indices_size;
-  OP_TILING_CHECK(halfUbIndicesNum == 0,
-                  VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "halfUbIndicesNum = 0 is not support"),
+  OP_CHECK_IF(halfUbIndicesNum == 0,
+                  OP_LOGE(context->GetNodeName(), "halfUbIndicesNum = 0 is not support"),
                   return false);
   tilingdata->updatesLoopNum = tilingdata->updatesDataNum / (halfUbSize / compile_info->var_size);
   tilingdata->updatesLastNum = tilingdata->updatesDataNum % (halfUbSize / compile_info->var_size);
@@ -229,10 +229,10 @@ bool CalRunningParams(const gert::TilingContext* context, ScatterNdUpdateTilingD
   if (tilingdata->updatesDataNum < varDataEachBlock || tilingdata->tiling_core_num == 1 ) {
     tilingdata->coreNum = 1;
   } else {
-    tilingdata->indiceStep = ops::CeilDiv(maxIndice, compile_info->core_num);
+    tilingdata->indiceStep = Ops::Base::CeilDiv(maxIndice, compile_info->core_num);
     int64_t VarBlockNum = 32 / compile_info->var_size;
     tilingdata->indiceStep = ceil(float(tilingdata->indiceStep) / VarBlockNum) * VarBlockNum;
-    tilingdata->coreNum = ops::CeilDiv(maxIndice, tilingdata->indiceStep);
+    tilingdata->coreNum = Ops::Base::CeilDiv(maxIndice, tilingdata->indiceStep);
   }
   return true;
 }
@@ -241,7 +241,7 @@ bool CheckScatterNdUpdateTensorShape(const std::string& opType, const gert::Shap
                                      const gert::Shape& indices_shape, const gert::Shape& updates_shape,
                                      const gert::Shape& out_shape) {
   if (var_shape != out_shape) {
-    VECTOR_INNER_ERR_REPORT_TILIING(opType, "the length of var must be same as the length of output.");
+    OP_LOGE(opType, "the length of var must be same as the length of output.");
     return false;
   }
 
@@ -256,27 +256,27 @@ bool CheckScatterNdUpdateTensorShape(const std::string& opType, const gert::Shap
 static bool TIKTiling4ScatterNdUpdate(gert::TilingContext* context) {
   OP_LOGD(context->GetNodeName(), "TIKScatterNdUpdateTiling running begin");
   auto shape_var_input = context->GetInputShape(0);
-  OPS_CHECK_NULL_WITH_CONTEXT(context, shape_var_input);
+  OP_CHECK_NULL_WITH_CONTEXT(context, shape_var_input);
   const auto& var_shape = ops::EnsureNotScalar(shape_var_input->GetStorageShape());
   auto shape_indices_input = context->GetInputShape(1);
-  OPS_CHECK_NULL_WITH_CONTEXT(context, shape_indices_input);
+  OP_CHECK_NULL_WITH_CONTEXT(context, shape_indices_input);
   const auto& indices_shape = ops::EnsureNotScalar(shape_indices_input->GetStorageShape());
   auto shape_updates_input_ = context->GetInputShape(SHAPE_UPDATES_INDEX);
-  OPS_CHECK_NULL_WITH_CONTEXT(context, shape_updates_input_);
+  OP_CHECK_NULL_WITH_CONTEXT(context, shape_updates_input_);
   const auto& updates_shape = ops::EnsureNotScalar(shape_updates_input_->GetStorageShape());
   auto shape_output = context->GetOutputShape(0);
-  OPS_CHECK_NULL_WITH_CONTEXT(context, shape_output);
+  OP_CHECK_NULL_WITH_CONTEXT(context, shape_output);
   const auto& out_shape = ops::EnsureNotScalar(shape_output->GetStorageShape());
 
   OP_LOGD(context->GetNodeName(), "Tiling4ScatterNdUpdate is running.");
 
-  OP_TILING_CHECK(
+  OP_CHECK_IF(
       !CheckScatterNdUpdateTensorShape(context->GetNodeName(), var_shape, indices_shape, updates_shape, out_shape),
-      VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "CheckScatterNdUpdateTensorShape failed!"), return false);
+      OP_LOGE(context->GetNodeName(), "CheckScatterNdUpdateTensorShape failed!"), return false);
 
   bool shape_support_hp = (var_shape == VAR_HP_SHAPE) && (indices_shape == INDICES_HP_SHAPE);
   auto tilingdata = context->GetTilingData<ScatterNdUpdateTilingData>();
-  OPS_CHECK_NULL_WITH_CONTEXT(context, tilingdata);
+  OP_CHECK_NULL_WITH_CONTEXT(context, tilingdata);
   InitRunningParams(tilingdata);
   int64_t indicesNum = indices_shape.GetShapeSize();
   tilingdata->updatesNum = updates_shape.GetShapeSize();
@@ -297,8 +297,8 @@ static bool TIKTiling4ScatterNdUpdate(gert::TilingContext* context) {
       tilingdata->varOffset[i] = GetPartShapeSize(var_shape, i + 1, var_shape.GetDimNum());
     }
 
-    OP_TILING_CHECK(!CalRunningParams(context, tilingdata, indicesNum, maxIndice, shape_support_hp),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "CalRunningParams failed!"), return false);
+    OP_CHECK_IF(!CalRunningParams(context, tilingdata, indicesNum, maxIndice, shape_support_hp),
+                    OP_LOGE(context->GetNodeName(), "CalRunningParams failed!"), return false);
 
     OP_LOGD(context->GetNodeName(), tilingdata.ToString().c_str());
   }
@@ -312,10 +312,10 @@ static bool TIKTiling4ScatterNdUpdate(gert::TilingContext* context) {
 
 bool DSLTiling4ScatterNdUpdate(gert::TilingContext* context, const ScatterNdUpdateCompileInfo* compile_info) {
   OP_LOGD(context->GetNodeName(), "ScatterNdUpdateDSLTiling running");
-  OPS_CHECK_NULL_WITH_CONTEXT_RET(context, compile_info->dsl_compile_info, false);
+  OP_CHECK_NULL_WITH_CONTEXT(context, compile_info->dsl_compile_info, false);
   OpInfo scattermaxorrmin_info(compile_info->dsl_compile_info.get());
-  OP_TILING_CHECK(!DoAutoTiling(context, &scattermaxorrmin_info),
-                  VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "call DoAutoTiling failed"), return false);
+  OP_CHECK_IF(!DoAutoTiling(context, &scattermaxorrmin_info),
+                  OP_LOGE(context->GetNodeName(), "call DoAutoTiling failed"), return false);
   OP_LOGD("scattermaxorrmin", "scattermaxorrminDSLTiling end.");
   return true;
 }
@@ -323,7 +323,7 @@ bool DSLTiling4ScatterNdUpdate(gert::TilingContext* context, const ScatterNdUpda
 static ge::graphStatus Tiling4ScatterNdUpdate(gert::TilingContext* context) {
   OP_LOGD(context->GetNodeName(), "ScatterNdUpdateTiling running begin");
   auto compile_info = reinterpret_cast<const ScatterNdUpdateCompileInfo*>(context->GetCompileInfo());
-  OPS_CHECK_NULL_WITH_CONTEXT(context, compile_info);
+  OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
 
   if (compile_info->is_950) {
     OP_LOGD(context->GetNodeName(), "Tiling4ScatterNdAdd running ScatterNdUpdate tiling.");
@@ -343,12 +343,12 @@ static ge::graphStatus Tiling4ScatterNdUpdate(gert::TilingContext* context) {
   }
 
   if (compile_info->is_tik) {
-    OP_TILING_CHECK(!TIKTiling4ScatterNdUpdate(context),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "call TIKTiling failed"),
+    OP_CHECK_IF(!TIKTiling4ScatterNdUpdate(context),
+                    OP_LOGE(context->GetNodeName(), "call TIKTiling failed"),
                     return ge::GRAPH_FAILED);
   } else {
-    OP_TILING_CHECK(!DSLTiling4ScatterNdUpdate(context, compile_info),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "call DSLTiling failed"),
+    OP_CHECK_IF(!DSLTiling4ScatterNdUpdate(context, compile_info),
+                    OP_LOGE(context->GetNodeName(), "call DSLTiling failed"),
                     return ge::GRAPH_FAILED);
   }
   OP_LOGD(context->GetNodeName(), "ScatterNdUpdateTiling running end");
@@ -358,27 +358,27 @@ static ge::graphStatus Tiling4ScatterNdUpdate(gert::TilingContext* context) {
 ge::graphStatus TilingPrepareScatterNdUpdateForAscendC(gert::TilingParseContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Start init ScatterNdUpdate Tiling.");
-    auto compile_info = GetCompileInfoPtr<ScatterNdUpdateCompileInfo>(context);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, compile_info);
+    auto compile_info = reinterpret_cast<ScatterNdUpdateCompileInfo*>(context->GetCompileInfo());
+    OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
     auto platformInfo = context->GetPlatformInfo();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compile_info->core_num = ascendcPlatform.GetCoreNumAiv();
-    OP_TILING_CHECK((compile_info->core_num <= 0),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "Failed to core num."),
+    OP_CHECK_IF((compile_info->core_num <= 0),
+                    OP_LOGE(context->GetNodeName(), "Failed to core num."),
                     return ge::GRAPH_FAILED);
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compile_info->ub_size = static_cast<int64_t>(ubSize);
-    OP_TILING_CHECK((compile_info->ub_size <= 0),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "Failed to get ub size."),
+    OP_CHECK_IF((compile_info->ub_size <= 0),
+                    OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
                     return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus TilingPrepare4ScatterNdUpdate(gert::TilingParseContext* context) {
-  auto compile_info = GetCompileInfoPtr<ScatterNdUpdateCompileInfo>(context);
-  OPS_CHECK_NULL_WITH_CONTEXT(context, compile_info);
+  auto compile_info = reinterpret_cast<ScatterNdUpdateCompileInfo*>(context->GetCompileInfo());
+  OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
   auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
   auto socVersion = ascendcPlatform.GetSocVersion();
   compile_info->is_950 = IsRegbaseSocVersion(context);
@@ -389,43 +389,43 @@ static ge::graphStatus TilingPrepare4ScatterNdUpdate(gert::TilingParseContext* c
     return ge::GRAPH_SUCCESS;
   }
   std::unique_ptr<nlohmann::json> parsed_object_cinfo = GetCompileInfoJson(context);
-  OPS_CHECK_NULL_WITH_CONTEXT(context, parsed_object_cinfo);
+  OP_CHECK_NULL_WITH_CONTEXT(context, parsed_object_cinfo);
   if (ReadCompileItem(*parsed_object_cinfo, "is_tik", compile_info->is_tik)) {
     const nlohmann::json& vars = (*parsed_object_cinfo)["vars"];
-    OP_TILING_CHECK(vars.empty(), VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "get vars failed."),
+    OP_CHECK_IF(vars.empty(), OP_LOGE(context->GetNodeName(), "get vars failed."),
                     return ge::GRAPH_FAILED);
 
     uint32_t core_num = 0;
-    OP_TILING_CHECK(!GetTilingCoreNum(context, core_num),VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
+    OP_CHECK_IF(!GetTilingCoreNum(context, core_num),OP_LOGE(context->GetNodeName(),
                                                     "TilingPrepare4ScatterNdUpdate, get tiling core num failed"),
                     return ge::GRAPH_FAILED);
     compile_info->core_num = static_cast<int64_t>(core_num);
 
-    OP_TILING_CHECK(!ReadCompileItem(vars, "block_size", compile_info->block_size),
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "TilingPrepare4ScatterNdUpdate, get block_size error"),
+    OP_CHECK_IF(!ReadCompileItem(vars, "block_size", compile_info->block_size),
+        OP_LOGE(context->GetNodeName(), "TilingPrepare4ScatterNdUpdate, get block_size error"),
         return ge::GRAPH_FAILED); 
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         !ReadCompileItem(vars, "ub_size", compile_info->ub_size),
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "TilingPrepare4ScatterNdUpdate, get ub_size error"),
+        OP_LOGE(context->GetNodeName(), "TilingPrepare4ScatterNdUpdate, get ub_size error"),
         return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         !ReadCompileItem(vars, "var_size", compile_info->var_size),
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "TilingPrepare4ScatterNdUpdate, get var_size error"),
+        OP_LOGE(context->GetNodeName(), "TilingPrepare4ScatterNdUpdate, get var_size error"),
         return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(!ReadCompileItem(vars, "indices_size", compile_info->indices_size),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
+    OP_CHECK_IF(!ReadCompileItem(vars, "indices_size", compile_info->indices_size),
+                    OP_LOGE(context->GetNodeName(),
                                                     "TilingPrepare4ScatterNdUpdate, get indices_size error"),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         !ReadCompileItem(vars, "support_hp", compile_info->support_hp),
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "TilingPrepare4ScatterNdUpdate, get support_hp error"),
+        OP_LOGE(context->GetNodeName(), "TilingPrepare4ScatterNdUpdate, get support_hp error"),
         return ge::GRAPH_FAILED);
   } else {
     OP_LOGD(context->GetNodeName(), "will use scatter_nd_update AotoTiling");
     compile_info->dsl_compile_info = ParseAutoTiling(context, *parsed_object_cinfo);
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         compile_info->dsl_compile_info == nullptr,
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "Createscatter_nd_updateTilingHandler failed"),
+        OP_LOGE(context->GetNodeName(), "Createscatter_nd_updateTilingHandler failed"),
         return ge::GRAPH_FAILED);
 
     compile_info->is_tik = false;

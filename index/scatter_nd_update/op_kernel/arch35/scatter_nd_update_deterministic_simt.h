@@ -118,7 +118,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimt<PARAMS_T, INDICES_T, TYP
     }
     this->InitUpdateBuffer();
    
-    this->idxLoopSize = ops::CeilDiv(this->currBlockHandleIdx, static_cast<TYPE_T>(this->tiling_.indicesFactor));
+    this->idxLoopSize = Ops::Base::CeilDiv(this->currBlockHandleIdx, static_cast<TYPE_T>(this->tiling_.indicesFactor));
     this->indiceBlockOffSet = this->blockIdx * this->tiling_.eachCoreIndexCount;
     for (TYPE_T i = 0; i < this->idxLoopSize; i++) {
         this->indiceOffSet = this->indiceBlockOffSet + i * this->tiling_.indicesFactor;

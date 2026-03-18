@@ -18,7 +18,6 @@
 #include "platform/platform_info.h"
 #include "tiling/tiling_api.h"
 #include "tiling/tiling_base.h"
-#include "runtime2_util.h"
 #include "scatter_nd_update_tiling_910b.h"
 
 
