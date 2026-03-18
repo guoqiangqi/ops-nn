@@ -525,7 +525,7 @@ static bool CheckXWeightDimValue(const aclTensor* weight, int64_t kX, int64_t mX
             weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ && transposeWeight) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID,
-                "DAV3510 does not support w4 tranB when weight's dtype is FORMAT_FRACTAL_NZ!");
+                "DAV3510 does not support w4   tranB when weight's dtype is FORMAT_FRACTAL_NZ!");
             return false;
         }
     }
