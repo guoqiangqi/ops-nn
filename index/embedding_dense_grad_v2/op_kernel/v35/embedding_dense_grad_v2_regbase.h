@@ -649,6 +649,9 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         IDX_T curGradCount = noDupCount(i);
         IDX_T curIdx = indicesTensor(idxOffset);
         idxOffset = idxOffset + curGradCount;
+        if (curIdx == 235) {
+            printf("lgyer idx 235, block: %d, gradRowStart: %d, grad: %f, %f, %f, %f i: %d, curGradCount: %d", blockIdx_, gradRowStart, gradTensor(gradRowStart * gradColAlign), gradTensor((gradRowStart +1)* gradColAlign) , gradTensor((gradRowStart +2)* gradColAlign), gradTensor((gradRowStart +3)* gradColAlign),  i, curGradCount);
+        }
         if (curIdx != tiling_.paddingIdx && curIdx >= 0) {
             uint32_t resultRow = i * elewiseAligned_;
             LocalTensor<GRAD_T> outLocal = outTensor[resultRow];
@@ -705,6 +708,8 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         SetFlag<HardEvent::V_MTE3>(eventV_MTE3);
         WaitFlag<HardEvent::V_MTE3>(eventV_MTE3);
     }
+
+    printf("lgyer check copy out to wk, block:%d end %d - begin %d", blockIdx_, indicesTensor(0), indicesTensor(indexCountInBlock_));
 
     DataCopyPad(idxEndWsGm_, indicesTensor, copyIdxParam);
     DataCopyPad(idxEndFreqWsGm_, noDupCountTensor, copyIdxParam);
@@ -853,7 +858,6 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         PipeBarrier<PIPE_ALL>();
         ProcessSplitEltwiseAxis<true>(colBaseOffset);
         CopyIndicesToWs();
-
         SyncAll();
         if (tiling_.usedCoreNum > 1 && blockIdx_ < tiling_.blockNumForLastProcess) {
             event_t eventMTE3_MTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
@@ -899,10 +903,18 @@ __aicore__ inline bool EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
 {
     LocalTensor<IDX_T> indicesBeginTensor = inQueGrad_.template DeQue<IDX_T>();
     LocalTensor<IDX_T> indicesEndTensor = indicesBeginTensor[endOffset];
+    if (blockIdx_ == 0) {
+        printf("lgyer check copy in block:%d end %d - begin %d", blockIdx_, indicesEndTensor(0), indicesBeginTensor(0));
+    }
+
     GatherIndices(indicesBeginTensor, indicesEndTensor, indicesNumber);
 
     LocalTensor<uint8_t> cmpResult = indicesBuf_.Get<uint8_t>();
     Compare(cmpResult, indicesEndTensor, indicesBeginTensor, CMPMODE::EQ, indicesNumber);
+
+    for (uint32_t i = 0; i < indicesNumber; i++) {
+        printf("lgyer !!!!!!!!! block:%d print idx, i: %d, idx: %d - %d", blockIdx_, i, indicesEndTensor(i), indicesBeginTensor(i));
+    }
 
     inQueGrad_.template EnQue<IDX_T>(indicesBeginTensor);
 
@@ -1187,7 +1199,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     uint32_t totalIndicesNumber = tiling_.usedCoreNum * DOUBLE - 1; // End0, Begin1, End1 ... End(usedCore - 1)
     ReInitBuffer(totalIndicesNumber);
     CopyIndicesFromWs(indicesNumber, endOffset);
-
+    printf("lgyer !!!!!!!!!!!!!!! here\n");
     if (CheckHasSameIndices(indicesNumber, endOffset)) {  // 核间存在相同的索引
         int64_t arNum = 0;
         InterleaveIndices(totalIndicesNumber, endOffset);
@@ -1207,6 +1219,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         uint32_t gradColAlign = ops::CeilAlign(elewiseNormal_, static_cast<uint32_t>(ONE_BLK_SIZE / sizeof(CAST_T)));
 
         for (uint32_t i = 0; i < elewiseLoopNums_ - 1; i++) {
+            printf("lgyer block:%d, outerLoop i: %d", blockIdx_, i);
             CopyGradFromWs(totalIndicesNumber, elewiseNormal_, mainStride, colOffset);
             AddGradBetweenBlock(elewiseNormal_, gradColAlign, noDupCountTensor, arNum, totalIndicesNumber);
             this->template CopyOutGradWeight<false, false>(indicesTensor, noDupCountTensor, arNum, elewiseNormal_, colOffset, 0);
@@ -1216,6 +1229,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         elewiseAligned_ = ops::CeilAlign(elewiseTail_, copyGradAlign_);
         gradColAlign = ops::CeilAlign(elewiseTail_, static_cast<uint32_t>(ONE_BLK_SIZE / sizeof(CAST_T)));
         int64_t tailStride = DOUBLE * CACHE_LINE + gradLenInWs_ - elewiseTail_ * sizeof(CAST_T);
+        printf("lgyer block:%d, tail !!!!!!!!!!");
         CopyGradFromWs(totalIndicesNumber, elewiseTail_, tailStride, colOffset);
         AddGradBetweenBlock(elewiseTail_, gradColAlign, noDupCountTensor, arNum, totalIndicesNumber);
         this->template CopyOutGradWeight<false, false>(indicesTensor, noDupCountTensor, arNum, elewiseTail_, colOffset, 0);
