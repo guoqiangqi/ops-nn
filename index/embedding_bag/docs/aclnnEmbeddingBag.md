@@ -40,6 +40,7 @@
     maxIndices的shape为includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
     ```
   - <term>Ascend 950PR/Ascend 950DT</term>：
+    
     - 当mode为sum模式：
     ```
     output的shape为includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
@@ -183,7 +184,7 @@ aclnnStatus aclnnEmbeddingBag(
         <td>perSampleWeights</td>
         <td>输入</td>
         <td>指定样本权重。</td>
-        <td>仅在sum模式下，可以不是nullptr，其他模式必须为nullptr。</td>
+        <td> 非<term>Ascend 950PR/Ascend 950DT</term>产品，除sum模式外其他模式必须为nullptr。</td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>-</td>
         <td>0-2</td>
@@ -270,6 +271,7 @@ aclnnStatus aclnnEmbeddingBag(
         <td>-</td>
       </tr>
     </tbody></table>
+
 
     - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> indices仅支持0-1维, perSampleWeights仅支持1维 。
 
