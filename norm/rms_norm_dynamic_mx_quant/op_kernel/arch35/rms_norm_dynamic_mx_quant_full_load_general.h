@@ -1093,7 +1093,7 @@ public:
             for (uint16_t i = 0; i < mloops; i++) {
                 __ubuf__ int8_t* currInAddr = inLocalAddr + i * inStride;
                 __ubuf__ int8_t* currOutAddr = outLocalAddr + i * nNum;
-                for (uint16_t j = 0; j < nloops - 1; j++) {
+                for (uint16_t j = 0; j < static_cast<uint16_t>(nloops - 1); j++) {
                     AscendC::MicroAPI::DataCopyUnAlignPre(uIn, currInAddr);
                     AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                         inputRegTensor, uIn, currInAddr, vl_b8);
@@ -1134,7 +1134,7 @@ public:
             for (uint16_t i = 0; i < mloops; i++) {
                 __ubuf__ int8_t* currInAddr = inLocalAddr + i * nNum;
                 __ubuf__ int8_t* currOutAddr = outLocalAddr + i * outStride;
-                for (uint16_t j = 0; j < nloops - 1; j++) {
+                for (uint16_t j = 0; j < static_cast<uint16_t>(nloops - 1); j++) {
                     AscendC::MicroAPI::DataCopyUnAlignPre(uIn, currInAddr);
                     AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                         inputRegTensor, uIn, currInAddr, vl_b8);

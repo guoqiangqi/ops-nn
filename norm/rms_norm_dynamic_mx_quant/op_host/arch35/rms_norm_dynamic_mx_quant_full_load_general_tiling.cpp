@@ -79,6 +79,7 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
     tilingData_.set_mTailCores(mTailCores);
     tilingData_.set_numM(numM_);
     tilingData_.set_numN(numN_);
+    tilingData_.set_numNUbAligned(numNUbAligned);    
     tilingData_.set_mPerCore(mPerCore);
     tilingData_.set_mUbFactor(mUbFactor);
     tilingData_.set_colFlodFactor(colFlodFactor);
