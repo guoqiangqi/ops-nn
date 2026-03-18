@@ -25,7 +25,7 @@
 #include "../inc/platform.h"
 #include "../inc/load_store_utils.h"
 #include "scatter_nd_update_struct.h"
-#include "../scatter_common/v35/indices_sort_utils.h"
+#include "indices_sort_utils.h"
 
 namespace ScatterNdUpdate {
 using namespace AscendC;

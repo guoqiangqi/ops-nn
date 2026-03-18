@@ -18,6 +18,9 @@
  * \file scatter_nd_update_infershape.cpp
  * \brief ScatterNdUpdate InferShape RT2.0 implementation
  */
+
+
+#include "register/op_impl_registry.h"
 #include "runtime_util.h"
 #include "op_util.h"
 #include "op_log.h"
