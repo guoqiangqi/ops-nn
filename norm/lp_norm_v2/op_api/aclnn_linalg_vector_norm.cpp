@@ -69,20 +69,13 @@ static inline bool IsSocVersionSupportBf16()
     return curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch);
 }
 
-static inline bool CheckDtypeValid(const aclTensor* self, const op::DataType dtype, const aclTensor* out)
+static inline bool CheckDtypeConvertValid(const aclTensor* self, const op::DataType dtype, const aclTensor* out)
 {
     const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = DTYPE_SUPPORT_LIST_910B_C;
 
     OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(out, DTYPE_SUPPORT_LIST, return false);
-    OP_CHECK_DTYPE_NOT_MATCH(out, dtype, return false);
-    OP_CHECK(
-        CheckType(dtype, DTYPE_SUPPORT_LIST),
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "dtype %s not in dtype support list [%s].", op::ToString(dtype).GetString(),
-            op::ToString(DTYPE_SUPPORT_LIST).GetString()),
-        return false);
-    // 校验self的数据类型是否可转换为dtype
+
     op::DataType selfDtype = self->GetDataType();
     std::initializer_list<op::DataType> DTYPE_CONVERT_LIST;
     if (selfDtype == op::DataType::DT_FLOAT) {
@@ -101,6 +94,12 @@ static inline bool CheckDtypeValid(const aclTensor* self, const op::DataType dty
             op::ToString(selfDtype).GetString(), op::ToString(DTYPE_CONVERT_LIST).GetString(),
             op::ToString(dtype).GetString()),
         return false);
+    return true;
+}
+
+static inline bool CheckDtypeValid(const op::DataType dtype, const aclTensor* out)
+{
+    OP_CHECK_DTYPE_NOT_MATCH(out, dtype, return false);
     return true;
 }
 
@@ -217,7 +216,7 @@ static aclnnStatus CheckParams(InputParams& inputParams)
     CHECK_RET(
         CheckNotNull(inputParams.self, inputParams.ord, inputParams.dims, inputParams.out), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(
-        CheckDtypeValid(inputParams.self, op::ToOpDataType(inputParams.dtype), inputParams.out),
+        CheckDtypeValid(op::ToOpDataType(inputParams.dtype), inputParams.out),
         ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckPromoteType(inputParams.self, inputParams.out), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckDimsValue(inputParams.self, inputParams.dims), ACLNN_ERR_PARAM_INVALID);
@@ -244,12 +243,23 @@ static aclnnStatus aclnnLinalgVectorA3(const aclTensor* selfContiguous, InputPar
     auto epsilon = static_cast<float>(0);
 
     const aclTensor* normOut;
-    if(CheckOrdValue(inputParams.ord)) {
+    bool isPromoteValid = CheckDtypeConvertValid(inputParams.self, op::ToOpDataType(inputParams.dtype), inputParams.out);
+    bool isOrdValid = CheckOrdValue(inputParams.ord);
+    if(isOrdValid && isPromoteValid) {
         op::DataType promoteType = op::PromoteType(inputParams.self->GetDataType(), inputParams.out->GetDataType());
         auto selfContiguousCast = l0op::Cast(selfContiguous, promoteType, executor);
         CHECK_RET(selfContiguousCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         normOut = l0op::LpNormV2(selfContiguousCast, selfContiguousCast, CalculateOrdValue(inputParams.ord), inputParams.dims, inputParams.keepDims, epsilon, executor);
+        CHECK_RET(normOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else if (CheckOrdValue(inputParams.ord) && !isPromoteValid) {
+        auto selfContiguousCast = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, executor);
+        CHECK_RET(selfContiguousCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        normOut = l0op::LpNormV2(selfContiguousCast, selfContiguousCast, CalculateOrdValue(inputParams.ord), inputParams.dims, inputParams.keepDims, epsilon, executor);
+        CHECK_RET(normOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        normOut = l0op::Cast(normOut, inputParams.out->GetDataType(), executor);
         CHECK_RET(normOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {
         auto selfContiguousCast = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, executor);
