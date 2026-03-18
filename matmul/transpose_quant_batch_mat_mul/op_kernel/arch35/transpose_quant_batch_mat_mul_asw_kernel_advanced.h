@@ -264,13 +264,13 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
                         DequantCompute();
                         NotifyCube();
                     }
+                    // 由于vec最后一次会通过NotifyCube多发一次硬同步，所以cube侧需要额外加一次硬同步
+                    if ASCEND_IS_AIC {
+                        if (block_.offset_.batchOffset == tilingData_->cBatchDimAll - 1 && isVecSetSyncCom) {
+                            WaitForVector();
+                        }
+                    }
                 }
-            }
-        }
-        // 由于vec最后一次会通过NotifyCube多发一次硬同步，所以cube侧需要额外加一次硬同步
-        if ASCEND_IS_AIC {
-            if (block_.offset_.batchOffset == tilingData_->cBatchDimAll - 1 && isVecSetSyncCom) {
-                WaitForVector();
             }
         }
     }
