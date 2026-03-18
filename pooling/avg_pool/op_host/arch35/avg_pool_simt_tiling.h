@@ -21,10 +21,6 @@
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_base.h"
-//#include "op_tiling_util.h"
-//#include "runtime/runtime2_util.h"
-//#include "auto_tiling_rt2.h"
-//#include "register/op_compile_info_base.h"
 #include "pooling/avg_pool/op_host/avg_pool_tiling_common.h"
 #include "pooling/avg_pool/op_kernel/arch35/avg_pool_struct.h"
 
@@ -58,21 +54,6 @@ public:
     uint64_t ubSize = 0;
 };
 
-
-// class MaxPoolSimtTiling : public PoolSimtTiling
-// {
-// public:
-//     explicit MaxPoolSimtTiling(gert::TilingContext* context) : PoolSimtTiling(context)
-//     {
-//     }
-//     ~MaxPoolSimtTiling() override
-//     {
-//     }
-
-// private:
-//     ge::graphStatus GetPlatformInfo() override;
-//     ge::graphStatus GetShapeAttrsInfo() override;
-// };
 
 class AvgPoolSimtTiling : public PoolSimtTiling
 {

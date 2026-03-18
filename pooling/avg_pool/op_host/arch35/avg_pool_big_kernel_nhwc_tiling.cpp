@@ -9,13 +9,12 @@
  */
 
 /*!
- * \file pool_3d_big_kernel_ndhwc_tiling.cpp
+ * \file avg_pool_big_kernel_nhwc_tiling.cpp
  * \brief big kernel imply for pool_3d ndhwc format
  */
 
 #include "log/log.h"
 #include "util/math_util.h"
-//#include "op_kernel/platform_util.h"  //#include "inc/platform.h"
 #include "platform_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "avg_pool_big_kernel_nhwc_tiling.h"

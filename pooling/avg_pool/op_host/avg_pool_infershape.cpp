@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file avgpool_infershape.cpp
+ * \file avg_pool_infershape.cpp
  * \brief
  */
 #include "avg_pool_infershape_common.h"

@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file avg_pool.cpp
+ * \file avg_pool_def.cpp
  * \brief
  */
 #include "register/op_def_registry.h"

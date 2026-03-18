@@ -9,31 +9,12 @@
  */
 
 /*!
- * \file avg_pool.cc
+ * \file avg_pool_tiling_arch35.cpp
  * \brief tiling function of avg_pool
  */
-// #include <map>
-// #include <nlohmann/json.hpp>
-// #include <string>
-
-// #include "cube_tiling_new.h" // test for delete
-// #include "cube_tiling.h"  // test for delete
-// #include "error_log.h"
-// #include "error_util.h"
-// #include "graph/debug/ge_log.h"
-// #include "graph/node.h"
-// #include "graph/op_desc.h"
-// #include "graph/utils/op_desc_utils.h"
-// #include "graph/utils/type_utils.h"
-// #include "op_log.h"
-// #include "op_tiling.h"
-// #include "op_tiling_util.h"
-
 #include <vector>
 #include "register/op_impl_registry.h"
-//#include "auto_tiling_context.h"
 #include "pooling/avg_pool/op_host/avg_pool_tiling_common.h"
-//#include "runtime/runtime2_util.h"
 
 struct CubeTilingCommonParseInfo {
     int32_t fmapC1 = 0;
