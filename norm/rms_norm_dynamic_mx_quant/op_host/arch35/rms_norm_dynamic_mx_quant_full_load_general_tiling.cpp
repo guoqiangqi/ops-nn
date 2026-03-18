@@ -37,7 +37,9 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
     powerFactor = std::pow(2, powerFactor); 
 
     int64_t colFlodFactor = powerFactor;
-    int64_t  colFlodFactorAlignedVl = (colFlodFactor + VL_FP32 -1)/VL_FP32;
+
+    int64_t binAddVls = (colFlodFactor + VL_FP32 -1)/VL_FP32;
+    int64_t binAddTmpLen =(binAddVls + B32_BLOCK_NUM - 1) / B32_BLOCK_NUM * B32_BLOCK_NUM;
 
     int64_t mxBlockSize = MX_BLOCK_SIZE; // numN_ < blockSize ? numN_ : MX_BLOCK_SIZE;
     int64_t totalNMxBlockAligned = (numN_ + MX_BLOCK_SIZE - 1) / MX_BLOCK_SIZE * MX_BLOCK_SIZE;
@@ -61,7 +63,7 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
     constexpr int64_t FP16_BYTES = 2;
 
     int64_t mUbFactorMax = (ubSize_ - gammaBetaUbSize - blockAlignReserve - 3 * totalNMxBlockAligned * DOUBLE_BUFFER) /
-                           (totalNMxBlockAligned * DOUBLE_BUFFER * FP16_BYTES + colFlodFactorAlignedVl * FP32_BYTES +
+                           (totalNMxBlockAligned * DOUBLE_BUFFER * FP16_BYTES + binAddTmpLen * FP32_BYTES +
                             FP32_BYTES * 3 + Mx_BLOCK_NUM_PROC_ONCE * mxBlockSize * 4 +
                             totalNMxBlockAligned * FP16_BYTES + totalNMxBlockAligned * DOUBLE_BUFFER +
                             totalNMxBlockNumAlignedTwo * FP16_BYTES * (4 + needPadScale) + totalNMxBlockAligned);

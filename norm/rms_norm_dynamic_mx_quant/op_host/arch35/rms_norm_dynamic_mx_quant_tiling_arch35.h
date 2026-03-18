@@ -52,6 +52,7 @@ constexpr int64_t UB_BLOCK_SIZE = 32;
 constexpr int64_t  VL_FP32 = 64;
 constexpr int64_t TWO = 2;
 constexpr int64_t BLOCK_SIZE = 32;
+constexpr int64_t B32_BLOCK_NUM = 8;
 constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr int64_t RESERVED_UB_SIZE = 2048;
 constexpr int64_t FULL_LOAD_THRESHOLD = 4096;
