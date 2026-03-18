@@ -76,7 +76,51 @@ protected:
         }
     }
 
+    __aicore__ inline void LoadDataToUbContinuoues(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize) {
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(colSize * rowSize * sizeof(T)), 0, 0, 0};
+        DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+        if constexpr (std::is_same<T, U>::value) {
+            DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
+        } else {
+            auto srcUbLocalT = std::is_same<T, int64_t>::value ? 
+                this->srcUbLocal.template ReinterpretCast<T>() :
+                this->srcUbLocal.template ReinterpretCast<T>()[CACHE_CAPACITY];
+            DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
+            PIPE_MTE2_S();
+            if constexpr (std::is_same<T, bool>::value) {
+                Cast(this->srcUbLocal, srcUbLocalT.template ReinterpretCast<uint8_t>(), RoundMode::CAST_NONE, rowSize * colSize);
+            } else {
+                Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, rowSize * colSize);
+            }
+            PIPE_V_S();
+        }
+        if (colSize % 32 != 0) {
+            // 分散开
+            auto colSizeAligned = (colSize + 32 - 1) / 32 * 32;
+            auto gatherIndices = this->dstUbLocal.template ReinterpretCast<int32_t>();
+            for (uint32_t i = 0; i < 16; i++) {
+                CreateVecIndex(gatherIndices[i * colSizeAligned], (int32_t)(i * colSize), colSizeAligned);
+            }
+            PIPE_V_S();
+            auto gatherTimes = rowSize / 16;
+            auto gatherLeft = rowSize % 16;
+            for (uint32_t i = 0; i <= gatherTimes; i++) {
+                if (i == gatherTimes && gatherLeft == 0) {
+                    break;
+                }
+                auto gatherNums = (i == gatherTimes ? gatherLeft : 16) * colSizeAligned;
+                // Gather()
+            }
+        }
+    }
+
     __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
+        if (rowLength == colSize && (colSize <= 96 || colSize % 32 == 0)) {
+            // mte2连续搬运
+            this->LoadDataToUbContinuoues(srcOffset, rowSize, colSize);
+            return;
+        }
+
         uint32_t colSizeAligned = (colSize + 32 - 1) / 32 * 32;
         uint32_t dstStride = (colSizeAligned - colSize);
         uint32_t aligned = 32 / sizeof(T);

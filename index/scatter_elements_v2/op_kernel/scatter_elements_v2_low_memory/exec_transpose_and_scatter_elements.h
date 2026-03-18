@@ -117,7 +117,7 @@ public:
 
 
         } else {
-            // this->ProcessMiddleDimBatchSizeMore();
+            this->ProcessMiddleDimBatchSizeMore();
             // 调试代码
             // using V = typename std::conditional<
             //       std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
@@ -229,6 +229,10 @@ public:
         auto partSize = this->indicesDim1 / targetParts; // 每个part的大小
         auto extraSize = this->indicesDim1 % targetParts; // 额外的大小
 
+        targetParts = 1;
+        partSize = 128;
+        extraSize = 0;
+
         using V = typename std::conditional<
                   std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
                   half,
@@ -299,14 +303,14 @@ public:
             }
             SyncAll();
             
-            // // 执行scatter
-            // scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
-            // scatterElements.SetXInfo(tileSize, this->xDim0);
-            // scatterElements.SetIndicesInfo(tileSize, this->indicesDim0);
-            // scatterElements.SetUpdatesInfo(tileSize, this->updatesDim0);
-            // scatterElements.SetCoreNums(this->coreNums);
-            // scatterElements.Process();
-            // SyncAll();
+            // 执行scatter
+            scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
+            scatterElements.SetXInfo(tileSize, this->xDim0);
+            scatterElements.SetIndicesInfo(tileSize, this->indicesDim0);
+            scatterElements.SetUpdatesInfo(tileSize, this->updatesDim0);
+            scatterElements.SetCoreNums(this->coreNums);
+            scatterElements.Process();
+            SyncAll();
             
             // 转置回来
             coreId = 0;
