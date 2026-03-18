@@ -152,6 +152,10 @@ if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
 endif()
 
 add_category_subdirectory()
+# Add fixpipe fusion passes
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/fixpipe/op_graph/fusion_pass/CMakeLists.txt")
+  add_subdirectory(fixpipe/op_graph/fusion_pass)
+endif()
 
 if(ENABLE_TEST)
   if(UT_TEST_ALL OR OP_GRAPH_UT)
