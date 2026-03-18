@@ -265,7 +265,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ScalarCo
     hGradInputActual_ = hEndRightCornerIdx_ - hStLeftCornerIdx_;
     wGradInputActual_ = wEndRightCornerIdx_ - wStLeftCornerIdx_;
 
-    highAxisAligned_ = CeilAlign(highAxisActual_, static_cast<int64_t>(TRANS_ADDR_LEN));
+    // 和 adaptive_max_pool3d 一样：固定 full-lane 行数
+    highAxisAligned_ = highAxisInner_;
     wGradInputAligned_ = CeilAlign(wGradInputActual_, static_cast<int64_t>(MAX_DATA_NUM_IN_ONE_BLOCK));
 
     inputColNum_ = dGradInputActual_ * hGradInputActual_ * wGradInputAligned_;
@@ -286,7 +287,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyIn()
     LocalTensor<T> gradInputLocal = inputQue_.AllocTensor<T>();
     Duplicate(gradInputLocal, (T)0, gradInputBufferSize_ / sizeof(T));
 
-    int64_t gradInputGmOffset =
+    const int64_t gradInputGmOffset =
         highAxisGradInputOffset_ + dAxisGradInputOffset_ + hAxisGradInputOffset_ + wAxisGradInputOffset_;
 
     DataCopyExtParams paramsIn = {
@@ -300,6 +301,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyIn()
 
     LoopModeParams loopModeParams;
     loopModeParams.loop1Size = dGradInputActual_;
+    // 只搬有效 highAxisActual_，tail 剩余部分靠 Duplicate(0) 保持为 0
     loopModeParams.loop2Size = highAxisActual_;
     loopModeParams.loop1SrcStride = hGradInput_ * wGradInput_ * sizeof(T);
     loopModeParams.loop2SrcStride = dGradInput_ * hGradInput_ * wGradInput_ * sizeof(T);
@@ -416,6 +418,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInp
     LocalTensor<T> srcLocal = inputQue_.DeQue<T>();
     LocalTensor<T> dstLocal = maxQue_.AllocTensor<T>();
 
+    // 为了和 maxpool 语义一致，目标缓冲区先清零，tail 行保持 0
+    Duplicate(dstLocal, (T)0, outputBufferSize_ / sizeof(T));
+
     if constexpr (IsSameType<T, float>::value) {
         this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
     } else {
@@ -462,6 +467,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::VecAccum
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute()
 {
+    // 固定 full-lane 行数进行转置
     TransInput(static_cast<uint32_t>(highAxisAligned_), static_cast<uint32_t>(inputColNum_));
 
     LocalTensor<T> srcLocal = maxQue_.DeQue<T>();
@@ -598,6 +604,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyOut(
     const int64_t dhwInStride = outputRowNumAligned_;
 
     LoopModeParams loopModeParams;
+    // 只写回有效 highAxisActual_
     loopModeParams.loop1Size = dOutputActual_;
     loopModeParams.loop2Size = highAxisActual_;
     loopModeParams.loop1SrcStride = hOutputActual_ * wOutputAligned_ * sizeof(T);
