@@ -425,8 +425,8 @@ private:
         pipe->InitBuffer(logAlpha1Buf, alphaLengthAlign * FLOAT_SIZE);
         pipe->InitBuffer(logAlpha2Buf, alphaLengthAlign * FLOAT_SIZE);
         pipe->InitBuffer(logAlpha3Buf, alphaLengthAlign * FLOAT_SIZE);
-        pipe->InitBuffer(inlogAlphaBuf, alphaTailSizeAlign * FLOAT_SIZE);
-        pipe->InitBuffer(outLogAlphaBuf, alphaTailSizeAlign * sizeof(TProb));
+        pipe->InitBuffer(inlogAlphaBuf, alphaLengthAlign * FLOAT_SIZE);
+        pipe->InitBuffer(outLogAlphaBuf, alphaLengthAlign * sizeof(TProb));
         pipe->InitBuffer(gtAlpha1MaskBuf, maskNumAlpha);
         pipe->InitBuffer(maxAlphaBuf, alphaLengthAlign * FLOAT_SIZE);
         pipe->InitBuffer(allZeroBuf, BLOCK_BYTES);
@@ -672,17 +672,16 @@ private:
             logProbBlank = logProbBlankTensor.GetValue(0);
         }
         if (t == 0) {
-            int64_t firstChar = targetsTensor.GetValue(0);
-            SToMTE2Sync();
-            CopyInlogProbFirst(batchOffsetProb, t, firstChar);
             Duplicate<float>(logAlphaTensor, -INFINITY, alphaTailSizeAlign);
-            VToSSync();
-            if (std::is_same<TProb, bfloat16_t>::value) {
-                logProbFirstChar = ToFloat(logProbFirstTensor.GetValue(0));
-            } else {
-                logProbFirstChar = logProbFirstTensor.GetValue(0);
-            }
             if (targetLength > 0) {
+                int64_t firstChar = targetsTensor.GetValue(0);
+                SToMTE2Sync();
+                CopyInlogProbFirst(batchOffsetProb, t, firstChar);
+                if (std::is_same<TProb, bfloat16_t>::value) {
+                    logProbFirstChar = ToFloat(logProbFirstTensor.GetValue(0));
+                } else {
+                    logProbFirstChar = logProbFirstTensor.GetValue(0);
+                }
                 logAlphaTensor.SetValue(1, logProbFirstChar);
             }
             logAlphaTensor.SetValue(0, logProbBlank);
