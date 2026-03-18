@@ -49,7 +49,7 @@ public:
 private:
     AscendC::TPipe *pipe_;
     AscendC::GlobalTensor<VALUE_T> origx_;
-    AscendC::GlobalTensor<VALUE_T> origy_;
+    // AscendC::GlobalTensor<VALUE_T> origy_;
     AscendC::GlobalTensor<VALUE_T> grad_;
     AscendC::GlobalTensor<INDICES_T> argmax_;
     AscendC::GlobalTensor<VALUE_T> y_;
@@ -64,7 +64,7 @@ template <typename VALUE_T, typename INDICES_T, int64_t Format_T, typename OFFSE
 __aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T, OFFSET_T>::Init(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grad, GM_ADDR y, GM_ADDR workspace)
 {
     origx_.SetGlobalBuffer((__gm__ VALUE_T*)(orig_x));
-    origy_.SetGlobalBuffer((__gm__ VALUE_T*)(orig_y));
+    // origy_.SetGlobalBuffer((__gm__ VALUE_T*)(orig_y));
     grad_.SetGlobalBuffer((__gm__ VALUE_T *)(grad));
     y_.SetGlobalBuffer((__gm__ VALUE_T *)(y));
     argmax_.SetGlobalBuffer((__gm__ INDICES_T*)(workspace));
@@ -85,7 +85,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolNchw(const in
                                                                                 const int64_t width, const int32_t outputHeight, const int32_t outputWidth, 
                                                                                 const int32_t kernelH, const int32_t kernelW, const int32_t strideH, const int32_t strideW, 
                                                                                 const int32_t padH, const int32_t padW, const int32_t dilationH, const int32_t dilationW,
-                                                                                __gm__ VAL_T* topData, __gm__ IDX_T* topMask, int32_t blockIdx, int32_t blockNum, FASTDIV_T m0, FASTDIV_T shift0,
+                                                                                __gm__ IDX_T* topMask, int32_t blockIdx, int32_t blockNum, FASTDIV_T m0, FASTDIV_T shift0,
                                                                                 FASTDIV_T m1, FASTDIV_T shift1)
 {
     for (FASTDIV_T index = blockIdx * Simt::GetThreadNum() + Simt::GetThreadIdx(); index < count;
@@ -115,7 +115,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolNchw(const in
                 CycleUpdate<VAL_T, PROCESS_T>(val, idxOffset, &maxVal, &maxIdx);
             }
         }
-        topData[index] = static_cast<VAL_T>(maxVal);
+        simt::print("idx:%d val:%d", index, maxIdx);
         topMask[index] = static_cast<IDX_T>(maxIdx);
     }
 }
@@ -125,7 +125,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolNhwc(const in
                                                                                const int64_t height, const int64_t width, const int32_t outputHeight, const int32_t outputWidth, 
                                                                                const int32_t kernelH, const int32_t kernelW, const int32_t strideH, const int32_t strideW, 
                                                                                const int32_t padH, const int32_t padW, const int32_t dilationH, const int32_t dilationW,
-                                                                               __gm__ VAL_T* topData, __gm__ IDX_T* topMask, int32_t blockIdx, int32_t blockNum, FASTDIV_T m0, FASTDIV_T shift0,
+                                                                               __gm__ IDX_T* topMask, int32_t blockIdx, int32_t blockNum, FASTDIV_T m0, FASTDIV_T shift0,
                                                                                FASTDIV_T m1, FASTDIV_T shift1, FASTDIV_T m2, FASTDIV_T shift2)
 {
     for (FASTDIV_T index = blockIdx * Simt::GetThreadNum() + Simt::GetThreadIdx(); index < count;
@@ -158,7 +158,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolNhwc(const in
                 CycleUpdate<VAL_T, PROCESS_T>(val, idxOffset, &maxVal, &maxIdx);
             }
         }
-        topData[index] = static_cast<VAL_T>(maxVal);
         topMask[index] = static_cast<IDX_T>(maxIdx);
     }
 }
@@ -319,46 +318,46 @@ __aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T, OFFSET_T>::
     auto indicesData = (__gm__ INDICES_T*)argmax_.GetPhyAddr();
     int64_t totalSize = nbatch * inputChannel * outputHeight * outputWidth;
     if constexpr (Format_T == 0 && std::is_same<OFFSET_T, int32_t>::value) {
-        uint32_t m_[3] = {1, 1, 1};
-        uint32_t shift_[3] = {1, 1, 1};
+        uint32_t m_[2] = {1, 1};
+        uint32_t shift_[2] = {1, 1};
         GetUintDivMagicAndShift(m_[DIM_0], shift_[DIM_0], static_cast<uint32_t>(outputWidth));
         GetUintDivMagicAndShift(m_[DIM_1], shift_[DIM_1], static_cast<uint32_t>(outputHeight));
         Simt::VF_CALL<MaxPoolNchw<VALUE_T, INDICES_T, int32_t, uint32_t>>(Simt::Dim3(THREAD_DIM),
                                                                         totalSize, inputData, inputHeight, inputWidth, outputHeight,
                                                                         outputWidth, kH, kW, dH, dW, padH, padW,
-                                                                        dilationH, dilationW, outputData, indicesData, blockIdx_, blockNum_,
+                                                                        dilationH, dilationW, indicesData, blockIdx_, blockNum_,
                                                                         m_[DIM_0], shift_[DIM_0], m_[DIM_1], shift_[DIM_1]);
     } else if constexpr (Format_T == 1 && std::is_same<OFFSET_T, int32_t>::value) {
-        uint32_t m_[4] = {1, 1, 1, 1};
-        uint32_t shift_[4] = {1, 1, 1, 1};
+        uint32_t m_[3] = {1, 1, 1};
+        uint32_t shift_[3] = {1, 1, 1};
         GetUintDivMagicAndShift(m_[DIM_0], shift_[DIM_0], static_cast<uint32_t>(inputChannel));
         GetUintDivMagicAndShift(m_[DIM_1], shift_[DIM_1], static_cast<uint32_t>(outputWidth));
         GetUintDivMagicAndShift(m_[DIM_2], shift_[DIM_2], static_cast<uint32_t>(outputHeight));
         Simt::VF_CALL<MaxPoolNhwc<VALUE_T, INDICES_T, int32_t, uint32_t>>(Simt::Dim3(THREAD_DIM),
                                                                         totalSize, inputData, inputChannel, inputHeight, inputWidth, outputHeight,
                                                                         outputWidth, kH, kW, dH, dW, padH, padW, 
-                                                                        dilationH, dilationW, outputData, indicesData, blockIdx_, blockNum_, m_[DIM_0], shift_[DIM_0],
+                                                                        dilationH, dilationW, indicesData, blockIdx_, blockNum_, m_[DIM_0], shift_[DIM_0],
                                                                         m_[DIM_1], shift_[DIM_1], m_[DIM_2], shift_[DIM_2]);
     } else if constexpr (Format_T == 0 && std::is_same<OFFSET_T, int64_t>::value) {
-        uint64_t m_[3] = {1, 1, 1};
-        uint64_t shift_[3] = {1, 1, 1};
+        uint64_t m_[2] = {1, 1};
+        uint64_t shift_[2] = {1, 1};
         GetUintDivMagicAndShift(m_[DIM_0], shift_[DIM_0], static_cast<uint64_t>(outputWidth));
         GetUintDivMagicAndShift(m_[DIM_1], shift_[DIM_1], static_cast<uint64_t>(outputHeight));
         Simt::VF_CALL<MaxPoolNchw<VALUE_T, INDICES_T, int64_t, uint64_t>>(Simt::Dim3(THREAD_DIM),
                                                                         totalSize, inputData, inputHeight, inputWidth, outputHeight,
                                                                         outputWidth, kH, kW, dH, dW, padH, padW,
-                                                                        dilationH, dilationW, outputData, indicesData, blockIdx_, blockNum_,
+                                                                        dilationH, dilationW, indicesData, blockIdx_, blockNum_,
                                                                         m_[DIM_0], shift_[DIM_0], m_[DIM_1], shift_[DIM_1]);
     } else if constexpr (Format_T == 1 && std::is_same<OFFSET_T, int64_t>::value) {
-        uint64_t m_[4] = {1, 1, 1, 1};
-        uint64_t shift_[4] = {1, 1, 1, 1};
+        uint64_t m_[3] = {1, 1, 1};
+        uint64_t shift_[3] = {1, 1, 1};
         GetUintDivMagicAndShift(m_[DIM_0], shift_[DIM_0], static_cast<uint64_t>(inputChannel));
         GetUintDivMagicAndShift(m_[DIM_1], shift_[DIM_1], static_cast<uint64_t>(outputWidth));
         GetUintDivMagicAndShift(m_[DIM_2], shift_[DIM_2], static_cast<uint64_t>(outputHeight));
         Simt::VF_CALL<MaxPoolNhwc<VALUE_T, INDICES_T, int64_t, uint64_t>>(Simt::Dim3(THREAD_DIM),
                                                                         totalSize, inputData, inputChannel, inputHeight, inputWidth, outputHeight,
                                                                         outputWidth, kH, kW, dH, dW, padH, padW,
-                                                                        dilationH, dilationW, outputData, indicesData, blockIdx_, blockNum_, m_[DIM_0], shift_[DIM_0],
+                                                                        dilationH, dilationW, indicesData, blockIdx_, blockNum_, m_[DIM_0], shift_[DIM_0],
                                                                         m_[DIM_1], shift_[DIM_1], m_[DIM_2], shift_[DIM_2]);
     }
 }
