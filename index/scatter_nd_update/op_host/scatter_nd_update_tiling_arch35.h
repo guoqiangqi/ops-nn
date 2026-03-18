@@ -28,7 +28,7 @@
 #include "tiling/tiling_api.h"
 #include "op_tiling_util.h"
 #include "runtime2_util.h"
-#include "index/scatter_nd_update/op_kernel/v35/scatter_nd_update_struct.h"
+#include "index/scatter_nd_update/op_kernel/arch35/scatter_nd_update_struct.h"
 
 namespace optiling {
 class ScatterNdUpdateTiling : public TilingBaseClass {

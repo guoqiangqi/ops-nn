@@ -19,12 +19,12 @@
  * \brief scatter_nd_update
  */
 #if __CCE_AICORE__ == 310 && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)
-#include "./v35/scatter_nd_update_simt.h"
-#include "./v35/scatter_nd_update_simd.h"
-#include "./v35/scatter_nd_update_simd_mask.h"
-#include "./v35/scatter_nd_update_simt_sort.h"
-#include "./v35/scatter_nd_update_deterministic_simd.h"
-#include "./v35/scatter_nd_update_deterministic_simt.h"
+#include "./arch35/scatter_nd_update_simt.h"
+#include "./arch35/scatter_nd_update_simd.h"
+#include "./arch35/scatter_nd_update_simd_mask.h"
+#include "./arch35/scatter_nd_update_simt_sort.h"
+#include "./arch35/scatter_nd_update_deterministic_simd.h"
+#include "./arch35/scatter_nd_update_deterministic_simt.h"
 #define TILING_KEY_NOT_EXCEED_UINT32    100
 #define TILING_KEY_EXCEED_UINT32        200
 #else
