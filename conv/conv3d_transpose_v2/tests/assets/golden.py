@@ -176,7 +176,7 @@ def conv3d_transpose_v2_golden(input_size_tensor, out_backprop, filter,
         pad_val = int(pads)
         pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = pad_val
     
-    filter_torch = convert_input_format(filter_torch, input_format)
+    filter = convert_input_format(filter, input_format)
     filter_torch = torch.from_numpy(filter)
     out_backprop = convert_input_format(out_backprop, filter_format)
     out_backprop_torch = torch.from_numpy(out_backprop)
