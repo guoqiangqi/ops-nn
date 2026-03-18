@@ -63,7 +63,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     const int64_t hInputInner =
         Ops::Base::CeilDiv(splitData.hOutputInner * gradInputH, gradOutputH) + 1;
     const int64_t wInputInner =
-        Ops::Base::CeilDiv(splitData.wOutputInner * gradInputW, gradOutputW) + 1
+        Ops::Base::CeilDiv(splitData.wOutputInner * gradInputW, gradOutputW) + 1;
 
     // 行数固定 full-lane，不再按 tail 压缩
     const int64_t highAxisInnerAligned = fixedHighAxisInner;
