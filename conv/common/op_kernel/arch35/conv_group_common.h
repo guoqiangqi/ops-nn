@@ -435,6 +435,9 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, RUN_INFO>::
     uint64_t groupOptIter = 0;
     
     if (convOps->isGroupDimTail && enlargeTail != 0 && convOps->singleGroupOpt == 1) {
+        if (unlikely(convOps->singleCoOpt == 0)) {
+            return;
+        }
         SetOptGroupTail();
     } else {
         convOps->conv.SetOptGroupParams(convRunInfo->enlarge, convOps->singleGroupOpt);
