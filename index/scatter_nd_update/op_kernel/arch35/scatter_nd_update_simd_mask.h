@@ -1,17 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -24,8 +18,8 @@
 
 #include "scatter_nd_update_common.h"
 #include "kernel_operator.h"
-#include "../inc/platform.h"
-#include "../inc/kernel_utils.h"
+#include "op_kernel/platform_util.h"
+#include "op_kernel/math_util.h"
 
 namespace ScatterNdUpdate {
 using namespace AscendC;
@@ -69,7 +63,7 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U>::Init(
                                                                                : tilingData_.tailCoreIndexCount);
 
     pipe_.InitBuffer(maskBuf_,
-        ops::CeilAlign(tilingData_.varInAxis * sizeof(int8_t), static_cast<uint64_t>(platform::GetUbBlockSize())));
+        Ops::Base::CeilAlign(tilingData_.varInAxis * sizeof(int8_t), static_cast<uint64_t>(Ops::Base::GetUbBlockSize())));
     pipe_.InitBuffer(this->outOfstBuf_, tilingData_.indicesFactor * sizeof(U));
     pipe_.InitBuffer(this->indicesBuf_, tilingData_.indicesFactor * tilingData_.indexRankSize * sizeof(U));
     pipe_.InitBuffer(this->strideBuf_, MAX_RANK_COUNT * sizeof(U));
@@ -166,7 +160,7 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U>::CopyOutMultiLine(int64_t r
     LocalTensor<U> outOfstLocal = this->outOfstBuf_.template Get<U>();
     LocalTensor<int8_t> maskLocal = maskBuf_.template Get<int8_t>();
     int64_t colLenAlignSize =
-        ops::CeilAlign(tilingData_.afterAxis * sizeof(T), static_cast<uint64_t>(platform::GetUbBlockSize())) /
+        Ops::Base::CeilAlign(tilingData_.afterAxis * sizeof(T), static_cast<uint64_t>(Ops::Base::GetUbBlockSize())) /
         sizeof(T);
 
     event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
@@ -186,7 +180,7 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U>::CopyOutMultiLine(int64_t r
 template <typename T, typename U>
 __aicore__ inline void ScatterNdUpdateSimdMask<T, U>::ProcessMaskMultiLine()
 {
-    int64_t rowLoopNum = ops::CeilDiv(curCoreIndexCount_, tilingData_.indicesFactor);
+    int64_t rowLoopNum = Ops::Base::CeilDiv(curCoreIndexCount_, tilingData_.indicesFactor);
     int64_t rowMainDataLen = tilingData_.indicesFactor;
     int64_t rowTailDataLen = curCoreIndexCount_ - tilingData_.indicesFactor * (rowLoopNum - 1);
     for (int64_t rowIdx = 0; rowIdx < rowLoopNum; rowIdx++) {
