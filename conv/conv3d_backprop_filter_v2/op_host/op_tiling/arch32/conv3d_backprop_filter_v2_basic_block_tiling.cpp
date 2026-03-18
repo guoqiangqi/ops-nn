@@ -325,7 +325,43 @@ void Conv3DDWV2BasicBlockTiling::AdjustSingleNForStreamK()
     if (totalCntWithoutN == 0) {
         return;
     }
+    uint64_t newSingleCoreN = CalNewSingleCoreN(totalCntWithoutN, targetCoreNum);
 
+    uint64_t newNCnt = Ops::Base::CeilDiv(mmInfo_.nValue, newSingleCoreN);
+
+    if (newNCnt * totalCntWithoutN % targetCoreNum == 0) {
+        blockTiling_.singleCoreN = newSingleCoreN;
+        blockTiling_.totalCnt = totalCntWithoutN * newNCnt;
+        return;
+    }
+
+    uint64_t tailCnt = blockTiling_.totalCnt % targetCoreNum;
+
+    uint64_t maxStreamKDim = mmInfo_.kValue / blockTiling_.blockBaseK;
+    uint64_t batchDoutDim = !context_->GetDeterministic() ? 1 :
+                            static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout;
+    maxStreamKDim = std::max(maxStreamKDim, batchDoutDim);
+
+    if (maxStreamKDim <= 1 || tailCnt + 2 >= targetCoreNum) {
+        return;
+    }
+    maxStreamKDim = std::min(maxStreamKDim, static_cast<uint64_t>(targetCoreNum));
+
+    for (uint32_t streamKDim = 2; streamKDim <= maxStreamKDim; ++streamKDim) {
+        newSingleCoreN = CalNewSingleCoreN(totalCntWithoutN, targetCoreNum / streamKDim);
+        newNCnt = Ops::Base::CeilDiv(mmInfo_.nValue, newSingleCoreN);
+        tailCnt = newNCnt * totalCntWithoutN % targetCoreNum;
+        if (tailCnt * streamKDim == targetCoreNum || tailCnt + 2 >= targetCoreNum) {
+            blockTiling_.singleCoreN = newSingleCoreN;
+            blockTiling_.totalCnt = totalCntWithoutN * newNCnt;
+            return;
+        }
+    }
+
+}
+
+uint64_t Conv3DDWV2BasicBlockTiling::CalNewSingleCoreN(uint64_t totalCntWithoutN, uint64_t targetCoreNum)
+{
     uint64_t gcdVal = std::gcd(totalCntWithoutN, targetCoreNum);
     uint64_t missingFactor = targetCoreNum / gcdVal;
 
@@ -340,14 +376,7 @@ void Conv3DDWV2BasicBlockTiling::AdjustSingleNForStreamK()
     newSingleCoreN = std::min(newSingleCoreN, mmInfo_.nValue);
     newSingleCoreN = std::max(newSingleCoreN, blockTiling_.singleCoreN);
 
-    uint64_t newNCnt = Ops::Base::CeilDiv(mmInfo_.nValue, newSingleCoreN);
-
-    if (newNCnt * totalCntWithoutN % targetCoreNum != 0) {
-        return;
-    }
-
-    blockTiling_.singleCoreN = newSingleCoreN;
-    blockTiling_.totalCnt = totalCntWithoutN * newNCnt;
+    return newSingleCoreN;
 }
 
 void Conv3DDWV2BasicBlockTiling::AdjustBaseNForStreamK()
@@ -865,7 +894,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTiling::PostTiling()
     context_->SetBlockDim(tilingData_.basicBlockTiling.usedCoreNum);
     context_->GetRawTilingData()->SetDataSize(sizeof(Conv3DBackpropFilterV2TilingData));
     if (context_->GetDeterministic() && tilingData_.basicBlockTiling.streamKType != NO_STREAMK_CALC) {
-        // Set to batch mode, all cores start simultaneously
+        OP_LOGD(context_->GetNodeName(), "Set ScheduleMode to batch mode, all cores start simultaneously.");
         context_->SetScheduleMode(1);
     }
 

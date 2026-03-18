@@ -101,6 +101,7 @@ protected:
     void DoStreamkByHWout();
     void AdjustSingleNForStreamK();
     void AdjustBaseNForStreamK();
+    uint64_t CalNewSingleCoreN(uint64_t totalCntWithoutN, uint64_t targetCoreNum);
 
     BasicBlockTilingParams blockTiling_;
     MatMulInfo mmInfo_;
