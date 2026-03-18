@@ -43,6 +43,7 @@ static const int64_t SUPPORTED_GROUP_SIZE = 32;
 static const int64_t MAX_SHAPE_SIZE__A8W4_INT = 29576;
 static const int64_t SUPPORTED_GROUP_SIZE_A8W4_INT = 256;
 static const int64_t SUPPORTED_K_ALIGN_NUM = 64;
+static const int64_t SUPPORTED_TCG_K_ALIGN_NUM = 32;
 static const int64_t SUPPORTED_N_ALIGN_NUM = 64;
 static const uint64_t GROUP_M_OFFSET = 32;
 static const uint64_t GROUP_N_OFFSET = 16;
@@ -63,6 +64,11 @@ static inline bool isA8W4Float(const aclTensor *x1, const aclTensor *x2) {
             EIGHT_BIT_FLOAT_INPUT_LIST.end()) &&
            (std::find(FOUR_BIT_FLOAT_INPUT_LIST.begin(), FOUR_BIT_FLOAT_INPUT_LIST.end(), x2->GetDataType()) !=
            FOUR_BIT_FLOAT_INPUT_LIST.end());
+}
+
+static inline bool isA8W4TCG(const aclTensor* x1, const aclTensor* x2)
+{
+    return x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN && x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1;
 }
 
 static inline bool isA8W4Int(const aclTensor *x1, const aclTensor *x2) {
@@ -568,6 +574,7 @@ static inline bool CheckX1X2Shape(const TupleInput &inputTensors, int64_t x1KDim
     auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
     auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
     bool isA8W4INT = isA8W4IntAfterPre(x1, x2);
+    bool isA8W4TCG = isA8W4TCG(x1,x2);
     // CHECK x1KDim
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     if (npuArch == NpuArch::DAV_2201) {   // A8W4INT A2 A3
@@ -595,6 +602,12 @@ static inline bool CheckX1X2Shape(const TupleInput &inputTensors, int64_t x1KDim
         if (x1KDim % kAlign !=0) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k dim must be align to %ld, which is %ld", kAlign, x1KDim);
             return false; 
+        }
+    } else if(isA8W4TCG) {
+        if (x1KDim % SUPPORTED_TCG_K_ALIGN_NUM != 0 || x1KDim <= SUPPORTED_TCG_K_ALIGN_NUM) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k dim must be align to %ld and more than %ld, which is %ld", 
+                    SUPPORTED_TCG_K_ALIGN_NUM, SUPPORTED_TCG_K_ALIGN_NUM, x1KDim);
+            return false;
         }
     } else {
         if (x1KDim % SUPPORTED_K_ALIGN_NUM != 0) {
