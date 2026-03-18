@@ -36,7 +36,7 @@ extern "C" __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value
   REGISTER_TILING_FOR_TILINGKEY("IS_SIMD == true", IndexPutV2SimdTilingData);
   KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 
-  if (IS_SIMD) {
+  if constexpr (IS_SIMD) {
       GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, simdTilingData, tiling);
       AscendC::IndexPutV2Simd<DTYPE_SELF, DTYPE_LINEAR_INDEX, ACCUMULATE> op(&tpipe, &simdTilingData);
       op.init(inputX, value, indexedSizes, indexedStrides, indices, simdTilingData);
@@ -158,9 +158,9 @@ extern "C" __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value
             op.Process();
         } else if (TILING_KEY_IS(103)) {
             GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
-        KernelIndex<bfloat16_t, IndexPutAdd<bfloat16_t>, int64_t, uint32_t> op;
-        op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
-        op.Process();
+            KernelIndex<bfloat16_t, IndexPutAdd<bfloat16_t>, int64_t, uint32_t> op;
+            op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+            op.Process();
         } else if (TILING_KEY_IS(104)) {
             GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
             KernelIndex<int32_t, IndexPutAdd<int32_t>, int64_t, uint32_t> op;
