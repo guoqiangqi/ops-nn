@@ -43,6 +43,7 @@ BEGIN_TILING_DATA_DEF(ConvRotQuantTilingData)
     TILING_DATA_FIELD_DEF(int32_t, N);
     TILING_DATA_FIELD_DEF(int32_t, K);
     TILING_DATA_FIELD_DEF(int32_t, totalBaseMBlocks);
+    TILING_DATA_FIELD_DEF(int32_t, loopM);
     TILING_DATA_FIELD_DEF(int8_t, dstType);
 
     // AIC核参数

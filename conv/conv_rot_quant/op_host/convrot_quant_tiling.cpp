@@ -1,18 +1,16 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-
 /*!
  * \file convrot_quant_tiling.cpp
- * \brief ConvRotQuant算子Tiling计算实现
+ * \brief Unified tiling implementation for ConvRotQuant operator (AIC + AIV 1C2V mode)
  */
-
 #include "convrot_quant_tiling.h"
 
 #include "register/op_impl_registry.h"
@@ -38,7 +36,6 @@ private:
     ge::graphStatus ParseInputAndAttr();
     void FillTilingData();
     ge::graphStatus DoMatmulTiling();
-    void CalculateAivParams();
     void PrintTilingData();
 
     gert::TilingContext* tilingContext = nullptr;
@@ -99,16 +96,51 @@ ge::graphStatus ConvRotQuantTilingClass::ParseInputAndAttr()
 
 void ConvRotQuantTilingClass::FillTilingData()
 {
+    // AIV核数量是AIC核的2倍（1C2V模式）
+    auto compileInfoPtr = tilingContext->GetCompileInfo<ConvRotQuantCompileInfo>();
+    // uint32_t aivCoreNum = compileInfoPtr->aivNum;
+    uint32_t aicCoreNum = compileInfoPtr->aicNum;
+
+    // vecbaseM = BASE_M / 2 = 64
+    uint32_t vecbaseM = BASE_M / 2;
+
+    // 按M轴切分，每个AIV核处理vecbaseM行
+    uint32_t loopM = CeilDiv<uint32_t>(static_cast<uint32_t>(M_), BASE_M);
+
+    // 计算每个AIV核处理的循环次数和行数
+    uint32_t loopPerHeadCore = CeilDiv<uint32_t>(loopM, aicCoreNum);
+    uint32_t rowPerHeadCore = loopPerHeadCore * BASE_M;
+
+    // 计算实际使用的AIV核数
+    uint32_t usedCoreNum = CeilDiv<uint32_t>(loopM, loopPerHeadCore);
+    uint32_t headCoreNum = usedCoreNum - 1;
+
+    // 尾核处理的循环次数和行数
+    uint32_t loopPerTailCore = loopM - loopPerHeadCore * headCoreNum;
+    uint32_t rowPerTailCore = M_ - rowPerHeadCore * headCoreNum;
+
+    // 设置AIV核参数
+    tilingData.set_vecbaseM(vecbaseM);
+    tilingData.set_headCoreNum(headCoreNum);
+    tilingData.set_rowPerHeadCore(rowPerHeadCore);
+    tilingData.set_rowPerTailCore(rowPerTailCore);
+    tilingData.set_loopPerHeadCore(loopPerHeadCore);
+    tilingData.set_loopPerTailCore(loopPerTailCore);
+
+    if (compileInfoPtr != nullptr) {
+        tilingData.set_ubSize(static_cast<uint32_t>(compileInfoPtr->ubSize));
+    }
     // 公共参数
     tilingData.set_M(M_);
     tilingData.set_N(N_);
     tilingData.set_K(K_);
-    tilingData.set_totalBaseMBlocks(CeilDiv<int32_t>(M_, BASE_M));
+    tilingData.set_totalBaseMBlocks(loopM);
+    tilingData.set_loopM(loopM);
     tilingData.set_dstType((yDtype_ == ge::DataType::DT_INT4) ? 1 : 0);
 
     // AIC核参数
-    tilingData.set_aicCoreNum(AIC_CORE_NUM);
-    tilingData.set_aivCoreNum(AIV_CORE_NUM);
+    tilingData.set_aicCoreNum(usedCoreNum);
+    tilingData.set_aivCoreNum(usedCoreNum * 2);
     tilingData.set_rowsPerCore(BASE_M);
     tilingData.set_numBlocks(numBlocks_);
     tilingData.set_virtualM(virtualM_);
@@ -127,47 +159,8 @@ void ConvRotQuantTilingClass::FillTilingData()
 
     // workspace大小：用于存储matmul的中间结果
     workspaceSize_ = static_cast<size_t>(M_) * static_cast<size_t>(N_) * sizeof(float);
-
-    // 计算AIV核参数
-    CalculateAivParams();
 }
 
-void ConvRotQuantTilingClass::CalculateAivParams()
-{
-    // AIV核数量是AIC核的2倍（1C2V模式）
-    uint32_t aivCoreNum = AIV_CORE_NUM;
-
-    // vecbaseM = BASE_M / 2 = 64
-    uint32_t vecbaseM = VEC_BASE_M;
-
-    // 按M轴切分，每个AIV核处理vecbaseM行
-    uint32_t loopM = CeilDiv<uint32_t>(static_cast<uint32_t>(M_), vecbaseM);
-
-    // 计算每个AIV核处理的循环次数和行数
-    uint32_t loopPerHeadCore = CeilDiv<uint32_t>(loopM, aivCoreNum);
-    uint32_t rowPerHeadCore = loopPerHeadCore * vecbaseM;
-
-    // 计算实际使用的AIV核数
-    uint32_t usedCoreNum = CeilDiv<uint32_t>(loopM, loopPerHeadCore);
-    uint32_t headCoreNum = usedCoreNum - 1;
-
-    // 尾核处理的循环次数和行数
-    uint32_t loopPerTailCore = loopM - loopPerHeadCore * headCoreNum;
-    uint32_t rowPerTailCore = M_ - rowPerHeadCore * headCoreNum;
-
-    // 设置AIV核参数
-    tilingData.set_vecbaseM(vecbaseM);
-    tilingData.set_headCoreNum(headCoreNum);
-    tilingData.set_rowPerHeadCore(rowPerHeadCore);
-    tilingData.set_rowPerTailCore(rowPerTailCore);
-    tilingData.set_loopPerHeadCore(loopPerHeadCore);
-    tilingData.set_loopPerTailCore(loopPerTailCore);
-
-    auto compileInfoPtr = tilingContext->GetCompileInfo<ConvRotQuantCompileInfo>();
-    if (compileInfoPtr != nullptr) {
-        tilingData.set_ubSize(static_cast<uint32_t>(compileInfoPtr->ubSize));
-    }
-}
 
 ge::graphStatus ConvRotQuantTilingClass::DoMatmulTiling()
 {
