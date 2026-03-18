@@ -649,8 +649,8 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         IDX_T curGradCount = noDupCount(i);
         IDX_T curIdx = indicesTensor(idxOffset);
         idxOffset = idxOffset + curGradCount;
-        if (curIdx == 235) {
-            printf("lgyer idx 235, gradRowStart: %d, grad: %f", gradRowStart, gradTensor(gradRowStart * gradColAlign));
+        if (curIdx == 235 && blockIdx_ == 0) {
+            printf("lgyer idx 235, block: %d, gradRowStart: %d, grad: %f, %f, %f i: %d, arNum: %d", blockIdx_, gradRowStart, gradTensor(gradRowStart * gradColAlign), gradTensor[(gradRowStart +1)* gradColAlign] , gradTensor[(gradRowStart +2)* gradColAlign], i, arNum);
         }
         if (curIdx != tiling_.paddingIdx && curIdx >= 0) {
             uint32_t resultRow = i * elewiseAligned_;
@@ -1209,6 +1209,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         uint32_t gradColAlign = ops::CeilAlign(elewiseNormal_, static_cast<uint32_t>(ONE_BLK_SIZE / sizeof(CAST_T)));
 
         for (uint32_t i = 0; i < elewiseLoopNums_ - 1; i++) {
+            printf("lgyer block:%d, outerLoop i: %d", blockIdx_, i);
             CopyGradFromWs(totalIndicesNumber, elewiseNormal_, mainStride, colOffset);
             AddGradBetweenBlock(elewiseNormal_, gradColAlign, noDupCountTensor, arNum, totalIndicesNumber);
             this->template CopyOutGradWeight<false, false>(indicesTensor, noDupCountTensor, arNum, elewiseNormal_, colOffset, 0);
@@ -1218,6 +1219,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         elewiseAligned_ = ops::CeilAlign(elewiseTail_, copyGradAlign_);
         gradColAlign = ops::CeilAlign(elewiseTail_, static_cast<uint32_t>(ONE_BLK_SIZE / sizeof(CAST_T)));
         int64_t tailStride = DOUBLE * CACHE_LINE + gradLenInWs_ - elewiseTail_ * sizeof(CAST_T);
+        printf("lgyer block:%d, tail !!!!!!!!!!");
         CopyGradFromWs(totalIndicesNumber, elewiseTail_, tailStride, colOffset);
         AddGradBetweenBlock(elewiseTail_, gradColAlign, noDupCountTensor, arNum, totalIndicesNumber);
         this->template CopyOutGradWeight<false, false>(indicesTensor, noDupCountTensor, arNum, elewiseTail_, colOffset, 0);
