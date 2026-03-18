@@ -144,8 +144,8 @@ __aicore__ inline void ComputeFP4FromHalf(MicroAPI::RegTensor<float>& reg, Micro
     MicroAPI::Select<int32_t>(
         (MicroAPI::RegTensor<int32_t>&)reg, negZero, (MicroAPI::RegTensor<int32_t>&)reg, zeroMask);
 }
-template <typename T, typename U, AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
-__aicore__ inline void ComputeFp16Data(AscendC::MicroAPI::RegTensor<U>& vdExp0FP4, AscendC::MicroAPI::RegTensor<U>& vdExp1FP4,AscendC::MicroAPI::RegTensor<uint16_t>&halfScaleForMul,AscendC::MicroAPI::RegTensor<T>& vdExp0,AscendC::MicroAPI::RegTensor<T>& vdExp1,AscendC::MicroAPI::RegTensor<int32_t>&negZero, static constexpr MicroAPI::CastTrait castTrait, static constexpr MicroAPI::CastTrait castTraitFp32toBF16)
+template <typename T, typename U, AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode, static constexpr MicroAPI::CastTrait castTrait, static constexpr MicroAPI::CastTrait castTraitFp32toBF16>
+__aicore__ inline void ComputeFp16Data(AscendC::MicroAPI::RegTensor<U>& vdExp0FP4, AscendC::MicroAPI::RegTensor<U>& vdExp1FP4,AscendC::MicroAPI::RegTensor<uint16_t>&halfScaleForMul,AscendC::MicroAPI::RegTensor<T>& vdExp0,AscendC::MicroAPI::RegTensor<T>& vdExp1,AscendC::MicroAPI::RegTensor<int32_t>&negZero)
 {
     
     MicroAPI::RegTensor<float> halfScaleForMulFP32;
@@ -444,7 +444,7 @@ __aicore__ inline void ComputeData(__ubuf__ T* srcAddr, __ubuf__ uint16_t* halfS
                 AscendC::MicroAPI::Cast<U, bfloat16_t, castTrait>(vdExp1FP4, vdExp1BF16, dataMask1);
             } else if constexpr (IsSame<T, half>::value && roundMode != RoundMode::CAST_FLOOR) {
                 // 需要升fp32计算
-                ComputeFp16Data<T,U, toBf16RoundMode, roundMode>(vdExp0FP4, vdExp1FP4, halfScaleForMul,vdExp0, vdExp1, negZero, castTrait,castTraitFp32toBF16);
+                ComputeFp16Data<T,U, toBf16RoundMode, roundMode, castTrait, castTraitFp32toBF16>(vdExp0FP4, vdExp1FP4, halfScaleForMul,vdExp0, vdExp1, negZero);
             } else {
                 AscendC::MicroAPI::Mul(vdExp0, vdExp0, (AscendC::MicroAPI::RegTensor<T>&)halfScaleForMul, dataMask1);
                 AscendC::MicroAPI::Mul(vdExp1, vdExp1, (AscendC::MicroAPI::RegTensor<T>&)halfScaleForMul, dataMask1);
