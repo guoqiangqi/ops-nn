@@ -158,7 +158,7 @@ aclnnStatus aclnnLayerNormQuant(
     <tr>
       <td>quantMode（int）</td>
       <td>输入</td>
-      <td>量化模式，用于确定融合算子融合的时静态还是动态量化算子。对应公式中的`quantMode`。取值为0（静态量化）或1（动态量化）。</td>
+      <td>量化模式，用于确定融合算子融合的时静态还是动态量化算子。对应公式中的`quantMode`。取值为0（静态量化）或1（动态量化）。当前仅支持quantMode = 0。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
