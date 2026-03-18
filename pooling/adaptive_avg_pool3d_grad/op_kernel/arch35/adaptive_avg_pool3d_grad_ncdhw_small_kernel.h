@@ -43,6 +43,20 @@ __aicore__ inline T GetEndFromOutputInputSize(T idx, T sizeA, T sizeB)
     return ((idx + 1) * sizeA + sizeB - 1) / sizeB;
 }
 
+__aicore__ inline void PIPE_S_V()
+{
+    event_t eventIDSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+    SetFlag<HardEvent::S_V>(eventIDSToV);
+    WaitFlag<HardEvent::S_V>(eventIDSToV);
+}
+
+__aicore__ inline void PIPE_V_S()
+{
+    event_t eventIDVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventIDVToS);
+    WaitFlag<HardEvent::V_S>(eventIDVToS);
+}
+
 template <typename T, typename INDEX>
 class AdaptiveAvgPool3dGradNCDHWSmallKernel
 {
@@ -421,11 +435,17 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInp
     // 为了和 maxpool 语义一致，目标缓冲区先清零，tail 行保持 0
     Duplicate(dstLocal, (T)0, outputBufferSize_ / sizeof(T));
 
+    // 标量阶段进入向量转置阶段前做一次 S->V 同步
+    PIPE_S_V();
+
     if constexpr (IsSameType<T, float>::value) {
         this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
     } else {
         this->TransposeB16(dstLocal, srcLocal, rowNum, colNum);
     }
+
+    // 转置结果后面马上会被 DeQue 并参与后续读，先保证 V 写对后续阶段可见
+    PIPE_V_S();
 
     inputQue_.FreeTensor(srcLocal);
     maxQue_.EnQue(dstLocal);
@@ -458,6 +478,10 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::VecAccum
             MicroAPI::Muls(tmpReg, srcReg, scale, computeMask);
             MicroAPI::Add(dstReg, dstReg, tmpReg, computeMask);
             MicroAPI::DataCopy(dstAddr, dstReg, computeMask);
+
+            // 关键同步：当前这次 V store 写回 dstAddr 后，
+            // 下一轮很可能立刻再次从同一 dstAddr 做 V load，必须保证写后读可见
+            MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
         }
 
         processed += vfLen_;
@@ -474,6 +498,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
     LocalTensor<T> dstLocal = maxTransQue_.AllocTensor<T>();
 
     Duplicate(dstLocal, (T)0, outputBufferSize_ / sizeof(T));
+
+    // 进入后续大量向量累加前，做一次 S->V 同步
+    PIPE_S_V();
 
     for (int64_t od = 0; od < dOutputActual_; ++od) {
         const int64_t odGlobal = dAxisIndex_ * dOutputInner_ + od;
@@ -552,6 +579,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
         }
     }
 
+    // 关键同步：所有 VecAccumulate 的写回结果后面马上要进入下一阶段转置读取
+    PIPE_V_S();
+
     maxQue_.FreeTensor(srcLocal);
     maxTransQue_.EnQue(dstLocal);
 }
@@ -567,11 +597,17 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransOut
 
     Duplicate(dstLocal, (T)0, outputBufferSize_ / sizeof(T));
 
+    // 标量阶段进入向量转置阶段前做一次 S->V 同步
+    PIPE_S_V();
+
     if constexpr (IsSameType<T, float>::value) {
         this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
     } else {
         this->TransposeB16(dstLocal, srcLocal, rowNum, colNum);
     }
+
+    // 转置完成后，后面马上 CopyOut 读该结果写 GM
+    PIPE_V_S();
 
     maxTransQue_.FreeTensor(srcLocal);
     maxQue_.EnQue(dstLocal);
