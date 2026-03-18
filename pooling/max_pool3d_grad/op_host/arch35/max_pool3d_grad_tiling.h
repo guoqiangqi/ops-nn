@@ -69,9 +69,9 @@ class MaxPool3DGradNCDHWSmallKernelTiling : public MaxPool3DGradTilingBase {
 public:
     explicit MaxPool3DGradNCDHWSmallKernelTiling(gert::TilingContext* context)
         : MaxPool3DGradTilingBase(context),
-        base = new Pool3DGradNCDHWSmallKernelCommonTiling(&inputData);
+        base(new Pool3DGradNCDHWSmallKernelCommonTiling(&inputData));
     {
-          
+
     }
 
     ~MaxPool3DGradNCDHWSmallKernelTiling()
