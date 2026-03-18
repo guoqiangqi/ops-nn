@@ -273,7 +273,12 @@ static std::pair<const aclTensor*, const aclTensor*> PorcessIndices(
     if (indiceViewFloat == nullptr) {
         return {nullptr, nullptr};
     }
-    auto sortResult = l0op::Sort(indiceViewFloat, -1, false, true, op::DataType::DT_INT32, executor);
+    op::Shape sortShape;
+    sortShape.SetDimNum(2);
+    sortShape.SetDim(0, 1);
+    sortShape.SetDim(1, 60);
+    auto sortResult = uniqueExecutor->AllocTensor(sortShape, op::DataType::DT_INT32);
+    // auto sortResult = l0op::Sort(indiceViewFloat, -1, false, true, op::DataType::DT_INT32, executor);
     aclTensor* sortIdxOut = std::get<0>(sortResult);
     aclTensor* posIdx = std::get<1>(sortResult);
     if (sortIdxOut == nullptr || posIdx == nullptr) {
