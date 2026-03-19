@@ -92,6 +92,8 @@ public:
     int64_t coreNums = 1;
     int64_t maxCount = 1;
     int64_t batchCount = 1;
+    int64_t dKernelMax = 1;
+    int64_t hKernelMax = 1;
 };
 
 class AdaptivePool3dParaKernelTilingData {

@@ -28,10 +28,10 @@ bool AdaptiveMaxPool3dBigKernelTiling::IsCapable()
 {
     // 按照搬运对齐的大小全载UB 和 kernelW<=16, 判断是否走当前模板
     OP_LOGD(context_->GetNodeName(), "AdaptiveMaxPool3dBigKernelTiling IsCapable check.");
-    uint64_t kernelDMax = CalKernelSizeOneDimMax(input_.dIn, input_.dOut);
-    uint64_t kernelHMax = CalKernelSizeOneDimMax(input_.hIn, input_.hOut);
+    bigKernelInfo.dKernelMax = CalKernelSizeOneDimMax(input_.dIn, input_.dOut);
+    bigKernelInfo.hKernelMax = CalKernelSizeOneDimMax(input_.hIn, input_.hOut);
     uint64_t kernelWMax = CalKernelSizeOneDimMax(input_.wIn, input_.wOut);
-    bigKernelInfo.kernelMaxDHW = kernelDMax * kernelHMax * kernelWMax;
+    bigKernelInfo.kernelMaxDHW = bigKernelInfo.dKernelMax * bigKernelInfo.hKernelMax * kernelWMax;
     bool isCapable = bigKernelInfo.kernelMaxDHW >= ADAPTIVE_MAX_POOL3D_BIG_KERNEL_THERSHOLD;
     OP_LOGD(context_->GetNodeName(), "AdaptiveMaxPool3dBigKernelTiling IsCapable check: %s", isCapable ? "true" : "false");
     return isCapable;
@@ -104,6 +104,8 @@ void AdaptiveMaxPool3dBigKernelTiling::SetTilingData()
     tilingData->blockTail = bigKernelInfo.blockTail;
     tilingData->maxCount = bigKernelInfo.maxCount;
     tilingData->batchCount = bigKernelInfo.batchCount;
+    tilingData->dKernelMax = bigKernelInfo.dKernelMax;
+    tilingData->hKernelMax = bigKernelInfo.hKernelMax;
 }
 
 ge::graphStatus AdaptiveMaxPool3dBigKernelTiling::DoOpTiling()
