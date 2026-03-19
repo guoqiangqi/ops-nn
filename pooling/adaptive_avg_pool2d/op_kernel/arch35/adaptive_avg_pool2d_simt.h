@@ -55,14 +55,14 @@ private:
 };
 
 template <typename DIV_T>
-__aicore__ __attribute__((always_inline)) inline static DIV_T CalStartIdx(DIV_T outIdx,  DIV_T inLen, DIV_T magicOutLen, DIV_T shiftOutLen)
+__simt_callee__ __aicore__ __attribute__((always_inline)) inline static DIV_T CalStartIdx(DIV_T outIdx,  DIV_T inLen, DIV_T magicOutLen, DIV_T shiftOutLen)
 {
     DIV_T pStart = outIdx * inLen;
     return Simt::UintDiv<DIV_T>(pStart, magicOutLen, shiftOutLen);
 }
 
 template <typename DIV_T>
-__aicore__ __attribute__((always_inline)) inline static DIV_T CalEndIdx(DIV_T outIdx,  DIV_T inLen, DIV_T outLen, DIV_T magicOutLen, DIV_T shiftOutLen)
+__simt_callee__ __aicore__ __attribute__((always_inline)) inline static DIV_T CalEndIdx(DIV_T outIdx,  DIV_T inLen, DIV_T outLen, DIV_T magicOutLen, DIV_T shiftOutLen)
 {
     // wOutIndex=0, inW=109, outW=46
     DIV_T pEnd = ((outIdx + 1) * inLen + outLen - 1);
@@ -71,21 +71,18 @@ __aicore__ __attribute__((always_inline)) inline static DIV_T CalEndIdx(DIV_T ou
 
 template <typename VALUE_T, typename OFFSET_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool2dNchw(
-    __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* x,  __gm__ VALUE_T* y,
+    const __gm__ VALUE_T* x,  __gm__ VALUE_T* y,
+    const OFFSET_T magicOH, const OFFSET_T shiftOH,
+    const OFFSET_T magicOW, const OFFSET_T shiftOW,
     const OFFSET_T nDims, const OFFSET_T cDims,
     const OFFSET_T inH, const OFFSET_T inW,
     const OFFSET_T outH, const OFFSET_T outW
    )
 {
-    OFFSET_T magicOH = simtParams[IDX0];
-    OFFSET_T shiftOH = simtParams[IDX1];
-    OFFSET_T magicOW = simtParams[IDX2];
-    OFFSET_T shiftOW = simtParams[IDX3];
-
     OFFSET_T count = nDims * cDims * outH * outW;
     for (OFFSET_T index = Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx(); index < count;
          index += Simt::GetBlockNum() * Simt::GetThreadNum()) {
-
+        //强转去掉
         OFFSET_T wDiv = Simt::UintDiv(index, static_cast<OFFSET_T>(magicOW), static_cast<OFFSET_T>(shiftOW));
         OFFSET_T wOutIndex = index - wDiv * static_cast<OFFSET_T>(outW);      //w= index % outW
         OFFSET_T hDiv = Simt::UintDiv(wDiv, static_cast<OFFSET_T>(magicOH), static_cast<OFFSET_T>(shiftOH));
@@ -105,7 +102,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool2dNch
         OFFSET_T curX = hDiv * inH * inW;
         for (OFFSET_T hIndex = hStarts; hIndex < hEnds; ++hIndex) {
             for (OFFSET_T wIndex = wStarts; wIndex < wEnds; ++wIndex) {
-                //
                 OFFSET_T outputIdx = curX + hIndex * inW + wIndex;
                 gradient += static_cast<float>(x[outputIdx]);
             }
@@ -128,18 +124,11 @@ __aicore__ inline void AdaptiveAvgPool2dSimt<VALUE_T, OFFSET_T>::Init(GM_ADDR x,
 template <typename VALUE_T, typename OFFSET_T>
 __aicore__ inline void AdaptiveAvgPool2dSimt<VALUE_T, OFFSET_T>::Process()
 {
-    LocalTensor<int64_t> simtTilingData = simtTilingDataBuf_.Get<int64_t>();
-    LocalTensor<OFFSET_T> simtParam = paramBuf_.Get<OFFSET_T>();
-    const int64_t *tilingPtr = reinterpret_cast<const int64_t *>(tilingData_);
-    for (uint32_t i = 0; i < TILING_DATA_NUM; ++i) {
-        simtTilingData.SetValue(i, tilingPtr[i]);
-    }
-
     OFFSET_T magicOsizeH = 0, shiftOsizeH = 0;
     OFFSET_T magicOsizeW = 0, shiftOsizeW = 0;
 
-    GetUintDivMagicAndShift<OFFSET_T>(magicOsizeH, shiftOsizeH, simtTilingData(4));
-    GetUintDivMagicAndShift<OFFSET_T>(magicOsizeW, shiftOsizeW, simtTilingData(5));
+    GetUintDivMagicAndShift<OFFSET_T>(magicOsizeH, shiftOsizeH, tilingData_->hOutDim);
+    GetUintDivMagicAndShift<OFFSET_T>(magicOsizeW, shiftOsizeW, tilingData_->wOutDim);
 
     simtParam.SetValue(IDX0, static_cast<OFFSET_T>(magicOsizeH));
     simtParam.SetValue(IDX1, static_cast<OFFSET_T>(shiftOsizeH));
@@ -150,12 +139,13 @@ __aicore__ inline void AdaptiveAvgPool2dSimt<VALUE_T, OFFSET_T>::Process()
     auto yData = (__gm__ VALUE_T *)y_.GetPhyAddr();
 
     Simt::VF_CALL<AdaptiveAvgPool2dNchw<VALUE_T, OFFSET_T>>(
-        Simt::Dim3(THREAD_DIM), (__ubuf__ OFFSET_T *)simtParam.GetPhyAddr(),
+        Simt::Dim3(THREAD_DIM),
         xData, yData,
-        simtTilingData(0), simtTilingData(1),
-        simtTilingData(2), simtTilingData(3),
-        simtTilingData(4), simtTilingData(5));
-
+        magicOsizeH, shiftOsizeH,
+        magicOsizeW, shiftOsizeW,
+        tilingData_->nDim, tilingData_->cDim,
+        tilingData_->hInDim, tilingData_->wInDim,
+        tilingData_->hOutDim, tilingData_->wOutDim);
 }
 
 }
