@@ -70,42 +70,48 @@ $$
 
 ```mermaid
 flowchart TD
-    A["Softplus算子入口 softplus(x, y, kernel_name)"] --> B["读取输入shape和dtype"]
-    B --> C{"dtype是否合法"}
-    C -->|"BF16 / FP16 / FP32"| D["shape_refine并展平为一维shape_x"]
-    C -->|"非法类型"| Z["抛出参数检查错误"]
-
-    D --> E["创建TVM placeholder data"]
-    E --> F["进入softplus_compute"]
-
-    F --> G{"输入dtype是否为FP16且平台支持FP32 vexp"}
-    G -->|"是"| H["将input_x转为FP32计算"]
-    G -->|"否"| I["保持原dtype计算"]
-
-    H --> J["positive_part = vmaxs(x, 0)"]
-    I --> J
-
-    J --> K["negative_part = vmins(x, 0)"]
-    K --> L["pos_to_neg = vmuls(positive_part, -1)"]
-    L --> M["exp_pos = vexp(pos_to_neg)"]
-    M --> N["exp_add_one = vadds(exp_pos, 1)"]
-    N --> O["log_pos = vlog(exp_add_one)"]
-    O --> P["res_positive = vadd(log_pos, positive_part)"]
-
-    K --> Q["exp_neg = vexp(negative_part)"]
-    Q --> R["add_one = vadds(exp_neg, 1)"]
-    R --> S["res_negative = vlog(add_one)"]
-
-    P --> T["res_tmp = vadd(res_positive, res_negative)"]
-    S --> T
-
-    T --> U["res = vadds(res_tmp, -ln2)"]
-    U --> V{"原始dtype是否为FP16"}
-    V -->|"是"| W["将结果cast回FP16"]
-    V -->|"否"| X["保持当前dtype输出"]
-
-    W --> Y["auto_schedule并build生成TBE算子"]
-    X --> Y
+    A[算子入口] --> B[读取输入shape和dtype]
+    B --> C{dtype校验}
+    C -->|合法| D[按ELEWISE模式分类输入]
+    C -->|非法| Z[参数报错]
+    D --> E[获取variable shape]
+    E --> F[创建placeholder]
+    F --> G[进入compute]
+    G --> H{输入是否为FP16且支持FP32 vexp}
+    H -->|是| I[输入先转FP32]
+    H -->|否| J[保持当前输入dtype]
+    I --> K[vmaxs得到positive_part]
+    J --> K
+    K --> L[vmins得到negative_part]
+    L --> M[vmuls得到pos_to_neg]
+    M --> N{是否为FP32且平台不支持FP32 vexp}
+    N -->|是| O[将positive_part转FP16]
+    N -->|是| P[将pos_to_neg转FP16]
+    N -->|是| Q[将negative_part转FP16]
+    N -->|否| R[保持当前计算dtype]
+    O --> S[vexp计算exp_pos]
+    P --> S
+    Q --> T[vexp计算exp_neg]
+    R --> S
+    R --> T
+    S --> U[vadds得到exp_add_one]
+    U --> V[vlog得到log_pos]
+    V --> W[vadd得到res_positive]
+    T --> X[vadds得到add_one]
+    X --> Y[vlog得到res_negative]
+    W --> AA[cast res_positive到FP32]
+    Y --> AB[cast res_negative到FP32]
+    AA --> AC[vadd得到res_tmp]
+    AB --> AC
+    AC --> AD[vadds减去ln2]
+    AD --> AE{原始输入是否为FP16}
+    AE -->|是| AF[结果转回FP16]
+    AE -->|否| AG[保持当前dtype输出]
+    AF --> AH[加入tensor_list]
+    AG --> AH[加入tensor_list]
+    AH --> AI[auto schedule]
+    AI --> AJ[加入schedules]
+    AJ --> AK[调用tbe build生成算子]
 ```
 
 ---
@@ -227,44 +233,37 @@ TilingKey 按数据类型和实现分支进行规划：
 
 ```mermaid
 flowchart TD
-    A["Kernel入口"] --> B["读取Host侧下发的tiling参数"]
-    B --> C["计算本核global offset和处理长度"]
-    C --> D["初始化TPipe / TQue / 双缓冲队列"]
-    D --> E{"当前核是否有待处理tile"}
-
-    E -->|"否"| Z["Kernel退出"]
-    E -->|"是"| F["CopyIn: 从GM搬运当前tile到UB"]
-
-    F --> G{"输入dtype"}
-    G -->|"BF16 / FP16"| H["Cast到FP32中间计算类型"]
-    G -->|"FP32"| I["直接进入FP32计算"]
-
-    H --> J["positive_part = Max(x, 0)"]
+    A[Kernel入口] --> B[读取tiling参数]
+    B --> C[计算本核偏移和长度]
+    C --> D[初始化流水线和双缓冲]
+    D --> E{是否还有tile}
+    E -->|否| Z[Kernel退出]
+    E -->|是| F[CopyIn搬运输入]
+    F --> G{输入dtype分支}
+    G -->|BF16或FP16| H[Cast到FP32]
+    G -->|FP32| I[保持FP32输入]
+    H --> J[Max得到positive_part]
     I --> J
-
-    J --> K["negative_part = Min(x, 0)"]
-    K --> L["pos_to_neg = Mul(positive_part, -1)"]
-    L --> M["exp_pos = Exp(pos_to_neg)"]
-    M --> N["log_pos = Log(exp_pos + 1)"]
-    N --> O["res_positive = log_pos + positive_part"]
-
-    K --> P["exp_neg = Exp(negative_part)"]
-    P --> Q["res_negative = Log(exp_neg + 1)"]
-
-    O --> R["res_tmp = res_positive + res_negative"]
-    Q --> R
-
-    R --> S["res = res_tmp - ln2"]
-    S --> T{"输出是否需要降精度"}
-
-    T -->|"是"| U["Cast回BF16或FP16"]
-    T -->|"否"| V["保持FP32结果"]
-
-    U --> W["CopyOut: UB结果写回GM"]
-    V --> W
-
-    W --> X["更新tile索引并切换buffer"]
-    X --> E
+    J --> K[Min得到negative_part]
+    K --> L[Mul得到pos_to_neg]
+    L --> M[Exp计算exp_pos]
+    M --> N[Add得到exp_add_one]
+    N --> O[Log得到log_pos]
+    O --> P[Add得到res_positive]
+    K --> Q[Exp计算exp_neg]
+    Q --> R[Add得到add_one]
+    R --> S[Log得到res_negative]
+    P --> T[Add合并两路结果]
+    S --> T
+    T --> U[Add减去ln2修正]
+    U --> V{是否需要降精度}
+    V -->|是| W[Cast回BF16或FP16]
+    V -->|否| X[保持FP32结果]
+    W --> Y[CopyOut回写输出]
+    X --> Y[CopyOut回写输出]
+    Y --> AA[切换buffer]
+    AA --> AB[处理下一tile]
+    AB --> E
 ```
 
 
