@@ -77,9 +77,11 @@ ge::graphStatus QuantBatchMatmulV4Pergroup950PrTiling::DoOpTiling()
     auto* platformInfoPtr = context_->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
 
-    auto savedADtype = ge::DT_INT8;
-    auto savedBDtype = ge::DT_INT8;
-    
+    auto savedADtype = inputParams_.aDtype;
+    auto savedBDtype = inputParams_.bDtype;
+
+    inputParams_.aDtype = ge::DT_INT8;
+    inputParams_.bDtype = ge::DT_INT8;
 
     OP_LOGE_IF(!DoBasicTiling(), ge::GRAPH_FAILED, inputParams_.opName, "DoBasicTiling failed.");
 
@@ -105,8 +107,8 @@ ge::graphStatus QuantBatchMatmulV4Pergroup950PrTiling::DoOpTiling()
     basicTiling_.stepKa = stepK;
     basicTiling_.stepKb = stepK;
     OP_LOGD(
-        inputParams_.opName, "950PR int8 tiling: groupSizeK=%u, stepK=%u, l1Size=%u", inputParams_.groupSizeK,
-        stepK, l1Size);
+        inputParams_.opName, "950PR int8 tiling: groupSizeK=%u, stepK=%u, l1Size=%u", inputParams_.groupSizeK, stepK,
+        l1Size);
 
     basicTiling_.baseK = inputParams_.groupSizeK;
     QuantBatchMatmulV3BasicTiling::DoL2CacheTiling();
