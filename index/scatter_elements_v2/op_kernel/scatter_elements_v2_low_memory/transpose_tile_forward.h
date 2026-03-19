@@ -97,30 +97,21 @@ protected:
             }
             PIPE_V_S();
         }
-        
+
         if (colSize % 32 != 0) {
             PIPE_MTE2_S();
             // 分散开
             auto colSizeAligned = (colSize + 32 - 1) / 32 * 32;
-            // auto gatherIndices = this->srcUbLocal.template ReinterpretCast<int32_t>();
-            auto gatherIndices = this->srcUbLocal[128 * 96].template ReinterpretCast<int32_t>();
-            for (uint32_t i = 0; i < 16; i++) {
-                CreateVecIndex(gatherIndices[i * colSizeAligned], (int32_t)(i * colSize), colSizeAligned);
-                PipeBarrier<PIPE_V>();
-                Muls(gatherIndices[i * colSizeAligned], gatherIndices[i * colSizeAligned], (int32_t)(sizeof(U)), colSizeAligned);
-                PipeBarrier<PIPE_V>();
-            }
-            PIPE_V_S();
-            auto gatherTimes = rowSize / 16;
-            auto gatherLeft = rowSize % 16;
+            auto gatherTimes = rowSize / 32;
+            auto gatherLeft = rowSize % 32;
             for (uint32_t i = 0; i <= gatherTimes; i++) {
                 if (i == gatherTimes && gatherLeft == 0) {
                     break;
                 }
-                auto gatherNums = (i == gatherTimes ? gatherLeft : 16) * colSizeAligned;
-                auto srcStart = i * 16 * colSize;
-                auto dstStart = i * 16 * colSizeAligned;
-                Gather(this->dstUbLocal[dstStart], this->srcUbLocal[srcStart], gatherIndices.template ReinterpretCast<uint32_t>(), 0, gatherNums);
+                auto gatherNums = (i == gatherTimes ? gatherLeft : 32) * colSizeAligned;
+                auto srcStart = i * 32 * colSize;
+                auto dstStart = i * 32 * colSizeAligned;
+                Gather(this->dstUbLocal[dstStart], this->srcUbLocal[srcStart], this->gatherIndicesLocal.template ReinterpretCast<uint32_t>(), 0, gatherNums);
                 PipeBarrier<PIPE_V>();
             }
             auto temp = this->dstUbLocal;
@@ -131,11 +122,10 @@ protected:
     }
 
     __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
-        // if (rowLength == colSize && (!this->isForward)) {
-        //     // mte2连续搬运
-        //     this->LoadDataToUbContinuoues(srcOffset, rowSize, colSize);
-        //     return;
-        // }
+        if (rowLength == colSize && (!this->isForward)) {
+            this->LoadDataToUbContinuoues(srcOffset, rowSize, colSize);
+            return;
+        }
 
         uint32_t colSizeAligned = (colSize + 32 - 1) / 32 * 32;
         uint32_t dstStride = (colSizeAligned - colSize);
