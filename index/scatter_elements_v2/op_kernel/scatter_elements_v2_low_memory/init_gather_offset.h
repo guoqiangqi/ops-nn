@@ -13,82 +13,91 @@
  * \brief transpose时搬入搬出转连续使用的是gather重构内存，这里初始化Gather接口所用的offset
  */
 
-#ifndef INIT_GATHER_OFFSET
-#define INIT_GATHER_OFFSET
+#ifndef INIT_GATHER_OFFSET_H_
+#define INIT_GATHER_OFFSET_H_
+#include "common.h"
 
 namespace ScatterElementsV2NS {
 using namespace AscendC;
 using namespace std;
 
-template <typename T, typename U, const uint32_t MODE, const bool IsScalar>
+
+template <typename T>
 class InitGatherOffset {
 public:
-    __aicore__ inline ScatterElements() {}
+    __aicore__ inline InitGatherOffset() {}
 
-    __aicore__ inline void Init(GlobalTensor<T>& x, GlobalTensor<U>& indices,
-                                GlobalTensor<T>& updates, LocalTensor<uint8_t>& allUbLocal) {
-        this->xGm = x;
-        this->indicesGm = indices;
-        this->updatesGm = updates;
+    __aicore__ inline void Init(GlobalTensor<int32_t>& offsetGmTensor, LocalTensor<uint8_t>& allUbLocal, uint64_t weight, uint64_t weightAlign) {
+        this->offsetGmTensor = offsetGmTensor;
         this->allUbLocal = allUbLocal;
-    }
-
-    __aicore__ inline void SetXInfo(uint64_t xDim0, uint64_t xDim1) {
-        this->xDim0 = xDim0;
-        this->xDim1 = xDim1;
-    }
-
-    __aicore__ inline void SetIndicesInfo(uint64_t indicesDim0, uint64_t indicesDim1) {
-        this->indicesDim0 = indicesDim0;
-        this->indicesDim1 = indicesDim1;
-    }
-
-    __aicore__ inline void SetUpdatesInfo(uint64_t updatesDim0, uint64_t updatesDim1) {
-        this->updatesDim0 = updatesDim0;
-        this->updatesDim1 = updatesDim1;
+        this->weight = weight;
+        this->weightAlign = weightAlign;
     }
 
     __aicore__ inline void SetCoreNums(int32_t coreNums) {
         this->coreNums = coreNums;
     }
 
-    __aicore__ inline void Process() {
-        if (this->xDim1 < X_LOCAL_LENGTH) {
-            // this->DoCacheScatterElements();
-            if constexpr ((std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value) && MODE == 1) {
-                ScatterElementsCacheOp<T, U, float, MODE, IsScalar> op;
-                op.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal);
-                op.SetXInfo(this->xDim0, this->xDim1);
-                op.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
-                op.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
-                op.SetCoreNums(this->coreNums);
-                op.Process();
-            } else {
-                ScatterElementsCacheOp<T, U, T, MODE, IsScalar> op;
-                op.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal);
-                op.SetXInfo(this->xDim0, this->xDim1);
-                op.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
-                op.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
-                op.SetCoreNums(this->coreNums);
-                op.Process();
+    // [32, weight] -> [32, weightAlign]
+    __aicore__ inline void ProcessPad() {
+        uint32_t coreId = 0;
+        for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
+            coreId = this->GetNextCore(coreId);
+            if (GetBlockIdx() == coreId) {
+                this->Compute(i);
+                PIPE_V_S();
+                this->CopyOut(i, true);
+                PIPE_MTE3_S();
             }
+        }
+    }
+    // [32, weightAlign] -> [32, weight]
+    __aicore__ inline void ProcessUnPad() {
+        uint32_t coreId = 0;
+        for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
+            coreId = this->GetNextCore(coreId);
+            if (GetBlockIdx() == coreId) {
+                this->Compute(i);
+                PIPE_V_S();
+                this->CopyOut(i, false);
+                PIPE_MTE3_S();
+            }
+        }
+    }
+private:
+    __aicore__ inline void Compute(uint32_t batch) {
+        auto offsetUbLocal = this->allUbLocal. template ReinterpretAs<int32_t>();
+        CreateTensor(offsetUbLocal, (int32_t)(batch * weight), weightAlign);
+        PipeBarrier<PIPE_V>();
+        Muls(offsetUbLocal, offsetUbLocal, (int32_t)(sizeof(M)), weightAlign);
+    }
+
+    __aicore__ inline void CopyOut(uint32_t batch, bool isPad) {
+        auto offsetUbLocal = this->allUbLocal. template ReinterpretAs<int32_t>();
+        if (isPad) {
+            // [32, weight] -> [32, weightAlign]
+            DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(weightAlign * sizeof(int32_t)), 0, 0, 0};
+            DataCopyPad(this->offsetGmTensor[batch * weightAlign], offsetUbLocal, dstCopyParams);
         } else {
-            // 不支持的情况
+            // [32, weightAlign] -> [32, weight]
+            DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(weight * sizeof(int32_t)), 0, 0, 0};
+            DataCopyPad(this->offsetGmTensor[batch * weight], offsetUbLocal, dstCopyParams);
         }
     }
 
-private:
+    __aicore__ inline uint32_t GetNextCore(uint32_t coreId) {
+        coreId += 1;
+        if (coreId == this->coreNums) {
+            coreId = 0;
+        }
+        return coreId;
+    }
+
     LocalTensor<uint8_t> allUbLocal;
-    GlobalTensor<U> indicesGm;
-    GlobalTensor<T> updatesGm;
-    GlobalTensor<T> xGm;
+    GlobalTensor<int32_t> offsetGmTensor;
     int32_t coreNums = 0;
-    uint64_t xDim0 = 0;
-    uint64_t xDim1 = 0;
-    uint64_t indicesDim0 = 0;
-    uint64_t indicesDim1 = 0;
-    uint64_t updatesDim0 = 0;
-    uint64_t updatesDim1 = 0;
+    uint64_t weight = 0;
+    uint64_t weightAlign = 0;
 };
 }
 #endif
