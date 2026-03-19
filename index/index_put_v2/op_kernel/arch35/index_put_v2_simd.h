@@ -79,31 +79,31 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX>::Init(
 {
     tilingData_ = tilingData;
     blockIdx_ = GetBlockIdx();
-    needCoreNum_ = tilingData_->coreNum;
+    needCoreNum_ = tilingData_.coreNum;
     indicesList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(indices));
 
     if (blockIdx_ > needCoreNum_) {
         return;
     }
 
-    colCoreIdx_ = blockIdx_ / tilingData_->blockNumInCol;  // 核数对应的二维坐标
-    rowCoreIdx_ = blockIdx_ % tilingData_->blockNumInRow;
-    colGmOffset_ = colCoreIdx_ * tilingData_->colsFactor;    // 列方向偏移
-    rowGmOffset_ = rowCoreIdx_ * tilingData_->rowsFactor;    // 行方向偏移
-    blockOffset_ = rowGmOffset_ * tilingData_->colsFactor * tilingData_->blockNumInCol + colGmOffset_; // 每块起始的偏移地址
-    rowsFactor_ = tilingData_->rowsFactor;  // ub一次最多能够处理的行数
-    colsFactor_ = tilingData_->colsFactor;  // ub一次最多能够处理的列数
+    colCoreIdx_ = blockIdx_ / tilingData_.blockNumInCol;  // 核数对应的二维坐标
+    rowCoreIdx_ = blockIdx_ % tilingData_.blockNumInRow;
+    colGmOffset_ = colCoreIdx_ * tilingData_.colsFactor;    // 列方向偏移
+    rowGmOffset_ = rowCoreIdx_ * tilingData_.rowsFactor;    // 行方向偏移
+    blockOffset_ = rowGmOffset_ * tilingData_.colsFactor * tilingData_.blockNumInCol + colGmOffset_; // 每块起始的偏移地址
+    rowsFactor_ = tilingData_.rowsFactor;  // ub一次最多能够处理的行数
+    colsFactor_ = tilingData_.colsFactor;  // ub一次最多能够处理的列数
 
-    rowsUbLoop = Ops::Base::CeilAlign(tilingData_->normalCoreRowsNum, tilingData_->rowsFactor); // ub行循环次数
-    colsUbLoop = Ops::Base::CeilAlign(tilingData_->normalCoreColsNum, tilingData_->colsFactor); // ub列循环次数
+    rowsUbLoop = Ops::Base::CeilAlign(tilingData_.normalCoreRowsNum, tilingData_.rowsFactor); // ub行循环次数
+    colsUbLoop = Ops::Base::CeilAlign(tilingData_.normalCoreColsNum, tilingData_.colsFactor); // ub列循环次数
 
     inputGM_.SetGlobalBuffer((__gm__ TX*)inputX);
     indicesGM_.SetGlobalBuffer((__gm__ TIDX*)indices);
     valueGM_.SetGlobalBuffer((__gm__ TX*)value);
 
-    pipe_.InitBuffer(indicesQue_, DOUBLE_BUFFER, tilingData_->indexedSizesNum * tilingData_->rowsFactor * sizeof(TIDX));    // indexedSizesNum组，每组rowsFactor个索引
-    pipe_.InitBuffer(valueQue_, DOUBLE_BUFFER, tilingData_->colsFactor * tilingData_->rowsFactor * sizeof(TX));             // 最多每次处理的value个数
-    pipe_.InitBuffer(linearIndexBuf_, tilingData_->rowsFactor * sizeof(TIDX));                                             // 转换后的线性索引
+    pipe_.InitBuffer(indicesQue_, DOUBLE_BUFFER, tilingData_.indexedSizesNum * tilingData_.rowsFactor * sizeof(TIDX));    // indexedSizesNum组，每组rowsFactor个索引
+    pipe_.InitBuffer(valueQue_, DOUBLE_BUFFER, tilingData_.colsFactor * tilingData_.rowsFactor * sizeof(TX));             // 最多每次处理的value个数
+    pipe_.InitBuffer(linearIndexBuf_, tilingData_.rowsFactor * sizeof(TIDX));                                             // 转换后的线性索引
     
 }
 
@@ -111,12 +111,12 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX>::Init(
 template <typename TX, typename TIDX>
 __aicore__ inline void IndexPutV2Simd<TX, TIDX>::GetIndices()
 {
-    for (uint32_t i = 0; i < tilingData_->indexedDimNum; ++i) {
+    for (uint32_t i = 0; i < tilingData_.indexedDimNum; ++i) {
         indicesGM_.SetGlobalBuffer(indicesList_.GetDataPtr<TIDX>(i));
         LocalTensor<TIDX> tmpLocal = indicesQue_.AllocTensor<TIDX>();
-        CopyInIndices(tmpLocal, indicesGM_, indicesOffsetBase_, 1, tilingData_->rowsFactor); // 每次搬入rowsFactor组索引
+        CopyInIndices(tmpLocal, indicesGM_, indicesOffsetBase_, 1, tilingData_.rowsFactor); // 每次搬入rowsFactor组索引
     }
-    indicesOffsetBase_ += tilingData_->rowsFactor;   // 更新GM读取位置（应该得区分正常轴和尾轴）
+    indicesOffsetBase_ += tilingData_.rowsFactor;   // 更新GM读取位置（应该得区分正常轴和尾轴）
     event_t eventIdMTE2toS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
     SetFlag<HardEvent::MTE2_S>(eventIdMTE2toS);
     WaitFlag<HardEvent::MTE2_S>(eventIdMTE2toS);
@@ -129,11 +129,11 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX>::CopyOut(int64_t index, int64_t 
     LocalTensor<TX> valueLocal = valueQue_.DeQue<TX>();
     DataCopyExtParams dataCoptExtParams;
     dataCoptExtParams.blockCount = 1;
-    dataCoptExtParams.blockLen = (tilingData_->rowsFactor) * sizeof(TX); // 多行搬入，单行搬出
+    dataCoptExtParams.blockLen = (tilingData_.rowsFactor) * sizeof(TX); // 多行搬入，单行搬出
     dataCoptExtParams.srcStride = 0;
     dataCoptExtParams.dstStride = 0;
 
-    if (tilingData_->accumulateMode) {
+    if (tilingData_.accumulateMode) {
         // SetAtomicAdd<TX>();
         DataCopyPad(valueGM_[blockOffset], valueLocal, dataCoptExtParams); // 这个offset是和indices以及input有关的，是由indices直接计算的
         // SetAtomicNone();
@@ -167,7 +167,7 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX>::CopyInIndices(LocalTensor<TIDX>
 template<typename TX, typename TIDX>
 __aicore__ inline void IndexPutV2Simd<TX, TIDX>::CopyInValue(int64_t copyCount, int64_t copyLen, int64_t blockOffset)
 {
-    int64_t gmStride = tilingData_->n - tilingData_->colsFactor;    // 无论处理哪块，步长都是固定的
+    int64_t gmStride = tilingData_.n - tilingData_.colsFactor;    // 无论处理哪块，步长都是固定的
     LocalTensor<TX> valueLocal = valueQue_.AllocTensor<TX>();
     DataCopyPadExtParams<TX> dataCopyPadExtParams;
     dataCopyPadExtParams.isPad = false;
@@ -187,7 +187,7 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX>::CopyInValue(int64_t copyCount, 
 template<typename TX, typename TIDX>
 __aicore__ inline void IndexPutV2Simd<TX, TIDX>::Process()
 {
-    if (blockIdx_ >= tilingData_->coreNum) {
+    if (blockIdx_ >= tilingData_.coreNum) {
         return;
     }
     // 这个循环里面好像没有对尾块进行处理
@@ -200,7 +200,7 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX>::Process()
         WaitFlag<HardEvent::V_S>(eventIDVToS);
         
         for (uint16_t colId = 0; colId < colsUbLoop; colId++) {
-            CopyInValue(tilingData_->rowsFactor, tilingData_->colsFactor, blockOffset_);   // 搬值
+            CopyInValue(tilingData_.rowsFactor, tilingData_.colsFactor, blockOffset_);   // 搬值
             for (int64_t i = 0; i < rowsFactor_; i++) {   
                 // int64_t index = static_cast<int64_t>(tmpLocal[i]);
                 int64_t index = 0;
