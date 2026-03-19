@@ -45,7 +45,7 @@ public:
             this->CoreSplitByColumns(this->cols);
         } else {
             if (this->cols <= 128) {
-                this->InitGatherOffset();
+                this->InitGatherIndices();
             }
             this->CoreSplitByRows(this->cols);
         }
