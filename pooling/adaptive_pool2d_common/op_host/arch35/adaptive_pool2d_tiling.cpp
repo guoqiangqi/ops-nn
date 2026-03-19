@@ -41,6 +41,35 @@ ge::graphStatus AdaptivePool2dBaseTiling::CheckNpuArch()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus AdaptivePool2dBaseTiling::CheckOutDims()
+{
+    auto outputShape = context_->GetOutputShape(OUTPUT_IDX_SHAPE);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outputShape);
+    auto outShape = outputShape->GetStorageShape();
+    uint64_t nOutDim = 0;
+    uint64_t cOutDim = 0;
+    uint64_t hOutDim = 0;
+    uint64_t wOutDim = 0;
+    if (outShape.GetDimNum() == DIM_NUM_FOUR) {
+        nOutDim = outShape.GetDim(DIM_N);
+        cOutDim = outShape.GetDim(DIM_C);
+        hOutDim = outShape.GetDim(DIM_H);
+        wOutDim = outShape.GetDim(DIM_W);
+    } else if (outShape.GetDimNum() == DIM_NUM_THREE) {
+        nOutDim = 1;
+        cOutDim = outShape.GetDim(DIM_C - 1);
+        hOutDim = outShape.GetDim(DIM_H - 1);
+        wOutDim = outShape.GetDim(DIM_W - 1);
+    } else {
+        OP_LOGE(nodeName, "The dim of outShape should be 3 or 4");
+        return ge::GRAPH_FAILED;
+    }
+
+    OP_CHECK_IF(nOutDim != input_.nIn || cOutDim != input_.cIn || hOutDim != input_.hOut || wOutDim != input_.wOut,
+        OP_LOGE(nodeName, "Invalid shape. Maybe out tensor is error."), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus AdaptivePool2dBaseTiling::GetRealOutDims(const int64_t* outputSize, const gert::Shape& xShape, 
                                                         size_t output_size_len, size_t input_dim_num)
 {
@@ -62,6 +91,11 @@ ge::graphStatus AdaptivePool2dBaseTiling::GetRealOutDims(const int64_t* outputSi
         OP_LOGE(nodeName, "the value of outputsize should > 0"), return ge::GRAPH_FAILED);
     input_.hOut = realOutDims[0];
     input_.wOut = realOutDims[1];
+
+    ge::graphStatus getCheckOutDimsResult = CheckOutDims();
+    if (getCheckOutDimsResult != ge::GRAPH_SUCCESS) {
+        return getCheckOutDimsResult;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
