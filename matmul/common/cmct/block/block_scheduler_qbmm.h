@@ -62,6 +62,7 @@ public:
     using AType = AType_;
 
     constexpr static uint64_t A_FULL_LOAD_MODE = 1;
+    constexpr static int64_t C0_SIZE = AscendC::IsSameType<AType, fp4x2_e2m1_t>::value ? C0_SIZE_B4 : C0_SIZE_B8;
 
     struct Params {
         int64_t baseM;
@@ -200,11 +201,11 @@ public:
 
         int64_t singleCoreMSplit = Cmct::Gemm::CeilDiv(singleCoreM, mTailTile_);
         int64_t singleCoreNSplit = Cmct::Gemm::CeilDiv(singleCoreN, nTailTile_);
-        if (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value && singleCoreMSplit % EVEN_NUMBER != 0) {
-            singleCoreMSplit += 1;
+        if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+            singleCoreMSplit = (singleCoreMSplit + 1) & ~1;
         }
-        if (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value && singleCoreNSplit % EVEN_NUMBER != 0) {
-            singleCoreNSplit += 1;
+        if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+            singleCoreNSplit = (singleCoreNSplit + 1) & ~1;
         }
         if constexpr (
             (aQuantMode == QuantBatchMatmul::QuantMode::PERGROUP_MODE ||
@@ -223,10 +224,8 @@ public:
         }
 
         if constexpr (formatB == CubeFormat::NZ) {
-            int64_t c0Size = 
-                AscendC::IsSameType<AType, fp4x2_e2m1_t>::value ? C0_SIZE_B4 : C0_SIZE_B8;
             if constexpr (!TransB_) {
-                singleCoreNSplit = Cmct::Gemm::CeilAlign(singleCoreNSplit, c0Size);
+                singleCoreNSplit = Cmct::Gemm::CeilAlign(singleCoreNSplit, C0_SIZE);
             } else {
                 singleCoreNSplit = Cmct::Gemm::CeilAlign(singleCoreNSplit, AscendC::BLOCK_CUBE);
             }
