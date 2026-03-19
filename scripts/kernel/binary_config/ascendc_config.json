@@ -631,7 +631,7 @@
     {"name":"ArgMaxWithValue", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ArgMaxV2", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ArgMinWithValue", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
-    {"name":"NonZero", "compute_units": ["ascend950"], "auto_sync": false, "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
+    {"name":"NonZero", "compute_units": ["ascend950", "ascend"], "auto_sync": false, "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"], "ascend": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"ArgMin", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"FusedMulAddN", "compute_units": ["ascend950"], "auto_sync" : false},
     {"name":"QuantizedBatchNorm", "compute_units": ["ascend910b", "ascend910_93", "kirinx90", "kirin9030"], "auto_sync" : false},

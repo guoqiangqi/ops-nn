@@ -62,15 +62,15 @@ inline static bool CheckNotNull(const aclTensor* self, const aclTensor* out)
 
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportList()
 {
-    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
-        return REGBASE_DTYPE_SUPPORT_LIST;
-    }
-    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
-        return ASCEND910B_DTYPE_SUPPORT_LIST;
-    } else {
-        return ASCEND910_DTYPE_SUPPORT_LIST;
-    }
+    // auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    // if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+    return REGBASE_DTYPE_SUPPORT_LIST;
+    // }
+    // if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+    //     return ASCEND910B_DTYPE_SUPPORT_LIST;
+    // } else {
+    //     return ASCEND910_DTYPE_SUPPORT_LIST;
+    // }
 }
 
 inline static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
