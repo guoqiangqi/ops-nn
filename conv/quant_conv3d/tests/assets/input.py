@@ -19,28 +19,28 @@ __input__ = {
 }
 
 
-def quant_conv3d_input(inputs, attrs, **kwargs):
+def quant_conv3d_input(x, filter, scale, bias, offset, **kwargs):
     """
     Input function for quant_conv3d.
     All the parameters (names and order) follow @quant_conv3d_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
 
     Args:
-        inputs: List of input tensors [x, filter, scale, bias, offset]
-        attrs: Dict of attributes (unused for this op)
+        x: Input tensor
+        filter: Filter tensor
+        scale: Scale tensor
+        bias: Bias tensor
+        offset: Offset tensor
         **kwargs: Extended context including:
-            - dyn_inputs: List of dynamic input shapes
-            - stc_inputs: List of static input shapes
             - input_dtypes: List of input data types
             - full_soc_version: Full SoC version (e.g., 'Ascend910B2')
             - short_soc_version: Short SoC version (e.g., 'Ascend910B')
             - testcase_name: Name of the test case
+            - is_gpu: Boolean indicating if running on GPU
 
     Returns:
         List of processed inputs for dynamic case
     """
-    x, filter, scale, bias, offset = inputs
-
     is_gpu = kwargs.get('is_gpu', False)
     if is_gpu:
         return [x, filter, scale, bias, offset]

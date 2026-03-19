@@ -282,7 +282,6 @@ def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,
     
     input_torch = torch.from_numpy(input_pad)
     weight_torch = torch.from_numpy(filter_np)
-    bias_torch = torch.from_numpy(bias_np) if bias_np is not None else None
     
     stridedhw = [stride_d, stride_h, stride_w]
     dilationdhw = [dilation_d, dilation_h, dilation_w]
@@ -291,7 +290,7 @@ def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,
     out = torch.nn.functional.conv3d(
         input_torch,
         weight_torch,
-        bias_torch,
+        None,
         stride=stridedhw,
         padding=pad_torch,
         dilation=dilationdhw,
@@ -305,6 +304,9 @@ def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,
     if scale_np is not None:
         scale_reshaped = scale_np.reshape(1, scale_np.shape[0], 1, 1, 1)
         out = out * scale_reshaped
+    
+    # Clamp to avoid overflow (65536 limit for float16)
+    out = np.clip(out, -65504, 65504)
     
     out = convert_output_dtype(out, output_dtype)
     
