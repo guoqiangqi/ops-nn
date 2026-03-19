@@ -51,6 +51,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
 {
     const int64_t transRowAlign = TRANS_ADDR_LEN;                  // 16
     const int64_t transColAlign = baseData.maxDataNumInOneBlock;  // fp32=8, fp16/bf16=16
+    const int64_t queueAlign = baseData.ubBlockSize;              // 按 queue buffer 的分配粒度对齐
 
     // 仿 adaptive_max_pool3d：高轴固定按 full-lane 处理
     // fp32=64, fp16/bf16=128
@@ -90,20 +91,38 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     const int64_t outputBytes =
         outputRowNumAligned * highAxisInnerAligned * baseData.inputBytes;
 
-    // inputQue_ 使用 gradInputBufferSize
-    // maxQue_ / maxTransQue_ 使用 outputBufferSize
-    splitData.gradInputBufferSize =
+    // -----------------------------
+    // 按 kernel 实际三条 queue 分别建模
+    // inputQue_     : CopyIn 输出
+    // maxQue_       : TransInput 输出 + TransOut 输出
+    // maxTransQue_  : Compute 输出 / TransOut 输入
+    // -----------------------------
+    const int64_t rawInputQueBufferSize =
         std::max(inputBytes, transInputBytes);
-
-    splitData.outputBufferSize =
+    const int64_t rawMaxQueBufferSize =
         std::max(transInputBytes, outputBytes);
+    const int64_t rawMaxTransQueBufferSize =
+        outputBytes;
 
+    splitData.inputQueBufferSize =
+        Ops::Base::CeilAlign(rawInputQueBufferSize, queueAlign);
+    splitData.maxQueBufferSize =
+        Ops::Base::CeilAlign(rawMaxQueBufferSize, queueAlign);
+    splitData.maxTransQueBufferSize =
+        Ops::Base::CeilAlign(rawMaxTransQueBufferSize, queueAlign);
+
+    // 兼容旧字段
+    splitData.gradInputBufferSize = splitData.inputQueBufferSize;
+    splitData.outputBufferSize =
+        std::max(splitData.maxQueBufferSize, splitData.maxTransQueBufferSize);
+
+    // 按 kernel 实际 InitBuffer 的三条 queue 计算总 UB
     splitData.totalBufferSize =
         BUFFER_NUM * (
-            splitData.gradInputBufferSize +   // inputQue_
-            splitData.outputBufferSize +      // maxQue_
-            splitData.outputBufferSize        // maxTransQue_
-        ) + splitData.outputBufferSize  ;
+            splitData.inputQueBufferSize +       // inputQue_
+            splitData.maxQueBufferSize +         // maxQue_
+            splitData.maxTransQueBufferSize      // maxTransQue_
+        );
 }
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
@@ -328,8 +347,11 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SetTilingData()
     tilingData->tailCoreProcessNum = splitData.tailCoreProcessNum;
     tilingData->usedCoreNum = splitData.usedCoreNum;
 
-    tilingData->outputBufferSize = splitData.outputBufferSize;
-    tilingData->gradInputBufferSize = splitData.gradInputBufferSize;
+    // 新增：逐 queue 下发
+    tilingData->inputQueBufferSize = splitData.inputQueBufferSize;
+    tilingData->maxQueBufferSize = splitData.maxQueBufferSize;
+    tilingData->maxTransQueBufferSize = splitData.maxTransQueBufferSize;
+
 }
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::DoOpTiling()

@@ -84,6 +84,9 @@ struct AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35 {
     int64_t usedCoreNum = 0;
     int64_t outputBufferSize = 0;
     int64_t gradInputBufferSize = 0;
+    int64_t inputQueBufferSize = 0;
+    int64_t maxQueBufferSize = 0;
+    int64_t maxTransQueBufferSize = 0;
 };
 
 }  // namespace AdaptiveAvgPool3dGradOp
