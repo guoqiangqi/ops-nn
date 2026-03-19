@@ -443,7 +443,12 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     OP_LOGD(context_, "socVersion = %s, coreNum_ = %d", socVersion, coreNum_);
     uint32_t ret = Ops::NN::QueryBank(
         inputArgs.get(), inputArgsSize, "Conv3DbackpropInputV2", socVersion, coreNum_, tuningTiling);
-    if (ret != 0 || tuningTiling == nullptr) {
+    if (ret != 0) {
+        OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: get tiling from knowledge_tiling failed, ret = %d.", ret);
+        return false;
+    }
+    if (tuningTiling == nullptr) {
+        OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: get tiling from knowledge_tiling failed, tuningTiling is null.");
         return false;
     }
     return TranslateTunnerTiling(tuningTiling);
