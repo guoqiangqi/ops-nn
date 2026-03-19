@@ -198,6 +198,12 @@ protected:
         
         // debug
         if constexpr (std::is_same<U, float>::value || std::is_same<U, int32_t>::value) {
+            if constexpr (std::is_same<U, float>) {
+                PRINTF("is Float. \n");
+            } else {
+                PRINTF("is Int32. \n");
+            }
+
             if (GetBlockIdx() == 0) {
                 PRINTF("rowSize: %u\n", rowSize);
                 PRINTF("colSize: %u\n", colSize);
@@ -206,7 +212,7 @@ protected:
                         auto value1 = this->srcUbLocal.GetValue(i * rowSize + j);
                         auto value2 = this->dstUbLocal.GetValue(i * rowSizeAligned + j);
                         if (value1 != value2) {
-                            PRINTF("i: %u, j: %u \n");
+                            PRINTF("i: %u, j: %u , value1: %f, value2: %f, value1: %d, value2: %d\n", i, j, value1, value2);
                         }
                     }
                 }
