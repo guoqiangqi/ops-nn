@@ -10,7 +10,8 @@
  */
 
 #include "adaptive_avg_pool3d_grad_ncdhw_small_kernel_tiling.h"
-#include <iostream>
+#include <algorithm>
+#include <sstream>
 
 namespace optiling {
 using namespace AdaptiveAvgPool3dGradOp;
@@ -36,7 +37,6 @@ void AdaptiveAvgPool3dGradTilingBigKernel::InitializationVars()
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
     baseData.inputBytes = inputData.inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
     baseData.availableUb = ubSize_ - UB_RESVERVED_SIZE - UB_TEMP_BUFF_SIZE;
-    std::cout<<"baseData.availableUb = "<<baseData.availableUb<<std::endl;
     baseData.totalCoreNum = coreNum_;
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
 
@@ -50,6 +50,14 @@ void AdaptiveAvgPool3dGradTilingBigKernel::InitializationVars()
 
 void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
 {
+    // 每次重算前先清零，避免上一次搜索路径残留旧值
+    splitData.inputQueBufferSize = 0;
+    splitData.transQueBufferSize = 0;
+    splitData.transOutQueBufferSize = 0;
+    splitData.computeSrcBufferSize = 0;
+    splitData.computeAccumBufferSize = 0;
+    splitData.totalBufferSize = 0;
+
     const int64_t transRowAlign = TRANS_ADDR_LEN;                  // 16
     const int64_t transColAlign = baseData.maxDataNumInOneBlock;  // fp32=8, fp16/bf16=16
     const int64_t queueAlign = baseData.ubBlockSize;              // queue / tbuf 分配粒度对齐
@@ -116,7 +124,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
 
     // -----------------------------
     // 只有 half / bfloat16 才预算 fp32 scratch
-    // float 场景直接置 0
+    // float 场景直接保持为 0
     // -----------------------------
     if (needFp32Scratch) {
         splitData.computeSrcBufferSize =
@@ -290,7 +298,14 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SearchBestTiling()
     if (TrySplitNC()) {
         return;
     }
+
     SplitAlignDHW();
+    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
+        return;
+    }
+
+    // aligned 路径缩到边界后仍可能超 UB，这里继续走 unaligned 路径兜底
+    SplitUnalignDHW();
 }
 
 void AdaptiveAvgPool3dGradTilingBigKernel::DoUBTiling()
@@ -379,6 +394,8 @@ void AdaptiveAvgPool3dGradTilingBigKernel::PrintSplitData() const
 
     std::ostringstream info;
 
+    info << "baseData.availableUb: " << baseData.availableUb << std::endl;
+
     info << "splitData.highAxisInner: " << splitData.highAxisInner << std::endl;
     info << "splitData.highAxisTail: " << splitData.highAxisTail << std::endl;
     info << "splitData.highAxisOuter: " << splitData.highAxisOuter << std::endl;
@@ -403,9 +420,9 @@ void AdaptiveAvgPool3dGradTilingBigKernel::PrintSplitData() const
     info << "splitData.inputQueBufferSize: " << splitData.inputQueBufferSize << std::endl;
     info << "splitData.transQueBufferSize: " << splitData.transQueBufferSize << std::endl;
     info << "splitData.transOutQueBufferSize: " << splitData.transOutQueBufferSize << std::endl;
-    info << "splitData.transOutQueBufferSize: " << splitData.transOutQueBufferSize << std::endl;
     info << "splitData.computeSrcBufferSize: " << splitData.computeSrcBufferSize << std::endl;
     info << "splitData.computeAccumBufferSize: " << splitData.computeAccumBufferSize << std::endl;
+    info << "splitData.totalBufferSize: " << splitData.totalBufferSize << std::endl;
 
     OP_LOGI("AdaptiveAvgPool3dGradNCDHW", "%s", info.str().c_str());
 }
@@ -413,6 +430,21 @@ void AdaptiveAvgPool3dGradTilingBigKernel::PrintSplitData() const
 ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::DoOpTiling()
 {
     DoUBTiling();
+
+    // 最终 hard check：搜索流程结束后，必须再次确认 UB 合法
+    if (splitData.totalBufferSize > baseData.availableUb) {
+        OP_LOGE("AdaptiveAvgPool3dGradNCDHW",
+            "Tiling failed: totalBufferSize[%ld] > availableUb[%ld], "
+            "highAxisInner[%ld], dOutputInner[%ld], hOutputInner[%ld], wOutputInner[%ld]",
+            splitData.totalBufferSize,
+            baseData.availableUb,
+            splitData.highAxisInner,
+            splitData.dOutputInner,
+            splitData.hOutputInner,
+            splitData.wOutputInner);
+        return ge::GRAPH_FAILED;
+    }
+
     DoBlockTiling();
     SetTilingData();
     PrintSplitData();
