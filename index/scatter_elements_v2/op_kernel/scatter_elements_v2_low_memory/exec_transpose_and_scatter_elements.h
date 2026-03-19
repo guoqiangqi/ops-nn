@@ -354,7 +354,6 @@ public:
             transposeDataTileBackward.Init(xDstGm, this->xGm, this->allUbLocal);
             transposeDataTileBackward.SetShape(tileSize, this->xDim0, i * partSize, this->xDim1);
             transposeDataTileBackward.SetCoreNums(this->coreNums);
-            transposeDataTileBackward.SetGatherIndicesId(-1);
             transposeDataTileBackward.Process();
             SyncAll();
         }
