@@ -1702,8 +1702,8 @@ bool CheckAttrs(const gert::TilingContext *context, Conv3dBpInputV2RunInfo &runI
       return false);
   }
 
-  OP_CHECK_IF(CheckRange(runInfoV2.stride_h, DIM_LOW, STRIDES_DIM_HW_UP) == false,
-      OP_LOGE(opName, "stride_h: %d is invalid, support range [%d, %d]", runInfoV2.stride_h, DIM_LOW, STRIDES_DIM_HW_UP),
+  OP_CHECK_IF(CheckRange(runInfoV2.stride_h, DIM_LOW, strideHwUp) == false,
+      OP_LOGE(opName, "stride_h: %d is invalid, support range [%d, %d]", runInfoV2.stride_h, DIM_LOW, strideHwUp),
       return false);
 
   OP_CHECK_IF(CheckRange(runInfoV2.stride_w, DIM_LOW, strideHwUp) == false,
