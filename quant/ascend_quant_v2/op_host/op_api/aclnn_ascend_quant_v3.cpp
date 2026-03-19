@@ -386,14 +386,20 @@ aclnnStatus aclnnAscendQuantV3GetWorkspaceSize(
     const aclTensor* x, const aclTensor* scale, const aclTensor* offset, bool sqrtMode, const char* roundMode,
     int32_t dstType, int32_t axis, const aclTensor* y, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    OP_LOGD("++++++++++++start aclnnAscendQuantV3GetWorkspaceSize.");
     L2_DFX_PHASE_1(aclnnAscendQuantV3, DFX_IN(x, scale, offset, roundMode, sqrtMode, dstType), DFX_OUT(y));
+    OP_LOGD("++++++++++++after L2_DFX_PHASE_1.");
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
+    OP_LOGD("++++++++++++after CREATE_EXECUTOR.");
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-
+    OP_LOGD("++++++++++++after CheckParams.");
+    
     // 固定写法，参数检查
     auto ret = CheckParams(x, scale, offset, roundMode, dstType, axis, y);
+    OP_LOGD("++++++++++++after CheckParams.");
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    OP_LOGD("++++++++++++after CheckParams success.");
 
     // 空Tensor处理
     if (x->IsEmpty()) {
@@ -401,6 +407,7 @@ aclnnStatus aclnnAscendQuantV3GetWorkspaceSize(
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
+    OP_LOGD("++++++++++++after x check is not empty.");
 
     // x如果非连续，需要转连续
     auto selfContiguous = l0op::Contiguous(x, uniqueExecutor.get());
