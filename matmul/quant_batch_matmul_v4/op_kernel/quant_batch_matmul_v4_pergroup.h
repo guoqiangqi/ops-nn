@@ -60,6 +60,9 @@ public:
         if (blockIdx_ >= usedCoreNum_) { return; }
         if ASCEND_IS_AIV {
             SetFlag<HardEvent::MTE3_V>(EVENT_ID7);
+            SetFlag<HardEvent::V_MTE2>(eX2Scale_);
+            SetFlag<HardEvent::V_MTE2>(eX2Offset_);
+            SetFlag<HardEvent::V_MTE2>(eX1Scale_);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
             CrossCoreSetFlag<4, PIPE_V>(V2C_PING_FLAG);
             CrossCoreSetFlag<4, PIPE_V>(V2C_PONG_FLAG);
@@ -116,7 +119,12 @@ public:
             mmObj_.End();
             releaseEventID();
         }
-        if ASCEND_IS_AIV { WaitFlag<HardEvent::MTE3_V>(EVENT_ID7); }
+        if ASCEND_IS_AIV {
+            WaitFlag<HardEvent::MTE3_V>(EVENT_ID7);
+            WaitFlag<HardEvent::V_MTE2>(eX2Scale_);
+            WaitFlag<HardEvent::V_MTE2>(eX2Offset_);
+            WaitFlag<HardEvent::V_MTE2>(eX1Scale_);
+        }
     }
 
     __aicore__ inline void InitLocalBuffers()
@@ -251,6 +259,7 @@ private:
     {
         // X1Scale [AivM_] // 32B align
         uint32_t offset = offset_.offsetPertoken + subBlockIdx_ * maxAivM_;
+        WaitFlag<HardEvent::V_MTE2>(eX1Scale_);
         DataCopyPad(
             X1Scale, x1ScaleGlobal_[offset],
             {/*blk_count*/ 1, /*blk_len*/ uint32_t(curAivM * sizeof(float)), 0, 0, 0},
@@ -263,6 +272,7 @@ private:
         // X2Scale; // [ubCalcN_] // 32B align
         // x2ScaleGlobal_ [nKgroups_, n]
         uint32_t offset = kidx * block_.matmulTilingData_->N + offset_.offsetScale;
+         WaitFlag<HardEvent::V_MTE2>(eX2Scale_);
         DataCopyPad(
             X2Scale, x2ScaleGlobal_[offset],
             {/*blk_count*/ 1, /*blk_len*/ uint32_t(curAivN * sizeof(float)), 0, 0, 0},
@@ -274,6 +284,7 @@ private:
     {
         // X2Offset; // [ubCalcN_] // 32B align
         // x2SOffset_ [nKgroups_, n]
+        WaitFlag<HardEvent::V_MTE2>(eX2Offset_);
         uint32_t offset = kidx * block_.matmulTilingData_->N + offset_.offsetScale;
         DataCopyPad(
             X2OffsetFP16, x2OffsetGlobal_[offset],
@@ -444,6 +455,7 @@ private:
                 {1, 0, 1, repeatStride, 1, repeatStride});
         }
         PipeBarrier<PIPE_V>();
+        SetFlag<HardEvent::V_MTE2>(eX1Scale_);
         Cast(dequantOut, dequantAccu, RoundMode::CAST_RINT, curAivM * curAivN);
         SetFlag<HardEvent::V_MTE3>(EVENT_ID7);
         uint64_t stride = DATA_BLOCK / sizeof(yType);
@@ -586,6 +598,10 @@ private:
 #endif
                     }
                     DequantAndAccu(mUbLoopIdx == mloop - 1 ? tailM : ubCalcM_, CurAicN, kidx, mUbLoopIdx);
+                    if (mUbLoopIdx == mloop - 1) {
+                        SetFlag<HardEvent::V_MTE2>(eX2Scale_);
+                        SetFlag<HardEvent::V_MTE2>(eX2Offset_);
+                    }
                 }
             } else {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
