@@ -119,6 +119,8 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
         return ge::GRAPH_FAILED);
     SetRunInfoTiling(tilingData_.conv3DDxTiling);
 
+    Conv3DBackpropInputV2TilingArch35::PrintRunInfoData();
+
     return ge::GRAPH_SUCCESS;
 }
 
