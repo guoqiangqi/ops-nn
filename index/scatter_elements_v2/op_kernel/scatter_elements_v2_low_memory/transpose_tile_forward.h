@@ -196,7 +196,7 @@ protected:
 
         for (uint32_t i = 0; i < colSize; i++) {
             for (uint32_t j = 0; j < rowSize; j++) {
-                auto value2 = this->dstUbLocal.GetValue(i * rowSizeAligned + j);
+                auto value = this->dstUbLocal.GetValue(i * rowSizeAligned + j);
                 this->srcUbLocal.SetValue(i * rowSize + j, value);
             }
         }
