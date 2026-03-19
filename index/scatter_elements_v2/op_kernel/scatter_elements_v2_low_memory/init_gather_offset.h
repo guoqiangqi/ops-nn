@@ -69,7 +69,7 @@ private:
         auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
         CreateVecIndex(offsetUbLocal, (int32_t)(batch * weight), weightAlign);
         PipeBarrier<PIPE_V>();
-        Muls(offsetUbLocal, offsetUbLocal, (int32_t)(sizeof(M)), weightAlign);
+        Muls(offsetUbLocal, offsetUbLocal, (int32_t)(sizeof(T)), weightAlign);
     }
 
     __aicore__ inline void CopyOut(uint32_t batch, bool isPad) {
