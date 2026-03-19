@@ -85,8 +85,8 @@ struct AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35 {
     int64_t outputBufferSize = 0;
     int64_t gradInputBufferSize = 0;
     int64_t inputQueBufferSize = 0;
-    int64_t tansQueBufferSize = 0;
-    int64_t tansOutQueBufferSize = 0;
+    int64_t transQueBufferSize = 0;
+    int64_t transOutQueBufferSize = 0;
 };
 
 
