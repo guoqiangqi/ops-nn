@@ -26,6 +26,8 @@
 #include "op_host/tiling_templates_registry.h"
 #include "../op_kernel/arch35/add_rms_norm_dynamic_mx_quant_tiling_data.h"
 
+using namespace Ops::NN::Optiling;
+
 namespace optiling {
 // Input indices
 constexpr uint64_t X1_INDEX = 0;
