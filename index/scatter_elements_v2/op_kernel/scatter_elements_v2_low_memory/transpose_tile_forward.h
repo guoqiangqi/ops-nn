@@ -160,15 +160,15 @@ protected:
     __aicore__ inline void DoTranspose(uint32_t rowSize, uint32_t colSize) {
         uint32_t colSizeAligned = (colSize + 32 - 1) / 32 * 32;
         uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
-        if constexpr (std::is_same<U, float>::value || std::is_same<U, int32_t>::value) {
-            LocalTensor<float> dstLocal = this->dstUbLocal.template ReinterpretCast<float>();
-            LocalTensor<float> srcLocal = this->srcUbLocal.template ReinterpretCast<float>();
-            TransposeFloat(dstLocal, srcLocal, rowSizeAligned, colSizeAligned);
-        } else if constexpr (std::is_same<U, half>::value || std::is_same<U, bfloat16_t>::value) {
-            LocalTensor<half> dstLocal = this->dstUbLocal.template ReinterpretCast<half>();
-            LocalTensor<half> srcLocal = this->srcUbLocal.template ReinterpretCast<half>();
-            TransposeHalf(dstLocal, srcLocal, rowSizeAligned, colSizeAligned);
-        }
+        // if constexpr (std::is_same<U, float>::value || std::is_same<U, int32_t>::value) {
+        //     LocalTensor<float> dstLocal = this->dstUbLocal.template ReinterpretCast<float>();
+        //     LocalTensor<float> srcLocal = this->srcUbLocal.template ReinterpretCast<float>();
+        //     TransposeFloat(dstLocal, srcLocal, rowSizeAligned, colSizeAligned);
+        // } else if constexpr (std::is_same<U, half>::value || std::is_same<U, bfloat16_t>::value) {
+        //     LocalTensor<half> dstLocal = this->dstUbLocal.template ReinterpretCast<half>();
+        //     LocalTensor<half> srcLocal = this->srcUbLocal.template ReinterpretCast<half>();
+        //     TransposeHalf(dstLocal, srcLocal, rowSizeAligned, colSizeAligned);
+        // }
     }
 
     __aicore__ inline void StoreDataToGmContinuous(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize) {
