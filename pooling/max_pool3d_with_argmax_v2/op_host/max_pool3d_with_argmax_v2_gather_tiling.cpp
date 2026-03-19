@@ -40,7 +40,7 @@ static constexpr int64_t PADDING_TILING_KEY = 400002;
 static constexpr int64_t MAX_BANDWIDTH_COEFFICIENTS = 2;
 static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t CACHE_LINE_SIZE = 128;
-static constexpr int64_t MIN_OUTPUT_THRESHOLD = 16;
+static constexpr int64_t MIN_OUTPUT_THRESHOLD = 32;
 static constexpr int64_t DILATION_THRESHOLD = 1;
 
 static constexpr int64_t NCDHW_DIMS = 5;
@@ -316,15 +316,18 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsCapable()
     splitData_.wOutputInner = 1;
     splitData_.highAxisInner = 1;
     DoBufferCalculate();
+
     int64_t dRate = (baseData_.dOutput == 1 || (baseData_.dStride / baseData_.dKernel) < 1) 
                     ? 1 
-                    : (baseData_.dStride / baseData_.dKernel);
+                    : Ops::Base::CeilDiv(baseData_.dStride, baseData_.dKernel);
     int64_t hRate = (baseData_.hOutput == 1 || (baseData_.hStride / baseData_.hKernel) < 1) 
                     ? 1 
-                    : (baseData_.hStride / baseData_.hKernel);
+                    : Ops::Base::CeilDiv(baseData_.hStride, baseData_.hKernel);
     int64_t wRate = (baseData_.wOutput == 1 || (baseData_.wStride / baseData_.wKernel) < 1) 
                     ? 1 
-                    : (baseData_.wStride / baseData_.wKernel);
+                    : Ops::Base::CeilDiv(baseData_.wStride, baseData_.wKernel);
+    std::cout << "rate" << dRate << " " << hRate << " " << wRate << " " << std::endl;
+    
     return splitData_.totalBufferSize <= baseData_.availableUb / (MIN_OUTPUT_THRESHOLD * dRate * hRate * wRate);    
 }
 
@@ -380,6 +383,15 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsMeetTargetCoreNum() const
 bool MaxPool3DWithArgmaxV2GatherTiling::IsMeetUBSize()
 {
     DoBufferCalculate();
+    if (baseData_.inputBytes == 2) {
+        int64_t inputElementCount = splitData_.inputBufferSize / baseData_.inputBytes;
+        // 防止 uint16_t 溢出，超过 65535 则不支持当前 tiling 策略
+        if (inputElementCount > 65535) {
+            std::cout << "inputElment over repeat" << std::endl;
+            return false;
+        }
+    }
+    std::cout << "splitData_.inputBufferSize / baseData_.inputBytes (which expect less 32768)" << splitData_.inputBufferSize / baseData_.inputBytes << std::endl;
     return splitData_.totalBufferSize <= baseData_.availableUb;
 }
 
