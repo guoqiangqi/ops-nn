@@ -229,10 +229,6 @@ public:
         auto partSize = this->indicesDim1 / targetParts; // 每个part的大小
         auto extraSize = this->indicesDim1 % targetParts; // 额外的大小
 
-        targetParts = 1;
-        partSize = 128;
-        extraSize = 0;
-
         using V = typename std::conditional<
                   std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
                   half,
