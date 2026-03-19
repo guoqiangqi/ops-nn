@@ -13,9 +13,9 @@
 #### 1.2.1 SoftmaxGrad 算子实现优化
 
 **TBE 参考实现路径**:
-- TBE Python 实现: `/usr/local/Ascend/cann-8.5.0/opp/built-in/op_impl/ai_core/tbe/impl/ops_legacy/softmax_grad.py`
-- 算子定义文件: `/usr/local/Ascend/cann-8.5.0/opp/built-in/op_proto/inc/nn_norm_ops.h` 
-- 算子信息库: `/usr/local/Ascend/cann-8.5.0/opp/built-in/op_impl/ai_core/tbe/config/ascend910b/aic-ascend910b-ops-info-legacy.json`
+- TBE Python 实现: `/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl/ops_legacy/dynamic/softmax_grad.py`
+- 算子定义文件: `/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_proto/inc/nn_norm_ops.h`
+- 算子信息库: `/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/config/ascend910b/aic-ascend910b-ops-info-legacy.json`
 
 **优化目标**:
 - 从 TBE Python 实现迁移到 AscendC C++ 实现，提升运行时性能
@@ -27,19 +27,25 @@
 ##### 1.2.2.1 TBE 算子支持的数据类型和数据格式
 
 **数据类型（dtype）支持**:
-- 输入 `softmax`: float16, float32
-- 输入 `grad_softmax`: float16, float32
-- 输出 `grad_x`: float16, float32
-- 算子定义中还支持 bfloat16（在 Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件等平台）
+- 输入 `softmax`: bfloat16, float16, float32
+- 输入 `grad_softmax`: bfloat16, float16, float32
+- 输出 `grad_x`: bfloat16, float16, float32
 
 **数据格式（format）支持**:
 根据 TBE 源码 `op_select_format` 函数，支持以下格式组合：
-- **通用场景**: `NC1HWC0`, `ND`, `NDC1HWC0`, `FRACTAL_NZ`
-- **特殊场景**: 当 `ori_shape == [4096, 4096]` 时，仅支持 `ND` 格式
+
+| 场景 | dtype | 支持的 format |
+|------|-------|--------------|
+| 动态 shape | 所有 | ND |
+| ori_shape == [4096, 4096] | bfloat16, float16, float | ND |
+| 通用场景 | float16 | NC1HWC0, ND, NDC1HWC0, FRACTAL_NZ |
+| 通用场景 | float | NC1HWC0, ND, NDC1HWC0, FRACTAL_NZ |
+| 通用场景 | bfloat16 | NC1HWC0, ND, NDC1HWC0, FRACTAL_NZ |
 
 **format 适配机制**:
-- TBE 在 host 侧通过 `update_5hd_axis` 函数将不同 format 的 axis 映射到统一的逻辑视图
-- 对于 `NC1HWC0` 和 `NDC1HWC0` 格式，会调整 `ori_shape` 和 `axis` 以适配 5HD 布局
+- **NC1HWC0/NDC1HWC0 格式**：通过 `update_5hd_axis` 函数将 axis 映射到对应的物理轴位置
+- **FRACTAL_NZ 格式**：通过 `fz.to_frac_z_axis` 函数转换 axis
+- **NC1HWC0 格式的 2D/3D 输入**：会将 ori_shape 扩展为 4D（补充 N 或 H 维度），并调整 axes
 
 ##### 1.2.2.2 TBE 算子实现描述
 
@@ -51,85 +57,116 @@ grad_x = grad_softmax * softmax - sum(grad_softmax * softmax, axis) * softmax
 
 **详细实现流程**（基于 `softmax_grad_compute` 函数）:
 
-1. **输入预处理**:
-   - 读取输入 `softmax` 和 `grad_softmax` 的 shape
-   - 如果两者 shape 不一致，调用 `shape_util.broadcast_shapes` 进行广播
-   - 使用 `tbe.broadcast` 将两个输入张量广播到相同 shape
+**1. bfloat16 预处理**:
+   - 当 `dtype == "bfloat16"` 时，使用 `tbe.cast_to` 将两个输入转换为 `float32`
 
-2. **精度提升**:
-   - 当输入为 `float16` 且平台支持 `float32` 归约时（通过 `api_check_support` 检查）
-   - 使用 `tbe.cast_to` 将 `softmax` 和 `grad_softmax` 提升到 `float32` 进行计算
-   - 设置标志位 `has_improve_precision = True`
+**2. 多轴 set_value 处理**:
+   - 当 `len(axes) == 2` 且 format 为 `NC1HWC0`/`NDC1HWC0`/`FRACTAL_NZ` 时
+   - 计算 padding 区域，调用 `tbe.set_value` 将 padding 位置置为 0
+   - 这是为了处理 5HD/FRACTAL_NZ 格式的 C0 对齐带来的无效数据
 
-3. **逐元素乘法**:
+**3. 精度提升分支**（根据 `impl_mode` 参数）:
+
+   **high_performance 模式**（float16）:
+   - 将输入 cast 到 float32
+   - 计算 `data_vmul = tbe.vmul(softmax_fp32, grad_softmax_fp32)`
+   - 计算 `data_sum = tbe.reduce_sum(data_vmul, axis=axes, keepdims=True)`
+   - **将 data_sum cast 回 float16**（关键差异点）
+   - 广播并计算最终结果
+   - 最终输出保持 float16
+
+   **high_precision 模式**（默认）:
+   - 当 `dtype == "float16"` 且支持 float32 归约时，cast 到 float32
+   - 整个计算过程在 float32 精度下完成
+   - 最终结果 cast 回 float16
+
+**4. 逐元素乘法**:
    - 计算 `data_vmul = tbe.vmul(softmax, grad_softmax)`
-   - 此时 `data_vmul` 的每个元素为对应位置的 softmax 值与梯度的乘积
 
-4. **轴向归约求和**:
-   - 计算 `data_sum = tbe.sum(data_vmul, axis=axis, keepdims=True)`
-   - `keepdims=True` 保持归约轴的维度为 1，便于后续广播
+**5. 轴向归约求和**:
+   - 计算 `data_sum = tbe.reduce_sum(data_vmul, axis=axes, keepdims=True)`
 
-5. **广播归约结果**:
-   - 如果输入发生过 shape 广播：`data_sum_tmp = tbe.broadcast(data_sum, shape)`
-   - 否则：`data_sum_tmp = tbe.broadcast(data_sum, shape_input2)`
-   - 将归约后的标量值广播回原始 shape
+**6. 广播归约结果**:
+   - 调用 `check_is_axes_with_last(shape, axes)` 判断 axes 是否包含最后一维
+   - 若包含最后一维且 axes 长度 > 1：
+     - 先广播到 `tmp_shape = data_sum.shape[:-1] + [shape[-1]]`
+     - 再广播到完整 `shape`
+   - 否则：直接广播到 `shape`
 
-6. **计算梯度差值**:
+**7. 计算梯度差值**:
    - 计算 `data_sub = tbe.vsub(grad_softmax, data_sum_tmp)`
-   - 得到 `(grad_softmax - sum)`
 
-7. **最终梯度计算**:
+**8. 最终梯度计算**:
    - 计算 `res = tbe.vmul(softmax, data_sub)`
-   - 如果启用了精度提升且输出要求 `float16`，则转换回 `float16`
+
+**9. 输出精度处理**:
+   - 若 `has_improve_precision == True` 且 dtype == float16：`res = tbe.cast_to(res, "float16")`
+   - 若 dtype == bfloat16：`res = tbe.round(res, "bfloat16")`
 
 ##### 1.2.2.3 TBE 算子实现流程图
 
 ```mermaid
 flowchart TD
-    A[开始: 输入 softmax, grad_softmax, axis] --> A1{检查数据格式 format}
-    A1 -->|ND| A2[使用原始 shape 和 axis]
-    A1 -->|NC1HWC0/NDC1HWC0| A3[调用 update_5hd_axis<br/>调整 ori_shape 和 axis]
-    A1 -->|FRACTAL_NZ| A4[调整 shape 映射]
+    A[开始: 输入 softmax, grad_softmax, axes, impl_mode] --> A0{dtype == bfloat16?}
+    A0 -->|是| A1[cast_to float32]
+    A0 -->|否| A2{检查数据格式 format}
 
-    A2 --> B{shape 一致?}
-    A3 --> B
-    A4 --> B
+    A1 --> A2
+    A2 -->|ND| A3[使用原始 shape 和 axis]
+    A2 -->|NC1HWC0/NDC1HWC0| A4[调用 update_5hd_axis<br/>转换 axis 到物理轴]
+    A2 -->|FRACTAL_NZ| A5[调用 to_frac_z_axis<br/>转换 axis]
 
-    B -->|否| C[调用 shape_util.broadcast_shapes]
-    B -->|是| D[使用原始 shape]
-    C --> E[tbe.broadcast softmax 和 grad_softmax]
-    D --> F{dtype == float16 且支持 float32 归约?}
-    E --> F
+    A3 --> A6{NC1HWC0 且<br/>len ori_shape ∈ 2,3?}
+    A4 --> A7{len axes == 2?}
+    A5 --> A7
 
-    F -->|是| G[cast_to float32<br/>has_improve_precision = True]
-    F -->|否| H[保持原 dtype]
+    A6 -->|是| A8[扩展 ori_shape 为 4D<br/>调整 axes]
+    A6 -->|否| A7
+    A8 --> A7
 
-    G --> I[data_vmul = vmul softmax, grad_softmax]
-    H --> I
+    A7 -->|是| A9[set_value padding 区域为 0]
+    A7 -->|否| B{impl_mode?}
 
-    I --> J[data_sum = sum data_vmul, axis, keepdims=True]
+    A9 --> B
 
-    J --> K{发生过 shape 广播?}
-    K -->|是| L[broadcast data_sum 到 shape_max]
-    K -->|否| M[broadcast data_sum 到 shape_input2]
+    B -->|high_performance<br/>且 float16| C[cast_to float32]
+    B -->|high_precision<br/>或 其他| D{dtype == float16<br/>且支持 float32 归约?}
+
+    C --> E[data_vmul = vmul<br/>reduce_sum<br/>cast data_sum 回 float16]
+    D -->|是| F[cast_to float32<br/>has_improve_precision = True]
+    D -->|否| G[保持原 dtype]
+
+    E --> H[check_is_axes_with_last]
+    F --> I[data_vmul = vmul softmax, grad_softmax]
+    G --> I
+
+    I --> J[data_sum = reduce_sum data_vmul, axes, keepdims=True]
+    J --> H
+
+    H --> K{axes 包含最后一维<br/>且 len axes > 1?}
+    K -->|是| L[两步广播:<br/>先到 tmp_shape 再到 shape]
+    K -->|否| M[直接广播到 shape]
 
     L --> N[data_sub = vsub grad_softmax, data_sum_tmp]
     M --> N
 
     N --> O[res = vmul softmax, data_sub]
 
-    O --> P{has_improve_precision 且 output_dtype == float16?}
-    P -->|是| Q[cast_to float16]
-    P -->|否| R[保持 float32]
+    O --> P{需要精度转换?}
+    P -->|float16 路径| Q[cast_to float16]
+    P -->|bfloat16 路径| R[round to bfloat16]
+    P -->|否| S[返回 grad_x]
 
-    Q --> S[返回 grad_x]
+    Q --> S
     R --> S
 ```
 
 **关键实现细节**:
-- TBE 使用 `tbe.sum` 进行向量归约，支持多轴和 keepdims
-- 广播逻辑通过 `shape_util` 模块统一处理
-- 精度提升策略依赖平台能力检查（`api_check_support`）
+- TBE 使用 `tbe.reduce_sum` 进行向量归约，支持多轴和 keepdims
+- `impl_mode` 参数控制精度/性能取舍：`high_precision`（默认）vs `high_performance`
+- bfloat16 类型全程在 float32 精度下计算，最终用 `tbe.round` 转回
+- 多轴归约时对 5HD/FRACTAL_NZ 格式需要 `set_value` 处理 padding 数据
+- `check_is_axes_with_last` 函数判断 axes 是否包含最后一维，决定广播策略
 
 ---
 
@@ -163,9 +200,9 @@ flowchart TD
 
 | 名称 | 类别 | dtype | format | shape | 介绍 |
 |------|------|-------|--------|-------|------|
-| softmax | 输入 | float16/bfloat16/float32 | FRACTAL_NZ, NC1HWC0, ND, NDC1HWC0 | all | Softmax 前向输出 |
-| grad_softmax | 输入 | float16/bfloat16/float32 | FRACTAL_NZ, NC1HWC0, ND, NDC1HWC0 | 同 softmax | 上游梯度 |
-| grad_x | 输出 | float16/bfloat16/float32 | FRACTAL_NZ, NC1HWC0, ND, NDC1HWC0 | 同 softmax | 输出梯度 |
+| softmax | 输入 | float16/bfloat16/float32 | ND | all | Softmax 前向输出 |
+| grad_softmax | 输入 | float16/bfloat16/float32 | ND | 同 softmax | 上游梯度 |
+| grad_x | 输出 | float16/bfloat16/float32 | ND | 同 softmax | 输出梯度 |
 | axes | 属性 | ListInt | - | - | Softmax 计算的轴，支持负索引，默认 { -1 } |
 
 **2. 相关约束**
