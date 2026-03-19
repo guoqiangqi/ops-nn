@@ -73,8 +73,6 @@ struct Conv3DBackpropInputArgs {
     ge::Format outBackpropFormat;
     ge::Format filterFormat;
     ge::Format yFormat;
-
-
 };
 #pragma pack(pop)
 BEGIN_TUNING_TILING_DEF(Conv3DBackpropInputTunnerTiling)

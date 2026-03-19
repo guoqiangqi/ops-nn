@@ -1138,7 +1138,7 @@ void Conv3DBackpropInputV2TilingArch35::PrintRunInfoData() {
        << " backprop_pad_l:" << runInfo_.backprop_pad_l<<" backprop_pad_r:"<<runInfo_.backprop_pad_r
        << " dilation_d:" << runInfo_.dilation_d << " dilation_h:" << runInfo_.dilation_h << " dilation_w:" << runInfo_.dilation_w
        << " enlarge: " << runInfo_.enlarge << " hf32_flag: " << runInfo_.hf32_flag 
-       << " a_dtype_bytes" << runInfo_.a_dtype_bytes 
+       << " a_dtype_bytes:" << runInfo_.a_dtype_bytes 
        << " b_dtype_bytes: " << runInfo_.b_dtype_bytes
        << " c_dtype_bytes: " << runInfo_.c_dtype_bytes
        << " initOutputFlag: " << runInfo_.initOutputFlag
@@ -1146,7 +1146,13 @@ void Conv3DBackpropInputV2TilingArch35::PrintRunInfoData() {
        << " outBackpropFormat: " << ge::TypeUtils::FormatToSerialString(runInfo_.outBackpropFormat)
        << " filterFormat: " << ge::TypeUtils::FormatToSerialString(runInfo_.filterFormat)
        << " yFormat: " << ge::TypeUtils::FormatToSerialString(runInfo_.yFormat);
-    OP_LOGD(opName_, "api tiling: %s", ss.str().c_str());
+    OP_LOGD(opName_, "runInfo Data: %s", ss.str().c_str());
+    std::stringstream ss1;
+    ss1 << " enRelu: " << runInfo_.enRelu << " quantMode: " << runInfo_.quantMode 
+       << " outBackpropFormat: " << ge::TypeUtils::FormatToSerialString(runInfo_.outBackpropFormat)
+       << " filterFormat: " << ge::TypeUtils::FormatToSerialString(runInfo_.filterFormat)
+       << " yFormat: " << ge::TypeUtils::FormatToSerialString(runInfo_.yFormat);
+    OP_LOGD(opName_, "runInfo Data (continued): %s", ss1.str().c_str());
 }
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DBackpropInputV2TilingArch35, 102);
