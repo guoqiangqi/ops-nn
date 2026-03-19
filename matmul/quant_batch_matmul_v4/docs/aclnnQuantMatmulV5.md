@@ -135,7 +135,7 @@
     <details>
     
     <summary><term><strong>K-G量化模式</strong></term></summary>
-
+        
       - x1，x2为INT4，x1Scale，x2Scale为FLOAT32，x2Offset为FLOAT16，out为FLOAT16/BFLOAT16 (pertoken-pergroup非对称量化)：
 
         $$
@@ -904,7 +904,7 @@ aclnnStatus aclnnQuantMatmulV5(
   <a id="输入和输出支持以下数据类型组合K-G"></a>
       | x1                        | x2                        | x1Scale     | x2Scale         | x2Offset    | yScale   | bias         | yOffset    | out                                    |
       | ------------------------- | ------------------------- | ----------- | -----------     | ----------- | -------  | ------------ | -----------| -------------------------------------- |
-      | INT4                      | INT4                      | FLOAT32     | FLOAT32         | FLOAT16     | null     | null         | null       | BFLOAT16                               |
+      | INT4                      | INT4                      | FLOAT32     | FLOAT32         | FLOAT16     | null     | null         | null       | BFLOAT16/FLOAT16                               |
 
   - x1、x2、x1Scale、x2Scale和groupSize的取值关系：
     |量化类型| x1数据类型                 | x2数据类型                 | x1Scale数据类型| x2Scale数据类型| x1 shape | x2 shape| x1Scale shape| x2Scale shape| yOffset shape| [gsM，gsN，gsK]|
@@ -913,7 +913,7 @@ aclnnStatus aclnnQuantMatmulV5(
   - x1的约束：
     - 当数据类型为INT4时，k需与1024对齐。transposeX1为false。
   - x2的约束：
-    - 当数据类型为INT4时，k需与1024对称，n需与256对齐。transposeX2为true。
+    - 当数据类型为INT4时，k需与1024对称，n需与256对齐。transposeX2为true，
   - x2Scale的约束：
     - 当x1、x2为INT4时，x2Scale的shape为(ceil(k / 256), n)。
 
