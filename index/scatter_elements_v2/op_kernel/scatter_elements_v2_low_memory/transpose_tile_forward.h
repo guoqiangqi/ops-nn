@@ -182,53 +182,38 @@ protected:
         auto tasks = colSize / blockNums;
         auto leftTasks = colSize % blockNums;
         uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
-        // for (int32_t i = 0; i <= tasks; i++) {
-        //     if (i == tasks && leftTasks == 0) {
-        //         break;
-        //     }
-        //     auto taskSize = (i == tasks ? leftTasks : blockNums);
-        //     auto dataNums = taskSize * rowSize;
-        //     auto startSrc = i * blockNums * rowSizeAligned;
-        //     auto startDst = i * blockNums * rowSize;
-        //     Gather(this->srcUbLocal[startDst], this->dstUbLocal[startSrc], this->gatherIndicesLocal, 0, dataNums);
-        //     PipeBarrier<PIPE_V>();
-        // }
-
-        for (uint32_t i = 0; i < colSize; i++) {
+        
+        
+        for (uint32_t i = 0; i < 32; i++) {
             for (uint32_t j = 0; j < rowSize; j++) {
-                auto value = this->dstUbLocal.GetValue(i * rowSizeAligned + j);
-                this->srcUbLocal.SetValue(i * rowSize + j, value);
+                this->gatherIndicesLocal.SetValue(i * rowSize + j, i * rowSizeAligned + j);
             }
         }
 
+        PIPE_S_V();
+        
+        
+        for (int32_t i = 0; i <= tasks; i++) {
+            if (i == tasks && leftTasks == 0) {
+                break;
+            }
+            auto taskSize = (i == tasks ? leftTasks : blockNums);
+            auto dataNums = taskSize * rowSize;
+            auto startSrc = i * blockNums * rowSizeAligned;
+            auto startDst = i * blockNums * rowSize;
+            Gather(this->srcUbLocal[startDst], this->dstUbLocal[startSrc], this->gatherIndicesLocal, 0, dataNums);
+            PipeBarrier<PIPE_V>();
+        }
+
+        // for (uint32_t i = 0; i < colSize; i++) {
+        //     for (uint32_t j = 0; j < rowSize; j++) {
+        //         auto value = this->dstUbLocal.GetValue(i * rowSizeAligned + j);
+        //         this->srcUbLocal.SetValue(i * rowSize + j, value);
+        //     }
+        // }
 
 
         PIPE_V_S();
-        
-        // debug
-        if constexpr (std::is_same<U, float>::value || std::is_same<U, int32_t>::value) {
-
-            if (GetBlockIdx() == 0) {
-                if constexpr (std::is_same<U, float>::value) {
-                    PRINTF("is Float. \n");
-                } else {
-                    PRINTF("is Int32. \n");
-                }
-                PRINTF("rowSize: %u\n", rowSize);
-                PRINTF("colSize: %u\n", colSize);
-                for (uint32_t i = 0; i < colSize; i++) {
-                    for (uint32_t j = 0; j < rowSize; j++) {
-                        auto value1 = this->srcUbLocal.GetValue(i * rowSize + j);
-                        auto value2 = this->dstUbLocal.GetValue(i * rowSizeAligned + j);
-                        if (value1 != value2) {
-                            PRINTF("i: %u, j: %u , value1: %f, value2: %f, value1: %d, value2: %d !", i, j, value1, value2);
-                        }
-                    }
-                }
-                PRINTF("\n");
-            } 
-        }
-
         LocalTensor<Q> srcLocalQ;
         if constexpr (!std::is_same<U, Q>::value) {
             auto srcLocalU = this->srcUbLocal.template ReinterpretCast<U>();
