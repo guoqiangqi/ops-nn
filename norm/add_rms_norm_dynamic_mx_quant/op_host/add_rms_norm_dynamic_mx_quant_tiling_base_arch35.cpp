@@ -18,56 +18,6 @@
 namespace optiling {
 using namespace NormCheck;
 
-// Input indices
-constexpr uint64_t X1_INDEX = 0;
-constexpr uint64_t X2_INDEX = 1;
-constexpr uint64_t GAMMA_INDEX = 2;
-constexpr uint64_t BETA_INDEX = 3;
-constexpr int64_t DIGIT_FOUR = 4;
-
-// Output indices
-constexpr uint64_t Y_INDEX = 0;
-constexpr uint64_t X_INDEX = 1;
-constexpr uint64_t MXSCALE_INDEX = 2;
-constexpr uint64_t RSTD_INDEX = 3;
-
-// Attribute indices
-constexpr uint64_t EPS_ATTR_INDEX = 0;
-constexpr uint64_t QUANT_ALG_ATTR_INDEX = 1;
-constexpr uint64_t ROUND_MODE_ATTR_INDEX = 2;
-constexpr uint64_t DST_TYPE_ATTR_INDEX = 3;
-constexpr uint64_t OUTPUT_RSTD_ATTR_INDEX = 4;
-
-// Constants
-constexpr uint32_t ULONG_BIT_LEN = 64;
-constexpr uint32_t MAX_DIM_CNT = 8;
-constexpr uint32_t MX_BLOCK_SIZE_32 = 32;
-constexpr uint32_t DOUBLE_BUFFER = 2;
-constexpr uint32_t FP32_SIZE = 4;
-constexpr uint32_t FP8_SIZE = 1;
-constexpr uint32_t B16_SIZE = 2;
-constexpr uint32_t NUM_TWO = 2;
-constexpr uint32_t B32_BLOCK_NUM = 8;
-constexpr uint64_t ALIGN_FACTOR_512 = 512;
-constexpr uint64_t COL_ALIGN_NUM = 64;
-constexpr uint32_t UB_RESERVE_FOR_RSTD_ALIGN = 1024;
-constexpr uint32_t UB_RESERVE_FOR_OUTPUT_Y_ALIGN = 1536;
-
-// Tiling key encoding
-constexpr uint64_t DTYPE_KEY_FP16 = 1;
-constexpr uint64_t DTYPE_KEY_BF16 = 2;
-constexpr uint64_t OUT_KEY_E2M1 = 0;
-constexpr uint64_t OUT_KEY_E1M2 = 1;
-constexpr uint64_t OUT_KEY_E4M3FN = 2;
-constexpr uint64_t OUT_KEY_E5M2 = 3;
-
-// DstType enum values
-constexpr int64_t DST_TYPE_E5M2 = 35;
-constexpr int64_t DST_TYPE_E4M3FN = 36;
-constexpr int64_t DST_TYPE_E2M1 = 40;
-constexpr int64_t DST_TYPE_E1M2 = 41;
-constexpr int64_t TILING_KEY_FP8_R_FULL_LOAD = 100;
-
 // DynamicMxQuant dtype sets for validation
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP4_SET = {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2};
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP8_SET = {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
