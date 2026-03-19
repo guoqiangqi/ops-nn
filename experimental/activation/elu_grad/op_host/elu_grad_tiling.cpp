@@ -90,8 +90,8 @@ static ge::graphStatus GetShapeAttrsInfo(
     inputLengthAlgin = (((inputLength + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE);
     uint64_t ubDataNumber = 0U;
     // bufferOpen == 1 is DOUBLE_BUFFER
-    uint64_t bufferOpen = 1;
-    if  (context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT) {
+    bufferOpen = 1;
+    if (context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT) {
         if (inputLengthAlgin < coreNum * (((ubSize / BLOCK_SIZE) * BLOCK_SIZE) / UB_NUM_FLOAT_ONE)) {
             bufferOpen = 0;
             ubDataNumber = UB_NUM_FLOAT_ONE;
