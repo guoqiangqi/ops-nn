@@ -177,45 +177,66 @@ protected:
         }
     }
 
-    __aicore__ inline void StoreDataToGmContinuous(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
+    __aicore__ inline void StoreDataToGmContinuous(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize) {
         int32_t blockNums = 32;
         auto tasks = colSize / blockNums;
         auto leftTasks = colSize % blockNums;
         uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
+        if (GetBlockIdx() == 0) {
+            PRINTF("================================================================================ \n");
+            PRINTF("id: %u \n", this->gatherUbLocalId);
+            for (uint32_t i = 0; i < 32; i++) {
+                for (uint32_t j = 0; j < rowSize; j++) {
+                    PRINTF("%u ", this->gatherIndicesLocal.GetValue(i * rowSize + j));
+                    // this->gatherIndicesLocal.SetValue(i * rowSize + j, i * rowSizeAligned + j);
+                }
+                PRINTF("\n");
+            }
+            PRINTF("================================================================================ \n");
+        }
+        
         for (int32_t i = 0; i <= tasks; i++) {
             if (i == tasks && leftTasks == 0) {
                 break;
             }
             auto taskSize = (i == tasks ? leftTasks : blockNums);
-
             auto dataNums = taskSize * rowSize;
-            auto start = i * blockNums * rowSizeAligned;
-
-            Gather(this->srcUbLocal[start], this->dstUbLocal[start], this->gatherIndicesLocal, 0, dataNums);
-            PIPE_V_S();
-
-            LocalTensor<Q> srcLocalQ;
-            if constexpr (!std::is_same<U, Q>::value) {
-                auto srcLocalU = this->srcUbLocal[start].template ReinterpretCast<U>();
-                srcLocalQ = this->dstUbLocal[start].template ReinterpretCast<Q>();
-                if constexpr (!std::is_same<Q, bool>::value) {
-                    Cast(srcLocalQ, srcLocalU, RoundMode::CAST_RINT, dataNums);
-                } else {
-                    Cast(srcLocalQ.template ReinterpretCast<uint8_t>(), srcLocalU, RoundMode::CAST_RINT, dataNums);
-                }
-                PIPE_V_S();
-            } else {
-                srcLocalQ = this->srcUbLocal[start];
-            }
-
-            DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(dataNums * sizeof(Q)), 0, 0, 0};
-            DataCopyPad(this->dstGm[dstOffset + i * blockNums * rowSize], srcLocalQ, dstCopyParams);
+            auto startSrc = i * blockNums * rowSizeAligned;
+            auto startDst = i * blockNums * rowSize;
+            Gather(this->srcUbLocal[startDst], this->dstUbLocal[startSrc], this->gatherIndicesLocal, 0, dataNums);
+            PipeBarrier<PIPE_V>();
         }
+
+        // for (uint32_t i = 0; i < colSize; i++) {
+        //     for (uint32_t j = 0; j < rowSize; j++) {
+        //         auto value = this->dstUbLocal.GetValue(i * rowSizeAligned + j);
+        //         this->srcUbLocal.SetValue(i * rowSize + j, value);
+        //     }
+        // }
+
+
+        PIPE_V_S();
+        LocalTensor<Q> srcLocalQ;
+        if constexpr (!std::is_same<U, Q>::value) {
+            auto srcLocalU = this->srcUbLocal.template ReinterpretCast<U>();
+            srcLocalQ = this->dstUbLocal.template ReinterpretCast<Q>();
+            if constexpr (!std::is_same<Q, bool>::value) {
+                Cast(srcLocalQ, srcLocalU, RoundMode::CAST_RINT, colSize * rowSize);
+            } else {
+                Cast(srcLocalQ.template ReinterpretCast<uint8_t>(), srcLocalU, RoundMode::CAST_RINT, colSize * rowSize);
+            }
+            PIPE_V_S();
+        } else {
+            srcLocalQ = this->srcUbLocal;
+        }
+
+        DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(colSize * rowSize * sizeof(Q)), 0, 0, 0};
+        DataCopyPad(this->dstGm[dstOffset], srcLocalQ, dstCopyParams);
     }
 
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
-        if (rowLength == rowSize && this->gatherUbLocalId != -1) {
-            this->StoreDataToGmContinuous(dstOffset, rowSize, colSize, rowLength); // todo 还能优化，32对齐的不用gather
+        if (rowLength == rowSize && this->gatherUbLocalId != -1 && rowSize % 32 != 0) {
+            this->StoreDataToGmContinuous(dstOffset, rowSize, colSize); // todo 还能优化，32对齐的不用gather
             return;
         }
 

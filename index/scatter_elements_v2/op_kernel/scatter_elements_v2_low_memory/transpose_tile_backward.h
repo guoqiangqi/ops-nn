@@ -53,9 +53,6 @@ private:
         uint32_t baseRows, extraRows;
         uint64_t usedCores;
         this->CalcSplitParams(this->rows, baseRows, extraRows, usedCores);
-        // PRINTF("baseRows: %u \n", baseRows);
-        // PRINTF("extraRows: %u \n", extraRows);
-        // PRINTF("usedCores: %u \n", usedCores);
         
         for (uint32_t j = 0; j <= usedCores; j++) {
             if (j == usedCores && extraRows == 0) {

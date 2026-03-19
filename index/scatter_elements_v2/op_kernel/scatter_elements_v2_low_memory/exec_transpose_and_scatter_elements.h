@@ -299,14 +299,14 @@ public:
             }
             SyncAll();
             
-            // 执行scatter
-            scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
-            scatterElements.SetXInfo(tileSize, this->xDim0);
-            scatterElements.SetIndicesInfo(tileSize, this->indicesDim0);
-            scatterElements.SetUpdatesInfo(tileSize, this->updatesDim0);
-            scatterElements.SetCoreNums(this->coreNums);
-            scatterElements.Process();
-            SyncAll();
+            // // 执行scatter
+            // scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
+            // scatterElements.SetXInfo(tileSize, this->xDim0);
+            // scatterElements.SetIndicesInfo(tileSize, this->indicesDim0);
+            // scatterElements.SetUpdatesInfo(tileSize, this->updatesDim0);
+            // scatterElements.SetCoreNums(this->coreNums);
+            // scatterElements.Process();
+            // SyncAll();
             
             // 转置回来
             coreId = 0;
@@ -365,6 +365,19 @@ public:
         PIPE_V_S();
         Extract(dataLocal, gatherIndicesLocal, sortDstLocal, static_cast<int32_t>(repeatTimes));
         PIPE_V_S();
+
+        // if (GetBlockIdx() == 0) {
+        //     PRINTF("================================================================================ \n");
+        //     PRINTF("id: %u \n", ID);
+        //     for (uint32_t i = 0; i < 32; i++) {
+        //         for (uint32_t j = 0; j < rows; j++) {
+        //             PRINTF("%u ", gatherIndicesLocal.GetValue(i * rows + j));
+        //         }
+        //         PRINTF("\n");
+        //     }
+        //     PRINTF("================================================================================ \n");
+        // }
+
     }
 
 private:
