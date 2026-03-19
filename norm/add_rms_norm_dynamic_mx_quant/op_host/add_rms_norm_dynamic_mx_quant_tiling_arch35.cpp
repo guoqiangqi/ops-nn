@@ -358,8 +358,8 @@ bool AddRmsNormDynamicMxQuantTiling::CheckMxScaleShape()
     }
 
     // MX量化轴（-2轴）shape: (CeilDiv(CeilDiv(R, 32), 2), 2)
-    int64_t expectedLastDim = Ops::Base::CeilDiv(
-        Ops::Base::CeilDiv(static_cast<int64_t>(numCol_), static_cast<int64_t>(MX_BLOCK_SIZE_32)), static_cast<int64_t>(NUM_TWO));
+    uint64_t expectedLastDim = Ops::Base::CeilDiv(
+        Ops::Base::CeilDiv(numCol_, static_cast<uint64_t>(MX_BLOCK_SIZE_32)), static_cast<uint64_t>(NUM_TWO));
     if (mxscaleShape.GetDim(mxscaleRank - 2) != expectedLastDim) {
         OP_LOGE(nodeName.c_str(),
                 "mxscale -2last dim[%ld] should be CeilDiv(CeilDiv(R=%ld, 32), 2) = %ld.",
@@ -425,7 +425,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetInputParams()
     blockNumInColAxis_ = Ops::Base::CeilDiv(numColAlign_, mxBlockSize_);
     dstStrideUbBlocks_ = (numColAlign_ - numCol) * xDtypeSize_ / ubBlockSize_;
     // mxscale output size per row: CeilAlign(CeilDiv(R, 32), 2) for even-pad
-    mxScaleSize_ = Ops::Base::CeilAlign(blockNumInColAxis_, NUM_TWO);
+    mxScaleSize_ = Ops::Base::CeilAlign(blockNumInColAxis_, static_cast<uint64_t>(NUM_TWO));
 
     return ge::GRAPH_SUCCESS;
 }
@@ -626,7 +626,7 @@ void AddRmsNormDynamicMxQuantTiling::PrintTilingData()
             tilingData.numRow, tilingData.numCol, tilingData.numColAlign,
             tilingData.blockFactor, tilingData.rowFactor, tilingData.binAddQuotient,
             tilingData.epsilon, tilingData.avgFactor);
-    OP_LOGI(nodeName.c_str,
+    OP_LOGI(nodeName.c_str(),
             "TilingData roundMode: %ld, mxBlockSize: %ld, scaleAlg: %ld, "
             "blockNumInColAxis: %ld, dstStrideUbBlocks: %ld, mxScaleSize: %ld, betaFlag: %u, rstdFlag: %u.",
             tilingData.roundMode, tilingData.mxBlockSize,
