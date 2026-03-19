@@ -26,28 +26,60 @@ def due_fp16_overflow(data):
     return data
 
 
-def convert_output_dtype(out, output_dtype, enable_hf32=False):
+def simulate_hf32_precision(data):
+    """
+    Simulate HF32 (Half Float 32) precision.
+    HF32 uses float32 format but with reduced mantissa (10 bits like float16).
+    """
+    if data.dtype == np.float32:
+        sign = np.sign(data)
+        abs_data = np.abs(data)
+        max_val = np.max(abs_data)
+        if max_val > 0:
+            scale = 2**10 / max_val
+            quantized = np.round(abs_data * scale) / scale
+            result = quantized * sign
+            return result.astype(np.float32)
+    return data
 
-    BFLOAT16 = np.dtype('bfloat16')
-    HIFLOAT8 = np.dtype('float8_e5m2')
-    FLOAT8_E4M3FN = np.dtype('float8_e4m3fn')
-    
+
+def convert_output_dtype(out, output_dtype, enable_hf32=False):
+    # Handle different output dtypes
     if output_dtype == "float16":
         out = due_fp16_overflow(out).astype(np.float16)
     elif output_dtype == "float32":
         out = out.astype(np.float32)
+        # Apply HF32 precision simulation if enabled
         if enable_hf32:
             out = simulate_hf32_precision(out)
     elif output_dtype == "bfloat16":
-        out = due_fp16_overflow(out).astype(BFLOAT16)
+        try:
+            from ml_dtypes import bfloat16
+        except ModuleNotFoundError:
+            raise RuntimeError("ml_dtypes is needed to support bfloat16 dtype! "
+                            "Please install with `pip3 install ml-dtypes`")
+        out = due_fp16_overflow(out).astype(bfloat16)
     elif output_dtype == "hifloat8":
-        out = out.astype(HIFLOAT8)
+        try:
+            from en_dtypes import hifloat8
+        except ModuleNotFoundError:
+            raise RuntimeError("en_dtypes is needed to support hifloat8 dtype! "
+                            "Please install with `pip3 install en-dtypes`")
+        except ImportError:
+            raise RuntimeError("Please upgrade en_dtypes to v0.0.3 at least to support hifloat8 dtype! "
+                            "Command is `pip3 install --upgrade en-dtypes`")
+        out = out.astype(hifloat8)
+    elif output_dtype == "float8_e4m3fn":
+        try:
+            # noinspection PyUnresolvedReferences
+            from ml_dtypes import float8_e4m3fn
+        except ModuleNotFoundError:
+            raise RuntimeError("ml_dtypes is needed to support float8_e4m3fn dtype!!! "
+                            "Please install with `pip3 install ml-dtypes`")
+        out = out.astype(float8_e4m3fn)
     else:
-        raise ValueError(
-            f"Unsupported output dtype: {output_dtype}. "
-            "Supported dtypes: float16, float32, bfloat16, hifloat8"
-        )
-
+        out = out.astype(np.float32)
+        
     return out
 
 

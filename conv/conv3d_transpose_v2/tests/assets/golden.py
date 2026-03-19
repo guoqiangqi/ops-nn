@@ -19,9 +19,31 @@ __golden__ = {
 }
 
 
-def convert_output_dtype(out, output_dtype, enable_hf32=False):
+def due_fp16_overflow(data):
+    """Overflow interception for float16"""
+    data = np.maximum(data, -65504)
+    data = np.minimum(data, 65504)
+    return data
 
-    BFLOAT16 = np.dtype("bfloat16")
+
+def simulate_hf32_precision(data):
+    """
+    Simulate HF32 (Half Float 32) precision.
+    HF32 uses float32 format but with reduced mantissa (10 bits like float16).
+    """
+    if data.dtype == np.float32:
+        sign = np.sign(data)
+        abs_data = np.abs(data)
+        max_val = np.max(abs_data)
+        if max_val > 0:
+            scale = 2**10 / max_val
+            quantized = np.round(abs_data * scale) / scale
+            result = quantized * sign
+            return result.astype(np.float32)
+    return data
+
+
+def convert_output_dtype(out, output_dtype, enable_hf32=False):
     # Handle different output dtypes
     if output_dtype == "float16":
         out = due_fp16_overflow(out).astype(np.float16)
@@ -31,7 +53,12 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
         if enable_hf32:
             out = simulate_hf32_precision(out)
     elif output_dtype == "bfloat16":
-        out = due_fp16_overflow(out).astype(BFLOAT16)
+        try:
+            from ml_dtypes import bfloat16
+        except ModuleNotFoundError:
+            raise RuntimeError("ml_dtypes is needed to support bfloat16 dtype! "
+                            "Please install with `pip3 install ml-dtypes`")
+        out = due_fp16_overflow(out).astype(bfloat16)
     elif output_dtype == "hifloat8":
         try:
             from en_dtypes import hifloat8
@@ -50,15 +77,10 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
             raise RuntimeError("ml_dtypes is needed to support float8_e4m3fn dtype!!! "
                             "Please install with `pip3 install ml-dtypes`")
         out = out.astype(float8_e4m3fn)
+    else:
+        out = out.astype(np.float32)
         
     return out
-
-
-def due_fp16_overflow(data):
-    """Overflow interception for float16"""
-    data = np.maximum(data, -65504)
-    data = np.minimum(data, 65504)
-    return data
 
 
 def convert_input_format(data, data_format):

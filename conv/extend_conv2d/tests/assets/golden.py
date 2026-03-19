@@ -53,8 +53,6 @@ def simulate_hf32_precision(data):
 
 
 def convert_output_dtype(out, output_dtype, enable_hf32=False):
-
-    BFLOAT16 = np.dtype("bfloat16")
     # Handle different output dtypes
     if output_dtype == "float16":
         out = due_fp16_overflow(out).astype(np.float16)
@@ -64,7 +62,12 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
         if enable_hf32:
             out = simulate_hf32_precision(out)
     elif output_dtype == "bfloat16":
-        out = due_fp16_overflow(out).astype(BFLOAT16)
+        try:
+            from ml_dtypes import bfloat16
+        except ModuleNotFoundError:
+            raise RuntimeError("ml_dtypes is needed to support bfloat16 dtype! "
+                            "Please install with `pip3 install ml-dtypes`")
+        out = due_fp16_overflow(out).astype(bfloat16)
     elif output_dtype == "hifloat8":
         try:
             from en_dtypes import hifloat8
@@ -83,6 +86,8 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
             raise RuntimeError("ml_dtypes is needed to support float8_e4m3fn dtype!!! "
                             "Please install with `pip3 install ml-dtypes`")
         out = out.astype(float8_e4m3fn)
+    else:
+        out = out.astype(np.float32)
         
     return out
 

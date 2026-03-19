@@ -58,8 +58,6 @@ def simulate_hf32_precision(data):
 
 
 def convert_output_dtype(out, output_dtype, enable_hf32=False):
-
-    BFLOAT16 = np.dtype("bfloat16")
     # Handle different output dtypes
     if output_dtype == "float16":
         out = due_fp16_overflow(out).astype(np.float16)
@@ -69,7 +67,12 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
         if enable_hf32:
             out = simulate_hf32_precision(out)
     elif output_dtype == "bfloat16":
-        out = due_fp16_overflow(out).astype(BFLOAT16)
+        try:
+            from ml_dtypes import bfloat16
+        except ModuleNotFoundError:
+            raise RuntimeError("ml_dtypes is needed to support bfloat16 dtype! "
+                            "Please install with `pip3 install ml-dtypes`")
+        out = due_fp16_overflow(out).astype(bfloat16)
     elif output_dtype == "hifloat8":
         try:
             from en_dtypes import hifloat8
@@ -89,11 +92,8 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
                             "Please install with `pip3 install ml-dtypes`")
         out = out.astype(float8_e4m3fn)
     else:
-        raise ValueError(
-            f"Unsupported output dtype: {output_dtype}. "
-            "Supported dtypes: float16, float32, bfloat16, hifloat8, float8_e4m3fn"
-        )
-
+        out = out.astype(np.float32)
+        
     return out
 
 
@@ -103,6 +103,19 @@ def ceil_div(a, b):
 
 def align(a, b):
     return ceil_div(a, b) * b
+
+
+def _ceil_div(a, b):
+    return (a + b - 1) // b
+
+
+def _align(a, b):
+    return _ceil_div(a, b) * b
+
+
+def _lcm(a, b):
+    import math
+    return abs(a * b) // math.gcd(a, b) if a and b else 0
 
 
 def determine_c0(dtype, target_shape):
@@ -159,11 +172,6 @@ def to_NDC1HWC0(data, ori_format, target_shape):
 def is_ascend950(short_soc_version):
     """Check if the target is Ascend 950PR/950DT"""
     return (short_soc_version == "Ascend950")
-
-
-def is_atlas_a2_a3(short_soc_version):
-    """Check if the target is Atlas A2/A3 series"""
-    return (short_soc_version == "Ascend910B")
 
 
 def process_formats_a2_a3(x, filter, input_formats, input_ori_shapes, groups):
@@ -247,8 +255,10 @@ def to_NCDHW_from_NDC1HWC0(data, ori_shape):
     c0 = determine_c0(data.dtype.name, None)
     c1 = (c + c0 - 1) // c0
     
-    data = data.reshape((n, d, h, w, c1, c0))
-    data = data.transpose(0, 4, 1, 2, 3)
+    # NDC1HWC0 shape: (n, d, h, w, c1, c0)
+    # Reverse: transpose (0, 3, 1, 4, 5, 2) -> (n, c1, d, h, w, c0), then reshape
+    data = data.transpose(0, 4, 1, 2, 3, 5)
+    data = data.reshape((n, c1, c0, d, h, w))
     data = data.reshape((n, c, d, h, w))
     
     return data
@@ -258,17 +268,35 @@ def to_NCDHW_from_FRACTAL_Z_3D(data, ori_shape, groups=1):
     """Convert from FRACTAL_Z_3D to NCDHW format"""
     n, c_in, d, h, w = ori_shape
     c0 = 16
-    c1 = (c_in + c0 - 1) // c0
+    cin_ori = c_in // groups
+    cout_ori = n // groups
     
-    cube_k = 16
-    cube_n1 = 16
-    cube_n0 = 16
+    mag_factor0 = _lcm(cin_ori, c0) // cin_ori
+    mag_factor1 = _lcm(cout_ori, c0) // cout_ori
+    mag_factor = min(_lcm(mag_factor0, mag_factor1), groups)
     
-    data = data.reshape((n, c1, d, h, w, cube_n1, cube_n0))
-    data = data.transpose(0, 1, 2, 3, 4, 5, 6)
-    data = data.reshape((n, c_in, d, h, w))
+    cin_g = _align(mag_factor * cin_ori, c0)
+    cout_g = _align(mag_factor * cout_ori, c0)
+    real_g = _ceil_div(groups, mag_factor)
+    cin1_g = cin_g // c0
+    cout1_g = cout_g // c0
     
-    return data
+    # FRACTAL_Z_3D shape: (real_g * d * cin1_g * h * w, cout1_g, c0, c0)
+    data = data.reshape((real_g, d, cin1_g, h, w, cout_g, c0))
+    
+    # Reverse the mapping
+    result = np.zeros((n, c_in, d, h, w), dtype=data.dtype)
+    for g in range(groups):
+        for ci in range(c_in):
+            for co in range(n // groups):
+                e = g % mag_factor
+                dst_cin = e * cin_ori + ci
+                dst_cout = e * cout_ori + co
+                src_cout = g * cout_ori + co
+                result[src_cout, ci, :, :, :] = \
+                    data[g // mag_factor, :, dst_cin // c0, :, :, dst_cout, dst_cin % c0]
+    
+    return result
 
 
 def to_NDC1HWC0_from_NCDHW(data, ori_shape):
@@ -277,28 +305,45 @@ def to_NDC1HWC0_from_NCDHW(data, ori_shape):
     c0 = determine_c0(data.dtype.name, None)
     c1 = (c + c0 - 1) // c0
     
-    data = data.reshape((n, c, d, h, w))
-    data = data.transpose(0, 2, 3, 4, 1)
-    data = data.reshape((n, d, h, w, c1, c0))
+    # NCDHW -> NDCHW -> (n, d, c1, c0, h, w) -> (n, d, h, w, c1, c0)
+    data = data.reshape((n, c1, c0, d, h, w))
+    data = data.transpose(0, 3, 4, 5, 1, 2)
     
     return data
 
 
 def to_FRACTAL_Z_3D_from_NCDHW(data, ori_shape, groups=1):
     """Convert from NCDHW to FRACTAL_Z_3D format"""
-    n, c_out, d, h, w = ori_shape
+    n, c_in, d, h, w = ori_shape
     c0 = 16
-    c1 = (c_out + c0 - 1) // c0
+    cin_ori = c_in // groups
+    cout_ori = n // groups
     
-    cube_k = 16
-    cube_n1 = 16
-    cube_n0 = 16
+    mag_factor0 = _lcm(cin_ori, c0) // cin_ori
+    mag_factor1 = _lcm(cout_ori, c0) // cout_ori
+    mag_factor = min(_lcm(mag_factor0, mag_factor1), groups)
     
-    data = data.reshape((n, c_out, d, h, w))
-    data = data.transpose(0, 1, 2, 3, 4)
-    data = data.reshape((n, c1, d, h, w, cube_n1, cube_n0))
+    cin_g = _align(mag_factor * cin_ori, c0)
+    cout_g = _align(mag_factor * cout_ori, c0)
+    real_g = _ceil_div(groups, mag_factor)
+    cin1_g = cin_g // c0
+    cout1_g = cout_g // c0
     
-    return data
+    weight_group = np.zeros((real_g, d, cin1_g, h, w, cout_g, c0), dtype=data.dtype)
+    
+    for g in range(groups):
+        for ci in range(c_in):
+            for co in range(n // groups):
+                e = g % mag_factor
+                dst_cin = e * cin_ori + ci
+                dst_cout = e * cout_ori + co
+                src_cout = g * cout_ori + co
+                weight_group[g // mag_factor, :, dst_cin // c0, :, :, dst_cout, dst_cin % c0] = \
+                    data[src_cout, ci, :, :, :]
+    
+    weight_group = weight_group.reshape((real_g * d * cin1_g * h * w, cout1_g, c0, c0))
+    
+    return weight_group
 
 
 def conv3d_v2_golden(
@@ -326,25 +371,20 @@ def conv3d_v2_golden(
     """
     import torch
     import torch.nn.functional as F
-
-    x_dtype = x.dtype
-    filter_dtype = filter.dtype
     
     short_soc_version = kwargs.get("short_soc_version", "")
     is_950 = is_ascend950(short_soc_version)
-    is_a2_a3 = is_atlas_a2_a3(short_soc_version)
     
     input_formats = kwargs.get("input_formats", ["NCDHW", "NCDHW"])
     input_dtypes = kwargs.get("input_dtypes", ["float32", "float32"])
     x_dtype_str = input_dtypes[0]
-    filter_dtype_str = input_dtypes[1]
-    
+
     input_ori_shapes = kwargs.get("input_ori_shapes", None)
     
-    if is_a2_a3:
-        x_np, filter_np = process_formats_a2_a3(x, filter, input_formats, input_ori_shapes, groups)
-    else:
+    if is_950:
         x_np, filter_np = process_formats_a5(x, filter, input_formats)
+    else:
+        x_np, filter_np = process_formats_a2_a3(x, filter, input_formats, input_ori_shapes, groups)
     
     if enable_hf32 and x_dtype_str == "float32":
         calc_dtype = np.float32
@@ -408,54 +448,29 @@ def conv3d_v2_golden(
         pad_val = int(pads)
         pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = pad_val
     
-    if is_a2_a3:
-        if pad_mode.upper() == "VALID":
-            pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = 0
-        elif pad_mode.upper() == "SAME":
-            if pads is None or all(p == 0 for p in pads):
-                pad_d_front = pad_d_back = (dilation_d * (filter_np.shape[2] - 1)) // 2
-                pad_top = pad_bottom = (dilation_h * (filter_np.shape[3] - 1)) // 2
-                pad_left = pad_right = (dilation_w * (filter_np.shape[4] - 1)) // 2
-        elif pad_mode.upper() == "SAME_UPPER":
-            if pads is None or all(p == 0 for p in pads):
-                pad_d_front = (dilation_d * (filter_np.shape[2] - 1) + 1) // 2
-                pad_d_back = (dilation_d * (filter_np.shape[2] - 1)) // 2
-                pad_top = (dilation_h * (filter_np.shape[3] - 1) + 1) // 2
-                pad_bottom = (dilation_h * (filter_np.shape[3] - 1)) // 2
-                pad_left = (dilation_w * (filter_np.shape[4] - 1) + 1) // 2
-                pad_right = (dilation_w * (filter_np.shape[4] - 1)) // 2
-        elif pad_mode.upper() == "SAME_LOWER":
-            if pads is None or all(p == 0 for p in pads):
-                pad_d_front = (dilation_d * (filter_np.shape[2] - 1)) // 2
-                pad_d_back = (dilation_d * (filter_np.shape[2] - 1) + 1) // 2
-                pad_top = (dilation_h * (filter_np.shape[3] - 1)) // 2
-                pad_bottom = (dilation_h * (filter_np.shape[3] - 1) + 1) // 2
-                pad_left = (dilation_w * (filter_np.shape[4] - 1)) // 2
-                pad_right = (dilation_w * (filter_np.shape[4] - 1) + 1) // 2
-    else:
-        if pad_mode.upper() == "VALID":
-            pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = 0
-        elif pad_mode.upper() == "SAME":
-            if pads is None or all(p == 0 for p in pads):
-                pad_d_front = pad_d_back = (dilation_d * (filter_np.shape[2] - 1)) // 2
-                pad_top = pad_bottom = (dilation_h * (filter_np.shape[3] - 1)) // 2
-                pad_left = pad_right = (dilation_w * (filter_np.shape[4] - 1)) // 2
-        elif pad_mode.upper() == "SAME_UPPER":
-            if pads is None or all(p == 0 for p in pads):
-                pad_d_front = (dilation_d * (filter_np.shape[2] - 1) + 1) // 2
-                pad_d_back = (dilation_d * (filter_np.shape[2] - 1)) // 2
-                pad_top = (dilation_h * (filter_np.shape[3] - 1) + 1) // 2
-                pad_bottom = (dilation_h * (filter_np.shape[3] - 1)) // 2
-                pad_left = (dilation_w * (filter_np.shape[4] - 1) + 1) // 2
-                pad_right = (dilation_w * (filter_np.shape[4] - 1)) // 2
-        elif pad_mode.upper() == "SAME_LOWER":
-            if pads is None or all(p == 0 for p in pads):
-                pad_d_front = (dilation_d * (filter_np.shape[2] - 1)) // 2
-                pad_d_back = (dilation_d * (filter_np.shape[2] - 1) + 1) // 2
-                pad_top = (dilation_h * (filter_np.shape[3] - 1)) // 2
-                pad_bottom = (dilation_h * (filter_np.shape[3] - 1) + 1) // 2
-                pad_left = (dilation_w * (filter_np.shape[4] - 1)) // 2
-                pad_right = (dilation_w * (filter_np.shape[4] - 1) + 1) // 2
+    if pad_mode.upper() == "VALID":
+        pad_d_front = pad_d_back = pad_top = pad_bottom = pad_left = pad_right = 0
+    elif pad_mode.upper() == "SAME":
+        if pads is None or all(p == 0 for p in pads):
+            pad_d_front = pad_d_back = (dilation_d * (filter_np.shape[2] - 1)) // 2
+            pad_top = pad_bottom = (dilation_h * (filter_np.shape[3] - 1)) // 2
+            pad_left = pad_right = (dilation_w * (filter_np.shape[4] - 1)) // 2
+    elif pad_mode.upper() == "SAME_UPPER":
+        if pads is None or all(p == 0 for p in pads):
+            pad_d_front = (dilation_d * (filter_np.shape[2] - 1) + 1) // 2
+            pad_d_back = (dilation_d * (filter_np.shape[2] - 1)) // 2
+            pad_top = (dilation_h * (filter_np.shape[3] - 1) + 1) // 2
+            pad_bottom = (dilation_h * (filter_np.shape[3] - 1)) // 2
+            pad_left = (dilation_w * (filter_np.shape[4] - 1) + 1) // 2
+            pad_right = (dilation_w * (filter_np.shape[4] - 1)) // 2
+    elif pad_mode.upper() == "SAME_LOWER":
+        if pads is None or all(p == 0 for p in pads):
+            pad_d_front = (dilation_d * (filter_np.shape[2] - 1)) // 2
+            pad_d_back = (dilation_d * (filter_np.shape[2] - 1) + 1) // 2
+            pad_top = (dilation_h * (filter_np.shape[3] - 1)) // 2
+            pad_bottom = (dilation_h * (filter_np.shape[3] - 1) + 1) // 2
+            pad_left = (dilation_w * (filter_np.shape[4] - 1)) // 2
+            pad_right = (dilation_w * (filter_np.shape[4] - 1) + 1) // 2
     
     pads = [pad_d_front, pad_d_back, pad_top, pad_bottom, pad_left, pad_right]
     
@@ -505,16 +520,24 @@ def conv3d_v2_golden(
         padding=pad_torch,
         dilation=dilationdhw,
         groups=groups,
-    ).numpy()
+    )
     
     if scale_np is not None:
-        out = out * scale_np
+        if scale_np.ndim == 1:
+            scale_tensor = torch.from_numpy(scale_np.reshape(1, scale_np.shape[0], 1, 1, 1))
+        elif scale_np.ndim == 5:
+            scale_tensor = torch.from_numpy(scale_np)
+        else:
+            raise ValueError(f"scale must be 1D or 5D, got {scale_np.ndim}D with shape {scale_np.shape}")
+        out = torch.multiply(out, scale_tensor).numpy()
+    else:
+        out = out.numpy()
     
     out = convert_output_dtype(out, output_dtype, enable_hf32)
     
     output_ori_shapes = kwargs.get("output_ori_shapes", None)
     
-    if is_a2_a3:
+    if not is_950:
         out = process_output_format_a2_a3(out, output_format, input_format, output_ori_shapes)
     else:
         out = process_output_format_a5(out, output_format, input_format)
