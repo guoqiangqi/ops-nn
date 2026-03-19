@@ -253,8 +253,10 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ParseTil
     transQueBufferSize_ = tilingData.transQueBufferSize;
     transOutQueBufferSize_ = tilingData.transOutQueBufferSize;
 
-    computeSrcBufferSize_ = tilingData.computeSrcBufferSize;
-    computeAccumBufferSize_ = tilingData.computeAccumBufferSize;
+    computeSrcBufferSize_ =
+        (transQueBufferSize_ / static_cast<int64_t>(sizeof(T))) * static_cast<int64_t>(sizeof(COMPUTE_TYPE));
+    computeAccumBufferSize_ =
+        (transOutQueBufferSize_ / static_cast<int64_t>(sizeof(T))) * static_cast<int64_t>(sizeof(COMPUTE_TYPE));
 }
 
 template <typename T, typename INDEX>

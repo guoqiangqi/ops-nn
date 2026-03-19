@@ -133,11 +133,11 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     // 2) 仅在 half/bfloat16 下额外加两块 fp32 scratch
     // -----------------------------
     splitData.totalBufferSize =
-            splitData.inputQueBufferSize +
-            splitData.transQueBufferSize +
-            splitData.transOutQueBufferSize +
-            computeSrcBufferSize +
-            computeAccumBufferSize;
+        splitData.inputQueBufferSize +
+        splitData.transQueBufferSize +
+        splitData.transOutQueBufferSize +
+        computeSrcBufferSize +
+        computeAccumBufferSize;
 }
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
@@ -366,10 +366,6 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SetTilingData()
     tilingData->inputQueBufferSize = splitData.inputQueBufferSize;
     tilingData->transQueBufferSize = splitData.transQueBufferSize;
     tilingData->transOutQueBufferSize = splitData.transOutQueBufferSize;
-
-    tilingData->computeSrcBufferSize = splitData.computeSrcBufferSize;
-    tilingData->computeAccumBufferSize = splitData.computeAccumBufferSize;
-
 }
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::DoOpTiling()
