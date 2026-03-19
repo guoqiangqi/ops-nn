@@ -1,83 +1,4 @@
 # Softplus 算子设计文档
-
-## 算子原型
-
-| 名称 | 类别 | dtype | format | shape | 介绍 |
-| ---- | ---- | ---- | ---- | ---- | ---- |
-| x | 输入 | fp16/fp32 | ND | all | 输入张量 |
-| y | 输出 | fp16/fp32 | ND | 与输入 x 一致 | 输出张量，与输入同形、同 dtype |
-
-## 数学定义
-
-Softplus 的稳定实现采用如下公式：
-
-`y = max(x, 0) + ln(1 + exp(-|x|))`
-
-相比直接计算 `ln(1 + exp(x))`，该形式在大正数输入下可避免 `exp(x)` 上溢，在大负数输入下也能保持较好的数值稳定性。本文档中的 Ascend C 与 TBE 方案均基于该稳定公式展开设计。
-
-## 算子支持型号
-
-Atlas A2 训练系列产品 / Atlas 800I A2 推理产品
-
-## Ascend C 侧设计方案
-
-### host 侧设计方案
-
-host 侧将输入数据视为一维向量，仅关注数据总个数，不涉及具体维度语义解析。整体设计目标是让每个 core 的负载尽量均衡，并尽可能提高 UB 利用率。
-
-### 分核策略
-
-- 优先采用满核策略，根据输入数据总量动态确定 `coreNum`。
-- 若数据块可被核心数整除，则各 core 处理的数据量一致，不区分大小核。
-- 若无法整除，则将余出的数据块分配给前若干个 core，以减少尾核空转。
-- 输入数据总量通过 `GetInputShape` 与 `GetDataTypeLength` 计算。
-- UB 容量和核心数量通过平台信息获取，并据此调整分核和搬运参数。
-
-### 数据切分与内存优化策略
-
-- 充分利用 UB 空间，尽量提高单次搬运的数据量。
-- 开启 `double buffer`，使搬入、计算、搬出能够形成流水。
-- 基于 UB 大小、`BLOCK_SIZE` 和 `BUFFER_NUM` 计算 `tileBlockNum` 与 `tileDataNum`。
-- 根据每个 core 的数据量，进一步得到 `finalSmallTileNum` 与 `finalBigTileNum`，减少零散搬运。
-- 对最后一个非完整 block 做尾块处理，保证所有输入元素都能被纳入计算。
-
-### tiling key 规划策略
-
-当前版本不单独引入 `tiling key`，直接根据输入总量和平台资源生成 tiling 参数。
-
-### kernel 侧设计方案
-
-Kernel 分为 `Init` 与 `Process` 两个阶段，其中 `Process` 又拆分为 `CopyIn`、`Compute`、`CopyOut` 三个子阶段。
-
-- `Init`：完成队列、临时 Tensor、运行参数等初始化，避免在循环内重复申请资源。
-- `CopyIn`：将 GM 中的输入分 tile 搬入 UB。
-- `Compute`：按稳定公式完成 Softplus 计算。
-- `CopyOut`：将结果写回 GM。
-
-其中 `Compute` 阶段核心 API 顺序为：
-
-`Abs -> Muls -> Exp -> Adds -> Ln -> Maxs -> Add`
-
-Ascend C 流程图如下：
-
-```mermaid
-graph TD
-
-A["Softplus 算子"] --> B["Init：初始化队列、API、临时 Tensor"]
-B --> C["Process 循环"]
-C --> D["CopyIn：搬入当前 tile"]
-D --> E["Compute：核心 API 计算"]
-E --> E1["Abs：absTensor = |xLocal|"]
-E1 --> E2["Muls：negAbsTensor = absTensor * (-1)"]
-E2 --> E3["Exp：expTensor = exp(negAbsTensor)"]
-E3 --> E4["Adds：addTensor = expTensor + 1"]
-E4 --> E5["Ln：logTensor = ln(addTensor)"]
-E5 --> E6["Maxs：maxTensor = max(xLocal, 0)"]
-E6 --> E7["Add：yLocal = maxTensor + logTensor"]
-E7 --> F["CopyOut：结果写回 GM"]
-F --> C
-```
-
 ## TBE 侧设计方案
 
 ### 设计目标
@@ -221,6 +142,85 @@ def softplus_compute(x, y, kernel_name="softplus"):
 - 一致性测试：Ascend C 与 TBE 输出做逐元素误差对比。
 - 接口测试：若最终接入 `aclnn` 封装，补充多次调用与回归测试。
 
+## 算子原型
+
+| 名称 | 类别 | dtype | format | shape | 介绍 |
+| ---- | ---- | ---- | ---- | ---- | ---- |
+| x | 输入 | fp16/fp32 | ND | all | 输入张量 |
+| y | 输出 | fp16/fp32 | ND | 与输入 x 一致 | 输出张量，与输入同形、同 dtype |
+
+## 数学定义
+
+Softplus 的稳定实现采用如下公式：
+
+`y = max(x, 0) + ln(1 + exp(-|x|))`
+
+相比直接计算 `ln(1 + exp(x))`，该形式在大正数输入下可避免 `exp(x)` 上溢，在大负数输入下也能保持较好的数值稳定性。本文档中的 Ascend C 与 TBE 方案均基于该稳定公式展开设计。
+
+## 算子支持型号
+
+Atlas A2 训练系列产品 / Atlas 800I A2 推理产品
+
+## Ascend C 侧设计方案
+
+### host 侧设计方案
+
+host 侧将输入数据视为一维向量，仅关注数据总个数，不涉及具体维度语义解析。整体设计目标是让每个 core 的负载尽量均衡，并尽可能提高 UB 利用率。
+
+### 分核策略
+
+- 优先采用满核策略，根据输入数据总量动态确定 `coreNum`。
+- 若数据块可被核心数整除，则各 core 处理的数据量一致，不区分大小核。
+- 若无法整除，则将余出的数据块分配给前若干个 core，以减少尾核空转。
+- 输入数据总量通过 `GetInputShape` 与 `GetDataTypeLength` 计算。
+- UB 容量和核心数量通过平台信息获取，并据此调整分核和搬运参数。
+
+### 数据切分与内存优化策略
+
+- 充分利用 UB 空间，尽量提高单次搬运的数据量。
+- 开启 `double buffer`，使搬入、计算、搬出能够形成流水。
+- 基于 UB 大小、`BLOCK_SIZE` 和 `BUFFER_NUM` 计算 `tileBlockNum` 与 `tileDataNum`。
+- 根据每个 core 的数据量，进一步得到 `finalSmallTileNum` 与 `finalBigTileNum`，减少零散搬运。
+- 对最后一个非完整 block 做尾块处理，保证所有输入元素都能被纳入计算。
+
+### tiling key 规划策略
+
+当前版本不单独引入 `tiling key`，直接根据输入总量和平台资源生成 tiling 参数。
+
+### kernel 侧设计方案
+
+Kernel 分为 `Init` 与 `Process` 两个阶段，其中 `Process` 又拆分为 `CopyIn`、`Compute`、`CopyOut` 三个子阶段。
+
+- `Init`：完成队列、临时 Tensor、运行参数等初始化，避免在循环内重复申请资源。
+- `CopyIn`：将 GM 中的输入分 tile 搬入 UB。
+- `Compute`：按稳定公式完成 Softplus 计算。
+- `CopyOut`：将结果写回 GM。
+
+其中 `Compute` 阶段核心 API 顺序为：
+
+`Abs -> Muls -> Exp -> Adds -> Ln -> Maxs -> Add`
+
+Ascend C 流程图如下：
+
+```mermaid
+graph TD
+
+A["Softplus 算子"] --> B["Init：初始化队列、API、临时 Tensor"]
+B --> C["Process 循环"]
+C --> D["CopyIn：搬入当前 tile"]
+D --> E["Compute：核心 API 计算"]
+E --> E1["Abs：absTensor = |xLocal|"]
+E1 --> E2["Muls：negAbsTensor = absTensor * (-1)"]
+E2 --> E3["Exp：expTensor = exp(negAbsTensor)"]
+E3 --> E4["Adds：addTensor = expTensor + 1"]
+E4 --> E5["Ln：logTensor = ln(addTensor)"]
+E5 --> E6["Maxs：maxTensor = max(xLocal, 0)"]
+E6 --> E7["Add：yLocal = maxTensor + logTensor"]
+E7 --> F["CopyOut：结果写回 GM"]
+F --> C
+```
+
+
 ## 关联的 Issue
 
 暂无
@@ -237,17 +237,3 @@ def softplus_compute(x, y, kernel_name="softplus"):
 - 文档更新
 - 其他，请描述：社区任务要求的 Softplus 设计文档补充
 
-## 参考资料
-
-- [Softplus ONNX 算子接口参考](https://www.hiascend.com/document/detail/zh/canncommercial/850/API/aolapi/atlasoxol_09_0153.html)
-- [DSL 简介：TBE DSL 与 Auto Schedule](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/850alpha002/opdevg/tbeaicpudevg/atlasopdev_10_0032.html)
-- [计算实现：TBE DSL 算子代码组织与 placeholder / compute / build 流程](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/83RC1alpha003/opdevg/tbeaicpudevg/atlasopdev_10_0037.html)
-- [DSL 算子泛化：shape / dtype 从输入获取并做通用校验](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/82RC1/opdevg/tbeaicpudevg/atlasopdev_10_0044.html)
-- [入门示例：TBE DSL 自定义算子实现样例](https://www.hiascend.com/document/detail/zh/canncommercial/700/operatordev/tbeaicpudevg/atlasopdev_10_0033.html)
-- [check_op_params 接口说明](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/800alpha001/apiref/aicpuopapi/atlasoputilsapi_07_0004.html)
-- [register_op_compute 接口说明](https://www.hiascend.com/document/detail/zh/canncommercial/700/operatordev/tbeaicpudevg/atlastbecommon_07_0007.html)
-- [api_check_support 接口说明](https://www.hiascend.com/document/detail/zh/canncommercial/700/operatordev/tbeaicpudevg/atlasplatform_07_0004.html)
-- [vabs 接口说明](https://www.hiascend.com/document/detail/zh/canncommercial/80RC2/apiref/opdevgapi/atlaste_07_0013.html)
-- [vexp 接口说明](https://www.hiascend.com/document/detail/zh/canncommercial/800/apiref/aicpuopapi/atlaste_07_0012.html)
-- [vlog 接口说明](https://www.hiascend.com/document/detail/zh/canncommercial/800/apiref/aicpuopapi/atlaste_07_0011.html)
-- [vadd 接口说明](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/81RC1alpha002/apiref/aicpuopapi/atlaste_07_0002.html)
