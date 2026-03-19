@@ -74,11 +74,11 @@ public:
         int64_t binAddVlsAligned = CeilAlign(binAddVls, blockSizeB32);
         int64_t binAddTmpBufSize = tilingData_->mUbFactor* binAddVlsAligned * sizeof(float);
 
-        pipe_->InitBuffer(xTmpLocal, binAddTmpBufSize);
+        pipe_->InitBuffer(xReduceTmpBuffer_, binAddTmpBufSize);
 
         int64_t mUbFactorAlignedSize = CeilAlign(tilingData_->mUbFactor * sizeof(float), UB_BLOCK_SIZE);
         pipe_->InitBuffer(rstdOutQueue_, DOUBLE_BUFFER, mUbFactorAlignedSize);
-        pipe_->InitBuffer(xReduceTmpLocal, mUbFactorAlignedSize);
+        pipe_->InitBuffer(xReduceOutBuffer_, mUbFactorAlignedSize);
 
         // 缓存norm中间结果，补pad0
         int64_t yBufSize = tilingData_->mUbFactor * tilingData_->totalNMxBlockAligned;
@@ -90,15 +90,15 @@ public:
             CeilAlign(mUbFactorAlignedFour * tilingData_->totalNMxBlockAligned * sizeof(uint8_t), UB_BLOCK_SIZE);
         pipe_->InitBuffer(yOutQueue_, DOUBLE_BUFFER, yOutBufSize);
 
-        int64_t scalePadBufSize =
+        int64_t scaleBufSize =
             CeilAlign(tilingData_->mUbFactor * tilingData_->totalNMxBlockNumAlignedTwo * sizeof(T_X), UB_BLOCK_SIZE);
 
         if (tilingData_->needPadScale) {
-            pipe_->InitBuffer(mxScaleOutTmpBuffer_, scalePadBufSize);
+            pipe_->InitBuffer(mxScaleOutTmpBuffer_, scaleBufSize);
         }
-        pipe_->InitBuffer(mxScaleOutQueue_, DOUBLE_BUFFER, scalePadBufSize);
-        pipe_->InitBuffer(maxExpBuffer_, scalePadBufSize);
-        pipe_->InitBuffer(maxhalfScaleBuffer_, scalePadBufSize);
+        pipe_->InitBuffer(mxScaleOutQueue_, DOUBLE_BUFFER, scaleBufSize);
+        pipe_->InitBuffer(maxExpBuffer_, scaleBufSize);
+        pipe_->InitBuffer(maxhalfScaleBuffer_, scaleBufSize);
 
         if (tilingData_->needPadN) {
             int64_t yOutTmpBufSize =
@@ -207,10 +207,10 @@ public:
     {
         LocalTensor<T_X> xLocal = xInQueue_.DeQue<T_X>();
         LocalTensor<float> rstdLocal = rstdOutQueue_.AllocTensor<float>();
-        LocalTensor<float> xSquareTmpLocal = xTmpLocal.Get<float>();
-        LocalTensor<float> xReduceSumTmpLocal = xReduceTmpLocal.Get<float>();
-        ComputeSquareReduceSum(xLocal, xSquareTmpLocal, xReduceSumTmpLocal, curM);
-        ComputeRstd(xReduceSumTmpLocal, rstdLocal, curM, tilingData_->epsilon, tilingData_->avgFactor);
+        LocalTensor<float> xReduceTmpLocal = xReduceTmpBuffer_.Get<float>();
+        LocalTensor<float> xReduceOutTmpLocal = xReduceOutBuffer_.Get<float>();
+        ComputeSquareReduceSum(xLocal, xReduceTmpLocal, xReduceOutTmpLocal, curM);
+        ComputeRstd(xReduceOutTmpLocal, rstdLocal, curM, tilingData_->epsilon, tilingData_->avgFactor);
         rstdOutQueue_.EnQue(rstdLocal);
         rstdLocal = rstdOutQueue_.DeQue<float>();
         if (tilingData_->hasOutputRstd) {
@@ -1184,8 +1184,8 @@ private:
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER> yOutQueue_;
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER> mxScaleOutQueue_;
 
-    TBuf<QuePosition::VECCALC> xTmpLocal;
-    TBuf<QuePosition::VECCALC> xReduceTmpLocal;
+    TBuf<QuePosition::VECCALC> xReduceTmpBuffer_;
+    TBuf<QuePosition::VECCALC> xReduceOutBuffer_;
     TBuf<QuePosition::VECCALC> yBuffer_; // 临时存储单个 chunk 的 Y 结果
 
     TBuf<QuePosition::VECCALC> maxExpBuffer_;

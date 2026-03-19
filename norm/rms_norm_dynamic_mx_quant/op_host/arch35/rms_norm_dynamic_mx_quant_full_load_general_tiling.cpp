@@ -64,8 +64,7 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
 
     int64_t mUbFactorMax = (ubSize_ - gammaBetaUbSize - blockAlignReserve - 3 * totalNMxBlockAligned * DOUBLE_BUFFER) /
                            (totalNMxBlockAligned * DOUBLE_BUFFER * FP16_BYTES + binAddTmpLen * FP32_BYTES +
-                            FP32_BYTES * 3 + Mx_BLOCK_NUM_PROC_ONCE * mxBlockSize * 4 +
-                            totalNMxBlockAligned * FP16_BYTES + totalNMxBlockAligned * DOUBLE_BUFFER +
+                            FP32_BYTES * 3 + totalNMxBlockAligned * FP16_BYTES + totalNMxBlockAligned * DOUBLE_BUFFER +
                             totalNMxBlockNumAlignedTwo * FP16_BYTES * (4 + needPadScale) + totalNMxBlockAligned);
 
     OP_CHECK_IF(
