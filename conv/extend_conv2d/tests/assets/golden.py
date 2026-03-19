@@ -26,6 +26,32 @@ def due_fp16_overflow(data):
     return data
 
 
+def simulate_hf32_precision(data):
+    """
+    Simulate HF32 (Half Float 32) precision.
+    HF32 uses float32 format but with reduced mantissa (10 bits like float16).
+    This is a rough approximation.
+    """
+    # Convert to float16 and back to float32 to simulate reduced precision
+    if data.dtype == np.float32:
+        # Save sign
+        sign = np.sign(data)
+        abs_data = np.abs(data)
+
+        # HF32 has same exponent range as float32 but reduced mantissa
+        # We approximate by quantizing to 10-bit mantissa
+        # Scale to 10-bit integer range and back
+        max_val = np.max(abs_data)
+        if max_val > 0:
+            # Find appropriate scaling
+            scale = 2**10 / max_val
+            quantized = np.round(abs_data * scale) / scale
+            result = quantized * sign
+            return result.astype(np.float32)
+
+    return data
+
+
 def convert_output_dtype(out, output_dtype, enable_hf32=False):
 
     BFLOAT16 = np.dtype("bfloat16")
@@ -74,7 +100,7 @@ def process_input_format(x, filter, input_formats):
     - filter支持: NCHW, HWCN
     """
     x_np = x.copy()
-    filter_np = filter.copy
+    filter_np = filter.copy()
     
     input_data_format, input_filter_format = input_formats[0], input_formats[1]
     
@@ -127,7 +153,6 @@ def extend_conv2d_golden(x, filter, bias=None, offset_w=None,  # inputs
     input_formats = kwargs.get("input_formats", ["NCHW", "NCHW"])
     input_dtypes = kwargs.get("input_dtypes", ["float32", "float32"])
     x_dtype_str = input_dtypes[0]
-    filter_dtype_str = input_dtypes[1]
     
     x_np, filter_np = process_input_format(x, filter, input_formats)
     
@@ -244,8 +269,9 @@ def extend_conv2d_golden(x, filter, bias=None, offset_w=None,  # inputs
     )
     
     if dual_output:
-        out0 = out.copy()
-        out1 = out.copy()
+
+        out0 = out.clone()
+        out1 = out.clone()
         
         if scale0_np is not None:
             scale0_tensor = torch.from_numpy(scale0_np.reshape(1, scale0_np.shape[0], 1, 1))
@@ -279,9 +305,10 @@ def extend_conv2d_golden(x, filter, bias=None, offset_w=None,  # inputs
     else:
         if scale0_np is not None:
             scale0_tensor = torch.from_numpy(scale0_np.reshape(1, scale0_np.shape[0], 1, 1))
-            out0 = torch.multiply(out, scale0_tensor).numpy()
+            out = torch.multiply(out, scale0_tensor).numpy()
         else:
-            out0 = out0.numpy()
+            out = out.numpy()
+
         if enable_relu0:
             out = np.maximum(out, 0)
         
