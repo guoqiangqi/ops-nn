@@ -68,7 +68,6 @@ struct SwigluMxQuantAttrParam {
     int64_t scaleAlg{0};
     float maxDtypeValue{0.0f};
     int64_t groupMode{0};
-    int64_t groupIndexType{0};  // 0=不存在, 1=int32, 2=int64
 };
 
 // ==================== Tiling 计算结果 ====================
