@@ -286,10 +286,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Init(
     pipe_.InitBuffer(inputQue_, BUFFER_NUM, inputQueBufferSize_);
     pipe_.InitBuffer(transQue_, BUFFER_NUM, transQueBufferSize_);
     pipe_.InitBuffer(transOutQue_, BUFFER_NUM, transOutQueBufferSize_);
-    if constexpr (!std::is_same_v<T, float>) {
-        pipe_.InitBuffer(computeSrcBuf_, computeSrcBufferSize_);
-        pipe_.InitBuffer(computeAccumBuf_, computeAccumBufferSize_);
-    }
+    pipe_.InitBuffer(computeSrcBuf_, computeSrcBufferSize_);
+    pipe_.InitBuffer(computeAccumBuf_, computeAccumBufferSize_);
 }
 
 template <typename T, typename INDEX>
