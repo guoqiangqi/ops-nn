@@ -138,7 +138,7 @@ static ge::graphStatus GetStrideInfo(gert::TilingContext* context, const gert::R
     OP_TILING_CHECK(strideDim != ONE_DIMS && strideDim != HW_DIMS && strideDim != NCHW_DIMS,
                     VECTOR_INNER_ERR_REPORT_TILIING(context, "AvgPoolV2Grad: stride must have %d, %d, or %d elements ",
                                                     ONE_DIMS, HW_DIMS, NCHW_DIMS),
-                    return ge::GRAPH_FAILED);
+                     return ge::GRAPH_FAILED);
 
     int64_t hStride = ONE;
     int64_t wStride = ONE;
