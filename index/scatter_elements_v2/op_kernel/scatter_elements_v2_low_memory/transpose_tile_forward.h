@@ -183,15 +183,15 @@ protected:
         auto leftTasks = colSize % blockNums;
         uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
         
-        
+        PRINTF("================================================================================ \n");
         for (uint32_t i = 0; i < 32; i++) {
             for (uint32_t j = 0; j < rowSize; j++) {
-                this->gatherIndicesLocal.SetValue(i * rowSize + j, i * rowSizeAligned + j);
+                PRINTF("%u ", this->gatherIndicesLocal.GetValue(i * rowSize + j));
+                // this->gatherIndicesLocal.SetValue(i * rowSize + j, i * rowSizeAligned + j);
             }
+            PRINTF("\n");
         }
-
-        PIPE_S_V();
-        
+        PRINTF("================================================================================ \n");
         
         for (int32_t i = 0; i <= tasks; i++) {
             if (i == tasks && leftTasks == 0) {
