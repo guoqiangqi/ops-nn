@@ -107,7 +107,7 @@ private:
 
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> transQue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> tansOutQue_;
+    TQue<QuePosition::VECOUT, BUFFER_NUM> transOutQue_;
 
     GlobalTensor<T> gradInputGm_;
     GlobalTensor<T> yGm_;
@@ -151,7 +151,7 @@ private:
     // 逐 queue buffer size
     int64_t inputQueBufferSize_ = 1;
     int64_t transQueBufferSize_ = 1;
-    int64_t tansOutQueBufferSize_ = 1;
+    int64_t transOutQueBufferSize_ = 1;
 
 
     int64_t highAxisIndex_ = 0;
@@ -229,8 +229,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ParseTil
     // 新增：逐 queue 读取
     inputQueBufferSize_ = tilingData.inputQueBufferSize;
     transQueBufferSize_ = tilingData.transQueBufferSize;
-    tansOutQueBufferSize_ = tilingData.tansOutQueBufferSize;
-    
+    transOutQueBufferSize_ = tilingData.transOutQueBufferSize;
 
 }
 
@@ -260,7 +259,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Init(
     pipe_ = pipeIn;
     pipe_.InitBuffer(inputQue_, BUFFER_NUM, inputQueBufferSize_);
     pipe_.InitBuffer(transQue_, BUFFER_NUM, transQueBufferSize_);
-    pipe_.InitBuffer(tansOutQue_, BUFFER_NUM, tansOutQueBufferSize_);
+    pipe_.InitBuffer(transOutQue_, BUFFER_NUM, transOutQueBufferSize_);
 }
 
 template <typename T, typename INDEX>
@@ -561,9 +560,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
     TransInput(static_cast<uint32_t>(highAxisAligned_), static_cast<uint32_t>(inputColNum_));
 
     LocalTensor<T> srcLocal = transQue_.DeQue<T>();
-    LocalTensor<T> dstLocal = tansOutQue_.AllocTensor<T>();
+    LocalTensor<T> dstLocal = transOutQue_.AllocTensor<T>();
 
-    Duplicate(dstLocal, (T)0, tansOutQueBufferSize_ / sizeof(T));
+    Duplicate(dstLocal, (T)0, transOutQueBufferSize_ / sizeof(T));
 
     for (int64_t sdLocal = 0; sdLocal < dGradInputActual_; ++sdLocal) {
         int64_t stD = 0;
@@ -624,7 +623,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
     PIPE_V_S();
 
     transQue_.FreeTensor(srcLocal);
-    tansOutQue_.EnQue(dstLocal);
+    transOutQue_.EnQue(dstLocal);
 }
 
 template <typename T, typename INDEX>
@@ -633,7 +632,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransOut
     const uint32_t rowNum = static_cast<uint32_t>(outputRowNumAligned_);
     const uint32_t colNum = static_cast<uint32_t>(highAxisAligned_);
 
-    LocalTensor<T> srcLocal = tansOutQue_.DeQue<T>();
+    LocalTensor<T> srcLocal = transOutQue_.DeQue<T>();
     LocalTensor<T> dstLocal = transQue_.AllocTensor<T>();
 
     Duplicate(dstLocal, (T)0, transQueBufferSize_ / sizeof(T));
@@ -646,7 +645,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransOut
 
     PIPE_V_S();
 
-    tansOutQue_.FreeTensor(srcLocal);
+    transOutQue_.FreeTensor(srcLocal);
     transQue_.EnQue(dstLocal);
 }
 
