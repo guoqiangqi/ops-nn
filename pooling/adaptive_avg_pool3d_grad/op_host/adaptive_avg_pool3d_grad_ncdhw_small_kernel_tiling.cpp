@@ -413,6 +413,7 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::DoOpTiling()
     DoUBTiling();
     DoBlockTiling();
     SetTilingData();
+    PrintSplitData();
     return ge::GRAPH_SUCCESS;
 }
 
