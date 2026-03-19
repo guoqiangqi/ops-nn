@@ -44,7 +44,7 @@ public:
         for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
             coreId = this->GetNextCore(coreId);
             if (GetBlockIdx() == coreId) {
-                this->Compute(i);
+                this->Compute(i, true);
                 PIPE_V_S();
                 this->CopyOut(i, true);
                 PIPE_MTE3_S();
@@ -57,7 +57,7 @@ public:
         for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
             coreId = this->GetNextCore(coreId);
             if (GetBlockIdx() == coreId) {
-                this->Compute(i);
+                this->Compute(i, false);
                 PIPE_V_S();
                 this->CopyOut(i, false);
                 PIPE_MTE3_S();
@@ -65,9 +65,13 @@ public:
         }
     }
 private:
-    __aicore__ inline void Compute(uint32_t batch) {
+    __aicore__ inline void Compute(uint32_t batch, bool isPad) {
         auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
-        CreateVecIndex(offsetUbLocal, (int32_t)(batch * weight), weightAlign);
+        if (isPad) {
+            CreateVecIndex(offsetUbLocal, (int32_t)(batch * weight), weightAlign);
+        } else {
+            CreateVecIndex(offsetUbLocal, (int32_t)(batch * weightAlign), weightAlign);
+        }
         PipeBarrier<PIPE_V>();
         Muls(offsetUbLocal, offsetUbLocal, (int32_t)(sizeof(T)), weightAlign);
     }
