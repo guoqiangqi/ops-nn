@@ -270,18 +270,18 @@ public:
             transposeVarTileForward.Init(this->xGm, xDstGm, this->allUbLocal);
             transposeVarTileForward.SetShape(this->xDim0, this->xDim1, i * partSize, tileSize);
             transposeVarTileForward.SetCoreNums(this->coreNums);
-            if (this->xDim0 <= 128) {
-                transposeVarTileForward.SetGatherIndicesId(0);
-            }
+            // if (this->xDim0 <= 128) {
+            //     transposeVarTileForward.SetGatherIndicesId(0);
+            // }
             transposeVarTileForward.Process();
             // 转置indices
             transposeIndicesTileForward.SetCoreId(&coreId);
             transposeIndicesTileForward.Init(this->indicesGm, indicesDstGm, this->allUbLocal);
             transposeIndicesTileForward.SetShape(this->indicesDim0, this->indicesDim1, i * partSize, tileSize);
             transposeIndicesTileForward.SetCoreNums(this->coreNums);
-            if (this->indicesDim0 <= 128) {
-                transposeIndicesTileForward.SetGatherIndicesId(1);
-            }
+            // if (this->indicesDim0 <= 128) {
+            //     transposeIndicesTileForward.SetGatherIndicesId(1);
+            // }
             transposeIndicesTileForward.Process();
 
             // 转置updates
@@ -290,9 +290,9 @@ public:
                 transposeUpdatesTileForward.Init(this->updatesGm, updatesDstGm, this->allUbLocal);
                 transposeUpdatesTileForward.SetShape(this->updatesDim0, this->updatesDim1, i * partSize, tileSize); // 按索引
                 transposeUpdatesTileForward.SetCoreNums(this->coreNums);
-                if (this->updatesDim0 <= 128) {
-                    transposeUpdatesTileForward.SetGatherIndicesId(2);
-                }
+                // if (this->updatesDim0 <= 128) {
+                //     transposeUpdatesTileForward.SetGatherIndicesId(2);
+                // }
                 transposeUpdatesTileForward.Process();
             } else {
                 updatesDstGm = this->updatesGm;
