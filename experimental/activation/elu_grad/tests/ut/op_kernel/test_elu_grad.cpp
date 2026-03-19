@@ -65,6 +65,7 @@ TEST_F(elu_grad_test, test_case_0)
     tilingDatafromBin->finalSmallTileNum = 1;
     tilingDatafromBin->finalBigTileNum = 1;
     tilingDatafromBin->tailBlockNum = 0;
+    tilingDatafromBin->bufferOpen = 1;
 
     auto EluGradKernel = [](GM_ADDR grads, GM_ADDR activations, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
         ::elu_grad<0>(grads, activations, y, workspace, tiling);
