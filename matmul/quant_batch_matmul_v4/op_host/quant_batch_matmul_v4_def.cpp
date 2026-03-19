@@ -16,7 +16,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-static const std::vector<ge::DataType> qbmmv4Format1 = {
+static const std::vector<ge::Format> qbmmv4Format1 = {
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
     ge::FORMAT_ND, ge::FORMAT_ND,
@@ -45,7 +45,7 @@ static const std::vector<ge::DataType> qbmmv4Format1 = {
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND    
 };
 
-static const std::vector<ge::DataType> qbmmv4Format2 = {ge::FORMAT_ND,              ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+static const std::vector<ge::Format> qbmmv4Format2 = {ge::FORMAT_ND,              ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
     ge::FORMAT_ND,              ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND, ge::FORMAT_ND,
     ge::FORMAT_ND,              ge::FORMAT_ND,
     ge::FORMAT_ND,              ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,
