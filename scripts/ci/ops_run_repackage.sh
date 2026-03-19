@@ -214,7 +214,7 @@ for runfile in kernel_*.run; do
         dest_conf_ascend_first="$HOST_EXTRACT_DIR/opp/built-in/op_impl/ai_core/tbe/kernel/config/$ascend_dir/ops_nn"
         ensure_dir $dest_conf_ascend_first
         # config文件拷贝
-        cp -v $config_src_dir/* $dest_conf_ascend_first
+        cp -v $config_src_dir/* $dest_conf_ascend_first/
         chmod 555 "$dest_conf_ascend_first/binary_info_config.json"
         first_run=false
     else
