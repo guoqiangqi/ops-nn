@@ -285,7 +285,6 @@ protected:
         } else {
             alignedHoStartIdx = curHoStartIdx_ < 0 ? 0 : curHoStartIdx_;
         }
-
         uint64_t mOffsetA = 0;
         if constexpr (kernelSplitMode != TPL_SPLIT_KERNEL_H) {
             if constexpr (dedyCubeFormat == Convolution3DBackprop::CubeFormat::NCDHW) {
