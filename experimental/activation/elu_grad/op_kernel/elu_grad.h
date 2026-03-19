@@ -26,7 +26,8 @@ namespace NsEluGrad {
 
 using namespace AscendC;
 
-constexpr int32_t BUFFER_NUM = 2;
+constexpr int32_t SINGLE_BUFFER_NUM = 1;
+constexpr int32_t DOUBLE_BUFFER_NUM = 2;
 
 template <typename TYPE_GRADS>
 class KernelEluGrad {
@@ -34,7 +35,7 @@ public:
     __aicore__ inline KernelEluGrad(){};
 
     __aicore__ inline void Init(GM_ADDR grads, GM_ADDR activations, GM_ADDR y, uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
-        uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum, uint64_t tailBlockNum);
+        uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum, uint64_t tailBlockNum, uint64_t bufferOpen);
     __aicore__ inline void Process();
 
 private:
@@ -44,8 +45,8 @@ private:
 
 private:
     AscendC::TPipe pipe;
-    AscendC::TQue<AscendC::TPosition::VECIN, BUFFER_NUM> inQueueGrads, inQueueActivations;
-    AscendC::TQue<AscendC::TPosition::VECOUT, BUFFER_NUM> outQueueY;
+    AscendC::TQue<AscendC::TPosition::VECIN, DOUBLE_BUFFER_NUM> inQueueGrads, inQueueActivations;
+    AscendC::TQue<AscendC::TPosition::VECOUT, DOUBLE_BUFFER_NUM> outQueueY;
     AscendC::TBuf<AscendC::TPosition::VECCALC> tmpQueue0, tmpQueue1, tmpQueueMask1;
 
     AscendC::GlobalTensor<TYPE_GRADS> gradsGm, activationsGm, yGm;
@@ -58,12 +59,17 @@ private:
 
 template <typename TYPE_GRADS>
 __aicore__ inline void KernelEluGrad<TYPE_GRADS>::Init(GM_ADDR grads, GM_ADDR activations, GM_ADDR y, uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
-    uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum, uint64_t tailBlockNum)
+    uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum, uint64_t tailBlockNum, uint64_t bufferOpen)
 {
     ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
     uint64_t coreId = AscendC::GetBlockIdx();
     uint64_t globalBufferIndex = bigCoreDataNum * coreId;
     this->tileDataNum = tileDataNum;
+    // DOUBLE_BUFFER default OPEN, but bufferOpen=0, DOUBLE_BUFFER will CLOSE.
+    BUFFER = DOUBLE_BUFFER_NUM;
+    if (bufferOpen == 0) {
+        BUFFER = SINGLE_BUFFER_NUM;
+    }
     if (coreId < tailBlockNum) {
         this->coreDataNum = bigCoreDataNum;
         this->tileNum = finalBigTileNum;

@@ -23,6 +23,6 @@ __global__ __aicore__ void elu_grad(GM_ADDR grads, GM_ADDR activations, GM_ADDR 
     GET_TILING_DATA_WITH_STRUCT(EluGradTilingData, tilingData, tiling);
     NsEluGrad::KernelEluGrad<DTYPE_GRADS> op; // 算子kernel实例获取
     op.Init(grads, activations, y, tilingData.smallCoreDataNum, tilingData.bigCoreDataNum, tilingData.finalBigTileNum, tilingData.finalSmallTileNum, tilingData.tileDataNum,
-       tilingData.smallTailDataNum, tilingData.bigTailDataNum, tilingData.tailBlockNum);
+       tilingData.smallTailDataNum, tilingData.bigTailDataNum, tilingData.tailBlockNum, tilingData.bufferOpen);
     op.Process();
 }
