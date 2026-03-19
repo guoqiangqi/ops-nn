@@ -327,7 +327,7 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsCapable()
                     ? 1 
                     : Ops::Base::CeilDiv(baseData_.wStride, baseData_.wKernel);
     std::cout << "rate" << dRate << " " << hRate << " " << wRate << " " << std::endl;
-    
+    std::cout << "wxw enter gather base !!!" << std::endl;
     return splitData_.totalBufferSize <= baseData_.availableUb / (MIN_OUTPUT_THRESHOLD * dRate * hRate * wRate);    
 }
 
@@ -383,15 +383,6 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsMeetTargetCoreNum() const
 bool MaxPool3DWithArgmaxV2GatherTiling::IsMeetUBSize()
 {
     DoBufferCalculate();
-    if (baseData_.inputBytes == 2) {
-        int64_t inputElementCount = splitData_.inputBufferSize / baseData_.inputBytes;
-        // 防止 uint16_t 溢出，超过 65535 则不支持当前 tiling 策略
-        if (inputElementCount > 65535) {
-            std::cout << "inputElment over repeat" << std::endl;
-            return false;
-        }
-    }
-    std::cout << "splitData_.inputBufferSize / baseData_.inputBytes (which expect less 32768)" << splitData_.inputBufferSize / baseData_.inputBytes << std::endl;
     return splitData_.totalBufferSize <= baseData_.availableUb;
 }
 
