@@ -24,7 +24,14 @@ def fp32_to_hf32(data):
     Convert float32 to HF32 format.
     HF32: 1 sign bit, 8 exponent bits, 10 mantissa bits (vs 23 for FP32)
     """
-    data_uint32 = data.view(np.uint32)
+    import torch
+    is_torch = isinstance(data, torch.Tensor)
+    if is_torch:
+        data_np = data.cpu().numpy()
+    else:
+        data_np = np.asarray(data)
+    
+    data_uint32 = data_np.view(np.uint32)
     sign = (data_uint32 >> 31) & 0x1
     exponent = (data_uint32 >> 23) & 0xFF
     mantissa_fp32 = data_uint32 & 0x7FFFFF
@@ -34,7 +41,11 @@ def fp32_to_hf32(data):
     mantissa_hf32 = mantissa_fp32 >> 13
 
     result = (sign_out << 31) | (exponent_out << 23) | (mantissa_hf32 << 13)
-    return result.view(np.float32)
+    result_np = result.view(np.float32)
+    
+    if is_torch:
+        return torch.from_numpy(result_np)
+    return result_np
 
 
 def numpy_to_torch_tensor(arr):

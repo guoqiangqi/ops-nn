@@ -171,13 +171,15 @@ def extend_conv2d_golden(x, filter, bias=None, offset_w=None,  # inputs
         bias_np = None
     
     if scale0 is not None:
-        scale0_np = scale0.astype(np.uint32).view(np.float32)
+        scale0_arr = scale0 if isinstance(scale0, np.ndarray) else np.array(scale0)
+        scale0_np = scale0_arr.astype(np.uint32).view(np.float32)
     else:
         scale0_np = None
     
     scale1 = kwargs.get("scale1", None)
     if scale1 is not None:
-        scale1_np = scale1.astype(np.uint32).view(np.float32)
+        scale1_arr = scale1 if isinstance(scale1, np.ndarray) else np.array(scale1)
+        scale1_np = scale1_arr.astype(np.uint32).view(np.float32)
     else:
         scale1_np = None
     

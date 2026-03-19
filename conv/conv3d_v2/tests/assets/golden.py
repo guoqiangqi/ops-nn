@@ -401,7 +401,8 @@ def conv3d_v2_golden(
         bias_np = None
     
     if scale is not None:
-        scale_np = scale.astype(np.float32)
+        scale_arr = scale if isinstance(scale, np.ndarray) else np.array(scale)
+        scale_np = scale_arr.astype(np.float32)
     else:
         scale_np = None
     

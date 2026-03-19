@@ -64,7 +64,8 @@ def extend_conv2d_input(x, filter, bias, offset_w, scale0, relu_weight0, clip_va
         clip_value1_input = clip_value1
 
         if scale0 is not None:
-            scale0_input = np.bitwise_and(scale0.astype(np.float32).view(np.uint32), 0xffffe000).view(np.float32)
+            scale0_np = scale0 if isinstance(scale0, np.ndarray) else np.array(scale0)
+            scale0_input = np.bitwise_and(scale0_np.astype(np.float32).view(np.uint32), 0xffffe000).view(np.float32)
             scale0_input = scale0_input.view(np.uint32).astype(np.uint64)
 
         return [x_input, filter_input, bias_input, offset_w_input, scale0_input,

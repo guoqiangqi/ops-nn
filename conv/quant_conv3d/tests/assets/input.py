@@ -51,7 +51,9 @@ def quant_conv3d_input(x, filter, scale, bias, offset, **kwargs):
         bias_input = bias
         offset_input = offset
 
-        scale_input = np.bitwise_and(scale_input.astype(np.float32).view(np.uint32), 0xffffe000).view(np.float32)
-        scale_input = scale_input.view(np.uint32).astype(np.uint64)
+        if scale_input is not None:
+            scale_np = scale_input if isinstance(scale_input, np.ndarray) else np.array(scale_input)
+            scale_input = np.bitwise_and(scale_np.astype(np.float32).view(np.uint32), 0xffffe000).view(np.float32)
+            scale_input = scale_input.view(np.uint32).astype(np.uint64)
 
         return [x_input, filter_input, scale_input, bias_input, offset_input]

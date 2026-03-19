@@ -174,11 +174,6 @@ def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,
     else:
         bias_np = None
 
-    if scale is not None:
-        scale = scale.astype(np.float64)
-    else:
-        scale = None
-    
     if strides is None:
         strides = [1, 1, 1]
     if dilations is None:
@@ -296,7 +291,8 @@ def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,
                                     dilation=dilationdhw, 
                                     groups=groups)
 
-    scale_tensor = torch.from_numpy(scale.astype(np.uint32).view(np.float32).reshape(1, scale.shape[0], 1, 1, 1))
+    scale_np = scale if isinstance(scale, np.ndarray) else np.array(scale)
+    scale_tensor = torch.from_numpy(scale_np.astype(np.uint32).view(np.float32).reshape(1, scale_np.shape[0], 1, 1, 1))
     out = out * scale_tensor
     out = out.numpy()
     

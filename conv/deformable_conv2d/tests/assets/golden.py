@@ -6,11 +6,13 @@
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to License for details. You may not use this file except in compliance with License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FIT FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
 import numpy as np
+import torch
+import torch.nn.functional as F
 
 __golden__ = {
     "kernel": {
@@ -18,24 +20,12 @@ __golden__ = {
     }
 }
 
-
-BFLOAT16 = np.dtype('bfloat16')
-
-
-def is_atlas_a2_a3():
-    """
-    Check if current platform is Atlas A2 or A3.
-    
-    Returns:
-        bool: True if platform is Atlas A2 or A3, False otherwise.
-    """
-    try:
-        import torch
-        import torch_npu
-        device_name = torch.npu.get_device_name(0).lower()
-        return 'ascend910b' in device_name or 'ascend910c' in device_name
-    except Exception:
-        return False
+try:
+    from ml_dtypes import bfloat16
+    BFLOAT16 = np.dtype(bfloat16)
+except ImportError:
+    BFLOAT16 = np.float32
+    print("Warning: ml_dtypes not installed, bfloat16 will use float32 instead")
 
 
 def due_fp16_overflow(data):
@@ -45,177 +35,208 @@ def due_fp16_overflow(data):
     return data
 
 
-def deformable_conv2d_golden(x, weight, offset, bias=None,  # inputs
-                              kernel_size=None, strides=None, padding=None, dilations=None, groups=1,  # attributes
-                              deformable_groups=1, modulated=True, # optional attributes
+def deformable_conv2d_golden(x, weight, offset, bias=None,
+                              kernel_size=None, stride=None, padding=None, dilation=None,
+                              groups=1, deformable_groups=1, modulated=True,
                               **kwargs):
     '''
     Kernel golden for deformable_conv2d.
     All parameters follow @deformable_conv2d_def.cpp without outputs.
     All input Tensors are numpy.ndarray.
+    
+    Formula:
+        outH = (inH + padding[0] + padding[1] - ((K_H - 1) * dilation[2] + 1)) // stride[2] + 1
+        outW = (inW + padding[2] + padding[3] - ((K_W - 1) * dilation[3] + 1)) // stride[3] + 1
+        
+        deform_out shape: [N, inC, outH*K_H, outW*K_W]
+        out shape: [N, outC, outH, outW]
+    
     kwargs may contain: short_soc_version, input_ori_shapes, output_ori_shapes,
         input_formats, output_formats, input_ori_formats, output_ori_formats,
         input_dtypes, output_dtypes.
-    
-    Constraints (Atlas A2/A3 only):
-    - Supported dtypes: FLOAT32, FLOAT16, BFLOAT16
-    - Supported formats: ND (no special format requirements)
-    - groups: [1, 65535]
-    - deformable_groups: [1, 65535]
-    - modulated: true/false
     '''
-    import torch
-    import torchvision.ops as ops
-    
-    # Platform check
-    if not is_atlas_a2_a3():
-        raise RuntimeError("deformable_conv2d only supports Atlas A2/A3 platforms")
-    
-    # Validate dtypes
-    supported_dtypes = ['float32', 'float16', 'bfloat16']
-    for tensor, name in [(x, 'x'), (weight, 'weight'), (offset, 'offset')]:
-        if tensor.dtype.name not in supported_dtypes:
-            raise ValueError(
-                f"Unsupported dtype for {name}: {tensor.dtype}. "
-                f"Supported dtypes: {', '.join(supported_dtypes)}"
-            )
-    
-    if bias is not None and bias.dtype.name not in supported_dtypes:
-        raise ValueError(
-            f"Unsupported dtype for bias: {bias.dtype}. "
-            f"Supported dtypes: {', '.join(supported_dtypes)}"
-        )
-    
-    # Validate groups range
-    if not (1 <= groups <= 65535):
-        raise ValueError(f"groups must be in range [1, 65535], got {groups}")
-    
-    # Validate deformable_groups range
-    if not (1 <= deformable_groups <= 65535):
-        raise ValueError(f"deformable_groups must be in range [1, 65535], got {deformable_groups}")
-    
     x_dtype = x.dtype
-    weight_dtype = weight.dtype
-    
-    # Determine calculation dtype for precision
     calc_dtype = np.float64 if x_dtype.name == 'float32' else np.float32
-    calc_dtype_torch = torch.float64 if x_dtype.name == np.float32 else torch.float32
     
-    # Convert to calculation dtype
-    x = x.astype(calc_dtype)
-    weight = weight.astype(calc_dtype)
-    offset = offset.astype(calc_dtype)
+    x_calc = x.astype(calc_dtype)
+    weight_calc = weight.astype(calc_dtype)
+    offset_calc = offset.astype(calc_dtype)
     
-    # Parse attributes
+    if bias is not None:
+        bias_calc = bias.astype(calc_dtype)
+    else:
+        bias_calc = None
+    
     if kernel_size is None:
         kernel_size = [3, 3]
-    if strides is None:
-        strides = [1, 1]
+    if stride is None:
+        stride = [1, 1, 1, 1]
     if padding is None:
         padding = [0, 0, 0, 0]
-    if dilations is None:
-        dilations = [1, 1]
+    if dilation is None:
+        dilation = [1, 1, 1, 1]
     
-    # Parse kernel_size
-    if isinstance(kernel_size, (list, tuple)) and len(kernel_size) == 2:
-        kernel_h, kernel_w = kernel_size[0], kernel_size[1]
-    else:
-        kernel_h = kernel_w = int(kernel_size)
+    kernel_h, kernel_w = kernel_size[0], kernel_size[1]
+    stride_h, stride_w = stride[2], stride[3]
+    pad_t, pad_b, pad_l, pad_r = padding[0], padding[1], padding[2], padding[3]
+    dilation_h, dilation_w = dilation[2], dilation[3]
     
-    # Parse strides
-    if isinstance(strides, (list, tuple)):
-        if len(strides) == 4:
-            stride_h, stride_w = strides[2], strides[3]
-        elif len(strides) == 2:
-            stride_h, stride_w = strides[0], strides[1]
-        else:
-            stride_h = stride_w = int(strides[0])
-    else:
-        stride_h = stride_w = int(strides)
+    n, in_c, in_h, in_w = x_calc.shape
+    out_c = weight_calc.shape[0]
     
-    # Parse dilations
-    if isinstance(dilations, (list, tuple)):
-        if len(dilations) == 4:
-            dilation_h, dilation_w = dilations[2], dilations[3]
-        elif len(dilations) == 2:
-            dilation_h, dilation_w = dilations[0], dilations[1]
-        else:
-            dilation_h = dilation_w = int(dilations[0])
-    else:
-        dilation_h = dilation_w = int(dilations)
+    out_h = (in_h + pad_t + pad_b - ((kernel_h - 1) * dilation_h + 1)) // stride_h + 1
+    out_w = (in_w + pad_l + pad_r - ((kernel_w - 1) * dilation_w + 1)) // stride_w + 1
     
-    # Parse padding
-    if isinstance(padding, (list, tuple)):
-        if len(padding) == 4:
-            pad_top, pad_bottom, pad_left, pad_right = int(padding[0]), int(padding[1]), int(padding[2]), int(padding[3])
-        elif len(padding) == 2:
-            pad_top, pad_bottom, pad_left, pad_right = int(padding[0]), int(padding[0]), int(padding[1]), int(padding[1])
-        else:
-            pad_val = int(padding[0])
-            pad_top = pad_bottom = pad_left = pad_right = pad_val
-    else:
-        pad_val = int(padding)
-        pad_top = pad_bottom = pad_left = pad_right = pad_val
+    x_torch = torch.from_numpy(x_calc).float()
+    weight_torch = torch.from_numpy(weight_calc).float()
+    offset_torch = torch.from_numpy(offset_calc).float()
+    bias_torch = torch.from_numpy(bias_calc).float() if bias_calc is not None else None
     
-    # Convert to torch tensors
-    x_torch = torch.from_numpy(x)
-    weight_torch = torch.from_numpy(weight)
-    offset_torch = torch.from_numpy(offset)
+    offset_for_grid = offset_torch[:, 0:2*deformable_groups*kernel_h*kernel_w, :, :]
     
-    # Handle bias
-    if bias is not None:
-        bias = bias.astype(calc_dtype)
-        bias_torch = torch.from_numpy(bias)
-    else:
-        bias_torch = None
-    
-    # Split offset into offsetHW and mask based on modulated flag
-    # offset shape: [N, H_out, W_out, 2 * deformable_groups * K_H * K_W] (modulated=False)
-    # offset shape: [N, H_out, W_out, 3 * deformable_groups * K_H * K_W] (modulated=True)
-    offset_channels = offset_torch.shape[-1]
-    
-    if modulated:
-        # Modulated deformable convolution: offset contains 3 * deformable_groups * K_H * K_W
-        # Last channel is mask
-        offsetHW = offset_torch[:, :, :, 0:2*deformable_groups*kernel_h*kernel_w]
-        mask = offset_torch[:, :, :, 2*deformable_groups*kernel_h*kernel_w:3*deformable_groups*kernel_h*kernel_w]
-    else:
-        # Non-modulated deformable convolution: offset contains 2 * deformable_groups * K_H * K_W
-        offsetHW = offset_torch
-        mask = None
-    
-    # Perform deformable convolution using torchvision
-    # torchvision expects padding as (pad_left, pad_right)
-    out = ops.deform_conv2d(
-        x_torch,
-        offsetHW,
-        weight_torch,
-        bias_torch,
-        stride=(stride_h, stride_w),
-        padding=(pad_left, pad_right),
-        dilation=(dilation_h, dilation_w),
-        mask=mask
+    deform_feat = deformable_sample_pytorch(
+        x_torch, offset_for_grid,
+        kernel_h, kernel_w, stride_h, stride_w,
+        pad_t, pad_l, dilation_h, dilation_w,
+        deformable_groups, out_h, out_w
     )
     
-    # For deformable_conv2d, deform_out is the same as out in torchvision
-    deform_out = out
+    out = apply_conv_on_deform_feat(
+        deform_feat, weight_torch,
+        n, in_c, out_c, kernel_h, kernel_w, out_h, out_w,
+        groups, deformable_groups
+    )
     
-    # Convert output to numpy with appropriate dtype
-    output_dtype = kwargs.get('output_dtype', x_dtype)
+    if bias_torch is not None:
+        out = out + bias_torch.view(1, -1, 1, 1)
     
-    if output_dtype.name == 'float16':
-        out = due_fp16_overflow(out.numpy()).astype(np.float16)
-        deform_out = due_fp16_overflow(deform_out.numpy()).astype(np.float16)
-    elif output_dtype.name == 'float32':
-        out = out.numpy().astype(np.float32)
-        deform_out = deform_out.numpy().astype(np.float32)
-    elif output_dtype.name == 'bfloat16':
-        out = due_fp16_overflow(out.numpy()).astype(BFLOAT16)
-        deform_out = due_fp16_overflow(deform_out.numpy()).astype(BFLOAT16)
+    out_np = due_fp16_overflow(out.numpy()) if x_dtype.name == 'float16' else out.numpy()
+    deform_out_np = due_fp16_overflow(deform_feat.numpy()) if x_dtype.name == 'float16' else deform_feat.numpy()
+    
+    if x_dtype.name == 'float16':
+        out_np = out_np.astype(np.float16)
+        deform_out_np = deform_out_np.astype(np.float16)
+    elif x_dtype.name == 'bfloat16':
+        out_np = out_np.astype(BFLOAT16)
+        deform_out_np = deform_out_np.astype(BFLOAT16)
+    elif x_dtype.name == 'float32':
+        out_np = out_np.astype(np.float32)
+        deform_out_np = deform_out_np.astype(np.float32)
+    
+    return out_np, deform_out_np
+
+
+def deformable_sample_pytorch(x, offset,
+                               kernel_h, kernel_w, stride_h, stride_w,
+                               pad_t, pad_l, dilation_h, dilation_w,
+                               deformable_groups, out_h, out_w):
+    """Deformable sampling using grid_sample for reference implementation."""
+    n, c, h, w = x.shape
+    c_per_group = c // deformable_groups
+    
+    x_padded = F.pad(x, (pad_l, pad_l, pad_t, pad_t), mode='constant', value=0)
+    hp, wp = x_padded.shape[2], x_padded.shape[3]
+    
+    offset = offset.reshape(n, deformable_groups, 2, kernel_h, kernel_w, out_h, out_w)
+    offset = offset.permute(0, 1, 3, 4, 5, 6, 2)
+    
+    offset_x = offset[:, :, :, :, :, :, 0]
+    offset_y = offset[:, :, :, :, :, :, 1]
+    
+    grid_y = offset_y.float()
+    grid_x = offset_x.float()
+    
+    max_y = hp - 1
+    max_x = wp - 1
+    
+    grid_y = torch.clamp(grid_y, 0, max_y)
+    grid_x = torch.clamp(grid_x, 0, max_x)
+    
+    y_0 = torch.floor(grid_y).long()
+    x_0 = torch.floor(grid_x).long()
+    y_1 = torch.clamp(y_0 + 1, 0, max_y)
+    x_1 = torch.clamp(x_0 + 1, 0, max_x)
+    
+    y_0_f = grid_y.float()
+    x_0_f = grid_x.float()
+    
+    w00 = (x_1.float() - grid_x) * (y_1.float() - grid_y)
+    w01 = (x_1.float() - grid_x) * (grid_y - y_0_f)
+    w10 = (grid_x - x_0_f) * (y_1.float() - grid_y)
+    w11 = (grid_x - x_0_f) * (grid_y - y_0_f)
+    
+    deform_feat = torch.zeros(n, c, out_h * kernel_h, out_w * kernel_w, dtype=x.dtype, device=x.device)
+    
+    for gi in range(deformable_groups):
+        c_start = gi * c_per_group
+        
+        for ki in range(kernel_h):
+            for kj in range(kernel_w):
+                y0_gi = y_0[:, gi, ki, kj, :, :].reshape(n, out_h, out_w)
+                x0_gi = x_0[:, gi, ki, kj, :, :].reshape(n, out_h, out_w)
+                y1_gi = y_1[:, gi, ki, kj, :, :].reshape(n, out_h, out_w)
+                x1_gi = x_1[:, gi, ki, kj, :, :].reshape(n, out_h, out_w)
+                
+                w00_gi = w00[:, gi, ki, kj, :, :].reshape(n, out_h, out_w)
+                w01_gi = w01[:, gi, ki, kj, :, :].reshape(n, out_h, out_w)
+                w10_gi = w10[:, gi, ki, kj, :, :].reshape(n, out_h, out_w)
+                w11_gi = w11[:, gi, ki, kj, :, :].reshape(n, out_h, out_w)
+                
+                for ci in range(c_per_group):
+                    c_idx = c_start + ci
+                    
+                    for bn in range(n):
+                        v00 = x_padded[bn, c_idx, y0_gi[bn], x0_gi[bn]]
+                        v01 = x_padded[bn, c_idx, y0_gi[bn], x1_gi[bn]]
+                        v10 = x_padded[bn, c_idx, y1_gi[bn], x0_gi[bn]]
+                        v11 = x_padded[bn, c_idx, y1_gi[bn], x1_gi[bn]]
+                        
+                        val = w00_gi[bn] * v00 + w01_gi[bn] * v01 + w10_gi[bn] * v10 + w11_gi[bn] * v11
+                        
+                        ky = ki * out_h
+                        kx = kj * out_w
+                        deform_feat[bn, c_idx, ky:ky+out_h, kx:kx+out_w] = val
+    
+    return deform_feat
+
+
+def apply_conv_on_deform_feat(deform_feat, weight,
+                               n, in_c, out_c, kernel_h, kernel_w, out_h, out_w,
+                               groups, deformable_groups):
+    """Apply convolution on deformable features.
+    
+    deform_feat shape: [N, inC, outH*kh, outW*kw]
+    weight shape: [outC, inC/groups, kh, kw]
+    output shape: [N, outC, outH, outW]
+    """
+    deform_feat = deform_feat.reshape(n, in_c, out_h, kernel_h, out_w, kernel_w)
+    deform_feat = deform_feat.permute(0, 2, 4, 1, 3, 5)
+    deform_feat = deform_feat.reshape(n * out_h * out_w, kernel_h, kernel_w, in_c)
+    deform_feat = deform_feat.permute(0, 3, 1, 2)
+    
+    if deformable_groups > 1:
+        in_c_per_deform_group = in_c // deformable_groups
+        out_c_per_deform_group = out_c // deformable_groups
+        
+        deform_feat_reshaped = deform_feat.reshape(n * out_h * out_w, deformable_groups, 
+                                                   in_c_per_deform_group, kernel_h, kernel_w)
+        
+        weight_reshaped = weight.reshape(deformable_groups, out_c_per_deform_group, 
+                                         in_c_per_deform_group, kernel_h, kernel_w)
+        
+        out = torch.zeros(n * out_h * out_w, out_c, 1, 1, dtype=deform_feat.dtype, device=deform_feat.device)
+        
+        for dg in range(deformable_groups):
+            deform_g = deform_feat_reshaped[:, dg, :, :, :]
+            weight_g = weight_reshaped[dg]
+            out_g = F.conv2d(deform_g, weight_g, bias=None, stride=1, padding=0, groups=1)
+            out[:, dg * out_c_per_deform_group:(dg + 1) * out_c_per_deform_group, :, :] = out_g
+        
+        out = out.reshape(n, out_h, out_w, out_c)
     else:
-        raise ValueError(
-                f"Unsupported output dtype: {output_dtype}. "
-                "Supported dtypes: float16, float32, bfloat16"
-                )
+        out = F.conv2d(deform_feat, weight, bias=None, stride=1, padding=0, groups=groups)
+        out = out.reshape(n, out_h, out_w, out_c)
     
-    return out, deform_out
+    out = out.permute(0, 3, 1, 2)
+    
+    return out
