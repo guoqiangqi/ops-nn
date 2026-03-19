@@ -2941,50 +2941,7 @@ aclnnStatus aclnnConvTbcBackwardGetWorkspaceSize(const aclTensor *self, const ac
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus ResultTrans(
-    const aclTensor*& outputTensor, const aclTensor*& l0ResultTensor, const string& tensorName, const int64_t groups,
-    aclOpExecutor* executor)
-{
-    // API l0ResultTensor -> L0op::Cast() -> L0op::Transdata
-    OP_LOGD("%s l0ResultTensor is: %s", tensorName.c_str(), l0ResultTensor->ToString().GetString());
-    int64_t storageShapeDimSize = (int64_t)l0ResultTensor->GetStorageShape().GetDimNum();
-    bool needSpecialCast = (l0ResultTensor->GetDataType() == op::DataType::DT_FLOAT) &&
-                           (l0ResultTensor->GetStorageShape().GetDim(storageShapeDimSize - 1) == 16) && (groups > 1);
-    // cast transdata
-    if (needSpecialCast) {
-        l0ResultTensor = l0op::CastOnlyForConvBackward(l0ResultTensor, outputTensor->GetDataType(), executor);
-        OP_CHECK(
-            l0ResultTensor != nullptr,
-            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output postprocess fail, l0ResultTensor with cast return nullptr."),
-            return ACLNN_ERR_INNER_NULLPTR);
-        outputTensor =
-            l0op::TransData(l0ResultTensor, GetPrimaryFormat(outputTensor->GetOriginalFormat()), groups, executor);
-        OP_CHECK(
-            outputTensor != nullptr,
-            OP_LOGE(
-                ACLNN_ERR_INNER_NULLPTR, "The output postprocess fail, outputTensor with transdata return nullptr."),
-            return ACLNN_ERR_INNER_NULLPTR);
-    } else {
-        auto transTensor =
-            l0op::TransData(l0ResultTensor, GetPrimaryFormat(outputTensor->GetOriginalFormat()), groups, executor);
-        OP_CHECK(
-            transTensor != nullptr,
-            OP_LOGE(
-                ACLNN_ERR_INNER_NULLPTR, "The output postprocess failed, %s with TransData return nullptr.",
-                tensorName.c_str()),
-            return ACLNN_ERR_INNER_NULLPTR);
-        OP_LOGD("%s outputTensor dtype: %s", tensorName.c_str(), op::ToString(outputTensor->GetDataType()).GetString());
-        outputTensor = l0op::Cast(transTensor, outputTensor->GetDataType(), executor);
-        OP_CHECK(
-            outputTensor != nullptr,
-            OP_LOGE(
-                ACLNN_ERR_INNER_NULLPTR, "The output postprocess failed, %s with Cast return nullptr.",
-                tensorName.c_str()),
-            return ACLNN_ERR_INNER_NULLPTR);
-        OP_LOGD("%s outputTensor is: %s", tensorName.c_str(), outputTensor->ToString().GetString());
-    }
-    return ACLNN_SUCCESS;
-}
+
 
 static aclnnStatus ResultViewProcess(
     Ops::NN::Conv::ConvolutionBackwardResult& ResultTensor, Ops::NN::Conv::ConvolutionBackwardOutput& outputTensor,
@@ -3102,21 +3059,27 @@ static aclnnStatus CalculateDeformableConv2dBackward(
     Ops::NN::Conv::ConvolutionBackwardResult resultTensor = {
         outputTensor.gradInput, outputTensor.gradWeight, outputTensor.gradBias, outputTensor.gradOffset};
     OP_LOGD("Enter CalculateConvolutionBackward !!!!");
-    auto bp_gradInput = executor->AllocTensor(inputTensor.offset_out_ori->GetViewShape(), inputTensor.offset_out_ori->GetDataType());\
+    auto bp_gradInput = executor->AllocTensor(inputTensor.offset_out_ori->GetViewShape(), inputTensor.offset_out_ori->GetDataType());
+    OP_CHECK_NULL(bp_gradInput, return ACLNN_ERR_INNER_NULLPTR);
     //biasSize不会被使用，默认初始化为0
     FVector<int64_t> newbiasSize = {0};
     auto* bp_biasSizes = executor->AllocIntArray(newbiasSize.data(), 1);
+    OP_CHECK_NULL(bp_biasSizes, return ACLNN_ERR_INNER_NULLPTR);
     auto* bp_stride = params.kernelSize;
     FVector<int64_t> newPadding = {0, 0};
     auto* bp_padding = executor->AllocIntArray(newPadding.data(), 2);
-    FVector<int64_t> newDalition = {1, 1};
-    auto* bp_dalition = executor->AllocIntArray(newDalition.data(), 2);
+    OP_CHECK_NULL(bp_padding, return ACLNN_ERR_INNER_NULLPTR);
+    FVector<int64_t> newDilation = {1, 1};
+    auto* bp_dilation = executor->AllocIntArray(newDilation.data(), 2);
+    OP_CHECK_NULL(bp_dilation, return ACLNN_ERR_INNER_NULLPTR);
     const bool bp_transposed = false;
     FVector<int64_t> newOutputPadding = {0, 0};
     auto* bp_outputPadding = executor->AllocIntArray(newOutputPadding.data(), 2);
+    OP_CHECK_NULL(bp_outputPadding, return ACLNN_ERR_INNER_NULLPTR);
     const int64_t bp_groups = params.groups;
     FVector<bool> newOutputMask = {1, 1, 1};
     auto* bp_outputMask = executor->AllocBoolArray(newOutputMask.data(), 3);
+    OP_CHECK_NULL(bp_outputMask, return ACLNN_ERR_INNER_NULLPTR);
     const int64_t bp_cubeMathType = 0;
 
     ConvolutionBackwardParams bp_params = {bp_biasSizes,     bp_stride, bp_padding,    bp_dalition,    bp_transposed,
@@ -3151,12 +3114,9 @@ static aclnnStatus CalculateDeformableConv2dBackward(
     CHECK_RET(OutputTransProcess(gradOffset, "gradOffset", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(OutputTransProcess(gradInput, "gradInput", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
 
-    CHECK_RET(
-        ResultTrans(resultTensor.gradOffset, gradOffset, "gradOffset", params.groups, executor) == ACLNN_SUCCESS,
-        ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(
-        ResultTrans(resultTensor.gradInput, gradInput, "gradInput", params.groups, executor) == ACLNN_SUCCESS,
-        ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(OutputPostProcess(resultTensor.gradOffset, gradOffset, "gradOffset", params.groups, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(OutputPostProcess(resultTensor.gradInput, gradInput, "gradInput", params.groups, executor) == ACLNN_ERR_INNER_NULLPTR);
+
     auto res = ResultViewProcess(resultTensor, outputTensor, executor);
     CHECK_RET(res == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     OP_LOGD("After CalculateConvolutionBackward");
