@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -8,12 +8,22 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OP_API_OP_API_INC_LEVEL0_OP_SMOOTH_L1_LOSS_OP_H_
-#define OP_API_OP_API_INC_LEVEL0_OP_SMOOTH_L1_LOSS_OP_H_
-#include "opdev/fast_vector.h"
-#include "opdev/op_executor.h"
-namespace l0op {
-const aclTensor *SmoothL1Loss(const aclTensor *self, const aclTensor *target, const std::string &reduction, float beta,
-                              aclOpExecutor *executor);
+/*!
+ * \file apply_adam_infershape.cpp
+ * \brief
+ */
+#include "log/log.h"
+#include "register/op_impl_registry.h"
+#include "op_host/infershape_elewise_util.h"
+using namespace ge;
+using namespace gert;
+using namespace std;
+
+namespace ops {
+static ge::graphStatus InferShape4ApplyAdam(gert::InferShapeContext* context)
+{
+    return Ops::Base::InferShape4Elewise(context);
 }
-#endif  // OP_API_OP_API_INC_LEVEL0_OP_SMOOTH_L1_LOSS_OP_H_
+
+IMPL_OP_INFERSHAPE(ApplyAdam).InferShape(InferShape4ApplyAdam);
+} // namespace ops
