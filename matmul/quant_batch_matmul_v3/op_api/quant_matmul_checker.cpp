@@ -1382,7 +1382,7 @@ aclnnStatus QuantMatmulChecker::CheckDtypeL0c2outOrL0c2ub() const
     } else if (IsMicroScaling(x1Scale_, x2Scale_)) { // micro scaling
         CHECK_RET(CheckMicroScaling(), ACLNN_ERR_PARAM_INVALID);
     } else if (IsInt8Input(x1_, x2_) || IsInt4Input(x1_, x2_)) { // pertoken
-        CHECK_RET(CheckL0c2outOrL0c2ubPertoken() || CheckL0C2outOrL0C2ubPertokenPergroup(), ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(CheckL0C2outOrL0C2ubPertokenPergroup() || CheckL0c2outOrL0c2ubPertoken(), ACLNN_ERR_PARAM_INVALID);
     } else if (IsHif8Input(x1_, x2_) ||
                IsFp8Input(x1_, x2_)) {  // double scale, pertensor-perchannel, fp8/hif8 pertoken, perblock/pertile
         CHECK_RET(CheckDoubleScaleAndFp8Hif8PertokenPerblock(), ACLNN_ERR_PARAM_INVALID);

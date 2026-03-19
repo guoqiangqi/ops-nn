@@ -557,7 +557,9 @@ private:
 #else
         CrossCoreWaitFlag(V2C_PING_FLAG | wsPingFlag_);
 #endif
+        PipeBarrier<PIPE_FIX>();
         mmObj_.GetTensorC(mmOutGlobal_[wsPingFlag_ ? offsetWorkspaceC_ : offsetWorkspacePong_], 0, true);
+        PipeBarrier<PIPE_FIX>();
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
         const uint16_t c2vFlag = C2V_PING_FLAG | wsPingFlag_;
         CrossCoreSetFlag<4, PIPE_FIX>(c2vFlag);
