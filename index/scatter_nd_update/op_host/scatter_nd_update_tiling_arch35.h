@@ -28,6 +28,7 @@
 #include "index/scatter_nd_update/op_kernel/arch35/scatter_nd_update_struct.h"
 
 namespace optiling {
+using namespace Ops::NN::Optiling;
 class ScatterNdUpdateTiling : public TilingBaseClass {
 public:
     explicit ScatterNdUpdateTiling(gert::TilingContext* context) : TilingBaseClass(context) {
