@@ -650,17 +650,30 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::PostTiling()
 {
     OP_LOGD(nodeName.c_str(), "Tiling usedCoreNum is %lu.", usedCoreNum_);
     context_->SetBlockDim(usedCoreNum_);
-    tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
+
+    auto rawTilingData = context_->GetRawTilingData();
+    OP_CHECK_IF(
+        sizeof(tilingData) > rawTilingData->GetCapacity(),
+        OP_LOGE(
+            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu", sizeof(tilingData),
+            rawTilingData->GetCapacity()),
+        return ge::GRAPH_FAILED);
+    auto capSize = rawTilingData->GetCapacity();
+    void* ptrData = rawTilingData->GetData();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrData);
+    void* ptrStruct = static_cast<void*>(&tilingData);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrStruct);
+    OP_CHECK_IF(
+        memcpy_s(ptrData, capSize, ptrStruct, sizeof(tilingData)) != 0,
+        OP_LOGE(context_->GetNodeName(), "Set tiling data is failed!"), return ge::GRAPH_FAILED);
+    rawTilingData->SetDataSize(sizeof(tilingData));
 
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-
     fe::PlatFormInfos* platformInfoPtr = context_->GetPlatformInfo();
-    OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, context_->GetNodeName(), "PlatformInfoPtr is null");
-
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize() + Ops::Base::CeilAlign(mxScaleSize_, WORKSPACE_ALIGN_SIZE);
+    currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
     return ge::GRAPH_SUCCESS;
 }
 
