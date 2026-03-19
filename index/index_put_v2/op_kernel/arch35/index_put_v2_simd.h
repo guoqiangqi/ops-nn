@@ -34,7 +34,7 @@ public:
     __aicore__ inline IndexPutV2Simd(){};
     __aicore__ inline void Init(
         GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes, GM_ADDR indexedStrides, GM_ADDR indices,
-        const IndexPutV2SimdTilingData* tilingData_);
+        IndexPutV2SimdTilingData tilingData_);
     __aicore__ inline void Process();
     __aicore__ inline void CopyOut(int64_t index, int64_t blockOffset);
     __aicore__ inline void CopyInIndices(LocalTensor<TIDX> xLocal, GlobalTensor<TIDX> xGm, int64_t offset, uint32_t copyCount, uint32_t copyLen);
@@ -52,7 +52,7 @@ private:
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> valueQue_;   // 一次存储rowsFactor * cowsFactor个元素
     TBuf<QuePosition::VECCALC> linearIndexBuf_;          // 将indicesQue通过HandleIndices转换为一维索引
 
-    const IndexPutV2SimdTilingData* tilingData_;
+    IndexPutV2SimdTilingData tilingData_;
 
     uint32_t needCoreNum_ = 0;  // tiling中按照value切分的实际核数
     uint32_t blockIdx_ = 0;     // 核号
@@ -75,7 +75,7 @@ private:
 template<typename TX, typename TIDX>
 __aicore__ inline void IndexPutV2Simd<TX, TIDX>::Init(
     GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes, GM_ADDR indexedStrides, GM_ADDR indices,
-    const IndexPutV2SimdTilingData* tilingData)
+    IndexPutV2SimdTilingData tilingData)
 {
     tilingData_ = tilingData;
     blockIdx_ = GetBlockIdx();
