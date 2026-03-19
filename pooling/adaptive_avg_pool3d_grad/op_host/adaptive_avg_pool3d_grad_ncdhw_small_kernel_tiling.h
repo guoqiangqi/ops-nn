@@ -82,9 +82,9 @@ struct AdaptiveAvgPool3dGradNCDHWSplitInfo {
     int64_t totalBaseBlockNum{0};
 
     // DoBufferCalculate
-    int64_t splitData.inputQueBufferSize{0};
-    int64_t splitData.maxQueBufferSize{0};
-    int64_t splitData.maxTransQueBufferSize{0};
+    int64_t inputQueBufferSize{0};
+    int64_t maxQueBufferSize{0};
+    int64_t maxTransQueBufferSize{0};
     int64_t totalBufferSize{0};
 };
 
