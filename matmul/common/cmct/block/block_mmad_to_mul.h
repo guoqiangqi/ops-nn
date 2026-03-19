@@ -94,7 +94,7 @@ public:
         const AscendC::GlobalTensor<float>& aGlobal, const AscendC::LocalTensor<float>& aubLocal)
     {
         if (dataCopyMode_) {
-            AscendC::MultiCopyParams<float, 2> ndDmaParams;
+            AscendC::MultiCopyParams<float, DIMENSION> ndDmaParams;
             ndDmaParams.loopInfo.loopSrcStride[0] = 0;
             ndDmaParams.loopInfo.loopSrcStride[1] = 1;
             ndDmaParams.loopInfo.loopDstStride[0] = 1;
@@ -107,7 +107,7 @@ public:
             ndDmaParams.loopInfo.loopRpSize[1] = 0;
             AscendC::DataCopy(aubLocal, aGlobal, ndDmaParams);
         } else {
-            AscendC::MultiCopyParams<float, 2> ndDmaParams;
+            AscendC::MultiCopyParams<float, DIMENSION> ndDmaParams;
             ndDmaParams.loopInfo.loopSrcStride[0] = 1;
             ndDmaParams.loopInfo.loopSrcStride[1] = 0;
             ndDmaParams.loopInfo.loopDstStride[0] = 1;
@@ -265,6 +265,7 @@ private:
     constexpr static uint64_t ALIGN_NUM = 8;
     constexpr static uint16_t SYNC_FLAG1 = 2;
     constexpr static uint16_t SYNC_FLAG2 = 3;
+    constexpr static uint8_t DIMENSION = 2;
     AscendC::LocalTensor<float> ubLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
 };
 } // namespace Block
