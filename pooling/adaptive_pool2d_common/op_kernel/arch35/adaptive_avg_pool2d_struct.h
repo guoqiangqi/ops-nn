@@ -60,5 +60,22 @@ struct AdaptivePool2DSimtTilingData {
     int64_t wOutDim = 0;
 };
 
+class AdaptivePool2dBigKernelTilingData {
+public:
+    int64_t nc = 1;
+    int64_t dInDim = 1;
+    int64_t hInDim = 1;
+    int64_t wInDim = 1;
+    int64_t dOutDim = 1;
+    int64_t hOutDim = 1;
+    int64_t wOutDim = 1;
+    int64_t blockFactor = 1;
+    int64_t blockTail = 1;
+    int64_t totalIdx = 1;
+    int64_t coreNums = 1;
+    int64_t maxCount = 1;
+    int64_t batchCount = 1;
+};
+
 } // namespace AdaptiveAvgPool2dOp
 #endif  // ADAPTIVE_AVG_POOL2D_STRUCT_H_

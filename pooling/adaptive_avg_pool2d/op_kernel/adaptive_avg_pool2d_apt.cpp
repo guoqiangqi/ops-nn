@@ -14,6 +14,7 @@
  */
 
 #include "arch35/adaptive_avg_pool2d_simt.h"
+#include "arch35/adaptive_avg_pool2d_big_kernel.h"
 #include "../adaptive_pool2d_common/arch35/adaptive_avg_pool2d_struct.h"
 
 using namespace AdaptiveAvgPool2dOp;
@@ -39,5 +40,11 @@ __global__ __aicore__ void adaptive_avg_pool2d(
             op.Init(x, y);
             op.Process();
         }
+    } else if constexpr (TEMPLATE_MODE == TPL_BIG_KERNEL) {
+        REGISTER_TILING_FOR_TILINGKEY("TEMPLATE_MODE == TPL_BIG_KERNEL", AdaptivePool2dBigKernelTilingData);
+        GET_TILING_DATA_WITH_STRUCT(AdaptivePool2dBigKernelTilingData, tilingData, tiling);
+        AdaptiveAvgPool2dBigKernel<DTYPE_X> op(tilingData, pipe);
+        op.Init(x, y);
+        op.Process();
     }
 }
