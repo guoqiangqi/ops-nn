@@ -67,7 +67,7 @@ public:
 private:
     __aicore__ inline void Compute(uint32_t batch) {
         auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
-        CreateTensor(offsetUbLocal, (int32_t)(batch * weight), weightAlign);
+        CreateVecIndex(offsetUbLocal, (int32_t)(batch * weight), weightAlign);
         PipeBarrier<PIPE_V>();
         Muls(offsetUbLocal, offsetUbLocal, (int32_t)(sizeof(M)), weightAlign);
     }
