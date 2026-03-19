@@ -23,7 +23,6 @@ constexpr uint64_t X1_INDEX = 0;
 constexpr uint64_t X2_INDEX = 1;
 constexpr uint64_t GAMMA_INDEX = 2;
 constexpr uint64_t BETA_INDEX = 3;
-
 constexpr int64_t DIGIT_FOUR = 4;
 
 // Output indices
@@ -67,8 +66,7 @@ constexpr int64_t DST_TYPE_E5M2 = 35;
 constexpr int64_t DST_TYPE_E4M3FN = 36;
 constexpr int64_t DST_TYPE_E2M1 = 40;
 constexpr int64_t DST_TYPE_E1M2 = 41;
-
-constexpr int64_t WORKSPACE_ALIGN_SIZE = 512;
+constexpr int64_t TILING_KEY_FP8_R_FULL_LOAD = 100;
 
 // DynamicMxQuant dtype sets for validation
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP4_SET = {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2};
@@ -680,15 +678,13 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::PostTiling()
 uint64_t AddRmsNormDynamicMxQuantTiling::GetTilingKey() const
 {
     // Tiling key:
-    uint64_t key = 100;
-    OP_LOGD(nodeName.c_str(), "TilingKey is %lu.", key);
-    return key;
+    OP_LOGD(nodeName.c_str(), "TilingKey is %lu.", TILING_KEY_FP8_R_FULL_LOAD);
+    return TILING_KEY_FP8_R_FULL_LOAD;
 }
 
 // ============================================================
 // Tiling entry functions
 // ============================================================
-
 static ge::graphStatus Tiling4AddRmsNormDynamicMxQuant(gert::TilingContext* context)
 {
     OP_CHECK_IF(nullptr == context, OP_LOGE("AddRmsNormDynamicMxQuant", "Context is null"), return ge::GRAPH_FAILED);
