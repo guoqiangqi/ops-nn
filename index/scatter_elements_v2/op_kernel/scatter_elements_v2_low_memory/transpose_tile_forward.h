@@ -197,20 +197,21 @@ protected:
         PIPE_V_S();
         
         // debug
-        if (GetBlockIdx() == 0) {
-            PRINTF("rowSize: %u\n", rowSize);
-            PRINTF("colSize: %u\n", colSize);
-            for (uint32_t i = 0; i < colSize; i++) {
-                for (uint32_t j = 0; j < rowSize; j++) {
-                    auto value1 = this->srcUbLocal.GetValue(i * rowSize + j);
-                    auto value2 = this->dstUbLocal.GetValue(i * rowSizeAligned + j);
-                    if (value1 != value2) {
-                        PRINTF("i: %u, j: %u \n");
+        if constexpr (std::is_same<U, float>::value || std::is_same<U, int32_t>::value) {
+            if (GetBlockIdx() == 0) {
+                PRINTF("rowSize: %u\n", rowSize);
+                PRINTF("colSize: %u\n", colSize);
+                for (uint32_t i = 0; i < colSize; i++) {
+                    for (uint32_t j = 0; j < rowSize; j++) {
+                        auto value1 = this->srcUbLocal.GetValue(i * rowSize + j);
+                        auto value2 = this->dstUbLocal.GetValue(i * rowSizeAligned + j);
+                        if (value1 != value2) {
+                            PRINTF("i: %u, j: %u \n");
+                        }
                     }
                 }
-            }
-
-        } 
+            } 
+        }
 
         LocalTensor<Q> srcLocalQ;
         if constexpr (!std::is_same<U, Q>::value) {
