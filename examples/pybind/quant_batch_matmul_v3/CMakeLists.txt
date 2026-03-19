@@ -37,12 +37,13 @@ execute_process(
 find_package(pybind11 REQUIRED HINTS ${PYBIND11_CMAKE_PREFIX_PATH})
 
 pybind11_add_module(ascendc_ops SHARED
-    add_custom.asc
+    qbmmv3_custom.asc
 )
 
 target_include_directories(ascendc_ops PRIVATE
     ${TORCH_INCLUDE_DIRS}
     ${TORCH_NPU_INCLUDE_DIRS}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../..
 )
 
 target_link_libraries(ascendc_ops PRIVATE

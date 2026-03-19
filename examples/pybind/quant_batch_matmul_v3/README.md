@@ -103,6 +103,11 @@
     ```bash
     source ${install_path}/cann/set_env.sh
     ```
+  
+  - 云开发
+    ```bash
+    source /home/developer/Ascend/cann/set_env.sh
+    ```
 
 - 样例执行
 
