@@ -26,7 +26,7 @@ namespace IndexPutV2 {
 using namespace AscendC;
 
 constexpr uint32_t DOUBLE_BUFFER = 2;
-
+constexpr int64_t INVALID_INDEX = -1;
 
 template<typename TX, typename TIDX>
 class IndexPutV2Simd {
@@ -86,8 +86,15 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX>::Init(
         return;
     }
 
-    colCoreIdx_ = blockIdx_ / tilingData_.blockNumInCol;  // 核数对应的二维坐标
-    rowCoreIdx_ = blockIdx_ % tilingData_.blockNumInRow;
+    rowCoreIdx_ = blockIdx_ / tilingData_.blockNumInCol;  // 核数对应的二维坐标
+    colCoreIdx_ = blockIdx_ % tilingData_.blockNumInCol;
+
+    // 判断当前核是否为尾核，确定实际处理的行/列数
+    bool isLastRowCore = (rowCoreIdx_ == tilingData_->blockNumInRow - 1);
+    bool isLastColCore = (colCoreIdx_ == tilingData_->blockNumInCol - 1);
+    coreRowsNum_ = isLastRowCore ? tilingData_->tailCoreRowsNum : tilingData_->normalCoreRowsNum;
+    coreColsNum_ = isLastColCore ? tilingData_->tailCoreColsNum : tilingData_->normalCoreColsNum;
+    
     colGmOffset_ = colCoreIdx_ * tilingData_.colsFactor;    // 列方向偏移
     rowGmOffset_ = rowCoreIdx_ * tilingData_.rowsFactor;    // 行方向偏移
     blockOffset_ = rowGmOffset_ * tilingData_.colsFactor * tilingData_.blockNumInCol + colGmOffset_; // 每块起始的偏移地址

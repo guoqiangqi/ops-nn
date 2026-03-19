@@ -213,7 +213,7 @@ ge::graphStatus IndexPutV2SimdTiling::SetTilingData()
     tilingData->inputDimNum = inputDimNum_;
     tilingData->indexedSizesNum = indexedSizesNum_;
     tilingData->accumulateMode = static_cast<int64_t>(accumulateMode_);
-    tilingData->indexedLength_ = indexedLength_;
+    tilingData->indexedLength = indexedLength_;
     tilingData->nonIndexedLength = nonIndexedLength_;
     tilingData->normalCoreRowsNum = normalCoreRowsNum_;
     tilingData->normalCoreColsNum = normalCoreColsNum_;
