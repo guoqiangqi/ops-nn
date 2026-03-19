@@ -65,8 +65,7 @@ public:
             }
         }
 
-        if (GetAicBlockIdx() >= this->usedCoreNum_) {
-            this->ProcessForUnUsedCore();
+        if (block_idx >= this->usedCoreNum_) {
             return;
         }
 
@@ -254,7 +253,7 @@ protected:
         this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
     }
 
-    __aicore__ inline void CalBasicBlockCoreForSplitH(uint64_t blockIdx, uint64_t blockNum)
+    __aicore__ inline void CalBasicBlockCoreForSplitH()
     {
         uint32_t splitBaseHk = DivCeil(this->tiling_->hk, this->tiling_->strideH);
         uint32_t splitTailHk = this->tiling_->hk / this->tiling_->strideH;
@@ -266,8 +265,11 @@ protected:
         uint64_t mCoreUse = 0;
         this->kSTailM_ = (static_cast<uint64_t>(this->tiling_->hi) / this->tiling_->strideH) * this->tiling_->wi;
         this->CrossCoreWaitVecTrans();
+        if (block_idx < this->tailCnt_) {     // 拖尾的部分依次分配到前面的核计算，这些核会多算一轮
+            ++this->calRound_;
+        }
         for (uint64_t j = 0; j < this->calRound_; ++j) {
-            CalBasicBlockIdx(j * blockNum + blockIdx);
+            CalBasicBlockIdx(j * this->usedCoreNum_ + block_idx);
             uint32_t kernelIdx = this->kSCoreIdx_ + kernelStartIdx;
             if (kernelIdx >= this->tiling_->strideH) {
                 // 等于strideH时，说明此时输出位置在首地址处
@@ -291,17 +293,11 @@ protected:
 
     __aicore__ inline void CalBasicBlock()
     {
-        uint64_t blockIdx = GetAicBlockIdx();
-        if (blockIdx < this->tailCnt_) {     // 拖尾的部分依次分配到前面的核计算，这些核会多算一轮
-            ++this->calRound_;
-        }
-
-        uint64_t blockNum = this->usedCoreNum_;
         if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_H) {
             InitKernelSplitStrideB();
-            CalBasicBlockCoreForSplitH(blockIdx, blockNum);
+            CalBasicBlockCoreForSplitH();
         } else {
-            this->CalBasicBlockCore(blockIdx, blockNum);
+            this->CalBasicBlockCore();
             if ASCEND_IS_AIC {
                 // dk等于1且B矩阵全载，则整个循环过程中B矩阵仅需要加载一次，在循环结束后释放
                 this->dedx_.FreeB1Tensor();
