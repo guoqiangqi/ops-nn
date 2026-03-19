@@ -390,37 +390,59 @@ ge::graphStatus SwigluMxQuantTiling::CalcUbFactor()
         // Start with ubFactorCol = blockSizeNumInAxis (all MX blocks per row)
         ubFactorCol_ = blockSizeNumInAxis_;
 
-        // Calculate UB per row (with all MX blocks per row)
+        // Calculate UB budget per row.
+        // Must match kernel Init buffer allocation exactly:
+        //   inQueue (DB):          2 * align(R*E*sizeof(T)) * 2   (gate+up, double buffer)
+        //   outQueue (DB):         align(FP4:R*E/2, FP8:R*E) * 2
+        //   mxScaleQueue (DB):     align(R*N, 32) * 2
+        //   swigluBuffer:          align(R*E*sizeof(bf16))
+        //   maxExpBuffer:          align(R*N*sizeof(bf16))
+        //   maxhalfScaleBuffer:    align(R*N*sizeof(bf16))
+        //   outBuffer:             align(FP4:R*E/2, FP8:R*E)
+        //
+        // Per-row contribution (approximate, ignoring alignment overhead):
         int64_t elemsPerRow = ubFactorCol_ * MX_BLOCK_SIZE;
-        int64_t inputPerRow = elemsPerRow * BYTES_PER_INPUT_ELEM * 2;  // gate + up
-        int64_t swigluPerRow = elemsPerRow * BYTES_PER_BF16_ELEM;
+        int64_t scalesPerRow = ubFactorCol_;
+
+        // inQueue: gate+up, double buffer
+        int64_t inputPerRow = elemsPerRow * BYTES_PER_INPUT_ELEM * 2 * DB_BUFFER;
+        // outQueue: double buffer
         int64_t outputPerRow;
         if (IsFp4(dstType_)) {
-            outputPerRow = elemsPerRow / 2;
+            outputPerRow = elemsPerRow / 2 * DB_BUFFER;
         } else {
-            outputPerRow = elemsPerRow;
+            outputPerRow = elemsPerRow * DB_BUFFER;
         }
-        int64_t scalePerRow = ubFactorCol_;
-        constexpr int64_t VL2 = 256;
-        int64_t loopNumPerRow = CeilDiv(elemsPerRow, VL2);
-        int64_t halfScalePerRow = loopNumPerRow * 8 * BYTES_PER_WORK_ELEM;
+        // mxScaleQueue: double buffer
+        int64_t scaleQueuePerRow = AlignUp(scalesPerRow, 32) * DB_BUFFER;
+        // swigluBuffer: bf16, no double buffer
+        int64_t swigluPerRow = elemsPerRow * BYTES_PER_BF16_ELEM;
+        // maxExpBuffer + maxhalfScaleBuffer: each N*sizeof(bf16), no double buffer
+        int64_t workBufPerRow = scalesPerRow * BYTES_PER_BF16_ELEM * 2;
+        // outBuffer: same size as outQueue single buffer, no double buffer
+        int64_t outBufPerRow;
+        if (IsFp4(dstType_)) {
+            outBufPerRow = elemsPerRow / 2;
+        } else {
+            outBufPerRow = elemsPerRow;
+        }
 
-        int64_t ubPerRow = inputPerRow * DB_BUFFER +
-                           swigluPerRow +
-                           halfScalePerRow +
-                           outputPerRow * DB_BUFFER +
-                           AlignUp(scalePerRow, 32) * DB_BUFFER;
+        int64_t ubPerRow = inputPerRow + outputPerRow + scaleQueuePerRow +
+                           swigluPerRow + workBufPerRow + outBufPerRow;
 
         if (ubPerRow > 0 && availableUb > 0) {
             int64_t maxRows = availableUb / ubPerRow;
             if (maxRows <= 0) {
                 // Single row with all MX blocks doesn't fit; reduce ubFactorCol
                 ubFactorCol_ = 1;
-                int64_t ubPerMxBlock = MX_BLOCK_SIZE * BYTES_PER_INPUT_ELEM * 2 * DB_BUFFER +
-                                       MX_BLOCK_SIZE * BYTES_PER_BF16_ELEM +
-                                       8 * BYTES_PER_WORK_ELEM +
-                                       (IsFp4(dstType_) ? MX_BLOCK_SIZE / 2 : MX_BLOCK_SIZE) * DB_BUFFER +
-                                       AlignUp(1, 32) * DB_BUFFER;
+                int64_t elemsPerBlock = MX_BLOCK_SIZE;
+                int64_t ubPerMxBlock =
+                    elemsPerBlock * BYTES_PER_INPUT_ELEM * 2 * DB_BUFFER +    // inQueue
+                    (IsFp4(dstType_) ? elemsPerBlock / 2 : elemsPerBlock) * DB_BUFFER +  // outQueue
+                    AlignUp(1, 32) * DB_BUFFER +                              // mxScaleQueue
+                    elemsPerBlock * BYTES_PER_BF16_ELEM +                     // swigluBuffer
+                    1 * BYTES_PER_BF16_ELEM * 2 +                            // maxExp + halfScale
+                    (IsFp4(dstType_) ? elemsPerBlock / 2 : elemsPerBlock);    // outBuffer
                 maxRows = (ubPerMxBlock > 0) ? (availableUb / ubPerMxBlock) : 1;
                 if (maxRows <= 0) {
                     maxRows = 1;
