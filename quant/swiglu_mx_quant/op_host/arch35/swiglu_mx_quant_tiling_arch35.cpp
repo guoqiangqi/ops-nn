@@ -463,7 +463,7 @@ int64_t SwigluMxQuantRegbaseTiling::CalculateTilingKey()
     // TilingKey = 1000 + groupIndexType * 100 + activateDimIndex * 10 + axisIndex
     int64_t activateDimIndex = (attrParam_.activateDim == -1) ? 0 : 1;
     int64_t axisIndex = (attrParam_.axis == -1) ? 0 : 1;
-    return TILING_KEY_BASE + attrParam_.groupIndexType * 100 + activateDimIndex * 10 + axisIndex;
+    return TILING_KEY_BASE + inputInfo_.groupIndexType * 100 + activateDimIndex * 10 + axisIndex;
 }
 
 ge::graphStatus SwigluMxQuantRegbaseTiling::FillTilingData()
