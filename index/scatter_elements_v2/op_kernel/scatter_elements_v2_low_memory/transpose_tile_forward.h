@@ -184,6 +184,7 @@ protected:
         uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
         
         PRINTF("================================================================================ \n");
+        PRINTF("id: %u \n", this->gatherIndicesId);
         for (uint32_t i = 0; i < 32; i++) {
             for (uint32_t j = 0; j < rowSize; j++) {
                 PRINTF("%u ", this->gatherIndicesLocal.GetValue(i * rowSize + j));
