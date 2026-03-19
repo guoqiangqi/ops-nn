@@ -86,6 +86,8 @@ struct AdaptiveAvgPool3dGradNCDHWSplitInfo {
     int64_t transOutQueBufferSize{0};
     int64_t transQueBufferSize{0};
     int64_t totalBufferSize{0};
+    int64_t computeSrcBufferSize{0};
+    int64_t computeAccumBufferSize{0};
 
 };
 

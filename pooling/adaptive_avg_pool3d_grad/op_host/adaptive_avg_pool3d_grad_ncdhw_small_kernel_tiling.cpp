@@ -116,15 +116,13 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     // 只有 half / bfloat16 才预算 fp32 scratch
     // float 场景直接置 0
     // -----------------------------
-    int64_t computeSrcBufferSize = 0;
-    int64_t computeAccumBufferSize = 0;
     if (needFp32Scratch) {
-        computeSrcBufferSize =
+        splitData.computeSrcBufferSize =
             Ops::Base::CeilAlign(
                 (splitData.transQueBufferSize / baseData.inputBytes) * fp32Bytes,
                 queueAlign);
 
-        computeAccumBufferSize =
+        splitData.computeAccumBufferSize =
             Ops::Base::CeilAlign(
                 (splitData.transOutQueBufferSize / baseData.inputBytes) * fp32Bytes,
                 queueAlign);
@@ -141,8 +139,8 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
             splitData.transQueBufferSize +
             splitData.transOutQueBufferSize
         ) +
-        computeSrcBufferSize +
-        computeAccumBufferSize;
+        splitData.computeSrcBufferSize +
+        splitData.computeAccumBufferSize;
 }
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
@@ -404,8 +402,8 @@ void AdaptiveAvgPool3dGradTilingBigKernel::PrintSplitData() const
     info << "splitData.transQueBufferSize: " << splitData.transQueBufferSize << std::endl;
     info << "splitData.transOutQueBufferSize: " << splitData.transOutQueBufferSize << std::endl;
     info << "splitData.transOutQueBufferSize: " << splitData.transOutQueBufferSize << std::endl;
-    info << "computeSrcBufferSize: " << computeSrcBufferSize << std::endl;
-    info << "computeAccumBufferSize: " << computeAccumBufferSize << std::endl;
+    info << "splitData.computeSrcBufferSize: " << splitData.computeSrcBufferSize << std::endl;
+    info << "splitData.computeAccumBufferSize: " << splitData.computeAccumBufferSize << std::endl;
 
     OP_LOGI("AdaptiveAvgPool3dGradNCDHW", "%s", info.str().c_str());
 }
