@@ -407,18 +407,18 @@ __aicore__ inline void ComputeDataFP8(
         static constexpr AscendC::MicroAPI::CastTrait castTraitOne = {
             AscendC::MicroAPI::RegLayout::ONE, AscendC::MicroAPI::SatMode::UNKNOWN,
             AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-        static constexpr AscendC::MicroAPI::CastTrait castTrait32to80 = {
+        static constexpr AscendC::MicroAPI::CastTrait castTrait32to80Rint = {
             AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
-            AscendC::MicroAPI::MaskMergeMode::ZEROING, roundMode};
-        static constexpr AscendC::MicroAPI::CastTrait castTrait32to81 = {
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        static constexpr AscendC::MicroAPI::CastTrait castTrait32to81Rint = {
             AscendC::MicroAPI::RegLayout::ONE, AscendC::MicroAPI::SatMode::SAT,
-            AscendC::MicroAPI::MaskMergeMode::ZEROING, roundMode};
-        static constexpr AscendC::MicroAPI::CastTrait castTrait32to82 = {
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        static constexpr AscendC::MicroAPI::CastTrait castTrait32to82Rint = {
             AscendC::MicroAPI::RegLayout::TWO, AscendC::MicroAPI::SatMode::SAT,
-            AscendC::MicroAPI::MaskMergeMode::ZEROING, roundMode};
-        static constexpr AscendC::MicroAPI::CastTrait castTrait32to83 = {
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        static constexpr AscendC::MicroAPI::CastTrait castTrait32to83Rint = {
             AscendC::MicroAPI::RegLayout::THREE, AscendC::MicroAPI::SatMode::SAT,
-            AscendC::MicroAPI::MaskMergeMode::ZEROING, roundMode};
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
         AscendC::MicroAPI::RegTensor<float> vdExp0FP32Zero;
         AscendC::MicroAPI::RegTensor<float> vdExp0FP32One;
@@ -460,10 +460,10 @@ __aicore__ inline void ComputeDataFP8(
                 AscendC::MicroAPI::RegTensor<fp8_e4m3fn_t> fp8Pos3;
                 dataMask5 = AscendC::MicroAPI::CreateMask<fp8_e4m3fn_t>();
 
-                AscendC::MicroAPI::Cast<fp8_e4m3fn_t, float, castTrait32to80>(fp8Pos0, vdExp0FP32Zero, dataMask3);
-                AscendC::MicroAPI::Cast<fp8_e4m3fn_t, float, castTrait32to82>(fp8Pos2, vdExp0FP32One, dataMask3);
-                AscendC::MicroAPI::Cast<fp8_e4m3fn_t, float, castTrait32to81>(fp8Pos1, vdExp1FP32Zero, dataMask3);
-                AscendC::MicroAPI::Cast<fp8_e4m3fn_t, float, castTrait32to83>(fp8Pos3, vdExp1FP32One, dataMask3);
+                AscendC::MicroAPI::Cast<fp8_e4m3fn_t, float, castTrait32to80Rint>(fp8Pos0, vdExp0FP32Zero, dataMask3);
+                AscendC::MicroAPI::Cast<fp8_e4m3fn_t, float, castTrait32to82Rint>(fp8Pos2, vdExp0FP32One, dataMask3);
+                AscendC::MicroAPI::Cast<fp8_e4m3fn_t, float, castTrait32to81Rint>(fp8Pos1, vdExp1FP32Zero, dataMask3);
+                AscendC::MicroAPI::Cast<fp8_e4m3fn_t, float, castTrait32to83Rint>(fp8Pos3, vdExp1FP32One, dataMask3);
 
                 AscendC::MicroAPI::Add(
                     (AscendC::MicroAPI::RegTensor<uint8_t>&)fp8Pos0,
@@ -490,10 +490,10 @@ __aicore__ inline void ComputeDataFP8(
                 AscendC::MicroAPI::RegTensor<fp8_e5m2_t> fp8Pos3;
                 dataMask5 = AscendC::MicroAPI::CreateMask<fp8_e5m2_t>();
 
-                AscendC::MicroAPI::Cast<fp8_e5m2_t, float, castTrait32to80>(fp8Pos0, vdExp0FP32Zero, dataMask3);
-                AscendC::MicroAPI::Cast<fp8_e5m2_t, float, castTrait32to82>(fp8Pos2, vdExp0FP32One, dataMask3);
-                AscendC::MicroAPI::Cast<fp8_e5m2_t, float, castTrait32to81>(fp8Pos1, vdExp1FP32Zero, dataMask3);
-                AscendC::MicroAPI::Cast<fp8_e5m2_t, float, castTrait32to83>(fp8Pos3, vdExp1FP32One, dataMask3);
+                AscendC::MicroAPI::Cast<fp8_e5m2_t, float, castTrait32to80Rint>(fp8Pos0, vdExp0FP32Zero, dataMask3);
+                AscendC::MicroAPI::Cast<fp8_e5m2_t, float, castTrait32to82Rint>(fp8Pos2, vdExp0FP32One, dataMask3);
+                AscendC::MicroAPI::Cast<fp8_e5m2_t, float, castTrait32to81Rint>(fp8Pos1, vdExp1FP32Zero, dataMask3);
+                AscendC::MicroAPI::Cast<fp8_e5m2_t, float, castTrait32to83Rint>(fp8Pos3, vdExp1FP32One, dataMask3);
 
                 AscendC::MicroAPI::Add(
                     (AscendC::MicroAPI::RegTensor<uint8_t>&)fp8Pos0,

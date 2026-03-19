@@ -25,7 +25,6 @@
 namespace SwigluMxQuantNs {
 using namespace AscendC;
 
-constexpr int64_t DIGIT_TWO = 2;
 constexpr int64_t SCALE_BUFFER_SIZE = 16 * 1024;
 constexpr int64_t MAX_MTE_BLOCK_COUNT = 4095;
 constexpr int64_t COPY_WITH_DIM_2 = 2;
