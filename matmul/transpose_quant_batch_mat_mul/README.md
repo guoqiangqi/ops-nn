@@ -62,14 +62,14 @@
     <td>x1Scale</td>
     <td>输入</td>
     <td>量化参数的缩放因子。</td>
-    <td>FLOAT32</td>
+    <td>FLOAT32、FLOAT8_E8M0</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>x2Scale</td>
     <td>输入</td>
     <td>量化参数的缩放因子。</td>
-    <td>FLOAT32</td>
+    <td>FLOAT32、FLOAT8_E8M0</td>
     <td>ND</td>
   </tr>
   <tr>
@@ -82,7 +82,7 @@
   <tr>
     <td>groupSize</td>
     <td>输入</td>
-    <td>用于指定量化分组大小，预留参数，当前仅支持配置为0，其他取值不生效。</td>
+    <td>用于指定量化分组大小。</td>
     <td>INT64</td>
     <td>-</td>
   </tr>
@@ -118,7 +118,7 @@
     <td>y</td>
     <td>输出</td>
     <td>矩阵乘运算的计算结果。</td>
-    <td>FLOAT16, BF16</td>
+    <td>FLOAT16, BFLOAT16</td>
     <td>ND</td>
   </tr>
 </tbody></table>
@@ -126,8 +126,12 @@
 ## 约束说明
 
 - <term>Ascend 950PR/Ascend 950DT</term>：
-    - permX1和permY支持[1, 0, 2], 支持permX2支持输入[0, 1, 2]。
-    - x1Scale和x2Scale为1维，并且x1Scale为(M,), x2Scale为(N,)。
+    - permX1和permY支持[1, 0, 2]
+    - K-C量化场景，permX2支持输入[0, 1, 2]；MX量化场景，permX2支持输入[0, 1, 2]或[0, 2, 1]。
+    - K-C量化场景，x1Scale和x2Scale为1维，并且x1Scale为(M,), x2Scale为(N,)。
+    - K-C量化场景，group_size仅支持配置为0，其他取值不生效。
+    - MX量化场景，group_size的groupSizeM和groupSizeN仅支持0或1，groupSizeK仅支持32。
+    - MX量化场景，x1Scale和x2Scale为4维，并且x1Scale为(M, B, K/64, 2), x2Scale为(B, K/64, N, 2)或(B, N, K/64, 2)。
     - out和dtype支持float16和bfloat16。
 
 ## 调用说明

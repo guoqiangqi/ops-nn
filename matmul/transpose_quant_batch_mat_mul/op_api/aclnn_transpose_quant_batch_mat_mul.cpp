@@ -192,7 +192,7 @@ static bool CheckShapeValid(
             op::ToString(x1Shape).GetString(), op::ToString(x2Shape).GetString());
         return false;
     }
-    if (isMxFp) {
+    if (!isMxFp) {
         // Check shape k n
         if (K != TQBMM_VALID_K || N != TQBMM_VALID_N) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The shape of the x2 is not supported, now K are %ld, and N are %ld", K,
