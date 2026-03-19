@@ -123,11 +123,9 @@ protected:
 
     __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
         if (rowLength == colSize && (!this->isForward)) {
-            PRINTF("+++++++++++++++++++++++++++++++++++++\n");
             this->LoadDataToUbContinuoues(srcOffset, rowSize, colSize);
             return;
         }
-        PRINTF("=========================================\n");
 
         uint32_t colSizeAligned = (colSize + 32 - 1) / 32 * 32;
         uint32_t dstStride = (colSizeAligned - colSize);
