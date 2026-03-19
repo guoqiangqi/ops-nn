@@ -214,10 +214,10 @@ protected:
     }
 
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
-        // if (rowLength == rowSize && this->gatherUbLocalId != -1) {
-        //     this->StoreDataToGmContinuous(dstOffset, rowSize, colSize, rowLength); // todo 还能优化，32对齐的不用gather
-        //     return;
-        // }
+        if (rowLength == rowSize && this->gatherUbLocalId != -1 && rowSize % 32 != 0) {
+            this->StoreDataToGmContinuous(dstOffset, rowSize, colSize, rowLength); // todo 还能优化，32对齐的不用gather
+            return;
+        }
 
         uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
         LocalTensor<Q> srcLocalQ;
