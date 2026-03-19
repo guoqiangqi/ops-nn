@@ -76,14 +76,11 @@ ge::graphStatus QuantBatchMatmulV4Pergroup950PrTiling::DoOpTiling()
 
     auto* platformInfoPtr = context_->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    bool is950pr = (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510);
-
     auto savedADtype = inputParams_.aDtype;
     auto savedBDtype = inputParams_.bDtype;
-    if (is950pr) {
-        inputParams_.aDtype = ge::DT_INT8;
-        inputParams_.bDtype = ge::DT_INT8;
-    }
+    
+    inputParams_.aDtype = ge::DT_INT8;
+    inputParams_.bDtype = ge::DT_INT8;
 
     OP_LOGE_IF(!DoBasicTiling(), ge::GRAPH_FAILED, inputParams_.opName, "DoBasicTiling failed.");
 
@@ -103,21 +100,14 @@ ge::graphStatus QuantBatchMatmulV4Pergroup950PrTiling::DoOpTiling()
     tilingData_.matmulTiling.dbL0A = DB_L0A;
     tilingData_.matmulTiling.dbL0B = DB_L0B;
 
-    if (is950pr) {
-        uint32_t l1Size = aicoreParams_.l1Size;
-        uint32_t stepK = l1Size / (2U * (BASE_M + BASE_N) * inputParams_.groupSizeK);
-        stepK = std::max(1U, stepK);
-        basicTiling_.stepKa = stepK;
-        basicTiling_.stepKb = stepK;
-        OP_LOGD(
-            inputParams_.opName, "950PR int8 tiling: groupSizeK=%u, stepK=%u, l1Size=%u", inputParams_.groupSizeK,
-            stepK, l1Size);
-    } else {
-        constexpr uint32_t STEP_KA = 4;
-        constexpr uint32_t STEP_KB = 4;
-        basicTiling_.stepKa = STEP_KA;
-        basicTiling_.stepKb = STEP_KB;
-    }
+    uint32_t l1Size = aicoreParams_.l1Size;
+    uint32_t stepK = l1Size / (2U * (BASE_M + BASE_N) * inputParams_.groupSizeK);
+    stepK = std::max(1U, stepK);
+    basicTiling_.stepKa = stepK;
+    basicTiling_.stepKb = stepK;
+    OP_LOGD(
+        inputParams_.opName, "950PR int8 tiling: groupSizeK=%u, stepK=%u, l1Size=%u", inputParams_.groupSizeK,
+        stepK, l1Size);
 
     basicTiling_.baseK = inputParams_.groupSizeK;
     QuantBatchMatmulV3BasicTiling::DoL2CacheTiling();
