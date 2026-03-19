@@ -597,24 +597,24 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::DoOpTiling()
 void AddRmsNormDynamicMxQuantTiling::SetTilingData()
 {
     // AddRmsNorm fields
-    tilingData.set_numRow(numRow_);
-    tilingData.set_numCol(numCol_);
-    tilingData.set_numColAlign(numColAlign_);
-    tilingData.set_blockFactor(blockFactor_);
-    tilingData.set_rowFactor(rowFactor_);
-    tilingData.set_binAddQuotient(binAddQuotient_);
-    tilingData.set_epsilon(epsilon_);
-    tilingData.set_avgFactor(avgFactor_);
+    tilingData.numRow = numRow_;
+    tilingData.numCol = numCol_;
+    tilingData.numColAlign = numColAlign_;
+    tilingData.blockFactor = blockFactor_;
+    tilingData.rowFactor = rowFactor_;
+    tilingData.binAddQuotient = binAddQuotient_;
+    tilingData.epsilon = epsilon_;
+    tilingData.avgFactor = avgFactor_;
     // DynamicMxQuant fields
-    tilingData.set_roundMode(roundMode_);
-    tilingData.set_mxBlockSize(mxBlockSize_);
-    tilingData.set_scaleAlg(scaleAlg_);
-    tilingData.set_blockNumInColAxis(blockNumInColAxis_);
-    tilingData.set_dstStrideUbBlocks(dstStrideUbBlocks_);
-    tilingData.set_mxScaleSize(mxScaleSize_);
+    tilingData.roundMode = roundMode_;
+    tilingData.mxBlockSize = mxBlockSize_;
+    tilingData.scaleAlg = scaleAlg_;
+    tilingData.blockNumInColAxis = blockNumInColAxis_;
+    tilingData.dstStrideUbBlocks = dstStrideUbBlocks_;
+    tilingData.mxScaleSize = mxScaleSize_;
     // Flags
-    tilingData.set_betaFlag(betaFlag_);
-    tilingData.set_rstdFlag(rstdFlag_);
+    tilingData.betaFlag = betaFlag_;
+    tilingData.rstdFlag = rstdFlag_;
 }
 
 void AddRmsNormDynamicMxQuantTiling::PrintTilingData()
@@ -623,16 +623,16 @@ void AddRmsNormDynamicMxQuantTiling::PrintTilingData()
             "TilingData numRow: %lu, numCol: %lu, numColAlign: %lu, "
             "blockFactor: %lu, rowFactor: %lu, binAddQuotient: %lu, "
             "epsilon: %f, avgFactor: %f.",
-            tilingData.get_numRow(), tilingData.get_numCol(), tilingData.get_numColAlign(),
-            tilingData.get_blockFactor(), tilingData.get_rowFactor(), tilingData.get_binAddQuotient(),
-            tilingData.get_epsilon(), tilingData.get_avgFactor());
-    OP_LOGI(nodeName.c_str(),
+            tilingData.numRow, tilingData.numCol, tilingData.numColAlign,
+            tilingData.blockFactor, tilingData.rowFactor, tilingData.binAddQuotient,
+            tilingData.epsilon, tilingData.avgFactor);
+    OP_LOGI(nodeName.c_str,
             "TilingData roundMode: %ld, mxBlockSize: %ld, scaleAlg: %ld, "
             "blockNumInColAxis: %ld, dstStrideUbBlocks: %ld, mxScaleSize: %ld, betaFlag: %u, rstdFlag: %u.",
-            tilingData.get_roundMode(), tilingData.get_mxBlockSize(),
-            tilingData.get_scaleAlg(), tilingData.get_blockNumInColAxis(),
-            tilingData.get_dstStrideUbBlocks(), tilingData.get_mxScaleSize(),
-            tilingData.get_betaFlag(), tilingData.get_rstdFlag());
+            tilingData.roundMode, tilingData.mxBlockSize,
+            tilingData.scaleAlg, tilingData.blockNumInColAxis,
+            tilingData.dstStrideUbBlocks, tilingData.mxScaleSize,
+            tilingData.betaFlag, tilingData.rstdFlag);
 }
 
 ge::graphStatus AddRmsNormDynamicMxQuantTiling::DoLibApiTiling()
