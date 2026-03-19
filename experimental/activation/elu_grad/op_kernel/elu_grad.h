@@ -66,9 +66,9 @@ __aicore__ inline void KernelEluGrad<TYPE_GRADS>::Init(GM_ADDR grads, GM_ADDR ac
     uint64_t globalBufferIndex = bigCoreDataNum * coreId;
     this->tileDataNum = tileDataNum;
     // DOUBLE_BUFFER default OPEN, but bufferOpen=0, DOUBLE_BUFFER will CLOSE.
-    BUFFER = DOUBLE_BUFFER_NUM;
+    BUFFER_NUM = DOUBLE_BUFFER_NUM;
     if (bufferOpen == 0) {
-        BUFFER = SINGLE_BUFFER_NUM;
+        BUFFER_NUM = SINGLE_BUFFER_NUM;
     }
     if (coreId < tailBlockNum) {
         this->coreDataNum = bigCoreDataNum;
