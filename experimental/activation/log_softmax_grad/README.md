@@ -13,9 +13,9 @@
 #### 1.2.1 LogSoftmaxGrad 算子实现优化
 
 **TBE 参考实现路径**:
-- TBE Python 实现: `/usr/local/Ascend/cann-8.5.0/opp/built-in/op_impl/ai_core/tbe/impl/log_softmax_grad.py`
-- 算子定义文件: `/usr/local/Ascend/cann-8.5.0/opp/built-in/op_proto/inc/nn_norm_ops.h`
-- 算子信息库: `/usr/local/Ascend/cann-8.5.0/opp/built-in/op_impl/ai_core/tbe/config/ascend910b/aic-ascend910b-ops-info.json`
+- TBE Python 实现: `/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl/ops_legacy/dynamic/log_softmax_grad.py`
+- 算子定义文件: `/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_proto/inc/nn_norm_ops.h`
+- 算子信息库: `/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/config/ascend910b/aic-ascend910b-ops-info.json`
 
 
 #### 1.2.2 LogSoftmaxGrad 算子现状分析
@@ -54,63 +54,64 @@ grad_x = grad - exp(x) * sum(grad, axis)
 **详细实现流程**（基于 `log_softmax_grad_compute` 函数）:
 
 1. **精度提升判断**:
-   - 当输入为 `float16` 且平台支持 `float32` 计算时（通过 `api_check_support` 检查）
-   - 使用 `tbe.cast_to` 将 `x` 和 `grad` 提升到 `float32` 进行计算
+   - 当输入为 `float16` 且平台支持 `float32` 计算时（通过 `tbe_platform.api_check_support` 检查）
+   - 使用 `tbe.cast_to` 将 `input_x` 和 `input_dy` 提升到 `float32` 进行计算
    - 设置标志位 `has_improve_precision = True`
+   - 注意：`bfloat16` 不需要精度提升，直接计算
 
 2. **计算 exp(x)**:
-   - 计算 `exp_x = tbe.vexp(x)`
-   - 由于 `x` 是 logsoftmax 输出（对数值），`exp(x)` 就是 softmax 输出
+   - 计算 `data_exp = tbe.vexp(input_x)`
+   - 由于 `input_x` 是 logsoftmax 输出（对数值），`exp(input_x)` 就是 softmax 输出
 
 3. **轴向归约求和**:
-   - 计算 `sum_grad = tbe.sum(grad, axis=axis, keepdims=True)`
+   - 计算 `data_sum = tbe.reduce_sum(input_dy, axis, True)`
    - `keepdims=True` 保持归约轴的维度为 1，便于后续广播
 
 4. **广播归约结果**:
-   - `sum_grad_broadcast = tbe.broadcast(sum_grad, shape_input)`
-   - 将归约后的值广播回原始 shape
+   - 计算 `data_sum_broadcast = tbe.broadcast(data_sum, input_dy.shape)`
+   - 将归约后的值广播回 `input_dy` 的 shape
 
 5. **计算 exp(x) * sum(grad)**:
-   - 计算 `exp_sum = tbe.vmul(exp_x, sum_grad_broadcast)`
+   - 计算 `data_softmax = tbe.vmul(data_exp, data_sum_broadcast)`
 
 6. **最终梯度计算**:
-   - 计算 `grad_x = tbe.vsub(grad, exp_sum)`
-   - 如果启用了精度提升且输出要求 `float16`，则转换回 `float16`
+   - 计算 `result = tbe.vsub(input_dy, data_softmax)`
+   - 如果 `has_improve_precision` 为 `True`，则使用 `tbe.cast_to` 转换回 `float16`
 
 ##### 1.2.2.3 TBE 算子实现流程图
 
 ```mermaid
 flowchart TD
-    A[开始: 输入 x logsoftmax输出, grad 上游梯度, axis] --> F{dtype == float16 且支持 float32 计算?}
+    A[开始: 输入 input_x, input_dy, axis] --> F{dtype == float16 且支持 float32 计算?}
 
     F -->|是| G[cast_to float32<br/>has_improve_precision = True]
-    F -->|否| H[保持原 dtype]
+    F -->|否 float32/bfloat16| H[保持原 dtype]
 
-    G --> I[exp_x = vexp x]
+    G --> I[data_exp = vexp input_x]
     H --> I
 
-    I --> J[sum_grad = sum grad, axis, keepdims=True]
+    I --> J[data_sum = reduce_sum input_dy, axis, keepdims=True]
 
-    J --> M[broadcast sum_grad 到 shape_input]
+    J --> K[broadcast data_sum 到 input_dy.shape]
 
-    M --> N[exp_sum = vmul exp_x, sum_grad_broadcast]
+    K --> L[data_softmax = vmul data_exp, data_sum_broadcast]
 
-    N --> O[grad_x = vsub grad, exp_sum]
+    L --> M[result = vsub input_dy, data_softmax]
 
-    O --> P{has_improve_precision 且 output_dtype == float16?}
-    P -->|是| Q[cast_to float16]
-    P -->|否| R[保持 float32]
+    M --> N{has_improve_precision?}
+    N -->|是| O[cast_to float16]
+    N -->|否| P[保持当前 dtype]
 
-    Q --> S[返回 grad_x]
-    R --> S
+    O --> Q[返回 result]
+    P --> Q
 ```
 
 **关键实现细节**:
 - TBE 使用 `tbe.vexp` 计算指数函数
-- TBE 使用 `tbe.sum` 进行向量归约，支持多轴和 keepdims
-- 使用 `tbe.broadcast` 将归约结果广播回原始 shape
-- 精度提升策略依赖平台能力检查（`api_check_support`）
-- 对于 `float16` 和 `bfloat16` 数据类型，会自动提升到 `float32` 进行计算以保证数值精度
+- TBE 使用 `tbe.reduce_sum` 进行向量归约，支持多轴归约和 keepdims
+- 使用 `tbe.broadcast` 将归约结果广播回 `input_dy` 的 shape
+- 精度提升策略依赖平台能力检查（`tbe_platform.api_check_support`）
+- 仅 `float16` 类型会提升到 `float32` 计算，`bfloat16` 和 `float32` 直接计算
 
 ---
 
