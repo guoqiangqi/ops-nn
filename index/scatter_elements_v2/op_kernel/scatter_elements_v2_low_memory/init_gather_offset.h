@@ -54,27 +54,14 @@ public:
     // [32, weightAlign] -> [32, weight]
     __aicore__ inline void ProcessUnPad() {
         uint32_t coreId = 0;
-        PRINTF("xDim0 <= 128 \n");
         for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
             coreId = this->GetNextCore(coreId);
             if (GetBlockIdx() == coreId) {
-                PRINTF("batch: %u \n", i);
                 this->Compute(i);
                 PIPE_V_S();
                 this->CopyOut(i, false);
                 PIPE_MTE3_S();
             }
-        }
-        SyncAll();
-        if (GetBlockIdx() == 0) {
-            PRINTF("****************************************************** \n");
-            for (uint32_t j = 0; j < 32; j++) {
-                for (uint32_t k = 0; k < 10; k++) {
-                    PRINTF("%u ", this->offsetGmTensor.GetValue(j * 10 + k));
-                }
-                PRINTF("\n");
-            }
-            PRINTF("****************************************************** \n");
         }
     }
 private:
