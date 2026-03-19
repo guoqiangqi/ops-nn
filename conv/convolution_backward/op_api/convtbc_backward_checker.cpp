@@ -164,6 +164,32 @@ aclnnStatus ConvTbcBackwardChecker::CheckTbcParams() {
     // 6. 检查cubeMathType
     CHECK_RET(CheckTbcCubeMathType(), ACLNN_ERR_PARAM_INVALID);
 
+    if (npuArch_ == NpuArch::DAV_3510) {
+      // 检查输入输出是否类型一致
+      OP_CHECK(
+          outputTensor_.gradInput->GetDataType() == inputTensor_.input->GetDataType(),
+          OP_LOGE(
+              ACLNN_ERR_INNER_NULLPTR, "gradInput data type[%s] should be equal to input data type[%s]",
+              op::ToString(outputTensor_.gradInput->GetDataType()).GetString(),
+              op::ToString(inputTensor_.input->GetDataType()).GetString()),
+          return ACLNN_ERR_PARAM_INVALID);
+
+      OP_CHECK(
+          outputTensor_.gradWeight->GetDataType() == inputTensor_.weight->GetDataType(),
+          OP_LOGE(
+              ACLNN_ERR_INNER_NULLPTR, "gradWeight data type[%s] should be equal to weight data type[%s]",
+              op::ToString(outputTensor_.gradWeight->GetDataType()).GetString(),
+              op::ToString(inputTensor_.weight->GetDataType()).GetString()),
+          return ACLNN_ERR_PARAM_INVALID);
+
+      OP_CHECK(
+          outputTensor_.gradBias->GetDataType() == inputTensor_.bias->GetDataType(),
+          OP_LOGE(
+              ACLNN_ERR_INNER_NULLPTR, "gradBias data type[%s] should be equal to bias data type[%s]",
+              op::ToString(outputTensor_.gradBias->GetDataType()).GetString(),
+              op::ToString(inputTensor_.bias->GetDataType()).GetString()),
+          return ACLNN_ERR_PARAM_INVALID);
+    }
     return ACLNN_SUCCESS;
 }
 
