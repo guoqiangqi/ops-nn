@@ -1163,7 +1163,7 @@ public:
         uint32_t nNum = static_cast<uint32_t>(tilingData_->numN);
         uint16_t nloops = static_cast<uint16_t>(CeilDiv(nNum, vl_b8));
         uint32_t inStride = static_cast<uint32_t>(tilingData_->totalNMxBlockNum * tilingData_->mxBlockSize);
-        uint32_t remain = nNum - (mloops - 1) * vl_b8;
+        uint32_t remain = nNum - (nloops - 1) * vl_b8;
 
         __VEC_SCOPE__
         {
@@ -1201,7 +1201,7 @@ public:
         uint32_t nNum = static_cast<uint32_t>(tilingData_->totalNMxBlockNum);
         uint16_t nloops = static_cast<uint16_t>(CeilDiv(nNum, vl_b8));
         uint32_t outStride = static_cast<uint32_t>(nNum + 1);
-        uint32_t remain = nNum - (mloops - 1) * vl_b8;
+        uint32_t remain = nNum - (nloops - 1) * vl_b8;
 
         __VEC_SCOPE__
         {
@@ -1227,8 +1227,6 @@ public:
                     inputRegTensor, uIn, currInAddr, remain);
                 AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                     currOutAddr, inputRegTensor, uOut, remain);
-                AscendC::MicroAPI::DataCopyUnAlignPost(currOutAddr, uOut, 0);
-
                 AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                     currOutAddr, zeroRegTensor, uOut, 1);
                 AscendC::MicroAPI::DataCopyUnAlignPost(currOutAddr, uOut, 0);
