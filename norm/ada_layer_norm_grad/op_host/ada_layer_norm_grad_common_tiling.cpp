@@ -27,7 +27,7 @@ static const int64_t COMMON_LNG_BRCB_ALIGN_FACTOR = 8;
 static const int64_t COMMON_LNG_SCALE_BUFFER_NUM = 3;
 static const int64_t COMMON_LNG_WORKSPACE_NUM = 2;
 static const size_t COMMON_LNG_WORKSPACE_RESERVED = 16 * 1024 * 1024;
-static const int64_t COMMON_LNG_MAX_COL = 3600;
+static const int64_t COMMON_LNG_MAX_COL = 3440;
 
 static inline int64_t CommonCeilDiv(int64_t value, int64_t factor)
 {
@@ -103,12 +103,6 @@ ge::graphStatus AdaLayerNormGradCommonTiling::DoOpTiling()
     td_.set_ubTailOfFormerBlock(blockFormer * seq_ - (ubLoopOfFormerBlock - 1) * ubFormer);
     td_.set_ubTailOfTailBlock(blockTail * seq_ - (ubLoopOfTailBlock - 1) * ubFormer);
     td_.set_wholeBufferElemNums(colAlignM_ * ubFormer);
-
-    OP_LOGD(context_->GetNodeName(),"td_ values:\n");
-    OP_LOGD(context_->GetNodeName(),"batch = %ld\n", static_cast<long>(batch_));
-    OP_LOGD(context_->GetNodeName(),"seq = %ld\n", static_cast<long>(seq_));
-    OP_LOGD(context_->GetNodeName(),"row = %ld\n", static_cast<long>(row_));
-    OP_LOGD(context_->GetNodeName(),"col = %ld\n", static_cast<long>(col_));
 
     return ge::GRAPH_SUCCESS;
 }
