@@ -17,12 +17,13 @@ using namespace ge;
 using namespace fe;
 using namespace fusion;
 
-class __attribute__((visibility("default"))) AdaptiveAvgPool2dPass : public DecomposePass {
+class __attribute__((visibility("default"))) AdaptiveAvgPool2dFusionPass : public DecomposePass {
 public:
-    AdaptiveAvgPool2dPass(const std::vector<AscendString> &op_types) : DecomposePass(op_types) {}
+    AdaptiveAvgPool2dFusionPass(const std::vector<AscendString> &op_types) : DecomposePass(op_types) {} 
 protected:
     bool MeetRequirements(const GNode &match_node) override;
-    std::unique_ptr<Graph> Replacement(const GNode &match_node) override;
+    
+    GraphUniqPtr Replacement(const GNode &match_node) override;
 };
 }//namespace ops
 #endif // NN_ADAPTIVE_AVG_POOL2D_FUSION_PASS_H

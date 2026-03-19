@@ -70,17 +70,12 @@ const vector<string> BMM_FP32_UNSUPPORT_PLATFORM_PATTERN = {"Ascend310", "Ascend
 const vector<string> ADA_AVG_POOL3D_UNSUPPORT_PLATFORM_PATTERN = {"Ascend310", "Ascend910"};
 }  // namespace
 
-class __attribute__((visibility("default"))) AdaptiveAvgPool2dFusionPass : public DecomposePass {
-public:
-    AdaptiveAvgPool2dFusionPass(const std::vector<AscendString> &op_types) : DecomposePass(op_types) {}
-
-protected:
     bool IsTargetPlatform(){
  	     PlatformInfo platform_info;
  	     OptionalInfo optional_info;
  	     const string soc = platform_info.str_info.short_soc_version;
  	     bool is_platform910B = soc == "Ascend910B";
- 	     return true;
+ 	     return is_platform910B;
  	 }
 
     // 判断图中类型符合op_types（此为Conv2D）的节点matched_node，是否满足groups不为1且数据格式为NCHW，并保存相关属性
@@ -115,7 +110,10 @@ protected:
             return nullptr;
         }
         TensorDesc input_tensor_desc;
-        matched_node.GetInputDesc(0, input_tensor_desc);
+        if (matched_node.GetInputDesc(0, input_tensor_desc) != GRAPH_SUCCESS) {
+            // 错误处理逻辑（如日志输出+返回）
+            return nullptr;
+        }
 
         vector<int64_t> unsqueezeAxes = {DIM2};
         if (input_tensor_desc.GetShape().GetDimNum() == CHW_DIM) {
@@ -147,7 +145,5 @@ protected:
 
         return replace_graph;
     }
-};
-
 REG_DECOMPOSE_PASS(AdaptiveAvgPool2dFusionPass, {"AdaptiveAvgPool2d"}).Stage(CustomPassStage::kBeforeInferShape);    
 } //namespace ops
