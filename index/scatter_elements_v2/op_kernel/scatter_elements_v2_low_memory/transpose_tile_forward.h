@@ -127,11 +127,11 @@ protected:
     }
 
     __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
-        if (rowLength == colSize && (colSize <= 96 || colSize % 32 == 0)) {
-            // mte2连续搬运
-            this->LoadDataToUbContinuoues(srcOffset, rowSize, colSize);
-            return;
-        }
+        // if (rowLength == colSize && (colSize <= 96 || colSize % 32 == 0)) {
+        //     // mte2连续搬运
+        //     this->LoadDataToUbContinuoues(srcOffset, rowSize, colSize);
+        //     return;
+        // }
 
         uint32_t colSizeAligned = (colSize + 32 - 1) / 32 * 32;
         uint32_t dstStride = (colSizeAligned - colSize);
