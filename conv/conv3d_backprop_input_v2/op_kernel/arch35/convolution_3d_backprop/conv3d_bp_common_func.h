@@ -21,7 +21,7 @@
 #include "../conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h"
 #include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102) || defined(__DAV_310R6__)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
 #include "impl/dav_v310/conv_bp_sub_func.h"
 #endif
 namespace Convolution3DBackpropFunc {
@@ -121,7 +121,7 @@ static __aicore__ inline void ComputeL1BPreLoad(Intf *self, uint64_t kIdx, int64
         curKdIdx, l0bKIdx == 0);
 }
 
-#if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 5102)
 template <class Intf>
 static __aicore__ inline void ComputeBTBias(Intf *self)
 {
@@ -182,7 +182,7 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf *self, uint32_t l0bKIdx
         self->ctx.isLoadB1_ = true;
         self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
 
-#if defined(__DAV_310R6__)  || (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 5102)
         if (!self->ctx.tiling_->isBiasFullLoad) {
             self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
         }
@@ -253,7 +253,7 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
         ComputeL1B<Intf>(self, kIdx, curInnerKdIdx, l0bKIdx);
         ComputeL1APreLoad<Intf>(self, kIdx, curDoutIdx, l0aKIdx);
         ComputeL1BPreLoad<Intf>(self, kIdx, curInnerKdIdx, l0bKIdx);
-#if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 5102)
         ComputeBTBias<Intf>(self);
 #endif
 
