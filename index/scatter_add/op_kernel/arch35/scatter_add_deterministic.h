@@ -27,7 +27,6 @@ using namespace ScatterAddCommon;
 
 constexpr uint64_t DOUBLE_BUF = 2;
 constexpr uint64_t BLOCK_SIZE = 32;
-constexpr uint32_t DOUBLE = 2;
 constexpr uint64_t THREE = 3;
 constexpr uint32_t SORT_STAT_PADDING = 64;
 constexpr uint64_t UB_AGLIN_VALUE = 32;

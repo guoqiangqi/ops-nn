@@ -29,6 +29,7 @@ constexpr uint64_t UB_AGLIN_VALUE = 32;
 constexpr uint64_t SORT_PAD_NUM = 2;
 constexpr uint64_t HASH_BUCKER_BUFFER_SIZE = 128 * sizeof(float);
 constexpr int64_t DOUBLE_BUFFER = 2;
+constexpr uint32_t DOUBLE = 2;
 constexpr uint32_t TWO = 2;
 constexpr uint32_t THREE = 3;
 constexpr uint32_t FOUR = 4;

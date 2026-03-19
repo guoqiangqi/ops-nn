@@ -403,7 +403,7 @@ uint64_t ScatterAddTiling::CalBestBaseSize(uint64_t baseXoStart, uint64_t baseXo
             uint64_t sortNeedTmpSize = static_cast<uint64_t>(GetSortTmpSize(indicesDtype_, baseXoMid, false));
             tmpTotalSize = Ops::Base::CeilAlign(baseXoMid * ubFactorCol_ * updatesDtypeSize_, ubBlock) * BUFFER_NUM_SIMD_SORT +  // updates
                            Ops::Base::CeilAlign(baseXoMid * indicesDtypeSize_, ubBlock) * BUFFER_NUM_SIMD_SORT +                 // indices
-                           Ops::Base::CeilAlign(baseXoMid * ubFactorCol_ * updatesDtypeSize_, ubBlock) +               // 存放相加后的临时变量
+                           Ops::Base::CeilAlign(baseXoMid * ubFactorCol_ * updatesDtypeSize_, ubBlock) * DOUBLE +                // 存放相加后的临时变量
                            Ops::Base::CeilAlign(baseXoMid * indicesDtypeSize_, ubBlock) +                              // indicessorted
                            Ops::Base::CeilAlign(baseXoMid * sizeof(uint32_t), ubBlock) * indicesSortBufCnt +           // sortedIdxBuf  排序后原始的索引
                            SORT_STAT_PADDING + SORT_STAT_PADDING +                                               // sort padding
@@ -412,7 +412,7 @@ uint64_t ScatterAddTiling::CalBestBaseSize(uint64_t baseXoStart, uint64_t baseXo
             uint64_t sortNeedTmpSize = static_cast<uint64_t>(GetSortTmpSize(indicesCastDtype_, baseXoMid, false));
             tmpTotalSize = Ops::Base::CeilAlign(baseXoMid * ubFactorCol_ * updatesDtypeSize_, ubBlock) * BUFFER_NUM_SIMD_SORT +  // updates
                            Ops::Base::CeilAlign(baseXoMid * indicesCastDtypeSize_, ubBlock) +                              // Cast后的indices
-                           Ops::Base::CeilAlign(baseXoMid * ubFactorCol_ * updatesDtypeSize_, ubBlock) +                   // 存放相加后的临时变量
+                           Ops::Base::CeilAlign(baseXoMid * ubFactorCol_ * updatesDtypeSize_, ubBlock) * DOUBLE +          // 存放相加后的临时变量
                            Ops::Base::CeilAlign(baseXoMid * indicesCastDtypeSize_, ubBlock) +                              // indicessorted
                            Ops::Base::CeilAlign(baseXoMid * sizeof(uint32_t), ubBlock) * indicesSortBufCnt +               // sortedIdxBuf  排序后原始的索引
                            SORT_STAT_PADDING + SORT_STAT_PADDING +                                                   // sort padding
@@ -476,7 +476,7 @@ ge::graphStatus ScatterAddTiling::TilingSimdSupportAtomicAddSortCompute()
         }
 
         ubFactorCol_ =
-            (remainSize - BUFFER_NUM_SIMD_SORT * ubBlock - ubBlock) / (BUFFER_NUM_SIMD_SORT + 1) / (ubFactorRow_ * updatesDtypeSize_);
+            (remainSize - BUFFER_NUM_SIMD_SORT * ubBlock - ubBlock) / (BUFFER_NUM_SIMD_SORT + DOUBLE) / (ubFactorRow_ * updatesDtypeSize_);
         ubFactorCol_ = Ops::Base::FloorAlign(ubFactorCol_, ubBlock / updatesDtypeSize_);
     }
     return ge::GRAPH_SUCCESS;
