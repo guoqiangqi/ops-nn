@@ -3102,7 +3102,8 @@ static aclnnStatus CalculateDeformableConv2dBackward(
     Ops::NN::Conv::ConvolutionBackwardResult resultTensor = {
         outputTensor.gradInput, outputTensor.gradWeight, outputTensor.gradBias, outputTensor.gradOffset};
     OP_LOGD("Enter CalculateConvolutionBackward !!!!");
-    auto bp_gradInput = executor->AllocTensor(inputTensor.offset_out_ori->GetViewShape(), inputTensor.offset_out_ori->GetDataType());
+    auto bp_gradInput = executor->AllocTensor(inputTensor.offset_out_ori->GetViewShape(), inputTensor.offset_out_ori->GetDataType());\
+    //biasSize不会被使用，默认初始化为0
     FVector<int64_t> newbiasSize = {0};
     auto* bp_biasSizes = executor->AllocIntArray(newbiasSize.data(), 1);
     auto* bp_stride = params.kernelSize;
@@ -3178,17 +3179,17 @@ aclnnStatus aclnnDeformableConv2dBackwardGetWorkspaceSize(
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     Ops::NN::Conv::DeformableConv2dBackwardInputTensor inputTensor = {
-        grad_output_ori, input_ori, weight_ori, offset_out_ori};
+        grad_output_ori, input_ori, weight_ori, offset_ori, offset_out_ori};
     Ops::NN::Conv::ConvolutionBackwardOutput outputTensor = {gradInput, gradWeight, gradBias, gradOffset};
-    bool transposed = false;
-    Ops::NN::Conv::DeformableConv2dBackwardParams params = {stride,    padding, dilation,          transposed,
-                                                            modulated, groups,  deformable_groups, kernel_size};
+    
+    Ops::NN::Conv::DeformableConv2dBackwardParams params = {kernel_size , stride,    padding, dilation,
+                                                            modulated, groups,  deformable_groups};
 
-    // // 固定写法，参数检查
-    // NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    // Ops::NN::Conv::DeformableConv2dBackwardChecker deformableConv2dBackwardChecker(
-    //     inputTensor, outputTensor, tbcparams, npuArch);
-    // auto ret = deformableConv2dBackwardChecker.CheckParams();
+    // 固定写法，参数检查
+    NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    Ops::NN::Conv::DeformableConv2dBackwardChecker deformableConv2dBackwardChecker(
+        inputTensor, outputTensor, params, npuArch);
+    auto ret = deformableConv2dBackwardChecker.CheckParams();
     OP_LOGD("Entering CalculateDeformableConv2dBackward");
     auto ret = CalculateDeformableConv2dBackward(inputTensor, outputTensor, offset_ori, params, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
