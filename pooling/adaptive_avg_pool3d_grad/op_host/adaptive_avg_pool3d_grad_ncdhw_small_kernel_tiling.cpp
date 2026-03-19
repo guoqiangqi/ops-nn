@@ -10,6 +10,7 @@
  */
 
 #include "adaptive_avg_pool3d_grad_ncdhw_small_kernel_tiling.h"
+#include <iostream>
 
 namespace optiling {
 using namespace AdaptiveAvgPool3dGradOp;
@@ -35,6 +36,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::InitializationVars()
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
     baseData.inputBytes = inputData.inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
     baseData.availableUb = ubSize_ - UB_RESVERVED_SIZE - UB_TEMP_BUFF_SIZE;
+    std::cout<<"baseData.availableUb = "<<baseData.availableUb<<std::endl;
     baseData.totalCoreNum = coreNum_;
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
 
