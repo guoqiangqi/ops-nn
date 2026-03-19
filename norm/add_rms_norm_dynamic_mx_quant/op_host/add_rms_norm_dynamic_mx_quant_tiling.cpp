@@ -13,11 +13,8 @@
  * \brief
  */
 #include "add_rms_norm_dynamic_mx_quant_tiling.h"
-#include "norm/norm_common/op_host/norm_tiling_check_common.h"
 
 namespace optiling {
-using namespace NormCheck;
-
 // Tiling entry functions
 static ge::graphStatus Tiling4AddRmsNormDynamicMxQuant(gert::TilingContext* context)
 {
