@@ -306,7 +306,7 @@ public:
                 offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
             }
             for (uint32_t i = 0; i < 3; i++) {
-                gmStart = offsetGmStart + 32 * 128 * sizeof(uint32_t) * i;
+                auto gmStart = offsetGmStart + 32 * 128 * sizeof(uint32_t) * i;
                 PRINTF("i: %u \n", i);
                 offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + gmStart));
                 for (uint32_t j = 0; j < 32; j++) {
