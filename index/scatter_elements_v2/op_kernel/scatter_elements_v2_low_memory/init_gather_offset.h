@@ -66,14 +66,14 @@ public:
     }
 private:
     __aicore__ inline void Compute(uint32_t batch) {
-        auto offsetUbLocal = this->allUbLocal. template ReinterpretAs<int32_t>();
+        auto offsetUbLocal = this->allUbLocal.template ReinterpretAs<int32_t>();
         CreateTensor(offsetUbLocal, (int32_t)(batch * weight), weightAlign);
         PipeBarrier<PIPE_V>();
         Muls(offsetUbLocal, offsetUbLocal, (int32_t)(sizeof(M)), weightAlign);
     }
 
     __aicore__ inline void CopyOut(uint32_t batch, bool isPad) {
-        auto offsetUbLocal = this->allUbLocal. template ReinterpretAs<int32_t>();
+        auto offsetUbLocal = this->allUbLocal.template ReinterpretAs<int32_t>();
         if (isPad) {
             // [32, weight] -> [32, weightAlign]
             DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(weightAlign * sizeof(int32_t)), 0, 0, 0};
