@@ -117,6 +117,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
             this->opName_, "Failed to get valid core number from platform information. core num: %d", coreNum_),
         return ge::GRAPH_FAILED);
     SetRunInfoTiling(tilingData_.conv3DDxTiling);
+    Conv3DBackpropInputV2TilingArch35::PrintRunInfoData();
 
     return ge::GRAPH_SUCCESS;
 }
