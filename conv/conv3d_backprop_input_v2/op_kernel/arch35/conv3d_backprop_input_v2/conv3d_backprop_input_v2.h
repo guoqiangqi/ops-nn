@@ -81,7 +81,7 @@ public:
     {
         InitTilingData(tilingData);
         enableSplitDk_ = tiling_->singleIterateDk != tiling_->dk;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102) || defined(__DAV_310R6__)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         if constexpr ((kernelSplitMode != TPL_SPLIT_KERNEL_HW) &&
             groupMode == TPL_GROUP_MODE_ORIGIN) {
             if (!enableSplitDk_) {
@@ -100,18 +100,16 @@ public:
         dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
         yGm_.SetGlobalBuffer((__gm__ yType *)y);
         dedx_.Init(&(tilingData->conv3DDxTiling));
-#if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 5102)
         if constexpr (biasFormat != FORMAT_MAX) {
             biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
 #endif
-#if (__NPU_ARCH__ == 5102)
         if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
         }
-#endif
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102) || defined(__DAV_310R6__)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         InitMixCoreBuffer(workSpace);
 #endif
     }
@@ -120,7 +118,7 @@ public:
      */
     __aicore__ inline void Process()
     {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102) || defined(__DAV_310R6__)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         if constexpr ((kernelSplitMode != TPL_SPLIT_KERNEL_HW) &&
             groupMode == TPL_GROUP_MODE_ORIGIN) {
             if (!enableSplitDk_) {
@@ -147,16 +145,14 @@ public:
                 dedx_.SetOutBackprop(dedyGm_[offsetA_]);
                 dedx_.SetWeight(filterGm_[offsetB_]);
                 dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
-#if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 5102)
                 if constexpr (biasFormat != FORMAT_MAX) {
                     dedx_.SetBias(biasGm_[offsetBias_]);
                 }
 #endif
-#if (__NPU_ARCH__ == 5102)
                 if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
                     dedx_.SetScale(scaleGm_[offsetScale_]);
                 }
-#endif
                 dedx_.IterateAll(yGm_[offsetC_], 0);  // 1 means atomic add
                 CalcBatchOffset();
             }
@@ -181,17 +177,15 @@ public:
                 dedx_.SetOutBackprop(dedyGm_[offsetA_]);
                 dedx_.SetWeight(filterGm_[offsetB_]);
                 dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
-#if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 5102)
                 if constexpr (biasFormat != FORMAT_MAX) {
                     offsetBias_ = nCoreIdx_ * tiling_->singleCoreCin + groupIdx * tiling_->cinG;
                     dedx_.SetBias(biasGm_[offsetBias_]);
                 }
 #endif
-#if (__NPU_ARCH__ == 5102)
                 if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
                     dedx_.SetScale(scaleGm_[offsetScale_]);
                 }
-#endif
                 dedx_.IterateAll(yGm_[offsetC_], 0);  // 1 means atomic add
                 CalcGroupOffset();
             }
@@ -219,12 +213,10 @@ protected:
     GlobalTensor<filterType> filterGm_;
     GlobalTensor<dedyType> dedyGm_;
     GlobalTensor<yType> yGm_;
-#if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 5102)
     GlobalTensor<biasType> biasGm_;
 #endif
-#if (__NPU_ARCH__ == 5102)
     GlobalTensor<scaleType> scaleGm_;
-#endif
 
     uint64_t batchStrideA_ = 1;
     uint64_t batchStrideC_ = 1;
@@ -238,12 +230,10 @@ protected:
     uint64_t offsetA_ = 0;
     uint64_t offsetB_ = 0;
     uint64_t offsetC_ = 0;
-#if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 5102)
     uint64_t offsetBias_ = 0;
 #endif
-#if (__NPU_ARCH__ == 5102)
     uint64_t offsetScale_ = 0;
-#endif
     uint32_t kSCoreIdx_ = 0;
     uint32_t batchCoreIdx_ = 0;
     uint32_t mCoreIdx_ = 0;
@@ -387,7 +377,7 @@ protected:
         offsetC_ += groupStrideC_ * groupIdx;
     }
 
-#if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 5102)
     __aicore__ inline void CalcBiasOffset()
     {
         if constexpr (biasFormat != FORMAT_MAX) {
@@ -396,26 +386,22 @@ protected:
     }
 #endif
 
-#if (__NPU_ARCH__ == 5102)
     __aicore__ inline void CalcScaleOffset()
     {
         if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             offsetScale_ = static_cast<uint64_t>(nCoreIdx_) * tiling_->singleCoreCin;
         }
     }
-#endif
     __aicore__ inline void CalcBlockOffset(uint32_t batchIdx, uint32_t groupIdx)
     {
         CalcBlockOffsetA(batchIdx);
         CalcBlockOffsetB();
         CalcBlockOffsetC(batchIdx);
         CalcGroupBlockOffset(groupIdx);
-#if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 5102)
         CalcBiasOffset();
 #endif
-#if (__NPU_ARCH__ == 5102)
         CalcScaleOffset();
-#endif
     }
 
     __aicore__ inline void CalcBatchOffset()
