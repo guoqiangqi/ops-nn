@@ -97,5 +97,5 @@ void AdaptiveAvgPool2DTilingSimt::DumpTilingInfo()
     str += ", wOutDim:" + std::to_string(tilingData_->wOutDim);
     OP_LOGI(context_, "%s.", str.c_str());
 }
-REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2d, AdaptiveAvgPool2DTilingSimt, 2);
+REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2d, AdaptiveAvgPool2DTilingSimt, 100);
 }  // namespace optiling
