@@ -280,7 +280,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::BaseComp
 template <typename T, typename TINDEX, uint64_t IS_MULTI>
 __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::MultiCompute(int64_t curIdx, int64_t batchCount)
 {
-
+    
 }
 
 template <typename T, typename TINDEX, uint64_t IS_MULTI>
@@ -356,7 +356,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::ProcessM
         int64_t curHIdx = (beginIdx + this->tilingData_.batchCount) / this->tilingData_.wOutDim;
         int64_t multiCopyCount = curHIdx > startHIdx ? (curHIdx * this->tilingData_.wOutDim - curLocalOutIdx)
                                     : this->tilingData_.batchCount;
-        // AdaptivePool3dBigKernel<T>::CalcMultiWindowSize(curLocalOutIdx, multiCopyCount);
+        AdaptivePool3dBigKernel<T>::CalcWindowSize(curLocalOutIdx, multiCopyCount);
         MultiCompute(curLocalIdx, multiCopyCount);
         startHIdx = curHIdx;
         curLocalOutIdx += multiCopyCount;

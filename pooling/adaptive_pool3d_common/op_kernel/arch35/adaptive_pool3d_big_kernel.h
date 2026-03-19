@@ -60,7 +60,8 @@ public:
         tilingData_(tilingData), pipe_(pipe) {};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y);
     __aicore__ inline void CopyIn(int64_t offset, int64_t blockLen, int64_t blockCount, int64_t loopCount);
-    __aicore__ inline void CalcWindowSize(int64_t curIdx);
+    template <uint64_t MULTI_MODE = 0>
+    __aicore__ inline void CalcWindowSize(int64_t curIdx, int64_t curBatchCount);
     __aicore__ inline void CalcMultiWindowSize(int64_t startIdx, int64_t outIdSize);
     __aicore__ inline void CopyOut(int64_t copyCount, int64_t offset);
     __aicore__ inline void CalcBatchWindowSize(int64_t startOutIdx, int64_t endOutIdx);
@@ -143,7 +144,6 @@ __aicore__ inline void AdaptivePool3dBigKernel<T>::CopyIn(
     inputQue_.EnQue(xLocal);
 }
 
-
 template <typename T>
 __aicore__ inline void AdaptivePool3dBigKernel<T>::CopyOut(int64_t copyCount, int64_t offset)
 {
@@ -178,11 +178,30 @@ __aicore__ inline void AdaptivePool3dBigKernel<T>::Init(GM_ADDR x, GM_ADDR y)
 template <typename T>
 __aicore__ inline void AdaptivePool3dBigKernel<T>::CalcMultiWindowSize(int64_t startIdx, int64_t outIdSize)
 {
-    curNc_ = curOutIdx / outDHW_;
+    curNc_ = startIdx / outDHW_;
+    int64_t start3D = startIdx - curNc_ * outDHW_;
+    int64_t startDo = start3D / outHW_;
+    int64_t start2D = start3D - startDo * outHW_;
+    int64_t startHo = start2D / tilingData_.wOutDim;
+    int64_t startWo = start2D - startHo * tilingData_.wOutDim;
+    
+    // calc output idx startIdx and endIdx
+    int64_t startDIdx = CalStartIdx(startDo, tilingData_.dInDim, tilingData_.dOutDim);
+    int64_t startHIdx = CalStartIdx(startHo, tilingData_.hInDim, tilingData_.hOutDim);
+    int64_t startWIdx = CalStartIdx(startWo, tilingData_.wInDim, tilingData_.wOutDim);
+
+    curkD_ = tilingData->maxKernelD;
+    curkH_ = tilingData->maxKernelH;
+    curkW_ = CalEndIdx(startWo + outIdSize, tilingData_.wInDim, tilingData_.wOutDim) - startWIdx;
+    // calc output idx offset on current nc
+    int64_t startOffsetIndex = startDIdx * inHW_ + startHIdx * tilingData_.wInDim + startWIdx;
+    // calc output idx offset on whole input data
+    curInOffset_ = curNc_ * inDHW_ + startOffsetIndex;
 }
 
 template <typename T>
-__aicore__ inline void AdaptivePool3dBigKernel<T>::CalcWindowSize(int64_t curOutIdx)
+template <uint64_t MULTI_MODE = 0>
+__aicore__ inline void AdaptivePool3dBigKernel<T>::CalcWindowSize(int64_t curOutIdx, int64_t curBatchCount = 0)
 {
     if (tilingData_.dOutDim == 1 && tilingData_.hOutDim == 1 && tilingData_.wOutDim == 1) {
         curNc_ = curOutIdx;
@@ -206,11 +225,17 @@ __aicore__ inline void AdaptivePool3dBigKernel<T>::CalcWindowSize(int64_t curOut
     int64_t curOriginH = CalStartIdx(curHo, tilingData_.hInDim, tilingData_.hOutDim);
     int64_t curOriginW = CalStartIdx(curWo, tilingData_.wInDim, tilingData_.wOutDim);
 
-    curkD_ = CalEndIdx(curDo, tilingData_.dInDim, tilingData_.dOutDim) - curOriginD;
-    curkH_ = CalEndIdx(curHo, tilingData_.hInDim, tilingData_.hOutDim) - curOriginH;
-    curkW_ = CalEndIdx(curWo, tilingData_.wInDim, tilingData_.wOutDim) - curOriginW;
-    curkHW_ = curkH_ * curkW_;
-    curkDHW_ = curkD_ * curkHW_;
+    if constexpr (MULTI_MODE == 1) {
+        curkD_ = tilingData_.dKernelMax;
+        curkH_ = tilingData_.hKernelMax;
+        curkW_ = CalEndIdx(curWo + curBatchCount, tilingData_.wInDim, tilingData_.wOutDim) - curOriginW;
+    } else {
+        curkD_ = CalEndIdx(curDo, tilingData_.dInDim, tilingData_.dOutDim) - curOriginD;
+        curkH_ = CalEndIdx(curHo, tilingData_.hInDim, tilingData_.hOutDim) - curOriginH;
+        curkW_ = CalEndIdx(curWo, tilingData_.wInDim, tilingData_.wOutDim) - curOriginW;
+        curkHW_ = curkH_ * curkW_;
+        curkDHW_ = curkD_ * curkHW_;
+    }
 
     // calc output idx offset on current nc
     int64_t curOriginIndex = curOriginD * inHW_ + curOriginH * tilingData_.wInDim + curOriginW;
