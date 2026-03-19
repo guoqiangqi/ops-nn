@@ -587,7 +587,6 @@ public:
             MaskReg pregMask;
 
             RegTensor<float> xRegLast;
-            RegTensor<float> RstdRegLast;
             RegTensor<float> gammaRegLast;
             RegTensor<float> betaRegLast;
             RegTensor<float> yRegLast;
@@ -627,7 +626,7 @@ public:
                 LoadTensorForDtypeT<T_X>(xLocalAddr, xRegLast, pregTailMask, xLastOffset);
 
                 Duplicate(yRegLast, static_cast<float>(0), pregLastLoopMask);
-                Mul(yRegLast, xRegLast, RstdRegLast, pregTailMask);
+                Mul(yRegLast, xRegLast, RstdReg, pregTailMask);
                 LoadTensorForDtypeT<T_GAMMA>(gammaLocalUbAddr, gammaRegLast, pregTailMask, gammaLastOffset);
                 Mul(yRegLast, yRegLast, gammaRegLast, pregTailMask);
                 if constexpr (hasInputBeta) {
