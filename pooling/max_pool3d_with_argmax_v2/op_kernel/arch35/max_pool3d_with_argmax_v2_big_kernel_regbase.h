@@ -38,8 +38,6 @@ constexpr int32_t TWO = 2;
 constexpr int32_t ONE = 1;
 constexpr int32_t ZERO = 0;
 constexpr int64_t BLOCK_DATA = 32;
-constexpr int32_t HALF_OVERFLOW_MODE_CTRL = 48;
-
 
 constexpr MicroAPI::CastTrait castB42B2 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT,
                                                   MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
@@ -261,9 +259,6 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Init(G
         beginIdx_ = GetBlockIdx() * tilingData_->blockFactor + tilingData_->blockTail;
         endIdx_ = beginIdx_ + tilingData_->blockFactor;
     }
-    if constexpr (IsSameType<T1, half>::value) {
-        SetCtrlSpr<HALF_OVERFLOW_MODE_CTRL, HALF_OVERFLOW_MODE_CTRL>(1);
-    }   
     xGm_.SetGlobalBuffer((__gm__ T1*)x);
     maxGm_.SetGlobalBuffer((__gm__ T1*)y);
     indicesGm_.SetGlobalBuffer((__gm__ TINDEX*)indices);
@@ -423,7 +418,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::BaseCo
 }
 
 template <typename T1, typename TINDEX>
-__aicore__ inline void MaxPoolWithArgmaxV3BigKernel<T1, TINDEX>::CopyInLine(int64_t offset, int64_t blockLen)
+__aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CopyInLine(int64_t offset, int64_t blockLen)
 {
     LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
 
@@ -443,7 +438,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3BigKernel<T1, TINDEX>::CopyInLine(int6
 }
 
 template <typename T1, typename TINDEX>
-__aicore__ inline void MaxPoolWithArgmaxV3BigKernel<T1, TINDEX>::CopyInPlane(
+__aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CopyInPlane(
     int64_t offset, int64_t blockLen, int64_t blockCount)
 {
     LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
