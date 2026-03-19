@@ -282,31 +282,23 @@ def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,
     
     input_torch = torch.from_numpy(input_pad)
     weight_torch = torch.from_numpy(filter_np)
+    bias_torch = torch.from_numpy(bias_np) if bias_np is not None else None
     
     stridedhw = [stride_d, stride_h, stride_w]
     dilationdhw = [dilation_d, dilation_h, dilation_w]
     pad_torch = [sym_pad_d, sym_pad_h, sym_pad_w]
     
-    out = torch.nn.functional.conv3d(
-        input_torch,
-        weight_torch,
-        None,
-        stride=stridedhw,
-        padding=pad_torch,
-        dilation=dilationdhw,
-        groups=groups,
-    ).numpy()
-    
-    if bias_np is not None:
-        bias_reshaped = bias_np.reshape(1, bias_np.shape[0], 1, 1, 1)
-        out = out + bias_reshaped
-    
-    if scale_np is not None:
-        scale_reshaped = scale_np.reshape(1, scale_np.shape[0], 1, 1, 1)
-        out = out * scale_reshaped
-    
-    # Clamp to avoid overflow (65536 limit for float16)
-    out = np.clip(out, -65504, 65504)
+    out = torch.nn.functional.conv3d(input_torch, 
+                                    weight_torch, 
+                                    bias_torch, 
+                                    stride=stridedhw, 
+                                    padding=pad_torch,
+                                    dilation=dilationdhw, 
+                                    groups=groups)
+                                    
+    scale_tensor = torch.from_numpy(scale.astype(np.uint32).view(np.float32).reshape(1, scale.shape[0], 1, 1, 1))
+    out = out * scale_tensor
+    out = out.numpy()
     
     out = convert_output_dtype(out, output_dtype)
     
