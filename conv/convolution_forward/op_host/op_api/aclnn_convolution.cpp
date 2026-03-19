@@ -1369,6 +1369,10 @@ private:
             return true;
         }
 
+        if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+            return true;
+        }
+
         // transpose = true， 空tensor场景不校验pad
         if (engine.meta.input.IsZeroTensor() || engine.meta.weight.IsZeroTensor() ||
             engine.meta.output.IsZeroTensor()) {
