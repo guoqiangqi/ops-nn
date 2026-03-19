@@ -432,6 +432,7 @@ private:
         GlobalTensor<int32_t> src = mmOutGlobal_[wsPingFlag_ ? offsetWorkspaceC_ : offsetWorkspacePong_];
         uint32_t moffset = (subBlockIdx_ * maxAivM_ + ubCalcM_ * midx) * CurAicN;
         src = src[moffset];
+        PipeBarrier<PIPE_MTE2>();
         DataCopy(mmOut, src, realM * CurAicN);
         SetFlag<HardEvent::MTE2_V>(eMmOut_);
         WaitFlag<HardEvent::MTE2_V>(eMmOut_);
@@ -607,7 +608,7 @@ private:
                 }
             } else {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-                CrossCoreWaitFlag<4, PIPE_V>(C2V_PING_FLAG | wsPingFlag_);
+                CrossCoreWaitFlag<4, PIPE_MTE2>(C2V_PING_FLAG | wsPingFlag_);
                 CrossCoreSetFlag<4, PIPE_V>(V2C_PING_FLAG | wsPingFlag_);
 #else
                 CrossCoreWaitFlag(C2V_PING_FLAG | wsPingFlag_);
