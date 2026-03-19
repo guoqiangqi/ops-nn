@@ -94,29 +94,29 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     // -----------------------------
     // 按 kernel 实际三条 queue 分别建模
     // inputQue_     : CopyIn 输出
-    // maxQue_       : TransInput 输出 + TransOut 输出
-    // maxTransQue_  : Compute 输出 / TransOut 输入
+    // tansQue_       : TransInput 输出 + TransOut 输出
+    // tansOutQue_  : Compute 输出 / TransOut 输入
     // -----------------------------
     const int64_t rawInputQueBufferSize =
         std::max(inputBytes, transInputBytes);
-    const int64_t rawMaxQueBufferSize =
+    const int64_t rawtansQueBufferSize =
         std::max(transInputBytes, outputBytes);
-    const int64_t rawMaxTransQueBufferSize =
+    const int64_t rawtansOutQueBufferSize =
         outputBytes;
 
     splitData.inputQueBufferSize =
         Ops::Base::CeilAlign(rawInputQueBufferSize, queueAlign);
-    splitData.maxQueBufferSize =
-        Ops::Base::CeilAlign(rawMaxQueBufferSize, queueAlign);
-    splitData.maxTransQueBufferSize =
-        Ops::Base::CeilAlign(rawMaxTransQueBufferSize, queueAlign);
+    splitData.tansQueBufferSize =
+        Ops::Base::CeilAlign(rawtansQueBufferSize, queueAlign);
+    splitData.tansOutQueBufferSize =
+        Ops::Base::CeilAlign(rawtansOutQueBufferSize, queueAlign);
 
     // 按 kernel 实际 InitBuffer 的三条 queue 计算总 UB
     splitData.totalBufferSize =
         BUFFER_NUM * (
             splitData.inputQueBufferSize +       // inputQue_
-            splitData.maxQueBufferSize +         // maxQue_
-            splitData.maxTransQueBufferSize      // maxTransQue_
+            splitData.tansQueBufferSize +         // tansQue_
+            splitData.tansOutQueBufferSize      // tansOutQue_
         );
 }
 
@@ -344,8 +344,8 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SetTilingData()
 
     // 新增：逐 queue 下发
     tilingData->inputQueBufferSize = splitData.inputQueBufferSize;
-    tilingData->maxQueBufferSize = splitData.maxQueBufferSize;
-    tilingData->maxTransQueBufferSize = splitData.maxTransQueBufferSize;
+    tilingData->tansQueBufferSize = splitData.tansQueBufferSize;
+    tilingData->tansOutQueBufferSize = splitData.tansOutQueBufferSize;
 
 }
 

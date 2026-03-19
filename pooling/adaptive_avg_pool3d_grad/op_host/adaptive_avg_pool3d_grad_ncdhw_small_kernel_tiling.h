@@ -83,9 +83,10 @@ struct AdaptiveAvgPool3dGradNCDHWSplitInfo {
 
     // DoBufferCalculate
     int64_t inputQueBufferSize{0};
-    int64_t maxQueBufferSize{0};
-    int64_t maxTransQueBufferSize{0};
+    int64_t tansOutQueBufferSize{0};
+    int64_t tansQueBufferSize{0};
     int64_t totalBufferSize{0};
+
 };
 
 class AdaptiveAvgPool3dGradTilingBigKernel : public AdaptiveAvgPool3dGradTilingBaseV35 {
