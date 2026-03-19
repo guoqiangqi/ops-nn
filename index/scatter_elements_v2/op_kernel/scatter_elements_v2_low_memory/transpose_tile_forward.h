@@ -184,36 +184,36 @@ protected:
         auto leftTasks = colSize % blockNums;
         uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
         // if (GetBlockIdx() == 0) {
-            PRINTF("================================================================================ \n");
-            PRINTF("id: %u \n", this->gatherUbLocalId);
-            for (uint32_t i = 0; i < 32; i++) {
-                for (uint32_t j = 0; j < rowSize; j++) {
-                    // PRINTF("%u ", this->gatherIndicesLocal.GetValue(i * rowSize + j));
-                    this->gatherIndicesLocal.SetValue(i * rowSize + j, i * rowSizeAligned + j);
-                }
-                PRINTF("\n");
-            }
-            PRINTF("================================================================================ \n");
+            // PRINTF("================================================================================ \n");
+            // PRINTF("id: %u \n", this->gatherUbLocalId);
+            // for (uint32_t i = 0; i < 32; i++) {
+            //     for (uint32_t j = 0; j < rowSize; j++) {
+            //         // PRINTF("%u ", this->gatherIndicesLocal.GetValue(i * rowSize + j));
+            //         this->gatherIndicesLocal.SetValue(i * rowSize + j, i * rowSizeAligned + j);
+            //     }
+            //     PRINTF("\n");
+            // }
+            // PRINTF("================================================================================ \n");
         // }
         
-        for (int32_t i = 0; i <= tasks; i++) {
-            if (i == tasks && leftTasks == 0) {
-                break;
-            }
-            auto taskSize = (i == tasks ? leftTasks : blockNums);
-            auto dataNums = taskSize * rowSize;
-            auto startSrc = i * blockNums * rowSizeAligned;
-            auto startDst = i * blockNums * rowSize;
-            Gather(this->srcUbLocal[startDst], this->dstUbLocal[startSrc], this->gatherIndicesLocal, 0, dataNums);
-            PipeBarrier<PIPE_V>();
-        }
-
-        // for (uint32_t i = 0; i < colSize; i++) {
-        //     for (uint32_t j = 0; j < rowSize; j++) {
-        //         auto value = this->dstUbLocal.GetValue(i * rowSizeAligned + j);
-        //         this->srcUbLocal.SetValue(i * rowSize + j, value);
+        // for (int32_t i = 0; i <= tasks; i++) {
+        //     if (i == tasks && leftTasks == 0) {
+        //         break;
         //     }
+        //     auto taskSize = (i == tasks ? leftTasks : blockNums);
+        //     auto dataNums = taskSize * rowSize;
+        //     auto startSrc = i * blockNums * rowSizeAligned;
+        //     auto startDst = i * blockNums * rowSize;
+        //     Gather(this->srcUbLocal[startDst], this->dstUbLocal[startSrc], this->gatherIndicesLocal, 0, dataNums);
+        //     PipeBarrier<PIPE_V>();
         // }
+
+        for (uint32_t i = 0; i < colSize; i++) {
+            for (uint32_t j = 0; j < rowSize; j++) {
+                auto value = this->dstUbLocal.GetValue(i * rowSizeAligned + j);
+                this->srcUbLocal.SetValue(i * rowSize + j, value);
+            }
+        }
 
 
         PIPE_V_S();
