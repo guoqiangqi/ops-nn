@@ -43,13 +43,6 @@ __aicore__ inline T GetEndFromOutputInputSize(T idx, T sizeA, T sizeB)
     return ((idx + 1) * sizeA + sizeB - 1) / sizeB;
 }
 
-__aicore__ inline void PIPE_S_V()
-{
-    event_t eventIDSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-    SetFlag<HardEvent::S_V>(eventIDSToV);
-    WaitFlag<HardEvent::S_V>(eventIDSToV);
-}
-
 __aicore__ inline void PIPE_V_S()
 {
     event_t eventIDVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
@@ -96,19 +89,6 @@ private:
         int64_t& stLocal,
         int64_t& edLocal,
         int64_t& coverCount) const;
-
-    __aicore__ inline bool CalcKernelInfoForInputPoint(
-        int64_t sdLocal,
-        int64_t shLocal,
-        int64_t swLocal,
-        int64_t& inBase,
-        T& scale,
-        int64_t& stD,
-        int64_t& edD,
-        int64_t& stH,
-        int64_t& edH,
-        int64_t& stW,
-        int64_t& edW) const;
 
     __aicore__ inline void AccumulateOutputRowsForInputPointReg(
         LocalTensor<T> srcLocal,
@@ -463,8 +443,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInp
 
     Duplicate(dstLocal, (T)0, outputBufferSize_ / sizeof(T));
 
-    PIPE_S_V();
-
     if constexpr (IsSameType<T, float>::value) {
         this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
     } else {
@@ -501,64 +479,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CalcOutp
     stLocal = stClamped - tileStart;
     edLocal = edClamped - tileStart;
     coverCount = edGlobal - stGlobal;
-}
-
-template <typename T, typename INDEX>
-__aicore__ inline bool AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CalcKernelInfoForInputPoint(
-    int64_t sdLocal,
-    int64_t shLocal,
-    int64_t swLocal,
-    int64_t& inBase,
-    T& scale,
-    int64_t& stD,
-    int64_t& edD,
-    int64_t& stH,
-    int64_t& edH,
-    int64_t& stW,
-    int64_t& edW) const
-{
-    const int64_t sdGlobal = dStLeftCornerIdx_ + sdLocal;
-    const int64_t shGlobal = hStLeftCornerIdx_ + shLocal;
-    const int64_t swGlobal = wStLeftCornerIdx_ + swLocal;
-
-    int64_t coverD = 0;
-    int64_t coverH = 0;
-    int64_t coverW = 0;
-
-    CalcOutputRangeFromInputIndex(
-        sdGlobal, dOutput_, dGradInput_,
-        dAxisIndex_, dOutputInner_, dOutputActual_,
-        stD, edD, coverD);
-    if (edD <= stD) {
-        return false;
-    }
-
-    CalcOutputRangeFromInputIndex(
-        shGlobal, hOutput_, hGradInput_,
-        hAxisIndex_, hOutputInner_, hOutputActual_,
-        stH, edH, coverH);
-    if (edH <= stH) {
-        return false;
-    }
-
-    CalcOutputRangeFromInputIndex(
-        swGlobal, wOutput_, wGradInput_,
-        wAxisIndex_, wOutputInner_, wOutputActual_,
-        stW, edW, coverW);
-    if (edW <= stW) {
-        return false;
-    }
-
-    const int64_t kernelSize = coverD * coverH * coverW;
-    if (kernelSize <= 0) {
-        return false;
-    }
-
-    const int64_t inRow =
-        (sdLocal * hGradInputActual_ + shLocal) * wGradInputAligned_ + swLocal;
-    inBase = inRow * highAxisAligned_;
-    scale = static_cast<T>(1.0f / static_cast<float>(kernelSize));
-    return true;
 }
 
 template <typename T, typename INDEX>
@@ -615,16 +535,16 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Accumula
                         MicroAPI::DataCopy(dstReg, dstAddr);
                         MicroAPI::Add(dstReg, dstReg, scaledReg, computeMask);
                         MicroAPI::DataCopy(dstAddr, dstReg, computeMask);
-
-                        MicroAPI::LocalMemBar<
-                            MicroAPI::MemType::VEC_STORE,
-                            MicroAPI::MemType::VEC_LOAD>();
                     }
                 }
             }
+
+            MicroAPI::LocalMemBar<
+                MicroAPI::MemType::VEC_STORE,
+                MicroAPI::MemType::VEC_LOAD>();
         }
 
-        processed += vfLen_;
+        processed += curCount;
     }
 }
 
@@ -638,26 +558,54 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
 
     Duplicate(dstLocal, (T)0, outputBufferSize_ / sizeof(T));
 
-    PIPE_S_V();
-
     for (int64_t sdLocal = 0; sdLocal < dGradInputActual_; ++sdLocal) {
+        int64_t stD = 0;
+        int64_t edD = 0;
+        int64_t coverD = 0;
+        CalcOutputRangeFromInputIndex(
+            dStLeftCornerIdx_ + sdLocal, dOutput_, dGradInput_,
+            dAxisIndex_, dOutputInner_, dOutputActual_,
+            stD, edD, coverD);
+        if (edD <= stD || coverD <= 0) {
+            continue;
+        }
+
+        const int64_t dBase = sdLocal * hGradInputActual_ * wGradInputAligned_;
+
         for (int64_t shLocal = 0; shLocal < hGradInputActual_; ++shLocal) {
+            int64_t stH = 0;
+            int64_t edH = 0;
+            int64_t coverH = 0;
+            CalcOutputRangeFromInputIndex(
+                hStLeftCornerIdx_ + shLocal, hOutput_, hGradInput_,
+                hAxisIndex_, hOutputInner_, hOutputActual_,
+                stH, edH, coverH);
+            if (edH <= stH || coverH <= 0) {
+                continue;
+            }
+
+            const int64_t hBase = dBase + shLocal * wGradInputAligned_;
+            const int64_t dhKernel = coverD * coverH;
+
             for (int64_t swLocal = 0; swLocal < wGradInputActual_; ++swLocal) {
-                int64_t inBase = 0;
-                T scale = static_cast<T>(0);
-                int64_t stD = 0;
-                int64_t edD = 0;
-                int64_t stH = 0;
-                int64_t edH = 0;
                 int64_t stW = 0;
                 int64_t edW = 0;
-
-                if (!CalcKernelInfoForInputPoint(
-                        sdLocal, shLocal, swLocal,
-                        inBase, scale,
-                        stD, edD, stH, edH, stW, edW)) {
+                int64_t coverW = 0;
+                CalcOutputRangeFromInputIndex(
+                    wStLeftCornerIdx_ + swLocal, wOutput_, wGradInput_,
+                    wAxisIndex_, wOutputInner_, wOutputActual_,
+                    stW, edW, coverW);
+                if (edW <= stW || coverW <= 0) {
                     continue;
                 }
+
+                const int64_t kernelSize = dhKernel * coverW;
+                if (kernelSize <= 0) {
+                    continue;
+                }
+
+                const int64_t inBase = (hBase + swLocal) * highAxisAligned_;
+                const T scale = static_cast<T>(1.0f / static_cast<float>(kernelSize));
 
                 AccumulateOutputRowsForInputPointReg(
                     srcLocal, dstLocal, inBase, scale,
@@ -682,8 +630,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransOut
     LocalTensor<T> dstLocal = maxQue_.AllocTensor<T>();
 
     Duplicate(dstLocal, (T)0, outputBufferSize_ / sizeof(T));
-
-    PIPE_S_V();
 
     if constexpr (IsSameType<T, float>::value) {
         this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
