@@ -104,21 +104,21 @@ SwigluMxQuant 的 regbase Compute 中，SwiGLU 结果准备好后，直接构造
 `swiglu_mode` 控制 SwiGLU 的数据拆分方式：
 
 **swiglu_mode = 0（左右拆分，默认）**：
-沿 activate_dim 维度将输入对半拆分为左半（A）和右半（B）。默认情况下 A=gate, B=up：
+沿 activate_dim 维度将输入对半拆分为左半（A）和右半（B）。默认情况下 A=up, B=gate：
 ```
-result = SiLU(A) * B = (A * sigmoid(A)) * B
+result = A * SiLU(B) = A * (B * sigmoid(B))
 ```
 当 `activate_left = True` 时，交换 A/B 角色：
-```
-A = x[..., 0:H]  → up（不激活）
-B = x[..., H:2H] → gate（经 SiLU 激活）
-result = A * SiLU(B)
-```
-当 `activate_left = False`（默认）时：
 ```
 A = x[..., 0:H]  → gate（经 SiLU 激活）
 B = x[..., H:2H] → up（不激活）
 result = SiLU(A) * B
+```
+当 `activate_left = False`（默认）时：
+```
+A = x[..., 0:H]  → up（不激活）
+B = x[..., H:2H] → gate（经 SiLU 激活）
+result = A * SiLU(B)
 ```
 
 **swiglu_mode = 1（奇偶拆分，变体 SwiGLU）**：

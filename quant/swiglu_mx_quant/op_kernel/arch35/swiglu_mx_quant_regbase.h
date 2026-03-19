@@ -728,8 +728,8 @@ __aicore__ inline void SwigluMxQuantRegbase<T, U>::Compute(
     constexpr bool isBfloat16 = IsSame<T, bfloat16_t>::value;
 
     if (swigluMode_ == 0) {
-        auto actualGate = (activateLeft_ == 0) ? gateAddr : upAddr;
-        auto actualUp = (activateLeft_ == 0) ? upAddr : gateAddr;
+        auto actualGate = (activateLeft_ == 1) ? gateAddr : upAddr;
+        auto actualUp = (activateLeft_ == 1) ? upAddr : gateAddr;
         SwigluVF<T, isFloat16, isBfloat16>(
             actualGate, actualUp, swigluAddr, static_cast<uint32_t>(totalElems));
     } else {
