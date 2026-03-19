@@ -209,6 +209,8 @@ private:
     template <typename T, typename MIDINDEX, bool SPLITKW, bool SPLITKHW, bool SPLITKDHW>
     __aicore__ inline void CalcRealIndex(MicroAPI::RegTensor<T>& resIndex, MicroAPI::RegTensor<MIDINDEX>& index,
                                      int64_t curkW, int64_t curkH, int64_t inputH, int64_t inputW, int64_t offset);
+    __aicore__ inline void CopyInLine(int64_t offset, int64_t blockLen);
+    __aicore__ inline void CopyInPlane(int64_t offset, int64_t blockLen, int64_t blockCount);
     __aicore__ inline void CopyInCube(int64_t offset, int64_t blockLen, int64_t blockCount, int64_t loopCount);
     __aicore__ inline void CopyOut(int64_t curIdx);
     __aicore__ inline void NoSplitKernelProcess(int32_t localCurIdx, int64_t curkD, int64_t curkH, int64_t curkW, int64_t curInOffset,
@@ -421,6 +423,47 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::BaseCo
 }
 
 template <typename T1, typename TINDEX>
+__aicore__ inline void MaxPoolWithArgmaxV3BigKernel<T1, TINDEX>::CopyInLine(int64_t offset, int64_t blockLen)
+{
+    LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
+
+    DataCopyPadExtParams<T1> padExtParams;
+    padExtParams.isPad = false;
+    padExtParams.leftPadding = 0;
+    padExtParams.rightPadding = 0;
+    padExtParams.paddingValue = 0;
+
+    DataCopyExtParams extParams;
+    extParams.blockCount = 1;
+    extParams.blockLen = blockLen * sizeof(T1);
+    extParams.srcStride = 0;
+    extParams.dstStride = 0;
+    DataCopyPad(xLocal, xGm_[offset], extParams, padExtParams);
+    inputQue_.EnQue(xLocal);
+}
+
+template <typename T1, typename TINDEX>
+__aicore__ inline void MaxPoolWithArgmaxV3BigKernel<T1, TINDEX>::CopyInPlane(
+    int64_t offset, int64_t blockLen, int64_t blockCount)
+{
+    LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
+
+    DataCopyPadExtParams<T1> padExtParams;
+    padExtParams.isPad = false;
+    padExtParams.leftPadding = 0;
+    padExtParams.rightPadding = 0;
+    padExtParams.paddingValue = 0;
+
+    DataCopyExtParams extParams;
+    extParams.blockCount = blockCount;
+    extParams.blockLen = blockLen * sizeof(T1);
+    extParams.srcStride = (tilingData_->wInDim - blockLen) * sizeof(T1);
+    extParams.dstStride = 0;
+    DataCopyPad<T1, PaddingMode::Compact>(xLocal, xGm_[offset], extParams, padExtParams);
+    inputQue_.EnQue(xLocal);
+}
+
+template <typename T1, typename TINDEX>
 __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CopyInCube(int64_t offset, int64_t blockLen,
                                                                           int64_t blockCount, int64_t loopCount)
 {
@@ -516,7 +559,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::SplitK
             kernelOffset = curOriginIndex_ + dLoop * tilingData_->hInDim * tilingData_->wInDim;
             for (int64_t hLoop = 0; hLoop < hLoops; hLoop++) {
                 int32_t curhFactor = hLoop == hLoops - 1 ? hTail : hFactor;
-                CopyInCube(inputOffset, curkW, curhFactor, 1);
+                CopyInPlane(inputOffset, curkW, curhFactor);
                 ComputeSingleBlock<true, false, true, false>(localCurIdx, curkW * curhFactor, kernelOffset, curkW, curkH);
                 inputOffset += hFactor * tilingData_->wInDim;
                 kernelOffset += hFactor * tilingData_->wInDim;
@@ -534,7 +577,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::SplitK
                 kernelOffset = curOriginIndex_ + dLoop * tilingData_->hInDim * tilingData_->wInDim + hLoop * tilingData_->wInDim;
                 for (int64_t wLoop = 0; wLoop < wLoops; wLoop++) {
                     int32_t curFactor = wLoop == wLoops - 1 ? wTail : wFactor;
-                    CopyInCube(inputOffset, curFactor, 1, 1);
+                    CopyInLine(inputOffset, curFactor);
                     ComputeSingleBlock<true, true, false, false>(localCurIdx, curFactor, kernelOffset, curkW, curkH);
                     inputOffset += wFactor;
                     kernelOffset += wFactor;
