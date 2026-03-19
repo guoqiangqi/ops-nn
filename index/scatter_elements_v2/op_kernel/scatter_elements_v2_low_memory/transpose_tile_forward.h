@@ -177,7 +177,7 @@ protected:
         }
     }
 
-    __aicore__ inline void StoreDataToGmContinuous(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
+    __aicore__ inline void StoreDataToGmContinuous(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize) {
         int32_t blockNums = 32;
         auto tasks = colSize / blockNums;
         auto leftTasks = colSize % blockNums;
@@ -193,7 +193,25 @@ protected:
             Gather(this->srcUbLocal[startDst], this->dstUbLocal[startSrc], this->gatherIndicesLocal, 0, dataNums);
             PipeBarrier<PIPE_V>();
         }
+
         PIPE_V_S();
+        
+        // debug
+        if (GetBlockIdx() == 0) {
+            PRINTF("rowSize: %u\n", rowSize);
+            PRINTF("colSize: %u\n", colSize);
+            for (uint32_t i = 0; i < colSize; i++) {
+                for (uint32_t j = 0; j < rowSize; j++) {
+                    auto value1 = this->srcUbLocal.GetValue(i * rowSize + j);
+                    auto value2 = this->dstUbLocal.GetValue(i * rowSizeAligned + j);
+                    if (value1 != value2) {
+                        PRINTF("i: %u, j: %u \n");
+                    }
+                }
+            }
+
+        } 
+
         LocalTensor<Q> srcLocalQ;
         if constexpr (!std::is_same<U, Q>::value) {
             auto srcLocalU = this->srcUbLocal.template ReinterpretCast<U>();
