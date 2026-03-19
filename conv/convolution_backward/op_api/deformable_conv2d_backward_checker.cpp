@@ -61,7 +61,7 @@ bool DeformableConv2dBackwardChecker::CheckDtypeValid()
 
     OP_CHECK_DTYPE_NOT_MATCH(inputTensor_.weight, inputTensor_.input->GetDataType(), return false);
     OP_CHECK_DTYPE_NOT_MATCH(inputTensor_.offset_out_ori, inputTensor_.input->GetDataType(), return false);
-    OP_CHECK_DTYPE_NOT_MATCH(inputTensor_.offset, inputTensor_.input->GetDataType(), return false);
+    OP_CHECK_DTYPE_NOT_MATCH(inputTensor_.offset_ori, inputTensor_.input->GetDataType(), return false);
     OP_CHECK_DTYPE_NOT_MATCH(inputTensor_.gradOutput, inputTensor_.input->GetDataType(), return false);
     if (outputTensor_.gradBias != nullptr) {
         OP_CHECK_DTYPE_NOT_MATCH(outputTensor_.gradBias, inputTensor_.gradOutput->GetDataType(), return false);
@@ -194,13 +194,15 @@ bool DeformableConv2dBackwardChecker::CheckShape()
     op::Shape weightExpectShape = {outC, inC / params_.groups, kH, kW};
     op::Shape offsetExpectShape = {n, THREE_NUM * params_.deformable_groups * kH * kW, outH, outW};
     op::Shape outExpectShape = {n, outC, outH, outW};
+    op::Shape deformOutExpectShape = {n, inC, outH * kH, outW * kW};   
     
     OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor_.weight, weightExpectShape, return false);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor_.offset_out_ori, offsetExpectShape, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor_.offset_ori, offsetExpectShape, return false);
     OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor_.gradOutput, outExpectShape, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor_.offset_out_ori, deformOutExpectShape, return false);
     OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputTensor_.gradInput, inputTensor_.input->GetViewShape(), return false);
     OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputTensor_.gradWeight, inputTensor_.weight->GetViewShape(), return false);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputTensor_.gradOffset, inputTensor_.offset_out_ori->GetViewShape(), return false);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputTensor_.gradOffset, inputTensor_.offset_ori->GetViewShape(), return false);
     
     if (outputTensor_.gradBias != nullptr) {
         op::Shape biasExpectShape = {outC};

@@ -3189,7 +3189,8 @@ aclnnStatus aclnnDeformableConv2dBackwardGetWorkspaceSize(
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     Ops::NN::Conv::DeformableConv2dBackwardChecker deformableConv2dBackwardChecker(
         inputTensor, outputTensor, params, npuArch);
-    auto ret = deformableConv2dBackwardChecker.CheckParams();
+    auto retCheck = deformableConv2dBackwardChecker.CheckParams();
+    CHECK_RET(retCheck == ACLNN_SUCCESS, retCheck);
     OP_LOGD("Entering CalculateDeformableConv2dBackward");
     auto ret = CalculateDeformableConv2dBackward(inputTensor, outputTensor, offset_ori, params, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
