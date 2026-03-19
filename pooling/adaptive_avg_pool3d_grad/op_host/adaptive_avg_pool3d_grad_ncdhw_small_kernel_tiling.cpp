@@ -135,7 +135,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     splitData.totalBufferSize =
             splitData.inputQueBufferSize +
             splitData.transQueBufferSize +
-            splitData.transOutQueBufferSize
+            splitData.transOutQueBufferSize +
             computeSrcBufferSize +
             computeAccumBufferSize;
 }
