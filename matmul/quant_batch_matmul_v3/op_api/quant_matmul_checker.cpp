@@ -367,7 +367,7 @@ bool QuantMatmulChecker::CheckShapeForWeightNz() const
     return true;
 }
 
-bool QuantMatmulChecker::CheckMXFP4ParamsNDOrNZ() const
+bool QuantMatmulChecker::CheckMXFP4FP8ParamsNDOrNZ() const
 {
     // fp4 内轴偶数校验
     auto x1DimNum = x1_->GetViewShape().GetDimNum();
@@ -431,7 +431,7 @@ actual last dimension of %s is %ld, actual last dimension of %s is %ld.",
         return false;
     }
     if (IsFp4Input(x1_, x2_)) {
-        CHECK_RET(CheckMXFP4ParamsNDOrNZ(), false);
+        CHECK_RET(CheckMXFP4FP8ParamsNDOrNZ(), false);
     }
     return true;
 }
