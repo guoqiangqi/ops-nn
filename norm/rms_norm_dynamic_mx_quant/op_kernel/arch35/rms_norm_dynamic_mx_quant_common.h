@@ -32,10 +32,8 @@ constexpr uint16_t VECTOR_LENGTH = static_cast<int64_t>(Ops::Base::GetVRegSize()
 constexpr uint32_t VL_FP32 = VECTOR_LENGTH / sizeof(float);
 constexpr uint32_t VL_B16 = VECTOR_LENGTH / sizeof(half);
 constexpr int64_t UB_BLOCK_SIZE = static_cast<int64_t>(Ops::Base::GetUbBlockSize());
-constexpr int64_t blockSizeB32 = UB_BLOCK_SIZE/sizeof(float);
+constexpr int64_t blockSizeB32 = UB_BLOCK_SIZE / sizeof(float);
 
-constexpr int64_t DIM1_BLOCK_COUNT = 8;
-constexpr int64_t Mx_BLOCK_NUM_PROC_ONCE = 8;
 template <typename T1, typename T2>
 __aicore__ inline T1 CeilAlign(T1 a, T2 b)
 {
@@ -91,23 +89,12 @@ constexpr uint16_t THRESHOLD_E1M2 = 0x0080;
 constexpr uint16_t NEW_MANTISSA = 0x0008;
 constexpr uint16_t SPECIAL_EXP_THRESHOLD = 0x0040;
 constexpr uint32_t SPECIAL_EXP_THRESHOLD_FP32 = 0x00400000;
-constexpr int16_t SHR_NUM_FOR_BF16 = 7;
-constexpr int16_t SHR_NUM_FOR_FP32 = 23;
-constexpr uint16_t FP4_E2M1_BF16_MAX_EXP = 0x0100;
-constexpr uint32_t FP4_E2M1_FP32_MAX_EXP = 0x01000000;
-constexpr uint16_t BF16_EXP_BIAS = 0x7f00;
-constexpr uint32_t FP32_EXP_BIAS = 0x7f000000;
 constexpr int64_t MODE_ROUND = 0;
 constexpr int64_t MODE_FLOOR = 1;
 constexpr int64_t MODE_RINT = 4;
 constexpr uint16_t FP4_E1M2_MAX_EXP = 0x0000;
-constexpr uint16_t FP8_E4M3_MAX_EXP = 0x0400; // elem_emax右移7位(BF16E8M7)
+constexpr uint16_t FP8_E4M3_MAX_EXP = 0x0400;
 constexpr uint16_t FP8_E5M2_MAX_EXP = 0x0780;
-constexpr int32_t FP32_BIAS = 127;
-constexpr int32_t FP32_BIAS_NEG = -127;
-constexpr int32_t NEG_ONE = -1;
-constexpr float FOUR = 4.0;
-constexpr float ONE_FOURTH = 0.25;
 constexpr int32_t NEG_ZERO = 0x80000000;
 constexpr int32_t SCALE_BUFFER_SIZE = 16 * 1024;
 constexpr int32_t MAX_MTE_BLOCK_COUNT = 4095;
@@ -115,8 +102,8 @@ constexpr uint16_t NAN_CUSTOMIZATION_PACK = 0x00007f81;
 constexpr uint16_t ABS_MASK_FOR_16BIT = 0x7fff;
 constexpr uint32_t MAN_MASK_FLOAT = 0x007fffff;
 constexpr uint32_t FP32_EXP_BIAS_CUBLAS = 0x00007f00;
-constexpr uint32_t FP8_E5M2_MAX = 0x37924925; // 1/57344的float32表示 57334是E5M2所能表示的最大值
-constexpr uint32_t FP8_E4M3_MAX = 0x3b124925; // 1/448的float32表示 448是E4M3所能表示的最大值
+constexpr uint32_t FP8_E5M2_MAX = 0x37924925;
+constexpr uint32_t FP8_E4M3_MAX = 0x3b124925;
 constexpr uint32_t NUMBER_ZERO = 0x00000000;
 constexpr uint32_t NUMBER_TWO_FIVE_FOUR = 0x000000fe;
 constexpr uint32_t NUMBER_HALF = 0x00400000;
@@ -382,7 +369,6 @@ __aicore__ inline void CalcElement(
 //         }
 //     }
 // }
-
 
 } // namespace RmsNormDynamicMxQuantNs
 
