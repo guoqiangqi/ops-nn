@@ -172,9 +172,9 @@ private:
     int64_t transQueBufferSize_ = 1;
     int64_t transOutQueBufferSize_ = 1;
 
-    // float scratch buffer size
-    int64_t computeSrcBufferSize_ = 1;
-    int64_t computeAccumBufferSize_ = 1;
+    // float scratch buffer size（仅 half/bfloat16 有效）
+    int64_t computeSrcBufferSize_ = 0;
+    int64_t computeAccumBufferSize_ = 0;
 
     int64_t highAxisIndex_ = 0;
     int64_t hAxisIndex_ = 0;
@@ -253,10 +253,15 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ParseTil
     transQueBufferSize_ = tilingData.transQueBufferSize;
     transOutQueBufferSize_ = tilingData.transOutQueBufferSize;
 
-    computeSrcBufferSize_ =
-        (transQueBufferSize_ / static_cast<int64_t>(sizeof(T))) * static_cast<int64_t>(sizeof(COMPUTE_TYPE));
-    computeAccumBufferSize_ =
-        (transOutQueBufferSize_ / static_cast<int64_t>(sizeof(T))) * static_cast<int64_t>(sizeof(COMPUTE_TYPE));
+    if constexpr (std::is_same_v<T, float>) {
+        computeSrcBufferSize_ = 0;
+        computeAccumBufferSize_ = 0;
+    } else {
+        computeSrcBufferSize_ =
+            (transQueBufferSize_ / static_cast<int64_t>(sizeof(T))) * static_cast<int64_t>(sizeof(COMPUTE_TYPE));
+        computeAccumBufferSize_ =
+            (transOutQueBufferSize_ / static_cast<int64_t>(sizeof(T))) * static_cast<int64_t>(sizeof(COMPUTE_TYPE));
+    }
 }
 
 template <typename T, typename INDEX>
@@ -286,8 +291,11 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Init(
     pipe_.InitBuffer(inputQue_, BUFFER_NUM, inputQueBufferSize_);
     pipe_.InitBuffer(transQue_, BUFFER_NUM, transQueBufferSize_);
     pipe_.InitBuffer(transOutQue_, BUFFER_NUM, transOutQueBufferSize_);
-    pipe_.InitBuffer(computeSrcBuf_, computeSrcBufferSize_);
-    pipe_.InitBuffer(computeAccumBuf_, computeAccumBufferSize_);
+
+    if constexpr (!std::is_same_v<T, float>) {
+        pipe_.InitBuffer(computeSrcBuf_, computeSrcBufferSize_);
+        pipe_.InitBuffer(computeAccumBuf_, computeAccumBufferSize_);
+    }
 }
 
 template <typename T, typename INDEX>
@@ -872,7 +880,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ProcessP
     CopyIn();
     TransInput(static_cast<uint32_t>(highAxisAligned_), static_cast<uint32_t>(inputColNum_));
 
-    if constexpr (std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value) {
+    if constexpr (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, half>) {
         ComputeWithFp32Acc();
     } else {
         Compute();
