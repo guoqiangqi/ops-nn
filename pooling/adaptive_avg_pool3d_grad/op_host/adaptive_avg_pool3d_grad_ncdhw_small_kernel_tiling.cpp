@@ -16,7 +16,6 @@ namespace optiling {
 using namespace AdaptiveAvgPool3dGradOp;
 
 constexpr uint64_t TRANS_ADDR_LEN = 16;
-constexpr uint64_t DOUBLE = 2;
 constexpr uint64_t BUFFER_NUM = 2;
 
 void AdaptiveAvgPool3dGradTilingBigKernel::InitializationVars()
@@ -104,7 +103,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
             splitData.gradInputBufferSize +   // inputQue_
             splitData.outputBufferSize +      // maxQue_
             splitData.outputBufferSize        // maxTransQue_
-        );
+        ) + splitData.outputBufferSize  ;
 }
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
