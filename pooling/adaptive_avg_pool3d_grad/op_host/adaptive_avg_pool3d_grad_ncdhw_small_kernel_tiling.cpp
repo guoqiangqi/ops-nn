@@ -4,7 +4,6 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * \file adaptive_avg_pool3d_grad_tiling.cpp
  * \brief
  *
@@ -51,7 +50,8 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
 {
     const int64_t transRowAlign = TRANS_ADDR_LEN;                  // 16
     const int64_t transColAlign = baseData.maxDataNumInOneBlock;  // fp32=8, fp16/bf16=16
-    const int64_t queueAlign = baseData.ubBlockSize;              // 按 queue buffer 的分配粒度对齐
+    const int64_t queueAlign = baseData.ubBlockSize;              // queue / tbuf 分配粒度对齐
+    const int64_t fp32Bytes = FLOAT32_SIZE;
 
     // 仿 adaptive_max_pool3d：高轴固定按 full-lane 处理
     // fp32=64, fp16/bf16=128
@@ -92,10 +92,10 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
         outputRowNumAligned * highAxisInnerAligned * baseData.inputBytes;
 
     // -----------------------------
-    // 按 kernel 实际三条 queue 分别建模
-    // inputQue_     : CopyIn 输出
-    // transQue_       : TransInput 输出 + TransOut 输出
-    // transOutQue_  : Compute 输出 / TransOut 输入
+    // kernel 实际 3 条 queue:
+    // inputQue_    : CopyIn 输出
+    // transQue_    : TransInput 输出 + TransOut 输出
+    // transOutQue_ : Compute 输出 / TransOut 输入
     // -----------------------------
     const int64_t rawInputQueBufferSize =
         std::max(inputBytes, transInputBytes);
@@ -111,13 +111,38 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     splitData.transOutQueBufferSize =
         Ops::Base::CeilAlign(rawtransOutQueBufferSize, queueAlign);
 
-    // 按 kernel 实际 InitBuffer 的三条 queue 计算总 UB
+    // -----------------------------
+    // 与 kernel 保持一致的 fp32 scratch buffer 预算
+    //
+    // kernel 侧是这样推导的：
+    // computeSrcBufferSize_   = (transQueBufferSize_    / sizeof(T)) * sizeof(float)
+    // computeAccumBufferSize_ = (transOutQueBufferSize_ / sizeof(T)) * sizeof(float)
+    //
+    // 这里完全按同样公式预算，避免 tiling/运行时不一致。
+    // -----------------------------
+    const int64_t computeSrcBufferSize =
+        Ops::Base::CeilAlign(
+            (splitData.transQueBufferSize / baseData.inputBytes) * fp32Bytes,
+            queueAlign);
+
+    const int64_t computeAccumBufferSize =
+        Ops::Base::CeilAlign(
+            (splitData.transOutQueBufferSize / baseData.inputBytes) * fp32Bytes,
+            queueAlign);
+
+    // -----------------------------
+    // 总 UB:
+    // 1) 三条 queue（当前沿用原代码的 BUFFER_NUM 预算方式）
+    // 2) 两块 fp32 scratch tbuf（单份，不乘 BUFFER_NUM）
+    // -----------------------------
     splitData.totalBufferSize =
         BUFFER_NUM * (
-            splitData.inputQueBufferSize +       // inputQue_
-            splitData.transQueBufferSize +         // transQue_
-            splitData.transOutQueBufferSize      // transOutQue_
-        );
+            splitData.inputQueBufferSize +      // inputQue_
+            splitData.transQueBufferSize +      // transQue_
+            splitData.transOutQueBufferSize     // transOutQue_
+        ) +
+        computeSrcBufferSize +
+        computeAccumBufferSize;
 }
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
@@ -342,11 +367,10 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SetTilingData()
     tilingData->tailCoreProcessNum = splitData.tailCoreProcessNum;
     tilingData->usedCoreNum = splitData.usedCoreNum;
 
-    // 新增：逐 queue 下发
+    // 逐 queue 下发
     tilingData->inputQueBufferSize = splitData.inputQueBufferSize;
     tilingData->transQueBufferSize = splitData.transQueBufferSize;
     tilingData->transOutQueBufferSize = splitData.transOutQueBufferSize;
-
 }
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::DoOpTiling()

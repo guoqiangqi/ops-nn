@@ -31,6 +31,8 @@ constexpr uint32_t BUFFER_NUM = 1;
 constexpr uint64_t TRANS_ADDR_LEN = 16;
 constexpr uint64_t TRANS_LEN_B32 = 8;
 
+using COMPUTE_TYPE = float;
+
 template<typename T>
 __aicore__ inline T GetStartFromOutputInputSize(T idx, T sizeA, T sizeB)
 {
@@ -70,6 +72,7 @@ public:
     __aicore__ inline void CopyIn();
     __aicore__ inline void TransInput(uint32_t rowNum, uint32_t colNum);
     __aicore__ inline void Compute();
+    __aicore__ inline void ComputeWithFp32Acc();
     __aicore__ inline void TransOut();
     __aicore__ inline void CopyOut();
 
@@ -102,12 +105,28 @@ private:
         int64_t stW,
         int64_t edW);
 
+    __aicore__ inline void AccumulateOutputRowsForInputPointRegFp32(
+        LocalTensor<COMPUTE_TYPE> srcLocal,
+        LocalTensor<COMPUTE_TYPE> dstLocal,
+        int64_t inBase,
+        COMPUTE_TYPE scale,
+        int64_t stD,
+        int64_t edD,
+        int64_t stH,
+        int64_t edH,
+        int64_t stW,
+        int64_t edW);
+
 private:
     TPipe pipe_;
 
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> transQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> transOutQue_;
+
+    // 仅供 half/bfloat16 升精度使用
+    TBuf<QuePosition::VECCALC> computeSrcBuf_;
+    TBuf<QuePosition::VECCALC> computeAccumBuf_;
 
     GlobalTensor<T> gradInputGm_;
     GlobalTensor<T> yGm_;
@@ -153,6 +172,9 @@ private:
     int64_t transQueBufferSize_ = 1;
     int64_t transOutQueBufferSize_ = 1;
 
+    // float scratch buffer size
+    int64_t computeSrcBufferSize_ = 1;
+    int64_t computeAccumBufferSize_ = 1;
 
     int64_t highAxisIndex_ = 0;
     int64_t hAxisIndex_ = 0;
@@ -192,6 +214,7 @@ private:
 
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
     constexpr static int64_t MAX_DATA_NUM_IN_ONE_BLOCK = BLOCK_SIZE / sizeof(T);
+    constexpr static int64_t COMPUTE_VF_LEN = platform::GetVRegSize() / sizeof(COMPUTE_TYPE);
 };
 
 template <typename T, typename INDEX>
@@ -226,11 +249,14 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ParseTil
     tailCoreProcessNum_ = tilingData.tailCoreProcessNum;
     usedCoreNum_ = tilingData.usedCoreNum;
 
-    // 新增：逐 queue 读取
     inputQueBufferSize_ = tilingData.inputQueBufferSize;
     transQueBufferSize_ = tilingData.transQueBufferSize;
     transOutQueBufferSize_ = tilingData.transOutQueBufferSize;
 
+    computeSrcBufferSize_ =
+        (transQueBufferSize_ / static_cast<int64_t>(sizeof(T))) * static_cast<int64_t>(sizeof(COMPUTE_TYPE));
+    computeAccumBufferSize_ =
+        (transOutQueBufferSize_ / static_cast<int64_t>(sizeof(T))) * static_cast<int64_t>(sizeof(COMPUTE_TYPE));
 }
 
 template <typename T, typename INDEX>
@@ -260,6 +286,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Init(
     pipe_.InitBuffer(inputQue_, BUFFER_NUM, inputQueBufferSize_);
     pipe_.InitBuffer(transQue_, BUFFER_NUM, transQueBufferSize_);
     pipe_.InitBuffer(transOutQue_, BUFFER_NUM, transOutQueBufferSize_);
+    pipe_.InitBuffer(computeSrcBuf_, computeSrcBufferSize_);
+    pipe_.InitBuffer(computeAccumBuf_, computeAccumBufferSize_);
 }
 
 template <typename T, typename INDEX>
@@ -555,10 +583,76 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Accumula
 }
 
 template <typename T, typename INDEX>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::AccumulateOutputRowsForInputPointRegFp32(
+    LocalTensor<COMPUTE_TYPE> srcLocal,
+    LocalTensor<COMPUTE_TYPE> dstLocal,
+    int64_t inBase,
+    COMPUTE_TYPE scale,
+    int64_t stD,
+    int64_t edD,
+    int64_t stH,
+    int64_t edH,
+    int64_t stW,
+    int64_t edW)
+{
+    const uint16_t dLoopCount = static_cast<uint16_t>(edD - stD);
+    const uint16_t hLoopCount = static_cast<uint16_t>(edH - stH);
+    const uint16_t wLoopCount = static_cast<uint16_t>(edW - stW);
+
+    const int64_t dRowBase0 = stD * hOutputActual_ * wOutputAligned_;
+
+    uint32_t processed = 0;
+    while (processed < static_cast<uint32_t>(highAxisActual_)) {
+        uint32_t remain = static_cast<uint32_t>(highAxisActual_) - processed;
+        uint32_t curCount = remain > static_cast<uint32_t>(COMPUTE_VF_LEN) ?
+            static_cast<uint32_t>(COMPUTE_VF_LEN) : remain;
+
+        __local_mem__ COMPUTE_TYPE* srcAddr =
+            (__local_mem__ COMPUTE_TYPE*)srcLocal[inBase + processed].GetPhyAddr();
+
+        __VEC_SCOPE__
+        {
+            MicroAPI::RegTensor<COMPUTE_TYPE> srcReg;
+            MicroAPI::RegTensor<COMPUTE_TYPE> scaledReg;
+            MicroAPI::RegTensor<COMPUTE_TYPE> dstReg;
+            MicroAPI::MaskReg computeMask = MicroAPI::UpdateMask<uint32_t>(curCount);
+
+            MicroAPI::DataCopy(srcReg, srcAddr);
+            MicroAPI::Muls(scaledReg, srcReg, scale, computeMask);
+
+            for (uint16_t od = 0; od < dLoopCount; ++od) {
+                const int64_t dRowBase =
+                    dRowBase0 + static_cast<int64_t>(od) * hOutputActual_ * wOutputAligned_;
+                for (uint16_t oh = 0; oh < hLoopCount; ++oh) {
+                    const int64_t hRowBase =
+                        dRowBase + static_cast<int64_t>(stH + oh) * wOutputAligned_;
+                    for (uint16_t ow = 0; ow < wLoopCount; ++ow) {
+                        const int64_t outRow =
+                            hRowBase + static_cast<int64_t>(stW + ow);
+                        const int64_t outBase = outRow * highAxisAligned_;
+
+                        __local_mem__ COMPUTE_TYPE* dstAddr =
+                            (__local_mem__ COMPUTE_TYPE*)dstLocal[outBase + processed].GetPhyAddr();
+
+                        MicroAPI::DataCopy(dstReg, dstAddr);
+                        MicroAPI::Add(dstReg, dstReg, scaledReg, computeMask);
+                        MicroAPI::DataCopy(dstAddr, dstReg, computeMask);
+                    }
+                }
+            }
+
+            MicroAPI::LocalMemBar<
+                MicroAPI::MemType::VEC_STORE,
+                MicroAPI::MemType::VEC_LOAD>();
+        }
+
+        processed += curCount;
+    }
+}
+
+template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute()
 {
-    TransInput(static_cast<uint32_t>(highAxisAligned_), static_cast<uint32_t>(inputColNum_));
-
     LocalTensor<T> srcLocal = transQue_.DeQue<T>();
     LocalTensor<T> dstLocal = transOutQue_.AllocTensor<T>();
 
@@ -624,6 +718,88 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
 
     transQue_.FreeTensor(srcLocal);
     transOutQue_.EnQue(dstLocal);
+}
+
+template <typename T, typename INDEX>
+__aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ComputeWithFp32Acc()
+{
+    LocalTensor<T> srcLocalT = transQue_.DeQue<T>();
+    LocalTensor<COMPUTE_TYPE> srcLocal = computeSrcBuf_.DeQue<COMPUTE_TYPE>();
+    LocalTensor<COMPUTE_TYPE> dstLocal = computeAccumBuf_.DeQue<COMPUTE_TYPE>();
+
+    const uint32_t srcElemCount = static_cast<uint32_t>(highAxisAligned_ * inputColNum_);
+    const uint32_t dstElemCount = static_cast<uint32_t>(outputRowNumAligned_ * highAxisAligned_);
+
+    Cast(srcLocal, srcLocalT, RoundMode::CAST_NONE, srcElemCount);
+    PIPE_V_S();
+
+    Duplicate(dstLocal, static_cast<COMPUTE_TYPE>(0), dstElemCount);
+
+    for (int64_t sdLocal = 0; sdLocal < dGradInputActual_; ++sdLocal) {
+        int64_t stD = 0;
+        int64_t edD = 0;
+        int64_t coverD = 0;
+        CalcOutputRangeFromInputIndex(
+            dStLeftCornerIdx_ + sdLocal, dOutput_, dGradInput_,
+            dAxisIndex_, dOutputInner_, dOutputActual_,
+            stD, edD, coverD);
+        if (edD <= stD || coverD <= 0) {
+            continue;
+        }
+
+        const int64_t dBase = sdLocal * hGradInputActual_ * wGradInputAligned_;
+
+        for (int64_t shLocal = 0; shLocal < hGradInputActual_; ++shLocal) {
+            int64_t stH = 0;
+            int64_t edH = 0;
+            int64_t coverH = 0;
+            CalcOutputRangeFromInputIndex(
+                hStLeftCornerIdx_ + shLocal, hOutput_, hGradInput_,
+                hAxisIndex_, hOutputInner_, hOutputActual_,
+                stH, edH, coverH);
+            if (edH <= stH || coverH <= 0) {
+                continue;
+            }
+
+            const int64_t hBase = dBase + shLocal * wGradInputAligned_;
+            const int64_t dhKernel = coverD * coverH;
+
+            for (int64_t swLocal = 0; swLocal < wGradInputActual_; ++swLocal) {
+                int64_t stW = 0;
+                int64_t edW = 0;
+                int64_t coverW = 0;
+                CalcOutputRangeFromInputIndex(
+                    wStLeftCornerIdx_ + swLocal, wOutput_, wGradInput_,
+                    wAxisIndex_, wOutputInner_, wOutputActual_,
+                    stW, edW, coverW);
+                if (edW <= stW || coverW <= 0) {
+                    continue;
+                }
+
+                const int64_t kernelSize = dhKernel * coverW;
+                if (kernelSize <= 0) {
+                    continue;
+                }
+
+                const int64_t inBase = (hBase + swLocal) * highAxisAligned_;
+                const COMPUTE_TYPE scale =
+                    static_cast<COMPUTE_TYPE>(1.0f / static_cast<float>(kernelSize));
+
+                AccumulateOutputRowsForInputPointRegFp32(
+                    srcLocal, dstLocal, inBase, scale,
+                    stD, edD, stH, edH, stW, edW);
+            }
+        }
+    }
+
+    PIPE_V_S();
+
+    LocalTensor<T> dstLocalT = transOutQue_.AllocTensor<T>();
+    Cast(dstLocalT, dstLocal, RoundMode::CAST_RINT, dstElemCount);
+    PIPE_V_S();
+
+    transQue_.FreeTensor(srcLocalT);
+    transOutQue_.EnQue(dstLocalT);
 }
 
 template <typename T, typename INDEX>
@@ -694,7 +870,14 @@ template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ProcessPerLoop()
 {
     CopyIn();
-    Compute();
+    TransInput(static_cast<uint32_t>(highAxisAligned_), static_cast<uint32_t>(inputColNum_));
+
+    if constexpr (std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value) {
+        ComputeWithFp32Acc();
+    } else {
+        Compute();
+    }
+
     TransOut();
     CopyOut();
 }
