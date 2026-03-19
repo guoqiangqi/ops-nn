@@ -64,7 +64,7 @@ inline static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const 
 }
 
 static inline bool IsMicroScaling(const aclTensor *x1Scale, const aclTensor *x2Scale) {
-    if (x1Scale == nullptr) {
+    if (x1Scale == nullptr || x2Scale == nullptr) {
         return false;
     }
     return x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
@@ -73,7 +73,7 @@ static inline bool IsMicroScaling(const aclTensor *x1Scale, const aclTensor *x2S
 
 inline static bool CheckDtypeValid(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale, const aclTensor* out,
-    const int32_t dtype)
+    int32_t dtype)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(x1, x1_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x2, x2_SUPPORT_LIST, return false);
@@ -89,43 +89,43 @@ inline static bool CheckDtypeValid(
     return true;
 }
 
-inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2Scale, int64_t batch, int64_t M,
-                                   int64_t N, int64_t K, const aclIntArray* permX2, bool isMxFp)
+inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2Scale, int64_t batch, int64_t m,
+                                   int64_t n, int64_t k, const aclIntArray* permX2, bool isMxFp)
 {
-    int64_t numGroup = MathUtil::CeilDivision(MathUtil::CeilDivision(K, SUPPORTED_GROUP_SIZE), NUM_TWO);
-    // x1Scale
+    int64_t numGroup = MathUtil::CeilDivision(MathUtil::CeilDivision(k, SUPPORTED_GROUP_SIZE), NUM_TWO);
+    // 对x1Scale的维度和shape信息进行校验
     if (x1Scale != nullptr) {
         OP_LOGD("X1Scale %s", op::ToString(x1Scale->GetViewShape()).GetString());
         auto dimTensorScale = x1Scale->GetViewShape().GetDimNum();
         if (isMxFp) {
-            if (dimTensorScale != EXPECTED_MX_SCALE_DIM || x1Scale->GetViewShape().GetDim(0) != M ||
+            if (dimTensorScale != EXPECTED_MX_SCALE_DIM || x1Scale->GetViewShape().GetDim(0) != m ||
                 x1Scale->GetViewShape().GetDim(1) != batch || x1Scale->GetViewShape().GetDim(NUM_TWO) != numGroup ||
                 x1Scale->GetViewShape().GetDim(NUM_THREE) != NUM_TWO) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "MXFp8 Dim of x1ScaleDim != 4 or The x1scale shape invaild");
                 return false;
             }
         } else {
-            if (dimTensorScale != EXPECTED_SCALE_DIM || x1Scale->GetViewShape().GetDim(0) != M) {
+            if (dimTensorScale != EXPECTED_SCALE_DIM || x1Scale->GetViewShape().GetDim(0) != m) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim of x1Scale != 1 or x1Scale dim 0 != M");
                 return false;
             }
         }
     }
-    // x2Scale
+    // 对x2Scale的维度和shape信息进行校验
     if (x2Scale != nullptr) {
         OP_LOGD("X2Scale %s", op::ToString(x2Scale->GetViewShape()).GetString());
         auto dimTensorScale = x2Scale->GetViewShape().GetDimNum();
         if (isMxFp) {
             int64_t scaleN = x2Scale->GetViewShape().GetDim((*permX2)[NUM_TWO]);
             int64_t scaleGroupNum = x2Scale->GetViewShape().GetDim((*permX2)[1]);
-            if (dimTensorScale != EXPECTED_MX_SCALE_DIM || x2Scale->GetViewShape().GetDim(0) != batch || scaleN != N ||
+            if (dimTensorScale != EXPECTED_MX_SCALE_DIM || x2Scale->GetViewShape().GetDim(0) != batch || scaleN != n ||
                 scaleGroupNum != numGroup || x2Scale->GetViewShape().GetDim(NUM_THREE) != NUM_TWO) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "MXFp8 Dim of x2ScaleDim != 4 or The x2scale shape invaild");
                 return false;
             }
         } else {
             int64_t scaleDim0 = x2Scale->GetViewShape().GetDim(0);
-            if (dimTensorScale != EXPECTED_SCALE_DIM || scaleDim0 != N) {
+            if (dimTensorScale != EXPECTED_SCALE_DIM || scaleDim0 != n) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim of x2Scale != 1 or x2Scale dim 0 != N");
                 return false;
             }
@@ -145,22 +145,24 @@ static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2,
     }
 
     // 当前支持转置场景
-    auto x1Transpose = ((*permX1)[0] == 1 && (*permX1)[1] == 0 && (*permX1)[2] == 2); // 1 0 2
-    auto x2Transpose = ((*permX2)[0] == 0 && (*permX2)[1] == 1 && (*permX2)[2] == 2); // 0 1 2
-    auto yTranspose = ((*permY)[0] == 1 && (*permY)[1] == 0 && (*permY)[2] == 2);     // 1 0 2
+    auto allowedPermX1 = ((*permX1)[0] == 1 && (*permX1)[1] == 0 && (*permX1)[2] == 2); // 1 0 2
+    auto allowedPermX2 = ((*permX2)[0] == 0 && (*permX2)[1] == 1 && (*permX2)[2] == 2); // 0 1 2
+    auto allowedPermY = ((*permY)[0] == 1 && (*permY)[1] == 0 && (*permY)[2] == 2);     // 1 0 2
+    string permX2ErrorInfo ="the perm of x2 for DAV_3510 should be [0, 1, 2]."
     if (isMxFp) {
-        x2Transpose = x2Transpose || ((*permX2)[0] == 0 && (*permX2)[1] == 2 && (*permX2)[2] == 1);
-    }
+        allowedPermX2 = allowedPermX2 || ((*permX2)[0] == 0 && (*permX2)[1] == 2 && (*permX2)[2] == 1);
+        permX2ErrorInfo = "the perm of x2 for DAV_3510 should be [0, 1, 2] or [0, 2, 1].";
+    } 
 
-    if (!x1Transpose) {
+    if (!allowedPermX1) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x1 for DAV_3510 should be [1, 0, 2].");
         return false;
     }
-    if (!x2Transpose) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 for DAV_3510 is invalid.");
+    if (!allowedPermX2) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, permX2ErrorInfo);
         return false;
     }
-    if (!yTranspose) {
+    if (!allowedPermY) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of y for DAV_3510 should be [1, 0, 2].");
         return false;
     }
@@ -235,7 +237,7 @@ static inline bool InferGroupSize(int64_t& groupSize)
 inline static aclnnStatus CheckParams(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale, aclTensor* out,
     int32_t dtype, const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY,
-    int32_t batch_split_factor)
+    int32_t batch_split_factor, int64_t groupSize)
 {
     // Only support DAV_3510
     if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
@@ -269,6 +271,9 @@ inline static aclnnStatus CheckParams(
 
     // check shape
     CHECK_RET(CheckShapeValid(x1, x2, x1Scale, x2Scale, permX1, permX2, isMxFp), ACLNN_ERR_PARAM_INVALID);
+
+    // MxFp8场景groupSize判断
+    CHECK_RET((isMxFp && !InferGroupSize(groupSize)), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
@@ -323,8 +328,8 @@ static const aclTensor* BuildTransposeQuantBatchMatMulGraph(
 
 aclnnStatus aclnnTransposeQuantBatchMatMulGetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* x1Scale, const aclTensor* x2Scale,
-    const int32_t dtype, int64_t groupSize, const aclIntArray* permX1, const aclIntArray* permX2,
-    const aclIntArray* permY, const int32_t batchSplitFactor, aclTensor* out, uint64_t* workspaceSize,
+    int32_t dtype, int64_t groupSize, const aclIntArray* permX1, const aclIntArray* permX2,
+    const aclIntArray* permY, int32_t batchSplitFactor, aclTensor* out, uint64_t* workspaceSize,
     aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(
@@ -337,7 +342,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulGetWorkspaceSize(
     CHECK_RET(unique_executor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 入参检查
-    auto ret = CheckParams(x1, x2, x1Scale, x2Scale, out, dtype, permX1, permX2, permY, batchSplitFactor);
+    auto ret = CheckParams(x1, x2, x1Scale, x2Scale, out, dtype, permX1, permX2, permY, batchSplitFactor, groupSize);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     // 空tensor 处理
     if (x1->IsEmpty() || x2->IsEmpty()) {
@@ -348,12 +353,6 @@ aclnnStatus aclnnTransposeQuantBatchMatMulGetWorkspaceSize(
     // 当前暂不支持bias
     if (bias != nullptr) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Not support bias!");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-
-    // MxFp8场景groupSize判断
-    if(IsMicroScaling(x1Scale, x2Scale) && !InferGroupSize(groupSize)){
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The group_size is invalid!");
         return ACLNN_ERR_PARAM_INVALID;
     }
     // 构建matmul计算图

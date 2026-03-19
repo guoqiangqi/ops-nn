@@ -34,15 +34,6 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
         CalL1Tiling();
     } else {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_FP8;
-        runInfo_.baseM = std::min(args_.mValue, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
-        runInfo_.baseM = ops::CeilAlign(runInfo_.baseM, CUBE_BLOCK);
-        runInfo_.baseN = std::min(args_.nValue, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
-        runInfo_.baseN = ops::CeilAlign(runInfo_.baseN, L1_ALIGN_SIZE);
-        uint64_t baseKDefaultSize = BASIC_BLOCK_SIZE_128;
-        runInfo_.baseK = ops::CeilAlign(std::min(baseKDefaultSize, args_.kValue), CUBE_REDUCE_BLOCK);
-        AdjustBasicBlock();
-        runInfo_.singleCoreM = runInfo_.baseM;
-        runInfo_.singleCoreN = runInfo_.baseN;
         MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     }
     GetTransposeBatchMatMulInfo();
@@ -60,61 +51,6 @@ bool TransposeQuantBatchMatMulAswTiling::IsCapable()
     return true;
 }
 
-void TransposeQuantBatchMatMulAswTiling::AdjustBasicBlock()
-{
-    uint64_t baseMAlignNum = args_.isATrans ? L2_ALIGN_SIZE : CUBE_BLOCK;
-    uint64_t baseNAlignNum = args_.isBTrans ? CUBE_BLOCK : L2_ALIGN_SIZE;
-    uint64_t baseKAlignNum = (args_.isATrans && !args_.isBTrans) ? BASIC_BLOCK_SIZE_32 : L2_ALIGN_SIZE;
-    uint64_t mMaxtile = MathUtil::CeilDivision(args_.mValue, baseMAlignNum);
-    uint64_t nMaxtile = MathUtil::CeilDivision(args_.nValue, baseNAlignNum);
-    uint64_t tempBaseM = runInfo_.baseM;
-    uint64_t tempBaseN = runInfo_.baseN;
-    uint64_t coreNumMN = compileInfo_.aicNum;
-    if (mMaxtile * nMaxtile >= coreNumMN || (!args_.isATrans && args_.isBTrans)) {
-        uint64_t mCore = MathUtil::CeilDivision(args_.mValue, runInfo_.baseM);
-        uint64_t nCore = MathUtil::CeilDivision(args_.nValue, runInfo_.baseN);
-        if (mMaxtile < nMaxtile || (mMaxtile == nMaxtile && baseNAlignNum == CUBE_BLOCK)) {
-            tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(args_.mValue, mCore), baseMAlignNum);
-            mCore = MathUtil::CeilDivision(args_.mValue, tempBaseM);
-            nCore = ops::FloorDiv(coreNumMN, mCore);
-            tempBaseN = ops::CeilAlign(MathUtil::CeilDivision(args_.nValue, nCore), baseNAlignNum);
-        } else {
-            tempBaseN = ops::CeilAlign(MathUtil::CeilDivision(args_.nValue, nCore), baseNAlignNum);
-            nCore = MathUtil::CeilDivision(args_.nValue, tempBaseN);
-            mCore = ops::FloorDiv(coreNumMN, nCore);
-            tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(args_.mValue, mCore), baseMAlignNum);
-        }
-
-        while (tempBaseN >= tempBaseM * BASEM_BASEN_RATIO && nCore < coreNumMN / NUM_HALF &&
-               tempBaseN != baseNAlignNum) {
-            nCore = nCore * DOUBLE_CORE_NUM;
-            mCore = ops::FloorDiv(coreNumMN, nCore);
-            tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(args_.mValue, mCore), baseMAlignNum);
-            tempBaseN = ops::CeilAlign(MathUtil::CeilDivision(args_.nValue, nCore), baseNAlignNum);
-            mCore = MathUtil::CeilDivision(args_.mValue, static_cast<uint64_t>(tempBaseM));
-            nCore = MathUtil::CeilDivision(args_.nValue, static_cast<uint64_t>(tempBaseN));
-        }
-        while (tempBaseM >= tempBaseN * BASEM_BASEN_RATIO && mCore < coreNumMN / NUM_HALF &&
-               tempBaseM != baseMAlignNum) {
-            mCore = mCore * DOUBLE_CORE_NUM;
-            nCore = ops::FloorDiv(coreNumMN, mCore);
-            tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(args_.mValue, mCore), baseMAlignNum);
-            tempBaseN = ops::CeilAlign(MathUtil::CeilDivision(args_.nValue, nCore), baseNAlignNum);
-            mCore = MathUtil::CeilDivision(args_.mValue, static_cast<uint64_t>(tempBaseM));
-            nCore = MathUtil::CeilDivision(args_.nValue, static_cast<uint64_t>(tempBaseN));
-        }
-        uint64_t kValueAlign = ops::CeilAlign(static_cast<uint64_t>(args_.kValue), baseKAlignNum);
-        uint64_t kValueMax =
-            ops::FloorDiv(ops::FloorDiv(compileInfo_.l0ASize, DB_SIZE), std::max(tempBaseM, tempBaseN));
-        if (kValueMax >= baseKAlignNum) {
-            runInfo_.baseM = tempBaseM;
-            runInfo_.baseN = tempBaseN;
-            kValueMax = ops::FloorAlign(kValueMax, baseKAlignNum);
-            runInfo_.baseK = std::min(kValueAlign, kValueMax);
-            runInfo_.baseK = runInfo_.baseK > BASEK_LIMIT ? runInfo_.baseK / NUM_HALF : runInfo_.baseK;
-        }
-    }
-}
 
 void TransposeQuantBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
 {
