@@ -27,7 +27,7 @@ static const int64_t COMMON_LNG_BRCB_ALIGN_FACTOR = 8;
 static const int64_t COMMON_LNG_SCALE_BUFFER_NUM = 3;
 static const int64_t COMMON_LNG_WORKSPACE_NUM = 2;
 static const size_t COMMON_LNG_WORKSPACE_RESERVED = 16 * 1024 * 1024;
-static const int64_t COMMON_LNG_MAX_COL = 768;
+static const int64_t COMMON_LNG_MAX_COL = 3440;
 
 static inline int64_t CommonCeilDiv(int64_t value, int64_t factor)
 {
