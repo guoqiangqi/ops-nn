@@ -416,8 +416,8 @@ static __aicore__ inline void SetFixPipeQuantVal(Intf *self, FixpipeParamsC310<C
 {
     if constexpr(std::is_same<typename Intf::DstT, bfloat16_t>::value) {
         fixPipeParams.quantPre = QuantMode_t::F322BF16;
-    } else if constexpr((std::is_same<typename Intf::DstT, half>::value) &&
-        (std::is_same<typename Intf::L0cT, int32_t>::value)) {
+    } else if constexpr((std::is_same<typename Intf::L0cT, int32_t>::value) &&
+        (std::is_same<typename Intf::DstT, half>::value)) {
         if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
                 fixPipeParams.quantPre = QuantMode_t::VDEQF16;  // int32 -> fp16 tensor quant

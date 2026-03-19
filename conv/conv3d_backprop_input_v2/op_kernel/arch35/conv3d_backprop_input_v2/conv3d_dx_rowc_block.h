@@ -48,10 +48,10 @@ public:
         }
 
         InitTilingData(tilingData);
-        if (this->enableVecTrans_) {
-            this->filterGm_.SetGlobalBuffer((__gm__ filterType *)workSpace);
-        } else {
+        if (!this->enableVecTrans_) {
             this->filterGm_.SetGlobalBuffer((__gm__ filterType *)filter);
+        } else {
+            this->filterGm_.SetGlobalBuffer((__gm__ filterType *)workSpace);
         }
         this->dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
         this->yGm_.SetGlobalBuffer((__gm__ yType *)y);
