@@ -25,6 +25,10 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "../op_kernel/arch35/add_rms_norm_dynamic_mx_quant_tiling_data.h"
+#include "op_host/tiling_util.h"
+#include <cmath>
+#include "register/op_def_registry.h"
+#include "tiling/tiling_api.h"
 
 using namespace Ops::NN::Optiling;
 
