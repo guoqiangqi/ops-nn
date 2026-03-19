@@ -25,6 +25,8 @@
 #include "util/math_util.h"
 #include "log/log.h"
 #include "util/platform_util.h"
+#include "register/tilingdata_base.h"
+#include "tiling/tiling_api.h"
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
@@ -35,6 +37,48 @@ struct IndexPutV2SimdCompileInfo {
     uint64_t ubSize;
 };
 
+/////////////////////////////////////
+// tilingdata define
+/////////////////////////////////////
+BEGIN_TILING_DATA_DEF(IndexPutV2SimdTilingData)
+TILING_DATA_FIELD_DEF(uint64_t, inputLength);
+TILING_DATA_FIELD_DEF(uint64_t, valueLength);
+TILING_DATA_FIELD_DEF(uint64_t, indexedSize);
+TILING_DATA_FIELD_DEF(uint64_t, inputDimNum);
+TILING_DATA_FIELD_DEF(uint64_t, indexedDimNum);
+TILING_DATA_FIELD_DEF(uint64_t, indexedSizesNum);
+TILING_DATA_FIELD_DEF(uint64_t, accumulateMode);
+TILING_DATA_FIELD_DEF(uint64_t, m);
+TILING_DATA_FIELD_DEF(uint64_t, n);
+TILING_DATA_FIELD_DEF(uint64_t, normalCoreRowsNum);
+TILING_DATA_FIELD_DEF(uint64_t, normalCoreColsNum);
+TILING_DATA_FIELD_DEF(uint64_t, tailCoreRowsNum);
+TILING_DATA_FIELD_DEF(uint64_t, tailCoreColsNum);
+TILING_DATA_FIELD_DEF(uint64_t, blockNumInCol);
+TILING_DATA_FIELD_DEF(uint64_t, blockNumInRow);
+TILING_DATA_FIELD_DEF(uint64_t, rowsFactor);
+TILING_DATA_FIELD_DEF(uint64_t, colsFactor);
+TILING_DATA_FIELD_DEF(uint64_t, coreNum);
+TILING_DATA_FIELD_DEF_ARR(uint64_t, MAX_DIM_NUM, inputShape);
+TILING_DATA_FIELD_DEF_ARR(uint64_t, MAX_DIM_NUM, indexedStrides);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3000, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3001, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3002, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3003, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3004, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3005, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3006, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3007, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3100, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3101, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3102, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3103, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3104, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3105, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3106, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3107, IndexPutV2SimdTilingData);
 class IndexPutV2SimdTiling : public TilingBaseClass {
 public:
     explicit IndexPutV2SimdTiling(gert::TilingContext* context)
@@ -58,6 +102,7 @@ protected:
     bool IsContinuous(int64_t* indexedSizes, int64_t indexedSizesNum);
     std::set<int64_t> ListFactors(int64_t usedCoreNum);
     void AutoTilingRowCol(int64_t& blockNumInRow, int64_t& blockNumInCol, int64_t usedCoreNum, int64_t rowTotalNum, int64_t colTotalNum);
+    void GenIndexSimdTilingKey();
 
 private:
     const std::string opName_;
@@ -94,8 +139,9 @@ private:
     int64_t blockNumInRow_ = 0;    // 行方向块
     int64_t colsFactor_ = 0;     // UB内切分每次处理列方向的元素数量
     int64_t rowsFactor_ = 0;     // UB内切分每次处理行方向的元素数量
+    uint32_t tilingkey_ = 0;
 
-    gert::Shape xShape_;
+    IndexPutV2SimdTilingData simdTilingData_;
 };
 } // namespace optiling
 #endif // OPS_BUILD_IN_OP_TILING_RUNTIME_INDEX_PUT_V2_SIMD_TILING_H

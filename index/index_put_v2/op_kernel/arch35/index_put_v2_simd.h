@@ -19,10 +19,10 @@
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
 #include "op_kernel/math_util.h"
-#include "index_put_v2_struct.h"
+// #include "index_put_v2_struct.h"
 #include "kernel_operator_list_tensor_intf.h"
 
-namespace IndexPutV2Simd {
+namespace IndexPutV2 {
 using namespace AscendC;
 
 constexpr uint32_t DOUBLE_BUFFER = 2;
@@ -34,18 +34,18 @@ public:
     __aicore__ inline IndexPutV2Simd(){};
     __aicore__ inline void Init(
         GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes, GM_ADDR indexedStrides, GM_ADDR indices,
-        const IndexPutV2SimdTilingData* __restrict tilingData);
+        const IndexPutV2SimdTilingData* tilingData_);
     __aicore__ inline void Process();
-    __aicore__ inline void CopyOut();
-    __aicore__ inline void CopyInIndices();
+    __aicore__ inline void CopyOut(int64_t index, int64_t blockOffset);
+    __aicore__ inline void CopyInIndices(LocalTensor<TIDX> xLocal, GlobalTensor<TIDX> xGm, int64_t offset, uint32_t copyCount, uint32_t copyLen);
     __aicore__ inline void HandleIndices();
-    __aicore__ inline void CopyInValue();
+    __aicore__ inline void CopyInValue(int64_t copyCount, int64_t copyLen, int64_t blockOffset);
     __aicore__ inline void GetIndices();
 
 private:
-    TPipe* pipe_;
+    TPipe pipe_;
     GlobalTensor<TX> inputGM_;
-    GlobalTensor<TX> indicesGM_;
+    GlobalTensor<TIDX> indicesGM_;
     GlobalTensor<TX> valueGM_;
 
     TQueBind<TPosition::GM, TPosition::VECIN, DOUBLE_BUFFER> indicesQue_;    // 一次存储rowsFactor组索引
@@ -73,14 +73,14 @@ private:
 };
 
 template<typename TX, typename TIDX>
-__aicore__ inline void IndexPutV2Simd::Init(
+__aicore__ inline void IndexPutV2Simd<TX, TIDX>::Init(
     GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes, GM_ADDR indexedStrides, GM_ADDR indices,
-    const IndexPutV2SimdTilingData* __restrict tilingData)
+    const IndexPutV2SimdTilingData* tilingData)
 {
     tilingData_ = tilingData;
     blockIdx_ = GetBlockIdx();
     needCoreNum_ = tilingData_->coreNum;
-    indicesList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(indicesGM_));
+    indicesList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(indices));
 
     if (blockIdx_ > needCoreNum_) {
         return;
@@ -90,33 +90,33 @@ __aicore__ inline void IndexPutV2Simd::Init(
     rowCoreIdx_ = blockIdx_ % tilingData_->blockNumInRow;
     colGmOffset_ = colCoreIdx_ * tilingData_->colsFactor;    // 列方向偏移
     rowGmOffset_ = rowCoreIdx_ * tilingData_->rowsFactor;    // 行方向偏移
-    blockOffset_ = rowGmOffset_ * tilingData_->colsFactor * tilingData_->colTileNum + colGmOffset_; // 每块起始的偏移地址
+    blockOffset_ = rowGmOffset_ * tilingData_->colsFactor * tilingData_->blockNumInCol + colGmOffset_; // 每块起始的偏移地址
     rowsFactor_ = tilingData_->rowsFactor;  // ub一次最多能够处理的行数
     colsFactor_ = tilingData_->colsFactor;  // ub一次最多能够处理的列数
 
-    rowsUbLoop = CeilAlign(tilingData_->normalCoreRowsNum / tilingData_->rowsFactor); // ub行循环次数
-    colsUbLoop = CeilAlign(tilingData_->normalCoreColsNum / tilingData_->colsFactor); // ub列循环次数
+    rowsUbLoop = Ops::Base::CeilAlign(tilingData_->normalCoreRowsNum, tilingData_->rowsFactor); // ub行循环次数
+    colsUbLoop = Ops::Base::CeilAlign(tilingData_->normalCoreColsNum, tilingData_->colsFactor); // ub列循环次数
 
     inputGM_.SetGlobalBuffer((__gm__ TX*)inputX);
     indicesGM_.SetGlobalBuffer((__gm__ TIDX*)indices);
     valueGM_.SetGlobalBuffer((__gm__ TX*)value);
 
-    pipe.InitBuffer(indicesQue, DOUBLE_BUFFER, tilingdata->indexedSizesNum * tilingData->rowsFactor * sizeof(TIDX));    // indexedSizesNum组，每组rowsFactor个索引
-    pipe.InitBuffer(valueQue, DOUBLE_BUFFER, tilingData->colsFactor * tilingData->rowsFactor * sizeof(TX));             // 最多每次处理的value个数
-    pipe.InitBuffer(linearIndexBuf, tilingData->rowsFactor * sizeof(TIDX));                                             // 转换后的线性索引
+    pipe_.InitBuffer(indicesQue_, DOUBLE_BUFFER, tilingData_->indexedSizesNum * tilingData_->rowsFactor * sizeof(TIDX));    // indexedSizesNum组，每组rowsFactor个索引
+    pipe_.InitBuffer(valueQue_, DOUBLE_BUFFER, tilingData_->colsFactor * tilingData_->rowsFactor * sizeof(TX));             // 最多每次处理的value个数
+    pipe_.InitBuffer(linearIndexBuf_, tilingData_->rowsFactor * sizeof(TIDX));                                             // 转换后的线性索引
     
 }
 
 // 索引搬入(函数应该存在参数)
 template <typename TX, typename TIDX>
-__aicore__ inline void IndexPutV2Simd::GetIndices()
+__aicore__ inline void IndexPutV2Simd<TX, TIDX>::GetIndices()
 {
     for (uint32_t i = 0; i < tilingData_->indexedDimNum; ++i) {
-        indicesGm_.SetGlobalBuffer(inputList_.GetDataPtr<TIDX>(i));
+        indicesGM_.SetGlobalBuffer(inputList_.GetDataPtr<TIDX>(i));
         LocalTensor<TIDX> tmpLocal = indicesQue_.AllocTensor<TIDX>();
-        CopyInIndices(tmpLocal, indicesGm_, indicesOffsetBase_, 1, tilingData->rowsFactor); // 每次搬入rowsFactor组索引
+        CopyInIndices(tmpLocal, indicesGM_, indicesOffsetBase_, 1, tilingData_->rowsFactor); // 每次搬入rowsFactor组索引
     }
-    indicesOffsetBase_ += tilingData->rowsFactor;   // 更新GM读取位置（应该得区分正常轴和尾轴）
+    indicesOffsetBase_ += tilingData_->rowsFactor;   // 更新GM读取位置（应该得区分正常轴和尾轴）
     event_t eventIdMTE2toS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
     SetFlag<HardEvent::MTE2_S>(eventIdMTE2toS);
     WaitFlag<HardEvent::MTE2_S>(eventIdMTE2toS);
@@ -124,19 +124,19 @@ __aicore__ inline void IndexPutV2Simd::GetIndices()
 
 // 单行搬出value值，放到xGm上去累加
 template<typename TX, typename TIDX>
-__aicore__ inline void IndexPutV2Simd::CopyOut(int64_t index, int64_t blockOffset)
+__aicore__ inline void IndexPutV2Simd<TX, TIDX>::CopyOut(int64_t index, int64_t blockOffset)
 {
     LocalTensor<TX> valueLocal = valueQue_.DeQue<TX>();
     DataCopyExtParams dataCoptExtParams;
     dataCoptExtParams.blockCount = 1;
-    dataCoptExtParams.blockLen = (tilingData_->rowsFactor) * sizeof(T1); // 多行搬入，单行搬出
+    dataCoptExtParams.blockLen = (tilingData_->rowsFactor) * sizeof(TX); // 多行搬入，单行搬出
     dataCoptExtParams.srcStride = 0;
     dataCoptExtParams.dstStride = 0;
 
-    if (tilingData->accumulateMode) {
-        SetAtomicAdd<TX>();
+    if (tilingData_->accumulateMode) {
+        // SetAtomicAdd<TX>();
         DataCopyPad(valueGM_[blockOffset], valueLocal, dataCoptExtParams); // 这个offset是和indices以及input有关的，是由indices直接计算的
-        SetAtomicNone<TX>();
+        // SetAtomicNone();
     } else {
         DataCopyPad(valueGM_[blockOffset], valueLocal, dataCoptExtParams);
     }
@@ -146,9 +146,9 @@ __aicore__ inline void IndexPutV2Simd::CopyOut(int64_t index, int64_t blockOffse
 
 // 这里需要用for循环遍历搬入
 template<typename TX, typename TIDX>
-__aicore__ inline void IndexPutV2Simd::CopyInIndices(LocalTensor<TIDX> xLocal, GlobalTensor<TIDX> xGm, int64_t offset, uint32_t copyCount, uint32_t copyLen)
+__aicore__ inline void IndexPutV2Simd<TX, TIDX>::CopyInIndices(LocalTensor<TIDX> xLocal, GlobalTensor<TIDX> xGm, int64_t offset, uint32_t copyCount, uint32_t copyLen)
 {
-    LocalTensor<TIDX> xLocal = xQue_.AllocTensor<TIDX>();
+    // LocalTensor<TIDX> xLocal = xQue_.AllocTensor<TIDX>();
     DataCopyPadExtParams<TIDX> dataCopyPadExtParams;
     dataCopyPadExtParams.isPad = false;
     dataCopyPadExtParams.leftPadding = 0;
@@ -160,12 +160,12 @@ __aicore__ inline void IndexPutV2Simd::CopyInIndices(LocalTensor<TIDX> xLocal, G
     dataCoptExtParams.blockLen = copyLen * sizeof(TIDX);
     dataCoptExtParams.srcStride = 0 ;
     dataCoptExtParams.dstStride = 0;
-    DataCopyPad(xLocal, xGm_[offset], dataCoptExtParams, dataCopyPadExtParams);
-    xQue_.EnQue(xLocal);
+    DataCopyPad(xLocal, xGm[offset], dataCoptExtParams, dataCopyPadExtParams);
+    // xQue_.EnQue(xLocal);
 }
 
 template<typename TX, typename TIDX>
-__aicore__ inline void IndexPutV2Simd::CopyInValue(int64_t copyCount, int64_t copyLen, int64_t blockOffset)
+__aicore__ inline void IndexPutV2Simd<TX, TIDX>::CopyInValue(int64_t copyCount, int64_t copyLen, int64_t blockOffset)
 {
     int64_t gmStride = tilingData_->n - tilingData_->colsFactor;    // 无论处理哪块，步长都是固定的
     LocalTensor<TX> valueLocal = valueQue_.AllocTensor<TX>();
@@ -180,33 +180,34 @@ __aicore__ inline void IndexPutV2Simd::CopyInValue(int64_t copyCount, int64_t co
     dataCoptExtParams.blockLen = copyLen * sizeof(TX);
     dataCoptExtParams.srcStride = gmStride * sizeof(TX);
     dataCoptExtParams.dstStride = 0;
-    DataCopyPad(valueLocal, valueGm_[blockOffset], dataCoptExtParams, dataCopyPadExtParams);
+    DataCopyPad(valueLocal, valueGM_[blockOffset], dataCoptExtParams, dataCopyPadExtParams);
     valueQue_.EnQue(valueLocal);
 }
 
 template<typename TX, typename TIDX>
-__aicore__ inline void IndexPutV2Simd::Process()
+__aicore__ inline void IndexPutV2Simd<TX, TIDX>::Process()
 {
     if (blockIdx_ >= tilingData_->coreNum) {
         return;
     }
-
     // 这个循环里面好像没有对尾块进行处理
     for (uint16_t rowId = 0; rowId < rowsUbLoop; rowId++) {
         GetIndices();
         HandleIndices();
+        LocalTensor<TIDX> tmpLocal = linearIndexBuf_.Get<TIDX>();
         event_t eventIDVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(eventIDVToS);
         WaitFlag<HardEvent::V_S>(eventIDVToS);
         
         for (uint16_t colId = 0; colId < colsUbLoop; colId++) {
-            CopyInValue(tilingdata->rowsFactor, tilingdata->colsFactor, blockOffset);   // 搬值
+            CopyInValue(tilingData_->rowsFactor, tilingData_->colsFactor, blockOffset_);   // 搬值
             for (int64_t i = 0; i < rowsFactor_; i++) {   
-                int64_t index = linearIndexBuf_.GetValue();
+                // int64_t index = static_cast<int64_t>(tmpLocal[i]);
+                int64_t index = 0;
                 if (index == invalidIndex) {
                     continue;   // 为什么遇到索引越界的情况不直接return呢，其他索引还能接着处理吗
                 }
-                copyOut(index, blockOffset);      // 根据accumulate判断累加还是替换
+                CopyOut(index, blockOffset_);      // 根据accumulate判断累加还是替换
             }
         }
     }
@@ -216,51 +217,50 @@ __aicore__ inline void IndexPutV2Simd::Process()
 
 // 多维合一、负索引以及越界问题（逻辑还需要再盘一下,也需要传入参数）
 template<typename TX, typename TIDX>
-__aicore__ inline void IndexPutV2Simd::HandleIndices()
+__aicore__ inline void IndexPutV2Simd<TX, TIDX>::HandleIndices()
 {
-    // 单算子不支持索引广播，所以应给tensor_list中每个tensor的dimSize和dimNum是相同的
-    int64_t dimSize = dimSzie_; 
-    int64_t dimNum = dimNum_;
-    int64_t oneRepeatNum = GetVecLen() / sizeof(TIDX);
-    int64_t repeatTimes = Ops::Base::CeilAlign(dimSize, oneRepeatNum);  // 循环次数（这里非索引轴也需要处理吗）
+    // // 单算子不支持索引广播，所以应给tensor_list中每个tensor的dimSize和dimNum是相同的
+    // int64_t dimSize = dimSzie_; 
+    // int64_t dimNum = dimNum_;
+    // int64_t oneRepeatNum = GetVecLen() / sizeof(TIDX);
+    // int64_t repeatTimes = Ops::Base::CeilAlign(dimSize, oneRepeatNum);  // 循环次数（这里非索引轴也需要处理吗）
 
-     LocalTensor<TIDX> indicesLocal = indicesQue.DeQue<TIDX>();
-     indicesAddr = indicesLocal.GetPhyAddr();
-     LinearIndexAddr = linearIndexBuf.Get<TIDX>;
+    //  LocalTensor<TIDX> indicesLocal = indicesQue.DeQue<TIDX>();
+    //  indicesAddr = indicesLocal.GetPhyAddr();
+    //  LinearIndexAddr = linearIndexBuf.Get<TIDX>;
 
-     __VEC_SCOPE__
-     {
-        MicroAPI::RegTensor<TIDX> idxReg;
-        MicroAPI::RegTensor<TIDX> idxFusionReg;
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            MicroAPI::MaskReg maskReg = MicroAPI::UpdateMask<TIDX>(oneRepeatNum);
-            MicroAPI::Duplicate(idxFusionReg, 0, maskReg);
-            MicroAPI::MaskReg cmpCrossFusionMaskReg = MicroAPI::CreateMask<TIDX, MicroAPI::MaskPattern::ALLF>();
-            for (uint16_t k = 0; k < dimNum; k++) {
-                MicroAPI::DataCopy(idxReg, indicesAddr + k * dimSize + i * oneRepeatNum, maskReg);  // 这里的偏移可能算的有问题
-                // 寻找负索引
-                MicroAPI::MaskReg cmpNegMaskReg;
-                MicroAPI::MaskReg zeroReg;
-                MicroAPI::Duplicate(zeroReg, 0, maskReg);
-                MicroAPI::Compare<T, CMPMODE::LT>(cmpNegMaskReg, idxReg, zeroReg, maskReg); // CMPMODE::LT是小于，idxReg中小于0的cmpNegMaskReg中置为1
-                // 转正为正索引
-                MicroAPI::Adds(idxReg, idxReg, dimSize, cmpNegMaskReg);
+    //  __VEC_SCOPE__
+    //  {
+    //     MicroAPI::RegTensor<TIDX> idxReg;
+    //     MicroAPI::RegTensor<TIDX> idxFusionReg;
+    //     for (uint16_t i = 0; i < repeatTimes; i++) {
+    //         MicroAPI::MaskReg maskReg = MicroAPI::UpdateMask<TIDX>(oneRepeatNum);
+    //         MicroAPI::Duplicate(idxFusionReg, 0, maskReg);
+    //         MicroAPI::MaskReg cmpCrossFusionMaskReg = MicroAPI::CreateMask<TIDX, MicroAPI::MaskPattern::ALLF>();
+    //         for (uint16_t k = 0; k < dimNum; k++) {
+    //             MicroAPI::DataCopy(idxReg, indicesAddr + k * dimSize + i * oneRepeatNum, maskReg);  // 这里的偏移可能算的有问题
+    //             // 寻找负索引
+    //             MicroAPI::MaskReg cmpNegMaskReg;
+    //             MicroAPI::MaskReg zeroReg;
+    //             MicroAPI::Duplicate(zeroReg, 0, maskReg);
+    //             MicroAPI::Compare<T, CMPMODE::LT>(cmpNegMaskReg, idxReg, zeroReg, maskReg); // CMPMODE::LT是小于，idxReg中小于0的cmpNegMaskReg中置为1
+    //             // 转正为正索引
+    //             MicroAPI::Adds(idxReg, idxReg, dimSize, cmpNegMaskReg);
 
-                // 识别索引越界
-                MicroAPI::MaskReg cmpCrossMaskReg;
-                MicroAPI::Compare<T, CMPMODE::GT>(cmpCrossMaskReg, idxReg, dimSize, maskReg);   // 这里判断索引越界的逻辑可能有些问题，因为是超过input对应维度才算越界吧
-                MicroAPI::MaskAnd(cmpCrossFusionMaskReg, cmpCrossFusionMaskReg, cmpCrossMaskReg, maskReg);
+    //             // 识别索引越界
+    //             MicroAPI::MaskReg cmpCrossMaskReg;
+    //             MicroAPI::Compare<T, CMPMODE::GT>(cmpCrossMaskReg, idxReg, dimSize, maskReg);   // 这里判断索引越界的逻辑可能有些问题，因为是超过input对应维度才算越界吧
+    //             MicroAPI::MaskAnd(cmpCrossFusionMaskReg, cmpCrossFusionMaskReg, cmpCrossMaskReg, maskReg);
                 
-                // 索引合一
-                MicroAPI::Muls(idxReg, idxReg, stride[k], maskReg); // stride[k]为步长，针对1在前面的连续场景，其步长就是索引维度的乘积，这里的步长应该是输入步长
-                MicroAPI::Add(idxFusionReg, idxFusionReg, idxReg, maskReg);
+    //             // 索引合一
+    //             MicroAPI::Muls(idxReg, idxReg, stride[k], maskReg); // stride[k]为步长，针对1在前面的连续场景，其步长就是索引维度的乘积，这里的步长应该是输入步长
+    //             MicroAPI::Add(idxFusionReg, idxFusionReg, idxReg, maskReg);
 
-                MicroAPI::Duplicate(idxFusionReg, -1, cmpCrossMaskReg);
-                MicroAPI::DataCopy(LinearIndexAddr + i * oneRepeatNum, idxFusionReg, maskReg);
-            }
-        }
-     }
-
+    //             MicroAPI::Duplicate(idxFusionReg, -1, cmpCrossMaskReg);
+    //             MicroAPI::DataCopy(LinearIndexAddr + i * oneRepeatNum, idxFusionReg, maskReg);
+    //         }
+    //     }
+    //  }
 }
 
 } // namespace IndexPutV2Simd

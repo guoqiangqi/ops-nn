@@ -31,7 +31,20 @@ static constexpr int64_t SINGLE_CORE_THRESHOLD = 4 * 1024;  // 经验值，暂�
 static constexpr int64_t NUM_FOUR = 4;
 static constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
 
-const std::set<ge::DataType> SUPPORT_DTYPE = {ge::DT_BOOL};
+constexpr uint32_t IDX_TYPE_TILING_KEY_WEIGHT = 100;
+constexpr uint32_t SIMD_OFFSET = 3000;
+constexpr uint64_t DTYPE_UINT8 = 0;
+constexpr uint64_t DTYPE_INT8 = 1;
+constexpr uint64_t DTYPE_F16 = 2;
+constexpr uint64_t DTYPE_BF16 = 3;
+constexpr uint64_t DTYPE_INT32 = 4;
+constexpr uint64_t DTYPE_F32 = 5;
+constexpr uint64_t DTYPE_INT64 = 6;
+constexpr uint64_t DTYPE_BOOL = 7;
+static std::map<ge::DataType, uint64_t> typeMap =  {{ge::DT_INT64, DTYPE_INT64}, {ge::DT_INT32, DTYPE_INT32}, 
+                                            {ge::DT_FLOAT, DTYPE_F32}, {ge::DT_FLOAT16, DTYPE_F16}, 
+                                            {ge::DT_BF16, DTYPE_BF16}, {ge::DT_INT8, DTYPE_INT8},
+                                            {ge::DT_BOOL, DTYPE_BOOL}, {ge::DT_UINT8, DTYPE_UINT8}};
 
 bool IndexPutV2SimdTiling::IsCapable()
 {
@@ -73,7 +86,7 @@ bool IndexPutV2SimdTiling::IsContinuous(int64_t indexedSizes[MAX_DIM], int64_t i
 // SetAtomicAdd有些数据类型不支持，acc为true时需要检查数据类型(map实现，从iscapable里面进)
 bool IndexPutV2SimdTiling::CheckInputDtype()
 {
-    std::set<ge::DataType> supportType = {ge::DT_INT8, ge::DT_INT16, ge::DT_FLOAT16, 
+    std::set<ge::DataType> supportType = {ge::DT_INT8, ge::DT_FLOAT16, 
                                           ge::DT_BF16, ge::DT_INT32, ge::DT_FLOAT};
     auto const attrs = context_->GetAttrs();
     auto* accumulateMode = attrs->GetAttrPointer<bool>(0);
@@ -184,28 +197,49 @@ ge::graphStatus IndexPutV2SimdTiling::GetShapeAttrsInfo()
 
 ge::graphStatus IndexPutV2SimdTiling::SetTilingData()
 {
-    IndexPutV2SimdTilingData* tilingData = context_->GetTilingData<IndexPutV2SimdTilingData>();
-
-    tilingData->inputLength = inputLength_;
-    tilingData->valueLength = valueLength_;
-    // tilingData->indexSize = indexSize_;
-    tilingData->inputDimNum = inputDimNum_;
-    tilingData->indexedDimNum = indexedDimNum_;
-    tilingData->indexedSizesNum = indexedSizesNum_;
-    tilingData->accumulateMode = static_cast<int64_t>(accumulateMode_);
-    tilingData->isSimd = isSimd_;
-    tilingData->m = indexedDimNum_;
-    tilingData->n = nonIndexedDimNum_;
-    tilingData->normalCoreRowsNum = normalCoreRowsNum_;
-    tilingData->normalCoreColsNum = normalCoreColsNum_;
-    tilingData->tailCoreRowsNum = tailCoreRowsNum_;
-    tilingData->tailCoreColsNum = tailCoreColsNum_;
-    tilingData->blockNumInRow = blockNumInRow_;
-    tilingData->blockNumInCol = blockNumInCol_;
-    tilingData->coreNum = needCoreNum_;
-    // tilingData->inputShape = inputShape_;
-    // tilingData->indexedStrides = indexedStrides_;
+    simdTilingData_.set_inputLength(inputLength_);
+    simdTilingData_.set_valueLength(valueLength_);
+    //simdTilingData_.set_indexSize(indexSize_);
+    simdTilingData_.set_inputDimNum(inputDimNum_);
+    simdTilingData_.set_indexedDimNum(indexedDimNum_);
+    simdTilingData_.set_indexedSizesNum(indexedSizesNum_);
+    simdTilingData_.set_accumulateMode(static_cast<int64_t>(accumulateMode_));
+    simdTilingData_.set_m(indexedDimNum_);
+    simdTilingData_.set_n(nonIndexedDimNum_);
+    simdTilingData_.set_normalCoreRowsNum(normalCoreRowsNum_);
+    simdTilingData_.set_normalCoreColsNum(normalCoreColsNum_);
+    simdTilingData_.set_tailCoreRowsNum(tailCoreRowsNum_);
+    simdTilingData_.set_tailCoreColsNum(tailCoreColsNum_);
+    simdTilingData_.set_blockNumInRow(blockNumInRow_);
+    simdTilingData_.set_blockNumInCol(blockNumInCol_);
+    simdTilingData_.set_coreNum(needCoreNum_);
+    simdTilingData_.set_inputShape(inputShapes_);
+    simdTilingData_.set_indexedStrides(indexedStrides_);
     return ge::GRAPH_SUCCESS;
+}
+
+void IndexPutV2SimdTiling::GenIndexSimdTilingKey() {
+    uint64_t simdKey = 0;
+    auto firstInput = context_->GetInputDesc(0);
+    auto paramsDtype = firstInput->GetDataType();
+    if (typeMap.find(paramsDtype) != typeMap.end()) {
+        simdKey = typeMap[paramsDtype];
+    } else {
+        OP_LOGE("IndexPutV2Simd", "input x dtype error!");
+    }
+    
+    auto paramIndicesIdx = INDICES_IDX;
+    auto idxInput = context_->GetInputDesc(paramIndicesIdx);
+    auto idxDtype = idxInput->GetDataType();
+    if (idxDtype == ge::DT_INT64) {
+        simdKey += IDX_TYPE_TILING_KEY_WEIGHT; // +100
+    }
+    tilingKey_ = simdKey + SIMD_OFFSET; // 生成非连续Key（原生Key + 20000偏移）
+    OP_LOGI("IndexSimd", "tiling key: %lu", tilingKey_);   
+}
+
+uint64_t IndexPutV2SimdTiling::GetTilingKey() const {
+    return tilingKey_;
 }
 
 // 按核数将行列分别分为多少块
@@ -362,12 +396,6 @@ ge::graphStatus IndexPutV2SimdTiling::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t IndexPutV2SimdTiling::GetTilingKey() const
-{
-    uint64_t tilingKey = GET_TPL_TILING_KEY(accumulateMode_, nonIndexedDimSize_, 1);
-    return tilingKey;
-}
-
 ge::graphStatus IndexPutV2SimdTiling::GetWorkspaceSize()
 {
     size_t* workspace = context_->GetWorkspaceSizes(1);
@@ -378,7 +406,7 @@ ge::graphStatus IndexPutV2SimdTiling::GetWorkspaceSize()
 
 ge::graphStatus IndexPutV2SimdTiling::PostTiling()
 {
-
+    return ge::GRAPH_SUCCESS;
 }
 
 void IndexPutV2SimdTiling::DumpTilingInfo()
