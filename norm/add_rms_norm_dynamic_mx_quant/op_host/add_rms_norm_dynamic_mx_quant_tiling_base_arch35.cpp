@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file add_rms_norm_dynamic_mx_quant_tiling_arch35.cpp
+ * \file add_rms_norm_dynamic_mx_quant_tiling_base_arch35.cpp
  * \brief
  */
 #include "add_rms_norm_dynamic_mx_quant_tiling.h"
@@ -72,7 +72,7 @@ constexpr int64_t TILING_KEY_FP8_R_FULL_LOAD = 100;
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP4_SET = {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2};
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP8_SET = {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
 
-MxRoundMode AddRmsNormDynamicMxQuantTiling::ParseRoundMode(const std::string& roundMode)
+MxRoundMode AddRmsNormDynamicMxQuantRegbaseTilingBase::ParseRoundMode(const std::string& roundMode)
 {
     if (roundMode == "rint") {
         return MxRoundMode::RINT;
@@ -84,21 +84,9 @@ MxRoundMode AddRmsNormDynamicMxQuantTiling::ParseRoundMode(const std::string& ro
     return MxRoundMode::UNDEFINED;
 }
 
-uint64_t AddRmsNormDynamicMxQuantTiling::GetYBufPerRow(uint64_t numCol, int64_t dstType)
+bool AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckShapeNull()
 {
-    if (dstType == DST_TYPE_E5M2 || dstType == DST_TYPE_E4M3FN) {
-        // FP8: 1 byte per element, 32-byte aligned
-        return Ops::Base::CeilAlign(numCol, static_cast<uint64_t>(MX_BLOCK_SIZE_32));
-    } else {
-        // FP4: 2 elements per byte (packed), 32-byte aligned
-        return Ops::Base::CeilAlign(Ops::Base::CeilDiv(numCol, static_cast<uint64_t>(NUM_TWO)),
-                                    static_cast<uint64_t>(MX_BLOCK_SIZE_32));
-    }
-}
-
-bool AddRmsNormDynamicMxQuantTiling::CheckShapeNull()
-{
-    OP_LOGD(nodeName.c_str(), "Enter CheckShapeNull.");
+    OP_LOGD(context_->GetNodeName(), "Enter CheckShapeNull.");
     const gert::StorageShape* x1Shape = context_->GetInputShape(X1_INDEX);
     const gert::StorageShape* x2Shape = context_->GetInputShape(X2_INDEX);
     const gert::StorageShape* gammaShape = context_->GetInputShape(GAMMA_INDEX);
@@ -108,9 +96,9 @@ bool AddRmsNormDynamicMxQuantTiling::CheckShapeNull()
     return true;
 }
 
-bool AddRmsNormDynamicMxQuantTiling::CheckOptionalInput()
+bool AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckOptionalInput()
 {
-    OP_LOGD(nodeName.c_str(), "Enter CheckOptionalInput.");
+    OP_LOGD(context_->GetNodeName(), "Enter CheckOptionalInput.");
     const gert::StorageShape* betaShape = context_->GetOptionalInputShape(BETA_INDEX);
     betaFlag_ = 0;
     if (betaShape != nullptr) {
@@ -123,9 +111,9 @@ bool AddRmsNormDynamicMxQuantTiling::CheckOptionalInput()
     return true;
 }
 
-bool AddRmsNormDynamicMxQuantTiling::CheckInputShapeDim()
+bool AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckInputShapeDim()
 {
-    OP_LOGD(nodeName.c_str(), "Enter CheckInputShapeDim.");
+    OP_LOGD(context_->GetNodeName(), "Enter CheckInputShapeDim.");
     const gert::StorageShape* x1Shape = context_->GetInputShape(X1_INDEX);
     const gert::StorageShape* x2Shape = context_->GetInputShape(X2_INDEX);
 
@@ -133,15 +121,15 @@ bool AddRmsNormDynamicMxQuantTiling::CheckInputShapeDim()
     size_t x2DimNum = x2Shape->GetStorageShape().GetDimNum();
     OP_CHECK_IF(
         (x1DimNum > MAX_DIM_CNT) || (x2DimNum > MAX_DIM_CNT),
-        OP_LOGE(nodeName.c_str(), "Input x1/x2 dim should not bigger than %u.", MAX_DIM_CNT), return false);
+        OP_LOGE(context_->GetNodeName(), "Input x1/x2 dim should not bigger than %u.", MAX_DIM_CNT), return false);
     OP_CHECK_IF(!CheckDimBiggerZero(x1Shape, x1DimNum, nodeName, "x1"), , return false);
     OP_CHECK_IF(!CheckDimBiggerZero(x2Shape, x2DimNum, nodeName, "x2"), ,return false);
     return true;
 }
 
-bool AddRmsNormDynamicMxQuantTiling::CheckInputShapeValue()
+bool AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckInputShapeValue()
 {
-    OP_LOGD(nodeName.c_str(), "Enter CheckInputShapeValue.");
+    OP_LOGD(context_->GetNodeName(), "Enter CheckInputShapeValue.");
     const gert::StorageShape* x1Shape = context_->GetInputShape(X1_INDEX);
     const gert::StorageShape* x2Shape = context_->GetInputShape(X2_INDEX);
     const gert::StorageShape* gammaShape = context_->GetInputShape(GAMMA_INDEX);
@@ -167,9 +155,9 @@ bool AddRmsNormDynamicMxQuantTiling::CheckInputShapeValue()
     return true;
 }
 
-bool AddRmsNormDynamicMxQuantTiling::CheckInputDtype()
+bool AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckInputDtype()
 {
-    OP_LOGD(nodeName.c_str(), "Enter CheckInputDtype.");
+    OP_LOGD(context_->GetNodeName(), "Enter CheckInputDtype.");
     std::vector<ge::DataType> supportedXDtypes = {ge::DT_FLOAT16, ge::DT_BF16};
     std::vector<ge::DataType> supportedGammaDtypes = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
 
@@ -179,7 +167,7 @@ bool AddRmsNormDynamicMxQuantTiling::CheckInputDtype()
 
     // x1 and x2 must have same dtype
     if (x1Dtype != x2Dtype) {
-        OP_LOGE(nodeName.c_str(), "Input x1/x2 dtype should be equal.");
+        OP_LOGE(context_->GetNodeName(), "Input x1/x2 dtype should be equal.");
         return false;
     }
     // x dtype must be FP16 or BF16
@@ -191,7 +179,7 @@ bool AddRmsNormDynamicMxQuantTiling::CheckInputDtype()
         }
     }
     if (!xValid) {
-        OP_LOGE(nodeName.c_str(), "Input x1/x2 dtype should be float16 or bfloat16.");
+        OP_LOGE(context_->GetNodeName(), "Input x1/x2 dtype should be float16 or bfloat16.");
         return false;
     }
     // gamma must be FP16/BF16/FP32
@@ -203,7 +191,7 @@ bool AddRmsNormDynamicMxQuantTiling::CheckInputDtype()
         }
     }
     if (!gammaValid) {
-        OP_LOGE(nodeName.c_str(), "Input gamma dtype should be float16, bfloat16 or float32.");
+        OP_LOGE(context_->GetNodeName(), "Input gamma dtype should be float16, bfloat16 or float32.");
         return false;
     }
 
@@ -215,9 +203,9 @@ bool AddRmsNormDynamicMxQuantTiling::CheckInputDtype()
     return true;
 }
 
-bool AddRmsNormDynamicMxQuantTiling::CheckOutputDtype()
+bool AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckOutputDtype()
 {
-    OP_LOGD(nodeName.c_str(), "Enter CheckOutputDtype.");
+    OP_LOGD(context_->GetNodeName(), "Enter CheckOutputDtype.");
     std::vector<ge::DataType> supportedYDtypes = {
         ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2,
         ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2
@@ -232,7 +220,7 @@ bool AddRmsNormDynamicMxQuantTiling::CheckOutputDtype()
         }
     }
     if (!yValid) {
-        OP_LOGE(nodeName.c_str(), "Output y dtype should be FP4_E2M1/E1M2 or FP8_E4M3FN/E5M2.");
+        OP_LOGE(context_->GetNodeName(), "Output y dtype should be FP4_E2M1/E1M2 or FP8_E4M3FN/E5M2.");
         return false;
     }
 
@@ -240,9 +228,9 @@ bool AddRmsNormDynamicMxQuantTiling::CheckOutputDtype()
     return true;
 }
 
-bool AddRmsNormDynamicMxQuantTiling::CheckMxQuantParams()
+bool AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckMxQuantParams()
 {
-    OP_LOGD(nodeName.c_str(), "Enter CheckMxQuantParams.");
+    OP_LOGD(context_->GetNodeName(), "Enter CheckMxQuantParams.");
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
 
@@ -254,14 +242,14 @@ bool AddRmsNormDynamicMxQuantTiling::CheckMxQuantParams()
 
     OP_CHECK_IF(
         (rm == MxRoundMode::UNDEFINED),
-        OP_LOGE(nodeName.c_str(),
+        OP_LOGE(context_->GetNodeName(),
                 "invalid round_mode:%s; round_mode should be one of {rint, floor, round}", roundModeStr),
         return false);
 
     // FP8输出类型仅支持rint
     OP_CHECK_IF(
         (Y_SUPPORT_DTYPE_FP8_SET.count(yDtype_) != 0 && rm != MxRoundMode::RINT),
-        OP_LOGE(nodeName.c_str(),
+        OP_LOGE(context_->GetNodeName(),
                 "When output y's data type is FLOAT8_E4M3FN/FLOAT8_E5M2, round_mode:[%s] only support rint, "
                 "please check.",
                 roundModeStr),
@@ -275,7 +263,7 @@ bool AddRmsNormDynamicMxQuantTiling::CheckMxQuantParams()
             (yDtype_ == ge::DT_FLOAT4_E1M2 && dstType != DST_TYPE_E1M2) ||
             (yDtype_ == ge::DT_FLOAT8_E4M3FN && dstType != DST_TYPE_E4M3FN) ||
             (yDtype_ == ge::DT_FLOAT8_E5M2 && dstType != DST_TYPE_E5M2)) {
-            OP_LOGE(nodeName.c_str(),
+            OP_LOGE(context_->GetNodeName(),
                     "y's data type and dst_type is not corresponded. "
                     "FLOAT4_E2M1/FLOAT4_E1M2/FLOAT8_E4M3FN/FLOAT8_E5M2 correspond to dst_type: 40/41/36/35.");
             return false;
@@ -287,11 +275,11 @@ bool AddRmsNormDynamicMxQuantTiling::CheckMxQuantParams()
     if (quantAlgPtr != nullptr) {
         int64_t quantAlg = *quantAlgPtr;
         if (quantAlg < 0 || quantAlg > 1) {
-            OP_LOGE(nodeName.c_str(), "The quant_alg[%ld] should be 0 or 1.", quantAlg);
+            OP_LOGE(context_->GetNodeName(), "The quant_alg[%ld] should be 0 or 1.", quantAlg);
             return false;
         }
         if (quantAlg == 1 && Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
-            OP_LOGE(nodeName.c_str(),
+            OP_LOGE(context_->GetNodeName(),
                     "When y's data type is FLOAT4_E2M1/FLOAT4_E1M2, quant_alg must be set to 0.");
             return false;
         }
@@ -302,7 +290,7 @@ bool AddRmsNormDynamicMxQuantTiling::CheckMxQuantParams()
         const gert::Shape x1Shape = context_->GetInputShape(X1_INDEX)->GetStorageShape();
         size_t lastDim = x1Shape.GetDimNum() - 1;
         if (x1Shape.GetDim(lastDim) % NUM_TWO != 0) {
-            OP_LOGE(nodeName.c_str(),
+            OP_LOGE(context_->GetNodeName(),
                     "When output y's data type is FLOAT4_E2M1/FLOAT4_E1M2, "
                     "the last axis of x should be even, but got %ld.",
                     x1Shape.GetDim(lastDim));
@@ -323,12 +311,12 @@ bool AddRmsNormDynamicMxQuantTiling::CheckMxQuantParams()
     return true;
 }
 
-bool AddRmsNormDynamicMxQuantTiling::CheckMxScaleShape()
+bool AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckMxScaleShape()
 {
-    OP_LOGD(nodeName.c_str(), "Enter CheckMxScaleShape.");
+    OP_LOGD(context_->GetNodeName(), "Enter CheckMxScaleShape.");
     const gert::StorageShape* x1ShapePtr = context_->GetInputShape(X1_INDEX);
     const gert::StorageShape* mxscaleShapePtr = context_->GetOutputShape(MXSCALE_INDEX);
-    OP_CHECK_IF(mxscaleShapePtr == nullptr, OP_LOGE(nodeName.c_str(), "mxscale output shape is null."), return false);
+    OP_CHECK_IF(mxscaleShapePtr == nullptr, OP_LOGE(context_->GetNodeName(), "mxscale output shape is null."), return false);
 
     const gert::Shape x1Shape = x1ShapePtr->GetStorageShape();
     const gert::Shape mxscaleShape = mxscaleShapePtr->GetStorageShape();
@@ -339,7 +327,7 @@ bool AddRmsNormDynamicMxQuantTiling::CheckMxScaleShape()
 
     // mxscale rank必须等于xRank - gammaRank + 2
     if (mxscaleRank != xRank - gammaRank + 2) {
-        OP_LOGE(nodeName.c_str(),
+        OP_LOGE(context_->GetNodeName(),
                 "Output mxscale rank [%zu] should be equal to xRank - gammaRank + 2 [%zu].",
                 mxscaleRank, xRank - gammaRank + 2);
         return false;
@@ -348,7 +336,7 @@ bool AddRmsNormDynamicMxQuantTiling::CheckMxScaleShape()
     // A维度必须一致
     for (size_t i = 0; i < xRank - gammaRank; i++) {
         if (mxscaleShape.GetDim(i) != x1Shape.GetDim(i)) {
-            OP_LOGE(nodeName.c_str(),
+            OP_LOGE(context_->GetNodeName(),
                     "mxscale shape dim[%zu]=%ld should match x1 shape dim[%zu]=%ld.",
                     i, mxscaleShape.GetDim(i), i, x1Shape.GetDim(i));
             return false;
@@ -359,13 +347,13 @@ bool AddRmsNormDynamicMxQuantTiling::CheckMxScaleShape()
     uint64_t expectedLastDim = Ops::Base::CeilDiv(
         Ops::Base::CeilDiv(numCol_, static_cast<uint64_t>(MX_BLOCK_SIZE_32)), static_cast<uint64_t>(NUM_TWO));
     if (mxscaleShape.GetDim(mxscaleRank - 2) != expectedLastDim) {
-        OP_LOGE(nodeName.c_str(),
+        OP_LOGE(context_->GetNodeName(),
                 "mxscale -2last dim[%ld] should be CeilDiv(CeilDiv(R=%ld, 32), 2) = %ld.",
                 mxscaleShape.GetDim(mxscaleRank - 2), numCol_, expectedLastDim);
         return false;
     }
     if (mxscaleShape.GetDim(mxscaleRank - 1) != 2) {
-        OP_LOGE(nodeName.c_str(),
+        OP_LOGE(context_->GetNodeName(),
                 "mxscale last dim[%ld] should be 2.",
                 mxscaleShape.GetDim(mxscaleRank - 1), 2);
         return false;
@@ -374,9 +362,9 @@ bool AddRmsNormDynamicMxQuantTiling::CheckMxScaleShape()
     return true;
 }
 
-ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetInputParams()
+ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::SetInputParams()
 {
-    OP_LOGD(nodeName.c_str(), "Enter SetInputParams.");
+    OP_LOGD(context_->GetNodeName(), "Enter SetInputParams.");
     // Compute numRow (A) and numCol (R) from shapes
     const gert::Shape x1Shape = context_->GetInputShape(X1_INDEX)->GetStorageShape();
     const gert::Shape gammaShape = context_->GetInputShape(GAMMA_INDEX)->GetStorageShape();
@@ -428,131 +416,33 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetInputParams()
     return ge::GRAPH_SUCCESS;
 }
 
-/**
- * @brief Compute total UB usage for given rowFactor (A rows per UB iteration)
- * Buffer allocation follows the design document strictly:
- *   InQue: x1_Q, x2_Q, gamma_Q, beta_Q
- *   OutQue: x_Q, rstd_Q, mxscale_Q, y_Q
- *   TmpBuffer: x_tmp, binAdd_tmp, Max_tmp, Half_tmp
- */
-uint64_t AddRmsNormDynamicMxQuantTiling::CalUBTotalSize()
-{
-    uint64_t R = numCol_;
-    uint64_t R_Align = numColAlign_;
-
-    // y buffer per row (depends on FP4 vs FP8 output)
-    // uint64_t yBufPerRow = GetYBufPerRow(R, dstType_);
-
-    // mxscale buffer per row: CeilAlign(CeilDiv(R, 32), 32) * FP8_SIZE
-    uint64_t mxscaleBufPerRow = mxScaleSize_ * xDtypeSize_;
-
-    // binAdd buffer per row
-    uint64_t vlfp32 = vecLengthFP32_;
-    uint64_t ubfp32 = ubBlockSize_ / FP32_SIZE;
-    uint64_t binAddBufPerRow = Ops::Base::CeilAlign(
-        Ops::Base::CeilDiv(binAddQuotient_, vlfp32), ubfp32) * FP32_SIZE;
-
-    // Max_tmp and Half_tmp per row: CeilDiv(R, 32) * B16_SIZE, 32-byte aligned
-    uint64_t maxTmpPerRow = Ops::Base::CeilAlign(blockNumInColAxis_ * xDtypeSize_, ubBlockSize_);
-    uint64_t halfTmpPerRow = maxTmpPerRow;
-
-    // InQue
-    uint64_t x1Buf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
-    uint64_t x2Buf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
-
-    // uint64_t normYBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
-
-    // OutQue
-    uint64_t yBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align, ubBlockSize_);
-    uint64_t xOutBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
-    uint64_t mxscaleBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(mxscaleBufPerRow, ubBlockSize_);
-    uint64_t rstdBuf = 0;
-    if (rstdFlag_) {
-        rstdBuf = DOUBLE_BUFFER * FP32_SIZE;
-    }
-
-    // TmpBuffer
-    uint64_t xTmpBuf = Ops::Base::CeilAlign(R_Align * FP32_SIZE, ubBlockSize_); // dui
-    uint64_t binAddBuf = Ops::Base::CeilAlign(binAddBufPerRow, ubBlockSize_);  // dui
-    uint64_t xReduceBuff = FP32_SIZE;  // dui
-
-    uint64_t maxTmpBuf = maxTmpPerRow;
-    uint64_t halfTmpBuf = halfTmpPerRow;
-
-    uint64_t total = x1Buf + x2Buf +
-                     yBuf + xOutBuf + mxscaleBuf + rstdBuf +
-                     xTmpBuf + binAddBuf + xReduceBuff + maxTmpBuf + halfTmpBuf;
-
-    return total;
-}
-
-ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetTilingParams()
-{
-    OP_LOGD(nodeName.c_str(), "Enter SetTilingParams.");
-
-    // Binary add quotient: power of 2 <= numColAlign
-    if (numColAlign_ == 0) {
-        binAddQuotient_ = 1;
-    } else {
-        binAddQuotient_ = 1UL << (ULONG_BIT_LEN - 1 - __builtin_clzl(numColAlign_));
-        if (binAddQuotient_ == numColAlign_) {
-            binAddQuotient_ /= NUM_TWO;
-        }
-    }
-
-    // Pre-reserve UB for rstd alignment padding
-    uint64_t rstdAlignReserve = rstdFlag_ ? (7 * DOUBLE_BUFFER * FP32_SIZE) : 0;
-    uint64_t binaryAddElemtMaxLen = vecLengthFP32_ * vecLengthFP32_ * NUM_TWO * NUM_TWO;
-
-    uint64_t gammaBuf = Ops::Base::CeilAlign(numCol_, ubBlockSize_ / gammaDtypeSize_) * gammaDtypeSize_;
-    uint64_t betaBuf = Ops::Base::CeilAlign(betaFlag_ * numCol_, ubBlockSize_ / gammaDtypeSize_) * gammaDtypeSize_;
-    uint64_t availableUb = maxUbSize_ - UB_RESERVE_FOR_RSTD_ALIGN - UB_RESERVE_FOR_OUTPUT_Y_ALIGN - gammaBuf - betaBuf;
-    uint64_t rowFactor = 0;
-
-    // Try R-full-load: find max rowFactor A that fits in UB
-    if (availableUb > 0 && numColAlign_ <= binaryAddElemtMaxLen) {
-        rowFactor = availableUb / CalUBTotalSize();
-    }
-
-    if (rowFactor < 1) {
-        OP_LOGE(nodeName.c_str(), "Cannot fit even 1 row in UB for R-full-load. R=%lu.", numCol_);
-        return ge::GRAPH_FAILED;
-    }
-
-    rowFactor_ = std::min(rowFactor, blockFactor_);
-
-    OP_LOGI(nodeName.c_str(), "R-full-load: rowFactor=%lu, numCol=%lu, numColAlign=%lu.",
-            rowFactor_, numCol_, numColAlign_);
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus AddRmsNormDynamicMxQuantTiling::GetShapeAttrsInfo()
+ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::GetShapeAttrsInfo()
 {
     // Get vector/block sizes
     vecLengthFP32_ = Ops::Base::GetVRegSize(context_) / FP32_SIZE;
     ubBlockSize_ = Ops::Base::GetUbBlockSize(context_);
 
-    OP_LOGD(nodeName.c_str(), "Enter GetShapeAttrsInfo.");
-    OP_CHECK_IF(!CheckShapeNull(), OP_LOGE(nodeName.c_str(), "Required input is null."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckOptionalInput(), OP_LOGE(nodeName.c_str(), "Optional input check failed."),
+    OP_LOGD(context_->GetNodeName(), "Enter GetShapeAttrsInfo.");
+    OP_CHECK_IF(!CheckShapeNull(), OP_LOGE(context_->GetNodeName(), "Required input is null."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckOptionalInput(), OP_LOGE(context_->GetNodeName(), "Optional input check failed."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputShapeDim(), OP_LOGE(nodeName.c_str(), "Input shape dim invalid."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputShapeValue(), OP_LOGE(nodeName.c_str(), "Input shape value invalid."),
+    OP_CHECK_IF(!CheckInputShapeDim(), OP_LOGE(context_->GetNodeName(), "Input shape dim invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckInputShapeValue(), OP_LOGE(context_->GetNodeName(), "Input shape value invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputDtype(), OP_LOGE(nodeName.c_str(), "Input dtype invalid."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckOutputDtype(), OP_LOGE(nodeName.c_str(), "Output dtype invalid."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckMxQuantParams(), OP_LOGE(nodeName.c_str(), "MX quant params invalid."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(nodeName.c_str(), "SetInputParams failed."),
+    OP_CHECK_IF(!CheckInputDtype(), OP_LOGE(context_->GetNodeName(), "Input dtype invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckOutputDtype(), OP_LOGE(context_->GetNodeName(), "Output dtype invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckMxQuantParams(), OP_LOGE(context_->GetNodeName(), "MX quant params invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(context_->GetNodeName(), "SetInputParams failed."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckMxScaleShape(), OP_LOGE(nodeName.c_str(), "MxScale shape invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckMxScaleShape(), OP_LOGE(context_->GetNodeName(), "MxScale shape invalid."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AddRmsNormDynamicMxQuantTiling::GetPlatformInfo()
+ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::GetPlatformInfo()
 {
-    OP_LOGD(nodeName.c_str(), "Enter GetPlatformInfo.");
+    OP_LOGD(context_->GetNodeName(), "Enter GetPlatformInfo.");
     if (context_->GetCompileInfo() == nullptr) {
-        OP_LOGD(nodeName.c_str(), "CompileInfo is null, will re-get later.");
+        OP_LOGD(context_->GetNodeName(), "CompileInfo is null, will re-get later.");
         needGetCompileInfo_ = true;
     } else {
         auto compileInfo = reinterpret_cast<const AddRmsNormDynamicMxQuantCompileInfo*>(context_->GetCompileInfo());
@@ -563,156 +453,13 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool AddRmsNormDynamicMxQuantTiling::IsCapable()
+ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::GetWorkspaceSize()
 {
-    return true;
-}
-
-ge::graphStatus AddRmsNormDynamicMxQuantTiling::DoOpTiling()
-{
-    OP_LOGD(nodeName.c_str(), "Enter DoOpTiling.");
-    if (needGetCompileInfo_) {
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-        totalCoreNum_ = ascendcPlatform.GetCoreNumAiv();
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, maxUbSize_);
-    }
-
-    // Multi-core split on A axis
-    mPerCore_ = Ops::Base::CeilDiv(numRow_, totalCoreNum_);
-    usedCoreNum_ = Ops::Base::CeilDiv(numRow_, mPerCore_);
-    mLastCore_ = numRow_ - (usedCoreNum_ - 1) * mPerCore_;
-    blockFactor_ = mPerCore_;
-
-    // R-full-load tiling
-    ge::graphStatus res = SetTilingParams();
-    OP_CHECK_IF(ge::GRAPH_SUCCESS != res, , return res);
-
-    SetTilingData();
-    PrintTilingData();
-    return ge::GRAPH_SUCCESS;
-}
-
-void AddRmsNormDynamicMxQuantTiling::SetTilingData()
-{
-    // AddRmsNorm fields
-    tilingData.numRow = numRow_;
-    tilingData.numCol = numCol_;
-    tilingData.numColAlign = numColAlign_;
-    tilingData.blockFactor = blockFactor_;
-    tilingData.rowFactor = rowFactor_;
-    tilingData.binAddQuotient = binAddQuotient_;
-    tilingData.epsilon = epsilon_;
-    tilingData.avgFactor = avgFactor_;
-    // DynamicMxQuant fields
-    tilingData.roundMode = roundMode_;
-    tilingData.mxBlockSize = mxBlockSize_;
-    tilingData.scaleAlg = scaleAlg_;
-    tilingData.blockNumInColAxis = blockNumInColAxis_;
-    tilingData.dstStrideUbBlocks = dstStrideUbBlocks_;
-    tilingData.mxScaleSize = mxScaleSize_;
-    // Flags
-    tilingData.betaFlag = betaFlag_;
-    tilingData.rstdFlag = rstdFlag_;
-}
-
-void AddRmsNormDynamicMxQuantTiling::PrintTilingData()
-{
-    OP_LOGI(nodeName.c_str(),
-            "TilingData numRow: %lu, numCol: %lu, numColAlign: %lu, "
-            "blockFactor: %lu, rowFactor: %lu, binAddQuotient: %lu, "
-            "epsilon: %f, avgFactor: %f.",
-            tilingData.numRow, tilingData.numCol, tilingData.numColAlign,
-            tilingData.blockFactor, tilingData.rowFactor, tilingData.binAddQuotient,
-            tilingData.epsilon, tilingData.avgFactor);
-    OP_LOGI(nodeName.c_str(),
-            "TilingData roundMode: %ld, mxBlockSize: %ld, scaleAlg: %ld, "
-            "blockNumInColAxis: %ld, dstStrideUbBlocks: %ld, mxScaleSize: %ld, betaFlag: %u, rstdFlag: %u.",
-            tilingData.roundMode, tilingData.mxBlockSize,
-            tilingData.scaleAlg, tilingData.blockNumInColAxis,
-            tilingData.dstStrideUbBlocks, tilingData.mxScaleSize,
-            tilingData.betaFlag, tilingData.rstdFlag);
-}
-
-ge::graphStatus AddRmsNormDynamicMxQuantTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus AddRmsNormDynamicMxQuantTiling::GetWorkspaceSize()
-{
-    // R-full-load mode does not need workspace
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus AddRmsNormDynamicMxQuantTiling::PostTiling()
-{
-    OP_LOGD(nodeName.c_str(), "Tiling usedCoreNum is %lu.", usedCoreNum_);
-    context_->SetBlockDim(usedCoreNum_);
-
-    auto rawTilingData = context_->GetRawTilingData();
-    OP_CHECK_IF(
-        sizeof(tilingData) > rawTilingData->GetCapacity(),
-        OP_LOGE(
-            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu", sizeof(tilingData),
-            rawTilingData->GetCapacity()),
-        return ge::GRAPH_FAILED);
-    auto capSize = rawTilingData->GetCapacity();
-    void* ptrData = rawTilingData->GetData();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrData);
-    void* ptrStruct = static_cast<void*>(&tilingData);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrStruct);
-    OP_CHECK_IF(
-        memcpy_s(ptrData, capSize, ptrStruct, sizeof(tilingData)) != 0,
-        OP_LOGE(context_->GetNodeName(), "Set tiling data is failed!"), return ge::GRAPH_FAILED);
-    rawTilingData->SetDataSize(sizeof(tilingData));
-
-    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     fe::PlatFormInfos* platformInfoPtr = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
+    workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     return ge::GRAPH_SUCCESS;
 }
-
-uint64_t AddRmsNormDynamicMxQuantTiling::GetTilingKey() const
-{
-    // Tiling key:
-    OP_LOGD(nodeName.c_str(), "TilingKey is %lu.", TILING_KEY_FP8_R_FULL_LOAD);
-    return TILING_KEY_FP8_R_FULL_LOAD;
-}
-
-// ============================================================
-// Tiling entry functions
-// ============================================================
-static ge::graphStatus Tiling4AddRmsNormDynamicMxQuant(gert::TilingContext* context)
-{
-    OP_CHECK_IF(nullptr == context, OP_LOGE("AddRmsNormDynamicMxQuant", "Context is null"), return ge::GRAPH_FAILED);
-    OP_LOGI(context->GetNodeName(), "Enter Tiling4AddRmsNormDynamicMxQuant");
-
-    AddRmsNormDynamicMxQuantTiling tiling(context);
-    return tiling.DoTiling();
-}
-
-static ge::graphStatus TilingPrepare4AddRmsNormDynamicMxQuant(gert::TilingParseContext* context)
-{
-    OP_CHECK_IF(nullptr == context, OP_LOGE("AddRmsNormDynamicMxQuant", "Context is null"), return ge::GRAPH_FAILED);
-    OP_LOGD(context->GetNodeName(), "Enter TilingPrepare4AddRmsNormDynamicMxQuant.");
-
-    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "PlatformInfoPtr is null");
-
-    auto compileInfoPtr = context->GetCompiledInfo<AddRmsNormDynamicMxQuantCompileInfo>();
-    OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "CompileInfoPtr is null");
-
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    compileInfoPtr->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->totalUbSize);
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_OPTILING(AddRmsNormDynamicMxQuant)
-    .Tiling(Tiling4AddRmsNormDynamicMxQuant)
-    .TilingParse<AddRmsNormDynamicMxQuantCompileInfo>(TilingPrepare4AddRmsNormDynamicMxQuant);
 
 } // namespace optiling

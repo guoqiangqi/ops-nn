@@ -27,6 +27,8 @@
 #include "../op_kernel/arch35/add_rms_norm_dynamic_mx_quant_tiling_data.h"
 
 namespace optiling {
+static constexpr uint64_t ARND_R_FULL_LOAD_PRIORITY = 1000;
+
 struct AddRmsNormDynamicMxQuantCompileInfo {
     uint64_t totalCoreNum = 0;
     uint64_t totalUbSize = 0;
@@ -44,15 +46,19 @@ enum class MxRoundMode : int64_t {
 };
 
 // Tiling class using TilingBaseClass pattern
-class AddRmsNormDynamicMxQuantTiling : public Ops::NN::Optiling::TilingBaseClass {
+class AddRmsNormDynamicMxQuantRegbaseTilingBase : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit AddRmsNormDynamicMxQuantTiling(gert::TilingContext* tilingContext)
+    explicit AddRmsNormDynamicMxQuantRegbaseTilingBase(gert::TilingContext* tilingContext)
         : Ops::NN::Optiling::TilingBaseClass(tilingContext)
     {}
-    ~AddRmsNormDynamicMxQuantTiling() override {}
+    ~AddRmsNormDynamicMxQuantRegbaseTilingBase() override {}
 
-    const string nodeName = "AddRmsNormDynamicMxQuantTiling";
-    AddRmsNormDynamicMxQuantTilingData tilingData;
+    void Reset(gert::TilingContext* context) override
+    {
+        TilingBaseClass::Reset(context);
+    }
+
+    const string nodeName = "AddRmsNormDynamicMxQuantRegbaseTiling";
 
     // Validation
     bool CheckShapeNull();
@@ -64,25 +70,13 @@ public:
     bool CheckMxQuantParams();
     bool CheckMxScaleShape();
 
-    // Tiling computation
     ge::graphStatus SetInputParams();
-    uint64_t CalUBTotalSize();
-    ge::graphStatus SetTilingParams();
-    void SetTilingData();
-    void PrintTilingData();
-
     MxRoundMode ParseRoundMode(const std::string& roundMode);
-    uint64_t GetYBufPerRow(uint64_t numCol, int64_t dstType);
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus GetPlatformInfo() override;
-    bool IsCapable() override;
-    ge::graphStatus DoOpTiling() override;
-    ge::graphStatus DoLibApiTiling() override;
     ge::graphStatus GetWorkspaceSize() override;
-    ge::graphStatus PostTiling() override;
-    uint64_t GetTilingKey() const override;
 
 private:
     // Platform
@@ -129,9 +123,29 @@ private:
     uint32_t betaFlag_{0};
     uint32_t rstdFlag_{0};
     bool gammaIsFp32_{false};
+};
 
-    // Tiling key
-    uint64_t tilingKey_{0};
+class AddRmsNormDynamicMxQuantRFullLoadTiling : public AddRmsNormDynamicMxQuantRegbaseTilingBase {
+public:
+    explicit AddRmsNormDynamicMxQuantRFullLoadTiling(gert::TilingContext* context) : AddRmsNormDynamicMxQuantRegbaseTilingBase(context)
+    {}
+    ~AddRmsNormDynamicMxQuantRFullLoadTiling() override = default;
+    void Reset(gert::TilingContext* context) override
+    {
+        AddRmsNormDynamicMxQuantRegbaseTilingBase::Reset(context);
+    }
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus SetTilingParams();
+    uint64_t CalUBTotalSize();
+    void SetTilingData();
+    void PrintTilingData();
+private:
+    AddRmsNormDynamicMxQuantTilingData tilingData;
 };
 
 } // namespace optiling
