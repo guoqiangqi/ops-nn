@@ -56,7 +56,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void InplaceIndexFillSimt
     __gm__ INDEX_TYPE* indices, T_X fillValue, __gm__ T_X* x)
 {
     uint32_t threadIdx = Simt::GetThreadIdx();
-    uint32_t threadNum = Simt::GetBlockDim();
+    uint32_t threadNum = Simt::GetThreadNum();
 
     for (COM_T i = threadIdx; i < perBlockData; i += threadNum) {
         COM_T curIdx = i + curOffset;
