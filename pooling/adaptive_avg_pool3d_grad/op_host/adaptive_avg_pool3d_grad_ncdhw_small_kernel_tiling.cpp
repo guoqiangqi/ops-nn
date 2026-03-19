@@ -94,29 +94,29 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     // -----------------------------
     // 按 kernel 实际三条 queue 分别建模
     // inputQue_     : CopyIn 输出
-    // tansQue_       : TransInput 输出 + TransOut 输出
-    // tansOutQue_  : Compute 输出 / TransOut 输入
+    // transQue_       : TransInput 输出 + TransOut 输出
+    // transOutQue_  : Compute 输出 / TransOut 输入
     // -----------------------------
     const int64_t rawInputQueBufferSize =
         std::max(inputBytes, transInputBytes);
-    const int64_t rawtansQueBufferSize =
+    const int64_t rawtransQueBufferSize =
         std::max(transInputBytes, outputBytes);
-    const int64_t rawtansOutQueBufferSize =
+    const int64_t rawtransOutQueBufferSize =
         outputBytes;
 
     splitData.inputQueBufferSize =
         Ops::Base::CeilAlign(rawInputQueBufferSize, queueAlign);
-    splitData.tansQueBufferSize =
-        Ops::Base::CeilAlign(rawtansQueBufferSize, queueAlign);
-    splitData.tansOutQueBufferSize =
-        Ops::Base::CeilAlign(rawtansOutQueBufferSize, queueAlign);
+    splitData.transQueBufferSize =
+        Ops::Base::CeilAlign(rawtransQueBufferSize, queueAlign);
+    splitData.transOutQueBufferSize =
+        Ops::Base::CeilAlign(rawtransOutQueBufferSize, queueAlign);
 
     // 按 kernel 实际 InitBuffer 的三条 queue 计算总 UB
     splitData.totalBufferSize =
         BUFFER_NUM * (
             splitData.inputQueBufferSize +       // inputQue_
-            splitData.tansQueBufferSize +         // tansQue_
-            splitData.tansOutQueBufferSize      // tansOutQue_
+            splitData.transQueBufferSize +         // transQue_
+            splitData.transOutQueBufferSize      // transOutQue_
         );
 }
 
@@ -344,8 +344,8 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SetTilingData()
 
     // 新增：逐 queue 下发
     tilingData->inputQueBufferSize = splitData.inputQueBufferSize;
-    tilingData->tansQueBufferSize = splitData.tansQueBufferSize;
-    tilingData->tansOutQueBufferSize = splitData.tansOutQueBufferSize;
+    tilingData->transQueBufferSize = splitData.transQueBufferSize;
+    tilingData->transOutQueBufferSize = splitData.transOutQueBufferSize;
 
 }
 
