@@ -123,6 +123,7 @@ protected:
     void DynamicAdjustmentAlignDWH();
     void DoBlockTiling();
     void SetTilingData();
+    void PrintSplitData() const;
 
 public:
 

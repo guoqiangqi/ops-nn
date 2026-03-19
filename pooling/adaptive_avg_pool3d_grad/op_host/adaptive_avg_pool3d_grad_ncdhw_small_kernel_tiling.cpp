@@ -161,7 +161,7 @@ bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
     }
 
     // 仿 maxpool：高轴固定 full-lane，不按 NC tail 压小
-    splitData.highAxisInner = 1;
+    splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
     splitData.dOutputInner = 1;
     splitData.hOutputInner = 1;
     splitData.wOutputInner = std::min<int64_t>(gradOutputW, baseData.proDataNumInOneBeatT2);
@@ -371,6 +371,43 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SetTilingData()
     tilingData->inputQueBufferSize = splitData.inputQueBufferSize;
     tilingData->transQueBufferSize = splitData.transQueBufferSize;
     tilingData->transOutQueBufferSize = splitData.transOutQueBufferSize;
+}
+
+void AdaptiveAvgPool3dGradTilingBigKernel::PrintSplitData() const
+{
+    OP_LOGD("AdaptiveAvgPool3dGradNCDHW", "[AdaptiveAvgPool3dGradNCDHW] PrintSplitData start running");
+
+    std::ostringstream info;
+
+    info << "splitData.highAxisInner: " << splitData.highAxisInner << std::endl;
+    info << "splitData.highAxisTail: " << splitData.highAxisTail << std::endl;
+    info << "splitData.highAxisOuter: " << splitData.highAxisOuter << std::endl;
+
+    info << "splitData.hOutputInner: " << splitData.hOutputInner << std::endl;
+    info << "splitData.hOutputTail: " << splitData.hOutputTail << std::endl;
+    info << "splitData.hOutputOuter: " << splitData.hOutputOuter << std::endl;
+
+    info << "splitData.wOutputInner: " << splitData.wOutputInner << std::endl;
+    info << "splitData.wOutputTail: " << splitData.wOutputTail << std::endl;
+    info << "splitData.wOutputOuter: " << splitData.wOutputOuter << std::endl;
+
+    info << "splitData.dOutputInner: " << splitData.dOutputInner << std::endl;
+    info << "splitData.dOutputTail: " << splitData.dOutputTail << std::endl;
+    info << "splitData.dOutputOuter: " << splitData.dOutputOuter << std::endl;
+
+    info << "splitData.normalCoreProcessNum: " << splitData.normalCoreProcessNum << std::endl;
+    info << "splitData.tailCoreProcessNum: " << splitData.tailCoreProcessNum << std::endl;
+    info << "splitData.usedCoreNum: " << splitData.usedCoreNum << std::endl;
+    info << "splitData.totalBaseBlockNum: " << splitData.totalBaseBlockNum << std::endl;
+
+    info << "splitData.inputQueBufferSize: " << splitData.inputQueBufferSize << std::endl;
+    info << "splitData.transQueBufferSize: " << splitData.transQueBufferSize << std::endl;
+    info << "splitData.transOutQueBufferSize: " << splitData.transOutQueBufferSize << std::endl;
+    info << "splitData.transOutQueBufferSize: " << splitData.transOutQueBufferSize << std::endl;
+    info << "computeSrcBufferSize: " << computeSrcBufferSize << std::endl;
+    info << "computeAccumBufferSize: " << computeAccumBufferSize << std::endl;
+
+    OP_LOGI("AdaptiveAvgPool3dGradNCDHW", "%s", info.str().c_str());
 }
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::DoOpTiling()
