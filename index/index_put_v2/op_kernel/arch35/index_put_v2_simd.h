@@ -112,7 +112,7 @@ template <typename TX, typename TIDX>
 __aicore__ inline void IndexPutV2Simd<TX, TIDX>::GetIndices()
 {
     for (uint32_t i = 0; i < tilingData_->indexedDimNum; ++i) {
-        indicesGM_.SetGlobalBuffer(inputList_.GetDataPtr<TIDX>(i));
+        indicesGM_.SetGlobalBuffer(indicesList_.GetDataPtr<TIDX>(i));
         LocalTensor<TIDX> tmpLocal = indicesQue_.AllocTensor<TIDX>();
         CopyInIndices(tmpLocal, indicesGM_, indicesOffsetBase_, 1, tilingData_->rowsFactor); // 每次搬入rowsFactor组索引
     }
