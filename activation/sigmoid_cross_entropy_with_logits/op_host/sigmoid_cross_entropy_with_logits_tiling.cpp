@@ -50,7 +50,9 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 static void ComputeCoreDetail(uint64_t coreBlockNum, uint32_t tileBlockNum, uint32_t inputBytes, 
                              uint32_t tileDataNum, uint32_t& finalTileNum, uint32_t& tailDataNum)
 {
-    if (tileBlockNum == 0) return;
+    if (tileBlockNum == 0 || inputBytes == 0) {
+        return;
+    }
     
     uint32_t coreTileNum = static_cast<uint32_t>(coreBlockNum / tileBlockNum);
     finalTileNum = ((coreBlockNum % tileBlockNum) == 0) ? coreTileNum : (coreTileNum + 1);
@@ -66,6 +68,10 @@ static void DoTilingCompute(SigmoidCrossEntropyWithLogitsTilingData* tiling, uin
                             uint64_t ubSize, int64_t coreNum, uint32_t inputBytes)
 {
     // 1. 计算 UB 可容纳的 block 数
+    if (inputBytes == 0) {
+        return;
+    }
+    
     uint32_t ubDataNumber = 8U; 
     uint64_t tmp = (ubSize / BLOCK_SIZE / BUFFER_NUM);
     uint32_t tileBlockNum = (tmp > ubDataNumber) ? static_cast<uint32_t>(tmp / ubDataNumber) : 1U;
