@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include "common/inc/error_util.h"
 #include <iostream>
 #include "es_nn_ops.h"
 #include "es_math_ops.h"
@@ -21,6 +22,7 @@
 #include "ge/ge_utils.h"
 #include "platform/platform_info.h"
 #include "adaptive_avg_pool2d_pass.h"
+#include <graph/gnode.h>
 using namespace ge;
 using namespace fusion;
 
@@ -43,6 +45,7 @@ using namespace fusion;
  * 
  * @return vector<FusionPattern*> All valid patterns.
  */
+namespace ops {
 namespace {
 const string PATTERN_FUSEDNODE = "AdaptiveAvgPool2d";
 const string FUSED_NODE = "AdaptiveAvgPool2d";
@@ -67,24 +70,24 @@ const vector<string> BMM_FP32_UNSUPPORT_PLATFORM_PATTERN = {"Ascend310", "Ascend
 const vector<string> ADA_AVG_POOL3D_UNSUPPORT_PLATFORM_PATTERN = {"Ascend310", "Ascend910"};
 }  // namespace
 
-class __attribute__((visibility("default"))) AdaptiveAvgPool2dPass : public DecomposePass {
+class __attribute__((visibility("default"))) AdaptiveAvgPool2dFusionPass : public DecomposePass {
 public:
-    AdaptiveAvgPool2dPass(const std::vector<AscendString> &op_types) : DecomposePass(op_types) {}
+    AdaptiveAvgPool2dFusionPass(const std::vector<AscendString> &op_types) : DecomposePass(op_types) {}
 
 protected:
     bool IsTargetPlatform(){
- 	    //  PlatformInfo platform_info;
- 	    //  OptionalInfo optional_info;
- 	    //  const string soc = platform_info.str_info.short_soc_version;
- 	    //  bool is_platform910B = soc == "Ascend910B";
+ 	     PlatformInfo platform_info;
+ 	     OptionalInfo optional_info;
+ 	     const string soc = platform_info.str_info.short_soc_version;
+ 	     bool is_platform910B = soc == "Ascend910B";
  	     return true;
  	 }
 
     // 判断图中类型符合op_types（此为Conv2D）的节点matched_node，是否满足groups不为1且数据格式为NCHW，并保存相关属性
-    bool MeetRequirements(const GNode &matched_node) override {
-        std::cout << "Define MeetRequirements for AdaptiveAvgPool2dPass" << std::endl;
-        if (!IsTargetPlatform()) {
- 	         return false;
+    bool AdaptiveAvgPool2dFusionPass::MeetRequirements(const GNode &matched_node) {
+        std::cout << "Define MeetRequirements for AdaptiveAvgPool2dFusionPass" << std::endl;
+            if (!IsTargetPlatform()) {
+ 	        return false;
  	     }
         return true;
     }
@@ -104,50 +107,47 @@ protected:
     上图为Replacement定义的replacement结构
     通过此处定义的replacement替换图中类型在op_types中且MeetRequirements为True的节点
     */
-    GraphUniqPtr Replacement(const GNode &matched_node) override {
-        std::cout << "Define Replacement for AdaptiveAvgPool2dPass" << std::endl;
+    GraphUniqPtr AdaptiveAvgPool2dFusionPass::Replacement(const GNode &matched_node) {
+        std::cout << "Define Replacement for AdaptiveAvgPool2dFusionPass" << std::endl;
         std::vector<int64_t> output_size;
         if (matched_node.GetAttr("output_size", output_size) != GRAPH_SUCCESS) {
             std::cout << "Get attributes failed" << std::endl;
             return nullptr;
         }
-        std::vector<Shape> input_shapes;
-        auto replacement_graph_builder = es::EsGraphBuilder("replacement");
-        TensorDesc adapive_avg_pool_input0_desc;
- 	    matched_node.node.GetInputDesc(0, adapive_avg_pool_input0_desc);
-        std::vector<int64_t> inputShape;
-        adaptive_avg_pool_input0_desc.GetShape().GetDims(inputShape);
+        TensorDesc input_tensor_desc;
+        matched_node.GetInputDesc(0, input_tensor_desc);
 
         vector<int64_t> unsqueezeAxes = {DIM2};
-        if (inputShape.size() == CHW_DIM) {
+        if (input_tensor_desc.GetShape().GetDimNum() == CHW_DIM) {
             unsqueezeAxes = {DIM0, DIM2};
         }
+        auto replacement_graph_builder = es::EsGraphBuilder("replacement");
         auto input_tensors = replacement_graph_builder.CreateInputs<1>();
-        auto unsqueeze_tensor = es::Unsqueeze(input_tensors, unsqueezeAxes);
+
+        auto unsqueeze_tensor = es::Unsqueeze(input_tensors[0], unsqueezeAxes);
 
         vector<int64_t> beforePermValue = {DIM0, DIM2, DIM3, DIM4, DIM1};
-        auto transpose1_tensor = es::Transpose(unsqueeze_tensor, beforePermValue);
+        vector<int64_t> dims = {5};
+        auto beforePermValuetensor = replacement_graph_builder.CreateConst(beforePermValue, dims).SetDataType(DataType::DT_INT64);
+        auto transpose1_tensor = es::Transpose(unsqueeze_tensor, beforePermValuetensor);
 
         vector<int64_t> newOutputSize = {1, output_size[DIM0], output_size[DIM1]};
         auto adaptive_avg_pool3d_tensor = es::AdaptiveAvgPool3d(transpose1_tensor, newOutputSize);
 
         vector<int64_t> afterPermValue = {DIM0, DIM4, DIM1, DIM2, DIM3};
-        auto transpose2_tensor = es::Transpose(adaptive_avg_pool3d_tensor, afterPermValue);
+        auto afterPermValuetensor = replacement_graph_builder.CreateConst(afterPermValue, dims).SetDataType(DataType::DT_INT64);
+        auto transpose2_tensor = es::Transpose(adaptive_avg_pool3d_tensor, afterPermValuetensor);
 
         vector<int64_t> squeezeAxes = {DIM2};
-        if (inputShape.size() == CHW_DIM) {
+        if (input_tensor_desc.GetShape().GetDimNum() == CHW_DIM) {
             squeezeAxes = {DIM0, DIM2};
         }
         auto squeeze_tensor = es::Squeeze(transpose2_tensor, squeezeAxes);
         auto replace_graph = replacement_graph_builder.BuildAndReset({squeeze_tensor});
 
-        // 当前pass注册在after infershape阶段，需要自行保证替换部分的shape连续
-        bool is_support = InferShapeAndCheckSupport(matched_node, *replace_graph);
-        if (!is_support) {
-            return nullptr;
-        }
         return replace_graph;
     }
 };
 
-REG_DECOMPOSE_PASS(AdaptiveAvgPool2dPass, {"AdaptiveAvgPool2d"}).Stage(CustomPassStage::kAfterInferShape);
+REG_DECOMPOSE_PASS(AdaptiveAvgPool2dFusionPass, {"AdaptiveAvgPool2d"}).Stage(CustomPassStage::kBeforeInferShape);    
+} //namespace ops

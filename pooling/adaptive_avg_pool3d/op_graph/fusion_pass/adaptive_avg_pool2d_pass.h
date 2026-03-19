@@ -7,8 +7,8 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "platform/platform_info.h"
+#include "ge/fusion/pass/decompose_pass.h"
 
 #ifndef NN_ADAPTIVE_AVG_POOL2D_FUSION_PASS_H
 #define NN_ADAPTIVE_AVG_POOL2D_FUSION_PASS_H
@@ -18,10 +18,11 @@ using namespace fe;
 using namespace fusion;
 
 class __attribute__((visibility("default"))) AdaptiveAvgPool2dPass : public DecomposePass {
-    protected:
-    std::vector<PatternUniqPtr> Patterns() override;
-    bool MeetRequirements(const std::unique_ptr<MatchResult> &match_result) override;
-    std::unique_ptr<Graph> Replacement(const std::unique_ptr<MatchResult> &match_result) override;
+public:
+    AdaptiveAvgPool2dPass(const std::vector<AscendString> &op_types) : DecomposePass(op_types) {}
+protected:
+    bool MeetRequirements(const GNode &match_node) override;
+    std::unique_ptr<Graph> Replacement(const GNode &match_node) override;
 };
 }//namespace ops
 #endif // NN_ADAPTIVE_AVG_POOL2D_FUSION_PASS_H
