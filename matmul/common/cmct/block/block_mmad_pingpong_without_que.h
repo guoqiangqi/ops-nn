@@ -97,6 +97,7 @@ public:
     constexpr static int32_t C0_SIZE = AscendC::AuxGetC0Size<typename AType::T>();
     constexpr static int32_t BIAS_C0 = AscendC::AuxGetC0Size<typename BiasType::T>();
     constexpr static uint64_t halfL0Size_ = L0AUF_SIZE / BUFFER_NUM / sizeof(A_T);
+    constexpr static uint64_t HALF_L1_SIZE = AscendC::TOTAL_L1_SIZE / DOUBLE_BUFFER_COUNT / sizeof(A_T);
     // Set unitflag state: 3 = final accumulation, 2 = non-final accumulation
     constexpr static uint32_t FINAL_ACCUMULATION = 3;
     constexpr static uint32_t NON_FINAL_ACCUMULATION = 2;
@@ -699,7 +700,7 @@ public:
         mmadParams.m = curML0;
         mmadParams.n = curNL0;
         mmadParams.disableGemv = true;
-        AscendC::LocalTensor<Bias_T> biasL1LocalInit = l1Local_.template ReinterpretCast<Bias_T>();
+        AscendC::LocalTensor<Bias_T> biasL1LocalInit;
         AscendC::LocalTensor<B_T> bl1Local;
         uint64_t kl1Offset = 0;
         uint64_t l0cOffset = (l0cPingPong_ & 0x1) * HALF_L0C_SIZE;
@@ -730,18 +731,25 @@ public:
             // A搬运数据到L1，开启4buffer
             uint64_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
             uint64_t offsetA = AType::isTrans ? kL1OffsetLength * m_ : kL1OffsetLength;
-            uint64_t offsetAl1 = biasL1Offset_ + aL1OneBuffer_ * l1BufId;
+            uint64_t offsetAl1 = (DispatchPolicy::fullLoadMode == 0 && l1BufNum_ == DOUBLE_BUFFER_COUNT) ?
+                                 (HALF_L1_SIZE * l1BufId) :
+                                 (biasL1Offset_ + aL1OneBuffer_ * l1BufId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             uint64_t biasBufId = abL1LoopCnt_ & 0x1;
 
             CopyInA1(aGlobal[offsetA], l1Local_[offsetAl1], curML1, curKL1);
             if constexpr (DispatchPolicy::fullLoadMode == 0) {
                 if (isBias_ && iter0 == 0) {
-                    biasL1Local = biasL1LocalInit[nL1_ * l1BufId];
+                    biasL1LocalInit = l1Local_[(l1BufNum_ == DOUBLE_BUFFER_COUNT) ?
+                        HALF_L1_SIZE * l1BufId + aL1OneBuffer_ + bL1OneBuffer_ : 0].template ReinterpretCast<Bias_T>();
+                    biasL1Local = biasL1LocalInit[(l1BufNum_ == DOUBLE_BUFFER_COUNT) ? 0 : nL1_ * l1BufId];
                     CopyInC1(biasGlobal, biasL1Local, curNL1);
                 }
                 // B搬运数据到L1，开启4buffer
-                bl1Local = l1Local_[bL1Init_ + bL1OneBuffer_ * l1BufId];
+                uint64_t offsetBl1 = (l1BufNum_ == DOUBLE_BUFFER_COUNT) ?
+                                     (HALF_L1_SIZE * l1BufId + aL1OneBuffer_) :
+                                     (bL1Init_ + bL1OneBuffer_ * l1BufId);
+                bl1Local = l1Local_[offsetBl1];
                 uint64_t offsetB = BType::isTrans ? kL1OffsetLength : kL1OffsetLength * n_;
                 if constexpr (LayoutB == CubeFormat::NZ) {
                     if constexpr (BType::isTrans) {
@@ -755,6 +763,7 @@ public:
             } else {
                 bl1Local = l1Local_[bL1Init_];
                 kl1Offset = kL1OffsetLength;
+                biasL1LocalInit = l1Local_.template ReinterpretCast<Bias_T>();
                 biasL1Local = biasL1LocalInit[nL1Offset];
                 kbL1Size = kAlign_;
             }
