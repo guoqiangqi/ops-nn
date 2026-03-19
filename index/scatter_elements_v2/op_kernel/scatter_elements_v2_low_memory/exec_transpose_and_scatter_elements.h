@@ -68,53 +68,6 @@ public:
     __aicore__ inline void ProcessMiddleDim() {
         if (this->batchSize == 1) {
             this->ProcessMiddleDimBatchSizeOne();
-            // 调试代码
-            // using V = typename std::conditional<
-            //         std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
-            //         half,
-            //         T
-            //         >::type;
-            // ScatterElementsV2NS::TransposeTileForward<T, V, T> transposeVarTileForward;
-            // if (this->xDim0 <= 128) {
-            //     this->InitGatherIndices<V>(this->xDim0, 0);
-            // }
-            // uint32_t coreId = 0;
-            // transposeVarTileForward.SetCoreId(&coreId);
-            // transposeVarTileForward.Init(this->xGm, this->updatesGm, this->allUbLocal);
-            // transposeVarTileForward.SetShape(this->xDim0, this->xDim1, 0, this->xDim1);
-            // transposeVarTileForward.SetCoreNums(this->coreNums);
-            // transposeVarTileForward.SetGatherIndicesId(0);
-            // transposeVarTileForward.Process();
-
-            // if (GetBlockIdx() == 0) {
-            //     auto srcLocal = this->allUbLocal.template ReinterpretCast<float>(); // 32(10), 32(10)
-            //     auto dstLocal = this->allUbLocal[32 * 32 * 4].template ReinterpretCast<float>();
-            //     CreateVecIndex(srcLocal, (float)0, 32 * 32);
-            //     PIPE_V_S();
-            //     for (uint32_t i = 0; i < 32 ; i++) {
-            //         for (uint32_t j = 0; j < 32; j++) {
-            //             PRINTF("%f ", srcLocal.GetValue(i * 32 + j));
-            //         }
-            //         PRINTF("\n");
-            //     }
-            //     PRINTF("==================================================\n");
-            //     DataCopyParams copyParams{
-            //         1,
-            //         static_cast<uint16_t>(10 * 32 * 4 / 32),
-            //         (32 - 10) * 32 * 4 / 32,
-            //         0
-            //     };
-            //     DataCopy(dstLocal, srcLocal, copyParams);
-            //     PIPE_V_S();
-            //     for (uint32_t i = 0; i < 32 ; i++) {
-            //         for (uint32_t j = 0; j < 32; j++) {
-            //             PRINTF("%f ", dstLocal.GetValue(i * 32 + j));
-            //         }
-            //         PRINTF("\n");
-            //     }
-            //     PRINTF("==================================================\n");
-            // }
-
 
         } else {
             this->ProcessMiddleDimBatchSizeMore();
@@ -256,7 +209,7 @@ public:
             initGatherOffset.SetCoreNums(this->coreNums);
             initGatherOffset.ProcessUnPad();
 
-            transposeVarTileForward.SetGatherOffset(0, offsetGmTensor);
+            transposeVarTileForward.SetGatherOffset(offsetGmTensor);
         }
         if (this->indicesDim0 <= 128) {
             InitGatherOffset<int32_t> initGatherOffset;
@@ -275,7 +228,7 @@ public:
             initGatherOffset.SetCoreNums(this->coreNums);
             initGatherOffset.ProcessUnPad();
 
-            transposeIndicesTileForward.SetGatherOffset(1, offsetGmTensor);
+            transposeIndicesTileForward.SetGatherOffset(offsetGmTensor);
         }
         if constexpr (!IsScalar) {
             if (this->updatesDim0 <= 128) {
@@ -295,7 +248,7 @@ public:
                 initGatherOffset.SetCoreNums(this->coreNums);
                 initGatherOffset.ProcessUnPad();
 
-                transposeUpdatesTileForward.SetGatherOffset(2, offsetGmTensor);
+                transposeUpdatesTileForward.SetGatherOffset(offsetGmTensor);
             }
         }
         SyncAll();
@@ -319,12 +272,14 @@ public:
             transposeVarTileForward.Init(this->xGm, xDstGm, this->allUbLocal);
             transposeVarTileForward.SetShape(this->xDim0, this->xDim1, i * partSize, tileSize);
             transposeVarTileForward.SetCoreNums(this->coreNums);
+            transposeVarTileForward.SetIsForward(true);
             transposeVarTileForward.Process();
             // 转置indices
             transposeIndicesTileForward.SetCoreId(&coreId);
             transposeIndicesTileForward.Init(this->indicesGm, indicesDstGm, this->allUbLocal);
             transposeIndicesTileForward.SetShape(this->indicesDim0, this->indicesDim1, i * partSize, tileSize);
             transposeIndicesTileForward.SetCoreNums(this->coreNums);
+            transposeIndicesTileForward.SetIsForward(true);
             transposeIndicesTileForward.Process();
 
             // 转置updates
@@ -333,6 +288,7 @@ public:
                 transposeUpdatesTileForward.Init(this->updatesGm, updatesDstGm, this->allUbLocal);
                 transposeUpdatesTileForward.SetShape(this->updatesDim0, this->updatesDim1, i * partSize, tileSize); // 按索引
                 transposeUpdatesTileForward.SetCoreNums(this->coreNums);
+                transposeUpdatesTileForward.SetIsForward(true);
                 transposeUpdatesTileForward.Process();
             } else {
                 updatesDstGm = this->updatesGm;
@@ -354,6 +310,7 @@ public:
             transposeDataTileBackward.Init(xDstGm, this->xGm, this->allUbLocal);
             transposeDataTileBackward.SetShape(tileSize, this->xDim0, i * partSize, this->xDim1);
             transposeDataTileBackward.SetCoreNums(this->coreNums);
+            transposeDataTileBackward.SetIsForward(false);
             transposeDataTileBackward.Process();
             SyncAll();
         }
@@ -368,42 +325,6 @@ public:
         scatterElements.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
         scatterElements.SetCoreNums(this->coreNums);
         scatterElements.Process();
-    }
-
-    template <typename M>
-    __aicore__ inline void InitGatherIndices(uint32_t rows, uint32_t ID) {
-        // gather 32 * tileSize
-        uint32_t tileSize = (rows + 32 - 1) / 32 * 32;
-        int32_t blockNums = 32;
-        auto  gatherLocalStart = CACHE_CAPACITY * sizeof(int32_t) * 2 + blockNums * BASE_TILE_SIZE * ID * sizeof(uint32_t);
-        auto gatherIndicesNums = tileSize * blockNums;
-        auto baseInitStart = (blockNums - 1) * tileSize;
-
-        LocalTensor<uint32_t> gatherIndicesLocal = this->allUbLocal[gatherLocalStart].template ReinterpretCast<uint32_t>();
-        auto gatherIndices = gatherIndicesLocal.template ReinterpretCast<int32_t>();
-        CreateVecIndex(gatherIndices, 0, gatherIndicesNums);
-        PipeBarrier<PIPE_V>();
-        Muls(gatherIndices, gatherIndices, (int32_t)(sizeof(M)), gatherIndicesNums);
-
-        auto dataLocal = this->allUbLocal.template ReinterpretCast<float>();
-        Duplicate(dataLocal, (float)0, blockNums * tileSize);
-        PIPE_V_S();
-        CreateVecIndex(dataLocal[baseInitStart], (float)(-127), rows);
-        PipeBarrier<PIPE_V>();
-        Muls(dataLocal[baseInitStart], dataLocal[baseInitStart], (float)(-1), rows);
-        PipeBarrier<PIPE_V>();
-        for (int32_t i = 0; i < (blockNums - 1); i++) {
-            Adds(dataLocal[i * tileSize], dataLocal[baseInitStart], static_cast<float>(((blockNums - 1) - i) * 128), rows);
-            PipeBarrier<PIPE_V>();
-        }
-        PIPE_V_S();
-        auto sortDstLocal = this->allUbLocal[gatherIndicesNums * sizeof(float)].template ReinterpretCast<float>();
-        auto sortTempLocal = this->allUbLocal[gatherIndicesNums * sizeof(float) * 3].template ReinterpretCast<float>();
-        uint32_t repeatTimes = gatherIndicesNums / 32;
-        Sort<float, true>(sortDstLocal, dataLocal, gatherIndicesLocal, sortTempLocal, static_cast<int32_t>(repeatTimes));
-        PIPE_V_S();
-        Extract(dataLocal, gatherIndicesLocal, sortDstLocal, static_cast<int32_t>(repeatTimes));
-        PIPE_V_S();
     }
 
 private:

@@ -52,10 +52,12 @@ public:
         this->coreId = coreId;
     }
 
-    __aicore__ inline void SetGatherOffset(int32_t gatherUbLocalId, GlobalTensor<int32_t>& offsetGmTensor) {
- 	    this->gatherUbLocalId = gatherUbLocalId;
+    __aicore__ inline void SetGatherOffset(GlobalTensor<int32_t>& offsetGmTensor) {
         this->offsetGmTensor = offsetGmTensor;
  	}
+    __aicore__ inline void SetIsForward(bool isForward) {
+        this->isForward = isForward;
+    }
 
 protected:
     __aicore__ inline void GetNextCore(uint32_t* coreId) {
@@ -95,6 +97,7 @@ protected:
             }
             PIPE_V_S();
         }
+        
         if (colSize % 32 != 0) {
             PIPE_MTE2_S();
             // 分散开
@@ -128,7 +131,7 @@ protected:
     }
 
     __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
-        // if (rowLength == colSize && (colSize <= 96 || colSize % 32 == 0)) {
+        // if (rowLength == colSize && (!this->isForward)) {
         //     // mte2连续搬运
         //     this->LoadDataToUbContinuoues(srcOffset, rowSize, colSize);
         //     return;
@@ -179,24 +182,27 @@ protected:
     }
 
     __aicore__ inline void StoreDataToGmContinuous(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize) {
-        int32_t blockNums = 32;
-        auto tasks = colSize / blockNums;
-        auto leftTasks = colSize % blockNums;
-        uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
+        if (rowSize % 32 != 0) {
+            int32_t blockNums = 32;
+            auto tasks = colSize / blockNums;
+            auto leftTasks = colSize % blockNums;
+            uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
 
-        for (int32_t i = 0; i <= tasks; i++) {
-            if (i == tasks && leftTasks == 0) {
-                break;
+            for (int32_t i = 0; i <= tasks; i++) {
+                if (i == tasks && leftTasks == 0) {
+                    break;
+                }
+                auto taskSize = (i == tasks ? leftTasks : blockNums);
+                auto dataNums = taskSize * rowSize;
+                auto startSrc = i * blockNums * rowSizeAligned;
+                auto startDst = i * blockNums * rowSize;
+                Gather(this->srcUbLocal[startDst], this->dstUbLocal[startSrc], this->gatherIndicesLocal, 0, dataNums);
+                PipeBarrier<PIPE_V>();
             }
-            auto taskSize = (i == tasks ? leftTasks : blockNums);
-            auto dataNums = taskSize * rowSize;
-            auto startSrc = i * blockNums * rowSizeAligned;
-            auto startDst = i * blockNums * rowSize;
-            Gather(this->srcUbLocal[startDst], this->dstUbLocal[startSrc], this->gatherIndicesLocal, 0, dataNums);
-            PipeBarrier<PIPE_V>();
+
+            PIPE_V_S();
         }
 
-        PIPE_V_S();
         LocalTensor<Q> srcLocalQ;
         if constexpr (!std::is_same<U, Q>::value) {
             auto srcLocalU = this->srcUbLocal.template ReinterpretCast<U>();
@@ -216,8 +222,8 @@ protected:
     }
 
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
-        if (rowLength == rowSize && this->gatherUbLocalId != -1 && rowSize % 32 != 0) {
-            this->StoreDataToGmContinuous(dstOffset, rowSize, colSize); // todo 还能优化，32对齐的不用gather
+        if (rowLength == rowSize && this->isForward) {
+            this->StoreDataToGmContinuous(dstOffset, rowSize, colSize); //转置回var时，“rowSize”是变化的，无法转连续，故用-1区分。
             return;
         }
 
@@ -271,7 +277,7 @@ protected:
     uint32_t coreNums = 0;
     uint32_t* coreId = nullptr;
     uint32_t tileStartCol = 0;
-    int32_t gatherUbLocalId = -1;
+    bool isForward = true;
     LocalTensor<U> srcUbLocal;
     LocalTensor<U> dstUbLocal;
     LocalTensor<uint32_t> gatherIndicesLocal;
@@ -290,7 +296,7 @@ public:
 
     __aicore__ inline void Process() {
         if (this->tileCols >= this->rows) {
-            if (this->rows <= 128 && this->gatherUbLocalId != -1) { // 搬出时可以合并后连续搬出。
+            if (this->rows <= 128) {
  	            this->InitGatherIndices();
  	        }
             this->CoreSplitByColumns(this->tileCols);
