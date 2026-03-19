@@ -268,7 +268,8 @@ public:
             initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
             initGatherOffset.SetCoreNums(this->coreNums);
             initGatherOffset.ProcessPad();
-            TransposeTileBackward.SetGatherOffset(offsetGmTensor);
+
+            transposeDataTileBackward.SetGatherOffset(offsetGmTensor);
         }
         SyncAll();
 
