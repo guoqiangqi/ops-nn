@@ -186,19 +186,28 @@ void TilingFunc(OpShareType &opShape, TilingType &tilingParam, const HardwareTyp
     for (uint64_t priAxes0 = priAxes0Init; priAxes0 <= priAxes && priAxes0 <= axes0Max; priAxes0 *= BASE_BLOCK_STEP) {
         for (uint64_t axes0 = axes0Init; axes0 <= axes && axes0 <= axes0Max; axes0 *= BASE_BLOCK_STEP) {
             uint64_t basicBlockSize = priAxes0 * axes0 * FP32_SIZE;
+            std::cout<<"-----------------------------"<<std::endl;
+            std::cout<<"wangwei: priAxes0"<<priAxes0<<std::endl;
+            std::cout<<"wangwei: axes0"<<axes0<<std::endl;
             if (basicBlockSize > hwInfor.l0cSize) {
+                std::cout<<"wangwei: basicBlockSize > hwInfor.l0cSize"<<std::endl;
                 continue;
             }
             if (mmInfo.isInt8 &&
                 IsExceedTilingLimit<PRI_FLAG>(axes0, priAxes0, n0TilingLimit, platformType, basicBlockSize, mmInfo.isPertokenArch20)) {
+                std::cout<<"wangwei: IsExceedTilingLimit"<<std::endl;
                 continue;
             }
             SetOpShapeAxesInfo<PRI_FLAG>(opShape, priAxes0, axes0);
             float cost = CostFunc<HardwareType, OpShareType, MatMulInfoType>(hwInfor, opShape, mmInfo);
+            std::cout<<"wangwei: cost"<<cost<<std::endl;
+            std::cout<<"wangwei: costMin"<<costMin<<std::endl;
             if (cost >= costMin) {
                 continue;
             }
             costMin = cost;
+            std::cout<<"wangwei: opShape.m0"<<opShape.m0<<std::endl;
+            std::cout<<"wangwei: opShape.n0"<<axes0<<std::endl;
             tilingParam.SetBaseOp(hwInfor.coreNum, hwInfor.l0cSize, opShape.m0, opShape.n0, mmInfo, isAscend310P);
         }
     }
