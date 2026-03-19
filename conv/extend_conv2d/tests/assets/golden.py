@@ -141,13 +141,13 @@ def extend_conv2d_golden(x, filter, bias=None, offset_w=None,  # inputs
         bias_np = None
     
     if scale0 is not None:
-        scale0_np = scale0.astype(np.float32)
+        scale0_np = scale0.astype(np.uint32).view(np.float32)
     else:
         scale0_np = None
     
     scale1 = kwargs.get("scale1", None)
     if scale1 is not None:
-        scale1_np = scale1.astype(np.float32)
+        scale1_np = scale1.astype(np.uint32).view(np.float32)
     else:
         scale1_np = None
     
@@ -241,18 +241,24 @@ def extend_conv2d_golden(x, filter, bias=None, offset_w=None,  # inputs
         padding=(sym_pad_h, sym_pad_w),
         dilation=(dilation_h, dilation_w),
         groups=groups,
-    ).numpy()
+    )
     
     if dual_output:
         out0 = out.copy()
         out1 = out.copy()
         
         if scale0_np is not None:
-            out0 = out0 * scale0_np
+            scale0_tensor = torch.from_numpy(scale0_np.reshape(1, scale0_np.shape[0], 1, 1))
+            out0 = torch.multiply(out, scale0_tensor).numpy()
+        else:
+            out0 = out0.numpy()
         
         if scale1_np is not None:
-            out1 = out1 * scale1_np
-        
+            scale1_tensor = torch.from_numpy(scale1_np.reshape(1, scale1_np.shape[0], 1, 1))
+            out1 = torch.multiply(out, scale1_tensor).numpy()
+        else:
+            out1 = out1.numpy()
+            
         if enable_relu0:
             out0 = np.maximum(out0, 0)
         
@@ -272,8 +278,10 @@ def extend_conv2d_golden(x, filter, bias=None, offset_w=None,  # inputs
         return out0, out1
     else:
         if scale0_np is not None:
-            out = out * scale0_np
-        
+            scale0_tensor = torch.from_numpy(scale0_np.reshape(1, scale0_np.shape[0], 1, 1))
+            out0 = torch.multiply(out, scale0_tensor).numpy()
+        else:
+            out0 = out0.numpy()
         if enable_relu0:
             out = np.maximum(out, 0)
         
