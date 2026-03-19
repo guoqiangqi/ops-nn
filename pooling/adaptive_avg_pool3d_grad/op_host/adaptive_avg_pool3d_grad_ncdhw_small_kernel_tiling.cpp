@@ -111,11 +111,6 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     splitData.maxTransQueBufferSize =
         Ops::Base::CeilAlign(rawMaxTransQueBufferSize, queueAlign);
 
-    // 兼容旧字段
-    splitData.gradInputBufferSize = splitData.inputQueBufferSize;
-    splitData.outputBufferSize =
-        std::max(splitData.maxQueBufferSize, splitData.maxTransQueBufferSize);
-
     // 按 kernel 实际 InitBuffer 的三条 queue 计算总 UB
     splitData.totalBufferSize =
         BUFFER_NUM * (
