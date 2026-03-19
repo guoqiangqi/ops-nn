@@ -49,7 +49,7 @@ enum class RoundModeList
 constexpr int64_t MX_BLOCK_SIZE = 32;
 constexpr int64_t Mx_BLOCK_NUM_PROC_ONCE = 8;
 constexpr int64_t UB_BLOCK_SIZE = 32;
-constexpr int64_t  VL_FP32 = 64;
+constexpr int64_t VL_FP32 = 64;
 constexpr int64_t TWO = 2;
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t B32_BLOCK_NUM = 8;
@@ -75,15 +75,9 @@ constexpr int64_t DST_TYPE_DEFAULT = 40; // DT_FLOAT4_E2M1
 
 // ============== Priority ==============
 constexpr int32_t TEMPLATE_FULL_LOAD_GENERAL_PRIORITY = 100;
-constexpr int32_t TEMPLATE_SPLIT_AXIS_GENERAL_PRIORITY = 200;
-constexpr int32_t TEMPLATE_FULL_LOAD_OPTIMIZE_PRIORITY = 50;
-constexpr int32_t TEMPLATE_SPLIT_AXIS_OPTIMIZE_PRIORITY = 60;
 
 // ============== TilingKey ==============
 constexpr int64_t TILINGKEY_FULL_LOAD_GENERAL = 1000;
-constexpr int64_t TILINGKEY_SPLIT_AXIS_GENERAL = 2000;
-constexpr int64_t TILINGKEY_FULL_LOAD_OPTIMIZE = 10000;
-constexpr int64_t TILINGKEY_SPLIT_AXIS_OPTIMIZE = 20000;
 
 // ============== Dtype Support ==============
 const std::set<ge::DataType> X_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16};
@@ -106,13 +100,13 @@ TILING_DATA_FIELD_DEF(int64_t, numNUbAligned);
 TILING_DATA_FIELD_DEF(int64_t, colFlodFactor);
 TILING_DATA_FIELD_DEF(int64_t, mPerCore);
 TILING_DATA_FIELD_DEF(int64_t, mUbFactor);
-TILING_DATA_FIELD_DEF(int64_t, mxBlockSize);        
+TILING_DATA_FIELD_DEF(int64_t, mxBlockSize);
 TILING_DATA_FIELD_DEF(int64_t, totalNMxBlockAligned);
 TILING_DATA_FIELD_DEF(int64_t, totalNMxBlockNumAlignedTwo);
-TILING_DATA_FIELD_DEF(int64_t, totalNMxBlockNum);  
+TILING_DATA_FIELD_DEF(int64_t, totalNMxBlockNum);
 TILING_DATA_FIELD_DEF(int64_t, needPadN);
 TILING_DATA_FIELD_DEF(int64_t, needPadScale);
-TILING_DATA_FIELD_DEF(int64_t, scaleAlg);          
+TILING_DATA_FIELD_DEF(int64_t, scaleAlg);
 TILING_DATA_FIELD_DEF(int64_t, hasInputBeta);
 TILING_DATA_FIELD_DEF(int64_t, hasOutputRstd);
 TILING_DATA_FIELD_DEF(float, epsilon);
@@ -120,106 +114,8 @@ TILING_DATA_FIELD_DEF(float, avgFactor);
 
 END_TILING_DATA_DEF;
 
-BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantSplitAxisGeneralTilingData)
-TILING_DATA_FIELD_DEF(int64_t, totalCoreNum);
-TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
-TILING_DATA_FIELD_DEF(int64_t, numM);
-TILING_DATA_FIELD_DEF(int64_t, numN);
-TILING_DATA_FIELD_DEF(int64_t, numBlocks);
-TILING_DATA_FIELD_DEF(int64_t, mPerCore);
-TILING_DATA_FIELD_DEF(int64_t, mLastCore);
-TILING_DATA_FIELD_DEF(int64_t, ubFactor);
-TILING_DATA_FIELD_DEF(int64_t, ubLoop);
-TILING_DATA_FIELD_DEF(int64_t, ubFactorTail);
-TILING_DATA_FIELD_DEF(float, epsilon);
-TILING_DATA_FIELD_DEF(int64_t, dstType);
-TILING_DATA_FIELD_DEF(int64_t, scaleAlg);
-TILING_DATA_FIELD_DEF(int64_t, roundMode);
-TILING_DATA_FIELD_DEF(int64_t, isOutputRstd);
-TILING_DATA_FIELD_DEF(int64_t, isPad);
-TILING_DATA_FIELD_DEF(int64_t, tilingKey);
-TILING_DATA_FIELD_DEF(int64_t, mxScaleSize);
-END_TILING_DATA_DEF;
-
-BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantFullLoadOptimizeTilingData)
-TILING_DATA_FIELD_DEF(int64_t, totalCoreNum);
-TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
-TILING_DATA_FIELD_DEF(int64_t, numM);
-TILING_DATA_FIELD_DEF(int64_t, numN);
-TILING_DATA_FIELD_DEF(int64_t, mPerCore);
-TILING_DATA_FIELD_DEF(int64_t, mLastCore);
-TILING_DATA_FIELD_DEF(int64_t, mAlignSize);
-TILING_DATA_FIELD_DEF(int64_t, nAlignSize);
-TILING_DATA_FIELD_DEF(int64_t, mAlignBlockSize);
-TILING_DATA_FIELD_DEF(int64_t, nAlignBlockSize);
-TILING_DATA_FIELD_DEF(int64_t, mAlignGroupSize);
-TILING_DATA_FIELD_DEF(int64_t, quantAxisIsOdd);
-TILING_DATA_FIELD_DEF(int64_t, totalGroupNum);
-TILING_DATA_FIELD_DEF(int64_t, groupPerCore);
-TILING_DATA_FIELD_DEF(int64_t, groupPerTail);
-TILING_DATA_FIELD_DEF(int64_t, groupPerUb);
-TILING_DATA_FIELD_DEF(int64_t, totalBlockNum);
-TILING_DATA_FIELD_DEF(int64_t, blockNumPerTask);
-TILING_DATA_FIELD_DEF(int64_t, totalTaskNum);
-TILING_DATA_FIELD_DEF(int64_t, rowPerHeadCore);
-TILING_DATA_FIELD_DEF(int64_t, rowPerTailCore);
-TILING_DATA_FIELD_DEF(int64_t, needPadPostAxis);
-TILING_DATA_FIELD_DEF(float, epsilon);
-TILING_DATA_FIELD_DEF(int64_t, dstType);
-TILING_DATA_FIELD_DEF(int64_t, scaleAlg);
-TILING_DATA_FIELD_DEF(int64_t, roundMode);
-TILING_DATA_FIELD_DEF(int64_t, isOutputRstd);
-TILING_DATA_FIELD_DEF(int64_t, isPad);
-TILING_DATA_FIELD_DEF(int64_t, tilingKey);
-TILING_DATA_FIELD_DEF(int64_t, mxScaleSize);
-TILING_DATA_FIELD_DEF(int64_t, tailBlockSize);
-END_TILING_DATA_DEF;
-
-BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantSplitAxisOptimizeTilingData)
-TILING_DATA_FIELD_DEF(int64_t, totalCoreNum);
-TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
-TILING_DATA_FIELD_DEF(int64_t, numM);
-TILING_DATA_FIELD_DEF(int64_t, numN);
-TILING_DATA_FIELD_DEF(int64_t, numBlocks);
-TILING_DATA_FIELD_DEF(int64_t, mPerCore);
-TILING_DATA_FIELD_DEF(int64_t, mLastCore);
-TILING_DATA_FIELD_DEF(int64_t, ubFactor);
-TILING_DATA_FIELD_DEF(int64_t, ubLoop);
-TILING_DATA_FIELD_DEF(int64_t, ubFactorTail);
-TILING_DATA_FIELD_DEF(int64_t, mAlignSize);
-TILING_DATA_FIELD_DEF(int64_t, nAlignSize);
-TILING_DATA_FIELD_DEF(int64_t, mAlignBlockSize);
-TILING_DATA_FIELD_DEF(int64_t, nAlignBlockSize);
-TILING_DATA_FIELD_DEF(int64_t, mAlignGroupSize);
-TILING_DATA_FIELD_DEF(int64_t, quantAxisIsOdd);
-TILING_DATA_FIELD_DEF(int64_t, totalGroupNum);
-TILING_DATA_FIELD_DEF(int64_t, groupPerCore);
-TILING_DATA_FIELD_DEF(int64_t, groupPerTail);
-TILING_DATA_FIELD_DEF(int64_t, groupPerUb);
-TILING_DATA_FIELD_DEF(int64_t, totalBlockNum);
-TILING_DATA_FIELD_DEF(int64_t, blockNumPerTask);
-TILING_DATA_FIELD_DEF(int64_t, totalTaskNum);
-TILING_DATA_FIELD_DEF(int64_t, rowPerHeadCore);
-TILING_DATA_FIELD_DEF(int64_t, rowPerTailCore);
-TILING_DATA_FIELD_DEF(int64_t, needPadPostAxis);
-TILING_DATA_FIELD_DEF(float, epsilon);
-TILING_DATA_FIELD_DEF(int64_t, dstType);
-TILING_DATA_FIELD_DEF(int64_t, scaleAlg);
-TILING_DATA_FIELD_DEF(int64_t, roundMode);
-TILING_DATA_FIELD_DEF(int64_t, isOutputRstd);
-TILING_DATA_FIELD_DEF(int64_t, isPad);
-TILING_DATA_FIELD_DEF(int64_t, tilingKey);
-TILING_DATA_FIELD_DEF(int64_t, mxScaleSize);
-TILING_DATA_FIELD_DEF(int64_t, tailBlockSize);
-END_TILING_DATA_DEF;
-
 // ============== Register TilingData ==============
-// REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant, RmsNormDynamicMxQuantFullLoadGeneralTilingData);
-REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_1000, RmsNormDynamicMxQuantFullLoadGeneralTilingData);
-REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_2000, RmsNormDynamicMxQuantSplitAxisGeneralTilingData);
-REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_10000, RmsNormDynamicMxQuantFullLoadOptimizeTilingData);
-REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant, RmsNormDynamicMxQuantSplitAxisOptimizeTilingData);
-// REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_20000, RmsNormDynamicMxQuantSplitAxisOptimizeTilingData);
+REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant, RmsNormDynamicMxQuantFullLoadGeneralTilingData);
 
 // ============== CompileInfo ==============
 struct RmsNormDynamicMxQuantCompileInfo {
@@ -338,139 +234,6 @@ protected:
 
 private:
     RmsNormDynamicMxQuantFullLoadGeneralTilingData tilingData_;
-    // int64_t usedCoreNum_{0};
-    // int64_t mPerCore_{0};
-    // int64_t mLastCore_{0};
-    // int64_t isPad_{0};
-    // int64_t mxScaleSize_{0};
-};
-
-// ============== FullLoad Optimize Template ==============
-class RmsNormDynamicMxQuantFullLoadOptimizeTiling : virtual public RmsNormDynamicMxQuantTilingBase {
-public:
-    explicit RmsNormDynamicMxQuantFullLoadOptimizeTiling(gert::TilingContext* context)
-        : TilingBaseClass(context), RmsNormDynamicMxQuantTilingBase(context)
-    {}
-    ~RmsNormDynamicMxQuantFullLoadOptimizeTiling() override = default;
-
-    void Reset(gert::TilingContext* context) override
-    {
-        RmsNormDynamicMxQuantTilingBase::Reset(context);
-    }
-
-protected:
-    bool IsCapable() override;
-    ge::graphStatus DoOpTiling() override;
-    uint64_t GetTilingKey() const override;
-    ge::graphStatus PostTiling() override;
-    ge::graphStatus CalShapeAlign(int64_t& nAlignNum);
-
-private:
-    RmsNormDynamicMxQuantFullLoadOptimizeTilingData tilingData_;
-    int64_t usedCoreNum_{0};
-    int64_t mPerCore_{0};
-    int64_t mLastCore_{0};
-    int64_t tailBlockSize_{0};
-    int64_t isPad_{0};
-    int64_t mxScaleSize_{0};
-    int64_t mAlignSize_{1};
-    int64_t nAlignSize_{1};
-    int64_t mAlignBlockSize_{1};
-    int64_t nAlignBlockSize_{1};
-    int64_t mAlignGroupSize_{1};
-    int64_t quantAxisIsOdd_{0};
-    int64_t totalGroupNum_{0};
-    int64_t groupPerCore_{0};
-    int64_t groupPerTail_{0};
-    int64_t groupPerUb_{0};
-    int64_t totalBlockNum_{0};
-    int64_t blockNumPerTask_{0};
-    int64_t totalTaskNum_{0};
-    int64_t rowPerHeadCore_{0};
-    int64_t rowPerTailCore_{0};
-    bool needPadPostAxis_{false};
-};
-
-// ============== SplitAxis General Template ==============
-class RmsNormDynamicMxQuantSplitAxisGeneralTiling : virtual public RmsNormDynamicMxQuantTilingBase {
-public:
-    explicit RmsNormDynamicMxQuantSplitAxisGeneralTiling(gert::TilingContext* context)
-        : TilingBaseClass(context), RmsNormDynamicMxQuantTilingBase(context)
-    {}
-    ~RmsNormDynamicMxQuantSplitAxisGeneralTiling() override = default;
-
-    void Reset(gert::TilingContext* context) override
-    {
-        RmsNormDynamicMxQuantTilingBase::Reset(context);
-    }
-
-protected:
-    bool IsCapable() override;
-    ge::graphStatus DoOpTiling() override;
-    uint64_t GetTilingKey() const override;
-    ge::graphStatus PostTiling() override;
-
-private:
-    RmsNormDynamicMxQuantSplitAxisGeneralTilingData tilingData_;
-    int64_t usedCoreNum_{0};
-    int64_t numBlocks_{0};
-    int64_t mPerCore_{0};
-    int64_t mLastCore_{0};
-    int64_t ubFactor_{0};
-    int64_t ubLoop_{1};
-    int64_t ubFactorTail_{0};
-    int64_t isPad_{0};
-    int64_t mxScaleSize_{0};
-};
-
-// ============== SplitAxis Optimize Template ==============
-class RmsNormDynamicMxQuantSplitAxisOptimizeTiling : virtual public RmsNormDynamicMxQuantTilingBase {
-public:
-    explicit RmsNormDynamicMxQuantSplitAxisOptimizeTiling(gert::TilingContext* context)
-        : TilingBaseClass(context), RmsNormDynamicMxQuantTilingBase(context)
-    {}
-    ~RmsNormDynamicMxQuantSplitAxisOptimizeTiling() override = default;
-
-    void Reset(gert::TilingContext* context) override
-    {
-        RmsNormDynamicMxQuantTilingBase::Reset(context);
-    }
-
-protected:
-    bool IsCapable() override;
-    ge::graphStatus DoOpTiling() override;
-    uint64_t GetTilingKey() const override;
-    ge::graphStatus PostTiling() override;
-    ge::graphStatus CalShapeAlign(int64_t& nAlignNum);
-
-private:
-    RmsNormDynamicMxQuantSplitAxisOptimizeTilingData tilingData_;
-    int64_t usedCoreNum_{0};
-    int64_t numBlocks_{0};
-    int64_t mPerCore_{0};
-    int64_t mLastCore_{0};
-    int64_t ubFactor_{0};
-    int64_t ubLoop_{1};
-    int64_t ubFactorTail_{0};
-    int64_t tailBlockSize_{0};
-    int64_t isPad_{0};
-    int64_t mxScaleSize_{0};
-    int64_t mAlignSize_{1};
-    int64_t nAlignSize_{1};
-    int64_t mAlignBlockSize_{1};
-    int64_t nAlignBlockSize_{1};
-    int64_t mAlignGroupSize_{1};
-    int64_t quantAxisIsOdd_{0};
-    int64_t totalGroupNum_{0};
-    int64_t groupPerCore_{0};
-    int64_t groupPerTail_{0};
-    int64_t groupPerUb_{0};
-    int64_t totalBlockNum_{0};
-    int64_t blockNumPerTask_{0};
-    int64_t totalTaskNum_{0};
-    int64_t rowPerHeadCore_{0};
-    int64_t rowPerTailCore_{0};
-    bool needPadPostAxis_{false};
 };
 
 // ============== Entry Functions ==============

@@ -13,20 +13,12 @@
  * \brief rms_norm_dynamic_mx_quant kernel entry
  */
 
-// #include "kernel_operator.h"
-// #include "kernel_tiling/kernel_tiling.h"
 #include "arch35/rms_norm_dynamic_mx_quant_full_load_general.h"
-// #include "arch35/rms_norm_dynamic_mx_quant_full_load_optimize.h"
-// #include "arch35/rms_norm_dynamic_mx_quant_split_axis_general.h"
-// #include "arch35/rms_norm_dynamic_mx_quant_split_axis_optimize.h"
 
 using namespace AscendC;
 using namespace RmsNormDynamicMxQuantNs;
 
 #define TILING_KEY_FULL_LOAD_GENERAL 1000
-#define TILING_KEY_SPLIT_AXIS_GENERAL 2000
-#define TILING_KEY_FULL_LOAD_OPTIMIZE 10000
-#define TILING_KEY_SPLIT_AXIS_OPTIMIZE 20000
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
@@ -49,32 +41,15 @@ extern "C" __global__ __aicore__ void rms_norm_dynamic_mx_quant(
 #endif
 
     if (TILING_KEY_IS(TILING_KEY_FULL_LOAD_GENERAL)) {
-        if constexpr (
-            std::is_same<DTYPE_Y, fp8_e4m3fn_t>::value ||
-            std::is_same<DTYPE_Y, fp8_e5m2_t>::value) { // DST_TYPE_FP8_E4M3
+        if constexpr (std::is_same<DTYPE_Y, fp8_e4m3fn_t>::value || std::is_same<DTYPE_Y, fp8_e5m2_t>::value) {
             GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantFullLoadGeneralTilingData, tilingDataIn, tiling);
-            const RmsNormDynamicMxQuantFullLoadGeneralTilingData * __restrict tilingData = &tilingDataIn;
+            const RmsNormDynamicMxQuantFullLoadGeneralTilingData* __restrict tilingData = &tilingDataIn;
             TPipe pipe;
             KernelRmsNormDynamicMxQuantFullLoadGeneral<DTYPE_X, DTYPE_GAMMA, DTYPE_Y> op(&pipe);
             op.Init(x, gamma, beta, y, mxscale, rstd, userWS, tilingData);
             op.Process();
         }
-    } /*else if (TILING_KEY_IS(TILING_KEY_FULL_LOAD_OPTIMIZE)) {
-        GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantFullLoadOptimizeTilingData, tilingData, tiling);
-        KernelRmsNormDynamicMxQuantFullLoadOptimize<DTYPE_X, DTYPE_GAMMA, DTYPE_Y> op;
-        op.Init(x, gamma, beta, y, mxscale, rstd, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_SPLIT_AXIS_GENERAL)) {
-        GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantSplitAxisGeneralTilingData, tilingData, tiling);
-        KernelRmsNormDynamicMxQuantSplitAxisGeneral<DTYPE_X, DTYPE_GAMMA, DTYPE_Y> op;
-        op.Init(x, gamma, beta, y, mxscale, rstd, workspace, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_SPLIT_AXIS_OPTIMIZE)) {
-        GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantSplitAxisOptimizeTilingData, tilingData, tiling);
-        KernelRmsNormDynamicMxQuantSplitAxisOptimize<DTYPE_X, DTYPE_GAMMA, DTYPE_Y> op;
-        op.Init(x, gamma, beta, y, mxscale, rstd, workspace, &tilingData);
-        op.Process();
-    }*/
+    }
 
 #if (__NPU_ARCH__ == 3510)
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
