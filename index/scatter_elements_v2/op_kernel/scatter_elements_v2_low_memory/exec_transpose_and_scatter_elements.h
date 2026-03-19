@@ -241,6 +241,7 @@ public:
         ScatterElementsV2NS::ScatterElements<T, int32_t, MODE, IsScalar> scatterElements;
 
         if (this->xDim0 <= 128) {
+            PRINTF("xDim0 <= 128 \n");
             InitGatherOffset<V> initGatherOffset;
             uint32_t weight = this->xDim0;
             uint32_t weightAlign = (weight + 31) / 32 * 32;
@@ -257,6 +258,7 @@ public:
             initGatherOffset.ProcessUnPad();
         }
         if (this->indicesDim0 <= 128) {
+            PRINTF("indicesDim0 <= 128 \n");
             InitGatherOffset<int32_t> initGatherOffset;
             uint32_t weight = this->indicesDim0;
             uint32_t weightAlign = (weight + 31) / 32 * 32;
@@ -275,6 +277,7 @@ public:
         }
         if constexpr (!IsScalar) {
             if (this->updatesDim0 <= 128) {
+                PRINTF("updatesDim0 <= 128 \n");
                 InitGatherOffset<V> initGatherOffset;
                 uint32_t weight = this->updatesDim0;
                 uint32_t weightAlign = (weight + 31) / 32 * 32;
