@@ -65,6 +65,17 @@ public:
                 PIPE_MTE3_S();
             }
         }
+        SyncAll();
+        if (GetBlockIdx() == 0) {
+            PRINTF("****************************************************** \n");
+            for (uint32_t j = 0; j < 32; j++) {
+                for (uint32_t k = 0; k < 10; k++) {
+                    PRINTF("%u ", this->offsetGmTensor.GetValue(j * 10 + k));
+                }
+                PRINTF("\n");
+            }
+            PRINTF("****************************************************** \n");
+        }
     }
 private:
     __aicore__ inline void Compute(uint32_t batch) {
