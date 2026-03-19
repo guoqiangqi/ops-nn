@@ -26,6 +26,32 @@ def due_fp16_overflow(data):
     return data
 
 
+def simulate_hf32_precision(data):
+    """
+    Simulate HF32 (Half Float 32) precision.
+    HF32 uses float32 format but with reduced mantissa (10 bits like float16).
+    This is a rough approximation.
+    """
+    # Convert to float16 and back to float32 to simulate reduced precision
+    if data.dtype == np.float32:
+        # Save sign
+        sign = np.sign(data)
+        abs_data = np.abs(data)
+
+        # HF32 has same exponent range as float32 but reduced mantissa
+        # We approximate by quantizing to 10-bit mantissa
+        # Scale to 10-bit integer range and back
+        max_val = np.max(abs_data)
+        if max_val > 0:
+            # Find appropriate scaling
+            scale = 2**10 / max_val
+            quantized = np.round(abs_data * scale) / scale
+            result = quantized * sign
+            return result.astype(np.float32)
+
+    return data
+
+
 def is_ascend950(short_soc_version):
     """Check if the target is Ascend 950PR/950DT"""
     return (short_soc_version == "Ascend950")
@@ -71,8 +97,6 @@ def process_output_format(out, output_format, input_format):
 
 
 def convert_output_dtype(out, output_dtype, enable_hf32=False):
-
-    BFLOAT16 = np.dtype("bfloat16")
     # Handle different output dtypes
     if output_dtype == "float16":
         out = due_fp16_overflow(out).astype(np.float16)
@@ -82,7 +106,12 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
         if enable_hf32:
             out = simulate_hf32_precision(out)
     elif output_dtype == "bfloat16":
-        out = due_fp16_overflow(out).astype(BFLOAT16)
+        try:
+            from ml_dtypes import bfloat16
+        except ModuleNotFoundError:
+            raise RuntimeError("ml_dtypes is needed to support bfloat16 dtype! "
+                            "Please install with `pip3 install ml-dtypes`")
+        out = due_fp16_overflow(out).astype(bfloat16)
     elif output_dtype == "hifloat8":
         try:
             from en_dtypes import hifloat8
@@ -101,6 +130,8 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
             raise RuntimeError("ml_dtypes is needed to support float8_e4m3fn dtype!!! "
                             "Please install with `pip3 install ml-dtypes`")
         out = out.astype(float8_e4m3fn)
+    else:
+        out = out.astype(np.float32)
         
     return out
 
@@ -267,8 +298,13 @@ def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,
         groups=groups,
     ).numpy()
     
+    if bias_np is not None:
+        bias_reshaped = bias_np.reshape(1, bias_np.shape[0], 1, 1, 1)
+        out = out + bias_reshaped
+    
     if scale_np is not None:
-        out = out * scale_np
+        scale_reshaped = scale_np.reshape(1, scale_np.shape[0], 1, 1, 1)
+        out = out * scale_reshaped
     
     out = convert_output_dtype(out, output_dtype)
     
