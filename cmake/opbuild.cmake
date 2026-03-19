@@ -38,7 +38,7 @@ function(gen_opbuild_target)
       message(FATAL_ERROR "compiler not support asan, please disable asan")
     endif()
   endif()
-  message("LIBASAN_PATH = ${LIBASAN_PATH}")
+  message(STATUS "LIBASAN_PATH = ${LIBASAN_PATH}")
   add_custom_command(
     OUTPUT ${OPBUILD_OUT_SRCS} ${OPBUILD_OUT_HEADERS}
     COMMAND
