@@ -40,6 +40,8 @@ namespace ge {
 * Only support 1, 128, 256, 512. Defaults to 1.
 - col_block_size: (Optional) Number of elements per block in -1 dimension.
 * Only support 64, 128, 192, 256. Defaults to 128.
+- dst_type_max: (Optional) Maximum Value of the target data type. Only target data type HIFLOAT8 is supported.
+* Only support 0.0, 15.0, 56.0, 224.0, 32768.0. Defaults to 0.0.
 
 * @par Outputs:
 - y: Quantized tensor with same shape as input x. Data type depends on dst_type.
