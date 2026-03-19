@@ -120,6 +120,20 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::PostTiling()
     qbmmTilingDataArch20_.blockDim = tilingData_.blockDim;
     qbmmTilingDataArch20_.swizzleDirect = tilingData_.swizzleDirect;
     qbmmTilingDataArch20_.swizzleCount = tilingData_.swizzleCount;
+    std::cout<<"wangwei: qbmmTilingDataArch20_.batchSize"<<qbmmTilingDataArch20_.batchSize<<std::endl;
+    std::cout<<"wangwei: qbmmTilingDataArch20_.m"<<qbmmTilingDataArch20_.m<<std::endl;
+    std::cout<<"wangwei: qbmmTilingDataArch20_.k"<<qbmmTilingDataArch20_.k<<std::endl;
+    std::cout<<"wangwei: qbmmTilingDataArch20_.n"<<qbmmTilingDataArch20_.n<<std::endl;
+    std::cout<<"wangwei: qbmmTilingDataArch20_.m0"<<qbmmTilingDataArch20_.m0<<std::endl;
+    std::cout<<"wangwei: qbmmTilingDataArch20_.k0"<<qbmmTilingDataArch20_.k0<<std::endl;
+    std::cout<<"wangwei: qbmmTilingDataArch20_.n0"<<qbmmTilingDataArch20_.n0<<std::endl;
+    std::cout<<"wangwei: qbmmTilingDataArch20_.mLoop"<<qbmmTilingDataArch20_.mLoop<<std::endl;
+    std::cout<<"wangwei: qbmmTilingDataArch20_.nLoop"<<qbmmTilingDataArch20_.nLoop<<std::endl;
+    std::cout<<"wangwei: qbmmTilingDataArch20_.kLoop"<<qbmmTilingDataArch20_.kLoop<<std::endl;
+    std::cout<<"wangwei: qbmmTilingDataArch20_.coreLoop"<<qbmmTilingDataArch20_.coreLoop<<std::endl;
+    std::cout<<"wangwei: qbmmTilingDataArch20_.blockDim"<<qbmmTilingDataArch20_.blockDim<<std::endl;
+    std::cout<<"wangwei: qbmmTilingDataArch20_.swizzleDirect"<<qbmmTilingDataArch20_.swizzleDirect<<std::endl;
+    std::cout<<"wangwei: qbmmTilingDataArch20_.swizzleCount"<<qbmmTilingDataArch20_.swizzleCount<<std::endl;
     // TilingData Memory Copy
     size_t tilingDataSize = sizeof(QuantMatmulPertokenTilingDataArch20);
     errno_t ret = memcpy_s(
