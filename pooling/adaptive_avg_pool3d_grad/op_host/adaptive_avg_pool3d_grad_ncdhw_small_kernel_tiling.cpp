@@ -51,7 +51,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     const int64_t transRowAlign = TRANS_ADDR_LEN;                  // 16
     const int64_t transColAlign = baseData.maxDataNumInOneBlock;  // fp32=8, fp16/bf16=16
     const int64_t queueAlign = baseData.ubBlockSize;              // queue / tbuf 分配粒度对齐
-    const int64_t fp32Bytes = FLOAT32_SIZE;
+    const bool needFp32Scratch = (inputData.inputDtype != ge::DT_FLOAT);
 
     // 仿 adaptive_max_pool3d：高轴固定按 full-lane 处理
     // fp32=64, fp16/bf16=128
@@ -99,48 +99,45 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     // -----------------------------
     const int64_t rawInputQueBufferSize =
         std::max(inputBytes, transInputBytes);
-    const int64_t rawtransQueBufferSize =
+    const int64_t rawTransQueBufferSize =
         std::max(transInputBytes, outputBytes);
-    const int64_t rawtransOutQueBufferSize =
+    const int64_t rawTransOutQueBufferSize =
         outputBytes;
 
     splitData.inputQueBufferSize =
         Ops::Base::CeilAlign(rawInputQueBufferSize, queueAlign);
     splitData.transQueBufferSize =
-        Ops::Base::CeilAlign(rawtransQueBufferSize, queueAlign);
+        Ops::Base::CeilAlign(rawTransQueBufferSize, queueAlign);
     splitData.transOutQueBufferSize =
-        Ops::Base::CeilAlign(rawtransOutQueBufferSize, queueAlign);
+        Ops::Base::CeilAlign(rawTransOutQueBufferSize, queueAlign);
 
     // -----------------------------
-    // 与 kernel 保持一致的 fp32 scratch buffer 预算
-    //
-    // kernel 侧是这样推导的：
+    // 仅 half/bfloat16 场景才预算 fp32 scratch
+    // 与 kernel 保持一致：
     // computeSrcBufferSize_   = (transQueBufferSize_    / sizeof(T)) * sizeof(float)
     // computeAccumBufferSize_ = (transOutQueBufferSize_ / sizeof(T)) * sizeof(float)
-    //
-    // 这里完全按同样公式预算，避免 tiling/运行时不一致。
     // -----------------------------
-    const int64_t transQueBufferSize =
-        Ops::Base::CeilAlign(
-            (splitData.transQueBufferSize / baseData.inputBytes) * fp32Bytes,
-            queueAlign);
+    int64_t computeSrcBufferSize = 0;
+    int64_t computeAccumBufferSize = 0;
+    if (needFp32Scratch) {
+        computeSrcBufferSize = Ops::Base::CeilAlign(
+                (splitData.transQueBufferSize / baseData.inputBytes) * FLOAT32_SIZE,  queueAlign);
 
-    const int64_t transOutQueBufferSize =
-        Ops::Base::CeilAlign(
-            (splitData.transOutQueBufferSize / baseData.inputBytes) * fp32Bytes,
-            queueAlign);
+        computeAccumBufferSize = Ops::Base::CeilAlign(
+                (splitData.transOutQueBufferSize / baseData.inputBytes) * FLOAT32_SIZE, queueAlign);
+    }
 
     // -----------------------------
     // 总 UB:
-    // 1) 三条 queue（当前沿用原代码的 BUFFER_NUM 预算方式）
-    // 2) 两块 fp32 scratch tbuf（单份，不乘 BUFFER_NUM）
+    // 1) 三条 queue
+    // 2) 仅在 half/bfloat16 下额外加两块 fp32 scratch
     // -----------------------------
     splitData.totalBufferSize =
-        BUFFER_NUM * (
-            splitData.inputQueBufferSize +      // inputQue_
-            splitData.transQueBufferSize +      // transQue_
-            splitData.transOutQueBufferSize     // transOutQue_
-        )
+            splitData.inputQueBufferSize +
+            splitData.transQueBufferSize +
+            splitData.transOutQueBufferSize
+            computeSrcBufferSize +
+            computeAccumBufferSize;
 }
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
@@ -369,6 +366,10 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SetTilingData()
     tilingData->inputQueBufferSize = splitData.inputQueBufferSize;
     tilingData->transQueBufferSize = splitData.transQueBufferSize;
     tilingData->transOutQueBufferSize = splitData.transOutQueBufferSize;
+
+    tilingData->computeSrcBufferSize = splitData.computeSrcBufferSize;
+    tilingData->computeAccumBufferSize = splitData.computeAccumBufferSize;
+
 }
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::DoOpTiling()

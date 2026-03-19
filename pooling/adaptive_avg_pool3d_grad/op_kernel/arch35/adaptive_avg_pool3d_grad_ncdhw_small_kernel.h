@@ -253,10 +253,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ParseTil
     transQueBufferSize_ = tilingData.transQueBufferSize;
     transOutQueBufferSize_ = tilingData.transOutQueBufferSize;
 
-    computeSrcBufferSize_ =
-        (transQueBufferSize_ / static_cast<int64_t>(sizeof(T))) * static_cast<int64_t>(sizeof(COMPUTE_TYPE));
-    computeAccumBufferSize_ =
-        (transOutQueBufferSize_ / static_cast<int64_t>(sizeof(T))) * static_cast<int64_t>(sizeof(COMPUTE_TYPE));
+    computeSrcBufferSize_ = tilingData.computeSrcBufferSize;
+    computeAccumBufferSize_ = tilingData.computeAccumBufferSize;
 }
 
 template <typename T, typename INDEX>
@@ -286,8 +284,10 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Init(
     pipe_.InitBuffer(inputQue_, BUFFER_NUM, inputQueBufferSize_);
     pipe_.InitBuffer(transQue_, BUFFER_NUM, transQueBufferSize_);
     pipe_.InitBuffer(transOutQue_, BUFFER_NUM, transOutQueBufferSize_);
-    pipe_.InitBuffer(computeSrcBuf_, computeSrcBufferSize_);
-    pipe_.InitBuffer(computeAccumBuf_, computeAccumBufferSize_);
+    if constexpr (!std::is_same_v<T, float>) {
+        pipe_.InitBuffer(computeSrcBuf_, computeSrcBufferSize_);
+        pipe_.InitBuffer(computeAccumBuf_, computeAccumBufferSize_);
+    }
 }
 
 template <typename T, typename INDEX>
