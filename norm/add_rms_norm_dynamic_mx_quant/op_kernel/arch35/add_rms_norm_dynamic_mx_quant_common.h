@@ -9,18 +9,18 @@
  */
 
 /*!
- * \file dynamic_mx_quant_common.h
+ * \file add_rms_norm_dynamic_mx_quant_common.h
  * \brief
  */
-
-#ifndef DYNAMIC_MX_QUANT_COMMON_H
-#define DYNAMIC_MX_QUANT_COMMON_H
+#ifndef ADD_RMS_NORM_DYNAMIC_MX_QUANT_COMMON_H
+#define ADD_RMS_NORM_DYNAMIC_MX_QUANT_COMMON_H
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_utils.h"
 #include "../inc/platform.h"
 #include "op_kernel/platform_util.h"
+#include "add_rms_norm_dynamic_mx_quant_tiling_data.h"
 
 namespace AddRmsNormDynamicMxQuant {
 using namespace AscendC;
@@ -305,4 +305,4 @@ __aicore__ inline void CalcElement(
 }
 
 } // namespace AddRmsNormDynamicMxQuant
-#endif // DYNAMIC_MX_QUANT_COMMON_H
+#endif // ADD_RMS_NORM_DYNAMIC_MX_QUANT_COMMON_H

@@ -9,19 +9,11 @@
  */
 
 /*!
- * \file add_rms_norm_dynamic_mx_quant_full_load_general.h
- * \brief Fused AddRmsNorm (Full-Load) + DynamicMxQuant (FP8 Tail-Axis) kernel.
- *
- * Front half: AddRmsNorm regbase full-load mode (add_rms_norm_regbase.h)
- *   x1,x2 -> Add -> x (write GM) -> SquareReduceSum -> Rstd (write GM) -> Y = x*rstd*gamma (keep in UB)
- * Back half: DynamicMxQuant FP8 tail-axis mode (dynamic_mx_quant_tail_axis_fp8.h)
- *   Y (from UB) -> ComputeMaxExp -> ComputeScale -> MxQuantComputeData -> FP8 y (write GM) + mxScale (write GM)
- *
- * Fusion benefit: avoids writing Y to GM then reading it back for quantization.
+ * \file add_rms_norm_dynamic_mx_quant_fp8_r_full_load.h
+ * \brief
  */
-
-#ifndef ADD_RMS_NORM_DYNAMIC_MX_QUANT_FULL_LOAD_GENERAL_H
-#define ADD_RMS_NORM_DYNAMIC_MX_QUANT_FULL_LOAD_GENERAL_H
+#ifndef ADD_RMS_NORM_DYNAMIC_MX_QUANT_FP8_R_FULL_LOAD_H
+#define ADD_RMS_NORM_DYNAMIC_MX_QUANT_FP8_R_FULL_LOAD_H
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
 #include "add_rms_norm_dynamic_mx_quant_common.h"
@@ -111,11 +103,10 @@ public:
 
         // === Parse DynamicMxQuant tiling fields ===
         roundMode_ = tiling->roundMode;
-        dstType_ = tiling->dstType;
         mxBlockSize_ = tiling->mxBlockSize;
         scaleAlg_ = tiling->scaleAlg;
         blockNumInColAxis_ = tiling->blockNumInColAxis;
-        isPad_ = tiling->isPad;
+        dstStrideUbBlocks_ = tiling->dstStrideUbBlocks;
         mxScaleSize_ = tiling->mxScaleSize;
 
         betaFlag_ = tiling->betaFlag;
@@ -127,8 +118,6 @@ public:
         elementAfterReduce = platform::GetVRegSize() / UB_BLOCK_SIZE; // 8
         oneBlockCount_ = UB_BLOCK_SIZE / sizeof(T_X);
         tailDataCountNotAlign_ = numCol_ - numCol_ / mxBlockSize_ * mxBlockSize_;
-
-        ifDup_ = CeilDiv(numCol_, mxBlockSize_) % NUM_TWO == 0 ? false : true;
 
         if constexpr (IsSame<T_Y, fp8_e4m3fn_t>::value) {
             f8Emax = MX_FP8_E4M3_MAX_EXP;
@@ -163,7 +152,6 @@ public:
         uint32_t binaryAddBufLen = CeilAlign(CeilAlign(binaryAddQuotientLoop, BLOCK_F32_ALIGN_NUM) * sizeof(float), UB_BLOCK_SIZE) * rowFactor_;
 
         // MxQuant buffer sizes
-        // 存疑，似乎不应该这么算（tiling和kernel）
         uint64_t maxExpBufSize = CeilAlign(blockNumInColAxis_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_;
         uint64_t halfScaleBufSize = maxExpBufSize;
 
@@ -192,9 +180,6 @@ public:
         pPipe->InitBuffer(xReduceBuff, rstdUbSizeAlignSize);
         pPipe->InitBuffer(xFp32Buff, CeilAlign(numColAlign_ * sizeof(float), UB_BLOCK_SIZE) * rowFactor_);
         pPipe->InitBuffer(binaryAddBuf, binaryAddBufLen);
-
-        // Y buffer in VECCALC (not a queue - stays in UB for fusion)
-        // pPipe->InitBuffer(yBuff, CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);  // 重点 感觉可以没有（ai生成的）
 
         // MxQuant buffers
         pPipe->InitBuffer(maxExpBuff, maxExpBufSize);
@@ -241,12 +226,8 @@ private:
         inQueueX2.FreeTensor(xLocal2);
         outQueueX.EnQue<T_X>(xOutLocal);
 
-        // LocalTensor<T_X> xLocal = outQueueX.DeQue<T_X>();
-        // outQueueX.FreeTensor(xLocal);
-
         // --- CopyOut x ---
         CopyOutX(offset, curRows);
-        // PipeBarrier<PIPE_ALL>();
 
         // --- ReduceSum(x^2) ---
         LocalTensor<float> rstdLocal = outQueueRstd.AllocTensor<float>();
@@ -264,10 +245,9 @@ private:
             DataCopyPad(rstdGm[rowRepeat * rowFactor_], rstdLocal, rstdCopyParams);
         }
 
-        // PipeBarrier<PIPE_ALL>();
         // --- Y = x * rstd * gamma + beta (KEEP IN UB - this is the fusion point!) ---
         LocalTensor<T_X> yLocal = outQueueX.AllocTensor<T_X>();
-        if (ifDup_ || isPad_) {
+        if (numCol_ != numColAlign_) {
             Duplicate<T_X>(yLocal, static_cast<T_X>(0), curRows * numColAlign_);
             PipeBarrier<PIPE_V>();
         }
@@ -278,10 +258,6 @@ private:
         }
         outQueueRstd.FreeTensor(rstdLocal);
         outQueueX.EnQue<T_X>(yLocal);
-        // CopyOutY(offset, curRows);
-        // LocalTensor<T_X> xLocal3 = outQueueX.DeQue<T_X>();
-        // outQueueX.FreeTensor(xLocal3);
-        // PipeBarrier<PIPE_ALL>();
         yLocal = outQueueX.DeQue<T_X>();
 
         // ================================================================
@@ -669,8 +645,6 @@ private:
 
         srcAddr = reinterpret_cast<__ubuf__ T_X*>(yLocal.GetPhyAddr());
         halfScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(halfScaleLocal.GetPhyAddr());
-        // LocalTensor<int8_t> outBufferLocal = outBuff.Get<int8_t>();
-        // auto outBufferLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(outBufferLocal.GetPhyAddr());
 
         MxQuantComputeData<roundMode>(srcAddr, halfScaleLocalAddr, outLocalAddr, totalCountInUB, loopNum);
 
@@ -1088,25 +1062,10 @@ private:
             static_cast<uint16_t>(curRows),
             static_cast<uint32_t>(numCol_ * sizeof(T_X)),
             static_cast<uint32_t>(0),
-            static_cast<uint32_t>(0),
+            static_cast<uint32_t>(dstStrideUbBlocks_),
             0
         };
         DataCopyPadExtParams<T_X> padParams{false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<T_X>(0.0)};
-        if (isPad_ == 1) {
-            padParams.isPad = true;
-            padParams.leftPadding = 0;
-            if (tailDataCountNotAlign_ > oneBlockCount_) {
-                padParams.rightPadding = oneBlockCount_ - (tailDataCountNotAlign_ - oneBlockCount_);
-            } else {
-                padParams.rightPadding = oneBlockCount_;
-            }
-            padParams.paddingValue = static_cast<T_X>(0);
-            extParams.dstStride = 0;
-        }
-        
-        if (ifDup_) {
-            extParams.dstStride += 2;
-        }
 
         DataCopyPad(xLocal1, x1Gm[offset], extParams, padParams);
         DataCopyPad(xLocal2, x2Gm[offset], extParams, padParams);
@@ -1147,21 +1106,6 @@ private:
         outQueueX.FreeTensor(xLocal);
     }
 
-    __aicore__ inline void CopyOutY(uint64_t offset, uint32_t curRows)
-    {
-        LocalTensor<T_X> xLocal = outQueueX.DeQue<T_X>();
-        uint32_t srcStride = (numColAlign_ - numCol_) * sizeof(T_X) / UB_BLOCK_SIZE;
-        DataCopyExtParams copyParams{
-            static_cast<uint16_t>(curRows),
-            static_cast<uint32_t>(numCol_ * sizeof(T_X)),
-            static_cast<uint32_t>(srcStride),
-            static_cast<uint32_t>(0),
-            0
-        };
-        DataCopyPad(xOutGm[offset], xLocal, copyParams);
-        outQueueX.FreeTensor(xLocal);
-    }
-
     __aicore__ inline void CopyOutQuantY(uint64_t gmOffset, uint32_t curRows)
     {
         LocalTensor<uint8_t> quantYLocal = outQueueQuantY.DeQue<uint8_t>();
@@ -1181,8 +1125,6 @@ private:
     __aicore__ inline void CopyOutMxScale(uint32_t rowRepeat, uint32_t curRows)
     {
         LocalTensor<uint8_t> mxScaleLocal = mxScaleQueue.DeQue<uint8_t>();
-        // MxScale: mxScaleSize_ bytes per row (1 byte per scale element)
-        // mxScaleLocal contains uint8_t packed scale values (DIST_PACK_B16 produces packed uint8)
         DataCopyExtParams copyParams{
             static_cast<uint16_t>(curRows),
             static_cast<uint32_t>(mxScaleSize_),
@@ -1246,13 +1188,12 @@ private:
     uint64_t rowWork{1};
 
     // MxQuant tiling parameters
-    int64_t roundMode_;
-    int64_t dstType_;
-    int64_t mxBlockSize_;
-    int64_t scaleAlg_;
-    int64_t blockNumInColAxis_;
-    int64_t isPad_;
-    int64_t mxScaleSize_;
+    uint64_t roundMode_;
+    uint64_t mxBlockSize_;
+    uint64_t scaleAlg_;
+    uint64_t blockNumInColAxis_;
+    uint64_t dstStrideUbBlocks_;
+    uint64_t mxScaleSize_;
 
     uint32_t betaFlag_;
     uint32_t rstdFlag_;
@@ -1269,8 +1210,7 @@ private:
     uint32_t zeroForAll = 0x00000000;
     uint32_t Exp254 = 0x000000fe;
     uint32_t halfForMan = 0x00400000;
-    bool ifDup_ = false;
 };
 
 } // namespace AddRmsNormDynamicMxQuant
-#endif // ADD_RMS_NORM_DYNAMIC_MX_QUANT_FULL_LOAD_GENERAL_H
+#endif // ADD_RMS_NORM_DYNAMIC_MX_QUANT_FP8_R_FULL_LOAD_H

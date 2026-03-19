@@ -12,7 +12,6 @@
  * \file add_rms_norm_dynamic_mx_quant_proto.h
  * \brief
  */
-
 #ifndef NORM_ADD_RMS_NORM_DYNAMIC_MX_QUANT_PROTO_H_
 #define NORM_ADD_RMS_NORM_DYNAMIC_MX_QUANT_PROTO_H_
 

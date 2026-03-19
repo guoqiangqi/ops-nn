@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file add_rms_norm_dynamic_mx_quant_tiling_arch35.h
+ * \file add_rms_norm_dynamic_mx_quant_tiling.h
  * \brief
  */
 #ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_DYNAMIC_MX_QUANT_TILING_H
@@ -24,35 +24,9 @@
 #include "op_host/tiling_base.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include "../op_kernel/arch35/add_rms_norm_dynamic_mx_quant_tiling_data.h"
 
 namespace optiling {
-
-// TilingData combining AddRmsNorm R-full-load fields with DynamicMxQuant fields
-BEGIN_TILING_DATA_DEF(AddRmsNormDynamicMxQuantTilingData)
-// AddRmsNorm related
-TILING_DATA_FIELD_DEF(uint64_t, numRow);            // A: total rows (batch)
-TILING_DATA_FIELD_DEF(uint64_t, numCol);            // R: norm dimension size
-TILING_DATA_FIELD_DEF(uint64_t, numColAlign);       // R aligned to block boundary
-TILING_DATA_FIELD_DEF(uint64_t, blockFactor);       // rows per core
-TILING_DATA_FIELD_DEF(uint64_t, rowFactor);         // rows per UB iteration
-TILING_DATA_FIELD_DEF(uint64_t, binAddQuotient);    // binary add quotient point
-TILING_DATA_FIELD_DEF(float, epsilon);
-TILING_DATA_FIELD_DEF(float, avgFactor);            // 1.0 / R
-// DynamicMxQuant related
-TILING_DATA_FIELD_DEF(int64_t, roundMode);          // rounding mode (0=round, 1=floor, 4=rint)
-TILING_DATA_FIELD_DEF(int64_t, dstType);            // output quant type (35/36/40/41)
-TILING_DATA_FIELD_DEF(int64_t, mxBlockSize);          // MX block size (32)
-TILING_DATA_FIELD_DEF(int64_t, scaleAlg);           // scale algorithm (0=standard, 1=cublas)
-TILING_DATA_FIELD_DEF(int64_t, blockNumInColAxis); // CeilDiv(R, 32)
-TILING_DATA_FIELD_DEF(int64_t, isPad);              // whether R needs padding to mxBlockSize multiple
-TILING_DATA_FIELD_DEF(int64_t, mxScaleSize);        // mxscale output size per row
-// Flags
-TILING_DATA_FIELD_DEF(uint32_t, betaFlag);          // whether beta input exists
-TILING_DATA_FIELD_DEF(uint32_t, rstdFlag);          // whether rstd output is needed
-END_TILING_DATA_DEF;
-
-REGISTER_TILING_DATA_CLASS(AddRmsNormDynamicMxQuant, AddRmsNormDynamicMxQuantTilingData)
-
 struct AddRmsNormDynamicMxQuantCompileInfo {
     uint64_t totalCoreNum = 0;
     uint64_t totalUbSize = 0;
@@ -141,16 +115,15 @@ private:
     // Attributes
     float epsilon_{1e-6};
     float avgFactor_{0.0};
-    int64_t roundMode_{4};        // default: RINT
-    int64_t dstType_{40};         // default: FP4_E2M1
-    int64_t scaleAlg_{0};         // default: standard MX
+    uint64_t roundMode_{4};        // default: RINT
+    uint64_t scaleAlg_{0};         // default: standard MX
 
     // MX Quant derived params
-    int64_t mxBlockSize_{32};       // MX block size
-    int64_t blockNumInColAxis_{0};
-    int64_t isPad_{0};
-    int64_t tailBlockSize_{0};
-    int64_t mxScaleSize_{0};
+    uint64_t mxBlockSize_{32};       // MX block size
+    uint64_t blockNumInColAxis_{0};
+    uint64_t dstStrideUbBlocks_{0};
+    uint64_t tailBlockSize_{0};
+    uint64_t mxScaleSize_{0};
 
     // Flags
     uint32_t betaFlag_{0};

@@ -8,13 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* !
+/*!
  * \file add_rms_norm_dynamic_mx_quant_apt.cpp
- * \brief Kernel entry for AddRmsNormDynamicMxQuant (R-full-load + FP8 MX quantization path)
+ * \brief
  */
-
-#include "arch35/add_rms_norm_dynamic_mx_quant_full_load_general.h"
-#include "arch35/add_rms_norm_dynamic_mx_quant_post.h"
+#include "arch35/add_rms_norm_dynamic_mx_quant_fp8_r_full_load.h"
+#include "arch35/add_rms_norm_dynamic_mx_quant_tiling_data.h"
 
 using namespace AscendC;
 using namespace AddRmsNormDynamicMxQuant;
@@ -25,11 +24,6 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(
     GM_ADDR workspace, GM_ADDR tiling)
 {
     if (workspace == nullptr) {
-        return;
-    }
-
-    GM_ADDR userWS = GetUserWorkspace(workspace);
-    if (userWS == nullptr) {
         return;
     }
     
@@ -54,11 +48,6 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(
 
     // --- FP16 input + FP8_E4M3FN output ---
     if (TILING_KEY_IS(100)) {
-        GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantTilingData, tilingDataIn, tiling);
-        KernelAddRmsNormDynamicMxQuantFullLoadGeneral<DTYPE_X1, DTYPE_GAMMA, DTYPE_Y> op(&pipe);
-        op.Init(x1, x2, gamma, beta, y, x, mxscale, mxscale, rstd, &tilingDataIn);
-        op.Process();
-    } else if (TILING_KEY_IS(101)) {
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantTilingData, tilingDataIn, tiling);
         KernelAddRmsNormDynamicMxQuantFullLoadGeneral<DTYPE_X1, DTYPE_GAMMA, DTYPE_Y> op(&pipe);
         op.Init(x1, x2, gamma, beta, y, x, mxscale, mxscale, rstd, &tilingDataIn);

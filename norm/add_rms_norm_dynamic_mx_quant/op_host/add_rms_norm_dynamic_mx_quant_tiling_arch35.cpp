@@ -10,9 +10,8 @@
 
 /*!
  * \file add_rms_norm_dynamic_mx_quant_tiling_arch35.cpp
- * \brief R-full-load tiling for AddRmsNormDynamicMxQuant (tail-axis MX quantization)
+ * \brief
  */
-
 #include "add_rms_norm_dynamic_mx_quant_tiling.h"
 #include "norm/norm_common/op_host/norm_tiling_check_common.h"
 
@@ -240,7 +239,6 @@ bool AddRmsNormDynamicMxQuantTiling::CheckOutputDtype()
     }
 
     yDtype_ = yDtype;
-    dstType_ = static_cast<int64_t>(yDtype);
     return true;
 }
 
@@ -412,15 +410,10 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetInputParams()
 
     const char* roundModeStr = attrs->GetAttrPointer<char>(ROUND_MODE_ATTR_INDEX);
     if (roundModeStr != nullptr) {
-        roundMode_ = static_cast<int64_t>(ParseRoundMode(std::string(roundModeStr)));
+        roundMode_ = static_cast<uint64_t>(ParseRoundMode(std::string(roundModeStr)));
     }
 
-    const int64_t* dstTypePtr = attrs->GetAttrPointer<int64_t>(DST_TYPE_ATTR_INDEX);
-    if (dstTypePtr != nullptr) {
-        dstType_ = *dstTypePtr;
-    }
-
-    const int64_t* quantAlgPtr = attrs->GetAttrPointer<int64_t>(QUANT_ALG_ATTR_INDEX);
+    const uint64_t* quantAlgPtr = attrs->GetAttrPointer<uint64_t>(QUANT_ALG_ATTR_INDEX);
     if (quantAlgPtr != nullptr) {
         scaleAlg_ = *quantAlgPtr;
     }
@@ -429,10 +422,10 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::SetInputParams()
 
     // MX quant derived params
     mxBlockSize_ = MX_BLOCK_SIZE_32;
-    blockNumInColAxis_ = Ops::Base::CeilDiv(static_cast<int64_t>(numColAlign_), static_cast<int64_t>(mxBlockSize_));
-    isPad_ = (numCol % mxBlockSize_ != 0) ? 1 : 0;
+    blockNumInColAxis_ = Ops::Base::CeilDiv(numColAlign_, mxBlockSize_);
+    dstStrideUbBlocks_ = (numColAlign_ - numCol) * xDtypeSize_ / ubBlockSize_;
     // mxscale output size per row: CeilAlign(CeilDiv(R, 32), 2) for even-pad
-    mxScaleSize_ = Ops::Base::CeilAlign(blockNumInColAxis_, static_cast<int64_t>(NUM_TWO));
+    mxScaleSize_ = Ops::Base::CeilAlign(blockNumInColAxis_, NUM_TWO);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -614,11 +607,10 @@ void AddRmsNormDynamicMxQuantTiling::SetTilingData()
     tilingData.set_avgFactor(avgFactor_);
     // DynamicMxQuant fields
     tilingData.set_roundMode(roundMode_);
-    tilingData.set_dstType(dstType_);
     tilingData.set_mxBlockSize(mxBlockSize_);
     tilingData.set_scaleAlg(scaleAlg_);
     tilingData.set_blockNumInColAxis(blockNumInColAxis_);
-    tilingData.set_isPad(isPad_);
+    tilingData.set_dstStrideUbBlocks(dstStrideUbBlocks_);
     tilingData.set_mxScaleSize(mxScaleSize_);
     // Flags
     tilingData.set_betaFlag(betaFlag_);
@@ -635,11 +627,11 @@ void AddRmsNormDynamicMxQuantTiling::PrintTilingData()
             tilingData.get_blockFactor(), tilingData.get_rowFactor(), tilingData.get_binAddQuotient(),
             tilingData.get_epsilon(), tilingData.get_avgFactor());
     OP_LOGI(nodeName.c_str(),
-            "TilingData roundMode: %ld, dstType: %ld, mxBlockSize: %ld, scaleAlg: %ld, "
-            "blockNumInColAxis: %ld, isPad: %ld, mxScaleSize: %ld, betaFlag: %u, rstdFlag: %u.",
-            tilingData.get_roundMode(), tilingData.get_dstType(), tilingData.get_mxBlockSize(),
+            "TilingData roundMode: %ld, mxBlockSize: %ld, scaleAlg: %ld, "
+            "blockNumInColAxis: %ld, dstStrideUbBlocks: %ld, mxScaleSize: %ld, betaFlag: %u, rstdFlag: %u.",
+            tilingData.get_roundMode(), tilingData.get_mxBlockSize(),
             tilingData.get_scaleAlg(), tilingData.get_blockNumInColAxis(),
-            tilingData.get_isPad(), tilingData.get_mxScaleSize(),
+            tilingData.get_dstStrideUbBlocks(), tilingData.get_mxScaleSize(),
             tilingData.get_betaFlag(), tilingData.get_rstdFlag());
 }
 
@@ -674,11 +666,8 @@ ge::graphStatus AddRmsNormDynamicMxQuantTiling::PostTiling()
 
 uint64_t AddRmsNormDynamicMxQuantTiling::GetTilingKey() const
 {
-    // Tiling key encoding:
-    //   个位: 尾轴是否是奇数
-    uint64_t isOddKey = numCol_ % 2;
-
-    uint64_t key = 100 + isOddKey;
+    // Tiling key:
+    uint64_t key = 100;
     OP_LOGD(nodeName.c_str(), "TilingKey is %lu.", key);
     return key;
 }
