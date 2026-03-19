@@ -387,10 +387,11 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsMeetUBSize()
         int64_t inputElementCount = splitData_.inputBufferSize / baseData_.inputBytes;
         // 防止 uint16_t 溢出，超过 65535 则不支持当前 tiling 策略
         if (inputElementCount > 65535) {
-            std::cout << "inputElment over repeat";
+            std::cout << "inputElment over repeat" << std::endl;
             return false;
         }
     }
+    std::cout << "splitData_.inputBufferSize / baseData_.inputBytes (which expect less 32768)" << splitData_.inputBufferSize / baseData_.inputBytes << std::endl;
     return splitData_.totalBufferSize <= baseData_.availableUb;
 }
 
