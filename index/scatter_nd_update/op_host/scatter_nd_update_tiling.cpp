@@ -325,37 +325,9 @@ bool DSLTiling4ScatterNdUpdate(gert::TilingContext* context, const ScatterNdUpda
 
 static ge::graphStatus Tiling4ScatterNdUpdate(gert::TilingContext* context) {
   OP_LOGD(context->GetNodeName(), "ScatterNdUpdateTiling running begin");
-  auto compile_info = reinterpret_cast<const ScatterNdUpdateCompileInfo*>(context->GetCompileInfo());
-  OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
-
-  if (compile_info->is_950) {
-    OP_LOGD(context->GetNodeName(), "Tiling4ScatterNdAdd running ScatterNdUpdate tiling.");
-    ScatterNdUpdateTiling tiling(context);
-    return tiling.DoTiling();
-  }
-
-  if (compile_info->is_910b) {
-    OP_LOGD(context, "Tiling for ScatterNdUpdate start.");
-    ScatterNdUpdate910BTiling tilingOp(context);
-    if (tilingOp.Init() != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context, "Tiling init fail");
-        return ge::GRAPH_FAILED;
-    }
-    OP_LOGD(context, "Tiling for ScatterNdUpdate end.");
-    return tilingOp.SetKernelTiling();
-  }
-
-  if (compile_info->is_tik) {
-    OP_CHECK_IF(!TIKTiling4ScatterNdUpdate(context),
-                    OP_LOGE(context->GetNodeName(), "call TIKTiling failed"),
-                    return ge::GRAPH_FAILED);
-  } else {
-    OP_CHECK_IF(!DSLTiling4ScatterNdUpdate(context, compile_info),
-                    OP_LOGE(context->GetNodeName(), "call DSLTiling failed"),
-                    return ge::GRAPH_FAILED);
-  }
-  OP_LOGD(context->GetNodeName(), "ScatterNdUpdateTiling running end");
-  return ge::GRAPH_SUCCESS;
+  OP_LOGD(context->GetNodeName(), "Tiling4ScatterNdAdd running ScatterNdUpdate tiling.");
+  ScatterNdUpdateTiling tiling(context);
+  return tiling.DoTiling();
 }
 
 ge::graphStatus TilingPrepareScatterNdUpdateForAscendC(gert::TilingParseContext* context)
@@ -380,60 +352,8 @@ ge::graphStatus TilingPrepareScatterNdUpdateForAscendC(gert::TilingParseContext*
 }
 
 static ge::graphStatus TilingPrepare4ScatterNdUpdate(gert::TilingParseContext* context) {
-  auto compile_info = reinterpret_cast<ScatterNdUpdateCompileInfo*>(context->GetCompileInfo());
-  OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
-  auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-  auto socVersion = ascendcPlatform.GetSocVersion();
-  compile_info->is_950 = IsRegbaseSocVersion(context);
-  compile_info->is_910b = socVersion == platform_ascendc::SocVersion::ASCEND910B;
-  if (compile_info->is_950 || compile_info->is_910b) {
-    TilingPrepareScatterNdUpdateForAscendC(context);
-    OP_LOGD(context->GetNodeName(), "AscendC TilingPrepare4ScatterNdUpdate success.");
-    return ge::GRAPH_SUCCESS;
-  }
-  std::unique_ptr<nlohmann::json> parsed_object_cinfo = GetCompileInfoJson(context);
-  OP_CHECK_NULL_WITH_CONTEXT(context, parsed_object_cinfo);
-  if (ReadCompileItem(*parsed_object_cinfo, "is_tik", compile_info->is_tik)) {
-    const nlohmann::json& vars = (*parsed_object_cinfo)["vars"];
-    OP_CHECK_IF(vars.empty(), OP_LOGE(context->GetNodeName(), "get vars failed."),
-                    return ge::GRAPH_FAILED);
-
-    uint32_t core_num = 0;
-    OP_CHECK_IF(!GetTilingCoreNum(context, core_num),OP_LOGE(context->GetNodeName(),
-                                                    "TilingPrepare4ScatterNdUpdate, get tiling core num failed"),
-                    return ge::GRAPH_FAILED);
-    compile_info->core_num = static_cast<int64_t>(core_num);
-
-    OP_CHECK_IF(!ReadCompileItem(vars, "block_size", compile_info->block_size),
-        OP_LOGE(context->GetNodeName(), "TilingPrepare4ScatterNdUpdate, get block_size error"),
-        return ge::GRAPH_FAILED); 
-    OP_CHECK_IF(
-        !ReadCompileItem(vars, "ub_size", compile_info->ub_size),
-        OP_LOGE(context->GetNodeName(), "TilingPrepare4ScatterNdUpdate, get ub_size error"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        !ReadCompileItem(vars, "var_size", compile_info->var_size),
-        OP_LOGE(context->GetNodeName(), "TilingPrepare4ScatterNdUpdate, get var_size error"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!ReadCompileItem(vars, "indices_size", compile_info->indices_size),
-                    OP_LOGE(context->GetNodeName(),
-                                                    "TilingPrepare4ScatterNdUpdate, get indices_size error"),
-                    return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        !ReadCompileItem(vars, "support_hp", compile_info->support_hp),
-        OP_LOGE(context->GetNodeName(), "TilingPrepare4ScatterNdUpdate, get support_hp error"),
-        return ge::GRAPH_FAILED);
-  } else {
-    OP_LOGD(context->GetNodeName(), "will use scatter_nd_update AotoTiling");
-    compile_info->dsl_compile_info = ParseAutoTiling(context, *parsed_object_cinfo);
-    OP_CHECK_IF(
-        compile_info->dsl_compile_info == nullptr,
-        OP_LOGE(context->GetNodeName(), "Createscatter_nd_updateTilingHandler failed"),
-        return ge::GRAPH_FAILED);
-
-    compile_info->is_tik = false;
-  }
-
+  TilingPrepareScatterNdUpdateForAscendC(context);
+  OP_LOGD(context->GetNodeName(), "AscendC TilingPrepare4ScatterNdUpdate success.");
   return ge::GRAPH_SUCCESS;
 }
 
