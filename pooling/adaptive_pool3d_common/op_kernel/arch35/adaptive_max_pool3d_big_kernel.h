@@ -106,8 +106,8 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::CopyOutI
 }
 
 template <typename T, typename TINDEX, uint64_t IS_MULTI>
-template <int32_t SPLIT_MODE, typename U, typename UINDEX>
-__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::ComputeMax(
+template <int32_t SPLIT_MODE, typename U, typename UINDEX, bool MULTIW = false>
+__aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, MULTI_MODE>::ComputeMax(
     LocalTensor<T> xLocal, int64_t localCurIdx, int64_t dataCount, int64_t curOffset)
 {
     LocalTensor<T> maxLocal = this->maxUB_.template Get<T>();
@@ -119,23 +119,32 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::ComputeM
     T minValue = this->minValue_;
     U uMinValue = AdaptivePool3dBigKernel<T>::template GetDtypeMinValue<U>();
     UINDEX idxDefaultValue = -1;
-    uint32_t repeatCount = platform::GetVRegSize() / sizeof(U);
-    uint16_t repeatTimes = ops::CeilDiv(static_cast<uint32_t>(dataCount), repeatCount);
-    uint32_t totalNum = repeatTimes * repeatCount;
+    uint32_t repeatItems = platform::GetVRegSize() / sizeof(U);
+    uint32_t curkSize = dataCount;
+    uint16_t repeatTimes = ops::CeilDiv(curkSize, repeatItems);
+    uint32_t totalNum = repeatTimes * repeatItems;
     uint32_t fillNum = totalNum - dataCount;
     curOffset = curOffset - this->curNc_ * this->inDHW_;
     TINDEX inHW = this->inHW_;
     TINDEX wInDim = this->tilingData_.wInDim;
     TINDEX curkHW = this->curkHW_;
     TINDEX curkW = this->curkW_;
+    TINDEX multiCurkW = this->multiCurkW_;
+    TINDEX curkWoffset = this->curkWstartIdx_ - this->multiWstartWIdx_;
+    uint16_t wloop = ops::CeilDiv(repeatItems, static_cast<uint32_t>(curkW));
 
     __VEC_SCOPE__
     {
-        PadInfToLocalMem<T>(xLocalAddr, fillNum, dataCount, minValue);
+        if constexpr (!MULTI_MODE) {
+            PadInfToLocalMem<T>(xLocalAddr, fillNum, dataCount, minValue);
+        }
         MicroAPI::RegTensor<U> vd0;
         MicroAPI::RegTensor<U> res;
         MicroAPI::RegTensor<UINDEX> resIndex;
         MicroAPI::RegTensor<UINDEX> dstIndex;
+        MicroAPI::RegTensor<UINDEX> gOffReg;
+        MicroAPI::RegTensor<UINDEX> gIdxReg;
+        MicroAPI::RegTensor<UINDEX> gStepArangeReg;
         MicroAPI::RegTensor<TINDEX> realResIndex;
         MicroAPI::MaskReg cmpMaskNanReg;
         MicroAPI::MaskReg cmpMaskReg;
@@ -145,18 +154,29 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::ComputeM
 
         MicroAPI::Duplicate(resIndex, idxDefaultValue);
         MicroAPI::Duplicate(res, uMinValue);
+        MicroAPI::Duplicate(gOffReg, 0);
+        MicroAPI::Duplicate(gIdxReg, 0);
         MicroAPI::Arange(dstIndex, 0);
+        MicroAPI::Arange(gStepArangeReg, 0);
         // copyin xLocal to reg, calc max reg and index
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(totalNum);
-            MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(i, repeatCount);
-            LoadXLocalToReg<T, U>(xLocalAddr, vd0, p0, offset);
+            if constexpr (MULTI_MODE) {
+                MicroAPI::MaskReg preg = MicroAPI::UpdateMask<U>(curkSize);
+                MicroAPI::Add(gIdxReg, gIdxReg, gStepArangeReg, maskRegAll);
+                CalGatherIdx<UINDEX, MULTIW>(gIdxReg, gOffReg, curkW, multiCurkW - curkW, wloop, curkWoffset);
+                GatherLoadXLocalToReg<T, U, UINDEX>(xLocalAddr, vd0, gIdxReg, preg, uMinValue);
+                CalGatherBaseInfo<UINDEX>(gOffReg, gIdxReg, curkW, multiCurkW, repeatItems, i, wloop);
+            } else {
+                MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(totalNum);
+                MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(i, repeatItems);
+                LoadXLocalToReg<T, U>(xLocalAddr, vd0, p0, offset);
+            }
             MicroAPI::Compare<U, CMPMODE::NE>(cmpMaskNanReg, vd0, vd0, maskRegAll);
             MicroAPI::Compare<U, CMPMODE::GT>(cmpMaskReg, vd0, res, maskRegAll);
             MicroAPI::MaskXor(cmpMaskReg, cmpMaskReg, cmpMaskNanReg, maskRegAll);
             MicroAPI::Select(res, vd0, res, cmpMaskReg);
             MicroAPI::Select(resIndex, dstIndex, resIndex, cmpMaskReg);
-            MicroAPI::Adds(dstIndex, dstIndex, repeatCount, maskRegAll);
+            MicroAPI::Adds(dstIndex, dstIndex, repeatItems, maskRegAll);
         }
         // calc max value and temp index
         CalcMaxAndIndex<U, UINDEX>(res, dstIndex, res, resIndex, idxDefaultValue);
@@ -170,6 +190,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::ComputeM
         StoreOneValue<T, U>(dstLocalAddr, res, maskRegMax, localCurIdx);
         StoreOneValue<TINDEX, TINDEX>(indicesLocalAddr, realResIndex, maskRegIdx, localCurIdx);
     }
+    // this->inputQue_.template FreeTensor<T>(xLocal);
 }
 
 template <typename T, typename TINDEX, uint64_t IS_MULTI>
@@ -287,16 +308,16 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::MultiCom
         if constexpr (IsSameType<T, half>::value) {
             int64_t vRegCount = platform::GetVRegSize() / sizeof(half);
             if (vRegCount > this->curkW_) {
-                ComputeMax<NO_SPLIT, half, int16_t, true>(xLocal, curIdx, this->curkDHW_, this->curInOffset_);
+                ComputeMax<half, int16_t, true>(xLocal, curOutIdx - curIdx, this->curkDHW_, this->curInOffset_);
             } else {
-                ComputeMax<NO_SPLIT, half, int16_t, false>(xLocal, curIdx, this->curkDHW_, this->curInOffset_);
+                ComputeMax<half, int16_t, false>(xLocal, curOutIdx - curIdx, this->curkDHW_, this->curInOffset_);
             }
         } else {
             int64_t vRegCount = platform::GetVRegSize() / sizeof(float);
             if (vRegCount > this->curkW_) {
-                ComputeMax<NO_SPLIT, float, int32_t, true>(xLocal, curIdx, this->curkDHW_, this->curInOffset_);
+                ComputeMax<float, int32_t, true>(xLocal, curOutIdx - curIdx, this->curkDHW_, this->curInOffset_);
             } else {
-                ComputeMax<NO_SPLIT, float, int32_t, false>(xLocal, curIdx, this->curkDHW_, this->curInOffset_);
+                ComputeMax<float, int32_t, false>(xLocal, curOutIdx - curIdx, this->curkDHW_, this->curInOffset_);
             }
         }
     }
@@ -376,10 +397,22 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::ProcessM
         int64_t curHIdx = (beginIdx + this->tilingData_.batchCount) / this->tilingData_.wOutDim;
         int64_t multiCopyCount = curHIdx > startHIdx ? (curHIdx * this->tilingData_.wOutDim - curLocalOutIdx)
                                     : this->tilingData_.batchCount;
+        if (curLocalIdx + multiCopyCount > BATCH_COPYOUT_COUNT) {
+            AdaptivePool3dBigKernel<T>::CopyOut(curLocalIdx, curLocalOutIdx);
+            CopyOutIndices(curLocalIdx, curLocalOutIdx);
+            InitOutputBuffer();
+            curLocalIdx = 0;
+        }
         AdaptivePool3dBigKernel<T>::CalcWindowSize(curLocalOutIdx, multiCopyCount);
-        MultiCompute(curLocalIdx, multiCopyCount);
+        MultiCompute(curLocalOutIdx, multiCopyCount);
         startHIdx = curHIdx;
         curLocalOutIdx += multiCopyCount;
+        curLocalIdx += multiCopyCount;
+    }
+
+    if (curLocalIdx != 0) {
+        AdaptivePool3dBigKernel<T>::CopyOut(curLocalIdx, outputOffset);
+        CopyOutIndices(curLocalIdx, outputOffset);
     }
 }
 } // namespace AdaptivePool3d

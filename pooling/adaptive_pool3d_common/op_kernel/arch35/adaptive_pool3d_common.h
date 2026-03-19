@@ -212,5 +212,75 @@ __aicore__ inline void UpdateMaxAndIndex(MicroAPI::RegTensor<T2>& res, MicroAPI:
     MicroAPI::Select(realResIndex, realResIndex, lastResIndex, notNanMaskReg); 
     MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_LOAD, MicroAPI::MemType::VEC_STORE>();
 }
+
+template <typename UINDEX, bool MULTI_W>
+__aicore__ inline void CalGatherIdx(MicroAPI::RegTensor<UINDEX>& gIdxReg, MicroAPI::RegTensor<UINDEX>& gOffReg,
+    UINDEX curkw, UINDEX gStride, uint16_t wLoops, UINDEX multiWOffset)
+{
+    MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<UINDEX, MicroAPI::MaskPattern::ALL>();
+    MicroAPI::RegTensor<UINDEX> idxTempReg;
+    MicroAPI::RegTensor<UINDEX> curkwReg;
+    MicroAPI::RegTensor<UINDEX> strideReg;
+    MicroAPI::MaskReg offMask;
+
+    MicroAPI::Move(idxTempReg, gIdxReg, maskAll);
+    MicroAPI::Duplicate(strideReg, gStride, maskAll);
+    if constexpr (MULTI_W) {
+        for (uint16_t i = 1; i < wLoops; i++) {
+            MicroAPI::Adds(gOffReg, gOffReg, curkw, maskAll);
+            MicroAPI::Compare<UINDEX, CMPMODE::GE>(offMask, idxTempReg, gOffReg, maskAll);
+            MicroAPI::Duplicate(strideReg, gStride, offMask);
+            MicroAPI::Add(gIdxReg, gIdxReg, strideReg, offMask);
+        }
+    } else {
+        MicroAPI::Adds(gOffReg, gOffReg, curkw, maskAll);
+        MicroAPI::Compare<UINDEX, CMPMODE::GE>(offMask, idxTempReg, gOffReg, maskAll);
+        MicroAPI::Duplicate(strideReg, gStride, offMask);
+        MicroAPI::Add(gIdxReg, gIdxReg, strideReg, offMask);
+    }
+    MicroAPI::Adds(gIdxReg, gIdxReg, multiWOffset, offMask);
+}
+
+template <typename T, typename U, typename UINDEX>
+__aicore__ inline void GatherLoadXLocalToReg(const __local_mem__ void* srcAddr, MicroAPI::RegTensor<U>& dstReg,
+    MicroAPI::RegTensor<UINDEX>& gIdxReg, MicroAPI::MaskReg& preg, U minValue)
+{
+    MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
+    MicroAPI::MaskReg padMask;
+    MicroAPI::RegTensor<U> padReg;
+    
+    if constexpr (IsSameType<T, half>::value) {
+        MicroAPI::DataCopyGather(dstReg, (__local_mem__ half*)srcAddr, (MicroAPI::RegTensor<uint16_t>&)gIdxReg, preg);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        MicroAPI::RegTensor<bfloat16_t> regBf16;
+        MicroAPI::DataCopyGather(regBf16, (__local_mem__ bfloat16_t*)srcAddr, (MicroAPI::RegTensor<uint32_t>&)gIdxReg, preg);
+        MicroAPI::UnPack((MicroAPI::RegTensor<uint32_t> &)dstReg, (MicroAPI::RegTensor<uint16_t> &)regBf16);
+        MicroAPI::Cast<float, bfloat16_t, CASTB2TOB4>(dstReg, dstReg, preg);
+    } else {
+        MicroAPI::DataCopyGather(dstReg, (__local_mem__ float*)srcAddr, (MicroAPI::RegTensor<uint32_t>&)gIdxReg, preg);
+    }
+    MicroAPI::Duplicate(padReg, minValue);
+    MicroAPI::MaskNot(padMask, preg, maskAll);
+    MicroAPI::Select(dstReg, padReg, dstReg, padMask);
+}
+
+template <typename UINDEX>
+__aicore__ inline void CalGatherBaseInfo(MicroAPI::RegTensor<UINDEX>& goffReg, MicroAPI::RegTensor<UINDEX>& gidxReg, 
+    UINDEX curkW, UINDEX MultiCurkw, UINDEX repeatItems, UINDEX totalIdx, UINDEX wLoop)
+{
+    MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<UINDEX, MicroAPI::MaskPattern::ALL>();
+    MicroAPI::RegTensor<UINDEX> totalReg;
+    MicroAPI::RegTensor<UINDEX> divisorReg;
+    MicroAPI::RegTensor<UINDEX> totalOffsetReg;
+    MicroAPI::RegTensor<UINDEX> divReg;
+
+    MicroAPI::Duplicate(goffReg, (wLoop - 1) * MultiCurkw);
+    MicroAPI::Duplicate(totalReg, wLoop * curkW);
+    MicroAPI::Duplicate(divisorReg, repeatItems);
+    CalcDivAndMod(totalReg, divisorReg, divReg, gidxReg);
+    MicroAPI::Duplicate(gidxReg, gidxReg, maskAll);
+    MicroAPI::Add(gidxReg, goffReg, gidxReg, maskAll);
+    MicroAPI::Adds(gidxReg, goffReg, 1, maskAll);
+}
 } // end AdaptivePool3d
 #endif // end ADAPTIVE_POOL3D_COMMON_H_
