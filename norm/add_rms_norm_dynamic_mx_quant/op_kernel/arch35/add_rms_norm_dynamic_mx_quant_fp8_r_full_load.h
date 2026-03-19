@@ -63,18 +63,15 @@ constexpr int32_t MX_FP32_BIAS_NEG = -127;
 constexpr int32_t MX_NEG_ONE = -1;
 
 template <typename T_X>
-__aicore__ inline T_X FusedMin(T_X a, T_X b)
+__aicore__ inline T_X Min(T_X a, T_X b)
 {
     return a > b ? b : a;
 }
 
-// ============================================================================
-// Fused Kernel Class
-// ============================================================================
 template <typename T_X, typename T_GAMMA, typename T_Y>
-class KernelAddRmsNormDynamicMxQuantFullLoadGeneral {
+class AddRmsNormDynamicMxQuantFP8RFullLoad {
 public:
-    __aicore__ inline KernelAddRmsNormDynamicMxQuantFullLoadGeneral(TPipe* pipe)
+    __aicore__ inline AddRmsNormDynamicMxQuantFP8RFullLoad(TPipe* pipe)
     {
         pPipe = pipe;
     }
@@ -89,7 +86,6 @@ public:
     #endif
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
 
-        // === Parse AddRmsNorm tiling fields ===
         numRow_ = tiling->numRow;
         numCol_ = tiling->numCol;
         blockFactor_ = tiling->blockFactor;
@@ -100,24 +96,18 @@ public:
         avgFactor_ = tiling->avgFactor;
         rowWork = (GetBlockIdx() < GetBlockNum() - 1) ? blockFactor_
                                                        : numRow_ - (GetBlockNum() - 1) * blockFactor_;
-
-        // === Parse DynamicMxQuant tiling fields ===
         roundMode_ = tiling->roundMode;
         mxBlockSize_ = tiling->mxBlockSize;
         scaleAlg_ = tiling->scaleAlg;
         blockNumInColAxis_ = tiling->blockNumInColAxis;
         dstStrideUbBlocks_ = tiling->dstStrideUbBlocks;
         mxScaleSize_ = tiling->mxScaleSize;
-
         betaFlag_ = tiling->betaFlag;
         rstdFlag_ = tiling->rstdFlag;
 
-        // === Derived constants ===
         vlForHalfNumber = platform::GetVRegSize() / sizeof(T_X);      // VL in T_X elements
         vlForFloat32Number = platform::GetVRegSize() / sizeof(float); // VL in float elements = 64
         elementAfterReduce = platform::GetVRegSize() / UB_BLOCK_SIZE; // 8
-        oneBlockCount_ = UB_BLOCK_SIZE / sizeof(T_X);
-        tailDataCountNotAlign_ = numCol_ - numCol_ / mxBlockSize_ * mxBlockSize_;
 
         if constexpr (IsSame<T_Y, fp8_e4m3fn_t>::value) {
             f8Emax = MX_FP8_E4M3_MAX_EXP;
@@ -135,13 +125,11 @@ public:
         if (betaFlag_ != 0) {
             betaGm.SetGlobalBuffer((__gm__ T_GAMMA*)beta, numCol_);
         }
-
         xOutGm.SetGlobalBuffer((__gm__ T_X*)x + blockOffset, rowWork * numCol_);
         if (rstdFlag_ != 0) {
             rstdGm.SetGlobalBuffer((__gm__ float*)rstd + GetBlockIdx() * blockFactor_, blockFactor_);
         }
 
-        // FP8 quantized output: y is uint8_t (FP8), mxScale is uint8_t
         yFp8Gm.SetGlobalBuffer((__gm__ uint8_t*)y + blockOffset, rowWork * numCol_);
         mxScaleGm.SetGlobalBuffer(
             (__gm__ uint8_t*)mxscale + GetBlockIdx() * blockFactor_ * mxScaleSize_, rowWork * mxScaleSize_);
@@ -161,9 +149,6 @@ public:
         // MxScale output: blockNumInColAxis_ bytes per row
         uint64_t scaleBufPerIter = CeilAlign(mxScaleSize_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_;
 
-        // // outBuff for pad handling
-        // uint64_t outBuffSize = CeilAlign(numColAlign_, UB_BLOCK_SIZE) * rowFactor_;
-
         // === Init buffers ===
         // AddRmsNorm buffers
         pPipe->InitBuffer(inQueueX1, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);
@@ -173,9 +158,7 @@ public:
         } else {
             pPipe->InitBuffer(inQueueGammabeta, 1, CeilAlign(numCol_, UB_BLOCK_SIZE / sizeof(T_GAMMA)) * sizeof(T_GAMMA));
         }
-
         pPipe->InitBuffer(outQueueX, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);
-        // pPipe->InitBuffer(normQueueY, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);
         pPipe->InitBuffer(outQueueRstd, DOUBLE_BUFFER_NUM, rstdUbSizeAlignSize);
         pPipe->InitBuffer(xReduceBuff, rstdUbSizeAlignSize);
         pPipe->InitBuffer(xFp32Buff, CeilAlign(numColAlign_ * sizeof(float), UB_BLOCK_SIZE) * rowFactor_);
@@ -186,7 +169,6 @@ public:
         pPipe->InitBuffer(halfScaleBuff, halfScaleBufSize);
         pPipe->InitBuffer(outQueueQuantY, DOUBLE_BUFFER_NUM, quantYBufSize);
         pPipe->InitBuffer(mxScaleQueue, DOUBLE_BUFFER_NUM, scaleBufPerIter);
-        // pPipe->InitBuffer(outBuff, outBuffSize);
     }
 
     __aicore__ inline void Process()
@@ -199,21 +181,18 @@ public:
         uint32_t repeatTimes = CeilDiv(rowWork, rowFactor_);
         for (uint32_t repeat = 0; repeat < repeatTimes; repeat++) {
             uint64_t offset = repeat * rowFactor_ * numCol_;
-            uint32_t curRows = FusedMin(rowWork - repeat * rowFactor_, rowFactor_);
+            uint32_t curRows = Min(rowWork - repeat * rowFactor_, rowFactor_);
             Compute(repeat, curRows, offset);
         }
         inQueueGammabeta.FreeTensor(gammabetaLocal);
     }
 
 private:
-    // ========================================================================
-    // Phase 1: AddRmsNorm (front half) - produces Y in UB
-    // ========================================================================
     __aicore__ inline void Compute(
         uint32_t rowRepeat, uint32_t curRows, uint64_t offset)
     {
+        // Phase 1: AddRmsNorm
         // --- CopyIn x1, x2 ---
-        // PipeBarrier<PIPE_ALL>();
         CopyInXMultiMoveAlign(offset, curRows);
         LocalTensor<T_X> xLocal1 = inQueueX1.DeQue<T_X>();
         LocalTensor<T_X> xLocal2 = inQueueX2.DeQue<T_X>();
@@ -245,7 +224,7 @@ private:
             DataCopyPad(rstdGm[rowRepeat * rowFactor_], rstdLocal, rstdCopyParams);
         }
 
-        // --- Y = x * rstd * gamma + beta (KEEP IN UB - this is the fusion point!) ---
+        // --- Y = x * rstd * gamma + beta ---
         LocalTensor<T_X> yLocal = outQueueX.AllocTensor<T_X>();
         if (numCol_ != numColAlign_) {
             Duplicate<T_X>(yLocal, static_cast<T_X>(0), curRows * numColAlign_);
@@ -260,9 +239,7 @@ private:
         outQueueX.EnQue<T_X>(yLocal);
         yLocal = outQueueX.DeQue<T_X>();
 
-        // ================================================================
-        // Phase 2: MxQuant FP8 (back half) - quantize Y from UB directly
-        // ================================================================
+        // Phase 2: MxQuant FP8 - quantize Y from UB directly
         DynamicMxQuantPhase<RoundMode::CAST_RINT>(yLocal, curRows);
         outQueueX.FreeTensor(yLocal);
 
@@ -273,9 +250,6 @@ private:
         CopyOutMxScale(rowRepeat, curRows);
     }
 
-    // ========================================================================
-    // AddRmsNorm computation functions (from add_rms_norm_regbase.h)
-    // ========================================================================
     __aicore__ inline void CalculateXAdd(
         LocalTensor<T_X>& xLocal1, LocalTensor<T_X>& xLocal2, LocalTensor<T_X>& xOutLocal, LocalTensor<float>& xFp32Local,
         uint32_t curRows)
@@ -608,9 +582,6 @@ private:
         }
     }
 
-    // ========================================================================
-    // Phase 2: MxQuant FP8 - operates on yLocal already in UB
-    // ========================================================================
     template <AscendC::RoundMode roundMode>
     __aicore__ inline void DynamicMxQuantPhase(LocalTensor<T_X>& yLocal, uint32_t curRows)
     {
@@ -1050,9 +1021,6 @@ private:
         return;
     }
 
-    // ========================================================================
-    // DMA functions
-    // ========================================================================
     __aicore__ inline void CopyInXMultiMoveAlign(uint64_t offset, uint32_t curRows)
     {
         LocalTensor<T_X> xLocal1 = inQueueX1.AllocTensor<T_X>();
@@ -1135,10 +1103,6 @@ private:
         DataCopyPad<uint8_t, PaddingMode::Compact>(mxScaleGm[rowRepeat * rowFactor_ * mxScaleSize_], mxScaleLocal, copyParams);
         mxScaleQueue.FreeTensor(mxScaleLocal);
     }
-
-    // ========================================================================
-    // Member variables
-    // ========================================================================
 private:
     TPipe* pPipe = nullptr;
 
@@ -1147,21 +1111,16 @@ private:
     TQue<QuePosition::VECIN, 1> inQueueX2;
     TQue<QuePosition::VECIN, 1> inQueueGammabeta;
     TQue<QuePosition::VECOUT, 1> outQueueX;
-    // TQue<QuePosition::VECOUT, 1> normQueueY;
     TQue<QuePosition::VECOUT, 1> outQueueRstd;
     TBuf<TPosition::VECCALC> xReduceBuff;
     TBuf<TPosition::VECCALC> xFp32Buff;
     TBuf<TPosition::VECCALC> binaryAddBuf;
-
-    // // Fusion buffer: Y stays in UB (not a queue)
-    // TBuf<TPosition::VECCALC> yBuff;
 
     // MxQuant buffers
     TBuf<TPosition::VECCALC> maxExpBuff;
     TBuf<TPosition::VECCALC> halfScaleBuff;
     TQue<QuePosition::VECOUT, 1> outQueueQuantY;
     TQue<QuePosition::VECOUT, 1> mxScaleQueue;
-    // TBuf<TPosition::VECCALC> outBuff;
 
     LocalTensor<T_GAMMA> gammaLocal;
     LocalTensor<T_GAMMA> betaLocal;
@@ -1176,7 +1135,7 @@ private:
     GlobalTensor<uint8_t> yFp8Gm;     // FP8 quantized output
     GlobalTensor<uint8_t> mxScaleGm;   // MX scale output
 
-    // AddRmsNorm tiling parameters
+    // tiling parameters
     uint64_t numRow_;
     uint64_t numCol_;
     uint64_t numColAlign_;
@@ -1186,15 +1145,12 @@ private:
     float epsilon_;
     float avgFactor_;
     uint64_t rowWork{1};
-
-    // MxQuant tiling parameters
     uint64_t roundMode_;
     uint64_t mxBlockSize_;
     uint64_t scaleAlg_;
     uint64_t blockNumInColAxis_;
     uint64_t dstStrideUbBlocks_;
     uint64_t mxScaleSize_;
-
     uint32_t betaFlag_;
     uint32_t rstdFlag_;
 
@@ -1205,12 +1161,9 @@ private:
     uint32_t dtypeMax;
     uint16_t elementAfterReduce;
 
-    int64_t oneBlockCount_ = 0;
-    uint32_t tailDataCountNotAlign_ = 0;
     uint32_t zeroForAll = 0x00000000;
     uint32_t Exp254 = 0x000000fe;
     uint32_t halfForMan = 0x00400000;
 };
-
 } // namespace AddRmsNormDynamicMxQuant
 #endif // ADD_RMS_NORM_DYNAMIC_MX_QUANT_FP8_R_FULL_LOAD_H

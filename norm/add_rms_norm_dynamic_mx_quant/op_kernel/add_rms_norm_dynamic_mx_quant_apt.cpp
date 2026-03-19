@@ -35,22 +35,9 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(
     int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
 #endif
 
-    // ================================================================
-    // R全载模板 + FP8 MX量化通路
-    // ================================================================
-    // Tiling key encoding: inputKey * 1000 + outputKey * 100 + gammaKey * 10 + betaFlag
-    //   inputKey : 1 = FP16, 2 = BF16  (compile-time, handled by DTYPE_X1)
-    //   outputKey: 2 = E4M3FN, 3 = E5M2 (FP8 types, runtime via tilingData.dstType)
-    //   gammaKey : 0 = same as x dtype, 1 = FP32 (runtime via tilingData in kernel)
-    //   betaFlag : 0 = no beta, 1 = has beta (runtime via tilingData.betaFlag)
-    //
-    // FP8 E4M3FN output (outputKey=2): keys 1200~1211, 2200~2211
-    // FP8 E5M2   output (outputKey=3): keys 1300~1311, 2300~2311
-
-    // --- FP16 input + FP8_E4M3FN output ---
     if (TILING_KEY_IS(100)) {
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantTilingData, tilingDataIn, tiling);
-        KernelAddRmsNormDynamicMxQuantFullLoadGeneral<DTYPE_X1, DTYPE_GAMMA, DTYPE_Y> op(&pipe);
+        AddRmsNormDynamicMxQuantFP8RFullLoad<DTYPE_X1, DTYPE_GAMMA, DTYPE_Y> op(&pipe);
         op.Init(x1, x2, gamma, beta, y, x, mxscale, mxscale, rstd, &tilingDataIn);
         op.Process();
     }
