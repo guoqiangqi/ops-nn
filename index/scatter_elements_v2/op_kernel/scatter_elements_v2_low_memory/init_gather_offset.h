@@ -54,9 +54,11 @@ public:
     // [32, weightAlign] -> [32, weight]
     __aicore__ inline void ProcessUnPad() {
         uint32_t coreId = 0;
+        PRINTF("xDim0 <= 128 \n");
         for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
             coreId = this->GetNextCore(coreId);
             if (GetBlockIdx() == coreId) {
+                PRINTF("batch: %u \n", i);
                 this->Compute(i);
                 PIPE_V_S();
                 this->CopyOut(i, false);

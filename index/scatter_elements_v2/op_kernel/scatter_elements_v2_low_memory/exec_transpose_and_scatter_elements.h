@@ -240,41 +240,41 @@ public:
         ScatterElementsV2NS::TransposeTileBackward<T, V, T> transposeDataTileBackward;
         ScatterElementsV2NS::ScatterElements<T, int32_t, MODE, IsScalar> scatterElements;
 
-        if (this->xDim0 <= 128) {
-            PRINTF("xDim0 <= 128 \n");
-            InitGatherOffset<V> initGatherOffset;
-            uint32_t weight = this->xDim0;
-            uint32_t weightAlign = (weight + 31) / 32 * 32;
-            GlobalTensor<int32_t> offsetGmTensor;
-            uint32_t offsetGmStart = 0;
-            offsetGmStart += partSize * this->xDim0 * sizeof(T);
-            offsetGmStart += partSize * this->indicesDim0 * sizeof(int32_t);
-            if constexpr (!IsScalar) {
-                offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
-            }
-            offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
-            initGatherOffset.SetCoreNums(this->coreNums);
-            initGatherOffset.ProcessUnPad();
-        }
-        if (this->indicesDim0 <= 128) {
-            PRINTF("indicesDim0 <= 128 \n");
-            InitGatherOffset<int32_t> initGatherOffset;
-            uint32_t weight = this->indicesDim0;
-            uint32_t weightAlign = (weight + 31) / 32 * 32;
-            GlobalTensor<int32_t> offsetGmTensor;
-            uint32_t offsetGmStart = 0;
-            offsetGmStart += partSize * this->xDim0 * sizeof(T);
-            offsetGmStart += partSize * this->indicesDim0 * sizeof(int32_t);
-            if constexpr (!IsScalar) {
-                offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
-            }
-            offsetGmStart += 32 * 128 * sizeof(uint32_t);
-            offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
-            initGatherOffset.SetCoreNums(this->coreNums);
-            initGatherOffset.ProcessUnPad();
-        }
+        // if (this->xDim0 <= 128) {
+        //     PRINTF("xDim0 <= 128 \n");
+        //     InitGatherOffset<V> initGatherOffset;
+        //     uint32_t weight = this->xDim0;
+        //     uint32_t weightAlign = (weight + 31) / 32 * 32;
+        //     GlobalTensor<int32_t> offsetGmTensor;
+        //     uint32_t offsetGmStart = 0;
+        //     offsetGmStart += partSize * this->xDim0 * sizeof(T);
+        //     offsetGmStart += partSize * this->indicesDim0 * sizeof(int32_t);
+        //     if constexpr (!IsScalar) {
+        //         offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
+        //     }
+        //     offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
+        //     initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
+        //     initGatherOffset.SetCoreNums(this->coreNums);
+        //     initGatherOffset.ProcessUnPad();
+        // }
+        // if (this->indicesDim0 <= 128) {
+        //     PRINTF("indicesDim0 <= 128 \n");
+        //     InitGatherOffset<int32_t> initGatherOffset;
+        //     uint32_t weight = this->indicesDim0;
+        //     uint32_t weightAlign = (weight + 31) / 32 * 32;
+        //     GlobalTensor<int32_t> offsetGmTensor;
+        //     uint32_t offsetGmStart = 0;
+        //     offsetGmStart += partSize * this->xDim0 * sizeof(T);
+        //     offsetGmStart += partSize * this->indicesDim0 * sizeof(int32_t);
+        //     if constexpr (!IsScalar) {
+        //         offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
+        //     }
+        //     offsetGmStart += 32 * 128 * sizeof(uint32_t);
+        //     offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
+        //     initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
+        //     initGatherOffset.SetCoreNums(this->coreNums);
+        //     initGatherOffset.ProcessUnPad();
+        // }
         if constexpr (!IsScalar) {
             if (this->updatesDim0 <= 128) {
                 PRINTF("updatesDim0 <= 128 \n");
