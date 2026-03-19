@@ -218,7 +218,6 @@ bool DeformableConv2dBackwardChecker::CheckShape()
 
 aclnnStatus DeformableConv2dBackwardChecker::CheckParams()
 {   
-    //todo：1.核对芯片平台，不满足直接退出
     OP_CHECK(npuArch_ == NpuArch::DAV_3510,
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "current soc version not support."), return false);
 

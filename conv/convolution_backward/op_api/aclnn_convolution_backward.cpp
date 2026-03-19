@@ -3058,7 +3058,7 @@ static aclnnStatus CalculateDeformableConv2dBackward(
 {
     Ops::NN::Conv::ConvolutionBackwardResult resultTensor = {
         outputTensor.gradInput, outputTensor.gradWeight, outputTensor.gradBias, outputTensor.gradOffset};
-    OP_LOGD("Enter CalculateConvolutionBackward !!!!");
+    OP_LOGD("Enter CalculateConvolutionBackward for CalculateDeformableConv2dBackward.");
     auto bp_gradInput = executor->AllocTensor(inputTensor.offset_out_ori->GetViewShape(), inputTensor.offset_out_ori->GetDataType());
     OP_CHECK_NULL(bp_gradInput, return ACLNN_ERR_INNER_NULLPTR);
     //biasSize不会被使用，默认初始化为0
@@ -3090,10 +3090,9 @@ static aclnnStatus CalculateDeformableConv2dBackward(
     // 2d
     auto ret = CalculateConv2DBp(bp_inputTensor, bp_resultTensor, bp_params, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    OP_LOGD("Leave CalculateConvolutionBackward !!!!");
 
     // deformableoffset
-    OP_LOGD("Enter CalculateDeformableOffsetdGrad !!!!");
+    OP_LOGD("Enter CalculateDeformableOffsetdGrad for CalculateDeformableConv2dBackward.");
     auto offsetOriContiguous = l0op::Contiguous(offset_ori, executor);
     CHECK_RET(InputTransProcess(inputTensor.input, "input", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(InputTransProcess(offsetOriContiguous, "offset", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
@@ -3119,7 +3118,6 @@ static aclnnStatus CalculateDeformableConv2dBackward(
 
     auto res = ResultViewProcess(resultTensor, outputTensor, executor);
     CHECK_RET(res == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-    OP_LOGD("After CalculateConvolutionBackward");
     return ACLNN_SUCCESS;
 }
 
@@ -3132,7 +3130,8 @@ aclnnStatus aclnnDeformableConv2dBackwardGetWorkspaceSize(
 {
     L2_DFX_PHASE_1(
         aclnnDeformableConv2dBackward,
-        DFX_IN(groups, deformable_groups, modulated, kernel_size, stride, padding, dilation),
+        DFX_IN(input_ori, groups, grad_output_ori, offset_out_ori, weight_ori, offset_ori,
+           groups, deformable_groups, modulated, kernel_size, stride, padding, dilation),
         DFX_OUT(gradInput, gradWeight, gradBias, gradOffset));
     // OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
