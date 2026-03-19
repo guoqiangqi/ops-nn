@@ -1049,7 +1049,7 @@ static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor *x1, const aclTens
             ACLNN_ERR_PARAM_INVALID,
             "When the x2 format is NZ, the k-dimension and n-dimension of x2 cannot be 1. However, they are %ld and "
             "%ld now.",
-            dim1, dim2);
+            x2->GetViewShape().GetDim(dim2), x2->GetViewShape().GetDim(dim1));
         return ACLNN_ERR_PARAM_INVALID;
     }
 
