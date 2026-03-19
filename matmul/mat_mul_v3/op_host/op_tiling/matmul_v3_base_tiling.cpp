@@ -582,11 +582,11 @@ bool MatmulV3BaseTiling::NeedNd2NzVnchw(uint64_t outerSize, uint64_t innerSize, 
 
 ge::graphStatus MatmulV3BaseTiling::SelectNZTiling()
 {
-    if ((compileInfo_.supportL12BtBf16 || compileInfo_.supportL0c2out) && args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+    if (compileInfo_.supportL12BtBf16 || compileInfo_.supportL0c2out) {
         if (tilingSelect_ == TilingCalcSelect::ALL) {
             tilingSelect_ = TilingCalcSelect::BASE;
         } else if (tilingSelect_ != TilingCalcSelect::BASE) {
-            OP_LOGE(args_.opName, "weightNz don't support this tiling select yet.");
+            OP_LOGE(args_.opName, "don't support this tiling select yet.");
             return ge::GRAPH_FAILED;
         }
     }
@@ -1833,6 +1833,7 @@ bool MatmulV3BaseTiling::DoBL1FullloadWithFixpipeTiling() {
             tilingEnable_.tilingEnableFixOpti = TilingEnableFixOpti::VEC_NZ2ND_UNALIGNOUT;
         }
     }
+    args_.bFormat == ge::FORMAT_FRACTAL_NZ ? args_.isNzB = true : args_.isNzB = false;
     OP_LOGI(args_.opName, "Hit NeedSolveFixBound.");
     return true;
 }
@@ -2074,10 +2075,6 @@ bool MatmulV3BaseTiling::DoL2CacheTiling()
     runInfo_.l2Info.nTileBlock = nTileBlock;
     OP_LOGI(args_.opName, "Enter L2cache tile kernel.");
 
-    if (args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
-        OP_LOGI(args_.opName, "Do not enter split K tile kernel when weightNz.");
-        return true;
-    }
     return false; // 进去单核切K逻辑
 }
 
@@ -2250,9 +2247,9 @@ MixNd2NzType MatmulV3BaseTiling::GetMixNd2nzType() // check different platform
 bool MatmulV3BaseTiling::IsSupportSingleCoreSplitSmallK(uint64_t xDim, uint64_t yDim) const
 {
     // 条件0： A,B 矩阵数据仅支持 bf16/fp16, 矩阵格式支持 (ND,ND)
-    bool isDTypeFormatSupport = args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND &&
-                                (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
-                                (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16);
+    bool isDTypeFormatSupport = args_.aFormat == ge::FORMAT_ND &&
+                                (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16 || args_.aType == ge::DT_FLOAT) &&
+                                (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16 || args_.bType == ge::DT_FLOAT);
     // 条件1： M,N 被128整除，K=1536 （对应DeepSeekV3 的Prefill阶段）
     bool isSmallKwithLargeMN = (args_.kValue == SINGLE_CORE_SPLIT_SMALL_K) &&
                             (args_.mValue % ALIGN_128 == 0 && args_.nValue % ALIGN_128 == 0);
@@ -2312,8 +2309,8 @@ bool MatmulV3BaseTiling::IsSupportSingleCoreSplitK() const
     bool mataFlag = !args_.isATrans && args_.isBTrans && args_.kValue % kThread == 0 &&
                     (args_.mValue >= mnMinThread && args_.mValue <= mnMaxThread) &&
                     (args_.nValue >= mnMinThread && args_.nValue <= mnMaxThread) &&
-                    args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND &&
-                    (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
+                    args_.aFormat == ge::FORMAT_ND &&
+                    (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16 || args_.aType == ge::DT_FLOAT) &&
                     compileInfo_.aicNum == MIX_BLOCK_NUM;
     if (mataFlag && (!args_.nd2nzB)) {
       OP_LOGD(args_.opName, "The shape is meeting the criteria for mata conflicts.");
