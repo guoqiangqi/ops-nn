@@ -198,7 +198,7 @@ protected:
         
         // debug
         if constexpr (std::is_same<U, float>::value || std::is_same<U, int32_t>::value) {
-            if constexpr (std::is_same<U, float>) {
+            if constexpr (std::is_same<U, float>::value) {
                 PRINTF("is Float. \n");
             } else {
                 PRINTF("is Int32. \n");
