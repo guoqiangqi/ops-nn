@@ -280,7 +280,27 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::BaseComp
 template <typename T, typename TINDEX, uint64_t IS_MULTI>
 __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX, IS_MULTI>::MultiCompute(int64_t curIdx, int64_t batchCount)
 {
-    
+    AdaptivePool3dBigKernel<T>::CopyIn(this->curInOffset_, this->curkW_, this->curkH_, this->curkD_);
+    LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
+    for (int64_t curOutIdx = curIdx; curOutIdx < curIdx + batchCount; curOutIdx++) {
+        AdaptivePool3dBigKernel<T>::CalcWindowSize(curOutIdx);
+        if constexpr (IsSameType<T, half>::value) {
+            int64_t vRegCount = platform::GetVRegSize() / sizeof(half);
+            if (vRegCount > this->curkW_) {
+                ComputeMax<NO_SPLIT, half, int16_t, true>(xLocal, curIdx, this->curkDHW_, this->curInOffset_);
+            } else {
+                ComputeMax<NO_SPLIT, half, int16_t, false>(xLocal, curIdx, this->curkDHW_, this->curInOffset_);
+            }
+        } else {
+            int64_t vRegCount = platform::GetVRegSize() / sizeof(float);
+            if (vRegCount > this->curkW_) {
+                ComputeMax<NO_SPLIT, float, int32_t, true>(xLocal, curIdx, this->curkDHW_, this->curInOffset_);
+            } else {
+                ComputeMax<NO_SPLIT, float, int32_t, false>(xLocal, curIdx, this->curkDHW_, this->curInOffset_);
+            }
+        }
+    }
+    this->inputQue_.template FreeTensor<T>(xLocal);
 }
 
 template <typename T, typename TINDEX, uint64_t IS_MULTI>
