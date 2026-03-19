@@ -192,8 +192,8 @@ public:
         padParams.paddingValue = 0;
 
         DataCopyExtParams copyParams;
-        copyParams.blockCount = 1;
-        copyParams.blockLen = curM * tilingData_->numN * sizeof(T_X);
+        copyParams.blockCount = curM;
+        copyParams.blockLen = tilingData_->numN * sizeof(T_X);
         copyParams.srcStride = 0;
         copyParams.dstStride = 0;
 
@@ -574,7 +574,7 @@ public:
         uint32_t nTail = nNum - nloops * VL_FP32;
         uint32_t padNum = tilingData_->totalNMxBlockAligned - tilingData_->numN;
         uint32_t lastLoopN = nTail + padNum; // <= 32
-        uint32_t xInputStride = static_cast<uint32_t>(tilingData_->numN);
+        uint32_t xInputStride = static_cast<uint32_t>(tilingData_->numNUbAligned);
         uint32_t yOutputStride = static_cast<uint32_t>(tilingData_->totalNMxBlockAligned);
         __VEC_SCOPE__
         {
