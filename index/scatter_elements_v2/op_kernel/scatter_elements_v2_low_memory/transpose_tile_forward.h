@@ -52,8 +52,9 @@ public:
         this->coreId = coreId;
     }
 
-    __aicore__ inline void SetGatherIndicesId(int32_t gatherUbLocalId) {
+    __aicore__ inline void SetGatherOffset(int32_t gatherUbLocalId, GlobalTensor<int32_t>& offsetGmTensor) {
  	    this->gatherUbLocalId = gatherUbLocalId;
+        this->offsetGmTensor = offsetGmTensor;
  	}
 
 protected:
@@ -272,9 +273,13 @@ protected:
     }
 
     __aicore__ inline void InitGatherIndices() {
-        int32_t blockNums = 32;
-        auto gatherLocalStart = CACHE_CAPACITY * sizeof(int32_t) * 2 + blockNums * BASE_TILE_SIZE * this->gatherUbLocalId * sizeof(uint32_t);
-        this->gatherIndicesLocal = this->allUbLocal[gatherLocalStart].template ReinterpretCast<uint32_t>();
+        auto gatherLocalStart = CACHE_CAPACITY * sizeof(int32_t) * 2;
+        auto offsetLocal = this->allUbLocal[gatherLocalStart].template ReinterpretCast<int32_t>();
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(32 *  128 * sizeof(int32_t)), 0, 0, 0};
+        DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
+        DataCopyPad(offsetLocal, this->offsetGmTensor, copyParams, padParams);
+        PIPE_MTE2_S();
+        this->gatherIndicesLocal = offsetLocal.template ReinterpretCast<uint32_t>();
     }
 
 protected:
@@ -290,6 +295,7 @@ protected:
     LocalTensor<U> srcUbLocal;
     LocalTensor<U> dstUbLocal;
     LocalTensor<uint32_t> gatherIndicesLocal;
+    GlobalTensor<int32_t> offsetGmTensor;
 };
 
 template <typename T, typename U, typename Q>
