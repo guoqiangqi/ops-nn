@@ -189,7 +189,7 @@ protected:
             for (uint32_t i = 0; i < 32; i++) {
                 for (uint32_t j = 0; j < rowSize; j++) {
                     // PRINTF("%u ", this->gatherIndicesLocal.GetValue(i * rowSize + j));
-                    this->gatherIndicesLocal.SetValue(i * rowSize + j, i * rowSizeAligned + j);
+                    this->gatherIndicesLocal.SetValue(i * rowSize + j, (i * rowSizeAligned + j) * sizeof(U));
                 }
                 // PRINTF("\n");
             }
