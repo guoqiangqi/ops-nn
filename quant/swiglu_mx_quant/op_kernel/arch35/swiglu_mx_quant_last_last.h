@@ -144,65 +144,7 @@ __aicore__ inline void ComputeFP4FromHalf(MicroAPI::RegTensor<float>& reg, Micro
     MicroAPI::Select<int32_t>(
         (MicroAPI::RegTensor<int32_t>&)reg, negZero, (MicroAPI::RegTensor<int32_t>&)reg, zeroMask);
 }
-template <typename T, typename U, AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode, static constexpr MicroAPI::CastTrait castTrait, static constexpr MicroAPI::CastTrait castTraitFp32toBF16>
-__aicore__ inline void ComputeFp16Data(AscendC::MicroAPI::RegTensor<U>& vdExp0FP4, AscendC::MicroAPI::RegTensor<U>& vdExp1FP4,AscendC::MicroAPI::RegTensor<uint16_t>&halfScaleForMul,AscendC::MicroAPI::RegTensor<T>& vdExp0,AscendC::MicroAPI::RegTensor<T>& vdExp1,AscendC::MicroAPI::RegTensor<int32_t>&negZero)
-{
-    
-    MicroAPI::RegTensor<float> halfScaleForMulFP32;
-    MicroAPI::RegTensor<float> vdExp0ZeroFP32;
-    MicroAPI::RegTensor<float> vdExp0OneFP32;
-    MicroAPI::RegTensor<float> vdExp1ZeroFP32;
-    MicroAPI::RegTensor<float> vdExp1OneFP32;
-    MicroAPI::RegTensor<bfloat16_t> vdExp0ZeroBF16;
-    MicroAPI::RegTensor<bfloat16_t> vdExp0OneBF16;
-    MicroAPI::RegTensor<bfloat16_t> vdExp1ZeroBF16;
-    MicroAPI::RegTensor<bfloat16_t> vdExp1OneBF16;
 
-    MicroAPI::MaskReg dataMaskB16 = MicroAPI::CreateMask<half>();
-    MicroAPI::MaskReg dataMaskB32 = MicroAPI::CreateMask<float>();
-    MicroAPI::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(
-                    halfScaleForMulFP32, (MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul, dataMaskB16);
-
-    // vdExp0
-    MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vdExp0ZeroFP32, vdExp0, dataMaskB16);
-    MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32_ONE>(vdExp0OneFP32, vdExp0, dataMaskB16);
-
-    MicroAPI::Mul(vdExp0ZeroFP32, vdExp0ZeroFP32, halfScaleForMulFP32, dataMaskB32);
-    MicroAPI::Mul(vdExp0OneFP32, vdExp0OneFP32, halfScaleForMulFP32, dataMaskB32);
-    ComputeFP4FromHalf<U, toBf16RoundMode, roundMode>(vdExp0ZeroFP32, negZero, dataMaskB32);
-    ComputeFP4FromHalf<U, toBf16RoundMode, roundMode>(vdExp0OneFP32, negZero, dataMaskB32);
-    AscendC::MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(
-        vdExp0ZeroBF16, vdExp0ZeroFP32, dataMaskB32);
-    AscendC::MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(
-        vdExp0OneBF16, vdExp0OneFP32, dataMaskB32);
-    MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(
-        (MicroAPI::RegTensor<uint16_t>&)vdExp0ZeroBF16, (MicroAPI::RegTensor<uint32_t>&)vdExp0ZeroBF16);
-    MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(
-        (MicroAPI::RegTensor<uint16_t>&)vdExp0OneBF16, (MicroAPI::RegTensor<uint32_t>&)vdExp0OneBF16);
-    MicroAPI::Interleave(vdExp0ZeroBF16, vdExp0OneBF16, vdExp0ZeroBF16, vdExp0OneBF16);
-
-    // vdExp1
-    MicroAPI::Cast<float, T, FP16_TO_FP32_ZERO>(vdExp1ZeroFP32, vdExp1, dataMaskB16);
-    MicroAPI::Cast<float, T, FP16_TO_FP32_ONE>(vdExp1OneFP32, vdExp1, dataMaskB16);
-
-    MicroAPI::Mul(vdExp1ZeroFP32, vdExp1ZeroFP32, halfScaleForMulFP32, dataMaskB32);
-    MicroAPI::Mul(vdExp1OneFP32, vdExp1OneFP32, halfScaleForMulFP32, dataMaskB32);
-    ComputeFP4FromHalf<U, toBf16RoundMode, roundMode>(vdExp1ZeroFP32, negZero, dataMaskB32);
-    ComputeFP4FromHalf<U, toBf16RoundMode, roundMode>(vdExp1OneFP32, negZero, dataMaskB32);
-    AscendC::MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(
-        vdExp1ZeroBF16, vdExp1ZeroFP32, dataMaskB32);
-    AscendC::MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(
-        vdExp1OneBF16, vdExp1OneFP32, dataMaskB32);
-    MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(
-        (MicroAPI::RegTensor<uint16_t>&)vdExp1ZeroBF16, (MicroAPI::RegTensor<uint32_t>&)vdExp1ZeroBF16);
-    MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(
-        (MicroAPI::RegTensor<uint16_t>&)vdExp1OneBF16, (MicroAPI::RegTensor<uint32_t>&)vdExp1OneBF16);
-    MicroAPI::Interleave(vdExp1ZeroBF16, vdExp1OneBF16, vdExp1ZeroBF16, vdExp1OneBF16);
-
-    AscendC::MicroAPI::Interleave(vdExp0ZeroBF16, vdExp1ZeroBF16, vdExp0ZeroBF16, vdExp1ZeroBF16);
-    AscendC::MicroAPI::Cast<U, bfloat16_t, castTrait>(vdExp0FP4, vdExp0ZeroBF16, dataMask1);
-    AscendC::MicroAPI::Cast<U, bfloat16_t, castTrait>(vdExp1FP4, vdExp1ZeroBF16, dataMask1);
-}
 template <typename T_IDX>
 __aicore__ inline void ReduceAllVf(LocalTensor<T_IDX> &reduceSumUb, LocalTensor<T_IDX> &groupIndexUb, int64_t groupIndexNum_) {
     uint32_t vfTidx =256 / sizeof(T_IDX);
@@ -418,6 +360,20 @@ __aicore__ inline void ComputeData(__ubuf__ T* srcAddr, __ubuf__ uint16_t* halfS
         AscendC::MicroAPI::RegTensor<U> vdExp0FP4;
         AscendC::MicroAPI::RegTensor<U> vdExp1FP4;
         AscendC::MicroAPI::RegTensor<int32_t> negZero;
+        MicroAPI::RegTensor<float> halfScaleForMulFP32;
+        MicroAPI::RegTensor<float> vdExp0ZeroFP32;
+        MicroAPI::RegTensor<float> vdExp0OneFP32;
+        MicroAPI::RegTensor<float> vdExp1ZeroFP32;
+        MicroAPI::RegTensor<float> vdExp1OneFP32;
+        MicroAPI::RegTensor<bfloat16_t> vdExp0ZeroBF16;
+        MicroAPI::RegTensor<bfloat16_t> vdExp0OneBF16;
+        MicroAPI::RegTensor<bfloat16_t> vdExp1ZeroBF16;
+        MicroAPI::RegTensor<bfloat16_t> vdExp1OneBF16;
+
+        AscendC::MicroAPI::RegTensor<bfloat16_t> vdExp0BF16;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> vdExp1BF16;
+        MicroAPI::MaskReg dataMaskB16 = MicroAPI::CreateMask<half>();
+        MicroAPI::MaskReg dataMaskB32 = MicroAPI::CreateMask<float>();
         if constexpr (IsSame<T, half>::value && roundMode != RoundMode::CAST_FLOOR) {
             MicroAPI::Duplicate(negZero, NEG_ZERO);
         }
@@ -444,7 +400,48 @@ __aicore__ inline void ComputeData(__ubuf__ T* srcAddr, __ubuf__ uint16_t* halfS
                 AscendC::MicroAPI::Cast<U, bfloat16_t, castTrait>(vdExp1FP4, vdExp1BF16, dataMask1);
             } else if constexpr (IsSame<T, half>::value && roundMode != RoundMode::CAST_FLOOR) {
                 // 需要升fp32计算
-                ComputeFp16Data<T,U, toBf16RoundMode, roundMode, castTrait, castTraitFp32toBF16>(vdExp0FP4, vdExp1FP4, halfScaleForMul,vdExp0, vdExp1, negZero);
+                MicroAPI::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(
+                    halfScaleForMulFP32, (MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul, dataMaskB16);
+
+                // vdExp0
+                MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vdExp0ZeroFP32, vdExp0, dataMaskB16);
+                MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32_ONE>(vdExp0OneFP32, vdExp0, dataMaskB16);
+
+                MicroAPI::Mul(vdExp0ZeroFP32, vdExp0ZeroFP32, halfScaleForMulFP32, dataMaskB32);
+                MicroAPI::Mul(vdExp0OneFP32, vdExp0OneFP32, halfScaleForMulFP32, dataMaskB32);
+                ComputeFP4FromHalf<U, toBf16RoundMode, roundMode>(vdExp0ZeroFP32, negZero, dataMaskB32);
+                ComputeFP4FromHalf<U, toBf16RoundMode, roundMode>(vdExp0OneFP32, negZero, dataMaskB32);
+                AscendC::MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(
+                    vdExp0ZeroBF16, vdExp0ZeroFP32, dataMaskB32);
+                AscendC::MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(
+                    vdExp0OneBF16, vdExp0OneFP32, dataMaskB32);
+                MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(
+                    (MicroAPI::RegTensor<uint16_t>&)vdExp0ZeroBF16, (MicroAPI::RegTensor<uint32_t>&)vdExp0ZeroBF16);
+                MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(
+                    (MicroAPI::RegTensor<uint16_t>&)vdExp0OneBF16, (MicroAPI::RegTensor<uint32_t>&)vdExp0OneBF16);
+                MicroAPI::Interleave(vdExp0ZeroBF16, vdExp0OneBF16, vdExp0ZeroBF16, vdExp0OneBF16);
+
+                // vdExp1
+                MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32>(vdExp1ZeroFP32, vdExp1, dataMaskB16);
+                MicroAPI::Cast<float, T, CAST_BF16_FP16_TO_FP32_ONE>(vdExp1OneFP32, vdExp1, dataMaskB16);
+
+                MicroAPI::Mul(vdExp1ZeroFP32, vdExp1ZeroFP32, halfScaleForMulFP32, dataMaskB32);
+                MicroAPI::Mul(vdExp1OneFP32, vdExp1OneFP32, halfScaleForMulFP32, dataMaskB32);
+                ComputeFP4FromHalf<U, toBf16RoundMode, roundMode>(vdExp1ZeroFP32, negZero, dataMaskB32);
+                ComputeFP4FromHalf<U, toBf16RoundMode, roundMode>(vdExp1OneFP32, negZero, dataMaskB32);
+                AscendC::MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(
+                    vdExp1ZeroBF16, vdExp1ZeroFP32, dataMaskB32);
+                AscendC::MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(
+                    vdExp1OneBF16, vdExp1OneFP32, dataMaskB32);
+                MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(
+                    (MicroAPI::RegTensor<uint16_t>&)vdExp1ZeroBF16, (MicroAPI::RegTensor<uint32_t>&)vdExp1ZeroBF16);
+                MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(
+                    (MicroAPI::RegTensor<uint16_t>&)vdExp1OneBF16, (MicroAPI::RegTensor<uint32_t>&)vdExp1OneBF16);
+                MicroAPI::Interleave(vdExp1ZeroBF16, vdExp1OneBF16, vdExp1ZeroBF16, vdExp1OneBF16);
+
+                AscendC::MicroAPI::Interleave(vdExp0ZeroBF16, vdExp1ZeroBF16, vdExp0ZeroBF16, vdExp1ZeroBF16);
+                AscendC::MicroAPI::Cast<U, bfloat16_t, castTrait>(vdExp0FP4, vdExp0ZeroBF16, dataMask1);
+                AscendC::MicroAPI::Cast<U, bfloat16_t, castTrait>(vdExp1FP4, vdExp1ZeroBF16, dataMask1);
             } else {
                 AscendC::MicroAPI::Mul(vdExp0, vdExp0, (AscendC::MicroAPI::RegTensor<T>&)halfScaleForMul, dataMask1);
                 AscendC::MicroAPI::Mul(vdExp1, vdExp1, (AscendC::MicroAPI::RegTensor<T>&)halfScaleForMul, dataMask1);
