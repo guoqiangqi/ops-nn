@@ -72,7 +72,7 @@ public:
 
         int64_t binAddVls = CeilDiv(tilingData_->colFlodFactor, VL_FP32);
         int64_t binAddVlsAligned = CeilAlign(binAddVls, blockSizeB32);
-        int64_t binAddTmpBufSize = tilingData_->mUbFactor* binAddVlsAligned * sizeof(float);
+        int64_t binAddTmpBufSize = tilingData_->mUbFactor * binAddVlsAligned * sizeof(float);
 
         pipe_->InitBuffer(xReduceTmpBuffer_, binAddTmpBufSize);
 
@@ -521,71 +521,6 @@ public:
         uint32_t nNum = static_cast<uint32_t>(tilingData_->numN);
         uint16_t mloops = static_cast<uint16_t>(curM);
         uint16_t nloops = static_cast<uint16_t>(CeilDiv(nNum, VL_FP32));
-        uint32_t padNum = tilingData_->totalNMxBlockAligned - tilingData_->numN;
-        uint16_t nPadLoops = static_cast<uint16_t>(CeilDiv(padNum, VL_FP32));
-        uint32_t xInputStride = static_cast<uint32_t>(tilingData_->numN);
-        uint32_t yOutputStride = static_cast<uint32_t>(tilingData_->totalNMxBlockAligned);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> xReg;
-            RegTensor<float> RstdReg;
-            RegTensor<float> gammaReg;
-            RegTensor<float> betaReg;
-            RegTensor<float> yReg;
-            RegTensor<float> zeroReg;
-            MaskReg pregMask;
-            MaskReg padPregMask;
-            for (uint16_t i = 0; i < mloops; i++) {
-                uint32_t sreg = nNum;
-                DataCopy<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + i);
-                for (uint16_t j = 0; j < nloops; j++) {
-                    pregMask = UpdateMask<float>(sreg);
-                    uint32_t gammaElemOffset = j * vl_fp32;
-                    uint32_t xElemOffset = i * xInputStride + gammaElemOffset;
-                    uint32_t yElemOffset = i * yOutputStride + gammaElemOffset;
-                    LoadTensorForDtypeT<T_X>(xLocalAddr, xReg, pregMask, xElemOffset);
-
-                    Mul(yReg, xReg, RstdReg, pregMask);
-                    LoadTensorForDtypeT<T_GAMMA>(gammaLocalUbAddr, gammaReg, pregMask, gammaElemOffset);
-                    Mul(yReg, yReg, gammaReg, pregMask);
-                    if constexpr (hasInputBeta) {
-                        LoadTensorForDtypeT<T_GAMMA>(betaLocalUbAddr, betaReg, pregMask, gammaElemOffset);
-                        Add(yReg, yReg, betaReg, pregMask);
-                    }
-
-                    StoreTensorForDtypeT(yLocalUbAddr, yReg, pregMask, yElemOffset);
-                }
-                // pad zero
-                uint32_t padSreg = padNum;
-                for (uint16_t j = 0; j < nPadLoops; j++) {
-                    uint32_t padOffset = j * vl_fp32 + xInputStride + i*yOutputStride;
-                    padPregMask = UpdateMask<float>(padSreg);
-                    Duplicate(zeroReg, static_cast<float>(0),padPregMask);
-                    StoreTensorForDtypeT(yLocalUbAddr, zeroReg, padPregMask, padOffset);
-                }
-            }
-        }
-    }
-
-    
-    template <bool hasInputBeta = false>
-    __aicore__ inline void ComputeY(
-        LocalTensor<T_X> xLocal, LocalTensor<T_GAMMA> gammaLocal, LocalTensor<T_GAMMA> betaLocal,
-        LocalTensor<float> rstdLocal, LocalTensor<T_X> yLocal, int64_t curM)
-    {
-        __local_mem__ T_X* xLocalAddr = (__local_mem__ T_X*)xLocal.GetPhyAddr();
-        __local_mem__ T_GAMMA* gammaLocalUbAddr = (__local_mem__ T_GAMMA*)gammaLocal.GetPhyAddr();
-        __local_mem__ T_GAMMA* betaLocalUbAddr;
-        if constexpr (hasInputBeta) {
-            betaLocalUbAddr = (__local_mem__ T_GAMMA*)betaLocal.GetPhyAddr();
-        }
-
-        __local_mem__ float* rstdLocalUbAddr = (__local_mem__ float*)rstdLocal.GetPhyAddr();
-        __local_mem__ T_X* yLocalUbAddr = (__local_mem__ T_X*)yLocal.GetPhyAddr();
-        uint32_t vl_fp32 = static_cast<uint16_t>(VL_FP32);
-        uint32_t nNum = static_cast<uint32_t>(tilingData_->numN);
-        uint16_t mloops = static_cast<uint16_t>(curM);
-        uint16_t nloops = static_cast<uint16_t>(CeilDiv(nNum, VL_FP32));
         uint32_t xInputStride = static_cast<uint32_t>(tilingData_->numN);
         __VEC_SCOPE__
         {
@@ -613,12 +548,11 @@ public:
                     }
 
                     StoreTensorForDtypeT(yLocalUbAddr, yReg, pregMask, xElemOffset);
-                }              
+                }
             }
         }
     }
 
-      
     template <bool hasInputBeta = false>
     __aicore__ inline void ComputeYWithPad(
         LocalTensor<T_X> xLocal, LocalTensor<T_GAMMA> gammaLocal, LocalTensor<T_GAMMA> betaLocal,
@@ -636,8 +570,8 @@ public:
         uint32_t vl_fp32 = static_cast<uint16_t>(VL_FP32);
         uint32_t nNum = static_cast<uint32_t>(tilingData_->numN);
         uint16_t mloops = static_cast<uint16_t>(curM);
-        uint16_t nloops = static_cast<uint16_t>(nNum/VL_FP32);
-        uint32_t nTail = nNum - nloops*VL_FP32;
+        uint16_t nloops = static_cast<uint16_t>(nNum / VL_FP32);
+        uint32_t nTail = nNum - nloops * VL_FP32;
         uint32_t padNum = tilingData_->totalNMxBlockAligned - tilingData_->numN;
         uint32_t lastLoopN = nTail + padNum; // <= 32
         uint32_t xInputStride = static_cast<uint32_t>(tilingData_->numN);
@@ -702,7 +636,6 @@ public:
                 }
 
                 StoreTensorForDtypeT(yLocalUbAddr, yRegLast, pregLastLoopMask, yLastOffset);
-
             }
         }
     }
@@ -802,8 +735,7 @@ public:
         CopyOutScaleAndY(yOutOffset, scaleOutOffset, curM);
     }
 
-    __aicore__ inline void CopyOutScaleAndY(
-        int64_t yOutOffset, int64_t scaleOutOffset, int64_t curM)
+    __aicore__ inline void CopyOutScaleAndY(int64_t yOutOffset, int64_t scaleOutOffset, int64_t curM)
     {
         LocalTensor<uint8_t> outLocal = yOutQueue_.DeQue<uint8_t>();
         DataCopyExtParams copyOutParamData = {0, 0, 0, 0, 0};
@@ -811,7 +743,7 @@ public:
         copyOutParamData.blockLen = tilingData_->numN;
 
         copyOutParamData.srcStride = 0;
-        copyOutParamData.dstStride = 0;// tilingData_->numN - copyOutParamData.blockLen;
+        copyOutParamData.dstStride = 0; // tilingData_->numN - copyOutParamData.blockLen;
 
         DataCopyPad<uint8_t, PaddingMode::Compact>(yGm_[yOutOffset], outLocal, copyOutParamData);
         yOutQueue_.FreeTensor(outLocal);
@@ -821,7 +753,7 @@ public:
         copyOutParamScale.blockCount = curM;
         copyOutParamScale.blockLen = tilingData_->totalNMxBlockNumAlignedTwo;
         copyOutParamScale.srcStride = 0;
-        copyOutParamScale.dstStride = 0;// tilingData_->totalNMxBlockNumAlignedTwo - copyOutParamScale.blockLen;
+        copyOutParamScale.dstStride = 0; // tilingData_->totalNMxBlockNumAlignedTwo - copyOutParamScale.blockLen;
 
         DataCopyPad<uint8_t, PaddingMode::Compact>(mxScaleGm_[scaleOutOffset], mxScaleLocal, copyOutParamScale);
         mxScaleOutQueue_.FreeTensor(mxScaleLocal);
