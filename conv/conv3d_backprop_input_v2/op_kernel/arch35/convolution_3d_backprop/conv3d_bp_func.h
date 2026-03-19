@@ -23,12 +23,10 @@
 DECLARE_CHECK_IMPL(Init);
 DECLARE_CHECK_IMPL(SetOutBackprop);
 DECLARE_CHECK_IMPL(SetWeight);
-#if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 5102)
 DECLARE_CHECK_IMPL(SetBias);
 #endif
-#if (__NPU_ARCH__ == 5102)
 DECLARE_CHECK_IMPL(SetScale);
-#endif
 DECLARE_CHECK_IMPL(SetSingleShape);
 DECLARE_CHECK_IMPL(SetStartIdx);
 DECLARE_CHECK_IMPL(SetFullLoadFlag);
@@ -219,7 +217,7 @@ __aicore__ inline void InitC04Params(Intf *self)
 template <class Intf>
 __aicore__ inline void InitParamsPart3(Intf *self)
 {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102) || defined(__DAV_310R6__)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
     self->ctx.dstB2Stride_ = 0;
     self->ctx.startAddrOffset_ = 0;
     self->ctx.headWi_ = 0;
@@ -328,7 +326,7 @@ __aicore__ inline void InitParams(Intf *self)
         InitParamsForNormal<Intf>(self);
     }
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102) || defined(__DAV_310R6__)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
     self->ctx.dkHkWk_ = static_cast<uint64_t>(self->ctx.tiling_->dk) * self->ctx.hkWk_;
     self->ctx.hoWo_ = static_cast<uint64_t>(self->ctx.tiling_->ho) * self->ctx.tiling_->wo;
     self->ctx.doHoWo_ = self->ctx.tiling_->dout * self->ctx.hoWo_;
@@ -392,7 +390,7 @@ __aicore__ inline void CalcMatrixByteSize(Intf *self, uint32_t &aMatrixByteSize,
     }
 }
 
-#if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 5102)
 template <class Intf>
 __aicore__ inline void InitBiasTque(Intf *self)
 {
@@ -407,7 +405,6 @@ __aicore__ inline void InitBiasTque(Intf *self)
 }
 #endif
 
-#if (__NPU_ARCH__ == 5102)
 template <class Intf>
 __aicore__ inline void InitScaleTque(Intf *self)
 {
@@ -418,7 +415,6 @@ __aicore__ inline void InitScaleTque(Intf *self)
         self->ctx.pipe_.InitBuffer(self->ctx.scaleL1Que_, 1, scaleSize);
     }
 }
-#endif
 
 template <class Intf>
 __aicore__ inline void InitTque(Intf *self)
@@ -455,12 +451,10 @@ __aicore__ inline void InitTque(Intf *self)
         }
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
-#if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 5102)
         InitBiasTque(self);
 #endif
-#if (__NPU_ARCH__ == 5102)
         InitScaleTque(self);
-#endif
     }
 
     InitUbByteSize(self);
@@ -743,7 +737,7 @@ struct SetOutBackprop {
     }
 };
 
-#if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 5102)
 template <class Intf>
 struct SetBias {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
@@ -754,7 +748,6 @@ struct SetBias {
 };
 #endif
 
-#if (__NPU_ARCH__ == 5102)
 template <class Intf>
 struct SetScale {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
@@ -763,7 +756,6 @@ struct SetScale {
         self->ctx.scaleGlobal_ = scale;
     }
 };
-#endif
 
 template <class Intf>
 struct SetSingleShape {
@@ -996,12 +988,11 @@ struct IterateAll {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic)
     {
-#if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 5102)
         if (self->ctx.tiling_->isBiasFullLoad && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
         }
 #endif
-#if (__NPU_ARCH__ == 5102)
         if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
                 Convolution3DBackpropFunc::FullLoadToScaleL1<Intf>(self);
@@ -1009,7 +1000,6 @@ struct IterateAll {
                 self->ctx.deqScalar_ = self->ctx.scaleGlobal_.GetValue(0);
             }
         }
-#endif
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             while (self->template Iterate<sync>()) {
                 self->template VecPreProcess<sync>(output, enAtomic);
@@ -1019,7 +1009,7 @@ struct IterateAll {
         } else {
             self->template IterateAllForKernelSplit<sync>(output, enAtomic);
         }
-#if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 5102)
         if (self->ctx.tiling_->isBiasFullLoad && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             if ASCEND_IS_AIC_SCALAR {
                 self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
@@ -1027,14 +1017,12 @@ struct IterateAll {
             }
         }
 #endif
-#if (__NPU_ARCH__ == 5102)
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             if ASCEND_IS_AIC_SCALAR {
                 self->ctx.scaleL1Que_.FreeTensor(self->ctx.scaleL1Buf_);
             }
         }
-#endif
         self->ctx.isFirstIter_ = true;
     }
 };
@@ -1109,18 +1097,16 @@ struct End {
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             self->ctx.l0cPong_.FreeAllEvent();
         }
-#if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 5102)
         if constexpr (Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             self->ctx.biasL1Que_.FreeAllEvent();
             self->ctx.biasBTQue_.FreeAllEvent();
         }
 #endif
-#if (__NPU_ARCH__ == 5102)
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             self->ctx.scaleL1Que_.FreeAllEvent();
         }
-#endif
 
         if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(false);

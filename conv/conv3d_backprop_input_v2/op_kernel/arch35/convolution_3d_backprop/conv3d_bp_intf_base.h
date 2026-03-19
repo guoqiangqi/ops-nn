@@ -79,7 +79,7 @@ public:
         }
     }
 
-#if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 5102)
     __aicore__ inline void SetBias(const GlobalTensor<BiasT> &bias)
     {
         using Local = typename Ext::SetBias;
@@ -89,7 +89,6 @@ public:
     }
 #endif
 
-#if (__NPU_ARCH__ == 5102)
     __aicore__ inline void SetScale(const GlobalTensor<ScaleT> &scale)
     {
         using Local = typename Ext::SetScale;
@@ -97,7 +96,6 @@ public:
             Local::call(this, scale);
         }
     }
-#endif
 
     __aicore__ inline void SetKernelSplitParams(uint32_t kSCoutFullLoad, uint32_t kSUseWorkSpace)
     {
