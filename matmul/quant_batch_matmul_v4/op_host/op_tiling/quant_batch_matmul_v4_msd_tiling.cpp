@@ -27,7 +27,7 @@ using Ops::NN::Optiling::RecursiveSum;
 using Ops::NN::TilingPrepareForOpCache;
 namespace optiling {
 const std::vector<uint64_t> BASEN = {64, 128, 256, 512};    // baseN切分方案
-
+constexpr uint32_t INT4_SIZE = 2; // sizeof(int4)的倒数
 ge::graphStatus QuantBatchMatmulV4MsdTiling::GetShapeAttrsInfo()
 {
     inputParams_.opName = context_->GetNodeName();
@@ -118,15 +118,16 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeAttrs()
 
 bool QuantBatchMatmulV4MsdTiling::AnalyzeDtype()
 {
-    inputParams_.aDtype = context_->GetInputDesc(X1_IDX)->GetDataType();
+    inputParams_.aDtype = ge::DT_INT4;
+    auto actualADtype = context_->GetInputDesc(X1_IDX)->GetDataType();
     inputParams_.bDtype = context_->GetInputDesc(X2_IDX)->GetDataType();
     inputParams_.perTokenScaleDtype = context_->GetOptionalInputDesc(X1_SCALE_IDX)->GetDataType();
     inputParams_.scaleDtype = context_->GetOptionalInputDesc(X2_SCALE_IDX)->GetDataType();
     yOffsetDtype = context_->GetOptionalInputDesc(Y_OFFSET_IDX)->GetDataType();
     inputParams_.cDtype = context_->GetOutputDesc(Y_OUTPUT_IDX)->GetDataType();
-    OP_TILING_CHECK(inputParams_.aDtype != ge::DT_INT8,
+    OP_TILING_CHECK(actualADtype != ge::DT_INT8,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,"Input dtype of x1 should be int8, actual dtype is %s",
-                                                   ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str()),return false);
+                                                   ge::TypeUtils::DataTypeToSerialString(actualADtype).c_str()),return false);
     OP_TILING_CHECK(inputParams_.bDtype != ge::DT_INT4,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,"Input dtype of x2 should be int4, actual dtype is %s",
                                                    ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),return false);
@@ -314,7 +315,15 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel()
     // workspaceSize_ = SYS_WORKSPACE_SIZE + cvParallNum * compileInfo_.aicNum * singleN * singleM * sizeof(int32_t) * EIGHT;
     // return true;
     SetTransAttr(trans_);
+    isUbQuant_ = true;
     OP_LOGE_IF(!QuantBatchMatmulV3BasicTiling::DoBasicTiling(), ge::GRAPH_FAILED, inputParams_.opName, "DoBasicTiling failed.");
+    uint64_t sizeA = basicTiling_.depthA1 * basicTiling_.baseM * basicTiling_.baseK / INT4_SIZE;
+    uint64_t sizeB = basicTiling_.depthB1 * basicTiling_.baseN * basicTiling_.baseK / INT4_SIZE;
+    uint64_t times = (compileInfo_.l1Size - basicTiling_.baseN * sizeof(uint64_t)) / (sizeA + sizeB);
+    basicTiling_.stepKa = basicTiling_.stepKa * times;
+    basicTiling_.stepKb = basicTiling_.stepKb * times;
+    basicTiling_.depthA1 = basicTiling_.stepKa * NUM_DB;
+    basicTiling_.depthB1 = basicTiling_.stepKb * NUM_DB;
     SetMatmulTilingFromBasicTiling();
     workspaceSize_ = SYS_WORKSPACE_SIZE + cvParallNum * basicTiling_.usedCoreNum * basicTiling_.baseM * basicTiling_.baseN * sizeof(int32_t);
 
