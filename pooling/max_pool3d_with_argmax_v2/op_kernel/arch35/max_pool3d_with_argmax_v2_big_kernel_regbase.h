@@ -341,7 +341,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CalcRe
         MicroAPI::Cast<int32_t, MIDINDEX, castB22B4>(indexCast, index, pregOneIndex);
     } else if constexpr (IsSameType<MIDINDEX, int16_t>::value && IsSameType<T, int64_t>::value) {
         MicroAPI::Cast<int32_t, MIDINDEX, castB22B4>(indexCast32, index, pregOneIndex);
-        MicroAPI::Cast<int64_t, int32_t, castB42B8>(indexCast, indexCast32, pregOneIndeB4);
+        MicroAPI::Cast<int64_t, int32_t, castB42B8>(indexCast, indexCast32, pregOneIndexB4);
 
     } else if constexpr (IsSameType<MIDINDEX, int32_t>::value && IsSameType<T, int64_t>::value) {
         MicroAPI::Cast<int64_t, MIDINDEX, castB42B8>(indexCast, index, pregOneIndex);
