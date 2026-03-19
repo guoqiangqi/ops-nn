@@ -161,7 +161,7 @@ bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
     }
 
     // 仿 maxpool：高轴固定 full-lane，不按 NC tail 压小
-    splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
+    splitData.highAxisInner = 1;
     splitData.dOutputInner = 1;
     splitData.hOutputInner = 1;
     splitData.wOutputInner = std::min<int64_t>(gradOutputW, baseData.proDataNumInOneBeatT2);
