@@ -260,6 +260,25 @@ static __aicore__ inline void CalcCutInWIndex(Intf *self, const uint32_t crossBl
 }
 
 template <class Intf>
+static __aicore__ inline void LoadL0c2GmForNz2DnFixPipe(Intf *self, const uint64_t dstOffset,
+    const GlobalTensor<typename Intf::DstT> &output, LocalTensor<typename Intf::L0cT> &useC1Buf,
+    FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> &fixPipeParams)
+{
+    if (self->ctx.enableSplitDk_) {
+        Fixpipe<float, float, CFG_COLUMN_MAJOR>(self->ctx.l0cOutGm_[dstOffset],
+            useC1Buf, fixPipeParams);
+    } else if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
+        self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+        uint64_t scaleAddr = self->ctx.curNL0Idx_ * self->ctx.tiling_->baseN;
+        Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR>(output[dstOffset],
+            useC1Buf, self->ctx.scaleL1Buf_[scaleAddr], fixPipeParams);
+    } else {
+        Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR>(output[dstOffset],
+            useC1Buf, fixPipeParams);
+    }
+}
+
+template <class Intf>
 static __aicore__ inline void LoadL0c2GMForKernelSplitFixPipe(Intf *self, const int64_t srcOffset, const int64_t wsDstOffset,
     FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> &fixPipeParams, const LocalTensor<typename Intf::L0cT> &useC1Buf)
 {
@@ -412,23 +431,38 @@ static __aicore__ inline void LoadL0c2UbForKernelSplitInner(Intf *self, const Lo
 }
 
 template <class Intf>
+static __aicore__ inline void SetQuantInt32ToHalf(Intf *self, FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> &fixPipeParams) {
+    if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            fixPipeParams.quantPre = QuantMode_t::VDEQF16;  // int32 -> fp16 tensor quant
+        } else {
+            fixPipeParams.quantPre = QuantMode_t::DEQF16;   // int32 -> fp16 scalar quant
+            fixPipeParams.deqScalar = self->ctx.deqScalar_;
+        }
+    } else {
+        fixPipeParams.quantPre = QuantMode_t::DEQF16;   // int32 -> fp16 scalar quant
+        fixPipeParams.deqScalar = DQ_SCALAR_QF_ONE;
+    }
+}
+
+template <class Intf>
+static __aicore__ inline void SetQuantInt8(Intf *self, FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> &fixPipeParams) {
+    if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+        fixPipeParams.quantPre = QuantMode_t::VREQ8;
+    } else {
+        fixPipeParams.quantPre = QuantMode_t::REQ8;
+        fixPipeParams.deqScalar = self->ctx.deqScalar_;
+    }
+}
+
+template <class Intf>
 static __aicore__ inline void SetFixPipeQuantVal(Intf *self, FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> &fixPipeParams)
 {
     if constexpr(std::is_same<typename Intf::DstT, bfloat16_t>::value) {
         fixPipeParams.quantPre = QuantMode_t::F322BF16;
-    } else if constexpr((std::is_same<typename Intf::DstT, half>::value) &&
-        (std::is_same<typename Intf::L0cT, int32_t>::value)) {
-        if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                fixPipeParams.quantPre = QuantMode_t::VDEQF16;  // int32 -> fp16 tensor quant
-            } else {
-                fixPipeParams.quantPre = QuantMode_t::DEQF16;   // int32 -> fp16 scalar quant
-                fixPipeParams.deqScalar = self->ctx.deqScalar_;
-            }
-        } else {
-            fixPipeParams.quantPre = QuantMode_t::DEQF16;   // int32 -> fp16 scalar quant
-            fixPipeParams.deqScalar = DQ_SCALAR_QF_ONE;
-        }
+    } else if constexpr((std::is_same<typename Intf::L0cT, int32_t>::value) &&
+        (std::is_same<typename Intf::DstT, half>::value)) {
+        SetQuantInt32ToHalf(self, fixPipeParams);
     } else if constexpr(std::is_same<typename Intf::DstT, half>::value) {
         fixPipeParams.quantPre = QuantMode_t::F322F16;
     } else if constexpr(std::is_same<typename Intf::DstT, hifloat8_t>::value) {
@@ -438,12 +472,7 @@ static __aicore__ inline void SetFixPipeQuantVal(Intf *self, FixpipeParamsC310<C
         fixPipeParams.quantPre = QuantMode_t::QF322FP8_PRE;
         fixPipeParams.deqScalar = DQ_SCALAR_ONE;
     } else if constexpr(std::is_same<typename Intf::DstT, int8_t>::value) {
-        if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-            fixPipeParams.quantPre = QuantMode_t::VREQ8;
-        } else {
-            fixPipeParams.quantPre = QuantMode_t::REQ8;
-            fixPipeParams.deqScalar = self->ctx.deqScalar_;
-        }
+        SetQuantInt8(self, fixPipeParams);
     }
 }
 

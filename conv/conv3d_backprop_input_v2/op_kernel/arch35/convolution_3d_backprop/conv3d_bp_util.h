@@ -34,7 +34,7 @@
 static __aicore__ inline uint64_t GetAicBlockIdx()
 {
     if ASCEND_IS_AIV_SCALAR {
-#if defined(__DAV_310R6__) || (__NPU_ARCH__ == 5102)
+#if (__NPU_ARCH__ == 5102)
         int64_t blockIdx = AscendC::GetBlockIdx();
 #elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
         int64_t blockIdx = AscendC::GetBlockIdx() >> 1;
