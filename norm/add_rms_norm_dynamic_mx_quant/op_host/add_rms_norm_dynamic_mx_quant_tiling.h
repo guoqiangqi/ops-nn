@@ -15,20 +15,20 @@
 #ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_DYNAMIC_MX_QUANT_TILING_H
 #define OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_DYNAMIC_MX_QUANT_TILING_H
 
-#include "register/tilingdata_base.h"
-#include "log/log.h"
-#include "register/op_impl_registry.h"
-#include "util/math_util.h"
-#include "tiling/platform/platform_ascendc.h"
-#include "platform/platform_infos_def.h"
-#include "op_host/tiling_base.h"
-#include "op_common/op_host/util/platform_util.h"
-#include "op_host/tiling_templates_registry.h"
-#include "../op_kernel/arch35/add_rms_norm_dynamic_mx_quant_tiling_data.h"
-#include "op_host/tiling_util.h"
 #include <cmath>
+#include "register/tilingdata_base.h"
 #include "register/op_def_registry.h"
+#include "register/op_impl_registry.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "tiling/tiling_api.h"
+#include "op_host/tiling_base.h"
+#include "op_host/tiling_util.h"
+#include "op_host/tiling_templates_registry.h"
+#include "op_common/op_host/util/platform_util.h"
+#include "platform/platform_infos_def.h"
+#include "log/log.h"
+#include "util/math_util.h"
+#include "../op_kernel/arch35/add_rms_norm_dynamic_mx_quant_tiling_data.h"
 
 using namespace Ops::NN::Optiling;
 
