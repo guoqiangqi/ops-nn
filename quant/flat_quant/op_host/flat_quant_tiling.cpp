@@ -263,8 +263,6 @@ static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext* context)
     compileInfo->socVersion = ascendcPlatform.GetSocVersion();
     NpuArch npuArch = ascendcPlatform.GetCurNpuArch();
     bool IsArch3510 = npuArch == NpuArch::DAV_3510;
-    
-
 
     OP_LOGI(
         "FlatQuant", "parse compile info success soc:%d, aicNum:%lu, aivNum:%lu",
