@@ -28,9 +28,9 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
                                  group_size:int = 0, **kwargs):
 
 
-    is1971 = False
+    isAscend910B = False
     if kwargs['short_soc_version'] in ("Ascend910B", "Ascend910_93"):
-        is1971 = True
+        isAscend910B = True
     deq_scale = scale
 
     testcase_name = kwargs['testcase_name']
@@ -60,7 +60,7 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
                    not is_mxFP and deq_scale.shape[0] == 1 and pertoken_scale.shape[0] == 1
     # int8，pertoken_scale代表pertoken，pertoken不是在fixpipe中运算的，无需高19位与操作
     is_pertoken = pertoken_scale is not None and x1_dtype in ('int8', "float8_e4m3fn", "float8_e5m2", "hifloat8") and not is_two_scale
-    is_1982_compatible = out_dtype == 'bfloat16' and x1_dtype == 'int8' and deq_scale_dtype != 'uint64' and pertoken_scale is None
+    is_950_compatible = out_dtype == 'bfloat16' and x1_dtype == 'int8' and deq_scale_dtype != 'uint64' and pertoken_scale is None
     is_bias_vec = (x1_dtype == 'int8'or x1_dtype == "int4") and bias is not None and bias_dtype in ('bfloat16', "float16", "float32")
     is_perblock = x1_dtype in ("float8_e4m3fn", "float8_e5m2", "hifloat8") and deq_scale_dtype in ("float32") and len(deq_scale.shape) > 1 and len(pertoken_scale.shape) > 1
 
@@ -220,7 +220,7 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
 
 
     # 1971新增biasDtype float32 float16,当1971时，不执行这段代码
-    if not is1971 and not is_1982_compatible and not is_bias_vec:
+    if not isAscend910B and not is_950_compatible and not is_bias_vec:
         # fp8 hif8 的bias 处理
         if bias is not None and bias_dtype == "float32" and not (is_mxFP):
             bias = torch.from_numpy(bias).to(torch.float32)
@@ -279,7 +279,7 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
                 two_scale = scale_generate(pertoken_scale * deq_scale)
                 two_scale_tensor = torch.unsqueeze(torch.from_numpy(two_scale), dim=1).to(torch.float32)
                 out = out * two_scale_tensor
-            elif is_1982_compatible:
+            elif is_950_compatible:
                 if deq_scale.shape[0] == 1 and (bias_dtype != "bfloat16" and bias_dtype != "float32"):
                     scale = scale_generate(deq_scale)
                     deq_scale_tensor = torch.unsqueeze(torch.from_numpy(scale), dim=1).to(torch.float32)
@@ -287,7 +287,7 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
             else:
                 out = out * deq_scale_tensor
             # 1971新增biasDtype float32 float16, 这段代码扩展 or bias_dtype == "float32"
-            if (is1971 or is_1982_compatible) and bias is not None and (bias_dtype == "bfloat16" or bias_dtype == "float32"):
+            if (isAscend910B or is_950_compatible) and bias is not None and (bias_dtype == "bfloat16" or bias_dtype == "float32"):
                 bias_fp32 = torch.from_numpy(bias.astype(np.float32))
                 out = (out + bias_fp32).numpy().astype(output_dtype)
             elif is_bias_vec:
@@ -306,7 +306,7 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
             else:
                 out = (out * deq_scale_tensor)
             # 1971新增biasDtype float32 float16
-            if (is1971 and bias is not None and (bias_dtype == "float16" or bias_dtype == "float32")) or is_bias_vec:
+            if (isAscend910B and bias is not None and (bias_dtype == "float16" or bias_dtype == "float32")) or is_bias_vec:
                 bias_fp32 = torch.from_numpy(bias.astype(np.float32))
                 out = (out + bias_fp32).numpy().astype(out_dtype)
             else:

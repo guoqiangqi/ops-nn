@@ -34,10 +34,10 @@ def quant_batch_matmul_v4_golden(x1, x2, bias, x1_scale, x2_scale, y_scale,
 
 
     #获取需要的参数
-    print("###############start to run quant_batch_matmul_v4 ttk golden #################")
+    print("start to run quant_batch_matmul_v4 ttk golden")
     print("x1.shape === ", x1.shape)
     short_soc_version = kwargs.get('short_soc_version', 0)
-    print("######soc_version == ", short_soc_version)
+    print("soc_version == ", short_soc_version)
     input_formats = kwargs['input_formats']
     input_dtypes = kwargs['input_dtypes']
     output_dtypes = kwargs['output_dtypes']
@@ -51,20 +51,12 @@ def quant_batch_matmul_v4_golden(x1, x2, bias, x1_scale, x2_scale, y_scale,
     is_mx = False
     if (x2_scale is not None) and (input_dtypes[4] == "float8_e8m0"): #mxfp4
         is_mx = True
-        #x2 = cvt_fp4_2_fp8_2(x2, input_dtypes[1], x2.shape)
         if short_soc_version == "Ascend910_55":
             x2_out_shape = list(x2.shape)
             x2_out_shape[-1] = x2_out_shape[-1] * 2
-            #print("x2 before cvt", x2)
-            #x2 = cvt_fp4_2_fp8(x2, input_dtypes[1], x2_out_shape, short_soc_version)
-            # print("x2 before cvt", x2, x2.dtype)
             x2 = x2.astype(np.float32)
-            # print("x2 after cvt", x2, x2.dtype)
-
             if weight_format == "FRACTAL_NZ":
                 x2 = trans_nz2nd(x2)
-                # x2_scale = trans_zz2nd(x2_scale)
-            #print("x2_scale in matmul =- ", x2_scale)
         else:
             if x2.dtype == "uint8":
                 x2_out_shape = list(x2.shape)
@@ -74,17 +66,10 @@ def quant_batch_matmul_v4_golden(x1, x2, bias, x1_scale, x2_scale, y_scale,
                 x2 = x2.astype(np.float32)
             if weight_format == "FRACTAL_NZ":
                 x2 = trans_nz2nd(x2)
-        print("######is_mx == ", is_mx)
+        print("is_mx == ", is_mx)
 
     else:  # 处理x2 fp4转换为fp32， TTK不支持float4_e2m1/float4_e1m2灌数据，因此需要在..input_funcs/quant_batchmatmul.py中做特殊处理
-        # if input_dtypes[1] == 'float4_e2m1':
-        #     #x2 = new_trans_np_fp4_e2m1_tensor_to_bfloat16(x2).astype(np.float32)
-        #     x2 = trans_np_fp4_e2m1_tensor_to_bfloat16(x2).astype(np.float32)
-        # elif input_dtypes[1] == 'float4_e1m2':
-        #     #x2 = new_trans_np_fp4_e1m2_tensor_to_bfloat16(x2).astype(np.float32)
-        #     x2 = trans_np_fp4_e1m2_tensor_to_bfloat16(x2).astype(np.float32)
         if input_dtypes[1] == 'float4_e1m2':
-            #x2 = new_trans_np_fp4_e1m2_tensor_to_bfloat16(x2).astype(np.float32)
             x2 = trans_np_fp4_e1m2_tensor_to_bfloat16(x2).astype(np.float32)
         if weight_format == "FRACTAL_NZ":
             x2 = trans_nz2nd(x2)
@@ -135,7 +120,7 @@ def quant_batch_matmul_v4_golden(x1, x2, bias, x1_scale, x2_scale, y_scale,
         print("deq_scale_slice: ", deq_scale_slice)
 
         out = (out * deq_scale_slice).numpy().astype(tf.bfloat16.as_numpy_dtype)
-        print("############out####", out)
+        print("out", out)
         if os.path.exists(testcase_name + "_deq_scale.npy"):
             os.remove(testcase_name + "_deq_scale.npy")
     return out
@@ -159,7 +144,6 @@ def cvt_fp4_2_fp8(x, data_type, out_shape):
     return result
 
 def fp8_e4m3_from_4bit(binary_4bit, src_type):
-    # print(f"binary_4bit {binary_4bit} {type(binary_4bit)}")
     if src_type == "float4_e2m1":
         binary_8bit = f"{binary_4bit[0]}00{binary_4bit[1]}{binary_4bit[2]}{binary_4bit[3]}00"
     elif src_type == "float4_e1m2":
