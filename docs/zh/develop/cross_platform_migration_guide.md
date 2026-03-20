@@ -120,19 +120,19 @@
   <tr>
     <td rowspan="5">搬运单元</td>
     <td>删除L1到GM的数据通路</td>
-    <td>to be filled</td>
+    <td>依赖L1直接回写GM的kernel需改为L1→UB→GM或L0C/FIXPIPE→GM路径；相关DataCopy链路、事件同步与缓冲规划需调整</td>
   </tr>
   <tr>
     <td>删除GM到L0A、L0B的数据通路</td>
-    <td>to be filled</td>
+    <td>GM→L0A/L0B直连不再可用，需通过GM→L1→L0A/L0B完成；L1切块策略和MTE1/2流水需重构</td>
   </tr>
   <tr>
     <td>ND DMA灵活数据搬运，支持随路ND->NZ转换</td>
-    <td>to be filled</td>
+    <td>可用ND2NZ/DN2NZ在MTE2阶段完成格式转换，减少中间buffer和格式转换开销；需关注步长、对齐与NZ形状映射</td>
   </tr>
   <tr>
     <td>支持Cube->Vector高效内部 数据通路:L1<->UB、L0C->UB、FIXP->UB</td>
-    <td>to be filled</td>
+    <td>可在UB侧做中间累加/激活/融合（如切K累加、后处理），减少GM往返；对应同步与管线切分需调整</td>
   </tr>
   <tr>
     <td>引入集合通信加速器CCU1.0</td>
@@ -145,7 +145,7 @@
   </tr>
   <tr>
     <td>SIMT</td>
-    <td>to be filled</td>
+    <td>SIMT引入后可用线程级并行处理分支/不规则计算，但需要适配线程划分、共享内存与同步语义；部分Vector实现可迁移为SIMT版本</td>
   </tr>
   <tr>
     <td>Cube不再支持int4b_t</td>
@@ -158,7 +158,7 @@
   <tr>
   <td rowspan="1">存储单元</td>
     <td>Local Buffer内存改进：Cube L0C 256KB、Vector UB 256KB</td>
-    <td>to be filled</td>
+    <td>更大L0C/UB允许增大基本块与双缓冲容量，减少切K/切块轮次；需重新评估L1/L0/UB配比与tile尺寸</td>
   </tr>
   <td rowspan="1">其他</td>
     <td>同地址访问优化</td>
@@ -254,13 +254,50 @@ ge::Status MatmulAllReduceGenTaskFunc(const gert::ExeResGenerationContext *conte
 ### Matmul类算子
 
 #### 同地址访问冲突优化
-硬件新增同地址请求并行处理特性，不需要在各种分核场景考虑同地址访问冲突问题。Matmul分核调整为滑动窗口模板。
+
+Ascend 950硬件新增同地址请求并行处理特性，不需要在各种分核场景额外规避同地址访问冲突。迁移时可将A2上为“错位规避冲突”设计的分核策略简化为更规则的滑动窗口模板（如行组窗口+列向往返扫描），减少无效偏移与冗余地址变换。实践中建议先以功能等价为目标保留原tile尺寸，再逐步放开分核约束，结合profiling观察MTE2利用率、L2命中率与Cube空转占比，确认模板调整是否带来稳定收益。
+
+<div align="center">
+  <img src="../figures/SWAT滑动窗口模板.png" width="900" alt="SWAT滑动窗口模板" />
+</div>
 
 #### 基本块大小调整
-Atlas A2上L0C大小为128KB，在Ascend 950上增大为256KB，意味着基本块的大小可以调整为的更大，减少数据处理轮次，并且提升数据搬运带宽。
+Atlas A2上L0C大小为128KB，Ascend 950提升到256KB，意味着单次可承载更大的累加结果块。迁移时可优先增大baseM/baseN或提高K方向单轮处理深度，以减少切块与切K轮次，降低循环控制和搬运开销。同时需要重新平衡L1/L0/UB容量预算，避免L0C放大后挤压A/B/scale缓冲导致流水断点。
 
 #### MTE3搬运路径变化
-Ascend 950在Atlas A2基础上新增L0C -> UB数据通路，同时增加SSBuf支持一组CUbe、Vector核之间的消息通路。切K场景可以在UB做累加操作。
+Ascend 950新架构引入UB2L1&L0C2UB间的直连通路，实现矩阵计算数据的快速搬移，并通过SSBuf增强Cube与Vector核间的消息协同，旨在简化CV融合算子开发并提升性能。
+<div align="center">
+  <img src="../figures/Ascend950新增CV直连通路.png" width="900" alt="Ascend950新增CV直连通路" />
+</div>
+
+**矩阵搬入**
+启用UB至L1（UB2L1）直连通路，通过DataCopy接口，支持融合算子的向量计算结果直接搬入L1。
+
+**矩阵搬出**
+启用L0C至UB（L0C2UB）直连通路，通过DataCopy接口，支持融合算子的矩阵计算结果直接搬入UB进行后续向量计算。 
+
+对于切K或多阶段融合场景，可将“L0C回GM再读回”改为“L0C直达UB累加/后处理”，降低GM往返带宽压力和时延。迁移时建议把中间结果归并、激活/量化前处理放到UB侧完成，并显式梳理MTE1/MTE2/MTE3与计算单元的事件同步顺序，确保跨单元流水连续，避免由于新增通路引入数据可见性或同步时序问题。关键使能接口定义可参考：
+```cpp
+// 1. 新增: 搬入接口增加UB2L1的Nd2Nz搬入，支持Src&Dst都是LocalTensor的形式
+template <typename T>   
+__aicore__ inline void DataCopy(const LocalTensor<T>& dst, const LocalTensor<T>& src, const Nd2NzParams& intriParams)；
+
+// 2. 新增: 搬出接口增加L0C2UB的搬出, 支持直接从L0C搬出到UB, 支持Src&Dst都是LocalTensor的形式
+template <typename T, typename U, const FixpipeConfig& config = CFG_ROW_MAJOR>
+__aicore__ inline void Fixpipe(const LocalTensor<T>& dst, const LocalTensor<U>& src, const FixpipeParamsC310<config.format>& intriParams);
+template <CO2Layout format = CO2Layout::ROW_MAJOR>
+struct FixpipeParamsC310 {
+    // ... 
+    uint8_t dualDstCtl = 0;
+};
+
+// 3. 能力增强: 核间同步接口新增模式3
+template <uint8_t modeId, pipe_t pipe>
+__aicore__ inline void CrossCoreSetFlag(uint16_t flagId)
+template <uint8_t modeId = 0, pipe_t pipe = PIPE_S>
+__aicore__ inline void CrossCoreWaitFlag(uint16_t flagId)
+
+```
 
 ## 五、常见问题与性能调优建议（FAQ/性能小贴士）
 
