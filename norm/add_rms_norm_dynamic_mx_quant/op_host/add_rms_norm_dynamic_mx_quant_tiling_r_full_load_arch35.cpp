@@ -81,7 +81,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::SetTilingParams()
     if (numColAlign_ == 0) {
         binAddQuotient_ = 1;
     } else {
-        binAddQuotient_ = 1UL << (ULONG_BIT_LEN - 1 - __builtin_clzl(numColAlign_));
+        binAddQuotient_ = 1UL << (ULONG_BIT_LEN - 1 - AscendC::ScalarCountLeadingZero(numColAlign_));
         if (binAddQuotient_ == numColAlign_) {
             binAddQuotient_ /= NUM_TWO;
         }
