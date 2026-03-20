@@ -127,7 +127,7 @@ protected:
     }
 
     __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
-        if (this->isForward && this->rows <= 128 && rowSize == this->rows) {
+        if ((!this->isForward) && this->cols <= 128 && colSize == this->cols) {
             // 可以合并到下面，也是直接copy，去掉后面的pad就行
             uint32_t colsAligned = (colSize + 32 - 1) / 32 * 32;
             uint32_t multiple = BASE_TILE_SIZE / colsAligned;
