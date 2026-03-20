@@ -44,9 +44,9 @@ void AdaptiveAvgPool3dGradTilingBigKernel::InitializationVars()
     baseData.availableUb = ubSize_ - UB_RESVERVED_SIZE - UB_TEMP_BUFF_SIZE;
     baseData.totalCoreNum = coreNum_;
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
-
-    const int64_t oneBlockNum = baseData.ubBlockSize / baseData.inputBytes;
-    baseData.maxDataNumInOneBlock = oneBlockNum;
+    //block能放多少元素
+    baseData.maxDataNumInOneBlock = baseData.ubBlockSize / baseData.inputBytes;
+    //一拍处理多少元素
     baseData.proDataNumInOneBeatT2 = baseData.vRegSize / baseData.inputBytes;
 
     baseData.inputNCSize = gradOutputN * gradOutputC;
@@ -64,10 +64,8 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     const int64_t transRowAlign = TRANS_ADDR_LEN;
     const int64_t transColAlign = baseData.maxDataNumInOneBlock;
     const int64_t queueAlign = baseData.ubBlockSize;
-    const int64_t fp32Bytes = FLOAT32_SIZE;
     const bool needFp32Scratch = (inputData.inputDtype != ge::DT_FLOAT);
 
-    // 根据当前 output tile 估算需要覆盖的 gradInput patch
     const int64_t dInputInner =
         Ops::Base::CeilDiv(splitData.dOutputInner * gradInputD, gradOutputD) + 1;
     const int64_t hInputInner =
@@ -100,16 +98,15 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     splitData.transOutQueBufferSize =
         Ops::Base::CeilAlign(rawTransOutQueBufferSize, queueAlign);
 
-    // 只有 half / bfloat16 才预算 fp32 scratch
     if (needFp32Scratch) {
         splitData.computeSrcBufferSize =
             Ops::Base::CeilAlign(
-                (splitData.transQueBufferSize / baseData.inputBytes) * fp32Bytes,
+                (splitData.transQueBufferSize / baseData.inputBytes) * FLOAT32_SIZE,
                 queueAlign);
 
         splitData.computeAccumBufferSize =
             Ops::Base::CeilAlign(
-                (splitData.transOutQueBufferSize / baseData.inputBytes) * fp32Bytes,
+                (splitData.transOutQueBufferSize / baseData.inputBytes) * FLOAT32_SIZE,
                 queueAlign);
     }
 
@@ -126,7 +123,6 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
 {
     InitializationVars();
-
     if (inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
         return false;
     }
@@ -168,155 +164,101 @@ bool AdaptiveAvgPool3dGradTilingBigKernel::IsMeetUBSize()
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::TrySplitNC()
 {
-    // fast path:
-    // fixed NC = one full-lane, D/H/W 全开
-    InitUbFactor();
+    //固定DHW面，只切NC
+    splitData.wOutputInner = gradOutputW;
+    splitData.hOutputInner = gradOutputH;
+    splitData.dOutputInner = gradOutputD;
+    splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
+
     return IsMeetUBSize() && IsMeetTargetCoreNum();
 }
 
-void AdaptiveAvgPool3dGradTilingBigKernel::InitUbFactor()
+void AdaptiveAvgPool3dGradTilingBigKernel::DynamicAdjustmentAlignDWH()
 {
-    // 仿 adaptive_max_pool3d_para_pool:
-    // highAxis 固定 lane，D/H/W 从 full tile 开始
+    if (splitData.dOutputInner > kernelD) {
+        splitData.dOutputInner -= kernelD;
+        return;
+    }
+    if (splitData.hOutputInner > kernelH) {
+        splitData.hOutputInner -= kernelH;
+        return;
+    }
+    if (splitData.wOutputInner > kernelW) {
+        splitData.wOutputInner -= kernelW;
+        return;
+    }
+}
+
+void AdaptiveAvgPool3dGradTilingBigKernel::SplitAlignDHW()
+{
     splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
     splitData.dOutputInner = gradOutputD;
     splitData.hOutputInner = gradOutputH;
     splitData.wOutputInner = gradOutputW;
-}
 
-void AdaptiveAvgPool3dGradTilingBigKernel::BinarySearchUbFactor(int64_t& factor)
-{
-    if (factor <= 1) {
-        return;
-    }
-
-    int64_t left = 1;
-    int64_t right = factor;
-    int64_t bestSplit = 1;
-
-    while (left <= right) {
-        const int64_t mid = left + (right - left) / 2;
-        factor = mid;
-
-        if (IsMeetUBSize()) {
-            bestSplit = mid;
-            left = mid + 1; // 找最大的可行 inner
+    while (splitData.dOutputInner > kernelD ||
+           splitData.hOutputInner > kernelH ||
+           splitData.wOutputInner > baseData.proDataNumInOneBeatT2) {
+        if (!IsMeetTargetCoreNum() || !IsMeetUBSize()) {
+            DynamicAdjustmentAlignDWH();
         } else {
-            right = mid - 1;
+            return;
         }
     }
 
-    factor = bestSplit;
+    splitData.wOutputInner =
+        std::min<int64_t>(gradOutputW, baseData.proDataNumInOneBeatT2);
 }
 
-void AdaptiveAvgPool3dGradTilingBigKernel::SearchUbFactor()
+void AdaptiveAvgPool3dGradTilingBigKernel::DynamicAdjustmentDWH()
 {
-    if (IsMeetUBSize()) {
+    if (splitData.dOutputInner != 1) {
+        splitData.dOutputInner = Ops::Base::CeilDiv(gradOutputD,
+            Ops::Base::CeilDiv(gradOutputD, splitData.dOutputInner) + 1);
         return;
     }
-
-    // 仿 adaptive_max_pool3d_para_pool，按 D -> H -> W 顺序收缩
-    BinarySearchUbFactor(splitData.dOutputInner);
-    if (IsMeetUBSize()) {
+    if (splitData.hOutputInner != 1) {
+        splitData.hOutputInner = Ops::Base::CeilDiv(gradOutputH,
+            Ops::Base::CeilDiv(gradOutputH, splitData.hOutputInner) + 1);
         return;
     }
-
-    BinarySearchUbFactor(splitData.hOutputInner);
-    if (IsMeetUBSize()) {
-        return;
-    }
-
-    BinarySearchUbFactor(splitData.wOutputInner);
+    splitData.wOutputInner = Ops::Base::CeilDiv(gradOutputW,
+        Ops::Base::CeilDiv(gradOutputW, splitData.wOutputInner) + 1);
 }
 
-void AdaptiveAvgPool3dGradTilingBigKernel::CalcSearchBlockInfo(
-    int64_t& totalOuter,
-    int64_t& blockFactor,
-    int64_t& useCoreNum) const
+void AdaptiveAvgPool3dGradTilingBigKernel::SplitUnalignDHW()
 {
-    const int64_t dOuter = Ops::Base::CeilDiv(gradOutputD, splitData.dOutputInner);
-    const int64_t hOuter = Ops::Base::CeilDiv(gradOutputH, splitData.hOutputInner);
-    const int64_t wOuter = Ops::Base::CeilDiv(gradOutputW, splitData.wOutputInner);
-    const int64_t highOuter = Ops::Base::CeilDiv(baseData.inputNCSize, splitData.highAxisInner);
+    splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
+    splitData.dOutputInner = gradOutputD;
+    splitData.hOutputInner = gradOutputH;
+    splitData.wOutputInner = gradOutputW;
 
-    totalOuter = highOuter * dOuter * hOuter * wOuter;
-    blockFactor = Ops::Base::CeilDiv(totalOuter, baseData.totalCoreNum);
-    useCoreNum = Ops::Base::CeilDiv(totalOuter, blockFactor);
-}
-
-void AdaptiveAvgPool3dGradTilingBigKernel::SearchOuterSingle(int64_t& factor)
-{
-    if (factor <= 1) {
-        return;
-    }
-
-    while (factor > 1) {
-        int64_t totalOuter = 0;
-        int64_t lastBlockFactor = 0;
-        int64_t useCoreNum = 0;
-        CalcSearchBlockInfo(totalOuter, lastBlockFactor, useCoreNum);
-
-        if (useCoreNum >= baseData.totalCoreNum) {
-            break;
-        }
-
-        factor -= 1;
-
-        int64_t newTotalOuter = 0;
-        int64_t newBlockFactor = 0;
-        int64_t newUseCoreNum = 0;
-        CalcSearchBlockInfo(newTotalOuter, newBlockFactor, newUseCoreNum);
-
-        if (newBlockFactor > lastBlockFactor) {
-            factor += 1;
-            break;
+    while (splitData.dOutputInner != 1 ||
+           splitData.hOutputInner != 1 ||
+           splitData.wOutputInner > baseData.proDataNumInOneBeatT2) {
+        if (!IsMeetTargetCoreNum() || !IsMeetUBSize()) {
+            DynamicAdjustmentDWH();
+        } else {
+            return;
         }
     }
-}
 
-void AdaptiveAvgPool3dGradTilingBigKernel::SearchOuter()
-{
-    int64_t totalOuter = 0;
-    int64_t blockFactor = 0;
-    int64_t useCoreNum = 0;
-    CalcSearchBlockInfo(totalOuter, blockFactor, useCoreNum);
-
-    if (useCoreNum >= baseData.totalCoreNum) {
-        return;
-    }
-
-    SearchOuterSingle(splitData.dOutputInner);
-    CalcSearchBlockInfo(totalOuter, blockFactor, useCoreNum);
-    if (useCoreNum >= baseData.totalCoreNum) {
-        return;
-    }
-
-    SearchOuterSingle(splitData.hOutputInner);
-    CalcSearchBlockInfo(totalOuter, blockFactor, useCoreNum);
-    if (useCoreNum >= baseData.totalCoreNum) {
-        return;
-    }
-
-    SearchOuterSingle(splitData.wOutputInner);
+    splitData.wOutputInner =
+        std::min<int64_t>(gradOutputW, baseData.proDataNumInOneBeatT2);
 }
 
 void AdaptiveAvgPool3dGradTilingBigKernel::SearchBestTiling()
 {
-    // 1) fast path：fixed NC + full DHW
     if (TrySplitNC()) {
         return;
     }
 
-    // 2) 固定 highAxisInner 为一个 lane，只搜索 D/H/W
-    InitUbFactor();
-
-    // 先为了 UB fit 搜最大可行 D/H/W inner
-    SearchUbFactor();
-
-    // UB 满足后，再为了铺核继续优化 outer
-    if (IsMeetUBSize()) {
-        SearchOuter();
+    SplitAlignDHW();
+    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
+        return;
     }
+
+    SplitUnalignDHW();
 }
 
 void AdaptiveAvgPool3dGradTilingBigKernel::DoUBTiling()
@@ -352,10 +294,8 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBlockTiling()
 
     splitData.normalCoreProcessNum =
         Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum);
-
     splitData.usedCoreNum =
         Ops::Base::CeilDiv(splitData.totalBaseBlockNum, splitData.normalCoreProcessNum);
-
     splitData.tailCoreProcessNum =
         splitData.totalBaseBlockNum - splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1);
 }

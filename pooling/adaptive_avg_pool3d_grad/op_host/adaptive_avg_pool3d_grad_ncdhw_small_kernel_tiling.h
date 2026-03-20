@@ -117,23 +117,16 @@ protected:
     bool IsMeetTargetCoreNum();
     bool IsMeetUBSize();
     bool TrySplitNC();
+    void SplitUnalignDHW();
     void SearchBestTiling();
     void DoUBTiling();
+    void DynamicAdjustmentDWH();
+    void SplitAlignDHW();
+    void DynamicAdjustmentAlignDWH();
     void DoBlockTiling();
     void SetTilingData();
     void PrintSplitData() const;
-    void InitUbFactor();
-    void BinarySearchUbFactor(int64_t& factor);
-    void SearchUbFactor();
-
-    void CalcSearchBlockInfo(
-        int64_t& totalOuter,
-        int64_t& blockFactor,
-        int64_t& useCoreNum) const;
-
-    void SearchOuterSingle(int64_t& factor);
-    void SearchOuter();
-
+    
 
 public:
 
