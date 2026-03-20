@@ -69,29 +69,41 @@ public:
         // 转置前[dimValue, weight]，转置后[weight, dimValue]
         uint32_t multiple = BASE_TILE_SIZE / this->dimValueAlign;
         uint32_t weight = BASE_TILE_SIZE * multiple;
-        auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
-        CreateVecIndex(offsetUbLocal, (int32_t)(0), weight * this->dimValue);
+        auto offsetUbLocalBase = this->allUbLocal.template ReinterpretCast<int32_t>();
+        CreateVecIndex(offsetUbLocalBase, (int32_t)(0), this->dimValueAlign);
         PipeBarrier<PIPE_V>();
+        Muls(offsetUbLocalBase, offsetUbLocalBase, (int32_t)(weight), this->dimValueAlign);
         PIPE_V_S();
-        // if (GetBlockIdx() == 0) {
-        //     PRINTF("TransposeFloat before. \n");
-        //     for (uint32_t i = 0; i < this->dimValue; i++) {
-        //         for (uint32_t j = 0; j < weight; j++) {
-        //             PRINTF("%d ", offsetUbLocal.GetValue(i * weight + j));
-        //         }
-        //         PRINTF("\n");
-        //     }
-        // }
-        LocalTensor<float> srcLocal = offsetUbLocal.template ReinterpretCast<float>();
-        LocalTensor<float> dstLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(float)].template ReinterpretCast<float>();
-        TransposeFloat(dstLocal, srcLocal, this->dimValue, weight);
-        PIPE_V_S();
-        offsetUbLocal = dstLocal.template ReinterpretCast<int32_t>();
+
+        auto tasks = weight / 16;
+        auto taskLeft = weight % 16;
+        uint32_t coreId = 0;
+        for (uint32_t i = 0; i <= tasks; i++) {
+            if (i == tasks && taskLeft == 0) {
+                break;
+            }
+            coreId = this->GetNextCore(coreId);
+            if (GetBlockIdx() == coreId) {
+                auto wStart = i * 16;
+                auto wNums = (i == tasks ? taskLeft : 16);
+                auto offsetUbLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(int32_t)].template ReinterpretCast<int32_t>();
+                for (uint32_t j = 0; j < wNums; j++) {
+                    Adds(offsetUbLocal[j * this->dimValueAlign], offsetUbLocalBase,(int32_t)(wStart + j), this->dimValueAlign);
+                    PipeBarrier<PIPE_V>();
+                }
+                PIPE_V_S();
+                DataCopyExtParams dstCopyParams{wNums, static_cast<uint32_t>(dimValue * sizeof(int32_t)), 0, 0, 0};
+                DataCopyPad(this->offsetGmTensor[wStart * dimValue], offsetUbLocal, dstCopyParams);
+                PIPE_MTE3_S();
+            }
+        }
+        // debug
+        SyncAll();
         if (GetBlockIdx() == 0) {
             PRINTF("TransposeFloat end. \n");
             for (uint32_t i = 0; i < weight; i++) {
-                for (uint32_t j = 0; j < this->dimValueAlign; j++) {
-                    PRINTF("%d ", offsetUbLocal.GetValue(i * this->dimValueAlign + j));
+                for (uint32_t j = 0; j < this->dimValue; j++) {
+                    PRINTF("%d ", this->offsetGmTensor.GetValue(i * this->dimValue + j));
                 }
                 PRINTF("\n");
             }
