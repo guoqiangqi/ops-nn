@@ -33,6 +33,18 @@ bool IndexFillSimtTiling::IsCapable()
     return true;
 }
 
+int64_t IndexFillSimtTiling::CalcSimtUsedCoreNum()
+{
+    int64_t threadNum = MAX_THREAD_NUM;
+    int64_t simtUsedCoreNum = std::min(coreNum_, inputData.numel / threadNum);
+    while ((simtUsedCoreNum < (coreNum_ / 2)) && (threadNum > MIN_THREAD_NUM)) {
+        threadNum = threadNum / 2;
+        simtUsedCoreNum = std::min(coreNum_, inputData.numel / threadNum);
+    }
+
+    return simtUsedCoreNum;
+}
+
 void IndexFillSimtTiling::DoUBTiling()
 {
     int64_t simdUsedCoreNum = coreNum_;
@@ -83,22 +95,10 @@ void IndexFillSimtTiling::DoUBTiling()
         inputData.loopsPerTailCore = loopsPerTailCore;
     }
 
-    int64_t threadNum = MAX_THREAD_NUM;
-    int64_t simtUsedCoreNum = std::min(coreNum_, inputData.numel / threadNum);
-    while ((simtUsedCoreNum < (coreNum_ / 2)) && (threadNum > MIN_THREAD_NUM)) {
-        threadNum = threadNum / 2;
-        simtUsedCoreNum = std::min(coreNum_, inputData.numel / threadNum);
-    }
-
     // 使用的核数取simdUsedCoreNum和simtUsedCoreNum的最大值
     simdUsedCoreNum_ = simdUsedCoreNum;
-    simtUsedCoreNum_ = simtUsedCoreNum;
-    // 空tensor场景处理
-    if (inputData.numel == 0) {
-        usedCoreNum_ = coreNum_;
-    } else {
-        usedCoreNum_ = std::max(simdUsedCoreNum_, simtUsedCoreNum_);
-    }
+    simtUsedCoreNum_ = CalcSimtUsedCoreNum();
+    usedCoreNum_ = inputData.numel == 0 ? coreNum_ : std::max(simdUsedCoreNum_, simtUsedCoreNum_);
 }
 
 ge::graphStatus IndexFillSimtTiling::DoOpTiling()

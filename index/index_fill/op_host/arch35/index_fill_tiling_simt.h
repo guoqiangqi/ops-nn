@@ -40,6 +40,7 @@ protected:
 
 private:
     void DoUBTiling();
+    int64_t CalcSimtUsedCoreNum();
 
 private:
     int64_t simdUsedCoreNum_ = 0;
