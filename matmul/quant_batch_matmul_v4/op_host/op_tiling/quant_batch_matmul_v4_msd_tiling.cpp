@@ -33,6 +33,7 @@ constexpr uint32_t UB_CALSIZE = 32U * 256U; // ub上每块buffer的size
 constexpr uint32_t UB_BUFFER_NUMBER = 4; // ub上分成4块buffer
 constexpr uint32_t UB_RESTBYTES = UB_CALSIZE * sizeof(float) * UB_BUFFER_NUMBER;
 constexpr uint32_t CV_PARAll_NUM = 4;
+constexpr size_t SUPPORT_DIM = 2;
 
 }
 
@@ -166,11 +167,11 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeInputs()
     }
     auto x1Shape = GetShape(X1_IDX);
     auto x1ShapeLen = x1Shape.GetDimNum();
-    OP_TILING_CHECK(x1ShapeLen !=2,
+    OP_TILING_CHECK(x1ShapeLen != SUPPORT_DIM,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input x1 dimension should equal to 2, but x1 dimension: %zu.",
                                                     x1ShapeLen), return false);
     actualMSize = x1Shape.GetDim(0);
-    inputParams_.mSize =  actualMSize * 2;
+    inputParams_.mSize =  actualMSize * INT4_SIZE;
     inputParams_.kSize = x1Shape.GetDim(1);
 
     if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ) {
@@ -180,7 +181,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeInputs()
     } else {
         auto x2Shape = GetShape(X2_IDX);
         auto x2ShapeLen = x2Shape.GetDimNum();
-        OP_TILING_CHECK(x2ShapeLen != 2,
+        OP_TILING_CHECK(x2ShapeLen != SUPPORT_DIM,
                         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Inputx2 dimension should equal to 2, but x2 dimension: %zu.",
                                                         x2ShapeLen), return false);
         size_t bKSize = 0;
@@ -224,7 +225,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeScalePerChannel(const gert::Shape &x1Sc
 
 bool QuantBatchMatmulV4MsdTiling::AnalyzeScalePerGroup(const gert::Shape &x1ScaleShape, const gert::Shape &x2ScaleShape,
                                                        int64_t x1ScaleShapeLen, int64_t x2ScaleShapeLen) {
-    OP_TILING_CHECK(x1ScaleShapeLen != 2,
+    OP_TILING_CHECK(x1ScaleShapeLen != SUPPORT_DIM,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input x1Scale dimension should equal to 2, but x1Scale dimension %ld", x1ScaleShapeLen),
                     return false);
     auto x1ScaleShapeInner = x1ScaleShape.GetDim(0);
@@ -237,7 +238,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeScalePerGroup(const gert::Shape &x1Scal
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x1Scale outer dim should equal to 1, but x1Scale outer dim is %ld",
                                                     x1ScaleShapeOuter),
                     return false);
-    OP_TILING_CHECK(x2ScaleShapeLen != 2,
+    OP_TILING_CHECK(x2ScaleShapeLen != SUPPORT_DIM,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input x2Scale dimension should equal to 2, but x2Scale dimension is %ld", x2ScaleShapeLen),
                     return false);
     auto x2ScaleShapeInner = x2ScaleShape.GetDim(0);
@@ -348,7 +349,7 @@ void QuantBatchMatmulV4MsdTiling::SetMatmulTilingFromBasicTiling()
     tilingData_->mSize = actualMSize;
     tilingData_->ubCalSize = UB_CALSIZE;
     uint32_t vBaseMMax = tilingData_->ubCalSize / basicTiling_.baseN;
-    uint32_t vBaseMOneVector = basicTiling_.baseM / 2;
+    uint32_t vBaseMOneVector = basicTiling_.baseM / INT4_SIZE;
     tilingData_->vBaseM =  vBaseMMax < vBaseMOneVector? vBaseMMax : vBaseMOneVector ;
     tilingData_->ubRestBytes = UB_RESTBYTES;
     tilingData_->parallNum = CV_PARAll_NUM;
