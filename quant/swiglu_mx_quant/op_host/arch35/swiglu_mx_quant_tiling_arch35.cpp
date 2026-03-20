@@ -141,6 +141,10 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ParseAttrs()
     // Get clamp_limit (float type)
     auto* attrClampLimit = attrs->GetAttrPointer<float>(INDEX_ATTR_CLAMP_LIMIT);
     attrParam_.clampLimit = (attrClampLimit != nullptr) ? *attrClampLimit : 7.0f;
+    OP_CHECK_IF(!(std::isfinite(attrParam_.clampLimit) && attrParam_.clampLimit > 0.0), 
+              OP_LOGE(context_->GetNodeName(),
+              "attr clamp_limit should be positive finite but current is %f, please check.", attrParam_.clampLimit),
+              return ge::GRAPH_FAILED);
     OP_LOGD(context_->GetNodeName(), "attr clamp_limit = %f", attrParam_.clampLimit);
 
     // Get glu_alpha (float type)

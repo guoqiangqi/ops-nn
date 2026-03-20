@@ -103,7 +103,8 @@ def generate_x_shape():
 
     # 最后一维必须是4的倍数，使用随机值
     # 尾轴范围：4到32768，且是4的倍数
-    last_dim_base = random.randint(1, 8192)  # 1*4=4 到 8192*4=32768
+    # last_dim_base = random.randint(1, 8192)  # 1*4=4 到 8192*4=32768
+    last_dim_base = random.randint(8192, 20480)  # 8192*4=32768 到 20480*4=81920，非全载
     last_dim = last_dim_base * 4
 
     # 检查总乘积是否超过限制
@@ -252,7 +253,7 @@ def generate_test_case(case_num):
 
 def main():
     """主函数：生成200条测试用例"""
-    output_file = '/home/code/ops-nn/quant/swiglu_mx_quant/swiglu_mx_quant.csv'
+    output_file = '/home/code/ops-nn/quant/swiglu_mx_quant/swiglu_mx_quant2.csv'
 
     # 表头
     fieldnames = [
@@ -265,7 +266,7 @@ def main():
 
     # 生成200条用例
     test_cases = []
-    for i in range(1, 401):
+    for i in range(400, 601):
         test_case = generate_test_case(i)
         test_cases.append(test_case)
 
