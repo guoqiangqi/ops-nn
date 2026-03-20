@@ -24,6 +24,20 @@
 
 namespace optiling
 {
+void CalculatePNQ(gert::Shape& xShape, int64_t dim)
+{
+    // 非尾轴场景，统一合轴为shape: (P, N, Q); 尾轴场景，统一合轴为shape: (P, N),该shape可以看成是(P, N, 1)
+    inputData.N = xShape.GetDim(dim);
+    inputData.P = 1;
+    inputData.Q = 1;
+    for (int64_t i = 0; i < dim; i++) {
+        inputData.P *= xShape.GetDim(i);
+    }
+    for (int64_t i = dim + 1; i < xShape.GetDimNum(); i++) {
+        inputData.Q *= xShape.GetDim(i);
+    }
+}
+
 ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFillInputInfo& inputData)
 {
     // 校验x和y的shape是否一致；并且dtype是否相同
@@ -71,17 +85,8 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
 
     inputData.dim = dim;
     inputData.xDims = xDims;
-    inputData.N = xShape.GetDim(dim);
 
-    // 非尾轴场景，统一合轴为shape: (P, N, Q); 尾轴场景，统一合轴为shape: (P, N),该shape可以看成是(P, N, 1)
-    inputData.P = 1;
-    inputData.Q = 1;
-    for (int64_t i = 0; i < dim; i++) {
-        inputData.P *= xShape.GetDim(i);
-    }
-    for (int64_t i = dim + 1; i < xDims; i++) {
-        inputData.Q *= xShape.GetDim(i);
-    }
+    CalculatePNQ(xShape, dim);
 
     // 获取总处理数据
     auto indicesShape = context->GetInputShape(INDEX_INPUT_INDICES);
