@@ -124,9 +124,11 @@ def process_output_format(out, output_format, input_format):
 
 
 def extend_conv2d_golden(x, filter, bias=None, offset_w=None,  # inputs
-                        assist_matrix=None, scale0=None, offset_x=None,  # inputs
+                        scale0=None, relu_weight0=None, clip_value0=None,  # inputs
+                        scale1=None, relu_weight1=None, clip_value1=None,  # inputs
                         strides=None, pads=None, dilations=None, groups=1,  # attributes
                         pad_mode="SPECIFIC", round_mode="rint",  # optional attributes
+                        offset_x=0, enable_hf32=False,  # optional attributes
                         enable_relu0=False, enable_relu1=False, dual_output=False,  # optional attributes
                         **kwargs):
     '''
