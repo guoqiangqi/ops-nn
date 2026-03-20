@@ -29,17 +29,13 @@ def due_fp16_overflow(data):
 def simulate_hf32_precision(data):
     """
     Simulate HF32 (Half Float 32) precision.
-    HF32 uses float32 format but with reduced mantissa (10 bits like float16).
+    HF32 truncates lower 12 bits of float32 mantissa (keeping 11 bits with rounding).
     """
     if data.dtype == np.float32:
-        sign = np.sign(data)
-        abs_data = np.abs(data)
-        max_val = np.max(abs_data)
-        if max_val > 0:
-            scale = 2**10 / max_val
-            quantized = np.round(abs_data * scale) / scale
-            result = quantized * sign
-            return result.astype(np.float32)
+        input_hf32 = data.view(np.int32)
+        input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
+        input_hf32 = np.left_shift(input_hf32, 12)
+        return input_hf32.view(np.float32)
     return data
 
 

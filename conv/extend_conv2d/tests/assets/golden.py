@@ -29,26 +29,13 @@ def due_fp16_overflow(data):
 def simulate_hf32_precision(data):
     """
     Simulate HF32 (Half Float 32) precision.
-    HF32 uses float32 format but with reduced mantissa (10 bits like float16).
-    This is a rough approximation.
+    HF32 truncates lower 12 bits of float32 mantissa (keeping 11 bits with rounding).
     """
-    # Convert to float16 and back to float32 to simulate reduced precision
     if data.dtype == np.float32:
-        # Save sign
-        sign = np.sign(data)
-        abs_data = np.abs(data)
-
-        # HF32 has same exponent range as float32 but reduced mantissa
-        # We approximate by quantizing to 10-bit mantissa
-        # Scale to 10-bit integer range and back
-        max_val = np.max(abs_data)
-        if max_val > 0:
-            # Find appropriate scaling
-            scale = 2**10 / max_val
-            quantized = np.round(abs_data * scale) / scale
-            result = quantized * sign
-            return result.astype(np.float32)
-
+        input_hf32 = data.view(np.int32)
+        input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
+        input_hf32 = np.left_shift(input_hf32, 12)
+        return input_hf32.view(np.float32)
     return data
 
 
@@ -86,6 +73,10 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
             raise RuntimeError("ml_dtypes is needed to support float8_e4m3fn dtype!!! "
                             "Please install with `pip3 install ml-dtypes`")
         out = out.astype(float8_e4m3fn)
+    elif output_dtype == "int8":
+        out = np.clip(out, -128, 127).astype(np.int8)
+    elif output_dtype == "int32":
+        out = out.astype(np.int32)
     else:
         out = out.astype(np.float32)
         
