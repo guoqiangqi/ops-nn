@@ -792,11 +792,7 @@ public:
         LocalTensor<uint8_t> mxScaleLocal = mxScaleOutQueue_.DeQue<uint8_t>();
         DataCopyExtParams copyOutParamScale = {0, 0, 0, 0, 0};
         copyOutParamScale.blockCount = 1;
-        if constexpr (IsSame<T_Y, fp4x2_e2m1_t>::value || IsSame<T_Y, fp4x2_e1m2_t>::value) {
-            copyOutParamScale.blockLen = curM * tilingData_->totalNMxBlockNumAlignedTwo / 2;
-        } else {
-            copyOutParamScale.blockLen = curM * tilingData_->totalNMxBlockNumAlignedTwo;
-        }
+        copyOutParamScale.blockLen = curM * tilingData_->totalNMxBlockNumAlignedTwo;
         copyOutParamScale.srcStride = 0;
         copyOutParamScale.dstStride = 0; // tilingData_->totalNMxBlockNumAlignedTwo - copyOutParamScale.blockLen;
 
