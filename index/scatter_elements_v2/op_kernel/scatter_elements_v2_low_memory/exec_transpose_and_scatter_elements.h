@@ -407,14 +407,14 @@ public:
             }
             SyncAll();
             
-            // // 执行scatter
-            // scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
-            // scatterElements.SetXInfo(tileSize, this->xDim0);
-            // scatterElements.SetIndicesInfo(tileSize, this->indicesDim0);
-            // scatterElements.SetUpdatesInfo(tileSize, this->updatesDim0);
-            // scatterElements.SetCoreNums(this->coreNums);
-            // scatterElements.Process();
-            // SyncAll();
+            // 执行scatter
+            scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
+            scatterElements.SetXInfo(tileSize, this->xDim0);
+            scatterElements.SetIndicesInfo(tileSize, this->indicesDim0);
+            scatterElements.SetUpdatesInfo(tileSize, this->updatesDim0);
+            scatterElements.SetCoreNums(this->coreNums);
+            scatterElements.Process();
+            SyncAll();
             
             // 转置回来
             coreId = 0;
