@@ -13,7 +13,7 @@
  * \brief ascendc scatter nd update tiling cpp
  */
 
-#include "scatter_nd_update_tiling_arch35.h"
+#include "scatter_nd_update_tiling_regbase.h"
 #include "op_host/tiling_templates_registry.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
