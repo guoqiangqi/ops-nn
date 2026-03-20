@@ -73,21 +73,29 @@ public:
         CreateVecIndex(offsetUbLocal, (int32_t)(0), weight * this->dimValue);
         PipeBarrier<PIPE_V>();
         PIPE_V_S();
-        
+        if (GetBlockIdx() == 0) {
+            PRINTF("TransposeFloat before. \n");
+            for (uint32_t i = 0; i < this->dimValue; i++) {
+                for (uint32_t j = 0; j < weight; j++) {
+                    PRINTF("%d ", offsetUbLocal.GetValue(i * weight + j));
+                }
+                PRINTF("\n");
+            }
+        }
 
         LocalTensor<float> dstLocal = this->allUbLocal[CACHE_CAPACITY].template ReinterpretCast<float>();
         LocalTensor<float> srcLocal = offsetUbLocal.template ReinterpretCast<float>();
         TransposeFloat(dstLocal, srcLocal, this->dimValue, weight);
         PIPE_V_S();
-        if (GetBlockIdx() == 0) {
-            PRINTF("TransposeFloat end. \n");
-            for (uint32_t i = 0; i < weight; i++) {
-                for (uint32_t j = 0; j < this->dimValueAlign; j++) {
-                    PRINTF("%d ", (dstLocal.template ReinterpretCast<int32_t>()).GetValue(i * this->dimValueAlign + j));
-                }
-                PRINTF("\n");
-            }
-        }
+        // if (GetBlockIdx() == 0) {
+        //     PRINTF("TransposeFloat end. \n");
+        //     for (uint32_t i = 0; i < weight; i++) {
+        //         for (uint32_t j = 0; j < this->dimValueAlign; j++) {
+        //             PRINTF("%d ", (dstLocal.template ReinterpretCast<int32_t>()).GetValue(i * this->dimValueAlign + j));
+        //         }
+        //         PRINTF("\n");
+        //     }
+        // }
     }
 
 private:
