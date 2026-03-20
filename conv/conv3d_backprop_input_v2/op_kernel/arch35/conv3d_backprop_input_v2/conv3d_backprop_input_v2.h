@@ -346,8 +346,6 @@ protected:
 
     __aicore__ inline void CalcBlockOffsetC(uint32_t batchIdx)
     {
-        uint64_t batchOffsetC = batchStrideC_ * batchIdx;
-        uint64_t cinOffsetC = cinStrideC_ * nCoreIdx_ * tiling_->singleCoreCin;
         uint64_t mOffsetC;
         if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_H) {
             // singleCoreM 不一定会对齐wi，当不对齐时，需要计算非整行时输出地址
@@ -355,8 +353,7 @@ protected:
                 static_cast<uint64_t>(tiling_->wi) * (tiling_->strideH - 1);
             mOffsetC = mCoreIdx_ * tiling_->singleCoreM + curSkipMSize;
         } else if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-            uint64_t splitWi = DivCeil(tiling_->wi, tiling_->strideW);
-            uint64_t curSingleHi = tiling_->singleCoreM / splitWi;
+            uint64_t curSingleHi = tiling_->singleCoreM / DivCeil(tiling_->wi, tiling_->strideW);
             uint64_t curSingleCoreM = curSingleHi * tiling_->strideH * tiling_->wi;
             mOffsetC = mCoreIdx_ * curSingleCoreM;
         } else {
@@ -366,7 +363,9 @@ protected:
         if constexpr (yCubeFormat == Convolution3DBackprop::CubeFormat::NDHWC) {
             mOffsetC *= tiling_->cin;
         }
-        offsetC_ = batchOffsetC + cinOffsetC + mOffsetC;
+        offsetC_ = batchStrideC_ * batchIdx +
+                   cinStrideC_ * nCoreIdx_ * tiling_->singleCoreCin +
+                   mOffsetC;
     }
 
     __aicore__ inline void CalcGroupBlockOffset(uint32_t groupIdx)
