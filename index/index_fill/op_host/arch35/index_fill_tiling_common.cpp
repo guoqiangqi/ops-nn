@@ -24,7 +24,7 @@
 
 namespace optiling
 {
-void CalculatePNQ(gert::Shape& xShape, int64_t dim)
+void CalculatePNQ(gert::Shape& xShape, int64_t dim, IndexFillInputInfo& inputData)
 {
     // 非尾轴场景，统一合轴为shape: (P, N, Q); 尾轴场景，统一合轴为shape: (P, N),该shape可以看成是(P, N, 1)
     inputData.N = xShape.GetDim(dim);
@@ -86,7 +86,7 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
     inputData.dim = dim;
     inputData.xDims = xDims;
 
-    CalculatePNQ(xShape, dim);
+    CalculatePNQ(xShape, dim, inputData);
 
     // 获取总处理数据
     auto indicesShape = context->GetInputShape(INDEX_INPUT_INDICES);
