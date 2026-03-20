@@ -767,6 +767,22 @@ static inline bool MxScaleContiguousProcess(const aclTensor *&mxScaleTensor, acl
     return true;
 }
 
+static inline bool ForceTensorContiguousProcess(const aclTensor *&tensor, aclOpExecutor *executor) {
+    if (tensor == nullptr) {
+        OP_LOGD("QuantMatmul no need to force contiguous process.");
+        return true;
+    }
+    bool isNZTensor = static_cast<ge::Format>(
+        ge::GetPrimaryFormat(tensor->GetStorageFormat())) == op::Format::FORMAT_FRACTAL_NZ;
+    auto storageShape = tensor->GetStorageShape();
+    tensor = l0op::Contiguous(tensor, executor);
+    if (isNZTensor && tensor != nullptr) {
+        tensor->SetStorageShape(storageShape);
+    }
+    CHECK_RET(tensor != nullptr, false);
+    return true;
+}
+
 static aclnnStatus PreMatmulCalcProcess(TupleInput &inputTensors, TupleQuant &quantTensors,
                                         TupleAttr &boolsTrans, const aclTensor *out,
                                         bool& isA8W4, aclOpExecutor *executor) {
@@ -902,6 +918,11 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     }
     auto ret = PreMatmulCalcProcess(inputTensors, quantTensors, boolsTrans, out, isA8W4, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    CHECK_RET(ForceTensorContiguousProcess(x1, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(ForceTensorContiguousProcess(x2, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(ForceTensorContiguousProcess(x1Scale, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(ForceTensorContiguousProcess(x2Scale, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(ForceTensorContiguousProcess(bias, executor), ACLNN_ERR_INNER_NULLPTR);
 
     auto reformatedX1 = SetTensorToNDFormat(x1);
     const aclTensor *reformatedX2 = x2;
