@@ -374,9 +374,10 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckMxScaleRstdShape
     }
 
     if (rstdFlag_) {
-        const gert::StorageShape* rstdShape = context_->GetOutputShape(RSTD_INDEX);
-        OP_CHECK_NULL_WITH_CONTEXT(context_, rstdShape);
+        const gert::StorageShape* rstdShapePtr = context_->GetOutputShape(RSTD_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, rstdShapePtr);
         // RSTD should match header dim of x (A维度的轴)
+        const gert::Shape rstdShape = rstdShapePtr->GetStorageShape();
         OP_CHECK_IF(
             (rstdShape.GetDimNum() != xRank),
             OP_LOGE(context_->GetNodeName(), "Invalid rstd shape dim num (must same with input x1)."),
