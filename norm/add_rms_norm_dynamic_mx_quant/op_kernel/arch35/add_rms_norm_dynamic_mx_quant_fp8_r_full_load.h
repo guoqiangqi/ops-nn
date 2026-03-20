@@ -20,54 +20,6 @@
 
 namespace AddRmsNormDynamicMxQuant {
 
-// Platform constants
-constexpr static uint32_t VL_F32 = platform::GetVRegSize() / sizeof(float); // 64
-constexpr static uint32_t BLOCK_F32_ALIGN_NUM = Ops::Base::GetUbBlockSize() / sizeof(float);  // 8
-constexpr static uint32_t UB_BLOCK_SIZE = Ops::Base::GetUbBlockSize();
-
-// ============================================================================
-// Constants from DynamicMxQuant common (inlined to avoid cross-directory include)
-// ============================================================================
-constexpr int64_t DOUBLE_BUFFER_NUM = 2;
-constexpr int64_t MX_DIGIT_TWO = 2;
-constexpr int32_t NUM_TWO = 2;
-constexpr int32_t NUM_ONE = 1;
-constexpr int64_t MX_DIGIT_FOUR = 4;
-constexpr int64_t MX_OUT_ELE_NUM_ONE_BLK = 64;
-constexpr int64_t MX_OUT_ELE_NUM_ONE_BLK_FP8 = 32;
-constexpr uint16_t MX_NAN_CUSTOMIZATION = 0x7f81;
-constexpr uint32_t MX_NAN_CUSTOMIZATION_FP32 = 0x7f810000;
-constexpr uint16_t MX_MAX_EXP_FOR_BF16 = 0x7f80;
-constexpr uint32_t MX_MAX_EXP_FOR_FP32 = 0x7f800000;
-constexpr uint16_t MX_MAX_EXP_FOR_FP8 = 0x00ff;
-constexpr uint32_t MX_MAX_EXP_FOR_FP8_IN_FP32 = 0x000000ff;
-constexpr uint16_t MX_SPECIAL_EXP_THRESHOLD = 0x0040;
-constexpr int16_t MX_SHR_NUM_FOR_BF16 = 7;
-constexpr int16_t MX_SHR_NUM_FOR_FP32 = 23;
-constexpr uint16_t MX_BF16_EXP_BIAS = 0x7f00;
-constexpr uint32_t MX_FP32_EXP_BIAS = 0x7f000000;
-constexpr uint16_t MX_FP8_E4M3_MAX_EXP = 0x0400;
-constexpr uint16_t MX_FP8_E5M2_MAX_EXP = 0x0780;
-constexpr uint16_t MX_INVALID_FLOAT16 = 0x7c00;
-constexpr uint16_t MX_ABS_MASK_FOR_16BIT = 0x7fff;
-constexpr uint32_t MX_MAN_MASK_FLOAT = 0x007fffff;
-constexpr uint32_t MX_FP32_EXP_BIAS_CUBLAS = 0x00007f00;
-constexpr uint32_t MX_FP8_E5M2_MAX = 0x37924925;
-constexpr uint32_t MX_FP8_E4M3_MAX = 0x3b124925;
-constexpr uint32_t MX_NAN_CUSTOMIZATION_PACK = 0x00007f81;
-constexpr int32_t MX_NEG_ZERO = 0x80000000;
-constexpr float MX_FOUR = 4.0;
-constexpr float MX_ONE_FOURTH = 0.25;
-constexpr int32_t MX_FP32_BIAS = 127;
-constexpr int32_t MX_FP32_BIAS_NEG = -127;
-constexpr int32_t MX_NEG_ONE = -1;
-
-template <typename T_X>
-__aicore__ inline T_X Min(T_X a, T_X b)
-{
-    return a > b ? b : a;
-}
-
 template <typename T_X, typename T_GAMMA, typename T_Y>
 class AddRmsNormDynamicMxQuantFP8RFullLoad {
 public:
@@ -143,10 +95,10 @@ public:
         uint64_t maxExpBufSize = CeilAlign(blockNumInColAxis_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_;
         uint64_t halfScaleBufSize = maxExpBufSize;
 
-        // outQueueQuantY: FP8 output = numCol_ bytes per row (uint8_t)
+        // outQueueQuantY
         uint64_t quantYBufSize = CeilAlign(CeilDiv(numColAlign_ * rowFactor_, MX_STEP_PROCESS_NUM), DIGIT_FOUR) * MX_STEP_PROCESS_NUM;
 
-        // MxScale output: blockNumInColAxis_ bytes per row
+        // MxScale output
         uint64_t scaleBufPerIter = CeilAlign(mxScaleSize_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_;
 
         // === Init buffers ===
@@ -154,7 +106,7 @@ public:
         pPipe->InitBuffer(inQueueX1, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);
         pPipe->InitBuffer(inQueueX2, DOUBLE_BUFFER_NUM, CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);
         if (betaFlag_ != 0) {
-            pPipe->InitBuffer(inQueueGammabeta, 1, NUM_TWO * CeilAlign(numCol_, UB_BLOCK_SIZE / sizeof(T_GAMMA)) * sizeof(T_GAMMA));
+            pPipe->InitBuffer(inQueueGammabeta, 1, DIGIT_TWO * CeilAlign(numCol_, UB_BLOCK_SIZE / sizeof(T_GAMMA)) * sizeof(T_GAMMA));
         } else {
             pPipe->InitBuffer(inQueueGammabeta, 1, CeilAlign(numCol_, UB_BLOCK_SIZE / sizeof(T_GAMMA)) * sizeof(T_GAMMA));
         }
@@ -239,7 +191,7 @@ private:
         outQueueX.EnQue<T_X>(yLocal);
         yLocal = outQueueX.DeQue<T_X>();
 
-        // Phase 2: MxQuant FP8 - quantize Y from UB directly
+        // Phase 2: MxQuant FP8
         DynamicMxQuantPhase<RoundMode::CAST_RINT>(yLocal, curRows);
         outQueueX.FreeTensor(yLocal);
 
@@ -264,9 +216,7 @@ private:
 
         __VEC_SCOPE__
         {
-            RegTensor<float> x1;
-            RegTensor<float> x2;
-            RegTensor<float> xSum;
+            RegTensor<float> x1, x2, xSum;
             MaskReg pregLoop;
             for (uint16_t i = 0; i < loopCount; ++i) {
                 uint32_t offset = i * VL_F32;
@@ -358,10 +308,10 @@ private:
             CalculateSquareReduceSumLessThanVL(xFp32Tmp, xReduceUb, curRows);
         } else if (numCol_ <= VL_F32 + VL_F32) {
             CalculateSquareReduceSumLessThanTwoVL(xFp32Tmp, xReduceUb, curRows);
-        } else if (numCol_ <= VL_F32 * VL_F32 * NUM_TWO) {
-            CalculateSquareReduceSumCommon<NUM_ONE>(xFp32Tmp, xReduceUb, tmpUb, curRows);
+        } else if (numCol_ <= VL_F32 * VL_F32 * DIGIT_TWO) {
+            CalculateSquareReduceSumCommon<DIGIT_ONE>(xFp32Tmp, xReduceUb, tmpUb, curRows);
         } else {
-            CalculateSquareReduceSumCommon<NUM_TWO>(xFp32Tmp, xReduceUb, tmpUb, curRows);
+            CalculateSquareReduceSumCommon<DIGIT_TWO>(xFp32Tmp, xReduceUb, tmpUb, curRows);
         }
     }
 
@@ -371,10 +321,7 @@ private:
         uint32_t numCol = static_cast<uint32_t>(numCol_);
         __VEC_SCOPE__
         {
-            RegTensor<float> x;
-            RegTensor<float> vMean;
-            RegTensor<float> onesReg;
-
+            RegTensor<float> x, vMean, onesReg;
             uint32_t sreg0 = numCol;
             MaskReg pregLoop = UpdateMask<float>(sreg0);
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
@@ -395,11 +342,7 @@ private:
         uint32_t tailLen = static_cast<uint32_t>(numCol_) - VL_F32;
         __VEC_SCOPE__
         {
-            RegTensor<float> x;
-            RegTensor<float> xFold;
-            RegTensor<float> sumReg;
-            RegTensor<float> vMean;
-            RegTensor<float> onesReg;
+            RegTensor<float> x, xFold, sumReg, vMean, onesReg;
 
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
@@ -435,11 +378,7 @@ private:
         uint16_t binaryAddRemainderFloorLoop = binaryAddRemainder / VL_F32;
         __VEC_SCOPE__
         {
-            RegTensor<float> x;
-            RegTensor<float> xFold;
-            RegTensor<float> sumReg;
-            RegTensor<float> vMean;
-            RegTensor<float> onesReg;
+            RegTensor<float> x, xFold, sumReg, vMean, onesReg;
 
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
@@ -527,20 +466,8 @@ private:
         uint16_t loopRows = static_cast<uint16_t>((curRows + VL_F32 - 1) / VL_F32);
         __VEC_SCOPE__
         {
-            RegTensor<float> var;
-            RegTensor<float> rstd;
-            RegTensor<float> r;
-            RegTensor<float> y;
-            RegTensor<float> s;
-            RegTensor<float> t;
-            RegTensor<float> one;
-            RegTensor<float> scalar1;
-            RegTensor<float> t1;
-            RegTensor<float> t2;
-            RegTensor<float> t3;
-            RegTensor<float> t4;
-            RegTensor<float> scalarInf;
-            RegTensor<float> scalarZero;
+            RegTensor<float> var, rstd, r, y, s, t, one, scalar1;
+            RegTensor<float> t1, t2, t3, t4, scalarInf, scalarZero;
             MaskReg cmpRegZero;
             MaskReg cmpRegInf;
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
@@ -637,10 +564,8 @@ private:
             AscendC::MicroAPI::RegTensor<uint16_t> vdExpSelect1;
             AscendC::MicroAPI::RegTensor<uint16_t> vdExpExtract0;
             AscendC::MicroAPI::RegTensor<uint16_t> vdExpExtract1;
-
             AscendC::MicroAPI::RegTensor<uint16_t> expMaskBF16;
             AscendC::MicroAPI::Duplicate(expMaskBF16, MAX_EXP_FOR_BF16);
-
             AscendC::MicroAPI::RegTensor<uint16_t> invalidMaskFP16;
             AscendC::MicroAPI::Duplicate(invalidMaskFP16, INVALID_FLOAT16);
             AscendC::MicroAPI::RegTensor<uint16_t> vdMaxExp;
@@ -1077,7 +1002,7 @@ private:
     __aicore__ inline void CopyOutQuantY(uint64_t gmOffset, uint32_t curRows)
     {
         LocalTensor<uint8_t> quantYLocal = outQueueQuantY.DeQue<uint8_t>();
-        // FP8 output: numCol_ bytes per row (1 byte per element)
+        // FP8 output
         uint32_t srcStride = (numColAlign_ - numCol_) * sizeof(uint8_t) / UB_BLOCK_SIZE;
         DataCopyExtParams copyParams{
             static_cast<uint16_t>(curRows),
@@ -1132,7 +1057,7 @@ private:
     GlobalTensor<T_GAMMA> betaGm;
     GlobalTensor<T_X> xOutGm;
     GlobalTensor<float> rstdGm;
-    GlobalTensor<uint8_t> yFp8Gm;     // FP8 quantized output
+    GlobalTensor<uint8_t> yFp8Gm;      // FP8 quantized output
     GlobalTensor<uint8_t> mxScaleGm;   // MX scale output
 
     // tiling parameters
@@ -1154,13 +1079,11 @@ private:
     uint32_t betaFlag_;
     uint32_t rstdFlag_;
 
-    // MxQuant derived constants
     uint16_t f8Emax;
     uint32_t vlForHalfNumber;
     uint32_t vlForFloat32Number;
     uint32_t dtypeMax;
     uint16_t elementAfterReduce;
-
     uint32_t zeroForAll = 0x00000000;
     uint32_t Exp254 = 0x000000fe;
     uint32_t halfForMan = 0x00400000;
