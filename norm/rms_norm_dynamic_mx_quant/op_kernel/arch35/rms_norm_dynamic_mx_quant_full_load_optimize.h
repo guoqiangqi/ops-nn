@@ -1308,7 +1308,7 @@ public:
         uint32_t inStride = static_cast<uint32_t>(tilingData_->totalNMxBlockNum * tilingData_->mxBlockSize);
         if constexpr (IsSame<T_Y, fp4x2_e2m1_t>::value || IsSame<T_Y, fp4x2_e1m2_t>::value) {
             nNum = nNum / 2;
-            inStride = = inStride / 2;
+            inStride = inStride / 2;
         }
         uint16_t nloops = static_cast<uint16_t>(CeilDiv(nNum, vl_b8));
         uint32_t remain = nNum - (nloops - 1) * vl_b8;

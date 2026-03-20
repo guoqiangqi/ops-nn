@@ -350,7 +350,7 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
 }
 
 // ============== Is Optimize Condition ==============
-bool RmsNormDynamicMxQuantTilingBase::IsOptimizeCondition()
+bool RmsNormDynamicMxQuantTilingBase::IsOptimizeCondition() const
 {
     if (xDtype_ != ge::DT_FLOAT16) {
         return false;

@@ -107,6 +107,9 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
 
 uint64_t RmsNormDynamicMxQuantFullLoadGeneralTiling::GetTilingKey() const
 {
+    if (IsOptimizeCondition()) {
+        return TILING_KEY_FULL_LOAD_OPTIMIZE;
+    }
     return TILINGKEY_FULL_LOAD_GENERAL;
 }
 
