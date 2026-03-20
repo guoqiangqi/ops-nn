@@ -24,6 +24,24 @@ using namespace AdaptiveAvgPool3dGradOp;
 constexpr uint64_t TRANS_ADDR_LEN = 16;
 constexpr uint64_t BUFFER_NUM = 1;
 
+// 保持原有“outer + 1 反推 inner”的思路，但保证 nextInner 一定严格变小，避免 while 卡死。
+static inline int64_t ShrinkInnerStrict(int64_t total, int64_t curInner)
+{
+    if (curInner <= 1) {
+        return 1;
+    }
+
+    const int64_t curOuter = Ops::Base::CeilDiv(total, curInner);
+    int64_t nextInner = Ops::Base::CeilDiv(total, curOuter + 1);
+
+    // 反推结果如果没有变小，就强制减 1，保证循环一定前进
+    if (nextInner >= curInner) {
+        nextInner = curInner - 1;
+    }
+
+    return std::max<int64_t>(static_cast<int64_t>(1), nextInner);
+}
+
 void AdaptiveAvgPool3dGradTilingBigKernel::InitializationVars()
 {
     gradInputN = inputData.nGrad;
@@ -169,11 +187,22 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DynamicAdjustmentAlignDWH()
         splitData.hOutputInner -= kernelH;
         return;
     }
-    if (splitData.wOutputInner > kernelW) {
-        splitData.wOutputInner -= kernelW;
+
+    // while 的退出条件要求 W 最终降到 <= proDataNumInOneBeatT2，
+    // 所以这里必须按同样的目标推进，避免 while 还成立但函数不再修改状态。
+    const int64_t targetW = std::min<int64_t>(gradOutputW, baseData.proDataNumInOneBeatT2);
+    if (splitData.wOutputInner > targetW) {
+        const int64_t nextW = splitData.wOutputInner - kernelW;
+        if (nextW >= targetW && nextW < splitData.wOutputInner) {
+            splitData.wOutputInner = nextW;
+        } else {
+            // 保证至少推进到 targetW，避免出现 beat < w <= kernelW 时卡死
+            splitData.wOutputInner = targetW;
+        }
         return;
     }
 }
+
 //对齐kernel的长度切 保证规整性
 void AdaptiveAvgPool3dGradTilingBigKernel::SplitAlignDHW()
 {
@@ -195,22 +224,20 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SplitAlignDHW()
     splitData.wOutputInner =
         std::min<int64_t>(gradOutputW, baseData.proDataNumInOneBeatT2);
 }
+
 //不再kernel对齐切,只要当前 tile 不满足要求，就用更细的方式不断缩小，直到找到能工作的方案。
 void AdaptiveAvgPool3dGradTilingBigKernel::DynamicAdjustmentDWH()
-{   
-    //让 outer 块数增加 1，然后反推 inner 应该变成多少。
+{
+    //让 outer 块数增加 1，然后反推 inner 应该变成多少；同时保证严格收缩，避免死循环。
     if (splitData.dOutputInner != 1) {
-        splitData.dOutputInner = Ops::Base::CeilDiv(gradOutputD,
-            Ops::Base::CeilDiv(gradOutputD, splitData.dOutputInner) + 1);
+        splitData.dOutputInner = ShrinkInnerStrict(gradOutputD, splitData.dOutputInner);
         return;
     }
     if (splitData.hOutputInner != 1) {
-        splitData.hOutputInner = Ops::Base::CeilDiv(gradOutputH,
-            Ops::Base::CeilDiv(gradOutputH, splitData.hOutputInner) + 1);
+        splitData.hOutputInner = ShrinkInnerStrict(gradOutputH, splitData.hOutputInner);
         return;
     }
-    splitData.wOutputInner = Ops::Base::CeilDiv(gradOutputW,
-        Ops::Base::CeilDiv(gradOutputW, splitData.wOutputInner) + 1);
+    splitData.wOutputInner = ShrinkInnerStrict(gradOutputW, splitData.wOutputInner);
 }
 
 void AdaptiveAvgPool3dGradTilingBigKernel::SplitUnalignDHW()
