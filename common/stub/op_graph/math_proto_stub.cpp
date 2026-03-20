@@ -125,4 +125,56 @@ REG_OP(Transpose)
                            DT_COMPLEX32, DT_COMPLEX64, DT_COMPLEX128, DT_QINT8,    DT_QUINT8,      DT_QINT16,
                            DT_QUINT16,   DT_QINT32,    DT_BOOL,       DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
     .OP_END_FACTORY_REG(Transpose)
+
+/**
+*@brief Returns the shape of a tensor. \n
+
+*@par Inputs:
+*x: A tensor. Must be one of the following types: float32、float16、int8、
+int16、uint16、uint8、int32、int64、uint32、uint64、bool、double、string、bfloat16. \n
+
+*@par Attributes:
+*dtype: An optional int32 or int64. The output data type. Defaults to int32. \n
+
+*@par Outputs:
+*y: A tensor. The shape of the input tensor. \n
+
+*@par Third-party framework compatibility
+*Compatible with the TensorFlow operator Size.
+*/
+REG_OP(Shape)
+    .INPUT(x, TensorType::ALL())
+    .OUTPUT(y, TensorType({DT_INT32, DT_INT64}))
+    .ATTR(dtype, Int, DT_INT32)
+    .OP_END_FACTORY_REG(Shape)
+
+/**
+*@brief Packs the list of tensors in values into a tensor with rank one higher
+* than each tensor in values, by packing them along the axis dimension.
+* Given a list of length N of tensors of shape (A, B, C); if axis == 0 then
+* the output tensor will have the shape (N, A, B, C) .
+
+*@par Inputs:
+* x: A list of N Tensors. Must be one of the following types: complex128,
+* complex64, double, float32, float16, int16, int32, int64, int8, qint16,
+* qint32, qint8, quint16, quint8, uint16, uint32, uint64, uint8, bfloat16,
+* complex32. It's a dynamic input.
+
+*@par Attributes:
+*@li axis: An optional int, default value is 0.
+*     Dimension along which to pack. The range is [-(R+1), R+1).
+*@li N: An optional int, default value is 1. Number of tensors.
+
+*@par Outputs:
+*y: A Tensor. Has the same type as "x".
+
+*@par Third-party framework compatibility
+* Compatible with the TensorFlow operator Pack.
+*/
+REG_OP(Pack)
+    .DYNAMIC_INPUT(x, TensorType({BasicType(), DT_BOOL, DT_STRING}))
+    .OUTPUT(y, TensorType({BasicType(), DT_BOOL, DT_STRING}))
+    .ATTR(axis, Int, 0)
+    .ATTR(N, Int, 1)
+    .OP_END_FACTORY_REG(Pack)
 } // namespace ge
