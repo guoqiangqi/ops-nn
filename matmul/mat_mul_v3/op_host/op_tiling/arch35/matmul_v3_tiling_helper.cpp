@@ -213,6 +213,27 @@ using GetStepSmallKFunc = uint64_t (*)(const MatMulV3Args&, const MatMulV3RunInf
 const static std::map<NpuArch, GetStepSmallKFunc> GetStepSmallKFuncMap = {
     {NpuArch::DAV_3510, GetStepSmallKDav3510},
 };
+
+// ------------------------------ EnableFixpipeOpti -------------------------------------------//
+bool EnableFixpipeOptiDefault(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args, MatMulV3RunInfo &runInfo)
+{
+    return false;
+}
+
+bool EnableFixpipeOptiDav3510(
+    const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo)
+{
+    return (
+        args_.nValue * args_.bDtypeSize > BASIC_BLOCK_SIZE_256 &&
+        args_.nValue % (BASIC_BLOCK_SIZE_256 / args_.bDtypeSize) != 0 &&
+        compileInfo_.aivNum == (compileInfo_.aicNum * NUM_TWO));
+}
+
+using EnableFixpipeOptiFunc = void (*)(const MatmulV3CompileInfo &, const MatMulV3Args &, MatMulV3RunInfo &);
+
+const static std::map<NpuArch, EnableFixpipeOptiFunc> EnableFixpipeOptiFuncMap = {
+    {NpuArch::DAV_3510, EnableFixpipeOptiDav3510},
+};
 }  // namespace
 
 namespace optiling {
@@ -309,6 +330,14 @@ bool MatMulV3TilingHelper::IsSelfNonContiguous(const gert::TilingContext* contex
     size_t mat2DimNum = mat2Shape.GetDimNum();
     // createView with TensorV2 & storageShape 1d ->  non contiguous
     return (context->InputIsView(0) && selfStorageShape.GetDimNum() == 1 && selfDimNum == 3 && mat2DimNum == 2);
+}
+
+bool EnableFixpipeOpti(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo)
+{
+    auto iter = (EnableFixpipeOptiFuncMap.find(compileInfo.npuArch) == EnableFixpipeOptiFuncMap.end())
+                    ? EnableFixpipeOptiDefault
+                    : EnableFixpipeOptiFuncMap.at(compileInfo.npuArch);
+    return iter(compileInfo, args, runInfo);
 }
 }  // namespace matmul_v3_advanced
 }  // namespace optiling
