@@ -18,7 +18,7 @@
 
 #include "kernel_operator.h"
 #include "scatter_nd_update_common.h"
-
+#include "op_kernel/math_util.h"
 namespace ScatterNdUpdate {
 using namespace AscendC;
 

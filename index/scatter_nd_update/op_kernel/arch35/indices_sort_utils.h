@@ -15,6 +15,8 @@
 #ifndef ASCENDC_SCATTER_COMMON_INDICES_SORT_UTILS_H_
 #define ASCENDC_SCATTER_COMMON_INDICES_SORT_UTILS_H_
 
+#include "op_kernel/math_util.h"
+
 #define LAST_DIM_SIZE_LIMIT     512
 #define INDICES_BUCKETS_SIZE    256
 #define FNV_PRIME_B32           0x01000193UL
