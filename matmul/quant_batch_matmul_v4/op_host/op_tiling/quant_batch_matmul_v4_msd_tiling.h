@@ -34,8 +34,6 @@
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
 
-
-
 class QuantBatchMatmulV4MsdTiling : public QuantBatchMatmulV3BasicTiling
 {
 public:
