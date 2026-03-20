@@ -245,7 +245,7 @@ PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern3_PackGatherS
     auto transpose_x2 = es::Transpose(x2);
     
     auto shape_x2_scale = es::Shape(x2_scale);
-    auto gather_x2_scale = es::Gather(shape_x2_scale, 0);
+    auto gather_x2_scale = es::GatherV2(shape_x2_scale, 0);
     auto pack_x2_scale = es::Pack({gather_x2_scale, x2_scale}, 0);
     auto reshape_x2_scale = es::Reshape(pack_x2_scale, {-1, -1});
     
@@ -349,7 +349,7 @@ std::unique_ptr<Graph> QuantBatchMatmulV4TransposeFusionPass::Replacement(const 
         match_node.node.GetType(node_type);
         match_node.node.GetInputDesc(match_node.index, tensor_desc);
         input_shapes.emplace_back(tensor_desc.GetShape());
-        input_dtpyes.emplace_back(tensor_desc.GetDataType());
+        input_dtypes.emplace_back(tensor_desc.GetDataType());
         input_formats.emplace_back(tensor_desc.GetFormat());
     }
 
