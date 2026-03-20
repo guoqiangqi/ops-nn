@@ -455,7 +455,7 @@ uint64_t QuantBatchMatmulV4MsdTiling::GetTilingKey() const
     uint64_t trans =
         (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
     bool weightNz = inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ;
-    return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(antiQuantType), uint64_t(0),
+    return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(antiQuantType),/*hasAntiQuantOffset*/uint64_t(0),
                             static_cast<uint64_t>(weightNz), static_cast<uint64_t>(KernelTemplateType::MSD_BASIS));
 }
 
@@ -486,27 +486,27 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::DoLibApiTiling()
 
 void QuantBatchMatmulV4MsdTiling::PrintTilingData() const
 {
-    // if (CheckLogLevel(OP, DLOG_DEBUG) != 1) {
-    //     return;
-    // }
-    // std::stringstream ss;
-    std::cout << " CoreNum: " << int(tilingData_->coreNum) << " vBaseM: " << tilingData_->vBaseM
+    if (CheckLogLevel(OP, DLOG_DEBUG) != 1) {
+        return;
+    }
+    std::stringstream ss;
+    ss << " CoreNum: " << int(tilingData_->coreNum) << " vBaseM: " << tilingData_->vBaseM
        << " ubRestBytes: " << tilingData_->ubRestBytes << " parallNum: " << tilingData_->parallNum
        << " ubCalSize: " << tilingData_->ubCalSize << " mSize: " << tilingData_->mSize
        << " kSize: " << tilingData_->kSize << " nSize: " << tilingData_->nSize
        << " groupSize: " << tilingData_->groupSize;
-    // OPS_LOG_D(inputParams_.opName, "api tiling: %s", ss.str().c_str());
+    OPS_LOG_D(inputParams_.opName, "api tiling: %s", ss.str().c_str());
     PrintMatmulTilingData();
 }
 
 void QuantBatchMatmulV4MsdTiling::PrintMatmulTilingData() const
 {
-    // if (CheckLogLevel(OP, DLOG_DEBUG) != 1) {
-    //     return;
-    // }
+    if (CheckLogLevel(OP, DLOG_DEBUG) != 1) {
+        return;
+    }
     auto &matmulTiling = tilingData_->matmulTiling;
-    // std::stringstream ss;
-    std::cout << " usedCoreNum: " << matmulTiling.usedCoreNum << " M: " << matmulTiling.M << " N: " << matmulTiling.N
+    std::stringstream ss;
+    ss << " usedCoreNum: " << matmulTiling.usedCoreNum << " M: " << matmulTiling.M << " N: " << matmulTiling.N
        << " Ka: " << matmulTiling.Ka << " Kb: " << matmulTiling.Kb << " singleCoreM: " << matmulTiling.singleCoreM
        << " singleCoreN: " << matmulTiling.singleCoreN << " singleCoreK: " << matmulTiling.singleCoreK
        << " baseM: " << matmulTiling.baseM << " baseN: " << matmulTiling.baseN << " baseK: " << matmulTiling.baseK
@@ -520,7 +520,7 @@ void QuantBatchMatmulV4MsdTiling::PrintMatmulTilingData() const
        << " usedUBSize: " << matmulTiling.shareUbSize << " batchM: " << matmulTiling.batchM
        << " batchN: " << matmulTiling.batchN << " singleBatchM: " << matmulTiling.singleBatchM
        << " singleBatchN: " << matmulTiling.singleBatchN;
-    // OPS_LOG_D(inputParams_.opName, "matmulTiling: %s", ss.str().c_str());
+    OPS_LOG_D(inputParams_.opName, "matmulTiling: %s", ss.str().c_str());
 }
 
 bool QuantBatchMatmulV4MsdTiling::IsCapable()
