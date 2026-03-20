@@ -25,43 +25,44 @@
 #endif
 namespace MaxPool3DGrad {
 
-    using namespace AscendC;
-    constexpr uint32_t THREAD_DIM = 256;
-    constexpr uint32_t DIM_0 = 0;
-    constexpr uint32_t DIM_1 = 1; 
-    constexpr uint32_t DIM_2 = 2;
-    constexpr uint32_t DIM_3 = 3;
-    constexpr uint32_t TILING_DATA_NUM = 23;
-    constexpr static uint32_t SIMT_PARAMS_NUM = 32;
-    constexpr static uint32_t MAGIC_C_IDX = 0;
-    constexpr static uint32_t MAGIC_D_IDX = 2;
-    constexpr static uint32_t MAGIC_H_IDX = 4;
-    constexpr static uint32_t MAGIC_W_IDX = 6;
-    constexpr static uint32_t MAGIC_STRIDE_D_IDX = 8;
-    constexpr static uint32_t MAGIC_STRIDE_H_IDX = 10;
-    constexpr static uint32_t MAGIC_STRIDE_W_IDX = 12;
+using namespace AscendC;
+constexpr uint32_t THREAD_DIM = 256;
+constexpr uint32_t DIM_0 = 0;
+constexpr uint32_t DIM_1 = 1;
+constexpr uint32_t DIM_2 = 2;
+constexpr uint32_t DIM_3 = 3;
+constexpr uint32_t TILING_DATA_NUM = 23;
+constexpr static uint32_t SIMT_PARAMS_NUM = 32;
+constexpr static uint32_t MAGIC_C_IDX = 0;
+constexpr static uint32_t MAGIC_D_IDX = 2;
+constexpr static uint32_t MAGIC_H_IDX = 4;
+constexpr static uint32_t MAGIC_W_IDX = 6;
+constexpr static uint32_t MAGIC_STRIDE_D_IDX = 8;
+constexpr static uint32_t MAGIC_STRIDE_H_IDX = 10;
+constexpr static uint32_t MAGIC_STRIDE_W_IDX = 12;
 
-    template <typename VALUE_T, typename PROCESS_T>
-    __aicore__ inline static void CycleUpdate(VALUE_T val, PROCESS_T idxOffset, VALUE_T *maxVal, PROCESS_T *maxIdx)
-    {
-        if ((static_cast<VALUE_T>(val) > *maxVal) || Simt::IsNan(static_cast<float>(val))) {
-            *maxIdx = idxOffset;
-            *maxVal = val;
-        }
-    }
-template <typename VALUE_T, typename INDICES_T, int64_t Format_T, bool useINT64Index, typename OFFSET_T>
-class MaxPool3DGradSimtKernel
+template <typename VALUE_T, typename PROCESS_T>
+__simt_callee__ __aicore__ inline static void CycleUpdate(
+    VALUE_TT val, PROCESS_T idxOffset, VALUE_T* maxVal, PROCESS_T* maxIdx)
 {
+    if ((static_cast<VALUE_T>(val) > *maxVal) || Simt::IsNan(static_cast<float>(val))) {
+        *maxIdx = idxOffset;
+        *maxVal = val;
+    }
+}
+template <typename VALUE_T, typename INDICES_T, int64_t Format_T, bool useINT64Index, typename OFFSET_T>
+class MaxPool3DGradSimtKernel {
 public:
-    __aicore__ inline MaxPool3DGradSimtKernel(TPipe *pipe, const Pool3DGradNameSpace::MaxPool3DGradSimtTilingData* __restrict__ tilingData) 
-        : pipe_(pipe), tilingData_(tilingData) {};
+    __aicore__ inline MaxPool3DGradSimtKernel(
+        TPipe* pipe, const Pool3DGradNameSpace::MaxPool3DGradSimtTilingData* __restrict__ tilingData)
+        : pipe_(pipe), tilingData_(tilingData){};
     __aicore__ inline void Init(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grad, GM_ADDR y, GM_ADDR workspace);
     __aicore__ inline void Process();
     __aicore__ inline void ComputePos() const;
     __aicore__ inline void ComputeBack();
 
 private:
-    AscendC::TPipe *pipe_;
+    AscendC::TPipe* pipe_;
     AscendC::GlobalTensor<VALUE_T> origx_;
     AscendC::GlobalTensor<VALUE_T> origy_;
     AscendC::GlobalTensor<VALUE_T> grad_;
@@ -75,7 +76,8 @@ private:
 };
 
 template <typename VALUE_T, typename INDICES_T, int64_t Format_T, bool useINT64Index, typename OFFSET_T>
-__aicore__ inline void MaxPool3DGradSimtKernel<VALUE_T, INDICES_T, Format_T, useINT64Index, OFFSET_T>::Init(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grad, GM_ADDR y, GM_ADDR workspace)
+__aicore__ inline void MaxPool3DGradSimtKernel<VALUE_T, INDICES_T, Format_T, useINT64Index, OFFSET_T>::Init(
+    GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grad, GM_ADDR y, GM_ADDR workspace)
 {
     origx_.SetGlobalBuffer((__gm__ VALUE_T*)(orig_x));
     origy_.SetGlobalBuffer((__gm__ VALUE_T*)(orig_y));
@@ -95,12 +97,13 @@ __aicore__ inline void MaxPool3DGradSimtKernel<VALUE_T, INDICES_T, Format_T, use
 }
 
 template <typename VAL_T, typename IDX_T, typename PROCESS_T, typename FASTDIV_T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DNcdhw(const int64_t count, const __gm__ VAL_T* bottomData, const int64_t dSize,
-                                                                               const int64_t height, const int64_t width, const int32_t outputDi, const int32_t outputHeight, const int32_t outputWidth, 
-                                                                               const int32_t kernelD, const int32_t kernelH, const int32_t kernelW, const int32_t strideD, const int32_t strideH, const int32_t strideW, 
-                                                                               const int32_t padD, const int32_t padH, const int32_t padW, const int32_t dilationD, const int32_t dilationH, const int32_t dilationW,
-                                                                               __gm__ VAL_T* topData, __gm__ IDX_T* topMask, int32_t blockIdx, int32_t blockNum, FASTDIV_T m0, FASTDIV_T shift0,
-                                                                               FASTDIV_T m1, FASTDIV_T shift1, FASTDIV_T m2, FASTDIV_T shift2)
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DNcdhw(
+    const int64_t count, const __gm__ VAL_T* bottomData, const int64_t dSize, const int64_t height, const int64_t width,
+    const int32_t outputDi, const int32_t outputHeight, const int32_t outputWidth, const int32_t kernelD,
+    const int32_t kernelH, const int32_t kernelW, const int32_t strideD, const int32_t strideH, const int32_t strideW,
+    const int32_t padD, const int32_t padH, const int32_t padW, const int32_t dilationD, const int32_t dilationH,
+    const int32_t dilationW, __gm__ VAL_T* topData, __gm__ IDX_T* topMask, int32_t blockIdx, int32_t blockNum,
+    FASTDIV_T m0, FASTDIV_T shift0, FASTDIV_T m1, FASTDIV_T shift1, FASTDIV_T m2, FASTDIV_T shift2)
 {
     for (FASTDIV_T index = blockIdx * Simt::GetThreadNum() + Simt::GetThreadIdx(); index < count;
          index = index + blockNum * Simt::GetThreadNum()) {
@@ -113,9 +116,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DNcdhw(const
         PROCESS_T dStart = pd * strideD - padD;
         PROCESS_T hStart = ph * strideH - padH;
         PROCESS_T wStart = pw * strideW - padW;
-        PROCESS_T dEnd = (dStart + (kernelD - 1) * dilationD + 1) < dSize ? (dStart + (kernelD - 1) * dilationD + 1) : dSize;
-        PROCESS_T hEnd = (hStart + (kernelH - 1) * dilationH + 1) < height ? (hStart + (kernelH - 1) * dilationH + 1) : height;
-        PROCESS_T wEnd = (wStart + (kernelW - 1) * dilationW + 1) < width ? (wStart + (kernelW - 1) * dilationW + 1) : width;
+        PROCESS_T dEnd =
+            (dStart + (kernelD - 1) * dilationD + 1) < dSize ? (dStart + (kernelD - 1) * dilationD + 1) : dSize;
+        PROCESS_T hEnd =
+            (hStart + (kernelH - 1) * dilationH + 1) < height ? (hStart + (kernelH - 1) * dilationH + 1) : height;
+        PROCESS_T wEnd =
+            (wStart + (kernelW - 1) * dilationW + 1) < width ? (wStart + (kernelW - 1) * dilationW + 1) : width;
         while (dStart < 0) {
             dStart += dilationD;
         }
@@ -125,7 +131,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DNcdhw(const
         while (wStart < 0) {
             wStart += dilationW;
         }
-        
+
         VAL_T maxVal = AscendC::NumericLimits<VAL_T>::NegativeInfinity();
         PROCESS_T maxIdx = dStart * height * width + hStart * width + wStart;
         auto firData = bottomData + nxc * dSize * height * width;
@@ -143,12 +149,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DNcdhw(const
 }
 
 template <typename VAL_T, typename IDX_T, typename PROCESS_T, typename FASTDIV_T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DNdhwc(const int64_t count, const __gm__ VAL_T* bottomData, const int64_t channels, const int64_t dSize,
-                                                                               const int64_t height, const int64_t width, const int32_t outputDi, const int32_t outputHeight, const int32_t outputWidth, 
-                                                                               const int32_t kernelD, const int32_t kernelH, const int32_t kernelW, const int32_t strideD, const int32_t strideH, const int32_t strideW, 
-                                                                               const int32_t padD, const int32_t padH, const int32_t padW, const int32_t dilationD, const int32_t dilationH, const int32_t dilationW,
-                                                                               __gm__ VAL_T* topData, __gm__ IDX_T* topMask, int32_t blockIdx, int32_t blockNum, FASTDIV_T m0, FASTDIV_T shift0,
-                                                                               FASTDIV_T m1, FASTDIV_T shift1, FASTDIV_T m2, FASTDIV_T shift2, FASTDIV_T m3, FASTDIV_T shift3)
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DNdhwc(
+    const int64_t count, const __gm__ VAL_T* bottomData, const int64_t channels, const int64_t dSize,
+    const int64_t height, const int64_t width, const int32_t outputDi, const int32_t outputHeight,
+    const int32_t outputWidth, const int32_t kernelD, const int32_t kernelH, const int32_t kernelW,
+    const int32_t strideD, const int32_t strideH, const int32_t strideW, const int32_t padD, const int32_t padH,
+    const int32_t padW, const int32_t dilationD, const int32_t dilationH, const int32_t dilationW,
+    __gm__ VAL_T* topData, __gm__ IDX_T* topMask, int32_t blockIdx, int32_t blockNum, FASTDIV_T m0, FASTDIV_T shift0,
+    FASTDIV_T m1, FASTDIV_T shift1, FASTDIV_T m2, FASTDIV_T shift2, FASTDIV_T m3, FASTDIV_T shift3)
 {
     for (FASTDIV_T index = blockIdx * Simt::GetThreadNum() + Simt::GetThreadIdx(); index < count;
          index = index + blockNum * Simt::GetThreadNum()) {
@@ -163,9 +171,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DNdhwc(const
         PROCESS_T dStart = pd * strideD - padD;
         PROCESS_T hStart = ph * strideH - padH;
         PROCESS_T wStart = pw * strideW - padW;
-        PROCESS_T dEnd = (dStart + (kernelD - 1) * dilationD + 1) < dSize ? (dStart + (kernelD - 1) * dilationD + 1) : dSize;
-        PROCESS_T hEnd = (hStart + (kernelH - 1) * dilationH + 1) < height ? (hStart + (kernelH - 1) * dilationH + 1) : height;
-        PROCESS_T wEnd = (wStart + (kernelW - 1) * dilationW + 1) < width ? (wStart + (kernelW - 1) * dilationW + 1) : width;
+        PROCESS_T dEnd =
+            (dStart + (kernelD - 1) * dilationD + 1) < dSize ? (dStart + (kernelD - 1) * dilationD + 1) : dSize;
+        PROCESS_T hEnd =
+            (hStart + (kernelH - 1) * dilationH + 1) < height ? (hStart + (kernelH - 1) * dilationH + 1) : height;
+        PROCESS_T wEnd =
+            (wStart + (kernelW - 1) * dilationW + 1) < width ? (wStart + (kernelW - 1) * dilationW + 1) : width;
         while (dStart < 0) {
             dStart += dilationD;
         }
@@ -192,8 +203,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DNdhwc(const
 }
 
 template <typename OFFSET_T>
-__aicore__ inline static OFFSET_T PStart(int64_t size, int64_t pad, int64_t kernel, int64_t dilation,
-                                         OFFSET_T magicStride, OFFSET_T shiftStride)
+__simt_callee__ __aicore__ inline static OFFSET_T PStart(
+    int64_t size, int64_t pad, int64_t kernel, int64_t dilation, OFFSET_T magicStride, OFFSET_T shiftStride)
 {
     if (size + pad < ((kernel - 1) * dilation + 1)) {
         return 0;
@@ -207,8 +218,8 @@ __aicore__ inline static OFFSET_T PStart(int64_t size, int64_t pad, int64_t kern
 }
 
 template <typename OFFSET_T>
-__aicore__ inline static OFFSET_T PEnd(int64_t size, int64_t pad, int64_t poolSize, OFFSET_T magicStride,
-                                       OFFSET_T shiftStride)
+__simt_callee__ __aicore__ inline static OFFSET_T PEnd(
+    int64_t size, int64_t pad, int64_t poolSize, OFFSET_T magicStride, OFFSET_T shiftStride)
 {
     using DIV_T = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
     OFFSET_T pEnd = size + pad;
@@ -220,11 +231,9 @@ __aicore__ inline static OFFSET_T PEnd(int64_t size, int64_t pad, int64_t poolSi
 template <typename VALUE_T, typename INDICES_T, typename OFFSET_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DGradWithArgmaxNcdhw(
     __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const int64_t nDims, const int64_t cDims,
-    const int64_t dDims, const int64_t hDims, const int64_t wDims,
-    const int64_t dOutDim, const int64_t hOutDim, const int64_t wOutDim,
-    const int64_t kernelD, const int64_t kernelH, const int64_t kernelW,
-    const int64_t padD, const int64_t padH, const int64_t padW,
-    const int64_t dilationD, const int64_t dilationH, const int64_t dilationW,
+    const int64_t dDims, const int64_t hDims, const int64_t wDims, const int64_t dOutDim, const int64_t hOutDim,
+    const int64_t wOutDim, const int64_t kernelD, const int64_t kernelH, const int64_t kernelW, const int64_t padD,
+    const int64_t padH, const int64_t padW, const int64_t dilationD, const int64_t dilationH, const int64_t dilationW,
     __gm__ VALUE_T* gradX, __gm__ INDICES_T* argmax)
 {
     OFFSET_T magicC = simtParams[MAGIC_C_IDX];
@@ -281,11 +290,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DGradWithArg
 template <typename VALUE_T, typename INDICES_T, typename OFFSET_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DGradWithArgmaxNdhwc(
     __ubuf__ OFFSET_T* simtParam, const __gm__ VALUE_T* gradY, const int64_t nDims, const int64_t cDims,
-    const int64_t dDims, const int64_t hDims, const int64_t wDims,
-    const int64_t dOutDim, const int64_t hOutDim, const int64_t wOutDim,
-    const int64_t kernelD, const int64_t kernelH, const int64_t kernelW,
-    const int64_t padD, const int64_t padH, const int64_t padW,
-    const int64_t dilationD, const int64_t dilationH, const int64_t dilationW,
+    const int64_t dDims, const int64_t hDims, const int64_t wDims, const int64_t dOutDim, const int64_t hOutDim,
+    const int64_t wOutDim, const int64_t kernelD, const int64_t kernelH, const int64_t kernelW, const int64_t padD,
+    const int64_t padH, const int64_t padW, const int64_t dilationD, const int64_t dilationH, const int64_t dilationW,
     __gm__ VALUE_T* gradX, __gm__ INDICES_T* argmax)
 {
     OFFSET_T magicC = simtParam[MAGIC_C_IDX];
@@ -340,7 +347,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPool3DGradWithArg
 }
 
 template <typename VALUE_T, typename INDICES_T, int64_t Format_T, bool useINT64Index, typename OFFSET_T>
-__aicore__ inline void MaxPool3DGradSimtKernel<VALUE_T, INDICES_T, Format_T, useINT64Index, OFFSET_T>::ComputePos() const
+__aicore__ inline void MaxPool3DGradSimtKernel<VALUE_T, INDICES_T, Format_T, useINT64Index, OFFSET_T>::ComputePos()
+    const
 {
     const int32_t kD = tilingData_->kSizeD;
     const int32_t kH = tilingData_->kSizeH;
@@ -348,7 +356,7 @@ __aicore__ inline void MaxPool3DGradSimtKernel<VALUE_T, INDICES_T, Format_T, use
 
     const int32_t dD = tilingData_->stridesD;
     const int32_t dH = tilingData_->stridesH;
-    const int32_t dW =  tilingData_->stridesW;
+    const int32_t dW = tilingData_->stridesW;
 
     const int32_t padD = tilingData_->padD;
     const int32_t padH = tilingData_->padH;
@@ -378,11 +386,11 @@ __aicore__ inline void MaxPool3DGradSimtKernel<VALUE_T, INDICES_T, Format_T, use
         GetUintDivMagicAndShift(m_[DIM_0], shift_[DIM_0], static_cast<uint32_t>(outputWidth));
         GetUintDivMagicAndShift(m_[DIM_1], shift_[DIM_1], static_cast<uint32_t>(outputHeight));
         GetUintDivMagicAndShift(m_[DIM_2], shift_[DIM_2], static_cast<uint32_t>(outputDi));
-        Simt::VF_CALL<MaxPool3DNcdhw<VALUE_T, INDICES_T, int32_t, uint32_t>>(Simt::Dim3(THREAD_DIM),
-                                                                        totalSize, inputData, inputDi, inputHeight, inputWidth, outputDi, outputHeight,
-                                                                        outputWidth, kD, kH, kW, dD, dH, dW, padD, padH, padW, dilationD, 
-                                                                        dilationH, dilationW, outputData, indicesData, blockIdx_, blockNum_,
-                                                                        m_[DIM_0], shift_[DIM_0], m_[DIM_1], shift_[DIM_1], m_[DIM_2], shift_[DIM_2]);
+        Simt::VF_CALL<MaxPool3DNcdhw<VALUE_T, INDICES_T, int32_t, uint32_t>>(
+            Simt::Dim3(THREAD_DIM), totalSize, inputData, inputDi, inputHeight, inputWidth, outputDi, outputHeight,
+            outputWidth, kD, kH, kW, dD, dH, dW, padD, padH, padW, dilationD, dilationH, dilationW, outputData,
+            indicesData, blockIdx_, blockNum_, m_[DIM_0], shift_[DIM_0], m_[DIM_1], shift_[DIM_1], m_[DIM_2],
+            shift_[DIM_2]);
     } else if constexpr (Format_T == 1 && !useINT64Index) {
         uint32_t m_[4] = {1, 1, 1, 1};
         uint32_t shift_[4] = {1, 1, 1, 1};
@@ -390,22 +398,22 @@ __aicore__ inline void MaxPool3DGradSimtKernel<VALUE_T, INDICES_T, Format_T, use
         GetUintDivMagicAndShift(m_[DIM_1], shift_[DIM_1], static_cast<uint32_t>(outputWidth));
         GetUintDivMagicAndShift(m_[DIM_2], shift_[DIM_2], static_cast<uint32_t>(outputHeight));
         GetUintDivMagicAndShift(m_[DIM_3], shift_[DIM_3], static_cast<uint32_t>(outputDi));
-        Simt::VF_CALL<MaxPool3DNdhwc<VALUE_T, INDICES_T, int32_t, uint32_t>>(Simt::Dim3(THREAD_DIM),
-                                                                        totalSize, inputData, inputChannel, inputDi, inputHeight, inputWidth, outputDi, outputHeight,
-                                                                        outputWidth, kD, kH, kW, dD, dH, dW, padD, padH, padW, dilationD, 
-                                                                        dilationH, dilationW, outputData, indicesData, blockIdx_, blockNum_, m_[DIM_0], shift_[DIM_0],
-                                                                        m_[DIM_1], shift_[DIM_1], m_[DIM_2], shift_[DIM_2], m_[DIM_3], shift_[DIM_3]);
+        Simt::VF_CALL<MaxPool3DNdhwc<VALUE_T, INDICES_T, int32_t, uint32_t>>(
+            Simt::Dim3(THREAD_DIM), totalSize, inputData, inputChannel, inputDi, inputHeight, inputWidth, outputDi,
+            outputHeight, outputWidth, kD, kH, kW, dD, dH, dW, padD, padH, padW, dilationD, dilationH, dilationW,
+            outputData, indicesData, blockIdx_, blockNum_, m_[DIM_0], shift_[DIM_0], m_[DIM_1], shift_[DIM_1],
+            m_[DIM_2], shift_[DIM_2], m_[DIM_3], shift_[DIM_3]);
     } else if constexpr (Format_T == 0 && useINT64Index) {
         uint64_t m_[3] = {1, 1, 1};
         uint64_t shift_[3] = {1, 1, 1};
         GetUintDivMagicAndShift(m_[DIM_0], shift_[DIM_0], static_cast<uint64_t>(outputWidth));
         GetUintDivMagicAndShift(m_[DIM_1], shift_[DIM_1], static_cast<uint64_t>(outputHeight));
         GetUintDivMagicAndShift(m_[DIM_2], shift_[DIM_2], static_cast<uint64_t>(outputDi));
-        Simt::VF_CALL<MaxPool3DNcdhw<VALUE_T, INDICES_T, int64_t, uint64_t>>(Simt::Dim3(THREAD_DIM),
-                                                                        totalSize, inputData, inputDi, inputHeight, inputWidth, outputDi, outputHeight,
-                                                                        outputWidth, kD, kH, kW, dD, dH, dW, padD, padH, padW, dilationD, 
-                                                                        dilationH, dilationW, outputData, indicesData, blockIdx_, blockNum_,
-                                                                        m_[DIM_0], shift_[DIM_0], m_[DIM_1], shift_[DIM_1], m_[DIM_2], shift_[DIM_2]);
+        Simt::VF_CALL<MaxPool3DNcdhw<VALUE_T, INDICES_T, int64_t, uint64_t>>(
+            Simt::Dim3(THREAD_DIM), totalSize, inputData, inputDi, inputHeight, inputWidth, outputDi, outputHeight,
+            outputWidth, kD, kH, kW, dD, dH, dW, padD, padH, padW, dilationD, dilationH, dilationW, outputData,
+            indicesData, blockIdx_, blockNum_, m_[DIM_0], shift_[DIM_0], m_[DIM_1], shift_[DIM_1], m_[DIM_2],
+            shift_[DIM_2]);
     } else if constexpr (Format_T == 1 && useINT64Index) {
         uint64_t m_[4] = {1, 1, 1, 1};
         uint64_t shift_[4] = {1, 1, 1, 1};
@@ -413,11 +421,11 @@ __aicore__ inline void MaxPool3DGradSimtKernel<VALUE_T, INDICES_T, Format_T, use
         GetUintDivMagicAndShift(m_[DIM_1], shift_[DIM_1], static_cast<uint64_t>(outputWidth));
         GetUintDivMagicAndShift(m_[DIM_2], shift_[DIM_2], static_cast<uint64_t>(outputHeight));
         GetUintDivMagicAndShift(m_[DIM_3], shift_[DIM_3], static_cast<uint64_t>(outputDi));
-        Simt::VF_CALL<MaxPool3DNdhwc<VALUE_T, INDICES_T, int64_t, uint64_t>>(Simt::Dim3(THREAD_DIM),
-                                                                        totalSize, inputData, inputChannel, inputDi, inputHeight, inputWidth, outputDi, outputHeight,
-                                                                        outputWidth, kD, kH, kW, dD, dH, dW, padD, padH, padW, dilationD, 
-                                                                        dilationH, dilationW, outputData, indicesData, blockIdx_, blockNum_, m_[DIM_0], shift_[DIM_0],
-                                                                        m_[DIM_1], shift_[DIM_1], m_[DIM_2], shift_[DIM_2], m_[DIM_3], shift_[DIM_3]);
+        Simt::VF_CALL<MaxPool3DNdhwc<VALUE_T, INDICES_T, int64_t, uint64_t>>(
+            Simt::Dim3(THREAD_DIM), totalSize, inputData, inputChannel, inputDi, inputHeight, inputWidth, outputDi,
+            outputHeight, outputWidth, kD, kH, kW, dD, dH, dW, padD, padH, padW, dilationD, dilationH, dilationW,
+            outputData, indicesData, blockIdx_, blockNum_, m_[DIM_0], shift_[DIM_0], m_[DIM_1], shift_[DIM_1],
+            m_[DIM_2], shift_[DIM_2], m_[DIM_3], shift_[DIM_3]);
     }
 }
 
@@ -426,7 +434,7 @@ __aicore__ inline void MaxPool3DGradSimtKernel<VALUE_T, INDICES_T, Format_T, use
 {
     LocalTensor<int64_t> simtTilingData = simtTilingDataBuf_.Get<int64_t>();
     LocalTensor<OFFSET_T> simtParam = paramBuf_.Get<OFFSET_T>();
-    const int64_t *tilingPtr = reinterpret_cast<const int64_t *>(tilingData_);
+    const int64_t* tilingPtr = reinterpret_cast<const int64_t*>(tilingData_);
     for (uint32_t i = 0; i < TILING_DATA_NUM; ++i) {
         simtTilingData.SetValue(i, tilingPtr[i]);
     }
@@ -463,20 +471,20 @@ __aicore__ inline void MaxPool3DGradSimtKernel<VALUE_T, INDICES_T, Format_T, use
     simtParam.SetValue(MAGIC_STRIDE_W_IDX, static_cast<OFFSET_T>(magicStrideW));
     simtParam.SetValue(MAGIC_STRIDE_W_IDX + 1, static_cast<OFFSET_T>(shiftStrideW));
     DataSyncBarrier<MemDsbT::UB>();
-    auto gradData = (__gm__ VALUE_T *)grad_.GetPhyAddr();
-    auto outputData = (__gm__ VALUE_T *)y_.GetPhyAddr();
-    auto indicesData = (__gm__ INDICES_T *)argmax_.GetPhyAddr();
+    auto gradData = (__gm__ VALUE_T*)grad_.GetPhyAddr();
+    auto outputData = (__gm__ VALUE_T*)y_.GetPhyAddr();
+    auto indicesData = (__gm__ INDICES_T*)argmax_.GetPhyAddr();
 
     if constexpr (Format_T == 1) {
         Simt::VF_CALL<MaxPool3DGradWithArgmaxNdhwc<VALUE_T, INDICES_T, OFFSET_T>>(
-            Simt::Dim3(THREAD_DIM), (__ubuf__ OFFSET_T *)simtParam.GetPhyAddr(), gradData, simtTilingData(0),
+            Simt::Dim3(THREAD_DIM), (__ubuf__ OFFSET_T*)simtParam.GetPhyAddr(), gradData, simtTilingData(0),
             simtTilingData(1), simtTilingData(2), simtTilingData(3), simtTilingData(4), simtTilingData(5),
             simtTilingData(6), simtTilingData(7), simtTilingData(8), simtTilingData(9), simtTilingData(10),
             simtTilingData(14), simtTilingData(15), simtTilingData(16), simtTilingData(17), simtTilingData(18),
             simtTilingData(19), outputData, indicesData);
     } else if (Format_T == 0) {
         Simt::VF_CALL<MaxPool3DGradWithArgmaxNcdhw<VALUE_T, INDICES_T, OFFSET_T>>(
-            Simt::Dim3(THREAD_DIM), (__ubuf__ OFFSET_T *)simtParam.GetPhyAddr(), gradData, simtTilingData(0),
+            Simt::Dim3(THREAD_DIM), (__ubuf__ OFFSET_T*)simtParam.GetPhyAddr(), gradData, simtTilingData(0),
             simtTilingData(1), simtTilingData(2), simtTilingData(3), simtTilingData(4), simtTilingData(5),
             simtTilingData(6), simtTilingData(7), simtTilingData(8), simtTilingData(9), simtTilingData(10),
             simtTilingData(14), simtTilingData(15), simtTilingData(16), simtTilingData(17), simtTilingData(18),
@@ -484,6 +492,6 @@ __aicore__ inline void MaxPool3DGradSimtKernel<VALUE_T, INDICES_T, Format_T, use
     }
 }
 
-}
+} // namespace MaxPool3DGrad
 
 #endif
