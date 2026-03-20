@@ -76,7 +76,7 @@ bool IndexPutV2SimdTiling::IsContinuous(int64_t indexedSizes[MAX_DIM], int64_t i
     }
     // 检查0值后的值是否都为0
     for (int64_t i = firstZeroPos; i < indexedSizesNum; i++) {
-        if (indexedSizes_[i] != 0) {
+        if (indexedSizes[i] != 0) {
             return false;
         }
     }
@@ -246,12 +246,12 @@ void IndexPutV2SimdTiling::GenIndexSimdTilingKey() {
     if (idxDtype == ge::DT_INT64) {
         simdKey += IDX_TYPE_TILING_KEY_WEIGHT; // +100
     }
-    tilingKey_ = simdKey + SIMD_OFFSET;
-    OP_LOGI("IndexPutV2Simd", "tiling key: %lu", tilingKey_);
+    tilingkey_ = simdKey + SIMD_OFFSET;
+    OP_LOGI("IndexPutV2Simd", "tiling key: %lu", tilingkey_);
 }
 
 uint64_t IndexPutV2SimdTiling::GetTilingKey() const {
-    return tilingKey_;
+    return tilingkey_;
 }
 
 // 按核数将行列分别分为多少块
