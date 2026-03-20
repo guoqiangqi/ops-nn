@@ -1289,6 +1289,21 @@ __aicore__ inline void MatMulMultiCoreSplitKDivideL2cache(GM_ADDR aGM, GM_ADDR b
     orderNMFlag ? mmNM.SetHF32(false, 0) : mmMN.SetHF32(false, 0);
 }
 
+// 辅助函数：根据类型调用对应的MatMul函数
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
+__aicore__ inline void CallMatMulFunc(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR mmOffsetGM,
+                                      uint64_t singleSize, bool isHf32, TPipe *que,
+                                      const TCubeTiling& tiling, bool isBias, bool isL2cacheSplit)
+{
+    if (isL2cacheSplit) {
+        MatMulMultiCoreSplitKDivideL2cache<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, singleSize,
+                                                                              isHf32, que, tiling, isBias);
+    } else {
+        MatMulMultiCoreSplitKDivide<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, singleSize,
+                                                                       isHf32, que, tiling, isBias);
+    }
+}
+
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, FIXPIPE_OPT_SELECT FIXPIPE_OPT = FIXPIPE_OPT_SELECT::BASE>
 __aicore__ inline void MatMulKernelDeterministicSplitK(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM,
                                                        const MatmulTilingData& matmulTilingData, GM_ADDR workspaceGM, 
@@ -1383,36 +1398,27 @@ __aicore__ inline void MatMulKernelDeterministicSplitK(GM_ADDR aGM, GM_ADDR bGM,
         GM_ADDR mmOffsetGM = reinterpret_cast<GM_ADDR>(mmGM + GetBlockIdx() * singleSize * NUM_TWO * sizeof(float));
         using cType = MatmulType<C_TYPE::pos, C_TYPE::format, float, C_TYPE::isTrans>;
 
-        // 使用goto跳转到统一的函数调用点，避免在if-else中直接调用
         if (!matmulTilingData.matmulRunInfo.isNzA && !matmulTilingData.matmulRunInfo.isNzB) {
-            using aType = A_TYPE;
-            using bType = B_TYPE;
-            goto call_matmul_func;
+            CallMatMulFunc<A_TYPE, B_TYPE, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, singleSize,
+                                                             matmulTilingData.matmulRunInfo.isHf32,
+                                                             &que, tiling, tiling.isBias, isL2cacheSplit);
         } else if (matmulTilingData.matmulRunInfo.isNzA && !matmulTilingData.matmulRunInfo.isNzB) {
             using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>;
-            using bType = B_TYPE;
-            goto call_matmul_func;
+            CallMatMulFunc<aType, B_TYPE, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, singleSize,
+                                                            matmulTilingData.matmulRunInfo.isHf32,
+                                                            &que, tiling, tiling.isBias, isL2cacheSplit);
         } else if (!matmulTilingData.matmulRunInfo.isNzA && matmulTilingData.matmulRunInfo.isNzB) {
-            using aType = A_TYPE;
             using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>;
-            goto call_matmul_func;
+            CallMatMulFunc<A_TYPE, bType, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, singleSize,
+                                                            matmulTilingData.matmulRunInfo.isHf32,
+                                                            &que, tiling, tiling.isBias, isL2cacheSplit);
         } else {
             // 默认情况：isNzA和isNzB均为true
             using aType = MatmulType<A_TYPE::pos, CubeFormat::NZ, typename A_TYPE::T, A_TYPE::isTrans>;
             using bType = MatmulType<B_TYPE::pos, CubeFormat::NZ, typename B_TYPE::T, B_TYPE::isTrans>;
-            goto call_matmul_func;
-        }
-
-        // 统一的函数调用点，避免重复代码和性能损失
-call_matmul_func:
-        if (isL2cacheSplit) {
-            MatMulMultiCoreSplitKDivideL2cache<aType, bType, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, singleSize,
-                                                                matmulTilingData.matmulRunInfo.isHf32,
-                                                                &que, tiling, tiling.isBias);
-        } else {
-            MatMulMultiCoreSplitKDivide<aType, bType, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, singleSize,
-                                                                matmulTilingData.matmulRunInfo.isHf32,
-                                                                &que, tiling, tiling.isBias);
+            CallMatMulFunc<aType, bType, cType, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, singleSize,
+                                                           matmulTilingData.matmulRunInfo.isHf32,
+                                                           &que, tiling, tiling.isBias, isL2cacheSplit);
         }
         return;
     }
