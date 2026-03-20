@@ -305,7 +305,8 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckMxQuantParams()
 ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckOutputShapeValue()
 {
     OP_LOGD(context_->GetNodeName(), "Enter CheckOutputShapeValue.");
-    OP_CHECK_IF(!CheckMxScaleShape(), OP_LOGE(context_->GetNodeName(), "MxScale shape invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckMxScaleShape() != ge::GRAPH_SUCCESS,
+        OP_LOGE(context_->GetNodeName(), "MxScale shape invalid."), return ge::GRAPH_FAILED);
     const gert::StorageShape* x1Shape = context_->GetInputShape(X1_INDEX);
     const gert::StorageShape* outputXShape = context_->GetOutputShape(X_INDEX);
     const gert::StorageShape* outputYShape = context_->GetOutputShape(Y_INDEX);
