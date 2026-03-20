@@ -65,11 +65,11 @@ def weight_quant_batch_matmul_v2_golden(x1, x2, antiquant_scale, antiquant_offse
     if soc_ver in ("MC62CM12A") and x1.dtype.name == "float16" and x2.dtype.name == "int8" and antiquant_scale_dtype.name == "uint64":
         # MC62CM12A f16s8 高精度golden生成：模拟硬件速度慢且只支持nobatch
         # MC62CM12A开关，默认低精度
-        is_1952_high_prec = False
-        if os.getenv('IS_1952_HIGH_PREC') == "1":
-            print("1952 f16s8 高精度golden生成:模拟硬件速度慢且只支持nobatch")
-            is_1952_high_prec = True
-        if is_1952_high_prec:
+        is_MC62CM12A_high_prec = False
+        if os.getenv('IS_MC62CM12A_HIGH_PREC') == "1":
+            print("MC62CM12A f16s8 高精度golden生成:模拟硬件速度慢且只支持nobatch")
+            is_MC62CM12A_high_prec = True
+        if is_MC62CM12A_high_prec:
             if not trans_b:
                 k, n = x2.shape
             else:

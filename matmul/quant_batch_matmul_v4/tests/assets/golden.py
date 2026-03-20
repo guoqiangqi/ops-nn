@@ -114,7 +114,7 @@ def quant_batch_matmul_v4_golden(x1, x2, bias, x1_scale, x2_scale, y_scale,
         x2 = torch.from_numpy(x2_np.astype(np.float32))
         x1 = torch.from_numpy(x1.astype(np.float32))
         out = torch.matmul(x1, x2)
-        #TTK不支持灌数据满足FP8*FP4的uint64数据，因此需要在..input_funcs/quant_batchmatmul.py中做特殊处理
+        #TTK不支持灌数据满足FP8*FP4的uint64数据，因此需要在inputs.py中做特殊处理
         fp32_deq_scale = np.load(testcase_name + "_deq_scale.npy")
         deq_scale_slice = fp32_deq_scale.reshape(1, -1)[:, :out.shape[-1]]
         print("deq_scale_slice: ", deq_scale_slice)
