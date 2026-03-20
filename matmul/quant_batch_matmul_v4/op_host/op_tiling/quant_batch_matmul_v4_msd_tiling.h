@@ -30,7 +30,7 @@
 #include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_basic_tiling.h"
 #include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling.h"
 #include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h"
-
+#include "../../../quant_batch_matmul_v3/op_host/op_tiling/platform_util.h"
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
 
