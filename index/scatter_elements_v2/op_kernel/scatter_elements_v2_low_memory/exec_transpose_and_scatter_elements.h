@@ -319,7 +319,7 @@ public:
             transposeIndicesTileForward.SetTransposeOffset(offsetGmTensor);
         }
 
-        if constexpr(!IsScalar) {
+        if constexpr (!IsScalar) {
             if (this->updatesDim0 <= 128) {
                 InitGatherOffset<V> initGatherOffset;
                 uint32_t hight = this->updatesDim0;
@@ -339,6 +339,7 @@ public:
                 initGatherOffset.ProcessTransposeForward();
 
                 transposeUpdatesTileForward.SetTransposeOffset(offsetGmTensor);
+            }
         }
 
         if (this->xDim0 <= 128) {
@@ -355,7 +356,7 @@ public:
             offsetGmStart += 32 * 128 * sizeof(uint32_t) * 4;
             offsetGmStart += 128 * 128 * sizeof(uint32_t) * 3;
             offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, hight, hightAlign);
+            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
             initGatherOffset.SetCoreNums(this->coreNums);
             initGatherOffset.ProcessTransposeBackward();
 
@@ -364,67 +365,66 @@ public:
 
         SyncAll();
 
+        // for (uint32_t i = 0; i <= targetParts; i++) {
+        //     if (i == targetParts && extraSize == 0) {
+        //         break;
+        //     }
+        //     auto tileSize = (i == targetParts) ? extraSize : partSize;
+        //     GlobalTensor<T> xDstGm;
+        //     GlobalTensor<int32_t> indicesDstGm;
+        //     GlobalTensor<T> updatesDstGm;
+        //     xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace));
+        //     indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + partSize * this->xDim0 * sizeof(T)));
+        //     updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + partSize * this->xDim0 * sizeof(T) +
+        //                                                              partSize * this->indicesDim0 * sizeof(int32_t)));
+        //     uint32_t coreId = 0;
+        //     // 转置var
+        //     transposeVarTileForward.SetCoreId(&coreId);
+        //     transposeVarTileForward.Init(this->xGm, xDstGm, this->allUbLocal);
+        //     transposeVarTileForward.SetShape(this->xDim0, this->xDim1, i * partSize, tileSize);
+        //     transposeVarTileForward.SetCoreNums(this->coreNums);
+        //     transposeVarTileForward.SetIsForward(true);
+        //     transposeVarTileForward.Process();
+        //     // 转置indices
+        //     transposeIndicesTileForward.SetCoreId(&coreId);
+        //     transposeIndicesTileForward.Init(this->indicesGm, indicesDstGm, this->allUbLocal);
+        //     transposeIndicesTileForward.SetShape(this->indicesDim0, this->indicesDim1, i * partSize, tileSize);
+        //     transposeIndicesTileForward.SetCoreNums(this->coreNums);
+        //     transposeIndicesTileForward.SetIsForward(true);
+        //     transposeIndicesTileForward.Process();
 
-        for (uint32_t i = 0; i <= targetParts; i++) {
-            if (i == targetParts && extraSize == 0) {
-                break;
-            }
-            auto tileSize = (i == targetParts) ? extraSize : partSize;
-            GlobalTensor<T> xDstGm;
-            GlobalTensor<int32_t> indicesDstGm;
-            GlobalTensor<T> updatesDstGm;
-            xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace));
-            indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + partSize * this->xDim0 * sizeof(T)));
-            updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + partSize * this->xDim0 * sizeof(T) +
-                                                                     partSize * this->indicesDim0 * sizeof(int32_t)));
-            uint32_t coreId = 0;
-            // 转置var
-            transposeVarTileForward.SetCoreId(&coreId);
-            transposeVarTileForward.Init(this->xGm, xDstGm, this->allUbLocal);
-            transposeVarTileForward.SetShape(this->xDim0, this->xDim1, i * partSize, tileSize);
-            transposeVarTileForward.SetCoreNums(this->coreNums);
-            transposeVarTileForward.SetIsForward(true);
-            transposeVarTileForward.Process();
-            // 转置indices
-            transposeIndicesTileForward.SetCoreId(&coreId);
-            transposeIndicesTileForward.Init(this->indicesGm, indicesDstGm, this->allUbLocal);
-            transposeIndicesTileForward.SetShape(this->indicesDim0, this->indicesDim1, i * partSize, tileSize);
-            transposeIndicesTileForward.SetCoreNums(this->coreNums);
-            transposeIndicesTileForward.SetIsForward(true);
-            transposeIndicesTileForward.Process();
-
-            // 转置updates
-            if constexpr (!IsScalar) {
-                transposeUpdatesTileForward.SetCoreId(&coreId);
-                transposeUpdatesTileForward.Init(this->updatesGm, updatesDstGm, this->allUbLocal);
-                transposeUpdatesTileForward.SetShape(this->updatesDim0, this->updatesDim1, i * partSize, tileSize); // 按索引
-                transposeUpdatesTileForward.SetCoreNums(this->coreNums);
-                transposeUpdatesTileForward.SetIsForward(true);
-                transposeUpdatesTileForward.Process();
-            } else {
-                updatesDstGm = this->updatesGm;
-            }
-            SyncAll();
+        //     // 转置updates
+        //     if constexpr (!IsScalar) {
+        //         transposeUpdatesTileForward.SetCoreId(&coreId);
+        //         transposeUpdatesTileForward.Init(this->updatesGm, updatesDstGm, this->allUbLocal);
+        //         transposeUpdatesTileForward.SetShape(this->updatesDim0, this->updatesDim1, i * partSize, tileSize); // 按索引
+        //         transposeUpdatesTileForward.SetCoreNums(this->coreNums);
+        //         transposeUpdatesTileForward.SetIsForward(true);
+        //         transposeUpdatesTileForward.Process();
+        //     } else {
+        //         updatesDstGm = this->updatesGm;
+        //     }
+        //     SyncAll();
             
-            // // 执行scatter
-            // scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
-            // scatterElements.SetXInfo(tileSize, this->xDim0);
-            // scatterElements.SetIndicesInfo(tileSize, this->indicesDim0);
-            // scatterElements.SetUpdatesInfo(tileSize, this->updatesDim0);
-            // scatterElements.SetCoreNums(this->coreNums);
-            // scatterElements.Process();
-            // SyncAll();
+        //     // 执行scatter
+        //     scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
+        //     scatterElements.SetXInfo(tileSize, this->xDim0);
+        //     scatterElements.SetIndicesInfo(tileSize, this->indicesDim0);
+        //     scatterElements.SetUpdatesInfo(tileSize, this->updatesDim0);
+        //     scatterElements.SetCoreNums(this->coreNums);
+        //     scatterElements.Process();
+        //     SyncAll();
             
-            // 转置回来
-            coreId = 0;
-            transposeDataTileBackward.SetCoreId(&coreId);
-            transposeDataTileBackward.Init(xDstGm, this->xGm, this->allUbLocal);
-            transposeDataTileBackward.SetShape(tileSize, this->xDim0, i * partSize, this->xDim1);
-            transposeDataTileBackward.SetCoreNums(this->coreNums);
-            transposeDataTileBackward.SetIsForward(false);
-            transposeDataTileBackward.Process();
-            SyncAll();
-        }
+        //     // 转置回来
+        //     coreId = 0;
+        //     transposeDataTileBackward.SetCoreId(&coreId);
+        //     transposeDataTileBackward.Init(xDstGm, this->xGm, this->allUbLocal);
+        //     transposeDataTileBackward.SetShape(tileSize, this->xDim0, i * partSize, this->xDim1);
+        //     transposeDataTileBackward.SetCoreNums(this->coreNums);
+        //     transposeDataTileBackward.SetIsForward(false);
+        //     transposeDataTileBackward.Process();
+        //     SyncAll();
+        // }
 
     }
 

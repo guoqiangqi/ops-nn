@@ -669,7 +669,7 @@ size_t ScatterElementsV2Tiling::CalculateWorkspaceSize() {
         libApiworkspaceSize += 128 * 128 * sizeof(uint32_t);
         // 用于整块处理时，直接使用gather做转置，无需pad/unpad，也无需TransDataTo5HD。（xBackward）
         libApiworkspaceSize += 128 * 128 * sizeof(uint32_t);
-        // 以上八块共320KB
+        // 以上八块共320KB, 初始化总耗时约10 us
     }
     if (batchSize > 1 && realDim == 1) { // 中轴需要转置
         libApiworkspaceSize += xDim0 * xDim1 * sizeOfVar;
