@@ -376,14 +376,14 @@ public:
                 offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
             }
             offsetGmStart += 32 * 128 * sizeof(uint32_t) * 4;
-            offsetGmStart += 128 * 128 * sizeof(uint32_t) * 2;
+            offsetGmStart += 128 * 128 * sizeof(uint32_t) * 3;
             offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
             // debug
             uint32_t multiple = BASE_TILE_SIZE / weightAlign;
             uint32_t hight = BASE_TILE_SIZE * multiple;
-            for (uint32_t i = 0; i < hight; i++) {
-                for (uint32_t j = 0; j < weight; j++) {
-                    PRINTF("%d ", offsetGmTensor.GetValue(i * weight + j));
+            for (uint32_t i = 0; i < weight; i++) {
+                for (uint32_t j = 0; j < hight; j++) {
+                    PRINTF("%d ", offsetGmTensor.GetValue(i * hight + j));
                 }
                 PRINTF("\n");
             }
