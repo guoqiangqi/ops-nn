@@ -78,9 +78,13 @@ grad_x = grad_softmax * softmax - sum(grad_softmax * softmax, axis) * softmax
    - 后续在 `softmax_grad_compute` 中据此推导 padding 区域
 
 **5. 构造 placeholder 并进入 compute**（`softmax_grad`）:
-   - 通过 `classify`、`variable_shape`、`tvm.placeholder` 构造输入张量
-   - `softmax` placeholder 的 attrs 中携带 `ori_shape`、`ori_format`、`format`、`disable_fuse_axes`
-   - 调用 `softmax_grad_compute(...)` 完成实际计算
+   - 通过 `classify` 对输入进行模式分类
+   - 遍历分类结果，对每个实例：
+     - 使用 `shape_util.variable_shape` 计算变量 shape
+     - 通过 `tvm.placeholder` 构造输入张量，`softmax` placeholder 的 attrs 中携带 `ori_shape`、`ori_format`、`format`、`disable_fuse_axes`
+     - 调用 `softmax_grad_compute(...)` 完成实际计算
+   - 通过 `tbe.auto_schedule()` 生成调度
+   - 最终通过 `tbe.build()` 构建 kernel
 
 **6. bfloat16 预处理**（`softmax_grad_compute`）:
    - 当 `dtype == "bfloat16"` 时，先使用 `tbe.cast_to` 将两个输入转换为 `float32`
@@ -123,60 +127,63 @@ grad_x = grad_softmax * softmax - sum(grad_softmax * softmax, axis) * softmax
 
 ```mermaid
 flowchart TD
-    A[开始: softmax_grad入口] --> B[校验shape和dtype]
-    B --> C{input_format == NC1HWC0<br/>且ori_shape为2D/3D?}
-    C -->|是| D[扩展ori_shape到4D<br/>并修正axes]
-    C -->|否| E[保持原ori_shape和axes]
-    D --> F[归一化axes为list_axis]
+    A["开始: softmax_grad入口"] --> B["校验shape和dtype"]
+    B --> C{"input_format为NC1HWC0\n且ori_shape为2D或3D?"}
+    C -->|是| D["扩展ori_shape到4D\n并修正axes"]
+    C -->|否| E["保持原ori_shape和axes"]
+    D --> F["归一化axes为list_axis"]
     E --> F
 
-    F --> G{input_format是否为<br/>NC1HWC0/NDC1HWC0?}
-    G -->|是| H[调用update_5hd_axis<br/>转换为物理轴]
-    G -->|否| I{是否为FRACTAL_NZ?}
-    H --> J
-    I -->|是| J1[调用to_frac_z_axis<br/>转换为物理轴]
-    I -->|否| J[保留当前list_axis]
+    F --> G{"input_format是否为\nNC1HWC0或NDC1HWC0?"}
+    G -->|是| H["调用update_5hd_axis\n转换为物理轴"]
+    G -->|否| I{"input_format是否为\nFRACTAL_NZ?"}
+    H --> J["得到计算使用的list_axis"]
+    I -->|是| J1["调用to_frac_z_axis\n转换为物理轴"]
+    I -->|否| J2["保留当前list_axis"]
     J1 --> J
+    J2 --> J
 
-    J --> K{format属于5HD/NZ<br/>且len(list_axis)==2?}
-    K -->|是| L[记录disable_fuse_axes]
-    K -->|否| M[不记录disable_fuse_axes]
-    L --> N[构造placeholder并进入softmax_grad_compute]
+    J --> K{"format属于5HD或NZ\n且len(list_axis)==2?"}
+    K -->|是| L["记录disable_fuse_axes"]
+    K -->|否| M["不记录disable_fuse_axes"]
+    L --> N["构造placeholder并进入softmax_grad_compute"]
     M --> N
 
-    N --> O{dtype == bfloat16?}
-    O -->|是| P[softmax和grad_softmax转float32]
-    O -->|否| Q[保持原dtype]
-    P --> R{len(list_axis) == 2?}
+    N --> O{"dtype == bfloat16?"}
+    O -->|是| P["softmax和grad_softmax转float32"]
+    O -->|否| Q["保持原dtype"]
+    P --> R{"len(list_axis) == 2?"}
     Q --> R
 
-    R -->|否| V{impl_mode和dtype分支}
-    R -->|是| S{input_format是否为<br/>NC1HWC0/NDC1HWC0/FRACTAL_NZ?}
-    S -->|是| T[基于disable_fuse_axes计算pad_c]
+    R -->|否| V["进入impl_mode和dtype分支\n(is_use_value = False)"]
+    R -->|是| S{"input_format是否属于\nNC1HWC0 NDC1HWC0 FRACTAL_NZ?"}
+    S -->|是| T["基于disable_fuse_axes计算pad_c\nis_use_value = True"]
     S -->|否| V
-    T --> U[set_value将padding区域置0]
+    T --> U_check{"is_use_value == True?"}
+    U_check -->|是| U["set_value将padding区域置0"]
+    U_check -->|否| V
     U --> V
 
-    V -->|high_performance 且 float16<br/>且支持float32归约| W[输入临时转float32<br/>reduce_sum后将data_sum转回float16]
-    V -->|其他情况| X{dtype == float16<br/>且支持float32归约?}
-    X -->|是| Y[输入转float32<br/>has_improve_precision=True]
-    X -->|否| Z[保持当前dtype计算]
+    V -->|"high_performance 且 float16\n且支持float32归约"| W["输入临时转float32\nreduce_sum后将data_sum转回float16"]
+    V -->|其他情况| X{"dtype == float16\n且支持float32归约?"}
+    X -->|是| Y["输入转float32\nhas_improve_precision=True"]
+    X -->|否| Z["保持当前dtype计算"]
 
-    W --> AA[vmul和reduce_sum]
+    W --> AA["vmul和reduce_sum"]
     Y --> AA
     Z --> AA
 
-    AA --> AB{axes包含最后一维<br/>且len(axes)>1?}
-    AB -->|是| AC[两步broadcast:<br/>先tmp_shape后shape]
-    AB -->|否| AD[直接broadcast到shape]
-    AC --> AE[vsub得到data_sub]
+    AA --> AB{"axes包含最后一维\n且len(axes)大于1?"}
+    AB -->|是| AC["两步broadcast\n先tmp_shape后shape"]
+    AB -->|否| AD["直接broadcast到shape"]
+    AC --> AE["vsub得到data_sub"]
     AD --> AE
-    AE --> AF[vmul得到res]
+    AE --> AF["vmul得到res"]
 
-    AF --> AG{输出是否需要回转精度?}
-    AG -->|float16提升精度路径| AH[cast_to float16]
-    AG -->|bfloat16路径| AI[round到bfloat16]
-    AG -->|否| AJ[直接返回]
+    AF --> AG{"输出是否需要回转精度?"}
+    AG -->|float16提升精度路径| AH["cast_to float16"]
+    AG -->|bfloat16路径| AI["round到bfloat16"]
+    AG -->|否| AJ["直接返回"]
     AH --> AJ
     AI --> AJ
 ```
@@ -184,10 +191,12 @@ flowchart TD
 **关键实现细节**:
 - axis 的 format 适配发生在 `softmax_grad` 入口函数，而不是 `softmax_grad_compute` 内部
 - `len(list_axis) == 2` 是 `softmax_grad_compute` 中的显式判断分支，仅在双轴归约时才会进一步计算 padding
+- `is_use_value` 变量控制是否执行 `set_value` 操作，仅在特定 format（NC1HWC0/NDC1HWC0/FRACTAL_NZ）且双轴归约时置为 `True`
 - TBE 使用 `tbe.reduce_sum` 进行向量归约，支持多轴和 keepdims
 - `impl_mode` 参数控制精度/性能取舍：`high_precision`（默认）vs `high_performance`
 - bfloat16 类型先转 `float32` 参与计算，最终用 `tbe.round` 转回
 - `check_is_axes_with_last` 函数判断 axes 是否包含最后一维，决定采用一步广播还是两步广播
+- 调度通过 `tbe.auto_schedule()` 自动生成，最终通过 `tbe.build()` 构建 kernel
 
 ---
 
@@ -596,42 +605,42 @@ outQY.FreeTensor(gradXLocal);
 
 ```mermaid
 flowchart TD
-    A[开始: 读取 TilingData] --> B[Init: 计算核数据范围]
-    B --> C[初始化 GM 指针和 UB 队列]
-    C --> D[Process: loopCount = tileNum + tailTile]
+    A["开始: 读取 TilingData"] --> B["Init: 计算核数据范围"]
+    B --> C["初始化 GM 指针和 UB 队列"]
+    C --> D["Process: loopCount = tileNum + tailTile"]
 
-    D --> E{遍历 i ∈ 0 to loopCount}
-    E -->|i < loopCount| F[CopyIn: GM → UB]
-    F --> G[Compute: 核心计算]
-    G --> H[CopyOut: UB → GM]
+    D --> E{"遍历 i 从 0 到 loopCount"}
+    E -->|"i 小于 loopCount"| F["CopyIn: GM 到 UB"]
+    F --> G["Compute: 核心计算"]
+    G --> H["CopyOut: UB 到 GM"]
     H --> E
-    E -->|i >= loopCount| Z[结束]
+    E -->|"i 大于等于 loopCount"| Z["结束"]
 
-    G --> G1{dtype == float32?}
-    G1 -->|是| G2[直接计算 float32 路径]
-    G1 -->|否| G3[Cast to float32]
+    G --> G1{"dtype == float32?"}
+    G1 -->|是| G2["直接计算 float32 路径"]
+    G1 -->|否| G3["Cast to float32"]
 
-    G2 --> G4[Step1: mul = grad × softmax]
+    G2 --> G4["Step1: mul = grad x softmax"]
     G3 --> G4
 
-    G4 --> G5{axisSize == 1?}
-    G5 -->|是| G6[grad_x = 0 特殊情况]
-    G5 -->|否| G7[按行归约循环]
+    G4 --> G5{"axisSize == 1?"}
+    G5 -->|是| G6["grad_x = 0 特殊情况"]
+    G5 -->|否| G7["按行归约循环"]
 
-    G7 --> G8[for row in outerSize]
-    G8 --> G9[sumValue = Σ mul_row_j]
-    G9 --> G10[Duplicate sumValue 到 sumBroadcast_row]
+    G7 --> G8["for row in outerSize"]
+    G8 --> G9["sumValue = sum mul_row_j"]
+    G9 --> G10["Duplicate sumValue 到 sumBroadcast_row"]
     G10 --> G8
 
-    G8 -->|完成所有行| G11[Step3: sumBroadcast × softmax]
-    G11 --> G12[Step4: grad_x = mul - sumBroadcast]
+    G8 -->|"完成所有行"| G11["Step3: sumBroadcast x softmax"]
+    G11 --> G12["Step4: grad_x = mul - sumBroadcast"]
 
-    G6 --> G13{需要 Cast 回原精度?}
+    G6 --> G13{"需要 Cast 回原精度?"}
     G12 --> G13
-    G13 -->|是| G14[Cast to float16/bf16]
-    G13 -->|否| G15[保持 float32]
+    G13 -->|是| G14["Cast to float16/bf16"]
+    G13 -->|否| G15["保持 float32"]
 
-    G14 --> G16[EnQue gradXLocal]
+    G14 --> G16["EnQue gradXLocal"]
     G15 --> G16
     G16 --> H
 ```
