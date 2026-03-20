@@ -258,14 +258,13 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX>::Process()
                 int64_t inputGmTarget = linearIdx + colGmOffset_ + colId * colsFactor_;
                 // UB 中第 i 行的起始偏移 = i * curCols（行紧密排列）
                 int64_t ubRowOffset = i * curCols;
-                bool atomicAddNoSupport = ();
-                if constexpr(IsSameType<TX, bool>::value || IsSameType<TX, int64_t>::value) {
-                    CopyOut(valueLocal, ubRowOffset, inputGmTarget, curCols);
-                } else {
+                // if constexpr(IsSameType<TX, bool>::value || IsSameType<TX, int64_t>::value) {
+                //     CopyOut(valueLocal, ubRowOffset, inputGmTarget, curCols);
+                // } else {
                     if constexpr (tilingData_.accumulateMode) {
-                        SetAtomicAdd<TX>();
+                        // SetAtomicAdd<TX>();
                         CopyOut(valueLocal, ubRowOffset, inputGmTarget, curCols);
-                        SetAtomicNone();
+                        // SetAtomicNone();
                     } else {
                         CopyOut(valueLocal, ubRowOffset, inputGmTarget, curCols);
                     }
