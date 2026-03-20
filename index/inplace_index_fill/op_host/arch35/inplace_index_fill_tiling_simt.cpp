@@ -88,12 +88,12 @@ uint64_t InplaceIndexFillTilingSimt::GetTilingKey() const
 
 void InplaceIndexFillTilingSimt::SetTilingData()
 {
-    tilingData_->tilingKeySimt = GetTilingKey();
     tilingData_->preDimProduct = inputData.preDimProduct;
     tilingData_->dimSize = inputData.dimSize;
     tilingData_->postDimProduct = inputData.postDimProduct;
     tilingData_->indicesNum = inputData.indicesNum;
     tilingData_->totalDataSize = inputData.totalDataSize;
+    tilingData_->tilingKeySimt = GetTilingKey();
     usedCoreNum = tilingData_->usedCoreNum;
 }
 
