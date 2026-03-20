@@ -97,7 +97,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckInputShapeValue(
     }
 
     // gamma dim num shoule be 1
-    if (1 == gammaShape->GetStorageShape().GetDimNum()) {
+    if (1 != gammaShape->GetStorageShape().GetDimNum()) {
         OP_LOGE(context_->GetNodeName(), "The shape dim of gamma/beta only support 1, please check.");
         return ge::GRAPH_FAILED;
     }
