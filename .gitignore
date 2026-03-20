@@ -71,3 +71,9 @@ tbetoolkits-*.log
 single/
 scripts/ci/tmp/
 pr_filelist.txt
+
+**/.ipynb_checkpoints/
+*-checkpoint.ipynb
+*-checkpoint.md
+*-checkpoint.cpp
+
