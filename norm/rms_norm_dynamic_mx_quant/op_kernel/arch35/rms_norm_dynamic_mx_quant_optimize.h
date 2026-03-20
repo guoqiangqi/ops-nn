@@ -1302,14 +1302,15 @@ public:
 
     __aicore__ inline void DeletePadData(__ubuf__ int8_t* outLocalAddr, __ubuf__ int8_t* inLocalAddr, uint16_t curM)
     {
-        uint32_t inputUpdateStride = tilingData_->totalNMxBlockNum * tilingData_->mxBlockSize;
-        uint32_t outputUpdateStride = tilingData_->numN;
-
         uint16_t mloops = static_cast<uint16_t>(curM);
         uint32_t vl_b8 = static_cast<uint32_t>(VECTOR_LENGTH);
         uint32_t nNum = static_cast<uint32_t>(tilingData_->numN);
-        uint16_t nloops = static_cast<uint16_t>(CeilDiv(nNum, vl_b8));
         uint32_t inStride = static_cast<uint32_t>(tilingData_->totalNMxBlockNum * tilingData_->mxBlockSize);
+        if constexpr (IsSame<T_Y, fp4x2_e2m1_t>::value || IsSame<T_Y, fp4x2_e1m2_t>::value) {
+            nNum = nNum / 2;
+            inStride = = inStride / 2;
+        }
+        uint16_t nloops = static_cast<uint16_t>(CeilDiv(nNum, vl_b8));
         uint32_t remain = nNum - (nloops - 1) * vl_b8;
 
         __VEC_SCOPE__
