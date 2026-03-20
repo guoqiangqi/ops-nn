@@ -77,7 +77,7 @@ public:
         TransposeFloat(dstLocal, srcLocal, this->dimValue, weight);
         PIPE_V_S();
         if (GetBlockIdx() == 0) {
-            PRINTF("TransposeFloat end. ");
+            PRINTF("TransposeFloat end. \n");
             for (uint32_t i = 0; i < weight; i++) {
                 for (uint32_t j = 0; j < this->dimValueAlign; j++) {
                     PRINTF("%d ", (dstLocal.template ReinterpretCast<int32_t>()).GetValue(i * this->dimValueAlign + j));
