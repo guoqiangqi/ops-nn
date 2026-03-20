@@ -102,6 +102,7 @@ protected:
     void AdjustSingleNForStreamK();
     void AdjustBaseNForStreamK();
     uint64_t CalNewSingleCoreN(uint64_t totalCntWithoutN, uint64_t targetCoreNum);
+    void CheckDbL0C();
 
     BasicBlockTilingParams blockTiling_;
     MatMulInfo mmInfo_;

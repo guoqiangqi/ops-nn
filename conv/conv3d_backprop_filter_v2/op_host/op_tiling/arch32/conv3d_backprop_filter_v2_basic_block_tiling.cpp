@@ -388,6 +388,53 @@ void Conv3DDWV2BasicBlockTiling::AdjustBaseNForStreamK()
     uint64_t alignedSingleCoreN = Ops::Base::CeilAlign(blockTiling_.singleCoreN, static_cast<uint64_t>(BLOCK_CUBE));
     blockTiling_.blockBaseN = std::min(static_cast<uint64_t>(blockTiling_.blockBaseN), alignedSingleCoreN);
 
+    uint32_t validblockBaseN = blockTiling_.blockBaseN;
+    uint32_t validblockBaseM = blockTiling_.blockBaseM;
+    uint32_t validblockBaseK = blockTiling_.blockBaseK;
+    uint64_t singleBlockNum = alignedSingleCoreN / BLOCK_CUBE;
+    uint32_t baseBlockNum = blockTiling_.blockBaseN / BLOCK_CUBE;
+    uint32_t tailBlockNum = singleBlockNum % baseBlockNum;
+    if (tailBlockNum > NUM_HALF || tailBlockNum * NUM_HALF >= baseBlockNum) {
+        return;
+    }
+
+    uint32_t kernelHW = static_cast<uint32_t>(runInfo_.kh * runInfo_.kw);
+    uint32_t maxBlockNum = blockTiling_.singleCoreN / kernelHW / BLOCK_CUBE;
+    uint32_t kernelNum = Ops::Base::CeilDiv(baseBlockNum, kernelHW);
+
+    kernelNum = kernelNum * kernelHW <= std::max(baseBlockNum, 16U) ?
+                kernelNum : std::max(kernelNum - 1U, 1U);
+
+    if (kernelNum * kernelHW <= std::max(baseBlockNum, 16U)) {
+        uint64_t aL0Max = L0A_SIZE / dtypeByte_ / DB_ON;
+        uint64_t bL0Max = L0B_SIZE / dtypeByte_ / DB_ON;
+        blockTiling_.blockBaseN = kernelNum * kernelHW * BLOCK_CUBE;
+        uint32_t maxBaseM = L0C_SIZE / L0C_DTYPE_BYTE / blockTiling_.blockBaseN;
+        maxBaseM = std::min(maxBaseM, validblockBaseM);
+
+        blockTiling_.blockBaseM = validblockBaseM > BASIC_BLOCK_SIZE_128 && maxBaseM < validblockBaseM ?
+                                   validblockBaseM / NUM_HALF : maxBaseM;
+        blockTiling_.blockBaseM = std::min(maxBaseM, blockTiling_.blockBaseM);
+        blockTiling_.blockBaseM = std::max(blockTiling_.blockBaseM / BLOCK_CUBE, 1U) * BLOCK_CUBE;
+        blockTiling_.blockBaseK = bL0Max / std::max(blockTiling_.blockBaseM, blockTiling_.blockBaseN);
+        blockTiling_.blockBaseK = std::max(blockTiling_.blockBaseK / BLOCK_CUBE, 1U) * BLOCK_CUBE;
+
+        while(blockTiling_.blockBaseK > BLOCK_CUBE && IsCurBlockL1Invalid()) {
+            blockTiling_.blockBaseK -= BLOCK_CUBE;
+        }
+        if (IsCurBlockL1Invalid()) {
+            blockTiling_.blockBaseN = validblockBaseN;
+            blockTiling_.blockBaseM = validblockBaseM;
+            blockTiling_.blockBaseK = validblockBaseK;
+        } else {
+            UpdateStepMNK();
+            UpdateSingleCoreInfo();
+        }
+    }
+}
+
+void Conv3DDWV2BasicBlockTiling::CheckDbL0C()
+{
     if (blockTiling_.blockBaseM * blockTiling_.blockBaseN * DB_ON * L0C_DTYPE_BYTE <= L0C_SIZE) {
         blockTiling_.dbL0C = DB_ON;
     } else {
@@ -585,6 +632,7 @@ void Conv3DDWV2BasicBlockTiling::MultiCoreSplitMN()
     UpdateSingleCoreInfo();
     AdjustSingleNForStreamK();
     AdjustBaseNForStreamK();
+    CheckDbL0C();
     if (blockTiling_.totalCnt < blockTiling_.usedCoreNum) {
         if (blockTiling_.coreBindDirection == SPLIT_M_N_STREAMK) {
             blockTiling_.usedCoreNum = blockTiling_.totalCnt > blockTiling_.usedCoreNum / 2 ?
