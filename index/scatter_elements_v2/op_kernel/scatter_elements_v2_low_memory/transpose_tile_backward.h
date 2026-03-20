@@ -44,9 +44,9 @@ public:
         if (this->cols >= this->rows) { 
             this->CoreSplitByColumns(this->cols);
         } else {
-            if (this->cols <= 128) {
-                this->InitGatherIndices();
-            }
+            // if (this->cols <= 128) {
+            //     this->InitGatherIndices();
+            // }
             this->CoreSplitByRows(this->cols);
         }
     }
@@ -106,11 +106,21 @@ private:
         uint32_t colLeft = taskCols % colTileSize;
         uint32_t rowBlocks = taskRows / rowTileSize;
         uint32_t rowsLeft = taskRows % rowTileSize;
+
+        if (this->cols <= 128 && taskCols == this->cols && rowBlocks > 0) {
+            this->ReadTransposeOffset();
+        } else {
+            this->ReadPadOffset();
+        }
         
         for (uint32_t rowBlockIdx = 0; rowBlockIdx <= rowBlocks; rowBlockIdx++) {
             if (rowBlockIdx == rowBlocks && rowsLeft == 0) {
                 break;
             }
+            if (rowBlockIdx == rowBlocks) {
+                this->ReadPadOffset();
+            }
+
             uint32_t rowNums = (rowBlockIdx == rowBlocks ? rowsLeft : rowTileSize); 
             for (uint32_t colBlockIdx = 0; colBlockIdx <= colBlocks; colBlockIdx++) {
                 if (colBlockIdx == colBlocks && colLeft == 0) {
