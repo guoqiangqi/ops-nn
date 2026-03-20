@@ -280,6 +280,9 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeYOffsetInputs()
 ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
 {
     InitCompileInfo();
+    auto platformInfoPtr = context->GetPlatformInfo();
+    OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "The platformInfo Ptr is null!");
+    PlatformUtil::ParseRuntimePlatformInfo(compileInfo_, context->GetNodeName(), *platformInfoPtr);
     OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfoForTiling fail");
     OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "unable to get pointer of tiling data"),
@@ -301,15 +304,8 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel()
     constexpr uint32_t SYS_WORKSPACE_SIZE = 16U * 1024U * 1024U;
     constexpr uint32_t cvParallNum = 4;
     SetTransAttr(trans_);
-    isUbQuant_ = true;
+    isUbQuant_ = false;
     OP_LOGE_IF(!QuantBatchMatmulV3BasicTiling::DoBasicTiling(), ge::GRAPH_FAILED, inputParams_.opName, "DoBasicTiling failed.");
-    uint64_t sizeA = basicTiling_.depthA1 * basicTiling_.baseM * basicTiling_.baseK / INT4_SIZE;
-    uint64_t sizeB = basicTiling_.depthB1 * basicTiling_.baseN * basicTiling_.baseK / INT4_SIZE;
-    uint64_t times = (compileInfo_.l1Size - basicTiling_.baseN * sizeof(uint64_t)) / (sizeA + sizeB);
-    basicTiling_.stepKa = basicTiling_.stepKa * times;
-    basicTiling_.stepKb = basicTiling_.stepKb * times;
-    basicTiling_.depthA1 = basicTiling_.stepKa * NUM_DB;
-    basicTiling_.depthB1 = basicTiling_.stepKb * NUM_DB;
     SetMatmulTilingFromBasicTiling();
     workspaceSize_ = SYS_WORKSPACE_SIZE + cvParallNum * basicTiling_.usedCoreNum * basicTiling_.baseM * basicTiling_.baseN * sizeof(int32_t);
 
