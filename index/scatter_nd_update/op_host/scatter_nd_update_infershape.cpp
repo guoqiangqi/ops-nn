@@ -40,7 +40,8 @@ static ge::graphStatus InferShape4ScatterNdUpdate(gert::InferShapeContext* conte
 
   if (Ops::Base::IsUnknownRank(*var_shape)) {
     OP_LOGD(context->GetNodeName(), "input shape is UnknownRank, set output shape to (-2, )");
-    return Ops::Base::SetUnknownRank(*output_shape);
+    Ops::Base::SetUnknownRank(*output_shape);
+    return ge::GRAPH_SUCCESS;
   }
 
   *output_shape = *var_shape;
