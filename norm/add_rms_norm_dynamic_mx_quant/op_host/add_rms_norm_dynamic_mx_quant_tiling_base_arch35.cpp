@@ -296,16 +296,13 @@ bool AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckMxScaleShape()
     // MX量化轴（-2轴）shape: (CeilDiv(CeilDiv(R, 32), 2), 2)
     uint64_t expectedLastDim = Ops::Base::CeilDiv(
         Ops::Base::CeilDiv(numCol_, static_cast<uint64_t>(MX_BLOCK_SIZE_32)), static_cast<uint64_t>(NUM_TWO));
-    if (mxscaleShape.GetDim(mxscaleRank - 2) != expectedLastDim) {
-        OP_LOGE(context_->GetNodeName(),
-                "mxscale -2last dim[%ld] should be CeilDiv(CeilDiv(R=%ld, 32), 2) = %ld.",
-                mxscaleShape.GetDim(mxscaleRank - 2), numCol_, expectedLastDim);
+    if (mxscaleShape.GetDim(mxscaleRank - NUM_TWO) != static_cast<int64_t>(expectedLastDim)) {
+        OP_LOGE(context_->GetNodeName(), "mxscale -2last dim[%ld] should be CeilDiv(CeilDiv(R=%ld, 32), 2) = %ld.",
+                mxscaleShape.GetDim(mxscaleRank - 2), static_cast<int64_t>(numCol_), static_cast<int64_t>(expectedLastDim));
         return false;
     }
-    if (mxscaleShape.GetDim(mxscaleRank - 1) != 2) {
-        OP_LOGE(context_->GetNodeName(),
-                "mxscale last dim[%ld] should be 2.",
-                mxscaleShape.GetDim(mxscaleRank - 1), 2);
+    if (mxscaleShape.GetDim(mxscaleRank - 1) != static_cast<int64_t>(NUM_TWO)) {
+        OP_LOGE(context_->GetNodeName(), "mxscale last dim[%ld] should be 2.", mxscaleShape.GetDim(mxscaleRank - 1));
         return false;
     }
 

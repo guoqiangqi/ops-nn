@@ -27,7 +27,6 @@ using namespace NormCheck;
  */
 uint64_t AddRmsNormDynamicMxQuantRFullLoadTiling::CalUBTotalSize()
 {
-    uint64_t R = numCol_;
     uint64_t R_Align = numColAlign_;
 
     // mxscale buffer per row: CeilAlign(CeilDiv(R, 32), 32) * FP8_SIZE
@@ -88,7 +87,6 @@ ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::SetTilingParams()
     }
 
     // Pre-reserve UB for rstd alignment padding
-    uint64_t rstdAlignReserve = rstdFlag_ ? (7 * DOUBLE_BUFFER * FP32_SIZE) : 0;
     uint64_t binaryAddElemtMaxLen = vecLengthFP32_ * vecLengthFP32_ * NUM_TWO * NUM_TWO;
 
     uint64_t gammaBuf = Ops::Base::CeilAlign(numCol_, ubBlockSize_ / gammaDtypeSize_) * gammaDtypeSize_;
