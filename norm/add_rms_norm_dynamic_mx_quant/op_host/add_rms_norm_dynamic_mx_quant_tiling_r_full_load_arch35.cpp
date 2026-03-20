@@ -120,7 +120,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::DoOpTiling()
 {
     OP_LOGD(context_->GetNodeName(), "Enter DoOpTiling.");
 
-    dstStrideUbBlocks_ = (numColAlign_ - numCol) * xDtypeSize_ / ubBlockSize_;
+    dstStrideUbBlocks_ = (numColAlign_ - numCol_) * xDtypeSize_ / ubBlockSize_;
     // Multi-core split on A axis
     mPerCore_ = Ops::Base::CeilDiv(numRow_, totalCoreNum_);
     usedCoreNum_ = Ops::Base::CeilDiv(numRow_, mPerCore_);

@@ -406,8 +406,8 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::SetInputParams()
     numCol_ = numCol;
 
     OP_CHECK_IF((numRow_ == 0 || numCol_ == 0), // 任意维度的0校验掉
-        OP_LOGE(context_->GetNodeName(), "Input shape not support zero dim value in any axis, please check.",),
-        return GRAPH_FAILED);
+        OP_LOGE(context_->GetNodeName(), "Input shape not support zero dim value in any axis, please check."),
+        return ge::GRAPH_FAILED);
 
     // R-axis alignment
     numColAlign_ = Ops::Base::CeilAlign(numCol_, COL_ALIGN_NUM);
@@ -447,7 +447,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::GetShapeAttrsInfo()
     // Get vector/block sizes
     OP_LOGD(context_->GetNodeName(), "Enter GetShapeAttrsInfo.");
     uint64_t vecLength = Ops::Base::GetVRegSize(context_);
-    OP_CHECK_IF((vecLength <= 0),OP_LOGE(context, "Get vector Length failed, vector Length: %u",
+    OP_CHECK_IF((vecLength <= 0),OP_LOGE(context_, "Get vector Length failed, vector Length: %u",
         static_cast<uint32_t>(vecLength)), return ge::GRAPH_FAILED);
     vecLengthFP32_ = vecLength / FP32_SIZE;
     ubBlockSize_ = Ops::Base::GetUbBlockSize(context_);
