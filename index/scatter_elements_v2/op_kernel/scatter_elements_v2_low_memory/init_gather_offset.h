@@ -135,7 +135,7 @@ public:
                 auto hStart = i * 8;
                 auto hNums = (i == tasks ? taskLeft : 8);
                 auto offsetUbLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(int32_t)].template ReinterpretCast<int32_t>();
-                for (uint32_t j = 0; j < wNums; j++) {
+                for (uint32_t j = 0; j < hNums; j++) {
                     Adds(offsetUbLocal[j * hight], offsetUbLocalBase,(int32_t)(hStart + j), hight);
                     PipeBarrier<PIPE_V>();
                     // Muls(offsetUbLocal[j * hight], offsetUbLocal[j * hight], (int32_t)(sizeof(T)), hight);
