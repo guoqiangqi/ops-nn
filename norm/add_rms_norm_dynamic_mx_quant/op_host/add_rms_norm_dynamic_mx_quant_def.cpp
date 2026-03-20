@@ -114,7 +114,7 @@ public:
             .UnknownShapeFormat(formatND)
             .AutoContiguous();
         this->Output("rstd")
-            .ParamType(OPTIONAL)
+            .ParamType(REQUIRED)
             .DataType(rstdDataType)
             .Format(formatND)
             .UnknownShapeFormat(formatND)
