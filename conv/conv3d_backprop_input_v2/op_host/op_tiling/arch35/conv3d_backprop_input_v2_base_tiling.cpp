@@ -1148,11 +1148,6 @@ void Conv3DBackpropInputV2TilingArch35::PrintRunInfoData() {
        << " filterFormat: " << ge::TypeUtils::FormatToSerialString(runInfo_.filterFormat)
        << " yFormat: " << ge::TypeUtils::FormatToSerialString(runInfo_.yFormat);
     OP_LOGD(opName_, "runInfo Data: %s", ss.str().c_str());
-    std::stringstream ss1;
-    ss1 << " outBackpropFormat: " << ge::TypeUtils::FormatToSerialString(runInfo_.outBackpropFormat)
-       << " filterFormat: " << ge::TypeUtils::FormatToSerialString(runInfo_.filterFormat)
-       << " yFormat: " << ge::TypeUtils::FormatToSerialString(runInfo_.yFormat);
-    OP_LOGD(opName_, "runInfo Data: %s", ss1.str().c_str());
 }
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DBackpropInputV2TilingArch35, 102);
