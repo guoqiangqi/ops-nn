@@ -1142,6 +1142,8 @@ void Conv3DBackpropInputV2TilingArch35::PrintRunInfoData() {
        << " b_dtype_bytes: " << runInfo_.b_dtype_bytes
        << " c_dtype_bytes: " << runInfo_.c_dtype_bytes
        << " initOutputFlag: " << runInfo_.initOutputFlag
+       << " enRelu: " << static_cast<uint32_t>(runInfo_.enRelu)
+       << " quantMode: " << static_cast<uint32_t>(runInfo_.quantMode)
        << " outBackpropFormat: " << ge::TypeUtils::FormatToSerialString(runInfo_.outBackpropFormat)
        << " filterFormat: " << ge::TypeUtils::FormatToSerialString(runInfo_.filterFormat)
        << " yFormat: " << ge::TypeUtils::FormatToSerialString(runInfo_.yFormat);
