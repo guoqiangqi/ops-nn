@@ -258,6 +258,9 @@ __aicore__ inline uint64_t Align(uint64_t a, uint64_t b = 16)
 
 __aicore__ inline uint64_t FloorAlign(uint64_t a, uint64_t b = 16)
 {
+    if (b == 0) {
+        return a;
+    }
     return a / b * b;
 }
 
