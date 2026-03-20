@@ -90,6 +90,8 @@ public:
                 for (uint32_t j = 0; j < wNums; j++) {
                     Adds(offsetUbLocal[j * this->dimValueAlign], offsetUbLocalBase,(int32_t)(wStart + j), this->dimValueAlign);
                     PipeBarrier<PIPE_V>();
+                    Muls(offsetUbLocal[j * this->dimValueAlign], offsetUbLocal[j * this->dimValueAlign], (int32_t)(sizeof(T)), this->dimValueAlign);
+                    PipeBarrier<PIPE_V>();
                 }
                 PIPE_V_S();
                 uint32_t srcStride = (this->dimValueAlign - this->dimValue) / 8;
