@@ -444,7 +444,7 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
 
     auto platformInfoPtr = context_->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    std::string socVersion1 = ascendcPlatform.GetSocVersion();
+    platform_ascendc::SocVersion socVersion1 = ascendcPlatform.GetSocVersion();
     OP_LOGD(context_, "socVersion1 = %s, coreNum_ = %d", socVersion1, coreNum_);
 
     uint32_t ret = Ops::NN::QueryBank(
