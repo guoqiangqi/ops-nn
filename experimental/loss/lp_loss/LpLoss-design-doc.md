@@ -13,10 +13,10 @@
 LpLoss算子（TBE）实现路径和相关API路径  
 
 算子原型：
-/usr/local/Ascend/cann-8.5.0-beta.1/opp/built-in/op_impl/ai_core/tbe/impl/ops_legacy/dynamic/lp_loss.py 
+/usr/local/Ascend/cann-9.0.0-beta.1/opp/built-in/op_impl/ai_core/tbe/impl/ops_legacy/dynamic/lp_loss.py 
 
 算子信息库：
-/usr/local/Ascend/cann-8.5.0-beta.1/opp/built-in/op_impl/ai_core/tbe/config/ascend910b/aic-ascend910b-ops-info-legacy.json
+/usr/local/Ascend/cann-9.0.0-beta.1/opp/built-in/op_impl/ai_core/tbe/config/ascend910b/aic-ascend910b-ops-info-legacy.json
 
 
 

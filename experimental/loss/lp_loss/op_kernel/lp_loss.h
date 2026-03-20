@@ -34,8 +34,6 @@ public:
         ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
 
         this->pipe = pipeIn;
-        // MTE2->V 事件用于确保 DataCopy 完成再参与后续计算/调试打印
-        this->mte2EventId = static_cast<int32_t>(this->pipe->FetchEventID(AscendC::HardEvent::MTE2_V));
         this->reduction = tilingData->reduction;
         this->totalNum = tilingData->totalNum;
 
@@ -99,7 +97,9 @@ public:
         
         // 计算 Buffer 大小
         if constexpr (!AscendC::IsSameType<TYPE_X, float>::value) {
-            pipe->InitBuffer(calcBuf, this->tileDataNum * sizeof(float) * 4);
+            if (this->reduction != 0 || !AscendC::IsSameType<TYPE_X, half>::value) {
+                pipe->InitBuffer(calcBuf, this->tileDataNum * sizeof(float) * 4);
+            }
         } else {
             if (this->reduction != 0) {
                 pipe->InitBuffer(calcBuf, this->tileDataNum * sizeof(float) * 3);
@@ -138,11 +138,7 @@ private:
         AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->processDataNum * sizeof(TYPE_X)), 0, 0, 0};
         AscendC::DataCopyPadExtParams<TYPE_X> padParams{true, 0, 0, 0};
         AscendC::DataCopyPad(predictLocal, predictGm[progress * this->tileDataNum], copyParams, padParams);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(this->mte2EventId);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(this->mte2EventId);
         AscendC::DataCopyPad(labelLocal, labelGm[progress * this->tileDataNum], copyParams, padParams);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(this->mte2EventId);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(this->mte2EventId);
         inQueuePredict.EnQue(predictLocal);
         inQueueLabel.EnQue(labelLocal);
     }
@@ -162,22 +158,38 @@ private:
         AscendC::LocalTensor<float> reduceWork;
 
         if constexpr (!AscendC::IsSameType<TYPE_X, float>::value) {
-            tmpBuffer = calcBuf.template Get<float>();
-            AscendC::LocalTensor<float> val1 = tmpBuffer;
-            AscendC::LocalTensor<float> val2 = tmpBuffer[this->tileDataNum];
-            floatRes = tmpBuffer[this->tileDataNum * 2];
-            if (this->reduction != 0) {
+            if (this->reduction == 0) {
+                if constexpr (AscendC::IsSameType<TYPE_X, half>::value) {
+                    // F16 none 模式直接在原始类型上计算，减少 cast 和临时 buffer 开销。
+                    AscendC::Sub(yLocal, predictLocal, labelLocal, this->processDataNum);
+                    AscendC::Abs(yLocal, yLocal, this->processDataNum);
+                } else {
+                    tmpBuffer = calcBuf.template Get<float>();
+                    AscendC::LocalTensor<float> val1 = tmpBuffer;
+                    AscendC::LocalTensor<float> val2 = tmpBuffer[this->tileDataNum];
+                    floatRes = tmpBuffer[this->tileDataNum * 2];
+
+                    AscendC::Cast(val1, predictLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+                    AscendC::Cast(val2, labelLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+                    AscendC::Sub(floatRes, val1, val2, this->processDataNum);
+                    AscendC::Abs(floatRes, floatRes, this->processDataNum);
+                }
+            } else {
+                tmpBuffer = calcBuf.template Get<float>();
+                AscendC::LocalTensor<float> val1 = tmpBuffer;
+                AscendC::LocalTensor<float> val2 = tmpBuffer[this->tileDataNum];
+                floatRes = tmpBuffer[this->tileDataNum * 2];
                 sumBuf = tmpBuffer[this->tileDataNum * 3];
                 reduceWork = val1;
-            }
-            
-            // [关键修正] 初始化计算 Buffer 为 0，防止 padding 数据影响 ReduceSum
-            AscendC::Duplicate(floatRes, float(0), this->tileDataNum);
 
-            AscendC::Cast(val1, predictLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-            AscendC::Cast(val2, labelLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-            AscendC::Sub(floatRes, val1, val2, this->processDataNum);
-            AscendC::Abs(floatRes, floatRes, this->processDataNum);
+                // 初始化计算 Buffer，防止尾块未写区域影响 ReduceSum
+                AscendC::Duplicate(floatRes, float(0), this->tileDataNum);
+
+                AscendC::Cast(val1, predictLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+                AscendC::Cast(val2, labelLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+                AscendC::Sub(floatRes, val1, val2, this->processDataNum);
+                AscendC::Abs(floatRes, floatRes, this->processDataNum);
+            }
         } else {
             if (this->reduction == 0) {
                 AscendC::Sub(yLocal, predictLocal, labelLocal, this->processDataNum);
@@ -188,7 +200,7 @@ private:
                 sumBuf = tmpBuffer[this->tileDataNum];
                 reduceWork = tmpBuffer[this->tileDataNum * 2];
 
-                // [关键修正] 初始化计算 Buffer 为 0
+                // 初始化计算 Buffer，防止尾块未写区域影响 ReduceSum
                 AscendC::Duplicate(floatRes, float(0), this->tileDataNum);
 
                 AscendC::Sub(floatRes, predictLocal, labelLocal, this->processDataNum);
@@ -210,11 +222,13 @@ private:
             AscendC::Add(accum, accum, sumBuf, 1);
         } else {
             if constexpr (!AscendC::IsSameType<TYPE_X, float>::value) {
-                 if constexpr (AscendC::IsSameType<TYPE_X, half>::value) {
-                     AscendC::Cast(yLocal, floatRes, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-                 } else { 
-                     AscendC::Cast(yLocal, floatRes, AscendC::RoundMode::CAST_ROUND, this->processDataNum);
-                 }
+                if (this->reduction != 0 || !AscendC::IsSameType<TYPE_X, half>::value) {
+                    if constexpr (AscendC::IsSameType<TYPE_X, half>::value) {
+                        AscendC::Cast(yLocal, floatRes, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+                    } else {
+                        AscendC::Cast(yLocal, floatRes, AscendC::RoundMode::CAST_ROUND, this->processDataNum);
+                    }
+                }
             } else {
                 // float 且 reduction==0 直接使用 yLocal 结果
                 if (this->reduction != 0) {
@@ -266,8 +280,6 @@ private:
     AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQueueY;
     AscendC::TBuf<AscendC::QuePosition::VECCALC> calcBuf;
     AscendC::TBuf<AscendC::QuePosition::VECCALC> reduceAccumBuf; 
-    int32_t mte2EventId;
-
     AscendC::GlobalTensor<TYPE_X> predictGm, labelGm;
     AscendC::GlobalTensor<TYPE_Y> yGm;
 
