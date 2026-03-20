@@ -205,8 +205,7 @@ bool Conv3DDXV2InnerProductTiling::IsCapable()
         return false;
     }
 
-    // return true;
-    return runInfo_.groups == 1;
+    return true;
 }
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::DoOpTiling()
