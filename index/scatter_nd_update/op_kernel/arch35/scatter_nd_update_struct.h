@@ -69,5 +69,6 @@ public:
     int64_t maskNormBlockLen = 0;
     int64_t maskTailBlockLen = 0;
     int64_t isDeterminSimt = 0;
+    int64_t isNonContiguous = 0;
 };
 #endif

@@ -138,6 +138,7 @@ private:
     int64_t maskNormBlockLen_ = 0;
     int64_t maskTailBlockLen_ = 0;
     int64_t isDeterminSimt_ = 0;
+    bool isNonContiguous_ = false;
 
     const char* opName = "ScatterNdUpdate";
 };
