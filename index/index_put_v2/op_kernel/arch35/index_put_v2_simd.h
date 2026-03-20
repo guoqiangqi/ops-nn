@@ -261,14 +261,13 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX>::Process()
                 // if constexpr(IsSameType<TX, bool>::value || IsSameType<TX, int64_t>::value) {
                 //     CopyOut(valueLocal, ubRowOffset, inputGmTarget, curCols);
                 // } else {
-                    if constexpr (tilingData_.accumulateMode) {
+                    if (tilingData_.accumulateMode) {
                         // SetAtomicAdd<TX>();
                         CopyOut(valueLocal, ubRowOffset, inputGmTarget, curCols);
                         // SetAtomicNone();
                     } else {
                         CopyOut(valueLocal, ubRowOffset, inputGmTarget, curCols);
                     }
-                }
             }
 
             // FreeTensor 一次（与 DeQue 配对）
