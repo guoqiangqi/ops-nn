@@ -97,7 +97,7 @@ graph TD
 |-|-|-|-|-|-|
 |x|输入|float16、float32、int8、int32、uint8、bfloat16|NC1HWC0|最后一维须为 8 的倍数|待进行 ReluV3 计算的输入张量，公式中的 self|
 |y|输出|float16、float32、int8、int32、uint8、bfloat16|NC1HWC0|与 x 相同|ReLU 结果，y = max(x, 0)；dtype 与输入 x 保持一致|
-|mask|输出|uint1|ND|与 x 相同|比较掩码，x > 0 时该位为 1，否则为 0|
+|mask|输出|uint1|ND|与 x 相同|比较掩码，x > 0 时该位为 1，否则为 0（bit-packed 存储，8 个元素压缩为 1 字节）|
 
 #### 2.3.2 AscendC算子相关约束
 无
@@ -156,7 +156,7 @@ $$
 
 #### 3.2.2 kernel侧设计
 ##### 3.2.2.1 kernel侧实现描述
-kernel 侧采用 `TPipe` + `TQue` 手动管理 UB 的方式实现。dtype 由编译时注入的 `DTYPE_X` 宏决定，kernel 入口实例化 `ReluV3<DTYPE_X>` 模板类；`TILING_KEY_IS` 宏仅用于调度模式分发（空输入快速退出 vs 正常 tile 循环）。
+kernel 侧采用 `TPipe` + `TQue` 手动管理 UB 的方式实现。dtype 由编译时注入的 `DTYPE_X` 宏决定，kernel 入口实例化 `ReluV3<DTYPE_X>` 模板类；`TILING_KEY_IS` 宏仅用于调度模式分发（空输入快速退出 vs 正常 tile 循环）。`mask` 全链路按 `uint1` 语义实现，GM 侧按 bit-packed 方式写回（`ceil(N/8)` 字节）。
 每个 `ReluV3<T>` 模板类包含三个 UB 队列（`inputQueueX`、`outputQueueY`、`outputQueueMask`），以及用于 bfloat16/整型路径类型转换的 `tmpBuf0`，通过 `Process()` 方法驱动 tile 循环：
 **输出 y 数据流（ReLU 结果）：**
 $$
