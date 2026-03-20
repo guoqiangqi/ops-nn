@@ -1,0 +1,26 @@
+{
+  "op_name": "diagonal_copy",
+  "category": "math",
+  "description": "Returns a copy of the specified diagonal of the input tensor. The diagonal is extracted from the 2D planes defined by dim1 and dim2, with an optional offset from the main diagonal.",
+  "shape_info": {
+    "input_shapes": [
+      {
+        "name": "self",
+        "shape": [4, 5, 6],
+        "dtype": "float32"
+      }
+    ],
+    "output_shapes": [
+      {
+        "name": "output",
+        "shape": [4],
+        "dtype": "float32"
+      }
+    ]
+  },
+  "attributes": {
+    "offset": 0,
+    "dim1": 0,
+    "dim2": 1
+  }
+}

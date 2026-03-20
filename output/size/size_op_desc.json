@@ -1,0 +1,22 @@
+{
+  "op_name": "size",
+  "category": "math",
+  "description": "Return the size of a tensor as a list of integers. For an input tensor with shape [d_0, d_1, ..., d_n], returns [d_0, d_1, ..., d_n] as a list of int values.",
+  "shape_info": {
+    "input_shapes": [
+      {
+        "name": "self",
+        "shape": [4, 16, 256],
+        "dtype": "float32"
+      }
+    ],
+    "output_shapes": [
+      {
+        "name": "output",
+        "shape": [3],
+        "dtype": "int64"
+      }
+    ]
+  },
+  "attributes": {}
+}

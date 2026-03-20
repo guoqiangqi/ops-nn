@@ -1,0 +1,29 @@
+{
+  "op_name": "kl_div",
+  "category": "loss",
+  "description": "Kullback-Leibler divergence loss. Computes the KL divergence between input (log probabilities) and target (probabilities). Formula: kl_div(input, target) = target * (log(target) - input)",
+  "shape_info": {
+    "input_shapes": [
+      {
+        "name": "input",
+        "shape": [32, 10],
+        "dtype": "float32"
+      },
+      {
+        "name": "target",
+        "shape": [32, 10],
+        "dtype": "float32"
+      }
+    ],
+    "output_shapes": [
+      {
+        "name": "output",
+        "shape": [32, 10],
+        "dtype": "float32"
+      }
+    ]
+  },
+  "attributes": {
+    "reduction": "none"
+  }
+}

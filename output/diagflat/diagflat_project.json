@@ -1,0 +1,38 @@
+[
+    {
+        "op": "DiagflatCustom",
+        "language": "cpp",
+        "input_desc": [
+            {
+                "name": "self",
+                "param_type": "required",
+                "format": [
+                    "ND"
+                ],
+                "type": [
+                    "float"
+                ]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "output",
+                "param_type": "required",
+                "format": [
+                    "ND"
+                ],
+                "type": [
+                    "float"
+                ]
+            }
+        ],
+        "attr": [
+            {
+                "name": "offset",
+                "type": "int",
+                "default_value": 0,
+                "param_type": "optional"
+            }
+        ]
+    }
+]

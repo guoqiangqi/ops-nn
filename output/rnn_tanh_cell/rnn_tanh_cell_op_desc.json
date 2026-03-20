@@ -1,0 +1,47 @@
+{
+  "op_name": "rnn_tanh_cell",
+  "category": "activation",
+  "description": "RNN cell with tanh activation. Computes the next hidden state using the formula: h' = tanh(x @ W_ih^T + b_ih + hx @ W_hh^T + b_hh), where tanh(x) = (exp(x) - exp(-x)) / (exp(x) + exp(-x))",
+  "shape_info": {
+    "input_shapes": [
+      {
+        "name": "input",
+        "shape": [32, 256],
+        "dtype": "float32"
+      },
+      {
+        "name": "hx",
+        "shape": [32, 512],
+        "dtype": "float32"
+      },
+      {
+        "name": "w_ih",
+        "shape": [512, 256],
+        "dtype": "float32"
+      },
+      {
+        "name": "w_hh",
+        "shape": [512, 512],
+        "dtype": "float32"
+      },
+      {
+        "name": "b_ih",
+        "shape": [512],
+        "dtype": "float32"
+      },
+      {
+        "name": "b_hh",
+        "shape": [512],
+        "dtype": "float32"
+      }
+    ],
+    "output_shapes": [
+      {
+        "name": "hy",
+        "shape": [32, 512],
+        "dtype": "float32"
+      }
+    ]
+  },
+  "attributes": {}
+}

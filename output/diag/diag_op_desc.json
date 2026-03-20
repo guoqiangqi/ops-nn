@@ -1,0 +1,24 @@
+{
+  "op_name": "diag",
+  "category": "math",
+  "description": "Extracts diagonal elements from a 2-D tensor or creates a diagonal matrix from a 1-D tensor. If input is 1-D with shape [N], returns a 2-D square tensor with shape [N, N] where elements of input are placed on the diagonal. If input is 2-D with shape [M, N], returns a 1-D tensor containing the diagonal elements. The 'diagonal' parameter specifies which diagonal to use: 0 for main diagonal, positive values for upper diagonals, negative values for lower diagonals.",
+  "shape_info": {
+    "input_shapes": [
+      {
+        "name": "self",
+        "shape": [4],
+        "dtype": "float32"
+      }
+    ],
+    "output_shapes": [
+      {
+        "name": "output",
+        "shape": [4, 4],
+        "dtype": "float32"
+      }
+    ]
+  },
+  "attributes": {
+    "diagonal": 0
+  }
+}

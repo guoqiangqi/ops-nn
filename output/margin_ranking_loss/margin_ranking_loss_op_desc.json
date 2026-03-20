@@ -1,0 +1,35 @@
+{
+  "op_name": "margin_ranking_loss",
+  "category": "loss",
+  "description": "Margin Ranking Loss 计算两个输入张量之间的排名损失。对于每个样本，如果target为1，则期望input1 > input2；如果target为-1，则期望input1 < input2。损失计算公式为：loss = max(0, -target * (input1 - input2) + margin)",
+  "shape_info": {
+    "input_shapes": [
+      {
+        "name": "input1",
+        "shape": [64, 128],
+        "dtype": "float32"
+      },
+      {
+        "name": "input2",
+        "shape": [64, 128],
+        "dtype": "float32"
+      },
+      {
+        "name": "target",
+        "shape": [64, 128],
+        "dtype": "float32"
+      }
+    ],
+    "output_shapes": [
+      {
+        "name": "output",
+        "shape": [1],
+        "dtype": "float32"
+      }
+    ]
+  },
+  "attributes": {
+    "margin": 0.0,
+    "reduction": "mean"
+  }
+}

@@ -1,0 +1,50 @@
+[
+    {
+        "op": "DiagonalCopyCustom",
+        "language": "cpp",
+        "input_desc": [
+            {
+                "name": "x",
+                "param_type": "required",
+                "format": [
+                    "ND"
+                ],
+                "type": [
+                    "float"
+                ]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "y",
+                "param_type": "required",
+                "format": [
+                    "ND"
+                ],
+                "type": [
+                    "float"
+                ]
+            }
+        ],
+        "attr": [
+            {
+                "name": "offset",
+                "type": "int",
+                "default_value": 0,
+                "param_type": "optional"
+            },
+            {
+                "name": "dim1",
+                "type": "int",
+                "default_value": 0,
+                "param_type": "optional"
+            },
+            {
+                "name": "dim2",
+                "type": "int",
+                "default_value": 1,
+                "param_type": "optional"
+            }
+        ]
+    }
+]

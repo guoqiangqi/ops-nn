@@ -1,0 +1,27 @@
+{
+  "op_name": "reshape_as",
+  "category": "math",
+  "description": "Reshape the input tensor to have the same shape as the other tensor. Returns a tensor with the same data as self but with the same shape as other. The total number of elements must be the same.",
+  "shape_info": {
+    "input_shapes": [
+      {
+        "name": "self",
+        "shape": [2, 3, 4],
+        "dtype": "float32"
+      },
+      {
+        "name": "other",
+        "shape": [6, 4],
+        "dtype": "float32"
+      }
+    ],
+    "output_shapes": [
+      {
+        "name": "output",
+        "shape": [6, 4],
+        "dtype": "float32"
+      }
+    ]
+  },
+  "attributes": {}
+}

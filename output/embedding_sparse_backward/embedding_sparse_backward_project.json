@@ -1,0 +1,59 @@
+[
+    {
+        "op": "EmbeddingSparseBackwardCustom",
+        "language": "cpp",
+        "input_desc": [
+            {
+                "name": "grad_output",
+                "param_type": "required",
+                "format": [
+                    "ND"
+                ],
+                "type": [
+                    "float"
+                ]
+            },
+            {
+                "name": "indices",
+                "param_type": "required",
+                "format": [
+                    "ND"
+                ],
+                "type": [
+                    "int64"
+                ]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "grad_weight",
+                "param_type": "required",
+                "format": [
+                    "ND"
+                ],
+                "type": [
+                    "float"
+                ]
+            }
+        ],
+        "attr": [
+            {
+                "name": "num_weights",
+                "type": "int",
+                "param_type": "required"
+            },
+            {
+                "name": "padding_idx",
+                "type": "int",
+                "default_value": -1,
+                "param_type": "optional"
+            },
+            {
+                "name": "scale_grad_by_freq",
+                "type": "bool",
+                "default_value": false,
+                "param_type": "optional"
+            }
+        ]
+    }
+]

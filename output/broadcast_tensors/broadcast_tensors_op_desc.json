@@ -1,0 +1,24 @@
+{
+  "op_name": "broadcast_tensors",
+  "category": "math",
+  "description": "Broadcasts a list of tensors to a common shape following NumPy broadcasting rules. Each tensor in the input list is broadcasted to the same shape by adding dimensions of size 1 and expanding them to match the target shape. The output is a list of tensors all having the same shape.",
+  "shape_info": {
+    "input_shapes": [
+      {
+        "name": "tensors",
+        "shape": "Tensor[]",
+        "dtype": "float32",
+        "description": "List of input tensors to broadcast"
+      }
+    ],
+    "output_shapes": [
+      {
+        "name": "output_tensors",
+        "shape": "Tensor[]",
+        "dtype": "float32",
+        "description": "List of broadcasted tensors with common shape"
+      }
+    ]
+  },
+  "attributes": {}
+}

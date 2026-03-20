@@ -1,0 +1,22 @@
+{
+  "op_name": "alias_copy",
+  "category": "math",
+  "description": "alias_copy operator returns a copy of the input tensor (not a view). Mathematically: alias_copy(x) = x.clone()",
+  "shape_info": {
+    "input_shapes": [
+      {
+        "name": "self",
+        "shape": [32, 128],
+        "dtype": "float32"
+      }
+    ],
+    "output_shapes": [
+      {
+        "name": "output",
+        "shape": [32, 128],
+        "dtype": "float32"
+      }
+    ]
+  },
+  "attributes": {}
+}

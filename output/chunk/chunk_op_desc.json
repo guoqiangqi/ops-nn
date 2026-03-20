@@ -1,0 +1,25 @@
+{
+  "op_name": "chunk",
+  "category": "math",
+  "description": "Splits a tensor into a specified number of chunks along a given dimension. Each chunk is a view of the original tensor. The last chunk may be smaller if the dimension size is not evenly divisible by chunks.",
+  "shape_info": {
+    "input_shapes": [
+      {
+        "name": "self",
+        "shape": [8, 16, 32, 64],
+        "dtype": "float32"
+      }
+    ],
+    "output_shapes": [
+      {
+        "name": "chunks",
+        "shape": [[2, 16, 32, 64], [2, 16, 32, 64], [2, 16, 32, 64], [2, 16, 32, 64]],
+        "dtype": "float32"
+      }
+    ]
+  },
+  "attributes": {
+    "chunks": 4,
+    "dim": 0
+  }
+}

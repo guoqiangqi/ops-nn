@@ -1,0 +1,24 @@
+{
+  "op_name": "sym_stride",
+  "category": "math",
+  "description": "Returns the symbolic stride at the specified dimension of the input tensor. The stride represents the number of elements to skip to move to the next element along a dimension.",
+  "shape_info": {
+    "input_shapes": [
+      {
+        "name": "self",
+        "shape": [8, 16, 32, 64],
+        "dtype": "float32"
+      }
+    ],
+    "output_shapes": [
+      {
+        "name": "output",
+        "shape": [],
+        "dtype": "int64"
+      }
+    ]
+  },
+  "attributes": {
+    "dim": 0
+  }
+}

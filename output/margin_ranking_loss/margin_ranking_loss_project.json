@@ -1,0 +1,64 @@
+[
+    {
+        "op": "MarginRankingLossCustom",
+        "language": "cpp",
+        "input_desc": [
+            {
+                "name": "input1",
+                "param_type": "required",
+                "format": [
+                    "ND"
+                ],
+                "type": [
+                    "float"
+                ]
+            },
+            {
+                "name": "input2",
+                "param_type": "required",
+                "format": [
+                    "ND"
+                ],
+                "type": [
+                    "float"
+                ]
+            },
+            {
+                "name": "target",
+                "param_type": "required",
+                "format": [
+                    "ND"
+                ],
+                "type": [
+                    "float"
+                ]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "y",
+                "param_type": "required",
+                "format": [
+                    "ND"
+                ],
+                "type": [
+                    "float"
+                ]
+            }
+        ],
+        "attr": [
+            {
+                "name": "margin",
+                "param_type": "optional",
+                "type": "float",
+                "default_value": "0.0"
+            },
+            {
+                "name": "reduction",
+                "param_type": "optional",
+                "type": "string",
+                "default_value": "mean"
+            }
+        ]
+    }
+]

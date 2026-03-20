@@ -1,0 +1,38 @@
+[
+    {
+        "op": "BroadcastTensorsCustom",
+        "language": "cpp",
+        "input_desc": [
+            {
+                "name": "tensors",
+                "param_type": "required",
+                "format": [
+                    "ND"
+                ],
+                "type": [
+                    "float"
+                ]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "output_tensors",
+                "param_type": "required",
+                "format": [
+                    "ND"
+                ],
+                "type": [
+                    "float"
+                ]
+            }
+        ],
+        "attr": [
+            {
+                "name": "num_tensors",
+                "type": "int",
+                "default_value": 2,
+                "param_type": "required"
+            }
+        ]
+    }
+]

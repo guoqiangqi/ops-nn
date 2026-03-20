@@ -1,0 +1,22 @@
+{
+  "op_name": "alias",
+  "category": "math",
+  "description": "Returns a view of the input tensor without copying data. alias(x) = x - creates a view of the same tensor data with identical shape and values",
+  "shape_info": {
+    "input_shapes": [
+      {
+        "name": "x",
+        "shape": [16, 4096],
+        "dtype": "float32"
+      }
+    ],
+    "output_shapes": [
+      {
+        "name": "output",
+        "shape": [16, 4096],
+        "dtype": "float32"
+      }
+    ]
+  },
+  "attributes": {}
+}

@@ -1,0 +1,24 @@
+{
+  "op_name": "clone",
+  "category": "math",
+  "description": "clone(Tensor self, *, MemoryFormat? memory_format=None) -> Tensor - Returns a copy of the input tensor. The copy has the same size and data type as the original tensor. Creates a deep copy of the tensor, meaning the data is copied to a new memory location.",
+  "shape_info": {
+    "input_shapes": [
+      {
+        "name": "self",
+        "shape": [16, 256],
+        "dtype": "float32"
+      }
+    ],
+    "output_shapes": [
+      {
+        "name": "output",
+        "shape": [16, 256],
+        "dtype": "float32"
+      }
+    ]
+  },
+  "attributes": {
+    "memory_format": "None"
+  }
+}

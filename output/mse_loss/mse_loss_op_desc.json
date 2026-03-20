@@ -1,0 +1,29 @@
+{
+  "op_name": "mse_loss",
+  "category": "loss",
+  "description": "Mean Squared Error (MSE) loss between input and target tensors. Computes the element-wise squared difference between input and target, then computes the mean over all elements. Formula: mse_loss(input, target) = mean((input - target)^2)",
+  "shape_info": {
+    "input_shapes": [
+      {
+        "name": "input",
+        "shape": [32, 128],
+        "dtype": "float32"
+      },
+      {
+        "name": "target",
+        "shape": [32, 128],
+        "dtype": "float32"
+      }
+    ],
+    "output_shapes": [
+      {
+        "name": "output",
+        "shape": [],
+        "dtype": "float32"
+      }
+    ]
+  },
+  "attributes": {
+    "reduction": "mean"
+  }
+}

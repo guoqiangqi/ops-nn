@@ -1,0 +1,31 @@
+[
+    {
+        "op": "AliasCopyCustom",
+        "language": "cpp",
+        "input_desc": [
+            {
+                "name": "self",
+                "param_type": "required",
+                "format": [
+                    "ND"
+                ],
+                "type": [
+                    "float"
+                ]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "output",
+                "param_type": "required",
+                "format": [
+                    "ND"
+                ],
+                "type": [
+                    "float"
+                ]
+            }
+        ],
+        "attr": []
+    }
+]

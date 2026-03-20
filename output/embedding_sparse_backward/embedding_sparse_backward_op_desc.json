@@ -1,0 +1,31 @@
+{
+  "op_name": "embedding_sparse_backward",
+  "category": "optimizer",
+  "description": "Sparse backward pass for embedding layer. Computes gradients with respect to embedding weights using sparse tensor format. Accumulates gradients at the indices specified, which is more memory efficient for sparse updates in embedding training.",
+  "shape_info": {
+    "input_shapes": [
+      {
+        "name": "grad_output",
+        "shape": [256, 768],
+        "dtype": "float32"
+      },
+      {
+        "name": "indices",
+        "shape": [256],
+        "dtype": "int64"
+      }
+    ],
+    "output_shapes": [
+      {
+        "name": "grad_weight",
+        "shape": [50000, 768],
+        "dtype": "float32"
+      }
+    ]
+  },
+  "attributes": {
+    "num_weights": 50000,
+    "padding_idx": -1,
+    "scale_grad_by_freq": false
+  }
+}

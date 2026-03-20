@@ -1,0 +1,39 @@
+{
+  "op_name": "binary_cross_entropy_backward",
+  "category": "loss",
+  "description": "Computes the gradient of binary cross entropy loss between input 'self' and target 'target' with respect to 'self'. The binary cross entropy is defined as: -[target * log(self) + (1 - target) * log(1 - self)]. The gradient w.r.t. input is: grad_output * (self - target) / (self * (1 - self)) when reduction='none', or averaged/summed over all elements when reduction='mean' or 'sum'. If weight is provided, the gradient is multiplied by weight.",
+  "shape_info": {
+    "input_shapes": [
+      {
+        "name": "grad_output",
+        "shape": [64, 128],
+        "dtype": "float32"
+      },
+      {
+        "name": "self",
+        "shape": [64, 128],
+        "dtype": "float32"
+      },
+      {
+        "name": "target",
+        "shape": [64, 128],
+        "dtype": "float32"
+      },
+      {
+        "name": "weight",
+        "shape": [64, 128],
+        "dtype": "float32"
+      }
+    ],
+    "output_shapes": [
+      {
+        "name": "grad_input",
+        "shape": [64, 128],
+        "dtype": "float32"
+      }
+    ]
+  },
+  "attributes": {
+    "reduction": "mean"
+  }
+}

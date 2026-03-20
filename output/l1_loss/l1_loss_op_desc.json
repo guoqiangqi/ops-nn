@@ -1,0 +1,27 @@
+{
+  "op_name": "l1_loss",
+  "category": "loss",
+  "description": "L1 loss (Mean Absolute Error) calculates the mean of absolute differences between input and target tensors. Formula: l1_loss(input, target) = mean(|input - target|)",
+  "shape_info": {
+    "input_shapes": [
+      {
+        "name": "input",
+        "shape": [64, 128],
+        "dtype": "float32"
+      },
+      {
+        "name": "target",
+        "shape": [64, 128],
+        "dtype": "float32"
+      }
+    ],
+    "output_shapes": [
+      {
+        "name": "output",
+        "shape": [],
+        "dtype": "float32"
+      }
+    ]
+  },
+  "attributes": {}
+}

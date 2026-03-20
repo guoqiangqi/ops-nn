@@ -1,0 +1,7 @@
+/root/miniconda3/envs/py310/lib/python3.10/site-packages/torch_npu/dynamo/__init__.py:105: UserWarning: Register eager implementation for the 'npu' backend of dynamo, as torch_npu was not compiled with torchair.
+  warnings.warn(
+INFO - get env LANG = C.UTF-8
+ERROR - Evaluation error: ASCEND custom OPP directory not found: /root/autodl-tmp/xjh/opsProject/dev_thread_20260318_084923_2/output/diag/vendors/custom_nn
+==============================================================
+====                   start simulator                   =====
+==============================================================

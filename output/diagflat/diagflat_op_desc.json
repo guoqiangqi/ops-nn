@@ -1,0 +1,24 @@
+{
+  "op_name": "diagflat",
+  "category": "math",
+  "description": "Flattens the input tensor and creates a 2-D diagonal matrix with the flattened values on the diagonal. The offset parameter controls which diagonal to populate: offset=0 is the main diagonal, offset>0 is above the main diagonal, offset<0 is below.",
+  "shape_info": {
+    "input_shapes": [
+      {
+        "name": "self",
+        "shape": [4, 3],
+        "dtype": "float32"
+      }
+    ],
+    "output_shapes": [
+      {
+        "name": "output",
+        "shape": [12, 12],
+        "dtype": "float32"
+      }
+    ]
+  },
+  "attributes": {
+    "offset": 0
+  }
+}

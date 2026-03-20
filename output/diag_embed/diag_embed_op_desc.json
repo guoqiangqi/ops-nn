@@ -1,0 +1,26 @@
+{
+  "op_name": "diag_embed",
+  "category": "math",
+  "description": "Creates a diagonal matrix from a 1D input tensor. Places the input vector along the diagonal specified by offset in a 2D matrix. The diagonal is placed along dimensions dim1 and dim2 of the output tensor.",
+  "shape_info": {
+    "input_shapes": [
+      {
+        "name": "self",
+        "shape": [128],
+        "dtype": "float32"
+      }
+    ],
+    "output_shapes": [
+      {
+        "name": "output",
+        "shape": [128, 128],
+        "dtype": "float32"
+      }
+    ]
+  },
+  "attributes": {
+    "offset": 0,
+    "dim1": -2,
+    "dim2": -1
+  }
+}

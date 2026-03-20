@@ -1,0 +1,24 @@
+{
+  "op_name": "contiguous",
+  "category": "math",
+  "description": "Returns a contiguous in-memory tensor containing the same data as self tensor. If self tensor is already contiguous, this function returns the self tensor. Otherwise, it returns a copy of the self tensor with memory arranged in contiguous order.",
+  "shape_info": {
+    "input_shapes": [
+      {
+        "name": "x",
+        "shape": [64, 128],
+        "dtype": "float32"
+      }
+    ],
+    "output_shapes": [
+      {
+        "name": "output",
+        "shape": [64, 128],
+        "dtype": "float32"
+      }
+    ]
+  },
+  "attributes": {
+    "memory_format": "contiguous_format"
+  }
+}

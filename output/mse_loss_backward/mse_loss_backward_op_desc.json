@@ -1,0 +1,34 @@
+{
+  "op_name": "mse_loss_backward",
+  "category": "loss",
+  "description": "Computes the gradient of MSE (Mean Squared Error) loss with respect to the input. MSE loss is defined as mean((input - target)^2). The backward pass computes grad_input = 2 * grad_output * (input - target) / reduction_factor, where reduction_factor depends on the reduction mode: 'mean' uses numel(input), 'sum' uses 1, and 'none' passes grad_output directly.",
+  "shape_info": {
+    "input_shapes": [
+      {
+        "name": "grad_output",
+        "shape": [32, 128],
+        "dtype": "float32"
+      },
+      {
+        "name": "input",
+        "shape": [32, 128],
+        "dtype": "float32"
+      },
+      {
+        "name": "target",
+        "shape": [32, 128],
+        "dtype": "float32"
+      }
+    ],
+    "output_shapes": [
+      {
+        "name": "grad_input",
+        "shape": [32, 128],
+        "dtype": "float32"
+      }
+    ]
+  },
+  "attributes": {
+    "reduction": "mean"
+  }
+}
