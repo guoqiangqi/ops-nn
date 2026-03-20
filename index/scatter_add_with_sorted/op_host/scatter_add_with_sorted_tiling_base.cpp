@@ -98,7 +98,7 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::GetShapeAttrsInfo()
                         OP_LOGE(opName, "update shape check failed."), return ge::GRAPH_FAILED);
     }
 
-    auto pos = context_->GetInputShape(POS_IDX);
+    auto pos = context_->GetOptionalInputShape(POS_IDX);
     if (pos != nullptr) {
         auto posShape = pos->GetStorageShape();
         OP_CHECK_IF(static_cast<uint64_t>(posShape.GetShapeSize()) != indicesNum_,
