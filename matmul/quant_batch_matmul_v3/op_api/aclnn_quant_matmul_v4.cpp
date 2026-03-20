@@ -1185,6 +1185,22 @@ static inline bool TensorContiguousProcess(const aclTensor *&contiguousTensor, b
     return true;
 }
 
+static inline bool ForceTensorContiguousProcess(const aclTensor *&tensor, aclOpExecutor *executor) {
+    if (tensor == nullptr) {
+        OP_LOGD("QuantMatmul no need to force contiguous process.");
+        return true;
+    }
+    bool isNZTensor = static_cast<ge::Format>(
+        ge::GetPrimaryFormat(tensor->GetStorageFormat())) == op::Format::FORMAT_FRACTAL_NZ;
+    auto storageShape = tensor->GetStorageShape();
+    tensor = l0op::Contiguous(tensor, executor);
+    if (isNZTensor && tensor != nullptr) {
+        tensor->SetStorageShape(storageShape);
+    }
+    CHECK_RET(tensor != nullptr, false);
+    return true;
+}
+
 static aclnnStatus SpecialOutputProcess(const aclTensor *x1, const aclTensor *x2, const aclTensor *out,
                                         const aclTensor *&matmulRet, aclOpExecutor* executor) {
     // we have to reshape for case which x1 and x2 are 2 dims and out is 3 dims, otherwise, viewcopy will fail
@@ -1671,14 +1687,12 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor man
     bool isA4W4 = false;
     ret = PreMatmulCalcProcess(mandatoryTensors, optionalTensors, boolsTrans, isA4W4, out, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    bool biasTransposeValue = false;
-    CHECK_RET(TensorContiguousProcess(bias, biasTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
-    bool scaleTransposeValue = false;
- 	CHECK_RET(TensorContiguousProcess(scale, scaleTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
- 	bool offsetTransposeValue = false;
- 	CHECK_RET(TensorContiguousProcess(offset, offsetTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
- 	bool perTokenScaleTransposeValue = false;
- 	CHECK_RET(TensorContiguousProcess(pertokenScaleOptional, perTokenScaleTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(ForceTensorContiguousProcess(x1, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(ForceTensorContiguousProcess(x2, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(ForceTensorContiguousProcess(bias, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(ForceTensorContiguousProcess(scale, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(ForceTensorContiguousProcess(offset, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(ForceTensorContiguousProcess(pertokenScaleOptional, executor), ACLNN_ERR_INNER_NULLPTR);
     auto reformatedX1 = SetTensorToNDFormat(x1);
     const aclTensor* reformatedX2 = x2;
     ret = SetReformtedX2(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
