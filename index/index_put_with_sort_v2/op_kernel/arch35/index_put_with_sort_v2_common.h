@@ -30,7 +30,7 @@ constexpr static AscendC::MicroAPI::CastTrait castTraitFloatTo16 = {
     AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
 
 template <typename PARAM_T>
-__aicore__ inline void CopyIn( const LocalTensor<PARAM_T>& dstTensor, const GlobalTensor<PARAM_T>& srcTensor, int64_t dataLen)
+__aicore__ inline void CopyIn(const LocalTensor<PARAM_T>& dstTensor, const GlobalTensor<PARAM_T>& srcTensor, int64_t dataLen)
 {
     DataCopyExtParams copyParams = {
         static_cast<uint16_t>(1), static_cast<uint32_t>(dataLen * sizeof(PARAM_T)), static_cast<uint32_t>(0),
@@ -50,8 +50,11 @@ __aicore__ inline void CopyOut(const GlobalTensor<PARAM_T>& dstTensor, const Loc
 }
 
 template<bool IS_CAST, typename SELF_TYPE, typename CAST_TYPE>
-__aicore__ inline void GetSumValue ( __local_mem__ SELF_TYPE* valueAddr, __local_mem__ SELF_TYPE* valueSumAddr, __local_mem__ CAST_TYPE* castSumAddr, 
+__aicore__ inline void GetSumValue (LocalTensor<SELE_TYPE>& valueLocal, LocalTensor<SELE_TYPE>& valueSumLocal, LocalTensor<CAST_TYPE>& castLocal, 
     int64_t colLen, uint32_t vfLen, uint16_t loopCnt) {
+    __local_mem__ SELF_TYPE* valueAddr = (__ubuf__ SELF_TYPE*)valueLocal.GetPhyAddr();
+    __local_mem__ SELF_TYPE* valueSumAddr = (__ubuf__ SELF_TYPE*)valueSumLocal.GetPhyAddr();
+    __local_mem__ CAST_TYPE* castSumAddr;
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::RegTensor<SELF_TYPE> valueReg;
@@ -85,8 +88,10 @@ __aicore__ inline void GetSumValue ( __local_mem__ SELF_TYPE* valueAddr, __local
 }
 
 template<typename SELF_TYPE, typename CAST_TYPE>
-__aicore__ inline void CastSumValue ( __local_mem__ SELF_TYPE* valueSumAddr, __local_mem__ CAST_TYPE* castSumAddr, 
+__aicore__ inline void CastSumValue (LocalTensor<SELE_TYPE>& valueSumLocal, LocalTensor<CAST_TYPE>& castLocal, 
     int64_t colLen, uint32_t vfLen, uint16_t loopCnt) {
+    __local_mem__ SELF_TYPE* valueSumAddr = (__ubuf__ SELF_TYPE*)valueSumLocal.GetPhyAddr();
+    __local_mem__ CAST_TYPE* castSumAddr;
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::RegTensor<SELF_TYPE> valueSumReg;
