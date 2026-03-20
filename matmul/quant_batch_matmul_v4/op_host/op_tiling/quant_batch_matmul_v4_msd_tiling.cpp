@@ -133,7 +133,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeDtype()
     inputParams_.bDtype = context_->GetInputDesc(X2_IDX)->GetDataType();
     inputParams_.perTokenScaleDtype = context_->GetOptionalInputDesc(X1_SCALE_IDX)->GetDataType();
     inputParams_.scaleDtype = context_->GetOptionalInputDesc(X2_SCALE_IDX)->GetDataType();
-    yOffsetDtype = context_->GetOptionalInputDesc(Y_OFFSET_IDX)->GetDataType();
+    auto yOffsetDtype = context_->GetOptionalInputDesc(Y_OFFSET_IDX)->GetDataType();
     inputParams_.cDtype = context_->GetOutputDesc(Y_OUTPUT_IDX)->GetDataType();
     OP_TILING_CHECK(actualADtype != ge::DT_INT8,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,"Input dtype of x1 should be int8, actual dtype is %s",

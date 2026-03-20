@@ -81,7 +81,6 @@ private:
     gert::TilingContext* context;
     QuantBatchMatmulV4QuantType antiQuantType;
     uint64_t actualMSize;
-    ge::DataType yOffsetDtype;
 };
 }   // namespace optiling
 #endif  // QUANT_BATCH_MATMUL_V4_MSD_TILING_H
