@@ -137,9 +137,10 @@ aclnnStatus aclnnMatmulCompressGetWorkspaceSize(const aclTensor* x, const aclTen
 
     const aclTensor *xNZReshape = PreProcessX(xNZ, uniqueExecutor.get());
     const aclTensor *weightNZ = PreProcessWeight(weight, op::Format::FORMAT_FRACTAL_NZ, uniqueExecutor.get());
-
+    auto biasContiguous = l0op::Contiguous(bias, uniqueExecutor.get());
+    
     // 调用MatmulCompress算子Kernel
-    auto outC = l0op::MatmulCompress(xNZReshape, weightNZ, bias, compressIndex, false, true, 8, 8, uniqueExecutor.get());
+    auto outC = l0op::MatmulCompress(xNZReshape, weightNZ, biasContiguous, compressIndex, false, true, 8, 8, uniqueExecutor.get());
     CHECK_RET(outC != nullptr, ACLNN_ERR_INNER_NULLPTR);
     const aclTensor *outCReshape = PostProcessC(outC, uniqueExecutor.get());
 
