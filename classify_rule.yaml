@@ -207,6 +207,7 @@ ops-nn:
       - matmul/mat_mul_v3/op_kernel/mat_mul_unaligned_sc_splitk_kernel_gm_to_l1.h
       - matmul/quant_batch_matmul_v3/op_kernel/quant_batch_matmul_v3_init_output.h
       - matmul/quant_batch_matmul_v3/op_kernel/quant_batch_matmul_v3.h
+      - matmul/quant_batch_matmul_v4/op_host/quant_batch_matmul_v4_def.cpp
       - matmul/transpose_batch_mat_mul/op_kernel/pp_matmul_ein_sum_kernel.h
       - optim/apply_adam_w/op_kernel/arch35/apply_adam_w_dag.h
       - optim/apply_adam_w/op_kernel/arch35/apply_adam_w_tiling_key.h
