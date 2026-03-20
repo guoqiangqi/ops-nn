@@ -355,7 +355,7 @@ public:
             offsetGmStart += 32 * 128 * sizeof(uint32_t) * 4;
             offsetGmStart += 128 * 128 * sizeof(uint32_t) * 3;
             offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, hight, hightAlign);
+            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
             initGatherOffset.SetCoreNums(this->coreNums);
             initGatherOffset.ProcessTransposeBackward();
 
