@@ -70,48 +70,63 @@ $$
 
 ```mermaid
 flowchart TD
-    A[算子入口] --> B[读取输入shape和dtype]
-    B --> C{dtype校验}
-    C -->|合法| D[按ELEWISE模式分类输入]
-    C -->|非法| Z[参数报错]
-    D --> E[获取variable shape]
-    E --> F[创建placeholder]
-    F --> G[进入compute]
-    G --> H{输入是否为FP16且支持FP32 vexp}
-    H -->|是| I[输入先转FP32]
-    H -->|否| J[保持当前输入dtype]
-    I --> K[vmaxs得到positive_part]
-    J --> K
-    K --> L[vmins得到negative_part]
-    L --> M[vmuls得到pos_to_neg]
-    M --> N{是否为FP32且平台不支持FP32 vexp}
-    N -->|是| O[将positive_part转FP16]
-    N -->|是| P[将pos_to_neg转FP16]
-    N -->|是| Q[将negative_part转FP16]
-    N -->|否| R[保持当前计算dtype]
-    O --> S[vexp计算exp_pos]
-    P --> S
-    Q --> T[vexp计算exp_neg]
+    A[算子入口 softplus] --> B[check_op_params校验输入输出和kernel_name]
+    B --> C[读取x的dtype并转小写]
+    C --> D{dtype是否属于bfloat16、float16、float32}
+    D -->|否| Z[check_dtype报错]
+    D -->|是| E[按ELEWISE模式对x分类]
+    E --> F[初始化schedules和tensors]
+    F --> G[遍历每个分类后的输入]
+    G --> H[进入tbe.compute上下文]
+    H --> I[获取variable shape]
+    I --> J[创建placeholder input_data dtype为x_dtype]
+    J --> K[进入softplus_compute]
+    K --> L[读取input_x.dtype到dtype]
+    L --> M{dtype是否为float16且支持float32 vexp}
+    M -->|是| N[input_x先cast到float32]
+    M -->|否| O[保持input_x不变]
+    N --> P[vmaxs得到positive_part]
+    O --> P
+    P --> Q[vmins得到negative_part]
+    P --> R[vmuls得到pos_to_neg]
+    Q --> S{原始dtype是否为float32且平台不支持float32 vexp}
     R --> S
-    R --> T
-    S --> U[vadds得到exp_add_one]
-    U --> V[vlog得到log_pos]
-    V --> W[vadd得到res_positive]
-    T --> X[vadds得到add_one]
-    X --> Y[vlog得到res_negative]
-    W --> AA[cast res_positive到FP32]
-    Y --> AB[cast res_negative到FP32]
-    AA --> AC[vadd得到res_tmp]
-    AB --> AC
-    AC --> AD[vadds减去ln2]
-    AD --> AE{原始输入是否为FP16}
-    AE -->|是| AF[结果转回FP16]
-    AE -->|否| AG[保持当前dtype输出]
-    AF --> AH[加入tensor_list]
-    AG --> AH[加入tensor_list]
-    AH --> AI[auto schedule]
-    AI --> AJ[加入schedules]
-    AJ --> AK[调用tbe build生成算子]
+    S -->|是| T[positive_part cast到float16]
+    T --> U[pos_to_neg cast到float16]
+    U --> V[negative_part cast到float16]
+    V --> W[vexp计算exp_pos]
+    W --> X[vadds得到exp_add_one]
+    X --> Y[vlog得到log_pos]
+    Y --> Z1[vadd得到res_positive]
+    V --> Z2[vexp计算exp_neg]
+    Z2 --> Z3[vadds得到add_one]
+    Z3 --> Z4[vlog得到res_negative]
+    S -->|否| AA[vexp计算exp_pos]
+    AA --> AB[vadds得到exp_add_one]
+    AB --> AC[vlog得到log_pos]
+    AC --> AD[vadd得到res_positive]
+    Q --> AE[vexp计算exp_neg]
+    AE --> AF[vadds得到add_one]
+    AF --> AG[vlog得到res_negative]
+    Z1 --> AH[res_positive和res_negative cast到float32]
+    AD --> AH
+    Z4 --> AH[res_negative cast到float32]
+    AG --> AH
+    AH --> AL[vadd得到res_tmp]
+    AL --> AN[vadds加上NEG_LN_2得到res]
+    AN --> AO{原始dtype是否为float16}
+    AO -->|是| AP[res cast到float16]
+    AO -->|否| AQ[保持res不变]
+    AP --> AR[返回res]
+    AQ --> AR
+    AR --> AX[将input_data和res加入tensors]
+    AX --> AY[退出tbe.compute上下文]
+    AY --> AZ[进入tvm.target.cce上下文]
+    AZ --> BA[auto_schedule得到sch]
+    BA --> BB[加入schedules]
+    BB --> BC{是否还有分类输入}
+    BC -->|是| G
+    BC -->|否| BD[汇总config name和tensor_list并调用tbe.build]
 ```
 
 ---
@@ -233,37 +248,51 @@ TilingKey 按数据类型和实现分支进行规划：
 
 ```mermaid
 flowchart TD
-    A[Kernel入口] --> B[读取tiling参数]
+  A[Kernel入口] --> B[读取tiling参数]
     B --> C[计算本核偏移和长度]
     C --> D[初始化流水线和双缓冲]
     D --> E{是否还有tile}
     E -->|否| Z[Kernel退出]
     E -->|是| F[CopyIn搬运输入]
-    F --> G{输入dtype分支}
-    G -->|BF16或FP16| H[Cast到FP32]
-    G -->|FP32| I[保持FP32输入]
-    H --> J[Max得到positive_part]
-    I --> J
-    J --> K[Min得到negative_part]
-    K --> L[Mul得到pos_to_neg]
-    L --> M[Exp计算exp_pos]
-    M --> N[Add得到exp_add_one]
-    N --> O[Log得到log_pos]
-    O --> P[Add得到res_positive]
-    K --> Q[Exp计算exp_neg]
-    Q --> R[Add得到add_one]
-    R --> S[Log得到res_negative]
-    P --> T[Add合并两路结果]
-    S --> T
-    T --> U[Add减去ln2修正]
-    U --> V{是否需要降精度}
-    V -->|是| W[Cast回BF16或FP16]
-    V -->|否| X[保持FP32结果]
-    W --> Y[CopyOut回写输出]
-    X --> Y[CopyOut回写输出]
-    Y --> AA[切换buffer]
-    AA --> AB[处理下一tile]
-    AB --> E
+    F --> G[读取输入dtype]
+    G --> H{是否为float16且支持float32 exp}
+    H -->|是| I[输入先Cast到FP32]
+    H -->|否| J[保持当前输入dtype]
+    I --> K[Max得到positive_part]
+    J --> K
+    K --> L[Min得到negative_part]
+    L --> M[Mul得到pos_to_neg]
+    M --> N{是否为float32且不支持float32 exp}
+    N -->|是| O[将positive_part、pos_to_neg、negative_part转为FP16]
+    O --> P[Exp计算exp_pos]
+    P --> Q[Add得到exp_add_one]
+    Q --> R[Log得到log_pos]
+    R --> S[Add得到res_positive]
+    O --> T[Exp计算exp_neg]
+    T --> U[Add得到add_one]
+    U --> V[Log得到res_negative]
+    N -->|否| W[按当前计算dtype继续]
+    W --> X[Exp计算exp_pos]
+    X --> Y[Add得到exp_add_one]
+    Y --> AA[Log得到log_pos]
+    AA --> AB[Add得到res_positive]
+    W --> AC[Exp计算exp_neg]
+    AC --> AD[Add得到add_one]
+    AD --> AE[Log得到res_negative]
+    S --> AF[res_positive Cast到FP32]
+    AB --> AF
+    V --> AG[res_negative Cast到FP32]
+    AE --> AG
+    AF --> AH[Add得到res_tmp]
+    AG --> AH
+    AH --> AI[Add减去ln2修正]
+    AI --> AJ{原始dtype是否为float16}
+    AJ -->|是| AK[Cast回FP16]
+    AJ -->|否| AL[保持当前结果dtype]
+    AK --> AM[CopyOut回写输出]
+    AL --> AM[CopyOut回写输出]
+    AM --> AN[处理下一tile]
+    AN --> E
 ```
 
 
