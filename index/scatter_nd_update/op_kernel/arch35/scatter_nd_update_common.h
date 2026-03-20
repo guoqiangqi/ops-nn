@@ -20,7 +20,7 @@
 #include "../inc/load_store_utils.h"
 #include "scatter_nd_update_struct.h"
 #include "indices_sort_utils.h"
-
+#include "op_kernel/math_util.h"
 namespace ScatterNdUpdate {
 using namespace AscendC;
 
