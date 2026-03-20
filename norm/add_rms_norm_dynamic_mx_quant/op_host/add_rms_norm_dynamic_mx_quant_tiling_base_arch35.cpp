@@ -366,10 +366,15 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::SetInputParams()
 ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::GetShapeAttrsInfo()
 {
     // Get vector/block sizes
-    vecLengthFP32_ = Ops::Base::GetVRegSize(context_) / FP32_SIZE;
-    ubBlockSize_ = Ops::Base::GetUbBlockSize(context_);
-
     OP_LOGD(context_->GetNodeName(), "Enter GetShapeAttrsInfo.");
+    uint64_t vecLength = Ops::Base::GetVRegSize(context_);
+    OP_CHECK_IF((vecLength <= 0),OP_LOGE(context, "Get vector Length failed, vector Length: %u",
+        static_cast<uint32_t>(vecLength)), return ge::GRAPH_FAILED);
+    vecLengthFP32_ = vecLength / FP32_SIZE;
+    ubBlockSize_ = Ops::Base::GetUbBlockSize(context_);
+    OP_CHECK_IF((ubBlockSize_ <= 0), OP_LOGE(context_, "Get block Size failed, block size: %u",
+        static_cast<uint32_t>(ubBlockSize_)), return ge::GRAPH_FAILED);
+
     OP_CHECK_IF(!CheckShapeNull(), OP_LOGE(context_->GetNodeName(), "Required input is null."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckOptionalInput(), OP_LOGE(context_->GetNodeName(), "Optional input check failed."),
                 return ge::GRAPH_FAILED);
@@ -388,14 +393,21 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::GetShapeAttrsInfo()
 ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::GetPlatformInfo()
 {
     OP_LOGD(context_->GetNodeName(), "Enter GetPlatformInfo.");
-    if (context_->GetCompileInfo() == nullptr) {
-        OP_LOGD(context_->GetNodeName(), "CompileInfo is null, will re-get later.");
-        needGetCompileInfo_ = true;
+
+    auto platformInfo = context_->GetPlatformInfo();
+    auto compileInfoPtr = reinterpret_cast<const AddRmsNormDynamicMxQuantCompileInfo*>(context_->GetCompileInfo());
+    OP_CHECK_IF(compileInfoPtr == nullptr, 
+                OP_LOGE(context_->GetNodeName(), "compile info is null"), return ge::GRAPH_FAILED);
+
+    if (platformInfo != nullptr) {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+        totalCoreNum_ = ascendcPlatform.GetCoreNumAiv();
+        uint64_t ubSizePlatForm;
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
+        maxUbSize_ = ubSizePlatForm;
     } else {
-        auto compileInfo = reinterpret_cast<const AddRmsNormDynamicMxQuantCompileInfo*>(context_->GetCompileInfo());
-        totalCoreNum_ = compileInfo->totalCoreNum;
-        maxUbSize_ = compileInfo->totalUbSize;
-        needGetCompileInfo_ = false;
+        totalCoreNum_ = compileInfoPtr->totalCoreNum;
+        maxUbSize_ = compileInfoPtr->totalUbSize;
     }
     return ge::GRAPH_SUCCESS;
 }

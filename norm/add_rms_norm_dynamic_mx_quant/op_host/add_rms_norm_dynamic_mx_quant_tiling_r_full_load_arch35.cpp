@@ -119,11 +119,6 @@ bool AddRmsNormDynamicMxQuantRFullLoadTiling::IsCapable()
 ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::DoOpTiling()
 {
     OP_LOGD(context_->GetNodeName(), "Enter DoOpTiling.");
-    if (needGetCompileInfo_) {
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-        totalCoreNum_ = ascendcPlatform.GetCoreNumAiv();
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, maxUbSize_);
-    }
 
     // Multi-core split on A axis
     mPerCore_ = Ops::Base::CeilDiv(numRow_, totalCoreNum_);
