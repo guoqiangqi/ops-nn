@@ -198,15 +198,20 @@ PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern1_BasicTransp
 {
     auto graph_builder = es::EsGraphBuilder("QuantBatchMatmulV4Transpose_Pattern1");
     auto [x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table] = graph_builder.CreateInputs<10>();
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1, false, false);
+    
+    auto transpose_x2 = es::Transpose(x2);
+    auto transpose_x2_scale = es::Transpose(x2_scale);
+    
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, transpose_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1, false, false);
+    
     std::vector<es::EsTensorHolder> outputs = {quant_bmmv4};
-    auto transpose1 = es::Transpose(x2);
-    auto transpose2 = es::Transpose(x2_scale);
     auto graph = graph_builder.BuildAndReset(outputs);
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
+    
     pattern->CaptureTensor({*quant_bmmv4.GetProducer(), 0})
-           .CaptureTensor({*x2.GetProducer(), 0})
-           .CaptureTensor({*x2_scale.GetProducer(), 0});
+           .CaptureTensor({*transpose_x2.GetProducer(), 0})
+           .CaptureTensor({*transpose_x2_scale.GetProducer(), 0});
+    
     return pattern;
 }
 
@@ -214,15 +219,21 @@ PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern2_TransposeWi
 {
     auto graph_builder = es::EsGraphBuilder("QuantBatchMatmulV4Transpose_Pattern2");
     auto [x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table] = graph_builder.CreateInputs<10>();
-    auto transpose_x2 = true;
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1, false, transpose_x2);
+    
+    auto transpose_x2 = es::Transpose(x2);
+    auto reshape_x2_scale = es::Reshape(x2_scale, {-1, -1});
+    
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, reshape_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1, false, false);
+    
     std::vector<es::EsTensorHolder> outputs = {quant_bmmv4};
     auto graph = graph_builder.BuildAndReset(outputs);
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
+    
     pattern->CaptureTensor({*quant_bmmv4.GetProducer(), 0})
-           .CaptureTensor({*x2.GetProducer(), 0})
-           .CaptureTensor({*x2_scale.GetProducer(), 0})
-           .CaptureTensor({*x2.GetProducer(), 0});
+           .CaptureTensor({*transpose_x2.GetProducer(), 0})
+           .CaptureTensor({*reshape_x2_scale.GetProducer(), 0})
+           .CaptureTensor({*x2_scale.GetProducer(), 0});
+    
     return pattern;
 }
 
@@ -230,17 +241,27 @@ PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern3_PackGatherS
 {
     auto graph_builder = es::EsGraphBuilder("QuantBatchMatmulV4Transpose_Pattern3");
     auto [x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table] = graph_builder.CreateInputs<10>();
-    auto transpose_x2 = true;
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1, false, transpose_x2);
+    
+    auto transpose_x2 = es::Transpose(x2);
+    
+    auto shape_x2_scale = es::Shape(x2_scale);
+    auto gather_x2_scale = es::Gather(shape_x2_scale, 0);
+    auto pack_x2_scale = es::Pack({gather_x2_scale, x2_scale}, 0);
+    auto reshape_x2_scale = es::Reshape(pack_x2_scale, {-1, -1});
+    
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, reshape_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1, false, false);
+    
     std::vector<es::EsTensorHolder> outputs = {quant_bmmv4};
     auto graph = graph_builder.BuildAndReset(outputs);
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
+    
     pattern->CaptureTensor({*quant_bmmv4.GetProducer(), 0})
-           .CaptureTensor({*x2.GetProducer(), 0})
-           .CaptureTensor({*x2_scale.GetProducer(), 0})
-           .CaptureTensor({*x2.GetProducer(), 0})
-           .CaptureTensor({*x2.GetProducer(), 0})
-           .CaptureTensor({*x2.GetProducer(), 0});
+           .CaptureTensor({*transpose_x2.GetProducer(), 0})
+           .CaptureTensor({*reshape_x2_scale.GetProducer(), 0})
+           .CaptureTensor({*pack_x2_scale.GetProducer(), 0})
+           .CaptureTensor({*gather_x2_scale.GetProducer(), 0})
+           .CaptureTensor({*shape_x2_scale.GetProducer(), 0});
+    
     return pattern;
 }
 
@@ -273,56 +294,34 @@ bool QuantBatchMatmulV4TransposeFusionPass::MeetRequirements(const std::unique_p
         return false;
     }
     
-    size_t captured_count = match_result->GetMatchedNodes().size();
-    if (captured_count == 3) {
-        NodeIo x2_scale_node;
-        if (match_result->GetCapturedTensor(kX2ScaleCaptureIdx, x2_scale_node) != SUCCESS) {
-            OPS_LOG_D(kPassName.c_str(), "get x2_scale node failed");
-            return false;
-        }
-    } else if (captured_count == 4) {
-        NodeIo transpose_node;
-        if (match_result->GetCapturedTensor(kTransposeCaptureIdx, transpose_node) != SUCCESS) {
-            OPS_LOG_D(kPassName.c_str(), "get transpose node failed for pattern 2");
-            return false;
-        }
-        NodeIo reshape_node;
-        if (match_result->GetCapturedTensor(kReshapeCaptureIdx, reshape_node) != SUCCESS) {
-            OPS_LOG_D(kPassName.c_str(), "get reshape node failed for pattern 2");
-            return false;
-        }
-        if (!CheckReshapeTranspose(reshape_node)) {
-            OPS_LOG_D(kPassName.c_str(), "reshape can not support fusion for pattern 2");
-            return false;
-        }
-    } else if (captured_count == 6) {
-        NodeIo transpose_node;
-        if (match_result->GetCapturedTensor(kTransposeCaptureIdx, transpose_node) != SUCCESS) {
-            OPS_LOG_D(kPassName.c_str(), "get transpose node failed for pattern 3");
-            return false;
-        }
-        NodeIo reshape_node;
-        if (match_result->GetCapturedTensor(kReshapeCaptureIdx, reshape_node) != SUCCESS) {
-            OPS_LOG_D(kPassName.c_str(), "get reshape node failed for pattern 3");
-            return false;
-        }
-        if (!CheckReshapeTranspose(reshape_node)) {
-            OPS_LOG_D(kPassName.c_str(), "reshape can not support fusion for pattern 3");
+    NodeIo transpose_node;
+    if (match_result->GetCapturedTensor(kTransposeCaptureIdx, transpose_node) != SUCCESS) {
+        OPS_LOG_D(kPassName.c_str(), "get transpose node failed");
+        return false;
+    }
+    
+    NodeIo x2_scale_node;
+    if (match_result->GetCapturedTensor(kX2ScaleCaptureIdx, x2_scale_node) != SUCCESS) {
+        OPS_LOG_D(kPassName.c_str(), "get x2_scale node failed");
+        return false;
+    }
+    
+    AscendString x2_scale_type;
+    x2_scale_node.node.GetType(x2_scale_type);
+    
+    if (x2_scale_type == "Reshape") {
+        if (!CheckReshapeTranspose(x2_scale_node)) {
+            OPS_LOG_D(kPassName.c_str(), "reshape can not support fusion");
             return false;
         }
         
         NodeIo pack_node;
-        if (match_result->GetCapturedTensor(kPackCaptureIdx, pack_node) != SUCCESS) {
-            OPS_LOG_D(kPassName.c_str(), "get pack node failed for pattern 3");
-            return false;
+        if (match_result->GetCapturedTensor(kPackCaptureIdx, pack_node) == SUCCESS) {
+            if (!CheckPackGather(pack_node)) {
+                OPS_LOG_D(kPassName.c_str(), "pack/gather structure can not support fusion");
+                return false;
+            }
         }
-        if (!CheckPackGather(pack_node)) {
-            OPS_LOG_D(kPassName.c_str(), "pack/gather structure can not support fusion for pattern 3");
-            return false;
-        }
-    } else {
-        OPS_LOG_D(kPassName.c_str(), "unexpected captured tensor count: %zu", captured_count);
-        return false;
     }
 
     return true;
@@ -330,33 +329,57 @@ bool QuantBatchMatmulV4TransposeFusionPass::MeetRequirements(const std::unique_p
 
 std::unique_ptr<Graph> QuantBatchMatmulV4TransposeFusionPass::Replacement(const std::unique_ptr<ge::fusion::MatchResult>& match_result)
 {
+    OPS_LOG_D(kPassName.c_str(), "Enter Replacement for QuantBatchMatmulV4TransposeFusionPass");
+    
     ge::fusion::NodeIo quant_bmmv4_node;
-    match_result->GetCapturedTensor(kQuantBmmv4CaptureIdx, quant_bmmv4_node);
+    OP_LOGE_IF(match_result->GetCapturedTensor(kQuantBmmv4CaptureIdx, quant_bmmv4_node) != SUCCESS, nullptr,
+                kPassName.c_str(), "get quant batch matmul node failed");
 
-    TensorDesc x2_desc;
-    OP_LOGE_IF(quant_bmmv4_node.node.GetInputDesc(ops::X2_INDEX, x2_desc) != GRAPH_SUCCESS, nullptr,
-                ops::kPassName.c_str(), "failed to get x2 input desc");
+    std::vector<SubgraphInput> subgraph_inputs;
+    match_result->ToSubgraphBoundary()->GetAllInputs(subgraph_inputs);
+
+    std::vector<Shape> input_shapes;
+    std::vector<DataType> input_dtypes;
+    std::vector<Format> input_formats;
+    
+    for (const auto& input : subgraph_inputs) {
+        input_shapes.push_back(input.tensor_desc.GetShape());
+        input_dtypes.push_back(input.tensor_desc.GetDataType());
+        input_formats.push_back(input.tensor_desc.GetFormat());
+    }
 
     auto replace_builder = es::EsGraphBuilder("QuantBatchMatmulV4TransposeReplacement");
-
-    auto [x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table] = replace_builder.CreateInputs<10>();
+    
+    auto r_x1 = replace_builder.CreateInput(0, "x1", input_dtypes[0], input_formats[0], input_shapes[0].GetDims());
+    auto r_x2 = replace_builder.CreateInput(1, "x2", input_dtypes[1], input_formats[1], input_shapes[1].GetDims());
+    auto r_bias = replace_builder.CreateInput(2, "bias", input_dtypes[2], input_formats[2], input_shapes[2].GetDims());
+    auto r_x1_scale = replace_builder.CreateInput(3, "x1_scale", input_dtypes[3], input_formats[3], input_shapes[3].GetDims());
+    auto r_x2_scale = replace_builder.CreateInput(4, "x2_scale", input_dtypes[4], input_formats[4], input_shapes[4].GetDims());
+    auto r_y_scale = replace_builder.CreateInput(5, "y_scale", input_dtypes[5], input_formats[5], input_shapes[5].GetDims());
+    auto r_x1_offset = replace_builder.CreateInput(6, "x1_offset", input_dtypes[6], input_formats[6], input_shapes[6].GetDims());
+    auto r_x2_offset = replace_builder.CreateInput(7, "x2_offset", input_dtypes[7], input_formats[7], input_shapes[7].GetDims());
+    auto r_y_offset = replace_builder.CreateInput(8, "y_offset", input_dtypes[8], input_formats[8], input_shapes[8].GetDims());
+    auto r_x2_table = replace_builder.CreateInput(9, "x2_table", input_dtypes[9], input_formats[9], input_shapes[9].GetDims());
 
     bool old_transpose_x2 = false;
     quant_bmmv4_node.node.GetAttr("transpose_x2", old_transpose_x2);
     auto new_transpose_x2 = !old_transpose_x2;
 
-    TensorDesc x1_desc;
-    quant_bmmv4_node.node.GetInputDesc(ops::X1_INDEX, x1_desc);
-
     TensorDesc output_desc;
-    quant_bmmv4_node.node.GetOutputDesc(0, output_desc);
-
+    OP_LOGE_IF(quant_bmmv4_node.node.GetOutputDesc(0, output_desc) != GRAPH_SUCCESS, nullptr,
+                kPassName.c_str(), "failed to get output desc");
+    
     int64_t dtype = static_cast<int64_t>(output_desc.GetDataType());
 
-    auto new_quant_bmmv4 = es::QuantBatchMatmulV4(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, dtype, -1, false, new_transpose_x2);
+    auto new_quant_bmmv4 = es::QuantBatchMatmulV4(r_x1, r_x2, r_bias, r_x1_scale, r_x2_scale, r_y_scale, r_x1_offset, r_x2_offset, r_y_offset, r_x2_table, dtype, -1, false, new_transpose_x2);
 
     std::vector<es::EsTensorHolder> replace_outputs = {new_quant_bmmv4};
     auto graph = replace_builder.BuildAndReset(replace_outputs);
+
+    if (InferShape(graph, subgraph_inputs) != SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Infershape for replacement failed.");
+        return nullptr;
+    }
 
     return graph;
 }
