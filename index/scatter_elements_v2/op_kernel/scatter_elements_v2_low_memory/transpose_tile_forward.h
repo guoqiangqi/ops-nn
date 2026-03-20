@@ -52,9 +52,14 @@ public:
         this->coreId = coreId;
     }
 
-    __aicore__ inline void SetGatherOffset(GlobalTensor<int32_t>& offsetGmTensor) {
-        this->offsetGmTensor = offsetGmTensor;
+    __aicore__ inline void SetPadOffset(GlobalTensor<int32_t>& padGmTensor) {
+        this->padGmTensor = padGmTensor;
  	}
+
+    __aicore__ inline void SetTransposeOffset(GlobalTensor<int32_t>& transposeGmTensor) {
+        this->transposeGmTensor = transposeGmTensor;
+    }
+
     __aicore__ inline void SetIsForward(bool isForward) {
         this->isForward = isForward;
     }
@@ -79,7 +84,7 @@ protected:
         }
     }
 
-    __aicore__ inline void LoadDataToUbContinuoues(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize) {
+    __aicore__ inline void LoadDataToUbContinuoues(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize) { //todo:尝试mte2与vec并行
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(colSize * rowSize * sizeof(T)), 0, 0, 0};
         DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
         if constexpr (std::is_same<T, U>::value) {
@@ -160,15 +165,15 @@ protected:
     __aicore__ inline void DoTranspose(uint32_t rowSize, uint32_t colSize) {
         uint32_t colSizeAligned = (colSize + 32 - 1) / 32 * 32;
         uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
-        // if constexpr (std::is_same<U, float>::value || std::is_same<U, int32_t>::value) {
-        //     LocalTensor<float> dstLocal = this->dstUbLocal.template ReinterpretCast<float>();
-        //     LocalTensor<float> srcLocal = this->srcUbLocal.template ReinterpretCast<float>();
-        //     TransposeFloat(dstLocal, srcLocal, rowSizeAligned, colSizeAligned);
-        // } else if constexpr (std::is_same<U, half>::value || std::is_same<U, bfloat16_t>::value) {
-        //     LocalTensor<half> dstLocal = this->dstUbLocal.template ReinterpretCast<half>();
-        //     LocalTensor<half> srcLocal = this->srcUbLocal.template ReinterpretCast<half>();
-        //     TransposeHalf(dstLocal, srcLocal, rowSizeAligned, colSizeAligned);
-        // }
+        if constexpr (std::is_same<U, float>::value || std::is_same<U, int32_t>::value) {
+            LocalTensor<float> dstLocal = this->dstUbLocal.template ReinterpretCast<float>();
+            LocalTensor<float> srcLocal = this->srcUbLocal.template ReinterpretCast<float>();
+            TransposeFloat(dstLocal, srcLocal, rowSizeAligned, colSizeAligned);
+        } else if constexpr (std::is_same<U, half>::value || std::is_same<U, bfloat16_t>::value) {
+            LocalTensor<half> dstLocal = this->dstUbLocal.template ReinterpretCast<half>();
+            LocalTensor<half> srcLocal = this->srcUbLocal.template ReinterpretCast<half>();
+            TransposeHalf(dstLocal, srcLocal, rowSizeAligned, colSizeAligned);
+        }
     }
 
     __aicore__ inline void StoreDataToGmContinuous(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize) {
@@ -253,7 +258,7 @@ protected:
         auto offsetLocal = this->allUbLocal[gatherLocalStart].template ReinterpretCast<int32_t>();
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(32 *  128 * sizeof(int32_t)), 0, 0, 0};
         DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
-        DataCopyPad(offsetLocal, this->offsetGmTensor, copyParams, padParams);
+        DataCopyPad(offsetLocal, this->padGmTensor, copyParams, padParams);
         PIPE_MTE2_S();
         this->gatherIndicesLocal = offsetLocal.template ReinterpretCast<uint32_t>();
     }
@@ -271,7 +276,8 @@ protected:
     LocalTensor<U> srcUbLocal;
     LocalTensor<U> dstUbLocal;
     LocalTensor<uint32_t> gatherIndicesLocal;
-    GlobalTensor<int32_t> offsetGmTensor;
+    GlobalTensor<int32_t> padGmTensor;
+    GlobalTensor<int32_t> transposeGmTensor;
 };
 
 template <typename T, typename U, typename Q>
