@@ -73,18 +73,17 @@ public:
         CreateVecIndex(offsetUbLocal, (int32_t)(0), weight * this->dimValue);
         PipeBarrier<PIPE_V>();
         PIPE_V_S();
-        if (GetBlockIdx() == 0) {
-            PRINTF("TransposeFloat before. \n");
-            for (uint32_t i = 0; i < this->dimValue; i++) {
-                for (uint32_t j = 0; j < weight; j++) {
-                    PRINTF("%d ", offsetUbLocal.GetValue(i * weight + j));
-                }
-                PRINTF("\n");
-            }
-        }
-
-        LocalTensor<float> dstLocal = this->allUbLocal[CACHE_CAPACITY].template ReinterpretCast<float>();
+        // if (GetBlockIdx() == 0) {
+        //     PRINTF("TransposeFloat before. \n");
+        //     for (uint32_t i = 0; i < this->dimValue; i++) {
+        //         for (uint32_t j = 0; j < weight; j++) {
+        //             PRINTF("%d ", offsetUbLocal.GetValue(i * weight + j));
+        //         }
+        //         PRINTF("\n");
+        //     }
+        // }
         LocalTensor<float> srcLocal = offsetUbLocal.template ReinterpretCast<float>();
+        LocalTensor<float> dstLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(float)].template ReinterpretCast<float>();
         TransposeFloat(dstLocal, srcLocal, this->dimValue, weight);
         PIPE_V_S();
         offsetUbLocal = dstLocal.template ReinterpretCast<int32_t>();
