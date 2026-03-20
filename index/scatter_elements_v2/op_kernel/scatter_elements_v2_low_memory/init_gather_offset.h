@@ -92,7 +92,8 @@ public:
                     PipeBarrier<PIPE_V>();
                 }
                 PIPE_V_S();
-                DataCopyExtParams dstCopyParams{static_cast<uint16_t>(wNums), static_cast<uint32_t>(dimValue * sizeof(int32_t)), 0, 0, 0};
+                uint32_t srcStride = (this->dimValueAlign - this->dimValue) / 8;
+                DataCopyExtParams dstCopyParams{static_cast<uint16_t>(wNums), static_cast<uint32_t>(dimValue * sizeof(int32_t)), srcStride, 0, 0};
                 DataCopyPad(this->offsetGmTensor[wStart * dimValue], offsetUbLocal, dstCopyParams);
                 PIPE_MTE3_S();
             }
