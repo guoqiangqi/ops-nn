@@ -12,8 +12,8 @@
  * \file add_rms_norm_dynamic_mx_quant_tiling.h
  * \brief
  */
-#ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_DYNAMIC_MX_QUANT_TILING_H
-#define OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_DYNAMIC_MX_QUANT_TILING_H
+#ifndef ADD_RMS_NORM_DYNAMIC_MX_QUANT_TILING_H
+#define ADD_RMS_NORM_DYNAMIC_MX_QUANT_TILING_H
 
 #include <cmath>
 #include "register/tilingdata_base.h"
@@ -205,4 +205,4 @@ private:
 
 } // namespace optiling
 
-#endif // OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_DYNAMIC_MX_QUANT_TILING_H
+#endif // ADD_RMS_NORM_DYNAMIC_MX_QUANT_TILING_H
