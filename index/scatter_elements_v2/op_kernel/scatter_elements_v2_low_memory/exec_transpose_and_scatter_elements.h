@@ -73,7 +73,8 @@ public:
             offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace));
             initGatherOffset.Init(offsetGmTensor, this->allUbLocal, 10 , 32);
             initGatherOffset.SetCoreNums(this->coreNums);
-            initGatherOffset.ProcessTransposeForward();
+            // initGatherOffset.ProcessTransposeForward();
+            initGatherOffset.ProcessTransposeBackward();
         } else {
             this->ProcessMiddleDimBatchSizeMore();
             // 调试代码
