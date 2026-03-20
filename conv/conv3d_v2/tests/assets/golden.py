@@ -34,26 +34,13 @@ def due_fp16_overflow(data):
 def simulate_hf32_precision(data):
     """
     Simulate HF32 (Half Float 32) precision.
-    HF32 uses float32 format but with reduced mantissa (10 bits like float16).
-    This is a rough approximation.
+    HF32 truncates lower 12 bits of float32 mantissa (keeping 11 bits with rounding).
     """
-    # Convert to float16 and back to float32 to simulate reduced precision
     if data.dtype == np.float32:
-        # Save sign
-        sign = np.sign(data)
-        abs_data = np.abs(data)
-
-        # HF32 has same exponent range as float32 but reduced mantissa
-        # We approximate by quantizing to 10-bit mantissa
-        # Scale to 10-bit integer range and back
-        max_val = np.max(abs_data)
-        if max_val > 0:
-            # Find appropriate scaling
-            scale = 2**10 / max_val
-            quantized = np.round(abs_data * scale) / scale
-            result = quantized * sign
-            return result.astype(np.float32)
-
+        input_hf32 = data.view(np.int32)
+        input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
+        input_hf32 = np.left_shift(input_hf32, 12)
+        return input_hf32.view(np.float32)
     return data
 
 
@@ -253,13 +240,16 @@ def to_NCDHW_from_NDC1HWC0(data, ori_shape):
     """Convert from NDC1HWC0 to NCDHW format"""
     n, d, h, w, c = ori_shape
     c0 = determine_c0(data.dtype.name, None)
-    c1 = (c + c0 - 1) // c0
+    c1 = ceil_div(c, c0)
     
-    # NDC1HWC0 shape: (n, d, h, w, c1, c0)
-    # Reverse: transpose (0, 3, 1, 4, 5, 2) -> (n, c1, d, h, w, c0), then reshape
-    data = data.transpose(0, 4, 1, 2, 3, 5)
-    data = data.reshape((n, c1, c0, d, h, w))
-    data = data.reshape((n, c, d, h, w))
+    # NDC1HWC0 shape: (n, d, c1, h, w, c0)
+    # Transpose to (n, c1, d, h, w, c0)
+    data = data.transpose(0, 2, 1, 3, 4, 5)
+    # Reshape to (n, c1*c0, d, h, w)
+    data = data.reshape((n, c1 * c0, d, h, w))
+    # Slice to (n, c, d, h, w) if there's padding
+    if c1 * c0 > c:
+        data = data[:, :c, :, :, :]
     
     return data
 
@@ -303,11 +293,16 @@ def to_NDC1HWC0_from_NCDHW(data, ori_shape):
     """Convert from NCDHW to NDC1HWC0 format"""
     n, c, d, h, w = ori_shape
     c0 = determine_c0(data.dtype.name, None)
-    c1 = (c + c0 - 1) // c0
+    c1 = ceil_div(c, c0)
     
-    # NCDHW -> NDCHW -> (n, d, c1, c0, h, w) -> (n, d, h, w, c1, c0)
+    # NCDHW -> (n, c1, c0, d, h, w) -> (n, d, c1, h, w, c0)
+    if c1 * c0 > c:
+        num_2_padding_in_c = c1 * c0 - c
+        zero_padding_array = np.zeros((n, num_2_padding_in_c, d, h, w), dtype=data.dtype)
+        data = np.concatenate((data, zero_padding_array), axis=1)
+    
     data = data.reshape((n, c1, c0, d, h, w))
-    data = data.transpose(0, 3, 4, 5, 1, 2)
+    data = data.transpose(0, 3, 1, 4, 5, 2)
     
     return data
 
