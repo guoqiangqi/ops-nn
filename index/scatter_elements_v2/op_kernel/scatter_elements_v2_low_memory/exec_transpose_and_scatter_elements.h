@@ -71,7 +71,7 @@ public:
             InitGatherOffset<float> initGatherOffset;
             GlobalTensor<int32_t> offsetGmTensor;
             offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace));
-            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, 10, 16);
+            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, 10, 32);
             initGatherOffset.SetCoreNums(this->coreNums);
             initGatherOffset.ProcessTransposeForward();
         } else {
