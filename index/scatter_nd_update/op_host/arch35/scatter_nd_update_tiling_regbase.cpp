@@ -25,6 +25,7 @@
 using namespace AscendC;
 namespace optiling
 {
+static constexpr uint16_t INPUT_IDX_VAR = 0;
 static constexpr uint16_t INPUT_IDX_INDICES = 1;
 static constexpr uint16_t INPUT_IDX_UPDATES = 2;
 static constexpr uint16_t OUTPUT_IDX_SHAPE = 0;
@@ -59,6 +60,15 @@ static constexpr int64_t MIN_SIZE_SIMD_DETERMINSTIC = 128;
 
 static const std::set<ge::DataType> DETERMIN_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16};
 
+static const gert::Shape g_vec_1_shape = {1};
+
+static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape) {
+    if (inShape.IsScalar()) {
+        return g_vec_1_shape;
+    }
+    return inShape;
+}
+
 ge::graphStatus ScatterNdUpdateTiling::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
@@ -86,13 +96,32 @@ ge::graphStatus ScatterNdUpdateTiling::GetPlatformInfo()
 
 ge::graphStatus ScatterNdUpdateTiling::GetShapeAttrsInfo()
 {
-    auto var = context_->GetInputTensor(0);
+    auto var = context_->GetInputTensor(INPUT_IDX_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context_, var);
-    auto varShapeSize = var->GetShapeSize();
+    
+    // 获取并记录 var 的形状信息
+    auto varShape = context_->GetInputShape(INPUT_IDX_VAR);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, varShape);
+    const auto& varOriginShape = EnsureNotScalar(varShape->GetOriginShape());
+    int64_t varOriginDims = varOriginShape.GetDimNum();
+    
+    // 计算基于 origin shape 的 varShapeSize
+    int64_t varShapeSize = 1;
+    for (int64_t i = 0; i < varOriginDims; i++) {
+        varShapeSize *= varOriginShape.GetDim(i);
+    }
     OP_CHECK_IF((varShapeSize <= 0),
             OP_LOGE(opName, "var shape size is invalid(%ld)", varShapeSize),
             return ge::GRAPH_FAILED);
-    auto varDesc = context_->GetInputDesc(INPUT_IDX_UPDATES);
+    
+    std::ostringstream originShapeStr;
+    for (int64_t i = 0; i < varOriginDims; i++) {
+        originShapeStr << varOriginShape.GetDim(i);
+        if (i < varOriginDims - 1) originShapeStr << ", ";
+    }
+    OP_LOGI(opName, "Input var origin shape: (%s), dims: %lld", originShapeStr.str().c_str(), varOriginDims);
+    
+    auto varDesc = context_->GetInputDesc(INPUT_IDX_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context_, varDesc);
     auto varDtype = varDesc->GetDataType();
     varTypeSize_ = ge::GetSizeByDataType(varDtype);
@@ -139,25 +168,46 @@ ge::graphStatus ScatterNdUpdateTiling::GetShapeAttrsInfo()
                                           Ops::Base::ToString(updateDtype_).c_str(), Ops::Base::ToString(varDtype).c_str()),
           return ge::GRAPH_FAILED);
 
-    auto outputShape = context_->GetOutputShape(OUTPUT_IDX_SHAPE);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, outputShape);
-    auto shapeValue = outputShape->GetStorageShape();
-    uint64_t shapeRank = shapeValue.GetDimNum();
+    // 使用 var 的 Origin Shape 进行形状校验
+    auto varStorageShape = varShape->GetStorageShape();
+    uint64_t shapeRank = varOriginShape.GetDimNum();
     OP_CHECK_IF((shapeRank < rankSize_),
-            OP_LOGE(opName,
-            "varShapeRank %lu less than rank %u, please check.", shapeRank, rankSize_), 
+            OP_LOGE(opName,"varShapeRank %lu less than rank %u, please check.", shapeRank, rankSize_), 
             return ge::GRAPH_FAILED);
 
-    for (uint64_t idx = 0; idx < shapeRank; idx++) {
-      outPutShape[idx] = shapeValue.GetDim(idx);
-      outputShapeSize *= outPutShape[idx];
+    // 检查是否存在 view stride
+    bool hasViewStride = false;
+    if (context_->InputIsView(INPUT_IDX_VAR)) {
+        auto varViewStride = context_->GetInputStride(INPUT_IDX_VAR);
+        if (varViewStride != nullptr && varViewStride->GetDimNum() != 0) {
+            hasViewStride = true;
+            OP_LOGI(opName, "Input has view stride, using origin shape for outPutShape");
+        }
+    }
+
+    // 根据是否存在 view stride 选择使用的形状
+    if (hasViewStride) {
+        // 非连续场景：使用 origin shape（view shape）
+        auto varViewStride = context_->GetInputStride(INPUT_IDX_VAR);
+        for (uint64_t idx = shapeRank - 1; idx >= 0; idx--) {
+            uint64_t dimStride = varViewStride->GetStride(idx) / outputShapeSize;
+            outPutShape[idx] = dimStride * varOriginShape.GetDim(idx);
+            outputShapeSize *= outPutShape[idx];
+        }
+    } else {
+        // 连续场景：使用 storage shape
+        shapeRank = varStorageShape.GetDimNum();
+        for (uint64_t idx = 0; idx < shapeRank; idx++) {
+          outPutShape[idx] = varStorageShape.GetDim(idx);
+          outputShapeSize *= outPutShape[idx];
+        }
     }
 
     if (indiceShapeSize == 0UL || updateShapeSize == 0UL) {
         return ge::GRAPH_SUCCESS;
     }
 
-    OP_CHECK_IF(CheckScatterNdUpdateTensorShape(indiceShape, updateShape, shapeValue),
+    OP_CHECK_IF(CheckScatterNdUpdateTensorShape(indiceShape, updateShape, varOriginShape),
             OP_LOGE(opName,
             "the dim of updateRank and outputRank should be consistent, please check."), 
             return ge::GRAPH_FAILED);
@@ -733,9 +783,31 @@ ge::graphStatus ScatterNdUpdateTiling::SetStride()
     auto outPutShapePtr = context_->GetOutputShape(OUTPUT_IDX_SHAPE);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outPutShapePtr);
     auto outPutShape = outPutShapePtr->GetStorageShape();
+
+    // 检查输入是否为非连续视图
+    if (context_->InputIsView(INPUT_IDX_VAR)) {
+        OP_LOGI(opName, "Input is view, checking non-contiguous scenario");
+        auto varViewStride = context_->GetInputStride(INPUT_IDX_VAR);
+        if (varViewStride != nullptr && varViewStride->GetDimNum() != 0) {
+            OP_LOGI(opName, "Processing non-contiguous scenario for stride, rankSize: %u, varViewStride dimNum: %zu", rankSize_, varViewStride->GetDimNum());
+            for (uint32_t i = 0; i < rankSize_; i++) {
+                strideList[i] = static_cast<uint64_t>(varViewStride->GetStride(i));
+                OP_LOGI(opName, "Non-contiguous stride[%d]: %llu", i, strideList[i]);
+            }
+            return ge::GRAPH_SUCCESS;
+        } else {
+            OP_LOGI(opName, "varViewStride is null or dimNum is 0, falling back to contiguous scenario");
+        }
+    } else {
+        OP_LOGI(opName, "Input is not view, processing contiguous scenario");
+    }
+    
+    // 连续场景的默认 stride 计算
+    OP_LOGI(opName, "Processing contiguous scenario for stride, rankSize: %u", rankSize_);
     strideList[rankSize_ - ONE] = static_cast<uint64_t>(1);
     for (int16_t dim = static_cast<int16_t>(rankSize_ - TWO); dim >= 0; --dim) {
         strideList[dim] = strideList[dim + 1] * outPutShape.GetDim(dim + 1);
+        OP_LOGI(opName, "Contiguous stride[%d]: %llu (shape[%d]: %lld, stride[%d]: %llu)", dim, strideList[dim], dim + 1, outPutShape.GetDim(dim + 1), dim + 1, strideList[dim + 1]);
     }
     return ge::GRAPH_SUCCESS;
 }
