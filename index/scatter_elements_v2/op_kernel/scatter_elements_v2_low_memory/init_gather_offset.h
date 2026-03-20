@@ -27,18 +27,18 @@ class InitGatherOffset {
 public:
     __aicore__ inline InitGatherOffset() {}
 
-    __aicore__ inline void Init(GlobalTensor<int32_t>& offsetGmTensor, LocalTensor<uint8_t>& allUbLocal, uint64_t weight, uint64_t weightAlign) {
+    __aicore__ inline void Init(GlobalTensor<int32_t>& offsetGmTensor, LocalTensor<uint8_t>& allUbLocal, uint64_t dimValue, uint64_t dimValueAlign) {
         this->offsetGmTensor = offsetGmTensor;
         this->allUbLocal = allUbLocal;
-        this->weight = weight;
-        this->weightAlign = weightAlign;
+        this->dimValue = dimValue;
+        this->dimValueAlign = dimValueAlign;
     }
 
     __aicore__ inline void SetCoreNums(int32_t coreNums) {
         this->coreNums = coreNums;
     }
 
-    // [32, weight] -> [32, weightAlign]
+    // [32, dimValue] -> [32, dimValueAlign]
     __aicore__ inline void ProcessPad() {
         uint32_t coreId = 0;
         for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
@@ -51,7 +51,7 @@ public:
             }
         }
     }
-    // [32, weightAlign] -> [32, weight]
+    // [32, dimValueAlign] -> [32, dimValue]
     __aicore__ inline void ProcessUnPad() {
         uint32_t coreId = 0;
         for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
@@ -64,28 +64,51 @@ public:
             }
         }
     }
+    
+    __aicore__ inline void ProcessTransposeForward() {
+        // 转置前[dimValue, weight]，转置后[weight, dimValue]
+        uint32_t multiple = BASE_TILE_SIZE / this->dimValueAlign;
+        uint32_t weight = BASE_TILE_SIZE * multiple;
+        auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
+        CreateVecIndex(offsetUbLocal, (int32_t)(0), weight * this->dimValue);
+        PipeBarrier<PIPE_V>();
+        LocalTensor<float> dstLocal = this->allUbLocal[CACHE_CAPACITY].template ReinterpretCast<float>();
+        LocalTensor<float> srcLocal = offsetUbLocal.template ReinterpretCast<float>();
+        TransposeFloat(dstLocal, srcLocal, this->dimValue, weight);
+        PIPE_V_S();
+        if (GetBlockIdx() == 0) {
+            PRINTF("TransposeFloat end. ");
+            for (uint32_t i = 0; i < weight; i++) {
+                for (uint32_t j = 0; j < this->dimValueAlign; j++) {
+                    PRINTF("%d ", (dstLocal.template ReinterpretCast<int32_t>()).GetValue(i * this->dimValueAlign + j));
+                }
+                PRINTF("\n");
+            }
+        }
+    }
+
 private:
     __aicore__ inline void Compute(uint32_t batch, bool isPad) {
         auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
         if (isPad) {
-            CreateVecIndex(offsetUbLocal, (int32_t)(batch * weight), weightAlign);
+            CreateVecIndex(offsetUbLocal, (int32_t)(batch * dimValue), dimValueAlign);
         } else {
-            CreateVecIndex(offsetUbLocal, (int32_t)(batch * weightAlign), weightAlign);
+            CreateVecIndex(offsetUbLocal, (int32_t)(batch * dimValueAlign), dimValueAlign);
         }
         PipeBarrier<PIPE_V>();
-        Muls(offsetUbLocal, offsetUbLocal, (int32_t)(sizeof(T)), weightAlign);
+        Muls(offsetUbLocal, offsetUbLocal, (int32_t)(sizeof(T)), dimValueAlign);
     }
 
     __aicore__ inline void CopyOut(uint32_t batch, bool isPad) {
         auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
         if (isPad) {
-            // [32, weight] -> [32, weightAlign]
-            DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(weightAlign * sizeof(int32_t)), 0, 0, 0};
-            DataCopyPad(this->offsetGmTensor[batch * weightAlign], offsetUbLocal, dstCopyParams);
+            // [32, dimValue] -> [32, dimValueAlign]
+            DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(dimValueAlign * sizeof(int32_t)), 0, 0, 0};
+            DataCopyPad(this->offsetGmTensor[batch * dimValueAlign], offsetUbLocal, dstCopyParams);
         } else {
-            // [32, weightAlign] -> [32, weight]
-            DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(weight * sizeof(int32_t)), 0, 0, 0};
-            DataCopyPad(this->offsetGmTensor[batch * weight], offsetUbLocal, dstCopyParams);
+            // [32, dimValueAlign] -> [32, dimValue]
+            DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(dimValue * sizeof(int32_t)), 0, 0, 0};
+            DataCopyPad(this->offsetGmTensor[batch * dimValue], offsetUbLocal, dstCopyParams);
         }
     }
 
@@ -100,8 +123,8 @@ private:
     LocalTensor<uint8_t> allUbLocal;
     GlobalTensor<int32_t> offsetGmTensor;
     int32_t coreNums = 0;
-    uint64_t weight = 0;
-    uint64_t weightAlign = 0;
+    uint64_t dimValue = 0;
+    uint64_t dimValueAlign = 0;
 };
 }
 #endif

@@ -79,7 +79,7 @@ protected:
         }
     }
 
-    __aicore__ inline void LoadDataToUbContinuoues(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize) {
+    __aicore__ inline void LoadDataToUbContinuoues(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize) { //todo:尝试mte2与vec并行
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(colSize * rowSize * sizeof(T)), 0, 0, 0};
         DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
         if constexpr (std::is_same<T, U>::value) {

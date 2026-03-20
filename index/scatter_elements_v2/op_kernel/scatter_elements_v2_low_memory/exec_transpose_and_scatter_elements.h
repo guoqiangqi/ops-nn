@@ -67,8 +67,13 @@ public:
 
     __aicore__ inline void ProcessMiddleDim() {
         if (this->batchSize == 1) {
-            this->ProcessMiddleDimBatchSizeOne();
-
+            // this->ProcessMiddleDimBatchSizeOne();
+            InitGatherOffset<V> initGatherOffset;
+            GlobalTensor<int32_t> offsetGmTensor;
+            offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace));
+            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, 10, 32);
+            initGatherOffset.SetCoreNums(this->coreNums);
+            initGatherOffset.ProcessTransposeForward();
         } else {
             this->ProcessMiddleDimBatchSizeMore();
             // 调试代码
