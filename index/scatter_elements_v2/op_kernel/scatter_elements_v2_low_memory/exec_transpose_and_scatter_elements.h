@@ -365,7 +365,7 @@ public:
 
         SyncAll();
 
-        if (GetBlockId() == 0) {
+        if (GetBlockIdx() == 0) {
             uint32_t hight = this->xDim0;
             uint32_t hightAlign = (hight + 31) / 32 * 32;
             GlobalTensor<int32_t> offsetGmTensor;
