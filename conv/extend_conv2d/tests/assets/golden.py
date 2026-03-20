@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+# -*- coding: UTF-8 -*-
+# ----------------------------------------------------------------------------
+# Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
+
+import numpy as np
+
+__golden__ = {
+    "kernel": {
+        "extend_conv2d": "extend_conv2d_golden"
+    }
+}
+
+
+def due_fp16_overflow(data):
+    """Overflow interception for float16"""
+    data = np.maximum(data, -65504)
+    data = np.minimum(data, 65504)
+    return data
+
+
+def simulate_hf32_precision(data):
+    """
+    Simulate HF32 (Half Float 32) precision.
+    HF32 truncates lower 12 bits of float32 mantissa (keeping 11 bits with rounding).
+    """
+    if data.dtype == np.float32:
+        input_hf32 = data.view(np.int32)
+        input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
+        input_hf32 = np.left_shift(input_hf32, 12)
+        return input_hf32.view(np.float32)
+    return data
+
+
+def convert_output_dtype(out, output_dtype, enable_hf32=False):
+    # Handle different output dtypes
+    if output_dtype == "float16":
+        out = due_fp16_overflow(out).astype(np.float16)
+    elif output_dtype == "float32":
+        out = out.astype(np.float32)
+        # Apply HF32 precision simulation if enabled
+        if enable_hf32:
+            out = simulate_hf32_precision(out)
+    elif output_dtype == "bfloat16":
+        try:
+            from ml_dtypes import bfloat16
+        except ModuleNotFoundError:
+            raise RuntimeError("ml_dtypes is needed to support bfloat16 dtype! "
+                            "Please install with `pip3 install ml-dtypes`")
+        out = due_fp16_overflow(out).astype(bfloat16)
+    elif output_dtype == "hifloat8":
+        try:
+            from en_dtypes import hifloat8
+        except ModuleNotFoundError:
+            raise RuntimeError("en_dtypes is needed to support hifloat8 dtype! "
+                            "Please install with `pip3 install en-dtypes`")
+        except ImportError:
+            raise RuntimeError("Please upgrade en_dtypes to v0.0.3 at least to support hifloat8 dtype! "
+                            "Command is `pip3 install --upgrade en-dtypes`")
+        out = out.astype(hifloat8)
+    elif output_dtype == "float8_e4m3fn":
+        try:
+            # noinspection PyUnresolvedReferences
+            from ml_dtypes import float8_e4m3fn
+        except ModuleNotFoundError:
+            raise RuntimeError("ml_dtypes is needed to support float8_e4m3fn dtype!!! "
+                            "Please install with `pip3 install ml-dtypes`")
+        out = out.astype(float8_e4m3fn)
+    elif output_dtype == "int8":
+        out = np.clip(out, -128, 127).astype(np.int8)
+    elif output_dtype == "int32":
+        out = out.astype(np.int32)
+    else:
+        out = out.astype(np.float32)
+        
+    return out
+
+
+def is_ascend950(short_soc_version):
+    """Check if the target is Ascend 950PR/950DT"""
+    return (short_soc_version == "Ascend950")
+
+
+def process_input_format(x, filter, input_formats):
+    """
+    处理输入格式转换
+    约束：
+    - x支持: NCHW, NHWC
+    - filter支持: NCHW, HWCN
+    """
+    x_np = x.copy()
+    filter_np = filter.copy()
+    
+    input_data_format, input_filter_format = input_formats[0], input_formats[1]
+    
+    if input_data_format == "NHWC":
+        x_np = x_np.transpose(0, 3, 1, 2)
+    
+    if input_filter_format == "HWCN":
+        filter_np = filter_np.transpose(3, 2, 0, 1)
+    
+    return x_np, filter_np
+
+
+def process_output_format(out, output_format, input_format):
+    """
+    处理输出格式转换
+    约束：
+    - y支持: NCHW, NHWC
+    """
+    if output_format == "NHWC" and input_format == "NCHW":
+        out = out.transpose((0, 2, 3, 1))
+    elif output_format == "NCHW" and input_format == "NHWC":
+        out = out.transpose((0, 3, 1, 2))
+    
+    return out
+
+
+def extend_conv2d_golden(x, filter, bias=None, offset_w=None,  # inputs
+                        scale0=None, relu_weight0=None, clip_value0=None,  # inputs
+                        scale1=None, relu_weight1=None, clip_value1=None,  # inputs
+                        strides=None, pads=None, dilations=None, groups=1,  # attributes
+                        pad_mode="SPECIFIC", round_mode="rint",  # optional attributes
+                        offset_x=0, enable_hf32=False,  # optional attributes
+                        enable_relu0=False, enable_relu1=False, dual_output=False,  # optional attributes
+                        **kwargs):
+    '''
+    Kernel golden for extend_conv2d.
+    All parameters follow @extend_conv2d_def.cpp without outputs.
+    All input Tensors are numpy.ndarray.
+    kwargs may contain: short_soc_version, input_ori_shapes, output_ori_shapes,
+        input_formats, output_formats, input_ori_formats, output_ori_formats,
+        input_dtypes, output_dtypes.
+    '''
+    import torch
+    import torch.nn.functional as F
+
+
+    
+    short_soc_version = kwargs.get("short_soc_version", "")
+    if not is_ascend950(short_soc_version):
+        raise ValueError("extend_conv2d only supports Ascend 950PR/950DT")
+    
+    input_formats = kwargs.get("input_formats", ["NCHW", "NCHW"])
+    input_dtypes = kwargs.get("input_dtypes", ["float32", "float32"])
+    x_dtype_str = input_dtypes[0]
+    
+    x_np, filter_np = process_input_format(x, filter, input_formats)
+    
+    calc_dtype = np.float64 if x_dtype_str == "float32" else np.float32
+    x_np = x_np.astype(calc_dtype)
+    filter_np = filter_np.astype(calc_dtype)
+    
+    if bias is not None:
+        bias_np = bias.astype(calc_dtype)
+    else:
+        bias_np = None
+    
+    if scale0 is not None:
+        scale0_arr = scale0 if isinstance(scale0, np.ndarray) else np.array(scale0)
+        scale0_np = scale0_arr.astype(np.uint32).view(np.float32)
+    else:
+        scale0_np = None
+    
+    scale1 = kwargs.get("scale1", None)
+    if scale1 is not None:
+        scale1_arr = scale1 if isinstance(scale1, np.ndarray) else np.array(scale1)
+        scale1_np = scale1_arr.astype(np.uint32).view(np.float32)
+    else:
+        scale1_np = None
+    
+    if strides is None:
+        strides = [1, 1]
+    if dilations is None:
+        dilations = [1, 1]
+    if pads is None:
+        pads = [0, 0, 0, 0]
+    
+    if isinstance(strides, (list, tuple)):
+        if len(strides) == 4:
+            stride_h, stride_w = strides[2], strides[3]
+        elif len(strides) == 2:
+            stride_h, stride_w = strides[0], strides[1]
+        else:
+            stride_h = stride_w = strides[0]
+    else:
+        stride_h = stride_w = int(strides)
+    
+    if isinstance(dilations, (list, tuple)):
+        if len(dilations) == 4:
+            dilation_h, dilation_w = dilations[2], dilations[3]
+        elif len(dilations) == 2:
+            dilation_h, dilation_w = dilations[0], dilations[1]
+        else:
+            dilation_h = dilation_w = dilations[0]
+    else:
+        dilation_h = dilation_w = int(dilations)
+    
+    if isinstance(pads, (list, tuple)):
+        if len(pads) == 4:
+            pad_top, pad_bottom, pad_left, pad_right = int(pads[0]), int(pads[1]), int(pads[2]), int(pads[3])
+        elif len(pads) == 2:
+            pad_top, pad_bottom, pad_left, pad_right = (int(pads[0]), int(pads[0]), int(pads[1]), int(pads[1]))
+        else:
+            pad_val = pads[0]
+            pad_top = pad_bottom = pad_left = pad_right = pad_val
+    else:
+        pad_val = int(pads)
+        pad_top = pad_bottom = pad_left = pad_right = pad_val
+    
+    if pad_mode.upper() == "VALID":
+        pad_top = pad_bottom = pad_left = pad_right = 0
+    elif pad_mode.upper() == "SAME":
+        if pads is None or all(p == 0 for p in pads):
+            pad_top = pad_bottom = (dilation_h * (filter_np.shape[2] - 1)) // 2
+            pad_left = pad_right = (dilation_w * (filter_np.shape[3] - 1)) // 2
+    elif pad_mode.upper() == "SAME_UPPER":
+        if pads is None or all(p == 0 for p in pads):
+            pad_top = (dilation_h * (filter_np.shape[2] - 1) + 1) // 2
+            pad_bottom = (dilation_h * (filter_np.shape[2] - 1)) // 2
+            pad_left = (dilation_w * (filter_np.shape[3] - 1) + 1) // 2
+            pad_right = (dilation_w * (filter_np.shape[3] - 1)) // 2
+    elif pad_mode.upper() == "SAME_LOWER":
+        if pads is None or all(p == 0 for p in pads):
+            pad_top = (dilation_h * (filter_np.shape[2] - 1)) // 2
+            pad_bottom = (dilation_h * (filter_np.shape[2] - 1) + 1) // 2
+            pad_left = (dilation_w * (filter_np.shape[3] - 1)) // 2
+            pad_right = (dilation_w * (filter_np.shape[3] - 1) + 1) // 2
+    
+    sym_pad_h = min(pad_top, pad_bottom)
+    sym_pad_w = min(pad_left, pad_right)
+    
+    extra_pad_top = max(0, pad_top - pad_bottom)
+    extra_pad_bottom = max(0, pad_bottom - pad_top)
+    extra_pad_left = max(0, pad_left - pad_right)
+    extra_pad_right = max(0, pad_right - pad_left)
+    
+    input_pad = np.pad(
+        x_np,
+        (
+            (0, 0),
+            (0, 0),
+            (extra_pad_top, extra_pad_bottom),
+            (extra_pad_left, extra_pad_right),
+        ),
+        "constant",
+        constant_values=(0, 0),
+    )
+    
+    input_torch = torch.from_numpy(input_pad)
+    weight_torch = torch.from_numpy(filter_np)
+    bias_torch = torch.from_numpy(bias_np) if bias_np is not None else None
+    
+    out = torch.nn.functional.conv2d(
+        input_torch,
+        weight_torch,
+        bias_torch,
+        stride=(stride_h, stride_w),
+        padding=(sym_pad_h, sym_pad_w),
+        dilation=(dilation_h, dilation_w),
+        groups=groups,
+    )
+    
+    if dual_output:
+
+        out0 = out.clone()
+        out1 = out.clone()
+        
+        if scale0_np is not None:
+            scale0_tensor = torch.from_numpy(scale0_np.reshape(1, scale0_np.shape[0], 1, 1))
+            out0 = torch.multiply(out, scale0_tensor).numpy()
+        else:
+            out0 = out0.numpy()
+        
+        if scale1_np is not None:
+            scale1_tensor = torch.from_numpy(scale1_np.reshape(1, scale1_np.shape[0], 1, 1))
+            out1 = torch.multiply(out, scale1_tensor).numpy()
+        else:
+            out1 = out1.numpy()
+            
+        if enable_relu0:
+            out0 = np.maximum(out0, 0)
+        
+        if enable_relu1:
+            out1 = np.maximum(out1, 0)
+        
+        output_dtypes = kwargs.get("output_dtypes", ["float32", "float32"])
+        output_formats = kwargs.get("output_formats", ["NCHW", "NCHW"])
+        input_format = input_formats[0]
+        
+        out0 = convert_output_dtype(out0, output_dtypes[0])
+        out1 = convert_output_dtype(out1, output_dtypes[1])
+        
+        out0 = process_output_format(out0, output_formats[0], input_format)
+        out1 = process_output_format(out1, output_formats[1], input_format)
+        
+        return out0, out1
+    else:
+        if scale0_np is not None:
+            scale0_tensor = torch.from_numpy(scale0_np.reshape(1, scale0_np.shape[0], 1, 1))
+            out = torch.multiply(out, scale0_tensor).numpy()
+        else:
+            out = out.numpy()
+
+        if enable_relu0:
+            out = np.maximum(out, 0)
+        
+        output_dtypes = kwargs.get("output_dtypes", ["float32"])
+        output_formats = kwargs.get("output_formats", ["NCHW"])
+        input_format = input_formats[0]
+        
+        out = convert_output_dtype(out, output_dtypes[0])
+        out = process_output_format(out, output_formats[0], input_format)
+        
+        return out, None
