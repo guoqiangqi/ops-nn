@@ -123,7 +123,7 @@ public:
     ge::graphStatus CheckInputDtype();
     ge::graphStatus CheckOutputDtype();
     ge::graphStatus CheckMxQuantParams();
-    ge::graphStatus CheckMxScaleShape();
+    ge::graphStatus CheckMxScaleRstdShape();
     ge::graphStatus CheckOutputShapeValue();
 
     ge::graphStatus SetInputParams();

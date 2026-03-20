@@ -305,8 +305,8 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckMxQuantParams()
 ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckOutputShapeValue()
 {
     OP_LOGD(context_->GetNodeName(), "Enter CheckOutputShapeValue.");
-    OP_CHECK_IF(CheckMxScaleShape() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "MxScale shape invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckMxScaleRstdShape() != ge::GRAPH_SUCCESS,
+        OP_LOGE(context_->GetNodeName(), "MxScale or Rstd shape invalid."), return ge::GRAPH_FAILED);
     const gert::StorageShape* x1Shape = context_->GetInputShape(X1_INDEX);
     const gert::StorageShape* outputXShape = context_->GetOutputShape(X_INDEX);
     const gert::StorageShape* outputYShape = context_->GetOutputShape(Y_INDEX);
@@ -325,21 +325,11 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckOutputShapeValue
         OP_LOGE(context_->GetNodeName(), "Output Y shape is not same with inputX1 shape.");
         return ge::GRAPH_FAILED;
     }
-
-    if (rstdFlag_) {
-        const gert::StorageShape* rstdShape = context_->GetOutputShape(RSTD_INDEX);
-        OP_CHECK_NULL_WITH_CONTEXT(context_, rstdShape);
-        // RSTD should match header dim of x (A维度的轴)
-        if (!NormCheck::CheckShapeBC(x1Shape, rstdShape, nodeName, "x1", "rstd", false)) {
-            OP_LOGE(context_->GetNodeName(), "Output rstd shape value is not valid with x shape value.");
-            return ge::GRAPH_FAILED;
-        }
-    }
     
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckMxScaleShape()
+ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckMxScaleRstdShape()
 {
     OP_LOGD(context_->GetNodeName(), "Enter CheckMxScaleShape.");
     const gert::StorageShape* x1ShapePtr = context_->GetInputShape(X1_INDEX);
@@ -381,6 +371,32 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckMxScaleShape()
     if (mxscaleShape.GetDim(mxscaleRank - 1) != static_cast<int64_t>(NUM_TWO)) {
         OP_LOGE(context_->GetNodeName(), "mxscale last dim[%ld] should be 2.", mxscaleShape.GetDim(mxscaleRank - 1));
         return ge::GRAPH_FAILED;
+    }
+
+    if (rstdFlag_) {
+        const gert::StorageShape* rstdShape = context_->GetOutputShape(RSTD_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, rstdShape);
+        // RSTD should match header dim of x (A维度的轴)
+        OP_CHECK_IF(
+            (rstdShape.GetDimNum() != xRank),
+            OP_LOGE(context_->GetNodeName(), "Invalid rstd shape dim num (must same with input x1)."),
+                return ge::GRAPH_FAILED);
+        // A维度的轴必须一致
+        for (size_t i = 0; i < xRank - gammaRank; i++) {
+            if (i >= xRank - gammaRank) {
+                if (rstdShape.GetDim(i) != 1) {
+                    OP_LOGE(context_->GetNodeName(), "rstd shape dim[%zu]=%ld should be 1.", i, rstdShape.GetDim(i));
+                    return ge::GRAPH_FAILED;
+                }
+            } else {
+                if (rstdShape.GetDim(i) != x1Shape.GetDim(i)) {
+                    OP_LOGE(context_->GetNodeName(),
+                            "rstd shape dim[%zu]=%ld should match x1 shape dim[%zu]=%ld.",
+                            i, rstdShape.GetDim(i), i, x1Shape.GetDim(i));
+                    return ge::GRAPH_FAILED;
+                }
+            }
+        }
     }
 
     return ge::GRAPH_SUCCESS;
