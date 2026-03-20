@@ -37,7 +37,7 @@ bool QuantBatchMatmulV3Checker::LogicXOR(bool cond1, bool cond2) const
     return static_cast<bool>(result);
 }
 
-bool QuantBatchMatmulV3Checker::CheckABDtypes() const
+bool QuantBatchMatmulV3Checker::CheckABDtypesShouldSame() const
 {
     OP_TILING_CHECK(
         LogicXOR(inputParams_.aDtype == ge::DT_INT4, inputParams_.bDtype == ge::DT_INT4),
@@ -80,6 +80,14 @@ bool QuantBatchMatmulV3Checker::CheckABDtypes() const
             ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
             ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
         return false);
+    return true;
+}
+
+bool QuantBatchMatmulV3Checker::CheckABDtypes() const
+{
+    if (!CheckABDtypesShouldSame()) {
+        return false;
+    }
     if (context_->GetOptionalInputDesc(GetPertokenIdx()) == nullptr ||
         context_->GetOptionalInputShape(GetPertokenIdx()) == nullptr) {
         OP_TILING_CHECK(!(inputParams_.aDtype == ge::DT_INT8 || inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN ||
