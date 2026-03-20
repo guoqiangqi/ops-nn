@@ -52,7 +52,6 @@ protected:
     uint64_t GetTilingKey() const override;
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
-    void DumpTilingInfo() override;
 
     ge::graphStatus SetTilingData();
     bool CheckInputDtype();

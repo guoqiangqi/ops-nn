@@ -24,7 +24,9 @@ public:
     int64_t inputLength = 0;
     int64_t valueLength = 0;
     int64_t inputDimNum = 0;
-    int64_t indexedSizesNum = 0;
+    int64_t indexedSizesNum = 0;    // indexed_size单一维度的维度数量
+    int64_t indexedDimNum = 0;      // 索引轴数量
+    int64_t nonIndexedDimNum = 0;   // 非索引轴数量
     int64_t accumulateMode = 0;
     int64_t indexedLength = 0;      // value的行 = indices的维度数乘积
     int64_t nonIndexedLength = 0; // value的列 = 非索引轴合轴

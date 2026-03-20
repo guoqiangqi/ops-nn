@@ -212,6 +212,8 @@ ge::graphStatus IndexPutV2SimdTiling::SetTilingData()
     tilingData->valueLength = valueLength_;
     tilingData->inputDimNum = inputDimNum_;
     tilingData->indexedSizesNum = indexedSizesNum_;
+    tilingData->indexedDimNum = indexedDimNum_;      // 索引轴数量
+    tilingData->nonIndexedDimNum = nonIndexedDimNum_;   // 非索引轴数量
     tilingData->accumulateMode = static_cast<int64_t>(accumulateMode_);
     tilingData->indexedLength = indexedLength_;
     tilingData->nonIndexedLength = nonIndexedLength_;
