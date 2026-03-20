@@ -18,7 +18,7 @@
 template <uint32_t schMode>
 __global__ __aicore__ void relu_v3(GM_ADDR x, GM_ADDR y, GM_ADDR mask, GM_ADDR workspace, GM_ADDR tiling)
 {
-    ASCENDC_UNUSED(workspace);
+    (void)workspace;
     REGISTER_TILING_DEFAULT(ReluV3TilingData);
     GET_TILING_DATA_WITH_STRUCT(ReluV3TilingData, tilingData, tiling);
 

@@ -30,10 +30,17 @@ constexpr uint32_t BLOCK_SIZE = 32;
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t MASK_ALIGN_ELEM = 256;
 constexpr uint32_t BITS_PER_BYTE = 8;
-constexpr uint32_t TMPBUF_DTYPE_BYTES = 4; // tmpBuf uses float
+constexpr uint32_t TMPBUF_FLOAT_BYTES = 4;
+constexpr uint32_t TMPBUF_HALF_BYTES = 2;
 constexpr uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 
 struct ReluV3CompileInfo {};
+
+enum TmpBufMode : int64_t {
+    TMPBUF_NONE = 0,
+    TMPBUF_FLOAT_ONLY = 1,
+    TMPBUF_FLOAT_AND_HALF = 2,
+};
 
 /**
  * @brief get coreNum and ubSize from platform
@@ -150,6 +157,13 @@ static ge::graphStatus ReluV3TilingFunc(gert::TilingContext* context)
         tiling->totalLength = 0;
         tiling->blockLen = MASK_ALIGN_ELEM;
         tiling->blockNum = 1;
+        if (dataType == ge::DT_BF16) {
+            tiling->tmpBufMode = TMPBUF_FLOAT_ONLY;
+        } else if (dataType == ge::DT_INT8 || dataType == ge::DT_UINT8) {
+            tiling->tmpBufMode = TMPBUF_FLOAT_AND_HALF;
+        } else {
+            tiling->tmpBufMode = TMPBUF_NONE;
+        }
         context->SetBlockDim(1);
         context->SetTilingKey(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0));
         return ge::GRAPH_SUCCESS;
@@ -158,13 +172,22 @@ static ge::graphStatus ReluV3TilingFunc(gert::TilingContext* context)
     // UB usage per elements(double buffer):
     // x + y: BUFFER_NUM * 2 * typeLength bytes/elem
     // mask(bit-packed): BUFFER_NUM * (1/8) bytes/elem
-    // tmpBuf(float): only for bf16/int8/uint8 path, 4 bytes/elem
+    // tmpBuf(float): bf16/int8/uint8 path, 4 bytes/elem
+    // tmpBuf(half): extra buffer for int8/uint8 bridge cast path, 2 bytes/elem
     uint64_t perElemBits = static_cast<uint64_t>(BUFFER_NUM) * 2U * static_cast<uint64_t>(typeLength) * static_cast<uint64_t>(BITS_PER_BYTE) +
                            static_cast<uint64_t>(BUFFER_NUM); // BUFFER_NUM * (1 bit/elem) from mask
-    
-    const bool needTmpBuf = (dataType == ge::DT_BF16 || dataType == ge::DT_INT8 || dataType == ge::DT_UINT8);
-    if (needTmpBuf) {
-        perElemBits += static_cast<uint64_t>(TMPBUF_DTYPE_BYTES) * static_cast<uint64_t>(BITS_PER_BYTE);
+
+    int64_t tmpBufMode = TMPBUF_NONE;
+    if (dataType == ge::DT_BF16) {
+        tmpBufMode = TMPBUF_FLOAT_ONLY;
+    } else if (dataType == ge::DT_INT8 || dataType == ge::DT_UINT8) {
+        tmpBufMode = TMPBUF_FLOAT_AND_HALF;
+    }
+    if (tmpBufMode >= TMPBUF_FLOAT_ONLY) {
+        perElemBits += static_cast<uint64_t>(TMPBUF_FLOAT_BYTES) * static_cast<uint64_t>(BITS_PER_BYTE);
+    }
+    if (tmpBufMode == TMPBUF_FLOAT_AND_HALF) {
+        perElemBits += static_cast<uint64_t>(TMPBUF_HALF_BYTES) * static_cast<uint64_t>(BITS_PER_BYTE);
     }
     OP_CHECK_IF(perElemBits == 0, OP_LOGE(context, "invalid perElemBits"), return ge::GRAPH_FAILED);
 
@@ -197,6 +220,7 @@ static ge::graphStatus ReluV3TilingFunc(gert::TilingContext* context)
     tiling->loopCount = static_cast<int64_t>(loopCount);
     tiling->bigCoreCount = static_cast<int64_t>(bigCoreCount);
     tiling->tailElementCount = static_cast<int64_t>(tailElementCount);
+    tiling->tmpBufMode = tmpBufMode;
 
     context->SetBlockDim(static_cast<uint32_t>(usedCores));
     context->SetTilingKey(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1));

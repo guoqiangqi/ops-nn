@@ -45,6 +45,7 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> outputQueueY;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outputQueueMask;
     TBuf<QuePosition::VECCALC> tmpBuf0;
+    TBuf<QuePosition::VECCALC> tmpBuf1;
     GlobalTensor<T> inputGMX;
     GlobalTensor<T> outputGMY;
     GlobalTensor<uint8_t> outputGMMask;
@@ -57,6 +58,7 @@ private:
     uint32_t tailMaskByteNum = 0;
     uint32_t processDataNum = 0;
     uint32_t processMaskByteNum = 0;
+    uint32_t tmpBufMode = 0; // 0:none, 1:float tmp only(bf16), 2:float+half tmp(int8/uint8)
 };
 
 template <typename T>
@@ -80,6 +82,7 @@ __aicore__ inline void ReluV3<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR mask, const
     uint64_t coreLen = planned < remain ? planned : remain;
 
     this->tileDataNum = blockLen;
+    this->tmpBufMode = static_cast<uint32_t>(tilingData->tmpBufMode);
     // uint1(bit-packed) mask: 8 elements share 1 byte.
     this->tileMaskByteNum = this->tileDataNum >> 3; // blockLen is 256-aligned, divisible by 8
     this->tileNum = coreLoop;
@@ -99,7 +102,12 @@ __aicore__ inline void ReluV3<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR mask, const
     pipe.InitBuffer(inputQueueX, BUFFER_NUM, this->tileDataNum * sizeof(T));
     pipe.InitBuffer(outputQueueY, BUFFER_NUM, this->tileDataNum * sizeof(T));
     pipe.InitBuffer(outputQueueMask, BUFFER_NUM, this->tileMaskByteNum * sizeof(uint8_t));
-    pipe.InitBuffer(tmpBuf0, this->tileDataNum * sizeof(float));
+    if (this->tmpBufMode >= 1U) {
+        pipe.InitBuffer(tmpBuf0, this->tileDataNum * sizeof(float));
+        if (this->tmpBufMode == 2U) {
+            pipe.InitBuffer(tmpBuf1, this->tileDataNum * sizeof(half));
+        }
+    }
 }
 
 template <typename T>
@@ -125,31 +133,37 @@ __aicore__ inline void ReluV3<T>::CopyOut(int32_t progress)
 template <typename T>
 __aicore__ inline void ReluV3<T>::Compute(int32_t progress)
 {
-    ASCENDC_UNUSED(progress);
+    (void)progress;
     AscendC::LocalTensor<T> xLocal = inputQueueX.DeQue<T>();
     AscendC::LocalTensor<T> yLocal = outputQueueY.AllocTensor<T>();
     AscendC::LocalTensor<uint8_t> maskLocal = outputQueueMask.AllocTensor<uint8_t>();
-    Duplicate(maskLocal, static_cast<uint8_t>(0), this->processMaskByteNum);
 
-    if constexpr (AscendC::Std::is_same<T, bfloat16_t>::value ||
-                  AscendC::Std::is_same<T, int8_t>::value ||
-                  AscendC::Std::is_same<T, uint8_t>::value) {
+    if constexpr (AscendC::Std::is_same<T, bfloat16_t>::value) {
+        ASSERT(this->tmpBufMode >= 1U && "bf16 path requires float tmp buffer");
         AscendC::LocalTensor<float> tmp0 = tmpBuf0.Get<float>();
         AscendC::Cast(tmp0, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
         PipeBarrier<PIPE_V>();
         AscendC::Maxs(tmp0, tmp0, static_cast<float>(0), this->processDataNum);
         PipeBarrier<PIPE_V>();
-        if constexpr (AscendC::Std::is_same<T, bfloat16_t>::value) {
-            AscendC::Cast(yLocal, tmp0, AscendC::RoundMode::CAST_ROUND, this->processDataNum);
-        } else {
-            AscendC::Cast(yLocal, tmp0, AscendC::RoundMode::CAST_RINT, this->processDataNum);
-        }
+        AscendC::Cast(yLocal, tmp0, AscendC::RoundMode::CAST_ROUND, this->processDataNum);
+    } else if constexpr (AscendC::Std::is_same<T, int8_t>::value || AscendC::Std::is_same<T, uint8_t>::value) {
+        ASSERT(this->tmpBufMode == 2U && "int8/uint8 path requires float+half tmp buffers");
+        AscendC::LocalTensor<float> tmp0 = tmpBuf0.Get<float>();
+        AscendC::LocalTensor<half> tmp1 = tmpBuf1.Get<half>();
+        AscendC::Cast(tmp1, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+        PipeBarrier<PIPE_V>();
+        AscendC::Cast(tmp0, tmp1, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+        PipeBarrier<PIPE_V>();
+        AscendC::Maxs(tmp0, tmp0, static_cast<float>(0), this->processDataNum);
+        PipeBarrier<PIPE_V>();
+        AscendC::Cast(tmp1, tmp0, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+        PipeBarrier<PIPE_V>();
+        AscendC::Cast(yLocal, tmp1, AscendC::RoundMode::CAST_RINT, this->processDataNum);
     } else {
         AscendC::Maxs(yLocal, xLocal, static_cast<T>(0), this->processDataNum);
     }
 
     // CompareScalar writes bit-packed mask bytes to maskLocal.
-    // maskLocal is pre-zeroed to keep padding bits deterministic on tail tile.
     AscendC::CompareScalar(maskLocal, xLocal, static_cast<T>(0), AscendC::CMPMODE::GT, this->processDataNum);
 
     outputQueueY.EnQue<T>(yLocal);

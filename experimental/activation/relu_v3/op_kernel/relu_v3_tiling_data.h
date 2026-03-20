@@ -31,5 +31,10 @@ struct ReluV3TilingData {
     int64_t bigCoreCount;
     // Tail element count in the final (possibly partial) block.
     int64_t tailElementCount;
+    // tmp buffer mode:
+    // 0: no tmp buffer.
+    // 1: one float tmp buffer (bf16 path).
+    // 2: one float + one half tmp buffer (int8/uint8 path).
+    int64_t tmpBufMode;
 };
 #endif
