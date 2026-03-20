@@ -10,11 +10,12 @@
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
-
+|  <term>Kirin X90 处理器系列产品</term> | × |
+|  <term>Kirin 9030 处理器系列产品</term> | × |
 
 ## 功能说明
 
-- 算子功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicMxQuant算子则是在尾轴上按blocksize=32分组进行动态MX量化的算子。AddRmsNormDynamicMxQuant算子将RmsNorm前的Add算子和RmsNorm归一化输出给到的DynamicMxQuant算子融合起来，减少搬入搬出操作。
+- 算子功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicMxQuant算子则是在尾轴上按blocksize=32分组进行动态MX量化的算子。AddRmsNormDynamicMxQuant算子将RmsNorm前的Add算子和RmsNorm归一化输出给到的DynamicMxQuant算子融合起来，减少搬入搬出操作。AddRmsNormDynamicMxQuant算子相较于AddRmsNormQuant在RmsNorm计算过程中增加了偏置项betaOptional参数，即计算公式中的beta。
 
 - 计算公式：
 
@@ -27,7 +28,6 @@
   $$
 
   对归一化结果按blocksize=32分组，计算每组的缩放因子mxscale，然后量化到目标数据类型（FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN或FLOAT8_E5M2）。
-
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
