@@ -439,7 +439,7 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     }
 
     std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = nullptr;
-    std::string socVersion = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->soc_version;
+    std::string socVersion = std::to_string(GetCurrentPlatformInfo().GetSocVersion());  
     OP_LOGD(context_, "socVersion = %s, coreNum_ = %d", socVersion, coreNum_);
     uint32_t ret = Ops::NN::QueryBank(
         inputArgs.get(), inputArgsSize, "Conv3DbackpropInputV2", socVersion, coreNum_, tuningTiling);
