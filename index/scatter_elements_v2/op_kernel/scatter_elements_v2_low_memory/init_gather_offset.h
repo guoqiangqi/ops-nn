@@ -72,6 +72,9 @@ public:
         auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
         CreateVecIndex(offsetUbLocal, (int32_t)(0), weight * this->dimValue);
         PipeBarrier<PIPE_V>();
+        PIPE_V_S();
+        
+
         LocalTensor<float> dstLocal = this->allUbLocal[CACHE_CAPACITY].template ReinterpretCast<float>();
         LocalTensor<float> srcLocal = offsetUbLocal.template ReinterpretCast<float>();
         TransposeFloat(dstLocal, srcLocal, this->dimValue, weight);
