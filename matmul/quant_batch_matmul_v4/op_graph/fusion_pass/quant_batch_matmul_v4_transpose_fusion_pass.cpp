@@ -342,10 +342,15 @@ std::unique_ptr<Graph> QuantBatchMatmulV4TransposeFusionPass::Replacement(const 
     std::vector<DataType> input_dtypes;
     std::vector<Format> input_formats;
     
-    for (const auto& input : subgraph_inputs) {
-        input_shapes.push_back(input.tensor_desc.GetShape());
-        input_dtypes.push_back(input.tensor_desc.GetDataType());
-        input_formats.push_back(input.tensor_desc.GetFormat());
+    for (const auto& subgraph_input : subgraph_inputs) {
+        auto match_node = subgraph_input.GetAllInputs().at(0);
+        TensorDesc tensor_desc;
+        AscendString node_type;
+        match_node.node.GetType(node_type);
+        match_node.node.GetInputDesc(match_node.index, tensor_desc);
+        input_shapes.emplace_back(tensor_desc.GetShape());
+        input_dtpyes.emplace_back(tensor_desc.GetDataType());
+        input_formats.emplace_back(tensor_desc.GetFormat());
     }
 
     auto replace_builder = es::EsGraphBuilder("QuantBatchMatmulV4TransposeReplacement");
