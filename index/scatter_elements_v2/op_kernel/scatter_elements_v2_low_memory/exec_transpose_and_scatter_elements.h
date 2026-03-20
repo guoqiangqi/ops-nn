@@ -366,8 +366,8 @@ public:
         SyncAll();
 
         if (GetBlockIdx() == 0) {
-            uint32_t hight = this->updatesDim0;
-            uint32_t hightAlign = (hight + 31) / 32 * 32;
+            uint32_t weight = this->xDim0;
+            uint32_t weightAlign = (weight + 31) / 32 * 32;
             GlobalTensor<int32_t> offsetGmTensor;
             uint32_t offsetGmStart = 0;
             offsetGmStart += partSize * this->xDim0 * sizeof(T);
@@ -379,11 +379,11 @@ public:
             offsetGmStart += 128 * 128 * sizeof(uint32_t) * 2;
             offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
             // debug
-            uint32_t multiple = BASE_TILE_SIZE / hightAlign;
-            uint32_t weight = BASE_TILE_SIZE * multiple;
-            for (uint32_t i = 0; i < weight; i++) {
-                for (uint32_t j = 0; j < hight; j++) {
-                    PRINTF("%d ", offsetGmTensor.GetValue(i * hight + j));
+            uint32_t multiple = BASE_TILE_SIZE / weightAlign;
+            uint32_t hight = BASE_TILE_SIZE * multiple;
+            for (uint32_t i = 0; i < hight; i++) {
+                for (uint32_t j = 0; j < weight; j++) {
+                    PRINTF("%d ", offsetGmTensor.GetValue(i * weight + j));
                 }
                 PRINTF("\n");
             }
