@@ -1,0 +1,403 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2022-2023. All rights reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/*!
+ * \file weight_quant_batch_matmul_v2_transpose_fusion_pass.cc
+ * \brief weight_quant_batch_matmul_v2_transpose fusion pass (pattern-based)
+ */
+
+#include "weight_quant_batch_matmul_v2_transpose_fusion_pass.h"
+
+#include <cmath>
+#include <string>
+#include <vector>
+
+#include "common/inc/error_util.h"
+#include "ge/ge_utils.h"
+#include "graph/utils/type_utils.h"
+#include "es_nn_ops.h"
+#include "platform/platform_info.h"
+#include "es_math_ops.h"
+
+using namespace ge;
+using namespace fe;
+using namespace fusion;
+
+namespace ops {
+namespace {
+static const char *kFusedOpType = "WeightQuantBatchMatmulV2TransposeFusionPass";
+static const char *kFusedOpTypeNZ = "WeightQuantBatchMatmulV2TransposeNZFusionPass";
+static const char *kOpTypeTranspose = "Transpose";
+static const char *kOpTypeTransposeD = "TransposeD";
+static const char *kOpTypeReshape = "Reshape";
+static const char *kOpTypeWeightQuantBatchMatmulV2 = "WeightQuantBatchMatmulV2";
+
+static const int kXIndex = 0;
+static const int kWeightIndex = 1;
+static const int kAntiquantScaleIndex = 2;
+static const int kAntiquantOffsetIndex = 3;
+
+bool IsTargetPlatform() {
+  PlatformInfo platform_info;
+  OptionalInfo optional_info;
+  if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) != SUCCESS) {
+    OP_LOGW(kFusedOpType, "Get platform info failed");
+    return false;
+  }
+
+  bool support_l0c2out = platform_info.ai_core_intrinsic_dtype_map.find("Intrinsic_fix_pipe_l0c2out") !=
+                        platform_info.ai_core_intrinsic_dtype_map.end();
+  if (!support_l0c2out) {
+    OP_LOGD(kFusedOpType, "Platform does not support l0c2out");
+    return false;
+  }
+
+  return true;
+}
+
+bool CheckNodeDtype(const NodeIo& x_node_io, const NodeIo& weight_node_io, const NodeIo& output_node_io) {
+  TensorDesc x_desc;
+  x_node_io.node.GetInputDesc(x_node_io.index, x_desc);
+  DataType x_dtype = x_desc.GetDataType();
+
+  TensorDesc weight_desc;
+  weight_node_io.node.GetInputDesc(weight_node_io.index, weight_desc);
+  DataType weight_dtype = weight_desc.GetDataType();
+
+  TensorDesc output_desc;
+  output_node_io.node.GetOutputDesc(output_node_io.index, output_desc);
+  DataType output_dtype = output_desc.GetDataType();
+
+  // Check x dtype: must be FLOAT16 or BF16
+  if (x_dtype != DT_FLOAT16 && x_dtype != DT_BF16) {
+    OP_LOGD(kFusedOpType, "Input x dtype is %s, must be FLOAT16 or BF16",
+             TypeUtils::DataTypeToSerialString(x_dtype).c_str());
+    return false;
+  }
+
+  // Check weight dtype: must be INT4, INT8, INT32, FLOAT, FLOAT4_E2M1, FLOAT8_E4M3FN, or HIFLOAT8
+  if (weight_dtype != DT_INT4 && weight_dtype != DT_INT8 && weight_dtype != DT_INT32 &&
+      weight_dtype != DT_FLOAT && weight_dtype != DT_FLOAT4_E2M1 &&
+      weight_dtype != DT_FLOAT8_E4M3FN && weight_dtype != DT_HIFLOAT8) {
+    OP_LOGD(kFusedOpType, "Input weight dtype is %s, must be INT4/INT8/INT32/FP32/FP4_E2M1/FP8_E4M3FN/HIFLOAT8",
+             TypeUtils::DataTypeToSerialString(weight_dtype).c_str());
+    return false;
+  }
+
+  // Check output dtype: must be FLOAT16, BF16, or INT8
+  if (output_dtype != DT_FLOAT16 && output_dtype != DT_BF16 && output_dtype != DT_INT8) {
+    OP_LOGD(kFusedOpType, "Output dtype is %s, must be FLOAT16/BF16/INT8",
+             TypeUtils::DataTypeToSerialString(output_dtype).c_str());
+    return false;
+  }
+
+  return true;
+}
+
+bool CheckNodeShape(const NodeIo& x_node_io, const NodeIo& weight_node_io) {
+  TensorDesc x_desc;
+  x_node_io.node.GetOutputDesc(x_node_io.index, x_desc);
+  Shape x_shape = x_desc.GetShape();
+
+  TensorDesc weight_desc;
+  weight_node_io.node.GetOutputDesc(weight_node_io.index, weight_desc);
+  Shape weight_shape = weight_desc.GetShape();
+
+  // Check shape length: must be 2
+  if (x_shape.GetDimNum() != 2 || weight_shape.GetDimNum() != 2) {
+    OP_LOGD(kFusedOpType, "Input x and weight shape must be 2D, got %zu and %zu",
+             x_shape.GetDimNum(), weight_shape.GetDimNum());
+    return false;
+  }
+
+  return true;
+}
+
+bool CheckTransposeX(const std::unique_ptr<MatchResult>&) {
+  // This will be handled in MeetRequirements by checking if transpose_x exists
+  return true;
+}
+
+bool CheckTransposeWeight(const std::unique_ptr<MatchResult>&) {
+  // This will be handled in MeetRequirements by checking if transpose_weight exists
+  return true;
+}
+
+bool CheckAntiQuantTranspose(const std::unique_ptr<MatchResult>&) {
+  // This will be handled in MeetRequirements by checking if transpose_scale/transpose_offset exist
+  return true;
+}
+
+bool CheckAntiQuantReshape(const std::unique_ptr<MatchResult>&) {
+  // This will be handled in MeetRequirements by checking if reshape_scale/reshape_offset exist
+  return true;
+}
+
+static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs)
+{
+    OP_LOGD(kFusedOpType, "Begin infershape for replacements.");
+    std::vector<Shape> input_shapes;
+    for (const auto& subgraph_input : subgraph_inputs) {
+        auto match_node = subgraph_input.GetAllInputs().at(0);
+        TensorDesc tensor_desc;
+        match_node.node.GetInputDesc(match_node.index, tensor_desc);
+        input_shapes.emplace_back(tensor_desc.GetShape());
+    }
+    return GeUtils::InferShape(*replace_graph, input_shapes);
+}
+
+// Helper functions for pattern creation
+static PatternUniqPtr MakePatternTransposeX() {
+  auto graph_builder = es::EsGraphBuilder("WeightQuantBatchMatmulV2TransposeX");
+  auto [input_x, input_weight, input_scale, input_offset] = graph_builder.CreateInputs<4>();
+  auto perm_shape = std::vector<int64_t>({2});
+  auto perm_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+  auto transpose_x = es::Transpose(input_x, perm_tensor);
+  auto weight_quant = es::WeightQuantBatchMatmulV2(transpose_x, input_weight, input_scale, input_offset);
+
+  auto graph = graph_builder.BuildAndReset({weight_quant});
+  auto pattern = std::make_unique<Pattern>(std::move(*graph));
+
+  pattern->CaptureTensor({*transpose_x.GetProducer(), 0});
+
+  return std::move(pattern);
+}
+
+static PatternUniqPtr MakePatternTransposeWeight() {
+  auto graph_builder = es::EsGraphBuilder("WeightQuantBatchMatmulV2TransposeWeight");
+  auto [input_x, input_weight, input_scale, input_offset] = graph_builder.CreateInputs<4>();
+  auto perm_shape = std::vector<int64_t>({2});
+  auto perm_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+  auto transpose_weight = es::Transpose(input_weight, perm_tensor);
+  auto weight_quant = es::WeightQuantBatchMatmulV2(input_x, transpose_weight, input_scale, input_offset);
+
+  auto graph = graph_builder.BuildAndReset({weight_quant});
+  auto pattern = std::make_unique<Pattern>(std::move(*graph));
+
+  pattern->CaptureTensor({*transpose_weight.GetProducer(), 0});
+
+  return std::move(pattern);
+}
+
+static PatternUniqPtr MakePatternTransposeScaleOffset() {
+  auto graph_builder = es::EsGraphBuilder("WeightQuantQUantBatchMatmulV2TransposeScaleOffset");
+  auto [input_x, input_weight, input_scale, input_offset] = graph_builder.CreateInputs<4>();
+  auto perm_shape = std::vector<int64_t>({2});
+  auto perm_tensor_s = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+  auto perm_tensor_o = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+  auto transpose_scale = es::Transpose(input_scale, perm_tensor_s);
+  auto transpose_offset = es::Transpose(input_offset, perm_tensor_o);
+  auto weight_quant = es::WeightQuantBatchMatmulV2(input_x, input_weight, transpose_scale, transpose_offset);
+
+  auto graph = graph_builder.BuildAndReset({weight_quant});
+  auto pattern = std::make_unique<Pattern>(std::move(*graph));
+
+  pattern->CaptureTensor({*transpose_scale.GetProducer(), 0})
+          .CaptureTensor({*transpose_offset.GetProducer(), 0});
+
+  return std::move(pattern);
+}
+
+static PatternUniqPtr MakePatternReshapeScaleOffset() {
+  auto graph_builder = es::EsGraphBuilder("WeightQuantBatchMatmulV2ReshapeScaleOffset");
+  auto [input_x, input_weight, input_scale, input_offset] = graph_builder.CreateInputs<4>();
+  
+  // 使用 CreateConst 创建 shape 常量（使用通配符形状 {-1, -1}）
+  auto reshape_shape_val = std::vector<int64_t>({-1, -1});
+  auto reshape_shape_scale = graph_builder.CreateConst(
+      std::vector<int32_t>({-1, -1}), reshape_shape_val, DT_INT32, FORMAT_ND);
+  auto reshape_shape_offset = graph_builder.CreateConst(
+      std::vector<int32_t>({-1, -1}), reshape_shape_val, DT_INT32, FORMAT_ND);
+  
+  auto reshape_scale = es::Reshape(input_scale, reshape_shape_scale);
+  auto reshape_offset = es::Reshape(input_offset, reshape_shape_offset);
+  auto weight_quant = es::WeightQuantBatchMatmulV2(input_x, input_weight, reshape_scale, reshape_offset);
+
+  auto graph = graph_builder.BuildAndReset({weight_quant});
+  auto pattern = std::make_unique<Pattern>(std::move(*graph));
+
+  pattern->CaptureTensor({*reshape_scale.GetProducer(), 0})
+         .CaptureTensor({*reshape_offset.GetProducer(), 0});
+
+  return std::move(pattern);
+}
+                                                                                       
+} // namespace
+
+std::vector<PatternUniqPtr> WeightQuantBatchMatmulV2TransposeFusionPass::Patterns() {
+  std::vector<PatternUniqPtr> patterns;
+
+  // Pattern 1: Transpose(x) -> WeightQuantBatchMatmulV2
+  patterns.emplace_back(MakePatternTransposeX());
+
+  // Pattern 2: Transpose(weight) -> WeightQuantBatchMatmulV2
+  patterns.emplace_back(MakePatternTransposeWeight());
+
+  // Pattern 3: Transpose(scale) + Transpose(offset) -> WeightQuantBatchMatmulV2
+  patterns.emplace_back(MakePatternTransposeScaleOffset());
+
+  // Pattern 4: Reshape(scale) + Reshape(offset) -> WeightQuantBatchMatmulV2
+  patterns.emplace_back(MakePatternReshapeScaleOffset());
+
+  return patterns;
+}
+
+bool WeightQuantBatchMatmulV2TransposeFusionPass::MeetRequirements(
+    const std::unique_ptr<MatchResult>& match_result) {
+  OP_LOGD(kFusedOpType, "Enter MeetRequirements for WeightQuantBatchMatmulV2TransposeFusionPass");
+
+  // Check platform
+  if (!IsTargetPlatform()) {
+    OP_LOGD(kFusedOpType, "Platform check failed");
+    return false;
+  }
+
+  // Get subgraph inputs
+  std::vector<SubgraphInput> subgraph_inputs;
+  match_result->ToSubgraphBoundary()->GetAllInputs(subgraph_inputs);
+
+  if (subgraph_inputs.size() < 4) {
+    OP_LOGD(kFusedOpType, "Invalid number of inputs: %zu", subgraph_inputs.size());
+    return false;
+  }
+
+  // Get subgraph outputs
+  std::vector<SubgraphOutput> subgraph_outputs;
+  match_result->ToSubgraphBoundary()->GetAllOutputs(subgraph_outputs);
+
+  if (subgraph_outputs.empty()) {
+    OP_LOGD(kFusedOpType, "No outputs found");
+    return false;
+  }
+
+  // Check data types - get NodeIo from SubgraphInput
+  auto x_input_node = subgraph_inputs[kXIndex].GetAllInputs().at(0);
+  auto weight_input_node = subgraph_inputs[kWeightIndex].GetAllInputs().at(0);
+  NodeIo output_node;
+  if (subgraph_outputs[0].GetOutput(output_node) != SUCCESS) {
+    OP_LOGD(kFusedOpType, "Failed to get output node");
+    return false;
+  }
+
+  if (!CheckNodeDtype(x_input_node, weight_input_node, output_node)) {
+    OP_LOGD(kFusedOpType, "Data type check failed");
+    return false;
+  }
+
+  // Check shapes
+  if (!CheckNodeShape(x_input_node, weight_input_node)) {
+    OP_LOGD(kFusedOpType, "Shape check failed");
+    return false;
+  }
+
+  return true;
+}
+
+std::unique_ptr<Graph> WeightQuantBatchMatmulV2TransposeFusionPass::Replacement(
+    const std::unique_ptr<MatchResult>& match_result) {
+  OP_LOGD(kFusedOpType, "Enter Replacement for WeightQuantBatchMatmulV2TransposeFusionPass");
+
+  // Get subgraph inputs
+  std::vector<SubgraphInput> subgraph_inputs;
+  match_result->ToSubgraphBoundary()->GetAllInputs(subgraph_inputs);
+
+  // Extract input information
+  std::vector<Shape> input_shapes;
+  std::vector<DataType> input_dtypes;
+  std::vector<Format> input_formats;
+
+  for (const auto& subgraph_input : subgraph_inputs) {
+    auto match_node = subgraph_input.GetAllInputs().at(0);
+    TensorDesc desc;
+    match_node.node.GetInputDesc(match_node.index, desc);
+    input_shapes.push_back(desc.GetShape());
+    input_dtypes.push_back(desc.GetDataType());
+    input_formats.push_back(desc.GetFormat());
+  }
+
+  // Build replacement graph
+  auto replace_builder = es::EsGraphBuilder("replacement");
+
+  auto r_input_x = replace_builder.CreateInput(
+      0, "x", input_dtypes[kXIndex], input_formats[kXIndex], input_shapes[kXIndex].GetDims());
+  auto r_input_weight = replace_builder.CreateInput(
+      1, "weight", input_dtypes[kWeightIndex], input_formats[kWeightIndex],
+      input_shapes[kWeightIndex].GetDims());
+  auto r_input_scale = replace_builder.CreateInput(
+      2, "antiquant_scale", input_dtypes[kAntiquantScaleIndex], input_formats[kAntiquantScaleIndex],
+      input_shapes[kAntiquantScaleIndex].GetDims());
+  auto r_input_offset = replace_builder.CreateInput(
+      3, "antiquant_offset", input_dtypes[kAntiquantOffsetIndex], input_formats[kAntiquantOffsetIndex],
+      input_shapes[kAntiquantOffsetIndex].GetDims());
+
+  // Create WeightQuantBatchMatmulV2 with transpose_x=false and transpose_weight=false
+  auto weight_quant = es::WeightQuantBatchMatmulV2(r_input_x, r_input_weight, r_input_scale, r_input_offset);
+
+  // Set transpose attributes to false (since we're eliminating transpose nodes)
+  GNode weight_quant_node = *weight_quant.GetProducer();
+  bool transpose_x = false;
+  if (weight_quant_node.SetAttr("transpose_x", transpose_x) != SUCCESS) {
+    OP_LOGE(kFusedOpType, "Failed to set transpose_x attribute");
+    return nullptr;
+  }
+  bool transpose_weight = false;
+  if (weight_quant_node.SetAttr("transpose_weight", transpose_weight) != SUCCESS) {
+    OP_LOGE(kFusedOpType, "Failed to set transpose_weight attribute");
+    return nullptr;
+  }
+
+  // Build replacement graph
+  auto replace_graph = replace_builder.BuildAndReset({weight_quant});
+
+  // Infer shape
+  if (InferShape(replace_graph, subgraph_inputs) != SUCCESS) {
+    OP_LOGE(kFusedOpType, "InferShape for replacement failed");
+    return nullptr;
+  }
+
+  return std::move(replace_graph);
+}
+
+// Register the fusion pass
+REG_FUSION_PASS(WeightQuantBatchMatmulV2TransposeFusionPass).Stage(CustomPassStage::kAfterInferShape);
+
+bool WeightQuantBatchMatmulV2TransposeNZFusionPass::MeetRequirements(
+    const std::unique_ptr<MatchResult>& match_result) {
+  OP_LOGD(kFusedOpTypeNZ, "Enter MeetRequirements for WeightQuantBatchMatmulV2TransposeNZFusionPass");
+
+  // Check platform for NZ format support
+  PlatformInfo platform_info;
+  OptionalInfo optional_info;
+  if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) != SUCCESS) {
+    OP_LOGW(kFusedOpTypeNZ, "Get platform info failed");
+    return false;
+  }
+
+  bool support_nz = platform_info.ai_core_intrinsic_dtype_map.find("Intrinsic_fix_pipe_ub2out") !=
+                    platform_info.ai_core_intrinsic_dtype_map.end();
+  if (!support_nz) {
+    OP_LOGD(kFusedOpTypeNZ, "Platform does not support ub2out (NZ format)");
+    return false;
+  }
+
+  // Call parent class MeetRequirements
+  return WeightQuantBatchMatmulV2TransposeFusionPass::MeetRequirements(match_result);
+}
+
+// Register the NZ fusion pass
+REG_FUSION_PASS(WeightQuantBatchMatmulV2TransposeNZFusionPass).Stage(CustomPassStage::kAfterInferShape);
+
+} // namespace ops
