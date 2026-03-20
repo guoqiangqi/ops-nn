@@ -29,18 +29,11 @@ template <
 class BlockMmad<
     DispatchPolicy_, L1TileShape_, L0TileShape_, AType_, BType_, CType_, BiasType_, TileCopy_,
     AscendC::Std::enable_if_t<
-        AscendC::Std::is_base_of_v<MatmulIterBatch<>, DispatchPolicy_>
-#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
-        || AscendC::Std::is_base_of_v<MatmulIterBatch<MatMulL0C2Out::ND_FIXPIPE_1_2>, DispatchPolicy_>
-#endif
-        >> {
+        AscendC::Std::is_base_of_v<MatmulIterBatch<>, DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<MatmulIterBatch<MatMulL0C2Out::ND_FIXPIPE_1_2>, DispatchPolicy_>>> {
 public:
 // supportMmadS8S4平台L0c和biasBt的dtype为int32_t
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-    using L0cType = int32_t;
-#else
-    using L0cType = float;
-#endif
+    using L0cType = typename GetL0CAndBtType::Type;
     using AType = AType_;
     using BType = BType_;
     using CType = CType_;
@@ -488,8 +481,6 @@ public:
                     AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0CEventID_ & 0x1);
 
                     AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0CEventID_ & 0x1);
-// supportMmadS8S4未定义AIC_SYNC_AIV_MODE_4
-#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
                     if constexpr (DispatchPolicy::enableSync == MatMulL0C2Out::ND_FIXPIPE_1_2) {
                         if (l0CEventID_ > 1) {
                             AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(
@@ -498,14 +489,11 @@ public:
                         CopyOut(cTensor, l0c_[l0COffset_ * (l0CEventID_ & 0x1)], curML0, curNL0, curIterBatchL0);
                         AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>((l0CEventID_ & 0x1) * FLAG_ID_MAX);
                     } else {
-#endif
                         uint64_t offsetCGMOfCopyOut =
                             iter1 * mainIterBatchL0 * m_ * n_ + iterML0 * baseM * n_ + iterNL0 * baseN;
                         CopyOut(cTensor[offsetCGMOfCopyOut], l0c_[l0COffset_ * (l0CEventID_ & 0x1)], curML0, curNL0,
                             curIterBatchL0);
-#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
                     }
-#endif
                     AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0CEventID_ & 0x1);
                     l0CEventID_++;
                 }
