@@ -55,7 +55,7 @@ constexpr uint64_t OUTPUT_RSTD_ATTR_INDEX = 4;
 
 // Constants
 constexpr uint32_t ULONG_BIT_LEN = 64;
-constexpr uint32_t MAX_DIM_CNT = 8;
+constexpr uint32_t MAX_DIM_CNT = 7;
 constexpr uint32_t MX_BLOCK_SIZE_32 = 32;
 constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr uint32_t FP32_SIZE = 4;
@@ -116,14 +116,15 @@ public:
     const string nodeName = "AddRmsNormDynamicMxQuantRegbaseTiling";
 
     // Validation
-    bool CheckShapeNull();
-    bool CheckOptionalInput();
-    bool CheckInputShapeDim();
-    bool CheckInputShapeValue();
-    bool CheckInputDtype();
-    bool CheckOutputDtype();
-    bool CheckMxQuantParams();
-    bool CheckMxScaleShape();
+    ge::graphStatus CheckShapeNull();
+    ge::graphStatus CheckOptionalInput();
+    ge::graphStatus CheckInputShapeDim();
+    ge::graphStatus CheckInputShapeValue();
+    ge::graphStatus CheckInputDtype();
+    ge::graphStatus CheckOutputDtype();
+    ge::graphStatus CheckMxQuantParams();
+    ge::graphStatus CheckMxScaleShape();
+    ge::graphStatus CheckOutputShapeValue();
 
     ge::graphStatus SetInputParams();
     MxRoundMode ParseRoundMode(const std::string& roundMode);
@@ -169,7 +170,6 @@ protected:
     // MX Quant derived params
     uint64_t mxBlockSize_{32};       // MX block size
     uint64_t blockNumInColAxis_{0};
-    uint64_t dstStrideUbBlocks_{0};
     uint64_t tailBlockSize_{0};
     uint64_t mxScaleSize_{0};
 
@@ -198,6 +198,8 @@ protected:
     uint64_t CalUBTotalSize();
     void SetTilingData();
     void PrintTilingData();
+
+    uint64_t dstStrideUbBlocks_{0};
 private:
     AddRmsNormDynamicMxQuantTilingData tilingData;
 };
