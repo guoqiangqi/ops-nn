@@ -44,9 +44,9 @@ void AdaptiveAvgPool3dGradTilingBigKernel::InitializationVars()
     baseData.availableUb = ubSize_ - UB_RESVERVED_SIZE - UB_TEMP_BUFF_SIZE;
     baseData.totalCoreNum = coreNum_;
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
-    //block能放多少元素
+    //UB对齐粒度
     baseData.maxDataNumInOneBlock = baseData.ubBlockSize / baseData.inputBytes;
-    //一拍处理多少元素
+    //寄存器一拍处理多少元素
     baseData.proDataNumInOneBeatT2 = baseData.vRegSize / baseData.inputBytes;
 
     baseData.inputNCSize = gradOutputN * gradOutputC;
@@ -63,9 +63,9 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
 
     const int64_t transRowAlign = TRANS_ADDR_LEN;
     const int64_t transColAlign = baseData.maxDataNumInOneBlock;
-    const int64_t queueAlign = baseData.ubBlockSize;
     const bool needFp32Scratch = (inputData.inputDtype != ge::DT_FLOAT);
 
+    // 由当前输出 tile 反推需要覆盖的输入范围
     const int64_t dInputInner =
         Ops::Base::CeilDiv(splitData.dOutputInner * gradInputD, gradOutputD) + 1;
     const int64_t hInputInner =
@@ -73,51 +73,37 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     const int64_t wInputInner =
         Ops::Base::CeilDiv(splitData.wOutputInner * gradInputW, gradOutputW) + 1;
 
-    const int64_t highAxisInnerAligned = splitData.highAxisInner;
+    const int64_t highAxisInner = splitData.highAxisInner;
     const int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, transColAlign);
     const int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, transColAlign);
 
     const int64_t inputColNum = dInputInner * hInputInner * wInputInnerAligned;
-    const int64_t inputBytes = highAxisInnerAligned * inputColNum * baseData.inputBytes;
-    const int64_t transInputBytes = inputColNum * highAxisInnerAligned * baseData.inputBytes;
+    const int64_t inputBytes = highAxisInner * inputColNum * baseData.inputBytes;
 
-    const int64_t outputRowNum =
-        splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
+    const int64_t outputRowNum = splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
     const int64_t outputRowNumAligned = Ops::Base::CeilAlign(outputRowNum, transRowAlign);
-    const int64_t outputBytes =
-        outputRowNumAligned * highAxisInnerAligned * baseData.inputBytes;
+    const int64_t outputBytes = outputRowNumAligned * highAxisInner * baseData.inputBytes;
 
-    const int64_t rawInputQueBufferSize = std::max(inputBytes, transInputBytes);
-    const int64_t rawTransQueBufferSize = std::max(transInputBytes, outputBytes);
-    const int64_t rawTransOutQueBufferSize = outputBytes;
-
-    splitData.inputQueBufferSize =
-        Ops::Base::CeilAlign(rawInputQueBufferSize, queueAlign);
-    splitData.transQueBufferSize =
-        Ops::Base::CeilAlign(rawTransQueBufferSize, queueAlign);
-    splitData.transOutQueBufferSize =
-        Ops::Base::CeilAlign(rawTransOutQueBufferSize, queueAlign);
+    splitData.inputQueBufferSize = Ops::Base::CeilAlign(inputBytes, baseData.ubBlockSize);
+    splitData.transQueBufferSize = Ops::Base::CeilAlign(std::max(inputBytes, outputBytes), baseData.ubBlockSize);
+    splitData.transOutQueBufferSize = Ops::Base::CeilAlign(outputBytes, baseData.ubBlockSize);
 
     if (needFp32Scratch) {
-        splitData.computeSrcBufferSize =
-            Ops::Base::CeilAlign(
-                (splitData.transQueBufferSize / baseData.inputBytes) * FLOAT32_SIZE,
-                queueAlign);
+        splitData.computeSrcBufferSize = Ops::Base::CeilAlign(
+            (splitData.transQueBufferSize / baseData.inputBytes) * FLOAT32_SIZE,
+            baseData.ubBlockSize);
 
-        splitData.computeAccumBufferSize =
-            Ops::Base::CeilAlign(
-                (splitData.transOutQueBufferSize / baseData.inputBytes) * FLOAT32_SIZE,
-                queueAlign);
+        splitData.computeAccumBufferSize = Ops::Base::CeilAlign(
+            (splitData.transOutQueBufferSize / baseData.inputBytes) * FLOAT32_SIZE,
+            baseData.ubBlockSize);
     }
 
     splitData.totalBufferSize =
-        BUFFER_NUM * (
-            splitData.inputQueBufferSize +
-            splitData.transQueBufferSize +
-            splitData.transOutQueBufferSize
-        ) +
-        splitData.computeSrcBufferSize +
-        splitData.computeAccumBufferSize;
+        BUFFER_NUM * (splitData.inputQueBufferSize +
+                      splitData.transQueBufferSize +
+                      splitData.transOutQueBufferSize +
+                      splitData.computeSrcBufferSize +
+                      splitData.computeAccumBufferSize);
 }
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
@@ -131,10 +117,10 @@ bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
     kernelH = Ops::Base::CeilDiv(gradOutputH, gradInputH);
     kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
 
-    if (kernelD * kernelH * kernelW >= 256) {
+    if (kernelD * kernelH * kernelW >= 256 || baseData.inputNCSize < 128) {
         return false;
     }
-
+    //最小tile
     splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
     splitData.dOutputInner = 1;
     splitData.hOutputInner = 1;
@@ -164,7 +150,7 @@ bool AdaptiveAvgPool3dGradTilingBigKernel::IsMeetUBSize()
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::TrySplitNC()
 {
-    //固定DHW面，只切NC
+    //固定DHW面，只切NC --NC长度固定64或者128
     splitData.wOutputInner = gradOutputW;
     splitData.hOutputInner = gradOutputH;
     splitData.dOutputInner = gradOutputD;
@@ -188,14 +174,14 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DynamicAdjustmentAlignDWH()
         return;
     }
 }
-
+//对齐kernel的长度切 保证规整性
 void AdaptiveAvgPool3dGradTilingBigKernel::SplitAlignDHW()
 {
     splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
     splitData.dOutputInner = gradOutputD;
     splitData.hOutputInner = gradOutputH;
     splitData.wOutputInner = gradOutputW;
-
+    //如果一个 tile 在 D/H 上已经小到和单个 kernel 覆盖量差不多了，再继续按这种规整方式缩，意义就不大了。
     while (splitData.dOutputInner > kernelD ||
            splitData.hOutputInner > kernelH ||
            splitData.wOutputInner > baseData.proDataNumInOneBeatT2) {
@@ -209,9 +195,10 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SplitAlignDHW()
     splitData.wOutputInner =
         std::min<int64_t>(gradOutputW, baseData.proDataNumInOneBeatT2);
 }
-
+//不再kernel对齐切,只要当前 tile 不满足要求，就用更细的方式不断缩小，直到找到能工作的方案。
 void AdaptiveAvgPool3dGradTilingBigKernel::DynamicAdjustmentDWH()
-{
+{   
+    //让 outer 块数增加 1，然后反推 inner 应该变成多少。
     if (splitData.dOutputInner != 1) {
         splitData.dOutputInner = Ops::Base::CeilDiv(gradOutputD,
             Ops::Base::CeilDiv(gradOutputD, splitData.dOutputInner) + 1);
@@ -376,20 +363,6 @@ void AdaptiveAvgPool3dGradTilingBigKernel::PrintSplitData() const
 ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::DoOpTiling()
 {
     DoUBTiling();
-
-    if (splitData.totalBufferSize > baseData.availableUb) {
-        OP_LOGE("AdaptiveAvgPool3dGradNCDHW",
-            "Tiling failed: totalBufferSize[%ld] > availableUb[%ld], "
-            "highAxisInner[%ld], dOutputInner[%ld], hOutputInner[%ld], wOutputInner[%ld]",
-            splitData.totalBufferSize,
-            baseData.availableUb,
-            splitData.highAxisInner,
-            splitData.dOutputInner,
-            splitData.hOutputInner,
-            splitData.wOutputInner);
-        return ge::GRAPH_FAILED;
-    }
-
     DoBlockTiling();
     SetTilingData();
     PrintSplitData();
