@@ -1289,11 +1289,12 @@ __aicore__ inline void MatMulMultiCoreSplitKDivideL2cache(GM_ADDR aGM, GM_ADDR b
     orderNMFlag ? mmNM.SetHF32(false, 0) : mmMN.SetHF32(false, 0);
 }
 
-// 辅助函数：根据类型调用对应的MatMul函数
+// 辅助函数：根据类型调用对应的MatMul函数（使用__attribute__((always_inline))强制内联）
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
-__aicore__ inline void CallMatMulFunc(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR mmOffsetGM,
-                                      uint64_t singleSize, bool isHf32, TPipe *que,
-                                      const TCubeTiling& tiling, bool isBias, bool isL2cacheSplit)
+__aicore__ __attribute__((always_inline)) inline void CallMatMulFunc(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR mmOffsetGM,
+    uint64_t singleSize, bool isHf32, TPipe *que,
+    const TCubeTiling& tiling, bool isBias, bool isL2cacheSplit)
 {
     if (isL2cacheSplit) {
         MatMulMultiCoreSplitKDivideL2cache<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE>(aGM, bGM, biasGM, mmOffsetGM, singleSize,
