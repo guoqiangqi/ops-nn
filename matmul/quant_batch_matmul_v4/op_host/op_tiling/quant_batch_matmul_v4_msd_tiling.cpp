@@ -25,9 +25,19 @@
 
 using Ops::NN::Optiling::RecursiveSum;
 using Ops::NN::TilingPrepareForOpCache;
-namespace optiling {
+namespace {
+
 const std::vector<uint64_t> BASEN = {64, 128, 256, 512};    // baseN切分方案
 constexpr uint32_t INT4_SIZE = 2; // sizeof(int4)的倒数
+constexpr uint32_t UB_CALSIZE = 32U * 256U; // ub上每块buffer的size
+constexpr uint32_t UB_BUFFER_NUMBER = 4; // ub上分成4块buffer
+constexpr uint32_t UB_RESTBYTES = UB_CALSIZE * sizeof(float) * UB_BUFFER_NUMBER;
+constexpr uint32_t CV_PARAll_NUM = 4;
+
+}
+
+namespace optiling {
+
 ge::graphStatus QuantBatchMatmulV4MsdTiling::GetShapeAttrsInfo()
 {
     inputParams_.opName = context_->GetNodeName();
@@ -302,13 +312,11 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::DoOpTiling()
 bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel()
 {
     constexpr uint32_t SYS_WORKSPACE_SIZE = 16U * 1024U * 1024U;
-    constexpr uint32_t cvParallNum = 4;
     SetTransAttr(trans_);
     isUbQuant_ = false;
     OP_LOGE_IF(!QuantBatchMatmulV3BasicTiling::DoBasicTiling(), ge::GRAPH_FAILED, inputParams_.opName, "DoBasicTiling failed.");
     SetMatmulTilingFromBasicTiling();
-    workspaceSize_ = SYS_WORKSPACE_SIZE + cvParallNum * basicTiling_.usedCoreNum * basicTiling_.baseM * basicTiling_.baseN * sizeof(int32_t);
-
+    workspaceSize_ = SYS_WORKSPACE_SIZE + CV_PARAll_NUM * basicTiling_.usedCoreNum * basicTiling_.baseM * basicTiling_.baseN * sizeof(int16_t);
     return true;
 }
 
@@ -338,12 +346,12 @@ void QuantBatchMatmulV4MsdTiling::SetMatmulTilingFromBasicTiling()
     tilingData_->kSize = inputParams_.kSize;
     tilingData_->nSize = inputParams_.nSize;
     tilingData_->mSize = actualMSize;
-    tilingData_->ubCalSize = 32U * 256U;
+    tilingData_->ubCalSize = UB_CALSIZE;
     uint32_t vBaseMMax = tilingData_->ubCalSize / basicTiling_.baseN;
     uint32_t vBaseMOneVector = basicTiling_.baseM / 2;
     tilingData_->vBaseM =  vBaseMMax < vBaseMOneVector? vBaseMMax : vBaseMOneVector ;
-    tilingData_->ubRestBytes = tilingData_->ubCalSize * 22;
-    tilingData_->parallNum = 4;
+    tilingData_->ubRestBytes = UB_RESTBYTES;
+    tilingData_->parallNum = CV_PARAll_NUM;
     tilingData_->coreNum = basicTiling_.usedCoreNum;
 }
 
@@ -351,11 +359,7 @@ void QuantBatchMatmulV4MsdTiling::SetMatmulTilingFromBasicTiling()
 bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerGroup()
 {
     constexpr uint32_t SYS_WORKSPACE_SIZE = 16U * 1024U * 1024U;
-    constexpr uint32_t cvParallNum = 4;
-    constexpr uint32_t THIRTY_TWO = 32;
-    constexpr uint32_t UBCALSIZE = 32U * 256U;
-    constexpr uint32_t UBRESTBYTES = 9U * 32U * 256U;
-    constexpr uint32_t EIGHT = 8;
+    constexpr uint32_t vBaseMSize = 32;
     uint32_t singleN = 256;
     uint32_t singleM = 128;
     tilingData_->coreNum = compileInfo_.aicNum;
@@ -363,14 +367,14 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerGroup()
     tilingData_->kSize = inputParams_.kSize;
     tilingData_->nSize = inputParams_.nSize;
     tilingData_->mSize = actualMSize;
-    tilingData_->ubCalSize = UBCALSIZE;
-    tilingData_->vBaseM = THIRTY_TWO;
-    tilingData_->ubRestBytes = UBRESTBYTES;
-    tilingData_->parallNum = cvParallNum;
+    tilingData_->ubCalSize = UB_CALSIZE;
+    tilingData_->vBaseM = vBaseMSize;
+    tilingData_->ubRestBytes = UB_RESTBYTES;
+    tilingData_->parallNum = CV_PARAll_NUM;
     if(!SetMatmulTilingPerGroup()) {
         return false;
     }
-    workspaceSize_ = SYS_WORKSPACE_SIZE + cvParallNum * compileInfo_.aicNum * singleN * singleM * sizeof(int32_t) * EIGHT;
+    workspaceSize_ = SYS_WORKSPACE_SIZE + CV_PARAll_NUM * compileInfo_.aicNum * singleN * singleM * sizeof(int16_t);
     return true;
 }
 
