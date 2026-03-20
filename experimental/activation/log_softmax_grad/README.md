@@ -806,8 +806,6 @@ PASS ✓
 
 **不同 SoC 验证**:
 - ✅ Ascend 910B: float16/bfloat16/float32 路径验证通过
-- ✅ Ascend 910C: 已完成适配，与 910B 架构一致
-- 未来可扩展: Ascend 310P（推理场景）
 
 
 #### 5.2.3 混合精度兼容性
