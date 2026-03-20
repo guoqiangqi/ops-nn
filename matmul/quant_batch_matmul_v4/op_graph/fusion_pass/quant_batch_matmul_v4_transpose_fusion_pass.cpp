@@ -194,13 +194,26 @@ bool QuantBatchMatmulV4TransposeFusionPass::CheckPackGather(const NodeIo& pack_n
     return (shape_type == "Shape" && gather_type == "Gather" && pack_type == "Pack");
 }
 
+static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs)
+{
+    OPS_LOG_D(pass_name.c_str(), "Begin infershape for replacements.");
+    std::vector<Shape> input_shapes;
+    for (const auto& subgraph_input : subgraph_inputs) {
+        auto match_node = subgraph_input.GetAllInputs().at(0);
+        TensorDesc tensor_desc;
+        match_node.node.GetInputDesc(match_node.index, tensor_desc);
+        input_shapes.emplace_back(tensor_desc.GetShape());
+    }
+    return GeUtils::InferShape(*replace_graph, input_shapes);
+}
+
 PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern1_BasicTranspose()
 {
     auto graph_builder = es::EsGraphBuilder("QuantBatchMatmulV4Transpose_Pattern1");
     auto [x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table] = graph_builder.CreateInputs<10>();
     
-    auto transpose_x2 = es::Transpose(x2);
-    auto transpose_x2_scale = es::Transpose(x2_scale);
+    auto transpose_x2 = es::Transpose(x2, {1, 0});
+    auto transpose_x2_scale = es::Transpose(x2_scale, {1, 0});
     
     auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, transpose_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1, false, false);
     
@@ -220,7 +233,7 @@ PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern2_TransposeWi
     auto graph_builder = es::EsGraphBuilder("QuantBatchMatmulV4Transpose_Pattern2");
     auto [x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table] = graph_builder.CreateInputs<10>();
     
-    auto transpose_x2 = es::Transpose(x2);
+    auto transpose_x2 = es::Transpose(x2, {1, 0});
     auto reshape_x2_scale = es::Reshape(x2_scale, {-1, -1});
     
     auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, reshape_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1, false, false);
@@ -242,7 +255,7 @@ PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern3_PackGatherS
     auto graph_builder = es::EsGraphBuilder("QuantBatchMatmulV4Transpose_Pattern3");
     auto [x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table] = graph_builder.CreateInputs<10>();
     
-    auto transpose_x2 = es::Transpose(x2);
+    auto transpose_x2 = es::Transpose(x2, {1, 0});
     
     auto shape_x2_scale = es::Shape(x2_scale);
     auto gather_x2_scale = es::GatherV2(shape_x2_scale, 0);
