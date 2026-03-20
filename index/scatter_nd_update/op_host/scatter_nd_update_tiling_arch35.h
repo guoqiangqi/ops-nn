@@ -22,6 +22,13 @@
 #include "index/scatter_nd_update/op_kernel/arch35/scatter_nd_update_struct.h"
 
 namespace optiling {
+
+struct ScatterNdUpdateCompileInfo {
+  int64_t core_num{1};
+  int64_t ub_size{1};
+  bool is_950{false};
+};
+
 using namespace Ops::NN::Optiling;
 class ScatterNdUpdateTiling : public TilingBaseClass {
 public:

@@ -12,7 +12,6 @@
  * \file scatter_nd_update.cc
  * \brief
  */
-#include "scatter_nd_update_tiling.h"
 #include "scatter_nd_update_tiling_arch35.h"
 #include "log/log.h"
 #include "platform/platform_info.h"
