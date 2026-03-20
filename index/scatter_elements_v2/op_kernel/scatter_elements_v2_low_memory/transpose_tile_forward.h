@@ -193,7 +193,7 @@ protected:
             uint32_t rowsAligned = (rowSize + 32 - 1) / 32 * 32;
             uint32_t multiple = BASE_TILE_SIZE / rowsAligned;
             if (colSize == BASE_TILE_SIZE * multiple) {
-                Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize);
+                // Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize);
                 return;
             }
         }
@@ -202,7 +202,7 @@ protected:
             uint32_t colsAligned = (colSize + 32 - 1) / 32 * 32;
             uint32_t multiple = BASE_TILE_SIZE / colsAligned;
             if (rowSize == BASE_TILE_SIZE * multiple) { 
-                Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize);
+                // Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize);
                 return;
             }
         }
