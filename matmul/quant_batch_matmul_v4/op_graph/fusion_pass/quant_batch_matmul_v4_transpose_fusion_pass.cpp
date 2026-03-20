@@ -198,9 +198,10 @@ PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern1_BasicTransp
 {
     auto graph_builder = es::EsGraphBuilder("QuantBatchMatmulV4Transpose_Pattern1");
     auto [x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table] = graph_builder.CreateInputs<10>();
-    auto transpose_x2 = true;
-    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1, false, transpose_x2);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1, false, false);
     std::vector<es::EsTensorHolder> outputs = {quant_bmmv4};
+    auto transpose1 = es::Transpose(x2);
+    auto transpose2 = es::Transpose(x2_scale);
     auto graph = graph_builder.BuildAndReset(outputs);
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
     pattern->CaptureTensor({*quant_bmmv4.GetProducer(), 0})
@@ -273,7 +274,7 @@ bool QuantBatchMatmulV4TransposeFusionPass::MeetRequirements(const std::unique_p
     }
     
     size_t captured_count = match_result->GetMatchedNodes().size();
-    if (captured_count == 2) {
+    if (captured_count == 3) {
         NodeIo x2_scale_node;
         if (match_result->GetCapturedTensor(kX2ScaleCaptureIdx, x2_scale_node) != SUCCESS) {
             OPS_LOG_D(kPassName.c_str(), "get x2_scale node failed");
