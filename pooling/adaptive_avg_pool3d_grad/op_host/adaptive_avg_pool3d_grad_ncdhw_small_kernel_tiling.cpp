@@ -228,16 +228,18 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SplitAlignDHW()
 //不再kernel对齐切,只要当前 tile 不满足要求，就用更细的方式不断缩小，直到找到能工作的方案。
 void AdaptiveAvgPool3dGradTilingBigKernel::DynamicAdjustmentDWH()
 {
-    //让 outer 块数增加 1，然后反推 inner 应该变成多少；同时保证严格收缩，避免死循环。
-    if (splitData.dOutputInner != 1) {
+    if (splitData.dOutputInner > 1) {
         splitData.dOutputInner = ShrinkInnerStrict(gradOutputD, splitData.dOutputInner);
         return;
     }
-    if (splitData.hOutputInner != 1) {
+    if (splitData.hOutputInner > 1) {
         splitData.hOutputInner = ShrinkInnerStrict(gradOutputH, splitData.hOutputInner);
         return;
     }
-    splitData.wOutputInner = ShrinkInnerStrict(gradOutputW, splitData.wOutputInner);
+    if (splitData.wOutputInner > 1) {
+        splitData.wOutputInner = ShrinkInnerStrict(gradOutputW, splitData.wOutputInner);
+        return;
+    }
 }
 
 void AdaptiveAvgPool3dGradTilingBigKernel::SplitUnalignDHW()
@@ -247,18 +249,19 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SplitUnalignDHW()
     splitData.hOutputInner = gradOutputH;
     splitData.wOutputInner = gradOutputW;
 
-    while (splitData.dOutputInner != 1 ||
-           splitData.hOutputInner != 1 ||
-           splitData.wOutputInner > baseData.proDataNumInOneBeatT2) {
-        if (!IsMeetTargetCoreNum() || !IsMeetUBSize()) {
-            DynamicAdjustmentDWH();
-        } else {
-            return;
+    while (!IsMeetTargetCoreNum() || !IsMeetUBSize()) {
+        const int64_t oldD = splitData.dOutputInner;
+        const int64_t oldH = splitData.hOutputInner;
+        const int64_t oldW = splitData.wOutputInner;
+
+        DynamicAdjustmentDWH();
+
+        if (oldD == splitData.dOutputInner &&
+            oldH == splitData.hOutputInner &&
+            oldW == splitData.wOutputInner) {
+            break;
         }
     }
-
-    splitData.wOutputInner =
-        std::min<int64_t>(gradOutputW, baseData.proDataNumInOneBeatT2);
 }
 
 void AdaptiveAvgPool3dGradTilingBigKernel::SearchBestTiling()
