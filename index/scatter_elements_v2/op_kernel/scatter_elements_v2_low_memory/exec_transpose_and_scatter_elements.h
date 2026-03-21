@@ -372,12 +372,12 @@ public:
                                                                      partSize * this->indicesDim0 * sizeof(int32_t)));
             uint32_t coreId = 0;
             // 转置var
-            transposeVarTileForward.SetCoreId(&coreId);
-            transposeVarTileForward.Init(this->xGm, xDstGm, this->allUbLocal);
-            transposeVarTileForward.SetShape(this->xDim0, this->xDim1, i * partSize, tileSize);
-            transposeVarTileForward.SetCoreNums(this->coreNums);
-            transposeVarTileForward.SetIsForward(true);
-            transposeVarTileForward.Process();
+            // transposeVarTileForward.SetCoreId(&coreId);
+            // transposeVarTileForward.Init(this->xGm, xDstGm, this->allUbLocal);
+            // transposeVarTileForward.SetShape(this->xDim0, this->xDim1, i * partSize, tileSize);
+            // transposeVarTileForward.SetCoreNums(this->coreNums);
+            // transposeVarTileForward.SetIsForward(true);
+            // transposeVarTileForward.Process();
             // // 转置indices
             // transposeIndicesTileForward.SetCoreId(&coreId);
             // transposeIndicesTileForward.Init(this->indicesGm, indicesDstGm, this->allUbLocal);
