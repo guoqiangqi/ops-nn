@@ -431,11 +431,11 @@ private:
         uint32_t colTileSize = BASE_TILE_SIZE;
         uint32_t rowTileSize = BASE_TILE_SIZE;
         // rows少，colTileSize变大
-        uint32_t taskRowsAligned = (taskRows + 32 - 1) / 32 * 32;
-        uint32_t multiple = BASE_TILE_SIZE / taskRowsAligned;
-        multiple = multiple > 0 ? multiple : 1;
-        colTileSize = colTileSize * multiple;
-        rowTileSize = rowTileSize / multiple;
+        // uint32_t taskRowsAligned = (taskRows + 32 - 1) / 32 * 32;
+        // uint32_t multiple = BASE_TILE_SIZE / taskRowsAligned;
+        // multiple = multiple > 0 ? multiple : 1;
+        // colTileSize = colTileSize * multiple;
+        // rowTileSize = rowTileSize / multiple;
 
         uint32_t colBlocks = taskCols / colTileSize;
         uint32_t colLeft = taskCols % colTileSize;
