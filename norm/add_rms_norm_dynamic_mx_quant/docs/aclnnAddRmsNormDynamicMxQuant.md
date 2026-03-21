@@ -83,6 +83,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuantGetWorkspaceSize(
   int64_t          scaleAlg,
   char            *roundModeOptional,
   int64_t          dstType,
+  bool            outputRstd,
   aclTensor       *yOut,
   aclTensor       *xOut,
   aclTensor       *mxscaleOut,
@@ -486,7 +487,7 @@ int main()
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     std::vector<int64_t> xShape = {2, 64};
     std::vector<int64_t> gammaShape = {64};
-    std::vector<int64_t> mxscaleShape = {2, 2};  // CeilAlign(CeilDiv(64, 32), 2) = 2
+    std::vector<int64_t> mxscaleShape = {2, 1, 2};
     std::vector<int64_t> rstdShape = {2, 1};
 
     void* x1DeviceAddr = nullptr;
@@ -550,7 +551,7 @@ int main()
     aclOpExecutor* executor;
     // 调用aclnnAddRmsNormDynamicMxQuant第一段接口
     ret = aclnnAddRmsNormDynamicMxQuantGetWorkspaceSize(
-        x1, x2, gamma, nullptr, epsilon, 0, nullptr, 36, y, x, mxscale, nullptr, &workspaceSize, &executor);
+        x1, x2, gamma, nullptr, epsilon, 0, nullptr, 36, false, y, x, mxscale, nullptr, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
         LOG_PRINT("aclnnAddRmsNormDynamicMxQuantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
