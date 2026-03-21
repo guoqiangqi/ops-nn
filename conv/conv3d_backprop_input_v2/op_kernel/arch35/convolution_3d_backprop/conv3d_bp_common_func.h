@@ -77,7 +77,7 @@ static __aicore__ inline void ComputeL1A(Intf *self, uint64_t kIdx, int64_t curD
     if ASCEND_IS_AIV_SHOULD_RETURN {
         return;
     }
-    bool loadFlag = false;
+    bool loadFlag;
     if (self->ctx.tiling_->al1Pbuffer > 1) {
         loadFlag = (kIdx == 0);
     } else {
@@ -160,7 +160,7 @@ static __aicore__ inline void ComputeL0A(Intf *self, uint32_t l0aKIdx, uint32_t 
 
     LoadToA2<Intf>(self, self->ctx.cacheA1Buf_, l0a);
 
-    if (l0aKIdx == curStepKa - 1) {
+    if (unlikely(l0aKIdx == curStepKa - 1)) {
         self->ctx.inQueL1A_.FreeTensor(self->ctx.cacheA1Buf_);
     }
 }

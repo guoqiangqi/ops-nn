@@ -698,7 +698,7 @@ static __aicore__ inline void LoadL0c2OutForNz2Dn(Intf *self, const GlobalTensor
 
 template <class Intf>
 static __aicore__ inline void LoadL0c2Gm(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
-                                         uint8_t enAtomic = 0, bool enSequentialWrite = false)
+                                         uint8_t enAtomic = 0)
 {
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
         if ASCEND_IS_AIV_SHOULD_RETURN {
@@ -714,11 +714,7 @@ static __aicore__ inline void LoadL0c2Gm(Intf *self, const GlobalTensor<typename
     LocalTensor<typename Intf::L0cT> useC1Buf;
     L0CDeQue<Intf>(self, useC1Buf);
 
-    if constexpr(std::is_same<typename Intf::DstT, float>::value) {
-        if (enAtomic == 1) {
-            SetAtomicAdd<typename Intf::DstT>();
-        }
-    } else if constexpr(std::is_same<typename Intf::DstT, bfloat16_t>::value || std::is_same<typename Intf::DstT, half>::value) {
+    if constexpr(std::is_same<typename Intf::DstT, bfloat16_t>::value || std::is_same<typename Intf::DstT, half>::value) {
         if (self->ctx.enableSplitDk_) {
             // 满足此条件时当前Din不是第一次计算，开启累加
             enAtomic = (self->ctx.curDkIdx_ > 0) &&
@@ -729,20 +725,11 @@ static __aicore__ inline void LoadL0c2Gm(Intf *self, const GlobalTensor<typename
         }
     }
     if constexpr (Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
-        if (!enSequentialWrite) {
-            LoadL0c2OutForNz2Dn<Intf>(self, output, useC1Buf);
-        } else {
-            return;
-        }
+        LoadL0c2OutForNz2Dn<Intf>(self, output, useC1Buf);
     } else {
-        if (!enSequentialWrite) {
-            LoadL0c2GmForNz2Nd<Intf>(self, output, useC1Buf);
-        } else {
-            return;
-        }
+        LoadL0c2GmForNz2Nd<Intf>(self, output, useC1Buf);
     }
-    if constexpr(std::is_same<typename Intf::DstT, float>::value || std::is_same<typename Intf::DstT, bfloat16_t>::value ||
-        std::is_same<typename Intf::DstT, half>::value) {
+    if constexpr(std::is_same<typename Intf::DstT, bfloat16_t>::value || std::is_same<typename Intf::DstT, half>::value) {
         if (enAtomic == 1) {
             SetAtomicNone();
         }
