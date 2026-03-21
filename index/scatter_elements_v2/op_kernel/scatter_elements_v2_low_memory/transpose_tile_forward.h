@@ -193,6 +193,7 @@ protected:
             uint32_t rowsAligned = (rowSize + 32 - 1) / 32 * 32;
             uint32_t multiple = BASE_TILE_SIZE / rowsAligned;
             if (colSize == BASE_TILE_SIZE * multiple) {
+                
                 if (GetBlockIdx() == 0) {
                     PRINTF("Gather befor \n");
                     for (uint32_t i = 0; i < rowSize; i++) {
@@ -212,7 +213,9 @@ protected:
                 Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);
                 PipeBarrier<PIPE_V>();
                 Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);
-
+                
+                
+                PIPE_V_S();
                 if (GetBlockIdx() == 0) {
                     PRINTF("Gather after \n");
                     for (uint32_t i = 0; i < colSize; i++) {
