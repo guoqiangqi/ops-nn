@@ -1,4 +1,4 @@
-/**
+/* *
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
+/* !
  * \file swiglu_mx_quant_common.h
  * \brief Common definitions and utilities for Swiglu + MX quantization
  */
@@ -21,17 +21,15 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "op_kernel/math_util.h"
+
 namespace SwigluMxQuant {
-template <typename Tp, Tp v>
-struct IntegralConstant {
+template <typename Tp, Tp v> struct IntegralConstant {
     static constexpr Tp value = v;
 };
 using trueType = IntegralConstant<bool, true>;
 using falseType = IntegralConstant<bool, false>;
-template <typename, typename>
-struct IsSame : public falseType {};
-template <typename Tp>
-struct IsSame<Tp, Tp> : public trueType {};
+template <typename, typename> struct IsSame : public falseType {};
+template <typename Tp> struct IsSame<Tp, Tp> : public trueType {};
 // Constants
 constexpr uint16_t NAN_CUSTOMIZATION = 0x7f81;
 constexpr uint32_t NAN_CUSTOMIZATION_FP32 = 0x7f810000;
@@ -92,22 +90,22 @@ constexpr uint32_t ZERO_FOR_ALL = 0x00000000;
 constexpr uint32_t EXP_254 = 0x000000fe;
 constexpr uint32_t HALF_FOR_MAN = 0x00400000;
 constexpr int64_t OUT_ELE_NUM_ONE_BLK = 64;
-static constexpr AscendC::MicroAPI::DivSpecificMode DIV_MODE = {
-     AscendC::MicroAPI::MaskMergeMode::ZEROING,
-     true};
-static constexpr AscendC::MicroAPI::CastTrait CAST_BF16_FP16_TO_FP32 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::UNKNOWN,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::UNKNOWN};
-constexpr static AscendC::MicroAPI::CastTrait CAST_FP32_TO_FP16_BF16 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
-static constexpr AscendC::MicroAPI::CastTrait CAST_BF16_FP16_TO_FP32_ONE = {
-    AscendC::MicroAPI::RegLayout::ONE, AscendC::MicroAPI::SatMode::UNKNOWN,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+constexpr int64_t QUANT_ONCE_NUM = 256;
+constexpr int64_t X_ONCE_NUM = 512; // last轴量化基本且分块是256, x基本块就是512
+constexpr int64_t QUANT_ONCE_NUM_FP4 = 128; // 256个fp4的大小
+constexpr int64_t SCALE_ONCE_NUM = 8; // 256个数对应的scale是8
+constexpr int64_t CONST_64 = 64;
+constexpr int64_t CONST_32 = 32; // 每32个数就算一个scale
+constexpr int64_t CONST_2 = 2;
+constexpr int64_t CONST_4 = 4;
+
+static constexpr AscendC::MicroAPI::CastTrait CAST_BF16_FP16_TO_FP32 = { AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN };
+constexpr static AscendC::MicroAPI::CastTrait CAST_FP32_TO_FP16_BF16 = { AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::NO_SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT };
+static constexpr AscendC::MicroAPI::CastTrait CAST_BF16_FP16_TO_FP32_ONE = { AscendC::MicroAPI::RegLayout::ONE,
+    AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN };
+static constexpr AscendC::MicroAPI::CastTrait CAST_HALF_TO_BF16 = { AscendC::MicroAPI::RegLayout::UNKNOWN,
+        AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC };
 } // namespace SwigluMxQuant
 #endif // SWIGLU_MX_QUANT_COMMON_H
-

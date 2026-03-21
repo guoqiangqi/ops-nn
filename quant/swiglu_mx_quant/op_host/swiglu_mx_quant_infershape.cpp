@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -23,22 +23,6 @@
 using namespace ge;
 
 namespace ops {
-
-template <typename T>
-std::string Shape2String(const T& shape)
-{
-    std::ostringstream oss;
-    oss << "[";
-    if (shape.GetDimNum() > 0) {
-        for (size_t i = 0; i < shape.GetDimNum() - 1; ++i) {
-            oss << shape.GetDim(i) << ", ";
-        }
-        oss << shape.GetDim(shape.GetDimNum() - 1);
-    }
-    oss << "]";
-    return oss.str();
-}
-
 constexpr int64_t UNKNOWN_DIM_VALUE_ = -1;
 constexpr size_t INDEX_INPUT_X = 0;
 constexpr size_t INDEX_INPUT_GROUP_INDEX = 1;
@@ -58,42 +42,19 @@ constexpr size_t MAX_DIM_NUM = 7;
 static const std::initializer_list<ge::DataType> Y_SUPPORT_DTYPE_SET = {
     ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
 
-graphStatus InferShapeForSwigluMxQuant(gert::InferShapeContext* context)
+graphStatus ComputeInferShape(gert::InferShapeContext* context, const gert::Shape* xShape, gert::Shape* yShape)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForSwigluMxQuant");
-
-    const gert::Shape* xShape = context->GetInputShape(INDEX_INPUT_X);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
-
-    gert::Shape* yShape = context->GetOutputShape(INDEX_OUTPUT_Y);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
-
-    gert::Shape* mxscaleShape = context->GetOutputShape(INDEX_OUTPUT_MXSCALE);
-    OP_CHECK_NULL_WITH_CONTEXT(context, mxscaleShape);
-
-    OP_CHECK_IF(
-        xShape->GetDimNum() < 1 || xShape->GetDimNum() > MAX_DIM_NUM,
-        OP_LOGE(context->GetNodeName(), "Input x rank[%lu] should be in [1, 7].", xShape->GetDimNum()),
-        return ge::GRAPH_FAILED);
-
-    if (Ops::Base::IsUnknownRank(*xShape)) {
-        OP_LOGD(context->GetNodeName(), "x shape is UnknownRank, set y, mxscale shape to (-2, )");
-        Ops::Base::SetUnknownRank(*yShape);
-        Ops::Base::SetUnknownRank(*mxscaleShape);
-        return ge::GRAPH_SUCCESS;
-    }
-
     auto attrsPtr = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
 
-    const int32_t* activateDim = attrsPtr->GetAttrPointer<int32_t>(INDEX_ATTR_ACTIVATE_DIM);
+    const int64_t* activateDim = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_ACTIVATE_DIM);
     OP_CHECK_NULL_WITH_CONTEXT(context, activateDim);
-    const int32_t* axis = attrsPtr->GetAttrPointer<int32_t>(INDEX_ATTR_AXIS);
+    const int64_t* axis = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_AXIS);
     OP_CHECK_NULL_WITH_CONTEXT(context, axis);
 
     // Normalize activate_dim
-    size_t activateDimNorm = (*activateDim >= 0) ? static_cast<size_t>(*activateDim)
-                                                  : static_cast<size_t>(*activateDim + xShape->GetDimNum());
+    int64_t activateDimNorm = (*activateDim >= 0) ? static_cast<int64_t>(*activateDim)
+                                                  : static_cast<int64_t>(*activateDim + xShape->GetDimNum());
 
     // Validate activate_dim dimension is divisible by 2
     if (xShape->GetDim(activateDimNorm) != UNKNOWN_DIM_VALUE_ &&
@@ -114,7 +75,10 @@ graphStatus InferShapeForSwigluMxQuant(gert::InferShapeContext* context)
     // 获取可选输入 group_index
     const gert::Shape* groupIndexShape = context->GetOptionalInputShape(INDEX_INPUT_GROUP_INDEX);
     bool hasGroup = (groupIndexShape != nullptr);
-
+    if (hasGroup && groupIndexShape->GetDimNum() != 1) {
+        OP_LOGE(context->GetNodeName(), "the rank of group_index must be 1, but is %d", groupIndexShape->GetDimNum()),
+        return ge::GRAPH_FAILED);
+    }
     int64_t groupIndexNum = 0;
     if (hasGroup) {
         if (groupIndexShape->GetDim(0) != UNKNOWN_DIM_VALUE_) {
@@ -152,11 +116,34 @@ graphStatus InferShapeForSwigluMxQuant(gert::InferShapeContext* context)
     *mxscaleShape = *yShape;
     mxscaleShape->SetDim(axisNorm, yAxisSize);
     mxscaleShape->AppendDim(ALIGN_NUM);
-
-    OP_LOGD(context->GetNodeName(), "x shape is : %s, y shape is %s, mxscale shape is %s.",
-            Shape2String(*xShape).c_str(), Shape2String(*yShape).c_str(), Shape2String(*mxscaleShape).c_str());
-    OP_LOGD(context->GetNodeName(), "End to do InferShapeForSwigluMxQuant");
+    OP_LOGI(context->GetNodeName(), "End to do InferShapeForSwigluMxQuant");
     return ge::GRAPH_SUCCESS;
+}
+
+graphStatus InferShapeForSwigluMxQuant(gert::InferShapeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForSwigluMxQuant");
+    const gert::Shape* xShape = context->GetInputShape(INDEX_INPUT_X);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+
+    gert::Shape* yShape = context->GetOutputShape(INDEX_OUTPUT_Y);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
+
+    gert::Shape* mxscaleShape = context->GetOutputShape(INDEX_OUTPUT_MXSCALE);
+    OP_CHECK_NULL_WITH_CONTEXT(context, mxscaleShape);
+
+    OP_CHECK_IF(
+        xShape->GetDimNum() < 1 || xShape->GetDimNum() > MAX_DIM_NUM,
+        OP_LOGE(context->GetNodeName(), "Input x rank[%lu] should be in [1, 7].", xShape->GetDimNum()),
+        return ge::GRAPH_FAILED);
+
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        OP_LOGD(context->GetNodeName(), "x shape is UnknownRank, set y, mxscale shape to (-2, )");
+        Ops::Base::SetUnknownRank(*yShape);
+        Ops::Base::SetUnknownRank(*mxscaleShape);
+        return ge::GRAPH_SUCCESS;
+    }
+    return ComputeInferShape(context, xShape, yShape);
 }
 
 ge::graphStatus InferDataTypeForSwigluMxQuant(gert::InferDataTypeContext* context)
@@ -164,7 +151,7 @@ ge::graphStatus InferDataTypeForSwigluMxQuant(gert::InferDataTypeContext* contex
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeForSwigluMxQuant");
     auto attrsPtr = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
-    const int32_t* dstDtype = attrsPtr->GetAttrPointer<int32_t>(INDEX_ATTR_DST_TYPE);
+    const int64_t* dstDtype = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_DST_TYPE);
     OP_CHECK_NULL_WITH_CONTEXT(context, dstDtype);
     ge::DataType outDtype = static_cast<ge::DataType>(*dstDtype);
     OP_CHECK_IF(
@@ -177,12 +164,11 @@ ge::graphStatus InferDataTypeForSwigluMxQuant(gert::InferDataTypeContext* contex
         return ge::GRAPH_FAILED);
     context->SetOutputDataType(INDEX_OUTPUT_Y, outDtype);
     context->SetOutputDataType(INDEX_OUTPUT_MXSCALE, ge::DT_FLOAT8_E8M0);
-    OP_LOGD(context->GetNodeName(), "End to do InferDataTypeForSwigluMxQuant");
+    OP_LOGI(context->GetNodeName(), "End to do InferDataTypeForSwigluMxQuant");
     return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP_INFERSHAPE(SwigluMxQuant)
     .InferShape(InferShapeForSwigluMxQuant)
     .InferDataType(InferDataTypeForSwigluMxQuant);
-
 } // namespace ops
