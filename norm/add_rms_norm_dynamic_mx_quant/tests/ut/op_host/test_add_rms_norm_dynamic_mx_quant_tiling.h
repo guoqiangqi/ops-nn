@@ -16,10 +16,8 @@
 namespace optiling {
 
 struct AddRmsNormDynamicMxQuantCompileInfo {
-    uint64_t coreNum;      // 系统核数
-    uint64_t ubSize;       // UB空间
-    uint32_t vectorLength; // 256
-    uint64_t ubBlockSize;  // 32B，UB的字节对齐单位
+    uint64_t totalCoreNum = 0;
+    uint64_t totalUbSize = 0;
 };
 } // namespace optiling
 #endif // OPS_BUILT_IN_OP_TEST_TILING_RUNTIME_ADD_RMS_NORM_DYNAMIC_MX_QUANT_H_
