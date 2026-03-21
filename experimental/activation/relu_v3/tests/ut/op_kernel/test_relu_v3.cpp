@@ -6,10 +6,14 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
+ *
+ * 算子 Kernel/UT 交付与验证流程以仓库文档 docs/zh/develop/aicore_develop_guide.md 为准；
+ * Ascend C API 语义见该指南概述中引用的官方接口文档。
  */
 
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <vector>
 #include "gtest/gtest.h"
@@ -23,6 +27,14 @@
 #include "../../../op_kernel/relu_v3_tiling_key.h"
 
 using namespace std;
+
+namespace {
+// UINT1 mask：8 元素/字节；此处按字节内 bit0 起依次对应连续元素解包（与 CompareScalar 的 bit 序一致，见上述指南 → Ascend C 接口文档）。
+inline bool ReluV3Uint1MaskBit(const uint8_t* mask, size_t elemIndex)
+{
+    return (mask[elemIndex >> 3] >> (elemIndex & 7U)) & 1U;
+}
+} // namespace
 
 class relu_v3_kernel_test : public testing::Test {
 protected:
@@ -60,9 +72,19 @@ TEST_F(relu_v3_kernel_test, sch_mode_0_no_compute)
         relu_v3<ELEMENTWISE_TPL_SCH_MODE_0>(gx, gy, gmask, ws, gt);
     };
 
+    std::memset(y, 0x5A, yBytes);
+    std::memset(mask, 0xA5, maskBytes);
+
     ICPU_SET_TILING_KEY(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0));
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(kernel, 1, x, y, mask, workspace, tilingBuf);
+
+    for (size_t i = 0; i < yBytes; ++i) {
+        EXPECT_EQ(y[i], static_cast<uint8_t>(0x5A)) << "y byte i=" << i;
+    }
+    for (size_t i = 0; i < maskBytes; ++i) {
+        EXPECT_EQ(mask[i], static_cast<uint8_t>(0xA5)) << "mask byte i=" << i;
+    }
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
@@ -120,6 +142,8 @@ TEST_F(relu_v3_kernel_test, sch_mode_1_float_relu_matches_max_with_zero)
     for (uint32_t i = 0; i < n; ++i) {
         float want = std::fmax(xHost[i], 0.0f);
         EXPECT_FLOAT_EQ(yHost[i], want) << "i=" << i;
+        const bool wantMask = xHost[i] > 0.0f;
+        EXPECT_EQ(ReluV3Uint1MaskBit(mask, i), wantMask) << "mask i=" << i;
     }
 
     AscendC::GmFree(x);

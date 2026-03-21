@@ -6,6 +6,8 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
+ *
+ * Tiling UT 与算子验证流程见 docs/zh/develop/aicore_develop_guide.md（「Tiling实现」「算子验证」）。
  */
 
 #include <iostream>
@@ -123,6 +125,25 @@ TEST_F(ReluV3TilingTest, float32_nonempty_sets_mode1_and_aligned_blocklen)
     EXPECT_GT(block_dim, 0U);
 }
 
+TEST_F(ReluV3TilingTest, float16_nonempty_sets_mode1_and_no_tmp_buffer)
+{
+    gert::StorageShape x_shape = {{2, 128}, {2, 128}};
+    gert::StorageShape y_shape = {{2, 128}, {2, 128}};
+    gert::StorageShape mask_shape = {{2, 128}, {2, 128}};
+
+    ReluV3TilingData tiling {};
+    uint64_t tiling_key = 0;
+    uint32_t block_dim = 0;
+    RunReluV3Tiling(x_shape, y_shape, mask_shape, ge::DT_FLOAT16, ge::DT_FLOAT16, tiling, tiling_key, block_dim);
+
+    EXPECT_EQ(tiling.totalLength, 256);
+    EXPECT_GT(tiling.blockLen, 0);
+    EXPECT_EQ(tiling.blockLen % 256, 0);
+    EXPECT_EQ(tiling.tmpBufMode, kTmpNone);
+    EXPECT_EQ(tiling_key, static_cast<uint64_t>(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1)));
+    EXPECT_GT(block_dim, 0U);
+}
+
 TEST_F(ReluV3TilingTest, empty_tensor_uses_mode0)
 {
     gert::StorageShape x_shape = {{0, 8}, {0, 8}};
@@ -172,6 +193,40 @@ TEST_F(ReluV3TilingTest, int8_uses_float_and_half_tmp_buffers)
 
     EXPECT_EQ(tiling.totalLength, 8);
     EXPECT_EQ(tiling.tmpBufMode, kTmpFloatAndHalf);
+    EXPECT_EQ(tiling_key, static_cast<uint64_t>(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1)));
+    EXPECT_GT(block_dim, 0U);
+}
+
+TEST_F(ReluV3TilingTest, uint8_uses_float_and_half_tmp_buffers)
+{
+    gert::StorageShape x_shape = {{1, 8}, {1, 8}};
+    gert::StorageShape y_shape = {{1, 8}, {1, 8}};
+    gert::StorageShape mask_shape = {{1, 8}, {1, 8}};
+
+    ReluV3TilingData tiling {};
+    uint64_t tiling_key = 0;
+    uint32_t block_dim = 0;
+    RunReluV3Tiling(x_shape, y_shape, mask_shape, ge::DT_UINT8, ge::DT_UINT8, tiling, tiling_key, block_dim);
+
+    EXPECT_EQ(tiling.totalLength, 8);
+    EXPECT_EQ(tiling.tmpBufMode, kTmpFloatAndHalf);
+    EXPECT_EQ(tiling_key, static_cast<uint64_t>(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1)));
+    EXPECT_GT(block_dim, 0U);
+}
+
+TEST_F(ReluV3TilingTest, int32_nonempty_sets_mode1_and_no_tmp_buffer)
+{
+    gert::StorageShape x_shape = {{1, 8}, {1, 8}};
+    gert::StorageShape y_shape = {{1, 8}, {1, 8}};
+    gert::StorageShape mask_shape = {{1, 8}, {1, 8}};
+
+    ReluV3TilingData tiling {};
+    uint64_t tiling_key = 0;
+    uint32_t block_dim = 0;
+    RunReluV3Tiling(x_shape, y_shape, mask_shape, ge::DT_INT32, ge::DT_INT32, tiling, tiling_key, block_dim);
+
+    EXPECT_EQ(tiling.totalLength, 8);
+    EXPECT_EQ(tiling.tmpBufMode, kTmpNone);
     EXPECT_EQ(tiling_key, static_cast<uint64_t>(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1)));
     EXPECT_GT(block_dim, 0U);
 }
