@@ -58,7 +58,7 @@ TEST_F(AddRmsNormDynamicMxQuantTest, AddRmsNormDynamicMxQuant_infer_shape_case2)
     op.UpdateInputDesc("beta", create_desc({64}, ge::DT_FLOAT16));
 
     op.SetAttr("output_rstd", true);
-    Runtime2TestParam param{{"output_rstd"},{},{}};
+    Runtime2TestParam param{{},{},{},{},{"output_rstd"}};
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
 
     auto output_y_desc = op.GetOutputDesc(0);
