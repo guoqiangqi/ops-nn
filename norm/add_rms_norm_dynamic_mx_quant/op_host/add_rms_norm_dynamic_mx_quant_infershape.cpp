@@ -24,7 +24,7 @@ static constexpr int Y_IDX = 0;
 static constexpr int X_IDX = 1;
 static constexpr int MXSCALE_IDX = 2;
 static constexpr int RSTD_IDX = 3;
-static constexpr int OUTPUT_RSTD_IDX = 4;
+static constexpr int ATTR_OUTPUT_RSTD_IDX = 4;
 
 static constexpr int ATTR_INDEX_OF_DST_TYPE = 3;
 static constexpr int64_t MX_BLOCK_SIZE = 32;
@@ -59,8 +59,11 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     // Attr
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const bool* output_rstd = attrs->GetAttrPointer<bool>(OUTPUT_RSTD_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, output_rstd);
+    const bool* output_rstd = attrs->GetAttrPointer<bool>(ATTR_OUTPUT_RSTD_IDX);
+    bool rstd_enable =false;
+    if (output_rstd != nullptr) {
+        rstd_enable = *output_rstd;
+    }
 
     // y and x output shapes = x1 shape
     *yShape = *x1Shape;
@@ -102,7 +105,7 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     mxscaleShape->AppendDim(ALIGN_NUM);
 
     // rstd shape (optional): same dims as x1, trailing gamma dims set to 1
-    if (*output_rstd) {
+    if (rstd_enable) {
         gert::Shape* rstdShape = context->GetOutputShape(RSTD_IDX);
         OP_CHECK_NULL_WITH_CONTEXT(context, rstdShape);
         rstdShape->SetDimNum(x1DimNum);
@@ -136,9 +139,17 @@ static graphStatus InferDataType4AddRmsNormDynamicMxQuant(gert::InferDataTypeCon
         }
     }
     context->SetOutputDataType(Y_IDX, yDtype);
-    context->SetOutputDataType(MXSCALE_IDX, ge::DT_FLOAT8_E8M0);
-    context->SetOutputDataType(RSTD_IDX, ge::DT_FLOAT);
     context->SetOutputDataType(X_IDX, context->GetInputDataType(X1_IDX));
+    context->SetOutputDataType(MXSCALE_IDX, ge::DT_FLOAT8_E8M0);
+
+    const bool* output_rstd = attrs->GetAttrPointer<bool>(ATTR_OUTPUT_RSTD_IDX);
+    bool rstd_enable =false;
+    if (output_rstd != nullptr) {
+        rstd_enable = *output_rstd;
+    }
+    if (rstd_enable) {
+        context->SetOutputDataType(RSTD_IDX, ge::DT_FLOAT);
+    }
     OP_LOGD(context, "End InferDataType4AddRmsNormDynamicMxQuant");
     return GRAPH_SUCCESS;
 }
