@@ -67,7 +67,7 @@ public:
 
     __aicore__ inline void ProcessMiddleDim() {
         if (this->batchSize == 1) {
-            this->ProcessMiddleDimBatchSizeOne();
+            // this->ProcessMiddleDimBatchSizeOne();
         } else {
             this->ProcessMiddleDimBatchSizeMore();
             // 调试代码
