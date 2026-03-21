@@ -112,8 +112,6 @@ protected:
             auto gatherTimes = rowSize / 32;
             auto gatherLeft = rowSize % 32;
             for (uint32_t i = 0; i <= gatherTimes; i++) {
-                PRINTF("coreId: %u: 1 \n", GetBlockIdx());
-
                 if (i == gatherTimes && gatherLeft == 0) {
                     break;
                 }
@@ -215,7 +213,6 @@ protected:
             
 
             for (int32_t i = 0; i <= tasks; i++) {
-                PRINTF("coreId: %u: 2 \n", GetBlockIdx());
                 if (i == tasks && leftTasks == 0) {
                     break;
                 }
@@ -349,7 +346,6 @@ private:
         this->CalcSplitParams(taskCols, baseCols, extraCols, usedCores);
 
         for (uint32_t j = 0; j <= usedCores; j++) {
-            PRINTF("coreId: %u: 3 \n", GetBlockIdx());
             if (j == usedCores && extraCols == 0) {
                 break;
             }
@@ -369,7 +365,6 @@ private:
         this->CalcSplitParams(this->rows, baseRows, extraRows, usedCores);
         
         for (uint32_t j = 0; j <= usedCores; j++) {
-            PRINTF("coreId: %u: 4 \n", GetBlockIdx());
             if (j == usedCores && extraRows == 0) {
                 break;
             }
@@ -411,13 +406,11 @@ private:
         }
         
         for (uint32_t rowBlockIdx = 0; rowBlockIdx <= rowBlocks; rowBlockIdx++) {
-            PRINTF("coreId: %u: 5 \n", GetBlockIdx());
             if (rowBlockIdx == rowBlocks && rowLeft == 0) {
                 break;
             }
             uint32_t rowSize = (rowBlockIdx == rowBlocks ? rowLeft : rowTileSize); 
             for (uint32_t colBlockIdx = 0; colBlockIdx <= colBlocks; colBlockIdx++) {
-                PRINTF("coreId: %u: 6 \n", GetBlockIdx());
                 if (colBlockIdx == colBlocks && colLeft == 0) {
                     break;
                 }

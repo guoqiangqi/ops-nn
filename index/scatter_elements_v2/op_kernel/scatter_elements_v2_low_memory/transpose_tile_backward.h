@@ -59,7 +59,6 @@ private:
         this->CalcSplitParams(this->rows, baseRows, extraRows, usedCores);
         
         for (uint32_t j = 0; j <= usedCores; j++) {
-            PRINTF("backward coreId: %u: 1 \n", GetBlockIdx());
             if (j == usedCores && extraRows == 0) {
                 break;
             }
@@ -81,7 +80,6 @@ private:
         this->CalcSplitParams(taskCols, baseCols, extraCols, usedCores);
 
         for (uint32_t j = 0; j <= usedCores; j++) {
-            PRINTF("backward coreId: %u: 2 \n", GetBlockIdx());
             if (j == usedCores && extraCols == 0) {
                 break;
             }
@@ -121,7 +119,6 @@ private:
         }
 
         for (uint32_t rowBlockIdx = 0; rowBlockIdx <= rowBlocks; rowBlockIdx++) {
-            PRINTF("backward coreId: %u: 3 \n", GetBlockIdx());
             if (rowBlockIdx == rowBlocks && rowsLeft == 0) {
                 break;
             }
@@ -133,7 +130,6 @@ private:
 
             uint32_t rowNums = (rowBlockIdx == rowBlocks ? rowsLeft : rowTileSize); 
             for (uint32_t colBlockIdx = 0; colBlockIdx <= colBlocks; colBlockIdx++) {
-                PRINTF("backward coreId: %u: 4 \n", GetBlockIdx());
                 if (colBlockIdx == colBlocks && colLeft == 0) {
                     break;
                 }

@@ -379,7 +379,6 @@ public:
             transposeVarTileForward.SetCoreNums(this->coreNums);
             transposeVarTileForward.SetIsForward(true);
             transposeVarTileForward.Process();
-            PRINTF("transposeVarTileForward end: %u\n", GetBlockIdx());
             // 转置indices
             transposeIndicesTileForward.SetCoreId(&coreId);
             transposeIndicesTileForward.Init(this->indicesGm, indicesDstGm, this->allUbLocal);
@@ -387,7 +386,6 @@ public:
             transposeIndicesTileForward.SetCoreNums(this->coreNums);
             transposeIndicesTileForward.SetIsForward(true);
             transposeIndicesTileForward.Process();
-            PRINTF("transposeIndicesTileForward end: %u\n", GetBlockIdx());
 
             // 转置updates
             if constexpr (!IsScalar) {
@@ -397,7 +395,6 @@ public:
                 transposeUpdatesTileForward.SetCoreNums(this->coreNums);
                 transposeUpdatesTileForward.SetIsForward(true);
                 transposeUpdatesTileForward.Process();
-                PRINTF("transposeUpdatesTileForward end: %u\n", GetBlockIdx());
             } else {
                 updatesDstGm = this->updatesGm;
             }
@@ -412,7 +409,6 @@ public:
             scatterElements.SetUpdatesInfo(tileSize, this->updatesDim0);
             scatterElements.SetCoreNums(this->coreNums);
             scatterElements.Process();
-            PRINTF("scatterElements end: %u\n", GetBlockIdx());
             PipeBarrier<PIPE_ALL>();
             SyncAll();
             PipeBarrier<PIPE_ALL>();
@@ -425,7 +421,6 @@ public:
             transposeDataTileBackward.SetCoreNums(this->coreNums);
             transposeDataTileBackward.SetIsForward(false);
             transposeDataTileBackward.Process();
-            PRINTF("transposeDataTileBackward end: %u\n", GetBlockIdx());
             PipeBarrier<PIPE_ALL>();
             SyncAll();
             PipeBarrier<PIPE_ALL>();
