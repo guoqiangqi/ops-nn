@@ -12,8 +12,8 @@
  * \file softplus.h
  * \brief
  */
-#ifndef THRESHOLD_GRAD_V2_D_H
-#define THRESHOLD_GRAD_V2_D_H
+#ifndef SOFTPLUS_H
+#define SOFTPLUS_H
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
@@ -22,19 +22,20 @@
 
 #include "kernel_operator.h"
 
-namespace NsThresholdGradV2D {
+namespace NsSoftplus {
 
 using namespace AscendC;
 
-constexpr int32_t BUFFER_NUM = 2;
+constexpr int32_t SINGLE_BUFFER_NUM = 1;
+constexpr int32_t DOUBLE_BUFFER_NUM = 2;
 
-template <typename TYPE_INPUT_GRADIENT>
-class KernelThresholdGradV2D {
+template <typename TYPE_X>
+class KernelSoftplus {
 public:
-    __aicore__ inline KernelThresholdGradV2D(){};
+    __aicore__ inline KernelSoftplus(){};
 
-    __aicore__ inline void Init(GM_ADDR input_gradient, GM_ADDR input_feature, GM_ADDR output_backprops, uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
-        uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum, uint64_t tailBlockNum, float threshold);
+    __aicore__ inline void Init(GM_ADDR X, GM_ADDR input_feature, GM_ADDR y, uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
+        uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum, uint64_t tailBlockNum, uint64_t bufferOpen);
     __aicore__ inline void Process();
 
 private:
@@ -44,28 +45,31 @@ private:
 
 private:
     AscendC::TPipe pipe;
-    AscendC::TQue<AscendC::TPosition::VECIN, BUFFER_NUM> inQueueG, inQueueF;
-    AscendC::TQue<AscendC::TPosition::VECOUT, BUFFER_NUM> outQueueout;
-    AscendC::TBuf<AscendC::TPosition::VECCALC> tmpQueue1, tmpQueueMask;
+    AscendC::TQue<AscendC::TPosition::VECIN, DOUBLE_BUFFER_NUM> inQueueX;
+    AscendC::TQue<AscendC::TPosition::VECOUT, DOUBLE_BUFFER_NUM> outQueueY;
+    AscendC::TBuf<AscendC::TPosition::VECCALC> tmpQueue0, tmpQueue1, tmpQueue2;
 
-    AscendC::GlobalTensor<TYPE_INPUT_GRADIENT> input_gradientGm, input_featureGm, output_backpropsGm;
+    AscendC::GlobalTensor<TYPE_X> xGm, yGm;
     uint64_t coreDataNum;
     uint64_t tileNum;
     uint64_t tileDataNum;
     uint64_t tailDataNum;
     uint64_t processDataNum;
-    float thresholdValue;
 };
 
-template <typename TYPE_INPUT_GRADIENT>
-__aicore__ inline void KernelThresholdGradV2D<TYPE_INPUT_GRADIENT>::Init(GM_ADDR input_gradient, GM_ADDR input_feature, GM_ADDR output_backprops, uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
-    uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum, uint64_t tailBlockNum, float threshold)
+template <typename TYPE_X>
+__aicore__ inline void KernelSoftplus<TYPE_X>::Init(GM_ADDR X, GM_ADDR input_feature, GM_ADDR y, uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
+    uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum, uint64_t tailBlockNum, uint64_t bufferOpen)
 {
     ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
     uint64_t coreId = AscendC::GetBlockIdx();
     uint64_t globalBufferIndex = bigCoreDataNum * coreId;
     this->tileDataNum = tileDataNum;
-    this->thresholdValue = threshold;
+    // default open DOUBLE BUFFER
+    uint64_t BUFFER_NUM = DOUBLE_BUFFER_NUM;
+    if (bufferOpen == 0) {
+        BUFFER_NUM = SINGLE_BUFFER_NUM;
+    }
     if (coreId < tailBlockNum) {
         this->coreDataNum = bigCoreDataNum;
         this->tileNum = finalBigTileNum;
@@ -76,125 +80,87 @@ __aicore__ inline void KernelThresholdGradV2D<TYPE_INPUT_GRADIENT>::Init(GM_ADDR
         this->tailDataNum = smallTailDataNum;
         globalBufferIndex -= (bigCoreDataNum - smallCoreDataNum) * (coreId - tailBlockNum);
     }
-    input_gradientGm.SetGlobalBuffer((__gm__ TYPE_INPUT_GRADIENT *)input_gradient + globalBufferIndex, this->coreDataNum);
-    input_featureGm.SetGlobalBuffer((__gm__ TYPE_INPUT_GRADIENT *)input_feature + globalBufferIndex, this->coreDataNum);
-    output_backpropsGm.SetGlobalBuffer((__gm__ TYPE_INPUT_GRADIENT *)output_backprops + globalBufferIndex, this->coreDataNum);
+    xGm.SetGlobalBuffer((__gm__ TYPE_X *)X + globalBufferIndex, this->coreDataNum);
+    yGm.SetGlobalBuffer((__gm__ TYPE_X *)y + globalBufferIndex, this->coreDataNum);
 
-    pipe.InitBuffer(inQueueG, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_INPUT_GRADIENT));
-    pipe.InitBuffer(inQueueF, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_INPUT_GRADIENT));
-    pipe.InitBuffer(outQueueout, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_INPUT_GRADIENT));
-    pipe.InitBuffer(tmpQueueMask, this->tileDataNum * sizeof(uint8_t));
-    if (std::is_same_v<TYPE_INPUT_GRADIENT, int32_t> || std::is_same_v<TYPE_INPUT_GRADIENT, bfloat16_t>) {
-        pipe.InitBuffer(tmpQueue1, this->tileDataNum * sizeof(float));
-    } else if (std::is_same_v<TYPE_INPUT_GRADIENT, uint8_t> || std::is_same_v<TYPE_INPUT_GRADIENT, int8_t>) {
-        pipe.InitBuffer(tmpQueue1, this->tileDataNum * sizeof(half));
-    }
-}
-
-template <typename TYPE_INPUT_GRADIENT>
-__aicore__ inline void KernelThresholdGradV2D<TYPE_INPUT_GRADIENT>::CopyIn(int32_t progress)
-{
-    AscendC::LocalTensor<TYPE_INPUT_GRADIENT> gLocal = inQueueG.AllocTensor<TYPE_INPUT_GRADIENT>();
-    AscendC::LocalTensor<TYPE_INPUT_GRADIENT> fLocal = inQueueF.AllocTensor<TYPE_INPUT_GRADIENT>();
-    AscendC::DataCopy(gLocal, input_gradientGm[progress * this->tileDataNum], this->processDataNum);
-    AscendC::DataCopy(fLocal, input_featureGm[progress * this->tileDataNum], this->processDataNum);
-    inQueueG.EnQue(gLocal);
-    inQueueF.EnQue(fLocal);
-}
-
-template <typename TYPE_INPUT_GRADIENT>
-__aicore__ inline void KernelThresholdGradV2D<TYPE_INPUT_GRADIENT>::CopyOut(int32_t progress)
-{
-    AscendC::LocalTensor<TYPE_INPUT_GRADIENT> outLocal = outQueueout.DeQue<TYPE_INPUT_GRADIENT>();
-    AscendC::DataCopy(output_backpropsGm[progress * this->tileDataNum], outLocal, this->processDataNum);
-    outQueueout.FreeTensor(outLocal);
-}
-
-template <typename TYPE_INPUT_GRADIENT>
-__aicore__ inline void KernelThresholdGradV2D<TYPE_INPUT_GRADIENT>::Compute(int32_t progress)
-{
-    if (std::is_same_v<TYPE_INPUT_GRADIENT, int8_t>) {
-        AscendC::LocalTensor<int8_t> gLocal = inQueueG.DeQue<int8_t>();
-        AscendC::LocalTensor<int8_t> fLocal = inQueueF.DeQue<int8_t>();
-        AscendC::LocalTensor<int8_t> outLocal = outQueueout.AllocTensor<int8_t>();
-        AscendC::LocalTensor<half> tmp1Local = tmpQueue1.AllocTensor<half>();
-        AscendC::LocalTensor<uint8_t> maskLocal = tmpQueueMask.AllocTensor<uint8_t>();
-        AscendC::Cast(tmp1Local, fLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-        AscendC::CompareScalar(maskLocal, tmp1Local, static_cast<half>(this->thresholdValue), AscendC::CMPMODE::GT, this->processDataNum);
-        AscendC::Cast(tmp1Local, gLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-        AscendC::Select(tmp1Local, maskLocal, tmp1Local, static_cast<half>(0.0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
-        AscendC::Cast(outLocal, tmp1Local, AscendC::RoundMode::CAST_TRUNC, this->processDataNum);
-        outQueueout.EnQue<int8_t>(outLocal);
-        inQueueG.FreeTensor(gLocal);
-        inQueueF.FreeTensor(fLocal);
-    } else if (std::is_same_v<TYPE_INPUT_GRADIENT, uint8_t>) {
-        AscendC::LocalTensor<uint8_t> gLocal = inQueueG.DeQue<uint8_t>();
-        AscendC::LocalTensor<uint8_t> fLocal = inQueueF.DeQue<uint8_t>();
-        AscendC::LocalTensor<uint8_t> outLocal = outQueueout.AllocTensor<uint8_t>();
-        AscendC::LocalTensor<half> tmp1Local = tmpQueue1.AllocTensor<half>();
-        AscendC::LocalTensor<uint8_t> maskLocal = tmpQueueMask.AllocTensor<uint8_t>();
-        AscendC::Cast(tmp1Local, fLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-        AscendC::CompareScalar(maskLocal, tmp1Local, static_cast<half>(this->thresholdValue), AscendC::CMPMODE::GT, this->processDataNum);
-        AscendC::Cast(tmp1Local, gLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-        AscendC::Select(tmp1Local, maskLocal, tmp1Local, static_cast<half>(0.0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
-        AscendC::Cast(outLocal, tmp1Local, AscendC::RoundMode::CAST_TRUNC, this->processDataNum);
-        outQueueout.EnQue<uint8_t>(outLocal);
-        inQueueG.FreeTensor(gLocal);
-        inQueueF.FreeTensor(fLocal);
-    } else if (std::is_same_v<TYPE_INPUT_GRADIENT, int32_t>) {
-        AscendC::LocalTensor<int32_t> gLocal = inQueueG.DeQue<int32_t>();
-        AscendC::LocalTensor<int32_t> fLocal = inQueueF.DeQue<int32_t>();
-        AscendC::LocalTensor<int32_t> outLocal = outQueueout.AllocTensor<int32_t>();
-        AscendC::LocalTensor<float> tmp1Local = tmpQueue1.AllocTensor<float>();
-        AscendC::LocalTensor<uint8_t> maskLocal = tmpQueueMask.AllocTensor<uint8_t>();
-        AscendC::Cast(tmp1Local, fLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-        AscendC::CompareScalar(maskLocal, tmp1Local, static_cast<float>(this->thresholdValue), AscendC::CMPMODE::GT, this->processDataNum);
-        AscendC::Cast(tmp1Local, gLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-        AscendC::Select(tmp1Local, maskLocal, tmp1Local, static_cast<float>(0.0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
-        AscendC::Cast(outLocal, tmp1Local, AscendC::RoundMode::CAST_TRUNC, this->processDataNum);
-        outQueueout.EnQue<int32_t>(outLocal);
-        inQueueG.FreeTensor(gLocal);
-        inQueueF.FreeTensor(fLocal);
-    } else if (std::is_same_v<TYPE_INPUT_GRADIENT, bfloat16_t>) {
-        AscendC::LocalTensor<bfloat16_t> gLocal = inQueueG.DeQue<bfloat16_t>();
-        AscendC::LocalTensor<bfloat16_t> fLocal = inQueueF.DeQue<bfloat16_t>();
-        AscendC::LocalTensor<bfloat16_t> outLocal = outQueueout.AllocTensor<bfloat16_t>();
-        AscendC::LocalTensor<float> tmp1Local = tmpQueue1.AllocTensor<float>();
-        AscendC::LocalTensor<uint8_t> maskLocal = tmpQueueMask.AllocTensor<uint8_t>();
-        AscendC::Cast(tmp1Local, fLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-        AscendC::CompareScalar(maskLocal, tmp1Local, static_cast<float>(this->thresholdValue), AscendC::CMPMODE::GT, this->processDataNum);
-        AscendC::Cast(tmp1Local, gLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-        AscendC::Select(tmp1Local, maskLocal, tmp1Local, static_cast<float>(0.0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
-        AscendC::Cast(outLocal, tmp1Local, AscendC::RoundMode::CAST_RINT, this->processDataNum);
-        outQueueout.EnQue<bfloat16_t>(outLocal);
-        inQueueG.FreeTensor(gLocal);
-        inQueueF.FreeTensor(fLocal);
-    } else if (std::is_same_v<TYPE_INPUT_GRADIENT, float>) {
-        // float16 or float32
-        AscendC::LocalTensor<float> gLocal = inQueueG.DeQue<float>();
-        AscendC::LocalTensor<float> fLocal = inQueueF.DeQue<float>();
-        AscendC::LocalTensor<float> outLocal = outQueueout.AllocTensor<float>();
-        AscendC::LocalTensor<uint8_t> maskLocal = tmpQueueMask.AllocTensor<uint8_t>();
-        AscendC::CompareScalar(maskLocal, fLocal, static_cast<float>(this->thresholdValue), AscendC::CMPMODE::GT, this->processDataNum);
-        AscendC::Select(outLocal, maskLocal, gLocal, static_cast<float>(0.0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
-        outQueueout.EnQue<float>(outLocal);
-        inQueueG.FreeTensor(gLocal);
-        inQueueF.FreeTensor(fLocal);
+    pipe.InitBuffer(inQueueX, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
+    pipe.InitBuffer(outQueueY, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
+    if (std::is_same_v<TYPE_X, float>) {
+        pipe.InitBuffer(tmpQueue0, this->tileDataNum * sizeof(float));
     } else {
-        AscendC::LocalTensor<half> gLocal = inQueueG.DeQue<half>();
-        AscendC::LocalTensor<half> fLocal = inQueueF.DeQue<half>();
-        AscendC::LocalTensor<half> outLocal = outQueueout.AllocTensor<half>();
-        AscendC::LocalTensor<uint8_t> maskLocal = tmpQueueMask.AllocTensor<uint8_t>();
-        AscendC::CompareScalar(maskLocal, fLocal, static_cast<half>(this->thresholdValue), AscendC::CMPMODE::GT, this->processDataNum);
-        AscendC::Select(outLocal, maskLocal, gLocal, static_cast<half>(0.0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
-        outQueueout.EnQue<half>(outLocal);
-        inQueueG.FreeTensor(gLocal);
-        inQueueF.FreeTensor(fLocal);
+        pipe.InitBuffer(tmpQueue0, this->tileDataNum * sizeof(float));
+        pipe.InitBuffer(tmpQueue1, this->tileDataNum * sizeof(float));
+        pipe.InitBuffer(tmpQueue2, this->tileDataNum * sizeof(float));
     }
 }
 
-template <typename TYPE_INPUT_GRADIENT>
-__aicore__ inline void KernelThresholdGradV2D<TYPE_INPUT_GRADIENT>::Process()
+template <typename TYPE_X>
+__aicore__ inline void KernelSoftplus<TYPE_X>::CopyIn(int32_t progress)
+{
+    AscendC::LocalTensor<TYPE_X> xLocal = inQueueX.AllocTensor<TYPE_X>();
+    AscendC::DataCopy(xLocal, xGm[progress * this->tileDataNum], this->processDataNum);
+    inQueueX.EnQue(xLocal);
+}
+
+template <typename TYPE_X>
+__aicore__ inline void KernelSoftplus<TYPE_X>::CopyOut(int32_t progress)
+{
+    AscendC::LocalTensor<TYPE_X> yLocal = outQueueY.DeQue<TYPE_X>();
+    AscendC::DataCopy(yGm[progress * this->tileDataNum], yLocal, this->processDataNum);
+    outQueueY.FreeTensor(yLocal);
+}
+
+template <typename TYPE_X>
+__aicore__ inline void KernelSoftplus<TYPE_X>::Compute(int32_t progress)
+{
+    if (std::is_same_v<TYPE_X, float>) {
+        //float32
+        AscendC::LocalTensor<float> xLocal = inQueueX.DeQue<float>();
+        AscendC::LocalTensor<float> yLocal = outQueueY.AllocTensor<float>();
+        AscendC::LocalTensor<float> tmp0Local = tmpQueue0.AllocTensor<float>();
+        AscendC::Maxs(tmp0Local, xLocal, static_cast<float>(0.0), this->processDataNum);
+        AscendC::Muls(yLocal, tmp0Local, static_cast<float>(-1.0), this->processDataNum);
+        AscendC::Exp(yLocal, yLocal, this->processDataNum);
+        AscendC::Adds(yLocal, yLocal, static_cast<float>(1.0), this->processDataNum);
+        AscendC::Ln(yLocal, yLocal, this->processDataNum);
+        AscendC::Add(yLocal, yLocal, tmp0Local, this->processDataNum);
+        AscendC::Mins(tmp0Local, xLocal, static_cast<float>(0.0), this->processDataNum);
+        AscendC::Exp(tmp0Local, tmp0Local, this->processDataNum);
+        AscendC::Adds(tmp0Local, tmp0Local, static_cast<float>(1.0), this->processDataNum);
+        AscendC::Ln(tmp0Local, tmp0Local, this->processDataNum);
+        AscendC::Add(yLocal, yLocal, tmp0Local, this->processDataNum);
+        AscendC::Adds(yLocal, yLocal, static_cast<float>(-0.69314718055994530941723212145818), this->processDataNum);
+        outQueueY.EnQue<float>(yLocal);
+        inQueueX.FreeTensor(xLocal);
+    } else {
+        // float16 or bfloat16
+        // xLocal---tmp1Local tmp2Local---yLocal
+        AscendC::LocalTensor<TYPE_X> xLocal = inQueueX.DeQue<TYPE_X>();
+        AscendC::LocalTensor<TYPE_X> yLocal = outQueueY.AllocTensor<TYPE_X>();
+        AscendC::LocalTensor<float> tmp0Local = tmpQueue0.AllocTensor<float>();
+        AscendC::LocalTensor<float> tmp1Local = tmpQueue1.AllocTensor<float>();
+        AscendC::LocalTensor<float> tmp2Local = tmpQueue2.AllocTensor<float>();
+        AscendC::Cast(tmp1Local, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+        AscendC::Maxs(tmp0Local, tmp1Local, static_cast<float>(0.0), this->processDataNum);
+        AscendC::Muls(tmp2Local, tmp0Local, static_cast<float>(-1.0), this->processDataNum);
+        AscendC::Exp(tmp2Local, tmp2Local, this->processDataNum);
+        AscendC::Adds(tmp2Local, tmp2Local, static_cast<float>(1.0), this->processDataNum);
+        AscendC::Ln(tmp2Local, tmp2Local, this->processDataNum);
+        AscendC::Add(tmp2Local, tmp2Local, tmp0Local, this->processDataNum);
+        AscendC::Mins(tmp0Local, tmp1Local, static_cast<float>(0.0), this->processDataNum);
+        AscendC::Exp(tmp0Local, tmp0Local, this->processDataNum);
+        AscendC::Adds(tmp0Local, tmp0Local, static_cast<float>(1.0), this->processDataNum);
+        AscendC::Ln(tmp0Local, tmp0Local, this->processDataNum);
+        AscendC::Add(tmp2Local, tmp2Local, tmp0Local, this->processDataNum);
+        AscendC::Adds(tmp2Local, tmp2Local, static_cast<float>(-0.69314718055994530941723212145818), this->processDataNum);
+        AscendC::Cast(yLocal, tmp2Local, AscendC::RoundMode::CAST_RINT, this->processDataNum);
+        outQueueY.EnQue<TYPE_X>(yLocal);
+        inQueueX.FreeTensor(xLocal);
+    }
+}
+
+template <typename TYPE_X>
+__aicore__ inline void KernelSoftplus<TYPE_X>::Process()
 {
     int32_t loopCount = this->tileNum;
     this->processDataNum = this->tileDataNum;
@@ -209,5 +175,5 @@ __aicore__ inline void KernelThresholdGradV2D<TYPE_INPUT_GRADIENT>::Process()
     CopyOut(loopCount - 1);
 }
 
-} // namespace NsThresholdGradV2D
-#endif // THRESHOLD_GRAD_V2_D_H
+} // namespace NsSoftplus
+#endif // SOFTPLUS_H

@@ -13,8 +13,8 @@
  * \brief softplus tiling key declare
  */
 
-#ifndef __THRESHOLD_GRAD_V2_D_TILING_KEY_H__
-#define __THRESHOLD_GRAD_V2_D_TILING_KEY_H__
+#ifndef __SOFTPLUS_TILING_KEY_H__
+#define __SOFTPLUS_TILING_KEY_H__
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
@@ -22,7 +22,7 @@
 #define ELEMENTWISE_TPL_SCH_MODE_1 1
 
 ASCENDC_TPL_ARGS_DECL(
-    ThresholdGradV2D,
+    Softplus,
     ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST, ELEMENTWISE_TPL_SCH_MODE_0, ELEMENTWISE_TPL_SCH_MODE_1));
 
 ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(

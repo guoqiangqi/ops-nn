@@ -13,10 +13,10 @@
  * \brief tiling data struct
  */
 
-#ifndef THRESHOLD_GRAD_V2_D_TILING_DATA_H_
-#define THRESHOLD_GRAD_V2_D_TILING_DATA_H_
+#ifndef SOFTPLUS_TILING_DATA_H_
+#define SOFTPLUS_TILING_DATA_H_
 
-struct ThresholdGradV2DTilingData {
+struct SoftplusTilingData {
     uint64_t smallCoreDataNum;
     uint64_t bigCoreDataNum;
     uint64_t finalBigTileNum;
@@ -25,6 +25,6 @@ struct ThresholdGradV2DTilingData {
     uint64_t smallTailDataNum;
     uint64_t bigTailDataNum;
     uint64_t tailBlockNum;
-    float threshold;
+    uint64_t bufferOpen;
 };
 #endif
