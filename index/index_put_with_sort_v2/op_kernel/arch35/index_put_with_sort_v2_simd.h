@@ -474,6 +474,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
 
     for (int32_t i = 0; i < colLoopNum; i++) {
         LocalTensor<CAST_TYPE> castLocal = valueCastBuff_.Get<CAST_TYPE>();
+        EventMsg<HardEvent::MTE3_V>();
         Duplicate(castLocal, (CAST_TYPE)0, tilingData_->nonIndexedDimSize);
         int64_t colOffset = blockCol_ * tilingData_->colBlockFactor + i * colFactor;
         int64_t curUbFactor = (i == colLoopNum -1) ? colTailFactor : colFactor;
