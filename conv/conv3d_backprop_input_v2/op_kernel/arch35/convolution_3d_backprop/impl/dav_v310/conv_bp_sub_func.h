@@ -715,7 +715,7 @@ static __aicore__ inline void LoadL0c2Gm(Intf *self, const GlobalTensor<typename
     L0CDeQue<Intf>(self, useC1Buf);
 
     if constexpr(std::is_same<typename Intf::DstT, bfloat16_t>::value || std::is_same<typename Intf::DstT, half>::value) {
-        if (self->ctx.enableSplitDk_) {
+        if (unlikely(self->ctx.enableSplitDk_)) {
             // 满足此条件时当前Din不是第一次计算，开启累加
             enAtomic = (self->ctx.curDkIdx_ > 0) &&
                 (self->ctx.curDinIdx_ + self->ctx.tiling_->padFront - self->ctx.tiling_->dout + 1 != self->ctx.curDkIdx_);

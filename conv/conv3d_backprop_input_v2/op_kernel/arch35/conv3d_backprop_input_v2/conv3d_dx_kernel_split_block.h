@@ -42,7 +42,7 @@ public:
         }
 
         InitTilingData(tilingData);
-        if (this->enableVecTrans_) {
+        if (this->tiling_->enableVecTrans) {
             this->filterGm_.SetGlobalBuffer((__gm__ filterType *)workSpace);
             workSpace += static_cast<uint64_t>(this->tiling_->cout) *
                 this->tiling_->dk * this->tiling_->hk * this->tiling_->wk *
@@ -208,7 +208,6 @@ protected:
         this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->hk * this->tiling_->wk;
         this->singleShapeN_ = this->tiling_->singleCoreCin;
         this->singleShapeDin_ = this->tiling_->singleCoreDin;
-        this->enableVecTrans_ = this->tiling_->enableVecTrans;
         CalBasicBlockCnt();
         InitBasicBlockLoopDirect();
         this->InitBlockStride();
@@ -224,7 +223,7 @@ protected:
 
     __aicore__ inline void InitKernelSplitStrideB()
     {
-        if (this->enableVecTrans_) {
+        if (this->tiling_->enableVecTrans) {
             kernelSplitStrideB_ = this->tiling_->wk *
                 (((this->tiling_->cin + BLOCK_CUBE - 1) >> 4) << 4); // 4 : 2的4次方
         } else if (this->filterCubeFormat == Convolution3DBackprop::CubeFormat::NDHWC) {
