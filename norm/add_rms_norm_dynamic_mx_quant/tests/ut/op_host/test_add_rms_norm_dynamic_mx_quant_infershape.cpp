@@ -57,7 +57,7 @@ TEST_F(AddRmsNormDynamicMxQuantTest, AddRmsNormDynamicMxQuant_infer_shape_case2)
     op.UpdateInputDesc("gamma", create_desc({64}, ge::DT_FLOAT16));
     op.UpdateInputDesc("beta", create_desc({64}, ge::DT_FLOAT16));
 
-    op.SetAttr("epsilon", 0.0001);
+    op.SetAttr("epsilon", static_cast<float>(1e-6));
     op.SetAttr("scale_alg", 0);
     op.SetAttr("round_mode", "rint");
     op.SetAttr("dst_type", 40);
