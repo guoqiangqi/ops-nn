@@ -393,8 +393,8 @@ static ge::graphStatus GetShape(const gert::TilingContext &context, MatmulV3Args
     // get transpose
     if (strcmp(context.GetNodeType(), "GemmV3") == 0) {
         // GemmV3 OP_ATTR: alpha, beta, transposeX1, transposeX2, ...
-        args.isATrans = *context.GetAttrs()->GetAttrPointer<bool>(2);
-        args.isBTrans = *context.GetAttrs()->GetAttrPointer<bool>(3);
+        args.isATrans = *context.GetAttrs()->GetAttrPointer<bool>(2); // gemm transposeX1 attr index is 2
+        args.isBTrans = *context.GetAttrs()->GetAttrPointer<bool>(3); // gemm transposeX2 attr index is 3
     } else {
         // Other OP_ATTR: transposeX1, transposeX2, ...
         args.isATrans = *context.GetAttrs()->GetAttrPointer<bool>(0);
