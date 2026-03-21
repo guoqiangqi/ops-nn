@@ -164,10 +164,7 @@ public:
         int64_t tailK = Get<MNK_B>(blockInfo);
         int64_t tileNum = bs.GetTileNum();
         int64_t loopK = bs.GetLoopK();
-        bool dataCopyMode = false;
-        if ((m_ == 1 && !transB) || (n_ == 1 && transA)) {
-            dataCopyMode = true;
-        }
+        bool dataCopyMode = bs.GetDataCopyMode();
         blockMmadOp.Init(problemShape_, blockInfo, loopK, hasBias_, dataCopyMode);
         int64_t loopOffsetA = baseMN;
         int64_t loopOffsetB = baseMN;
