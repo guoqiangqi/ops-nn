@@ -78,7 +78,7 @@ graphStatus ComputeInferShape(gert::InferShapeContext* context, const gert::Shap
     bool hasGroup = (groupIndexShape != nullptr);
     OP_CHECK_IF(
         hasGroup && groupIndexShape->GetDimNum() != 1,
-        OP_LOGE(context->GetNodeName(), "the rank of group_index must be 1, but is %d", roupIndexShape->GetDimNum()),
+        OP_LOGE(context->GetNodeName(), "the rank of group_index must be 1, but is %d", groupIndexShape->GetDimNum()),
         return ge::GRAPH_FAILED);
     int64_t groupIndexNum = 0;
     if (hasGroup) {
