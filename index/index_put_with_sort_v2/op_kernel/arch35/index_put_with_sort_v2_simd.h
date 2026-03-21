@@ -307,11 +307,12 @@ uint32_t vfLen, uint16_t loopCnt)
     if ((isFullUniqueIdx || isFrontHalf || isRearHalf) && ACCUMULATE) {  //索引重复等于rowBlockFactor + 前半部分 + 后半部分
         int64_t sumWsOfset = 0;
         int64_t idxWsOfset = 0;
+        auto colOfset = blockCol_ * tilingData_->colBlockFactor + colIdx * colFactor_;
         if (isFullUniqueIdx || isRearHalf) {
-            sumWsOfset = (blockRow_ * TWO + ONE) * valueTmpCols_ + colIdx * colFactor_;
+            sumWsOfset = (blockRow_ * TWO + ONE) * valueTmpCols_ + colOfset;
             idxWsOfset = (blockRow_ * TWO + ONE) * indexBlockNum_;
         } else {
-            sumWsOfset = blockRow_ * TWO * valueTmpCols_ + colIdx * colFactor_;
+            sumWsOfset = blockRow_ * TWO * valueTmpCols_ + colOfset;
             idxWsOfset = blockRow_ * TWO * indexBlockNum_;
         }
         indexSumWsGm_.SetValue(idxWsOfset, curIndex);
