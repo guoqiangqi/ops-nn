@@ -509,6 +509,8 @@ conv_backward-c@ops-nn:
         - ops/ops-nn/pooling/pool_3d_common/CMakeLists.txt
         - ops/ops-nn/matmul/quant_batch_matmul_v3/
         - ops/ops-nn/matmul/quant_batch_matmul_v4/
+        - ops/ops-nn/matmul/batch_matmul_quant/
+        - ops/ops-nn/matmul/weight_quant_batch_matmul/
         - ops/ops-nn/matmul/weight_quant_batch_matmul_v2/
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_graph/
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_host/op_tiling/arch32/
@@ -903,6 +905,8 @@ matmul-c@ops-nn:
       open_source:
         - ops/ops-nn/matmul/quant_batch_matmul_v3/
         - ops/ops-nn/matmul/quant_batch_matmul_v4/
+        - ops/ops-nn/matmul/batch_matmul_quant/
+        - ops/ops-nn/matmul/weight_quant_batch_matmul/
         - ops/ops-nn/matmul/weight_quant_batch_matmul_v2/
 
 matmul@ops-nn:
