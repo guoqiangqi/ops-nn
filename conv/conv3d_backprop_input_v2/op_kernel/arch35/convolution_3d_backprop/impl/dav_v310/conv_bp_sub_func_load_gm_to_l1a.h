@@ -18,6 +18,7 @@
 
 #include "conv_bp_sub_func_mix.h"
 #include "conv_bp_sub_func_load_gm_to_l1.h"
+#include "../../../../../../../build/third_party/opbase/pkg_inc/op_common/log/log.h"
 
 using AscendC::DivCeil;
 using AscendC::GlobalTensor;
@@ -88,19 +89,15 @@ static __aicore__ inline void CalcCurCoutSizeA1(Intf *self, const uint64_t kIdx,
     }
 
     // 考虑到Preload的场景，L1的载入量要根据传入的KIdx确定，不能使用全局变量
-    uint32_t kaL1Size = 0;
-    if (unlikely(kIdx >= self->ctx.kIterStepKaTail)) {
-        kaL1Size = (self->ctx.stepKaTail - 1) * self->ctx.tiling_->baseK + self->ctx.tailK_;
-    } else {
-        kaL1Size = self->ctx.curStepKa_ * self->ctx.tiling_->baseK;
-    }
+    uint32_t kaL1Size = unlikely(kIdx >= self->ctx.kIterStepKaTail)
+        ? (self->ctx.stepKaTail - 1) * self->ctx.tiling_->baseK + self->ctx.tailK_
+        : self->ctx.curStepKa_ * self->ctx.tiling_->baseK;
     if constexpr (Intf::conv3dConfig.enableC04Flag) {
         curCoutSize = C04_COUT_SIZE;
     } else {
         curCoutSize = DivHkWk<Intf>(self, kaL1Size);
     }
-    curCoutSize = (curCoutSize < self->ctx.singleShapeCout_ - curCoutIdx) ?
-        curCoutSize : (self->ctx.singleShapeCout_ - curCoutIdx);
+    curCoutSize = Min(curCoutSize, self->ctx.singleShapeCout_ - curCoutIdx);
 }
 
 template <class Intf>
@@ -190,15 +187,14 @@ template <class Intf>
 static __aicore__ inline void CalcOutToA1DstAddr(Intf *self, const uint32_t strideH,
     const uint32_t curHoSize, uint32_t &loadToA1HLoop, uint64_t &out2A1DstAddrOffset, uint32_t &woExpand)
 {
-    uint32_t hDstDataSkipLine = 0;
     uint32_t actualDstDataStartIdx = (self->ctx.curHoIdx_ < 0) ? 0 : self->ctx.curHoIdx_;
-    if (strideH > 1 && actualDstDataStartIdx % strideH) {
-        hDstDataSkipLine = AlignUp(actualDstDataStartIdx, strideH) - actualDstDataStartIdx;
-    }
+    uint32_t hDstDataSkipLine = strideH > 1 && actualDstDataStartIdx % strideH
+                                    ? AlignUp(actualDstDataStartIdx, strideH) - actualDstDataStartIdx
+                                    : 0;
 
     loadToA1HLoop = DivCeil(curHoSize - hDstDataSkipLine, strideH);
     if constexpr (Intf::conv3dConfig.enableC04Flag) {
-        out2A1DstAddrOffset = static_cast<uint64_t>(hDstDataSkipLine) * woExpand * C04_COUT_SIZE;
+        out2A1DstAddrOffset = static_cast<uint64_t>(hDstDataSkipLine) * woExpand << 2;
     } else {
         out2A1DstAddrOffset = static_cast<uint64_t>(hDstDataSkipLine) * woExpand << self->ctx.tiling_->c0BitsA;
     }
@@ -232,17 +228,12 @@ static __aicore__ inline void CalcOutToA1DstAddr(Intf *self, const uint32_t stri
 
 template <class Intf, class src0_T>
 static __aicore__ inline void CalcLoadToA1Dn2NzParams(Intf *self, Dn2NzParams &dn2NzParams,
-    uint64_t &out2A1DstAddrOffset, uint32_t &curCoutIdx, uint32_t kIdx)
+    uint64_t &out2A1DstAddrOffset, uint32_t &curCoutIdx, uint32_t kIdx, const uint32_t strideH)
 {
-    uint32_t strideH = self->ctx.tiling_->strideH;
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
-        strideH = 1;
-    }
-
     uint32_t curHoSize = self->ctx.curHoSize_;
-    uint32_t curCoutSize = 0;
+    uint32_t curCoutSize;
     CalcCurCoutSizeA1(self, kIdx, curCoutIdx, curCoutSize);
-    uint32_t loadToA1HLoop = 0;
+    uint32_t loadToA1HLoop;
     uint32_t woExpand = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
     bool resetWoExpand = self->ctx.tiling_->backpropPadLeft < 0 || self->ctx.tiling_->backpropPadRight < 0;
     uint32_t woStart = self->ctx.tiling_->backpropPadLeft < 0 ? 
@@ -345,8 +336,7 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf *self, LocalTensor<typename Intf::S
     uint32_t kIdx, uint32_t curDoutIdx)
 {
     Dn2NzParams dn2NzParams;
-    uint64_t out2A1DstAddrOffset = 0;
-    uint64_t coOffset = 0;
+    uint64_t out2A1DstAddrOffset;
     uint64_t hoOffset = 0;
     uint64_t woOffset = 0;
     // GM的绝对地址已经在API外部计算，这里采用绝对坐标时，需要去除起始坐标
@@ -358,7 +348,7 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf *self, LocalTensor<typename Intf::S
     if constexpr (!Intf::conv3dConfig.enableC04Flag) {
         curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
     }
-    coOffset = curCoutIdx * self->ctx.doHoWo_;
+    uint64_t coOffset = curCoutIdx * self->ctx.doHoWo_;
 
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         CalcLoadToA1Dn2NzParams4KernelSplit(self, kIdx, dn2NzParams, curOriHoIdx, woOffset);
@@ -371,7 +361,7 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf *self, LocalTensor<typename Intf::S
             InitZeroValue<Intf, typename Intf::SrcAT>(self, useA1Buf);
         }
         CalcLoadToA1Dn2NzParams<Intf, typename Intf::SrcAT>(self, dn2NzParams, out2A1DstAddrOffset,
-            curCoutIdx, kIdx);
+            curCoutIdx, kIdx, strideH);
         if (strideH > 1) {
             curHoIdx = self->ctx.curHoIdx_ < 0 ? 0 : self->ctx.curHoIdx_;
             // 换算回放大前的相对Ho坐标（以单核HoStartIdx为原点, 用当前Ho的坐标（均是放大前的坐标）
@@ -391,7 +381,7 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf *self, LocalTensor<typename Intf::S
 
     uint64_t doOffset = static_cast<uint64_t>(curDoutIdx) * self->ctx.hoWo_;
     uint64_t out2A1SrcAddrOffset = coOffset + doOffset + hoOffset + woOffset;
-    if (dn2NzParams.dnNum > 0) { // dn2nz参数有效时，才执行加载，否则先跳过；后续考虑提前计算dn2nz参数减少无效计算
+    if (likely(dn2NzParams.dnNum > 0)) { // dn2nz参数有效时，才执行加载，否则先跳过；后续考虑提前计算dn2nz参数减少无效计算
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
             DataCopy<typename Intf::SrcAT, true>(useA1Buf[out2A1DstAddrOffset], self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], dn2NzParams);
         } else {
