@@ -9,5 +9,9 @@
 # ----------------------------------------------------------------------------
 
 if((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(relu_v3 "ascend910B1" "")
+    set(relu_v3_tiling_files
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/relu_v3_tiling.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/relu_v3_infershape.cpp
+    )
+    AddOpTestCase(relu_v3 "ascend910B1" "-DDTYPE_X=float" "${relu_v3_tiling_files}")
 endif()

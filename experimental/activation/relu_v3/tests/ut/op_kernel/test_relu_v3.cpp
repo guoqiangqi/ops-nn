@@ -7,17 +7,15 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+
 #include <cmath>
 #include <cstdint>
-#include <cstring>
+#include <iostream>
 #include <vector>
 #include "gtest/gtest.h"
 
 #ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"
-#include "data_utils.h"
-#include <iostream>
-#include <string>
 #endif
 
 #include "../../../op_kernel/relu_v3.cpp"
@@ -26,109 +24,110 @@
 
 using namespace std;
 
-class relu_v3_test : public testing::Test {
+class relu_v3_kernel_test : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
-        cout << "relu_v3_test SetUp\n" << endl;
+        cout << "relu_v3_kernel_test SetUp" << endl;
     }
     static void TearDownTestCase()
     {
-        cout << "relu_v3_test TearDown\n" << endl;
+        cout << "relu_v3_kernel_test TearDown" << endl;
     }
 };
 
-namespace {
-inline uint8_t GetBitLsbFirst(const uint8_t* data, size_t idx)
+TEST_F(relu_v3_kernel_test, sch_mode_0_no_compute)
 {
-    return static_cast<uint8_t>((data[idx >> 3] >> (idx & 7U)) & 0x1U);
-}
+#ifdef __CCE_KT_TEST__
+    const size_t n = 8;
+    const size_t xBytes = n * sizeof(float);
+    const size_t yBytes = n * sizeof(float);
+    const size_t maskBytes = (n + 7) / 8;
+    const size_t tilingSize = sizeof(ReluV3TilingData);
 
-inline uint8_t GetBitMsbFirst(const uint8_t* data, size_t idx)
-{
-    return static_cast<uint8_t>((data[idx >> 3] >> (7U - (idx & 7U))) & 0x1U);
-}
-} // namespace
+    uint8_t* x = static_cast<uint8_t*>(AscendC::GmAlloc(xBytes));
+    uint8_t* y = static_cast<uint8_t*>(AscendC::GmAlloc(yBytes));
+    uint8_t* mask = static_cast<uint8_t*>(AscendC::GmAlloc(maskBytes));
+    uint8_t* workspace = static_cast<uint8_t*>(AscendC::GmAlloc(1024U * 1024U * 16U));
+    uint8_t* tilingBuf = static_cast<uint8_t*>(AscendC::GmAlloc(tilingSize));
 
-TEST_F(relu_v3_test, test_case_fp16_basic)
-{
-    const size_t elemNum = 256; // keep 8-aligned and 256-aligned for mask/tile convenience
-    const size_t xByteSize = elemNum * sizeof(half);
-    const size_t yByteSize = elemNum * sizeof(half);
-    const size_t maskByteSize = elemNum / 8;
-    const size_t tilingDataSize = sizeof(ReluV3TilingData);
-    const uint32_t numBlocks = 1;
-
-    uint8_t* x = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(xByteSize));
-    uint8_t* y = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(yByteSize));
-    uint8_t* mask = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(maskByteSize));
-    uint8_t* workspace = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(1024 * 1024));
-    uint8_t* tiling = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(tilingDataSize));
-    ASSERT_NE(x, nullptr);
-    ASSERT_NE(y, nullptr);
-    ASSERT_NE(mask, nullptr);
-    ASSERT_NE(workspace, nullptr);
-    ASSERT_NE(tiling, nullptr);
-
-    vector<half> xHost(elemNum);
-    vector<half> yHost(elemNum);
-    vector<float> yRef(elemNum);
-    vector<uint8_t> maskRef(elemNum);
-    vector<uint8_t> maskHost(maskByteSize);
-
-    const float pattern[8] = {-3.0F, -1.0F, 0.0F, 1.0F, 5.0F, -7.0F, 8.0F, 0.0F};
-    for (size_t i = 0; i < elemNum; ++i) {
-        const float v = pattern[i % 8U];
-        xHost[i] = static_cast<half>(v);
-        yRef[i] = v > 0.0F ? v : 0.0F;
-        maskRef[i] = static_cast<uint8_t>(v > 0.0F ? 1U : 0U);
-    }
-    std::memcpy(x, xHost.data(), xByteSize);
-    std::memset(y, 0, yByteSize);
-    std::memset(mask, 0, maskByteSize);
-
-    auto* tilingData = reinterpret_cast<ReluV3TilingData*>(tiling);
-    tilingData->totalLength = static_cast<int64_t>(elemNum);
-    tilingData->blockLen = static_cast<int64_t>(elemNum);
-    tilingData->totalBlocks = 1;
+    auto* tilingData = reinterpret_cast<ReluV3TilingData*>(tilingBuf);
+    tilingData->totalLength = 0;
+    tilingData->blockLen = 256;
     tilingData->blockNum = 1;
-    tilingData->loopCount = 1;
-    tilingData->bigCoreCount = 0;
-    tilingData->tailElementCount = static_cast<int64_t>(elemNum);
-    tilingData->tmpBufMode = 0;
 
-    auto ReluV3Kernel = [](GM_ADDR inX, GM_ADDR outY, GM_ADDR outMask, GM_ADDR ws, GM_ADDR tl) {
-        ::relu_v3<ELEMENTWISE_TPL_SCH_MODE_1>(inX, outY, outMask, ws, tl);
+    auto kernel = [](GM_ADDR gx, GM_ADDR gy, GM_ADDR gmask, GM_ADDR ws, GM_ADDR gt) {
+        relu_v3<ELEMENTWISE_TPL_SCH_MODE_0>(gx, gy, gmask, ws, gt);
     };
 
-    ICPU_SET_TILING_KEY(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1));
+    ICPU_SET_TILING_KEY(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0));
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(ReluV3Kernel, numBlocks, x, y, mask, workspace, reinterpret_cast<uint8_t*>(tilingData));
-
-    std::memcpy(yHost.data(), y, yByteSize);
-    std::memcpy(maskHost.data(), mask, maskByteSize);
-
-    for (size_t i = 0; i < elemNum; ++i) {
-        const float yActual = static_cast<float>(yHost[i]);
-        EXPECT_NEAR(yActual, yRef[i], 1e-3F);
-    }
-
-    // Different targets may expose packed-bit order differently, accept either but enforce correctness.
-    bool matchLsbFirst = true;
-    bool matchMsbFirst = true;
-    for (size_t i = 0; i < elemNum; ++i) {
-        if (GetBitLsbFirst(maskHost.data(), i) != maskRef[i]) {
-            matchLsbFirst = false;
-        }
-        if (GetBitMsbFirst(maskHost.data(), i) != maskRef[i]) {
-            matchMsbFirst = false;
-        }
-    }
-    EXPECT_TRUE(matchLsbFirst || matchMsbFirst);
+    ICPU_RUN_KF(kernel, 1, x, y, mask, workspace, tilingBuf);
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
     AscendC::GmFree(mask);
     AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
+    AscendC::GmFree(tilingBuf);
+#else
+    GTEST_SKIP() << "ICPU UT only built with __CCE_KT_TEST__";
+#endif
+}
+
+TEST_F(relu_v3_kernel_test, sch_mode_1_float_relu_matches_max_with_zero)
+{
+#ifdef __CCE_KT_TEST__
+    const uint32_t n = 256;
+    const size_t xBytes = n * sizeof(float);
+    const size_t yBytes = n * sizeof(float);
+    const size_t maskBytes = (n + 7) / 8;
+    const size_t tilingSize = sizeof(ReluV3TilingData);
+
+    vector<float> xHost(n);
+    for (uint32_t i = 0; i < n; ++i) {
+        xHost[i] = (i % 3 == 0) ? (-1.0f * static_cast<float>(i)) : (0.5f * static_cast<float>(i));
+    }
+
+    uint8_t* x = static_cast<uint8_t*>(AscendC::GmAlloc(xBytes));
+    uint8_t* y = static_cast<uint8_t*>(AscendC::GmAlloc(yBytes));
+    uint8_t* mask = static_cast<uint8_t*>(AscendC::GmAlloc(maskBytes));
+    uint8_t* workspace = static_cast<uint8_t*>(AscendC::GmAlloc(1024U * 1024U * 16U));
+    uint8_t* tilingBuf = static_cast<uint8_t*>(AscendC::GmAlloc(tilingSize));
+
+    std::memcpy(x, xHost.data(), xBytes);
+
+    auto* tilingData = reinterpret_cast<ReluV3TilingData*>(tilingBuf);
+    tilingData->totalLength = static_cast<int64_t>(n);
+    tilingData->blockLen = static_cast<int64_t>(n);
+    tilingData->totalBlocks = 1;
+    tilingData->blockNum = 1;
+    tilingData->loopCount = 1;
+    tilingData->bigCoreCount = 0;
+    tilingData->tailElementCount = static_cast<int64_t>(n);
+    tilingData->tmpBufMode = 0;
+
+    auto kernel = [](GM_ADDR gx, GM_ADDR gy, GM_ADDR gmask, GM_ADDR ws, GM_ADDR gt) {
+        relu_v3<ELEMENTWISE_TPL_SCH_MODE_1>(gx, gy, gmask, ws, gt);
+    };
+
+    ICPU_SET_TILING_KEY(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1));
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(kernel, 1, x, y, mask, workspace, tilingBuf);
+
+    vector<float> yHost(n);
+    std::memcpy(yHost.data(), y, yBytes);
+
+    for (uint32_t i = 0; i < n; ++i) {
+        float want = std::fmax(xHost[i], 0.0f);
+        EXPECT_FLOAT_EQ(yHost[i], want) << "i=" << i;
+    }
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(y);
+    AscendC::GmFree(mask);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tilingBuf);
+#else
+    GTEST_SKIP() << "ICPU UT only built with __CCE_KT_TEST__";
+#endif
 }

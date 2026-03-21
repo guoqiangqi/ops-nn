@@ -8,8 +8,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE relu_v3 ACLNNTYPE aclnn)
+# 直接指定 op_host 目录即可，无需再套一层 op_host/CMakeLists.txt（func.cmake 会从父目录解析算子名与 op_kernel）
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}/op_host OPTYPE relu_v3
+                    ACLNNTYPE aclnn)
 
-if((ENABLE_TEST OR BENCHMARK) AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt")
+if(ENABLE_TEST)
     add_subdirectory(tests)
 endif()
