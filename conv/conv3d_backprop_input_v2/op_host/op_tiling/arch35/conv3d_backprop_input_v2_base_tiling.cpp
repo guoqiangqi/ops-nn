@@ -1048,8 +1048,7 @@ void Conv3DBackpropInputV2TilingArch35::SetRunInfoTiling(conv_bp_v2_kernel::TCon
     dxt.initOutputFlag = runInfo_.initOutputFlag;
     dxt.isBiasFullLoad = isBiasFullLoad_;
     dxt.singleIterateDk = singleIterateDk_;
-    dxt.enRelu = runInfo_.enRelu;
-    dxt.quantMode = runInfo_.quantMode;
+    dxt.enableSplitDk = singleIterateDk_ != dxt.dk;
 }
 
 void Conv3DBackpropInputV2TilingArch35::SetDxTilingFromTbeTiling()

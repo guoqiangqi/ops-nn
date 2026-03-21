@@ -149,9 +149,8 @@ __aicore__ inline void InitStepNParams(Intf *self)
 template <class Intf>
 static __aicore__ inline void InitParamsForSplitDkSplit(Intf *self)
 {
-    self->ctx.enableSplitDk_ = self->ctx.tiling_->singleIterateDk != self->ctx.tiling_->dk;
 #ifdef __CCE_KT_TEST__
-    ascendc_assert((!self->ctx.enableSplitDk_ || (self->ctx.tiling_->iterateOrder == static_cast<int>(IterateOrder::ORDER_K))),
+    ascendc_assert((!self->ctx.tiling_->enableSplitDk || (self->ctx.tiling_->iterateOrder == static_cast<int>(IterateOrder::ORDER_K))),
                     "iterateOrder must be ORDER_K when splitDK.");
 #endif
 }
@@ -1038,7 +1037,7 @@ struct VecPreProcess {
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
                                        uint8_t enAtomic = 0, bool enSequentialWrite = false)
     {
-        if (unlikely(self->ctx.enableSplitDk_)) {
+        if (unlikely(self->ctx.tiling_->enableSplitDk)) {
             if ASCEND_IS_AIC_SCALAR {
                 // 反向event(实际只需要保证vector核内的时序,不加反向event时cube到vector之间的event有可能会下超过16次,导致报错)
                 if (self->ctx.isLastDk_) {
@@ -1058,7 +1057,7 @@ struct VecPostProcess {
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             Rearrange2Gm<Intf>(self, output, enAtomic, enSequentialWrite);
         }
-        if (unlikely(self->ctx.enableSplitDk_)) {
+        if (unlikely(self->ctx.tiling_->enableSplitDk)) {
             if ASCEND_IS_AIC_SCALAR {
                 if (self->ctx.isLastDk_) {
                     CvCrossCoreSet<Intf, PIPE_FIX, PIPE_MTE2>(self, FLAG_MTE2_VEC_ID);
