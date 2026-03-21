@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -15,12 +15,6 @@
 
 #ifndef SWIGLU_MX_QUANT_TILING_DATA_H
 #define SWIGLU_MX_QUANT_TILING_DATA_H
-
-#include "kernel_tiling/kernel_tiling.h"
-
-#ifndef __CCE_AICORE__
-#include <cstdint>
-#endif
 
 struct SwigluMxQuantTilingData {
     // Basic parameters
@@ -38,7 +32,6 @@ struct SwigluMxQuantTilingData {
     int64_t maxBasicNumUbDim1;    // Number of basic blocks in -2 axis per UB iteration   maxBasicNumUbDimY
     int64_t ubLoopPerRow;         // UB loops per row for non-full-load scenario
     int64_t ubTailPerRow;         // Tail elements per row for non-full-load scenario
-    int64_t isFullLoad;           // Whether it's a full-load scenario (1=full-load, 0=non-full-load)
 
     // Inter-core split parameters
     int64_t frontCoreNum;               // Front cores: number of cores that process one extra block
@@ -54,9 +47,7 @@ struct SwigluMxQuantTilingData {
     int64_t swigluMode;           // SwiGLU or variant mode (reserved)
 
     // Quantization related parameters
-    int64_t dstType;              // Target quantization type
     int64_t roundMode;            // Rounding mode
-    int64_t blockSize;            // Block size for quantization
     int64_t scaleAlg;             // Scale algorithm (0=OCP, 1=cuBLAS, 2=RNE)
     int64_t groupMode;            // Group index mode (0=count, 1=cumsum)
     int64_t groupIndexNum;        // Group index number, 0 if group_index not exists, else shape[0] of group_index
@@ -65,5 +56,4 @@ struct SwigluMxQuantTilingData {
     float gluBias;                 // Bias for SwiGLU variant (reserved, float)
     float maxDtypeValue;           // Maximum dtype value (reserved, used when scale_alg=2 and dst_type=FP4_E1M2)
 };
-
 #endif // SWIGLU_MX_QUANT_TILING_DATA_H
