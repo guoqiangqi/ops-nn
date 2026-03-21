@@ -177,7 +177,7 @@ public:
         // 二维场景，先分块，再转置，再scatter，再转置回来
         auto targetParts = this->indicesDim1 / this->coreNums;
         targetParts = targetParts > 0 ? targetParts : 1;
-        targetParts = targetParts > 3 ? 3 : targetParts; // 限制使用20%额外内存，特别多的时候再放开。
+        targetParts = targetParts > 5 ? 5 : targetParts; // 限制使用20%额外内存，特别多的时候再放开。
         auto partSize = this->indicesDim1 / targetParts; // 每个part的大小
         auto extraSize = this->indicesDim1 % targetParts; // 额外的大小
 
