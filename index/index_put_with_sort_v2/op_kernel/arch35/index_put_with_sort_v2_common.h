@@ -50,7 +50,7 @@ __aicore__ inline void CopyOut(const GlobalTensor<PARAM_T>& dstTensor, const Loc
 }
 
 template<typename SELF_TYPE, typename CAST_TYPE>
-__aicore__ inline void CastSumValue (LocalTensor<SELE_TYPE>& valueSumLocal, LocalTensor<CAST_TYPE>& castLocal, 
+__aicore__ inline void CastSumValue (LocalTensor<SELF_TYPE>& valueSumLocal, LocalTensor<CAST_TYPE>& castLocal, 
     int64_t colLen, uint32_t vfLen, uint16_t loopCnt) {
     __local_mem__ SELF_TYPE* valueSumAddr = (__ubuf__ SELF_TYPE*)valueSumLocal.GetPhyAddr();
     __local_mem__ CAST_TYPE* castSumAddr;
