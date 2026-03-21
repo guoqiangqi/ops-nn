@@ -435,8 +435,6 @@ aclnnStatus aclnnQuantMatmulGetWorkspaceSize(
     CHECK_RET(TensorContiguousProcess(x2, x2TransposeValue, *executor), ACLNN_ERR_INNER_NULLPTR);
     bool biasTransposeValue = false;
     CHECK_RET(TensorContiguousProcess(bias, biasTransposeValue, *executor), ACLNN_ERR_INNER_NULLPTR);
-    bool deqScaleTransposeValue = false;
-    CHECK_RET(TensorContiguousProcess(deqScale, deqScaleTransposeValue, *executor), ACLNN_ERR_INNER_NULLPTR);
 
     // 构建matmul计算图
     auto matmulOut = BuildQuantMatMulGraph(x1, x2, bias, deqScaleTensor, false, false, out, unique_executor.get());
