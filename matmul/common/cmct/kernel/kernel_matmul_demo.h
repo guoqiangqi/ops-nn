@@ -80,10 +80,10 @@ public:
     using BType = typename BlockMmadBuilder::BType;
     using CType = typename BlockMmadBuilder::CType;
     using BiasType = typename BlockMmadBuilder::BiasType;
-    using TupleL1L0Shape = Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
-    using TupleShape = Shape<int64_t, int64_t, int64_t, int64_t>;
-    using BlockShape = Shape<int64_t, int64_t, int64_t, int64_t>;
-    using BlockCoord = Coord<int64_t, int64_t, int64_t, int64_t>;
+    using TupleL1L0Shape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
+    using TupleShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using BlockShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
 
     // ND layout
     using NDLayout = AscendC::Layout<AscendC::Shape<int64_t, int64_t>, AscendC::Stride<int64_t, int64_t>>;
@@ -95,8 +95,14 @@ public:
     // AscendC::GlobalTensor<BiasType> biasGlobal_;
     // using ReturnTypeA = decltype(AscendC::Te::MakeTensor(MakeGMemPtr(ReinerpretCast)))
 
+    using MakeLayoutA =
+        AscendC::Std::conditional_t<transA, AscendC::Te::DNLayoutFormat<AType>, AscendC::Te::NDLayoutFormat<AType>>;
+    using MakeLayoutB =
+        AscendC::Std::conditional_t<transB, AscendC::Te::ZnLayoutFormat<BType>, AscendC::Te::NzLayoutFormat<BType>>;
+
     // shape
     TupleShape problemShape_{};
+    BlockMmadParams blockMmadParams_{};
     bool isBias_ = false;
 
     struct Arguments {
@@ -169,34 +175,32 @@ public:
         SetMMLayoutTransform(true);
         blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(
             problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum_(), bs.GetL0cDB(), bs.GetSliceParams());
-        // Process tiles in ping-pong mode
-        uint64_t curML1 = Get<MNK_M>(tileL1);
-        uint64_t curNL1 = Get<MNK_N>(tileL1);
+
         int64_t m = Get<MNK_M>(problemShape_);
         int64_t n = Get<MNK_N>(problemShape_);
         int64_t k = Get<MNK_K>(problemShape_);
 
-        // 默认ND Format 连续 false false
-        auto layoutA = AscendC::MakeLayout(AscendC::MakeShape(m, k));
-        auto layoutB = AscendC::MakeLayout(AscendC::MakeShape(k, n));
-        auto layoutC = AscendC::MakeLayout(AscendC::MakeShape(m, n));
-        if constexpr (transA) {
-            layoutA = AscendC::MakeLayout(AscendC::MakeShape(m, k), AscendC::MakeStride(1, m));
-        }
-        if constexpr (transB) {
-            layoutB = AscendC::MakeLayout(AscendC::MakeShape(k, n), AscendC::MakeStride(1, k));
-        }
+        // 默认ND Format 
+        auto layoutA = MakeLayoutA{}(m, k);  // ND layout for A
+        auto layoutB = MakeLayoutB{}(k, n);  // ND layout for B
+        auto layoutC = AscendC::Te::MakeNDLayout<CType>(m, n); // // ND layout for C
+
         // A,B,C Gm Tensor
-        auto gmA = MakeTensor(MakeGmemPtr<AType>(reinterpret_cast<__gm__ AType*>(blockMmadParams_.aGmAddr)), layoutA);
-        auto gmB = MakeTensor(MakeGmemPtr<BType>(reinterpret_cast<__gm__ BType*>(blockMmadParams_.bGmAddr)), layoutB);
-        auto gmC = MakeTensor(MakeGmemPtr<CType>(reinterpret_cast<__gm__ CType*>(blockMmadParams_.cGmAddr)), layoutC);
+        auto gmA = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ AType*>(blockMmadParams_.aGmAddr)), layoutA);
+        auto gmB = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ BType*>(blockMmadParams_.bGmAddr)), layoutB);
+        auto gmC = MakeTensor(MakeGMmemPtr(reinterpret_cast<__gm__ CType*>(blockMmadParams_.cGmAddr)), layoutC);
+
+        // Process tiles in ping-pong mode
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
             auto tileShape = bs.GetBlockShape(tileIdx); // (m, n, k, b)
             auto tileCoord = bs.GetBlockCoord(tileIdx); // (m, n, k, b)
-            auto gmBlockA = gmA(MakeCoord(Get<0>(tileCoord), 0), MakeShape(Get<0>(tileShape), Get<2>(tileShape)));
-            auto gmBlockB = gmB(MakeCoord(0, Get<1>(tileCoord)), MakeShape(Get<2>(tileShape), Get<1>(tileShape)));
+            auto gmBlockA =
+                gmA(AscendC::MakeCoord(Get<0>(tileCoord), 0), AscendC::MakeShape(Get<0>(tileShape), Get<2>(tileShape)));
+            auto gmBlockB =
+                gmB(AscendC::MakeCoord(0, Get<1>(tileCoord)), AscendC::MakeShape(Get<2>(tileShape), Get<1>(tileShape)));
             auto gmBlockC =
-                gmC(MakeCoord(Get<0>(tileCoord), Get<1>(tileCoord)), MakeShape(Get<0>(tileShape), Get<1>(tileShape)));
+                gmC(AscendC::MakeCoord(Get<0>(tileCoord), Get<1>(tileCoord)),
+                    AscendC::MakeShape(Get<0>(tileShape), Get<1>(tileShape)));
             blockMmadOp(gmBlockC, gmBlockA, gmBlockB, tileShape);
         }
         SetMMLayoutTransform(false);

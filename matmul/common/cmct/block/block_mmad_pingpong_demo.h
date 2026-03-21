@@ -20,6 +20,7 @@
 #include "../utils/layout_utils.h"
 #include "../utils/tuple_utils.h"
 #include "../policy/dispatch_policy.h"
+#include "include/experimental/tensor_api/tensor.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -31,26 +32,11 @@ template <
 class BlockMmad<
     DispatchPolicy_, L1TileShape_, L0TileShape_, AType_, BType_, CType_, BiasType_, TileCopy_,
     AscendC::Std::enable_if_t<
-        AscendC::Std::is_base_of_v<MatmulMultiBlockBasic<>, DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<MatmulMultiBlockWithOutQueDemo<>, DispatchPolicy_> ||
         AscendC::Std::is_base_of_v<
-            MatmulMultiBlockBasic<AscendC::Shape<_0, _0, _0, _0>, B_FULL_LOAD_MODE>, DispatchPolicy_> ||
+            MatmulMultiBlockWithOutQueDemo<AscendC::Shape<_0, _0, _0, _0>, B_FULL_LOAD_MODE>, DispatchPolicy_> ||
         AscendC::Std::is_base_of_v<
-            MatmulMultiBlockBasic<AscendC::Shape<_0, _0, _0, _0>, A_FULL_LOAD_MODE>, DispatchPolicy_> ||
-        AscendC::Std::is_base_of_v<
-            MatmulMultiBlockBasic<AscendC::Shape<_0, _0, _0, _0>, NONE_FULL_LOAD_MODE, OP_TYPE_ADD>,
-            DispatchPolicy_> ||
-        AscendC::Std::is_base_of_v<
-            MatmulMultiBlockBasic<AscendC::Shape<_0, _0, _0, _0>, NONE_FULL_LOAD_MODE, OP_TYPE_MUL>,
-            DispatchPolicy_> ||
-        AscendC::Std::is_base_of_v<
-            MatmulMultiBlockBasic<AscendC::Shape<_0, _0, _0, _0>, NONE_FULL_LOAD_MODE, OP_TYPE_RELU>,
-            DispatchPolicy_> ||
-        AscendC::Std::is_base_of_v<
-            MatmulMultiBlockBasic<AscendC::Shape<_0, _0, _0, _0>, B_FULL_LOAD_MODE, OP_TYPE_RELU>,
-            DispatchPolicy_> ||
-        AscendC::Std::is_base_of_v<
-            MatmulMultiBlockBasic<AscendC::Shape<_0, _0, _0, _0>, A_FULL_LOAD_MODE, OP_TYPE_RELU>,
-            DispatchPolicy_>>> {
+            MatmulMultiBlockWithOutQueDemo<AscendC::Shape<_0, _0, _0, _0>, A_FULL_LOAD_MODE>, DispatchPolicy_>>> {
 public:
     using AType = AType_;
     using BType = BType_;
@@ -60,6 +46,12 @@ public:
     using B_T = typename BType::T;
     using C_T = typename CType::T;
     using Bias_T = typename BiasType::T;
+
+    using MakeLayoutAL1 =
+        AscendC::Std::conditional_t<AType::isTrans, AscendC::Te::ZnLayoutFormat<A_T>, AscendC::Te::NzLayoutFormat<A_T>>;
+    using MakeLayoutBL1 =
+        AscendC::Std::conditional_t<BType::isTrans, AscendC::Te::ZnLayoutFormat<B_T>, AscendC::Te::NzLayoutFormat<B_T>>;
+
     using DispatchPolicy = DispatchPolicy_;
     using TupleShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
     using TupleL1L0Shape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
@@ -178,65 +170,65 @@ public:
         splitM_ = splitM;
     }
 
-    __aicore__ inline void operator()(
-        ReturnTypeC gmBlockC, ReturnTypeA gmBlockA, ReturnTypeB gmBlockB, BlockShape tileShape)
+    template <typename TensorC, typename TensorA, typename TensorB>
+    __aicore__ inline void operator()(TensorC gmBlockC, TensorA gmBlockA, TensorB gmBlockB, TupleShape tileShape)
     {
-        uint64_t curML1 = Get<MNK_M>(tileShape);
-        uint64_t curNL1 = Get<MNK_N>(tileShape);
-        uint64_t curML0 = Get<MNK_M0>(tileShape);
-        uint64_t curNL0 = Get<MNK_N0>(tileShape);
-        uint64_t ml1Align = Cmct::Gemm::Align(curML1, AscendC::BLOCK_CUBE);
-        uint64_t nl1Align = Cmct::Gemm::Align(curNL1, AscendC::BLOCK_CUBE);
+        uint64_t curM = Get<MNK_M>(tileShape);
+        uint64_t curN = Get<MNK_N>(tileShape);
+        uint64_t ml1Align = Cmct::Gemm::Align(curM, AscendC::BLOCK_CUBE);
+        uint64_t nl1Align = Cmct::Gemm::Align(curN, AscendC::BLOCK_CUBE);
 
         AscendC::MmadParams mmadParams;
-        mmadParams.m = curML0;
-        mmadParams.n = curNL0;
+        mmadParams.m = curM;
+        mmadParams.n = curN;
         mmadParams.disableGemv = true;
-        AscendC::LocalTensor<B_T> bl1Local;
-        uint64_t kl1Offset = 0;
+
         uint64_t l0cOffset = (l0cPingPong_ & 0x1) * HALF_L0C_SIZE;
         if (enableL0cPingPong_) {
             AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cPingPong_ & 0x1);
         }
         kL1_ = Min(k_, kL1_);
-        uint64_t curKL1 = kL1_;
         uint64_t kL1OffsetLength = 0;
         uint64_t curKL1Iter = kL1Iter_;
-        
+
         // LoC搬出
-        auto layoutL0C = MakeL0CLayout<C_T>(curML0, curNL0); // 16*16
-        auto tensorL0C = MakeTensor(MakeL0CMemPtr((__cc__ float*)l0cOffset), layoutL0C);
+        auto layoutL0C = AscendC::Te::MakeL0CLayout(curM, curN); // 16*16
+        auto tensorL0C = AscendC::Te::MakeTensor(AscendC::Te::MakeL0CmemPtr((__cc__ float*)l0cOffset), layoutL0C);
+
         for (uint64_t iter0 = 0; iter0 < curKL1Iter; ++iter0) {
-            curKL1 = (iter0 + 1 == curKL1Iter) ? (k_ - kL1OffsetLength) : kL1_;
+            auto curKL1 = (iter0 + 1 == curKL1Iter) ? (k_ - kL1OffsetLength) : kL1_;
             // A,B GM->L1
-            auto layoutAL1 = MakeNZLayout<A_T>(curML1, curKL1);
-            if constexpr (AType::isTrans) {
-                layoutAL1 = MakeZNLayout<A_T>(curML1, curKL1);
-            }
-            auto layoutBL1 = MakeNZLayout<B_T>(curKL1, curNL1);
-            if constexpr (BType::isTrans) {
-                layoutAL1 = MakeZNLayout<B_T>(curKL1, curNL1);
-            }
+            auto layoutAL1 = MakeLayoutAL1{}(static_cast<int64_t>(curM), static_cast<int64_t>(curKL1));
+            // auto layoutAL1 = AscendC::Te::MakeNzLayout<A_T>(curM, curKL1);
+            auto layoutBL1 = MakeLayoutBL1{}(static_cast<int64_t>(curKL1), static_cast<int64_t>(curN));
+            // auto layoutBL1 = AscendC::Te::MakeNzLayout<B_T>(curKL1, curN);
+
             // A搬运数据到L1，开启4buffer
             uint64_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
             uint64_t offsetAl1 = biasL1Offset_ + aL1OneBuffer_ * l1BufId;
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             uint64_t biasBufId = abL1LoopCnt_ & 0x1;
-            // AL1 Tensor
-            auto tensorAL1 = MakeTensor(MakeL1memPtr((__cbuf__ A_T*)offsetAl1), layoutAL1);
-            // 先slice 然后随路copy baseM* baseK
-            auto gmTileA = gmBlockA(MakeCoord(0, iter0 * kL1_), MakeShape(curML1, curKL1));
-            // CopyInA1(aGlobal[offsetA], l1Local_[offsetAl1], curML1, curKL1);
-            Copy(CopyAtom<CopyTraits<CopyGM2L1, DataCopyTraitDefault>>{}, tensorAL1, gmTileA);
-
-            // B搬运数据到L1，开启4buffer
             uint64_t offsetBl1 = bL1Init_ + bL1OneBuffer_ * l1BufId;
-            // BL1 Tensor
-            auto tensorBL1 = MakeTensor(MakeL1memPtr((__cbuf__ B_T*)offsetBl1), layoutBL1);
-            // 先slice 然后随路copy baseK* baseN
-            auto gmTileB = gmBlockB(MakeCoord(iter0 * kL1, 0), MakeShape(curKL1, curNL1));
-            // CopyInB1<LayoutB>(bGlobal[offsetB], bl1Local, curNL1, curKL1);
-            Copy(CopyAtom<CopyTraits<CopyGM2L1, DataCopyTraitDefault>>{}, tensorBL1, gmTileB);
+
+            // A GM->L1
+            auto tensorAL1 = AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr((__cbuf__ A_T*)offsetAl1), layoutAL1);
+            // 先切片
+            auto gmTileA = gmBlockA(AscendC::Te::MakeCoord(0, iter0 * kL1_), AscendC::Te::MakeShape(curM, curKL1));
+            // 拷贝AL1
+            Copy(
+                AscendC::Te::CopyAtom<
+                    AscendC::Te::CopyTraits<AscendC::Te::CopyGM2L1, AscendC::Te::DataCopyTraitDefault>>{},
+                tensorAL1, gmTileA);
+
+            // B GM->L1
+            auto tensorBL1 = AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr((__cbuf__ B_T*)offsetBl1), layoutBL1);
+            // 先切片
+            auto gmTileB = gmBlockB(AscendC::Te::MakeCoord(iter0 * kL1_, 0), AscendC::Te::MakeShape(curKL1, curN));
+            // 拷贝BL1
+            Copy(
+                AscendC::Te::CopyAtom<
+                    AscendC::Te::CopyTraits<AscendC::Te::CopyGM2L1, AscendC::Te::DataCopyTraitDefault>>{},
+                tensorBL1, gmTileB);
 
             kL1OffsetLength += curKL1;
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
@@ -245,24 +237,30 @@ public:
             uint64_t kL0Iter = (curKL1 + baseK_ - 1) / baseK_;
             for (uint64_t iter1 = 0; iter1 < kL0Iter; ++iter1) {
                 uint64_t curK0 = (iter1 + 1 == kL0Iter) ? (curKL1 - iter1 * baseK_) : baseK_;
-                // 搬运数据到L0 开启DB
                 uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 0x1);
                 uint64_t mte1Flag = ((l0PingPong_ & 0x1) + SIXTH_FLAG);
                 AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(static_cast<uint16_t>(mte1Flag));
-                // CopyInA2(l0aLocal_[l0Offset], l1Local_[offsetAl1], curML1, curKL1, curML0, curK0);
                 offsetAl1 += AType::isTrans ? baseK_ * C0_SIZE : ml1Align * baseK_;
-                // A,B L1->L0
-                auto layoutAL0 = MakeNZLayout<A_T>(curML0, curKL0);
-                auto layoutBL0 = MakeZNLayout<B_T>(curML0, curKL0);
-                auto tensorAL0 = MakeTensor(MakeL0AMemPtr((__ca__ A_T)l0Offset), layoutAL0);
-                auto tensorBL0 = MakeTensor(MakeL0BMemPtr((__ca__ B_T)l0Offset), layoutBL0);
-                // 带坐标的Copy方式, 和先做slice后随路搬运等价
+
+                // A L1->L0
+                auto layoutAL0 = AscendC::Te::MakeNzLayout<A_T>(curM, curK0);
+                auto tensorAL0 = AscendC::Te::MakeTensor(AscendC::Te::MakeL0AmemPtr((__ca__ A_T*)l0Offset), layoutAL0);
+                auto tensorBlockAL1 =
+                    tensorAL1(AscendC::Te::MakeCoord(0, iter1 * baseK_), AscendC::Te::MakeShape(curM, curK0));
                 Copy(
-                    CopyAtom<CopyTraits<CopyL12L0, LoadDataTraitDefault>>{}, tensorAL0, tensorAL1,
-                    MakeCoord(0, iter1 * baseK_));
+                    AscendC::Te::CopyAtom<
+                        AscendC::Te::CopyTraits<AscendC::Te::CopyL12L0, AscendC::Te::LoadDataTraitDefault>>{},
+                    tensorAL0, tensorBlockAL1);
+                
+                // B L1->L0
+                auto layoutBL0 = AscendC::Te::MakeZnLayout<B_T>(curK0, curN);
+                auto tensorBL0 = AscendC::Te::MakeTensor(AscendC::Te::MakeL0BmemPtr((__cb__ B_T*)l0Offset), layoutBL0);
+                auto tensorBlockBL1 =
+                    tensorBL1(AscendC::Te::MakeCoord(iter1 * baseK_, 0), AscendC::Te::MakeShape(curK0, curN));
                 Copy(
-                    CopyAtom<CopyTraits<CopyGM2L1, LoadDataTraitDefault>>{}, tensorBL0, tensorBL1,
-                    MakeCoord(iter1 * baseK_, 0));
+                    AscendC::Te::CopyAtom<
+                        AscendC::Te::CopyTraits<AscendC::Te::CopyL12L0, AscendC::Te::LoadDataTraitDefault>>{},
+                    tensorBL0, tensorBlockBL1);
 
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(static_cast<uint16_t>(mte1Flag));
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(static_cast<uint16_t>(mte1Flag));
@@ -272,9 +270,10 @@ public:
                                           ((iter0 + 1 == curKL1Iter && iter1 + 1 == kL0Iter) ? FINAL_ACCUMULATION :
                                                                                                NON_FINAL_ACCUMULATION);
                 mmadParams.cmatrixInitVal = (iter0 == 0 && iter1 == 0 && !isBias_);
-                // Mmad(mmadParams, l0cOffset, l0Offset, baseN_ * biasBufId, NeedBias(iter0, iter1));
-                // Todo: Tile Mmad
-                // Mmad(tensorL0C, tensorAL0, tensorBL0, mmadParams);
+                AscendC::Te::Mad(
+                    AscendC::Te::MmadAtom<
+                        AscendC::Te::MmadTraits<AscendC::Te::MmadOperation, AscendC::Te::MmadTraitDefault>>{},
+                    tensorL0C, tensorAL0, tensorBL0, mmadParams);
 
                 AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(static_cast<uint16_t>(mte1Flag));
                 l0PingPong_++;
@@ -288,8 +287,9 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 0x1);
         }
         // 数据搬出到GM
-        // CopyOut(cGlobal, c1Local, mmadParams.m, mmadParams.n);
-        Copy(CopyAtom<CopyTraits<CopyL0C2GM, FixpipeTraitDefault>>{}, gmBlockC, tensorL0C, makeCoord(0, 0));
+        Copy(
+            AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<AscendC::Te::CopyL0C2GM, AscendC::Te::FixpipeTraitDefault>>{},
+            gmBlockC, tensorL0C);
         if (enableL0cPingPong_) {
             AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cPingPong_ & 0x1);
             l0cPingPong_++;
@@ -303,7 +303,7 @@ private:
     }
 
     __aicore__ inline void Mmad(
-        AscendC::MmadParams &mmadParams, uint64_t l0cOffset, uint64_t l0abOffset, uint64_t biasOffset, bool needBias)
+        AscendC::MmadParams& mmadParams, uint64_t l0cOffset, uint64_t l0abOffset, uint64_t biasOffset, bool needBias)
     {
         mmadParams.cmatrixSource = needBias;
         if (needBias) {
@@ -341,7 +341,7 @@ private:
     AscendC::LocalTensor<float> biasBt_{AscendC::TPosition::C2, 0, BT_SIZE};
     AscendC::LocalTensor<A_T> l1Local_{AscendC::TPosition::A1, 0, AscendC::TOTAL_L1_SIZE};
 };
-}  // namespace Block
-}  // namespace Gemm
-}  // namespace Cmct
+} // namespace Block
+} // namespace Gemm
+} // namespace Cmct
 #endif

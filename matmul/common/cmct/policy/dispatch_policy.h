@@ -154,6 +154,24 @@ struct MatmulMultiBlockWithOutQue {
 };
 
 /**
+ * @struct MatmulMultiBlockWithOutQueDemo
+ * @brief Matrix multiplication multi-block structure, no quant, implemented based on Layout
+ * @param [in] SingleCoreShape: the shape of a single core, default is AscendC::Shape<_0, _0, _0, _0>
+ * @param [in] FULL_LOAD_MODE: mode of full load, default is 0(no full load)
+ * @param [in] ENABLE_RELU: execute relu after mmad , default is false
+ */
+template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>, uint64_t FULL_LOAD_MODE_ = 0,
+    uint64_t FUSED_OP_TYPE_ = 0>
+struct MatmulMultiBlockWithOutQueDemo {
+    using ScheduleType = KernelMultiBlockOnKAxis;
+    using SingleShape = SingleCoreShape;
+    constexpr static uint64_t fullLoadMode = FULL_LOAD_MODE_;
+    constexpr static bool enableRelu = (FUSED_OP_TYPE_ == OP_TYPE_RELU);
+    constexpr static bool enableAdd = (FUSED_OP_TYPE_ == OP_TYPE_ADD);
+    constexpr static bool enableMul = (FUSED_OP_TYPE_ == OP_TYPE_MUL);
+};
+
+/**
  * @struct MatmulMultiBlockWithStreamK
  * @brief Matrix multiplication split k axis processing structure, no quant, no bias, implemented base on layout
  * @param [in] FixpOpti: enum, judge if enabling fixp align optimize, default is ON_THE_FLY
