@@ -86,15 +86,6 @@ public:
     using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
 
     // ND layout
-    using NDLayout = AscendC::Layout<AscendC::Shape<int64_t, int64_t>, AscendC::Stride<int64_t, int64_t>>;
-
-    // no need to have tensortrait
-    // AscendC::GlobalTensor<AType> aGlobal_;
-    // AscendC::GlobalTensor<BType> bGlobal_;
-    // AscendC::GlobalTensor<CType> cGlobal_;
-    // AscendC::GlobalTensor<BiasType> biasGlobal_;
-    // using ReturnTypeA = decltype(AscendC::Te::MakeTensor(MakeGMemPtr(ReinerpretCast)))
-
     using MakeLayoutA =
         AscendC::Std::conditional_t<transA, AscendC::Te::DNLayoutFormat<AType>, AscendC::Te::NDLayoutFormat<AType>>;
     using MakeLayoutB =
@@ -186,10 +177,8 @@ public:
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
             auto tileShape = bs.GetBlockShape(tileIdx); // (m, n, k, b)
             auto tileCoord = bs.GetBlockCoord(tileIdx); // (m, n, k, b)
-            auto gmBlockA =
-                gmA(AscendC::MakeCoord(Get<0>(tileCoord), 0), AscendC::MakeShape(Get<0>(tileShape), Get<2>(tileShape)));
-            auto gmBlockB =
-                gmB(AscendC::MakeCoord(0, Get<1>(tileCoord)), AscendC::MakeShape(Get<2>(tileShape), Get<1>(tileShape)));
+            auto gmBlockA = gmA(AscendC::MakeCoord(Get<0>(tileCoord), 0), AscendC::MakeShape(Get<0>(tileShape), k));
+            auto gmBlockB = gmB(AscendC::MakeCoord(0, Get<1>(tileCoord)), AscendC::MakeShape(k, Get<1>(tileShape)));
             auto gmBlockC =
                 gmC(AscendC::MakeCoord(Get<0>(tileCoord), Get<1>(tileCoord)),
                     AscendC::MakeShape(Get<0>(tileShape), Get<1>(tileShape)));
