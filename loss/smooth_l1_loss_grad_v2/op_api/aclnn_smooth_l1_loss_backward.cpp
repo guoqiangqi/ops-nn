@@ -186,8 +186,8 @@ static inline aclnnStatus CheckReformat(const aclTensor *input)
 }
 
 aclnnStatus aclnnSmoothL1LossBackwardGetWorkspaceSize(const aclTensor *gradOut, const aclTensor *self,
-                                                      const aclTensor *target, int64_t reduction,
-                                                      float beta, aclTensor *gradInput,
+                                                      const aclTensor *target, 
+                                                      float beta, int64_t reduction, aclTensor *gradInput,
                                                       uint64_t *workspaceSize, aclOpExecutor **executor) {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
     

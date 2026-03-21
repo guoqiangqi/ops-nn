@@ -37,7 +37,7 @@ extern "C" {
  * @return aclnnStatus: 返回状态码， 成功返回ACLNN_SUCCESS, 失败返回对应错误码。
  */
 ACLNN_API aclnnStatus aclnnSmoothL1LossBackwardGetWorkspaceSize(const aclTensor* gradOut, const aclTensor* self,
-                                                                const aclTensor* target, int64_t reduction, float beta,
+                                                                const aclTensor* target, float beta, int64_t reduction, 
                                                                 aclTensor* gradInput, uint64_t* workspaceSize,
                                                                 aclOpExecutor** executor);
 
