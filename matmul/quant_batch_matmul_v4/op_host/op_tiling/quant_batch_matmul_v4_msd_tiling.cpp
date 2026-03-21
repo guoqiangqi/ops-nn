@@ -95,19 +95,13 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeAttrs()
     auto attrs = context_->GetAttrs();
     auto x1ScaleShape = GetOptionShape(X1_SCALE_IDX);
     auto x2ScaleShape = GetOptionShape(X2_SCALE_IDX);
-    if (x1ScaleShape.GetDimNum() == 1 && x2ScaleShape.GetDimNum() == 1) {
-        antiQuantType = QuantBatchMatmulV4QuantType::K_C;
-    } else {
-        antiQuantType = QuantBatchMatmulV4QuantType::K_G;
-        const int64_t *groupSizePtr = attrs->GetAttrPointer<int64_t>(GROUP_SIZE_IDX);
-        OP_TILING_CHECK(groupSizePtr == nullptr,
-                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size can not be nullptr."),
-                        return false);
-        inputParams_.groupSize = static_cast<uint64_t>(*groupSizePtr);
-        OP_TILING_CHECK(inputParams_.groupSize != 256,
-                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size only support group k 256 on the A8W4 scenario, actual group sizeN is [%lu]", inputParams_.groupSize),
-                        return false);
-    }
+
+    const int64_t *groupSizePtr = attrs->GetAttrPointer<int64_t>(GROUP_SIZE_IDX);
+    OP_TILING_CHECK(groupSizePtr == nullptr,
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size can not be nullptr."),
+                    return false);
+    inputParams_.groupSize = static_cast<uint64_t>(*groupSizePtr);
+
     // check transposeX1
     auto transposeX1 = attrs->GetAttrPointer<bool>(TRANSPOSE_X1_IDX);
     OP_TILING_CHECK(transposeX1 == nullptr,
@@ -125,6 +119,20 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeAttrs()
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "TransposeX2 false can not be nullptr."),
                     return false);
     inputParams_.transB = transposeX2 != nullptr && *transposeX2;
+
+    if (x1ScaleShape.GetDimNum() == 1 && x2ScaleShape.GetDimNum() == 1) {
+        antiQuantType = QuantBatchMatmulV4QuantType::K_C;
+    } else {
+        antiQuantType = QuantBatchMatmulV4QuantType::K_G;
+        OP_TILING_CHECK(inputParams_.groupSize != 256,
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size only support group k 256 on the A8W4 scenario, actual group sizeN is [%lu]", inputParams_.groupSize),
+                        return false);
+        OP_TILING_CHECK(*transposeX2 != false,
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Unsupported value [%d] for transposeX2, "
+                                                        "Only transposeX2 = false is supported.", *transposeX2),
+                        return false;);
+    }
+
     return true;
 }
 
