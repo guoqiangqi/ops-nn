@@ -87,28 +87,28 @@
     <tr>
       <td>x1</td>
       <td>输入</td>
-      <td>表示标准化过程中的源数据张量，对应公式中的`x1`。</td>
+      <td><ul><li>表示标准化过程中的源数据张量，对应公式中的`x1`。</td></li></ul>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x2</td>
       <td>输入</td>
-      <td>表示标准化过程中的源数据张量，对应公式中的`x2`。shape和数据类型需要与x1一致。</td>
+      <td><ul><li>表示标准化过程中的源数据张量，对应公式中的`x2`。shape和数据类型需要与x1一致。</td></li></ul>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>gamma</td>
       <td>输入</td>
-      <td>表示标准化过程中的权重张量，对应公式中的`gamma`。shape需要与x1最后一维一致。</td>
+      <td><ul><li>表示标准化过程中的权重张量，对应公式中的`gamma`。shape需要与x1最后一维一致。</td></li></ul>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>beta</td>
       <td>可选输入</td>
-      <td>表示标准化过程中的偏置项，对应公式中的`beta`。shape必须与gamma一致。</td>
+      <td><ul><li>表示标准化过程中的偏置项，对应公式中的`beta`。shape必须与gamma一致。</td></li></ul>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -141,30 +141,37 @@
       <td>-</td>
     </tr>
     <tr>
+      <td>output_rstd</td>
+      <td>可选属性</td>
+      <td><ul><li>表示指定是否输出有效的rstdOut。</li><li>支持True和False。</li><li>默认值为False。</li><li>当outputRstd为False时，算子不写出rstdOut，返回shape[0]的空Tensor，此时rstdOut为无效占位输出。</li></ul></td>
+      <td>BOOL</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示归一化并量化后的结果，对应公式中的Pi和di，shape与x1一致。</td>
+      <td><ul><li>表示归一化并量化后的结果，对应公式中的Pi和di，shape与x1一致。</li></ul></td>
       <td>FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x</td>
       <td>输出</td>
-      <td>表示x1和x2的和，对应公式中的`x`。shape和数据类型与x1一致。</td>
+      <td><ul><li>表示x1和x2的和，对应公式中的`x`。shape和数据类型与x1一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>mxscale</td>
       <td>输出</td>
-      <td>表示每个分组对应的量化尺度，对应公式中的mxscale和Sb，shape见约束说明。</td>
+      <td><ul><li>表示每个分组对应的量化尺度，对应公式中的mxscale和Sb，shape见约束说明。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>rstd</td>
       <td>输出</td>
-      <td>表示归一化后的标准差的倒数，对应公式中`Rms(x)`的倒数。shape为与入参`x1`的shape前几维保持一致，前几维指`x1`的维度减去`gamma`的维度，表示不需要norm的维度。
+      <td><ul><li>表示归一化后的标准差的倒数，对应公式中`Rms(x)`的倒数。</li><li>shape为与入参`x1`的shape前几维保持一致，前几维指`x1`的维度减去`gamma`的维度，表示不需要norm的维度。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>

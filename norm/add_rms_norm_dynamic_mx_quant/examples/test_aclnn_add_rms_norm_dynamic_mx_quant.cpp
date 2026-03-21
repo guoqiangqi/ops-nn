@@ -27,8 +27,8 @@
     } while (0)
 
 // FP8 type definitions for dstType parameter
-#define GE_DT_FLOAT8_E4M3FN 35
-#define GE_DT_FLOAT8_E5M2 36
+#define GE_DT_FLOAT8_E4M3FN 36
+#define GE_DT_FLOAT8_E5M2 35
 
 int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
@@ -126,7 +126,7 @@ int main()
     std::vector<uint16_t> gamma_host_data(32, 0x3C00);
     // Output FP8 data
     std::vector<uint8_t> y_out_host_data(2 * 32, 0);
-    std::vector<uint8_t> x_out_host_data(2 * 32, 0);
+    std::vector<uint16_t> x_out_host_data(2 * 32, 0);
     std::vector<uint8_t> mxscale_out_host_data(GetShapeSize(mxscale_out_shape), 0);
     std::vector<float> rstd_out_host_data(GetShapeSize(rstd_out_shape), 0.0f);
 
@@ -401,11 +401,11 @@ int main()
         }
 
         // 拷贝x_out结果
-        auto size = GetShapeSize(x_out_shape);
-        std::vector<uint8_t> x_out_result(size, 0);
+        size = GetShapeSize(x_out_shape);
+        std::vector<uint16_t> x_out_result(size, 0);
         ret = aclrtMemcpy(
             x_out_result.data(), x_out_result.size() * sizeof(x_out_result[0]), 
-            x_out_device_addr, size * sizeof(uint8_t), ACL_MEMCPY_DEVICE_TO_HOST);
+            x_out_device_addr, size * sizeof(uint16_t), ACL_MEMCPY_DEVICE_TO_HOST);
         if (ret != ACL_SUCCESS) {
             LOG_PRINT("copy x_out from device to host failed. ERROR: %d\n", ret);
             if (workspace_addr) aclrtFree(workspace_addr);
@@ -431,7 +431,7 @@ int main()
 
         LOG_PRINT("Output xOut (first 10 values):\n");
         for (int64_t i = 0; i < std::min(size, (int64_t)10); i++) {
-            LOG_PRINT("  xOut[%ld] = 0x%02x\n", i, x_out_result[i]);
+            LOG_PRINT("  xOut[%ld] = 0x%04x\n", i, x_out_result[i]);
         }
 
         // 拷贝mxscale_out结果

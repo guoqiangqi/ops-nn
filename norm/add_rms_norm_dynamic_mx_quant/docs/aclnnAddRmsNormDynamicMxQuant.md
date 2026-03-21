@@ -186,7 +186,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>-</td>
     </tr>
     <tr>
-      <td>roundModeOptional（char*）</td>
+      <td>roundMode（char*）</td>
       <td>输入</td>
       <td>表示数据转换的模式，对应公式中的round_mode。</td>
       <td><ul><li>当dstType为40/41时，支持{"rint", "floor", "round"}。</li><li>当dstType为36/35时，仅支持{"rint"}。</li><li>默认值为"rint"模式。</li></ul></td>
@@ -200,6 +200,16 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>输入</td>
       <td>表示指定数据转换后yOut的类型，对应公式中的DType。</td>
       <td><ul><li>输入范围为{35, 36, 40, 41}，分别对应{35:FLOAT8_E5M2, 36:FLOAT8_E4M3FN, 40:FLOAT4_E2M1, 41:FLOAT4_E1M2}。</li><li>默认值为40。</li></ul></td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>outputRstd（bool）</td>
+      <td>输入</td>
+      <td>表示指定是否输出有效的rstdOut。</td>
+      <td><ul><li>支持True和False。</li><li>默认值为False。</li><li>当outputRstd为False时，算子不写出rstdOut，返回shape[0]的空Tensor，此时rstdOut为无效占位输出。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
