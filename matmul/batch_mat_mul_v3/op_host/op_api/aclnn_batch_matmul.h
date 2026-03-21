@@ -22,7 +22,10 @@ extern "C" {
  * @domain aclnn_ops_infer
  */
 ACLNN_API aclnnStatus aclnnBatchMatMulGetWorkspaceSize(
-    const aclTensor* self, const aclTensor* mat2, aclTensor* out, int8_t cubeMathType, uint64_t* workspaceSize,
+    const aclTensor* self, const aclTensor* mat2, aclTensor* out, 
+    int64_t tilingDepthA1, int64_t tilingDepthB1, int64_t tilingStepKa, 
+    int64_t tilingStepKb, int64_t tilingBaseM, int64_t tilingBaseN, int64_t tilingBaseK, 
+    int8_t cubeMathType, uint64_t* workspaceSize,
     aclOpExecutor** executor);
 
 /**
