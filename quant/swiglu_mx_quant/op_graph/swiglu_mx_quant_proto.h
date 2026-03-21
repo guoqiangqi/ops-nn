@@ -96,4 +96,5 @@ REG_OP(SwigluMxQuant)
     .OP_END_FACTORY_REG(SwigluMxQuant)
 
 } // namespace ge
+
 #endif // QUANT_SWIGLU_MX_QUANT_PROTO_H_
