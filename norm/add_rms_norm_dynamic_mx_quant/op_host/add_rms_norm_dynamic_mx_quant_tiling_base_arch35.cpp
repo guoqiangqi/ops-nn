@@ -209,6 +209,8 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckOutputDtype()
 
     // output_rstd ATTR校验：设置rstd_flag
     rstdFlag_ = 0;
+    auto attrs = context_->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const bool* outputRstdPtr = attrs->GetAttrPointer<bool>(OUTPUT_RSTD_ATTR_INDEX);
     if (outputRstdPtr != nullptr) {
         bool outputRstd = *outputRstdPtr;
