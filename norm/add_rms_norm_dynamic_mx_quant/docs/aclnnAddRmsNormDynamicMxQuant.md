@@ -129,7 +129,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>x1（aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的源数据张量。对应公式中的`x1`。</td>
-      <td>不支持空Tensor。</td>
+      <td><ul><li>不支持空Tensor。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-7</td>
@@ -169,7 +169,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>epsilon（double）</td>
       <td>输入</td>
       <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
-      <td>建议传入较小正数，如1e-6。</td>
+      <td><ul><li>建议传入较小正数，如1e-6。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -351,7 +351,9 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
 
 ## 约束说明
 
-
+- **边界值场景说明**
+  - 当输入是Inf时：1、输出yOut为0；2、输出xOut为Inf；3、输出mxscaleOut为255，偶数pad填充值为0；4、输出rstdOut为0。
+  - 当输入是NaN时：1、输出yOut为0；2、输出xOut为Nan；3、输出mxscaleOut为255，偶数pad填充值为0；4、输出rstdOut为NaN。
 
 - **数据格式说明**
 

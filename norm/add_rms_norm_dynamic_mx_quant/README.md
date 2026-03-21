@@ -172,10 +172,10 @@
 
 ## 约束说明
 <term>Ascend 950PR/Ascend 950DT</term>：
-- mxscaleOut的shape约束说明如下：
-  - rank(mxscaleOut) = rank(x1) + 1。
-  - mxscaleOut.shape[-2] = (ceil(x1.shape[-1] / 32) + 2 - 1) / 2。
-  - mxscaleOut.shape[-1] = 2。
+- mxscale的shape约束说明如下：
+  - rank(mxscale) = rank(x1) + 1。
+  - mxscale.shape[-2] = (ceil(x1.shape[-1] / 32) + 2 - 1) / 2。
+  - mxscale.shape[-1] = 2。
   - 其他维度与输入x1一致。
 
 - 当输出yOut的数据类型为FLOAT4_E2M1或FLOAT4_E1M2，x1尾轴的值必须为偶数。
