@@ -41,7 +41,7 @@ public:
     }
 
     __aicore__ inline void Process() {
-        if (this->cols >= this->rows) { 
+        if (this->cols >= this->rows) {
             this->CoreSplitByColumns(this->cols);
         } else {
             if (this->cols <= 128) {
@@ -49,6 +49,7 @@ public:
             }
             this->CoreSplitByRows(this->cols);
         }
+        this->isSpecial = false; // 不同的part，不一定全是按行分块
     }
 
 private:
