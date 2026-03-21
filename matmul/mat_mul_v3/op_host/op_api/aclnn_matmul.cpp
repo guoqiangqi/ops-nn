@@ -898,7 +898,7 @@ aclnnStatus aclnnMatmulGetWorkspaceSize(
     auto ret = CheckInputParams(self, mat2, out, cubeMathType);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    auto ret = CheckInputParams(self, mat2, out, cubeMathType);
+    ret = CheckInputParams(self, mat2, out, cubeMathType);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 固定写法，创建OpExecutor
