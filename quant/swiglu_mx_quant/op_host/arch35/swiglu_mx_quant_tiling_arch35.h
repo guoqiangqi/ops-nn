@@ -115,7 +115,7 @@ public:
     ge::graphStatus ValidateInput();
     ge::graphStatus ValidateOutput();
     ge::graphStatus PreProcess();
-    ge::graphStatus CalculateTiling(gert::TilingContext* context);
+    ge::graphStatus CalculateTiling();
     int64_t CalculateTilingKey();
     ge::graphStatus FillTilingData();
     ge::graphStatus SetParams();

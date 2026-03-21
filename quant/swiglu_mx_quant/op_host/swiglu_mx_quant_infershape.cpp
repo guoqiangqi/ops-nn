@@ -42,7 +42,8 @@ constexpr size_t MAX_DIM_NUM = 7;
 static const std::initializer_list<ge::DataType> Y_SUPPORT_DTYPE_SET = {
     ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
 
-graphStatus ComputeInferShape(gert::InferShapeContext* context, const gert::Shape* xShape, gert::Shape* yShape)
+graphStatus ComputeInferShape(gert::InferShapeContext* context, const gert::Shape* xShape, gert::Shape* yShape,
+                              gert::Shape* mxscaleShape)
 {
     auto attrsPtr = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
@@ -75,10 +76,10 @@ graphStatus ComputeInferShape(gert::InferShapeContext* context, const gert::Shap
     // 获取可选输入 group_index
     const gert::Shape* groupIndexShape = context->GetOptionalInputShape(INDEX_INPUT_GROUP_INDEX);
     bool hasGroup = (groupIndexShape != nullptr);
-    if (hasGroup && groupIndexShape->GetDimNum() != 1) {
-        OP_LOGE(context->GetNodeName(), "the rank of group_index must be 1, but is %d", groupIndexShape->GetDimNum()),
+    OP_CHECK_IF(
+        hasGroup && groupIndexShape->GetDimNum() != 1,
+        OP_LOGE(context->GetNodeName(), "the rank of group_index must be 1, but is %d", roupIndexShape->GetDimNum()),
         return ge::GRAPH_FAILED);
-    }
     int64_t groupIndexNum = 0;
     if (hasGroup) {
         if (groupIndexShape->GetDim(0) != UNKNOWN_DIM_VALUE_) {
@@ -87,12 +88,12 @@ graphStatus ComputeInferShape(gert::InferShapeContext* context, const gert::Shap
     }
 
     // Normalize axis (for y shape)
-    size_t axisNorm = (*axis >= 0) ? static_cast<size_t>(*axis)
-                                   : static_cast<size_t>(*axis + yShape->GetDimNum());
+    int64_t axisNorm = (*axis >= 0) ? static_cast<int64_t>(*axis)
+                                   : static_cast<int64_t>(*axis + yShape->GetDimNum());
 
     // 校验：当前仅支持 axis 为尾轴
     OP_CHECK_IF(axisNorm != yShape->GetDimNum() - 1,
-        OP_LOGE(context->GetNodeName(), "Only axis=-1 (tail axis) is supported currently, but got axis=%d (normalized=%zu).",
+        OP_LOGE(context->GetNodeName(), "Only axis=-1 (tail axis) is supported currently, but got axis=%ld (normalized=%ld).",
                 *axis, axisNorm),
         return ge::GRAPH_FAILED);
 
@@ -143,7 +144,7 @@ graphStatus InferShapeForSwigluMxQuant(gert::InferShapeContext* context)
         Ops::Base::SetUnknownRank(*mxscaleShape);
         return ge::GRAPH_SUCCESS;
     }
-    return ComputeInferShape(context, xShape, yShape);
+    return ComputeInferShape(context, xShape, yShape, mxscaleShape);
 }
 
 ge::graphStatus InferDataTypeForSwigluMxQuant(gert::InferDataTypeContext* context)

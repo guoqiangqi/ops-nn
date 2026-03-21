@@ -309,7 +309,7 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateOutput()
     OP_CHECK_IF((static_cast<int64_t>(outputInfo_.yDtype) != attrParam_.dstType),
         OP_LOGE(context_->GetNodeName(),
         "attr dst_type is not same as out_y dtype, attr dst_type is %ld, out_y dtype is %ld", attrParam_.dstType,
-        outputInfo_.yDtype),
+        static_cast<int64_t>(outputInfo_.yDtype)),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF((attrParam_.dstType == DTYPE_40 || attrParam_.dstType == DTYPE_41) && (attrParam_.scaleAlg != 0),
         OP_LOGE(context_->GetNodeName(), "output is fp4, scaleAlg must be 0, but is %ld", attrParam_.scaleAlg),
@@ -395,7 +395,7 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::PreProcess()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluMxQuantRegbaseTiling::CalculateTiling(gert::TilingContext *context)
+ge::graphStatus SwigluMxQuantRegbaseTiling::CalculateTiling()
 {
     // Set basic block parameters according to axis
     if (attrParam_.axis == -1) {
@@ -545,7 +545,7 @@ void SwigluMxQuantRegbaseTiling::PrintTilingData() const
         "activateLeft=%ld, clampLimit=%f, gluBias=%f, gluAlpha=%f",
         tilingData_->usedCoreNum, tilingData_->inputDim2, tilingData_->inputDim1, tilingData_->outputDim2,
         tilingData_->basicDim2, tilingData_->basicDim1, tilingData_->maxBasicNumUbDim2, tilingData_->maxBasicNumUbDim1,
-        tilingData_->ubLoopPerRow, tilingData_->ubTailPerRow, tilingData_->isFullLoad, tilingData_->frontCoreNum,
+        tilingData_->ubLoopPerRow, tilingData_->ubTailPerRow, tilingResult_.isFullLoad, tilingData_->frontCoreNum,
         tilingData_->frontCoreBasicNumDim1, tilingData_->frontCoreLoopTimes, tilingData_->frontCoreLastLoopBasicNum,
         tilingData_->tailCoreBasicNumDim1, tilingData_->tailCoreLoopTimes, tilingData_->tailCoreLastLoopBasicNum,
         tilingData_->scaleAlg, tilingData_->roundMode, tilingData_->groupIndexNum, tilingData_->swigluMode,
@@ -609,7 +609,7 @@ ge::graphStatus Tiling4SwigluMxQuant(gert::TilingContext *context)
         return ge::GRAPH_FAILED);
 
     // Phase 4: Calculate tiling
-    OP_CHECK_IF(tilingImpl.CalculateTiling(context) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(tilingImpl.CalculateTiling() != ge::GRAPH_SUCCESS,
         OP_LOGE(context->GetNodeName(), "Tiling calculation failed."), return ge::GRAPH_FAILED);
 
     // Phase 5: Fill tiling data
