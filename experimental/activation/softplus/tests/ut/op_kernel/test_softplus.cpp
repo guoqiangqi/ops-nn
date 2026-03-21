@@ -63,6 +63,7 @@ TEST_F(softplus_test, test_case_0)
     tilingDatafromBin->finalSmallTileNum = 1;
     tilingDatafromBin->finalBigTileNum = 1;
     tilingDatafromBin->tailBlockNum = 0;
+    tilingDatafromBin->bufferOpen = 1;
 
     auto SoftplusKernel = [](GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
         ::softplus<0>(x, y, workspace, tiling);
