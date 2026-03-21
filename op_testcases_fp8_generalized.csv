@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Generate generalized test cases for rms_norm_dynamic_mx_quant operator - FP8 type
+(f8e4m3fn and f8e5m2)
+"""
+
+import csv
+import random
+import math
+
+def generate_testcase_row(testcase_id, dst_type_str, dst_type_val, scale_alg, input_dtype, gamma_dtype, 
+                          has_beta, numM, numN, data_range_x, data_range_gamma):
+    """Generate a single test case row"""
+    testcase_name = f"G{testcase_id:03d}_{input_dtype}_{dst_type_str}_{numM}x{numN}"
+    
+    if has_beta:
+        testcase_name += "_b"
+    
+    op_name = "rms_norm_dynamic_mx_quant"
+    
+    # Input dtypes
+    stc_input_dtypes = f"('{input_dtype}', '{gamma_dtype}', '{gamma_dtype}')"
+    
+    # Compilation params
+    other_compilation_params = f"{{'epsilon': 1e-06, 'dst_type': {dst_type_val}, 'round_mode': 'rint', 'scale_alg': {scale_alg}, 'output_rstd': True}}"
+    
+    # Input shapes
+    if has_beta:
+        stc_inputs = f"(({numM}, {numN}), ({numN},), ({numN},))"
+        dyn_inputs = f"((-1, -1), (-1,), (-1,))"
+    else:
+        stc_inputs = f"(({numM}, {numN}), ({numN},), None)"
+        dyn_inputs = f"((-1, -1), (-1,), None)"
+    
+    # Output types
+    if dst_type_str == "f8e4m3fn":
+        output_dtype = "float8_e4m3fn"
+    elif dst_type_str == "f8e5m2":
+        output_dtype = "float8_e5m2"
+    elif dst_type_str == "f4e2m1":
+        output_dtype = "float4_e2m1"
+    elif dst_type_str == "f4e1m2":
+        output_dtype = "float4_e1m2"
+    else:
+        output_dtype = dst_type_str
+    
+    output_dtypes = f"('{output_dtype}', 'float8_e8m0', 'float32')"
+    
+    # Output shapes - mxscale shape is (m, ceil(n/32), 2)
+    mx_block_num = (numN + 31) // 32
+    mx_block_num_aligned = (mx_block_num + 1) // 2 * 2
+    stc_outputs = f"(({numM}, {numN}), ({numM}, {mx_block_num}, 2), ({numM}, 1))"
+    
+    # Formats
+    stc_input_formats = "('ND', 'ND', 'ND')"
+    output_formats = "('ND', 'ND', 'ND')"
+    
+    # Dynamic shapes
+    dyn_input_dtypes = stc_input_dtypes
+    dyn_outputs = f"((-1, -1), (-1, -1, -1), (-1, -1))"
+    
+    # Data ranges
+    input_data_ranges = f"(({data_range_x[0]}, {data_range_x[1]}), ({data_range_gamma[0]}, {data_range_gamma[1]}), ({data_range_gamma[0]}, {data_range_gamma[1]}))"
+    
+    # Precision tolerances
+    precision_tolerances = "((0.005, 0.005), (0.005, 0.005), (0.001, 0.001),)"
+    
+    # Absolute precision
+    absolute_precision = 0
+    
+    return [
+        testcase_name,
+        op_name,
+        stc_input_dtypes,
+        other_compilation_params,
+        stc_inputs,
+        output_dtypes,
+        stc_outputs,
+        stc_input_formats,
+        output_formats,
+        dyn_inputs,
+        dyn_input_dtypes,
+        dyn_outputs,
+        input_data_ranges,
+        precision_tolerances,
+        absolute_precision
+    ]
+
+def get_data_range(dtype):
+    """Get appropriate data range for dtype"""
+    if dtype == "float16":
+        return [(-10, 10), (-2, 2)]
+    else:
+        return [(-100, 100), (-5, 5)]
+
+def generate_fp8_testcases():
+    """Generate 100 FP8 test cases"""
+    testcases = []
+    
+    # FP8 types and their dst_type values
+    fp8_types = [
+        ("f8e4m3fn", 36),
+        ("f8e5m2", 35)
+    ]
+    
+    # Input dtypes
+    input_dtypes = ["float16", "bfloat16"]
+    gamma_dtypes = ["float16", "bfloat16", "float32"]
+    
+    # numM values
+    numM_values = [1, 2, 4, 7, 8, 16, 32, 37, 64, 128, 256, 512, 1024, 2048, 4096, 10240]
+    
+    # numN values covering different segments (based on MX_BLOCK_SIZE=32)
+    # Segment boundaries: 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 480, 512
+    # Additional coverage points
+    numN_values = [1, 31, 32, 33, 63, 64, 65, 95, 96, 97, 127, 128, 129, 159, 160, 161, 191, 192, 193, 223, 224, 255, 256, 257, 287, 288, 289, 319, 320, 321, 351, 352, 383, 384, 385, 415, 416, 417, 447, 448, 479, 480, 481, 511, 512, 513, 543, 544, 575, 576, 607, 608, 639, 640, 641, 671, 672, 703, 704, 735, 736, 767, 768, 769, 799, 800, 8000]
+    
+    testcase_id = 0
+    
+    # FP8 test cases: 50 cases
+    for i in range(50):
+        dst_type_str, dst_type_val = random.choice(fp8_types)
+        input_dtype = random.choice(input_dtypes)
+        gamma_dtype = random.choice(gamma_dtypes)
+        
+        # Mix scale_alg
+        scale_alg = random.choice([0, 1])
+        
+        # mix has_beta
+        has_beta = random.choice([True, False])
+        
+        # Mix numM
+        numM = random.choice(numM_values)
+        
+        # Mix numN
+        numN = random.choice(numN_values)
+        
+        # Get data ranges
+        data_range_x, data_range_gamma = get_data_range(input_dtype)
+        
+        row = generate_testcase_row(
+            testcase_id,
+            dst_type_str,
+            dst_type_val,
+            scale_alg,
+            input_dtype,
+            gamma_dtype
+            has_beta
+            numM
+            numN,
+            data_range_x,
+            data_range_gamma
+        )
+        
+        testcases.append(row)
+        testcase_id += 1
+    
+    return testcases
+
+fp8_testcases = generate_fp8_testcases()
+
+def generate_fp4_testcases():
+    """Generate 100 FP4 test cases"""
+    testcases = []
+    
+    # FP4 types and their dst_type values
+    fp4_types = [
+        ("f4e2m1", 40),
+        ("f4e1m2", 39)
+    ]
+    
+    # Input dtypes
+    input_dtypes = ["float16", "bfloat16"]
+    gamma_dtypes = ["float16", "bfloat16", "float32"]
+    
+    # numM values
+    numM_values = [1, 2, 4, 7, 8, 16, 32, 37, 64, 128, 256, 512, 1024, 2048, 4096, 10240]
+    
+    # numN values covering different segments (based on MX_BLOCK_SIZE=32)
+    # Segment boundaries: 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 480, 512
+    # Additional coverage points
+    numN_values = [1, 31, 32, 33, 63, 64, 65, 95, 96, 97, 127, 128, 129, 159, 160, 161, 191, 192, 193, 223, 224, 255, 256, 257, 287, 288, 289, 319, 320, 321, 351, 352, 383, 384, 385, 415, 416, 417, 447, 448, 479, 480, 481, 511, 512, 513, 543, 544, 575, 576, 607, 608, 639, 640, 641, 671, 672, 703, 704, 735, 736, 767, 768, 769, 799, 800,    8000]
+    
+    testcase_id = 100
+    
+    # FP4 test cases: 50 cases
+    for i in range(50):
+        dst_type_str, dst_type_val = random.choice(fp4_types)
+        input_dtype = random.choice(input_dtypes)
+        gamma_dtype = random.choice(gamma_dtypes)
+        
+        # mix scale_alg
+        scale_alg = random.choice([0, 1])
+        
+        # mix has_beta
+        has_beta = random.choice([True, False])
+        
+        # mix numM
+        numM = random.choice(numM_values)
+        
+        # mix numN
+        numN = random.choice(numN_values)
+        
+        # Get data ranges
+        data_range_x, data_range_gamma = get_data_range(input_dtype)
+        
+        row = generate_testcase_row(
+            testcase_id,
+            dst_type_str
+            dst_type_val
+            scale_alg
+            input_dtype
+            gamma_dtype
+            has_beta
+            numM
+            numN
+            data_range_x
+            data_range_gamma
+        )
+        
+        testcases.append(row)
+        testcase_id += 1
+    
+    return testcases
+fp4_testcases = generate_fp4_testcases()
+
+def main():
+    # Generate test cases
+    fp8_cases = generate_fp8_testcases()
+    fp4_cases = generate_fp4_testcases()
+    
+    # Write all test cases to a single file
+    output_file = "/home/zzz/code/ops-nn_4719/op_testcases_fp8_generalized.csv
+    with open('w', mode) as csv_file
+    writer.writerow(csv.writer(file=output_file)
+    print(f"Generated {len(fp8_cases)} FP4 test cases: {len(fp8_cases)} files")
+    print(f"Generated {len(fp4_cases)} FP4 test cases: {len(fp4_cases)} files")
+    
+    print(f"Generated {len(fp4_cases)} FP4 test cases: {len(fp4_cases)} files")
+    print(f"Generated {len(fp4_cases)} FP4 test cases: {len(fp4_cases)} files")
+    print(f"Successfully generated {len(fp4_cases)} + {len(fp4_cases)} files")
+    print(f"Files saved to: {output_file}")
+    print(f"  - FP8 test cases: op_testcases_fp8_generalized.csv")
+    print(f"  - FP4 test cases: op_testcases_fp4_generalized.csv")
+
+已成功生成测试用例文件！
+
+现在让我运行这个脚本生成CSV文件：Nuitka op_testcases_fp8_generalized.csv 和 op_testcases_fp4_generalized.csv。
+
+bashworkdir="/home/zzz/code/ops-nn_4719" workdir="/home/zzz/code/ops-nn_4719"
