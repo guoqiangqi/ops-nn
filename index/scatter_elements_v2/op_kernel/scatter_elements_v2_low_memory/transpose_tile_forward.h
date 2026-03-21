@@ -129,10 +129,10 @@ protected:
     }
 
     __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
-        if (this->isSpecial && (!this->isForward)) {
-            this->LoadDataToUbContinuoues(srcOffset, rowSize, colSize);
-            return;
-        }
+        // if (this->isSpecial && (!this->isForward)) {
+        //     this->LoadDataToUbContinuoues(srcOffset, rowSize, colSize);
+        //     return;
+        // }
 
         uint32_t colSizeAligned = (colSize + 32 - 1) / 32 * 32;
         uint32_t dstStride = (colSizeAligned - colSize);
@@ -165,28 +165,28 @@ protected:
     }
 
     __aicore__ inline void DoTranspose(uint32_t rowSize, uint32_t colSize) {
-        if (this->isForward && this->isSpecial) {
-            uint32_t rowsAligned = (rowSize + 32 - 1) / 32 * 32;
-            uint32_t multiple = BASE_TILE_SIZE / rowsAligned;
-            if (colSize == BASE_TILE_SIZE * multiple) {
-                //正向，列分块，且rows <= 128, 且是整块
-                Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);
-                PipeBarrier<PIPE_V>();
-                Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);
-                return;
-            }
-        }
-        if ((!this->isForward) && this->isSpecial) {
-            uint32_t colsAligned = (colSize + 32 - 1) / 32 * 32;
-            uint32_t multiple = BASE_TILE_SIZE / colsAligned;
-            if (rowSize == BASE_TILE_SIZE * multiple) {
-                // 反向，行分块且cols <= 128，且是整块
-                Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);
-                PipeBarrier<PIPE_V>();
-                Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);   
-                return;
-            }
-        }
+        // if (this->isForward && this->isSpecial) {
+        //     uint32_t rowsAligned = (rowSize + 32 - 1) / 32 * 32;
+        //     uint32_t multiple = BASE_TILE_SIZE / rowsAligned;
+        //     if (colSize == BASE_TILE_SIZE * multiple) {
+        //         //正向，列分块，且rows <= 128, 且是整块
+        //         Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);
+        //         PipeBarrier<PIPE_V>();
+        //         Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);
+        //         return;
+        //     }
+        // }
+        // if ((!this->isForward) && this->isSpecial) {
+        //     uint32_t colsAligned = (colSize + 32 - 1) / 32 * 32;
+        //     uint32_t multiple = BASE_TILE_SIZE / colsAligned;
+        //     if (rowSize == BASE_TILE_SIZE * multiple) {
+        //         // 反向，行分块且cols <= 128，且是整块
+        //         Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);
+        //         PipeBarrier<PIPE_V>();
+        //         Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);   
+        //         return;
+        //     }
+        // }
 
         uint32_t colSizeAligned = (colSize + 32 - 1) / 32 * 32;
         uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
@@ -248,10 +248,10 @@ protected:
     }
 
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
-        if (this->isForward && this->isSpecial) {
-            this->StoreDataToGmContinuous(dstOffset, rowSize, colSize);
-            return;
-        }
+        // if (this->isForward && this->isSpecial) {
+        //     this->StoreDataToGmContinuous(dstOffset, rowSize, colSize);
+        //     return;
+        // }
 
         uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
         LocalTensor<Q> srcLocalQ;
