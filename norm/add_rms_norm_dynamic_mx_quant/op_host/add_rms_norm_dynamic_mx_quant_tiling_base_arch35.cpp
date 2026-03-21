@@ -207,6 +207,16 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckOutputDtype()
         return ge::GRAPH_FAILED;
     }
 
+    // output_rstd ATTR校验：设置rstd_flag
+    rstdFlag_ = 0;
+    const bool* outputRstdPtr = attrs->GetAttrPointer<bool>(OUTPUT_RSTD_ATTR_INDEX);
+    if (outputRstdPtr != nullptr) {
+        bool outputRstd = *outputRstdPtr;
+        if (outputRstd == true) {
+            rstdFlag_ = 1;
+        }
+    }
+
     if (rstdFlag_) {
         OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(RSTD_INDEX));
         ge::DataType rstdDtype = context_->GetOutputDesc(RSTD_INDEX)->GetDataType();
@@ -215,7 +225,6 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckOutputDtype()
             return ge::GRAPH_FAILED;
         }
     }
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -288,17 +297,6 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckMxQuantParams()
             return ge::GRAPH_FAILED;
         }
     }
-
-    // 5. output_rstd ATTR校验：设置rstd_flag
-    rstdFlag_ = 0;
-    const bool* outputRstdPtr = attrs->GetAttrPointer<bool>(OUTPUT_RSTD_ATTR_INDEX);
-    if (outputRstdPtr != nullptr) {
-        bool outputRstd = *outputRstdPtr;
-        if (outputRstd == true) {
-            rstdFlag_ = 1;
-        }
-    }
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -481,11 +479,11 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::GetShapeAttrsInfo()
         OP_LOGE(context_->GetNodeName(), "Input shape value invalid."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckInputDtype() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "Input dtype invalid."), return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(CheckMxQuantParams() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "MX quant params invalid."), return ge::GRAPH_FAILED);
+    
     OP_CHECK_IF(CheckOutputDtype() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "Output dtype invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckMxQuantParams() != ge::GRAPH_SUCCESS,
+        OP_LOGE(context_->GetNodeName(), "MX quant params invalid."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(SetInputParams() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "SetInputParams failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckOutputShapeValue() != ge::GRAPH_SUCCESS,
