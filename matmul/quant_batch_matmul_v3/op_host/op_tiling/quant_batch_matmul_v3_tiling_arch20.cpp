@@ -114,8 +114,8 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::PostTiling()
     qbmmTilingDataArch20_.k0 = tilingData_.opShape.k0;
     qbmmTilingDataArch20_.n0 = tilingData_.opShape.n0;
     qbmmTilingDataArch20_.mLoop = tilingData_.mLoop;
-    qbmmTilingDataArch20_.nLoop = tilingData_.kLoop;
-    qbmmTilingDataArch20_.kLoop = tilingData_.nLoop;
+    qbmmTilingDataArch20_.nLoop = tilingData_.nLoop;
+    qbmmTilingDataArch20_.kLoop = tilingData_.kLoop;
     qbmmTilingDataArch20_.coreLoop = tilingData_.coreLoop;
     qbmmTilingDataArch20_.blockDim = tilingData_.blockDim;
     qbmmTilingDataArch20_.swizzleDirect = tilingData_.swizzleDirect;
