@@ -330,7 +330,8 @@ static inline bool InferGroupSize(QBMMInplaceAdd::QuantBatchMatmulInplaceAddPara
     auto x2 = params.x2;
     auto x1Scale = params.x1ScaleOptional;
     auto x2Scale = params.x2Scale;
-    if (x1Scale == nullptr || x1Scale->GetViewShape().GetDimNum() < 2 || x2Scale->GetViewShape().GetDimNum() < 2) {
+    bool scaleCheck = x1Scale == nullptr || x1Scale->GetViewShape().GetDimNum() < SCALE_DIM_LT_TWO || x2Scale->GetViewShape().GetDimNum() < SCALE_DIM_LT_TWO;
+    if (scaleCheck) {
         return true;
     }
     auto x1DimNum = x1->GetViewShape().GetDimNum();

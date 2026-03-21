@@ -93,6 +93,8 @@ constexpr uint64_t MIN_BASE_M_VALUE = 16;
 static const int64_t SINGLE_CORE_SPLIT_SMALL_K = 1536;
 static const int64_t SINGLE_CORE_SPLIT_SMALL_MN = 384;
 static const int64_t SINGLE_CORE_SPLIT_LARGE_MN = 49152; // 128 * 384
+static const int64_t INDEX_ATTR_TOW = 2;
+static const int64_t INDEX_ATTR_THREE = 3;
 
 #define DO_CACL_TILING_ENABLE(func) if (func) { break; }
 
@@ -393,8 +395,8 @@ static ge::graphStatus GetShape(const gert::TilingContext &context, MatmulV3Args
     // get transpose
     if (strcmp(context.GetNodeType(), "GemmV3") == 0) {
         // GemmV3 OP_ATTR: alpha, beta, transposeX1, transposeX2, ...
-        args.isATrans = *context.GetAttrs()->GetAttrPointer<bool>(2);
-        args.isBTrans = *context.GetAttrs()->GetAttrPointer<bool>(3);
+        args.isATrans = *context.GetAttrs()->GetAttrPointer<bool>(INDEX_ATTR_TOW);
+        args.isBTrans = *context.GetAttrs()->GetAttrPointer<bool>(INDEX_ATTR_THREE);
     } else {
         // Other OP_ATTR: transposeX1, transposeX2, ...
         args.isATrans = *context.GetAttrs()->GetAttrPointer<bool>(0);

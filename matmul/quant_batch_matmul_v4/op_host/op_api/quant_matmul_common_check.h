@@ -56,6 +56,7 @@ static const int64_t NZ_K0_VALUE_INT4_TRANS = 64;
 static const int NZ_STORAGE_PENULTIMATE_DIM = 16;
 static const int NZ_STORAGE_LAST_DIM = 32;
 
+static const int64_t SCALE_DIM_LT_TWO = 2;
 static const int64_t INT4_NUMS_IN_INT32 = 8;
 static const size_t MIN_DIM_NUM_ND = 2;
 static const size_t MAX_DIM_NUM_ND = 6;
