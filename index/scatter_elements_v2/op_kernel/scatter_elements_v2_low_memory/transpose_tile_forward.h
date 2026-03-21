@@ -194,19 +194,19 @@ protected:
             uint32_t multiple = BASE_TILE_SIZE / rowsAligned;
             if (colSize == BASE_TILE_SIZE * multiple) {
                 
-                if (GetBlockIdx() == 0) {
-                    PRINTF("Gather befor \n");
-                    for (uint32_t i = 0; i < rowSize; i++) {
-                        for (uint32_t j = 0; j < colSize; j++) {
-                            if constexpr (std::is_same<T, int32_t>::value) {
-                                PRINTF("%d ", this->srcUbLocal.GetValue(i * colSize + j));
-                            } else {
-                                PRINTF("%f ", this->srcUbLocal.GetValue(i * colSize + j));
-                            }
-                        }
-                        PRINTF("\n");
-                    }
-                }
+                // if (GetBlockIdx() == 0) {
+                //     PRINTF("Gather befor \n");
+                //     for (uint32_t i = 0; i < rowSize; i++) {
+                //         for (uint32_t j = 0; j < colSize; j++) {
+                //             if constexpr (std::is_same<T, int32_t>::value) {
+                //                 PRINTF("%d ", this->srcUbLocal.GetValue(i * colSize + j));
+                //             } else {
+                //                 PRINTF("%f ", this->srcUbLocal.GetValue(i * colSize + j));
+                //             }
+                //         }
+                //         PRINTF("\n");
+                //     }
+                // }
 
 
 
@@ -216,19 +216,19 @@ protected:
                 
                 
                 PIPE_V_S();
-                if (GetBlockIdx() == 0) {
-                    PRINTF("Gather after \n");
-                    for (uint32_t i = 0; i < colSize; i++) {
-                        for (uint32_t j = 0; j < rowSize; j++) {
-                            if constexpr (std::is_same<T, int32_t>::value) {
-                                PRINTF("%d ", this->dstUbLocal.GetValue(i * rowSize + j));
-                            } else {
-                                PRINTF("%f ", this->dstUbLocal.GetValue(i * rowSize + j));
-                            }
-                        }
-                        PRINTF("\n");
-                    }
-                }
+                // if (GetBlockIdx() == 0) {
+                //     PRINTF("Gather after \n");
+                //     for (uint32_t i = 0; i < colSize; i++) {
+                //         for (uint32_t j = 0; j < rowSize; j++) {
+                //             if constexpr (std::is_same<T, int32_t>::value) {
+                //                 PRINTF("%d ", this->dstUbLocal.GetValue(i * rowSize + j));
+                //             } else {
+                //                 PRINTF("%f ", this->dstUbLocal.GetValue(i * rowSize + j));
+                //             }
+                //         }
+                //         PRINTF("\n");
+                //     }
+                // }
                 return;
             }
         }
