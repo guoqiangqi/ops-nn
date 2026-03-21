@@ -17,7 +17,7 @@
 
 ## 功能说明
 
-- 接口功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicMxQuant算子则是在尾轴上按blocksize=32分组进行动态MX量化的算子。AddRmsNormDynamicMxQuant算子将RmsNorm前的Add算子和RmsNorm归一化输出给到的DynamicMxQuant算子融合起来，减少搬入搬出操作。
+- 接口功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicMxQuant算子则是在尾轴上按blocksize分组进行动态MX量化的算子。AddRmsNormDynamicMxQuant算子将RmsNorm前的Add算子和RmsNorm归一化输出给到的DynamicMxQuant算子融合起来，减少搬入搬出操作。 在输入尾轴axis上，根据每blocksize=32个数，计算出这组数对应的量化尺度mxscale，然后对这组数每一个除以mxscale，根据round_mode转换到对应的dst_type，得到量化结果y。在dst_type为FLOAT8_E4M3FN、FLOAT8_E5M2时，根据scale_alg的取值来指定计算mxscale的不同算法。
 - 计算公式：
 
   $$
@@ -28,7 +28,46 @@
   y = \operatorname{RmsNorm}(x)=\frac{x}{\operatorname{Rms}(\mathbf{x})}\cdot gamma+beta, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+epsilon}
   $$
 
-  对归一化结果按blocksize=32分组，计算每组的缩放因子mxscale，然后量化到目标数据类型（FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN或FLOAT8_E5M2）。
+  当scaleAlg为0时：
+   - 将RmsNorm输出y在尾轴维度上按k = 32个数分组，一组k个数 $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale,\{P_i\}_{i=1}^{k}\}$
+    $$
+    shared\_exp = floor(log_2(max_i(|V_i|))) - emax 
+    $$
+
+    $$
+    mxscale = 2^{shared\_exp}
+    $$
+
+    $$
+    P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
+    $$
+    - emax: 对应数据类型的最大正则数的指数位。
+
+        |   DataType    | emax |
+        | :-----------: | :--: |
+        |  FLOAT4_E2M1  |  2   |
+        |  FLOAT4_E1M2  |  0   |
+        | FLOAT8_E4M3FN |  8   |
+        |  FLOAT8_E5M2  |  15  |
+  当scaleAlg为1时，只涉及FP8类型：
+    - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。
+    - 找到该块中数值的最大绝对值:
+      $$
+      Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{k})
+      $$
+    - 将FP32映射到目标数据类型FP8可表示的范围内:
+      $$
+      S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
+      $$
+    - 转换为FP8格式下可表示的缩放值$S_{ue8m0}^b$
+    - 从块的浮点缩放因子$S_{fp32}^b$中提取无偏指数$E_{int}^b$和尾数$M_{fixp}^b$
+    - 为保证量化时不溢出，对指数进行向上取整:
+      $$
+      E_{int}^b = \begin{cases} E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为正规数，且} E_{int}^b < 254 \text{且} M_{fixp}^b > 0 \\ E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为非正规数，且} M_{fixp}^b > 0.5 \\ E_{int}^b, & \text{否则} \end{cases}
+      $$
+    - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
+    - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
+    - 应用到量化的最终步骤：$d^i = DType(d_{fp32}^i \cdot R_{fp32}^n)$
 
 ## 函数原型
 
@@ -40,7 +79,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuantGetWorkspaceSize(
   const aclTensor *x2,
   const aclTensor *gamma,
   const aclTensor *beta,
-  float            epsilon,
+  double           epsilon,
   int64_t          scaleAlg,
   char            *roundModeOptional,
   int64_t          dstType,
@@ -90,46 +129,46 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>x1（aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的源数据张量。对应公式中的`x1`。</td>
-      <td>支持空Tensor。</td>
+      <td>不支持空Tensor。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>1-7</td>
       <td>√</td>
     </tr>
     <tr>
       <td>x2（aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的源数据张量。对应公式中的`x2`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape和数据类型需要与`x1`保持一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape和数据类型需要与`x1`保持一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>1-7</td>
       <td>√</td>
     </tr>
     <tr>
       <td>gamma（aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的权重张量。对应公式中的`gamma`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与`x1`最后若干维度匹配。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape只能为一维，需要与`x1`最后一维维度匹配。</li></ul></td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>1</td>
       <td>√</td>
     </tr>
     <tr>
       <td>beta（aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的偏置项。对应公式中的`beta`。</td>
-      <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>如果提供，shape和数据类型需要与`gamma`保持一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>如果提供，shape和数据类型需要与`gamma`保持一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>1</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>epsilon（float）</td>
+      <td>epsilon（double）</td>
       <td>输入</td>
-      <td>表示用于防止除0错误，对应公式中的`epsilon`。</td>
+      <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
       <td>建议传入较小正数，如1e-6。</td>
       <td>-</td>
       <td>-</td>
@@ -139,8 +178,8 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
     <tr>
       <td>scaleAlg（int64_t）</td>
       <td>输入</td>
-      <td>mxscale的计算算法。</td>
-      <td><ul><li>支持取值0和1。</li><li>当dstType为FLOAT4_E2M1/FLOAT4_E1M2时仅支持取值为0。</li></ul></td>
+      <td>表示mxscaleOut的计算方法，对应公式中的scaleAlg。</td>
+      <td><ul><li>支持取值0和1，取值为0表示OCP实现，取值为1表示cuBLAS实现。</li><li>当dstType为FLOAT4_E2M1/FLOAT4_E1M2时仅支持取值为0。</li><li>默认值为0。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -149,8 +188,8 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
     <tr>
       <td>roundModeOptional（char*）</td>
       <td>输入</td>
-      <td>表示量化舍入模式。</td>
-      <td><ul><li>当dstType为40/41时，支持{"rint", "floor", "round"}。</li><li>当dstType为36/35时，仅支持{"rint"}。</li><li>传入空指针时，采用"rint"模式。</li></ul></td>
+      <td>表示数据转换的模式，对应公式中的round_mode。</td>
+      <td><ul><li>当dstType为40/41时，支持{"rint", "floor", "round"}。</li><li>当dstType为36/35时，仅支持{"rint"}。</li><li>默认值为"rint"模式。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -159,8 +198,8 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
     <tr>
       <td>dstType（int64_t）</td>
       <td>输入</td>
-      <td>指定输出y的量化数据类型。</td>
-      <td><ul><li>输入范围为{35, 36, 40, 41}，分别对应{35:FLOAT8_E5M2, 36:FLOAT8_E4M3FN, 40:FLOAT4_E2M1, 41:FLOAT4_E1M2}。</li></ul></td>
+      <td>表示指定数据转换后yOut的类型，对应公式中的DType。</td>
+      <td><ul><li>输入范围为{35, 36, 40, 41}，分别对应{35:FLOAT8_E5M2, 36:FLOAT8_E4M3FN, 40:FLOAT4_E2M1, 41:FLOAT4_E1M2}。</li><li>默认值为40。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -169,41 +208,41 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
     <tr>
       <td>yOut（aclTensor*）</td>
       <td>输出</td>
-      <td>归一化并量化后的结果，对应公式中量化后的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与输入`x1`一致。</li></ul></td>
+      <td>表示归一化并量化后的结果，对应公式中的Pi和di。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape需要与输入`x1`一致。</li></ul></td>
       <td>FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>1-7</td>
       <td>√</td>
     </tr>
     <tr>
       <td>xOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示x1和x2的和，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape和数据类型需要与输入`x1`一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape和数据类型需要与输入`x1`一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>1-7</td>
       <td>√</td>
     </tr>
     <tr>
       <td>mxscaleOut（aclTensor*）</td>
       <td>输出</td>
-      <td>每个分组对应的量化尺度。</td>
-      <td><ul><li>支持空Tensor。</li><li>尾轴维度为CeilAlign(CeilDiv(R, 32), 2)，其余维度与`x1`的batch维度一致。</li></ul></td>
+      <td>表示每个分组对应的量化尺度，对应公式中的mxscale和Sb。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape在尾轴上为x对应值除以blocksize=32向上取整，并对其进行偶数pad，pad填充值为0，具体计算过程见约束说明。其余维度与入参`x1`的shape前几维保持一致，前几维指`x1`的维度减去`gamma`的维度，表示不需要norm的维度。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>2-8</td>
       <td>√</td>
     </tr>
     <tr>
       <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
-      <td>倒数标准差输出。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape为`x1`的batch维度。</li></ul></td>
+      <td>表示归一化后的标准差的倒数。对应公式中`Rms(x)`的倒数。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape与入参`x1`的shape前几维保持一致，前几维指`x1`的维度减去`gamma`的维度，表示不需要norm的维度。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>1-7</td>
       <td>√</td>
     </tr>
     <tr>
@@ -251,7 +290,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>如果传入参数是必选输入，输出或者必选属性，且是空指针，则返回161001。</td>
+      <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
@@ -261,10 +300,9 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
     <tr>
       <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
       <td rowspan="2">561002</td>
-      <td>MX量化参数（roundMode、dstType、scaleAlg）不符合约束。</td>
     </tr>
     <tr>
-      <td>输入/输出的shape关系不符合预期。</td>
+      <td>输入和输出的不符合上述参数说明内的要求。</td>
     </tr>
   </tbody></table>
 
@@ -313,9 +351,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
 
 ## 约束说明
 
-- **支持类型说明**
 
-  是否支持空Tensor：支持空进空出。
 
 - **数据格式说明**
 
@@ -342,6 +378,15 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
     | BFLOAT16    | BFLOAT16    | FLOAT32        | FLOAT32       | FLOAT4_E1M2    | BFLOAT16      | FLOAT8_E8M0         | FLOAT32          |
     | BFLOAT16    | BFLOAT16    | FLOAT32        | FLOAT32       | FLOAT8_E4M3FN  | BFLOAT16      | FLOAT8_E8M0         | FLOAT32          |
     | BFLOAT16    | BFLOAT16    | FLOAT32        | FLOAT32       | FLOAT8_E5M2    | BFLOAT16      | FLOAT8_E8M0         | FLOAT32          |
+
+- mxscaleOut的shape约束说明如下：
+  - rank(mxscaleOut) = rank(x1) + 1。
+  - mxscaleOut.shape[-2] = (ceil(x1.shape[-1] / 32) + 2 - 1) / 2。
+  - mxscaleOut.shape[-1] = 2。
+  - 其他维度与输入x1一致。
+
+- x1的shape约束说明如下：
+  - 当输出yOut的数据类型为FLOAT4_E2M1或FLOAT4_E1M2，x1尾轴的值必须为偶数。
 
 - 确定性计算：
   - aclnnAddRmsNormDynamicMxQuant默认确定性实现。

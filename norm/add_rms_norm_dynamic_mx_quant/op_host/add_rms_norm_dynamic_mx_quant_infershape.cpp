@@ -102,8 +102,9 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     mxscaleShape->AppendDim(ALIGN_NUM);
 
     // rstd shape (optional): same dims as x1, trailing gamma dims set to 1
-    gert::Shape* rstdShape = context->GetOutputShape(RSTD_IDX);
     if (*output_rstd) {
+        gert::Shape* rstdShape = context->GetOutputShape(RSTD_IDX);
+        OP_CHECK_NULL_WITH_CONTEXT(context, rstdShape);
         rstdShape->SetDimNum(x1DimNum);
         for (size_t i = 0; i < x1DimNum; i++) {
             if (i < x1DimNum - gammaDimNum) {
