@@ -49,29 +49,44 @@ ge::graphStatus MatMulV3ToMulTiling::DoOpTiling()
     uint64_t m = args_.mValue;
     uint64_t n = args_.nValue;
     uint64_t k = args_.kValue;
-    uint64_t shapeMN = m == 1 ? n : m;
-    // 计算baseMN 向下取对齐才能用满核
-    uint64_t tmpMN = ops::FloorDiv(shapeMN, compileInfo_.aivNum);
-    uint64_t baseMN = ops::FloorAlign(tmpMN, ALIGN_NUM) < BASE_MN ? ops::FloorAlign(tmpMN, ALIGN_NUM) : BASE_MN;
-    baseMN = baseMN == 0 ? ALIGN_NUM : baseMN;
+    uint64_t shapeMN =  n * m;
+    uint64_t ubCount = compileInfo_.ubSize / sizeof(float);
+    uint64_t biasCount = 0;
+    // 根据内外轴设置baseMN baseK
+    bool dataCopyMode = false;
+    if ((m_ == 1 && !transB) || (n_ == 1 && transA)) {
+        dataCopyMode = true;
+    }
+    uint64_t baseMN = BASE_MN;
+    uint64_t baseK = BASE_K;
+    // (k, n) || (k, m)
+    if (dataCopyMode) {
+        uint64_t tmpMN = ops::CeilDiv(shapeMN, compileInfo_.aivNum);
+        baseMN = ops::CeilAlign(tmpMN, ALIGN_NUM) < BASE_MN ? ops::CeilAlign(tmpMN, ALIGN_NUM) : BASE_MN;
+        biasCount = args_.hasBias ? baseMN : 0;
+        baseK = (ubCount - baseMN - biasCount) / NUM_FIVE / baseMN;
+    } else { // (m, k) || (n, k)
+        baseK = BASE_K;
+        biasCount = args_.hasBias ? 1 : 0;
+        baseMN = ubCount / (NUM_FIVE * baseK + biasCount + 1);
+    }
     // 尾核需要处理的MN方向个数
     uint64_t tailMN = shapeMN % baseMN;
-    // 计算baseK baseMN仅存在8 16 24 32 算出来的baseK一定是8的倍数
-    uint64_t baseK = LIMIT_UB / baseMN;
-    uint64_t loopK = ops::CeilDiv(k, baseK);
     // 每个核K方向尾次处理的个数
     uint64_t tailK = k % baseK;
+    uint64_t loopK = ops::CeilDiv(k, baseK);
     // 计算实际核数
-    uint64_t useAllCoreNum = ops::CeilDiv(shapeMN, baseMN);
-    uint64_t useCoreNum = useAllCoreNum >= compileInfo_.aivNum ? compileInfo_.aivNum : useAllCoreNum;
+    uint64_t tileNum = ops::CeilDiv(shapeMN, baseMN);
+    uint64_t useCoreNum = tileNum >= compileInfo_.aivNum ? compileInfo_.aivNum : tileNum;
 
-    runInfo_.toMulInfo.baseMN = baseMN;
-    runInfo_.toMulInfo.tailMN = tailMN;
-    runInfo_.toMulInfo.baseK = baseK;
-    runInfo_.toMulInfo.tailK = tailK;
-    runInfo_.toMulInfo.loopK = loopK;
-    runInfo_.toMulInfo.useAllCoreNum = useAllCoreNum;
+    runInfo_.mmToMulInfo.baseMN = baseMN;
+    runInfo_.mmToMulInfo.tailMN = tailMN;
+    runInfo_.mmToMulInfo.baseK = baseK;
+    runInfo_.mmToMulInfo.tailK = tailK;
+    runInfo_.mmToMulInfo.loopK = loopK;
+    runInfo_.mmToMulInfo.tileNum = tileNum;
     runInfo_.usedCoreNum = useCoreNum;
+    runInfo_.dataCopyMode = dataCopyMode;
     return ge::GRAPH_SUCCESS;
 }
 

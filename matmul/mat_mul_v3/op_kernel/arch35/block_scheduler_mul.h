@@ -33,13 +33,14 @@ public:
     int64_t m_{0};
     int64_t n_{0};
     int64_t k_{0};
-    int64_t useAllCoreNum_{0};
+    int64_t tileNum_{0};
     int64_t usedCoreNum_{0};
     int64_t baseMN_{0};
     int64_t tailMN_{0};
     int64_t baseK_{0};
     int64_t tailK_{0};
     int64_t loopK_{0};
+    bool dataCopyMode_{false};
 
     using TupleShape = Shape<int64_t, int64_t, int64_t, int64_t>;
     using ProblemShape = ProblemShape_;
@@ -50,13 +51,14 @@ public:
 public:
     __aicore__ inline BlockSchedulerMulBuiltIn(const ProblemShape& shape, const Params& params)
     {
-        useAllCoreNum_ = params.tilingData->useAllCoreNum;
+        tileNum_ = params.tilingData->tileNum_;
         usedCoreNum_ = params.tilingData->usedCoreNum;
         baseMN_ = params.tilingData->baseMN;
         tailMN_ = params.tilingData->tailMN;
         baseK_ = params.tilingData->baseK;
         tailK_ = params.tilingData->tailK;
         loopK_ = params.tilingData->loopK;
+        dataCopyMode_ = params.tilingData->dataCopyMode;
         n_ = shape.n;
         k_ = shape.k;
     }
@@ -68,12 +70,17 @@ public:
 
     __aicore__ inline int64_t GetTileNum()
     {
-        return useAllCoreNum_;
+        return tileNum_;
     }
 
     __aicore__ inline int64_t GetLoopK()
     {
         return loopK_;
+    }
+
+    __aicore__ inline bool GetDataCopyMode()
+    {
+        return dataCopyMode_;
     }
 
     __aicore__ inline TupleShape GetBlockInfo()

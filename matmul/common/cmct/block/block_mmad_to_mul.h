@@ -38,14 +38,14 @@ public:
     uint64_t m_;
     uint64_t n_;
     uint64_t k_;
-    uint64_t baseMN_{32};
-    uint64_t tailMN_{32};
-    uint64_t baseK_{360};
-    uint64_t currentK_{32};
+    uint64_t baseMN_{0};
+    uint64_t tailMN_{0};
+    uint64_t baseK_{0};
+    uint64_t currentK_{0};
     uint64_t tailK_{0};
     uint64_t alignK_{0};
     uint64_t loopK_{1};
-    uint64_t shapeMN_{n_};
+    uint64_t shapeMN_{0};
     bool hasBias_{false};
     bool dataCopyMode_{false};
 
@@ -82,7 +82,7 @@ public:
         loopK_ = loopK;
         hasBias_ = hasBias;
         dataCopyMode_ = dataCopyMode;
-        shapeMN_ = m_ == 1 ? n_ : m_;
+        shapeMN_ = n_ * m_;
     }
 
     __aicore__ inline void SetTailMN(int64_t tailMN)
@@ -90,6 +90,7 @@ public:
         tailMN_ = tailMN;
     }
 
+    // 用于搬运维度为1矩阵
     __aicore__ inline void CopyInA(
         const AscendC::GlobalTensor<float>& aGlobal, const AscendC::LocalTensor<float>& aubLocal)
     {
@@ -122,6 +123,7 @@ public:
         }
     }
 
+    // 用于搬运维度不为1矩阵
     __aicore__ inline void CopyInB(
         const AscendC::GlobalTensor<float>& bGlobal, const AscendC::LocalTensor<float>& bubLocal)
     {
@@ -189,7 +191,7 @@ public:
         uint64_t ubOffsetBPong = baseMN_ * baseK_ + ubOffsetAPong;
         uint64_t ubOffsetC = baseMN_ * baseK_ + ubOffsetBPong;
         uint64_t ubOffsetOut = baseMN_ * baseK_ + ubOffsetC;
-        uint64_t ubOffsetBias = baseMN_ + ubOffsetOut;
+        uint64_t ubOffsetBias = CeilAlign(baseMN_, ALIGN_NUM) + ubOffsetOut;
         uint64_t ubOffsetA[] = {ubOffsetAPing, ubOffsetAPong};
         uint64_t ubOffsetB[] = {ubOffsetBPing, ubOffsetBPong};
         constexpr bool isReuse = true;
