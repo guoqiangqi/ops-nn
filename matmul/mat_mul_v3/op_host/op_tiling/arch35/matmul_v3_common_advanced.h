@@ -35,6 +35,7 @@ constexpr uint64_t NUM_ONE = 1UL;
 constexpr uint64_t NUM_TWO = 2UL;
 constexpr uint64_t NUM_THREE = 3UL;
 constexpr uint64_t NUM_FOUR = 4UL;
+constexpr uint64_t NUM_FIVE = 5UL;
 constexpr uint64_t CACHELINE = 512UL;
 constexpr uint64_t BLOCK_BYTE_SIZE = 32UL;
 constexpr uint64_t BIAS_TABLE_NUM = 256UL;
@@ -128,12 +129,13 @@ struct BatchMatMulV3ToMulInfo {
 };
 
 struct MatMulV3ToMulInfo {
-    uint64_t useAllCoreNum = 1UL;
-    uint64_t baseMN = 32UL;
-    uint64_t tailMN = 0UL;
-    uint64_t baseK = 512UL;
-    uint64_t tailK = 0UL;
+    uint64_t tileNum = 1UL;
+    uint64_t baseMN = 1UL;
+    uint64_t tailMN = 1UL;
+    uint64_t baseK = 1UL;
+    uint64_t tailK = 1UL;
     uint64_t loopK = 1UL;
+    bool dataCopyMode = false;
 };
 
 struct MatMulV3RunInfo {
@@ -169,7 +171,7 @@ struct MatMulV3RunInfo {
     BatchMatMulV3RunInfo bmmRunInfo;
     MatMulV3MixInfo mixInfo;
     BatchMatMulV3ToMulInfo bmmToMulInfo;
-    MatMulV3ToMulInfo toMulInfo;
+    MatMulV3ToMulInfo mmToMulInfo;
 };
 }
 }
