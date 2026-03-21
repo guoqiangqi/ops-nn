@@ -29,32 +29,23 @@ protected:
     }
 };
 
-TEST_F(AddRmsNormDynamicMxQuantTest, add_rms_norm_dynamic_mx_quant_infer_shape)
+TEST_F(AddRmsNormDynamicMxQuantTest, AddRmsNormDynamicMxQuant_infer_shape)
 {
-    using namespace ge;
-    // input x info
-    auto input_x_shape = vector<int64_t>({8, 64});
-    std::vector<std::pair<int64_t, int64_t>> shape_range_x = {{-64, 64}, {-64, 64}, {-64, 64}, {-64, 64}};
-    auto input_x_dtype = DT_FLOAT16;
-    // input gamma info
-    auto input_gamma_shape = vector<int64_t>({64});
-    std::vector<std::pair<int64_t, int64_t>> shape_range_gamma = {{-64, 64}};
-    auto input_gamma_dtype = DT_FLOAT16;
+    ge::op::AddRmsNormDynamicMxQuant op;
+    op.UpdateInputDesc("x1", create_desc({8, 64}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("x2", create_desc({8, 64}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("gamma", create_desc({64}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("beta", create_desc({64}, ge::DT_FLOAT16));
 
-    std::vector<int64_t> expected_output_y_shape = input_x_shape;
-    std::vector<int64_t> expected_output_mxscale_shape = vector<int64_t>({8, 1, 2});
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
 
-    auto test_op = op::AddRmsNormDynamicMxQuant("AddRmsNormDynamicMxQuant");
-    TENSOR_INPUT_WITH_SHAPE(test_op, x1, input_x_shape, input_x_dtype, FORMAT_ND, shape_range_x);
-    TENSOR_INPUT_WITH_SHAPE(test_op, x2, input_x_shape, input_x_dtype, FORMAT_ND, shape_range_x);
-    TENSOR_INPUT_WITH_SHAPE(test_op, gamma, input_gamma_shape, input_gamma_dtype, FORMAT_ND, shape_range_gamma);
-    TENSOR_INPUT_WITH_SHAPE(test_op, beta, input_gamma_shape, input_gamma_dtype, FORMAT_ND, shape_range_gamma);
+    auto output_y_desc = op.GetOutputDesc(0);
+    auto output_x_desc = op.GetOutputDesc(1);
+    auto output_mxscale_desc = op.GetOutputDesc(2);
+    std::vector<int64_t> expected_y_shape = {8, 64};
+    std::vector<int64_t> expected_mxscale_shape = {8, 1, 2};
+    EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_y_shape);
+    EXPECT_EQ(output_x_desc.GetShape().GetDims(), expected_y_shape);
+    EXPECT_EQ(output_mxscale_desc.GetShape().GetDims(), expected_mxscale_shape);
 
-    EXPECT_EQ(InferShapeTest(test_op), ge::GRAPH_SUCCESS);
-    auto output_y_desc = test_op.GetOutputDesc(0);
-    EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_output_y_shape);
-    auto output_x_desc = test_op.GetOutputDesc(1);
-    EXPECT_EQ(output_x_desc.GetShape().GetDims(), expected_output_y_shape);
-    auto output_mxscale_desc = test_op.GetOutputDesc(2);
-    EXPECT_EQ(output_mxscale_desc.GetShape().GetDims(), expected_output_mxscale_shape);
 }
