@@ -157,7 +157,7 @@ public:
             bL1OneBuffer_ = nL1_ * kL1_;
         }
         fullLoadMode_ = FULL_LOAD_MODE_;
-        kL1Iter_ = CeilDiv(k_, kL1_);
+        kL1Iter_ = CeilDiv(k_, kL1_); // k_ >= kL1_
         l0PingPong_ = 0;
         abL1LoopCnt_ = 0;
         l0cPingPong_ = 0;
@@ -171,32 +171,24 @@ public:
     }
 
     template <typename TensorC, typename TensorA, typename TensorB>
-    __aicore__ inline void operator()(TensorC gmBlockC, TensorA gmBlockA, TensorB gmBlockB, TupleShape tileShape)
+    __aicore__ inline void operator()(TensorC gmC, TensorA gmA, TensorB gmB, TupleShape tileShape)
     {
         uint64_t curM = Get<MNK_M>(tileShape);
         uint64_t curN = Get<MNK_N>(tileShape);
         uint64_t ml1Align = Cmct::Gemm::Align(curM, AscendC::BLOCK_CUBE);
         uint64_t nl1Align = Cmct::Gemm::Align(curN, AscendC::BLOCK_CUBE);
-
-        AscendC::MmadParams mmadParams;
-        mmadParams.m = curM;
-        mmadParams.n = curN;
-        mmadParams.disableGemv = true;
-
         uint64_t l0cOffset = (l0cPingPong_ & 0x1) * HALF_L0C_SIZE;
         if (enableL0cPingPong_) {
             AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cPingPong_ & 0x1);
         }
-        kL1_ = Min(k_, kL1_);
-        uint64_t kL1OffsetLength = 0;
-        uint64_t curKL1Iter = kL1Iter_;
+        kL1_ = Min(k_, kL1_); // No need?
 
         // LoC搬出
         auto layoutL0C = AscendC::Te::MakeL0CLayout(curM, curN); // 16*16
         auto tensorL0C = AscendC::Te::MakeTensor(AscendC::Te::MakeL0CmemPtr((__cc__ float*)l0cOffset), layoutL0C);
 
-        for (uint64_t iter0 = 0; iter0 < curKL1Iter; ++iter0) {
-            auto curKL1 = (iter0 + 1 == curKL1Iter) ? (k_ - kL1OffsetLength) : kL1_;
+        for (uint64_t iter0 = 0; iter0 < kL1Iter_; ++iter0) {
+            auto curKL1 = (iter0 + 1 == kL1Iter_) ? (k_ - iter0 * kL1_) : kL1_;
             // A,B GM->L1
             auto layoutAL1 = MakeLayoutAL1{}(static_cast<int64_t>(curM), static_cast<int64_t>(curKL1));
             // auto layoutAL1 = AscendC::Te::MakeNzLayout<A_T>(curM, curKL1);
@@ -211,26 +203,20 @@ public:
             uint64_t offsetBl1 = bL1Init_ + bL1OneBuffer_ * l1BufId;
 
             // A GM->L1
+            auto copyGM2L1 = AscendC::Te::MakeCopy(AscendC::Te::CopyGM2L1{});
             auto tensorAL1 = AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr((__cbuf__ A_T*)offsetAl1), layoutAL1);
             // 先切片
-            auto gmTileA = gmBlockA(AscendC::Te::MakeCoord(0, iter0 * kL1_), AscendC::Te::MakeShape(curM, curKL1));
+            auto gmTileA = gmA(AscendC::Te::MakeCoord(0, iter0 * kL1_), AscendC::Te::MakeShape(curM, curKL1));
             // 拷贝AL1
-            Copy(
-                AscendC::Te::CopyAtom<
-                    AscendC::Te::CopyTraits<AscendC::Te::CopyGM2L1, AscendC::Te::DataCopyTraitDefault>>{},
-                tensorAL1, gmTileA);
+            Copy(copyGM2L1, tensorAL1, gmTileA);
 
             // B GM->L1
             auto tensorBL1 = AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr((__cbuf__ B_T*)offsetBl1), layoutBL1);
             // 先切片
-            auto gmTileB = gmBlockB(AscendC::Te::MakeCoord(iter0 * kL1_, 0), AscendC::Te::MakeShape(curKL1, curN));
+            auto gmTileB = gmB(AscendC::Te::MakeCoord(iter0 * kL1_, 0), AscendC::Te::MakeShape(curKL1, curN));
             // 拷贝BL1
-            Copy(
-                AscendC::Te::CopyAtom<
-                    AscendC::Te::CopyTraits<AscendC::Te::CopyGM2L1, AscendC::Te::DataCopyTraitDefault>>{},
-                tensorBL1, gmTileB);
+            Copy(copyGM2L1, tensorBL1, gmTileB);
 
-            kL1OffsetLength += curKL1;
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
 
@@ -243,33 +229,35 @@ public:
                 offsetAl1 += AType::isTrans ? baseK_ * C0_SIZE : ml1Align * baseK_;
 
                 // A L1->L0
+                auto copyL12L0 = AscendC::Te::MakeCopy(AscendC::Te::CopyL12L0{});
                 auto layoutAL0 = AscendC::Te::MakeNzLayout<A_T>(curM, curK0);
                 auto tensorAL0 = AscendC::Te::MakeTensor(AscendC::Te::MakeL0AmemPtr((__ca__ A_T*)l0Offset), layoutAL0);
                 auto tensorBlockAL1 =
                     tensorAL1(AscendC::Te::MakeCoord(0, iter1 * baseK_), AscendC::Te::MakeShape(curM, curK0));
-                Copy(
-                    AscendC::Te::CopyAtom<
-                        AscendC::Te::CopyTraits<AscendC::Te::CopyL12L0, AscendC::Te::LoadDataTraitDefault>>{},
-                    tensorAL0, tensorBlockAL1);
-                
+                Copy(copyL12L0, tensorAL0, tensorBlockAL1);
+
                 // B L1->L0
                 auto layoutBL0 = AscendC::Te::MakeZnLayout<B_T>(curK0, curN);
                 auto tensorBL0 = AscendC::Te::MakeTensor(AscendC::Te::MakeL0BmemPtr((__cb__ B_T*)l0Offset), layoutBL0);
                 auto tensorBlockBL1 =
                     tensorBL1(AscendC::Te::MakeCoord(iter1 * baseK_, 0), AscendC::Te::MakeShape(curK0, curN));
-                Copy(
-                    AscendC::Te::CopyAtom<
-                        AscendC::Te::CopyTraits<AscendC::Te::CopyL12L0, AscendC::Te::LoadDataTraitDefault>>{},
-                    tensorBL0, tensorBlockBL1);
+                Copy(copyL12L0, tensorBL0, tensorBlockBL1);
 
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(static_cast<uint16_t>(mte1Flag));
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(static_cast<uint16_t>(mte1Flag));
+
+                AscendC::MmadParams mmadParams;
+                mmadParams.m = curM;
+                mmadParams.n = curN;
+                mmadParams.disableGemv = true;
                 mmadParams.k = curK0;
-                mmadParams.unitFlag = enableL0cPingPong_ ?
-                                          0 :
-                                          ((iter0 + 1 == curKL1Iter && iter1 + 1 == kL0Iter) ? FINAL_ACCUMULATION :
-                                                                                               NON_FINAL_ACCUMULATION);
+                mmadParams.unitFlag =
+                    enableL0cPingPong_ ?
+                        0 :
+                        ((iter0 + 1 == kL1Iter_ && iter1 + 1 == kL0Iter) ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION);
                 mmadParams.cmatrixInitVal = (iter0 == 0 && iter1 == 0 && !isBias_);
+                mmadParams.cmatrixSource = NeedBias(iter0, iter1);
+                auto CopyL12L0 = AscendC::Te::MakeCopy(AscendC::Te::CopyL12L0{});
                 AscendC::Te::Mad(
                     AscendC::Te::MmadAtom<
                         AscendC::Te::MmadTraits<AscendC::Te::MmadOperation, AscendC::Te::MmadTraitDefault>>{},
@@ -286,10 +274,14 @@ public:
             AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 0x1);
             AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 0x1);
         }
+    
         // 数据搬出到GM
-        Copy(
-            AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<AscendC::Te::CopyL0C2GM, AscendC::Te::FixpipeTraitDefault>>{},
-            gmBlockC, tensorL0C);
+        auto copyL0C2GM = AscendC::Te::MakeCopy(AscendC::Te::CopyL0C2GM{});
+        // Copy(
+        //     AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<AscendC::Te::CopyL0C2GM,
+        //     AscendC::Te::FixpipeTraitDefault>>{}, gmC, tensorL0C);
+        Copy(copyL0C2GM, gmC, tensorL0C);
+
         if (enableL0cPingPong_) {
             AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cPingPong_ & 0x1);
             l0cPingPong_++;
@@ -302,18 +294,18 @@ private:
         return isBias_ && kIter0 == 0 && kIter1 == 0;
     }
 
-    __aicore__ inline void Mmad(
-        AscendC::MmadParams& mmadParams, uint64_t l0cOffset, uint64_t l0abOffset, uint64_t biasOffset, bool needBias)
-    {
-        mmadParams.cmatrixSource = needBias;
-        if (needBias) {
-            AscendC::Mmad(
-                c1Local_[l0cOffset], l0aLocal_[l0abOffset], l0bLocal_[l0abOffset], biasBt_[biasOffset], mmadParams);
-        } else {
-            mmadParams.cmatrixSource = false;
-            AscendC::Mmad(c1Local_[l0cOffset], l0aLocal_[l0abOffset], l0bLocal_[l0abOffset], mmadParams);
-        }
-    }
+    // __aicore__ inline void Mmad(
+    //     AscendC::MmadParams& mmadParams, uint64_t l0cOffset, uint64_t l0abOffset, uint64_t biasOffset, bool needBias)
+    // {
+    //     mmadParams.cmatrixSource = needBias;
+    //     if (needBias) {
+    //         AscendC::Mmad(
+    //             c1Local_[l0cOffset], l0aLocal_[l0abOffset], l0bLocal_[l0abOffset], biasBt_[biasOffset], mmadParams);
+    //     } else {
+    //         mmadParams.cmatrixSource = false;
+    //         AscendC::Mmad(c1Local_[l0cOffset], l0aLocal_[l0abOffset], l0bLocal_[l0abOffset], mmadParams);
+    //     }
+    // }
 
 private:
     constexpr static uint16_t DIMENSION_M = 0;
