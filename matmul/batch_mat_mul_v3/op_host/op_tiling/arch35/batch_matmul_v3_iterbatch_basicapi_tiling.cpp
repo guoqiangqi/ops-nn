@@ -24,6 +24,9 @@ using namespace strategy;
 using StrideIndexPairs = std::vector<std::pair<int64_t, std::pair<int64_t, int64_t>>>;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchBasicApiTiling, DAV_3510, ITER_BATCH_BASICAPI);
 
+//supportMmadS8S4平台
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchBasicApiTiling, DAV_RESV, ITER_BATCH_BASICAPI);
+
 bool BatchMatMulV3IterBatchBasicApiTiling::IsContiguousStride(StrideIndexPairs& strideIndexPairs) const
 {
     int64_t expectStride = 1;
@@ -239,7 +242,8 @@ ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling()
 
     // enable Fixpipe optimization
     if (args_.nValue * args_.bDtypeSize > BASIC_BLOCK_SIZE_256 &&
-        args_.nValue % (BASIC_BLOCK_SIZE_256 / args_.bDtypeSize) != 0) {
+        args_.nValue % (BASIC_BLOCK_SIZE_256 / args_.bDtypeSize) != 0 &&
+        (compileInfo_.aivNum == (compileInfo_.aicNum * NUM_TWO))) {
         l0C2Out_ = MatMulV3L0C2Out::ND_FIXPIPE_1_2;
     }
     OP_LOGI(
