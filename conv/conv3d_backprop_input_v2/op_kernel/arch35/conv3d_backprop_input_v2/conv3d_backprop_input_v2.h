@@ -57,11 +57,10 @@ public:
                                 const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData, GM_ADDR bias = nullptr)
     {
         InitTilingData(tilingData);
-        enableSplitDk_ = tiling_->singleIterateDk != tiling_->dk;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || defined(__DAV_310R6__)
         if constexpr ((kernelSplitMode != TPL_SPLIT_KERNEL_HW) &&
             groupMode == TPL_GROUP_MODE_ORIGIN) {
-            if (!enableSplitDk_) {
+            if (!tilingData->conv3DDxTiling.enableSplitDk) {
                 if ASCEND_IS_AIV {
                     return;
                 }
@@ -95,7 +94,7 @@ public:
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || defined(__DAV_310R6__)
         if constexpr ((kernelSplitMode != TPL_SPLIT_KERNEL_HW) &&
             groupMode == TPL_GROUP_MODE_ORIGIN) {
-            if (!enableSplitDk_) {
+            if (!tilingData->conv3DDxTiling.enableSplitDk) {
                 if ASCEND_IS_AIV {
                     return;
                 }
@@ -215,8 +214,6 @@ protected:
     uint32_t singleShapeGroup_ = 0;
     uint32_t singleShapeNInGroup_ = 0;
     uint64_t singleShapeKInGroup_ = 0;
-    bool enableSplitDk_ = false;
-    bool enableVecTrans_ = false;
 
     const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling_;
     const conv_bp_v2_kernel::Conv3DBackpropInputV2Params* params_;
@@ -235,7 +232,7 @@ protected:
         } else {
             batchStrideA_ = static_cast<uint64_t>(tiling_->dout) * tiling_->ho * tiling_->wo * tiling_->cout;
         }
-        if (this->enableVecTrans_) {
+        if (this->tiling_->enableVecTrans) {
             cinStrideB_ = 1;
         } else {
             if constexpr (filterCubeFormat == Convolution3DBackprop::CubeFormat::NCDHW) {

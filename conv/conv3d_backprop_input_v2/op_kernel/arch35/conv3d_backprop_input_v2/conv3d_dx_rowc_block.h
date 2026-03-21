@@ -47,7 +47,7 @@ public:
         }
 
         InitTilingData(tilingData);
-        if (this->enableVecTrans_) {
+        if (this->tiling_->enableVecTrans) {
             this->filterGm_.SetGlobalBuffer((__gm__ filterType *)workSpace);
         } else {
             this->filterGm_.SetGlobalBuffer((__gm__ filterType *)filter);
@@ -92,7 +92,7 @@ protected:
 
      __aicore__ inline void CrossCoreWaitVecTrans()
     {
-        if (this->enableVecTrans_) {
+        if (this->tiling_->enableVecTrans) {
             if ASCEND_IS_AIC {
                 CrossCoreWaitFlag<SYNC_MODE2, PIPE_MTE2>(SYNC_AIV_AIC_DET_FLAG);
             }
@@ -233,7 +233,6 @@ protected:
         }
         this->singleShapeN_ = this->tiling_->singleCoreCin;
         this->singleShapeDin_ = this->tiling_->singleCoreDin;
-        this->enableVecTrans_ = this->tiling_->enableVecTrans;
         this->CalBasicBlockCnt();
         this->InitBasicBlockLoopDirect();
         this->InitBlockStride();

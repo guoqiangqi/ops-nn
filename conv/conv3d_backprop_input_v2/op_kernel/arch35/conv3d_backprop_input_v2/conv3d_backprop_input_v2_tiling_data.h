@@ -32,7 +32,6 @@ struct TConv3DInputV2Tiling {
     uint8_t isBiasFullLoad = 1;
     uint8_t enableVecTrans = 1;
     uint8_t enableFullLoad = 0;
-    uint8_t quantMode = 0;
     uint32_t batch = 1;
     uint32_t cin = 1;
     uint32_t cout = 1;
@@ -84,7 +83,7 @@ struct TConv3DInputV2Tiling {
     uint32_t singleIterateDk = 1;
     uint64_t singleCoreBatch = 1;
     uint64_t singleCoreM = 1;
-    uint64_t enRelu = 0;
+    uint8_t enableSplitDk = 1;
 };
 
 struct Conv3DBackpropInputV2Params {
