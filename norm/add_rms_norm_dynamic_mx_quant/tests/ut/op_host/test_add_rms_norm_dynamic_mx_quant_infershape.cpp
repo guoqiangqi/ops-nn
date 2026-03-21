@@ -78,3 +78,41 @@ TEST_F(AddRmsNormDynamicMxQuantTest, AddRmsNormDynamicMxQuant_infer_shape_case2)
     EXPECT_EQ(output_mxscale_desc.GetShape().GetDims(), expected_mxscale_shape);
     EXPECT_EQ(output_rstd_desc.GetShape().GetDims(), expected_rstd_shape);
 }
+
+TEST_F(AddRmsNormDynamicMxQuantTest, AddRmsNormDynamicMxQuant_infer_dtype)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormDynamicMxQuant"), nullptr);
+    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormDynamicMxQuant")->infer_datatype;
+
+    if (data_type_func != nullptr) {
+        ge::DataType input_ref = ge::DT_FLOAT16;
+        ge::DataType y_ref = ge::DT_FLOAT8_E5M2;
+        ge::DataType mx_scale_ref = ge::DT_FLOAT8_E8M0;
+        ge::DataType rstd_ref = ge::DT_FLOAT;
+        auto context_holder =
+            gert::InferDataTypeContextFaker()
+                .IrInputNum(4)
+                .NodeIoNum(4, 4)
+                .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(0, ge::DT_FLOAT8_E5M2, ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(2, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                .NodeAttrs({{"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(35)}})
+                .NodeAttrs({{"output_rstd", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                .InputDataTypes({&input_ref, &input_ref, &input_ref, &input_ref})
+                .OutputDataTypes({&y_ref, &input_ref, &mx_scale_ref, &rstd_ref})
+                .Build();
+        auto context = context_holder.GetContext<gert::InferDataTypeContext>();
+        EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
+        ASSERT_NE(context, nullptr);
+
+        EXPECT_EQ(context->GetOutputDataType(0), y_ref);
+        EXPECT_EQ(context->GetOutputDataType(1), input_ref);
+        EXPECT_EQ(context->GetOutputDataType(2), mx_scale_ref);
+        EXPECT_EQ(context->GetOutputDataType(3), rstd_ref);
+    }
+}
