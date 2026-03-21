@@ -128,17 +128,9 @@ public:
     __aicore__ inline void Init(Params const &params)
     {
         problemShape_ = ToShapeTuple(params.problemShape);
-        BlockMmadParams blockMmadParams_ = params.mmadParams;
-        int64_t m = Get<MNK_M>(problemShape_);
-        int64_t n = Get<MNK_N>(problemShape_);
-        int64_t k = Get<MNK_K>(problemShape_);
-        // Init GlobalTensor
-        // aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType *>(blockMmadParams_.aGmAddr));
-        // bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BType *>(blockMmadParams_.bGmAddr));
-        // cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ CType *>(blockMmadParams_.cGmAddr));
+        blockMmadParams_ = params.mmadParams;
         if (blockMmadParams_.biasGmAddr != nullptr) {
             isBias_ = true;
-            // biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BiasType *>(blockMmadParams_.biasGmAddr));
         }
     }
 
