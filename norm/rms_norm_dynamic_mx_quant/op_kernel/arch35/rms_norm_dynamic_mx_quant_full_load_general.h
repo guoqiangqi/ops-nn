@@ -663,14 +663,12 @@ public:
                 uint32_t xLastOffset = i * xInputStride + gammaLastOffset;
                 uint32_t yLastOffset = i * yOutputStride + gammaLastOffset;
                 LoadTensorForDtypeT<T_X>(xLocalAddr, xRegLast, pregTailMask, xLastOffset);
-
-                Duplicate(yRegLast, static_cast<float>(0), pregLastLoopMask);
                 Mul(yRegLast, xRegLast, RstdReg, pregTailMask);
                 LoadTensorForDtypeT<T_GAMMA>(gammaLocalUbAddr, gammaRegLast, pregTailMask, gammaLastOffset);
-                Mul(yRegLast, yRegLast, gammaRegLast, pregTailMask);
+                Mul<float, MaskMergeMode::ZEROING>(yRegLast, yRegLast, gammaRegLast, pregTailMask);
                 if constexpr (hasInputBeta) {
                     LoadTensorForDtypeT<T_GAMMA>(betaLocalUbAddr, betaRegLast, pregTailMask, gammaLastOffset);
-                    Add(yRegLast, yRegLast, betaRegLast, pregTailMask);
+                    Add<float, MaskMergeMode::ZEROING>(yRegLast, yRegLast, betaRegLast, pregTailMask);
                 }
 
                 StoreTensorForDtypeT(yLocalUbAddr, yRegLast, pregLastLoopMask, yLastOffset);
