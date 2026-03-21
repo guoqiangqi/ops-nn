@@ -27,8 +27,9 @@
 using namespace std;
 
 extern "C" __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(
-    GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean_out, GM_ADDR variance_out, GM_ADDR workspace,
-    GM_ADDR tiling);
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta,
+    GM_ADDR y, GM_ADDR x, GM_ADDR mxscale, GM_ADDR rstd,
+    GM_ADDR workspace, GM_ADDR tiling);
 
 class add_rms_norm_dynamic_mx_quant_test : public testing::Test {
 protected:
@@ -42,208 +43,63 @@ protected:
     }
 };
 
-TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_200000)
+TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_r_full_load_fp8_tilingkey100)
 {
-    int64_t numN = 64;
-    int64_t numC = 1;
-    int64_t numR = 4;
-    size_t xByteSize = numN * numC * numR * sizeof(half);
-    size_t gammaByteSize = numC * sizeof(half);
+    int64_t numA = 8;
+    int64_t numR = 64;
+    size_t xByteSize = numA * numR * sizeof(DTYPE_X1);
+    size_t gammaByteSize = numR * sizeof(DTYPE_GAMMA);
+    size_t yByteSize = numA * numR * sizeof(DTYPE_Y);
+    size_t mxscaleByteSize = numA * 2 * sizeof(DTYPE_Y);
+    size_t rstdByteSize = numA * sizeof(float);
 
-    size_t tiling_data_size = sizeof(AddRmsNormDynamicMxQuantARFullReduceTilingData);
-    uint32_t blockDim = 1;
+    size_t tiling_data_size = sizeof(AddRmsNormDynamicMxQuantTilingData);
+    uint32_t blockDim = 8;
 
-    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
     uint8_t* beta = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
-    uint8_t* y = (uint8_t*)AscendC::GmAlloc(xByteSize);
-    uint8_t* mean_out = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
-    uint8_t* variance_out = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* mxscale = (uint8_t*)AscendC::GmAlloc(mxscaleByteSize);
+    uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
 
-    AddRmsNormDynamicMxQuantARFullReduceTilingData* tilingDatafromBin =
-        reinterpret_cast<AddRmsNormDynamicMxQuantARFullReduceTilingData*>(tiling);
+    AddRmsNormDynamicMxQuantTilingData* tilingDatafromBin =
+        reinterpret_cast<AddRmsNormDynamicMxQuantTilingData*>(tiling);
 
-    tilingDatafromBin->numN = 64;
-    tilingDatafromBin->numC = 1;
-    tilingDatafromBin->numR = 4;
-    tilingDatafromBin->rAlign = 16;
-    tilingDatafromBin->cInner = 1;
-    tilingDatafromBin->cOuter = 1;
-    tilingDatafromBin->cTail = 1;
-    tilingDatafromBin->binaryAddQuotient = 8;
-    tilingDatafromBin->perCoreCnt = 1;
+    tilingDatafromBin->numRow = 8;
+    tilingDatafromBin->numCol = 64;
+    tilingDatafromBin->numColAlign = 64;
+    tilingDatafromBin->blockFactor = 1;
+    tilingDatafromBin->rowFactor = 1;
+    tilingDatafromBin->binAddQuotient = 32;
     tilingDatafromBin->epsilon = 0.0001;
     tilingDatafromBin->avgFactor = 1.0 / numR;
+    tilingDatafromBin->roundMode = 0;
+    tilingDatafromBin->mxBlockSize = 32;
+    tilingDatafromBin->scaleAlg = 0;
+    tilingDatafromBin->blockNumInColAxis = 2;
+    tilingDatafromBin->dstStrideUbBlocks = 0;
+    tilingDatafromBin->mxScaleSize = 2;
+    tilingDatafromBin->betaFlag = 1;
+    tilingDatafromBin->rstdFlag = 1;
+
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_SET_TILING_KEY(200000);
+    ICPU_SET_TILING_KEY(100);
     ICPU_RUN_KF(
-        add_rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mean_out, variance_out, workspace, (uint8_t*)(tilingDatafromBin));
+        add_rms_norm_dynamic_mx_quant, blockDim, x1, x2, gamma, beta, y, x, mxscale, mxscale, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
-    AscendC::GmFree(x);
+    AscendC::GmFree(x1);
+    AscendC::GmFree(x2);
     AscendC::GmFree(gamma);
     AscendC::GmFree(beta);
     AscendC::GmFree(y);
-    AscendC::GmFree(mean_out);
-    AscendC::GmFree(variance_out);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
-}
-
-TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_300000)
-{
-    int64_t numN = 2;
-    int64_t numC = 1;
-    int64_t numR = 22499;
-    size_t xByteSize = numN * numC * numR * sizeof(half);
-    size_t gammaByteSize = numC * sizeof(half);
-
-    size_t tiling_data_size = sizeof(AddRmsNormDynamicMxQuantARWelfordTilingData);
-    uint32_t blockDim = 1;
-
-    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
-    uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
-    uint8_t* beta = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
-    uint8_t* y = (uint8_t*)AscendC::GmAlloc(xByteSize);
-    uint8_t* mean_out = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
-    uint8_t* variance_out = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-
-    AddRmsNormDynamicMxQuantARWelfordTilingData* tilingDatafromBin =
-        reinterpret_cast<AddRmsNormDynamicMxQuantARWelfordTilingData*>(tiling);
-
-    tilingDatafromBin->a1 = 2;
-    tilingDatafromBin->a0 = 1;
-    tilingDatafromBin->r = 22499;
-    tilingDatafromBin->blockNum = 2;
-    tilingDatafromBin->totalTiles = 2;
-    tilingDatafromBin->tilesPerCore = 1;
-    tilingDatafromBin->a0Outer = 1;
-    tilingDatafromBin->a0Inner = 128;
-    tilingDatafromBin->a0Tail = 1;
-    tilingDatafromBin->welfordTileLength = 10304;
-    tilingDatafromBin->welfordTempSize = 83968;
-    tilingDatafromBin->welfordUpdateTimes = 2;
-    tilingDatafromBin->welfordUpdateTail = 1891;
-    tilingDatafromBin->apiTempBufferSize = 42240;
-    tilingDatafromBin->epsilon = 0.001;
-    ICPU_SET_TILING_KEY(300000);
-    ICPU_RUN_KF(
-        add_rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mean_out, variance_out, workspace, (uint8_t*)(tilingDatafromBin));
-
     AscendC::GmFree(x);
-    AscendC::GmFree(gamma);
-    AscendC::GmFree(beta);
-    AscendC::GmFree(y);
-    AscendC::GmFree(mean_out);
-    AscendC::GmFree(variance_out);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
-}
-
-TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_400000)
-{
-    int64_t numN = 33;
-    int64_t numC = 207;
-    int64_t numR = 51;
-    size_t xByteSize = numN * numC * numR * sizeof(half);
-    size_t gammaByteSize = numC * sizeof(half);
-
-    size_t tiling_data_size = sizeof(AddRmsNormDynamicMxQuantARAFullReduceTilingData);
-    uint32_t blockDim = 1;
-
-    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
-    uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
-    uint8_t* beta = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
-    uint8_t* y = (uint8_t*)AscendC::GmAlloc(xByteSize);
-    uint8_t* mean_out = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
-    uint8_t* variance_out = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-
-    AddRmsNormDynamicMxQuantARAFullReduceTilingData* tilingDatafromBin =
-        reinterpret_cast<AddRmsNormDynamicMxQuantARAFullReduceTilingData*>(tiling);
-
-    tilingDatafromBin->usedCoreNum = 33;
-    tilingDatafromBin->totalTiles = 66;
-    tilingDatafromBin->tilesPerCore = 2;
-    tilingDatafromBin->totalA1Len = 33;
-    tilingDatafromBin->totalRLen = 51;
-    tilingDatafromBin->totalA0Len = 207;
-    tilingDatafromBin->a0Outer = 2;
-    tilingDatafromBin->tileA0Len = 192;
-    tilingDatafromBin->tileA0Tail = 15;
-    tilingDatafromBin->powerOfTwoForR = 32;
-    tilingDatafromBin->binaryAddQuotient = 32;
-    tilingDatafromBin->binaryAddK = 1;
-    tilingDatafromBin->binaryAddLast = 0;
-    tilingDatafromBin->epsilon = 0.001;
-    AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_SET_TILING_KEY(400000);
-    ICPU_RUN_KF(
-        add_rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mean_out, variance_out, workspace, (uint8_t*)(tilingDatafromBin));
-
-    AscendC::GmFree(x);
-    AscendC::GmFree(gamma);
-    AscendC::GmFree(beta);
-    AscendC::GmFree(y);
-    AscendC::GmFree(mean_out);
-    AscendC::GmFree(variance_out);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
-}
-
-TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_500000)
-{
-    int64_t numN = 2;
-    int64_t numC = 1000;
-    int64_t numR = 2;
-    size_t xByteSize = numN * numC * numR * sizeof(half);
-    size_t gammaByteSize = numC * sizeof(half);
-
-    size_t tiling_data_size = sizeof(AddRmsNormDynamicMxQuantARAWelfordTilingData);
-    uint32_t blockDim = 1;
-
-    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
-    uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
-    uint8_t* beta = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
-    uint8_t* y = (uint8_t*)AscendC::GmAlloc(xByteSize);
-    uint8_t* mean_out = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
-    uint8_t* variance_out = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-
-    AddRmsNormDynamicMxQuantARAWelfordTilingData* tilingDatafromBin =
-        reinterpret_cast<AddRmsNormDynamicMxQuantARAWelfordTilingData*>(tiling);
-
-    tilingDatafromBin->a1 = 2;
-    tilingDatafromBin->r = 1000;
-    tilingDatafromBin->a0 = 2;
-    tilingDatafromBin->usedCoreNum = 2;
-    tilingDatafromBin->totalTiles = 2;
-    tilingDatafromBin->tilesPerCore = 1;
-    tilingDatafromBin->a0Outer = 1;
-    tilingDatafromBin->tileA0Len = 128;
-    tilingDatafromBin->tileA0Tail = 2;
-    tilingDatafromBin->welfordrFactor = 120;
-    tilingDatafromBin->binaryAddQuotient = 64;
-    tilingDatafromBin->binaryAddK = 2;
-    tilingDatafromBin->binaryAddLast = 0;
-    tilingDatafromBin->powerOfTwoForR = 1024;
-    tilingDatafromBin->epsilon = 0.001;
-    AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_SET_TILING_KEY(500000);
-    ICPU_RUN_KF(
-        add_rms_norm_dynamic_mx_quant, blockDim, x, gamma, beta, y, mean_out, variance_out, workspace, (uint8_t*)(tilingDatafromBin));
-
-    AscendC::GmFree(x);
-    AscendC::GmFree(gamma);
-    AscendC::GmFree(beta);
-    AscendC::GmFree(y);
-    AscendC::GmFree(mean_out);
-    AscendC::GmFree(variance_out);
+    AscendC::GmFree(mxscale);
+    AscendC::GmFree(rstd);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
 }

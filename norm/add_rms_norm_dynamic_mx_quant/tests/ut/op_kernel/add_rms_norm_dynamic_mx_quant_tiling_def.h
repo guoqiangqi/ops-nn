@@ -13,8 +13,8 @@
  * \brief
  */
 
-#ifndef ADD_RMS_NORM_DYNAMIC_MX_QUANT_REGBASE_TILING_H_
-#define ADD_RMS_NORM_DYNAMIC_MX_QUANT_REGBASE_TILING_H_
+#ifndef ADD_RMS_NORM_DYNAMIC_MX_QUANT_TILING_DEF_H_
+#define ADD_RMS_NORM_DYNAMIC_MX_QUANT_TILING_DEF_H_
 
 #include "kernel_tiling/kernel_tiling.h"
 
@@ -36,5 +36,9 @@ inline void InitTilingData(uint8_t* tiling, T* const_data)
 #define GET_TILING_DATA_WITH_STRUCT(tiling_struct, tiling_data, tiling_arg) \
     tiling_struct tiling_data;                                              \
     InitTilingData(tiling_arg, &tiling_data)
+
+#define DTYPE_X1 half
+#define DTYPE_GAMMA half
+#define DTYPE_Y int8_t
 
 #endif

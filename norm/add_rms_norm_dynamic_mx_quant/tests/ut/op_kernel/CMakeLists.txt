@@ -9,5 +9,5 @@
 # -----------------------------------------------------------------------------------------------------------
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(add_rms_norm_dynamic_mx_quant "ascend950pr_9599" "-DDTYPE_X=half -DDTYPE_BETA=half -DDTYPE_MEAN=half" norm_common)
+    AddOpTestCase(add_rms_norm_dynamic_mx_quant "ascend950pr_9599" norm_common)
 endif()
