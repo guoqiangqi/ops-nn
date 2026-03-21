@@ -355,9 +355,7 @@ public:
 
             transposeDataTileBackward.SetTransposeOffset(offsetGmTensor);
         }
-        PipeBarrier<PIPE_ALL>();
-        SyncAll();
-        PipeBarrier<PIPE_ALL>();
+        // SyncAll();
 
         for (uint32_t i = 0; i <= targetParts; i++) {
             if (i == targetParts && extraSize == 0) {
@@ -398,9 +396,7 @@ public:
             } else {
                 updatesDstGm = this->updatesGm;
             }
-            PipeBarrier<PIPE_ALL>();
-            SyncAll();
-            PipeBarrier<PIPE_ALL>();
+            // SyncAll();
             
             // 执行scatter
             scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
@@ -409,9 +405,7 @@ public:
             scatterElements.SetUpdatesInfo(tileSize, this->updatesDim0);
             scatterElements.SetCoreNums(this->coreNums);
             scatterElements.Process();
-            PipeBarrier<PIPE_ALL>();
-            SyncAll();
-            PipeBarrier<PIPE_ALL>();
+            // SyncAll();
             
             // 转置回来
             coreId = 0;
@@ -421,9 +415,7 @@ public:
             transposeDataTileBackward.SetCoreNums(this->coreNums);
             transposeDataTileBackward.SetIsForward(false);
             transposeDataTileBackward.Process();
-            PipeBarrier<PIPE_ALL>();
-            SyncAll();
-            PipeBarrier<PIPE_ALL>();
+            // SyncAll();
         }
 
     }
