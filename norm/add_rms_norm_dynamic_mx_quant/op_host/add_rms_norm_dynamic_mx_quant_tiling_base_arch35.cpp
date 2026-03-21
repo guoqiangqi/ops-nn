@@ -481,11 +481,11 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::GetShapeAttrsInfo()
         OP_LOGE(context_->GetNodeName(), "Input shape value invalid."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckInputDtype() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "Input dtype invalid."), return ge::GRAPH_FAILED);
-    
-    OP_CHECK_IF(CheckOutputDtype() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "Output dtype invalid."), return ge::GRAPH_FAILED);
+
     OP_CHECK_IF(CheckMxQuantParams() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "MX quant params invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckOutputDtype() != ge::GRAPH_SUCCESS,
+        OP_LOGE(context_->GetNodeName(), "Output dtype invalid."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(SetInputParams() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "SetInputParams failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckOutputShapeValue() != ge::GRAPH_SUCCESS,
