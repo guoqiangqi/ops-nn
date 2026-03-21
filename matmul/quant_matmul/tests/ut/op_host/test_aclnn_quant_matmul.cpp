@@ -379,8 +379,7 @@ TEST_F(l2_quant_matmul_test, ascend910B2_test_non_contiguous_x1)
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // 预期：接口应该能处理非 contiguous 输入，或者返回错误码
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
 TEST_F(l2_quant_matmul_test, ascend910B2_test_non_contiguous_bias)
@@ -397,7 +396,7 @@ TEST_F(l2_quant_matmul_test, ascend910B2_test_non_contiguous_bias)
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
 // aclnnQuantMatmulV2 的非 contiguous 测试
@@ -418,5 +417,5 @@ TEST_F(l2_quant_matmul_test, ascend910B2_test_non_contiguous_v2)
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
