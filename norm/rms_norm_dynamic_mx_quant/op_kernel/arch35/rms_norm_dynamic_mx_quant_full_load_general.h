@@ -234,9 +234,16 @@ public:
             DataCopyPad(rstdGm_[rstdOffset], rstdLocal, copyOutParamsRstd);
         }
 
-        // 融合量化：边计算 Y chunk 边量化
-        ComputeYAndQuant<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
-            xLocal, gammaLocal_, betaLocal_, rstdLocal, curM, xOffset, mxScaleOffset);
+        if (tilingData_->roundMode == MODE_RINT) {
+            ComputeYAndQuant<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
+                xLocal, gammaLocal_, betaLocal_, rstdLocal, curM, xOffset, mxScaleOffset);
+        } else if (tilingData_->roundMode == MODE_ROUND) {
+            ComputeYAndQuant<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
+                xLocal, gammaLocal_, betaLocal_, rstdLocal, curM, xOffset, mxScaleOffset);
+        } else if (tilingData_->roundMode == MODE_FLOOR) {
+            ComputeYAndQuant<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
+                xLocal, gammaLocal_, betaLocal_, rstdLocal, curM, xOffset, mxScaleOffset);
+        }
 
         xInQueue_.FreeTensor(xLocal);
         rstdOutQueue_.FreeTensor(rstdLocal);
