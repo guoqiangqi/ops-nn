@@ -189,16 +189,16 @@ protected:
     }
 
     __aicore__ inline void DoTranspose(uint32_t rowSize, uint32_t colSize) {
-        // if (this->isForward && this->rows <= 128 && rowSize == this->rows) {
-        //     uint32_t rowsAligned = (rowSize + 32 - 1) / 32 * 32;
-        //     uint32_t multiple = BASE_TILE_SIZE / rowsAligned;
-        //     if (colSize == BASE_TILE_SIZE * multiple) {
-        //         Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);
-        //         PipeBarrier<PIPE_V>();
-        //         Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);
-        //         return;
-        //     }
-        // }
+        if (this->isForward && this->rows <= 128 && rowSize == this->rows) {
+            uint32_t rowsAligned = (rowSize + 32 - 1) / 32 * 32;
+            uint32_t multiple = BASE_TILE_SIZE / rowsAligned;
+            if (colSize == BASE_TILE_SIZE * multiple) {
+                Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);
+                PipeBarrier<PIPE_V>();
+                Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);
+                return;
+            }
+        }
 
         // if (!this->isForward && this->cols <= 128 && colSize == this->cols) {
         //     uint32_t colsAligned = (colSize + 32 - 1) / 32 * 32;
@@ -265,37 +265,37 @@ protected:
     }
 
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize, uint32_t rowLength) {
-        // if (this->isForward && this->rows <= 128 && rowSize == this->rows) {
-        //     // 前向，hight小的整块，直接copy
-        //     uint32_t rowsAligned = (rowSize + 32 - 1) / 32 * 32;
-        //     uint32_t multiple = BASE_TILE_SIZE / rowsAligned;
-        //     if (colSize == BASE_TILE_SIZE * multiple) {
-        //         LocalTensor<Q> srcLocalQ;
-        //         if constexpr (!std::is_same<U, Q>::value) {
-        //             auto srcLocalU = this->srcUbLocal.template ReinterpretCast<U>();
-        //             DataCopy(srcLocalU, this->dstUbLocal, colSize * rowSize);
-        //             PIPE_V_S();
-        //             srcLocalQ = this->dstUbLocal.template ReinterpretCast<Q>();
-        //             if constexpr (!std::is_same<Q, bool>::value) {
-        //                 Cast(srcLocalQ, srcLocalU, RoundMode::CAST_RINT, colSize * rowSize);
-        //             } else {
-        //                 Cast(srcLocalQ.template ReinterpretCast<uint8_t>(), srcLocalU, RoundMode::CAST_RINT, colSize * rowSize);
-        //             }
-        //             PIPE_V_S();
-        //         } else {
-        //             srcLocalQ = this->dstUbLocal;
-        //         }
-        //         DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(rowSize * colSize * sizeof(Q)), 0, 0, 0 };
-        //         DataCopyPad(this->dstGm[dstOffset], srcLocalQ, dstCopyParams);
-        //         return;
-        //     }
-        // }
+        if (this->isForward && this->rows <= 128 && rowSize == this->rows) {
+            // 前向，hight小的整块，直接copy
+            uint32_t rowsAligned = (rowSize + 32 - 1) / 32 * 32;
+            uint32_t multiple = BASE_TILE_SIZE / rowsAligned;
+            if (colSize == BASE_TILE_SIZE * multiple) {
+                LocalTensor<Q> srcLocalQ;
+                if constexpr (!std::is_same<U, Q>::value) {
+                    auto srcLocalU = this->srcUbLocal.template ReinterpretCast<U>();
+                    DataCopy(srcLocalU, this->dstUbLocal, colSize * rowSize);
+                    PIPE_V_S();
+                    srcLocalQ = this->dstUbLocal.template ReinterpretCast<Q>();
+                    if constexpr (!std::is_same<Q, bool>::value) {
+                        Cast(srcLocalQ, srcLocalU, RoundMode::CAST_RINT, colSize * rowSize);
+                    } else {
+                        Cast(srcLocalQ.template ReinterpretCast<uint8_t>(), srcLocalU, RoundMode::CAST_RINT, colSize * rowSize);
+                    }
+                    PIPE_V_S();
+                } else {
+                    srcLocalQ = this->dstUbLocal;
+                }
+                DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(rowSize * colSize * sizeof(Q)), 0, 0, 0 };
+                DataCopyPad(this->dstGm[dstOffset], srcLocalQ, dstCopyParams);
+                return;
+            }
+        }
 
-        // if (rowLength == rowSize && this->isForward) {
-        //     // 前向，hight小的尾块，转连续再copy
-        //     this->StoreDataToGmContinuous(dstOffset, rowSize, colSize);
-        //     return;
-        // }
+        if (rowLength == rowSize && this->isForward) {
+            // 前向，hight小的尾块，转连续再copy
+            this->StoreDataToGmContinuous(dstOffset, rowSize, colSize);
+            return;
+        }
 
         uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
         LocalTensor<Q> srcLocalQ;
