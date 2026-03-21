@@ -49,44 +49,6 @@ __aicore__ inline void CopyOut(const GlobalTensor<PARAM_T>& dstTensor, const Loc
     DataCopyPad(dstTensor, srcTensor, copyParams);
 }
 
-template<bool IS_CAST, typename SELF_TYPE, typename CAST_TYPE>
-__aicore__ inline void GetSumValue (LocalTensor<SELE_TYPE>& valueLocal, LocalTensor<SELE_TYPE>& valueSumLocal, LocalTensor<CAST_TYPE>& castLocal, 
-    int64_t colLen, uint32_t vfLen, uint16_t loopCnt) {
-    __local_mem__ SELF_TYPE* valueAddr = (__ubuf__ SELF_TYPE*)valueLocal.GetPhyAddr();
-    __local_mem__ SELF_TYPE* valueSumAddr = (__ubuf__ SELF_TYPE*)valueSumLocal.GetPhyAddr();
-    __local_mem__ CAST_TYPE* castSumAddr;
-    __VEC_SCOPE__
-    {
-        AscendC::MicroAPI::RegTensor<SELF_TYPE> valueReg;
-        AscendC::MicroAPI::RegTensor<SELF_TYPE> valueSumReg;
-        AscendC::MicroAPI::RegTensor<CAST_TYPE> valueCastReg;
-        AscendC::MicroAPI::RegTensor<CAST_TYPE> castsumReg;
-        AscendC::MicroAPI::MaskReg valueMaskReg;
-        uint32_t maskLen = static_cast<uint32_t>(colLen);
-        for (uint16_t i = 0; i < loopCnt; i++) {
-            valueMaskReg = AscendC::MicroAPI::UpdateMask<CAST_TYPE>(maskLen);
-            auto valueAddrOfst = valueAddr + i * vfLen;
-            DataCopy(valueReg, valueAddrOfst);
-            if constexpr (IS_CAST) {
-                auto castSumAddrOfst = castSumAddr + i * vfLen;
-                DataCopy(castsumReg, castSumAddrOfst);
-                AscendC::MicroAPI::Cast<CAST_TYPE, SELF_TYPE, castTrait16ToFloat>(valueCastReg, valueReg, valueMaskReg);
-                AscendC::MicroAPI::Add(castsumReg, valueCastReg, castsumReg, valueMaskReg);
-                DataCopy(castSumAddrOfst, castsumReg, valueMaskReg);
-            } else {
-                auto valueSumAddrOfst = valueSumAddr + i * vfLen;
-                DataCopy(valueSumReg, valueSumAddrOfst);
-                if constexpr (IsSameType<SELF_TYPE, bool>::value) {
-                    AscendC::MicroAPI::Or(valueSumReg, valueReg, valueSumReg, valueMaskReg);
-                } else {
-                    AscendC::MicroAPI::Add(valueSumReg, valueReg, valueSumReg, valueMaskReg);
-                }
-                DataCopy(valueSumAddrOfst, valueSumReg, valueMaskReg);             
-            }
-        }
-    }
-}
-
 template<typename SELF_TYPE, typename CAST_TYPE>
 __aicore__ inline void CastSumValue (LocalTensor<SELE_TYPE>& valueSumLocal, LocalTensor<CAST_TYPE>& castLocal, 
     int64_t colLen, uint32_t vfLen, uint16_t loopCnt) {
@@ -107,6 +69,6 @@ __aicore__ inline void CastSumValue (LocalTensor<SELE_TYPE>& valueSumLocal, Loca
             DataCopy<SELF_TYPE, MicroAPI::StoreDist::DIST_PACK_B32>(valueSumAddrOfst, valueSumReg, valueMaskReg);
         }
     }
-} 
+}
 
 #endif
