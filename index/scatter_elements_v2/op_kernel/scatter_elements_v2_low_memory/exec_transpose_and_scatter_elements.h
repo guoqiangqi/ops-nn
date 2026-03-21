@@ -402,15 +402,15 @@ public:
             }
             SyncAll();
             
-            // 执行scatter
-            scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
-            scatterElements.SetXInfo(tileSize, this->xDim0);
-            scatterElements.SetIndicesInfo(tileSize, this->indicesDim0);
-            scatterElements.SetUpdatesInfo(tileSize, this->updatesDim0);
-            scatterElements.SetCoreNums(this->coreNums);
-            scatterElements.Process();
-            PRINTF("scatterElements end: %u\n", GetBlockIdx());
-            SyncAll();
+            // // 执行scatter
+            // scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
+            // scatterElements.SetXInfo(tileSize, this->xDim0);
+            // scatterElements.SetIndicesInfo(tileSize, this->indicesDim0);
+            // scatterElements.SetUpdatesInfo(tileSize, this->updatesDim0);
+            // scatterElements.SetCoreNums(this->coreNums);
+            // scatterElements.Process();
+            // PRINTF("scatterElements end: %u\n", GetBlockIdx());
+            // SyncAll();
             
             // 转置回来
             coreId = 0;
