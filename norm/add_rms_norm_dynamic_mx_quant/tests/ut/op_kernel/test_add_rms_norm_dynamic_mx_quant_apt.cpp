@@ -141,7 +141,7 @@ TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_r_full_load_fp8_tilingkey10
     tilingDatafromBin->avgFactor = 1.0 / numR;
     tilingDatafromBin->roundMode = 0;
     tilingDatafromBin->mxBlockSize = 32;
-    tilingDatafromBin->scaleAlg = 0;
+    tilingDatafromBin->scaleAlg = 1;
     tilingDatafromBin->blockNumInColAxis = 160;
     tilingDatafromBin->dstStrideUbBlocks = 0;
     tilingDatafromBin->mxScaleSize = 160;
