@@ -30,8 +30,13 @@ using namespace matmul;
 #endif
 
 constexpr CubeFormat format_x1 = CubeFormat::ND;
-constexpr CubeFormat format_x2 = CubeFormat::ND;
 constexpr CubeFormat format_y = CubeFormat::ND;
+
+#if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
+constexpr CubeFormat format_x2 = CubeFormat::NZ;
+#else
+constexpr CubeFormat format_x2 = CubeFormat::ND;
+#endif
 
 #define TBMM_IMPL_CLASS_COMMON_TRNAS(transA, transB, Mode, templateClass, ...)                                         \
     do {                                                                                                               \
@@ -58,25 +63,28 @@ __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_
     GET_TILING_DATA(tilingData, tilingGM);
 
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
+    // 根据B矩阵的格式选择不同的配置
+    static constexpr auto mmConfig = (format_x2 == CubeFormat::NZ) ? MM_CFG_K_SHIFT : MM_CFG_NO_PRELOAD;
+    
     if constexpr (BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE &&
                   PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_0_1_2) {
         TBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, TBMM_MODE::BMM_TRANS,
                                      TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswKernel,
-                                     TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
+                                     TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswBlock, mmConfig);
     } else if constexpr (BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE &&
                          PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2) {
         TBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, TBMM_MODE::TRANS_BMM_TRANS,
                                      TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswKernel,
-                                     TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
+                                     TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswBlock, mmConfig);
     } else if constexpr (BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_TRUE &&
                          PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_0_1_2) {
         TBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, TBMM_MODE::BMM_TRANS_TRANS,
                                      TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswKernel,
-                                     TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
+                                     TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswBlock, mmConfig);
     } else if constexpr (BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_TRUE &&
                          PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2) {
         TBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, TBMM_MODE::TRANS_BMM_TRANS_TRANS,
                                      TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswKernel,
-                                     TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
+                                     TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswBlock, mmConfig);
     }
 }
