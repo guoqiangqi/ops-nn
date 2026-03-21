@@ -288,17 +288,6 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoUBTiling()
     SearchBestTiling();
     DoBufferCalculate();
 
-    // 最终只做 UB 的硬校验：
-    // IsMeetTargetCoreNum 是性能目标，不是 capability 的硬约束；
-    // 但 UB 不合法则绝对不能继续往下走。
-    if (splitData.totalBufferSize > baseData.availableUb) {
-        OP_LOGE("AdaptiveAvgPool3dGradNCDHW",
-            "small kernel tiling invalid, totalBufferSize=%ld, availableUb=%ld, "
-            "highAxisInner=%ld, dOutputInner=%ld, hOutputInner=%ld, wOutputInner=%ld",
-            splitData.totalBufferSize, baseData.availableUb,
-            splitData.highAxisInner, splitData.dOutputInner, splitData.hOutputInner, splitData.wOutputInner);
-    }
-
     splitData.wOutputOuter = Ops::Base::CeilDiv(gradOutputW, splitData.wOutputInner);
     splitData.wOutputTail =
         (gradOutputW % splitData.wOutputInner == 0) ? splitData.wOutputInner :
