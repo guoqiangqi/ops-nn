@@ -57,6 +57,7 @@ constexpr uint64_t L2_SIZE_2 = 192UL * 1024UL * 1024UL;
 constexpr uint64_t MAX_TRANS_CONFLICT = 6;
 constexpr double TAIL_CONFLICT_RATIO = 0.5;
 constexpr uint64_t MAX_INT32_VALUE = 2147483647uL;
+constexpr uint64_t TILINGTREE_ATTR_START_IDX = 3;
 
 static inline uint64_t LastPower2(uint64_t n)
 {
@@ -338,6 +339,7 @@ ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
             DoMultiBatchL1FullLoadTiling();
         }
     }
+    ProcessTilingTree();
     DoTilingKeyCustom();
     return ret;
 }
@@ -745,6 +747,17 @@ void BatchMatmulV3BaseTiling::DoMultiBatchL1FullLoadTiling()
     return;
 }
 
+void BatchMatmulV3BaseTiling::ProcessTilingTree()
+{
+    auto attrs = context_->GetAttrs();
+    bmmTilingData_.matmulTiling.matmulTiling.depthA1 = *(attrs->GetAttrPointer<int64_t>(TILINGTREE_ATTR_START_IDX));
+    bmmTilingData_.matmulTiling.matmulTiling.depthB1 = *(attrs->GetAttrPointer<int64_t>(TILINGTREE_ATTR_START_IDX + 1));
+    bmmTilingData_.matmulTiling.matmulTiling.stepKa = *(attrs->GetAttrPointer<int64_t>(TILINGTREE_ATTR_START_IDX + 2));
+    bmmTilingData_.matmulTiling.matmulTiling.stepKb = *(attrs->GetAttrPointer<int64_t>(TILINGTREE_ATTR_START_IDX + 3));
+    bmmTilingData_.matmulTiling.matmulTiling.baseM = *(attrs->GetAttrPointer<int64_t>(TILINGTREE_ATTR_START_IDX + 4));
+    bmmTilingData_.matmulTiling.matmulTiling.baseN = *(attrs->GetAttrPointer<int64_t>(TILINGTREE_ATTR_START_IDX + 5));
+    bmmTilingData_.matmulTiling.matmulTiling.baseK = *(attrs->GetAttrPointer<int64_t>(TILINGTREE_ATTR_START_IDX + 6));
+}
 
 void BatchMatmulV3BaseTiling::UpdateMultiBatchNd2nz() {
     uint64_t innerSizeA = args_.isATrans ? args_.mValue : args_.kValue;

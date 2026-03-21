@@ -56,6 +56,27 @@ public:
         this->Attr("enable_hf32")
             .AttrType(OPTIONAL)
             .Bool(false);
+        this->Attr("tilingDepthA1")
+            .AttrType(OPTIONAL)
+            .Int(0);
+        this->Attr("tilingDepthB1")
+            .AttrType(OPTIONAL)
+            .Int(0);
+        this->Attr("tilingStepKa")
+            .AttrType(OPTIONAL)
+            .Int(0);
+        this->Attr("tilingStepKb")
+            .AttrType(OPTIONAL)
+            .Int(0);
+        this->Attr("tilingBaseM")
+            .AttrType(OPTIONAL)
+            .Int(0);
+        this->Attr("tilingBaseN")
+            .AttrType(OPTIONAL)
+            .Int(0);
+        this->Attr("tilingBaseK")
+            .AttrType(OPTIONAL)
+            .Int(0);
         OpAICoreConfig aicConfig;
         aicConfig.DynamicCompileStaticFlag(true)
                 .DynamicFormatFlag(false)
