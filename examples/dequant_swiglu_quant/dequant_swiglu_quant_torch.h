@@ -21,11 +21,14 @@
 #include <torch/all.h>
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/framework/OpCommand.h"
+#include "dequant_swiglu_quant_tiling.h"
+
+using namespace ascend_ops_dsq;
 
 inline std::string build_error_msg(const std::string &func_name, const std::string &name, const std::string &message)
 {
     std::ostringstream oss;
-    oss << func_name << name << message;
+    oss << func_name << " " << name << " " << message;
     return oss.str();
 }
 
@@ -40,6 +43,14 @@ struct TypeCombo {
     c10::ScalarType group_index;
     c10::ScalarType output_y;
     c10::ScalarType output_scale;
+};
+
+const std::map<c10::ScalarType, DsqDataType> scalarToDsqDataType = {
+    {c10::ScalarType::Float, DT_FLOAT},
+    {c10::ScalarType::Half, DT_FLOAT16},
+    {c10::ScalarType::Char, DT_INT8},
+    {c10::ScalarType::Int, DT_INT32},
+    {c10::ScalarType::BFloat16, DT_BF16},
 };
 
 // 类型组合管理器
@@ -292,6 +303,53 @@ void *get_first_tensor_address(c10::ScalarType dataType, const TensorType &input
     return get_first_tensor_address_by_type<TensorType, void>(input, allow_empty);
 }
 
+static DsqDataType ConvertScalarTypeToDsqType(const std::string &func_name, const std::string &name, const c10::ScalarType dtype)
+{
+    const auto iter = scalarToDsqDataType.find(dtype);
+    TORCH_CHECK(iter != scalarToDsqDataType.end(),
+                    build_error_msg(func_name, name, "dtype not found"));
+    return iter->second;
+}
+
+template <typename TensorType>
+static void AddTensorDesc(const TensorType& atTensor, const std::string &name, std::vector<DsqTensorDescTiling>& tensorDescList, bool allow_empty=false)
+{
+    const std::string &func_name = "[AddTensorDesc]";
+    // 处理 optional 类型
+    if constexpr (std::is_same_v<TensorType, c10::optional<torch::Tensor>>) {
+        if (!atTensor.has_value()) {
+            tensorDescList.push_back(DsqTensorDescTiling{.tShape = {}, .tDataType = DT_MAX, .tIsNull = true});
+            return;
+        } else {
+            if (!atTensor.value().defined()) {
+                TORCH_CHECK(allow_empty,
+                            build_error_msg(func_name, name, " tensor is undefined, but empty is not allowed"));
+                tensorDescList.push_back(DsqTensorDescTiling{.tShape = {}, .tDataType = DT_MAX, .tIsNull = true});
+                return;
+            }
+            const torch::Tensor &tensor = atTensor.value();
+            const auto iter = scalarToDsqDataType.find(tensor.scalar_type());
+            TORCH_CHECK(iter != scalarToDsqDataType.end(),
+                            build_error_msg(func_name, name, "scalar_type not defined"));
+            tensorDescList.push_back(DsqTensorDescTiling{.tShape = tensor.sizes().vec(), .tDataType = iter->second, .tIsNull = false});
+            return;
+        }
+    }
+    if constexpr (std::is_same_v<TensorType, torch::Tensor>) {
+        if (!atTensor.defined()) {
+            TORCH_CHECK(allow_empty,
+                        build_error_msg(func_name, name, " tensor is undefined, but empty is not allowed"));
+            tensorDescList.push_back(DsqTensorDescTiling{.tShape = {}, .tDataType = DT_MAX, .tIsNull = true});
+            return;
+        }
+        DsqDataType dsqType = ConvertScalarTypeToDsqType(func_name, name, atTensor.scalar_type());
+        tensorDescList.push_back(DsqTensorDescTiling{.tShape = atTensor.sizes().vec(), .tDataType = dsqType, .tIsNull = false});
+        return;
+    }
+
+    // TODO   c10::optional<torch::TensorList>
+    TORCH_CHECK(false, build_error_msg(func_name, name, "not support TensorType"));
+}
 
 static std::vector<int64_t> getGroupListShape(const c10::optional<torch::Tensor> &groupList)
 {

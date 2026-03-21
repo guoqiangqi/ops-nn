@@ -11,6 +11,9 @@
  * License.
  */
 
+#ifndef __DSQ_TILING_H__
+#define __DSQ_TILING_H__
+
 #include <cmath>
 #include <cstdint>
 #include "tiling/platform/platform_ascendc.h"
@@ -38,11 +41,68 @@ inline auto DivCeil(T num, T div) -> decltype(num)
 namespace ascend_ops_dsq {
 
 enum DsqDataType {
-    DT_FLOAT = 0,
-    DT_FLOAT16 = 1,
-    DT_INT32 = 3,
-    DT_BF16 = 27,
-    DT_BUTT
+    DT_FLOAT = 0,            // float type
+    DT_FLOAT16 = 1,          // fp16 type
+    DT_INT8 = 2,             // int8 type
+    DT_INT32 = 3,            // int32 type
+    DT_UINT8 = 4,            // uint8 type
+    // reserved
+    DT_INT16 = 6,            // int16 type
+    DT_UINT16 = 7,           // uint16 type
+    DT_UINT32 = 8,           // unsigned int32
+    DT_INT64 = 9,            // int64 type
+    DT_UINT64 = 10,          // unsigned int64
+    DT_DOUBLE = 11,          // double type
+    DT_BOOL = 12,            // bool type
+    DT_STRING = 13,          // string type
+    DT_DUAL_SUB_INT8 = 14,   // dual output int8 type
+    DT_DUAL_SUB_UINT8 = 15,  // dual output uint8 type
+    DT_COMPLEX64 = 16,       // complex64 type
+    DT_COMPLEX128 = 17,      // complex128 type
+    DT_QINT8 = 18,           // qint8 type
+    DT_QINT16 = 19,          // qint16 type
+    DT_QINT32 = 20,          // qint32 type
+    DT_QUINT8 = 21,          // quint8 type
+    DT_QUINT16 = 22,         // quint16 type
+    DT_RESOURCE = 23,        // resource type
+    DT_STRING_REF = 24,      // string ref type
+    DT_DUAL = 25,            // dual output type
+    DT_VARIANT = 26,         // dt_variant type
+    DT_BF16 = 27,            // bf16 type
+    DT_UNDEFINED = 28,       // Used to indicate a DataType field has not been set.
+    DT_INT4 = 29,            // int4 type
+    DT_UINT1 = 30,           // uint1 type
+    DT_INT2 = 31,            // int2 type
+    DT_UINT2 = 32,           // uint2 type
+    DT_COMPLEX32 = 33,       // complex32 type
+    DT_HIFLOAT8 = 34,        // hifloat8 type
+    DT_FLOAT8_E5M2 = 35,     // float8_e5m2 type
+    DT_FLOAT8_E4M3FN = 36,   // float8_e4m3fn type
+    DT_FLOAT8_E8M0 = 37,     // float8_e8m0 type
+    DT_FLOAT6_E3M2 = 38,     // float6_e3m2 type
+    DT_FLOAT6_E2M3 = 39,     // float6_e2m3 type
+    DT_FLOAT4_E2M1 = 40,     // float4_e2m1 type
+    DT_FLOAT4_E1M2 = 41,     // float4_e1m2 type
+    DT_HIFLOAT4 = 42,        // hifloat4 type
+    DT_MAX                   // Mark the boundaries of data types
+};
+
+struct DsqTensorDescTiling {
+    std::vector<int64_t> tShape;
+    DsqDataType tDataType = DT_MAX;
+    bool tIsNull = false;
+};
+
+struct DsqAttrTiling {
+    bool activate_left = false;
+    std::string quant_mode = "static";
+    int64_t dst_type = 2;
+    std::string round_mode = "rint";
+    int64_t activate_dim = -1;
+    int64_t swiglu_mode = 0;
+    float clamp_limit = 7.0;
+    float glu_alpha = 1.702;
+    float glu_bias = 1.0;
 };
 
 inline bool GetLengthByType(DsqDataType dtype, uint32_t& dsize)
@@ -140,18 +200,18 @@ public:
         tilingData_ = tilingdata;
     }
     ~DequantSwigluQuantTiling() {}
-    bool DoTiling(int64_t rowLen, int64_t colLen, DsqDataType xDtype, bool isActivateLeftAttr, const std::string& quantModeStr,
-        DsqDataType biasDataType, bool biasIsEmpty, bool activateScaleIsEmpty, bool quantScaleIsEmpty, uint64_t quantScaleShapeSize,
+    // bool DoTiling(int64_t rowLen, int64_t colLen, DsqDataType xDtype, bool isActivateLeftAttr, const std::string& quantModeStr,
+    //     DsqDataType biasDataType, bool biasIsEmpty, bool activateScaleIsEmpty, bool quantScaleIsEmpty, uint64_t quantScaleShapeSize,
+    //     uint64_t& tilingKey, uint64_t& workspaceSize, uint64_t& blockDim)
+    bool DoTiling(const std::vector<DsqTensorDescTiling>& inTensors, const DsqAttrTiling& inAttrs, const std::vector<DsqTensorDescTiling>& outTensors,
         uint64_t& tilingKey, uint64_t& workspaceSize, uint64_t& blockDim)
     {
-        xInputDataType_ = xDtype;
         bool ret = GetPlatformInfo();
         if (ret == false) {
             return ret;
         }
 
-        ret = DoOpTiling(rowLen, colLen, isActivateLeftAttr, quantModeStr, biasDataType, biasIsEmpty,
-            activateScaleIsEmpty, quantScaleIsEmpty, quantScaleShapeSize);
+        ret = DoOpTiling(inTensors, inAttrs, outTensors);
         if (ret == false) {
             return ret;
         }
@@ -206,11 +266,11 @@ protected:
     }
 
     // 3、计算数据切分TilingData
-    bool DoOpTiling(int64_t rowLen, int64_t colLen, bool isActivateLeftAttr, const std::string& quantModeStr,
-        DsqDataType biasDataType, bool biasIsEmpty, bool activateScaleIsEmpty, bool quantScaleIsEmpty, uint64_t quantScaleShapeSize)
+    // bool DoOpTiling(int64_t rowLen, int64_t colLen, bool isActivateLeftAttr, const std::string& quantModeStr,
+    //     DsqDataType biasDataType, bool biasIsEmpty, bool activateScaleIsEmpty, bool quantScaleIsEmpty, uint64_t quantScaleShapeSize)
+    bool DoOpTiling(const std::vector<DsqTensorDescTiling>& inTensors, const DsqAttrTiling& inAttrs, const std::vector<DsqTensorDescTiling>& outTensors)
     {
-        if (GetShapeAttrsInfoInner(rowLen, colLen, isActivateLeftAttr, quantModeStr, biasDataType, biasIsEmpty,
-            activateScaleIsEmpty, quantScaleIsEmpty, quantScaleShapeSize) == false) {
+        if (GetShapeAttrsInfoInner(inTensors, inAttrs, outTensors) == false) {
             return false;
         }
         if (!CalcTiling(totalCore_, ubSize_, curShortSocName_)) {
@@ -251,19 +311,25 @@ protected:
     // bool PostTiling();
 
 private:
+    // 当shape为空时返回1
+    int64_t GetShapeSize(const std::vector<int64_t> &shape)
+    {
+        return std::accumulate(shape.begin(), shape.end(), 1LL, std::multiplies<int64_t>());
+    }
     void ShowTilingData();
 
-    bool checkInputShape(DsqDataType biasDataType, bool biasIsEmpty, bool activateScaleIsEmpty, bool quantScaleIsEmpty,
-        uint64_t quantScaleShapeSize)
+    // bool checkInputShape(DsqDataType biasDataType, bool biasIsEmpty, bool activateScaleIsEmpty, bool quantScaleIsEmpty,
+    //     uint64_t quantScaleShapeSize)
+    bool checkInputShape(const std::vector<DsqTensorDescTiling>& inTensors)
     {
         if (xInputDataType_ == DT_INT32) {
-            if (checkWeightBiasActivate(biasDataType, biasIsEmpty, activateScaleIsEmpty) != true) {
+            if (checkWeightBiasActivate(inTensors) != true) {
                 return false;
             }
         }
         // quant_scale
-        if (quantScaleIsEmpty) {
-            tilingData_->quantScaleIsEmpty = quantScaleIsEmpty;
+        if (inTensors[4].tIsNull) {
+            tilingData_->quantScaleIsEmpty = 1;
             return true;
         }
         // auto quantScaleShapePtr = context->GetOptionalInputShape(4); // 3: bias idx
@@ -271,7 +337,15 @@ private:
         //     tilingData_->set_quantScaleIsEmpty(1);
         //     return true;
         // }
-        quantScaleShapeSize_ = quantScaleShapeSize;
+        if (inTensors[4].tDataType != DT_FLOAT) {
+            std::cout << "ERROR input quantscale dtype must be float, but got:" << inTensors[4].tDataType << std::endl;
+            return false;
+        }
+        quantScaleShapeSize_ = GetShapeSize(inTensors[4].tShape); // quantScaleShapeSize;
+        if (quantScaleShapeSize_ != tilingData_->colLen && quantScaleShapeSize_ != 1) {
+            std::cout << "ERROR quantScaleShapeSize_:" << quantScaleShapeSize_ << " not 1 or colLen:" << tilingData_->colLen << std::endl;
+            return false;
+        }
         // auto quantScaleInputDesc = context->GetOptionalInputDesc(4);
         // OP_CHECK_NULL_WITH_CONTEXT(context, quantScaleInputDesc);
         // ge::DataType quantScaleDataType = quantScaleInputDesc->GetDataType();
@@ -284,6 +358,21 @@ private:
         //     context, checkQuantScaleSize,
         //     "The shape of the quant scale is not equal to the last dimension of the xshape.");
 
+        if (quantMode_ == 0) {
+            if (inTensors[5].tIsNull) {
+                std::cout << "ERROR input quantOffset cannot be null while quantMode_ is 0" << std::endl;
+                return false;
+            }
+            if (inTensors[5].tDataType != DT_FLOAT) {
+                std::cout << "ERROR input quantOffset dtype must be float, but got:" << inTensors[5].tDataType << std::endl;
+                return false;
+            }
+            int64_t quantOffsetShapeSize = GetShapeSize(inTensors[5].tShape);
+            if (quantOffsetShapeSize != tilingData_->colLen && quantOffsetShapeSize != 1) {
+                std::cout << "ERROR quantOffsetShapeSize:" << quantOffsetShapeSize << " not 1 or colLen:" << tilingData_->colLen << std::endl;
+                return false;
+            }
+        }
         // TODO 校验
         // if (quantMode_ == 0) {
         //     auto quantOffsetShapePtr = context->GetOptionalInputShape(5);
@@ -300,7 +389,7 @@ private:
         return true;
     }
 
-    bool checkWeightBiasActivate(DsqDataType biasDataType, bool biasIsEmpty, bool activateScaleIsEmpty)
+    bool checkWeightBiasActivate(const std::vector<DsqTensorDescTiling>& inTensors) //DsqDataType biasDataType, bool biasIsEmpty, bool activateScaleIsEmpty)
     {
         // auto biasShapeShapePtr = context->GetOptionalInputShape(3);
         // if (biasShapeShapePtr != nullptr) {
@@ -313,10 +402,30 @@ private:
         //         context, biasShapeSize != tilingData_->get_colLen() * 2,
         //         "The shape of the bias is not equal to the last dimension of the xshape.");
         // }
-        biasDataType_ = biasDataType;
-        tilingData_->biasIsEmpty = biasIsEmpty; // (biasShapeShapePtr == nullptr);
+        if (inTensors[3].tIsNull == false) {
+            biasDataType_ = inTensors[3].tDataType;
+            uint64_t biasShapeSize = GetShapeSize(inTensors[3].tShape);
+            if (biasShapeSize != tilingData_->colLen * 2) {
+                std::cout << "ERROR biasShapeSize:" << biasShapeSize << " not 2*colLen:" << tilingData_->colLen << std::endl;
+                return false;
+            }
+        }
+        tilingData_->biasIsEmpty = inTensors[3].tIsNull; // (biasShapeShapePtr == nullptr);
         // TODO andong --- 需要再传一个参数进来，表示 weightscale是否为空。
         // int32时 weight_scale为必选项
+        if (inTensors[1].tIsNull) {
+            std::cout << "ERROR input weight cannot be null while x is int32 type" << std::endl;
+            return false;
+        }
+        if (inTensors[1].tDataType != DT_FLOAT) {
+            std::cout << "ERROR input weight dtype must be float, but got:" << inTensors[1].tDataType << std::endl;
+            return false;
+        }
+        uint64_t weightShapeSize = GetShapeSize(inTensors[1].tShape);
+        if (weightShapeSize != tilingData_->colLen * 2) {
+            std::cout << "ERROR weightShapeSize:" << weightShapeSize << " not 2*colLen:" << tilingData_->colLen << std::endl;
+            return false;
+        }
         // auto weightScaleShapePtr = context->GetOptionalInputShape(1);
         // OP_CHECK_NULL_WITH_CONTEXT(context, weightScaleShapePtr);
 
@@ -331,6 +440,17 @@ private:
         //     "The shape of the weight scale is not equal to the last dimension of the xshape.");
 
         // int32时 activate_scale为可选项
+        if (inTensors[2].tIsNull == false) {
+            if (inTensors[2].tDataType != DT_FLOAT) {
+                std::cout << "ERROR input activateScale dtype must be float, but got:" << inTensors[2].tDataType << std::endl;
+                return false;
+            }
+            uint64_t activateScaleShapeSize = GetShapeSize(inTensors[2].tShape);
+            if (activateScaleShapeSize != tilingData_->rowLen) {
+                std::cout << "ERROR activateScaleShapeSize:" << activateScaleShapeSize << " not rowLen:" << tilingData_->rowLen << std::endl;
+                return false;
+            }
+        }
         // auto activateScaleShapePtr = context->GetOptionalInputShape(2);
         // if (activateScaleShapePtr != nullptr) {
         //     auto activateScaleInputDesc = context->GetOptionalInputDesc(2);
@@ -344,44 +464,50 @@ private:
         //         "The shape of the activat scale is not equal to xshape divided by the total number of the last "
         //         "dimensions.");
         // }
-        tilingData_->activateScaleIsEmpty = activateScaleIsEmpty; // (activateScaleShapePtr == nullptr);
+        tilingData_->activateScaleIsEmpty = inTensors[2].tIsNull; // (activateScaleShapePtr == nullptr);
         return true;
     }
 
-    // bool SetTotalShape(gert::TilingContext* cont, const gert::Shape& inShape)
-    // {
-    //     int64_t shapeBefore = 1;
-    //     int64_t shapeAfter = 1;
-    //     int64_t dimNum = inShape.GetDimNum();
-    //     CHECK_FAIL(cont, dimNum <= 1, "The shape dim of x can not be less than 2");
+    bool SetTotalShape(const std::vector<int64_t> inShape)
+    {
+        int64_t dimNum = inShape.size();
+        if (dimNum <= 1) {
+            std::cout << "ERROR The shape dim of x can not be less than 2" << std::endl;
+            return false;
+        }
+        int64_t shapeAfter = inShape.back();
+        int64_t shapeBefore = GetShapeSize(inShape) / shapeAfter;
+        // int64_t splitDim = dimNum - 1; // inDim default -1
+        // for (int64_t i = 0; i < splitDim; i++) {
+        //     shapeBefore *= inShape.GetDim(i);
+        // }
+        // shapeAfter = inShape.GetDim(splitDim);
+        // 如果shape不是2的倍数,返回
+        // CHECK_FAIL(cont, shapeAfter % 2 != 0, "The shape dim of x dim must be even number");
+        if (shapeAfter % 2 != 0) {
+            std::cout << "ERROR The shape dim of x dim must be even number, but got:" << shapeAfter << std::endl;
+            return false;
+        }
 
-    //     int64_t splitDim = dimNum - 1; // inDim default -1
-    //     for (int64_t i = 0; i < splitDim; i++) {
-    //         shapeBefore *= inShape.GetDim(i);
-    //     }
-    //     shapeAfter = inShape.GetDim(splitDim);
-    //     // 如果shape不是2的倍数,返回
+        tilingData_->rowLen = shapeBefore;
+        // colLen为原shape除以2
+        tilingData_->colLen = shapeAfter / 2;
+        return true;
+    }
 
-    //     CHECK_FAIL(cont, shapeAfter % 2 != 0, "The shape dim of x dim must be even number");
-
-    //     tilingData_->set_rowLen(shapeBefore);
-    //     // colLen为原shape除以2
-    //     tilingData_->set_colLen(shapeAfter / 2);
-    //     return true;
-    // }
-
-    bool SetAttr(bool isActivateLeftAttr, const std::string& quantModeStr)
+    // bool SetAttr(bool isActivateLeftAttr, const std::string& quantModeStr)
+    bool SetAttr(const DsqAttrTiling& inAttrs)
     {
         // auto isActivateLeftAttr = *(attrs->GetBool(0));
         // auto str = attrs->GetStr(1);
-        std::string quantModeAttr{quantModeStr};
+        std::string quantModeAttr{inAttrs.quant_mode};
         std::transform(quantModeAttr.begin(), quantModeAttr.end(), quantModeAttr.begin(), ::tolower);
 
         if ((quantModeAttr != "static") && (quantModeAttr != "dynamic")) {
             std::cout << "quantModeAttr only support dynamic or static, but got:" << quantModeAttr << std::endl;
             return false;
         }
-        activateLeft_ = (isActivateLeftAttr ? 1 : 0);
+        activateLeft_ = (inAttrs.activate_left ? 1 : 0);
         quantMode_ = ((quantModeAttr == "static") ? 0 : 1);
         tilingData_->activateLeft = activateLeft_;
         return true;
@@ -647,8 +773,7 @@ private:
         }
     }
 
-    bool GetShapeAttrsInfoInner(int64_t rowLen, int64_t colLen, bool isActivateLeftAttr, const std::string& quantModeStr,
-        DsqDataType biasDataType, bool biasIsEmpty, bool activateScaleIsEmpty, bool quantScaleIsEmpty, uint64_t quantScaleShapeSize)
+    bool GetShapeAttrsInfoInner(const std::vector<DsqTensorDescTiling>& inTensors, const DsqAttrTiling& inAttrs, const std::vector<DsqTensorDescTiling>& outTensors)
     {
         // 获取输入shape
         // auto xShapePtr = context_->GetInputShape(0);
@@ -657,28 +782,45 @@ private:
         // auto inputDesc = context_->GetInputDesc(0);
         // OP_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
         // xInputDataType_ = inputDesc->GetDataType();
-        // if (SetTotalShape(rowLen, colLen) == false) {
-        //     return false;
-        // }
-
-        if (colLen % 2 != 0) {
-            std::cout << "ERROR colLen should be even number, but got:" << colLen << std::endl;
+        xInputDataType_ = inTensors[0].tDataType;
+        if (SetTotalShape(inTensors[0].tShape) == false) {
             return false;
         }
-
-        tilingData_->rowLen = rowLen;
-        // colLen为原shape除以2
-        tilingData_->colLen = colLen / 2;
 
         // 获取输入属性
         // const gert::RuntimeAttrs* attrs = context_->GetAttrs();
         // OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
 
-        if (!SetAttr(isActivateLeftAttr, quantModeStr)) {
+        if (!SetAttr(inAttrs)) {
             return false;
         }
 
-        if (checkInputShape(biasDataType, biasIsEmpty, activateScaleIsEmpty, quantScaleIsEmpty, quantScaleShapeSize) == false) {
+        if (checkInputShape(inTensors) == false) {
+            return false;
+        }
+
+        if (outTensors[0].tIsNull) {
+            std::cout << "ERROR output y cannot be null" << std::endl;
+            return false;
+        }
+        if (outTensors[0].tShape.size() != inTensors[0].tShape.size()) {
+            std::cout << "ERROR The shape of y:" << outTensors[0].tShape.size() << " must be equal to The shape of x:"
+                << inTensors[0].tShape.size() << std::endl;
+            return false;
+        }
+        if (outTensors[0].tShape.back() * 2 != inTensors[0].tShape.back()) {
+            std::cout << "ERROR The shape of 2 * y:" << outTensors[0].tShape.back() << " must be equal to The shape of x:"
+                << inTensors[0].tShape.back() << std::endl;
+            return false;
+        }
+
+        if (outTensors[1].tIsNull) {
+            std::cout << "ERROR output scale cannot be null" << std::endl;
+            return false;
+        }
+        if (GetShapeSize(outTensors[1].tShape) != tilingData_->rowLen) {
+            std::cout << "ERROR The scale shapesize:" << GetShapeSize(outTensors[1].tShape) << " must be equal to rowLen:"
+                << tilingData_->rowLen << std::endl;
             return false;
         }
 
@@ -733,3 +875,5 @@ private:
 };
 
 } // namespace optiling
+
+#endif // __DSQ_TILING_H__

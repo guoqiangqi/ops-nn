@@ -76,7 +76,7 @@ target_link_directories(ascendc_ops PRIVATE
 # ======================================================================================
 target_compile_options(ascendc_ops PRIVATE
     ${TORCH_CXX_FLAGS}
-    $<$<COMPILE_LANGUAGE:ASC>:--npu-arch=dav-2201 --asc-aicore-lang -xasc>
+    $<$<COMPILE_LANGUAGE:ASC>:--npu-arch=dav-2201>
     
     # $<$<COMPILE_LANGUAGE:ASC>:--npu-arch=dav-3510>
 )
