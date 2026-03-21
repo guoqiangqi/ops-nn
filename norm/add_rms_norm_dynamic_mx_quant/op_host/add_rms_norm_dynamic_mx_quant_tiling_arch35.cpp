@@ -25,6 +25,7 @@ constexpr uint64_t X2_INDEX = 1;
 constexpr uint64_t GAMMA_INDEX = 2;
 constexpr uint64_t BETA_INDEX = 3;
 
+constexpr int64_t DIGIT_TWO = 2;
 constexpr int64_t DIGIT_FOUR = 4;
 
 // Output indices
@@ -240,7 +241,6 @@ bool AddRmsNormDynamicMxQuantTiling::CheckOutputDtype()
     }
 
     yDtype_ = yDtype;
-    yDtypeSize_ = ge::GetSizeByDataType(yDtype);
     dstType_ = static_cast<int64_t>(yDtype);
     return true;
 }
@@ -472,7 +472,12 @@ uint64_t AddRmsNormDynamicMxQuantTiling::CalUBTotalSize()
 
 
     // OutQue
-    uint64_t yBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * yDtypeSize_, ubBlockSize_);
+    uint64_t yBuf = 0;
+    if (Y_SUPPORT_DTYPE_FP8_SET.count(yDtype_) != 0) {
+        yBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align, ubBlockSize_);
+    } else if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
+        yBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align / DIGIT_TWO, ubBlockSize_);
+    }
     uint64_t xOutBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
     uint64_t mxscaleBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(mxscaleBufPerRow, ubBlockSize_);
     uint64_t rstdBuf = 0;

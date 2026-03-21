@@ -126,7 +126,6 @@ private:
     // Dtype sizes
     uint64_t xDtypeSize_{2};      // 2 for FP16/BF16
     uint64_t gammaDtypeSize_{2};  // 2 for FP16/BF16, 4 for FP32
-    uint64_t yDtypeSize_{1}; // 1 for FP8 , 0.5 for FP4
     ge::DataType xDtype_{ge::DT_FLOAT16};
     ge::DataType gammaDtype_{ge::DT_FLOAT16};
     ge::DataType yDtype_{ge::DT_FLOAT8_E4M3FN};

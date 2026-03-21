@@ -162,9 +162,8 @@ private:
     __aicore__ inline void MxQuantComputeDataFP4(
         __ubuf__ T_X* srcAddr, __ubuf__ uint16_t* halfScaleLocalAddr, __ubuf__ int8_t* outLocalAddr,
         uint32_t totalCountInUB, uint16_t loopNum);
-    __aicore__ inline void FP16Convert(
-        AscendC::MicroAPI::RegTensor<half>& output, AscendC::MicroAPI::RegTensor<half>& input,
-        AscendC::MicroAPI::MaskReg& mask);
+    template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
+    __aicore__ inline void ComputeFP4FromHalf(AscendC::MicroAPI::RegTensor<float>& Reg);
 
     // === DMA ===
     __aicore__ inline void CopyInXMultiMoveAlign(uint64_t offset, uint32_t curRows);
@@ -810,38 +809,60 @@ __aicore__ inline void KernelAddRmsNormDynamicMxQuantFullLoadGeneralFP4<T_X, T_G
     }
 }
 
-// FP16Convert - from dynamic_mx_quant_tail_axis.h
+// ComputeFP4FromHalf - FP32 domain rounding for FP4 quantization (from optimize_fp16 template)
 template <typename T_X, typename T_GAMMA, typename T_Y>
-__aicore__ inline void KernelAddRmsNormDynamicMxQuantFullLoadGeneralFP4<T_X, T_GAMMA, T_Y>::FP16Convert(
-    AscendC::MicroAPI::RegTensor<half>& output, AscendC::MicroAPI::RegTensor<half>& input,
-    AscendC::MicroAPI::MaskReg& mask)
+template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
+__aicore__ inline void KernelAddRmsNormDynamicMxQuantFullLoadGeneralFP4<T_X, T_GAMMA, T_Y>::ComputeFP4FromHalf(
+    AscendC::MicroAPI::RegTensor<float>& Reg)
 {
-    __VEC_SCOPE__
-    {
-        AscendC::MicroAPI::RegTensor<uint16_t> specialValueTensor;
-        AscendC::MicroAPI::RegTensor<uint16_t> newMantissa;
-        AscendC::MicroAPI::RegTensor<uint16_t> andResult;
-        AscendC::MicroAPI::RegTensor<uint16_t> newValue;
-        AscendC::MicroAPI::MaskReg specialMask;
-        AscendC::MicroAPI::MaskReg nonzeroMask;
-        uint16_t specialValue = SPECIAL_VALUE_E1M2;
-        if constexpr (IsSame<T_Y, fp4x2_e2m1_t>::value) {
-            specialValue = SPECIAL_VALUE_E2M1;
-        }
-        AscendC::MicroAPI::Duplicate(specialValueTensor, specialValue);
-        AscendC::MicroAPI::Duplicate(newMantissa, NEW_MANTISSA);
-        AscendC::MicroAPI::And(andResult, (AscendC::MicroAPI::RegTensor<uint16_t>&)input, specialValueTensor, mask);
-        AscendC::MicroAPI::CompareScalar<uint16_t, CMPMODE::GT>(nonzeroMask, andResult, 0, mask);
-        AscendC::MicroAPI::CompareScalar<uint16_t, CMPMODE::LT>(specialMask, andResult, NEW_MANTISSA, mask);
-        AscendC::MicroAPI::MaskAnd(specialMask, specialMask, nonzeroMask, mask);
-        AscendC::MicroAPI::Or(newValue, (AscendC::MicroAPI::RegTensor<uint16_t>&)input, newMantissa, mask);
-        AscendC::MicroAPI::Select<uint16_t>(
-            (AscendC::MicroAPI::RegTensor<uint16_t>&)output, newValue,
-            (AscendC::MicroAPI::RegTensor<uint16_t>&)input, specialMask);
+    AscendC::MicroAPI::MaskReg pregAll32 =
+        AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+    AscendC::MicroAPI::MaskReg zeroMask;
+    AscendC::MicroAPI::MaskReg specialMask;
+    AscendC::MicroAPI::MaskReg negInfMask;
+    AscendC::MicroAPI::RegTensor<int32_t> negZero;
+    AscendC::MicroAPI::RegTensor<int32_t> maxExpFP32;
+    AscendC::MicroAPI::RegTensor<int32_t> exp0FP32;
+    AscendC::MicroAPI::RegTensor<int32_t> exp1FP32;
+
+    AscendC::MicroAPI::Duplicate(negZero, NEG_ZERO);
+    AscendC::MicroAPI::Compare<int32_t, CMPMODE::EQ>(
+        negInfMask, (AscendC::MicroAPI::RegTensor<int32_t>&)Reg, negZero, pregAll32);
+
+    if constexpr (IsSame<T_Y, fp4x2_e1m2_t>::value) {
+        AscendC::MicroAPI::Muls(Reg, Reg, FOUR, pregAll32);
+        AscendC::MicroAPI::CompareScalar<float, CMPMODE::LT>(specialMask, Reg, 0, pregAll32);
+        AscendC::MicroAPI::Truncate<float, roundMode>(Reg, Reg, pregAll32);
+        AscendC::MicroAPI::Muls(Reg, Reg, ONE_FOURTH, pregAll32);
+    } else {
+        AscendC::MicroAPI::Duplicate(maxExpFP32, MAX_EXP_FOR_FP32);
+        AscendC::MicroAPI::And(
+            exp0FP32, (AscendC::MicroAPI::RegTensor<int32_t>&)Reg, maxExpFP32, pregAll32);
+        AscendC::MicroAPI::ShiftRights(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
+        AscendC::MicroAPI::Adds(exp0FP32, exp0FP32, FP32_BIAS_NEG, pregAll32);
+        AscendC::MicroAPI::Maxs(exp0FP32, exp0FP32, 0, pregAll32);
+        AscendC::MicroAPI::Adds(exp0FP32, exp0FP32, NEG_ONE, pregAll32);
+        AscendC::MicroAPI::Muls(exp1FP32, exp0FP32, NEG_ONE, pregAll32);
+        AscendC::MicroAPI::Adds(exp1FP32, exp1FP32, FP32_BIAS, pregAll32);
+        AscendC::MicroAPI::ShiftLefts(exp1FP32, exp1FP32, SHR_NUM_FOR_FP32, pregAll32);
+
+        AscendC::MicroAPI::Mul(Reg, Reg, (AscendC::MicroAPI::RegTensor<float>&)exp1FP32, pregAll32);
+        AscendC::MicroAPI::Adds(exp0FP32, exp0FP32, FP32_BIAS, pregAll32);
+        AscendC::MicroAPI::ShiftLefts(exp0FP32, exp0FP32, SHR_NUM_FOR_FP32, pregAll32);
+        AscendC::MicroAPI::CompareScalar<float, CMPMODE::LT>(specialMask, Reg, 0, pregAll32);
+        AscendC::MicroAPI::Truncate<float, roundMode>(Reg, Reg, pregAll32);
+        AscendC::MicroAPI::Mul(Reg, Reg, (AscendC::MicroAPI::RegTensor<float>&)exp0FP32, pregAll32);
     }
+
+    AscendC::MicroAPI::CompareScalar<float, CMPMODE::EQ>(zeroMask, Reg, 0, pregAll32);
+    AscendC::MicroAPI::MaskAnd(zeroMask, specialMask, zeroMask, pregAll32);
+    AscendC::MicroAPI::MaskOr(zeroMask, negInfMask, zeroMask, pregAll32);
+    AscendC::MicroAPI::Select<int32_t>(
+        (AscendC::MicroAPI::RegTensor<int32_t>&)Reg, negZero,
+        (AscendC::MicroAPI::RegTensor<int32_t>&)Reg, zeroMask);
 }
 
-// ComputeData FP4 - from dynamic_mx_quant_tail_axis.h adapted for fused kernel
+// ComputeData FP4 - with optimize_fp16 path for half+rint/round (FP32 domain rounding)
 template <typename T_X, typename T_GAMMA, typename T_Y>
 template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
 __aicore__ inline void KernelAddRmsNormDynamicMxQuantFullLoadGeneralFP4<T_X, T_GAMMA, T_Y>::MxQuantComputeDataFP4(
@@ -850,6 +871,7 @@ __aicore__ inline void KernelAddRmsNormDynamicMxQuantFullLoadGeneralFP4<T_X, T_G
 {
     __VEC_SCOPE__
     {
+        // All RegTensor/MaskReg declarations at the top (compiler optimizes unused ones)
         AscendC::MicroAPI::MaskReg dataMask1;
         AscendC::MicroAPI::RegTensor<uint16_t> halfScaleForMul;
         AscendC::MicroAPI::RegTensor<T_X> vdExp0;
@@ -858,12 +880,35 @@ __aicore__ inline void KernelAddRmsNormDynamicMxQuantFullLoadGeneralFP4<T_X, T_G
         AscendC::MicroAPI::RegTensor<bfloat16_t> vdExp1BF16;
         AscendC::MicroAPI::RegTensor<T_Y> vdExp0FP4;
         AscendC::MicroAPI::RegTensor<T_Y> vdExp1FP4;
+        // For optimize FP16 path (FP32 domain rounding)
+        AscendC::MicroAPI::RegTensor<float> halfScaleForMulFP32;
+        AscendC::MicroAPI::RegTensor<float> vdExp0ZeroFP32;
+        AscendC::MicroAPI::RegTensor<float> vdExp0OneFP32;
+        AscendC::MicroAPI::RegTensor<float> vdExp1ZeroFP32;
+        AscendC::MicroAPI::RegTensor<float> vdExp1OneFP32;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> vdExp0ZeroBF16;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> vdExp0OneBF16;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> vdExp1ZeroBF16;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> vdExp1OneBF16;
+        AscendC::MicroAPI::MaskReg dataMaskB16 = AscendC::MicroAPI::CreateMask<half>();
+        AscendC::MicroAPI::MaskReg dataMaskB32 = AscendC::MicroAPI::CreateMask<float>();
+
         static constexpr AscendC::MicroAPI::CastTrait castTrait = {
             AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
             AscendC::MicroAPI::MaskMergeMode::ZEROING, roundMode};
         static constexpr AscendC::MicroAPI::CastTrait castTraitHalf2Bf16 = {
             AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
             AscendC::MicroAPI::MaskMergeMode::ZEROING, toBf16RoundMode};
+        static constexpr AscendC::MicroAPI::CastTrait castTraitF16toFp32Zero = {
+            AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+        static constexpr AscendC::MicroAPI::CastTrait castTraitF16toFp32One = {
+            AscendC::MicroAPI::RegLayout::ONE, AscendC::MicroAPI::SatMode::UNKNOWN,
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+        static constexpr AscendC::MicroAPI::CastTrait castTraitFp32toBF16 = {
+            AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, roundMode};
+
         for (uint16_t i = 0; i < loopNum; i++) {
             dataMask1 = AscendC::MicroAPI::UpdateMask<T_X>(totalCountInUB);
             AscendC::MicroAPI::DataCopy<
@@ -874,19 +919,77 @@ __aicore__ inline void KernelAddRmsNormDynamicMxQuantFullLoadGeneralFP4<T_X, T_G
                 halfScaleForMul, halfScaleLocalAddr, elementAfterReduce);
 
             if constexpr (IsSame<T_X, half>::value) {
-                if constexpr (roundMode == RoundMode::CAST_RINT) {
-                    FP16Convert(vdExp0, vdExp0, dataMask1);
-                    FP16Convert(vdExp1, vdExp1, dataMask1);
+                if constexpr (roundMode == RoundMode::CAST_RINT || roundMode == RoundMode::CAST_ROUND) {
+                    // Optimize FP16 path: FP32 domain rounding (from tail_axis_optimize_fp16.h)
+                    AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitF16toFp32Zero>(
+                        halfScaleForMulFP32,
+                        (AscendC::MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul, dataMaskB16);
+
+                    // vdExp0
+                    AscendC::MicroAPI::Cast<float, T_X, castTraitF16toFp32Zero>(
+                        vdExp0ZeroFP32, vdExp0, dataMaskB16);
+                    AscendC::MicroAPI::Cast<float, T_X, castTraitF16toFp32One>(
+                        vdExp0OneFP32, vdExp0, dataMaskB16);
+                    AscendC::MicroAPI::Mul(vdExp0ZeroFP32, vdExp0ZeroFP32, halfScaleForMulFP32, dataMaskB32);
+                    AscendC::MicroAPI::Mul(vdExp0OneFP32, vdExp0OneFP32, halfScaleForMulFP32, dataMaskB32);
+                    ComputeFP4FromHalf<toBf16RoundMode, roundMode>(vdExp0ZeroFP32);
+                    ComputeFP4FromHalf<toBf16RoundMode, roundMode>(vdExp0OneFP32);
+                    AscendC::MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(
+                        vdExp0ZeroBF16, vdExp0ZeroFP32, dataMaskB32);
+                    AscendC::MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(
+                        vdExp0OneBF16, vdExp0OneFP32, dataMaskB32);
+                    AscendC::MicroAPI::Pack<uint16_t, uint32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
+                        (AscendC::MicroAPI::RegTensor<uint16_t>&)vdExp0ZeroBF16,
+                        (AscendC::MicroAPI::RegTensor<uint32_t>&)vdExp0ZeroBF16);
+                    AscendC::MicroAPI::Pack<uint16_t, uint32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
+                        (AscendC::MicroAPI::RegTensor<uint16_t>&)vdExp0OneBF16,
+                        (AscendC::MicroAPI::RegTensor<uint32_t>&)vdExp0OneBF16);
+                    AscendC::MicroAPI::Interleave(vdExp0ZeroBF16, vdExp0OneBF16, vdExp0ZeroBF16, vdExp0OneBF16);
+
+                    // vdExp1
+                    AscendC::MicroAPI::Cast<float, T_X, castTraitF16toFp32Zero>(
+                        vdExp1ZeroFP32, vdExp1, dataMaskB16);
+                    AscendC::MicroAPI::Cast<float, T_X, castTraitF16toFp32One>(
+                        vdExp1OneFP32, vdExp1, dataMaskB16);
+                    AscendC::MicroAPI::Mul(vdExp1ZeroFP32, vdExp1ZeroFP32, halfScaleForMulFP32, dataMaskB32);
+                    AscendC::MicroAPI::Mul(vdExp1OneFP32, vdExp1OneFP32, halfScaleForMulFP32, dataMaskB32);
+                    ComputeFP4FromHalf<toBf16RoundMode, roundMode>(vdExp1ZeroFP32);
+                    ComputeFP4FromHalf<toBf16RoundMode, roundMode>(vdExp1OneFP32);
+                    AscendC::MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(
+                        vdExp1ZeroBF16, vdExp1ZeroFP32, dataMaskB32);
+                    AscendC::MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(
+                        vdExp1OneBF16, vdExp1OneFP32, dataMaskB32);
+                    AscendC::MicroAPI::Pack<uint16_t, uint32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
+                        (AscendC::MicroAPI::RegTensor<uint16_t>&)vdExp1ZeroBF16,
+                        (AscendC::MicroAPI::RegTensor<uint32_t>&)vdExp1ZeroBF16);
+                    AscendC::MicroAPI::Pack<uint16_t, uint32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
+                        (AscendC::MicroAPI::RegTensor<uint16_t>&)vdExp1OneBF16,
+                        (AscendC::MicroAPI::RegTensor<uint32_t>&)vdExp1OneBF16);
+                    AscendC::MicroAPI::Interleave(vdExp1ZeroBF16, vdExp1OneBF16, vdExp1ZeroBF16, vdExp1OneBF16);
+
+                    // Final interleave and Cast to FP4
+                    AscendC::MicroAPI::Interleave(
+                        vdExp0ZeroBF16, vdExp1ZeroBF16, vdExp0ZeroBF16, vdExp1ZeroBF16);
+                    AscendC::MicroAPI::Cast<T_Y, bfloat16_t, castTrait>(
+                        vdExp0FP4, vdExp0ZeroBF16, dataMask1);
+                    AscendC::MicroAPI::Cast<T_Y, bfloat16_t, castTrait>(
+                        vdExp1FP4, vdExp1ZeroBF16, dataMask1);
+                } else {
+                    // Old path for FLOOR: bf16 domain
+                    AscendC::MicroAPI::Cast<bfloat16_t, T_X, castTraitHalf2Bf16>(
+                        vdExp0BF16, vdExp0, dataMask1);
+                    AscendC::MicroAPI::Cast<bfloat16_t, T_X, castTraitHalf2Bf16>(
+                        vdExp1BF16, vdExp1, dataMask1);
+                    AscendC::MicroAPI::Mul(
+                        vdExp0BF16, vdExp0BF16,
+                        (AscendC::MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul, dataMask1);
+                    AscendC::MicroAPI::Mul(
+                        vdExp1BF16, vdExp1BF16,
+                        (AscendC::MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul, dataMask1);
+                    AscendC::MicroAPI::Interleave(vdExp0BF16, vdExp1BF16, vdExp0BF16, vdExp1BF16);
+                    AscendC::MicroAPI::Cast<T_Y, bfloat16_t, castTrait>(vdExp0FP4, vdExp0BF16, dataMask1);
+                    AscendC::MicroAPI::Cast<T_Y, bfloat16_t, castTrait>(vdExp1FP4, vdExp1BF16, dataMask1);
                 }
-                AscendC::MicroAPI::Cast<bfloat16_t, T_X, castTraitHalf2Bf16>(vdExp0BF16, vdExp0, dataMask1);
-                AscendC::MicroAPI::Cast<bfloat16_t, T_X, castTraitHalf2Bf16>(vdExp1BF16, vdExp1, dataMask1);
-                AscendC::MicroAPI::Mul(
-                    vdExp0BF16, vdExp0BF16, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul, dataMask1);
-                AscendC::MicroAPI::Mul(
-                    vdExp1BF16, vdExp1BF16, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul, dataMask1);
-                AscendC::MicroAPI::Interleave(vdExp0BF16, vdExp1BF16, vdExp0BF16, vdExp1BF16);
-                AscendC::MicroAPI::Cast<T_Y, bfloat16_t, castTrait>(vdExp0FP4, vdExp0BF16, dataMask1);
-                AscendC::MicroAPI::Cast<T_Y, bfloat16_t, castTrait>(vdExp1FP4, vdExp1BF16, dataMask1);
             } else {
                 AscendC::MicroAPI::Mul(vdExp0, vdExp0, (AscendC::MicroAPI::RegTensor<T_X>&)halfScaleForMul, dataMask1);
                 AscendC::MicroAPI::Mul(vdExp1, vdExp1, (AscendC::MicroAPI::RegTensor<T_X>&)halfScaleForMul, dataMask1);
