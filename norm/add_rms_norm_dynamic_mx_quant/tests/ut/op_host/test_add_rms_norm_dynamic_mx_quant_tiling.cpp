@@ -130,8 +130,11 @@ TEST_F(AddRmsNormDynamicMxQuantTilingTest, add_rms_norm_dynamic_mx_quant_100)
                       .NodeOutputTd(2, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
-                           {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-06)}})
+                          {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-06)},
+                           {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                           {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                           {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(36)},
+                           {"output_rstd", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
