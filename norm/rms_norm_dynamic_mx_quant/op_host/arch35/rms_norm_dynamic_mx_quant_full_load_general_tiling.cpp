@@ -97,6 +97,7 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
     tilingData_.set_needPadN(needPadN);
     tilingData_.set_needPadScale(needPadScale);
     tilingData_.set_scaleAlg(scaleAlg_);
+    tilingData_.set_roundMode(roundMode_);
     tilingData_.set_hasInputBeta(hasInputBeta_);
     tilingData_.set_hasOutputRstd(hasOutputRstd_);
     tilingData_.set_epsilon(epsilon_);
