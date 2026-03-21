@@ -56,7 +56,6 @@ TEST_F(AddRmsNormDynamicMxQuantTest, AddRmsNormDynamicMxQuant_infer_shape_case2)
     op.UpdateInputDesc("x2", create_desc({8, 64}, ge::DT_FLOAT16));
     op.UpdateInputDesc("gamma", create_desc({64}, ge::DT_FLOAT16));
     op.UpdateInputDesc("beta", create_desc({64}, ge::DT_FLOAT16));
-    op.UpdateInputDesc("beta", create_desc({64}, ge::DT_FLOAT16));
 
     op.SetAttr("output_rstd", true);
     Runtime2TestParam param{{"output_rstd"},{},{}};
