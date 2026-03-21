@@ -141,35 +141,35 @@ public:
             transposeVarBatchForward.SetCoreNums(this->coreNums);
             transposeVarBatchForward.Process();
             
-            // if constexpr (!IsScalar) {
-            //     transposeUpdatesBatchForward.Init(updatesSrcGm, updatesDstGm, this->allUbLocal);
-            //     transposeUpdatesBatchForward.SetCoreId(&coreId);
-            //     transposeUpdatesBatchForward.SetShape(tileBatchSize, this->updatesDim0, this->updatesDim1);
-            //     transposeUpdatesBatchForward.SetCoreNums(this->coreNums);
-            //     transposeUpdatesBatchForward.Process();
-            // } else {
-            //     updatesDstGm = this->updatesGm;
-            // }
-            // transposeIndicesBatchForward.Init(indicesSrcGm, indicesDstGm, this->allUbLocal);
-            // transposeIndicesBatchForward.SetCoreId(&coreId);
-            // transposeIndicesBatchForward.SetShape(tileBatchSize, this->indicesDim0, this->indicesDim1);
-            // transposeIndicesBatchForward.SetCoreNums(this->coreNums);
-            // transposeIndicesBatchForward.Process();
-            // SyncAll();
-            // scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
-            // scatterElements.SetXInfo(this->xDim1, this->xDim0);
-            // scatterElements.SetIndicesInfo(this->indicesDim1, this->indicesDim0);
-            // scatterElements.SetUpdatesInfo(this->updatesDim1, this->updatesDim0);
-            // scatterElements.SetCoreNums(this->coreNums);
-            // scatterElements.Process();
-            // SyncAll();
-            // coreId = 0;
-            // transposeDataBatchBackward.Init(xDstGm, xSrcGm, this->allUbLocal);
-            // transposeDataBatchBackward.SetCoreId(&coreId);
-            // transposeDataBatchBackward.SetShape(tileBatchSize, this->xDim1, this->xDim0);
-            // transposeDataBatchBackward.SetCoreNums(this->coreNums);
-            // transposeDataBatchBackward.Process();
-            // SyncAll();
+            if constexpr (!IsScalar) {
+                transposeUpdatesBatchForward.Init(updatesSrcGm, updatesDstGm, this->allUbLocal);
+                transposeUpdatesBatchForward.SetCoreId(&coreId);
+                transposeUpdatesBatchForward.SetShape(tileBatchSize, this->updatesDim0, this->updatesDim1);
+                transposeUpdatesBatchForward.SetCoreNums(this->coreNums);
+                transposeUpdatesBatchForward.Process();
+            } else {
+                updatesDstGm = this->updatesGm;
+            }
+            transposeIndicesBatchForward.Init(indicesSrcGm, indicesDstGm, this->allUbLocal);
+            transposeIndicesBatchForward.SetCoreId(&coreId);
+            transposeIndicesBatchForward.SetShape(tileBatchSize, this->indicesDim0, this->indicesDim1);
+            transposeIndicesBatchForward.SetCoreNums(this->coreNums);
+            transposeIndicesBatchForward.Process();
+            SyncAll();
+            scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
+            scatterElements.SetXInfo(this->xDim1, this->xDim0);
+            scatterElements.SetIndicesInfo(this->indicesDim1, this->indicesDim0);
+            scatterElements.SetUpdatesInfo(this->updatesDim1, this->updatesDim0);
+            scatterElements.SetCoreNums(this->coreNums);
+            scatterElements.Process();
+            SyncAll();
+            coreId = 0;
+            transposeDataBatchBackward.Init(xDstGm, xSrcGm, this->allUbLocal);
+            transposeDataBatchBackward.SetCoreId(&coreId);
+            transposeDataBatchBackward.SetShape(tileBatchSize, this->xDim1, this->xDim0);
+            transposeDataBatchBackward.SetCoreNums(this->coreNums);
+            transposeDataBatchBackward.Process();
+            SyncAll();
         }
     }
 
@@ -378,45 +378,45 @@ public:
             transposeVarTileForward.SetCoreNums(this->coreNums);
             transposeVarTileForward.SetIsForward(true);
             transposeVarTileForward.Process();
-            // 转置indices
-            transposeIndicesTileForward.SetCoreId(&coreId);
-            transposeIndicesTileForward.Init(this->indicesGm, indicesDstGm, this->allUbLocal);
-            transposeIndicesTileForward.SetShape(this->indicesDim0, this->indicesDim1, i * partSize, tileSize);
-            transposeIndicesTileForward.SetCoreNums(this->coreNums);
-            transposeIndicesTileForward.SetIsForward(true);
-            transposeIndicesTileForward.Process();
+            // // 转置indices
+            // transposeIndicesTileForward.SetCoreId(&coreId);
+            // transposeIndicesTileForward.Init(this->indicesGm, indicesDstGm, this->allUbLocal);
+            // transposeIndicesTileForward.SetShape(this->indicesDim0, this->indicesDim1, i * partSize, tileSize);
+            // transposeIndicesTileForward.SetCoreNums(this->coreNums);
+            // transposeIndicesTileForward.SetIsForward(true);
+            // transposeIndicesTileForward.Process();
 
-            // 转置updates
-            if constexpr (!IsScalar) {
-                transposeUpdatesTileForward.SetCoreId(&coreId);
-                transposeUpdatesTileForward.Init(this->updatesGm, updatesDstGm, this->allUbLocal);
-                transposeUpdatesTileForward.SetShape(this->updatesDim0, this->updatesDim1, i * partSize, tileSize); // 按索引
-                transposeUpdatesTileForward.SetCoreNums(this->coreNums);
-                transposeUpdatesTileForward.SetIsForward(true);
-                transposeUpdatesTileForward.Process();
-            } else {
-                updatesDstGm = this->updatesGm;
-            }
-            SyncAll();
+            // // 转置updates
+            // if constexpr (!IsScalar) {
+            //     transposeUpdatesTileForward.SetCoreId(&coreId);
+            //     transposeUpdatesTileForward.Init(this->updatesGm, updatesDstGm, this->allUbLocal);
+            //     transposeUpdatesTileForward.SetShape(this->updatesDim0, this->updatesDim1, i * partSize, tileSize); // 按索引
+            //     transposeUpdatesTileForward.SetCoreNums(this->coreNums);
+            //     transposeUpdatesTileForward.SetIsForward(true);
+            //     transposeUpdatesTileForward.Process();
+            // } else {
+            //     updatesDstGm = this->updatesGm;
+            // }
+            // SyncAll();
             
-            // 执行scatter
-            scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
-            scatterElements.SetXInfo(tileSize, this->xDim0);
-            scatterElements.SetIndicesInfo(tileSize, this->indicesDim0);
-            scatterElements.SetUpdatesInfo(tileSize, this->updatesDim0);
-            scatterElements.SetCoreNums(this->coreNums);
-            scatterElements.Process();
-            SyncAll();
+            // // 执行scatter
+            // scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
+            // scatterElements.SetXInfo(tileSize, this->xDim0);
+            // scatterElements.SetIndicesInfo(tileSize, this->indicesDim0);
+            // scatterElements.SetUpdatesInfo(tileSize, this->updatesDim0);
+            // scatterElements.SetCoreNums(this->coreNums);
+            // scatterElements.Process();
+            // SyncAll();
             
-            // 转置回来
-            coreId = 0;
-            transposeDataTileBackward.SetCoreId(&coreId);
-            transposeDataTileBackward.Init(xDstGm, this->xGm, this->allUbLocal);
-            transposeDataTileBackward.SetShape(tileSize, this->xDim0, i * partSize, this->xDim1);
-            transposeDataTileBackward.SetCoreNums(this->coreNums);
-            transposeDataTileBackward.SetIsForward(false);
-            transposeDataTileBackward.Process();
-            SyncAll();
+            // // 转置回来
+            // coreId = 0;
+            // transposeDataTileBackward.SetCoreId(&coreId);
+            // transposeDataTileBackward.Init(xDstGm, this->xGm, this->allUbLocal);
+            // transposeDataTileBackward.SetShape(tileSize, this->xDim0, i * partSize, this->xDim1);
+            // transposeDataTileBackward.SetCoreNums(this->coreNums);
+            // transposeDataTileBackward.SetIsForward(false);
+            // transposeDataTileBackward.Process();
+            // SyncAll();
         }
 
     }
