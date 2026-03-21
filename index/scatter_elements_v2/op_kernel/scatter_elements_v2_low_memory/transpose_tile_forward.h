@@ -230,6 +230,7 @@ protected:
             auto tasks = colSize / blockNums;
             auto leftTasks = colSize % blockNums;
             uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
+            
 
             for (int32_t i = 0; i <= tasks; i++) {
                 if (i == tasks && leftTasks == 0) {
@@ -242,14 +243,16 @@ protected:
                 Gather(this->srcUbLocal[startDst], this->dstUbLocal[startSrc], this->gatherIndicesLocal, 0, dataNums);
                 PipeBarrier<PIPE_V>();
             }
-
+            auto temp = this->dstUbLocal;
+            this->dstUbLocal = this->srcUbLocal;
+            this->srcUbLocal = temp;
             PIPE_V_S();
         }
 
         LocalTensor<Q> srcLocalQ;
         if constexpr (!std::is_same<U, Q>::value) {
-            auto srcLocalU = this->srcUbLocal.template ReinterpretCast<U>();
-            srcLocalQ = this->dstUbLocal.template ReinterpretCast<Q>();
+            auto srcLocalU = this->dstUbLocal.template ReinterpretCast<U>();
+            srcLocalQ = this->srcUbLocal.template ReinterpretCast<Q>();
             if constexpr (!std::is_same<Q, bool>::value) {
                 Cast(srcLocalQ, srcLocalU, RoundMode::CAST_RINT, colSize * rowSize);
             } else {
@@ -257,7 +260,7 @@ protected:
             }
             PIPE_V_S();
         } else {
-            srcLocalQ = this->srcUbLocal;
+            srcLocalQ = this->dstUbLocal;
         }
 
         DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(colSize * rowSize * sizeof(Q)), 0, 0, 0};
