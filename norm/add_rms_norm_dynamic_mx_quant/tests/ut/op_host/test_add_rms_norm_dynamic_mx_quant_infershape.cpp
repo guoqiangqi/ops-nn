@@ -29,7 +29,7 @@ protected:
     }
 };
 
-TEST_F(AddRmsNormDynamicMxQuantTest, AddRmsNormDynamicMxQuant_infer_shape)
+TEST_F(AddRmsNormDynamicMxQuantTest, AddRmsNormDynamicMxQuant_infer_shape_case1)
 {
     ge::op::AddRmsNormDynamicMxQuant op;
     op.UpdateInputDesc("x1", create_desc({8, 64}, ge::DT_FLOAT16));
@@ -47,5 +47,31 @@ TEST_F(AddRmsNormDynamicMxQuantTest, AddRmsNormDynamicMxQuant_infer_shape)
     EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_y_shape);
     EXPECT_EQ(output_x_desc.GetShape().GetDims(), expected_y_shape);
     EXPECT_EQ(output_mxscale_desc.GetShape().GetDims(), expected_mxscale_shape);
+}
 
+TEST_F(AddRmsNormDynamicMxQuantTest, AddRmsNormDynamicMxQuant_infer_shape_case2)
+{
+    ge::op::AddRmsNormDynamicMxQuant op;
+    op.UpdateInputDesc("x1", create_desc({8, 64}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("x2", create_desc({8, 64}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("gamma", create_desc({64}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("beta", create_desc({64}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("beta", create_desc({64}, ge::DT_FLOAT16));
+
+    op.SetAttr("output_rstd", true);
+    Runtime2TestParam param{{"output_rstd"},{},{}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+
+    auto output_y_desc = op.GetOutputDesc(0);
+    auto output_x_desc = op.GetOutputDesc(1);
+    auto output_mxscale_desc = op.GetOutputDesc(2);
+    auto output_rstd_desc = op.GetOutputDesc(3);
+    std::vector<int64_t> expected_y_shape = {8, 64};
+    std::vector<int64_t> expected_mxscale_shape = {8, 1, 2};
+    std::vector<int64_t> expected_rstd_shape = {8, 1};
+    EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_y_shape);
+    EXPECT_EQ(output_x_desc.GetShape().GetDims(), expected_y_shape);
+    EXPECT_EQ(output_mxscale_desc.GetShape().GetDims(), expected_mxscale_shape);
+    EXPECT_EQ(output_mxscale_desc.GetShape().GetDims(), expected_mxscale_shape);
+    EXPECT_EQ(output_rstd_desc.GetShape().GetDims(), expected_rstd_shape);
 }

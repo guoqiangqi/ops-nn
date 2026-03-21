@@ -73,8 +73,9 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     if (IsUnknownRank(*x1Shape) || IsUnknownRank(*gammaShape)) {
         SetUnknownRank(*mxscaleShape);
         // rstd (optional)
-        gert::Shape* rstdShape = context->GetOutputShape(RSTD_IDX);
-        if (rstdShape != nullptr) {
+        if (rstd_enable) {
+            gert::Shape* rstdShape = context->GetOutputShape(RSTD_IDX);
+            OP_CHECK_NULL_WITH_CONTEXT(context, rstdShape);
             SetUnknownRank(*rstdShape);
         }
         OP_LOGI(context, "End InferShape with unknown rank.");
