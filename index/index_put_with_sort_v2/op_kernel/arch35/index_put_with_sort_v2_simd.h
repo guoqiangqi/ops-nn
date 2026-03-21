@@ -354,7 +354,7 @@ template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, t
 __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::GetComputeRangeIdx(
     IDX_TYPE &startIdx, IDX_TYPE &endIdx, IDX_TYPE &indexValue) 
 {
-    IDX_TYPE afterIdx = (blockId_ * TWO + ONE) * indexBlockNum_;
+    IDX_TYPE afterIdx = (blockRow_ * TWO + ONE) * indexBlockNum_;
     if (indexSumWsGm_(afterIdx) == -1){ // 当前核本身没有起始点
         return;
     }
@@ -451,7 +451,7 @@ __aicore__ inline void EventMsg() {
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
 __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::ProcessSecondStep(void)
 {
-    if (GetBlockIdx() >= tilingData_->rowUseCoreNum) {
+    if (GetBlockIdx() >= blockNum_) {
         return;
     }
     pipe_->Reset(); //
@@ -467,9 +467,16 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     }
     LocalTensor<CAST_TYPE> castLocal = valueCastBuff_.Get<CAST_TYPE>();
     Duplicate(castLocal, (CAST_TYPE)0, tilingData_->nonIndexedDimSize);
-    for (int32_t i = 0; i < tilingData_->colLoop; i++) {
-        int64_t colOffset = i * tilingData_->ubFactor;
-        int64_t curUbFactor = (i == tilingData_->colLoop -1) ? tilingData_->ubTailFactor : tilingData_->ubFactor;
+    int64_t curCoreProcessColCount = (blockCol_ == tilingData_->colUseCoreNum - 1) ? 
+        tilingData_->colTailBlockFactor : tilingData_->colBlockFactor;
+
+    int64_t colFactor = (curCoreProcessColCount >= tilingData_->ubFactor) ? tilingData_->ubFactor: curCoreProcessColCount;
+    int64_t colLoopNum = ops::CeilDiv(curCoreProcessColCount, colFactor);
+    int64_t colTailFactor = curCoreProcessColCount - (colLoopNum - ONE) * colFactor;
+
+    for (int32_t i = 0; i < colLoopNum; i++) {
+        int64_t colOffset = blockCol_ * tilingData_->colBlockFactor + i * colFactor;
+        int64_t curUbFactor = (i == colLoopNum -1) ? colTailFactor : colFactor;
         for (IDX_TYPE idx = startIdx; idx >=0 && idx <= endIdx; idx++) {
             if (indexSumWsGm_(idx * indexBlockNum_) == -1) {
                 continue;
@@ -478,7 +485,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
             GetSumValueStep2(colOffset, curUbFactor);
         }
 
-        int64_t outLineOffset = indexValue * tilingData_->nonIndexedDimSize + colOffset;
+        int64_t outLineOffset = indexValue  + colOffset;
         if constexpr (IS_CAST) {
             CastSumValueStep2(colOffset, curUbFactor);
             LocalTensor<SELF_TYPE> valueLocal = valueSumQue_.DeQue<SELF_TYPE>();
