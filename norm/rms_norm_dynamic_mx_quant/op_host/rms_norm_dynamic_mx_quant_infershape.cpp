@@ -60,31 +60,28 @@ graphStatus InferShapeForRmsNormDynamicMxQuant(gert::InferShapeContext* context)
     gert::Shape* mxScaleShape = context->GetOutputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, mxScaleShape);
 
-    gert::Shape* rstdShape = context->GetOutputShape(2);
-
     OP_CHECK_IF(
         xShape->GetDimNum() < 1 || xShape->GetDimNum() > MAX_DIM_NUM,
         OP_LOGE(context->GetNodeName(), "Input x rank[%lu] should be in [1, 8].", xShape->GetDimNum()),
         return ge::GRAPH_FAILED);
 
+        auto attrsPtr = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
+    const bool* outputRstd = attrsPtr_ > GetAttrPointer<bool>(4);
+
     if (Ops::Base::IsUnknownRank(*xShape)) {
         OP_LOGD(context->GetNodeName(), "x shape is UnknownRank, set y, mxScale, rstd shape to (-2, )");
         Ops::Base::SetUnknownRank(*yShape);
         Ops::Base::SetUnknownRank(*mxScaleShape);
-        if (rstdShape != nullptr) {
+        if (* outputRstd) {
             Ops::Base::SetUnknownRank(*rstdShape);
         }
         return ge::GRAPH_SUCCESS;
     }
 
     *yShape = *xShape;
-
-    auto attrsPtr = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
     size_t dim = xShape->GetDimNum() - 1;
-
     int64_t blockSz = MX_BLOCK_SIZE;
-
     int64_t dimSize = 0;
     if (xShape->GetDim(dim) == UNKNOWN_DIM_VALUE_) {
         dimSize = UNKNOWN_DIM_VALUE_;
@@ -97,7 +94,10 @@ graphStatus InferShapeForRmsNormDynamicMxQuant(gert::InferShapeContext* context)
     mxScaleShape->SetDim(dim, dimSize);
     mxScaleShape->AppendDim(ALIGN_NUM);
 
-    if (rstdShape != nullptr) {
+
+    if (*outputRstd) {
+        gert::Shape* rstdShape = context->GetOutputShape(2);
+        OP_CHECK_NULL_WITH_CONTEXT(context, rstdShape);
         *rstdShape = *xShape;
         for (size_t i = dim; i < rstdShape->GetDimNum(); i++) {
             rstdShape->SetDim(i, 1);
