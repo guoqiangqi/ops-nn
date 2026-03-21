@@ -234,16 +234,36 @@ public:
             DataCopyPad(rstdGm_[rstdOffset], rstdLocal, copyOutParamsRstd);
         }
 
-        if (tilingData_->roundMode == MODE_RINT) {
-            ComputeYAndQuant<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
-                xLocal, gammaLocal_, betaLocal_, rstdLocal, curM, xOffset, mxScaleOffset);
-        } else if (tilingData_->roundMode == MODE_ROUND) {
-            ComputeYAndQuant<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
-                xLocal, gammaLocal_, betaLocal_, rstdLocal, curM, xOffset, mxScaleOffset);
-        } else if (tilingData_->roundMode == MODE_FLOOR) {
-            ComputeYAndQuant<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
-                xLocal, gammaLocal_, betaLocal_, rstdLocal, curM, xOffset, mxScaleOffset);
+        LocalTensor<T_X> yLocal = yBuffer_.Get<T_X>();
+        if (tilingData_->needPadN) {
+            if (tilingData_->hasInputBeta) {
+                ComputeYWithPad<true>(xLocal, gammaLocal_, betaLocal_, rstdLocal, yLocal, curM);
+            } else {
+                ComputeYWithPad<false>(xLocal, gammaLocal_, betaLocal_, rstdLocal, yLocal, curM);
+            }
+        } else {
+            if (tilingData_->hasInputBeta) {
+                ComputeY<true>(xLocal, gammaLocal_, betaLocal_, rstdLocal, yLocal, curM);
+            } else {
+                ComputeY<false>(xLocal, gammaLocal_, betaLocal_, rstdLocal, yLocal, curM);
+            }
         }
+
+#if (__NPU_ARCH__ == 3510)
+        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+#endif
+
+        if (tilingData_->roundMode == MODE_RINT) {
+            ComputeMxQuantAndOutput<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(yLocal, curM, xOffset, mxScaleOffset);
+        } else if (tilingData_->roundMode == MODE_ROUND) {
+            ComputeMxQuantAndOutput<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(yLocal, curM, xOffset, mxScaleOffset);
+        } else if (tilingData_->roundMode == MODE_FLOOR) {
+            ComputeMxQuantAndOutput<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(yLocal, curM, xOffset, mxScaleOffset);
+        }
+
+#if (__NPU_ARCH__ == 3510)
+        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode_);
+#endif
 
         xInQueue_.FreeTensor(xLocal);
         rstdOutQueue_.FreeTensor(rstdLocal);
@@ -656,35 +676,6 @@ public:
                 StoreTensorForDtypeT(yLocalUbAddr, yRegLast, pregLastLoopMask, yLastOffset);
             }
         }
-    }
-
-    template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
-    __aicore__ inline void ComputeYAndQuant(
-        LocalTensor<T_X> xLocal, LocalTensor<T_GAMMA> gammaLocal, LocalTensor<T_GAMMA> betaLocal,
-        LocalTensor<float> rstdLocal, int64_t curM, int64_t xOffset, int64_t mxScaleOffset)
-    {
-        LocalTensor<T_X> yLocal = yBuffer_.Get<T_X>();
-        if (tilingData_->needPadN) {
-            if (tilingData_->hasInputBeta) {
-                ComputeYWithPad<true>(xLocal, gammaLocal, betaLocal, rstdLocal, yLocal, curM);
-            } else {
-                ComputeYWithPad<false>(xLocal, gammaLocal, betaLocal, rstdLocal, yLocal, curM);
-            }
-        } else {
-            if (tilingData_->hasInputBeta) {
-                ComputeY<true>(xLocal, gammaLocal, betaLocal, rstdLocal, yLocal, curM);
-            } else {
-                ComputeY<false>(xLocal, gammaLocal, betaLocal, rstdLocal, yLocal, curM);
-            }
-        }
-
-#if (__NPU_ARCH__ == 3510)
-        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
-#endif
-        ComputeMxQuantAndOutput<toBf16RoundMode, roundMode>(yLocal, curM, xOffset, mxScaleOffset);
-#if (__NPU_ARCH__ == 3510)
-        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode_);
-#endif
     }
 
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
