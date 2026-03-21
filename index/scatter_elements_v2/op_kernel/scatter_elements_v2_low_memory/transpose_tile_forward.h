@@ -291,11 +291,11 @@ protected:
             }
         }
 
-        // if (rowLength == rowSize && this->isForward) {
-        //     // 前向，hight小的尾块，转连续再copy
-        //     this->StoreDataToGmContinuous(dstOffset, rowSize, colSize);
-        //     return;
-        // }
+        if (rowLength == rowSize && this->isForward) {
+            // 前向，hight小的尾块，转连续再copy
+            this->StoreDataToGmContinuous(dstOffset, rowSize, colSize);
+            return;
+        }
 
         uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
         LocalTensor<Q> srcLocalQ;
