@@ -53,8 +53,8 @@ private:
     
     __aicore__ inline void GetComputeRangeIdx(IDX_TYPE &startIdx, IDX_TYPE &endIdx, IDX_TYPE &indexValue) ;
     __aicore__ inline void CopyInValueFromWs(int64_t offset, int64_t dataLen);
-    __aicore__ inline void GetSumValueStep2(int64_t offset, int64_t dataLen);
-    __aicore__ inline void CastSumValueStep2(int64_t offset, int64_t dataLen);
+    __aicore__ inline void GetSumValueStep2(int64_t dataLen);
+    __aicore__ inline void CastSumValueStep2(int64_t dataLen);
     
 private:
     TPipe *pipe_;
@@ -385,7 +385,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
 }
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
-__aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::GetSumValueStep2(int64_t offset, int64_t dataLen) {
+__aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::GetSumValueStep2(int64_t dataLen) {
     LocalTensor<CAST_TYPE> valueLocal = valueQue_.DeQue<CAST_TYPE>();
     __local_mem__ CAST_TYPE* valueAddr = (__ubuf__ CAST_TYPE*)valueLocal.GetPhyAddr();
     LocalTensor<CAST_TYPE> valueSumLocal = valueCastBuff_.Get<CAST_TYPE>();
@@ -401,7 +401,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
         AscendC::MicroAPI::MaskReg valueMaskReg;
         for (uint16_t i = 0; i < loopCnt; i++) {
             valueMaskReg = AscendC::MicroAPI::UpdateMask<CAST_TYPE>(maskCount);
-            auto addrOfst = i * vfLen + offset;
+            auto addrOfst = i * vfLen;
             DataCopy(valueReg, valueAddr + addrOfst);
             DataCopy(sumReg, valueSumAddr + addrOfst);
             if constexpr(IsSameType<SELF_TYPE, bool>::value) {
@@ -416,7 +416,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
 }
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
-__aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::CastSumValueStep2(int64_t offset, int64_t dataLen) {
+__aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::CastSumValueStep2(int64_t dataLen) {
     LocalTensor<CAST_TYPE> valueSumLocal = valueCastBuff_.Get<CAST_TYPE>();
     __local_mem__ CAST_TYPE* valueSumAddr = (__ubuf__ CAST_TYPE*)valueSumLocal.GetPhyAddr();
     LocalTensor<SELF_TYPE> valueResult = valueSumQue_.AllocTensor<SELF_TYPE>();
@@ -432,7 +432,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
         AscendC::MicroAPI::MaskReg valueMaskReg;
         for (uint16_t i = 0; i < loopCnt; i++) {
             valueMaskReg = AscendC::MicroAPI::UpdateMask<CAST_TYPE>(maskCount);
-            auto addrOfst = i * vfLen + offset;
+            auto addrOfst = i * vfLen;
             DataCopy(valueSumReg, valueSumAddr + addrOfst);
             AscendC::MicroAPI::Cast<SELF_TYPE, CAST_TYPE, castTraitFloatTo16>(valueResultReg, valueSumReg, valueMaskReg);
             DataCopy(valueResultAddr + addrOfst, valueResultReg, valueMaskReg);
@@ -465,8 +465,6 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     if (indexValue == -1) {
         return;
     }
-    LocalTensor<CAST_TYPE> castLocal = valueCastBuff_.Get<CAST_TYPE>();
-    Duplicate(castLocal, (CAST_TYPE)0, tilingData_->nonIndexedDimSize);
     int64_t curCoreProcessColCount = (blockCol_ == tilingData_->colUseCoreNum - 1) ? 
         tilingData_->colTailBlockFactor : tilingData_->colBlockFactor;
 
@@ -475,6 +473,8 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     int64_t colTailFactor = curCoreProcessColCount - (colLoopNum - ONE) * colFactor;
 
     for (int32_t i = 0; i < colLoopNum; i++) {
+        LocalTensor<CAST_TYPE> castLocal = valueCastBuff_.Get<CAST_TYPE>();
+        Duplicate(castLocal, (CAST_TYPE)0, tilingData_->nonIndexedDimSize);
         int64_t colOffset = blockCol_ * tilingData_->colBlockFactor + i * colFactor;
         int64_t curUbFactor = (i == colLoopNum -1) ? colTailFactor : colFactor;
         for (IDX_TYPE idx = startIdx; idx >=0 && idx <= endIdx; idx++) {
@@ -482,12 +482,12 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
                 continue;
             }
             CopyInValueFromWs(idx * valueTmpCols_ + colOffset, curUbFactor);
-            GetSumValueStep2(colOffset, curUbFactor);
+            GetSumValueStep2(curUbFactor);
         }
 
         int64_t outLineOffset = indexValue  + colOffset;
         if constexpr (IS_CAST) {
-            CastSumValueStep2(colOffset, curUbFactor);
+            CastSumValueStep2(curUbFactor);
             LocalTensor<SELF_TYPE> valueLocal = valueSumQue_.DeQue<SELF_TYPE>();
             DataCopyExtParams outParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(curUbFactor * sizeof(SELF_TYPE)), 0, 0, 0 };
             DataCopyPad(outputGm_[outLineOffset], valueLocal, outParams);
