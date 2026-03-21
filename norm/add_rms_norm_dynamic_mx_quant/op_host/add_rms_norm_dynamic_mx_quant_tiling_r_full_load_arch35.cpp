@@ -113,6 +113,9 @@ ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::SetTilingParams()
 
 bool AddRmsNormDynamicMxQuantRFullLoadTiling::IsCapable()
 {
+    if (yDtype_ != ge::DT_FLOAT8_E4M3FN || yDtype_ != ge::DT_FLOAT8_E5M2) {
+        return false;
+    }
     return true;
 }
 
