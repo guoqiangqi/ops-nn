@@ -104,4 +104,11 @@ __aicore__ inline void CastSumValue ( __local_mem__ SELF_TYPE* valueSumAddr, __l
     }
 } 
 
+template <AscendC::HardEvent VAR_T>
+__aicore__ inline void EventMsg() {
+    event_t event = static_cast<event_t>(GetTPipePtr()->FetchEventID(VAR_T));
+    SetFlag<VAR_T>(event);
+    WaitFlag<VAR_T>(event);
+}
+
 #endif
