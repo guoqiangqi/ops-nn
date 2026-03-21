@@ -580,6 +580,20 @@ bool MatmulV3BaseTiling::NeedNd2NzVnchw(uint64_t outerSize, uint64_t innerSize, 
     return false;
 }
 
+ge::graphStatus MatmulV3BaseTiling::SelectNZTiling() 
+{ 
+    if (args_.bFormat == ge::FORMAT_FRACTAL_NZ && args_.bType != ge::DT_FLOAT) { 
+        if (tilingSelect_ == TilingCalcSelect::ALL) { 
+            tilingSelect_ = TilingCalcSelect::BASE; 
+        } else if (tilingSelect_ != TilingCalcSelect::BASE) { 
+            OP_LOGE(args_.opName, "weightNz don't support this tiling select yet."); 
+            return ge::GRAPH_FAILED; 
+        } 
+    } 
+
+    return ge::GRAPH_SUCCESS; 
+} 
+
 void MatmulV3BaseTiling::CalL1Tiling()
 {
     if (!compileInfo_.supportL0c2out) {
@@ -703,6 +717,8 @@ ge::graphStatus MatmulV3BaseTiling::DoOpTiling()
         }
         return ge::GRAPH_SUCCESS;
     }
+    OP_TILING_CHECK(SelectNZTiling() != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(args_.opName, "invalid tiling select"), 
+        return ge::GRAPH_FAILED);   
     DoBasicTiling();
     OptimizeBasicKernelStepK();
     SetNd2NzInfo();
