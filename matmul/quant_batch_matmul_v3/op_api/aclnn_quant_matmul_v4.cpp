@@ -462,7 +462,7 @@ static inline bool CheckFormat(TupleTensor mandatoryTensors, TupleOptional optio
     auto x2StorageFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(x2->GetStorageFormat()));
     bool formatValid = ((x1StorageFormat == op::Format::FORMAT_ND) ||
                         (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P &&
-                         pertokenScale != nullptr && x1StorageFormat == op::Format::FORMAT_FRACTAL_NZ)) &&
+                         pertokenScaleOptional != nullptr && x1StorageFormat == op::Format::FORMAT_FRACTAL_NZ)) &&
                        (x2StorageFormat == op::Format::FORMAT_ND || x2StorageFormat == op::Format::FORMAT_FRACTAL_NZ) &&
                        scale->GetStorageFormat() == op::Format::FORMAT_ND;
     if (offset != nullptr) {
