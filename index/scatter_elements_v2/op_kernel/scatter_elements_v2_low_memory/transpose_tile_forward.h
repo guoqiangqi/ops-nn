@@ -198,51 +198,51 @@ protected:
     }
 
     __aicore__ inline void DoTranspose(uint32_t rowSize, uint32_t colSize) {
-        // if (this->isForward && this->isSpecial) {
-        //     uint32_t rowsAligned = (rowSize + 32 - 1) / 32 * 32;
-        //     uint32_t multiple = BASE_TILE_SIZE / rowsAligned;
-        //     if (colSize == BASE_TILE_SIZE * multiple) {
-        //         //正向，列分块，且rows <= 128, 且是整块
-        //         Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);
-        //         PipeBarrier<PIPE_V>();
-        //         Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);
-        //         return;
-        //     }
-        // }
-        // if ((!this->isForward) && this->isSpecial) {
-        //     uint32_t colsAligned = (colSize + 32 - 1) / 32 * 32;
-        //     uint32_t multiple = BASE_TILE_SIZE / colsAligned;
-        //     if (rowSize == BASE_TILE_SIZE * multiple) {
-        //         // 反向，行分块且cols <= 128，且是整块
-        //         Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);
-        //         PipeBarrier<PIPE_V>();
-        //         Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);   
-        //         return;
-        //     }
-        // }
+        if (this->isForward && this->isSpecial) {
+            uint32_t rowsAligned = (rowSize + 32 - 1) / 32 * 32;
+            uint32_t multiple = BASE_TILE_SIZE / rowsAligned;
+            if (colSize == BASE_TILE_SIZE * multiple) {
+                //正向，列分块，且rows <= 128, 且是整块
+                Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);
+                PipeBarrier<PIPE_V>();
+                Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);
+                return;
+            }
+        }
+        if ((!this->isForward) && this->isSpecial) {
+            uint32_t colsAligned = (colSize + 32 - 1) / 32 * 32;
+            uint32_t multiple = BASE_TILE_SIZE / colsAligned;
+            if (rowSize == BASE_TILE_SIZE * multiple) {
+                // 反向，行分块且cols <= 128，且是整块
+                Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);
+                PipeBarrier<PIPE_V>();
+                Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);   
+                return;
+            }
+        }
 
-        if (this->isForward && this->rows <= 128 && rowSize == this->rows) {	 
-             uint32_t rowsAligned = (rowSize + 32 - 1) / 32 * 32;	 
-             uint32_t multiple = BASE_TILE_SIZE / rowsAligned;	 
-             if (colSize == BASE_TILE_SIZE * multiple) {	 
-                 Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);	 
-                 PipeBarrier<PIPE_V>();	 
-                 Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);	 
-                 return;	 
-             }	 
-         }	 
+        // if (this->isForward && this->rows <= 128 && rowSize == this->rows) {	 
+        //      uint32_t rowsAligned = (rowSize + 32 - 1) / 32 * 32;	 
+        //      uint32_t multiple = BASE_TILE_SIZE / rowsAligned;	 
+        //      if (colSize == BASE_TILE_SIZE * multiple) {	 
+        //          Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);	 
+        //          PipeBarrier<PIPE_V>();	 
+        //          Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);	 
+        //          return;	 
+        //      }	 
+        //  }	 
  
  
-         if (!this->isForward && this->cols <= 128 && colSize == this->cols) {	 
-             uint32_t colsAligned = (colSize + 32 - 1) / 32 * 32;	 
-             uint32_t multiple = BASE_TILE_SIZE / colsAligned;	 
-             if (rowSize == BASE_TILE_SIZE * multiple) {	 
-                 Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);	 
-                 PipeBarrier<PIPE_V>();	 
-                 Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);   	 
-                 return;	 
-             }	 
-         }
+        //  if (!this->isForward && this->cols <= 128 && colSize == this->cols) {	 
+        //      uint32_t colsAligned = (colSize + 32 - 1) / 32 * 32;	 
+        //      uint32_t multiple = BASE_TILE_SIZE / colsAligned;	 
+        //      if (rowSize == BASE_TILE_SIZE * multiple) {	 
+        //          Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);	 
+        //          PipeBarrier<PIPE_V>();	 
+        //          Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);   	 
+        //          return;	 
+        //      }	 
+        //  }
 
         uint32_t colSizeAligned = (colSize + 32 - 1) / 32 * 32;
         uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
