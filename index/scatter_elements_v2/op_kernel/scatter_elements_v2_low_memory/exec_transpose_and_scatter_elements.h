@@ -377,7 +377,7 @@ public:
             transposeVarTileForward.SetShape(this->xDim0, this->xDim1, i * partSize, tileSize);
             transposeVarTileForward.SetCoreNums(this->coreNums);
             transposeVarTileForward.SetIsForward(true);
-            // transposeVarTileForward.Process();
+            transposeVarTileForward.Process();
             // // 转置indices
             // transposeIndicesTileForward.SetCoreId(&coreId);
             // transposeIndicesTileForward.Init(this->indicesGm, indicesDstGm, this->allUbLocal);
