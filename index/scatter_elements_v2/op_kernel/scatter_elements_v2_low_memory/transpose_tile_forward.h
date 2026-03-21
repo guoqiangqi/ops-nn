@@ -431,22 +431,22 @@ private:
         uint32_t colTileSize = BASE_TILE_SIZE;
         uint32_t rowTileSize = BASE_TILE_SIZE;
         // rows少，colTileSize变大
-        uint32_t taskRowsAligned = (taskRows + 32 - 1) / 32 * 32;
-        uint32_t multiple = BASE_TILE_SIZE / taskRowsAligned;
-        multiple = multiple > 0 ? multiple : 1;
-        colTileSize = colTileSize * multiple;
-        rowTileSize = rowTileSize / multiple;
+        // uint32_t taskRowsAligned = (taskRows + 32 - 1) / 32 * 32;
+        // uint32_t multiple = BASE_TILE_SIZE / taskRowsAligned;
+        // multiple = multiple > 0 ? multiple : 1;
+        // colTileSize = colTileSize * multiple;
+        // rowTileSize = rowTileSize / multiple;
 
         uint32_t colBlocks = taskCols / colTileSize;
         uint32_t colLeft = taskCols % colTileSize;
         uint32_t rowBlocks = taskRows / rowTileSize;
         uint32_t rowLeft = taskRows % rowTileSize;
         
-        if (this->rows <= 128 && taskRows == this->rows && colBlocks > 0) {
-            this->ReadTransposeOffset();
-        } else {
-            this->ReadPadOffset();
-        }
+        // if (this->rows <= 128 && taskRows == this->rows && colBlocks > 0) {
+        //     this->ReadTransposeOffset();
+        // } else {
+        //     this->ReadPadOffset();
+        // }
         
         for (uint32_t rowBlockIdx = 0; rowBlockIdx <= rowBlocks; rowBlockIdx++) {
             if (rowBlockIdx == rowBlocks && rowLeft == 0) {
@@ -458,9 +458,9 @@ private:
                     break;
                 }
                 uint32_t colSize = (colBlockIdx == colBlocks ? colLeft : colTileSize);
-                if (colBlockIdx == colBlocks) {
-                    this->ReadPadOffset();
-                }
+                // if (colBlockIdx == colBlocks) {
+                //     this->ReadPadOffset();
+                // }
 
                 uint32_t srcOffset = ((startRow + rowBlockIdx * rowTileSize) * this->cols + this->tileStartCol + startCol + colBlockIdx * colTileSize);
                 uint32_t dstOffset = ((startCol + colBlockIdx * colTileSize) * this->rows + rowBlockIdx * rowTileSize + startRow);
