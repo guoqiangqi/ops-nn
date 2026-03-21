@@ -19,12 +19,13 @@ namespace optiling {
 // AIC和AIV核数量常量
 constexpr uint32_t AIC_CORE_NUM = 24;
 constexpr uint32_t AIV_CORE_NUM = 48;
+// constexpr int64_t BASE_M = 128;
 constexpr int64_t BASE_M = 128;
+constexpr int64_t LOOP_BASE_M = 6;
 constexpr int64_t BASE_K = 256;
 constexpr int64_t MAX_K_NO_SPLIT = 384;
 
 // AIV核处理常量
-constexpr uint32_t VEC_BASE_M = 64;  // vecbaseM = baseM / 2
 
 struct ConvRotQuantCompileInfo {
     uint64_t aicNum{0UL};
@@ -45,6 +46,7 @@ BEGIN_TILING_DATA_DEF(ConvRotQuantTilingData)
     TILING_DATA_FIELD_DEF(int32_t, totalBaseMBlocks);
     TILING_DATA_FIELD_DEF(int32_t, loopM);
     TILING_DATA_FIELD_DEF(int8_t, dstType);
+    TILING_DATA_FIELD_DEF(int64_t, BASE_M);
 
     // AIC核参数
     TILING_DATA_FIELD_DEF(int32_t, numBlocks);
@@ -57,6 +59,8 @@ BEGIN_TILING_DATA_DEF(ConvRotQuantTilingData)
 
     // AIV核参数
     TILING_DATA_FIELD_DEF(uint32_t, vecbaseM);
+    TILING_DATA_FIELD_DEF(uint32_t, vecloopM);
+    TILING_DATA_FIELD_DEF(uint32_t, multiRowNumHeadCore);
     TILING_DATA_FIELD_DEF(uint32_t, headCoreNum);
     TILING_DATA_FIELD_DEF(uint32_t, rowPerHeadCore);
     TILING_DATA_FIELD_DEF(uint32_t, rowPerTailCore);

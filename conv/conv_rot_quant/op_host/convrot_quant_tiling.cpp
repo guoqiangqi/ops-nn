@@ -103,13 +103,14 @@ void ConvRotQuantTilingClass::FillTilingData()
 
     // vecbaseM = BASE_M / 2 = 64
     uint32_t vecbaseM = BASE_M / 2;
+    uint32_t vecloopM = 1;
 
     // 按M轴切分，每个AIV核处理vecbaseM行
-    uint32_t loopM = CeilDiv<uint32_t>(static_cast<uint32_t>(M_), BASE_M);
+    uint32_t loopM = CeilDiv<uint32_t>(static_cast<uint32_t>(M_), LOOP_BASE_M);
 
     // 计算每个AIV核处理的循环次数和行数
     uint32_t loopPerHeadCore = CeilDiv<uint32_t>(loopM, aicCoreNum);
-    uint32_t rowPerHeadCore = loopPerHeadCore * BASE_M;
+    uint32_t rowPerHeadCore = loopPerHeadCore * LOOP_BASE_M;
 
     // 计算实际使用的AIV核数
     uint32_t usedCoreNum = CeilDiv<uint32_t>(loopM, loopPerHeadCore);
@@ -121,11 +122,13 @@ void ConvRotQuantTilingClass::FillTilingData()
 
     // 设置AIV核参数
     tilingData.set_vecbaseM(vecbaseM);
+    tilingData.set_vecloopM(vecloopM);
     tilingData.set_headCoreNum(headCoreNum);
     tilingData.set_rowPerHeadCore(rowPerHeadCore);
     tilingData.set_rowPerTailCore(rowPerTailCore);
     tilingData.set_loopPerHeadCore(loopPerHeadCore);
     tilingData.set_loopPerTailCore(loopPerTailCore);
+    tilingData.set_multiRowNumHeadCore(LOOP_BASE_M);
 
     if (compileInfoPtr != nullptr) {
         tilingData.set_ubSize(static_cast<uint32_t>(compileInfoPtr->ubSize));
@@ -137,6 +140,7 @@ void ConvRotQuantTilingClass::FillTilingData()
     tilingData.set_totalBaseMBlocks(loopM);
     tilingData.set_loopM(loopM);
     tilingData.set_dstType((yDtype_ == ge::DataType::DT_INT4) ? 1 : 0);
+    tilingData.set_BASE_M(BASE_M);
 
     // AIC核参数
     tilingData.set_aicCoreNum(usedCoreNum);
@@ -167,7 +171,7 @@ ge::graphStatus ConvRotQuantTilingClass::DoMatmulTiling()
     matmul_tiling::MatmulApiTiling mmTiling;
     mmTiling.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_BF16);
     mmTiling.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_BF16);
-    mmTiling.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_FLOAT);
+    mmTiling.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_BF16);
 
     // 每个AIC核处理一个完整的BASE_M块
     int32_t rowsPerCore = tilingData.get_rowsPerCore();
@@ -181,6 +185,16 @@ ge::graphStatus ConvRotQuantTilingClass::DoMatmulTiling()
         OP_LOGE(tilingContext->GetNodeName(), "Matmul GetTiling failed.");
         return ge::GRAPH_FAILED;
     }
+
+    tilingData.matmulTiling.set_dbL0C(2);
+    // tilingData.matmulTiling.set_dbL0A(1);
+    // tilingData.matmulTiling.set_dbL0B(1);
+    // tilingData.matmulTiling.set_stepKa(1);  // 4: L1中左矩阵单次搬运基于baseK的4倍数据
+    // tilingData.matmulTiling.set_stepKb(1);  // 4: L1中右矩阵单次搬运基于baseK的4倍数据
+    // tilingData.matmulTiling.set_depthA1(1);  // 8: stepKa的两倍，开启double buffer
+    // tilingData.matmulTiling.set_depthB1(1);  // 8: stepKb的两倍，开启double buffer
+    // tilingData.matmulTiling.set_stepM(1);
+    // tilingData.matmulTiling.set_stepN(1);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -203,6 +217,7 @@ void ConvRotQuantTilingClass::PrintTilingData()
     OP_LOGD(tilingContext->GetNodeName(), "--- AIV Core Parameters ---");
     OP_LOGD(tilingContext->GetNodeName(), "aivCoreNum:     [%d]", tilingData.get_aivCoreNum());
     OP_LOGD(tilingContext->GetNodeName(), "vecbaseM:       [%d]", tilingData.get_vecbaseM());
+    OP_LOGD(tilingContext->GetNodeName(), "vecloopM:       [%d]", tilingData.get_vecloopM());
     OP_LOGD(tilingContext->GetNodeName(), "headCoreNum:    [%d]", tilingData.get_headCoreNum());
     OP_LOGD(tilingContext->GetNodeName(), "rowPerHeadCore: [%d]", tilingData.get_rowPerHeadCore());
     OP_LOGD(tilingContext->GetNodeName(), "rowPerTailCore: [%d]", tilingData.get_rowPerTailCore());

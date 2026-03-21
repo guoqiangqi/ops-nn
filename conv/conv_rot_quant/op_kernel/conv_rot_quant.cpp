@@ -10,7 +10,7 @@
 
 /*!
  * \file conv_rot_quant.cpp
- * \brief ConvRotQuant算子Kernel实现文件
+ * \brief Unified kernel entry point for ConvRotQuant operator
  */
 
 #include "kernel_operator.h"
