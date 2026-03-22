@@ -213,8 +213,8 @@ private:
     LocalTensor<xType> aL1_;
     LocalTensor<wType> bL1_;
     LocalTensor<xType> aL1Ping_;
-    LocalTensor<wType> aL1Pong_;
-    LocalTensor<xType> bL1Ping_;
+    LocalTensor<xType> aL1Pong_;
+    LocalTensor<wType> bL1Ping_;
     LocalTensor<wType> bL1Pong_;
 
     // Vec buffer
