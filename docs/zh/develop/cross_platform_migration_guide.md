@@ -1,14 +1,18 @@
 # 算子多平台适配指南
 
-本指南介绍算子在多平台间迁移的适配要点与方案。以Atlas A2 系列迁移至Ascend 950系列为例，对比硬件架构差异项及所涉适配点，并提供相关算子适配样例。
+本指南介绍算子在多平台间迁移的适配要点与方案。以Atlas A2系列迁移至Ascend 950系列为例，对比硬件架构差异项及所涉适配点，并提供相关算子适配样例。
 
 
 ## 一、硬件架构及规格参数对比
 ### Atlas A2 系列硬件架构
-[A2硬件架构图]
+<div align="center">
+  <img src="../figures/Atlas A2硬件架构.png" width="900" alt="Atlas A2硬件架构" />
+</div>
 
 ### Ascend 950 系列硬件架构
-[A5硬件架构图]
+<div align="center">
+  <img src="../figures/Ascend 950硬件架构.png" width="900" alt="Ascend 950硬件架构" />
+</div>
 
 ### 芯片规格参数对比
 <table thread>
@@ -255,7 +259,7 @@ ge::Status MatmulAllReduceGenTaskFunc(const gert::ExeResGenerationContext *conte
 
 #### 同地址访问冲突优化
 
-Ascend 950硬件新增同地址请求并行处理特性，不需要在各种分核场景额外规避同地址访问冲突。迁移时可将A2上为“错位规避冲突”设计的分核策略简化为更规则的滑动窗口模板（如行组窗口+列向往返扫描），减少无效偏移与冗余地址变换。实践中建议先以功能等价为目标保留原tile尺寸，再逐步放开分核约束，结合profiling观察MTE2利用率、L2命中率与Cube空转占比，确认模板调整是否带来稳定收益。
+Ascend 950硬件新增同地址请求并行处理特性，不需要在各种分核场景额外规避同地址访问冲突。迁移时可将Atlas A2上为“错位规避冲突”设计的分核策略简化为更规则的滑动窗口模板（如行组窗口+列向往返扫描），减少无效偏移与冗余地址变换。实践中建议先以功能等价为目标保留原tile尺寸，再逐步放开分核约束，结合profiling观察MTE2利用率、L2命中率与Cube空转占比，确认模板调整是否带来稳定收益。
 
 <div align="center">
   <img src="../figures/SWAT滑动窗口模板.png" width="900" alt="SWAT滑动窗口模板" />
