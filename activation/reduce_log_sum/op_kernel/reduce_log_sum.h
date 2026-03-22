@@ -36,7 +36,7 @@ template <typename TYPE_X, typename TYPE_Y>
 class KernelReduceLogSum {
 public:
     __aicore__ inline KernelReduceLogSum(){};
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, ReduceLogSumExpTilingData& tiling);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, ReduceLogSumTilingData& tiling);
     __aicore__ inline void Process();
 
 private:
@@ -79,7 +79,7 @@ private:
 };
 
 template <typename TYPE_X, typename TYPE_Y>
-__aicore__ inline void KernelReduceLogSum<TYPE_X, TYPE_Y>::Init(GM_ADDR x, GM_ADDR y, ReduceLogSumExpTilingData& tiling)
+__aicore__ inline void KernelReduceLogSum<TYPE_X, TYPE_Y>::Init(GM_ADDR x, GM_ADDR y, ReduceLogSumTilingData& tiling)
 {
     ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
     uint32_t coreId = GetBlockIdx();
