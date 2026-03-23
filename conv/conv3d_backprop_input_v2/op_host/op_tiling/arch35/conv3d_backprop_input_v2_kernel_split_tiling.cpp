@@ -65,7 +65,7 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetShapeAttrsInfo()
     uint64_t vecUseSize =
         tilingRunInfo_.n0 * runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w * dtypeByteL0b_ * TWO;
     tilingRunInfo_.enableVecTransFlag =
-        runInfo_.filterFormat == ge::FORMAT_NCDHW && !kSCoutFullLoad_ && (vecUseSize <= platformInfo_.ub_size) && (runInfo_.kernel_h * runInfo_.kernel_w != 1);
+        runInfo_.filterFormat == ge::FORMAT_NCDHW && !kSCoutFullLoad_ && (vecUseSize <= platformInfo_.ub_size) && (runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w != 1);
 
     return ge::GRAPH_SUCCESS;
 }
