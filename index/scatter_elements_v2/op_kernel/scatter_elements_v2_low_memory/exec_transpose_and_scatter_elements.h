@@ -180,6 +180,7 @@ public:
         targetParts = targetParts > 5 ? 5 : targetParts; // 限制使用20%额外内存，特别多的时候再放开。
         auto partSize = this->indicesDim1 / targetParts; // 每个part的大小
         auto extraSize = this->indicesDim1 % targetParts; // 额外的大小
+        // todo: 先均分，剩余的给最后一份是合理的。
 
         using V = typename std::conditional<
                   std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
@@ -371,13 +372,13 @@ public:
             updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + partSize * this->xDim0 * sizeof(T) +
                                                                      partSize * this->indicesDim0 * sizeof(int32_t)));
             uint32_t coreId = 0;
-            // 转置var
-            transposeVarTileForward.SetCoreId(&coreId);
-            transposeVarTileForward.Init(this->xGm, xDstGm, this->allUbLocal);
-            transposeVarTileForward.SetShape(this->xDim0, this->xDim1, i * partSize, tileSize);
-            transposeVarTileForward.SetCoreNums(this->coreNums);
-            transposeVarTileForward.SetIsForward(true);
-            transposeVarTileForward.Process();
+            // // 转置var
+            // transposeVarTileForward.SetCoreId(&coreId);
+            // transposeVarTileForward.Init(this->xGm, xDstGm, this->allUbLocal);
+            // transposeVarTileForward.SetShape(this->xDim0, this->xDim1, i * partSize, tileSize);
+            // transposeVarTileForward.SetCoreNums(this->coreNums);
+            // transposeVarTileForward.SetIsForward(true);
+            // transposeVarTileForward.Process();
             // 转置indices
             transposeIndicesTileForward.SetCoreId(&coreId);
             transposeIndicesTileForward.Init(this->indicesGm, indicesDstGm, this->allUbLocal);
