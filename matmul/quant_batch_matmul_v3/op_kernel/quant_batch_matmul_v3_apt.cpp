@@ -183,7 +183,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
     REGISTER_TILING_DEFAULT(DequantBmm::QuantBatchMatmulV3TilingDataParams);
 
 #ifdef IS_A4W4I
-    {
+    if ASCEND_IS_AIV {
 #if defined(ORIG_DTYPE_SCALE) && (ORIG_DTYPE_SCALE == DT_UINT64 || ORIG_DTYPE_SCALE == DT_INT64)
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
         uint64_t m      = tilingData.matmulTiling.m;
@@ -201,10 +201,10 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
         preprocessOp.Init(x1, x2, user1, tPipe, m, n, k, batchC);
         preprocessOp.Process();
         tPipe.Reset();
-        SyncAll<false>();
         x1 = preprocessOp.GetX1Out();
         x2 = preprocessOp.GetX2Out();
     }
+    SyncAll<false>();
 #endif
 
 #if (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)
