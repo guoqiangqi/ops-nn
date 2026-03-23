@@ -61,7 +61,7 @@ ge::graphStatus IndexPutWithSortV2Tiling::CheckShapesEqual(gert::Shape& shape0, 
 {
     OP_CHECK_IF(
         shape0.GetDimNum() != shape1.GetDimNum(),
-        OP_LOGE(context_->GetNodeName(), "DimNum of shapes are not equal: %ld vs %ld",
+        OP_LOGE(context_->GetNodeName(), "DimNum of shapes are not equal: %lu vs %lu",
                                         shape0.GetDimNum(), shape1.GetDimNum()),
         return ge::GRAPH_FAILED);
 
