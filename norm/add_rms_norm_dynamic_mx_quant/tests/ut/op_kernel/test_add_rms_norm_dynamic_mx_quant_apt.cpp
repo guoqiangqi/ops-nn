@@ -43,71 +43,10 @@ protected:
     }
 };
 
-// TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_r_full_load_fp8_tilingkey100_case1)
-// {
-//     int64_t numA = 1;
-//     int64_t numR = 64;
-//     size_t xByteSize = numA * numR * sizeof(DTYPE_X1);
-//     size_t gammaByteSize = numR * sizeof(DTYPE_GAMMA);
-//     size_t yByteSize = numA * numR * sizeof(DTYPE_Y);
-//     size_t mxscaleByteSize = numA * 2 * sizeof(DTYPE_Y);
-//     size_t rstdByteSize = numA * sizeof(float);
-
-//     size_t tiling_data_size = sizeof(AddRmsNormDynamicMxQuantTilingData);
-//     uint32_t blockDim = 1;
-
-//     uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(xByteSize);
-//     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(xByteSize);
-//     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
-//     uint8_t* beta = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
-//     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
-//     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
-//     uint8_t* mxscale = (uint8_t*)AscendC::GmAlloc(mxscaleByteSize);
-//     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
-//     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
-//     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-
-//     AddRmsNormDynamicMxQuantTilingData* tilingDatafromBin =
-//         reinterpret_cast<AddRmsNormDynamicMxQuantTilingData*>(tiling);
-
-//     tilingDatafromBin->numRow = 1;
-//     tilingDatafromBin->numCol = 64;
-//     tilingDatafromBin->numColAlign = 64;
-//     tilingDatafromBin->blockFactor = 1;
-//     tilingDatafromBin->rowFactor = 1;
-//     tilingDatafromBin->binAddQuotient = 32;
-//     tilingDatafromBin->epsilon = 0.0001;
-//     tilingDatafromBin->avgFactor = 1.0 / numR;
-//     tilingDatafromBin->roundMode = 0;
-//     tilingDatafromBin->mxBlockSize = 32;
-//     tilingDatafromBin->scaleAlg = 0;
-//     tilingDatafromBin->blockNumInColAxis = 2;
-//     tilingDatafromBin->dstStrideUbBlocks = 0;
-//     tilingDatafromBin->mxScaleSize = 2;
-//     tilingDatafromBin->betaFlag = 1;
-//     tilingDatafromBin->rstdFlag = 1;
-
-//     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-//     ICPU_SET_TILING_KEY(100);
-//     ICPU_RUN_KF(
-//         add_rms_norm_dynamic_mx_quant, blockDim, x1, x2, gamma, beta, y, x, mxscale, rstd, workspace, (uint8_t*)(tilingDatafromBin));
-
-//     AscendC::GmFree(x1);
-//     AscendC::GmFree(x2);
-//     AscendC::GmFree(gamma);
-//     AscendC::GmFree(beta);
-//     AscendC::GmFree(y);
-//     AscendC::GmFree(x);
-//     AscendC::GmFree(mxscale);
-//     AscendC::GmFree(rstd);
-//     AscendC::GmFree(workspace);
-//     AscendC::GmFree(tiling);
-// }
-
-TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_r_full_load_fp8_tilingkey100_case2)
+TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_r_full_load_fp8_tilingkey100_case1)
 {
     int64_t numA = 1;
-    int64_t numR = 512;
+    int64_t numR = 64;
     size_t xByteSize = numA * numR * sizeof(DTYPE_X1);
     size_t gammaByteSize = numR * sizeof(DTYPE_GAMMA);
     size_t yByteSize = numA * numR * sizeof(DTYPE_Y);
@@ -132,21 +71,21 @@ TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_r_full_load_fp8_tilingkey10
         reinterpret_cast<AddRmsNormDynamicMxQuantTilingData*>(tiling);
 
     tilingDatafromBin->numRow = 1;
-    tilingDatafromBin->numCol = 512;
-    tilingDatafromBin->numColAlign = 512;
+    tilingDatafromBin->numCol = 64;
+    tilingDatafromBin->numColAlign = 64;
     tilingDatafromBin->blockFactor = 1;
     tilingDatafromBin->rowFactor = 1;
-    tilingDatafromBin->binAddQuotient = 256;
+    tilingDatafromBin->binAddQuotient = 32;
     tilingDatafromBin->epsilon = 0.0001;
     tilingDatafromBin->avgFactor = 1.0 / numR;
     tilingDatafromBin->roundMode = 0;
     tilingDatafromBin->mxBlockSize = 32;
-    tilingDatafromBin->scaleAlg = 1;
-    tilingDatafromBin->blockNumInColAxis = 16;
+    tilingDatafromBin->scaleAlg = 0;
+    tilingDatafromBin->blockNumInColAxis = 2;
     tilingDatafromBin->dstStrideUbBlocks = 0;
-    tilingDatafromBin->mxScaleSize = 16;
-    tilingDatafromBin->betaFlag = 0;
-    tilingDatafromBin->rstdFlag = 0;
+    tilingDatafromBin->mxScaleSize = 2;
+    tilingDatafromBin->betaFlag = 1;
+    tilingDatafromBin->rstdFlag = 1;
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(100);
@@ -164,3 +103,64 @@ TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_r_full_load_fp8_tilingkey10
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
 }
+
+// TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_r_full_load_fp8_tilingkey100_case2)
+// {
+//     int64_t numA = 1;
+//     int64_t numR = 512;
+//     size_t xByteSize = numA * numR * sizeof(DTYPE_X1);
+//     size_t gammaByteSize = numR * sizeof(DTYPE_GAMMA);
+//     size_t yByteSize = numA * numR * sizeof(DTYPE_Y);
+//     size_t mxscaleByteSize = numA * 2 * sizeof(DTYPE_Y);
+//     size_t rstdByteSize = numA * sizeof(float);
+
+//     size_t tiling_data_size = sizeof(AddRmsNormDynamicMxQuantTilingData);
+//     uint32_t blockDim = 1;
+
+//     uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(xByteSize);
+//     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(xByteSize);
+//     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
+//     uint8_t* beta = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
+//     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+//     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+//     uint8_t* mxscale = (uint8_t*)AscendC::GmAlloc(mxscaleByteSize);
+//     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
+//     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
+//     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+
+//     AddRmsNormDynamicMxQuantTilingData* tilingDatafromBin =
+//         reinterpret_cast<AddRmsNormDynamicMxQuantTilingData*>(tiling);
+
+//     tilingDatafromBin->numRow = 1;
+//     tilingDatafromBin->numCol = 512;
+//     tilingDatafromBin->numColAlign = 512;
+//     tilingDatafromBin->blockFactor = 1;
+//     tilingDatafromBin->rowFactor = 1;
+//     tilingDatafromBin->binAddQuotient = 256;
+//     tilingDatafromBin->epsilon = 0.0001;
+//     tilingDatafromBin->avgFactor = 1.0 / numR;
+//     tilingDatafromBin->roundMode = 0;
+//     tilingDatafromBin->mxBlockSize = 32;
+//     tilingDatafromBin->scaleAlg = 1;
+//     tilingDatafromBin->blockNumInColAxis = 16;
+//     tilingDatafromBin->dstStrideUbBlocks = 0;
+//     tilingDatafromBin->mxScaleSize = 16;
+//     tilingDatafromBin->betaFlag = 0;
+//     tilingDatafromBin->rstdFlag = 0;
+
+//     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+//     ICPU_SET_TILING_KEY(100);
+//     ICPU_RUN_KF(
+//         add_rms_norm_dynamic_mx_quant, blockDim, x1, x2, gamma, beta, y, x, mxscale, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+
+//     AscendC::GmFree(x1);
+//     AscendC::GmFree(x2);
+//     AscendC::GmFree(gamma);
+//     AscendC::GmFree(beta);
+//     AscendC::GmFree(y);
+//     AscendC::GmFree(x);
+//     AscendC::GmFree(mxscale);
+//     AscendC::GmFree(rstd);
+//     AscendC::GmFree(workspace);
+//     AscendC::GmFree(tiling);
+// }
