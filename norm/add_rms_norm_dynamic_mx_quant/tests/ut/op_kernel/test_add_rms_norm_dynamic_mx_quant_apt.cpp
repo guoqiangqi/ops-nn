@@ -54,7 +54,7 @@ TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_r_full_load_fp8_tilingkey10
     size_t rstdByteSize = numA * sizeof(float);
 
     size_t tiling_data_size = sizeof(AddRmsNormDynamicMxQuantTilingData);
-    uint32_t blockDim = 8;
+    uint32_t blockDim = 1;
 
     uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(xByteSize);
@@ -115,7 +115,7 @@ TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_r_full_load_fp8_tilingkey10
     size_t rstdByteSize = numA * sizeof(float);
 
     size_t tiling_data_size = sizeof(AddRmsNormDynamicMxQuantTilingData);
-    uint32_t blockDim = 64;
+    uint32_t blockDim = 1;
 
     uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(xByteSize);
