@@ -363,6 +363,8 @@ private:
         uint32_t baseRows, extraRows;
         uint64_t usedCores;
         this->CalcSplitParams(this->rows, baseRows, extraRows, usedCores);
+        PRINTF("=========================================================\n");
+        PRINTF("baseRows: %u, extraRows: %u, usedCores: %u\n", baseRows, extraRows, usedCores);
         
         for (uint32_t j = 0; j <= usedCores; j++) {
             if (j == usedCores && extraRows == 0) {
@@ -376,6 +378,7 @@ private:
             if (GetBlockIdx() != *this->coreId) {
                 continue;
             }
+            PRINTF("transposeStartCol: %u, transposeCols: %u, transposeStartRow: %u, transposeRows: %u\n", transposeStartCol, transposeCols, transposeStartRow, transposeRows);
             this->DoTileTranspose(transposeStartCol, transposeCols, transposeStartRow, transposeRows);
         }
     }
