@@ -106,6 +106,6 @@ constexpr static AscendC::MicroAPI::CastTrait CAST_FP32_TO_FP16_BF16 = { AscendC
 static constexpr AscendC::MicroAPI::CastTrait CAST_BF16_FP16_TO_FP32_ONE = { AscendC::MicroAPI::RegLayout::ONE,
     AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN };
 static constexpr AscendC::MicroAPI::CastTrait CAST_HALF_TO_BF16 = { AscendC::MicroAPI::RegLayout::UNKNOWN,
-        AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC };
+    AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC };
 } // namespace SwigluMxQuant
 #endif // SWIGLU_MX_QUANT_COMMON_H
