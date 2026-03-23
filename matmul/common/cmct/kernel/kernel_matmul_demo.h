@@ -177,8 +177,10 @@ public:
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
             auto tileShape = bs.GetBlockShape(tileIdx); // (m, n, k, b)
             auto tileCoord = bs.GetBlockCoord(tileIdx); // (m, n, k, b)
-            auto gmBlockA = gmA(AscendC::MakeCoord(Get<0>(tileCoord), 0), AscendC::MakeShape(Get<0>(tileShape), k));
-            auto gmBlockB = gmB(AscendC::MakeCoord(0, Get<1>(tileCoord)), AscendC::MakeShape(k, Get<1>(tileShape)));
+            auto gmBlockA =
+                gmA(AscendC::MakeCoord(Get<0>(tileCoord), 0), AscendC::MakeShape(Get<0>(tileShape), Get<2>(tileShape)));
+            auto gmBlockB =
+                gmB(AscendC::MakeCoord(0, Get<1>(tileCoord)), AscendC::MakeShape(Get<2>(tileShape), Get<1>(tileShape)));
             auto gmBlockC =
                 gmC(AscendC::MakeCoord(Get<0>(tileCoord), Get<1>(tileCoord)),
                     AscendC::MakeShape(Get<0>(tileShape), Get<1>(tileShape)));
