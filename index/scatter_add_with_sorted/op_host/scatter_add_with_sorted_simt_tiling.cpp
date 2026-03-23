@@ -27,7 +27,8 @@ static uint64_t SIMT_SCATTER_ADD_WITH_SORTED_KEY = 30000;
 bool ScatterAddWithSortedSimtTiling::IsCapable() 
 {
     bool isFloat = (varDtype_ == ge::DT_FLOAT || varDtype_ == ge::DT_FLOAT16 || varDtype_ == ge::DT_BF16);
-    if (context_->GetDeterministic() && !isUpdateScalar_ && isFloat) {
+    // if (context_->GetDeterministic() && !isUpdateScalar_ && isFloat) {
+    if (context_->GetDeterministic() && !isUpdateScalar_) {
         isDeterminTemplate_ = 1;
     }
     bool isSimt = varShape_[1] * updatesDtypeSize_ < SIMT_INNER_THRES;
