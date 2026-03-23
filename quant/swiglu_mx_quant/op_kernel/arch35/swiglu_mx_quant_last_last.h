@@ -40,7 +40,7 @@ public:
 
 private:
     __aicore__ inline void InitGroupIndex();
-    __aicore__ inline void Compute(int64_t dim0Size, int64_t dim1Size, int64_t dim1AlignSize);
+    __aicore__ inline void Compute(int64_t dim0Size, int64_t dim1Size, int64_t dim1AlignSize, bool isTailDim1);
     __aicore__ inline void ComputeF8(int64_t dim0Size, int64_t dim1Size, int64_t dim1AlignSize);
     __aicore__ inline void ComputeScale(__local_mem__ uint16_t *maxExpAddr, __local_mem__ uint16_t *mxScaleLocalAddr,
         __local_mem__ uint16_t *halfScaleLocalAddr, int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t alignDim1Size);
@@ -606,7 +606,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T, U, T_IDX, isGroupIndex>::Compute
 
 template <typename T, typename U, typename T_IDX, bool isGroupIndex>
 __aicore__ inline void SwigluMxQuantLastLast<T, U, T_IDX, isGroupIndex>::Compute(int64_t dim0OnceSize,
-    int64_t dim1OnceSize, int64_t dim1AlignSize)
+    int64_t dim1OnceSize, int64_t dim1AlignSize, bool isTailDim1)
 {
     LocalTensor<T> xlocal = inQuex_.DeQue<T>();
     auto x1UbAddr = (__ubuf__ T *)xlocal.GetPhyAddr();
