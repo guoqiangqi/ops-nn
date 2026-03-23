@@ -318,13 +318,16 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX2scaleDtype(const gert::CompileTimeTe
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "X2 scale can not be null."), return false);
     inputParams_.x2ScaleDtype = x2ScaleDesc->GetDataType();
     OP_TILING_CHECK(
-        inputParams_.antiQuantType == QuantType::PER_GROUP && inputParams_.x2ScaleDtype != ge::DT_BF16,
+        inputParams_.antiQuantType == QuantType::PER_GROUP && inputParams_.x2ScaleDtype != ge::DT_BF16 &&
+            inputParams_.x2ScaleDtype != ge::DT_FLOAT16,
         VECTOR_INNER_ERR_REPORT_TILIING(
             inputParams_.opName,
             "In per_group quantization mode, the x2 scale dtype supports only DT_BF16, but the actual value is %s.",
             ge::TypeUtils::DataTypeToSerialString(inputParams_.x2ScaleDtype).c_str()),
         return false);
-    OP_TILING_CHECK(inputParams_.x2ScaleDtype != ge::DT_BF16 && inputParams_.x2ScaleDtype != ge::DT_FLOAT8_E8M0,
+    OP_TILING_CHECK(
+        inputParams_.x2ScaleDtype != ge::DT_BF16 && inputParams_.x2ScaleDtype != ge::DT_FLOAT8_E8M0 &&
+            inputParams_.x2ScaleDtype != ge::DT_FLOAT16,
         VECTOR_INNER_ERR_REPORT_TILIING(
             inputParams_.opName,
             "Unsupported data type [%s] for X2 scale. Only DT_BF16 and DT_FLOAT8_E8M0 is supported.",
