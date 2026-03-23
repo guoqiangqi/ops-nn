@@ -192,7 +192,7 @@ __aicore__ inline void ReduceAllVf(LocalTensor<T_IDX> &reduceSumUb, LocalTensor<
             AscendC::MicroAPI::ReduceSum(reduceSumTReg, srcReg, maskT);
             AscendC::MicroAPI::Add(reduceSumReg, reduceSumTReg, reduceSumReg, maskT);
         }
-        AscendC::MicroAPI::MaskReg maskOne = AscendC::MicroAPI::CreateMask<T_IDX, AscendC::Reg::MaskPattern::VL1>();
+        AscendC::MicroAPI::MaskReg maskOne = AscendC::MicroAPI::CreateMask<T_IDX, AscendC::MicroAPI::MaskPattern::VL1>();
         AscendC::MicroAPI::DataCopy(dstAddr, reduceSumReg, maskOne);
     }
 }
