@@ -561,7 +561,13 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
             CastSumValueStep2(curUbFactor);
             LocalTensor<SELF_TYPE> valueLocal = valueSumQue_.DeQue<SELF_TYPE>();
             DataCopyExtParams outParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(curUbFactor * sizeof(SELF_TYPE)), 0, 0, 0 };
-            DataCopyPad(outputGm_[outLineOffset], valueLocal, outParams);
+            if constexpr (IsSameType<SELF_TYPE, int64_t>::value || IsSameType<SELF_TYPE, uint8_t>::value || IsSameType<SELF_TYPE, bool>::value) {
+                DataCopyPad(outputGm_[outLineOffset], valueLocal, outParams);
+            } else {
+                SetAtomicAdd<CAST_TYPE>();
+                DataCopyPad(outputGm_[outLineOffset], valueLocal, outParams);
+                SetAtomicNone();
+            }
             valueSumQue_.FreeTensor(valueLocal);
         } else {
             LocalTensor<CAST_TYPE> valueLocal = valueCastBuff_.Get<CAST_TYPE>();
