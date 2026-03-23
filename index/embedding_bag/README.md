@@ -4,8 +4,14 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
+|Ascend 950PR/Ascend 950DT|√|
 |Atlas A3 训练系列产品/Atlas A3 推理系列产品|√|
-|Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件|√|
+|Atlas A2 训练系列产品/Atlas A2 推理系列产品|√|
+|Atlas 200I/500 A2推理产品|×|
+|Atlas 推理系列产品|√|
+|Atlas 训练系列产品|√|
+|  <term>Kirin X90 处理器系列产品</term> | √ |
+|  <term>Kirin 9030 处理器系列产品</term> | √ |
 
 ## 功能说明
 
@@ -17,6 +23,7 @@
     indices的shape为(indices)
     offsets的shape为(offsets)
     ```
+
     - 当mode为sum模式：
       ```
       y的shape 为 include_last_offset ? (offsets - 1, embeddingDim) : (offsets, embeddingDim)
@@ -24,6 +31,7 @@
       bag_size的shape 为 include_last_offset ? (offsets - 1) : (offsets,)
       max_indices的shape 为 include_last_offset ? (offsets - 1) : (offsets,)
       ```
+
     - 当mode为mean模式：
       ```
       y的shape 为 include_last_offset? (offsets - 1, embeddingDim) : (offsets, embeddingDim)
@@ -31,6 +39,7 @@
       bag_size的shape 为 include_last_offset ? (offsets - 1) : (offsets,)
       max_indices的shape 为 include_last_offset ? (offsets - 1) : (offsets,)
       ```
+
     - 当mode为max模式：
       ```
       y的shape 为 include_last_offset ? (offsets - 1, embeddingDim) : (offsets, embeddingDim)
@@ -41,12 +50,12 @@
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1250px"><colgroup>
-  <col style="width: 50px">
-  <col style="width: 60px">
-  <col style="width: 180px">
-  <col style="width: 100px">
-  <col style="width: 40px">
+  <table style="undefined;table-layout: fixed; width: 1250px"><colgroup>
+    <col style="width: 50px">
+    <col style="width: 160px">
+    <col style="width: 350px">
+    <col style="width: 200px">
+    <col style="width: 80px">
   </colgroup>
   <thead>
     <tr>
@@ -150,6 +159,8 @@
     </tr>
   </tbody></table>
 
+- Atlas 训练系列产品：不支持BFLOAT16。
+- Kirin X90/Kirin 9030处理器系列产品：不支持BFLOAT16。
 ## 约束说明
 
 无

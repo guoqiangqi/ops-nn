@@ -61,7 +61,7 @@ template <typename VALUE_T, typename INDICES_T, int Format_T, typename FORMAT_TY
 class MaxPoolGradWithArgmaxV3Simt
 {
 public:
-    __aicore__ inline MaxPoolGradWithArgmaxV3Simt(TPipe *pipe, const MaxPoolGradWithArgmaxV3SimtTilingData* __restrict tilingData)
+    __aicore__ inline MaxPoolGradWithArgmaxV3Simt(TPipe *pipe, const MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData* __restrict tilingData)
         : pipe_(pipe), tilingData_(tilingData)
     {
     }
@@ -75,7 +75,7 @@ private:
     AscendC::GlobalTensor<VALUE_T> grad_;
     AscendC::GlobalTensor<INDICES_T> argmax_;
     AscendC::GlobalTensor<VALUE_T> y_;
-    const MaxPoolGradWithArgmaxV3SimtTilingData* tilingData_;
+    const MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData* tilingData_;
     TBuf<TPosition::VECCALC> paramBuf_;
 };
 
@@ -116,7 +116,8 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3Simt<VALUE_T, INDICES_T, Format_T,
     SimtParam.SetValue(5, static_cast<DIV_T>(shiftStrideH));
     SimtParam.SetValue(6, static_cast<DIV_T>(magicStrideW));
     SimtParam.SetValue(7, static_cast<DIV_T>(shiftStrideW));
-
+    
+    DataSyncBarrier<MemDsbT::UB>();
     auto gradData = (__gm__ VALUE_T*)grad_.GetPhyAddr();
     auto outputData = (__gm__ VALUE_T*)y_.GetPhyAddr();
     auto indicesData = (__gm__ INDICES_T*)argmax_.GetPhyAddr();

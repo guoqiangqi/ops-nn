@@ -69,8 +69,8 @@ ge::graphStatus LayerNormGradV3RecomputeTiling::GammaBetaKernelTiling()
     int64_t nFactorBase = DEFAULT_GAMMA_BETA_N_FACTOR;
     int64_t mainBlockFactor = ops::CeilDiv(colSize, static_cast<int64_t>(commonParams.coreNum));
     mainBlockFactor = std::max(mainBlockFactor, nFactorBase);
-    int64_t blockDim = ops::CeilDiv(colSize, mainBlockFactor);
-    int64_t tailBlockFactor = colSize - (blockDim - CONST_ONE) * mainBlockFactor;
+    int64_t numBlocks = ops::CeilDiv(colSize, mainBlockFactor);
+    int64_t tailBlockFactor = colSize - (numBlocks - CONST_ONE) * mainBlockFactor;
     int64_t nFactorMax = (commonParams.ubSizePlatForm / sizeof(float) - mFactor * CONST_TWO) /
                          (mFactor * CONST_SIX + CONST_THREE + cacheBufferCount * CONST_TWO);
     OP_TILING_CHECK(nFactorMax < nFactorBase,
@@ -87,7 +87,7 @@ ge::graphStatus LayerNormGradV3RecomputeTiling::GammaBetaKernelTiling()
     int64_t nTailTail = tailBlockFactor - (nLoopTail - CONST_ONE) * nFactor;
 
     td_.set_gammaBetaMainBlockFactor(mainBlockFactor);
-    td_.set_gammaBetaBlockDim(static_cast<int32_t>(blockDim));
+    td_.set_gammaBetaBlockDim(static_cast<int32_t>(numBlocks));
     td_.set_gammaBetaNloopMainBlock(nLoopMain);
     td_.set_gammaBetaNtailMainBlock(nTailMain);
     td_.set_gammaBetaNloopTailBlock(nLoopTail);
@@ -107,7 +107,7 @@ ge::graphStatus LayerNormGradV3RecomputeTiling::BackwardKernelTiling()
 {
     int64_t backwardMfactor = DEFAULT_BACKWARD_M_FACTOR;
     int64_t backwardNfactor = DEFAULT_BACKWARD_N_FACTOR;
-    if (commonParams.colSize < backwardNfactor) {
+    if (static_cast<int64_t>(commonParams.colSize) < backwardNfactor) {
         backwardNfactor = ops::CeilAlign(static_cast<int64_t>(commonParams.colSize),
             static_cast<int64_t>(commonParams.vlFp32));
     }
@@ -211,10 +211,10 @@ ge::graphStatus LayerNormGradV3RecomputeTiling::DoOpTiling()
     td_.set_pdxIsRequire(static_cast<int32_t>(commonParams.pdxIsRequire));
     td_.set_pdgammaIsRequire(static_cast<int32_t>(commonParams.pdgammaIsRequire));
     td_.set_pdbetaIsRequire(static_cast<int32_t>(commonParams.pdbetaIsRequire));
-    ge::graphStatus statusGammaBeta = GammaBetaKernelTiling();
-    OP_TILING_CHECK(statusGammaBeta != ge::GRAPH_SUCCESS, , return statusGammaBeta);
-    ge::graphStatus statusBackward = BackwardKernelTiling();
-    OP_TILING_CHECK(statusBackward != ge::GRAPH_SUCCESS, , return statusBackward);
+    ge::graphStatus recomputeStatusGammaBeta = GammaBetaKernelTiling();
+    OP_TILING_CHECK(recomputeStatusGammaBeta != ge::GRAPH_SUCCESS, , return recomputeStatusGammaBeta);
+    ge::graphStatus recomputeStatusBackward = BackwardKernelTiling();
+    OP_TILING_CHECK(recomputeStatusBackward != ge::GRAPH_SUCCESS, , return recomputeStatusBackward);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -231,9 +231,9 @@ ge::graphStatus LayerNormGradV3RecomputeTiling::GetWorkspaceSize()
 
 ge::graphStatus LayerNormGradV3RecomputeTiling::PostTiling()
 {
-    int64_t blockDim = td_.get_gammaBetaBlockDim() > td_.get_backwardBlockDim() ? td_.get_gammaBetaBlockDim() :
+    int64_t numBlocks = td_.get_gammaBetaBlockDim() > td_.get_backwardBlockDim() ? td_.get_gammaBetaBlockDim() :
                                                                                    td_.get_backwardBlockDim();
-    context_->SetBlockDim(blockDim);
+    context_->SetBlockDim(numBlocks);
     td_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(td_.GetDataSize());
 

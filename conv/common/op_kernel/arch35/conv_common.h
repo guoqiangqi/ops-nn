@@ -20,18 +20,8 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "conv_config.h"
 
-#if defined(FORMAT_X)
-#if FORMAT_X == FORMAT_NCHW || FORMAT_X == FORMAT_NHWC
-#include "../../conv2d_v2/arch35/conv2d_v2_api.h"
-using namespace conv2d;
-#elif FORMAT_X == FORMAT_NCDHW || FORMAT_X == FORMAT_NDHWC
-#include "../../conv3d_v2/arch35/conv3d_v2_api.h"
-using namespace conv3d;
-#endif
-#endif
-
 using namespace conv;
- 
+
 constexpr uint8_t SINGLE_BLOCK_SIZE = 32;
 constexpr uint8_t M0 = 16;
 constexpr uint8_t N0 = 16;
@@ -73,10 +63,9 @@ public:
                                                 const uint64_t& wholeDim, const uint64_t &realWholeDim,
                                                 DimDataToFill& curStruct);
 
-    // Calc singleCore N dim data for weight NZ
-    __aicore__ __forceinline__ bool CalcNDimDataWeightNZ(const uint64_t& blockPerDim, const uint64_t& dim,
-                                                         const uint64_t& wholeDim, const uint64_t& realWholeDim,
-                                                         DimDataToFill& curStruct);
+    // Calc singleCore N dim data with align by N0
+    __aicore__ __forceinline__ bool CalcNDimDataAlign(const uint64_t& blockPerDim, const uint64_t& dim,
+                                                      const uint64_t& wholeDim, DimDataToFill& curStruct);
 
     __aicore__ __forceinline__ void CalcStartAddrCommon(const uint32_t din, const uint32_t dout);
 
@@ -159,22 +148,21 @@ __aicore__ __forceinline__ bool ConvCommon<CONV, RUN_INFO>::
 }
 
 template <class CONV, class RUN_INFO>
-__aicore__ __forceinline__ bool ConvCommon<CONV, RUN_INFO>::CalcNDimDataWeightNZ(const uint64_t& blockPerDim,
-                                                                                 const uint64_t& dim,
-                                                                                 const uint64_t& wholeDim,
-                                                                                 const uint64_t& realWholeDim,
-                                                                                 DimDataToFill& curStruct)
+__aicore__ __forceinline__ bool ConvCommon<CONV, RUN_INFO>::CalcNDimDataAlign(const uint64_t& blockPerDim,
+                                                                              const uint64_t& dim,
+                                                                              const uint64_t& wholeDim,
+                                                                              DimDataToFill& curStruct)
 {
     const uint64_t dimIdx = (blockIdx / blockPerDim) % dim;
-    const uint64_t maxDimPerCore = AlignB(CeilDiv(wholeDim, dim), N0);
-    const uint64_t realDim = CeilDiv(realWholeDim, maxDimPerCore);
+    const uint64_t maxDimPerCore = AlignB(CeilDiv(AlignB(wholeDim, N0), dim), N0);
+    const uint64_t realDim = CeilDiv(wholeDim, maxDimPerCore);
 
     if (unlikely(dimIdx >= realDim)) {
         return false;
     }
 
     curStruct.isDimTail = (dimIdx == (realDim - 1));
-    curStruct.singleCoreDim = !curStruct.isDimTail ? maxDimPerCore : realWholeDim - (realDim - 1) * maxDimPerCore;
+    curStruct.singleCoreDim = !curStruct.isDimTail ? maxDimPerCore : wholeDim - (realDim - 1) * maxDimPerCore;
     curStruct.dimIdxStart = dimIdx * maxDimPerCore;
     return true;
 }
@@ -207,7 +195,11 @@ __aicore__ __forceinline__ void ConvCommon<CONV, RUN_INFO>::
 {
     CalcStartAddrCommon(din, dout);
 
-    fmStartAddr = convOps->batchIdxStart * convOps->fmapOneBatchSize;
+    if constexpr (CONV::DIS_CONTINUOUS) {
+        fmStartAddr = convOps->batchIdxStart * convRunInfo->cin;
+    } else {
+        fmStartAddr = convOps->batchIdxStart * convOps->fmapOneBatchSize;
+    }
     if constexpr (CONV::B_FORMAT == ConvFormat::FRACTAL_Z || CONV::B_FORMAT == ConvFormat::FRACTAL_Z_C04) {
         weightStartAddr = convOps->nIdxStart * convOps->k0;
     } else {
@@ -240,14 +232,23 @@ __aicore__ __forceinline__ void ConvCommon<CONV, RUN_INFO>::
     int64_t hiStartPosTmp = static_cast<int64_t>(convOps->hoIdxStart * convRunInfo->strideH) -
         static_cast<int64_t>(convRunInfo->padTop);
     convOps->singleCoreHiStartPos = hiStartPosTmp < 0 ? 0 : hiStartPosTmp;
-    fmStartAddr = convOps->batchIdxStart * convOps->fmapOneBatchSize + convOps->singleCoreHiStartPos *
-        convRunInfo->win;
+    if constexpr (CONV::DIS_CONTINUOUS) {
+        fmStartAddr = convOps->singleCoreHiStartPos * convRunInfo->win * convRunInfo->batch * convRunInfo->cin +
+                      convOps->batchIdxStart * convRunInfo->cin;
+    } else {
+        fmStartAddr = convOps->batchIdxStart * convOps->fmapOneBatchSize + convOps->singleCoreHiStartPos *
+                      convRunInfo->win;
+    }
     convOps->singleCoreHiStartPos = hiStartPosTmp;
     if constexpr (CONV::A_FORMAT == ConvFormat::NCHW) {
         int64_t wiStartPosTmp = static_cast<int64_t>(convOps->woIdxStart * convRunInfo->strideW) -
                                 static_cast<int64_t>(convRunInfo->padLeft);
         convOps->singleCoreWiStartPos = wiStartPosTmp < 0 ? 0 : wiStartPosTmp;
-        fmStartAddr += convOps->singleCoreWiStartPos;
+        if constexpr (CONV::DIS_CONTINUOUS) {
+            fmStartAddr += convOps->singleCoreWiStartPos * convRunInfo->batch * convRunInfo->cin;
+        } else {
+            fmStartAddr += convOps->singleCoreWiStartPos;
+        }
         convOps->singleCoreWiStartPos = wiStartPosTmp;
     }
 
@@ -418,7 +419,7 @@ __aicore__ __forceinline__ void ConvCommon<CONV, RUN_INFO>::
         convOps->biasGm.SetGlobalBuffer(
             reinterpret_cast<__gm__ typename CONV::BIAS_T*>(bias + biasStartAddr * sizeof(typename CONV::BIAS_T)));
     }
- 
+
     InitFixpipeBuffer(extendParams);
 }
 

@@ -29,6 +29,7 @@
 #include "opdev/op_log.h"
 #include "opdev/framework_op.h"
 #include "opdev/tensor_view_utils.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -94,7 +95,7 @@ static bool CheckDtypeValid(const aclTensor *self, const aclTensor *out) {
   // 检查self的数据类型是否在算子的支持列表内
   auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
   if (socVersion == SocVersion::ASCEND910B ||
-      socVersion == SocVersion::ASCEND910_93 || socVersion == SocVersion::ASCEND950) {
+      socVersion == SocVersion::ASCEND910_93 || Ops::NN::AclnnUtil::IsRegbase()) {
     OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_910B_SUPPORT_LIST, return false);
   } else {
     OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST, return false);
@@ -199,6 +200,13 @@ static const aclTensor *GenerateAssistMatrix(const aclTensor *self, const aclInt
   return ReshapeTensor(castedTensor, shapeArray, executor);
 }
 
+static void CheckFormat(const aclTensor* self) {
+    ge::Format selfStorageFormat = self->GetStorageFormat();
+    if (selfStorageFormat == ge::Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGW("aclnnIndexFillTensor/aclnnInplaceIndexFillTensor doesn't support format NZ.");
+    }
+}
+
 aclnnStatus aclnnIndexFillTensorGetWorkspaceSize(const aclTensor *self, int64_t dim, const aclIntArray *index,
                                                  const aclScalar *value, aclTensor *out,
                                                  uint64_t *workspaceSize, aclOpExecutor **executor) {
@@ -208,6 +216,9 @@ aclnnStatus aclnnIndexFillTensorGetWorkspaceSize(const aclTensor *self, int64_t 
   // 固定写法，参数检查
   auto ret = CheckParams(self, dim, index, value, out);
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+  // 检查格式
+  CheckFormat(self);
 
   // 固定写法，创建OpExecutor
   auto uniqueExecutor = CREATE_EXECUTOR();

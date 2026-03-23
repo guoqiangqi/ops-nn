@@ -33,7 +33,7 @@ constexpr static int64_t MAX_CORE_NUM = 64;
 bool LayerNormGradGroupedReduceBigMTiling::IsCapable()
 {
     constexpr static int64_t ROW_THRESHOLD_MAX = 4096;
-    constexpr static int64_t COL_THRESHOLD_MIN = 512;
+    constexpr static int64_t COL_THRESHOLD_MIN = 528;
     if (commonParams.rowSize > ROW_THRESHOLD_MAX && commonParams.colSize < COL_THRESHOLD_MIN) {
         return true;
     }
@@ -50,7 +50,6 @@ ge::graphStatus LayerNormGradGroupedReduceBigMTiling::GammaBetaKernelTiling()
     int64_t blockNum = static_cast<int64_t>(commonParams.coreNum);
     // 受二分累加存活空间计算限制
     blockNum = std::min(MAX_CORE_NUM, blockNum);
-    int64_t maxBlocks = commonParams.coreNum;  // Hardware max blocks
     int64_t blocksNeeded = ops::CeilDiv(row, gammaBetaMfactor);
     int64_t usableBlocks = std::min(blocksNeeded, blockNum);
 
@@ -195,8 +194,8 @@ ge::graphStatus LayerNormGradGroupedReduceBigMTiling::GetWorkspaceSize()
 
 ge::graphStatus LayerNormGradGroupedReduceBigMTiling::PostTiling()
 {
-    int64_t blockDim = commonParams.coreNum;
-    context_->SetBlockDim(blockDim);
+    int64_t numBlocks = commonParams.coreNum;
+    context_->SetBlockDim(numBlocks);
     context_->SetScheduleMode(1); // Set to batch mode, all cores start simultaneously
     td_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(td_.GetDataSize());

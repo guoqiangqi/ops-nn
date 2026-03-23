@@ -39,7 +39,9 @@ constexpr int64_t BLOCK_PER_GROUP = 2;
 constexpr int64_t UINT16_BYTES_SIZE = 2;
 constexpr int64_t UINT8_BYTES_SIZE = 1;
 constexpr int64_t DIGIT_TWO = 2;
+constexpr int64_t DIGIT_THREE = 3;
 constexpr int64_t DIGIT_FOUR = 4;
+constexpr int64_t DIGIT_FIVE = 5;
 constexpr int64_t TILING_KEY_INPUT = 1000;
 constexpr int64_t TILING_KEY_OUTPUT = 100;
 constexpr int64_t TILING_KEY_TMPLATE = 10;
@@ -329,16 +331,16 @@ inline static void SetTilingKeyForTail(DataType inputType, DataType outputType, 
     if (outputType == DT_FLOAT4_E1M2) {
         tenDigit = 1;
     } else if (outputType == DT_FLOAT8_E4M3FN) {
-        tenDigit = 2;
+        tenDigit = DIGIT_TWO;
     } else if (outputType == DT_FLOAT8_E5M2) {
-        tenDigit = 3;
+        tenDigit = DIGIT_THREE;
     }
     int64_t digit = 0;
-    if (tilingParam.isTailAxis && tilingParam.blockSize == ATTR_BLOCK_SIZE && inputType == DT_FLOAT16 && 
+    if (tilingParam.isTailAxis && tilingParam.blockSize == ATTR_BLOCK_SIZE && inputType == DT_FLOAT16 &&
         Y_SUPPORT_DTYPE_FP4_SET.count(outputType) != 0 &&
         (tilingParam.roundMode == static_cast<int64_t>(RoundModeList::MODE_RINT) ||
          tilingParam.roundMode == static_cast<int64_t>(RoundModeList::MODE_ROUND))) {
-        digit = 5;
+        digit = DIGIT_FIVE;
     } else {
         digit = TAIL_TILING_KEY_DIGIT;
     }
@@ -359,20 +361,20 @@ inline static void CalcTilingKey(DataType inputType, DataType outputType, Dynami
     if (outputType == DT_FLOAT4_E1M2) {
         tenDigit = 1;
     } else if (outputType == DT_FLOAT8_E4M3FN) {
-        tenDigit = 2;
+        tenDigit = DIGIT_TWO;
     } else if (outputType == DT_FLOAT8_E5M2) {
-        tenDigit = 3;
+        tenDigit = DIGIT_THREE;
     }
     // 个位数为0、1、2，分别表示reduce尾轴、非尾轴且尾轴大于VL/2、非尾轴且尾轴小于等于VL/2
-    int64_t digit = 0;  
+    int64_t digit = 0;
     int64_t dtypeSize = inputType == DT_FLOAT16 ? DIGIT_FOUR : DIGIT_TWO; // float16需要转化为float32计算
     int64_t vRegSize = static_cast<int64_t>(tilingParam.vfLen) / dtypeSize / DIGIT_TWO;
 
     if (tilingParam.isTailAxis && tilingParam.blockSize == ATTR_BLOCK_SIZE && inputType == DT_FLOAT16 &&
- 	         Y_SUPPORT_DTYPE_FP4_SET.count(outputType) != 0 &&
- 	         (tilingParam.roundMode == static_cast<int64_t>(RoundModeList::MODE_RINT) ||
- 	          tilingParam.roundMode == static_cast<int64_t>(RoundModeList::MODE_ROUND))) {
- 	         digit = 5;
+        Y_SUPPORT_DTYPE_FP4_SET.count(outputType) != 0 &&
+        (tilingParam.roundMode == static_cast<int64_t>(RoundModeList::MODE_RINT) ||
+         tilingParam.roundMode == static_cast<int64_t>(RoundModeList::MODE_ROUND))) {
+        digit = DIGIT_FIVE;
     } else {
         digit =
             tilingParam.isTailAxis ?
@@ -380,7 +382,7 @@ inline static void CalcTilingKey(DataType inputType, DataType outputType, Dynami
                 ((tilingParam.postAxisSize > vRegSize || tilingParam.blockSize > OPTIMISE_MAX_BLOCK_SIZE) ? 1 :
                                                                                                             DIGIT_TWO);
     }
- 	
+
     int64_t isOdd = tilingParam.blockSizeNumInAxis % DIGIT_TWO;
     int64_t axisScaleKey = isOdd == 0 && tilingParam.isTailAxis ? 0 : 1;
     tilingParam.tilingKey =
@@ -463,7 +465,7 @@ static void CalcBaseTilingParam(
     if (Y_SUPPORT_DTYPE_FP4_SET.count(output1DataType) != 0) {
         doubleBufferMulByte = 1;
     } else if (Y_SUPPORT_DTYPE_FP8_SET.count(output1DataType) != 0) {
-        doubleBufferMulByte = 2;
+        doubleBufferMulByte = N_BUFFER;
     }
 
     tilingParam.isPad = false;
@@ -672,9 +674,14 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, DynamicMxQua
                              tilingParam.blockSize;
     // 计算ubFactor
     SpliteUB(tilingParam, maxUbAvailable);
+    int64_t multiples = 1;
     int64_t spliteCoreData =
         (tilingParam.ubDim == NEW_SHAPE_INDEX_TWO) ? tilingParam.uo * tilingParam.preAxisSize : tilingParam.uo;
-    int64_t multiples = 1;
+
+    OP_CHECK_IF(
+        spliteCoreData == 0, OP_LOGE(context->GetNodeName(), "The divisor cannot be zero, please check"),
+        return ge::GRAPH_FAILED);
+
     if (spliteCoreData <= tilingParam.totalCoreNum / DIGIT_TWO && !IsMinUbFactor(tilingParam, multiples)) {
         if (tilingParam.totalCoreNum % spliteCoreData == 0) {
             maxUbAvailable /= min(multiples, tilingParam.totalCoreNum / spliteCoreData);
@@ -717,7 +724,7 @@ static bool checkShapeForNotLastQuantAxis(
             return false;
         }
     } else {
-        if (tilingParam.blockSize != 32 || postAxisSize < 64) {
+        if (tilingParam.blockSize != N_ALIGN32 || postAxisSize < N_ALIGN64) {
             OP_LOGD(
                 context->GetNodeName(),
                 "small tail optimization template blockSize[%ld] should be 32, postAxisSize[%ld] should be no less "
@@ -880,6 +887,11 @@ ge::graphStatus Tiling4DynamicMxQuant(gert::TilingContext* context)
     OP_CHECK_IF(
         DynamicMxQuantSetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
         OP_LOGE(context->GetNodeName(), "DynamicMxQuantSetTilingData set tiling data fail."), return ge::GRAPH_FAILED);
+
+    if (tilingParam.blockSizeNumInAxis % DIGIT_TWO) {
+        context->SetScheduleMode(1); // 设置为batch mode模式，所有核同时启动
+    }
+
     context->SetBlockDim(tilingData.get_usedCoreNum());
     context->SetTilingKey(tilingData.get_tilingKey());
     size_t* workspaces = context->GetWorkspaceSizes(1);

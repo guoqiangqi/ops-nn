@@ -24,7 +24,7 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 
 using namespace ge;
 using namespace Ops::Base;
@@ -327,7 +327,7 @@ ge::graphStatus Tiling4KlDivLossGrad(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    auto compileInfo = reinterpret_cast<const KlDivLossGradCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = static_cast<const KlDivLossGradCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     OP_LOGD(context, "Enter ascendc KlDivLossGradTilingAscendC");
     return KlDivLossGradTilingAscendC(context);

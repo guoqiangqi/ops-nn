@@ -14,7 +14,7 @@
  */
 
 #include <vector>
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "platform/platform_info.h"
 #include "op_common/atvoss/broadcast/broadcast_tiling.h"
 #include "util/math_util.h"
@@ -154,7 +154,7 @@ ge::graphStatus IndexFullLoadTiling::GetPlatformInfo()
 {
     auto platformPtr = context_->GetPlatformInfo();
     if (platformPtr == nullptr) {
-        auto compileInfoPtr = reinterpret_cast<const IndexCompileInfo*>(context_->GetCompileInfo());
+        auto compileInfoPtr = static_cast<const IndexCompileInfo*>(context_->GetCompileInfo());
         OP_CHECK_IF(
             compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"),
             return ge::GRAPH_FAILED);

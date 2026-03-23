@@ -7,11 +7,10 @@
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR/Ascend 950DT</term>                   |    ×     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品 </term>                             |    √     |
+| <term>Atlas 推理系列产品</term>                             |    √     |
 | <term>Atlas 训练系列产品</term>                              |    √     |
-| <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
 
 ## 功能说明
 
@@ -63,7 +62,7 @@ aclnnStatus aclnnAdaptiveAvgPool3dBackward(
       <td>gradOutput</td>
       <td>输入</td>
       <td>当前节点的梯度。</td>
-      <td>数据类型与self一致，NC维度和sekf保持一致。</td>
+      <td>数据类型与self一致，NC维度和self保持一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCDHW、ND</td>
       <td>4-5</td>
@@ -182,7 +181,7 @@ aclnnStatus aclnnAdaptiveAvgPool3dBackward(
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnAdaptiveAvgPool2dBackwardGetWorkspaceSize获取。</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnAdaptiveAvgPool3dBackwardGetWorkspaceSize获取。</td>
     </tr>
     <tr>
       <td>executor</td>

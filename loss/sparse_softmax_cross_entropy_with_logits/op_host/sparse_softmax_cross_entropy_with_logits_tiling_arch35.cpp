@@ -15,7 +15,7 @@
 
 #include <iostream>
 #include <cstring>
-#include "common/inc/error_util.h"
+#include "error_util.h"
 #include "register/tilingdata_base.h"
 #include "register/op_def_registry.h"
 #include "tiling/platform/platform_ascendc.h"
@@ -24,9 +24,9 @@
 #include "tiling/tiling_api.h"
 #include "util/math_util.h"
 #include "log/log.h"
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "op_common/op_host/util/platform_util.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "../op_kernel/arch35/sparse_softmax_cross_entropy_with_logits_tiling_data.h"
 #include "../op_kernel/arch35/sparse_softmax_cross_entropy_with_logits_tiling_key.h"
 
@@ -376,6 +376,7 @@ ge::graphStatus SparseSoftmaxCrossEntropyWithLogitsTiling::DoTiling()
     PrintTilingData();
     context_->SetBlockDim(tilingData_->realCoreNum);
     context_->SetScheduleMode(1);
+    context_->SetLocalMemorySize(ubSize);
     size_t *workspaces = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = WORKSPACE_SIZE;

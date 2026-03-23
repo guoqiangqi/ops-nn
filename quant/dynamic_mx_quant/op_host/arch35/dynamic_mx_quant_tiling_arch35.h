@@ -20,7 +20,7 @@
 #include <string>
 #include "register/op_def_registry.h"
 #include "register/tilingdata_base.h"
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "tiling/tiling_api.h"
 #include "util/math_util.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
@@ -112,7 +112,7 @@ struct DynamicMxQuantTilingParam {
     uint32_t vfLen{0};
     uint32_t workspaceSize{0};
     int64_t axis{0};
-    int64_t roundMode;
+    int64_t roundMode{0};
     int64_t dstType{0};
     int64_t blockSize{0};
     int64_t scaleAlg{0};

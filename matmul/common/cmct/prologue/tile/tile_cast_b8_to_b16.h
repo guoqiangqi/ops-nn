@@ -10,7 +10,11 @@
  */
 #ifndef PROLOGUE_TILE_CAST_MX_H
 #define PROLOGUE_TILE_CAST_MX_H
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator_intf.h"
+#endif
 #include "../../utils/math_utils.h"
 #include "../../utils/underscore.h"
 
@@ -20,14 +24,14 @@ using AscendC::VECTOR_REG_WIDTH;
 using Cmct::CeilAlign;
 using Cmct::CeilDiv;
 using Cmct::Gemm::Get;
-using Gemm::Arch::Ascend950;
+using Gemm::Arch::DAV3510;
 namespace MicroAPI = AscendC::MicroAPI;
 namespace detail {
 
 // ND NK
 template <class TensorTraitOut, class TensorTraitIn, class Shape>
 struct TileCastImpl<
-    Ascend950, AscendC::LocalTensor<TensorTraitOut>, AscendC::LocalTensor<TensorTraitIn>, Shape,
+    DAV3510, AscendC::LocalTensor<TensorTraitOut>, AscendC::LocalTensor<TensorTraitIn>, Shape,
     typename AscendC::Std::enable_if_t<
         IsRowMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value // 判断NK场景
         && AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::fp8_e8m0_t>>> {
@@ -80,7 +84,7 @@ struct TileCastImpl<
 // ND/NZ KN
 template <class TensorTraitOut, class TensorTraitIn, class Shape>
 struct TileCastImpl<
-    Ascend950, AscendC::LocalTensor<TensorTraitOut>, AscendC::LocalTensor<TensorTraitIn>, Shape,
+    DAV3510, AscendC::LocalTensor<TensorTraitOut>, AscendC::LocalTensor<TensorTraitIn>, Shape,
     typename AscendC::Std::enable_if_t<
         IsColumnMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value // 判断KN场景
         && AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::fp8_e8m0_t>>> {

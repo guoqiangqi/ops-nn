@@ -114,7 +114,6 @@ public:
                      .ExtendCfgInfo("jitCompile.flag", "false");
 
         this->AICore().AddConfig("ascend950", aicore_config);
-        this->AICore().AddConfig("ascend910_55", aicore_config);
     }
 };
 

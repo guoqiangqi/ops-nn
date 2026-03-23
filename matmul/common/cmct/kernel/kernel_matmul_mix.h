@@ -17,7 +17,11 @@
 #define MATMUL_KERNEL_KERNEL_MATMUL_MIX_H
 
 #define ASCENDC_CUBE_ONLY
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator.h"
+#endif
 #include "lib/matmul_intf.h"
 
 #include "../utils/common_utils.h"
@@ -214,7 +218,7 @@ public:
         int64_t curBlockIdx = AscendC::GetBlockIdx();
         int64_t blockNum = AscendC::GetBlockNum();
         bool enable2UB =
-            AscendC::Std::is_same_v<TileCopyParam, Tile::TileCopy<Arch::Ascend950, Tile::CopyOutSplitMWithParams>>;
+            AscendC::Std::is_same_v<TileCopyParam, Tile::TileCopy<Arch::DAV3510, Tile::CopyOutSplitMWithParams>>;
         if ASCEND_IS_AIV {
             if (!enable2UB && AscendC::GetSubBlockIdx() > 0) {
                 return;

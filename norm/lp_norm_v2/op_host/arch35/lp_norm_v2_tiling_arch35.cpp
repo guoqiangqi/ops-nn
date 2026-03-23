@@ -19,8 +19,8 @@
 #include "platform/platform_info.h"
 #include "register/op_impl_registry.h"
 #include "util/platform_util.h"
-#include "tiling_base/tiling_util.h"
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_util.h"
+#include "op_host/tiling_base.h"
 #include "norm/lp_norm_v2/op_kernel/arch35/lp_norm_v2_dag.h"
 #include "norm/lp_norm_v2/op_kernel/arch35/lp_norm_v2_tiling_key.h"
 
@@ -44,6 +44,8 @@ static const float P0 = 0.0f;
 
 constexpr float FLT_EPSILON = 1e-6f;
 static const int64_t EMPTY_SHAPE_DIM_NUM_ONE = 1;
+
+static const int32_t REDUCE_AXIS_ONE = 1;
 
 // 实现与 Python math_isclose_impl 类似功能的函数
 static bool Isclose(float a, float b, float rel_tol = FLT_EPSILON, float abs_tol = 0.0f)
@@ -73,9 +75,8 @@ ge::graphStatus LpNormV2Tiling::SetTilingData()
 
     auto rawTilingData = tilingContext_->GetRawTilingData();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, rawTilingData);
-
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(key_.reduceTiling.patternID, key_.reduceTiling.loopARCount,
-                                                  key_.reduceTiling.loopInnerARCount, key_.templateNum);
+    uint64_t tilingKey;
+    GEN_REDUCE_TILING_KEY(tilingKey, key_.reduceTiling, key_.templateNum);
     OP_LOGI(tilingContext_->GetNodeName(),
             "patternID:%u, loopARCount:%u, loopInnerARCount:%u, Tiling Key is:%lu, templateNum is: %u, p: %f, recp: %f",
             key_.reduceTiling.patternID, key_.reduceTiling.loopARCount, key_.reduceTiling.loopInnerARCount, tilingKey,
@@ -242,6 +243,20 @@ ge::graphStatus LpNormV2Tiling::HandlePOther(const ReduceOpCompileInfo* compileI
     return ge::GRAPH_SUCCESS;
 }
 
+bool LpNormV2Tiling::ChechReduceAxisIsOne()
+{
+    auto xShape = tilingContext_->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, xShape);
+    auto xStorageShape = Ops::NN::OpTiling::EnsureNotScalar(xShape->GetStorageShape());
+
+    for (auto index : reduceAxis_) {
+        if (xStorageShape.GetDim(index) != REDUCE_AXIS_ONE) {
+            return false;
+        }
+    }
+    return true;
+}
+
 ge::graphStatus LpNormV2Tiling::TilingReduce(const ReduceOpCompileInfo* compileInfo)
 {
     ReduceOpInputParam opInput;
@@ -254,7 +269,7 @@ ge::graphStatus LpNormV2Tiling::TilingReduce(const ReduceOpCompileInfo* compileI
     ge::graphStatus ret = ge::GRAPH_SUCCESS;
     if (Isclose(p_, P0)) {
         ret = HandleP0(compileInfo, opInput, tilingData_->reduceTiling);
-    } else if (Isclose(p_, P1)) {
+    } else if (Isclose(p_, P1) || ChechReduceAxisIsOne()) {
         ret = HandleP1(compileInfo, opInput, tilingData_->reduceTiling);
     } else if (Isclose(p_, P2)) {
         ret = HandleP2(compileInfo, opInput, tilingData_->reduceTiling);

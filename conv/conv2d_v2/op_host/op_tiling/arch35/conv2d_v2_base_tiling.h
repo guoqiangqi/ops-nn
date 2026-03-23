@@ -20,7 +20,7 @@
 #include <utility>
 #include <unordered_set>
 #include <chrono>
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "../../../../common/op_host/op_tiling/arch35/conv_base_utils.h"
 #include "../conv2d_v2_tiling.h"
@@ -60,13 +60,13 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
 
+    ge::graphStatus GetAndCheckInfo();
+    ge::graphStatus ParseAndCheckInfo();
     ge::graphStatus Conv2DInfoInitAndCheck();
 
-    void SetBlockDimRes();
+    void SetNumBlocksRes();
     bool GetTilingFromRepo();
     bool QueryTilingBank(std::string socHardWareVersion, uint32_t aicoreNum);
-    bool GetConv2DTilingFromRepo();
-    bool GetQuantConv2DTilingFromRepo();
     bool TranslateRepoTiling(tuningtiling::TuningTilingDefPtr &tuningTiling);
     void TranslateApiTiling(shared_ptr<tuningtiling::Conv2DV2TunnerTiling> convRepoTiling);
     void TranslateRunInfo(shared_ptr<tuningtiling::Conv2DV2TunnerTiling> convRepoTiling);
@@ -129,17 +129,14 @@ private:
     ConvOpsConstParams convOpsConstParams_;
     conv_tiling::PlatformInfo apiInputPlatformInfo;
     ConvParamInfo paramInfo_;
-    // blockdim decision
-    BlockDimRange blockDimRanges;
-    vector<uint32_t> blockDimInit;
-    BlockDimRes blockDimRes;
+    // NumBlocks decision
+    NumBlocksRange numBlocksRanges;
+    vector<uint32_t> numBlocksInit;
+    NumBlocksRes numBlocksRes;
     bool useTilingRepo_ = false;
     ConvBase convBase_;
 
     Conv2dOriginFormatAixsPosInfo conv2dOriginFormatAixsPosInfo_;
-
-    // soc version
-    platform_ascendc::SocVersion socVersion;
 
 private:
     bool CheckDim(int64_t dimValue, uint64_t maxDimValue) const;
@@ -158,9 +155,10 @@ private:
     ge::graphStatus CheckParamsDtype();
     ge::graphStatus CheckLoad3DLimits();
     ge::graphStatus CheckDmaLimits();
-    ge::graphStatus CheckL1SizeLimitsKernelFullLoad();
+    ge::graphStatus CheckL1SizeLimitsKernelFullLoad(bool isC04);
     ge::graphStatus CheckL1SizeLimitsKernelSplit();
     ge::graphStatus CheckInstructionLimits();
+    ge::graphStatus CheckDisContinuousInstrLimits();
     ge::graphStatus CheckQuantDescLegal();
     ge::graphStatus CheckQuantScaleLegal();
     ge::graphStatus CheckRoundModeLegal();
@@ -186,7 +184,7 @@ private:
     void GetDescInfo();
     bool EnableOptGroup();
     void GetGroupsInfo();
-    void PrintTilingInfo();
+    void PrintTilingInfo() const;
     void PrintOpTilingData();
     void PrintLibApiTilingData();
     void PrintLibApiTilingDataPartOne(std::stringstream &ss);
@@ -194,8 +192,7 @@ private:
     void Conv2dOpTilingSetAttr();
     void Conv2dApiTilingSetShape();
     void Conv2dApiTilingSetAttrs();
-    void SetApiInputPlatformInfo(const platform_ascendc::SocVersion& curShortSoc);
-    ge::graphStatus GetQuantConv2dCompileInfo(platform_ascendc::SocVersion &curShortSoc);
+    void SetApiInputPlatformInfo();
     ge::graphStatus GetPlatformInfoInner();
     ge::graphStatus InitConv2dApiTiling();
     ge::graphStatus SetTilingKey();
@@ -221,6 +218,7 @@ private:
     void SetUbTiling(shared_ptr<tuningtiling::Conv2DV2TunnerTiling> convRepoTiling);
     uint64_t GetC04UbLoadMaxNsize();
     ge::graphStatus PrepareTiling();
+    ge::graphStatus GetDisContinuousFlag();
     ge::graphStatus ParseFmapShape();
     ge::graphStatus ParseWeightShape();
     ge::graphStatus ParseBiasShape();
