@@ -1,0 +1,743 @@
+# Ascend C 算子 Host/Device 混编整改指南
+
+## 1. 概述
+
+本文档总结了将 Ascend C 算子从传统 **Host/Device 分离模式** 整改为 **Host/Device 混编模式** 的方法，使算子能够通过 pybind11 直接被 PyTorch 调用。
+
+### 1.1 适用场景
+
+- 算子需要在推理框架中直接调用，无需通过 GE（Graph Engine）图模式
+- 需要简化部署流程，避免 CANN 算子安装包的构建和安装
+- 需要灵活控制 TilingKey，只保留特定网络场景所需的分支
+
+### 1.2 改造前后对比
+
+| 维度 | 分离模式（原始） | 混编模式（改造后） |
+|------|------------------|-------------------|
+| 代码组织 | `op_host/` + `op_kernel/` 分离 | 单一 `.asc` 文件统一编译 |
+| Host 入口 | `gert::TilingContext*` GE 上下文 | 自定义 struct 直接传参 |
+| 日志系统 | `OP_LOGE`/`OP_LOGI` 宏 | `std::cout` |
+| TilingData | 宏定义 `BEGIN_TILING_DATA_DEF` | 标准 C++ struct |
+| Kernel 启动 | 框架自动调度 | `<<<blockDim, nullptr, stream>>>` |
+| Python 绑定 | aclnn API | pybind11 直接绑定 |
+| TilingKey | 全量支持 | 仅保留必要分支 |
+
+---
+
+## 2. 目录结构对比
+
+### 2.1 原始分离模式目录
+
+```
+quant/dequant_swiglu_quant/
+├── op_host/
+│   ├── dequant_swiglu_quant_tiling.h      # Tiling 类定义 + TilingData 宏定义
+│   ├── dequant_swiglu_quant_tiling.cpp    # Tiling 实现（依赖 GE context）
+│   ├── dequant_swiglu_quant_def.cpp       # 算子定义
+│   ├── dequant_swiglu_quant_infershape.cpp # Shape 推导
+│   └── config/                            # 各 SoC 配置文件
+├── op_kernel/
+│   ├── dequant_swiglu_quant.cpp           # Kernel 入口（全量 TilingKey 分支）
+│   ├── dequant_swiglu_quant.h             # Kernel 类定义
+│   └── dequant_swiglu_quant_*.hpp         # 各模板实现
+├── CMakeLists.txt
+└── tests/
+```
+
+### 2.2 混编模式目录
+
+```
+examples/dequant_swiglu_quant/
+├── dequant_swiglu_quant_torch.asc         # 统一入口（pybind11 + host + kernel launch）
+├── dequant_swiglu_quant_tiling.h          # Tiling 类（GE-free 版本）
+├── dequant_swiglu_quant_torch.h           # PyTorch 工具函数
+├── op_kernel/
+│   ├── dequant_swiglu_quant_tilingdata.h  # TilingData struct（标准 C++）
+│   ├── dequant_swiglu_quant_static_base.h # Kernel 基类（基本不变）
+│   └── dequant_swiglu_quant_static_bf16.h # Kernel 特化（基本不变）
+├── CMakeLists.txt
+└── dequant_swiglu_quant_test.py           # Python 测试
+```
+
+---
+
+## 3. Tiling 侧整改详解
+
+### 3.1 去掉 GE Context 依赖
+
+**原始代码（依赖 GE）：**
+
+```cpp
+// op_host/dequant_swiglu_quant_tiling.cpp
+class DequantSwigluQuantDskTiling : public TilingBaseClass {
+public:
+    explicit DequantSwigluQuantDskTiling(gert::TilingContext* tilingContext) 
+        : TilingBaseClass(tilingContext) {}
+    
+    ge::graphStatus GetPlatformInfo() override {
+        auto platformInfo = context_->GetPlatformInfo();
+        // ...
+    }
+    
+    ge::graphStatus GetShapeAttrsInfoInner() {
+        auto shapeX = context_->GetInputShape(0);
+        auto* attrs = context_->GetAttrs();
+        auto xPtr = context_->GetInputDesc(X_INDEX);
+        // ...
+    }
+};
+```
+
+**改造后代码（GE-free）：**
+
+```cpp
+// dequant_swiglu_quant_tiling.h
+struct DsqTensorDescTiling {
+    std::vector<int64_t> tShape;
+    DsqDataType tDataType = DT_MAX;
+    bool tIsNull = false;
+};
+
+struct DsqAttrTiling {
+    bool activate_left = false;
+    std::string quant_mode = "static";
+    int64_t dst_type = 2;
+    std::string round_mode = "rint";
+    int64_t activate_dim = -1;
+    int64_t swiglu_mode = 0;
+    float clamp_limit = 7.0;
+    float glu_alpha = 1.702;
+    float glu_bias = 1.0;
+};
+
+class DequantSwigluQuantTiling {
+public:
+    explicit DequantSwigluQuantTiling(SwiGluTilingData *tilingdata) {
+        tilingData_ = tilingdata;
+    }
+    
+    bool DoTiling(
+        const std::vector<DsqTensorDescTiling>& inTensors,
+        const DsqAttrTiling& inAttrs,
+        const std::vector<DsqTensorDescTiling>& outTensors,
+        uint64_t& tilingKey,
+        uint64_t& workspaceSize,
+        uint64_t& blockDim
+    );
+    
+protected:
+    bool GetPlatformInfo() {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendCManager::GetInstance();
+        curShortSocName_ = ascendcPlatform->GetSocVersion();
+        totalCore_ = ascendcPlatform->GetCoreNumAiv();
+        ascendcPlatform->GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize_);
+        return true;
+    }
+    
+    bool GetShapeAttrsInfoInner(
+        const std::vector<DsqTensorDescTiling>& inTensors,
+        const DsqAttrTiling& inAttrs,
+        const std::vector<DsqTensorDescTiling>& outTensors
+    ) {
+        xInputDataType_ = inTensors[0].tDataType;
+        // 直接从 struct 读取，无需 context
+        if (SetTotalShape(inTensors[0].tShape) == false) return false;
+        if (!SetAttr(inAttrs)) return false;
+        // ...
+    }
+};
+```
+
+### 3.2 关键改造点对照表
+
+| 原始 API | 改造后方式 |
+|---------|-----------|
+| `context_->GetPlatformInfo()` | `PlatformAscendCManager::GetInstance()` |
+| `context_->GetInputShape(idx)` | `inTensors[idx].tShape` |
+| `context_->GetInputDesc(idx)->GetDataType()` | `inTensors[idx].tDataType` |
+| `context_->GetOptionalInputShape(idx)` | `inTensors[idx].tIsNull` 判断 + `inTensors[idx].tShape` |
+| `context_->GetAttrs()->GetBool(idx)` | `inAttrs.activate_left` |
+| `context_->GetAttrs()->GetStr(idx)` | `inAttrs.quant_mode` |
+| `context_->SetTilingKey(key)` | 函数返回值 `tilingKey` |
+| `context_->SetBlockDim(dim)` | 函数返回值 `blockDim` |
+| `tilingData_.set_xxx(val)` | `tilingData_->xxx = val` |
+| `OP_LOGE(context_, ...)` | `std::cout << "ERROR ..." << std::endl` |
+| `OP_LOGI(context_, ...)` | `std::cout << "INFO ..." << std::endl` |
+| `OP_CHECK_IF(cond, OP_LOGE(...), return false)` | `if (cond) { std::cout << "ERROR" << std::endl; return false; }` |
+
+### 3.3 TilingData 结构改造
+
+**原始代码（宏定义）：**
+
+```cpp
+// op_host/dequant_swiglu_quant_tiling.h
+BEGIN_TILING_DATA_DEF(SwiGluTilingData)
+TILING_DATA_FIELD_DEF(int64_t, rowLen);
+TILING_DATA_FIELD_DEF(int64_t, colLen);
+TILING_DATA_FIELD_DEF(int64_t, baseRowLen);
+TILING_DATA_FIELD_DEF(int64_t, baseColLen);
+TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
+TILING_DATA_FIELD_DEF(int64_t, is32BAligned);
+TILING_DATA_FIELD_DEF(int64_t, activateLeft);
+TILING_DATA_FIELD_DEF(int64_t, biasIsEmpty);
+TILING_DATA_FIELD_DEF(int64_t, quantScaleIsEmpty);
+TILING_DATA_FIELD_DEF(int64_t, activateScaleIsEmpty);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(DequantSwigluQuant_10000, SwiGluTilingData)
+REGISTER_TILING_DATA_CLASS(DequantSwigluQuant_10001, SwiGluTilingData)
+// ... 大量 REGISTER_TILING_DATA_CLASS 宏
+```
+
+**改造后代码（标准 struct）：**
+
+```cpp
+// op_kernel/dequant_swiglu_quant_tilingdata.h
+struct SwiGluTilingData {
+    int64_t rowLen = 0;
+    int64_t colLen = 0;
+    int64_t baseRowLen = 0;
+    int64_t baseColLen = 0;
+    int64_t usedCoreNum = 0;
+    int64_t is32BAligned = 0;
+    int64_t activateLeft = 0;
+    int64_t biasIsEmpty = 0;
+    int64_t quantScaleIsEmpty = 0;
+    int64_t activateScaleIsEmpty = 0;
+};
+// 无需 REGISTER_TILING_DATA_CLASS 宏
+```
+
+---
+
+## 4. Kernel 侧整改详解
+
+### 4.1 基本原则
+
+**Kernel 代码尽量保持不变**，仅需：
+
+1. 将 TilingData 访问方式从 `tl_->get_xxx()` 改为 `tl_->xxx`
+2. 移除 `GET_TILING_DATA_WITH_STRUCT` 宏，直接传递 struct
+3. 精简 TilingKey 分支，仅保留必要场景
+
+### 4.2 Kernel 入口改造
+
+**原始代码（全量分支）：**
+
+```cpp
+// op_kernel/dequant_swiglu_quant.cpp
+extern "C" __global__ __aicore__ void dequant_swiglu_quant(
+    GM_ADDR xGM, GM_ADDR weightSscaleGM, GM_ADDR activationScaleGM, 
+    GM_ADDR biasGM, GM_ADDR quantScaleGM, GM_ADDR quantOffsetGM,
+    GM_ADDR groupIndex, GM_ADDR yGM, GM_ADDR scaleGM,
+    GM_ADDR workspace, GM_ADDR tiling)
+{
+    GM_ADDR userspace = GetUserWorkspace(workspace);
+    TPipe pipe;
+    
+    if (TILING_KEY_IS(10000)) {
+        GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
+        const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
+        DequantSwigluQuant::DequantSwigluQuantStaticBF16<half, float, half, int8_t, 1, 1> op;
+        op.Init(xGM, ...);
+        op.Process();
+    } else if (TILING_KEY_IS(10001)) {
+        // ... 另一个分支
+    } else if (TILING_KEY_IS(10002)) {
+        // ... 另一个分支
+    }
+    // ... 几十个分支
+}
+```
+
+**改造后代码（精简分支 + 直接传参）：**
+
+```cpp
+// dequant_swiglu_quant_torch.asc
+__global__ __aicore__ void DequantSwigluQuantKernelLaunch_STATIC_FLOAT16_X(
+    __gm__ uint8_t* xGM, __gm__ uint8_t* weightSscaleGM,
+    __gm__ uint8_t* activationScaleGM, __gm__ uint8_t* biasGM,
+    __gm__ uint8_t* quantScaleGM, __gm__ uint8_t* quantOffsetGM,
+    __gm__ uint8_t* yGM, __gm__ uint8_t* scaleGM,
+    SwiGluTilingData tilingData)  // 直接传 struct，不是 GM_ADDR
+{
+    AscendC::TPipe pipe;
+    DequantSwigluQuant::DequantSwigluQuantStaticBF16<half, float, half, int8_t, 1, 1> op;
+    op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, 
+            quantScaleGM, quantOffsetGM, yGM, scaleGM, 
+            &tilingData, &pipe);  // 传指针
+    op.Process();
+}
+
+__global__ __aicore__ void DequantSwigluQuantKernelLaunch_STATIC_FLOAT16_XD(
+    __gm__ uint8_t* xGM, __gm__ uint8_t* weightSscaleGM,
+    __gm__ uint8_t* activationScaleGM, __gm__ uint8_t* biasGM,
+    __gm__ uint8_t* quantScaleGM, __gm__ uint8_t* quantOffsetGM,
+    __gm__ uint8_t* yGM, __gm__ uint8_t* scaleGM,
+    SwiGluTilingData tilingData)
+{
+    AscendC::TPipe pipe;
+    DequantSwigluQuant::DequantSwigluQuantStaticBF16<half, float, half, int8_t, 1, 0> op;
+    op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM,
+            quantScaleGM, quantOffsetGM, yGM, scaleGM,
+            &tilingData, &pipe);
+    op.Process();
+}
+```
+
+### 4.3 Kernel 类内部改造
+
+**原始代码：**
+
+```cpp
+// op_kernel/dequant_swiglu_quant_static_base.h
+template <typename InType, typename CalcType, typename BiasType, typename OutType, int bufferNum, int quantIsOne>
+class DequantSwigluQuantStaticBase {
+public:
+    __aicore__ inline void Init(...) {
+        // 使用 get_xxx() 访问
+        rowLen_ = tilingData->get_rowLen();
+        colLen_ = tilingData->get_colLen();
+        baseRowLen_ = tilingData->get_baseRowLen();
+        baseColLen_ = tilingData->get_baseColLen();
+    }
+};
+```
+
+**改造后代码：**
+
+```cpp
+// op_kernel/dequant_swiglu_quant_static_base.h
+template <typename InType, typename CalcType, typename BiasType, typename OutType, int bufferNum, int quantIsOne>
+class DequantSwigluQuantStaticBase {
+public:
+    __aicore__ inline void Init(..., const SwiGluTilingData* tilingData, TPipe* pipe) {
+        pipe_ = pipe;
+        // 直接访问成员
+        rowLen_ = tilingData->rowLen;
+        colLen_ = tilingData->colLen;
+        baseRowLen_ = tilingData->baseRowLen;
+        baseColLen_ = tilingData->baseColLen;
+    }
+};
+```
+
+---
+
+## 5. Host/Device 混编入口
+
+### 5.1 统一入口文件结构
+
+混编模式的 `.asc` 文件包含三个部分：
+
+```cpp
+// dequant_swiglu_quant_torch.asc
+
+// ============== Part 1: 头文件和类型定义 ==============
+#include <pybind11/pybind11.h>
+#include <torch/extension.h>
+#include <torch_npu/csrc/core/npu/NPUStream.h>
+#include "dequant_swiglu_quant_tiling.h"
+#include "kernel_operator.h"
+#include "op_kernel/dequant_swiglu_quant_static_bf16.h"
+#include "dequant_swiglu_quant_torch.h"
+
+// ============== Part 2: Kernel Launch Wrapper ==============
+__global__ __aicore__ void DequantSwigluQuantKernelLaunch_STATIC_FLOAT16_X(
+    __gm__ uint8_t* xGM, __gm__ uint8_t* weightSscaleGM,
+    __gm__ uint8_t* activationScaleGM, __gm__ uint8_t* biasGM,
+    __gm__ uint8_t* quantScaleGM, __gm__ uint8_t* quantOffsetGM,
+    __gm__ uint8_t* yGM, __gm__ uint8_t* scaleGM,
+    SwiGluTilingData tilingData);
+
+// ============== Part 3: Host 函数（Tiling + Kernel Launch） ==============
+std::tuple<torch::Tensor, torch::Tensor> dequant_swiglu_quant(
+    torch::Tensor x,
+    c10::optional<torch::Tensor> weight_scale,
+    c10::optional<torch::Tensor> activation_scale,
+    c10::optional<torch::Tensor> bias,
+    c10::optional<torch::Tensor> quant_scale,
+    c10::optional<torch::Tensor> quant_offset,
+    c10::optional<torch::Tensor> group_index,
+    bool activate_left = false,
+    std::string quant_mode = "static",
+    int64_t dst_type = 2,
+    std::string round_mode = "rint",
+    int64_t activate_dim = -1,
+    int64_t swiglu_mode = 0,
+    float clamp_limit = 7.0,
+    float glu_alpha = 1.702,
+    float glu_bias = 1.0)
+{
+    // 1. 参数校验
+    checkTensorOnNPU(x, "x", false);
+    checkTensorOnNPU(weight_scale, "weight_scale", true);
+    // ...
+    
+    // 2. 类型匹配
+    const auto& SUPPORTED_COMBOS = getSupportedCombos();
+    int matched_index = TypeComboManager::findMatchingCombo(SUPPORTED_COMBOS, x, weight_scale, ...);
+    TORCH_CHECK(matched_index != -1, "no match dtype combo");
+    
+    // 3. 组装 Tiling 参数
+    std::vector<DsqTensorDescTiling> inTensors;
+    AddTensorDesc(x, "x", inTensors, false);
+    AddTensorDesc(weight_scale, "weight_scale", inTensors, false);
+    // ...
+    
+    DsqAttrTiling inAttrs = {
+        .activate_left = activate_left,
+        .quant_mode = quant_mode,
+        // ...
+    };
+    
+    // 4. 创建输出 Tensor
+    at::Tensor yOutTensor = at::empty(yShape, at::dtype(yDtype).device(x.device()));
+    at::Tensor scaleOutTensor = at::empty(scaleShape, at::dtype(scaleDtype).device(x.device()));
+    
+    // 5. 获取设备指针
+    auto x_ptr = get_first_tensor_address<torch::Tensor>(matched_combo.x, x, false);
+    auto weight_scale_ptr = get_first_tensor_address<c10::optional<torch::Tensor>>(...);
+    // ...
+    
+    // 6. 执行 Tiling
+    SwiGluTilingData tilingData;
+    DequantSwigluQuantTiling opTiling(&tilingData);
+    uint64_t tilingKey = 0;
+    uint64_t workspaceSize = 0;
+    uint64_t blockDim = 0;
+    bool ret = opTiling.DoTiling(inTensors, inAttrs, outTensors, tilingKey, workspaceSize, blockDim);
+    TORCH_CHECK(ret == true, "DequantSwigluQuantTiling tiling failed");
+    
+    // 7. 分配 Workspace
+    void* workspacePtr = nullptr;
+    if (workspaceSize > 0) {
+        aclrtMalloc(&workspacePtr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+    }
+    
+    // 8. Kernel Launch
+    auto stream = c10_npu::getCurrentNPUStream().stream(false);
+    if (tilingKey == STATIC_FLOAT16_X) {
+        DequantSwigluQuantKernelLaunch_STATIC_FLOAT16_X<<<blockDim, nullptr, stream>>>(
+            (uint8_t*)x_ptr, (uint8_t*)weight_scale_ptr,
+            (uint8_t*)activation_scale_ptr, (uint8_t*)bias_ptr,
+            (uint8_t*)quant_scale_ptr, (uint8_t*)quant_offset_ptr,
+            (uint8_t*)y_out_ptr, (uint8_t*)scale_out_ptr,
+            tilingData);
+    } else if (tilingKey == STATIC_FLOAT16_XD) {
+        DequantSwigluQuantKernelLaunch_STATIC_FLOAT16_XD<<<blockDim, nullptr, stream>>>(...);
+    } else {
+        TORCH_CHECK(false, "unsupported tilingKey: %lu", tilingKey);
+    }
+    
+    // 9. 释放 Workspace
+    if (workspaceSize > 0) {
+        aclrtFree(workspacePtr);
+    }
+    
+    return std::make_tuple(yOutTensor, scaleOutTensor);
+}
+
+// ============== Part 4: pybind11 模块定义 ==============
+PYBIND11_MODULE(ascendc_ops, m) {
+    m.def("dequant_swiglu_quant", &dequant_swiglu_quant, "dequant_swiglu_quant",
+        py::arg("x"),
+        py::arg("weight_scale") = py::none(),
+        py::arg("activation_scale") = py::none(),
+        py::arg("bias") = py::none(),
+        py::arg("quant_scale") = py::none(),
+        py::arg("quant_offset") = py::none(),
+        py::arg("group_index") = py::none(),
+        py::arg("activate_left") = false,
+        py::arg("quant_mode") = "static",
+        py::arg("dst_type") = 2,
+        py::arg("round_mode") = "rint",
+        py::arg("activate_dim") = -1,
+        py::arg("swiglu_mode") = 0,
+        py::arg("clamp_limit") = 7.0,
+        py::arg("glu_alpha") = 1.702,
+        py::arg("glu_bias") = 1.0
+    );
+}
+```
+
+### 5.2 PyTorch 工具函数
+
+```cpp
+// dequant_swiglu_quant_torch.h
+
+// 类型组合结构
+struct TypeCombo {
+    c10::ScalarType x;
+    c10::ScalarType weight_scale;
+    c10::ScalarType activation_scale;
+    c10::ScalarType bias;
+    c10::ScalarType quant_scale;
+    c10::ScalarType quant_offset;
+    c10::ScalarType group_index;
+    c10::ScalarType output_y;
+    c10::ScalarType output_scale;
+};
+
+// 类型映射表
+const std::map<c10::ScalarType, DsqDataType> scalarToDsqDataType = {
+    {c10::ScalarType::Float, DT_FLOAT},
+    {c10::ScalarType::Half, DT_FLOAT16},
+    {c10::ScalarType::Char, DT_INT8},
+    {c10::ScalarType::Int, DT_INT32},
+    {c10::ScalarType::BFloat16, DT_BF16},
+};
+
+// 类型组合管理器
+class TypeComboManager {
+public:
+    static std::vector<TypeCombo> createCombosFromLists(...);
+    static int findMatchingCombo(const std::vector<TypeCombo>& combos, ...);
+    template <typename TensorContainer>
+    static bool checkTensorType(const TensorContainer& container, c10::ScalarType expected_type, ...);
+};
+
+// NPU 设备检查
+template <typename TensorContainer>
+void checkTensorOnNPU(const TensorContainer& container, const std::string& name, bool allow_empty);
+
+// 获取设备指针
+template <typename TensorType>
+void* get_first_tensor_address(c10::ScalarType dataType, const TensorType& input, bool allow_empty);
+
+// 组装 Tensor 描述
+template <typename TensorType>
+void AddTensorDesc(const TensorType& atTensor, const std::string& name, 
+                   std::vector<DsqTensorDescTiling>& tensorDescList, bool allow_empty);
+```
+
+---
+
+## 6. 构建系统整改
+
+### 6.1 CMakeLists.txt
+
+```cmake
+# CMakeLists.txt
+cmake_minimum_required(VERSION 3.16)
+
+# 查找 Ascend C 工具链
+find_package(ASC REQUIRED)
+project(kernel_samples LANGUAGES ASC CXX)
+
+# 查找 Python
+find_package(Python3 COMPONENTS Interpreter Development REQUIRED)
+
+# 查找 PyTorch
+execute_process(
+    COMMAND ${Python3_EXECUTABLE} -c "import torch; print(torch.utils.cmake_prefix_path)"
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    OUTPUT_VARIABLE TORCH_CMAKE_PREFIX_PATH
+)
+find_package(Torch REQUIRED HINTS ${TORCH_CMAKE_PREFIX_PATH})
+
+# 查找 torch_npu
+execute_process(
+    COMMAND ${Python3_EXECUTABLE} -c "import os, torch_npu; print(os.path.dirname(torch_npu.__file__))"
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    OUTPUT_VARIABLE TORCH_NPU_PATH
+)
+set(TORCH_NPU_INCLUDE_DIRS ${TORCH_NPU_PATH}/include)
+set(TORCH_NPU_LIBRARIES ${TORCH_NPU_PATH}/lib)
+
+# 查找 pybind11
+execute_process(
+    COMMAND ${Python3_EXECUTABLE} -c "import pybind11; print(pybind11.get_cmake_dir())"
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    OUTPUT_VARIABLE PYBIND11_CMAKE_PREFIX_PATH
+)
+find_package(pybind11 REQUIRED HINTS ${PYBIND11_CMAKE_PREFIX_PATH})
+
+set(CMAKE_CXX_STANDARD 17)
+
+# 编译目标：单一 .so
+pybind11_add_module(ascendc_ops SHARED
+    dequant_swiglu_quant_torch.asc
+)
+
+target_include_directories(ascendc_ops PRIVATE
+    ${TORCH_INCLUDE_DIRS}
+    ${TORCH_NPU_INCLUDE_DIRS}
+)
+
+target_link_libraries(ascendc_ops PRIVATE
+    torch_npu      # torch_npu 库
+    tiling_api     # Tiling API
+    register       # 算子注册
+    platform       # 平台信息
+    unified_dlog   # 日志
+    dl
+    m
+    graph_base
+)
+
+target_link_directories(ascendc_ops PRIVATE
+    ${TORCH_NPU_LIBRARIES}
+)
+
+# NPU 架构配置（根据实际硬件选择）
+target_compile_options(ascendc_ops PRIVATE
+    ${TORCH_CXX_FLAGS}
+    $<$<COMPILE_LANGUAGE:ASC>:--npu-arch=dav-2201>
+)
+```
+
+### 6.2 编译命令
+
+```bash
+# 设置环境变量
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+
+# 编译
+mkdir -p build && cd build
+cmake ..
+make -j$(nproc)
+
+# 输出
+# build/ascendc_ops.cpython-311-aarch64-linux-gnu.so
+```
+
+---
+
+## 7. Python 调用示例
+
+```python
+# dequant_swiglu_quant_test.py
+import torch
+import torch_npu
+import sys
+sys.path.insert(0, 'build')
+import ascendc_ops
+
+# 创建测试数据
+x = torch.randn(2, 4096, dtype=torch.float16, device="npu:0")
+weight_scale = torch.ones(8192, dtype=torch.float32, device="npu:0")
+quant_scale = torch.ones(4096, dtype=torch.float32, device="npu:0")
+quant_offset = torch.zeros(4096, dtype=torch.float32, device="npu:0")
+
+# 调用算子
+y, scale = ascendc_ops.dequant_swiglu_quant(
+    x=x,
+    weight_scale=weight_scale,
+    activation_scale=None,
+    bias=None,
+    quant_scale=quant_scale,
+    quant_offset=quant_offset,
+    group_index=None,
+    activate_left=False,
+    quant_mode="static",
+    dst_type=2,
+    round_mode="rint",
+    activate_dim=-1,
+    swiglu_mode=0,
+    clamp_limit=7.0,
+    glu_alpha=1.702,
+    glu_bias=1.0
+)
+
+print(f"Output y shape: {y.shape}, dtype: {y.dtype}")
+print(f"Output scale shape: {scale.shape}, dtype: {scale.dtype}")
+```
+
+---
+
+## 8. 整改清单
+
+### 8.1 必须改造项
+
+| 序号 | 改造项 | 说明 |
+|-----|-------|------|
+| 1 | Tiling 类构造函数 | 移除 `gert::TilingContext*` 参数，改为接收自定义 struct |
+| 2 | Tiling 入口函数 | `DoTiling()` 改为接收 `vector<DsqTensorDescTiling>` + `DsqAttrTiling` |
+| 3 | 平台信息获取 | 使用 `PlatformAscendCManager::GetInstance()` |
+| 4 | Shape/Attr 访问 | 从 struct 直接读取，不用 `context_->GetInputShape()` |
+| 5 | 日志输出 | `OP_LOGE`/`OP_LOGI` 改为 `std::cout` |
+| 6 | TilingData 定义 | 宏定义改为标准 C++ struct |
+| 7 | TilingData 赋值 | `set_xxx()` 改为直接赋值 `xxx =` |
+| 8 | TilingData 访问 | `get_xxx()` 改为直接访问 `xxx` |
+| 9 | TilingKey 返回 | `context_->SetTilingKey()` 改为函数返回值 |
+| 10 | BlockDim 返回 | `context_->SetBlockDim()` 改为函数返回值 |
+| 11 | Workspace 返回 | `context_->GetWorkspaceSizes()` 改为函数返回值 |
+| 12 | Kernel 入口 | 移除 `extern "C"` 和 `GM_ADDR tiling`，直接传 struct |
+| 13 | Kernel Launch | 使用 `<<<blockDim, nullptr, stream>>>` 语法 |
+| 14 | 统一入口文件 | 创建 `.asc` 文件，包含 pybind11 + host + kernel launch |
+
+### 8.2 可选改造项
+
+| 序号 | 改造项 | 说明 |
+|-----|-------|------|
+| 1 | TilingKey 精简 | 仅保留必要场景的分支 |
+| 2 | Workspace 分配 | 使用 `aclrtMalloc`/`aclrtFree` |
+| 3 | 类型校验 | 添加 `TypeCombo` 系统 |
+| 4 | 设备校验 | 添加 `checkTensorOnNPU` |
+
+---
+
+## 9. 注意事项
+
+### 9.1 TilingKey 选择
+
+混编模式建议**精简 TilingKey 分支**，仅保留实际网络场景所需的分支：
+
+- 减少编译时间和二进制大小
+- 简化代码维护
+- 提高运行时效率
+
+### 9.2 数据类型映射
+
+需要建立 PyTorch `c10::ScalarType` 到自定义 `DsqDataType` 的映射。
+
+**确认**：以下映射表已确认仅包含本算子（dequant_swiglu_quant）实际使用到的数据类型。**其他算子需要根据自身需求补充完整的数据类型映射**，可参考 `dequant_swiglu_quant_tiling.h` 中 `DsqDataType` 枚举的完整定义。
+
+```cpp
+// 本算子使用的数据类型映射（已确认）
+const std::map<c10::ScalarType, DsqDataType> scalarToDsqDataType = {
+    {c10::ScalarType::Float, DT_FLOAT},
+    {c10::ScalarType::Half, DT_FLOAT16},
+    {c10::ScalarType::BFloat16, DT_BF16},
+    {c10::ScalarType::Int, DT_INT32},
+    {c10::ScalarType::Char, DT_INT8},
+    {c10::ScalarType::Long, DT_INT64},
+};
+```
+
+### 9.3 NPU 架构配置
+
+CMakeLists.txt 中需要根据实际部署硬件正确配置 `--npu-arch` 参数。本示例使用 `dav-2201`（Ascend 910B2）：
+
+```cmake
+target_compile_options(ascendc_ops PRIVATE
+    ${TORCH_CXX_FLAGS}
+    $<$<COMPILE_LANGUAGE:ASC>:--npu-arch=dav-2201>
+)
+```
+
+**注意**：不同 NPU 架构对应不同的 `--npu-arch` 参数，请根据实际硬件环境配置。
+
+### 9.4 调试建议
+
+1. 使用 `std::cout` 输出 Tiling 中间结果
+2. 在 Python 测试中添加 CPU golden reference 对比
+3. 使用 `TORCH_CHECK` 进行参数校验
+
+---
+
+## 10. 总结
+
+Host/Device 混编模式的核心改造点：
+
+1. **Tiling 侧**：去掉 GE context 依赖，改用自定义 struct 传参
+2. **Kernel 侧**：基本不变，精简 TilingKey 分支
+3. **入口侧**：统一编译为单一 `.so`，通过 pybind11 暴露接口
+
+这种模式适合：
+- 推理框架直接集成
+- 快速原型验证
+- 特定场景优化
+
+完整示例代码参见 `/mnt/workspace/gitCode/zhidiao/ops-nn/examples/dequant_swiglu_quant/`。
