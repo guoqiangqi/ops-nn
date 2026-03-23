@@ -53,6 +53,13 @@ $$
       <td>ND</td>
     </tr>
     <tr>
+      <td>threshold</td>
+      <td>属性</td>
+      <td></td>
+      <td>FLOAT</td>
+      <td></td>
+    </tr>
+    <tr>  
       <td>output_backprops</td>
       <td>输出</td>
       <td>公式中的输出张量</td>
