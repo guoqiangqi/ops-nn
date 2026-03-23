@@ -40,13 +40,4 @@ struct AscendC::Te::CopyTraits<Cmct::Gemm::Tile::CopyL12L0MxScaleB3510>
         Cmct::Gemm::Tile::CopyL12L0MxScaleB3510, LoadDataTraitDefault, Cmct::Gemm::Tile::CopyL12L0MxScaleB3510,
         LoadDataTraitDefault> {};
 
-namespace AscendC::Te {
-constexpr LoadDataTrait LOAD_DATA_B_TRAIT{true};
-
-struct LoadData2BTrait {
-    using TraitType = LoadDataTrait;
-    static constexpr const TraitType value = LOAD_DATA_B_TRAIT;
-};
-}
-
 #endif
