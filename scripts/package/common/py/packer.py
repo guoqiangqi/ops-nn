@@ -88,6 +88,8 @@ def remove_ascend(text):
     if text is None:
         return None
     text_lower = text.lower()
+    if text_lower == "ascend910_93":
+        return "A3"
     if "ascend" in text_lower:
         return text_lower.replace("ascend", "")
     return text_lower
@@ -111,8 +113,9 @@ def get_compress_tool() -> str:
 
 def get_compress_format() -> str:
     tar_format = "gnu"
-    path = shutil.which("bsdtar")
-    if path:
+    gtar = shutil.which("gtar")
+    bsdtar = shutil.which("bsdtar")
+    if not gtar and bsdtar:
         tar_format = "ustar"
     return tar_format
 

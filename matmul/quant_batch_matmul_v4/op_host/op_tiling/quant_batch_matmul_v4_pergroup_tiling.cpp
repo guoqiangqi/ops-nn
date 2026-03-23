@@ -20,7 +20,7 @@
 #include "matmul/common/op_host/math_util.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "op_cache_tiling.h"
-#include "tiling_base/tiling_key.h"
+#include "op_host/tiling_key.h"
 #include "../../op_kernel/quant_batch_matmul_v4_tiling_key.h"
 
 namespace optiling {
@@ -313,7 +313,7 @@ bool QuantBatchMatmulV4PergroupTiling::CheckInputsShape(
     OP_TILING_CHECK(
         x2ScaleInner != n || x2ScaleOuter != nkgroup,
         VECTOR_INNER_ERR_REPORT_TILIING(
-            inputParams_.opName, "Input x1Scale's shape should be [%zu, %zu], but actual shape is [%zu, %zu]", nkgroup,
+            inputParams_.opName, "Input x1Scale's shape should be [%ld, %ld], but actual shape is [%ld, %ld]", nkgroup,
             n, x2ScaleOuter, x2ScaleInner),
         return false);
 

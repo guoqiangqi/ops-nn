@@ -1,50 +1,62 @@
 # aclnnDeepNormGrad
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/deep_norm_grad)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     √    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
 
 ## 功能说明
-- 算子功能：[aclnnDeepNorm](../../deep_norm/docs/aclnnDeepNorm.md)的反向传播，完成张量x、张量gx、张量gamma的梯度计算，以及张量dy的求和计算。
+
+- 接口功能：[aclnnDeepNorm](../../deep_norm/docs/aclnnDeepNorm.md)的反向传播，完成张量x、张量gx、张量gamma的梯度计算，以及张量dy的求和计算。
 
 - 计算公式：
-
-    $$
-    dgx_i = tmpone_i * rstd + \frac{2}{D} * dvar * tmptwo_i + {\frac{1}{D}} * dmean
-    $$
-
-    $$
-    dx_i = alpha * {gx}_i
-    $$
-
-    $$
-    dbeta = \sum_{i=1}^{N} dy_i
-    $$
-
-    $$
-    dgamma =  \sum_{i=1}^{N} dy_i * rstd * {tmptwo}_i
-    $$
-
-    其中：
-    $$
-    tmpone_i = dy_i * gamma
-    $$
-
-    $$
-    tmptwo_i = alpha * x_i + {gx}_i - mean
-    $$
-
-    $$
-    dvar = \sum_{i=1}^{N} (-0.5) * {tmpone}_i * {tmptwo}_i * {rstd}^3
-    $$
-
-    $$
-    dmean = \sum_{i=1}^{N} (-1) * {tmpone}_i * rstd
-    $$
+  
+  $$
+  dgx_i = tmpone_i * rstd + dvar * tmptwo_i + dmean
+  $$
+  
+  $$
+  dx_i = alpha * {dgx}_i
+  $$
+  
+  $$
+  dbeta = \sum_{i=1}^{N} dy_i
+  $$
+  
+  $$
+  dgamma =  \sum_{i=1}^{N} dy_i * rstd * {tmptwo}_i
+  $$
+  
+  其中：
+  
+  $$
+  oneDiv=-1/SizeOf(gamma)
+  $$
+  
+  $$
+  tmpone_i = dy_i * gamma
+  $$
+  
+  $$
+  tmptwo_i = alpha * x_i + {gx}_i - mean
+  $$
+  
+  $$
+  dvar = (oneDiv) * \sum_{i=1}^{N} {tmpone}_i * {tmptwo}_i * {rstd}^3
+  $$
+  
+  $$
+  dmean = (oneDiv) * \sum_{i=1}^{N} {tmpone}_i * rstd
+  $$
 
 ## 函数原型
 
@@ -66,6 +78,7 @@ aclnnStatus aclnnDeepNormGradGetWorkspaceSize(
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnDeepNormGrad(
   void          *workspace,
@@ -78,14 +91,14 @@ aclnnStatus aclnnDeepNormGrad(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
-  <col style="width: 146px">
+  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+  <col style="width: 170px">
   <col style="width: 120px">
   <col style="width: 271px">
-  <col style="width: 392px">
-  <col style="width: 228px">
+  <col style="width: 330px">
+  <col style="width: 223px">
   <col style="width: 101px">
-  <col style="width: 100px">
+  <col style="width: 190px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -101,17 +114,17 @@ aclnnStatus aclnnDeepNormGrad(
     </tr></thead>
   <tbody>
     <tr>
-      <td>dy</td>
+      <td>dy（aclTensor*）</td>
       <td>输入</td>
       <td>表示主要的grad输入，对应公式中的`dy`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`x`的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型、shape与`x`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>x</td>
+      <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向融合算子的输入张量，对应公式中的`x`。</td>
       <td>支持空Tensor。</td>
@@ -121,17 +134,17 @@ aclnnStatus aclnnDeepNormGrad(
       <td>√</td>
     </tr>
     <tr>
-      <td>gx</td>
+      <td>gx（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向融合算子的输入张量，对应公式中的`gx`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`x`的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型、shape与`x`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>gamma</td>
+      <td>gamma（aclTensor*）</td>
       <td>输入</td>
       <td>表示前向传播的缩放参数，对应公式中的`gamma`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型与`x`的数据类型保持一致。</li><li>shape维度和输入`x`后几维的维度相同，后几维表示需要norm的维度。</li></ul></td>
@@ -141,77 +154,77 @@ aclnnStatus aclnnDeepNormGrad(
       <td>√</td>
     </tr>
     <tr>
-      <td>mean</td>
+      <td>mean（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向输入x、gx之和的均值，对应公式中的`mean`。</td>
-      <td>支持空Tensor。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape维度和输入`x`前几维的维度相同，前几维表示不需要norm的维度。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>2-8</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>rstd</td>
+      <td>rstd（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向输入x、gx之和的rstd，对应公式中的`rstd`。</td>
-      <td>支持空Tensor。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape与`mean`shape保持一致。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>2-8</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>alpha</td>
+      <td>alpha（double）</td>
       <td>输入</td>
       <td>表示权重参数，用于调整输入数据的权重，对应公式中的`alpha`。</td>
       <td>-</td>
-      <td>DOUBLE</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>dxOut</td>
+      <td>dxOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示计算输出的梯度，用于更新输入数据x的梯度。对应公式中的`dx`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`x`的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型、shape与`x`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>dgxOut</td>
+      <td>dgxOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示计算输出的梯度，用于更新输入数据gx的梯度。对应公式中的`dgx`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`x`的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型、shape与`x`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>dbetaOut</td>
+      <td>dbetaOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示计算输出的梯度，用于更新偏置参数的梯度。对应公式中的`dbeta`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape维度和输入`x`后几维的维度相同，后几维表示需要norm的维度。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape与`gamma`保持一致。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-7</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>dgammaOut</td>
+      <td>dgammaOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示计算输出的梯度，用于更新缩放参数的梯度。对应公式中的`dgamma`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape维度和输入`x`后几维的维度相同，后几维表示需要norm的维度。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape与`gamma`保持一致。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-7</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回用户需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -221,7 +234,7 @@ aclnnStatus aclnnDeepNormGrad(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -233,6 +246,7 @@ aclnnStatus aclnnDeepNormGrad(
   </tbody>
   </table>
 
+  - <term>Atlas 推理系列产品</term>：参数`dy`、`x`、`gx`、`gamma`、`dxOut`、`dgxOut`的数据类型不支持BFLOAT16。
 
 - **返回值：**
 
@@ -240,8 +254,8 @@ aclnnStatus aclnnDeepNormGrad(
   
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
-  <col style="width: 253px">
+  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
+  <col style="width: 268px">
   <col style="width: 140px">
   <col style="width: 762px">
   </colgroup>
@@ -261,7 +275,7 @@ aclnnStatus aclnnDeepNormGrad(
     <tr>
       <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="3">161002</td>
-      <td>输入和输出的数据类型不在支持的范围之内。</td>
+      <td>输入或输出的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>输入和输出的shape不匹配或者不在支持的维度范围内。</td>
@@ -272,6 +286,7 @@ aclnnStatus aclnnDeepNormGrad(
   </tbody></table>
 
 ## aclnnDeepNormGrad
+
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
@@ -314,22 +329,20 @@ aclnnStatus aclnnDeepNormGrad(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-- **功能维度**
-  * 数据类型支持
-    * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：dy、x、gx、gamma、dxOut、dgxOut支持FLOAT32、FLOAT16、BFLOAT16。
-    * rstd、mean、dbetaOut、dgammaOut支持：FLOAT32。
-  * 数据格式支持：ND。
 
-- **未支持类型说明**
-   
+- 未支持类型说明：
+
   DOUBLE：指令不支持DOUBLE。
-- **边界值场景说明**
+- 边界值场景说明：
   * 当输入是Inf时，输出为Inf。
   * 当输入是NaN时，输出为NaN。
+- 确定性计算：
+  - aclnnDeepNormGrad默认非确定性实现，不支持通过aclrtCtxSetSysParamOpt开启确定性。
 
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>
@@ -479,7 +492,7 @@ int main()
     aclOpExecutor* executor;
 
     // aclnnDeepNormGrad接口调用示例
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     // 调用aclnnDeepNormGrad第一段接口
     LOG_PRINT("\nUse aclnnDeepNormGrad Port.");
     ret = aclnnDeepNormGradGetWorkspaceSize(

@@ -127,6 +127,8 @@ constexpr uint8_t UB_DIVIDER_FOR_TEMP_CASTING = 10;
 
 constexpr int32_t MAX_SUPPORT_DIMS_NUMS = 8;
 
+constexpr uint32_t BUFFER_ATTENUATION = 2;
+
 enum class ForeachInputType : uint8_t
 {
     TYPE_TENSORS = 0,        // only tensor type
@@ -860,6 +862,9 @@ private:
                 calcPro = TAN_FLOAT_CALC_PROC;
             }
             uint32_t extraBuffer = calcPro * static_cast<uint32_t>(dataTypeSize) * TAN_BASIC_BLOCK_SIZE * 8U;
+            while (static_cast<uint32_t>(ubSizePlatForm) <= static_cast<uint32_t>(tilingData.GetDataSize() + extraBuffer)) {
+                extraBuffer = extraBuffer / BUFFER_ATTENUATION;
+            }
             uint32_t totalSize = uint32_t(ubSizePlatForm - tilingData.GetDataSize() - extraBuffer);
             if (dataType == ge::DT_BF16) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
@@ -910,6 +915,9 @@ private:
                 calcPro = ATAN_FLOAT_CALC_PROC;
             }
             uint32_t extraBuffer = calcPro * static_cast<uint32_t>(dataTypeSize) * ATAN_BASIC_BLOCK_SIZE * 8U;
+            while (static_cast<uint32_t>(ubSizePlatForm) <= static_cast<uint32_t>(tilingData.GetDataSize() + extraBuffer)) {
+                extraBuffer = extraBuffer / BUFFER_ATTENUATION;
+            }
             uint32_t totalSize = uint32_t(ubSizePlatForm - tilingData.GetDataSize() - extraBuffer);
             if (dataType == ge::DT_BF16) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
@@ -1671,7 +1679,7 @@ ge::graphStatus ForeachBaseClass::GetPlatformInfo()
     if (platformInfo != nullptr) {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
         socVersion = ascendcPlatform.GetSocVersion();
-        aicoreParams_.blockDim = ascendcPlatform.GetCoreNumAiv();
+        aicoreParams_.numBlocks = ascendcPlatform.GetCoreNumAiv();
         uint64_t ubSizePlatForm;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
         aicoreParams_.ubSize = ubSizePlatForm;
@@ -1679,7 +1687,7 @@ ge::graphStatus ForeachBaseClass::GetPlatformInfo()
         auto compileInfoPtr = context_->GetCompileInfo<ForeachSoloCompileInfo>();
         OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_, "compile info is null"), return ge::GRAPH_FAILED);
         socVersion = compileInfoPtr->socVersion;
-        aicoreParams_.blockDim = compileInfoPtr->blockDim;
+        aicoreParams_.numBlocks = compileInfoPtr->numBlocks;
         aicoreParams_.ubSize = compileInfoPtr->ubSize;
     }
 

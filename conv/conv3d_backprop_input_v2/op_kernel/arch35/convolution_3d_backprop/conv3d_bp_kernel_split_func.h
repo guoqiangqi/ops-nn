@@ -315,8 +315,20 @@ struct FreeB1Tensor {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf *self)
     {
+        // 整轮计算都未加载B1Tensor就不需要重复释放
+        if (self->ctx.isLoadB1_ && !self->ctx.isFreeB1_) {
+            return;
+        }
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             if (self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1) {
+                self->ctx.isLoadB1_ = true;
+                self->ctx.isFreeB1_ = false;
+                self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
+            }
+        } else if (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
+            // c04场景和group>1（包括enlarge>1）场景不支持calRound间不释放B矩阵
+            if (self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1 &&
+            !Intf::conv3dConfig.enableC04Flag && self->ctx.enableFullLoad_ && self->ctx.tiling_->group == 1) {
                 self->ctx.isLoadB1_ = true;
                 self->ctx.isFreeB1_ = false;
                 self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);

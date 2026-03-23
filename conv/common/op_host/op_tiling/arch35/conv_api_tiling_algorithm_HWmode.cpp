@@ -50,6 +50,7 @@ int64_t ConvTilingAlgorithmHWmode::Process()
     }
     GetKL0Tiling();
     SetL0TilingRes();
+    GetUbTiling();
     CheckL0DoubleBuffer();
     SetPBufferRes();
     return 0;
@@ -312,6 +313,11 @@ void ConvTilingAlgorithmHWmode::SetL1TilingRes()
         }
     }
     tilingIns_->l1TilingInfo.kBL1 = l1Params.kBL1;
+    if (tilingIns_->isDmaFlag) {
+        uint64_t minKL1 = std::min(tilingIns_->l1TilingInfo.kAL1, tilingIns_->l1TilingInfo.kBL1);
+        tilingIns_->l1TilingInfo.kAL1 = minKL1;
+        tilingIns_->l1TilingInfo.kBL1 = minKL1;
+    }
     tilingIns_->l1TilingInfo.hoAL1 = l1Params.hoAL1;
     tilingIns_->l1TilingInfo.woAL1 = l1Params.woAL1;
     tilingIns_->l1TilingInfo.nBL1 = l1Params.nBL1;
@@ -557,7 +563,7 @@ bool ConvTilingAlgorithmHWmode::CheckBL1FullLoad()
            this->l1TilingCalc.fixpParamsL1MaxSize <= tilingIns_->platformInfo.l1Size;
 }
 
-bool ConvTilingAlgorithmHWmode::CheckHoWoL1FullLoad()
+bool ConvTilingAlgorithmHWmode::CheckHoWoL1FullLoad() const
 {
     uint64_t hoAL1Full = tilingIns_->shapeInfo.singleHo;
     uint64_t woAL1Full = AlignB(tilingIns_->shapeInfo.singleWo, tilingIns_->cubeInfo.m0);
@@ -633,21 +639,6 @@ void ConvTilingAlgorithmHWmode::InitABL1TilingMode()
     }
 }
 
-int64_t ConvTilingAlgorithmHWmode::InferWiL1(uint64_t inputWoL1, int64_t wi) const
-{
-    if (inputWoL1 == static_cast<uint64_t>(tilingIns_->shapeInfo.singleWo) && tilingIns_->isC04Flag) {
-        return tilingIns_->shapeInfo.orgWi;
-    }
-
-    int64_t kwDilated = (tilingIns_->shapeInfo.singlekW - 1) * tilingIns_->attrInfo.dilationW + 1;
-    int64_t tmpWiL1 = (inputWoL1 - 1) * tilingIns_->attrInfo.strideW + kwDilated;
-    if (tmpWiL1 > wi) {
-        tmpWiL1 = wi;
-    }
-
-    return tmpWiL1;
-}
-
 void ConvTilingAlgorithmHWmode::RestrictRange(const std::vector<uint64_t> &inputRange,
                                               std::vector<uint64_t> &strictRange,
                                               uint64_t restriction) const
@@ -698,7 +689,7 @@ uint64_t ConvTilingAlgorithmHWmode::CalcCurL1Size(const L1TilingParams &inputTil
     return feaMapSize + weightSize + biasL1Size + fixpParamsSize;
 }
 
-uint64_t ConvTilingAlgorithmHWmode::CalcCurUbSize(uint64_t hoL1, uint64_t woL1, uint64_t curKh, uint64_t curKw)
+uint64_t ConvTilingAlgorithmHWmode::CalcCurUbSize(uint64_t hoL1, uint64_t woL1, uint64_t curKh, uint64_t curKw) const
 {
     if (!tilingIns_->isDmaFlag) {
         return 0;
@@ -1270,7 +1261,7 @@ void ConvTilingAlgorithmHWmode::InitCalcL1Params()
     Printl1TilingCalc();
 }
 
-void ConvTilingAlgorithmHWmode::Printl1TilingCalc()
+void ConvTilingAlgorithmHWmode::Printl1TilingCalc() const
 {
     TILING_LOG_DEBUG("In Printl1TilingCalc");
     TILING_LOG_DEBUG("khL1: %lu, kwL1: %lu", this->l1TilingCalc.khL1, this->l1TilingCalc.kwL1);
@@ -1401,5 +1392,45 @@ int64_t ConvTilingAlgorithmHWmode::GetL1Tiling()
     UpdateBiasFixpParamsL1Fullload();
     SetL1TilingRes();
     return 0;
+}
+
+void ConvTilingAlgorithmHWmode::ScaleBiasUbTilingDecision()
+{
+    if (l0Params.woL0 == 0 || l0Params.hoL0 == 0 || l0Params.nL0 == 0) {
+        return;
+    }
+    if (!tilingIns_->isScaleBiasInUb) {
+        return;
+    }
+
+    uint64_t woUb = 0;
+    std::vector<uint64_t> woUbRange;
+    CalcCommFactor(l0Params.woL0, l0Params.woL0, woUbRange);
+
+    // output + scale + bias(fp16/bf16) + bias(fp32) <= UB_SIZE
+    // output + scale + bias(fp32) <= UB_SIZE
+    uint64_t totalScaleBiasTypeSize = tilingIns_->descInfo.biasType.dtype == ConvDtype::FLOAT32 ?
+        TOTAL_SCALE_BIAS_32_TYPE_SIZE : TOTAL_SCALE_BIAS_16_TYPE_SIZE;
+    for (int32_t i = woUbRange.size() - 1; i >= 0; i--) {
+        uint64_t curUbSize = l0Params.nL0 * (woUbRange[i] * MAX_OUT_TYPE_SIZE + totalScaleBiasTypeSize);
+        if (curUbSize <= tilingIns_->platformInfo.ubSize) {
+            woUb = woUbRange[i];
+            break;
+        }
+    }
+    if (woUb == l0Params.woL0) {
+        if (l0Params.hoL0 == 1) {
+            // like m mode, split w
+            woUb = CeilDiv(l0Params.woL0, tilingIns_->platformInfo.aivPerAic);
+        }
+    }
+    tilingIns_->ubTilingInfo.mUb = woUb;
+    tilingIns_->ubTilingInfo.nUb = l0Params.nL0; // nUb cann fullload nL0 in any situation
+}
+
+
+void ConvTilingAlgorithmHWmode::GetUbTiling()
+{
+    ScaleBiasUbTilingDecision();
 }
 } // namespace conv_tiling_algo_hw

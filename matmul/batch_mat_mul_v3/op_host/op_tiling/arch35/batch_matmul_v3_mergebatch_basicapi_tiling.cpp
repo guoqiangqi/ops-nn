@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -22,43 +22,11 @@
 namespace optiling {
 namespace batch_matmul_v3_advanced {
 using namespace strategy;
-MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3MergeBatchBasicApiTiling, ASCEND910_95, MERGE_BATCH_BASICAPI);
-
-ge::graphStatus BatchMatMulV3MergeBatchBasicApiTiling::DoOpTiling()
-{
-    uint64_t batchNumPerCore = ops::CeilDiv(batchInfo_->batchC, compileInfo_.aicNum);
-    uint64_t maxBasek = compileInfo_.l0BSize / MIN_BATCH_L0 / alignNValue_ / args_.bDtypeSize / DB_SIZE;
-    maxBasek = std::max(maxBasek / BASIC_BLOCK_SIZE_16 * BASIC_BLOCK_SIZE_16, BASIC_BLOCK_SIZE_16);
-    // threshold of basek is 64
-    runInfo_.baseK = std::min(maxBasek, 64UL);
-    uint64_t maxBaseN = compileInfo_.l0BSize / runInfo_.baseK / args_.bDtypeSize / DB_SIZE;
-    uint64_t maxBatchL0 = std::max(maxBaseN / alignNValue_, 1UL);
-
-    double l0cElemSize = static_cast<double>(compileInfo_.l0CSize) / DB_SIZE / sizeof(float);
-    uint64_t mValue = args_.isATrans ? alignMValue_ : args_.mValue;
-    runInfo_.mergeBatchL0 = std::min({CalBatchL0WithPolynomial(l0cElemSize, mValue), maxBatchL0, batchNumPerCore});
-    uint64_t baseM = args_.isATrans ? runInfo_.mergeBatchL0 * alignMValue_:
-        ops::CeilAlign(runInfo_.mergeBatchL0 * args_.mValue, BASIC_BLOCK_SIZE_16);
-    uint64_t baseN = runInfo_.mergeBatchL0 * alignNValue_;
-    // 4 bufer for al1_db and bl1_db
-    uint64_t stepKaMax = std::min(ops::CeilDiv(batchNumPerCore, runInfo_.mergeBatchL0),
-        compileInfo_.l1Size / NUM_FOUR / (baseM * runInfo_.baseK * args_.aDtypeSize));
-    uint64_t stepKbMax = std::min(ops::CeilDiv(batchNumPerCore, runInfo_.mergeBatchL0),
-        compileInfo_.l1Size / NUM_FOUR / (baseN * runInfo_.baseK * args_.bDtypeSize));
-    runInfo_.stepKa = std::min(std::min(stepKaMax, stepKbMax), ops::CeilDiv(alignKValue_, runInfo_.baseK));
-    // calculate batchAL1 & batchBL1
-    runInfo_.mergeBatchAL1 = runInfo_.mergeBatchL0;
-    runInfo_.mergeBatchBL1 = runInfo_.mergeBatchL0;
-
-    OP_LOGI(args_.opName, "In MergeBatchBasicApi module, temp mergeBatchAL1 is %lu, temp mergeBatchBL1 is %lu, \
-            temp mergeBatchL0 is %lu, kL1 is %lu, baseK is %lu", runInfo_.mergeBatchAL1, runInfo_.mergeBatchBL1,
-            runInfo_.mergeBatchL0, runInfo_.stepKa * runInfo_.baseK, runInfo_.baseK);
-    return ge::GRAPH_SUCCESS;
-}
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3MergeBatchBasicApiTiling, DAV_3510, MERGE_BATCH_BASICAPI);
 
 bool BatchMatMulV3MergeBatchBasicApiTiling::IsCapable()
 {
-    if (args_.hasBias) {
+    if (args_.hasBias || (args_.aType == ge::DT_FLOAT && !args_.isHf32)) {
         return false;
     }
     bool isNotEqualBatch = batchInfo_->batchA0 != batchInfo_->batchB0 || batchInfo_->batchA1 != batchInfo_->batchB1 ||
@@ -71,8 +39,8 @@ bool BatchMatMulV3MergeBatchBasicApiTiling::IsCapable()
         return false;
     }
     c0Size_ = BLOCK_BYTE_SIZE / args_.aDtypeSize;
-    alignKValue_ =  ops::CeilAlign(args_.kValue, c0Size_);
-    alignMValue_ =  ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
+    alignKValue_ = ops::CeilAlign(args_.kValue, c0Size_);
+    alignMValue_ = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
     alignNValue_ = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
     // shape check, aligned k shape should be at least 64
     if (alignKValue_ < 64UL || args_.mValue > args_.nValue) {
@@ -99,6 +67,41 @@ bool BatchMatMulV3MergeBatchBasicApiTiling::IsCapable()
     return true;
 }
 
+ge::graphStatus BatchMatMulV3MergeBatchBasicApiTiling::DoOpTiling()
+{
+    uint64_t batchNumPerCore = ops::CeilDiv(batchInfo_->batchC, compileInfo_.aicNum);
+    uint64_t maxBasek = compileInfo_.l0BSize / MIN_BATCH_L0 / alignNValue_ / args_.bDtypeSize / DB_SIZE;
+    maxBasek = std::max(maxBasek / BASIC_BLOCK_SIZE_16 * BASIC_BLOCK_SIZE_16, BASIC_BLOCK_SIZE_16);
+    // threshold of basek is 64
+    runInfo_.baseK = std::min(maxBasek, 64UL);
+    uint64_t maxBaseN = compileInfo_.l0BSize / runInfo_.baseK / args_.bDtypeSize / DB_SIZE;
+    uint64_t maxBatchL0 = std::max(maxBaseN / alignNValue_, 1UL);
+
+    double l0cElemSize = static_cast<double>(compileInfo_.l0CSize) / DB_SIZE / sizeof(float);
+    uint64_t mValue = args_.isATrans ? alignMValue_ : args_.mValue;
+    runInfo_.mergeBatchL0 = std::min({CalBatchL0WithPolynomial(l0cElemSize, mValue), maxBatchL0, batchNumPerCore});
+    uint64_t baseM = args_.isATrans ? runInfo_.mergeBatchL0 * alignMValue_:
+        ops::CeilAlign(runInfo_.mergeBatchL0 * args_.mValue, BASIC_BLOCK_SIZE_16);
+    uint64_t baseN = runInfo_.mergeBatchL0 * alignNValue_;
+    // 4 buffer for al1_db and bl1_db
+    uint64_t stepKaMax = std::min(ops::CeilDiv(batchNumPerCore, runInfo_.mergeBatchL0),
+        compileInfo_.l1Size / NUM_FOUR / (baseM * runInfo_.baseK * args_.aDtypeSize));
+    uint64_t stepKbMax = std::min(ops::CeilDiv(batchNumPerCore, runInfo_.mergeBatchL0),
+        compileInfo_.l1Size / NUM_FOUR / (baseN * runInfo_.baseK * args_.bDtypeSize));
+    runInfo_.stepKa = std::min(std::min(stepKaMax, stepKbMax), ops::CeilDiv(alignKValue_, runInfo_.baseK));
+    // calculate batchAL1 & batchBL1
+    runInfo_.mergeBatchAL1 = runInfo_.mergeBatchL0;
+    runInfo_.mergeBatchBL1 = runInfo_.mergeBatchL0;
+    // M和N在L1和L0里不切分
+    runInfo_.baseM = alignMValue_;
+    runInfo_.baseN = alignNValue_;
+
+    OP_LOGI(args_.opName, "In MergeBatchBasicApi module, temp mergeBatchAL1 is %lu, temp mergeBatchBL1 is %lu, \
+            temp mergeBatchL0 is %lu, kL1 is %lu, baseK is %lu", runInfo_.mergeBatchAL1, runInfo_.mergeBatchBL1,
+            runInfo_.mergeBatchL0, runInfo_.stepKa * runInfo_.baseK, runInfo_.baseK);
+    return ge::GRAPH_SUCCESS;
+}
+
 uint64_t BatchMatMulV3MergeBatchBasicApiTiling::CalBatchL0WithPolynomial(double singleBatchSize, uint64_t mValue) const
 {
     // 多项式求解最佳batchL0
@@ -121,9 +124,15 @@ uint64_t BatchMatMulV3MergeBatchBasicApiTiling::GetTilingKey() const
         .GetTilingKey();
 }
 
-uint64_t BatchMatMulV3MergeBatchBasicApiTiling::GetBlockDim() const
+uint64_t BatchMatMulV3MergeBatchBasicApiTiling::GetNumBlocks() const
 {
     return compileInfo_.aicNum;
 }
+
+ge::graphStatus BatchMatMulV3MergeBatchBasicApiTiling::GetTilingData(TilingResult& tiling) const
+{
+    return GetTilingDataImpl<BatchMatMulV3MergeBatchBasicTilingData>(tiling);
+}
+
 } // namespace batch_matmul_v3_advanced
 } // namespace optiling

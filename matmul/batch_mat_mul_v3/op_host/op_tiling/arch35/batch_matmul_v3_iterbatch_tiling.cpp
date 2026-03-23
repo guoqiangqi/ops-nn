@@ -21,9 +21,7 @@
 namespace optiling {
 namespace batch_matmul_v3_advanced {
 using namespace strategy;
-MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchTiling, ASCEND910_95, ITER_BATCH);
-//supportMmadS8S4平台
-MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchTiling, RESERVED_VERSION, ITER_BATCH);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchTiling, DAV_3510, ITER_BATCH);
 
 ge::graphStatus BatchMatMulV3IterBatchTiling::DoOpTiling()
 {
@@ -63,14 +61,16 @@ ge::graphStatus BatchMatMulV3IterBatchTiling::DoOpTiling()
     }
     runInfo_.bmmRunInfo.iterBatch = iterBatch_;
     runInfo_.bmmRunInfo.batchOutNum = batchOutNum_;
-    iterBatchBiasModel_ = (args_.hasBias && (args_.batchInfo->batchBias == 1UL)) ?
-                              MatMulV3BatchModel::SINGLE_BIAS_MODEL :
-                              MatMulV3BatchModel::MULTI_BATCH_MODEL;
+    iterBatchBiasModel_ = MatMulV3BatchModel::SINGLE_BIAS_MODEL;
     return ge::GRAPH_SUCCESS;
 }
 
 bool BatchMatMulV3IterBatchTiling::IsCapable()
 {
+    if (args_.aFormat == ge::FORMAT_FRACTAL_NZ || args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+        OP_LOGD(args_.opName, "[iterbatch] The NZ format is not supported in this strategy.");
+        return false;
+    }
     bool isNotEqualBatch = batchInfo_->batchA0 != batchInfo_->batchB0 || batchInfo_->batchA1 != batchInfo_->batchB1 ||
                            batchInfo_->batchA2 != batchInfo_->batchB2 || batchInfo_->batchA3 != batchInfo_->batchB3;
     if (isNotEqualBatch)  {
@@ -123,9 +123,14 @@ uint64_t BatchMatMulV3IterBatchTiling::GetTilingKey() const
         .GetTilingKey();
 }
 
-uint64_t BatchMatMulV3IterBatchTiling::GetBlockDim() const
+uint64_t BatchMatMulV3IterBatchTiling::GetNumBlocks() const
 {
     return compileInfo_.aicNum;
+}
+
+ge::graphStatus BatchMatMulV3IterBatchTiling::GetTilingData(TilingResult& tiling) const
+{
+    return GetTilingDataImpl<BatchMatMulV3TilingData>(tiling);
 }
 } // namespace batch_matmul_v3_advanced
 } // namespace optiling

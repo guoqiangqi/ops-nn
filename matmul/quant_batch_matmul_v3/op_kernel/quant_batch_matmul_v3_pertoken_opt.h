@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -16,6 +16,8 @@
 #define QUANT_BATCH_MATMUL_V3_PERTOKEN_OPT_H
 
 #include "quant_batch_matmul_v3_base.h"
+#include "kernel_operator.h"
+#include "kernel_operator_intf.h"
 
 namespace AscendC {
 
@@ -521,7 +523,7 @@ protected:
     __aicore__ inline void PostUbProcess(LocalTensor<float> &resFp32, uint32_t curAicM, uint32_t curAicN)
     {
         LocalTensor<float> biasFp32;
-        uint32_t curAivM = ubCalcM_;
+        uint32_t curAivM = DequantBmm::Min(ubCalcM_, curAicM);
         // calcN in ub is equal to aicN
         uint32_t curAivN = curAicN;
         uint32_t mUbLoops = DequantBmm::CeilDiv(curAicM, ubCalcM_);

@@ -17,177 +17,6 @@
 #include "exe_graph/runtime/shape.h"
 
 namespace optiling {
-namespace {
-constexpr size_t V3_INPUT_IDX_X = 0;
-constexpr size_t V3_INPUT_IDX_GAMMA = 1;
-constexpr size_t V3_INPUT_IDX_BETA = 2;
-constexpr float DEFAULT_EPSILON = 1e-5;
-
-const gert::Shape g_vec_1_shape = {1};
-
-const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape)
-{
-    if (in_shape.IsScalar()) {
-        return g_vec_1_shape;
-    }
-    return in_shape;
-}
-
-struct LayerNormV3OpInfo {
-    LayerNormV4CompileInfo regbaseCompileInfo;
-};
-
-bool isIndexValid(const gert::Shape& xShape, int64_t beginAxis)
-{
-    int64_t dimNum = static_cast<int64_t>(xShape.GetDimNum());
-    return (beginAxis >= 0 && beginAxis < dimNum) || (beginAxis < 0 && -beginAxis <= dimNum);
-}
-
-bool isFloatDtype(ge::DataType dtype)
-{
-    static const std::unordered_set<ge::DataType> floatDtypes = {
-        ge::DataType::DT_FLOAT16, ge::DataType::DT_FLOAT, ge::DataType::DT_BF16};
-    return floatDtypes.find(dtype) != floatDtypes.end();
-}
-
-ge::graphStatus GetV3PlatformInfo(gert::TilingContext* context, ParamsLayerNomrV4& commonParams)
-{
-    auto v3CompileInfo = context->GetCompileInfo<LayerNormV3OpInfo>();
-    OP_CHECK_IF(
-        v3CompileInfo == nullptr, OP_LOGE(context->GetNodeName(), "layer_norm_v3 compile info is null"),
-        return ge::GRAPH_FAILED);
-    const LayerNormV4CompileInfo* compileInfo =
-        static_cast<const LayerNormV4CompileInfo*>(&v3CompileInfo->regbaseCompileInfo);
-    return GetCommonPlatformInfo(context, compileInfo, commonParams);
-}
-
-ge::graphStatus InputShapeAndAxisCheck(
-    gert::TilingContext* context, const gert::Shape& xShape, const gert::Shape& gammaShape,
-    const gert::Shape& betaShape, int64_t& beginNormAxis, int64_t& beginParamsAxis)
-{
-    OP_CHECK_IF(
-        xShape.GetDimNum() < gammaShape.GetDimNum(),
-        OP_LOGE(
-            context->GetNodeName(), "gamma dim num must be less than x dim num, x dim num: %u, gamma dim num: %u",
-            static_cast<uint32_t>(xShape.GetDimNum()), static_cast<uint32_t>(gammaShape.GetDimNum())),
-        return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(
-        gammaShape != betaShape, OP_LOGE(context->GetNodeName(), "gamma shape must be equal to beta shape."),
-        return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(
-        !isIndexValid(xShape, beginNormAxis), OP_LOGE(context->GetNodeName(), "begin_norm_axis is invalid."),
-        return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(
-        !isIndexValid(xShape, beginParamsAxis), OP_LOGE(context->GetNodeName(), "begin_params_axis is invalid."),
-        return ge::GRAPH_FAILED);
-
-    beginNormAxis = beginNormAxis < 0 ? beginNormAxis + static_cast<int64_t>(xShape.GetDimNum()) : beginNormAxis;
-
-    beginParamsAxis =
-        beginParamsAxis < 0 ? beginParamsAxis + static_cast<int64_t>(xShape.GetDimNum()) : beginParamsAxis;
-
-    OP_CHECK_IF(
-        beginNormAxis != beginParamsAxis,
-        OP_LOGE(
-            context->GetNodeName(), "begin_norm_axis: %ld must be same as begin_params_axis: %ld.", beginNormAxis,
-            beginParamsAxis),
-        return ge::GRAPH_FAILED);
-
-    for (size_t index = 0; index < gammaShape.GetDimNum(); index++) {
-        int64_t reduceAxis = index + beginNormAxis;
-        OP_CHECK_IF(
-            !isIndexValid(xShape, reduceAxis), OP_LOGE(context->GetNodeName(), "begin_norm_axis is invalid."),
-            return ge::GRAPH_FAILED);
-        int64_t inputDim = xShape.GetDim(reduceAxis);
-        int64_t normDim = gammaShape.GetDim(index);
-        OP_CHECK_IF(
-            normDim != inputDim,
-            OP_LOGE(
-                context->GetNodeName(),
-                "expected gamma index [%zu] shape [%ld] be equal to x index [%ld] shape [%ld], but failed.", index,
-                normDim, reduceAxis, inputDim),
-            return ge::GRAPH_FAILED);
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus InputDtypeCheck(
-    gert::TilingContext* context, ge::DataType xDtype, ge::DataType gammaDtype, ge::DataType betaDtype)
-{
-    OP_CHECK_IF(
-        !isFloatDtype(xDtype), OP_LOGE(context->GetNodeName(), "x dtype must be in float32, float16, bfloat16."),
-        return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(
-        gammaDtype != betaDtype, OP_LOGE(context->GetNodeName(), "gamma dtype must be the same as beta dtype."),
-        return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(
-        (gammaDtype != xDtype) && (gammaDtype != ge::DataType::DT_FLOAT),
-        OP_LOGE(context->GetNodeName(), "when gamma dtype is not same as x dtype, gamma dtype must be float32."),
-        return ge::GRAPH_FAILED);
-
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus GetV3ShapeAttrsInfo(gert::TilingContext* context, ParamsLayerNomrV4& commonParams)
-{
-    auto xDesc = context->GetInputDesc(V3_INPUT_IDX_X);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
-    auto gammaDesc = context->GetInputDesc(V3_INPUT_IDX_GAMMA);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gammaDesc);
-    auto betaDesc = context->GetInputDesc(V3_INPUT_IDX_BETA);
-    OP_CHECK_NULL_WITH_CONTEXT(context, betaDesc);
-
-    ge::DataType xDtype = xDesc->GetDataType();
-    ge::DataType gammaDtype = gammaDesc->GetDataType();
-    ge::DataType betaDtype = betaDesc->GetDataType();
-
-    OP_CHECK_IF(
-        InputDtypeCheck(context, xDtype, gammaDtype, betaDtype) == ge::GRAPH_FAILED,
-        OP_LOGE(context->GetNodeName(), "input dtype check failed."), return ge::GRAPH_FAILED);
-
-    commonParams.tensorDtype = xDtype;
-    commonParams.paramDtype = gammaDtype;
-    commonParams.gammaNullPtr = 0;
-    commonParams.betaNullPtr = 0;
-    commonParams.dtypeKey = GetDTypeKey(commonParams.tensorDtype, commonParams.paramDtype);
-
-    auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const int64_t* beginNormAxisPtr = attrs->GetInt(V3_INPUT_IDX_X);
-    int64_t beginNormAxis = (beginNormAxisPtr == nullptr) ? 0 : *beginNormAxisPtr;
-    const int64_t* beginParamsAxisPtr = attrs->GetInt(V3_INPUT_IDX_GAMMA);
-    int64_t beginParamsAxis = (beginParamsAxisPtr == nullptr) ? 0 : *beginParamsAxisPtr;
-    const float* epsilonPtr = attrs->GetFloat(V3_INPUT_IDX_BETA);
-    commonParams.eps = (epsilonPtr == nullptr) ? DEFAULT_EPSILON : *epsilonPtr;
-
-    const gert::Shape& xShape = EnsureNotScalar(context->GetInputShape(V3_INPUT_IDX_X)->GetStorageShape());
-    const gert::Shape& gammaShape = EnsureNotScalar(context->GetInputShape(V3_INPUT_IDX_GAMMA)->GetStorageShape());
-    const gert::Shape& betaShape = EnsureNotScalar(context->GetInputShape(V3_INPUT_IDX_BETA)->GetStorageShape());
-
-    OP_CHECK_IF(
-        InputShapeAndAxisCheck(context, xShape, gammaShape, betaShape, beginNormAxis, beginParamsAxis) ==
-            ge::GRAPH_FAILED,
-        OP_LOGE(context->GetNodeName(), "input shape or normlize axis check failed."), return ge::GRAPH_FAILED);
-
-    // fuse axis
-    uint64_t colSize = 1;
-    uint64_t rowSize = 1;
-    for (size_t i = 0; i < xShape.GetDimNum(); i++) {
-        if (static_cast<int64_t>(i) < beginNormAxis) {
-            colSize *= xShape.GetDim(i);
-        } else {
-            rowSize *= xShape.GetDim(i);
-        }
-    }
-    return GetCommonShapeAttrsInfo(context, colSize, rowSize, commonParams);
-}
-} // namespace
-
 constexpr size_t K_INPUT_IDX_X = 0;
 constexpr size_t K_INPUT_IDX_NORM_SHAPE = 1;
 constexpr size_t K_INPUT_IDX_GAMMA = 2;
@@ -258,9 +87,6 @@ ge::graphStatus GetCommonPlatformInfo(
 
 ge::graphStatus LayerNormV4TilingBase::GetPlatformInfo()
 {
-    if (commonParams.isV3) {
-        return GetV3PlatformInfo(context_, commonParams);
-    }
     const LayerNormV4CompileInfo* compileInfo = context_->GetCompileInfo<LayerNormV4CompileInfo>();
     return GetCommonPlatformInfo(context_, compileInfo, commonParams);
 }
@@ -295,10 +121,6 @@ ge::graphStatus GetCommonShapeAttrsInfo(
 ge::graphStatus LayerNormV4TilingBase::GetShapeAttrsInfo()
 {
     std::string opType(context_->GetNodeType());
-    commonParams.isV3 = opType == "LayerNormV3";
-    if (commonParams.isV3) {
-        return GetV3ShapeAttrsInfo(context_, commonParams);
-    }
     commonParams.tensorDtype = context_->GetInputDesc(K_INPUT_IDX_X)->GetDataType();
     commonParams.paramDtype = ge::DT_FLOAT;
     auto gammaDesc = context_->GetOptionalInputDesc(K_INPUT_IDX_GAMMA);

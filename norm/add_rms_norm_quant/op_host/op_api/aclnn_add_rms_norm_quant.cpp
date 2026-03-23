@@ -31,26 +31,26 @@ using namespace op;
 extern "C" {
 #endif
 
-constexpr int IDX_INT8 = 2;
-constexpr int IDX_HIFLOAT8 = 34;
-constexpr int IDX_FLOAT8_E5M2 = 35;
-constexpr int IDX_FLOAT8_E4M3FN = 36;
-static std::map<op::DataType, int> dstTypeMap = {{op::DataType::DT_INT8, IDX_INT8}, 
-       {op::DataType::DT_HIFLOAT8, IDX_HIFLOAT8}, {op::DataType::DT_FLOAT8_E5M2, IDX_FLOAT8_E5M2}, 
-       {op::DataType::DT_FLOAT8_E4M3FN, IDX_FLOAT8_E4M3FN}};
+constexpr int IDX_INT8_QUANT = 2;
+constexpr int IDX_HIFLOAT8_QUANT = 34;
+constexpr int IDX_FLOAT8_E5M2_QUANT = 35;
+constexpr int IDX_FLOAT8_E4M3FN_QUANT = 36;
+static std::map<op::DataType, int> dstTypeMapQuant = {{op::DataType::DT_INT8, IDX_INT8_QUANT}, 
+       {op::DataType::DT_HIFLOAT8, IDX_HIFLOAT8_QUANT}, {op::DataType::DT_FLOAT8_E5M2, IDX_FLOAT8_E5M2_QUANT}, 
+       {op::DataType::DT_FLOAT8_E4M3FN, IDX_FLOAT8_E4M3FN_QUANT}};
 namespace AddRmsNormQuantACLNN {
 constexpr int IDX_0 = 0;
 constexpr int IDX_1 = 1;
 constexpr int IDX_2 = 2;
 const size_t MIN_SUPPORT_DIMS_NUMS = 1;
 
-static const std::initializer_list<op::DataType> ASCEND910_95_DTYPE_SUPPORT_LIST_X_SCALE = {
+static const std::initializer_list<op::DataType> REGBASE_DTYPE_SUPPORT_LIST_X_SCALE = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> ASCEND910_95_DTYPE_SUPPORT_LIST_ZEROPOINT = {
+static const std::initializer_list<op::DataType> REGBASE_DTYPE_SUPPORT_LIST_ZEROPOINT = {
     op::DataType::DT_INT32, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> ASCEND910_95_DTYPE_SUPPORT_LIST_Y = {
+static const std::initializer_list<op::DataType> REGBASE_DTYPE_SUPPORT_LIST_Y = {
     op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_HIFLOAT8, op::DataType::DT_INT8};
 
 static bool CheckNotNull(
@@ -72,24 +72,24 @@ static bool CheckDtypeValid(
     const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional,
     aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut)
 {
-    OP_CHECK_DTYPE_NOT_SUPPORT(x1, ASCEND910_95_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(x2, ASCEND910_95_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(gamma, ASCEND910_95_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(scales1, ASCEND910_95_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(x1, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(x2, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(gamma, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(scales1, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     if (nullptr != scales2Optional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(scales2Optional, ASCEND910_95_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(scales2Optional, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     }
     if (nullptr != zeroPoints1Optional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(zeroPoints1Optional, ASCEND910_95_DTYPE_SUPPORT_LIST_ZEROPOINT, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(zeroPoints1Optional, REGBASE_DTYPE_SUPPORT_LIST_ZEROPOINT, return false);
     }
     if (nullptr != zeroPoints2Optional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(zeroPoints2Optional, ASCEND910_95_DTYPE_SUPPORT_LIST_ZEROPOINT, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(zeroPoints2Optional, REGBASE_DTYPE_SUPPORT_LIST_ZEROPOINT, return false);
     }
 
-    OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, ASCEND910_95_DTYPE_SUPPORT_LIST_Y, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, ASCEND910_95_DTYPE_SUPPORT_LIST_Y, return false); // Mandatory output
+    OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, REGBASE_DTYPE_SUPPORT_LIST_Y, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, REGBASE_DTYPE_SUPPORT_LIST_Y, return false); // Mandatory output
     OP_CHECK_DTYPE_NOT_SAME(y1Out, y2Out, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(xOut, ASCEND910_95_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(xOut, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     return true;
 }
 
@@ -177,7 +177,7 @@ aclnnStatus ComputeAddRmsNormQuant(
     aclTensor* xComputeOut = nullptr;
     bool isDual = (nullptr != scales2Optional);
     
-    int dstType = dstTypeMap[y1Out->GetDataType()];
+    int dstType = dstTypeMapQuant[y1Out->GetDataType()];
 
     auto addRmsNormQuantOuts = l0op::AddRmsNormQuant(
         x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional, nullptr, axis, epsilon,
@@ -245,13 +245,13 @@ aclnnStatus aclnnAddRmsNormQuantGetWorkspaceSize(
     }
 
     // 固定写法，将输入转换成连续的tensor，可选输入不做判空校验
-    auto x1Cont = l0op::Contiguous(x1, uniqueExecutor.get());
-    auto x2Cont = l0op::Contiguous(x2, uniqueExecutor.get());
-    auto gammaCont = l0op::Contiguous(gamma, uniqueExecutor.get());
+    auto x1ContQuant = l0op::Contiguous(x1, uniqueExecutor.get());
+    auto x2ContQuant = l0op::Contiguous(x2, uniqueExecutor.get());
+    auto gammaContQuant = l0op::Contiguous(gamma, uniqueExecutor.get());
 
-    CHECK_RET(x1Cont != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(x2Cont != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(gammaCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(x1ContQuant != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(x2ContQuant != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(gammaContQuant != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto s1Cont = GetTensorContiguous(scales1, uniqueExecutor.get());
     auto s2Cont = GetTensorContiguous(scales2Optional, uniqueExecutor.get());
@@ -259,7 +259,7 @@ aclnnStatus aclnnAddRmsNormQuantGetWorkspaceSize(
     auto z2Cont = GetTensorContiguous(zeroPoints2Optional, uniqueExecutor.get());
 
     ret = ComputeAddRmsNormQuant(
-        x1Cont, x2Cont, gammaCont, s1Cont, s2Cont, z1Cont, z2Cont, axis, epsilon, divMode, y1Out, y2Out, xOut,
+        x1ContQuant, x2ContQuant, gammaContQuant, s1Cont, s2Cont, z1Cont, z2Cont, axis, epsilon, divMode, y1Out, y2Out, xOut,
         uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 

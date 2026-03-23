@@ -1,15 +1,22 @@
 # aclnnForeachMulScalarList
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_mul_scalar_list)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+
 
 ## 功能说明
 
-- 算子功能：对输入张量列表与标量列表执行逐元素相乘运算。
+- 接口功能：对输入张量列表与标量列表执行逐元素相乘运算。
 
 - 计算公式：
 
@@ -48,14 +55,14 @@ aclnnStatus aclnnForeachMulScalarList(
 
 - **参数说明**：
 
-  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
-    <col style="width: 146px">
+  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+    <col style="width: 170px">
     <col style="width: 120px">
     <col style="width: 271px">
-    <col style="width: 392px">
-    <col style="width: 228px">
+    <col style="width: 330px">
+    <col style="width: 223px">
     <col style="width: 101px">
-    <col style="width: 100px">
+    <col style="width: 190px">
     <col style="width: 145px">
     </colgroup>
     <thead>
@@ -71,7 +78,7 @@ aclnnStatus aclnnForeachMulScalarList(
       </tr></thead>
     <tbody>
     <tr>
-      <td>x</td>
+      <td>x（aclTensorList*）</td>
       <td>输入</td>
       <td>表示乘法运算的输入张量列表，对应公式中的`x`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
@@ -81,7 +88,7 @@ aclnnStatus aclnnForeachMulScalarList(
       <td>√</td>
     </tr>
     <tr>
-      <td>scalars</td>
+      <td>scalars（aclScalarList*）</td>
       <td>输入</td>
       <td>表示乘法运算的输入标量列表，对应公式中的`scalars`。</td>
       <td>元素个数与`x`中Tensor的个数相等。</td>
@@ -91,7 +98,7 @@ aclnnStatus aclnnForeachMulScalarList(
       <td>-</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示x乘以scalars的输出张量列表，对应公式中的`y`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
@@ -101,7 +108,7 @@ aclnnStatus aclnnForeachMulScalarList(
       <td>√</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -111,7 +118,7 @@ aclnnStatus aclnnForeachMulScalarList(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -124,20 +131,27 @@ aclnnStatus aclnnForeachMulScalarList(
   </table>
 
 
-  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
   
     参数`scalars`的数据类型仅支持FLOAT32和INT64，且与输入参数`x`的数据类型具有一定对应关系：
     - 当入参`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，`scalars`的数据类型仅支持FLOAT32。
     - 当入参`x`的数据类型为INT32时，`scalars`的数据类型仅支持INT64。
   
+  - <term>Ascend 950PR/Ascend 950DT</term>：
+    - 参数`x`、`out`支持包含的最大Tensor个数均为50。且`out`的TensorList长度需要与`x`的TensorList长度相等。
+    - 参数`scalars`的ScalarList长度需要与`x`的TensorList长度相等。
+    - 参数`scalars`的数据类型支持FLOAT32、DOUBLE、INT64，且与入参`x`的数据类型具有一定对应关系：
+      - 当`x`的数据类型为BFLOAT16、FLOAT32、FLOAT16时，数据类型支持FLOAT32、DOUBLE。
+      - 当`x`的数据类型为INT32时，数据类型支持INT64。
+
 - **返回值**：
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
   
-  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
-  <col style="width: 253px">
+  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
+  <col style="width: 268px">
   <col style="width: 140px">
   <col style="width: 762px">
   </colgroup>
@@ -220,7 +234,8 @@ aclnnStatus aclnnForeachMulScalarList(
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnForeachMulScalarList默认确定性实现。
 
 ## 调用示例
 
@@ -229,7 +244,6 @@ aclnnStatus aclnnForeachMulScalarList(
 ```Cpp
 #include <iostream>
 #include <vector>
-#include <unistd.h>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_foreach_mul_scalar_list.h"
 

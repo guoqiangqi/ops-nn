@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 /*!
  * \file conv2d_v2_instr_base_impl.h
  * \brief
@@ -68,9 +68,24 @@ public:
         Load3DSetPaddingCal(self_->ctx.convTiling->offsetx);
     }
 
+    __aicore__ inline void SetLoad3dFMatrixForOptPreload()
+    {
+        if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
+            SetLoad3dFMatrix(self_->ctx.convTiling->padLeft, self_->ctx.convTiling->padRight,
+                             padTopL1, hiLoadL1, self_->ctx.orgWi);
+        } else {
+            SetLoad3dFMatrix(padLeftL1, padRightL1, padTopL1, hiLoadL1, wiLoadL1);
+        }
+    }
+
 public:
     Intf *self_ = nullptr;
     bool allPadFlag = false;
+    int64_t hiLoadL1 = 0;
+    int64_t padTopL1 = 0;
+    int64_t padLeftL1 = 0;
+    int64_t padRightL1 = 0;
+    int64_t wiLoadL1 = 0;
     LocalTensor<uint16_t> al1tmp;
     TBuffAddr buffAddr;
 };
@@ -103,29 +118,67 @@ public:
         LoadAL1(self_->ctx.kAL1Iter, self_->ctx.mAL1Iter, self_->ctx.batchIter);
     }
 
-    __aicore__ inline void LoadAL1(uint64_t kAL1Iter, uint64_t mAL1Iter, uint64_t batchIter)
+    __aicore__ inline void LoadAL1(uint64_t kAL1Iter, uint64_t mAL1Iter, uint64_t batchIter, uint64_t groupOptIter = 0)
     {
         if constexpr (Intf::ConvParam::innerBatch == static_cast<int8_t>(ConvInnerBatch::KERNEL_1X1_MULTI_BATCH)) {
-            Load3DSetFMatrixCal(self_->ctx.innerBatch * hiLoadL1, self_->ctx.convTiling->orgWi, padList);
+            if constexpr (Intf::formatOutput == ConvFormat::NCHW && Intf::c04Flag) {
+                Load3DSetFMatrixCal(self_->ctx.innerBatch, AlignB(C04_CIN_SIZE * self_->ctx.convTiling->orgHixWi, Intf::k0) / C04_CIN_SIZE, padList);
+            } else {
+                Load3DSetFMatrixCal(self_->ctx.innerBatch * hiLoadL1, self_->ctx.convTiling->orgWi, padList);
+            }
         }
-        if constexpr (Intf::formatOutput == ConvFormat::NCHW) {
+
+        if constexpr (Intf::disContinuousFlag) {
+            LoadAL1InputHWNC(kAL1Iter, mAL1Iter, batchIter);
+        } else if constexpr (Intf::formatFmap == ConvFormat::NCHW) {
             uint64_t aL1GmOffset = batchIter * self_->ctx.convTiling->innerBatch * self_->ctx.fmapOneBatchSize +
                                    kAL1Iter * self_->ctx.convTiling->cinOffsetBlockInGM;
 
             Dn2NzParams intriParams;
-            SetDn2NzIntriParams(intriParams, kAL1Iter);
-            DataCopy<typename Intf::FmapT>(self_->ctx.al1, self_->ctx.agm[aL1GmOffset], intriParams);
+            if constexpr (Intf::c04Flag) {
+                SetDn2NzIntriParamsC04(intriParams);
+                DataCopy<typename Intf::FmapT, true>(self_->ctx.al1, self_->ctx.agm[aL1GmOffset], intriParams);
+            } else {
+                SetDn2NzIntriParams(intriParams, kAL1Iter);
+                DataCopy<typename Intf::FmapT>(self_->ctx.al1, self_->ctx.agm[aL1GmOffset], intriParams);
+            }
         } else if constexpr (Intf::formatOutput == ConvFormat::NHWC) {
             uint64_t aL1GmOffset = batchIter * self_->ctx.convTiling->innerBatch * self_->ctx.fmapOneBatchSize +
                                    kAL1Iter * self_->ctx.convTiling->cinAInCore;
 
             Nd2NzParams intriParams;
-            SetNd2NzIntriParams(intriParams, kAL1Iter);
-            DataCopy<typename Intf::FmapT>(self_->ctx.al1, self_->ctx.agm[aL1GmOffset], intriParams);
+            if constexpr (Intf::c04Flag) {
+                SetNd2NzIntriParamsC04(intriParams);
+                DataCopy<typename Intf::FmapT, true>(self_->ctx.al1, self_->ctx.agm[aL1GmOffset], intriParams);
+            } else {
+                SetNd2NzIntriParams(intriParams, kAL1Iter);
+                DataCopy<typename Intf::FmapT>(self_->ctx.al1, self_->ctx.agm[aL1GmOffset], intriParams);
+            }
         }
     }
 
+    __aicore__ inline void LoadAL1InputHWNC(uint64_t kAL1Iter, uint64_t mAL1Iter, uint64_t batchIter)
+    {
+        uint64_t aL1GmOffset = batchIter * self_->ctx.convTiling->innerBatch * self_->ctx.orgCi +
+                               kAL1Iter * self_->ctx.convTiling->cinAInCore;
+
+        Nd2NzParams intriParams;
+        SetNd2NzIntriParamsInputHWNC(intriParams, kAL1Iter);
+        DataCopy<typename Intf::FmapT>(self_->ctx.al1, self_->ctx.agm[aL1GmOffset], intriParams);
+    }
+
 private:
+    __aicore__ inline void SetDn2NzIntriParamsC04(Dn2NzParams &intriParams)
+    {
+        intriParams.dnNum = self_->ctx.innerBatch;
+        intriParams.nValue = self_->ctx.convTiling->orgHixWi;
+        intriParams.dValue = self_->ctx.convTiling->orgCi;
+        intriParams.srcDValue = self_->ctx.convTiling->orgHixWi;
+        intriParams.srcDnMatrixStride = self_->ctx.convTiling->orgCi * self_->ctx.convTiling->orgHixWi;
+        intriParams.dstNzNStride = 1;
+        intriParams.dstNzMatrixStride = AlignB(C04_CIN_SIZE * self_->ctx.convTiling->orgHixWi, Intf::k0);
+    }
+ 
     __aicore__ inline void SetDn2NzIntriParams(Dn2NzParams &intriParams, uint64_t kAL1Iter)
     {
         uint32_t al1Ci = IsKAL1Tail(kAL1Iter) ?
@@ -146,6 +199,22 @@ private:
         }
     }
 
+    __aicore__ inline void SetNd2NzIntriParamsC04(Nd2NzParams &intriParams)
+    {
+        if constexpr (Intf::ConvParam::innerBatch == static_cast<int8_t>(ConvInnerBatch::KERNEL_1X1_MULTI_BATCH)) {
+            intriParams.ndNum = 1;
+            intriParams.nValue = self_->ctx.innerBatch * self_->ctx.convTiling->orgHixWi;
+        } else {
+            intriParams.ndNum = self_->ctx.innerBatch;
+            intriParams.nValue = self_->ctx.convTiling->orgHixWi;
+            intriParams.srcNdMatrixStride = self_->ctx.convTiling->orgCi * self_->ctx.convTiling->orgHixWi;
+            intriParams.dstNzNStride = 1;
+            intriParams.dstNzMatrixStride = AlignB(C04_CIN_SIZE * self_->ctx.convTiling->orgHixWi, Intf::k0);
+        }  
+        intriParams.dValue = self_->ctx.convTiling->orgCi;
+        intriParams.srcDValue = self_->ctx.convTiling->orgCi;
+    }
+
     __aicore__ inline void SetNd2NzIntriParams(Nd2NzParams &intriParams, uint64_t kAL1Iter)
     {
         uint32_t al1Ci = IsKAL1Tail(kAL1Iter) ?
@@ -155,6 +224,26 @@ private:
         intriParams.dValue = al1Ci;
         intriParams.srcDValue = self_->ctx.orgCi;
         intriParams.srcNdMatrixStride = self_->ctx.convTiling->orgCi * self_->ctx.convTiling->orgHixWi;
+        intriParams.dstNzNStride = 1;
+
+        if constexpr (Intf::ConvParam::innerBatch == static_cast<int8_t>(ConvInnerBatch::KERNEL_1X1_MULTI_BATCH)) {
+            intriParams.dstNzC0Stride = self_->ctx.innerBatch * realHixWi;
+            intriParams.dstNzMatrixStride = realHixWi * Intf::k0;
+        } else {
+            intriParams.dstNzC0Stride = realHixWi;
+            intriParams.dstNzMatrixStride = AlignB(al1Ci, Intf::k0) * realHixWi;
+        }
+    }
+
+    __aicore__ inline void SetNd2NzIntriParamsInputHWNC(Nd2NzParams &intriParams, uint64_t kAL1Iter)
+    {
+        uint32_t al1Ci = IsKAL1Tail(kAL1Iter) ?
+            self_->ctx.convTiling->cinATailInCore : self_->ctx.convTiling->cinAInCore;
+        intriParams.ndNum = self_->ctx.innerBatch;
+        intriParams.nValue = self_->ctx.convTiling->orgHixWi;
+        intriParams.dValue = al1Ci;
+        intriParams.srcNdMatrixStride = self_->ctx.convTiling->orgCi;
+        intriParams.srcDValue = self_->ctx.orgCi * self_->ctx.orgBatch;
         intriParams.dstNzNStride = 1;
 
         if constexpr (Intf::ConvParam::innerBatch == static_cast<int8_t>(ConvInnerBatch::KERNEL_1X1_MULTI_BATCH)) {
@@ -198,7 +287,7 @@ public:
 
     __aicore__ inline void LoadBL1(uint64_t kBL1Iter, uint64_t nBL1Iter)
     {
-        if constexpr (Intf::formatOutput == ConvFormat::NCHW) {
+        if constexpr (Intf::formatWeight == ConvFormat::NCHW) {
             if constexpr (Intf::isDmaFlag) {
                 LoadBL1DataKernelSplit(kBL1Iter, nBL1Iter);
             } else {
@@ -312,8 +401,9 @@ private:
     {
         uint64_t bL1GmOffset = self_->ctx.cinBL1Iter * self_->ctx.cinBL1 * self_->ctx.orgCo +
                                self_->ctx.khBL1Iter * self_->ctx.convTiling->khL1 * self_->ctx.convTiling->kernelW *
-                               self_->ctx.orgCi * self_->ctx.orgCo +
-                               self_->ctx.kwBL1Iter * self_->ctx.convTiling->kwL1 * self_->ctx.orgCi * self_->ctx.orgCo;
+                               self_->ctx.orgCi / self_->ctx.convTiling->groups * self_->ctx.orgCo +
+                               self_->ctx.kwBL1Iter * self_->ctx.convTiling->kwL1 * self_->ctx.orgCi /
+                               self_->ctx.convTiling->groups * self_->ctx.orgCo;
         if constexpr (Intf::hasNL1IterFlag) {
             bL1GmOffset += nBL1Iter * self_->ctx.convTiling->nBL1;
             self_->ctx.currentNBL1 = nBL1Iter == self_->ctx.maxNBL1Iter ?
@@ -335,7 +425,8 @@ private:
         for (uint16_t khIterIdx = 0; khIterIdx < self_->ctx.convTiling->khL1; khIterIdx++) {
             bl1DstOffset = khIterIdx * self_->ctx.convTiling->kwL1 * self_->ctx.convTiling->nBL1 * Intf::k0;
             DataCopy<typename Intf::WeightT>(self_->ctx.bl1[bl1DstOffset], self_->ctx.bgm[bL1GmOffset], intriParams);
-            bL1GmOffset += self_->ctx.convTiling->kernelW * self_->ctx.orgCi * self_->ctx.orgCo;
+            bL1GmOffset += self_->ctx.convTiling->kernelW * self_->ctx.orgCi / self_->ctx.convTiling->groups *
+                           self_->ctx.orgCo;
         }
     }
 

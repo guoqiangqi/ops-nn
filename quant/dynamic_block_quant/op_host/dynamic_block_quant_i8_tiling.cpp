@@ -47,11 +47,11 @@ public:
     int64_t perCoreBlock = 0;
     int64_t tailBlock = 0;
     int64_t extraCoreBlock = 0;
-    RowTilingData(int64_t coreNum, int64_t totalBlock)
+    RowTilingData(int64_t curCoreNum, int64_t totalBlock)
     {
-        this->coreNum = coreNum;
-        this->perCoreBlock = coreNum != 0 ? (totalBlock / coreNum) : totalBlock;
-        this->tailBlock = totalBlock - coreNum * this->perCoreBlock;
+        this->coreNum = curCoreNum;
+        this->perCoreBlock = curCoreNum != 0 ? (totalBlock / curCoreNum) : totalBlock;
+        this->tailBlock = totalBlock - curCoreNum * this->perCoreBlock;
         this->extraCoreBlock = this->perCoreBlock + 1;
     }
     int64_t GetCurCoreBlockNum(int64_t coreIdx)
@@ -196,6 +196,10 @@ ge::graphStatus DynamicBlockQuantI8::CheckShape(DynamicBlockQuantTilingParam& ti
         static_cast<int64_t>(xShape.GetDimNum() != DIM_TWO && xShape.GetDimNum() != DIM_THREE),
         OP_LOGE(context, "The shape of x dim should be 2 or 3, please check."), return ge::GRAPH_FAILED);
 
+    OP_CHECK_IF(
+        static_cast<int64_t>(xShape.GetDimNum()) != static_cast<int64_t>(scaleShape.GetDimNum()),
+        OP_LOGE(context, "The shape of x dim must be same with shape of scale, please check."),
+        return ge::GRAPH_FAILED);
     if (xShape.GetDimNum() == DIM_TWO) {
         OP_CHECK_IF(
             (static_cast<int64_t>(scaleShape.GetDim(0)) !=

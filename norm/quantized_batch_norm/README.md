@@ -4,12 +4,19 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+|  <term>Kirin X90 处理器系列产品</term> | √ |
+|  <term>Kirin 9030 处理器系列产品</term> | √ |
+
 
 ## 功能说明
 
-- 算子功能：将输入Tensor做一个反量化的计算，再根据输入的weight、bias、epsilon做归一化，最后根据输出的outputScale以及outputZeroPoint做量化。
+- 算子功能：将输入Tensor执行一个反量化的计算，再根据输入的weight、bias、epsilon执行归一化，最后根据输出的outputScale以及outputZeroPoint执行量化。
 - 计算公式：
   
   1.反量化计算：
@@ -57,14 +64,14 @@
     <tr>
       <td>mean</td>
       <td>输入</td>
-      <td>模型输入数据的均值，对应公式中的`mean`。shape维度限制为1维，长度需与输入NCHW中的C相同。</td><!--aclnn的约束：shape维度限制为1维，长度需与输入NCHW中的C相同，-->
+      <td>模型输入数据的均值，对应公式中的`mean`。shape维度限制为1维，长度需与输入NCHW中的C相同。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>var</td>
       <td>输入</td>
-      <td>模型输入数据的方差，对应公式中的`var`。shape维度限制为1维，长度需与输入NCHW中的C相同。</td><!--aclnn的约束：shape维度限制为1维，长度需与输入NCHW中的C相同，-->
+      <td>模型输入数据的方差，对应公式中的`var`。shape维度限制为1维，长度需与输入NCHW中的C相同。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -78,7 +85,7 @@
     <tr>
       <td>input_zero_point</td>
       <td>输入</td>
-      <td>输入标量，模型输入数据的偏置，对应公式中的`inputZeroPoint`。传入值不能超过input对应数据类型的上下边界，例如INT8上下边界为[-128,127]。</td><!--aclnn约束：传入值不能超过input对应数据类型的上下边界，例如INT8上下边界为[-128,127]。-->
+      <td>输入标量，模型输入数据的偏置，对应公式中的`inputZeroPoint`。传入值不能超过input对应数据类型的上下边界，例如INT8上下边界为[-128,127]。</td>
       <td>INT32</td>
       <td>ND</td>
     </tr>
@@ -92,21 +99,21 @@
     <tr>
       <td>output_zero_point</td>
       <td>输入</td>
-      <td>输入标量，模型输出数据的偏置，对应公式中的`outputZeroPoint`。传入值不能超过input对应数据类型的上下边界，例如INT8上下边界为[-128,127]。</td><!--aclnn约束：传入值不能超过input对应数据类型的上下边界，例如INT8上下边界为[-128,127]。-->
+      <td>输入标量，模型输出数据的偏置，对应公式中的`outputZeroPoint`。传入值不能超过input对应数据类型的上下边界，例如INT8上下边界为[-128,127]。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>weight</td>
       <td>输入</td>
-      <td>进行批量归一化的权重，对应公式中的`γ`。shape维度限制为1维，长度需与输入参数input的数据格式NCHW中的C相同。</td><!--aclnn约束：shape维度限制为1维，长度需与输入参数input的数据格式NCHW中的C相同，-->
+      <td>进行批量归一化的权重，对应公式中的`γ`。shape维度限制为1维，长度需与输入参数input的数据格式NCHW中的C相同。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>bias</td>
       <td>输入</td>
-      <td>进行批量归一化的偏置值，对应公式中的`β`。shape维度限制为1维，长度需与输入NCHW中的C相同。</td><!--aclnn约束：shape维度限制为1维，长度需与输入NCHW中的C相同，不支持空Tensor。-->
+      <td>进行批量归一化的偏置值，对应公式中的`β`。shape维度限制为1维，长度需与输入NCHW中的C相同。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -126,7 +133,7 @@
     </tr>
   </tbody></table>
 
-
+- Kirin X90/Kirin 9030处理器系列产品：output_zero_point的数据类型只支持INT32。
 ## 约束说明
 
 无
@@ -136,4 +143,3 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_quantized_batch_norm](examples/test_aclnn_quantized_batch_norm.cpp) | 通过[aclnnQuantizedBatchNorm](docs/aclnnQuantizedBatchNorm.md)接口方式调用QuantizedBatchNorm算子。 |
-<!--| 图模式 | [test_geir_quantized_batch_norm](examples/test_geir_quantized_batch_norm.cpp)  | 通过[算子IR](op_graph/quantized_batch_norm_proto.h)构图方式调用QuantizedBatchNorm算子。       |-->  

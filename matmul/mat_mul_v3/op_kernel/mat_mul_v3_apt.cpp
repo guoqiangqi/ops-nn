@@ -16,20 +16,22 @@
 #include "arch35/mat_mul_tiling_key.h"
 #include "mat_mul_v3_common.h"
 #include "arch35/mat_mul_asw_kernel.h"
-#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
 #include "arch35/mat_mul_tiling_data.h"
-#include "arch35/mat_mul_stream_k_kernel.h"
 #include "arch35/mat_mul_full_load.h"
+
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
+#include "arch35/mat_mul_stream_k_kernel.h"
 #include "arch35/mat_mul_fixpipe_opti.h"
 #include "arch35/mat_mul_input_k_eq_zero_clear_output.h"
-
-#include "arch35/mat_mul_pingpong_basic_act.h"
-#include "arch35/mat_mul_streamk_basic_act.h"
-#include "arch35/mat_mul_fixpipe_opti_basic_act.h"
-
-using namespace Act;
-using namespace Act::Gemm;
+#include "arch35/mat_mul_streamk_basic_cmct.h"
+#include "arch35/mat_mul_fixpipe_opti_basic_cmct.h"
 #endif
+
+#include "arch35/mat_mul_pingpong_basic_cmct.h"
+#include "arch35/mat_mul_mn_equal_one_cmct.h"
+
+using namespace Cmct;
+using namespace Cmct::Gemm;
 using namespace AscendC;
 using namespace matmul;
 #ifndef DTYPE_BIAS
@@ -84,10 +86,10 @@ __global__ __aicore__ void mat_mul_v3(
     constexpr bool aTran = (A_TRANS == 1);
     constexpr bool bTran = (B_TRANS == 1);
 
-#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
     using aLayout = std::conditional_t<aTran, layout::ColumnMajor, layout::RowMajor>;
-    using bLayout = std::conditional_t<bTran, layout::ColumnMajor, layout::RowMajor>;
-#endif
+    using bLayout = std::conditional_t<
+        (format_x2 == CubeFormat::NZ), std::conditional_t<bTran, layout::Zn, layout::Nz>,
+        std::conditional_t<bTran, layout::ColumnMajor, layout::RowMajor> >;
 
     REGISTER_TILING_DEFAULT(MatMulV3TilingDataCopy);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
@@ -98,13 +100,6 @@ __global__ __aicore__ void mat_mul_v3(
         MMV3_IMPL_CLASS_TRANS(
             tilingData, tilingGM, aTran, bTran, nullptr, MatmulV3Advanced::MatmulAswKernel,
             MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_DOUBLE_ASWT &&
-        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
-        MMV3_IMPL_CLASS_TRANS(
-            tilingData, tilingGM, aTran, bTran, nullptr, MatmulV3Advanced::MatmulAswKernel,
-            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
-#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
     } else if constexpr (
         API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
         L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
@@ -118,6 +113,20 @@ __global__ __aicore__ void mat_mul_v3(
         MatmulV3Advanced::MatMulActKernel<
             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, B_FULL_LOAD_MODE>(
             aGM, bGM, biasGM, cGM, nullptr, tilingData);
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_A_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // A全载模板切换基础API kernel实现
+        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+        MatmulV3Advanced::MatMulActKernel<
+            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, A_FULL_LOAD_MODE>(
+            aGM, bGM, biasGM, cGM, nullptr, tilingData);
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_AB_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+        MMV3_IMPL_CLASS_TRANS(
+            tilingData, tilingGM, aTran, bTran, nullptr, MatmulV3Advanced::MatmulAswKernelABL1FullLoad,
+            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
     } else if constexpr (
         API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_STREAM_K &&
         L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
@@ -139,57 +148,8 @@ __global__ __aicore__ void mat_mul_v3(
         GET_TILING_DATA_WITH_STRUCT(MatMulV3KEqZeroBasicTilingData, tilingData, tilingGM);
         MatmulV3Advanced::MatMulInputKEqZeroClearOutput(biasGM, cGM, tilingData);
     } else if constexpr (
-        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_STREAM_K &&
-        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
-        MMV3_IMPL_CLASS_TRANS(
-            tilingData, tilingGM, aTran, bTran, workspaceGM, MatmulV3Advanced::MatmulStreamKKernel,
-            MatmulV3Advanced::MatmulStreamKBlock, MM_CFG_NO_PRELOAD, false);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_STREAM_K &&
-        L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
-        MMV3_IMPL_CLASS_TRANS(
-            tilingData, tilingGM, aTran, bTran, workspaceGM, MatmulV3Advanced::MatmulStreamKKernel,
-            MatmulV3Advanced::MatmulStreamKBlock, MM_CFG_NO_PRELOAD, true);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_A_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
-        MMV3_IMPL_CLASS_TRANS(
-            tilingData, tilingGM, aTran, bTran, nullptr, MatmulV3Advanced::MatmulAswKernelAL1FullLoad,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_A_FULL_LOAD && MODEL == MAT_MUL_DOUBLE_ASWT &&
-        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
-        MMV3_IMPL_CLASS_TRANS(
-            tilingData, tilingGM, aTran, bTran, nullptr, MatmulV3Advanced::MatmulAswKernelAL1FullLoad,
-            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_A_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) { // A全载模板切换基础API kernel实现
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, A_FULL_LOAD_MODE>(
-            aGM, bGM, biasGM, cGM, nullptr, tilingData);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_B_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
-        MMV3_IMPL_CLASS_TRANS(
-            tilingData, tilingGM, aTran, bTran, nullptr, MatmulV3Advanced::MatmulAswKernelBL1FullLoad,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_B_FULL_LOAD && MODEL == MAT_MUL_DOUBLE_ASWT &&
-        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
-        MMV3_IMPL_CLASS_TRANS(
-            tilingData, tilingGM, aTran, bTran, nullptr, MatmulV3Advanced::MatmulAswKernelBL1FullLoad,
-            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_1V1_ND_ALIG_FIXPIPE) {
-        MMV3_IMPL_CLASS_TRANS(
-            tilingData, tilingGM, aTran, bTran, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiKernel,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if constexpr (
         API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_B_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_1V1_ND_ALIG_FIXPIPE) {
+        L0C2OUT_MODEL == MAT_MUL_1V1_ND_ALIG_FIXPIPE) { // Fixpipe B全载fp16场景act kernel
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
         MatmulV3Advanced::MatMulFixpipeOptiActKernel<
             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, B_FULL_LOAD_MODE>(
@@ -208,18 +168,6 @@ __global__ __aicore__ void mat_mul_v3(
         MatmulV3Advanced::MatMulFixpipeOptiActKernel<
             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
             aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_DOUBLE_ASWT &&
-        L0C2OUT_MODEL == MAT_MUL_1V1_ND_ALIG_FIXPIPE) {
-        MMV3_IMPL_CLASS_TRANS(
-            tilingData, tilingGM, aTran, bTran, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiKernel,
-            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
-        L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
-        MMV3_IMPL_CLASS_TRANS(
-            tilingData, tilingGM, aTran, bTran, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiDualDstKernel,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
     } else if constexpr (
         API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_B_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
         L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) { // Fixpipe B全载fp32场景切换act kernel
@@ -228,17 +176,12 @@ __global__ __aicore__ void mat_mul_v3(
             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, B_FULL_LOAD_MODE>(
             aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
     } else if constexpr (
-        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_DOUBLE_ASWT &&
-        L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
-        MMV3_IMPL_CLASS_TRANS(
-            tilingData, tilingGM, aTran, bTran, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiDualDstKernel,
-            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if constexpr (
-        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_AB_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
+        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_MN_EQUAL_ONE &&
         L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
-        MMV3_IMPL_CLASS_TRANS(
-            tilingData, tilingGM, aTran, bTran, nullptr, MatmulV3Advanced::MatmulAswKernelABL1FullLoad,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
+        GET_TILING_DATA_WITH_STRUCT(MatMulV3MNEqOneBasicTilingData, tilingData, tilingGM);
+        MatmulV3Advanced::MatMulMNEqualOneActKernel<
+            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
+            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
 #endif
     }
 }

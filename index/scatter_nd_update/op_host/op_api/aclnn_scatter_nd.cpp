@@ -55,9 +55,9 @@ static bool CheckDtypeValid(const aclTensor *data, const aclTensor *indices, con
     OP_CHECK_DTYPE_NOT_SUPPORT(indices, DTYPE_SUPPORT_LIST_INDICES, return false);
     OP_CHECK_DTYPE_NOT_MATCH(updates, data->GetDataType(), return false);
     OP_CHECK_DTYPE_NOT_MATCH(out, data->GetDataType(), return false);
+
     if (data->GetDataType() == op::DataType::DT_BF16 &&
-        GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910B &&
-        GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_93) {
+        (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_2201) && (!Ops::NN::AclnnUtil::IsRegbase())) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "data dtype %s is unsupported by the current SOC version.",
                 op::ToString(data->GetDataType()).GetString());
         return false;
@@ -138,12 +138,8 @@ aclnnStatus aclnnScatterNdGetWorkspaceSize(const aclTensor *data, const aclTenso
         return ACLNN_SUCCESS;
     }
 
-    // 拷贝data
-    auto copyResult = l0op::ViewCopy(data, out, uniqueExecutor.get());
-    CHECK_RET(copyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
     // 将输入转换成连续的tensor
-    auto dataContiguous = l0op::Contiguous(out, uniqueExecutor.get());
+    auto dataContiguous = l0op::Contiguous(data, uniqueExecutor.get());
     CHECK_RET(dataContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // 将输入indices转换成连续的tensor
     auto indicesContiguous = l0op::Contiguous(indices, uniqueExecutor.get());

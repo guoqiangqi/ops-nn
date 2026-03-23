@@ -34,16 +34,19 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
     return shapeSize;
 }
 
-void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr)
+void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr,
+ 	                const std::vector<float>& selfXHostData, const std::vector<float>& selfYHostData)
 {
-    auto size = GetShapeSize(shape);
+    // If you want to print more data, please modify the code.
+    auto size = std::min(GetShapeSize(shape), static_cast<int64_t>(10));
     std::vector<float> resultData(size, 0);
     auto ret = aclrtMemcpy(
         resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr, size * sizeof(resultData[0]),
         ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
+    LOG_PRINT("Notice: Only printing the first 10 elements. If you need to print more, please modify the code.\n");
     for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("mean result[%ld] is: %f\n", i, resultData[i]);
+        LOG_PRINT("add_example first input[%ld] is: %f, second input[%ld] is: %f, result[%ld] is: %f\n", i, selfXHostData[i], i, selfYHostData[i], i, resultData[i]);
     }
 }
 
@@ -96,6 +99,7 @@ int main()
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     aclTensor* selfX = nullptr;
     void* selfXDeviceAddr = nullptr;
+    // 当前样例算子未进行shape、dtype全泛化，其他输入场景可能存在不支持情况
     std::vector<int64_t> selfXShape = {32, 4, 4, 4};
     std::vector<float> selfXHostData(2048, 1);
     ret = CreateAclTensor(selfXHostData, selfXShape, &selfXDeviceAddr, aclDataType::ACL_FLOAT, &selfX);
@@ -139,7 +143,7 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
     // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
-    PrintOutResult(outShape, &outDeviceAddr);
+    PrintOutResult(outShape, &outDeviceAddr, selfXHostData, selfYHostData);
 
     // 7. 释放aclTensor，需要根据具体API的接口定义修改
     aclDestroyTensor(selfX);

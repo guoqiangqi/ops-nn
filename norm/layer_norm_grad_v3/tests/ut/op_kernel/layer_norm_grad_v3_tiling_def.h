@@ -1,10 +1,10 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -42,7 +42,7 @@ struct LayerNormGradV3TilingDataSingleRead {
 struct LayerNormGradV3TilingDataTranspose {
     uint64_t row = 0;                         // 输入tensor的行
     uint64_t col = 0;                         // 输入tensor的列，即reduce的轴
-    uint64_t blockDim = 0;                    // 实际使用的core数量
+    uint64_t numBlocks = 0;                    // 实际使用的core数量
     uint64_t blockFormer = 0;                 // 整核处理的row大小
     uint64_t blockTail = 0;                   // 尾核处理的row大小
     uint64_t ubFormer = 0;                    // ub整循环处理的row大小
@@ -105,7 +105,7 @@ struct LayerNormGradV3TilingDataRecompute {
     int64_t gammaBetaMfactor = 0;
     int64_t gammaBetaNfactor = 0;
     int64_t gammaBetaMainBlockFactor = 0;
-    int64_t gammaBetaBlockDim = 0;
+    int64_t gammaBetanumBlocks = 0;
     int64_t gammaBetaMainBlockCount = 0;
     int64_t gammaBetaTailBlockCount = 0;
     int64_t gammaBetaTailBlockFactor = 0;
@@ -119,7 +119,7 @@ struct LayerNormGradV3TilingDataRecompute {
     int64_t backwardMfactor = 0;
     int64_t backwardNfactor = 0;
     int64_t backwardMainBlockFactor = 0;
-    int64_t backwardBlockDim = 0;
+    int64_t backwardnumBlocks = 0;
 };
 #pragma pack()
 

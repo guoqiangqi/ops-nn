@@ -23,7 +23,7 @@
 
 #include "conv3d_backprop_filter_v2_base_tiling.h"
 #include "../../../op_kernel/arch32/conv3d_backprop_filter_v2_tiling_data.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
 #include "error_util.h"
 #include "conv/conv3d_backprop_filter_v2/op_kernel/conv3d_backprop_filter_v2_tiling_key.h"
@@ -105,7 +105,7 @@ void Conv3DDWV2BasicBlockTiling::SetBasicBlockAttrsTiling()
 }
 
 bool Conv3DDWV2BasicBlockTiling::IsCapable() {
-    // 当芯片型号为910_95时需要拦截，主要原因是共用tilingFunc和TilingParse
+    // 当芯片型号为950时需要拦截，主要原因是共用tilingFunc和TilingParse
     if (IsSocVersion91095()) {
         return false;
     }

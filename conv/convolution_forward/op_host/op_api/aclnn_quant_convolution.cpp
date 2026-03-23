@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -35,7 +35,7 @@
 #include "level0/padv3.h"
 #include "aclnn_kernels/transdata.h"
 #include "aclnn_kernels/cast.h"
-
+#include "aclnn_kernels/transpose.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "aclnn_quant_convolution.h"
 
@@ -52,6 +52,9 @@ using QUANT_CONV_V2_FUNCTION = const aclTensor* (*) (const aclTensor* input, con
     const aclTensor* scale, const aclTensor* bias, DataType outputDtype, const aclIntArray* stride,
     const aclIntArray* padding, const aclIntArray* dilation, int groups, int32_t offsetx, const char* roundMode,
     aclOpExecutor* executor);
+using CONV3D_V2_FUNCTION = const aclTensor* (*) (const aclTensor* input, const aclTensor* weight,
+    const aclTensor* bias, const aclTensor* scale, DataType outputDtype, Format outputFormat, const aclIntArray* stride,
+    const aclIntArray* padding, const aclIntArray* dilation, int groups, bool useHf32, aclOpExecutor* executor);
 
 #define CHECK_PARAMS_EQ(param, value)                                                                             \
     do {                                                                                                          \
@@ -102,11 +105,13 @@ const size_t QUANT_CONV_2D_STRIDE_DIM = 2;
 const size_t QUANT_CONV_3D_STRIDE_DIM = 3;
 const size_t QUANT_CONV_2D_DILATION_DIM = 2;
 const size_t QUANT_CONV_3D_DILATION_DIM = 3;
+const size_t CONV_3D_INPUT_DIM = 5;
 const size_t INPUT_C_INDEX = 1;
 const size_t CONST_VALUE_2 = 2;
 const int32_t OFFSET_X_MAX_VALUE = 127;
 const int32_t OFFSET_X_MIN_VALUE = -128;
 const size_t MAX_STR_LEN = 1024;
+const size_t FRACTAL_Z_3D_DIM = 4;
 
 const std::vector<std::vector<DataType>> SUPPORTED_DTYPES_GROUPS_DEFAULT = {
     // input, weight, output, bias
@@ -116,9 +121,13 @@ const std::vector<std::vector<DataType>> SUPPORTED_DTYPES_GROUPS_DEFAULT = {
     {DataType::DT_INT8, DataType::DT_INT8, DataType::DT_FLOAT16, DataType::DT_FLOAT16}
 };
 
-const std::vector<std::vector<DataType>> SUPPORTED_DTYPES_GROUPS_910_95 = {
+const std::vector<std::vector<DataType>> SUPPORTED_DTYPES_GROUPS_DAV = {
     // input, weight, output, bias
     {DataType::DT_INT8, DataType::DT_INT8, DataType::DT_FLOAT16, DataType::DT_INT32},
+    {DataType::DT_INT8, DataType::DT_INT8, DataType::DT_BF16, DataType::DT_FLOAT},
+    {DataType::DT_INT8, DataType::DT_INT8, DataType::DT_BF16, DataType::DT_BF16},
+    {DataType::DT_INT8, DataType::DT_INT8, DataType::DT_FLOAT16, DataType::DT_FLOAT},
+    {DataType::DT_INT8, DataType::DT_INT8, DataType::DT_FLOAT16, DataType::DT_FLOAT16},
     {DataType::DT_HIFLOAT8, DataType::DT_HIFLOAT8, DataType::DT_FLOAT, DataType::DT_FLOAT},
     {DataType::DT_HIFLOAT8, DataType::DT_HIFLOAT8, DataType::DT_FLOAT16, DataType::DT_FLOAT},
     {DataType::DT_HIFLOAT8, DataType::DT_HIFLOAT8, DataType::DT_BF16, DataType::DT_FLOAT},
@@ -140,14 +149,14 @@ namespace {
 
 static bool IsSocSupportND()
 {
-    return GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95;
+    return GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
 }
 
 }
 
 static std::vector<std::vector<DataType>> GetSupportedDtypesBySoc()
 {
-    return IsSocSupportND() ? SUPPORTED_DTYPES_GROUPS_910_95 : SUPPORTED_DTYPES_GROUPS_DEFAULT;
+    return IsSocSupportND() ? SUPPORTED_DTYPES_GROUPS_DAV : SUPPORTED_DTYPES_GROUPS_DEFAULT;
 }
 
 static FVector<int64_t> ConstructV2Padding(const FVector<int64_t> &oldPad, const FVector<int64_t> &inputShape)
@@ -177,7 +186,6 @@ static FVector<int64_t> ConstructV2Padding(const FVector<int64_t> &oldPad, const
     } else {
         return oldPad;
     }
-
     return newPad;
 }
 
@@ -222,6 +230,9 @@ public:
         string formatStr = op::ToString(format).GetString();
         tensorShape = tensor->GetViewShape();
         shape = ToFVector(tensorShape);
+        storageFormat = tensor->GetStorageFormat();
+        storageTensorShape = tensor->GetStorageShape();
+        storageShape = ToFVector(storageTensorShape);
 
         auto len = shape.size();
         auto npos = formatStr.npos;
@@ -253,6 +264,9 @@ public:
     op::DataType dataType = DataType::DT_UNDEFINED;
     FVector<int64_t> shape;
     op::Shape tensorShape;
+    op::Format storageFormat = Format::FORMAT_ND;
+    FVector<int64_t> storageShape;
+    op::Shape storageTensorShape;
 
 private:
     int64_t n = 0;
@@ -277,6 +291,7 @@ struct QuantConvParams {
     int32_t offsetx;
     const char* roundMode;
     aclTensor* output;
+    const bool isWeightNz;
 };
 
 struct QuantConvMeta {
@@ -358,7 +373,7 @@ static const aclTensor* L0FuncWarper(std::map<std::string, L0FUNCTION> l0Functio
                                      const aclIntArray* stride, const aclIntArray* padding,
                                      const aclIntArray* dilation, const int64_t groups,
                                      int32_t offsetx, const char* roundMode, op::DataType outputDtype,
-                                     aclOpExecutor *executor)
+                                     op::Format outputFormat, aclOpExecutor *executor)
 {
     const aclTensor* result = nullptr;
     if (l0Functions.find(functionType) == l0Functions.end()) {
@@ -368,8 +383,13 @@ static const aclTensor* L0FuncWarper(std::map<std::string, L0FUNCTION> l0Functio
 
     L0FUNCTION fn = l0Functions.at(functionType);
     if (IsSocSupportND()) {
-        result = (reinterpret_cast<QUANT_CONV_V2_FUNCTION>(fn))(input, weight, scale, bias, outputDtype, stride, padding, dilation,
-                                              groups, offsetx, roundMode, executor);
+        if (functionType == "Conv3dV2L0") {
+            result = (reinterpret_cast<CONV3D_V2_FUNCTION>(fn))(input, weight, bias, scale, outputDtype, outputFormat,
+                stride, padding, dilation, groups, false, executor);
+        } else {
+            result = (reinterpret_cast<QUANT_CONV_V2_FUNCTION>(fn))(input, weight, scale, bias, outputDtype, stride,
+                padding, dilation, groups, offsetx, roundMode, executor);
+        }
     } else {
         result = (reinterpret_cast<QUANT_CONV_FUNCTION>(fn))(input, weight, bias, scale, offset, stride, padding, dilation,
                                            groups, executor);
@@ -380,9 +400,9 @@ static const aclTensor* L0FuncWarper(std::map<std::string, L0FUNCTION> l0Functio
 
 #define FUNCTION_CALL_BY_OPTYPE(l0Functions, functionType, input, weight, bias, scale, offset, stride,\
                                 padding, dilation, groups, offsetx, roundMode, \
-                                outputDtype, executor)                                              \
+                                outputDtype, outputFormat, executor)                                              \
     L0FuncWarper(l0Functions, functionType, input, weight, bias, scale, offset, stride, padding,    \
-                 dilation, groups, offsetx, roundMode, outputDtype, executor)
+                 dilation, groups, offsetx, roundMode, outputDtype, outputFormat, executor)
 
 class QuantConvolutionChecker {
 public:
@@ -563,7 +583,11 @@ public:
             CHECK_PARAMS_EQ(outputFormat, Format::FORMAT_NCHW);
         } else if (inputDimNum == QUANT_CONV_3D_DIM_SIZE) {
             CHECK_PARAMS_EQ(inputFormat, Format::FORMAT_NCDHW);
-            CHECK_PARAMS_EQ(weightFormat, Format::FORMAT_NCDHW);
+            if (engine.params.isWeightNz) {
+                CHECK_PARAMS_EQ(engine.meta.weight.storageFormat, Format::FORMAT_FRACTAL_Z_3D);
+            } else {
+                CHECK_PARAMS_EQ(weightFormat, Format::FORMAT_NCDHW);
+            }
             CHECK_PARAMS_EQ(outputFormat, Format::FORMAT_NCDHW);
         }
 
@@ -579,10 +603,11 @@ public:
     {
         DataType scaleDtype = engine.meta.scale.dataType;
         if (IsSocSupportND()) {
-            if (scaleDtype != DataType::DT_INT64 && scaleDtype != DataType::DT_UINT64) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expected scaleDtype equals one of [%s, %s], get %s",
+            if (scaleDtype != DataType::DT_INT64 && scaleDtype != DataType::DT_UINT64 &&
+                scaleDtype != DataType::DT_FLOAT) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expected scaleDtype equals one of [%s, %s, %s], get %s",
                     op::ToString(DataType::DT_INT64).GetString(), op::ToString(DataType::DT_UINT64).GetString(),
-                    op::ToString(scaleDtype).GetString());
+                    op::ToString(DataType::DT_FLOAT).GetString(), op::ToString(scaleDtype).GetString());
                 return ACLNN_ERR_PARAM_INVALID;
             }
         } else {
@@ -827,6 +852,11 @@ private:
         CHECK_PARAMS_GT(weightDimD, 0L);
         CHECK_PARAMS_GT(weightDimH, 0L);
         CHECK_PARAMS_GT(weightDimW, 0L);
+        if (engine.params.isWeightNz) {
+            if (CheckWeightTransValue(engine) != ACLNN_SUCCESS) {
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+        }
 
         if (engine.params.bias) {
             if (engine.meta.bias.shape[0] != weightDimN) {
@@ -839,6 +869,26 @@ private:
         if (engine.meta.scale.shape[0] != weightDimN) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expected scale shape equal cout %ld, get %ld",
                 weightDimN, engine.meta.scale.shape[0]);
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        return ACLNN_SUCCESS;
+    }
+
+    static aclnnStatus CheckWeightTransValue(QuantConvEngine &engine)
+    {
+        FVector<int64_t> storageshape = engine.meta.weight.storageShape;
+        auto len = storageshape.size();
+        for (size_t i = 0; i < len; ++i) {
+            CHECK_PARAMS_GT(storageshape[i], 0L);
+        }
+        int64_t c0 = 32;
+        int64_t n0 = 16;
+        int64_t n1 = (engine.meta.weight.N() + n0 - 1) / n0;
+        int64_t dc1hw = engine.meta.weight.D() * ((engine.meta.weight.C() + c0 - 1) / c0) * engine.meta.weight.H() *
+                        engine.meta.weight.W();
+        if (len !=  FRACTAL_Z_3D_DIM || storageshape[0] != dc1hw || storageshape[1] != n1 || storageshape[2] != n0
+           || storageshape[3] != c0) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expected weight FRACTAL_Z_3D shape correspond with out NCDHW shape");
             return ACLNN_ERR_PARAM_INVALID;
         }
         return ACLNN_SUCCESS;
@@ -898,15 +948,17 @@ class TemporaryLimitChecker : public QuantConvolutionChecker {
 public:
     TemporaryLimitChecker() = default;
     ~TemporaryLimitChecker() override = default;
-    aclnnStatus Check([[maybe_unused]] QuantConvEngine &engine) override
+    aclnnStatus Check(QuantConvEngine &engine) override
     {
         SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
+        if (!engine.params.isWeightNz && GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+            OP_LOGD("Get Current NpuArch: DAV_3510.");
+            return ACLNN_SUCCESS;
+        }
         switch (socVersion) {
             case SocVersion::ASCEND910B:
                 break;
             case SocVersion::ASCEND910_93:
-                break;
-            case SocVersion::ASCEND910_95:
                 break;
             default:
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
@@ -964,25 +1016,28 @@ static aclIntArray* ViewQuantConv2dPad2dAs4d(const aclIntArray* intArray, aclOpE
 }
 
 static aclnnStatus TransDataPreProcess(const aclTensor* &input, const aclTensor* &weight, const int64_t groups,
-                                       aclOpExecutor* executor)
+                                       aclOpExecutor* executor, bool isWeightNz)
 {
     input = l0op::TransData(input, Format::FORMAT_NDC1HWC0, groups, executor);
     CHECK_NULLPTR(input, ACLNN_ERR_INNER_NULLPTR);
 
-    weight = l0op::TransData(weight, Format::FORMAT_FRACTAL_Z_3D, groups, executor);
-    CHECK_NULLPTR(input, ACLNN_ERR_INNER_NULLPTR);
+    if (!isWeightNz) {
+        weight = l0op::TransData(weight, Format::FORMAT_FRACTAL_Z_3D, groups, executor);
+        CHECK_NULLPTR(weight, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     return ACLNN_SUCCESS;
 }
 
 static aclnnStatus ContiguousPreProcess(const aclTensor* &input, const aclTensor* &weight, const aclTensor* &scale,
-                                        const aclTensor* &bias, aclOpExecutor* executor)
+                                        const aclTensor* &bias, aclOpExecutor* executor, bool isWeightNz)
 {
     input = l0op::Contiguous(input, executor);
     CHECK_NULLPTR(input, ACLNN_ERR_INNER_NULLPTR);
-
-    weight = l0op::Contiguous(weight, executor);
-    CHECK_NULLPTR(weight, ACLNN_ERR_INNER_NULLPTR);
+    if (!isWeightNz) {
+        weight = l0op::Contiguous(weight, executor);
+        CHECK_NULLPTR(weight, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     scale = l0op::Contiguous(scale, executor);
     CHECK_NULLPTR(scale, ACLNN_ERR_INNER_NULLPTR);
@@ -1059,24 +1114,29 @@ protected:
     const aclTensor* quantConvOut = nullptr;
     std::map<std::string, L0FUNCTION> l0Functions;
     DataType outputDtype = DataType::DT_UNDEFINED;
+    Format outputFormat = Format::FORMAT_ND;
 };
 
 class QuantConv3dImpl : public QuantConvolutionImpl {
+private:
+    bool is_weight_nz;
 public:
     QuantConv3dImpl(const aclTensor* inputParam, const aclTensor* weightParam, const aclTensor* biasParam,
                     const aclTensor* scaleParam, const aclTensor* offsetParam, const aclIntArray* strideParam,
                     const aclIntArray* paddingParam, const aclIntArray* dilationParam, const bool transposedParam,
                     const aclIntArray* outputPaddingParam, const int64_t groupsParam, int32_t offsetxParam,
-                    const char* roundModeParam, aclTensor* outputParam, aclOpExecutor* executorParam)
+                    const char* roundModeParam, aclTensor* outputParam, aclOpExecutor* executorParam, bool isWeightNz)
     : QuantConvolutionImpl(inputParam, weightParam, biasParam, scaleParam, offsetParam, strideParam,
                            paddingParam, dilationParam, transposedParam, outputPaddingParam, groupsParam, offsetxParam,
-                           roundModeParam, outputParam, executorParam) {}
+                           roundModeParam, outputParam, executorParam), is_weight_nz(isWeightNz) {}
     ~QuantConv3dImpl() override = default;
 
     aclnnStatus PreProcessV2()
     {
         REG_L0_FUNCTION_BY_OPTYPE(l0Functions, QuantConv3dNCDHW, "QuantConvV2L0");
+        REG_L0_FUNCTION_BY_OPTYPE(l0Functions, Conv3dv2L0Func, "Conv3dV2L0");
         outputDtype = output->GetDataType();
+        outputFormat = output->GetViewFormat();
         if (padding->Size() == QUANT_CONV_3D_PAD_DIM) {
             padding = ViewQuantConv3dPad3dAs6d(padding, executor);
             if (padding == nullptr) {
@@ -1084,7 +1144,7 @@ public:
                 return ACLNN_ERR_RUNTIME_ERROR;
             }
         }
-        auto ret = ContiguousPreProcess(input, weight, scale, bias, executor);
+        auto ret = ContiguousPreProcess(input, weight, scale, bias, executor, is_weight_nz);
         if (ret != ACLNN_SUCCESS) {
             OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "quant conv3d contiguous preprocess failed");
             return ret;
@@ -1098,15 +1158,15 @@ public:
             return PreProcessV2();
         }
 
-        REG_L0_FUNCTION_BY_OPTYPE(l0Functions, QuantConv3d6HdInt8To6HdBf16, "QuantConv3d6HdInt8To6HdBf16");
-        REG_L0_FUNCTION_BY_OPTYPE(l0Functions, QuantConv3d6HdInt8To6HdFp16, "QuantConv3d6HdInt8To6HdFp16");
+        REG_L0_FUNCTION_BY_OPTYPE(l0Functions, QuantConv3d6HdInt8ToNCDHWBf16, "QuantConv3d6HdInt8ToNCDHWBf16");
+        REG_L0_FUNCTION_BY_OPTYPE(l0Functions, QuantConv3d6HdInt8ToNCDHWFp16, "QuantConv3d6HdInt8ToNCDHWFp16");
         outputDtype = output->GetDataType();
-        auto retContiguous = ContiguousPreProcess(input, weight, scale, bias, executor);
+        auto retContiguous = ContiguousPreProcess(input, weight, scale, bias, executor, is_weight_nz);
         if (retContiguous != ACLNN_SUCCESS) {
             OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "quant conv3d contiguous preprocess failed");
             return retContiguous;
         }
-        auto retTransData = TransDataPreProcess(input, weight, groups, executor);
+        auto retTransData = TransDataPreProcess(input, weight, groups, executor, is_weight_nz);
         if (retTransData != ACLNN_SUCCESS) {
             OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "quant conv3d transdata preprocess failed");
             return retTransData;
@@ -1122,15 +1182,26 @@ public:
     aclnnStatus Impl() override
     {
         if (IsSocSupportND()) {
-            quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "QuantConvV2L0", input, weight, bias, scale, offset,
-                                                   stride, padding, dilation, groups, offsetx, roundMode, outputDtype, executor);
+            bool isConv3DQuant = input->GetViewShape().GetDimNum() == CONV_3D_INPUT_DIM &&
+                                 input->GetDataType() == DataType::DT_INT8 &&
+                                 scale->GetDataType() == DataType::DT_FLOAT;
+            if (isConv3DQuant) {
+                outputFormat = op::Format::FORMAT_NDHWC;
+                quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "Conv3dV2L0", input, weight, bias, scale, offset,
+                    stride, padding, dilation, groups, offsetx, roundMode, outputDtype, outputFormat, executor);
+            } else {
+                quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "QuantConvV2L0", input, weight, bias, scale, offset,
+                    stride, padding, dilation, groups, offsetx, roundMode, outputDtype, outputFormat, executor);
+            }
         } else {
             if (outputDtype == DataType::DT_FLOAT16) {
-                quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "QuantConv3d6HdInt8To6HdFp16", input, weight, bias, scale, offset,
-                                                       stride, padding, dilation, groups, offsetx, roundMode, outputDtype, executor);
+                quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "QuantConv3d6HdInt8ToNCDHWFp16", input, weight, bias,
+                    scale, offset, stride, padding, dilation, groups, offsetx, roundMode, outputDtype,
+                    outputFormat, executor);
             } else if (outputDtype == DataType::DT_BF16) {
-                quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "QuantConv3d6HdInt8To6HdBf16", input, weight, bias, scale, offset,
-                                                       stride, padding, dilation, groups, offsetx, roundMode, outputDtype, executor);
+                quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "QuantConv3d6HdInt8ToNCDHWBf16", input, weight, bias,
+                    scale, offset, stride, padding, dilation, groups, offsetx, roundMode, outputDtype,
+                    outputFormat, executor);
             }
         }
 
@@ -1144,11 +1215,18 @@ public:
     aclnnStatus PostProcess() override
     {
         const aclTensor* resConvOut = quantConvOut;
-        if (!IsSocSupportND()) {
-            resConvOut = l0op::TransData(quantConvOut, output->GetStorageFormat(), groups, executor);
-            CHECK_RET(resConvOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        if (IsSocSupportND()) {
+            bool isConv3DQuant = input->GetViewShape().GetDimNum() == CONV_3D_INPUT_DIM &&
+                                 input->GetDataType() == DataType::DT_INT8 &&
+                                 scale->GetDataType() == DataType::DT_FLOAT;
+            if (isConv3DQuant) {
+                FVector<int64_t> inputDims = {0, 4, 1, 2, 3}; // NDHWC -> NCDHW
+                auto permPre = executor->AllocIntArray(inputDims.data(), inputDims.size());
+                CHECK_RET(permPre != nullptr, ACLNN_ERR_INNER_NULLPTR);
+                resConvOut = l0op::Transpose(quantConvOut, permPre, executor);
+                resConvOut = l0op::ReFormat(resConvOut, op::Format::FORMAT_NCDHW);
+            }
         }
-
         auto quantConv3dViewCopyRet = l0op::ViewCopy(resConvOut, output, executor);
         CHECK_NULLPTR(quantConv3dViewCopyRet, ACLNN_ERR_RUNTIME_ERROR);
         return ACLNN_SUCCESS;
@@ -1178,7 +1256,7 @@ public:
                 return ACLNN_ERR_RUNTIME_ERROR;
             }
         }
-        auto ret = ContiguousPreProcess(input, weight, scale, bias, executor);
+        auto ret = ContiguousPreProcess(input, weight, scale, bias, executor, false);
         if (ret != ACLNN_SUCCESS) {
             OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "quant conv2d contiguous preprocess failed");
             return ret;
@@ -1189,7 +1267,7 @@ public:
     aclnnStatus Impl() override
     {
         quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "ExtendConv2DL0", input, weight, bias, scale, offset,
-            stride, padding, dilation, groups, offsetx, roundMode, outputDtype, executor);
+            stride, padding, dilation, groups, offsetx, roundMode, outputDtype, outputFormat, executor);
         if (quantConvOut == nullptr) {
             OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "quant conv2d impl raise an unknown error");
             return ACLNN_ERR_RUNTIME_ERROR;
@@ -1209,7 +1287,7 @@ std::shared_ptr<QuantConvolutionImpl> CreateQuantConvolutionImpl(const aclTensor
     const aclTensor* bias, const aclTensor* scale, const aclTensor *offset,
     const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation, const bool transposed,
     const aclIntArray *outputPadding, const int64_t groups, int32_t offsetx, const char* roundMode,
-    aclTensor* output, aclOpExecutor* executor)
+    aclTensor* output, bool isWeightNz, aclOpExecutor* executor)
 
 {
     size_t inputDim = input->GetViewShape().GetDimNum();
@@ -1225,7 +1303,7 @@ std::shared_ptr<QuantConvolutionImpl> CreateQuantConvolutionImpl(const aclTensor
 
         case QUANT_CONV_3D_DIM_SIZE:
             return std::make_shared<QuantConv3dImpl>(input, weight, bias, scale, offset, stride, padding, dilation,
-                transposed, outputPadding, groups, offsetx, roundMode, output, executor);
+                transposed, outputPadding, groups, offsetx, roundMode, output, executor, isWeightNz);
         default:
             return nullptr;
     }
@@ -1250,7 +1328,7 @@ aclnnStatus aclnnQuantConvolutionGetWorkspaceSize(const aclTensor *input, const 
         DFX_OUT(output));
 
     QuantConvParams params = {input, weight, bias, scale, offset, stride, padding, dilation,
-                              transposed, outputPadding, groups, offsetx, roundMode, output};
+                              transposed, outputPadding, groups, offsetx, roundMode, output, false};
     QuantConvEngine quantConvEngine(params);
     aclnnStatus ret = CheckQuantConvParams(quantConvEngine);
     if (ret != ACLNN_SUCCESS) {
@@ -1264,7 +1342,7 @@ aclnnStatus aclnnQuantConvolutionGetWorkspaceSize(const aclTensor *input, const 
     std::shared_ptr<AclnnQuantConvolution::QuantConvolutionImpl> quantConvImpl =
         AclnnQuantConvolution::CreateQuantConvolutionImpl(
             input, weight, bias, scale, offset, stride, padding, dilation, transposed, outputPadding, groups, offsetx,
-            roundMode, output, uniqueExecutor.get());
+            roundMode, output, false, uniqueExecutor.get());
     if (quantConvImpl == nullptr) {
         OP_LOGE(ACLNN_ERR_INNER, "create quant convolution failed, convolution = nullptr");
         return ACLNN_ERR_INNER;
@@ -1298,6 +1376,70 @@ aclnnStatus aclnnQuantConvolution(void* workspace, const uint64_t workspaceSize,
                                   aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnQuantConvolution);
+    return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+}
+
+aclnnStatus aclnnQuantConvolutionWeightNzGetWorkspaceSize(const aclTensor *input, const aclTensor *weight, const aclTensor *bias,
+                                                  const aclTensor *scale, const aclTensor *offset, const aclIntArray *stride,
+                                                  const aclIntArray *padding, const aclIntArray *dilation,
+                                                  bool transposed, const aclIntArray *outputPadding, int64_t groups,
+                                                  int32_t offsetx, const char* roundMode, aclTensor* output,
+                                                  uint64_t* workspaceSize, aclOpExecutor** executor)
+{
+    L2_DFX_PHASE_1(aclnnQuantConvolutionWeightNz,
+        DFX_IN(input, weight, bias, scale, offset, stride, padding, dilation, transposed,
+               outputPadding, groups, offsetx, roundMode),
+        DFX_OUT(output));
+
+    QuantConvParams params = {input, weight, bias, scale, offset, stride, padding, dilation,
+                              transposed, outputPadding, groups, offsetx, roundMode, output, true};
+    QuantConvEngine quantConvEngine(params);
+    aclnnStatus ret = CheckQuantConvParams(quantConvEngine);
+    if (ret != ACLNN_SUCCESS) {
+        OP_LOGE(ret, "check quant conv weight nz params failed");
+        return ret;
+    }
+
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
+    std::shared_ptr<AclnnQuantConvolution::QuantConvolutionImpl> quantConvImpl =
+        AclnnQuantConvolution::CreateQuantConvolutionImpl(
+            input, weight, bias, scale, offset, stride, padding, dilation, transposed, outputPadding, groups, offsetx,
+            roundMode, output, true, uniqueExecutor.get());
+    if (quantConvImpl == nullptr) {
+        OP_LOGE(ACLNN_ERR_INNER, "create quant convolution weight nz failed, convolution = nullptr");
+        return ACLNN_ERR_INNER;
+    }
+
+    aclnnStatus preProcessRet = quantConvImpl->PreProcess();
+    if (preProcessRet != ACLNN_SUCCESS) {
+        OP_LOGE(ACLNN_ERR_INNER, "quant convolution weight nz run preprocess failed");
+        return ACLNN_ERR_INNER;
+    }
+
+    aclnnStatus implRet = quantConvImpl->Impl();
+    if (implRet != ACLNN_SUCCESS) {
+        OP_LOGE(ACLNN_ERR_INNER, "quant convolution weight nz run impl failed");
+        return ACLNN_ERR_INNER;
+    }
+
+    aclnnStatus postProcessRet = quantConvImpl->PostProcess();
+    if (postProcessRet != ACLNN_SUCCESS) {
+        OP_LOGE(ACLNN_ERR_INNER, "quant convolution weight nz run impl postprocess failed");
+        return ACLNN_ERR_INNER;
+    }
+
+    *workspaceSize = (uniqueExecutor.get())->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor);
+    return ACLNN_SUCCESS;
+}
+
+
+aclnnStatus aclnnQuantConvolutionWeightNz(void* workspace, const uint64_t workspaceSize, aclOpExecutor* executor,
+                                  aclrtStream stream)
+{
+    L2_DFX_PHASE_2(aclnnQuantConvolutionWeightNz);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 

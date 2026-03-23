@@ -17,6 +17,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -47,7 +48,7 @@ constexpr int IDX_4 = 4;
 
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE = {
     op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
-static const std::initializer_list<op::DataType> ASCEND910_95_DTYPE_SUPPORT_LIST_Y = {
+static const std::initializer_list<op::DataType> REGBASE_DTYPE_SUPPORT_LIST_Y = {
     op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_HIFLOAT8, op::DataType::DT_INT8};
 static bool CheckNotNull(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, aclTensor* y1Out, aclTensor* y2Out,
@@ -80,13 +81,58 @@ static bool CheckDtypeValid(
         OP_CHECK_DTYPE_NOT_SUPPORT(smoothScale2Optional, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     }
 
-    OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, ASCEND910_95_DTYPE_SUPPORT_LIST_Y, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, ASCEND910_95_DTYPE_SUPPORT_LIST_Y, return false); // Mandatory output
+    OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, REGBASE_DTYPE_SUPPORT_LIST_Y, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, REGBASE_DTYPE_SUPPORT_LIST_Y, return false); // Mandatory output
     OP_CHECK_DTYPE_NOT_SAME(y1Out, y2Out, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(xOut, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
 
     OP_CHECK_DTYPE_NOT_MATCH(scale1Out, op::DataType::DT_FLOAT, return false);
     OP_CHECK_DTYPE_NOT_MATCH(scale2Out, op::DataType::DT_FLOAT, return false);
+
+    return true;
+}
+
+static bool CheckShapeValid(
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* smoothScale1Optional,
+    const aclTensor* smoothScale2Optional)
+{
+    // 检查 x1 和 x2 shape 是否一致
+    auto x1Shape = x1->GetViewShape();
+    auto x2Shape = x2->GetViewShape();
+    if (x1Shape != x2Shape) {
+        OP_LOGE(ACLNN_ERR_INNER_TILING_ERROR, "x1 and x2 shape mismatch.");
+        return false;
+    }
+
+    // 检查 gamma shape 是否为1维
+    auto gammaShape = gamma->GetViewShape();
+    if (gammaShape.GetDimNum() != 1) {
+        OP_LOGE(ACLNN_ERR_INNER_TILING_ERROR, "gamma shape dim num should be 1.");
+        return false;
+    }
+
+    // 检查 gammaShape 是否与 x1 最后一维一致
+    auto x1DimNum = x1Shape.GetDimNum();
+    if (x1Shape.GetDim(x1DimNum - 1) != gammaShape.GetDim(0)) {
+        OP_LOGE(ACLNN_ERR_INNER_TILING_ERROR, "gammaShape isn't consistent with the last dimension of x1.");
+        return false;
+    }
+
+    // 检查 smoothScale shape 是否与 gamma 一致
+    if (smoothScale1Optional != nullptr) {
+        auto smooth1Shape = smoothScale1Optional->GetViewShape();
+        if (smooth1Shape != gammaShape) {
+            OP_LOGE(ACLNN_ERR_INNER_TILING_ERROR, "smoothScale1 shape mismatch with gamma.");
+            return false;
+        }
+    }
+    if (smoothScale2Optional != nullptr) {
+        auto smooth2Shape = smoothScale2Optional->GetViewShape();
+        if (smooth2Shape != gammaShape) {
+            OP_LOGE(ACLNN_ERR_INNER_TILING_ERROR, "smoothScale2 shape mismatch with gamma.");
+            return false;
+        }
+    }
 
     return true;
 }
@@ -105,6 +151,11 @@ static aclnnStatus CheckParams(
             x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, y1Out, y2Out, xOut, scale1Out, scale2Out),
         ACLNN_ERR_PARAM_INVALID);
 
+    // 3. 检查输入 shape 是否合法
+    CHECK_RET(
+        CheckShapeValid(x1, x2, gamma, smoothScale1Optional, smoothScale2Optional),
+        ACLNN_ERR_INNER_TILING_ERROR);
+
     return ACLNN_SUCCESS;
 }
 } // namespace AddRmsNormDynamicQuantACLNN
@@ -121,7 +172,7 @@ aclnnStatus ComputeAddRmsNormDynamicQuant(
     int dstType = dstTypeMap[y1Out->GetDataType()];
 
     auto addRmsNormQuantOuts = l0op::AddRmsNormDynamicQuant(
-        x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, nullptr, epsilon, nullptr, dstType, scale1Out,  
+        x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, nullptr, epsilon, nullptr, dstType, scale1Out,
         scale2Out, executor);
     y1ComputeOut = std::get<AddRmsNormDynamicQuantACLNN::IDX_0>(addRmsNormQuantOuts);
     y2ComputeOut = std::get<AddRmsNormDynamicQuantACLNN::IDX_1>(addRmsNormQuantOuts);
@@ -172,6 +223,8 @@ aclnnStatus aclnnAddRmsNormDynamicQuantGetWorkspaceSize(
 
     // 支持空tensor
     bool hasEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty();
+    bool hasReduceEmptyTensor = gamma->IsEmpty();
+    // 非reduce轴为0处理
     if (hasEmptyTensor) {
         OP_LOGW("Got empty tensor in aclnnAddRmsNormQuant!");
         *workspaceSize = 0;
@@ -190,6 +243,22 @@ aclnnStatus aclnnAddRmsNormDynamicQuantGetWorkspaceSize(
 
     auto s1Cont = ContiguousX(smoothScale1Optional, uniqueExecutor.get());
     auto s2Cont = ContiguousX(smoothScale2Optional, uniqueExecutor.get());
+
+    if (Ops::NN::AclnnUtil::IsRegbase() && hasReduceEmptyTensor) {
+        int dstType = dstTypeMap[y1Out->GetDataType()];
+        auto addRmsNormQuantOuts = l0op::AddRmsNormDynamicQuant(
+            x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, nullptr, epsilon, nullptr, dstType, scale1Out,  
+        scale2Out, uniqueExecutor.get());
+        aclTensor* y1ComputeOut = std::get<AddRmsNormDynamicQuantACLNN::IDX_0>(addRmsNormQuantOuts);
+        aclTensor* y2ComputeOut = std::get<AddRmsNormDynamicQuantACLNN::IDX_1>(addRmsNormQuantOuts);
+        aclTensor* xComputeOut = std::get<AddRmsNormDynamicQuantACLNN::IDX_2>(addRmsNormQuantOuts);
+        CHECK_RET(y1ComputeOut != nullptr && y2ComputeOut != nullptr && xComputeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+        uniqueExecutor.ReleaseTo(executor);
+        OP_LOGD("Finish empty tensor aclnnAddRmsNormQuantGetWorkspaceSize.");
+        return ACLNN_SUCCESS;
+    }
 
     ret = ComputeAddRmsNormDynamicQuant(
         x1Cont, x2Cont, gammaCont, s1Cont, s2Cont, epsilon, y1Out, y2Out, xOut, scale1Out, scale2Out,

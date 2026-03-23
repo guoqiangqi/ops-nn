@@ -1,16 +1,22 @@
 # aclnnGroupNormBackward
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/group_norm_grad)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 
 ## 功能说明
 
-- 算子功能：[aclnnGroupNorm](../../group_norm/docs/aclnnGroupNorm.md)的反向计算。用于计算输入张量的梯度，以便在反向传播过程中更新模型参数。
+- 接口功能：[aclnnGroupNorm](../../group_norm/docs/aclnnGroupNorm.md)的反向计算。用于计算输入张量的梯度，以便在反向传播过程中更新模型参数。
 - 计算公式：
   
   $$
@@ -49,26 +55,27 @@ aclnnStatus aclnnGroupNormBackwardGetWorkspaceSize(
   uint64_t*            workspaceSize,
   aclOpExecutor**      executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnGroupNormBackward(
-  void          *workspace,
-  uint64_t       workspaceSize,
-  aclOpExecutor *executor,
-  aclrtStream    stream)
+  void                *workspace,
+  uint64_t             workspaceSize,
+  aclOpExecutor       *executor,
+  const aclrtStream    stream)
 ```
 
 ## aclnnGroupNormBackwardGetWorkspaceSize
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
-  <col style="width: 146px">
+  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+  <col style="width: 170px">
   <col style="width: 120px">
   <col style="width: 271px">
-  <col style="width: 392px">
-  <col style="width: 228px">
+  <col style="width: 330px">
+  <col style="width: 223px">
   <col style="width: 101px">
-  <col style="width: 100px">
+  <col style="width: 190px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -84,7 +91,7 @@ aclnnStatus aclnnGroupNormBackward(
     </tr></thead>
   <tbody>
     <tr>
-      <td>gradOut</td>
+      <td>gradOut（aclTensor*）</td>
       <td>输入</td>
       <td>表示反向计算的梯度Tensor，对应公式中的`gradOut`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型与`input`相同。</li><li>元素个数需要等于N*C*HxW。</li></ul></td>
@@ -94,7 +101,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>√</td>
     </tr>
     <tr>
-      <td>input</td>
+      <td>input（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向计算的首个输入，对应公式中的`x`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型与`gradOut`相同。</li><li>元素个数需要等于N*C*HxW。</li></ul></td>
@@ -104,7 +111,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>√</td>
     </tr>
     <tr>
-      <td>mean</td>
+      <td>mean（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向计算的第二个输出，表示input分组后每个组的均值，对应公式中的`mean`。</td>
       <td><ul><li>支持空Tensor。</li><li>元素个数需要等于N*group。</li></ul></td>
@@ -114,7 +121,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>√</td>
     </tr>
     <tr>
-      <td>rstd</td>
+      <td>rstd（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向计算的第三个输出，表示input分组后每个组的标准差倒数，对应公式中的`rstd`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型与`mean`相同。</li><li>元素个数需要等于N*group。</li></ul></td>
@@ -124,7 +131,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>√</td>
     </tr>
     <tr>
-      <td>gamma</td>
+      <td>gamma（aclTensor*）</td>
       <td>输入</td>
       <td>表示每个channel的缩放系数，对应公式中的`gamma`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型与`mean`相同。</li><li>元素数量需与`C`相同。</li></ul></td>
@@ -134,57 +141,57 @@ aclnnStatus aclnnGroupNormBackward(
       <td>√</td>
     </tr>
     <tr>
-      <td>N</td>
+      <td>N（int64_t）</td>
       <td>输入</td>
       <td>表示输入`gradOut`在N维度上的空间大小。</td>
       <td>-</td>
-      <td>INT64</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>C</td>
+      <td>C（int64_t）</td>
       <td>输入</td>
       <td>表示输入`gradOut`在C维度上的空间大小。</td>
       <td>-</td>
-      <td>INT64</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>HxW</td>
+      <td>HxW（int64_t）</td>
       <td>输入</td>
       <td>表示输入`gradOut`在除N、C维度外的空间大小。</td>
       <td>-</td>
-      <td>INT64</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>group</td>
+      <td>group（int64_t）</td>
       <td>输入</td>
       <td>表示将输入`gradOut`的C维度分为group组。</td>
       <td><ul><li>group需大于0，且C必须可以被group整除。</li></ul></td>
-      <td>INT64</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>outputMask</td>
+      <td>outputMask（aclBoolArray*）</td>
       <td>输入</td>
       <td>表示输出掩码，标识是否输出`gradInput`，`gradGammaOut`，`gradBetaOut`。</td>
       <td><ul><li>size为3。分别表示是否输出`gradInput`，`gradGammaOut`，`gradBetaOut`，若为true则输出，否则输出对应位置返回空。</li></ul></td>
-      <td>BOOL</td>
+      <td>BoolArray</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>gradInput</td>
+      <td>gradInput（aclTensor*）</td>
       <td>输出</td>
       <td>表示计算输出的梯度，用于更新输入数据的梯度。对应公式中的`gradInput`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型与`gradOut`相同。</li><li>shape与`input`相同。</li></ul></td>
@@ -194,7 +201,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>√</td>
     </tr>
     <tr>
-      <td>gradGammaOut</td>
+      <td>gradGammaOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示计算输出的梯度，用于更新缩放参数的梯度。对应公式中的`gradGammaOut`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型与`mean`相同。</li><li>shape与`gamma`相同。</li></ul></td>
@@ -204,7 +211,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>√</td>
     </tr>
     <tr>
-      <td>gradBetaOut</td>
+      <td>gradBetaOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示计算输出的梯度，用于更新偏置参数的梯度。对应公式中的`gradBetaOut`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型与`mean`相同。</li><li>shape与`gamma`相同。</li></ul></td>
@@ -212,9 +219,9 @@ aclnnStatus aclnnGroupNormBackward(
       <td>ND</td>
       <td>2</td>
       <td>√</td>
-    </tr>            
+    </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回用户需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -224,7 +231,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -236,11 +243,25 @@ aclnnStatus aclnnGroupNormBackward(
   </tbody>
   </table>
 
+  - <term>Atlas 训练系列产品</term>：
+  
+    - 参数`gradOut`、`input`、`mean`、`rstd`、`gamma`、`gradInput`、`gradGammaOut`、`gradBetaOut`的数据类型不支持BFLOAT16。
+    - 参数`mean`和`gradOut`的数据类型相同。
 
-  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-    
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+
     参数`mean`和`gradOut`的数据类型相同。
 
+  - <term>Ascend 950PR/Ascend 950DT</term>：
+
+    参数`mean`与`gradOut`支持的数据类型对应关系如下：
+    |输入参数 | gradOut | mean |
+    |--|--|--|
+    |数据类型 | FLOAT32 | FLOAT32 |
+    |数据类型 | FLOAT16 | FLOAT16 |
+    |数据类型 | FLOAT16 | FLOAT32 |
+    |数据类型 | BFLOAT16 | BFLOAT16 |
+    |数据类型 | BFLOAT16 | FLOAT32 |
 
 - **返回值：**
 
@@ -248,8 +269,8 @@ aclnnStatus aclnnGroupNormBackward(
   
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
-  <col style="width: 253px">
+  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
+  <col style="width: 268px">
   <col style="width: 140px">
   <col style="width: 762px">
   </colgroup>
@@ -360,7 +381,8 @@ aclnnStatus aclnnGroupNormBackward(
 
 ## 约束说明
 
-是否支持空Tenor：支持空进空出。
+- 确定性计算：
+  - aclnnGroupNormBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
 ## 调用示例
 
@@ -395,7 +417,7 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
 
 int Init(int32_t deviceId, aclrtStream* stream)
 {
-    // 固定写法，acl初始化
+    // 固定写法，资源初始化
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);

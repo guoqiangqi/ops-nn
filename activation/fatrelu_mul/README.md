@@ -4,12 +4,18 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+|  <term>Kirin X90 处理器系列产品</term> | √ |
+|  <term>Kirin 9030 处理器系列产品</term> | √ |
 
 ## 功能说明
 
-- 算子功能：
+- 接口功能：
 
   将输入Tensor按照最后一个维度分为左右两个Tensor：x1和x2，对左边的x1进行Threshold计算，将计算结果与x2相乘。
 
@@ -18,11 +24,13 @@
   给定输入张量input，最后一维的长度为2d，进行以下计算：
   
   1. 将input分割为两部分：
+
      $$
      x_1 = \text{input}[..., :d], \quad x_2 = \text{input}[..., d:]
      $$
-     
+
   2. 对x1应用Threshold激活函数，定义如下：
+
      $$
      \text{Threshold}(x, \text{threshold}) = 
         \begin{cases} 
@@ -30,22 +38,25 @@
         x & \text{if } x \geq \text{threshold}
         \end{cases}
      $$
+
      因此，计算：
+
      $$
      x_1 = \text{Threshold}(x_1, \text{threshold})
      $$
-     
+
   3. 最终输出是x1和x2的逐元素乘积：
+  
      $$
      \text{out} = x_1 \times x_2
      $$
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 851px"><colgroup>
+<table style="undefined;table-layout: fixed; width: 891px"><colgroup>
   <col style="width: 121px">
   <col style="width: 144px">
-  <col style="width: 213px">
+  <col style="width: 253px">
   <col style="width: 257px">
   <col style="width: 116px">
   </colgroup>
@@ -81,6 +92,7 @@
     </tr>
   </tbody></table>
 
+- Kirin X90/Kirin 9030处理器系列产品：不支持BFLOAT16。
 ## 约束说明
 
 典型场景尾轴为16的倍数，当尾轴为非32Byte对齐时，建议走小算子拼接逻辑。

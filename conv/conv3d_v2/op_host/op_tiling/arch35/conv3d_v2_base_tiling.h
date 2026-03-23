@@ -18,22 +18,21 @@
 
 #include "log/log.h"
 #include "error_util.h"
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "conv3d_v2_tiling.h"
 #include "conv3d_v2_api_tiling.h"
 #include "conv3d_v2_tiling_utils.h"
 #include "conv3d_v2_tuning_tiling.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_cache_tiling.h"
-
-using namespace platform_ascendc;
+#include "conv/conv3d_v2/op_kernel/conv3d_v2_tiling_data.h"
+#include "conv/common/op_host/op_tiling/arch35/conv_template_utils.h"
 
 namespace optiling {
 namespace conv_ops_tiling {
 using conv_tiling::IterateMNOrder;
-using conv_tiling::ConvGroupType;
 using conv_tiling::TPosition;
-class Conv3dTilingCache : public ConvTilingCache<Conv3dCacheTilingData>
+class Conv3dTilingCache : public ConvTilingCache<Ops::NN::Conv3dV2::Conv3DV2TilingData>
 {
 public:
     static Conv3dTilingCache& GetInstance() {
@@ -62,32 +61,26 @@ protected:
     ge::graphStatus Conv3DInfoInitAndCheck();
     bool GetTilingFromRepo();
     bool TranslateRepoTiling(tuningtiling::TuningTilingDefPtr &tuningTiling);
-    void TranslateApiTiling(std::shared_ptr<tuningtiling::Conv3DV2TunnerTiling> aoeTiling);
-    void TranslateRunInfo(std::shared_ptr<tuningtiling::Conv3DV2TunnerTiling> aoeTiling);
+    void TranslateApiTiling(std::shared_ptr<tuningtiling::Conv3DV2TunnerTiling> convRepoTiling);
+    void TranslateRunInfo(std::shared_ptr<tuningtiling::Conv3DV2TunnerTiling> convRepoTiling);
     void GetTilingInputArgs(std::shared_ptr<void> &inputArgs, size_t &size);
-    void TranslateApiTilingAux(shared_ptr<tuningtiling::Conv3DV2TunnerTiling> aoeTiling);
-    uint32_t CalcAL1SpaceSize(shared_ptr<tuningtiling::Conv3DV2TunnerTiling> aoeTiling);
+    void TranslateApiTilingAux(shared_ptr<tuningtiling::Conv3DV2TunnerTiling> convRepoTiling);
+    uint32_t CalcAL1SpaceSize(shared_ptr<tuningtiling::Conv3DV2TunnerTiling> convRepoTiling);
     bool CheckSupportCacheTiling();
     void GetCacheTilingInputArgs();
     bool GetTilingFromCache();
     void TranslateCachedTilingData();
-    void TranslateCachedRunInfo();
-    void TranslateCachedApiTilingPartOne();
-    void TranslateCachedApiTilingPartTwo();
-    void TranslateCachedApiTilingPartThree();
     bool AddTilingToCache();
-    void GetCachedTilingDataPartOne();
-    void GetCachedTilingDataPartTwo();
-    void GetCachedTilingDataPartThree();
+    void GetCachedTilingData();
 
 private:
     conv_tiling::Conv3dTiling conv3dApiTiling_;
-    Conv3DTilingData tilingData_;
-    Conv3dCacheTilingData cachedTilingData_;
-    conv_tiling::ConvOriGroupInfo oriGroupInfo_;
-    conv_tiling::ConvOptGroupInfo optGroupInfo_;
+    Ops::NN::Conv3dV2::Conv3DV2TilingData tilingData_;
+    Ops::NN::Conv3dV2::Conv3DV2TilingData cachedTilingData_;
+    optiling::conv_ops_tiling::ConvOriGroupInfo oriGroupInfo_;
+    optiling::conv_ops_tiling::ConvOptGroupInfo optGroupInfo_;
     conv_tiling::PlatformInfo apiInputPlatformInfo_;
-    conv_tiling::FixpipeInfo fixpipeInfo_;
+    optiling::conv_ops_tiling::FixpipeInfo fixpipeInfo_;
     ConvTilingParseInfo* opInfo_ = nullptr;
     ConvAscendcShapesInfo shapeInfo_;
     ConvAscendcAttrInfo attrInfo_;
@@ -97,16 +90,13 @@ private:
     ConvAscendcTilingFlag flagInfo_;
     ConvBase convBase_;
     ConvParamInfo paramInfo_;
-    // blockdim decision
-    BlockDimRange blockDimRanges;
-    std::vector<uint32_t> blockDimInit;
-    BlockDimRes blockDimRes;
+    // numBlocks decision
+    NumBlocksRange numBlocksRanges;
+    std::vector<uint32_t> numBlocksInit;
+    NumBlocksRes numBlocksRes;
     ConvTilingKeyPara tilingKeyPara_;
     Conv3dOriginFormatAixsPosInfo conv3dOriginFormatAixsPosInfo_;
     ConvInputArgs cacheInputArgs_;
-
-    // soc version
-    platform_ascendc::SocVersion socVersion;
 
     bool useTilingRepo_ = false;
 
@@ -147,9 +137,9 @@ private:
     ge::graphStatus ParseGroupLegal();
     uint64_t GetLoad3dMaxFilterHW();
     ge::graphStatus CheckNullPtr();
-    void InitblockDimConstParas();
-    // blockdim decision
-    void BlockDimDecision();
+    void InitNumBlocksConstParas();
+    // numBlocks decision
+    void NumBlocksDecision();
 	void SetConvBase();
     ge::graphStatus GetOriPadFromAttrPad();
     ge::graphStatus CheckOriPadLegal();
@@ -159,24 +149,16 @@ private:
     ge::graphStatus ParseQuantOffsetXLegal();
     ge::graphStatus ParseQuantRoundModeLegal();
     ge::graphStatus SetTilingKey();
+    ge::graphStatus GetNodeType();
     void SetQuantFlag();
-    void SetHasBias();
-    // get tiilingKey params value
-    uint64_t GetL0PingPongVal();
-    uint64_t GetWeightTilingVal();
-    uint64_t GetOutputOrderVal();
-    uint64_t GetFmpTilingValMMode(const bool kAL1FullloadFlag);
-    uint64_t GetFmpTilingValHWMode(const bool kAL1FullloadFlag);
-    uint64_t GetFmpTilingVal();
-    uint64_t GetL1PingPongVal();
-    void ReSetTilingKeyPara();
+    void SetScaleBiasFlag();
     ge::graphStatus GetConv3DAxisPosInfo();
     bool CheckInstrLimitsMmode();
     bool CheckInstrLimitsHWmode();
     ge::graphStatus ApplySamesPad(const string& padMode);
     ge::graphStatus PrepareTiling();
-    ge::graphStatus CheckBiasShape();
-    void SetApiInputPlatformInfo(const platform_ascendc::SocVersion& curShortSoc);
+    ge::graphStatus CheckBiasShape() const;
+    void SetApiInputPlatformInfo();
 };
 }
 }

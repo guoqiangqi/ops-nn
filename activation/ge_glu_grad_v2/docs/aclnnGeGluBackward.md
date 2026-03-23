@@ -1,15 +1,21 @@
 # aclnnGeGluBackward
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/ge_glu_grad_v2)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     √    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
-- 算子功能：完成[aclnnGeGlu](../../ge_glu_v2/docs/aclnnGeGlu.md)的反向。
+- 接口功能：完成[aclnnGeGlu](../../ge_glu_v2/docs/aclnnGeGlu.md)的反向。
 - 计算公式：
 
   $$
@@ -30,6 +36,7 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnGeGluBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGeGluBackward”接口执行计算。
+
 ```Cpp
 aclnnStatus aclnnGeGluBackwardGetWorkspaceSize(
   const aclTensor *gradOutput,
@@ -54,14 +61,14 @@ aclnnStatus aclnnGeGluBackward(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1458px"><colgroup>
-  <col style="width: 154px">
-  <col style="width: 120px">
-  <col style="width: 276px">
-  <col style="width: 308px">
-  <col style="width: 212px">
-  <col style="width: 107px">
-  <col style="width: 136px">
+  <table style="undefined;table-layout: fixed; width: 1450px"><colgroup>
+  <col style="width: 271px">
+  <col style="width: 115px">
+  <col style="width: 220px">
+  <col style="width: 280px">
+  <col style="width: 177px">
+  <col style="width: 104px">
+  <col style="width: 138px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -77,56 +84,56 @@ aclnnStatus aclnnGeGluBackward(
     </tr></thead>
    <tbody>
       <tr>
-      <td>gradOutput</td>
+      <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
       <td>待进行GeGluBackward计算的入参，公式中的gradOutput。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与self一致。</li><li>shape中除dim维外，其它维的大小跟self一样，dim维的大小是self的一半。</li></ul></td>
+      <td><ul><li>数据类型与self一致。</li><li>shape中除dim维外，其它维的大小跟self一样，dim维的大小是self的一半。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>self</td>
+      <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>GeGluBackward计算的入参，公式中的self。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape中除dim维外，其它维的大小跟gradOutput一样，dim维的大小是gradOutput的两倍。</li></ul></td>
+      <td><ul><li>shape中除dim维外，其它维的大小与gradOutput一样，dim维的大小是gradOutput的两倍。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
       <td>√</td>
     </tr>
-      <td>gelu</td>
+      <td>gelu（aclTensor*）</td>
       <td>输入</td>
       <td>GeGluBackward计算的入参，公式中的gelu。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与self一致。</li><li>shape需要与gradOutput一样。</li></ul></td>
+      <td><ul><li>数据类型与self一致。</li><li>shape需要与gradOutput一样。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
       <td>√</td>
     </tr>
       <tr>
-      <td>dim</td>
+      <td>dim（int64_t）</td>
       <td>输入</td>
       <td>-</td>
       <td>当前取值支持[-len(输入shape), len(输入shape)]。</td>
-      <td>INT64</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
       <tr>
-      <td>approximate</td>
+      <td>approximate（int64_t）</td>
       <td>输入</td>
       <td>-</td>
-      <td>取值范围是0('none')、1('tanh')。</td>
-      <td>INT64</td>
+      <td>取值范围是0('none')、1('tanh')。Atlas 推理系列产品只支持1('tanh')。</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>gradInput</td>
+      <td>gradInput（aclTensor*）</td>
       <td>输出</td>
       <td>GeGluBackward计算的出参，公式中的gradInput。</td>
       <td><ul><li>数据类型与self一致。</li><li>shape需要与self一样。</li></ul></td>
@@ -136,7 +143,7 @@ aclnnStatus aclnnGeGluBackward(
       <td>√</td>
     </tr>
       <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -146,7 +153,7 @@ aclnnStatus aclnnGeGluBackward(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -158,12 +165,14 @@ aclnnStatus aclnnGeGluBackward(
   </tbody>
   </table>
 
-
-
+  - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT32、FLOAT16。
+  
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+  
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -180,7 +189,7 @@ aclnnStatus aclnnGeGluBackward(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>参数gradOutput、self、gelu、gradInput是空指针。</td>
+      <td>参数gradOutput、self、gelu、gradInput为空指针。</td>
     </tr>
     <tr>
       <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
@@ -197,7 +206,6 @@ aclnnStatus aclnnGeGluBackward(
       <td>参数approximate的取值范围不是0和1。</td>
     </tr>
   </tbody></table>
-
 
 ## aclnnGeGluBackward
 
@@ -244,7 +252,8 @@ aclnnStatus aclnnGeGluBackward(
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnGeGluBackward默认确定性实现。
 
 ## 调用示例
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# -*- coding: UTF-8 -*-
+# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
@@ -10,7 +10,15 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-from pathlib import Path
+"""Ascend Ops"""
+__version__ = "1.0.0"
 import torch
-from . import _C
+
+try:
+    from . import _C
+except ImportError as e:
+    raise ImportError(
+        "Cannot import _C. Please make sure the `ascend_ops` is properly installed. "
+    ) from e
+
 from . import ops

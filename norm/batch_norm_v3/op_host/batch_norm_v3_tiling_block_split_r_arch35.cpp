@@ -130,6 +130,7 @@ ge::graphStatus BatchNormV3BlockSplitRTiling::DoOpTiling()
 {
     SetInputInfo();
     int64_t elemSize = FP32_BYTE;
+    int64_t weightElemSize = weightDataType == ge::DT_FLOAT ? FP32_BYTE : FP16_BYTE;
     int64_t gammaBetaNodeNum = GAMMA_BETA_NODE_NUM;
     int64_t runningMeanVarNodeNum = RUNNING_MEAN_VAR_NODE_NUM;
     int64_t inOutNodeNum = X_IN_OUT_NODE_NUM * DOUBLE_BUFFER_NUM;
@@ -138,9 +139,9 @@ ge::graphStatus BatchNormV3BlockSplitRTiling::DoOpTiling()
     auto runningMeanDataType = runningMeanDesc->GetDataType();
     if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
         elemSize = FP16_BYTE;
-        gammaBetaNodeNum = gammaBetaNodeNum / (FP32_BYTE / FP16_BYTE);
         inOutNodeNum = inOutNodeNum / (FP32_BYTE / FP16_BYTE);
     }
+    gammaBetaNodeNum = gammaBetaNodeNum / (FP32_BYTE / weightElemSize);
     if (runningMeanDataType == ge::DT_FLOAT16 || runningMeanDataType == ge::DT_BF16) {
         runningMeanVarNodeNum = runningMeanVarNodeNum / (FP32_BYTE / FP16_BYTE);
     }
@@ -163,7 +164,7 @@ ge::graphStatus BatchNormV3BlockSplitRTiling::DoOpTiling()
             fp32EleNumPerBlock) *
         FP32_BYTE;
     int64_t blockDimAlignSize =
-        Ops::Base::CeilAlign(static_cast<int64_t>(aicoreParams_.blockDim), fp32EleNumPerBlock) * FP32_BYTE;
+        Ops::Base::CeilAlign(static_cast<int64_t>(aicoreParams_.numBlocks), fp32EleNumPerBlock) * FP32_BYTE;
     int64_t ubSizeCanUse = aicoreParams_.ubSize - blockDimAlignSize - rFactorMaxAlignSize -
                            aAlignSize * (runningMeanVarNodeNum + gammaBetaNodeNum + BATCH_MEAN_VAR_NODE_NUM);
     int64_t rUbFactor = Ops::Base::FloorDiv(ubSizeCanUse, aAlignSize * (inOutNodeNum + TBUF_NODE_NUM));
@@ -173,7 +174,7 @@ ge::graphStatus BatchNormV3BlockSplitRTiling::DoOpTiling()
         rUbFactor == 0, OP_LOGI(context_->GetNodeName(), "BatchNormV3BlockSplitRTiling rUbFactor == 0"),
         return ge::GRAPH_PARAM_INVALID);
     int64_t rGroups = Ops::Base::FloorDiv(batchNormV3TilingData.get_patternR(), rUbFactor);
-    usedCoreNum = std::min(rGroups, static_cast<int64_t>(aicoreParams_.blockDim));
+    usedCoreNum = std::min(rGroups, static_cast<int64_t>(aicoreParams_.numBlocks));
     int64_t tBufUbFactor = std::max(rUbFactor, usedCoreNum);
     // LastFinalize tbuf无法复用，重新计算rFactor
     while (((rUbFactor * inOutNodeNum + tBufUbFactor * TBUF_NODE_NUM) * aAlignSize > ubSizeCanUse)) {
@@ -181,7 +182,7 @@ ge::graphStatus BatchNormV3BlockSplitRTiling::DoOpTiling()
         rUbFactor = std::min(rUbFactor, batchNormV3TilingData.get_patternR());
         rUbFactor = Ops::Base::FloorAlign(rUbFactor, RA_BINARY_ADD_THRESHOLD);
         rGroups = Ops::Base::FloorDiv(batchNormV3TilingData.get_patternR(), rUbFactor);
-        usedCoreNum = std::min(rGroups, static_cast<int64_t>(aicoreParams_.blockDim));
+        usedCoreNum = std::min(rGroups, static_cast<int64_t>(aicoreParams_.numBlocks));
         tBufUbFactor = std::max(rUbFactor, usedCoreNum);
     }
     OP_CHECK_IF(

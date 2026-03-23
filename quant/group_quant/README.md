@@ -4,8 +4,14 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+|  <term>Kirin X90 处理器系列产品</term> | √ |
+|  <term>Kirin 9030 处理器系列产品</term> | √ |
 
 ## 功能说明
 
@@ -37,7 +43,7 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>需要做量化的输入，对应公式中的`x`。shape支持2维。</td>
+      <td>需要执行量化的输入，对应公式中的`x`。shape支持2维。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -65,8 +71,7 @@
     <tr>
       <td>dst_type</td>
       <td>可选属性</td>
-      <td><ul><li>指定输出的数据类型，支持取值2，29，分别表示INT8，INT4。<!--INT32(3)acln
-      n中有--></li><li>默认值为DT_INT8。</li></ul></td>
+      <td><ul><li>指定输出的数据类型，支持取值2，29，分别表示INT8，INT4。</li><li>默认值为DT_INT8。</li></ul></td>
       <td>INT</td>
       <td>-</td>
     </tr>
@@ -79,6 +84,7 @@
     </tr>
   </tbody></table>
 
+- Kirin X90/Kirin 9030 处理器系列产品: 不支持BFLOAT16。
 ## 约束说明
 
 - 输入`scale`与输入`offset`的数据类型一致。
@@ -92,5 +98,3 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_group_quant](examples/test_aclnn_group_quant.cpp) | 通过[aclnnGroupQuant](docs/aclnnGroupQuant.md)接口方式调用GroupQuant算子。 |
 | 图模式 | -  | 通过[算子IR](op_graph/group_quant_proto.h)构图方式调用GroupQuant算子。         |
-
-<!--[test_geir_group_quant](examples/test_geir_group_quant.cpp)-->

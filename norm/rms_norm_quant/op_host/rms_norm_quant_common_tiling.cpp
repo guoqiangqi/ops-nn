@@ -163,7 +163,7 @@ static ge::graphStatus NormCommonTiling(gert::TilingContext* context, PrePostTyp
 
     // calculate numRow
     int64_t numRow = 1;
-    for (size_t i = 0; i < xShape.GetDimNum() - 1; ++i) {
+    for (size_t i = 0; i < xShape.GetDimNum(); ++i) {
         uint32_t dim = xShape.GetDim(i);
         OP_CHECK_IF(dim <= 0, OP_LOGD(opName, "In tensor X dim %d is invalid", i), return ge::GRAPH_PARAM_OUT_OF_RANGE);
         OP_CHECK_IF(
@@ -171,9 +171,16 @@ static ge::graphStatus NormCommonTiling(gert::TilingContext* context, PrePostTyp
             OP_LOGD(opName, "At dim %d, tmpNumRow is overflowed", i), return ge::GRAPH_FAILED);
         numRow *= dim;
     }
+
+    gert::Shape gamma_shape = context->GetInputShape(static_cast<int>(NormInputIndex::GAMMA))->GetOriginShape();
+    int64_t gamma_size = 1;
+    for (size_t i = 0; i < gamma_shape.GetDimNum(); ++i) {
+        uint32_t dim = gamma_shape.GetDim(i);
+        gamma_size *= dim;
+    }
+    numRow = numRow / gamma_size;
     tilingData.set_numRow(static_cast<uint32_t>(numRow)); // 修改
-    // check numCol
-    uint32_t numCol = xShape.GetDim(xShape.GetDimNum() - 1);
+    uint32_t numCol = gamma_size;
     OP_CHECK_IF(
         numCol > std::numeric_limits<uint32_t>::max(), OP_LOGD(opName, "numCol is overflowed"),
         return ge::GRAPH_PARAM_OUT_OF_RANGE);
@@ -193,7 +200,7 @@ static ge::graphStatus NormCommonTiling(gert::TilingContext* context, PrePostTyp
 
     auto yDtype = context->GetOutputDesc(static_cast<int>(NormOutputIndex::Y))->GetDataType();
     if (yDtype == ge::DT_INT4 && numCol % static_cast<int32_t>(CONST_ROUR) != 0) {
-      OP_LOGE(context->GetNodeName(), "if y datatype is int4, the last dim(%ld) of x should be divisible by 8.", numCol);
+      OP_LOGE(context->GetNodeName(), "if y datatype is int4, the last dim(%u) of x should be divisible by 8.", numCol);
       return ge::GRAPH_FAILED;
     }
 

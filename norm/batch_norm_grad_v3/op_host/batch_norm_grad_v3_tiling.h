@@ -16,16 +16,16 @@
 #ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_BATCH_NORM_GRAD_V3_H_
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_BATCH_NORM_GRAD_V3_H_
 #include <iostream>
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "register/tilingdata_base.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "tiling/tiling_api.h"
-#include "op_util.h"
+#include "op_api/op_util.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "platform/platform_infos_def.h"
 #include "op_common/op_host/util/platform_util.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "error_util.h"
 #include "util/math_util.h"
 
@@ -69,11 +69,7 @@ TILING_DATA_FIELD_DEF(int64_t, ubLoopOfTailBlock);   // 尾核进行UB循环的�
 TILING_DATA_FIELD_DEF(int64_t, ubTailOfTailBlock);   // 尾核最后一轮UB循环，处理的A轴个数
 END_TILING_DATA_DEF;
 
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_10000001, BatchNormGradV3RARFullLoadTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_10000002, BatchNormGradV3RARFullLoadTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_10000003, BatchNormGradV3RARFullLoadTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_10000004, BatchNormGradV3RARFullLoadTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_10000005, BatchNormGradV3RARFullLoadTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormGradV3_10000000, BatchNormGradV3RARFullLoadTilingData);
 
 BEGIN_TILING_DATA_DEF(BatchNormGradV3RARRecomputeTilingData)
 TILING_DATA_FIELD_DEF_STRUCT(BatchNormGradV3BaseTilingData, baseTilingData);
@@ -92,21 +88,13 @@ TILING_DATA_FIELD_DEF(int64_t, ubRDimTailTailFactorAlign); // R轴尾块的尾�
 TILING_DATA_FIELD_DEF(int64_t, ubRDimTailTailLoopNum);     // R轴尾块的尾块的循环次数
 END_TILING_DATA_DEF;
 
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_31000001, BatchNormGradV3RARRecomputeTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_31000002, BatchNormGradV3RARRecomputeTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_31000003, BatchNormGradV3RARRecomputeTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_31000004, BatchNormGradV3RARRecomputeTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_31000005, BatchNormGradV3RARRecomputeTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_32000001, BatchNormGradV3RARRecomputeTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_32000002, BatchNormGradV3RARRecomputeTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_32000003, BatchNormGradV3RARRecomputeTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_32000004, BatchNormGradV3RARRecomputeTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_32000005, BatchNormGradV3RARRecomputeTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormGradV3_31000000, BatchNormGradV3RARRecomputeTilingData)
+REGISTER_TILING_DATA_CLASS(BatchNormGradV3_32000000, BatchNormGradV3RARRecomputeTilingData);
 
 BEGIN_TILING_DATA_DEF(BatchNormGradV3RAFullLoadTilingData)
 TILING_DATA_FIELD_DEF_STRUCT(BatchNormGradV3BaseTilingData, baseTilingData);
 TILING_DATA_FIELD_DEF_STRUCT(BatchNormGradV3BinaryAddTilingData, binaryAddTilingData);
-TILING_DATA_FIELD_DEF(int64_t, blockDim);
+TILING_DATA_FIELD_DEF(int64_t, numBlocks);
 TILING_DATA_FIELD_DEF(int64_t, mainBlockFactor);
 TILING_DATA_FIELD_DEF(int64_t, tailBlockFactor);
 TILING_DATA_FIELD_DEF(int64_t, mainBlockCount);
@@ -125,16 +113,12 @@ TILING_DATA_FIELD_DEF(int64_t, reduceRecursionLoop);
 TILING_DATA_FIELD_DEF(int64_t, reduceLoopTimes);
 END_TILING_DATA_DEF;
 
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_20000001, BatchNormGradV3RAFullLoadTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_20000002, BatchNormGradV3RAFullLoadTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_20000003, BatchNormGradV3RAFullLoadTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_20000004, BatchNormGradV3RAFullLoadTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_20000005, BatchNormGradV3RAFullLoadTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormGradV3_20000000, BatchNormGradV3RAFullLoadTilingData);
 
 BEGIN_TILING_DATA_DEF(BatchNormGradV3RARecomputeTilingData)
 TILING_DATA_FIELD_DEF_STRUCT(BatchNormGradV3BaseTilingData, baseTilingData);
 TILING_DATA_FIELD_DEF_STRUCT(BatchNormGradV3BinaryAddTilingData, binaryAddTilingData);
-TILING_DATA_FIELD_DEF(int64_t, blockDim);
+TILING_DATA_FIELD_DEF(int64_t, numBlocks);
 TILING_DATA_FIELD_DEF(int64_t, mainBlockFactor);
 TILING_DATA_FIELD_DEF(int64_t, tailBlockFactor);
 TILING_DATA_FIELD_DEF(int64_t, mainBlockCount);
@@ -151,11 +135,7 @@ TILING_DATA_FIELD_DEF(int64_t, cacheBufferCount);
 TILING_DATA_FIELD_DEF(float, reciprocal);
 END_TILING_DATA_DEF;
 
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_40000001, BatchNormGradV3RARecomputeTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_40000002, BatchNormGradV3RARecomputeTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_40000003, BatchNormGradV3RARecomputeTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_40000004, BatchNormGradV3RARecomputeTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_40000005, BatchNormGradV3RARecomputeTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormGradV3_40000000, BatchNormGradV3RARecomputeTilingData);
 
 BEGIN_TILING_DATA_DEF(BatchNormGradV3RASplitRTilingData)
 TILING_DATA_FIELD_DEF(int64_t, rDim);
@@ -185,10 +165,10 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_50000000, BatchNormGradV3RASplitRTilingData);
 
-// inference
+// inference - channel last format tiling data (NHWC format)
 BEGIN_TILING_DATA_DEF(BatchNormGradV3InferChannelLastTilingData)
-TILING_DATA_FIELD_DEF(int64_t, totalTiles);
-TILING_DATA_FIELD_DEF(int64_t, tilesPerCore);
+TILING_DATA_FIELD_DEF(int64_t, totalTiles);        // total tile count for grad
+TILING_DATA_FIELD_DEF(int64_t, tilesPerCore);      // tiles per core for grad
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNums);
 TILING_DATA_FIELD_DEF(int64_t, totalALen);
 TILING_DATA_FIELD_DEF(int64_t, aOuter);
@@ -201,19 +181,12 @@ TILING_DATA_FIELD_DEF(int64_t, tileBlockBTail);
 TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
 
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_900001, BatchNormGradV3InferChannelLastTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_900002, BatchNormGradV3InferChannelLastTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_900003, BatchNormGradV3InferChannelLastTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_900004, BatchNormGradV3InferChannelLastTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_900005, BatchNormGradV3InferChannelLastTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_900006, BatchNormGradV3InferChannelLastTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_900007, BatchNormGradV3InferChannelLastTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_900008, BatchNormGradV3InferChannelLastTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_900009, BatchNormGradV3InferChannelLastTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormGradV3_900000, BatchNormGradV3InferChannelLastTilingData);
 
+// BatchNormGradV3 inference tiling data for NCHW/NCDHW format
 BEGIN_TILING_DATA_DEF(BatchNormGradV3InferTilingData)
-TILING_DATA_FIELD_DEF(int64_t, totalTiles);
-TILING_DATA_FIELD_DEF(int64_t, tilesPerCore);
+TILING_DATA_FIELD_DEF(int64_t, totalTiles);        // grad total tile count
+TILING_DATA_FIELD_DEF(int64_t, tilesPerCore);      // grad tiles per core
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNums);
 TILING_DATA_FIELD_DEF(int64_t, totalB0Len);
 TILING_DATA_FIELD_DEF(int64_t, totalALen);
@@ -231,15 +204,7 @@ TILING_DATA_FIELD_DEF(int64_t, tileBlockAPaddingNum);
 TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
 
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_910001, BatchNormGradV3InferTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_910002, BatchNormGradV3InferTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_910003, BatchNormGradV3InferTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_910004, BatchNormGradV3InferTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_910005, BatchNormGradV3InferTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_910006, BatchNormGradV3InferTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_910007, BatchNormGradV3InferTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_910008, BatchNormGradV3InferTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_910009, BatchNormGradV3InferTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormGradV3_910000, BatchNormGradV3InferTilingData);
 
 BEGIN_TILING_DATA_DEF(BatchNormGradV3FullLoadTilingData)
 TILING_DATA_FIELD_DEF(int64_t, b1Dim);
@@ -521,8 +486,9 @@ private:
     void SetBlockFactors(int64_t aDim_, int64_t dtypeSize);
 
 private:
-    int64_t reservUbSizeForAlign{0};
+    // member variables for RA recompute tiling
     int64_t binaryAddUbNeed{0};
+    int64_t reservUbSizeForAlign{0};
     int64_t binaryAddQuotient{0};
     BatchNormGradV3RARecomputeTilingData tilingData;
 };

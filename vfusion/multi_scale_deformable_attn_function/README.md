@@ -5,7 +5,7 @@
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 
 ## 功能说明
 
@@ -15,23 +15,27 @@
 - 计算公式：
 
     将采样点的归一化坐标 $(u,v)\in[0,1]$ 映射到第 $\ell$ 层特征图的像素坐标系：
+
     $$
     x = u \cdot W_\ell - 0.5, \qquad y = v \cdot H_\ell - 0.5
     $$
 
 
     确定采样点落在哪四个整数网格点之间：
+
     $$
     x_0 = \lfloor x \rfloor,\quad x_1 = x_0 + 1,\qquad
     y_0 = \lfloor y \rfloor,\quad y_1 = y_0 + 1
     $$
 
     计算采样点相对于左上角网格点的偏移，用于插值权重：
+
     $$
     \alpha_x = x - x_0, \qquad \alpha_y = y - y_0
     $$
 
     计算双线性插值权重，四个邻点的和为1
+
     $$
     \begin{aligned}
     w_{00} &= (1-\alpha_y)(1-\alpha_x), \\
@@ -42,6 +46,7 @@
     $$
 
     计算得到采样点对应的特征向量（长度为 $D$）:
+
     $$
     \operatorname{bilinear}(V;\,b,h,\ell,x,y) =
     w_{00} \, V_{b,\ell,y_0,x_0,h,:}
@@ -51,6 +56,7 @@
     $$
 
     所有层、所有采样点的双线性采样结果，加权求和得到最终输出：
+
     $$
     O_{b,q,h,:} =
     \sum_{\ell=0}^{L-1} \sum_{p=0}^{N_p-1}
@@ -102,7 +108,7 @@
 - Atlas推理系列产品：不支持BFLOAT16
 
 ## 约束说明
-- <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
   - 通道数channels%8 = 0，且channels <= 256
   - 查询的数量32 <= num_queries < 500000
   - 特征图的数量num_levels <= 16

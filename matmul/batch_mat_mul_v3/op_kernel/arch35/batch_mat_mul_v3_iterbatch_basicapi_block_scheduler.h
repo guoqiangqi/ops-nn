@@ -16,11 +16,11 @@
 #ifndef BATCH_MAT_MUL_V3_ITERBATCH_BASICAPI_BLOCK_SCHEDULER_H
 #define BATCH_MAT_MUL_V3_ITERBATCH_BASICAPI_BLOCK_SCHEDULER_H
 
-#include "matmul_act/matmul/block/block_scheduler_policy.h"
-#include "matmul_act/matmul/block/block_scheduler_utils.h"
+#include "cmct/block/block_scheduler_policy.h"
+#include "cmct/block/block_scheduler_utils.h"
 #include "../../mat_mul_v3/arch35/mat_mul_tiling_data.h"
 
-namespace Act {
+namespace Cmct {
 namespace Gemm {
 namespace Block {
 
@@ -42,6 +42,9 @@ public:
     int64_t baseK_{16};
     int64_t isHf32_{0};
     int64_t innerBatch_{0};
+    int64_t batchX3_{1};
+    bool needNdDma_{false};
+    L2CacheMode l2CacheDisable_{L2CacheMode::L2_CACHE_DEFAULT};
 
     using BlockShape = Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockCoord = Coord<int64_t, int64_t, int64_t, int64_t>;
@@ -66,6 +69,9 @@ public:
         baseK_ = params.tilingData->baseK;
         isHf32_ = params.tilingData->isHf32;
         innerBatch_ = params.tilingData->innerBatch;
+        l2CacheDisable_ = params.tilingData->l2CacheDisable;
+        needNdDma_ = params.tilingData->needNdDma;
+        batchX3_ = params.tilingData->batchX3;
     }
 
     __aicore__ inline int64_t GetTileNum()
@@ -109,9 +115,31 @@ public:
         return {m_, n_, k_, b_};
     }
 
-    __aicore__ inline BlockCoord GetBlockCoord(int tileIdx)
+    __aicore__ inline BlockCoord GetBlockCoord(int64_t tileIdx)
     {
         return {0, 0, 0, tileIdx * iterBatchL1_};
+    }
+
+    __aicore__ inline bool GetAL2CacheDisable()
+    {
+        return (l2CacheDisable_ == L2CacheMode::ALL_L2_CACHE_DISABLE ||
+                l2CacheDisable_ == L2CacheMode::A_L2_CACHE_DISABLE);
+    }
+
+    __aicore__ inline bool GetBL2CacheDisable()
+    {
+        return (l2CacheDisable_ == L2CacheMode::ALL_L2_CACHE_DISABLE ||
+                l2CacheDisable_ == L2CacheMode::B_L2_CACHE_DISABLE);
+    }
+
+    __aicore__ inline bool GetNeedNdDma()
+    {
+        return needNdDma_;
+    }
+
+    __aicore__ inline int64_t GetBatchX3()
+    {
+        return batchX3_;
     }
 };
 
@@ -125,7 +153,7 @@ struct BlockSchedulerSelector<
     ProblemShape_,
     L1TileShape_,
     L0TileShape_,
-    Act::Gemm::BuiltInIterBatchScheduler,
+    Cmct::Gemm::BuiltInIterBatchScheduler,
     TransA_,
     TransB_
 > {
@@ -134,5 +162,5 @@ struct BlockSchedulerSelector<
 
 } // namespace Block
 } // namespace Gemm
-} // namespace Act
+} // namespace Cmct
 #endif

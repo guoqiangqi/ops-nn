@@ -20,36 +20,35 @@
 #include <util/math_util.h>
 #include <graph/utils/type_utils.h>
 #include <register/op_impl_registry.h>
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "conv/common/op_host/op_tiling/math_util.h"
 #include "tbe_tiling_api.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
-#include "tiling_base/tiling_key.h"
+#include "op_host/tiling_key.h"
 #include "error_util.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h"
+#include "conv/common/op_host/op_tiling/convbp_tiling_debug_util.h"
 
 using Ops::NN::Optiling::RecursiveSum;
 
 namespace {
-constexpr size_t OUTPUT_PADDING_DIM = 5;
-constexpr int32_t BYTE_BLOCK = 32;
 constexpr uint32_t F8_C0_BITS = 5;
 constexpr uint32_t F16_C0_BITS = 4;
 constexpr uint32_t F32_C0_BITS = 3;
 constexpr uint32_t BIT8_DATA_SIZE = 1; // for hif8 and fp8
 constexpr int64_t USER_WORKSIZE_LIMIT = static_cast<int64_t>(140 * 1024 * 1024);
 constexpr uint64_t L1_BIAS_SIZE = static_cast<uint64_t>(4 * 1024);
-constexpr int32_t DIM_FACTOR = 2;
 constexpr int32_t BUFFER_NUM_L1 = 4;
 constexpr float CORE_USED_THRESHOLD = 0.6f;
 constexpr uint64_t MAX_UINT16 = 65535;
-const int32_t DIM_LOW = 1;
-const int32_t STRIDES_DIM_HW_UP = 63;
-const int32_t STRIDES_DIM_DEPTH_UP = 255;
-const int32_t GROUPS_LOW = 1;
-const int32_t GROUPS_UP = 65535;
 const int32_t FP32_FIXPIPE_BOUND_K_LIMIT = 528; // 理论值,输出fp32时,当 K >= 528 时才能不fixpipe bound
+const int32_t kInputSizeDim = 1;
+const int32_t kConv3DbpDim = 5;
+const int32_t kPadsDim = 6;
+const int32_t strideIndex = 0;
+const int32_t dilationIndex = 2;
+const int32_t groupIndex = 3;
 
 // 0: best base block; 1: threshold base block
 constexpr uint32_t BASE_BLOCK_TYPE_BEST = 0;
@@ -65,8 +64,8 @@ const std::vector<Ops::NN::Conv::TilingBestBaseBlock> TILING_BEST_BASE_BLOCK_D1{
     {256, 128, 128},
 };
 
-const std::map<platform_ascendc::SocVersion, std::vector<Ops::NN::Conv::TilingBestBaseBlock>> TILING_BEST_BASE{
-    {platform_ascendc::SocVersion::ASCEND910_95, TILING_BEST_BASE_BLOCK_D1},
+const std::map<NpuArch, std::vector<Ops::NN::Conv::TilingBestBaseBlock>> TILING_BEST_BASE{
+    {NpuArch::DAV_3510, TILING_BEST_BASE_BLOCK_D1},
 };
 } // namespace
 
@@ -74,19 +73,10 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
-static inline bool CheckRange(int32_t value, int32_t valueLow, int32_t valueUp)
+bool Conv3DBackpropInputV2TilingArch35::CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t l0Pbuffer)
 {
-    if (value < valueLow || value > valueUp) {
-        return false;
-    }
-    return true;
-}
-
-bool Conv3DBackpropInputV2TilingArch35::CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t byteSize, uint32_t l0Pbuffer)
-{
-    int64_t l0aSize = static_cast<int64_t>(baseM) * static_cast<int64_t>(baseK) * static_cast<int64_t>(byteSize) * static_cast<int64_t>(l0Pbuffer);
-    int64_t l0bSize = static_cast<int64_t>(baseN) * static_cast<int64_t>(baseK) * static_cast<int64_t>(byteSize) * static_cast<int64_t>(l0Pbuffer);
-
+    uint64_t l0aSize = static_cast<uint64_t>(baseM) * baseK * dtypeByteL0a_ * l0Pbuffer;
+    uint64_t l0bSize = static_cast<uint64_t>(baseN) * baseK * dtypeByteL0b_ * l0Pbuffer;
     return l0aSize <= platformInfo_.l0_ab_size && l0bSize <= platformInfo_.l0_ab_size;
 }
 
@@ -130,10 +120,10 @@ ge::graphStatus Conv3DBackpropInputV2TilingArch35::SetCoreMemSizeInfo()
 TilingBestBaseBlock Conv3DBackpropInputV2TilingArch35::GetBestBaseBlock(uint32_t baseBlockId)
 {
     if (IsSocVersionFuse(context_)) {
-        return TILING_BEST_BASE.at(platform_ascendc::SocVersion::ASCEND910_95).at(baseBlockId);
+        return TILING_BEST_BASE.at(NpuArch::DAV_3510).at(baseBlockId);
     }
 
-    return TILING_BEST_BASE.at(shortSocVersion_).at(baseBlockId);
+    return TILING_BEST_BASE.at(npuArch_).at(baseBlockId);
 }
 
 bool Conv3DBackpropInputV2TilingArch35::GetShapeFormatInfo()
@@ -163,8 +153,8 @@ bool Conv3DBackpropInputV2TilingArch35::GetShapeFormatInfo()
 
 ge::graphStatus Conv3DBackpropInputV2TilingArch35::GetShapeAttrsInfo()
 {
-    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
-        platform_ascendc::SocVersion::ASCEND910_95 && !IsSocVersionFuse(context_)) {
+    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch !=
+        NpuArch::DAV_3510 && !IsSocVersionFuse(context_)) {
         return ge::GRAPH_SUCCESS;
     }
     if (SetCoreMemSizeInfo() != ge::GRAPH_SUCCESS) {
@@ -180,8 +170,8 @@ ge::graphStatus Conv3DBackpropInputV2TilingArch35::GetShapeAttrsInfo()
 
 bool Conv3DBackpropInputV2TilingArch35::IsCapable()
 {
-    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
-        platform_ascendc::SocVersion::ASCEND910_95 &&
+    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch !=
+        NpuArch::DAV_3510 &&
         !IsSocVersionFuse(context_)) {
         return false;
     }
@@ -194,8 +184,8 @@ ge::graphStatus Conv3DBackpropInputV2TilingArch35::DoOpTiling()
     OP_TILING_CHECK(
         compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropInputV2", "compile_info is null"),
         return false);
-    shortSocVersion_ = compileInfoPtr->shortSocVersion;
-    if (TILING_BEST_BASE.find(shortSocVersion_) == TILING_BEST_BASE.end() &&
+    npuArch_ = compileInfoPtr->npuArch;
+    if (TILING_BEST_BASE.find(npuArch_) == TILING_BEST_BASE.end() &&
         !IsSocVersionFuse(context_)) {
         OP_LOGE(context_, "soc version is invalid");
         return false;
@@ -215,11 +205,66 @@ ge::graphStatus Conv3DBackpropInputV2TilingArch35::DoOpTiling()
     auto scaleShape = context_->GetOptionalInputShape(SCALE_INDEX);
     hasBiasFlag_ = biasShape != nullptr && biasShape->GetStorageShape().GetShapeSize() != 0;
     hasScaleFlag_ = scaleShape != nullptr && scaleShape->GetStorageShape().GetShapeSize() != 0;
-    blockSize_ = BYTE_BLOCK / runInfo_.a_dtype_bytes;
-    dtypeByte_ = runInfo_.a_dtype_bytes;
+    if (hasScaleFlag_) {
+        if (scaleShape->GetStorageShape().GetDim(0) == 1) {
+            runInfo_.quantMode = static_cast<uint8_t>(QuantMode::SCALAR_QUANT);
+        } else {
+            runInfo_.quantMode = static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
+        }
+    }
+
+    blockSize_ = BYTE_BLOCK / runInfo_.b_dtype_bytes;
+    dtypeByteL0a_ = runInfo_.a_dtype_bytes;
+    dtypeByteL0b_ = runInfo_.b_dtype_bytes;
     dtypeByteL0c_ = runInfo_.c_dtype_bytes;
 
     return ge::GRAPH_SUCCESS;
+}
+
+bool Conv3DBackpropInputV2TilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv3DInputV2Tiling& tiling){
+    const auto op_name = context_->GetNodeName();
+    size_t weight_index = (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) ? TRANSPOSE_FILTER_INDEX : FILTER_INDEX; // dx filter idx 1 | transpose filter idx 2
+    size_t dedy_x_index = (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) ? TRANSPOSE_X_INDEX : OUTPUT_BP_INDEX; // dx dedy idx 2 | transpose x idx 1
+    auto inputSizeInfo = GetTensorInfo(context_, INPUT_SIZE_INDEX, true, kInputSizeDim); // input_size dim=1
+    auto weightInfo = GetTensorInfo(context_, weight_index, true, kConv3DbpDim);
+    auto dedyInfo = GetTensorInfo(context_, dedy_x_index, true, kConv3DbpDim);
+    auto outputInfo = GetTensorInfo(context_, Y_INDEX, false, kConv3DbpDim);
+
+    OP_LOGD(op_name, "input_size shape: %s, format: %s, dtype: %s; filter shape: %s, format: %s, dtype: %s; out_backprop/x shape: %s, format: %s, dtype: %s; y shape: %s, format: %s, dtype: %s;", 
+            DebugString(inputSizeInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(inputSizeInfo.format).c_str(), 
+            ge::TypeUtils::DataTypeToSerialString(inputSizeInfo.dtype).c_str(),
+            DebugString(weightInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(weightInfo.format).c_str(), 
+            ge::TypeUtils::DataTypeToSerialString(weightInfo.dtype).c_str(),
+            DebugString(dedyInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(dedyInfo.format).c_str(), 
+            ge::TypeUtils::DataTypeToSerialString(dedyInfo.dtype).c_str(),
+            DebugString(outputInfo.shape).c_str(), ge::TypeUtils::FormatToSerialString(outputInfo.format).c_str(), 
+            ge::TypeUtils::DataTypeToSerialString(outputInfo.dtype).c_str()
+    );
+    
+    auto stridesShape = GetAttrVector(context_, strideIndex, kConv3DbpDim, "strides");
+    // pads打印需要修改，可能从padding获取
+    std::vector<int64_t> padsShape{tiling.padFront, tiling.padBack, tiling.padUp, tiling.padDown, tiling.padLeft, tiling.padRight};
+    auto dilationsShape = GetAttrVector(context_, dilationIndex, kConv3DbpDim, "dilations");
+    
+    auto attrs = context_->GetAttrs();
+    const auto groups = attrs->GetAttrPointer<int64_t>(groupIndex);
+    size_t enable_hf32_index = (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) ? TRANSPOSE_ENABLE_HF32_INDEX : ENABLE_HF32_INDEX; // dx hf32 idx 5 | transpose hf32 idx 7
+    const auto enableHf32 = attrs->GetAttrPointer<bool>(enable_hf32_index);
+    OP_CHECK_IF(groups == nullptr, OP_LOGE(op_name, "get groups from context fail."), return false);
+    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2){
+        auto output_paddingShape = GetAttrVector(context_, OUTPUT_PADDING_INDEX, kConv3DbpDim, "output_padding");
+        const auto offset = attrs->GetAttrPointer<bool>(OFFSET_X_INDEX);
+        OP_LOGD(op_name, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d, output_padding: %s, offset_x: %ld", 
+        DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(), 
+        *groups, *enableHf32, DebugString(output_paddingShape).c_str(), *offset);
+
+    } else {
+        OP_LOGD(op_name, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d.", 
+        DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(), 
+        *groups, *enableHf32);
+    }
+
+    return true;
 }
 
 ge::graphStatus Conv3DBackpropInputV2TilingArch35::DoLibApiTiling()
@@ -308,9 +353,11 @@ bool Conv3DBackpropInputV2TilingArch35::AnalyzeFuseDtype(const bool f16flag, con
     }
     bool int8flag = outputBackpropDtype == ge::DT_INT8 && filterDtype == ge::DT_INT8 &&
         (yDtype == ge::DT_INT8 || yDtype == ge::DT_FLOAT16);
+    bool fp16int8flag = outputBackpropDtype == ge::DT_FLOAT16 && filterDtype == ge::DT_INT8 &&
+        (yDtype == ge::DT_INT8 || yDtype == ge::DT_FLOAT16);
 
     OP_TILING_CHECK(
-        !f16flag && !int8flag,
+        !f16flag && !int8flag && !fp16int8flag,
         CUBE_INNER_ERR_REPORT(
             opName_,
             "the fuse dtype of outputBackprop, filter, y only support DT_FLOAT16/DT_INT8"
@@ -502,7 +549,7 @@ void Conv3DBackpropInputV2TilingArch35::SetTilingParamByDimInfo(
     tilingParams.singleCoreHo = 1;
 
     // for enlarge > 1, need slice cin1 when mov_ub_to_l1
-    if (runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && runInfo_.enlarge == 1) {
+    if (runInfo_.enlarge == 1) {
         tilingParams.singleCoreCin = Ops::Base::CeilDiv(static_cast<int32_t>(runInfo_.dedx_cin_g), coreDim.nDim);
     } else {
         tilingParams.singleCoreCin =
@@ -553,7 +600,7 @@ void Conv3DBackpropInputV2TilingArch35::UpdateBaseBlock(
 
     uint64_t singleC0BaseK = static_cast<uint64_t>(runInfo_.kernel_w) * runInfo_.kernel_h * blockSize_;
     if (baseK % singleC0BaseK == 0U) {
-        baseK = baseBlock.baseK / dtypeByte_;
+        baseK = baseBlock.baseK / dtypeByteL0a_;
     } else if (singleC0BaseK < baseK) {
         baseK = runInfo_.kernel_h * runInfo_.kernel_w * blockSize_;
     } else if (singleC0BaseK > baseK) {
@@ -594,10 +641,10 @@ void Conv3DBackpropInputV2TilingArch35::UpdateBaseStep(
     uint32_t cout1A1 = std::max(
         static_cast<uint64_t>(1),
         platformInfo_.l1_size / BUFFER_NUM_L1 /
-            static_cast<uint64_t>(dtypeByte_ * hoCal * runInfo_.dedy_w * runInfo_.stride_w * blockSize_));
+            static_cast<uint64_t>(dtypeByteL0a_ * hoCal * runInfo_.dedy_w * runInfo_.stride_w * blockSize_));
     uint32_t cout1B1 = Ops::Base::CeilDiv(
         platformInfo_.l1_size,
-        static_cast<uint64_t>(dtypeByte_ * tilingParams.baseN * runInfo_.kernel_h * runInfo_.kernel_w * blockSize_) *
+        static_cast<uint64_t>(dtypeByteL0b_ * tilingParams.baseN * runInfo_.kernel_h * runInfo_.kernel_w * blockSize_) *
             BUFFER_NUM_DB);
     if (cout1A1 >= tilingParams.singleCoreCout1) {
         cout1A1 = tilingParams.singleCoreCout1;
@@ -644,7 +691,7 @@ void Conv3DBackpropInputV2TilingArch35::UpdateBaseStep(
 
 bool Conv3DBackpropInputV2TilingArch35::CheckBaseBlockTiling(TilingValueDavid& tilingParams)
 {
-    if (!CheckL0Size(tilingParams.baseM, tilingParams.baseN, tilingParams.baseK, dtypeByte_)) {
+    if (!CheckL0Size(tilingParams.baseM, tilingParams.baseN, tilingParams.baseK)) {
         OP_LOGD(opName_, "Check L0 size fail.");
         return false;
     }
@@ -658,10 +705,10 @@ bool Conv3DBackpropInputV2TilingArch35::CheckBaseBlockTiling(TilingValueDavid& t
     uint64_t biasFullLoadSize = tilingParams.singleCoreCin * dtypeByteL0c_;
     while (tilingParams.stepKa > 0 && tilingParams.stepKb > 0) {
         // 为保证A和B矩阵使能double buffer，两者加和要小于L1 size的一半
-        uint64_t l1UsedSize = static_cast<uint64_t>(tilingParams.al1Pbuffer) * dtypeByte_ *
+        uint64_t l1UsedSize = static_cast<uint64_t>(tilingParams.al1Pbuffer) * dtypeByteL0a_ *
                                   CalFmapH(tilingParams.baseM) * runInfo_.dedy_w * runInfo_.stride_w *
                                   tilingParams.stepKa * tilingParams.baseK / (runInfo_.kernel_h * runInfo_.kernel_w) +
-                              static_cast<uint64_t>(tilingParams.bl1Pbuffer) * dtypeByte_ * tilingParams.stepKb *
+                              static_cast<uint64_t>(tilingParams.bl1Pbuffer) * dtypeByteL0b_ * tilingParams.stepKb *
                                   tilingParams.baseN * tilingParams.baseK;
         if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) {
             isBiasFullLoad_ = biasFullLoadSize <= L1_BIAS_SIZE && (biasFullLoadSize + l1UsedSize <= platformInfo_.l1_size);
@@ -717,7 +764,7 @@ bool Conv3DBackpropInputV2TilingArch35::CalBaseBlockTiling(
 
     // 默认采用最优基本块tiling
     uint32_t baseM = baseBlock.baseM;
-    uint32_t baseK = baseBlock.baseK / dtypeByte_;
+    uint32_t baseK = baseBlock.baseK / dtypeByteL0a_;
     uint32_t baseN = baseBlock.baseN;
     uint32_t stepKa = 1;
     uint32_t stepKb = 1;
@@ -752,13 +799,13 @@ void Conv3DBackpropInputV2TilingArch35::CalTbeBlockTiling(TilingValueDavid& tili
     uint32_t baseN = tbeTiling_.n_l0 * BLOCK_CUBE;
     uint32_t tmpBaseKMax = std::max(runInfo_.kernel_h * blockSize_, runInfo_.kernel_w * blockSize_);
     uint32_t tmpBaseKMin = std::min(runInfo_.kernel_h * blockSize_, runInfo_.kernel_w * blockSize_);
-    if (CheckL0Size(baseM, baseN, runInfo_.kernel_h * runInfo_.kernel_w * blockSize_, dtypeByte_)) {
+    if (CheckL0Size(baseM, baseN, runInfo_.kernel_h * runInfo_.kernel_w * blockSize_)) {
         baseK = runInfo_.kernel_h * runInfo_.kernel_w * blockSize_;
-    } else if (dtypeByte_ == FP32_DATA_SIZE) {
+    } else if (dtypeByteL0a_ == FP32_DATA_SIZE) {
         baseK = blockSize_;
-    } else if (CheckL0Size(baseM, baseN, tmpBaseKMax, dtypeByte_)) {
+    } else if (CheckL0Size(baseM, baseN, tmpBaseKMax)) {
         baseK = tmpBaseKMax;
-    } else if (CheckL0Size(baseM, baseN, tmpBaseKMin, dtypeByte_)) {
+    } else if (CheckL0Size(baseM, baseN, tmpBaseKMin)) {
         baseK = tmpBaseKMin;
     } else {
         baseK = blockSize_;
@@ -790,10 +837,10 @@ void Conv3DBackpropInputV2TilingArch35::CalTbeBlockTiling(TilingValueDavid& tili
     tilingParams.iterateOrder = static_cast<uint32_t>(IterateOrder::ORDER_N);
     if (hasBiasFlag_) {
         uint64_t biasFullLoadSize = runInfo_.dedx_cin * dtypeByteL0c_;
-        uint64_t l1UsedSize = static_cast<uint64_t>(tilingParams.al1Pbuffer) * dtypeByte_ *
+        uint64_t l1UsedSize = static_cast<uint64_t>(tilingParams.al1Pbuffer) * dtypeByteL0a_ *
                                   CalFmapH(tilingParams.baseM) * runInfo_.dedy_w * runInfo_.stride_w *
                                   tilingParams.stepKa * tilingParams.baseK / (runInfo_.kernel_h * runInfo_.kernel_w) +
-                              static_cast<uint64_t>(tilingParams.bl1Pbuffer) * dtypeByte_ * tilingParams.stepKb *
+                              static_cast<uint64_t>(tilingParams.bl1Pbuffer) * dtypeByteL0b_ * tilingParams.stepKb *
                                   tilingParams.baseN * tilingParams.baseK;
         isBiasFullLoad_ = biasFullLoadSize <= L1_BIAS_SIZE && (biasFullLoadSize + l1UsedSize <= platformInfo_.l1_size);
     }
@@ -948,12 +995,20 @@ void Conv3DBackpropInputV2TilingArch35::SetRunBaseShapeInfoTiling(conv_bp_v2_ker
     dxt.cout1G = runInfo_.dedy_cout1_g;
     dxt.c0 = blockSize_;
 
-    if (dtypeByte_ == BIT8_DATA_SIZE) {
-        dxt.c0Bits = F8_C0_BITS;
-    } else if (dtypeByte_ == FP32_DATA_SIZE) {
-        dxt.c0Bits = F32_C0_BITS;
+    if (dtypeByteL0a_ == BIT8_DATA_SIZE) {
+        dxt.c0BitsA = F8_C0_BITS;
+    } else if (dtypeByteL0a_ == FP32_DATA_SIZE) {
+        dxt.c0BitsA = F32_C0_BITS;
     } else {
-        dxt.c0Bits = F16_C0_BITS;
+        dxt.c0BitsA = F16_C0_BITS;
+    }
+
+    if (dtypeByteL0b_ == BIT8_DATA_SIZE) {
+        dxt.c0BitsB = F8_C0_BITS;
+    } else if (dtypeByteL0b_ == FP32_DATA_SIZE) {
+        dxt.c0BitsB = F32_C0_BITS;
+    } else {
+        dxt.c0BitsB = F16_C0_BITS;
     }
 
     dxt.ho = runInfo_.dedy_h;
@@ -993,6 +1048,7 @@ void Conv3DBackpropInputV2TilingArch35::SetRunInfoTiling(conv_bp_v2_kernel::TCon
     dxt.isBiasFullLoad = isBiasFullLoad_;
     dxt.singleIterateDk = singleIterateDk_;
     dxt.enRelu = runInfo_.enRelu;
+    dxt.quantMode = runInfo_.quantMode;
 }
 
 void Conv3DBackpropInputV2TilingArch35::SetDxTilingFromTbeTiling()
@@ -1026,6 +1082,7 @@ void Conv3DBackpropInputV2TilingArch35::PrintTilingData()
     conv_bp_v2_kernel::Conv3DBackpropInputV2Params& params = tilingData_.params;
     conv_bp_v2_kernel::TConv3DInputV2KSTiling& ksTiling = tilingData_.conv3DDxKSTiling;
     std::stringstream ss;
+    // 删除shape stride dilation 相关打印 pads下移
     ss << "batchDim: " << params.batchDim << " groupDim: " << params.groupDim
        << " mDim: " << params.mDim << " kDim: " << params.kDim << " nDim: " << params.nDim
        << " dDim: " << params.dDim << " coreNum: " << params.coreNum
@@ -1035,26 +1092,19 @@ void Conv3DBackpropInputV2TilingArch35::PrintTilingData()
        << " al1Pbuffer: " << static_cast<uint32_t>(tiling.al1Pbuffer)
        << " bl1Pbuffer: " << static_cast<uint32_t>(tiling.bl1Pbuffer)
        << " iterateOrder: " << static_cast<uint32_t>(tiling.iterateOrder)
-       << " c0: " << static_cast<uint32_t>(tiling.c0) << " c0Bits: " << static_cast<uint32_t>(tiling.c0Bits)
+       << " c0: " << static_cast<uint32_t>(tiling.c0) << " c0BitsA: " << static_cast<uint32_t>(tiling.c0BitsA)
+       << " c0BitsB: " << static_cast<uint32_t>(tiling.c0BitsB)
        << " enlarge: " << static_cast<uint32_t>(tiling.enlarge)
        << " hf32Flag: " << static_cast<uint32_t>(tiling.hf32Flag)
        << " initOutputFlag: " << static_cast<uint32_t>(tiling.initOutputFlag)
-       << " isBiasFullLoad: " << static_cast<uint32_t>(tiling.isBiasFullLoad) << " batch: " << tiling.batch
+       << " isBiasFullLoad: " << static_cast<uint32_t>(tiling.isBiasFullLoad)
        << " cin: " << tiling.cin << " cout: " << tiling.cout << " cinG: " << tiling.cinG
        << " coutG: " << tiling.coutG << " cout1: " << tiling.cout1 << " cin1: " << tiling.cin1
-       << " cout1G: " << tiling.cout1G << " cin1G: " << tiling.cin1G << " dout: " << tiling.dout
-       << " ho: " << tiling.ho << " wo: " << tiling.wo << " di: " << tiling.di
-       << " hi: " << tiling.hi << " wi: " << tiling.wi << " dk: " << tiling.dk
-       << " hk: " << tiling.hk << " wk: " << tiling.wk << " group: " << tiling.group
-       << " oriGroup: " << tiling.oriGroup << " strideD: " << tiling.strideD
-       << " strideH: " << tiling.strideH << " strideW: " << tiling.strideW
-       << " padFront: " << tiling.padFront << " padBack: " << tiling.padBack
-       << " padUp: " << tiling.padUp << " padDown: " << tiling.padDown
-       << " padLeft: " << tiling.padLeft << " padRight: " << tiling.padRight
+       << " cout1G: " << tiling.cout1G << " cin1G: " << tiling.cin1G  
+       << " group: " << tiling.group << " oriGroup: " << tiling.oriGroup
        << " backpropPadTail: " << tiling.backpropPadTail << " backpropPadUp: " << tiling.backpropPadUp
        << " backpropPadDown: " << tiling.backpropPadDown << " backpropPadLeft: " << tiling.backpropPadLeft
-       << " backpropPadRight: " << tiling.backpropPadRight << " dilationD: " << tiling.dilationD
-       << " dilationH: " << tiling.dilationH << " dilationW: " << tiling.dilationW
+       << " backpropPadRight: " << tiling.backpropPadRight
        << " singleCoreGroup: " << tiling.singleCoreGroup << " singleCoreCout: " << tiling.singleCoreCout
        << " singleCoreCin: " << tiling.singleCoreCin << " singleCoreDin: " << tiling.singleCoreDin
        << " baseM: " << tiling.baseM << " baseK: " << tiling.baseK << " baseN: " << tiling.baseN
@@ -1064,6 +1114,7 @@ void Conv3DBackpropInputV2TilingArch35::PrintTilingData()
        << " enableVecTrans: " << static_cast<uint32_t>(tiling.enableVecTrans)
        << " kSCoutFullLoad: " << ksTiling.kSCoutFullLoad << " kSUseWorkSpace: " << ksTiling.kSUseWorkSpace;
     OP_LOGD(opName_, "api tiling: %s", ss.str().c_str());
+    PrintInputsAttrs(tiling);
 }
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DBackpropInputV2TilingArch35, 102);

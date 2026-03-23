@@ -23,78 +23,50 @@
 
 namespace optiling {
 namespace conv_ops_tiling {
-ge::graphStatus Conv2dBaseTiling::GetQuantConv2dCompileInfo(platform_ascendc::SocVersion &curShortSoc)
-{
-    auto compileInfoPtr =
-        static_cast<const Conv2DTilingParseInfo*>(context_->GetCompileInfo());
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
-    Conv2DTilingParseInfo opInfo = *compileInfoPtr;
-    opInfo_->aicoreNum = opInfo.aicoreNum;
-    opInfo_->l2Size = opInfo.l2Size;
-    opInfo_->l1Size = opInfo.l1Size;
-    opInfo_->l0aSize = opInfo.l0aSize;
-    opInfo_->l0bSize = opInfo.l0bSize;
-    opInfo_->l0cSize = opInfo.l0cSize;
-    opInfo_->ubSize = opInfo.ubSize;
-    opInfo_->btSize = opInfo.btSize;
-    opInfo_->l2Rate = opInfo.l2Rate;
-    opInfo_->socVersion = opInfo.socVersion;
-    opInfo_->shortSocVersion = opInfo.shortSocVersion;
-    if (socConvertMap.find(opInfo_->socVersion) == socConvertMap.end()) {
-        OP_LOGE(context_->GetNodeName(), "%s AscendC: GetPlatform SocVersion failed.",
-                paramInfo_.nodeType.c_str());
-        return ge::GRAPH_FAILED;
-    }
-    curShortSoc = socConvertMap.at(opInfo_->socVersion);
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus Conv2dBaseTiling::GetPlatformInfoInner()
 {
     // Temporary Solution: aclnn use GetCompileInfo; others use PlatformInfo
-    platform_ascendc::SocVersion curShortSoc;
+    NpuArch npuArch;
     paramInfo_.nodeType = context_->GetNodeType();
     Conv2dTilingCache& tilingCache = Conv2dTilingCache::GetInstance();
     opInfo_ = tilingCache.GetPlatFormInfo();
-    curShortSoc =  tilingCache.GetSocVersion();
-    if (curShortSoc == platform_ascendc::SocVersion::RESERVED_VERSION) {
-        auto platformInfoPtr = context_->GetPlatformInfo();
-        if (platformInfoPtr == nullptr && paramInfo_.nodeType == "QuantConv2D") {
-            if (GetQuantConv2dCompileInfo(curShortSoc) != ge::GRAPH_SUCCESS) {
-                return ge::GRAPH_FAILED;
-            }
-        }
+    npuArch = tilingCache.GetSocVersion();
+    if (npuArch == NpuArch::DAV_RESV) {
+        fe::PlatFormInfos* platformInfoPtr = context_->GetPlatformInfo();
         OPS_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
         opInfo_->aicoreNum = ascendcPlatform.GetCoreNumAic();
-        curShortSoc = ascendcPlatform.GetSocVersion();
+        opInfo_->npuArch = ascendcPlatform.GetCurNpuArch();
+        opInfo_->aivNum = ascendcPlatform.GetCoreNumAiv();
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, opInfo_->l1Size);
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, opInfo_->l0aSize);
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, opInfo_->l0bSize);
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, opInfo_->l0cSize);
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, opInfo_->ubSize);
-        tilingCache.SetSocVersion(curShortSoc, *opInfo_);       
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::BT, opInfo_->btSize);
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::FB, opInfo_->fbSize);
+        tilingCache.SetSocVersion(opInfo_->npuArch, *opInfo_);
     }
-    SetApiInputPlatformInfo(curShortSoc);
+    apiInputPlatformInfo.aivPerAic = opInfo_->aivNum / opInfo_->aicoreNum;
+    SetApiInputPlatformInfo();
     return ge::GRAPH_SUCCESS;
 }
- 
-void Conv2dBaseTiling::SetApiInputPlatformInfo(const platform_ascendc::SocVersion& curShortSoc)
+
+void Conv2dBaseTiling::SetApiInputPlatformInfo()
 {
-    apiInputPlatformInfo.socVersion = curShortSoc;
-    this->socVersion = curShortSoc;
+    apiInputPlatformInfo.npuArch = opInfo_->npuArch;
     apiInputPlatformInfo.l1Size = opInfo_->l1Size;
     apiInputPlatformInfo.l0CSize = opInfo_->l0cSize;
     apiInputPlatformInfo.l0ASize = opInfo_->l0aSize;
     apiInputPlatformInfo.l0BSize = opInfo_->l0bSize;
     apiInputPlatformInfo.ubSize = opInfo_->ubSize;
-    apiInputPlatformInfo.btSize = socBTsizeMap.at(curShortSoc);
-    apiInputPlatformInfo.fbSize = socFBsizeMap.at(curShortSoc);
+    apiInputPlatformInfo.btSize = opInfo_->btSize;
+    apiInputPlatformInfo.fbSize = opInfo_->fbSize;
     OP_LOGD(context_->GetNodeName(),
-            "%s AscendC: Tiling get platformInfo: l1Size: %ld, l0CSize: %ld, l0ASize: %ld, l0BSize: %ld, ubSize: %ld," \
-            "btSize: %ld, fbSize: %ld, socName: %s.", paramInfo_.nodeType.c_str(), opInfo_->l1Size, opInfo_->l0cSize,
-            opInfo_->l0aSize, opInfo_->l0bSize, opInfo_->ubSize, apiInputPlatformInfo.btSize, apiInputPlatformInfo.fbSize,
-            socNameTab.at(curShortSoc).c_str());
+        "%s AscendC: Tiling get platformInfo: l1Size: %ld, l0CSize: %ld, l0ASize: %ld, l0BSize: %ld, ubSize: %ld, " \
+        "btSize: %ld, fbSize: %ld.", paramInfo_.nodeType.c_str(), opInfo_->l1Size, opInfo_->l0cSize,
+        opInfo_->l0aSize, opInfo_->l0bSize, opInfo_->ubSize, opInfo_->btSize,
+        opInfo_->fbSize);
 }
 
 ge::graphStatus Conv2dBaseTiling::InitConv2dApiTiling()
@@ -104,10 +76,11 @@ ge::graphStatus Conv2dBaseTiling::InitConv2dApiTiling()
     }
     this->conv2dApiTiling_ = conv_tiling::Conv2dTiling(apiInputPlatformInfo);
     this->conv2dApiTiling_.SetExtendConvFlag(flagInfo_.extendConvFlag);
+    this->conv2dApiTiling_.SetQuantConvFlag(flagInfo_.quantFlag);
     return ge::GRAPH_SUCCESS;
 }
 
-bool Conv2dBaseTiling::CheckDim(int64_t dimValue, uint64_t maxDimValue)
+bool Conv2dBaseTiling::CheckDim(int64_t dimValue, uint64_t maxDimValue) const
 {
     if (dimValue <= 0) {
         return false;
@@ -122,12 +95,25 @@ bool Conv2dBaseTiling::EnableOptGroup()
     if (descInfo_.weightFormat == ge::Format::FORMAT_FRACTAL_Z) {
         return true;
     }
-    
+
     auto k0 = CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.weightDtype), MKN_K_IDX);
     auto n0 = CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.fMapDtype), MKN_N_IDX);
     return ConvAlignB(optGroupInfo_.cinOpt, k0) * shapeInfo_.kh * shapeInfo_.kw *
                ConvAlignB(optGroupInfo_.coutOpt, n0) * WEIGHT_UB_NUMS * dtypeSizeTab.at(descInfo_.weightDtype) <=
            (apiInputPlatformInfo.ubSize - OPT_GROUP_RESERVED_SIZE);
+}
+
+void Conv2dBaseTiling::GetShapeInfo()
+{
+    shapeInfo_.batch = static_cast<uint64_t>(oriShapeAttrInfo_.oriFmapN);
+    shapeInfo_.ci = static_cast<uint64_t>(oriShapeAttrInfo_.oriFmapC);
+    shapeInfo_.hi = static_cast<uint64_t>(oriShapeAttrInfo_.oriFmapH);
+    shapeInfo_.wi = static_cast<uint64_t>(oriShapeAttrInfo_.oriFmapW);
+    shapeInfo_.co = static_cast<uint64_t>(oriShapeAttrInfo_.oriWeightN);
+    shapeInfo_.kh = static_cast<uint64_t>(oriShapeAttrInfo_.oriWeightH);
+    shapeInfo_.kw = static_cast<uint64_t>(oriShapeAttrInfo_.oriWeightW);
+    shapeInfo_.ho = static_cast<uint64_t>(oriShapeAttrInfo_.oriOutputH);
+    shapeInfo_.wo = static_cast<uint64_t>(oriShapeAttrInfo_.oriOutputW);
 }
 
 void Conv2dBaseTiling::GetGroupsInfo()
@@ -155,19 +141,6 @@ void Conv2dBaseTiling::GetGroupsInfo()
     }
 }
 
-void Conv2dBaseTiling::GetShapeInfo()
-{
-    shapeInfo_.batch = static_cast<uint64_t>(oriShapeAttrInfo_.oriFmapN);
-    shapeInfo_.ci = static_cast<uint64_t>(oriShapeAttrInfo_.oriFmapC);
-    shapeInfo_.hi = static_cast<uint64_t>(oriShapeAttrInfo_.oriFmapH);
-    shapeInfo_.wi = static_cast<uint64_t>(oriShapeAttrInfo_.oriFmapW);
-    shapeInfo_.co = static_cast<uint64_t>(oriShapeAttrInfo_.oriWeightN);
-    shapeInfo_.kh = static_cast<uint64_t>(oriShapeAttrInfo_.oriWeightH);
-    shapeInfo_.kw = static_cast<uint64_t>(oriShapeAttrInfo_.oriWeightW);
-    shapeInfo_.ho = static_cast<uint64_t>(oriShapeAttrInfo_.oriOutputH);
-    shapeInfo_.wo = static_cast<uint64_t>(oriShapeAttrInfo_.oriOutputW);
-}
-
 void Conv2dBaseTiling::GetAttrsInfo()
 {
     attrInfo_.strideH = static_cast<uint32_t>(oriShapeAttrInfo_.oriStrideH);
@@ -191,16 +164,6 @@ void Conv2dBaseTiling::GetAttrsInfo()
     GetGroupsInfo();
 }
 
-ge::Format Conv2dBaseTiling::GetWeightFormat() const
-{
-    auto weightDesc = context_->GetInputDesc(INPUT_WEIGHT_INDEX);
-    auto weightStorageFormat = static_cast<ge::Format>(GetPrimaryFormat(weightDesc->GetStorageFormat()));
-    if (weightStorageFormat == ge::Format::FORMAT_FRACTAL_Z || weightStorageFormat == ge::Format::FORMAT_FRACTAL_Z_C04) {
-        return weightDesc->GetOriginFormat();
-    }
-    return weightStorageFormat;
-}
-
 gert::Shape Conv2dBaseTiling::GetWeightShape(const gert::StorageShape* weightShapePtr) const
 {
     auto weightDesc = context_->GetInputDesc(INPUT_WEIGHT_INDEX);
@@ -209,6 +172,16 @@ gert::Shape Conv2dBaseTiling::GetWeightShape(const gert::StorageShape* weightSha
         return weightShapePtr->GetOriginShape();
     }
     return weightShapePtr->GetStorageShape();
+}
+
+ge::Format Conv2dBaseTiling::GetWeightFormat() const
+{
+    auto weightDesc = context_->GetInputDesc(INPUT_WEIGHT_INDEX);
+    auto weightStorageFormat = static_cast<ge::Format>(GetPrimaryFormat(weightDesc->GetStorageFormat()));
+    if (weightStorageFormat == ge::Format::FORMAT_FRACTAL_Z || weightStorageFormat == ge::Format::FORMAT_FRACTAL_Z_C04) {
+        return weightDesc->GetOriginFormat();
+    }
+    return weightStorageFormat;
 }
 
 void Conv2dBaseTiling::GetDescInfo()
@@ -231,7 +204,11 @@ void Conv2dBaseTiling::GetDescInfo()
         descInfo_.biasFormat =
             static_cast<ge::Format>(GetPrimaryFormat(context_->GetOptionalInputDesc(biasIndex)->GetStorageFormat()));
     }
-    paramInfo_.paramsFormat = {descInfo_.fMapFormat, descInfo_.weightFormat, descInfo_.outFormat};
+    if (IsMdcSoc(opInfo_->npuArch)) {
+        paramInfo_.paramsFormat = {descInfo_.fMapFormat, GetWeightFormat(), descInfo_.outFormat};
+    } else {
+        paramInfo_.paramsFormat = {descInfo_.fMapFormat, descInfo_.weightFormat, descInfo_.outFormat};
+    }
     if (flagInfo_.extendConvFlag) {
         descInfo_.out1Format = static_cast<ge::Format>(
             GetPrimaryFormat(context_->GetOutputDesc(EXTENDCONV_OUTPUT_1_INDEX)->GetStorageFormat()));
@@ -239,21 +216,10 @@ void Conv2dBaseTiling::GetDescInfo()
     }
 }
 
-uint64_t Conv2dBaseTiling::GetC04UbLoadMaxNsize()
-{
-    c04Info_.orgkH = shapeInfo_.kh;
-    c04Info_.orgkW = shapeInfo_.kw;
-    c04Info_.n0 = convOpsConstParams_.n0;
-    c04Info_.k0 = convOpsConstParams_.k0;
-    c04Info_.weightDtype = dtypeMap.at(descInfo_.weightDtype);
-
-    return conv2dApiTiling_.CalcC04UbLoadMaxNsize(c04Info_);
-}
-
 bool Conv2dBaseTiling::IsEnableC04()
 {
-    if (apiInputPlatformInfo.socVersion == platform_ascendc::SocVersion::ASCEND910_55) {
-        return false;
+    if (IsMdcSoc(opInfo_->npuArch)) {
+        return descInfo_.weightFormat == ge::Format::FORMAT_FRACTAL_Z_C04;
     }
 
     if (featureFlagInfo_ == ConvAscendcFeatureFlag::IS_DMA_FLAG) {
@@ -290,13 +256,19 @@ bool Conv2dBaseTiling::IsEnableC04()
                 paramInfo_.nodeType.c_str());
         return false;
     }
- 
+
     return true;
 }
 
-void Conv2dBaseTiling::SetQuantFlag()
+uint64_t Conv2dBaseTiling::GetC04UbLoadMaxNsize()
 {
-    flagInfo_.quantFlag = isQuantConv2D(context_->GetNodeType());
+    c04Info_.orgkH = shapeInfo_.kh;
+    c04Info_.orgkW = shapeInfo_.kw;
+    c04Info_.n0 = convOpsConstParams_.n0;
+    c04Info_.k0 = convOpsConstParams_.k0;
+    c04Info_.weightDtype = dtypeMap.at(descInfo_.weightDtype);
+
+    return conv2dApiTiling_.CalcC04UbLoadMaxNsize(c04Info_);
 }
 
 void Conv2dBaseTiling::SetHasBias()
@@ -305,21 +277,9 @@ void Conv2dBaseTiling::SetHasBias()
     flagInfo_.hasBias = context_->GetOptionalInputShape(tmpBiasIdx) != nullptr;
 }
 
-ge::graphStatus Conv2dBaseTiling::GetConv2DAxisPosInfo()
+void Conv2dBaseTiling::SetQuantFlag()
 {
-    auto fMapDesc = context_->GetInputDesc(INPUT_FMAP_INDEX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, fMapDesc);
-    string fmapOriFormat = ge::TypeUtils::FormatToSerialString(fMapDesc->GetOriginFormat());    
-    OP_TILING_CHECK(fmapOriFormat != "NCHW" && fmapOriFormat != "NHWC",
-                    OP_LOGE(context_->GetNodeName(), "%s AscendC: unsupported fmapOriFormat %s.",
-                            paramInfo_.nodeType.c_str(), fmapOriFormat.c_str()),
-                    return ge::GRAPH_FAILED);
-
-    conv2dOriginFormatAixsPosInfo_.nIndex = fmapOriFormat.find('N');
-    conv2dOriginFormatAixsPosInfo_.cIndex = fmapOriFormat.find('C');
-    conv2dOriginFormatAixsPosInfo_.hIndex = fmapOriFormat.find('H');
-    conv2dOriginFormatAixsPosInfo_.wIndex = fmapOriFormat.find('W');
-    return ge::GRAPH_SUCCESS;
+    flagInfo_.quantFlag = isQuantConv2D(context_->GetNodeType());
 }
 
 ge::graphStatus Conv2dBaseTiling::GetNodeType()
@@ -334,6 +294,96 @@ ge::graphStatus Conv2dBaseTiling::GetNodeType()
     paramInfo_.nodeType = nodeType;
     flagInfo_.quantFlag = isQuantConv2D(nodeType);
     flagInfo_.extendConvFlag = isExtendConv2D(nodeType);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus Conv2dBaseTiling::GetConv2DAxisPosInfo()
+{
+    auto fMapDesc = context_->GetInputDesc(INPUT_FMAP_INDEX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, fMapDesc);
+    string fmapOriFormat = ge::TypeUtils::FormatToSerialString(fMapDesc->GetOriginFormat());
+    OP_TILING_CHECK(fmapOriFormat != "NCHW" && fmapOriFormat != "NHWC",
+                    OP_LOGE(context_->GetNodeName(), "%s AscendC: unsupported fmapOriFormat %s.",
+                            paramInfo_.nodeType.c_str(), fmapOriFormat.c_str()),
+                    return ge::GRAPH_FAILED);
+
+    conv2dOriginFormatAixsPosInfo_.nIndex = fmapOriFormat.find('N');
+    conv2dOriginFormatAixsPosInfo_.cIndex = fmapOriFormat.find('C');
+    conv2dOriginFormatAixsPosInfo_.hIndex = fmapOriFormat.find('H');
+    conv2dOriginFormatAixsPosInfo_.wIndex = fmapOriFormat.find('W');
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus Conv2dBaseTiling::GetAndCheckInfo()
+{
+    if (GetNodeType() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (InitConv2dApiTiling() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckNullPtr() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (GetConv2DAxisPosInfo() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus Conv2dBaseTiling::ParseAndCheckInfo()
+{
+    if (!GetConvParamsIdx(paramInfo_.paramsFormat, paramInfo_.paramsIdxVec)) {
+        OP_LOGE(context_->GetNodeName(), "%s AscendC: conv2d get param Index failed.", paramInfo_.nodeType.c_str());
+        return ge::GRAPH_FAILED;
+    }
+    if (GetDisContinuousFlag() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (ParseFmapShape() != ge::GRAPH_SUCCESS || ParseWeightShape() != ge::GRAPH_SUCCESS ||
+        ParseOutputShape() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckOptionalInputLeagal() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckAttrsLeagal() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (ParseExtendDualOutputShape() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus Conv2dBaseTiling::GetShapeAttrsInfo()
+{
+    if (GetAndCheckInfo() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    SetQuantFlag();
+    SetHasBias();
+    GetDescInfo();
+
+    if (ParseAndCheckInfo() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    
+    GetShapeInfo();
+    GetAttrsInfo(); // include flagInfo update
+    InitNumBlocksConstParas(convOpsConstParams_, descInfo_, shapeInfo_);
+    convBase_.ConvBaseInit(shapeInfo_, descInfo_, flagInfo_, context_);
+    // hf32 judgement should after get dtype
+    OP_LOGE_IF(!convBase_.GetConvParasHf32Mode(ATTR_ENABLE_HF32_INDEX, attrInfo_.hf32Mode), ge::GRAPH_FAILED,
+        context_->GetNodeName(), "%s AscendC: Update Hf32Mode failed.", paramInfo_.nodeType.c_str());
+    if (GetFeatureFlag() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    std::stringstream dmaWarningLog;
+    dmaWarningLog << "The conv2d has entered the DMA processing process. A timeout AiCore error may be reported."
+                  << " If a timeout AiCore error is reported, reduce the conv2d specifications and try again.";
+    OP_LOGW_IF(featureFlagInfo_ == ConvAscendcFeatureFlag::IS_DMA_FLAG,
+               context_->GetNodeName(), "%s", dmaWarningLog.str().c_str());
     return ge::GRAPH_SUCCESS;
 }
 
@@ -357,74 +407,31 @@ ge::graphStatus Conv2dBaseTiling::CheckNullPtr()
         auto output1Desc = context_->GetOutputDesc(EXTENDCONV_OUTPUT_1_INDEX);
         OPS_CHECK_NULL_WITH_CONTEXT(context_, output1Desc);
         auto offsetWDesc = context_->GetOptionalInputDesc(INPUT_OFFSET_W_INDEX);
-        auto reluWeight0Desc = context_->GetOptionalInputDesc(EXTENDCONV_INPUT_RELU_WIGHT_0_INDEX);
-        auto reluWeight1Desc = context_->GetOptionalInputDesc(EXTENDCONV_INPUT_RELU_WIGHT_1_INDEX);
         auto clipValue0Desc = context_->GetOptionalInputDesc(EXTENDCONV_INPUT_CLIP_VALUE_0_INDEX);
         auto clipValue1Desc = context_->GetOptionalInputDesc(EXTENDCONV_INPUT_CLIP_VALUE_1_INDEX);
         OPS_CHECK_NOT_NULL_WITH_CONTEXT(context_, offsetWDesc);
-        OPS_CHECK_NOT_NULL_WITH_CONTEXT(context_, reluWeight0Desc);
-        OPS_CHECK_NOT_NULL_WITH_CONTEXT(context_, reluWeight1Desc);
         OPS_CHECK_NOT_NULL_WITH_CONTEXT(context_, clipValue0Desc);
         OPS_CHECK_NOT_NULL_WITH_CONTEXT(context_, clipValue1Desc);
     }
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Conv2dBaseTiling::GetShapeAttrsInfo()
-{
-    if (GetNodeType() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    if (InitConv2dApiTiling() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    if (CheckNullPtr() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    if (GetConv2DAxisPosInfo() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    SetQuantFlag();
-    SetHasBias();
-    GetDescInfo();
-
-    if (!GetConvParamsIdx(paramInfo_.paramsFormat, paramInfo_.paramsIdxVec)) {
-        OP_LOGE(context_->GetNodeName(), "%s AscendC: conv2d get param Index failed.", paramInfo_.nodeType.c_str());
-        return ge::GRAPH_FAILED;
-    }
-    if (ParseFmapShape() != ge::GRAPH_SUCCESS || ParseWeightShape() != ge::GRAPH_SUCCESS ||
-        ParseOutputShape() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    if (CheckOptionalInputLeagal() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    if (CheckAttrsLeagal() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    if (ParseExtendDualOutputShape() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    GetShapeInfo();
-    GetAttrsInfo(); // include flagInfo update
-    InitblockDimConstParas(convOpsConstParams_, descInfo_, shapeInfo_);
-    convBase_.ConvBaseInit(shapeInfo_, descInfo_, flagInfo_, context_);
-    // hf32 judgement should after get dtype
-    OP_LOGE_IF(!convBase_.GetConvParasHf32Mode(ATTR_ENABLE_HF32_INDEX, attrInfo_.hf32Mode), ge::GRAPH_FAILED,
-        context_->GetNodeName(), "%s AscendC: Update Hf32Mode failed.", paramInfo_.nodeType.c_str());
-    if (GetFeatureFlag() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus Conv2dBaseTiling::GetFeatureFlag()
 {
-    if (CheckLoad3DLimits() != ge::GRAPH_SUCCESS || CheckL1SizeLimitsKernelFullLoad() != ge::GRAPH_SUCCESS) {
+    if (CheckLoad3DLimits() != ge::GRAPH_SUCCESS ||
+        CheckL1SizeLimitsKernelFullLoad(IsEnableC04()) != ge::GRAPH_SUCCESS) {
         if (CheckDmaLimits() != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
+        if (flagInfo_.disContinuousFlag) {
+            OP_LOGE(context_->GetNodeName(), "%s AscendC: DMA not support disContinuous input.",
+                paramInfo_.nodeType.c_str());
+            return ge::GRAPH_FAILED;
+        }
         featureFlagInfo_ = ConvAscendcFeatureFlag::IS_DMA_FLAG;
+        if (attrInfo_.groups > 1) {
+            flagInfo_.convGroupType = ConvGroupType::ORI_GROUP_CONV;
+        }
         return ge::GRAPH_SUCCESS;
     }
 
@@ -439,49 +446,14 @@ ge::graphStatus Conv2dBaseTiling::GetFeatureFlag()
     return ge::GRAPH_SUCCESS;
 }
 
-void Conv2dBaseTiling::SetBlockDimRes()
+void Conv2dBaseTiling::SetNumBlocksRes()
 {
-    blockDimRes.batchDim = tilingData_.conv2dRunInfo.get_batchDim();
-    blockDimRes.nDim = tilingData_.conv2dRunInfo.get_nDim();
-    blockDimRes.hoDim = tilingData_.conv2dRunInfo.get_hoDim();
-    blockDimRes.woDim = tilingData_.conv2dRunInfo.get_woDim();
-    blockDimRes.mDim = blockDimRes.hoDim;
-    blockDimRes.groupDim = tilingData_.conv2dRunInfo.get_groupDim();
-}
-
-// calculate total tilingdata
-ge::graphStatus Conv2dBaseTiling::DoOpTiling()
-{
-    PrintTilingInfo();
-    flagInfo_.useTilingCache = false;
-    flagInfo_.useTilingRepo = false;
-    if (GetTilingFromCache()) {
-        OP_LOGD(context_->GetNodeName(), "%s AscendC: get tiling from cached_tiling.", paramInfo_.nodeType.c_str());
-        flagInfo_.useTilingCache = true;
-    } else if (GetTilingFromRepo()) {
-        OP_LOGD(context_->GetNodeName(), "%s AscendC: get tiling from knowledge_tiling.", paramInfo_.nodeType.c_str());
-        flagInfo_.useTilingRepo = true;
-        if (AddTilingToCache()) {
-            OP_LOGD(context_->GetNodeName(), "%s AscendC: success to add repo tiling to cache", paramInfo_.nodeType.c_str());
-        }
-    }
-    if (flagInfo_.useTilingCache || flagInfo_.useTilingRepo) {
-        SetBlockDimRes();
-        if (SetTilingKey() != ge::GRAPH_SUCCESS) {
-            return ge::GRAPH_FAILED;
-        }
-        PrintOpTilingData();
-        PrintLibApiTilingData();
-        return ge::GRAPH_SUCCESS;
-    }
-    if (PrepareTiling() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    if (GetTilingFromFastTiling() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    PrintOpTilingData();
-    return ge::GRAPH_SUCCESS;
+    numBlocksRes.batchDim = tilingData_.conv2dRunInfo.get_batchDim();
+    numBlocksRes.nDim = tilingData_.conv2dRunInfo.get_nDim();
+    numBlocksRes.hoDim = tilingData_.conv2dRunInfo.get_hoDim();
+    numBlocksRes.woDim = tilingData_.conv2dRunInfo.get_woDim();
+    numBlocksRes.mDim = numBlocksRes.hoDim;
+    numBlocksRes.groupDim = tilingData_.conv2dRunInfo.get_groupDim();
 }
 
 // reset conv2d API's tilingdata
@@ -502,7 +474,45 @@ ge::graphStatus Conv2dBaseTiling::DoLibApiTiling()
         OP_LOGD(context_->GetNodeName(), "%s AscendC: success to add fast tiling to cache",
                 paramInfo_.nodeType.c_str());
     }
- 
+
+    return ge::GRAPH_SUCCESS;
+}
+
+// calculate total tilingdata
+ge::graphStatus Conv2dBaseTiling::DoOpTiling()
+{
+    PrintTilingInfo();
+    flagInfo_.useTilingCache = false;
+    flagInfo_.useTilingRepo = false;
+    if (GetTilingFromCache()) {
+        OP_LOGD(context_->GetNodeName(), "%s AscendC: get tiling from cached_tiling.", paramInfo_.nodeType.c_str());
+        flagInfo_.useTilingCache = true;
+    } else if (GetTilingFromRepo()) {
+        OP_LOGD(context_->GetNodeName(), "%s AscendC: get tiling from knowledge_tiling.", paramInfo_.nodeType.c_str());
+        flagInfo_.useTilingRepo = true;
+        if (AddTilingToCache()) {
+            OP_LOGD(context_->GetNodeName(), "%s AscendC: success to add repo tiling to cache", paramInfo_.nodeType.c_str());
+        }
+    }
+    if (CheckDisContinuousInstrLimits() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (flagInfo_.useTilingCache || flagInfo_.useTilingRepo) {
+        SetNumBlocksRes();
+        if (SetTilingKey() != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
+        PrintOpTilingData();
+        PrintLibApiTilingData();
+        return ge::GRAPH_SUCCESS;
+    }
+    if (PrepareTiling() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (GetTilingFromFastTiling() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    PrintOpTilingData();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -512,26 +522,26 @@ uint64_t Conv2dBaseTiling::GetTilingKey() const
     return tilingKey_;
 }
 
-ge::graphStatus Conv2dBaseTiling::GetWorkspaceSize()
-{
-    size_t* workspaces = context_->GetWorkspaceSizes(1);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = MIN_WORKSPACE_SIZE;
-
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus Conv2dBaseTiling::PostTiling()
 {
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(),
         context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     if (flagInfo_.mSplitModeFlag) {
-        context_->SetBlockDim(blockDimRes.batchDim * blockDimRes.mDim * blockDimRes.nDim * blockDimRes.groupDim);
+        context_->SetBlockDim(numBlocksRes.batchDim * numBlocksRes.mDim * numBlocksRes.nDim * numBlocksRes.groupDim);
     } else {
-        context_->SetBlockDim(blockDimRes.batchDim * blockDimRes.nDim * blockDimRes.hoDim * blockDimRes.woDim *
-                              blockDimRes.groupDim);
+        context_->SetBlockDim(numBlocksRes.batchDim * numBlocksRes.nDim * numBlocksRes.hoDim * numBlocksRes.woDim *
+                              numBlocksRes.groupDim);
     }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus Conv2dBaseTiling::GetWorkspaceSize()
+{
+    size_t* workspaces = context_->GetWorkspaceSizes(1);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    workspaces[0] = MIN_WORKSPACE_SIZE;
+
     return ge::GRAPH_SUCCESS;
 }
 }

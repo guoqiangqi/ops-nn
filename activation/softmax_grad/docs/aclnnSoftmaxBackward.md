@@ -1,17 +1,24 @@
 # aclnnSoftmaxBackward
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/softmax_grad)
+
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                     |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √     |
+| <term>Atlas 200I/500 A2 推理产品</term>                     |    ×     |
+| <term>Atlas 推理系列产品 </term>                            |    √     |
+| <term>Atlas 训练系列产品</term>                             |    √     |
 
 ## 功能说明
 
-- 算子功能：完成[softmax](../../softmax_v2/docs/aclnnSoftmax.md)的反向传播。
+- 接口功能：完成[softmax](../../softmax_v2/docs/aclnnSoftmax.md)的反向传播。
 - 计算公式：对于Softmax函数的求导，可以使用以下公式：
   out（输入梯度值）和gradOutput（上一层输出梯度）、output（Softmax正向输出）的关系可表示如下：
+
   $$
   out = gradOutput \cdot output - sum(gradOutput \cdot output)\cdot output
   $$
@@ -19,6 +26,7 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnSoftmaxBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSoftmaxBackward”接口执行计算。
+
 ```Cpp
 aclnnStatus aclnnSoftmaxBackwardGetWorkspaceSize(
   const aclTensor *gradOutput,
@@ -41,14 +49,14 @@ aclnnStatus aclnnSoftmaxBackward(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1310px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1410px"><colgroup>
+  <col style="width: 271px">
   <col style="width: 115px">
   <col style="width: 200px">
-  <col style="width: 230px">
+  <col style="width: 260px">
   <col style="width: 177px">
   <col style="width: 104px">
-  <col style="width: 238px">
+  <col style="width: 138px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -64,7 +72,7 @@ aclnnStatus aclnnSoftmaxBackward(
     </tr></thead>
   <tbody>
     <tr>
-      <td>gradOutput</td>
+      <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
       <td>反向传播的梯度值，即上一层的输出梯度。公式中的gradOutput。</td>
       <td>支持空Tensor。</td>
@@ -74,7 +82,7 @@ aclnnStatus aclnnSoftmaxBackward(
       <td>√</td>
     </tr>
     <tr>
-      <td>output</td>
+      <td>output（aclTensor*）</td>
       <td>输入</td>
       <td>Softmax函数的输出值，公式中的output。</td>
       <td><ul><li>支持空Tensor。</li><li>shape和数据类型需要与gradOutput保持一致。</li></ul></td>
@@ -83,28 +91,28 @@ aclnnStatus aclnnSoftmaxBackward(
       <td>0-8</td>
       <td>√</td>
     </tr>
-      <tr>
-      <td>dim</td>
+    <tr>
+      <td>dim（int64_t）</td>
       <td>输入</td>
       <td>Softmax函数的维度。</td>
       <td>-</td>
-      <td>INT64</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>√</td>
     </tr>
       <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>函数的输出是输入的梯度值。</td>
-      <td><ul><li>对输入进行求导后的结果，支持多种数据类型，不需要额外申请空间，其他数据类型通过自动cast能力支持，但会额外申请空间。</li><li>shape需要与gradOutput保持一致。</li></ul></td>
+      <td><ul><li>对输入进行求导后的结果，支持多种数据类型，不需要额外申请空间，其他数据类型（FP64、COMPLEX64等）通过自动cast能力支持，但会额外申请空间。</li><li>shape需要与gradOutput保持一致。</li></ul></td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
       <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -114,7 +122,7 @@ aclnnStatus aclnnSoftmaxBackward(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -126,12 +134,12 @@ aclnnStatus aclnnSoftmaxBackward(
     </tbody>
   </table>
 
-
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -165,7 +173,6 @@ aclnnStatus aclnnSoftmaxBackward(
       <td>gradOutput、output、out的shape不一致。</td>
     </tr>
   </tbody></table>
-
 
 ## aclnnSoftmaxBackward
 
@@ -212,11 +219,13 @@ aclnnStatus aclnnSoftmaxBackward(
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnSoftmaxBackward默认确定性实现。
 
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>
@@ -358,4 +367,3 @@ int main() {
   return 0;
 }
 ```
-

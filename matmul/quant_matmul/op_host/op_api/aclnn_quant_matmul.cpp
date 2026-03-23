@@ -26,7 +26,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "level0/dot.h"
 #include "level0/fill.h"
-#include "matmul/mat_mul_v3/op_host/op_api/matmul.h"
+#include "matmul/common/op_host/op_api/matmul.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/transdata.h"
 #include "level0/unsqueeze.h"
@@ -57,18 +57,6 @@ static const size_t ALIGN_NUM = 16;
 static const uint64_t INPUT_DIM_MIN_VALUE = 2;
 static constexpr int64_t OUTPUT_INFER_FAIL = -1;
 static const int PENULTIMATE_DIM = 2;
-
-inline static void FirstPrint(bool& isFirstToPrint, const char* interfaceName, bool isExecutorInferface)
-{
-    if (isFirstToPrint) {
-        if (isExecutorInferface) {
-            OP_LOGW("%s is deprecated, use aclnnQuantMatmulV4 instead", interfaceName);
-        } else {
-            OP_LOGW("%s is deprecated, use aclnnQuantMatmulV4GetWorkspaceSize instead", interfaceName);
-        }
-        isFirstToPrint = false;
-    }
-}
 
 inline static bool IsFormatSupport(const aclTensor* input, const std::string& inputName)
 {
@@ -306,7 +294,8 @@ static bool CheckShapeValidV2(
     auto n = x2->GetViewShape().GetDim(x2Dims - nIndex);
     auto t = deqScale->GetViewShape().GetDim(0);
     OP_LOGD("n is %ld, deqScale shape is %ld, transA: %d, transB: %d", n, t, adjX1, adjX2);
-    if ((n + ALIGN_NUM - 1) / ALIGN_NUM * ALIGN_NUM != t) {
+    if ((n + static_cast<int64_t>(ALIGN_NUM) - 1) / static_cast<int64_t>(ALIGN_NUM) * static_cast<int64_t>(ALIGN_NUM) !=
+        t) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "deqScale shape %s is invalid.",
             op::ToString(deqScale->GetViewShape()).GetString());
@@ -366,11 +355,9 @@ inline static aclnnStatus CheckParamsV2(
 }
 
 static const aclTensor* ProcessEmptyTensor(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* out, aclOpExecutor* executor)
+    const aclTensor* x1, const aclTensor* bias, const aclTensor* out, aclOpExecutor* executor)
 {
     // 获取shape信息
-    op::Shape x1Shape = x1->GetViewShape();
-    op::Shape x2Shape = x2->GetViewShape();
     op::Shape outShape = out->GetViewShape();
     auto output = executor->AllocTensor(outShape, x1->GetDataType());
     OP_CHECK(!output->IsEmpty(), OP_LOGI("Return an empty tensor without actually doing allocation"), return output);
@@ -393,7 +380,7 @@ static const aclTensor* BuildQuantMatMulGraph(
 {
     // 空tensor 处理
     if (x1->IsEmpty() || x2->IsEmpty()) {
-        auto emptyOut = ProcessEmptyTensor(x1, x2, bias, out, executor);
+        auto emptyOut = ProcessEmptyTensor(x1, bias, out, executor);
         CHECK_RET(emptyOut != nullptr, nullptr);
         return emptyOut;
     }
@@ -411,8 +398,7 @@ aclnnStatus aclnnQuantMatmulGetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, float deqScale, aclTensor* out,
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    static bool isFirstToPrint = true;
-    FirstPrint(isFirstToPrint, "aclnnQuantMatmulGetWorkspaceSize", false);
+    DEPRECATED_API_WARN_ONCE("aclnnQuantMatmulGetWorkspaceSize", "December 2026", "aclnnQuantMatmulV5GetWorkspaceSize");
     L2_DFX_PHASE_1(aclnnQuantMatmul, DFX_IN(x1, x2, bias, deqScale), DFX_OUT(out));
 
     // 固定写法，创建OpExecutor
@@ -462,8 +448,7 @@ aclnnStatus aclnnQuantMatmulGetWorkspaceSize(
 
 aclnnStatus aclnnQuantMatmul(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
 {
-    static bool isFirstToPrint = true;
-    FirstPrint(isFirstToPrint, "aclnnQuantMatmul", true);
+    DEPRECATED_API_WARN_ONCE("aclnnQuantMatmul", "December 2026", "aclnnQuantMatmulV5");
     L2_DFX_PHASE_2(aclnnQuantMatmul);
     // 固定写法，调用框架能力，完成计算
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
@@ -473,8 +458,7 @@ aclnnStatus aclnnQuantMatmulV2GetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* deqScale, bool adjX1, bool adjX2,
     aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    static bool isFirstToPrint = true;
-    FirstPrint(isFirstToPrint, "aclnnQuantMatmulV2GetWorkspaceSize", false);
+    DEPRECATED_API_WARN_ONCE("aclnnQuantMatmulV2GetWorkspaceSize", "December 2026", "aclnnQuantMatmulV5GetWorkspaceSize");
     L2_DFX_PHASE_1(aclnnQuantMatmulV2, DFX_IN(x1, x2, bias, deqScale, adjX1, adjX2), DFX_OUT(out));
 
     // 固定写法，创建OpExecutor
@@ -518,8 +502,7 @@ aclnnStatus aclnnQuantMatmulV2GetWorkspaceSize(
 aclnnStatus aclnnQuantMatmulV2(
     void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
 {
-    static bool isFirstToPrint = true;
-    FirstPrint(isFirstToPrint, "aclnnQuantMatmulV2", true);
+    DEPRECATED_API_WARN_ONCE("aclnnQuantMatmulV2", "December 2026", "aclnnQuantMatmulV5");
     L2_DFX_PHASE_2(aclnnQuantMatmulV2);
     // 固定写法，调用框架能力，完成计算
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);

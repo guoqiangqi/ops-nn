@@ -234,12 +234,18 @@ ge::graphStatus RIGDavidTilingImpl::DoTiling(gert::TilingContext* context)
 
     context_->SetBlockDim(realCoreNum_);
 
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(0, 0, 0, templateNum_);
-
+    repeatInterleaveGradTilingKey key;
+    uint64_t tilingKey;
+    GEN_REDUCE_TILING_KEY(tilingKey, key.ReduceTiling, templateNum_);
     context_->SetTilingKey(tilingKey);
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = templateNum_ == RIG::BLOCK_SPLIT_R ? RIG_WORKSPACE_SIZE + WORKSPACE_SIZE_EXT : RIG_WORKSPACE_SIZE;
+    if (templateNum_ == RIG::BLOCK_SPLIT_R) {
+        OP_CHECK_IF(context_->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context_->GetNodeName(), "Fail to set schedulemode."),
+                    return ge::GRAPH_FAILED);
+    }
 
     OP_LOGD(context_->GetNodeName(), "Exit RIGDavidTilingImpl DoTiling");
     return ge::GRAPH_SUCCESS;

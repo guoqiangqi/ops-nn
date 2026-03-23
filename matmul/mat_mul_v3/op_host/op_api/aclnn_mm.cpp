@@ -11,6 +11,7 @@
 
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/cast.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "opdev/op_dfx.h"
@@ -50,20 +51,20 @@ static inline bool CheckNotNull(const aclTensor* self, const aclTensor* mat2, co
 
 static inline bool CheckKEqual1Support(void)
 {
-    return GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-           GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93;
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    return (npuArch == NpuArch::DAV_2201);
 }
 
-static inline bool CheckSocVersionIsSupportBf16(void)
+static inline bool CheckNpuArchIsSupportBf16(void)
 {
-    return GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E &&
-           GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B;
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
 }
 
 static bool CheckDtypeValid(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType)
 {
-    bool bf16flag = CheckSocVersionIsSupportBf16();
+    bool bf16flag = CheckNpuArchIsSupportBf16();
     if (bf16flag) {
         OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST, return false);
         OP_CHECK_DTYPE_NOT_SUPPORT(mat2, DTYPE_SUPPORT_LIST, return false);
@@ -101,23 +102,6 @@ static bool CheckDtypeValid(
             op::ToString(self->GetDataType()).GetString(), op::ToString(mat2->GetDataType()).GetString());
     }
     return true;
-}
-
-static void UpdateCubeMathType(const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t& cubeMathType)
-{
-    if (self->GetDataType() == op::DataType::DT_FLOAT16 && out->GetDataType() == op::DataType::DT_FLOAT) {
-        bool ndNdNd =
-            (self->GetStorageFormat() == op::Format::FORMAT_ND && mat2->GetStorageFormat() == op::Format::FORMAT_ND &&
-             out->GetStorageFormat() == op::Format::FORMAT_ND);
-        bool nzNzNz =
-            (self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ &&
-             mat2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ &&
-             out->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ);
-        if (ndNdNd || nzNzNz) {
-            OP_LOGI("Set cubeMathType for fp16 in fp32 out: %d, ori: %d", FP16FP32_KEEP_DTYPE, cubeMathType);
-            cubeMathType = FP16FP32_KEEP_DTYPE;
-        }
-    }
 }
 
 inline static bool CheckOutputDtypeValid(const aclTensor* self, const aclTensor* mat2, const aclTensor* out)
@@ -175,6 +159,26 @@ static bool CheckOutputShapeValid(const aclTensor* self, const aclTensor* mat2, 
     return true;
 }
 
+inline static aclnnStatus CheckMmInputParams(
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType)
+{
+    // 1. 检查参数是否为空指针
+    CHECK_RET(CheckNotNull(self, mat2, out), ACLNN_ERR_PARAM_NULLPTR);
+
+    // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验。
+    auto archRule = NpuArchMatMulRule::getInstance();
+    CHECK_RET(archRule != nullptr, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(archRule -> CheckInput(self, mat2, nullptr, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+
+    // 3. 检查Shape是否支持
+    CHECK_RET(CheckShapeValid(self, mat2), ACLNN_ERR_PARAM_INVALID);
+
+    // 4. 检查OutputShape是否支持
+    CHECK_RET(CheckOutputShapeValid(self, mat2, out), ACLNN_ERR_PARAM_INVALID);
+
+    return ACLNN_SUCCESS;
+}
+
 inline static aclnnStatus CheckParam(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType)
 {
@@ -194,6 +198,30 @@ inline static aclnnStatus CheckParam(
     CHECK_RET(CheckMathType(self, mat2, cubeMathType), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
+
+
+static const aclTensor* MatmulProcess(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, MmOpInfo& mmOpInfo, aclOpExecutor* executor)
+{
+    return MatmulCommonProcess (mat1, mat2, nullptr, out, cubeMathType, mmOpInfo, executor, false);
+}
+
+class MmMatMulGraph : public Ops::NN::MatmulGraphImpl{
+public:
+    using MatmulGraphImpl::MatmulGraphImpl;
+
+    aclnnStatus Impl() override{
+        // 执行 Matmul: out = matA @ matB
+        const aclTensor* out = MatmulProcess(matA, matB, output, cubeMathType, opInfo, executor);
+        CHECK_RET(out != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        convOut = out;
+        return ACLNN_SUCCESS;
+    };
+
+    ~MmMatMulGraph() override = default;
+};
+
+
 } // namespace
 
 aclnnStatus aclnnMmGetWorkspaceSize(
@@ -201,32 +229,33 @@ aclnnStatus aclnnMmGetWorkspaceSize(
     aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnMm, DFX_IN(self, mat2, cubeMathType), DFX_OUT(out));
-    // 固定写法，创建OpExecutor
-    auto unique_executor = CREATE_EXECUTOR();
-    CHECK_RET(unique_executor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 入参检查
-    auto ret = CheckParam(self, mat2, out, cubeMathType);
+    auto ret = CheckMmInputParams(self, mat2, out, cubeMathType);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // mm/bmm
-    UpdateCubeMathType(self, mat2, out, cubeMathType);
-    auto matmulOut = ExecMmOp(self, mat2, cubeMathType, unique_executor.get());
-    CHECK_RET(matmulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // 固定写法，创建OpExecutor
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    if (matmulOut->IsEmpty()) {
-        // 当输出为空tensor的场景，空tensor处理
+    // 空tensor处理
+    if (out -> IsEmpty() && (self->IsEmpty() || mat2->IsEmpty())) {
+        OP_LOGI("Returning an empty tensor without actually doing calculation.");
         *workspaceSize = 0UL;
-        unique_executor.ReleaseTo(executor);
+        uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
 
-    auto viewCopyResult = l0op::ViewCopy(matmulOut, out, unique_executor.get());
-    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // 构建matmul计算图
+    auto matmulGraph = std::make_shared<MmMatMulGraph>(self, mat2, out, cubeMathType, uniqueExecutor.get());
+
+    // 执行计算图
+    auto executeStatus = matmulGraph -> Execute();
+    CHECK_RET(executeStatus == ACLNN_SUCCESS, executeStatus);
 
     // 获取workspace
-    *workspaceSize = unique_executor->GetWorkspaceSize();
-    unique_executor.ReleaseTo(executor);
+    *workspaceSize = uniqueExecutor -> GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor);
 
     return ACLNN_SUCCESS;
 }

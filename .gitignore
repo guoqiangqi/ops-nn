@@ -11,6 +11,7 @@ dist/
 *.egg-info/
 *.egg
 *.whl
+/third_party
 
 # vim cache
 *.swp
@@ -50,7 +51,6 @@ cmake-build-release
 *.tmp
 *.temp
 
-
 # UT report file
 ut_report.txt
 
@@ -58,8 +58,13 @@ ut_report.txt
 ascend_download
 
 # makeself
-# makeself
+makeself
 
 # tbetoolkits log files
 tbetoolkits-*.log
 *_result.csv
+
+# local build package
+single/
+scripts/ci/tmp/
+pr_filelist.txt

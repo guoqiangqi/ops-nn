@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -33,16 +33,13 @@
 
 using namespace Ops::NN;
 using namespace op;
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 #define MATRIX_DIM 2
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<DataType> addmvDtypeSupportList = {
-    DataType::DT_FLOAT, DataType::DT_INT32, DataType::DT_INT64,  DataType::DT_FLOAT16, DataType::DT_INT16,
+    DataType::DT_FLOAT, DataType::DT_INT32, DataType::DT_INT64,  DataType::DT_FLOAT16, DataType::DT_BF16, DataType::DT_INT16,
     DataType::DT_INT8,  DataType::DT_UINT8, DataType::DT_DOUBLE, DataType::DT_BOOL};
-static const std::initializer_list<DataType> matmulDtypeSupportList = {DataType::DT_FLOAT, DataType::DT_FLOAT16};
+static const std::initializer_list<DataType> matmulDtypeSupportList = {DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
 
 static bool CheckNotNull(
     const aclTensor* self, const aclTensor* mat, const aclTensor* vec, const aclScalar* alpha, const aclScalar* beta,
@@ -108,21 +105,27 @@ static bool CheckPromoteType(
     }
 
     // 检查alpha和mat/vec能否做数据类型推导
-    DataType promoteType2 = PromoteType(alpha->GetDataType(), promoteType);
-    if (promoteType2 == DataType::DT_UNDEFINED) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Alpha dtype %s and Mat/Vec dtype %s can not promote dtype.",
-            ToString(alpha->GetDataType()).GetString(), ToString(promoteType).GetString());
-        return false;
+    DataType promoteType2 = promoteType;
+    if (std::abs(alpha->ToFloat() - 1.0f) > std::numeric_limits<float>::epsilon()) {
+        promoteType2 = PromoteType(alpha->GetDataType(), promoteType);
+        if (promoteType2 == DataType::DT_UNDEFINED) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "Alpha dtype %s and Mat/Vec dtype %s can not promote dtype.",
+                ToString(alpha->GetDataType()).GetString(), ToString(promoteType).GetString());
+            return false;
+        }
     }
 
     // 检查self和beta能否做数据类型推导
-    DataType promoteType3 = PromoteType(beta->GetDataType(), self->GetDataType());
-    if (promoteType3 == DataType::DT_UNDEFINED) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Self dtype %s and Beta dtype %s can not promote dtype.",
-            ToString(self->GetDataType()).GetString(), ToString(beta->GetDataType()).GetString());
-        return false;
+    DataType promoteType3 = self->GetDataType();
+    if (std::abs(beta->ToFloat() - 1.0f) > std::numeric_limits<float>::epsilon()) {
+        promoteType3 = PromoteType(beta->GetDataType(), self->GetDataType());
+        if (promoteType3 == DataType::DT_UNDEFINED) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "Self dtype %s and Beta dtype %s can not promote dtype.",
+                ToString(self->GetDataType()).GetString(), ToString(beta->GetDataType()).GetString());
+            return false;
+        }
     }
 
     // 检查self和promote_type能否做数据类型推导
@@ -393,7 +396,3 @@ aclnnStatus aclnnAddmv(void* workspace, uint64_t workspaceSize, aclOpExecutor* e
     // 调用框架能力，完成计算
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
-
-#ifdef __cplusplus
-}
-#endif

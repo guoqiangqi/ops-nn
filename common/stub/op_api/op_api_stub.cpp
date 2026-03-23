@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -29,7 +29,6 @@
 #include "level0/avgpool_update.h"
 #include "level0/avgpool_v2.h"
 #include "level0/axpy.h"
-#include "level0/batch_matmul_v2tov3.h"
 #include "level0/batch_norm_backward.h"
 #include "level0/broadcast_to.h"
 #include "level0/concat.h"
@@ -39,6 +38,7 @@
 #include "level0/dot.h"
 #include "level0/dsa_random_uniform.h"
 #include "level0/equal.h"
+#include "level0/exp.h"
 #include "level0/expand.h"
 #include "level0/fault_injection.h"
 #include "level0/fill.h"
@@ -51,12 +51,12 @@
 #include "level0/index_put_with_sort_v2.h"
 #include "level0/inplace_index_add.h"
 #include "level0/less.h"
+#include "level0/log.h"
 #include "level0/logical_and.h"
 #include "level0/logical_or.h"
 #include "level0/lp_norm_reduce_v2.h"
 #include "level0/lp_norm_update_v2.h"
 #include "level0/masked_fill.h"
-#include "level0/matmul_v2tov3.h"
 #include "level0/max_pool_grad_with_argmax_v1.h"
 #include "level0/max_pool_grad_with_argmax_v3.h"
 #include "level0/max_pool_with_argmax_v1.h"
@@ -325,6 +325,16 @@ const aclTensor* ReduceAny(const aclTensor* self, const aclIntArray* /*dim*/, bo
     return self;
 }
 
+const aclTensor *Log(const aclTensor *self, const float /*base*/, const float /*scale*/, const float /*shift*/, aclOpExecutor* /*executor*/)
+{
+    return self;
+}
+
+const aclTensor* Exp(const aclTensor* self, aclOpExecutor* /*executor*/)
+{
+    return self;
+}
+
 const aclTensor *LogicalAnd(const aclTensor *self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
 {
     return self;
@@ -357,7 +367,7 @@ const aclTensor* SqueezeNd(const aclTensor* x, int64_t /*dim*/, aclOpExecutor* /
 const std::tuple<const aclTensor*, const aclTensor*> MaxPool3DWithArgmaxV2Ncdhw(
     const aclTensor* /*self*/, const aclIntArray* /*kernelSize*/, const aclIntArray* /*stride*/,
     const aclIntArray* /*padding*/, const aclIntArray* /*dilation*/, bool /*ceilMode*/, std::string /*dataFormat*/,
-    aclOpExecutor* /*executor*/)
+    aclOpExecutor* /*executor*/, op::DataType /*indicesDtype*/)
 {
     return std::make_tuple(nullptr, nullptr);
 }
@@ -400,21 +410,6 @@ const aclTensor* ReduceMeanWithCount(
 const aclTensor* Rsqrt(const aclTensor* self, aclOpExecutor* /*executor*/)
 {
     return self;
-}
-
-__attribute__((weak)) bool MmCheckHitV3Shape(const aclTensor* /*x1*/, const aclTensor* /*x2*/,
-                                             const aclTensor* /*bias*/, const bool /*transposeX1*/,
-                                             const bool /*transposeX2*/, op::Format /*mat2_format*/,
-                                             bool /*supportSplitK*/)
-{
-    return false;
-}
-
-__attribute__((weak)) bool BmmCheckHitV3Shape(const aclTensor* /*x1*/, const aclTensor* /*x2*/,
-                                              const aclTensor* /*bias*/, const bool /*adjX1*/, const bool /*adjX2*/,
-                                              op::Format /*self_format*/, op::Format /*mat2_format*/, const bool /*enableFp16Bf16InFp32Out*/)
-{
-    return false;
 }
 
 const aclTensor* OnesLike(const aclTensor* self, aclOpExecutor* /*executor*/)

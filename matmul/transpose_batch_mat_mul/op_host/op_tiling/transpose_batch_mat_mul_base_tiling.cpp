@@ -15,7 +15,7 @@
 #include "transpose_batch_mat_mul_base_tiling.h"
 #include "util/math_util.h"
 #include "log/log.h"
-#include "tiling_base/tiling_key.h"
+#include "op_host/tiling_key.h"
 #include "error_util.h"
 #include "op_cache_tiling.h"
 #include "runtime_kb_api.h"
@@ -37,6 +37,7 @@ constexpr size_t KA_IDX = 2;
 constexpr size_t KB_IDX = 1;
 constexpr size_t N_IDX = 2;
 constexpr size_t BIAS_IDX = 2;
+constexpr size_t SCALE_IDX = 3;
 constexpr uint64_t BLOCK_CUBE = 16;
 constexpr uint64_t NO_BATCH_SHAPE_DIM = 2;
 constexpr uint64_t ONE_BATCH_SHAPE_DIM = 3;
@@ -47,11 +48,17 @@ constexpr uint64_t DEFAULT_SIZE = 32;
 constexpr uint64_t NUM_TWO = 2;
 constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128;
 constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256;
+constexpr int64_t kSupportedInnerAxis = 65536;
 }  // namespace
 
 
 namespace optiling {
 namespace transpose_batch_mat_mul {
+template <typename T>
+T GetAlignNumWithDataType(T size, ge::DataType dtype) {
+    return size / static_cast<T>(ge::GetSizeByDataType(dtype));
+}
+
 static inline uint64_t LastPower2(uint64_t n)
 {
     n |= n >> 1; // 前2位为1
@@ -227,10 +234,80 @@ static void TuneBaseMKN(matmul_v3::MatmulV3RunInfo &runInfo,
     OP_LOGD(args.opName, "after DoCommonTiling baseM, baseN, baseK[%lu, %lu, %lu]", baseM, baseN, baseK);
 }
 
+void TransposeBatchMatMulBaseTiling::ResetBasicBlock(uint64_t tempBaseM, uint64_t tempBaseN)
+{
+    OP_TILING_CHECK(tempBaseM == 0 && tempBaseN == 0,
+                    OP_LOGW(args_.opName, "tempBaseM == 0 && tempBaseN == 0 is invalid"), return);
+    uint64_t baseKAlignNum =
+        (!args_.isATrans && args_.isBTrans) ? GetAlignNumWithDataType(BASIC_BLOCK_SIZE_256, args_.aType) : BLOCK_CUBE;
+    uint64_t kValueAlign = ops::CeilAlign(static_cast<uint64_t>(args_.kValue), baseKAlignNum);
+    uint64_t maxBaseK =
+        GetAlignNumWithDataType(compileInfo_.l0ASize / NUM_TWO, args_.aType) / std::max(tempBaseM, tempBaseN);
+    if (maxBaseK >= baseKAlignNum) {
+        runInfo_.baseM = tempBaseM;
+        runInfo_.baseN = tempBaseN;
+        maxBaseK = ops::FloorAlign(maxBaseK, baseKAlignNum);
+        runInfo_.baseK = std::min(kValueAlign, maxBaseK);
+    }
+}
+
+void TransposeBatchMatMulBaseTiling::BaseLoadBalance()
+{
+    uint64_t baseMAlignNum = args_.isATrans ? GetAlignNumWithDataType(BASIC_BLOCK_SIZE_256, args_.aType) :
+                                BLOCK_CUBE;
+    uint64_t baseNAlignNum = !args_.isBTrans ? GetAlignNumWithDataType(BASIC_BLOCK_SIZE_256, args_.aType) :
+                                BLOCK_CUBE;
+    uint64_t mMaxTile = ops::CeilDiv(args_.mValue, baseMAlignNum);
+    uint64_t nMaxTile = ops::CeilDiv(args_.nValue, baseNAlignNum);
+    uint64_t tempBaseM = runInfo_.baseM;
+    uint64_t tempBaseN = runInfo_.baseN;
+    uint64_t coreNumMN = compileInfo_.aicNum / batchInfo_.batchC;
+    if (mMaxTile * nMaxTile >= coreNumMN || (!args_.isATrans && args_.isBTrans)) {
+        uint64_t mCore = ops::CeilDiv(args_.mValue, runInfo_.baseM);
+        uint64_t nCore = ops::CeilDiv(args_.nValue, runInfo_.baseN);
+        if (mMaxTile < nMaxTile || (mMaxTile == nMaxTile && baseNAlignNum == BLOCK_CUBE)) {
+            tempBaseM = ops::CeilAlign(ops::CeilDiv(args_.mValue, mCore), baseMAlignNum);
+            mCore = ops::CeilDiv(args_.mValue, tempBaseM);
+            nCore = ops::FloorDiv(coreNumMN, mCore);
+            tempBaseN = ops::CeilAlign(ops::CeilDiv(args_.nValue, nCore), baseNAlignNum);
+        } else {
+            tempBaseN = ops::CeilAlign(ops::CeilDiv(args_.nValue, nCore), baseNAlignNum);
+            nCore = ops::CeilDiv(args_.nValue, tempBaseN);
+            mCore = ops::FloorDiv(coreNumMN, nCore);
+            tempBaseM = ops::CeilAlign(ops::CeilDiv(args_.mValue, mCore), baseMAlignNum);
+        }
+
+        while (tempBaseN >= tempBaseM * NUM_TWO && nCore < coreNumMN / NUM_TWO &&
+            tempBaseN != baseNAlignNum) {
+            nCore *= NUM_TWO;
+            mCore = ops::FloorDiv(coreNumMN, nCore);
+            tempBaseM = ops::CeilAlign(ops::CeilDiv(args_.mValue, mCore), baseMAlignNum);
+            tempBaseN = ops::CeilAlign(ops::CeilDiv(args_.nValue, nCore), baseNAlignNum);
+            mCore = ops::CeilDiv(args_.mValue, static_cast<uint64_t>(tempBaseM));
+            nCore = ops::CeilDiv(args_.nValue, static_cast<uint64_t>(tempBaseN));
+        }
+
+        while (tempBaseM >= tempBaseN * NUM_TWO && mCore < coreNumMN / NUM_TWO &&
+            tempBaseM != baseMAlignNum) {
+            mCore *= NUM_TWO;
+            nCore = ops::FloorDiv(coreNumMN, mCore);
+            tempBaseM = ops::CeilAlign(ops::CeilDiv(args_.mValue, mCore), baseMAlignNum);
+            tempBaseN = ops::CeilAlign(ops::CeilDiv(args_.nValue, nCore), baseNAlignNum);
+            mCore = ops::CeilDiv(args_.mValue, static_cast<uint64_t>(tempBaseM));
+            nCore = ops::CeilDiv(args_.nValue, static_cast<uint64_t>(tempBaseN));
+        }
+        ResetBasicBlock(tempBaseM, tempBaseN);
+    }
+}
 
 void TransposeBatchMatMulBaseTiling::DoCommonTiling()
 {
     TuneBaseMKN(runInfo_, args_, cBatchDimAll_, compileInfo_.aicNum);
+    uint64_t mCnt = ops::CeilDiv(args_.mValue, runInfo_.baseM);
+    uint64_t nCnt = ops::CeilDiv(args_.nValue, runInfo_.baseN);
+    if (mCnt * nCnt * batchInfo_.batchC < compileInfo_.aicNum) {
+        BaseLoadBalance();
+    }
     uint64_t baseM = runInfo_.baseM;
     uint64_t baseN = runInfo_.baseN;
     uint64_t baseK = runInfo_.baseK;
@@ -306,13 +383,14 @@ bool TransposeBatchMatMulBaseTiling::CheckBMMTilingDataIsVaild() const {
 }
 
 ge::graphStatus TransposeBatchMatMulBaseTiling::PostTiling()
-{   
+{
     size_t tilingDataSize = sizeof(TBMMTilingData);
     OP_TILING_CHECK(tilingDataSize % sizeof(uint64_t) != 0,
                     OP_LOGE(args_.opName, "tiling data size[%zu] is not aligned to 8", tilingDataSize),
                     return ge::GRAPH_FAILED);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), reinterpret_cast<void *>(&tbmmTilingData_), tilingDataSize);
+    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+        reinterpret_cast<void *>(&tbmmTilingData_), tilingDataSize);
     if (ret != EOK){
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
@@ -347,6 +425,12 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::CheckArgs()
     if (context_->GetOptionalInputShape(2)!= nullptr) { // bias是第2入参
         args_.hasBias = true;
     }
+    auto* shape_scale = context_->GetOptionalInputShape(SCALE_IDX);
+    if (shape_scale != nullptr) {
+        OP_TILING_CHECK(shape_scale->GetShape().GetDim(0) >= kSupportedInnerAxis,
+                        CUBE_INNER_ERR_REPORT(args_.opName, "batch mul n should be less than 65536."),
+                        return ge::GRAPH_FAILED);
+    }
     if (attrs->GetAttrNum() >= ATTR_NUM) {
         OPS_CHECK_NULL_WITH_CONTEXT(context_,
                                     attrs->GetAttrPointer<bool>(ATTR_NUM - 2));  // 检查倒数第2个属性
@@ -358,9 +442,12 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::CheckArgs()
 
 static inline void GetFormat(const gert::TilingContext &context, optiling::matmul_v3::MatmulV3Args &args)
 {
-    args.aFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetInputDesc(0)->GetStorageFormat()));
-    args.bFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetInputDesc(1)->GetStorageFormat()));
-    args.outFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetOutputDesc(0)->GetStorageFormat()));
+    ge::Format formatA = static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetInputDesc(0)->GetStorageFormat()));
+    ge::Format formatB = static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetInputDesc(1)->GetStorageFormat()));
+    ge::Format formatOut = static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetOutputDesc(0)->GetStorageFormat()));
+    args.aFormat = (formatA != ge::FORMAT_FRACTAL_NZ) ? ge::FORMAT_ND : formatA;
+    args.bFormat = (formatB != ge::FORMAT_FRACTAL_NZ) ? ge::FORMAT_ND : formatB;
+    args.outFormat = (formatOut != ge::FORMAT_FRACTAL_NZ) ? ge::FORMAT_ND : formatOut;
 }
 
 static inline void GetDtype(const gert::TilingContext &context, optiling::matmul_v3::MatmulV3Args &args)
@@ -384,9 +471,12 @@ static ge::graphStatus OpSpecificCheck(const optiling::matmul_v3::MatmulV3Args &
 {
     // format check
     OP_TILING_CHECK(
-        (args.aFormat == ge::FORMAT_FRACTAL_NZ) || (args.bFormat == ge::FORMAT_FRACTAL_NZ) || (args.outFormat == ge::FORMAT_FRACTAL_NZ),
+        (args.aFormat == ge::FORMAT_FRACTAL_NZ) || (args.outFormat == ge::FORMAT_FRACTAL_NZ),
         CUBE_INNER_ERR_REPORT(args.opName, "invalid input/output format"), return ge::GRAPH_FAILED);
 
+    OP_TILING_CHECK(
+        (args.bFormat == ge::FORMAT_FRACTAL_NZ) && args.hasBias,
+        CUBE_INNER_ERR_REPORT(args.opName, "Not support weightNZ, when has bias."), return ge::GRAPH_FAILED);
     // dtype check
     std::vector<ge::DataType> dtype = {args.aType, args.bType, args.cType};
     if (args.hasBias) {
@@ -432,7 +522,8 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::GetShapeMKN(const gert::Shape &a
         n = bShape[bPerm[N_IDX]];
         args_.isBTrans = bPerm[KB_IDX] > bPerm[N_IDX];
     }
-    OP_TILING_CHECK(kA != kB, CUBE_INNER_ERR_REPORT(args_.opName, "unequal input kDim values"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(kA != kB,
+        CUBE_INNER_ERR_REPORT(args_.opName, "unequal input kDim values"), return ge::GRAPH_FAILED);
 
     auto isValidDimValue = [](int64_t dim) -> bool { return (dim > 0) && (dim <= INT32_MAX); };
     if (!isValidDimValue(m) || !isValidDimValue(kA) || !isValidDimValue(n)) {
@@ -521,12 +612,10 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::GetShape()
     }
     OP_LOGI(args_.opName, "transA: %lu, transB: %lu", transA_, transB_);
 
-    uint64_t dtypeSize = GetSizeByDataType(args_.aType);
     uint64_t input_batch = batchInfo_.batchC;
     uint64_t input_k = args_.kValue;
     uint64_t input_n = args_.nValue;
-    uint64_t alignLen = 256UL / dtypeSize;
-    bool support_k_n = (input_k % alignLen == 0UL) && (input_n % alignLen == 0UL);
+    bool support_k_n = (input_k % BLOCK_CUBE == 0UL) && (input_n % BLOCK_CUBE == 0UL);
     bool support_batch_m = true;
 
     if (transA_ == 213UL) { //213 指的是 {1,0,2} 转置
@@ -552,10 +641,13 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::GetArgs()
     if (context_->GetAttrs()->GetAttrNum() >= ATTR_NUM) {
         batchSplitFactor_ = std::max(*(context_->GetAttrs()->GetAttrPointer<int32_t>(ATTR_NUM - 1)), 1);
     }
-    OP_TILING_CHECK((OpSpecificCheck(args_) != ge::GRAPH_SUCCESS),
-                    CUBE_INNER_ERR_REPORT(args_.opName, "format and dtype check failed"), return ge::GRAPH_FAILED);
     OP_TILING_CHECK((GetShape() != ge::GRAPH_SUCCESS),
                     CUBE_INNER_ERR_REPORT(args_.opName, "get shape failed"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK((OpSpecificCheck(args_) != ge::GRAPH_SUCCESS),
+                    CUBE_INNER_ERR_REPORT(args_.opName, "format and dtype check failed"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        (args_.bFormat == ge::FORMAT_FRACTAL_NZ) && ((transA_ != 213UL) || (transB_ != 123UL) || batchSplitFactor_ > 1),
+        CUBE_INNER_ERR_REPORT(args_.opName, "The current attrs is not support weightNZ."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

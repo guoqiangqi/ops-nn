@@ -1,16 +1,24 @@
 # aclnnSwiGluGrad
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/swi_glu_grad)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     √    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
-- 算子功能：完成[aclnnSwiGlu](../../swi_glu/docs/aclnnSwiGlu.md)的反向计算，完成x的SwiGlu反向梯度计算。
+
+- 接口功能：完成[aclnnSwiGlu](../../swi_glu/docs/aclnnSwiGlu.md)的反向计算，完成x的SwiGlu反向梯度计算。
 
 - 计算公式：
+
   <p style="text-align: center">
   out<sub>A</sub> = yGrad<sub>i</sub>*[sigmoid(A)+sigmoid(A)*(1-sigmoid(A)*A)]*B
   </p>
@@ -20,6 +28,7 @@
   其中，A表示输入x根据指定dim维度一分为二后的前部分张量，B表示x均分后的后半部分张量。out<sub>A</sub>和out<sub>B</sub>合并为out。
 
 ## 函数原型
+
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnSwiGluGradGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwiGluGrad”接口执行计算。
 
 ```Cpp
@@ -40,18 +49,18 @@ aclnnStatus aclnnSwiGluGrad(
   aclrtStream      stream)
 ```
 
-
 ## aclnnSwiGluGradGetWorkspaceSize
+
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1350px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1450px"><colgroup>
+  <col style="width: 271px">
   <col style="width: 115px">
   <col style="width: 200px">
-  <col style="width: 270px">
+  <col style="width: 300px">
   <col style="width: 177px">
   <col style="width: 104px">
-  <col style="width: 238px">
+  <col style="width: 138px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -67,7 +76,7 @@ aclnnStatus aclnnSwiGluGrad(
     </tr></thead>
   <tbody>
       <tr>
-      <td>yGrad</td>
+      <td>yGrad（aclTensor*）</td>
       <td>输入</td>
       <td>反向传播中梯度的输入，求梯度时的权重，即为了将正向输出的tensor变为标量所相乘的权重tensor，公式中的yGrad<sub>i</sub>。</td>
       <td><ul><li>不支持空Tensor。</li><li>数据类型与计算输入x的类型一致。</li><li>shape中除dim维外，其它维的大小跟x一样，dim维的大小是x的一半。</li></ul></td>
@@ -77,7 +86,7 @@ aclnnStatus aclnnSwiGluGrad(
       <td>×</td>
     </tr>
     <tr>
-      <td>x</td>
+      <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>表示待计算的数据，公式中的A和B。</td>
       <td><ul><li>不支持空Tensor。</li><li>Tensor的维度必须大于0，shape中除dim维外，其它维的大小跟yGrad一样，dim维的大小是yGrad的两倍。</li><li>shape不支持非64字节对齐。</li></ul></td>
@@ -87,17 +96,17 @@ aclnnStatus aclnnSwiGluGrad(
       <td>√</td>
     </tr>
       <tr>
-      <td>dim</td>
+      <td>dim（int64_t）</td>
       <td>输入</td>
       <td>需要进行切分的维度序号。</td>
       <td>取值范围为[-x.dim(), x.dim()-1]。</td>
-      <td>INT64</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>表示计算结果，公式中的out<sub>A</sub>和out<sub>B</sub>的合并。</td>
       <td><ul><li>数据类型与计算输入x的类型一致。</li><li>shape与x一致。</li></ul></td>
@@ -107,7 +116,7 @@ aclnnStatus aclnnSwiGluGrad(
       <td>√</td>
     </tr>
       <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -117,7 +126,7 @@ aclnnStatus aclnnSwiGluGrad(
       <td>-</td>
     </tr>
       <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -128,13 +137,15 @@ aclnnStatus aclnnSwiGluGrad(
     </tr>
    </tbody>
   </table>
-
-
+  
+    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -163,8 +174,7 @@ aclnnStatus aclnnSwiGluGrad(
     </tr>
   </tbody></table>
 
-
-## aclnnSwiGluGrad
+## aclnnSwiGluGrad 
 
 - **参数说明：**
 
@@ -203,14 +213,14 @@ aclnnStatus aclnnSwiGluGrad(
   </tbody>
   </table>
 
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnSwiGluGrad默认确定性实现。
 
 ## 调用示例
 

@@ -17,11 +17,11 @@
 #define CONV3D_BP_COMMON_FUNC_ADVANCE_H
 
 #include "conv3d_bp_util.h"
-#include "kernel_operator.h"
+#include "basic_api/kernel_basic_intf.h"
 #include "../conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h"
 #include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 
-#if defined(__DAV_C310__) || defined(__DAV_310R6__)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || defined(__DAV_310R6__)
 #include "impl/dav_v310/conv_bp_sub_func.h"
 #endif
 namespace Convolution3DBackpropFunc {

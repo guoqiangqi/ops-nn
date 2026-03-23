@@ -17,7 +17,7 @@
 
 #include <register/tilingdata_base.h>
 #include <tiling/tiling_api.h>
-#include "tiling_base/tiling_base.h"
+#include "op_host/tiling_base.h"
 #include "../common/conv_backprop_input_context_utils.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h"
 #include "conv3d_backprop_input_v2_common.h"
@@ -46,11 +46,15 @@ const size_t Y_INDEX = 0;
 const size_t INPUT_SIZE_INDEX = 0;
 const size_t FILTER_INDEX = 1;
 const size_t OUTPUT_BP_INDEX = 2;
+const size_t TRANSPOSE_X_INDEX = 1;
+const size_t TRANSPOSE_FILTER_INDEX = 2;
 const size_t BAIS_INDEX = 3;
 const size_t SCALE_INDEX = 4;
 const size_t OFFSET_W_INDEX = 4;
+const size_t ENABLE_HF32_INDEX = 5;
 const size_t OUTPUT_PADDING_INDEX = 5;
 const size_t OFFSET_X_INDEX = 6;
+const size_t TRANSPOSE_ENABLE_HF32_INDEX = 5;
 
 struct TilingValueDavid {
     uint64_t coreNum;
@@ -103,8 +107,8 @@ struct RunInfoParaV2 {
     int32_t kernel_d;
     int32_t kernel_h;
     int32_t kernel_w;
-    int32_t dedy_cout_g; // 910_95
-    int32_t dedx_cin_g;  // 910_95
+    int32_t dedy_cout_g; // 950
+    int32_t dedx_cin_g;  // 950
     int32_t dedy_cout1;
     int32_t dedx_cin1;
     int32_t real_g;
@@ -163,8 +167,8 @@ struct RunInfoParaV2 {
 
     int32_t load3d_special;
     int32_t hf32_flag;
-    int32_t groups;  // 910_95
-    int32_t enlarge; // 910_95
+    int32_t groups;  // 950
+    int32_t enlarge; // 950
     // format vars
     ge::Format outBackpropFormat;
     ge::Format filterFormat;
@@ -265,12 +269,14 @@ protected:
     uint8_t loadB1Condition_ = 0;
     uint8_t groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     platform_ascendc::SocVersion shortSocVersion_;
+	NpuArch npuArch_;
     int32_t coreNum_ = 1;
     int32_t isBiasFullLoad_ = 0;
     uint32_t singleIterateDk_ = 1;
 
     int32_t blockSize_ = 16;
-    uint32_t dtypeByte_ = 2;
+    uint32_t dtypeByteL0a_ = 2;
+    uint32_t dtypeByteL0b_ = 2;
     uint32_t dtypeByteL0c_ = 4;
     const char* opName_ = "";
     uint64_t usrSpaceSizeForSplitDk_ = 0;
@@ -284,7 +290,8 @@ private:
     TilingBestBaseBlock GetBestBaseBlock(uint32_t baseBlockId);
     bool AnalyzeFuseDtype(const bool f16flag, const ge::DataType outputBackpropDtype,
         const ge::DataType filterDtype, const ge::DataType yDtype) const;
-    bool CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t byteSize, uint32_t l0Pbuffer = DB_ON);
+    bool CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t l0Pbuffer = DB_ON);
+    bool PrintInputsAttrs(conv_bp_v2_kernel::TConv3DInputV2Tiling& tiling);
 };
 
 } // namespace Conv

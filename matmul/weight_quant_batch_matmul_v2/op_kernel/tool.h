@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -16,9 +16,11 @@
 #define TOOL_H
 
 #include <limits>
-#include "kernel_log.h"
+#if ASC_DEVKIT_MAJOR >= 9
+#include "kernel_basic_intf.h"
+#else
 #include "kernel_operator.h"
-#include "kernel_utils.h"
+#endif
 #include "lib/matmul_intf.h"
 
 using AscendC::AIC;
@@ -43,7 +45,7 @@ using AscendC::TPosition;
 using AscendC::WaitFlag;
 using matmul::MatmulType;
 
-#if defined(__DAV_C310__)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 using AscendC::VECTOR_REG_WIDTH;
 #endif
 
@@ -95,7 +97,7 @@ std::string DoPrintData(
 
 template<typename Tensor>
 inline std::string DoPrintData(
-    const Tensor& tensor, size_t count, size_t stride, size_t elementsPerRow, 
+    const Tensor& tensor, size_t count, size_t stride, size_t elementsPerRow,
     const std::string& block_id, const std::string& core_type) {
     return DoPrintDataImpl(tensor, count, stride, elementsPerRow, block_id, core_type);
 }
@@ -208,7 +210,7 @@ static constexpr uint64_t MX_GROUPSIZE = 32;
 
 static constexpr int32_t C0_SIZE_B8 = 32;
 
-#if defined(__DAV_C310__)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 static constexpr uint64_t VEC_MAX_ELEM_B16 = VECTOR_REG_WIDTH / sizeof(half);
 #endif
 
@@ -221,8 +223,8 @@ __aicore__ inline T CeilAlign(T a, T b)
 
 __aicore__ inline uint32_t CeilAlign(uint32_t a, uint32_t b)
 {
-    ASCENDC_ASSERT(	
-        a <= (std::numeric_limits<uint32_t>::max() - b), { KERNEL_LOG(KERNEL_ERROR, "CeilAlign uint32 over limit."); });	
+    ASCENDC_ASSERT(
+        a <= (std::numeric_limits<uint32_t>::max() - b), { KERNEL_LOG(KERNEL_ERROR, "CeilAlign uint32 over limit."); });
     ASCENDC_ASSERT(b != 0, { KERNEL_LOG(KERNEL_ERROR, "Division by zero error!"); });
     return (a + b - 1) / b * b;
 }
@@ -271,8 +273,8 @@ __aicore__ inline void DataCopyPad2D(
     uint32_t dstInnerLength, uint32_t srcInnerLength)
 {
 #if defined(__CCE_KT_TEST__)
-    ASCENDC_ASSERT(dstInnerLength >= blockLen, {	
-        KERNEL_LOG(KERNEL_ERROR, "dstInnerLength[%d] should be larger than blockLen[%d].", dstInnerLength, blockLen);	
+    ASCENDC_ASSERT(dstInnerLength >= blockLen, {
+        KERNEL_LOG(KERNEL_ERROR, "dstInnerLength[%d] should be larger than blockLen[%d].", dstInnerLength, blockLen);
     });
 #endif
     DataCopyExtParams params;
@@ -286,9 +288,8 @@ __aicore__ inline void DataCopyPad2D(
         padParams.rightPadding = CeilAlign(blockLen, static_cast<uint32_t>(32 / sizeof(T))) - blockLen;
         padParams.paddingValue = 0;
     }
-#if defined(__DAV_C310__)
-    if constexpr (
-        IsSameType<T, int4b_t>::value || IsSameType<T, fp4x2_e2m1_t>::value || IsSameType<T, fp4x2_e1m2_t>::value) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+    if constexpr (IsSameType<T, int4b_t>::value || IsSameType<T, fp4x2_e2m1_t>::value) {
         // 4bit场景下， 跳转的步长、数据长度等需要除2
         params.blockLen = params.blockLen >> 1;
         params.srcStride = params.srcStride >> 1;
@@ -316,9 +317,8 @@ __aicore__ inline void DataCopyPad2D(
     params.blockLen = dim0 * sizeof(T);
     params.srcStride = 0;
     params.dstStride = (dstFullDim0 - dim0) * sizeof(T);
-#if defined(__DAV_C310__)
-    if constexpr (
-        IsSameType<T, int4b_t>::value || IsSameType<T, fp4x2_e2m1_t>::value || IsSameType<T, fp4x2_e1m2_t>::value) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+    if constexpr (IsSameType<T, int4b_t>::value || IsSameType<T, fp4x2_e2m1_t>::value) {
         // int4场景下， 跳转的步长、数据长度等需要除2
         params.blockLen = params.blockLen >> 1;
         params.srcStride = params.srcStride >> 1;

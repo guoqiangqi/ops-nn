@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -16,12 +16,12 @@
 #ifndef BATCH_MAT_MUL_V3_MERGEBATCH_BASICAPI_BLOCK_SCHEDULER_H
 #define BATCH_MAT_MUL_V3_MERGEBATCH_BASICAPI_BLOCK_SCHEDULER_H
 
-#include "matmul_act/matmul/block/block_scheduler_utils.h"
-#include "matmul_act/matmul/block/block_scheduler_policy.h"
-#include "matmul_act/utils/status_utils.h"
+#include "cmct/block/block_scheduler_utils.h"
+#include "cmct/block/block_scheduler_policy.h"
+#include "cmct/utils/status_utils.h"
 #include "../../mat_mul_v3/arch35/mat_mul_tiling_data.h"
 
-namespace Act {
+namespace Cmct {
 namespace Gemm {
 namespace Block {
 
@@ -47,6 +47,7 @@ public:
     int64_t mainBatchLoop_{1};
     int64_t mainTailBatch_{1};
     int64_t mainTailBlock_{1};
+    L2CacheMode l2CacheDisable_{L2CacheMode::L2_CACHE_DEFAULT};
 
     using BlockShape = Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockCoord = Coord<int64_t, int64_t, int64_t, int64_t>;
@@ -71,6 +72,7 @@ public:
         baseK_ = params.tilingData->baseK;
         isHf32_ = params.tilingData->isHf32;
         blockNum_ = blockNum;
+        l2CacheDisable_ = params.tilingData->l2CacheDisable;
         // 做负载均衡
         int64_t mainBatchNum = b_ / batchAL1_;
         mainBatchLoop_ = mainBatchNum / blockNum_;
@@ -133,7 +135,7 @@ public:
         return {0, 0, 0, batchAL1_};
     }
 
-    __aicore__ inline BlockCoord GetBlockCoord(int tileIdx)
+    __aicore__ inline BlockCoord GetBlockCoord(int64_t tileIdx)
     {
         int64_t curLoopIdx = tileIdx / blockNum_;
         // 如果是主块
@@ -155,6 +157,18 @@ public:
         }
         return {0, 0, 0, tileIdx * batchAL1_};
     }
+
+    __aicore__ inline bool GetAL2CacheDisable()
+    {
+        return (l2CacheDisable_ == L2CacheMode::ALL_L2_CACHE_DISABLE ||
+                l2CacheDisable_ == L2CacheMode::A_L2_CACHE_DISABLE);
+    }
+
+    __aicore__ inline bool GetBL2CacheDisable()
+    {
+        return (l2CacheDisable_ == L2CacheMode::ALL_L2_CACHE_DISABLE ||
+                l2CacheDisable_ == L2CacheMode::B_L2_CACHE_DISABLE);
+    }
 };
 
 template <
@@ -167,7 +181,7 @@ struct BlockSchedulerSelector<
     ProblemShape_,
     L1TileShape_,
     L0TileShape_,
-    Act::Gemm::BuiltInMergeBatchScheduler,
+    Cmct::Gemm::BuiltInMergeBatchScheduler,
     TransA_,
     TransB_
 > {

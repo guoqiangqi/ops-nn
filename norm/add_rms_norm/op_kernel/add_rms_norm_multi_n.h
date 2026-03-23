@@ -19,7 +19,7 @@
 using namespace AscendC;
 using namespace RmsNorm;
 
-template <typename T>
+template <typename T, int32_t MODE>
 class KernelAddRmsNormMultiN {
 public:
     __aicore__ inline KernelAddRmsNormMultiN(TPipe* pipe)
@@ -27,7 +27,7 @@ public:
         Ppipe = pipe;
     }
     __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x, const AddRMSNormTilingData* tiling)
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x, GM_ADDR workspace, const AddRMSNormTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
         this->numRow = tiling->num_row;
@@ -41,7 +41,7 @@ public:
 
         blockIdx_ = GetBlockIdx();
         if (blockIdx_ < GetBlockNum() - 1) {
-            this->rowWork = blockFactor;
+            this->rowWork = this->blockFactor;
             this->rowLoop = tiling->row_loop;
             this->rowTail = tiling->row_tail;
         } else if (blockIdx_ == GetBlockNum() - 1) {
@@ -50,41 +50,46 @@ public:
             this->rowTail = tiling->last_block_row_tail;
         }
         // get start index for current core, core parallel
-        x1Gm.SetGlobalBuffer((__gm__ T*)x1 + blockIdx_ * blockFactor * numCol, rowWork * numCol);
-        x2Gm.SetGlobalBuffer((__gm__ T*)x2 + blockIdx_ * blockFactor * numCol, rowWork * numCol);
-        gammaGm.SetGlobalBuffer((__gm__ T*)gamma, numCol);
-        yGm.SetGlobalBuffer((__gm__ T*)y + blockIdx_ * blockFactor * numCol, rowWork * numCol);
-        rstdGm.SetGlobalBuffer((__gm__ float*)rstd + blockIdx_ * blockFactor, blockFactor);
-        xGm.SetGlobalBuffer((__gm__ T*)x + blockIdx_ * blockFactor * numCol, rowWork * numCol);
+        x1Gm.SetGlobalBuffer((__gm__ T*)x1 + blockIdx_ * this->blockFactor * this->numCol, this->rowWork * this->numCol);
+        x2Gm.SetGlobalBuffer((__gm__ T*)x2 + blockIdx_ * this->blockFactor * this->numCol, this->rowWork * this->numCol);
+        gammaGm.SetGlobalBuffer((__gm__ T*)gamma, this->numCol);
+        yGm.SetGlobalBuffer((__gm__ T*)y + blockIdx_ * this->blockFactor * this->numCol, this->rowWork * this->numCol);
+        if constexpr (MODE == ADD_RMS_NORM_MODE) {
+            rstdGm.SetGlobalBuffer((__gm__ float*)rstd + blockIdx_ * blockFactor, blockFactor);
+            xGm.SetGlobalBuffer((__gm__ T*)x + blockIdx_ * blockFactor * numCol, rowWork * numCol);
+        }
+        if constexpr (MODE == PRE_RMS_NORM_MODE) {
+            xGm.SetGlobalBuffer((__gm__ T*)x + blockIdx_ * blockFactor * numCol, rowWork * numCol);
+        }
 
         // pipe alloc memory to queue, the unit is Bytes
-        Ppipe->InitBuffer(inQueueX, DOUBLE_BUFFER_NUM, ubFactor * sizeof(T));
-        Ppipe->InitBuffer(inQueueGamma, BUFFER_NUM, numColAlign * sizeof(T));
-        Ppipe->InitBuffer(outQueueY, DOUBLE_BUFFER_NUM, ubFactor * sizeof(T));
-#if __CCE_AICORE__ == 220
-        Ppipe->InitBuffer(outQueueRstd, BUFFER_NUM, rowFactor * NUM_PER_BLK_FP32 * sizeof(float));
+        Ppipe->InitBuffer(inQueueX, DOUBLE_BUFFER_NUM, this->ubFactor * sizeof(T));
+        Ppipe->InitBuffer(inQueueGamma, BUFFER_NUM, this->numColAlign * sizeof(T));
+        Ppipe->InitBuffer(outQueueY, DOUBLE_BUFFER_NUM, this->ubFactor * sizeof(T));
+#if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+        Ppipe->InitBuffer(outQueueRstd, BUFFER_NUM, this->rowFactor * NUM_PER_BLK_FP32 * sizeof(float));
 #else
-        Ppipe->InitBuffer(rstdBuf, rowFactor * NUM_PER_BLK_FP32 * sizeof(float));
+        Ppipe->InitBuffer(rstdBuf, this->rowFactor * NUM_PER_BLK_FP32 * sizeof(float));
 #endif
         if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value) {
-            Ppipe->InitBuffer(xFp32Buf, ubFactor * sizeof(float));
+            Ppipe->InitBuffer(xFp32Buf, this->ubFactor * sizeof(float));
         }
-        Ppipe->InitBuffer(sqxBuf, ubFactor * sizeof(float));
+        Ppipe->InitBuffer(sqxBuf, this->ubFactor * sizeof(float));
         Ppipe->InitBuffer(reduceFp32Buf, NUM_PER_REP_FP32 * sizeof(float));
-        Ppipe->InitBuffer(offsetBuf, rowFactor * NUM_PER_BLK_FP32 * sizeof(uint32_t));
+        Ppipe->InitBuffer(offsetBuf, this->rowFactor * NUM_PER_BLK_FP32 * sizeof(uint32_t));
     }
     __aicore__ inline void Process()
     {
         CopyInGamma();
         LocalTensor<T> gammaLocal = inQueueGamma.DeQue<T>();
         LocalTensor<uint32_t> offsetLocal = offsetBuf.Get<uint32_t>();
-        for (uint32_t i = 0; i < rowFactor; i++) {
+        for (uint32_t i = 0; i < this->rowFactor; i++) {
             Duplicate(offsetLocal[i * NUM_PER_BLK_FP32], i * ONE_BLK_SIZE, NUM_PER_BLK_FP32);
         }
-        for (uint32_t i_o = 0; i_o < rowLoop - 1; i_o++) {
-            SubProcessHalf(i_o, rowFactor, gammaLocal);
+        for (uint32_t i_o = 0; i_o < this->rowLoop - 1; i_o++) {
+            SubProcessHalf(i_o, this->rowFactor, gammaLocal);
         }
-        SubProcessHalf(rowLoop - 1, rowTail, gammaLocal);
+        SubProcessHalf(this->rowLoop - 1, this->rowTail, gammaLocal);
         inQueueGamma.FreeTensor(gammaLocal);
     }
 
@@ -93,12 +98,20 @@ public:
         uint32_t gm_bias = i_o * rowFactor * numCol;
         CopyInX(gm_bias, calc_row_num);
         LocalTensor<T> xLocal = ComputeX(calc_row_num);
-        CopyOutX(gm_bias, calc_row_num);
-#if __CCE_AICORE__ == 220
+        if constexpr (MODE == ADD_RMS_NORM_MODE || MODE == PRE_RMS_NORM_MODE) {
+            CopyOutX(gm_bias, calc_row_num);
+        } else {
+            outQueueY.FreeTensor(xLocal);
+        }
+#if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         LocalTensor<float> rstdLocal = outQueueRstd.AllocTensor<float>();
         ComputeRstd(xLocal, rstdLocal, calc_row_num);
-        outQueueRstd.EnQue<float>(rstdLocal);
-        CopyOutRstd(i_o * rowFactor, calc_row_num);
+        if constexpr (MODE == ADD_RMS_NORM_MODE) {
+            outQueueRstd.EnQue<float>(rstdLocal);
+            CopyOutRstd(i_o * rowFactor, calc_row_num);
+        } else {
+            outQueueRstd.FreeTensor(rstdLocal);
+        }
 #else
         LocalTensor<float> rstdLocal = rstdBuf.Get<float>();
         ComputeRstd(xLocal, rstdLocal, calc_row_num);
@@ -111,16 +124,16 @@ private:
     __aicore__ inline void CopyInX(uint32_t gm_bias, uint32_t calc_row_num)
     {
         LocalTensor<T> x1Local = inQueueX.AllocTensor<T>();
-        DataCopyCustom<T>(x1Local, x1Gm[gm_bias], calc_row_num * numCol);
+        DataCopyCustom<T>(x1Local, x1Gm[gm_bias], calc_row_num * this->numCol);
         inQueueX.EnQue(x1Local);
         LocalTensor<T> x2Local = inQueueX.AllocTensor<T>();
-        DataCopyCustom<T>(x2Local, x2Gm[gm_bias], calc_row_num * numCol);
+        DataCopyCustom<T>(x2Local, x2Gm[gm_bias], calc_row_num * this->numCol);
         inQueueX.EnQue(x2Local);
     }
 
     __aicore__ inline LocalTensor<T> ComputeX(uint32_t calc_row_num)
     {
-        uint32_t calc_num = calc_row_num * numColAlign;
+        uint32_t calc_num = calc_row_num * this->numColAlign;
         LocalTensor<T> x1Local = inQueueX.DeQue<T>();
         LocalTensor<T> x2Local = inQueueX.DeQue<T>();
         LocalTensor<T> xLocal = outQueueY.AllocTensor<T>();
@@ -138,7 +151,9 @@ private:
         }
         inQueueX.FreeTensor(x1Local);
         inQueueX.FreeTensor(x2Local);
-        outQueueY.EnQue(xLocal);
+        if constexpr (MODE == PRE_RMS_NORM_MODE || MODE == ADD_RMS_NORM_MODE) {
+            outQueueY.EnQue(xLocal);
+        }
         PipeBarrier<PIPE_V>();
         return xLocal;
     }
@@ -251,7 +266,7 @@ private:
         outQueueY.FreeTensor(yLocal);
     }
 
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     __aicore__ inline void CopyOutRstd(uint32_t outer_progress, uint32_t num)
     {
         LocalTensor<float> rstdLocal = outQueueRstd.DeQue<float>();
@@ -269,7 +284,7 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueGamma;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER_NUM> inQueueX;
     // create queues for output, in this case depth is equal to buffer num
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueRstd;
 #else
     TBuf<TPosition::VECCALC> rstdBuf;

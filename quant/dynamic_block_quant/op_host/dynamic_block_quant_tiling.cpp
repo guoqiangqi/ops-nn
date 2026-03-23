@@ -35,6 +35,9 @@ constexpr int64_t INDEX_ATTR_BLOCK_SIZE_ROW = 3;
 constexpr int64_t INDEX_ATTR_BLOCK_SIZE_COL = 4;
 constexpr int64_t BYTES_OF_INPUT_TYPE = 2;
 constexpr int64_t BYTES_OF_FLOAT_TYPE = 4;
+constexpr int64_t BYTES_OF_OUTPUT_TYPE = 1;
+constexpr int64_t DIGIT_ZERO = 0;
+constexpr int64_t DIGIT_ONE = 1;
 constexpr int64_t DIGIT_TWO = 2;
 constexpr int64_t DIGIT_THOUSAND = 1000;
 constexpr int64_t DIGIT_HUNDRED = 100;
@@ -43,7 +46,7 @@ constexpr int64_t N_BUFFER = 2;
 constexpr int64_t EXIST_NODE_NUM = 3;
 constexpr int64_t AXIS_NUM_AFTER_MERGE = 3;
 constexpr int64_t NEW_SHAPE_INDEX_TWO = 2;
-constexpr int64_t WORKSPACE_SIZE = 32;
+constexpr int64_t WORKSPACE_SIZE = 0;
 const std::set<ge::DataType> INPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16};
 const std::set<int64_t> DST_SUPPORT_DTYPE_SET = {34, 35, 36};
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_SET = {ge::DT_HIFLOAT8, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
@@ -53,7 +56,19 @@ constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t TAIL_TILING_KEY_DIGIT = 4;
 constexpr int64_t SINGLE_LOOP_MIN_COLS = 128;
 constexpr int64_t BLOCK_SIZE_1 = 1;
+constexpr int64_t BLOCK_SIZE_64 = 64;
 constexpr int64_t BLOCK_SIZE_128 = 128;
+constexpr int64_t BLOCK_SIZE_192 = 192;
+constexpr int64_t BLOCK_SIZE_256 = 256;
+constexpr int64_t BLOCK_SIZE_512 = 512;
+constexpr int64_t KERNEL_TYPE_NORMAL = 0;
+constexpr int64_t KERNEL_TYPE_SINGLE = 1;
+constexpr int64_t KERNEL_TYPE_LARGE = 2;
+constexpr int64_t INPUT_DIM_NUM_TOW = 2;
+constexpr int64_t INPUT_DIM_NUM_THREE = 3;
+const std::set<int64_t> ROW_BLOCK_SIZE_SUPPORT_DTYPE = {BLOCK_SIZE_1, BLOCK_SIZE_128, BLOCK_SIZE_256, BLOCK_SIZE_512};
+const std::set<int64_t> COL_BLOCK_SIZE_SUPPORT_DTYPE = {BLOCK_SIZE_64, BLOCK_SIZE_128, BLOCK_SIZE_192, BLOCK_SIZE_256};
+constexpr int64_t RESERVED_UB_SIZE = 1024; // 预留空间
 
 inline static ge::graphStatus DynamicBlockQuantSetTilingData(
     gert::TilingContext* context, DynamicBlockQuantTilingData& tilingData)
@@ -74,7 +89,7 @@ inline static void PrintTilingData(const gert::TilingContext* context, DynamicBl
 roundMode:%ld, dstType:%ld, blockSizeRow:%ld, blockSizeCol:%ld, rowNum:%ld, colNum:%ld, rowBlockLoopNum:%ld, \
 colBlockLoopNum:%ld, rowUbBlockLoopNum:%ld, colUbBlockLoopNum:%ld, rowUbFactor:%ld, colUbFactor:%ld, \
 usedCoreNum:%ld, rowTileNum:%ld, colTileNum:%ld, normalCoreRowTileNum:%ld, \
-normalCoreColTileNum:%ld, tailCoreRowTileNum:%ld, tailCoreColTileNum:%ld",
+normalCoreColTileNum:%ld, tailCoreRowTileNum:%ld, tailCoreColTileNum:%ld, batchNum:%ld, singleBatchRowBlockLoopNum:%ld",
         tilingData.get_totalCoreNum(), tilingData.get_ubSize(), tilingData.get_vfLen(), tilingData.get_minScale(),
         tilingData.get_roundMode(), tilingData.get_dstType(), tilingData.get_blockSizeRow(),
         tilingData.get_blockSizeCol(), tilingData.get_rowNum(), tilingData.get_colNum(),
@@ -82,7 +97,7 @@ normalCoreColTileNum:%ld, tailCoreRowTileNum:%ld, tailCoreColTileNum:%ld",
         tilingData.get_colUbBlockLoopNum(), tilingData.get_rowUbFactor(), tilingData.get_colUbFactor(),
         tilingData.get_usedCoreNum(), tilingData.get_normalCoreRowTileNum(), tilingData.get_rowTileNum(),
         tilingData.get_colTileNum(), tilingData.get_normalCoreColTileNum(), tilingData.get_tailCoreRowTileNum(),
-        tilingData.get_tailCoreColTileNum());
+        tilingData.get_tailCoreColTileNum(), tilingData.get_batchNum(), tilingData.get_singleBatchRowBlockLoopNum());
 }
 
 static RoundModeList GetRoundMode(const std::string& roundMode)
@@ -147,15 +162,15 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicBlockQ
     auto* attrBlockSizeRow = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_BLOCK_SIZE_ROW);
     OP_CHECK_NULL_WITH_CONTEXT(context, attrBlockSizeRow);
     tilingParam.blockSizeRow = static_cast<int64_t>(*attrBlockSizeRow);
-    OP_CHECK_IF(tilingParam.blockSizeRow != BLOCK_SIZE_1 && tilingParam.blockSizeRow != BLOCK_SIZE_128,
-        OP_LOGE(context, "The row_block_size is %ld but should be 1 or 128, please check.", tilingParam.blockSizeRow),
+    OP_CHECK_IF(ROW_BLOCK_SIZE_SUPPORT_DTYPE.count(tilingParam.blockSizeRow) == 0,
+        OP_LOGE(context, "The row_block_size is %ld but should be 1 or 128 or 256 or 512, please check.", tilingParam.blockSizeRow),
         return ge::GRAPH_FAILED);
 
     auto* attrBlockSizeCol = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_BLOCK_SIZE_COL);
     OP_CHECK_NULL_WITH_CONTEXT(context, attrBlockSizeCol);
     tilingParam.blockSizeCol = static_cast<int64_t>(*attrBlockSizeCol);
-    OP_CHECK_IF(tilingParam.blockSizeCol != BLOCK_SIZE_128,
-        OP_LOGE(context, "The col_block_size is %ld but should be 128, please check.", tilingParam.blockSizeCol),
+    OP_CHECK_IF(COL_BLOCK_SIZE_SUPPORT_DTYPE.count(tilingParam.blockSizeCol) == 0,
+        OP_LOGE(context, "The col_block_size is %ld but should be 64 or 128 or 192 or 256, please check.", tilingParam.blockSizeCol),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -211,24 +226,42 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, const Dyna
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
-        static_cast<int64_t>(xShape.GetDimNum()) != 2,
-        OP_LOGE(context, "The shape of x dim should be 2, please check."), return ge::GRAPH_FAILED);
+        static_cast<int64_t>(xShape.GetDimNum()) != 2 && static_cast<int64_t>(xShape.GetDimNum()) != 3,
+        OP_LOGE(context, "The shape of x dim should be 2 or 3, please check."), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
-        (static_cast<int64_t>(scaleShape.GetDim(0)) !=
-         Ops::Base::CeilDiv(xShape.GetDim(0), tilingParam.blockSizeRow)) ||
-            (static_cast<int64_t>(scaleShape.GetDim(1)) !=
-             Ops::Base::CeilDiv(xShape.GetDim(1), tilingParam.blockSizeCol)),
+        static_cast<int64_t>(scaleShape.GetDimNum()) != 2 && static_cast<int64_t>(scaleShape.GetDimNum()) != 3,
+        OP_LOGE(context, "The shape of output scale dim should be 2 or 3, please check."), return ge::GRAPH_FAILED);
+
+    if (xShape.GetDimNum() == INPUT_DIM_NUM_TOW) {
+        OP_CHECK_IF(
+            (static_cast<int64_t>(scaleShape.GetDim(0)) !=
+            Ops::Base::CeilDiv(xShape.GetDim(0), tilingParam.blockSizeRow)) ||
+                (static_cast<int64_t>(scaleShape.GetDim(1)) !=
+                Ops::Base::CeilDiv(xShape.GetDim(1), tilingParam.blockSizeCol)),
         OP_LOGE(
             context,
-            "The shape of output scale must be same with [ceil(x.rows/row_block_size), ceil(x.cols/col_block_size)], "
+            "When the shape dim of x is 2, The shape of output scale must be same with [ceil(x.rows/row_block_size), ceil(x.cols/col_block_size)], "
             "please check."),
         return ge::GRAPH_FAILED);
+    } else if (xShape.GetDimNum() == INPUT_DIM_NUM_THREE) {
+        OP_CHECK_IF(
+            (static_cast<int64_t>(scaleShape.GetDim(0)) != static_cast<int64_t>(xShape.GetDim(0))) ||
+            (static_cast<int64_t>(scaleShape.GetDim(1)) !=
+            Ops::Base::CeilDiv(xShape.GetDim(1), tilingParam.blockSizeRow)) ||
+                (static_cast<int64_t>(scaleShape.GetDim(2)) !=
+                Ops::Base::CeilDiv(xShape.GetDim(2), tilingParam.blockSizeCol)),
+        OP_LOGE(
+            context,
+            "When the shape dim of x is 3, The shape of output scale must be same with [x.batch, ceil(x.rows/row_block_size), ceil(x.cols/col_block_size)], "
+            "please check."),
+        return ge::GRAPH_FAILED);
+    }
 
     return ge::GRAPH_SUCCESS;
 }
 
-inline static void CalcTilingKey(DataType inputType, DataType outputType, DynamicBlockQuantTilingParam& tilingParam)
+inline static void CalcTilingKey(DataType inputType, DataType outputType, DynamicBlockQuantTilingParam& tilingParam, int64_t maxUbAvailable)
 {
     // 千分位表示 RoundMode
     int64_t thousandDigit = tilingParam.roundMode;
@@ -242,9 +275,12 @@ inline static void CalcTilingKey(DataType inputType, DataType outputType, Dynami
     } else if (outputType == ge::DT_HIFLOAT8) {
         tenDigit = DIGIT_TWO;
     }
-    int64_t digit = 0;
-    if (tilingParam.blockSizeCol <= SINGLE_LOOP_MIN_COLS && tilingParam.blockSizeRow == 1) {
-        digit = 1;
+    int64_t digit = KERNEL_TYPE_NORMAL;
+    if (tilingParam.blockSizeRow == 1) {
+        digit = KERNEL_TYPE_SINGLE;
+    }
+    else if (maxUbAvailable == 0) {
+        digit = KERNEL_TYPE_LARGE;
     }
     tilingParam.tilingKey =
         thousandDigit * DIGIT_THOUSAND + hundredDigit * DIGIT_HUNDRED + tenDigit * DIGIT_TEN + digit;
@@ -252,20 +288,39 @@ inline static void CalcTilingKey(DataType inputType, DataType outputType, Dynami
 
 static void CalcAxisSize(DynamicBlockQuantTilingParam& tilingParam, const gert::Shape& xShape)
 {
-    tilingParam.rowNum = 1;
-    for (size_t i = 0; i < xShape.GetDimNum() - 1; i++) {
-        tilingParam.rowNum *= xShape.GetDim(i);
+    if (xShape.GetDimNum() == DIGIT_TWO) {
+        tilingParam.batchNum = 1;
+        tilingParam.rowNum = xShape.GetDim(0);
+        tilingParam.colNum = xShape.GetDim(xShape.GetDimNum() - 1);
     }
-    tilingParam.colNum = xShape.GetDim(xShape.GetDimNum() - 1);
-    tilingParam.rowBlockLoopNum = Ops::Base::CeilDiv(tilingParam.rowNum, tilingParam.blockSizeRow);
+    else {
+        tilingParam.batchNum = xShape.GetDim(DIGIT_ZERO);
+        tilingParam.rowNum = xShape.GetDim(DIGIT_ONE);
+        tilingParam.colNum = xShape.GetDim(DIGIT_TWO);
+    }
+    tilingParam.singleBatchRowBlockLoopNum = Ops::Base::CeilDiv(tilingParam.rowNum, tilingParam.blockSizeRow);
+    tilingParam.rowBlockLoopNum = tilingParam.singleBatchRowBlockLoopNum * tilingParam.batchNum;
     tilingParam.colBlockLoopNum = Ops::Base::CeilDiv(tilingParam.colNum, tilingParam.blockSizeCol);
+}
+
+inline static int64_t CalcPerBlockUbSize(DynamicBlockQuantTilingParam& tilingParam) {
+    // 每个block需要的临时ub大小
+    int64_t perBlockTmpUbSize = 0;
+
+    // 每个block需要的ub大小
+    int64_t perBlockUbSize = 0;
+    // input and output size
+    perBlockTmpUbSize += tilingParam.blockSizeRow * tilingParam.blockSizeCol * (BYTES_OF_INPUT_TYPE + BYTES_OF_OUTPUT_TYPE);
+    // scale size
+    perBlockUbSize = perBlockTmpUbSize + BLOCK_SIZE;
+
+    return perBlockUbSize;
 }
 
 static void SpliteUB(DynamicBlockQuantTilingParam& tilingParam, int64_t maxUbAvailable)
 {
     tilingParam.colUbBlockLoopNum = maxUbAvailable < tilingParam.normalCoreColTileNum ?
-                                        maxUbAvailable :
-                                        maxUbAvailable / tilingParam.normalCoreColTileNum;
+                                        maxUbAvailable : tilingParam.normalCoreColTileNum;
     maxUbAvailable = maxUbAvailable / tilingParam.colUbBlockLoopNum;
     tilingParam.rowUbBlockLoopNum =
         maxUbAvailable > tilingParam.normalCoreRowTileNum ? tilingParam.normalCoreRowTileNum : maxUbAvailable;
@@ -302,19 +357,22 @@ static void AutoTiling(DynamicBlockQuantTilingParam& tilingParam)
 
     // 行方向切分，枚举 m 的取值
     for (int64_t m : cutSet) {
-        if (m > tilingParam.rowBlockLoopNum) {
+        if (m > tilingParam.rowBlockLoopNum || m == DIGIT_ZERO) {
             continue;
         }
 
         int64_t n = tilingParam.usedCoreNum / m;
         n = n < 1 ? 1 : n;
-        if (n > tilingParam.colBlockLoopNum) {
+        if (n > tilingParam.colBlockLoopNum || n == DIGIT_ZERO) {
             continue;
         }
 
         int64_t rowNormalBlock = Ops::Base::CeilDiv(tilingParam.rowBlockLoopNum, m);
         int64_t colNormalBlock = Ops::Base::CeilDiv(tilingParam.colBlockLoopNum, n);
 
+        if (rowNormalBlock == DIGIT_ZERO || colNormalBlock == DIGIT_ZERO) {
+            continue;
+        }
         int64_t delta = rowNormalBlock * colNormalBlock;
         if (m * n == static_cast<int64_t>(tilingParam.usedCoreNum)) {
             if (tilingParam.rowBlockLoopNum % m == 0 && tilingParam.colBlockLoopNum % n == 0) {
@@ -359,7 +417,6 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, DynamicBlock
     auto outputYPtr = context->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
     auto outDtype = outputYPtr->GetDataType();
-    CalcTilingKey(inDtype, outDtype, tilingParam);
 
     // 先切多核
     AutoTiling(tilingParam);
@@ -385,18 +442,24 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, DynamicBlock
     tilingParam.rowTailCoreNum = tilingParam.rowTileNum - tilingParam.rowNormalCoreNum;
     tilingParam.colTailCoreNum = tilingParam.colTileNum - tilingParam.colNormalCoreNum;
 
-    int64_t blockSizeColAlign = Ops::Base::CeilAlign(tilingParam.blockSizeCol, SINGLE_LOOP_MIN_COLS);
-
-    // 每个block需要的临时ub大小
-    int64_t perBlockTmpUbSize = tilingParam.blockSizeRow * blockSizeColAlign * BYTES_OF_FLOAT_TYPE;
-
     // 每个block需要的ub大小
-    int64_t perBlockUbSize =
-        tilingParam.blockSizeRow * blockSizeColAlign * BYTES_OF_INPUT_TYPE * EXIST_NODE_NUM + perBlockTmpUbSize;
+    int64_t perBlockUbSize = CalcPerBlockUbSize(tilingParam);
+    perBlockUbSize = perBlockUbSize != 0 ? perBlockUbSize : 1;
+    
     // 计算ub可以放下的block块数量
-    int64_t maxUbAvailable = tilingParam.ubSize / perBlockUbSize;
-    // 计算ubFactor
-    SpliteUB(tilingParam, maxUbAvailable);
+    int64_t maxUbAvailable = (tilingParam.ubSize - RESERVED_UB_SIZE)/ N_BUFFER / perBlockUbSize;
+
+    CalcTilingKey(inDtype, outDtype, tilingParam, maxUbAvailable);
+    if (maxUbAvailable == 0) {
+        tilingParam.colUbBlockLoopNum = 1;
+        tilingParam.rowUbBlockLoopNum = 1;
+        tilingParam.rowUbFactor = tilingParam.rowUbBlockLoopNum * tilingParam.blockSizeRow;
+        tilingParam.colUbFactor = tilingParam.colUbBlockLoopNum * tilingParam.blockSizeCol;
+    }
+    else {
+        // 计算ubFactor
+        SpliteUB(tilingParam, maxUbAvailable);
+    }
 
     return ge::GRAPH_SUCCESS;
 }
@@ -413,8 +476,10 @@ inline static void SetTilingData(
     tilingData.set_dstType(tilingParam.dstType);
     tilingData.set_blockSizeRow(tilingParam.blockSizeRow);
     tilingData.set_blockSizeCol(tilingParam.blockSizeCol);
+    tilingData.set_batchNum(tilingParam.batchNum);
     tilingData.set_rowNum(tilingParam.rowNum);
     tilingData.set_colNum(tilingParam.colNum);
+    tilingData.set_singleBatchRowBlockLoopNum(tilingParam.singleBatchRowBlockLoopNum);
     tilingData.set_rowBlockLoopNum(tilingParam.rowBlockLoopNum);
     tilingData.set_colBlockLoopNum(tilingParam.colBlockLoopNum);
     tilingData.set_rowUbBlockLoopNum(tilingParam.rowUbBlockLoopNum);
@@ -487,6 +552,7 @@ ge::graphStatus Tiling4DynamicBlockQuant(gert::TilingContext* context)
 
     context->SetBlockDim(tilingData.get_usedCoreNum());
     context->SetTilingKey(tilingData.get_tilingKey());
+
     size_t* workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
     workspaces[0] = WORKSPACE_SIZE;

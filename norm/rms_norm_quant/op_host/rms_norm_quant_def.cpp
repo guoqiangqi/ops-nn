@@ -98,6 +98,8 @@ public:
             .NeedCheckSupportFlag(false);
         this->AICore().AddConfig("ascend310p", config310P);
         this->AICore().AddConfig("ascend310b", config310P);
+        this->AICore().AddConfig("kirinx90", config310P);
+        this->AICore().AddConfig("kirin9030", config310P);
     }
 };
 
