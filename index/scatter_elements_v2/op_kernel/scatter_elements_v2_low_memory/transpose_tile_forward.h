@@ -332,9 +332,9 @@ public:
             if (this->rows <= 128) {
                 this->isSpecial = true; // hight <= 128 且按列分核，才特殊处理。
             }
-            this->CoreSplitByColumns(this->tileCols);
+            // this->CoreSplitByColumns(this->tileCols);
         } else {
-            // this->CoreSplitByRows(this->tileCols);
+            this->CoreSplitByRows(this->tileCols);
         }
         this->isSpecial = false; // 不同的part，不一定全是按列分块
     }
@@ -389,11 +389,14 @@ private:
         multiple = multiple > 0 ? multiple : 1;
         colTileSize = colTileSize * multiple;
         rowTileSize = rowTileSize / multiple;
+        PRINTF("colTileSize: %u, rowTileSize: %u\n", colTileSize, rowTileSize);
+
 
         uint32_t colBlocks = taskCols / colTileSize;
         uint32_t colLeft = taskCols % colTileSize;
         uint32_t rowBlocks = taskRows / rowTileSize;
         uint32_t rowLeft = taskRows % rowTileSize;
+        PRINTF("colBlocks: %u, colLeft: %u, rowBlocks: %u, rowLeft: %u\n", colBlocks, colLeft, rowBlocks, rowLeft);
 
         // if (this->isSpecial) {
         //     if (colBlocks > 0) {
