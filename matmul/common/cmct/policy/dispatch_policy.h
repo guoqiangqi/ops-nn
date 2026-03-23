@@ -317,12 +317,6 @@ struct MmadAPrefetchBAntiquantScmc {
     constexpr static uint64_t AIV_NUM = AivNum;
 };
 
-template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
-struct MatmulMNEqualOne {
-    using ScheduleType = KernelMNEqualOne;
-    using SingleShape = SingleCoreShape;
-};
-
 } // namespace Gemm
 } // namespace Cmct
 #endif
