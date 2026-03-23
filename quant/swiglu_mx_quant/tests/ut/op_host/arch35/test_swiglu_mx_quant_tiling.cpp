@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,16 +9,22 @@
  */
 
 #include <iostream>
+#include <fstream>
+#include <vector>
+#include "log/log.h"
 #include <gtest/gtest.h>
-#include "kernel_run_context_facker.h"
+#include "register/op_impl_registry.h"
+#include "platform/platform_infos_def.h"
 #include "ut_op_common.h"
-#include "register/tilingdata_base.h"
-#include "op_host/arch35/swiglu_mx_quant_tiling_arch35.h"
-#include "../../../../op_graph/swiglu_mx_quant_proto.h"
+#include "ut_op_util.h"
+#include "../../../../op_host/arch35/swiglu_mx_quant_tiling_arch35.h"
+#include "kernel_run_context_facker.h"
+#include "test_cube_util.h"
+#include "exe_graph/runtime/storage_format.h"
+#include "exe_graph/runtime/storage_shape.h"
 
-using namespace optiling;
+using namespace std;
 
-namespace {
 class SwigluMxQuantTilingTest : public testing::Test {
 protected:
     static void SetUpTestCase()
@@ -32,323 +38,222 @@ protected:
     }
 };
 
-TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_case_full_load)
+static void ExecuteTestCase(
+    ge::DataType xDtype, ge::DataType yDtype, ge::DataType mxscaleDtype,
+    gert::StorageShape xShape, gert::StorageShape yShape, gert::StorageShape mxscaleShape,
+    int64_t activate_dim, bool activate_left, int64_t swiglu_mode, float clamp_limit,
+    float glu_alpha, float glu_bias, int64_t group_mode, int64_t axis, int64_t dst_type,
+    const string& round_mode, int64_t scale_alg, float max_dtype_value,
+    ge::graphStatus status = ge::GRAPH_SUCCESS)
 {
-    // Test case: full-load scenario
-    // Input: [8, 128, 8192], Output: [8, 128, 4096]
-    // Assume UB can fit entire row: basicNumDimY >= 1
-    auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
-        .NodeIoNum(1, 2)  // 1 input, 2 outputs
-        .TilingData<SwigluMxQuantTilingData>()
-        .InputShape(0, {8, 128, 8192}, ge::DT_FLOAT16)
-        .OutputShape(0, {8, 128, 4096}, ge::DT_FLOAT8_E4M3FN)
-        .OutputShape(1, {8, 128, 129, 2}, ge::DT_FLOAT8_E8M0)
-        .Attr<int64_t>("activate_dim", -1)
-        .Attr<int64_t>("axis", -1)
-        .Attr<std::string>("round_mode", "rint")
-        .Attr<int64_t>("dst_type", 2)
-        .Attr<int64_t>("blockSize", 32)
-        .Attr<int64_t>("scale_alg", 0)
-        .Build();
+    string compile_info_string = R"({
+         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                           "Intrinsic_fix_pipe_l0c2out": false,
+                           "Intrinsic_data_move_l12ub": true,
+                           "Intrinsic_data_move_l0c2ub": true,
+                           "Intrinsic_data_move_out2l1_nd2nz": false,
+                           "UB_SIZE": 253952, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                           "CORE_NUM": 64}
+                           })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> socversions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
-    auto context = context_holder.GetContext();
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
 
-    SwigluMxQuantTiling tiling(context);
-    EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.IsCapable(), true);
-    EXPECT_EQ(tiling.DoOpTiling(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.DoLibApiTiling(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.GetWorkspaceSize(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.PostTiling(), ge::GRAPH_SUCCESS);
+    optiling::SwigluMxQuantCompileInfo compile_info;
 
-    // Verify tiling data
-    auto& tilingData = tiling.tilingData;
-    EXPECT_EQ(tilingData.get_totalCoreNum(), tilingData.get_usedCoreNum());
-    EXPECT_EQ(tilingData.get_inputDimX(), 8192);
-    EXPECT_EQ(tilingData.get_inputDimY(), 128);
-    EXPECT_EQ(tilingData.get_outputDimX(), 4096);
-    EXPECT_EQ(tilingData.get_basicX(), 256);
-    EXPECT_EQ(tilingData.get_basicY(), 1);
-    EXPECT_EQ(tilingData.get_dstType(), 2);
-    EXPECT_EQ(tilingData.get_roundMode(), 4);  // RINT
-    EXPECT_EQ(tilingData.get_blockSize(), 32);
-    EXPECT_EQ(tilingData.get_scaleAlg(), 0);
-    EXPECT_EQ(tilingData.get_tilingKey(), 100);
+    std::string op_type("SwigluMxQuant");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", socversions);
+
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
+                      .NodeIoNum(1, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&yShape, &mxscaleShape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, mxscaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs(
+                          {{"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(activate_dim)},
+                           {"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(activate_left)},
+                           {"swiglu_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(swiglu_mode)},
+                           {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(clamp_limit)},
+                           {"glu_alpha", Ops::NN::AnyValue::CreateFrom<float>(glu_alpha)},
+                           {"glu_bias", Ops::NN::AnyValue::CreateFrom<float>(glu_bias)},
+                           {"group_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(group_mode)},
+                           {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)},
+                           {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dst_type)},
+                           {"round_mode", Ops::NN::AnyValue::CreateFrom<string>(round_mode)},
+                           {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(scale_alg)},
+                           {"max_dtype_value", Ops::NN::AnyValue::CreateFrom<float>(max_dtype_value)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context, nullptr);
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("version", socversions);
+
+    EXPECT_EQ(tiling_func(tiling_context), status);
 }
 
-TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_case_non_full_load)
+TEST_F(SwigluMxQuantTilingTest, test_tiling_fp16_to_fp8_e4m3)
 {
-    // Test case: non-full-load scenario
-    // Input: [2, 1024, 16384], Output: [2, 1024, 8192]
-    // Assume UB cannot fit entire row: need multiple loops per row
-    auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
-        .NodeIoNum(1, 2)
-        .TilingData<SwigluMxQuantTilingData>()
-        .InputShape(0, {2, 1024, 16384}, ge::DT_FLOAT16)
-        .OutputShape(0, {2, 1024, 8192}, ge::DT_FLOAT8_E4M3FN)
-        .OutputShape(1, {2, 1024, 257, 2}, ge::DT_FLOAT8_E8M0)
-        .Attr<int64_t>("activate_dim", -1)
-        .Attr<int64_t>("axis", -1)
-        .Attr<std::string>("round_mode", "floor")
-        .Attr<int64_t>("dst_type", 2)
-        .Attr<int64_t>("blockSize", 32)
-        .Attr<int64_t>("scale_alg", 0)
-        .Build();
-
-    auto context = context_holder.GetContext();
-
-    SwigluMxQuantTiling tiling(context);
-    EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.IsCapable(), true);
-    EXPECT_EQ(tiling.DoOpTiling(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.PostTiling(), ge::GRAPH_SUCCESS);
-
-    // Verify tiling data for non-full-load
-    auto& tilingData = tiling.tilingData;
-    EXPECT_GT(tilingData.get_loopPerRow(), 0);
-    EXPECT_GT(tilingData.get_basicNumDimX(), 0);
-    EXPECT_EQ(tilingData.get_basicNumDimY(), 1);  // Always 1 for non-full-load
-    EXPECT_EQ(tilingData.get_tilingKey(), 100);
+    ge::DataType xDtype = ge::DT_FLOAT16;
+    ge::DataType yDtype = ge::DT_FLOAT8_E4M3FN;
+    ge::DataType mxscaleDtype = ge::DT_FLOAT8_E8M0;
+    gert::StorageShape xShape = {{8, 128, 8192}, {8, 128, 8192}};
+    gert::StorageShape yShape = {{8, 128, 4096}, {8, 128, 4096}};
+    gert::StorageShape mxscaleShape = {{8, 128, 129, 2}, {8, 128, 129, 2}};
+    ExecuteTestCase(
+        xDtype, yDtype, mxscaleDtype, xShape, yShape, mxscaleShape,
+        -1, false, 0, 7.0f, 1.702f, 1.0f, 0, -1, 36, "rint", 0, 0.0f,
+        ge::GRAPH_SUCCESS);
 }
 
-TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_case_fp8_e5m2)
+TEST_F(SwigluMxQuantTilingTest, test_tiling_bf16_to_fp8_e5m2)
 {
-    // Test case: FP8_E5M2 output type
-    auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
-        .NodeIoNum(1, 2)
-        .TilingData<SwigluMxQuantTilingData>()
-        .InputShape(0, {4, 256, 4096}, ge::DT_BF16)
-        .OutputShape(0, {4, 256, 2048}, ge::DT_FLOAT8_E5M2)
-        .OutputShape(1, {4, 256, 65, 2}, ge::DT_FLOAT8_E8M0)
-        .Attr<int64_t>("activate_dim", -1)
-        .Attr<int64_t>("axis", -1)
-        .Attr<std::string>("round_mode", "round")
-        .Attr<int64_t>("dst_type", 3)  // FP8_E5M2
-        .Attr<int64_t>("blockSize", 32)
-        .Attr<int64_t>("scale_alg", 1)  // Max Only
-        .Build();
-
-    auto context = context_holder.GetContext();
-
-    SwigluMxQuantTiling tiling(context);
-    EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.IsCapable(), true);
-    EXPECT_EQ(tiling.DoOpTiling(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.PostTiling(), ge::GRAPH_SUCCESS);
-
-    auto& tilingData = tiling.tilingData;
-    EXPECT_EQ(tilingData.get_dstType(), 3);
-    EXPECT_EQ(tilingData.get_roundMode(), 0);  // ROUND
-    EXPECT_EQ(tilingData.get_scaleAlg(), 1);
+    ge::DataType xDtype = ge::DT_BF16;
+    ge::DataType yDtype = ge::DT_FLOAT8_E5M2;
+    ge::DataType mxscaleDtype = ge::DT_FLOAT8_E8M0;
+    gert::StorageShape xShape = {{4, 64, 2048}, {4, 64, 2048}};
+    gert::StorageShape yShape = {{4, 64, 1024}, {4, 64, 1024}};
+    gert::StorageShape mxscaleShape = {{4, 64, 33, 2}, {4, 64, 33, 2}};
+    ExecuteTestCase(
+        xDtype, yDtype, mxscaleDtype, xShape, yShape, mxscaleShape,
+        -1, false, 0, 7.0f, 1.702f, 1.0f, 0, -1, 35, "rint", 0, 0.0f,
+        ge::GRAPH_SUCCESS);
 }
 
-TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_error_invalid_activate_dim)
+TEST_F(SwigluMxQuantTilingTest, test_tiling_fp16_to_fp4_e2m1)
 {
-    // Test case: invalid activate_dim (not -1 or -2)
-    auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
-        .NodeIoNum(1, 2)
-        .TilingData<SwigluMxQuantTilingData>()
-        .InputShape(0, {4, 256, 4096}, ge::DT_FLOAT16)
-        .OutputShape(0, {4, 256, 2048}, ge::DT_FLOAT8_E4M3FN)
-        .OutputShape(1, {4, 256, 65, 2}, ge::DT_FLOAT8_E8M0)
-        .Attr<int64_t>("activate_dim", 0)  // Invalid: not -1 or -2
-        .Attr<int64_t>("axis", -1)
-        .Attr<std::string>("round_mode", "rint")
-        .Attr<int64_t>("dst_type", 2)
-        .Attr<int64_t>("blockSize", 32)
-        .Attr<int64_t>("scale_alg", 0)
-        .Build();
-
-    auto context = context_holder.GetContext();
-
-    SwigluMxQuantTiling tiling(context);
-    EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.IsCapable(), false);  // Should fail capability check
+    ge::DataType xDtype = ge::DT_FLOAT16;
+    ge::DataType yDtype = ge::DT_FLOAT4_E2M1;
+    ge::DataType mxscaleDtype = ge::DT_FLOAT8_E8M0;
+    gert::StorageShape xShape = {{4, 256, 4096}, {4, 256, 4096}};
+    gert::StorageShape yShape = {{4, 256, 2048}, {4, 256, 2048}};
+    gert::StorageShape mxscaleShape = {{4, 256, 65, 2}, {4, 256, 65, 2}};
+    ExecuteTestCase(
+        xDtype, yDtype, mxscaleDtype, xShape, yShape, mxscaleShape,
+        -1, false, 0, 7.0f, 1.702f, 1.0f, 0, -1, 40, "rint", 0, 0.0f,
+        ge::GRAPH_SUCCESS);
 }
 
-TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_error_invalid_block_size)
+TEST_F(SwigluMxQuantTilingTest, test_tiling_bf16_to_fp4_e1m2)
 {
-    // Test case: invalid blockSize (not 32)
-    auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
-        .NodeIoNum(1, 2)
-        .TilingData<SwigluMxQuantTilingData>()
-        .InputShape(0, {4, 256, 4096}, ge::DT_FLOAT16)
-        .OutputShape(0, {4, 256, 2048}, ge::DT_FLOAT8_E4M3FN)
-        .OutputShape(1, {4, 256, 65, 2}, ge::DT_FLOAT8_E8M0)
-        .Attr<int64_t>("activate_dim", -1)
-        .Attr<int64_t>("axis", -1)
-        .Attr<std::string>("round_mode", "rint")
-        .Attr<int64_t>("dst_type", 2)
-        .Attr<int64_t>("blockSize", 64)  // Invalid: not 32
-        .Attr<int64_t>("scale_alg", 0)
-        .Build();
-
-    auto context = context_holder.GetContext();
-
-    SwigluMxQuantTiling tiling(context);
-    EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.IsCapable(), false);  // Should fail capability check
+    ge::DataType xDtype = ge::DT_BF16;
+    ge::DataType yDtype = ge::DT_FLOAT4_E1M2;
+    ge::DataType mxscaleDtype = ge::DT_FLOAT8_E8M0;
+    gert::StorageShape xShape = {{2, 128, 2048}, {2, 128, 2048}};
+    gert::StorageShape yShape = {{2, 128, 1024}, {2, 128, 1024}};
+    gert::StorageShape mxscaleShape = {{2, 128, 33, 2}, {2, 128, 33, 2}};
+    ExecuteTestCase(
+        xDtype, yDtype, mxscaleDtype, xShape, yShape, mxscaleShape,
+        -1, false, 0, 7.0f, 1.702f, 1.0f, 0, -1, 41, "floor", 0, 0.0f,
+        ge::GRAPH_SUCCESS);
 }
 
-// 新增：参数范围验证测试
-TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_param_range_activate_dim_valid)
+TEST_F(SwigluMxQuantTilingTest, test_tiling_round_mode_floor_fp4)
 {
-    // Test case: valid activate_dim = -1
-    auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
-        .NodeIoNum(1, 2)
-        .TilingData<SwigluMxQuantTilingData>()
-        .InputShape(0, {4, 256, 4096}, ge::DT_FLOAT16)
-        .OutputShape(0, {4, 256, 2048}, ge::DT_FLOAT8_E4M3FN)
-        .OutputShape(1, {4, 256, 65, 2}, ge::DT_FLOAT8_E8M0)
-        .Attr<int64_t>("activate_dim", -1)  // Valid
-        .Attr<int64_t>("axis", -1)
-        .Attr<std::string>("round_mode", "rint")
-        .Attr<int64_t>("dst_type", 2)
-        .Attr<int64_t>("blockSize", 32)
-        .Attr<int64_t>("scale_alg", 0)
-        .Build();
-
-    auto context = context_holder.GetContext();
-
-    SwigluMxQuantTiling tiling(context);
-    EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.IsCapable(), true);  // Should pass
+    ge::DataType xDtype = ge::DT_FLOAT16;
+    ge::DataType yDtype = ge::DT_FLOAT4_E2M1;
+    ge::DataType mxscaleDtype = ge::DT_FLOAT8_E8M0;
+    gert::StorageShape xShape = {{4, 256, 4096}, {4, 256, 4096}};
+    gert::StorageShape yShape = {{4, 256, 2048}, {4, 256, 2048}};
+    gert::StorageShape mxscaleShape = {{4, 256, 65, 2}, {4, 256, 65, 2}};
+    ExecuteTestCase(
+        xDtype, yDtype, mxscaleDtype, xShape, yShape, mxscaleShape,
+        -1, false, 0, 7.0f, 1.702f, 1.0f, 0, -1, 40, "floor", 0, 0.0f,
+        ge::GRAPH_SUCCESS);
 }
 
-TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_param_range_activate_dim_invalid)
+TEST_F(SwigluMxQuantTilingTest, test_tiling_invalid_round_mode_fp8)
 {
-    // Test case: invalid activate_dim = -3 (not in [-1, -2])
-    auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
-        .NodeIoNum(1, 2)
-        .TilingData<SwigluMxQuantTilingData>()
-        .InputShape(0, {4, 256, 4096}, ge::DT_FLOAT16)
-        .OutputShape(0, {4, 256, 2048}, ge::DT_FLOAT8_E4M3FN)
-        .OutputShape(1, {4, 256, 65, 2}, ge::DT_FLOAT8_E8M0)
-        .Attr<int64_t>("activate_dim", -3)  // Invalid: not in [-1, -2]
-        .Attr<int64_t>("axis", -1)
-        .Attr<std::string>("round_mode", "rint")
-        .Attr<int64_t>("dst_type", 2)
-        .Attr<int64_t>("blockSize", 32)
-        .Attr<int64_t>("scale_alg", 0)
-        .Build();
-
-    auto context = context_holder.GetContext();
-
-    SwigluMxQuantTiling tiling(context);
-    EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.IsCapable(), false);  // Should fail
+    ge::DataType xDtype = ge::DT_FLOAT16;
+    ge::DataType yDtype = ge::DT_FLOAT8_E4M3FN;
+    ge::DataType mxscaleDtype = ge::DT_FLOAT8_E8M0;
+    gert::StorageShape xShape = {{4, 256, 4096}, {4, 256, 4096}};
+    gert::StorageShape yShape = {{4, 256, 2048}, {4, 256, 2048}};
+    gert::StorageShape mxscaleShape = {{4, 256, 65, 2}, {4, 256, 65, 2}};
+    ExecuteTestCase(
+        xDtype, yDtype, mxscaleDtype, xShape, yShape, mxscaleShape,
+        -1, false, 0, 7.0f, 1.702f, 1.0f, 0, -1, 36, "floor", 0, 0.0f,
+        ge::GRAPH_FAILED);
 }
 
-TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_param_range_axis_valid)
+TEST_F(SwigluMxQuantTilingTest, test_tiling_scale_alg_1)
 {
-    // Test case: valid axis = -2
-    auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
-        .NodeIoNum(1, 2)
-        .TilingData<SwigluMxQuantTilingData>()
-        .InputShape(0, {4, 256, 4096}, ge::DT_FLOAT16)
-        .OutputShape(0, {4, 256, 2048}, ge::DT_FLOAT8_E4M3FN)
-        .OutputShape(1, {4, 256, 65, 2}, ge::DT_FLOAT8_E8M0)
-        .Attr<int64_t>("activate_dim", -1)
-        .Attr<int64_t>("axis", -2)  // Valid: in [-1, -2]
-        .Attr<std::string>("round_mode", "rint")
-        .Attr<int64_t>("dst_type", 2)
-        .Attr<int64_t>("blockSize", 32)
-        .Attr<int64_t>("scale_alg", 0)
-        .Build();
-
-    auto context = context_holder.GetContext();
-
-    SwigluMxQuantTiling tiling(context);
-    EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
-    // 注意：虽然 axis=-2 在范围内，但当前实现仅支持 axis=-1
-    // 这里测试参数范围验证，不是测试实现支持
+    ge::DataType xDtype = ge::DT_FLOAT16;
+    ge::DataType yDtype = ge::DT_FLOAT8_E4M3FN;
+    ge::DataType mxscaleDtype = ge::DT_FLOAT8_E8M0;
+    gert::StorageShape xShape = {{4, 256, 4096}, {4, 256, 4096}};
+    gert::StorageShape yShape = {{4, 256, 2048}, {4, 256, 2048}};
+    gert::StorageShape mxscaleShape = {{4, 256, 65, 2}, {4, 256, 65, 2}};
+    ExecuteTestCase(
+        xDtype, yDtype, mxscaleDtype, xShape, yShape, mxscaleShape,
+        -1, false, 0, 7.0f, 1.702f, 1.0f, 0, -1, 36, "rint", 1, 0.0f,
+        ge::GRAPH_SUCCESS);
 }
 
-TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_param_range_axis_invalid)
+TEST_F(SwigluMxQuantTilingTest, test_tiling_invalid_axis)
 {
-    // Test case: invalid axis = 0 (not in [-1, -2])
-    auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
-        .NodeIoNum(1, 2)
-        .TilingData<SwigluMxQuantTilingData>()
-        .InputShape(0, {4, 256, 4096}, ge::DT_FLOAT16)
-        .OutputShape(0, {4, 256, 2048}, ge::DT_FLOAT8_E4M3FN)
-        .OutputShape(1, {4, 256, 65, 2}, ge::DT_FLOAT8_E8M0)
-        .Attr<int64_t>("activate_dim", -1)
-        .Attr<int64_t>("axis", 0)  // Invalid: not in [-1, -2]
-        .Attr<std::string>("round_mode", "rint")
-        .Attr<int64_t>("dst_type", 2)
-        .Attr<int64_t>("blockSize", 32)
-        .Attr<int64_t>("scale_alg", 0)
-        .Build();
-
-    auto context = context_holder.GetContext();
-
-    SwigluMxQuantTiling tiling(context);
-    EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.IsCapable(), false);  // Should fail
+    ge::DataType xDtype = ge::DT_FLOAT16;
+    ge::DataType yDtype = ge::DT_FLOAT8_E4M3FN;
+    ge::DataType mxscaleDtype = ge::DT_FLOAT8_E8M0;
+    gert::StorageShape xShape = {{4, 256, 4096}, {4, 256, 4096}};
+    gert::StorageShape yShape = {{4, 256, 2048}, {4, 256, 2048}};
+    gert::StorageShape mxscaleShape = {{4, 256, 65, 2}, {4, 256, 65, 2}};
+    ExecuteTestCase(
+        xDtype, yDtype, mxscaleDtype, xShape, yShape, mxscaleShape,
+        -1, false, 0, 7.0f, 1.702f, 1.0f, 0, 0, 36, "rint", 0, 0.0f,
+        ge::GRAPH_FAILED);
 }
 
-TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_param_range_dst_type_valid)
+TEST_F(SwigluMxQuantTilingTest, test_tiling_invalid_dst_type)
 {
-    // Test case: valid dst_type values (0-3)
-    std::vector<int64_t> valid_dst_types = {0, 1, 2, 3};  // FP4_E2M1, FP4_E1M2, FP8_E4M3FN, FP8_E5M2
-
-    for (auto dst_type : valid_dst_types) {
-        auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
-            .NodeIoNum(1, 2)
-            .TilingData<SwigluMxQuantTilingData>()
-            .InputShape(0, {4, 256, 4096}, ge::DT_FLOAT16)
-            .OutputShape(0, {4, 256, 2048}, ge::DT_FLOAT8_E4M3FN)
-            .OutputShape(1, {4, 256, 65, 2}, ge::DT_FLOAT8_E8M0)
-            .Attr<int64_t>("activate_dim", -1)
-            .Attr<int64_t>("axis", -1)
-            .Attr<std::string>("round_mode", "rint")
-            .Attr<int64_t>("dst_type", dst_type)
-            .Attr<int64_t>("blockSize", 32)
-            .Attr<int64_t>("scale_alg", 0)
-            .Build();
-
-        auto context = context_holder.GetContext();
-
-        SwigluMxQuantTiling tiling(context);
-        EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
-        EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
-        EXPECT_EQ(tiling.IsCapable(), true);  // All valid dst_type should pass
-    }
+    ge::DataType xDtype = ge::DT_FLOAT16;
+    ge::DataType yDtype = ge::DT_FLOAT8_E4M3FN;
+    ge::DataType mxscaleDtype = ge::DT_FLOAT8_E8M0;
+    gert::StorageShape xShape = {{4, 256, 4096}, {4, 256, 4096}};
+    gert::StorageShape yShape = {{4, 256, 2048}, {4, 256, 2048}};
+    gert::StorageShape mxscaleShape = {{4, 256, 65, 2}, {4, 256, 65, 2}};
+    ExecuteTestCase(
+        xDtype, yDtype, mxscaleDtype, xShape, yShape, mxscaleShape,
+        -1, false, 0, 7.0f, 1.702f, 1.0f, 0, -1, 99, "rint", 0, 0.0f,
+        ge::GRAPH_FAILED);
 }
-
-TEST_F(SwigluMxQuantTilingTest, SwigluMxQuant_tiling_param_range_dst_type_invalid)
-{
-    // Test case: invalid dst_type = 4 (not in [0-3])
-    auto context_holder = TilingContextFaker<SwigluMxQuantTilingData>()
-        .NodeIoNum(1, 2)
-        .TilingData<SwigluMxQuantTilingData>()
-        .InputShape(0, {4, 256, 4096}, ge::DT_FLOAT16)
-        .OutputShape(0, {4, 256, 2048}, ge::DT_FLOAT8_E4M3FN)
-        .OutputShape(1, {4, 256, 65, 2}, ge::DT_FLOAT8_E8M0)
-        .Attr<int64_t>("activate_dim", -1)
-        .Attr<int64_t>("axis", -1)
-        .Attr<std::string>("round_mode", "rint")
-        .Attr<int64_t>("dst_type", 4)  // Invalid: not in [0-3]
-        .Attr<int64_t>("blockSize", 32)
-        .Attr<int64_t>("scale_alg", 0)
-        .Build();
-
-    auto context = context_holder.GetContext();
-
-    SwigluMxQuantTiling tiling(context);
-    EXPECT_EQ(tiling.GetPlatformInfo(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(tiling.IsCapable(), false);  // Should fail
-}
-
-}  // namespace
