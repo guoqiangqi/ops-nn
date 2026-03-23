@@ -428,6 +428,15 @@ ge::graphStatus MaxPool3DGradTilingBase::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus MaxPool3DGradTilingBase::GetWorkspaceSize()
+{
+    auto sys_workspace = WS_SYS_SIZE;
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = sys_workspace;
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus MaxPool3DGradTilingBase::PostTiling()
 {
     return ge::GRAPH_SUCCESS;
