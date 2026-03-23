@@ -147,6 +147,10 @@ public:
         DEFINE_STUCT_FIELD(bool, isFreeB1_);
         DEFINE_STUCT_FIELD(bool, enableSplitDk_);
         DEFINE_STUCT_FIELD(bool, isLastDk_);
+        DEFINE_STUCT_FIELD(bool, enableSplitHkWk_);
+        DEFINE_STUCT_FIELD(bool, isLastHkWkIter_);
+        DEFINE_STUCT_FIELD(uint32_t, curHkWkIterIdx_);
+        DEFINE_STUCT_FIELD(uint32_t, totalHkWkIterCnt_);
         DEFINE_STUCT_FIELD(bool, needComputeFlag_);
         DEFINE_STUCT_FIELD(bool, enableFullLoad_);
         DEFINE_STUCT_FIELD(uint8_t, isFirstIter_);

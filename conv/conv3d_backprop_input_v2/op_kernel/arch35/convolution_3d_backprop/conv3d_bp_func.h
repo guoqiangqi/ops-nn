@@ -149,6 +149,9 @@ template <class Intf>
 static __aicore__ inline void InitParamsForSplitDkSplit(Intf *self)
 {
     self->ctx.enableSplitDk_ = self->ctx.tiling_->singleIterateDk != self->ctx.tiling_->dk;
+    self->ctx.enableSplitHkWk_ = self->ctx.tiling_->enableSplitHkWk != 0;
+    self->ctx.curHkWkIterIdx_ = 0;
+    self->ctx.isLastHkWkIter_ = false;
 #ifdef __CCE_KT_TEST__
     ascendc_assert((!self->ctx.enableSplitDk_ || (self->ctx.tiling_->iterateOrder == static_cast<int>(IterateOrder::ORDER_K))),
                     "iterateOrder must be ORDER_K when splitDK.");
@@ -1041,6 +1044,24 @@ struct VecPostProcess {
                 if (self->ctx.isLastDk_) {
                     CrossCoreWaitFlag<SYNC_MODE, PIPE_MTE2>(FLAG_MTE2_VEC_ID);
                     CastToDstType<Intf>(self, output, enAtomic, enSequentialWrite);
+                    CrossCoreSetFlag<SYNC_MODE, PIPE_MTE3>(FLAG_FIXP_ID);
+                }
+            }
+        }
+        // 切分 Hk/HkWk 场景
+        if (unlikely(self->ctx.enableSplitHkWk_)) {
+            if ASCEND_IS_AIC {
+                if (self->ctx.isLastHkWkIter_) {
+                    CrossCoreSetFlag<SYNC_MODE, PIPE_FIX>(FLAG_MTE2_VEC_ID);
+                }
+            }
+            if ASCEND_IS_AIV {
+                if (GetSubBlockIdx() != 0) {
+                    return;
+                }
+                if (self->ctx.isLastHkWkIter_) {
+                    CrossCoreWaitFlag<SYNC_MODE, PIPE_MTE2>(FLAG_MTE2_VEC_ID);
+                    CastToDstTypeForSplitHkWk<Intf>(self, output);
                     CrossCoreSetFlag<SYNC_MODE, PIPE_MTE3>(FLAG_FIXP_ID);
                 }
             }

@@ -94,6 +94,9 @@ private:
     bool ShrinkBaseK(L1TilingParams& l1Params, L0TilingParams& l0Params, const uint32_t maxBaseK);
     void ShrinkBasicBlock(L1TilingParams& l1Params, L0TilingParams& l0Params);
     ge::graphStatus GetLargeHkWkTilingMode();
+
+    bool enableSplitHkWk_ = false;
+    uint64_t usrSpaceSizeForSplitHkWk_ = 0;
 };
 
 } // namespace Conv
