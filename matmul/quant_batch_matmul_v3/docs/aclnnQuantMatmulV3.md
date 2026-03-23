@@ -6,16 +6,16 @@
 
 | 产品                                                         |  是否支持   |
 | :----------------------------------------------------------- |:-------:|
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √    |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √    |
+| <term>Ascend 950PR/Ascend 950DT</term>                             |    ✓    |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ✓    |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ✓    |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×    |
-| <term>Atlas 推理系列产品 </term>                             |    √    |
+| <term>Atlas 推理系列产品</term>                             |    ✓    |
 | <term>Atlas 训练系列产品</term>                              |    ×    |
 
 ## 功能说明
 
-- 算子功能：完成量化的矩阵乘计算，最小支持输入维度为2维，最大支持输入维度为6维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度），支持T-C && T-T[量化模式](../../../docs/zh/context/量化介绍.md)。
+- 接口功能：完成量化的矩阵乘计算，最小支持输入维度为2维，最大支持输入维度为6维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度），支持T-C && T-T [量化模式](../../../docs/zh/context/量化介绍.md)。
 - 计算公式：
   - 无bias：
 
@@ -66,7 +66,7 @@ aclnnStatus aclnnQuantMatmulV3(
 
 - **参数说明：**
 
-    <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
+    <table style="table-layout: fixed; width: 1503px"><colgroup>
     <col style="width: 130px">
     <col style="width: 97px">
     <col style="width: 308px">
@@ -100,7 +100,7 @@ aclnnStatus aclnnQuantMatmulV3(
         <td>INT8、INT32、INT4、</td>
         <td>ND</td>
         <td>2-6</td>
-        <td>√</td>
+        <td>✓</td>
       </tr>
       <tr>
         <td>x2</td>
@@ -117,13 +117,13 @@ aclnnStatus aclnnQuantMatmulV3(
         <td>ND、NZ</td>
         <td>2-8（ND）、4-8（NZ）
         </td>
-        <td>√</td>
+        <td>✓</td>
       </tr>
       <tr>
         <td>scale</td>
         <td>输入</td>
         <td>表示量化参数，公式中的输入scale。</td>
-        <td>（t，），t = 1或n，其中n与x2的n一致<br>当原始输入类型不满足[约束说明]中类型组合时，需提前调用TtransQuantParamV2算子的aclnn接口来将scale转成INT64、UINT64类型。</td>
+        <td>（t，），t = 1或n，其中n与x2的n一致<br>当原始输入类型不满足[约束说明](#约束说明)中的类型组合时，需提前调用TransQuantParamV2算子的aclnn接口将scale转换为INT64、UINT64类型。</td>
         <td>UINT64、INT64、FLOAT32、BFLOAT16、</td>
         <td>ND</td>
         <td>1</td>
@@ -188,7 +188,7 @@ aclnnStatus aclnnQuantMatmulV3(
         <td>FLOAT16、INT8、BFLOAT16、INT32</td>
         <td>ND</td>
         <td>2-6</td>
-        <td>√</td>
+        <td>✓</td>
       </tr>
       <tr>
         <td>workspaceSize</td>
@@ -236,7 +236,7 @@ aclnnStatus aclnnQuantMatmulV3(
 
   第一阶段接口完成入参校验，出现以下场景时报错:
 
-  <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
+  <table style="table-layout: fixed; width: 1149px"><colgroup>
   <col style="width: 291px">
   <col style="width: 135px">
   <col style="width: 723px">
@@ -262,7 +262,7 @@ aclnnStatus aclnnQuantMatmulV3(
         <td>x1、x2、bias、scale、offset或out的shape不满足校验条件</td>
       </tr>
       <tr>
-        <td>x1、x2、bias、x2Scale、x2Offset或out是空tensor。</td>
+        <td>x1、x2、bias、scale、offset或out是空tensor。</td>
       </tr>
     </tbody>
     </table>
@@ -271,7 +271,7 @@ aclnnStatus aclnnQuantMatmulV3(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1151px"><colgroup>
+  <table style="table-layout: fixed; width: 1151px"><colgroup>
   <col style="width: 184px">
   <col style="width: 134px">
   <col style="width: 833px">
@@ -291,7 +291,7 @@ aclnnStatus aclnnQuantMatmulV3(
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnQuantMatmulV3GetWorkspaceSize获取</ td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnQuantMatmulV3GetWorkspaceSize获取</td>
     </tr>
     <tr>
       <td>executor</td>
@@ -369,7 +369,7 @@ aclnnStatus aclnnQuantMatmulV3(
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
 通用场景示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
-  ```Cpp
+  ```cpp
   #include <iostream>
   #include <memory>
   #include <vector>
@@ -595,7 +595,7 @@ aclnnStatus aclnnQuantMatmulV3(
 
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：x2为NZ场景的示例代码如下(transposeX2=false)，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
-  ```Cpp
+  ```cpp
   #include <iostream>
   #include <memory>
   #include <vector>
@@ -873,7 +873,7 @@ aclnnStatus aclnnQuantMatmulV3(
   ```
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：INT4量化场景示例代码如下(x1和x2数据类型为INT4，transposeX2=false)，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
-  ```Cpp
+  ```cpp
   #include <iostream>
   #include <memory>
   #include <vector>
@@ -1127,7 +1127,7 @@ aclnnStatus aclnnQuantMatmulV3(
   ```
 - <term>Atlas 推理系列产品</term>：x2为NZ场景的示例代码如下(transposeX2=true)，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
-  ```Cpp
+  ```cpp
   #include <iostream>
   #include <memory>
   #include <vector>

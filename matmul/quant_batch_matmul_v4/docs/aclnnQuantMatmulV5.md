@@ -6,11 +6,11 @@
 
 | 产品                                                         |  是否支持   |
 | :----------------------------------------------------------- |:-------:|
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √    |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √    |
+| <term>Ascend 950PR/Ascend 950DT</term>                             |    ✓    |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ✓    |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ✓    |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×    |
-| <term>Atlas 推理系列产品</term>                             |    √    |
+| <term>Atlas 推理系列产品</term>                             |    ✓    |
 | <term>Atlas 训练系列产品</term>                              |    ×    |
 
 ## 功能说明
@@ -21,7 +21,7 @@
     兼容aclnnQuantMatmulV3、aclnnQuantMatmulV4接口功能。完成量化的矩阵乘计算，最小支持输入维度为1维，最大支持输入维度为2维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）。
   - <term>Ascend 950PR/Ascend 950DT</term>：
 
-    兼容aclnnQuantMatmulV3、aclnnQuantMatmulV4接口功能，在其基础上新增支持G-B、B-B、T-CG、mx[量化模式](../../../docs/zh/context/量化介绍.md)等特性，新增x1，x2输入支持dtype为FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、FLOAT4_E2M1。完成量化的矩阵乘计算，最小支持输入维度为2维，最大支持输入维度为6维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度）。
+    兼容aclnnQuantMatmulV3、aclnnQuantMatmulV4接口功能，并在其基础上新增支持G-B、B-B、T-CG、mx [量化模式](../../../docs/zh/context/量化介绍.md)等特性；x1、x2输入新增支持FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、FLOAT4_E2M1等数据类型。完成量化的矩阵乘计算，最小支持输入维度为2维，最大支持输入维度为6维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度）。
 
 - 计算公式：
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
@@ -38,7 +38,7 @@
         out = ((x1 @ (x2*x2Scale)) + yOffset) * x1Scale
         $$
         
-      - x1，x2为INT4，x1Scale，x2Scale为FLOAT32，x2Offset为FLOAT16，out为FLOAT16/BFLOAT16 (pertoken-pergroup非对称量化)：
+      - x1，x2为INT4，x1Scale，x2Scale为FLOAT32，x2Offset为FLOAT16，out为FLOAT16/BFLOAT16（pertoken-pergroup非对称量化）：
 
         $$
         out = x1Scale * x2Scale @ (x1 @ x2 - x1 @ x2Offset)
@@ -50,19 +50,19 @@
 
     <summary><term><strong>K-C && K-T量化模式</strong></term></summary>
 
-      - x1Scale无bias：
+      - x1Scale、无bias：
 
         $$
         out = x1@x2 * x2Scale * x1Scale
         $$
 
-      - x1Scale，bias INT32（此场景无offset）：
+      - x1Scale、bias INT32（此场景无offset）：
 
         $$
         out = (x1@x2 + bias) * x2Scale * x1Scale
         $$
 
-      - x1Scale，bias BFLOAT16/FLOAT16/FLOAT32（此场景无offset）：
+      - x1Scale、bias BFLOAT16/FLOAT16/FLOAT32（此场景无offset）：
 
         $$
         out = x1@x2 * x2Scale * x1Scale + bias
@@ -74,7 +74,7 @@
 
     <summary><term><strong>T-C && T-T量化模式</strong></term></summary>
 
-      - 无x1Scale无bias：
+      - 无x1Scale、无bias：
 
         $$
         out = x1@x2 * x2Scale + x2Offset
@@ -98,7 +98,7 @@
 
     <summary><term><strong>G-B量化模式</strong></term></summary>
 
-      - x1，x2为INT8，x1Scale，x2Scale为FLOAT32，bias为FLOAT32，out为FLOAT16/BFLOAT16  (pergroup-perblock量化)：
+      - x1，x2为INT8，x1Scale，x2Scale为FLOAT32，bias为FLOAT32，out为FLOAT16/BFLOAT16（pergroup-perblock量化）：
 
         $$
         out = (x1 @ x2) * x1Scale * x2Scale + bias
@@ -106,7 +106,7 @@
 
     </details>
 
-  - <term>Atlas 推理系列产品：</term>：
+  - <term>Atlas 推理系列产品</term>：
 
     支持K-C[量化模式](../../../docs/zh/context/量化介绍.md)，不同量化模式对应的输入输出数据类型组合参见[约束说明](#约束说明)。
 
@@ -114,13 +114,13 @@
 
     <summary><term><strong>K-C量化模式</strong></term></summary>
 
-      - x1Scale无bias：
+      - x1Scale、无bias：
 
         $$
         out = x1@x2 * x2Scale * x1Scale
         $$
 
-      - x1Scale，bias INT32（此场景无offset）：
+      - x1Scale、bias INT32（此场景无offset）：
 
         $$
         out = (x1@x2 + bias) * x2Scale * x1Scale
@@ -130,7 +130,7 @@
 
   - <term>Ascend 950PR/Ascend 950DT</term>：
 
-    支持T-C && T-T、K-C && K-T、G-B 、B-B 、mx、T-CG[量化模式](../../../docs/zh/context/量化介绍.md)，不同量化模式对应的输入输出数据类型组合参见[约束说明](#约束说明)。
+    支持T-C && T-T、K-C && K-T、G-B、B-B、mx、T-CG [量化模式](../../../docs/zh/context/量化介绍.md)，不同量化模式对应的输入输出数据类型组合参见[约束说明](#约束说明)。
 
     <details>
 
@@ -240,7 +240,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
 - **参数说明**
 
-  <table style="undefined;table-layout: fixed; width: 1554px"><colgroup>
+  <table style="table-layout: fixed; width: 1554px"><colgroup>
   <col style="width: 248px">
   <col style="width: 121px">
   <col style="width: 210px">
@@ -275,7 +275,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>INT4<sup>1</sup>、INT8、INT32<sup>1</sup>、FLOAT8_E4M3FN<sup>2</sup>、FLOAT8_E5M2<sup>2</sup>、HIFLOAT8<sup>2</sup>、FLOAT4_E2M1<sup>2</sup></td>
         <td>ND</td>
         <td>2-6</td>
-        <td>√</td>
+        <td>✓</td>
       </tr>
       <tr>
         <td>x2(aclTensor*)</td>
@@ -291,8 +291,8 @@ aclnnStatus aclnnQuantMatmulV5(
         </td>
         <td>INT4<sup>1</sup>、INT8、INT32<sup>1</sup>、FLOAT8_E4M3FN<sup>2</sup>、FLOAT8_E5M2<sup>2</sup>、HIFLOAT8<sup>2</sup>、FLOAT4_E2M1<sup>2</sup></td>
         <td>ND、NZ</td>
-        <td>2-8</td>
-        <td>√</td>
+        <td>2-6（ND）<br>4-8（NZ）</td>
+        <td>✓</td>
       </tr>
       <tr>
         <td>x1Scale(aclTensor*)</td>
@@ -306,7 +306,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>FLOAT32、FLOAT8_E8M0<sup>2</sup>、FLOAT8_E4M3FN<sup>2</sup>、FLOAT8_E5M2<sup>2</sup>、HIFLOAT8<sup>2</sup></td>
         <td>ND</td>
         <td>1-6</td>
-        <td>√</td>
+        <td>✓</td>
       </tr>
       <tr>
         <td>x2Scale(aclTensor*)</td>
@@ -320,7 +320,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>UINT64、INT64、FLOAT32、BFLOAT16、FLOAT8_E8M0<sup>2</sup></td>
         <td>ND</td>
         <td>1-6</td>
-        <td>√</td>
+        <td>✓</td>
       </tr>
       <tr>
         <td>yScale(aclTensor*)</td>
@@ -422,7 +422,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>-</td>
       </tr>
       <tr>
-        <td>out(aclTensor)</td>
+        <td>out(aclTensor*)</td>
         <td>输出</td>
         <td>公式中的输出out。</td>
         <td>
@@ -446,7 +446,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>-</td>
       </tr>
       <tr>
-        <td style="white-space: nowrap">executor(aclOpExecutor)</td>
+        <td style="white-space: nowrap">executor(aclOpExecutor*)</td>
         <td>输出</td>
         <td>返回op执行器，包含了算子计算流程。</td>
         <td>-</td>
@@ -481,7 +481,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
+  <table style="table-layout: fixed; width: 1149px"><colgroup>
   <col style="width: 281px">
   <col style="width: 119px">
   <col style="width: 749px">
@@ -519,7 +519,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
 - **参数说明**
 
-  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+  <table style="table-layout: fixed; width: 1150px"><colgroup>
   <col style="width: 168px">
   <col style="width: 128px">
   <col style="width: 854px">
