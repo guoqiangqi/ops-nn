@@ -51,7 +51,7 @@ def fp32_to_hf32(data):
 def numpy_to_torch_tensor(arr):
     """Convert numpy array to torch tensor"""
     import torch
-    return torch.from_numpy(arr.copy())
+    return torch.from_numpy(arr)
 
 
 def torch_to_numpy_tensor(tensor):

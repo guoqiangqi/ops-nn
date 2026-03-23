@@ -18,6 +18,10 @@ __golden__ = {
     }
 }
 
+NCDHW_FORMAT = "NCDHW"
+NDHWC_FORMAT = "NDHWC"
+FP32_STR = "float32"
+
 
 def due_fp16_overflow(data):
     """Overflow interception for float16"""
@@ -58,7 +62,7 @@ def process_formats(x, filter, input_formats):
     
     input_data_format, input_filter_format = input_formats[0], input_formats[1]
     
-    if input_data_format == "NDHWC":
+    if input_data_format == NDHWC_FORMAT:
         x_np = x_np.transpose(0, 4, 1, 2, 3)
     
     if input_filter_format == "DHWCN":
@@ -75,61 +79,60 @@ def process_output_format(out, output_format, input_format):
     - 当x为NCDHW时，y为NCDHW
     - 当x为NDHWC时，y为NDHWC
     """
-    if output_format == "NDHWC" and input_format == "NCDHW":
+    if output_format == NDHWC_FORMAT and input_format == NCDHW_FORMAT:
         out = out.transpose((0, 2, 3, 4, 1))
-    elif output_format == "NCDHW" and input_format == "NDHWC":
+    elif output_format == NCDHW_FORMAT and input_format == NDHWC_FORMAT:
         out = out.transpose((0, 4, 1, 2, 3))
     
     return out
 
 
 def convert_output_dtype(out, output_dtype, enable_hf32=False):
-    # Handle different output dtypes
-    if output_dtype == "float16":
-        out = due_fp16_overflow(out).astype(np.float16)
-    elif output_dtype == "float32":
-        out = out.astype(np.float32)
-        # Apply HF32 precision simulation if enabled
-        if enable_hf32:
-            out = simulate_hf32_precision(out)
-    elif output_dtype == "bfloat16":
+    dtype_map = {
+        "float16": (np.float16, True),
+        "float32": (np.float32, False),
+        "bfloat16": ("ml_dtypes.bfloat16", True),
+        "hifloat8": ("en_dtypes.hifloat8", False),
+        "float8_e4m3fn": ("ml_dtypes.float8_e4m3fn", False),
+        "int8": (np.int8, False),
+        "int32": (np.int32, False),
+    }
+
+    dtype_info = dtype_map.get(output_dtype)
+    if dtype_info is None:
+        return out.astype(np.float32)
+
+    dtype_ref, need_overflow = dtype_info
+    if need_overflow:
+        out = due_fp16_overflow(out)
+
+    if isinstance(dtype_ref, str):
+        module_name, dtype_name = dtype_ref.split(".")
         try:
-            from ml_dtypes import bfloat16
-        except ModuleNotFoundError:
-            raise RuntimeError("ml_dtypes is needed to support bfloat16 dtype! "
-                            "Please install with `pip3 install ml-dtypes`")
-        out = due_fp16_overflow(out).astype(bfloat16)
-    elif output_dtype == "hifloat8":
-        try:
-            from en_dtypes import hifloat8
-        except ModuleNotFoundError:
-            raise RuntimeError("en_dtypes is needed to support hifloat8 dtype! "
-                            "Please install with `pip3 install en-dtypes`")
-        except ImportError:
-            raise RuntimeError("Please upgrade en_dtypes to v0.0.3 at least to support hifloat8 dtype! "
-                            "Command is `pip3 install --upgrade en-dtypes`")
-        out = out.astype(hifloat8)
-    elif output_dtype == "float8_e4m3fn":
-        try:
-            # noinspection PyUnresolvedReferences
-            from ml_dtypes import float8_e4m3fn
-        except ModuleNotFoundError:
-            raise RuntimeError("ml_dtypes is needed to support float8_e4m3fn dtype!!! "
-                            "Please install with `pip3 install ml-dtypes`")
-        out = out.astype(float8_e4m3fn)
-    elif output_dtype == "int8":
-        out = np.clip(out, -128, 127).astype(np.int8)
-    elif output_dtype == "int32":
-        out = out.astype(np.int32)
+            dtype_cls = getattr(__import__(module_name, fromlist=[dtype_name]), dtype_name)
+        except (ImportError, AttributeError):
+            raise RuntimeError(f"{module_name} is required for {output_dtype}. "
+                               f"Install: pip install {module_name}")
+        out = out.astype(dtype_cls)
     else:
-        out = out.astype(np.float32)
-        
+        out = out.astype(dtype_ref)
+
+    if output_dtype == FP32_STR and enable_hf32:
+        out = simulate_hf32_precision(out)
+
     return out
 
 
 def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,
-                        strides=None, pads=None, dilations=None, groups=1,
-                        pad_mode="SPECIFIC", offset_x=0, round_mode="rint",
+                        *,
+                        strides=None, 
+                        pads=None, 
+                        dilations=None, 
+                        groups=1,
+                        data_format=NCDHW_FORMAT,
+                        pad_mode="SPECIFIC", 
+                        offset_x=0, 
+                        round_mode="rint",
                         **kwargs):
     '''
     Kernel golden for quant_conv3d.
@@ -147,10 +150,10 @@ def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,
     
     short_soc_version = kwargs.get("short_soc_version", "")
     
-    input_formats = kwargs.get("input_formats", ["NCDHW", "NCDHW"])
+    input_formats = kwargs.get("input_formats", [NCDHW_FORMAT, NCDHW_FORMAT])
     input_format = input_formats[0]
     
-    input_dtypes = kwargs.get("input_dtypes", ["float32", "float32"])
+    input_dtypes = kwargs.get("input_dtypes", [FP32_STR, FP32_STR])
     x_dtype_str = input_dtypes[0]
     filter_dtype_str = input_dtypes[1]
     
@@ -166,15 +169,15 @@ def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,
         bias_np = None
 
     if strides is None:
-        strides = [1, 1, 1]
+        strides = [1, 1, 1, 1, 1]
     if dilations is None:
-        dilations = [1, 1, 1]
+        dilations = [1, 1, 1, 1, 1]
     if pads is None:
         pads = [0, 0, 0, 0, 0, 0]
     
     if isinstance(strides, (list, tuple)):
         if len(strides) == 5:
-            if input_format == "NCDHW":
+            if input_format == NCDHW_FORMAT:
                 stride_d, stride_h, stride_w = strides[2], strides[3], strides[4]
             else:
                 stride_d, stride_h, stride_w = strides[1], strides[2], strides[3]
@@ -237,9 +240,9 @@ def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,
     
     pads = [pad_d_front, pad_d_back, pad_top, pad_bottom, pad_left, pad_right]
     
-    output_dtypes = kwargs.get("output_dtypes", ["float32"])
+    output_dtypes = kwargs.get("output_dtypes", [FP32_STR])
     output_dtype = output_dtypes[0]
-    output_formats = kwargs.get("output_formats", ["NCDHW"])
+    output_formats = kwargs.get("output_formats", [NCDHW_FORMAT])
     output_format = output_formats[0]
     
     sym_pad_d = min(pad_d_front, pad_d_back)

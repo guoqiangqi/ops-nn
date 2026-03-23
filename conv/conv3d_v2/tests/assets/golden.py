@@ -24,6 +24,11 @@ __golden__ = {
 }
 
 
+NCDHW_FORMAT = "NCDHW"
+NDHWC_FORMAT = "NDHWC"
+FP32_STR = "float32"
+
+
 def due_fp16_overflow(data):
     """Overflow interception"""
     data = np.maximum(data, -65504)
@@ -36,7 +41,7 @@ def simulate_hf32_precision(data):
     Simulate HF32 (Half Float 32) precision.
     HF32 truncates lower 12 bits of float32 mantissa (keeping 11 bits with rounding).
     """
-    if data.dtype == np.float32:
+    if data.dtype == np.dtype(np.float32):
         input_hf32 = data.view(np.int32)
         input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
         input_hf32 = np.left_shift(input_hf32, 12)
@@ -45,42 +50,38 @@ def simulate_hf32_precision(data):
 
 
 def convert_output_dtype(out, output_dtype, enable_hf32=False):
-    # Handle different output dtypes
-    if output_dtype == "float16":
-        out = due_fp16_overflow(out).astype(np.float16)
-    elif output_dtype == "float32":
-        out = out.astype(np.float32)
-        # Apply HF32 precision simulation if enabled
-        if enable_hf32:
-            out = simulate_hf32_precision(out)
-    elif output_dtype == "bfloat16":
+    dtype_map = {
+        "float16": (np.float16, True),
+        "float32": (np.float32, False),
+        "bfloat16": ("ml_dtypes.bfloat16", True),
+        "hifloat8": ("en_dtypes.hifloat8", False),
+        "float8_e4m3fn": ("ml_dtypes.float8_e4m3fn", False),
+        "int8": (np.int8, False),
+        "int32": (np.int32, False),
+    }
+
+    dtype_info = dtype_map.get(output_dtype)
+    if dtype_info is None:
+        return out.astype(np.float32)
+
+    dtype_ref, need_overflow = dtype_info
+    if need_overflow:
+        out = due_fp16_overflow(out)
+
+    if isinstance(dtype_ref, str):
+        module_name, dtype_name = dtype_ref.split(".")
         try:
-            from ml_dtypes import bfloat16
-        except ModuleNotFoundError:
-            raise RuntimeError("ml_dtypes is needed to support bfloat16 dtype! "
-                            "Please install with `pip3 install ml-dtypes`")
-        out = due_fp16_overflow(out).astype(bfloat16)
-    elif output_dtype == "hifloat8":
-        try:
-            from en_dtypes import hifloat8
-        except ModuleNotFoundError:
-            raise RuntimeError("en_dtypes is needed to support hifloat8 dtype! "
-                            "Please install with `pip3 install en-dtypes`")
-        except ImportError:
-            raise RuntimeError("Please upgrade en_dtypes to v0.0.3 at least to support hifloat8 dtype! "
-                            "Command is `pip3 install --upgrade en-dtypes`")
-        out = out.astype(hifloat8)
-    elif output_dtype == "float8_e4m3fn":
-        try:
-            # noinspection PyUnresolvedReferences
-            from ml_dtypes import float8_e4m3fn
-        except ModuleNotFoundError:
-            raise RuntimeError("ml_dtypes is needed to support float8_e4m3fn dtype!!! "
-                            "Please install with `pip3 install ml-dtypes`")
-        out = out.astype(float8_e4m3fn)
+            dtype_cls = getattr(__import__(module_name, fromlist=[dtype_name]), dtype_name)
+        except (ImportError, AttributeError):
+            raise RuntimeError(f"{module_name} is required for {output_dtype}. "
+                               f"Install: pip install {module_name}")
+        out = out.astype(dtype_cls)
     else:
-        out = out.astype(np.float32)
-        
+        out = out.astype(dtype_ref)
+
+    if output_dtype == FP32_STR and enable_hf32:
+        out = simulate_hf32_precision(out)
+
     return out
 
 
@@ -90,14 +91,6 @@ def ceil_div(a, b):
 
 def align(a, b):
     return ceil_div(a, b) * b
-
-
-def _ceil_div(a, b):
-    return (a + b - 1) // b
-
-
-def _align(a, b):
-    return _ceil_div(a, b) * b
 
 
 def _lcm(a, b):
@@ -216,7 +209,7 @@ def process_output_format_a2_a3(out, output_format, input_format, output_ori_sha
         if output_ori_shapes is not None:
             target_shape = output_ori_shapes[0]
             out = to_NDC1HWC0_from_NCDHW(out, target_shape)
-    elif output_format == "NCDHW" and input_format == "NDHWC":
+    elif output_format == NCDHW_FORMAT and input_format == NDHWC_FORMAT:
         out = out.transpose((0, 4, 1, 2, 3))
     
     return out
@@ -228,9 +221,9 @@ def process_output_format_a5(out, output_format, input_format):
     约束：
     - y支持: NCDHW, NDHWC, DHWCN
     """
-    if output_format == "NDHWC" and input_format == "NCDHW":
+    if output_format == NDHWC_FORMAT and input_format == NCDHW_FORMAT:
         out = out.transpose((0, 2, 3, 4, 1))
-    elif output_format == "NCDHW" and input_format == "NDHWC":
+    elif output_format == NCDHW_FORMAT and input_format == NDHWC_FORMAT:
         out = out.transpose((0, 4, 1, 2, 3))
     
     return out
@@ -265,9 +258,9 @@ def to_NCDHW_from_FRACTAL_Z_3D(data, ori_shape, groups=1):
     mag_factor1 = _lcm(cout_ori, c0) // cout_ori
     mag_factor = min(_lcm(mag_factor0, mag_factor1), groups)
     
-    cin_g = _align(mag_factor * cin_ori, c0)
-    cout_g = _align(mag_factor * cout_ori, c0)
-    real_g = _ceil_div(groups, mag_factor)
+    cin_g = align(mag_factor * cin_ori, c0)
+    cout_g = align(mag_factor * cout_ori, c0)
+    real_g = ceil_div(groups, mag_factor)
     cin1_g = cin_g // c0
     cout1_g = cout_g // c0
     
@@ -318,9 +311,9 @@ def to_FRACTAL_Z_3D_from_NCDHW(data, ori_shape, groups=1):
     mag_factor1 = _lcm(cout_ori, c0) // cout_ori
     mag_factor = min(_lcm(mag_factor0, mag_factor1), groups)
     
-    cin_g = _align(mag_factor * cin_ori, c0)
-    cout_g = _align(mag_factor * cout_ori, c0)
-    real_g = _ceil_div(groups, mag_factor)
+    cin_g = align(mag_factor * cin_ori, c0)
+    cout_g = align(mag_factor * cout_ori, c0)
+    real_g = ceil_div(groups, mag_factor)
     cin1_g = cin_g // c0
     cout1_g = cout_g // c0
     
@@ -342,16 +335,14 @@ def to_FRACTAL_Z_3D_from_NCDHW(data, ori_shape, groups=1):
 
 
 def conv3d_v2_golden(
-    x,
-    filter,
-    bias=None,
-    scale=None,
-    offset=None,
-    offset_w=None,
+    x, filter, bias=None, scale=None, offset=None, offset_w=None,
+    *,
     strides=None,
     pads=None,
     dilations=None,
     groups=1,
+    data_format = NCDHW_FORMAT,
+    offset_x = 0,
     pad_mode="SPECIFIC",
     enable_hf32=False,
     **kwargs,
@@ -370,8 +361,8 @@ def conv3d_v2_golden(
     short_soc_version = kwargs.get("short_soc_version", "")
     is_950 = is_ascend950(short_soc_version)
     
-    input_formats = kwargs.get("input_formats", ["NCDHW", "NCDHW"])
-    input_dtypes = kwargs.get("input_dtypes", ["float32", "float32"])
+    input_formats = kwargs.get("input_formats", [NCDHW_FORMAT, NCDHW_FORMAT])
+    input_dtypes = kwargs.get("input_dtypes", [FP32_STR, FP32_STR])
     x_dtype_str = input_dtypes[0]
 
     input_ori_shapes = kwargs.get("input_ori_shapes", None)
@@ -381,12 +372,12 @@ def conv3d_v2_golden(
     else:
         x_np, filter_np = process_formats_a2_a3(x, filter, input_formats, input_ori_shapes, groups)
     
-    if enable_hf32 and x_dtype_str == "float32":
+    if enable_hf32 and x_dtype_str == FP32_STR:
         calc_dtype = np.float32
         x_np = simulate_hf32_precision(x_np.astype(np.float32))
         filter_np = simulate_hf32_precision(filter_np.astype(np.float32))
     else:
-        calc_dtype = np.float64 if x_dtype_str == "float32" else np.float32
+        calc_dtype = np.float64 if x_dtype_str == FP32_STR else np.float32
         x_np = x_np.astype(calc_dtype)
         filter_np = filter_np.astype(calc_dtype)
     
@@ -402,9 +393,9 @@ def conv3d_v2_golden(
         scale_np = None
     
     if strides is None:
-        strides = [1, 1, 1]
+        strides = [1, 1, 1, 1, 1]
     if dilations is None:
-        dilations = [1, 1, 1]
+        dilations = [1, 1, 1, 1, 1]
     if pads is None:
         pads = [0, 0, 0, 0, 0, 0]
     
@@ -470,9 +461,9 @@ def conv3d_v2_golden(
     
     pads = [pad_d_front, pad_d_back, pad_top, pad_bottom, pad_left, pad_right]
     
-    output_dtypes = kwargs.get("output_dtypes", ["float32"])
+    output_dtypes = kwargs.get("output_dtypes", [FP32_STR])
     output_dtype = output_dtypes[0]
-    output_formats = kwargs.get("output_formats", ["NCDHW"])
+    output_formats = kwargs.get("output_formats", [NCDHW_FORMAT])
     output_format = output_formats[0]
     input_format = input_formats[0]
     

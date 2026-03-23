@@ -51,7 +51,7 @@ def fp32_to_hf32(data):
 def numpy_to_torch_tensor(arr):
     """Convert numpy array to torch tensor"""
     import torch
-    return torch.from_numpy(arr.copy())
+    return torch.from_numpy(arr)
 
 
 def torch_to_numpy_tensor(tensor):
@@ -59,7 +59,17 @@ def torch_to_numpy_tensor(tensor):
     return tensor.cpu().numpy()
 
 
-def conv2dv2_input(x, filter, bias, offset_w, **kwargs):
+def conv2dv2_input(x, filter, bias, offset_w, 
+    *,
+    strides=None,
+    pads=None,
+    dilations=None,
+    groups=1,
+    data_format = "NDHW",
+    offset_x = 0,
+    pad_mode="SPECIFIC",
+    enable_hf32=False,
+    **kwargs,):
     """
     Input function for conv2dv2.
     All the parameters (names and order) follow @conv2d_v2_def.cpp without outputs.
@@ -81,6 +91,13 @@ def conv2dv2_input(x, filter, bias, offset_w, **kwargs):
     Returns:
         List of processed inputs
     """
+    if strides is None:
+        strides = [1, 1, 1, 1]
+    if pads is None:
+        pads = [0, 0, 0, 0]
+    if dilations is None:
+        dilations = [1, 1, 1, 1]
+
     is_gpu = kwargs.get('is_gpu', False)
     if is_gpu:
         return [x, filter, bias, offset_w]
@@ -92,7 +109,6 @@ def conv2dv2_input(x, filter, bias, offset_w, **kwargs):
 
         enable_hf32 = kwargs.get('enable_hf32', False)
         if x.dtype == np.float32 and enable_hf32:
-            print("========== Hf32 Enable, Input Arrays Change To Hf32 Dtype =========")
             x_input = torch_to_numpy_tensor(fp32_to_hf32(numpy_to_torch_tensor(x)))
             filter_input = torch_to_numpy_tensor(fp32_to_hf32(numpy_to_torch_tensor(filter)))
 

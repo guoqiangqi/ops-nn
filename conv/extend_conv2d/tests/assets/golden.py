@@ -18,6 +18,10 @@ __golden__ = {
     }
 }
 
+FP32_STR = "float32"
+NCHW_FORMAT = "NCHW"
+NHWC_FORMAT = "NHWC"
+
 
 def due_fp16_overflow(data):
     """Overflow interception for float16"""
@@ -40,46 +44,38 @@ def simulate_hf32_precision(data):
 
 
 def convert_output_dtype(out, output_dtype, enable_hf32=False):
-    # Handle different output dtypes
-    if output_dtype == "float16":
-        out = due_fp16_overflow(out).astype(np.float16)
-    elif output_dtype == "float32":
-        out = out.astype(np.float32)
-        # Apply HF32 precision simulation if enabled
-        if enable_hf32:
-            out = simulate_hf32_precision(out)
-    elif output_dtype == "bfloat16":
+    dtype_map = {
+        "float16": (np.float16, True),
+        "float32": (np.float32, False),
+        "bfloat16": ("ml_dtypes.bfloat16", True),
+        "hifloat8": ("en_dtypes.hifloat8", False),
+        "float8_e4m3fn": ("ml_dtypes.float8_e4m3fn", False),
+        "int8": (np.int8, False),
+        "int32": (np.int32, False),
+    }
+
+    dtype_info = dtype_map.get(output_dtype)
+    if dtype_info is None:
+        return out.astype(np.float32)
+
+    dtype_ref, need_overflow = dtype_info
+    if need_overflow:
+        out = due_fp16_overflow(out)
+
+    if isinstance(dtype_ref, str):
+        module_name, dtype_name = dtype_ref.split(".")
         try:
-            from ml_dtypes import bfloat16
-        except ModuleNotFoundError:
-            raise RuntimeError("ml_dtypes is needed to support bfloat16 dtype! "
-                            "Please install with `pip3 install ml-dtypes`")
-        out = due_fp16_overflow(out).astype(bfloat16)
-    elif output_dtype == "hifloat8":
-        try:
-            from en_dtypes import hifloat8
-        except ModuleNotFoundError:
-            raise RuntimeError("en_dtypes is needed to support hifloat8 dtype! "
-                            "Please install with `pip3 install en-dtypes`")
-        except ImportError:
-            raise RuntimeError("Please upgrade en_dtypes to v0.0.3 at least to support hifloat8 dtype! "
-                            "Command is `pip3 install --upgrade en-dtypes`")
-        out = out.astype(hifloat8)
-    elif output_dtype == "float8_e4m3fn":
-        try:
-            # noinspection PyUnresolvedReferences
-            from ml_dtypes import float8_e4m3fn
-        except ModuleNotFoundError:
-            raise RuntimeError("ml_dtypes is needed to support float8_e4m3fn dtype!!! "
-                            "Please install with `pip3 install ml-dtypes`")
-        out = out.astype(float8_e4m3fn)
-    elif output_dtype == "int8":
-        out = np.clip(out, -128, 127).astype(np.int8)
-    elif output_dtype == "int32":
-        out = out.astype(np.int32)
+            dtype_cls = getattr(__import__(module_name, fromlist=[dtype_name]), dtype_name)
+        except (ImportError, AttributeError):
+            raise RuntimeError(f"{module_name} is required for {output_dtype}. "
+                               f"Install: pip install {module_name}")
+        out = out.astype(dtype_cls)
     else:
-        out = out.astype(np.float32)
-        
+        out = out.astype(dtype_ref)
+
+    if output_dtype == FP32_STR and enable_hf32:
+        out = simulate_hf32_precision(out)
+
     return out
 
 
@@ -100,7 +96,7 @@ def process_input_format(x, filter, input_formats):
     
     input_data_format, input_filter_format = input_formats[0], input_formats[1]
     
-    if input_data_format == "NHWC":
+    if input_data_format == NHWC_FORMAT:
         x_np = x_np.transpose(0, 3, 1, 2)
     
     if input_filter_format == "HWCN":
@@ -115,9 +111,9 @@ def process_output_format(out, output_format, input_format):
     约束：
     - y支持: NCHW, NHWC
     """
-    if output_format == "NHWC" and input_format == "NCHW":
+    if output_format == NHWC_FORMAT and input_format == NCHW_FORMAT:
         out = out.transpose((0, 2, 3, 1))
-    elif output_format == "NCHW" and input_format == "NHWC":
+    elif output_format == NCHW_FORMAT and input_format == NHWC_FORMAT:
         out = out.transpose((0, 3, 1, 2))
     
     return out
@@ -126,9 +122,10 @@ def process_output_format(out, output_format, input_format):
 def extend_conv2d_golden(x, filter, bias=None, offset_w=None,  # inputs
                         scale0=None, relu_weight0=None, clip_value0=None,  # inputs
                         scale1=None, relu_weight1=None, clip_value1=None,  # inputs
+                        *,
                         strides=None, pads=None, dilations=None, groups=1,  # attributes
                         pad_mode="SPECIFIC", round_mode="rint",  # optional attributes
-                        offset_x=0, enable_hf32=False,  # optional attributes
+                        offset_x=0, enable_hf32=False,  data_format=NCHW_FORMAT, # optional attributes
                         enable_relu0=False, enable_relu1=False, dual_output=False,  # optional attributes
                         **kwargs):
     '''
@@ -142,19 +139,17 @@ def extend_conv2d_golden(x, filter, bias=None, offset_w=None,  # inputs
     import torch
     import torch.nn.functional as F
 
-
-    
     short_soc_version = kwargs.get("short_soc_version", "")
     if not is_ascend950(short_soc_version):
         raise ValueError("extend_conv2d only supports Ascend 950PR/950DT")
     
-    input_formats = kwargs.get("input_formats", ["NCHW", "NCHW"])
-    input_dtypes = kwargs.get("input_dtypes", ["float32", "float32"])
+    input_formats = kwargs.get("input_formats", [NCHW_FORMAT, NCHW_FORMAT])
+    input_dtypes = kwargs.get("input_dtypes", [FP32_STR, FP32_STR])
     x_dtype_str = input_dtypes[0]
     
     x_np, filter_np = process_input_format(x, filter, input_formats)
     
-    calc_dtype = np.float64 if x_dtype_str == "float32" else np.float32
+    calc_dtype = np.float64 if x_dtype_str == FP32_STR else np.float32
     x_np = x_np.astype(calc_dtype)
     filter_np = filter_np.astype(calc_dtype)
     
@@ -177,9 +172,9 @@ def extend_conv2d_golden(x, filter, bias=None, offset_w=None,  # inputs
         scale1_np = None
     
     if strides is None:
-        strides = [1, 1]
+        strides = [1, 1, 1, 1]
     if dilations is None:
-        dilations = [1, 1]
+        dilations = [1, 1, 1, 1]
     if pads is None:
         pads = [0, 0, 0, 0]
     
@@ -291,8 +286,8 @@ def extend_conv2d_golden(x, filter, bias=None, offset_w=None,  # inputs
         if enable_relu1:
             out1 = np.maximum(out1, 0)
         
-        output_dtypes = kwargs.get("output_dtypes", ["float32", "float32"])
-        output_formats = kwargs.get("output_formats", ["NCHW", "NCHW"])
+        output_dtypes = kwargs.get("output_dtypes", [FP32_STR, FP32_STR])
+        output_formats = kwargs.get("output_formats", [NCHW_FORMAT, NCHW_FORMAT])
         input_format = input_formats[0]
         
         out0 = convert_output_dtype(out0, output_dtypes[0])
@@ -312,8 +307,8 @@ def extend_conv2d_golden(x, filter, bias=None, offset_w=None,  # inputs
         if enable_relu0:
             out = np.maximum(out, 0)
         
-        output_dtypes = kwargs.get("output_dtypes", ["float32"])
-        output_formats = kwargs.get("output_formats", ["NCHW"])
+        output_dtypes = kwargs.get("output_dtypes", [FP32_STR])
+        output_formats = kwargs.get("output_formats", [NCHW_FORMAT])
         input_format = input_formats[0]
         
         out = convert_output_dtype(out, output_dtypes[0])

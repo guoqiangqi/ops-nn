@@ -19,8 +19,15 @@ __input__ = {
 }
 
 
-def extend_conv2d_input(x, filter, bias, offset_w, scale0, relu_weight0, clip_value0,
-                        scale1, relu_weight1, clip_value1, **kwargs):
+def extend_conv2d_input(x, filter, bias, offset_w,  # inputs
+                        scale0, relu_weight0, clip_value0,  # inputs
+                        scale1, relu_weight1, clip_value1,  # inputs
+                        *,
+                        strides=None, pads=None, dilations=None, groups=1,  # attributes
+                        pad_mode="SPECIFIC", round_mode="rint",  # optional attributes
+                        offset_x=0, enable_hf32=False,  # optional attributes
+                        enable_relu0=False, enable_relu1=False, dual_output=False,  # optional attributes
+                        **kwargs):
     """
     Input function for extend_conv2d.
     All the parameters (names and order) follow @extend_conv2d_def.cpp without outputs.
