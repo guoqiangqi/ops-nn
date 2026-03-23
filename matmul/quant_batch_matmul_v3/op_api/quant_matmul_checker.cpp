@@ -367,6 +367,7 @@ bool QuantMatmulChecker::CheckShapeForWeightNz() const
     return true;
 }
 
+
 bool QuantMatmulChecker::CheckMXFP4FP8ParamsNDOrNZ() const
 {
     // fp4 内轴偶数校验
@@ -430,6 +431,7 @@ actual last dimension of %s is %ld, actual last dimension of %s is %ld.",
                 GetX2ScaleName().c_str(), x2Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1));
         return false;
     }
+    CHECK_RET(CheckMXFP4E8M0InnerAxisAndKBound(), false);
     if (IsFp4Input(x1_, x2_)) {
         CHECK_RET(CheckMXFP4FP8ParamsNDOrNZ(), false);
     }
@@ -1302,10 +1304,12 @@ FLOAT8. Actual x1 dtype: %s, x2 dtype: %s.",
         return false;
     }
     // MXFP4 NZ场景下，transposeX1必须为false
-    if (IsFp4Input(x1_, x2_) && ge::GetPrimaryFormat(x2_->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ && transposeX1_) {
+    if (IsFp4Input(x1_, x2_) && ge::GetPrimaryFormat(x2_->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ &&
+        transposeX1_) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "Unsupported transpose. When %s and %s are FLOAT8_E8M0 and x1 and x2 are FLOAT4_E2M1, transposeX1 should "
+            "Unsupported transpose. When %s and %s are FLOAT8_E8M0, x1 and x2 are FLOAT4_E2M1 and x2 is FRACTAL_NZ "
+            "format, transposeX1 should "
             "be false. Actual transposeX1: %s.",
             GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), transposeX1_ ? "true" : "false");
         return false;
