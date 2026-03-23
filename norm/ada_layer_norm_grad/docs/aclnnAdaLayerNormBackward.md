@@ -156,7 +156,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td>mean（aclTensor*）</td>
       <td>输入</td>
       <td>正向计算的第二个输出，表示input的均值，对应计算公式中的mean。</td>
-      <td><ul><li>不支持空Tensor。</li><li>与输入rstd的数据类型相同且位宽不低于输入input的数据类型位宽。</li><li>shape与rstd的shape相等，为[B, S, 1]，最后一维固定为1，其他维度与`input`一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>与输入gradOut的数据类型相同且位宽不低于输入input的数据类型位宽。</li><li>shape与rstd的shape相等，为[B, S, 1]，最后一维固定为1，其他维度与`input`一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -166,7 +166,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td>rstd（aclTensor*）</td>
       <td>输入</td>
       <td>正向计算的第三个输出，表示input的标准差的倒数，对应计算公式中的rstd。</td>
-      <td><ul><li>不支持空Tensor。</li><li>与输入mean的数据类型相同且位宽不低于输入input的数据类型位宽。</li><li>shape与mean的shape相等，为[B, S, 1]，最后一维固定为1，其他维度与`x`一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。<li>与输入gradOut的数据类型相同且位宽不低于输入input的数据类型位宽。<li>shape与mean的shape相等，为[B, S, 1]，最后一维固定为1，其他维度与`x`一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -196,7 +196,7 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td>weightOptional（aclTensor*）</td>
       <td>输入</td>
       <td>可选输入参数，表示归一化缩放参数。对应计算公式中的`weightOptional`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[H]，H与`gradOut`中H维一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型支持FLOAT32、FLOAT16、BFLOAT16，当数据类型不为FLOAT32时，参数数据类型与`input`相同。</li><li>shape为[H]，H与`gradOut`中H维一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -310,9 +310,21 @@ aclnnStatus aclnnAdaLayerNormBackward(
       <td>传入的gradOut、input、normalizedShape、mean、rstd、scale、shift为空指针。</td>
     </tr>
    <tr>
-      <td rowspan="14">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="14">161002</td>
-      <td>gradOut、input、mean、rstd、scale、shift、weightOptional（非空时）或biasOptional（非空时）的数据类型不在支持范围内。</td>
+      <td rowspan="18">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="18">161002</td>
+      <td>gradOut、weightOptional（非空时）与biasOptional（非空时）的数据类型不在支持范围内。</td>
+    </tr>
+    <tr>
+      <td>input、mean、rstd、scale、shift数据类型与gradOut不相同。</td>
+    </tr>
+    <tr>
+      <td>weightOptional（非空时）与biasOptional（非空时）数据类型不相同。</td>
+    </tr>
+    <tr>
+      <td>weightOptional（非空时）与biasOptional（非空时）不满足约束（当数据类型不为FLOAT32，数据类型与input相同）。</td>
+    </tr>
+    <tr>
+      <td>gradInputOut（非空时）、gradScaleOut（非空时）、gradShiftOut（非空时）、gradWeightOut（非空时）和gradBiasOut（非空时）数据类型与参数说明中不一致。</td>
     </tr>
     <tr>
       <td>input的维度小于2。</td>
