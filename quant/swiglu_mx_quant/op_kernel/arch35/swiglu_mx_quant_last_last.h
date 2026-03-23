@@ -498,14 +498,6 @@ __aicore__ inline void ComputeDataF8(__ubuf__ T *srcAddr, __ubuf__ uint16_t *hal
     int64_t onceYNum = OUT_ELE_NUM_ONE_BLK;
     static constexpr AscendC::MicroAPI::CastTrait castTrait = { AscendC::MicroAPI::RegLayout::ZERO,
         AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING, roundMode };
-    static constexpr AscendC::MicroAPI::CastTrait castTraitHalf2Bf16 = { AscendC::MicroAPI::RegLayout::UNKNOWN,
-        AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING, toBf16RoundMode };
-    static constexpr AscendC::MicroAPI::CastTrait castTraitZero = { AscendC::MicroAPI::RegLayout::ZERO,
-        AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN };
-    static constexpr AscendC::MicroAPI::CastTrait castTraitOne = { AscendC::MicroAPI::RegLayout::ONE,
-        AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN };
-    static constexpr AscendC::MicroAPI::CastTrait castTrait32to8 = { AscendC::MicroAPI::RegLayout::ZERO,
-        AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT };
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::MaskReg maskAll =
@@ -535,38 +527,38 @@ __aicore__ inline void ComputeDataF8(__ubuf__ T *srcAddr, __ubuf__ uint16_t *hal
                 AscendC::MicroAPI::LoadDist::DIST_E2B_B16>(halfScaleForMul, halfScaleLocalAddr,
                 elementAfterReduce); // 8
             if constexpr (IsSame<T, half>::value) {
-                AscendC::MicroAPI::Cast<float, T, castTraitZero>(vdExp0FP32Zero, vdExp0, maskAll);
-                AscendC::MicroAPI::Cast<float, T, castTraitOne>(vdExp0FP32One, vdExp0, maskAll);
-                AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitZero>(floatScaleForMul,
+                AscendC::MicroAPI::Cast<float, T, CAST_ZERO>(vdExp0FP32Zero, vdExp0, maskAll);
+                AscendC::MicroAPI::Cast<float, T, CAST_ONE>(vdExp0FP32One, vdExp0, maskAll);
+                AscendC::MicroAPI::Cast<float, bfloat16_t, CAST_ZERO>(floatScaleForMul,
                     (AscendC::MicroAPI::RegTensor<bfloat16_t> &)halfScaleForMul, maskAll);
                 AscendC::MicroAPI::Mul(vdExp0FP32Zero, vdExp0FP32Zero, floatScaleForMul, maskAll);
                 AscendC::MicroAPI::Mul(vdExp0FP32One, vdExp0FP32One, floatScaleForMul, maskAll);
                 AscendC::MicroAPI::Interleave(vdExp0FP32Zero, vdExp0FP32One, vdExp0FP32Zero, vdExp0FP32One);
-                AscendC::MicroAPI::Cast<float, T, castTraitZero>(vdExp1FP32Zero, vdExp1, maskAll);
-                AscendC::MicroAPI::Cast<float, T, castTraitOne>(vdExp1FP32One, vdExp1, maskAll);
+                AscendC::MicroAPI::Cast<float, T, CAST_ZERO>(vdExp1FP32Zero, vdExp1, maskAll);
+                AscendC::MicroAPI::Cast<float, T, CAST_ONE>(vdExp1FP32One, vdExp1, maskAll);
                 AscendC::MicroAPI::Mul(vdExp1FP32Zero, vdExp1FP32Zero, floatScaleForMul, maskAll);
                 AscendC::MicroAPI::Mul(vdExp1FP32One, vdExp1FP32One, floatScaleForMul, maskAll);
                 AscendC::MicroAPI::Interleave(vdExp1FP32Zero, vdExp1FP32One, vdExp1FP32Zero, vdExp1FP32One);
                 AscendC::MicroAPI::Interleave(vdExp0FP32Zero, vdExp1FP32Zero, vdExp0FP32Zero, vdExp1FP32Zero);
                 AscendC::MicroAPI::Interleave(vdExp0FP32One, vdExp1FP32One, vdExp0FP32One, vdExp1FP32One);
-                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp0FP8Zero, vdExp0FP32Zero, maskAll);
-                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp0FP8One, vdExp1FP32Zero, maskAll);
-                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp1FP8Zero, vdExp0FP32One, maskAll);
-                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp1FP8One, vdExp1FP32One, maskAll);
+                AscendC::MicroAPI::Cast<U, float, CAST_32_TO_16>(vdExp0FP8Zero, vdExp0FP32Zero, maskAll);
+                AscendC::MicroAPI::Cast<U, float, CAST_32_TO_16>(vdExp0FP8One, vdExp1FP32Zero, maskAll);
+                AscendC::MicroAPI::Cast<U, float, CAST_32_TO_16>(vdExp1FP8Zero, vdExp0FP32One, maskAll);
+                AscendC::MicroAPI::Cast<U, float, CAST_32_TO_16>(vdExp1FP8One, vdExp1FP32One, maskAll);
             } else {
                 AscendC::MicroAPI::Mul(vdExp0, vdExp0, (AscendC::MicroAPI::RegTensor<T> &)halfScaleForMul, maskAll);
                 AscendC::MicroAPI::Mul(vdExp1, vdExp1, (AscendC::MicroAPI::RegTensor<T> &)halfScaleForMul, maskAll);
                 AscendC::MicroAPI::Interleave(vdExp0, vdExp1, vdExp0, vdExp1);
-                AscendC::MicroAPI::Cast<float, T, castTraitZero>(vdExp0FP32Zero, vdExp0, maskAll);
-                AscendC::MicroAPI::Cast<float, T, castTraitOne>(vdExp0FP32One, vdExp0, maskAll);
+                AscendC::MicroAPI::Cast<float, T, CAST_ZERO>(vdExp0FP32Zero, vdExp0, maskAll);
+                AscendC::MicroAPI::Cast<float, T, CAST_ONE>(vdExp0FP32One, vdExp0, maskAll);
                 AscendC::MicroAPI::Interleave(vdExp0FP32Zero, vdExp0FP32One, vdExp0FP32Zero, vdExp0FP32One);
-                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp0FP8Zero, vdExp0FP32Zero, maskAll);
-                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp0FP8One, vdExp0FP32One, maskAll);
-                AscendC::MicroAPI::Cast<float, T, castTraitZero>(vdExp1FP32Zero, vdExp1, maskAll);
-                AscendC::MicroAPI::Cast<float, T, castTraitOne>(vdExp1FP32One, vdExp1, maskAll);
+                AscendC::MicroAPI::Cast<U, float, CAST_32_TO_16>(vdExp0FP8Zero, vdExp0FP32Zero, maskAll);
+                AscendC::MicroAPI::Cast<U, float, CAST_32_TO_16>(vdExp0FP8One, vdExp0FP32One, maskAll);
+                AscendC::MicroAPI::Cast<float, T, CAST_ZERO>(vdExp1FP32Zero, vdExp1, maskAll);
+                AscendC::MicroAPI::Cast<float, T, CAST_ONE>(vdExp1FP32One, vdExp1, maskAll);
                 AscendC::MicroAPI::Interleave(vdExp1FP32Zero, vdExp1FP32One, vdExp1FP32Zero, vdExp1FP32One);
-                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp1FP8Zero, vdExp1FP32Zero, maskAll);
-                AscendC::MicroAPI::Cast<U, float, castTrait32to8>(vdExp1FP8One, vdExp1FP32One, maskAll);
+                AscendC::MicroAPI::Cast<U, float, CAST_32_TO_16>(vdExp1FP8Zero, vdExp1FP32Zero, maskAll);
+                AscendC::MicroAPI::Cast<U, float, CAST_32_TO_16>(vdExp1FP8One, vdExp1FP32One, maskAll);
             }
             AscendC::MicroAPI::DataCopy<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
                 AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(outLocalAddr,
