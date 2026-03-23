@@ -123,6 +123,7 @@ __aicore__ inline void Init(
         PipeBarrier<PIPE_ALL>();
         // 初始化队列
         InitQueues(pipe, tilingData);
+        coff_ = static_cast<float>(1.0) / static_cast<float>(tilingData->col);
     } else if (!isDeterministic) {
         CrossCoreSetFlag<0x0, PIPE_MTE3>(SYNC_AIV_ONLY_ALL);
     }
@@ -162,8 +163,8 @@ __aicore__ inline void Init(
                 FreeTensor();
                 queIn0.FreeTensor(tmp0);
                 queIn1.FreeTensor(tmp1);
-                reduce2 = reduce2 / tilingData->col * (-1.0f);
-                reduce3 = reduce3 / tilingData->col;
+                reduce2 = reduce2 * coff_ * (-1.0f);
+                reduce3 = reduce3 * coff_;
 
                 // step 2. calc dx
                 PipeBarrier<PIPE_ALL>();
@@ -604,6 +605,7 @@ private:
     int64_t colAlign;
     int64_t seq;
     int64_t rowOfBatch;
+    float coff_;
 };
 } // namespace AdaLayerNormGrad
 #endif

@@ -84,7 +84,7 @@
     <tr>
       <td>dy</td>
       <td>输入</td>
-      <td>反向计算的梯度张量，对应计算公式中的`gradOut`。与输入x的数据类型相同。shape与x的shape相等，为[B, S, H]，其中B支持0-6维。</td>
+      <td>反向计算的梯度张量，对应计算公式中的`gradOut`。与输入x的数据类型相同。shape与`x`的shape相等，为[B, S, H]，其中B支持0-6维。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -98,14 +98,14 @@
     <tr>
       <td>rstd</td>
       <td>输入</td>
-      <td>表示`x`的标准差的倒数，对应计算公式中的`rstd`。与输入mean的数据类型相同且位宽不低于输入`x`的数据类型位宽。shape与`mean`的shape相等，为[B, H, 1]，最后一维固定为1，其他维度与`x`一致。</td>
+      <td>表示`x`的标准差的倒数，对应计算公式中的`rstd`。与输入`dy`的数据类型相同。shape与`mean`的shape相等，为[B, H, 1]，最后一维固定为1，其他维度与`x`一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>mean</td>
       <td>输入</td>
-      <td>表示`x`的均值，对应计算公式中的`mean`。与输入`rstd`的数据类型相同且位宽不低于输入`x`的数据类型位宽。shape与`rstd`的shape相等，为[B, H, 1]。</td>
+      <td>表示`x`的均值，对应计算公式中的`mean`。与输入`dy`的数据类型相同。shape与`rstd`的shape相等，为[B, H, 1]。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -118,7 +118,7 @@
     <tr>
       <td>gamma</td>
       <td>输入</td>
-      <td>表示权重张量，对应公式中的`weightOptional`。shape为[H]，H与`dy`中H维一致。</td>
+      <td>表示权重张量，对应公式中的`weightOptional`。数据类型支持FLOAT32、FLOAT16、BFLOAT16，当数据类型不为FLOAT32时，参数数据类型与`dy`相同。shape为[H]，H与`dy`中H维一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -126,14 +126,14 @@
         <tr>
       <td>beta</td>
       <td>输入</td>
-      <td>表示偏置张量，对应公式中的`biasOptional`。shape为[H]，H与`dy`中H维一致。</td>
+      <td>表示偏置张量，对应公式中的`biasOptional`。数据类型与`gamma`的数据类型一致。shape为[H]，H与`dy`中H维一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>pd_x</td>
       <td>输出</td>
-      <td>表示反向传播的输出梯度，对应计算公式中的`gradInputOut`。与输入x的数据类型相同，shape与`x`的shape相等，</td>
+      <td>表示反向传播的输出梯度，对应计算公式中的`gradInputOut`。与输入`x`的数据类型相同，shape与`x`的shape相等，</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -147,7 +147,7 @@
     <tr>
       <td>pd_shift</td>
       <td>输出</td>
-      <td>表示反向传播自适应偏移系数的梯度，对应计算公式中的`gradShiftOut`。与输入`shift`的数据类型相同，shape与`pd_scale`的shape相等。</td>
+      <td>表示反向传播自适应偏移系数的梯度，对应计算公式中的`gradShiftOut`。与输入`scale`的数据类型相同，shape与为[B, H]或[B, 1, H]，其中B支持0-6维，维度数量和大小与`dy`中的B保持一致，H与`dy`中H维一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
