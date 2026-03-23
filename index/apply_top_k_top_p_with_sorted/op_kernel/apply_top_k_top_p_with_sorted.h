@@ -23,6 +23,7 @@ constexpr uint32_t BUFFER_NUM = 1;
 constexpr uint16_t FLOAT16_NEG_INF = 0xFC00; // -inf 64512
 constexpr uint16_t BF16_NEG_INF = 0xFF80; // -inf 65408
 constexpr int32_t FLOAT32_NEG_INF = 0xFF800000; // -inf -2139095040
+constexpr int32_t UNUSED = 0xFF800000; // -inf -2139095040
 
 constexpr uint32_t BLOCK_BYTES = 32;
 constexpr uint32_t DATA_PER_BLOCK_B32 = 8;
