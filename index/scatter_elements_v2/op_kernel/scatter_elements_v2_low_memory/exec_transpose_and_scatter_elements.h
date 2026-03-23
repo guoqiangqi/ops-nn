@@ -192,171 +192,171 @@ public:
         ScatterElementsV2NS::TransposeTileBackward<T, V, T> transposeDataTileBackward;
         ScatterElementsV2NS::ScatterElements<T, int32_t, MODE, IsScalar> scatterElements;
 
-        if (this->xDim0 <= 128) {
-            InitGatherOffset<V> initGatherOffset;
-            uint32_t weight = this->xDim0;
-            uint32_t weightAlign = (weight + 31) / 32 * 32;
-            GlobalTensor<int32_t> offsetGmTensor;
-            uint32_t offsetGmStart = 0;
-            offsetGmStart += partSize * this->xDim0 * sizeof(T);
-            offsetGmStart += partSize * this->indicesDim0 * sizeof(int32_t);
-            if constexpr (!IsScalar) {
-                offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
-            }
-            offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
-            initGatherOffset.SetCoreNums(this->coreNums);
-            initGatherOffset.ProcessUnPad();
-            transposeVarTileForward.SetPadOffset(offsetGmTensor);
-        }
+        // if (this->xDim0 <= 128) {
+        //     InitGatherOffset<V> initGatherOffset;
+        //     uint32_t weight = this->xDim0;
+        //     uint32_t weightAlign = (weight + 31) / 32 * 32;
+        //     GlobalTensor<int32_t> offsetGmTensor;
+        //     uint32_t offsetGmStart = 0;
+        //     offsetGmStart += partSize * this->xDim0 * sizeof(T);
+        //     offsetGmStart += partSize * this->indicesDim0 * sizeof(int32_t);
+        //     if constexpr (!IsScalar) {
+        //         offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
+        //     }
+        //     offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
+        //     initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
+        //     initGatherOffset.SetCoreNums(this->coreNums);
+        //     initGatherOffset.ProcessUnPad();
+        //     transposeVarTileForward.SetPadOffset(offsetGmTensor);
+        // }
 
-        if (this->indicesDim0 <= 128) {
-            InitGatherOffset<int32_t> initGatherOffset;
-            uint32_t weight = this->indicesDim0;
-            uint32_t weightAlign = (weight + 31) / 32 * 32;
-            GlobalTensor<int32_t> offsetGmTensor;
-            uint32_t offsetGmStart = 0;
-            offsetGmStart += partSize * this->xDim0 * sizeof(T);
-            offsetGmStart += partSize * this->indicesDim0 * sizeof(int32_t);
-            if constexpr (!IsScalar) {
-                offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
-            }
-            offsetGmStart += 32 * 128 * sizeof(uint32_t);
-            offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
-            initGatherOffset.SetCoreNums(this->coreNums);
-            initGatherOffset.ProcessUnPad();
+        // if (this->indicesDim0 <= 128) {
+        //     InitGatherOffset<int32_t> initGatherOffset;
+        //     uint32_t weight = this->indicesDim0;
+        //     uint32_t weightAlign = (weight + 31) / 32 * 32;
+        //     GlobalTensor<int32_t> offsetGmTensor;
+        //     uint32_t offsetGmStart = 0;
+        //     offsetGmStart += partSize * this->xDim0 * sizeof(T);
+        //     offsetGmStart += partSize * this->indicesDim0 * sizeof(int32_t);
+        //     if constexpr (!IsScalar) {
+        //         offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
+        //     }
+        //     offsetGmStart += 32 * 128 * sizeof(uint32_t);
+        //     offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
+        //     initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
+        //     initGatherOffset.SetCoreNums(this->coreNums);
+        //     initGatherOffset.ProcessUnPad();
 
-            transposeIndicesTileForward.SetPadOffset(offsetGmTensor);
-        }
-        if constexpr (!IsScalar) {
-            if (this->updatesDim0 <= 128) {
-                InitGatherOffset<V> initGatherOffset;
-                uint32_t weight = this->updatesDim0;
-                uint32_t weightAlign = (weight + 31) / 32 * 32;
-                GlobalTensor<int32_t> offsetGmTensor;
-                uint32_t offsetGmStart = 0;
-                offsetGmStart += partSize * this->xDim0 * sizeof(T);
-                offsetGmStart += partSize * this->indicesDim0 * sizeof(int32_t);
-                if constexpr (!IsScalar) {
-                    offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
-                }
-                offsetGmStart += 32 * 128 * sizeof(uint32_t) * 2;
-                offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-                initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
-                initGatherOffset.SetCoreNums(this->coreNums);
-                initGatherOffset.ProcessUnPad();
+        //     transposeIndicesTileForward.SetPadOffset(offsetGmTensor);
+        // }
+        // if constexpr (!IsScalar) {
+        //     if (this->updatesDim0 <= 128) {
+        //         InitGatherOffset<V> initGatherOffset;
+        //         uint32_t weight = this->updatesDim0;
+        //         uint32_t weightAlign = (weight + 31) / 32 * 32;
+        //         GlobalTensor<int32_t> offsetGmTensor;
+        //         uint32_t offsetGmStart = 0;
+        //         offsetGmStart += partSize * this->xDim0 * sizeof(T);
+        //         offsetGmStart += partSize * this->indicesDim0 * sizeof(int32_t);
+        //         if constexpr (!IsScalar) {
+        //             offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
+        //         }
+        //         offsetGmStart += 32 * 128 * sizeof(uint32_t) * 2;
+        //         offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
+        //         initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
+        //         initGatherOffset.SetCoreNums(this->coreNums);
+        //         initGatherOffset.ProcessUnPad();
 
-                transposeUpdatesTileForward.SetPadOffset(offsetGmTensor);
-            }
-        }
+        //         transposeUpdatesTileForward.SetPadOffset(offsetGmTensor);
+        //     }
+        // }
 
-        if (this->xDim0 <= 128) {
-            InitGatherOffset<V> initGatherOffset;
-            uint32_t weight = this->xDim0;
-            uint32_t weightAlign = (weight + 31) / 32 * 32;
-            GlobalTensor<int32_t> offsetGmTensor;
-            uint32_t offsetGmStart = 0;
-            offsetGmStart += partSize * this->xDim0 * sizeof(T);
-            offsetGmStart += partSize * this->indicesDim0 * sizeof(int32_t);
-            if constexpr (!IsScalar) {
-                offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
-            }
-            offsetGmStart += 32 * 128 * sizeof(uint32_t) * 3;
-            offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
-            initGatherOffset.SetCoreNums(this->coreNums);
-            initGatherOffset.ProcessPad();
+        // if (this->xDim0 <= 128) {
+        //     InitGatherOffset<V> initGatherOffset;
+        //     uint32_t weight = this->xDim0;
+        //     uint32_t weightAlign = (weight + 31) / 32 * 32;
+        //     GlobalTensor<int32_t> offsetGmTensor;
+        //     uint32_t offsetGmStart = 0;
+        //     offsetGmStart += partSize * this->xDim0 * sizeof(T);
+        //     offsetGmStart += partSize * this->indicesDim0 * sizeof(int32_t);
+        //     if constexpr (!IsScalar) {
+        //         offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
+        //     }
+        //     offsetGmStart += 32 * 128 * sizeof(uint32_t) * 3;
+        //     offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
+        //     initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
+        //     initGatherOffset.SetCoreNums(this->coreNums);
+        //     initGatherOffset.ProcessPad();
 
-            transposeDataTileBackward.SetPadOffset(offsetGmTensor);
-        }
+        //     transposeDataTileBackward.SetPadOffset(offsetGmTensor);
+        // }
 
-        if (this->xDim0 <= 128) {
-            InitGatherOffset<V> initGatherOffset;
-            uint32_t hight = this->xDim0;
-            uint32_t hightAlign = (hight + 31) / 32 * 32;
-            GlobalTensor<int32_t> offsetGmTensor;
-            uint32_t offsetGmStart = 0;
-            offsetGmStart += partSize * this->xDim0 * sizeof(T);
-            offsetGmStart += partSize * this->indicesDim0 * sizeof(int32_t);
-            if constexpr (!IsScalar) {
-                offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
-            }
-            offsetGmStart += 32 * 128 * sizeof(uint32_t) * 4;
-            offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, hight, hightAlign);
-            initGatherOffset.SetCoreNums(this->coreNums);
-            initGatherOffset.ProcessTransposeForward();
+        // if (this->xDim0 <= 128) {
+        //     InitGatherOffset<V> initGatherOffset;
+        //     uint32_t hight = this->xDim0;
+        //     uint32_t hightAlign = (hight + 31) / 32 * 32;
+        //     GlobalTensor<int32_t> offsetGmTensor;
+        //     uint32_t offsetGmStart = 0;
+        //     offsetGmStart += partSize * this->xDim0 * sizeof(T);
+        //     offsetGmStart += partSize * this->indicesDim0 * sizeof(int32_t);
+        //     if constexpr (!IsScalar) {
+        //         offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
+        //     }
+        //     offsetGmStart += 32 * 128 * sizeof(uint32_t) * 4;
+        //     offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
+        //     initGatherOffset.Init(offsetGmTensor, this->allUbLocal, hight, hightAlign);
+        //     initGatherOffset.SetCoreNums(this->coreNums);
+        //     initGatherOffset.ProcessTransposeForward();
 
-            transposeVarTileForward.SetTransposeOffset(offsetGmTensor);
-        }
+        //     transposeVarTileForward.SetTransposeOffset(offsetGmTensor);
+        // }
 
-        if (this->indicesDim0 <= 128) {
-            InitGatherOffset<int32_t> initGatherOffset;
-            uint32_t hight = this->indicesDim0;
-            uint32_t hightAlign = (hight + 31) / 32 * 32;
-            GlobalTensor<int32_t> offsetGmTensor;
-            uint32_t offsetGmStart = 0;
-            offsetGmStart += partSize * this->xDim0 * sizeof(T);
-            offsetGmStart += partSize * this->indicesDim0 * sizeof(int32_t);
-            if constexpr (!IsScalar) {
-                offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
-            }
-            offsetGmStart += 32 * 128 * sizeof(uint32_t) * 4;
-            offsetGmStart += 128 * 128 * sizeof(uint32_t);
-            offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, hight, hightAlign);
-            initGatherOffset.SetCoreNums(this->coreNums);
-            initGatherOffset.ProcessTransposeForward();
+        // if (this->indicesDim0 <= 128) {
+        //     InitGatherOffset<int32_t> initGatherOffset;
+        //     uint32_t hight = this->indicesDim0;
+        //     uint32_t hightAlign = (hight + 31) / 32 * 32;
+        //     GlobalTensor<int32_t> offsetGmTensor;
+        //     uint32_t offsetGmStart = 0;
+        //     offsetGmStart += partSize * this->xDim0 * sizeof(T);
+        //     offsetGmStart += partSize * this->indicesDim0 * sizeof(int32_t);
+        //     if constexpr (!IsScalar) {
+        //         offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
+        //     }
+        //     offsetGmStart += 32 * 128 * sizeof(uint32_t) * 4;
+        //     offsetGmStart += 128 * 128 * sizeof(uint32_t);
+        //     offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
+        //     initGatherOffset.Init(offsetGmTensor, this->allUbLocal, hight, hightAlign);
+        //     initGatherOffset.SetCoreNums(this->coreNums);
+        //     initGatherOffset.ProcessTransposeForward();
 
-            transposeIndicesTileForward.SetTransposeOffset(offsetGmTensor);
-        }
+        //     transposeIndicesTileForward.SetTransposeOffset(offsetGmTensor);
+        // }
 
-        if constexpr (!IsScalar) {
-            if (this->updatesDim0 <= 128) {
-                InitGatherOffset<V> initGatherOffset;
-                uint32_t hight = this->updatesDim0;
-                uint32_t hightAlign = (hight + 31) / 32 * 32;
-                GlobalTensor<int32_t> offsetGmTensor;
-                uint32_t offsetGmStart = 0;
-                offsetGmStart += partSize * this->xDim0 * sizeof(T);
-                offsetGmStart += partSize * this->indicesDim0 * sizeof(int32_t);
-                if constexpr (!IsScalar) {
-                    offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
-                }
-                offsetGmStart += 32 * 128 * sizeof(uint32_t) * 4;
-                offsetGmStart += 128 * 128 * sizeof(uint32_t) * 2;
-                offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-                initGatherOffset.Init(offsetGmTensor, this->allUbLocal, hight, hightAlign);
-                initGatherOffset.SetCoreNums(this->coreNums);
-                initGatherOffset.ProcessTransposeForward();
+        // if constexpr (!IsScalar) {
+        //     if (this->updatesDim0 <= 128) {
+        //         InitGatherOffset<V> initGatherOffset;
+        //         uint32_t hight = this->updatesDim0;
+        //         uint32_t hightAlign = (hight + 31) / 32 * 32;
+        //         GlobalTensor<int32_t> offsetGmTensor;
+        //         uint32_t offsetGmStart = 0;
+        //         offsetGmStart += partSize * this->xDim0 * sizeof(T);
+        //         offsetGmStart += partSize * this->indicesDim0 * sizeof(int32_t);
+        //         if constexpr (!IsScalar) {
+        //             offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
+        //         }
+        //         offsetGmStart += 32 * 128 * sizeof(uint32_t) * 4;
+        //         offsetGmStart += 128 * 128 * sizeof(uint32_t) * 2;
+        //         offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
+        //         initGatherOffset.Init(offsetGmTensor, this->allUbLocal, hight, hightAlign);
+        //         initGatherOffset.SetCoreNums(this->coreNums);
+        //         initGatherOffset.ProcessTransposeForward();
 
-                transposeUpdatesTileForward.SetTransposeOffset(offsetGmTensor);
-            }
-        }
+        //         transposeUpdatesTileForward.SetTransposeOffset(offsetGmTensor);
+        //     }
+        // }
 
-        if (this->xDim0 <= 128) {
-            InitGatherOffset<V> initGatherOffset;
-            uint32_t weight = this->xDim0;
-            uint32_t weightAlign = (weight + 31) / 32 * 32;
-            GlobalTensor<int32_t> offsetGmTensor;
-            uint32_t offsetGmStart = 0;
-            offsetGmStart += partSize * this->xDim0 * sizeof(T);
-            offsetGmStart += partSize * this->indicesDim0 * sizeof(int32_t);
-            if constexpr (!IsScalar) {
-                offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
-            }
-            offsetGmStart += 32 * 128 * sizeof(uint32_t) * 4;
-            offsetGmStart += 128 * 128 * sizeof(uint32_t) * 3;
-            offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
-            initGatherOffset.SetCoreNums(this->coreNums);
-            initGatherOffset.ProcessTransposeBackward();
+        // if (this->xDim0 <= 128) {
+        //     InitGatherOffset<V> initGatherOffset;
+        //     uint32_t weight = this->xDim0;
+        //     uint32_t weightAlign = (weight + 31) / 32 * 32;
+        //     GlobalTensor<int32_t> offsetGmTensor;
+        //     uint32_t offsetGmStart = 0;
+        //     offsetGmStart += partSize * this->xDim0 * sizeof(T);
+        //     offsetGmStart += partSize * this->indicesDim0 * sizeof(int32_t);
+        //     if constexpr (!IsScalar) {
+        //         offsetGmStart += partSize * this->updatesDim0 * sizeof(T);
+        //     }
+        //     offsetGmStart += 32 * 128 * sizeof(uint32_t) * 4;
+        //     offsetGmStart += 128 * 128 * sizeof(uint32_t) * 3;
+        //     offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
+        //     initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
+        //     initGatherOffset.SetCoreNums(this->coreNums);
+        //     initGatherOffset.ProcessTransposeBackward();
 
-            transposeDataTileBackward.SetTransposeOffset(offsetGmTensor);
-        }
+        //     transposeDataTileBackward.SetTransposeOffset(offsetGmTensor);
+        // }
 
-        SyncAll();
+        // SyncAll();
 
         for (uint32_t i = 0; i <= targetParts; i++) {
             if (i == targetParts && extraSize == 0) {
