@@ -86,17 +86,14 @@ public:
 
         // dynamic mx quant
         int64_t mUbFactorAlignedFour = CeilAlign(tilingData_->mUbFactor, DIGIT_FOUR);
+        int64_t yOutBufSize;
         if constexpr (IsSame<T_Y, fp4x2_e2m1_t>::value || IsSame<T_Y, fp4x2_e1m2_t>::value) {
-            int64_t yOutBufSize = CeilAlign(
+            yOutBufSize = CeilAlign(
                 mUbFactorAlignedFour * tilingData_->totalNMxBlockAligned / 2 * sizeof(uint8_t), UB_BLOCK_SIZE);
         } else {
-            int64_t yOutBufSize =
+            yOutBufSize =
                 CeilAlign(mUbFactorAlignedFour * tilingData_->totalNMxBlockAligned * sizeof(uint8_t), UB_BLOCK_SIZE);
         }
-
-        int64_t yOutBufSize =
-            CeilAlign(mUbFactorAlignedFour * tilingData_->totalNMxBlockAligned * sizeof(uint8_t), UB_BLOCK_SIZE);
-        pipe_->InitBuffer(yOutQueue_, DOUBLE_BUFFER, yOutBufSize);
 
         int64_t scaleBufSize =
             CeilAlign(tilingData_->mUbFactor * tilingData_->totalNMxBlockNumAlignedTwo * sizeof(T_X), UB_BLOCK_SIZE);
