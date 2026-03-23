@@ -172,7 +172,7 @@
                     "index": 5,
                     "dtype": "float32",
                     "format": "ND",
-                    "paramType": "required",
+                    "paramType": "optional",
                     "shape": [
                         -2
                     ],
@@ -279,7 +279,7 @@
                     "index": 5,
                     "dtype": "float32",
                     "format": "ND",
-                    "paramType": "required",
+                    "paramType": "optional",
                     "shape": [
                         -2
                     ],
@@ -386,7 +386,7 @@
                     "index": 5,
                     "dtype": "float32",
                     "format": "ND",
-                    "paramType": "required",
+                    "paramType": "optional",
                     "shape": [
                         -2
                     ],
@@ -493,7 +493,7 @@
                     "index": 5,
                     "dtype": "float32",
                     "format": "ND",
-                    "paramType": "required",
+                    "paramType": "optional",
                     "shape": [
                         -2
                     ],
@@ -600,7 +600,7 @@
                     "index": 5,
                     "dtype": "float32",
                     "format": "ND",
-                    "paramType": "required",
+                    "paramType": "optional",
                     "shape": [
                         -2
                     ],
@@ -707,7 +707,7 @@
                     "index": 5,
                     "dtype": "float32",
                     "format": "ND",
-                    "paramType": "required",
+                    "paramType": "optional",
                     "shape": [
                         -2
                     ],
@@ -814,7 +814,7 @@
                     "index": 5,
                     "dtype": "float32",
                     "format": "ND",
-                    "paramType": "required",
+                    "paramType": "optional",
                     "shape": [
                         -2
                     ],
@@ -921,7 +921,7 @@
                     "index": 5,
                     "dtype": "float32",
                     "format": "ND",
-                    "paramType": "required",
+                    "paramType": "optional",
                     "shape": [
                         -2
                     ],
@@ -1028,7 +1028,7 @@
                     "index": 5,
                     "dtype": "float32",
                     "format": "ND",
-                    "paramType": "required",
+                    "paramType": "optional",
                     "shape": [
                         -2
                     ],

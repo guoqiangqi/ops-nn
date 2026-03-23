@@ -1218,7 +1218,7 @@ bool QuantMatmulChecker::CheckL0c2outOrL0c2ubPertensorPerchannel() const
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When out is INT32, x1 and x2 should be INT8.");
         return false;
     }
-    if (IsInt8Input(x1_, x2_)) {
+    if (IsInt8Input(x1_, x2_) || IsInt4Input(x1_, x2_)) {
         CHECK_RET(CheckL0c2outOrL0c2ubPertensorPerchannel4Int8Input(), false);
     } else if (IsHif8Input(x1_, x2_) || IsFp8Input(x1_, x2_)) {
         CHECK_RET(

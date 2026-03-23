@@ -14,11 +14,8 @@
  */
 #include "arch35/quant_batch_matmul_v3_tiling_data.h"
 #include "arch35/quant_batch_matmul_v3_apt_tiling_key.h"
-
-#ifndef IS_A4W4I
 #include "arch35/qbmm_cube_on_the_fly.h"
 #include "arch35/qbmm_cube_on_the_fly_al1_full_load.h"
-#endif
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
 #include "arch35/qbmm_cube_on_the_fly_bl1_full_load.h"
@@ -149,19 +146,23 @@ constexpr CubeFormat format_y = CubeFormat::ND;
 #if defined(ORIG_DTYPE_SCALE) && ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0
 #define QUANT_BMMV3_MX_CMCT_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                     \
     do {                                                                                            \
-        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);             \
-        QbmmMxBasicApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode>( \
-            x1, x2, scale, bias, pertokenScale, y, &tilingData);                                    \
+        if ASCEND_IS_AIC {                                                                          \
+            GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);             \
+            QbmmMxBasicApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode>( \
+                x1, x2, scale, bias, pertokenScale, y, &tilingData);                                    \
+        }                                                                                           \
     } while (0)
 #endif
 
 #if CUBE_TEMPLATE_ND
 #define QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                           \
     do {                                                                                                    \
-        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);  \
-        QbmmCubeBasicApiKernel<                                                                             \
-            DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, cLayout, fullLoadMode>( \
+        if ASCEND_IS_AIC {                                                                                  \
+            GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);  \
+            QbmmCubeBasicApiKernel<                                                                             \
+                DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, cLayout, fullLoadMode>( \
             x1, x2, scale, bias, pertokenScale, y, &tilingData);                                            \
+        }                                                                                                   \
     } while (0)
 #endif
 
@@ -183,13 +184,24 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
 
 #ifdef IS_A4W4I
     {
+#if defined(ORIG_DTYPE_SCALE) && (ORIG_DTYPE_SCALE == DT_UINT64 || ORIG_DTYPE_SCALE == DT_INT64)
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
+        uint64_t m      = tilingData.matmulTiling.m;
+        uint64_t n      = tilingData.matmulTiling.n;
+        uint64_t k      = tilingData.matmulTiling.k;
+        uint64_t batchC = tilingData.params.batchC;
+#else
         GET_TILING_DATA(tilingData, tiling);
-        
+        uint64_t m      = tilingData.matmulTiling.M;
+        uint64_t n      = tilingData.matmulTiling.N;
+        uint64_t k      = tilingData.matmulTiling.Ka;
+        uint64_t batchC = tilingData.params.batchC;
+#endif
         QbmmInt4ToInt8Preprocess preprocessOp;
-        preprocessOp.Init(x1, x2, user1, &tilingData, tPipe); 
+        preprocessOp.Init(x1, x2, user1, tPipe, m, n, k, batchC);
         preprocessOp.Process();
-
-        SyncAll();
+        tPipe.Reset();
+        SyncAll<false>();
         x1 = preprocessOp.GetX1Out();
         x2 = preprocessOp.GetX2Out();
     }
