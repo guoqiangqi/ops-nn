@@ -18,7 +18,6 @@
 
 #include "conv_bp_sub_func_mix.h"
 #include "conv_bp_sub_func_load_gm_to_l1.h"
-#include "../../../../../../../build/third_party/opbase/pkg_inc/op_common/log/log.h"
 
 using AscendC::DivCeil;
 using AscendC::GlobalTensor;
