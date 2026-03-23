@@ -292,12 +292,10 @@ public:
         }
     }
 
-    __aicore__ inline void CopyOut(
+    __aicore__ inline void CopyOutForArch5102(
         const AscendC::GlobalTensor<C_T>& cGlobal, const AscendC::LocalTensor<L0cType>& l0c, const uint64_t mInGM,
         const uint64_t nInGM, const uint64_t curIterBatchL0)
     {
-// supportMmadS8S4平台兼容
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
         fixpipeParams.nSize = static_cast<uint16_t>(nInGM);
         fixpipeParams.mSize = static_cast<uint16_t>(mInGM);
@@ -315,7 +313,12 @@ public:
             Align(mInGM, AscendC::BLOCK_CUBE) * Align(nInGM, AscendC::BLOCK_CUBE) / AscendC::BLOCK_CUBE;
         fixpipeParams.params.dstNdStride = mInGM * nInGM;
         AscendC::Fixpipe<C_T, L0cType, AscendC::CFG_ROW_MAJOR>(cGlobal, l0c, fixpipeParams);
-#else
+    }
+
+    __aicore__ inline void CopyOutForOtherArch(
+        const AscendC::GlobalTensor<C_T>& cGlobal, const AscendC::LocalTensor<L0cType>& l0c, const uint64_t mInGM,
+        const uint64_t nInGM, const uint64_t curIterBatchL0)
+    {
         AscendC::DataCopyCO12DstParams intriParams;	
         intriParams.nSize = nInGM;	
         intriParams.mSize = mInGM;	
@@ -329,10 +332,20 @@ public:
         intriParams.nz2ndEn = true;	
         intriParams.unitFlag = 0;	
 
-        // When nz2nd loop in copyout, src stride is unit of c0Size, dst stride is unit of one element.	
+        // When nz2nd loop in copyout, src stride is unit of c0Size, dst stride is unit of one element.
         AscendC::SetFixpipeNz2ndFlag(curIterBatchL0, Align(mInGM, AscendC::BLOCK_CUBE) *	
                                      Align(nInGM, AscendC::BLOCK_CUBE) / AscendC::BLOCK_CUBE, mInGM * nInGM);	
         AscendC::DataCopy(cGlobal, l0c, intriParams);
+    }
+
+    __aicore__ inline void CopyOut(
+        const AscendC::GlobalTensor<C_T>& cGlobal, const AscendC::LocalTensor<L0cType>& l0c, const uint64_t mInGM,
+        const uint64_t nInGM, const uint64_t curIterBatchL0)
+    {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+        CopyOutForArch5102(cGlobal, l0c, mInGM, nInGM, curIterBatchL0);
+#else
+        CopyOutForOtherArch(cGlobal, l0c, mInGM, nInGM, curIterBatchL0);
 #endif
     }
 

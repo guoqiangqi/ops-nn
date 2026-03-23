@@ -403,12 +403,10 @@ public:
         }
     }
 
-    __aicore__ inline void CopyOut(
+    __aicore__ inline void CopyOutForArch5102(
         const AscendC::GlobalTensor<C_T>& cGlobal, AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM,
         uint64_t baseN)
     {
-// supportMmadS8S4平台兼容
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
         fixpipeParams.nSize = static_cast<uint16_t>(baseN);
         fixpipeParams.mSize = static_cast<uint16_t>(baseM);
@@ -425,7 +423,12 @@ public:
         fixpipeParams.params.srcNdStride = 1;
         fixpipeParams.params.dstNdStride = 1;
         AscendC::Fixpipe<C_T, L0cType, AscendC::CFG_ROW_MAJOR>(cGlobal, c1Local, fixpipeParams);
-#else
+    }
+
+    __aicore__ inline void CopyOutForOtherArch(
+        const AscendC::GlobalTensor<C_T>& cGlobal, AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM,
+        uint64_t baseN)
+    {
         if (isSplitSingleK_) {
             PipeBarrier<PIPE_FIX>();
             if (!isFirstSplitK_) {
@@ -457,6 +460,16 @@ public:
         if (isSplitSingleK_ && isEndSplitK_) {
             AscendC::DisableDmaAtomic();
         }
+    }
+
+    __aicore__ inline void CopyOut(
+        const AscendC::GlobalTensor<C_T>& cGlobal, AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM,
+        uint64_t baseN)
+    {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+        CopyOutForArch5102(cGlobal, c1Local, baseM, baseN);
+#else
+        CopyOutForOtherArch(cGlobal, c1Local, baseM, baseN);
 #endif
     }
 
