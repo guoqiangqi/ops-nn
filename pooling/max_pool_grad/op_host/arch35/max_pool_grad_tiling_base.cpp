@@ -15,9 +15,6 @@
 
 #include "error_util.h"
 #include "max_pool_grad_tiling.h"
-#include "platform/platform_info.h"
-#include "atvoss/broadcast/broadcast_tiling.h"
-#include "op_common/op_host/util/platform_util.h"
 #include "op_host/tiling_util.h"
 
 namespace optiling {
