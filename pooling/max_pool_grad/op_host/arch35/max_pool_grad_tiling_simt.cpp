@@ -87,7 +87,7 @@ ge::graphStatus MaxPoolGradTiling::GetWorkspaceSize()
 {
     auto outX = context_->GetOutputShape(0);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, outX);
-    auto outShape = EnsureNotScalar(outX->GetStorageShape());
+    auto outShape = Ops::Base::EnsureNotScalar(outX->GetStorageShape());
     auto outShapeSize = outShape.GetShapeSize();
     auto sys_workspace = WS_SYS_SIZE;
     size_t argmaxSize = outShapeSize * 8;
