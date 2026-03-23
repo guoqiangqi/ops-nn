@@ -185,7 +185,7 @@ void ApplyTopKTopPWithSortedTiling::SetTilingKey() {
 
 void ApplyTopKTopPWithSortedTiling::GetUsedCore()
 {
-    if (socVersion_ == platform_ascendc::SocVersion::ASCEND950 && tilingKey_ == ONLY_TOP_P_KEY){
+    if (socVersion_ == platform_ascendc::SocVersion::ASCEND950 && tilingKey_ == ONLY_TOP_P_KEY) {
         coreNum_ = coreNum_ > ONLY_TOP_950_MAX_CORENUM ? ONLY_TOP_950_MAX_CORENUM : coreNum_;
     }
     if (coreNum_ > 0) {
