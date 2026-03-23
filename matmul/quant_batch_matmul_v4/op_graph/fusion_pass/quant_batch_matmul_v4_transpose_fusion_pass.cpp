@@ -259,7 +259,7 @@ PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern3_PackGatherS
     
     auto shape_x2_scale = es::Shape(x2_scale);
     auto gather_x2_scale = es::GatherV2(shape_x2_scale, 0);
-    auto pack_x2_scale = es::Pack({gather_x2_scale, x2_scale}, 0);
+    auto pack_x2_scale = es::Pack(gather_x2_scale, 0);
     auto reshape_x2_scale = es::Reshape(pack_x2_scale, {-1, -1});
     
     auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, reshape_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1, false, false);
