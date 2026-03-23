@@ -378,13 +378,13 @@ public:
             transposeVarTileForward.SetCoreNums(this->coreNums);
             transposeVarTileForward.SetIsForward(true);
             transposeVarTileForward.Process();
-            // // 转置indices
-            // transposeIndicesTileForward.SetCoreId(&coreId);
-            // transposeIndicesTileForward.Init(this->indicesGm, indicesDstGm, this->allUbLocal);
-            // transposeIndicesTileForward.SetShape(this->indicesDim0, this->indicesDim1, i * partSize, tileSize);
-            // transposeIndicesTileForward.SetCoreNums(this->coreNums);
-            // transposeIndicesTileForward.SetIsForward(true);
-            // transposeIndicesTileForward.Process();
+            // 转置indices
+            transposeIndicesTileForward.SetCoreId(&coreId);
+            transposeIndicesTileForward.Init(this->indicesGm, indicesDstGm, this->allUbLocal);
+            transposeIndicesTileForward.SetShape(this->indicesDim0, this->indicesDim1, i * partSize, tileSize);
+            transposeIndicesTileForward.SetCoreNums(this->coreNums);
+            transposeIndicesTileForward.SetIsForward(true);
+            transposeIndicesTileForward.Process();
 
             // // 转置updates
             // if constexpr (!IsScalar) {
