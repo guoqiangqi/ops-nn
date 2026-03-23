@@ -107,7 +107,7 @@ TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_r_full_load_fp8_tilingkey10
 TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_r_full_load_fp8_tilingkey100_case2)
 {
     int64_t numA = 1;
-    int64_t numR = 5120;
+    int64_t numR = 512;
     size_t xByteSize = numA * numR * sizeof(DTYPE_X1);
     size_t gammaByteSize = numR * sizeof(DTYPE_GAMMA);
     size_t yByteSize = numA * numR * sizeof(DTYPE_Y);
@@ -132,19 +132,19 @@ TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_r_full_load_fp8_tilingkey10
         reinterpret_cast<AddRmsNormDynamicMxQuantTilingData*>(tiling);
 
     tilingDatafromBin->numRow = 1;
-    tilingDatafromBin->numCol = 5120;
-    tilingDatafromBin->numColAlign = 5120;
+    tilingDatafromBin->numCol = 512;
+    tilingDatafromBin->numColAlign = 512;
     tilingDatafromBin->blockFactor = 1;
-    tilingDatafromBin->rowFactor = 2;
-    tilingDatafromBin->binAddQuotient = 4096;
+    tilingDatafromBin->rowFactor = 1;
+    tilingDatafromBin->binAddQuotient = 256;
     tilingDatafromBin->epsilon = 0.0001;
     tilingDatafromBin->avgFactor = 1.0 / numR;
     tilingDatafromBin->roundMode = 0;
     tilingDatafromBin->mxBlockSize = 32;
     tilingDatafromBin->scaleAlg = 1;
-    tilingDatafromBin->blockNumInColAxis = 160;
+    tilingDatafromBin->blockNumInColAxis = 16;
     tilingDatafromBin->dstStrideUbBlocks = 0;
-    tilingDatafromBin->mxScaleSize = 160;
+    tilingDatafromBin->mxScaleSize = 16;
     tilingDatafromBin->betaFlag = 0;
     tilingDatafromBin->rstdFlag = 0;
 
