@@ -81,6 +81,8 @@ protected:
             baseSize = ((baseSize + aliged - 1) / aliged) * aliged;
             usedCores = totalSize / baseSize;
             extraSize = totalSize - usedCores * baseSize;
+        } else {
+            usedCores = 0;
         }
     }
 
