@@ -96,7 +96,8 @@ static __aicore__ inline void CalcCurCoutSizeA1(Intf *self, const uint64_t kIdx,
     } else {
         curCoutSize = DivHkWk<Intf>(self, kaL1Size);
     }
-    curCoutSize = Min(curCoutSize, self->ctx.singleShapeCout_ - curCoutIdx);
+    curCoutSize = curCoutSize < self->ctx.singleShapeCout_ - curCoutIdx ?
+        curCoutSize : self->ctx.singleShapeCout_ - curCoutIdx;
 }
 
 template <class Intf>
