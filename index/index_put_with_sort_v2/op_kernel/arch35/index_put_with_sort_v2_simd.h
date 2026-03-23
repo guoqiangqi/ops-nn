@@ -55,7 +55,9 @@ private:
     __aicore__ inline void ComputeFirstStep(int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen, bool isRowLoopEnd,  
                             LocalTensor<IDX_TYPE>& indexTotalLocal, LocalTensor<int32_t>& posidxLocal);
 
-    __aicore__ inline void ComputeSum(int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen, bool isRowLoopEnd,  
+    __aicore__ inline void ComputeSumValue(int64_t colLen, uint32_t vfLen, uint16_t loopCnt);
+
+    __aicore__ inline void ComputeAcc(int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen, bool isRowLoopEnd,  
                             LocalTensor<IDX_TYPE>& indexTotalLocal, LocalTensor<int32_t>& posidxLocal);
     __aicore__ inline void ComputeReplace(int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen,  
                             LocalTensor<IDX_TYPE>& indexTotalLocal, LocalTensor<int32_t>& posidxLocal);
@@ -244,7 +246,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
 }
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
-__aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::ComputeSum(int64_t rowIdx, int64_t colIdx, 
+__aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::ComputeAcc(int64_t rowIdx, int64_t colIdx, 
     int64_t rowLen, int64_t colLen, bool isRowLoopEnd, LocalTensor<IDX_TYPE>& indexTotalLocal, LocalTensor<int32_t>& posidxLocal)
 {
     LocalTensor<IDX_TYPE> indexLocal = ((blockRow_ == 0) && (rowIdx == 0)) ? indexTotalLocal[coreLoopOfst_ - 1] : indexTotalLocal[0];
@@ -422,7 +424,7 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
             LocalTensor<int32_t> posidxLocal = posidxQue_.DeQue<int32_t>();
             EventMsg<HardEvent::MTE2_S>();
             if constexpr (ACCUMULATE) {
-                ComputeSum(rowIdx, colIdx, rowLen, colLen, endFlag, indexTotalLocal, posidxLocal);
+                ComputeAcc(rowIdx, colIdx, rowLen, colLen, endFlag, indexTotalLocal, posidxLocal);
             } else {
                 ComputeReplace(rowIdx, colIdx, rowLen, colLen, indexTotalLocal, posidxLocal);
             }
