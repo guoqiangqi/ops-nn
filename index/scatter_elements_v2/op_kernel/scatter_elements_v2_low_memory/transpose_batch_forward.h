@@ -59,7 +59,7 @@ public:
         this->coreNums = coreNums;
     }
 
-    __aicore__ inline void SetTransposeOffsetGm(GlobalTensor<int32_t>& transposeOffsetGm) {
+    __aicore__ inline void SetTransposeOffset(GlobalTensor<int32_t>& transposeOffsetGm) {
         this->transposeOffsetGm = transposeOffsetGm;
     }
 
