@@ -302,7 +302,7 @@ protected:
     }
 
 protected:
-    bool isSpecial = false;
+    bool isSpecial = false; // true 启动only gather
     GlobalTensor<T> srcGm;
     GlobalTensor<Q> dstGm;
     LocalTensor<uint8_t> allUbLocal;
