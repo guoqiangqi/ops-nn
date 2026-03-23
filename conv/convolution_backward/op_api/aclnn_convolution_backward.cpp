@@ -1512,7 +1512,8 @@ static bool IsConvBpSupportMatmulMode(const aclTensor *inputTensor, const Convol
 
 static bool IsConv2DBp2MmMode(const ConvolutionBackwardInputTensor &inputTensor,
   const ConvolutionBackwardParams &params)
-{
+{ 
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
   if (curArch != NpuArch::DAV_2201) {
     return false;
   }
