@@ -8,9 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 #include "es_nn_ops.h"
 #include "platform/platform_info.h"
+#include "ge/ge_utils.h"
 
 #include "common/inc/error_util.h"
 #include "where_fusion_pass.h"
@@ -26,14 +26,13 @@ using namespace fusion;
  *                    |          ==>           |
  *                  Where                   Nonzero
  *
-*/
-
+ */
 
 namespace ops {
 
-static const std::initializer_list<DataType> NONZERO_DTYPE_SUPPORT_LIST = {
-    DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8, DT_INT16, DT_INT32, DT_INT64, 
-    DT_UINT8, DT_UINT16, DT_UINT32, DT_UINT64, DT_BOOL};
+static const std::initializer_list<DataType> NONZERO_DTYPE_SUPPORT_LIST = {DT_FLOAT,  DT_FLOAT16, DT_BF16,   DT_INT8,
+                                                                           DT_INT16,  DT_INT32,   DT_INT64,  DT_UINT8,
+                                                                           DT_UINT16, DT_UINT32,  DT_UINT64, DT_BOOL};
 
 const std::string FUSION_PASS_NAME = "WhereFusionPass";
 const int64_t CAPTURE_TENSOR_IDX_INPUT = 0l;
@@ -42,7 +41,7 @@ std::vector<PatternUniqPtr> WhereFusionPass::Patterns()
 {
     OPS_LOG_D(FUSION_PASS_NAME.c_str(), "Enter Patterns for WhereFusionPass");
     std::vector<PatternUniqPtr> patternGraphs;
-    auto graphBuilder = es::EsGraphBuilder(FUSION_PASS_NAME);
+    auto graphBuilder = es::EsGraphBuilder(FUSION_PASS_NAME.c_str());
 
     auto x = graphBuilder.CreateInput(0);
 
@@ -58,8 +57,25 @@ std::vector<PatternUniqPtr> WhereFusionPass::Patterns()
 bool WhereFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
     OPS_LOG_D(FUSION_PASS_NAME.c_str(), "Enter MeetRequirements for WhereFusionPass");
+
+    PlatformInfo platform_info;
+    OptionalInfo optional_info;
+    OP_LOGE_IF(
+        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) != SUCCESS,
+        false, FUSION_PASS_NAME.c_str(), "Get platform_info failed.");
+    const std::string soc = platform_info.str_info.short_soc_version;
+    bool is_platform910_93 = (soc == "Ascend910_93");
+    bool is_platform950 = (soc == "Ascend950");
+    OPS_LOG_D(FUSION_PASS_NAME.c_str(), "Platform short soc: %s", soc.c_str());
+    if (!(is_platform910_93 || is_platform950)) {
+        OPS_LOG_D(FUSION_PASS_NAME.c_str(), "Only support Ascend910_93 and Ascend950");
+        return false;
+    }
+
     NodeIo input;
-    OP_LOGE_IF(match_result->GetCapturedTensor(CAPTURE_TENSOR_IDX_INPUT, input)!= SUCCESS, false, FUSION_PASS_NAME, "Failed to GetCaptrue tensor");
+    OP_LOGE_IF(
+        match_result->GetCapturedTensor(CAPTURE_TENSOR_IDX_INPUT, input) != SUCCESS, false, FUSION_PASS_NAME,
+        "Failed to GetCaptrue tensor");
 
     auto inputNode = input.node;
     AscendString nodeName;
@@ -71,7 +87,7 @@ bool WhereFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match
     // The fusion pass does not support more than 2 inputs
     if (inputNode.GetInputsSize() > 1) {
         OPS_LOG_D(FUSION_PASS_NAME.c_str(), "%s does not support more than 2 inputs", nodeName.GetString());
-        return false
+        return false;
     }
 
     // The fusion pass does not support the input dtype not in dtypes of nonzero.
@@ -98,11 +114,12 @@ GraphUniqPtr WhereFusionPass::Replacement(const std::unique_ptr<MatchResult>& ma
     GetInputsInfo(subGraphInputs, inputShapes, inputDtpyes, inputFormats);
 
     auto replaceGraphBuilder = es::EsGraphBuilder("replacement");
-    auto nonzeroInput = replaceGraphBuilder.CreateInput(0, "x", inputDtpyes[0], inputFormats[0], inputShapes[0].GetDims());
+    auto nonzeroInput =
+        replaceGraphBuilder.CreateInput(0, "x", inputDtpyes[0], inputFormats[0], inputShapes[0].GetDims());
 
     auto nonzeroOutput = es::NonZero(nonzeroInput);
 
-    // refresh format  
+    // refresh format
     GNode nonzeroNode = *nonzeroOutput.GetProducer();
     auto nonzeroNodeFormat = inputFormats[0];
     TensorDesc nonzeroInputDesc;
@@ -121,7 +138,8 @@ GraphUniqPtr WhereFusionPass::Replacement(const std::unique_ptr<MatchResult>& ma
     return replaceGraph;
 }
 
-static void GetInputsInfo(const std::vector<SubgraphInput>& subGraphInputs, std::vector<Shape>& inputShapes,
+static void GetInputsInfo(
+    const std::vector<SubgraphInput>& subGraphInputs, std::vector<Shape>& inputShapes,
     std::vector<DataType>& inputDtpyes, std::vector<Format>& inputFormats)
 {
     for (const auto& subGraphInput : subGraphInputs) {
