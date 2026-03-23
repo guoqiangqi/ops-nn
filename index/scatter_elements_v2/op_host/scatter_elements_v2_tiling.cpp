@@ -679,6 +679,15 @@ size_t ScatterElementsV2Tiling::CalculateWorkspaceSize() {
         libApiworkspaceSize += xDim0 * xDim1 * sizeOfVar;
         libApiworkspaceSize += indicesDim0 * indicesDim1 * sizeof(int32_t);
         libApiworkspaceSize += this->updatesIsScalar ? sizeOfVar : updatesDim0 * updatesDim1 * sizeOfVar;
+
+        // 正向，xDim0 <= 128 或者 xDim1 <= 128
+        libApiworkspaceSize += 128 * 128 * sizeof(uint32_t);
+        // 正向，indicesDim0 <= 128 或者 indicesDim1 <= 128
+        libApiworkspaceSize += 128 * 128 * sizeof(uint32_t);
+        // 正向，updatesDim0 <= 128 或者 updatesDim1 <= 128
+        libApiworkspaceSize += 128 * 128 * sizeof(uint32_t);
+        // 反向，xDim0 <= 128 或者 xDim1 <= 128
+        libApiworkspaceSize += 128 * 128 * sizeof(uint32_t);
     }
     return libApiworkspaceSize;
 }

@@ -70,6 +70,23 @@ public:
 private:
     __aicore__ inline void ProcessTask(uint32_t startCol, uint32_t taskCols, uint32_t batchSrcGm, 
                                        uint32_t batchDstGm, uint32_t startRow, uint32_t taskRows) {
+        uint32_t colTileSize = BASE_TILE_SIZE;
+        uint32_t rowTileSize = BASE_TILE_SIZE;
+        if (this->rows <= 128) {
+            auto rowsAlign = ((this->rows + 32 - 1) / 32) * 32;
+            auto multiple = BASE_TILE_SIZE / rowsAlign;
+            rowTileSize = BASE_TILE_SIZE / multiple;
+            colTileSize = colTileSize * multiple;
+        }
+
+        if (this->cols <= 128) {
+            auto colsAlign = ((this->cols + 32 - 1) / 32) * 32;
+            multiple = BASE_TILE_SIZE / colsAlign;
+            colTileSize = BASE_TILE_SIZE / multiple;
+            rowTileSize = rowTileSize * multiple;
+        }
+        /////////////////////还未应用////////////////////////
+        
         uint32_t colBlocks = taskCols / BASE_TILE_SIZE;
         uint32_t colLeft = taskCols % BASE_TILE_SIZE;
         uint32_t rowBlocks = taskRows / BASE_TILE_SIZE;
@@ -266,6 +283,9 @@ private:
     uint32_t cols;
     uint32_t coreNums;
     uint32_t* coreId;
+    bool isForward = false;
+    bool isByColumns = false;
+    bool isContinous = false;
 };
 }
 #endif
