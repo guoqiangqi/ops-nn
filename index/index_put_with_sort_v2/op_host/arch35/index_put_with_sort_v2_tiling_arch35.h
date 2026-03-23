@@ -46,7 +46,7 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
 
-    uint64_t InputSize = 0;
+    int64_t InputSize = 0;
     int64_t indicesTypeSize_ = 0;
 
     uint32_t selfDimNum_;
