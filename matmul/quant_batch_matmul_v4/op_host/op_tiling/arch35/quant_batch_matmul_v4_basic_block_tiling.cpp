@@ -135,6 +135,7 @@ void QuantBatchMatmulV4BasicBlockTiling::SetAttr(const char *opName, bool transA
     transB_ = transB;
     hasBias_ = hasBias;
     weightNzFlag_ = weightNzFlag;
+    basicBlockParam_.singleK = weightNzFlag ? CeilAlign(basicBlockParam_.kSize, 64) : basicBlockParam_.kSize;
     auto transA_str = transA_ ? "true" : "false";
     auto transB_str = transB_ ? "true" : "false";
     auto hasBias_str = hasBias_ ? "true" : "false";
@@ -360,7 +361,8 @@ bool QuantBatchMatmulV4BasicBlockTiling::CheckL1TilingInvalid(int64_t stepKa, in
     bool invalidFlag = (stepKb * basicBlockParam_.basicBlock.baseK) % basicBlockParam_.groupSize > 0 &&
                        basicBlockParam_.groupSize % (stepKb * basicBlockParam_.basicBlock.baseK) > 0;
     invalidFlag = invalidFlag || (weightNzFlag_ && basicBlockParam_.l1Param.B1BufferNum != BUFF_NUM_4 &&
-                                  basicBlockParam_.l1Param.B1BufferNum != BUFF_NUM_1);
+                                  basicBlockParam_.l1Param.B1BufferNum != BUFF_NUM_1 &&
+                                  !(isMxType_ && basicBlockParam_.l1Param.B1BufferNum == BUFF_NUM_2));
     // Mx场景，要求stepKa=stepKb, 当L1 K方向不全载时，kL1大于等于cacheline
     invalidFlag = invalidFlag ||
                   (isMxType_ && ((stepKa != stepKb) ||
