@@ -44,9 +44,9 @@ public:
         if (this->cols >= this->rows) {
             this->CoreSplitByColumns(this->cols);
         } else {
-            if (this->cols <= 128) {
-                this->isSpecial = true; // weight <= 128 且按行分核，才特殊处理。
-            }
+            // if (this->cols <= 128) {
+            //     this->isSpecial = true; // weight <= 128 且按行分核，才特殊处理。
+            // }
             this->CoreSplitByRows(this->cols);
         }
         this->isSpecial = false; // 不同的part，不一定全是按行分块
@@ -108,25 +108,25 @@ private:
         uint32_t rowBlocks = taskRows / rowTileSize;
         uint32_t rowsLeft = taskRows % rowTileSize;
 
-        if (this->isSpecial) {
-            if (rowBlocks > 0) {
-                // 行上有整块，读入做transpose的gather offset
-                this->ReadTransposeOffset();
-            } else {
-                // 行上无整块，读入做pad的gather offset
-                this->ReadPadOffset();
-            }
-        }
+        // if (this->isSpecial) {
+        //     if (rowBlocks > 0) {
+        //         // 行上有整块，读入做transpose的gather offset
+        //         this->ReadTransposeOffset();
+        //     } else {
+        //         // 行上无整块，读入做pad的gather offset
+        //         this->ReadPadOffset();
+        //     }
+        // }
 
         for (uint32_t rowBlockIdx = 0; rowBlockIdx <= rowBlocks; rowBlockIdx++) {
             if (rowBlockIdx == rowBlocks && rowsLeft == 0) {
                 break;
             }
 
-            if (this->isSpecial && rowBlockIdx == rowBlocks && rowBlocks > 0) {
-                // 行上有整块，有尾块。给尾块读入做pad的gather offset
-                this->ReadPadOffset();
-            }
+            // if (this->isSpecial && rowBlockIdx == rowBlocks && rowBlocks > 0) {
+            //     // 行上有整块，有尾块。给尾块读入做pad的gather offset
+            //     this->ReadPadOffset();
+            // }
 
             uint32_t rowNums = (rowBlockIdx == rowBlocks ? rowsLeft : rowTileSize); 
             for (uint32_t colBlockIdx = 0; colBlockIdx <= colBlocks; colBlockIdx++) {
