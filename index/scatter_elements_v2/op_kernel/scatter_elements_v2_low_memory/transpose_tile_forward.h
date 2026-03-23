@@ -408,31 +408,31 @@ private:
         //     }
         // }
         
-        for (uint32_t rowBlockIdx = 0; rowBlockIdx <= rowBlocks; rowBlockIdx++) {
-            if (rowBlockIdx == rowBlocks && rowLeft == 0) {
-                break;
-            }
-            uint32_t rowSize = (rowBlockIdx == rowBlocks ? rowLeft : rowTileSize); 
-            for (uint32_t colBlockIdx = 0; colBlockIdx <= colBlocks; colBlockIdx++) {
-                if (colBlockIdx == colBlocks && colLeft == 0) {
-                    break;
-                }
-                uint32_t colSize = (colBlockIdx == colBlocks ? colLeft : colTileSize);
-                // if (this->isSpecial && colBlockIdx == colBlocks && colBlocks > 0) {
-                //     // 列上有整块，有尾块。给尾块读入做pad的gather offset
-                //     this->ReadPadOffset();
-                // }
+        // for (uint32_t rowBlockIdx = 0; rowBlockIdx <= rowBlocks; rowBlockIdx++) {
+        //     if (rowBlockIdx == rowBlocks && rowLeft == 0) {
+        //         break;
+        //     }
+        //     uint32_t rowSize = (rowBlockIdx == rowBlocks ? rowLeft : rowTileSize); 
+        //     for (uint32_t colBlockIdx = 0; colBlockIdx <= colBlocks; colBlockIdx++) {
+        //         if (colBlockIdx == colBlocks && colLeft == 0) {
+        //             break;
+        //         }
+        //         uint32_t colSize = (colBlockIdx == colBlocks ? colLeft : colTileSize);
+        //         // if (this->isSpecial && colBlockIdx == colBlocks && colBlocks > 0) {
+        //         //     // 列上有整块，有尾块。给尾块读入做pad的gather offset
+        //         //     this->ReadPadOffset();
+        //         // }
 
-                uint32_t srcOffset = ((startRow + rowBlockIdx * rowTileSize) * this->cols + this->tileStartCol + startCol + colBlockIdx * colTileSize);
-                uint32_t dstOffset = ((startCol + colBlockIdx * colTileSize) * this->rows + rowBlockIdx * rowTileSize + startRow);
-                this->LoadDataToUb(srcOffset, rowSize, colSize, this->cols);
-                PIPE_MTE2_S();
-                this->DoTranspose(rowSize, colSize);
-                PIPE_V_S();
-                this->StoreDataToGm(dstOffset, rowSize, colSize, this->rows);
-                PIPE_MTE3_S();
-            }
-        }
+        //         uint32_t srcOffset = ((startRow + rowBlockIdx * rowTileSize) * this->cols + this->tileStartCol + startCol + colBlockIdx * colTileSize);
+        //         uint32_t dstOffset = ((startCol + colBlockIdx * colTileSize) * this->rows + rowBlockIdx * rowTileSize + startRow);
+        //         this->LoadDataToUb(srcOffset, rowSize, colSize, this->cols);
+        //         PIPE_MTE2_S();
+        //         this->DoTranspose(rowSize, colSize);
+        //         PIPE_V_S();
+        //         this->StoreDataToGm(dstOffset, rowSize, colSize, this->rows);
+        //         PIPE_MTE3_S();
+        //     }
+        // }
     }
 
 private:
