@@ -390,17 +390,14 @@ private:
 // 单例
 class NpuArchMatMulRule {
 public:
-    static std::shared_ptr<NpuArchMatMulRuleBase> getInstance() {
-        if(instance == nullptr) {
-            instance = BuildRule();
-        }
-        return std::move(instance);
+    static std::shared_ptr<NpuArchMatMulRuleBase> getInstance()
+    {
+        static std::shared_ptr<NpuArchMatMulRuleBase> instance = BuildRule();
+        return instance;
     }
 
 private:
-    static std::shared_ptr<NpuArchMatMulRuleBase> instance;
-
-    static std::shared_ptr<NpuArchMatMulRuleBase> BuildRule() ;
+    static std::shared_ptr<NpuArchMatMulRuleBase> BuildRule();
 };
 
 // =====================================================================================================
