@@ -334,7 +334,7 @@ public:
             }
             this->CoreSplitByColumns(this->tileCols);
         } else {
-            this->CoreSplitByRows(this->tileCols);
+            // this->CoreSplitByRows(this->tileCols);
         }
         this->isSpecial = false; // 不同的part，不一定全是按列分块
     }
