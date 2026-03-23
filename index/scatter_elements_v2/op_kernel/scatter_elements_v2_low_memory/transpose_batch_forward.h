@@ -72,17 +72,17 @@ private:
                                        uint32_t batchDstGm, uint32_t startRow, uint32_t taskRows) {
         uint32_t colTileSize = BASE_TILE_SIZE;
         uint32_t rowTileSize = BASE_TILE_SIZE;
-        if (this->rows <= 128) {
-            auto rowsAlign = ((this->rows + 32 - 1) / 32) * 32;
-            auto multiple = BASE_TILE_SIZE / rowsAlign;
-            rowTileSize = BASE_TILE_SIZE / multiple;
-            colTileSize = colTileSize * multiple;
-        } else if (this->cols <= 128) {
-            auto colsAlign = ((this->cols + 32 - 1) / 32) * 32;
-            auto multiple = BASE_TILE_SIZE / colsAlign;
-            colTileSize = BASE_TILE_SIZE / multiple;
-            rowTileSize = rowTileSize * multiple;
-        }
+        // if (this->rows <= 128) {
+        //     auto rowsAlign = ((this->rows + 32 - 1) / 32) * 32;
+        //     auto multiple = BASE_TILE_SIZE / rowsAlign;
+        //     rowTileSize = BASE_TILE_SIZE / multiple;
+        //     colTileSize = colTileSize * multiple;
+        // } else if (this->cols <= 128) {
+        //     auto colsAlign = ((this->cols + 32 - 1) / 32) * 32;
+        //     auto multiple = BASE_TILE_SIZE / colsAlign;
+        //     colTileSize = BASE_TILE_SIZE / multiple;
+        //     rowTileSize = rowTileSize * multiple;
+        // }
         /////////////////////还未应用////////////////////////
         
         uint32_t colBlocks = taskCols / colTileSize;
