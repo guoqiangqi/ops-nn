@@ -75,7 +75,7 @@ ge::graphStatus IndexPutWithSortV2Tiling::CheckShapesEqual(gert::Shape& shape0, 
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t IndexPutWithSortV2SIMDTiling::GetInputDtypeSize(ge::DataType dtype){
+int64_t IndexPutWithSortV2Tiling::GetInputDtypeSize(ge::DataType dtype){
     switch (dtype) {
         case ge::DT_INT64:
             return B8_SIZE;

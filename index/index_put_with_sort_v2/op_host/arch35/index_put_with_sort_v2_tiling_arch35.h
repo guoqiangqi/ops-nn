@@ -77,7 +77,7 @@ protected:
     bool IsIndexedContinous(const int64_t* arr, int64_t size);
     void CalcSelfAndValueStride(int64_t* selfStride, int64_t* valueStride);
     void CalcNonIndexedStride(int64_t* selfStride, int64_t* valueStride);
-    uint64_t GetInputDtypeSize(ge::DataType dtype);
+    int64_t GetInputDtypeSize(ge::DataType dtype);
     void CalcThreadNum();
     void SetTilingData();
     void LogTilingResult();
