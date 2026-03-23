@@ -91,11 +91,11 @@ constexpr uint32_t EXP_254 = 0x000000fe;
 constexpr uint32_t HALF_FOR_MAN = 0x00400000;
 constexpr int64_t OUT_ELE_NUM_ONE_BLK = 64;
 constexpr int64_t QUANT_ONCE_NUM = 256;
-constexpr int64_t X_ONCE_NUM = 512; // last轴量化基本且分块是256, x基本块就是512
+constexpr int64_t X_ONCE_NUM = 512; // -1轴量化基本块是256, x基本块大小就是512
 constexpr int64_t QUANT_ONCE_NUM_FP4 = 128; // 256个fp4的大小
 constexpr int64_t SCALE_ONCE_NUM = 8; // 256个数对应的scale是8
 constexpr int64_t CONST_64 = 64;
-constexpr int64_t CONST_32 = 32; // 每32个数就算一个scale
+constexpr int64_t CONST_32 = 32; // 每32个数计算一个scale
 constexpr int64_t CONST_2 = 2;
 constexpr int64_t CONST_4 = 4;
 
@@ -111,7 +111,7 @@ static constexpr AscendC::MicroAPI::CastTrait CAST_ZERO = { AscendC::MicroAPI::R
     AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN };
 static constexpr AscendC::MicroAPI::CastTrait CAST_ONE = { AscendC::MicroAPI::RegLayout::ONE,
     AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN };
-static constexpr AscendC::MicroAPI::CastTrait CAST_32_TO_16 = { AscendC::MicroAPI::RegLayout::ZERO,
+static constexpr AscendC::MicroAPI::CastTrait CAST_32_TO_8 = { AscendC::MicroAPI::RegLayout::ZERO,
     AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT };
 } // namespace SwigluMxQuant
 #endif // SWIGLU_MX_QUANT_COMMON_H
