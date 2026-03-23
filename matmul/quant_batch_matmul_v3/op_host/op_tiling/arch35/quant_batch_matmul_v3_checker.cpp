@@ -37,7 +37,7 @@ bool QuantBatchMatmulV3Checker::LogicXOR(bool cond1, bool cond2) const
     return static_cast<bool>(result);
 }
 
-bool QuantBatchMatmulV3Checker::CheckABDtypesShouldSame() const
+bool QuantBatchMatmulV3Checker::CheckABDtypesSame() const
 {
     OP_TILING_CHECK(
         LogicXOR(inputParams_.aDtype == ge::DT_INT4, inputParams_.bDtype == ge::DT_INT4),
@@ -85,7 +85,7 @@ bool QuantBatchMatmulV3Checker::CheckABDtypesShouldSame() const
 
 bool QuantBatchMatmulV3Checker::CheckABDtypes() const
 {
-    if (!CheckABDtypesShouldSame()) {
+    if (!CheckABDtypesSame()) {
         return false;
     }
     if (context_->GetOptionalInputDesc(GetPertokenIdx()) == nullptr ||

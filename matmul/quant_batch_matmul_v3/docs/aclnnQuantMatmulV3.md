@@ -353,7 +353,6 @@ aclnnStatus aclnnQuantMatmulV3(
   | INT8 | INT8 | FLOAT32/BFLOAT16 | null | null/INT32/BFLOAT16/FLOAT32  |  BFLOAT16 |
   | INT4/INT32 | INT4/INT32 | UINT64/INT64 | null | null/INT32  |  FLOAT16 |
   | INT8 | INT8 | FLOAT32/BFLOAT16 | null | null/INT32  | INT32 |
-  | INT4 | INT4 | UINT64/INT64 | null | null/INT32  | FLOAT16 |
 
 - <term>Ascend 950PR/Ascend 950DT</term>：
 
