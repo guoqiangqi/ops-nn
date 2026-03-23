@@ -95,6 +95,8 @@ public:
                 CeilAlign(mUbFactorAlignedFour * tilingData_->totalNMxBlockAligned * sizeof(uint8_t), UB_BLOCK_SIZE);
         }
 
+        pipe_->InitBuffer(yOutQueue_, DOUBLE_BUFFER, yOutBufSize);
+
         int64_t scaleBufSize =
             CeilAlign(tilingData_->mUbFactor * tilingData_->totalNMxBlockNumAlignedTwo * sizeof(T_X), UB_BLOCK_SIZE);
 
