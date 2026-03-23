@@ -141,7 +141,7 @@ public:
                 uint32_t hightTileSize = BASE_TILE_SIZE * multiple;
                 for (uint32_t i = 0; i < hightTileSize; i++) {
                     for (uint32_t j = 0; j < hight; j++) {
-                        PRINTF("%d ", offsetGmTensor.GetValue(i * hightAlign + j));
+                        PRINTF("%d ", offsetGmTensor.GetValue(i * hight + j));
                     }
                     PRINTF("\n");
                 }
