@@ -40,10 +40,6 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::Init(
     if (GetBlockIdx() < tilingData->blockNum) {
         int64_t blockStartBatchIdx = (GetBlockIdx() * tilingData->blockFormer) / tilingData->seq;
 
-        // int64_t scaleBufferBytes =
-        //     (GetBlockIdx() != tilingData->blockNum - 1) ? tilingData->blockFormerScaleBufferBytes
-        //                                                 : tilingData->blockTailScaleBufferBytes;
-
         dyInTensorGM_.SetGlobalBuffer((__gm__ T*)dy + formerBlockLength * GetBlockIdx(), curBlockLength);
         xInTensorGM_.SetGlobalBuffer((__gm__ T*)x + formerBlockLength * GetBlockIdx(), curBlockLength);
         rstdInTensorGM_.SetGlobalBuffer((__gm__ float*)rstd + tilingData->blockFormer * GetBlockIdx(), curRowsNum);

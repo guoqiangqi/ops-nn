@@ -31,7 +31,13 @@ static inline int64_t CeilDiv(int64_t value, int64_t factor)
 
 bool AdaLayerNormGradWorkspaceTiling::IsCapable()
 {
-    if (commonParams.isRegBase) {
+    int64_t blockNum = (commonParams.batchSize + 39) / 40;
+    int64_t coreNum = (commonParams.batchSize + blockNum - 1) / blockNum;
+
+    int64_t bsblockNum = (commonParams.rowSize + 39) / 40;
+    int64_t bscoreNum = (commonParams.rowSize + bsblockNum - 1) / bsblockNum;
+
+    if (bscoreNum > coreNum) {
         return false;
     }
     return true;
@@ -104,5 +110,5 @@ ge::graphStatus AdaLayerNormGradWorkspaceTiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("AdaLayerNormGrad", AdaLayerNormGradWorkspaceTiling, 4000); //
+REGISTER_TILING_TEMPLATE("AdaLayerNormGrad", AdaLayerNormGradWorkspaceTiling, 3000); //
 } // namespace optiling
