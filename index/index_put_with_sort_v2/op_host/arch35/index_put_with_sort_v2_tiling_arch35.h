@@ -23,10 +23,10 @@
 namespace optiling {
 constexpr size_t MAX_DIM_NUM = 8;
 constexpr size_t CACHELINE_SIZE = 128;
-constexpr int64_t B8_SIZE = 8;
-constexpr int64_t B4_SIZE = 4;
-constexpr int64_t B2_SIZE = 2;
-constexpr int64_t B1_SIZE = 1;
+constexpr uint64_t B8_SIZE = 8;
+constexpr uint64_t B4_SIZE = 4;
+constexpr uint64_t B2_SIZE = 2;
+constexpr uint64_t B1_SIZE = 1;
 
 class IndexPutWithSortV2Tiling : public Ops::NN::Optiling::TilingBaseClass
 {
@@ -46,7 +46,7 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
 
-    ge::DataType xDataType_;
+    uint64_t InputSize = 0;
     int64_t indicesTypeSize_ = 0;
 
     uint32_t selfDimNum_;
@@ -77,6 +77,7 @@ protected:
     bool IsIndexedContinous(const int64_t* arr, int64_t size);
     void CalcSelfAndValueStride(int64_t* selfStride, int64_t* valueStride);
     void CalcNonIndexedStride(int64_t* selfStride, int64_t* valueStride);
+    uint64_t GetInputDtypeSize(ge::DataType dtype);
     void CalcThreadNum();
     void SetTilingData();
     void LogTilingResult();

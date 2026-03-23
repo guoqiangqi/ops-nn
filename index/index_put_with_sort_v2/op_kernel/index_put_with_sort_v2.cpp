@@ -40,22 +40,10 @@ __global__ __aicore__ void index_put_with_sort_v2(GM_ADDR self, GM_ADDR linearIn
 
     if constexpr (IS_SIMD) {
         GET_TILING_DATA_WITH_STRUCT(IndexPutWithSortV2SimdTilingData, tilingData, tiling);
-        if constexpr (ACCUMULATE) {
-            if constexpr (IS_CAST) {
-                if constexpr (IsSameType<DTYPE_SELF, float16_t>::value) {
-                    IndexPutWithSortV2SIMDKernel<float16_t, DTYPE_LINEAR_INDEX, ACCUMULATE, true, float> op(&tpipe, &tilingData);
-                    op.Init(self, linearIndex, posIdx, values, output, workSpace);
-                    op.Process();
-                } else if (IsSameType<DTYPE_SELF, bfloat16_t>::value) {
-                    IndexPutWithSortV2SIMDKernel<bfloat16_t, DTYPE_LINEAR_INDEX, ACCUMULATE, true, float> op(&tpipe, &tilingData);
-                    op.Init(self, linearIndex, posIdx, values, output, workSpace);
-                    op.Process();                    
-                }
-            } else {
-                IndexPutWithSortV2SIMDKernel<DTYPE_SELF, DTYPE_LINEAR_INDEX, ACCUMULATE, false, DTYPE_SELF> op(&tpipe, &tilingData);
+        if constexpr (ACCUMULATE && (IsSameType<DTYPE_SELF, float16_t>::value || IsSameType<DTYPE_SELF, bfloat16_t>::value)) {
+                IndexPutWithSortV2SIMDKernel<DTYPE_SELF, DTYPE_LINEAR_INDEX, ACCUMULATE, true, float> op(&tpipe, &tilingData);
                 op.Init(self, linearIndex, posIdx, values, output, workSpace);
                 op.Process();
-            }
         } else {
             IndexPutWithSortV2SIMDKernel<DTYPE_SELF, DTYPE_LINEAR_INDEX, ACCUMULATE, IS_CAST, DTYPE_SELF> op(&tpipe, &tilingData);
             op.Init(self, linearIndex, posIdx, values, output, workSpace);
