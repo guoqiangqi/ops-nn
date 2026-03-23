@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef CONV3D_TUNING_TILING_H_
-#define CONV3D_TUNING_TILING_H_
+#ifndef CONV_BACKPROP_INPUT_TUNING_TILING_H_
+#define CONV_BACKPROP_INPUT_TUNING_TILING_H_
 
 #include "register/tuning_bank_key_registry.h"
 #include "register/tuning_tiling_registry.h"
@@ -75,6 +75,7 @@ struct Conv3DBackpropInputArgs {
     ge::Format yFormat;
 };
 #pragma pack(pop)
+
 BEGIN_TUNING_TILING_DEF(Conv3DBackpropInputTunnerTiling)
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, al0Pbuffer);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, bl0Pbuffer);
@@ -97,6 +98,11 @@ TUNING_TILING_DATA_FIELD_DEF(uint64_t, cout1);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, cin1);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, cout1G);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, cin1G);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, backpropPadTail);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, backpropPadUp);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, backpropPadDown);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, backpropPadLeft);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, backpropPadRight);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, singleCoreGroup);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, singleCoreCout);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, singleCoreCin);
@@ -118,6 +124,7 @@ TUNING_TILING_DATA_FIELD_DEF(uint64_t, kSUseWorkSpace);
 TUNING_TILING_DATA_FIELD_DEF(uint8_t, loadB2Condition);
 TUNING_TILING_DATA_FIELD_DEF(uint8_t, loadB1Condition);
 END_TUNING_TILING_DEF
+
 DECLARE_SCHEMA(Conv3DBackpropInputTunnerTiling,
   FIELD(Conv3DBackpropInputTunnerTiling, al0Pbuffer),
   FIELD(Conv3DBackpropInputTunnerTiling, bl0Pbuffer), 
@@ -140,6 +147,11 @@ DECLARE_SCHEMA(Conv3DBackpropInputTunnerTiling,
   FIELD(Conv3DBackpropInputTunnerTiling, cin1),
   FIELD(Conv3DBackpropInputTunnerTiling, cout1G),
   FIELD(Conv3DBackpropInputTunnerTiling, cin1G),
+  FIELD(Conv3DBackpropInputTunnerTiling, backpropPadTail),
+  FIELD(Conv3DBackpropInputTunnerTiling, backpropPadUp),
+  FIELD(Conv3DBackpropInputTunnerTiling, backpropPadDown),
+  FIELD(Conv3DBackpropInputTunnerTiling, backpropPadLeft),
+  FIELD(Conv3DBackpropInputTunnerTiling, backpropPadRight),
   FIELD(Conv3DBackpropInputTunnerTiling, singleCoreGroup),
   FIELD(Conv3DBackpropInputTunnerTiling, singleCoreCout),
   FIELD(Conv3DBackpropInputTunnerTiling, singleCoreCin),
