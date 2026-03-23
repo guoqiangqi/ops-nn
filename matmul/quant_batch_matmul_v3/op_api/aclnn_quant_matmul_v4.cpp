@@ -427,7 +427,7 @@ static inline bool CheckDtypeValid(TupleTensor mandatoryTensors, TupleOptional o
     // 区分芯片校验
     if ((GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) &&
         ((pertokenScale == nullptr && !CheckDtypeValidOnOnlyL0c2ub(mandatoryTensors, optionalTensors, out)) ||
-         (pertokenScale != nullptr && CheckDtypeValidOnOnlyL0c2ubPertoken(mandatoryTensors, optionalTensors, out)))) {
+         (pertokenScale != nullptr && !CheckDtypeValidOnOnlyL0c2ubPertoken(mandatoryTensors, optionalTensors, out)))) {
         return false;
     } else if ((GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
                 GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B) &&
