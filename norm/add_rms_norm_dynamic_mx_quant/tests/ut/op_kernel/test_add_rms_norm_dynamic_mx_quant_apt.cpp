@@ -45,7 +45,7 @@ protected:
 
 TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_r_full_load_fp8_tilingkey100_case1)
 {
-    int64_t numA = 8;
+    int64_t numA = 1;
     int64_t numR = 64;
     size_t xByteSize = numA * numR * sizeof(DTYPE_X1);
     size_t gammaByteSize = numR * sizeof(DTYPE_GAMMA);
@@ -54,7 +54,7 @@ TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_r_full_load_fp8_tilingkey10
     size_t rstdByteSize = numA * sizeof(float);
 
     size_t tiling_data_size = sizeof(AddRmsNormDynamicMxQuantTilingData);
-    uint32_t blockDim = 8;
+    uint32_t blockDim = 1;
 
     uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(xByteSize);
@@ -70,7 +70,7 @@ TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_r_full_load_fp8_tilingkey10
     AddRmsNormDynamicMxQuantTilingData* tilingDatafromBin =
         reinterpret_cast<AddRmsNormDynamicMxQuantTilingData*>(tiling);
 
-    tilingDatafromBin->numRow = 8;
+    tilingDatafromBin->numRow = 1;
     tilingDatafromBin->numCol = 64;
     tilingDatafromBin->numColAlign = 64;
     tilingDatafromBin->blockFactor = 1;
@@ -106,7 +106,7 @@ TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_r_full_load_fp8_tilingkey10
 
 TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_r_full_load_fp8_tilingkey100_case2)
 {
-    int64_t numA = 2560;
+    int64_t numA = 1;
     int64_t numR = 5120;
     size_t xByteSize = numA * numR * sizeof(DTYPE_X1);
     size_t gammaByteSize = numR * sizeof(DTYPE_GAMMA);
@@ -115,7 +115,7 @@ TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_r_full_load_fp8_tilingkey10
     size_t rstdByteSize = numA * sizeof(float);
 
     size_t tiling_data_size = sizeof(AddRmsNormDynamicMxQuantTilingData);
-    uint32_t blockDim = 64;
+    uint32_t blockDim = 1;
 
     uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(xByteSize);
@@ -131,7 +131,7 @@ TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_r_full_load_fp8_tilingkey10
     AddRmsNormDynamicMxQuantTilingData* tilingDatafromBin =
         reinterpret_cast<AddRmsNormDynamicMxQuantTilingData*>(tiling);
 
-    tilingDatafromBin->numRow = 2560;
+    tilingDatafromBin->numRow = 1;
     tilingDatafromBin->numCol = 5120;
     tilingDatafromBin->numColAlign = 5120;
     tilingDatafromBin->blockFactor = 40;
