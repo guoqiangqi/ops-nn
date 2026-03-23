@@ -41,18 +41,18 @@ const int64_t CAPTURE_TENSOR_IDX_INPUT = 0l;
 std::vector<PatternUniqPtr> WhereFusionPass::Patterns()
 {
     OPS_LOG_D(FUSION_PASS_NAME.c_str(), "Enter Patterns for WhereFusionPass");
+    std::vector<PatternUniqPtr> patternGraphs;
     auto graphBuilder = es::EsGraphBuilder(FUSION_PASS_NAME);
 
-    auto x = grapgraphBuilderh_builder.CreateInput(0);
+    auto x = graphBuilder.CreateInput(0);
 
     auto y = es::Where(x);
     auto graph = graphBuilder.BuildAndReset({y});
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
     pattern->CaptureTensor({*x.GetProducer(), 0});
 
-    std::vector<PatternUniqPtr> patternGraphs;
-    patternGraphs.emplace_back(pattern);
-
+    patternGraphs.emplace_back(std::move(pattern));
+    return patternGraphs;
 }
 
 bool WhereFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
@@ -62,24 +62,24 @@ bool WhereFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match
     OP_LOGE_IF(match_result->GetCapturedTensor(CAPTURE_TENSOR_IDX_INPUT, input)!= SUCCESS, false, FUSION_PASS_NAME, "Failed to GetCaptrue tensor");
 
     auto inputNode = input.node;
-    AscendString add1_node_name;
-    inputNode.GetName(add1_node_name);
+    AscendString nodeName;
+    inputNode.GetName(nodeName);
 
     TensorDesc inputDesc;
     inputNode.GetInputDesc(0, inputDesc);
 
     // The fusion pass does not support more than 2 inputs
-    if (inputNode.GetInputSize() > 1) {
-        OPS_LOG_D(FUSION_PASS_NAME.c_str(), "%s does not support more than 2 inputs", inputNode.GetString());
+    if (inputNode.GetInputsSize() > 1) {
+        OPS_LOG_D(FUSION_PASS_NAME.c_str(), "%s does not support more than 2 inputs", nodeName.GetString());
         return false
     }
 
     // The fusion pass does not support the input dtype not in dtypes of nonzero.
     DataType inputDtype = inputDesc.GetDataType();
-    auto dtypeIter = std::find(NONZERO_DTYPE_SUPPORT_LIST.begin(), NONZERO_DTYPE_SUPPORT_LIST.end(), inputDtype)
+    auto dtypeIter = std::find(NONZERO_DTYPE_SUPPORT_LIST.begin(), NONZERO_DTYPE_SUPPORT_LIST.end(), inputDtype);
 
     if (dtypeIter == NONZERO_DTYPE_SUPPORT_LIST.end()) {
-        OPS_LOG_D(FUSION_PASS_NAME.c_str(), "%s does not support input dytpe %d.", inputNode.GetString(), inputDtype);
+        OPS_LOG_D(FUSION_PASS_NAME.c_str(), "%s does not support input dytpe %d.", nodeName.GetString(), inputDtype);
         return false;
     }
 
@@ -100,10 +100,10 @@ GraphUniqPtr WhereFusionPass::Replacement(const std::unique_ptr<MatchResult>& ma
     auto replaceGraphBuilder = es::EsGraphBuilder("replacement");
     auto nonzeroInput = replaceGraphBuilder.CreateInput(0, "x", inputDtpyes[0], inputFormats[0], inputShapes[0].GetDims());
 
-    auto nonzeroOutput = es::Nonzero(nonzeroInput);
+    auto nonzeroOutput = es::NonZero(nonzeroInput);
 
     // refresh format  
-    GNode nonzeroNode = *nonzero_y.GetProducer();
+    GNode nonzeroNode = *nonzeroOutput.GetProducer();
     auto nonzeroNodeFormat = inputFormats[0];
     TensorDesc nonzeroInputDesc;
     nonzeroNode.GetInputDesc(0, nonzeroInputDesc);
@@ -111,15 +111,14 @@ GraphUniqPtr WhereFusionPass::Replacement(const std::unique_ptr<MatchResult>& ma
     nonzeroNode.UpdateInputDesc(0, nonzeroInputDesc);
 
     // repalce output
-    GraphUniqPtr replaceGraph = replaceGraphBuilder.BuildAndReset(nonzeroOutput);
+    GraphUniqPtr replaceGraph = replaceGraphBuilder.BuildAndReset({nonzeroOutput});
 
     // todo：exce infershape to shape/dtype
     if (InferShape(replaceGraph, subGraphInputs) != SUCCESS) {
         OPS_LOG_E(FUSION_PASS_NAME.c_str(), "Infershape for replacement failed.");
         return nullptr;
     }
-    return std::move(replaceGraph);
-
+    return replaceGraph;
 }
 
 static void GetInputsInfo(const std::vector<SubgraphInput>& subGraphInputs, std::vector<Shape>& inputShapes,
@@ -150,5 +149,5 @@ static Status InferShape(const GraphUniqPtr& replaceGraph, const std::vector<Sub
     return GeUtils::InferShape(*replaceGraph, inputShapes);
 }
 
-REG_FUSION_PASS(WhereFusionPass).Stage(CustomPassStage::kCompatibleInheritedStage);
+REG_FUSION_PASS(WhereFusionPass).Stage(CustomPassStage::kCompatibleInherited);
 } // namespace ops
