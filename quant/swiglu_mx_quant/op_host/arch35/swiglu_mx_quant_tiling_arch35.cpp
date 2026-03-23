@@ -143,27 +143,24 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ParseAttrs()
     // Get swiglu_mode (int64 type)
     auto *attrSwigluMode = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_SWIGLU_MODE);
     attrParam_.swigluMode = (attrSwigluMode != nullptr) ? static_cast<int64_t>(*attrSwigluMode) : 0;
-    OP_LOGD(context_->GetNodeName(), "attr swiglu_mode = %ld", attrParam_.swigluMode);
 
     // Get clamp_limit (float type)
     auto *attrClampLimit = attrs->GetAttrPointer<float>(INDEX_ATTR_CLAMP_LIMIT);
     attrParam_.clampLimit = (attrClampLimit != nullptr) ? *attrClampLimit : 7.0f;
-    OP_LOGD(context_->GetNodeName(), "attr clamp_limit = %f", attrParam_.clampLimit);
-
+    OP_CHECK_IF((attrParam_.swigluMode == 1) && (attrParam_.clampLimit <= 0.0f),
+        OP_LOGE(context_->GetNodeName(), "swigluMode == 1, clampLimit must > 0, but is %f", attrParam_.clampLimit),
+        return ge::GRAPH_FAILED);
     // Get glu_alpha (float type)
     auto *attrGluAlpha = attrs->GetAttrPointer<float>(INDEX_ATTR_GLU_ALPHA);
     attrParam_.gluAlpha = (attrGluAlpha != nullptr) ? *attrGluAlpha : 1.702f;
-    OP_LOGD(context_->GetNodeName(), "attr glu_alpha = %f", attrParam_.gluAlpha);
 
     // Get glu_bias (float type)
     auto *attrGluBias = attrs->GetAttrPointer<float>(INDEX_ATTR_GLU_BIAS);
     attrParam_.gluBias = (attrGluBias != nullptr) ? *attrGluBias : 1.0f;
-    OP_LOGD(context_->GetNodeName(), "attr glu_bias = %f", attrParam_.gluBias);
 
     // Get axis (int64 type)
     auto *attrAxis = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_AXIS);
     attrParam_.axis = (attrAxis != nullptr) ? static_cast<int64_t>(*attrAxis) : -1;
-    OP_LOGD(context_->GetNodeName(), "attr axis = %ld", attrParam_.axis);
 
     // Get dst_type (int type)
     auto *attrDstType = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_DST_TYPE);
@@ -191,12 +188,10 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ParseAttrs()
     // Get max_dtype_value (float type)
     auto *attrMaxDtypeValue = attrs->GetAttrPointer<float>(INDEX_ATTR_MAX_DTYPE_VALUE);
     attrParam_.maxDtypeValue = (attrMaxDtypeValue != nullptr) ? *attrMaxDtypeValue : 0.0f;
-    OP_LOGD(context_->GetNodeName(), "attr max_dtype_value = %f", attrParam_.maxDtypeValue);
 
     // Get group_mode (int64 type)
     auto *attrGroupMode = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_GROUP_MODE);
     attrParam_.groupMode = (attrGroupMode != nullptr) ? static_cast<int64_t>(*attrGroupMode) : 0;
-    OP_LOGD(context_->GetNodeName(), "attr group_mode = %ld", attrParam_.groupMode);
 
     // blockSize is fixed to 32
     attrParam_.blockSize = BLOCK_SIZE;
