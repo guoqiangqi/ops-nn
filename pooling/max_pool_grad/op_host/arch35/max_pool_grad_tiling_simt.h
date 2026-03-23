@@ -45,6 +45,7 @@ protected:
     uint64_t GetTilingKey() const override;
     ge::graphStatus PostTiling() override;
     void DumpTilingInfo() override;
+    ge::graphStatus GetWorkspaceSize() override;
 
 private:
     MaxPoolGradWithArgmaxSimtTilingCommonData* tilingData_ = 
