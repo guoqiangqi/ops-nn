@@ -1103,10 +1103,11 @@ __aicore__ inline void SwigluMxQuantLastLast<T, U, T_IDX, isGroupIndex>::Compute
             mask2Num = vfLenFp32_;
             mask3Num = padNum - vfLenFp32_;
         }
-        x1UbAddr1 = x1UbAddr + dim1VfTimes * vfLenFp32_;
-        x2UbAddr1 = x2UbAddr + dim1VfTimes * 6vfLenFp32_4;
-        swigluUbAddr1 = swigluUbAddr + dim1VfTimes * vfLenFp32_;
-        swigluUbAddr2 = swigluUbAddr + dim1VfTimes * vfLenFp32_ + dim1TailTimes * vfLenFp32_;
+        int32_t offsetAlgin = dim1VfTimes * vfLenFp32_;
+        x1UbAddr1 = x1UbAddr + offsetAlgin;
+        x2UbAddr1 = x2UbAddr + offsetAlgin;
+        swigluUbAddr1 = swigluUbAddr + offsetAlgin;
+        swigluUbAddr2 = swigluUbAddr + offsetAlgin + dim1TailTimes * vfLenFp32_;
     }
     float scalarOne = 1.0f;
     float negScalarOne = -1.0f;
