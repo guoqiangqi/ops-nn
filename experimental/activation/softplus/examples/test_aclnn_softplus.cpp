@@ -110,14 +110,14 @@ int main()
     void* xDeviceAddr = nullptr;
     std::vector<int64_t> xShape = {8};
     std::vector<DataType> xHostData(8);
-    ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_INT16, &x);
+    ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     aclTensor* out = nullptr;
     void* outDeviceAddr = nullptr;
     std::vector<int64_t> outShape = {8};
     std::vector<DataType> outHostData(8);
-    ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_INT16, &out);
+    ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 3. 调用CANN算子库API，需要修改为具体的Api名称
