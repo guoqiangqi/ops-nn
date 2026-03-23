@@ -104,5 +104,5 @@ ge::graphStatus AdaLayerNormGradWorkspaceTiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("AdaLayerNormGrad", AdaLayerNormGradWorkspaceTiling, 4000); //
+REGISTER_TILING_TEMPLATE("AdaLayerNormGrad", AdaLayerNormGradWorkspaceTiling, 2000); //
 } // namespace optiling
