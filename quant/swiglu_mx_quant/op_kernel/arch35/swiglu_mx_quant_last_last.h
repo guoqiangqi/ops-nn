@@ -192,7 +192,7 @@ __aicore__ inline void ReduceAllVf(LocalTensor<T_IDX> &reduceSumUb, LocalTensor<
             AscendC::MicroAPI::ReduceSum(reduceSumTReg, srcReg, maskT);
             AscendC::MicroAPI::Add(reduceSumReg, reduceSumTReg, reduceSumReg, maskT);
         }
-        AscendC::MicroAPI::MaskReg maskOne = AscendC::MicroAPI::CreateMask<T_IDX, AscendC::Reg::MaskPattern::VL1>();
+        AscendC::MicroAPI::MaskReg maskOne = AscendC::MicroAPI::CreateMask<T_IDX, MicroAPI::MaskPattern::VL1>();
         AscendC::MicroAPI::DataCopy(dstAddr, reduceSumReg, maskOne);
     }
 }
@@ -1166,8 +1166,8 @@ __aicore__ inline void SwigluMxQuantLastLast<T, U, T_IDX, isGroupIndex>::Compute
                 AscendC::MicroAPI::Cast<T, float, CAST_FP32_TO_FP16_BF16>(outTReg, outFReg, mask1);
                 DataCopy<T, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(swigluUbAddr1, outTReg, outOffset1, mask2);
             }
-            Duplicate<T>(vregX1, numZero);
             for (uint16_t cc = 0; cc < dim1Tail2; cc++) {
+                Duplicate<T>(vregX1, numZero);
                 DataCopy<T>(swigluUbAddr2, vregX1, outOffset1, mask3);
             }
         }
