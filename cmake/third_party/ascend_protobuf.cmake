@@ -20,6 +20,13 @@ find_package_handle_standard_args(ascend_protobuf_build_nn
     Protobuf_PATH
 )
 
+message("11111111111111111111 CANN_3RD_LIB_PATH: ${CANN_3RD_LIB_PATH}")
+if (FOUND_VAR)
+message("11111111111111112222 CANN_3RD_LIB_PATH: ${CANN_3RD_LIB_PATH}")
+else ()
+message("11111111111111113333 CANN_3RD_LIB_PATH: ${CANN_3RD_LIB_PATH}")
+endif()
+
 if(ascend_protobuf_build_nn_FOUND AND NOT FORCE_REBUILD_CANN_3RD)
     message(STATUS "[ThirdPartyLib][ascend protobuf] ascend_protobuf_shared found, skip compile.")
     set(Protobuf_INCLUDE ${ASCEND_PROTOBUF_DIR}/src)
