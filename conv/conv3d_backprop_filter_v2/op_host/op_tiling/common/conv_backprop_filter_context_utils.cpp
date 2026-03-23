@@ -242,7 +242,7 @@ bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
     return true;
 }
 
-static bool ValidateInputShapeRange(const char *op_name, const std::vector<int64_t> &shape)
+bool ValidateInputShapeRange(const char *op_name, const std::vector<int64_t> &shape)
 {
     OP_CHECK_IF(!CheckRange<int64_t>(shape[NCDHW_N_INDEX],
                 static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
@@ -282,7 +282,9 @@ bool SetFmapDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &ru
     OP_CHECK_IF(!GetNCDHWShape(inputShape->GetOriginShape(), normalized_input_shape.data(), input_format),
         OP_LOGE(op_name, "GetNCDHWShape failed."), return false);
 
-    OP_CHECK_IF(!ValidateInputShapeRange(op_name, normalized_input_shape), return false);
+    if (!ValidateInputShapeRange(op_name, normalized_input_shape)) {
+        return false;
+    }
 
     runInfoV2.batch = normalized_input_shape[NCDHW_N_INDEX];
     runInfoV2.ci = normalized_input_shape[NCDHW_C_INDEX];
