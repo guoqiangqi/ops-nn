@@ -134,7 +134,7 @@ TEST_F(add_rms_norm_dynamic_mx_quant_test, test_case_r_full_load_fp8_tilingkey10
     tilingDatafromBin->numRow = 1;
     tilingDatafromBin->numCol = 5120;
     tilingDatafromBin->numColAlign = 5120;
-    tilingDatafromBin->blockFactor = 40;
+    tilingDatafromBin->blockFactor = 1;
     tilingDatafromBin->rowFactor = 2;
     tilingDatafromBin->binAddQuotient = 4096;
     tilingDatafromBin->epsilon = 0.0001;
