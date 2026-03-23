@@ -34,7 +34,7 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 mkdir -p build && cd build
 cmake .. -DSOC_VERSION=ascend910b2
 make -j
-cd ..
+python ../dequant_swiglu_quant_test.py
 
 # 2. Build PyTorch C++ extension
 python setup.py build_ext --inplace

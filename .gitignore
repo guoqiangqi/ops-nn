@@ -69,3 +69,4 @@ single/
 scripts/ci/tmp/
 pr_filelist.txt
 .arts/
+examples/tiling_demo/demo
