@@ -134,8 +134,8 @@ public:
             initGatherOffset.Init(offsetGmTensor, this->allUbLocal, hight, hightAlign);
             initGatherOffset.SetCoreNums(this->coreNums);
             initGatherOffset.ProcessTransposeForward();
-            // transposeVarBatchForward.SetTransposeOffset(offsetGmTensor);
 
+            transposeVarBatchForward.SetTransposeOffset(offsetGmTensor);
         } else if (this->xDim1 <= 128) {
             InitGatherOffset<V> initGatherOffset;
             uint32_t weight = this->xDim1;
@@ -152,6 +152,7 @@ public:
             initGatherOffset.SetCoreNums(this->coreNums);
             initGatherOffset.ProcessTransposeBackward();
 
+            transposeVarBatchForward.SetTransposeOffset(offsetGmTensor);
         }
 
         if (this->indicesDim0 <= 128) {
@@ -170,8 +171,8 @@ public:
             initGatherOffset.Init(offsetGmTensor, this->allUbLocal, hight, hightAlign);
             initGatherOffset.SetCoreNums(this->coreNums);
             initGatherOffset.ProcessTransposeForward();
-            // transposeVarTileForward.SetTransposeOffset(offsetGmTensor);
-
+            
+            transposeIndicesBatchForward.SetTransposeOffset(offsetGmTensor);
         } else if (this->indicesDim1 <= 128) {
             InitGatherOffset<V> initGatherOffset;
             uint32_t weight = this->indicesDim1;
@@ -188,6 +189,8 @@ public:
             initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
             initGatherOffset.SetCoreNums(this->coreNums);
             initGatherOffset.ProcessTransposeBackward();
+            
+            transposeIndicesBatchForward.SetTransposeOffset(offsetGmTensor);
         }
 
         if constexpr(!IsScalar) {
@@ -207,7 +210,8 @@ public:
                 initGatherOffset.Init(offsetGmTensor, this->allUbLocal, hight, hightAlign);
                 initGatherOffset.SetCoreNums(this->coreNums);
                 initGatherOffset.ProcessTransposeForward();
-                // transposeVarTileForward.SetTransposeOffset(offsetGmTensor);
+                
+                transposeUpdatesBatchForward.SetTransposeOffset(offsetGmTensor);
 
             } else if (this->updatesDim1 <= 128) {
                 InitGatherOffset<V> initGatherOffset;
@@ -225,6 +229,8 @@ public:
                 initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
                 initGatherOffset.SetCoreNums(this->coreNums);
                 initGatherOffset.ProcessTransposeBackward();
+                
+                transposeUpdatesBatchForward.SetTransposeOffset(offsetGmTensor);
             }
         }
 
@@ -244,9 +250,8 @@ public:
             initGatherOffset.Init(offsetGmTensor, this->allUbLocal, hight, hightAlign);
             initGatherOffset.SetCoreNums(this->coreNums);
             initGatherOffset.ProcessTransposeBackward();
-            // transposeVarTileForward.SetTransposeOffset(offsetGmTensor);
             
-
+            transposeDataBatchBackward.SetTransposeOffset(offsetGmTensor);
         } else if (this->xDim1 <= 128) {
             InitGatherOffset<V> initGatherOffset;
             uint32_t weight = this->xDim1;
@@ -264,7 +269,8 @@ public:
             initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
             initGatherOffset.SetCoreNums(this->coreNums);
             initGatherOffset.ProcessTransposeForward();
-            // transposeVarTileForward.SetTransposeOffset(offsetGmTensor);
+            
+            transposeDataBatchBackward.SetTransposeOffset(offsetGmTensor);
         }
 
         GlobalTensor<T> xSrcGm;

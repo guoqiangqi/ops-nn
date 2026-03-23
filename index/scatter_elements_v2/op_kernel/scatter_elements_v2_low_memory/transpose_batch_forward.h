@@ -59,6 +59,10 @@ public:
         this->coreNums = coreNums;
     }
 
+    __aicore__ inline void SetTransposeOffsetGm(GlobalTensor<int32_t>& transposeOffsetGm) {
+        this->transposeOffsetGm = transposeOffsetGm;
+    }
+
     __aicore__ inline void Process() {
         if (this->cols >= this->rows) {
             this->ProcessByColumns();
@@ -83,7 +87,6 @@ private:
             colTileSize = BASE_TILE_SIZE / multiple;
             rowTileSize = rowTileSize * multiple;
         }
-        /////////////////////还未应用////////////////////////
         
         uint32_t colBlocks = taskCols / colTileSize;
         uint32_t colLeft = taskCols % colTileSize;
@@ -286,9 +289,7 @@ private:
     uint32_t cols;
     uint32_t coreNums;
     uint32_t* coreId;
-    bool isForward = false;
-    bool isByColumns = false;
-    bool isContinous = false;
+    GlobalTensor<int32_t> transposeOffsetGm;
 };
 }
 #endif
