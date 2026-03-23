@@ -86,4 +86,4 @@ $$
 
 | 贡献者      | 贡献方     | 贡献算子  | 贡献时间   | 贡献内容                |
 | ----------- | ---------- | --------- | ---------- | ----------------------- |
-| ilovescrapy | 个人开发者 | ThresholdGradV2D | 2025/12/23 | ThresholdGradV2D算子适配开源仓 |
+| ilovescrapy | 个人开发者 | ThresholdGradV2D | 2026/3/23 | ThresholdGradV2D算子适配开源仓 |

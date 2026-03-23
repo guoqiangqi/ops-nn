@@ -179,7 +179,6 @@ __aicore__ inline void KernelThresholdGradV2D<TYPE_INPUT_GRADIENT>::Compute(int3
         inQueueG.FreeTensor(gLocal);
         inQueueF.FreeTensor(fLocal);
     } else if (std::is_same_v<TYPE_INPUT_GRADIENT, float>) {
-        // float16 or float32
         AscendC::LocalTensor<float> gLocal = inQueueG.DeQue<float>();
         AscendC::LocalTensor<float> fLocal = inQueueF.DeQue<float>();
         AscendC::LocalTensor<float> outLocal = outQueueout.AllocTensor<float>();
