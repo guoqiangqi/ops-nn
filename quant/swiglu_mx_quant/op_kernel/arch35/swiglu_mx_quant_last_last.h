@@ -41,7 +41,9 @@ public:
 private:
     __aicore__ inline void InitGroupIndex();
     __aicore__ inline void Compute(int64_t dim0Size, int64_t dim1Size, int64_t dim1AlignSize, bool isTailDim1);
-    __aicore__ inline void ComputeF8(int64_t dim0Size, int64_t dim1Size, int64_t dim1AlignSize);
+    __aicore__ inline void ComputeF8(__local_mem__ T *swigluUbAddr, __local_mem__ uint16_t *maxExpUbAddr,
+        __local_mem__ uint16_t *mxScaleLocalAddr, __local_mem__ uint16_t *halfScaleLocalAddr, int64_t dim0Size,
+            int64_t dim1Size, int64_t dim1AlignSize);
     __aicore__ inline void ComputeScale(__local_mem__ uint16_t *maxExpAddr, __local_mem__ uint16_t *mxScaleLocalAddr,
         __local_mem__ uint16_t *halfScaleLocalAddr, int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t alignDim1Size);
     __aicore__ inline void ComputeScaleBLAS(__local_mem__ uint16_t *maxExpAddr,
@@ -577,8 +579,9 @@ __aicore__ inline void ComputeDataF8(__ubuf__ T *srcAddr, __ubuf__ uint16_t *hal
 }
 
 template <typename T, typename U, typename T_IDX, bool isGroupIndex>
-__aicore__ inline void SwigluMxQuantLastLast<T, U, T_IDX, isGroupIndex>::ComputeF8(int64_t dim0OnceSize,
-    int64_t dim1OnceSize, int64_t dim1AlignSize)
+__aicore__ inline void SwigluMxQuantLastLast<T, U, T_IDX, isGroupIndex>::ComputeF8(__local_mem__ T *swigluUbAddr,
+    __local_mem__ uint16_t *maxExpUbAddr, __local_mem__ uint16_t *mxScaleLocalAddr,
+        __local_mem__ uint16_t *halfScaleLocalAddr, int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t dim1AlignSize)
 {
     if (scaleAlg_ == 0) {
         ComputeVfMaxExpVf(swigluUbAddr, maxExpUbAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
@@ -630,7 +633,8 @@ __aicore__ inline void SwigluMxQuantLastLast<T, U, T_IDX, isGroupIndex>::Compute
         ComputeScale(maxExpUbAddr, mxScaleLocalAddr, halfScaleLocalAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
         outQueScale_.EnQue(mxScaleLocal);
     } else {
-        ComputeF8(dim0OnceSize, dim1OnceSize, dim1AlignSize);
+        ComputeF8(swigluUbAddr, maxExpUbAddr, mxScaleLocalAddr, halfScaleLocalAddr, dim0OnceSize,
+            dim1OnceSize, dim1AlignSize);
     }
     LocalTensor<int8_t> outLocal = outQuey_.AllocTensor<int8_t>();
     auto outLocalAddr = (__ubuf__ int8_t *)outLocal.GetPhyAddr();
