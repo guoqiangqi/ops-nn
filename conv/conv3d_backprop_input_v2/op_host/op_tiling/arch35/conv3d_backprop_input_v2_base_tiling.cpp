@@ -1144,9 +1144,9 @@ void Conv3DBackpropInputV2TilingArch35::PrintRunInfoData() {
        << " initOutputFlag: " << runInfo_.initOutputFlag
        << " enRelu: " << static_cast<uint32_t>(runInfo_.enRelu)
        << " quantMode: " << static_cast<uint32_t>(runInfo_.quantMode)
-       << " outBackpropFormat: " << ge::TypeUtils::FormatToSerialString(runInfo_.outBackpropFormat)
-       << " filterFormat: " << ge::TypeUtils::FormatToSerialString(runInfo_.filterFormat)
-       << " yFormat: " << ge::TypeUtils::FormatToSerialString(runInfo_.yFormat);
+       << " outBackpropFormat: " << static_cast<uint32_t>(runInfo_.outBackpropFormat)
+       << " filterFormat: " << static_cast<uint32_t>(runInfo_.filterFormat)
+       << " yFormat: " << static_cast<uint32_t>(runInfo_.yFormat);
     OP_LOGD(opName_, "runInfo Data: %s", ss.str().c_str());
 }
 

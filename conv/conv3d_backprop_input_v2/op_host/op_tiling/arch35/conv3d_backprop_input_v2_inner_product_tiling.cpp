@@ -442,7 +442,7 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     const std::string& socVersion = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->soc_version;
     OP_LOGD(context_, "socVersion = %s, coreNum_ = %d", socVersion.c_str(), coreNum_);
     uint32_t ret = Ops::NN::QueryBank(
-        inputArgs.get(), inputArgsSize, "Conv3DbackpropInputV2", socVersion, coreNum_, tuningTiling);
+        inputArgs.get(), inputArgsSize, "Conv3DBackpropInputV2", socVersion, coreNum_, tuningTiling);
     if (ret != 0) {
         OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: get tiling from knowledge_tiling failed, ret = %d.", ret);
         return false;
@@ -547,11 +547,6 @@ void Conv3DDXV2InnerProductTiling::TranslateRunInfoData() {
     tilingData_.conv3DDxTiling.padDown = runInfo_.pad_d;
     tilingData_.conv3DDxTiling.padLeft = runInfo_.pad_l;
     tilingData_.conv3DDxTiling.padRight = runInfo_.pad_r;
-    tilingData_.conv3DDxTiling.backpropPadTail = runInfo_.backprop_pad_t;
-    tilingData_.conv3DDxTiling.backpropPadUp = runInfo_.backprop_pad_u;
-    tilingData_.conv3DDxTiling.backpropPadDown = runInfo_.backprop_pad_d;
-    tilingData_.conv3DDxTiling.backpropPadLeft = runInfo_.backprop_pad_l;
-    tilingData_.conv3DDxTiling.backpropPadRight = runInfo_.backprop_pad_r;
     tilingData_.conv3DDxTiling.dilationD = runInfo_.dilation_d;
     tilingData_.conv3DDxTiling.dilationH = runInfo_.dilation_h;
     tilingData_.conv3DDxTiling.dilationW = runInfo_.dilation_w;
@@ -579,6 +574,11 @@ void Conv3DDXV2InnerProductTiling::TranslateTuningData(std::shared_ptr<tuningtil
     tilingData_.conv3DDxTiling.cin1 = tunnerTiling->cin1;
     tilingData_.conv3DDxTiling.cout1G = tunnerTiling->cout1G;
     tilingData_.conv3DDxTiling.cin1G = tunnerTiling->cin1G;
+    tilingData_.conv3DDxTiling.backpropPadTail = tunnerTiling->backpropPadTail;
+    tilingData_.conv3DDxTiling.backpropPadUp = tunnerTiling->backpropPadUp;
+    tilingData_.conv3DDxTiling.backpropPadDown = tunnerTiling->backpropPadDown;
+    tilingData_.conv3DDxTiling.backpropPadLeft = tunnerTiling->backpropPadLeft;
+    tilingData_.conv3DDxTiling.backpropPadRight = tunnerTiling->backpropPadRight;
     tilingData_.conv3DDxTiling.singleCoreGroup = tunnerTiling->singleCoreGroup;
     tilingData_.conv3DDxTiling.singleCoreCout = tunnerTiling->singleCoreCout;
     tilingData_.conv3DDxTiling.singleCoreCin = tunnerTiling->singleCoreCin;
@@ -597,7 +597,6 @@ void Conv3DDXV2InnerProductTiling::TranslateTuningData(std::shared_ptr<tuningtil
     tilingData_.params.coreNum = tunnerTiling->coreNum;
     tilingData_.conv3DDxKSTiling.kSCoutFullLoad = tunnerTiling->kSCoutFullLoad;
     tilingData_.conv3DDxKSTiling.kSUseWorkSpace = tunnerTiling->kSUseWorkSpace;
-
     loadB1Condition_ = tunnerTiling->loadB1Condition;
     loadB2Condition_ = tunnerTiling->loadB2Condition;
     if (tilingData_.conv3DDxTiling.enlarge == 1) {
@@ -612,7 +611,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
     OP_LOGD(opName_, "Enable inneProduct tiling");
 
     if (Conv3DDXV2InnerProductTiling::GetTilingFromRepo()) {
-        OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: get tiling from knowledge_tiling.");
+        OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: get tiling from knowledge_tiling success.");
         PrintTilingData();
         return ge::GRAPH_SUCCESS;
     }
