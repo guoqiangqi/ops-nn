@@ -81,7 +81,7 @@ private:
 
         if (this->cols <= 128) {
             auto colsAlign = ((this->cols + 32 - 1) / 32) * 32;
-            multiple = BASE_TILE_SIZE / colsAlign;
+            auto multiple = BASE_TILE_SIZE / colsAlign;
             colTileSize = BASE_TILE_SIZE / multiple;
             rowTileSize = rowTileSize * multiple;
         }
