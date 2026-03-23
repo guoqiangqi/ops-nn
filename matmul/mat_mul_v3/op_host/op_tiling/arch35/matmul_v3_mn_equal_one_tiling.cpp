@@ -34,6 +34,9 @@ bool MatMulV3MNEqOneTiling::IsCapable()
     if (args_.aDtypeSize != sizeof(float) || args_.bDtypeSize != sizeof(float)) {
         return false;
     }
+    if (args_.hasBias) {
+        return false;
+    }
     if (args_.mValue == 1UL && (args_.nValue < BASE_K || args_.nValue % BASE_MN != 0)) {
         return false;
     } 
