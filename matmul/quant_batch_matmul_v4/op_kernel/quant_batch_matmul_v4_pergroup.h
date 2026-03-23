@@ -60,8 +60,16 @@ public:
         if (blockIdx_ >= usedCoreNum_) { return; }
         if ASCEND_IS_AIV {
             SetFlag<HardEvent::MTE3_V>(EVENT_ID7);
+            SetFlag<HardEvent::V_MTE2>(eX2Scale_);
+            SetFlag<HardEvent::V_MTE2>(eX2Offset_);
+            SetFlag<HardEvent::V_MTE2>(eX1Scale_);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+            CrossCoreSetFlag<4, PIPE_V>(V2C_PING_FLAG);
+            CrossCoreSetFlag<4, PIPE_V>(V2C_PONG_FLAG);
+#else
             CrossCoreSetFlag<2, PIPE_MTE2>(V2C_PING_FLAG);
             CrossCoreSetFlag<2, PIPE_MTE2>(V2C_PONG_FLAG);
+#endif
         }
         // 首块计算，兼容无L2cache切分场景，减少scalar计算
         // 反向flag
@@ -99,12 +107,24 @@ public:
             WaitFlag<HardEvent::MTE1_MTE2>(eAL1Pong12_);
             WaitFlag<HardEvent::MTE1_MTE2>(eBL1Ping12_);
             WaitFlag<HardEvent::MTE1_MTE2>(eBL1Pong12_);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+            CrossCoreWaitFlag<4, PIPE_FIX>(V2C_PING_FLAG + 16);
+            CrossCoreWaitFlag<4, PIPE_FIX>(V2C_PING_FLAG);
+            CrossCoreWaitFlag<4, PIPE_FIX>(V2C_PONG_FLAG + 16);
+            CrossCoreWaitFlag<4, PIPE_FIX>(V2C_PONG_FLAG);
+#else
             CrossCoreWaitFlag(V2C_PING_FLAG);
             CrossCoreWaitFlag(V2C_PONG_FLAG);
+#endif
             mmObj_.End();
             releaseEventID();
         }
-        if ASCEND_IS_AIV { WaitFlag<HardEvent::MTE3_V>(EVENT_ID7); }
+        if ASCEND_IS_AIV {
+            WaitFlag<HardEvent::MTE3_V>(EVENT_ID7);
+            WaitFlag<HardEvent::V_MTE2>(eX2Scale_);
+            WaitFlag<HardEvent::V_MTE2>(eX2Offset_);
+            WaitFlag<HardEvent::V_MTE2>(eX1Scale_);
+        }
     }
 
     __aicore__ inline void InitLocalBuffers()
@@ -193,8 +213,8 @@ private:
     LocalTensor<xType> aL1_;
     LocalTensor<wType> bL1_;
     LocalTensor<xType> aL1Ping_;
-    LocalTensor<wType> aL1Pong_;
-    LocalTensor<xType> bL1Ping_;
+    LocalTensor<xType> aL1Pong_;
+    LocalTensor<wType> bL1Ping_;
     LocalTensor<wType> bL1Pong_;
 
     // Vec buffer
@@ -239,6 +259,7 @@ private:
     {
         // X1Scale [AivM_] // 32B align
         uint32_t offset = offset_.offsetPertoken + subBlockIdx_ * maxAivM_;
+        WaitFlag<HardEvent::V_MTE2>(eX1Scale_);
         DataCopyPad(
             X1Scale, x1ScaleGlobal_[offset],
             {/*blk_count*/ 1, /*blk_len*/ uint32_t(curAivM * sizeof(float)), 0, 0, 0},
@@ -251,6 +272,7 @@ private:
         // X2Scale; // [ubCalcN_] // 32B align
         // x2ScaleGlobal_ [nKgroups_, n]
         uint32_t offset = kidx * block_.matmulTilingData_->N + offset_.offsetScale;
+         WaitFlag<HardEvent::V_MTE2>(eX2Scale_);
         DataCopyPad(
             X2Scale, x2ScaleGlobal_[offset],
             {/*blk_count*/ 1, /*blk_len*/ uint32_t(curAivN * sizeof(float)), 0, 0, 0},
@@ -262,6 +284,7 @@ private:
     {
         // X2Offset; // [ubCalcN_] // 32B align
         // x2SOffset_ [nKgroups_, n]
+        WaitFlag<HardEvent::V_MTE2>(eX2Offset_);
         uint32_t offset = kidx * block_.matmulTilingData_->N + offset_.offsetScale;
         DataCopyPad(
             X2OffsetFP16, x2OffsetGlobal_[offset],
@@ -272,15 +295,22 @@ private:
 
     __aicore__ inline void CopyInX1INT8(uint32_t kidx, uint32_t midx, uint32_t curAivM) {
         // CopyIn X1
-        // Copy INT4 as INT8
         // [m, k]
         uint32_t X1_offset = offset_.offsetA + kidx * groupSizeK_ +
                              (subBlockIdx_ * maxAivM_ + ubCalcM_ * midx) * block_.matmulTilingData_->Ka;
         uint16_t blockCount = curAivM;
+        uint16_t dstGap = 0;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        // INT8: 1 byte per element, no packing
+        uint16_t blockLen = groupSizeK_ / DATA_BLOCK_LEN;
+        uint16_t srcGap = (block_.matmulTilingData_->Ka - groupSizeK_) / DATA_BLOCK_LEN;
+        DataCopy(X1INT8, x1Global_[X1_offset], {blockCount, blockLen, srcGap, dstGap});
+#else
+        // INT4: 2 elements per byte, copy packed as INT8
         uint16_t blockLen = groupSizeK_ / 2 / DATA_BLOCK_LEN;
         uint16_t srcGap = (block_.matmulTilingData_->Ka - groupSizeK_) / 2 / DATA_BLOCK_LEN;
-        uint16_t dstGap = 0;
         DataCopy(X1INT8, x1Global_[X1_offset >> 1], {blockCount, blockLen, srcGap, dstGap});
+#endif
         SetFlag<HardEvent::MTE2_V>(eX1_);
         WaitFlag<HardEvent::MTE2_V>(eX1_);
     }
@@ -289,15 +319,23 @@ private:
     {
         CopyInX1INT8(kidx, midx, curAivM);
         uint8_t dstRepeatStride = 8UL;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        Cast<half, int8_t>(X1Half, X1INT8, RoundMode::CAST_NONE, curAivM * groupSizeK_);
+#else
         uint8_t srcRepeatStride1 = 2UL;
         Cast<half, int4b_t, false>(
             X1Half, X1INT4, RoundMode::CAST_NONE, /*mask*/ 0UL, /*repeatTime*/ srcRepeatStride1 * curAivM,
             {1, 1, dstRepeatStride, srcRepeatStride1});
+#endif
         PipeBarrier<PIPE_V>();
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        Cast<float, half>(X1Fp32, X1Half, RoundMode::CAST_NONE, groupSizeK_ * curAivM);
+#else
         uint8_t srcRepeatStride2 = 4UL;
         Cast<float, half, false>(
             X1Fp32, X1Half, RoundMode::CAST_NONE, /*mask*/ 0UL, /*repeatTime*/ srcRepeatStride2 * curAivM,
             {1, 1, dstRepeatStride, srcRepeatStride2});
+#endif
         PipeBarrier<PIPE_V>();
         // // use X1BCastMulX2Offset as sharedTmpBuffer
         // // 文档未说明此处tmpbuffer会用多大，但已X1BCastMulX2Offset为起点的ub空间不会踩踏前面有用的空间
@@ -315,10 +353,16 @@ private:
         PipeBarrier<PIPE_V>();
         int32_t resN = curAivN;
         uint8_t repeatStride = CeilDiv(curAivN, ALIGN_UNIT_8);
-        uint32_t repeatTime = 4;
-        if (midx == 0) { WaitFlag<HardEvent::MTE2_V>(eX2Offset_);
-            Cast<float, half, false>(X2Offset, X2OffsetFP16, RoundMode::CAST_NONE, /*mask*/ 0UL, /*repeatTime*/ repeatTime,
+        if (midx == 0) {
+            WaitFlag<HardEvent::MTE2_V>(eX2Offset_);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+            Cast<float, half>(X2Offset, X2OffsetFP16, RoundMode::CAST_NONE, curAivN);
+#else
+            uint32_t repeatTime = 4;
+            Cast<float, half, false>(
+                X2Offset, X2OffsetFP16, RoundMode::CAST_NONE, /*mask*/ 0UL, /*repeatTime*/ repeatTime,
                 {1, 1, dstRepeatStride, srcRepeatStride2});
+#endif
             PipeBarrier<PIPE_V>();
         }
         while (resN >= NUM_ELEMENTS_PER_ITER) {
@@ -335,13 +379,15 @@ private:
 
     __aicore__ inline void DequantAndAccu(uint32_t curAivM, uint32_t curAivN, uint32_t kidx, uint32_t midx)
     {
-        WaitFlag<HardEvent::MTE2_V>(eMmOut_);
         uint8_t dstRepeatStride = 8UL;
         uint8_t srcRepeatStride = 8UL;
-
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        Cast<float, int32_t>(mmOutFp32, mmOut, RoundMode::CAST_NONE, curAivM * curAivN);
+#else
         Cast<float, int32_t, false>(
             mmOutFp32, mmOut, RoundMode::CAST_NONE, /*mask*/ 0UL, /*repeatTime*/ FOLD4 * curAivM,
             {1, 1, dstRepeatStride, srcRepeatStride});
+#endif
         PipeBarrier<PIPE_V>();
         X2OffsetProcess(curAivM, curAivN, kidx, midx);
         uint8_t src0RepeatStride = 8UL;
@@ -354,6 +400,12 @@ private:
         uint8_t repeatStride = CeilDiv(curAivN, ALIGN_UNIT_8);
 
         if (midx == 0) { WaitFlag<HardEvent::MTE2_V>(eX2Scale_); }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        for (uint32_t i = 0; i < curAivM; ++i) {
+            Mul(mmOutFp32[i * curAivN], X2Scale, mmOutFp32[i * curAivN], curAivN);
+            PipeBarrier<PIPE_V>();
+        }
+#else
         while (resN >= NUM_ELEMENTS_PER_ITER) {
             Mul<float, false>(mmOutFp32[curAivN - resN], X2Scale[curAivN - resN], mmOutFp32[curAivN - resN], 0UL, curAivM,
                 {1, 1, 1, repeatStride, 0, repeatStride});
@@ -364,9 +416,14 @@ private:
                 {1, 1, 1, repeatStride, 0, repeatStride});
         }
         PipeBarrier<PIPE_V>();
+#endif
         uint32_t moffset = ubCalcM_ * midx * curAivN;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        Add(dequantAccu[moffset], mmOutFp32, dequantAccu[moffset], curAivM * curAivN);
+#else
         Add<float, false>(dequantAccu[moffset], mmOutFp32, dequantAccu[moffset], 0UL, FOLD4 * curAivM,
             {1, 1, 1, dstRepeatStride, src0RepeatStride, src1RepeatStride});
+#endif
         PipeBarrier<PIPE_ALL>();
     }
 
@@ -375,8 +432,10 @@ private:
         GlobalTensor<int32_t> src = mmOutGlobal_[wsPingFlag_ ? offsetWorkspaceC_ : offsetWorkspacePong_];
         uint32_t moffset = (subBlockIdx_ * maxAivM_ + ubCalcM_ * midx) * CurAicN;
         src = src[moffset];
+        PipeBarrier<PIPE_MTE2>();
         DataCopy(mmOut, src, realM * CurAicN);
         SetFlag<HardEvent::MTE2_V>(eMmOut_);
+        WaitFlag<HardEvent::MTE2_V>(eMmOut_);
     }
 
     __aicore__ inline void CastCopyOut(uint32_t curAivM, uint32_t curAivN)
@@ -397,6 +456,7 @@ private:
                 {1, 0, 1, repeatStride, 1, repeatStride});
         }
         PipeBarrier<PIPE_V>();
+        SetFlag<HardEvent::V_MTE2>(eX1Scale_);
         Cast(dequantOut, dequantAccu, RoundMode::CAST_RINT, curAivM * curAivN);
         SetFlag<HardEvent::V_MTE3>(EVENT_ID7);
         uint64_t stride = DATA_BLOCK / sizeof(yType);
@@ -429,18 +489,26 @@ private:
     __aicore__ inline void CubeProcess(uint32_t CurAicM, uint32_t CurAicN, uint32_t kidx)
     {
         if (kidx % stepka_ == 0) {
-            // INT4也要按照INT8搬
             WaitFlag<HardEvent::MTE1_MTE2>(eAL1_12_);
             Nd2NzParams nd2nzParamsA;
             nd2nzParamsA.ndNum = 1;
-            nd2nzParamsA.srcDValue = block_.matmulTilingData_->Ka >> 1;
             nd2nzParamsA.srcNdMatrixStride = 0;
             nd2nzParamsA.dstNzNStride = 1;
             nd2nzParamsA.dstNzMatrixStride = 0;
             nd2nzParamsA.dstNzC0Stride = CeilAlign(CurAicM, ALIGN_UNIT_16);
             nd2nzParamsA.nValue = CurAicM;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+            // INT8: 1 byte per element
+            nd2nzParamsA.srcDValue = block_.matmulTilingData_->Ka;
+            nd2nzParamsA.dValue = stepka_ * groupSizeK_;
+            DataCopy(
+                aL1_.template ReinterpretCast<int8_t>(), x1Global_[offset_.offsetA + kidx * groupSizeK_], nd2nzParamsA);
+#else
+            // INT4: 2 elements per byte, addresses are halved
+            nd2nzParamsA.srcDValue = block_.matmulTilingData_->Ka >> 1;
             nd2nzParamsA.dValue = (stepka_ * groupSizeK_) >> 1;
             DataCopy(aL1_.template ReinterpretCast<int8_t>(), x1Global_[(offset_.offsetA + kidx * groupSizeK_) >> 1], nd2nzParamsA);
+#endif
             SetFlag<HardEvent::MTE2_MTE1>(eAL1_21_);
             WaitFlag<HardEvent::MTE2_MTE1>(eAL1_21_);
         }
@@ -448,14 +516,23 @@ private:
             WaitFlag<HardEvent::MTE1_MTE2>(eBL1_12_);
             Nd2NzParams nd2nzParamsB;
             nd2nzParamsB.ndNum = 1;
-            nd2nzParamsB.srcDValue = block_.matmulTilingData_->Ka >> 1;
             nd2nzParamsB.srcNdMatrixStride = 0;
             nd2nzParamsB.dstNzNStride = 1;
             nd2nzParamsB.dstNzMatrixStride = 0;
             nd2nzParamsB.dstNzC0Stride = CeilAlign(CurAicN, ALIGN_UNIT_16);
             nd2nzParamsB.nValue = CurAicN;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+            // INT8: 1 byte per element
+            nd2nzParamsB.srcDValue = block_.matmulTilingData_->Ka;
+            nd2nzParamsB.dValue = stepkb_ * groupSizeK_;
+            DataCopy(
+                bL1_.template ReinterpretCast<int8_t>(), x2Global_[offset_.offsetB + kidx * groupSizeK_], nd2nzParamsB);
+#else
+            // INT4: 2 elements per byte, addresses are halved
+            nd2nzParamsB.srcDValue = block_.matmulTilingData_->Ka >> 1;
             nd2nzParamsB.dValue = (stepkb_ * groupSizeK_) >> 1;
             DataCopy(bL1_.template ReinterpretCast<int8_t>(), x2Global_[(offset_.offsetB + kidx * groupSizeK_) >> 1], nd2nzParamsB);
+#endif
             SetFlag<HardEvent::MTE2_MTE1>(eBL1_21_);
             WaitFlag<HardEvent::MTE2_MTE1>(eBL1_21_);
         }
@@ -465,17 +542,32 @@ private:
 
         mmObj_.SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN, groupSizeK_);
         mmObj_.Iterate(false);
-        if ((kidx + 1) % stepka_ == 0) {
+        const bool isLastKGroup = (kidx + 1 == nKgroups_);
+        if (((kidx + 1) % stepka_ == 0) || isLastKGroup) {
             SetFlag<HardEvent::MTE1_MTE2>(eAL1_12_);
             shiftFlagAL1();
         }
-        if ((kidx + 1) % stepkb_ == 0) {
+        if (((kidx + 1) % stepkb_ == 0) || isLastKGroup) {
             SetFlag<HardEvent::MTE1_MTE2>(eBL1_12_);
             shiftFlagBL1();
         }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        const uint16_t v2cFlag = V2C_PING_FLAG | wsPingFlag_;
+        CrossCoreWaitFlag<4, PIPE_FIX>(v2cFlag + 16);
+        CrossCoreWaitFlag<4, PIPE_FIX>(v2cFlag);
+#else
         CrossCoreWaitFlag(V2C_PING_FLAG | wsPingFlag_);
+#endif
+        PipeBarrier<PIPE_FIX>();
         mmObj_.GetTensorC(mmOutGlobal_[wsPingFlag_ ? offsetWorkspaceC_ : offsetWorkspacePong_], 0, true);
+        PipeBarrier<PIPE_FIX>();
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        const uint16_t c2vFlag = C2V_PING_FLAG | wsPingFlag_;
+        CrossCoreSetFlag<4, PIPE_FIX>(c2vFlag);
+        CrossCoreSetFlag<4, PIPE_FIX>(c2vFlag + 16);
+#else
         CrossCoreSetFlag<CV_SYNC_FLAG, PIPE_FIX>(C2V_PING_FLAG | wsPingFlag_);
+#endif
     }
 
     __aicore__ inline void BasicMMDequantCompute(uint32_t CurAicM, uint32_t CurAicN, uint32_t kidx, int32_t CurAivM)
@@ -487,17 +579,41 @@ private:
                 uint32_t tailM = CurAivM - ubCalcM_ * (mloop - 1);
                 for (uint32_t mUbLoopIdx = 0; mUbLoopIdx < mloop; ++mUbLoopIdx) {
                     if (mUbLoopIdx == 0) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+                        CrossCoreWaitFlag<4, PIPE_MTE2>(C2V_PING_FLAG | wsPingFlag_);
+#else
                         CrossCoreWaitFlag(C2V_PING_FLAG | wsPingFlag_);
+#endif
                     }
-                    CopyInMMOut(mUbLoopIdx, mloop == 1 ? tailM : ubCalcM_, CurAicN);
+                    CopyInMMOut(mUbLoopIdx, mUbLoopIdx == mloop - 1 ? tailM : ubCalcM_, CurAicN);
                     if (mUbLoopIdx == mloop - 1) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+                        /**
+                         * 这里是 mte2  v
+                         * 如果是mte2，CopyInMMOut 已经发射了拷贝指令，但是可能没有拷贝完
+                         * set 了 flag，
+                         * 一般来说 cube 比较快，然后cube 往这个地址写，感觉有风险
+                         * 如果是v 的话，CopyInMMOut 中加了 set wait，这个指令 被当做V 指令，可以防止这个错误
+                         */
+                        CrossCoreSetFlag<4, PIPE_V>(V2C_PING_FLAG | wsPingFlag_);
+#else
                         CrossCoreSetFlag<2, PIPE_MTE2>(V2C_PING_FLAG | wsPingFlag_);
+#endif
                     }
                     DequantAndAccu(mUbLoopIdx == mloop - 1 ? tailM : ubCalcM_, CurAicN, kidx, mUbLoopIdx);
+                    if (mUbLoopIdx == mloop - 1) {
+                        SetFlag<HardEvent::V_MTE2>(eX2Scale_);
+                        SetFlag<HardEvent::V_MTE2>(eX2Offset_);
+                    }
                 }
             } else {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+                CrossCoreWaitFlag<4, PIPE_MTE2>(C2V_PING_FLAG | wsPingFlag_);
+                CrossCoreSetFlag<4, PIPE_V>(V2C_PING_FLAG | wsPingFlag_);
+#else
                 CrossCoreWaitFlag(C2V_PING_FLAG | wsPingFlag_);
                 CrossCoreSetFlag<2, PIPE_MTE2>(V2C_PING_FLAG | wsPingFlag_);
+#endif
             }
         }
         wsPingFlag_ = !wsPingFlag_;
@@ -532,9 +648,11 @@ private:
                 }
             }
             for (uint64_t k = 0; k < nKgroups_; k++) {
-                if (aivM > 0) {
-                    CopyInX2Scale(k, block_.params_.singleCoreN);
-                    CopyInX2Offset(k, block_.params_.singleCoreN);
+                if ASCEND_IS_AIV {
+                    if (aivM > 0) {
+                        CopyInX2Scale(k, block_.params_.singleCoreN);
+                        CopyInX2Offset(k, block_.params_.singleCoreN);
+                    }
                 }
                 BasicMMDequantCompute(block_.params_.singleCoreM, block_.params_.singleCoreN, k, aivM);
             }
