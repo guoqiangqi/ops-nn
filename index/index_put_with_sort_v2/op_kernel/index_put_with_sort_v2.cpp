@@ -20,7 +20,7 @@
 using namespace AscendC;
 using namespace IndexPutWithSortV2;
 
-template<bool ACCUMULATE, bool ALL_INDEXED, bool INDEXED_BLOCK_MODE, uint64_t InputSize, bool IS_CAST, bool IS_SIMD>
+template<uint64_t InputSize, bool ACCUMULATE, bool ALL_INDEXED, bool INDEXED_BLOCK_MODE, bool IS_CAST, bool IS_SIMD>
 __global__ __aicore__ void index_put_with_sort_v2(GM_ADDR self, GM_ADDR linearIndex,
     GM_ADDR posIdx, GM_ADDR values, GM_ADDR output, GM_ADDR workSpace, GM_ADDR tiling) {
     if (workSpace == nullptr) {

@@ -219,8 +219,8 @@ bool IndexPutWithSortV2Tiling::IsCapable()
 
 uint64_t IndexPutWithSortV2Tiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(accumulate_, nonIndexedDimSize_ == 1, indexedBlockMode_, 
-        static_cast<uint64_t>(InputSize), false, 0);
+    return GET_TPL_TILING_KEY(static_cast<uint64_t>(InputSize), accumulate_, nonIndexedDimSize_ == 1,
+        indexedBlockMode_, false, 0);
 }
 
 ge::graphStatus IndexPutWithSortV2Tiling::PostTiling()
