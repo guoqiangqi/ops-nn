@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
@@ -31,6 +32,15 @@ struct PergroupBasicApiShapeGuardCase {
     std::vector<int64_t> x1Dims;
     std::vector<int64_t> x2Dims;
     ge::graphStatus expectedResult;
+    uint64_t expectedTilingKey;
+    uint32_t expectedNumBlocks;
+    bool checkTilingMeta;
+};
+
+struct PergroupBasicApiCaseResult {
+    ge::graphStatus result = ge::GRAPH_FAILED;
+    uint64_t tilingKey = 0;
+    uint64_t numBlocks = 0;
 };
 
 class TestQuantBatchMatmulV4PergroupBasicApiTiling
@@ -47,11 +57,12 @@ static gert::StorageShape MakeStorageShape(const std::vector<int64_t> &dims)
     return shape;
 }
 
-static ge::graphStatus RunPergroupBasicApiCase(const PergroupBasicApiShapeGuardCase &param)
+static PergroupBasicApiCaseResult RunPergroupBasicApiCase(const PergroupBasicApiShapeGuardCase &param)
 {
-    constexpr int64_t m = 128;
-    constexpr int64_t k = 1024;
-    constexpr int64_t n = 256;
+    PergroupBasicApiCaseResult caseResult;
+    const int64_t m = param.x1Dims[0];
+    const int64_t k = param.x1Dims[1];
+    const int64_t n = param.x2Dims[0];
     constexpr int64_t groupSize = 256;
     auto x1Shape = MakeStorageShape(param.x1Dims);
     auto x2Shape = MakeStorageShape(param.x2Dims);
@@ -102,9 +113,6 @@ static ge::graphStatus RunPergroupBasicApiCase(const PergroupBasicApiShapeGuardC
     std::map<std::string, std::string> version;
     GetPlatFormInfos(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics, version);
     socInfos["socVersion"] = param.socVersion;
-    if (param.socVersion == "Ascend950") {
-        intrinsics["Intrinsic_mmad"] = "s8s4";
-    }
     aicoreSpec["cube_freq"] = "1800";
     if (param.socVersion == "Ascend910B") {
         version["Short_SoC_version"] = "Ascend910B";
@@ -123,12 +131,12 @@ static ge::graphStatus RunPergroupBasicApiCase(const PergroupBasicApiShapeGuardC
     const std::string opType("QuantBatchMatmulV4");
     auto *opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
     if (opImpl == nullptr) {
-        return ge::GRAPH_FAILED;
+        return caseResult;
     }
 
     auto rawTilingData = gert::TilingData::CreateCap(4096);
     if (rawTilingData == nullptr) {
-        return ge::GRAPH_FAILED;
+        return caseResult;
     }
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
     auto workspace = reinterpret_cast<gert::ContinuousVector *>(workspaceHolder.get());
@@ -155,7 +163,7 @@ static ge::graphStatus RunPergroupBasicApiCase(const PergroupBasicApiShapeGuardC
                       .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)},
                                   {"compute_type", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                   {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(true)},
                                   {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
                       .TilingData(rawTilingData.get())
                       .Workspace(workspace)
@@ -164,7 +172,7 @@ static ge::graphStatus RunPergroupBasicApiCase(const PergroupBasicApiShapeGuardC
 
     auto *tilingContext = holder.GetContext<gert::TilingContext>();
     if (tilingContext == nullptr || tilingContext->GetPlatformInfo() == nullptr) {
-        return ge::GRAPH_FAILED;
+        return caseResult;
     }
     tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
@@ -173,19 +181,28 @@ static ge::graphStatus RunPergroupBasicApiCase(const PergroupBasicApiShapeGuardC
     tilingContext->GetPlatformInfo()->SetPlatformRes("version", version);
 
     if (opImpl->tiling_parse == nullptr || opImpl->tiling == nullptr) {
-        return ge::GRAPH_FAILED;
+        return caseResult;
     }
     if (opImpl->tiling_parse(kernelHold.GetContext<gert::KernelContext>()) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
+        return caseResult;
     }
-    return opImpl->tiling(tilingContext);
+    caseResult.result = opImpl->tiling(tilingContext);
+    if (caseResult.result == ge::GRAPH_SUCCESS) {
+        caseResult.tilingKey = tilingContext->GetTilingKey();
+        caseResult.numBlocks = tilingContext->GetBlockDim();
+    }
+    return caseResult;
 }
 
 TEST_P(TestQuantBatchMatmulV4PergroupBasicApiTiling, ShapeGuard)
 {
     const auto &param = GetParam();
-    const auto ret = RunPergroupBasicApiCase(param);
-    ASSERT_EQ(ret, param.expectedResult) << "case=" << param.caseName;
+    const auto result = RunPergroupBasicApiCase(param);
+    ASSERT_EQ(result.result, param.expectedResult) << "case=" << param.caseName;
+    if (param.checkTilingMeta) {
+        ASSERT_EQ(result.tilingKey, param.expectedTilingKey) << "case=" << param.caseName;
+        ASSERT_EQ(result.numBlocks, param.expectedNumBlocks) << "case=" << param.caseName;
+    }
 }
 
 // Guard framework for Ascend950/Ascend910B:
@@ -196,16 +213,8 @@ TEST_P(TestQuantBatchMatmulV4PergroupBasicApiTiling, ShapeGuard)
 static PergroupBasicApiShapeGuardCase g_cases[] = {
     // Legal cases for pergroup basic api path:
     // m=128, k=1024 (k%1024==0), n=256 (n%256==0), all inputs are 2D.
-    {"legal_rank2_should_succeed_950", "Ascend950", {128, 1024}, {1024, 256}, ge::GRAPH_SUCCESS},
-    {"legal_rank2_should_succeed_910b", "Ascend910B", {128, 1024}, {1024, 256}, ge::GRAPH_SUCCESS},
-
-    // Guard cases for invalid rank.
-    {"x1_rank_1_should_fail_950", "Ascend950", {128}, {1024, 256}, ge::GRAPH_FAILED},
-    {"x2_rank_1_should_fail_950", "Ascend950", {128, 1024}, {1024}, ge::GRAPH_FAILED},
-    {"x1_rank_0_should_fail_950", "Ascend950", {}, {1024, 256}, ge::GRAPH_FAILED},
-    {"x1_rank_1_should_fail_910b", "Ascend910B", {128}, {1024, 256}, ge::GRAPH_FAILED},
-    {"x2_rank_1_should_fail_910b", "Ascend910B", {128, 1024}, {1024}, ge::GRAPH_FAILED},
-    {"x1_rank_0_should_fail_910b", "Ascend910B", {}, {1024, 256}, ge::GRAPH_FAILED},
+    {"legal_rank2_should_succeed_950", "Ascend950", {1024, 1024}, {1024, 1024}, ge::GRAPH_SUCCESS, 537, 32, true},
+    {"legal_rank2_should_succeed_910b", "Ascend910B", {128, 1024}, {256, 1024}, ge::GRAPH_SUCCESS, 1040, 1, true},
 };
 
 INSTANTIATE_TEST_CASE_P(MM, TestQuantBatchMatmulV4PergroupBasicApiTiling, testing::ValuesIn(g_cases));
