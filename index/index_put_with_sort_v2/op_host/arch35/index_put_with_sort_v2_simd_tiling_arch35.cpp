@@ -40,13 +40,12 @@ constexpr int64_t MIN_UB_FOR_INDICES = 8*1024; // 8K;
 bool IndexPutWithSortV2SIMDTiling::IsCapable()
 {
     OP_LOGI(context_->GetNodeName(), "IndexPutWithSortV2SIMDTiling IsCapable isContinous_: %ld, nonIndexedDimSize_: %ld", static_cast<int64_t>(isContinous_), nonIndexedDimSize_);
-    return isContinous_ && (nonIndexedDimSize_ * GetInputDtypeSize(xDataType_) > SPLIT_LIMIT);
+    return isContinous_ && (nonIndexedDimSize_ * InputSize > SPLIT_LIMIT);
 }
-
 
 uint64_t IndexPutWithSortV2SIMDTiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(accumulate_, nonIndexedDimSize_ == 1, indexedBlockMode_, isCast_, true);
+    return GET_TPL_TILING_KEY(accumulate_, nonIndexedDimSize_ == 1, indexedBlockMode_, static_cast<uint64_t>(InputSize), isCast_, true);
 }
 
 ge::graphStatus IndexPutWithSortV2SIMDTiling::PostTiling()
@@ -94,31 +93,6 @@ void IndexPutWithSortV2SIMDTiling::SetTilingData()
     tilingData->colTailBlockFactor = colTailBlockFactor_;
 }
 
-int64_t IndexPutWithSortV2SIMDTiling::GetInputDtypeSize(ge::DataType dtype){
-    switch (dtype) {
-        case ge::DT_INT64:
-            return B8_SIZE;
-            break;
-
-        case ge::DT_INT32:
-        case ge::DT_FLOAT:
-            return B4_SIZE;
-            break;
-        case ge::DT_FLOAT16:
-        case ge::DT_BF16:
-            return B2_SIZE;
-            break;
-        case ge::DT_INT8:
-        case ge::DT_UINT8:
-        case ge::DT_BOOL:
-            return B1_SIZE;
-            break;
-        default:
-            return B1_SIZE;
-            break;
-    }
-}
-
 ge::graphStatus IndexPutWithSortV2SIMDTiling::DoOpTiling()
 {
     OP_LOGI(context_->GetNodeName(), "IndexPutWithSortV2SIMDTiling DoOpTiling");
@@ -138,25 +112,24 @@ ge::graphStatus IndexPutWithSortV2SIMDTiling::DoOpTiling()
     }
 
     int64_t availableUb = Ops::Base::FloorAlign(maxUbSize_ / B2_SIZE, static_cast<uint64_t>(UB_BLOCK));  // double buff
-    auto xTypeSize = GetInputDtypeSize(xDataType_);
-    inOutUb_ = Ops::Base::CeilAlign(colBlockFactor_ * xTypeSize, UB_BLOCK);   // 一行输入/输出
-    xCastDtypeSize_ = xTypeSize;
+    inOutUb_ = Ops::Base::CeilAlign(colBlockFactor_ * InputSize, UB_BLOCK);   // 一行输入/输出
+    xCastDtypeSize_ = InputSize;
     int64_t resUb = availableUb - (inOutUb_ * B2_SIZE); // input + output
-    if (xTypeSize == B2_SIZE && accumulate_) {
+    if (InputSize == B2_SIZE && accumulate_) {
         isCast_ = true;
         xCastDtypeSize_ = B4_SIZE;
-        int64_t castUb = inOutUb_ * (B4_SIZE / xTypeSize);
+        int64_t castUb = inOutUb_ * (B4_SIZE / InputSize);
         resUb = availableUb - (inOutUb_ + castUb * B2_SIZE); // input + output + cast ， 
     }
     
     if (resUb >= MIN_UB_FOR_INDICES) {
-        indicesFactor_ = Ops::Base::FloorAlign(resUb / B2_SIZE, UB_BLOCK) / indicesTypeSize_;     // indices + pos    100   98
+        indicesFactor_ = Ops::Base::FloorAlign(resUb / static_cast<int64_t>(B2_SIZE), UB_BLOCK) / indicesTypeSize_;     // indices + pos    100   98
         ubFactor_ = Ops::Base::CeilAlign(nonIndexedDimSize_ * xCastDtypeSize_, UB_BLOCK) / xCastDtypeSize_; 
         colLoop_ = 1;
         ubTailFactor_ = nonIndexedDimSize_;
     } else {
         indicesFactor_ = MIN_UB_FOR_INDICES / B2_SIZE / indicesTypeSize_;
-        ubFactor_ = Ops::Base::FloorAlign((availableUb - MIN_UB_FOR_INDICES) / B2_SIZE, UB_BLOCK) / xCastDtypeSize_; 
+        ubFactor_ = Ops::Base::FloorAlign((availableUb - MIN_UB_FOR_INDICES) / static_cast<int64_t>(B2_SIZE), UB_BLOCK) / xCastDtypeSize_; 
         colLoop_ = (nonIndexedDimSize_ + ubFactor_ - 1 ) / ubFactor_;
         ubTailFactor_ = nonIndexedDimSize_ - (colLoop_ - 1) * ubFactor_;
     }

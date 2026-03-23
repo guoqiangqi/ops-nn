@@ -75,6 +75,31 @@ ge::graphStatus IndexPutWithSortV2Tiling::CheckShapesEqual(gert::Shape& shape0, 
     return ge::GRAPH_SUCCESS;
 }
 
+int64_t IndexPutWithSortV2Tiling::GetInputDtypeSize(ge::DataType dtype){
+    switch (dtype) {
+        case ge::DT_INT64:
+            return B8_SIZE;
+            break;
+
+        case ge::DT_INT32:
+        case ge::DT_FLOAT:
+            return B4_SIZE;
+            break;
+        case ge::DT_FLOAT16:
+        case ge::DT_BF16:
+            return B2_SIZE;
+            break;
+        case ge::DT_INT8:
+        case ge::DT_UINT8:
+        case ge::DT_BOOL:
+            return B1_SIZE;
+            break;
+        default:
+            return B1_SIZE;
+            break;
+    }
+}
+
 ge::graphStatus IndexPutWithSortV2Tiling::CheckInputsShape()
 {
     // check self
@@ -88,7 +113,7 @@ ge::graphStatus IndexPutWithSortV2Tiling::CheckInputsShape()
     auto inputXDesc = context_->GetInputDesc(INPUT_INDEX_0);
  	OP_CHECK_NULL_WITH_CONTEXT(context_, inputXDesc);
  	auto inputXDtype = inputXDesc->GetDataType();
- 	xDataType_ = inputXDtype;
+    InputSize = GetInputDtypeSize(inputXDtype);
 
     // check linear_index
     inputShape = context_->GetInputShape(INPUT_INDEX_1);
@@ -194,7 +219,8 @@ bool IndexPutWithSortV2Tiling::IsCapable()
 
 uint64_t IndexPutWithSortV2Tiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(accumulate_, nonIndexedDimSize_ == 1, indexedBlockMode_ , false, 0);
+    return GET_TPL_TILING_KEY(accumulate_, nonIndexedDimSize_ == 1, indexedBlockMode_, 
+        static_cast<uint64_t>(InputSize), false, 0);
 }
 
 ge::graphStatus IndexPutWithSortV2Tiling::PostTiling()
