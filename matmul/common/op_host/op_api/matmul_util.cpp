@@ -2457,8 +2457,6 @@ op::DataType DefaultMatMulRule::PromoteOutputAndBiasDtype(op::DataType outputDty
         return op::DataType::DT_FLOAT16;
 }
 
-std::shared_ptr<NpuArchMatMulRuleBase> NpuArchMatMulRule::instance = nullptr;
-
 std::shared_ptr<NpuArchMatMulRuleBase> NpuArchMatMulRule::BuildRule() {
         auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
         if ((npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510)) {
