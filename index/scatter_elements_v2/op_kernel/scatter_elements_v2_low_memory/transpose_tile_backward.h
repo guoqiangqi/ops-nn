@@ -96,12 +96,12 @@ private:
     __aicore__ inline void DoTileTranspose(uint32_t startCol, uint32_t taskCols, uint32_t startRow, uint32_t taskRows) {
         uint32_t colTileSize = BASE_TILE_SIZE;
         uint32_t rowTileSize = BASE_TILE_SIZE;
-        // // rows少，colTileSize变大
-        // uint32_t taskColsAligned = (taskCols + 32 - 1) / 32 * 32;
-        // uint32_t multiple = BASE_TILE_SIZE / taskColsAligned;
-        // multiple = multiple > 0 ? multiple : 1;
-        // colTileSize = colTileSize / multiple;
-        // rowTileSize = rowTileSize * multiple;
+        // rows少，colTileSize变大
+        uint32_t taskColsAligned = (taskCols + 32 - 1) / 32 * 32;
+        uint32_t multiple = BASE_TILE_SIZE / taskColsAligned;
+        multiple = multiple > 0 ? multiple : 1;
+        colTileSize = colTileSize / multiple;
+        rowTileSize = rowTileSize * multiple;
 
         uint32_t colBlocks = taskCols / colTileSize;
         uint32_t colLeft = taskCols % colTileSize;
