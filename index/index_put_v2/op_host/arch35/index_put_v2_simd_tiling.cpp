@@ -48,13 +48,13 @@ static std::map<ge::DataType, uint64_t> typeMap =  {{ge::DT_INT64, DTYPE_INT64},
 
 bool IndexPutV2SimdTiling::IsCapable()
 {
-    bool isContinuous = IsContinuous(indexedSizes_, indexedSizesNum_);   // 为false表明不为[1,1,1,1,0,0]这种场景
-    if (!isContinuous || nonIndexedLength_ < 256) {    // 为[1,1,1,1,0,0]且非索引轴长度小于256B
-        return false;
-    }
-    if (!CheckInputDtype()) {   // inputDtype类型不在支持的数据类型中
-        return false;
-    }
+    // bool isContinuous = IsContinuous(indexedSizes_, indexedSizesNum_);   // 为false表明不为[1,1,1,1,0,0]这种场景
+    // if (!isContinuous || nonIndexedLength_ < 256) {    // 为[1,1,1,1,0,0]且非索引轴长度小于256B
+    //     return false;
+    // }
+    // if (!CheckInputDtype()) {   // inputDtype类型不在支持的数据类型中
+    //     return false;
+    // }
     return true;
 }
 
@@ -76,7 +76,7 @@ bool IndexPutV2SimdTiling::IsContinuous(int64_t indexedSizes[MAX_DIM], int64_t i
     }
     // 检查0值后的值是否都为0
     for (int64_t i = firstZeroPos; i < indexedSizesNum; i++) {
-        if (indexedSizes[i] != 0) {
+        if (indexedSizes_[i] != 0) {
             return false;
         }
     }
@@ -185,18 +185,18 @@ ge::graphStatus IndexPutV2SimdTiling::GetShapeAttrsInfo()
     auto const indexShapeVal = curIndexShape->GetStorageShape();
     uint64_t indexLength = indexShapeVal.GetShapeSize();
 
-    // 拿到runtime参数，知道有哪几维被索引，哪几维没被索引
-    auto attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    auto indexedSizesPtr = attrs->GetListInt(0);
+    // 获取indexedSize的值
+    const gert::Tensor* mask_tensor = context_->GetInputTensor(INDEXED_SIZES_IDX);
+    const int64_t* mask_arr = mask_tensor->GetData<int64_t>();
     for (int64_t i = 0; i < indexedSizesNum_; i++) {
-        indexedSizes_[i] = indexedSizesPtr->GetData()[i];
+        indexedSizes_[i] = mask_arr[i];
     }
 
-    // 计算步长（这个步长算的是否存在问题)
+    // 计算输入张量各维度步长：stride[k] = inputShape[k+1] * inputShape[k+2] * ... * inputShape[N-1]
+    // 例如 shape=[3,4,5,6]，stride=[120, 30, 6, 1]
     indexedStrides_[indexedSizesNum_ - 1] = 1;
-    for (uint16_t i = indexedSizesNum_ - 2; i >= 0; i--) {
-        indexedStrides_[i] = inputShapes_[i] * indexedStrides_[i + 1];
+    for (int64_t i = static_cast<int64_t>(indexedSizesNum_) - 2; i >= 0; i--) {
+        indexedStrides_[i] = inputShapes_[i + 1] * indexedStrides_[i + 1];
     }
 
     // the length of index tensor since they shoud be the same for every dim
@@ -206,31 +206,43 @@ ge::graphStatus IndexPutV2SimdTiling::GetShapeAttrsInfo()
 
 ge::graphStatus IndexPutV2SimdTiling::SetTilingData()
 {
-    IndexPutV2SimdTilingData* tilingData = context_->GetTilingData<IndexPutV2SimdTilingData>();
+    auto const attrs = context_->GetAttrs();
+    auto* accumulateMode = attrs->GetAttrPointer<bool>(0);
+    if (*accumulateMode) {
+        accumulateMode_ = 1;
+    } else {
+        accumulateMode_ = 0;
+    }
 
-    tilingData->inputLength = inputLength_;
-    tilingData->valueLength = valueLength_;
-    tilingData->inputDimNum = inputDimNum_;
-    tilingData->indexedSizesNum = indexedSizesNum_;
-    tilingData->indexedDimNum = indexedDimNum_;      // 索引轴数量
-    tilingData->nonIndexedDimNum = nonIndexedDimNum_;   // 非索引轴数量
-    tilingData->accumulateMode = static_cast<int64_t>(accumulateMode_);
-    tilingData->indexedLength = indexedLength_;
-    tilingData->nonIndexedLength = nonIndexedLength_;
-    tilingData->normalCoreRowsNum = normalCoreRowsNum_;
-    tilingData->normalCoreColsNum = normalCoreColsNum_;
-    tilingData->tailCoreRowsNum = tailCoreRowsNum_;
-    tilingData->tailCoreColsNum = tailCoreColsNum_;
-    tilingData->blockNumInRow = blockNumInRow_;
-    tilingData->blockNumInCol = blockNumInCol_;
-    tilingData->rowsFactor = rowsFactor_;
-    tilingData->colsFactor = colsFactor_;
-    tilingData->coreNum = needCoreNum_;
-    // tilingData->inputShape = inputShape_;
-    // tilingData->indexedStrides = indexedStrides_;
+    int64_t inputShapes[MAX_DIM] = {0, 0, 0, 0, 0, 0, 0, 0};
+    int64_t indexedStrides[MAX_DIM] = {0, 0, 0, 0, 0, 0, 0, 0};
+    for (int i = 0; i < MAX_DIM; i++) {
+        inputShapes[i] = inputShapes_[i];
+        indexedStrides[i] = indexedStrides_[i];
+    }
+    tilingData_.set_inputLength(inputLength_);
+    tilingData_.set_valueLength(valueLength_);
+    tilingData_.set_inputDimNum(inputDimNum_);
+    tilingData_.set_indexedSizesNum(indexedSizesNum_);
+    tilingData_.set_indexedDimNum(indexedDimNum_);
+    tilingData_.set_indexedDimNum(nonIndexedDimNum_);
+    tilingData_.set_accumulateMode(static_cast<int64_t>(accumulateMode_));
+    tilingData_.set_indexedLength(indexedLength_);
+    tilingData_.set_nonIndexedLength(nonIndexedLength_);
+    tilingData_.set_normalCoreRowsNum(normalCoreRowsNum_);
+    tilingData_.set_normalCoreColsNum(normalCoreColsNum_);
+    tilingData_.set_tailCoreRowsNum(tailCoreRowsNum_);
+    tilingData_.set_tailCoreColsNum(tailCoreColsNum_);
+    tilingData_.set_blockNumInRow(blockNumInRow_);
+    tilingData_.set_blockNumInCol(blockNumInCol_);
+    tilingData_.set_rowsFactor(rowsFactor_);
+    tilingData_.set_colsFactor(colsFactor_);
+    tilingData_.set_coreNum(needCoreNum_);
+    tilingData_.set_inputShapes(inputShapes);
+    tilingData_.set_indexedStrides(indexedStrides);
+    传递 inputShape 和 indexedStrides 数组供 Kernel 做负索引转正、越界判断和索引合一
     return ge::GRAPH_SUCCESS;
 }
-
 
 void IndexPutV2SimdTiling::GenIndexSimdTilingKey() {
     uint64_t simdKey = 0;
@@ -248,12 +260,12 @@ void IndexPutV2SimdTiling::GenIndexSimdTilingKey() {
     if (idxDtype == ge::DT_INT64) {
         simdKey += IDX_TYPE_TILING_KEY_WEIGHT; // +100
     }
-    tilingkey_ = simdKey + SIMD_OFFSET;
-    OP_LOGI("IndexPutV2Simd", "tiling key: %lu", tilingkey_);
+    tilingKey_ = simdKey + SIMD_OFFSET;
+    OP_LOGI("IndexPutV2Simd", "tiling key: %lu", tilingKey_);
 }
 
 uint64_t IndexPutV2SimdTiling::GetTilingKey() const {
-    return tilingkey_;
+    return tilingKey_;
 }
 
 // 按核数将行列分别分为多少块
@@ -307,10 +319,6 @@ void IndexPutV2SimdTiling::AutoTilingRowCol(int64_t& blockNumInRow, int64_t& blo
         allTiling.push_back({rowBlockNum, colBlockNum, rowBlockNum * colBlockNum, delta});
     }
 
-    if (allTiling.empty()) {
-        allTiling.push_back({1, 1, 1, 0});
-    }
-
     // 按照 1、少切n；2、delta尽可能小的方式排序
     std::sort(allTiling.begin(), allTiling.end(), [](const std::vector<int64_t>& a, const std::vector<int64_t>& b) {
         constexpr int NIndex = 1;
@@ -318,10 +326,10 @@ void IndexPutV2SimdTiling::AutoTilingRowCol(int64_t& blockNumInRow, int64_t& blo
         return std::make_pair(a[NIndex], a[DeltaIndex]) < std::make_pair(b[NIndex], b[DeltaIndex]);
     });
 
-    // // 这步暂且不知道什么作用
-    // while (allTiling.size() > 1 && rowTotalNum / allTiling[0][0] < std::min(NUM_FOUR, rowTotalNum)) {
-    //     allTiling.erase(allTiling.begin());
-    // }
+    // 这步暂且不知道什么作用
+    while (allTiling.size() > 1 && rowTotalNum / allTiling[0][0] < std::min(NUM_FOUR, rowTotalNum)) {
+        allTiling.erase(allTiling.begin());
+    }
 
     // 取切分的m、n
     blockNumInRow = allTiling[0][0];
@@ -337,15 +345,10 @@ void IndexPutV2SimdTiling::DoUBTiling()
     int32_t rankDim = 0;    // indices的维度数(包含几个tensor)
     int64_t oneRowBuffer = 0;
     uint64_t ubBlockSize = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_)); // 32字节对齐
-    valueType = context_->GetInputDesc(VALUE_IDX)->GetDataType();
-    indicesType = context_->GetInputDesc(INDICES_IDX)->GetDataType();
-    valueTypeSize = ge::GetSizeByDataType(valueType);
-    indicesTypeSize = ge::GetSizeByDataType(indicesType);
+    // valueTypeSize / indicesTypeSize 已在 DoOpTiling 中提前赋值
 
-    const gert::Tensor* mask_tensor = context_->GetInputTensor(INDEXED_SIZES_IDX);
-    const int64_t* mask_arr = mask_tensor->GetData<int64_t>();
     for (int64_t i = 0; i < indexedSizesNum_; i++) {
-        if (mask_arr[i] == 1) {
+        if (indexedSizes_[i] == 1) {
             rankDim++;
         }
     }
@@ -374,6 +377,12 @@ void IndexPutV2SimdTiling::DoUBTiling()
 // 对value进行切分
 ge::graphStatus IndexPutV2SimdTiling::DoOpTiling()
 {
+    // 提前获取数据类型大小，AutoTilingRowCol 中需要 valueTypeSize 做除法
+    valueType = context_->GetInputDesc(VALUE_IDX)->GetDataType();
+    indicesType = context_->GetInputDesc(INDICES_IDX)->GetDataType();
+    valueTypeSize = ge::GetSizeByDataType(valueType);
+    indicesTypeSize = ge::GetSizeByDataType(indicesType);
+
     // value的n为非索引轴合轴的维度乘积
     for (int i = 0; i < indexedSizesNum_; i++) {
         if (indexedSizes_[i] == 0) {
@@ -394,9 +403,11 @@ ge::graphStatus IndexPutV2SimdTiling::DoOpTiling()
 
     // 正常核和尾核大小(这里n要是512对齐的话，切分应该也是会出现尾核的吧)
     normalCoreRowsNum_ = Ops::Base::CeilDiv(indexedLength_, blockNumInRow_);
+    blockNumInRow_ = Ops::Base::CeilDiv(indexedLength_, normalCoreRowsNum_);
     tailCoreRowsNum_ = indexedLength_ - normalCoreRowsNum_ * (blockNumInRow_ - 1);
 
     normalCoreColsNum_ = Ops::Base::CeilDiv(nonIndexedLength_, blockNumInCol_);
+    blockNumInCol_ = Ops::Base::CeilDiv(nonIndexedLength_, normalCoreColsNum_);
     tailCoreColsNum_ = nonIndexedLength_ - normalCoreColsNum_ * (blockNumInCol_ - 1);
 
     needCoreNum_ = blockNumInRow_ * blockNumInCol_;
@@ -422,6 +433,10 @@ ge::graphStatus IndexPutV2SimdTiling::GetWorkspaceSize()
 
 ge::graphStatus IndexPutV2SimdTiling::PostTiling()
 {
+    tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
+    context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
+    context_->SetBlockDim(needCoreNum_);
+    context_->SetLocalMemorySize(DCACHE_SIZE);
     return ge::GRAPH_SUCCESS;
 }
 

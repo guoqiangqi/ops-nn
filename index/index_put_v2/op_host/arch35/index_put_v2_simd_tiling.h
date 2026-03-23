@@ -37,6 +37,46 @@ struct IndexPutV2SimdCompileInfo {
     uint64_t ubSize;
 };
 
+BEGIN_TILING_DATA_DEF(IndexPutV2SimdTilingData)
+TILING_DATA_FIELD_DEF(int64_t, inputLength);
+TILING_DATA_FIELD_DEF(int64_t, valueLength);
+TILING_DATA_FIELD_DEF(int64_t, inputDimNum);
+TILING_DATA_FIELD_DEF(int64_t, indexedSizesNum);
+TILING_DATA_FIELD_DEF(int64_t, indexedDimNum);
+TILING_DATA_FIELD_DEF(int64_t, nonIndexedDimNum);
+TILING_DATA_FIELD_DEF(int64_t, accumulateMode);
+TILING_DATA_FIELD_DEF(int64_t, indexedLength);
+TILING_DATA_FIELD_DEF(int64_t, nonIndexedLength);
+TILING_DATA_FIELD_DEF(int64_t, normalCoreRowsNum);
+TILING_DATA_FIELD_DEF(int64_t, normalCoreColsNum);
+TILING_DATA_FIELD_DEF(int64_t, tailCoreRowsNum);
+TILING_DATA_FIELD_DEF(int64_t, tailCoreColsNum);
+TILING_DATA_FIELD_DEF(int64_t, blockNumInRow);
+TILING_DATA_FIELD_DEF(int64_t, blockNumInCol);
+TILING_DATA_FIELD_DEF(int64_t, rowsFactor);
+TILING_DATA_FIELD_DEF(int64_t, colsFactor);
+TILING_DATA_FIELD_DEF(int64_t, coreNum);
+// TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_DIM_NUM, inputShapes);
+// TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_DIM_NUM, indexedStrides);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3000, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3001, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3002, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3003, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3004, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3005, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3006, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3007, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3100, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3101, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3102, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3103, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3104, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3105, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3106, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_3107, IndexPutV2SimdTilingData);
+
 class IndexPutV2SimdTiling : public TilingBaseClass {
 public:
     explicit IndexPutV2SimdTiling(gert::TilingContext* context)
@@ -78,12 +118,12 @@ private:
     int64_t nonIndexedDimNum_ = 0; // 非索引轴个数
     int64_t indexedSizesNum_ = 0;  // 第三个输入index_size的维度数
     int64_t accumulateMode_ = 0;   // 累加标志位
-    int64_t inputShapes_[8] = {0, 0, 0, 0, 0, 0, 0, 0}; // 输出的每个维度
-    int64_t indexedStrides_[8] = {0, 0, 0, 0, 0, 0, 0, 0};
     int64_t indexedLength_ = 1;      // 索引轴所有维度乘积
     int64_t nonIndexedLength_ = 1; // 非索引轴所有维度乘积
-    int64_t indexedSizes_[MAX_DIM_NUM] = {0};    // 获取runtime param
-    int64_t nonIndexDims_[MAX_DIM_NUM] = {0};   // 获取非索引轴的维度
+    int64_t inputShapes_[MAX_DIM_NUM] = {0, 0, 0, 0, 0, 0, 0, 0}; // 输出的每个维度
+    int64_t indexedStrides_[MAX_DIM_NUM] = {0, 0, 0, 0, 0, 0, 0, 0};
+    int64_t indexedSizes_[MAX_DIM_NUM] = {0, 0, 0, 0, 0, 0, 0, 0};    // 获取runtime param
+    int64_t nonIndexDims_[MAX_DIM_NUM] = {0, 0, 0, 0, 0, 0, 0, 0};   // 获取非索引轴的维度
     int64_t normalCoreRowsNum_ = 0; // 核间切分每个block在行方向需要处理的元素个数
     int64_t normalCoreColsNum_ = 0; // 核间切分每个block在列方向需要处理的元素个数
     int64_t tailCoreRowsNum_ = 0;  // 行方向尾块
@@ -93,6 +133,8 @@ private:
     int64_t colsFactor_ = 0;     // UB内切分每次处理列方向的元素数量
     int64_t rowsFactor_ = 0;     // UB内切分每次处理行方向的元素数量
     uint32_t tilingkey_ = 0;
+
+    IndexPutV2SimdTilingData tilingData_; 
 };
 } // namespace optiling
 #endif // OPS_BUILD_IN_OP_TILING_RUNTIME_INDEX_PUT_V2_SIMD_TILING_H

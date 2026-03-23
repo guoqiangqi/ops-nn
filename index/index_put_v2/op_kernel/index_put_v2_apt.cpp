@@ -36,52 +36,52 @@ extern "C" __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value
     if (simttilingData.accumulateMode) {
         if (TILING_KEY_IS(3001)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<int8_t, int32_t> op;
+            IndexPutV2Simd<int8_t, int32_t, true> op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3002)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<half, int32_t> op;
+            IndexPutV2Simd<half, int32_t, true> op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3003)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<bfloat16_t, int32_t> op;
+            IndexPutV2Simd<bfloat16_t, int32_t, true> op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3004)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<int32_t, int32_t> op;
+            IndexPutV2Simd<int32_t, int32_t, true> op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3005)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<float, int32_t> op;
+            IndexPutV2Simd<float, int32_t, true> op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3101)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<int8_t, int64_t> op;
+            IndexPutV2Simd<int8_t, int64_t, true> op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3102)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<half, int64_t> op;
+            IndexPutV2Simd<half, int64_t, true> op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3103)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<bfloat16_t, int64_t> op;
+            IndexPutV2Simd<bfloat16_t, int64_t, true> op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3104)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<int32_t, int64_t> op;
+            IndexPutV2Simd<int32_t, int64_t, true> op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3105)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<float, int64_t> op;
+            IndexPutV2Simd<float, int64_t, true> op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(20002)) {
@@ -238,82 +238,82 @@ extern "C" __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value
     } else {
         if (TILING_KEY_IS(3000)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<uint8_t, int32_t>op;
+            IndexPutV2Simd<uint8_t, int32_t, false>op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3001)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<int8_t, int32_t>op;
+            IndexPutV2Simd<int8_t, int32_t, false>op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3002)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<half, int32_t>op;
+            IndexPutV2Simd<half, int32_t, false>op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3003)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<bfloat16_t, int32_t>op;
+            IndexPutV2Simd<bfloat16_t, int32_t, false>op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3004)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<int32_t, int32_t>op;
+            IndexPutV2Simd<int32_t, int32_t, false>op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3005)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<float, int32_t>op;
+            IndexPutV2Simd<float, int32_t, false>op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3006)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<int64_t, int32_t>op;
+            IndexPutV2Simd<int64_t, int32_t, false>op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3007)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<bool, int32_t>op;
+            IndexPutV2Simd<bool, int32_t, false>op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3100)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<int8_t, int64_t>op;
+            IndexPutV2Simd<int8_t, int64_t, false>op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3101)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<int8_t, int64_t>op;
+            IndexPutV2Simd<int8_t, int64_t, false>op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3102)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<half, int64_t>op;
+            IndexPutV2Simd<half, int64_t, false>op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3103)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<bfloat16_t, int64_t>op;
+            IndexPutV2Simd<bfloat16_t, int64_t, false>op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3104)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<int32_t, int64_t>op;
+            IndexPutV2Simd<int32_t, int64_t, false>op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3105)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<float, int64_t>op;
+            IndexPutV2Simd<float, int64_t, false>op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3106)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<int64_t, int32_t>op;
+            IndexPutV2Simd<int64_t, int32_t, false>op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(3107)) {
             GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
-            IndexPutV2Simd<bool, int32_t>op;
+            IndexPutV2Simd<bool, int32_t, false>op;
             op.Init(inputX, value, indexedSizes, indexedStrides, indices, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(20000)) {
