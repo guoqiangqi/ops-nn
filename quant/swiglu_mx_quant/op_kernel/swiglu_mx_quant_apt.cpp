@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file swi_glu_mx_quant.cpp
+ * \file swiglu_mx_quant.cpp
  * \brief Kernel entry point for SwiGLU + MX quantization operator
  */
 

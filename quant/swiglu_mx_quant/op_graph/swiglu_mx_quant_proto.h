@@ -13,8 +13,8 @@
  * \brief SwiGLU activation function combined with dynamic block-wise MX quantization
  */
 
-#ifndef QUANT_SWIGLU_MX_QUANT_PROTO_H_
-#define QUANT_SWIGLU_MX_QUANT_PROTO_H_
+#ifndef SWIGLU_MX_QUANT_PROTO_H_
+#define SWIGLU_MX_QUANT_PROTO_H_
 
 #include "graph/operator_reg.h"
 
@@ -28,28 +28,28 @@ namespace ge {
 * @par Inputs:
 * @li x: An input tensor. Must be one of the following types: float16, bfloat16.
 * The size of the dimension specified by activate_dim must be divisible by 2.
-* Supports 1-7 dimensional tensors.
+* Supports 2-7 dimensional tensors.
 * @li group_index: An optional tensor for reserved parameter. Must be one of the following types: int32, int64.
 * This parameter is reserved for future use and is not currently used in computation.
 
 * @par Attributes:
 * @li activate_left: An optional bool. Reserved parameter for SwiGLU activation side. Defaults to false.
 * @li activate_dim: An optional int. Dimension along which to split input for SwiGLU.
-* Must be -1 or -2 (last or second-to-last dimension). Defaults to -1.
-* @li swiglu_mode: An optional int. Reserved parameter for SwiGLU variant mode. Defaults to 0.
+* Must be last or second-to-last dimension. Defaults to -1.
+* @li swiglu_mode: An optional int. Reserved parameter for SwiGLU variant mode. Defaults to 0. When swiglu_mode = 1, clamp_limit must greater than 0
 * @li clamp_limit: An optional float. Reserved parameter for clamp limit in SwiGLU variant. Defaults to 7.0.
 * @li glu_alpha: An optional float. Reserved parameter for alpha value in SwiGLU variant. Defaults to 1.702.
 * @li glu_bias: An optional float. Reserved parameter for bias value in SwiGLU variant. Defaults to 1.0.
 * @li group_mode: An optional int. Group index mode. Effective when group_index is provided.
-* 0=count mode, 1=cumsum mode. Defaults to 0.
+* 0=count mode, 1=cumsum mode. Defaults to 0.Currently only supports 0.
 * @li axis: An optional int. Axis along which to perform block-wise quantization.
-* Must be -1 or -2. Defaults to -1.
+* Must be last or second-to-last dimension. Defaults to -1.
 * @li dst_type: An optional int. Target quantization data type.
 * 40=FP4_E2M1, 41=FP4_E1M2, 36=FP8_E4M3FN, 35=FP8_E5M2. Defaults to 40 (FP4_E2M1).
 * @li round_mode: An optional string. Rounding mode for quantization.
-* Supports "rint", "floor", "round". Defaults to "rint".
+* Supports "rint", "floor", "round". Defaults to "rint". When dst_type = 40 or 41, round_mode must be "rint".
 * @li scale_alg: An optional int. Algorithm for computing scale factors.
-* 0=OCP, 1=cuBLAS, 2=RNE. Defaults to 0.
+* 0=OCP, 1=cuBLAS, 2=RNE. Defaults to 0.When dst_type = 40 or 41, scale_alg must be 0.
 * @li max_dtype_value: An optional float. Reserved parameter for maximum dtype value. Used when scale_alg=2 and dst_type=FP4_E1M2. Defaults to 0.
 
 * @par Outputs:
@@ -61,17 +61,16 @@ namespace ge {
 * - Let act_shape be the shape after SwiGLU (input shape with activate_dim halved) \n
 * - axis_idx = axis if axis >= 0 else axis + rank(act_shape) \n
 * - mxscale.shape = act_shape \n
-* - mxscale.shape[axis_idx] = ceil(act_shape[axis_idx] / blockSize) \n
+* - mxscale.shape[axis_idx] = ceil(act_shape[axis_idx] / 32) \n
 * - mxscale.shape[-1] = (mxscale.shape[-1] + 1) // 2  (packed storage) \n
 * - mxscale.shape = mxscale.shape + [2]  (last dimension expanded to 2 for real/imaginary parts)
 
 * @par Constraints:
 * @li Input dimension specified by activate_dim must be divisible by 2.
-* @li blockSize must be 32.
 * @li activate_dim and axis must be -1 or -2.
-* @li When dst_type is FP4 (40 or 41), the last dimension must be divisible by 2.
-* @li When dst_type is FP8_E4M3FN (36) or FP8_E5M2 (35), round_mode supports "rint", "floor", "round".
-* @li When dst_type is FP4_E2M1 (40) or FP4_E1M2 (41), round_mode supports "rint", "floor".
+* @li When dst_type is FP4 (40 or 41), the last dimension must be divisible by 4.
+* @li When dst_type is FP8_E4M3FN (36) or FP8_E5M2 (35), round_mode supports "rint".
+* @li When dst_type is FP4_E2M1 (40) or FP4_E1M2 (41), round_mode supports "rint", "floor", "round".
 
 * @par Third-party framework compatibility
 * It is a custom operator. It has no corresponding operator in Caffe, ONNX, TensorFlow, or PyTorch.
@@ -97,4 +96,4 @@ REG_OP(SwigluMxQuant)
 
 } // namespace ge
 
-#endif // QUANT_SWIGLU_MX_QUANT_PROTO_H_
+#endif // SWIGLU_MX_QUANT_PROTO_H_

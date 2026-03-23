@@ -258,45 +258,41 @@ swiglu_mx_quant/
 ```cpp
 struct SwigluMxQuantTilingData {
     // 基础参数
-    uint64_t usedCoreNum;          // 实际使用核数
+    int64_t usedCoreNum;          // 实际使用核数
 
     // 数据形状信息
-    uint64_t inputDimX;            // 输入x的-1轴维度
-    uint64_t inputDimY;            // 输入x的-2轴维度
-    uint64_t outputDimX;           // 输出y的-1轴维度
+    int64_t inputDim1;            // 输入x的-2轴维度
+    int64_t inputDim2;            // 输入x的-1轴维度
+    int64_t outputDim2;           // 输出y的-1轴维度
 
     // 内存分配参数
-    uint64_t basicX;               // 基本块-1轴方向元素个数
-    uint64_t basicY;               // 基本块-2轴方向元素个数
-    uint64_t maxBasicNumUbDimX;    // Ub切分因子在-1轴上包含的基本块个数
-    uint64_t maxBasicNumUbDimY;    // Ub切分因子在-2轴上包含的基本块个数
-    uint64_t ubLoopPerRow;         // 非全载场景下，每一行需要的UB循环次数。全载场景不生效，保持初始化值0
-    uint64_t ubTailPerRow;         // 非全载场景下，最后一次UB循环处理的元素个数。全载场景不生效，保持初始化值0
-    uint64_t isFullLoad;           // 是否为全载场景 (1=全载, 0=非全载)
+    int64_t basicDim2;               // 基本块-1轴方向元素个数
+    int64_t basicDim1;               // 基本块-2轴方向元素个数
+    int64_t maxBasicNumUbDim2;    // Ub切分因子在-1轴上包含的基本块个数
+    int64_t maxBasicNumUbDim1;    // Ub切分因子在-2轴上包含的基本块个数
+    int64_t ubLoopPerRow;         // 非全载场景下，每一行需要的UB循环次数。全载场景不生效，保持初始化值0
+    int64_t ubTailPerRow;         // 非全载场景下，最后一次UB循环处理的元素个数。全载场景不生效，保持初始化值0
 
     // 核间切分参数
-    uint64_t frontCoreNum;               // 前端核数量：处理一个额外块的核数
-    uint64_t frontCoreBasicNumDimY;      // 前端核在-2轴方向的基本块数量
-    uint64_t frontCoreLoopTimes;         // 前端核的循环次数
-    uint64_t frontCoreLastLoopBasicNum;  // 前端核最后一次循环的基本块数量
-    uint64_t tailCoreBasicNumDimY;       // 尾端核在-2轴方向的基本块数量
-    uint64_t tailCoreLoopTimes;          // 尾端核的循环次数
-    uint64_t tailCoreLastLoopBasicNum;   // 尾端核最后一次循环的基本块数量
+    int64_t frontCoreNum;               // 前端核数量：处理一个额外块的核数
+    int64_t frontCoreBasicNumDim1;      // 前端核在-2轴方向的基本块数量
+    int64_t frontCoreLoopTimes;         // 前端核的循环次数
+    int64_t frontCoreLastLoopBasicNum;  // 前端核最后一次循环的基本块数量
+    int64_t tailCoreBasicNumDim1;       // 尾端核在-2轴方向的基本块数量
+    int64_t tailCoreLoopTimes;          // 尾端核的循环次数
+    int64_t tailCoreLastLoopBasicNum;   // 尾端核最后一次循环的基本块数量
+    int64_t groupIndexNum         // groupIndex的输入shape第0维的值
 
-    // SwiGLU 相关参数（预留，使用 float 类型）
-    uint64_t activateLeft;         // swiGlu左激活或右激活（预留）
-    uint64_t swiGluMode;           // 使用swiGlu或变体swiGlu（预留）
+    // SwiGLU 相关参数（属性）
+    int64_t activateLeft;         // swiGlu左激活或右激活
+    int64_t swigluMode;           // 使用swiGlu或变体swiGlu）
+    int64_t roundMode;            // 舍入模式
+    int64_t scaleAlg;             // 缩放算法 (0=OCP, 1=cuBLAS, 2=RNE)
+    int64_t groupMode;            // 组索引模式 (0=count, 1=cumsum)
     float clampLimit;              // 使用swiGlu变体时的截断值（预留，float类型）
     float gluAlpha;                // 使用swiGlu变体时的alpha（预留，float类型）
     float gluBias;                 // 使用swiGlu变体时的bias（预留，float类型）
-
-    // 量化相关参数
-    uint64_t dstType;              // 目标量化类型
-    uint64_t roundMode;            // 舍入模式
-    uint64_t blockSize;            // 量化块大小（固定为32）
-    uint64_t scaleAlg;             // 缩放算法 (0=OCP, 1=cuBLAS, 2=RNE)
     float maxDtypeValue;           // 最大dtype值（预留，用于 scale_alg=2 且 dst_type=FP4_E1M2 时）
-    uint64_t groupMode;            // 组索引模式 (0=count, 1=cumsum)
 };
 ```
 
