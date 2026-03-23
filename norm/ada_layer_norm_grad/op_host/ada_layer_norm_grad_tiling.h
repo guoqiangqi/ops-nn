@@ -27,8 +27,6 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "op_host/tiling_templates_registry.h"
 
-
-
 namespace optiling
 {
 constexpr uint64_t LNG_TEMPLATE_KEY_WEIGHT = 100;
@@ -47,6 +45,33 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad, AdaLayerNormGradTilingData)
 
+// AdaLayerNormGradTilingDataMergeBSWorkspace
+BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataMergeBSWorkspace)
+TILING_DATA_FIELD_DEF(int64_t, batch);
+TILING_DATA_FIELD_DEF(int64_t, seq);
+TILING_DATA_FIELD_DEF(int64_t, row);
+TILING_DATA_FIELD_DEF(int64_t, col);
+TILING_DATA_FIELD_DEF(int64_t, blockNum);
+TILING_DATA_FIELD_DEF(int64_t, blockFormer);
+TILING_DATA_FIELD_DEF(int64_t, blockTail);
+TILING_DATA_FIELD_DEF(int64_t, ubLoop);
+TILING_DATA_FIELD_DEF(int64_t, ubFormer);
+TILING_DATA_FIELD_DEF(int64_t, ubTail);
+TILING_DATA_FIELD_DEF(int64_t, colAlignM);
+TILING_DATA_FIELD_DEF(int64_t, colAlignV);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_301, AdaLayerNormGradTilingDataMergeBSWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_302, AdaLayerNormGradTilingDataMergeBSWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_303, AdaLayerNormGradTilingDataMergeBSWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_304, AdaLayerNormGradTilingDataMergeBSWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_305, AdaLayerNormGradTilingDataMergeBSWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_311, AdaLayerNormGradTilingDataMergeBSWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_312, AdaLayerNormGradTilingDataMergeBSWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_313, AdaLayerNormGradTilingDataMergeBSWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_314, AdaLayerNormGradTilingDataMergeBSWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_315, AdaLayerNormGradTilingDataMergeBSWorkspace)
+
 // AdaLayerNormGradTilingDataWorkspace
 BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataWorkspace)
 TILING_DATA_FIELD_DEF(int64_t, batch);
@@ -63,16 +88,52 @@ TILING_DATA_FIELD_DEF(int64_t, colAlignM);
 TILING_DATA_FIELD_DEF(int64_t, colAlignV);
 END_TILING_DATA_DEF;
 
-REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_201, AdaLayerNormGradTilingDataWorkspace)
-REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_202, AdaLayerNormGradTilingDataWorkspace)
-REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_203, AdaLayerNormGradTilingDataWorkspace)
-REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_204, AdaLayerNormGradTilingDataWorkspace)
-REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_205, AdaLayerNormGradTilingDataWorkspace)
-REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_211, AdaLayerNormGradTilingDataWorkspace)
-REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_212, AdaLayerNormGradTilingDataWorkspace)
-REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_213, AdaLayerNormGradTilingDataWorkspace)
-REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_214, AdaLayerNormGradTilingDataWorkspace)
-REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_215, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_401, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_402, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_403, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_404, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_405, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_411, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_412, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_413, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_414, AdaLayerNormGradTilingDataWorkspace)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_415, AdaLayerNormGradTilingDataWorkspace)
+
+// AdaLayerNormGradTilingDataMergeBSCommon
+BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataMergeBSCommon)
+TILING_DATA_FIELD_DEF(int64_t, batch);
+TILING_DATA_FIELD_DEF(int64_t, seq);
+TILING_DATA_FIELD_DEF(int64_t, row);
+TILING_DATA_FIELD_DEF(int64_t, col);
+TILING_DATA_FIELD_DEF(int64_t, colAlignM);
+TILING_DATA_FIELD_DEF(int64_t, colAlignV);
+TILING_DATA_FIELD_DEF(int64_t, blockNum);
+TILING_DATA_FIELD_DEF(int64_t, blockFormer);
+TILING_DATA_FIELD_DEF(int64_t, blockTail);
+TILING_DATA_FIELD_DEF(int64_t, ubFormer);
+TILING_DATA_FIELD_DEF(int64_t, ubLoopOfFormerBlock);
+TILING_DATA_FIELD_DEF(int64_t, ubLoopOfTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, ubTailOfFormerBlock);
+TILING_DATA_FIELD_DEF(int64_t, ubTailOfTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, wholeBufferBytes);
+TILING_DATA_FIELD_DEF(int64_t, lastRBufferBytes);
+TILING_DATA_FIELD_DEF(int64_t, nlastRBufferBytes);
+TILING_DATA_FIELD_DEF(int64_t, lastBrcbBufferBytes);
+TILING_DATA_FIELD_DEF(int64_t, blockFormerScaleBufferBytes);//每个block计算batch数的scale行
+TILING_DATA_FIELD_DEF(int64_t, wholeBufferElemNums);
+TILING_DATA_FIELD_DEF(int64_t, blockFormerScaleBufferElemNums);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_101, AdaLayerNormGradTilingDataMergeBSCommon)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_102, AdaLayerNormGradTilingDataMergeBSCommon)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_103, AdaLayerNormGradTilingDataMergeBSCommon)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_104, AdaLayerNormGradTilingDataMergeBSCommon)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_105, AdaLayerNormGradTilingDataMergeBSCommon)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_111, AdaLayerNormGradTilingDataMergeBSCommon)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_112, AdaLayerNormGradTilingDataMergeBSCommon)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_113, AdaLayerNormGradTilingDataMergeBSCommon)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_114, AdaLayerNormGradTilingDataMergeBSCommon)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_115, AdaLayerNormGradTilingDataMergeBSCommon)
 
 // AdaLayerNormGradTilingDataCommon
 BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataCommon)
@@ -99,16 +160,16 @@ TILING_DATA_FIELD_DEF(int64_t, wholeBufferElemNums);
 TILING_DATA_FIELD_DEF(int64_t, blockFormerScaleBufferElemNums);
 END_TILING_DATA_DEF;
 
-REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_401, AdaLayerNormGradTilingDataCommon)
-REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_402, AdaLayerNormGradTilingDataCommon)
-REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_403, AdaLayerNormGradTilingDataCommon)
-REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_404, AdaLayerNormGradTilingDataCommon)
-REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_405, AdaLayerNormGradTilingDataCommon)
-REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_411, AdaLayerNormGradTilingDataCommon)
-REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_412, AdaLayerNormGradTilingDataCommon)
-REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_413, AdaLayerNormGradTilingDataCommon)
-REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_414, AdaLayerNormGradTilingDataCommon)
-REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_415, AdaLayerNormGradTilingDataCommon)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_201, AdaLayerNormGradTilingDataCommon)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_202, AdaLayerNormGradTilingDataCommon)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_203, AdaLayerNormGradTilingDataCommon)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_204, AdaLayerNormGradTilingDataCommon)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_205, AdaLayerNormGradTilingDataCommon)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_211, AdaLayerNormGradTilingDataCommon)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_212, AdaLayerNormGradTilingDataCommon)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_213, AdaLayerNormGradTilingDataCommon)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_214, AdaLayerNormGradTilingDataCommon)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_215, AdaLayerNormGradTilingDataCommon)
 
 // TilingKey生成方式：LNGTemplateKey * 100 + isDeterministicKey * 10 + dtypeKey
 enum class LNGDtypeKey : int {
@@ -120,13 +181,10 @@ enum class LNGDtypeKey : int {
 };
 
 enum class LNGTemplateKey : int {
-    SINGEL_READ = 1,
-    WORKSPACE = 2,
-    TRANSPOSE = 3,
-    COMMON = 4,
-    RECOMPUTE = 5,
-    GROUPED_REDUCE_BIG_M = 6,
-    GROUPED_REDUCE_BIG_N = 7
+    MERGE_BS_COMMON = 1,
+    COMMON = 2,
+    MERGE_BS_WORKSPACE = 3,
+    WORKSPACE = 4
 };
 
 struct ParamsAdaLayerNormGrad {
@@ -192,6 +250,23 @@ protected:
     int64_t GetCacheID(const int64_t idx);
 };
 
+class AdaLayerNormGradMergeBSWorkspaceTiling : public AdaLayerNormGradTilingBase
+{
+public:
+    explicit AdaLayerNormGradMergeBSWorkspaceTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context)
+    {
+    }
+    ~AdaLayerNormGradMergeBSWorkspaceTiling() override = default;
+    AdaLayerNormGradTilingDataMergeBSWorkspace td_;
+
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
+};
+
 class AdaLayerNormGradWorkspaceTiling : public AdaLayerNormGradTilingBase
 {
 public:
@@ -207,6 +282,35 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
     uint64_t GetTilingKey() const override;
+};
+
+class AdaLayerNormGradMergeBSCommonTiling : public AdaLayerNormGradTilingBase
+{
+public:
+    explicit AdaLayerNormGradMergeBSCommonTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context)
+    {
+    }
+    ~AdaLayerNormGradMergeBSCommonTiling() override = default;
+    AdaLayerNormGradTilingDataMergeBSCommon td_;
+
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
+    int64_t CalculateUbFormer();
+
+private:
+    int64_t batch_{-1};
+    int64_t seq_{-1};
+    int64_t row_{-1};
+    int64_t col_{-1};
+    // for vector
+    int64_t colAlignV_{-1};
+    // for mte
+    // colAlignM >= colAlignV
+    int64_t colAlignM_{-1};
 };
 
 class AdaLayerNormGradCommonTiling : public AdaLayerNormGradTilingBase
