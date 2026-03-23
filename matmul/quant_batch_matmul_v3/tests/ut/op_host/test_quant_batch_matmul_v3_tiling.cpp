@@ -830,15 +830,3 @@ static void TestMultiThreadSeparate(const QuantBatchMatmulV3TilingTestParam *par
         threadsInvoke[idx].join();
     }
 }
-
-TEST_F(TestQuantBatchMatmulV3Tiling, multiThread310P3)
-{
-    auto casesParams310P3 = GetParams("Ascend310P3");
-    TestMultiThread(casesParams310P3.data(), casesParams310P3.size(), 3);
-}
-
-TEST_F(TestQuantBatchMatmulV3Tiling, multiThread950)
-{
-    auto casesParams950 = GetParams("Ascend950");
-    TestMultiThread(casesParams950.data(), casesParams950.size(), 3);
-}

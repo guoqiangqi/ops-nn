@@ -1,0 +1,1 @@
+g++ --std=c++17 -o demo demo.cpp -I /mnt/workspace/gitCode/cann/ops-nn -I /home/developer/Ascend/cann/aarch64-linux/ascendc/include/highlevel_api/ && ./demo
