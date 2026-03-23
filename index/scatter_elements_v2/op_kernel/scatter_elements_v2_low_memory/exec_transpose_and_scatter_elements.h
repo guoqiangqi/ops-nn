@@ -239,6 +239,7 @@ public:
             if constexpr (!IsScalar) {
                 offsetGmStart += this->updatesDim0 * this->updatesDim1 * sizeof(T);
             }
+            offsetGmStart += 128 * 128 * sizeof(int32_t) * 3;
             offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
             initGatherOffset.Init(offsetGmTensor, this->allUbLocal, hight, hightAlign);
             initGatherOffset.SetCoreNums(this->coreNums);
@@ -265,8 +266,10 @@ public:
             offsetGmStart += this->xDim0 * this->xDim1 * sizeof(T);
             offsetGmStart += this->indicesDim0 * this->indicesDim1 * sizeof(int32_t);
             if constexpr (!IsScalar) {
+
                 offsetGmStart += this->updatesDim0 * this->updatesDim1 * sizeof(T);
             }
+            offsetGmStart += 128 * 128 * sizeof(int32_t) * 3;
             offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
             initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
             initGatherOffset.SetCoreNums(this->coreNums);
