@@ -135,17 +135,6 @@ public:
             initGatherOffset.SetCoreNums(this->coreNums);
             initGatherOffset.ProcessTransposeForward();
             // transposeVarTileForward.SetTransposeOffset(offsetGmTensor);
-            SyncAll();
-            if (GetBlockIdx() == 0) {
-                uint32_t multiple = BASE_TILE_SIZE / hightAlign;
-                uint32_t hightTileSize = BASE_TILE_SIZE * multiple;
-                for (uint32_t i = 0; i < hightTileSize; i++) {
-                    for (uint32_t j = 0; j < hight; j++) {
-                        PRINTF("%d ", offsetGmTensor.GetValue(i * hight + j));
-                    }
-                    PRINTF("\n");
-                }
-            }
 
         } else if (this->xDim1 <= 128) {
             InitGatherOffset<V> initGatherOffset;
@@ -162,6 +151,18 @@ public:
             initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
             initGatherOffset.SetCoreNums(this->coreNums);
             initGatherOffset.ProcessTransposeBackward();
+
+            SyncAll();
+            if (GetBlockIdx() == 0) {
+                uint32_t multiple = BASE_TILE_SIZE / weightAlign;
+                uint32_t weightTileSize = BASE_TILE_SIZE * multiple;
+                for (uint32_t i = 0; i < weight; i++) {
+                    for (uint32_t j = 0; j < weightTileSize; j++) {
+                        PRINTF("%d ", offsetGmTensor.GetValue(i * weightTileSize + j));
+                    }
+                    PRINTF("\n");
+                }
+            }
         }
 
 
