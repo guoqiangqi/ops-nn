@@ -115,7 +115,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolNchw(const in
                 CycleUpdate<VAL_T, PROCESS_T>(val, idxOffset, &maxVal, &maxIdx);
             }
         }
-        simt::print("idx:%d val:%d", index, maxIdx);
         topMask[index] = static_cast<IDX_T>(maxIdx);
     }
 }
