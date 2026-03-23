@@ -77,9 +77,7 @@ private:
             auto multiple = BASE_TILE_SIZE / rowsAlign;
             rowTileSize = BASE_TILE_SIZE / multiple;
             colTileSize = colTileSize * multiple;
-        }
-
-        if (this->cols <= 128) {
+        } else if (this->cols <= 128) {
             auto colsAlign = ((this->cols + 32 - 1) / 32) * 32;
             auto multiple = BASE_TILE_SIZE / colsAlign;
             colTileSize = BASE_TILE_SIZE / multiple;
@@ -87,24 +85,24 @@ private:
         }
         /////////////////////还未应用////////////////////////
         
-        uint32_t colBlocks = taskCols / BASE_TILE_SIZE;
-        uint32_t colLeft = taskCols % BASE_TILE_SIZE;
-        uint32_t rowBlocks = taskRows / BASE_TILE_SIZE;
-        uint32_t rowLeft = taskRows % BASE_TILE_SIZE;
+        uint32_t colBlocks = taskCols / colTileSize;
+        uint32_t colLeft = taskCols % colTileSize;
+        uint32_t rowBlocks = taskRows / rowTileSize;
+        uint32_t rowLeft = taskRows % rowTileSize;
         for (uint32_t rowBlockIdx = 0; rowBlockIdx <= rowBlocks; rowBlockIdx++) {
             if (rowBlockIdx == rowBlocks && rowLeft == 0) {
                 break;
             }
-            uint32_t rowSize = (rowBlockIdx == rowBlocks ? rowLeft : BASE_TILE_SIZE);
+            uint32_t rowSize = (rowBlockIdx == rowBlocks ? rowLeft : rowTileSize);
             for (uint32_t colBlockIdx = 0; colBlockIdx <= colBlocks; colBlockIdx++) {
                 if (colBlockIdx == colBlocks && colLeft == 0) {
                     break;
                 }
-                uint32_t colSize = (colBlockIdx == colBlocks ? colLeft : BASE_TILE_SIZE);
-                uint32_t srcOffset = (batchSrcGm + (startRow + rowBlockIdx * BASE_TILE_SIZE) * this->cols + 
-                                      startCol + colBlockIdx * BASE_TILE_SIZE);
-                uint32_t dstOffset = (batchDstGm + (startCol + colBlockIdx * BASE_TILE_SIZE) * this->rows + 
-                                      rowBlockIdx * BASE_TILE_SIZE + startRow);
+                uint32_t colSize = (colBlockIdx == colBlocks ? colLeft : colTileSize);
+                uint32_t srcOffset = (batchSrcGm + (startRow + rowBlockIdx * rowTileSize) * this->cols + 
+                                      startCol + colBlockIdx * colTileSize);
+                uint32_t dstOffset = (batchDstGm + (startCol + colBlockIdx * colTileSize) * this->rows + 
+                                      rowBlockIdx * rowTileSize + startRow);
                 this->LoadDataToUb(srcOffset, rowSize, colSize);
                 PIPE_MTE2_S();
                 this->DoTranspose();
