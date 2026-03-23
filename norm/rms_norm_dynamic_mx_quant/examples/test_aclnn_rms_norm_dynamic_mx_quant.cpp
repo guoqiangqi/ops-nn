@@ -52,10 +52,10 @@
     } while (0)
 
 // Data type constants for dst_type attribute
-#define GE_DT_FLOAT4_E2M1 38
-#define GE_DT_FLOAT4_E1M2 39
-#define GE_DT_FLOAT8_E4M3FN 35
-#define GE_DT_FLOAT8_E5M2 36
+#define GE_DT_FLOAT4_E2M1 40
+#define GE_DT_FLOAT4_E1M2 41
+#define GE_DT_FLOAT8_E4M3FN 36
+#define GE_DT_FLOAT8_E5M2 35
 
 int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
