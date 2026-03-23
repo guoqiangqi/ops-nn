@@ -42,8 +42,7 @@ private:
     __aicore__ inline void InitGroupIndex();
     __aicore__ inline void Compute(int64_t dim0Size, int64_t dim1Size, int64_t dim1AlignSize, bool isTailDim1);
     __aicore__ inline void ComputeF8(__local_mem__ T *swigluUbAddr, __local_mem__ uint16_t *maxExpUbAddr,
-        __local_mem__ uint16_t *mxScaleLocalAddr, __local_mem__ uint16_t *halfScaleLocalAddr, int64_t dim0Size,
-            int64_t dim1Size, int64_t dim1AlignSize);
+        __local_mem__ uint16_t *halfScaleLocalAddr, int64_t dim0Size, int64_t dim1Size, int64_t dim1AlignSize);
     __aicore__ inline void ComputeScale(__local_mem__ uint16_t *maxExpAddr, __local_mem__ uint16_t *mxScaleLocalAddr,
         __local_mem__ uint16_t *halfScaleLocalAddr, int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t alignDim1Size);
     __aicore__ inline void ComputeScaleBLAS(__local_mem__ uint16_t *maxExpAddr,
@@ -580,9 +579,11 @@ __aicore__ inline void ComputeDataF8(__ubuf__ T *srcAddr, __ubuf__ uint16_t *hal
 
 template <typename T, typename U, typename T_IDX, bool isGroupIndex>
 __aicore__ inline void SwigluMxQuantLastLast<T, U, T_IDX, isGroupIndex>::ComputeF8(__local_mem__ T *swigluUbAddr,
-    __local_mem__ uint16_t *maxExpUbAddr, __local_mem__ uint16_t *mxScaleLocalAddr,
-        __local_mem__ uint16_t *halfScaleLocalAddr, int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t dim1AlignSize)
+    __local_mem__ uint16_t *maxExpUbAddr, __local_mem__ uint16_t *halfScaleLocalAddr,
+        int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t dim1AlignSize)
 {
+    LocalTensor<uint16_t> mxScaleLocal = outQueScale_.AllocTensor<uint16_t>();
+    auto mxScaleLocalAddr = (__ubuf__ uint16_t *)mxScaleLocal.GetPhyAddr();
     if (scaleAlg_ == 0) {
         ComputeVfMaxExpVf(swigluUbAddr, maxExpUbAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
         LocalTensor<uint16_t> mxScaleLocal = outQueScale_.AllocTensor<uint16_t>();
@@ -628,8 +629,6 @@ __aicore__ inline void SwigluMxQuantLastLast<T, U, T_IDX, isGroupIndex>::Compute
     auto halfScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t *>(halfScaleLocal.GetPhyAddr());
     if constexpr (IsSame<U, fp4x2_e2m1_t>::value || IsSame<U, fp4x2_e1m2_t>::value) {
         ComputeVfMaxExpVf(swigluUbAddr, maxExpUbAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
-        LocalTensor<uint16_t> mxScaleLocal = outQueScale_.AllocTensor<uint16_t>();
-        auto mxScaleLocalAddr = (__ubuf__ uint16_t *)mxScaleLocal.GetPhyAddr();
         ComputeScale(maxExpUbAddr, mxScaleLocalAddr, halfScaleLocalAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize);
         outQueScale_.EnQue(mxScaleLocal);
     } else {
