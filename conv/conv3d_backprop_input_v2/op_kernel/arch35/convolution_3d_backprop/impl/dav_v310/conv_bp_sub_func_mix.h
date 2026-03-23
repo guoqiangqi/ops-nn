@@ -697,6 +697,87 @@ __aicore__ inline void CastToDstType(Intf *self, const GlobalTensor<typename Int
 }
 
 template <class Intf>
+__aicore__ inline void CastToDstTypeForSplitHkWk(Intf *self, const GlobalTensor<typename Intf::DstT> &output)
+{
+    if ASCEND_IS_AIC {
+        return;
+    }
+    if (GetSubBlockIdx() > 0) {
+        return;
+    }
+    // 单核切HkWk时Iterate接口里DinIdx会超出范围，跳过
+    if (self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
+        return;
+    }
+    
+    // workspace格式: [coreNum][hkWkIterCnt][singleCoreMAlignBaseM][singleCoreCinAlignBaseN]
+    uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
+    uint64_t singleCoreMAlignBaseM = AlignUp(self->ctx.tiling_->singleCoreM, self->ctx.tiling_->baseM);
+    uint64_t singleCoreWorkspaceSize = singleCoreMAlignBaseM * singleCoreCinAlignBaseN;
+    uint64_t coreWorkspaceSize = self->ctx.totalHkWkIterCnt_ * singleCoreWorkspaceSize;
+    
+    // 基础偏移量
+    uint64_t baseOffset = GetAicBlockIdx() * coreWorkspaceSize +
+        self->ctx.curNL0Idx_ * self->ctx.tiling_->baseN * singleCoreMAlignBaseM + 
+        self->ctx.curML0Idx_ * self->ctx.tiling_->baseN * self->ctx.tiling_->baseM;
+    
+    // 分配 UB 缓冲区
+    self->ctx.castVecTensor_ = self->ctx.vecBuf_.template Get<float>();
+    uint32_t elemCnt = self->ctx.baseUseM_ * self->ctx.baseUseN_;
+    
+    // 清零 UB
+    Duplicate<float>(self->ctx.castVecTensor_, 0.0f, elemCnt);
+    
+    event_t eventIdVecToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+    event_t eventIdMte2ToVec = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+    
+    // 累加所有 Hk/Wk 迭代的结果
+    for (uint32_t i = 0; i < self->ctx.totalHkWkIterCnt_; i++) {
+        uint64_t srcOffset = baseOffset + i * singleCoreWorkspaceSize;
+        
+        // 从 workspace 读取数据到临时 UB
+        SetFlag<HardEvent::V_MTE2>(eventIdVecToMte2);
+        WaitFlag<HardEvent::V_MTE2>(eventIdVecToMte2);
+        
+        DataCopyExtParams mte2Param;
+        mte2Param.blockCount = 1;
+        mte2Param.blockLen = elemCnt * sizeof(float);
+        mte2Param.srcStride = 0;
+        mte2Param.dstStride = 0;
+        DataCopyPadExtParams<float> padParams {false, 0, 0, 0};
+        // 使用 vecBuf 的后半部分作为临时缓冲区
+        LocalTensor<float> tempBuf = self->ctx.vecBuf_.template Get<float>()[elemCnt];
+        DataCopyPad<float, PaddingMode::Compact>(tempBuf, self->ctx.l0cOutGm_[srcOffset], mte2Param, padParams);
+        
+        SetFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
+        WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
+        
+        // 累加
+        Add(self->ctx.castVecTensor_, self->ctx.castVecTensor_, tempBuf, elemCnt);
+    }
+    
+    // FP32 Cast 到目标类型
+    Cast(self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), self->ctx.castVecTensor_,
+        RoundMode::CAST_RINT, elemCnt);
+    
+    event_t eventIdVecToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    SetFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
+    WaitFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
+    
+    // 写入输出: ub(Dst Type, DCHW) -> GM(Dst Type, CDHW)
+    uint64_t dstOffset = static_cast<uint64_t>(self->ctx.curNL0Idx_) * self->ctx.tiling_->baseN * self->ctx.diHiWi_ +
+                        static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ +
+                        static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM;
+    DataCopyExtParams mte3Param;
+    mte3Param.blockCount = self->ctx.baseUseN_;
+    mte3Param.blockLen = self->ctx.baseUseM_ * sizeof(typename Intf::DstT);
+    mte3Param.srcStride = 0;
+    mte3Param.dstStride = self->ctx.diHiWi_ * sizeof(typename Intf::DstT) - mte3Param.blockLen;
+    DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(output[dstOffset],
+        self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), mte3Param);
+}
+
+template <class Intf>
 static __aicore__ inline void InitUbZero4Group(Intf *self)
 {
     // Set ndVecBuf to zero.

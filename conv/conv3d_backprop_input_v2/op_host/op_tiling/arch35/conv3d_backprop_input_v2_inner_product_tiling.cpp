@@ -57,6 +57,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetLargeHkWkTilingMode()
         runInfo_.backprop_pad_u <= PAD_DIM_UP && runInfo_.backprop_pad_d <= PAD_DIM_UP &&
         runInfo_.dilation_h <= PAD_DIM_UP && runInfo_.dilation_w <= PAD_DIM_UP) {
         tilingRunInfo_.tilingHkWkMode = NO_TILING_HWK;
+        enableSplitHkWk_ = false;
         return ge::GRAPH_SUCCESS;
     }
 
@@ -71,11 +72,13 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetLargeHkWkTilingMode()
         tilingRunInfo_.lenHkWkC0 = runInfo_.kernel_w * tilingRunInfo_.k0;
         // kernel_h是单独的循环，不算在L0的K值上
         tilingRunInfo_.kValue = runInfo_.kernel_w * runInfo_.dedy_cout1_g * tilingRunInfo_.k0;
+        enableSplitHkWk_ = true;
     } else {
         tilingRunInfo_.tilingHkWkMode = TILING_HK_WK;
         tilingRunInfo_.lenHkWkC0 = tilingRunInfo_.k0;
         // kernel_h kernel_w是单独的循环，不算在L0的K值上
         tilingRunInfo_.kValue = runInfo_.dedy_cout1_g * tilingRunInfo_.k0;
+        enableSplitHkWk_ = true;
     }
 
     return ge::GRAPH_SUCCESS;
@@ -395,6 +398,7 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(
         dxt.initOutputFlag = runInfo_.initOutputFlag;
     }
     dxt.isBiasFullLoad = l1Params.isBiasFullLoad;
+    dxt.enableSplitHkWk = enableSplitHkWk_ ? 1 : 0;
 }
 
 void Conv3DDXV2InnerProductTiling::SetTilingData(
@@ -468,6 +472,28 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
         workspaces[0] += usrSpaceSizeForVecTrans;
         OP_LOGD(
             opName_, "Enable vector transpose weight matrix before cube, usrSpaceSize = %ld", usrSpaceSizeForVecTrans);
+    }
+
+    // 切分 Hk/HkWk 场景的 workspace 计算
+    if (enableSplitHkWk_ && !tilingRunInfo_.enableVecTransFlag) {
+        // 计算 Hk/Wk 迭代次数
+        uint64_t hkWkIterCnt = 1;
+        if (tilingRunInfo_.tilingHkWkMode == TILING_HK) {
+            hkWkIterCnt = runInfo_.kernel_h;
+        } else if (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK) {
+            hkWkIterCnt = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
+        }
+        
+        // workspace 格式: [coreNum][hkWkIterCnt][singleCoreM/baseM][singleCoreCin/baseN][baseM][baseN]
+        uint64_t singleCoreMAlignBaseM = Ops::Base::CeilAlign(
+            tilingRunInfo_.mValue, static_cast<uint64_t>(tilingRunInfo_.m0));
+        uint64_t singleCoreCinAlignBaseN = Ops::Base::CeilAlign(
+            tilingRunInfo_.nValue, static_cast<uint64_t>(tilingRunInfo_.n0));
+        uint64_t singleCoreWorkspaceSize = singleCoreMAlignBaseM * singleCoreCinAlignBaseN;
+        usrSpaceSizeForSplitHkWk_ = tilingData_.params.coreNum * hkWkIterCnt * singleCoreWorkspaceSize * sizeof(float);
+        workspaces[0] += usrSpaceSizeForSplitHkWk_;
+        OP_LOGD(opName_, "Enable split HkWk, usrSpaceSize = %lu, hkWkIterCnt = %lu", 
+                usrSpaceSizeForSplitHkWk_, hkWkIterCnt);
     }
 
     return ge::GRAPH_SUCCESS;

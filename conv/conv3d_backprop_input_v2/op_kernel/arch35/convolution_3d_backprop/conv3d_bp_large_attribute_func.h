@@ -59,6 +59,22 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf *self, LocalTensor<typen
     uint32_t woExpand = (self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW + 1;
     int32_t woStartIdx = (self->ctx.curMStartIdx_ + self->ctx.curML0Idx_ * self->ctx.tiling_->baseM) % self->ctx.tiling_->wi; // M循环的起始Wi位置
     uint32_t curMStartPt = self->ctx.load3d_.mStartPt;
+    
+    // 计算总的 Hk/Wk 迭代次数用于初始化
+    if (self->ctx.enableSplitHkWk_ && self->ctx.curDkIdx_ == 0) {
+        // 只在第一次 Dk 迭代时计算总次数
+        uint32_t totalIter = 0;
+        for (uint64_t hkIdx = 0; hkIdx < self->ctx.tiling_->hk; hkIdx++) {
+            int64_t wkIter = self->ctx.tiling_->wk;
+            if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
+                wkIter = 1;
+            }
+            totalIter += wkIter;
+        }
+        self->ctx.totalHkWkIterCnt_ = totalIter;
+    }
+    
+    uint32_t hkWkIterIdx = 0;  // Hk/Wk 迭代计数器
     for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_; curInnerKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curInnerKdIdx++) {
         if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
             self->ctx.groupIterIdx_ = 0;
@@ -94,8 +110,14 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf *self, LocalTensor<typen
                 if (!ComputeForWkLoop<Intf>(self, kwDilation, woExpand, woStartIdx, curWkIdx)) {
                     continue;
                 }
+                // 设置当前 Hk/Wk 迭代状态
+                if (self->ctx.enableSplitHkWk_) {
+                    self->ctx.curHkWkIterIdx_ = hkWkIterIdx;
+                    self->ctx.isLastHkWkIter_ = (hkWkIterIdx == self->ctx.totalHkWkIterCnt_ - 1);
+                }
                 ComputeForKIter<Intf>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDHWk, l0PingPongFlag);
                 isFirstDHWk = false;
+                hkWkIterIdx++;
             }
             self->ctx.curHoIdx_ -= self->ctx.tiling_->dilationH; //计算一行Hk后需更新curHoIdx，且需要跳过空洞部分
         }

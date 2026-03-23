@@ -402,6 +402,17 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(Intf *self, const GlobalTensor<
             singleCoreMAlignBaseM + self->ctx.curNL0Idx_ * self->ctx.tiling_->baseN *
             singleCoreMAlignBaseM + self->ctx.curML0Idx_ * self->ctx.tiling_->baseN *
             self->ctx.tiling_->baseM + GetBlockIdx() * singleCoreWorkspaceSize;
+    } else if (self->ctx.enableSplitHkWk_) {
+        // workspace格式: [coreNum][hkWkIterCnt][singleCoreMAlignBaseM][singleCoreCinAlignBaseN]
+        fixPipeParams.dstStride = self->ctx.baseUseM_;
+        uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
+        uint64_t singleCoreMAlignBaseM = AlignUp(self->ctx.tiling_->singleCoreM, self->ctx.tiling_->baseM);
+        uint64_t singleCoreWorkspaceSize = singleCoreMAlignBaseM * singleCoreCinAlignBaseN;
+        uint64_t coreWorkspaceSize = self->ctx.totalHkWkIterCnt_ * singleCoreWorkspaceSize;
+        dstOffset = GetBlockIdx() * coreWorkspaceSize + 
+            self->ctx.curHkWkIterIdx_ * singleCoreWorkspaceSize +
+            self->ctx.curNL0Idx_ * self->ctx.tiling_->baseN * singleCoreMAlignBaseM + 
+            self->ctx.curML0Idx_ * self->ctx.tiling_->baseN * self->ctx.tiling_->baseM;
     } else {
         // loop2_dst_stride, element, c
         fixPipeParams.dstStride = self->ctx.diHiWi_; // dst N stride, loop2_dst_stride (unit: element)
@@ -410,9 +421,11 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(Intf *self, const GlobalTensor<
             static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM; // hi&wi offset
     }
     if constexpr(std::is_same<typename Intf::DstT, bfloat16_t>::value) {
-        fixPipeParams.quantPre = self->ctx.enableSplitDk_ ? QuantMode_t::NoQuant : QuantMode_t::F322BF16;
+        fixPipeParams.quantPre = (self->ctx.enableSplitDk_ || self->ctx.enableSplitHkWk_) ? 
+            QuantMode_t::NoQuant : QuantMode_t::F322BF16;
     } else if constexpr(std::is_same<typename Intf::DstT, half>::value) {
-        fixPipeParams.quantPre = self->ctx.enableSplitDk_ ? QuantMode_t::NoQuant : QuantMode_t::F322F16;
+        fixPipeParams.quantPre = (self->ctx.enableSplitDk_ || self->ctx.enableSplitHkWk_) ? 
+            QuantMode_t::NoQuant : QuantMode_t::F322F16;
     } else if constexpr(std::is_same<typename Intf::DstT, hifloat8_t>::value) {
         fixPipeParams.quantPre = QuantMode_t::QF322HIF8_PRE; // Half to Away Round
         fixPipeParams.deqScalar = DQ_SCALAR_ONE;
@@ -420,7 +433,7 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(Intf *self, const GlobalTensor<
         fixPipeParams.quantPre = QuantMode_t::QF322FP8_PRE;
         fixPipeParams.deqScalar = DQ_SCALAR_ONE;
     }
-    if (self->ctx.enableSplitDk_) {
+    if (self->ctx.enableSplitDk_ || self->ctx.enableSplitHkWk_) {
         Fixpipe<float, float, CFG_COLUMN_MAJOR>(self->ctx.l0cOutGm_[dstOffset],
             useC1Buf, fixPipeParams);
     } else {
@@ -670,6 +683,12 @@ static __aicore__ inline void LoadL0c2Gm(Intf *self, const GlobalTensor<typename
                 (self->ctx.curDinIdx_ + self->ctx.tiling_->padFront - self->ctx.tiling_->dout + 1 != self->ctx.curDkIdx_);
             if (enAtomic == 1) {
                 SetAtomicAdd<float>();
+            }
+        } else if (self->ctx.enableSplitHkWk_) {
+            // 切分 Hk/HkWk 场景：第一次迭代不累加，后续迭代累加
+            if (self->ctx.curHkWkIterIdx_ > 0) {
+                SetAtomicAdd<float>();
+                enAtomic = 1;
             }
         }
     }
