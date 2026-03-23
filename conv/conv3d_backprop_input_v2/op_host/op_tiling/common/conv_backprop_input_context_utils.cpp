@@ -1917,10 +1917,32 @@ bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
     return true;
 }
 
+int32_t CalFmapH(const int32_t& mL1Size, bool isL1SplitHk)
+{
+    int32_t hiCal;
+    if (mL1Size % runInfo_.dedx_w == 0 || runInfo_.dedx_w % mL1Size == 0) {
+        hiCal = Ops::Base::CeilDiv(mL1Size, runInfo_.dedx_w);
+    } else if (mL1Size > runInfo_.dedx_w) {
+        hiCal = mL1Size / runInfo_.dedx_w + FMAP_H_NUM;
+    } else {
+        hiCal = FMAP_H_NUM;
+    }
+    // L1不加载完整地HK时，此时只加载hk=1地数据，因此无需dilation膨胀
+    int32_t khDilation = isL1SplitHk ? 1 : (runInfo_.kernel_h - 1) * runInfo_.dilation_h + 1;
+    int32_t hoCal = (hiCal - 1) + khDilation;
+    int64_t hoExpand = static_cast<int64_t>(runInfo_.dedy_h - 1) * runInfo_.stride_h + 1;
+    return static_cast<int32_t>(std::min(static_cast<int64_t>(hoCal), hoExpand));
+}
+
 bool IsTilingHkWk(Conv3dBpInputV2RunInfo &runInfoV2)
 {
+    constexpr int32_t BLOCK_CUBE = 16;
+    constexpr uint32_t MAX_BASE_MN = 1024;
     uint32_t dtypeByteL0a_ = runInfoV2.a_dtype_bytes;
     uint32_t dtypeByteL0b_ = runInfoV2.b_dtype_bytes;
+
+    uint32_t blockSize_ = BYTE_BLOCK / dtypeByteL0b_;
+
     int64_t bpPadRight = runInfoV2.dedx_w - (static_cast<int64_t>(runInfoV2.dedy_w - 1) * runInfoV2.stride_w + 1) +
         (runInfoV2.kernel_w - 1) * runInfoV2.dilation_w - runInfoV2.backprop_pad_l;
     uint32_t minBaseN = BLOCK_CUBE;
@@ -1928,12 +1950,12 @@ bool IsTilingHkWk(Conv3dBpInputV2RunInfo &runInfoV2)
     int32_t curHo = CalFmapH(minBaseM);
     uint64_t minA1Size = static_cast<uint64_t>(dtypeByteL0a_) * curHo *
         runInfoV2.dedy_w * runInfoV2.stride_w * blockSize_;
+    uint64_t lenHkWkC0 = runInfoV2.kernel_h * runInfoV2.kernel_w * blockSize_;    
     uint64_t minB1Size = static_cast<uint64_t>(dtypeByteL0b_) * tilingRunInfo_.lenHkWkC0 * minBaseN;
     if ((minA1Size + minB1Size) <= platformInfo_.l1_size &&
         runInfoV2.backprop_pad_l <= PAD_DIM_UP && bpPadRight <= PAD_DIM_UP &&
         runInfoV2.backprop_pad_u <= PAD_DIM_UP && runInfoV2.backprop_pad_d <= PAD_DIM_UP &&
         runInfoV2.dilation_h <= PAD_DIM_UP && runInfoV2.dilation_w <= PAD_DIM_UP) {
-        tilingRunInfo_.tilingHkWkMode = NO_TILING_HWK;
         return false;
     }
 
