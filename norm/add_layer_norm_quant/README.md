@@ -235,6 +235,7 @@
     </tr>
   </tbody></table>
 
+- Kirin X90/Kirin 9030处理器系列产品：不支持BFLOAT16。
 ## 约束说明
 
 无
@@ -245,5 +246,3 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | - | 通过[aclnnAddLayerNormQuant](docs/aclnnAddLayerNormQuant.md)接口方式调用AddLayerNormQuant算子。 |
 | 图模式 | [test_geir_add_layer_norm_quant](examples/test_geir_add_layer_norm_quant.cpp)  | 通过[算子IR](op_graph/add_layer_norm_quant_proto.h)构图方式调用AddLayerNormQuant算子。         |
-
-<!--[test_geir_add_layer_norm_quant](examples/test_geir_add_layer_norm_quant.cpp)-->

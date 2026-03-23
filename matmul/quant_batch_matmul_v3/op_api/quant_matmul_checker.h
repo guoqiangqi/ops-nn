@@ -19,7 +19,6 @@
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
 
-using namespace op;
 using TupleInput = std::tuple<const aclTensor *, const aclTensor *>;
 using TupleQuant = std::tuple<const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *,
                               const aclTensor *, const aclTensor *, const aclTensor *, const int64_t &, const int64_t &>;
@@ -29,8 +28,8 @@ namespace op {
 class QuantMatmulChecker {
 public:
     QuantMatmulChecker(const TupleInput &inputTensors, const TupleQuant &quantTensors,
-                       const TupleAttr &boolsTrans, const aclTensor *out)
-     : inputTensors_(inputTensors), quantTensors_(quantTensors), boolsTrans_(boolsTrans), out_(out) {}
+                       const TupleAttr &boolsTrans, const aclTensor *out, const bool isWeightNz = false)
+     : inputTensors_(inputTensors), quantTensors_(quantTensors), boolsTrans_(boolsTrans), out_(out), isWeightNz_(isWeightNz) {}
 
     ~QuantMatmulChecker() = default;
     void Init();
@@ -53,6 +52,7 @@ private:
     bool CheckOnlyL0c2outPertoken() const;
     bool CheckL0c2outAndL0c2ubPertensorPerchannel() const;
     bool CheckL0c2outPertensorPerchannel() const;
+    bool CheckOnlyL0c2ubPertoken() const;
     bool CheckFormat() const;
     bool CheckShape() const;
     bool CheckScaleDimRange() const;
@@ -74,13 +74,14 @@ private:
     std::string GetX1ScaleName() const;
     std::string GetX2ScaleName() const;
     std::string GetX2OffsetName() const;
-    bool ReCalcGroupSize(uint64_t inputSize, uint64_t scaleSize, uint64_t &groupSize, const char *dimensionName);
+    bool ReCalcGroupSize(int64_t inputSize, int64_t scaleSize, uint64_t &groupSize, const char *dimensionName) const;
 
 public:
     const TupleInput inputTensors_;
     const TupleQuant quantTensors_;
     const TupleAttr boolsTrans_;
     const aclTensor *out_ = nullptr;
+    const bool isWeightNz_;
 
 private:
     const aclTensor *x1_ = nullptr;

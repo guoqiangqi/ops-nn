@@ -29,10 +29,10 @@ aclnnStatus aclnnAdaptiveAvgPool2dBackwardGetWorkspaceSize(
 ```
 ```Cpp
 aclnnStatus aclnnAdaptiveAvgPool2dBackward(
-  void          *workspace,
-  uint64_t       workspaceSize,
-  aclOpExecutor *executor,
-  aclrtStream    stream)
+  void              *workspace,
+  uint64_t          workspaceSize,
+  aclOpExecutor     *executor,
+  const aclrtStream stream)
 ```
 ## aclnnAdaptiveAvgPool2dBackwardGetWorkspaceSize
 - **参数说明：**
@@ -141,9 +141,6 @@ aclnnStatus aclnnAdaptiveAvgPool2dBackward(
       </tr>
       <tr>
         <td>gradOutput和self数据类型不一致。</td>
-      </tr>
-      <tr>
-        <td>gradOutput和self维度不一致。</td>
       </tr>
       <tr>
         <td>gradOutput和self维度不一致。</td>

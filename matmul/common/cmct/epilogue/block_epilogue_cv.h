@@ -15,8 +15,12 @@
 
 #ifndef EPILOGUE_BLOCK_EPILOGUE_CV_H
 #define EPILOGUE_BLOCK_EPILOGUE_CV_H
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3101)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
+#else
+#include "kernel_operator.h"
+#endif
 #include "../utils/common_utils.h"
 #include "../utils/device_utils.h"
 #include "fusion/default_fusion_op.h"
@@ -75,7 +79,7 @@ public:
         problemShape_ = problemShape;
     }
 
-    __aicore__ inline void Run(BlockShape const& blockShape, int64_t dstOffset)
+    __aicore__ inline void Run(BlockShape const& blockShape, int64_t dstOffset, int64_t flagId = 5)
     {   
         // 默认1-2不再基于splitM区分, aiv 0~1分别搬运blockShapeM/2
         int64_t blockShapeM = Get<0>(blockShape);
@@ -89,19 +93,30 @@ public:
 
         // 一次计算最多取Min(baseM/2 * baseN, stageSize_)
         int64_t stageSize = AscendC::Std::min(stageSize_, inputSize) / blockShapeNAlign * blockShapeNAlign;
-        ASCENDC_ASSERT(stageSize > 0, {
-            KERNEL_LOG(KERNEL_EORROR, "stageSize size limit %ld, %ld, %ld!", stageSize_, blockShapeM, blockShapeN);
-        });
+        // m轴为1场景第二个vec直接返回
+        if (stageSize <= 0) {
+            AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(flagId);
+            return;
+        }
         int64_t loop = 0;
         int64_t stageOffset = 0;
         int64_t N = Get<MNK_N>(problemShape_);
+        int64_t M = Get<MNK_M>(problemShape_);
         while (stageOffset < inputSize) {
             int64_t offset = dstOffset + loop * stageSize / blockShapeNAlign * N;
             // aiv1需要多偏移aiv0所处理的数据
             offset += AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
             stageSize = AscendC::Std::min(stageSize, inputSize - stageOffset);
-            // do add or mul in ub: x3 + cLocal_[stageOffset] -> cLocal_
-            fusionOp_(offset, stageSize / blockShapeNAlign, blockShapeN, N, stageSize, stageOffset);
+            // Do add or mul in ub: x3 + cLocal_[stageOffset] -> cLocal_  in stage 1
+            fusionOp_(offset, stageSize / blockShapeNAlign, blockShapeN, N, M, blockShapeNAlign,
+                stageSize, stageOffset, 1);
+            if (stageOffset + stageSize >= inputSize) {
+                // Notify aic
+                AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(flagId);
+            }
+            // CopyOut in stage 2
+            fusionOp_(offset, stageSize / blockShapeNAlign, blockShapeN, N, M, blockShapeNAlign,
+                stageSize, stageOffset, 2);
             stageOffset += stageSize;
             loop++;
         }
@@ -113,9 +128,9 @@ public:
         return cLocal_;
     }
 
-    __aicore__ inline void operator()(BlockShape const& blockShape, int64_t dstOffset = 0)
+    __aicore__ inline void operator()(BlockShape const& blockShape, int64_t dstOffset = 0, int64_t flagId = 5)
     {
-        Run(blockShape, dstOffset);
+        Run(blockShape, dstOffset, flagId);
         return;
     }
 

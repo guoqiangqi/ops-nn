@@ -13,12 +13,12 @@
  * \brief
  */
  
+#ifndef OPS_CONV_OP_TILING_CONV3D_V2_BASE_TILINGKEY_H
+#define OPS_CONV_OP_TILING_CONV3D_V2_BASE_TILINGKEY_H
+ 
 #include "conv/common/op_host/op_tiling/arch35/conv_template_utils.h"
 #include "conv/conv3d_v2/op_host/op_tiling/arch35/conv3d_v2_tiling.h"
 #include "conv/conv3d_v2/op_kernel/conv3d_v2_tiling_data.h"
- 
-#ifndef OPS_CONV_OP_TILING_CONV3D_V2_BASE_TILINGKEY_H
-#define OPS_CONV_OP_TILING_CONV3D_V2_BASE_TILINGKEY_H
  
 namespace optiling {
 namespace conv_ops_tiling {
@@ -27,9 +27,9 @@ class __attribute__((visibility("default"))) Conv3dV2BaseTilingKey {
 public:
     Conv3dV2BaseTilingKey(Ops::NN::Conv3dV2::Conv3DV2TilingData& tilingData,
     ConvAscendcTilingFlag& flagInfo, ConvAscendcDescInfo& descInfo, ConvAscendcShapesInfo& shapeInfo,
-    BlockDimRes& blockDimRes, ConvOpsConstParams& convOpsConstParams) : 
+    NumBlocksRes& numBlocksRes, ConvOpsConstParams& convOpsConstParams) : 
     tilingData_(tilingData), flagInfo_(flagInfo), descInfo_(descInfo), shapeInfo_(shapeInfo), 
-    blockDimRes_(blockDimRes), convOpsConstParams_(convOpsConstParams) {};
+    numBlocksRes_(numBlocksRes), convOpsConstParams_(convOpsConstParams) {};
  
     ~Conv3dV2BaseTilingKey() {};
  
@@ -50,7 +50,7 @@ private:
     ConvAscendcTilingFlag flagInfo_;
     ConvAscendcDescInfo descInfo_;
     ConvAscendcShapesInfo shapeInfo_;
-    BlockDimRes blockDimRes_;
+    NumBlocksRes numBlocksRes_;
     ConvOpsConstParams convOpsConstParams_;
 };
  

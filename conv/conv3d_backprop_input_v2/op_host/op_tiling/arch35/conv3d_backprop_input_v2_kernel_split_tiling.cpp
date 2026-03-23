@@ -20,8 +20,8 @@
 #include <util/math_util.h>
 #include <register/op_impl_registry.h>
 #include <graph/utils/type_utils.h>
-#include "tiling_base/tiling_templates_registry.h"
-#include "tiling_base/tiling_key.h"
+#include "op_host/tiling_templates_registry.h"
+#include "op_host/tiling_key.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h"
 
@@ -179,7 +179,9 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
                              (runInfo_.dedx_w <= BLOCK_CUBE && kernelSplitPara_.splitHiWi <= BASIC_BLOCK_SIZE_256))) {
         return false; // wi 大于10小于16时，需要M方向足够大, 才能体现kernel拆分的优势
     }
-
+    if (kSCoutFullLoad_ && runInfo_.dedx_w <= TWO_U32) {
+        return false; //全载时wi小于等于2性能不佳，且易触发问题
+    } 
     return true;
 }
 

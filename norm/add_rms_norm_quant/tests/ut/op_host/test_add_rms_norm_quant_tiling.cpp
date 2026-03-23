@@ -354,7 +354,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_tiling_003)
     //dlog_setlevel(0, 3, 0);
 }
 
-TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1170_no_cut)
+TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1172)
 {
     //dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{2, 1, 256}, {2, 1, 256}};
@@ -369,7 +369,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1170_no_cut)
     gert::StorageShape out_shape_y = {{2, 1, 256}, {2, 1, 256}};
     gert::StorageShape out_shape_x = {{2, 1, 256}, {2, 1, 256}};
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
      "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -465,7 +465,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1170_no_cut)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 1170);
+    ASSERT_EQ(tiling_key, 1172);
     //dlog_setlevel(0, 3, 0);
 }
 
@@ -484,7 +484,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1170_cut_m)
     gert::StorageShape out_shape_y = {{12, 2048, 6656}, {12, 2048, 6656}};
     gert::StorageShape out_shape_x = {{12, 2048, 6656}, {12, 2048, 6656}};
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
      "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -599,7 +599,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1171_cut_n)
     gert::StorageShape out_shape_y = {{2, 1, 20480}, {2, 1, 20480}};
     gert::StorageShape out_shape_x = {{2, 1, 20480}, {2, 1, 20480}};
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
      "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -725,7 +725,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_shape_check_failed)
     gert::StorageShape out_shape_y = {{2, 1, 20480}, {2, 1, 20480}};
     gert::StorageShape out_shape_x = {{2, 1, 20480}, {2, 1, 20480}};
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
      "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -822,7 +822,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_shape_check_failed)
     //dlog_setlevel(0, 3, 0);
 }
 
-TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1170_no_cut_hifloat8)
+TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1172_hifloat8)
 {
     //dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{2, 1, 256}, {2, 1, 256}};
@@ -837,7 +837,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1170_no_cut_hifloat8)
     gert::StorageShape out_shape_y = {{2, 1, 256}, {2, 1, 256}};
     gert::StorageShape out_shape_x = {{2, 1, 256}, {2, 1, 256}};
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
      "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -934,7 +934,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1170_no_cut_hifloat8)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 1170);
+    ASSERT_EQ(tiling_key, 1172);
     //dlog_setlevel(0, 3, 0);
 }
 
@@ -953,7 +953,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1170_cut_m_hifloat8)
     gert::StorageShape out_shape_y = {{12, 2048, 6656}, {12, 2048, 6656}};
     gert::StorageShape out_shape_x = {{12, 2048, 6656}, {12, 2048, 6656}};
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
      "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -1069,7 +1069,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1171_cut_n_hifloat8)
     gert::StorageShape out_shape_y = {{2, 1, 20480}, {2, 1, 20480}};
     gert::StorageShape out_shape_x = {{2, 1, 20480}, {2, 1, 20480}};
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
      "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -1196,7 +1196,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_shape_check_failed_hif
     gert::StorageShape out_shape_y = {{2, 1, 20480}, {2, 1, 20480}};
     gert::StorageShape out_shape_x = {{2, 1, 20480}, {2, 1, 20480}};
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
      "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -1294,7 +1294,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_shape_check_failed_hif
     //dlog_setlevel(0, 3, 0);
 }
 
-TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1170_no_cut_float8_e5m2)
+TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1172_float8_e5m2)
 {
     //dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{2, 1, 256}, {2, 1, 256}};
@@ -1309,7 +1309,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1170_no_cut_float8_e5m
     gert::StorageShape out_shape_y = {{2, 1, 256}, {2, 1, 256}};
     gert::StorageShape out_shape_x = {{2, 1, 256}, {2, 1, 256}};
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
      "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -1406,7 +1406,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1170_no_cut_float8_e5m
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 1170);
+    ASSERT_EQ(tiling_key, 1172);
     //dlog_setlevel(0, 3, 0);
 }
 
@@ -1425,7 +1425,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1170_cut_m_float8_e5m2
     gert::StorageShape out_shape_y = {{12, 2048, 6656}, {12, 2048, 6656}};
     gert::StorageShape out_shape_x = {{12, 2048, 6656}, {12, 2048, 6656}};
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
      "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -1541,7 +1541,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1171_cut_n_float8_e5m2
     gert::StorageShape out_shape_y = {{2, 1, 20480}, {2, 1, 20480}};
     gert::StorageShape out_shape_x = {{2, 1, 20480}, {2, 1, 20480}};
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
      "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -1668,7 +1668,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_shape_check_failed_flo
     gert::StorageShape out_shape_y = {{2, 1, 20480}, {2, 1, 20480}};
     gert::StorageShape out_shape_x = {{2, 1, 20480}, {2, 1, 20480}};
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
      "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -1766,7 +1766,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_shape_check_failed_flo
     //dlog_setlevel(0, 3, 0);
 }
 
-TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1170_no_cut_float8_e4m3fn)
+TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1172_float8_e4m3fn)
 {
     //dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{2, 1, 256}, {2, 1, 256}};
@@ -1781,7 +1781,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1170_no_cut_float8_e4m
     gert::StorageShape out_shape_y = {{2, 1, 256}, {2, 1, 256}};
     gert::StorageShape out_shape_x = {{2, 1, 256}, {2, 1, 256}};
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
      "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -1877,7 +1877,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1170_no_cut_float8_e4m
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 1170);
+    ASSERT_EQ(tiling_key, 1172);
     //dlog_setlevel(0, 3, 0);
 }
 
@@ -1896,7 +1896,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1170_cut_m_float8_e4m3
     gert::StorageShape out_shape_y = {{12, 2048, 6656}, {12, 2048, 6656}};
     gert::StorageShape out_shape_x = {{12, 2048, 6656}, {12, 2048, 6656}};
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
      "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -2012,7 +2012,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_1171_cut_n_float8_e4m3
     gert::StorageShape out_shape_y = {{2, 1, 20480}, {2, 1, 20480}};
     gert::StorageShape out_shape_x = {{2, 1, 20480}, {2, 1, 20480}};
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
      "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -2139,7 +2139,7 @@ TEST_F(AddRmsNormQuantTiling, add_rms_norm_regbase_tiling_shape_check_failed_flo
     gert::StorageShape out_shape_y = {{2, 1, 20480}, {2, 1, 20480}};
     gert::StorageShape out_shape_x = {{2, 1, 20480}, {2, 1, 20480}};
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
      "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",

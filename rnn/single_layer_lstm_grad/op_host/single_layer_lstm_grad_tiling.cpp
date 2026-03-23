@@ -16,8 +16,8 @@
 #include "single_layer_lstm_grad_tiling.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
-#include "tiling_base/tiling_base.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_base.h"
+#include "op_host/tiling_templates_registry.h"
 #include "util/math_util.h"
 #include "tiling/tiling_api.h"
 #include "error_util.h"
@@ -726,7 +726,7 @@ static ge::graphStatus TilingFunc4SingleLayerLstmGrad(gert::TilingContext* conte
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus TilingPrepareForSingleLayerLstmGrad(gert::TilingParseContext *context)
+ge::graphStatus TilingPrepareForSingleLayerLstmGrad([[maybe_unused]] gert::TilingParseContext *context)
 {
   return ge::GRAPH_SUCCESS;
 }

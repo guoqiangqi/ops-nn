@@ -24,7 +24,7 @@
 #include "util/math_util.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
-#include "common/inc/error_util.h"
+#include "error_util.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "error_util.h"
@@ -49,6 +49,7 @@ inline bool IsNotEmptyShape(const gert::StorageShape* storageShape)
 inline bool IsFormatNZ(ge::Format format)
 {
     return format == ge::FORMAT_FRACTAL_NZ || format == ge::FORMAT_FRACTAL_NZ_C0_4;
+
 }
 
 void QuantBatchMatmulV4TilingBase::InitCompileInfo()
@@ -248,16 +249,16 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeDtype()
             ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str()),
         return false);
     // check x2 dtype
-    OP_TILING_CHECK(inputParams_.bDtype != ge::DT_FLOAT4_E2M1 && inputParams_.bDtype != ge::DT_FLOAT4_E1M2,
+    OP_TILING_CHECK(inputParams_.bDtype != ge::DT_FLOAT4_E2M1,
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-            "Unsupported data type [%s] for X2. Only DT_FLOAT4_E2M1 and DT_FLOAT4_E1M2 are supported.",
+            "Unsupported data type [%s] for X2. Only DT_FLOAT4_E2M1 is supported.",
             ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
         return false);
     OP_TILING_CHECK(
         inputParams_.antiQuantType == QuantType::PER_GROUP && inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ &&
         inputParams_.bDtype != ge::DT_FLOAT4_E2M1,
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-            "Unsupported data type [%s] for X2. Only DT_FLOAT4_E2M1 are supported for per_group and NZ format.",
+            "Unsupported data type [%s] for X2. Only DT_FLOAT4_E2M1 is supported for per_group and NZ format.",
             ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
         return false);
     // check y dtype
@@ -549,12 +550,16 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX1ScaleShape(const gert::StorageShape*
                 VALID_X1_SCALE_DIM_NUM,
                 x1ScaleShapeDimNum),
             return false);
-        OP_TILING_CHECK(x1ScaleStorageShape.GetDim(0) != static_cast<int64_t>(inputParams_.mSize) ||
-                            x1ScaleStorageShape.GetDim(1) != static_cast<int64_t>(inputParams_.kSize / GROUP_ALIGN_SIZE),
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                "Expected shape of X1 scale to be [%lu, %lu], but actual shape is %s.",
-                inputParams_.mSize, inputParams_.kSize / GROUP_ALIGN_SIZE,
-                Ops::Base::ToString(x1ScaleStorageShape).c_str()), return false);
+        // x1ScaleStorageShape (m, k / GROUP_ALIGN_SIZE / 2, 2)
+        OP_TILING_CHECK(
+            x1ScaleStorageShape.GetDim(0) != static_cast<int64_t>(inputParams_.mSize) ||
+                x1ScaleStorageShape.GetDim(1) != static_cast<int64_t>(inputParams_.kSize) / (GROUP_ALIGN_SIZE * 2) ||
+                x1ScaleStorageShape.GetDim(2) != 2UL,
+            VECTOR_INNER_ERR_REPORT_TILIING(
+                inputParams_.opName, "Expected shape of X1 scale to be [%lu, %lu, 2], but actual shape is %s.",
+                inputParams_.mSize, inputParams_.kSize / (GROUP_ALIGN_SIZE * 2),
+                Ops::Base::ToString(x1ScaleStorageShape).c_str()),
+            return false);
     }
     return true;
 }
@@ -598,12 +603,16 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScaleShape(const gert::StorageShape*
             VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
                 "Expected dimension of X2 scale to be %lu, but actual dimension is %lu.",
                 VALID_X2_SCALE_DIM_NUM, x2ScaleShapeDimNum), return false);
-        OP_TILING_CHECK(x2ScaleStorageShape.GetDim(0) != static_cast<int64_t>(inputParams_.nSize) ||
-                            x2ScaleStorageShape.GetDim(1) != static_cast<int64_t>(inputParams_.kSize) / GROUP_ALIGN_SIZE,
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                "Expected shape of X2 scale to be [%lu, %lu], but actual shape is %s.",
-                inputParams_.nSize, inputParams_.kSize / GROUP_ALIGN_SIZE,
-                Ops::Base::ToString(x2ScaleStorageShape).c_str()), return false);
+        // x2ScaleStorageShape: (n, k / GROUP_ALIGN_SIZE / 2, 2)
+        OP_TILING_CHECK(
+            x2ScaleStorageShape.GetDim(0) != static_cast<int64_t>(inputParams_.nSize) ||
+                x2ScaleStorageShape.GetDim(1) != static_cast<int64_t>(inputParams_.kSize) / (GROUP_ALIGN_SIZE * 2) ||
+                x2ScaleStorageShape.GetDim(2) != 2,
+            VECTOR_INNER_ERR_REPORT_TILIING(
+                inputParams_.opName, "Expected shape of X2 scale to be [%lu, %lu, 2], but actual shape is %s.",
+                inputParams_.nSize, inputParams_.kSize / (GROUP_ALIGN_SIZE * 2),
+                Ops::Base::ToString(x2ScaleStorageShape).c_str()),
+            return false);
     } else if (inputParams_.groupSize > 0) {
         return AnalyzeX2ScalePerGroupShape(x2ScaleShape);
     } else if (x2ScaleShapeSize == 1) {

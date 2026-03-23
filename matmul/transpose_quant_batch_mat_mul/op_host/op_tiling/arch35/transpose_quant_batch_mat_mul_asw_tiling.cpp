@@ -16,14 +16,15 @@
 #include "transpose_quant_batch_mat_mul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "transpose_quant_batch_mat_mul_tiling_strategy.h"
-#include "tiling_base/tiling_key.h"
+#include "op_host/tiling_key.h"
 #include "../../../op_kernel/arch35/transpose_quant_batch_mat_mul_tiling_key.h"
+#include "matmul/common/op_host/math_util.h"
 
 using Ops::NN::MathUtil;
 namespace optiling {
 namespace transpose_quant_batch_mat_mul_advanced {
 using namespace strategy;
-MM_REGISTER_TILING_TEMPLATE(TransposeQuantBatchMatMul, TransposeQuantBatchMatMulAswTiling, ASCEND950, BASE);
+MM_REGISTER_TILING_TEMPLATE(TransposeQuantBatchMatMul, TransposeQuantBatchMatMulAswTiling, DAV_3510, BASE);
 
 ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
 {
@@ -43,13 +44,22 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+bool TransposeQuantBatchMatMulAswTiling::IsCapable()
+{
+    if (compileInfo_.aivNum != compileInfo_.aicNum * NUM_TWO) {
+        OP_LOGE(
+            args_.opName, "TransposeQuantBatchMatMul is only supported for aivNum == aicNum *2.aivNum:%llu,aicNum:%llu",
+            compileInfo_.aivNum, compileInfo_.aicNum);
+        return false;
+    }
+    return true;
+}
+
 void TransposeQuantBatchMatMulAswTiling::AdjustBasicBlock()
 {
     uint64_t baseMAlignNum = args_.isATrans ? L2_ALIGN_SIZE : CUBE_BLOCK;
     uint64_t baseNAlignNum = args_.isBTrans ? CUBE_BLOCK : L2_ALIGN_SIZE;
-    uint64_t baseKAlignNum = (args_.isATrans && ! args_.isBTrans) ?
-                                 BASIC_BLOCK_SIZE_32:
-                                 L2_ALIGN_SIZE;
+    uint64_t baseKAlignNum = (args_.isATrans && !args_.isBTrans) ? BASIC_BLOCK_SIZE_32 : L2_ALIGN_SIZE;
     uint64_t mMaxtile = MathUtil::CeilDivision(args_.mValue, baseMAlignNum);
     uint64_t nMaxtile = MathUtil::CeilDivision(args_.nValue, baseNAlignNum);
     uint64_t tempBaseM = runInfo_.baseM;
@@ -89,7 +99,8 @@ void TransposeQuantBatchMatMulAswTiling::AdjustBasicBlock()
             nCore = MathUtil::CeilDivision(args_.nValue, static_cast<uint64_t>(tempBaseN));
         }
         uint64_t kValueAlign = ops::CeilAlign(static_cast<uint64_t>(args_.kValue), baseKAlignNum);
-        uint64_t kValueMax = compileInfo_.l0ASize / DB_SIZE / std::max(tempBaseM, tempBaseN);
+        uint64_t kValueMax =
+            ops::FloorDiv(ops::FloorDiv(compileInfo_.l0ASize, DB_SIZE), std::max(tempBaseM, tempBaseN));
         if (kValueMax >= baseKAlignNum) {
             runInfo_.baseM = tempBaseM;
             runInfo_.baseN = tempBaseN;
