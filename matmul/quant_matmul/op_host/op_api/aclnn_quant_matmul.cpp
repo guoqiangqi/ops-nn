@@ -27,7 +27,6 @@
 #include "level0/dot.h"
 #include "level0/fill.h"
 #include "matmul/mat_mul_v3/op_host/op_api/matmul.h"
-// #include "matmul/quant_batch_matmul_v4/op_host/op_api/quant_matmul_common_check.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/transdata.h"
 #include "level0/unsqueeze.h"
@@ -451,7 +450,6 @@ aclnnStatus aclnnQuantMatmulGetWorkspaceSize(
     // CHECK_RET(TensorContiguousProcess(bias, biasTransposeValue, unique_executor.get()), ACLNN_ERR_INNER_NULLPTR);
 
     // 构建matmul计算图
-    // auto matmulOut = BuildQuantMatMulGraph(x1, x2, bias, deqScaleTensor, x1TransposeValue, x2TransposeValue, out, unique_executor.get());
     auto matmulOut = BuildQuantMatMulGraph(x1, x2, bias, deqScaleTensor, false, false, out, unique_executor.get());
     CHECK_RET(matmulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     if (matmulOut->IsEmpty()) {
