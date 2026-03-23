@@ -150,13 +150,13 @@ ge::graphStatus IndexPutWithSortV2SIMDTiling::DoOpTiling()
     }
     
     if (resUb >= MIN_UB_FOR_INDICES) {
-        indicesFactor_ = Ops::Base::FloorAlign(resUb / B2_SIZE, UB_BLOCK) / indicesTypeSize_;     // indices + pos    100   98
+        indicesFactor_ = Ops::Base::FloorAlign(resUb / static_cast<int64_t>(B2_SIZE), UB_BLOCK) / indicesTypeSize_;     // indices + pos    100   98
         ubFactor_ = Ops::Base::CeilAlign(nonIndexedDimSize_ * xCastDtypeSize_, UB_BLOCK) / xCastDtypeSize_; 
         colLoop_ = 1;
         ubTailFactor_ = nonIndexedDimSize_;
     } else {
         indicesFactor_ = MIN_UB_FOR_INDICES / B2_SIZE / indicesTypeSize_;
-        ubFactor_ = Ops::Base::FloorAlign((availableUb - MIN_UB_FOR_INDICES) / B2_SIZE, UB_BLOCK) / xCastDtypeSize_; 
+        ubFactor_ = Ops::Base::FloorAlign((availableUb - MIN_UB_FOR_INDICES) / static_cast<int64_t>(B2_SIZE), UB_BLOCK) / xCastDtypeSize_; 
         colLoop_ = (nonIndexedDimSize_ + ubFactor_ - 1 ) / ubFactor_;
         ubTailFactor_ = nonIndexedDimSize_ - (colLoop_ - 1) * ubFactor_;
     }
