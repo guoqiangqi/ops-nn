@@ -134,7 +134,7 @@ public:
             initGatherOffset.Init(offsetGmTensor, this->allUbLocal, hight, hightAlign);
             initGatherOffset.SetCoreNums(this->coreNums);
             initGatherOffset.ProcessTransposeForward();
-            // transposeVarTileForward.SetTransposeOffset(offsetGmTensor);
+            // transposeVarBatchForward.SetTransposeOffset(offsetGmTensor);
 
         } else if (this->xDim1 <= 128) {
             InitGatherOffset<V> initGatherOffset;
@@ -245,17 +245,7 @@ public:
             initGatherOffset.SetCoreNums(this->coreNums);
             initGatherOffset.ProcessTransposeBackward();
             // transposeVarTileForward.SetTransposeOffset(offsetGmTensor);
-            SyncAll();
-            if (GetBlockIdx() == 0) {
-                uint32_t multiple = BASE_TILE_SIZE / hightAlign;
-                uint32_t hightTileSize = BASE_TILE_SIZE * multiple;
-                for (uint32_t i = 0; i < hight; i++) {
-                    for (uint32_t j = 0; j < hightTileSize; j++) {
-                        PRINTF("%d ", offsetGmTensor.GetValue(i * hightTileSize + j));
-                    }
-                    PRINTF("\n");
-                }
-            }
+            
 
         } else if (this->xDim1 <= 128) {
             InitGatherOffset<V> initGatherOffset;
@@ -275,72 +265,60 @@ public:
             initGatherOffset.SetCoreNums(this->coreNums);
             initGatherOffset.ProcessTransposeForward();
             // transposeVarTileForward.SetTransposeOffset(offsetGmTensor);
-            SyncAll();
-            if (GetBlockIdx() == 0) {
-                uint32_t multiple = BASE_TILE_SIZE / weightAlign;
-                uint32_t weightTileSize = BASE_TILE_SIZE * multiple;
-                for (uint32_t i = 0; i < weightTileSize; i++) {
-                    for (uint32_t j = 0; j < weight; j++) {
-                        PRINTF("%d ", offsetGmTensor.GetValue(i * weight + j));
-                    }
-                    PRINTF("\n");
-                }
-            }
-
         }
 
-        // GlobalTensor<T> xSrcGm;
-        // GlobalTensor<U> indicesSrcGm;
-        // GlobalTensor<T> updatesSrcGm;
+        GlobalTensor<T> xSrcGm;
+        GlobalTensor<U> indicesSrcGm;
+        GlobalTensor<T> updatesSrcGm;
         
-        // for (uint32_t i = 0; i <= targetParts; i++) {
-        //     if (i == targetParts && extraBatch == 0) {
-        //         break;
-        //     }
-        //     uint32_t tileBatchSize = (i == targetParts ? extraBatch : partSize);
-        //     uint32_t tileStart = i * partSize;
+        for (uint32_t i = 0; i <= targetParts; i++) {
+            if (i == targetParts && extraBatch == 0) {
+                break;
+            }
+            uint32_t tileBatchSize = (i == targetParts ? extraBatch : partSize);
+            uint32_t tileStart = i * partSize;
 
-        //     uint32_t coreId = 0;
-        //     xSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->x) + tileStart * this->xDim1 * this->xDim0);
-        //     indicesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(this->indices) + tileStart * this->indicesDim1 * this->indicesDim0);
-        //     updatesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->updates) + tileStart * this->updatesDim1 * this->updatesDim0);
+            uint32_t coreId = 0;
+            xSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->x) + tileStart * this->xDim1 * this->xDim0);
+            indicesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(this->indices) + tileStart * this->indicesDim1 * this->indicesDim0);
+            updatesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->updates) + tileStart * this->updatesDim1 * this->updatesDim0);
             
-        //     transposeVarBatchForward.Init(xSrcGm, xDstGm, this->allUbLocal);
-        //     transposeVarBatchForward.SetCoreId(&coreId);
-        //     transposeVarBatchForward.SetShape(tileBatchSize, this->xDim0, this->xDim1);
-        //     transposeVarBatchForward.SetCoreNums(this->coreNums);
-        //     transposeVarBatchForward.Process();
+            transposeVarBatchForward.Init(xSrcGm, xDstGm, this->allUbLocal);
+            transposeVarBatchForward.SetCoreId(&coreId);
+            transposeVarBatchForward.SetShape(tileBatchSize, this->xDim0, this->xDim1);
+            transposeVarBatchForward.SetCoreNums(this->coreNums);
+            transposeVarBatchForward.Process();
             
-        //     if constexpr (!IsScalar) {
-        //         transposeUpdatesBatchForward.Init(updatesSrcGm, updatesDstGm, this->allUbLocal);
-        //         transposeUpdatesBatchForward.SetCoreId(&coreId);
-        //         transposeUpdatesBatchForward.SetShape(tileBatchSize, this->updatesDim0, this->updatesDim1);
-        //         transposeUpdatesBatchForward.SetCoreNums(this->coreNums);
-        //         transposeUpdatesBatchForward.Process();
-        //     } else {
-        //         updatesDstGm = this->updatesGm;
-        //     }
-        //     transposeIndicesBatchForward.Init(indicesSrcGm, indicesDstGm, this->allUbLocal);
-        //     transposeIndicesBatchForward.SetCoreId(&coreId);
-        //     transposeIndicesBatchForward.SetShape(tileBatchSize, this->indicesDim0, this->indicesDim1);
-        //     transposeIndicesBatchForward.SetCoreNums(this->coreNums);
-        //     transposeIndicesBatchForward.Process();
-        //     SyncAll();
-        //     scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
-        //     scatterElements.SetXInfo(this->xDim1, this->xDim0);
-        //     scatterElements.SetIndicesInfo(this->indicesDim1, this->indicesDim0);
-        //     scatterElements.SetUpdatesInfo(this->updatesDim1, this->updatesDim0);
-        //     scatterElements.SetCoreNums(this->coreNums);
-        //     scatterElements.Process();
-        //     SyncAll();
-        //     coreId = 0;
-        //     transposeDataBatchBackward.Init(xDstGm, xSrcGm, this->allUbLocal);
-        //     transposeDataBatchBackward.SetCoreId(&coreId);
-        //     transposeDataBatchBackward.SetShape(tileBatchSize, this->xDim1, this->xDim0);
-        //     transposeDataBatchBackward.SetCoreNums(this->coreNums);
-        //     transposeDataBatchBackward.Process();
-        //     SyncAll();
-        // }
+            if constexpr (!IsScalar) {
+                transposeUpdatesBatchForward.Init(updatesSrcGm, updatesDstGm, this->allUbLocal);
+                transposeUpdatesBatchForward.SetCoreId(&coreId);
+                transposeUpdatesBatchForward.SetShape(tileBatchSize, this->updatesDim0, this->updatesDim1);
+                transposeUpdatesBatchForward.SetCoreNums(this->coreNums);
+                transposeUpdatesBatchForward.Process();
+            } else {
+                updatesDstGm = this->updatesGm;
+            }
+            transposeIndicesBatchForward.Init(indicesSrcGm, indicesDstGm, this->allUbLocal);
+            transposeIndicesBatchForward.SetCoreId(&coreId);
+            transposeIndicesBatchForward.SetShape(tileBatchSize, this->indicesDim0, this->indicesDim1);
+            transposeIndicesBatchForward.SetCoreNums(this->coreNums);
+            transposeIndicesBatchForward.Process();
+            SyncAll();
+            scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
+            scatterElements.SetXInfo(this->xDim1, this->xDim0);
+            scatterElements.SetIndicesInfo(this->indicesDim1, this->indicesDim0);
+            scatterElements.SetUpdatesInfo(this->updatesDim1, this->updatesDim0);
+            scatterElements.SetCoreNums(this->coreNums);
+            scatterElements.Process();
+            SyncAll();
+            coreId = 0;
+            transposeDataBatchBackward.Init(xDstGm, xSrcGm, this->allUbLocal);
+            transposeDataBatchBackward.SetCoreId(&coreId);
+            transposeDataBatchBackward.SetShape(tileBatchSize, this->xDim1, this->xDim0);
+            transposeDataBatchBackward.SetCoreNums(this->coreNums);
+            transposeDataBatchBackward.Process();
+            SyncAll();
+        }
     }
 
     __aicore__ inline void ProcessMiddleDimBatchSizeOne() {
