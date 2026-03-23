@@ -27,7 +27,6 @@
 #include "level0/dot.h"
 #include "level0/fill.h"
 #include "matmul/mat_mul_v3/op_host/op_api/matmul.h"
-#include "matmul/quant_batch_matmul_v4/op_host/op_api/quant_matmul_common_check.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/transdata.h"
 #include "level0/unsqueeze.h"
@@ -58,6 +57,26 @@ static const size_t ALIGN_NUM = 16;
 static const uint64_t INPUT_DIM_MIN_VALUE = 2;
 static constexpr int64_t OUTPUT_INFER_FAIL = -1;
 static const int PENULTIMATE_DIM = 2;
+
+// 二维及以上的tensor都需要调
+inline bool TensorContiguousProcess(const aclTensor *&contiguousTensor, bool &transpose,
+                                           aclOpExecutor *executor) {
+    if (contiguousTensor == nullptr) {
+        OP_LOGD("QuantMatmul no need to do contiguous process.");
+        return true;
+    }
+    auto transposeFlag = IsTransposeLastTwoDims(contiguousTensor);
+    // swap tensor if its viewshape not satisfy request shape without adding a transpose node
+    if (transposeFlag) {
+        contiguousTensor = executor->CreateView(contiguousTensor, SwapLastTwoDimValue(contiguousTensor->GetViewShape()),
+                                                contiguousTensor->GetViewOffset());
+        transpose = !transpose;
+    } else {
+        contiguousTensor = l0op::Contiguous(contiguousTensor, executor);
+    }
+    CHECK_RET(contiguousTensor != nullptr, false);
+    return true;
+}
 
 inline static void FirstPrint(bool& isFirstToPrint, const char* interfaceName, bool isExecutorInferface)
 {
