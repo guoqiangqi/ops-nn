@@ -51,7 +51,6 @@ protected:
     int64_t colBlockFactor_ = 1;
     int64_t colUseCoreNum_ = 1;
     int64_t colTailBlockFactor_ = 1;
-    int64_t GetInputDtypeSize(ge::DataType dtype);
     void SetTilingData();
     void LogTilingResult();
 };

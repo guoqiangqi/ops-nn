@@ -46,7 +46,7 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
 
-    ge::DataType xDataType_;
+    int64_t InputSize = 0;
     int64_t indicesTypeSize_ = 0;
 
     uint32_t selfDimNum_;
@@ -77,6 +77,7 @@ protected:
     bool IsIndexedContinous(const int64_t* arr, int64_t size);
     void CalcSelfAndValueStride(int64_t* selfStride, int64_t* valueStride);
     void CalcNonIndexedStride(int64_t* selfStride, int64_t* valueStride);
+    int64_t GetInputDtypeSize(ge::DataType dtype);
     void CalcThreadNum();
     void SetTilingData();
     void LogTilingResult();
