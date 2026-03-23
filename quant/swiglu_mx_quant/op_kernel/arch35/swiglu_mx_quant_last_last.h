@@ -113,7 +113,7 @@ private:
     uint16_t f8Emax_ = 0;
     int64_t outputScaleRowBytes_ = 0;
     uint32_t vfLenT_ = Ops::Base::GetVRegSize() / sizeof(T);
-    uint32_t oneBlockUb_ = Ops::Base::GetUbBlockSize()
+    uint32_t oneBlockUb_ = Ops::Base::GetUbBlockSize();
     uint32_t oneBlockNum_ = oneBlockUb_ / sizeof(T);
     uint32_t vfLenFp32_ = Ops::Base::GetVRegSize() / sizeof(float);
 };
