@@ -826,7 +826,7 @@
                 {
                     "name": "x2_scale",
                     "index": 4,
-                    "dtype": "bfloat16",
+                    "dtype": "float16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -981,7 +981,7 @@
                 {
                     "name": "x2_scale",
                     "index": 4,
-                    "dtype": "bfloat16",
+                    "dtype": "float16",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
