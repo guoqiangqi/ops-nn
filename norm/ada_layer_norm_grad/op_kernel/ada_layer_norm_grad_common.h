@@ -74,6 +74,14 @@ private:
     __aicore__ inline void CopyOutPhase2(const AdaLayerNormGradTilingDataCommon* tilingData);
     __aicore__ inline void CopyOutPhase2Deterministic(const AdaLayerNormGradTilingDataCommon* tilingData);
 
+    __aicore__ inline void CastToFloatLargeStride(
+        const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum,
+        const AdaLayerNormGradTilingDataCommon* tilingData, RoundMode castMode);
+
+    __aicore__ inline void CastTo16LargeStride(
+        const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum,
+        const AdaLayerNormGradTilingDataCommon* tilingData, RoundMode castMode);
+
     __aicore__ inline void CastToFloat(
         const LocalTensor<float>& buffer, const LocalTensor<float>& tmpBuffer, const int64_t curRowsNum,
         const AdaLayerNormGradTilingDataCommon* tilingData, const int64_t bufferElemNums);
