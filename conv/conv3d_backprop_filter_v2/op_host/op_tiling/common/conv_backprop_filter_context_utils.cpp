@@ -242,6 +242,31 @@ bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
     return true;
 }
 
+static bool ValidateInputShapeRange(const char *op_name, const std::vector<int64_t> &shape)
+{
+    OP_CHECK_IF(!CheckRange<int64_t>(shape[NCDHW_N_INDEX],
+                static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE(op_name, "x_shape_batch is invalid, current is %ld, x_shape_batch support range [%d, %d]",
+        shape[NCDHW_N_INDEX], SHAPE_LOWER, SHAPE_UPPER), return false);
+    OP_CHECK_IF(!CheckRange<int64_t>(shape[NCDHW_C_INDEX],
+                static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE(op_name, "x_shape_c is invalid, current is %ld, x_shape_c support range [%d, %d]",
+        shape[NCDHW_C_INDEX], SHAPE_LOWER, SHAPE_UPPER), return false);
+    OP_CHECK_IF(!CheckRange<int64_t>(shape[NCDHW_D_INDEX],
+                static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE(op_name, "x_shape_d is invalid, current is %ld, x_shape_d support range [%d, %d]",
+        shape[NCDHW_D_INDEX], SHAPE_LOWER, SHAPE_UPPER), return false);
+    OP_CHECK_IF(!CheckRange<int64_t>(shape[NCDHW_H_INDEX],
+                static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE(op_name, "x_shape_h is invalid, current is %ld, x_shape_h support range [%d, %d]",
+        shape[NCDHW_H_INDEX], SHAPE_LOWER, SHAPE_UPPER), return false);
+    OP_CHECK_IF(!CheckRange<int64_t>(shape[NCDHW_W_INDEX],
+                static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE(op_name, "x_shape_w is invalid, current is %ld, x_shape_w support range [%d, %d]",
+        shape[NCDHW_W_INDEX], SHAPE_LOWER, SHAPE_UPPER), return false);
+    return true;
+}
+
 bool SetFmapDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
@@ -257,26 +282,7 @@ bool SetFmapDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &ru
     OP_CHECK_IF(!GetNCDHWShape(inputShape->GetOriginShape(), normalized_input_shape.data(), input_format),
         OP_LOGE(op_name, "GetNCDHWShape failed."), return false);
 
-    OP_CHECK_IF(!CheckRange<int64_t>(normalized_input_shape[NCDHW_N_INDEX],
-                static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
-        OP_LOGE(op_name, "x_shape_batch is invalid, current is %ld, x_shape_batch support range [%d, %d]",
-        normalized_input_shape[NCDHW_N_INDEX], SHAPE_LOWER, SHAPE_UPPER), return false);
-    OP_CHECK_IF(!CheckRange<int64_t>(normalized_input_shape[NCDHW_C_INDEX],
-                static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
-        OP_LOGE(op_name, "x_shape_c is invalid, current is %ld, x_shape_c support range [%d, %d]",
-        normalized_input_shape[NCDHW_C_INDEX], SHAPE_LOWER, SHAPE_UPPER), return false);
-    OP_CHECK_IF(!CheckRange<int64_t>(normalized_input_shape[NCDHW_D_INDEX],
-                static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
-        OP_LOGE(op_name, "x_shape_d is invalid, current is %ld, x_shape_d support range [%d, %d]",
-        normalized_input_shape[NCDHW_D_INDEX], SHAPE_LOWER, SHAPE_UPPER), return false);
-    OP_CHECK_IF(!CheckRange<int64_t>(normalized_input_shape[NCDHW_H_INDEX],
-                static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
-        OP_LOGE(op_name, "x_shape_h is invalid, current is %ld, x_shape_h support range [%d, %d]",
-        normalized_input_shape[NCDHW_H_INDEX], SHAPE_LOWER, SHAPE_UPPER), return false);
-    OP_CHECK_IF(!CheckRange<int64_t>(normalized_input_shape[NCDHW_W_INDEX],
-                static_cast<int64_t>(SHAPE_LOWER), static_cast<int64_t>(SHAPE_UPPER)),
-        OP_LOGE(op_name, "x_shape_w is invalid, current is %ld, x_shape_w support range [%d, %d]",
-        normalized_input_shape[NCDHW_W_INDEX], SHAPE_LOWER, SHAPE_UPPER), return false);
+    OP_CHECK_IF(!ValidateInputShapeRange(op_name, normalized_input_shape), return false);
 
     runInfoV2.batch = normalized_input_shape[NCDHW_N_INDEX];
     runInfoV2.ci = normalized_input_shape[NCDHW_C_INDEX];
