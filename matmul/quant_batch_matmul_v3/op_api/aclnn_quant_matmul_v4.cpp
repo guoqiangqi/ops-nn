@@ -1024,7 +1024,7 @@ static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor *x1, const aclTens
             return ACLNN_ERR_PARAM_INVALID;
         }
 
-        if (out->GetDataType() != op::DataType::DT_BF16) {
+        if (out->GetDataType() != op::DataType::DT_BF16 && out->GetDataType() != op::DataType::DT_FLOAT16) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Data type of out only support bfloat16, actual is %s.",
                     op::ToString(out->GetDataType()).GetString());
             return ACLNN_ERR_PARAM_INVALID;
