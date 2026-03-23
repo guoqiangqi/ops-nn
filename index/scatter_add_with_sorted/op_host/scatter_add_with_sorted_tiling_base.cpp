@@ -99,6 +99,9 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::GetShapeAttrsInfo()
     }
 
     auto pos = context_->GetOptionalInputShape(POS_IDX);
+    auto pos1 = context_->GetInputShape(POS_IDX);
+    std::cout << "1==========" << pos << std::endl;
+    std::cout << "2==========" << pos1 << std::endl;
     if (pos != nullptr) {
         auto posShape = pos->GetStorageShape();
         OP_CHECK_IF(static_cast<uint64_t>(posShape.GetShapeSize()) != indicesNum_,
