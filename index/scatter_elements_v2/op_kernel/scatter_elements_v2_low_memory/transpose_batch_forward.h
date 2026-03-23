@@ -109,6 +109,14 @@ private:
         uint64_t batchCores = this->coreNums / this->batchSize;
         batchCores = batchCores > 0 ? batchCores : 1;
         uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
+
+        // 向整块对齐，方便使用gather
+        if (this->cols <= 128) {
+            auto colsAlign = ((this->cols + 32 - 1) / 32) * 32;
+            auto multiple = BASE_TILE_SIZE / colsAlign;
+            aliged = BASE_TILE_SIZE * multiple;
+        }
+
         uint32_t baseRows = this->rows / batchCores;
         uint32_t extraRows = this->rows % batchCores;
         if (baseRows > 0) {
@@ -141,6 +149,14 @@ private:
         uint64_t batchCores = this->coreNums / this->batchSize;
         batchCores = batchCores > 0 ? batchCores : 1;
         uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
+        // 向整块对齐，方便使用gather
+        if (this->rows <= 128) {
+            auto rowsAlign = ((this->rows + 32 - 1) / 32) * 32;
+            auto multiple = BASE_TILE_SIZE / rowsAlign;
+            aliged = BASE_TILE_SIZE * multiple;
+        }
+
+
         uint32_t baseCols = this->cols / batchCores;
         uint32_t extraCols = this->cols % batchCores;
         if (baseCols > 0) {

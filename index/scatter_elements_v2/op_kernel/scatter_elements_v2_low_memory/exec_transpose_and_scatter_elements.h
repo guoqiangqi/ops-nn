@@ -373,6 +373,8 @@ public:
             indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + extraSize * this->xDim0 * sizeof(T)));
             updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + extraSize * this->xDim0 * sizeof(T) +
                                                                      extraSize * this->indicesDim0 * sizeof(int32_t)));
+
+            // todo: ！！！！！dim0上为1无需转置！！！！！
             uint32_t coreId = 0;
             // 转置var
             transposeVarTileForward.SetCoreId(&coreId);
