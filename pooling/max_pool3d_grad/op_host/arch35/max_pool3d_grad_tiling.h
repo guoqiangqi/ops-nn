@@ -160,6 +160,94 @@ private:
     int64_t ubSize = 0;
     ge::DataType dtype = ge::DataType::DT_FLOAT;
 };
+
+struct MaxPool3DGradBigKernelInputInfo {
+    int64_t dPad{0};
+    int64_t hPad{0};
+    int64_t wPad{0};
+    int64_t dStride{1};
+    int64_t hStride{1};
+    int64_t wStride{1};
+    int64_t dKernel{1};
+    int64_t hKernel{1};
+    int64_t wKernel{1};
+    int64_t dDilation{1};
+    int64_t hDilation{1};
+    int64_t wDilation{1};
+    int64_t nX{1};
+    int64_t cX{1};
+    int64_t dX{1};
+    int64_t hX{1};
+    int64_t wX{1};
+    int64_t nGrad{1};
+    int64_t cGrad{1};
+    int64_t dGrad{1};
+    int64_t hGrad{1};
+    int64_t wGrad{1};
+    int64_t nMax{1};
+    int64_t cMax{1};
+    int64_t dMax{1};
+    int64_t hMax{1};
+    int64_t wMax{1};
+    bool ceilMode{false};
+    int64_t gradShapeSize{0};
+    ge::DataType inputDtype{ge::DataType::DT_FLOAT};
+    ge::Format inputFormat{ge::Format::FORMAT_NCDHW};
+    int64_t isInt32Meet{1};
+};
+
+class MaxPool3DGradNCDHWBigKernelTiling : public MaxPool3DGradTilingBase {
+public:
+    explicit MaxPool3DGradNCDHWBigKernelTiling(gert::TilingContext* context) : MaxPool3DGradTilingBase(context)
+    {
+    }
+    ~MaxPool3DGradNCDHWBigKernelTiling() override
+    {
+    }
+
+private:
+    void DoUBTiling();
+    void SetTilingData();
+    uint64_t GetTilingKey() const override;
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus PostTiling() override;
+    void DumpTilingInfo() override;
+
+    Pool3DGradNameSpace::MaxPool3DGradBigKernelTilingData* tilingData_ = 
+        context_->GetTilingData<Pool3DGradNameSpace::MaxPool3DGradBigKernelTilingData>();
+    int64_t totalIdx_{0};
+    int64_t blockFactor_{0};
+    int64_t blockTail_{0};
+    int64_t maxCount_{0};
+    int64_t isSigOut_{0};
+    int64_t coreNums_{0};
+    int64_t isOverlap_{0};
+    int64_t highAxisInner_{0};
+    int64_t highAxisTail_{0};
+    int64_t highAxisOuter_{0};
+    int64_t dOutputInner_{0};
+    int64_t dOutputTail_{0};
+    int64_t dOutputOuter_{0};
+    int64_t hOutputInner_{0};
+    int64_t hOutputTail_{0};
+    int64_t hOutputOuter_{0};
+    int64_t wOutputInner_{0};
+    int64_t wOutputTail_{0};
+    int64_t wOutputOuter_{0};
+    int64_t normalCoreProcessNum_{0};
+    int64_t tailCoreProcessNum_{0};
+    int64_t usedCoreNum_{0};
+    int64_t inputBufferSize_{0};
+    int64_t maxValueBufferSize_{0};
+    int64_t argmaxBufferSize_{0};
+
+public:
+    MaxPool3DGradBigKernelInputInfo inputData;
+    ge::DataType dtype = ge::DataType::DT_FLOAT;
+    uint32_t coreNum = 1;
+    uint32_t ubSize = 0;
+};
 }  // namespace optiling
 
 #endif
