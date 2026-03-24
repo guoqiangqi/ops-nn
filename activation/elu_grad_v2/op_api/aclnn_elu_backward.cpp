@@ -125,20 +125,23 @@ static inline bool CheckAttributeValue(const aclScalar* alpha, bool isResult)
 
 static void CheckFormat(const aclTensor* gradOutput, const aclTensor* selfOrResult, const aclTensor* gradInput)
 {
-    if (gradOutput->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+    op::Format format = gradOutput->GetStorageFormat();
+    if (format == Format::FORMAT_FRACTAL_NZ) {
         OP_LOGW(
             "Format of gradOutput input gets [%s], this format mat lead to precision failure",
             op::ToString(format).GetString());
     }
-    if (selfOrResult->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+    format = selfOrResult->GetStorageFormat();
+    if (format == Format::FORMAT_FRACTAL_NZ) {
         OP_LOGW(
             "Format of selfOrResult input gets [%s], this format mat lead to precision failure",
             op::ToString(format).GetString());
     }
-    if (gradInput->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+    format = gradInput->GetStorageFormat();
+    if (format == Format::FORMAT_FRACTAL_NZ) {
         OP_LOGW(
             "Format of gradInput input gets [%s], this format mat lead to precision failure",
-            op::ToString(format).GetString())
+            op::ToString(format).GetString());
     }
 }
 
