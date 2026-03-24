@@ -120,9 +120,9 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX, IsAtomicAdd>::Init(
     indicesOffsetBase_ = rowGmOffset_;
 
     // indicesQue_: indexedDimNum 个维度，每维 rowsFactor 个索引
-    uint64_t valueBuf = tilingData_.colsFactor * Ops::Base::CeilDiv(tilingData_.rowsFactor * sizeof(TX), ubBlockSize);
-    uint64_t indicesBuf = tilingData_.indexedDimNum * Ops::Base::CeilDiv(tilingData_.rowsFactor * sizeof(TIDX), ubBlockSize);
-    uint64_t linearIndexBuf = Ops::Base::CeilDiv(tilingData_.rowsFactor * sizeof(TIDX), ubBlockSize);
+    uint64_t valueBuf = tilingData_.rowsFactor * Ops::Base::CeilAlign(tilingData_.colsFactor * sizeof(TX), ubBlockSize);
+    uint64_t indicesBuf = tilingData_.indexedDimNum * Ops::Base::CeilAlign(tilingData_.rowsFactor * sizeof(TIDX), ubBlockSize);
+    uint64_t linearIndexBuf = Ops::Base::CeilAlign(tilingData_.rowsFactor * sizeof(TIDX), ubBlockSize);
     pipe_.InitBuffer(indicesQue_, DOUBLE_BUFFER, indicesBuf);
     pipe_.InitBuffer(valueQue_, DOUBLE_BUFFER, valueBuf);
     pipe_.InitBuffer(linearIndexBuf_, linearIndexBuf);
@@ -306,7 +306,8 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX, IsAtomicAdd>::HandleIndices(int6
         MicroAPI::RegTensor<TIDX> selectReg;
 
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            MicroAPI::MaskReg maskReg = MicroAPI::UpdateMask<TIDX>(curRows);
+            uint32_t curRepeatNum = curRows;
+            MicroAPI::MaskReg maskReg = MicroAPI::UpdateMask<TIDX>(curRepeatNum);
 
             MicroAPI::Duplicate(idxFusionReg, static_cast<TIDX>(0), maskReg);
             // 初始化越界融合掩码为全 0（无越界），后续用 OR 累积
@@ -315,7 +316,7 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX, IsAtomicAdd>::HandleIndices(int6
 
             for (uint16_t k = 0; k < indexedDimNum; k++) {
                 TIDX inputShape = static_cast<TIDX>(inputShapeTensor.GetValue(k));
-                TIDX indexedStrides = static_cast<TIDX>(indexedStridesTensor.GetValue(k));
+                TIDX indexedStride = static_cast<TIDX>(indexedStridesTensor.GetValue(k));
 
                 // 从 UB 加载第 k 个维度的索引
                 // UB 布局：[dim0: rowsFactor 个][dim1: rowsFactor 个]...(这里的rowsFactor是不是得对齐)
@@ -328,7 +329,7 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX, IsAtomicAdd>::HandleIndices(int6
                 MicroAPI::Compare<TIDX, CMPMODE::LT>(negMask, idxReg, zeroReg, maskReg);    // idxReg小于0的用negMask标记为1
                 MicroAPI::Duplicate(selectReg, inputShape, maskReg);
                 MicroAPI::Select(selectReg, selectReg, zeroReg, negMask);   // negMask为1选selectReg，否则选zeroReg
-                MicroAPI::Adds(idxReg, idxReg, selectReg, negMask);
+                MicroAPI::Add(idxReg, idxReg, selectReg, maskReg);
 
                 // ---- 2. 越界检查：idx >= inputShape[k] → 标记为越界 ----
                 // 0-based 索引，有效范围 [0, inputShape[k]-1]，等于 inputShape[k] 时也越界

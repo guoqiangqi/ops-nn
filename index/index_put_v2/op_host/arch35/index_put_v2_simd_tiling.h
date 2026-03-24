@@ -106,7 +106,7 @@ protected:
     ge::graphStatus SetTilingData();
     bool CheckInputDtype();
     void DoUBTiling();
-    bool IsContinuous(int64_t* indexedSizes, int64_t indexedSizesNum);
+    bool IsContinuous();
     void AutoTilingRowCol(int64_t& blockNumInRow, int64_t& blockNumInCol, int64_t usedCoreNum, int64_t rowTotalNum, int64_t colTotalNum);
     void GenIndexSimdTilingKey();
 
