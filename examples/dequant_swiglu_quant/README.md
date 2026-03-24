@@ -1,14 +1,16 @@
-# Ascend C 算子 Host/Device 混编整改指南
+# Ascend C 算子 Host/Device 混编改造指南
 
 ## 1. 概述
 
-本文档总结了将 Ascend C 算子从传统 **Host/Device 分离模式** 整改为 **Host/Device 混编模式** 的方法，使算子能够通过 pybind11 直接被 PyTorch 调用。
+本文档介绍将 Ascend C 算子从传统 **Host/Device 分离模式** 改造为 **Host/Device 混编模式** 的方法，实现 aclnn 到 `<<<>>>` 直接调用的转换，使算子通过 pybind11 被 PyTorch 直接调用。
+
+本文档以dequant_swiglu_quant算子为例，基于910B平台进行改造，选取 非group场景 + 静态量化 + float16输入 场景。以下tilingkey的选取基于该前提条件进行。
 
 ### 1.1 适用场景
 
-- 算子需要在推理框架中直接调用，无需通过 GE（Graph Engine）图模式
-- 需要简化部署流程，避免 CANN 算子安装包的构建和安装
-- 需要灵活控制 TilingKey，只保留特定网络场景所需的分支
+- 推理框架直接调用算子，无需 GE（Graph Engine）图模式
+- 简化部署流程，避免 CANN 算子包的构建安装
+- 精简 TilingKey，仅保留特定网络场景所需分支
 
 ### 1.2 改造前后对比
 
@@ -22,27 +24,87 @@
 | Python 绑定 | aclnn API | pybind11 直接绑定 |
 | TilingKey | 全量支持 | 仅保留必要分支 |
 
----
-
 ## 2. 目录结构对比
 
 ### 2.1 原始分离模式目录
 
 ```
 quant/dequant_swiglu_quant/
-├── op_host/
-│   ├── dequant_swiglu_quant_tiling.h      # Tiling 类定义 + TilingData 宏定义
-│   ├── dequant_swiglu_quant_tiling.cpp    # Tiling 实现（依赖 GE context）
-│   ├── dequant_swiglu_quant_def.cpp       # 算子定义
-│   ├── dequant_swiglu_quant_infershape.cpp # Shape 推导
-│   └── config/                            # 各 SoC 配置文件
-├── op_kernel/
-│   ├── dequant_swiglu_quant.cpp           # Kernel 入口（全量 TilingKey 分支）
-│   ├── dequant_swiglu_quant.h             # Kernel 类定义
-│   └── dequant_swiglu_quant_*.hpp         # 各模板实现
 ├── CMakeLists.txt
-└── tests/
+├── README.md
+├── docs/                                    # 算子文档
+│   ├── aclnnDequantSwigluQuant.md
+│   └── aclnnDequantSwigluQuantV2.md
+├── examples/                                # 调用示例
+│   ├── test_aclnn_dequant_swiglu_quant.cpp
+│   └── test_aclnn_dequant_swiglu_quant_v2.cpp
+├── op_graph/                                # 算子原型定义
+│   ├── CMakeLists.txt
+│   └── dequant_swiglu_quant_proto.h
+├── op_host/                                 # Host 侧代码
+│   ├── CMakeLists.txt
+│   ├── dequant_swiglu_quant_def.cpp         # 算子定义（输入/输出/属性）
+│   ├── dequant_swiglu_quant_infershape.cpp  # Shape 推导
+│   ├── dequant_swiglu_quant_tiling.h        # Tiling 类定义 + TilingData 宏定义
+│   ├── dequant_swiglu_quant_tiling.cpp      # Tiling 实现（group 场景，arch32）
+│   ├── dequant_swiglu_quant_tiling_base.cpp # Tiling 实现（非 group 场景，arch32）
+│   ├── dequant_swiglu_quant_tiling_arch35.cpp # Tiling 实现（arch35）
+│   ├── swi_glu_tiling.h                     # 公共 Tiling 头文件
+│   ├── swi_glu_grad_tiling_regbase.h
+│   ├── swi_glu_grad_regbase_tiling.h
+│   └── config/                              # 各 SoC 配置文件
+│       ├── ascend910_93/
+│       ├── ascend910b/                      # 910B 配置
+│       │   ├── dequant_swiglu_quant_binary.json
+│       │   └── dequant_swiglu_quant_simplified_key.ini
+│       ├── ascend950/
+│       ├── kirin9030/
+│       └── kirinx90/
+├── op_kernel/                               # Kernel 侧代码
+│   ├── CMakeLists.txt
+│   ├── dequant_swiglu_quant.cpp             # Kernel 入口（arch32，910B/910C）
+│   ├── dequant_swiglu_quant_apt.cpp         # Kernel 入口（arch35，950）
+│   ├── dequant_swiglu_quant.h               # Kernel 类定义
+│   ├── dequant_swiglu_quant_cut_group.h
+│   ├── dequant_swiglu_quant_static_base.hpp
+│   ├── dequant_swiglu_quant_static_bf16.hpp
+│   ├── dequant_swiglu_quant_static_bias_int32.hpp
+│   ├── dequant_swiglu_quant_dynamic_base.hpp
+│   ├── dequant_swiglu_quant_dynamic_bf16.hpp
+│   ├── dequant_swiglu_quant_dynamic_bias_float.hpp
+│   ├── dequant_swiglu_quant_dynamic_bias_int32.hpp
+│   ├── dequant_swiglu_quant_dynamic_performance.hpp
+│   └── arch35/                              # arch35 专用实现
+│       ├── dequant_swiglu_quant.h
+│       ├── dequant_swiglu_quant_common.h
+│       ├── dequant_swiglu_quant_static.h
+│       ├── dequant_swiglu_quant_static_not_full.h
+│       ├── dequant_swiglu_quant_dynamic_not_full.h
+│       ├── dequant_swiglu_quant_dynamic_not_full_vf.h
+│       └── dequant_swiglu_quant_nlast.h
+└── tests/                                   # 单元测试
+    ├── CMakeLists.txt
+    └── ut/
+        ├── op_host/
+        │   ├── test_dequant_swiglu_quant.cpp
+        │   ├── test_dequant_swiglu_quant_tiling.cpp
+        │   ├── test_dequant_swiglu_quant_tiling.h
+        │   ├── test_dequant_swiglu_quant_infershape.cpp
+        │   └── test_dequant_swiglu_infershape.cpp
+        └── op_kernel/
+            ├── test_dequant_swiglu_quant.cpp
+            ├── dequant_swiglu_quant_tiling_def.h
+            └── data_utils.h
 ```
+
+> **Tiling 类选择机制**：所有 Tiling 类继承自 `TilingBaseClass`，通过 `REGISTER_TILING_TEMPLATE` 注册，数字越小优先级越高。运行时按优先级依次调用 `IsCapable()` 判断是否选用该类。
+>
+> **Tiling 实现文件说明**：
+> - `dequant_swiglu_quant_tiling_arch35.cpp`：arch35 架构（950），优先级最高
+> - `dequant_swiglu_quant_tiling.cpp`：group 场景（arch32）
+> - `dequant_swiglu_quant_tiling_base.cpp`：非 group 场景（arch32），910B/910C 使用
+>
+> **架构说明**：910B/910C 属于 arch32 架构；950 属于 arch35 架构，代码通过 `Regbase` 判断架构类型。
 
 ### 2.2 混编模式目录
 
@@ -59,19 +121,20 @@ examples/dequant_swiglu_quant/
 └── dequant_swiglu_quant_test.py           # Python 测试
 ```
 
----
-
-## 3. Tiling 侧整改详解
+## 3. Tiling 侧改造详解
 
 ### 3.1 去掉 GE Context 依赖
 
-**原始代码（依赖 GE）：**
+**改造思路**：原始算子的输入、属性、输出都通过 GE 提供的 `gert::TilingContext` 获取。混编模式下直接对接 pybind11，需要自定义 struct 封装输入、属性、输出，传递给 Tiling 类。参数组装顺序应参考 `{算子名}_def.cpp`，保持一致。
+
+**原始代码（依赖 GE，arch32 非group场景）：**
 
 ```cpp
-// op_host/dequant_swiglu_quant_tiling.cpp
-class DequantSwigluQuantDskTiling : public TilingBaseClass {
+// op_host/dequant_swiglu_quant_tiling_base.cpp
+// 本文件用于 910B/910C（arch32）的非 group 场景
+class DequantSwigluQuantTiling : public TilingBaseClass {
 public:
-    explicit DequantSwigluQuantDskTiling(gert::TilingContext* tilingContext) 
+    explicit DequantSwigluQuantTiling(gert::TilingContext* tilingContext) 
         : TilingBaseClass(tilingContext) {}
     
     ge::graphStatus GetPlatformInfo() override {
@@ -80,13 +143,20 @@ public:
     }
     
     ge::graphStatus GetShapeAttrsInfoInner() {
+        // 从 GE context 获取输入 shape
         auto shapeX = context_->GetInputShape(0);
+        // 从 GE context 获取属性
         auto* attrs = context_->GetAttrs();
         auto xPtr = context_->GetInputDesc(X_INDEX);
         // ...
     }
 };
 ```
+
+> **Tiling 实现选择依据**：
+> - 本示例实现 910B（arch32）的非 group 场景，故选择 `dequant_swiglu_quant_tiling_base.cpp`
+> - 若实现 950（arch35），选择 `dequant_swiglu_quant_tiling_arch35.cpp`
+> - 若实现 group 场景，选择 `dequant_swiglu_quant_tiling.cpp`
 
 **改造后代码（GE-free）：**
 
@@ -148,7 +218,7 @@ protected:
 };
 ```
 
-### 3.2 关键改造点对照表
+### 3.2 关键 API 改造对照表
 
 | 原始 API | 改造后方式 |
 |---------|-----------|
@@ -210,17 +280,22 @@ struct SwiGluTilingData {
 
 ---
 
-## 4. Kernel 侧整改详解
+## 4. Kernel 侧改造详解
 
 ### 4.1 基本原则
 
 **Kernel 代码尽量保持不变**，仅需：
-
 1. 将 TilingData 访问方式从 `tl_->get_xxx()` 改为 `tl_->xxx`
 2. 移除 `GET_TILING_DATA_WITH_STRUCT` 宏，直接传递 struct
 3. 精简 TilingKey 分支，仅保留必要场景
 
 ### 4.2 Kernel 入口改造
+
+**Kernel 入口文件选择**：
+- `dequant_swiglu_quant.cpp`：arch32 架构（910B/910C）
+- `dequant_swiglu_quant_apt.cpp`：arch35 架构（950），在 `dequant_swiglu_quant_def.cpp` 的 `config_950` 中通过 `ExtendCfgInfo("opFile.value", "dequant_swiglu_quant_apt")` 指定
+
+本示例实现 910B（arch32），选择 `dequant_swiglu_quant.cpp`。
 
 **原始代码（全量分支）：**
 
@@ -285,6 +360,10 @@ __global__ __aicore__ void DequantSwigluQuantKernelLaunch_STATIC_FLOAT16_XD(
 }
 ```
 
+> **TilingKey 精简说明**：
+> - 本示例仅支持 float16 输入，对应 `dequant_swiglu_quant_tiling_base.cpp` 中的 `STATIC_FLOAT16_X` 和 `STATIC_FLOAT16_XD`
+> - `dequant_swiglu_quant_torch.asc` 中只保留了这两个 TilingKey 分支，其他分支已移除
+
 ### 4.3 Kernel 类内部改造
 
 **原始代码：**
@@ -328,7 +407,7 @@ public:
 
 ### 5.1 统一入口文件结构
 
-混编模式的 `.asc` 文件包含三个部分：
+混编模式的 `.asc` 文件包含三部分：
 
 ```cpp
 // dequant_swiglu_quant_torch.asc
@@ -741,13 +820,13 @@ print(f"Output scale shape: {scale.shape}, dtype: {scale.dtype}")
 
 ---
 
-## 8. 整改清单
+## 8. 改造清单
 
 ### 8.1 必须改造项
 
 | 序号 | 改造项 | 说明 |
 |-----|-------|------|
-| 1 | Tiling 类构造函数 | 移除 `gert::TilingContext*` 参数，改为接收自定义 struct |
+| 1 | Tiling 类构造函数 | 移除 `gert::TilingContext*`，改为接收自定义 struct |
 | 2 | Tiling 入口函数 | `DoTiling()` 改为接收 `vector<DsqTensorDescTiling>` + `DsqAttrTiling` |
 | 3 | 平台信息获取 | 使用 `PlatformAscendCManager::GetInstance()` |
 | 4 | Shape/Attr 访问 | 从 struct 直接读取，不用 `context_->GetInputShape()` |
@@ -771,26 +850,19 @@ print(f"Output scale shape: {scale.shape}, dtype: {scale.dtype}")
 | 3 | 类型校验 | 添加 `TypeCombo` 系统 |
 | 4 | 设备校验 | 添加 `checkTensorOnNPU` |
 
----
-
 ## 9. 注意事项
 
 ### 9.1 TilingKey 选择
 
-混编模式建议**精简 TilingKey 分支**，仅保留实际网络场景所需的分支：
-
-- 减少编译时间和二进制大小
-- 简化代码维护
-- 提高运行时效率
+混编模式建议**精简 TilingKey 分支**，仅保留实际网络场景所需分支，以减少编译时间和二进制大小，简化代码维护，提高运行效率。
 
 ### 9.2 数据类型映射
 
-需要建立 PyTorch `c10::ScalarType` 到自定义 `DsqDataType` 的映射。
+需建立 PyTorch `c10::ScalarType` 到自定义 `DsqDataType` 的映射。
 
-**确认**：以下映射表已确认仅包含本算子（dequant_swiglu_quant）实际使用到的数据类型。**其他算子需要根据自身需求补充完整的数据类型映射**，可参考 `dequant_swiglu_quant_tiling.h` 中 `DsqDataType` 枚举的完整定义。
+> **说明**：以下映射表仅包含本算子（dequant_swiglu_quant）所有输入、输出、属性实际使用到的数据类型。其他算子需根据自身需求补充完整映射。
 
 ```cpp
-// 本算子使用的数据类型映射（已确认）
 const std::map<c10::ScalarType, DsqDataType> scalarToDsqDataType = {
     {c10::ScalarType::Float, DT_FLOAT},
     {c10::ScalarType::Half, DT_FLOAT16},
@@ -803,7 +875,7 @@ const std::map<c10::ScalarType, DsqDataType> scalarToDsqDataType = {
 
 ### 9.3 NPU 架构配置
 
-CMakeLists.txt 中需要根据实际部署硬件正确配置 `--npu-arch` 参数。本示例使用 `dav-2201`（Ascend 910B2）：
+CMakeLists.txt 中需根据部署硬件配置 `--npu-arch` 参数。本示例使用 `dav-2201`（Ascend 910B2）：
 
 ```cmake
 target_compile_options(ascendc_ops PRIVATE
@@ -812,7 +884,7 @@ target_compile_options(ascendc_ops PRIVATE
 )
 ```
 
-**注意**：不同 NPU 架构对应不同的 `--npu-arch` 参数，请根据实际硬件环境配置。
+> **注意**：不同 NPU 架构对应不同参数，请根据实际硬件配置。
 
 ### 9.4 调试建议
 
@@ -820,19 +892,14 @@ target_compile_options(ascendc_ops PRIVATE
 2. 在 Python 测试中添加 CPU golden reference 对比
 3. 使用 `TORCH_CHECK` 进行参数校验
 
----
-
 ## 10. 总结
 
-Host/Device 混编模式的核心改造点：
+Host/Device 混编模式核心改造点：
 
-1. **Tiling 侧**：去掉 GE context 依赖，改用自定义 struct 传参
+1. **Tiling 侧**：移除 GE context 依赖，改用自定义 struct 传参
 2. **Kernel 侧**：基本不变，精简 TilingKey 分支
 3. **入口侧**：统一编译为单一 `.so`，通过 pybind11 暴露接口
 
-这种模式适合：
-- 推理框架直接集成
-- 快速原型验证
-- 特定场景优化
+**适用场景**：推理框架直接集成、快速原型验证、特定场景优化
 
-完整示例代码参见 `/mnt/workspace/gitCode/zhidiao/ops-nn/examples/dequant_swiglu_quant/`。
+完整示例代码：`/mnt/workspace/gitCode/zhidiao/ops-nn/examples/dequant_swiglu_quant/`
