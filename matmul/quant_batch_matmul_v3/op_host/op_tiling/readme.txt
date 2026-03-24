@@ -18,3 +18,36 @@ map 的取消增加 Function 打印
 编译时遇到下面的错误没事，在 .asc 中是正常的
 /usr/bin/ld: /tmp/ccxp1raM.o: in function `platform_ascendc::PlatformAscendCManager::GetInstance()':
 demo.cpp:(.text._ZN16platform_ascendc22PlatformAscendCManager11GetInstanceEv[_ZN16platform_ascendc22PlatformAscendCManager11GetInstanceEv]+0x24): undefined reference to `platform_ascendc::PlatformAscendCManager::platformInitMtx'
+
+3、main2 的 a.cpp 没有一起编译就会有 undefined symbol
+ImportError: /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/build/ascendc_ops.cpython-311-aarch64-linux-gnu.so: undefined symbol: _Z5main2v
+加到 examples/pybind/quant_batch_matmul_v3/CMakeLists.txt 的 pybind11_add_module 且不能用 *.cpp 要写明实际的路径如 tiling/a.cpp
+
+4、AscendLaunchKernelWithHostArgs
+.cpp改为.asc以后这个符号不存在问题消失
+
+5、去掉 log/log.h，去掉 OP、DLOG_DEBUG 相关代码，并替换打印
+OP_LOGD\(context_, 
+printf(
+
+6、ge相关状态用bool替代
+ret != ge::GRAPH_SUCCESS
+!ret
+
+ge::GRAPH_SUCCESS
+true
+
+ge::graphStatus
+bool
+
+ge::GRAPH_PARAM_INVALID
+false
+
+GetTensorDebugStr 去掉
+
+7、头文件
+#include <memory> 获得 unique_ptr
+
+报错 8、抽象基类（含有纯虚函数 = 0），不能直接实例化对象
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/qbmmv3_custom.asc:57:21: error: variable type 'Ops::NN::Optiling::TilingBaseClass' is an abstract class
+    TilingBaseClass tilingBaseClass(context);

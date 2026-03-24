@@ -37,6 +37,7 @@ execute_process(
 find_package(pybind11 REQUIRED HINTS ${PYBIND11_CMAKE_PREFIX_PATH})
 
 pybind11_add_module(ascendc_ops SHARED
+    tiling/a.asc
     qbmmv3_custom.asc
 )
 

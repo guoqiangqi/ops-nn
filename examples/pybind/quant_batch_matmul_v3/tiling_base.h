@@ -16,11 +16,10 @@
 #pragma once
 
 #include <sstream>
-#include <exe_graph/runtime/tiling_context.h>
-#include <graph/utils/type_utils.h>
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/soc_spec.h"
-#include "log/log.h"
+#include <memory>
+#include "matmul/quant_batch_matmul_v3/op_kernel/quant_batch_matmul_v3_kernel_tiling_data.h"
 
 #ifdef ASCENDC_OP_TEST
 #define ASCENDC_EXTERN_C extern "C"
@@ -60,7 +59,7 @@ struct CompileInfoCommon {
 class TilingBaseClass
 {
 public:
-    explicit TilingBaseClass(gert::TilingContext* context) : context_(context)
+    explicit TilingBaseClass()
     {}
 
     virtual ~TilingBaseClass() = default;
@@ -69,82 +68,66 @@ public:
     //     1、GRAPH_SUCCESS: 成功，并且不需要继续执行后续Tiling类的实现
     //     2、GRAPH_FAILED: 失败，中止整个Tiling流程
     //     3、GRAPH_PARAM_INVALID: 本类不支持，需要继续往下执行其他Tiling类的实现
-    ge::graphStatus DoTiling()
+    bool DoTiling()
     {
         auto ret = GetShapeAttrsInfo();
-        if (ret != ge::GRAPH_SUCCESS) {
+        if (!ret) {
             return ret;
         }
         ret = GetPlatformInfo();
-        if (ret != ge::GRAPH_SUCCESS) {
+        if (!ret) {
             return ret;
         }
         if (!IsCapable()) {
-            return ge::GRAPH_PARAM_INVALID;
+            return false;
         }
         ret = DoOpTiling();
-        if (ret != ge::GRAPH_SUCCESS) {
+        if (!ret) {
             return ret;
         }
         ret = DoLibApiTiling();
-        if (ret != ge::GRAPH_SUCCESS) {
+        if (!ret) {
             return ret;
         }
         ret = GetWorkspaceSize();
-        if (ret != ge::GRAPH_SUCCESS) {
+        if (!ret) {
             return ret;
         }
         ret = PostTiling();
-        if (ret != ge::GRAPH_SUCCESS) {
+        if (!ret) {
             return ret;
         }
-        context_->SetTilingKey(GetTilingKey());
         DumpTilingInfo();
-        return ge::GRAPH_SUCCESS;
-    }
-
-    // 更新 context
-    virtual void Reset(gert::TilingContext* context)
-    {
-        context_ = context;
+        return true;
     }
 
 protected:
-    virtual bool IsCapable() = 0;
+    virtual bool IsCapable()
+    {}
     // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
-    virtual ge::graphStatus GetPlatformInfo() = 0;
+    virtual bool GetPlatformInfo()
+    {}
     // 2、获取INPUT/OUTPUT/ATTR信息
-    virtual ge::graphStatus GetShapeAttrsInfo() = 0;
+    virtual bool GetShapeAttrsInfo()
+    {}
     // 3、计算数据切分TilingData
-    virtual ge::graphStatus DoOpTiling() = 0;
+    virtual bool DoOpTiling()
+    {}
     // 4、计算高阶API的TilingData
-    virtual ge::graphStatus DoLibApiTiling() = 0;
+    virtual bool DoLibApiTiling()
+    {}
     // 5、计算TilingKey
-    [[nodiscard]] virtual uint64_t GetTilingKey() const = 0;
+    [[nodiscard]] virtual uint64_t GetTilingKey() const
+    {}
     // 6、计算Workspace 大小
-    virtual ge::graphStatus GetWorkspaceSize() = 0;
+    virtual bool GetWorkspaceSize()
+    {}
     // 7、保存Tiling数据
-    virtual ge::graphStatus PostTiling() = 0;
+    virtual bool PostTiling()
+    {}
     // 8、Dump Tiling数据
     virtual void DumpTilingInfo()
     {
-        int32_t enable = CheckLogLevel(static_cast<int32_t>(OP), DLOG_DEBUG);
-        if (enable != 1) {
-            return;
-        }
-        auto buf = (uint32_t*)context_->GetRawTilingData()->GetData();
-        auto bufLen = context_->GetRawTilingData()->GetDataSize();
-        std::ostringstream oss;
-        oss << "Start to dump tiling info. tilingkey:" << context_->GetTilingKey() << ", tiling data size:" << bufLen
-            << ", content:";
-        for (size_t i = 0; i < bufLen / sizeof(uint32_t); i++) {
-            oss << *(buf + i) << ",";
-            if (oss.str().length() > 640) { // Split according to 640 to avoid truncation
-                OP_LOGD(context_, "%s", oss.str().c_str());
-                oss.str("");
-            }
-        }
-        OP_LOGD(context_, "%s", oss.str().c_str());
     }
 
     static uint32_t CalcTschBlockDim(uint32_t sliceNum, uint32_t aicCoreNum, uint32_t aivCoreNum)
@@ -157,74 +140,13 @@ protected:
         return (sliceNum + (ration - 1)) / ration;
     }
 
-    template <typename T>
-    [[nodiscard]] std::string GetShapeDebugStr(const T& shape) const
-    {
-        std::ostringstream oss;
-        oss << "[";
-        if (shape.GetDimNum() > 0) {
-            for (size_t i = 0; i < shape.GetDimNum() - 1; ++i) {
-                oss << shape.GetDim(i) << ", ";
-            }
-            oss << shape.GetDim(shape.GetDimNum() - 1);
-        }
-        oss << "]";
-        return oss.str();
-    }
-
-    [[nodiscard]] std::string GetTensorDebugStr(
-        const gert::StorageShape* shape, const gert::CompileTimeTensorDesc* tensor) const
-    {
-        if (shape == nullptr || tensor == nullptr) {
-            return "nil ";
-        }
-        std::ostringstream oss;
-        oss << "(dtype: " << ge::TypeUtils::DataTypeToSerialString(tensor->GetDataType()) << "),";
-        oss << "(shape:" << GetShapeDebugStr(shape->GetStorageShape()) << "),";
-        oss << "(ori_shape:" << GetShapeDebugStr(shape->GetOriginShape()) << "),";
-        oss << "(format: "
-            << ge::TypeUtils::FormatToSerialString(
-                   static_cast<ge::Format>(ge::GetPrimaryFormat(tensor->GetStorageFormat())))
-            << "),";
-        oss << "(ori_format: " << ge::TypeUtils::FormatToSerialString(tensor->GetOriginFormat()) << ") ";
-        return oss.str();
-    }
-
-    [[nodiscard]] std::string GetTilingContextDebugStr()
-    {
-        std::ostringstream oss;
-        for (size_t i = 0; i < context_->GetComputeNodeInfo()->GetInputsNum(); ++i) {
-            oss << "input" << i << ": ";
-            oss << GetTensorDebugStr(context_->GetInputShape(i), context_->GetInputDesc(i));
-        }
-
-        for (size_t i = 0; i < context_->GetComputeNodeInfo()->GetOutputsNum(); ++i) {
-            oss << "output" << i << ": ";
-            oss << GetTensorDebugStr(context_->GetOutputShape(i), context_->GetOutputDesc(i));
-        }
-        return oss.str();
-    }
-
-    [[nodiscard]] std::string GetTilingDataDebugStr() const
-    {
-        auto rawTilingData = context_->GetRawTilingData();
-        auto rawTilingDataSize = rawTilingData->GetDataSize();
-        auto data = reinterpret_cast<const int32_t*>(rawTilingData->GetData());
-        size_t len = rawTilingDataSize / sizeof(int32_t);
-        std::ostringstream oss;
-        for (size_t i = 0; i < len; i++) {
-            oss << data[i] << ", ";
-        }
-        return oss.str();
-    }
-
 protected:
-    gert::TilingContext* context_ = nullptr;
     std::unique_ptr<platform_ascendc::PlatformAscendC> ascendcPlatform_{nullptr};
     uint32_t blockDim_{0};
     uint64_t workspaceSize_{0};
     uint64_t tilingKey_{0};
     AiCoreParams aicoreParams_;
+    QuantBatchMatmulV3TilingData tilingData_;
 };
 
 } // namespace Optiling
