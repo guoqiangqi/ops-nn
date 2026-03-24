@@ -719,7 +719,11 @@ aclnnStatus aclnnQuantMatmulV5(
     - 当数据类型为INT32时，k需与256对齐。transposeX2为false。
     - 当数据类型为INT4时，k需与1024对称，n需与256对齐。transposeX2为true，
   - x2Scale的约束：
+<<<<<<< HEAD
     - 当数据类型为UINT64/INT64时，由于TransQuantParamV2只支持1维，需要将x2Scale view成一维(k / groupSize * n)，再调用TransQuantParamV2算子的aclnn接口来将x2Scale转成UINT64/INT64数据类型，再将输出view成二维（k / groupSize, n），groupSize值为256。
+=======
+    - 当数据类型为UINT64或INT64时，由于TransQuantParamV2只支持1维，需要将x2Scale view成一维(k / groupSize * n)，再调用TransQuantParamV2算子的aclnn接口来将x2Scale转成UINT64或INT64数据类型，再将输出view成二维（k / groupSize, n），groupSize值为256。
+>>>>>>> 9654f6907... fix doc
     - 当x1、x2为INT4时，x2Scale的shape为(ceil(k / 256), n)。
 
   </details>
