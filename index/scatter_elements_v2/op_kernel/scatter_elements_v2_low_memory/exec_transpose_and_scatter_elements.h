@@ -87,10 +87,7 @@ public:
         GlobalTensor<T> xDstGm;
         GlobalTensor<int32_t> indicesDstGm;
         GlobalTensor<T> updatesDstGm;
-        xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace));
-        indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + maxBatch * this->xDim1 * this->xDim0 * sizeof(T)));
-        updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + maxBatch * (this->xDim1 * this->xDim0 * sizeof(T) +
-                                                                this->indicesDim1 * this->indicesDim0 * sizeof(int32_t))));
+        this->SetDstGlobalBuffersForBatch(maxBatch, xDstGm, indicesDstGm, updatesDstGm);
 
         ScatterElementsV2NS::TransposeBatchForward<T, V, T> transposeVarBatchForward;
         ScatterElementsV2NS::TransposeBatchForward<T, V, T> transposeUpdatesBatchForward;
@@ -154,25 +151,22 @@ public:
         ScatterElementsV2NS::TransposeTileBackward<T, V, T> transposeDataTileBackward;
         ScatterElementsV2NS::ScatterElements<T, int32_t, MODE, IsScalar> scatterElements;
 
-        // SetPadOffset (ProcessUnPad)
-        this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, extraSize, 0, OffsetType::PAD_UNPAD);
-        this->InitTileOffset<int32_t>(transposeIndicesTileForward, this->indicesDim0, extraSize, 1, OffsetType::PAD_UNPAD);
+        uint32_t offsetIndex = 0;
+        this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, extraSize, offsetIndex++, OffsetType::PAD_UNPAD);
+        this->InitTileOffset<int32_t>(transposeIndicesTileForward, this->indicesDim0, extraSize, offsetIndex++, OffsetType::PAD_UNPAD);
         if constexpr (!IsScalar) {
-            this->InitTileOffset<V>(transposeUpdatesTileForward, this->updatesDim0, extraSize, 2, OffsetType::PAD_UNPAD);
+            this->InitTileOffset<V>(transposeUpdatesTileForward, this->updatesDim0, extraSize, offsetIndex++, OffsetType::PAD_UNPAD);
         }
 
-        // SetPadOffset (ProcessPad)
-        this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, extraSize, 3, OffsetType::PAD_PAD);
+        this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, extraSize, offsetIndex++, OffsetType::PAD_PAD);
 
-        // SetTransposeOffset (ProcessTransposeForward)
-        this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, extraSize, 4, OffsetType::TRANSPOSE_FORWARD);
-        this->InitTileOffset<int32_t>(transposeIndicesTileForward, this->indicesDim0, extraSize, 5, OffsetType::TRANSPOSE_FORWARD);
+        this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, extraSize, offsetIndex++, OffsetType::TRANSPOSE_FORWARD);
+        this->InitTileOffset<int32_t>(transposeIndicesTileForward, this->indicesDim0, extraSize, offsetIndex++, OffsetType::TRANSPOSE_FORWARD);
         if constexpr (!IsScalar) {
-            this->InitTileOffset<V>(transposeUpdatesTileForward, this->updatesDim0, extraSize, 6, OffsetType::TRANSPOSE_FORWARD);
+            this->InitTileOffset<V>(transposeUpdatesTileForward, this->updatesDim0, extraSize, offsetIndex++, OffsetType::TRANSPOSE_FORWARD);
         }
 
-        // SetTransposeOffset (ProcessTransposeBackward)
-        this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, extraSize, 7, OffsetType::TRANSPOSE_BACKWARD);
+        this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, extraSize, offsetIndex++, OffsetType::TRANSPOSE_BACKWARD);
 
         SyncAll();
 
@@ -274,24 +268,25 @@ public:
                   T
                   >::type;
 
-        auto offsetGmTensor = this->InitTransposeOffset<V>(this->xDim0, this->xDim1, 0, true, partSize);
+        uint32_t offsetIndex = 0;
+        auto offsetGmTensor = this->InitTransposeOffset<V>(this->xDim0, this->xDim1, offsetIndex++, true, partSize);
         if (offsetGmTensor.GetSize() > 0) {
             transposeVar.SetTransposeOffset(offsetGmTensor);
         }
         
-        offsetGmTensor = this->InitTransposeOffset<int32_t>(this->indicesDim0, this->indicesDim1, 1, true, partSize);
+        offsetGmTensor = this->InitTransposeOffset<int32_t>(this->indicesDim0, this->indicesDim1, offsetIndex++, true, partSize);
         if (offsetGmTensor.GetSize() > 0) {
             transposeIndices.SetTransposeOffset(offsetGmTensor);
         }
 
         if constexpr (!IsScalar) {
-            offsetGmTensor = this->InitTransposeOffset<V>(this->updatesDim0, this->updatesDim1, 2, true, partSize);
+            offsetGmTensor = this->InitTransposeOffset<V>(this->updatesDim0, this->updatesDim1, offsetIndex++, true, partSize);
             if (offsetGmTensor.GetSize() > 0) {
                 transposeUpdates.SetTransposeOffset(offsetGmTensor);
             }
         }
 
-        offsetGmTensor = this->InitTransposeOffset<V>(this->xDim0, this->xDim1, 3, false, partSize);
+        offsetGmTensor = this->InitTransposeOffset<V>(this->xDim0, this->xDim1, offsetIndex++, false, partSize);
         if (offsetGmTensor.GetSize() > 0) {
             transposeData.SetTransposeOffset(offsetGmTensor);
         }
@@ -358,6 +353,16 @@ public:
         xSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->x) + tileStart * this->xDim1 * this->xDim0);
         indicesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(this->indices) + tileStart * this->indicesDim1 * this->indicesDim0);
         updatesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->updates) + tileStart * this->updatesDim1 * this->updatesDim0);
+    }
+
+    __aicore__ inline void SetDstGlobalBuffersForBatch(uint32_t maxBatch,
+                                                       GlobalTensor<T>& xDstGm,
+                                                       GlobalTensor<int32_t>& indicesDstGm,
+                                                       GlobalTensor<T>& updatesDstGm) {
+        xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace));
+        indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + maxBatch * this->xDim1 * this->xDim0 * sizeof(T)));
+        updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + maxBatch * (this->xDim1 * this->xDim0 * sizeof(T) +
+                                                                 this->indicesDim1 * this->indicesDim0 * sizeof(int32_t))));
     }
 
     __aicore__ inline void SetDstGlobalBuffersForTile(uint32_t extraSize,
