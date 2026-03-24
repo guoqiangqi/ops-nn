@@ -48,26 +48,22 @@ public:
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .AutoContiguous();
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Output("log_prob")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .AutoContiguous();
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Output("zloss")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .AutoContiguous();
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Output("lse_for_zloss")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .AutoContiguous();
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Attr("reduction").AttrType(OPTIONAL).String("mean");
         this->Attr("ignore_index").AttrType(OPTIONAL).Int(-100); // -100: default value of ignore_index
         this->Attr("label_smoothing").AttrType(OPTIONAL).Float(0.0);
@@ -97,20 +93,18 @@ public:
             .Format(xFormat)
             .UnknownShapeFormat(xFormat)
             .AutoContiguous();
-        regbaseConfig.Output("loss").ParamType(REQUIRED).DataType(xDtype).Format(xFormat).UnknownShapeFormat(xFormat).AutoContiguous();
+        regbaseConfig.Output("loss").ParamType(REQUIRED).DataType(xDtype).Format(xFormat).UnknownShapeFormat(xFormat);
         regbaseConfig.Output("log_prob")
             .ParamType(REQUIRED)
             .DataType(xDtype)
             .Format(xFormat)
-            .UnknownShapeFormat(xFormat)
-            .AutoContiguous();
-        regbaseConfig.Output("zloss").ParamType(REQUIRED).DataType(xDtype).Format(xFormat).UnknownShapeFormat(xFormat).AutoContiguous();
+            .UnknownShapeFormat(xFormat);
+        regbaseConfig.Output("zloss").ParamType(REQUIRED).DataType(xDtype).Format(xFormat).UnknownShapeFormat(xFormat);
         regbaseConfig.Output("lse_for_zloss")
             .ParamType(REQUIRED)
             .DataType(xDtype)
             .Format(xFormat)
-            .UnknownShapeFormat(xFormat)
-            .AutoContiguous();
+            .UnknownShapeFormat(xFormat);
 
         regbaseConfig.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
