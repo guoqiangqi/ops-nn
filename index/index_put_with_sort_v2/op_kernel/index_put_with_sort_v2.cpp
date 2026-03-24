@@ -31,7 +31,7 @@ __global__ __aicore__ void index_put_with_sort_v2(GM_ADDR self, GM_ADDR linearIn
         return;
     }
 
-    REGISTER_TILING_DEFAULT(IndexPutWithSortV2TilingData);
+    REGISTER_TILING_DEFAULT(IndexPutWithSortV2SimdTilingData);
  	REGISTER_TILING_FOR_TILINGKEY("IS_SIMD == false", IndexPutWithSortV2TilingData);
  	REGISTER_TILING_FOR_TILINGKEY("IS_SIMD == true", IndexPutWithSortV2SimdTilingData);
  	 

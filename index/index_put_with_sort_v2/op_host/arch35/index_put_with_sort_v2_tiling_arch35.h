@@ -46,10 +46,11 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
 
-    ge::DataType xDataType_;
-    int64_t indicesTypeSize_ = 0;
+    ge::DataType xDataType_{ge::DT_INT32};
+    int64_t indicesTypeSize_{0};
+    int64_t indexed0_ = {0};
 
-    uint32_t selfDimNum_;
+    uint32_t selfDimNum_{1};
     uint32_t indexedDimNum_{0};
     uint32_t nonIndexedDimNum_{0};
     int64_t indexedDimSize_{1};
@@ -65,11 +66,11 @@ protected:
     bool isContinous_{false};
     bool accumulate_{false};
     bool indexedBlockMode_{false};
-    int64_t idxedValueStride_;
-    int64_t indexedThreadNum_;
-    int64_t nonIndexedThreadNum_;
-    int64_t aivCoreNum_;
-    uint64_t maxUbSize_;
+    int64_t idxedValueStride_{0};
+    int64_t indexedThreadNum_{0};
+    int64_t nonIndexedThreadNum_{0};
+    int64_t aivCoreNum_{0};
+    uint64_t maxUbSize_{0};
     ge::graphStatus CheckShapeAllPositive(gert::Shape& shape);
     ge::graphStatus CheckInputsShape();
     ge::graphStatus CheckInputsDtypeAndFormat();
