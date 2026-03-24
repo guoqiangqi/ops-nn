@@ -165,169 +165,25 @@ public:
         ScatterElementsV2NS::TransposeTileBackward<T, V, T> transposeDataTileBackward;
         ScatterElementsV2NS::ScatterElements<T, int32_t, MODE, IsScalar> scatterElements;
 
-        if (this->xDim0 <= 128) {
-            InitGatherOffset<V> initGatherOffset;
-            uint32_t weight = this->xDim0;
-            uint32_t weightAlign = (weight + 31) / 32 * 32;
-            GlobalTensor<int32_t> offsetGmTensor;
-            uint32_t offsetGmStart = 0;
-            offsetGmStart += extraSize * this->xDim0 * sizeof(T);
-            offsetGmStart += extraSize * this->indicesDim0 * sizeof(int32_t);
-            if constexpr (!IsScalar) {
-                offsetGmStart += extraSize * this->updatesDim0 * sizeof(T);
-            }
-            offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
-            initGatherOffset.SetCoreNums(this->coreNums);
-            initGatherOffset.ProcessUnPad();
-            transposeVarTileForward.SetPadOffset(offsetGmTensor);
-        }
-
-        if (this->indicesDim0 <= 128) {
-            InitGatherOffset<int32_t> initGatherOffset;
-            uint32_t weight = this->indicesDim0;
-            uint32_t weightAlign = (weight + 31) / 32 * 32;
-            GlobalTensor<int32_t> offsetGmTensor;
-            uint32_t offsetGmStart = 0;
-            offsetGmStart += extraSize * this->xDim0 * sizeof(T);
-            offsetGmStart += extraSize * this->indicesDim0 * sizeof(int32_t);
-            if constexpr (!IsScalar) {
-                offsetGmStart += extraSize * this->updatesDim0 * sizeof(T);
-            }
-            offsetGmStart += 32 * 128 * sizeof(uint32_t);
-            offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
-            initGatherOffset.SetCoreNums(this->coreNums);
-            initGatherOffset.ProcessUnPad();
-
-            transposeIndicesTileForward.SetPadOffset(offsetGmTensor);
-        }
+        // SetPadOffset (ProcessUnPad)
+        this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, extraSize, 0, OffsetType::PAD_UNPAD);
+        this->InitTileOffset<int32_t>(transposeIndicesTileForward, this->indicesDim0, extraSize, 1, OffsetType::PAD_UNPAD);
         if constexpr (!IsScalar) {
-            if (this->updatesDim0 <= 128) {
-                InitGatherOffset<V> initGatherOffset;
-                uint32_t weight = this->updatesDim0;
-                uint32_t weightAlign = (weight + 31) / 32 * 32;
-                GlobalTensor<int32_t> offsetGmTensor;
-                uint32_t offsetGmStart = 0;
-                offsetGmStart += extraSize * this->xDim0 * sizeof(T);
-                offsetGmStart += extraSize * this->indicesDim0 * sizeof(int32_t);
-                if constexpr (!IsScalar) {
-                    offsetGmStart += extraSize * this->updatesDim0 * sizeof(T);
-                }
-                offsetGmStart += 32 * 128 * sizeof(uint32_t) * 2;
-                offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-                initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
-                initGatherOffset.SetCoreNums(this->coreNums);
-                initGatherOffset.ProcessUnPad();
-
-                transposeUpdatesTileForward.SetPadOffset(offsetGmTensor);
-            }
+            this->InitTileOffset<V>(transposeUpdatesTileForward, this->updatesDim0, extraSize, 2, OffsetType::PAD_UNPAD);
         }
 
-        if (this->xDim0 <= 128) {
-            InitGatherOffset<V> initGatherOffset;
-            uint32_t weight = this->xDim0;
-            uint32_t weightAlign = (weight + 31) / 32 * 32;
-            GlobalTensor<int32_t> offsetGmTensor;
-            uint32_t offsetGmStart = 0;
-            offsetGmStart += extraSize * this->xDim0 * sizeof(T);
-            offsetGmStart += extraSize * this->indicesDim0 * sizeof(int32_t);
-            if constexpr (!IsScalar) {
-                offsetGmStart += extraSize * this->updatesDim0 * sizeof(T);
-            }
-            offsetGmStart += 32 * 128 * sizeof(uint32_t) * 3;
-            offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
-            initGatherOffset.SetCoreNums(this->coreNums);
-            initGatherOffset.ProcessPad();
+        // SetPadOffset (ProcessPad)
+        this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, extraSize, 3, OffsetType::PAD_PAD);
 
-            transposeDataTileBackward.SetPadOffset(offsetGmTensor);
-        }
-
-        if (this->xDim0 <= 128) {
-            InitGatherOffset<V> initGatherOffset;
-            uint32_t hight = this->xDim0;
-            uint32_t hightAlign = (hight + 31) / 32 * 32;
-            GlobalTensor<int32_t> offsetGmTensor;
-            uint32_t offsetGmStart = 0;
-            offsetGmStart += extraSize * this->xDim0 * sizeof(T);
-            offsetGmStart += extraSize * this->indicesDim0 * sizeof(int32_t);
-            if constexpr (!IsScalar) {
-                offsetGmStart += extraSize * this->updatesDim0 * sizeof(T);
-            }
-            offsetGmStart += 32 * 128 * sizeof(uint32_t) * 4;
-            offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, hight, hightAlign);
-            initGatherOffset.SetCoreNums(this->coreNums);
-            initGatherOffset.ProcessTransposeForward();
-
-            transposeVarTileForward.SetTransposeOffset(offsetGmTensor);
-        }
-
-        if (this->indicesDim0 <= 128) {
-            InitGatherOffset<int32_t> initGatherOffset;
-            uint32_t hight = this->indicesDim0;
-            uint32_t hightAlign = (hight + 31) / 32 * 32;
-            GlobalTensor<int32_t> offsetGmTensor;
-            uint32_t offsetGmStart = 0;
-            offsetGmStart += extraSize * this->xDim0 * sizeof(T);
-            offsetGmStart += extraSize * this->indicesDim0 * sizeof(int32_t);
-            if constexpr (!IsScalar) {
-                offsetGmStart += extraSize * this->updatesDim0 * sizeof(T);
-            }
-            offsetGmStart += 32 * 128 * sizeof(uint32_t) * 4;
-            offsetGmStart += 128 * 128 * sizeof(uint32_t);
-            offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, hight, hightAlign);
-            initGatherOffset.SetCoreNums(this->coreNums);
-            initGatherOffset.ProcessTransposeForward();
-
-            transposeIndicesTileForward.SetTransposeOffset(offsetGmTensor);
-        }
-
+        // SetTransposeOffset (ProcessTransposeForward)
+        this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, extraSize, 4, OffsetType::TRANSPOSE_FORWARD);
+        this->InitTileOffset<int32_t>(transposeIndicesTileForward, this->indicesDim0, extraSize, 5, OffsetType::TRANSPOSE_FORWARD);
         if constexpr (!IsScalar) {
-            if (this->updatesDim0 <= 128) {
-                InitGatherOffset<V> initGatherOffset;
-                uint32_t hight = this->updatesDim0;
-                uint32_t hightAlign = (hight + 31) / 32 * 32;
-                GlobalTensor<int32_t> offsetGmTensor;
-                uint32_t offsetGmStart = 0;
-                offsetGmStart += extraSize * this->xDim0 * sizeof(T);
-                offsetGmStart += extraSize * this->indicesDim0 * sizeof(int32_t);
-                if constexpr (!IsScalar) {
-                    offsetGmStart += extraSize * this->updatesDim0 * sizeof(T);
-                }
-                offsetGmStart += 32 * 128 * sizeof(uint32_t) * 4;
-                offsetGmStart += 128 * 128 * sizeof(uint32_t) * 2;
-                offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-                initGatherOffset.Init(offsetGmTensor, this->allUbLocal, hight, hightAlign);
-                initGatherOffset.SetCoreNums(this->coreNums);
-                initGatherOffset.ProcessTransposeForward();
-
-                transposeUpdatesTileForward.SetTransposeOffset(offsetGmTensor);
-            }
+            this->InitTileOffset<V>(transposeUpdatesTileForward, this->updatesDim0, extraSize, 6, OffsetType::TRANSPOSE_FORWARD);
         }
 
-        if (this->xDim0 <= 128) {
-            InitGatherOffset<V> initGatherOffset;
-            uint32_t weight = this->xDim0;
-            uint32_t weightAlign = (weight + 31) / 32 * 32;
-            GlobalTensor<int32_t> offsetGmTensor;
-            uint32_t offsetGmStart = 0;
-            offsetGmStart += extraSize * this->xDim0 * sizeof(T);
-            offsetGmStart += extraSize * this->indicesDim0 * sizeof(int32_t);
-            if constexpr (!IsScalar) {
-                offsetGmStart += extraSize * this->updatesDim0 * sizeof(T);
-            }
-            offsetGmStart += 32 * 128 * sizeof(uint32_t) * 4;
-            offsetGmStart += 128 * 128 * sizeof(uint32_t) * 3;
-            offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
-            initGatherOffset.SetCoreNums(this->coreNums);
-            initGatherOffset.ProcessTransposeBackward();
-
-            transposeDataTileBackward.SetTransposeOffset(offsetGmTensor);
-        }
+        // SetTransposeOffset (ProcessTransposeBackward)
+        this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, extraSize, 7, OffsetType::TRANSPOSE_BACKWARD);
 
         SyncAll();
 
@@ -494,6 +350,65 @@ public:
         transpose.SetShape(params.batchSize, params.dim0, params.dim1);
         transpose.SetCoreNums(this->coreNums);
         transpose.Process();
+    }
+
+    enum class OffsetType {
+        PAD_UNPAD,          // ProcessUnPad -> SetPadOffset
+        PAD_PAD,            // ProcessPad -> SetPadOffset
+        TRANSPOSE_FORWARD,  // ProcessTransposeForward -> SetTransposeOffset
+        TRANSPOSE_BACKWARD  // ProcessTransposeBackward -> SetTransposeOffset
+    };
+
+    template <typename DataType, typename TransposeType>
+    __aicore__ inline void InitTileOffset(TransposeType& transpose, uint64_t dimValue, 
+                                           uint32_t extraSize, uint32_t offsetIndex, OffsetType offsetType) {
+        if (dimValue > 128) return;
+
+        uint32_t value = static_cast<uint32_t>(dimValue);
+        uint32_t valueAlign = (value + 31) / 32 * 32;
+        
+        uint32_t offsetGmStart = 0;
+        offsetGmStart += extraSize * this->xDim0 * sizeof(T);
+        offsetGmStart += extraSize * this->indicesDim0 * sizeof(int32_t);
+        if constexpr (!IsScalar) {
+            offsetGmStart += extraSize * this->updatesDim0 * sizeof(T);
+        }
+        
+        // 计算额外的偏移量
+        // offsetIndex 0-3: 32 * 128 * sizeof(uint32_t) * offsetIndex
+        // offsetIndex 4-7: 32 * 128 * sizeof(uint32_t) * 4 + 128 * 128 * sizeof(uint32_t) * (offsetIndex - 4)
+        if (offsetIndex < 4) {
+            offsetGmStart += 32 * 128 * sizeof(uint32_t) * offsetIndex;
+        } else {
+            offsetGmStart += 32 * 128 * sizeof(uint32_t) * 4;
+            offsetGmStart += 128 * 128 * sizeof(uint32_t) * (offsetIndex - 4);
+        }
+
+        GlobalTensor<int32_t> offsetGmTensor;
+        offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
+
+        InitGatherOffset<DataType> initGatherOffset;
+        initGatherOffset.Init(offsetGmTensor, this->allUbLocal, value, valueAlign);
+        initGatherOffset.SetCoreNums(this->coreNums);
+
+        switch (offsetType) {
+            case OffsetType::PAD_UNPAD:
+                initGatherOffset.ProcessUnPad();
+                transpose.SetPadOffset(offsetGmTensor);
+                break;
+            case OffsetType::PAD_PAD:
+                initGatherOffset.ProcessPad();
+                transpose.SetPadOffset(offsetGmTensor);
+                break;
+            case OffsetType::TRANSPOSE_FORWARD:
+                initGatherOffset.ProcessTransposeForward();
+                transpose.SetTransposeOffset(offsetGmTensor);
+                break;
+            case OffsetType::TRANSPOSE_BACKWARD:
+                initGatherOffset.ProcessTransposeBackward();
+                transpose.SetTransposeOffset(offsetGmTensor);
+                break;
+        }
     }
 
 private:
