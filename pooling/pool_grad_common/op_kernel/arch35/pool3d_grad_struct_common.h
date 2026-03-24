@@ -118,5 +118,42 @@ struct MaxPool3DGradSimtTilingData {
     int64_t threadNums = 1;
     int64_t blockNums = 1;
 };
+
+struct MaxPool3DGradBigKernelTilingData {
+    int64_t dInDim = 0;
+    int64_t hInDim = 0;
+    int64_t wInDim = 0;
+    int64_t dArgmax = 0;
+    int64_t hArgmax = 0;
+    int64_t wArgmax = 0;
+    int64_t dGrad = 0;
+    int64_t hGrad = 0;
+    int64_t wGrad = 0;
+    int64_t dOutput = 0;
+    int64_t hOutput = 0;
+    int64_t wOutput = 0;
+    int64_t dKernel = 0;
+    int64_t hKernel = 0;
+    int64_t wKernel = 0;
+    int64_t dStride = 0;
+    int64_t hStride = 0;
+    int64_t wStride = 0;
+    int64_t dPad = 0;
+    int64_t hPad = 0;
+    int64_t wPad = 0;
+    int64_t normalCoreProcessNum = 0;
+    int64_t tailCoreProcessNum = 0;
+    int64_t usedCoreNum = 0;
+    int64_t dhwProcessCount = 0;
+    int64_t loopProcessNormalCount = 0;
+    int64_t loopProcessTailCount = 0;
+    int64_t normalKernelNum = 0;
+    int64_t tailKernelNum = 0;
+    int64_t normalKernelNumLast = 0;
+    int64_t tailKernelNumLast = 0;
+    int64_t dKernelCount = 0;
+    int64_t hKernelCount = 0;
+    int64_t wKernelCount = 0;
+};
 }
 #endif //POOL_3D_GRAD_STRUCT_H

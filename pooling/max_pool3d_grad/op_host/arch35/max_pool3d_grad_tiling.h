@@ -160,6 +160,73 @@ private:
     int64_t ubSize = 0;
     ge::DataType dtype = ge::DataType::DT_FLOAT;
 };
+
+struct MaxPool3DGradBigKernelSplitInfo {
+// DoBlockTiling
+    int64_t normalCoreProcessNum{0};
+    int64_t tailCoreProcessNum{0};
+    int64_t usedCoreNum{0};
+    int64_t totalBaseBlockNum{0};
+
+    // DoUBTiling
+    int64_t dhwProcessCount{0};          // 单个NC的kernel搬入ub需要的次数
+    int64_t loopProcessNormalCount{0};   // 整核循环处理的次数
+    int64_t loopProcessTailCount{0};     // 尾核循环处理的次数
+    int64_t normalKernelNum{0};          // 整核ub一次处理kernel的个数
+    int64_t tailKernelNum{0};            // 尾核ub一次处理kernel的个数
+    int64_t normalKernelNumLast{0};      // 整核ub最后一次处理kernel的个数
+    int64_t tailKernelNumLast{0};        // 尾核ub最后一次处理kernel的个数
+};
+
+struct MaxPool3DGradBigKernelBaseInfo {
+    int64_t vRegSize{0};
+    int64_t ubBlockSize{0};
+    int64_t inputBytes{0};
+    int64_t indexBytes{0};
+    int64_t availableUb{0};
+    int64_t totalCoreNum{0};
+    int64_t coreUsedForBestPerformance{0};
+    int64_t dProBatchSize{0};
+    int64_t hProBatchSize{0};
+    int64_t wProBatchSize{0};
+    int64_t inputNCSize{0};
+    int64_t maxDataNumInOneBlock{0};
+    int64_t proDataNumInOneBeatT2{0};
+    int64_t isPad{0};
+    int64_t isOverlap{0};
+    int64_t dKernelCount{0};
+    int64_t hKernelCount{0};
+    int64_t wKernelCount{0};
+    int64_t dhwKernelCount{0};
+    int64_t kernelSize{0};
+    int64_t kernelMemory{0};
+};
+
+class MaxPool3DGradNCDHWBigKernelTiling : public MaxPool3DGradTilingBase {
+public:
+    explicit MaxPool3DGradNCDHWBigKernelTiling(gert::TilingContext* context) : MaxPool3DGradTilingBase(context)
+    {
+    }
+    ~MaxPool3DGradNCDHWBigKernelTiling() override
+    {
+    }
+
+private:
+    void DoUBTiling();
+    void DoBlockTiling();
+    void SetTilingData();
+    ge::graphStatus InitializationVars();
+    uint64_t GetTilingKey() const override;
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus PostTiling() override;
+    void DumpTilingInfo() override;
+
+    Pool3DGradNameSpace::MaxPool3DGradBigKernelTilingData* bigKernelTilingData_ = 
+        context_->GetTilingData<Pool3DGradNameSpace::MaxPool3DGradBigKernelTilingData>();
+    MaxPool3DGradBigKernelSplitInfo splitData;
+    MaxPool3DGradBigKernelBaseInfo baseData;
+};
 }  // namespace optiling
 
 #endif

@@ -182,6 +182,8 @@ ge::graphStatus MaxPool3DGradTilingBase::CheckAttrVal()
                             i, padsVector[i]),
                     return ge::GRAPH_FAILED);
     }
+
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus MaxPool3DGradTilingBase::CheckAttrShape()
