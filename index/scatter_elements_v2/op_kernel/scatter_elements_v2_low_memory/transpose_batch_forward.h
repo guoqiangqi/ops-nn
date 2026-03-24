@@ -382,9 +382,33 @@ private:
             auto rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
             auto multiple = BASE_TILE_SIZE / rowSizeAligned;
             if (colSize == BASE_TILE_SIZE * multiple) {
+                
+                if (GetBlockIdx() == 0) {
+                    PRINTF("============== before ============\n");
+                    for (uint32_t i = 0; i < rowSize; i++) {
+                        for (uint32_t j = 0; j < colSize; j++) {
+                            PRINTF("%f ", this->srcUbLocal.GetValue(i * colSize + j));
+                        }
+                        PRINTF("\n");
+                    }
+                }
+
                 Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);
                 PipeBarrier<PIPE_V>();
                 Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);
+
+                PIPE_V_S();
+
+                if (GetBlockIdx() == 0) {
+                    PRINTF("============== after ============\n");
+                    for (uint32_t i = 0; i < colSize; i++) {
+                        for (uint32_t j = 0; j < rowSize; j++) {
+                            PRINTF("%f ", this->srcUbLocal.GetValue(i * rowSize + j));
+                        }
+                        PRINTF("\n");
+                    }
+                }
+
                 return;
             }
         }
@@ -420,24 +444,6 @@ private:
         DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
         DataCopyPad(offsetLocal, this->transposeOffsetGm, copyParams, padParams);
         PIPE_MTE2_S();
-        
-        // if (GetBlockIdx() == 0) {
-        //     PRINTF("\n");
-        //     PRINTF("\n");
-        //     PRINTF("===========================================\n");
-        
-        //     auto rowsAligned = (this->rows + 32 - 1) / 32 * 32;
-        //     auto multiple = BASE_TILE_SIZE / rowsAligned;
-        //     auto colSizeBase = BASE_TILE_SIZE * multiple;
-        //     for (uint32_t i = 0; i < colSizeBase; i++) {
-        //         for (uint32_t j = 0; j < this->rows; j++) {
-        //             PRINTF("%d ", offsetLocal.GetValue(i * this->rows + j));
-        //         }
-        //         PRINTF("\n");
-        //     }
-        // }
-
-
         this->gatherIndicesLocal = offsetLocal.template ReinterpretCast<uint32_t>();
     }
 
