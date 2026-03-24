@@ -173,7 +173,7 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
     } else if constexpr (IsSameType<OUT_TYPE, fp8_e4m3fn_t>::value) {
         fp8MaxValue_ = FP8_E4M3_MAX_VALUE;
     } else if constexpr (IsSameType<OUT_TYPE, hifloat8_t>::value) {
-        if (tilingData_->dstTypeMax) {
+        if (tilingData_->dstTypeMax != 0) {
             fp8MaxValue_ = tilingData_->dstTypeMax;
         }
         else {

@@ -165,7 +165,7 @@ __aicore__ inline void DynamicBlockQuantSmallBlockSize<T, U, RMode>::Init(
     } else if constexpr (IsSameType<U, fp8_e4m3fn_t>::value) {
         fp8MaxValue_ = FP8_E4M3_MAX_VALUE;
     } else if constexpr (IsSameType<U, hifloat8_t>::value) {
-        if (dstTypeMax_) {
+        if (dstTypeMax_ != 0) {
             fp8MaxValue_ = dstTypeMax_;
         }
         else {
