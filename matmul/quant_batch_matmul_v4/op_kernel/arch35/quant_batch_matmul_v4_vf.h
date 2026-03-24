@@ -147,8 +147,18 @@
                  (MicroAPI::RegTensor<uint8_t>&)wLoad1,
                  (__local_mem__  uint8_t*)p.weightInBaseAddr1, addrRegWeight);
 
-             MicroAPI::Cast<scaleType, wType, castTrait0>(wCvt0, wLoad0, maskRegB4);
-             MicroAPI::Cast<scaleType, wType, castTrait0>(wCvt1, wLoad1, maskRegB4);
+            if constexpr (AscendC::IsSameType<scaleType, half>::value){
+                MicroAPI::RegTensor<bfloat16_t> weightBF16Reg0, weightBF16Reg1;
+                // f4 -> bf16
+                MicroAPI::Cast<bfloat16_t, wType, castF42F16Trait0>(weightBF16Reg0, wLoad0, maskRegB4);
+                MicroAPI::Cast<bfloat16_t, wType, castF42F16Trait0>(weightBF16Reg1, wLoad1, maskRegB4);
+                // bf16 -> fp16
+                MicroAPI::Cast<scaleType, bfloat16_t, castBF162FP16Trait0>(wCvt0, weightBF16Reg0, maskRegALL);
+                MicroAPI::Cast<scaleType, bfloat16_t, castBF162FP16Trait0>(wCvt1, weightBF16Reg1, maskRegALL);
+            } else {
+                MicroAPI::Cast<scaleType, wType, castTrait0>(wCvt0, wLoad0, maskRegB4);
+                MicroAPI::Cast<scaleType, wType, castTrait0>(wCvt1, wLoad1, maskRegB4);
+            }
 
              MicroAPI::Mul(wMul0, wCvt0, scaleCompute0, maskRegB16);
              MicroAPI::Mul(wMul1, wCvt1, scaleCompute1, maskRegB16);
