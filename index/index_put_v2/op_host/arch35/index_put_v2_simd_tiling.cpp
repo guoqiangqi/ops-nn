@@ -61,7 +61,7 @@ bool IndexPutV2SimdTiling::IsCapable()
 
 bool IndexPutV2SimdTiling::IsContinuous(int64_t indexedSizes[MAX_DIM], int64_t indexedSizesNum)
 {
-    size_t firstZeroPos = 0;
+    size_t firstZeroPos = indexedSizesNum;
     // 找到第一个0值对应的位置
     for (int64_t i = 0; i < indexedSizesNum; i++) {
         if (indexedSizes[i] == 0) {
@@ -77,7 +77,7 @@ bool IndexPutV2SimdTiling::IsContinuous(int64_t indexedSizes[MAX_DIM], int64_t i
     }
     // 检查0值后的值是否都为0
     for (int64_t i = firstZeroPos; i < indexedSizesNum; i++) {
-        if (indexedSizes_[i] != 0) {
+        if (indexedSizes[i] != 0) {
             return false;
         }
     }
