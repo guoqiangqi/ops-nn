@@ -1,13 +1,13 @@
-Function: TilingParseForQuantBatchMatmulV3
-run case fanhua
-Function: QuantBatchMatmulV3TilingFunc
-Base Function: QuantBatchMatmulV3TilingBase
-Function: QuantBatchMatmulV3Tiling
-Function: Reset
-Basic Function: GetShapeAttrsInfo
-Base Function: Reset
-Function: GetShapeAttrsInfo
-Base Function: GetShapeAttrsInfo
+Function: TilingParseForQuantBatchMatmulV3 x
+run case fanhua x
+Function: QuantBatchMatmulV3TilingFunc x
+Base Function: QuantBatchMatmulV3TilingBase x
+Function: QuantBatchMatmulV3Tiling x
+Function: Reset x
+Basic Function: GetShapeAttrsInfo x
+Base Function: Reset x
+Function: GetShapeAttrsInfo # 从 AnalyzeAttrs 配置
+Base Function: GetShapeAttrsInfo x
 Base Function: SetPlatformInfoForTiling
 Base Function: CheckContext
 Base Function: GetX1Idx
@@ -79,9 +79,9 @@ Function: GetShapeAttrsInfo
 Base Function: GetShapeAttrsInfo
 Base Function: SetPlatformInfoForTiling
 Function: GetPlatformInfo
-Function: DoOpTiling
+Function: DoOpTiling  # 已选好模板
 Base Function: SetPlatformInfoForTiling
-Function: GetTbeTiling
+Function: GetTbeTiling # 从tbe获取的tiling
 Function: ConstructCacheParams
 Function: ModifyCacheParams
 Function: UpdateSmallMTbeTiling

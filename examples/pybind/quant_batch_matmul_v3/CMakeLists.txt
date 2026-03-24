@@ -37,8 +37,12 @@ execute_process(
 find_package(pybind11 REQUIRED HINTS ${PYBIND11_CMAKE_PREFIX_PATH})
 
 pybind11_add_module(ascendc_ops SHARED
-    tiling/quant_batch_matmul_v3_tiling_base.asc
-    tiling/a.asc
+    # tiling/quant_batch_matmul_v3_tiling_base.asc
+    # tiling/a.asc
+    op_tiling/quant_batch_matmul_v3_basic_tiling.asc
+    op_tiling/quant_batch_matmul_v3_tiling_base.asc
+    op_tiling/quant_batch_matmul_v3_tiling_cache.asc
+    op_tiling/quant_batch_matmul_v3_tiling.asc
     qbmmv3_custom.asc
 )
 
@@ -48,6 +52,10 @@ target_include_directories(ascendc_ops PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../../..
     /home/developer/Ascend/cann/aarch64-linux/pkg_inc/op_common/op_host/
     /home/developer/Ascend/cann/aarch64-linux/pkg_inc/
+    /mnt/workspace/gitCode/cann/ops-nn/common/inc/
+    /home/developer/Ascend/cann/aarch64-linux/pkg_inc/op_common/
+    /home/developer/Ascend/cann/aarch64-linux/pkg_inc/base/
+    /home/developer/Ascend/cann/opp/built-in/op_impl/ai_core/tbe/impl/ops_transformer/ascendc/3rd/ops_legacy/op_tiling/
 )
 
 target_link_libraries(ascendc_ops PRIVATE

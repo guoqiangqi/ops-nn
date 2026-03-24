@@ -69,3 +69,11 @@ OP_LOGD\(.*?,
 OP_LOGE\(.*?, 
 
 OP_LOGE_IF 手改
+
+10、
+    import ascendc_ops
+ImportError: /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/build/ascendc_ops.cpython-311-aarch64-linux-gnu.so: undefined symbol: _ZTVN13matmul_tiling21MultiCoreMatmulTilingE
+[ERROR] 2026-03-24-19:32:29 (PID:1650654, Device:-1, RankID:-1) ERR99999 UNKNOWN applicaiton exception
+
+matmul/quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_basic_tiling.cpp
+这里 MultiCoreMatmulTiling 从 InitTilingData 可以看出基类是 MatmulApiTilingBase。但 MultiCoreMatmulTiling 特有tiling，所以还是不对

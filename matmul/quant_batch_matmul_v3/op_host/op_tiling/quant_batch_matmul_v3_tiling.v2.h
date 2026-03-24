@@ -94,15 +94,15 @@ public:
         const std::vector<QuantTensor>& inTensors, const QuantAttr& inAttrs, const std::vector<QuantTensor>& outTensors)
     {
         printf("xxx DoOpTiling\n");
-        bool ret = GetPlatformInfo();
-        if (ret == false) {
-            return ret;
-        }
-
-        // ret = DoOpTiling(inTensors, inAttrs, outTensors);
+        // bool ret = GetPlatformInfo();
         // if (ret == false) {
         //     return ret;
         // }
+
+        ret = DoOpTiling(inTensors, inAttrs, outTensors);
+        if (ret == false) {
+            return ret;
+        }
         return true;
     }
 protected:
