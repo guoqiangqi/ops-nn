@@ -129,12 +129,10 @@ public:
             this->ProcessBatchTranspose(transposeIndicesBatchForward, indicesSrcGm, indicesDstGm, coreId,
                                    BatchTransposeParams{tileBatchSize, this->indicesDim0, this->indicesDim1});
             SyncAll();
-            scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
-            scatterElements.SetXInfo(tileBatchSize * this->xDim1, this->xDim0);
-            scatterElements.SetIndicesInfo(tileBatchSize * this->indicesDim1, this->indicesDim0);
-            scatterElements.SetUpdatesInfo(tileBatchSize * this->updatesDim1, this->updatesDim0);
-            scatterElements.SetCoreNums(this->coreNums);
-            scatterElements.Process();
+            this->ProcessScatter(scatterElements, xDstGm, indicesDstGm, updatesDstGm,
+                                 ScatterParams{tileBatchSize * this->xDim1, this->xDim0,
+                                               tileBatchSize * this->indicesDim1, this->indicesDim0,
+                                               tileBatchSize * this->updatesDim1, this->updatesDim0});
             SyncAll();
             coreId = 0;
             this->ProcessBatchTranspose(transposeDataBatchBackward, xDstGm, xSrcGm, coreId,
@@ -219,12 +217,9 @@ public:
             SyncAll();
             
             // 执行scatter
-            scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
-            scatterElements.SetXInfo(tileSize, this->xDim0);
-            scatterElements.SetIndicesInfo(tileSize, this->indicesDim0);
-            scatterElements.SetUpdatesInfo(tileSize, this->updatesDim0);
-            scatterElements.SetCoreNums(this->coreNums);
-            scatterElements.Process();
+            this->ProcessScatter(scatterElements, xDstGm, indicesDstGm, updatesDstGm,
+                                 ScatterParams{tileSize, this->xDim0, tileSize, this->indicesDim0,
+                                               tileSize, this->updatesDim0});
             SyncAll();
             
             // 转置回来
@@ -238,12 +233,9 @@ public:
 
     __aicore__ inline void ProcessLastDim() {
         ScatterElements<T, U, MODE, IsScalar> scatterElements;
-        scatterElements.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal);
-        scatterElements.SetXInfo(this->xDim0, this->xDim1);
-        scatterElements.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
-        scatterElements.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
-        scatterElements.SetCoreNums(this->coreNums);
-        scatterElements.Process();
+        this->ProcessScatter(scatterElements, this->xGm, this->indicesGm, this->updatesGm,
+                             ScatterParams{this->xDim0, this->xDim1, this->indicesDim0, this->indicesDim1,
+                                           this->updatesDim0, this->updatesDim1});
     }
 
     template <typename DataType>
@@ -350,6 +342,29 @@ public:
         uint64_t tileSize;
         bool isForward;
     };
+
+    struct ScatterParams {
+        uint64_t xDim0;
+        uint64_t xDim1;
+        uint64_t indicesDim0;
+        uint64_t indicesDim1;
+        uint64_t updatesDim0;
+        uint64_t updatesDim1;
+    };
+
+    template <typename ScatterType, typename XType, typename IndicesType, typename UpdatesType>
+    __aicore__ inline void ProcessScatter(ScatterType& scatter, 
+                                           GlobalTensor<XType>& xGm, 
+                                           GlobalTensor<IndicesType>& indicesGm,
+                                           GlobalTensor<UpdatesType>& updatesGm,
+                                           const ScatterParams& params) {
+        scatter.Init(xGm, indicesGm, updatesGm, this->allUbLocal);
+        scatter.SetXInfo(params.xDim0, params.xDim1);
+        scatter.SetIndicesInfo(params.indicesDim0, params.indicesDim1);
+        scatter.SetUpdatesInfo(params.updatesDim0, params.updatesDim1);
+        scatter.SetCoreNums(this->coreNums);
+        scatter.Process();
+    }
 
     template <typename TransposeType, typename SrcType, typename DstType>
     __aicore__ inline void ProcessTileTranspose(TransposeType& transpose, 
