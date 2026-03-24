@@ -28,10 +28,10 @@ namespace optiling {
 using namespace Ops::NN::OpTiling;
 
 // SINGLE BUFFER
-#define UB_NUM_BF16_F16_ONE 8U
+#define UB_NUM_BF16_F16_ONE 6U
 #define UB_NUM_F32_ONE 3U
 // DOUBLE BUFFER
-#define UB_NUM_BF16_F16_TWO 10U
+#define UB_NUM_BF16_F16_TWO 8U
 #define UB_NUM_F32_TWO 5U
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t WS_SYS_SIZE = 0;
