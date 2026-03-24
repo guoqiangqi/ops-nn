@@ -20,6 +20,7 @@
 #include "dynamic_mx_quant_common.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "op_kernel/platform_util.h"
+#include "dynamic_mx_quant_tilingdata.h"
 
 namespace DynamicMxQuant {
 using namespace AscendC;
@@ -40,8 +41,7 @@ protected:
     __aicore__ inline int64_t BlockCountInCurCompute(int64_t blockSizeIdx);
     template <typename ComType>
     __aicore__ inline void LoadData(
-        __ubuf__ T* xAddr, uint64_t offset, AscendC::MicroAPI::RegTensor<ComType>& xRegTensor,
-        AscendC::MicroAPI::MaskReg& mask);
+        __ubuf__ T* xAddr, uint64_t offset, AscendC::Reg::RegTensor<ComType>& xRegTensor, AscendC::Reg::MaskReg& mask);
 
 protected:
     TPipe pipe_;
@@ -72,11 +72,14 @@ protected:
     int64_t tailBlockSize_ = 0;
     int64_t postAxisSize_ = 0;
     int64_t mxScaleSize_ = 0;
+    int64_t scaleAlg_ = 0;
+    float dstTypeMax_ = 0;
     bool isPad_ = false;
     bool isTailBlock_ = false;
     using intCalcType = typename std::conditional<IsSame<T, half>::value, uint32_t, uint16_t>::type;
     constexpr static int16_t shrNum_ = GetShrNum<T>();
     constexpr static intCalcType maxExp_ = GetMaxExp<intCalcType>();
+    constexpr static intCalcType absForX_ = GetabsForX<intCalcType>();
     constexpr static intCalcType f4Emax_ = GetFp4MaxExp<intCalcType>();
     constexpr static intCalcType f8Emax_ = GetFp8MaxExp<intCalcType>();
     constexpr static intCalcType maxBias_ = GetMaxBias<intCalcType>();
@@ -116,6 +119,8 @@ __aicore__ inline void DynamicMxQuantBase<T, U, ISTAIL>::ParseTilingData(const D
     postAxisSize_ = tilingData->postAxisSize;
     isPad_ = tilingData->isPad == 1;
     mxScaleSize_ = tilingData->mxScaleSize;
+    scaleAlg_ = tilingData->scaleAlg;
+    dstTypeMax_ = tilingData->dstTypeMax;
 }
 
 template <typename T, typename U, const bool ISTAIL>
@@ -205,23 +210,22 @@ __aicore__ inline int64_t DynamicMxQuantBase<T, U, ISTAIL>::BlockCountInCurCompu
 template <typename T, typename U, const bool ISTAIL>
 template <typename ComType>
 __aicore__ inline void DynamicMxQuantBase<T, U, ISTAIL>::LoadData(
-    __ubuf__ T* xAddr, uint64_t offset, AscendC::MicroAPI::RegTensor<ComType>& xRegTensor,
-    AscendC::MicroAPI::MaskReg& mask)
+    __ubuf__ T* xAddr, uint64_t offset, AscendC::Reg::RegTensor<ComType>& xRegTensor, AscendC::Reg::MaskReg& mask)
 {
-    AscendC::MicroAPI::UnalignReg uReg;
+    AscendC::Reg::UnalignReg uReg;
     if constexpr (IsSame<T, half>::value) {
-        AscendC::MicroAPI::RegTensor<T> fp16Tensor;
-        AscendC::MicroAPI::DataCopyUnAlignPre(uReg, xAddr + offset);
-        AscendC::MicroAPI::DataCopyUnAlign(fp16Tensor, uReg, xAddr + offset);
-        static constexpr AscendC::MicroAPI::CastTrait castTraitHalf2Fp32 = {
-            AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
-            AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
-        AscendC::MicroAPI::UnPack(
-            (AscendC::MicroAPI::RegTensor<uint32_t>&)fp16Tensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)fp16Tensor);
-        AscendC::MicroAPI::Cast<ComType, T, castTraitHalf2Fp32>(xRegTensor, fp16Tensor, mask);
+        AscendC::Reg::RegTensor<T> fp16Tensor;
+        AscendC::Reg::DataCopyUnAlignPre(uReg, xAddr + offset);
+        AscendC::Reg::DataCopyUnAlign(fp16Tensor, uReg, xAddr + offset);
+        static constexpr AscendC::Reg::CastTrait castTraitHalf2Fp32 = {
+            AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+            AscendC::RoundMode::UNKNOWN};
+        AscendC::Reg::UnPack(
+            (AscendC::Reg::RegTensor<uint32_t>&)fp16Tensor, (AscendC::Reg::RegTensor<uint16_t>&)fp16Tensor);
+        AscendC::Reg::Cast<ComType, T, castTraitHalf2Fp32>(xRegTensor, fp16Tensor, mask);
     } else {
-        AscendC::MicroAPI::DataCopyUnAlignPre(uReg, xAddr + offset);
-        AscendC::MicroAPI::DataCopyUnAlign(xRegTensor, uReg, xAddr + offset);
+        AscendC::Reg::DataCopyUnAlignPre(uReg, xAddr + offset);
+        AscendC::Reg::DataCopyUnAlign(xRegTensor, uReg, xAddr + offset);
     }
 }
 
