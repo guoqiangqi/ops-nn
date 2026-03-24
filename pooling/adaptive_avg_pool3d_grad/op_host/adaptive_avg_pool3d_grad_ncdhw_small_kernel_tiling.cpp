@@ -126,29 +126,30 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
 {
-    InitializationVars();
-    if (inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
-        return false;
-    }
+    // InitializationVars();
+    // if (inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
+    //     return false;
+    // }
 
-    kernelD = Ops::Base::CeilDiv(gradOutputD, gradInputD);
-    kernelH = Ops::Base::CeilDiv(gradOutputH, gradInputH);
-    kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
+    // kernelD = Ops::Base::CeilDiv(gradOutputD, gradInputD);
+    // kernelH = Ops::Base::CeilDiv(gradOutputH, gradInputH);
+    // kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
 
-    if (kernelD * kernelH * kernelW >= 256 || baseData.inputNCSize < 128) {
-        return false;
-    }
+    // if (kernelD * kernelH * kernelW >= 256 || baseData.inputNCSize < 128) {
+    //     return false;
+    // }
 
-    // capability 判断必须和后续 SearchBestTiling 的搜索空间一致：
-    // 既然 SplitUnalignDHW 已经允许 D/H/W 都继续 shrink 到 1，
-    // 那这里的“最小 tile”也必须按真实最小值来判断，而不是把 W 停在 beat。
-    splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
-    splitData.dOutputInner = 1;
-    splitData.hOutputInner = 1;
-    splitData.wOutputInner = 1;
+    // // capability 判断必须和后续 SearchBestTiling 的搜索空间一致：
+    // // 既然 SplitUnalignDHW 已经允许 D/H/W 都继续 shrink 到 1，
+    // // 那这里的“最小 tile”也必须按真实最小值来判断，而不是把 W 停在 beat。
+    // splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
+    // splitData.dOutputInner = 1;
+    // splitData.hOutputInner = 1;
+    // splitData.wOutputInner = 1;
 
-    DoBufferCalculate();
-    return splitData.totalBufferSize <= baseData.availableUb;
+    // DoBufferCalculate();
+    // return splitData.totalBufferSize <= baseData.availableUb;
+    return false;
 }
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsMeetTargetCoreNum()
