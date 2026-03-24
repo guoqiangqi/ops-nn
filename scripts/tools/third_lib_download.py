@@ -20,18 +20,25 @@ git_repo_urls = []
 current_dir = os.path.dirname(os.path.abspath(__file__))
 
 
+def execute_process(cmd_list: list, cwd=None):
+    result = subprocess.run(cmd_list, capture_output=True, text=True, check=False, cwd=cwd)
+    if result.returncode != 0:
+        raise Exception(f"Failed to execute command: {cmd_list}, error: {result.stderr}")
+
+
 def git_download():
-    for url in git_repo_urls:
+    for url in list(set(git_repo_urls)):
         file_name = url.split('/')[-1]
         file_name = file_name.rsplit(".git", 1)[0]
         if not file_name:
             file_name = "downloaded_file"
         file_path = os.path.join(current_dir, file_name)
-        cmd_list = ["git", "clone", url, file_path]
-        result = subprocess.run(cmd_list, capture_output=True, text=True, check=False)
-        
-        if result.returncode != 0:
-            print(f"Failed to clone {url}, {result.stderr}")
+        if not Path(file_path).exists():
+            execute_process(["git", "clone", url, file_path])
+        else:
+            cmd_list = ["git", "fetch", "origin", "&&", "git", "reset" "--hard" "HEAD"]
+            execute_process(["git", "fetch", "origin"], cwd=file_path)
+            execute_process(["git", "reset", "--hard", "origin/HEAD"], cwd=file_path)
 
 
 def down_files_native(url_list):
