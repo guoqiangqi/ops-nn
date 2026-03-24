@@ -52,7 +52,7 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
     # mxfp4、mxfp8，输入先和scale相乘，再去做MMAD
     is_mxFP = pertoken_scale is not None and \
                 x1_dtype in ("float4_e2m1", "float4_e1m2", "float8_e4m3fn", "float8_e5m2") and \
-                deq_scale_dtype in ("float8_e8m0")
+                deq_scale_dtype in ("float8_e8m0",)
     # fp8和hif8，pertoken_scale代表2路scale, 2路scale是用fixpipe中运算的，需要进行高19位与操作，否则会出现精度问题
     is_two_scale = pertoken_scale is not None and x1_dtype in ("float8_e4m3fn", "float8_e5m2", "hifloat8") and \
                    not is_mxFP and deq_scale.shape[0] == 1 and pertoken_scale.shape[0] == 1
@@ -60,7 +60,7 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
     is_pertoken = pertoken_scale is not None and x1_dtype in ('int8', "float8_e4m3fn", "float8_e5m2", "hifloat8") and not is_two_scale
     is_950_compatible = out_dtype == 'bfloat16' and x1_dtype == 'int8' and deq_scale_dtype != 'uint64' and pertoken_scale is None
     is_bias_vec = (x1_dtype == 'int8'or x1_dtype == "int4") and bias is not None and bias_dtype in ('bfloat16', "float16", "float32")
-    is_perblock = x1_dtype in ("float8_e4m3fn", "float8_e5m2", "hifloat8") and deq_scale_dtype in ("float32") and len(deq_scale.shape) > 1 and len(pertoken_scale.shape) > 1
+    is_perblock = x1_dtype in ("float8_e4m3fn", "float8_e5m2", "hifloat8") and deq_scale_dtype in ("float32",) and len(deq_scale.shape) > 1 and len(pertoken_scale.shape) > 1
 
     # mxFP4
     if is_mxFP:
@@ -171,9 +171,6 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
         batch_x2 = [int(i) for i in batch_x2_shape]
         import copy
         batch_out = copy.deepcopy(batch_x1) if len(batch_x1) > len(batch_x2)  else copy.deepcopy(batch_x2)
-        print("batch_x1", batch_x1)
-        print("batch_x2", batch_x2)
-        print("batch_out", batch_out)
         if batch_x2 != batch_x1 and len(batch_x1) != 0 and len(batch_x2) != 0:
             idx= 1
             for item in reversed(batch_out):
@@ -224,10 +221,7 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
         m = x1.shape[-2] # 非转置情况下，m是倒数第二维
         k = x1.shape[-1] # 非转置情况下，k是倒数第一维
         n = x2.shape[-1] # 非转置情况下，n是倒数第一维
-        print("x1=",x1.shape,",x2=",x2.shape,",pertoken=",pertoken_scale_tensor.shape,",scale=",deq_scale_tensor.shape, ",m=",m,",k=",k,"n=",n,flush=True)
         out = torch.zeros(m, n)
-        print("deq_scale.dim:", pertoken_scale_tensor.dim())
-        print("pertoken_scale.dim:", deq_scale_tensor.dim())
         if pertoken_scale_tensor.dim() > 2 or deq_scale_tensor.dim() > 2:
             out = torch.zeros(batch_all, m, n)
         pertoken_scale_tensor_m = torch.repeat_interleave(pertoken_scale_tensor, repeats=group_size_m, dim=-2)
