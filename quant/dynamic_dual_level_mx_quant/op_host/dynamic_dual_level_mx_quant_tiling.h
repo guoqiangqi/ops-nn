@@ -115,9 +115,9 @@ public:
 
 private:
     ge::graphStatus GetAttr();
-    ge::graphStatus CheckDtype() const;
+    ge::graphStatus CheckRequiredDtype() const;
     ge::graphStatus CheckRequiredShape() const;
-    ge::graphStatus CheckSmoothScaleShape();
+    ge::graphStatus CheckSmoothScaleDtypeShape();
     ge::graphStatus GetPlatformInfo();
     ge::graphStatus MergeAxis();
     ge::graphStatus SetTilingParams();

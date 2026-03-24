@@ -99,7 +99,7 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::GetAttr()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus DynamicDualLevelMxQuantTiling::CheckDtype() const
+ge::graphStatus DynamicDualLevelMxQuantTiling::CheckRequiredDtype() const
 {
     auto inputXPtr = context_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputXPtr);
@@ -111,17 +111,6 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::CheckDtype() const
             "Input x's data type only support FLOAT16 and BFLOAT16 currently, but x is [%s], please check.",
             Ops::Base::ToString(xDtype).c_str()),
         return ge::GRAPH_FAILED);
-    auto inputSmoothScalePtr = context_->GetInputDesc(1);
-    if (inputSmoothScalePtr != nullptr) {
-        auto smoothScaleDtype = inputSmoothScalePtr->GetDataType();
-        OP_CHECK_IF(
-            smoothScaleDtype != xDtype,
-            OP_LOGE(
-                context_->GetNodeName(),
-                "The data type of smooth_scale [%s] should match the data type of x [%s], please check.",
-                Ops::Base::ToString(smoothScaleDtype).c_str(), Ops::Base::ToString(xDtype).c_str()),
-            return ge::GRAPH_FAILED);
-    }
     auto outputYPtr = context_->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputYPtr);
     auto yDtype = outputYPtr->GetDataType();
@@ -217,10 +206,22 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::CheckRequiredShape() const
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus DynamicDualLevelMxQuantTiling::CheckSmoothScaleShape()
+ge::graphStatus DynamicDualLevelMxQuantTiling::CheckSmoothScaleDtypeShape()
 {
+    auto xDescPtr = context_->GetInputDesc(0);
+    auto xDtype = xDescPtr->GetDataType();
+    auto smoothScaleDescPtr = context_->GetInputDesc(1);
+    if (smoothScaleDescPtr != nullptr) {
+        auto smoothScaleDtype = smoothScaleDescPtr->GetDataType();
+        OP_CHECK_IF(
+            smoothScaleDtype != xDtype,
+            OP_LOGE(
+                context_->GetNodeName(),
+                "The data type of smooth_scale [%s] should match the data type of x [%s], please check.",
+                Ops::Base::ToString(smoothScaleDtype).c_str(), Ops::Base::ToString(xDtype).c_str()),
+            return ge::GRAPH_FAILED);
+    }
     auto xShapePtr = context_->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, xShapePtr);
     auto xShape = xShapePtr->GetStorageShape();
     auto smoothScaleShapePtr = context_->GetInputShape(1);
     if (smoothScaleShapePtr != nullptr) {
@@ -437,7 +438,7 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::DoTiling()
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
-        CheckDtype() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The data type check failed."),
+        CheckRequiredDtype() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The data type check failed."),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
@@ -449,7 +450,7 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::DoTiling()
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
-        CheckSmoothScaleShape() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The shape check failed."),
+        CheckSmoothScaleDtypeShape() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The shape check failed."),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(

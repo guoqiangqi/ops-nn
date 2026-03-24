@@ -72,8 +72,6 @@ private:
     __aicore__ inline void ComputeAll(int64_t dataLen, int64_t inBurst);
     __simd_vf__ inline void ComputeSmoothScaleLevel0Quant(
         int64_t LoopNum, __ubuf__ xDtype* xUbAddr, __ubuf__ xDtype* smoothScaleUbAddr, __ubuf__ xDtype* xTmpUbAddr, __ubuf__ float* level0ScaleUbAddr);
-    __simd_vf__ inline void ComputeLevel0Quant(
-        int64_t LoopNum, __ubuf__ xDtype* xUbAddr, __ubuf__ xDtype* xTmpUbAddr, __ubuf__ float* level0ScaleUbAddr);
     __simd_callee__ inline void CalcXTmp(
         __ubuf__ xDtype* xTmpUbAddr, MicroAPI::RegTensor<float> level0ScaleReg, MicroAPI::RegTensor<xDtype> xReg,
         MicroAPI::RegTensor<float>& xZeroFP32, MicroAPI::RegTensor<float>& xOneFP32);
@@ -445,13 +443,8 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmooth
         level1ScaleUbOffset = i * ops::CeilAlign(ops::CeilDiv(dataLen, DIGIT_32), DIGIT_32);
         level1ScaleReciprocalUbOffset = i * rowLoopNum * UBBlockSize_ / sizeof(bfloat16_t) * DIGIT_TWO;
         xTmpUbOffset = xUbOffset;
-        if constexpr (needSmoothScale) {
-            ComputeSmoothScaleLevel0Quant(
-                rowLoopNum, xUbAddr + xUbOffset, smoothScaleUbAddr, xTmpUbAddr + xTmpUbOffset, level0ScaleUbAddr + level0ScaleUbOffset);
-        } else {
-            ComputeLevel0Quant(
-                rowLoopNum, xUbAddr + xUbOffset, xTmpUbAddr + xTmpUbOffset, level0ScaleUbAddr + level0ScaleUbOffset); // 512
-        }
+        ComputeSmoothScaleLevel0Quant(
+            rowLoopNum, xUbAddr + xUbOffset, smoothScaleUbAddr, xTmpUbAddr + xTmpUbOffset, level0ScaleUbAddr + level0ScaleUbOffset);
         ComputeLevel1Scale(
             rowLoopNum * DIGIT_TWO, xTmpUbAddr + xTmpUbOffset, level1ScaleUbAddr + level1ScaleUbOffset,
             level1ScaleReciprocalUbAddr + level1ScaleReciprocalUbOffset); // 256
@@ -506,118 +499,20 @@ __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoot
             x2, xUbAddr, vlForHalfNumber_);
         MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
             x3, xUbAddr, vlForHalfNumber_);
-        MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
-            smoothScale0, smoothScaleUbAddr, vlForHalfNumber_);
-        MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
-            smoothScale1, smoothScaleUbAddr, vlForHalfNumber_);
-        MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
-            smoothScale2, smoothScaleUbAddr, vlForHalfNumber_);
-        MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
-            smoothScale3, smoothScaleUbAddr, vlForHalfNumber_);
-
-        MicroAPI::Mul(x0, x0, smoothScale0, maskAll16);
-        MicroAPI::Mul(x1, x1, smoothScale1, maskAll16);
-        MicroAPI::Mul(x2, x2, smoothScale2, maskAll16);
-        MicroAPI::Mul(x3, x3, smoothScale3, maskAll16);
-
-        MicroAPI::And(absX0, (AscendC::MicroAPI::RegTensor<uint16_t>&)x0, absForX, maskAll16);
-        MicroAPI::And(absX1, (AscendC::MicroAPI::RegTensor<uint16_t>&)x1, absForX, maskAll16);
-        MicroAPI::And(absX2, (AscendC::MicroAPI::RegTensor<uint16_t>&)x2, absForX, maskAll16);
-        MicroAPI::And(absX3, (AscendC::MicroAPI::RegTensor<uint16_t>&)x3, absForX, maskAll16);
-        // inf/nan不参与计算，将对应位置填充0
-        MicroAPI::Compare<uint16_t, CMPMODE::GE>(infMask, absX0, infForX, maskAll16);
-        MicroAPI::Select<uint16_t>(absX0, zero, absX0, infMask);
-        MicroAPI::Compare<uint16_t, CMPMODE::GE>(infMask, absX1, infForX, maskAll16);
-        MicroAPI::Select<uint16_t>(absX1, zero, absX1, infMask);
-        MicroAPI::Compare<uint16_t, CMPMODE::GE>(infMask, absX2, infForX, maskAll16);
-        MicroAPI::Select<uint16_t>(absX2, zero, absX2, infMask);
-        MicroAPI::Compare<uint16_t, CMPMODE::GE>(infMask, absX3, infForX, maskAll16);
-        MicroAPI::Select<uint16_t>(absX3, zero, absX3, infMask);
-
-        MicroAPI::Max(absX0, absX0, absX1, maskAll16);
-        MicroAPI::Max(absX2, absX2, absX3, maskAll16);
-        MicroAPI::Max(absX0, absX0, absX2, maskAll16);
-        MicroAPI::ReduceMax(absX0, absX0, maskAll16);
-
-        MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32Zero>(
-            level0Scale, (AscendC::MicroAPI::RegTensor<xDtype>&)absX0, maskAll16);
-        MicroAPI::Mul(level0Scale, level0Scale, (AscendC::MicroAPI::RegTensor<float>&)yMaxExp, maskAll32);
-        // 当level0_scale是subnormal时，直接赋0
-        MicroAPI::Compare<uint32_t, CMPMODE::LT>(
-            invalidDataMask, (AscendC::MicroAPI::RegTensor<uint32_t>&)level0Scale, invalidData, maskAll32);
-        MicroAPI::Select<float>(
-            level0Scale, (AscendC::MicroAPI::RegTensor<float>&)(zero), level0Scale, invalidDataMask);
-
-        // 输出1个值,非对齐搬出
-        MicroAPI::StoreUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-            level0ScaleUbAddr, level0Scale, ureg, static_cast<uint32_t>(1));
-
-        MicroAPI::Duplicate(level0Scale, level0Scale, maskAll32);
-
-        // fp32类型，一次计算128个元素，共四次
-        CalcXTmp(xTmpUbAddr + j * blockSizeRow_, level0Scale, x0, x0ZeroFP32, x0OneFP32);
-        CalcXTmp(xTmpUbAddr + j * blockSizeRow_ + DIGIT_128, level0Scale, x1, x1ZeroFP32, x1OneFP32);
-        CalcXTmp(xTmpUbAddr + j * blockSizeRow_ + DIGIT_256, level0Scale, x2, x2ZeroFP32, x2OneFP32);
-        CalcXTmp(xTmpUbAddr + j * blockSizeRow_ + DIGIT_384, level0Scale, x3, x3ZeroFP32, x3OneFP32);
-    }
-    MicroAPI::StoreUnAlignPost<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-        level0ScaleUbAddr, ureg, static_cast<int32_t>(0));
-}
-
-template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale>
-__simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale>::ComputeLevel0Quant(
-    int64_t loopNum, __ubuf__ xDtype* xUbAddr, __ubuf__ xDtype* xTmpUbAddr, __ubuf__ float* level0ScaleUbAddr)
-{
-    MicroAPI::RegTensor<xDtype> x0;
-    MicroAPI::RegTensor<xDtype> x1;
-    MicroAPI::RegTensor<xDtype> x2;
-    MicroAPI::RegTensor<xDtype> x3;
-    MicroAPI::RegTensor<uint16_t> absX0;
-    MicroAPI::RegTensor<uint16_t> absX1;
-    MicroAPI::RegTensor<uint16_t> absX2;
-    MicroAPI::RegTensor<uint16_t> absX3;
-    MicroAPI::RegTensor<float> level0Scale;
-    MicroAPI::RegTensor<float> x0ZeroFP32;
-    MicroAPI::RegTensor<float> x0OneFP32;
-    MicroAPI::RegTensor<float> x1ZeroFP32;
-    MicroAPI::RegTensor<float> x1OneFP32;
-    MicroAPI::RegTensor<float> x2ZeroFP32;
-    MicroAPI::RegTensor<float> x2OneFP32;
-    MicroAPI::RegTensor<float> x3ZeroFP32;
-    MicroAPI::RegTensor<float> x3OneFP32;
-
-    MicroAPI::RegTensor<uint32_t> yMaxExp;
-    MicroAPI::RegTensor<uint32_t> invalidData;
-    MicroAPI::RegTensor<uint16_t> absForX;
-    MicroAPI::RegTensor<uint16_t> infForX;
-    MicroAPI::RegTensor<uint16_t> zero;
-    MicroAPI::MaskReg infMask;
-    MicroAPI::MaskReg invalidDataMask;
-    MicroAPI::MaskReg maskAll16 = MicroAPI::CreateMask<uint16_t, MicroAPI::MaskPattern::ALL>();
-    MicroAPI::MaskReg maskAll32 = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-    MicroAPI::UnalignRegForStore ureg;
-
-    MicroAPI::Duplicate(yMaxExp, FP4_E2M1_MAX);
-    MicroAPI::Duplicate(absForX, ABS_FOR_UINT16);
-    MicroAPI::Duplicate(infForX, INF_FOR_BF16);
-    MicroAPI::Duplicate(invalidData, INVALID_FOR_FP32);
-    MicroAPI::Duplicate(zero, 0);
-    if constexpr (IsSameType<xDtype, half>::value) {
-        MicroAPI::Duplicate(infForX, INF_FOR_FP16);
-    } else {
-        MicroAPI::Duplicate(infForX, INF_FOR_BF16);
-    }
-
-    for (uint16_t j = 0; j < static_cast<uint16_t>(loopNum); j++) {
-        MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
-            x0, xUbAddr, vlForHalfNumber_);
-        MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
-            x1, xUbAddr, vlForHalfNumber_);
-        MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
-            x2, xUbAddr, vlForHalfNumber_);
-        MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
-            x3, xUbAddr, vlForHalfNumber_);
-
+        if constexpr (needSmoothScale) {
+            MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
+                smoothScale0, smoothScaleUbAddr, vlForHalfNumber_);
+            MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
+                smoothScale1, smoothScaleUbAddr, vlForHalfNumber_);
+            MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
+                smoothScale2, smoothScaleUbAddr, vlForHalfNumber_);
+            MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
+                smoothScale3, smoothScaleUbAddr, vlForHalfNumber_);
+            MicroAPI::Mul(x0, x0, smoothScale0, maskAll16);
+            MicroAPI::Mul(x1, x1, smoothScale1, maskAll16);
+            MicroAPI::Mul(x2, x2, smoothScale2, maskAll16);
+            MicroAPI::Mul(x3, x3, smoothScale3, maskAll16);
+        }
         MicroAPI::And(absX0, (AscendC::MicroAPI::RegTensor<uint16_t>&)x0, absForX, maskAll16);
         MicroAPI::And(absX1, (AscendC::MicroAPI::RegTensor<uint16_t>&)x1, absForX, maskAll16);
         MicroAPI::And(absX2, (AscendC::MicroAPI::RegTensor<uint16_t>&)x2, absForX, maskAll16);
