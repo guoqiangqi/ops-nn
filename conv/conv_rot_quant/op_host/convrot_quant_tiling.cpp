@@ -25,6 +25,13 @@ namespace optiling {
 constexpr uint8_t INDEX_ZERO = 0;
 constexpr uint8_t INDEX_ONE = 1;
 constexpr uint64_t SYS_WORKSPACE_SIZE = 16777216;
+constexpr uint32_t RESERVED_LENGTH = 1024;
+constexpr uint32_t NUM_TWO_FIVE_SIX = 256;
+constexpr uint32_t ONE_REPEAT_ELE = 64;
+constexpr uint32_t MEMORY_ALLOC_COEFFICIENT = 12;
+constexpr uint32_t MULTI_ROW_NO_SMOOTH_SPLIT = 11;
+constexpr uint32_t COMPARE_INT = 255;
+
 
 class ConvRotQuantTilingClass {
 public:
@@ -99,18 +106,24 @@ void ConvRotQuantTilingClass::FillTilingData()
     // AIV核数量是AIC核的2倍（1C2V模式）
     auto compileInfoPtr = tilingContext->GetCompileInfo<ConvRotQuantCompileInfo>();
     // uint32_t aivCoreNum = compileInfoPtr->aivNum;
-    uint32_t aicCoreNum = compileInfoPtr->aicNum;
+    uint32_t aivCoreNum = compileInfoPtr->aivNum;
+    uint32_t ub_size = static_cast<uint32_t>(compileInfoPtr->ubSize);
+    uint32_t maxUbLen = ub_size - RESERVED_LENGTH - (NUM_TWO_FIVE_SIX + ONE_REPEAT_ELE + MEMORY_ALLOC_COEFFICIENT * ONE_REPEAT_ELE * sizeof(float));
+    maxUbLen = maxUbLen / MULTI_ROW_NO_SMOOTH_SPLIT / ONE_REPEAT_ELE * ONE_REPEAT_ELE;
+    maxUbLen = std::min(maxUbLen, static_cast<uint32_t>(COMPARE_INT * ONE_REPEAT_ELE)); // 限制单个指令repeat的次数
+    uint32_t maxHandleRowsPerUb = maxUbLen / N_; // 单个核单次处理的行数
+    maxHandleRowsPerUb = std::min(maxHandleRowsPerUb, static_cast<uint32_t>(M_));
 
     // vecbaseM = BASE_M / 2 = 64
     uint32_t vecbaseM = BASE_M / 2;
     uint32_t vecloopM = 1;
 
     // 按M轴切分，每个AIV核处理vecbaseM行
-    uint32_t loopM = CeilDiv<uint32_t>(static_cast<uint32_t>(M_), LOOP_BASE_M);
+    uint32_t loopM = (maxHandleRowsPerUb == 0) ? 0 :CeilDiv<uint32_t>(static_cast<uint32_t>(M_), maxHandleRowsPerUb);
 
     // 计算每个AIV核处理的循环次数和行数
-    uint32_t loopPerHeadCore = CeilDiv<uint32_t>(loopM, aicCoreNum);
-    uint32_t rowPerHeadCore = loopPerHeadCore * LOOP_BASE_M;
+    uint32_t loopPerHeadCore = CeilDiv<uint32_t>(loopM, aivCoreNum);
+    uint32_t rowPerHeadCore = loopPerHeadCore * maxHandleRowsPerUb;
 
     // 计算实际使用的AIV核数
     uint32_t usedCoreNum = CeilDiv<uint32_t>(loopM, loopPerHeadCore);
@@ -120,6 +133,8 @@ void ConvRotQuantTilingClass::FillTilingData()
     uint32_t loopPerTailCore = loopM - loopPerHeadCore * headCoreNum;
     uint32_t rowPerTailCore = M_ - rowPerHeadCore * headCoreNum;
 
+
+
     // 设置AIV核参数
     tilingData.set_vecbaseM(vecbaseM);
     tilingData.set_vecloopM(vecloopM);
@@ -128,10 +143,10 @@ void ConvRotQuantTilingClass::FillTilingData()
     tilingData.set_rowPerTailCore(rowPerTailCore);
     tilingData.set_loopPerHeadCore(loopPerHeadCore);
     tilingData.set_loopPerTailCore(loopPerTailCore);
-    tilingData.set_multiRowNumHeadCore(LOOP_BASE_M);
+    tilingData.set_multiRowNumHeadCore(maxHandleRowsPerUb);
 
     if (compileInfoPtr != nullptr) {
-        tilingData.set_ubSize(static_cast<uint32_t>(compileInfoPtr->ubSize));
+        tilingData.set_ubSize(ub_size);
     }
     // 公共参数
     tilingData.set_M(M_);
@@ -143,11 +158,12 @@ void ConvRotQuantTilingClass::FillTilingData()
     tilingData.set_BASE_M(BASE_M);
 
     // AIC核参数
-    tilingData.set_aicCoreNum(usedCoreNum);
-    tilingData.set_aivCoreNum(usedCoreNum * 2);
+    tilingData.set_aicCoreNum(CeilDiv<uint32_t>(usedCoreNum, 2));
+    tilingData.set_aivCoreNum(usedCoreNum);
     tilingData.set_rowsPerCore(BASE_M);
     tilingData.set_numBlocks(numBlocks_);
     tilingData.set_virtualM(virtualM_);
+    tilingData.set_stepLoop(STEP_LOOP);
     // printf("---------------zzrdebug: %ld, %ld----------------------", AIC_CORE_NUM, AIV_CORE_NUM);
 
     // K维度切分

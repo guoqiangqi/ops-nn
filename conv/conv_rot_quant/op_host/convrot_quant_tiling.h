@@ -24,6 +24,7 @@ constexpr int64_t BASE_M = 128;
 constexpr int64_t LOOP_BASE_M = 6;
 constexpr int64_t BASE_K = 256;
 constexpr int64_t MAX_K_NO_SPLIT = 384;
+constexpr int64_t STEP_LOOP = 6;
 
 // AIV核处理常量
 
@@ -47,6 +48,7 @@ BEGIN_TILING_DATA_DEF(ConvRotQuantTilingData)
     TILING_DATA_FIELD_DEF(int32_t, loopM);
     TILING_DATA_FIELD_DEF(int8_t, dstType);
     TILING_DATA_FIELD_DEF(int64_t, BASE_M);
+    TILING_DATA_FIELD_DEF(int64_t, stepLoop);
 
     // AIC核参数
     TILING_DATA_FIELD_DEF(int32_t, numBlocks);
