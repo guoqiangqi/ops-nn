@@ -17,7 +17,7 @@
 
 #include "../../../op_host/op_tiling/conv2d_v2_tiling.h"
 #include "platform/platform_info.h"
-#include "test_conv2d_v2_tiling_utils.h"
+#include "test_conv2d_v2_ascendc_utils_tiling.h"
 
 using namespace std;
 using namespace conv_tiling;
@@ -55,7 +55,7 @@ uint64_t CalcUsdL1Size(optiling::TConv2DTiling &tilingData,
     uint64_t scaleL1Size = 0;
     uint64_t fixpSize = 0;
 
-    auto CUBE_N0 = tiling.cubeInfo.CUBE_N0;
+    auto CUBE_N0 = tiling.cubeInfo.n0;
 
     if (tiling.outputOrder == 1) {
         uint64_t hoAL1Tmp = min(tilingData.get_hoL1() / tilingData.get_orgWo() + NUM_2,  tilingData.get_orgHo());
@@ -305,9 +305,9 @@ void CheckValidTilingData(optiling::TConv2DTiling &tilingData,
 
     uint32_t mmadDtypeSize = DTYPE_SIZE_TAB.at(tiling.cubeInfo.madType);
 
-    auto CUBE_M0 = tiling.cubeInfo.CUBE_M0;
+    auto CUBE_M0 = tiling.cubeInfo.m0;
     auto k0 = tiling.cubeInfo.k0;
-    auto CUBE_N0 = tiling.cubeInfo.CUBE_N0;
+    auto CUBE_N0 = tiling.cubeInfo.n0;
 
     uint64_t pBuffer = tilingData.get_pBufferFlag();
     int8_t pbAL0 = pBuffer & 0x01;
@@ -395,7 +395,7 @@ void Conv2DCase(Conv2DCaseInputParam inputParams)
 
     PlatformInfo platformInfo;
     platformInfo.npuArch = NpuArch::DAV_3510;
-    platformInfo.MEM_SIZE_512K = MEM_SIZE_512K;
+    platformInfo.l1Size = MEM_SIZE_512K;
     platformInfo.l0ASize = MEM_SIZE_64K;
     platformInfo.l0BSize = MEM_SIZE_64K;
     platformInfo.l0CSize = MEM_SIZE_256K;

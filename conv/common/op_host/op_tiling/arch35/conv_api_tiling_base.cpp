@@ -36,6 +36,7 @@ ConvTilingBase::ConvTilingBase(const PlatformInfo& platform)
 void ConvTilingBase::SetNodeType(string inType)
 {
     nodeType = inType;
+    SetCurrentNodeType(inType);
 }
 
 void ConvTilingBase::InferCubeInfo()

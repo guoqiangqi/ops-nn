@@ -31,6 +31,16 @@ using namespace std;
 using optiling::conv_ops_tiling::ConvDtype;
 using optiling::conv_ops_tiling::ConvFormat;
 
+extern thread_local std::string g_currentNodeType;
+
+inline const std::string& GetCurrentNodeType() {
+    return g_currentNodeType;
+}
+
+inline void SetCurrentNodeType(const std::string& nodeType) {
+    g_currentNodeType = nodeType;
+}
+
 enum class TPosition {
     GM = 0,
     A1,
@@ -318,6 +328,8 @@ struct AscendApiCubeMkn {
 
 const AscendApiCubeTypeMap CUBE_TYPE_TAB = AscendApiCubeTypeMap();
 const AscendApiCubeMkn CUBE_MKN_TAB = AscendApiCubeMkn();
+
+#define TILING_LOG_DEBUG(fmt, ...) OPS_LOG_D("Tiling", fmt, ##__VA_ARGS__)
 
 uint64_t AlignB(uint64_t a, uint64_t b);
 uint64_t CeilDiv(uint64_t a, uint64_t b);

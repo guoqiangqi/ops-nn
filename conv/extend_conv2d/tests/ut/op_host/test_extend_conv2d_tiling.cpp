@@ -53,6 +53,10 @@ uint64_t NUM_2 = 2;
 uint64_t NUM_3 = 3;
 uint64_t NUM_4 = 4;
 uint64_t NUM_5 = 5;
+uint64_t NUM_14 = 14;
+uint64_t MEM_SIZE_64K = 65536;
+uint64_t MEM_SIZE_256K = 262144;
+uint64_t MEM_SIZE_512K = 524288;
 uint64_t DIM_2 = 2;
 uint64_t DIM_3 = 3;
 uint64_t DIM_4 = 4;
@@ -354,9 +358,9 @@ bool CheckC04L1SizeLimitsInHWsplitMode(TilingParam &tilingData, DtypeSize dtypeS
 {
     // c04 require wi fulload L1
     uint32_t k0 = C0_SIZE / dtypeSizes.fMapDtypeSize;
-    uint64_t usdL1SizeUnderMinHWtiling = CalcMinUsedL1SizeInHWsplitMode(tilingData, C04_SIZE, ConvAlignB(
-        C04_SIZE * tilingData.kernelH * tilingData.kernelW, k0), tilingData.orgWi,
-        dtypeSizes, hasScale);
+    KParmas kParmas = {C04_SIZE, ConvAlignB(C04_SIZE * tilingData.kernelH * tilingData.kernelW, k0)};
+    uint64_t usdL1SizeUnderMinHWtiling = CalcMinUsedL1SizeInHWsplitMode(tilingData, kParmas, tilingData.orgWi,
+            dtypeSizes, hasScale);
     if (usdL1SizeUnderMinHWtiling > L1_SIZE) {
         return false;
     }
@@ -864,7 +868,7 @@ void CheckValidTilingData(TilingParam &tilingData,
     }
 
     if (outputOrder == 0) {
-        CheckHWModeTilingDataValidForConv2d(tilingData, k0, isC04Flag, dma_flag);
+        CheckHWModeTilingDataValidForConv2d(tilingData, k0, isC04Flag);
     }
 }
 
@@ -1155,7 +1159,7 @@ void ExtendConv2DTestCase(vector<int64_t> fmShape, vector<int64_t> weightShape,
     EXPECT_GE(tilingParam.groupDim, 1);
     if (tilingParam.batchDim > 0 && tilingParam.hoDim > 0 && tilingParam.nDim > 0 && tilingParam.groupDim > 0) {
         DtypeSize dtypeSize = {featuremapDtyeSize, weightDtyeSize, 0, 0};
-        CheckValidTilingData(tilingParam, k0, dtypeSize, pads, hasScale, tilingKey);
+        CheckValidTilingData(tilingParam, dtypeSize, pads, hasScale, tilingKey);
     }
 }
 } // namespace

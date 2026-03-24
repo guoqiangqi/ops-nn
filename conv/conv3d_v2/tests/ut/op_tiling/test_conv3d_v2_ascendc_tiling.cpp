@@ -56,6 +56,7 @@ uint64_t DIM_2 = 2;
 uint64_t DIM_3 = 3;
 uint64_t DIM_4 = 4;
 uint64_t DIM_5 = 5;
+uint64_t NUM_10 = 10;
 
 struct ConvShape {
     uint64_t inputV;
@@ -530,7 +531,7 @@ void CheckValidTilingData(TilingParam &tilingData,
       CheckHWModeTilingDataValidForConv3dV2(tilingData, k0);
     }
 
-    EXPECT_LE(CalcConv3dUsdL1Size(tilingData, dtypeSize.fMapDtypeSize, dtypeSize.weightDtypeSize, N0_SIZE, outputOrder, pbAL1, pbBL1, 0, hasBias, false, false), L1_SIZE);
+    EXPECT_LE(CalcConv3dUsdL1Size(tilingData, dtypeSize, hasBias, false), L1_SIZE);
     EXPECT_LE(CalcConv3dUsdL0ASize(tilingData, outputOrder, dtypeSize.fMapDtypeSize, pbAL0), L0A_SIZE);
     EXPECT_LE(CalcConv3dUsdL0BSize(tilingData, dtypeSize.weightDtypeSize, pbBL0), L0B_SIZE);
     EXPECT_LE(CalcConv3dUsdL0CSize(tilingData, outputOrder, pbCL0), L0C_SIZE);
@@ -810,7 +811,7 @@ class Conv3dv2Tiling : public testing::Test {
 
 TEST_F(Conv3dv2Tiling, run_conv3dv2_case_cache_1) {
     for (int i = 0; i < NUM_10; i++) {
-        Conv3DV2TestCase({1,1,1,256,1}, {1,1,255,1}, {0,0,0,0,0,0}, {1,1,1}, {1,1,1}, ge::DT_BF16, 1);
+        Conv3DV2TestCase(Conv3dTestParams{{1,1,1,256,1}, {1,1,255,1}, {0,0,0,0,0,0}, {1,1,1}, {1,1,1}, ge::DT_BF16, 1});
     }
 }
 

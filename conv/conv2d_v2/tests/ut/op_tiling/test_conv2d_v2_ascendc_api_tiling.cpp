@@ -56,18 +56,18 @@ void SetDtype(ConvTilingBase &testTiling,
 
 void SetTypeNCHWINT8(ConvTilingBase &testTiling)
 {
-    testTiling.SetWeightType(TPosition::GM, ConvFormat::NCHW, ConvDtype::INT8);
-    testTiling.SetFmapType(TPosition::GM, ConvFormat::NCHW, ConvDtype::INT8);
-    testTiling.SetOutputType(TPosition::CO1, ConvFormat::NCHW, ConvDtype::INT32);
-    testTiling.SetBiasType(TPosition::GM, ConvFormat::ND, ConvDtype::INT32);
+    testTiling.descInfo.weightType = {ConvFormat::NCHW, ConvDtype::INT8, TPosition::GM};
+    testTiling.descInfo.fMapType = {ConvFormat::NCHW, ConvDtype::INT8, TPosition::GM};
+    testTiling.descInfo.outputType = {ConvFormat::NCHW, ConvDtype::INT32, TPosition::CO1};
+    testTiling.descInfo.biasType = {ConvFormat::ND, ConvDtype::INT32, TPosition::GM};
 }
 
 void SetTypeNCHWFP16(ConvTilingBase &testTiling)
 {
-    testTiling.SetWeightType(TPosition::GM, ConvFormat::NCHW, ConvDtype::FLOAT16);
-    testTiling.SetFmapType(TPosition::GM, ConvFormat::NCHW, ConvDtype::FLOAT16);
-    testTiling.SetOutputType(TPosition::CO1, ConvFormat::NCHW, ConvDtype::FLOAT16);
-    testTiling.SetBiasType(TPosition::GM, ConvFormat::ND, ConvDtype::FLOAT16);
+    testTiling.descInfo.weightType = {ConvFormat::NCHW, ConvDtype::FLOAT16, TPosition::GM};
+    testTiling.descInfo.fMapType = {ConvFormat::NCHW, ConvDtype::FLOAT16, TPosition::GM};
+    testTiling.descInfo.outputType = {ConvFormat::NCHW, ConvDtype::FLOAT16, TPosition::CO1};
+    testTiling.descInfo.biasType = {ConvFormat::ND, ConvDtype::FLOAT16, TPosition::GM};
 }
 struct ShapeParams {
     int64_t orgCo;
@@ -468,7 +468,7 @@ TEST_F(TestConv2dTiling, test_algo_BB_CalcMNFullLoadFlag)
 TEST_F(TestConv2dTiling, test_algo_BB_CalcAvalibleL1Size)
 {
     Conv2dTiling testTiling(SetPlatFormInfo());
-    SetTypeNCHWINT8(testTiling)
+    SetTypeNCHWINT8(testTiling);
     testTiling.InferCubeInfo();
 
     testTiling.shapeInfo.orgCo = 16;
@@ -496,6 +496,7 @@ TEST_F(TestConv2dTiling, test_algo_BB_CalcAvalibleL1Size)
 
     testTiling.hasBias = true;
     testTiling.hasScale = false;
+    algo.biasDTypeSize = 4;  // INT32 dtype size
     algo.CalcAvalibleL1Size();
     EXPECT_EQ(algo.fmapL1FullLoadSize, MEM_SIZE_1K);
     EXPECT_EQ(algo.weightL1FullLoadSize, MEM_SIZE_1K + MEM_SIZE_128B);
@@ -513,6 +514,7 @@ TEST_F(TestConv2dTiling, test_algo_BB_CalcAvalibleL1Size)
     testTiling.hasBias = true;
     testTiling.hasScale = true;
     testTiling.shapeInfo.channelWiseCoeff = 4;
+    algo.biasDTypeSize = 4;
     algo.CalcAvalibleL1Size();
     EXPECT_EQ(algo.fmapL1FullLoadSize, MEM_SIZE_1K);
     EXPECT_EQ(algo.weightL1FullLoadSize, MEM_SIZE_1K + MEM_SIZE_128B);
@@ -1488,25 +1490,25 @@ TEST_F(TestConv2dTiling, test_algo_BB_GetL1Tiling_ITER_M_FST)
     conv2DBasicBlockInfo.kBl1FullLoad = true;
     conv2DBasicBlockInfo.mAl1FullLoad = true;
     conv2DBasicBlockInfo.nBl1FullLoad = true;
-    algo->GetL1Tiling(algo);
+    algo->GetL1Tiling(algo.get());
 
     conv2DBasicBlockInfo.kAl1FullLoad = false;
     conv2DBasicBlockInfo.kBl1FullLoad = true;
     conv2DBasicBlockInfo.mAl1FullLoad = true;
     conv2DBasicBlockInfo.nBl1FullLoad = false;
-    algo->GetL1Tiling(algo);
+    algo->GetL1Tiling(algo.get());
 
     conv2DBasicBlockInfo.kAl1FullLoad = false;
     conv2DBasicBlockInfo.kBl1FullLoad = false;
     conv2DBasicBlockInfo.mAl1FullLoad = false;
     conv2DBasicBlockInfo.nBl1FullLoad = true;
-    algo->GetL1Tiling(algo);
+    algo->GetL1Tiling(algo.get());
 
     conv2DBasicBlockInfo.kAl1FullLoad = false;
     conv2DBasicBlockInfo.kBl1FullLoad = false;
     conv2DBasicBlockInfo.mAl1FullLoad = false;
     conv2DBasicBlockInfo.nBl1FullLoad = false;
-    algo->GetL1Tiling(algo);
+    algo->GetL1Tiling(algo.get());
 }
 
 TEST_F(TestConv2dTiling, test_algo_BB_Process_success)

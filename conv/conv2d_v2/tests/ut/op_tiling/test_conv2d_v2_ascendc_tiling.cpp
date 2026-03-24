@@ -27,7 +27,7 @@
 #include "test_cube_util.h"
 #include "../../../../common/op_host/op_tiling/arch35/conv_base_utils.h"
 #include "../../../../common/op_host/op_tiling/arch35/conv_base.h"
-#include "test_conv2d_v2_tiling_utils.h.h"
+#include "test_conv2d_v2_ascendc_utils_tiling.h"
 
 using namespace std;
 using namespace ge;
@@ -238,8 +238,7 @@ bool CheckL1SizeLimitsInHWsplitMode(TilingParam &tilingData, DtypeSize dtypeSize
     uint32_t k0 = CUBE_C0_SIZE / fMapDtypeSize;
     uint64_t wiAL1min = InferWiL1(woAL1min, tilingData.orgWi, tilingData.kernelW,
         tilingData.dilationW, tilingData.strideW);
-    uint64_t usdL1SizeUnderMinHWtiling = CalcMinUsedL1SizeInHWsplitMode(tilingData, k0,
-        tilingData.kernelH * tilingData.kernelW * k0, wiAL1min, dtypeSizes, hasScale);
+    uint64_t usdL1SizeUnderMinHWtiling = CalcMinUsedL1SizeInHWsplitMode(tilingData, KParmas{k0, tilingData.kernelH * tilingData.kernelW * k0}, wiAL1min, dtypeSizes, hasScale);
     if (usdL1SizeUnderMinHWtiling > MEM_SIZE_512K) {
         return false;
     }
@@ -276,8 +275,7 @@ bool CheckC04L1SizeLimitsInMsplitMode(TilingParam &tilingData, DtypeSize dtypeSi
 {
     uint32_t fMapDtypeSize = dtypeSizes.fMapDtypeSize;
     uint32_t k0 = CUBE_C0_SIZE / fMapDtypeSize;
-    uint64_t c04UsdL1SizeUnderMinMtiling = CalcMinUsedL1SizeInMsplitMode(tilingData, CUBE_C04_SIZE,
-        ConvAlignB(CUBE_C04_SIZE * tilingData.kernelH * tilingData.kernelW, k0), dtypeSizes, hasScale);
+    uint64_t c04UsdL1SizeUnderMinMtiling = CalcMinUsedL1SizeInMsplitMode(tilingData, KParmas{CUBE_C04_SIZE, ConvAlignB(CUBE_C04_SIZE * tilingData.kernelH * tilingData.kernelW, k0)}, dtypeSizes, hasScale);
     if (c04UsdL1SizeUnderMinMtiling > MEM_SIZE_512K) {
         return false;
     }
@@ -298,7 +296,7 @@ int32_t GetSplitMode(TilingParam &tilingData, uint32_t featuremapDtyeSize, uint3
     }
     bool MsplitModeL1LimitCheckRes = false;
     bool HWsplitModeL1LimitCheckRes = false;
-    DtypeSize dtypeSize = {featuremapDtyeSize, weightDtypeSize, biasDtyeSize, scaleDtypeSize};
+    DtypeSize dtypeSize = {featuremapDtyeSize, weightDtypeSize, biasDtyeSize, scaleDtyeSize};
     if (isC04Mode) {
         MsplitModeL1LimitCheckRes = CheckC04L1SizeLimitsInMsplitMode(tilingData, dtypeSize, hasScale);
         HWsplitModeL1LimitCheckRes = CheckC04L1SizeLimitsInHWsplitMode(tilingData, dtypeSize, hasScale);
@@ -744,11 +742,11 @@ void CheckMModeTilingDataValidForConv2d(TilingParam &tilingData, DtypeSize dtype
     EXPECT_LE(tilingData.kAL1, tilingData.kernelH * tilingData.kernelW * ConvCeilDiv(tilingData.cin, k0) * k0);
     EXPECT_LE(tilingData.kBL1, tilingData.kernelH * tilingData.kernelW * ConvCeilDiv(tilingData.cin, k0) * k0);
     EXPECT_LE(tilingData.hoL0,
-        ConvCeilDiv(std::min(MEM_SIZE_64K / (k0 * (pbAL0 + 1) * dtypeSize.fMapDtypeSize),
-        MEM_SIZE_256K / (CUBE_N0 * (pbCL0 + 1) * mmadDtypeSize)), CUBE_M0) * CUBE_M0);
+        ConvCeilDiv(std::min(static_cast<uint64_t>(MEM_SIZE_64K) / (k0 * (pbAL0 + 1) * dtypeSize.fMapDtypeSize),
+        static_cast<uint64_t>(MEM_SIZE_256K) / (CUBE_N0 * (pbCL0 + 1) * mmadDtypeSize)), CUBE_M0) * CUBE_M0);
     EXPECT_LE(tilingData.nL0,
-        ConvCeilDiv(std::min(MEM_SIZE_64K / (k0 * (pbBL0 + 1) * dtypeSize.weightDtypeSize),
-        MEM_SIZE_256K / (CUBE_M0 * (pbCL0 + 1) * mmadDtypeSize)), CUBE_N0) * CUBE_N0);
+        ConvCeilDiv(std::min(static_cast<uint64_t>(MEM_SIZE_64K) / (k0 * (pbBL0 + 1) * dtypeSize.weightDtypeSize),
+        static_cast<uint64_t>(MEM_SIZE_256K) / (CUBE_M0 * (pbCL0 + 1) * mmadDtypeSize)), CUBE_N0) * CUBE_N0);
     if (!mBasicBlockModeFlag) { // only check m-mode formulation algorithm
         EXPECT_LE(tilingData.kL0, ConvGcd(ConvCeilDiv(tilingData.kAL1, k0), ConvCeilDiv(tilingData.kBL1, k0)) * k0);
     }
@@ -907,7 +905,7 @@ void Conv2DTestCase(const Conv2DParams& params)
         {"BT_SIZE": 4096, "load3d_constraints": "1", "Intrinsic_fix_pipe_l0c2out": false,
         "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true,
         "Intrinsic_data_move_out2l1_nd2nz": false, "UB_SIZE": 253952,
-        "L2_SIZE": 134217728, "MEM_SIZE_512K": MEM_SIZE_512K, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "FB_SIZE": 4096,
+        "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "FB_SIZE": 4096,
         "BT_SIZE": 4096, "L0C_SIZE": 262144, "CORE_NUM": 32, "cube_core_cnt": 32, "vector_core_cnt": 64,
         "core_type_list": "CubeCore,VectorCore"}})";
     std::map<std::string, std::string> soc_infos, aicore_spec, intrinsics;
@@ -1005,7 +1003,7 @@ protected:
 };
 TEST_F(Conv2dv2Tiling, run_conv2d_case_cache_1) {
     for (int i = 0; i < NUM_10; i++) {
-        Conv2DTestCase({1,1,1,16}, {16,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+        Conv2DTestCase(Conv2DParams{{1,1,1,16}, {16,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", false, "NCHW"});
     }
 }
 
@@ -1518,5 +1516,6 @@ INSTANTIATE_TEST_CASE_P(NewConv2dCases, Conv2dParameterizedTest, ::testing::Valu
     Conv2DParams{{1,6,142,132}, {6,3,3}, {0,0,0,0}, {56,56}, {1,1}, ge::DT_HIFLOAT8, 0, 0, false, 6, "SPECIFIC", false, "NCHW"},
     Conv2DParams{{1,40,29,595}, {80,11,11}, {4,4,5,5}, {43,15}, {1,44}, ge::DT_BF16, 0, 0, false, 2, "SPECIFIC", false, "NCHW"},
     Conv2DParams{{64,1024,1,1376}, {256,1,255}, {0,0,134,0}, {1,11}, {1,2}, ge::DT_FLOAT16, 0, 0, false, 1, "SPECIFIC", false, "NCHW"},
-    Conv2DParams{{256,128,267,9}, {256,105,6}, {47,49,2,4}, {41,7}, {1,1}, ge::DT_HIFLOAT8, 1, 0, false, 1, "SPECIFIC", false, "NCHW"},
-));
+    Conv2DParams{{256,128,267,9}, {256,105,6}, {47,49,2,4}, {41,7}, {1,1}, ge::DT_HIFLOAT8, 1, 0, false, 1, "SPECIFIC", false, "NCHW"}
+)
+);

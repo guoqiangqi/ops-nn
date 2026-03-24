@@ -201,6 +201,7 @@ public:
     ConvTilingBase() {};
     explicit ConvTilingBase(const PlatformInfo& platform);
     virtual ~ConvTilingBase() = default;
+    void SetNodeType(std::string inType);
 
     DescInfo descInfo;
     ShapeInfo shapeInfo;

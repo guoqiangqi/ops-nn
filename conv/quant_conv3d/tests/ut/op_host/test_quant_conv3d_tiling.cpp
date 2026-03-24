@@ -314,7 +314,7 @@ uint64_t CalcConv3dHWmodeUsdL1Size(TilingParam &tilingData, DtypeSize dtypeSize,
         if (tilingData.fixpParamsFullLoadFlag) {
             scaleL1Size = CeilDivForConv3dV2(tilingData.singleCoreCo, N0_SIZE) * N0_SIZE * dtypeSize.scaleDtypeSize;
         } else {
-            scaleL1Size = tilingData.nBL1 * dtypeSize.scaleDtypeSiz;
+            scaleL1Size = tilingData.nBL1 * dtypeSize.scaleDtypeSize;
         }
     }
     return al1Size + bl1Size + biasL1Size + scaleL1Size;
@@ -591,7 +591,7 @@ void QuantConv3DTestCase(vector<int64_t> fmShape, vector<int64_t> weightShape, v
     uint32_t featuremapDtypeSize = dtypesizeMap.at(dtype);
     uint32_t weightDtypeSize = dtypesizeMap.at(dtype);
     uint32_t biasDtypeSize = DTYPESIZE_4; // biasdetype is int32 for int8; biasdetype is fp32 for hif8/fp8
-    uint32_t scaleDtyeSize = DTYPESIZE_8; // biasdetype is int32 for int8; biasdetype is fp32 for hif8/fp8
+    uint32_t scaleDtypeSize = DTYPESIZE_8; // biasdetype is int32 for int8; biasdetype is fp32 for hif8/fp8
 
     uint64_t k0 = C0_SIZE / featuremapDtypeSize;
     auto holder = gert::TilingContextFaker().SetOpType(op_type)
@@ -643,7 +643,7 @@ void QuantConv3DTestCase(vector<int64_t> fmShape, vector<int64_t> weightShape, v
     EXPECT_GE(tilingParam.hoDim, 1);
     EXPECT_GE(tilingParam.nDim, 1);
     if((tilingParam.batchDim >= 1) && (tilingParam.doDim >= 1) && (tilingParam.hoDim >= 1) && (tilingParam.nDim >= 1)) {
-        DtypeSize dtypeSize = {featuremapDtypeSize, weightDtypeSize, biasDtypeSize, scaleDtyeSize};
+        DtypeSize dtypeSize = {featuremapDtypeSize, weightDtypeSize, biasDtypeSize, scaleDtypeSize};
         CheckValidTilingData(tilingParam, k0, dtypeSize, hasBias, tilingKey);
     }
 }

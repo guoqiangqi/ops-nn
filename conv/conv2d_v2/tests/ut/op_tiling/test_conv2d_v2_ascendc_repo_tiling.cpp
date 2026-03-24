@@ -34,12 +34,12 @@
 #include "../../../op_host/op_tiling/arch35/conv2d_v2_tuning_tiling.h"
 #include "../../../op_host/op_tiling/arch35/conv2d_v2_base_tiling.h"
 #include "../../../../common/op_host/op_tiling/arch35/conv_base.h"
-#include "test_conv2d_v2_tiling_utils.h.h"
+#include "test_conv2d_v2_ascendc_utils_tiling.h"
 
 using namespace std;
 using namespace ge;
 using namespace ut_util;
-using namespace conv_api_tiling_test;
+using namespace conv_tiling_utils;
 
 namespace {
 string TilingData2Str(const gert::TilingData *tiling_data) {

@@ -506,7 +506,7 @@ int64_t ConvTilingAlgorithmBBmode::GetL1Tiling(ConvTilingAlgorithmBBmode* bbPtr)
         }
     }
 
-    OP_LOGD(nodeType, "l1LoadStrategyType is: %u", static_cast<uint32_t>(l1LoadStrategyType));
+    OP_LOGD(tilingIns_->nodeType, "l1LoadStrategyType is: %u", static_cast<uint32_t>(l1LoadStrategyType));
     if (!GetL1TilingParams(this, l1LoadStrategyType)) {
         return -1;
     };
@@ -569,7 +569,7 @@ void ConvTilingAlgorithmBBmode::GetKL0() const
     CalcCommFactor(kL1, kL0Max, factors);
     auto maxFactorPtr = max_element(factors.begin(), factors.end());
     if (maxFactorPtr == factors.end()) {
-        OP_LOGE(nodeType, "Input data for GetKL0 is illegal in BasicBlockMode.");
+        OP_LOGE(tilingIns_->nodeType, "Input data for GetKL0 is illegal in BasicBlockMode.");
         return;
     }
     conv2DBasicBlockInfoPtr->kTile = static_cast<uint32_t>((*maxFactorPtr) * tilingIns_->cubeInfo.k0);
@@ -666,7 +666,7 @@ bool ConvTilingAlgorithmBBmode::L1LoadStrategyKFullLoad::GetL1LoadTilingParams(C
     // 单core上fmap放BB的总大小
     int64_t singleBBFmapSize = maxMAL1Iter * fmapLoadSizeMultix1;
 
-    OP_LOGD(nodeType,
+    OP_LOGD(bbPtr->tilingIns_->nodeType,
         "singleBBFmapSize: %lu, singleBBWeightSize: %lu, fmapSizeMultix1: %lu, weightBBSizeMultix1: %lu",
         singleBBFmapSize, singleBBWeightSize, fmapLoadSizeMultix1, weightLoadBBSizeMultix1);
     if (GetAOrBFullLoadL1TilingParams(bbPtr, fmapLoadSizeMultix1, weightLoadBBSizeMultix1,
@@ -805,7 +805,7 @@ bool ConvTilingAlgorithmBBmode::L1LoadStrategyNFirst::GetL1LoadTilingParams(Conv
     }
     cinBL1 = FloorAlign(cinBL1, bbPtr->tilingIns_->cubeInfo.k0);
     if (cinBL1 <= 0) {
-        OP_LOGE(nodeType, "L1LoadStrategyNFirst still cannot generate L1 tiling.");
+        OP_LOGE(bbPtr->tilingIns_->nodeType, "L1LoadStrategyNFirst still cannot generate L1 tiling.");
         return false;
     }
     bbPtr->l1TilingParams.kBL1 = cinBL1 * bbPtr->tilingIns_->shapeInfo.orgkH * bbPtr->tilingIns_->shapeInfo.orgkW;
@@ -866,7 +866,7 @@ bool ConvTilingAlgorithmBBmode::L1LoadStrategyMFirst::GetL1LoadTilingParams(Conv
     }
     cinAL1 = FloorAlign(cinAL1, bbPtr->tilingIns_->cubeInfo.k0);
     if (cinAL1 <= 0) {
-        OP_LOGE(nodeType, "L1LoadStrategyMFirst still cannot generate L1 tiling.");
+        OP_LOGE(bbPtr->tilingIns_->nodeType, "L1LoadStrategyMFirst still cannot generate L1 tiling.");
         return false;
     }
     bbPtr->l1TilingParams.kAL1 = cinAL1;
@@ -946,7 +946,7 @@ bool ConvTilingAlgorithmBBmode::KAllSplit::GetL1LoadTilingParams(ConvTilingAlgor
     bbPtr->aL1DBNeedClose = bbPtr->dbValue.pbAL1 == 1 ? true : false;
     bbPtr->bL1DBNeedClose = bbPtr->dbValue.pbBL1 == 1 ? true : false;
     if (cinL1 == 0) {
-        OP_LOGE(nodeType, "K all split still cannot generate L1 tiling.");
+        OP_LOGE(bbPtr->tilingIns_->nodeType, "K all split still cannot generate L1 tiling.");
         return false;
     }
     uint32_t cinTile = cinL1;
@@ -1023,7 +1023,7 @@ bool ConvTilingAlgorithmBBmode::L1LoadStrategyBase::MultiLoadKL1(ConvTilingAlgor
                 return false;
             }
             if (FindMaxProductUnderLimit(l1TempSize, min(bbPtr->availableL1Size, maxsingleCoreFmapSize)) == 0) {
-                OP_LOGE(nodeType, "AL1 space is not enough for Basic Block mode in this case.");
+                OP_LOGE(bbPtr->tilingIns_->nodeType, "AL1 space is not enough for Basic Block mode in this case.");
                 return false;
             }
             return true;
@@ -1047,7 +1047,7 @@ bool ConvTilingAlgorithmBBmode::L1LoadStrategyBase::MultiLoadKL1(ConvTilingAlgor
             bbPtr->dbValue.pbBL1 = 1;
 
             if (FindMaxProductUnderLimit(l1TempSize, min(bbPtr->availableL1Size, maxSingleCoreWeightSize)) == 0) {
-                OP_LOGE(nodeType, "BL1 space is not enough for Basic Block mode in this case.");
+                OP_LOGE(bbPtr->tilingIns_->nodeType, "BL1 space is not enough for Basic Block mode in this case.");
                 return false;
             }
             return true;

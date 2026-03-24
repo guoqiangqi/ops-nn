@@ -888,7 +888,7 @@ bool ConvTilingAlgorithmHWmode::CheckKL1FullLoad(uint64_t kAL1, uint64_t kBL1)
 {
     if (!tilingIns_->isDmaFlag &&
         kAL1 * tilingIns_->shapeInfo.singlekH * tilingIns_->shapeInfo.singlekW > MAX_16_BIT_NUM) {
-        OP_LOGE(nodeType, "Exceeded kStartPos limit");
+        OP_LOGE(tilingIns_->nodeType, "Exceeded kStartPos limit");
         return false;
     }
     L1TilingParams inputTiling;
@@ -1335,7 +1335,7 @@ int64_t ConvTilingAlgorithmHWmode::CheckMinL1Tiling()
                         CeilDiv(tilingIns_->cubeInfo.m0, tilingIns_->shapeInfo.singleWo) : 1;
     L1TilingParams inputTiling = {tilingIns_->cubeInfo.k0, minKBL1, minHoAL1, minwoAL1, tilingIns_->cubeInfo.n0, 1, 1};
     if (CalcCurL1Size(inputTiling, inputTiling.nBL1) > tilingIns_->platformInfo.l1Size) {
-        OP_LOGE(nodeType, "L1 tiling failed, l1 minLoadSize is exceeding L1size.");
+        OP_LOGE(tilingIns_->nodeType, "L1 tiling failed, l1 minLoadSize is exceeding L1size.");
         return -1;
     }
 

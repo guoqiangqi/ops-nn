@@ -15,7 +15,7 @@
 
 #include "register/op_def_registry.h"
 namespace ops {
-static const std::vector<ge::DataType> quantConv3dFmpDataType = {
+static const std::vector<ge::DataType> quantConv3dFmapDataType = {
     ge::DT_INT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_FLOAT8_E4M3FN,
     ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_INT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8,
     ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN,
@@ -63,7 +63,7 @@ public:
     {
         this->Input("x")
             .ParamType(REQUIRED)
-            .DataType(quantConv3dFmpDataType)
+            .DataType(quantConv3dFmapDataType)
             .Format(quantConv3dNCDHWFormat)
             .UnknownShapeFormat(quantConv3dNCDHWFormat);
         this->Input("filter")

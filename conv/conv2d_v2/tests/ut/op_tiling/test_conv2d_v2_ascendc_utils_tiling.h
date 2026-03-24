@@ -45,6 +45,7 @@ constexpr uint32_t MEM_SIZE_1K = 1024;
 constexpr uint32_t MEM_SIZE_4K = 4096;
 constexpr uint32_t MEM_SIZE_64K = 65536;
 constexpr uint32_t MEM_SIZE_100K = 102400;
+constexpr uint32_t MEM_SIZE_200K = 204800;
 constexpr uint32_t MEM_SIZE_212K = 217088;
 constexpr uint32_t MEM_SIZE_256K = 262144;
 constexpr uint32_t MEM_SIZE_512K = 524288;
@@ -105,9 +106,17 @@ const std::vector<std::vector<ConvDtype>> SUPPORTED_CONV2D_TYPES_WITHOUT_BIAS = 
     {ConvDtype::BFLOAT16, ConvDtype::BFLOAT16, ConvDtype::BFLOAT16}
 };
 
-uint64_t InferHo(ConvShape convShape);
+// ConvShape 结构体定义
+struct ConvShape {
+    uint64_t inputV;
+    uint64_t kernelV;
+    uint64_t padone;
+    uint64_t padtwo;
+    uint64_t dilationV;
+    uint64_t strideV;
+};
 
-uint64_t InferWo(ConvShape convShape);
+uint64_t InferOut(ConvShape convShape);
 
 int64_t InferHiL1(uint64_t inputHoL1, int64_t hi, uint64_t singlekH, uint64_t dilationH, uint64_t strideH);
 

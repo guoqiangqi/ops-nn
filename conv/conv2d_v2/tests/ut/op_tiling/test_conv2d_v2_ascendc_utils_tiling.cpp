@@ -16,22 +16,13 @@
 #include <gtest/gtest.h>
 #include <platform/soc_spec.h>
 #include "platform/platform_info.h"
-#include "test_conv2d_v2_tiling_utils.h.h"
+#include "test_conv2d_v2_ascendc_utils_tiling.h"
 
 namespace conv_tiling_utils {
 using namespace std;
 using namespace conv_tiling;
 using namespace conv_tiling_algo_m;
 using namespace conv_tiling_algo_hw;
-
-struct ConvShape {
-    uint64_t inputV;
-    uint64_t kernelV;
-    uint64_t padone;
-    uint64_t padtwo;
-    uint64_t dilationV;
-    uint64_t strideV;
-};
 
 uint64_t InferOut(ConvShape convShape)
 {
