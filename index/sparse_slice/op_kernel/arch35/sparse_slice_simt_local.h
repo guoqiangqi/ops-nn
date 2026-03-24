@@ -30,7 +30,7 @@ static constexpr int64_t DIGIT_TEN = 10;
 static constexpr int64_t DIGIT_NINETEEN = 19;
 
 template <typename NUM_T>
-__aicore__ inline void SimtComputeReduction(__ubuf__ NUM_T* tmpValNum_, int64_t countBR)
+__simt_callee__ __aicore__ inline void SimtComputeReduction(__ubuf__ NUM_T* tmpValNum_, int64_t countBR)
 {
     if(countBR == 0){
         tmpValNum_[0] = 0;
@@ -47,7 +47,7 @@ __aicore__ inline void SimtComputeReduction(__ubuf__ NUM_T* tmpValNum_, int64_t 
 }
 
 template <typename NUM_T>
-__aicore__ inline void SimtComputePrefixSum(__ubuf__ NUM_T* temp)
+__simt_callee__ __aicore__ inline void SimtComputePrefixSum(__ubuf__ NUM_T* temp)
 {
     for (int stride = 1; stride < Simt::GetThreadNum(); stride *= BINARY_HALF) {
         if (Simt::GetThreadIdx() >= stride) {

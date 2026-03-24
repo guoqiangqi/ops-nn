@@ -362,7 +362,6 @@ ge::graphStatus TilingPrepareForSoftmaxGradExt(gert::TilingParseContext* context
     OP_LOGD(context->GetNodeName(), "TilingPrepareForSoftmaxGradExt enter.");
 
     auto compileInfoPtr = context->GetCompiledInfo<SoftmaxGradExtCompileInfo>();
-    // OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "compileInfoPtr is null");
     OP_CHECK_IF(
         (compileInfoPtr == nullptr), OP_LOGE(context->GetNodeName(), "compileInfoPtr is null"),
         return ge::GRAPH_FAILED);
