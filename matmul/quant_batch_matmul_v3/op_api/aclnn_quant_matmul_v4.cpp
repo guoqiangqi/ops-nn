@@ -812,7 +812,7 @@ static bool CheckA8W4Dtype(const TupleTensor &mandatoryTensors, const TupleOptio
         }
         if (x2Scale == nullptr || x2Scale->GetDataType() != DataType::DT_BF16) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In A8W4 mode, x2Scale must be bf16.");
-            return false;            
+            return false;
         }
 
         OP_CHECK_DTYPE_NOT_SUPPORT(yScale, Y_SCALE_SUPPORT_LIST, return false);
@@ -866,11 +866,11 @@ static inline bool CheckA8W4ScaleX1Shape(
     if (IsMicroScaling(x1Scale, x2Scale)) {
         // 2：x1Scale 形状为（m, groupDimK / 2, 2）
         if (x1Scale->GetViewShape().GetDim(0) != groupDimM || x1Scale->GetViewShape().GetDim(1) != groupDimK / 2 ||
-            x1Scale->GetViewShape().GetDim(2) != 2) {
+            x1Scale->GetViewShape().GetDim(2) != 2) { // 2: 最后一维为2
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID, "The x1scale shape must be [%ld, %ld, 2], which are [%ld, %ld, %d]", groupDimM,
-                groupDimK, x1Scale->GetViewShape().GetDim(0), x1Scale->GetViewShape().GetDim(1),
-                x1Scale->GetViewShape().GetDim(2));
+                groupDimK / 2, x1Scale->GetViewShape().GetDim(0), x1Scale->GetViewShape().GetDim(1), // 2: x1Scale的第二维为 groupDimK / 2
+                x1Scale->GetViewShape().GetDim(2)); // 2: 获取最后一维
             return false;
         }
     }
@@ -886,11 +886,11 @@ static inline bool CheckA8W4ScaleX2Shape(
     int64_t x2ScaleNDim = transposeX2 ? x2Scale->GetViewShape().GetDim(0) : x2Scale->GetViewShape().GetDim(1);
     int64_t x2ScaleGroupDim = transposeX2 ? x2Scale->GetViewShape().GetDim(1) : x2Scale->GetViewShape().GetDim(0);
     if (IsMicroScaling(x1Scale, x2Scale)) {
-        // 2： x2Scale形状：（n, k / 32 / 2, 2）
+        // 2： x2Scale形状：（n, groupDimK / 2, 2）
         if (x2ScaleNDim != groupDimN || x2ScaleGroupDim != groupDimK / 2 || x2Scale->GetViewShape().GetDim(2) != 2) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID, "The x2scale shape must be [%ld, %ld, 2], which are [%ld, %ld, %ld]",
-                groupDimN, groupDimK / 2, x2ScaleNDim, x2ScaleGroupDim, x2Scale->GetViewShape().GetDim(2));
+                groupDimN, groupDimK / 2, x2ScaleNDim, x2ScaleGroupDim, x2Scale->GetViewShape().GetDim(2)); // 2：x2Scale形状：（n, GroupDimK / 2, 2）
             return false;
         }
     } else if (x2ScaleNDim != groupDimN || x2ScaleGroupDim != groupDimK) {
@@ -1002,7 +1002,7 @@ static inline aclnnStatus CheckParamsA8W4Float(const TupleTensor &mandatoryTenso
 static aclnnStatus CheckParamsDAV3510(TupleTensor mandatoryTensors, TupleOptional optionalTensors, TupleAttr boolsTrans,
                                      const aclTensor *out) {
     auto x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
-    auto x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);                                    
+    auto x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
     if (isA8W4Float(x1, x2)) {
         return CheckParamsA8W4Float(mandatoryTensors, optionalTensors, boolsTrans, out);
     }
@@ -1049,7 +1049,7 @@ static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor *x1, const aclTens
 
     if (x1 == nullptr || x2 == nullptr) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1 and x2 can not be null");
-        return ACLNN_ERR_PARAM_INVALID;        
+        return ACLNN_ERR_PARAM_INVALID;
     }
 
     if (isA8W4Float(x1, x2)) {
@@ -1366,7 +1366,7 @@ static inline bool CheckInputAttrExistence(const TupleAttr &boolsTrans, const Tu
     bool isX2Nz = ge::GetPrimaryFormat(x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ;
     if (!isX2Nz) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "A8W4 x2 only support nz format.");
-        return false;       
+        return false;
     }
 
     auto &x1Scale = std::get<INDEX_PERTOKEN_IN_OPTIONAL_TUPLE>(optionalTensors);
@@ -1669,7 +1669,6 @@ static inline aclnnStatus TransdataX1Process(bool isX1TransdataFlag, const aclTe
     return ACLNN_SUCCESS;
 }
 
-
 static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor mandatoryTensors,
                                                                  TupleOptional optionalTensors,
                                                                  TupleAttr boolsTrans, const aclTensor *out,
@@ -1954,7 +1953,7 @@ static void UnpackB32ToB4(const aclTensor* tensorB32)
 
 static aclnnStatus modifyScaleStorageShape(const aclTensor *scale) {
     auto scaleShape = scale->GetViewShape();
-    auto scaleStorageShape = scale->GetStorageShape();    
+    auto scaleStorageShape = scale->GetStorageShape();
     int64_t dimNum = scaleStorageShape.GetDimNum();
     // 1维的storage shape需要修正为2维的viewShape，
     if (dimNum == 1) {
