@@ -193,7 +193,7 @@ aclnnStatus aclnnQuantMatmulV5(
             <li>仅最后m和k轴转置情况下支持<a href="../../../docs/zh/context/非连续的Tensor.md">非连续的Tensor</a>，其他轴方向不支持非连续的Tensor。</li>
           </ul>
         </td>
-        <td>INT4、INT8、INT32、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、FLOAT4_E2M1、FLOAT4_E1M2</td>
+        <td>INT4、INT8、INT32</td>
         <td>ND</td>
         <td>2-6</td>
         <td>√</td>
@@ -209,7 +209,7 @@ aclnnStatus aclnnQuantMatmulV5(
             <li>ND格式下支持最后两根轴转置情况下的非连续tensor，其他场景的<a href="../../../docs/zh/context/非连续的Tensor.md">非连续的Tensor</a>不支持。</li>
           </ul>
         </td>
-        <td>INT4、INT8、INT32、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、FLOAT4_E2M1、FLOAT4_E1M2</td>
+        <td>INT4、INT8、INT32</td>
         <td>ND、FRACTAL_NZ</td>
         <td>2-8</td>
         <td>√</td>
@@ -219,7 +219,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>输入</td>
         <td>公式中的输入x1Scale。</td>
         <td>-</td>
-        <td>FLOAT32、FLOAT8_E8M0、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
+        <td>FLOAT32</td>
         <td>ND</td>
         <td>1-6</td>
         <td>-</td>
@@ -233,7 +233,7 @@ aclnnStatus aclnnQuantMatmulV5(
             <li>不支持空Tensor。</li>
           </ul>
         </td>
-        <td>UINT64、INT64、FLOAT32、BFLOAT16、FLOAT8_E8M0</td>
+        <td>UINT64、INT64、FLOAT32、BFLOAT16</td>
         <td>ND</td>
         <td>1-6</td>
         <td>-</td>
@@ -242,10 +242,10 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>yScale（aclTensor*）</td>
         <td>输入</td>
         <td>输出y的反量化scale参数。</td>
-        <td>shape是2维（1, n），其中n与x2的n一致。</td>
-        <td>UINT64、INT64</td>
-        <td>ND</td>
-        <td>2</td>
+        <td>预留参数，当前版本不支持，需要传入nullptr。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
         <td>-</td>
       </tr>
       <tr>
