@@ -13,9 +13,9 @@
  * \brief
  */
 #include "arch35/quant_batch_matmul_v3_tiling_data.h"
-#include "arch35/quant_batch_matmul_v3_apt_tiling_key.h"
 #include "arch35/qbmm_cube_on_the_fly.h"
 #include "arch35/qbmm_cube_on_the_fly_al1_full_load.h"
+#include "arch35/quant_batch_matmul_v3_apt_tiling_key.h"
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
 #include "arch35/qbmm_cube_on_the_fly_bl1_full_load.h"

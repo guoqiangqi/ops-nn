@@ -15,14 +15,6 @@
 #ifndef QBMMV3_ARCH35_TILING_KEY_H
 #define QBMMV3_ARCH35_TILING_KEY_H
 
-#if (defined(__CCE_AICORE__))
-#if ASC_DEVKIT_MAJOR >= 9
-#include "kernel_basic_intf.h"
-#else
-#include "kernel_operator.h"
-#endif
-#endif
-
 #include "ascendc/host_api/tiling/template_argument.h"
 
 #if defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(DT_INT4) && \
