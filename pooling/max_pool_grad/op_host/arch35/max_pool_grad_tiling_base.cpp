@@ -23,8 +23,10 @@ constexpr size_t CHW_DIM_NUM = 3U;
 constexpr size_t C_DIM_OFFSET = 3;
 constexpr size_t H_DIM_OFFSET = 2;
 constexpr size_t W_DIM_OFFSET = 1;
-constexpr size_t H_ATTR_INDEX = 2;
-constexpr size_t W_ATTR_INDEX = 3;
+constexpr size_t H_ATTR_INDEX_NHWC = 1;
+constexpr size_t W_ATTR_INDEX_NHWC = 2;
+constexpr size_t H_ATTR_INDEX_NCHW = 2;
+constexpr size_t W_ATTR_INDEX_NCHW = 3;
 
 constexpr uint32_t X1_INDEX = 0;
 constexpr uint32_t X2_INDEX = 1;
@@ -231,14 +233,30 @@ ge::graphStatus MaxPoolGradTilingBase::SetAttrParams()
     int32_t stridesDimNum = attrs->GetListInt(STRIDES_ATTR_INDEX)->GetSize();
     auto kSizeVector = attrs->GetListInt(KSIZE_ATTR_INDEX)->GetData();
     auto stridesVector = attrs->GetListInt(STRIDES_ATTR_INDEX)->GetData();
-    inputData.hKernel = kSizeVector[H_ATTR_INDEX];
-    inputData.wKernel = (kSizeDimNum == 1) ? inputData.hKernel : kSizeVector[W_ATTR_INDEX];
+
+    const char* data_format = attrs->GetAttrPointer<char>(DATA_FORMAT_ATTR_INDEX);
+    std::string data_formatStr = data_format;
+
+    if (data_formatStr == "NHWC") {
+        inputData.hKernel = kSizeVector[H_ATTR_INDEX_NHWC];
+        inputData.wKernel = (kSizeDimNum == 1) ? inputData.hKernel : kSizeVector[W_ATTR_INDEX_NHWC];
+    } else {
+        inputData.hKernel = kSizeVector[H_ATTR_INDEX_NCHW];
+        inputData.wKernel = (kSizeDimNum == 1) ? inputData.hKernel : kSizeVector[W_ATTR_INDEX_NCHW];
+    }
+
     if (stridesDimNum == 0) {
         inputData.hStride = inputData.hKernel;
         inputData.wStride = inputData.wKernel;
     } else {
-        inputData.hStride = stridesVector[H_ATTR_INDEX];
-        inputData.wStride = (stridesDimNum == 1) ? inputData.hStride : stridesVector[W_ATTR_INDEX];
+        if (data_formatStr == "NHWC") {
+            inputData.hStride = stridesVector[H_ATTR_INDEX_NHWC];
+            inputData.wStride = (stridesDimNum == 1) ? inputData.hStride : stridesVector[W_ATTR_INDEX_NHWC];
+        } else {
+            inputData.hStride = stridesVector[H_ATTR_INDEX_NCHW];
+            inputData.wStride = (stridesDimNum == 1) ? inputData.hStride : stridesVector[W_ATTR_INDEX_NCHW];
+        }
+
     }
 
     const char* padMode = attrs->GetAttrPointer<char>(PADDING_ATTR_INDEX);
