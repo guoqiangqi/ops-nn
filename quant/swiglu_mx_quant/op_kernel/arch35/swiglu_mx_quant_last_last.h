@@ -1177,6 +1177,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T, U, T_IDX, isGroupIndex>::CopyIn(
         DataCopyPad(xlocal[factorDim0Size_ * factorDim1Size_ * QUANT_ONCE_NUM], xGm_[offset + halfInput_], copyInParam,
             copyPadParams);
     } else {
+        int64_t offset = (blockOffset_ + dim0LoopIdx * factorDim0Size_) * dim1Size_ + dim1LoopIdx * factorDim1Size_ * X_ONCE_NUM;
         copyInParam.blockCount = dim0OnceSize;
         copyInParam.blockLen = dim1OnceSize * CONST_2 * sizeof(T);
         copyInParam.srcStride = (dim1Size_ - dim1OnceSize * CONST_2) * sizeof(T);
