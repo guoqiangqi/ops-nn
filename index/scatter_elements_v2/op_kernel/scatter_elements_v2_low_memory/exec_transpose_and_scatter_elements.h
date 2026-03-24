@@ -174,7 +174,7 @@ public:
     }
 
     __aicore__ inline void ProcessMiddleDimBatchSizeMore() {
-        int32_t targetParts = this->batchSize;
+        int32_t targetParts = this->batchSize <= 5 ? this->batchSize : 5;
         uint32_t partSize = this->batchSize / targetParts;
         uint32_t extraBatch = this->batchSize % targetParts;
 
@@ -238,9 +238,9 @@ public:
             transposeIndicesBatchForward.Process();
             SyncAll();
             scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
-            scatterElements.SetXInfo(this->xDim1, this->xDim0);
-            scatterElements.SetIndicesInfo(this->indicesDim1, this->indicesDim0);
-            scatterElements.SetUpdatesInfo(this->updatesDim1, this->updatesDim0);
+            scatterElements.SetXInfo(tileBatchSize * this->xDim1, this->xDim0);
+            scatterElements.SetIndicesInfo(tileBatchSize * this->indicesDim1, this->indicesDim0);
+            scatterElements.SetUpdatesInfo(tileBatchSize * this->updatesDim1, this->updatesDim0);
             scatterElements.SetCoreNums(this->coreNums);
             scatterElements.Process();
             SyncAll();

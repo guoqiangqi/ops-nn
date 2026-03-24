@@ -11,14 +11,6 @@
 /*!
  * \file transpose_batch_forward.h
  * \brief 完成transpose与cast功能
- * T: float U: float Q: float
- * T: int32_t U: int32_t Q: int32_t
- * T: half U: half Q: half/float
- * T: bf16 U: float Q: bf16/float
- * T: uint8 U: half Q: uint8
- * T: int8 U: half Q: int8
- * T: bool U: half Q: bool
- * T: int64 U: int32 Q: int32
  */
 
 #ifndef TRANSPOSE_BATCH_FORWARD_H
