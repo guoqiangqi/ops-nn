@@ -20,14 +20,14 @@ SUPPORT_COMPUTE_UNIT_SHORT=($(printf '%s\n' "${SUPPORT_COMPUTE_UNIT_SHORT[@]}" |
 TRIGER_UTS=()
 
 # 所有支持的短选项
-SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
+SUPPORTED_SHORT_OPTS="hj:vO:uf:s-:"
 
 # 所有支持的长选项
 SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "build-type=" "cov" "noexec" "noaicpu" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test" "static"
    "jit" "pkg" "asan" "make_clean_all" "make_clean" "no_force"
   "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "dump_cce"
-  "simulator" "bisheng_flags=" "kernel_template_input=" "module_extension=" "noaclnn"
+  "simulator" "bisheng_flags=" "kernel_template_input=" "module_extension=" "noaclnn" "st"
 )
 
 source "./install_deps.sh"
@@ -338,6 +338,7 @@ usage() {
   echo "    -v Cmake compile verbose"
   echo "    -O[n] Compile optimization options, support [O0 O1 O2 O3]"
   echo "    -u Compile all ut, default run ophost opgraph opapi test"
+  echo "    -s Run st test cases on device"
   echo $dotted_line
   echo "    example, Build ophost test with O0 level compilation optimization and do not execute."
   echo "    ./build.sh -u --ophost --noexec -O0 -j8"
@@ -658,6 +659,7 @@ checkopts() {
   GENOP_BASE=${BASE_PATH}
   MODULE_EXT=""
   NO_ACLNN=FALSE
+  ENABLE_ST=FALSE
 
   if [ $# -eq 0 ]; then
     usage "$SHOW_HELP"
@@ -752,6 +754,7 @@ checkopts() {
       v) VERBOSE="VERBOSE=1" ;;
       O) BUILD_MODE="-O$OPTARG" ;;
       u) ENABLE_TEST=TRUE ;;
+      s) ENABLE_ST=TRUE ;;
       f)
         CHANGED_FILES=$OPTARG
         CI_MODE=TRUE
@@ -879,6 +882,18 @@ checkopts() {
     ENABLE_PACKAGE=TRUE
     ENABLE_BINARY=FALSE
   fi
+
+  if [[ "$ENABLE_ST" == "TRUE" ]]; then
+    if [[ "$ENABLE_TEST" == "TRUE" || "$ENABLE_PACKAGE" == "TRUE" || "$ENABLE_BINARY" == "TRUE" ||
+          "$ENABLE_CUSTOM" == "TRUE" || "$ENABLE_STATIC" == "TRUE" || "$ENABLE_JIT" == "TRUE" ||
+          "$ENABLE_EXPERIMENTAL" == "TRUE" || "$OP_API" == "TRUE" || "$OP_HOST" == "TRUE" ||
+          "$OP_GRAPH" == "TRUE" || "$OP_KERNEL" == "TRUE" || "$OP_KERNEL_AICPU" == "TRUE" ||
+          "$ENABLE_RUN_EXAMPLE" == "TRUE" || "$ENABLE_SIMULATOR" == "TRUE" ||
+          "$ENABLE_GENOP" == "TRUE" || "$ENABLE_GENOP_AICPU" == "TRUE" ]]; then
+      ENABLE_ST=FALSE
+    fi
+  fi
+
   check_param
   set_create_libs
   set_ut_mode
@@ -1524,6 +1539,13 @@ package_static() {
 
 main() {
   checkopts "$@"
+  if [[ "$ENABLE_ST" == "TRUE" ]]; then
+    if [[ -z "$COMPUTE_UNIT" ]]; then
+      COMPUTE_UNIT="ascend910b"
+    fi
+    bash "${BASE_PATH}/scripts/ci/run_ci_rdv.sh" "${COMPUTE_UNIT}" "${COMPILED_OPS}"
+    exit $?
+  fi
   if [[ "$ENABLE_GENOP" == "TRUE" ]]; then
     gen_op
     exit $?
