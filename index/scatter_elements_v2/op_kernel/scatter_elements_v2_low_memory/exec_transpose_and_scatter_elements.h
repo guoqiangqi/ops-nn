@@ -252,7 +252,7 @@ public:
             
             transposeIndicesBatchForward.SetTransposeOffset(offsetGmTensor);
         } else if (this->indicesDim1 <= 128) {
-            InitGatherOffset<V> initGatherOffset;
+            InitGatherOffset<int32_t> initGatherOffset;
             uint32_t weight = this->indicesDim1;
             uint32_t weightAlign = (weight + 31) / 32 * 32;
             GlobalTensor<int32_t> offsetGmTensor;
@@ -273,7 +273,7 @@ public:
 
         if constexpr(!IsScalar) {
             if (this->updatesDim0 <= 128) {
-                InitGatherOffset<int32_t> initGatherOffset;
+                InitGatherOffset<V> initGatherOffset;
                 uint32_t hight = this->updatesDim0;
                 uint32_t hightAlign = (hight + 31) / 32 * 32;
                 GlobalTensor<int32_t> offsetGmTensor;
@@ -387,13 +387,13 @@ public:
             transposeIndicesBatchForward.SetShape(tileBatchSize, this->indicesDim0, this->indicesDim1);
             transposeIndicesBatchForward.SetCoreNums(this->coreNums);
             transposeIndicesBatchForward.Process();
-            // SyncAll();
-            // scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
-            // scatterElements.SetXInfo(this->xDim1, this->xDim0);
-            // scatterElements.SetIndicesInfo(this->indicesDim1, this->indicesDim0);
-            // scatterElements.SetUpdatesInfo(this->updatesDim1, this->updatesDim0);
-            // scatterElements.SetCoreNums(this->coreNums);
-            // scatterElements.Process();
+            SyncAll();
+            scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
+            scatterElements.SetXInfo(this->xDim1, this->xDim0);
+            scatterElements.SetIndicesInfo(this->indicesDim1, this->indicesDim0);
+            scatterElements.SetUpdatesInfo(this->updatesDim1, this->updatesDim0);
+            scatterElements.SetCoreNums(this->coreNums);
+            scatterElements.Process();
             SyncAll();
             coreId = 0;
             transposeDataBatchBackward.Init(xDstGm, xSrcGm, this->allUbLocal);
