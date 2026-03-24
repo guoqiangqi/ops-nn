@@ -25,16 +25,19 @@ static bool IsDynamicShape(const Shape& shape)
 
 static void GetInputsInfo(
     const std::vector<SubgraphInput>& subgraph_inputs, std::vector<Shape>& input_shapes,
-    std::vector<DataType>& input_dtpyes, std::vector<Format>& input_formats)
+    std::vector<DataType>& input_dtypes, std::vector<Format>& input_formats)
 {
     for (const auto& subgraph_input : subgraph_inputs) {
         auto match_node = subgraph_input.GetAllInputs().at(0);
         TensorDesc tensor_desc;
         AscendString node_type;
+        AscendString node_name;
+        match_node.node.GetName(node_name);
+        OPS_LOG_D(pass_name.c_str(), "GetInputsInfo node_name: %s", node_name.GetString());
         match_node.node.GetType(node_type);
         match_node.node.GetInputDesc(match_node.index, tensor_desc);
         input_shapes.emplace_back(tensor_desc.GetShape());
-        input_dtpyes.emplace_back(tensor_desc.GetDataType());
+        input_dtypes.emplace_back(tensor_desc.GetDataType());
         input_formats.emplace_back(tensor_desc.GetFormat());
     }
 }
