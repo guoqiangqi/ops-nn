@@ -55,9 +55,6 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetPlatformInfo()
         ubSize_ = static_cast<int64_t>(ubSize);
         workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     }
-    blockSize_ = Ops::Base::GetUbBlockSize(context_);
-    vecRegSize_ = Ops::Base::GetVRegSize(context_);
-    vlFp32_ = vecRegSize_ / sizeof(float);
 
     OP_CHECK_IF(
         totalCoreNum_ <= 0, OP_LOGE(context_->GetNodeName(), "Failed to get core num."), return ge::GRAPH_FAILED);
@@ -75,8 +72,10 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckDtype()
     auto inputXPtr = context_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputXPtr);
     xDtype_ = inputXPtr->GetDataType();
-    OP_CHECK_IF(X_SUPPORT_DTYPE_SET.count(xDtype_) == 0, 
-        OP_LOGE(context_->GetNodeName(),
+    OP_CHECK_IF(
+        X_SUPPORT_DTYPE_SET.count(xDtype_) == 0,
+        OP_LOGE(
+            context_->GetNodeName(),
             "Input x's data type[%s] only support FLOAT16 and BFLOAT16 currently, please check.",
             Ops::Base::ToString(static_cast<ge::DataType>(xDtype_)).c_str()),
         return ge::GRAPH_FAILED);
@@ -84,19 +83,21 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckDtype()
     auto inputGammaPtr = context_->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputGammaPtr);
     gammaDtype_ = inputGammaPtr->GetDataType();
-    OP_CHECK_IF(gammaDtype_ != xDtype_ && gammaDtype_ != ge::DT_FLOAT,
+    OP_CHECK_IF(
+        gammaDtype_ != xDtype_ && gammaDtype_ != ge::DT_FLOAT,
         OP_LOGE(
             context_->GetNodeName(), "Input gamma's data type[%s] should be same as x[%s] or FLOAT, please check.",
             Ops::Base::ToString(static_cast<ge::DataType>(gammaDtype_)).c_str(),
             Ops::Base::ToString(static_cast<ge::DataType>(xDtype_)).c_str()),
         return ge::GRAPH_FAILED);
 
-    gammaDtypeSize_ = gammaDtype_ == ge::DT_FLOAT ?  sizeof(float) : sizeof(float) / NUM_TWO;
+    gammaDtypeSize_ = gammaDtype_ == ge::DT_FLOAT ? 4 : 2;
 
     auto inputBetaPtr = context_->GetOptionalInputDesc(2);
     if (inputBetaPtr != nullptr) {
         auto betaDtype = inputBetaPtr->GetDataType();
-        OP_CHECK_IF(betaDtype != gammaDtype_,
+        OP_CHECK_IF(
+            betaDtype != gammaDtype_,
             OP_LOGE(
                 context_->GetNodeName(), "Input beta's data type[%s] should be same as gamma[%s], please check.",
                 Ops::Base::ToString(static_cast<ge::DataType>(betaDtype)).c_str(),
@@ -109,7 +110,8 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckDtype()
     yDtype_ = outputYPtr->GetDataType();
     OP_CHECK_IF(
         Y_SUPPORT_DTYPE_SET.count(yDtype_) == 0,
-        OP_LOGE(context_->GetNodeName(),
+        OP_LOGE(
+            context_->GetNodeName(),
             "Output y's data type[%s] only support FLOAT4_E2M1/FLOAT4_E1M2/FLOAT8_E4M3FN/FLOAT8_E5M2 currently, please "
             "check.",
             Ops::Base::ToString(static_cast<ge::DataType>(yDtype_)).c_str()),
@@ -117,8 +119,10 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckDtype()
 
     int checkDstType = static_cast<int>(dstType_);
     OP_CHECK_IF(
-        (yDtype_ == ge::DT_FLOAT4_E2M1 && checkDstType != 40) ||(yDtype_ == ge::DT_FLOAT4_E1M2 && checkDstType != 41) ||
-        (yDtype_ == ge::DT_FLOAT8_E4M3FN && checkDstType != 36) ||(yDtype_ == ge::DT_FLOAT8_E5M2 && checkDstType != 35),
+        (yDtype_ == ge::DT_FLOAT4_E2M1 && checkDstType != 40) ||
+            (yDtype_ == ge::DT_FLOAT4_E1M2 && checkDstType != 41) ||
+            (yDtype_ == ge::DT_FLOAT8_E4M3FN && checkDstType != 36) ||
+            (yDtype_ == ge::DT_FLOAT8_E5M2 && checkDstType != 35),
         OP_LOGE(
             context_->GetNodeName(),
             "y's data type[%s] and dst_type[%d] is not corresponded, y's data type: "
@@ -193,6 +197,7 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetAttr()
             return ge::GRAPH_FAILED);
 
         roundMode_ = static_cast<int64_t>(roundMode);
+
     } else {
         roundMode_ = ROUND_MODE_DEFAULT;
     }
@@ -224,12 +229,14 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
         return ge::GRAPH_FAILED);
 
     int64_t xLastDim = xShape.GetDim(xShapeDimNum - 1);
+
     numM_ = 1;
     for (size_t i = 0; i < xShapeDimNum - 1; i++) {
         numM_ *= xShape.GetDim(i);
     }
     numN_ = xLastDim;
     avgFactor_ = float(1.0) / float(numN_);
+
     if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
         OP_CHECK_IF(
             xLastDim % 2 != 0,
@@ -329,8 +336,8 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
         return ge::GRAPH_FAILED);
 
     auto newScaleShape = xShape;
-    newScaleShape.SetDim(xShapeDimNum - 1, Ops::Base::CeilDiv(Ops::Base::CeilDiv(xLastDim, MX_BLOCK_SIZE), NUM_TWO));
-    newScaleShape.AppendDim(NUM_TWO);
+    newScaleShape.SetDim(xShapeDimNum - 1, Ops::Base::CeilDiv(Ops::Base::CeilDiv(xLastDim, MX_BLOCK_SIZE), TWO));
+    newScaleShape.AppendDim(TWO);
 
     OP_CHECK_IF(
         newScaleShape != mxscaleShape,
@@ -343,7 +350,7 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
 }
 
 // ============== Is Optimize Condition ==============
-bool RmsNormDynamicMxQuantTilingBase::IsOptimizeCondition()
+bool RmsNormDynamicMxQuantTilingBase::IsOptimizeCondition() const
 {
     if (xDtype_ != ge::DT_FLOAT16) {
         return false;

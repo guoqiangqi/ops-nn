@@ -14,7 +14,7 @@
  */
 
 #include "register/op_def_registry.h"
-constexpr int DEAF_DST_TYPE = 40;  // ge::DT_FLOAT4_E2M1
+
 namespace ops {
 
 static const std::vector<ge::DataType> xDataTypeRegbase = {
@@ -89,7 +89,7 @@ public:
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-06);
         this->Attr("scale_alg").AttrType(OPTIONAL).Int(0); // OCP: 0, CUSTOM_NV: 1
         this->Attr("round_mode").AttrType(OPTIONAL).String("rint");
-        this->Attr("dst_type").AttrType(OPTIONAL).Int(DEAF_DST_TYPE); // ge::DT_FLOAT4_E2M1
+        this->Attr("dst_type").AttrType(OPTIONAL).Int(40); // ge::DT_FLOAT4_E2M1
         this->Attr("output_rstd").AttrType(OPTIONAL).Bool(false);
         OpAICoreConfig aicoreConfig950;
         aicoreConfig950.DynamicCompileStaticFlag(true)

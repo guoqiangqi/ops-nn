@@ -17,6 +17,8 @@
 #define RMS_NORM_DYNAMIC_MX_QUANT_COMMON_H
 
 #include "kernel_operator.h"
+// #include "kernel_tiling/kernel_tiling.h"
+// #include "kernel_utils.h"
 #include "op_kernel/platform_util.h"
 
 namespace RmsNormDynamicMxQuantNs {
@@ -314,6 +316,7 @@ __aicore__ inline void CalcElement(
     AscendC::MicroAPI::Pack(yRegTensor, (AscendC::MicroAPI::RegTensor<uint32_t>&)y);
     AscendC::MicroAPI::Pack(out, yRegTensor);
 }
+
 } // namespace RmsNormDynamicMxQuantNs
 
 #endif // RMS_NORM_DYNAMIC_MX_QUANT_COMMON_H

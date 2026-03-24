@@ -29,12 +29,11 @@ std::string Shape2String(const T& shape)
 {
     std::ostringstream oss;
     oss << "[";
-    size_t dim_num = shape.GetDimNum();
-    if (dim_num > 0) {
-        for (size_t i = 0; i < dim_num - 1; ++i) {
+    if (shape.GetDimNum() > 0) {
+        for (size_t i = 0; i < shape.GetDimNum() - 1; ++i) {
             oss << shape.GetDim(i) << ", ";
         }
-        oss << shape.GetDim(dim_num - 1);
+        oss << shape.GetDim(shape.GetDimNum() - 1);
     }
     oss << "]";
     return oss.str();
@@ -45,10 +44,6 @@ constexpr size_t INDEX_ATTR_DST_TYPE = 3;
 constexpr int64_t ALIGN_NUM = 2;
 constexpr int64_t MX_BLOCK_SIZE = 32;
 constexpr size_t MAX_DIM_NUM = 8;
-constexpr size_t IDX_ONE = 0;
-constexpr size_t IDX_TWO = 1;
-constexpr size_t IDX_THREE = 2;
-constexpr size_t OUTPUT_RSTD_IDX = 4;
 static const std::initializer_list<ge::DataType> Y_SUPPORT_DTYPE_SET = {
     ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
 
@@ -69,10 +64,10 @@ graphStatus InferShapeForRmsNormDynamicMxQuant(gert::InferShapeContext* context)
         xShape->GetDimNum() < 1 || xShape->GetDimNum() > MAX_DIM_NUM,
         OP_LOGE(context->GetNodeName(), "Input x rank[%lu] should be in [1, 8].", xShape->GetDimNum()),
         return ge::GRAPH_FAILED);
-    
+
     auto attrsPtr = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
-    const bool* outputRstdPtr = attrsPtr->GetAttrPointer<bool>(OUTPUT_RSTD_IDX);
+    const bool* outputRstdPtr = attrsPtr->GetAttrPointer<bool>(4);
     bool hasOutputRstd = (outputRstdPtr != nullptr) ? *outputRstdPtr : false;
     gert::Shape* rstdShape = context->GetOutputShape(2);
     if (hasOutputRstd) {
@@ -134,9 +129,9 @@ ge::graphStatus InferDataTypeForRmsNormDynamicMxQuant(gert::InferDataTypeContext
             "36(FLOAT8_E4M3FN) or 35(FLOAT8_E5M2). but got %d(%s)please check.",
             *dstDtype, ge::TypeUtils::DataTypeToAscendString(outDtype).GetString()),
         return ge::GRAPH_FAILED);
-    context->SetOutputDataType(IDX_ONE, outDtype);
-    context->SetOutputDataType(IDX_TWO, ge::DT_FLOAT8_E8M0);
-    context->SetOutputDataType(IDX_THREE, ge::DT_FLOAT);
+    context->SetOutputDataType(0, outDtype);
+    context->SetOutputDataType(1, ge::DT_FLOAT8_E8M0);
+    context->SetOutputDataType(2, ge::DT_FLOAT);
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeForRmsNormDynamicMxQuant");
     return ge::GRAPH_SUCCESS;
 }
