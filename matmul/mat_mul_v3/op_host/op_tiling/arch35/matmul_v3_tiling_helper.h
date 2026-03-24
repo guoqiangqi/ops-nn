@@ -40,8 +40,6 @@ public:
         MatMulV3RunInfo& runInfo);
     static void ResetFullLoadLoadBalance(MatMulV3RunInfo& runInfo);
     static bool IsSelfNonContiguous(const gert::TilingContext *context);
-    static bool EnableFixpipeOpti(
-        const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo);
 };
 }
 }
