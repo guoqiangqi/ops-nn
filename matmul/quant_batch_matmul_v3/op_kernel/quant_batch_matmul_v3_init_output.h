@@ -63,13 +63,19 @@ public:
 
         DataCopyParams dataCopyParams(1, 1, 0, 0);
         if (unlikely(clearBlkNum == 0U)) {
-            ClearLocalTensor(tmpBuf, ONE_BLK_ITEM_NUM);
-            // 只支持32B对齐搬出，这里尽量避免越界，往前凑。如果是小于32B的极小case，那只能越界了
-            if (dstOffset > ONE_BLK_ITEM_NUM - realClearSize) {
-                dstOffset -= (ONE_BLK_ITEM_NUM - realClearSize);
+            // 极小case保护：当总输出小于32B时，使用精确写入避免越界
+            if (outputSize_ < ONE_BLK_ITEM_NUM) {
+                ClearLocalTensor(tmpBuf, realClearSize);
+                DataCopyExtParams safeCopyParams{1, static_cast<uint32_t>(realClearSize * sizeof(yType)), 0, 0, 0};
+                DataCopyPad(yGm_[dstOffset], tmpBuf, safeCopyParams);
+            } else {
+                // 只支持32B对齐搬出，这里尽量避免越界，往前凑
+                ClearLocalTensor(tmpBuf, ONE_BLK_ITEM_NUM);
+                if (dstOffset > ONE_BLK_ITEM_NUM - realClearSize) {
+                    dstOffset -= (ONE_BLK_ITEM_NUM - realClearSize);
+                }
+                DataCopy(yGm_[dstOffset], tmpBuf, dataCopyParams);
             }
-
-            DataCopy(yGm_[dstOffset], tmpBuf, dataCopyParams);
         } else {
             dataCopyParams.blockLen =
                 DequantBmm::Min<uint64_t>(tmpBuf.GetSize() * sizeof(yType) / ONE_BLK_SIZE, clearBlkNum);
@@ -89,13 +95,20 @@ public:
 
             uint64_t tailClearSize = realClearSize - clearBlkNum * ONE_BLK_ITEM_NUM;
             if (tailClearSize > 0U) {
-                dataCopyParams.blockLen = 1;
-                // 同前，尽量避免越界，往前凑
-                if (dstOffset > ONE_BLK_ITEM_NUM - tailClearSize) {
-                    dstOffset -= (ONE_BLK_ITEM_NUM - tailClearSize);
+                // tail越界保护：检查写入32B是否会超出outputSize_
+                if (dstOffset + ONE_BLK_ITEM_NUM > outputSize_) {
+                    // 使用精确写入避免越界
+                    ClearLocalTensor(tmpBuf, tailClearSize);
+                    DataCopyExtParams safeTailCopyParams{1, static_cast<uint32_t>(tailClearSize * sizeof(yType)), 0, 0, 0};
+                    DataCopyPad(yGm_[dstOffset], tmpBuf, safeTailCopyParams);
+                } else {
+                    dataCopyParams.blockLen = 1;
+                    // 尽量避免越界，往前凑
+                    if (dstOffset > ONE_BLK_ITEM_NUM - tailClearSize) {
+                        dstOffset -= (ONE_BLK_ITEM_NUM - tailClearSize);
+                    }
+                    DataCopy(yGm_[dstOffset], tmpBuf, dataCopyParams);
                 }
-
-                DataCopy(yGm_[dstOffset], tmpBuf, dataCopyParams);
             }
         }
 
