@@ -56,8 +56,8 @@ TILING_DATA_FIELD_DEF(int64_t, blockNumInCol);
 TILING_DATA_FIELD_DEF(int64_t, rowsFactor);
 TILING_DATA_FIELD_DEF(int64_t, colsFactor);
 TILING_DATA_FIELD_DEF(int64_t, coreNum);
-// TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_DIM_NUM, inputShapes);
-// TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_DIM_NUM, indexedStrides);
+TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_DIM_NUM, inputShapes);
+TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_DIM_NUM, indexedStrides);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(IndexPutV2_3000, IndexPutV2SimdTilingData);
@@ -76,6 +76,16 @@ REGISTER_TILING_DATA_CLASS(IndexPutV2_3104, IndexPutV2SimdTilingData);
 REGISTER_TILING_DATA_CLASS(IndexPutV2_3105, IndexPutV2SimdTilingData);
 REGISTER_TILING_DATA_CLASS(IndexPutV2_3106, IndexPutV2SimdTilingData);
 REGISTER_TILING_DATA_CLASS(IndexPutV2_3107, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_4001, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_4002, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_4003, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_4004, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_4005, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_4101, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_4102, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_4103, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_4104, IndexPutV2SimdTilingData);
+REGISTER_TILING_DATA_CLASS(IndexPutV2_4105, IndexPutV2SimdTilingData);
 
 class IndexPutV2SimdTiling : public TilingBaseClass {
 public:
@@ -97,7 +107,6 @@ protected:
     bool CheckInputDtype();
     void DoUBTiling();
     bool IsContinuous(int64_t* indexedSizes, int64_t indexedSizesNum);
-    std::set<int64_t> ListFactors(int64_t usedCoreNum);
     void AutoTilingRowCol(int64_t& blockNumInRow, int64_t& blockNumInCol, int64_t usedCoreNum, int64_t rowTotalNum, int64_t colTotalNum);
     void GenIndexSimdTilingKey();
 
