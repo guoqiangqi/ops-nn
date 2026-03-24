@@ -211,7 +211,7 @@ private:
             auto rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
             auto multiple = BASE_TILE_SIZE / rowSizeAligned;
             if (colSize == BASE_TILE_SIZE * multiple) {
-                DataCopyExtParams copyParams{1, rowSize * colSize * sizeof(T), 0, 0, 0};
+                DataCopyExtParams copyParams{1, static_cast<uint32_t>(rowSize * colSize * sizeof(T)), 0, 0, 0};
                 DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
 
                 if constexpr (std::is_same<T, U>::value) {
@@ -237,7 +237,7 @@ private:
             auto colSizeAligned = (colSize + 32 - 1) / 32 * 32;
             auto multiple = BASE_TILE_SIZE / colSizeAligned;
             if (rowSize == BASE_TILE_SIZE * multiple) {
-                DataCopyExtParams copyParams{1, rowSize * colSize * sizeof(T), 0, 0, 0};
+                DataCopyExtParams copyParams{1, static_cast<uint32_t>(rowSize * colSize * sizeof(T)), 0, 0, 0};
                 DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
 
                 if constexpr (std::is_same<T, U>::value) {
@@ -311,7 +311,7 @@ private:
                 } else {
                     srcLocalQ = this->dstUbLocal;
                 }
-                DataCopyExtParams dstCopyParams{1, rowSize * colSize * sizeof(Q), 0, 0, 0};
+                DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(rowSize * colSize * sizeof(Q)), 0, 0, 0};
                 DataCopyPad(this->dstGm[dstOffset], srcLocalQ, dstCopyParams);
             }
             return;
@@ -337,7 +337,7 @@ private:
                 } else {
                     srcLocalQ = this->dstUbLocal;
                 }
-                DataCopyExtParams dstCopyParams{1, rowSize * colSize * sizeof(Q), 0, 0, 0};
+                DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(rowSize * colSize * sizeof(Q)), 0, 0, 0};
                 DataCopyPad(this->dstGm[dstOffset], srcLocalQ, dstCopyParams);
             }
             return;
