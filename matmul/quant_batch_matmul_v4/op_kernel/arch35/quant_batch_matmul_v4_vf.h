@@ -178,7 +178,7 @@
  template <typename xType, typename wType, typename scaleType, bool hasAntiquantOffset>
  __aicore__ inline void AntiquantW4PergroupKN(ParamsGroupKN<xType, wType, scaleType> &param)
  {
-     MicroAPI::RegTensor<scaleType> scaleRegCompute, scaleRegAssist, weightBF16Reg0, weightBF16Reg1;
+     MicroAPI::RegTensor<scaleType> scaleRegCompute, scaleRegAssist, weightF16Reg0, weightF16Reg1;
      MicroAPI::RegTensor<wType> weightInReg0, weightInReg1;
      MicroAPI::RegTensor<float> weightF32Reg0, weightF32Reg1, weightF32Reg2, weightF32Reg3;
      MicroAPI::RegTensor<xType> weightF8Reg0, weightF8Reg1, weightF8Reg2, weightF8Reg3, weightF8SelReg0, weightF8SelReg1;
@@ -206,25 +206,25 @@
                  MicroAPI::DataCopy<uint8_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
                       (MicroAPI::RegTensor<uint8_t>&)weightInReg1, (__local_mem__  uint8_t*)param.weightInBaseAddr1,
                       weightInAddrReg);
-                if constexpr (!AscendC::IsSameType<scaleType, half>::value){
-                    MicroAPI::RegTensor<bfloat16_t> weightFp16Reg0, weightFp16Reg1;
-                    // f4 -> bf16 -> fp16
-                    MicroAPI::Cast<bfloat16_t, wType, castF42F16Trait0>(weightFp16Reg0, weightInReg0, maskRegALL);
-                    MicroAPI::Cast<bfloat16_t, wType, castF42F16Trait0>(weightFp16Reg1, weightInReg1, maskRegALL);
-
-                    MicroAPI::Cast<scaleType, bfloat16_t, castBF162FP16Trait0>(weightBF16Reg0, weightFp16Reg0, maskRegALL);
-                    MicroAPI::Cast<scaleType, bfloat16_t, castBF162FP16Trait0>(weightBF16Reg1, weightFp16Reg1, maskRegALL);
+                if constexpr (AscendC::IsSameType<scaleType, half>::value){
+                    MicroAPI::RegTensor<bfloat16_t> weightBF16Reg0, weightBF16Reg1;
+                    // f4 -> bf16
+                    MicroAPI::Cast<bfloat16_t, wType, castF42F16Trait0>(weightBF16Reg0, weightInReg0, maskRegALL);
+                    MicroAPI::Cast<bfloat16_t, wType, castF42F16Trait0>(weightBF16Reg1, weightInReg1, maskRegALL);
+                    // bf16 -> fp16
+                    MicroAPI::Cast<scaleType, bfloat16_t, castBF162FP16Trait0>(weightF16Reg0, weightBF16Reg0, maskRegALL);
+                    MicroAPI::Cast<scaleType, bfloat16_t, castBF162FP16Trait0>(weightF16Reg1, weightBF16Reg1, maskRegALL);
                 } else {
-                    MicroAPI::Cast<scaleType, wType, castF42F16Trait0>(weightBF16Reg0, weightInReg0, maskRegALL);
-                    MicroAPI::Cast<scaleType, wType, castF42F16Trait0>(weightBF16Reg1, weightInReg1, maskRegALL);
+                    MicroAPI::Cast<scaleType, wType, castF42F16Trait0>(weightF16Reg0, weightInReg0, maskRegALL);
+                    MicroAPI::Cast<scaleType, wType, castF42F16Trait0>(weightF16Reg1, weightInReg1, maskRegALL);
                 }
-                 MicroAPI::Mul(weightBF16Reg0, weightBF16Reg0, scaleRegCompute, maskRegALL);
-                 MicroAPI::Mul(weightBF16Reg1, weightBF16Reg1, scaleRegCompute, maskRegALL);
+                 MicroAPI::Mul(weightF16Reg0, weightF16Reg0, scaleRegCompute, maskRegALL);
+                 MicroAPI::Mul(weightF16Reg1, weightF16Reg1, scaleRegCompute, maskRegALL);
 
-                 MicroAPI::Cast<float, scaleType, castF162F32Trait0>(weightF32Reg0, weightBF16Reg0, maskRegALL);
-                 MicroAPI::Cast<float, scaleType, castF162F32Trait1>(weightF32Reg1, weightBF16Reg0, maskRegALL);
-                 MicroAPI::Cast<float, scaleType, castF162F32Trait0>(weightF32Reg2, weightBF16Reg1, maskRegALL);
-                 MicroAPI::Cast<float, scaleType, castF162F32Trait1>(weightF32Reg3, weightBF16Reg1, maskRegALL);
+                 MicroAPI::Cast<float, scaleType, castF162F32Trait0>(weightF32Reg0, weightF16Reg0, maskRegALL);
+                 MicroAPI::Cast<float, scaleType, castF162F32Trait1>(weightF32Reg1, weightF16Reg0, maskRegALL);
+                 MicroAPI::Cast<float, scaleType, castF162F32Trait0>(weightF32Reg2, weightF16Reg1, maskRegALL);
+                 MicroAPI::Cast<float, scaleType, castF162F32Trait1>(weightF32Reg3, weightF16Reg1, maskRegALL);
                  MicroAPI::Cast<xType, float, castF322F8Trait0>(weightF8Reg0, weightF32Reg0, maskRegALL);
                  MicroAPI::Cast<xType, float, castF322F8Trait2>(weightF8Reg1, weightF32Reg1, maskRegALL);
                  MicroAPI::Cast<xType, float, castF322F8Trait0>(weightF8Reg2, weightF32Reg2, maskRegALL);
