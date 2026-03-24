@@ -939,8 +939,10 @@ static bool CalPads(gert::TilingContext *context, Conv3dBpInputV2RunInfo &runInf
   return CheckCalPads(context, runInfoV2, op_type, otherParams);
 }
 
-static int32_t CalFmapH(gert::TilingContext *context, const int32_t mL1Size, const Conv3dBpInputV2RunInfo &runInfoV2, const OtherParams& otherParams)
+static int32_t CalFmapH(gert::TilingContext *context, const Conv3dBpInputV2RunInfo &runInfoV2, const OtherParams& otherParams)
 {
+    constexpr uint32_t MAX_BASE_MN = 1024;
+
     int32_t dedx_w = otherParams.c_shape.w;
     OP_CHECK_IF(dedx_w == 0, OP_LOGE(context, "dedx_w is 0"), return 0);
 
@@ -948,10 +950,10 @@ static int32_t CalFmapH(gert::TilingContext *context, const int32_t mL1Size, con
     constexpr int32_t FMAP_H_NUM = 2;
     int32_t hiCal;
 
-    if (mL1Size % dedx_w == 0 || dedx_w % mL1Size == 0) {
-        hiCal = Ops::Base::CeilDiv(mL1Size, dedx_w);
-    } else if (mL1Size > dedx_w) {
-        hiCal = mL1Size / dedx_w + FMAP_H_NUM;
+    if (MAX_BASE_MN % dedx_w == 0 || dedx_w % MAX_BASE_MN == 0) {
+        hiCal = Ops::Base::CeilDiv(MAX_BASE_MN, dedx_w);
+    } else if (MAX_BASE_MN > dedx_w) {
+        hiCal = MAX_BASE_MN / dedx_w + FMAP_H_NUM;
     } else {
         hiCal = FMAP_H_NUM;
     }
@@ -965,7 +967,6 @@ static int32_t CalFmapH(gert::TilingContext *context, const int32_t mL1Size, con
 static bool IsNeedTilingHkWk(gert::TilingContext *context, const Conv3dBpInputV2RunInfo &runInfoV2, const OtherParams& otherParams)
 {
     constexpr int32_t BLOCK_CUBE = 16;
-    constexpr uint32_t MAX_BASE_MN = 1024;
     uint32_t dtypeByteL0a_ = runInfoV2.a_dtype_bytes;
     uint32_t dtypeByteL0b_ = runInfoV2.b_dtype_bytes;
     uint32_t blockSize_ = BYTE_BLOCK / dtypeByteL0b_;
@@ -978,13 +979,11 @@ static bool IsNeedTilingHkWk(gert::TilingContext *context, const Conv3dBpInputV2
 
     int64_t bpPadRight = otherParams.c_shape.w - (static_cast<int64_t>(otherParams.a_shape.w - 1) * runInfoV2.stride_w + 1) +
         (otherParams.b_shape.w - 1) * runInfoV2.dilation_w - runInfoV2.backprop_pad_l;
-    uint32_t minBaseN = BLOCK_CUBE;
-    uint32_t minBaseM = MAX_BASE_MN;
-    int32_t curHo = CalFmapH(context, minBaseM, runInfoV2, otherParams);
+    int32_t curHo = CalFmapH(context, runInfoV2, otherParams);
     uint64_t minA1Size = static_cast<uint64_t>(dtypeByteL0a_) * curHo *
         otherParams.a_shape.w * runInfoV2.stride_w * blockSize_;
     uint64_t lenHkWkC0 = otherParams.b_shape.h * otherParams.b_shape.w * blockSize_;
-    uint64_t minB1Size = static_cast<uint64_t>(dtypeByteL0b_) * lenHkWkC0 * minBaseN;
+    uint64_t minB1Size = static_cast<uint64_t>(dtypeByteL0b_) * lenHkWkC0 * BLOCK_CUBE;
 
     if ((minA1Size + minB1Size) <= l1_size &&
         runInfoV2.backprop_pad_l <= PAD_DIM_UP && bpPadRight <= PAD_DIM_UP &&
