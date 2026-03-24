@@ -83,36 +83,44 @@ const std::map<ge::DataType, std::vector<BasicQuantMode>> X1_QUANT_MODE_MAP =
 
 uint32_t QuantBatchMatmulV3TilingBase::GetX1Idx() const
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     return X1_INDEX;
 }
 uint32_t QuantBatchMatmulV3TilingBase::GetX2Idx() const
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     return X2_INDEX;
 }
 uint32_t QuantBatchMatmulV3TilingBase::GetScaleIdx() const
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     return SCALE_INDEX;
 }
 uint32_t QuantBatchMatmulV3TilingBase::GetOffsetIdx() const
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     return OFFSET_INDEX;
 }
 uint32_t QuantBatchMatmulV3TilingBase::GetBiasIdx() const
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     return BIAS_INDEX;
 }
 uint32_t QuantBatchMatmulV3TilingBase::GetPertokenIdx() const
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     return PERTOKEN_SCALE_INDEX;
 }
 
 QuantBatchMatmulV3TilingBase::QuantBatchMatmulV3TilingBase(gert::TilingContext *context, bool isTilingOut)
     : TilingBaseClass(context), inputParams_(*(g_quantBatchMatmulInfoFactory.Get())), isTilingOut_(isTilingOut)
 {
+std::cout << "Base Function: " << __func__ << std::endl;
 }
 
 ge::graphStatus QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo()
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "Set PlatformInfoFortiling fail");
     if (inputParams_.initFlag) {
         OP_LOGD(inputParams_.opName, "No need to get shape and attrs from tiling context again");
@@ -140,6 +148,7 @@ ge::graphStatus QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo()
 
 ge::graphStatus QuantBatchMatmulV3TilingBase::CheckContext()
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     auto x1Shape = context_->GetInputShape(GetX1Idx());
     auto x1Desc = context_->GetInputDesc(GetX1Idx());
     auto x2Shape = context_->GetInputShape(GetX2Idx());
@@ -175,6 +184,7 @@ ge::graphStatus QuantBatchMatmulV3TilingBase::CheckContext()
 
 bool QuantBatchMatmulV3TilingBase::AnalyzeAttrs()
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     const bool isQuantBatchMatmulV4 = (strcmp(context_->GetNodeType(), "QuantBatchMatmulV4") == 0);
     auto attrs = context_->GetAttrs();
     // if op calls QuantBatchMatmulV3 with attrs, it could rewrite as GetXXXAttr()
@@ -222,6 +232,7 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeAttrs()
 
 bool QuantBatchMatmulV3TilingBase::AnalyzeDtype()
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     inputParams_.aDtype = context_->GetInputDesc(GetX1Idx())->GetDataType();
     auto x2Desc = context_->GetInputDesc(GetX2Idx());
     inputParams_.bDtype = x2Desc->GetDataType();
@@ -241,6 +252,7 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeDtype()
 
 uint64_t QuantBatchMatmulV3TilingBase::GetBatchSize(const gert::Shape &shape) const
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     uint64_t batch = 1;
     auto shapeLen = shape.GetDimNum();
     for (size_t i = LAST_BATCH_DIM_INDEX; i <= shape.GetDimNum(); i++) {
@@ -251,6 +263,7 @@ uint64_t QuantBatchMatmulV3TilingBase::GetBatchSize(const gert::Shape &shape) co
 
 bool QuantBatchMatmulV3TilingBase::InferOutBatchDim(const gert::Shape &x1Shape, const gert::Shape &x2Shape)
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     inputParams_.batchC = 1U;
     auto x1DimNum = x1Shape.GetDimNum();
     auto x2DimNum = x2Shape.GetDimNum();
@@ -273,6 +286,7 @@ int8_t QuantBatchMatmulV3TilingBase::CheckFusionBatchA(const gert::Shape& x1Shap
                                                        const gert::StorageShape* biasShape,
                                                        uint64_t fusedDimValue) const
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     auto x1ShapeLen = x1Shape.GetDimNum();
     auto x2ShapeLen = x2Shape.GetDimNum();
     auto x1BatchLen = x1ShapeLen - 2;
@@ -307,6 +321,7 @@ int8_t QuantBatchMatmulV3TilingBase::CheckFusionBatchA(const gert::Shape& x1Shap
 
 void QuantBatchMatmulV3TilingBase::DoBatchFusion(uint64_t fusedDimValue)
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     inputParams_.mSize = fusedDimValue;
     inputParams_.batchC = 1UL;
     inputParams_.batchC1 = 1UL;
@@ -322,6 +337,7 @@ void QuantBatchMatmulV3TilingBase::DoBatchFusion(uint64_t fusedDimValue)
 
 bool QuantBatchMatmulV3TilingBase::CheckShapeInRangeForMandtoryInputs(size_t x1ShapeLen, size_t x2ShapeLen) const
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     OP_TILING_CHECK(x1ShapeLen < MIN_DIM_NUM_ND || x2ShapeLen < MIN_DIM_NUM_ND,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                           "input x1 deminsion and x2 deminsion should be greater than 1, \
@@ -345,6 +361,7 @@ the dimension of x2 must be 2."), return false);
 bool QuantBatchMatmulV3TilingBase::CheckStorageShape4WeightNz(const gert::Shape &x2StorageShape,
                                                               size_t &x2StorageDim) const
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     std::set<uint64_t> weightStorageLastDims = {WEIGHTNZ_STORAGE_LAST_DIM_32, WEIGHTNZ_STORAGE_LAST_DIM_64}; 
     OP_TILING_CHECK(
         weightStorageLastDims.find(x2StorageShape[x2StorageDim - LAST_FIRST_DIM_INDEX]) == weightStorageLastDims.end(),
@@ -382,6 +399,7 @@ bool QuantBatchMatmulV3TilingBase::CheckStorageShape4WeightNz(const gert::Shape 
 bool QuantBatchMatmulV3TilingBase::CheckStorageShape4WeightNzDimAlignment(uint64_t innerDim, uint64_t outerDim,
     uint64_t x2StorageLastThirdDim, uint64_t x2StorageLastFourthDim) const
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     bool isNotLastThirdDimAligned = (x2StorageLastThirdDim != ops::CeilDiv(innerDim, WEIGHTNZ_STORAGE_PENULTIMATE_DIM));
     bool isNotLastFourthDimAligned = (x2StorageLastFourthDim != ops::CeilDiv(outerDim, WEIGHTNZ_STORAGE_LAST_DIM_32)) &&
             (x2StorageLastFourthDim != ops::CeilDiv(outerDim, WEIGHTNZ_STORAGE_LAST_DIM_64));
@@ -405,6 +423,7 @@ bool QuantBatchMatmulV3TilingBase::CheckStorageShape4WeightNzDimAlignment(uint64
 
 bool QuantBatchMatmulV3TilingBase::CheckShape4WeightNz() const
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     OP_TILING_CHECK(1 == inputParams_.kSize || 1 == inputParams_.nSize,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "When format of x2 is FRACTAL_NZ, n or k cannot be 1."),
                     return false);
@@ -425,6 +444,7 @@ bool QuantBatchMatmulV3TilingBase::CheckShape4WeightNz() const
 
 bool QuantBatchMatmulV3TilingBase::IsMicroScaling() const
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     return inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0;
 }
 
@@ -456,6 +476,7 @@ std::string QuantBatchMatmulV3TilingBase::QuantModeToString(BasicQuantMode quant
 bool QuantBatchMatmulV3TilingBase::SetX2QuantMode(BasicQuantMode &x2QuantMode, bool isFp8Hif8Input,
                                               const gert::Shape& scaleShape)
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     auto scaleShapeLen = scaleShape.GetDimNum();
     if (IsMicroScaling()) {
         x2QuantMode = BasicQuantMode::MX_PERGROUP_MODE;
@@ -482,6 +503,7 @@ the shape of x2 and x2Scale(scale) not match any of quantification: %s.",
 bool QuantBatchMatmulV3TilingBase::SetX1QuantMode(BasicQuantMode &x1QuantMode, bool isFp8Hif8Input,
                                               const gert::StorageShape *pertokenShape)
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     if (pertokenShape == nullptr) {
         return true;
     }
@@ -524,6 +546,7 @@ std::string QuantBatchMatmulV3TilingBase::QuantModeMapToString(const std::vector
 
 bool QuantBatchMatmulV3TilingBase::SetQuantMode(const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape)
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     if (!compileInfo_.supportL12BtBf16) {
         inputParams_.isPerTensor = scaleShape.GetDim(0) == 1;
         return true;
@@ -556,6 +579,7 @@ bool QuantBatchMatmulV3TilingBase::SetQuantMode(const gert::Shape& scaleShape, c
 // Notice: 修改此函数可能会影响mc2功能，使用isTilingOut_变量判断是否为mc2场景
 bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     auto x1Shape = GetX1Shape(GetX1Idx());
     auto x2Shape = GetX2Shape(GetX2Idx());
     auto scaleShape = GetScaleShape(GetScaleIdx());
@@ -623,6 +647,7 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
 
 bool QuantBatchMatmulV3TilingBase::CheckOutputShapeAvailable() const
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     int64_t m = static_cast<int64_t>(inputParams_.mSize);
     int64_t n = static_cast<int64_t>(inputParams_.nSize);
     int64_t b = static_cast<int64_t>(inputParams_.batchC);
@@ -636,6 +661,7 @@ bool QuantBatchMatmulV3TilingBase::CheckOutputShapeAvailable() const
 
 void QuantBatchMatmulV3TilingBase::AnalyzeBatchInfo(const gert::Shape &oriShapeA, const gert::Shape &oriShapeB)
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     int32_t numDimA = static_cast<int32_t>(oriShapeA.GetDimNum());
     int32_t numDimB = static_cast<int32_t>(oriShapeB.GetDimNum());
     inputParams_.batchA4 = numDimA > IDX_K_LOW ? oriShapeA.GetDim(numDimA - IDX_K_HIGH) : 1;
@@ -682,6 +708,7 @@ by the %s dimension of %s [%lu], the real group_size in %s dimension can not be 
 
 bool QuantBatchMatmulV3TilingBase::AnalyzeGroupInfo(const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape)
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     if (pertokenShape == nullptr) {
         return true;
     }
@@ -715,35 +742,41 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeGroupInfo(const gert::Shape& scaleShap
 // Notice: 修改此函数可能会影响mc2功能，使用isTilingOut_变量判断是否为mc2场景
 const gert::Shape &QuantBatchMatmulV3TilingBase::GetScaleShape(const size_t index)
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     return context_->GetInputShape(index)->GetOriginShape();
 }
 
 // Notice: 修改此函数可能会影响mc2功能，使用isTilingOut_变量判断是否为mc2场景
 const gert::Shape QuantBatchMatmulV3TilingBase::GetX1Shape(const size_t index)
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     return context_->GetInputShape(index)->GetOriginShape();
 }
 
 // Notice: 修改此函数可能会影响mc2功能，使用isTilingOut_变量判断是否为mc2场景
 const gert::Shape QuantBatchMatmulV3TilingBase::GetX2Shape(const size_t index)
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     return context_->GetInputShape(index)->GetOriginShape();
 }
 
 // Notice: 修改此函数可能会影响mc2功能，使用isTilingOut_变量判断是否为mc2场景
 const gert::StorageShape *QuantBatchMatmulV3TilingBase::GetPertokenShape(const size_t index)
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     return context_->GetOptionalInputShape(index);
 }
 
 // Notice: 修改此函数可能会影响mc2功能，使用isTilingOut_变量判断是否为mc2场景
 const gert::StorageShape *QuantBatchMatmulV3TilingBase::GetBiasShape(const size_t index)
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     return context_->GetOptionalInputShape(index);
 }
 
 void QuantBatchMatmulV3TilingBase::SetFormat()
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     inputParams_.aFormat = ge::FORMAT_ND;
     inputParams_.bFormat = ge::FORMAT_ND;
     inputParams_.cFormat = ge::FORMAT_ND;
@@ -759,6 +792,7 @@ void QuantBatchMatmulV3TilingBase::SetFormat()
 
 void QuantBatchMatmulV3TilingBase::SetTransAttr(QuantBatchMatmulV3Trans &trans) const
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     if (!inputParams_.transA && inputParams_.transB) { // most for ND
         trans = QuantBatchMatmulV3Trans::B_TRANS;
     } else if (!inputParams_.transA && !inputParams_.transB) { // most for weight NZ
@@ -774,6 +808,7 @@ bool QuantBatchMatmulV3TilingBase::IsCapable() { return true; }
 
 void QuantBatchMatmulV3TilingBase::InitCompileInfo()
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     auto platformInfoPtr = context_->GetPlatformInfo();
     if (platformInfoPtr == nullptr) {
         OP_LOGE(context_->GetNodeName(), "platformInfoPtr is null");
@@ -805,6 +840,7 @@ void QuantBatchMatmulV3TilingBase::InitCompileInfo()
 
 bool QuantBatchMatmulV3TilingBase::SetPlatformInfoForTiling()
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     // mc2和qbmm把compileInfo都赋值给compileInfo_，后续硬件信息可以直接从compileInfo_中获取
     if (!compileInfoInit_) {
         auto mmCompileInfo =  reinterpret_cast<const QuantBatchMatmulV3CompileInfo*>(context_->GetCompileInfo());
@@ -835,6 +871,7 @@ bool QuantBatchMatmulV3TilingBase::SetPlatformInfoForTiling()
 
 bool QuantBatchMatmulV3TilingBase::GetUbDequantExtreSpace()
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     return false;
 }
 
@@ -843,6 +880,7 @@ bool QuantBatchMatmulV3TilingBase::CheckShape(const std::vector<gert::Shape *> &
                                           const gert::StorageShape *pertokenShape,
                                           const std::vector<int64_t> &dimValueOfMKN) const
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     (void) mandtoryShape;
     (void) biasShape;
     (void) pertokenShape;
@@ -852,21 +890,25 @@ bool QuantBatchMatmulV3TilingBase::CheckShape(const std::vector<gert::Shape *> &
 
 bool QuantBatchMatmulV3TilingBase::CheckDtype() const
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     return false;
 }
 
 ge::graphStatus QuantBatchMatmulV3TilingBase::CalcUbTiling()
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     return ge::GRAPH_FAILED;
 }
 
 uint64_t QuantBatchMatmulInfo::GetMatmulApiMSize() const
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     return mSizePerNpu > 0U ? mSizePerNpu : mSize;
 }
 
 uint64_t QuantBatchMatmulInfo::GetTotalMatmulApiMSize(uint64_t baseM) const
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     if (mSizePerNpu > 0U) {
         return ops::CeilAlign(mSizePerNpu, baseM) * ops::CeilDiv(mSize, mSizePerNpu);
     } else {
@@ -876,11 +918,13 @@ uint64_t QuantBatchMatmulInfo::GetTotalMatmulApiMSize(uint64_t baseM) const
 
 uint64_t QuantBatchMatmulInfo::GetTotalBaseMCnt(uint64_t baseM) const
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     return ops::CeilDiv(GetTotalMatmulApiMSize(baseM), baseM); // m方向需要的轮数
 }
 
 void QuantBatchMatmulInfo::Reset()
 {
+std::cout << "Base Function: " << __func__ << std::endl;
     initFlag = false;
     transA = false;
     transB = false;

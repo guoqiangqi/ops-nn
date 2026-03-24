@@ -13,7 +13,9 @@
 
 #ifndef __DSQ_TILING_H__
 #define __DSQ_TILING_H__
-
+#include <iostream>
+#include <numeric>
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include "tiling/platform/platform_ascendc.h"
@@ -234,8 +236,6 @@ public:
         // DumpTilingInfo();
         return true;
     }
-
-protected:
 
     // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
     bool GetPlatformInfo()

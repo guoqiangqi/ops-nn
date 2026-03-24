@@ -1,0 +1,102 @@
+Function: TilingParseForQuantBatchMatmulV3
+run case fanhua
+Function: QuantBatchMatmulV3TilingFunc
+Base Function: QuantBatchMatmulV3TilingBase
+Function: QuantBatchMatmulV3Tiling
+Function: Reset
+Basic Function: GetShapeAttrsInfo
+Base Function: Reset
+Function: GetShapeAttrsInfo
+Base Function: GetShapeAttrsInfo
+Base Function: SetPlatformInfoForTiling
+Base Function: CheckContext
+Base Function: GetX1Idx
+Base Function: GetX1Idx
+Base Function: GetX2Idx
+Base Function: GetX2Idx
+Base Function: GetScaleIdx
+Base Function: GetScaleIdx
+Base Function: AnalyzeAttrs
+Base Function: SetTransAttr
+Base Function: AnalyzeDtype
+Base Function: GetX1Idx
+Base Function: GetX2Idx
+Base Function: GetScaleIdx
+Base Function: GetPertokenIdx
+Base Function: GetBiasIdx
+Base Function: SetFormat
+Base Function: GetX1Idx
+Base Function: GetX2Idx
+Function: CheckDtype
+Function: CheckDtypeOnOnlyL0c2out
+Function: CheckDtypeOnOnlyL0c2outForSupportedList
+Function: CheckDtypeOnOnlyL0c2outForX1NZ
+Function: CheckDtypeOnOnlyL0c2outForUnclassified
+Function: CheckDtypeOnOnlyL0c2outForPertoken
+Base Function: AnalyzeInputs
+Base Function: GetX1Idx
+Base Function: GetX1Shape
+Base Function: GetX2Idx
+Base Function: GetX2Shape
+Base Function: GetScaleIdx
+Base Function: GetScaleShape
+Base Function: GetPertokenIdx
+Base Function: GetPertokenShape
+Base Function: GetBiasIdx
+Base Function: GetBiasShape
+Base Function: GetBatchSize
+Base Function: CheckShapeInRangeForMandtoryInputs
+Base Function: AnalyzeGroupInfo
+Base Function: GetBatchSize
+Base Function: GetBatchSize
+Base Function: AnalyzeBatchInfo
+Base Function: InferOutBatchDim
+Base Function: SetQuantMode
+Function: CheckShape
+Function: CheckShapeInRangeForOptionalInputs
+Function: CheckDimValue
+Function: BiasShapeCheck
+Function: CheckShapeInBoundary
+Function: CheckShapeInBoundary
+Base Function: CheckOutputShapeAvailable
+Base Function: CheckFusionBatchA
+Function: GetPlatformInfo
+Basic Function: DoOpTiling
+Base Function: SetTransAttr
+Base Function: SetPlatformInfoForTiling
+Basic Function: GetSocVersion
+Basic Function: CheckUseBasicTiling
+Basic Function: CheckInBasicBenefitsRange
+Basic Function: CheckIfUseBasicInMix
+Basic Function: CheckNotFullLoadForMutliIterate
+Basic Function: CanProcessNetDecode
+Basic Function: IsNetBNZDecode
+Basic Function: GetTotalSize
+Base Function: QuantBatchMatmulV3TilingBase
+Function: QuantBatchMatmulV3Tiling
+Function: Reset
+Function: GetShapeAttrsInfo
+Base Function: GetShapeAttrsInfo
+Base Function: SetPlatformInfoForTiling
+Function: GetPlatformInfo
+Function: DoOpTiling
+Base Function: SetPlatformInfoForTiling
+Function: GetTbeTiling
+Function: ConstructCacheParams
+Function: ModifyCacheParams
+Function: UpdateSmallMTbeTiling
+Function: PrintTbeTiling
+Function: ProcessMSmall
+Function: IsKCNetDecode
+Function: DoLibApiTiling
+Function: SetMatmulTilingFromTbeTiling
+Function: SetBlockDimsAndSingleCore
+Function: GetIteratorOrder
+Function: CalcUsedL1AndUBSize
+Function: PrintTilingData
+[1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,3,0,0,0,0,0,0,16,256,1024,1024,1024,128,128,1024,64,128,256,8,4,1,1,1,32768,0,0,262656,32768,0,1,1,1,1,4,4,0,0,2,2,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+Function: GetWorkspaceSize
+Function: PostTiling
+Function: PrintTilingParams
+Function: GetTilingKey
+Function: GetTilingKey

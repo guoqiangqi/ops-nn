@@ -7,4 +7,5 @@ g++ --std=c++17 -o demo demo.cpp \
   -I /home/developer/Ascend/cann/aarch64-linux/pkg_inc/ \
   -I /home/developer/Ascend/cann/aarch64-linux/pkg_inc/op_common/op_host \
   -I /home/developer/Ascend/cann/aarch64-linux/asc/include/adv_api/matmul/ \
+  -I /mnt/workspace/gitCode/cann/ops-nn/matmul/quant_batch_matmul_v3/op_host/op_tiling/common/inc/ \
 && ./demo

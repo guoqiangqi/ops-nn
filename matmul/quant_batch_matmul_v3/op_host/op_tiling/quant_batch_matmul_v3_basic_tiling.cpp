@@ -96,12 +96,14 @@ bool QuantBatchMatmulV3BasicTiling::IsCapable() { return true; }
 
 ge::graphStatus QuantBatchMatmulV3BasicTiling::GetShapeAttrsInfo()
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     inputParams_.Reset();
     return QuantBatchMatmulV3Tiling::GetShapeAttrsInfo();
 }
 
 ge::graphStatus QuantBatchMatmulV3BasicTiling::DoOpTiling()
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     isUbQuant_ = inputParams_.cDtype == ge::DT_BF16 || inputParams_.isPertoken;
     SetTransAttr(trans_);  // mc2流程中不对trans_赋值，这里要补一下
     // 需要给aicoreParams_ 和libApiWorkSpaceSize赋值
@@ -129,11 +131,13 @@ ge::graphStatus QuantBatchMatmulV3BasicTiling::DoOpTiling()
 // tbe tiling只有ND进算法，基本块算法在增量场景下相较老模板无收益点，但可以专项求解B NZ的tiling
 bool QuantBatchMatmulV3BasicTiling::IsNetBNZTrans() const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     return !inputParams_.transA && (!inputParams_.transB && inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ);
 }
 
 bool QuantBatchMatmulV3BasicTiling::IsNetBNZDecode() const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     // 增量场景:在允许不多的重复加载AL1全载矩阵下，走进基本块模板，适合网络shape，可调tiling
     bool isNetDecode = inputParams_.mSize <= BASIC_BLOCK_SIZE_64;  // 64: 大部分增量m在64以下
     // trans属性
@@ -145,6 +149,7 @@ bool QuantBatchMatmulV3BasicTiling::IsNetBNZDecode() const
 // NZ无meta问题，可以不受固定的NZ的base块约束
 bool QuantBatchMatmulV3BasicTiling::CanProcessNetDecode() const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     // 当前仅处理部分weight nz的纯cube增量场景
     if (!IsNetBNZDecode() || inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ) {
         return false;
@@ -175,6 +180,7 @@ bool QuantBatchMatmulV3BasicTiling::CanProcessNetDecode() const
 
 bool QuantBatchMatmulV3BasicTiling::IsPertokenBasicSwitchCondition() const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     uint32_t  M_LOWER_1_2 = 12544;
     uint32_t  N_LOWER_1_2 = 1280;
     uint32_t  K_LOWER_1_2 = 1152;
@@ -199,6 +205,7 @@ bool QuantBatchMatmulV3BasicTiling::IsPertokenBasicSwitchCondition() const
 
 bool QuantBatchMatmulV3BasicTiling::CheckNotFullLoadForMutliIterate(uint64_t m, uint64_t n, uint64_t k) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     // 增量场景:在允许不多的重复加载AL1全载矩阵下，走进基本块模板，适合网络shape B NZ，可调tiling
     // 在增量场景下，基本块模板相较老模板无任何优势反而每次iterate都需重新加载，因此只能处理B NZ，从tiling上获取收益
     if (CanProcessNetDecode()) {
@@ -243,6 +250,7 @@ bool QuantBatchMatmulV3BasicTiling::CheckNotFullLoadForMutliIterate(uint64_t m, 
 
 bool QuantBatchMatmulV3BasicTiling::CheckIfUseBasicInMix(uint64_t m, uint64_t /* n */, uint64_t /* k */) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     // mix增量优化模板未接入basic tiling；mix没有使能L2cache切分，不支持过大shape，否则会因为L2cache命中率降低而劣化
     if (isUbQuant_) {
         if (m <= BASIC_BLOCK_SIZE_256) {
@@ -254,12 +262,14 @@ bool QuantBatchMatmulV3BasicTiling::CheckIfUseBasicInMix(uint64_t m, uint64_t /*
 
 void QuantBatchMatmulV3BasicTiling::GetSocVersion()
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     socVersion = ascendcPlatform.GetSocVersion();
 }
 
 bool QuantBatchMatmulV3BasicTiling::CheckInBasicBenefitsRange(uint64_t m, uint64_t n, uint64_t k) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     // 基本块方案实测有收益的场景
     bool ret = false;
     if ((m <= BENEFITS_MAX_M) &&
@@ -283,11 +293,13 @@ bool QuantBatchMatmulV3BasicTiling::CheckInBasicBenefitsRange(uint64_t m, uint64
 // 小shape进basic模板无收益点，暂不进
 bool QuantBatchMatmulV3BasicTiling::CheckMNSmallShape(uint64_t m, uint64_t n) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     return std::min(m, n) <= BASIC_BLOCK_SIZE_512 && std::max(m, n) <= KB_SIZE;
 }
 
 bool QuantBatchMatmulV3BasicTiling::CheckUseBasicTiling()
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     QuantBatchMatmulRunParas runParams_;
     SetQuantBatchMatmulRunParas(runParams_, inputParams_);
     if (CheckSupportConditionQbmm(QbmmType::Pertoken, runParams_, aicoreParams_.aicNum, compileInfo_.supportL0c2Out)) {
@@ -347,6 +359,7 @@ bool QuantBatchMatmulV3BasicTiling::CheckUseBasicTiling()
 
 uint64_t QuantBatchMatmulV3BasicTiling::GetTotalCnt(uint64_t baseM, uint64_t baseN) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     uint64_t totalCnt = 1;  // 1 最少核数即最少计算一个base块
     OP_TILING_CHECK(
         baseM < BLOCK_CUBE || baseN < BLOCK_CUBE,
@@ -363,6 +376,7 @@ uint64_t QuantBatchMatmulV3BasicTiling::GetTotalCnt(uint64_t baseM, uint64_t bas
 void QuantBatchMatmulV3BasicTiling::DivisibleCoreLayout(uint64_t mCnt, uint64_t nCnt, uint64_t &calcOrder,
                                                         uint64_t round) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     bool rowFirstDivisible = false;
     bool colFirstDivisible = false;
     if (std::max(nCnt, round) % std::min(nCnt, round) == 0) {
@@ -385,6 +399,7 @@ void QuantBatchMatmulV3BasicTiling::DivisibleCoreLayout(uint64_t mCnt, uint64_t 
 std::tuple<uint64_t, uint64_t, uint64_t, uint64_t> QuantBatchMatmulV3BasicTiling::CalcCoreDistribution(
     uint64_t mCnt, uint64_t nCnt, uint64_t calcOrder, uint64_t round, uint64_t usedCoreNum) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     uint64_t allCnt = mCnt * nCnt;
     std::vector<uint64_t> mCoreDist(mCnt, 0);
     std::vector<uint64_t> nCoreDist(nCnt, 0);
@@ -434,6 +449,7 @@ calcSingleCoreMN = (baseM * baseN) * round
 int8_t QuantBatchMatmulV3BasicTiling::CheckLoadAndCalcSize(uint64_t baseM, uint64_t baseN, uint64_t bestRound,
                                                            uint64_t round, uint64_t &bestLoadSize) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     uint64_t curLoadSize = inputParams_.mSize * ops::CeilDiv(inputParams_.nSize, baseN) +
                            inputParams_.nSize * inputParams_.GetTotalBaseMCnt(baseM);
     // 过大的L1加载量直接不考虑
@@ -476,6 +492,7 @@ int8_t QuantBatchMatmulV3BasicTiling::CheckLoadAndCalcSize(uint64_t baseM, uint6
 
 bool QuantBatchMatmulV3BasicTiling::CheckTrans(bool isCheckTrans, bool isSmallerLoadSize, uint64_t base) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     if (!isCheckTrans) {
         return false;
     }
@@ -490,6 +507,7 @@ bool QuantBatchMatmulV3BasicTiling::CheckTrans(bool isCheckTrans, bool isSmaller
 
 void QuantBatchMatmulV3BasicTiling::Int4LowerAxisAlign(uint64_t &baseM, uint64_t &baseN) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     if (inputParams_.aDtype != ge::DT_INT4) {
         return;
     }
@@ -504,6 +522,7 @@ void QuantBatchMatmulV3BasicTiling::Int4LowerAxisAlign(uint64_t &baseM, uint64_t
 
 void QuantBatchMatmulV3BasicTiling::ModifyBase(uint64_t &baseM, uint64_t &baseN) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     if (baseM > inputParams_.GetMatmulApiMSize()) {
         uint64_t m0 = inputParams_.transA ? ONE_BLK_SIZE : BLOCK_CUBE;
         baseM = ops::CeilAlign(inputParams_.GetMatmulApiMSize(), m0);
@@ -521,6 +540,7 @@ void QuantBatchMatmulV3BasicTiling::ModifyBase(uint64_t &baseM, uint64_t &baseN)
 // basicMetrics: round数，coreClash, firstL2Load, minL1LoadSize
 void QuantBatchMatmulV3BasicTiling::CompareBase(std::vector<uint64_t> &basicMetrics, uint64_t baseM, uint64_t baseN)
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     // 遍历base候选解有可能相同，剪枝
     if (baseM == basicTiling_.baseM && baseN == basicTiling_.baseN) {
         return;
@@ -578,6 +598,7 @@ void QuantBatchMatmulV3BasicTiling::CompareBase(std::vector<uint64_t> &basicMetr
 // 原有公式= (baseM * baseN * baseK) / (16 * 16 * 32) /  (baseK * (baseM + baseN)) -> baseM * baseN / (baseM + baseN)
 bool QuantBatchMatmulV3BasicTiling::CheckCalcAndMemRatio(uint64_t baseM, uint64_t baseN) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     double basicRatio = (basicTiling_.baseM * basicTiling_.baseN * 1.0) / (basicTiling_.baseM + basicTiling_.baseN);
     double curRatio = (baseM * baseN * 1.0) / (baseM + baseN);
     return basicRatio < curRatio;
@@ -587,6 +608,7 @@ bool QuantBatchMatmulV3BasicTiling::CheckCalcAndMemRatio(uint64_t baseM, uint64_
 bool QuantBatchMatmulV3BasicTiling::CheckL2Load(std::vector<uint64_t> &basicMetrics, uint64_t coreClash,
                                                 uint64_t firstL2Load) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     // base从小到大遍历，因此走进该函数时，当前baseM > baseN
     // 相对第一轮L2加载量，纯cube场景下scale随路处理更重要; 另外k小多半不属于cube bound
     if (!isUbQuant_ && inputParams_.nSize >= inputParams_.kSize) {
@@ -615,6 +637,7 @@ bool QuantBatchMatmulV3BasicTiling::CheckL2Load(std::vector<uint64_t> &basicMetr
 // 待完善：若cube bound场景下，baseM > baseN能加快MTE1，提高流水并行度
 bool QuantBatchMatmulV3BasicTiling::CheckMTE1(uint64_t baseM, uint64_t baseN) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     bool isMNClose = std::abs(static_cast<int64_t>(inputParams_.GetMatmulApiMSize() - inputParams_.nSize)) <
                      MN_CLOSE_RATIO * inputParams_.nSize;
     return (baseM < baseN && isMNClose);
@@ -622,6 +645,7 @@ bool QuantBatchMatmulV3BasicTiling::CheckMTE1(uint64_t baseM, uint64_t baseN) co
 
 bool QuantBatchMatmulV3BasicTiling::CheckBiasAndScale(uint64_t baseN, uint64_t dbL0c) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     // bias int32(BT 1024B)对baseN的影响，不超过256; 开DB不超过128
     // scale uint64(FB 2048B)目前对baseN无影响，api会对超256的scale再做tiling
     uint64_t maxBiasBaseN = dbL0c == 1 ? BASIC_BLOCK_SIZE_256 : BASIC_BLOCK_SIZE_128;
@@ -634,6 +658,7 @@ bool QuantBatchMatmulV3BasicTiling::CheckBiasAndScale(uint64_t baseN, uint64_t d
 
 uint64_t QuantBatchMatmulV3BasicTiling::GetMaxBaseN() const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     // bias int32(BT 1024B)对baseN的影响，不超过256; 开DB不超过128
     // scale uint64(FB 2048B)目前对baseN无影响，api会对超256的scale再做tiling
     if (inputParams_.hasBias && (inputParams_.biasDtype == ge::DT_INT32)) {
@@ -644,6 +669,7 @@ uint64_t QuantBatchMatmulV3BasicTiling::GetMaxBaseN() const
 
 bool QuantBatchMatmulV3BasicTiling::CheckDbL0c() const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     // dataDtype of l0c is int32_t
     uint64_t dbBaseMN = compileInfo_.l0cSize / NUM_DB / sizeof(int32_t);
     // 不超过L0C大小也不超过BT/FB大小
@@ -652,6 +678,7 @@ bool QuantBatchMatmulV3BasicTiling::CheckDbL0c() const
 
 bool QuantBatchMatmulV3BasicTiling::GetBaseK(uint64_t baseM, uint64_t baseN)
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     // baseN最大为512, baseK至少为64，满足S8/S4
     uint64_t baseKa =
         GetShapeWithDataType(compileInfo_.l0aSize / NUM_DB / baseM, inputParams_.aDtype);
@@ -672,6 +699,7 @@ bool QuantBatchMatmulV3BasicTiling::GetBaseK(uint64_t baseM, uint64_t baseN)
 void QuantBatchMatmulV3BasicTiling::CalcClashAndFirstL2Load(uint64_t &coreClash, uint64_t &firstL2Load, uint64_t mCnt,
                                                             uint64_t nCnt, uint64_t round) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     uint64_t calcOrder = GetCalcOrder(mCnt, nCnt, inputParams_.GetTotalMatmulApiMSize(basicTiling_.baseM),
                                       inputParams_.nSize, basicTiling_.usedCoreNum);
     auto coreDist = CalcCoreDistribution(mCnt, nCnt, calcOrder, round, basicTiling_.usedCoreNum);
@@ -682,6 +710,7 @@ void QuantBatchMatmulV3BasicTiling::CalcClashAndFirstL2Load(uint64_t &coreClash,
 
 void QuantBatchMatmulV3BasicTiling::InitBasicMetrics(std::vector<uint64_t> &basicMetrics)
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     uint64_t mCnt = inputParams_.GetTotalBaseMCnt(basicTiling_.baseM);
     uint64_t nCnt = ops::CeilDiv(inputParams_.nSize, basicTiling_.baseN);
     // 2: idx of firstL2Load in basicMetrics
@@ -693,6 +722,7 @@ void QuantBatchMatmulV3BasicTiling::InitBasicMetrics(std::vector<uint64_t> &basi
 // m,n都为外轴时，核是否用满，适合m,n都不大但超过256的场景
 bool QuantBatchMatmulV3BasicTiling::IsMNSmallForMultiCores(uint64_t coreNum) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     if (inputParams_.transA || (!inputParams_.transB && inputParams_.bFormat == ge::FORMAT_ND)) {
         return false;
     }
@@ -713,6 +743,7 @@ bool QuantBatchMatmulV3BasicTiling::IsMNSmallForMultiCores(uint64_t coreNum) con
 
 void QuantBatchMatmulV3BasicTiling::ModifyNZBase(uint64_t &baseN, uint64_t coreNum) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     // 小m时尽可能用满核，缩短fixp
     if (inputParams_.mSize <= BLOCK_CUBE) {
         return;
@@ -732,6 +763,7 @@ void QuantBatchMatmulV3BasicTiling::ModifyNZBase(uint64_t &baseN, uint64_t coreN
 // 处理网络中A非转置B非转置NZ的增量场景，NZ无meta问题，可以不设置固定的base
 bool QuantBatchMatmulV3BasicTiling::ProcessBNZDecode()
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     basicTiling_.baseM = ops::CeilAlign(inputParams_.mSize, static_cast<uint64_t>(BLOCK_CUBE));
     uint64_t coreNum = aicoreParams_.aicNum;
     // 手动调参白名单
@@ -768,6 +800,7 @@ bool QuantBatchMatmulV3BasicTiling::ProcessBNZDecode()
 
 void QuantBatchMatmulV3BasicTiling::ProcessMNSmallShape(uint64_t baseM, uint64_t baseN, uint64_t coreNum)
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     // 1轮，尽可能用多的核
     uint64_t totalCnt = GetTotalCnt(baseM, baseN);
     bool isUpdate = totalCnt > basicTiling_.usedCoreNum && totalCnt <= coreNum;
@@ -781,6 +814,7 @@ void QuantBatchMatmulV3BasicTiling::ProcessMNSmallShape(uint64_t baseM, uint64_t
 
 bool QuantBatchMatmulV3BasicTiling::SetBase(const std::vector<uint64_t> &mBases, const std::vector<uint64_t> &nBases)
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     // default base in milan, 也用于大shape下剪枝小base块
     basicTiling_.baseM = BASIC_BLOCK_SIZE_128;
     basicTiling_.baseN = BASIC_BLOCK_SIZE_256;
@@ -832,6 +866,7 @@ bool QuantBatchMatmulV3BasicTiling::SetBase(const std::vector<uint64_t> &mBases,
 
 void QuantBatchMatmulV3BasicTiling::SetCalcOrderinMNClashCase(uint64_t mTotalCnt, uint64_t nTotalCnt)
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     if (basicTiling_.usedCoreNum >= HALF_FACTOR) {  // 除0保护
         basicTiling_.isMclash = mTotalCnt % (basicTiling_.usedCoreNum / HALF_FACTOR) == 0;
         basicTiling_.isNclash = nTotalCnt % (basicTiling_.usedCoreNum / HALF_FACTOR) == 0;
@@ -849,6 +884,7 @@ void QuantBatchMatmulV3BasicTiling::SetCalcOrderinMNClashCase(uint64_t mTotalCnt
 
 void QuantBatchMatmulV3BasicTiling::DetermineCalcOrder()
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     uint64_t mTotalCnt = inputParams_.GetTotalBaseMCnt(basicTiling_.baseM);
     uint64_t nTotalCnt = ops::CeilDiv(inputParams_.nSize, basicTiling_.baseN);
     uint64_t round = ops::CeilDiv(mTotalCnt * nTotalCnt, basicTiling_.usedCoreNum);
@@ -881,6 +917,7 @@ void QuantBatchMatmulV3BasicTiling::DetermineCalcOrder()
 
 bool QuantBatchMatmulV3BasicTiling::CalcL0Tiling()
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     bool ret = false;
     switch (trans_) {
         case QuantBatchMatmulV3Trans::B_TRANS:
@@ -918,6 +955,7 @@ bool QuantBatchMatmulV3BasicTiling::CalcL0Tiling()
 
 uint64_t QuantBatchMatmulV3BasicTiling::CalcL1SizeForBiasAndScale()
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     uint64_t reservedL1Size = 0;
     if (inputParams_.hasBias && (inputParams_.biasDtype == ge::DT_INT32)) {
         reservedL1Size += basicTiling_.baseN * basicTiling_.dbL0c * sizeof(int32_t);
@@ -930,6 +968,7 @@ uint64_t QuantBatchMatmulV3BasicTiling::CalcL1SizeForBiasAndScale()
 
 bool QuantBatchMatmulV3BasicTiling::CalcL1Tiling()
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     // 不切K
     basicTiling_.singleCoreK = inputParams_.kSize;
     uint64_t l1Size = compileInfo_.l1Size;
@@ -960,6 +999,7 @@ bool QuantBatchMatmulV3BasicTiling::CalcL1Tiling()
 
 bool QuantBatchMatmulV3BasicTiling::GetStepK(uint64_t &stepKa, uint64_t &stepKb) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     OP_TILING_CHECK(stepKa == 0 || stepKb == 0,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "stepKa(%lu) or stepKb(%lu) is 0", stepKa, stepKb),
                     return false);
@@ -991,6 +1031,7 @@ bool QuantBatchMatmulV3BasicTiling::GetStepK(uint64_t &stepKa, uint64_t &stepKb)
 
 void QuantBatchMatmulV3BasicTiling::ModifyStepKForKOuter(uint64_t &stepKa, uint64_t &stepKb) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     if (std::min(stepKa, stepKb) % HALF_FACTOR != 0) {  // 保证调整完还是倍数关系
         return;
     }
@@ -1019,6 +1060,7 @@ void QuantBatchMatmulV3BasicTiling::ModifyStepKForKOuter(uint64_t &stepKa, uint6
 
 void QuantBatchMatmulV3BasicTiling::CorrectStepK(uint64_t &bigStepK, uint64_t &smallStepK, uint64_t minStepK) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     smallStepK = minStepK;
     uint64_t times = bigStepK / smallStepK;
     // 考虑MTE2头开销无法并行导致小m,n流水差
@@ -1032,6 +1074,7 @@ void QuantBatchMatmulV3BasicTiling::CorrectStepK(uint64_t &bigStepK, uint64_t &s
 
 uint64_t QuantBatchMatmulV3BasicTiling::GetTotalSize(uint64_t m, uint64_t k, uint64_t n) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     uint64_t sizeA = GetSizeWithDataType(m * k, inputParams_.aDtype);
     uint64_t sizeB = GetSizeWithDataType(k * n, inputParams_.bDtype);
     uint64_t sizeC = GetSizeWithDataType(m * n, inputParams_.cDtype);
@@ -1042,6 +1085,7 @@ bool QuantBatchMatmulV3BasicTiling::IsTileClash(uint64_t outSplit, uint64_t inne
                                                 std::tuple<uint64_t, uint64_t> &tileClash,
                                                 const std::tuple<uint64_t, uint64_t, uint64_t> &params) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     uint64_t outBase = std::get<0>(params);
     uint64_t innerBase = std::get<1>(params);
     uint64_t calcOrder = std::get<2>(params);
@@ -1070,6 +1114,7 @@ bool QuantBatchMatmulV3BasicTiling::IsTileClash(uint64_t outSplit, uint64_t inne
 uint64_t QuantBatchMatmulV3BasicTiling::GetCalcOrder(uint64_t mCnt, uint64_t nCnt, uint64_t mSize, uint64_t nSize,
                                                      uint64_t usedCoreNum) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     uint64_t calcOrder = nSize / SELECT_COL_ROW_FIRST_MULTI > mSize ? COL_FIRST : ROW_FIRST;
     bool isMClash = false;
     bool isNClash = false;
@@ -1085,6 +1130,7 @@ void QuantBatchMatmulV3BasicTiling::CalcTileCnt(uint64_t outOriShape, uint64_t i
                                                 uint64_t innerBase,
                                                 std::vector<std::tuple<uint64_t, uint64_t>> &tileCnt) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     uint64_t maxTileBlock = 625; // 625 is 25x25, m n方向base块个数的乘积
     uint64_t outTile;
     uint64_t innerTileRecord = -1;
@@ -1111,6 +1157,7 @@ void QuantBatchMatmulV3BasicTiling::CalcTileCnt(uint64_t outOriShape, uint64_t i
 bool QuantBatchMatmulV3BasicTiling::CheckTileTail(uint64_t outTail, uint64_t innerTail, uint64_t outL2SplitTmp,
                                                   uint64_t innerL2SplitTmp) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     if ((outTail != 0 && outTail < outL2SplitTmp * L2_TILE_TAIL_RATIO) ||
         (innerTail != 0 && innerTail < innerL2SplitTmp * L2_TILE_TAIL_RATIO)) {
         return true;
@@ -1122,6 +1169,7 @@ bool QuantBatchMatmulV3BasicTiling::CheckTileClash(const std::tuple<uint64_t, ui
                                                    const std::tuple<uint64_t, uint64_t, uint64_t> &params,
                                                    std::vector<std::tuple<uint64_t, uint64_t>> &tileClash) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     uint64_t outTail = std::get<OUT_TAIL_INDEX>(tileInfo);
     uint64_t innerTail = std::get<INNER_TAIL_INDEX>(tileInfo);
     uint64_t outL2Split = std::get<OUT_L2_SPLIT_INDEX>(tileInfo);
@@ -1137,6 +1185,7 @@ uint64_t QuantBatchMatmulV3BasicTiling::CalcTile(uint64_t &outTile, uint64_t &in
                                                  uint64_t &innerL2Split,
                                                  const std::tuple<uint64_t, uint64_t, double> &params) const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     uint64_t outOriShape = outL2Split;
     uint64_t innerOriShape = innerL2Split;
     uint64_t outBase = std::get<0>(params);
@@ -1204,6 +1253,7 @@ uint64_t QuantBatchMatmulV3BasicTiling::CalcTile(uint64_t &outTile, uint64_t &in
 
 void QuantBatchMatmulV3BasicTiling::DoL2CacheTiling()
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     uint64_t mSize = inputParams_.GetTotalMatmulApiMSize(basicTiling_.baseM);
     uint64_t sizeA = GetSizeWithDataType(mSize * inputParams_.kSize, inputParams_.aDtype);
     uint64_t sizeB = GetSizeWithDataType(inputParams_.kSize * inputParams_.nSize, inputParams_.bDtype);
@@ -1256,6 +1306,7 @@ void QuantBatchMatmulV3BasicTiling::DoL2CacheTiling()
 // L0的计算访存比，防止大shape下选到差距大的base块
 bool QuantBatchMatmulV3BasicTiling::DoBasicTiling()
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     QuantBatchMatmulV3HashItem hashValue(inputParams_, aicoreParams_);
     uint32_t tilingKey = Ops::NN::MurmurHash(&(hashValue.input()), sizeof(hashValue.input()));
     static MMBasicTilingHash tilingHashCache;
@@ -1287,6 +1338,7 @@ bool QuantBatchMatmulV3BasicTiling::DoBasicTiling()
 
 void QuantBatchMatmulV3BasicTiling::ResetBase(const uint64_t l0CSize)
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     basicTiling_.baseM = (l0CSize == L0C_SIZE_256_KB) ? BASIC_BLOCK_SIZE_256 : BASIC_BLOCK_SIZE_128;
     basicTiling_.baseN = BASIC_BLOCK_SIZE_256;
     basicTiling_.baseK = BASIC_BLOCK_SIZE_64;
@@ -1294,6 +1346,7 @@ void QuantBatchMatmulV3BasicTiling::ResetBase(const uint64_t l0CSize)
 
 bool QuantBatchMatmulV3BasicTiling::IsTilingDataInvalid() const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     return (CheckNumberIsValid(basicTiling_.usedCoreNum, inputParams_.opName, "usedCoreNum") ||
             CheckNumberIsValid(basicTiling_.singleCoreK, inputParams_.opName, "singleCoreK") ||
             CheckNumberIsValid2(basicTiling_.baseM, inputParams_.opName, "baseM") ||
@@ -1315,6 +1368,7 @@ bool QuantBatchMatmulV3BasicTiling::IsTilingDataInvalid() const
 
 void QuantBatchMatmulV3BasicTiling::SetMatmulTilingFromBasicTiling()
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     tilingData_.matmulTiling.M = inputParams_.GetTotalMatmulApiMSize(basicTiling_.baseM);
     tilingData_.matmulTiling.N = inputParams_.nSize;
     tilingData_.matmulTiling.Ka = inputParams_.kSize;
@@ -1369,6 +1423,7 @@ void printStructAsInt32(const T& obj) {
 
 ge::graphStatus QuantBatchMatmulV3BasicTiling::DoLibApiTiling()
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     OP_TILING_CHECK(IsTilingDataInvalid(),
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "check tilingData invalid failed"),
                     return ge::GRAPH_FAILED);
@@ -1380,6 +1435,7 @@ ge::graphStatus QuantBatchMatmulV3BasicTiling::DoLibApiTiling()
 
 uint64_t QuantBatchMatmulV3BasicTiling::GetTilingKey() const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     if (inputParams_.cDtype == ge::DT_BF16 && IsPertokenBasicSwitchCondition()) {
         uint64_t trans =
             (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
@@ -1393,6 +1449,7 @@ uint64_t QuantBatchMatmulV3BasicTiling::GetTilingKey() const
 
 void QuantBatchMatmulV3BasicTiling::PrintBasicTiling() const
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     if (CheckLogLevel(OP, DLOG_DEBUG) != 1) {
         return;
     }
@@ -1414,11 +1471,13 @@ void QuantBatchMatmulV3BasicTiling::PrintBasicTiling() const
 
 ge::graphStatus QuantBatchMatmulV3BasicTiling::CalcUbTiling()
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     return QuantBatchMatmulV3Tiling::CalcUbTiling(basicTiling_.baseN, basicTiling_.baseM);
 }
 
 bool QuantBatchMatmulV3BasicTiling::GetUbDequantExtreSpace()
 {
+std::cout << "Basic Function: " << __func__ << std::endl;
     uint64_t usedWorkSpaceSize = sizeof(int32_t) * static_cast<uint64_t>(tilingData_.matmulTiling.baseM) *
                                  tilingData_.matmulTiling.baseN * tilingData_.matmulTiling.usedCoreNum *
                                  NUM_DB;
