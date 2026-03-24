@@ -582,7 +582,7 @@ bool MatmulV3BaseTiling::NeedNd2NzVnchw(uint64_t outerSize, uint64_t innerSize, 
 
 ge::graphStatus MatmulV3BaseTiling::SelectNZTiling()
 {
-    if (args_.bFormat == ge::FORMAT_FRACTAL_NZ && args_.bType != ge::DT_FLOAT) {
+    if (args_.bFormat == ge::FORMAT_FRACTAL_NZ && args_.bType != ge::DT_FLOAT && (compileInfo_.supportL12BtBf16 || compileInfo_.supportL0c2out)) {
         if (tilingSelect_ == TilingCalcSelect::ALL) {
             tilingSelect_ = TilingCalcSelect::BASE;
         } else if (tilingSelect_ != TilingCalcSelect::BASE) {
@@ -1898,7 +1898,9 @@ bool MatmulV3BaseTiling::DoBL1FullLoadTiling()
     // mValue should be 16 times more than max of k/nValue, and kValue should be no more than 256
     bool validMK = args_.mValue > 16 * std::max(args_.kValue, args_.nValue) && args_.kValue <= 256;
     uint64_t biasSize = args_.hasBias ? runInfo_.baseN * GetSizeByDataType(ge::DT_FLOAT) : 0; // 默认最高精度保证BF16
-    bool bl1SizeValid = (compileInfo_.l1Size / NUM_HALF - biasSize) > args_.kValue * args_.nValue * bDtypeSize_;
+    uint64_t kAlignedValue = args_.isBTrans ? ops::CeilAlign(args_.kValue, BLOCK_BYTE_SIZE / bDtypeSize_) : ops::CeilAlign(args_.kValue, BASIC_ALIGN_16);
+    uint64_t nAlignedValue = args_.isBTrans ? ops::CeilAlign(args_.nValue, BASIC_ALIGN_16) : ops::CeilAlign(args_.nValue, BLOCK_BYTE_SIZE / bDtypeSize_);
+    bool bl1SizeValid = (compileInfo_.l1Size / NUM_HALF - biasSize) > kAlignedValue * nAlignedValue * bDtypeSize_;
     bool alignedBl1FullLoad = (supportNd2NzOnTheFly && !args_.nd2nzB);
     bool bl1FullLoadCheck = !validMK || (!alignedBl1FullLoad && !(nd2nzAUsingVnchwConv && bl1SizeValid));
     uint64_t mTailBlock = (args_.mValue / BASIC_BLOCK_SIZE_128) % 12; // 当baseM为128时，M方向上分核数量为12的尾块数量
@@ -2246,7 +2248,7 @@ MixNd2NzType MatmulV3BaseTiling::GetMixNd2nzType() // check different platform
 
 bool MatmulV3BaseTiling::IsSupportSingleCoreSplitSmallK(uint64_t xDim, uint64_t yDim) const
 {
-    // 条件0： A,B 矩阵数据仅支持 bf16/fp16, 矩阵格式支持 (ND,ND)
+    // 条件0： A,B 矩阵数据支持 bf16/fp16/fp32, 矩阵格式支持 (ND,ND),(ND,NZ)
     bool isDTypeFormatSupport = args_.aFormat == ge::FORMAT_ND &&
                                 (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16 || args_.aType == ge::DT_FLOAT) &&
                                 (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16 || args_.bType == ge::DT_FLOAT);
@@ -2309,8 +2311,8 @@ bool MatmulV3BaseTiling::IsSupportSingleCoreSplitK() const
     bool mataFlag = !args_.isATrans && args_.isBTrans && args_.kValue % kThread == 0 &&
                     (args_.mValue >= mnMinThread && args_.mValue <= mnMaxThread) &&
                     (args_.nValue >= mnMinThread && args_.nValue <= mnMaxThread) &&
-                    args_.aFormat == ge::FORMAT_ND &&
-                    (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16 || args_.aType == ge::DT_FLOAT) &&
+                    args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND &&
+                    (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
                     compileInfo_.aicNum == MIX_BLOCK_NUM;
     if (mataFlag && (!args_.nd2nzB)) {
       OP_LOGD(args_.opName, "The shape is meeting the criteria for mata conflicts.");
