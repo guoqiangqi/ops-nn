@@ -1,3 +1,17 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file copy_scale_l1_to_l0a.h
+ * \brief
+ */
 #ifndef MATMUL_TILE_DATAMOVE_COPY_L1_TO_L0A_H
 #define MATMUL_TILE_DATAMOVE_COPY_L1_TO_L0A_H
 
@@ -20,7 +34,7 @@ struct CopyL12L0MxScaleA3510 {
         // stride ((2, k/64*m0*2), (1, m0*2))
         // Zz -> Zz
         uint16_t mStartPosition = Cmct::Gemm::CeilDiv(AscendC::Std::get<0>(coord), MATMUL_MNK_ALIGN);
-        uint16_t kStartPosition = Cmct::Gemm::CeilDiv(AscendC::Std::get<1>(coord), MXFP_DIVISOR_SIZE);
+        uint16_t kStartPosition = Cmct::Gemm::CeilDiv(AscendC::Std::get<1>(coord), 2);
         auto mStep = AscendC::Std::get<1>(AscendC::Std::get<0>(dst.Layout().Shape()));
         auto kStep = AscendC::Std::get<1>(AscendC::Std::get<1>(dst.Layout().Shape()));
         auto srcStride = AscendC::Std::get<1>(AscendC::Std::get<0>(src.Layout().Stride())) >> 5;
@@ -38,7 +52,7 @@ struct CopyL12L0MxScaleA3510 {
 template <>
 struct AscendC::Te::CopyTraits<Cmct::Gemm::Tile::CopyL12L0MxScaleA3510>
     : public CopyTraits<
-        Cmct::Gemm::Tile::CopyL12L0MxScaleA3510, LoadDataTraitDefault, Cmct::Gemm::Tile::CopyL12L0MxScaleA3510,
-        LoadDataTraitDefault> {};
+          Cmct::Gemm::Tile::CopyL12L0MxScaleA3510, LoadDataTraitDefault, Cmct::Gemm::Tile::CopyL12L0MxScaleA3510,
+          LoadDataTraitDefault> {};
 
 #endif
