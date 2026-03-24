@@ -80,40 +80,78 @@ public:
     }
 
 private:
+    struct TileSize {
+        uint32_t colTileSize;
+        uint32_t rowTileSize;
+    };
+
+    struct SplitParams {
+        uint32_t baseSize;
+        uint32_t extraSize;
+        uint64_t usedCores;
+    };
+
+    __aicore__ inline TileSize CalcTileSize() {
+        TileSize tileSize{BASE_TILE_SIZE, BASE_TILE_SIZE};
+        if (this->rows <= 128) {
+            uint32_t rowsAlign = (this->rows + 31) / 32 * 32;
+            uint32_t multiple = BASE_TILE_SIZE / rowsAlign;
+            tileSize.rowTileSize = BASE_TILE_SIZE / multiple;
+            tileSize.colTileSize = BASE_TILE_SIZE * multiple;
+        } else if (this->cols <= 128) {
+            uint32_t colsAlign = (this->cols + 31) / 32 * 32;
+            uint32_t multiple = BASE_TILE_SIZE / colsAlign;
+            tileSize.colTileSize = BASE_TILE_SIZE / multiple;
+            tileSize.rowTileSize = BASE_TILE_SIZE * multiple;
+        }
+        return tileSize;
+    }
+
+    __aicore__ inline uint32_t CalcAlignedSize(bool byColumns) {
+        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
+        uint32_t dim = byColumns ? this->rows : this->cols;
+        if (dim <= 128) {
+            uint32_t dimAlign = (dim + 31) / 32 * 32;
+            uint32_t multiple = BASE_TILE_SIZE / dimAlign;
+            aliged = BASE_TILE_SIZE * multiple;
+        }
+        return aliged;
+    }
+
+    __aicore__ inline SplitParams CalcSplitParams(uint32_t totalSize, uint64_t batchCores, uint32_t aliged) {
+        SplitParams params;
+        params.usedCores = batchCores > 0 ? batchCores : 1;
+        params.baseSize = totalSize / params.usedCores;
+        params.extraSize = totalSize % params.usedCores;
+        if (params.baseSize > 0) {
+            params.baseSize = ((params.baseSize + aliged - 1) / aliged) * aliged;
+            params.usedCores = totalSize / params.baseSize;
+            params.extraSize = totalSize - params.usedCores * params.baseSize;
+        }
+        return params;
+    }
+
     __aicore__ inline void ProcessTask(uint32_t startCol, uint32_t taskCols, uint32_t batchSrcGm, 
                                        uint32_t batchDstGm, uint32_t startRow, uint32_t taskRows) {
-        uint32_t colTileSize = BASE_TILE_SIZE;
-        uint32_t rowTileSize = BASE_TILE_SIZE;
-        if (this->rows <= 128) {
-            auto rowsAlign = ((this->rows + 32 - 1) / 32) * 32;
-            auto multiple = BASE_TILE_SIZE / rowsAlign;
-            rowTileSize = BASE_TILE_SIZE / multiple;
-            colTileSize = colTileSize * multiple;
-        } else if (this->cols <= 128) {
-            auto colsAlign = ((this->cols + 32 - 1) / 32) * 32;
-            auto multiple = BASE_TILE_SIZE / colsAlign;
-            colTileSize = BASE_TILE_SIZE / multiple;
-            rowTileSize = rowTileSize * multiple;
-        }
+        TileSize tileSize = this->CalcTileSize();
         
-        uint32_t colBlocks = taskCols / colTileSize;
-        uint32_t colLeft = taskCols % colTileSize;
-        uint32_t rowBlocks = taskRows / rowTileSize;
-        uint32_t rowLeft = taskRows % rowTileSize;
+        uint32_t colBlocks = taskCols / tileSize.colTileSize;
+        uint32_t colLeft = taskCols % tileSize.colTileSize;
+        uint32_t rowBlocks = taskRows / tileSize.rowTileSize;
+        uint32_t rowLeft = taskRows % tileSize.rowTileSize;
+        
         for (uint32_t rowBlockIdx = 0; rowBlockIdx <= rowBlocks; rowBlockIdx++) {
-            if (rowBlockIdx == rowBlocks && rowLeft == 0) {
-                break;
-            }
-            uint32_t rowSize = (rowBlockIdx == rowBlocks ? rowLeft : rowTileSize);
+            if (rowBlockIdx == rowBlocks && rowLeft == 0) break;
+            uint32_t rowSize = (rowBlockIdx == rowBlocks ? rowLeft : tileSize.rowTileSize);
+            
             for (uint32_t colBlockIdx = 0; colBlockIdx <= colBlocks; colBlockIdx++) {
-                if (colBlockIdx == colBlocks && colLeft == 0) {
-                    break;
-                }
-                uint32_t colSize = (colBlockIdx == colBlocks ? colLeft : colTileSize);
-                uint32_t srcOffset = (batchSrcGm + (startRow + rowBlockIdx * rowTileSize) * this->cols + 
-                                      startCol + colBlockIdx * colTileSize);
-                uint32_t dstOffset = (batchDstGm + (startCol + colBlockIdx * colTileSize) * this->rows + 
-                                      rowBlockIdx * rowTileSize + startRow);
+                if (colBlockIdx == colBlocks && colLeft == 0) break;
+                uint32_t colSize = (colBlockIdx == colBlocks ? colLeft : tileSize.colTileSize);
+                
+                uint32_t srcOffset = batchSrcGm + (startRow + rowBlockIdx * tileSize.rowTileSize) * this->cols + 
+                                     startCol + colBlockIdx * tileSize.colTileSize;
+                uint32_t dstOffset = batchDstGm + (startCol + colBlockIdx * tileSize.colTileSize) * this->rows + 
+                                     rowBlockIdx * tileSize.rowTileSize + startRow;
                 this->LoadDataToUb(srcOffset, rowSize, colSize);
                 PIPE_MTE2_S();
                 this->DoTranspose(rowSize, colSize);
@@ -133,76 +171,37 @@ private:
 
     __aicore__ inline void ProcessByRows() {
         uint64_t batchCores = this->coreNums / this->batchSize;
-        batchCores = batchCores > 0 ? batchCores : 1;
-        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
+        uint32_t aliged = this->CalcAlignedSize(false);
+        SplitParams params = this->CalcSplitParams(this->rows, batchCores, aliged);
 
-        // 向整块对齐，方便使用gather
-        if (this->cols <= 128) {
-            auto colsAlign = ((this->cols + 32 - 1) / 32) * 32;
-            auto multiple = BASE_TILE_SIZE / colsAlign;
-            aliged = BASE_TILE_SIZE * multiple;
-        }
-
-        uint32_t baseRows = this->rows / batchCores;
-        uint32_t extraRows = this->rows % batchCores;
-        if (baseRows > 0) {
-            baseRows = ((baseRows + aliged - 1) / aliged) * aliged;
-            batchCores = this->rows / baseRows;
-            extraRows = this->rows - batchCores * baseRows;
-        }
         for (uint32_t i = 0; i < this->batchSize; i++) {
             uint32_t batchSrcGm = i * this->rows * this->cols;
             uint32_t batchDstGm = i * this->cols * this->rows;
-            for (uint32_t j = 0; j <= batchCores; j++) {
-                if (j == batchCores && extraRows == 0) {
-                    break;
-                }
-                uint64_t transposeRows = j == batchCores ? extraRows : baseRows;
-                uint64_t transposeStartRow = j * baseRows;
-                uint64_t transposeCols = this->cols;
-                uint64_t transposeStartCol = 0;
+            for (uint32_t j = 0; j <= params.usedCores; j++) {
+                if (j == params.usedCores && params.extraSize == 0) break;
+                uint32_t transposeRows = (j == params.usedCores ? params.extraSize : params.baseSize);
+                uint32_t transposeStartRow = j * params.baseSize;
                 this->GetNextCore(this->coreId);
-                if (GetBlockIdx() != *this->coreId) {
-                    continue;
-                }
-                this->ProcessTask(transposeStartCol, transposeCols, batchSrcGm, batchDstGm,
-                                  transposeStartRow, transposeRows);
+                if (GetBlockIdx() != *this->coreId) continue;
+                this->ProcessTask(0, this->cols, batchSrcGm, batchDstGm, transposeStartRow, transposeRows);
             }
         }
     }
 
     __aicore__ inline void ProcessByColumns() {
         uint64_t batchCores = this->coreNums / this->batchSize;
-        batchCores = batchCores > 0 ? batchCores : 1;
-        uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
-        // 向整块对齐，方便使用gather
-        if (this->rows <= 128) {
-            auto rowsAlign = ((this->rows + 32 - 1) / 32) * 32;
-            auto multiple = BASE_TILE_SIZE / rowsAlign;
-            aliged = BASE_TILE_SIZE * multiple;
-        }
+        uint32_t aliged = this->CalcAlignedSize(true);
+        SplitParams params = this->CalcSplitParams(this->cols, batchCores, aliged);
 
-
-        uint32_t baseCols = this->cols / batchCores;
-        uint32_t extraCols = this->cols % batchCores;
-        if (baseCols > 0) {
-            baseCols = ((baseCols + aliged - 1) / aliged) * aliged;
-            batchCores = this->cols / baseCols;
-            extraCols = this->cols - batchCores * baseCols;
-        }
         for (uint32_t i = 0; i < this->batchSize; i++) {
             uint32_t batchSrcGm = i * this->rows * this->cols;
             uint32_t batchDstGm = i * this->cols * this->rows;
-            for (uint32_t j = 0; j <= batchCores; j++) {
-                if (j == batchCores && extraCols == 0) {
-                    break;
-                }
-                uint64_t transposeCols = j == batchCores ? extraCols : baseCols;
-                uint64_t transposeStartCol = j * baseCols;
+            for (uint32_t j = 0; j <= params.usedCores; j++) {
+                if (j == params.usedCores && params.extraSize == 0) break;
+                uint32_t transposeCols = (j == params.usedCores ? params.extraSize : params.baseSize);
+                uint32_t transposeStartCol = j * params.baseSize;
                 this->GetNextCore(this->coreId);
-                if (GetBlockIdx() != *this->coreId) {
-                    continue;
-                }
+                if (GetBlockIdx() != *this->coreId) continue;
                 this->ProcessTask(transposeStartCol, transposeCols, batchSrcGm, batchDstGm, 0, this->rows);
             }
         }
