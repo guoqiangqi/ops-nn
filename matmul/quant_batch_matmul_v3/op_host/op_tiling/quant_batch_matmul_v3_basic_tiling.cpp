@@ -1348,6 +1348,25 @@ void QuantBatchMatmulV3BasicTiling::SetMatmulTilingFromBasicTiling()
     tilingData_.params.biasThreeDim = static_cast<uint32_t>(inputParams_.batchBias > 1);
 }
 
+template<typename T>
+void printStructAsInt32(const T& obj) {
+    static_assert(std::is_trivially_copyable_v<T>, "Error: T must be POD/trivially copyable");
+    static_assert(sizeof(T) % sizeof(int32_t) == 0, "Error: sizeof(T) must be multiple of 4");
+    
+    constexpr size_t n = sizeof(T) / sizeof(int32_t);
+    int32_t buffer[n];
+    
+    // 标准兼容：避免 strict aliasing UB
+    std::memcpy(buffer, &obj, sizeof(T));
+    
+    std::cout << "[";
+    for (size_t i = 0; i < n; ++i) {
+        std::cout << buffer[i];
+        if (i + 1 != n) std::cout << ",";
+    }
+    std::cout << "]\n";
+}
+
 ge::graphStatus QuantBatchMatmulV3BasicTiling::DoLibApiTiling()
 {
     OP_TILING_CHECK(IsTilingDataInvalid(),
@@ -1355,6 +1374,7 @@ ge::graphStatus QuantBatchMatmulV3BasicTiling::DoLibApiTiling()
                     return ge::GRAPH_FAILED);
     SetMatmulTilingFromBasicTiling();
     PrintTilingData();
+    printStructAsInt32(tilingData_);
     return ge::GRAPH_SUCCESS;
 }
 
