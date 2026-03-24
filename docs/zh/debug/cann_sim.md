@@ -122,7 +122,7 @@ cannsim record [options] user_app --user_options
 
 4. 用户可以获取算子执行结果，并进行精度的对比，结果展示在cannsim.log，示例如下
 
-    以下输出仅为AscendC单算子直调精度比较结果举例，因版本不同略有差异，请以实际输出为准。
+    以下输出仅为Ascend C单算子直调精度比较结果举例，因版本不同略有差异，请以实际输出为准。
 
     ```
     INFO:root:[INFO] compare data case[ case001]
