@@ -15,7 +15,7 @@ import sys
 
 params_case_1 = [
     1, 1, 1, 1, 1, 1, # batchDim, groupDim, mDim, kDim, nDim, dDim
-    1, 0, # coreNum, unknown
+    1, # coreNum, unknown
     # conv tiling as belows
     1, 512, 512, 32, 32, 1, 1, 16, 4, # batch, cin, cout, cout1, cin1, cout1G, cin1G, c0, c0Bits
     5, 32, 32, # dout, ho, wo
@@ -33,7 +33,7 @@ params_case_1 = [
 
 params_case_2 = [
     1, 1, 1, 1, 1, 1, # batchDim, groupDim, mDim, kDim, nDim, dDim
-    1, 0, # coreNum, unknown
+    1, # coreNum, unknown
     # conv tiling as belows
     1, 512, 512, 32, 32, 1, 1, 16, 4, # batch, cin, cout, cout1, cin1, cout1G, cin1G, c0, c0Bits
     5, 32, 32, # dout, ho, wo
@@ -51,7 +51,7 @@ params_case_2 = [
 
 params_case_group_depthwise_1 = [
     2, 1, 4, 1, 1, 1, # batchDim, groupDim, mDim, kDim, nDim, dDim
-    8, 0, # coreNum, unknown
+    8, # coreNum, unknown
     # conv tiling as belows
     2, 256, 256, 16, 16, 1, 1, 16, 4, # batch, cin, cout, cout1, cin1, cout1G, cin1G, c0, c0Bits
     1, 4, 4, # dout, ho, wo
