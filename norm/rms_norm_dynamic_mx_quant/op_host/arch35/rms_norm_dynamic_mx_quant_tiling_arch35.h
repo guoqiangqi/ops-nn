@@ -28,11 +28,12 @@
 #include "tiling/tiling_api.h"
 #include "util/math_util.h"
 #include "tiling/platform/platform_ascendc.h"
-#include "op_common/op_host/util/platform_util.h"
 
 namespace optiling {
+
 using Ops::NN::Optiling::TilingBaseClass;
 using Ops::NN::Optiling::TilingRegistry;
+
 enum class RoundModeList
 {
     MODE_ROUND = 0,
@@ -43,15 +44,13 @@ enum class RoundModeList
     MODE_HYBRID = 5,
     MODE_UNDEFINED = -1,
 };
+
 // ============== Constants ==============
 constexpr int64_t MX_BLOCK_SIZE = 32;
 constexpr int64_t Mx_BLOCK_NUM_PROC_ONCE = 8;
-constexpr int64_t NUM_ZERO = 0;
-constexpr int64_t NUM_ONE = 1;
-constexpr int64_t NUM_TWO = 2;
-constexpr int64_t NUM_THREE = 3;
-constexpr int64_t NUM_FOUR = 4;
-constexpr int64_t NUM_SIXTY_THREE = 63;
+constexpr int64_t UB_BLOCK_SIZE = 32;
+constexpr int64_t VL_FP32 = 64;
+constexpr int64_t TWO = 2;
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t B32_BLOCK_NUM = 8;
 constexpr int64_t DOUBLE_BUFFER = 2;
@@ -67,17 +66,20 @@ constexpr int64_t BYTES_OF_INPUT_TYPE = 2;
 constexpr int64_t MAX_BYTES_OF_OUTPUT_TYPE = 1;
 constexpr int64_t UINT16_BYTES_SIZE = 2;
 constexpr int64_t UINT8_BYTES_SIZE = 1;
-constexpr int64_t BLOCKALIGNRESERVE = 1024;
-constexpr int64_t ULONG_BIT_LEN = 64;
+
 // ============== Attr Default Values ==============
 constexpr float EPSILON_DEFAULT = 1e-6f;
 constexpr int64_t QUANT_ALG_DEFAULT = 0;
 constexpr int64_t ROUND_MODE_DEFAULT = static_cast<int64_t>(RoundModeList::MODE_RINT);
 constexpr int64_t DST_TYPE_DEFAULT = 40; // DT_FLOAT4_E2M1
+
 // ============== Priority ==============
 constexpr int32_t TEMPLATE_FULL_LOAD_GENERAL_PRIORITY = 100;
+
 // ============== TilingKey ==============
 constexpr int64_t TILINGKEY_FULL_LOAD_GENERAL = 1000;
+constexpr int64_t TILING_KEY_FULL_LOAD_OPTIMIZE = 10000;
+
 // ============== Dtype Support ==============
 const std::set<ge::DataType> X_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16};
 const std::set<ge::DataType> GAMMA_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
@@ -87,7 +89,9 @@ const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP4_SET = {ge::DT_FLOAT4_E2M1, ge::
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_FP8_SET = {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
 const std::set<ge::DataType> MXSCALE_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E8M0};
 const std::set<ge::DataType> RSTD_SUPPORT_DTYPE_SET = {ge::DT_FLOAT};
+
 // ============== TilingData Definitions ==============
+
 BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantFullLoadGeneralTilingData)
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, mTailCores);
@@ -104,24 +108,31 @@ TILING_DATA_FIELD_DEF(int64_t, totalNMxBlockNum);
 TILING_DATA_FIELD_DEF(int64_t, needPadN);
 TILING_DATA_FIELD_DEF(int64_t, needPadScale);
 TILING_DATA_FIELD_DEF(int64_t, scaleAlg);
+TILING_DATA_FIELD_DEF(int64_t, roundMode);
 TILING_DATA_FIELD_DEF(int64_t, hasInputBeta);
 TILING_DATA_FIELD_DEF(int64_t, hasOutputRstd);
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);
+
 END_TILING_DATA_DEF;
+
 // ============== Register TilingData ==============
 REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant, RmsNormDynamicMxQuantFullLoadGeneralTilingData);
+// REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_10000, RmsNormDynamicMxQuantFullLoadGeneralTilingData);
+
 // ============== CompileInfo ==============
 struct RmsNormDynamicMxQuantCompileInfo {
     int64_t coreNum = 0;
     int64_t ubSize = 0;
 };
+
 // ============== Helper Functions ==============
 template <typename T>
 static inline uint64_t GetRemainder(uint64_t num, T div)
 {
     return div == 0 ? div : num % div;
 }
+
 template <typename T>
 std::string Shape2String(const T& shape)
 {
@@ -136,10 +147,12 @@ std::string Shape2String(const T& shape)
     oss << "]";
     return oss.str();
 }
+
 // ============== Base Class ==============
 class RmsNormDynamicMxQuantTilingBase : virtual public TilingBaseClass {
 public:
-    explicit RmsNormDynamicMxQuantTilingBase(gert::TilingContext* context) : TilingBaseClass(context){}
+    explicit RmsNormDynamicMxQuantTilingBase(gert::TilingContext* context) : TilingBaseClass(context)
+    {}
     ~RmsNormDynamicMxQuantTilingBase() override = default;
 
     void Reset(gert::TilingContext* context) override
@@ -179,14 +192,13 @@ protected:
     ge::graphStatus GetAttr();
     ge::graphStatus CheckShape();
     RoundModeList GetRoundMode(const std::string& roundMode);
-    bool IsOptimizeCondition();
-    int64_t blockSize_ = {0};
-    int64_t vecRegSize_ = {0};
-    int64_t vlFp32_ = {0};
+    bool IsOptimizeCondition() const;
+
     int64_t totalCoreNum_{0};
     int64_t usedCoreNum_{0};
     int64_t ubSize_{0};
     uint32_t workspaceSize_{0};
+
     int64_t numM_{0};
     int64_t numN_{0};
     float epsilon_{EPSILON_DEFAULT};
@@ -196,16 +208,20 @@ protected:
     int64_t roundMode_{ROUND_MODE_DEFAULT};
     int64_t hasOutputRstd_{0};
     int64_t hasInputBeta_{0};
+
     int64_t gammaDtypeSize_ = 0;
+
     ge::DataType xDtype_{ge::DT_UNDEFINED};
     ge::DataType yDtype_{ge::DT_UNDEFINED};
     ge::DataType gammaDtype_{ge::DT_UNDEFINED};
 };
+
 // ============== FullLoad General Template ==============
 class RmsNormDynamicMxQuantFullLoadGeneralTiling : virtual public RmsNormDynamicMxQuantTilingBase {
 public:
     explicit RmsNormDynamicMxQuantFullLoadGeneralTiling(gert::TilingContext* context)
-        : TilingBaseClass(context), RmsNormDynamicMxQuantTilingBase(context){}
+        : TilingBaseClass(context), RmsNormDynamicMxQuantTilingBase(context)
+    {}
     ~RmsNormDynamicMxQuantFullLoadGeneralTiling() override = default;
 
     void Reset(gert::TilingContext* context) override
@@ -222,8 +238,11 @@ protected:
 private:
     RmsNormDynamicMxQuantFullLoadGeneralTilingData tilingData_;
 };
+
 // ============== Entry Functions ==============
 extern ge::graphStatus TilingForRmsNormDynamicMxQuant(gert::TilingContext* context);
 extern ge::graphStatus TilingPrepareForRmsNormDynamicMxQuant(gert::TilingParseContext* context);
+
 } // namespace optiling
+
 #endif // RMS_NORM_DYNAMIC_MX_QUANT_TILING_ARCH35_H

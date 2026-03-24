@@ -14,7 +14,7 @@
 #include "op_host/arch35/rms_norm_dynamic_mx_quant_tiling_arch35.h"
 
 using namespace optiling;
-#define TILING_KEY_FULL_LOAD_GENERAL 1000
+
 class RmsNormDynamicMxQuantTilingTest : public testing::Test {};
 
 TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_small_fp16)
@@ -24,7 +24,7 @@ TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_small_fp16)
         {{{1024}, {1024}}, ge::DT_FLOAT16, ge::FORMAT_ND});
     auto context = gert::TilingContext(tilingContextPara);
     uint64_t tilingKey = context.GetTilingKey();
-    EXPECT_EQ(tilingKey, TILING_KEY_FULL_LOAD_GENERAL);
+    EXPECT_EQ(tilingKey, 1000);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_medium_fp16)
@@ -34,7 +34,7 @@ TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_medium_fp16)
         {{{4096}, {4096}}, ge::DT_FLOAT16, ge::FORMAT_ND});
     auto context = gert::TilingContext(tilingContextPara);
     uint64_t tilingKey = context.GetTilingKey();
-    EXPECT_EQ(tilingKey, TILING_KEY_FULL_LOAD_GENERAL);
+    EXPECT_EQ(tilingKey, 1000);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_large_fp16)
@@ -44,7 +44,7 @@ TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_large_fp16)
         {{{128, 4096}, {128, 4096}}, ge::DT_FLOAT16, ge::FORMAT_ND});
     auto context = gert::TilingContext(tilingContextPara);
     uint64_t tilingKey = context.GetTilingKey();
-    EXPECT_EQ(tilingKey, TILING_KEY_FULL_LOAD_GENERAL);
+    EXPECT_EQ(tilingKey, 1000);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_2d_fp16)
@@ -54,7 +54,7 @@ TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_2d_fp16)
         {{{64, 128}, {64, 128}}, ge::DT_FLOAT16, ge::FORMAT_ND});
     auto context = gert::TilingContext(tilingContextPara);
     uint64_t tilingKey = context.GetTilingKey();
-    EXPECT_EQ(tilingKey, TILING_KEY_FULL_LOAD_GENERAL);
+    EXPECT_EQ(tilingKey, 1000);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_3d_fp16)
@@ -64,7 +64,7 @@ TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_3d_fp16)
         {{{16, 32, 64}, {16, 32, 64}}, ge::DT_FLOAT16, ge::FORMAT_ND});
     auto context = gert::TilingContext(tilingContextPara);
     uint64_t tilingKey = context.GetTilingKey();
-    EXPECT_EQ(tilingKey, TILING_KEY_FULL_LOAD_GENERAL);
+    EXPECT_EQ(tilingKey, 1000);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_single_element_fp16)
@@ -74,7 +74,7 @@ TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_single_element_fp16)
         {{{1}, {1}}, ge::DT_FLOAT16, ge::FORMAT_ND});
     auto context = gert::TilingContext(tilingContextPara);
     uint64_t tilingKey = context.GetTilingKey();
-    EXPECT_EQ(tilingKey, TILING_KEY_FULL_LOAD_GENERAL);
+    EXPECT_EQ(tilingKey, 1000);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_aligned_256_fp16)
@@ -84,7 +84,7 @@ TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_aligned_256_fp16)
         {{{256}, {256}}, ge::DT_FLOAT16, ge::FORMAT_ND});
     auto context = gert::TilingContext(tilingContextPara);
     uint64_t tilingKey = context.GetTilingKey();
-    EXPECT_EQ(tilingKey, TILING_KEY_FULL_LOAD_GENERAL);
+    EXPECT_EQ(tilingKey, 1000);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_4d_fp16)
@@ -94,7 +94,7 @@ TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_4d_fp16)
         {{{2, 4, 8, 16}, {2, 4, 8, 16}}, ge::DT_FLOAT16, ge::FORMAT_ND});
     auto context = gert::TilingContext(tilingContextPara);
     uint64_t tilingKey = context.GetTilingKey();
-    EXPECT_EQ(tilingKey, TILING_KEY_FULL_LOAD_GENERAL);
+    EXPECT_EQ(tilingKey, 1000);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_3d_medium_fp16)
@@ -104,7 +104,7 @@ TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_3d_medium_fp16)
         {{{8, 16, 32}, {8, 16, 32}}, ge::DT_FLOAT16, ge::FORMAT_ND});
     auto context = gert::TilingContext(tilingContextPara);
     uint64_t tilingKey = context.GetTilingKey();
-    EXPECT_EQ(tilingKey, TILING_KEY_FULL_LOAD_GENERAL);
+    EXPECT_EQ(tilingKey, 1000);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_small_bf16)
@@ -114,7 +114,7 @@ TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_small_bf16)
         {{{1024}, {1024}}, ge::DT_BF16, ge::FORMAT_ND});
     auto context = gert::TilingContext(tilingContextPara);
     uint64_t tilingKey = context.GetTilingKey();
-    EXPECT_EQ(tilingKey, TILING_KEY_FULL_LOAD_GENERAL);
+    EXPECT_EQ(tilingKey, 1000);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_medium_bf16)
@@ -124,7 +124,7 @@ TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_medium_bf16)
         {{{4096}, {4096}}, ge::DT_BF16, ge::FORMAT_ND});
     auto context = gert::TilingContext(tilingContextPara);
     uint64_t tilingKey = context.GetTilingKey();
-    EXPECT_EQ(tilingKey, TILING_KEY_FULL_LOAD_GENERAL);
+    EXPECT_EQ(tilingKey, 1000);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_large_bf16)
@@ -134,7 +134,7 @@ TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_large_bf16)
         {{{128, 4096}, {128, 4096}}, ge::DT_BF16, ge::FORMAT_ND});
     auto context = gert::TilingContext(tilingContextPara);
     uint64_t tilingKey = context.GetTilingKey();
-    EXPECT_EQ(tilingKey, TILING_KEY_FULL_LOAD_GENERAL);
+    EXPECT_EQ(tilingKey, 1000);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_2d_bf16)
@@ -144,7 +144,7 @@ TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_2d_bf16)
         {{{64, 128}, {64, 128}}, ge::DT_BF16, ge::FORMAT_ND});
     auto context = gert::TilingContext(tilingContextPara);
     uint64_t tilingKey = context.GetTilingKey();
-    EXPECT_EQ(tilingKey, TILING_KEY_FULL_LOAD_GENERAL);
+    EXPECT_EQ(tilingKey, 1000);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_3d_bf16)
@@ -154,7 +154,7 @@ TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_3d_bf16)
         {{{16, 32, 64}, {16, 32, 64}}, ge::DT_BF16, ge::FORMAT_ND});
     auto context = gert::TilingContext(tilingContextPara);
     uint64_t tilingKey = context.GetTilingKey();
-    EXPECT_EQ(tilingKey, TILING_KEY_FULL_LOAD_GENERAL);
+    EXPECT_EQ(tilingKey, 1000);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_single_element_bf16)
@@ -163,7 +163,7 @@ TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_single_element_bf16)
         "RmsNormDynamicMxQuant", {{{1}, {1}}, ge::DT_BF16, ge::FORMAT_ND}, {{{1}, {1}}, ge::DT_BF16, ge::FORMAT_ND});
     auto context = gert::TilingContext(tilingContextPara);
     uint64_t tilingKey = context.GetTilingKey();
-    EXPECT_EQ(tilingKey, TILING_KEY_FULL_LOAD_GENERAL);
+    EXPECT_EQ(tilingKey, 1000);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_aligned_256_bf16)
@@ -173,7 +173,7 @@ TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_aligned_256_bf16)
         {{{256}, {256}}, ge::DT_BF16, ge::FORMAT_ND});
     auto context = gert::TilingContext(tilingContextPara);
     uint64_t tilingKey = context.GetTilingKey();
-    EXPECT_EQ(tilingKey, TILING_KEY_FULL_LOAD_GENERAL);
+    EXPECT_EQ(tilingKey, 1000);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_4d_bf16)
@@ -183,7 +183,7 @@ TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_4d_bf16)
         {{{2, 4, 8, 16}, {2, 4, 8, 16}}, ge::DT_BF16, ge::FORMAT_ND});
     auto context = gert::TilingContext(tilingContextPara);
     uint64_t tilingKey = context.GetTilingKey();
-    EXPECT_EQ(tilingKey, TILING_KEY_FULL_LOAD_GENERAL);
+    EXPECT_EQ(tilingKey, 1000);
 }
 
 TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_3d_medium_bf16)
@@ -193,5 +193,5 @@ TEST_F(RmsNormDynamicMxQuantTilingTest, tiling_3d_medium_bf16)
         {{{8, 16, 32}, {8, 16, 32}}, ge::DT_BF16, ge::FORMAT_ND});
     auto context = gert::TilingContext(tilingContextPara);
     uint64_t tilingKey = context.GetTilingKey();
-    EXPECT_EQ(tilingKey, TILING_KEY_FULL_LOAD_GENERAL);
+    EXPECT_EQ(tilingKey, 1000);
 }
