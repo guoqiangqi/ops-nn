@@ -28,9 +28,9 @@ MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3ToMulTiling, DAV_3510, TO_MUL);
 bool MatMulV3ToMulTiling::IsCapable()
 {
     // 未使能高精度模式
-    // if (!args_.isForceGrpAccForFp32) {
-    //     return false;
-    // }
+    if (!args_.isForceGrpAccForFp32) {
+        return false;
+    }
     // m=1 || n=1
     if (args_.mValue != 1UL && args_.nValue != 1UL) {
         return false;
@@ -68,7 +68,7 @@ ge::graphStatus MatMulV3ToMulTiling::DoOpTiling()
     } else { // (m, k) || (n, k)
         biasCount = args_.hasBias ? tmpMN : 0;
         uint64_t tmpK = ubCount <= (tmpMN + biasCount) ? 0 : (ubCount - tmpMN - biasCount) / NUM_FIVE / tmpMN;
-        baseK = std::max(ops::CeilAlign(tmpK, ALIGN_NUM), BASE_K);
+        baseK = std::max(ops::FloorAlign(tmpK, ALIGN_NUM), BASE_K);
         biasCount = args_.hasBias ? 1 : 0;
         baseMN = std::min(tmpMN, ubCount / (NUM_FIVE * baseK + biasCount + 1));
     }
