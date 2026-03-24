@@ -105,21 +105,21 @@ protected:
             PIPE_V_S();
         }
 
-        uint32_t colsAligned = (colSize + 32 - 1) / 32 * 32;
+        uint32_t colsAligned = (colSize + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
         uint32_t multiple = BASE_TILE_SIZE / colsAligned;
-        if (colSize % 32 != 0 && rowSize != BASE_TILE_SIZE * multiple) {
-            // 反向（isForward == false），行分块且cols <= 128 (isSpecial == true)，且非整块，且cols不是32的整数倍。需要pad
+        if (colSize % BYTE_ALIGNMENT != 0 && rowSize != BASE_TILE_SIZE * multiple) {
+            // 反向（isForward == false），行分块且cols <= BASE_TILE_SIZE (isSpecial == true)，且非整块，且cols不是32的整数倍。需要pad
             PIPE_MTE2_S();
-            auto colSizeAligned = (colSize + 32 - 1) / 32 * 32;
-            auto gatherTimes = rowSize / 32;
-            auto gatherLeft = rowSize % 32;
+            auto colSizeAligned = (colSize + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
+            auto gatherTimes = rowSize / BYTE_ALIGNMENT;
+            auto gatherLeft = rowSize % BYTE_ALIGNMENT;
             for (uint32_t i = 0; i <= gatherTimes; i++) {
                 if (i == gatherTimes && gatherLeft == 0) {
                     break;
                 }
-                auto gatherNums = (i == gatherTimes ? gatherLeft : 32) * colSizeAligned;
-                auto srcStart = i * 32 * colSize;
-                auto dstStart = i * 32 * colSizeAligned;
+                auto gatherNums = (i == gatherTimes ? gatherLeft : BYTE_ALIGNMENT) * colSizeAligned;
+                auto srcStart = i * BYTE_ALIGNMENT * colSize;
+                auto dstStart = i * BYTE_ALIGNMENT * colSizeAligned;
                 Gather(this->dstUbLocal[dstStart], this->srcUbLocal[srcStart], this->gatherIndicesLocal.template ReinterpretCast<uint32_t>(), 0, gatherNums);
                 PipeBarrier<PIPE_V>();
             }
@@ -136,9 +136,9 @@ protected:
             return;
         }
 
-        uint32_t colSizeAligned = (colSize + 32 - 1) / 32 * 32;
+        uint32_t colSizeAligned = (colSize + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
         uint32_t dstStride = (colSizeAligned - colSize);
-        uint32_t aligned = 32 / sizeof(T);
+        uint32_t aligned = BYTE_ALIGNMENT / sizeof(T);
         dstStride = dstStride / aligned;
 
         DataCopyExtParams copyParams{
@@ -168,10 +168,10 @@ protected:
 
     __aicore__ inline void DoTranspose(uint32_t rowSize, uint32_t colSize) {
         if (this->isForward && this->isSpecial) {
-            uint32_t rowsAligned = (rowSize + 32 - 1) / 32 * 32;
+            uint32_t rowsAligned = (rowSize + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
             uint32_t multiple = BASE_TILE_SIZE / rowsAligned;
             if (colSize == BASE_TILE_SIZE * multiple) {
-                //正向，列分块，且rows <= 128, 且是整块
+                //正向，列分块，且rows <= BASE_TILE_SIZE, 且是整块
                 Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);
                 PipeBarrier<PIPE_V>();
                 Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);
@@ -179,10 +179,10 @@ protected:
             }
         }
         if ((!this->isForward) && this->isSpecial) {
-            uint32_t colsAligned = (colSize + 32 - 1) / 32 * 32;
+            uint32_t colsAligned = (colSize + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
             uint32_t multiple = BASE_TILE_SIZE / colsAligned;
             if (rowSize == BASE_TILE_SIZE * multiple) {
-                // 反向，行分块且cols <= 128，且是整块
+                // 反向，行分块且cols <= BASE_TILE_SIZE，且是整块
                 Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);
                 PipeBarrier<PIPE_V>();
                 Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);   
@@ -190,8 +190,8 @@ protected:
             }
         }
 
-        uint32_t colSizeAligned = (colSize + 32 - 1) / 32 * 32;
-        uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
+        uint32_t colSizeAligned = (colSize + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
+        uint32_t rowSizeAligned = (rowSize + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
         if constexpr (std::is_same<U, float>::value || std::is_same<U, int32_t>::value) {
             LocalTensor<float> dstLocal = this->dstUbLocal.template ReinterpretCast<float>();
             LocalTensor<float> srcLocal = this->srcUbLocal.template ReinterpretCast<float>();
@@ -204,14 +204,14 @@ protected:
     }
 
     __aicore__ inline void StoreDataToGmContinuous(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize) {
-        uint32_t rowsAligned = (rowSize + 32 - 1) / 32 * 32;
+        uint32_t rowsAligned = (rowSize + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
         uint32_t multiple = BASE_TILE_SIZE / rowsAligned;
-        if (rowSize % 32 != 0 && colSize != BASE_TILE_SIZE * multiple) {
+        if (rowSize % BYTE_ALIGNMENT != 0 && colSize != BASE_TILE_SIZE * multiple) {
             // 非对齐，非整块
-            int32_t blockNums = 32;
+            int32_t blockNums = BYTE_ALIGNMENT;
             auto tasks = colSize / blockNums;
             auto leftTasks = colSize % blockNums;
-            uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
+            uint32_t rowSizeAligned = (rowSize + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
             
 
             for (int32_t i = 0; i <= tasks; i++) {
@@ -254,7 +254,7 @@ protected:
             return;
         }
 
-        uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
+        uint32_t rowSizeAligned = (rowSize + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
         LocalTensor<Q> srcLocalQ;
         if constexpr (!std::is_same<U, Q>::value) {
             srcLocalQ = this->srcUbLocal.template ReinterpretCast<Q>();
@@ -269,7 +269,7 @@ protected:
         }
 
         uint32_t srcUbStride = rowSizeAligned - rowSize;
-        uint32_t aliged = 32 / sizeof(Q);
+        uint32_t aliged = BYTE_ALIGNMENT / sizeof(Q);
         srcUbStride = srcUbStride / aliged;
         DataCopyExtParams dstCopyParams{
             static_cast<uint16_t>(colSize),
@@ -284,7 +284,7 @@ protected:
     __aicore__ inline void ReadPadOffset() {
         auto gatherLocalStart = CACHE_CAPACITY * sizeof(int32_t) * 2;
         auto offsetLocal = this->allUbLocal[gatherLocalStart].template ReinterpretCast<int32_t>();
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(32 *  128 * sizeof(int32_t)), 0, 0, 0};
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(BLOCK_SIZE * OFFSET_TABLE_SIZE * sizeof(int32_t)), 0, 0, 0};
         DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
         DataCopyPad(offsetLocal, this->padGmTensor, copyParams, padParams);
         PIPE_MTE2_S();
@@ -294,7 +294,7 @@ protected:
     __aicore__ inline void ReadTransposeOffset() {
         auto gatherLocalStart = CACHE_CAPACITY * sizeof(int32_t) * 2;
         auto offsetLocal = this->allUbLocal[gatherLocalStart].template ReinterpretCast<int32_t>();
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(128 *  128 * sizeof(int32_t)), 0, 0, 0};
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(OFFSET_TABLE_SIZE * OFFSET_TABLE_SIZE * sizeof(int32_t)), 0, 0, 0};
         DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
         DataCopyPad(offsetLocal, this->transposeGmTensor, copyParams, padParams);
         PIPE_MTE2_S();
@@ -331,8 +331,8 @@ public:
 
     __aicore__ inline void Process() {
         if (this->tileCols >= this->rows) {
-            if (this->rows <= 128) {
-                this->isSpecial = true; // hight <= 128 且按列分核，才特殊处理。
+            if (this->rows <= BASE_TILE_SIZE) {
+                this->isSpecial = true; // hight <= BASE_TILE_SIZE 且按列分核，才特殊处理。
             }
             this->CoreSplitByColumns(this->tileCols);
         } else {
@@ -386,7 +386,7 @@ private:
         uint32_t colTileSize = BASE_TILE_SIZE;
         uint32_t rowTileSize = BASE_TILE_SIZE;
         // rows少，colTileSize变大
-        uint32_t taskRowsAligned = (taskRows + 32 - 1) / 32 * 32;
+        uint32_t taskRowsAligned = (taskRows + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
         uint32_t multiple = BASE_TILE_SIZE / taskRowsAligned;
         multiple = multiple > 0 ? multiple : 1;
         colTileSize = colTileSize * multiple;

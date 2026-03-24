@@ -44,8 +44,8 @@ public:
         if (this->cols >= this->rows) {
             this->CoreSplitByColumns(this->cols);
         } else {
-            if (this->cols <= 128) {
-                this->isSpecial = true; // weight <= 128 且按行分核，才特殊处理。
+            if (this->cols <= BASE_TILE_SIZE) {
+                this->isSpecial = true; // weight <= BASE_TILE_SIZE 且按行分核，才特殊处理。
             }
             this->CoreSplitByRows(this->cols);
         }
@@ -96,8 +96,7 @@ private:
     __aicore__ inline void DoTileTranspose(uint32_t startCol, uint32_t taskCols, uint32_t startRow, uint32_t taskRows) {
         uint32_t colTileSize = BASE_TILE_SIZE;
         uint32_t rowTileSize = BASE_TILE_SIZE;
-        // rows少，colTileSize变大
-        uint32_t taskColsAligned = (taskCols + 32 - 1) / 32 * 32;
+        uint32_t taskColsAligned = (taskCols + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
         uint32_t multiple = BASE_TILE_SIZE / taskColsAligned;
         multiple = multiple > 0 ? multiple : 1;
         colTileSize = colTileSize / multiple;

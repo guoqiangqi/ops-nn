@@ -25,7 +25,6 @@
 
 namespace ScatterElementsV2NS {
 using namespace AscendC;
-constexpr uint32_t ALL_UB_SIZE = 16384 * 3 * 4; // 192 kb
 
 template <typename T, typename U, const uint32_t MODE, const bool IsScalar>
 class ExecTransposeAndScatterElements {
@@ -74,7 +73,7 @@ public:
     }
 
     __aicore__ inline void ProcessMiddleDimBatchSizeMore() {
-        int32_t targetParts = this->batchSize <= 5 ? this->batchSize : 5;
+        int32_t targetParts = this->batchSize <= MAX_BATCH_PARTS ? this->batchSize : MAX_BATCH_PARTS;
         uint32_t partSize = this->batchSize / targetParts;
         uint32_t extraBatch = this->batchSize % targetParts;
         uint32_t maxBatch = partSize > extraBatch ? partSize : extraBatch;
@@ -227,24 +226,24 @@ public:
         uint32_t dimValue = 0;
         bool useForward = isForward;
         
-        if (dim0 <= 128) {
+        if (dim0 <= BASE_TILE_SIZE) {
             dimValue = dim0;
             useForward = isForward;
-        } else if (dim1 <= 128) {
+        } else if (dim1 <= BASE_TILE_SIZE) {
             dimValue = dim1;
             useForward = !isForward;
         } else {
             return offsetGmTensor;
         }
 
-        uint32_t dimValueAlign = (dimValue + 31) / 32 * 32;
+        uint32_t dimValueAlign = (dimValue + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
         uint32_t offsetGmStart = 0;
         offsetGmStart += partSize * this->xDim0 * this->xDim1 * sizeof(T);
         offsetGmStart += partSize * this->indicesDim0 * this->indicesDim1 * sizeof(int32_t);
         if constexpr (!IsScalar) {
             offsetGmStart += partSize * this->updatesDim0 * this->updatesDim1 * sizeof(T);
         }
-        offsetGmStart += 128 * 128 * sizeof(int32_t) * offsetIndex;
+        offsetGmStart += OFFSET_TABLE_SIZE * OFFSET_TABLE_SIZE * sizeof(int32_t) * offsetIndex;
         offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
 
         InitGatherOffset<DataType> initGatherOffset;
@@ -339,7 +338,7 @@ public:
                                                 uint32_t& partSize, uint32_t& extraSize) {
         targetParts = static_cast<uint32_t>(totalSize / this->coreNums);
         targetParts = targetParts > 0 ? targetParts : 1;
-        targetParts = targetParts > 5 ? 5 : targetParts;
+        targetParts = targetParts > MAX_BATCH_PARTS ? MAX_BATCH_PARTS : targetParts;
         partSize = static_cast<uint32_t>(totalSize / targetParts);
         extraSize = static_cast<uint32_t>(totalSize % targetParts);
         targetParts--;
@@ -406,10 +405,10 @@ public:
     template <typename DataType, typename TransposeType>
     __aicore__ inline void InitTileOffset(TransposeType& transpose, uint64_t dimValue, 
                                            uint32_t extraSize, uint32_t offsetIndex, OffsetType offsetType) {
-        if (dimValue > 128) return;
+        if (dimValue > BASE_TILE_SIZE) return;
 
         uint32_t value = static_cast<uint32_t>(dimValue);
-        uint32_t valueAlign = (value + 31) / 32 * 32;
+        uint32_t valueAlign = (value + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
         
         uint32_t offsetGmStart = 0;
         offsetGmStart += extraSize * this->xDim0 * sizeof(T);
@@ -419,13 +418,13 @@ public:
         }
         
         // 计算额外的偏移量
-        // offsetIndex 0-3: 32 * 128 * sizeof(uint32_t) * offsetIndex
-        // offsetIndex 4-7: 32 * 128 * sizeof(uint32_t) * 4 + 128 * 128 * sizeof(uint32_t) * (offsetIndex - 4)
+        // offsetIndex 0-3: BLOCK_SIZE * OFFSET_TABLE_SIZE * sizeof(uint32_t) * offsetIndex
+        // offsetIndex 4-7: BLOCK_SIZE * OFFSET_TABLE_SIZE * sizeof(uint32_t) * 4 + OFFSET_TABLE_SIZE * OFFSET_TABLE_SIZE * sizeof(uint32_t) * (offsetIndex - 4)
         if (offsetIndex < 4) {
-            offsetGmStart += 32 * 128 * sizeof(uint32_t) * offsetIndex;
+            offsetGmStart += BLOCK_SIZE * OFFSET_TABLE_SIZE * sizeof(uint32_t) * offsetIndex;
         } else {
-            offsetGmStart += 32 * 128 * sizeof(uint32_t) * 4;
-            offsetGmStart += 128 * 128 * sizeof(uint32_t) * (offsetIndex - 4);
+            offsetGmStart += BLOCK_SIZE * OFFSET_TABLE_SIZE * sizeof(uint32_t) * 4;
+            offsetGmStart += OFFSET_TABLE_SIZE * OFFSET_TABLE_SIZE * sizeof(uint32_t) * (offsetIndex - 4);
         }
 
         GlobalTensor<int32_t> offsetGmTensor;

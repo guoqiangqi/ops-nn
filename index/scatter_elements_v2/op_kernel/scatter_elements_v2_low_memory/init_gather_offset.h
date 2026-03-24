@@ -75,8 +75,8 @@ public:
         Muls(offsetUbLocalBase, offsetUbLocalBase, (int32_t)(weight), this->dimValueAlign);
         PIPE_V_S();
 
-        auto tasks = weight / 16;
-        auto taskLeft = weight % 16;
+        auto tasks = weight / TRANSPOSE_TASK_UNIT;
+        auto taskLeft = weight % TRANSPOSE_TASK_UNIT;
         uint32_t coreId = 0;
         for (uint32_t i = 0; i <= tasks; i++) {
             if (i == tasks && taskLeft == 0) {
@@ -84,8 +84,8 @@ public:
             }
             coreId = this->GetNextCore(coreId);
             if (GetBlockIdx() == coreId) {
-                auto wStart = i * 16;
-                auto wNums = (i == tasks ? taskLeft : 16);
+                auto wStart = i * TRANSPOSE_TASK_UNIT;
+                auto wNums = (i == tasks ? taskLeft : TRANSPOSE_TASK_UNIT);
                 auto offsetUbLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(int32_t)].template ReinterpretCast<int32_t>();
                 for (uint32_t j = 0; j < wNums; j++) {
                     Adds(offsetUbLocal[j * this->dimValueAlign], offsetUbLocalBase,(int32_t)(wStart + j), this->dimValueAlign);
@@ -94,7 +94,7 @@ public:
                     PipeBarrier<PIPE_V>();
                 }
                 PIPE_V_S();
-                uint32_t srcStride = (this->dimValueAlign - this->dimValue) / 8;
+                uint32_t srcStride = (this->dimValueAlign - this->dimValue) / (BLOCK_SIZE / sizeof(int32_t));
                 DataCopyExtParams dstCopyParams{static_cast<uint16_t>(wNums), static_cast<uint32_t>(dimValue * sizeof(int32_t)), srcStride, 0, 0};
                 DataCopyPad(this->offsetGmTensor[wStart * dimValue], offsetUbLocal, dstCopyParams);
                 PIPE_MTE3_S();
@@ -112,8 +112,8 @@ public:
         Muls(offsetUbLocalBase, offsetUbLocalBase, (int32_t)(this->dimValue), hight);
         PIPE_V_S();
 
-        auto tasks = this->dimValue / 8;
-        auto taskLeft = this->dimValue % 8;
+        auto tasks = this->dimValue / TRANSPOSE_WEIGHT_UNIT;
+        auto taskLeft = this->dimValue % TRANSPOSE_WEIGHT_UNIT;
         uint32_t coreId = 0;
         for (uint32_t i = 0; i <= tasks; i++) {
             if (i == tasks && taskLeft == 0) {
@@ -121,8 +121,8 @@ public:
             }
             coreId = this->GetNextCore(coreId);
             if (GetBlockIdx() == coreId) {
-                auto hStart = i * 8;
-                auto hNums = (i == tasks ? taskLeft : 8);
+                auto hStart = i * TRANSPOSE_WEIGHT_UNIT;
+                auto hNums = (i == tasks ? taskLeft : TRANSPOSE_WEIGHT_UNIT);
                 auto offsetUbLocal = this->allUbLocal[CACHE_CAPACITY * sizeof(int32_t)].template ReinterpretCast<int32_t>();
                 for (uint32_t j = 0; j < hNums; j++) {
                     Adds(offsetUbLocal[j * hight], offsetUbLocalBase,(int32_t)(hStart + j), hight);

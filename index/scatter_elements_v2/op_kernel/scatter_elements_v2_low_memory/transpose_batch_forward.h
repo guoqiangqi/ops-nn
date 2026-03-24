@@ -56,10 +56,10 @@ public:
     }
 
     __aicore__ inline void Process() {
-        if (this->rows <= 128) {
+        if (this->rows <= BASE_TILE_SIZE) {
             this->ReadTransposeOffset();
             this->isRowSmall = true;
-        } else if (this->cols <= 128) {
+        } else if (this->cols <= BASE_TILE_SIZE) {
             this->ReadTransposeOffset();
             this->isColSmall = true;
         }
@@ -85,13 +85,13 @@ private:
 
     __aicore__ inline TileSize CalcTileSize() {
         TileSize tileSize{BASE_TILE_SIZE, BASE_TILE_SIZE};
-        if (this->rows <= 128) {
-            uint32_t rowsAlign = (this->rows + 31) / 32 * 32;
+        if (this->rows <= BASE_TILE_SIZE) {
+            uint32_t rowsAlign = (this->rows + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
             uint32_t multiple = BASE_TILE_SIZE / rowsAlign;
             tileSize.rowTileSize = BASE_TILE_SIZE / multiple;
             tileSize.colTileSize = BASE_TILE_SIZE * multiple;
-        } else if (this->cols <= 128) {
-            uint32_t colsAlign = (this->cols + 31) / 32 * 32;
+        } else if (this->cols <= BASE_TILE_SIZE) {
+            uint32_t colsAlign = (this->cols + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
             uint32_t multiple = BASE_TILE_SIZE / colsAlign;
             tileSize.colTileSize = BASE_TILE_SIZE / multiple;
             tileSize.rowTileSize = BASE_TILE_SIZE * multiple;
@@ -102,8 +102,8 @@ private:
     __aicore__ inline uint32_t CalcAlignedSize(bool byColumns) {
         uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
         uint32_t dim = byColumns ? this->rows : this->cols;
-        if (dim <= 128) {
-            uint32_t dimAlign = (dim + 31) / 32 * 32;
+        if (dim <= BASE_TILE_SIZE) {
+            uint32_t dimAlign = (dim + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
             uint32_t multiple = BASE_TILE_SIZE / dimAlign;
             aliged = BASE_TILE_SIZE * multiple;
         }
@@ -200,7 +200,7 @@ private:
     }
 
     __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize) {
-        uint32_t colSizeAligned = (colSize + 32 - 1) / 32 * 32;
+        uint32_t colSizeAligned = (colSize + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
         uint32_t castSize = rowSize * colSizeAligned;
         
         DataCopyExtParams copyParams;
@@ -214,7 +214,7 @@ private:
             }
         }
 
-        uint32_t dstStride = (colSizeAligned - colSize) / (32 / sizeof(T));
+        uint32_t dstStride = (colSizeAligned - colSize) / (BYTE_ALIGNMENT / sizeof(T));
         copyParams = {
             static_cast<uint16_t>(rowSize),
             static_cast<uint32_t>(colSize * sizeof(T)),
@@ -245,7 +245,7 @@ private:
     }
 
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize) {
-        uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
+        uint32_t rowSizeAligned = (rowSize + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
         uint32_t castSize = colSize * rowSizeAligned;
         
         DataCopyExtParams dstCopyParams;
@@ -261,7 +261,7 @@ private:
         }
 
         LocalTensor<Q> srcLocalQ = this->PrepareSrcLocalQ(castSize);
-        uint32_t srcUbStride = (rowSizeAligned - rowSize) / (32 / sizeof(Q));
+        uint32_t srcUbStride = (rowSizeAligned - rowSize) / (BYTE_ALIGNMENT / sizeof(Q));
         dstCopyParams = {
             static_cast<uint16_t>(colSize),
             static_cast<uint32_t>(rowSize * sizeof(Q)),
@@ -300,8 +300,8 @@ private:
             return;
         }
 
-        uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
-        uint32_t colSizeAligned = (colSize + 32 - 1) / 32 * 32;
+        uint32_t rowSizeAligned = (rowSize + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
+        uint32_t colSizeAligned = (colSize + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
         if constexpr (std::is_same<U, float>::value || std::is_same<U, int32_t>::value) {
             LocalTensor<float> dstUbLocal = this->dstUbLocal.template ReinterpretCast<float>();
             LocalTensor<float> srcUbLocal = this->srcUbLocal.template ReinterpretCast<float>();
@@ -315,12 +315,12 @@ private:
 
     __aicore__ inline bool CanUseGatherTranspose(uint32_t rowSize, uint32_t colSize) {
         if (this->isRowSmall) {
-            uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
+            uint32_t rowSizeAligned = (rowSize + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
             uint32_t multiple = BASE_TILE_SIZE / rowSizeAligned;
             return colSize == BASE_TILE_SIZE * multiple;
         }
         if (this->isColSmall) {
-            uint32_t colSizeAligned = (colSize + 32 - 1) / 32 * 32;
+            uint32_t colSizeAligned = (colSize + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
             uint32_t multiple = BASE_TILE_SIZE / colSizeAligned;
             return rowSize == BASE_TILE_SIZE * multiple;
         }
@@ -330,7 +330,7 @@ private:
     __aicore__ inline void ReadTransposeOffset() {
         auto gatherLocalStart = CACHE_CAPACITY * sizeof(int32_t) * 2;
         auto offsetLocal = this->allUbLocal[gatherLocalStart].template ReinterpretCast<int32_t>();
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(128 *  128 * sizeof(int32_t)), 0, 0, 0};
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(OFFSET_TABLE_SIZE * OFFSET_TABLE_SIZE * sizeof(int32_t)), 0, 0, 0};
         DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
         DataCopyPad(offsetLocal, this->transposeOffsetGm, copyParams, padParams);
         PIPE_MTE2_S();

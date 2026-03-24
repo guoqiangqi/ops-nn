@@ -30,6 +30,14 @@ constexpr uint64_t INDICES_LOCAL_LENGTH = 2048;
 constexpr uint64_t BLOCK_SIZE = 32;
 constexpr uint64_t MTE_UPDATES_MODE = 2; // updates dimvalue超过indices，但仍批量搬运
 
+constexpr uint32_t MAX_BATCH_PARTS = 5;           // 批次分割的最大parts数
+constexpr uint32_t GATHER_BATCH_SIZE = 32;        // gather批量大小
+constexpr uint32_t TRANSPOSE_WEIGHT_UNIT = 8;     // 转置权重单元
+constexpr uint32_t TRANSPOSE_TASK_UNIT = 16;      // 转置任务单元
+constexpr uint32_t OFFSET_TABLE_SIZE = 128;       // 偏移表大小
+constexpr uint32_t ALL_UB_SIZE = CACHE_CAPACITY * 3 * 4;  // UB总大小 192KB
+constexpr uint32_t LOOP_UNROLL_SIZE = 8;          // 循环展开大小
+
 using namespace AscendC;
 // cpu等待vector计算单元完成计算
 __aicore__ inline void PIPE_V_S() {

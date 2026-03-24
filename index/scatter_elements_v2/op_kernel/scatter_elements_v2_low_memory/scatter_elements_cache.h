@@ -316,32 +316,32 @@ private:
         auto indicesUbAddress = reinterpret_cast<__ubuf__ U *>(this->indicesLocalTensor.GetPhyAddr(indicesStart));
         auto updatesUbAddress = reinterpret_cast<__ubuf__ V *>(this->updatesLocalTensor.GetPhyAddr(updatesStart));
         auto xUbAddress = reinterpret_cast<__ubuf__ V *>(this->xLocalTensor.GetPhyAddr(xStart));
-        U indicesCache[8];
-        V updatesCache[8];
-        uint64_t staticTimes = indicesNums / 8;
-        // 处理8的倍数部分（向量化处理）
+        U indicesCache[LOOP_UNROLL_SIZE];
+        V updatesCache[LOOP_UNROLL_SIZE];
+        uint64_t staticTimes = indicesNums / LOOP_UNROLL_SIZE;
         for (uint64_t i = 0; i < staticTimes; i++) {
-            uint64_t baseOffset = i * 8;
-            indicesCache[0] = *(indicesUbAddress + baseOffset + 0);
-            indicesCache[1] = *(indicesUbAddress + baseOffset + 1);
-            indicesCache[2] = *(indicesUbAddress + baseOffset + 2);
-            indicesCache[3] = *(indicesUbAddress + baseOffset + 3);
-            indicesCache[4] = *(indicesUbAddress + baseOffset + 4);
-            indicesCache[5] = *(indicesUbAddress + baseOffset + 5);
-            indicesCache[6] = *(indicesUbAddress + baseOffset + 6);
-            indicesCache[7] = *(indicesUbAddress + baseOffset + 7);
+            uint64_t baseOffset = i * LOOP_UNROLL_SIZE;
+            uint32_t idx = 0, off = 0;
+            indicesCache[idx++] = *(indicesUbAddress + baseOffset + off++);
+            indicesCache[idx++] = *(indicesUbAddress + baseOffset + off++);
+            indicesCache[idx++] = *(indicesUbAddress + baseOffset + off++);
+            indicesCache[idx++] = *(indicesUbAddress + baseOffset + off++);
+            indicesCache[idx++] = *(indicesUbAddress + baseOffset + off++);
+            indicesCache[idx++] = *(indicesUbAddress + baseOffset + off++);
+            indicesCache[idx++] = *(indicesUbAddress + baseOffset + off++);
+            indicesCache[idx++] = *(indicesUbAddress + baseOffset + off++);
             if constexpr (!IsScalar) {
-                updatesCache[0] = *(updatesUbAddress + baseOffset + 0);
-                updatesCache[1] = *(updatesUbAddress + baseOffset + 1);
-                updatesCache[2] = *(updatesUbAddress + baseOffset + 2);
-                updatesCache[3] = *(updatesUbAddress + baseOffset + 3);
-                updatesCache[4] = *(updatesUbAddress + baseOffset + 4);
-                updatesCache[5] = *(updatesUbAddress + baseOffset + 5);
-                updatesCache[6] = *(updatesUbAddress + baseOffset + 6);
-                updatesCache[7] = *(updatesUbAddress + baseOffset + 7);
+                idx = 0; off = 0;
+                updatesCache[idx++] = *(updatesUbAddress + baseOffset + off++);
+                updatesCache[idx++] = *(updatesUbAddress + baseOffset + off++);
+                updatesCache[idx++] = *(updatesUbAddress + baseOffset + off++);
+                updatesCache[idx++] = *(updatesUbAddress + baseOffset + off++);
+                updatesCache[idx++] = *(updatesUbAddress + baseOffset + off++);
+                updatesCache[idx++] = *(updatesUbAddress + baseOffset + off++);
+                updatesCache[idx++] = *(updatesUbAddress + baseOffset + off++);
+                updatesCache[idx++] = *(updatesUbAddress + baseOffset + off++);
             }
-            // ub上做scatterElements
-            for (uint64_t k = 0; k < 8; k++) {
+            for (uint64_t k = 0; k < LOOP_UNROLL_SIZE; k++) {
                 int32_t indexValue = indicesCache[k];
                 V value = this->updatesValue;
                 if constexpr (!IsScalar) {
@@ -355,8 +355,7 @@ private:
             }
         }
         
-        // 处理剩余部分（少于8个元素）
-        for (uint64_t i = staticTimes * 8; i < indicesNums; i++) {
+        for (uint64_t i = staticTimes * LOOP_UNROLL_SIZE; i < indicesNums; i++) {
             int32_t indexValue = *(indicesUbAddress + i);
             V value = this->updatesValue;
             if constexpr (!IsScalar) {
