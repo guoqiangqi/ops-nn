@@ -53,6 +53,9 @@ const int VAR_GROUPS = 64;
 const size_t TWO_DIM = 2;
 const int64_t NO_TRANSPOSE_DIM_MAX = 256;
 const size_t NO_TRANSPOSE_TASKS_MIN = 768;
+
+const uint32_t ALIGN_SIZE = 32;
+const uint32_t TILE_SIZE = 5;
 } // namespace
 
 namespace optiling {
@@ -659,7 +662,7 @@ size_t ScatterElementsV2Tiling::CalculateWorkspaceSize() {
     if (batchSize == 1 && realDim == 1) { // 首轴需要转置
         auto targetParts = indicesDim1 / usedCoreNum;
         targetParts = targetParts > 0 ? targetParts : 1;
-        targetParts = targetParts > 5 ? 5 : targetParts;
+        targetParts = targetParts > TILE_SIZE ? TILE_SIZE : targetParts;
         auto partSize = indicesDim1 / targetParts;
         auto extraSize = this->indicesDim1 % targetParts; // 额外的大小
         targetParts--;
@@ -669,26 +672,26 @@ size_t ScatterElementsV2Tiling::CalculateWorkspaceSize() {
         libApiworkspaceSize += extraSize * indicesDim0 * sizeof(int32_t);
         libApiworkspaceSize += this->updatesIsScalar ? 0 : extraSize * updatesDim0 * sizeOfVar;
         // 用于转置x时，搬出转连续（xForward）
-        libApiworkspaceSize += 32 * 128 * sizeof(uint32_t);
+        libApiworkspaceSize += ALIGN_SIZE * VAR_LIMIT * sizeof(uint32_t);
         // 用于转置indices时，搬出转连续（indicesForward）
-        libApiworkspaceSize += 32 * 128 * sizeof(uint32_t);
+        libApiworkspaceSize += ALIGN_SIZE * VAR_LIMIT * sizeof(uint32_t);
         // 用于转置updates时，搬出转连续（updatesForward）
-        libApiworkspaceSize += 32 * 128 * sizeof(uint32_t);
+        libApiworkspaceSize += ALIGN_SIZE * VAR_LIMIT * sizeof(uint32_t);
         // 用于x转置回来时，搬入转连续（xBackward）
-        libApiworkspaceSize += 32 * 128 * sizeof(uint32_t);
+        libApiworkspaceSize += ALIGN_SIZE * VAR_LIMIT * sizeof(uint32_t);
 
         // 用于整块处理时，直接使用gather做转置，无需pad/unpad，也无需TransDataTo5HD。（xForward）
-        libApiworkspaceSize += 128 * 128 * sizeof(uint32_t);
+        libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t);
         // 用于整块处理时，直接使用gather做转置，无需pad/unpad，也无需TransDataTo5HD。（indicesForward）
-        libApiworkspaceSize += 128 * 128 * sizeof(uint32_t);
+        libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t);
         // 用于整块处理时，直接使用gather做转置，无需pad/unpad，也无需TransDataTo5HD。（updatesForward）
-        libApiworkspaceSize += 128 * 128 * sizeof(uint32_t);
+        libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t);
         // 用于整块处理时，直接使用gather做转置，无需pad/unpad，也无需TransDataTo5HD。（xBackward）
-        libApiworkspaceSize += 128 * 128 * sizeof(uint32_t);
+        libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t);
         // 以上八块共320KB, 初始化总耗时约10 us
     }
     if (batchSize > 1 && realDim == 1) { // 中轴需要转置
-        int32_t targetParts = batchSize <= 5 ? batchSize : 5;
+        int32_t targetParts = batchSize <= TILE_SIZE ? batchSize : TILE_SIZE;
         uint32_t partSize = batchSize / targetParts;
         uint32_t extraSize = batchSize % targetParts; // 额外的大小
         uint32_t maxSize = partSize > extraSize ? partSize : extraSize;
@@ -698,13 +701,13 @@ size_t ScatterElementsV2Tiling::CalculateWorkspaceSize() {
         libApiworkspaceSize += this->updatesIsScalar ? 0 : maxSize * updatesDim0 * updatesDim1 * sizeOfVar;
 
         // 正向，xDim0 <= 128 或者 xDim1 <= 128
-        libApiworkspaceSize += 128 * 128 * sizeof(uint32_t);
+        libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t);
         // 正向，indicesDim0 <= 128 或者 indicesDim1 <= 128
-        libApiworkspaceSize += 128 * 128 * sizeof(uint32_t);
+        libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t);
         // 正向，updatesDim0 <= 128 或者 updatesDim1 <= 128
-        libApiworkspaceSize += 128 * 128 * sizeof(uint32_t);
+        libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t);
         // 反向，xDim0 <= 128 或者 xDim1 <= 128
-        libApiworkspaceSize += 128 * 128 * sizeof(uint32_t);
+        libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t);
     }
     return libApiworkspaceSize;
 }
@@ -719,18 +722,18 @@ ge::graphStatus ScatterElementsV2Tiling::SetCacheOpTiling() {
     currentWorkSpace[0] = calculateResult;
     
     tilingContext->SetBlockDim(usedCoreNum);
-    if (mode == 0 && !updatesIsScalar) { // 000
+    if (mode == 0 && !updatesIsScalar) {
         tilingContext->SetTilingKey(0);
-        OP_LOGD(tilingContext, "scatterElementsV2 tilingKey: %lu.", 0);
-    } else if (mode == 1 && !updatesIsScalar) { // 100
+        OP_LOGD(tilingContext, "scatterElementsV2 tilingKey: %lu.", 0); // 000
+    } else if (mode == 1 && !updatesIsScalar) {
         tilingContext->SetTilingKey(100);
-        OP_LOGD(tilingContext, "scatterElementsV2 tilingKey: %lu.", 100);
-    } else if (mode == 0 && updatesIsScalar) { // 010
+        OP_LOGD(tilingContext, "scatterElementsV2 tilingKey: %lu.", 100); // 100
+    } else if (mode == 0 && updatesIsScalar) {
         tilingContext->SetTilingKey(10);
-        OP_LOGD(tilingContext, "scatterElementsV2 tilingKey: %lu.", 10);
-    } else if (mode == 1 && updatesIsScalar) { // 110
+        OP_LOGD(tilingContext, "scatterElementsV2 tilingKey: %lu.", 10); // 010
+    } else if (mode == 1 && updatesIsScalar) {
         tilingContext->SetTilingKey(110);
-        OP_LOGD(tilingContext, "scatterElementsV2 tilingKey: %lu.", 110);
+        OP_LOGD(tilingContext, "scatterElementsV2 tilingKey: %lu.", 110); // 110
     }
     tilingContext->SetScheduleMode(1); // kernel内涉及SyncAll()
     tiling.SaveToBuffer(tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
@@ -838,7 +841,6 @@ ge::graphStatus ScatterElementsV2Tiling::RunCacheOpTiling() {
     
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
     usedCoreNum = ascendcPlatform.GetCoreNumAiv();
-    // usedCoreNum = 1;
     OP_LOGD(tilingContext, "ascendcPlatform CoreNum is: %d.", usedCoreNum);
     return SetCacheOpTiling();
 }
