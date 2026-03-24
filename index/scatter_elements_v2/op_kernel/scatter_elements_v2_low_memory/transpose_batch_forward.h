@@ -418,7 +418,7 @@ private:
         auto offsetLocal = this->allUbLocal[gatherLocalStart].template ReinterpretCast<int32_t>();
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(128 *  128 * sizeof(int32_t)), 0, 0, 0};
         DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
-        DataCopyPad(offsetLocal, this->transposeGmTensor, copyParams, padParams);
+        DataCopyPad(offsetLocal, this->transposeOffsetGm, copyParams, padParams);
         PIPE_MTE2_S();
         this->gatherIndicesLocal = offsetLocal.template ReinterpretCast<uint32_t>();
     }
