@@ -67,6 +67,10 @@ public:
         if (this->rows <= 128) {
             this->ReadTransposeOffset();
             this->isRowSmall = true;
+
+            if (GetBlockIdx() == 0) {
+                PRINTF("============== isRowSetSmall ============\n");
+            }
         } else if (this->cols <= 128) {
             this->ReadTransposeOffset();
             this->isColSmall = true;
@@ -410,6 +414,9 @@ private:
                 }
 
                 return;
+            } else {
+                PRINTF("========== colsSize 非整块 ============\n");
+                PRINTF("rowSize: %u, colSize: %u, rowSizeAligned: %u, multiple: %u\n", rowSize, colSize, rowSizeAligned, multiple);
             }
         }
         // if (this->isColSmall) {
