@@ -203,28 +203,16 @@ public:
             // todo: ！！！！！dim0上为1无需转置！！！！！
             uint32_t coreId = 0;
             // 转置var
-            transposeVarTileForward.SetCoreId(&coreId);
-            transposeVarTileForward.Init(this->xGm, xDstGm, this->allUbLocal);
-            transposeVarTileForward.SetShape(this->xDim0, this->xDim1, i * partSize, tileSize);
-            transposeVarTileForward.SetCoreNums(this->coreNums);
-            transposeVarTileForward.SetIsForward(true);
-            transposeVarTileForward.Process();
+            this->ProcessTileTranspose(transposeVarTileForward, this->xGm, xDstGm, coreId,
+                                       TileTransposeParams{this->xDim0, this->xDim1, i * partSize, tileSize, true});
             // 转置indices
-            transposeIndicesTileForward.SetCoreId(&coreId);
-            transposeIndicesTileForward.Init(this->indicesGm, indicesDstGm, this->allUbLocal);
-            transposeIndicesTileForward.SetShape(this->indicesDim0, this->indicesDim1, i * partSize, tileSize);
-            transposeIndicesTileForward.SetCoreNums(this->coreNums);
-            transposeIndicesTileForward.SetIsForward(true);
-            transposeIndicesTileForward.Process();
+            this->ProcessTileTranspose(transposeIndicesTileForward, this->indicesGm, indicesDstGm, coreId,
+                                       TileTransposeParams{this->indicesDim0, this->indicesDim1, i * partSize, tileSize, true});
 
             // 转置updates
             if constexpr (!IsScalar) {
-                transposeUpdatesTileForward.SetCoreId(&coreId);
-                transposeUpdatesTileForward.Init(this->updatesGm, updatesDstGm, this->allUbLocal);
-                transposeUpdatesTileForward.SetShape(this->updatesDim0, this->updatesDim1, i * partSize, tileSize); // 按索引
-                transposeUpdatesTileForward.SetCoreNums(this->coreNums);
-                transposeUpdatesTileForward.SetIsForward(true);
-                transposeUpdatesTileForward.Process();
+                this->ProcessTileTranspose(transposeUpdatesTileForward, this->updatesGm, updatesDstGm, coreId,
+                                           TileTransposeParams{this->updatesDim0, this->updatesDim1, i * partSize, tileSize, true});
             } else {
                 updatesDstGm = this->updatesGm;
             }
@@ -241,12 +229,8 @@ public:
             
             // 转置回来
             coreId = 0;
-            transposeDataTileBackward.SetCoreId(&coreId);
-            transposeDataTileBackward.Init(xDstGm, this->xGm, this->allUbLocal);
-            transposeDataTileBackward.SetShape(tileSize, this->xDim0, i * partSize, this->xDim1);
-            transposeDataTileBackward.SetCoreNums(this->coreNums);
-            transposeDataTileBackward.SetIsForward(false);
-            transposeDataTileBackward.Process();
+            this->ProcessTileTranspose(transposeDataTileBackward, xDstGm, this->xGm, coreId,
+                                       TileTransposeParams{tileSize, this->xDim0, i * partSize, this->xDim1, false});
             SyncAll();
         }
 
@@ -358,6 +342,28 @@ public:
         TRANSPOSE_FORWARD,  // ProcessTransposeForward -> SetTransposeOffset
         TRANSPOSE_BACKWARD  // ProcessTransposeBackward -> SetTransposeOffset
     };
+
+    struct TileTransposeParams {
+        uint64_t dim0;
+        uint64_t dim1;
+        uint32_t tileStart;
+        uint32_t tileSize;
+        bool isForward;
+    };
+
+    template <typename TransposeType, typename SrcType, typename DstType>
+    __aicore__ inline void ProcessTileTranspose(TransposeType& transpose, 
+                                                 GlobalTensor<SrcType>& srcGm, 
+                                                 GlobalTensor<DstType>& dstGm,
+                                                 uint32_t& coreId,
+                                                 const TileTransposeParams& params) {
+        transpose.SetCoreId(&coreId);
+        transpose.Init(srcGm, dstGm, this->allUbLocal);
+        transpose.SetShape(params.dim0, params.dim1, params.tileStart, params.tileSize);
+        transpose.SetCoreNums(this->coreNums);
+        transpose.SetIsForward(params.isForward);
+        transpose.Process();
+    }
 
     template <typename DataType, typename TransposeType>
     __aicore__ inline void InitTileOffset(TransposeType& transpose, uint64_t dimValue, 
