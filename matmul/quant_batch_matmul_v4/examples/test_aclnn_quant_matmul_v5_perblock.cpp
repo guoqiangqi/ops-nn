@@ -121,6 +121,7 @@ int AclnnQuantMatmulV5PerblockTest(int32_t deviceId, aclrtStream& stream)
     constexpr int64_t M = 128;
     constexpr int64_t K = 4096;
     constexpr int64_t N = 512;  // N must be multiple of 256 (baseN)
+    constexpr int64_t groupSizeM = 1;
     constexpr int64_t groupSizeK = 128;
     constexpr int64_t groupSizeN = 128;
 
@@ -199,7 +200,7 @@ int AclnnQuantMatmulV5PerblockTest(int32_t deviceId, aclrtStream& stream)
     bool transposeX2 = true;
     // groupSize encoding: groupSizeM in high bits, groupSizeN in middle, groupSizeK in low
     // groupSize = (groupSizeM << 16) | (groupSizeN << 8) | groupSizeK
-    int64_t groupSize = (128 << 16) | (groupSizeN << 8) | groupSizeK;
+    int64_t groupSize = (groupSizeM << 16) | (groupSizeN << 8) | groupSizeK;
 
     // 3. 调用CANN算子库API
     uint64_t workspaceSize = 0;
@@ -213,7 +214,7 @@ int AclnnQuantMatmulV5PerblockTest(int32_t deviceId, aclrtStream& stream)
     LOG_PRINT("  transposeX1=%d, transposeX2=%d, groupSize=0x%lx\n", transposeX1, transposeX2, groupSize);
 
     ret = aclnnQuantMatmulV5GetWorkspaceSize(
-        x1, x2, x1Scale, x2Scale, nullptr, nullptr, nullptr, bias, nullptr, transposeX1, transposeX2, groupSize, out,
+        x1, x2, x1Scale, x2Scale, nullptr, nullptr, nullptr, nullptr, bias, transposeX1, transposeX2, groupSize, out,
         &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulV5GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
