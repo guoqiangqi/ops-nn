@@ -49,7 +49,7 @@ static std::map<ge::DataType, uint64_t> typeMap =  {{ge::DT_INT64, DTYPE_INT64},
 
 bool IndexPutV2SimdTiling::IsCapable()
 {
-    bool isContinuous = IsContinuous(indexedSizes_, indexedSizesNum_);   // 为false表明不为[1,1,1,1,0,0]这种场景
+    bool isContinuous = IsContinuous();   // 为false表明不为[1,1,1,1,0,0]这种场景
     if (!isContinuous || nonIndexedLength_ < 256) {    // 为[1,1,1,1,0,0]且非索引轴长度小于256B
         return false;
     }
@@ -59,25 +59,25 @@ bool IndexPutV2SimdTiling::IsCapable()
     return true;
 }
 
-bool IndexPutV2SimdTiling::IsContinuous(int64_t indexedSizes[MAX_DIM], int64_t indexedSizesNum)
+bool IndexPutV2SimdTiling::IsContinuous()
 {
-    size_t firstZeroPos = indexedSizesNum;
+    size_t firstZeroPos = indexedSizesNum_;
     // 找到第一个0值对应的位置
-    for (int64_t i = 0; i < indexedSizesNum; i++) {
-        if (indexedSizes[i] == 0) {
+    for (int64_t i = 0; i < indexedSizesNum_; i++) {
+        if (indexedSizes_[i] == 0) {
             firstZeroPos = i;
             break;
         }
     }
     // 检查0值前的值是否都为1
     for (int64_t i = 0; i < firstZeroPos; i++) {
-        if (indexedSizes[i] != 1) {
+        if (indexedSizes_[i] != 1) {
             return false;
         }
     }
     // 检查0值后的值是否都为0
-    for (int64_t i = firstZeroPos; i < indexedSizesNum; i++) {
-        if (indexedSizes[i] != 0) {
+    for (int64_t i = firstZeroPos; i < indexedSizesNum_; i++) {
+        if (indexedSizes_[i] != 0) {
             return false;
         }
     }
