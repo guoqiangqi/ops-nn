@@ -1,3 +1,7 @@
+canndev_mini文件夹对应的是mini1训练营的代码
+git code: QzGkcLdybdNfXYQ286spNxKx
+gitee: 4257cc8276fb5f11c07d69861a1f04fc
+
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -209,7 +213,6 @@ private:
                                      int64_t curkW, int64_t curkH, int64_t inputH, int64_t inputW, int64_t offset);
     __aicore__ inline void CopyInLine(int64_t offset, int64_t blockLen);
     __aicore__ inline void CopyInPlane(int64_t offset, int64_t blockLen, int64_t blockCount);
-    __aicore__ inline void CopyInCube(int64_t offset, int64_t blockLen, int64_t blockCount, int64_t loopCount);
     __aicore__ inline void CopyInTestCube(int64_t offset, int64_t blockLen, int64_t blockLenAlign, int64_t blockCount, int64_t loopCount);
     __aicore__ inline void CopyOut(int64_t curIdx);
     __aicore__ inline void NoSplitKernelProcess(int32_t localCurIdx, int64_t curkD, int64_t curkH, int64_t curkW, int64_t curInOffset,
@@ -236,6 +239,9 @@ private:
 
     const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2BigKernelRegbaseTilingData* tilingData_;
 
+    uint32_t ubBlockSize = platform::GetUbBlockSize();
+    int64_t ubAlignNum = ubBlockSize / sizeof(T1);
+    int64_t kwAlign = ops::CeilAlign(tilingData_->kW, ubAlignNum);
     int64_t inDHW_ = 1;
     int64_t inHW_ = 1;
     int64_t outDHW_ = tilingData_->dOutDim * tilingData_->hOutDim * tilingData_->wOutDim;
@@ -272,13 +278,12 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Init(G
 template <typename T1, typename TINDEX>
 __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Process()
 {
-    // if (tilingData_->kD * tilingData_->kH * tilingData_->kW <= tilingData_->maxCount) {
-    //     BaseCompute<false>(beginIdx_, endIdx_, tilingData_->maxCount);
+    if (tilingData_->kD * tilingData_->kH * tilingData_->kwAlign <= tilingData_->maxCount) {
+        BaseCompute<false>(beginIdx_, endIdx_, tilingData_->maxCount);
         
-    // } else {
-    //     BaseCompute<true>(beginIdx_, endIdx_, tilingData_->maxCount);
-    // }
-    BaseCompute<true>(beginIdx_, endIdx_, tilingData_->maxCount);
+    } else {
+        BaseCompute<true>(beginIdx_, endIdx_, tilingData_->maxCount);
+    }
 }
 
 template <typename T1, typename TINDEX>
@@ -461,30 +466,6 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CopyIn
 }
 
 template <typename T1, typename TINDEX>
-__aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CopyInCube(int64_t offset, int64_t blockLen,
-                                                                          int64_t blockCount, int64_t loopCount)
-{
-    LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
-    MultiCopyLoopInfo<THREE> loopInfo;
-    loopInfo.loopSize[ZERO] = blockLen;
-    loopInfo.loopSize[ONE] = blockCount;
-    loopInfo.loopSize[TWO] = loopCount;
-
-    loopInfo.loopSrcStride[ZERO] = ONE;
-    loopInfo.loopSrcStride[ONE] = tilingData_->wInDim;
-    loopInfo.loopSrcStride[TWO] = tilingData_->hInDim * tilingData_->wInDim;
-
-    loopInfo.loopDstStride[ZERO] = ONE;
-    loopInfo.loopDstStride[ONE] = blockLen;
-    loopInfo.loopDstStride[TWO] = blockLen * blockCount;
-
-    static constexpr MultiCopyConfig config = {false};
-    MultiCopyParams<T1, THREE> paramsMain = {loopInfo};
-    DataCopy<T1, THREE, config>(xLocal, xGm_[offset], paramsMain);
-    inputQue_.EnQue(xLocal);
-}
-
-template <typename T1, typename TINDEX>
 __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CopyInTestCube(
     int64_t offset, int64_t blockLen, int64_t blockLenAlign, int64_t blockCount, int64_t dFactor)
 {
@@ -553,8 +534,12 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::NoSpli
     if (curkD * curkH * curkW == 0) {
         return;
     }
-    // CopyInTestCube(curInOffset, curkW, curkH, curkD);
-    ComputeSingleBlock<false, false, false, true>(localCurIdx, curkD * curkH * curkW, curOriginIndex_, curkW, curkH);
+    int64_t inputOffset = curInOffset;
+    int64_t kernelOffset = curOriginIndex_;
+    int64_t curkwAlign = ops::CeilAlign(curkW, ubAlignNum);
+
+    CopyInTestCube(inputOffset, curkW, curkwAlign, curkH, curkD);
+    ComputeSingleBlock<false, false, true, false>(localCurIdx, curkD * curkH *curkwAlign, kernelOffset, curkwAlign, curkH);
 }
 
 template <typename T1, typename TINDEX>
@@ -572,49 +557,36 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::SplitK
     int64_t maxIndex = 0;
 
     if (curkH * curkW <= maxCount) {
-        // AscendC::PRINTF("=========WSUNMOON SPLIT D");
-        // int64_t dFactor = maxCount / (curkH * curkW);
-        // int64_t dLoops = (curkD + dFactor - 1) / dFactor;
-        // int64_t dTail = curkD - (dLoops - 1) * dFactor;
-        // for(int64_t dLoop = 0; dLoop < dLoops; dLoop++) {
-        //     int64_t curdFactor = dLoop == dLoops - 1 ? dTail : dFactor;
-        //     inputOffset = curInOffset + dLoop * dFactor * tilingData_->hInDim * tilingData_->wInDim;
-        //     kernelOffset = curOriginIndex_ + dLoop * dFactor * tilingData_->hInDim * tilingData_->wInDim;
-        //     CopyInTestCube(inputOffset, curkW, curkH, curdFactor);
-        //     ComputeSingleBlock<true, false, false, true>(localCurIdx, curdFactor * curkH * curkW, kernelOffset, curkW, curkH);           
-        // }
-        // int64_t dLoops = curkD;
-        // int64_t hFactor = curkH;
-        // int64_t hLoops = 1;
-        // for (int64_t dLoop = 0; dLoop < dLoops; dLoop++) {
-        //     inputOffset = curInOffset + dLoop * tilingData_->hInDim * tilingData_->wInDim;
-        //     kernelOffset = curOriginIndex_ + dLoop * tilingData_->hInDim * tilingData_->wInDim;
-        //     for (int64_t hLoop = 0; hLoop < hLoops; hLoop++) {
-        //         int32_t curhFactor = hFactor;
-        //         CopyInPlane(inputOffset, curkW, curhFactor);
-        //         ComputeSingleBlock<true, false, true, false>(localCurIdx, curkW * curhFactor, kernelOffset, curkW, curkH);
-        //         inputOffset += hFactor * tilingData_->wInDim;
-        //         kernelOffset += hFactor * tilingData_->wInDim;
-        //     }
-        // }
-
-        uint32_t ubBlockSize = platform::GetUbBlockSize();
-        int64_t ubAlignNum = ubBlockSize / sizeof(T1);
         int64_t curkwAlign = ops::CeilAlign(curkW, ubAlignNum);
-        int64_t dFactor = maxCount / (curkH * curkwAlign);
-        int64_t dLoops = (curkD + dFactor - 1) / dFactor;
-        int64_t dTail = curkD - (dLoops - 1) * dFactor;
-        for (int64_t dLoop = 0; dLoop < dLoops; dLoop++) {
-            int64_t curdFactor = dLoop == dLoops - 1 ? dTail : dFactor;
-            inputOffset = curInOffset + dLoop * tilingData_->hInDim * tilingData_->wInDim;
-            kernelOffset = curOriginIndex_ + dLoop * tilingData_->hInDim * tilingData_->wInDim;
-            CopyInTestCube(inputOffset, curkW, curkwAlign, curkH, curdFactor);
-            ComputeSingleBlock<true, false, true, false>(localCurIdx, curdFactor * curkH *curkwAlign, kernelOffset, curkwAlign, curkH);
+        if (curkH * curkwAlign <= maxCount) {
+            int64_t dFactor = maxCount / (curkH * curkwAlign);
+            int64_t dLoops = (curkD + dFactor - 1) / dFactor;
+            int64_t dTail = curkD - (dLoops - 1) * dFactor;
+            for (int64_t dLoop = 0; dLoop < dLoops; dLoop++) {
+                int64_t curdFactor = dLoop == dLoops - 1 ? dTail : dFactor;
+                inputOffset = curInOffset + dLoop * tilingData_->hInDim * tilingData_->wInDim;
+                kernelOffset = curOriginIndex_ + dLoop * tilingData_->hInDim * tilingData_->wInDim;
+                CopyInTestCube(inputOffset, curkW, curkwAlign, curkH, curdFactor);
+                ComputeSingleBlock<true, false, true, false>(localCurIdx, curdFactor * curkH *curkwAlign, kernelOffset, curkwAlign, curkH);
+            }
+        } else if (curkwAlign <= maxCount ) {
+            for (int64_t dLoop = 0; dLoop < curkD; dLoop++) {
+                inputOffset = curInOffset + dLoop * tilingData_->hInDim * tilingData_->wInDim;
+                kernelOffset = curOriginIndex_ + dLoop * tilingData_->hInDim * tilingData_->wInDim;
+                CopyInPlane(inputOffset, curkW, curkH);
+                ComputeSingleBlock<true, false, true, false>(localCurIdx, curkW * curkH, kernelOffset, curkW, curkH);
+            }
+        } else { // curkW很大， curkH=1
+            for (int64_t dLoop = 0; dLoop < curkD; dLoop++) {
+                for(int64_t hLoop = 0; hLoop < curkH; hLoop++) {
+                    inputOffset = curInOffset + dLoop * tilingData_->hInDim * tilingData_->wInDim + hLoop * tilingData_->wInDim;
+                    kernelOffset = curOriginIndex_ + dLoop * tilingData_->hInDim * tilingData_->wInDim + hLoop * tilingData_->wInDim;
+                    CopyInLine(inputOffset, curkW);
+                    ComputeSingleBlock<true, true, false, false>(localCurIdx, curkW, kernelOffset, curkW, curkH);
+                }
+            }
         }
-        
-
     } else if(curkW <= maxCount) {
-        // AscendC::PRINTF("=========WSUNMOON SPLIT DH");
         int64_t dLoops = curkD;
         int64_t hFactor = maxCount / curkW;
         int64_t hLoops = (curkH + hFactor - 1) / hFactor;
@@ -631,7 +603,6 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::SplitK
             }
         } 
     } else {
-        // AscendC::PRINTF("=========WSUNMOON SPLIT DHW");
         int64_t dLoops = curkD;
         int64_t hLoops = curkH;
         int64_t wFactor = maxCount;
