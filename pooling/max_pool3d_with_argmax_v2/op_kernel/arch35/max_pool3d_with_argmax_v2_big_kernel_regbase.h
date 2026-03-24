@@ -210,7 +210,7 @@ private:
     __aicore__ inline void CopyInLine(int64_t offset, int64_t blockLen);
     __aicore__ inline void CopyInPlane(int64_t offset, int64_t blockLen, int64_t blockCount);
     __aicore__ inline void CopyInCube(int64_t offset, int64_t blockLen, int64_t blockCount, int64_t loopCount);
-    __aicore__ inline void CopyInTestCube(int64_t offset, int64_t blockLen, int64_t blockCount, int64_t loopCount);
+    __aicore__ inline void CopyInTestCube(int64_t offset, int64_t blockLen, int64_t blockLenAlign, int64_t blockCount, int64_t loopCount);
     __aicore__ inline void CopyOut(int64_t curIdx);
     __aicore__ inline void NoSplitKernelProcess(int32_t localCurIdx, int64_t curkD, int64_t curkH, int64_t curkW, int64_t curInOffset,
                                                 int64_t maxCount);
@@ -486,17 +486,26 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CopyIn
 
 template <typename T1, typename TINDEX>
 __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CopyInTestCube(
-    int64_t offset, int64_t blockLen, int64_t blockCount, int64_t dFactor)
+    int64_t offset, int64_t blockLen, int64_t blockLenAlign, int64_t blockCount, int64_t dFactor)
 {
     // AscendC::PRINTF("wsunmoon blockLen: %ld, blockCount: %ld, dFactor: %ld", blockLen, blockCount, dFactor);
 
     LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
+    union {
+    T1 f;
+    uint32_t i;
+    } minValue;
+    if constexpr (IsSameType<T1, half>::value) {
+        minValue.i = FLOAT16_NEG_INF;
+    } else {
+        minValue.i = FLOAT32_NEG_INF;
+    }
 
     DataCopyPadExtParams<T1> padExtParams;
     padExtParams.isPad = true;
     padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 10;
-    padExtParams.paddingValue = 0;
+    padExtParams.rightPadding = blockLenAlign - blockLen;
+    padExtParams.paddingValue = minValue.f;
 
     DataCopyExtParams extParams;
     extParams.blockCount = blockCount;
@@ -504,11 +513,11 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CopyIn
     extParams.srcStride = (tilingData_->wInDim - blockLen) * sizeof(T1);
     extParams.dstStride = 0;
     for (int64_t d = 0; d < dFactor; d++){
-        DataCopyPad<T1, PaddingMode::Compact>(xLocal, xGm_[offset + d * tilingData_->hInDim * tilingData_->wInDim], extParams, padExtParams);
-        int64_t xLocalOffset = d*blockLen*blockCount;
-        // AscendC::PRINTF("wsunmoon xLocal(%ld): %f", d*blockLen*blockCount, xLocal(d*blockLen*blockCount));
-        inputQue_.EnQue(xLocal);
+        int64_t xLocalOffset = d*blockLenAlign*blockCount;
+        DataCopyPad<T1>(xLocal[xLocalOffset], xGm_[offset + d * tilingData_->hInDim * tilingData_->wInDim], extParams, padExtParams);
+        // AscendC::PRINTF("wsunmoon xLocal(%ld): %f", (d+1)*blockLenAlign*blockCount-1, xLocal((d+1)*blockLenAlign*blockCount-1));
     }
+    inputQue_.EnQue(xLocal);
 }
 
 template <typename T1, typename TINDEX>
@@ -544,7 +553,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::NoSpli
     if (curkD * curkH * curkW == 0) {
         return;
     }
-    CopyInTestCube(curInOffset, curkW, curkH, curkD);
+    // CopyInTestCube(curInOffset, curkW, curkH, curkD);
     ComputeSingleBlock<false, false, false, true>(localCurIdx, curkD * curkH * curkW, curOriginIndex_, curkW, curkH);
 }
 
@@ -574,20 +583,36 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::SplitK
         //     CopyInTestCube(inputOffset, curkW, curkH, curdFactor);
         //     ComputeSingleBlock<true, false, false, true>(localCurIdx, curdFactor * curkH * curkW, kernelOffset, curkW, curkH);           
         // }
-        int64_t dLoops = curkD;
-        int64_t hFactor = curkH;
-        int64_t hLoops = 1;
+        // int64_t dLoops = curkD;
+        // int64_t hFactor = curkH;
+        // int64_t hLoops = 1;
+        // for (int64_t dLoop = 0; dLoop < dLoops; dLoop++) {
+        //     inputOffset = curInOffset + dLoop * tilingData_->hInDim * tilingData_->wInDim;
+        //     kernelOffset = curOriginIndex_ + dLoop * tilingData_->hInDim * tilingData_->wInDim;
+        //     for (int64_t hLoop = 0; hLoop < hLoops; hLoop++) {
+        //         int32_t curhFactor = hFactor;
+        //         CopyInPlane(inputOffset, curkW, curhFactor);
+        //         ComputeSingleBlock<true, false, true, false>(localCurIdx, curkW * curhFactor, kernelOffset, curkW, curkH);
+        //         inputOffset += hFactor * tilingData_->wInDim;
+        //         kernelOffset += hFactor * tilingData_->wInDim;
+        //     }
+        // }
+
+        uint32_t ubBlockSize = platform::GetUbBlockSize();
+        int64_t ubAlignNum = ubBlockSize / sizeof(T1);
+        int64_t curkwAlign = ops::CeilAlign(curkW, ubAlignNum);
+        int64_t dFactor = maxCount / (curkH * curkwAlign);
+        int64_t dLoops = (curkD + dFactor - 1) / dFactor;
+        int64_t dTail = curkD - (dLoops - 1) * dFactor;
         for (int64_t dLoop = 0; dLoop < dLoops; dLoop++) {
+            int64_t curdFactor = dLoop == dLoops - 1 ? dTail : dFactor;
             inputOffset = curInOffset + dLoop * tilingData_->hInDim * tilingData_->wInDim;
             kernelOffset = curOriginIndex_ + dLoop * tilingData_->hInDim * tilingData_->wInDim;
-            for (int64_t hLoop = 0; hLoop < hLoops; hLoop++) {
-                int32_t curhFactor = hFactor;
-                CopyInPlane(inputOffset, curkW, curhFactor);
-                ComputeSingleBlock<true, false, true, false>(localCurIdx, curkW * curhFactor, kernelOffset, curkW, curkH);
-                inputOffset += hFactor * tilingData_->wInDim;
-                kernelOffset += hFactor * tilingData_->wInDim;
-            }
-        } 
+            CopyInTestCube(inputOffset, curkW, curkwAlign, curkH, curdFactor);
+            ComputeSingleBlock<true, false, true, false>(localCurIdx, curdFactor * curkH *curkwAlign, kernelOffset, curkwAlign, curkH);
+        }
+        
+
     } else if(curkW <= maxCount) {
         // AscendC::PRINTF("=========WSUNMOON SPLIT DH");
         int64_t dLoops = curkD;
