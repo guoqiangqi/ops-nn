@@ -1461,8 +1461,8 @@ bool Conv3DBackpropInputParseFunc(gert::TilingContext *context, optiling::OpType
                 OP_LOGE(context, "failed to get input output format"), return false);
     OP_CHECK_IF(!CalGroups(context, otherParams, runInfoV2), OP_LOGE(op_name, "Calc groups failed."), return false);
     OP_CHECK_IF(!CalPads(context, runInfoV2, opType, otherParams), OP_LOGE(op_name, "Calc pads failed."), return false);
-    OP_CHECK_IF(!CalRealG(context, runInfoV2, otherParams), OP_LOGE(op_name, "Calc real_g failed."), return false);
     OP_CHECK_IF(!CalModify(context, runInfoV2, otherParams), OP_LOGE(op_name, "Modify pad failed."), return false);
+    OP_CHECK_IF(!CalRealG(context, runInfoV2, otherParams), OP_LOGE(op_name, "Calc real_g failed."), return false);
     OP_CHECK_IF(!CalScale(context, runInfoV2, otherParams), OP_LOGE(op_name, "Sacle size too big, not support."), return false);
     return true;
 }
