@@ -174,7 +174,6 @@ public:
     }
 
     __aicore__ inline void ProcessMiddleDimBatchSizeMore() {
-        PRINTF("==========new new new======\n");
         int32_t targetParts = this->batchSize;
         uint32_t partSize = this->batchSize / targetParts;
         uint32_t extraBatch = this->batchSize % targetParts;
