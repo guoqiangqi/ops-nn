@@ -315,8 +315,8 @@ private:
                 }
                 DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(rowSize * colSize * sizeof(Q)), 0, 0, 0};
                 DataCopyPad(this->dstGm[dstOffset], srcLocalQ, dstCopyParams);
+                return;
             }
-            return;
         }
 
         // if (this->isColSmall) {
@@ -341,8 +341,8 @@ private:
         //         }
         //         DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(rowSize * colSize * sizeof(Q)), 0, 0, 0};
         //         DataCopyPad(this->dstGm[dstOffset], srcLocalQ, dstCopyParams);
+        //         return;
         //     }
-        //     return;
         // }
 
 
