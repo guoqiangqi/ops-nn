@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 接口功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicMxQuant算子则是在尾轴上按blocksize=32分组进行动态MX量化的算子。AddRmsNormDynamicMxQuant算子将RmsNorm前的Add算子和RmsNorm归一化输出给到的DynamicMxQuant算子融合起来，减少搬入搬出操作。 在输入尾轴axis上，根据每blocksize=32个数，计算出这组数对应的量化尺度mxscale，然后对这组数每一个除以mxscale，根据round_mode转换到对应的dst_type，得到量化结果y。在dst_type为FLOAT8_E4M3FN、FLOAT8_E5M2时，根据scale_alg的取值来指定计算mxscale的不同算法。
+- 算子功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicMxQuant算子则是在尾轴上按blocksize=32分组进行动态MX量化的算子。AddRmsNormDynamicMxQuant算子将RmsNorm前的Add算子和RmsNorm归一化输出给到的DynamicMxQuant算子融合起来，减少搬入搬出操作。 在输入尾轴axis上，根据每blocksize=32个数，计算出这组数对应的量化尺度mxscale，然后对这组数每一个除以mxscale，根据round_mode转换到对应的dst_type，得到量化结果y。在dst_type为FLOAT8_E4M3FN、FLOAT8_E5M2时，根据scale_alg的取值来指定计算mxscale的不同算法。
 - 计算公式：
 
   $$
@@ -87,42 +87,42 @@
     <tr>
       <td>x1</td>
       <td>输入</td>
-      <td><ul><li>表示标准化过程中的源数据张量，对应公式中的`x1`。</td></li></ul>
+      <td><ul><li>表示标准化过程中的源数据张量，对应公式中的x1。</td></li></ul>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x2</td>
       <td>输入</td>
-      <td><ul><li>表示标准化过程中的源数据张量，对应公式中的`x2`。shape和数据类型需要与x1一致。</td></li></ul>
+      <td><ul><li>表示标准化过程中的源数据张量，对应公式中的x2。shape和数据类型需要与x1一致。</td></li></ul>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>gamma</td>
       <td>输入</td>
-      <td><ul><li>表示标准化过程中的权重张量，对应公式中的`gamma`。shape需要与x1最后一维一致。</td></li></ul>
+      <td><ul><li>表示标准化过程中的权重张量，对应公式中的gamma。shape需要与x1最后一维一致。</td></li></ul>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>beta</td>
       <td>可选输入</td>
-      <td><ul><li>表示标准化过程中的偏置项，对应公式中的`beta`。shape必须与gamma一致。</td></li></ul>
+      <td><ul><li>表示标准化过程中的偏置项，对应公式中的beta。shape必须与gamma一致。</td></li></ul>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</li><li>默认值为1e-6。</li></ul></td>
+      <td><ul><li>表示添加到分母中的值，以确保数值稳定。对应公式中的epsilon。</li><li>默认值为1e-6。</li></ul></td>
       <td>FLOAT32</td>
       <td>-</td>
     </tr>
     <tr>
       <td>scale_alg</td>
       <td>可选属性</td>
-      <td><ul><li>表示mxscaleOut的计算方法，对应公式中的scaleAlg。</li><li>支持取值0和1，取值为0表示OCP实现，取值为1表示cuBLAS实现。当dstType为FLOAT4_E2M1/FLOAT4_E1M2时仅支持取值为0。</li><li>默认值为0。</li></ul></td>
+      <td><ul><li>表示mxscaleOut的计算方法，对应公式中的scaleAlg。</li><li>支持取值0和1，取值为0表示Open Compute Project(OCP)实现，取值为1表示cuBLAS实现。当dstType为FLOAT4_E2M1/FLOAT4_E1M2时仅支持取值为0。</li><li>默认值为0。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
     </tr>
@@ -143,7 +143,7 @@
     <tr>
       <td>output_rstd</td>
       <td>可选属性</td>
-      <td><ul><li>表示指定是否输出有效的rstdOut。</li><li>支持True和False。</li><li>默认值为False。</li><li>当outputRstd为False时，算子不写出rstdOut，返回shape[0]的空Tensor，此时rstdOut为无效占位输出。</li></ul></td>
+      <td><ul><li>表示指定是否输出有效的rstdOut。</li><li>支持True和False。</li><li>默认值为False。</li><li>当outputRstd为False时，rstdOut最终输出为空Tensor，此时rstdOut为无效占位输出。</li></ul></td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
@@ -157,7 +157,7 @@
     <tr>
       <td>x</td>
       <td>输出</td>
-      <td><ul><li>表示x1和x2的和，对应公式中的`x`。shape和数据类型与x1一致。</li></ul></td>
+      <td><ul><li>表示x1和x2的和，对应公式中的x。shape和数据类型与x1一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -171,7 +171,7 @@
     <tr>
       <td>rstd</td>
       <td>输出</td>
-      <td><ul><li>表示归一化后的标准差的倒数，对应公式中`Rms(x)`的倒数。</li><li>shape为与入参`x1`的shape前几维保持一致，前几维指`x1`的维度减去`gamma`的维度，表示不需要norm的维度。</li></ul></td>
+      <td><ul><li>表示归一化后的标准差的倒数，对应公式中Rms(x)的倒数。</li><li>当output_rstd为True时，shape与入参x1的shape前几维保持一致，前几维指x1的维度减去gamma的维度，表示不需要norm的维度。</li><li>当output_rstd为False时，rstd_out输出空Tensor。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -188,6 +188,11 @@
 - 当输出yOut的数据类型为FLOAT4_E2M1或FLOAT4_E1M2，x1尾轴的值必须为偶数。
 
 - 输入gamma、可选输入beta的数据类型只能和x1的数据类型保持一致或者为FLOAT32。
+
+- **边界值场景说明**
+  - 当输入是Inf时：1、输出yOut为0；2、输出xOut为Inf；3、输出mxscaleOut为255，偶数pad填充值为0；4、输出rstdOut为0。
+  - 当输入是NaN时：1、输出yOut为0；2、输出xOut为Nan；3、输出mxscaleOut为255，偶数pad填充值为0；4、输出rstdOut为NaN。
+
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |

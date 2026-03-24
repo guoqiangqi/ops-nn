@@ -129,7 +129,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
     <tr>
       <td>x1（aclTensor*）</td>
       <td>输入</td>
-      <td>表示标准化过程中的源数据张量。对应公式中的`x1`。</td>
+      <td>表示标准化过程中的源数据张量。对应公式中的x1。</td>
       <td><ul><li>不支持空Tensor。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -139,8 +139,8 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
     <tr>
       <td>x2（aclTensor*）</td>
       <td>输入</td>
-      <td>表示标准化过程中的源数据张量。对应公式中的`x2`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape和数据类型需要与`x1`保持一致。</li></ul></td>
+      <td>表示标准化过程中的源数据张量。对应公式中的x2。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape和数据类型需要与x1保持一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-7</td>
@@ -149,8 +149,8 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
     <tr>
       <td>gamma（aclTensor*）</td>
       <td>输入</td>
-      <td>表示标准化过程中的权重张量。对应公式中的`gamma`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape只能为一维，需要与`x1`最后一维维度匹配。</li></ul></td>
+      <td>表示标准化过程中的权重张量。对应公式中的gamma。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape只能为一维，需要与x1最后一维维度匹配。</li></ul></td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>1</td>
@@ -159,8 +159,8 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
     <tr>
       <td>beta（aclTensor*）</td>
       <td>输入</td>
-      <td>表示标准化过程中的偏置项。对应公式中的`beta`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>如果提供，shape和数据类型需要与`gamma`保持一致。</li></ul></td>
+      <td>表示标准化过程中的偏置项。对应公式中的beta。</td>
+      <td><ul><li>不支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>如果提供，shape和数据类型需要与gamma保持一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>1</td>
@@ -169,7 +169,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
     <tr>
       <td>epsilon（double）</td>
       <td>输入</td>
-      <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
+      <td>表示添加到分母中的值，以确保数值稳定。对应公式中的epsilon。</td>
       <td><ul><li>建议传入较小正数，如1e-6。</li></ul></td>
       <td>-</td>
       <td>-</td>
@@ -180,7 +180,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>scaleAlg（int64_t）</td>
       <td>输入</td>
       <td>表示mxscaleOut的计算方法，对应公式中的scaleAlg。</td>
-      <td><ul><li>支持取值0和1，取值为0表示OCP实现，取值为1表示cuBLAS实现。</li><li>当dstType为FLOAT4_E2M1/FLOAT4_E1M2时仅支持取值为0。</li><li>默认值为0。</li></ul></td>
+      <td><ul><li>支持取值0和1，取值为0表示Open Compute Project(OCP)实现，取值为1表示cuBLAS实现。</li><li>当dstType为FLOAT4_E2M1/FLOAT4_E1M2时仅支持取值为0。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -190,7 +190,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>roundMode（char*）</td>
       <td>输入</td>
       <td>表示数据转换的模式，对应公式中的round_mode。</td>
-      <td><ul><li>当dstType为40/41时，支持{"rint", "floor", "round"}。</li><li>当dstType为36/35时，仅支持{"rint"}。</li><li>默认值为"rint"模式。</li></ul></td>
+      <td><ul><li>当dstType为40/41时，支持{"rint", "floor", "round"}。</li><li>当dstType为36/35时，仅支持{"rint"}。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -200,7 +200,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>dstType（int64_t）</td>
       <td>输入</td>
       <td>表示指定数据转换后yOut的类型，对应公式中的DType。</td>
-      <td><ul><li>输入范围为{35, 36, 40, 41}，分别对应{35:FLOAT8_E5M2, 36:FLOAT8_E4M3FN, 40:FLOAT4_E2M1, 41:FLOAT4_E1M2}。</li><li>默认值为40。</li></ul></td>
+      <td><ul><li>输入范围为{35, 36, 40, 41}，分别对应{35:FLOAT8_E5M2, 36:FLOAT8_E4M3FN, 40:FLOAT4_E2M1, 41:FLOAT4_E1M2}。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -210,7 +210,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>outputRstd（bool）</td>
       <td>输入</td>
       <td>表示指定是否输出有效的rstdOut。</td>
-      <td><ul><li>支持True和False。</li><li>默认值为False。</li><li>当outputRstd为False时，算子不写出rstdOut，返回shape[0]的空Tensor，此时rstdOut为无效占位输出。</li></ul></td>
+      <td><ul><li>支持True和False。</li><li>当outputRstd为False时，rstdOut最终输出为空Tensor，此时rstdOut为无效占位输出。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -220,7 +220,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>yOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示归一化并量化后的结果，对应公式中的Pi和di。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape需要与输入`x1`一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape需要与输入x1一致。</li></ul></td>
       <td>FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
       <td>1-7</td>
@@ -229,8 +229,8 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
     <tr>
       <td>xOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示x1和x2的和，对应公式中的`x`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape和数据类型需要与输入`x1`一致。</li></ul></td>
+      <td>表示x1和x2的和，对应公式中的x。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape和数据类型需要与输入x1一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-7</td>
@@ -240,7 +240,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>mxscaleOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示每个分组对应的量化尺度，对应公式中的mxscale和Sb。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape在尾轴上为x对应值除以blocksize=32向上取整，并对其进行偶数pad，pad填充值为0，具体计算过程见约束说明。其余维度与入参`x1`的shape前几维保持一致，前几维指`x1`的维度减去`gamma`的维度，表示不需要norm的维度。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape在尾轴上为x对应值除以blocksize=32向上取整，并对其进行偶数pad，pad填充值为0，具体计算过程见约束说明。其余维度与入参x1的shape前几维保持一致，前几维指x1的维度减去gamma的维度，表示不需要norm的维度。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>2-8</td>
@@ -249,8 +249,8 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
     <tr>
       <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示归一化后的标准差的倒数。对应公式中`Rms(x)`的倒数。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape与入参`x1`的shape前几维保持一致，前几维指`x1`的维度减去`gamma`的维度，表示不需要norm的维度。</li></ul></td>
+      <td>表示归一化后的标准差的倒数。对应公式中Rms(x)的倒数。</td>
+      <td><ul><li>支持空Tensor。</li><li>当outputRstd为True时，shape与入参x1的shape前几维保持一致，前几维指x1的维度减去gamma的维度，表示不需要norm的维度。</li><li>当outputRstd为False时，rstdOut输出空Tensor。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-7</td>
@@ -301,7 +301,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
+      <td>传入的x1、x2、gamma、yOut、xOut、mxscaleOut和rstdOut是空指针。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
@@ -313,7 +313,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td rowspan="2">561002</td>
     </tr>
     <tr>
-      <td>输入和输出的不符合上述参数说明内的要求。</td>
+      <td>输入和输出。</td>
     </tr>
   </tbody></table>
 
@@ -358,7 +358,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码。（具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)）
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
