@@ -301,30 +301,16 @@ private:
     }
 
     __aicore__ inline void DoTranspose(uint32_t rowSize, uint32_t colSize) {
-        if (this->isRowSmall) {
-            auto rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
-            auto multiple = BASE_TILE_SIZE / rowSizeAligned;
-            if (colSize == BASE_TILE_SIZE * multiple) {
-                Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);
-                PipeBarrier<PIPE_V>();
-                Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);
-                return;
-            }
-        }
-        if (this->isColSmall) {
-            auto colSizeAligned = (colSize + 32 - 1) / 32 * 32;
-            auto multiple = BASE_TILE_SIZE / colSizeAligned;
-            if (rowSize == BASE_TILE_SIZE * multiple) {
-                Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);
-                PipeBarrier<PIPE_V>();
-                Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);
-                return;
-            }
+        if (this->CanUseGatherTranspose(rowSize, colSize)) {
+            uint32_t totalSize = rowSize * colSize;
+            Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, totalSize / 2);
+            PipeBarrier<PIPE_V>();
+            Gather(this->dstUbLocal[totalSize / 2], this->srcUbLocal, this->gatherIndicesLocal[totalSize / 2], 0, totalSize / 2);
+            return;
         }
 
-
-        auto rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
-        auto colSizeAligned = (colSize + 32 - 1) / 32 * 32;
+        uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
+        uint32_t colSizeAligned = (colSize + 32 - 1) / 32 * 32;
         if constexpr (std::is_same<U, float>::value || std::is_same<U, int32_t>::value) {
             LocalTensor<float> dstUbLocal = this->dstUbLocal.template ReinterpretCast<float>();
             LocalTensor<float> srcUbLocal = this->srcUbLocal.template ReinterpretCast<float>();
@@ -334,6 +320,20 @@ private:
             LocalTensor<half> srcUbLocal = this->srcUbLocal.template ReinterpretCast<half>();
             TransposeHalf(dstUbLocal, srcUbLocal, rowSizeAligned, colSizeAligned);
         }
+    }
+
+    __aicore__ inline bool CanUseGatherTranspose(uint32_t rowSize, uint32_t colSize) {
+        if (this->isRowSmall) {
+            uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
+            uint32_t multiple = BASE_TILE_SIZE / rowSizeAligned;
+            return colSize == BASE_TILE_SIZE * multiple;
+        }
+        if (this->isColSmall) {
+            uint32_t colSizeAligned = (colSize + 32 - 1) / 32 * 32;
+            uint32_t multiple = BASE_TILE_SIZE / colSizeAligned;
+            return rowSize == BASE_TILE_SIZE * multiple;
+        }
+        return false;
     }
 
     __aicore__ inline void ReadTransposeOffset() {
