@@ -40,7 +40,8 @@ constexpr int64_t MIN_UB_FOR_INDICES = 8*1024; // 8K;
 bool IndexPutWithSortV2SIMDTiling::IsCapable()
 {
     OP_LOGI(context_->GetNodeName(), "IndexPutWithSortV2SIMDTiling IsCapable isContinous_: %ld, nonIndexedDimSize_: %ld", static_cast<int64_t>(isContinous_), nonIndexedDimSize_);
-    return isContinous_ && (nonIndexedDimSize_ * GetInputDtypeSize(xDataType_) > SPLIT_LIMIT);
+    isContinous_ = (isContinous_ && (indexed0_ == 1));
+    return isContinous_ && (nonIndexedDimSize_ * ge::GetSizeByDataType(xDataType_) > SPLIT_LIMIT);
 }
 
 
@@ -52,7 +53,7 @@ uint64_t IndexPutWithSortV2SIMDTiling::GetTilingKey() const
 ge::graphStatus IndexPutWithSortV2SIMDTiling::PostTiling()
 {
     context_->SetBlockDim(rowUseCoreNum_ * colUseCoreNum_);
-    context_->SetLocalMemorySize(maxUbSize_ - DCACHE_SIZE);
+    context_->SetScheduleMode(1);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
@@ -83,9 +84,6 @@ void IndexPutWithSortV2SIMDTiling::SetTilingData()
 
     tilingData->indicesFactor = indicesFactor_;
     tilingData->ubFactor = ubFactor_;
-    tilingData->ubTailFactor = ubTailFactor_;
-    
-    tilingData->colLoop = colLoop_;
     tilingData->rowBlockFactor = rowBlockFactor_;
     tilingData->rowUseCoreNum = rowUseCoreNum_;
     tilingData->rowTailBlockFactor = rowTailBlockFactor_;
@@ -94,35 +92,8 @@ void IndexPutWithSortV2SIMDTiling::SetTilingData()
     tilingData->colTailBlockFactor = colTailBlockFactor_;
 }
 
-int64_t IndexPutWithSortV2SIMDTiling::GetInputDtypeSize(ge::DataType dtype){
-    switch (dtype) {
-        case ge::DT_INT64:
-            return B8_SIZE;
-            break;
-
-        case ge::DT_INT32:
-        case ge::DT_FLOAT:
-            return B4_SIZE;
-            break;
-        case ge::DT_FLOAT16:
-        case ge::DT_BF16:
-            return B2_SIZE;
-            break;
-        case ge::DT_INT8:
-        case ge::DT_UINT8:
-        case ge::DT_BOOL:
-            return B1_SIZE;
-            break;
-        default:
-            return B1_SIZE;
-            break;
-    }
-}
-
-ge::graphStatus IndexPutWithSortV2SIMDTiling::DoOpTiling()
+void IndexPutWithSortV2SIMDTiling::DoBlockTiling()
 {
-    OP_LOGI(context_->GetNodeName(), "IndexPutWithSortV2SIMDTiling DoOpTiling");
-
     rowBlockFactor_ = Ops::Base::CeilDiv(indexedDimSize_, aivCoreNum_);
     rowUseCoreNum_ = Ops::Base::CeilDiv(indexedDimSize_, rowBlockFactor_);
     rowTailBlockFactor_ = indexedDimSize_ - (rowUseCoreNum_ - 1) * rowBlockFactor_;
@@ -132,17 +103,20 @@ ge::graphStatus IndexPutWithSortV2SIMDTiling::DoOpTiling()
     if (rowUseCoreNum_ < aivCoreNum_ / B2_SIZE) {
         int64_t tmpColBlockNum = aivCoreNum_ / rowUseCoreNum_;
         colBlockFactor_ = Ops::Base::CeilDiv(nonIndexedDimSize_, tmpColBlockNum);
-        colBlockFactor_ = Ops::Base::CeilAlign(colBlockFactor_, COL_ALING);
+        colBlockFactor_ = Ops::Base::CeilAlign(colBlockFactor_, COL_ALING / ge::GetSizeByDataType(xDataType_));
         colUseCoreNum_ = Ops::Base::CeilDiv(nonIndexedDimSize_, colBlockFactor_);
         colTailBlockFactor_ = nonIndexedDimSize_ - (colUseCoreNum_ - 1) * colBlockFactor_;
     }
+}
 
+void IndexPutWithSortV2SIMDTiling::DoUbTiling()
+{
+    auto xTypeSize = ge::GetSizeByDataType(xDataType_);
     int64_t availableUb = Ops::Base::FloorAlign(maxUbSize_ / B2_SIZE, static_cast<uint64_t>(UB_BLOCK));  // double buff
-    auto xTypeSize = GetInputDtypeSize(xDataType_);
     inOutUb_ = Ops::Base::CeilAlign(colBlockFactor_ * xTypeSize, UB_BLOCK);   // 一行输入/输出
     xCastDtypeSize_ = xTypeSize;
     int64_t resUb = availableUb - (inOutUb_ * B2_SIZE); // input + output
-    if (xTypeSize == B2_SIZE && accumulate_) {
+    if ((xDataType_ == ge::DT_FLOAT16 || xDataType_ == ge::DT_BF16) && accumulate_) {
         isCast_ = true;
         xCastDtypeSize_ = B4_SIZE;
         int64_t castUb = inOutUb_ * (B4_SIZE / xTypeSize);
@@ -151,21 +125,23 @@ ge::graphStatus IndexPutWithSortV2SIMDTiling::DoOpTiling()
     
     if (resUb >= MIN_UB_FOR_INDICES) {
         indicesFactor_ = Ops::Base::FloorAlign(resUb / static_cast<int64_t>(B2_SIZE), UB_BLOCK) / indicesTypeSize_;     // indices + pos    100   98
-        ubFactor_ = Ops::Base::CeilAlign(nonIndexedDimSize_ * xCastDtypeSize_, UB_BLOCK) / xCastDtypeSize_; 
-        colLoop_ = 1;
-        ubTailFactor_ = nonIndexedDimSize_;
+        ubFactor_ = Ops::Base::CeilAlign(colBlockFactor_ * xCastDtypeSize_, UB_BLOCK) / xCastDtypeSize_; 
     } else {
         indicesFactor_ = MIN_UB_FOR_INDICES / B2_SIZE / indicesTypeSize_;
         ubFactor_ = Ops::Base::FloorAlign((availableUb - MIN_UB_FOR_INDICES) / static_cast<int64_t>(B2_SIZE), UB_BLOCK) / xCastDtypeSize_; 
-        colLoop_ = (nonIndexedDimSize_ + ubFactor_ - 1 ) / ubFactor_;
-        ubTailFactor_ = nonIndexedDimSize_ - (colLoop_ - 1) * ubFactor_;
     }
+}
 
+ge::graphStatus IndexPutWithSortV2SIMDTiling::DoOpTiling()
+{
+    OP_LOGI(context_->GetNodeName(), "IndexPutWithSortV2SIMDTiling DoOpTiling");
+    DoBlockTiling();
+    DoUbTiling();
     SetTilingData();
     LogTilingResult();
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(IndexPutWithSortV2, IndexPutWithSortV2SIMDTiling, 0);
+REGISTER_OPS_TILING_TEMPLATE(IndexPutWithSortV2, IndexPutWithSortV2SIMDTiling, 10);
 
 }  // namespace optiling

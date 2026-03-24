@@ -156,7 +156,7 @@ bool IndexPutWithSortV2Tiling::IsIndexedContinous(const int64_t* arr, int64_t si
 ge::graphStatus IndexPutWithSortV2Tiling::GetShapeAttrsInfo()
 {
     if (context_ == nullptr) {
-        OP_LOGE(context_->GetNodeName(), "Tiling context is null");
+        OP_LOGE("IndexPutWithSortV2", "Tiling context is null");
         return ge::GRAPH_FAILED;
     }
 
@@ -173,6 +173,7 @@ ge::graphStatus IndexPutWithSortV2Tiling::GetShapeAttrsInfo()
         indexedSizes_[i] = indexedSizesPtr->GetData()[i];
     }
     isContinous_ = IsIndexedContinous(indexedSizes_, indexedSizesDimNum);
+    indexed0_ = indexedSizes_[0];
     accumulate_ = *attrs->GetBool(1);
 
     for (size_t i = 0; i < selfDimNum_; i++) { // 注意之前要校验selfDimNum_和 indexedSizesDimNum一致
@@ -405,7 +406,7 @@ ge::graphStatus IndexPutWithSortV2Tiling::DoOpTiling()
     return result;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(IndexPutWithSortV2, IndexPutWithSortV2Tiling, 10);
+REGISTER_OPS_TILING_TEMPLATE(IndexPutWithSortV2, IndexPutWithSortV2Tiling, 100);
 
 ge::graphStatus Tiling4IndexPutWithSortV2(gert::TilingContext* context)
 {

@@ -43,8 +43,6 @@ protected:
 
     int64_t indicesFactor_ = 0;
     int64_t ubFactor_ = 0;
-    int64_t ubTailFactor_ = 0;
-    int64_t colLoop_ = 0;
     int64_t rowBlockFactor_ = 1;
     int64_t rowUseCoreNum_ = 1;
     int64_t rowTailBlockFactor_ = 1;
@@ -54,6 +52,8 @@ protected:
     int64_t GetInputDtypeSize(ge::DataType dtype);
     void SetTilingData();
     void LogTilingResult();
+    void DoBlockTiling();
+    void DoUbTiling();
 };
 }  // namespace optiling
 #endif  // OPS_BUILD_IN_OP_TILING_RUNTIME_INDEX_PUT_WITH_SORT_V2_H
