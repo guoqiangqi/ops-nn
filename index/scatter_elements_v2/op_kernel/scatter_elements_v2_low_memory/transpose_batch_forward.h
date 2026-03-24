@@ -422,7 +422,7 @@ private:
         PIPE_MTE2_S();
         
         if (GetBlockIdx() == 0) {
-            PRINTF("\n")
+            PRINTF("\n");
             PRINTF("\n");
             PRINTF("===========================================\n");
         
