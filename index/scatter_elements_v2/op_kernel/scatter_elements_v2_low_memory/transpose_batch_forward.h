@@ -67,10 +67,6 @@ public:
         if (this->rows <= 128) {
             this->ReadTransposeOffset();
             this->isRowSmall = true;
-
-            if (GetBlockIdx() == 0) {
-                PRINTF("============== isRowSetSmall ============\n");
-            }
         } else if (this->cols <= 128) {
             this->ReadTransposeOffset();
             this->isColSmall = true;
@@ -213,31 +209,34 @@ private:
     }
 
     __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize) {
-        if (this->isRowSmall) {
-            auto rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
-            auto multiple = BASE_TILE_SIZE / rowSizeAligned;
-            if (colSize == BASE_TILE_SIZE * multiple) {
-                DataCopyExtParams copyParams{1, static_cast<uint32_t>(rowSize * colSize * sizeof(T)), 0, 0, 0};
-                DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+        // if (this->isRowSmall) {
+        //     auto rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
+        //     auto multiple = BASE_TILE_SIZE / rowSizeAligned;
+        //     if (colSize == BASE_TILE_SIZE * multiple) {
+        //         DataCopyExtParams copyParams{1, static_cast<uint32_t>(rowSize * colSize * sizeof(T)), 0, 0, 0};
+        //         DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
 
-                if constexpr (std::is_same<T, U>::value) {
-                    DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
-                } else {
-                    auto srcUbLocalT = std::is_same<T, int64_t>::value ? 
-                        this->srcUbLocal.template ReinterpretCast<T>() : // int64->int32时需要借用this->dstUbLocal的空间
-                        this->srcUbLocal.template ReinterpretCast<T>()[CACHE_CAPACITY];
-                    DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
-                    PIPE_MTE2_S();
-                    if constexpr (std::is_same<T, bool>::value) {
-                        Cast(this->srcUbLocal, srcUbLocalT.template ReinterpretCast<uint8_t>(), RoundMode::CAST_NONE, rowSize * colSize);
-                    } else {
-                        Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, rowSize * colSize);
-                    }
-                    PIPE_V_S();
-                }
-                return;
-            }
-        }
+        //         if constexpr (std::is_same<T, U>::value) {
+        //             DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
+        //         } else {
+        //             auto srcUbLocalT = std::is_same<T, int64_t>::value ? 
+        //                 this->srcUbLocal.template ReinterpretCast<T>() : // int64->int32时需要借用this->dstUbLocal的空间
+        //                 this->srcUbLocal.template ReinterpretCast<T>()[CACHE_CAPACITY];
+        //             DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
+        //             PIPE_MTE2_S();
+        //             if constexpr (std::is_same<T, bool>::value) {
+        //                 Cast(this->srcUbLocal, srcUbLocalT.template ReinterpretCast<uint8_t>(), RoundMode::CAST_NONE, rowSize * colSize);
+        //             } else {
+        //                 Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, rowSize * colSize);
+        //             }
+        //             PIPE_V_S();
+        //         }
+        //         return;
+        //     } else {
+        //         PRINTF("========== LocadDataToUBcolsSize 非整块 ============\n");
+        //         PRINTF("rowSize: %u, colSize: %u, rowSizeAligned: %u, multiple: %u\n", rowSize, colSize, rowSizeAligned, multiple);
+        //     }
+        // }
 
         // if (this->isColSmall) {
         //     auto colSizeAligned = (colSize + 32 - 1) / 32 * 32;
@@ -386,33 +385,9 @@ private:
             auto rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
             auto multiple = BASE_TILE_SIZE / rowSizeAligned;
             if (colSize == BASE_TILE_SIZE * multiple) {
-                
-                if (GetBlockIdx() == 0) {
-                    PRINTF("============== before ============\n");
-                    for (uint32_t i = 0; i < rowSize; i++) {
-                        for (uint32_t j = 0; j < colSize; j++) {
-                            PRINTF("%f ", this->srcUbLocal.GetValue(i * colSize + j));
-                        }
-                        PRINTF("\n");
-                    }
-                }
-
                 Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);
                 PipeBarrier<PIPE_V>();
                 Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);
-
-                PIPE_V_S();
-
-                if (GetBlockIdx() == 0) {
-                    PRINTF("============== after ============\n");
-                    for (uint32_t i = 0; i < colSize; i++) {
-                        for (uint32_t j = 0; j < rowSize; j++) {
-                            PRINTF("%f ", this->dstUbLocal.GetValue(i * rowSize + j));
-                        }
-                        PRINTF("\n");
-                    }
-                }
-
                 return;
             } else {
                 PRINTF("========== colsSize 非整块 ============\n");
