@@ -11,17 +11,6 @@
 /*!
  * \file test_aclnn_quant_matmul_v5_perblock.cpp
  * \brief Test case for perblock quantization matmul
- *
- * Perblock Tiling Constraints (from quant_batch_matmul_v4_perblock_tiling.cpp):
- * - groupSizeK = 128, groupSizeN = 128
- * - transposeX1 = false, transposeX2 = true
- * - x1 dtype = INT8, x2 dtype = INT8
- * - x1Scale dtype = FLOAT, x2Scale dtype = FLOAT
- * - bias dtype = FLOAT, output dtype = BF16
- * - N % baseN == 0 (baseN = 256)
- * - x1Scale shape = [M, CeilDiv(K, groupSizeK)]
- * - x2Scale shape = [CeilDiv(N, groupSizeN), CeilDiv(K, groupSizeK)] (transposed)
- * - bias shape = [N]
  */
 
 #include <iostream>
@@ -222,7 +211,6 @@ int AclnnQuantMatmulV5PerblockTest(int32_t deviceId, aclrtStream& stream)
     LOG_PRINT("  x1ScaleShape=[%ld, %ld], x2ScaleShape=[%ld, %ld]\n", x1ScaleShape[0], x1ScaleShape[1], x2ScaleShape[0], x2ScaleShape[1]);
     LOG_PRINT("  biasShape=[%ld], outShape=[%ld, %ld]\n", biasShape[0], outShape[0], outShape[1]);
     LOG_PRINT("  transposeX1=%d, transposeX2=%d, groupSize=0x%lx\n", transposeX1, transposeX2, groupSize);
-    LOG_PRINT("This test verifies the fix for F-003: B matrix L1 sync event ID error\n");
 
     ret = aclnnQuantMatmulV5GetWorkspaceSize(
         x1, x2, x1Scale, x2Scale, nullptr, nullptr, nullptr, bias, nullptr, transposeX1, transposeX2, groupSize, out,
