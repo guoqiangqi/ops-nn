@@ -211,8 +211,8 @@ aclnnStatus ComputeAddRmsNorm(
 
 
 aclnnStatus aclnnAddRmsNormGetWorkspaceSize(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, double epsilon, aclTensor* yOut,
-    aclTensor* rstdOut, aclTensor* xOut, uint64_t* workspaceSize, aclOpExecutor** executor)
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, double epsilon, const aclTensor* yOut,
+    const aclTensor* rstdOut, const aclTensor* xOut, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_LOGD("Enter aclnnAddRmsNormGetWorkspaceSize.");
     L2_DFX_PHASE_1(aclnnAddRmsNorm, DFX_IN(x1, x2, gamma, epsilon), DFX_OUT(yOut, rstdOut, xOut));
