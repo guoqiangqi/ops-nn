@@ -148,10 +148,10 @@ static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2,
     auto allowedPermX1 = ((*permX1)[0] == 1 && (*permX1)[1] == 0 && (*permX1)[2] == 2); // 1 0 2
     auto allowedPermX2 = ((*permX2)[0] == 0 && (*permX2)[1] == 1 && (*permX2)[2] == 2); // 0 1 2
     auto allowedPermY = ((*permY)[0] == 1 && (*permY)[1] == 0 && (*permY)[2] == 2);     // 1 0 2
-    string permX2ErrorInfo ="the perm of x2 for DAV_3510 should be [0, 1, 2]."
+    string permX2ErrorInfo ="[0, 1, 2].";
     if (isMxFp) {
         allowedPermX2 = allowedPermX2 || ((*permX2)[0] == 0 && (*permX2)[1] == 2 && (*permX2)[2] == 1);
-        permX2ErrorInfo = "the perm of x2 for DAV_3510 should be [0, 1, 2] or [0, 2, 1].";
+        permX2ErrorInfo = "[0, 1, 2] or [0, 2, 1].";
     } 
 
     if (!allowedPermX1) {
@@ -159,7 +159,7 @@ static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2,
         return false;
     }
     if (!allowedPermX2) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, permX2ErrorInfo);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 for DAV_3510 should be %s", permX2ErrorInfo);
         return false;
     }
     if (!allowedPermY) {
@@ -217,12 +217,12 @@ static inline bool validGroupSize(uint64_t groupSizeM, uint64_t groupSizeN, uint
            groupSizeK == SUPPORTED_GROUP_SIZE;
 }
 
-static inline bool InferGroupSize(int64_t& groupSize)
+static inline bool InferGroupSize(int64_t& groupSize, bool isMxFp)
 {
     uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
     uint64_t groupSizeN = (static_cast<uint64_t>(groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
     uint64_t groupSizeM = (static_cast<uint64_t>(groupSize) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
-    if (!validGroupSize(groupSizeM, groupSizeN, groupSizeK)) {
+    if (isMxFp && !validGroupSize(groupSizeM, groupSizeN, groupSizeK)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "The valid groupSizeM and groupSizeN must be 0 or 1,the valid groupSizeK must be 32.", groupSizeM,
                 groupSizeN);
@@ -273,7 +273,7 @@ inline static aclnnStatus CheckParams(
     CHECK_RET(CheckShapeValid(x1, x2, x1Scale, x2Scale, permX1, permX2, isMxFp), ACLNN_ERR_PARAM_INVALID);
 
     // MxFp8场景groupSize判断
-    CHECK_RET((isMxFp && !InferGroupSize(groupSize)), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(InferGroupSize(groupSize, isMxFp), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
