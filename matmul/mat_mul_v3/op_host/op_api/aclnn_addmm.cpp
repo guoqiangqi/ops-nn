@@ -706,7 +706,7 @@ aclnnStatus aclnnAddmmGetWorkspaceSize(
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 空tensor处理
-    if (self->IsEmpty() || CheckMulResIsEmpty(mat1, mat2) || true) {
+    if (self->IsEmpty() || CheckMulResIsEmpty(mat1, mat2)) {
         // 如果self是空tensor，返回空tensor。如果mat1 a*b 和mat2 b*c是空tensor，a*c也是空tensor，返回空tensor
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
