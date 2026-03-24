@@ -113,7 +113,7 @@ __aicore__ inline void KernelSoftplus<TYPE_X>::CopyOut(int32_t progress)
 template <typename TYPE_X>
 __aicore__ inline void KernelSoftplus<TYPE_X>::Compute(int32_t progress)
 {
-    if (std::is_same_v<TYPE_X, float>) {
+    if constexpr (std::is_same_v<TYPE_X, float>) {
         //float32
         AscendC::LocalTensor<float> xLocal = inQueueX.DeQue<float>();
         AscendC::LocalTensor<float> yLocal = outQueueY.AllocTensor<float>();
