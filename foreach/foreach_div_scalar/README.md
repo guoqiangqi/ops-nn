@@ -1,84 +1,97 @@
-# ForeachDivScalar
+# ForeachDivScalar 算子
 
-## 产品支持情况
+基于 Ascend C 框架开发的自定义算子，实现张量列表（TensorList）中每个张量逐元素除以同一标量值。
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
-|  <term>Kirin X90 处理器系列产品</term> | √ |
-|  <term>Kirin 9030 处理器系列产品</term> | √ |
+## 算子功能
 
+$$y_i = \frac{x_i}{\text{scalar}} \quad (i = 0, 1, \ldots, n-1)$$
 
-## 功能说明
+- **输入 x**：TensorList，支持 FLOAT32 / FLOAT16 / BFLOAT16，ND 格式，1~8 维
+- **输入 scalar**：单元素张量，支持 FLOAT32 / FLOAT16 / DOUBLE
+- **输出 y**：TensorList，dtype 和 shape 与 x 一致
 
-- 算子功能：计算张量列表x除以张量scalar。
+## 支持平台
 
-- 计算公式：
+- 芯片：Ascend910B（910B1/910B2/910B3/910B4）
+- 架构：arch32 / DAV_2201
+- CANN：9.0.0
 
-  $$
-  x = [{x_0}, {x_1}, ... {x_{n-1}}]\\
-  y = [{y_0}, {y_1}, ... {y_{n-1}}]\\
-  $$
+## ACLNN 接口
 
-  $$
-  {\rm y}_i = \frac{x_i}{{\rm scalar}} (i=0,1,...n-1)
-  $$
+```cpp
+aclnnStatus aclnnForeachDivScalarGetWorkspaceSize(
+    const aclTensorList* x, const aclTensor* scalar,
+    aclTensorList* y, uint64_t* workspaceSize, aclOpExecutor** executor);
 
-## 参数说明
+aclnnStatus aclnnForeachDivScalar(
+    void* workspace, uint64_t workspaceSize,
+    aclOpExecutor* executor, aclrtStream stream);
+```
 
-<table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
-  <col style="width: 170px">
-  <col style="width: 170px">
-  <col style="width: 352px">
-  <col style="width: 213px">
-  <col style="width: 100px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>参数名</th>
-      <th>输入/输出/属性</th>
-      <th>描述</th>
-      <th>数据类型</th>
-      <th>数据格式</th>
-    </tr></thead>
-  <tbody>
-    <tr>
-      <td>x</td>
-      <td>输入</td>
-      <td>表示除法运算的第一个输入张量列表，对应公式中的`x`。该参数中所有Tensor的数据类型保持一致。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
-    </tr>
-    <tr>
-      <td>scalar</td>
-      <td>输入</td>
-      <td>表示除法运算的第二个输入张量，对应公式中的`scalar`。元素个数为1。数据类型与入参`x`的数据类型具有一定对应关系：当`x`的数据类型为FLOAT32、FLOAT16时，数据类型与`x`的数据类型保持一致或者DOUBLE；当`x`的数据类型为BFLOAT16时，数据类型支持FLOAT32、DOUBLE。</td>
-      <td>FLOAT32、FLOAT16、DOUBLE</td>
-      <td>ND</td>
-    </tr>
-    <tr>
-      <td>y</td>
-      <td>输出</td>
-      <td>表示张量x除以张量scalar的输出张量列表，对应公式中的`y`。数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。该参数中所有Tensor的数据类型保持一致。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
-    </tr>
-  </tbody></table>
+## 目录结构
 
-- Kirin X90/Kirin 9030处理器系列产品：x和y的数据类型不支持BFLOAT16。
-## 约束说明
+```
+ops/foreach_div_scalar/
+├── op_kernel/                      # Kernel 实现
+│   ├── foreach_div_scalar_arch32.cpp   # 核函数入口
+│   └── arch32/
+│       ├── foreach_div_scalar.h            # 核心算子逻辑
+│       ├── foreach_div_scalar_tiling_data.h # TilingData 结构
+│       └── foreach_div_scalar_tiling_key.h  # TilingKey 定义
+├── op_host/                        # Host 侧逻辑
+│   ├── foreach_div_scalar_def.cpp          # 算子定义
+│   ├── foreach_div_scalar_infershape.cpp   # 形状推导
+│   └── arch32/
+│       └── foreach_div_scalar_tiling.cpp   # Tiling 实现
+├── tests/
+│   ├── ut/                         # 单元测试（27 用例）
+│   └── st/                         # 系统测试（49 用例）
+├── docs/                           # 文档
+│   ├── DEVELOPMENT_LOG.md          # 开发日志
+│   ├── REQUIREMENT_ANALYSIS.md     # 需求分析
+│   ├── DETAILED_DESIGN.md          # 详细设计
+│   ├── foreach_div_scalar_TEST_DESIGN.md  # 测试设计
+│   ├── STAGE3_ACCEPTANCE_REPORT.md # 精度验收报告
+│   ├── PERFORMANCE_REPORT.md       # 性能验收报告
+│   └── CODE_REVIEW_REPORT.md       # 代码检视报告
+└── build.sh                        # 编译脚本
+```
 
-无
+## 编译与安装
 
-## 调用说明
+```bash
+# 编译算子包
+bash build.sh --pkg --soc=ascend910b -j8
 
-| 调用方式   | 样例代码           | 说明                                         |
-| ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_foreach_div_scalar](examples/test_aclnn_foreach_div_scalar.cpp) | 通过[aclnnForeachDivScalar](docs/aclnnForeachDivScalar.md)接口方式调用ForeachDivScalar算子。 |
-| aclnn接口  | [test_aclnn_foreach_div_scalar_v2](examples/test_aclnn_foreach_div_scalar_v2.cpp) | 通过[aclnnForeachDivScalarV2](docs/aclnnForeachDivScalarV2.md)接口方式调用ForeachDivScalar算子。 |
-| 图模式 | -  | 通过[算子IR](op_graph/foreach_div_scalar_proto.h)构图方式调用ForeachDivScalar算子。         |
+# 安装算子包
+bash build/custom_opp_ubuntu_aarch64.run --quiet
+```
+
+## 测试
+
+```bash
+# UT 测试
+bash tests/ut/run.sh
+
+# ST 测试（真实 NPU）
+bash tests/st/run.sh --real
+
+# ST 测试（Mock 模式，无需 NPU）
+bash tests/st/run.sh --mock
+```
+
+## 精度标准
+
+| 数据类型 | 相对误差 | 绝对误差 |
+|---------|---------|---------|
+| FLOAT32 | < 1e-4 | < 1e-4 |
+| FLOAT16 | < 1e-3 | < 1e-3 |
+| BFLOAT16 | < 4e-3 | < 4e-3 |
+
+## 关键设计
+
+- **多核并行**：按 tensor 粒度分核（避免非对齐 DMA），核数动态调整
+- **UB 分块**：三段式流水线（CopyIn/Compute/CopyOut），充分利用 UB 缓存
+- **除法优化**：使用 `Muls(x, 1/scalar)` 替代逐元素除法
+- **bf16 精度保护**：Cast→fp32 计算→Cast 回 bf16
+- **scalar 读取**：Kernel 端 DMA 直接读取，支持 float/half/double 三种标量类型
