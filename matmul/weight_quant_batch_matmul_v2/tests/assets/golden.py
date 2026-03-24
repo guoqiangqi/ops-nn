@@ -23,7 +23,6 @@ from bitstring import BitArray
 import numpy as np
 import struct
 from en_dtypes import float4_e1m2
-import logging
 
 def weight_quant_batch_matmul_v2_golden(x1, x2, antiquant_scale, antiquant_offset, quant_scale, quant_offset, bias, transpose_x: bool = False,
                                         transpose_weight: bool = False, antiquant_group_size: int = 0,
@@ -135,14 +134,14 @@ def weight_quant_batch_matmul_v2_golden(x1, x2, antiquant_scale, antiquant_offse
     if is_fp4:
         if x1_dtype.name == "bfloat16":
             if input_dtypes[1] == 'float4_e1m2':
-                x2 = torch.from_numpy(trans_np_fp4_e1m2_tensor_to_bfloat16(x2).astype(np.float32)).to(torch.float32)
+                x2 = torch.from_numpy(x2.astype(np.float32)).to(torch.float32)
             else:
-                x2 = torch.from_numpy(trans_np_fp4_e2m1_tensor_to_bfloat16(x2).astype(np.float32)).to(torch.float32)
+                x2 = torch.from_numpy(x2.astype(np.float32)).to(torch.float32)
         else:
             if input_dtypes[1] == 'float4_e1m2':
-                x2 =  torch.from_numpy(trans_np_fp4_e1m2_tensor_to_bfloat16(x2).astype(np.float32).astype(np.float16)).to(torch.float32)
+                x2 =  torch.from_numpy(x2.astype(np.float32).astype(np.float16)).to(torch.float32)
             else:
-                x2 = torch.from_numpy(trans_np_fp4_e2m1_tensor_to_bfloat16(x2).astype(np.float32).astype(np.float16)).to(torch.float32)
+                x2 = torch.from_numpy(x2.astype(np.float32).astype(np.float16)).to(torch.float32)
         if (trans_b is False):
             k, n = x2.shape
         else:
@@ -302,139 +301,6 @@ def transpose_input(x, trans):
 def gen_axes_for_transpose(offset, base):
     return [x for x in range(offset)] + [x + offset for x in base]
 
-def trans_np_fp4_e1m2_tensor_to_bfloat16(in_tensor):
-    shape_tensor = in_tensor.shape
-    multi_shape = np.prod(shape_tensor)
-    out_tensor = np.zeros(multi_shape)
-    in_tensor = in_tensor.reshape(multi_shape)
-
-    # 1个uint8包含两个fp4, 先拆成两个uint8
-    bfloat16_shape = list(shape_tensor)
-    bfloat16_shape[-1] = bfloat16_shape[-1] * 2
-    bfloat16_tensor = np.zeros(multi_shape*2).astype(np.uint16)
-    fp32_tensor = np.zeros(multi_shape*2).astype(np.float32)
-
-    for i in range(multi_shape):
-        bfloat16_tensor[i*2], bfloat16_tensor[i*2+1] = cvt_fp4_e1m2_to_bfloat16(in_tensor[i])
-        fp32_tensor[i*2] = struct.unpack('!f',struct.pack('!I',bfloat16_tensor[i*2]<<16))[0]
-        fp32_tensor[i*2+1] = struct.unpack('!f',struct.pack('!I',bfloat16_tensor[i*2+1]<<16))[0]
-
-    fp32_tensor = fp32_tensor.reshape(bfloat16_shape)
-    return fp32_tensor
-
-def cvt_fp4_e1m2_to_bfloat16(x):
-    Fp4e1m2ToBf16 = {'0': 0x0, '1': 0x3E80, '2': 0x3F00, '3':0x3F40,
-                     '4': 0x3F80, '5': 0x3FA0, '6': 0x3FC0, '7':0x3FE0,
-                     '8': 0x8000, '9': 0xBE80, '10': 0xBF00, '11':0xBF40,
-                     '12': 0xBF80, '13': 0xBFA0, '14': 0xBFC0, '15':0xBFE0}
-
-    x = int(x)
-    first_fp4val = x & 0x0f
-    second_fp4val = (x >> 4 )& 0x0f
-    first_fp4str = str(first_fp4val)
-    second_fp4str = str(second_fp4val)
-
-    return Fp4e1m2ToBf16[first_fp4str], Fp4e1m2ToBf16[second_fp4str]
-
-def trans_np_fp4_e2m1_tensor_to_bfloat16(in_tensor):
-    shape_tensor = in_tensor.shape
-    multi_shape = np.prod(shape_tensor)
-    out_tensor = np.zeros(multi_shape)
-    in_tensor = in_tensor.reshape(multi_shape)
-
-    # 1个uint8包含两个fp4, 先拆成两个uint8
-    bfloat16_shape = list(shape_tensor)
-    bfloat16_shape[-1] = bfloat16_shape[-1] * 2
-    bfloat16_tensor = np.zeros(multi_shape*2).astype(np.uint16)
-    fp32_tensor = np.zeros(multi_shape*2).astype(np.float32)
-
-    for i in range(multi_shape):
-        bfloat16_tensor[i*2], bfloat16_tensor[i*2+1] = cvt_fp4_e2m1_to_bfloat16(in_tensor[i])
-        fp32_tensor[i*2] = struct.unpack('!f',struct.pack('!I',bfloat16_tensor[i*2]<<16))[0]
-        fp32_tensor[i*2+1] = struct.unpack('!f',struct.pack('!I',bfloat16_tensor[i*2+1]<<16))[0]
-
-    fp32_tensor = fp32_tensor.reshape(bfloat16_shape)
-    return fp32_tensor
-
-def cvt_fp4_e2m1_to_bfloat16(x):
-    Fp4e2m1ToBf16 = {'0': 0x0, '1': 0x3F00, '2': 0x3F80, '3':0x3FC0,
-                     '4': 0x4000, '5': 0x4040, '6': 0x4080, '7':0x40C0,
-                     '8': 0x8000, '9': 0xBF00, '10': 0xBF80, '11':0xBFC0,
-                     '12': 0xC000, '13': 0xC040, '14': 0xC080, '15':0xC0C0}
-
-    x = int(x)
-    first_fp4val = x & 0x0f
-    second_fp4val = (x >> 4 )& 0x0f
-    first_fp4str = str(first_fp4val)
-    second_fp4str = str(second_fp4val)
-
-    return Fp4e2m1ToBf16[first_fp4str], Fp4e2m1ToBf16[second_fp4str]
-
-def F16_matmul_S8(a, b, bias, fixed_shif_val = 13):
-    # 行列
-    M, K1 = a.shape
-    N, K2 = b.shape
-    assert K1 == K2, "xxxx"
-    K = K1
-
-    baseK = 16
-    if K % baseK != 0:
-        a = np.pad(a, ((0, 0), (0, baseK - K % baseK)), 'constant')
-        b = np.pad(b, ((0, 0), (0, baseK - K % baseK)), 'constant')
-        M, K1 = a.shape
-        N, K2 = b.shape
-        K = K1
-
-    scale_6bit = fixed_shif_val   # 5-14
-
-    int32_min = np.iinfo(np.int32).min
-    int32_max = np.iinfo(np.int32).max
-
-    c = np.zeros((M, N), dtype=np.int32)
-
-    for h in range(N):
-        for i in range(M):
-            mul_bias_32bit = round(bias[h])
-            for j in range(int(np.ceil(K / 16))):
-                a_max_exp_5bit = 0
-                for ind in range(baseK):
-                    val_F162U16 = np.frombuffer(a[i][baseK*j+ind], np.uint16)
-                    bin = BitArray(uint=val_F162U16, length=16)
-                    a_max_exp_5bit = max((BitArray(3) + bin[1:6]).uint8, a_max_exp_5bit)
-                shift_value_6bit = np.clip(scale_6bit - a_max_exp_5bit, -27, 36)
-                mul_tmp_28bit = 0
-
-                for k in range(baseK):
-                    a_src = a[i][baseK*j+k]
-                    b_src = b[h][baseK*j+k]
-                    val_F162U16 = np.frombuffer(a_src, np.uint16)
-                    bin = BitArray(uint=val_F162U16, length=16)
-                    a_exp_dlt_5bit = a_max_exp_5bit - (BitArray(3) + bin[1:6]).uint8
-                    if (BitArray(3) + bin[1:6]).uint8 == 0:
-                        a_exp_5bit = np.clip(5 - a_exp_dlt_5bit, -16, 15)
-                        a_man_11bit = (BitArray(6) + bin[6:16]).uint16
-                    else:
-                        a_exp_5bit = np.clip(4 - a_exp_dlt_5bit, -16, 15)
-                        a_man_11bit = (BitArray(6) + bin[6:16]).uint16 + (1 << 10)
-                    if a_exp_5bit >= 0:
-                        a_src_uint_15bit = a_man_11bit << a_exp_5bit
-                    else:
-                        a_src_uint_15bit = a_man_11bit >> -a_exp_5bit
-
-                    if (BitArray(7) + bin[0:1]).uint8 != 0:
-                        a_src_int_16bit = -a_src_uint_15bit
-                    else:
-                        a_src_int_16bit = a_src_uint_15bit
-                    mul_tmp_28bit += a_src_int_16bit * b_src
-
-                if shift_value_6bit >= 0:
-                    mul_result_32bit = np.clip(mul_tmp_28bit >> shift_value_6bit, int32_min, int32_max)
-                else:
-                    mul_result_32bit = np.clip(mul_tmp_28bit << -shift_value_6bit, int32_min, int32_max)
-                c[i][h] += mul_result_32bit
-            c[i][h] = np.clip(c[i][h] + mul_bias_32bit, int32_min, int32_max)
-    return c
-
 def judge_antiquant_mode(antiquant_scale, k_dim):
     antiquant_mode = "antiquant_perchannel"  # 1,n  n,1  n
     antiquant_scale_dim_num = len(antiquant_scale.shape)
@@ -458,7 +324,6 @@ def judge_msd_group(x1, x2, group_size, full_soc_version):
     elif full_soc_version in ("Ascend910B3", "Ascend910B4"):
         coreNum = 20
     else:
-        print("Current soc version is not support msd-group, full_soc_version=", full_soc_version)
         return False
     nkMax = 512 * 1024
 
