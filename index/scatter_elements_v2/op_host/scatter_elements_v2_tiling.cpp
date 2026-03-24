@@ -572,8 +572,6 @@ void ScatterElementsV2Tiling::TilingDataPrint() const
 }
 
 bool ScatterElementsV2Tiling::CacheOpSupport() {
-    // return false;
-
     if (tilingContext == nullptr) {
         OP_LOGD("ScatterElementsV2", "tilingContext is nullptr.");
         return false;
@@ -594,6 +592,20 @@ bool ScatterElementsV2Tiling::CacheOpSupport() {
             tasks *= indicesShape.GetDim(i);
         }
     }
+    // x dim轴大于40000不支持
+    auto xShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
+    if (xShape.GetDim(realDim) > 40000) {
+        OP_LOGD("ScatterElementsV2", "Low memory only support x dim <= 40000.");
+        return false;
+    }
+    // x数据类型是bool int8 uint8时只支持替换模式
+    if (inputDtype == ge::DT_BOOL || inputDtype == ge::DT_INT8 || inputDtype == ge::DT_UINT8) {
+        if (strcmp(reduce, "none") != 0) {
+            OP_LOGD("ScatterElementsV2", "Low memory when dtype is bool/int8/uint8, only support none mode.");
+            return false;
+        }
+    }
+
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
     auto platfCoreNums = ascendcPlatform.GetCoreNumAiv();
     if (realDim == inputDimNum - 1 && tasks < platfCoreNums && inputDtype != ge::DT_BOOL) {
