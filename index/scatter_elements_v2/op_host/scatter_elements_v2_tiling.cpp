@@ -676,9 +676,12 @@ size_t ScatterElementsV2Tiling::CalculateWorkspaceSize() {
         // 以上八块共320KB, 初始化总耗时约10 us
     }
     if (batchSize > 1 && realDim == 1) { // 中轴需要转置
-        libApiworkspaceSize += xDim0 * xDim1 * sizeOfVar;
-        libApiworkspaceSize += indicesDim0 * indicesDim1 * sizeof(int32_t);
-        libApiworkspaceSize += this->updatesIsScalar ? sizeOfVar : updatesDim0 * updatesDim1 * sizeOfVar;
+        int32_t targetParts = batchSize <= 5 ? batchSize : 5;
+        uint32_t partSize = batchSize / targetParts;
+
+        libApiworkspaceSize += partSize * xDim0 * xDim1 * sizeOfVar;
+        libApiworkspaceSize += partSize * indicesDim0 * indicesDim1 * sizeof(int32_t);
+        libApiworkspaceSize += this->updatesIsScalar ? 0 : partSize * updatesDim0 * updatesDim1 * sizeOfVar;
 
         // 正向，xDim0 <= 128 或者 xDim1 <= 128
         libApiworkspaceSize += 128 * 128 * sizeof(uint32_t);

@@ -198,7 +198,7 @@ public:
         ScatterElementsV2NS::ScatterElements<T, int32_t, MODE, IsScalar> scatterElements;
 
         this->SetTransposeOffsets(transposeVarBatchForward, transposeIndicesBatchForward, 
-                                  transposeUpdatesBatchForward, transposeDataBatchBackward);
+                                  transposeUpdatesBatchForward, transposeDataBatchBackward, partSize);
         SyncAll();
 
         GlobalTensor<T> xSrcGm;
@@ -519,7 +519,7 @@ public:
 
     template <typename DataType>
     __aicore__ inline GlobalTensor<int32_t> InitTransposeOffset(uint32_t dim0, uint32_t dim1, 
-                                                                 uint32_t offsetIndex, bool isForward) {
+                                                                 uint32_t offsetIndex, bool isForward, uint32_t partSize) {
         GlobalTensor<int32_t> offsetGmTensor;
         uint32_t dimValue = 0;
         bool useForward = isForward;
@@ -536,10 +536,10 @@ public:
 
         uint32_t dimValueAlign = (dimValue + 31) / 32 * 32;
         uint32_t offsetGmStart = 0;
-        offsetGmStart += this->xDim0 * this->xDim1 * sizeof(T);
-        offsetGmStart += this->indicesDim0 * this->indicesDim1 * sizeof(int32_t);
+        offsetGmStart += partSize * this->xDim0 * this->xDim1 * sizeof(T);
+        offsetGmStart += partSize * this->indicesDim0 * this->indicesDim1 * sizeof(int32_t);
         if constexpr (!IsScalar) {
-            offsetGmStart += this->updatesDim0 * this->updatesDim1 * sizeof(T);
+            offsetGmStart += partSize * this->updatesDim0 * this->updatesDim1 * sizeof(T);
         }
         offsetGmStart += 128 * 128 * sizeof(int32_t) * offsetIndex;
         offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
@@ -557,31 +557,32 @@ public:
 
     template <typename TransposeVar, typename TransposeIndices, typename TransposeUpdates, typename TransposeData>
     __aicore__ inline void SetTransposeOffsets(TransposeVar& transposeVar, TransposeIndices& transposeIndices,
-                                                TransposeUpdates& transposeUpdates, TransposeData& transposeData) {
+                                               TransposeUpdates& transposeUpdates, TransposeData& transposeData,
+                                               uint32_t partSize) {
         using V = typename std::conditional<
                   std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
                   half,
                   T
                   >::type;
 
-        auto offsetGmTensor = this->InitTransposeOffset<V>(this->xDim0, this->xDim1, 0, true);
+        auto offsetGmTensor = this->InitTransposeOffset<V>(this->xDim0, this->xDim1, 0, true, partSize);
         if (offsetGmTensor.GetSize() > 0) {
             transposeVar.SetTransposeOffset(offsetGmTensor);
         }
         
-        offsetGmTensor = this->InitTransposeOffset<int32_t>(this->indicesDim0, this->indicesDim1, 1, true);
+        offsetGmTensor = this->InitTransposeOffset<int32_t>(this->indicesDim0, this->indicesDim1, 1, true, partSize);
         if (offsetGmTensor.GetSize() > 0) {
             transposeIndices.SetTransposeOffset(offsetGmTensor);
         }
 
         if constexpr (!IsScalar) {
-            offsetGmTensor = this->InitTransposeOffset<V>(this->updatesDim0, this->updatesDim1, 2, true);
+            offsetGmTensor = this->InitTransposeOffset<V>(this->updatesDim0, this->updatesDim1, 2, true, partSize);
             if (offsetGmTensor.GetSize() > 0) {
                 transposeUpdates.SetTransposeOffset(offsetGmTensor);
             }
         }
 
-        offsetGmTensor = this->InitTransposeOffset<V>(this->xDim0, this->xDim1, 3, false);
+        offsetGmTensor = this->InitTransposeOffset<V>(this->xDim0, this->xDim1, 3, false, partSize);
         if (offsetGmTensor.GetSize() > 0) {
             transposeData.SetTransposeOffset(offsetGmTensor);
         }
