@@ -21,7 +21,6 @@ def sparse_tensor_dense_mat_mul_golden(x1_indices, x1_values, x1_shape, x2, adjo
     try:
         import tensorflow as tf
     except ImportError:
-        print("[WARNING] Failed to import tensorflow, trying sparse_tensor_dense_mat_mul_golden with numpy implements...")
         return _numpy_sparse_tensor_dense_matmul(x1_indices, x1_values, x1_shape, x2, adjoint_a, adjoint_b)
     
     x1_indices = tf.convert_to_tensor(x1_indices)

@@ -18,7 +18,7 @@ __golden__ = {
 import torch
 import os
 import numpy as np
-import struct
+from ml_dtypes import bfloat16
 from typing import Optional
 
 BFP16_NEEDS_FP32_FOR_NPY: Optional[bool] = None
@@ -49,8 +49,6 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
     groups = group_size
     group_size_m, group_size_n, group_size_k = unpack_groupsize(groups)
 
-    print("x1_dtype:", x1_dtype)
-
     # mxfp4、mxfp8，输入先和scale相乘，再去做MMAD
     is_mxFP = pertoken_scale is not None and \
                 x1_dtype in ("float4_e2m1", "float4_e1m2", "float8_e4m3fn", "float8_e5m2") and \
@@ -68,22 +66,12 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
     if is_mxFP:
         deq_scale_mx = deq_scale
         pertoken_scale_mx = pertoken_scale
-        if input_dtypes[0] == 'float4_e2m1':
-            x1 = trans_np_fp4_e2m1_tensor_to_bfloat16(x1).astype(np.float32)
-        elif input_dtypes[0] == 'float4_e1m2':
-            x1 = trans_np_fp4_e1m2_tensor_to_bfloat16(x1).astype(np.float32)
-        elif input_dtypes[0] in ("float8_e4m3fn", "float8_e5m2"):
+        if input_dtypes[0] in ("float8_e4m3fn", "float8_e5m2"):
             x1 = torch.from_numpy(x1.astype(np.float32))
 
-        if input_dtypes[1] == 'float4_e2m1':
-            x2 = trans_np_fp4_e2m1_tensor_to_bfloat16(x2).astype(np.float32)
-        elif input_dtypes[1] == 'float4_e1m2':
-            x2 = trans_np_fp4_e1m2_tensor_to_bfloat16(x2).astype(np.float32)
-        elif input_dtypes[1] in ("float8_e4m3fn", "float8_e5m2"):
+        if input_dtypes[1] in ("float8_e4m3fn", "float8_e5m2"):
             x2 = torch.from_numpy(x2.astype(np.float32))
-
         # mxFP4单独处理transpose，统一使用(M,K)和(K,N)格式处理mxFP4
-        
         if trans_a:
             x1 = np.swapaxes(x1, -1, -2)
             pertoken_scale_mx = np.swapaxes(pertoken_scale_mx, -1, -2)
@@ -124,13 +112,13 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
     # 升精度 & 转torch
     if x1_dtype in ("float8_e4m3fn", "float8_e5m2", "float4_e2m1", "float4_e1m2", "hifloat8"):
         x1 = torch.from_numpy(x1.astype(np.float32))
-    elif x1_dtype in ("int4"):
+    elif x1_dtype in ("int4",):
         x1 = torch.from_numpy(x1.astype(np.int32)).to(torch.int32)
     else:
         x1 = torch.from_numpy(x1).to(torch.int32)
     if x2_dtype in ("float8_e4m3fn", "float8_e5m2", "float4_e2m1", "float4_e1m2", "hifloat8"):
         x2 = torch.from_numpy(x2.astype(np.float32))
-    elif x2_dtype in ("int4"):
+    elif x2_dtype in ("int4",):
         x2 = torch.from_numpy(x2.astype(np.int32)).to(torch.int32)
     else:
         x2 = torch.from_numpy(x2).to(torch.int32)
@@ -146,7 +134,6 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
     if not is_perblock:
         out = torch.matmul(x1, x2)
     else:
-        print("is perblock no process")
         pass
 
     if is_mxFP: # mxFP不做scale处理
@@ -261,7 +248,7 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
                 scale_mul = pertoken_scale_tensor_m[:, k_idx].unsqueeze(1) * deq_scale_tensor_n[k_idx, :].unsqueeze(0)
                 out += torch.matmul(x1[:, k_start:k_end], x2[k_start:k_end, :]) * scale_mul
         if out_dtype == 'bfloat16':
-            out_dtype = bfloat16_conversion(output_dtypes)[0]
+            out_dtype = bfloat16
         out = (out).numpy().astype(out_dtype) # 暂时只支持fp16/bf16/fp32
 
     else:
@@ -271,7 +258,7 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
                 out = f32_2_s9(out) + f32_2_s9(offset)
             out = np.clip(out, -128, 127).numpy().astype(out_dtype)
         elif out_dtype == 'bfloat16':
-            output_dtype = bfloat16_conversion(output_dtypes)[0]
+            output_dtype = bfloat16
             if is_pertoken:
                 pertoken_scale_slice = torch.unsqueeze(torch.from_numpy(pertoken_scale), dim=1).to(torch.float32)
                 out = out * deq_scale_tensor * pertoken_scale_slice
@@ -347,98 +334,11 @@ def unpack_groupsize(group_size):
         group_size_N = 1
     return group_size_M, group_size_N, group_size_K
 
-def trans_np_fp4_e2m1_tensor_to_bfloat16(in_tensor):
-    shape_tensor = in_tensor.shape
-    multi_shape = np.prod(shape_tensor)
-    out_tensor = np.zeros(multi_shape)
-    in_tensor = in_tensor.reshape(multi_shape)
-
-    # 1个uint8包含两个fp4, 先拆成两个uint8
-    bfloat16_shape = list(shape_tensor)
-    bfloat16_shape[-1] = bfloat16_shape[-1] * 2
-    bfloat16_tensor = np.zeros(multi_shape*2).astype(np.uint16)
-    fp32_tensor = np.zeros(multi_shape*2).astype(np.float32)
-
-    for i in range(multi_shape):
-        bfloat16_tensor[i*2], bfloat16_tensor[i*2+1] = cvt_fp4_e2m1_to_bfloat16(in_tensor[i])
-        fp32_tensor[i*2] = struct.unpack('!f',struct.pack('!I',bfloat16_tensor[i*2]<<16))[0]
-        fp32_tensor[i*2+1] = struct.unpack('!f',struct.pack('!I',bfloat16_tensor[i*2+1]<<16))[0]
-
-    fp32_tensor = fp32_tensor.reshape(bfloat16_shape)
-    return fp32_tensor
-
-def cvt_fp4_e2m1_to_bfloat16(x):
-    Fp4e2m1ToBf16 = {'0': 0x0, '1': 0x3F00, '2': 0x3F80, '3':0x3FC0,
-                     '4': 0x4000, '5': 0x4040, '6': 0x4080, '7':0x40C0,
-                     '8': 0x8000, '9': 0xBF00, '10': 0xBF80, '11':0xBFC0,
-                     '12': 0xC000, '13': 0xC040, '14': 0xC080, '15':0xC0C0}
-
-    x = int(x)
-    first_fp4val = x & 0x0f
-    second_fp4val = (x >> 4 )& 0x0f
-    first_fp4str = str(first_fp4val)
-    second_fp4str = str(second_fp4val)
-
-    return Fp4e2m1ToBf16[first_fp4str], Fp4e2m1ToBf16[second_fp4str]
-
-def trans_np_fp4_e1m2_tensor_to_bfloat16(in_tensor):
-    shape_tensor = in_tensor.shape
-    multi_shape = np.prod(shape_tensor)
-    out_tensor = np.zeros(multi_shape)
-    in_tensor = in_tensor.reshape(multi_shape)
-
-    # 1个uint8包含两个fp4, 先拆成两个uint8
-    bfloat16_shape = list(shape_tensor)
-    bfloat16_shape[-1] = bfloat16_shape[-1] * 2
-    bfloat16_tensor = np.zeros(multi_shape*2).astype(np.uint16)
-    fp32_tensor = np.zeros(multi_shape*2).astype(np.float32)
-
-    for i in range(multi_shape):
-        bfloat16_tensor[i*2], bfloat16_tensor[i*2+1] = cvt_fp4_e1m2_to_bfloat16(in_tensor[i])
-        fp32_tensor[i*2] = struct.unpack('!f',struct.pack('!I',bfloat16_tensor[i*2]<<16))[0]
-        fp32_tensor[i*2+1] = struct.unpack('!f',struct.pack('!I',bfloat16_tensor[i*2+1]<<16))[0]
-
-    fp32_tensor = fp32_tensor.reshape(bfloat16_shape)
-    return fp32_tensor
-
-def cvt_fp4_e1m2_to_bfloat16(x):
-    Fp4e1m2ToBf16 = {'0': 0x0, '1': 0x3E80, '2': 0x3F00, '3':0x3F40,
-                     '4': 0x3F80, '5': 0x3FA0, '6': 0x3FC0, '7':0x3FE0,
-                     '8': 0x8000, '9': 0xBE80, '10': 0xBF00, '11':0xBF40,
-                     '12': 0xBF80, '13': 0xBFA0, '14': 0xBFC0, '15':0xBFE0}
-
-    x = int(x)
-    first_fp4val = x & 0x0f
-    second_fp4val = (x >> 4 )& 0x0f
-    first_fp4str = str(first_fp4val)
-    second_fp4str = str(second_fp4val)
-
-    return Fp4e1m2ToBf16[first_fp4str], Fp4e1m2ToBf16[second_fp4str]
-
 def ceil_div(a, b):
     return (a + b - 1) // b
 
 def gen_axes_for_transpose(offset, base):
     return [x for x in range(offset)] + [x + offset for x in base]
-
-def bfloat16_conversion(container):
-    """
-    Convert bfloat16/int4/fp8 string to numpy dtype
-    :param container:
-    :return:
-    """
-    ret = list(container)
-    special_dtypes = ("bfloat16", "int4",
-                      "float8_e5m2", "float8_e4m3fn", "float8_e8m0",
-                      "float4_e2m1", "float4_e1m2",
-                      "hifloat8")
-    for sd in special_dtypes:
-        for idx, dtype in enumerate(ret):
-            if not isinstance(dtype, str):
-                continue
-            if sd == dtype:
-                ret[idx] = eval(f"numpy_{sd}()")
-    return ret
 
 def f32_2_s9(array):
     array_round = np.round(array)
@@ -452,30 +352,3 @@ def scale_generate(fp32_deq_scale):
     fp32_deq_scale = np.frombuffer(uint32_deq_scale, np.float32)
 
     return fp32_deq_scale
-
-def numpy_bfloat16():
-    try:
-        # noinspection PyUnresolvedReferences
-        from ml_dtypes import bfloat16
-    except ModuleNotFoundError:
-        try:
-            # noinspection PyUnresolvedReferences
-            import tensorflow
-            bfloat16 = tensorflow.bfloat16.as_numpy_dtype
-        except ModuleNotFoundError as e:
-            raise RuntimeError("ml-dtypes or tensorflow is needed to support bfloat16 dtype!!! "
-                               "Please install with `pip3 install ml-dtypes` "
-                               "or `pip3 install tensorflow`") from e
-    # some older TF version (v1.15.0) bfp16 needs to convert to fp32 to calculate in numpy
-    global BFP16_NEEDS_FP32_FOR_NPY
-    if BFP16_NEEDS_FP32_FOR_NPY is None:
-        test_array = np.array([1, 2, 3], dtype=bfloat16)
-        try:
-            np.max(test_array)
-        except TypeError:
-            # TypeError: No loop matching the specified signature
-            # and casting was found for ufunc maximum
-            BFP16_NEEDS_FP32_FOR_NPY = True
-        else:
-            BFP16_NEEDS_FP32_FOR_NPY = False
-    return bfloat16
