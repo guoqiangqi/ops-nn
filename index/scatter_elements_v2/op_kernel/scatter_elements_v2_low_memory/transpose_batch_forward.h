@@ -115,6 +115,7 @@ private:
         params.usedCores = batchCores > 0 ? batchCores : 1;
         params.baseSize = totalSize / params.usedCores;
         params.extraSize = totalSize % params.usedCores;
+        aliged = aliged > 0 ? aliged : 1;
         if (params.baseSize > 0) {
             params.baseSize = ((params.baseSize + aliged - 1) / aliged) * aliged;
             params.usedCores = totalSize / params.baseSize;

@@ -74,6 +74,7 @@ protected:
 
     __aicore__ inline void CalcSplitParams(uint32_t totalSize, uint32_t& baseSize, uint32_t& extraSize, uint64_t& usedCores) {
         usedCores = this->coreNums;
+        usedCores = usedCores > 0 ? usedCores : 1;
         uint32_t aliged = BYTE_ALIGNMENT / sizeof(T);
         baseSize = totalSize / usedCores;
         extraSize = totalSize % usedCores;
@@ -92,15 +93,15 @@ protected:
         if constexpr (std::is_same<T, U>::value) {
             DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
         } else {
-            auto srcUbLocalT = std::is_same<T, int64_t>::value ? 
+            auto srcLocalT = std::is_same<T, int64_t>::value ? 
                 this->srcUbLocal.template ReinterpretCast<T>() :
                 this->srcUbLocal.template ReinterpretCast<T>()[CACHE_CAPACITY];
-            DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
+            DataCopyPad(srcLocalT, this->srcGm[srcOffset], copyParams, padParams);
             PIPE_MTE2_S();
             if constexpr (std::is_same<T, bool>::value) {
-                Cast(this->srcUbLocal, srcUbLocalT.template ReinterpretCast<uint8_t>(), RoundMode::CAST_NONE, rowSize * colSize);
+                Cast(this->srcUbLocal, srcLocalT.template ReinterpretCast<uint8_t>(), RoundMode::CAST_NONE, rowSize * colSize);
             } else {
-                Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, rowSize * colSize);
+                Cast(this->srcUbLocal, srcLocalT, RoundMode::CAST_NONE, rowSize * colSize);
             }
             PIPE_V_S();
         }
@@ -152,15 +153,15 @@ protected:
         if constexpr (std::is_same<T, U>::value) {
             DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
         } else {
-            auto srcUbLocalT = std::is_same<T, int64_t>::value ? 
+            auto srcUbT = std::is_same<T, int64_t>::value ? 
                 this->srcUbLocal.template ReinterpretCast<T>() :
                 this->srcUbLocal.template ReinterpretCast<T>()[CACHE_CAPACITY];
-            DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
+            DataCopyPad(srcUbT, this->srcGm[srcOffset], copyParams, padParams);
             PIPE_MTE2_S();
             if constexpr (std::is_same<T, bool>::value) {
-                Cast(this->srcUbLocal, srcUbLocalT.template ReinterpretCast<uint8_t>(), RoundMode::CAST_NONE, rowSize * colSizeAligned);
+                Cast(this->srcUbLocal, srcUbT.template ReinterpretCast<uint8_t>(), RoundMode::CAST_NONE, rowSize * colSizeAligned);
             } else {
-                Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, rowSize * colSizeAligned);
+                Cast(this->srcUbLocal, srcUbT, RoundMode::CAST_NONE, rowSize * colSizeAligned);
             }
             PIPE_V_S();
         }

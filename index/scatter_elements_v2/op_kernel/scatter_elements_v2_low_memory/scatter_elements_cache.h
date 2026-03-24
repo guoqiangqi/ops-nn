@@ -312,6 +312,19 @@ private:
         }
     }
 
+    template <typename DataType>
+    __aicore__ inline void LoadCache8(__ubuf__ DataType* ubAddress, uint64_t baseOffset, DataType* cache) {
+        uint32_t idx = 0, off = 0;
+        cache[idx++] = *(ubAddress + baseOffset + off++);
+        cache[idx++] = *(ubAddress + baseOffset + off++);
+        cache[idx++] = *(ubAddress + baseOffset + off++);
+        cache[idx++] = *(ubAddress + baseOffset + off++);
+        cache[idx++] = *(ubAddress + baseOffset + off++);
+        cache[idx++] = *(ubAddress + baseOffset + off++);
+        cache[idx++] = *(ubAddress + baseOffset + off++);
+        cache[idx++] = *(ubAddress + baseOffset + off++);
+    }
+
     __aicore__ inline void DoScatterElementsOneByOne(uint64_t indicesStart, uint64_t indicesNums, uint64_t updatesStart, uint64_t xStart) {
         auto indicesUbAddress = reinterpret_cast<__ubuf__ U *>(this->indicesLocalTensor.GetPhyAddr(indicesStart));
         auto updatesUbAddress = reinterpret_cast<__ubuf__ V *>(this->updatesLocalTensor.GetPhyAddr(updatesStart));
@@ -321,25 +334,9 @@ private:
         uint64_t staticTimes = indicesNums / LOOP_UNROLL_SIZE;
         for (uint64_t i = 0; i < staticTimes; i++) {
             uint64_t baseOffset = i * LOOP_UNROLL_SIZE;
-            uint32_t idx = 0, off = 0;
-            indicesCache[idx++] = *(indicesUbAddress + baseOffset + off++);
-            indicesCache[idx++] = *(indicesUbAddress + baseOffset + off++);
-            indicesCache[idx++] = *(indicesUbAddress + baseOffset + off++);
-            indicesCache[idx++] = *(indicesUbAddress + baseOffset + off++);
-            indicesCache[idx++] = *(indicesUbAddress + baseOffset + off++);
-            indicesCache[idx++] = *(indicesUbAddress + baseOffset + off++);
-            indicesCache[idx++] = *(indicesUbAddress + baseOffset + off++);
-            indicesCache[idx++] = *(indicesUbAddress + baseOffset + off++);
+            this->LoadCache8(indicesUbAddress, baseOffset, indicesCache);
             if constexpr (!IsScalar) {
-                idx = 0; off = 0;
-                updatesCache[idx++] = *(updatesUbAddress + baseOffset + off++);
-                updatesCache[idx++] = *(updatesUbAddress + baseOffset + off++);
-                updatesCache[idx++] = *(updatesUbAddress + baseOffset + off++);
-                updatesCache[idx++] = *(updatesUbAddress + baseOffset + off++);
-                updatesCache[idx++] = *(updatesUbAddress + baseOffset + off++);
-                updatesCache[idx++] = *(updatesUbAddress + baseOffset + off++);
-                updatesCache[idx++] = *(updatesUbAddress + baseOffset + off++);
-                updatesCache[idx++] = *(updatesUbAddress + baseOffset + off++);
+                this->LoadCache8(updatesUbAddress, baseOffset, updatesCache);
             }
             for (uint64_t k = 0; k < LOOP_UNROLL_SIZE; k++) {
                 int32_t indexValue = indicesCache[k];

@@ -39,6 +39,10 @@ public:
         this->xDim1 = xDim1;
     }
 
+    __aicore__ inline void SetCoreNums(int32_t coreNums) {
+        this->coreNums = coreNums;
+    }
+
     __aicore__ inline void SetIndicesInfo(uint64_t indicesDim0, uint64_t indicesDim1) {
         this->indicesDim0 = indicesDim0;
         this->indicesDim1 = indicesDim1;
@@ -47,10 +51,6 @@ public:
     __aicore__ inline void SetUpdatesInfo(uint64_t updatesDim0, uint64_t updatesDim1) {
         this->updatesDim0 = updatesDim0;
         this->updatesDim1 = updatesDim1;
-    }
-
-    __aicore__ inline void SetCoreNums(int32_t coreNums) {
-        this->coreNums = coreNums;
     }
 
     __aicore__ inline void Process() {
@@ -78,15 +78,15 @@ public:
 private:
     LocalTensor<uint8_t> allUbLocal;
     GlobalTensor<U> indicesGm;
-    GlobalTensor<T> updatesGm;
     GlobalTensor<T> xGm;
+    GlobalTensor<T> updatesGm;
     int32_t coreNums = 0;
     uint64_t xDim0 = 0;
     uint64_t xDim1 = 0;
-    uint64_t indicesDim0 = 0;
-    uint64_t indicesDim1 = 0;
     uint64_t updatesDim0 = 0;
     uint64_t updatesDim1 = 0;
+    uint64_t indicesDim0 = 0;
+    uint64_t indicesDim1 = 0;
 };
 }
 #endif

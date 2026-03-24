@@ -73,23 +73,19 @@ public:
     }
 
     __aicore__ inline void ProcessMiddleDimBatchSizeMore() {
-        int32_t targetParts = this->batchSize <= MAX_BATCH_PARTS ? this->batchSize : MAX_BATCH_PARTS;
-        uint32_t partSize = this->batchSize / targetParts;
-        uint32_t extraBatch = this->batchSize % targetParts;
-        uint32_t maxBatch = partSize > extraBatch ? partSize : extraBatch;
+        uint32_t targetParts, partSize, extraBatch, maxBatch;
+        this->CalcBatchSplitParams(this->batchSize, targetParts, partSize, extraBatch, maxBatch);
 
         using V = typename std::conditional<
                   std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
                   half,
                   T
                   >::type;
-        GlobalTensor<T> xDstGm;
+        GlobalTensor<T> xDstGm, updatesDstGm;
         GlobalTensor<int32_t> indicesDstGm;
-        GlobalTensor<T> updatesDstGm;
         this->SetDstGlobalBuffersForBatch(maxBatch, xDstGm, indicesDstGm, updatesDstGm);
 
-        ScatterElementsV2NS::TransposeBatchForward<T, V, T> transposeVarBatchForward;
-        ScatterElementsV2NS::TransposeBatchForward<T, V, T> transposeUpdatesBatchForward;
+        ScatterElementsV2NS::TransposeBatchForward<T, V, T> transposeVarBatchForward, transposeUpdatesBatchForward;
         ScatterElementsV2NS::TransposeBatchForward<U, int32_t, int32_t> transposeIndicesBatchForward;
         ScatterElementsV2NS::TransposeBatchBackward<T, V, T> transposeDataBatchBackward;
         ScatterElementsV2NS::ScatterElements<T, int32_t, MODE, IsScalar> scatterElements;
@@ -98,9 +94,8 @@ public:
                                   transposeUpdatesBatchForward, transposeDataBatchBackward, maxBatch);
         SyncAll();
 
-        GlobalTensor<T> xSrcGm;
+        GlobalTensor<T> xSrcGm, updatesSrcGm;
         GlobalTensor<U> indicesSrcGm;
-        GlobalTensor<T> updatesSrcGm;
         for (uint32_t i = 0; i <= targetParts; i++) {
             if (i == targetParts && extraBatch == 0) {
                 break;
@@ -141,11 +136,8 @@ public:
 
         using V = typename std::conditional<
                   std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
-                  half,
-                  T
-                  >::type;
-        ScatterElementsV2NS::TransposeTileForward<T, V, T> transposeVarTileForward;
-        ScatterElementsV2NS::TransposeTileForward<T, V, T> transposeUpdatesTileForward;
+                  half, T >::type;
+        ScatterElementsV2NS::TransposeTileForward<T, V, T> transposeVarTileForward, transposeUpdatesTileForward;
         ScatterElementsV2NS::TransposeTileForward<U, int32_t, int32_t> transposeIndicesTileForward;
         ScatterElementsV2NS::TransposeTileBackward<T, V, T> transposeDataTileBackward;
         ScatterElementsV2NS::ScatterElements<T, int32_t, MODE, IsScalar> scatterElements;
@@ -174,39 +166,32 @@ public:
                 break;
             }
             auto tileSize = (i == targetParts) ? extraSize : partSize;
-            GlobalTensor<T> xDstGm;
+            GlobalTensor<T> xDstGm, updatesDstGm;
             GlobalTensor<int32_t> indicesDstGm;
-            GlobalTensor<T> updatesDstGm;
             this->SetDstGlobalBuffersForTile(extraSize, xDstGm, indicesDstGm, updatesDstGm);
 
             // todo: ！！！！！dim0上为1无需转置！！！！！
             uint32_t coreId = 0;
             // 转置var
-            this->ProcessTileTranspose(transposeVarTileForward, this->xGm, xDstGm, coreId,
-                                       TileTransposeParams{this->xDim0, this->xDim1, i * partSize, tileSize, true});
+            this->ProcessTileTranspose(transposeVarTileForward, this->xGm, xDstGm, coreId, TileTransposeParams{this->xDim0, this->xDim1, i * partSize, tileSize, true});
             // 转置indices
-            this->ProcessTileTranspose(transposeIndicesTileForward, this->indicesGm, indicesDstGm, coreId,
-                                       TileTransposeParams{this->indicesDim0, this->indicesDim1, i * partSize, tileSize, true});
+            this->ProcessTileTranspose(transposeIndicesTileForward, this->indicesGm, indicesDstGm, coreId, TileTransposeParams{this->indicesDim0, this->indicesDim1, i * partSize, tileSize, true});
 
             // 转置updates
             if constexpr (!IsScalar) {
-                this->ProcessTileTranspose(transposeUpdatesTileForward, this->updatesGm, updatesDstGm, coreId,
-                                           TileTransposeParams{this->updatesDim0, this->updatesDim1, i * partSize, tileSize, true});
+                this->ProcessTileTranspose(transposeUpdatesTileForward, this->updatesGm, updatesDstGm, coreId, TileTransposeParams{this->updatesDim0, this->updatesDim1, i * partSize, tileSize, true});
             } else {
                 updatesDstGm = this->updatesGm;
             }
             SyncAll();
             
             // 执行scatter
-            this->ProcessScatter(scatterElements, xDstGm, indicesDstGm, updatesDstGm,
-                                 ScatterParams{tileSize, this->xDim0, tileSize, this->indicesDim0,
-                                               tileSize, this->updatesDim0});
+            this->ProcessScatter(scatterElements, xDstGm, indicesDstGm, updatesDstGm, ScatterParams{tileSize, this->xDim0, tileSize, this->indicesDim0, tileSize, this->updatesDim0});
             SyncAll();
             
             // 转置回来
             coreId = 0;
-            this->ProcessTileTranspose(transposeDataTileBackward, xDstGm, this->xGm, coreId,
-                                       TileTransposeParams{tileSize, this->xDim0, i * partSize, this->xDim1, false});
+            this->ProcessTileTranspose(transposeDataTileBackward, xDstGm, this->xGm, coreId, TileTransposeParams{tileSize, this->xDim0, i * partSize, this->xDim1, false});
             SyncAll();
         }
 
@@ -343,6 +328,14 @@ public:
         extraSize = static_cast<uint32_t>(totalSize % targetParts);
         targetParts--;
         extraSize += partSize;
+    }
+
+    __aicore__ inline void CalcBatchSplitParams(uint64_t batchSize, uint32_t& targetParts, 
+                                                 uint32_t& partSize, uint32_t& extraBatch, uint32_t& maxBatch) {
+        targetParts = static_cast<uint32_t>(batchSize <= MAX_BATCH_PARTS ? batchSize : MAX_BATCH_PARTS);
+        partSize = static_cast<uint32_t>(batchSize / targetParts);
+        extraBatch = static_cast<uint32_t>(batchSize % targetParts);
+        maxBatch = partSize > extraBatch ? partSize : extraBatch;
     }
 
     __aicore__ inline void SetSrcGlobalBuffers(uint32_t tileStart, 
