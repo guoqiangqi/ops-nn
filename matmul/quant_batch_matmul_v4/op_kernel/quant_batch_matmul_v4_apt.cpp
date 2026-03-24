@@ -157,9 +157,9 @@ __global__ __aicore__ void quant_batch_matmul_v4(
         if ASCEND_IS_AIV {
             preprocessOp.Init(x1, x2, userWS, tPipe, m, n, k, batchC);
             preprocessOp.Process();
+            tPipe.Reset();
         }
         SyncAll<false>();
-        tPipe.Reset();
 
         constexpr uint64_t ALIGN_SIZE_128 = 128;
         uint64_t x1TotalElems = batchC * m * k;

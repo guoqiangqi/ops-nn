@@ -18,12 +18,11 @@
 #include "../../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_basic_tiling.h"
 #include "quant_batch_matmul_v4_tiling.h"
 #include "../quant_batch_matmul_v4_tiling_info.h"
-// #include "../quant_batch_matmul_v4_tiling_info.h"
 
 namespace optiling {
 
 struct QuantBatchMatmulPergroupArch35Info : public optiling::QuantBatchMatmulInfo {
-    // QuantBatchMatmulV4QuantType antiQuantType = QuantBatchMatmulV4QuantType::PER_GROUP;
+    // Extra metadata for int4 K-G quantification path on arch35.
     ge::DataType x2OffsetDtype = ge::DT_UNDEFINED;
 };
 
@@ -57,6 +56,12 @@ private:
     bool CheckPergroupAttrs() const;
     bool CheckPergroupDtype() const;
     bool CheckPergroupShape();
+    bool CheckPergroupBasicShapeConstraints() const;
+    bool CheckPergroupDimAndOutput(
+        const gert::Shape& x1Shape, const gert::Shape& x2Shape, const gert::Shape& x1ScaleShape,
+        const gert::Shape& x2ScaleShape, const gert::Shape& x2OffsetShape);
+    bool CheckPergroupScaleShape(const gert::Shape& x1ScaleShape, const gert::Shape& x2ScaleShape, const gert::Shape& x2OffsetShape) const;
+    bool CheckPergroupInputFormat() const;
     QuantBatchMatmulPergroupArch35Info inputParamsPergroup_;
 };
 } // namespace optiling

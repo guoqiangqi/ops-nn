@@ -30,6 +30,7 @@ constexpr int ALIGN256 = 256;
 constexpr int64_t GROUP_SIZE_K = 256;
 constexpr uint64_t L2_REAL_SIZE = 168; // B4真实的L2Size大小
 constexpr uint64_t L2_FAKE_SIZE = 96;  // B4被上层修改后的L2Size大小
+constexpr const char* INT4_KG_QUANT_MODE = "int4 K-G quantification";
 } // namespace
 
 const gert::Shape QuantBatchMatmulV4PergroupArch35Tiling::GetShape(const size_t index)
@@ -202,7 +203,6 @@ ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::GetShapeAttrsInfo()
 
 bool QuantBatchMatmulV4PergroupArch35Tiling::IsCapable()
 {
-    // 仅 arch35 生效；其它芯片回退到原有 pergroup 实现
     auto* platformInfo = context_->GetPlatformInfo();
     if (platformInfo == nullptr) {
         return false;
@@ -278,7 +278,6 @@ bool QuantBatchMatmulV4PergroupArch35Tiling::AnalyzeInputs()
 
     auto biasShapePtr = GetBiasShape(BIAS_IDX);
     inputParams_.hasBias = (biasShapePtr != nullptr);
-    // inputParamsPergroup_.antiQuantType = QuantBatchMatmulV4QuantType::PER_GROUP;
 
     AnalyzeBatchInfo(context_->GetInputShape(0)->GetOriginShape(), context_->GetInputShape(1)->GetOriginShape());
     (void)InferOutBatchDim(x1Shape, x2Shape);
@@ -308,13 +307,14 @@ bool QuantBatchMatmulV4PergroupArch35Tiling::CheckPergroupAttrs() const
     auto attrs = context_->GetAttrs();
     const int64_t* groupSizePtr = attrs->GetAttrPointer<int64_t>(GROUP_SIZE_IDX);
     if (groupSizePtr == nullptr) {
-        OP_LOGD(inputParams_.opName, "Group size can not be nullptr.");
+        OP_LOGD(inputParams_.opName, "In %s, groupSize is required, but got nullptr.", INT4_KG_QUANT_MODE);
         return false;
     }
     if (inputParams_.groupSizeK != GROUP_SIZE_K) {
         OP_LOGD(
-            inputParams_.opName, "Group size only support group k 256 on the A4W4 scenario, actual group size is [%lu]",
-            inputParams_.groupSize);
+            inputParams_.opName,
+            "In %s, expected groupSizeK == %ld (groupSizeK = groupSize & 0xFFFF), but got %lu, full groupSize=%lu.",
+            INT4_KG_QUANT_MODE, GROUP_SIZE_K, inputParams_.groupSizeK, inputParams_.groupSize);
         return false;
     }
     return true;
@@ -324,37 +324,38 @@ bool QuantBatchMatmulV4PergroupArch35Tiling::CheckPergroupDtype() const
 {
     if (inputParams_.aDtype != ge::DT_INT4) {
         OP_LOGD(
-            inputParams_.opName, "Input dtype of x1 should be int4, actual dtype is %s",
+            inputParams_.opName, "In %s, expected x1 dtype=int4, but got %s.", INT4_KG_QUANT_MODE,
             ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str());
         return false;
     }
     if (inputParams_.bDtype != ge::DT_INT4) {
         OP_LOGD(
-            inputParams_.opName, "Input dtype of x2 should be int4, actual dtype is %s",
+            inputParams_.opName, "In %s, expected x2 dtype=int4, but got %s.", INT4_KG_QUANT_MODE,
             ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str());
         return false;
     }
     if (inputParams_.perTokenScaleDtype != ge::DT_FLOAT) {
         OP_LOGD(
-            inputParams_.opName, "Input dtype of x1Scale should be float32, actual dtype is %s",
+            inputParams_.opName, "In %s, expected x1Scale dtype=float32, but got %s.", INT4_KG_QUANT_MODE,
             ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str());
         return false;
     }
     if (inputParams_.scaleDtype != ge::DT_FLOAT) {
         OP_LOGD(
-            inputParams_.opName, "Input dtype of x2Scale should be float32, actual dtype is %s",
+            inputParams_.opName, "In %s, expected x2Scale dtype=float32, but got %s.", INT4_KG_QUANT_MODE,
             ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str());
         return false;
     }
     if (!(inputParams_.cDtype == ge::DT_FLOAT16 || inputParams_.cDtype == ge::DT_BF16)) {
         OP_LOGD(
-            inputParams_.opName, "Output dtype should be float16 or bfloat16, actual dtype is %s",
+            inputParams_.opName, "In %s, expected output dtype in {float16, bfloat16}, but got %s.",
+            INT4_KG_QUANT_MODE,
             ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str());
         return false;
     }
     if (inputParamsPergroup_.x2OffsetDtype != ge::DT_FLOAT16) {
         OP_LOGD(
-            inputParams_.opName, "Input dtype of x2Offset should be float16, actual dtype is %s",
+            inputParams_.opName, "In %s, expected x2Offset dtype=float16, but got %s.", INT4_KG_QUANT_MODE,
             ge::TypeUtils::DataTypeToSerialString(inputParamsPergroup_.x2OffsetDtype).c_str());
         return false;
     }
@@ -363,17 +364,8 @@ bool QuantBatchMatmulV4PergroupArch35Tiling::CheckPergroupDtype() const
 
 bool QuantBatchMatmulV4PergroupArch35Tiling::CheckPergroupShape()
 {
-    if (inputParams_.hasBias) {
-        OP_LOGD(inputParams_.opName, "Bias should be null right now.");
-        return false;
-    }
-
-    if (inputParams_.kSize % ALIGN1024 != 0) {
-        OP_LOGD(inputParams_.opName, "k should align with 1024.");
-        return false;
-    }
-    if (inputParams_.nSize % ALIGN256 != 0) {
-        OP_LOGD(inputParams_.opName, "n should align with 256.");
+    // This template only handles int4 K-G quantification path on arch35.
+    if (!CheckPergroupBasicShapeConstraints()) {
         return false;
     }
 
@@ -383,21 +375,62 @@ bool QuantBatchMatmulV4PergroupArch35Tiling::CheckPergroupShape()
     auto x2ScaleShape = GetOptionShape(X2_SCALE_IDX);
     auto x2OffsetShape = GetOptionShape(X2_OFFSET_IDX);
 
-    if (x1Shape.GetDimNum() != 2 || x2Shape.GetDimNum() != 2 || x1ScaleShape.GetDimNum() != 2 ||
-        x2ScaleShape.GetDimNum() != 2 || x2OffsetShape.GetDimNum() != 2) {
-        OP_LOGD(inputParams_.opName, "Input dims should all be 2 for this pergroup template.");
+    return CheckPergroupDimAndOutput(x1Shape, x2Shape, x1ScaleShape, x2ScaleShape, x2OffsetShape) &&
+           CheckPergroupScaleShape(x1ScaleShape, x2ScaleShape, x2OffsetShape) && CheckPergroupInputFormat();
+}
+
+bool QuantBatchMatmulV4PergroupArch35Tiling::CheckPergroupBasicShapeConstraints() const
+{
+    if (inputParams_.hasBias) {
+        OP_LOGD(inputParams_.opName, "In %s, expected bias=null, but got non-null bias.", INT4_KG_QUANT_MODE);
         return false;
     }
+    if (inputParams_.kSize % ALIGN1024 != 0) {
+        OP_LOGD(
+            inputParams_.opName, "In %s, expected k aligned to %d, but got k=%lu.", INT4_KG_QUANT_MODE, ALIGN1024,
+            inputParams_.kSize);
+        return false;
+    }
+    if (inputParams_.nSize % ALIGN256 != 0) {
+        OP_LOGD(
+            inputParams_.opName, "In %s, expected n aligned to %d, but got n=%lu.", INT4_KG_QUANT_MODE, ALIGN256,
+            inputParams_.nSize);
+        return false;
+    }
+    return true;
+}
 
+bool QuantBatchMatmulV4PergroupArch35Tiling::CheckPergroupDimAndOutput(
+    const gert::Shape& x1Shape, const gert::Shape& x2Shape, const gert::Shape& x1ScaleShape,
+    const gert::Shape& x2ScaleShape, const gert::Shape& x2OffsetShape)
+{
+    if (x1Shape.GetDimNum() != 2 || x2Shape.GetDimNum() != 2 || x1ScaleShape.GetDimNum() != 2 ||
+        x2ScaleShape.GetDimNum() != 2 || x2OffsetShape.GetDimNum() != 2) {
+        OP_LOGD(
+            inputParams_.opName,
+            "In %s, expected dims=2 for x1/x2/x1Scale/x2Scale/x2Offset, but got [%zu, %zu, %zu, %zu, %zu].",
+            INT4_KG_QUANT_MODE, x1Shape.GetDimNum(), x2Shape.GetDimNum(), x1ScaleShape.GetDimNum(),
+            x2ScaleShape.GetDimNum(), x2OffsetShape.GetDimNum());
+        return false;
+    }
     if (!InferOutBatchDim(x1Shape, x2Shape)) {
-        OP_LOGD(inputParams_.opName, "Batch dimension can not be broadcasted.");
+        OP_LOGD(
+            inputParams_.opName, "In %s, expected batch dims of x1 and x2 to be broadcastable, but got non-broadcastable.",
+            INT4_KG_QUANT_MODE);
         return false;
     }
     if (!CheckOutputShapeAvailable()) {
-        OP_LOGD(inputParams_.opName, "Multiple of output shape dims should be in boundary of INT64_MAX.");
+        OP_LOGD(
+            inputParams_.opName, "In %s, expected output shape product within INT64_MAX, but got overflow risk.",
+            INT4_KG_QUANT_MODE);
         return false;
     }
+    return true;
+}
 
+bool QuantBatchMatmulV4PergroupArch35Tiling::CheckPergroupScaleShape(
+    const gert::Shape& x1ScaleShape, const gert::Shape& x2ScaleShape, const gert::Shape& x2OffsetShape) const
+{
     int64_t m = static_cast<int64_t>(inputParams_.mSize);
     int64_t k = static_cast<int64_t>(inputParams_.kSize);
     int64_t n = static_cast<int64_t>(inputParams_.nSize);
@@ -405,23 +438,27 @@ bool QuantBatchMatmulV4PergroupArch35Tiling::CheckPergroupShape()
 
     if (x1ScaleShape.GetDim(0) != m || x1ScaleShape.GetDim(1) != 1) {
         OP_LOGD(
-            inputParams_.opName, "Input x1Scale shape should be [%ld, 1], but actual shape is [%ld, %ld]", m,
+            inputParams_.opName, "In %s, expected x1Scale shape=[%ld, 1], but got [%ld, %ld].", INT4_KG_QUANT_MODE, m,
             x1ScaleShape.GetDim(0), x1ScaleShape.GetDim(1));
         return false;
     }
     if (x2ScaleShape.GetDim(0) != nkgroup || x2ScaleShape.GetDim(1) != n) {
         OP_LOGD(
-            inputParams_.opName, "Input x2Scale shape should be [%ld, %ld], but actual shape is [%ld, %ld]", nkgroup, n,
-            x2ScaleShape.GetDim(0), x2ScaleShape.GetDim(1));
+            inputParams_.opName, "In %s, expected x2Scale shape=[%ld, %ld], but got [%ld, %ld].", INT4_KG_QUANT_MODE,
+            nkgroup, n, x2ScaleShape.GetDim(0), x2ScaleShape.GetDim(1));
         return false;
     }
     if (x2OffsetShape.GetDim(0) != nkgroup || x2OffsetShape.GetDim(1) != n) {
         OP_LOGD(
-            inputParams_.opName, "Input x2Offset shape should be [%ld, %ld], but actual shape is [%ld, %ld]", nkgroup,
-            n, x2OffsetShape.GetDim(0), x2OffsetShape.GetDim(1));
+            inputParams_.opName, "In %s, expected x2Offset shape=[%ld, %ld], but got [%ld, %ld].", INT4_KG_QUANT_MODE,
+            nkgroup, n, x2OffsetShape.GetDim(0), x2OffsetShape.GetDim(1));
         return false;
     }
+    return true;
+}
 
+bool QuantBatchMatmulV4PergroupArch35Tiling::CheckPergroupInputFormat() const
+{
     auto x1Format = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X1_IDX)->GetStorageFormat()));
     auto x2Format = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X2_IDX)->GetStorageFormat()));
     auto x1ScaleFormat =
@@ -433,10 +470,16 @@ bool QuantBatchMatmulV4PergroupArch35Tiling::CheckPergroupShape()
 
     if (x1Format != ge::FORMAT_ND || x2Format != ge::FORMAT_ND || x1ScaleFormat != ge::FORMAT_ND ||
         x2ScaleFormat != ge::FORMAT_ND || x2OffsetFormat != ge::FORMAT_ND) {
-        OP_LOGD(inputParams_.opName, "x1/x2/x1Scale/x2Scale/x2Offset format only support ND.");
+        OP_LOGD(
+            inputParams_.opName,
+            "In %s, expected storage format=ND for x1/x2/x1Scale/x2Scale/x2Offset, but got [%s, %s, %s, %s, %s].",
+            INT4_KG_QUANT_MODE, ge::TypeUtils::FormatToSerialString(x1Format).c_str(),
+            ge::TypeUtils::FormatToSerialString(x2Format).c_str(),
+            ge::TypeUtils::FormatToSerialString(x1ScaleFormat).c_str(),
+            ge::TypeUtils::FormatToSerialString(x2ScaleFormat).c_str(),
+            ge::TypeUtils::FormatToSerialString(x2OffsetFormat).c_str());
         return false;
     }
-
     return true;
 }
 
