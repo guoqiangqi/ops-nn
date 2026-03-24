@@ -70,106 +70,6 @@ public:
             this->ProcessMiddleDimBatchSizeOne();
         } else {
             this->ProcessMiddleDimBatchSizeMore();
-            // // 调试代码
-            // using V = typename std::conditional<
-            //       std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
-            //       half,
-            //       T
-            //       >::type;
-            // uint32_t coreId = -1;
-            // AscendC::PRINTF("batchSize: %u, xDim0: %u, xDim1: %u\n", this->batchSize, this->xDim0, this->xDim1);
-            
-            // ScatterElementsV2NS::TransposeBatchForward<T, V, T> transposeVarBatchForward;
-            // ScatterElementsV2NS::TransposeBatchBackward<T, V, T> transposeDataBatchBackward;
-
-
-            // if (this->xDim0 <= 128) {
-            //     InitGatherOffset<V> initGatherOffset;
-            //     uint32_t hight = this->xDim0;
-            //     uint32_t hightAlign = (hight + 31) / 32 * 32;
-            //     GlobalTensor<int32_t> offsetGmTensor;
-            //     uint32_t offsetGmStart = 0;
-            //     offsetGmStart += this->xDim0 * this->xDim1 * sizeof(T);
-            //     offsetGmStart += this->indicesDim0 * this->indicesDim1 * sizeof(int32_t);
-            //     if constexpr (!IsScalar) {
-            //         offsetGmStart += this->updatesDim0 * this->updatesDim1 * sizeof(T);
-            //     }
-            //     offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-            //     initGatherOffset.Init(offsetGmTensor, this->allUbLocal, hight, hightAlign);
-            //     initGatherOffset.SetCoreNums(this->coreNums);
-            //     initGatherOffset.ProcessTransposeForward();
-
-            //     transposeVarBatchForward.SetTransposeOffset(offsetGmTensor);
-            // } else if (this->xDim1 <= 128) {
-            //     InitGatherOffset<V> initGatherOffset;
-            //     uint32_t weight = this->xDim1;
-            //     uint32_t weightAlign = (weight + 31) / 32 * 32;
-            //     GlobalTensor<int32_t> offsetGmTensor;
-            //     uint32_t offsetGmStart = 0;
-            //     offsetGmStart += this->xDim0 * this->xDim1 * sizeof(T);
-            //     offsetGmStart += this->indicesDim0 * this->indicesDim1 * sizeof(int32_t);
-            //     if constexpr (!IsScalar) {
-            //         offsetGmStart += this->updatesDim0 * this->updatesDim1 * sizeof(T);
-            //     }
-            //     offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-            //     initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
-            //     initGatherOffset.SetCoreNums(this->coreNums);
-            //     initGatherOffset.ProcessTransposeBackward();
-
-            //     transposeVarBatchForward.SetTransposeOffset(offsetGmTensor);
-            // }
-
-            // if (this->xDim0 <= 128) {
-            //     InitGatherOffset<V> initGatherOffset;
-            //     uint32_t hight = this->xDim0;
-            //     uint32_t hightAlign = (hight + 31) / 32 * 32;
-            //     GlobalTensor<int32_t> offsetGmTensor;
-            //     uint32_t offsetGmStart = 0;
-            //     offsetGmStart += this->xDim0 * this->xDim1 * sizeof(T);
-            //     offsetGmStart += this->indicesDim0 * this->indicesDim1 * sizeof(int32_t);
-            //     if constexpr (!IsScalar) {
-            //         offsetGmStart += this->updatesDim0 * this->updatesDim1 * sizeof(T);
-            //     }
-            //     offsetGmStart += 128 * 128 * sizeof(int32_t) * 3;
-            //     offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-            //     initGatherOffset.Init(offsetGmTensor, this->allUbLocal, hight, hightAlign);
-            //     initGatherOffset.SetCoreNums(this->coreNums);
-            //     initGatherOffset.ProcessTransposeBackward();
-                
-            //     transposeDataBatchBackward.SetTransposeOffset(offsetGmTensor);
-            // } else if (this->xDim1 <= 128) {
-            //     InitGatherOffset<V> initGatherOffset;
-            //     uint32_t weight = this->xDim1;
-            //     uint32_t weightAlign = (weight + 31) / 32 * 32;
-            //     GlobalTensor<int32_t> offsetGmTensor;
-            //     uint32_t offsetGmStart = 0;
-            //     offsetGmStart += this->xDim0 * this->xDim1 * sizeof(T);
-            //     offsetGmStart += this->indicesDim0 * this->indicesDim1 * sizeof(int32_t);
-            //     if constexpr (!IsScalar) {
-            //         offsetGmStart += this->updatesDim0 * this->updatesDim1 * sizeof(T);
-            //     }
-            //     offsetGmStart += 128 * 128 * sizeof(int32_t) * 3;
-            //     offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart));
-            //     initGatherOffset.Init(offsetGmTensor, this->allUbLocal, weight, weightAlign);
-            //     initGatherOffset.SetCoreNums(this->coreNums);
-            //     initGatherOffset.ProcessTransposeForward();
-                
-            //     transposeDataBatchBackward.SetTransposeOffset(offsetGmTensor);
-            // }
-
-
-            // SyncAll();
-            // transposeVarBatchForward.Init(this->xGm, this->updatesGm, this->allUbLocal);
-            // transposeVarBatchForward.SetCoreId(&coreId);
-            // transposeVarBatchForward.SetShape(this->batchSize, this->xDim0, this->xDim1);
-            // transposeVarBatchForward.SetCoreNums(this->coreNums);
-            // transposeVarBatchForward.Process();
-            // SyncAll();
-            // transposeDataBatchBackward.Init(this->updatesGm, this->xGm, this->allUbLocal);
-            // transposeDataBatchBackward.SetCoreId(&coreId);
-            // transposeDataBatchBackward.SetShape(this->batchSize, this->xDim1, this->xDim0);
-            // transposeDataBatchBackward.SetCoreNums(this->coreNums);
-            // transposeDataBatchBackward.Process();
         }
     }
 
@@ -217,26 +117,17 @@ public:
             indicesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(this->indices) + tileStart * this->indicesDim1 * this->indicesDim0);
             updatesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->updates) + tileStart * this->updatesDim1 * this->updatesDim0);
             
-            transposeVarBatchForward.Init(xSrcGm, xDstGm, this->allUbLocal);
-            transposeVarBatchForward.SetCoreId(&coreId);
-            transposeVarBatchForward.SetShape(tileBatchSize, this->xDim0, this->xDim1);
-            transposeVarBatchForward.SetCoreNums(this->coreNums);
-            transposeVarBatchForward.Process();
+            this->ProcessBatchTranspose(transposeVarBatchForward, xSrcGm, xDstGm, coreId, 
+                                   BatchTransposeParams{tileBatchSize, this->xDim0, this->xDim1});
             
             if constexpr (!IsScalar) {
-                transposeUpdatesBatchForward.Init(updatesSrcGm, updatesDstGm, this->allUbLocal);
-                transposeUpdatesBatchForward.SetCoreId(&coreId);
-                transposeUpdatesBatchForward.SetShape(tileBatchSize, this->updatesDim0, this->updatesDim1);
-                transposeUpdatesBatchForward.SetCoreNums(this->coreNums);
-                transposeUpdatesBatchForward.Process();
+                this->ProcessBatchTranspose(transposeUpdatesBatchForward, updatesSrcGm, updatesDstGm, coreId,
+                                       BatchTransposeParams{tileBatchSize, this->updatesDim0, this->updatesDim1});
             } else {
                 updatesDstGm = this->updatesGm;
             }
-            transposeIndicesBatchForward.Init(indicesSrcGm, indicesDstGm, this->allUbLocal);
-            transposeIndicesBatchForward.SetCoreId(&coreId);
-            transposeIndicesBatchForward.SetShape(tileBatchSize, this->indicesDim0, this->indicesDim1);
-            transposeIndicesBatchForward.SetCoreNums(this->coreNums);
-            transposeIndicesBatchForward.Process();
+            this->ProcessBatchTranspose(transposeIndicesBatchForward, indicesSrcGm, indicesDstGm, coreId,
+                                   BatchTransposeParams{tileBatchSize, this->indicesDim0, this->indicesDim1});
             SyncAll();
             scatterElements.Init(xDstGm, indicesDstGm, updatesDstGm, this->allUbLocal);
             scatterElements.SetXInfo(tileBatchSize * this->xDim1, this->xDim0);
@@ -246,11 +137,8 @@ public:
             scatterElements.Process();
             SyncAll();
             coreId = 0;
-            transposeDataBatchBackward.Init(xDstGm, xSrcGm, this->allUbLocal);
-            transposeDataBatchBackward.SetCoreId(&coreId);
-            transposeDataBatchBackward.SetShape(tileBatchSize, this->xDim1, this->xDim0);
-            transposeDataBatchBackward.SetCoreNums(this->coreNums);
-            transposeDataBatchBackward.Process();
+            this->ProcessBatchTranspose(transposeDataBatchBackward, xDstGm, xSrcGm, coreId,
+                                   BatchTransposeParams{tileBatchSize, this->xDim1, this->xDim0});
             SyncAll();
         }
     }
@@ -587,6 +475,25 @@ public:
         if (offsetGmTensor.GetSize() > 0) {
             transposeData.SetTransposeOffset(offsetGmTensor);
         }
+    }
+
+    struct BatchTransposeParams {
+        uint32_t batchSize;
+        uint32_t dim0;
+        uint32_t dim1;
+    };
+
+    template <typename TransposeType, typename SrcType, typename DstType>
+    __aicore__ inline void ProcessBatchTranspose(TransposeType& transpose, 
+                                             GlobalTensor<SrcType>& srcGm, 
+                                             GlobalTensor<DstType>& dstGm,
+                                             uint32_t& coreId,
+                                             const TransposeParams& params) {
+        transpose.Init(srcGm, dstGm, this->allUbLocal);
+        transpose.SetCoreId(&coreId);
+        transpose.SetShape(params.batchSize, params.dim0, params.dim1);
+        transpose.SetCoreNums(this->coreNums);
+        transpose.Process();
     }
 
 private:
