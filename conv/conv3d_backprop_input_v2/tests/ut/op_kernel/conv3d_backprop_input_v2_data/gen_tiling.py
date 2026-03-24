@@ -28,7 +28,7 @@ params_case_1 = [
     1, 512, 32, 16, 5, 1, # sGroup, sCout, sCout1, sCin1, sDin, sHo
     96, 16, 256, 1, 1, 1, # baseM, baseK, baseN, baseD, baseBatch, baseGroup
     # stepM, stepN, stepKa, stepKb, stepBatch, stepGroup, iterateOrder, hf32Flag, sBatch, sM, sCin
-    1, 1, 8, 8, 1, 1, 1, 0, 0, 0, 1, 0, 96, 0, 256, 0,
+    1, 1, 8, 8, 1, 1, 1, 0, 0, 0, 1, 0, 96, 0, 0, 256,
 ]
 
 params_case_2 = [
