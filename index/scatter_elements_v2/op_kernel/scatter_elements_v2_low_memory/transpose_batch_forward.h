@@ -88,8 +88,8 @@ private:
             auto multiple = BASE_TILE_SIZE / colsAlign;
             colTileSize = BASE_TILE_SIZE / multiple;
             rowTileSize = rowTileSize * multiple;
-            this->ReadTransposeOffset();
-            this->isColSmall = true;
+            // this->ReadTransposeOffset();
+            // this->isColSmall = true;
         }
         
         uint32_t colBlocks = taskCols / colTileSize;
@@ -420,6 +420,21 @@ private:
         DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
         DataCopyPad(offsetLocal, this->transposeOffsetGm, copyParams, padParams);
         PIPE_MTE2_S();
+        
+        PRINTF("\n")
+        PRINTF("\n");
+        PRINTF("===========================================\n");
+        auto rowsAligned = (this->rows + 32 - 1) / 32 * 32;
+        auto multiple = BASE_TILE_SIZE / rowsAligned;
+        auto colSizeBase = BASE_TILE_SIZE * multiple;
+        for (uint32_t i = 0; i < colSizeBase; i++) {
+            for (uint32_t j = 0; j < this->rows; j++) {
+                PRINTF("%d ", offsetLocal.GetValue(i * this->rows + j));
+            }
+            print("\n");
+        }
+
+
         this->gatherIndicesLocal = offsetLocal.template ReinterpretCast<uint32_t>();
     }
 
