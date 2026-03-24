@@ -407,7 +407,7 @@ private:
                     PRINTF("============== after ============\n");
                     for (uint32_t i = 0; i < colSize; i++) {
                         for (uint32_t j = 0; j < rowSize; j++) {
-                            PRINTF("%f ", this->srcUbLocal.GetValue(i * rowSize + j));
+                            PRINTF("%f ", this->dstUbLocal.GetValue(i * rowSize + j));
                         }
                         PRINTF("\n");
                     }
