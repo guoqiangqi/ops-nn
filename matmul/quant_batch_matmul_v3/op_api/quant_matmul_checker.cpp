@@ -204,6 +204,46 @@ static inline int64_t EncodeGroupSizeMnk(const GroupSizeMnk &groupSizeMnk)
     return static_cast<int64_t>((groupSizeMnk.m << GROUP_M_OFFSET) | (groupSizeMnk.n << GROUP_N_OFFSET) | groupSizeMnk.k);
 }
 
+static inline bool CheckMxGroupSize(int64_t groupSize, const GroupSizeMnk &groupSizeMnk)
+{
+    if (groupSizeMnk.k != static_cast<uint64_t>(PERGROUP_GROUP_SIZE) ||
+        groupSizeMnk.m != 1ULL || groupSizeMnk.n != 1ULL) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Unsupported groupSize. In mx quantification, input or infered groupSize should be \
+4295032864(for torch api, group_sizes should be [1, 1, 32]). Actual groupSize: %lu(for torch api \
+group_sizes is [%lu, %lu, %lu]).",
+                groupSize, groupSizeMnk.m, groupSizeMnk.n, groupSizeMnk.k);
+        return false;
+    }
+    return true;
+}
+
+static inline bool CheckPerblockGroupSize(const GroupSizeMnk &groupSizeMnk)
+{
+    if (groupSizeMnk.k != PERBLOCK_BLOCK_SIZE) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Unsupported groupSize. When quantification mode is G-B or B-B quantification, input or infered \
+groupSizeK(for torch api, group_size[2]) should be 128. Actual groupSizeK: %lu, groupSizeK = groupSize & 0xFFFF.",
+                groupSizeMnk.k);
+        return false;
+    }
+    if (groupSizeMnk.n != PERBLOCK_BLOCK_SIZE) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Unsupported groupSize. When quantification mode is G-B or B-B quantification, input or infered \
+groupSizeN(for torch api, group_size[1]) should be 128. Actual groupSizeN: %lu, groupSizeN = (groupSize >> 16) & 0xFFFF.",
+                groupSizeMnk.n);
+        return false;
+    }
+    if (groupSizeMnk.m != PERBLOCK_BLOCK_SIZE && groupSizeMnk.m != 1UL) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Unsupported groupSize. When quantification mode is G-B or B-B quantification, input or infered \
+groupSizeM(for torch api, group_size[0]) \
+should be 128 or 1. Actual groupSizeM: %lu, groupSizeM = (groupSize >> 32) & 0xFFFF.", groupSizeMnk.m);
+        return false;
+    }
+    return true;
+}
+
 static inline bool IsFp8Input(const aclTensor *x1, const aclTensor *x2) {
     return (std::find(EIGHT_BIT_FLOAT_INPUT_LIST.begin(), EIGHT_BIT_FLOAT_INPUT_LIST.end(), x1->GetDataType()) !=
             EIGHT_BIT_FLOAT_INPUT_LIST.end()) &&
@@ -921,50 +961,26 @@ bool QuantMatmulChecker::CheckGroupSize() const
     if (npuArch_ != NpuArch::DAV_3510) {
         return true;
     }
-    uint64_t groupSizeM = (static_cast<uint64_t>(groupSize_) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
-    uint64_t groupSizeN = (static_cast<uint64_t>(groupSize_) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
-    uint64_t groupSizeK = static_cast<uint64_t>(groupSize_) & GROUP_MNK_BIT_SIZE;
-    if (IsA4W4PergroupNonSymmetric(groupSizeK)) {
-        if (groupSizeK != static_cast<uint64_t>(PERGROUP_GROUPSIZEK_SIZE)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Unsupported groupSize. In A4W4 pertoken-pergroup non-symmetric quantification, groupSizeK should be 256. Actual groupSizeK: %lu.", groupSizeK);
+    const GroupSizeMnk groupSizeMnk = DecodeGroupSizeMnk(groupSize_);
+    if (IsA4W4PergroupNonSymmetric(groupSizeMnk.k)) {
+        if (groupSizeMnk.k != static_cast<uint64_t>(PERGROUP_GROUPSIZEK_SIZE)) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "Unsupported groupSize. In A4W4 pertoken-pergroup non-symmetric quantification, groupSizeK should be "
+                "256. Actual groupSizeK: %lu.",
+                groupSizeMnk.k);
         }
     } else if (IsMicroScaling(x1Scale_, x2Scale_)) {
-        if (groupSizeK != static_cast<uint64_t>(PERGROUP_GROUP_SIZE) || groupSizeM != 1ULL || groupSizeN != 1ULL) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "Unsupported groupSize. In mx quantification, input or infered groupSize should be \
-4295032864(for torch api, group_sizes should be [1, 1, 32]). Actual groupSize: %lu(for torch api \
-group_sizes is [%lu, %lu, %lu]).",
-                    groupSize_, groupSizeM, groupSizeN, groupSizeK);
-            return false;
-        }
+        CHECK_RET(CheckMxGroupSize(groupSize_, groupSizeMnk), false);
     } else if (IsPerblock(x1_, x2_, x1Scale_, x2Scale_)) {
-        if (groupSizeK != PERBLOCK_BLOCK_SIZE) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "Unsupported groupSize. When quantification mode is G-B or B-B quantification, input or infered \
-groupSizeK(for torch api, group_size[2]) should be 128. Actual groupSizeK: %lu, groupSizeK = groupSize & 0xFFFF.",
-                    groupSizeK);
-            return false;
-        }
-        if (groupSizeN != PERBLOCK_BLOCK_SIZE) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "Unsupported groupSize. When quantification mode is G-B or B-B quantification, input or infered \
-groupSizeN(for torch api, group_size[1]) should be 128. Actual groupSizeN: %lu, groupSizeN = (groupSize >> 16) & 0xFFFF.",
-                    groupSizeN);
-            return false;
-        }
-        if (groupSizeM != PERBLOCK_BLOCK_SIZE && groupSizeM != 1UL) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "Unsupported groupSize. When quantification mode is G-B or B-B quantification, input or infered \
-groupSizeM(for torch api, group_size[0]) \
-should be 128 or 1. Actual groupSizeM: %lu, groupSizeM = (groupSize >> 32) & 0xFFFF.", groupSizeM);
-            return false;
-        }
+        CHECK_RET(CheckPerblockGroupSize(groupSizeMnk), false);
     } else if (groupSize_ != 0UL) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Unsupported groupSize. When quantification mode is not G-B or B-B or mx quantification, \
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "Unsupported groupSize. When quantification mode is not G-B or B-B or mx quantification, \
 groupSize should be 0(torch api group_sizes should be [0, 0, 0] or None). \
 Actual groupSize: %lu(torch api group_sizes is [%lu, %lu, %lu]).",
-                groupSize_, groupSizeM, groupSizeN, groupSizeK);
+            groupSize_, groupSizeMnk.m, groupSizeMnk.n, groupSizeMnk.k);
         return false;
     }
     OP_LOGD("QuantMatmul check group_size success.");
