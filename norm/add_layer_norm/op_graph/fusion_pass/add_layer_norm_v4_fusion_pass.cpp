@@ -351,6 +351,22 @@ std::unique_ptr<Graph> AddLayerNormV4FusionPass::Replacement(const std::unique_p
     std::vector<Format> input_formats;
     GetInputsInfo(subgraph_inputs, input_shapes, input_dtpyes, input_formats);
 
+    AscendString graph_name;
+    match_result->GetPatternGraph().GetName(graph_name);
+    OPS_LOG_D(graph_name.GetString(), " Pattern Graph Name in AddLayerNormV4FusionPass Replacement");
+    OPS_LOG_D("input_dtpyes and input_formats idx 0 is : %d, %d", input_dtpyes[0], input_formats[0]);
+    OPS_LOG_D("input_shapes size of input idx 0 is : %d", input_shapes[0].GetDims().size());
+
+    OPS_LOG_D("input_dtpyes and input_formats idx 1 is : %d, %d", input_dtpyes[1], input_formats[1]);
+    OPS_LOG_D("input_shapes size of input idx 1 is : %d", input_shapes[1].GetDims().size());
+
+    OPS_LOG_D("input_dtpyes and input_formats idx 2 is : %d, %d", input_dtpyes[2], input_formats[2]);
+    OPS_LOG_D("input_shapes size of input idx 2 is : %d", input_shapes[2].GetDims().size());
+
+    OPS_LOG_D("input_dtpyes and input_formats idx 3 is : %d, %d", input_dtpyes[3], input_formats[3]);
+    OPS_LOG_D("input_shapes size of input idx 3 is : %d", input_shapes[3].GetDims().size());
+
+
     auto r_x1 = replace_graph_builder.CreateInput(0, "x1", input_dtpyes[0], input_formats[0], input_shapes[0].GetDims());
     auto r_x2 = replace_graph_builder.CreateInput(1, "x2", input_dtpyes[1], input_formats[1], input_shapes[1].GetDims());
     auto r_bias = replace_graph_builder.CreateInput(2, "bias", input_dtpyes[2], input_formats[2], input_shapes[2].GetDims());
