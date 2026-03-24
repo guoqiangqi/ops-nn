@@ -20,7 +20,13 @@ elseif(EXISTS "${CANN_3RD_LIB_PATH}/opbase")
   execute_process(
     COMMAND git checkout ${OPBASE_TAG_ID}
     WORKING_DIRECTORY ${OPBASE_SOURCE_PATH}
+    RESULT_VARIABLE EXEC_RESULT
+    OUTPUT_VARIABLE EXEC_INFO
+    ERROR_VARIABLE EXEC_ERROR
   )
+  if(${EXEC_RESULT})
+    message(FATAL_ERROR "Git checkout failed! error: ${EXEC_ERROR}")
+  endif()
 else()
   if(EXISTS "${PROJECT_SOURCE_DIR}/build/_deps/opbase-subbuild")
     file(REMOVE_RECURSE ${PROJECT_SOURCE_DIR}/build/_deps/opbase-subbuild)
