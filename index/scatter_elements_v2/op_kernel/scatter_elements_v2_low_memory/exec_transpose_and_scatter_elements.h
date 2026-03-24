@@ -113,9 +113,7 @@ public:
             uint32_t tileStart = i * partSize;
 
             uint32_t coreId = 0;
-            xSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->x) + tileStart * this->xDim1 * this->xDim0);
-            indicesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(this->indices) + tileStart * this->indicesDim1 * this->indicesDim0);
-            updatesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->updates) + tileStart * this->updatesDim1 * this->updatesDim0);
+            this->SetSrcGlobalBuffers(tileStart, xSrcGm, indicesSrcGm, updatesSrcGm);
             
             this->ProcessBatchTranspose(transposeVarBatchForward, xSrcGm, xDstGm, coreId, 
                                    BatchTransposeParams{tileBatchSize, this->xDim0, this->xDim1});
@@ -186,10 +184,7 @@ public:
             GlobalTensor<T> xDstGm;
             GlobalTensor<int32_t> indicesDstGm;
             GlobalTensor<T> updatesDstGm;
-            xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace));
-            indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + extraSize * this->xDim0 * sizeof(T)));
-            updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + extraSize * this->xDim0 * sizeof(T) +
-                                                                     extraSize * this->indicesDim0 * sizeof(int32_t)));
+            this->SetDstGlobalBuffersForTile(extraSize, xDstGm, indicesDstGm, updatesDstGm);
 
             // todo: ！！！！！dim0上为1无需转置！！！！！
             uint32_t coreId = 0;
@@ -354,6 +349,25 @@ public:
         extraSize = static_cast<uint32_t>(totalSize % targetParts);
         targetParts--;
         extraSize += partSize;
+    }
+
+    __aicore__ inline void SetSrcGlobalBuffers(uint32_t tileStart, 
+                                               GlobalTensor<T>& xSrcGm, 
+                                               GlobalTensor<U>& indicesSrcGm,
+                                               GlobalTensor<T>& updatesSrcGm) {
+        xSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->x) + tileStart * this->xDim1 * this->xDim0);
+        indicesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(this->indices) + tileStart * this->indicesDim1 * this->indicesDim0);
+        updatesSrcGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->updates) + tileStart * this->updatesDim1 * this->updatesDim0);
+    }
+
+    __aicore__ inline void SetDstGlobalBuffersForTile(uint32_t extraSize,
+                                                      GlobalTensor<T>& xDstGm,
+                                                      GlobalTensor<int32_t>& indicesDstGm,
+                                                      GlobalTensor<T>& updatesDstGm) {
+        xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace));
+        indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + extraSize * this->xDim0 * sizeof(T)));
+        updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + extraSize * this->xDim0 * sizeof(T) +
+                                                                 extraSize * this->indicesDim0 * sizeof(int32_t)));
     }
 
     template <typename ScatterType, typename XType, typename IndicesType, typename UpdatesType>
