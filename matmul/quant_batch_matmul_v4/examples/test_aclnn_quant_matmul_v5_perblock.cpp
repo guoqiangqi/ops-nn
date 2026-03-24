@@ -199,8 +199,7 @@ int AclnnQuantMatmulV5PerblockTest(int32_t deviceId, aclrtStream& stream)
     bool transposeX1 = false;
     bool transposeX2 = true;
     // groupSize encoding: groupSizeM in high bits, groupSizeN in middle, groupSizeK in low
-    // groupSize = (groupSizeM << 16) | (groupSizeN << 8) | groupSizeK
-    int64_t groupSize = (groupSizeM << 16) | (groupSizeN << 8) | groupSizeK;
+    int64_t groupSize = (groupSizeM << 32) | (groupSizeN << 16) | groupSizeK;
 
     // 3. 调用CANN算子库API
     uint64_t workspaceSize = 0;
