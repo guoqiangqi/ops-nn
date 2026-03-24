@@ -89,7 +89,7 @@ __aicore__ inline void KernelSoftplus<TYPE_X>::Init(GM_ADDR x, GM_ADDR y, uint64
         pipe.InitBuffer(tmpQueue0, this->tileDataNum * sizeof(float));
     } else {
         pipe.InitBuffer(tmpQueue0, this->tileDataNum * sizeof(float));
-        pipe.InitBuffer(tmpQueue1, this->tileDataNum * sizeof(float));
+        //pipe.InitBuffer(tmpQueue1, this->tileDataNum * sizeof(float));
         pipe.InitBuffer(tmpQueue2, this->tileDataNum * sizeof(float));
     }
 }
@@ -138,16 +138,17 @@ __aicore__ inline void KernelSoftplus<TYPE_X>::Compute(int32_t progress)
         AscendC::LocalTensor<TYPE_X> xLocal = inQueueX.DeQue<TYPE_X>();
         AscendC::LocalTensor<TYPE_X> yLocal = outQueueY.AllocTensor<TYPE_X>();
         AscendC::LocalTensor<float> tmp0Local = tmpQueue0.AllocTensor<float>();
-        AscendC::LocalTensor<float> tmp1Local = tmpQueue1.AllocTensor<float>();
+        //AscendC::LocalTensor<float> tmp1Local = tmpQueue1.AllocTensor<float>();
         AscendC::LocalTensor<float> tmp2Local = tmpQueue2.AllocTensor<float>();
-        AscendC::Cast(tmp1Local, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-        AscendC::Maxs(tmp0Local, tmp1Local, static_cast<float>(0.0), this->processDataNum);
+        AscendC::Cast(tmp2Local, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+        AscendC::Maxs(tmp0Local, tmp2Local, static_cast<float>(0.0), this->processDataNum);
         AscendC::Muls(tmp2Local, tmp0Local, static_cast<float>(-1.0), this->processDataNum);
         AscendC::Exp(tmp2Local, tmp2Local, this->processDataNum);
         AscendC::Adds(tmp2Local, tmp2Local, static_cast<float>(1.0), this->processDataNum);
         AscendC::Ln(tmp2Local, tmp2Local, this->processDataNum);
-        AscendC::Add(tmp2Local, tmp2Local, tmp0Local, this->processDataNum);
-        AscendC::Mins(tmp0Local, tmp1Local, static_cast<float>(0.0), this->processDataNum);
+        AscendC::Add(tmp0Local, tmp2Local, tmp0Local, this->processDataNum);
+        AscendC::Cast(tmp2Local, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+        AscendC::Mins(tmp0Local, tmp2Local, static_cast<float>(0.0), this->processDataNum);
         AscendC::Exp(tmp0Local, tmp0Local, this->processDataNum);
         AscendC::Adds(tmp0Local, tmp0Local, static_cast<float>(1.0), this->processDataNum);
         AscendC::Ln(tmp0Local, tmp0Local, this->processDataNum);
