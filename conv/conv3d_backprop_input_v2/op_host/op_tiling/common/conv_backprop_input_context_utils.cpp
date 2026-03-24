@@ -942,10 +942,12 @@ static bool CalPads(gert::TilingContext *context, Conv3dBpInputV2RunInfo &runInf
 static int32_t CalFmapH(gert::TilingContext *context, const int32_t mL1Size, const Conv3dBpInputV2RunInfo &runInfoV2, const OtherParams& otherParams)
 {
     int32_t dedx_w = otherParams.c_shape.w;
-    int32_t dedy_h = otherParams.a_shape.h;
+    OP_CHECK_IF(dedx_w == 0, OP_LOGE(context, "dedx_w is 0"), return 0);
 
+    int32_t dedy_h = otherParams.a_shape.h;
     constexpr int32_t FMAP_H_NUM = 2;
     int32_t hiCal;
+
     if (mL1Size % dedx_w == 0 || dedx_w % mL1Size == 0) {
         hiCal = Ops::Base::CeilDiv(mL1Size, dedx_w);
     } else if (mL1Size > dedx_w) {
