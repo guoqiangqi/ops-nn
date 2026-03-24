@@ -1393,6 +1393,10 @@ bool QuantMatmulChecker::CheckL0c2outOrL0c2ubPertoken() const
 }
 
 bool QuantMatmulChecker::CheckL0C2outOrL0C2ubPertokenPergroup() const {
+    if (x1_ == nullptr || x2_ == nullptr || out_ == nullptr ||
+        x1Scale_ == nullptr || x2Scale_ == nullptr || x2Offset_ == nullptr) {
+        return false;
+    }
     CHECK_RET(OpCheckDtypeNotSupport(interfaceType_, X1_NAME, x1_, {op::DataType::DT_INT8, op::DataType::DT_INT4}), false);
     CHECK_RET(OpCheckDtypeNotSupport(interfaceType_, X2_NAME, x2_, {op::DataType::DT_INT8, op::DataType::DT_INT4}), false);
     CHECK_RET(OpCheckDtypeNotSupport(interfaceType_, OUT_NAME, out_, {op::DataType::DT_FLOAT16, op::DataType::DT_BF16}), false);
