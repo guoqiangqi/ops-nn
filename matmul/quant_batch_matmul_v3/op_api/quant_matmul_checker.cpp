@@ -545,8 +545,13 @@ bool QuantMatmulChecker::InferGroupSize(int64_t &groupSize)
     if (IsMicroScaling(x1Scale, x2Scale)) {
         scaleSizeN = x2Scale->GetViewShape().GetDim(transX2 ? 0 : 1);
     } else {
-        scaleSizeN = transX2 ? x2Scale->GetViewShape().GetDim(x2ScaleDimNum - PENULTIMATE_DIM)
-                             : x2Scale->GetViewShape().GetDim(x2ScaleDimNum - 1);
+        if (IsA4W4PergroupNonSymmetric(groupSizeK)) {
+            scaleSizeN = transX2 ? x2Scale->GetViewShape().GetDim(x2ScaleDimNum - 1)
+                                : x2Scale->GetViewShape().GetDim(x2ScaleDimNum - PENULTIMATE_DIM);
+        } else {
+            scaleSizeN = transX2 ? x2Scale->GetViewShape().GetDim(x2ScaleDimNum - PENULTIMATE_DIM)
+                                : x2Scale->GetViewShape().GetDim(x2ScaleDimNum - 1);
+        }
     }
     CHECK_RET(ReCalcGroupSize(inputSizeN, scaleSizeN, groupSizeN, "n"), false);
     OP_LOGD("Infered groupSize: groupSizeM: %lu, groupSizeN: %lu, groupSizeK: %lu.", groupSizeM, groupSizeN, groupSizeK);
@@ -872,7 +877,11 @@ bool QuantMatmulChecker::CheckGroupSize() const
     uint64_t groupSizeM = (static_cast<uint64_t>(groupSize_) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
     uint64_t groupSizeN = (static_cast<uint64_t>(groupSize_) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
     uint64_t groupSizeK = static_cast<uint64_t>(groupSize_) & GROUP_MNK_BIT_SIZE;
-    if (IsMicroScaling(x1Scale_, x2Scale_)) {
+    if (IsA4W4PergroupNonSymmetric(groupSizeK)) {
+        if (groupSizeK != static_cast<uint64_t>(PERGROUP_GROUPSIZEK_SIZE)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Unsupported groupSize. In A4W4 pertoken-pergroup non-symmetric quantification, groupSizeK should be 256. Actual groupSizeK: %lu.", groupSizeK);
+        }
+    } else if (IsMicroScaling(x1Scale_, x2Scale_)) {
         if (groupSizeK != static_cast<uint64_t>(PERGROUP_GROUP_SIZE) || groupSizeM != 1ULL || groupSizeN != 1ULL) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                     "Unsupported groupSize. In mx quantification, input or infered groupSize should be \
@@ -1320,6 +1329,16 @@ bool QuantMatmulChecker::CheckL0c2outOrL0c2ubPertoken() const
     return true;
 }
 
+bool QuantMatmulChecker::CheckL0C2outOrL0C2ubPertokenPergroup() const {
+    CHECK_RET(OpCheckDtypeNotSupport(interfaceType_, X1_NAME, x1_, {op::DataType::DT_INT8, op::DataType::DT_INT4}), false);
+    CHECK_RET(OpCheckDtypeNotSupport(interfaceType_, X2_NAME, x2_, {op::DataType::DT_INT8, op::DataType::DT_INT4}), false);
+    CHECK_RET(OpCheckDtypeNotSupport(interfaceType_, OUT_NAME, out_, {op::DataType::DT_FLOAT16, op::DataType::DT_BF16}), false);
+    CHECK_RET(OpCheckDtypeNotSupport(interfaceType_, X1SCALE_NAME, x1Scale_, {op::DataType::DT_FLOAT}), false);
+    CHECK_RET(OpCheckDtypeNotSupport(interfaceType_, X2SCALE_NAME, x2Scale_, {op::DataType::DT_FLOAT}), false);
+    CHECK_RET(OpCheckDtypeNotSupport(interfaceType_, X2OFFSET_NAME, x2Offset_, {op::DataType::DT_FLOAT16}), false);
+    return true;
+}
+
 bool QuantMatmulChecker::CheckDoubleScaleAndFp8Hif8PertokenPerblock() const
 {
     CHECK_RET(OpCheckDtypeNotMatch(interfaceType_, X1SCALE_NAME, x1Scale_, op::DataType::DT_FLOAT), false);
@@ -1354,11 +1373,6 @@ aclnnStatus QuantMatmulChecker::CheckDtypeL0c2outOrL0c2ub() const
     if (ge::GetPrimaryFormat(x2_->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ && !CheckDtype4WeightNz()) {
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (isA4W4_) {
-        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR,
-                "QuantBatchMatmul support for %s is not implemented in a4w4 senario.",
-                op::ToString(socVersion_).GetString());
-    }
     if (outType_ == op::DataType::DT_INT32 && x1Scale_ != nullptr) { 
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,"The pertokenScaleOptional/x1Scale(pertokenScale) should be nullptr when out is INT32."); 
         return ACLNN_ERR_PARAM_INVALID; 
@@ -1367,8 +1381,8 @@ aclnnStatus QuantMatmulChecker::CheckDtypeL0c2outOrL0c2ub() const
         CHECK_RET(CheckL0c2outOrL0c2ubPertensorPerchannel(), ACLNN_ERR_PARAM_INVALID);
     } else if (IsMicroScaling(x1Scale_, x2Scale_)) { // micro scaling
         CHECK_RET(CheckMicroScaling(), ACLNN_ERR_PARAM_INVALID);
-    } else if (IsInt8Input(x1_, x2_)) { // pertoken
-        CHECK_RET(CheckL0c2outOrL0c2ubPertoken(), ACLNN_ERR_PARAM_INVALID);
+    } else if (IsInt8Input(x1_, x2_) || IsInt4Input(x1_, x2_)) { // pertoken
+        CHECK_RET(CheckL0C2outOrL0C2ubPertokenPergroup() || CheckL0c2outOrL0c2ubPertoken(), ACLNN_ERR_PARAM_INVALID);
     } else if (IsHif8Input(x1_, x2_) ||
                IsFp8Input(x1_, x2_)) {  // double scale, pertensor-perchannel, fp8/hif8 pertoken, perblock/pertile
         CHECK_RET(CheckDoubleScaleAndFp8Hif8PertokenPerblock(), ACLNN_ERR_PARAM_INVALID);

@@ -44,6 +44,7 @@ private:
     aclnnStatus CheckDtypeL0c2outOrL0c2ub() const;
     bool CheckDoubleScaleAndFp8Hif8PertokenPerblock() const;
     bool CheckL0c2outOrL0c2ubPertoken() const;
+    bool CheckL0C2outOrL0C2ubPertokenPergroup() const;
     bool CheckMicroScaling() const;
     bool CheckL0c2outOrL0c2ubPertensorPerchannel() const;
     bool CheckL0c2outOrL0c2ubPertensorPerchannel4Int8Input() const;
