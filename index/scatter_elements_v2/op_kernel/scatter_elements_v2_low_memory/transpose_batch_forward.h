@@ -209,57 +209,45 @@ private:
     }
 
     __aicore__ inline void LoadDataToUb(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize) {
-        if (this->isColSmall) { // 行小无法连续搬运，因此只处理列小的场景
-            auto colSizeAligned = (colSize + 32 - 1) / 32 * 32;
+        uint32_t colSizeAligned = (colSize + 32 - 1) / 32 * 32;
+        uint32_t castSize = rowSize * colSizeAligned;
+        
+        DataCopyExtParams copyParams;
+        if (this->isColSmall) {
             auto multiple = BASE_TILE_SIZE / colSizeAligned;
             if (rowSize == BASE_TILE_SIZE * multiple) {
-                DataCopyExtParams copyParams{1, static_cast<uint32_t>(rowSize * colSize * sizeof(T)), 0, 0, 0};
-                DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
-
-                if constexpr (std::is_same<T, U>::value) {
-                    DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
-                } else {
-                    auto srcUbLocalT = std::is_same<T, int64_t>::value ? 
-                        this->srcUbLocal.template ReinterpretCast<T>() : // int64->int32时需要借用this->dstUbLocal的空间
-                        this->srcUbLocal.template ReinterpretCast<T>()[CACHE_CAPACITY];
-                    DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
-                    PIPE_MTE2_S();
-                    if constexpr (std::is_same<T, bool>::value) {
-                        Cast(this->srcUbLocal, srcUbLocalT.template ReinterpretCast<uint8_t>(), RoundMode::CAST_NONE, rowSize * colSize);
-                    } else {
-                        Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, rowSize * colSize);
-                    }
-                    PIPE_V_S();
-                }
+                copyParams = {1, static_cast<uint32_t>(rowSize * colSize * sizeof(T)), 0, 0, 0};
+                castSize = rowSize * colSize;
+                this->DoDataCopyAndCast(srcOffset, copyParams, castSize);
                 return;
             }
         }
 
-        auto colSizeAligned = (colSize + 32 - 1) / 32 * 32;
-        uint32_t dstStride = (colSizeAligned - colSize);
-        uint32_t aligned = 32 / sizeof(T);
-        dstStride = dstStride / aligned;
-
-        DataCopyExtParams copyParams{
+        uint32_t dstStride = (colSizeAligned - colSize) / (32 / sizeof(T));
+        copyParams = {
             static_cast<uint16_t>(rowSize),
             static_cast<uint32_t>(colSize * sizeof(T)),
-            static_cast<uint32_t>(this->cols * sizeof(T) - colSize * sizeof(T)), // 源数据上前一块数据的尾，到下一块数据的头的字节数
-            dstStride, // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为32字节
+            static_cast<uint32_t>(this->cols * sizeof(T) - colSize * sizeof(T)),
+            dstStride,
             0
         };
+        this->DoDataCopyAndCast(srcOffset, copyParams, castSize);
+    }
+
+    __aicore__ inline void DoDataCopyAndCast(uint32_t srcOffset, DataCopyExtParams& copyParams, uint32_t castSize) {
         DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
         if constexpr (std::is_same<T, U>::value) {
             DataCopyPad(this->srcUbLocal[0], this->srcGm[srcOffset], copyParams, padParams);
         } else {
             auto srcUbLocalT = std::is_same<T, int64_t>::value ? 
-                this->srcUbLocal.template ReinterpretCast<T>() : // int64->int32时需要借用this->dstUbLocal的空间
+                this->srcUbLocal.template ReinterpretCast<T>() :
                 this->srcUbLocal.template ReinterpretCast<T>()[CACHE_CAPACITY];
             DataCopyPad(srcUbLocalT, this->srcGm[srcOffset], copyParams, padParams);
             PIPE_MTE2_S();
             if constexpr (std::is_same<T, bool>::value) {
-                Cast(this->srcUbLocal, srcUbLocalT.template ReinterpretCast<uint8_t>(), RoundMode::CAST_NONE, rowSize * colSizeAligned);
+                Cast(this->srcUbLocal, srcUbLocalT.template ReinterpretCast<uint8_t>(), RoundMode::CAST_NONE, castSize);
             } else {
-                Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, rowSize * colSizeAligned);
+                Cast(this->srcUbLocal, srcUbLocalT, RoundMode::CAST_NONE, castSize);
             }
             PIPE_V_S();
         }
