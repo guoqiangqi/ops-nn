@@ -142,15 +142,8 @@ public:
     }
 
     __aicore__ inline void ProcessMiddleDimBatchSizeOne() {
-        // 二维场景，先分块转置，再scatter，最后分块转置回来
-        auto targetParts = this->indicesDim1 / this->coreNums;
-        targetParts = targetParts > 0 ? targetParts : 1;
-        targetParts = targetParts > 5 ? 5 : targetParts; // 限制使用20%额外内存，特别多的时候再放开。
-        auto partSize = this->indicesDim1 / targetParts; // 每个part的大小
-        auto extraSize = this->indicesDim1 % targetParts; // 额外的大小
-            
-        targetParts--;
-        extraSize += partSize; //尾块与整块合并
+        uint32_t targetParts, partSize, extraSize;
+        this->CalcPartSplitParams(this->indicesDim1, targetParts, partSize, extraSize);
 
         using V = typename std::conditional<
                   std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
@@ -351,6 +344,17 @@ public:
         uint64_t updatesDim0;
         uint64_t updatesDim1;
     };
+
+    __aicore__ inline void CalcPartSplitParams(uint64_t totalSize, uint32_t& targetParts, 
+                                                uint32_t& partSize, uint32_t& extraSize) {
+        targetParts = static_cast<uint32_t>(totalSize / this->coreNums);
+        targetParts = targetParts > 0 ? targetParts : 1;
+        targetParts = targetParts > 5 ? 5 : targetParts;
+        partSize = static_cast<uint32_t>(totalSize / targetParts);
+        extraSize = static_cast<uint32_t>(totalSize % targetParts);
+        targetParts--;
+        extraSize += partSize;
+    }
 
     template <typename ScatterType, typename XType, typename IndicesType, typename UpdatesType>
     __aicore__ inline void ProcessScatter(ScatterType& scatter, 
