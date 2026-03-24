@@ -333,6 +333,7 @@ public:
     __aicore__ inline void CalcBatchSplitParams(uint64_t batchSize, uint32_t& targetParts, 
                                                  uint32_t& partSize, uint32_t& extraBatch, uint32_t& maxBatch) {
         targetParts = static_cast<uint32_t>(batchSize <= MAX_BATCH_PARTS ? batchSize : MAX_BATCH_PARTS);
+        targetParts = targetParts > 0 ? targetParts : 1;
         partSize = static_cast<uint32_t>(batchSize / targetParts);
         extraBatch = static_cast<uint32_t>(batchSize % targetParts);
         maxBatch = partSize > extraBatch ? partSize : extraBatch;
