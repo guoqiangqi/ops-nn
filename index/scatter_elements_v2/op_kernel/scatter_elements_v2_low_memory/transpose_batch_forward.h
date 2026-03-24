@@ -387,7 +387,6 @@ private:
                 Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);
                 return;
             }
-            return;
         }
         // if (this->isColSmall) {
         //     auto colSizeAligned = (colSize + 32 - 1) / 32 * 32;
@@ -398,7 +397,6 @@ private:
         //         Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);
         //         return;
         //     }
-        //     return;
         // }
 
 
