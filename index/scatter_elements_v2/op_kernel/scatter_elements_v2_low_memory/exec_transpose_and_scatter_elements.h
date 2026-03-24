@@ -117,8 +117,7 @@ public:
 
                 transposeVarBatchForward.SetTransposeOffset(offsetGmTensor);
             }
-
-
+            SyncAll();
             transposeVarBatchForward.Init(this->xGm, this->updatesGm, this->allUbLocal);
             transposeVarBatchForward.SetCoreId(&coreId);
             transposeVarBatchForward.SetShape(this->batchSize, this->xDim0, this->xDim1);

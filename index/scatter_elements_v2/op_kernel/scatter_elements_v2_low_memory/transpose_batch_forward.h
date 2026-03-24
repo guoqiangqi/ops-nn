@@ -122,8 +122,6 @@ private:
                 PIPE_MTE3_S();
             }
         }
-        this->isRowSmall = false;
-        this->isColSmall = false;
     }
 
     __aicore__ inline void GetNextCore(uint32_t* coreId) {
