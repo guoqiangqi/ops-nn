@@ -184,6 +184,26 @@ static inline bool IsMicroScaling(const aclTensor *x1Scale, const aclTensor *x2S
            x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
 }
 
+struct GroupSizeMnk {
+    uint64_t m = 0;
+    uint64_t n = 0;
+    uint64_t k = 0;
+};
+
+static inline GroupSizeMnk DecodeGroupSizeMnk(int64_t groupSize)
+{
+    GroupSizeMnk groupSizeMnk;
+    groupSizeMnk.k = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
+    groupSizeMnk.n = (static_cast<uint64_t>(groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
+    groupSizeMnk.m = (static_cast<uint64_t>(groupSize) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
+    return groupSizeMnk;
+}
+
+static inline int64_t EncodeGroupSizeMnk(const GroupSizeMnk &groupSizeMnk)
+{
+    return static_cast<int64_t>((groupSizeMnk.m << GROUP_M_OFFSET) | (groupSizeMnk.n << GROUP_N_OFFSET) | groupSizeMnk.k);
+}
+
 static inline bool IsFp8Input(const aclTensor *x1, const aclTensor *x2) {
     return (std::find(EIGHT_BIT_FLOAT_INPUT_LIST.begin(), EIGHT_BIT_FLOAT_INPUT_LIST.end(), x1->GetDataType()) !=
             EIGHT_BIT_FLOAT_INPUT_LIST.end()) &&
@@ -503,59 +523,86 @@ the %s dimension of %s [%ld], the real groupSize in %s dimension can not be infe
     return true;
 }
 
-bool QuantMatmulChecker::InferGroupSize(int64_t &groupSize)
+bool QuantMatmulChecker::InferGroupSizeM(
+    const aclTensor* x1, const aclTensor* x1Scale, const aclTensor* x2Scale, bool transX1, uint64_t& groupSizeM) const
 {
-    auto &x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors_);
-    auto &x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors_);
-    auto &x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors_);
-    auto &x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors_);
-    // when x1Scale and x2Scale dim num is less than 2, groupsize not used
-    if (x1Scale == nullptr || x1Scale->GetViewShape().GetDimNum() < 2 || x2Scale->GetViewShape().GetDimNum() < 2) {
-        return true;
-    }
     auto x1DimNum = x1->GetViewShape().GetDimNum();
-    auto x2DimNum = x2->GetViewShape().GetDimNum();
     auto x1ScaleDimNum = x1Scale->GetViewShape().GetDimNum();
-    auto x2ScaleDimNum = x2Scale->GetViewShape().GetDimNum();
-    auto transX1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans_);
-    auto transX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans_);
-    uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
-    uint64_t groupSizeN = (static_cast<uint64_t>(groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
-    uint64_t groupSizeM = (static_cast<uint64_t>(groupSize) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
-    auto inputSizeM = transX1 ? x1->GetViewShape().GetDim(x1DimNum - 1) : x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM);
-    auto scaleSizeM = 0;
+    auto inputSizeM =
+        transX1 ? x1->GetViewShape().GetDim(x1DimNum - 1) : x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM);
+    auto scaleSizeM = 0L;
     if (IsMicroScaling(x1Scale, x2Scale)) {
         scaleSizeM = x1Scale->GetViewShape().GetDim(transX1 ? 1 : 0);
     } else {
-        scaleSizeM = transX1 ? x1Scale->GetViewShape().GetDim(x1ScaleDimNum - 1)
-                             : x1Scale->GetViewShape().GetDim(x1ScaleDimNum - PENULTIMATE_DIM);
+        scaleSizeM = transX1 ? x1Scale->GetViewShape().GetDim(x1ScaleDimNum - 1) :
+                               x1Scale->GetViewShape().GetDim(x1ScaleDimNum - PENULTIMATE_DIM);
     }
-    CHECK_RET(ReCalcGroupSize(inputSizeM, scaleSizeM, groupSizeM, "m"), false);
-    auto inputSizeK = transX1 ? x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM) : x1->GetViewShape().GetDim(x1DimNum - 1);
-    auto scaleSizeK = 0;
+    return ReCalcGroupSize(inputSizeM, scaleSizeM, groupSizeM, "m");
+}
+
+bool QuantMatmulChecker::InferGroupSizeK(
+    const aclTensor* x1, const aclTensor* x1Scale, const aclTensor* x2Scale, bool transX1, uint64_t& groupSizeK) const
+{
+    auto x1DimNum = x1->GetViewShape().GetDimNum();
+    auto x1ScaleDimNum = x1Scale->GetViewShape().GetDimNum();
+    auto inputSizeK =
+        transX1 ? x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM) : x1->GetViewShape().GetDim(x1DimNum - 1);
+    auto scaleSizeK = 0L;
     if (IsMicroScaling(x1Scale, x2Scale)) {
-        scaleSizeK = x1Scale->GetViewShape().GetDim(transX1 ? 0 : 1) * 2; //when scale type is e8m0, scalex1 shape is [m, k/2, 2] or [k/2, m, 2]
+        // when scale type is e8m0, scalex1 shape is [m, k/2, 2] or [k/2, m, 2]
+        scaleSizeK = x1Scale->GetViewShape().GetDim(transX1 ? 0 : 1) * MICRO_SCALING_ALIGN_NUM;
     } else {
-        scaleSizeK = transX1 ? x1Scale->GetViewShape().GetDim(x1ScaleDimNum - PENULTIMATE_DIM)
-                             : x1Scale->GetViewShape().GetDim(x1ScaleDimNum - 1);
+        scaleSizeK = transX1 ? x1Scale->GetViewShape().GetDim(x1ScaleDimNum - PENULTIMATE_DIM) :
+                               x1Scale->GetViewShape().GetDim(x1ScaleDimNum - 1);
     }
-    CHECK_RET(ReCalcGroupSize(inputSizeK, scaleSizeK, groupSizeK, "k"), false);
-    auto inputSizeN = transX2 ? x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) : x2->GetViewShape().GetDim(x2DimNum - 1);
-    auto scaleSizeN = 0;
+    return ReCalcGroupSize(inputSizeK, scaleSizeK, groupSizeK, "k");
+}
+
+bool QuantMatmulChecker::InferGroupSizeN(
+    const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale, bool transX2, uint64_t groupSizeK,
+    uint64_t& groupSizeN) const
+{
+    auto x2DimNum = x2->GetViewShape().GetDimNum();
+    auto x2ScaleDimNum = x2Scale->GetViewShape().GetDimNum();
+    auto inputSizeN =
+        transX2 ? x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) : x2->GetViewShape().GetDim(x2DimNum - 1);
+    auto scaleSizeN = 0L;
     if (IsMicroScaling(x1Scale, x2Scale)) {
         scaleSizeN = x2Scale->GetViewShape().GetDim(transX2 ? 0 : 1);
     } else {
         if (IsA4W4PergroupNonSymmetric(groupSizeK)) {
-            scaleSizeN = transX2 ? x2Scale->GetViewShape().GetDim(x2ScaleDimNum - 1)
-                                : x2Scale->GetViewShape().GetDim(x2ScaleDimNum - PENULTIMATE_DIM);
+            scaleSizeN = transX2 ? x2Scale->GetViewShape().GetDim(x2ScaleDimNum - 1) :
+                                   x2Scale->GetViewShape().GetDim(x2ScaleDimNum - PENULTIMATE_DIM);
         } else {
-            scaleSizeN = transX2 ? x2Scale->GetViewShape().GetDim(x2ScaleDimNum - PENULTIMATE_DIM)
-                                : x2Scale->GetViewShape().GetDim(x2ScaleDimNum - 1);
+            scaleSizeN = transX2 ? x2Scale->GetViewShape().GetDim(x2ScaleDimNum - PENULTIMATE_DIM) :
+                                   x2Scale->GetViewShape().GetDim(x2ScaleDimNum - 1);
         }
     }
-    CHECK_RET(ReCalcGroupSize(inputSizeN, scaleSizeN, groupSizeN, "n"), false);
-    OP_LOGD("Infered groupSize: groupSizeM: %lu, groupSizeN: %lu, groupSizeK: %lu.", groupSizeM, groupSizeN, groupSizeK);
-    groupSize = static_cast<int64_t>((groupSizeM << GROUP_M_OFFSET) | (groupSizeN << GROUP_N_OFFSET) | groupSizeK);
+    return ReCalcGroupSize(inputSizeN, scaleSizeN, groupSizeN, "n");
+}
+
+bool QuantMatmulChecker::InferGroupSize(int64_t& groupSize)
+{
+    auto& x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors_);
+    auto& x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors_);
+    auto& x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors_);
+    auto& x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors_);
+    // when x1Scale and x2Scale dim num is less than 2, groupsize not used
+    if (x1Scale == nullptr || x1Scale->GetViewShape().GetDimNum() < 2 || x2Scale->GetViewShape().GetDimNum() < 2) {
+        return true;
+    }
+    auto transX1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans_);
+    auto transX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans_);
+    auto groupSizeMnk = DecodeGroupSizeMnk(groupSize);
+
+    CHECK_RET(InferGroupSizeM(x1, x1Scale, x2Scale, transX1, groupSizeMnk.m), false);
+    CHECK_RET(InferGroupSizeK(x1, x1Scale, x2Scale, transX1, groupSizeMnk.k), false);
+    CHECK_RET(InferGroupSizeN(x2, x1Scale, x2Scale, transX2, groupSizeMnk.k, groupSizeMnk.n), false);
+
+    OP_LOGD(
+        "Infered groupSize: groupSizeM: %lu, groupSizeN: %lu, groupSizeK: %lu.", groupSizeMnk.m, groupSizeMnk.n,
+        groupSizeMnk.k);
+    groupSize = EncodeGroupSizeMnk(groupSizeMnk);
     return true;
 }
 
