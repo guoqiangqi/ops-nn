@@ -64,6 +64,14 @@ public:
     }
 
     __aicore__ inline void Process() {
+        if (this->rows <= 128) {
+            this->ReadTransposeOffset();
+            this->isRowSmall = true;
+        } else if (this->cols <= 128) {
+            this->ReadTransposeOffset();
+            this->isColSmall = true;
+        }
+
         if (this->cols >= this->rows) {
             this->ProcessByColumns();
         } else {
@@ -81,15 +89,11 @@ private:
             auto multiple = BASE_TILE_SIZE / rowsAlign;
             rowTileSize = BASE_TILE_SIZE / multiple;
             colTileSize = colTileSize * multiple;
-            this->ReadTransposeOffset();
-            this->isRowSmall = true;
         } else if (this->cols <= 128) {
             auto colsAlign = ((this->cols + 32 - 1) / 32) * 32;
             auto multiple = BASE_TILE_SIZE / colsAlign;
             colTileSize = BASE_TILE_SIZE / multiple;
             rowTileSize = rowTileSize * multiple;
-            // this->ReadTransposeOffset();
-            // this->isColSmall = true;
         }
         
         uint32_t colBlocks = taskCols / colTileSize;
