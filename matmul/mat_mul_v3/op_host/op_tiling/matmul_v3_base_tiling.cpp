@@ -1833,7 +1833,6 @@ bool MatmulV3BaseTiling::DoBL1FullloadWithFixpipeTiling() {
             tilingEnable_.tilingEnableFixOpti = TilingEnableFixOpti::VEC_NZ2ND_UNALIGNOUT;
         }
     }
-    args_.bFormat == ge::FORMAT_FRACTAL_NZ ? args_.isNzB = true : args_.isNzB = false;
     OP_LOGI(args_.opName, "Hit NeedSolveFixBound.");
     return true;
 }

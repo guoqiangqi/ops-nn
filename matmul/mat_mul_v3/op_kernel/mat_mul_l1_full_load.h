@@ -60,6 +60,7 @@ __aicore__ inline void DataCopy2L1(const LocalTensor<int8_t> &matrix, const __gm
     DataCopy(dst, src, nd2nzParams);
 }
 
+template<CubeFormat B_FORMAT = CubeFormat::ND>
 __aicore__ inline void DataCopyL1FullLoad(bool isAl1FullLoad, const LocalTensor<int8_t> &matrix,
                                           const __gm__ void *gm, uint64_t useM, uint64_t useK, uint64_t useN,
                                           const MatmulTilingData &tilingData)
@@ -82,7 +83,7 @@ __aicore__ inline void DataCopyL1FullLoad(bool isAl1FullLoad, const LocalTensor<
         return isFp32 ? DataCopy2L1<float>(matrix, gm, l1Size, nDim * dDim)
                       : DataCopy2L1<half>(matrix, gm, l1Size, nDim * dDim);
     }
-    if (tilingData.matmulRunInfo.isNzB == 1){
+    if constexpr (B_FORMAT == CubeFormat::NZ) {
             DataCopyParams dataCopyParams;
             dataCopyParams.blockCount = 1;
             dataCopyParams.blockLen = MMV3CeilAlign(dDim, c0) * MMV3CeilAlign(nDim, static_cast<uint64_t>(BLOCK_SIZE)) * ctx.inputDtypeSize / BLOCK_BYTE_SIZE;
@@ -117,6 +118,7 @@ __aicore__ inline void CopyAL1(const LocalTensor<int8_t> &aMatrix, const __gm__ 
     ctx.isFirst = false;
 }
 
+template<CubeFormat B_FORMAT = CubeFormat::ND>
 __aicore__ inline void CopyBL1(const LocalTensor<int8_t> &bMatrix, const __gm__ void *gm, int row, int col,
                               int useK, int useN, const uint64_t tilingPtr, const uint64_t dataPtr)
 {
@@ -125,7 +127,7 @@ __aicore__ inline void CopyBL1(const LocalTensor<int8_t> &bMatrix, const __gm__ 
         return;
     }
 
-    DataCopyL1FullLoad(false, bMatrix, gm, 0UL, useK, useN, *tilingDataPtr);
+    DataCopyL1FullLoad<B_FORMAT>(false, bMatrix, gm, 0UL, useK, useN, *tilingDataPtr);
     ctx.isFirst = false;
 }
 
