@@ -13,6 +13,7 @@ cmake_minimum_required(VERSION 3.16)
 find_package(ASC REQUIRED)
 project(kernel_samples LANGUAGES ASC CXX)
 find_package(Python3 COMPONENTS Interpreter Development REQUIRED)
+message(STATUS "ASC_INCLUDE_DIRS: ${ASC_INCLUDE_DIRS}")
 
 execute_process(
     COMMAND ${Python3_EXECUTABLE} -c "import torch; print(torch.utils.cmake_prefix_path)"
@@ -36,9 +37,13 @@ execute_process(
 )
 find_package(pybind11 REQUIRED HINTS ${PYBIND11_CMAKE_PREFIX_PATH})
 
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
 pybind11_add_module(ascendc_ops SHARED
     # tiling/quant_batch_matmul_v3_tiling_base.asc
     # tiling/a.asc
+    # /mnt/workspace/gitCode/cann/ops-nn/matmul/common/op_host/op_tiling/hash.cpp
     op_tiling/quant_batch_matmul_v3_basic_tiling.asc
     op_tiling/quant_batch_matmul_v3_tiling_base.asc
     op_tiling/quant_batch_matmul_v3_tiling_cache.asc
@@ -60,6 +65,13 @@ target_include_directories(ascendc_ops PRIVATE
 
 target_link_libraries(ascendc_ops PRIVATE
     torch_npu
+    tiling_api
+    register
+    platform
+    unified_dlog
+    dl
+    m
+    graph_base
 )
 
 target_link_directories(ascendc_ops PRIVATE
