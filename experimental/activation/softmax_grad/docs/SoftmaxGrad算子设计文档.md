@@ -90,27 +90,48 @@ grad_x = grad_softmax * softmax - sum(grad_softmax * softmax, axis) * softmax
    - 当 `dtype == "bfloat16"` 时，先使用 `tbe.cast_to` 将两个输入转换为 `float32`
 
 **7. `len(list_axis) == 2` 分支判断与 padding 处理**（`softmax_grad_compute`）:
-   - 先判断 `len(list_axis) == 2`
-   - 若 format 为 `NC1HWC0`/`NDC1HWC0`，根据 `disable_fuse_axes`、`ori_format` 和真实通道数计算 `pad_c`
-   - 若 format 为 `FRACTAL_NZ`，根据 `disable_fuse_axes` 和 `ori_shape` 计算 `pad_c`
-   - 若命中上述任一格式，则置 `is_use_value = True`
-   - 当 `is_use_value == True` 时，调用 `tbe.set_value` 将 padding 位置置 0
-   - 这是为了处理 5HD/FRACTAL_NZ 格式 C0 对齐产生的无效数据
+   - 先判断 `len(list_axis) == 2`，只有双轴归约才会进入 padding 推导逻辑
+   - 若 `input_format` 为 `NC1HWC0`/`NDC1HWC0`：
+     - 置 `is_use_value = True`
+     - 根据 `disable_fuse_axes` 取出 `idx_c0`
+     - 根据 `ori_format` 和 `ori_shape` 取真实通道数 `c`
+     - 计算 `pad_c = tvm.floormod(c - 1, shape[idx_c0]) + 1`
+   - 若 `input_format` 为 `FRACTAL_NZ`：
+     - 置 `is_use_value = True`
+     - 根据 `disable_fuse_axes` 取出 `idx_c1`、`idx_c0`
+     - 根据 `(idx_c0 - idx_c1)` 从 `ori_shape[-1]` 或 `ori_shape[-2]` 推导真实通道数 `c`
+     - 计算 `pad_c = tvm.floormod(c - 1, shape[idx_c0]) + 1`
+   - 当 `len(list_axis) != 2` 时，不会计算 `pad_c`，也不会执行 `set_value`
+   - 仅当 `is_use_value == True` 时，才会对 `softmax` 执行 `tbe.set_value(...)`，将 padding 位置置 0
+   - 该操作只出现在双轴归约且 format 为 `NC1HWC0`/`NDC1HWC0`/`FRACTAL_NZ` 的场景，用于屏蔽 C0 对齐带来的无效数据
 
 **8. 精度策略分支**（`softmax_grad_compute`）:
 
    **high_performance 模式**（仅 `float16` 且支持 `float32` 归约）:
-   - 将输入临时 cast 到 `float32`
+   - 条件为 `impl_mode == "high_performance" and dtype == "float16" and api_check_support(..., "float32")`
+   - 将 `grad_softmax`、`softmax` 临时 cast 为 `grad_softmax_fp32`、`softmax_fp32`
    - 计算 `data_vmul = tbe.vmul(softmax_fp32, grad_softmax_fp32)`
    - 计算 `data_sum = tbe.reduce_sum(data_vmul, axis=axes, keepdims=True)`
    - 将 `data_sum` cast 回 `float16`
-   - 使用原始 `float16` 输入参与后续 `vsub/vmul`
+   - 后续 broadcast、`vsub`、最终 `vmul` 使用原始输入 `grad_softmax` 和 `softmax`
+   - 该分支不会执行 `has_improve_precision`、`res cast_to(float16)` 或 `round(bfloat16)` 收尾逻辑
 
    **默认分支**:
    - 当 `dtype == "float16"` 且支持 `float32` 归约时，将两个输入 cast 到 `float32`，并置 `has_improve_precision = True`
    - `bfloat16` 因前面已转 `float32`，也在该分支内完成主计算
 
-**9. 通用主计算流程**:
+**9. `high_performance` 分支计算流程**:
+   - 计算 `data_vmul = tbe.vmul(softmax_fp32, grad_softmax_fp32)`
+   - 计算 `data_sum = tbe.reduce_sum(data_vmul, axis=axes, keepdims=True)`
+   - 执行 `data_sum = tbe.cast_to(data_sum, "float16")`
+   - 调用 `check_is_axes_with_last(shape, axes)` 判断是否命中“多轴且包含最后一维”
+   - 若命中，则先广播到 `tmp_shape`，再广播到完整 `shape`
+   - 否则直接广播到 `shape`
+   - 计算 `data_sub = tbe.vsub(grad_softmax, data_sum_tmp)`
+   - 计算 `res = tbe.vmul(softmax, data_sub)`
+
+**10. else 分支计算流程**:
+   - 若 `dtype == "float16"` 且支持 `float32` 归约，则先将 `grad_softmax`、`softmax` cast 到 `float32`，并置 `has_improve_precision = True`
    - 计算 `data_vmul = tbe.vmul(softmax, grad_softmax)`
    - 计算 `data_sum = tbe.reduce_sum(data_vmul, axis=axes, keepdims=True)`
    - 调用 `check_is_axes_with_last(shape, axes)` 判断是否命中“多轴且包含最后一维”
@@ -119,82 +140,104 @@ grad_x = grad_softmax * softmax - sum(grad_softmax * softmax, axis) * softmax
    - 计算 `data_sub = tbe.vsub(grad_softmax, data_sum_tmp)`
    - 计算 `res = tbe.vmul(softmax, data_sub)`
 
-**10. 输出精度处理**:
+**11. else 分支输出精度处理**:
+   - 仅 `else` 分支包含输出回转逻辑
    - 若 `has_improve_precision == True` 且 `dtype == "float16"`：`res = tbe.cast_to(res, "float16")`
    - 若 `dtype == "bfloat16"`：`res = tbe.round(res, "bfloat16")`
+   - `high_performance` 分支没有这两步，计算完 `res` 后直接返回
 
 ##### 1.2.2.3 TBE 算子实现流程图
 
 ```mermaid
 flowchart TD
     A["开始: softmax_grad入口"] --> B["校验shape和dtype"]
-    B --> C{"input_format为NC1HWC0\n且ori_shape为2D或3D?"}
-    C -->|是| D["扩展ori_shape到4D\n并修正axes"]
-    C -->|否| E["保持原ori_shape和axes"]
-    D --> F["归一化axes为list_axis"]
-    E --> F
+    B --> C{"input_format == NC1HWC0?"}
 
-    F --> G{"input_format是否为\nNC1HWC0或NDC1HWC0?"}
-    G -->|是| H["调用update_5hd_axis\n转换为物理轴"]
-    G -->|否| I{"input_format是否为\nFRACTAL_NZ?"}
+    C -->|是| C1{"len(ori_shape)"}
+    C1 -->|"== 2"| D1["ori_shape 扩展为 [1, a, b, 1]<br/>axes: >=0 则+1，<0 则-1"]
+    C1 -->|"== 3"| D2["ori_shape 扩展为 [1, a, b, c]<br/>axes: >=0 则+1，<0 则不变"]
+    C1 -->|"其他长度"| F["归一化axes为list_axis"]
+    D1 --> F
+    D2 --> F
+    C -->|否| F
+
+    F --> G{"input_format是否为<br/>NC1HWC0或NDC1HWC0?"}
+    G -->|是| H["调用update_5hd_axis<br/>转换为物理轴"]
+    G -->|否| I{"input_format是否为<br/>FRACTAL_NZ?"}
     H --> J["得到计算使用的list_axis"]
-    I -->|是| J1["调用to_frac_z_axis\n转换为物理轴"]
+    I -->|是| J1["调用to_frac_z_axis<br/>转换为物理轴"]
     I -->|否| J2["保留当前list_axis"]
     J1 --> J
     J2 --> J
 
-    J --> K{"format属于5HD或NZ\n且len(list_axis)==2?"}
+    J --> K{"format属于5HD或NZ<br/>且len(list_axis)==2?"}
     K -->|是| L["记录disable_fuse_axes"]
     K -->|否| M["不记录disable_fuse_axes"]
     L --> N["构造placeholder并进入softmax_grad_compute"]
     M --> N
 
     N --> O{"dtype == bfloat16?"}
-    O -->|是| P["softmax和grad_softmax转float32"]
+    O -->|是| P["grad_softmax cast to float32<br/>softmax cast to float32"]
     O -->|否| Q["保持原dtype"]
     P --> R{"len(list_axis) == 2?"}
     Q --> R
 
-    R -->|否| V["进入impl_mode和dtype分支\n(is_use_value = False)"]
-    R -->|是| S{"input_format是否属于\nNC1HWC0 NDC1HWC0 FRACTAL_NZ?"}
-    S -->|是| T["基于disable_fuse_axes计算pad_c\nis_use_value = True"]
-    S -->|否| V
-    T --> U_check{"is_use_value == True?"}
-    U_check -->|是| U["set_value将padding区域置0"]
-    U_check -->|否| V
-    U --> V
+    R -->|否| PrecisionEntry
+    R -->|是| S{"input_format是否为<br/>NC1HWC0/NDC1HWC0?"}
+    S -->|是| T["根据disable_fuse_axes、ori_format、ori_shape<br/>计算pad_c，置is_use_value=True"]
+    S -->|否| U{"input_format是否为<br/>FRACTAL_NZ?"}
+    T --> U
+    U -->|是| V1["根据disable_fuse_axes和ori_shape<br/>计算pad_c，置is_use_value=True"]
+    U -->|否| U_check{"is_use_value == True?"}
+    V1 --> U_check
+    U_check -->|是| U1["仅对softmax执行set_value<br/>将padding区域置0"]
+    U_check -->|否| PrecisionEntry
+    U1 --> PrecisionEntry
 
-    V -->|"high_performance 且 float16\n且支持float32归约"| W["输入临时转float32\nreduce_sum后将data_sum转回float16"]
-    V -->|其他情况| X{"dtype == float16\n且支持float32归约?"}
-    X -->|是| Y["输入转float32\nhas_improve_precision=True"]
+    PrecisionEntry{"high_performance 且 dtype==float16<br/>且支持float32归约?"}
+    PrecisionEntry -->|是| W["grad_softmax/softmax临时转float32"]
+    PrecisionEntry -->|否| X{"dtype == float16<br/>且支持float32归约?"}
+
+    W --> W1["data_vmul = vmul(softmax_fp32, grad_softmax_fp32)"]
+    W1 --> W2["data_sum = reduce_sum(data_vmul)"]
+    W2 --> W3["data_sum cast_to float16"]
+    W3 --> AB1{"axes包含最后一维<br/>且len(axes)>1?"}
+    AB1 -->|是| AC1["两步broadcast<br/>先tmp_shape后shape"]
+    AB1 -->|否| AD1["直接broadcast到shape"]
+    AC1 --> AE1["data_sub = vsub(grad_softmax, data_sum_tmp)"]
+    AD1 --> AE1
+    AE1 --> AF1["res = vmul(softmax, data_sub)"]
+    AF1 --> AJ1["high_performance分支直接返回res"]
+
+    X -->|是| Y["输入转float32<br/>has_improve_precision=True"]
     X -->|否| Z["保持当前dtype计算"]
-
-    W --> AA["vmul和reduce_sum"]
-    Y --> AA
+    Y --> AA["data_vmul = vmul(softmax, grad_softmax)"]
     Z --> AA
-
-    AA --> AB{"axes包含最后一维\n且len(axes)大于1?"}
-    AB -->|是| AC["两步broadcast\n先tmp_shape后shape"]
-    AB -->|否| AD["直接broadcast到shape"]
-    AC --> AE["vsub得到data_sub"]
+    AA --> AB["data_sum = reduce_sum(data_vmul)"]
+    AB --> AB2{"axes包含最后一维<br/>且len(axes)>1?"}
+    AB2 -->|是| AC["两步broadcast<br/>先tmp_shape后shape"]
+    AB2 -->|否| AD["直接broadcast到shape"]
+    AC --> AE["data_sub = vsub(grad_softmax, data_sum_tmp)"]
     AD --> AE
-    AE --> AF["vmul得到res"]
+    AE --> AF["res = vmul(softmax, data_sub)"]
 
-    AF --> AG{"输出是否需要回转精度?"}
-    AG -->|float16提升精度路径| AH["cast_to float16"]
-    AG -->|bfloat16路径| AI["round到bfloat16"]
-    AG -->|否| AJ["直接返回"]
+    AF --> AG{"else分支是否需要回转精度?"}
+    AG -->|"has_improve_precision且float16"| AH["res cast_to float16"]
+    AG -->|"dtype为bfloat16"| AI["res round到bfloat16"]
+    AG -->|否| AJ["返回res"]
     AH --> AJ
     AI --> AJ
 ```
 
 **关键实现细节**:
 - axis 的 format 适配发生在 `softmax_grad` 入口函数，而不是 `softmax_grad_compute` 内部
-- `len(list_axis) == 2` 是 `softmax_grad_compute` 中的显式判断分支，仅在双轴归约时才会进一步计算 padding
+- `len(list_axis) == 2` 是 `softmax_grad_compute` 中的显式判断分支，仅在双轴归约时才会进一步计算 padding；不满足该条件时不会执行 `set_value`
 - `is_use_value` 变量控制是否执行 `set_value` 操作，仅在特定 format（NC1HWC0/NDC1HWC0/FRACTAL_NZ）且双轴归约时置为 `True`
+- `set_value` 只作用于 `softmax`，不会修改 `grad_softmax`
 - TBE 使用 `tbe.reduce_sum` 进行向量归约，支持多轴和 keepdims
-- `impl_mode` 参数控制精度/性能取舍：`high_precision`（默认）vs `high_performance`
+- `impl_mode` 参数控制精度/性能取舍：`high_precision`（默认）vs `high_performance`，两条分支的计算与收尾逻辑并不完全相同
 - bfloat16 类型先转 `float32` 参与计算，最终用 `tbe.round` 转回
+- `data_vmul = tbe.vmul(...)` 是两条计算分支的显式第一步，不能省略
 - `check_is_axes_with_last` 函数判断 axes 是否包含最后一维，决定采用一步广播还是两步广播
 - 调度通过 `tbe.auto_schedule()` 自动生成，最终通过 `tbe.build()` 构建 kernel
 
@@ -837,7 +880,7 @@ NPU output: -0.109375 0.015625 0.140625 ...
 
 ### 6.2 参考资料
 
-1. TBE 参考实现: `/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl/softmax_grad.py`
+1. TBE 参考实现: `/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl/ops_legacy/dynamic/softmax_grad.py`
 2. AscendC 开发指南: CANN 官方文档
 3. 算子信息库: 算子原型定义规范
 
