@@ -76,7 +76,7 @@ public:
                   half,
                   T
                   >::type;
-            uint32_t coreId = 0;
+            uint32_t coreId = -1;
             AscendC::PRINTF("batchSize: %u, xDim0: %u, xDim1: %u\n", this->batchSize, this->xDim0, this->xDim1);
             
             ScatterElementsV2NS::TransposeBatchForward<T, V, T> transposeVarBatchForward;
