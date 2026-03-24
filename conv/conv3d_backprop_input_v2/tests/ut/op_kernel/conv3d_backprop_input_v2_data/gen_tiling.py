@@ -28,7 +28,7 @@ params_case_1 = [
     1, 512, 32, 16, 5, 1, # sGroup, sCout, sCout1, sCin1, sDin, sHo
     96, 16, 256, 1, 1, 1, # baseM, baseK, baseN, baseD, baseBatch, baseGroup
     # stepM, stepN, stepKa, stepKb, stepBatch, stepGroup, iterateOrder, hf32Flag, sBatch, sM, sCin
-    1, 1, 8, 8, 1, 1, 1, 0, 0, 0, 1, 0, 96, 0, 0, 256,
+    1, 1, 8, 8, 1, 1, 1, 0, 0, 0, 0, 1, 0, 96, 0, 256,
 ]
 
 params_case_2 = [
@@ -46,7 +46,7 @@ params_case_2 = [
     1, 512, 32, 16, 5, 1, # sGroup, sCout, sCout1, sCin1, sDin, sHo
     96, 16, 256, 1, 1, 1, # baseM, baseK, baseN, baseD, baseBatch, baseGroup
     # stepM, stepN, stepKa, stepKb, stepBatch, stepGroup, iterateOrder, hf32Flag, sBatch, sM, sCin
-    1, 1, 8, 8, 1, 1, 1, 1, 0, 0, 1, 0, 96, 0, 256, 0,
+    1, 1, 8, 8, 1, 1, 1, 1, 0, 0, 0, 1, 0, 96, 0, 256,
 ]
 
 params_case_group_depthwise_1 = [
@@ -66,7 +66,7 @@ params_case_group_depthwise_1 = [
     # stepM, stepN, stepKa, stepKb, stepBatch, stepGroup,
     1, 1, 2, 2, 1, 1,
     # iterateOrder, hf32Flag, initOutputFlag, outputPadD, outputPadH, reserved, sBatch, sM, sCin
-    1, 0, 0, 0, 1, 0, 16, 0, 256, 0,
+    1, 0, 0, 0, 0, 1, 0, 16, 0, 256,
 ]
 
 params_info = {
