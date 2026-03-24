@@ -1019,10 +1019,13 @@ static bool IsNonContiguousScene(const aclTensor* self, const aclTensorList* ind
     int64_t xDim = self->GetViewShape().GetDimNum();
     int64_t indicesSize = static_cast<int64_t>(indices->Size());
     bool overLimit = false;
+    bool isIndicesTranspose = false;
+    bool isSelfTranspose = false;
+    bool isValueTranspose = false;
     if (xDim > DIM_BOUND_NON_CONTIGUOUS || indicesSize > DIM_BOUND_NON_CONTIGUOUS) {
         overLimit = true;
     }
-    bool indicesContiguous = false;
+    bool indicesContiguous = true;
     for (int32_t i = 0; i < indicesSize; i++) {
       if ((*indices)[i]) {
         const aclTensor* curIndice = (*indices)[i];
@@ -1034,8 +1037,15 @@ static bool IsNonContiguousScene(const aclTensor* self, const aclTensorList* ind
           masks.emplace_back(1);
           indicesNum += 1;
           masksNum += 1;
-          if (IsContiguous(curIndice)) {
-              indicesContiguous = true;
+          if (!IsContiguous(curIndice)) {
+              indicesContiguous = false;
+              const auto& indicesViewStrides = curIndice->GetViewStrides();
+              int32_t indicesDimNum = curIndice->GetViewShape().GetDimNum();
+              for (int32_t j = 1; j < indicesDimNum; j++) {
+                  if (indicesViewStrides[j - 1] < indicesViewStrides[j] && indicesViewStrides[j - 1] != 0) {
+                    isIndicesTranspose = true;
+                  }
+              }
           }
         } else {
           masks.emplace_back(0);
@@ -1048,6 +1058,23 @@ static bool IsNonContiguousScene(const aclTensor* self, const aclTensorList* ind
     }
     bool selfContiguous = IsContiguous(self);
     bool valueContiguous = IsContiguous(value);
+    const auto& selfViewStrides = self->GetViewStrides();
+    const auto& valueViewStrides = value->GetViewStrides();
+    int32_t selfDimNum = self->GetViewShape().GetDimNum();
+    int32_t valueDimNum = value->GetViewShape().GetDimNum();
+    for (int32_t j = 1; j < selfDimNum; j++) {
+        if (selfViewStrides[j - 1] < selfViewStrides[j] && selfViewStrides[j - 1] != 0) {
+          isSelfTranspose = true;
+        }
+    }
+    for (int32_t j = 1; j < valueDimNum; j++) {
+        if (valueViewStrides[j - 1] < valueViewStrides[j] && valueViewStrides[j - 1] != 0) {
+          isValueTranspose = true;
+        }
+    }
+    if ((isSelfTranspose || isIndicesTranspose || isValueTranspose)) {
+      return false;
+    }
     if ((selfContiguous && valueContiguous && indicesContiguous)) {
       return false;
     }
