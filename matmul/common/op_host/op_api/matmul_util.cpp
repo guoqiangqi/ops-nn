@@ -1014,16 +1014,6 @@ MmOpInfo GetMatmulOpInfo(const aclTensor* self, const aclTensor* mat2, int8_t cu
     return mmOpInfo;
 }
 
-std::shared_ptr<NpuArchMatMulRuleBase> BuildRule()
-{
-    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if ((npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510)) {
-        return std::make_shared<Dav2201MatMulRule>(npuArch);
-    } else {
-        return std::make_shared<DefaultMatMulRule>(npuArch);
-    }
-}
-
 aclnnStatus CreateMatmulOpInfo(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType,
     MmOpInfo& mmOpInfo, bool isSelfSlice = false)
@@ -1057,8 +1047,14 @@ aclnnStatus CreateMatmulOpInfo(
         mmOpInfo.shapeInfo.dtypeBSize);
 
     // 解析当前规格matmulop支持的dtype能力
-    std::shared_ptr<NpuArchMatMulRuleBase> archRule = BuildRule();
-    aclnnStatus status = archRule -> PromoteDtype(self, mat2, bias, out, cubeMathType, mmOpInfo);
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    aclnnStatus status = ACLNN_SUCCESS;
+    if ((npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510)) {
+        status = Dav2201MatMulRule::PromoteDtype(self, mat2, bias, out, cubeMathType, mmOpInfo);
+    } else {
+        status = DefaultMatMulRule::PromoteDtype(self, mat2, bias, out, cubeMathType, mmOpInfo);
+    }
+
     CHECK_RET(status == ACLNN_SUCCESS, status);
 
     // 不同芯片能力不同

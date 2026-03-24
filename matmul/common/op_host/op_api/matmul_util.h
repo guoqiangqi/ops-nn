@@ -387,8 +387,6 @@ private:
     op::DataType PromoteOutputAndBiasDtype(op::DataType outputDtype, op::DataType biasOriDtype) const;
 };
 
-std::shared_ptr<NpuArchMatMulRuleBase> BuildRule();
-
 // =====================================================================================================
 
 } // namespace NN

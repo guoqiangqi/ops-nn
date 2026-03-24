@@ -108,10 +108,14 @@ static aclnnStatus SetBatchMatMulOpSupportInfoV2(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, MmOpInfo& matmulOpInfo, int8_t cubeMathType)
 {
     // 判断传入L0接口，用于计算的Dtype
-    std::shared_ptr<NpuArchMatMulRuleBase> archRule = BuildRule();
-    CHECK_RET(archRule != nullptr, ACLNN_ERR_PARAM_INVALID);
-
-    aclnnStatus status = archRule -> PromoteDtype(self, mat2, bias, out, cubeMathType, matmulOpInfo);
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    aclnnStatus status = ACLNN_SUCCESS;
+    if ((npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510)) {
+        status = Dav2201MatMulRule::PromoteDtype(self, mat2, bias, out, cubeMathType, mmOpInfo);
+    } else {
+        status = DefaultMatMulRule::PromoteDtype(self, mat2, bias, out, cubeMathType, mmOpInfo);
+    }
+    
     CHECK_RET(status == ACLNN_SUCCESS, status);
 
     // 支持BF16的架构ACLNN中BMM全部走ND格式，其他架构进入函数路由
