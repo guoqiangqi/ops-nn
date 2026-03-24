@@ -259,6 +259,9 @@ void IndexPutV2SimdTiling::GenIndexSimdTilingKey() {
     if (idxDtype == ge::DT_INT64) {
         simdKey += IDX_TYPE_TILING_KEY_WEIGHT; // +100
     }
+    if (accumulateMode_) {
+        simdKey += ACCU_OFFSET;
+    }
     tilingKey_ = simdKey + SIMD_OFFSET;
     OP_LOGI("IndexPutV2Simd", "tiling key: %lu", tilingKey_);
 }
