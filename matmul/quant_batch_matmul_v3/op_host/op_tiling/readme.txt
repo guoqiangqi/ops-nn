@@ -51,3 +51,21 @@ GetTensorDebugStr 去掉
 报错 8、抽象基类（含有纯虚函数 = 0），不能直接实例化对象
 /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/qbmmv3_custom.asc:57:21: error: variable type 'Ops::NN::Optiling::TilingBaseClass' is an abstract class
     TilingBaseClass tilingBaseClass(context);
+
+9、
+ge::DT
+DT
+
+gert::DataType
+DataType
+
+gert::Shape
+GeShape
+
+OPS_LOG_D\(.*?, 
+printf(
+
+OP_LOGD\(.*?, 
+OP_LOGE\(.*?, 
+
+OP_LOGE_IF 手改

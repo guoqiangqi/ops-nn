@@ -23,6 +23,8 @@
 #include "op_host/tiling_base.h"
 #include "op_host/op_cache_tiling.h"
 #include "matmul/common/op_host/math_util.h"
+#include "shape.h"
+#include "types.h"
 
 namespace optiling {
 
@@ -82,13 +84,13 @@ public:
     uint64_t batchC3 = 0UL;
     uint64_t batchC4 = 0UL;
     uint64_t batchBias = 0UL;
-    ge::DataType aDtype = ge::DT_INT8;
-    ge::DataType bDtype = ge::DT_INT8;
-    ge::DataType cDtype = ge::DT_FLOAT16;
-    ge::DataType biasDtype = ge::DT_INT32;
-    ge::DataType scaleDtype = ge::DT_UINT64;
-    ge::DataType perTokenScaleDtype = ge::DT_FLOAT;
-    ge::DataType x2TableDtype = ge::DT_INT4;
+    DataType aDtype = DT_INT8;
+    DataType bDtype = DT_INT8;
+    DataType cDtype = DT_FLOAT16;
+    DataType biasDtype = DT_INT32;
+    DataType scaleDtype = DT_UINT64;
+    DataType perTokenScaleDtype = DT_FLOAT;
+    DataType x2TableDtype = DT_INT4;
     bool isPerTensor = false;
     bool isPerChannel = false;
     bool isPertoken = false;
@@ -107,9 +109,9 @@ public:
     uint64_t x2TableKSize = 0UL;
     uint64_t x2TableNSize = 0UL;
     const char *opName = nullptr;
-    ge::Format aFormat = ge::FORMAT_ND;
-    ge::Format bFormat = ge::FORMAT_ND;
-    ge::Format cFormat = ge::FORMAT_ND; // 新增数据成员要修改Reset函数
+    Format aFormat = ge::FORMAT_ND;
+    Format bFormat = ge::FORMAT_ND;
+    Format cFormat = ge::FORMAT_ND; // 新增数据成员要修改Reset函数
 };
 
 enum class QuantBatchMatmulV3Trans : uint32_t {
@@ -148,42 +150,42 @@ protected:
     virtual uint32_t GetPertokenIdx() const;
 
     // mc2使用的直接接口：begin
-    virtual const gert::Shape GetX1Shape(const size_t index);
-    virtual const gert::Shape GetX2Shape(const size_t index);
-    virtual const gert::Shape &GetScaleShape(const size_t index);
-    virtual const gert::StorageShape *GetPertokenShape(const size_t index);
-    virtual const gert::StorageShape *GetBiasShape(const size_t index);
+    virtual const Shape GetX1Shape(const size_t index);
+    virtual const Shape GetX2Shape(const size_t index);
+    virtual const Shape &GetScaleShape(const size_t index);
+    virtual const StorageShape *GetPertokenShape(const size_t index);
+    virtual const StorageShape *GetBiasShape(const size_t index);
     virtual bool AnalyzeInputs();
     // mc2使用的直接接口：end
 
     virtual bool GetUbDequantExtreSpace();
     virtual ge::graphStatus CalcUbTiling();
     virtual bool CheckDtype() const;
-    virtual bool CheckShape(const std::vector<gert::Shape *> &mandtoryShape, const gert::StorageShape* biasShape,
-                            const gert::StorageShape* pertokenShape, const std::vector<int64_t> &dimValueOfMKN) const;
+    virtual bool CheckShape(const std::vector<Shape *> &mandtoryShape, const StorageShape* biasShape,
+                            const StorageShape* pertokenShape, const std::vector<int64_t> &dimValueOfMKN) const;
 
     virtual ge::graphStatus CheckContext();
     virtual bool AnalyzeDtype();
     virtual bool AnalyzeAttrs();
     void SetFormat();
-    bool SetQuantMode(const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape);
-    bool SetX1QuantMode(BasicQuantMode &x1QuantMode, bool isFp8Hif8Input, const gert::StorageShape *pertokenShape);
-    bool SetX2QuantMode(BasicQuantMode &x2QuantMode, bool isFp8Hif8Input, const gert::Shape& scaleShape);
+    bool SetQuantMode(const Shape& scaleShape, const StorageShape *pertokenShape);
+    bool SetX1QuantMode(BasicQuantMode &x1QuantMode, bool isFp8Hif8Input, const StorageShape *pertokenShape);
+    bool SetX2QuantMode(BasicQuantMode &x2QuantMode, bool isFp8Hif8Input, const Shape& scaleShape);
     std::string QuantModeMapToString(const std::vector<BasicQuantMode>& quantModeList) const;
     bool IsMicroScaling() const;
     std::string QuantModeToString(BasicQuantMode quantMode) const;
-    uint64_t GetBatchSize(const gert::Shape &shape) const;
-    bool InferOutBatchDim(const gert::Shape &x1Shape, const gert::Shape &x2Shape);
-    int8_t CheckFusionBatchA(const gert::Shape& x1Shape, const gert::Shape& x2Shape,
-                             const gert::StorageShape* biasShape, uint64_t fusedDimValue) const;
+    uint64_t GetBatchSize(const Shape &shape) const;
+    bool InferOutBatchDim(const Shape &x1Shape, const Shape &x2Shape);
+    int8_t CheckFusionBatchA(const Shape& x1Shape, const Shape& x2Shape,
+                             const StorageShape* biasShape, uint64_t fusedDimValue) const;
     bool CheckOutputShapeAvailable() const;
     bool ReCalcGroupSize(uint64_t& groupSize, uint64_t inputSize, uint64_t scaleSize, const char* dimensionName);
-    bool AnalyzeGroupInfo(const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape);
-    void AnalyzeBatchInfo(const gert::Shape &oriShapeA, const gert::Shape &oriShapeB);
+    bool AnalyzeGroupInfo(const Shape& scaleShape, const StorageShape *pertokenShape);
+    void AnalyzeBatchInfo(const Shape &oriShapeA, const Shape &oriShapeB);
     void DoBatchFusion(uint64_t fusedDimValue);
     bool CheckShapeInRangeForMandtoryInputs(size_t x1ShapeLen, size_t x2ShapeLen) const;
     bool CheckShape4WeightNz() const;
-    bool CheckStorageShape4WeightNz(const gert::Shape &x2StorageShape, size_t &x2StorageDim) const;
+    bool CheckStorageShape4WeightNz(const Shape &x2StorageShape, size_t &x2StorageDim) const;
     bool CheckStorageShape4WeightNzDimAlignment(uint64_t innerDim, uint64_t outerDim, uint64_t x2StorageLastThirdDim,
         uint64_t x2StorageLastFourthDim) const;
     void SetTransAttr(QuantBatchMatmulV3Trans &trans) const;
@@ -211,9 +213,9 @@ protected:
     };
 
     template <typename T>
-    T GetShapeWithDataType(T size, ge::DataType dtype) const
+    T GetShapeWithDataType(T size, DataType dtype) const
     {
-        if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1) {
+        if (dtype == DT_INT4 || dtype == DT_FLOAT4_E2M1) {
             return size + size;
         } else {
             return size / static_cast<T>(ge::GetSizeByDataType(dtype));
@@ -221,9 +223,9 @@ protected:
     }
 
     template <typename T>
-    T GetSizeWithDataType(T shape, ge::DataType dtype) const
+    T GetSizeWithDataType(T shape, DataType dtype) const
     {
-        if (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_INT4) {
+        if (dtype == DT_FLOAT4_E2M1 || dtype == DT_INT4) {
             return (shape + 1) >> 1;
         } else {
             return shape * static_cast<T>(ge::GetSizeByDataType(dtype));
