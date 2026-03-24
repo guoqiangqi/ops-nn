@@ -222,10 +222,10 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::InitGmOffse
 template <typename T, typename U, int64_t RMode>
 __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::InitBuffer() {
     int64_t perBlockSize = 0;
-    if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
-        fp8MaxValue_ = FP8_E5M2_MAX_VALUE;
-    } else if constexpr (IsSameType<U, fp8_e4m3fn_t>::value) {
+    if constexpr (IsSameType<U, fp8_e4m3fn_t>::value) {
         fp8MaxValue_ = FP8_E4M3_MAX_VALUE;
+    } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
+        fp8MaxValue_ = FP8_E5M2_MAX_VALUE;
     } else if constexpr (IsSameType<U, hifloat8_t>::value) {
         if (dstTypeMax_ != 0) {
             fp8MaxValue_ = dstTypeMax_;

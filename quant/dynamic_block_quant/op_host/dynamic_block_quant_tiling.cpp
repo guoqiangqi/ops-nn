@@ -117,6 +117,35 @@ static RoundModeList GetRoundMode(const std::string& roundMode)
     return RoundModeList::MODE_UNDEFINED;
 }
 
+static ge::graphStatus CheckBlockSizeAndDstTypeMax(const gert::TilingContext* context, DynamicBlockQuantTilingParam& tilingParam) {
+    auto* attrBlockSizeRow = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_BLOCK_SIZE_ROW);
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrBlockSizeRow);
+    tilingParam.blockSizeRow = static_cast<int64_t>(*attrBlockSizeRow);
+    OP_CHECK_IF(ROW_BLOCK_SIZE_SUPPORT_DTYPE.count(tilingParam.blockSizeRow) == 0,
+        OP_LOGE(context, "The row_block_size is %ld but should be 1 or 128 or 256 or 512, please check.", tilingParam.blockSizeRow),
+        return ge::GRAPH_FAILED);
+
+    auto* attrBlockSizeCol = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_BLOCK_SIZE_COL);
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrBlockSizeCol);
+    tilingParam.blockSizeCol = static_cast<int64_t>(*attrBlockSizeCol);
+    OP_CHECK_IF(COL_BLOCK_SIZE_SUPPORT_DTYPE.count(tilingParam.blockSizeCol) == 0,
+        OP_LOGE(context, "The col_block_size is %ld but should be 64 or 128 or 192 or 256, please check.", tilingParam.blockSizeCol),
+        return ge::GRAPH_FAILED);
+
+    auto* attrDstTypeMax = attrs->GetAttrPointer<float>(INDEX_ATTR_DST_DTYPE_MAX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrDstTypeMax);
+    tilingParam.dstTypeMax = static_cast<float>(*attrDstTypeMax);
+    OP_CHECK_IF(DST_TYPE_MAX_SUPPORT_DTYPE.count(tilingParam.dstTypeMax) == 0,
+        OP_LOGE(context, "The dst_type_max is %f but should be 0.0 or 15.0 or 56.0 or 224.0 or 32768.0, please check.", tilingParam.dstTypeMax),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF((tilingParam.dstTypeMax != 0.0 && tilingParam.dstType != 34),
+        OP_LOGE(context, "invalid dst_type_max: %f. dst_type_max only supported when dst_type is DT_HIFLOAT8", tilingParam.dstTypeMax),
+        return ge::GRAPH_FAILED);
+        
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicBlockQuantTilingParam& tilingParam)
 {
     auto* attrs = context->GetAttrs();
@@ -162,32 +191,9 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicBlockQ
             attrRoundMode),
         return ge::GRAPH_FAILED);
 
-    auto* attrBlockSizeRow = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_BLOCK_SIZE_ROW);
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrBlockSizeRow);
-    tilingParam.blockSizeRow = static_cast<int64_t>(*attrBlockSizeRow);
-    OP_CHECK_IF(ROW_BLOCK_SIZE_SUPPORT_DTYPE.count(tilingParam.blockSizeRow) == 0,
-        OP_LOGE(context, "The row_block_size is %ld but should be 1 or 128 or 256 or 512, please check.", tilingParam.blockSizeRow),
-        return ge::GRAPH_FAILED);
-
-    auto* attrBlockSizeCol = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_BLOCK_SIZE_COL);
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrBlockSizeCol);
-    tilingParam.blockSizeCol = static_cast<int64_t>(*attrBlockSizeCol);
-    OP_CHECK_IF(COL_BLOCK_SIZE_SUPPORT_DTYPE.count(tilingParam.blockSizeCol) == 0,
-        OP_LOGE(context, "The col_block_size is %ld but should be 64 or 128 or 192 or 256, please check.", tilingParam.blockSizeCol),
-        return ge::GRAPH_FAILED);
-
-    auto* attrDstTypeMax = attrs->GetAttrPointer<float>(INDEX_ATTR_DST_DTYPE_MAX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrDstTypeMax);
-    tilingParam.dstTypeMax = static_cast<float>(*attrDstTypeMax);
-    OP_CHECK_IF(DST_TYPE_MAX_SUPPORT_DTYPE.count(tilingParam.dstTypeMax) == 0,
-        OP_LOGE(context, "The dst_type_max is %f but should be 0.0 or 15.0 or 56.0 or 224.0 or 32768.0, please check.", tilingParam.dstTypeMax),
-        return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF((tilingParam.dstTypeMax != 0.0 && tilingParam.dstType != 34),
-        OP_LOGE(context, "invalid dst_type_max: %f. dst_type_max only supported when dst_type is DT_HIFLOAT8", tilingParam.dstTypeMax),
-        return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
+    return CheckBlockSize(context, tilingParam);
 }
+
 
 static ge::graphStatus CheckDtype(const gert::TilingContext* context)
 {
