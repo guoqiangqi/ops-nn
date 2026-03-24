@@ -177,6 +177,7 @@ public:
         int32_t targetParts = this->batchSize <= 5 ? this->batchSize : 5;
         uint32_t partSize = this->batchSize / targetParts;
         uint32_t extraBatch = this->batchSize % targetParts;
+        uint32_t maxBatch = partSize > extraBatch ? partSize : extraBatch;
 
         using V = typename std::conditional<
                   std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
@@ -187,8 +188,8 @@ public:
         GlobalTensor<int32_t> indicesDstGm;
         GlobalTensor<T> updatesDstGm;
         xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace));
-        indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + partSize * this->xDim1 * this->xDim0 * sizeof(T)));
-        updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + partSize * (this->xDim1 * this->xDim0 * sizeof(T) +
+        indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + maxBatch * this->xDim1 * this->xDim0 * sizeof(T)));
+        updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + maxBatch * (this->xDim1 * this->xDim0 * sizeof(T) +
                                                                 this->indicesDim1 * this->indicesDim0 * sizeof(int32_t))));
 
         ScatterElementsV2NS::TransposeBatchForward<T, V, T> transposeVarBatchForward;
@@ -198,7 +199,7 @@ public:
         ScatterElementsV2NS::ScatterElements<T, int32_t, MODE, IsScalar> scatterElements;
 
         this->SetTransposeOffsets(transposeVarBatchForward, transposeIndicesBatchForward, 
-                                  transposeUpdatesBatchForward, transposeDataBatchBackward, partSize);
+                                  transposeUpdatesBatchForward, transposeDataBatchBackward, maxBatch);
         SyncAll();
 
         GlobalTensor<T> xSrcGm;

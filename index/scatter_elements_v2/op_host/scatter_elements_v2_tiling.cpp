@@ -678,10 +678,12 @@ size_t ScatterElementsV2Tiling::CalculateWorkspaceSize() {
     if (batchSize > 1 && realDim == 1) { // 中轴需要转置
         int32_t targetParts = batchSize <= 5 ? batchSize : 5;
         uint32_t partSize = batchSize / targetParts;
+        uint32_t extraSize = batchSize % targetParts; // 额外的大小
+        uint32_t maxSize = partSize > extraSize ? partSize : extraSize;
 
-        libApiworkspaceSize += partSize * xDim0 * xDim1 * sizeOfVar;
-        libApiworkspaceSize += partSize * indicesDim0 * indicesDim1 * sizeof(int32_t);
-        libApiworkspaceSize += this->updatesIsScalar ? 0 : partSize * updatesDim0 * updatesDim1 * sizeOfVar;
+        libApiworkspaceSize += maxSize * xDim0 * xDim1 * sizeOfVar;
+        libApiworkspaceSize += maxSize * indicesDim0 * indicesDim1 * sizeof(int32_t);
+        libApiworkspaceSize += this->updatesIsScalar ? 0 : maxSize * updatesDim0 * updatesDim1 * sizeOfVar;
 
         // 正向，xDim0 <= 128 或者 xDim1 <= 128
         libApiworkspaceSize += 128 * 128 * sizeof(uint32_t);
