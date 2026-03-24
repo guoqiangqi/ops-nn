@@ -40,7 +40,7 @@ static constexpr int64_t PADDING_TILING_KEY = 400002;
 static constexpr int64_t MAX_BANDWIDTH_COEFFICIENTS = 2;
 static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t CACHE_LINE_SIZE = 128;
-static constexpr int64_t MIN_OUTPUT_THRESHOLD = 16;
+static constexpr int64_t MIN_OUTPUT_THRESHOLD = 32;
 static constexpr int64_t DILATION_THRESHOLD = 1;
 
 static constexpr int64_t NCDHW_DIMS = 5;
@@ -316,15 +316,18 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsCapable()
     splitData_.wOutputInner = 1;
     splitData_.highAxisInner = 1;
     DoBufferCalculate();
+
     int64_t dRate = (baseData_.dOutput == 1 || (baseData_.dStride / baseData_.dKernel) < 1) 
                     ? 1 
-                    : (baseData_.dStride / baseData_.dKernel);
+                    : Ops::Base::CeilDiv(baseData_.dStride, baseData_.dKernel);
     int64_t hRate = (baseData_.hOutput == 1 || (baseData_.hStride / baseData_.hKernel) < 1) 
                     ? 1 
-                    : (baseData_.hStride / baseData_.hKernel);
+                    : Ops::Base::CeilDiv(baseData_.hStride, baseData_.hKernel);
     int64_t wRate = (baseData_.wOutput == 1 || (baseData_.wStride / baseData_.wKernel) < 1) 
                     ? 1 
-                    : (baseData_.wStride / baseData_.wKernel);
+                    : Ops::Base::CeilDiv(baseData_.wStride, baseData_.wKernel);
+    std::cout << "rate" << dRate << " " << hRate << " " << wRate << " " << std::endl;
+    std::cout << "wxw enter gather base !!!" << std::endl;
     return splitData_.totalBufferSize <= baseData_.availableUb / (MIN_OUTPUT_THRESHOLD * dRate * hRate * wRate);    
 }
 
@@ -576,6 +579,6 @@ ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("MaxPool3DWithArgmaxV2", MaxPool3DWithArgmaxV2GatherTiling, 0);
+REGISTER_TILING_TEMPLATE("MaxPool3DWithArgmaxV2", MaxPool3DWithArgmaxV2GatherTiling, 2);
 
 }  // namespace optiling
