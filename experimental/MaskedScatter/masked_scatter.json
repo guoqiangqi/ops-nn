@@ -1,0 +1,42 @@
+{
+  "op": "MaskedScatter",
+  "impl": "MaskedScatterTiling",
+  "core_type": "Ascend910",
+  "core_type_910": "AiCore",
+  "dynamic": true,
+  "input_desc": [
+    {
+      "name": "input",
+      "dtype": ["int64", "double", "int32", "float32"],
+      "format": ["ND", "ND"],
+      "shape": ["(N,)", "(?,)"],
+      "description": "待散布的数据，一维张量"
+    },
+    {
+      "name": "mask", 
+      "dtype": ["bool"],
+      "format": ["ND"],
+      "shape": ["(M,)", "(?,)"],
+      "description": "布尔掩码，True 位置将接收 input 数据"
+    }
+  ],
+  "output_desc": [
+    {
+      "name": "output",
+      "dtype": "same as input",
+      "format": "same as input",
+      "shape": "same as mask",
+      "description": "输出，与 mask 形状相同"
+    }
+  ],
+  "attr": [
+    {
+      "name": "fill_value",
+      "type": "optional",
+      "default": 0,
+      "description": "mask 为 False 时的填充值"
+    }
+  ],
+  "pattern": "masked_scatter_pattern",
+  "description": "根据 mask 将 input 元素散布到对应位置"
+}
