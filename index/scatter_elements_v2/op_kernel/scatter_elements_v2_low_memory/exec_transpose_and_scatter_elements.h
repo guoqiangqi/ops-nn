@@ -346,8 +346,8 @@ public:
     struct TileTransposeParams {
         uint64_t dim0;
         uint64_t dim1;
-        uint32_t tileStart;
-        uint32_t tileSize;
+        uint64_t tileStart;
+        uint64_t tileSize;
         bool isForward;
     };
 
