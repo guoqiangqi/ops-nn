@@ -368,9 +368,12 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetShapeAttrsInfo()
         context_ == nullptr, OP_LOGE("RmsNormDynamicMxQuantTilingBase", "context is nullptr."),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(GetAttr() != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckDtype() != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckShape() != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetAttr() != ge::GRAPH_SUCCESS, OP_LOGE("RmsNormDynamicMxQuantTilingBase", "GetAttr Failed."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckDtype() != ge::GRAPH_SUCCESS, OP_LOGE("RmsNormDynamicMxQuantTilingBase", "CheckDtype Failed."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckShape() != ge::GRAPH_SUCCESS, OP_LOGE("RmsNormDynamicMxQuantTilingBase", "CheckShape Failed."),
+                return ge::GRAPH_FAILED);
 
     OP_LOGD(
         context_->GetNodeName(), "numM: %ld, numN: %ld, epsilon: %f, dstType: %ld, quantAlg: %ld, roundMode: %ld",
