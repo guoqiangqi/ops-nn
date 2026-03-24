@@ -104,6 +104,7 @@ private:
     int64_t tailDim1_ = 0; // 1维最后一次循环的尾块大小，肯定小于256 注意这个也是swiglu后的一般的个数 这里也是代表一半
     int64_t groupIndexNum_ = 0; // groupIndex的shape
     int64_t roundMode_ = 0; // 1==rint  2==floor  4==round
+    int64_t halfInput_ = 0;
 
     int64_t blockOffset_ = 0; // 核间offset
     int64_t blockFactorNum_ = 0;
@@ -259,6 +260,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T, U, T_IDX, isGroupIndex>::Init(GM
     // 开始get tilingData
     dim0Size_ = tiling_->inputDim1;
     dim1Size_ = tiling_->inputDim2;
+    halfInput_ = dim1Size_ / CONST_2;
     realCoreNum_ = tiling_->usedCoreNum;
     factorDim0Size_ = tiling_->maxBasicNumUbDim1;
     factorDim1Size_ = tiling_->maxBasicNumUbDim2;
@@ -319,7 +321,7 @@ __aicore__ inline void SwigluMxQuantLastLast<T, U, T_IDX, isGroupIndex>::Init(GM
         loopTimesDim0_ = loopTimesTDim0_;
         tailDim0_ = tailTDim0_;
     }
-    outputScaleRowBytes_ = ((dim1Size_ / CONST_2) + CONST_32 - 1) / CONST_32;
+    outputScaleRowBytes_ = (halfInput_ + CONST_32 - 1) / CONST_32;
     if (outputScaleRowBytes_ % CONST_2 != 0) {
         outputScaleRowBytes_ = outputScaleRowBytes_ + 1;
     }
@@ -1168,12 +1170,11 @@ __aicore__ inline void SwigluMxQuantLastLast<T, U, T_IDX, isGroupIndex>::CopyIn(
     DataCopyPadExtParams<T> copyPadParams = { false, 0, 0, 0 };
     copyInParam.blockCount = dim0OnceSize;
     copyInParam.blockLen = dim1OnceSize * sizeof(T);
-    int64_t offset =
-        (blockOffset_ + dim0LoopIdx * factorDim0Size_) * dim1Size_ + dim1LoopIdx * factorDim1Size_ * X_ONCE_NUM;
     if (swigluMode_ == 0) {
+        int64_t offset = (blockOffset_ + dim0LoopIdx * factorDim0Size_) * dim1Size_ + dim1LoopIdx * factorDim1Size_ * QUANT_ONCE_NUM;
         copyInParam.srcStride = (dim1Size_ - dim1OnceSize) * sizeof(T);
         DataCopyPad(xlocal, xGm_[offset], copyInParam, copyPadParams);
-        DataCopyPad(xlocal[factorDim0Size_ * factorDim1Size_ * QUANT_ONCE_NUM], xGm_[offset + dim1OnceSize], copyInParam,
+        DataCopyPad(xlocal[factorDim0Size_ * factorDim1Size_ * QUANT_ONCE_NUM], xGm_[offset + halfInput_], copyInParam,
             copyPadParams);
     } else {
         copyInParam.blockCount = dim0OnceSize;
@@ -1204,8 +1205,8 @@ __aicore__ inline void SwigluMxQuantLastLast<T, U, T_IDX, isGroupIndex>::CopyOut
         copyOutParamData.blockLen = dim1OnceSize;
         copyOutParamData.srcStride = (dim1OnceSizeAlgin - copyOutParamData.blockLen) /
             oneBlockUb_; // ub需要一个block对齐,除以32就是为了计算有多少个block
-        copyOutParamData.dstStride = dim1Size_ / CONST_2 - copyOutParamData.blockLen;
-        offset = (blockOffset_ + dim0LoopIdx * factorDim0Size_) * dim1Size_ / CONST_2 + dim1LoopIdx * factorDim1Size_ * QUANT_ONCE_NUM;
+        copyOutParamData.dstStride = halfInput_ - copyOutParamData.blockLen;
+        offset = (blockOffset_ + dim0LoopIdx * factorDim0Size_) * halfInput_ + dim1LoopIdx * factorDim1Size_ * QUANT_ONCE_NUM;
     }
     DataCopyPad(yGm_[offset], outLocal, copyOutParamData);
 
