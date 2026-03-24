@@ -118,6 +118,7 @@ static RoundModeList GetRoundMode(const std::string& roundMode)
 }
 
 static ge::graphStatus CheckBlockSizeAndDstTypeMax(const gert::TilingContext* context, DynamicBlockQuantTilingParam& tilingParam) {
+    auto* attrs = context->GetAttrs();
     auto* attrBlockSizeRow = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_BLOCK_SIZE_ROW);
     OP_CHECK_NULL_WITH_CONTEXT(context, attrBlockSizeRow);
     tilingParam.blockSizeRow = static_cast<int64_t>(*attrBlockSizeRow);
@@ -142,7 +143,7 @@ static ge::graphStatus CheckBlockSizeAndDstTypeMax(const gert::TilingContext* co
     OP_CHECK_IF((tilingParam.dstTypeMax != 0.0 && tilingParam.dstType != 34),
         OP_LOGE(context, "invalid dst_type_max: %f. dst_type_max only supported when dst_type is DT_HIFLOAT8", tilingParam.dstTypeMax),
         return ge::GRAPH_FAILED);
-        
+
     return ge::GRAPH_SUCCESS;
 }
 
