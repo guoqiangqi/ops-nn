@@ -24,6 +24,7 @@
 #endif
 
  namespace MicroAPI = AscendC::MicroAPI;
+ using AscendC::IsSameType;
 
  namespace QuantBatchMatmulV4 {
 
@@ -74,6 +75,8 @@
      MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
  constexpr MicroAPI::CastTrait castF42F16Trait0 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
      MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+ constexpr MicroAPI::CastTrait castBF162FP16Trait0 = {MicroAPI::RegLayout::UNKNOWN, MicroAPI::SatMode::NO_SAT,
+     MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
 
 
  template <typename xType, typename wType, typename scaleType, bool hasAntiquantOffset>
@@ -203,8 +206,17 @@
                  MicroAPI::DataCopy<uint8_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
                       (MicroAPI::RegTensor<uint8_t>&)weightInReg1, (__local_mem__  uint8_t*)param.weightInBaseAddr1,
                       weightInAddrReg);
-                 MicroAPI::Cast<scaleType, wType, castF42F16Trait0>(weightF16Reg0, weightInReg0, maskRegALL);
-                 MicroAPI::Cast<scaleType, wType, castF42F16Trait0>(weightF16Reg1, weightInReg1, maskRegALL);
+                if constexpr (!AscendC::IsSameType<scaleType, half>::value){
+                    // f4 -> bf16 -> fp16
+                    MicroAPI::Cast<bfloat16_t, wType, castF42F16Trait0>(weightF16Reg0, weightInReg0, maskRegALL);
+                    MicroAPI::Cast<bfloat16_t, wType, castF42F16Trait0>(weightF16Reg1, weightInReg1, maskRegALL);
+
+                    MicroAPI::Cast<scaleType, bfloat16_t, castBF162FP16Trait0>(weightF16Reg0, weightInReg0, maskRegALL);
+                    MicroAPI::Cast<scaleType, bfloat16_t, castBF162FP16Trait0>(weightF16Reg1, weightInReg1, maskRegALL);
+                } else {
+                    MicroAPI::Cast<scaleType, wType, castF42F16Trait0>(weightF16Reg0, weightInReg0, maskRegALL);
+                    MicroAPI::Cast<scaleType, wType, castF42F16Trait0>(weightF16Reg1, weightInReg1, maskRegALL);
+                }
                  MicroAPI::Mul(weightF16Reg0, weightF16Reg0, scaleRegCompute, maskRegALL);
                  MicroAPI::Mul(weightF16Reg1, weightF16Reg1, scaleRegCompute, maskRegALL);
 
