@@ -1,7 +1,3 @@
-canndev_mini文件夹对应的是mini1训练营的代码
-git code: QzGkcLdybdNfXYQ286spNxKx
-gitee: 4257cc8276fb5f11c07d69861a1f04fc
-
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
