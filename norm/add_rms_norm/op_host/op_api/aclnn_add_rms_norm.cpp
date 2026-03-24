@@ -51,9 +51,9 @@ struct AddRmsNormInputTensor {
 };
 
 struct AddRmsNormOutputTensor {
-    aclTensor* yOut;
-    aclTensor* rstdOut;
-    aclTensor* xOut;
+    const aclTensor* yOut;
+    const aclTensor* rstdOut;
+    const aclTensor* xOut;
 };
 
 static const std::initializer_list<op::DataType> EXTEND_ATB_DTYPE_SUPPORT_LIST = {
@@ -211,10 +211,11 @@ aclnnStatus ComputeAddRmsNorm(
 
 
 aclnnStatus aclnnAddRmsNormGetWorkspaceSize(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, double epsilon, aclTensor* yOut,
-    aclTensor* rstdOut, aclTensor* xOut, uint64_t* workspaceSize, aclOpExecutor** executor)
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, double epsilon, const aclTensor* yOut,
+    const aclTensor* rstdOut, const aclTensor* xOut, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_LOGD("Enter aclnnAddRmsNormGetWorkspaceSize.");
+    OP_LOGD("Enter const aclTensor* yOut");
     L2_DFX_PHASE_1(aclnnAddRmsNorm, DFX_IN(x1, x2, gamma, epsilon), DFX_OUT(yOut, rstdOut, xOut));
 
     // 创建OpExecutor
@@ -222,7 +223,7 @@ aclnnStatus aclnnAddRmsNormGetWorkspaceSize(
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 支持空tensor
-    bool anyEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || rstdOut->IsEmpty();
+    bool anyEmptyTensor = x1->IsEmpty() || gamma->IsEmpty();
     if (anyEmptyTensor) {
         OP_LOGW("Got empty tensor in aclnnAddRmsNorm!");
         *workspaceSize = 0;
@@ -233,6 +234,7 @@ aclnnStatus aclnnAddRmsNormGetWorkspaceSize(
     // 参数检查
     AddRmsNormACLNN::AddRmsNormInputTensor inputTensorOri = {x1, x2, gamma};
     AddRmsNormACLNN::AddRmsNormOutputTensor outputTensor = {yOut, rstdOut, xOut};
+    printf("new writing\n");
 
     int64_t mode = AddRmsNormACLNN::ADD_RMS_NORM_MODE; // 0为addrmsnorm，1为preRmsNorm, 2为postRmsNorm
     auto ret = CheckParams(inputTensorOri, outputTensor, mode);
