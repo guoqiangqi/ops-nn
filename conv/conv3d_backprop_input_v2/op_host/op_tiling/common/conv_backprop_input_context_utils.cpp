@@ -939,6 +939,61 @@ static bool CalPads(gert::TilingContext *context, Conv3dBpInputV2RunInfo &runInf
   return CheckCalPads(context, runInfoV2, op_type, otherParams);
 }
 
+static int32_t CalFmapH(gert::TilingContext *context, const int32_t mL1Size, const Conv3dBpInputV2RunInfo &runInfoV2, const OtherParams& otherParams)
+{
+    int32_t dedx_w = otherParams.c_shape.w;
+    int32_t dedy_h = otherParams.a_shape.h;
+
+    constexpr int32_t FMAP_H_NUM = 2;
+    int32_t hiCal;
+    if (mL1Size % dedx_w == 0 || dedx_w % mL1Size == 0) {
+        hiCal = Ops::Base::CeilDiv(mL1Size, dedx_w);
+    } else if (mL1Size > dedx_w) {
+        hiCal = mL1Size / dedx_w + FMAP_H_NUM;
+    } else {
+        hiCal = FMAP_H_NUM;
+    }
+    // L1HKhk=1dilation
+    int32_t khDilation = 1;
+    int32_t hoCal = (hiCal - 1) + khDilation;
+    int64_t hoExpand = static_cast<int64_t>(dedy_h - 1) * runInfoV2.stride_h + 1;
+    return static_cast<int32_t>(std::min(static_cast<int64_t>(hoCal), hoExpand));
+}
+
+static bool IsNeedTilingHkWk(gert::TilingContext *context, const Conv3dBpInputV2RunInfo &runInfoV2, const OtherParams& otherParams)
+{
+    constexpr int32_t BLOCK_CUBE = 16;
+    constexpr uint32_t MAX_BASE_MN = 1024;
+    uint32_t dtypeByteL0a_ = runInfoV2.a_dtype_bytes;
+    uint32_t dtypeByteL0b_ = runInfoV2.b_dtype_bytes;
+    uint32_t blockSize_ = BYTE_BLOCK / dtypeByteL0b_;
+    uint64_t l1_size  = 0;
+
+    fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
+    OP_CHECK_IF(platformInfo == nullptr, OP_LOGE(context, "platformInfoPtr is null"), return false);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, l1_size);
+
+    int64_t bpPadRight = otherParams.c_shape.w - (static_cast<int64_t>(otherParams.a_shape.w - 1) * runInfoV2.stride_w + 1) +
+        (otherParams.b_shape.w - 1) * runInfoV2.dilation_w - runInfoV2.backprop_pad_l;
+    uint32_t minBaseN = BLOCK_CUBE;
+    uint32_t minBaseM = MAX_BASE_MN;
+    int32_t curHo = CalFmapH(context, minBaseM, runInfoV2, otherParams);
+    uint64_t minA1Size = static_cast<uint64_t>(dtypeByteL0a_) * curHo *
+        otherParams.a_shape.w * runInfoV2.stride_w * blockSize_;
+    uint64_t lenHkWkC0 = otherParams.b_shape.h * otherParams.b_shape.w * blockSize_;
+    uint64_t minB1Size = static_cast<uint64_t>(dtypeByteL0b_) * lenHkWkC0 * minBaseN;
+
+    if ((minA1Size + minB1Size) <= l1_size &&
+        runInfoV2.backprop_pad_l <= PAD_DIM_UP && bpPadRight <= PAD_DIM_UP &&
+        runInfoV2.backprop_pad_u <= PAD_DIM_UP && runInfoV2.backprop_pad_d <= PAD_DIM_UP &&
+        runInfoV2.dilation_h <= PAD_DIM_UP && runInfoV2.dilation_w <= PAD_DIM_UP) {
+        return false;
+    }
+
+    return true;
+}
+
 static bool CalRealG(gert::TilingContext *context, Conv3dBpInputV2RunInfo &runInfoV2, OtherParams& otherParams) {
   // calc real g and check shape
   int32_t dy_c_ori = otherParams.a_shape.c / runInfoV2.groups;
@@ -980,7 +1035,7 @@ static bool CalRealG(gert::TilingContext *context, Conv3dBpInputV2RunInfo &runIn
     bool nonExtendedDtype = (filter_desc->GetDataType() == ge::DT_FLOAT8_E4M3FN || filter_desc->GetDataType() == ge::DT_HIFLOAT8 ||
       filter_desc->GetDataType() == ge::DT_INT8) || (out_backprop_desc->GetDataType() == ge::DT_FLOAT8_E4M3FN ||
       out_backprop_desc->GetDataType() == ge::DT_HIFLOAT8 || out_backprop_desc->GetDataType() == ge::DT_INT8);
-    if (disableGroupEnlarge || nonExtendedDtype || IsTilingHkWk(runInfoV2)) {
+    if (disableGroupEnlarge || nonExtendedDtype || IsNeedTilingHkWk(context, runInfoV2, otherParams)) {
       otherParams.multiple_extend = 1;
       runInfoV2.real_g = runInfoV2.groups;
       otherParams.ci1g = Ops::Base::CeilDiv(otherParams.b_shape.c, static_cast<int64_t>(kBlockSize));
@@ -1843,51 +1898,6 @@ void SetInitOutput(Conv3dBpInputV2RunInfo &runInfoV2, const optiling::OpTypeV2 o
         // 1 is init output with l0C, 2 is init output with l1, defualt is 0 means not init output
         runInfoV2.initOutputFlag = 1;
     }
-}
-
-int32_t CalFmapH(const int32_t& mL1Size, bool isL1SplitHk)
-{
-    int32_t hiCal;
-    if (mL1Size % runInfo_.dedx_w == 0 || runInfo_.dedx_w % mL1Size == 0) {
-        hiCal = Ops::Base::CeilDiv(mL1Size, runInfo_.dedx_w);
-    } else if (mL1Size > runInfo_.dedx_w) {
-        hiCal = mL1Size / runInfo_.dedx_w + FMAP_H_NUM;
-    } else {
-        hiCal = FMAP_H_NUM;
-    }
-    // L1不加载完整地HK时，此时只加载hk=1地数据，因此无需dilation膨胀
-    int32_t khDilation = isL1SplitHk ? 1 : (runInfo_.kernel_h - 1) * runInfo_.dilation_h + 1;
-    int32_t hoCal = (hiCal - 1) + khDilation;
-    int64_t hoExpand = static_cast<int64_t>(runInfo_.dedy_h - 1) * runInfo_.stride_h + 1;
-    return static_cast<int32_t>(std::min(static_cast<int64_t>(hoCal), hoExpand));
-}
-
-bool IsTilingHkWk(Conv3dBpInputV2RunInfo &runInfoV2)
-{
-    constexpr int32_t BLOCK_CUBE = 16;
-    constexpr uint32_t MAX_BASE_MN = 1024;
-    uint32_t dtypeByteL0a_ = runInfoV2.a_dtype_bytes;
-    uint32_t dtypeByteL0b_ = runInfoV2.b_dtype_bytes;
-
-    uint32_t blockSize_ = BYTE_BLOCK / dtypeByteL0b_;
-
-    int64_t bpPadRight = runInfoV2.dedx_w - (static_cast<int64_t>(runInfoV2.dedy_w - 1) * runInfoV2.stride_w + 1) +
-        (runInfoV2.kernel_w - 1) * runInfoV2.dilation_w - runInfoV2.backprop_pad_l;
-    uint32_t minBaseN = BLOCK_CUBE;
-    uint32_t minBaseM = MAX_BASE_MN;
-    int32_t curHo = CalFmapH(minBaseM);
-    uint64_t minA1Size = static_cast<uint64_t>(dtypeByteL0a_) * curHo *
-        runInfoV2.dedy_w * runInfoV2.stride_w * blockSize_;
-    uint64_t lenHkWkC0 = runInfoV2.kernel_h * runInfoV2.kernel_w * blockSize_;    
-    uint64_t minB1Size = static_cast<uint64_t>(dtypeByteL0b_) * tilingRunInfo_.lenHkWkC0 * minBaseN;
-    if ((minA1Size + minB1Size) <= platformInfo_.l1_size &&
-        runInfoV2.backprop_pad_l <= PAD_DIM_UP && bpPadRight <= PAD_DIM_UP &&
-        runInfoV2.backprop_pad_u <= PAD_DIM_UP && runInfoV2.backprop_pad_d <= PAD_DIM_UP &&
-        runInfoV2.dilation_h <= PAD_DIM_UP && runInfoV2.dilation_w <= PAD_DIM_UP) {
-        return false;
-    }
-
-    return true;
 }
 }
 
