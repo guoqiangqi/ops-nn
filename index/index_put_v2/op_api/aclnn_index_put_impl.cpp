@@ -1022,7 +1022,7 @@ static bool IsNonContiguousScene(const aclTensor* self, const aclTensorList* ind
     if (xDim > DIM_BOUND_NON_CONTIGUOUS || indicesSize > DIM_BOUND_NON_CONTIGUOUS) {
         overLimit = true;
     }
-    bool indicesContiguous = false;
+    bool indicesContiguous = true;
     for (int32_t i = 0; i < indicesSize; i++) {
       if ((*indices)[i]) {
         const aclTensor* curIndice = (*indices)[i];
@@ -1034,8 +1034,15 @@ static bool IsNonContiguousScene(const aclTensor* self, const aclTensorList* ind
           masks.emplace_back(1);
           indicesNum += 1;
           masksNum += 1;
-          if (IsContiguous(curIndice)) {
-              indicesContiguous = true;
+          if (!IsContiguous(curIndice)) {
+              indicesContiguous = false;
+              const auto& indicesViewStrides = curIndice->GetViewStrides();
+              int32_t indicesDimNum = indices->GetViewShape().GetDimNum();
+              for (int32_t j = 1; j < indicesDimNum; j++) {
+                  if (indicesViewStrides[j - 1] < indicesViewStrides[j]) {
+                    return false;
+                  }
+              }
           }
         } else {
           masks.emplace_back(0);
@@ -1064,6 +1071,20 @@ static bool IsNonContiguousScene(const aclTensor* self, const aclTensorList* ind
       valuesContiguous =  executor->CreateView(
                 value, value->GetViewShape(), value->GetStorageShape(), value->GetViewStrides(),
                 value->GetViewOffset());
+    }
+    const auto& selfViewStrides = self->GetViewStrides();
+    const auto& valueViewStrides = value->GetViewStrides();
+    int32_t selfDimNum = self->GetViewShape().GetDimNum();
+    int32_t valueDimNum = value->GetViewShape().GetDimNum();
+    for (int32_t j = 1; j < selfDimNum; j++) {
+        if (selfViewStrides[j - 1] < selfViewStrides[j]) {
+          return false;
+        }
+    }
+    for (int32_t j = 1; j < valueDimNum; j++) {
+        if (valueViewStrides[j - 1] < valueViewStrides[j]) {
+          return false;
+        }
     }
     return true;
 }
