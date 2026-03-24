@@ -148,10 +148,10 @@ static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2,
     auto allowedPermX1 = ((*permX1)[0] == 1 && (*permX1)[1] == 0 && (*permX1)[2] == 2); // 1 0 2
     auto allowedPermX2 = ((*permX2)[0] == 0 && (*permX2)[1] == 1 && (*permX2)[2] == 2); // 0 1 2
     auto allowedPermY = ((*permY)[0] == 1 && (*permY)[1] == 0 && (*permY)[2] == 2);     // 1 0 2
-    string permX2ErrorInfo ="the perm of x2 for DAV_3510 should be [0, 1, 2]."
+    string permX2ErrorInfo ="[0, 1, 2].";
     if (isMxFp) {
         allowedPermX2 = allowedPermX2 || ((*permX2)[0] == 0 && (*permX2)[1] == 2 && (*permX2)[2] == 1);
-        permX2ErrorInfo = "the perm of x2 for DAV_3510 should be [0, 1, 2] or [0, 2, 1].";
+        permX2ErrorInfo = "[0, 1, 2] or [0, 2, 1].";
     } 
 
     if (!allowedPermX1) {
@@ -159,7 +159,7 @@ static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2,
         return false;
     }
     if (!allowedPermX2) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, permX2ErrorInfo);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 for DAV_3510 should be %s", permX2ErrorInfo);
         return false;
     }
     if (!allowedPermY) {
