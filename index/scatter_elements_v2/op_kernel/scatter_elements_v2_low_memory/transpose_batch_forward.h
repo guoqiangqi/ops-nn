@@ -254,61 +254,50 @@ private:
     }
 
     __aicore__ inline void StoreDataToGm(uint32_t dstOffset, uint32_t rowSize, uint32_t colSize) {
-        if (this->isRowSmall) { // 列小无法连续搬运，因此只处理行小
-            auto rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
+        uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
+        uint32_t castSize = colSize * rowSizeAligned;
+        
+        DataCopyExtParams dstCopyParams;
+        if (this->isRowSmall) {
             auto multiple = BASE_TILE_SIZE / rowSizeAligned;
             if (colSize == BASE_TILE_SIZE * multiple) {
-                LocalTensor<Q> srcLocalQ;
-                if constexpr (!std::is_same<U, Q>::value) {
-                    auto srcLocalU = this->srcUbLocal.template ReinterpretCast<U>();
-                    DataCopy(srcLocalU, this->dstUbLocal, colSize * rowSize); // todo: 好像有点多余
-                    PIPE_V_S();
-                    srcLocalQ = this->dstUbLocal.template ReinterpretCast<Q>();
-                    // srcLocalU -> srcLocalQ: fp32->fp16/bf16、int32->int64、half->int8/uint8/bool
-                    if constexpr (!std::is_same<Q, bool>::value) {
-                        Cast(srcLocalQ, srcLocalU, RoundMode::CAST_RINT, colSize * rowSize);
-                    } else {
-                        Cast(srcLocalQ.template ReinterpretCast<uint8_t>(), srcLocalU, RoundMode::CAST_RINT, colSize * rowSize);
-                    }
-                    PIPE_V_S();
-                } else {
-                    srcLocalQ = this->dstUbLocal;
-                }
-                DataCopyExtParams dstCopyParams{1, static_cast<uint32_t>(rowSize * colSize * sizeof(Q)), 0, 0, 0};
+                castSize = colSize * rowSize;
+                LocalTensor<Q> srcLocalQ = this->PrepareSrcLocalQ(castSize);
+                dstCopyParams = {1, static_cast<uint32_t>(rowSize * colSize * sizeof(Q)), 0, 0, 0};
                 DataCopyPad(this->dstGm[dstOffset], srcLocalQ, dstCopyParams);
                 return;
             }
         }
 
-        uint32_t rowSizeAligned = (rowSize + 32 - 1) / 32 * 32;
+        LocalTensor<Q> srcLocalQ = this->PrepareSrcLocalQ(castSize);
+        uint32_t srcUbStride = (rowSizeAligned - rowSize) / (32 / sizeof(Q));
+        dstCopyParams = {
+            static_cast<uint16_t>(colSize),
+            static_cast<uint32_t>(rowSize * sizeof(Q)),
+            srcUbStride,
+            static_cast<uint32_t>(this->rows * sizeof(Q) - rowSize * sizeof(Q)),
+            0
+        };
+        DataCopyPad(this->dstGm[dstOffset], srcLocalQ, dstCopyParams);
+    }
+
+    __aicore__ inline LocalTensor<Q> PrepareSrcLocalQ(uint32_t dataSize) {
         LocalTensor<Q> srcLocalQ;
         if constexpr (!std::is_same<U, Q>::value) {
             auto srcLocalU = this->srcUbLocal.template ReinterpretCast<U>();
-            DataCopy(srcLocalU, this->dstUbLocal, colSize * rowSizeAligned);
+            DataCopy(srcLocalU, this->dstUbLocal, dataSize);
             PIPE_V_S();
             srcLocalQ = this->dstUbLocal.template ReinterpretCast<Q>();
-            // srcLocalU -> srcLocalQ: fp32->fp16/bf16、int32->int64、half->int8/uint8/bool
             if constexpr (!std::is_same<Q, bool>::value) {
-                Cast(srcLocalQ, srcLocalU, RoundMode::CAST_RINT, colSize * rowSizeAligned);
+                Cast(srcLocalQ, srcLocalU, RoundMode::CAST_RINT, dataSize);
             } else {
-                Cast(srcLocalQ.template ReinterpretCast<uint8_t>(), srcLocalU, RoundMode::CAST_RINT, colSize * rowSizeAligned);
+                Cast(srcLocalQ.template ReinterpretCast<uint8_t>(), srcLocalU, RoundMode::CAST_RINT, dataSize);
             }
             PIPE_V_S();
         } else {
             srcLocalQ = this->dstUbLocal;
         }
-
-        uint32_t srcUbStride = rowSizeAligned - rowSize;
-        uint32_t aliged = 32 / sizeof(Q);
-        srcUbStride = srcUbStride / aliged;
-        DataCopyExtParams dstCopyParams{
-            static_cast<uint16_t>(colSize),
-            static_cast<uint32_t>(rowSize * sizeof(Q)),
-            srcUbStride, // 源数据前一块数据的尾，到下一块数据的头的距离，单位为32字节
-            static_cast<uint32_t>(this->rows * sizeof(Q) - rowSize * sizeof(Q)), // 目的数据前一块数据的尾，到下一块数据的头的距离，单位为字节
-            0
-        };
-        DataCopyPad(this->dstGm[dstOffset], srcLocalQ, dstCopyParams);
+        return srcLocalQ;
     }
 
     __aicore__ inline void DoTranspose(uint32_t rowSize, uint32_t colSize) {
