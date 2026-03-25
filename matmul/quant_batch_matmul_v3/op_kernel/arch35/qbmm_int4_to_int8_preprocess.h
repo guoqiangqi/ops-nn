@@ -40,9 +40,6 @@ public:
                                 uint64_t k, uint64_t batchC);
     __aicore__ inline void Process();
 
-    __aicore__ inline GM_ADDR GetX1Out() const { return x1Out_; }
-    __aicore__ inline GM_ADDR GetX2Out() const { return x2Out_; }
-
 private:
     __aicore__ inline void CopyIn(uint32_t progress, uint32_t currentNum);
     __aicore__ inline void Compute(uint32_t currentNum);
@@ -64,7 +61,6 @@ private:
     uint64_t blockLength_ = 0;
     uint32_t ubLength_ = 0;
 };
-
 
 __aicore__ inline void QbmmInt4ToInt8Preprocess::Init(GM_ADDR x1In, GM_ADDR x2In, GM_ADDR workspace,
                                                         TPipe& pipe, uint64_t m, uint64_t n, uint64_t k,
@@ -129,7 +125,6 @@ __aicore__ inline void QbmmInt4ToInt8Preprocess::Init(GM_ADDR x1In, GM_ADDR x2In
     pipe.InitBuffer(outQueueInt8_,     BUFFER_NUM, static_cast<uint32_t>(ubLength_) * sizeof(int8_t));
 }
 
-
 __aicore__ inline void QbmmInt4ToInt8Preprocess::Process()
 {
     if (blockLength_ == 0) return;
@@ -148,14 +143,12 @@ __aicore__ inline void QbmmInt4ToInt8Preprocess::Process()
     }
 }
 
-
 __aicore__ inline void QbmmInt4ToInt8Preprocess::CopyIn(uint32_t progress, uint32_t currentNum)
 {
     LocalTensor<int8_t> int4Local = inQueueInt4_.AllocTensor<int8_t>();
     DataCopy(int4Local, srcInt4Global_[progress * ubLength_ / NUM_2], static_cast<uint32_t>(currentNum) / NUM_2);
     inQueueInt4_.EnQue<int8_t>(int4Local);
 }
-
 
 __aicore__ inline void QbmmInt4ToInt8Preprocess::Compute(uint32_t currentNum)
 {
@@ -175,7 +168,6 @@ __aicore__ inline void QbmmInt4ToInt8Preprocess::Compute(uint32_t currentNum)
     computeQueueHalf_.FreeTensor(halfSrc);
     outQueueInt8_.EnQue<int8_t>(int8Local);
 }
-
 
 __aicore__ inline void QbmmInt4ToInt8Preprocess::CopyOut(uint32_t progress, uint32_t currentNum)
 {
