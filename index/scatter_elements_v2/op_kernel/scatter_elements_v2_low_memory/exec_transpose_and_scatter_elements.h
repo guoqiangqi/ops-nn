@@ -209,7 +209,7 @@ public:
 
             GlobalTensor<int32_t> offsetGmTensor1;
             offsetGmTensor1.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + 2048 * sizeof(int32_t)));
-            InitGatherOffset<int32_t, MODE> initGatherOffset1;
+            InitGatherOffset<T, MODE> initGatherOffset1;
             initGatherOffset1.Init(offsetGmTensor1, this->allUbLocal, this->indicesDim1, 32);
             initGatherOffset1.SetCoreNums(this->coreNums);
             initGatherOffset1.ProcessAggUpdates(this->xDim1, this->updatesDim1);
