@@ -1606,3 +1606,19 @@ TEST_F(l2_QuantBatchMatmulV4_test, ascend950_A4W4_test_case_06)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+
+TEST_F(l2_QuantBatchMatmulV4_test, ascend950_A4W4_test_case_07)
+{
+    // A4W4 perchannel out: int32, bias: int32, transposeX2: false
+    TensorDesc x1_desc = TensorDesc({2, 64, 8}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x2_desc = TensorDesc({8, 14}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc scale_desc = TensorDesc({14}, ACL_INT64, ACL_FORMAT_ND);
+    TensorDesc bias_desc = TensorDesc({14}, ACL_INT32, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({2, 64, 14}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnQuantMatmulV4, INPUT(x1_desc, x2_desc, scale_desc, nullptr,
+                        nullptr, bias_desc, false, false),
+                        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
