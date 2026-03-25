@@ -47,7 +47,7 @@ private:
     AscendC::TPipe pipe;
     AscendC::TQue<AscendC::TPosition::VECIN, DOUBLE_BUFFER_NUM> inQueueX, inQueueDY;
     AscendC::TQue<AscendC::TPosition::VECOUT, DOUBLE_BUFFER_NUM> outQueueZ;
-    AscendC::TBuf<AscendC::TPosition::VECCALC> tmpQueue1, tmpQueue2, tmpQueue3, tmpQueue4, tmpQueueMask;
+    AscendC::TBuf<AscendC::TPosition::VECCALC> tmpQueue0, tmpQueue1, tmpQueue2, tmpQueue3, tmpQueue4, tmpQueueMask;
 
     AscendC::GlobalTensor<TYPE_DY> xGm, dyGm, zGm;
     uint64_t coreDataNum;
@@ -68,7 +68,7 @@ __aicore__ inline void KernelGeluGradV2<TYPE_DY>::Init(GM_ADDR dy, GM_ADDR x, GM
     this->tileDataNum = tileDataNum;
     this->haveTanh = haveTanh;
     // default open double buffer
-    int32_t BUFFER_NUM = DOUBLE_BUFFER_NUM;
+    uint64_t BUFFER_NUM = DOUBLE_BUFFER_NUM;
     if (bufferOpen == 0) {
         BUFFER_NUM = SINGLE_BUFFER_NUM;
     }
@@ -97,9 +97,11 @@ __aicore__ inline void KernelGeluGradV2<TYPE_DY>::Init(GM_ADDR dy, GM_ADDR x, GM
         pipe.InitBuffer(tmpQueue2, this->tileDataNum * sizeof(float));
     } else if (!std::is_same_v<TYPE_DY, float> && this->haveTanh == 1) {
         pipe.InitBuffer(tmpQueueMask, this->tileDataNum * sizeof(uint8_t));
+        pipe.InitBuffer(tmpQueue2, this->tileDataNum * sizeof(float));
         pipe.InitBuffer(tmpQueue3, this->tileDataNum * sizeof(float));
         pipe.InitBuffer(tmpQueue4, this->tileDataNum * sizeof(float));
     } else if (!std::is_same_v<TYPE_DY, float> && this->haveTanh == 0) {
+        pipe.InitBuffer(tmpQueue2, this->tileDataNum * sizeof(float));
         pipe.InitBuffer(tmpQueue3, this->tileDataNum * sizeof(float));
     }
 }
@@ -175,7 +177,7 @@ __aicore__ inline void KernelGeluGradV2<TYPE_DY>::Compute(int32_t progress)
             AscendC::LocalTensor<float> tmp0Local = tmpQueue0.AllocTensor<float>();
             AscendC::LocalTensor<float> tmp1Local = tmpQueue1.AllocTensor<float>();
             AscendC::ShiftRight(tmp0Local.ReinterpretCast<uint32_t>(), xLocal.ReinterpretCast<uint32_t>(), static_cast<uint32_t>(31), this->processDataNum);
-            AscendC::Cast(tmp0Local, tmp0Local.ReinterpretCast<uint32_t>(), AscendC::RoundMode::CAST_NONE, this->processDataNum);
+            AscendC::Cast(tmp0Local, tmp0Local.ReinterpretCast<int32_t>(), AscendC::RoundMode::CAST_NONE, this->processDataNum);
             // 这个可能需要修改 tmp2Local测试下是否可以不用额外使用
             // tmp0Local 用来存储 sign-0.5后的结果
             AscendC::Adds(tmp0Local, tmp0Local, static_cast<float>(-0.5), this->processDataNum);
@@ -280,7 +282,7 @@ __aicore__ inline void KernelGeluGradV2<TYPE_DY>::Compute(int32_t progress)
 
             AscendC::Cast(tmp2Local, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
             AscendC::ShiftRight(tmp0Local.ReinterpretCast<uint32_t>(), tmp2Local.ReinterpretCast<uint32_t>(), static_cast<uint32_t>(31), this->processDataNum);
-            AscendC::Cast(tmp0Local, tmp0Local.ReinterpretCast<uint32_t>(), AscendC::RoundMode::CAST_NONE, this->processDataNum);
+            AscendC::Cast(tmp0Local, tmp0Local.ReinterpretCast<int32_t>(), AscendC::RoundMode::CAST_NONE, this->processDataNum);
             // tmp0Local 用来存储 sign-0.5后的结果
             AscendC::Adds(tmp0Local, tmp0Local, static_cast<float>(-0.5), this->processDataNum);
 

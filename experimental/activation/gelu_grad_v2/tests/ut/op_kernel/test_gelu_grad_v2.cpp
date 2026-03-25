@@ -39,14 +39,14 @@ protected:
 
 TEST_F(gelu_grad_v2_test, test_case_0)
 {
-    size_t xByteSize = 32 * 4 * 4 * 4 * sizeof(float);
     size_t dyByteSize = 32 * 4 * 4 * 4 * sizeof(float);
+    size_t xByteSize = 32 * 4 * 4 * 4 * sizeof(float);
     size_t zByteSize = 32 * 4 * 4 * 4 * sizeof(float);
     size_t tiling_data_size = sizeof(GeluGradV2TilingData);
     uint32_t blockDim = 1;
 
-    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* dy = (uint8_t*)AscendC::GmAlloc(dyByteSize);
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* z = (uint8_t*)AscendC::GmAlloc(zByteSize);
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 16);

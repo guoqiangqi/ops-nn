@@ -28,18 +28,18 @@ namespace optiling {
 
 using namespace Ops::NN::OpTiling;
 //SINGLE BUFFER
-#define UB_NUM_F32_TANH_ONE 9U
-#define UB_NUM_F32_ONE 8U
-#define UB_NUM_F16_BF16_ONE 12U
-#define UB_NUM_F16_BF16_TANH_ONE 15U
+#define UB_NUM_F32_TANH_ONE 7U
+#define UB_NUM_F32_ONE 5U
+#define UB_NUM_F16_BF16_ONE 11U
+#define UB_NUM_F16_BF16_TANH_ONE 14U
 // DOUBLE BUFFER
-#define UB_NUM_F32_TANH_TWO 9U
+#define UB_NUM_F32_TANH_TWO 10U
 #define UB_NUM_F32_TWO 8U
-#define UB_NUM_F16_BF16_TWO 12U
-#define UB_NUM_F16_BF16_TANH_TWO 15U
+#define UB_NUM_F16_BF16_TWO 14U
+#define UB_NUM_F16_BF16_TANH_TWO 18U
 #define BLOCK_SIZE 256U
-#define ISTANH = 1
-#define ISNONE = 0
+#define ISTANH 1U
+#define ISNONE 0U
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t WS_SYS_SIZE = 0;
 
@@ -58,7 +58,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     // 获取ubsize coreNum
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    coreNum = ascendcPlatform.GetCoreNum();
+    coreNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -88,7 +88,7 @@ static ge::graphStatus GetShapeAttrsInfo(
     haveTanh = 0;
     auto attrs = context->GetAttrs();
     if (attrs) {
-        const float* attrS = attrs->GetStr(0); 
+        const char* attrS = attrs->GetStr(0); 
         if (attrS == nullptr || strcmp(attrS, "none") == 0) {
             haveTanh = ISNONE;
         } else if (strcmp(attrS, "tanh") == 0) {
