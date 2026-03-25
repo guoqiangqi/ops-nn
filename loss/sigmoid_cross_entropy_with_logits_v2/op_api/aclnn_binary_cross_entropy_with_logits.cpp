@@ -235,7 +235,7 @@ static aclnnStatus BinaryCrossEntropyWithLogitsStub(const aclTensor* self, const
     CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     weightCast = l0op::Cast(weightContiguous, promoteType, executor);
     CHECK_RET(weightCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-  } 
+  }
 
   // 可选参数posWeight，如果没有定义，则用默认值；同时进行类型转换	 
   auto posWeightContiguous =
