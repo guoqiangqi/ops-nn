@@ -18,12 +18,9 @@
 
 namespace conv_tiling {
 
-thread_local std::string g_currentNodeType;
-
 uint64_t AlignB(uint64_t a, uint64_t b)
 {
     if (b == 0) {
-        OP_LOGW(GetCurrentNodeType(), "The denominator cannot be zero!");
         return 0;
     }
 
@@ -33,7 +30,6 @@ uint64_t AlignB(uint64_t a, uint64_t b)
 uint64_t CeilDiv(uint64_t a, uint64_t b)
 {
     if (b == 0) {
-        OP_LOGW(GetCurrentNodeType(), "The denominator cannot be zero!");
         return 0;
     }
 
@@ -52,7 +48,6 @@ uint64_t FloorAlign(uint64_t a, uint64_t b)
 uint64_t Gcd(uint64_t a, uint64_t b)
 {
     if (b == 0) {
-        OP_LOGW(GetCurrentNodeType(), "The denominator cannot be zero!");
         return 0;
     }
 
@@ -75,7 +70,6 @@ uint64_t Gcd(uint64_t a, uint64_t b)
 uint64_t Lcm(const uint64_t valueA, const uint64_t valueB)
 {
     if (valueB == 0 || valueA == 0) {
-        OP_LOGW(GetCurrentNodeType(), "The denominator cannot be zero!");
         return 0;
     }
 

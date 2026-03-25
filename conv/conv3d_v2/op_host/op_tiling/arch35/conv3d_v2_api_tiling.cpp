@@ -560,6 +560,7 @@ bool Conv3dTiling::CheckFixpipeLimits()
 bool Conv3dTiling::CheckInstructionLimits()
 {
     if (!CheckLoad3DLimits()) {
+        OP_LOGE(nodeType, "Check Load3D instruction Limits Failed");
         return false;
     }
     if (!CheckDataCopyLimits()) {

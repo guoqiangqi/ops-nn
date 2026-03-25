@@ -17,6 +17,7 @@
 #ifndef _GE_CONV2DV2_TILING_H_
 #define _GE_CONV2DV2_TILING_H_
 
+#include "securec.h"
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 
