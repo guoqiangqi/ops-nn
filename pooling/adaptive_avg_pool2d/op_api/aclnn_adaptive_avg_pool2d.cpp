@@ -31,7 +31,6 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "op_api/aclnn_util.h"
-#include <iostream>
 
 using namespace op;
 #ifdef __cplusplus
@@ -115,17 +114,17 @@ static bool CheckInputOutputShape(const aclTensor* self, const aclTensor* out)
     for (uint64_t i = 0; i < outputDimNum - 2; i++) {
         if (outputShape.GetDim(i) != inputShape.GetDim(i)) {
             OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "Out_shape[%lu]: %ld should equal to input_shape[%lu]: %ld", i, outputShape.GetDim(i),
-                i, inputShape.GetDim(i));
+                ACLNN_ERR_PARAM_INVALID, "Out_shape[%lu]: %ld should equal to input_shape[%lu]: %ld", i,
+                outputShape.GetDim(i), i, inputShape.GetDim(i));
             return false;
         }
     }
     // hw_dim should bigger than 0
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        for (size_t i = outputDimNum - 2 ; i < inputDimNum; i++) {
+        for (size_t i = outputDimNum - 2; i < inputDimNum; i++) {
             if (inputShape.GetDim(i) <= 0) {
                 OP_LOGE(
-                    ACLNN_ERR_PARAM_INVALID, "self'dims is invalid, self No.[%lu] dim is not bigger than [%d].", i + 1, 0);
+                    ACLNN_ERR_PARAM_INVALID, "x'dims is invalid, self No.[%lu] dim is not bigger than 0.", i + 1);
                 return false;
             }
         }
@@ -249,13 +248,16 @@ static aclnnStatus DoReduceMean(const aclTensor* self, aclTensor* out, aclOpExec
 static aclnnStatus DoAdaptiveAvgPool2D(
     const aclTensor* self, const aclIntArray* outputSize, aclTensor* out, aclOpExecutor* executor)
 {
-    if(Ops::NN::AclnnUtil::IsRegbase()){
-        auto pool2dResult950 = l0op::AdaptiveAvgPool2d(self, outputSize, executor);
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
+        CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // 该芯片版本l0接口支持的format为NCHW
+        auto pool2dResult950 = l0op::AdaptiveAvgPool2d(selfContiguous, outputSize, executor);
         CHECK_RET(pool2dResult950 != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto viewCopyResult = l0op::ViewCopy(pool2dResult950, out, executor);
         CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
         return ACLNN_SUCCESS;
- 	} else if (IsSocVersion910B_310P()) {
+    } else if (IsSocVersion910B_310P()) {
         // 将2d参数转换为3d可以使用的参数
         int64_t newOutputSizeData[] = {1, (*outputSize)[0], (*outputSize)[1]};
         aclIntArray* newOutputSize = executor->AllocIntArray(newOutputSizeData, 3);
@@ -346,10 +348,12 @@ static aclnnStatus DoAdaptiveAvgPool2D(
     auto rightMatrixCast = l0op::Cast(rightMatrixUnsqueeze, self->GetDataType(), executor);
     CHECK_RET(rightMatrixCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    leftMatrixBmmv2 = Ops::NN::ExecBatchMatmulOp(inputContiguous, leftMatrixCast, inputContiguous, true, true, 1, executor);
+    leftMatrixBmmv2 =
+        Ops::NN::ExecBatchMatmulOp(inputContiguous, leftMatrixCast, inputContiguous, true, true, 1, executor);
     CHECK_RET(leftMatrixBmmv2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    rightMatrixBmmv2 = Ops::NN::ExecBatchMatmulOp(leftMatrixBmmv2, rightMatrixCast, inputContiguous, true, false, 1, executor);
+    rightMatrixBmmv2 =
+        Ops::NN::ExecBatchMatmulOp(leftMatrixBmmv2, rightMatrixCast, inputContiguous, true, false, 1, executor);
     CHECK_RET(rightMatrixBmmv2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto mulMatrixCast = l0op::Cast(mulMatrixUnsqueeze, rightMatrixBmmv2->GetDataType(), executor);
@@ -392,19 +396,12 @@ aclnnStatus aclnnAdaptiveAvgPool2dGetWorkspaceSize(
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    if (self->IsEmpty() || Ops::NN::AclnnUtil::IsRegbase() && out->IsEmpty()) {
+    if (self->IsEmpty() || (Ops::NN::AclnnUtil::IsRegbase() && out->IsEmpty())) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
 
-    if (Ops::NN::AclnnUtil::IsRegbase()){
-        auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
-        CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        ret = DoFusionAdapativeAvgPool2D(selfContiguous, outputSize, out, uniqueExecutor.get());
-    } else {
-        ret = DoFusionAdapativeAvgPool2D(self, outputSize, out, uniqueExecutor.get());
-    }
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 固定写法，获取计算过程中需要使用的workspace大小
