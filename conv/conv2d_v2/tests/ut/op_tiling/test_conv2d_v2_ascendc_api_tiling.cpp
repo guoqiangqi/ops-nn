@@ -17,7 +17,7 @@
 
 #include "../../../op_host/op_tiling/conv2d_v2_tiling.h"
 #include "platform/platform_info.h"
-#include "test_conv2d_v2_tiling_utils.h.h"
+#include "test_conv2d_v2_ascendc_utils_tiling.h"
 
 using namespace std;
 using namespace conv_tiling;

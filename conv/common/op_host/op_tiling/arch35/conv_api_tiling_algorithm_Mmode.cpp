@@ -60,7 +60,7 @@ bool ConvTilingAlgorithmMmode::CheckMinL1Tiling() const
     }
 
     if (curUsedL1Size > tilingIns_->platformInfo.l1Size) {
-        OP_LOGE(tilingIns_->nodeType, "when w fullyload, minL1LoadSize > L1size.");
+        OP_LOGE(tilingIns_->nodeType, "when w fully load, minimum L1 Load Size > L1 platform size.");
         return false;
     }
     return true;
