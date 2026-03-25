@@ -62,6 +62,8 @@ struct AdamApplyOneCompute {
     using OpTmpDiv = Bind<Vec::Div<U>, OpOutput1, OpTmpAdd>;
     using OpTmpMul = Bind<Vec::Mul<U>, OpTmpDiv, OpInput4Cast>;
 
+    
+
     using OpOutput2 = Bind<Vec::Sub<U>, OpInput3Cast, OpTmpMul>;
     using OpOutput2Cast = Bind<Vec::Cast<T, U, 1>, OpOutput2>;
 
