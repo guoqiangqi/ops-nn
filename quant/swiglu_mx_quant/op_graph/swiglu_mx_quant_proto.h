@@ -67,7 +67,7 @@ namespace ge {
 
 * @par Constraints:
 * @li Input dimension specified by activate_dim must be divisible by 2.
-* @li activate_dim and axis must be -1 or -2.
+* @li activate_dim and axis must be last or second-to-last dimension, example -1 or -2;
 * @li When dst_type is FP4 (40 or 41), the last dimension must be divisible by 4.
 * @li When dst_type is FP8_E4M3FN (36) or FP8_E5M2 (35), round_mode supports "rint".
 * @li When dst_type is FP4_E2M1 (40) or FP4_E1M2 (41), round_mode supports "rint", "floor", "round".
