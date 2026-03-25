@@ -45,7 +45,7 @@ ASCENDC_TPL_ARGS_DECL(Conv3dBackPropInputV2Arch35,
     ASCENDC_TPL_BOOL_DECL(isBasicBlockTiling, 0, 1),
     ASCENDC_TPL_UINT_DECL(loadB1Condition, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST, \
                           TPL_GM_TO_L1, TPL_VEC_TO_L1_C04, TPL_GM_TO_L1_NO_HK, TPL_GM_TO_L1_NO_HK_WK),
-    ASCENDC_TPL_UINT_DECL(splitKMode, 0, 1)
+    ASCENDC_TPL_BOOL_DECL(splitKMode, 0, 1)
 );
 
 // 模板参数组合
