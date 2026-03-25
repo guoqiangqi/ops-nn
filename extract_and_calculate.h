@@ -1,2 +1,0 @@
-#ifndef EXTRACT_AND_CALCULATE_H
-#define
