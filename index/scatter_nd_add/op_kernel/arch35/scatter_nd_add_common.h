@@ -108,14 +108,13 @@ public:
     using selRegType = typename std::conditional<IsSameType<T, bool>::value, int8_t, T>::type;
 
     __aicore__ inline void InitBaseBuffer(
-        TPipe& pipe, uint32_t indicesNumber, GM_ADDR indices, GM_ADDR updates, GM_ADDR y)
+        TPipe& pipe, uint32_t indicesNumber, GM_ADDR indices, GM_ADDR updates, GM_ADDR y, int64_t singleCol = 0)
     {
         indicesGm_.SetGlobalBuffer((__gm__ U*)(indices));
         updatesGm_.SetGlobalBuffer((__gm__ T*)(updates));
         yGm_.SetGlobalBuffer((__gm__ T*)(y));
 
         pipe.InitBuffer(strideBuf_, MAX_RANK_COUNT * sizeof(U));
-        pipe.InitBuffer(dataQueue_, 1, indicesFactor_ * afterAxisFactor_ * sizeof(T));
         pipe.InitBuffer(outOfstBuf_, indicesFactor_ * sizeof(U));
         pipe.InitBuffer(indicesBuf_, indicesFactor_ * indexRankSize_ * sizeof(U));
         pipe.InitBuffer(maxScoreBuf_, HASH_SCORE_BUF_SIZE * sizeof(float));
@@ -125,7 +124,13 @@ public:
             uniqueIdCountQue_, 1, ops::CeilAlign((indicesFactor_ + 1) * sizeof(int32_t), UB_AGLIN_VALUE));
         pipe.InitBuffer(
             updateSumIdxQue_, 1, ops::CeilAlign((indicesFactor_ + 1) * sizeof(U), UB_AGLIN_VALUE));
-        pipe.InitBuffer(updateSumQue_, 1, indicesFactor_ * afterAxisFactor_ * sizeof(float));
+        if (singleCol) {
+            pipe.InitBuffer(dataQueue_, 1, afterAxisFactor_ * sizeof(T));
+            pipe.InitBuffer(updateSumQue_, 1, afterAxisFactor_ * sizeof(float));
+        } else {
+            pipe.InitBuffer(dataQueue_, 1, indicesFactor_ * afterAxisFactor_ * sizeof(T));
+            pipe.InitBuffer(updateSumQue_, 1, indicesFactor_ * afterAxisFactor_ * sizeof(float));
+        }
 
         if constexpr (castType == CAST_0) {
             pipe.InitBuffer(sortIndicesQue_, ops::CeilAlign(indicesFactor_ * sizeof(U) + SORT_PAD_NUM * UB_AGLIN_VALUE, UB_AGLIN_VALUE));
@@ -730,6 +735,17 @@ public:
         } else {
             IndexStatisticInt64(outOfstLocal, dstLocal, this->maxScore_, rowLen, afterAxis_);
         }
+    }
+
+    __aicore__ inline void CopyInUpdates(int64_t updatesOffset, int64_t rowLen, int64_t colLen) {
+        LocalTensor<T> updatesLocal = dataQueue_.AllocTensor<T>();
+        DataCopyExtParams copyParams = {
+            static_cast<uint16_t>(rowLen), static_cast<uint32_t>(colLen * sizeof(T)),
+            static_cast<uint32_t>((afterAxis_ - colLen) * sizeof(T)), static_cast<uint32_t>(0),
+            static_cast<uint32_t>(0)};
+        DataCopyPadExtParams<T> updatePadParams = {false, 0, 0, 0};
+        DataCopyPad(updatesLocal, updatesGm_[updatesOfset], copyParams, updatePadParams);
+        dataQueue_.EnQue(updatesLocal);
     }
 
     __aicore__ inline void CopyUpdatesInSplitIndices(
