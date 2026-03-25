@@ -3109,11 +3109,14 @@ static aclnnStatus CalculateDeformableConv2dBackward(
         params.kernelSize, params.dilation, params.modulated, params.deformable_groups, executor);
     const aclTensor* gradInput = std::get<0>(deformableResult);
     const aclTensor* gradOffset = std::get<1>(deformableResult);
+    const aclTensor* gradWeight = bp_resultTensor.gradWeight;
+    const aclTensor* gradBias = bp_resultTensor.gradBias;
     CHECK_RET(OutputTransProcess(gradOffset, "gradOffset", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(OutputTransProcess(gradInput, "gradInput", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(OutputPostProcess(resultTensor.gradOffset, gradOffset, "gradOffset", params.groups, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(OutputPostProcess(resultTensor.gradInput, gradInput, "gradInput", params.groups, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-
+    CHECK_RET(OutputPostProcess(resultTensor.gradWeight, gradWeight, "gradWeight", params.groups, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(OutputPostProcess(resultTensor.gradBias, gradBias, "gradBias", params.groups, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     auto res = ResultViewProcess(resultTensor, outputTensor, executor);
     CHECK_RET(res == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
