@@ -45,7 +45,7 @@ public:
             coreId = this->GetNextCore(coreId);
             if (GetBlockIdx() == coreId) {
                 auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
-                Duplicate(offsetUbLocal, offsetUbLocal, (int32_t)(xDim1 * i), this->dimValue);
+                Duplicate(offsetUbLocal, (int32_t)(xDim1 * i), this->dimValue);
                 PIPE_V_S();
                 DataCopyExtParams dstCopyParams{static_cast<uint16_t>(1), static_cast<uint32_t>(this->dimValue * sizeof(int32_t)), 0, 0, 0};
                 DataCopyPad(this->offsetGmTensor[i * this->dimValue], offsetUbLocal, dstCopyParams);
