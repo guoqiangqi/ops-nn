@@ -38,6 +38,22 @@ public:
         this->coreNums = coreNums;
     }
 
+    __aicore__ inline void ProcessAggIndices(uint64_t xDim1) {
+        // 对indices进行聚合，多行索引变成一行
+        uint32_t coreId = 0;
+        for (uint32_t i = 0; i < 64; i++) {
+            coreId = this->GetNextCore(coreId);
+            if (GetBlockIdx() == coreId) {
+                auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
+                Duplicate(offsetUbLocal, offsetUbLocal, (int32_t)(xDim1 * i), this->dimValue);
+                PIPE_V_S();
+                DataCopyExtParams dstCopyParams{static_cast<uint16_t>(1), static_cast<uint32_t>(this->dimValue * sizeof(int32_t)), 0, 0, 0};
+                DataCopyPad(this->offsetGmTensor[i * this->dimValue], offsetUbLocal, dstCopyParams);
+                PIPE_MTE3_S();
+            }
+        }
+    }
+
     // [32, dimValue] -> [32, dimValueAlign]
     __aicore__ inline void ProcessPad() {
         uint32_t coreId = 0;

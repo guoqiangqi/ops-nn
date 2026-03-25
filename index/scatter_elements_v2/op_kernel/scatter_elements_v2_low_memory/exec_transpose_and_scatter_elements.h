@@ -199,6 +199,25 @@ public:
 
     __aicore__ inline void ProcessLastDim() {
         ScatterElements<T, U, MODE, IsScalar> scatterElements;
+        if (this->indicesDim1 <= 32) {
+            GlobalTensor<int32_t> offsetGmTensor;
+            offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace));
+            InitGatherOffset<int32_t> initGatherOffset;
+            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, this->indicesDim1, 32);
+            initGatherOffset.SetCoreNums(this->coreNums);
+            initGatherOffset.ProcessAggIndices(this->xDim1);
+            SyncAll();
+
+            // debug
+            if (GetBlockIdx() == 0) {
+                for (uint32_t i = 0; i < 64; i++) {
+                    for (uint32_t j = 0; j < this->indicesDim1; j++) {
+                        PRINTF("%d ", offsetGmTensor.GetValue(i * this->indicesDim1 + j));
+                    }
+                    PRINTF("\n");
+                }
+            }
+        } 
         this->ProcessScatter(scatterElements, this->xGm, this->indicesGm, this->updatesGm,
                              ScatterParams{this->xDim0, this->xDim1, this->indicesDim0, this->indicesDim1,
                                            this->updatesDim0, this->updatesDim1});
