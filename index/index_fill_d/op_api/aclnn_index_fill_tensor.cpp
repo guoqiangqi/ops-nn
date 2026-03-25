@@ -216,7 +216,7 @@ static void CheckFormat(const aclTensor* self) {
 }
 
 aclnnStatus IndexFillAiCore(const aclTensor *self, int64_t dim, const aclIntArray *index, const aclScalar *value, aclTensor *out,
-    uint64_t *workspaceSize, aclOpExecutor **executor) {
+    uint64_t *workspaceSize, aclOpExecutor **executor, UniqueExecutor& uniqueExecutor) {
     //  固定写法，将输入self转换成连续的tensor
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -289,7 +289,7 @@ aclnnStatus aclnnIndexFillTensorGetWorkspaceSize(const aclTensor *self, int64_t 
 
   auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
   if (socVersion == SocVersion::ASCEND950 && CheckType(self->GetDataType(), DTYPE_950_SUPPORT_LIST)) {
-    return IndexFillAiCore(self, dim, index, value, out, workspaceSize, executor);
+    return IndexFillAiCore(self, dim, index, value, out, workspaceSize, executor, uniqueExecutor);
   }
 
   index = uniqueExecutor.get()->AllocIntArray(appendIndex, indexNum);
