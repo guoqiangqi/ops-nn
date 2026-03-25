@@ -393,7 +393,7 @@ public:
                                            GlobalTensor<IndicesType>& indicesGm,
                                            GlobalTensor<UpdatesType>& updatesGm,
                                            const ScatterParams& params) {
-        scatter.Init(xGm, indicesGm, updatesGm, this->allUbLocal);
+        scatter.Init(xGm, indicesGm, updatesGm, this->allUbLocal, this->workspace);
         scatter.SetXInfo(params.xDim0, params.xDim1);
         scatter.SetIndicesInfo(params.indicesDim0, params.indicesDim1);
         scatter.SetUpdatesInfo(params.updatesDim0, params.updatesDim1);
