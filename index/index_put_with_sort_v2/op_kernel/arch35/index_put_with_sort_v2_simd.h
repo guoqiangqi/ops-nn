@@ -74,6 +74,7 @@ private:
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> posidxQue_;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> valueQue_;
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER> valueSumQue_;
+    TQueBind<QuePosition::VECIN, QuePosition::VECOUT, DOUBLE_BUFFER> dataQue_;
     TQue<QuePosition::VECOUT, 1> valueCastQue_;
     TBuf<TPosition::VECCALC> valueCastBuff_;
 
@@ -137,9 +138,19 @@ template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, t
 __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMULATE, IS_CAST, CAST_TYPE>::CopyInValue(const GlobalTensor<SELF_TYPE>& srcTensor,
      int64_t dataLen)
 {
-    LocalTensor<SELF_TYPE> valueLocal = valueQue_.AllocTensor<SELF_TYPE>();
+    LocalTensor<SELF_TYPE> valueLocal;
+    if (ACCUMULATE) {
+        valueLocal = valueQue_.AllocTensor<SELF_TYPE>();
+    } else {
+        valueLocal = dataQue_.AllocTensor<SELF_TYPE>();
+    }
     CopyIn<SELF_TYPE>(valueLocal, srcTensor, dataLen);
-    valueQue_.EnQue(valueLocal);
+    
+    if (ACCUMULATE) {
+        valueQue_.EnQue(valueLocal);
+    } else {
+        dataQue_.EnQue(valueLocal);
+    }
 }
 
 template<typename SELF_TYPE, typename IDX_TYPE, bool ACCUMULATE, bool IS_CAST, typename CAST_TYPE>
@@ -353,10 +364,9 @@ int64_t rowLen, int64_t colLen, LocalTensor<IDX_TYPE>& indexTotalLocal, LocalTen
             int64_t valueGmOfst = posidxLocal(row) * tilingData_->nonIndexedDimSize + blockCol_ * tilingData_->colBlockFactor
                 + colIdx * colFactor_;
             CopyInValue(valuesGm_[valueGmOfst], colLen);
-            LocalTensor<SELF_TYPE> valueLocal = valueQue_.DeQue<SELF_TYPE>();
-            EventMsg<HardEvent::MTE2_MTE3>();
+            LocalTensor<SELF_TYPE> valueLocal = dataQue_.DeQue<SELF_TYPE>();
             CopyOut<SELF_TYPE>(outputGm_[gmOfset], valueLocal, colLen);
-            valueQue_.FreeTensor(valueLocal);
+            dataQue_.FreeTensor(valueLocal);
         }
     }  
 }
@@ -369,8 +379,12 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
     }
     pipe_->InitBuffer(indexQue_, DOUBLE_BUFFER, tilingData_->indicesFactor * sizeof(IDX_TYPE));
     pipe_->InitBuffer(posidxQue_, DOUBLE_BUFFER, tilingData_->indicesFactor * sizeof(int32_t));
-    pipe_->InitBuffer(valueQue_, DOUBLE_BUFFER, tilingData_->ubFactor * sizeof(SELF_TYPE));
-    pipe_->InitBuffer(valueSumQue_, DOUBLE_BUFFER, tilingData_->ubFactor * sizeof(SELF_TYPE));
+    if constexpr (ACCUMULATE) {
+        pipe_->InitBuffer(valueQue_, DOUBLE_BUFFER, tilingData_->ubFactor * sizeof(SELF_TYPE));
+        pipe_->InitBuffer(valueSumQue_, DOUBLE_BUFFER, tilingData_->ubFactor * sizeof(SELF_TYPE));       
+    } else {
+        pipe_->InitBuffer(dataQue_, DOUBLE_BUFFER, tilingData_->ubFactor * sizeof(SELF_TYPE));
+    }
     if constexpr (IS_CAST) {
         pipe_->InitBuffer(valueCastQue_, 1, tilingData_->ubFactor * HIGH_TYPE);
     }
