@@ -138,7 +138,7 @@ int main()
     int64_t mx_block_num = (32 + 31) / 32;  // = 1
     int64_t mxscale_dim = (mx_block_num + 1) / 2;  // = 1
     std::vector<int64_t> mxscale_out_shape = {2, mxscale_dim, 2};
-    std::vector<int64_t> rstd_out_shape = {2};
+    std::vector<int64_t> rstd_out_shape = {2, 1};
 
     void* x_device_addr = nullptr;
     void* gamma_device_addr = nullptr;
