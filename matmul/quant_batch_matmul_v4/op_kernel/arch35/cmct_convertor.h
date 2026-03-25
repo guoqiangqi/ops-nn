@@ -28,7 +28,7 @@
 #include "kernel_operator.h"
 #endif
 #include "lib/std/type_traits.h"
-#include "quant_batch_matmul_v4_arch35_tiling_data.h"
+#include "quant_batch_matmul_v4_tiling_data_apt.h"
 
 namespace QuantBatchMatmulV4 {
 using AscendC::fp8_e8m0_t;
@@ -161,3 +161,4 @@ __aicore__ inline void InvokeKernel(
     x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, y, workspace, tiling
 
 #endif
+

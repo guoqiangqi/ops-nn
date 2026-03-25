@@ -26,13 +26,13 @@ struct QuantBatchMatmulPergroupArch35Info : public optiling::QuantBatchMatmulInf
     ge::DataType x2OffsetDtype = ge::DT_UNDEFINED;
 };
 
-class QuantBatchMatmulV4PergroupArch35Tiling : public QuantBatchMatmulV3BasicTiling {
+class QuantBatchMatmulV4PergroupArch35Tiling : public QuantBatchMatmulV4PergroupTiling {
 public:
     explicit QuantBatchMatmulV4PergroupArch35Tiling(gert::TilingContext* contextIn)
-        : QuantBatchMatmulV3BasicTiling(contextIn)
+        : QuantBatchMatmulV4PergroupTiling(contextIn)
     {}
     QuantBatchMatmulV4PergroupArch35Tiling(gert::TilingContext* contextIn, QuantBatchMatmulV3TilingData* out)
-        : QuantBatchMatmulV3BasicTiling(contextIn, out)
+        : QuantBatchMatmulV4PergroupTiling(contextIn, out)
     {}
     ~QuantBatchMatmulV4PergroupArch35Tiling() override = default;
 
