@@ -174,6 +174,7 @@ __aicore__ inline void SwiGluGradBaseKernel<T>::Compute(LocalTensor<T> &xATensor
         MicroAPI::RegTensor<float> dstB;
         MicroAPI::RegTensor<float> tempReg;
 
+        static constexpr AscendC::MicroAPI::DivSpecificMode mode = {AscendC::MicroAPI::MaskMergeMode::ZEROING, true};
         MicroAPI::MaskReg preg = MicroAPI::UpdateMask<float>(calcCount);
 
         for (uint16_t i = 0; i < repeatTimes; i++) {
@@ -187,7 +188,7 @@ __aicore__ inline void SwiGluGradBaseKernel<T>::Compute(LocalTensor<T> &xATensor
             Exp(dstB, dstB, preg);
             Adds(dstB, dstB, -beta, preg);
             Duplicate(dstA, -beta, preg);
-            Div(dstB, dstA, dstB, preg);
+            Div<float,&mode>(dstB, dstA, dstB, preg);
 
             // outA part
             Muls(dstA, dstB, beta, preg);   // -sigmoid
