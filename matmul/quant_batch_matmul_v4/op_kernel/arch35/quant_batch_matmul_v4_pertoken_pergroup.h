@@ -496,16 +496,6 @@ private:
                         CrossCoreWaitFlag(C2V_PING_FLAG | wsPingFlag_);
                     }
                     CopyInMMOut(mUbLoopIdx, mUbLoopIdx == mloop - 1 ? tailM : ubCalcM_, CurAicN);
-                    // if (mUbLoopIdx == mloop - 1) {
-                    //     /**
-                    //      * 这里是 mte2  v
-                    //      * 如果是mte2，CopyInMMOut 已经发射了拷贝指令，但是可能没有拷贝完
-                    //      * set 了 flag，
-                    //      * 一般来说 cube 比较快，然后cube 往这个地址写，感觉有风险
-                    //      * 如果是v 的话，CopyInMMOut 中加了 set wait，这个指令被当做V 指令，可以防止这个错误
-                    //      */
-
-                    // }
                     DequantAndAccu(mUbLoopIdx == mloop - 1 ? tailM : ubCalcM_, CurAicN, kidx, mUbLoopIdx);
                     if (mUbLoopIdx == mloop - 1) {
                         SetFlag<HardEvent::V_MTE2>(eX2Scale_);
