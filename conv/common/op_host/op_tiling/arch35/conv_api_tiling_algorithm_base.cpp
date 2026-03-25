@@ -99,18 +99,6 @@ uint64_t ConvTilingAlgorithmBase::InferWiL1(uint64_t woL1, int64_t wi) const
     return tmpWiL1;
 }
 
-void ConvTilingAlgorithmBase::PrintRanges(std::vector<uint64_t> inputRanges, std::string rangeName) const
-{
-    std::string res = "";
-    res += rangeName;
-    res += ": ";
-    for (auto v: inputRanges) {
-        res += to_string(v);
-        res += " ";
-    }
-    TILING_LOG_DEBUG("%s", res.c_str());
-}
-
 void ConvTilingAlgorithmBase::ResetOptGroupDoubleBuffer(bool resetFlag)
 {
     if (resetFlag) {

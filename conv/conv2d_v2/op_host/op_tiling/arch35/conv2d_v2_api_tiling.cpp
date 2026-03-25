@@ -1088,7 +1088,7 @@ bool Conv2dTiling::CheckL1SizeLimit()
     minAL1Size = minHiAL1 * shapeInfo.orgWi * cubeInfo.k0 * fMapDtypeSize * innerBatch;
     uint64_t minL1LoadSize = minAL1Size + minBL1Size + minBiasSize + minScaleSize;
     if (minL1LoadSize > platformInfo.l1Size) {
-        OP_LOGE(nodeType, "CheckL1SizeLimit, current L1size: %lu, maxL1Size: %lu",
+        OP_LOGE(nodeType, "CheckL1SizeLimit, minimum L1 size: %lu, maxL1Size: %lu",
             minL1LoadSize, platformInfo.l1Size);
         return false;
     }
@@ -1158,7 +1158,7 @@ bool Conv2dTiling::CheckConv2DBasicBlockInfoPhase1(Conv2DBasicBlockInfo& conv2DB
 
 void Conv2dTiling::PrintConv2DBasicBlockInfoPhase2(UNUSED const Conv2DBasicBlockInfo& conv2DBasicBlockInfo) const
 {
-    OP_LOGE(nodeType,
+    OP_LOGD(nodeType,
         "[Phase2]: batchDim[%u], mDim[%u], nDim[%u], groupDim[%u], mCut[%u], nCut[%u], mTile[%u], nTile[%u], mIn[%u],",
         conv2DBasicBlockInfo.batchDim,
         conv2DBasicBlockInfo.mDim,

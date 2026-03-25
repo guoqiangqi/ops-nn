@@ -105,8 +105,6 @@ void ConvTilingAlgorithmHWmode::GetDmaL1Tiling()
     std::vector<uint64_t> khL1Range;
     CalcCommFactor(tilingIns_->shapeInfo.singlekW, tilingIns_->shapeInfo.singlekW, kwL1Range);
     CalcCommFactor(tilingIns_->shapeInfo.singlekH, tilingIns_->shapeInfo.singlekH, khL1Range);
-    PrintRanges(khL1Range, "khL1Range");
-    PrintRanges(kwL1Range, "kwL1Range");
     uint32_t kwL1Idx = 0;
     uint32_t khL1Idx = 0;
     L1TilingParams inputTiling;
@@ -888,7 +886,6 @@ bool ConvTilingAlgorithmHWmode::CheckKL1FullLoad(uint64_t kAL1, uint64_t kBL1)
 {
     if (!tilingIns_->isDmaFlag &&
         kAL1 * tilingIns_->shapeInfo.singlekH * tilingIns_->shapeInfo.singlekW > MAX_16_BIT_NUM) {
-        OP_LOGE(tilingIns_->nodeType, "Exceeded kStartPos limit");
         return false;
     }
     L1TilingParams inputTiling;
@@ -1179,12 +1176,6 @@ void ConvTilingAlgorithmHWmode::InitL1TiLing()
     RestrictRange(l1TilingRange.kAL1Range, l1TilingRange.kAL1StrictRange, l1TilingInit.kAL1Init);
     RestrictRange(l1TilingRange.kBL1Range, l1TilingRange.kBL1StrictRange, l1TilingInit.kBL1Init);
     RestrictRange(l1TilingRange.nBL1Range, l1TilingRange.nBL1StrictRange, l1TilingInit.nBL1Init);
-
-    PrintRanges(l1TilingRange.hoAL1StrictRange, "hoAL1StrictRange");
-    PrintRanges(l1TilingRange.woAL1StrictRange, "woAL1StrictRange");
-    PrintRanges(l1TilingRange.kAL1StrictRange, "kAL1StrictRange");
-    PrintRanges(l1TilingRange.kBL1StrictRange, "kBL1StrictRange");
-    PrintRanges(l1TilingRange.nBL1StrictRange, "nBL1StrictRange");
 }
 
 void ConvTilingAlgorithmHWmode::InitCalcL1Params()
@@ -1237,44 +1228,7 @@ void ConvTilingAlgorithmHWmode::InitCalcL1Params()
         this->l1TilingCalc.bL1Minsize = this->l1TilingCalc.ci0HkWk * l0Params.nL0 * weightDTypeSize *
                                         this->dbValue.pbBL1;
     }
-    Printl1TilingCalc();
 }
-
-void ConvTilingAlgorithmHWmode::Printl1TilingCalc() const
-{
-    TILING_LOG_DEBUG("khL1: %lu, kwL1: %lu", this->l1TilingCalc.khL1, this->l1TilingCalc.kwL1);
-    TILING_LOG_DEBUG("l0Params woL0: %lu, hoL0: %lu, nL0: %lu", l0Params.woL0, l0Params.hoL0, l0Params.nL0);
-    TILING_LOG_DEBUG("cubeInfo m0: %u, k0: %u, n0: %u",
-                     tilingIns_->cubeInfo.m0, tilingIns_->cubeInfo.k0, tilingIns_->cubeInfo.n0);
-    TILING_LOG_DEBUG("shapeInfo.singleCi: %ld,  shapeInfo.singleCo: %ld, shapeInfo.singleCi1: %lu, \
-                      shapeInfo.singleCo1: %lu, shapeInfo.singleWo: %ld, shapeInfo.singleHo: %ld",
-                      tilingIns_->shapeInfo.singleCi, tilingIns_->shapeInfo.singleCo, tilingIns_->shapeInfo.singleCi1,
-                      tilingIns_->shapeInfo.singleCo1, tilingIns_->shapeInfo.singleWo, tilingIns_->shapeInfo.singleHo);
-    TILING_LOG_DEBUG("dbValue.pbAL1: %lu, dbValue.pbBL1: %lu",
-                     static_cast<uint64_t>(this->dbValue.pbAL1), static_cast<uint64_t>(this->dbValue.pbBL1));
-    TILING_LOG_DEBUG("tmpSingleHi: %lu, tmpSingleWi: %ld",
-        InferHiL1(tilingIns_->shapeInfo.singleHo, tilingIns_->shapeInfo.orgHi),
-        InferWiL1(static_cast<uint64_t>(tilingIns_->shapeInfo.singleWo), tilingIns_->shapeInfo.orgWi));
-    TILING_LOG_DEBUG("l1TilingCalc ci0HkWk: %lu, woAL1Min: %lu, hoAL1Min: %lu, kAL1MaxSize: %lu, kBL1MaxSize: %lu, \
-        aL1MaxSize: %lu, bL1MaxSize: %lu, biasL1MaxSize: %lu, fixpParamsL1MaxSize: %lu, \
-        bL1Minsize: %lu, biasL1MinSize: %lu, fixpParamsL1MinSize: %lu, wiAL1Min: %lu, hiAL1Min: %lu, aL1Minsize: %lu,",
-    this->l1TilingCalc.ci0HkWk,
-    this->l1TilingCalc.woAL1Min,
-    this->l1TilingCalc.hoAL1Min,
-    this->l1TilingCalc.kAL1MaxSize,
-    this->l1TilingCalc.kBL1MaxSize,
-    this->l1TilingCalc.aL1MaxSize,
-    this->l1TilingCalc.bL1MaxSize,
-    this->l1TilingCalc.biasL1MaxSize,
-    this->l1TilingCalc.fixpParamsL1MaxSize,
-    this->l1TilingCalc.bL1Minsize,
-    this->l1TilingCalc.biasL1MinSize,
-    this->l1TilingCalc.fixpParamsL1MinSize,
-    this->l1TilingCalc.wiAL1Min,
-    this->l1TilingCalc.hiAL1Min,
-    this->l1TilingCalc.aL1Minsize);
-}
-
 
 void ConvTilingAlgorithmHWmode::InitCalcL1ParamsC04Mode()
 {

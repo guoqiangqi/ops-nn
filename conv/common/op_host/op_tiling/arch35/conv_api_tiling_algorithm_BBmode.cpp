@@ -1019,7 +1019,7 @@ bool ConvTilingAlgorithmBBmode::L1LoadStrategyBase::MultiLoadKL1(ConvTilingAlgor
 
             if (bbPtr->l1TilingParams.kAL1 * bbPtr->tilingIns_->shapeInfo.singlekH *
                 bbPtr->tilingIns_->shapeInfo.singlekW >= MAX_16_BIT_NUM) {
-                OP_LOGE(nodeType, "Exceeded kStartPos limit");
+                OP_LOGE(bbPtr->tilingIns_->nodeType, "Exceeded kStartPos limit");
                 return false;
             }
             if (FindMaxProductUnderLimit(l1TempSize, min(bbPtr->availableL1Size, maxsingleCoreFmapSize)) == 0) {

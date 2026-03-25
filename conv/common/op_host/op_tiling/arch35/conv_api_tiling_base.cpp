@@ -36,7 +36,6 @@ ConvTilingBase::ConvTilingBase(const PlatformInfo& platform)
 void ConvTilingBase::SetNodeType(string inType)
 {
     nodeType = inType;
-    SetCurrentNodeType(inType);
 }
 
 void ConvTilingBase::InferCubeInfo()
@@ -96,22 +95,17 @@ bool ConvTilingBase::CheckQuantUniqueAttr()
         ConvDtype outputDtype = descInfo.outputType.dtype;
         if (attrInfo.offsetx != 0 &&
             (fMapDtype == ConvDtype::HIFLOAT8 || fMapDtype == ConvDtype::FLOAT8_E4M3FN)) {
-                OP_LOGE(nodeType, 
-                    "Only support offsetX = 0 in hif8 or fp8 mode, actually is %d",
-                    attrInfo.offsetx);
+                OP_LOGE(nodeType, "Only support offsetX = 0 in hif8 or fp8 mode, actually is %d", attrInfo.offsetx);
                 return false;
         }
         if (outputDtype == ConvDtype::HIFLOAT8) {
             if (attrInfo.roundMode != conv_tiling::ROUND_MODE_ROUND) {
-                OP_LOGE(nodeType, 
-                    "Only support round in hif8 dtype, actually is %d",
-                    attrInfo.roundMode);
+                OP_LOGE(nodeType, "Only support round in hif8 dtype, actually is %d", attrInfo.roundMode);
                 return false;
             }
         } else if (outputDtype == ConvDtype::INT8 || outputDtype == ConvDtype::FLOAT8_E4M3FN) {
             if (attrInfo.roundMode != conv_tiling::ROUND_MODE_RINT) {
-                OP_LOGE(nodeType, "Only support rint in not_hif8 dtype, actually is %d",
-                    attrInfo.roundMode);
+                OP_LOGE(nodeType, "Only support rint in not_hif8 dtype, actually is %d", attrInfo.roundMode);
                 return false;
             }
         }
@@ -202,14 +196,14 @@ bool ConvTilingBase::CheckLoad3DLimits()
 {
     if (static_cast<uint32_t>(attrInfo.strideH) > LOAD3D_MAX_STRIDE_H_W ||
         static_cast<uint32_t>(attrInfo.strideW) > LOAD3D_MAX_STRIDE_H_W) {
-        OP_LOGE(nodeType,
+        OP_LOGD(nodeType,
             "Attrs not satisfying load3d's limits: strideH=%d, strideW=%d, which must <= %u.",
             attrInfo.strideH, attrInfo.strideW, LOAD3D_MAX_STRIDE_H_W);
         return false;
     }
     if (static_cast<uint32_t>(attrInfo.dilationH) > LOAD3D_MAX_DILATION_H_W ||
         static_cast<uint32_t>(attrInfo.dilationW) > LOAD3D_MAX_DILATION_H_W) {
-        OP_LOGE(nodeType,
+        OP_LOGD(nodeType,
             "Attrs not satisfying load3d's limits: dilationH=%d, dilationW=%d, which must <= %u.",
             attrInfo.dilationH, attrInfo.dilationW, LOAD3D_MAX_DILATION_H_W);
         return false;
@@ -218,7 +212,7 @@ bool ConvTilingBase::CheckLoad3DLimits()
         static_cast<uint32_t>(attrInfo.padRight) > LOAD3D_MAX_PAD ||
         static_cast<uint32_t>(attrInfo.padTop) > LOAD3D_MAX_PAD ||
         static_cast<uint32_t>(attrInfo.padBottom) > LOAD3D_MAX_PAD) {
-        OP_LOGE(nodeType,
+        OP_LOGD(nodeType,
             "Attrs not satisfying load3d's limits: padTop=%d, padBottom=%d, padLeft=%d, padRight=%d, which must <= %u.",
             attrInfo.padTop, attrInfo.padBottom, attrInfo.padLeft, attrInfo.padRight,
             LOAD3D_MAX_PAD);
@@ -226,14 +220,14 @@ bool ConvTilingBase::CheckLoad3DLimits()
     }
     if (static_cast<uint64_t>(shapeInfo.orgkH) > LOAD3D_MAX_FILTER_H_W ||
         static_cast<uint64_t>(shapeInfo.orgkW) > LOAD3D_MAX_FILTER_H_W) {
-        OP_LOGE(nodeType, "Weight shpae not satisfy Load3D's limits: kh=%ld, kw=%ld, which must <= %u.",
+        OP_LOGD(nodeType, "Weight shape not satisfy Load3D's limits: kh=%ld, kw=%ld, which must <= %u.",
             shapeInfo.orgkH, shapeInfo.orgkW, LOAD3D_MAX_FILTER_H_W);
         return false;
     }
     auto k0 = CUBE_MKN_TAB.GetMKN(descInfo.weightType.dtype, MKN_K_INDEX);
     uint64_t tmpkHWSize = static_cast<uint64_t>(shapeInfo.orgkH) * static_cast<uint64_t>(shapeInfo.orgkW) * k0;
     if (tmpkHWSize > LOAD3D_MAX_DDR2L1_SIZE) {
-        OP_LOGE(nodeType, "Weight shape not satisfying load3d's limits: kH*kW*k0=%lu, which must <= %u.",
+        OP_LOGD(nodeType, "Weight shape not satisfying load3d's limits: kH*kW*k0=%lu, which must <= %u.",
             tmpkHWSize, LOAD3D_MAX_DDR2L1_SIZE);
         return false;
     }
