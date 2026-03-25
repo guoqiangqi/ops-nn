@@ -1,0 +1,242 @@
+-- ASC_INCLUDE_DIRS: 
+-- Found pybind11: /opt/buildtools/Python-3.11.4/lib/python3.11/site-packages/pybind11/include (found version "3.0.1")
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/build
+Consolidate compiler generated dependencies of target ascendc_ops
+[ 16%] Building ASC object CMakeFiles/ascendc_ops.dir/op_tiling/quant_batch_matmul_v3_basic_tiling.asc.o
+[ 33%] Building ASC object CMakeFiles/ascendc_ops.dir/op_tiling/quant_batch_matmul_v3_tiling_base.asc.o
+[ 50%] Building ASC object CMakeFiles/ascendc_ops.dir/op_tiling/quant_batch_matmul_v3_tiling_cache.asc.o
+[ 66%] Building ASC object CMakeFiles/ascendc_ops.dir/op_tiling/quant_batch_matmul_v3_tiling.asc.o
+[ 83%] Building ASC object CMakeFiles/ascendc_ops.dir/qbmmv3_custom.asc.o
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_basic_tiling.asc:16:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_basic_tiling.h:17:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:131:7: warning: class 'QuantBatchMatmulV3TilingBase' does not declare any constructor to initialize its non-modifiable members
+class QuantBatchMatmulV3TilingBase : public Ops::NN::PureOptiling::PureTilingBaseClass {
+      ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: reference member 'inputParams_' will never be initialized
+    QuantBatchMatmulInfo &inputParams_;
+                          ^
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.asc:16:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:131:7: warning: class 'QuantBatchMatmulV3TilingBase' does not declare any constructor to initialize its non-modifiable members
+class QuantBatchMatmulV3TilingBase : public Ops::NN::PureOptiling::PureTilingBaseClass {
+      ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: reference member 'inputParams_' will never be initialized
+    QuantBatchMatmulInfo &inputParams_;
+                          ^
+In file included from In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:16:
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:131/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_cache.asc::715::
+ In file included from warning: /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_cache.hclass 'QuantBatchMatmulV3TilingBase' does not declare any constructor to initialize its non-modifiable members:
+18:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_basic_tiling.h:17:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:131:7: warning: class 'QuantBatchMatmulV3TilingBase' does not declare any constructor to initialize its non-modifiable members
+class QuantBatchMatmulV3TilingBase : public Ops::NN::PureOptiling::PureTilingBaseClass {
+      ^
+class QuantBatchMatmulV3TilingBase : public Ops::NN::PureOptiling::PureTilingBaseClass {
+      ^/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h
+:240:27: note: reference member 'inputParams_' will never be initialized
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: reference member 'inputParams_' will never be initialized
+    QuantBatchMatmulInfo &inputParams_;
+                          ^
+    QuantBatchMatmulInfo &inputParams_;
+                          ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:115:31: error: definition of implicitly declared default constructor
+QuantBatchMatmulV3TilingBase::QuantBatchMatmulV3TilingBase()
+                              ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:581:44: error: use of undeclared identifier 'outShape'
+    int32_t numDimC = static_cast<int32_t>(outShape.GetDimNum());
+                                           ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:582:50: error: use of undeclared identifier 'outShape'
+    inputParams_.batchC4 = numDimC > IDX_K_LOW ? outShape.GetDim(numDimC - IDX_K_HIGH) : 1UL;
+                                                 ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:583:51: error: use of undeclared identifier 'outShape'
+    inputParams_.batchC3 = numDimC > IDX_K_HIGH ? outShape.GetDim(numDimC - IDX_N_LOW) : 1UL;
+                                                  ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:584:50: error: use of undeclared identifier 'outShape'
+    inputParams_.batchC2 = numDimC > IDX_N_LOW ? outShape.GetDim(numDimC - IDX_N_HIGH) : 1UL;
+                                                 ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:585:51: error: use of undeclared identifier 'outShape'
+    inputParams_.batchC1 = numDimC > IDX_N_HIGH ? outShape.GetDim(numDimC - IDX_B_LOW) : 1UL;
+                                                  ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:718:9: error: use of undeclared identifier 'platformInfoPtr'
+    if (platformInfoPtr == nullptr) {
+        ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:722:62: error: use of undeclared identifier 'platformInfoPtr'
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+                                                             ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:752:25: error: use of undeclared identifier 'mmCompileInfo'
+        OP_TILING_CHECK(mmCompileInfo == nullptr,
+                        ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:755:25: error: use of undeclared identifier 'mmCompileInfo'
+        compileInfo_ = *mmCompileInfo;
+                        ^
+1 warning generated.
+1 warning and 10 errors generated.
+1 warning generated.
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_basic_tiling.asc:27:
+/mnt/workspace/gitCode/cann/ops-nn/common/inc/op_host/tiling_templates_registry.h:33:50: error: no matching constructor for initialization of 'optiling::QuantBatchMatmulV3BasicTiling'
+    return std::unique_ptr<T>(new (std::nothrow) T(context));
+                                                 ^ ~~~~~~~
+/mnt/workspace/gitCode/cann/ops-nn/common/inc/op_host/tiling_templates_registry.h:49:28: note: in instantiation of function template specialization 'Ops::NN::Optiling::TILING_CLASS<optiling::QuantBatchMatmulV3BasicTiling>' requested here
+        cases_[priority] = TILING_CLASS<T>;
+                           ^
+/mnt/workspace/gitCode/cann/ops-nn/common/inc/op_host/tiling_templates_registry.h:434:22: note: in instantiation of function template specialization 'Ops::NN::Optiling::TilingCases::AddTiling<optiling::QuantBatchMatmulV3BasicTiling>' requested here
+        tilingCases->AddTiling<T>(priority);
+                     ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_basic_tiling.asc:1768:1: note: in instantiation of function template specialization 'Ops::NN::Optiling::Register::tiling<optiling::QuantBatchMatmulV3BasicTiling>' requested here
+REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", QuantBatchMatmulV3BasicTiling, 0);
+^
+/mnt/workspace/gitCode/cann/ops-nn/common/inc/op_host/tiling_templates_registry.h:460:46: note: expanded from macro 'REGISTER_TILING_TEMPLATE'
+        Ops::NN::Optiling::Register(op_type).tiling<class_name>(priority)
+                                             ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_basic_tiling.h:50:7: note: candidate constructor (the implicit copy constructor) not viable: no known conversion from 'gert::TilingContext *' to 'const optiling::QuantBatchMatmulV3BasicTiling' for 1st argument
+class QuantBatchMatmulV3BasicTiling : public QuantBatchMatmulV3Tiling {
+      ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_basic_tiling.h:52:5: note: candidate constructor not viable: requires 0 arguments, but 1 was provided
+    QuantBatchMatmulV3BasicTiling() : QuantBatchMatmulV3Tiling()
+    ^
+1 warning and 1 error generated.
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_cache.asc:15:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_cache.h:18:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_basic_tiling.h:17:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:131:7: warning: class 'QuantBatchMatmulV3TilingBase' does not declare any constructor to initialize its non-modifiable members
+class QuantBatchMatmulV3TilingBase : public Ops::NN::PureOptiling::PureTilingBaseClass {
+      ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: reference member 'inputParams_' will never be initialized
+    QuantBatchMatmulInfo &inputParams_;
+                          ^
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:16:
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:131:7: warning: class 'QuantBatchMatmulV3TilingBase' does not declare any constructor to initialize its non-modifiable members
+class QuantBatchMatmulV3TilingBase : public Ops::NN::PureOptiling::PureTilingBaseClass {
+      ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: reference member 'inputParams_' will never be initialized
+    QuantBatchMatmulInfo &inputParams_;
+                          ^
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.asc:16:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:131:7: warning: class 'QuantBatchMatmulV3TilingBase' does not declare any constructor to initialize its non-modifiable members
+class QuantBatchMatmulV3TilingBase : public Ops::NN::PureOptiling::PureTilingBaseClass {
+      ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: reference member 'inputParams_' will never be initialized
+    QuantBatchMatmulInfo &inputParams_;
+                          ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:115:31: error: definition of implicitly declared default constructor
+QuantBatchMatmulV3TilingBase::QuantBatchMatmulV3TilingBase()
+                              ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:581:44: error: use of undeclared identifier 'outShape'
+    int32_t numDimC = static_cast<int32_t>(outShape.GetDimNum());
+                                           ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:582:50: error: use of undeclared identifier 'outShape'
+    inputParams_.batchC4 = numDimC > IDX_K_LOW ? outShape.GetDim(numDimC - IDX_K_HIGH) : 1UL;
+                                                 ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:583:51: error: use of undeclared identifier 'outShape'
+    inputParams_.batchC3 = numDimC > IDX_K_HIGH ? outShape.GetDim(numDimC - IDX_N_LOW) : 1UL;
+                                                  ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:584:50: error: use of undeclared identifier 'outShape'
+    inputParams_.batchC2 = numDimC > IDX_N_LOW ? outShape.GetDim(numDimC - IDX_N_HIGH) : 1UL;
+                                                 ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:585:51: error: use of undeclared identifier 'outShape'
+    inputParams_.batchC1 = numDimC > IDX_N_HIGH ? outShape.GetDim(numDimC - IDX_B_LOW) : 1UL;
+                                                  ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:718:9: error: use of undeclared identifier 'platformInfoPtr'
+    if (platformInfoPtr == nullptr) {
+        ^
+1 warning generated.
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:722:62: error: use of undeclared identifier 'platformInfoPtr'
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+                                                             ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:752:25: error: use of undeclared identifier 'mmCompileInfo'
+        OP_TILING_CHECK(mmCompileInfo == nullptr,
+                        ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:755:25: error: use of undeclared identifier 'mmCompileInfo'
+        compileInfo_ = *mmCompileInfo;
+                        ^
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_basic_tiling.asc:16:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_basic_tiling.h:17:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:131:7: warning: class 'QuantBatchMatmulV3TilingBase' does not declare any constructor to initialize its non-modifiable members
+class QuantBatchMatmulV3TilingBase : public Ops::NN::PureOptiling::PureTilingBaseClass {
+      ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: reference member 'inputParams_' will never be initialized
+    QuantBatchMatmulInfo &inputParams_;
+                          ^
+1 warning and 10 errors generated.
+make[2]: *** [CMakeFiles/ascendc_ops.dir/build.make:82: CMakeFiles/ascendc_ops.dir/op_tiling/quant_batch_matmul_v3_tiling_base.asc.o] Error 1
+make[2]: *** Waiting for unfinished jobs....
+1 warning generated.
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_basic_tiling.asc:27:
+/mnt/workspace/gitCode/cann/ops-nn/common/inc/op_host/tiling_templates_registry.h:33:50: error: no matching constructor for initialization of 'optiling::QuantBatchMatmulV3BasicTiling'
+    return std::unique_ptr<T>(new (std::nothrow) T(context));
+                                                 ^ ~~~~~~~
+/mnt/workspace/gitCode/cann/ops-nn/common/inc/op_host/tiling_templates_registry.h:49:28: note: in instantiation of function template specialization 'Ops::NN::Optiling::TILING_CLASS<optiling::QuantBatchMatmulV3BasicTiling>' requested here
+        cases_[priority] = TILING_CLASS<T>;
+                           ^
+/mnt/workspace/gitCode/cann/ops-nn/common/inc/op_host/tiling_templates_registry.h:434:22: note: in instantiation of function template specialization 'Ops::NN::Optiling::TilingCases::AddTiling<optiling::QuantBatchMatmulV3BasicTiling>' requested here
+        tilingCases->AddTiling<T>(priority);
+                     ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_basic_tiling.asc:1768:1: note: in instantiation of function template specialization 'Ops::NN::Optiling::Register::tiling<optiling::QuantBatchMatmulV3BasicTiling>' requested here
+REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", QuantBatchMatmulV3BasicTiling, 0);
+^
+/mnt/workspace/gitCode/cann/ops-nn/common/inc/op_host/tiling_templates_registry.h:460:46: note: expanded from macro 'REGISTER_TILING_TEMPLATE'
+        Ops::NN::Optiling::Register(op_type).tiling<class_name>(priority)
+                                             ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_basic_tiling.h:50:7: note: candidate constructor (the implicit copy constructor) not viable: no known conversion from 'gert::TilingContext *' to 'const optiling::QuantBatchMatmulV3BasicTiling' for 1st argument
+class QuantBatchMatmulV3BasicTiling : public QuantBatchMatmulV3Tiling {
+      ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_basic_tiling.h:52:5: note: candidate constructor not viable: requires 0 arguments, but 1 was provided
+    QuantBatchMatmulV3BasicTiling() : QuantBatchMatmulV3Tiling()
+    ^
+1 warning and 1 error generated.
+make[2]: *** [CMakeFiles/ascendc_ops.dir/build.make:76: CMakeFiles/ascendc_ops.dir/op_tiling/quant_batch_matmul_v3_basic_tiling.asc.o] Error 1
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_cache.asc:15:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_cache.h:18:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_basic_tiling.h:17:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:131:7: warning: class 'QuantBatchMatmulV3TilingBase' does not declare any constructor to initialize its non-modifiable members
+class QuantBatchMatmulV3TilingBase : public Ops::NN::PureOptiling::PureTilingBaseClass {
+      ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: reference member 'inputParams_' will never be initialized
+    QuantBatchMatmulInfo &inputParams_;
+                          ^
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.asc:16:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:131:7: warning: class 'QuantBatchMatmulV3TilingBase' does not declare any constructor to initialize its non-modifiable members
+class QuantBatchMatmulV3TilingBase : public Ops::NN::PureOptiling::PureTilingBaseClass {
+      ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: reference member 'inputParams_' will never be initialized
+    QuantBatchMatmulInfo &inputParams_;
+                          ^
+1 warning generated.
+1 warning generated.
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/qbmmv3_custom.asc:25:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:23:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/tiling_base.h:22:
+/home/developer/Ascend/cann/aarch64-linux/pkg_inc/op_common/log/log.h:120:9: warning: 'unlikely' macro redefined [-Wmacro-redefined]
+#define unlikely(x) __builtin_expect((x), 0)
+        ^
+/home/developer/Ascend/cann-9.0.0/aarch64-linux/tikcpp/tikcfw/impl/utils/kernel_utils_macros.h:28:9: note: previous definition is here
+#define unlikely(x) __builtin_expect(!!(x), 0)
+        ^
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/qbmmv3_custom.asc:25:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:23:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/tiling_base.h:22:
+/home/developer/Ascend/cann/aarch64-linux/pkg_inc/op_common/log/log.h:121:9: warning: 'likely' macro redefined [-Wmacro-redefined]
+#define likely(x) __builtin_expect((x), 1)
+        ^
+/home/developer/Ascend/cann-9.0.0/aarch64-linux/tikcpp/tikcfw/impl/utils/kernel_utils_macros.h:25:9: note: previous definition is here
+#define likely(x) __builtin_expect(!!(x), 1)
+        ^
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/qbmmv3_custom.asc:25:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:131:7: warning: class 'QuantBatchMatmulV3TilingBase' does not declare any constructor to initialize its non-modifiable members
+class QuantBatchMatmulV3TilingBase : public Ops::NN::PureOptiling::PureTilingBaseClass {
+      ^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: reference member 'inputParams_' will never be initialized
+    QuantBatchMatmulInfo &inputParams_;
+                          ^

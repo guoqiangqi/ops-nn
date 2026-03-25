@@ -36,46 +36,23 @@ namespace optiling {
 
 class QuantBatchMatmulV3Tiling : public QuantBatchMatmulV3TilingBase {
 public:
-    explicit QuantBatchMatmulV3Tiling(gert::TilingContext *context);
-    QuantBatchMatmulV3Tiling(gert::TilingContext *context, QuantBatchMatmulV3TilingData *out);
+    QuantBatchMatmulV3Tiling();
     ~QuantBatchMatmulV3Tiling() override = default;
-
-    void Reset(gert::TilingContext *context) override
-    {
-        TilingBaseClass::Reset(context);
-        Reset();
-    }
 
 protected:
     // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
-    ge::graphStatus GetPlatformInfo() override;
-    // 2、获取INPUT/OUTPUT/ATTR信息
-    ge::graphStatus GetShapeAttrsInfo() override;
+    bool GetPlatformInfo() override;
     // 3、计算数据切分TilingData
-    ge::graphStatus DoOpTiling() override;
+    bool DoOpTiling() override;
     // 4、计算高阶API的TilingData，mc2使用的直接接口
-    ge::graphStatus DoLibApiTiling() override;
+    bool DoLibApiTiling() override;
     // 5、计算TilingKey
     uint64_t GetTilingKey() const override;
     // 6、计算Workspace 大小
-    ge::graphStatus GetWorkspaceSize() override;
-    // 7、保存Tiling数据
-    ge::graphStatus PostTiling() override;
-
-    void Reset();
-    bool CheckDtypeOnOnlyL0c2ub() const;
-    bool CheckDtypeOnOnlyL0c2out() const;
-    bool CheckDtypeOnOnlyL0c2outForSupportedList() const;
-    bool CheckDtypeOnOnlyL0c2outForA4W4() const;
-    bool CheckDtypeOnOnlyL0c2outForPertoken() const;
-    bool CheckDtypeOnOnlyL0c2outForX1NZ() const;
-    bool CheckDtypeOnOnlyL0c2outForUnclassified() const;
+    bool GetWorkspaceSize() override;
     uint64_t GetTilingKey(bool isBasicTiling) const;
     bool GetUbDequantExtreSpace() override;
-    ge::graphStatus CalcUbTiling() override;
-    bool CheckDtype() const override;
-    bool CheckShape(const std::vector<gert::Shape *> &mandtoryShape, const gert::StorageShape* biasShape,
-                    const gert::StorageShape* pertokenShape, const std::vector<int64_t> &dimValueOfMKN) const override;
+    bool CalcUbTiling() override;
     bool SetMatmulTilingFromTbeTiling();
     bool GetTbeTiling();
     void ProcessMSmall();
@@ -85,14 +62,13 @@ protected:
     void PrintTbeTiling();
     void PrintTilingParams() const;
 
-    ge::graphStatus CalcPertokenOptUbTiling();
-    ge::graphStatus CalcUbTiling(uint32_t baseN, uint32_t baseM);
+    bool CalcPertokenOptUbTiling();
+    bool CalcUbTiling(uint32_t baseN, uint32_t baseM);
     void SpiltSingleCore(int32_t &singleCoreM, int32_t &singleCoreN);
     void SpiltForWorkSpaceLimit(int32_t singleCoreM, int32_t singleCoreN, int32_t blockDim);
     bool SetBlockDimsAndSingleCore(AscendC::tiling::TCubeTiling &mt);
     bool CalcUsedL1AndUBSize(int32_t aL1Size, int32_t bL1Size, bool &fallback);
-    bool CheckShapeInBoundary(const gert::Shape &shape, uint32_t shapeIdx) const;
-    ge::graphStatus InitTilingData(matmul_tiling::MatmulApiTilingBase &mm, bool fallback = false);
+    bool InitTilingData(matmul_tiling::MatmulApiTilingBase &mm, bool fallback = false);
     void Int4LowerAxisAlign(uint64_t &baseM, uint64_t &baseN) const;
     uint64_t CalcL1SizeForBiasAndScale();
     int32_t CalcND2NZSpace() const;
@@ -102,9 +78,7 @@ protected:
     
     bool CheckDimValue(const gert::Shape &scaleShape, const gert::StorageShape *biasShape,
                        const gert::StorageShape *pertokenShape, const std::vector<int64_t> &dimValueOfMKN) const;
-    
-    bool CheckShapeInRangeForOptionalInputs(const gert::StorageShape* biasShape,
-                                            const gert::StorageShape* pertokenShape) const;
+
     bool BiasShapeCheck(const gert::Shape &biasShape) const;
     uint64_t GetTotalSize(uint64_t m, uint64_t k, uint64_t n) const;
     

@@ -34,7 +34,7 @@ struct QuantBatchMatmulV3BitField {
 
 class QuantBatchMatmulV3HashInput {
 public:
-    explicit QuantBatchMatmulV3HashInput(const QuantBatchMatmulInfo &params, const Ops::NN::Optiling::AiCoreParams &aicoreParams);
+    explicit QuantBatchMatmulV3HashInput(const QuantBatchMatmulInfo &params, const Ops::NN::PureOptiling::AiCoreParams &aicoreParams);
     ~QuantBatchMatmulV3HashInput() = default;
     bool operator==(const QuantBatchMatmulV3HashInput &params) const
     {
@@ -69,7 +69,7 @@ private:
 
 class QuantBatchMatmulV3HashItem {
 public:
-    explicit QuantBatchMatmulV3HashItem(const QuantBatchMatmulInfo &params, const Ops::NN::Optiling::AiCoreParams &aicoreParams)
+    explicit QuantBatchMatmulV3HashItem(const QuantBatchMatmulInfo &params, const Ops::NN::PureOptiling::AiCoreParams &aicoreParams)
         : hashKey_(params, aicoreParams)
     {
     }

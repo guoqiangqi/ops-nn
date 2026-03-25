@@ -1,0 +1,15 @@
+ge::graphStatus | bool
+ge::GRAPH_SUCCESS | true
+ge::GRAPH_FAILED | false
+GetShapeAttrsInfo | 删掉
+Reset | 删掉
+gert::TilingContext | 入参全删除，context_都注释
+CheckDtypeOnOnlyL0c2outForA4W4 | 删掉
+CheckDtypeOnOnlyL0c2ub | 删掉
+CheckDtype* | 都删掉
+platform_ascendc::PlatformAscendC(context->GetPlatformInfo()) | platform_ascendc::PlatformAscendCManager::GetInstance()
+ascendcPlatform.GetSocVersion(); | ascendcPlatform->GetSocVersion();
+CheckShape* | 都删掉
+Ops::NN::Optiling::AiCoreParams | Ops::NN::PureOptiling::AiCoreParams
+TilingRegistry | 相关的都删掉
+^([^/]*context_) | // $1

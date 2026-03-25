@@ -20,7 +20,7 @@
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "quant_batch_matmul_v3_compile_info.h"
-#include "op_host/tiling_base.h"
+#include "tiling_base.h"
 #include "op_host/op_cache_tiling.h"
 #include "matmul/common/op_host/math_util.h"
 
@@ -56,7 +56,6 @@ public:
     uint64_t GetMatmulApiMSize() const;  // mm api单次计算的M
     uint64_t GetTotalMatmulApiMSize(uint64_t baseM) const;
     uint64_t GetTotalBaseMCnt(uint64_t baseM) const;
-    void Reset();  // 新增数据成员要修改Reset函数
 
     bool initFlag = false;  // 避免重复解析flag
     bool transA = false;
@@ -129,13 +128,11 @@ enum class BasicQuantMode : uint32_t {
     PERGROUP_MODE = 0x1U << 5,
 };
 
-class QuantBatchMatmulV3TilingBase : public Ops::NN::Optiling::TilingBaseClass {
+class QuantBatchMatmulV3TilingBase : public Ops::NN::PureOptiling::PureTilingBaseClass {
 public:
-    explicit QuantBatchMatmulV3TilingBase(gert::TilingContext *context, bool isTilingOut);
     ~QuantBatchMatmulV3TilingBase() override = default;
 
 protected:
-    ge::graphStatus GetShapeAttrsInfo() override;
     bool IsCapable() override;
     void InitCompileInfo();
 
@@ -157,12 +154,8 @@ protected:
     // mc2使用的直接接口：end
 
     virtual bool GetUbDequantExtreSpace();
-    virtual ge::graphStatus CalcUbTiling();
-    virtual bool CheckDtype() const;
-    virtual bool CheckShape(const std::vector<gert::Shape *> &mandtoryShape, const gert::StorageShape* biasShape,
-                            const gert::StorageShape* pertokenShape, const std::vector<int64_t> &dimValueOfMKN) const;
-
-    virtual ge::graphStatus CheckContext();
+    virtual bool CalcUbTiling();
+    virtual bool CheckContext();
     virtual bool AnalyzeDtype();
     virtual bool AnalyzeAttrs();
     void SetFormat();
@@ -181,8 +174,6 @@ protected:
     bool AnalyzeGroupInfo(const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape);
     void AnalyzeBatchInfo(const gert::Shape &oriShapeA, const gert::Shape &oriShapeB);
     void DoBatchFusion(uint64_t fusedDimValue);
-    bool CheckShapeInRangeForMandtoryInputs(size_t x1ShapeLen, size_t x2ShapeLen) const;
-    bool CheckShape4WeightNz() const;
     bool CheckStorageShape4WeightNz(const gert::Shape &x2StorageShape, size_t &x2StorageDim) const;
     bool CheckStorageShape4WeightNzDimAlignment(uint64_t innerDim, uint64_t outerDim, uint64_t x2StorageLastThirdDim,
         uint64_t x2StorageLastFourthDim) const;

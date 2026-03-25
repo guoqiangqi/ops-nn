@@ -49,10 +49,7 @@ enum class BasicTilingMode : uint32_t{
 
 class QuantBatchMatmulV3BasicTiling : public QuantBatchMatmulV3Tiling {
 public:
-    explicit QuantBatchMatmulV3BasicTiling(gert::TilingContext *contextIn)
-     : QuantBatchMatmulV3Tiling(contextIn), context(contextIn) { }
-    QuantBatchMatmulV3BasicTiling(gert::TilingContext *contextIn, QuantBatchMatmulV3TilingData *out)
-     : QuantBatchMatmulV3Tiling(contextIn, out), context(contextIn)
+    QuantBatchMatmulV3BasicTiling() : QuantBatchMatmulV3Tiling()
     {
     }
     ~QuantBatchMatmulV3BasicTiling() override = default;
@@ -62,17 +59,15 @@ public:
 
 protected:
     bool IsCapable() override;
-    // 2、获取INPUT/OUTPUT/ATTR信息
-    ge::graphStatus GetShapeAttrsInfo() override;
     // 3、计算数据切分TilingData
-    ge::graphStatus DoOpTiling() override;
+    bool DoOpTiling() override;
     // 4、计算高阶API的TilingData，mc2使用的直接接口
-    ge::graphStatus DoLibApiTiling() override;
+    bool DoLibApiTiling() override;
     // 5、计算TilingKey
     uint64_t GetTilingKey() const override;
 
     bool GetUbDequantExtreSpace() override;
-    ge::graphStatus CalcUbTiling() override;
+    bool CalcUbTiling() override;
 
     void PrintBasicTiling() const;
     // // basic tiling
@@ -140,7 +135,6 @@ protected:
     void SetCalcOrderinMNClashCase(uint64_t mTotalCnt, uint64_t nTotalCnt);
 
 private:
-    gert::TilingContext *context;
     platform_ascendc::SocVersion socVersion;
     mutable bool isAicAiv1_2 = false;
 };
