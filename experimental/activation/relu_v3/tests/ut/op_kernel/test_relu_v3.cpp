@@ -75,7 +75,10 @@ TEST_F(relu_v3_kernel_test, sch_mode_0_no_compute)
     std::memset(y, 0x5A, yBytes);
     std::memset(mask, 0xA5, maskBytes);
 
-    ICPU_SET_TILING_KEY(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0));
+    // NOTE: This kernel UT directly invokes the concrete template instantiation
+    // (relu_v3<ELEMENTWISE_TPL_SCH_MODE_X>), so we don't need the encoded tiling key
+    // (which depends on AscendC host-side encoding symbols not linked in this UT binary).
+    ICPU_SET_TILING_KEY(static_cast<uint64_t>(ELEMENTWISE_TPL_SCH_MODE_0));
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(kernel, 1, x, y, mask, workspace, tilingBuf);
 
@@ -132,7 +135,7 @@ TEST_F(relu_v3_kernel_test, sch_mode_1_float_relu_matches_max_with_zero)
         relu_v3<ELEMENTWISE_TPL_SCH_MODE_1>(gx, gy, gmask, ws, gt);
     };
 
-    ICPU_SET_TILING_KEY(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1));
+    ICPU_SET_TILING_KEY(static_cast<uint64_t>(ELEMENTWISE_TPL_SCH_MODE_1));
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(kernel, 1, x, y, mask, workspace, tilingBuf);
 
