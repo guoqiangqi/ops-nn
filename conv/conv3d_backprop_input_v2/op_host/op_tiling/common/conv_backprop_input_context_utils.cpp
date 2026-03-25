@@ -939,7 +939,6 @@ static int32_t CalFmapH(gert::TilingContext *context, const Conv3dBpInputV2RunIn
     int64_t dedx_w = otherParams.c_shape.w;
     OP_CHECK_IF(dedx_w == 0, OP_LOGE(context, "dedx_w is 0"), return 0);
 
-    int32_t dedy_h = otherParams.a_shape.h;
     constexpr int32_t FMAP_H_NUM = 2;
     int32_t hiCal;
 
@@ -951,9 +950,9 @@ static int32_t CalFmapH(gert::TilingContext *context, const Conv3dBpInputV2RunIn
         hiCal = FMAP_H_NUM;
     }
     // L1HKhk=1dilation
-    int32_t khDilation = 1;
+    int32_t khDilation = (otherParams.b_shape.h - 1) * runInfoV2.dilation_h + 1;
     int32_t hoCal = (hiCal - 1) + khDilation;
-    int64_t hoExpand = static_cast<int64_t>(dedy_h - 1) * runInfoV2.stride_h + 1;
+    int64_t hoExpand = static_cast<int64_t>(otherParams.a_shape.h - 1) * runInfoV2.stride_h + 1;
     return static_cast<int32_t>(std::min(static_cast<int64_t>(hoCal), hoExpand));
 }
 
@@ -985,6 +984,7 @@ static bool IsNeedTilingHkWk(gert::TilingContext *context, const Conv3dBpInputV2
         return false;
     }
 
+    OP_LOGD(context, "need tiling hw wk");
     return true;
 }
 
