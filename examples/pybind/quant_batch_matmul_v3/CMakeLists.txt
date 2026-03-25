@@ -44,10 +44,10 @@ pybind11_add_module(ascendc_ops SHARED
     # tiling/quant_batch_matmul_v3_tiling_base.asc
     # tiling/a.asc
     # /mnt/workspace/gitCode/cann/ops-nn/matmul/common/op_host/op_tiling/hash.cpp
-    op_tiling/quant_batch_matmul_v3_basic_tiling.asc
-    op_tiling/quant_batch_matmul_v3_tiling_base.asc
-    op_tiling/quant_batch_matmul_v3_tiling_cache.asc
-    op_tiling/quant_batch_matmul_v3_tiling.asc
+    # op_tiling/quant_batch_matmul_v3_basic_tiling.asc
+    # op_tiling/quant_batch_matmul_v3_tiling_base.asc
+    # op_tiling/quant_batch_matmul_v3_tiling_cache.asc
+    # op_tiling/quant_batch_matmul_v3_tiling.asc
     qbmmv3_custom.asc
 )
 

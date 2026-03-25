@@ -129,7 +129,7 @@ enum class FusedOpType : uint32_t {
     GELU_ERF = 4UL
 };
 
-#if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+// #if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
 template<typename yType, typename scaleType>
 struct EpilogueParams {
     AscendC::GlobalTensor<int32_t> &curMmOutGm;
@@ -226,7 +226,7 @@ struct EpilogueParams {
       n(n)
       {}
 };
-#endif
+// #endif
 
 enum class BasicQuantMode : uint32_t {
     DEFAULT = 0x0U,

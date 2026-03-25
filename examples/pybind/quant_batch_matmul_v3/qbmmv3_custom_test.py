@@ -45,7 +45,8 @@ class TestCustomQbmmv3(TestCase):
     def test_qbmmv3_custom_ops(self):
         # m, k, n = 5, 2, 3
         # m, k, n = 64, 64, 64
-        m, k, n = 256, 1024, 1024
+        # m, k, n = 256, 1024, 1024
+        m, k, n = 1024, 1536, 768
         x1 = torch.randint(-10, 10, [m, k], device='cpu', dtype=torch.int8)
         x2 = torch.randint(-10, 10, [k, n], device='cpu', dtype=torch.int8)
         scale = torch.rand([n], device='cpu', dtype=torch.float32)
@@ -53,7 +54,7 @@ class TestCustomQbmmv3(TestCase):
         scale_uint64 = torch.zeros([n], device='cpu', dtype=torch.uint64)
         bias = torch.randint(-10, 10, [n], device='cpu', dtype=torch.int32)
         offset *= 0
-        # bias *= 0
+        bias *= 0
         scale *= 0
         scale += 1
 
