@@ -1412,10 +1412,11 @@ bool QuantMatmulChecker::CheckL0C2outOrL0C2ubPertokenPergroup() const {
     CHECK_RET(OpCheckDtypeNotSupport(interfaceType_, X2OFFSET_NAME, x2Offset_, {op::DataType::DT_FLOAT16}), false);
 
     if (transposeX1_ != false || transposeX2_ != true) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
             "In a4w4 scenario, only support transA=false and transB=true, but got transA=%s, transB=%s.",
             transposeX1_ ? "true" : "false", transposeX2_ ? "true" : "false");
-        return false
+        return false;
     }
     return true;
 }
