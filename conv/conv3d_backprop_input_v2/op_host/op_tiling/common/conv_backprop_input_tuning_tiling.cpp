@@ -19,5 +19,5 @@ DECLARE_STRUCT_RELATE_WITH_OP_V2(Conv3DBackpropInputV2, Conv3DBackpropInputArgs,
     hf32_flag, a_dtype_bytes, b_dtype_bytes, c_dtype_bytes, 
     outBackpropFormat, filterFormat, yFormat);
 
-REGISTER_TUNING_TILING_CLASS(Conv3DBackpropInputV2, Conv3DBackpropInputTunnerTiling);
+REGISTER_TUNING_TILING_CLASS(Conv3DBackpropInputV2, Conv3DBackpropInputTunerTiling);
 }  // namespace tuningtiling
