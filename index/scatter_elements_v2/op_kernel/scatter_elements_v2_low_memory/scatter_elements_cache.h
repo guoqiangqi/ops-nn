@@ -469,7 +469,7 @@ private:
                         if constexpr (!IsScalar) {
                             if (this->indicesDim1 != this->updatesDim1) {
                                 uint64_t updatesStart = i * 32 * this->updatesDim1;
-                                Gather(this->updatesLocalTensor[updatesStart], this->updatesLocalTensor[updatesStart], 0, this->aggUpdatesOffset, aggRowNums * this->indicesDim1);
+                                Gather(this->updatesLocalTensor[updatesStart], this->updatesLocalTensor[updatesStart], this->aggUpdatesOffset, 0, aggRowNums * this->indicesDim1);
                                 PIPE_V_S();
                             }
                         }
