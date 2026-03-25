@@ -81,7 +81,7 @@ public:
         if constexpr (IsScalar) {
             this->ReadUpdatesValue();
         } else {
-            if (this->indicesDim1 <= 32 && this->updatesDim1 != this->indicesDim1) {
+            if (this->indicesDim1 <= 32 && this->updatesDim1 != this->indicesDim1) { // todo还有一些判断条件
                 this->ReadAggUpdatesOffset();
             } 
         }
@@ -98,17 +98,6 @@ private:
         DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
         DataCopyPad(this->aggIndicesOffset, offsetGmTensor, copyParams, padParams);
         PIPE_MTE2_S();
-
-        // debug 
-        if (GetBlockIdx() == 0) { 
-            PRINTF("AggIndices \n"); 
-            for (uint32_t i = 0; i < 33; i++) { 
-                for (uint32_t j = 0; j < this->indicesDim1; j++) { 
-                    PRINTF("%d ", this->aggIndicesOffset.GetValue(i * this->indicesDim1 + j)); 
-                } 
-                PRINTF("\n"); 
-            }
-        }
     }
 
     __aicore__ inline void ReadAggUpdatesOffset() {
@@ -119,17 +108,6 @@ private:
         DataCopyPadExtParams<uint32_t> padParams{true, 0, 0, 0};
         DataCopyPad(this->aggUpdatesOffset, offsetGmTensor, copyParams, padParams);
         PIPE_MTE2_S();
-
-        // debug 
-        if (GetBlockIdx() == 0) { 
-            PRINTF("AggUpdates \n"); 
-            for (uint32_t i = 0; i < 33; i++) { 
-                for (uint32_t j = 0; j < this->indicesDim1; j++) { 
-                    PRINTF("%u ", this->aggUpdatesOffset.GetValue(i * this->indicesDim1 + j)); 
-                } 
-                PRINTF("\n"); 
-            }
-        }
     }
 
     __aicore__ inline void ReadUpdatesValue() {
@@ -453,6 +431,7 @@ private:
                     for (uint32_t i = 0; i < aggTimes; i++) {
                         uint64_t aggRowNums =32;
                         // 索引聚集成一行
+                        PRINTF("agg Indices. \n");
                         auto indicesStart = i * 32 * this->indicesDim1;
                         if constexpr(std::is_same<U, int32_t>::value) {
                             Add(this->indicesLocalTensor[indicesStart], this->indicesLocalTensor[indicesStart], aggIndicesOffset, aggRowNums * this->indicesDim1);
@@ -468,6 +447,7 @@ private:
                         // updates gather 成一行
                         if constexpr (!IsScalar) {
                             if (this->indicesDim1 != this->updatesDim1) {
+                                PRINTF("agg Updates. \n");
                                 uint64_t updatesStart = i * 32 * this->updatesDim1;
                                 Gather(this->updatesLocalTensor[updatesStart], this->updatesLocalTensor[updatesStart], this->aggUpdatesOffset, 0, aggRowNums * this->indicesDim1);
                                 PIPE_V_S();
