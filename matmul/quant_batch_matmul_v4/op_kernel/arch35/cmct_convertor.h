@@ -210,7 +210,7 @@ using TileShapeL1 = AscendC::Std::tuple<uint32_t, uint32_t, uint32_t, uint32_t>;
 using TileShapeL0 = AscendC::Std::tuple<uint32_t, uint32_t, uint32_t>;           // m, n, k
 using LayoutA = decltype(AscendC::Te::MakeNDLayout<DTYPE_X1>(0, 0));
 using LayoutC = decltype(AscendC::Te::MakeNDLayout<DTYPE_Y>(0, 0));
-using LayoutBias = AscendC::Layout<AscendC::Std::tuple<uint64_t>, AscendC::Std::tuple<Cmct::Gemm::_1>>;
+using LayoutBias = decltype(AscendC::Te::MakeDNLayout<DTYPE_Y>(0, 0));
 using LayoutScaleA = decltype(AscendC::Te::MakeScaleANDLayout<fp8_e8m0_t>(0, 2));
 using LayoutScaleB = decltype(AscendC::Te::MakeScaleBDNLayout<fp8_e8m0_t>(2, 0));
 using AType = Cmct::Gemm::GemmType<DTYPE_X1, LayoutA>;
@@ -315,8 +315,7 @@ __aicore__ inline void InvokeKernel(
         .ptrB = x2,
         .ptrBias = bias,
         .layoutB = CreateLayoutB<IS_WEIGHT_NZ>{}(tilingDataIn.nSize, tilingDataIn.kSize),
-        .layoutBias =
-            AscendC::MakeLayout(AscendC::MakeShape(tilingDataIn.nSize), AscendC::MakeStride(Cmct::Gemm::_1{}))};
+        .layoutBias = AscendC::Te::MakeDNLayout<DTYPE_Y>(tilingDataIn.nSize, 1)};
     typename BlockScheduler::Arguments scheduler{};
     typename KernelMmad::Arguments args{
         .problemShape = problemShape, .mmad = mmad, .prologue = prologue, .scheduler = scheduler};

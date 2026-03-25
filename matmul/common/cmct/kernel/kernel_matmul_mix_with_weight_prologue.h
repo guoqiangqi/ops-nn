@@ -223,12 +223,10 @@ public:
         uint32_t coreLoops = scheduler.GetCoreLoops();
         BlockPrologue blockPrologue(params.prologue);
         auto tensorB =
-            MakeTensor((__gm__ typename BlockPrologue::ElementIn *)params.prologue.ptrB, params.prologue.layoutB);
-        AscendC::GlobalTensor<AscendC::TensorTrait<typename BlockPrologue::ElementBias, AscendC::TPosition::GM,
-                                                   decltype(params.prologue.layoutBias)>>
-            tensorBias;
+            AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr((__gm__ typename BlockPrologue::ElementIn *)params.prologue.ptrB), params.prologue.layoutB);
+        decltype(AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr((__gm__ typename BlockPrologue::ElementBias *)0), params.prologue.layoutBias)) tensorBias;
         if (params.prologue.hasBias) {
-            tensorBias = MakeTensor((__gm__ typename BlockPrologue::ElementBias *)params.prologue.ptrBias,
+            tensorBias = AscendC::Te::MakeTensor(AscendC::Te::MakeGMmemPtr((__gm__ typename BlockPrologue::ElementBias *)params.prologue.ptrBias),
                                     params.prologue.layoutBias);
         }
         auto curBlockIdx = AscendC::GetBlockIdx() / AscendC::GetTaskRation();
@@ -238,16 +236,16 @@ public:
             auto coordN = Get<1>(blockCoord);
             auto tileShapeN = Get<1>(actualBlockShape);
             auto tensorBlockBias =
-                params.prologue.hasBias ? GetTile(tensorBias, MakeCoord(coordN), MakeShape(tileShapeN)) : tensorBias;
+                params.prologue.hasBias ? tensorBias(AscendC::Te::MakeCoord(coordN), AscendC::Te::MakeShape(tileShapeN)) : tensorBias;
             if constexpr (weightNz) {
-                auto tileShape = MakeShape(MakeShape(_16{}, CeilDiv(tileShapeN, 16UL)),
-                                           Get<1>(tensorB.GetTensorTrait().GetLayout().GetShape()));
+                auto tileShape = AscendC::Te::MakeShape(AscendC::Te::MakeShape(_16{}, CeilDiv(tileShapeN, 16UL)),
+                                           Get<1>(tensorB.Layout().Shape()));
                 auto tensorBlockB =
-                    GetTile(tensorB, MakeCoord(MakeCoord(_, CeilDiv(coordN, 16UL)), MakeCoord(_, _)), tileShape);
+                    tensorB(AscendC::Te::MakeCoord(AscendC::Te::MakeCoord(_, CeilDiv(coordN, 16UL)), AscendC::Te::MakeCoord(_, _)), tileShape);
                 blockPrologue(tensorBlockB, tensorBlockBias, actualBlockShape, params.prologue);
             } else {
-                auto tileShape = MakeShape(tileShapeN, Get<1>(tensorB.GetTensorTrait().GetLayout().GetShape()));
-                auto tensorBlockB = GetTile(tensorB, MakeCoord(coordN, 0), tileShape);
+                auto tileShape = AscendC::Te::MakeShape(tileShapeN, Get<1>(tensorB.Layout().Shape()));
+                auto tensorBlockB = tensorB(AscendC::Te::MakeCoord(coordN, 0), tileShape);
                 blockPrologue(tensorBlockB, tensorBlockBias, actualBlockShape, params.prologue);
             }
         }
