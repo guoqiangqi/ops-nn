@@ -25,9 +25,10 @@
 using namespace AscendC;
 
 namespace {
-constexpr uint64_t ALIGN_SIZE_128 = 128;
+constexpr uint64_t ALIGN_SIZE_128 = 128u;
 constexpr uint64_t TILE_ELEMS_16K = 16 * 1024u;
 constexpr uint32_t ELEM_ALIGN_64 = 64u;
+constexpr uint64_t NUM_2 = 2u;
 }
 
 class QbmmInt4ToInt8Preprocess {
@@ -78,9 +79,9 @@ __aicore__ inline void QbmmInt4ToInt8Preprocess::Init(GM_ADDR x1In, GM_ADDR x2In
     // ---- core assignment by m:n ratio ----
     uint64_t totalCores = GetBlockNum();
     if ASCEND_IS_AIV {
-        totalCores = totalCores * 2;
+        totalCores = totalCores * NUM_2;
     }
-    uint64_t coresForX1 = (totalCores * batchC * m + (batchC * m + n) / 2) / (batchC * m + n);
+    uint64_t coresForX1 = (totalCores * batchC * m + (batchC * m + n) / NUM_2) / (batchC * m + n);
     if (coresForX1 < 1)           coresForX1 = 1;
     if (coresForX1 >= totalCores) coresForX1 = totalCores - 1;
     uint64_t coresForX2 = totalCores - coresForX1;
@@ -115,15 +116,15 @@ __aicore__ inline void QbmmInt4ToInt8Preprocess::Init(GM_ADDR x1In, GM_ADDR x2In
 
     // ---- bind global buffers to this core's slice ----
     if (isX1Core_) {
-        srcInt4Global_.SetGlobalBuffer((__gm__ int8_t*)x1In   + elemStart / 2, blockLength_ / 2);
+        srcInt4Global_.SetGlobalBuffer((__gm__ int8_t*)x1In   + elemStart / NUM_2, blockLength_ / NUM_2);
         dstInt8Global_.SetGlobalBuffer((__gm__ int8_t*)x1Out_ + elemStart, blockLength_);
     } else {
-        srcInt4Global_.SetGlobalBuffer((__gm__ int8_t*)x2In   + elemStart / 2, blockLength_ / 2);
+        srcInt4Global_.SetGlobalBuffer((__gm__ int8_t*)x2In   + elemStart / NUM_2, blockLength_ / NUM_2);
         dstInt8Global_.SetGlobalBuffer((__gm__ int8_t*)x2Out_ + elemStart, blockLength_);
     }
 
     // ---- init queues ----
-    pipe.InitBuffer(inQueueInt4_,      BUFFER_NUM, static_cast<uint32_t>(ubLength_) / 2);
+    pipe.InitBuffer(inQueueInt4_,      BUFFER_NUM, static_cast<uint32_t>(ubLength_) / NUM_2);
     pipe.InitBuffer(computeQueueHalf_, BUFFER_NUM, static_cast<uint32_t>(ubLength_) * sizeof(half));
     pipe.InitBuffer(outQueueInt8_,     BUFFER_NUM, static_cast<uint32_t>(ubLength_) * sizeof(int8_t));
 }
@@ -151,7 +152,7 @@ __aicore__ inline void QbmmInt4ToInt8Preprocess::Process()
 __aicore__ inline void QbmmInt4ToInt8Preprocess::CopyIn(uint32_t progress, uint32_t currentNum)
 {
     LocalTensor<int8_t> int4Local = inQueueInt4_.AllocTensor<int8_t>();
-    DataCopy(int4Local, srcInt4Global_[progress * ubLength_ / 2], static_cast<uint32_t>(currentNum) / 2);
+    DataCopy(int4Local, srcInt4Global_[progress * ubLength_ / NUM_2], static_cast<uint32_t>(currentNum) / NUM_2);
     inQueueInt4_.EnQue<int8_t>(int4Local);
 }
 
