@@ -577,7 +577,7 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetTilingParams()
         if (rstdRemainUBSize + justNUBSize <= tilingParams.maxUbSize) {
             tilingParams.baseM = (tilingParams.maxUbSize - rstdRemainUBSize - justNUBSize) /
                                  (tmpUBSize - rstdRemainUBSize - justNUBSize + rstdCount * sizeof(float));
-            // tilingParams.baseM = std::min(tilingParams.baseM, tilingParams.mPerCore);  //TODO
+            tilingParams.baseM = std::min(tilingParams.baseM, tilingParams.mPerCore);
         }
 
         tilingParams.tilingType = TILING_TYPE_NORMAL;

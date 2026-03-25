@@ -154,7 +154,10 @@ __aicore__ inline void ComputeY(
     __local_mem__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
     __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
     __local_mem__ T_X* gammaAddr = (__ubuf__ T_X*)gammaLocal.GetPhyAddr();
-    __local_mem__ T_X* betaAddr = (__ubuf__ T_X*)betaLocal.GetPhyAddr();
+    __local_mem__ T_X* betaAddr;
+    if constexpr (HAS_BETA) {
+        betaAddr = (__ubuf__ T_X*)betaLocal.GetPhyAddr();
+    }
     __local_mem__ T_SCALES* scalesAddr = (__ubuf__ T_SCALES*)scalesLocal.GetPhyAddr();
     __local_mem__ T_ZEROPOINTS* zeroPointsAddr = (__ubuf__ T_ZEROPOINTS*)zeroPointsLocal.GetPhyAddr();
     __local_mem__ T_Y* yAddr = (__ubuf__ T_Y*)yLocal.GetPhyAddr();
