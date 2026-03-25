@@ -222,7 +222,7 @@ public:
         }
 
         uint32_t dimValueAlign = (dimValue + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
-        uint32_t offsetGmStart = 0;
+        uint32_t offsetGmStart = 2048 * 2 * sizeof(int32_t);
         offsetGmStart += partSize * this->xDim0 * this->xDim1 * sizeof(T);
         offsetGmStart += partSize * this->indicesDim0 * this->indicesDim1 * sizeof(int32_t);
         if constexpr (!IsScalar) {
@@ -352,9 +352,10 @@ public:
                                                        GlobalTensor<T>& xDstGm,
                                                        GlobalTensor<int32_t>& indicesDstGm,
                                                        GlobalTensor<T>& updatesDstGm) {
-        xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace));
-        indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + maxBatch * this->xDim1 * this->xDim0 * sizeof(T)));
-        updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + maxBatch * (this->xDim1 * this->xDim0 * sizeof(T) +
+        auto offsetGmStart = 2048 * 2 * sizeof(int32_t);
+        xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + offsetGmStart));
+        indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart + maxBatch * this->xDim1 * this->xDim0 * sizeof(T)));
+        updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + offsetGmStart + maxBatch * (this->xDim1 * this->xDim0 * sizeof(T) +
                                                                  this->indicesDim1 * this->indicesDim0 * sizeof(int32_t))));
     }
 
