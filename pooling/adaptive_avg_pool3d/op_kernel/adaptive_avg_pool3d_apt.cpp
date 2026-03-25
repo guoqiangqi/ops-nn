@@ -44,9 +44,6 @@ __global__ __aicore__ void adaptive_avg_pool3d(
         op.Init(x, y);
         op.Process();
     } else if constexpr (TEMPLATE_MODE == TPL_MODE_1 && DYTPE_MODE == TPL_DYTPE_0 && MULTI_MODE == TPL_MULTI_MODE_0) {
-        REGISTER_TILING_FOR_TILINGKEY(
-            "TEMPLATE_MODE == TPL_MODE_1 && DYTPE_MODE == TPL_DYTPE_0 && MULTI_MODE == TPL_MULTI_MODE_0", 
-            AdaptivePool3DTiling::AdaptivePool3dBigKernelTilingData);
         GET_TILING_DATA_WITH_STRUCT(AdaptivePool3DTiling::AdaptivePool3dBigKernelTilingData, tilingData, tiling);
         AdaptivePool3d::AdaptiveAvgPool3dBigKernel<DTYPE_X> op(tilingData, pipeBase);
         op.Init(x, y);

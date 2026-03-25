@@ -239,7 +239,7 @@ private:
     __aicore__ inline void CopyOutIndices(int64_t copyCount, int64_t offset);
 
     // indices need
-    TBuf<> indicesUB_;
+    TBuf<QuePosition::VECCALC> indicesUB_;
     GlobalTensor<TINDEX> indicesGm_;
 };
 

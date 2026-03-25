@@ -74,18 +74,6 @@ __aicore__ inline void LoadXLocalToReg(const __local_mem__ void* srcAddr, MicroA
     }
 }
 
-template <typename T>
-__aicore__ inline void PadZeroToLocalMem(const __local_mem__ void* dstAddr, uint32_t padNum, uint32_t offset, T padValue)
-{
-    MicroAPI::RegTensor<T> vReg; 
-    MicroAPI::UnalignReg uReg;
-    MicroAPI::Duplicate(vReg, padValue);
-    auto addr = (__local_mem__ T*)dstAddr + offset;
-    MicroAPI::DataCopyUnAlign(addr, vReg, uReg, padNum);
-    MicroAPI::DataCopyUnAlignPost(addr, uReg, 0);
-    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
-}
-
 template <typename U>
 __aicore__ inline void UpdateSum(MicroAPI::RegTensor<U>& res, const __local_mem__ U* storeLocalAddr, int32_t offset)
 {
@@ -124,7 +112,7 @@ private:
     __aicore__ inline void ComputeAvg(LocalTensor<U> storeAddLocal, int64_t curIdx);
 
 protected:
-    TBuf<> storeAddUB_;
+    TBuf<QuePosition::VECCALC> storeAddUB_;
 };
 
 template <typename T>
@@ -142,14 +130,12 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::InitOutputBuffer()
     uint32_t maxVfCount = platform::GetVRegSize() / sizeof(T);
     uint16_t repeatMaxTimes = ops::CeilDiv(static_cast<uint32_t>(maxOutCount), maxVfCount);
 
-    T zeroValue = T(0);
-    float zeroFValue = float(0);
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<T> avgOutReg;
         MicroAPI::RegTensor<float> avgStoreOutReg;
-        MicroAPI::Duplicate(avgOutReg, zeroValue);
-        MicroAPI::Duplicate(avgStoreOutReg, zeroFValue);
+        MicroAPI::Duplicate(avgOutReg, static_cast<T>(0));
+        MicroAPI::Duplicate(avgStoreOutReg, static_cast<float>(0));
         for (uint16_t i = 0; i < repeatMaxTimes; i++) {
             MicroAPI::MaskReg avgOutMask = MicroAPI::UpdateMask<T>(maxOutCount);
             MicroAPI::MaskReg avgStoreOutMask = MicroAPI::UpdateMask<float>(maxOutCount);
@@ -168,14 +154,14 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeAvg(LocalTensor<U> 
     LocalTensor<T> outputLocal = this->outputUB_.template Get<T>();
     __local_mem__ U* storeLocalAddr = (__local_mem__ U*)storeAddLocal.GetPhyAddr();
     __local_mem__ T* dstLocalAddr = (__local_mem__ T*)outputLocal.GetPhyAddr();
-
+    U divNum = static_cast<U>(this->curkDHW_);
     __VEC_SCOPE__
     {
         MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::VL1>();
         MicroAPI::RegTensor<U> disiv;
         MicroAPI::RegTensor<U> lastRes;
 
-        MicroAPI::Duplicate(disiv, static_cast<U>(this->curkDHW_));
+        MicroAPI::Duplicate(disiv, divNum);
         LoadOneValue<U>(storeLocalAddr, lastRes, pregOne, curIdx);
         MicroAPI::Div(lastRes, lastRes, disiv, pregOne);
 
@@ -195,19 +181,17 @@ __aicore__ inline void AdaptiveAvgPool3dBigKernel<T>::ComputeSum(
     U zeroValue = U(0);
     uint32_t repeatCount = platform::GetVRegSize() / sizeof(U); //一个vf需要的次数
     uint16_t repeatTimes = ops::CeilDiv(static_cast<uint32_t>(dataCount), repeatCount); //上取整，获取repeatCount的整数倍
-    uint32_t totalNum = repeatTimes * repeatCount;
-    uint32_t fillNum = totalNum - dataCount;
+    uint32_t dataCount_ = dataCount;
 
     __VEC_SCOPE__
     {
-        PadZeroToLocalMem<T>(xLocalAddr, fillNum, dataCount, zeroValue); //填充0
         MicroAPI::RegTensor<U> vd0;
         MicroAPI::RegTensor<U> vd1;
         MicroAPI::RegTensor<U> res;
         MicroAPI::MaskReg sumMask = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::VL1>();
         MicroAPI::Duplicate(res, zeroValue);
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(totalNum); //一次处理数量
+            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(dataCount_); //一次处理数量
             MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(i, repeatCount); //搬运偏移
             LoadXLocalToReg<T, U>(xLocalAddr, vd0, p0, offset);
             MicroAPI::ReduceSum(vd1, vd0, p0);

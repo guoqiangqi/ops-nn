@@ -80,7 +80,7 @@ private:
 protected:
     TPipe pipe_;
     TQue<QuePosition::VECIN, USE_BUFFER_NUM> inputQue_;
-    TBuf<> outputUB_;
+    TBuf<QuePosition::VECCALC> outputUB_;
     GlobalTensor<T> xGm_, yGm_;
     const AdaptivePool3DTiling::AdaptivePool3dBigKernelTilingData tilingData_;
 
