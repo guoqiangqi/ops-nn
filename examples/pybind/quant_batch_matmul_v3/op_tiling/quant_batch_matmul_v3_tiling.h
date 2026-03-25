@@ -54,7 +54,6 @@ protected:
     bool GetUbDequantExtreSpace() override;
     bool CalcUbTiling() override;
     bool SetMatmulTilingFromTbeTiling();
-    bool GetTbeTiling();
     void ProcessMSmall();
     bool IsKCNetDecode() const;
     int32_t GetIteratorOrder();
@@ -75,16 +74,11 @@ protected:
     void ConstructCacheParams(BatchmatmulCompileParas &compileParams, BatchmatmulRunParas &runParams) const;
     void ModifyCacheParams(BatchmatmulRunParas &runParams) const;
     bool NeedAtomiClean() const;
-    
-    bool CheckDimValue(const gert::Shape &scaleShape, const gert::StorageShape *biasShape,
-                       const gert::StorageShape *pertokenShape, const std::vector<int64_t> &dimValueOfMKN) const;
 
     bool BiasShapeCheck(const gert::Shape &biasShape) const;
     uint64_t GetTotalSize(uint64_t m, uint64_t k, uint64_t n) const;
     
     uint32_t GetABankConflictSize();
-    void UpdateSmallMTbeTiling();
-    void UpdateSmallMTbeTiling(uint64_t baseM, uint64_t baseN, uint64_t baseK);
     void SetQuantBatchMatmulRunParas(QuantBatchMatmulRunParas& runParams, const optiling::QuantBatchMatmulInfo& inputParams);
     // 新增数据成员请注意：如果是在GetShapeAttrsInfo函数过程中获取的，请放到QuantBatchMatmulInfo结构体中，或者保证在DoOpTiling赋值
     QuantBatchMatmulV3TilingData tilingDataSelf_{};

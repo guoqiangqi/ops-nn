@@ -16,3 +16,4 @@ TilingRegistry | 相关的都删掉
 ^([^/]*context_) | // $1
 #include "register/op_impl_registry.h" | 删掉
 REGISTER_TILING_TEMPLATE | 删掉
+tbe | 删掉

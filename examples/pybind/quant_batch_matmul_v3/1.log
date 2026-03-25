@@ -1,40 +1,27 @@
--- System processer: aarch64
--- CMAKE_ASC_COMPILER: /home/developer/Ascend/cann-9.0.0/bin/bisheng
--- ASCEND_CANN_PACKAGE_LINUX_PATH: /home/developer/Ascend/cann-9.0.0/aarch64-linux
--- CMAKE_ASC_LLD_LINKER: /home/developer/Ascend/cann-9.0.0/aarch64-linux/ccec_compiler/bin/ld.lld
--- The CXX compiler identification is GNU 9.4.0
--- Detecting CXX compiler ABI info
--- Detecting CXX compiler ABI info - done
--- Check for working CXX compiler: /usr/bin/c++ - skipped
--- Detecting CXX compile features
--- Detecting CXX compile features - done
--- Found Python3: /usr/local/bin/python3 (found version "3.11.4") found components: Interpreter Development Development.Module Development.Embed 
 -- ASC_INCLUDE_DIRS: 
--- Found Torch: /opt/buildtools/Python-3.11.4/lib/python3.11/site-packages/torch/lib/libtorch.so  
--- Performing Test HAS_FLTO_AUTO
--- Performing Test HAS_FLTO_AUTO - Success
 -- Found pybind11: /opt/buildtools/Python-3.11.4/lib/python3.11/site-packages/pybind11/include (found version "3.0.1")
 -- Configuring done
 -- Generating done
 -- Build files have been written to: /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/build
+Consolidate compiler generated dependencies of target ascendc_ops
 [ 16%] Building ASC object CMakeFiles/ascendc_ops.dir/op_tiling/quant_batch_matmul_v3_basic_tiling.asc.o
 [ 33%] Building ASC object CMakeFiles/ascendc_ops.dir/op_tiling/quant_batch_matmul_v3_tiling_base.asc.o
 [ 50%] Building ASC object CMakeFiles/ascendc_ops.dir/op_tiling/quant_batch_matmul_v3_tiling_cache.asc.o
-[ 83%] Building ASC object CMakeFiles/ascendc_ops.dir/op_tiling/quant_batch_matmul_v3_tiling.asc.o
+[ 66%] Building ASC object CMakeFiles/ascendc_ops.dir/op_tiling/quant_batch_matmul_v3_tiling.asc.o
 [ 83%] Building ASC object CMakeFiles/ascendc_ops.dir/qbmmv3_custom.asc.o
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:646:1: warning: non-void function does not return a value [-Wreturn-type]
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:583:1: warning: non-void function does not return a value [-Wreturn-type]
 }
 ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:653:1: warning: non-void function does not return a value [-Wreturn-type]
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:590:1: warning: non-void function does not return a value [-Wreturn-type]
 }
 ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:660:1: warning: non-void function does not return a value [-Wreturn-type]
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:597:1: warning: non-void function does not return a value [-Wreturn-type]
 }
 ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:667:1: warning: non-void function does not return a value [-Wreturn-type]
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:604:1: warning: non-void function does not return a value [-Wreturn-type]
 }
 ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:674:1: warning: non-void function does not return a value [-Wreturn-type]
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:611:1: warning: non-void function does not return a value [-Wreturn-type]
 }
 ^
 5 warnings generated.
@@ -109,13 +96,14 @@ In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_b
 [100%] Built target ascendc_ops
 Function: GetPlatformInfo
 Function: DoOpTiling
-Base Function: SetPlatformInfoForTiling
-Function: GetTbeTiling
-Function: ConstructCacheParams
-Function: ModifyCacheParams
+Function: DoLibApiTiling
+Function: SetMatmulTilingFromTbeTiling
+Function: SetBlockDimsAndSingleCore
+Function: GetIteratorOrder
+Function: CalcUsedL1AndUBSize
 .
 ----------------------------------------------------------------------
-Ran 1 test in 1.793s
+Ran 1 test in 1.868s
 
 OK
 pass_rate: 1.0

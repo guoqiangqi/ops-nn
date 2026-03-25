@@ -38,6 +38,7 @@ Function: CheckDtypeOnOnlyL0c2outForSupportedList
 Function: CheckDtypeOnOnlyL0c2outForX1NZ
 Function: CheckDtypeOnOnlyL0c2outForUnclassified
 Function: CheckDtypeOnOnlyL0c2outForPertoken
+----  Check 不管
 Base Function: AnalyzeInputs
 Base Function: GetX1Idx
 Base Function: GetX1Shape
@@ -56,6 +57,7 @@ Base Function: GetBatchSize
 Base Function: AnalyzeBatchInfo
 Base Function: InferOutBatchDim
 Base Function: SetQuantMode
+---- 上面配置下输入
 Function: CheckShape
 Function: CheckShapeInRangeForOptionalInputs
 Function: CheckDimValue
@@ -63,6 +65,7 @@ Function: CheckShapeInBoundary
 Function: CheckShapeInBoundary
 Base Function: CheckOutputShapeAvailable
 Base Function: CheckFusionBatchA
+----  Check 不管
 Function: GetPlatformInfo
 Basic Function: DoOpTiling
 Base Function: SetTransAttr
