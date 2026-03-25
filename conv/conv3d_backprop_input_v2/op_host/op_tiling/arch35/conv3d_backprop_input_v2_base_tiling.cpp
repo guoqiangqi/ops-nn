@@ -1113,7 +1113,9 @@ void Conv3DBackpropInputV2TilingArch35::PrintTilingData()
        << " stepKb: " << tiling.stepKb << " singleIterateDk: " << tiling.singleIterateDk
        << " singleCoreBatch: " << tiling.singleCoreBatch << " singleCoreM: " << tiling.singleCoreM
        << " enableVecTrans: " << static_cast<uint32_t>(tiling.enableVecTrans)
-       << " kSCoutFullLoad: " << ksTiling.kSCoutFullLoad << " kSUseWorkSpace: " << ksTiling.kSUseWorkSpace;
+       << " kSCoutFullLoad: " << ksTiling.kSCoutFullLoad << " kSUseWorkSpace: " << ksTiling.kSUseWorkSpace
+       << " enableFullLoad: " << static_cast<uint32_t>(tiling.enableFullLoad)
+       << " quantMode: " << static_cast<uint32_t>(tiling.quantMode) << " enRelu: " << tiling.enRelu;
     OP_LOGD(opName_, "api tiling: %s", ss.str().c_str());
     PrintInputsAttrs(tiling);
 }
