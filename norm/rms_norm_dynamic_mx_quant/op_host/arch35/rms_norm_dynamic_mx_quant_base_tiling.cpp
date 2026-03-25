@@ -56,6 +56,10 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetPlatformInfo()
         workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     }
 
+    blockSize_ = Ops::Base::GetUbBlockSize(context_);
+    vecRegSize_ = Ops::Base::GetVRegSize(context_);
+    vlFp32_ = vecRegSize_ / sizeof(float);
+
     OP_CHECK_IF(
         totalCoreNum_ <= 0, OP_LOGE(context_->GetNodeName(), "Failed to get core num."), return ge::GRAPH_FAILED);
 
@@ -91,7 +95,7 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckDtype()
             Ops::Base::ToString(static_cast<ge::DataType>(xDtype_)).c_str()),
         return ge::GRAPH_FAILED);
 
-    gammaDtypeSize_ = gammaDtype_ == ge::DT_FLOAT ? 4 : 2;
+    gammaDtypeSize_ = gammaDtype_ == ge::DT_FLOAT ? FP32_BYTES : FP16_BYTES;
 
     auto inputBetaPtr = context_->GetOptionalInputDesc(2);
     if (inputBetaPtr != nullptr) {
@@ -336,8 +340,8 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
         return ge::GRAPH_FAILED);
 
     auto newScaleShape = xShape;
-    newScaleShape.SetDim(xShapeDimNum - 1, Ops::Base::CeilDiv(Ops::Base::CeilDiv(xLastDim, MX_BLOCK_SIZE), TWO));
-    newScaleShape.AppendDim(TWO);
+    newScaleShape.SetDim(xShapeDimNum - 1, Ops::Base::CeilDiv(Ops::Base::CeilDiv(xLastDim, MX_BLOCK_SIZE), NUM_TWO));
+    newScaleShape.AppendDim(NUM_TWO);
 
     OP_CHECK_IF(
         newScaleShape != mxscaleShape,

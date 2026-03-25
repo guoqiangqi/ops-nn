@@ -21,7 +21,6 @@ namespace optiling {
 
 bool RmsNormDynamicMxQuantFullLoadGeneralTiling::IsCapable()
 {
-    // return numN_ <= FULL_LOAD_THRESHOLD;
     return true;
 }
 
@@ -30,22 +29,22 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
     OP_LOGD(context_->GetNodeName(), "Enter RmsNormDynamicMxQuantFullLoadGeneralTiling DoOpTiling.");
 
     // mx quant
-    constexpr int64_t B16_BLOCK_NUM = 16;
-    int64_t numNUbAligned = (numN_ + B16_BLOCK_NUM - 1) / B16_BLOCK_NUM * B16_BLOCK_NUM;
-
-    uint64_t powerFactor = std::floor(std::log(numNUbAligned - 1) / std::log(2));
-    powerFactor = std::pow(2, powerFactor); 
-
-    int64_t colFlodFactor = powerFactor;
-
-    int64_t binAddVls = (colFlodFactor + VL_FP32 -1)/VL_FP32;
+    int64_t fp32_bytes = sizeof(float);	 
+     int64_t fp16_bytes = fp32_bytes / NUM_TWO;	 
+     int64_t blockNumB16 = blockSize_ / fp16_bytes;	 
+     int64_t numNUbAligned = (numN_ + blockNumB16 - 1) / blockNumB16 * blockNumB16;	 
+     int64_t colFlodFactor =  1UL << (ULONG_BIT_LEN - 1 - __builtin_clzl(numNUbAligned));	 
+     if(colFlodFactor == numNUbAligned){	 
+         colFlodFactor /= NUM_TWO; 
+     } 
+     int64_t binAddVls = (colFlodFactor + vlFp32_ -1)/ vlFp32_;
     int64_t binAddTmpLen =(binAddVls + B32_BLOCK_NUM - 1) / B32_BLOCK_NUM * B32_BLOCK_NUM;
 
     int64_t mxBlockSize = MX_BLOCK_SIZE; // numN_ < blockSize ? numN_ : MX_BLOCK_SIZE;
     int64_t totalNMxBlockAligned = (numN_ + MX_BLOCK_SIZE - 1) / MX_BLOCK_SIZE * MX_BLOCK_SIZE;
     int64_t needPadN = totalNMxBlockAligned == numN_ ? 0 : 1;
     int64_t totalNMxBlockNum = totalNMxBlockAligned / MX_BLOCK_SIZE;
-    int64_t totalNMxBlockNumAlignedTwo = (totalNMxBlockNum + 1) / 2 * 2;
+    int64_t totalNMxBlockNumAlignedTwo = (totalNMxBlockNum + 1) / NUM_TWO * NUM_TWO;
     int64_t needPadScale = totalNMxBlockNumAlignedTwo == totalNMxBlockNum ? 0 : 1;
 
     // 分核

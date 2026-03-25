@@ -28,6 +28,7 @@
 #include "tiling/tiling_api.h"
 #include "util/math_util.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "op_common/op_host/util/platform_util.h"
 
 namespace optiling {
 
@@ -48,9 +49,12 @@ enum class RoundModeList
 // ============== Constants ==============
 constexpr int64_t MX_BLOCK_SIZE = 32;
 constexpr int64_t Mx_BLOCK_NUM_PROC_ONCE = 8;
-constexpr int64_t UB_BLOCK_SIZE = 32;
-constexpr int64_t VL_FP32 = 64;
-constexpr int64_t TWO = 2;
+ constexpr int64_t NUM_ZERO = 0;	 
+ constexpr int64_t NUM_ONE = 1;	 
+ constexpr int64_t NUM_TWO = 2;	 
+ constexpr int64_t NUM_THREE = 3; 
+ constexpr int64_t NUM_FOUR = 4; 
+ constexpr int64_t NUM_SIXTY_THREE = 63;
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t B32_BLOCK_NUM = 8;
 constexpr int64_t DOUBLE_BUFFER = 2;
@@ -66,6 +70,9 @@ constexpr int64_t BYTES_OF_INPUT_TYPE = 2;
 constexpr int64_t MAX_BYTES_OF_OUTPUT_TYPE = 1;
 constexpr int64_t UINT16_BYTES_SIZE = 2;
 constexpr int64_t UINT8_BYTES_SIZE = 1;
+constexpr int64_t BLOCKALIGNRESERVE = 1024;
+constexpr int64_t FP32_BYTES = 4;
+constexpr int64_t FP16_BYTES = 2;
 
 // ============== Attr Default Values ==============
 constexpr float EPSILON_DEFAULT = 1e-6f;
@@ -118,7 +125,7 @@ END_TILING_DATA_DEF;
 
 // ============== Register TilingData ==============
 REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant, RmsNormDynamicMxQuantFullLoadGeneralTilingData);
-// REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_10000, RmsNormDynamicMxQuantFullLoadGeneralTilingData);
+
 
 // ============== CompileInfo ==============
 struct RmsNormDynamicMxQuantCompileInfo {
@@ -194,6 +201,9 @@ protected:
     RoundModeList GetRoundMode(const std::string& roundMode);
     bool IsOptimizeCondition() const;
 
+    int64_t blockSize_ = {0};	 
+    int64_t vecRegSize_ = {0}; 
+    int64_t vlFp32_ = {0};
     int64_t totalCoreNum_{0};
     int64_t usedCoreNum_{0};
     int64_t ubSize_{0};
