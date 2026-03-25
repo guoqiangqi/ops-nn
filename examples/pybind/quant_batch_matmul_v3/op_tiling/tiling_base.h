@@ -59,8 +59,7 @@ struct CompileInfoCommon {
 class PureTilingBaseClass
 {
 public:
-    explicit PureTilingBaseClass()
-    {}
+    PureTilingBaseClass() = default;
 
     virtual ~PureTilingBaseClass() = default;
 
@@ -122,23 +121,7 @@ protected:
         return (sliceNum + (ration - 1)) / ration;
     }
 
-    template <typename T>
-    [[nodiscard]] std::string GetShapeDebugStr(const T& shape) const
-    {
-        std::ostringstream oss;
-        oss << "[";
-        if (shape.GetDimNum() > 0) {
-            for (size_t i = 0; i < shape.GetDimNum() - 1; ++i) {
-                oss << shape.GetDim(i) << ", ";
-            }
-            oss << shape.GetDim(shape.GetDimNum() - 1);
-        }
-        oss << "]";
-        return oss.str();
-    }
-
 protected:
-    std::unique_ptr<platform_ascendc::PlatformAscendC> ascendcPlatform_{nullptr};
     uint32_t blockDim_{0};
     uint64_t workspaceSize_{0};
     uint64_t tilingKey_{0};

@@ -228,7 +228,7 @@ protected:
     static constexpr uint64_t WEIGHTNZ_STORAGE_PENULTIMATE_DIM = 16UL;
 
     // 新增数据成员请注意：如果是在GetShapeAttrsInfo函数过程中获取的，请放到QuantBatchMatmulInfo结构体中，或者保证在DoOpTiling赋值
-    QuantBatchMatmulInfo &inputParams_;
+    QuantBatchMatmulInfo inputParams_;
     bool isBf16Opt_ = false;
     bool isUbQuant_ = false;
     // CacheTilingData tbeTiling_;

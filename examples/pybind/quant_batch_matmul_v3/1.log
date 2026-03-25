@@ -1,68 +1,43 @@
+-- System processer: aarch64
+-- CMAKE_ASC_COMPILER: /home/developer/Ascend/cann-9.0.0/bin/bisheng
+-- ASCEND_CANN_PACKAGE_LINUX_PATH: /home/developer/Ascend/cann-9.0.0/aarch64-linux
+-- CMAKE_ASC_LLD_LINKER: /home/developer/Ascend/cann-9.0.0/aarch64-linux/ccec_compiler/bin/ld.lld
+-- The CXX compiler identification is GNU 9.4.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Found Python3: /usr/local/bin/python3 (found version "3.11.4") found components: Interpreter Development Development.Module Development.Embed 
 -- ASC_INCLUDE_DIRS: 
+-- Found Torch: /opt/buildtools/Python-3.11.4/lib/python3.11/site-packages/torch/lib/libtorch.so  
+-- Performing Test HAS_FLTO_AUTO
+-- Performing Test HAS_FLTO_AUTO - Success
 -- Found pybind11: /opt/buildtools/Python-3.11.4/lib/python3.11/site-packages/pybind11/include (found version "3.0.1")
 -- Configuring done
 -- Generating done
 -- Build files have been written to: /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/build
-Consolidate compiler generated dependencies of target ascendc_ops
-[ 16%] Building ASC object CMakeFiles/ascendc_ops.dir/op_tiling/quant_batch_matmul_v3_tiling.asc.o
-[ 33%] Building ASC object CMakeFiles/ascendc_ops.dir/qbmmv3_custom.asc.o
-In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.asc:16:
-In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:131:7: warning: class 'QuantBatchMatmulV3TilingBase' does not declare any constructor to initialize its non-modifiable members
-class QuantBatchMatmulV3TilingBase : public Ops::NN::PureOptiling::PureTilingBaseClass {
-      ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: reference member 'inputParams_' will never be initialized
-    QuantBatchMatmulInfo &inputParams_;
-                          ^
-In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.asc:16:
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:39:5: warning: explicitly defaulted default constructor is implicitly deleted [-Wdefaulted-function-deleted]
-    QuantBatchMatmulV3Tiling() = default;
-    ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:37:34: note: default constructor of 'QuantBatchMatmulV3Tiling' is implicitly deleted because base class 'optiling::QuantBatchMatmulV3TilingBase' has a deleted default constructor
-class QuantBatchMatmulV3Tiling : public QuantBatchMatmulV3TilingBase {
-                                 ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: default constructor of 'QuantBatchMatmulV3TilingBase' is implicitly deleted because field 'inputParams_' of reference type 'optiling::QuantBatchMatmulInfo &' would not be initialized
-    QuantBatchMatmulInfo &inputParams_;
-                          ^
-2 warnings generated.
-In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.asc:16:
-In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:131:7: warning: class 'QuantBatchMatmulV3TilingBase' does not declare any constructor to initialize its non-modifiable members
-class QuantBatchMatmulV3TilingBase : public Ops::NN::PureOptiling::PureTilingBaseClass {
-      ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: reference member 'inputParams_' will never be initialized
-    QuantBatchMatmulInfo &inputParams_;
-                          ^
-In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.asc:16:
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:39:5: warning: explicitly defaulted default constructor is implicitly deleted [-Wdefaulted-function-deleted]
-    QuantBatchMatmulV3Tiling() = default;
-    ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:37:34: note: default constructor of 'QuantBatchMatmulV3Tiling' is implicitly deleted because base class 'optiling::QuantBatchMatmulV3TilingBase' has a deleted default constructor
-class QuantBatchMatmulV3Tiling : public QuantBatchMatmulV3TilingBase {
-                                 ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: default constructor of 'QuantBatchMatmulV3TilingBase' is implicitly deleted because field 'inputParams_' of reference type 'optiling::QuantBatchMatmulInfo &' would not be initialized
-    QuantBatchMatmulInfo &inputParams_;
-                          ^
-2 warnings generated.
-In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.asc:16:
-In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:131:7: warning: class 'QuantBatchMatmulV3TilingBase' does not declare any constructor to initialize its non-modifiable members
-class QuantBatchMatmulV3TilingBase : public Ops::NN::PureOptiling::PureTilingBaseClass {
-      ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: reference member 'inputParams_' will never be initialized
-    QuantBatchMatmulInfo &inputParams_;
-                          ^
-In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.asc:16:
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:39:5: warning: explicitly defaulted default constructor is implicitly deleted [-Wdefaulted-function-deleted]
-    QuantBatchMatmulV3Tiling() = default;
-    ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:37:34: note: default constructor of 'QuantBatchMatmulV3Tiling' is implicitly deleted because base class 'optiling::QuantBatchMatmulV3TilingBase' has a deleted default constructor
-class QuantBatchMatmulV3Tiling : public QuantBatchMatmulV3TilingBase {
-                                 ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: default constructor of 'QuantBatchMatmulV3TilingBase' is implicitly deleted because field 'inputParams_' of reference type 'optiling::QuantBatchMatmulInfo &' would not be initialized
-    QuantBatchMatmulInfo &inputParams_;
-                          ^
-2 warnings generated.
+[ 16%] Building ASC object CMakeFiles/ascendc_ops.dir/op_tiling/quant_batch_matmul_v3_basic_tiling.asc.o
+[ 33%] Building ASC object CMakeFiles/ascendc_ops.dir/op_tiling/quant_batch_matmul_v3_tiling_base.asc.o
+[ 50%] Building ASC object CMakeFiles/ascendc_ops.dir/op_tiling/quant_batch_matmul_v3_tiling_cache.asc.o
+[ 83%] Building ASC object CMakeFiles/ascendc_ops.dir/op_tiling/quant_batch_matmul_v3_tiling.asc.o
+[ 83%] Building ASC object CMakeFiles/ascendc_ops.dir/qbmmv3_custom.asc.o
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:646:1: warning: non-void function does not return a value [-Wreturn-type]
+}
+^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:653:1: warning: non-void function does not return a value [-Wreturn-type]
+}
+^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:660:1: warning: non-void function does not return a value [-Wreturn-type]
+}
+^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:667:1: warning: non-void function does not return a value [-Wreturn-type]
+}
+^
+/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:674:1: warning: non-void function does not return a value [-Wreturn-type]
+}
+^
+5 warnings generated.
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/qbmmv3_custom.asc:25:
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:23:
@@ -83,25 +58,7 @@ In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_b
 /home/developer/Ascend/cann-9.0.0/aarch64-linux/tikcpp/tikcfw/impl/utils/kernel_utils_macros.h:25:9: note: previous definition is here
 #define likely(x) __builtin_expect(!!(x), 1)
         ^
-In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/qbmmv3_custom.asc:25:
-In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:131:7: warning: class 'QuantBatchMatmulV3TilingBase' does not declare any constructor to initialize its non-modifiable members
-class QuantBatchMatmulV3TilingBase : public Ops::NN::PureOptiling::PureTilingBaseClass {
-      ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: reference member 'inputParams_' will never be initialized
-    QuantBatchMatmulInfo &inputParams_;
-                          ^
-In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/qbmmv3_custom.asc:25:
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:39:5: warning: explicitly defaulted default constructor is implicitly deleted [-Wdefaulted-function-deleted]
-    QuantBatchMatmulV3Tiling() = default;
-    ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:37:34: note: default constructor of 'QuantBatchMatmulV3Tiling' is implicitly deleted because base class 'optiling::QuantBatchMatmulV3TilingBase' has a deleted default constructor
-class QuantBatchMatmulV3Tiling : public QuantBatchMatmulV3TilingBase {
-                                 ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: default constructor of 'QuantBatchMatmulV3TilingBase' is implicitly deleted because field 'inputParams_' of reference type 'optiling::QuantBatchMatmulInfo &' would not be initialized
-    QuantBatchMatmulInfo &inputParams_;
-                          ^
-4 warnings generated.
+2 warnings generated.
 WARNING: kernel type of __global__ func: qbmmv3_basic(unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, QuantBatchMatmulV3TilingData) is not marked. auto type derivate may be failed.
 WARNING: kernel type of __global__ func: qbmmv3_custom(unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, QuantBatchMatmulV3TilingData) is not marked. auto type derivate may be failed.
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/qbmmv3_custom.asc:25:
@@ -124,25 +81,7 @@ In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_b
 /home/developer/Ascend/cann-9.0.0/aarch64-linux/tikcpp/tikcfw/impl/utils/kernel_utils_macros.h:25:9: note: previous definition is here
 #define likely(x) __builtin_expect(!!(x), 1)
         ^
-In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/qbmmv3_custom.asc:25:
-In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:131:7: warning: class 'QuantBatchMatmulV3TilingBase' does not declare any constructor to initialize its non-modifiable members
-class QuantBatchMatmulV3TilingBase : public Ops::NN::PureOptiling::PureTilingBaseClass {
-      ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: reference member 'inputParams_' will never be initialized
-    QuantBatchMatmulInfo &inputParams_;
-                          ^
-In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/qbmmv3_custom.asc:25:
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:39:5: warning: explicitly defaulted default constructor is implicitly deleted [-Wdefaulted-function-deleted]
-    QuantBatchMatmulV3Tiling() = default;
-    ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:37:34: note: default constructor of 'QuantBatchMatmulV3Tiling' is implicitly deleted because base class 'optiling::QuantBatchMatmulV3TilingBase' has a deleted default constructor
-class QuantBatchMatmulV3Tiling : public QuantBatchMatmulV3TilingBase {
-                                 ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: default constructor of 'QuantBatchMatmulV3TilingBase' is implicitly deleted because field 'inputParams_' of reference type 'optiling::QuantBatchMatmulInfo &' would not be initialized
-    QuantBatchMatmulInfo &inputParams_;
-                          ^
-4 warnings generated.
+2 warnings generated.
 WARNING: kernel type of __global__ func: qbmmv3_basic(unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, QuantBatchMatmulV3TilingData) is not marked. auto type derivate may be failed.
 WARNING: kernel type of __global__ func: qbmmv3_custom(unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, QuantBatchMatmulV3TilingData) is not marked. auto type derivate may be failed.
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/qbmmv3_custom.asc:25:
@@ -165,30 +104,18 @@ In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_b
 /home/developer/Ascend/cann-9.0.0/aarch64-linux/tikcpp/tikcfw/impl/utils/kernel_utils_macros.h:25:9: note: previous definition is here
 #define likely(x) __builtin_expect(!!(x), 1)
         ^
-In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/qbmmv3_custom.asc:25:
-In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:131:7: warning: class 'QuantBatchMatmulV3TilingBase' does not declare any constructor to initialize its non-modifiable members
-class QuantBatchMatmulV3TilingBase : public Ops::NN::PureOptiling::PureTilingBaseClass {
-      ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: reference member 'inputParams_' will never be initialized
-    QuantBatchMatmulInfo &inputParams_;
-                          ^
-In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/qbmmv3_custom.asc:25:
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:39:5: warning: explicitly defaulted default constructor is implicitly deleted [-Wdefaulted-function-deleted]
-    QuantBatchMatmulV3Tiling() = default;
-    ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:37:34: note: default constructor of 'QuantBatchMatmulV3Tiling' is implicitly deleted because base class 'optiling::QuantBatchMatmulV3TilingBase' has a deleted default constructor
-class QuantBatchMatmulV3Tiling : public QuantBatchMatmulV3TilingBase {
-                                 ^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:240:27: note: default constructor of 'QuantBatchMatmulV3TilingBase' is implicitly deleted because field 'inputParams_' of reference type 'optiling::QuantBatchMatmulInfo &' would not be initialized
-    QuantBatchMatmulInfo &inputParams_;
-                          ^
-4 warnings generated.
-[ 50%] Linking ASC shared library ascendc_ops.cpython-311-aarch64-linux-gnu.so
+2 warnings generated.
+[100%] Linking ASC shared library ascendc_ops.cpython-311-aarch64-linux-gnu.so
 [100%] Built target ascendc_ops
+Function: GetPlatformInfo
+Function: DoOpTiling
+Base Function: SetPlatformInfoForTiling
+Function: GetTbeTiling
+Function: ConstructCacheParams
+Function: ModifyCacheParams
 .
 ----------------------------------------------------------------------
-Ran 1 test in 1.819s
+Ran 1 test in 1.793s
 
 OK
 pass_rate: 1.0

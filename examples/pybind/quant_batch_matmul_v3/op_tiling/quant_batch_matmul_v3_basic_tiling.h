@@ -49,6 +49,7 @@ enum class BasicTilingMode : uint32_t{
 
 class QuantBatchMatmulV3BasicTiling : public QuantBatchMatmulV3Tiling {
 public:
+    QuantBatchMatmulV3BasicTiling() = default;
     ~QuantBatchMatmulV3BasicTiling() override = default;
 
     BasicTiling basicTiling_;
