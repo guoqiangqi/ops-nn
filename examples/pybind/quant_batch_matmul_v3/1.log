@@ -5,27 +5,9 @@
 -- Build files have been written to: /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/build
 Consolidate compiler generated dependencies of target ascendc_ops
 [ 16%] Building ASC object CMakeFiles/ascendc_ops.dir/op_tiling/quant_batch_matmul_v3_basic_tiling.asc.o
-[ 33%] Building ASC object CMakeFiles/ascendc_ops.dir/op_tiling/quant_batch_matmul_v3_tiling_base.asc.o
-[ 50%] Building ASC object CMakeFiles/ascendc_ops.dir/op_tiling/quant_batch_matmul_v3_tiling_cache.asc.o
-[ 66%] Building ASC object CMakeFiles/ascendc_ops.dir/op_tiling/quant_batch_matmul_v3_tiling.asc.o
-[ 83%] Building ASC object CMakeFiles/ascendc_ops.dir/qbmmv3_custom.asc.o
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:583:1: warning: non-void function does not return a value [-Wreturn-type]
-}
-^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:590:1: warning: non-void function does not return a value [-Wreturn-type]
-}
-^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:597:1: warning: non-void function does not return a value [-Wreturn-type]
-}
-^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:604:1: warning: non-void function does not return a value [-Wreturn-type]
-}
-^
-/mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.asc:611:1: warning: non-void function does not return a value [-Wreturn-type]
-}
-^
-5 warnings generated.
+[ 33%] Building ASC object CMakeFiles/ascendc_ops.dir/qbmmv3_custom.asc.o
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/qbmmv3_custom.asc:25:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_basic_tiling.h:17:
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:23:
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/tiling_base.h:22:
@@ -36,6 +18,7 @@ In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_b
 #define unlikely(x) __builtin_expect(!!(x), 0)
         ^
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/qbmmv3_custom.asc:25:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_basic_tiling.h:17:
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:23:
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/tiling_base.h:22:
@@ -49,6 +32,7 @@ In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_b
 WARNING: kernel type of __global__ func: qbmmv3_basic(unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, QuantBatchMatmulV3TilingData) is not marked. auto type derivate may be failed.
 WARNING: kernel type of __global__ func: qbmmv3_custom(unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, QuantBatchMatmulV3TilingData) is not marked. auto type derivate may be failed.
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/qbmmv3_custom.asc:25:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_basic_tiling.h:17:
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:23:
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/tiling_base.h:22:
@@ -59,6 +43,7 @@ In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_b
 #define unlikely(x) __builtin_expect(!!(x), 0)
         ^
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/qbmmv3_custom.asc:25:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_basic_tiling.h:17:
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:23:
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/tiling_base.h:22:
@@ -72,6 +57,7 @@ In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_b
 WARNING: kernel type of __global__ func: qbmmv3_basic(unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, QuantBatchMatmulV3TilingData) is not marked. auto type derivate may be failed.
 WARNING: kernel type of __global__ func: qbmmv3_custom(unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, QuantBatchMatmulV3TilingData) is not marked. auto type derivate may be failed.
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/qbmmv3_custom.asc:25:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_basic_tiling.h:17:
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:23:
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/tiling_base.h:22:
@@ -82,6 +68,7 @@ In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_b
 #define unlikely(x) __builtin_expect(!!(x), 0)
         ^
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/qbmmv3_custom.asc:25:
+In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_basic_tiling.h:17:
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling.h:22:
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/quant_batch_matmul_v3_tiling_base.h:23:
 In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_batch_matmul_v3/op_tiling/tiling_base.h:22:
@@ -92,18 +79,24 @@ In file included from /mnt/workspace/gitCode/cann/ops-nn/examples/pybind/quant_b
 #define likely(x) __builtin_expect(!!(x), 1)
         ^
 2 warnings generated.
-[100%] Linking ASC shared library ascendc_ops.cpython-311-aarch64-linux-gnu.so
+[ 50%] Linking ASC shared library ascendc_ops.cpython-311-aarch64-linux-gnu.so
 [100%] Built target ascendc_ops
 Function: GetPlatformInfo
-Function: DoOpTiling
-Function: DoLibApiTiling
-Function: SetMatmulTilingFromTbeTiling
-Function: SetBlockDimsAndSingleCore
-Function: GetIteratorOrder
-Function: CalcUsedL1AndUBSize
+Basic Function: DoOpTiling
+Base Function: SetTransAttr
+Base Function: SetPlatformInfoForTiling
+Basic Function: GetSocVersion
+Basic Function: CheckUseBasicTiling
+Basic Function: DoLibApiTiling
+Basic Function: SetMatmulTilingFromBasicTiling
+Base Function: GetTotalMatmulApiMSize
+Function: PrintTilingData
+[0,0,0,65535,-2046754796,65535,67141632,32,-1847936928,65535,0,120,-11104344,65535,-11105680,65535,-2036316416,65535,67141633,0,2147483647,1071003895,-745470840,65534,-11104344,65535,0,0,0,65535,893517824,65535,1,0,0,0,0,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,-11104264,65535,-11105456,65535,-1875899180,65535]
+Function: GetWorkspaceSize
 .
 ----------------------------------------------------------------------
-Ran 1 test in 1.868s
+Ran 1 test in 1.791s
 
 OK
 pass_rate: 1.0
+DumpTilingInfo
