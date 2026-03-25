@@ -44,8 +44,13 @@ find_package(pybind11 REQUIRED HINTS ${PYBIND11_CMAKE_PREFIX_PATH})
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+set_source_files_properties(
+    dequant_swiglu_quant_torch.cpp
+    PROPERTIES LANGUAGE ASC
+)
+
 pybind11_add_module(ascendc_ops SHARED
-    dequant_swiglu_quant_torch.asc
+    dequant_swiglu_quant_torch.cpp
 )
 
 target_include_directories(ascendc_ops PRIVATE

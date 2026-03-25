@@ -16,7 +16,7 @@
 
 | 维度 | 分离模式（原始） | 混编模式（改造后） |
 |------|------------------|-------------------|
-| 代码组织 | `op_host/` + `op_kernel/` 分离 | 单一 `.asc` 文件统一编译 |
+| 代码组织 | `op_host/` + `op_kernel/` 分离 | 单一 `.cpp` 文件统一编译 |
 | Host 入口 | `gert::TilingContext*` GE 上下文 | 自定义 struct 直接传参 |
 | 日志系统 | `OP_LOGE`/`OP_LOGI` 宏 | `std::cout` |
 | TilingData | 宏定义 `BEGIN_TILING_DATA_DEF` | 标准 C++ struct |
@@ -104,13 +104,13 @@ quant/dequant_swiglu_quant/
 > - `dequant_swiglu_quant_tiling.cpp`：group 场景（arch32）
 > - `dequant_swiglu_quant_tiling_base.cpp`：非 group 场景（arch32），910B/910C 使用
 >
-> **架构说明**：910B/910C 属于 arch32 架构；950 属于 arch35 架构，代码通过 `Regbase` 判断架构类型。
+> **架构说明**：910B/910C 属于 arch32 架构；950 属于 arch35 架构，代码通过 `IsRegbaseSocVersion` 判断架构类型。
 
 ### 2.2 混编模式目录
 
 ```
 examples/dequant_swiglu_quant/
-├── dequant_swiglu_quant_torch.asc         # 统一入口（pybind11 + host + kernel launch）
+├── dequant_swiglu_quant_torch.cpp         # 统一入口（pybind11 + host + kernel launch）
 ├── dequant_swiglu_quant_tiling.h          # Tiling 类（GE-free 版本）
 ├── dequant_swiglu_quant_torch.h           # PyTorch 工具函数
 ├── op_kernel/
@@ -328,7 +328,7 @@ extern "C" __global__ __aicore__ void dequant_swiglu_quant(
 **改造后代码（精简分支 + 直接传参）：**
 
 ```cpp
-// dequant_swiglu_quant_torch.asc
+// dequant_swiglu_quant_torch.cpp
 __global__ __aicore__ void DequantSwigluQuantKernelLaunch_STATIC_FLOAT16_X(
     __gm__ uint8_t* xGM, __gm__ uint8_t* weightSscaleGM,
     __gm__ uint8_t* activationScaleGM, __gm__ uint8_t* biasGM,
@@ -362,7 +362,7 @@ __global__ __aicore__ void DequantSwigluQuantKernelLaunch_STATIC_FLOAT16_XD(
 
 > **TilingKey 精简说明**：
 > - 本示例仅支持 float16 输入，对应 `dequant_swiglu_quant_tiling_base.cpp` 中的 `STATIC_FLOAT16_X` 和 `STATIC_FLOAT16_XD`
-> - `dequant_swiglu_quant_torch.asc` 中只保留了这两个 TilingKey 分支，其他分支已移除
+> - `dequant_swiglu_quant_torch.cpp` 中只保留了这两个 TilingKey 分支，其他分支已移除
 
 ### 4.3 Kernel 类内部改造
 
@@ -407,10 +407,10 @@ public:
 
 ### 5.1 统一入口文件结构
 
-混编模式的 `.asc` 文件包含三部分：
+混编模式的 `.cpp` 文件包含三部分：
 
 ```cpp
-// dequant_swiglu_quant_torch.asc
+// dequant_swiglu_quant_torch.cpp
 
 // ============== Part 1: 头文件和类型定义 ==============
 #include <pybind11/pybind11.h>
@@ -598,7 +598,7 @@ void AddTensorDesc(const TensorType& atTensor, const std::string& name,
 
 ```
 dequant_swiglu_quant/
-├── dequant_swiglu_quant_torch.asc     # 统一入口（pybind11 + host + kernel launch）
+├── dequant_swiglu_quant_torch.cpp     # 统一入口（pybind11 + host + kernel launch）
 ├── dequant_swiglu_quant_tiling.h      # Tiling 类（GE-free 版本）
 ├── dequant_swiglu_quant_torch.h       # PyTorch 工具函数
 ├── dequant_swiglu_quant_test.py       # Python 测试脚本
@@ -644,8 +644,13 @@ find_package(pybind11 REQUIRED HINTS ${PYBIND11_CMAKE_PREFIX_PATH})
 
 set(CMAKE_CXX_STANDARD 17)
 
+set_source_files_properties(
+    dequant_swiglu_quant_torch.cpp
+    PROPERTIES LANGUAGE ASC
+)
+
 pybind11_add_module(ascendc_ops SHARED
-    dequant_swiglu_quant_torch.asc
+    dequant_swiglu_quant_torch.cpp
 )
 
 target_include_directories(ascendc_ops PRIVATE
@@ -839,7 +844,7 @@ print(f"Output scale shape: {scale.shape}, dtype: {scale.dtype}")
 | 11 | Workspace 返回 | `context_->GetWorkspaceSizes()` 改为函数返回值 |
 | 12 | Kernel 入口 | 移除 `extern "C"` 和 `GM_ADDR tiling`，直接传 struct |
 | 13 | Kernel Launch | 使用 `<<<blockDim, nullptr, stream>>>` 语法 |
-| 14 | 统一入口文件 | 创建 `.asc` 文件，包含 pybind11 + host + kernel launch |
+| 14 | 统一入口文件 | 创建 `.cpp` 文件，包含 pybind11 + host + kernel launch |
 
 ### 8.2 可选改造项
 
