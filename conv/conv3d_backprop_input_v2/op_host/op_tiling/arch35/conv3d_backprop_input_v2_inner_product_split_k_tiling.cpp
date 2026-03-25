@@ -56,19 +56,16 @@ bool Conv3DDXV2InnerProductSplitKTiling::IsCapable()
 void Conv3DDXV2InnerProductSplitKTiling::CalcKSegment()
 {
     // HkWkK0 = H * W * k0，表示每个Cout元素对应的K维度大小
-    uint64_t hkWkK0 = static_cast<uint64_t>(runInfo_.kernel_h) *
-                      runInfo_.kernel_w * blockSize_;
+    uint64_t hkWkK0 = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w * blockSize_;
 
     // CoutThreshold: 每个K段能容纳的Cout数量
     // 计算公式: CoutThreshold = 65536 / HkWkK0
-    // 当HkWkK0 >= 65536时，CoutThreshold = dedy_cout1_g（不退化）
-    uint32_t coutThreshold = (hkWkK0 >= MAX_K_VALUE_SPLIT_K) ?
-                             runInfo_.dedy_cout1_g : (MAX_K_VALUE_SPLIT_K / hkWkK0);
+    // 当HkWkK0 >= 65536时，CoutThreshold = dedy_cout1_g（不分段，按照原始的策略）
+    uint32_t coutThreshold = (hkWkK0 >= MAX_K_VALUE_SPLIT_K) ? runInfo_.dedy_cout1_g : (MAX_K_VALUE_SPLIT_K / hkWkK0);
 
     // CoutSegmentCount: Cout方向的分段数量
     // 计算公式: CoutSegmentCount = ceil(Cout / CoutThreshold)
-    uint32_t coutSegmentCount = Ops::Base::CeilDiv(
-        static_cast<uint32_t>(runInfo_.dedy_cout1_g), coutThreshold);
+    uint32_t coutSegmentCount = Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedy_cout1_g), coutThreshold);
 
     // kSegment: 每次循环计算的K大小
     // 计算公式: kSegment = CoutThreshold * HkWkK0
@@ -226,8 +223,7 @@ uint64_t Conv3DDXV2InnerProductSplitKTiling::GetTilingKey() const
         groupConvMode_,
         true,
         loadB1Condition_);
-    OP_LOGD(context_->GetNodeName(), 
-            "loadB2Condition_, splitKCoutMode_ is: [%u, %u]", loadB2Condition_, splitKCoutMode_);
+    OP_LOGD(context_->GetNodeName(), "loadB2Condition_, splitKCoutMode_ is: [%u, %u]", loadB2Condition_, splitKCoutMode_);
     return tilingKey;
 }
 
