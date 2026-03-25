@@ -113,7 +113,7 @@ aclnnStatus aclnnSwigluMxQuant(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>输入张量</td>
-      <td>在 activate_dim 维度上的尺寸必须能被 2 整除，支持 1-7 维张量</td>
+      <td>在 activate_dim 维度上的尺寸必须能被 2 整除，支持 2-7 维张量</td>
       <td>float16, bfloat16</td>
       <td>ND</td>
       <td>(D0, D1, ..., Dn)，其中 n ∈ [0, 6]</td>
@@ -353,12 +353,13 @@ aclnnStatus aclnnSwigluMxQuant(
 mxscale 的形状计算规则如下：
 
 ```
-# 无 group_index 时
-mxscale_shape = [B, S, ceil(H/64), 2]
-
-# 有 group_index 时
+# 有 group_index 且 axis = -2
 mxscale_shape = [B, S, floor(H/64) + G, 2]
 # 其中 G 为 group_index 的元素个数
+
+# 否则
+mxscale_shape = [B, S, ceil(H/64), 2]
+
 ```
 
 **示例**：
@@ -379,15 +380,16 @@ SwiGLU 输出 act:  [2, 128, 4096]
 
 | 约束项 | 约束条件 |
 |--------|----------|
-| x 输入维度 | 支持 1-7 维张量 |
+| x 输入维度 | 支持 2-7 维张量 |
 | group 输入维度 | 支持 1 维张量，shape 最小为 (1,)，最大为 (256,) |
-| activate_dim 维度尺寸 | 在 activate_dim 指定维度上的尺寸必须能被 2 整除 |
-| activate_dim 值 | 必须为 -1 或 -2, 当前仅支持 -1 |
+| activateDim 维度尺寸 | 在 activateDim 指定维度上的尺寸必须能被 2 整除 |
+| activateDim 值 | 必须为 -1 或 -2, 当前仅支持 -1 |
 | axis 值 | 必须为 -1 或 -2，当前仅支持 -1 |
 | FP4 输出 | 当 dstType 为 FP4 类型时，最后一维必须能被 4 整除 |
-| scaleAlg 值 | 当 dstType 为 FP4 类型时, scaleAlg必须为0, 当前仅支持 0 或 1 |
+| scaleAlg 值 | 支持 0, 1, 2, 当 dstType 为 FP4 类型时, scaleAlg必须为0 |
+| roundModeOptional 值 | rint, round, floor, 输出是FP8时只支持rint |
 
-**注意**：当前实现仅支持 `activate_dim = -1` 且 `axis = -1` 的场景。
+**注意**：当前实现仅支持 `activate_dim = -1` 且 `axis = -1` 且 scaleAlg = 0 或 1。
 
 ### 数据类型约束
 
