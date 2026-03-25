@@ -404,7 +404,7 @@ public:
         uint32_t value = static_cast<uint32_t>(dimValue);
         uint32_t valueAlign = (value + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
         
-        uint32_t offsetGmStart = 0;
+        uint32_t offsetGmStart = 2048 * 2 * sizeof(int32_t);
         offsetGmStart += extraSize * this->xDim0 * sizeof(T);
         offsetGmStart += extraSize * this->indicesDim0 * sizeof(int32_t);
         if constexpr (!IsScalar) {
