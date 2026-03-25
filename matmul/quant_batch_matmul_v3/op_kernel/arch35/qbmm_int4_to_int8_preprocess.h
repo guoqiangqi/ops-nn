@@ -70,7 +70,7 @@ __aicore__ inline void QbmmInt4ToInt8Preprocess::Init(GM_ADDR x1In, GM_ADDR x2In
                                                         uint64_t batchC)
 {
     uint64_t x1TotalElems = batchC * m * k;
-    uint64_t x2TotalElems = batchC * k * n;
+    uint64_t x2TotalElems = k * n;
 
     x1Out_ = workspace;
     x2Out_ = workspace + DequantBmm::Align(x1TotalElems * sizeof(int8_t), ALIGN_SIZE_128);

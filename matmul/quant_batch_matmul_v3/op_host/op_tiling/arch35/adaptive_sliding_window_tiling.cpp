@@ -257,7 +257,7 @@ ge::graphStatus AdaptiveSlidingWindowTiling::GetWorkspaceSize()
 {
     workspaceSize_ = inputParams_.libApiWorkSpaceSize;
     if (isW4A4IntExceptMmadS8S4_) {
-        uint64_t aInt8Size = inputParams_.mSize * inputParams_.kSize;
+        uint64_t aInt8Size = inputParams_.batchC * inputParams_.mSize * inputParams_.kSize;
         uint64_t bInt8Size = inputParams_.kSize * inputParams_.nSize;
         uint64_t convertWorkspaceSize = ops::CeilAlign(aInt8Size, (uint64_t)BASIC_BLOCK_SIZE_128) + ops::CeilAlign(bInt8Size, (uint64_t)BASIC_BLOCK_SIZE_128);
         workspaceSize_ += convertWorkspaceSize;
