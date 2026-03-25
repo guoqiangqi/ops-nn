@@ -57,10 +57,10 @@ public:
     __aicore__ inline void ProcessAggUpdates(uint64_t xDim1, uint64_t updatesDim1) {
         // T为updates数据类型
         auto updatesRowLengthUb = updatesDim1;
-        if (this->dimValue != updatesDim1 && this->updatesDim1 > BLOCK_SIZE) {
+        if (this->dimValue != updatesDim1 && updatesDim1 > BLOCK_SIZE) {
             // updates循环搬运，每次搬indicesDim1长, 在ub上是对齐的indicesDim1Aligned
             uint64_t aligned = BLOCK_SIZE / sizeof(T);
-            updatesRowLengthUb = ((this->indicesDim1 + aligned - 1) / aligned) * aligned;
+            updatesRowLengthUb = ((this->dimValue + aligned - 1) / aligned) * aligned;
         }
         uint32_t coreId = 0;
          for (uint32_t i = 0; i < 64; i++) {
