@@ -94,7 +94,7 @@ ge::graphStatus Conv3DBackpropFilterV2StreamKTiling::DoOpTiling()
     if (blockTiling_.isSplitKernelHW) {
         std::stringstream ss;
         ss << "The conv3d has entered the large kernel processing process. A timeout AiCore error may be reported. "
-           << "If a timeout AiCore error is reported, reduce the conv3d specifications and try again. "
+           << "If a timeout AiCore error is reported, reduce the conv3d specifications and try again. ";
         OP_LOGD(opName_, "%s", ss.str().c_str());
     }
     AdjustSmallCaseBaseBlock();
