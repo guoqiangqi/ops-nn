@@ -6,7 +6,7 @@
 #include "torch_npu/csrc/core/npu/DeviceUtils.h"
 #include "torch_npu/csrc/framework/OpCommand.h"
 
-namespace npu_ops_transformer_ext
+namespace ascend_ops
 {
     namespace LayernormStride
     {
@@ -298,7 +298,7 @@ namespace npu_ops_transformer_ext
             return launchStatus;
         }
 
-        TORCH_LIBRARY_IMPL(npu_ops_transformer_ext, PrivateUse1, m)
+        TORCH_LIBRARY_IMPL(ascend_ops, PrivateUse1, m)
         {
             m.impl("layernorm_stride", layernorm_stride_npu);
         }

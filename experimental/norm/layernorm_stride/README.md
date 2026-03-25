@@ -90,5 +90,5 @@
 
 ## 调用说明
 ```
-torch.ops.npu_ops_transformer_ext.layernorm_stride(blockDim, gbW, epsilon, in, gamma, beta, out)
+torch.ops.ascend_ops.layernorm_stride(blockDim, gbW, epsilon, in, gamma, beta, out)
 ```

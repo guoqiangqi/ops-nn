@@ -1,6 +1,6 @@
 import torch
 import torch_npu
-import npu_ops_transformer_ext
+import ascend_ops
 import logging
 
 logging.basicConfig(level=logging.INFO)
@@ -26,7 +26,7 @@ for dtype in supported_dtypes:
     gamma_npu = gamma.npu()
     beta_npu = beta.npu()
     output_npu = output.npu()
-    torch.ops.npu_ops_transformer_ext.layernorm_stride(40, hidden_dim, epsilon, input_npu, gamma_npu, beta_npu, output_npu)
+    torch.ops.ascend_ops.layernorm_stride(40, hidden_dim, epsilon, input_npu, gamma_npu, beta_npu, output_npu)
 
     abs_error = torch.abs(output_npu.cpu() - output_cpu)
     rel_error = abs_error / (torch.abs(output_npu.cpu()) + epsilon)
