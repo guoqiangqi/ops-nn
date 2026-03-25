@@ -65,6 +65,26 @@ public:
     }
 
     __aicore__ inline void ProcessMiddleDim() {
+        if (this->indicesDim0 <= 32) {
+            GlobalTensor<int32_t> offsetGmTensor;
+            offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace));
+            InitGatherOffset<int32_t> initGatherOffset;
+            initGatherOffset.Init(offsetGmTensor, this->allUbLocal, this->indicesDim0, 32);
+            initGatherOffset.SetCoreNums(this->coreNums);
+            initGatherOffset.ProcessAggIndices(this->xDim0);
+            if constexpr (!IsScalar) {
+                if (this->indicesDim0 != this->updatesDim0) {
+                    GlobalTensor<int32_t> offsetGmTensor1;
+                    offsetGmTensor1.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + 1024 * sizeof(int32_t)));
+                    InitGatherOffset<T, MODE> initGatherOffset1;
+                    initGatherOffset1.Init(offsetGmTensor1, this->allUbLocal, this->indicesDim0, 32);
+                    initGatherOffset1.SetCoreNums(this->coreNums);
+                    initGatherOffset1.ProcessAggUpdates(this->xDim0, this->updatesDim0);
+                }
+            }
+            SyncAll();
+        }
+
         if (this->batchSize == 1) {
             this->ProcessMiddleDimBatchSizeOne();
         } else {
@@ -206,16 +226,18 @@ public:
             initGatherOffset.Init(offsetGmTensor, this->allUbLocal, this->indicesDim1, 32);
             initGatherOffset.SetCoreNums(this->coreNums);
             initGatherOffset.ProcessAggIndices(this->xDim1);
-            if (this->indicesDim1 != this->updatesDim1) {
-                GlobalTensor<int32_t> offsetGmTensor1;
-                offsetGmTensor1.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + 1024 * sizeof(int32_t)));
-                InitGatherOffset<T, MODE> initGatherOffset1;
-                initGatherOffset1.Init(offsetGmTensor1, this->allUbLocal, this->indicesDim1, 32);
-                initGatherOffset1.SetCoreNums(this->coreNums);
-                initGatherOffset1.ProcessAggUpdates(this->xDim1, this->updatesDim1);
+            if constexpr (!IsScalar) {
+                if (this->indicesDim1 != this->updatesDim1) {
+                    GlobalTensor<int32_t> offsetGmTensor1;
+                    offsetGmTensor1.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + 1024 * sizeof(int32_t)));
+                    InitGatherOffset<T, MODE> initGatherOffset1;
+                    initGatherOffset1.Init(offsetGmTensor1, this->allUbLocal, this->indicesDim1, 32);
+                    initGatherOffset1.SetCoreNums(this->coreNums);
+                    initGatherOffset1.ProcessAggUpdates(this->xDim1, this->updatesDim1);
+                }
             }
             SyncAll();
-        } 
+        }
         this->ProcessScatter(scatterElements, this->xGm, this->indicesGm, this->updatesGm,
                              ScatterParams{this->xDim0, this->xDim1, this->indicesDim0, this->indicesDim1,
                                            this->updatesDim0, this->updatesDim1});
