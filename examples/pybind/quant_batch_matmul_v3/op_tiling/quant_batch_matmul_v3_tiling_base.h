@@ -245,6 +245,8 @@ protected:
     bool compileInfoInit_ = false;
     bool isTilingOut_ = false;
     size_t tilingDataSize_ = 0;
+
+    gert::Shape outShape;
 };
 }  // namespace optiling
 #endif  // QUANT_BATCH_MATMUL_V3_TILING_BASE_H

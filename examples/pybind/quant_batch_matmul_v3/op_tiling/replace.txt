@@ -8,8 +8,11 @@ CheckDtypeOnOnlyL0c2outForA4W4 | 删掉
 CheckDtypeOnOnlyL0c2ub | 删掉
 CheckDtype* | 都删掉
 platform_ascendc::PlatformAscendC(context->GetPlatformInfo()) | platform_ascendc::PlatformAscendCManager::GetInstance()
+上面的✌可以变为 *，这样下面的 . 就无需改为 ->
 ascendcPlatform.GetSocVersion(); | ascendcPlatform->GetSocVersion();
 CheckShape* | 都删掉
 Ops::NN::Optiling::AiCoreParams | Ops::NN::PureOptiling::AiCoreParams
 TilingRegistry | 相关的都删掉
 ^([^/]*context_) | // $1
+#include "register/op_impl_registry.h" | 删掉
+REGISTER_TILING_TEMPLATE | 删掉
