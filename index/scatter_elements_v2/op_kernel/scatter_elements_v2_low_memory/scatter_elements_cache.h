@@ -494,6 +494,7 @@ private:
                         PIPE_V_S();
                         // updates gather 成一行
                         if constexpr (!IsScalar) {
+                            PRINTF("==========================\n");
                             uint64_t updatesStart = i * 32 * updatesUbSize;
                             Gather(this->updatesLocalTensor[updatesStart], this->updatesLocalTensor[updatesStart], this->aggUpdatesOffset, 0, aggRowNums * this->indicesDim1);
                             PIPE_V_S();
