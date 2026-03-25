@@ -70,6 +70,7 @@ __aicore__ inline constexpr Convolution3DBackprop::CubeFormat GetScaleFormat(int
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
         typename biasType, int biasFormat,
         uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
+        bool splitKMode = false,
         uint8_t b1Condition = TPL_GM_TO_L1,
         bool enableC04Flag = false, typename scaleType = uint64_t, int scaleFormat = FORMAT_MAX>
 class Conv3dDx {
@@ -206,7 +207,7 @@ protected:
     using yDxType = Convolution3DBackprop::ConvType<TPosition::GM, yCubeFormat, yType>;
     using biasDxType = Convolution3DBackprop::ConvType<TPosition::GM, biasCubeFormat, biasType>;
     using scaleDxType = Convolution3DBackprop::ConvType<TPosition::GM, scaleCubeFormat, scaleType>;
-    static constexpr Conv3dConfig conv3dConfig = {b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag};
+    static constexpr Conv3dConfig conv3dConfig = {b2Condition, kernelSplitMode, groupMode, splitKMode, b1Condition, enableC04Flag};
     Convolution3DBackprop::Conv3DBackpropInput<filterDxType, inputSizeDxType, dedyDxType, yDxType, biasDxType,
         scaleDxType, conv3dConfig> dedx_;
 
