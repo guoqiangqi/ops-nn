@@ -440,11 +440,11 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Transpos
     transDataParams.dstHighHalf = false;
     transDataParams.srcHighHalf = false;
 
-    const uint32_t transPoseAlign = BLOCK_SIZE / sizeof(I);
+    const uint32_t transPoseAlign = BLOCK_SIZE / sizeof(T);
 
     if (colNum == transPoseAlign) {
         transDataParams.repeatTimes = rowNum / TRANS_ADDR_LEN;
-        transDataParams.dstRepStride = TRANS_ADDR_LEN * sizeof(I) / BLOCK_SIZE;
+        transDataParams.dstRepStride = TRANS_ADDR_LEN * sizeof(T) / BLOCK_SIZE;
         transDataParams.srcRepStride = TRANS_ADDR_LEN;
 
         for (int32_t i = 0; i < TRANS_ADDR_LEN; i++) {
