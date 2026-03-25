@@ -36,6 +36,8 @@ constexpr int64_t UB_BLOCK_SIZE = static_cast<int64_t>(Ops::Base::GetUbBlockSize
 constexpr int64_t UB_BLOCK_SIZE_FP32 = UB_BLOCK_SIZE / sizeof(float);
 constexpr uint16_t VL_BLOCK_NUM = VECTOR_LENGTH / UB_BLOCK_SIZE;
 
+constexpr int64_t DOUBLE_BUFFER = 2;
+
 constexpr float RMS_POS_INF = 3.40282366920938E+38;
 constexpr float RMS_ZERO = 0.0f;
 constexpr int32_t NUM_ONE = 1;

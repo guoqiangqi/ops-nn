@@ -25,9 +25,6 @@ using namespace AscendC::MicroAPI;
 
 template <typename T_X, typename T_GAMMA, typename T_Y, bool isOptimizeMode>
 class KernelRmsNormDynamicMxQuantFullLoad {
-    static constexpr int64_t DOUBLE_BUFFER = 2;
-    static constexpr int64_t FP32_UB_BLOCK_ALIGN = 8;
-
 public:
     __aicore__ inline KernelRmsNormDynamicMxQuantFullLoad(TPipe* pipe)
     {
@@ -45,47 +42,34 @@ public:
         // Init中获取原始SPR配置，避免循环内反复获取
         oriOverflowMode_ = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
 #endif
-
         // set gm
         gammaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)gamma);
-        if (tilingData_->hasInputBeta) {
-            betaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)beta);
-        }
-        if (tilingData_->hasOutputRstd) {
-            rstdGm_.SetGlobalBuffer((__gm__ float*)rstd);
-        }
-
+        betaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)beta);
+        rstdGm_.SetGlobalBuffer((__gm__ float*)rstd);
         xGm_.SetGlobalBuffer((__gm__ T_X*)x);
         yGm_.SetGlobalBuffer((__gm__ uint8_t*)y);
         mxScaleGm_.SetGlobalBuffer((__gm__ uint8_t*)mxScale);
 
-        // initBuf for rms norm
-        int64_t gammaAlignedSize =
-            ops::CeilAlign(static_cast<int64_t>(tilingData_->numN * sizeof(T_GAMMA)), UB_BLOCK_SIZE);
-        pipe_->InitBuffer(gammaInQueue_, 1, gammaAlignedSize);
+        // rms norm
+        int64_t gammaBufSize = ops::CeilAlign(static_cast<int64_t>(tilingData_->numN * sizeof(T_GAMMA)), UB_BLOCK_SIZE);
+        pipe_->InitBuffer(gammaInQueue_, 1, gammaBufSize);
         if (tilingData_->hasInputBeta) {
-            pipe_->InitBuffer(betaInQueue_, 1, gammaAlignedSize);
+            pipe_->InitBuffer(betaInQueue_, 1, gammaBufSize);
         }
 
-        int64_t xMxBlockAligned = ops::CeilAlign(
-            static_cast<int64_t>(tilingData_->mUbFactor * tilingData_->nMxblockAligned),
-            static_cast<int64_t>(UB_BLOCK_SIZE / sizeof(T_X)));
-        pipe_->InitBuffer(xInQueue_, DOUBLE_BUFFER, xMxBlockAligned * sizeof(T_X));
+        int64_t xBufSize = tilingData_->mUbFactor * tilingData_->nMxblockAligned * sizeof(T_X);
+        pipe_->InitBuffer(xInQueue_, DOUBLE_BUFFER, xBufSize);
+        pipe_->InitBuffer(normOutBuffer_, xBufSize); // 缓存norm中间结果，补pad0
 
         int64_t binAddVls = ops::CeilDiv(tilingData_->binAddFoldPoint, static_cast<int64_t>(VL_FP32));
         int64_t binAddVlsAligned = ops::CeilAlign(binAddVls, UB_BLOCK_SIZE_FP32);
         int64_t binAddTmpBufSize = tilingData_->mUbFactor * binAddVlsAligned * sizeof(float);
-
         pipe_->InitBuffer(xReduceTmpBuffer_, binAddTmpBufSize);
 
-        int64_t mUbFactorAlignedSize =
+        int64_t rstdBufSize =
             ops::CeilAlign(static_cast<int64_t>(tilingData_->mUbFactor * sizeof(float)), UB_BLOCK_SIZE);
-        pipe_->InitBuffer(rstdOutQueue_, DOUBLE_BUFFER, mUbFactorAlignedSize);
-        pipe_->InitBuffer(xReduceOutBuffer_, mUbFactorAlignedSize);
-
-        // 缓存norm中间结果，补pad0
-        int64_t yBufSize = tilingData_->mUbFactor * tilingData_->nMxblockAligned;
-        pipe_->InitBuffer(yBuffer_, yBufSize * sizeof(T_X));
+        pipe_->InitBuffer(rstdOutQueue_, DOUBLE_BUFFER, rstdBufSize);
+        pipe_->InitBuffer(xReduceOutBuffer_, rstdBufSize);
 
         // dynamic mx quant
         int64_t mUbFactorAlignedFour = ops::CeilAlign(tilingData_->mUbFactor, DIGIT_FOUR);
@@ -137,10 +121,9 @@ public:
         }
 
         int64_t usedTailCores = blockIdx_ < tilingData_->mTailCores ? blockIdx_ : tilingData_->mTailCores;
-
-        int64_t xGmOffset = (blockIdx_ * tilingData_->mPerCore + usedTailCores) * tilingData_->numN;
-        int64_t rstdGmOffset = blockIdx_ * tilingData_->mPerCore + usedTailCores;
-        int64_t mxScaleGmOffset =
+        int64_t xBlockOffset = (blockIdx_ * tilingData_->mPerCore + usedTailCores) * tilingData_->numN;
+        int64_t rstdBlockOffset = blockIdx_ * tilingData_->mPerCore + usedTailCores;
+        int64_t scaleBlockOffset =
             (blockIdx_ * tilingData_->mPerCore + usedTailCores) * tilingData_->nMxblockNumAlignedTwo;
 
         int64_t curM = tilingData_->mPerCore;
@@ -151,13 +134,11 @@ public:
 
         for (int64_t i = 0; i < curMLoop; i++) {
             int64_t curM = (i == (curMLoop - 1)) ? mUbTail : tilingData_->mUbFactor;
-            int64_t xOffset = xGmOffset + i * tilingData_->mUbFactor * tilingData_->numN;
-            int64_t rstdOffset = rstdGmOffset + i * tilingData_->mUbFactor;
-            int64_t mxScaleOffset = mxScaleGmOffset + i * tilingData_->mUbFactor * tilingData_->nMxblockNumAlignedTwo;
+            int64_t xOffset = xBlockOffset + i * tilingData_->mUbFactor * tilingData_->numN;
+            int64_t rstdOffset = rstdBlockOffset + i * tilingData_->mUbFactor;
+            int64_t scaleOffset = scaleBlockOffset + i * tilingData_->mUbFactor * tilingData_->nMxblockNumAlignedTwo;
             CopyInX(xOffset, curM);
-
-            // 融合 RMSNorm 计算和量化
-            ComputeRmsNormAndQuant(curM, rstdOffset, xOffset, mxScaleOffset);
+            ComputeRmsNormAndQuant(curM, rstdOffset, xOffset, scaleOffset);
         }
 
         gammaInQueue_.FreeTensor(gammaLocal_);
@@ -207,7 +188,7 @@ public:
     }
 
     __aicore__ inline void ComputeRmsNormAndQuant(
-        int64_t curM, int64_t rstdOffset, int64_t xOffset, int64_t mxScaleOffset)
+        int64_t curM, int64_t rstdOffset, int64_t xOffset, int64_t scaleOffset)
     {
         LocalTensor<T_X> xLocal = xInQueue_.DeQue<T_X>();
         LocalTensor<float> rstdLocal = rstdOutQueue_.AllocTensor<float>();
@@ -226,7 +207,7 @@ public:
             DataCopyPad(rstdGm_[rstdOffset], rstdLocal, copyOutParamsRstd);
         }
 
-        LocalTensor<T_X> yLocal = yBuffer_.Get<T_X>();
+        LocalTensor<T_X> yLocal = normOutBuffer_.Get<T_X>();
         if (tilingData_->needPadN) {
             if (tilingData_->hasInputBeta) {
                 ComputeYWithPad<true>(xLocal, gammaLocal_, betaLocal_, rstdLocal, yLocal, curM);
@@ -244,19 +225,16 @@ public:
 #if (__NPU_ARCH__ == 3510)
         AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
 #endif
-
         if (tilingData_->roundMode == MODE_RINT) {
-            ComputeMxQuantAndOutput<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(yLocal, curM, xOffset, mxScaleOffset);
+            ComputeMxQuantAndOutput<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(yLocal, curM, xOffset, scaleOffset);
         } else if (tilingData_->roundMode == MODE_ROUND) {
-            ComputeMxQuantAndOutput<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(yLocal, curM, xOffset, mxScaleOffset);
+            ComputeMxQuantAndOutput<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(yLocal, curM, xOffset, scaleOffset);
         } else if (tilingData_->roundMode == MODE_FLOOR) {
-            ComputeMxQuantAndOutput<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(yLocal, curM, xOffset, mxScaleOffset);
+            ComputeMxQuantAndOutput<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(yLocal, curM, xOffset, scaleOffset);
         }
-
 #if (__NPU_ARCH__ == 3510)
         AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode_);
 #endif
-
         xInQueue_.FreeTensor(xLocal);
         rstdOutQueue_.FreeTensor(rstdLocal);
     }
@@ -566,6 +544,7 @@ public:
                 LoadTensorForDtypeT<T_X>(xLocalAddr, xRegLast, pregTailMask, xLastOffset);
                 Mul(yRegLast, xRegLast, RstdReg, pregTailMask);
                 LoadTensorForDtypeT<T_GAMMA>(gammaLocalUbAddr, gammaRegLast, pregTailMask, gammaLastOffset);
+                // 补pad 0
                 Mul<float, MaskMergeMode::ZEROING>(yRegLast, yRegLast, gammaRegLast, pregTailMask);
                 if constexpr (hasInputBeta) {
                     LoadTensorForDtypeT<T_GAMMA>(betaLocalUbAddr, betaRegLast, pregTailMask, gammaLastOffset);
@@ -680,8 +659,6 @@ public:
 
         yOutQueue_.EnQue(outLocal);
         mxScaleOutQueue_.EnQue(mxScaleLocal);
-
-        // 立即输出
         CopyOutScaleAndY(xOffset, scaleOutOffset, curM);
     }
 
@@ -690,20 +667,15 @@ public:
         LocalTensor<uint8_t> outLocal = yOutQueue_.DeQue<uint8_t>();
         DataCopyExtParams copyOutParamData = {0, 0, 0, 0, 0};
         copyOutParamData.blockCount = 1;
-        if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
-            copyOutParamData.blockLen = curM * tilingData_->numN / 2;
-        } else {
-            copyOutParamData.blockLen = curM * tilingData_->numN;
-        }
-
+        copyOutParamData.blockLen = curM * tilingData_->numN;
         copyOutParamData.srcStride = 0;
-        copyOutParamData.dstStride = 0; // tilingData_->numN - copyOutParamData.blockLen;
-
+        copyOutParamData.dstStride = 0;
+        int64_t yOffset = xOffset;
         if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
-            DataCopyPad<uint8_t, PaddingMode::Compact>(yGm_[xOffset / 2], outLocal, copyOutParamData);
-        } else {
-            DataCopyPad<uint8_t, PaddingMode::Compact>(yGm_[xOffset], outLocal, copyOutParamData);
+            yOffset = yOffset / 2;
+            copyOutParamData.blockLen = copyOutParamData.blockLen / 2;
         }
+        DataCopyPad<uint8_t, PaddingMode::Compact>(yGm_[yOffset], outLocal, copyOutParamData);
         yOutQueue_.FreeTensor(outLocal);
 
         LocalTensor<uint8_t> mxScaleLocal = mxScaleOutQueue_.DeQue<uint8_t>();
@@ -711,8 +683,7 @@ public:
         copyOutParamScale.blockCount = 1;
         copyOutParamScale.blockLen = curM * tilingData_->nMxblockNumAlignedTwo;
         copyOutParamScale.srcStride = 0;
-        copyOutParamScale.dstStride = 0; // tilingData_->nMxblockNumAlignedTwo - copyOutParamScale.blockLen;
-
+        copyOutParamScale.dstStride = 0;
         DataCopyPad<uint8_t, PaddingMode::Compact>(mxScaleGm_[scaleOutOffset], mxScaleLocal, copyOutParamScale);
         mxScaleOutQueue_.FreeTensor(mxScaleLocal);
     }
@@ -984,7 +955,7 @@ private:
 
     TBuf<QuePosition::VECCALC> xReduceTmpBuffer_;
     TBuf<QuePosition::VECCALC> xReduceOutBuffer_;
-    TBuf<QuePosition::VECCALC> yBuffer_; 
+    TBuf<QuePosition::VECCALC> normOutBuffer_;
 
     TBuf<QuePosition::VECCALC> maxExpBuffer_;
     TBuf<QuePosition::VECCALC> maxhalfScaleBuffer_;
