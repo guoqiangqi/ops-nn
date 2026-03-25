@@ -1305,7 +1305,6 @@ void Conv3dTilingEngine::GetNumBlocksRange()
     } else {
         NumBlocksFactorMix(shapeInfo_.batch, numBlocksRanges_.batchRange, numBlocksRanges_.aicNumRange);
     }
-    NumBlocksRangesFilter(shapeInfo_.batch, numBlocksRanges_.batchRange);
     // nRange
     uint32_t n0 = g_cubeMknMap.GetMKN(descInfo_.fMapDtype, MKN_N_IDX);
     CalcCommFactor(CeilDiv(shapeInfo_.coutOpt, n0), platformInfo_.aicoreNum, numBlocksRanges_.nRange);
@@ -1315,18 +1314,14 @@ void Conv3dTilingEngine::GetNumBlocksRange()
         uint64_t m1 = CeilDiv(shapeInfo_.ho * shapeInfo_.wo, m0);
         CalcCommFactor(m1, platformInfo_.aicoreNum, numBlocksRanges_.mRange);
         NumBlocksFactorMix(m1, numBlocksRanges_.mRange, numBlocksRanges_.aicNumRange);
-        NumBlocksRangesFilter(m1, numBlocksRanges_.mRange);
     } else {
         // hoRange
         CalcCommFactor(shapeInfo_.ho, platformInfo_.aicoreNum, numBlocksRanges_.mRange);
         NumBlocksFactorMix(shapeInfo_.ho, numBlocksRanges_.mRange, numBlocksRanges_.aicNumRange);
-        NumBlocksRangesFilter(shapeInfo_.ho, numBlocksRanges_.mRange);
     }
     // doRange
     CalcCommFactor(shapeInfo_.dOut, platformInfo_.aicoreNum, numBlocksRanges_.doRange);
     NumBlocksFactorMix(shapeInfo_.dOut, numBlocksRanges_.doRange, numBlocksRanges_.aicNumRange);
-    // filter the d-axis aicore partitioning range to avoid unused idle-core scenarios in its candidate values
-    NumBlocksRangesFilter(shapeInfo_.dOut, numBlocksRanges_.doRange);
     // groupRange
     if (attrInfo_.groups == 1) {
         GetNumBlocksRangeforGroupRange(numBlocksRanges_.groupRange);
@@ -1683,21 +1678,6 @@ void Conv3dTilingEngine::NumBlocksFactorMix(uint32_t orgDim, std::vector<uint32_
     std::set<uint32_t>tmpRanges(inputRange.begin(), inputRange.end());
     tmpRanges.insert(tmpSelectMixRange.begin(), tmpSelectMixRange.end());
     inputRange.assign(tmpRanges.begin(), tmpRanges.end());
-}
-
-void Conv3dTilingEngine::NumBlocksRangesFilter(uint32_t orgDim, std::vector<uint32_t>& inputRange) const
-{
-    std::vector<uint32_t> tmpSelectRange;
-    for (auto numBlocks : inputRange) {
-        uint32_t elemPerCore = CeilDiv(orgDim, numBlocks);
-        uint32_t realNumBlocks = CeilDiv(orgDim, elemPerCore);
-        if (numBlocks == realNumBlocks) {
-            tmpSelectRange.emplace_back(numBlocks);
-        }
-    }
-    if (!tmpSelectRange.empty()) {
-        inputRange.assign(tmpSelectRange.begin(), tmpSelectRange.end());
-    }
 }
 
 void Conv3dTilingEngine::GetNumBlocksRangeforGroupRange(std::vector<uint32_t> &groupRange) const
