@@ -660,6 +660,9 @@ size_t ScatterElementsV2Tiling::CalculateWorkspaceSize() {
     }
     OP_LOGD(tilingContext, "sizeOfVar: %d.", sizeOfVar);
 
+    // 初始化scatter elements cache所用的两块workspace
+    libApiworkspaceSize += 2048 * 2 * sizeof(int32_t);
+
     if (batchSize == 1 && realDim == 1) { // 首轴需要转置
         auto targetParts = indicesDim1 / usedCoreNum;
         targetParts = targetParts > 0 ? targetParts : 1;
