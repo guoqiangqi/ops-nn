@@ -208,11 +208,11 @@ using AscendC::fp8_e8m0_t;
 using ProblemShape = AscendC::Std::tuple<uint64_t, uint64_t, uint64_t>;          // m, n, k
 using TileShapeL1 = AscendC::Std::tuple<uint32_t, uint32_t, uint32_t, uint32_t>; // m, n, ka, kb
 using TileShapeL0 = AscendC::Std::tuple<uint32_t, uint32_t, uint32_t>;           // m, n, k
-using LayoutA = decltype(AscendC::Te::MakeNDLayout<DTYPE_X1>(0, 0));
-using LayoutC = decltype(AscendC::Te::MakeNDLayout<DTYPE_Y>(0, 0));
+using LayoutA = decltype(AscendC::Te::MakeNDLayout<DTYPE_X1>(0UL, 0UL));
+using LayoutC = decltype(AscendC::Te::MakeNDLayout<DTYPE_Y>(0UL, 0UL));
 using LayoutBias = AscendC::Layout<AscendC::Std::tuple<uint64_t>, AscendC::Std::tuple<Cmct::Gemm::_1>>;
-using LayoutScaleA = decltype(AscendC::Te::MakeScaleANDLayout<fp8_e8m0_t>(0, 2));
-using LayoutScaleB = decltype(AscendC::Te::MakeScaleBDNLayout<fp8_e8m0_t>(2, 0));
+using LayoutScaleA = decltype(AscendC::Te::MakeScaleANDLayout<fp8_e8m0_t>(0UL, 2UL));
+using LayoutScaleB = decltype(AscendC::Te::MakeScaleBDNLayout<fp8_e8m0_t>(2UL, 0UL));
 using AType = Cmct::Gemm::GemmType<DTYPE_X1, LayoutA>;
 using CType = Cmct::Gemm::GemmType<DTYPE_Y, LayoutC>;
 using BiasType = Cmct::Gemm::GemmType<DTYPE_Y, LayoutBias>;
