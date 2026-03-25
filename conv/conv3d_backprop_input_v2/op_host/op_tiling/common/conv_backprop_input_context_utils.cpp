@@ -941,7 +941,7 @@ static bool CalPads(gert::TilingContext *context, Conv3dBpInputV2RunInfo &runInf
 
 static int32_t CalFmapH(gert::TilingContext *context, const Conv3dBpInputV2RunInfo &runInfoV2, const OtherParams& otherParams)
 {
-    constexpr uint32_t MAX_BASE_MN = 1024;
+    uint32_t minBaseM = 1024;
 
     int32_t dedx_w = otherParams.c_shape.w;
     OP_CHECK_IF(dedx_w == 0, OP_LOGE(context, "dedx_w is 0"), return 0);
@@ -950,10 +950,10 @@ static int32_t CalFmapH(gert::TilingContext *context, const Conv3dBpInputV2RunIn
     constexpr int32_t FMAP_H_NUM = 2;
     int32_t hiCal;
 
-    if (MAX_BASE_MN % dedx_w == 0 || dedx_w % MAX_BASE_MN == 0) {
-        hiCal = Ops::Base::CeilDiv(MAX_BASE_MN, dedx_w);
-    } else if (MAX_BASE_MN > dedx_w) {
-        hiCal = MAX_BASE_MN / dedx_w + FMAP_H_NUM;
+    if (minBaseM % dedx_w == 0 || dedx_w % minBaseM == 0) {
+        hiCal = Ops::Base::CeilDiv(minBaseM, dedx_w);
+    } else if (minBaseM > dedx_w) {
+        hiCal = minBaseM / dedx_w + FMAP_H_NUM;
     } else {
         hiCal = FMAP_H_NUM;
     }
@@ -966,7 +966,7 @@ static int32_t CalFmapH(gert::TilingContext *context, const Conv3dBpInputV2RunIn
 
 static bool IsNeedTilingHkWk(gert::TilingContext *context, const Conv3dBpInputV2RunInfo &runInfoV2, const OtherParams& otherParams)
 {
-    constexpr int32_t BLOCK_CUBE = 16;
+    uint32_t minBaseN = 16;
     uint32_t dtypeByteL0a_ = runInfoV2.a_dtype_bytes;
     uint32_t dtypeByteL0b_ = runInfoV2.b_dtype_bytes;
     uint32_t blockSize_ = BYTE_BLOCK / dtypeByteL0b_;
@@ -983,7 +983,7 @@ static bool IsNeedTilingHkWk(gert::TilingContext *context, const Conv3dBpInputV2
     uint64_t minA1Size = static_cast<uint64_t>(dtypeByteL0a_) * curHo *
         otherParams.a_shape.w * runInfoV2.stride_w * blockSize_;
     uint64_t lenHkWkC0 = otherParams.b_shape.h * otherParams.b_shape.w * blockSize_;
-    uint64_t minB1Size = static_cast<uint64_t>(dtypeByteL0b_) * lenHkWkC0 * BLOCK_CUBE;
+    uint64_t minB1Size = static_cast<uint64_t>(dtypeByteL0b_) * lenHkWkC0 * minBaseN;
 
     if ((minA1Size + minB1Size) <= l1_size &&
         runInfoV2.backprop_pad_l <= PAD_DIM_UP && bpPadRight <= PAD_DIM_UP &&
