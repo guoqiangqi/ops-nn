@@ -58,10 +58,10 @@ private:
     // 4. kSegment = CoutThreshold * hkWkK0
     void CalcKSegment();
 
-    // splitKCoutMode_: K轴Cout方向的分段模式
+    // splitKMode_: K轴Cout方向的分段模式
     // 0 - 不分段（CoutSegmentCount <= 1）
     // 1 - 分段（CoutSegmentCount > 1）
-    uint8_t splitKCoutMode_ = 0;
+    bool splitKMode_ = false;
 };
 
 } // namespace Conv

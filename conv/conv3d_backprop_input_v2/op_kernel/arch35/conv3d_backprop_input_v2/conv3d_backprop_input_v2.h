@@ -48,6 +48,7 @@ __aicore__ inline constexpr Convolution3DBackprop::CubeFormat GetFormat(int form
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
         typename biasType, int biasFormat,
         uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
+        bool splitKMode = false,
         uint8_t b1Condition = TPL_GM_TO_L1,
         bool enableC04Flag = false>
 class Conv3dDx {

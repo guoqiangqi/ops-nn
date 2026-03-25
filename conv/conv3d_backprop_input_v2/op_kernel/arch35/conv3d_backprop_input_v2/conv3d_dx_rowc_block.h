@@ -31,10 +31,11 @@ static constexpr uint16_t SYNC_AIV_AIC_DET_FLAG = 6;
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
     typename biasType, int biasFormat,
     uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
+    bool splitKMode = false,
     uint8_t b1Condition = TPL_GM_TO_L1,
     bool enableC04Flag = false>
 class Conv3dDxOswBlock : public Conv3dDx<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat,
-    b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag> {
+    b2Condition, kernelSplitMode, groupMode, splitKMode, b1Condition, enableC04Flag> {
 public:
     __aicore__ inline Conv3dDxOswBlock() {};
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,

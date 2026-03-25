@@ -71,14 +71,14 @@ void Conv3DDXV2InnerProductSplitKTiling::CalcKSegment()
     // 计算公式: kSegment = CoutThreshold * HkWkK0
     tilingRunInfo_.kSegment = static_cast<uint64_t>(coutThreshold) * hkWkK0;
 
-    // splitKCoutMode_ = 0: 不分段（当CoutSegmentCount <= 1时）
-    // splitKCoutMode_ = 1: 分段（当CoutSegmentCount > 1时）
-    splitKCoutMode_ = (coutSegmentCount > 1) ? 1 : 0;
-    tilingRunInfo_.enableSplitK = (splitKCoutMode_ == 1);
+    // splitKMode = 0: 不分段（当CoutSegmentCount <= 1时）
+    // splitKMode = 1: 分段（当CoutSegmentCount > 1时）
+    splitKMode = (coutSegmentCount > 1) ? 1 : 0;
+    tilingRunInfo_.enableSplitK = splitKMode;
 
-    OP_LOGD(opName_, "Enable inner product split K tiling: kValue=%lu, kSegment=%lu, splitKCoutMode_=%u, "
+    OP_LOGD(opName_, "Enable inner product split K tiling: kValue=%lu, kSegment=%lu, splitKMode=%u, "
             "hkWkK0=%lu, coutThreshold=%u, coutSegmentCount=%u, dedy_cout1_g=%d",
-            tilingRunInfo_.kValue, tilingRunInfo_.kSegment, splitKCoutMode_,
+            tilingRunInfo_.kValue, tilingRunInfo_.kSegment, splitKMode,
             hkWkK0, coutThreshold, coutSegmentCount, runInfo_.dedy_cout1_g);
 }
 
@@ -215,15 +215,15 @@ void Conv3DDXV2InnerProductSplitKTiling::AdjustBaseMNK(
 uint64_t Conv3DDXV2InnerProductSplitKTiling::GetTilingKey() const
 {
     // TilingKey用于区分不同的tiling策略组合
-    // splitKCoutMode_: 0-不分段，1-分段
-    // 不同的splitKCoutMode_会对应不同的kernel实现逻辑
+    // splitKMode: 0-不分段，1-分段
+    // 不同的splitKMode会对应不同的kernel实现逻辑
     const uint64_t tilingKey = GET_TPL_TILING_KEY(
         loadB2Condition_,
         groupConvMode_,
         true,
         loadB1Condition_,
-        splitKCoutMode_,);
-    OP_LOGD(context_->GetNodeName(), "loadB2Condition_, splitKCoutMode_ is: [%u, %u]", loadB2Condition_, splitKCoutMode_);
+        splitKMode_);
+    OP_LOGD(context_->GetNodeName(), "loadB2Condition_, splitKMode is: [%u, %u]", loadB2Condition_, splitKMode);
     return tilingKey;
 }
 
