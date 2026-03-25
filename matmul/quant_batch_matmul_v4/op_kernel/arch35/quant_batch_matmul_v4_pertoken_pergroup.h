@@ -64,8 +64,8 @@ public:
             SetFlag<HardEvent::V_MTE2>(eX2Scale_);
             SetFlag<HardEvent::V_MTE2>(eX2Offset_);
             SetFlag<HardEvent::V_MTE2>(eX1Scale_);
-            CrossCoreSetFlag<2, PIPE_MTE2>(V2C_PING_FLAG);
-            CrossCoreSetFlag<2, PIPE_MTE2>(V2C_PONG_FLAG);
+            CrossCoreSetFlag<CV_SYNC_FLAG, PIPE_MTE2>(V2C_PING_FLAG);
+            CrossCoreSetFlag<CV_SYNC_FLAG, PIPE_MTE2>(V2C_PONG_FLAG);
         }
         // 首块计算，兼容无L2cache切分场景，减少scalar计算
         // 反向flag
@@ -161,7 +161,7 @@ public:
             X1Half = ubBuf_.Get<float>()[offset].ReinterpretCast<half>();
             offset += ubCalcM_ * groupSizeK_ >> 1;
             X1RowSum = ubBuf_.Get<float>()[offset];
-            offset += CeilAlign(maxAivM_, 8);
+            offset += CeilAlign(maxAivM_, ALIGN_UNIT_8);
             X1BCast = ubBuf_.Get<float>()[offset];
             offset += ubCalcM_ * ubCalcN_;
             X2Offset = ubBuf_.Get<float>()[offset];
@@ -174,6 +174,9 @@ public:
     };
 
 private:
+    // Continuous-process repeat stride: one hardware iteration covers 256B, with 32B granularity => 256 / 32 = 8.
+    static constexpr uint8_t CONTINUOUS_PROCESS_STRIDE = 8U;
+
     QBmmBlockOffset preload_offset_;
 
     TEventID eAL1_12_;
@@ -310,9 +313,10 @@ private:
         uint32_t dstShape_[] = {curAivM, curAivN};
         uint32_t srcShape_[] = {curAivM, 1};
         LocalTensor<uint8_t> sharedTmpBuffer = X1BCastMulX2Offset.ReinterpretCast<uint8_t>();
-        constexpr int32_t dim = 2;
-        constexpr int32_t axis = 1;
-        Broadcast<float, dim, axis, false>(X1BCast, X1RowSum, dstShape_, srcShape_, sharedTmpBuffer);
+        constexpr int32_t BROADCAST_DIM = 2;
+        constexpr int32_t BROADCAST_AXIS = 1;
+        Broadcast<float, BROADCAST_DIM, BROADCAST_AXIS, false>(X1BCast, X1RowSum, dstShape_, srcShape_,
+            sharedTmpBuffer);
         PipeBarrier<PIPE_V>();
         int32_t resN = curAivN;
         uint8_t repeatStride = CeilDiv(curAivN, ALIGN_UNIT_8);
@@ -337,18 +341,16 @@ private:
 
     __aicore__ inline void DequantAndAccu(uint32_t curAivM, uint32_t curAivN, uint32_t kidx, uint32_t midx)
     {
-        uint8_t dstRepeatStride = 8UL;
+        uint8_t dstRepeatStride = CONTINUOUS_PROCESS_STRIDE;
         Cast<float, int32_t>(mmOutFp32, mmOut, RoundMode::CAST_NONE, curAivM * curAivN);
         PipeBarrier<PIPE_V>();
         X2OffsetProcess(curAivM, curAivN, kidx, midx);
-        uint8_t src0RepeatStride = 8UL;
-        uint8_t src1RepeatStride = 8UL;
+        uint8_t src0RepeatStride = CONTINUOUS_PROCESS_STRIDE;
+        uint8_t src1RepeatStride = CONTINUOUS_PROCESS_STRIDE;
         Sub<float, false>(
             mmOutFp32, mmOutFp32, X1BCastMulX2Offset, 0UL, FOLD4 * curAivM,
             {1, 1, 1, dstRepeatStride, src0RepeatStride, src1RepeatStride});
         PipeBarrier<PIPE_V>();
-        int32_t resN = curAivN;
-        uint8_t repeatStride = CeilDiv(curAivN, ALIGN_UNIT_8);
 
         if (midx == 0) {
             WaitFlag<HardEvent::MTE2_V>(eX2Scale_);
@@ -376,7 +378,7 @@ private:
     __aicore__ inline void CastCopyOut(uint32_t curAivM, uint32_t curAivN)
     {
         WaitFlag<HardEvent::MTE2_V>(eX1Scale_);
-        uint8_t dstRepeatStride = 8UL;
+        uint8_t dstRepeatStride = CONTINUOUS_PROCESS_STRIDE;
         Brcb(X1BrcbScale, X1Scale, CeilDiv(curAivM, ALIGN_UNIT_8), {1, dstRepeatStride});
         PipeBarrier<PIPE_V>();
         int32_t resN = curAivN;
@@ -500,12 +502,12 @@ private:
                     if (mUbLoopIdx == mloop - 1) {
                         SetFlag<HardEvent::V_MTE2>(eX2Scale_);
                         SetFlag<HardEvent::V_MTE2>(eX2Offset_);
-                        CrossCoreSetFlag<2, PIPE_MTE2>(V2C_PING_FLAG | wsPingFlag_);
+                        CrossCoreSetFlag<CV_SYNC_FLAG, PIPE_MTE2>(V2C_PING_FLAG | wsPingFlag_);
                     }
                 }
             } else {
                 CrossCoreWaitFlag(C2V_PING_FLAG | wsPingFlag_);
-                CrossCoreSetFlag<2, PIPE_MTE2>(V2C_PING_FLAG | wsPingFlag_);
+                CrossCoreSetFlag<CV_SYNC_FLAG, PIPE_MTE2>(V2C_PING_FLAG | wsPingFlag_);
             }
         }
         wsPingFlag_ = !wsPingFlag_;
