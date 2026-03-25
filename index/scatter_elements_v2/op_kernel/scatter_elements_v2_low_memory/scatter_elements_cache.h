@@ -41,14 +41,20 @@ public:
     __aicore__ inline ScatterElementsCacheOp() {}
 
     __aicore__ inline void Init(GlobalTensor<T>& x, GlobalTensor<U>& indices,
-                                GlobalTensor<T>& updates, LocalTensor<uint8_t>& allUbLocal) {
+                                GlobalTensor<T>& updates, LocalTensor<uint8_t>& allUbLocal, GM_ADDR workspace) {
         this->xGm = x;
         this->indicesGm = indices;
         this->updatesGm = updates;
+        this->workspace = workspace;
         // ub内存分配
         this->xLocalTensor = allUbLocal.ReinterpretCast<V>();
         this->indicesLocalTensor = allUbLocal[X_LOCAL_LENGTH * sizeof(V)].ReinterpretCast<U>();
         this->updatesLocalTensor = allUbLocal[X_LOCAL_LENGTH * sizeof(V) + INDICES_LOCAL_LENGTH * sizeof(int64_t)].ReinterpretCast<V>();
+        this->aggIndicesOffset = allUbLocal[X_LOCAL_LENGTH * sizeof(V) + INDICES_LOCAL_LENGTH * sizeof(int64_t) +
+                                            INDICES_LOCAL_LENGTH * sizeof(int32_t)].template ReinterpretCast<int32_t>();
+        this->aggUpdatesOffset = allUbLocal[X_LOCAL_LENGTH * sizeof(V) + INDICES_LOCAL_LENGTH * sizeof(int64_t) + 
+                                            INDICES_LOCAL_LENGTH * sizeof(int32_t) + AGG_INDICES_NUM * sizeof(int32_t)].template ReinterpretCast<uint32_t>();
+        
     }
 
     __aicore__ inline void SetXInfo(uint64_t xDim0, uint64_t xDim1) {
@@ -71,14 +77,41 @@ public:
     }
 
     __aicore__ inline void Process() {
+        if (this->indicesDim1 <= BLOCK_SIZE) {
+            this->ReadAggIndicesOffset();
+        }
         if constexpr (IsScalar) {
             this->ReadUpdatesValue();
+        } else {
+            if (this->indicesDim1 <= BLOCK_SIZE && this->updatesDim1 != this->indicesDim1) { // todo还有一些判断条件
+                this->ReadAggUpdatesOffset();
+            } 
         }
         this->GetCoreTasks();
         this->DoRowsScatterElements();
     }
 
 private:
+    __aicore__ inline void ReadAggIndicesOffset() {
+        GlobalTensor<int32_t> offsetGmTensor;
+        offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace));
+
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(AGG_INDICES_NUM * sizeof(int32_t)), 0, 0, 0};
+        DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
+        DataCopyPad(this->aggIndicesOffset, offsetGmTensor, copyParams, padParams);
+        PIPE_MTE2_S();
+    }
+
+    __aicore__ inline void ReadAggUpdatesOffset() {
+        GlobalTensor<uint32_t> offsetGmTensor;
+        offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ uint32_t*>(this->workspace + AGG_INDICES_NUM * sizeof(int32_t)));
+
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(AGG_INDICES_NUM * sizeof(uint32_t)), 0, 0, 0};
+        DataCopyPadExtParams<uint32_t> padParams{true, 0, 0, 0};
+        DataCopyPad(this->aggUpdatesOffset, offsetGmTensor, copyParams, padParams);
+        PIPE_MTE2_S();
+    }
+
     __aicore__ inline void ReadUpdatesValue() {
         LocalTensor<T> srcLocal = this->xLocalTensor.template ReinterpretCast<T>();
         LocalTensor<V> dstLocal = this->xLocalTensor[BLOCK_SIZE].template ReinterpretCast<V>();
@@ -391,22 +424,77 @@ private:
         }
     }
 
+    __aicore__ inline void AggregateIndices(uint64_t indicesStart, uint64_t aggRowNums) {
+        if constexpr(std::is_same<U, int32_t>::value) {
+            Add(this->indicesLocalTensor[indicesStart], this->indicesLocalTensor[indicesStart], this->aggIndicesOffset, aggRowNums * this->indicesDim1);
+        } else {
+            auto indicesLocalInt32 = this->indicesLocalTensor[indicesStart].template ReinterpretCast<int32_t>();
+            Cast(indicesLocalInt32, this->indicesLocalTensor[indicesStart], RoundMode::CAST_NONE, aggRowNums * this->indicesDim1);
+            PipeBarrier<PIPE_V>();
+            auto indicesLocalInt32Left = this->indicesLocalTensor[indicesStart + HALF_BYTE_ALIGNMENT * this->indicesDim1].template ReinterpretCast<int32_t>();
+            DataCopy(indicesLocalInt32Left, indicesLocalInt32, aggRowNums * this->indicesDim1);
+            PipeBarrier<PIPE_V>();
+            Add(indicesLocalInt32Left, indicesLocalInt32Left, this->aggIndicesOffset, aggRowNums * this->indicesDim1);
+            PipeBarrier<PIPE_V>();
+            Cast(this->indicesLocalTensor[indicesStart], indicesLocalInt32Left, RoundMode::CAST_NONE, aggRowNums * this->indicesDim1);
+        }
+        PIPE_V_S();
+    }
+
+    __aicore__ inline void ProcessAggRows(uint64_t rowNums, uint64_t xStartRow, uint64_t updatesStride) {
+        constexpr uint64_t aggRowNums = BLOCK_SIZE;
+        uint32_t aggTimes = rowNums / aggRowNums;
+        for (uint32_t i = 0; i < aggTimes; i++) {
+            uint64_t indicesStart = i * aggRowNums * this->indicesDim1;
+            this->AggregateIndices(indicesStart, aggRowNums);
+            
+            if constexpr (!IsScalar) {
+                if (this->indicesDim1 != this->updatesDim1) {
+                    uint64_t updatesStart = i * aggRowNums * updatesStride;
+                    Gather(this->updatesLocalTensor[updatesStart], this->updatesLocalTensor[updatesStart], this->aggUpdatesOffset, 0, aggRowNums * this->indicesDim1);
+                    PIPE_V_S();
+                }
+            }
+            this->DoScatterElementsOneByOne(indicesStart, aggRowNums * this->indicesDim1,
+                                            i * aggRowNums * updatesStride, (xStartRow + i * aggRowNums) * this->xDim1);
+        }
+        
+        uint32_t aggLeft = rowNums % aggRowNums;
+        for (uint64_t i = 0; i < aggLeft; i++) {
+            this->DoScatterElementsOneByOne((aggTimes * aggRowNums + i) * this->indicesDim1, this->indicesDim1,
+                                            (aggTimes * aggRowNums + i) * updatesStride, (xStartRow + aggTimes * aggRowNums + i) * this->xDim1);
+        }
+    }
+
+    __aicore__ inline void ProcessSimpleRows(uint64_t rowNums, uint64_t xStartRow, uint64_t updatesStride) {
+        for (uint64_t i = 0; i < rowNums; i++) {
+            this->DoScatterElementsOneByOne(i * this->indicesDim1, this->indicesDim1,
+                                            i * updatesStride, (xStartRow + i) * this->xDim1);
+        }
+    }
+
     __aicore__ inline void ScatterElementsRowsInUb(uint64_t rowNums, uint64_t rowMteMode, uint64_t xStartRow) {
         if (rowMteMode == 0 || rowMteMode == MTE_UPDATES_MODE) {
-            // indices updates one to one
-            for (uint64_t i = 0; i < rowNums; i++) {
-                DoScatterElementsOneByOne(i * this->indicesDim1, this->indicesDim1,
-                                          i * this->updatesDim1, (xStartRow + i) * this->xDim1);
+            if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value ||
+                          std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value) {
+                if (this->indicesDim1 <= BLOCK_SIZE) {
+                    this->ProcessAggRows(rowNums, xStartRow, this->updatesDim1);
+                    return;
+                }
             }
+            this->ProcessSimpleRows(rowNums, xStartRow, this->updatesDim1);
         } else if (rowMteMode == 1) {
-            // updates是循环搬运上来的，中间有气泡
             uint64_t aligned = BLOCK_SIZE / sizeof(T);
             uint64_t updatesUbSize = ((this->indicesDim1 + aligned - 1) / aligned) * aligned;
 
-            for (uint64_t i = 0; i < rowNums; i++) {
-                DoScatterElementsOneByOne(i * this->indicesDim1, this->indicesDim1,
-                                          i * updatesUbSize, (xStartRow + i) * this->xDim1);
+            if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value ||
+                          std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value) {
+                if (this->indicesDim1 <= BLOCK_SIZE) {
+                    this->ProcessAggRows(rowNums, xStartRow, updatesUbSize);
+                    return;
+                }
             }
+            this->ProcessSimpleRows(rowNums, xStartRow, updatesUbSize);
         }
     }
 
@@ -414,10 +502,13 @@ private:
     LocalTensor<U> indicesLocalTensor;
     LocalTensor<V> updatesLocalTensor;
     LocalTensor<V> xLocalTensor;
+    LocalTensor<int32_t> aggIndicesOffset;
+    LocalTensor<uint32_t> aggUpdatesOffset;
 
     GlobalTensor<U> indicesGm;
     GlobalTensor<T> updatesGm;
     GlobalTensor<T> xGm;
+    GM_ADDR workspace;
 
     int32_t coreNums = 0; // 传入的可用核数
     uint64_t xDim0 = 0; // x.shape[0]
