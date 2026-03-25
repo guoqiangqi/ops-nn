@@ -685,7 +685,6 @@ private:
 #include "../tile/copy_scale_l1_to_l0a.h"
 #include "../tile/copy_scale_l1_to_l0b.h"
 #include "../tile/copy_scale_gm_to_l1.h"
-#include "../tile/copy_l0c_to_gm.h"
 
 namespace Cmct::Gemm::Block {
 using AscendC::BLOCK_CUBE;
@@ -876,7 +875,8 @@ public:
         }
         SetFlag<HardEvent::M_FIX>(0);
         WaitFlag<HardEvent::M_FIX>(0);
-        AscendC::Te::Copy(AscendC::Te::CopyAtom<AscendC::Te::CopyTraits<AscendC::Te::CopyL0C2GM, AscendC::Te::MxFixpipeTrait>>{}, tensorC, tensorL0C, FIXP_QUANT_SCALAR_VALUE);
+        auto CopyL0C2GM = AscendC::Te::MakeCopy(AscendC::Te::CopyL0C2GM{});
+        AscendC::Te::Copy(CopyL0C2GM, tensorC, tensorL0C, FIXP_QUANT_SCALAR_VALUE, AscendC::Te::FixpipeParams{3});
         SetFlag<HardEvent::FIX_M>(eventIdsFixToM_[madLoopIdx_ & 1]);
         PostUpdateParams();
     }
