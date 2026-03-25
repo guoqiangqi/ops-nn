@@ -301,15 +301,15 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
         OP_CHECK_IF(
             rstdDimNum != xShapeDimNum && rstdDimNum != xShapeDimNum - 1 && rstdDimNum != 1,
             OP_LOGE(
-                context_->GetNodeName(), "Output rstd rank[%zu] should be 1 or %zu, or %zu.", rstdDimNum,
+                context_->GetNodeName(), "Output rstd rank[%ld] should be 1 or %ld, or %ld.", rstdDimNum,
                 xShapeDimNum - 1, xShapeDimNum),
             return ge::GRAPH_FAILED);
         if (rstdDimNum == xShapeDimNum - 1 || rstdDimNum == xShapeDimNum) {
-            for (size_t i = 0; i < xShapeDimNum - 1; i++) {
+            for (int64_t i = 0; i < xShapeDimNum - 1; i++) {
                 OP_CHECK_IF(
                     rstdShape.GetDim(i) != xShape.GetDim(i),
                     OP_LOGE(
-                        context_->GetNodeName(), "Output rstd dim[%zu]=%ld should be equal to x dim[%zu]=%ld.", i,
+                        context_->GetNodeName(), "Output rstd dim[%ld]=%ld should be equal to x dim[%ld]=%ld.", i,
                         rstdShape.GetDim(i), i, xShape.GetDim(i)),
                     return ge::GRAPH_FAILED);
             }
@@ -317,7 +317,7 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
                 OP_CHECK_IF(
                     rstdShape.GetDim(xShapeDimNum - 1) != 1,
                     OP_LOGE(
-                        context_->GetNodeName(), "Output rstd dim[%zu]=%ld should be equal to 1.", xShapeDimNum - 1,
+                        context_->GetNodeName(), "Output rstd dim[%ld]=%ld should be equal to 1.", xShapeDimNum - 1,
                         rstdShape.GetDim(xShapeDimNum - 1)),
                     return ge::GRAPH_FAILED);
             }
@@ -334,11 +334,12 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
     auto mxscaleShapePtr = context_->GetOutputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, mxscaleShapePtr);
     auto mxscaleShape = mxscaleShapePtr->GetStorageShape();
+    int64_t mxscaleDimNum = mxscaleShape.GetDimNum();
     OP_CHECK_IF(
-        mxscaleShape.GetDimNum() != xShapeDimNum + 1,
+        mxscaleDimNum != xShapeDimNum + 1,
         OP_LOGE(
-            context_->GetNodeName(), "Output mxscale rank[%zu] should be equal to x rank[%zu] + 1.",
-            mxscaleShape.GetDimNum(), xShapeDimNum),
+            context_->GetNodeName(), "Output mxscale rank[%ld] should be equal to x rank[%ld] + 1.",
+            mxscaleDimNum, xShapeDimNum),
         return ge::GRAPH_FAILED);
 
     auto newScaleShape = xShape;

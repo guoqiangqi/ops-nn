@@ -60,23 +60,23 @@ public:
         mxScaleGm_.SetGlobalBuffer((__gm__ uint8_t*)mxScale);
 
         // rms norm
-        int64_t gammaAlignedSize = CeilAlign(tilingData_->numN * sizeof(T_GAMMA), UB_BLOCK_SIZE);
+        int64_t gammaAlignedSize = ops::CeilAlign(static_cast<int64_t>(tilingData_->numN * sizeof(T_GAMMA)), UB_BLOCK_SIZE);
         pipe_->InitBuffer(gammaInQueue_, 1, gammaAlignedSize);
         if (tilingData_->hasInputBeta) {
             pipe_->InitBuffer(betaInQueue_, 1, gammaAlignedSize);
         }
 
         int64_t xMxBlockAligned =
-            CeilAlign(tilingData_->mUbFactor * tilingData_->nMxblockAligned, UB_BLOCK_SIZE / sizeof(T_X));
+            ops::CeilAlign(tilingData_->mUbFactor * tilingData_->nMxblockAligned, static_cast<int64_t>(UB_BLOCK_SIZE / sizeof(T_X)));
         pipe_->InitBuffer(xInQueue_, DOUBLE_BUFFER, xMxBlockAligned * sizeof(T_X));
 
-        int64_t binAddVls = CeilDiv(tilingData_->binAddFoldPoint, VL_FP32);
-        int64_t binAddVlsAligned = CeilAlign(binAddVls, blockSizeB32);
+    int64_t binAddVls = ops::CeilDiv(tilingData_->binAddFoldPoint, static_cast<int64_t>(VL_FP32));
+        int64_t binAddVlsAligned = ops::CeilAlign(binAddVls, UB_BLOCK_SIZE_FP32);
         int64_t binAddTmpBufSize = tilingData_->mUbFactor * binAddVlsAligned * sizeof(float);
 
         pipe_->InitBuffer(xReduceTmpBuffer_, binAddTmpBufSize);
 
-        int64_t mUbFactorAlignedSize = CeilAlign(tilingData_->mUbFactor * sizeof(float), UB_BLOCK_SIZE);
+        int64_t mUbFactorAlignedSize = ops::CeilAlign(static_cast<int64_t>(tilingData_->mUbFactor * sizeof(float)), UB_BLOCK_SIZE);
         pipe_->InitBuffer(rstdOutQueue_, DOUBLE_BUFFER, mUbFactorAlignedSize);
         pipe_->InitBuffer(xReduceOutBuffer_, mUbFactorAlignedSize);
 
@@ -85,20 +85,20 @@ public:
         pipe_->InitBuffer(yBuffer_, yBufSize * sizeof(T_X));
 
         // dynamic mx quant
-        int64_t mUbFactorAlignedFour = CeilAlign(tilingData_->mUbFactor, DIGIT_FOUR);
+        int64_t mUbFactorAlignedFour = ops::CeilAlign(tilingData_->mUbFactor, DIGIT_FOUR);
         int64_t yOutBufSize;
         if constexpr (IsSame<T_Y, fp4x2_e2m1_t>::value || IsSame<T_Y, fp4x2_e1m2_t>::value) {
-            yOutBufSize = CeilAlign(
-                mUbFactorAlignedFour * tilingData_->nMxblockAligned / 2 * sizeof(uint8_t), UB_BLOCK_SIZE);
+            yOutBufSize = ops::CeilAlign(
+                static_cast<int64_t>(mUbFactorAlignedFour * tilingData_->nMxblockAligned / 2 * sizeof(uint8_t)), UB_BLOCK_SIZE);
         } else {
             yOutBufSize =
-                CeilAlign(mUbFactorAlignedFour * tilingData_->nMxblockAligned * sizeof(uint8_t), UB_BLOCK_SIZE);
+                ops::CeilAlign(static_cast<int64_t>(mUbFactorAlignedFour * tilingData_->nMxblockAligned * sizeof(uint8_t)), UB_BLOCK_SIZE);
         }
 
         pipe_->InitBuffer(yOutQueue_, DOUBLE_BUFFER, yOutBufSize);
 
         int64_t scaleBufSize =
-            CeilAlign(tilingData_->mUbFactor * tilingData_->nMxblockNumAlignedTwo * sizeof(T_X), UB_BLOCK_SIZE);
+            ops::CeilAlign(static_cast<int64_t>(tilingData_->mUbFactor * tilingData_->nMxblockNumAlignedTwo * sizeof(T_X)), UB_BLOCK_SIZE);
 
         if (tilingData_->needPadScale) {
             pipe_->InitBuffer(mxScaleOutTmpBuffer_, scaleBufSize);
@@ -109,7 +109,7 @@ public:
 
         if (tilingData_->needPadN) {
             int64_t yOutTmpBufSize =
-                CeilAlign(tilingData_->mUbFactor * tilingData_->nMxblockAligned * sizeof(uint8_t), UB_BLOCK_SIZE);
+                ops::CeilAlign(static_cast<int64_t>(tilingData_->mUbFactor * tilingData_->nMxblockAligned * sizeof(uint8_t)), UB_BLOCK_SIZE);
             pipe_->InitBuffer(yOutTmpBuffer_, yOutTmpBufSize);
         }
 
@@ -152,7 +152,7 @@ public:
         int64_t curM = tilingData_->mPerCore;
         curM = blockIdx_ < tilingData_->mTailCores ? (curM + 1) : curM;
 
-        int64_t curMLoop = CeilDiv(curM, tilingData_->mUbFactor);
+        int64_t curMLoop = ops::CeilDiv(curM, tilingData_->mUbFactor);
         int64_t mUbTail = curM - (curMLoop - 1) * tilingData_->mUbFactor;
 
         for (int64_t i = 0; i < curMLoop; i++) {
@@ -371,7 +371,7 @@ public:
         // first vcadd
         uint32_t firstVcaddNum = static_cast<uint32_t>((binAddFoldPoint + VL_FP32 - 1) / VL_FP32);
         uint32_t firstVcaddNumCeilAlign =
-            static_cast<uint32_t>((firstVcaddNum + blockSizeB32 - 1) / blockSizeB32 * blockSizeB32);
+            static_cast<uint32_t>((firstVcaddNum + UB_BLOCK_SIZE_FP32 - 1) / UB_BLOCK_SIZE_FP32 * UB_BLOCK_SIZE_FP32);
 
         // second flod
         // rstd cal
@@ -558,7 +558,7 @@ public:
         uint32_t vl_fp32 = static_cast<uint16_t>(VL_FP32);
         uint32_t nNum = static_cast<uint32_t>(tilingData_->numN);
         uint16_t mloops = static_cast<uint16_t>(curM);
-        uint16_t nloops = static_cast<uint16_t>(CeilDiv(nNum, VL_FP32));
+        uint16_t nloops = static_cast<uint16_t>(ops::CeilDiv(nNum, VL_FP32));
         uint32_t xInputStride = static_cast<uint32_t>(tilingData_->numN);
         __VEC_SCOPE__
         {
@@ -1305,7 +1305,7 @@ public:
             nNum = nNum / 2;
             inStride = inStride / 2;
         }
-        uint16_t nloops = static_cast<uint16_t>(CeilDiv(nNum, vl_b8));
+        uint16_t nloops = static_cast<uint16_t>(ops::CeilDiv(nNum, vl_b8));
         uint32_t remain = nNum - (nloops - 1) * vl_b8;
 
         __VEC_SCOPE__
@@ -1342,7 +1342,7 @@ public:
         uint16_t mloops = static_cast<uint16_t>(curM);
         uint32_t vl_b8 = static_cast<uint32_t>(VECTOR_LENGTH);
         uint32_t nNum = static_cast<uint32_t>(tilingData_->nMxblockNum);
-        uint16_t nloops = static_cast<uint16_t>(CeilDiv(nNum, vl_b8));
+        uint16_t nloops = static_cast<uint16_t>(ops::CeilDiv(nNum, vl_b8));
         uint32_t outStride = static_cast<uint32_t>(nNum + 1);
         uint32_t remain = nNum - (nloops - 1) * vl_b8;
 
