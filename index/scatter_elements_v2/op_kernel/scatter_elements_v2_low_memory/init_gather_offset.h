@@ -75,7 +75,7 @@ public:
                     Muls(offsetUbLocal, offsetUbLocal, (int32_t)(sizeof(T)), this->dimValue);
                 }
                 PIPE_V_S();
-                DataCopyExtParams dstCopyParams{static_cast<uint16_t>(1), static_cast<uint32_t>(this->dimValue * sizeof(T)), 0, 0, 0};
+                DataCopyExtParams dstCopyParams{static_cast<uint16_t>(1), static_cast<uint32_t>(this->dimValue * sizeof(int32_t)), 0, 0, 0};
                 DataCopyPad(this->offsetGmTensor[i * this->dimValue], offsetUbLocal, dstCopyParams);
                 PIPE_MTE3_S();
             }
