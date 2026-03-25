@@ -219,10 +219,10 @@ uint64_t Conv3DDXV2InnerProductSplitKTiling::GetTilingKey() const
     // 不同的splitKCoutMode_会对应不同的kernel实现逻辑
     const uint64_t tilingKey = GET_TPL_TILING_KEY(
         loadB2Condition_,
-        splitKCoutMode_,
         groupConvMode_,
         true,
-        loadB1Condition_);
+        loadB1Condition_,
+        splitKCoutMode_,);
     OP_LOGD(context_->GetNodeName(), "loadB2Condition_, splitKCoutMode_ is: [%u, %u]", loadB2Condition_, splitKCoutMode_);
     return tilingKey;
 }
