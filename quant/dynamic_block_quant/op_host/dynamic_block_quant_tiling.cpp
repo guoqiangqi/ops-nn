@@ -192,7 +192,7 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicBlockQ
             attrRoundMode),
         return ge::GRAPH_FAILED);
 
-    return CheckBlockSize(context, tilingParam);
+    return CheckBlockSizeAndDstTypeMax(context, tilingParam);
 }
 
 
