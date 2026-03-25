@@ -186,7 +186,7 @@ aclnnStatus aclnnConvRotQuantGetWorkspaceSize(
 {
     int64_t dstType = 2;
     OP_LOGD("Ly debug", "aclnnConvRotQuantGetWorkspaceSize");
-    // L2_DFX_PHASE_1(aclnnConvRotQuant, DFX_IN(x, rot, dstType), DFX_OUT(yOut, scaleOut));
+    L2_DFX_PHASE_1(aclnnConvRotQuant, DFX_IN(x, rot, dstType), DFX_OUT(yOut, scaleOut));
     OP_LOGD("Ly debug Test1.");
 
     // 固定写法，创建OpExecutor

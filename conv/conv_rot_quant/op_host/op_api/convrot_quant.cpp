@@ -35,7 +35,7 @@ std::tuple<aclTensor*, aclTensor*> ConvRotQuant(
     aclOpExecutor* executor)
 {
     OP_LOGD("Ly debug", "ConvRotQuant L2");
-    // L0_DFX(ConvRotQuant, x, rot, dstType);
+    L0_DFX(ConvRotQuant, x, rot, dstType);
 
     // 获取输入shape信息
     auto xShape = x->GetViewShape();
