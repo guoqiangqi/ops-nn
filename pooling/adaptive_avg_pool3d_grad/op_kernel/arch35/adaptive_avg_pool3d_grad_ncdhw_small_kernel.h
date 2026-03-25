@@ -78,8 +78,7 @@ public:
 
     __aicore__ inline void TransposeB16(LocalTensor<T> dst, LocalTensor<T> src, uint32_t rowNum, uint32_t colNum);
 
-    template <typename I>
-    __aicore__ inline void TransposeB32(LocalTensor<I> dst, LocalTensor<I> src, uint32_t rowNum, uint32_t colNum);
+    __aicore__ inline void TransposeB32(LocalTensor<T> dst, LocalTensor<T> src, uint32_t rowNum, uint32_t colNum);
 
 private:
     __aicore__ inline void CalcOutputRangeFromInputIndex(
@@ -490,7 +489,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInp
     Duplicate(dstLocal, (T)0, transQueBufferSize_ / sizeof(T));
 
     if constexpr (IsSameType<T, float>::value) {
-        this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
+        this->TransposeB32(dstLocal, srcLocal, rowNum, colNum);
     } else {
         this->TransposeB16(dstLocal, srcLocal, rowNum, colNum);
     }
@@ -820,7 +819,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransOut
     Duplicate(dstLocal, (T)0, transQueBufferSize_ / sizeof(T));
 
     if constexpr (IsSameType<T, float>::value) {
-        this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
+        this->TransposeB32(dstLocal, srcLocal, rowNum, colNum);
     } else {
         this->TransposeB16(dstLocal, srcLocal, rowNum, colNum);
     }
