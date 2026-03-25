@@ -184,27 +184,27 @@ static inline bool IsMicroScaling(const aclTensor *x1Scale, const aclTensor *x2S
            x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
 }
 
-struct GroupSizeMnk {
+struct GroupSizeMNK {
     uint64_t m = 0;
     uint64_t n = 0;
     uint64_t k = 0;
 };
 
-static inline GroupSizeMnk DecodeGroupSizeMnk(int64_t groupSize)
+static inline GroupSizeMNK DecodeGroupSizeMnk(int64_t groupSize)
 {
-    GroupSizeMnk groupSizeMnk;
+    GroupSizeMNK groupSizeMnk;
     groupSizeMnk.k = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
     groupSizeMnk.n = (static_cast<uint64_t>(groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
     groupSizeMnk.m = (static_cast<uint64_t>(groupSize) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
     return groupSizeMnk;
 }
 
-static inline int64_t EncodeGroupSizeMnk(const GroupSizeMnk &groupSizeMnk)
+static inline int64_t EncodeGroupSizeMnk(const GroupSizeMNK &groupSizeMnk)
 {
     return static_cast<int64_t>((groupSizeMnk.m << GROUP_M_OFFSET) | (groupSizeMnk.n << GROUP_N_OFFSET) | groupSizeMnk.k);
 }
 
-static inline bool CheckMxGroupSize(int64_t groupSize, const GroupSizeMnk &groupSizeMnk)
+static inline bool CheckMxGroupSize(int64_t groupSize, const GroupSizeMNK &groupSizeMnk)
 {
     if (groupSizeMnk.k != static_cast<uint64_t>(PERGROUP_GROUP_SIZE) ||
         groupSizeMnk.m != 1ULL || groupSizeMnk.n != 1ULL) {
@@ -218,7 +218,7 @@ group_sizes is [%lu, %lu, %lu]).",
     return true;
 }
 
-static inline bool CheckA4W4PergroupNonSymmetricGroupSize(const GroupSizeMnk &groupSizeMnk)
+static inline bool CheckA4W4PergroupNonSymmetricGroupSize(const GroupSizeMNK &groupSizeMnk)
 {
     if (groupSizeMnk.k != static_cast<uint64_t>(PERGROUP_GROUPSIZEK_SIZE)) {
         OP_LOGE(
@@ -231,7 +231,7 @@ static inline bool CheckA4W4PergroupNonSymmetricGroupSize(const GroupSizeMnk &gr
     return true;
 }
 
-static inline bool CheckPerblockGroupSize(const GroupSizeMnk &groupSizeMnk)
+static inline bool CheckPerblockGroupSize(const GroupSizeMNK &groupSizeMnk)
 {
     if (groupSizeMnk.k != PERBLOCK_BLOCK_SIZE) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
@@ -974,7 +974,7 @@ bool QuantMatmulChecker::CheckGroupSize() const
     if (npuArch_ != NpuArch::DAV_3510) {
         return true;
     }
-    const GroupSizeMnk groupSizeMnk = DecodeGroupSizeMnk(groupSize_);
+    const GroupSizeMNK groupSizeMnk = DecodeGroupSizeMnk(groupSize_);
     if (IsA4W4PergroupNonSymmetric(groupSizeMnk.k)) {
         CHECK_RET(CheckA4W4PergroupNonSymmetricGroupSize(groupSizeMnk), false);
     } else if (IsMicroScaling(x1Scale_, x2Scale_)) {

@@ -18,7 +18,7 @@
 
 #include "lib/matmul_intf.h"
 #include "quant_batch_matmul_v4_constant.h"
-#include "quant_batch_matmul_v4_arch35_tiling_data.h"
+#include "quant_batch_matmul_v4_tiling_data_apt.h"
 #include "quant_batch_matmul_v4_vf.h"
 
 using AscendC::BLOCK_CUBE;
@@ -365,7 +365,7 @@ protected:
 enum class IterateOrder : uint32_t { ORDER_M = 0, ORDER_N, UNDEF };
 
 /*
- *  功能：在 per-channel、per-group 场景下，获取 vecScaleLen 的值
+ *  功能：在 per-channel、per-group 场景下，获取 vecScaleLen 的�?
  */
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
           bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
@@ -379,7 +379,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             vecScaleLen = tiling_->BL1Pingpong * tiling_->nBubSize *
                           CeilAlign(CeilDiv(tiling_->kBubSize, tiling_->groupSize), ONE_BLK_SIZE) * sizeof(scaleType);
         } else {
-            // 申请 bL1BufNum * groupNumBub * nBubSize 大小的空间
+            // 申请 bL1BufNum * groupNumBub * nBubSize 大小的空�?
             vecScaleLen = tiling_->BL1Pingpong * CeilDiv(tiling_->kBubSize, tiling_->groupSize) * tiling_->nBubSize *
                           sizeof(scaleType);
         }
@@ -391,7 +391,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 /*
- *  功能：申请各输入的 global buffer，A 矩阵与 B 矩阵在 L1 上的空间，B 矩阵、scale、offset 在 UB 上的空间
+ *  功能：申请各输入�?global buffer，A 矩阵�?B 矩阵�?L1 上的空间，B 矩阵、scale、offset �?UB 上的空间
  */
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
           bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
@@ -413,7 +413,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     addGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ xType*>(x2_offset));
     quantScaleGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(y_scale));
 
-    // 申请 L1 Buffer 以及 B 矩阵在 UB 上的输入与输出 buffer 空间
+    // 申请 L1 Buffer 以及 B 矩阵�?UB 上的输入与输�?buffer 空间
     if constexpr(antiQuantType == QuantType::MX) {
         pipe_->InitBuffer(l1Tbuf_, L1_BUFFER_SIZE);
     } else {
@@ -461,7 +461,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
         }
     }
 
-    // 申请 scale 和 offset 在 UB 上的 buffer 空间
+    // 申请 scale �?offset �?UB 上的 buffer 空间
     if constexpr (antiQuantType == QuantType::PER_TENSOR) {
         scaleValue_ = x2ScaleGlobal_.GetValue(0);
         if constexpr (hasAntiQuantOffset) {
@@ -484,7 +484,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     kAl1Factor_ = CeilDiv(maxKL1, kBL1Size_);
     kBl1Factor_ = CeilDiv(maxKL1, kAL1Size_);
     scaleAFactor_ = tiling_->matmulTiling.mxTypePara & 0xff;
-    scaleBFactor_ = (tiling_->matmulTiling.mxTypePara >> 8) & 0xff; // 高8位表示scaleBFactor_
+    scaleBFactor_ = (tiling_->matmulTiling.mxTypePara >> 8) & 0xff; // �?位表示scaleBFactor_
 
     mAL1Size_ = tiling_->matmulTiling.stepM * tiling_->matmulTiling.baseM;
     nBL1Size_ = tiling_->matmulTiling.stepN * tiling_->matmulTiling.baseN;
@@ -497,10 +497,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     uint64_t singleN;
     // singleN按c0对齐
     if constexpr (weightNz && !bTrans) {
-        // weightNz非转置 shape为(n1, k1, k0, n0) n0 = 32B/sizeof(A8) = 32
+        // weightNz非转�?shape�?n1, k1, k0, n0) n0 = 32B/sizeof(A8) = 32
         singleN = CeilAlign(CeilDiv(tiling_->nSize, tiling_->cubeNumBlocksN), C0_SIZE_B8);
     } else {
-        // 其它转置场景 shape为(k1, n1, n0, k0) n0为固定值16
+        // 其它转置场景 shape�?k1, n1, n0, k0) n0为固定�?6
         singleN = CeilAlign(CeilDiv(tiling_->nSize, tiling_->cubeNumBlocksN), BLOCK_CUBE);
     }
 
@@ -509,8 +509,8 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     int64_t mTailCoreSize_ = tiling_->mSize - (tiling_->cubeNumBlocksM - 1) * singleM;  // 尾核 m 大小
     int64_t nTailCoreSize_ = tiling_->nSize - (tiling_->cubeNumBlocksN - 1) * singleN;  // 尾核 n 大小
 
-    mSingleCoreSize_ = mDimIdx_ == tiling_->cubeNumBlocksM - 1 ? mTailCoreSize_ : singleM;  // 单核内 m 方向大小
-    nSingleCoreSize_ = nDimIdx_ == tiling_->cubeNumBlocksN - 1 ? nTailCoreSize_ : singleN;  // 单核内 n 方向大小
+    mSingleCoreSize_ = mDimIdx_ == tiling_->cubeNumBlocksM - 1 ? mTailCoreSize_ : singleM;  // 单核�?m 方向大小
+    nSingleCoreSize_ = nDimIdx_ == tiling_->cubeNumBlocksN - 1 ? nTailCoreSize_ : singleN;  // 单核�?n 方向大小
 
     tailL1M_ = mSingleCoreSize_ % mAL1Size_;  // 单核内l1上m方向尾块
     if (tailL1M_ == 0) {
@@ -534,8 +534,8 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 {
     InitL1Params();
 
-    mIter_ = CeilDiv(mSingleCoreSize_, tiling_->matmulTiling.baseM);  // 单核内一共有basem块数量
-    nIter_ = CeilDiv(nSingleCoreSize_, tiling_->matmulTiling.baseN);  // 单核内一共有basen块数量
+    mIter_ = CeilDiv(mSingleCoreSize_, tiling_->matmulTiling.baseM);  // 单核内一共有basem块数�?
+    nIter_ = CeilDiv(nSingleCoreSize_, tiling_->matmulTiling.baseN);  // 单核内一共有basen块数�?
     biasPingPong_ = Min(nIter_, DOUBLE_BUFFER);
 
     tailM_ = mSingleCoreSize_ % tiling_->matmulTiling.baseM;  // 单核内l0上m方向尾块
@@ -561,7 +561,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     DataCopyExtParams intriParams;
     intriParams.dstStride = 0;
     DataCopyPadExtParams<wType> padParams;
-    int64_t gmOffset;  // GM 上 B 矩阵的地址偏移（以元素个数为单位）
+    int64_t gmOffset;  // GM �?B 矩阵的地址偏移（以元素个数为单位）
     if constexpr (bTrans) {
         if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {
             if constexpr (weightNz && (antiQuantType == QuantType::MX)) { // MXA8W4, NZ,(k1,n1,n0,k0)
@@ -581,7 +581,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "not support yet"); });
 #endif
         }
-    } else {  // B 矩阵非转置
+    } else {  // B 矩阵非转�?
         intriParams.blockCount = bubNLen / C0_SIZE_B8;     // n1
         intriParams.blockLen = bubKLen * BLOCK_CUBE;  // k1 * k0 * n0
         int64_t kAlignSize = CeilAlign(tiling_->kSize, BLOCK_CUBE);
@@ -589,7 +589,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
         gmOffset = (bubNOffset * kAlignSize + bubKOffset * C0_SIZE_B8);
     }
 
-    // UB 上存储反量化前 B 矩阵的空间的地址偏移（以元素个数为单位）
+    // UB 上存储反量化�?B 矩阵的空间的地址偏移（以元素个数为单位）
     uint64_t weightInOffset;
     if constexpr (IsSameType<wType, int8_t>::value) {
         weightInOffset = ubBufIdx_ * (vecWeightInLen_ / vecPingpong_);
@@ -615,8 +615,8 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     intriParams.dstStride = 0;
     DataCopyPadExtParams<scaleType> padParams;
     DataCopyPadExtParams<xType> padParamsOffset;
-    int64_t gmOffset;  // GM 上 scale 和 offset 的地址偏移（以元素个数为单位）
-    int64_t ubOffset;  // UB 上 scale 和 offset 的地址偏移（以元素个数为单位）
+    int64_t gmOffset;  // GM �?scale �?offset 的地址偏移（以元素个数为单位）
+    int64_t ubOffset;  // UB �?scale �?offset 的地址偏移（以元素个数为单位）
 
     if constexpr (bTrans) {
         if constexpr (antiQuantType == QuantType::PER_GROUP) {
@@ -627,7 +627,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             gmOffset = bubNOffset * totalGroupNum + (bubKOffset / tiling_->groupSize);
             ubOffset = ubBufIdx_ * (vecScaleOffsetLen_ / sizeof(scaleType) / tiling_->BL1Pingpong);
         }
-    } else {  // B 矩阵非转置
+    } else {  // B 矩阵非转�?
         intriParams.blockLen = bubNLen * sizeof(scaleType);
         intriParams.srcStride = (tiling_->nSize - bubNLen) * sizeof(scaleType);
         if constexpr (antiQuantType == QuantType::PER_GROUP) {
@@ -688,8 +688,8 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                                       scaleType, weightNz>::AntiQuantComputeKNGroupNz(
                                     int32_t bubKOffset, int32_t bubNLen, int32_t bubKLen)
 {
-    // 处理一块 (kBub, nBub), 数据格式为 (nBub1, kBub1, kBub0, nBub0)
-    // 每次处理 256 个数，按照 256 个数 (256B) 输出, 对于每个 256B, 间隔 1024B 存放, 避免 bank 冲突
+    // 处理一�?(kBub, nBub), 数据格式�?(nBub1, kBub1, kBub0, nBub0)
+    // 每次处理 256 个数，按�?256 个数 (256B) 输出, 对于每个 256B, 间隔 1024B 存放, 避免 bank 冲突
     ParamsGroupKN<xType, wType, scaleType> params;
     params.scaleMaskBaseAddr = (__local_mem__ uint8_t*)scaleMaskUb_.GetPhyAddr();
     params.groupNumUb = bubKLen / tiling_->groupSize;
@@ -773,9 +773,9 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             }
         }
     } else {
-        // 一块 bubNLen * bubKLen一共有多少256B
+        // 一�?bubNLen * bubKLen一共有多少256B
         params.blockCount = bubNLen * bubKLen * sizeof(xType) / VECTOR_REG_WIDTH;
-        // 每256B跳1024B(4buffer) / 512B(2buffer)
+        // �?56B�?024B(4buffer) / 512B(2buffer)
         params.srcStride = (tiling_->BL1Pingpong - 1) * BLOCK_NUM_REG;
         params.dstStride = 0;  // dst地址连续
 
@@ -806,7 +806,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
         } else {
             // "only support transpose_weight=True in s8"
         }
-    } else {  // B 矩阵非转置
+    } else {  // B 矩阵非转�?
         if constexpr (IsSameType<wType, int8_t>::value) {
             params.blockLen = bubKLen;
             params.blockCount = CeilDiv(bubNLen, BLOCK_CUBE);
@@ -837,9 +837,9 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                     }
                 }
             } else {
-                // 一块 bubNLen * bubKLen一共有多少256B
+                // 一�?bubNLen * bubKLen一共有多少256B
                 params.blockCount = bubNLen * bubKLen * sizeof(xType) / VECTOR_REG_WIDTH;
-                // 每256B跳1024B(4buffer) / 512B(2buffer)
+                // �?56B�?024B(4buffer) / 512B(2buffer)
                 params.srcStride = (tiling_->BL1Pingpong - 1) * BLOCK_NUM_REG;
                 params.dstStride = 0;  // dst地址连续
 
@@ -984,7 +984,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                        Max(L1_BUFFER_HALF_SIZE / sizeof(xType), DOUBLE_BUFFER * bL1DataSize_ + aL1DataSize_) +
                    ((curBL1BufIdx & 0x2) > 1) * bL1DataSize_;
     }
-    // AIV-0 / AIV-1 上一块 UB buffer 对应于一块 BL1 buffer 的搬运与计算过程
+    // AIV-0 / AIV-1 上一�?UB buffer 对应于一�?BL1 buffer 的搬运与计算过程
     int32_t bubKLen = Min(vecKBL1Len_, tiling_->kBubSize);
     groupNumBub_ = GetVecGn(kBL1Offset, bubKLen);
     idx_ += 1;
@@ -1048,7 +1048,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 /*
- * 功能：该函数作用为通过每次移动一个 baseM 或 baseN，并更新当前L0和L1的index以及对应当前的使用大小（包含尾块）
+ * 功能：该函数作用为通过每次移动一�?baseM �?baseN，并更新当前L0和L1的index以及对应当前的使用大小（包含尾块�?
  */
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
           bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
@@ -1208,7 +1208,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             } else {
                 vecNBL1Len_ = Min(tiling_->nSize - nBL1Offset_, vecNBL1Len_);
             }
-        } else {  // 仅使用 AIV-0 核
+        } else {  // 仅使�?AIV-0 �?
 #ifdef __CCE_KT_TEST__
             ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "just use a single aiv core is not supported yet"); });
 #endif
@@ -1232,7 +1232,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             } else {
                 vecKBL1Len_ = Min(tiling_->kSize - kBL1Offset_, vecKBL1Len_);
             }
-        } else {  // 仅使用 AIV-0 核
+        } else {  // 仅使�?AIV-0 �?
 #ifdef __CCE_KT_TEST__
             ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "just use a single aiv core is not supported yet"); });
 #endif
@@ -1240,7 +1240,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     }
 }
 /*
- * 功能：从 UB 上获取一块 BL1 buffer 的数据
+ * 功能：从 UB 上获取一�?BL1 buffer 的数�?
  */
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
           bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
@@ -1254,17 +1254,17 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
         TwoVectorCoreSplit();
         VectorProcess();
     } else if (tiling_->BL1Pingpong == DOUBLE_BUFFER) {
-        // curBL1BufIdx_ == 0 && AscendC::GetSubBlockIdx() == 0 或者
-        // curBL1BufIdx_ == 1 && AscendC::GetSubBlockIdx() == 1 时进入 VectorProcess 函数
+        // curBL1BufIdx_ == 0 && AscendC::GetSubBlockIdx() == 0 或�?
+        // curBL1BufIdx_ == 1 && AscendC::GetSubBlockIdx() == 1 时进�?VectorProcess 函数
         if (curBL1BufIdx_ == AscendC::GetSubBlockIdx()) {
             VectorProcess();
         }
     } else if (tiling_->vecCoreParallel == 1) {
         if (AscendC::GetSubBlockIdx() == 1) {
             kBL1Offset_ += tiling_->kBubSize;
-            vecKBL1Len_ = Min(tiling_->kSize - kBL1Offset_, kBL1Size_);  // AIV-1 需要对应去搬运的 kBL1 大小
+            vecKBL1Len_ = Min(tiling_->kSize - kBL1Offset_, kBL1Size_);  // AIV-1 需要对应去搬运�?kBL1 大小
         } else {
-            vecKBL1Len_ = Min(tiling_->kSize - kBL1Offset_, tiling_->kBubSize);  // AIV-0 需要对应去搬运的 kBL1 大小
+            vecKBL1Len_ = Min(tiling_->kSize - kBL1Offset_, tiling_->kBubSize);  // AIV-0 需要对应去搬运�?kBL1 大小
         }
         VectorProcess();
     } else if (AscendC::GetSubBlockIdx() == 0) {
@@ -1295,7 +1295,7 @@ __aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
             curBL1BufIdx_ = (curBL1BufIdx_ + 1) % tiling_->BL1Pingpong;
         }
         // AL1
-        // k非全载时，每次跨kAl1Factor_前一拍做同步，考虑mk合轴后开db时kAL1可能存在尾块，因此在最后一次k循环也要加同步
+        // k非全载时，每次跨kAl1Factor_前一拍做同步，考虑mk合轴后开db时kAL1可能存在尾块，因此在最后一次k循环也要加同�?
         // AL1 k全载时，仅当完成一次n方向iter后做同步
         if ((kFactorIdx + 1) % kAl1Factor_ == 0 || (kFactorIdx + 1) == kSingleCoreIterNum_) {
             SetFlag<HardEvent::MTE1_MTE2>(eventIdsMte1ToMte2[curAL1BufIdx_]);
@@ -1474,9 +1474,9 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
         MicroAPI::Duplicate<int8_t, AscendC::MicroAPI::MaskMergeMode::ZEROING>(wdup2, DUP_CONFIG_2, preg);
         MicroAPI::Duplicate<int8_t, AscendC::MicroAPI::MaskMergeMode::ZEROING>(wdup3, DUP_CONFIG_4, preg);
         MicroAPI::Duplicate<uint8_t, AscendC::MicroAPI::MaskMergeMode::ZEROING>(wdup4, DUP_FLAG_80, preg);
-        // 一次处理一个N轴
+        // 一次处理一个N�?
         for (uint16_t outIdx = 0; outIdx < outExtend; ++outIdx) {
-            // 一次处理K轴512个element groupSize=32,需要加载16个Scale
+            // 一次处理K�?12个element groupSize=32,需要加�?6个Scale
             maskWeight0Tmp = maskB8Tail0;
             maskWeight1Tmp = maskB8Tail1;
             for (uint16_t repeatIdx = 0; repeatIdx < innerExtend; ++repeatIdx) {
@@ -1550,7 +1550,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
         MicroAPI::Duplicate<int8_t, AscendC::MicroAPI::MaskMergeMode::ZEROING>(wdup1, SHIFT_RIGHT_SIZE, preg);
         MicroAPI::Duplicate<int8_t, AscendC::MicroAPI::MaskMergeMode::ZEROING>(wdup2, andMask, preg);
 
-        // 一次处理一个N轴
+        // 一次处理一个N�?
         for (uint16_t repeatIdx = 0; repeatIdx < innerExtend; ++repeatIdx) {
             MicroAPI::AddrReg aregWeightB8In = MicroAPI::CreateAddrReg<uint8_t>(repeatIdx, innerSrcExtend);
             MicroAPI::AddrReg aregWeightB8Out = MicroAPI::CreateAddrReg<uint8_t>(repeatIdx, innerDstExtend);
@@ -1576,9 +1576,9 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                                                                                            int32_t bubNLen,
                                                                                            int32_t bubKLen)
 {
-    // 以下表征 offset 的变量单位均为元素个数
+    // 以下表征 offset 的变量单位均为元素个�?
     uint64_t weightOutUbOffset;
-    uint64_t weightInUbOffset;  // B矩阵反量化前数据类型为 INT4 时, 在 UB 上的存储格式仍是 INT8
+    uint64_t weightInUbOffset;  // B矩阵反量化前数据类型�?INT4 �? �?UB 上的存储格式仍是 INT8
     uint64_t scaleUbOffset;
     if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {  // A8W4
         if constexpr (weightNz) {
@@ -1636,3 +1636,5 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }  // namespace QuantBatchMatmulV4
 
 #endif  // QUANT_BATCH_MATMUL_V4_REG_BASE_COMMON_H
+
+

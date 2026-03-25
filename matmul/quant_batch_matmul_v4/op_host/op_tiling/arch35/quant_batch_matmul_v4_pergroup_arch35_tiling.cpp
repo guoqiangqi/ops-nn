@@ -317,6 +317,13 @@ bool QuantBatchMatmulV4PergroupArch35Tiling::CheckPergroupAttrs() const
             INT4_KG_QUANT_MODE, GROUP_SIZE_K, inputParams_.groupSizeK, inputParams_.groupSize);
         return false;
     }
+    if (inputParams_.transA != false ||  inputParams_.transB != true) {
+        OP_LOGD(
+            inputParams_.opName,
+            "In %s, only support transA=false and transB=true, but got transA=%s, transB=%s.",
+            INT4_KG_QUANT_MODE, inputParams_.transA ? "true" : "false", inputParams_.transB ? "true" : "false");
+        return false;
+    }
     return true;
 }
 

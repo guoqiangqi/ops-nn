@@ -17,7 +17,7 @@
 #define QUANT_BATCH_MATMUL_V4_PERCHANNEL_H
 
 #include "quant_batch_matmul_v4_reg_base_common.h"
-#include "quant_batch_matmul_v4_arch35_tiling_data.h"
+#include "quant_batch_matmul_v4_tiling_data_apt.h"
 
 using matmul::MatmulImpl;
 
@@ -77,14 +77,14 @@ __aicore__ inline void QuantBatchMatmulV4PerChannelKernel<
 
     if ASCEND_IS_AIC {
         if (this->tiling_->BL1Pingpong == this->QUADRUPLE_BUFFER) {
-            // L1 布局如下：
-            // 1) AL1 使能 4 buffer 时
+            // L1 布局如下�?
+            // 1) AL1 使能 4 buffer �?
             //    L1 (0~256KB):   BL1_P0 | BL1_P2 | AL1_P1 | AL1_P3
             //    L1 (257~512KB): BL1_P1 | BL1_P3 | AL1_P0 | AL1_P2
-            // 2) AL1 使能 2 buffer 时
+            // 2) AL1 使能 2 buffer �?
             //    L1 (0~256KB):   BL1_P0 | BL1_P2 | AL1_P1
             //    L1 (257~512KB): BL1_P1 | BL1_P3 | AL1_P0
-            // 3) AL1 使能 1 buffer 时
+            // 3) AL1 使能 1 buffer �?
             //    L1 (0~512KB):   BL1_P0 | BL1_P2 | AL1_P0 | BL1_P1 | BL1_P3
             int32_t bL1DataSizeTotal = this->DOUBLE_BUFFER * this->bL1DataSize_ * sizeof(xType);
             if (this->tiling_->AL1Pingpong == this->QUADRUPLE_BUFFER) {
@@ -111,7 +111,7 @@ __aicore__ inline void QuantBatchMatmulV4PerChannelKernel<
                 this->bL1LocalBuf3_ = AscendC::LocalTensor<xType>(TPosition::TSCM, this->Max(this->L1_BUFFER_HALF_SIZE, bL1DataSizeTotal + this->aL1DataSize_ * sizeof(xType)) + this->bL1DataSize_ * sizeof(xType), this->bL1DataSize_);
             }
         } else {
-            // BL1 为 single buffer 或 double buffer (未考虑 L1 bank 冲突)
+            // BL1 �?single buffer �?double buffer (未考虑 L1 bank 冲突)
             this->bL1LocalBuf0_ = AscendC::LocalTensor<xType>(TPosition::TSCM, 0, this->bL1DataSize_);
             if (this->tiling_->BL1Pingpong == this->DOUBLE_BUFFER) {
                 this->bL1LocalBuf1_ = AscendC::LocalTensor<xType>(TPosition::TSCM, this->bL1DataSize_ * sizeof(xType), this->bL1DataSize_);
@@ -199,14 +199,14 @@ QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans
         } else {
             this->aGmOffset_ += (kFactorIdx / this->kAl1Factor_) * this->tiling_->mSize;
         }
-        // CopyND2NZ 函数内部包含 SetFlag<MTE2_MTE1> / WaitFlag<MTE2_MTE1> 等同步指令
+        // CopyND2NZ 函数内部包含 SetFlag<MTE2_MTE1> / WaitFlag<MTE2_MTE1> 等同步指�?
         CopyND2NZ(this->curAL1BufIdx_);
     }
 }
 
 /*
- * 该函数作用为通过 IterMatmulOut 每次移动一个 baseM 或 baseN，并循环遍历 KL1，
- * 计算好 AL1 和 BL1 的搬运时刻和 index 后，调用 compute 进行计算
+ * 该函数作用为通过 IterMatmulOut 每次移动一�?baseM �?baseN，并循环遍历 KL1�?
+ * 计算�?AL1 �?BL1 的搬运时刻和 index 后，调用 compute 进行计算
  */
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
           bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
@@ -254,9 +254,9 @@ QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans
     }
 
     if ASCEND_IS_AIV {
-        // WaitForCube在CopyUb2L1内
+        // WaitForCube在CopyUb2L1�?
         this->CopyUb2L1();
-        // NotifyCube在CopyUb2L1内
+        // NotifyCube在CopyUb2L1�?
     } else {
 #if IS_MX_QUANT_TYPE
         this->scaleBGmOffset_ = this->nBL1Offset_ * (this->tiling_->matmulTiling.Kb / GROUP_SIZE_32) +
@@ -276,7 +276,7 @@ QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans
     if ASCEND_IS_AIC {
         // 一次载入gm到L1载入，多次使用，需要有偏移
         if constexpr (aTrans) {
-            // (m1,k1,k0,m0), offsetK(kBL1Size_肯定是16的倍数，所以不需要对齐) + offsetM
+            // (m1,k1,k0,m0), offsetK(kBL1Size_肯定�?6的倍数，所以不需要对�? + offsetM
             this->aL1Offset_ = (kFactorIdx % this->kAl1Factor_) * this->kBL1Size_ * BLOCK_CUBE +
                                (this->curML0Idx_ % this->tiling_->matmulTiling.stepM) *
                                    this->tiling_->matmulTiling.baseM * this->CeilAlign(this->kAL1Len_, BLOCK_CUBE);
@@ -348,3 +348,5 @@ QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans
 }
 }  // namespace QuantBatchMatmulV4
 #endif  // QUANT_BATCH_MATMUL_V4_PERCHANNEL_H
+
+

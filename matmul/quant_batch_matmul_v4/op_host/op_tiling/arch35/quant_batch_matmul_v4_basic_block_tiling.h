@@ -23,7 +23,7 @@
 #include <vector>
 
 #include "error_util.h"
-#include "../../../op_kernel/arch35/quant_batch_matmul_v4_arch35_tiling_data.h"
+#include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_data_apt.h"
 
 using std::ignore;
 using std::make_tuple;
@@ -193,7 +193,7 @@ protected:
     int64_t GetL1LoadSize(const BasicBlock &basicBlock, const L1TilingParam &l1Param) const;
 
     static int32_t CompareMxResult(const BasicBlockParam &param1, const BasicBlockParam &param2) {
-        // 取单核上 mte2DataSize更小的
+        // 取单核上 mte2DataSize更小�?
         int64_t blockNum1 = param1.nDim * param1.mDim;
         int64_t blockNum2 = param2.nDim * param2.mDim;
 
@@ -201,7 +201,7 @@ protected:
             return param1.mte2DataSize / blockNum1 < param2.mte2DataSize / blockNum2 ? 1 : -1;
         }
 
-        // 取mte2DataSize总数据量更小的
+        // 取mte2DataSize总数据量更小�?
         if (param1.mte2DataSize != param2.mte2DataSize) {
             return param1.mte2DataSize < param2.mte2DataSize ? 1 : -1;
         }
@@ -224,8 +224,8 @@ protected:
         解的排序函数，优先级:
         1）单核上mte2数据量更小的
         2）mte2总数据量最小的
-        3）负载均衡
-        4）选择理论cycle小的解
+        3）负载均�?
+        4）选择理论cycle小的�?
         5）优先选择mte2Cost较小的tiling
     */
     static bool CompareOptionalResult(const BasicBlockParam &param1, const BasicBlockParam &param2)
@@ -241,7 +241,7 @@ protected:
             return param1.mDim * param1.nDim > param2.mDim * param2.nDim;
         }
 
-        // 1）选cycle最小的解
+        // 1）选cycle最小的�?
         const int64_t bCycle1 = max(param1.cycleVF, param1.cycleBMte2);
         const int64_t bCycle2 = max(param2.cycleVF, param2.cycleBMte2);
         if (max(max(bCycle1, param1.cycleAMte2), param1.cycleCube) !=
@@ -262,7 +262,7 @@ protected:
             return bubLoadSize1 > bubLoadSize2;
         }
         // 3）其次，保证基本块选取合理，保证mad效率；经测试，mte2BWRatio越大的解，L0切分越好（越接近cube
-        // bound基本块）。 另外，测试发现L0切分较好的情况下，mte2重复载入量也较小。
+        // bound基本块）�?另外，测试发现L0切分较好的情况下，mte2重复载入量也较小�?
         double epsilon = 1e-9;
         if (std::abs(param1.basicBlock.mte2BWRatio - param2.basicBlock.mte2BWRatio) > epsilon) {
             return param1.basicBlock.mte2BWRatio > param2.basicBlock.mte2BWRatio;
@@ -336,3 +336,5 @@ protected:
 }  // namespace optiling
 
 #endif  // QUANT_BATCH_MATMUL_V4_BASIC_BLOCK_TILING_H
+
+

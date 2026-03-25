@@ -60,7 +60,7 @@
 #endif
 
 #include "arch35/quant_batch_matmul_v4_tiling_key.h"
-#include "arch35/quant_batch_matmul_v4_arch35_tiling_data.h"
+#include "arch35/quant_batch_matmul_v4_tiling_data_apt.h"
 #if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
 // define DTYPE_X2 should before cmct
 #if CMCT_PRETILE_INT4_INT4_ASYMMETRICAL
@@ -214,3 +214,5 @@ __global__ __aicore__ void quant_batch_matmul_v4(
     }
 #endif
 }
+
+

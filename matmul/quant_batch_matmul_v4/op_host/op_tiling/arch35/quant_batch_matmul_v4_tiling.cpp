@@ -31,7 +31,7 @@
 #include "matmul/common/op_host/math_util.h"
 #include "platform/platform_infos_def.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
-#include "../../../op_kernel/arch35/quant_batch_matmul_v4_arch35_tiling_data.h"
+#include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_data_apt.h"
 
 using AscendC::BLOCK_CUBE;
 using namespace Ops::NN;
@@ -489,7 +489,7 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeShapeSize(const gert::StorageShape* x1
         // (n1, k1, k0, n0) or (k1, n1, n0, k0)
         uint64_t n1 = x2Shape->GetStorageShape().GetDim(n1Idx);
         uint64_t n0 = x2Shape->GetStorageShape().GetDim(n0Idx);
-        // 当x2数据类型是float32, 并且最后1维是n0时, 最后一维扩大8倍
+        // 当x2数据类型是float32, 并且最�?维是n0�? 最后一维扩�?�?
         OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(X2_INDEX));
         if (context_->GetInputDesc(X2_INDEX)->GetDataType() == ge::DT_FLOAT && !inputParams_.transB) {
             n0 *= B4_IN_B32_NUMS;
@@ -825,3 +825,5 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::InstantiateTilingData()
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4RegBase, BASIC_PRIORITY);
 
 }  // namespace optiling
+
+
