@@ -31,6 +31,7 @@ namespace {
     constexpr uint32_t STREAMK_HWOUT = 2;
     constexpr uint32_t BLOCK_CUBE = 16;
     constexpr uint32_t MIN_DATA_SIZE = 256;
+    constexpr uint32_t VEC_CUBE_RATIO = 2;
 }
 
 namespace AscendC {
@@ -1041,19 +1042,38 @@ protected:
         }
 
         uint64_t reducerCore = tailBlockIdx * this->coreStreamK_;
-        if (block_idx != reducerCore || GetSubBlockIdx() != 0) {
+        uint32_t maxVecCore = this->coreStreamK_ * VEC_CUBE_RATIO;
+        uint64_t totalSize;
+        uint32_t useVecCore;
+        uint32_t localVecIdx = (block_idx - reducerCore) * VEC_CUBE_RATIO + GetSubBlockIdx();
+        uint64_t alignedM = this->cout1G_ * this->channelSize_;
+        uint64_t curOffsetC = this->offsetC_;
+        uint64_t vecOffsetC = 0;
+        uint32_t offsetBlock = 0;
+
+        uint32_t totalBlockNum =  Ceil(nCoreUse, this->channelSize_);
+        useVecCore = totalBlockNum > maxVecCore ? maxVecCore : totalBlockNum;
+        if (localVecIdx >= useVecCore) {
             return;
         }
+        totalSize = totalBlockNum / useVecCore;
+        offsetBlock = totalSize * localVecIdx;
+        uint32_t tailVecNum = totalBlockNum % useVecCore;
+        if (tailVecNum != 0) {
+            offsetBlock += localVecIdx < tailVecNum ? localVecIdx : tailVecNum;
+            totalSize += localVecIdx < tailVecNum ? 1 : 0;
+        }
+        totalSize = totalSize * Ceil(mCoreUse, BLOCK_CUBE) *  BLOCK_CUBE * this->channelSize_;
+        curOffsetC += offsetBlock * alignedM * this->channelSize_;
+        vecOffsetC = offsetBlock * mCoreUse * this->channelSize_;
 
-        uint64_t totalSize = mCoreUse * nCoreUse;
+        
         LocalTensor<yType> ubSrc1 = this->tmpBuf_.template Get<yType>();
         LocalTensor<yType> ubSrc2 = ubSrc1[this->dataSize_];
         uint64_t processed = 0;
-        uint64_t curOffsetC = this->offsetC_;
         uint64_t baseCore = tailBlockIdx * this->coreStreamK_;
         uint64_t perDataSize = !isSplitM ? this->dataSize_ : 
                                 Ceil(mCoreUse, BLOCK_CUBE) *  BLOCK_CUBE * this->channelSize_;
-        uint64_t alignedM = this->cout1G_ * this->channelSize_;
         TEventID eventIdMte2ToV = GetTPipePtr()->FetchEventID<HardEvent::MTE2_V>();
         TEventID eventIdVToMte2 = GetTPipePtr()->FetchEventID<HardEvent::V_MTE2>();
 
@@ -1061,10 +1081,10 @@ protected:
         TEventID eventIdVToMte3 = GetTPipePtr()->FetchEventID<HardEvent::V_MTE3>();
         while (processed < totalSize) {
             uint64_t curSize = (totalSize - processed) < perDataSize ? (totalSize - processed) : perDataSize;
-            DataCopy(ubSrc1, this->workspaceGm_[baseCore * this->streamkWorkspaceSize_ + processed], curSize);
+            DataCopy(ubSrc1, this->workspaceGm_[baseCore * this->streamkWorkspaceSize_ + vecOffsetC + processed], curSize);
             for (uint32_t coreIdx = 1; coreIdx < this->coreStreamK_; ++coreIdx) {
                 uint64_t srcCore = baseCore + coreIdx;
-                uint64_t srcOffset = srcCore * this->streamkWorkspaceSize_ + processed;
+                uint64_t srcOffset = srcCore * this->streamkWorkspaceSize_ + vecOffsetC + processed;
                 DataCopy(ubSrc2, this->workspaceGm_[srcOffset], curSize);
                 SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
                 WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
@@ -1078,7 +1098,7 @@ protected:
             
             processed += curSize;
             if constexpr (!isSplitM) {
-                curOffsetC = this->offsetC_ + processed;
+                curOffsetC += curSize;
             } else {
                 curOffsetC += alignedM * this->channelSize_;
             }
