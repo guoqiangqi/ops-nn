@@ -47,7 +47,7 @@ namespace ge {
 * @li dst_type: An optional int. Target quantization data type.
 * 40=FP4_E2M1, 41=FP4_E1M2, 36=FP8_E4M3FN, 35=FP8_E5M2. Defaults to 40 (FP4_E2M1).
 * @li round_mode: An optional string. Rounding mode for quantization.
-* Supports "rint", "floor", "round". Defaults to "rint". When dst_type = 40 or 41, round_mode must be "rint".
+* Supports "rint", "floor", "round". Defaults to "rint". When dst_type = 35 or 36, round_mode must be "rint".
 * @li scale_alg: An optional int. Algorithm for computing scale factors.
 * 0=OCP, 1=cuBLAS, 2=RNE. Defaults to 0.When dst_type = 40 or 41, scale_alg must be 0.
 * @li max_dtype_value: An optional float. Reserved parameter for maximum dtype value. Used when scale_alg=2 and dst_type=FP4_E1M2. Defaults to 0.
