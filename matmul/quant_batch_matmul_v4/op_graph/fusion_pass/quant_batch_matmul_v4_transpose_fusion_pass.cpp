@@ -213,8 +213,11 @@ PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern1_BasicTransp
     auto graph_builder = es::EsGraphBuilder("QuantBatchMatmulV4Transpose_Pattern1");
     auto [x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table] = graph_builder.CreateInputs<10>();
     
-    auto transpose_x2 = es::Transpose(x2, x2);
-    auto transpose_x2_scale = es::Transpose(x2_scale, x2_scale);
+    std::vector<int64_t> perm_shape{2};
+    auto perm_x2_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+    auto transpose_x2 = es::Transpose(x2, perm_x2_tensor);
+    auto perm_x2_scale_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+    auto transpose_x2_scale = es::Transpose(x2_scale, perm_x2_scale_tensor);
     
     auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, transpose_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1, false, false);
     
@@ -234,8 +237,11 @@ PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern2_TransposeWi
     auto graph_builder = es::EsGraphBuilder("QuantBatchMatmulV4Transpose_Pattern2");
     auto [x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table] = graph_builder.CreateInputs<10>();
     
-    auto transpose_x2 = es::Transpose(x2, x2);
-    auto reshape_x2_scale = es::Reshape(x2_scale, x2_scale);
+    std::vector<int64_t> perm_shape{2};
+    auto perm_x2_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+    auto transpose_x2 = es::Transpose(x2, perm_x2_tensor);
+    auto perm_x2_scale_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+    auto transpose_x2_scale = es::Transpose(x2_scale, perm_x2_scale_tensor);
     
     auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, reshape_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1, false, false);
     
