@@ -73,12 +73,12 @@ void Conv3DDXV2InnerProductSplitKTiling::CalcKSegment()
 
     // splitKMode = 0: 不分段（当CoutSegmentCount <= 1时）
     // splitKMode = 1: 分段（当CoutSegmentCount > 1时）
-    splitKMode = (coutSegmentCount > 1) ? 1 : 0;
-    tilingRunInfo_.enableSplitK = splitKMode;
+    splitKMode_ = (coutSegmentCount > 1) ? 1 : 0;
+    tilingRunInfo_.enableSplitK = splitKMode_;
 
-    OP_LOGD(opName_, "Enable inner product split K tiling: kValue=%lu, kSegment=%lu, splitKMode=%u, "
+    OP_LOGD(opName_, "Enable inner product split K tiling: kValue=%lu, kSegment=%lu, splitKMode_=%u, "
             "hkWkK0=%lu, coutThreshold=%u, coutSegmentCount=%u, dedy_cout1_g=%d",
-            tilingRunInfo_.kValue, tilingRunInfo_.kSegment, splitKMode,
+            tilingRunInfo_.kValue, tilingRunInfo_.kSegment, splitKMode_,
             hkWkK0, coutThreshold, coutSegmentCount, runInfo_.dedy_cout1_g);
 }
 
@@ -223,7 +223,7 @@ uint64_t Conv3DDXV2InnerProductSplitKTiling::GetTilingKey() const
         true,
         loadB1Condition_,
         splitKMode_);
-    OP_LOGD(context_->GetNodeName(), "loadB2Condition_, splitKMode is: [%u, %u]", loadB2Condition_, splitKMode);
+    OP_LOGD(context_->GetNodeName(), "loadB2Condition_, splitKMode_ is: [%u, %u]", loadB2Condition_, splitKMode_);
     return tilingKey;
 }
 
