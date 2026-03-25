@@ -98,6 +98,17 @@ private:
         DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
         DataCopyPad(this->aggIndicesOffset, offsetGmTensor, copyParams, padParams);
         PIPE_MTE2_S();
+
+        // debug 
+        if (GetBlockIdx() == 0) { 
+            PRINTF("AggIndices \n"); 
+            for (uint32_t i = 0; i < 33; i++) { 
+                for (uint32_t j = 0; j < this->indicesDim1; j++) { 
+                    PRINTF("%d ", this->aggIndicesOffset.GetValue(i * this->indicesDim1 + j)); 
+                } 
+                PRINTF("\n"); 
+            }
+        }
     }
 
     __aicore__ inline void ReadAggUpdatesOffset() {
@@ -108,6 +119,17 @@ private:
         DataCopyPadExtParams<uint32_t> padParams{true, 0, 0, 0};
         DataCopyPad(this->aggUpdatesOffset, offsetGmTensor, copyParams, padParams);
         PIPE_MTE2_S();
+
+        // debug 
+        if (GetBlockIdx() == 0) { 
+            PRINTF("AggUpdates \n"); 
+            for (uint32_t i = 0; i < 33; i++) { 
+                for (uint32_t j = 0; j < this->indicesDim1; j++) { 
+                    PRINTF("%u ", this->aggUpdatesOffset.GetValue(i * this->indicesDim1 + j)); 
+                } 
+                PRINTF("\n"); 
+            }
+        }
     }
 
     __aicore__ inline void ReadUpdatesValue() {
