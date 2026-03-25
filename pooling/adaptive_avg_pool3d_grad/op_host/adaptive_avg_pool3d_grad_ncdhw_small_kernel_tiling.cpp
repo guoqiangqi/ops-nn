@@ -62,9 +62,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::InitializationVars()
     baseData.availableUb = ubSize_ - UB_RESVERVED_SIZE - UB_TEMP_BUFF_SIZE;
     baseData.totalCoreNum = coreNum_;
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
-    // UB对齐粒度
     baseData.maxDataNumInOneBlock = baseData.ubBlockSize / baseData.inputBytes;
-    // 寄存器一拍处理多少元素
     baseData.proDataNumInOneBeatT2 = baseData.vRegSize / baseData.inputBytes;
 
     baseData.inputNCSize = gradOutputN * gradOutputC;
@@ -83,7 +81,6 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
     const int64_t transColAlign = baseData.maxDataNumInOneBlock;
     const bool needFp32Scratch = (inputData.inputDtype != ge::DT_FLOAT);
 
-    // 由当前输出 tile 反推需要覆盖的输入范围
     const int64_t dInputInner =
         Ops::Base::CeilDiv(splitData.dOutputInner * gradInputD, gradOutputD) + 1;
     const int64_t hInputInner =
@@ -202,8 +199,6 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SplitAlignDHW()
     splitData.hOutputInner = gradOutputH;
     splitData.wOutputInner = gradOutputW;
 
-    // 如果一个 tile 在 D/H/W 上已经小到和单个 kernel 覆盖量差不多了，
-    // 再继续按这种规整方式缩，意义就不大了。
     while (splitData.dOutputInner > kernelD ||
            splitData.hOutputInner > kernelH ||
            splitData.wOutputInner > kernelW) {
@@ -216,7 +211,6 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SplitAlignDHW()
 
 }
 
-// 不再kernel对齐切，只要当前 tile 不满足要求，就用更细的方式不断缩小，直到找到能工作的方案。
 void AdaptiveAvgPool3dGradTilingBigKernel::DynamicAdjustmentDWH()
 {
     if (splitData.dOutputInner > 1) {
