@@ -67,10 +67,10 @@ public:
         }
 
         int64_t xMxBlockAligned =
-            CeilAlign(tilingData_->mUbFactor * tilingData_->totalNMxBlockAligned, UB_BLOCK_SIZE / sizeof(T_X));
+            CeilAlign(tilingData_->mUbFactor * tilingData_->nMxblockAligned, UB_BLOCK_SIZE / sizeof(T_X));
         pipe_->InitBuffer(xInQueue_, DOUBLE_BUFFER, xMxBlockAligned * sizeof(T_X));
 
-        int64_t binAddVls = CeilDiv(tilingData_->colFlodFactor, VL_FP32);
+        int64_t binAddVls = CeilDiv(tilingData_->binAddFoldPoint, VL_FP32);
         int64_t binAddVlsAligned = CeilAlign(binAddVls, blockSizeB32);
         int64_t binAddTmpBufSize = tilingData_->mUbFactor * binAddVlsAligned * sizeof(float);
 
@@ -81,7 +81,7 @@ public:
         pipe_->InitBuffer(xReduceOutBuffer_, mUbFactorAlignedSize);
 
         // 缓存norm中间结果，补pad0
-        int64_t yBufSize = tilingData_->mUbFactor * tilingData_->totalNMxBlockAligned;
+        int64_t yBufSize = tilingData_->mUbFactor * tilingData_->nMxblockAligned;
         pipe_->InitBuffer(yBuffer_, yBufSize * sizeof(T_X));
 
         // dynamic mx quant
@@ -89,15 +89,15 @@ public:
         int64_t yOutBufSize;
         if constexpr (IsSame<T_Y, fp4x2_e2m1_t>::value || IsSame<T_Y, fp4x2_e1m2_t>::value) {
             yOutBufSize = CeilAlign(
-                mUbFactorAlignedFour * tilingData_->totalNMxBlockAligned / 2 * sizeof(uint8_t), UB_BLOCK_SIZE);
+                mUbFactorAlignedFour * tilingData_->nMxblockAligned / 2 * sizeof(uint8_t), UB_BLOCK_SIZE);
         } else {
             yOutBufSize =
-                CeilAlign(mUbFactorAlignedFour * tilingData_->totalNMxBlockAligned * sizeof(uint8_t), UB_BLOCK_SIZE);
+                CeilAlign(mUbFactorAlignedFour * tilingData_->nMxblockAligned * sizeof(uint8_t), UB_BLOCK_SIZE);
         }
         pipe_->InitBuffer(yOutQueue_, DOUBLE_BUFFER, yOutBufSize);
 
         int64_t scaleBufSize =
-            CeilAlign(tilingData_->mUbFactor * tilingData_->totalNMxBlockNumAlignedTwo * sizeof(T_X), UB_BLOCK_SIZE);
+            CeilAlign(tilingData_->mUbFactor * tilingData_->nMxblockNumAlignedTwo * sizeof(T_X), UB_BLOCK_SIZE);
 
         if (tilingData_->needPadScale) {
             pipe_->InitBuffer(mxScaleOutTmpBuffer_, scaleBufSize);
@@ -108,7 +108,7 @@ public:
 
         if (tilingData_->needPadN) {
             int64_t yOutTmpBufSize =
-                CeilAlign(tilingData_->mUbFactor * tilingData_->totalNMxBlockAligned * sizeof(uint8_t), UB_BLOCK_SIZE);
+                CeilAlign(tilingData_->mUbFactor * tilingData_->nMxblockAligned * sizeof(uint8_t), UB_BLOCK_SIZE);
             pipe_->InitBuffer(yOutTmpBuffer_, yOutTmpBufSize);
         }
 
@@ -146,7 +146,7 @@ public:
         int64_t xGmOffset = (blockIdx_ * tilingData_->mPerCore + usedTailCores) * tilingData_->numN;
         int64_t rstdGmOffset = blockIdx_ * tilingData_->mPerCore + usedTailCores;
         int64_t mxScaleGmOffset =
-            (blockIdx_ * tilingData_->mPerCore + usedTailCores) * tilingData_->totalNMxBlockNumAlignedTwo;
+            (blockIdx_ * tilingData_->mPerCore + usedTailCores) * tilingData_->nMxblockNumAlignedTwo;
 
         int64_t curM = tilingData_->mPerCore;
         curM = blockIdx_ < tilingData_->mTailCores ? (curM + 1) : curM;
@@ -159,7 +159,7 @@ public:
             int64_t xOffset = xGmOffset + i * tilingData_->mUbFactor * tilingData_->numN;
             int64_t rstdOffset = rstdGmOffset + i * tilingData_->mUbFactor;
             int64_t mxScaleOffset =
-                mxScaleGmOffset + i * tilingData_->mUbFactor * tilingData_->totalNMxBlockNumAlignedTwo;
+                mxScaleGmOffset + i * tilingData_->mUbFactor * tilingData_->nMxblockNumAlignedTwo;
             CopyInX(xOffset, curM);
 
             // 融合 RMSNorm 计算和量化
@@ -283,11 +283,11 @@ public:
         } else if (tilingData_->numNUbAligned <= VL_FP32 * VL_FP32 * NUM_TWO) {
             CalculateSquareReduceSumRCommon<NUM_ONE>(
                 xLocalAddr, xTmpLocalUbAddr, xReduceTmpLocalUbAddr, curUbFactor, tilingData_->numN,
-                tilingData_->numNUbAligned, tilingData_->colFlodFactor);
+                tilingData_->numNUbAligned, tilingData_->binAddFoldPoint);
         } else {
             CalculateSquareReduceSumRCommon<NUM_TWO>(
                 xLocalAddr, xTmpLocalUbAddr, xReduceTmpLocalUbAddr, curUbFactor, tilingData_->numN,
-                tilingData_->numNUbAligned, tilingData_->colFlodFactor);
+                tilingData_->numNUbAligned, tilingData_->binAddFoldPoint);
         }
     }
 
@@ -354,21 +354,21 @@ public:
     template <int32_t LAST_LOOP_NUMS>
     __aicore__ inline void CalculateSquareReduceSumRCommon(
         __local_mem__ T_X* xLocalAddr, __local_mem__ float* xTmpLocalUbAddr, __local_mem__ float* xReduceTmpLocalUbAddr,
-        uint64_t curUbFactor, uint64_t numCol, uint64_t numColAlign, uint64_t colFlodFactor)
+        uint64_t curUbFactor, uint64_t numCol, uint64_t numColAlign, uint64_t binAddFoldPoint)
     {
         uint32_t colNum = static_cast<uint32_t>(numCol);
         uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
-        uint32_t colFlodNum = static_cast<uint32_t>(colFlodFactor);
+        uint32_t colFlodNum = static_cast<uint32_t>(binAddFoldPoint);
         uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
 
         // first flod
-        uint32_t firstFlodTial = static_cast<uint32_t>(colNum - colFlodFactor);
+        uint32_t firstFlodTial = static_cast<uint32_t>(colNum - binAddFoldPoint);
         uint16_t firstFlodAddLoops = static_cast<uint16_t>((firstFlodTial + VL_FP32 - 1) / VL_FP32);
         uint16_t firstFlodWithOutAddLoops =
             static_cast<uint16_t>((colFlodNum + VL_FP32 - 1) / VL_FP32) - firstFlodAddLoops;
 
         // first vcadd
-        uint32_t firstVcaddNum = static_cast<uint32_t>((colFlodFactor + VL_FP32 - 1) / VL_FP32);
+        uint32_t firstVcaddNum = static_cast<uint32_t>((binAddFoldPoint + VL_FP32 - 1) / VL_FP32);
         uint32_t firstVcaddNumCeilAlign =
             static_cast<uint32_t>((firstVcaddNum + blockSizeB32 - 1) / blockSizeB32 * blockSizeB32);
 
@@ -609,10 +609,10 @@ public:
         uint16_t mloops = static_cast<uint16_t>(curM);
         uint16_t nloops = static_cast<uint16_t>(nNum / VL_FP32);
         uint32_t nTail = nNum - nloops * VL_FP32;
-        uint32_t padNum = tilingData_->totalNMxBlockAligned - tilingData_->numN;
+        uint32_t padNum = tilingData_->nMxblockAligned - tilingData_->numN;
         uint32_t lastLoopN = nTail + padNum; // <= 32
         uint32_t xInputStride = static_cast<uint32_t>(tilingData_->numNUbAligned);
-        uint32_t yOutputStride = static_cast<uint32_t>(tilingData_->totalNMxBlockAligned);
+        uint32_t yOutputStride = static_cast<uint32_t>(tilingData_->nMxblockAligned);
         __VEC_SCOPE__
         {
             RegTensor<float> xReg;
@@ -679,8 +679,8 @@ public:
         LocalTensor<T_X> yLocal, int64_t curM, int64_t xOffset, int64_t scaleOutOffset)
     {
         LocalTensor<uint16_t> maxExpLocal = maxExpBuffer_.Get<uint16_t>();
-        uint32_t totalScaleInUB = curM * tilingData_->totalNMxBlockNum;
-        uint32_t totalCountInUB = curM * tilingData_->totalNMxBlockNum * tilingData_->mxBlockSize;
+        uint32_t totalScaleInUB = curM * tilingData_->nMxblockNum;
+        uint32_t totalCountInUB = curM * tilingData_->nMxblockNum * tilingData_->mxBlockSize;
         uint16_t loopNum = (totalCountInUB + VL_B16 * DIGIT_TWO - 1) / (VL_B16 * DIGIT_TWO);
         uint16_t loopNumScale = (totalScaleInUB + VL_B16 - 1) / VL_B16;
         uint16_t loopNumScale4NV = (totalScaleInUB + VL_FP32 - 1) / VL_FP32;
@@ -786,9 +786,9 @@ public:
         LocalTensor<uint8_t> mxScaleLocal = mxScaleOutQueue_.DeQue<uint8_t>();
         DataCopyExtParams copyOutParamScale = {0, 0, 0, 0, 0};
         copyOutParamScale.blockCount = 1;
-        copyOutParamScale.blockLen = curM * tilingData_->totalNMxBlockNumAlignedTwo;
+        copyOutParamScale.blockLen = curM * tilingData_->nMxblockNumAlignedTwo;
         copyOutParamScale.srcStride = 0;
-        copyOutParamScale.dstStride = 0; // tilingData_->totalNMxBlockNumAlignedTwo - copyOutParamScale.blockLen;
+        copyOutParamScale.dstStride = 0; // tilingData_->nMxblockNumAlignedTwo - copyOutParamScale.blockLen;
 
         DataCopyPad<uint8_t, PaddingMode::Compact>(mxScaleGm_[scaleOutOffset], mxScaleLocal, copyOutParamScale);
         mxScaleOutQueue_.FreeTensor(mxScaleLocal);
@@ -1361,7 +1361,7 @@ public:
         uint16_t mloops = static_cast<uint16_t>(curM);
         uint32_t vl_b8 = static_cast<uint32_t>(VECTOR_LENGTH);
         uint32_t nNum = static_cast<uint32_t>(tilingData_->numN);
-        uint32_t inStride = static_cast<uint32_t>(tilingData_->totalNMxBlockNum * tilingData_->mxBlockSize);
+        uint32_t inStride = static_cast<uint32_t>(tilingData_->nMxblockNum * tilingData_->mxBlockSize);
         if constexpr (IsSame<T_Y, fp4x2_e2m1_t>::value || IsSame<T_Y, fp4x2_e1m2_t>::value) {
             nNum = nNum / 2;
             inStride = inStride / 2;
@@ -1402,7 +1402,7 @@ public:
     {
         uint16_t mloops = static_cast<uint16_t>(curM);
         uint32_t vl_b8 = static_cast<uint32_t>(VECTOR_LENGTH);
-        uint32_t nNum = static_cast<uint32_t>(tilingData_->totalNMxBlockNum);
+        uint32_t nNum = static_cast<uint32_t>(tilingData_->nMxblockNum);
         uint16_t nloops = static_cast<uint16_t>(CeilDiv(nNum, vl_b8));
         uint32_t outStride = static_cast<uint32_t>(nNum + 1);
         uint32_t remain = nNum - (nloops - 1) * vl_b8;

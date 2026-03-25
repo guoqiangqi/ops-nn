@@ -51,12 +51,19 @@ constexpr int64_t FP32_BYTES = 4;
 constexpr int64_t FP16_BYTES = 2;
 constexpr int64_t MX_BLOCK_SIZE = 32;
 constexpr int64_t DOUBLE_BUFFER = 2;
-constexpr int64_t RESERVED_UB_SIZE = 1024;
-constexpr size_t MAX_DIM_NUM = 7;
-constexpr int64_t NUM_TWO = 2;
-constexpr int64_t NUM_THREE = 3;
-constexpr int64_t NUM_FOUR = 4;
+constexpr int64_t MAX_DIM_NUM = 7;
+
 constexpr int64_t ULONG_BIT_LEN = 64;
+constexpr int64_t CONST_ZERO = 0;
+constexpr int64_t CONST_ONE = 1;
+constexpr int64_t CONST_TWO = 2;
+constexpr int64_t CONST_THREE = 3;
+constexpr int64_t CONST_FOUR = 4;
+constexpr int64_t CONST_FIVE = 5;
+constexpr int64_t CONST_SIX = 6;
+constexpr int64_t CONST_SEVEN = 7;
+constexpr int64_t CONST_EIGHT = 8;
+constexpr int64_t CONST_SIXTY_THREE = 63;
 
 // ============== Attr Default Values ==============
 constexpr float EPSILON_DEFAULT = 1e-6f;
@@ -88,13 +95,13 @@ TILING_DATA_FIELD_DEF(int64_t, mTailCores);
 TILING_DATA_FIELD_DEF(int64_t, numM);
 TILING_DATA_FIELD_DEF(int64_t, numN);
 TILING_DATA_FIELD_DEF(int64_t, numNUbAligned);
-TILING_DATA_FIELD_DEF(int64_t, colFlodFactor);
+TILING_DATA_FIELD_DEF(int64_t, binAddFoldPoint);
 TILING_DATA_FIELD_DEF(int64_t, mPerCore);
 TILING_DATA_FIELD_DEF(int64_t, mUbFactor);
 TILING_DATA_FIELD_DEF(int64_t, mxBlockSize);
-TILING_DATA_FIELD_DEF(int64_t, totalNMxBlockAligned);
-TILING_DATA_FIELD_DEF(int64_t, totalNMxBlockNumAlignedTwo);
-TILING_DATA_FIELD_DEF(int64_t, totalNMxBlockNum);
+TILING_DATA_FIELD_DEF(int64_t, nMxblockAligned);
+TILING_DATA_FIELD_DEF(int64_t, nMxblockNumAlignedTwo);
+TILING_DATA_FIELD_DEF(int64_t, nMxblockNum);
 TILING_DATA_FIELD_DEF(int64_t, needPadN);
 TILING_DATA_FIELD_DEF(int64_t, needPadScale);
 TILING_DATA_FIELD_DEF(int64_t, scaleAlg);
@@ -175,6 +182,7 @@ protected:
     ge::graphStatus CheckShape();
     RoundModeList GetRoundMode(const std::string& roundMode);
     bool IsOptimizeCondition() const;
+    int64_t FindNearestPower2(const int64_t value);
 
     ge::DataType xDtype_{ge::DT_UNDEFINED};
     ge::DataType yDtype_{ge::DT_UNDEFINED};
@@ -182,6 +190,8 @@ protected:
     int64_t gammaDtypeSize_ = 0;
 
     int64_t ubBlockSize_ = {0};
+    int64_t ubBlockFp32Num_ = {0};
+    int64_t ubBlockB16Num_ = {0};
     int64_t vlFp32_ = {0};
     int64_t totalCoreNum_{0};
     int64_t usedCoreNum_{0};
@@ -202,13 +212,13 @@ protected:
     float avgFactor_{0};
 };
 
-// ============== FullLoad General Template ==============
-class RmsNormDynamicMxQuantFullLoadGeneralTiling : virtual public RmsNormDynamicMxQuantTilingBase {
+// ============== FullLoad Template ==============
+class RmsNormDynamicMxQuantFullLoadTiling : virtual public RmsNormDynamicMxQuantTilingBase {
 public:
-    explicit RmsNormDynamicMxQuantFullLoadGeneralTiling(gert::TilingContext* context)
+    explicit RmsNormDynamicMxQuantFullLoadTiling(gert::TilingContext* context)
         : TilingBaseClass(context), RmsNormDynamicMxQuantTilingBase(context)
     {}
-    ~RmsNormDynamicMxQuantFullLoadGeneralTiling() override = default;
+    ~RmsNormDynamicMxQuantFullLoadTiling() override = default;
 
     void Reset(gert::TilingContext* context) override
     {

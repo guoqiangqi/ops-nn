@@ -59,6 +59,9 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetPlatformInfo()
     ubBlockSize_ = Ops::Base::GetUbBlockSize(context_);
     vlFp32_ = Ops::Base::GetVRegSize(context_) / sizeof(float);
 
+    ubBlockFp32Num_ = ubBlockSize_ / FP32_BYTES;
+    ubBlockB16Num_ = ubBlockSize_ / FP16_BYTES;
+
     OP_CHECK_IF(
         totalCoreNum_ <= 0, OP_LOGE(context_->GetNodeName(), "Failed to get core num."), return ge::GRAPH_FAILED);
 
@@ -228,13 +231,13 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
 
     OP_CHECK_IF(
         xShapeDimNum < 1 || xShapeDimNum > MAX_DIM_NUM,
-        OP_LOGE(context_->GetNodeName(), "Input x rank[%zu] should be in [1, 7].", xShapeDimNum),
+        OP_LOGE(context_->GetNodeName(), "Input x rank[%ld] should be in [1, 7].", xShapeDimNum),
         return ge::GRAPH_FAILED);
 
     int64_t xLastDim = xShape.GetDim(xShapeDimNum - 1);
 
     numM_ = 1;
-    for (size_t i = 0; i < xShapeDimNum - 1; i++) {
+    for (int64_t i = 0; i < xShapeDimNum - 1; i++) {
         numM_ *= xShape.GetDim(i);
     }
     numN_ = xLastDim;
@@ -294,14 +297,14 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
     if (hasOutputRstd_) {
         auto rstdShapePtr = context_->GetOutputShape(2);
         auto rstdShape = rstdShapePtr->GetStorageShape();
+        int64_t rstdDimNum = rstdShape.GetDimNum();
         OP_CHECK_IF(
-            rstdShape.GetDimNum() != xShapeDimNum && rstdShape.GetDimNum() != xShapeDimNum - 1 &&
-                rstdShape.GetDimNum() != 1,
+            rstdDimNum != xShapeDimNum && rstdDimNum != xShapeDimNum - 1 && rstdDimNum != 1,
             OP_LOGE(
-                context_->GetNodeName(), "Output rstd rank[%zu] should be 1 or %zu, or %zu.", rstdShape.GetDimNum(),
+                context_->GetNodeName(), "Output rstd rank[%zu] should be 1 or %zu, or %zu.", rstdDimNum,
                 xShapeDimNum - 1, xShapeDimNum),
             return ge::GRAPH_FAILED);
-        if (rstdShape.GetDimNum() == xShapeDimNum - 1 || rstdShape.GetDimNum() == xShapeDimNum) {
+        if (rstdDimNum == xShapeDimNum - 1 || rstdDimNum == xShapeDimNum) {
             for (size_t i = 0; i < xShapeDimNum - 1; i++) {
                 OP_CHECK_IF(
                     rstdShape.GetDim(i) != xShape.GetDim(i),
@@ -310,7 +313,7 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
                         rstdShape.GetDim(i), i, xShape.GetDim(i)),
                     return ge::GRAPH_FAILED);
             }
-            if (rstdShape.GetDimNum() == xShapeDimNum) {
+            if (rstdDimNum == xShapeDimNum) {
                 OP_CHECK_IF(
                     rstdShape.GetDim(xShapeDimNum - 1) != 1,
                     OP_LOGE(
@@ -339,8 +342,8 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
         return ge::GRAPH_FAILED);
 
     auto newScaleShape = xShape;
-    newScaleShape.SetDim(xShapeDimNum - 1, Ops::Base::CeilDiv(Ops::Base::CeilDiv(xLastDim, MX_BLOCK_SIZE), NUM_TWO));
-    newScaleShape.AppendDim(NUM_TWO);
+    newScaleShape.SetDim(xShapeDimNum - 1, Ops::Base::CeilDiv(Ops::Base::CeilDiv(xLastDim, MX_BLOCK_SIZE), CONST_TWO));
+    newScaleShape.AppendDim(CONST_TWO);
 
     OP_CHECK_IF(
         newScaleShape != mxscaleShape,
@@ -369,6 +372,22 @@ bool RmsNormDynamicMxQuantTilingBase::IsOptimizeCondition() const
         return false;
     }
     return true;
+}
+
+// ============== Helper Functions ==============
+int64_t RmsNormDynamicMxQuantTilingBase::FindNearestPower2(const int64_t value)
+{
+    if (value <= CONST_ONE) {
+        return CONST_ZERO;
+    } else if (value <= CONST_TWO) {
+        return CONST_ONE;
+    } else if (value <= CONST_FOUR) {
+        return CONST_TWO;
+    } else {
+        const int64_t num = value - CONST_ONE;
+        const int64_t pow = CONST_SIXTY_THREE - __builtin_clzl(num);
+        return (CONST_ONE << pow);
+    }
 }
 
 // ============== GetShapeAttrsInfo ==============
