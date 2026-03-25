@@ -27,11 +27,12 @@ public:
     __aicore__ inline ScatterElements() {}
 
     __aicore__ inline void Init(GlobalTensor<T>& x, GlobalTensor<U>& indices,
-                                GlobalTensor<T>& updates, LocalTensor<uint8_t>& allUbLocal) {
+                                GlobalTensor<T>& updates, LocalTensor<uint8_t>& allUbLocal, GM_ADDR workspace) {
         this->xGm = x;
         this->indicesGm = indices;
         this->updatesGm = updates;
         this->allUbLocal = allUbLocal;
+        this->workspace = workspace;
     }
 
     __aicore__ inline void SetXInfo(uint64_t xDim0, uint64_t xDim1) {
@@ -57,7 +58,7 @@ public:
         if (this->xDim1 < X_LOCAL_LENGTH) {
             if constexpr ((std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value) && MODE == 1) {
                 ScatterElementsCacheOp<T, U, float, MODE, IsScalar> op;
-                op.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal);
+                op.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal, this->workspace);
                 op.SetXInfo(this->xDim0, this->xDim1);
                 op.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
                 op.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
@@ -65,7 +66,7 @@ public:
                 op.Process();
             } else {
                 ScatterElementsCacheOp<T, U, T, MODE, IsScalar> op;
-                op.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal);
+                op.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal, this->workspace);
                 op.SetXInfo(this->xDim0, this->xDim1);
                 op.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
                 op.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
@@ -80,6 +81,8 @@ private:
     GlobalTensor<U> indicesGm;
     GlobalTensor<T> xGm;
     GlobalTensor<T> updatesGm;
+    GM_ADDR workspace;
+
     int32_t coreNums = 0;
     uint64_t xDim0 = 0;
     uint64_t xDim1 = 0;

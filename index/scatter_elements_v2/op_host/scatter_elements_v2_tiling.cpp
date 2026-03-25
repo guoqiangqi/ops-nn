@@ -56,6 +56,7 @@ const size_t NO_TRANSPOSE_TASKS_MIN = 768;
 
 const uint32_t ALIGN_SIZE = 32;
 const uint32_t TILE_SIZE = 5;
+const uint32_t AGG_INDICES_NUM = 1024;
 } // namespace
 
 namespace optiling {
@@ -659,6 +660,7 @@ size_t ScatterElementsV2Tiling::CalculateWorkspaceSize() {
         sizeOfVar = SIZE_OF_UINT8;
     }
     OP_LOGD(tilingContext, "sizeOfVar: %d.", sizeOfVar);
+    libApiworkspaceSize += AGG_INDICES_NUM * 2 * sizeof(int32_t); // 2 is indices+updates
 
     if (batchSize == 1 && realDim == 1) { // 首轴需要转置
         auto targetParts = indicesDim1 / usedCoreNum;
@@ -672,24 +674,10 @@ size_t ScatterElementsV2Tiling::CalculateWorkspaceSize() {
         libApiworkspaceSize += extraSize * xDim0 * sizeOfVar;
         libApiworkspaceSize += extraSize * indicesDim0 * sizeof(int32_t);
         libApiworkspaceSize += this->updatesIsScalar ? 0 : extraSize * updatesDim0 * sizeOfVar;
-        // 用于转置x时，搬出转连续（xForward）
-        libApiworkspaceSize += ALIGN_SIZE * VAR_LIMIT * sizeof(uint32_t);
-        // 用于转置indices时，搬出转连续（indicesForward）
-        libApiworkspaceSize += ALIGN_SIZE * VAR_LIMIT * sizeof(uint32_t);
-        // 用于转置updates时，搬出转连续（updatesForward）
-        libApiworkspaceSize += ALIGN_SIZE * VAR_LIMIT * sizeof(uint32_t);
-        // 用于x转置回来时，搬入转连续（xBackward）
-        libApiworkspaceSize += ALIGN_SIZE * VAR_LIMIT * sizeof(uint32_t);
-
-        // 用于整块处理时，直接使用gather做转置，无需pad/unpad，也无需TransDataTo5HD。（xForward）
-        libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t);
-        // 用于整块处理时，直接使用gather做转置，无需pad/unpad，也无需TransDataTo5HD。（indicesForward）
-        libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t);
-        // 用于整块处理时，直接使用gather做转置，无需pad/unpad，也无需TransDataTo5HD。（updatesForward）
-        libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t);
-        // 用于整块处理时，直接使用gather做转置，无需pad/unpad，也无需TransDataTo5HD。（xBackward）
-        libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t);
-        // 以上八块共320KB, 初始化总耗时约10 us
+        // 用于转置x indices updates时，及用于x转置回来时，转连续
+        libApiworkspaceSize += ALIGN_SIZE * VAR_LIMIT * sizeof(uint32_t) * SIZE_OF_FP32;
+        // 用于整块处理时，直接使用gather做转置，无需pad/unpad，也无需TransDataTo5HD。（xForward indicesForward updatesForward xBackward）
+        libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t) * SIZE_OF_FP32;
     }
     if (batchSize > 1 && realDim == 1) { // 中轴需要转置
         int32_t targetParts = batchSize <= TILE_SIZE ? batchSize : TILE_SIZE;
@@ -701,14 +689,8 @@ size_t ScatterElementsV2Tiling::CalculateWorkspaceSize() {
         libApiworkspaceSize += maxSize * indicesDim0 * indicesDim1 * sizeof(int32_t);
         libApiworkspaceSize += this->updatesIsScalar ? 0 : maxSize * updatesDim0 * updatesDim1 * sizeOfVar;
 
-        // 正向，xDim0 <= 128 或者 xDim1 <= 128
-        libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t);
-        // 正向，indicesDim0 <= 128 或者 indicesDim1 <= 128
-        libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t);
-        // 正向，updatesDim0 <= 128 或者 updatesDim1 <= 128
-        libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t);
-        // 反向，xDim0 <= 128 或者 xDim1 <= 128
-        libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t);
+        // 正向，x indices, updates + 反向x
+        libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t) * SIZE_OF_FP32;
     }
     return libApiworkspaceSize;
 }

@@ -87,7 +87,7 @@ protected:
         }
     }
 
-    __aicore__ inline void LoadDataToUbContinuoues(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize) { //todo:尝试mte2与vec并行
+    __aicore__ inline void LoadDataToUbContinuoues(uint32_t srcOffset, uint32_t rowSize, uint32_t colSize) {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(colSize * rowSize * sizeof(T)), 0, 0, 0};
         DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
         if constexpr (std::is_same<T, U>::value) {
@@ -173,9 +173,9 @@ protected:
             uint32_t multiple = BASE_TILE_SIZE / rowsAligned;
             if (colSize == BASE_TILE_SIZE * multiple) {
                 //正向，列分块，且rows <= BASE_TILE_SIZE, 且是整块
-                Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);
+                Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2); // 2 is the half of rowSize * colSize
                 PipeBarrier<PIPE_V>();
-                Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);
+                Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2); // 2 is the half of rowSize * colSize
                 return;
             }
         }
@@ -184,9 +184,9 @@ protected:
             uint32_t multiple = BASE_TILE_SIZE / colsAligned;
             if (rowSize == BASE_TILE_SIZE * multiple) {
                 // 反向，行分块且cols <= BASE_TILE_SIZE，且是整块
-                Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2);
+                Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, rowSize * colSize / 2); // 2 is the half of rowSize * colSize
                 PipeBarrier<PIPE_V>();
-                Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2);   
+                Gather(this->dstUbLocal[rowSize * colSize / 2], this->srcUbLocal, this->gatherIndicesLocal[rowSize * colSize / 2], 0, rowSize * colSize / 2); // 2 is the half of rowSize * colSize
                 return;
             }
         }
