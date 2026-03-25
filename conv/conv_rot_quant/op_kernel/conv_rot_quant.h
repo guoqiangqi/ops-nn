@@ -458,7 +458,7 @@ __aicore__ inline void ConvRotQuant<xDtype, yDtype>::Compute_V0(uint32_t ubRows,
 }
 
 template <typename xDtype, typename yDtype>
-__aicore__ inline void ConvRotQuant<xDtype, yDtype>::CopyOut_V0(uint32_t idx, uint32_t ubRows, uint32_t ubNums, event_t event_mte3_v, uint64_t offsetLoop, uint64_t offsetScale);
+__aicore__ inline void ConvRotQuant<xDtype, yDtype>::CopyOut_V0(uint32_t idx, uint32_t ubRows, uint32_t ubNums, event_t event_mte3_v, uint64_t offsetLoop, uint64_t offsetScale)
 {
     if (idx != 0) {
         SetFlag<HardEvent::MTE3_V>(event_mte3_v);
@@ -518,8 +518,8 @@ __aicore__ inline void ConvRotQuant<xDtype, yDtype>::AivProcess()
                 copyInParams.blockLen = ubNums * sizeof(xDtype);
                 offsetEle = (coerIdx == aivCoreNum_ - 1) ? offsetElle_ : 0;
             }
-            uint32_t offsetLoop = currIdx * singleLoopEle * 2 + vecCoreIdx * ubNums + offsetEle * nN_;
-            uint32_t offsetScale = currIdx * 2 + vecCoreIdx + offsetEle;
+            uint64_t offsetLoop = currIdx * singleLoopEle * 2 + vecCoreIdx * ubNums + offsetEle * nN_;
+            uint64_t offsetScale = currIdx * 2 + vecCoreIdx + offsetEle;
             PipeBarrier<PIPE_V>();
             //printf("Ly debug copy in, idx_:%d, coreIdx_:%d, loopM_:%d, ubRows:%d\n", idx, coreIdx_, loopM_, ubRows);
             CopyIn_V0(workspaceGm_[offsetLoop], copyInParams, padParams, ubRows, ubNums);

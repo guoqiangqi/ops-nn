@@ -64,15 +64,15 @@ BEGIN_TILING_DATA_DEF(ConvRotQuantTilingData)
     TILING_DATA_FIELD_DEF(uint32_t, vecloopM);
     TILING_DATA_FIELD_DEF(uint32_t, multiRowNumHeadCore);
     TILING_DATA_FIELD_DEF(uint32_t, headCoreNum);
-
+    TILING_DATA_FIELD_DEF(uint32_t, rowPerHeadCore);
+    TILING_DATA_FIELD_DEF(uint32_t, rowPerTailCore);
     TILING_DATA_FIELD_DEF(uint32_t, rowPerCubeHeadCore);
     TILING_DATA_FIELD_DEF(uint32_t, rowPerCubeTailCore);
     TILING_DATA_FIELD_DEF(uint32_t, rowPerVectorTailCore);
     TILING_DATA_FIELD_DEF(uint32_t, rowPerVectorLastCore);
     TILING_DATA_FIELD_DEF(uint32_t, offsetEle);
 
-    TILING_DATA_FIELD_DEF(uint32_t, loopPerHeadCore);
-    TILING_DATA_FIELD_DEF(uint32_t, loopPerTailCore);
+
     TILING_DATA_FIELD_DEF(uint32_t, ubSize);
 
     // Matmul tiling (AIC核使用)
