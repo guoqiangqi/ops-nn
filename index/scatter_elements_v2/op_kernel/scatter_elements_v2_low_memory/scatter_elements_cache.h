@@ -446,10 +446,50 @@ private:
 
     __aicore__ inline void ScatterElementsRowsInUb(uint64_t rowNums, uint64_t rowMteMode, uint64_t xStartRow) {
         if (rowMteMode == 0 || rowMteMode == MTE_UPDATES_MODE) {
-            // indices updates one to one
+            if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value ||
+                          std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value) {
+                if (this->indicesDim1 <= 32) {
+                    uint32_t aggTimes = rowNums / 32;
+                    for (uint32_t i = 0; i < aggTimes; i++) {
+                        uint64_t aggRowNums =32;
+                        // 索引聚集成一行
+                        auto indicesStart = i * 32 * this->indicesDim1;
+                        if constexpr(std::is_same<U, int32_t>::value) {
+                            Add(this->indicesLocalTensor[indicesStart], this->indicesLocalTensor[indicesStart], aggIndicesOffset, aggRowNums * this->indicesDim1);
+                        } else {
+                            auto indicesLocalInt32 = this->indicesLocalTensor[indicesStart + 16 * this->indicesDim1].template ReinterpretCast<int32_t>();
+                            Cast(indicesLocalInt32, this->indicesLocalTensor[indicesStart], RoundMode::CAST_NONE, aggRowNums * this->indicesDim1);
+                            PipeBarrier<PIPE_V>();
+                            Add(indicesLocalInt32, indicesLocalInt32, aggIndicesOffset, aggRowNums * this->indicesDim1);
+                            PipeBarrier<PIPE_V>();
+                            Cast(this->indicesLocalTensor[indicesStart], indicesLocalInt32, RoundMode::CAST_NONE, aggRowNums * this->indicesDim1);
+                        }
+                        PIPE_V_S();
+                        // updates gather 成一行
+                        if constexpr (!IsScalar) {
+                            if (this->indicesDim1 != this->updatesDim1) {
+                                uint64_t updatesStart = i * 32 * this->updatesDim1;
+                                Gather(this->updatesLocalTensor[updatesStart], this->updatesLocalTensor[updatesStart], 0, this->aggGatherUpdatesOffset, aggRowNums * this->indicesDim1);
+                                PIPE_V_S();
+                            }
+                        }
+                        // 处理每个索引
+                        this->DoScatterElementsOneByOne(indicesStart, aggRowNums * this->indicesDim1,
+                                                        i * 32 * this->updatesDim1, (xStartRow + i * 32) * this->xDim1);
+                    }
+                    // 处理剩余的索引行
+                    uint32_t aggLeft = rowNums % 32;
+                    for (uint64_t i = 0; i < aggLeft; i++) {
+                        DoScatterElementsOneByOne((aggTimes * 32 + i) * this->indicesDim1, this->indicesDim1,
+                                                  (aggTimes * 32 + i) * this->updatesDim1, (xStartRow + aggTimes * 32 + i) * this->xDim1);
+                    }
+                    return;
+                }
+            }
+
             for (uint64_t i = 0; i < rowNums; i++) {
                 DoScatterElementsOneByOne(i * this->indicesDim1, this->indicesDim1,
-                                          i * this->updatesDim1, (xStartRow + i) * this->xDim1);
+                                        i * this->updatesDim1, (xStartRow + i) * this->xDim1);
             }
         } else if (rowMteMode == 1) {
             // updates是循环搬运上来的，中间有气泡
