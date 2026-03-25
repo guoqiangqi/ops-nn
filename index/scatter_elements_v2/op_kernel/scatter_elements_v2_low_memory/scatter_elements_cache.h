@@ -423,10 +423,14 @@ private:
     }
 
     __aicore__ inline void ScatterElementsRowsInUb(uint64_t rowNums, uint64_t rowMteMode, uint64_t xStartRow) {
+        PRINTF("1111111111111111111111111 \n");
         if (rowMteMode == 0 || rowMteMode == MTE_UPDATES_MODE) {
+            PRINTF("2222222222222222222222222222 \n");
             if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value ||
                           std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value) {
+                PRINTF("33333333333333333333333333333333333 \n");
                 if (this->indicesDim1 <= 32) {
+                    PRINTF("44444444444444444444444444444444444444 \n");
                     uint32_t aggTimes = rowNums / 32;
                     for (uint32_t i = 0; i < aggTimes; i++) {
                         uint64_t aggRowNums =32;
@@ -460,13 +464,14 @@ private:
                     // 处理剩余的索引行
                     uint32_t aggLeft = rowNums % 32;
                     for (uint64_t i = 0; i < aggLeft; i++) {
+                        PRINTF("666666666666666666666666666 \n");
                         DoScatterElementsOneByOne((aggTimes * 32 + i) * this->indicesDim1, this->indicesDim1,
                                                   (aggTimes * 32 + i) * this->updatesDim1, (xStartRow + aggTimes * 32 + i) * this->xDim1);
                     }
                     return;
                 }
             }
-
+            PRINTF("5555555555555555555555555555555 \n");
             for (uint64_t i = 0; i < rowNums; i++) {
                 DoScatterElementsOneByOne(i * this->indicesDim1, this->indicesDim1,
                                         i * this->updatesDim1, (xStartRow + i) * this->xDim1);
