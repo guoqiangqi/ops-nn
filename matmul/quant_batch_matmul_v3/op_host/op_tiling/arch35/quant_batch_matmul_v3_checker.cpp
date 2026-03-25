@@ -27,6 +27,13 @@ constexpr size_t LAST_FIRST_DIM_INDEX = 1;
 constexpr size_t DIM_NUM_TWO = 2;
 constexpr size_t SCALE_THREE_DIM = 3;
 constexpr size_t BIAS_THREE_DIM = 3;
+const std::vector<ge::DataType> AB_DTYPE_LIST = {
+    ge::DT_INT4,
+    ge::DT_INT8,
+    ge::DT_HIFLOAT8,
+    ge::DT_FLOAT8_E5M2,
+    ge::DT_FLOAT8_E4M3FN
+};
 }
 
 namespace optiling {
@@ -90,12 +97,9 @@ bool QuantBatchMatmulV3Checker::CheckABDtypes() const
     }
     if (context_->GetOptionalInputDesc(GetPertokenIdx()) == nullptr ||
         context_->GetOptionalInputShape(GetPertokenIdx()) == nullptr) {
-        OP_TILING_CHECK(!(inputParams_.aDtype == ge::DT_INT8 || inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN ||
-                          inputParams_.aDtype == ge::DT_FLOAT8_E5M2 || inputParams_.aDtype == ge::DT_HIFLOAT8 ||
-                          inputParams_.aDtype == ge::DT_INT4) ||
-                        !(inputParams_.bDtype == ge::DT_INT8 || inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN ||
-                          inputParams_.bDtype == ge::DT_FLOAT8_E5M2 || inputParams_.bDtype == ge::DT_HIFLOAT8 ||
-                          inputParams_.bDtype == ge::DT_INT4),
+        OP_TILING_CHECK(
+            std::find(AB_DTYPE_LIST.begin(), AB_DTYPE_LIST.end(), inputParams_.aDtype) == AB_DTYPE_LIST.end() ||
+            std::find(AB_DTYPE_LIST.begin(), AB_DTYPE_LIST.end(), inputParams_.bDtype) == AB_DTYPE_LIST.end(),
                         CUBE_INNER_ERR_REPORT(
                             inputParams_.opName,
                             "Input dtypes should be INT4/INT8/FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8, actual are %s and %s.",
@@ -257,10 +261,14 @@ bool QuantBatchMatmulV3Checker::CheckOutputDtype() const
                                 "When input dtype is FLOAT8/FLOAT4, output dtype must not be INT8, actual is %s.",
                                 ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
         return false);
-    OP_TILING_CHECK(inputParams_.aDtype == ge::DT_HIFLOAT8 &&
-                        (inputParams_.cDtype == ge::DT_INT8),
+    OP_TILING_CHECK(inputParams_.aDtype == ge::DT_HIFLOAT8 && inputParams_.cDtype == ge::DT_INT8,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                             "When input dtype is HIFLOAT8, output must not be INT8, actual is %s.",
+                                            ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
+                    return false);
+    OP_TILING_CHECK(inputParams_.aDtype == ge::DT_INT4 && inputParams_.cDtype == ge::DT_INT32,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                            "When input dtype is INT4, output must not be INT32, actual is %s.",
                                             ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
                     return false);
     bool isFp4 = inputParams_.aDtype == ge::DT_FLOAT4_E2M1;
