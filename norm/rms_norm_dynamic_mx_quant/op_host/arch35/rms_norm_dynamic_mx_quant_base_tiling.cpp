@@ -299,36 +299,25 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
         auto rstdShape = rstdShapePtr->GetStorageShape();
         int64_t rstdDimNum = rstdShape.GetDimNum();
         OP_CHECK_IF(
-            rstdDimNum != xShapeDimNum && rstdDimNum != xShapeDimNum - 1 && rstdDimNum != 1,
-            OP_LOGE(
-                context_->GetNodeName(), "Output rstd rank[%ld] should be 1 or %ld, or %ld.", rstdDimNum,
-                xShapeDimNum - 1, xShapeDimNum),
+            rstdDimNum != xShapeDimNum,
+            OP_LOGE(context_->GetNodeName(), "Output rstd rank[%ld] should be %ld.", xShapeDimNum),
             return ge::GRAPH_FAILED);
-        if (rstdDimNum == xShapeDimNum - 1 || rstdDimNum == xShapeDimNum) {
-            for (int64_t i = 0; i < xShapeDimNum - 1; i++) {
-                OP_CHECK_IF(
-                    rstdShape.GetDim(i) != xShape.GetDim(i),
-                    OP_LOGE(
-                        context_->GetNodeName(), "Output rstd dim[%ld]=%ld should be equal to x dim[%ld]=%ld.", i,
-                        rstdShape.GetDim(i), i, xShape.GetDim(i)),
-                    return ge::GRAPH_FAILED);
-            }
-            if (rstdDimNum == xShapeDimNum) {
-                OP_CHECK_IF(
-                    rstdShape.GetDim(xShapeDimNum - 1) != 1,
-                    OP_LOGE(
-                        context_->GetNodeName(), "Output rstd dim[%ld]=%ld should be equal to 1.", xShapeDimNum - 1,
-                        rstdShape.GetDim(xShapeDimNum - 1)),
-                    return ge::GRAPH_FAILED);
-            }
-        } else {
+
+        for (int64_t i = 0; i < xShapeDimNum - 1; i++) {
             OP_CHECK_IF(
-                rstdShape.GetDim(0) != numM_,
+                rstdShape.GetDim(i) != xShape.GetDim(i),
                 OP_LOGE(
-                    context_->GetNodeName(), "Output rstd dim[0]=%ld should be equal to numM=%ld.", rstdShape.GetDim(0),
-                    numM_),
+                    context_->GetNodeName(), "Output rstd dim[%ld]=%ld should be equal to x dim[%ld]=%ld.", i,
+                    rstdShape.GetDim(i), i, xShape.GetDim(i)),
                 return ge::GRAPH_FAILED);
         }
+
+        OP_CHECK_IF(
+            rstdShape.GetDim(xShapeDimNum - 1) != 1,
+            OP_LOGE(
+                context_->GetNodeName(), "Output rstd dim[%ld]=%ld should be equal to 1.", xShapeDimNum - 1,
+                rstdShape.GetDim(xShapeDimNum - 1)),
+            return ge::GRAPH_FAILED);
     }
 
     auto mxscaleShapePtr = context_->GetOutputShape(1);
