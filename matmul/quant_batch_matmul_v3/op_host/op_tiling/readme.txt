@@ -95,3 +95,17 @@ _ZN8optiling9GenTilingERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEERKN
 
 _ZN8optiling12PlatformUtil24ParseRuntimePlatformInfoERNS_29QuantBatchMatmulV3CompileInfoEPKcRN2fe13PlatFormInfosE
 获取平台信息，注释掉
+
+11、类依赖关系
+Ops::NN::Optiling::TilingBaseClass
+<-
+QuantBatchMatmulV3TilingBase
+<-
+QuantBatchMatmulV3Tiling
+<-
+QuantBatchMatmulV3BasicTiling
+
+12、遇到segment fault
+cd build
+gdb python3
+run ../qbmmv3_custom_test.py
