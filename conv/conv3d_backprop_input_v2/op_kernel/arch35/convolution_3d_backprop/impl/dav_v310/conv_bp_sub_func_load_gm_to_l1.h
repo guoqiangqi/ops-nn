@@ -373,6 +373,10 @@ __aicore__ inline void LoadGmDataToB1(Intf *self, uint32_t kIdx, uint32_t curDkI
     uint32_t curCoutIdx = 0;
     uint32_t curCoutSize = 0;
     CalcCoutIndexAndSizeB1(self, kIdx, curCoutIdx, curCoutSize);
+    // 当splitK启用时(kSegment < singleShapeCout_)，需要加上当前段的Cout起始偏移
+    if (self->ctx.kSegment_ < self->ctx.singleShapeCout_) {
+        curCoutIdx += self->ctx.curCoutStartIdx_;
+    }
 
     // 1982 kernel gm shape: (cout, cin, dk, hk, wk)
     // because l1 not cut hk and wk, so,
