@@ -490,9 +490,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInp
     Duplicate(dstLocal, (T)0, transQueBufferSize_ / sizeof(T));
 
     if constexpr (IsSameType<T, float>::value) {
-        TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
+        this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
     } else {
-        TransposeB16(dstLocal, srcLocal, rowNum, colNum);
+        this->TransposeB16(dstLocal, srcLocal, rowNum, colNum);
     }
 
     PIPE_V_S();
@@ -820,9 +820,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransOut
     Duplicate(dstLocal, (T)0, transQueBufferSize_ / sizeof(T));
 
     if constexpr (IsSameType<T, float>::value) {
-        TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
+        this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
     } else {
-        TransposeB16(dstLocal, srcLocal, rowNum, colNum);
+        this->TransposeB16(dstLocal, srcLocal, rowNum, colNum);
     }
 
     PIPE_V_S();
