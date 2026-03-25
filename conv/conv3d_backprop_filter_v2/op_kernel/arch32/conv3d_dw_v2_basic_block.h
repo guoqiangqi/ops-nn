@@ -30,6 +30,7 @@ namespace {
     constexpr uint32_t STREAMK_BATCHDOUT = 1;
     constexpr uint32_t STREAMK_HWOUT = 2;
     constexpr uint32_t BLOCK_CUBE = 16;
+    constexpr uint32_t MIN_DATA_SIZE = 256;
 }
 
 namespace AscendC {
@@ -823,35 +824,7 @@ protected:
             this->hoStartIdx_ = this->kCoreIndx_ * this->singleCoreHo_;
             this->dw_.SetSingleShape(mCoreUse, nCoreUse, this->singleShapeK_, this->hoStartIdx_);
             this->dw_.SetFmap(this->xGm_[this->offsetB_]);
-#if __CCE_AICORE__ == 220
-            if constexpr (xFormat == FORMAT_NCDHW) { // Transdata Merge
-                uint64_t wsOffset = block_idx * this->DOUBLE_BUFFER * this->gmPongOffset + (this->gmPingPongEventId_ ? this->gmPingOffset : this->gmPongOffset);
-                this->dw_.SetFmap(this->workspaceXGm_[wsOffset]);
-                if ASCEND_IS_AIV {
-                    if (syncTimes > 1) {
-                        CrossCoreWaitFlag(this->SYNC_AIC_AIV_FLAG + this->gmPingPongEventId_);
-                    }
-                    this->TransDataTo6HD(batchIdx, doutIdx);
-                    CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(this->SYNC_AIV_AIC_FLAG + this->gmPingPongEventId_);
-                    this->gmPingPongEventId_ &= 1;
-                    this->gmPingPongEventId_ ^= 1;
-                    syncTimes += 1;
-                }
-                if ASCEND_IS_AIC {
-                    if constexpr (xFormat == FORMAT_NCDHW) { // Transdata Merge
-                        CrossCoreWaitFlag(this->SYNC_AIV_AIC_FLAG + this->gmPingPongEventId_);
-                        this->dw_.IterateAll(this->yGm_[this->offsetC_], 1);
-                        CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE2>(this->SYNC_AIC_AIV_FLAG + this->gmPingPongEventId_);
-                        this->gmPingPongEventId_ &= 1;
-                        this->gmPingPongEventId_ ^= 1;
-                    }
-                }
-            } else {
-                this->dw_.IterateAll(this->yGm_[this->offsetC_], 1);
-            }
-#else
             this->dw_.IterateAll(this->yGm_[this->offsetC_], 1);
-#endif
         }
 #endif
 
@@ -965,9 +938,7 @@ protected:
 #if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
             if ASCEND_IS_AIV {
                 this->CalcOffset(0, 0, groupIdx, dkIdx, true);
-                if (GetSubBlockIdx() == 0) {
-                    InitStreamKWorkspace(this->streamkWorkspaceSize_, static_cast<uint64_t>(block_idx));
-                }
+                InitStreamKWorkspace(this->streamkWorkspaceSize_, static_cast<uint64_t>(block_idx));
                 CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(this->SYNC_AIV_AIC_FLAG);
             }
             if ASCEND_IS_AIC {
@@ -1024,13 +995,10 @@ protected:
             if ASCEND_IS_AIV {
                 CrossCoreWaitFlag<SYNC_MODE2, PIPE_MTE2>(this->SYNC_AIC_AIV_FLAG);
 
-                uint64_t reducerCore = tailBlockIdx * this->coreStreamK_;
-                if (block_idx == reducerCore && GetSubBlockIdx() == 0) {
-                    if (mCnt == 1) {
-                        ReduceStreamKToY<false>(mCoreUse, nCoreUse, tailBlockIdx);
-                    } else {
-                        ReduceStreamKToY<true>(mCoreUse, nCoreUse, tailBlockIdx);
-                    }
+                if (mCnt == 1) {
+                    ReduceStreamKToY<false>(mCoreUse, nCoreUse, tailBlockIdx);
+                } else {
+                    ReduceStreamKToY<true>(mCoreUse, nCoreUse, tailBlockIdx);
                 }
             }
         }
@@ -1040,9 +1008,17 @@ protected:
 #if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
     __aicore__ inline void InitStreamKWorkspace(uint64_t blockSize, uint64_t coreIdx)
     {
+        bool isSingleCore = (blockSize <= MIN_DATA_SIZE);
+        if (GetSubBlockIdx() != 0 && isSingleCore) {
+            return;
+        }
+
+        uint64_t taskDataSize = isSingleCore ? blockSize : blockSize >> 1;
+        uint64_t baseOffset = coreIdx * blockSize + GetSubBlockIdx() * taskDataSize;
+        taskDataSize += GetSubBlockIdx() * (blockSize & 1);
+
         LocalTensor<yType> ubSrc = this->tmpBuf_.template Get<yType>();
-        uint64_t perDataSize = blockSize < this->dataSize_ ? blockSize : this->dataSize_;
-        uint64_t baseOffset = coreIdx * blockSize;
+        uint64_t perDataSize = taskDataSize < this->dataSize_ ? taskDataSize : this->dataSize_;
         uint64_t processed = 0;
         TEventID eventIdVToMte3 = GetTPipePtr()->FetchEventID<HardEvent::V_MTE3>();
 
@@ -1050,8 +1026,8 @@ protected:
         SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
 
-        while (processed < blockSize) {
-            uint64_t curSize = (blockSize - processed) < perDataSize ? (blockSize - processed) : perDataSize;
+        while (processed < taskDataSize) {
+            uint64_t curSize = (taskDataSize - processed) < perDataSize ? (taskDataSize - processed) : perDataSize;
             DataCopy(this->workspaceGm_[baseOffset + processed], ubSrc, curSize);
             processed += curSize;
         }
@@ -1063,6 +1039,12 @@ protected:
         if (mCoreUse == 0 || nCoreUse == 0) {
             return;
         }
+
+        uint64_t reducerCore = tailBlockIdx * this->coreStreamK_;
+        if (block_idx != reducerCore || GetSubBlockIdx() != 0) {
+            return;
+        }
+
         uint64_t totalSize = mCoreUse * nCoreUse;
         LocalTensor<yType> ubSrc1 = this->tmpBuf_.template Get<yType>();
         LocalTensor<yType> ubSrc2 = ubSrc1[this->dataSize_];

@@ -124,17 +124,16 @@ bool Conv3DDWV2BasicBlockTiling::IsCapable() {
 
     if (context_->GetDeterministic()) {
         // 确定性计算优先走MN StreamK模板，仅支持NDC1HWC0
-        std::cout<<"GetStorageFormat: " << ge::TypeUtils::FormatToSerialString(context_->GetInputDesc(X_INDEX)->GetStorageFormat()).c_str() << std::endl;
-        bool isFormatSupport = context_->GetInputDesc(X_INDEX)->GetStorageFormat() != ge::FORMAT_NCDHW;
-        // TODO
-        // float32 类型待确认
+        auto xFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X_INDEX)->GetStorageFormat()));
+        bool isFormatSupport = (xFormat == ge::FORMAT_NDC1HWC0);
         bool isDtypeSupport = (runInfo_.a_dtype == ge::DT_BF16 || runInfo_.a_dtype == ge::DT_FLOAT16 ||
             runInfo_.a_dtype == ge::DT_FLOAT);
-        std::cout<<"Deterministic Conv3DDWV2BasicBlockTiling isFormatSupport: " << isFormatSupport
-                 << ", isDtypeSupport: " << isDtypeSupport << std::endl;
+
+        OP_LOGD(context_->GetNodeName(), "Deterministic isFormatSupport: %d, isDtypeSupport: %d",
+                isFormatSupport, isDtypeSupport);
+
         return isFormatSupport && isDtypeSupport;
     }
-    std::cout<<"Non-Deterministic Conv3DDWV2BasicBlockTiling checking..." << std::endl;
 
     // 当前仅支持1*1和在一个基本块以上大小的2*2 3*3 4*4卷积
     uint64_t kernelHW = static_cast<uint64_t>(runInfo_.kh) * runInfo_.kw;
