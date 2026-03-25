@@ -27,11 +27,16 @@
 namespace optiling {
 
 using namespace Ops::NN::OpTiling;
-
-#define UB_NUM_F32_TANH 9U
-#define UB_NUM_F32 8U
-#define UB_NUM_F16_BF16 12U
-#define UB_NUM_F16_BF16_TANH 15U
+//SINGLE BUFFER
+#define UB_NUM_F32_TANH_ONE 9U
+#define UB_NUM_F32_ONE 8U
+#define UB_NUM_F16_BF16_ONE 12U
+#define UB_NUM_F16_BF16_TANH_ONE 15U
+// DOUBLE BUFFER
+#define UB_NUM_F32_TANH_TWO 9U
+#define UB_NUM_F32_TWO 8U
+#define UB_NUM_F16_BF16_TWO 12U
+#define UB_NUM_F16_BF16_TANH_TWO 15U
 #define BLOCK_SIZE 256U
 #define ISTANH = 1
 #define ISNONE = 0
@@ -72,7 +77,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 }
 
 static ge::graphStatus GetShapeAttrsInfo(
-    gert::TilingContext* context, uint64_t ubSize, uint64_t& haveTanh, uint64_t& inputNum, uint64_t& inputBytes,
+    gert::TilingContext* context, uint64_t ubSize, uint64_t coreNum, uint64_t& haveTanh, uint64_t& bufferOpen, uint64_t& inputNum, uint64_t& inputBytes,
     uint64_t& tileBlockNum, uint64_t& tileDataNum, uint64_t& inputLengthAlgin)
 {
     OP_CHECK_IF(
@@ -80,13 +85,17 @@ static ge::graphStatus GetShapeAttrsInfo(
         return ge::GRAPH_FAILED);
     inputNum = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
     // 判断属性值
+    haveTanh = 0;
     auto attrs = context->GetAttrs();
     if (attrs) {
-        const float* attrS = attrs->GetString(0); 
-        if (attrS != nullptr && *attrS == 'tanh') {
+        const float* attrS = attrs->GetStr(0); 
+        if (attrS == nullptr || strcmp(attrS, "none") == 0) {
+            haveTanh = ISNONE;
+        } else if (strcmp(attrS, "tanh") == 0) {
             haveTanh = ISTANH;
         } else {
-            haveTanh = ISNONE;
+            OP_LOGE(context, "approximate is none or tanh!");
+            return ge::GRAPH_FAILED;
         }
     }
     uint32_t typeLength = 0;
@@ -97,15 +106,38 @@ static ge::graphStatus GetShapeAttrsInfo(
         return ge::GRAPH_FAILED;
     }
     inputBytes = inputLength / inputNum;
-    uint64_t ubDataNumber;
+    inputLengthAlgin = (((inputLength + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE);
+    uint64_t ubDataNumber = 0U;
+    // bufferOpen = 1 is OPEN DOUBLE BUFFER
+    bufferOpen = 1;
     if  (context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT && haveTanh == 1) {
-        ubDataNumber = UB_NUM_F32_TANH;
+        if (inputLengthAlgin < coreNum * (((ubSize / BLOCK_SIZE) * BLOCK_SIZE) / UB_NUM_F32_TANH_ONE)) {
+            bufferOpen = 0;
+            ubDataNumber = UB_NUM_F32_TANH_ONE;
+        } else {
+            ubDataNumber = UB_NUM_F32_TANH_TWO;
+        }
     } else if (context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT && haveTanh == 0) {
-        ubDataNumber = UB_NUM_F32;
+        if ((inputLengthAlgin < coreNum * (((ubSize / BLOCK_SIZE) * BLOCK_SIZE) / UB_NUM_F32_ONE))) {
+            bufferOpen = 0;
+            ubDataNumber = UB_NUM_F32_ONE;
+        } else {
+            ubDataNumber = UB_NUM_F32_TWO;
+        }
     } else if (context->GetInputDesc(0)->GetDataType() != ge::DT_FLOAT && haveTanh == 0) {
-        ubDataNumber = UB_NUM_F16_BF16;
+        if ((inputLengthAlgin < coreNum * (((ubSize / BLOCK_SIZE) * BLOCK_SIZE) / UB_NUM_F16_BF16_ONE))) {
+            bufferOpen = 0;
+            ubDataNumber = UB_NUM_F16_BF16_ONE;
+        } else {
+            ubDataNumber = UB_NUM_F16_BF16_TWO;
+        }
     } else {
-        ubDataNumber = UB_NUM_F16_BF16_TANH;
+        if ((inputLengthAlgin < coreNum * (((ubSize / BLOCK_SIZE) * BLOCK_SIZE) / UB_NUM_F16_BF16_ONE))) {
+            bufferOpen = 0;
+            ubDataNumber = UB_NUM_F16_BF16_TANH_ONE;
+        } else {
+            ubDataNumber = UB_NUM_F16_BF16_TANH_TWO;
+        }
     }
     if (ubDataNumber == 0 || BLOCK_SIZE == 0) {
         OP_LOGE(context, "ubDataNumber or BLOCK_SIZE is 0");
@@ -117,7 +149,6 @@ static ge::graphStatus GetShapeAttrsInfo(
         return ge::GRAPH_FAILED;
     }
     tileDataNum = (tileBlockNum * BLOCK_SIZE) / inputBytes;
-    inputLengthAlgin = (((inputLength + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -154,12 +185,12 @@ static ge::graphStatus GeluGradV2TilingFunc(gert::TilingContext* context)
     // 1、获取平台运行信息
     uint64_t ubSize;
     int64_t coreNum;
-    uint64_t haveTanh;
+    uint64_t haveTanh, bufferOpen;
     ge::graphStatus ret = GetPlatformInfo(context, ubSize, coreNum);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
     // 2、获取shape、属性信息
     uint64_t inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin;
-    ret = GetShapeAttrsInfo(context, ubSize, haveTanh, inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin);
+    ret = GetShapeAttrsInfo(context, ubSize, coreNum, haveTanh, bufferOpen, inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
     // 3、获取WorkspaceSize信息
     OP_CHECK_IF(
@@ -193,6 +224,7 @@ static ge::graphStatus GeluGradV2TilingFunc(gert::TilingContext* context)
     tiling->finalBigTileNum = static_cast<uint64_t>(finalBigTileNum);
     tiling->tailBlockNum = static_cast<uint64_t>(tailBlockNum);
 
+    tiling->bufferOpen = static_cast<uint64_t>(bufferOpen);
     tiling->haveTanh = static_cast<uint64_t>(haveTanh);
 
     context->SetBlockDim(coreNum);

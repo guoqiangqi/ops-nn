@@ -17,12 +17,12 @@
 
 
 template <uint32_t schMode>
-__global__ __aicore__ void gelu_grad_v2(GM_ADDR x, GM_ADDR dy, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void gelu_grad_v2(GM_ADDR dy, GM_ADDR x, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(GeluGradV2TilingData);
     GET_TILING_DATA_WITH_STRUCT(GeluGradV2TilingData, tilingData, tiling);
-    NsGeluGradV2::KernelGeluGradV2<DTYPE_X> op; // 算子kernel实例获取
-    op.Init(x, dy, z, tilingData.smallCoreDataNum, tilingData.bigCoreDataNum, tilingData.finalBigTileNum, tilingData.finalSmallTileNum, tilingData.tileDataNum,
-       tilingData.smallTailDataNum, tilingData.bigTailDataNum, tilingData.tailBlockNum, tilingData.haveTanh);
+    NsGeluGradV2::KernelGeluGradV2<DTYPE_DY> op; // 算子kernel实例获取
+    op.Init(dy, x, z, tilingData.smallCoreDataNum, tilingData.bigCoreDataNum, tilingData.finalBigTileNum, tilingData.finalSmallTileNum, tilingData.tileDataNum,
+       tilingData.smallTailDataNum, tilingData.bigTailDataNum, tilingData.tailBlockNum, tilingData.haveTanh, tilingData.bufferOpen);
     op.Process();
 }

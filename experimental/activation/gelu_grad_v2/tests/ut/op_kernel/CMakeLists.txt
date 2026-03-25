@@ -26,5 +26,5 @@ if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     # param3：自定义编译选项，一般填写测试的一种典型数据类型组合，不需要则传入空字符串，例如："-DDTYPE_X=float"，多个使用空格分隔，例如："-DDTYPE_X=float -DDTYPE_Y=float"
     # param4：该算子依赖的所有tiling源码文件
     # AddOpTestCase(gelu_grad_v2 "ascend910b" "${gelu_grad_v2_tiling_files}")
-    AddOpTestCase(gelu_grad_v2 "ascend910B1" "-DDTYPE_X=float" "${gelu_grad_v2_tiling_files}")
+    AddOpTestCase(gelu_grad_v2 "ascend910B1" "-DDTYPE_DY=float" "${gelu_grad_v2_tiling_files}")
 endif()

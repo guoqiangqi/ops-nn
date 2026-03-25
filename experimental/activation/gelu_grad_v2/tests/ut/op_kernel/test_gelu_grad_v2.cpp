@@ -66,17 +66,18 @@ TEST_F(gelu_grad_v2_test, test_case_0)
     tilingDatafromBin->finalBigTileNum = 1;
     tilingDatafromBin->tailBlockNum = 0;
     tilingDatafromBin->haveTanh = 0;
+    tilingDatafromBin->bufferOpen = 1;
 
-    auto GeluGradV2Kernel = [](GM_ADDR x, GM_ADDR dy, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling) {
-        ::gelu_grad_v2<0>(x, dy, z, workspace, tiling);
+    auto GeluGradV2Kernel = [](GM_ADDR dy, GM_ADDR x, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling) {
+        ::gelu_grad_v2<0>(dy, x, z, workspace, tiling);
     };
 
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(GeluGradV2Kernel, blockDim, x, dy, z, workspace, (uint8_t *)(tilingDatafromBin));
+    ICPU_RUN_KF(GeluGradV2Kernel, blockDim, dy, x, z, workspace, (uint8_t *)(tilingDatafromBin));
 
-    AscendC::GmFree(x);
     AscendC::GmFree(dy);
+    AscendC::GmFree(x);
     AscendC::GmFree(z);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
