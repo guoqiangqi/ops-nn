@@ -934,9 +934,9 @@ static bool CalPads(gert::TilingContext *context, Conv3dBpInputV2RunInfo &runInf
 
 static int32_t CalFmapH(gert::TilingContext *context, const Conv3dBpInputV2RunInfo &runInfoV2, const OtherParams& otherParams)
 {
-    uint32_t minBaseM = 1024;
+    int32_t minBaseM = 1024;
 
-    int32_t dedx_w = otherParams.c_shape.w;
+    int64_t dedx_w = otherParams.c_shape.w;
     OP_CHECK_IF(dedx_w == 0, OP_LOGE(context, "dedx_w is 0"), return 0);
 
     int32_t dedy_h = otherParams.a_shape.h;
@@ -944,7 +944,7 @@ static int32_t CalFmapH(gert::TilingContext *context, const Conv3dBpInputV2RunIn
     int32_t hiCal;
 
     if (minBaseM % dedx_w == 0 || dedx_w % minBaseM == 0) {
-        hiCal = Ops::Base::CeilDiv(minBaseM, dedx_w);
+        hiCal = Ops::Base::CeilDiv(static_cast<int64_t>(minBaseM), dedx_w);
     } else if (minBaseM > dedx_w) {
         hiCal = minBaseM / dedx_w + FMAP_H_NUM;
     } else {
