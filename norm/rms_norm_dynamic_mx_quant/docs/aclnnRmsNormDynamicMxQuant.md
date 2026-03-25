@@ -74,7 +74,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuantGetWorkspaceSize(
   const aclTensor   *beta,
   double             epsilon,
   int64_t            scaleAlg,
-  char              *roundModeOptional,
+  char              *roundMode,
   int64_t            dstType,
   bool               outputRstd,
   aclTensor         *yOut,
@@ -169,7 +169,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
       <td>-</td>
     </tr>
     <tr>
-      <td>roundModeOptional（char*）</td>
+      <td>roundMode（char*）</td>
       <td>输入</td>
       <td>表示数据转换的模式，对应公式中的round_mode。</td>
       <td><ul><li>当dstType为40/41时，支持{"rint", "floor", "round"}。</li><li>当dstType为36/35时，仅支持{"rint"}。</li></ul></td>
@@ -271,37 +271,38 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
   </thead>
   <tbody>
     <tr>
-      <td>ACLNN_ERR_PARAM_NULLPTR</td>
-      <td>161001</td>
-      <td>如果传入参数是必选输入，输出或者必选属性，且是空指针，则返回161001。</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
+      <td rowspan="2">161001</td>
+      <td>传入的x、gamma、yOut和mxscaleOut是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
-      <td>输入或输出的数据类型不在支持的范围之内。</td>
+      <td>当outputRstd为True时，传入rstdOut是空指针。</td>
     </tr>
     <tr>
-      <td>输入或输出的参数不满足参数说明的约束。</td>
+      <td rowspan="8">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="8">561002</td>
+      <td>输入或输出参数的维度数和数据类型不在范围之内，dstType和yOut的数据类型不匹配。</td>
     </tr>
     <tr>
-      <td rowspan="6">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="6">561002</td>
-      <td>scaleAlg不是0或1，roundModeOptional(非空时)不是 {rint, floor, round}。</td>
+      <td>输入x和输出yOut的shape不是完全相同的shape。</td>
     </tr>
     <tr>
-      <td>dstType为 fp8 时，roundModeOptional不是 rint。</td>
+      <td>gamma、beta(若存在)的shape不是完全相同的shape，或二者的维度数不为1，或轴长不等于x的尾轴大小，或者类型不相同。</td>
     </tr>
     <tr>
-      <td>x、yOut的shape不是完全相同的shape。</td>
+      <td>gamma的维度和x的需要做norm的维度不相同，或rstdOut的维度和x的不需要norm的维度不相同，或rstdOut对应x归一化维度的轴长不为1。</td>
     </tr>
     <tr>
-      <td>mxscaleOut的维度数不等于输入维度数+1。</td>
+      <td>scaleAlg不是0或1，roundMode不是 {rint, floor, round}。</td>
     </tr>
     <tr>
-      <td>gamma、beta(若存在)的shape不是完全相同的shape，或者类型不是相同的类型。</td>
+      <td>dstType为 fp8 时，roundMode不是 rint。</td>
     </tr>
     <tr>
-      <td>gamma的维度和x的需要作norm的维度不相同，或rstdOut的维度和x的不需要norm的维度不相同，或rstdOut的需要norm的维度不为1。</td>
+      <td>dstType为 fp4 时，scaleAlg不是0，或者输入x的尾轴不能被2整除。</td>
+    </tr>
+    <tr>
+      <td>mxscaleOut的维度数不等于输入x的维度数+1，或轴长不符合约束说明。</td>
     </tr>
   </tbody></table>
 
