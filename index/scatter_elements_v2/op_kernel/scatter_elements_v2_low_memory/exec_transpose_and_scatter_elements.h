@@ -362,9 +362,10 @@ public:
                                                       GlobalTensor<T>& xDstGm,
                                                       GlobalTensor<int32_t>& indicesDstGm,
                                                       GlobalTensor<T>& updatesDstGm) {
-        xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace));
-        indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + extraSize * this->xDim0 * sizeof(T)));
-        updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + extraSize * this->xDim0 * sizeof(T) +
+        auto offsetGmStart = 2048 * 2 * sizeof(int32_t);
+        xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + offsetGmStart));
+        indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart + extraSize * this->xDim0 * sizeof(T)));
+        updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + offsetGmStart + extraSize * this->xDim0 * sizeof(T) +
                                                                  extraSize * this->indicesDim0 * sizeof(int32_t)));
     }
 
