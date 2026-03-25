@@ -61,12 +61,12 @@ struct PadMxKAL1 : public PadMxKL1Base {
                 return;
             }
 
-            if (kAxisL1Align - kAxis < C0_SIZE) {
+            if (kAxisL1Align - kAxis < C0_SIZE<T>) {
                 return;
             }
             auto mAlign = GetEleFromLayout<decltype(layoutL1), AttrInfo::SHAPE, AttrInfo::ROW, 0>(layoutL1) *
                           GetEleFromLayout<decltype(layoutL1), AttrInfo::SHAPE, AttrInfo::ROW, 1>(layoutL1);
-            auto kAxisND2NZAlign = AscendC::Te::CeilAlign(kAxis, C0_SIZE); // K方向的坐标是ND2NZ指令对齐后的值
+            auto kAxisND2NZAlign = AscendC::Te::CeilAlign(kAxis, C0_SIZE<T>); // K方向的坐标是ND2NZ指令对齐后的值
             auto sliceTensor = tensorL1(AscendC::Te::MakeCoord(0, kAxisND2NZAlign));
             PadMxKL1Base::PadZero(sliceTensor, 1, mAlign, 0);
         } else if constexpr (AscendC::Te::IsDNFormat<U>::value) {
@@ -109,12 +109,12 @@ struct PadMxKBL1 : public PadMxKL1Base {
                 return;
             }
 
-            if (kAxisL1Align - kAxis < C0_SIZE) {
+            if (kAxisL1Align - kAxis < C0_SIZE<T>) {
                 return;
             }
             auto nAlign = GetEleFromLayout<decltype(layoutL1), AttrInfo::SHAPE, AttrInfo::COLUMN, 0>(layoutL1) *
                           GetEleFromLayout<decltype(layoutL1), AttrInfo::SHAPE, AttrInfo::COLUMN, 1>(layoutL1);
-            auto kAxisND2NZAlign = AscendC::Te::CeilAlign(kAxis, C0_SIZE); // K方向的坐标是ND2NZ指令对齐后的值
+            auto kAxisND2NZAlign = AscendC::Te::CeilAlign(kAxis, C0_SIZE<T>); // K方向的坐标是ND2NZ指令对齐后的值
             auto sliceTensor = tensorL1(AscendC::Te::MakeCoord(kAxisND2NZAlign, 0));
             PadMxKL1Base::PadZero(sliceTensor, 1, nAlign, 0);
         } else if constexpr (AscendC::Te::IsNZFormat<U>::value) {
