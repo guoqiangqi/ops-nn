@@ -295,9 +295,9 @@ private:
     __aicore__ inline void DoTranspose(uint32_t rowSize, uint32_t colSize) {
         if (this->CanUseGatherTranspose(rowSize, colSize)) {
             uint32_t totalSize = rowSize * colSize;
-            Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, totalSize / 2);
+            Gather(this->dstUbLocal, this->srcUbLocal, this->gatherIndicesLocal, 0, totalSize / 2); // 2 is the half of totalSize
             PipeBarrier<PIPE_V>();
-            Gather(this->dstUbLocal[totalSize / 2], this->srcUbLocal, this->gatherIndicesLocal[totalSize / 2], 0, totalSize / 2);
+            Gather(this->dstUbLocal[totalSize / 2], this->srcUbLocal, this->gatherIndicesLocal[totalSize / 2], 0, totalSize / 2); // 2 is the half of totalSize
             return;
         }
 
@@ -329,7 +329,7 @@ private:
     }
 
     __aicore__ inline void ReadTransposeOffset() {
-        auto gatherLocalStart = CACHE_CAPACITY * sizeof(int32_t) * 2;
+        auto gatherLocalStart = CACHE_CAPACITY * sizeof(int32_t) * 2; // 2 is srcUblocal + dstUbLocal
         auto offsetLocal = this->allUbLocal[gatherLocalStart].template ReinterpretCast<int32_t>();
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(OFFSET_TABLE_SIZE * OFFSET_TABLE_SIZE * sizeof(int32_t)), 0, 0, 0};
         DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};

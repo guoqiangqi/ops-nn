@@ -37,6 +37,7 @@ constexpr uint32_t TRANSPOSE_TASK_UNIT = 16;      // 转置任务单元
 constexpr uint32_t OFFSET_TABLE_SIZE = 128;       // 偏移表大小
 constexpr uint32_t ALL_UB_SIZE = CACHE_CAPACITY * 3 * 4;  // UB总大小 192KB
 constexpr uint32_t LOOP_UNROLL_SIZE = 8;          // 循环展开大小
+constexpr uint32_t AGG_INDICES_NUM = 1024;           // 聚合indices数
 
 using namespace AscendC;
 // cpu等待vector计算单元完成计算
