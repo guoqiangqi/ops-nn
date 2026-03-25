@@ -451,7 +451,7 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
         OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: get tiling from knowledge_tiling failed, tuningTiling is null.");
         return false;
     }
-    return TranslateTunnerTiling(tuningTiling);
+    return TranslateTunerTiling(tuningTiling);
 }
 
 bool Conv3DDXV2InnerProductTiling::GetTilingInputArgs(std::shared_ptr<void>& inputArgs, std::size_t& inputArgsSize)
@@ -509,15 +509,15 @@ bool Conv3DDXV2InnerProductTiling::GetTilingInputArgs(std::shared_ptr<void>& inp
     return true;
 }
 
-bool Conv3DDXV2InnerProductTiling::TranslateTunnerTiling(tuningtiling::TuningTilingDefPtr &tuningTiling)
+bool Conv3DDXV2InnerProductTiling::TranslateTunerTiling(tuningtiling::TuningTilingDefPtr &tuningTiling)
 {
-    auto tunnerTiling = std::static_pointer_cast<tuningtiling::Conv3DBackpropInputTunnerTiling>(tuningTiling);
-    if (tunnerTiling == nullptr) {
+    auto tunerTiling = std::static_pointer_cast<tuningtiling::Conv3DBackpropInputTunerTiling>(tuningTiling);
+    if (tunerTiling == nullptr) {
         return false;
     }
 
     TranslateRunInfoData();
-    TranslateTuningData(tunnerTiling);
+    TranslateTuningData(tunerTiling);
 
     return true;
 }
@@ -552,53 +552,53 @@ void Conv3DDXV2InnerProductTiling::TranslateRunInfoData() {
     tilingData_.conv3DDxTiling.dilationW = runInfo_.dilation_w;
 }
     
-void Conv3DDXV2InnerProductTiling::TranslateTuningData(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunnerTiling> tunnerTiling) {
-    tilingData_.conv3DDxTiling.al0Pbuffer = tunnerTiling->al0Pbuffer;
-    tilingData_.conv3DDxTiling.bl0Pbuffer = tunnerTiling->bl0Pbuffer;
-    tilingData_.conv3DDxTiling.cl0Pbuffer = tunnerTiling->cl0Pbuffer;
-    tilingData_.conv3DDxTiling.al1Pbuffer = tunnerTiling->al1Pbuffer;
-    tilingData_.conv3DDxTiling.bl1Pbuffer = tunnerTiling->bl1Pbuffer;
-    tilingData_.conv3DDxTiling.iterateOrder = tunnerTiling->iterateOrder;
-    tilingData_.conv3DDxTiling.c0 = tunnerTiling->c0;
-    tilingData_.conv3DDxTiling.c0BitsA = tunnerTiling->c0BitsA;
-    tilingData_.conv3DDxTiling.c0BitsB = tunnerTiling->c0BitsB;
-    tilingData_.conv3DDxTiling.enlarge = tunnerTiling->enlarge;
-    tilingData_.conv3DDxTiling.initOutputFlag = tunnerTiling->initOutputFlag;
-    tilingData_.conv3DDxTiling.isBiasFullLoad = tunnerTiling->isBiasFullLoad;
-    tilingData_.conv3DDxTiling.enableVecTrans = tunnerTiling->enableVecTrans;
-    tilingData_.conv3DDxTiling.enableFullLoad = tunnerTiling->enableFullLoad;
-    tilingData_.conv3DDxTiling.quantMode = tunnerTiling->quantMode;
-    tilingData_.conv3DDxTiling.cinG = tunnerTiling->cinG;
-    tilingData_.conv3DDxTiling.coutG = tunnerTiling->coutG;
-    tilingData_.conv3DDxTiling.cout1 = tunnerTiling->cout1;
-    tilingData_.conv3DDxTiling.cin1 = tunnerTiling->cin1;
-    tilingData_.conv3DDxTiling.cout1G = tunnerTiling->cout1G;
-    tilingData_.conv3DDxTiling.cin1G = tunnerTiling->cin1G;
-    tilingData_.conv3DDxTiling.backpropPadTail = tunnerTiling->backpropPadTail;
-    tilingData_.conv3DDxTiling.backpropPadUp = tunnerTiling->backpropPadUp;
-    tilingData_.conv3DDxTiling.backpropPadDown = tunnerTiling->backpropPadDown;
-    tilingData_.conv3DDxTiling.backpropPadLeft = tunnerTiling->backpropPadLeft;
-    tilingData_.conv3DDxTiling.backpropPadRight = tunnerTiling->backpropPadRight;
-    tilingData_.conv3DDxTiling.singleCoreGroup = tunnerTiling->singleCoreGroup;
-    tilingData_.conv3DDxTiling.singleCoreCout = tunnerTiling->singleCoreCout;
-    tilingData_.conv3DDxTiling.singleCoreCin = tunnerTiling->singleCoreCin;
-    tilingData_.conv3DDxTiling.singleCoreDin = tunnerTiling->singleCoreDin;
-    tilingData_.conv3DDxTiling.baseM = tunnerTiling->baseM;
-    tilingData_.conv3DDxTiling.baseK = tunnerTiling->baseK;
-    tilingData_.conv3DDxTiling.baseN = tunnerTiling->baseN;
-    tilingData_.conv3DDxTiling.stepM = tunnerTiling->stepM;
-    tilingData_.conv3DDxTiling.stepN = tunnerTiling->stepN;
-    tilingData_.conv3DDxTiling.stepKa = tunnerTiling->stepKa;
-    tilingData_.conv3DDxTiling.stepKb = tunnerTiling->stepKb;
-    tilingData_.conv3DDxTiling.singleIterateDk = tunnerTiling->singleIterateDk;
-    tilingData_.conv3DDxTiling.singleCoreBatch = tunnerTiling->singleCoreBatch;
-    tilingData_.conv3DDxTiling.singleCoreM = tunnerTiling->singleCoreM;
-    tilingData_.conv3DDxTiling.enRelu = tunnerTiling->enRelu;
-    tilingData_.params.coreNum = tunnerTiling->coreNum;
-    tilingData_.conv3DDxKSTiling.kSCoutFullLoad = tunnerTiling->kSCoutFullLoad;
-    tilingData_.conv3DDxKSTiling.kSUseWorkSpace = tunnerTiling->kSUseWorkSpace;
-    loadB1Condition_ = tunnerTiling->loadB1Condition;
-    loadB2Condition_ = tunnerTiling->loadB2Condition;
+void Conv3DDXV2InnerProductTiling::TranslateTuningData(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunerTiling> tunerTiling) {
+    tilingData_.conv3DDxTiling.al0Pbuffer = tunerTiling->al0Pbuffer;
+    tilingData_.conv3DDxTiling.bl0Pbuffer = tunerTiling->bl0Pbuffer;
+    tilingData_.conv3DDxTiling.cl0Pbuffer = tunerTiling->cl0Pbuffer;
+    tilingData_.conv3DDxTiling.al1Pbuffer = tunerTiling->al1Pbuffer;
+    tilingData_.conv3DDxTiling.bl1Pbuffer = tunerTiling->bl1Pbuffer;
+    tilingData_.conv3DDxTiling.iterateOrder = tunerTiling->iterateOrder;
+    tilingData_.conv3DDxTiling.c0 = tunerTiling->c0;
+    tilingData_.conv3DDxTiling.c0BitsA = tunerTiling->c0BitsA;
+    tilingData_.conv3DDxTiling.c0BitsB = tunerTiling->c0BitsB;
+    tilingData_.conv3DDxTiling.enlarge = tunerTiling->enlarge;
+    tilingData_.conv3DDxTiling.initOutputFlag = tunerTiling->initOutputFlag;
+    tilingData_.conv3DDxTiling.isBiasFullLoad = tunerTiling->isBiasFullLoad;
+    tilingData_.conv3DDxTiling.enableVecTrans = tunerTiling->enableVecTrans;
+    tilingData_.conv3DDxTiling.enableFullLoad = tunerTiling->enableFullLoad;
+    tilingData_.conv3DDxTiling.quantMode = tunerTiling->quantMode;
+    tilingData_.conv3DDxTiling.cinG = tunerTiling->cinG;
+    tilingData_.conv3DDxTiling.coutG = tunerTiling->coutG;
+    tilingData_.conv3DDxTiling.cout1 = tunerTiling->cout1;
+    tilingData_.conv3DDxTiling.cin1 = tunerTiling->cin1;
+    tilingData_.conv3DDxTiling.cout1G = tunerTiling->cout1G;
+    tilingData_.conv3DDxTiling.cin1G = tunerTiling->cin1G;
+    tilingData_.conv3DDxTiling.backpropPadTail = tunerTiling->backpropPadTail;
+    tilingData_.conv3DDxTiling.backpropPadUp = tunerTiling->backpropPadUp;
+    tilingData_.conv3DDxTiling.backpropPadDown = tunerTiling->backpropPadDown;
+    tilingData_.conv3DDxTiling.backpropPadLeft = tunerTiling->backpropPadLeft;
+    tilingData_.conv3DDxTiling.backpropPadRight = tunerTiling->backpropPadRight;
+    tilingData_.conv3DDxTiling.singleCoreGroup = tunerTiling->singleCoreGroup;
+    tilingData_.conv3DDxTiling.singleCoreCout = tunerTiling->singleCoreCout;
+    tilingData_.conv3DDxTiling.singleCoreCin = tunerTiling->singleCoreCin;
+    tilingData_.conv3DDxTiling.singleCoreDin = tunerTiling->singleCoreDin;
+    tilingData_.conv3DDxTiling.baseM = tunerTiling->baseM;
+    tilingData_.conv3DDxTiling.baseK = tunerTiling->baseK;
+    tilingData_.conv3DDxTiling.baseN = tunerTiling->baseN;
+    tilingData_.conv3DDxTiling.stepM = tunerTiling->stepM;
+    tilingData_.conv3DDxTiling.stepN = tunerTiling->stepN;
+    tilingData_.conv3DDxTiling.stepKa = tunerTiling->stepKa;
+    tilingData_.conv3DDxTiling.stepKb = tunerTiling->stepKb;
+    tilingData_.conv3DDxTiling.singleIterateDk = tunerTiling->singleIterateDk;
+    tilingData_.conv3DDxTiling.singleCoreBatch = tunerTiling->singleCoreBatch;
+    tilingData_.conv3DDxTiling.singleCoreM = tunerTiling->singleCoreM;
+    tilingData_.conv3DDxTiling.enRelu = tunerTiling->enRelu;
+    tilingData_.params.coreNum = tunerTiling->coreNum;
+    tilingData_.conv3DDxKSTiling.kSCoutFullLoad = tunerTiling->kSCoutFullLoad;
+    tilingData_.conv3DDxKSTiling.kSUseWorkSpace = tunerTiling->kSUseWorkSpace;
+    loadB1Condition_ = tunerTiling->loadB1Condition;
+    loadB2Condition_ = tunerTiling->loadB2Condition;
     if (tilingData_.conv3DDxTiling.enlarge == 1) {
         groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     } else {

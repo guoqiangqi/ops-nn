@@ -89,9 +89,9 @@ protected:
 
     bool GetTilingFromRepo();
     bool GetTilingInputArgs(std::shared_ptr<void>& inputArgs, std::size_t& inputArgsSize);
-    bool TranslateTunnerTiling(tuningtiling::TuningTilingDefPtr &tuningTiling);
+    bool TranslateTunerTiling(tuningtiling::TuningTilingDefPtr &tuningTiling);
     void TranslateRunInfoData();
-    void TranslateTuningData(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunnerTiling> tunnerTiling);
+    void TranslateTuningData(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunerTiling> tunerTiling);
 private:
     bool CheckC04Enable();
     bool CheckVecTrans16bitPlus(const CoreTilingParams& coreParams, const L0TilingParams& l0Params);
