@@ -341,7 +341,7 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmooth
     int64_t xGmAddr, int64_t smoothScaleGmAddr, int64_t level0ScaleGmAddr, int64_t level1ScaleGmAddr, int64_t dataLen, int64_t inBurst)
 {
     CopyIn(xGmAddr, dataLen, inBurst);
-    if (needSmoothScale) {
+    if constexpr (needSmoothScale) {
         CopySmoothScale(smoothScaleGmAddr, dataLen);
     }
     ComputeAll(dataLen, inBurst);
