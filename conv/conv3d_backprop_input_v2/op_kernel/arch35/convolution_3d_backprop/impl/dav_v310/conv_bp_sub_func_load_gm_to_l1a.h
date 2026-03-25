@@ -99,8 +99,10 @@ static __aicore__ inline void CalcCurCoutSizeA1(Intf *self, const uint64_t kIdx,
     } else {
         curCoutSize = DivHkWk<Intf>(self, kaL1Size);
     }
-    curCoutSize = (curCoutSize < self->ctx.singleShapeCout_ - curCoutIdx) ?
-        curCoutSize : (self->ctx.singleShapeCout_ - curCoutIdx);
+
+    if (self->ctx.enableSplitK_) {
+        curCoutSize = curCoutSize < self->ctx.singleShapeCout_ ? curCoutSize : self->ctx.singleShapeCout_;
+    }
 }
 
 template <class Intf>
@@ -208,7 +210,7 @@ static __aicore__ inline void CalcOutToA1DstAddr(Intf *self, const uint32_t stri
         uint32_t allWoExpand = woExpand;
         woExpand = ((self->ctx.realWoSize_ - 1) * self->ctx.tiling_->strideW) + 1;
         // 子wk可能不需要加载完整地wo参与计算，计算右侧wo跳过部分
-        uint32_t actualDstWoEndIdx = self->ctx.curWoRightIdx_ < 0 ? woExpand - 1 + self->ctx.curWoRightIdx_ : 0;
+        uint32_t actualDstWoEndIdx = self->ctx.curWoRightIdx_ < 0 ? allWoExpand - 1 + self->ctx.curWoRightIdx_ : 0;
         if (self->ctx.tiling_->strideW > 1 && actualDstWoEndIdx % self->ctx.tiling_->strideW) {
             // stride大于1时，可能存在结束位置刚好在前放大补0位置处，需要加载这一部分wo
             woExpand += (actualDstWoEndIdx - AlignDown(actualDstWoEndIdx, self->ctx.tiling_->strideW));
@@ -357,6 +359,10 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf *self, LocalTensor<typename Intf::S
     uint32_t curCoutIdx = 0;
     if constexpr (!Intf::conv3dConfig.enableC04Flag) {
         curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
+        // 当splitK启用时(kSegment < singleShapeCout_)，需要加上当前段的Cout起始偏移
+        if (self->ctx.enableSplitK_) {
+            curCoutIdx += self->ctx.curCoutStartIdx_;
+        }
     }
     coOffset = curCoutIdx * self->ctx.doHoWo_;
 
@@ -428,6 +434,10 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf *self, LocalTensor<typename Intf::S
         uint32_t curCoutIdx = 0;
         if constexpr (!Intf::conv3dConfig.enableC04Flag) {
             curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
+            // 当splitK启用时(kSegment < singleShapeCout_)，需要加上当前段的Cout起始偏移
+            if (self->ctx.enableSplitK_) {
+                curCoutIdx += self->ctx.curCoutStartIdx_;
+            }
         }
         CalcLoadToA1Nd2NzParams<Intf, typename Intf::SrcAT>(self, nd2NzParams, out2A1DstAddrOffset,
             curCoutIdx, kIdx);
