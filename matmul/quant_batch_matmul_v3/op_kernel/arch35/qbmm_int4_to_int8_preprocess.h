@@ -80,7 +80,7 @@ __aicore__ inline void QbmmInt4ToInt8Preprocess::Init(GM_ADDR x1In, GM_ADDR x2In
     if ASCEND_IS_AIV {
         totalCores = totalCores * 2;
     }
-    uint64_t coresForX1 = (totalCores * m + (m + n) / 2) / (m + n);
+    uint64_t coresForX1 = (totalCores * batchC * m + (batchC * m + n) / 2) / (batchC * m + n);
     if (coresForX1 < 1)           coresForX1 = 1;
     if (coresForX1 >= totalCores) coresForX1 = totalCores - 1;
     uint64_t coresForX2 = totalCores - coresForX1;

@@ -72,8 +72,8 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::GetShapeAttrsInfo()
     inputParams_.Reset();
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
     auto ret = QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
-    isW4A4IntExceptMmadS8S4_ = inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 && !compileInfo_.supportMmadS8S4;
-    if (isW4A4IntExceptMmadS8S4_) {
+    isSupportS4S4_ = inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 && !compileInfo_.supportMmadS8S4;
+    if (isSupportS4S4_) {
         inputParams_.aDtype = ge::DT_INT8;
         inputParams_.bDtype = ge::DT_INT8;
     }
