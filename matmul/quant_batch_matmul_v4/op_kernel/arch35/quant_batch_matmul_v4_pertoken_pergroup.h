@@ -63,8 +63,8 @@ public:
             SetFlag<HardEvent::V_MTE2>(eX2Scale_);
             SetFlag<HardEvent::V_MTE2>(eX2Offset_);
             SetFlag<HardEvent::V_MTE2>(eX1Scale_);
-            CrossCoreSetFlag<4, PIPE_V>(V2C_PING_FLAG);
-            CrossCoreSetFlag<4, PIPE_V>(V2C_PONG_FLAG);
+            CrossCoreSetFlag<2, PIPE_MTE2>(V2C_PING_FLAG);
+            CrossCoreSetFlag<2, PIPE_MTE2>(V2C_PONG_FLAG);
         }
         // 首块计算，兼容无L2cache切分场景，减少scalar计算
         // 反向flag
@@ -102,10 +102,8 @@ public:
             WaitFlag<HardEvent::MTE1_MTE2>(eAL1Pong12_);
             WaitFlag<HardEvent::MTE1_MTE2>(eBL1Ping12_);
             WaitFlag<HardEvent::MTE1_MTE2>(eBL1Pong12_);
-            CrossCoreWaitFlag<4, PIPE_FIX>(V2C_PING_FLAG + 16);
-            CrossCoreWaitFlag<4, PIPE_FIX>(V2C_PING_FLAG);
-            CrossCoreWaitFlag<4, PIPE_FIX>(V2C_PONG_FLAG + 16);
-            CrossCoreWaitFlag<4, PIPE_FIX>(V2C_PONG_FLAG);
+            CrossCoreWaitFlag(V2C_PING_FLAG);
+            CrossCoreWaitFlag(V2C_PONG_FLAG);
             mmObj_.End();
             releaseEventID();
         }
@@ -472,14 +470,12 @@ private:
             shiftFlagBL1();
         }
         const uint16_t v2cFlag = V2C_PING_FLAG | wsPingFlag_;
-        CrossCoreWaitFlag<4, PIPE_FIX>(v2cFlag + 16);
-        CrossCoreWaitFlag<4, PIPE_FIX>(v2cFlag);
+        CrossCoreWaitFlag(v2cFlag);
         PipeBarrier<PIPE_FIX>();
         mmObj_.GetTensorC(mmOutGlobal_[wsPingFlag_ ? offsetWorkspaceC_ : offsetWorkspacePong_], 0, true);
         PipeBarrier<PIPE_FIX>();
         const uint16_t c2vFlag = C2V_PING_FLAG | wsPingFlag_;
-        CrossCoreSetFlag<4, PIPE_FIX>(c2vFlag);
-        CrossCoreSetFlag<4, PIPE_FIX>(c2vFlag + 16);
+        CrossCoreSetFlag<CV_SYNC_FLAG, PIPE_FIX>(c2vFlag);
     }
 
     __aicore__ inline void BasicMMDequantCompute(uint32_t CurAicM, uint32_t CurAicN, uint32_t kidx, int32_t CurAivM)
@@ -491,28 +487,29 @@ private:
                 uint32_t tailM = CurAivM - ubCalcM_ * (mloop - 1);
                 for (uint32_t mUbLoopIdx = 0; mUbLoopIdx < mloop; ++mUbLoopIdx) {
                     if (mUbLoopIdx == 0) {
-                        CrossCoreWaitFlag<4, PIPE_MTE2>(C2V_PING_FLAG | wsPingFlag_);
+                        CrossCoreWaitFlag(C2V_PING_FLAG | wsPingFlag_);
                     }
                     CopyInMMOut(mUbLoopIdx, mUbLoopIdx == mloop - 1 ? tailM : ubCalcM_, CurAicN);
-                    if (mUbLoopIdx == mloop - 1) {
-                        /**
-                         * 这里是 mte2  v
-                         * 如果是mte2，CopyInMMOut 已经发射了拷贝指令，但是可能没有拷贝完
-                         * set 了 flag，
-                         * 一般来说 cube 比较快，然后cube 往这个地址写，感觉有风险
-                         * 如果是v 的话，CopyInMMOut 中加了 set wait，这个指令被当做V 指令，可以防止这个错误
-                         */
-                        CrossCoreSetFlag<4, PIPE_V>(V2C_PING_FLAG | wsPingFlag_);
-                    }
+                    // if (mUbLoopIdx == mloop - 1) {
+                    //     /**
+                    //      * 这里是 mte2  v
+                    //      * 如果是mte2，CopyInMMOut 已经发射了拷贝指令，但是可能没有拷贝完
+                    //      * set 了 flag，
+                    //      * 一般来说 cube 比较快，然后cube 往这个地址写，感觉有风险
+                    //      * 如果是v 的话，CopyInMMOut 中加了 set wait，这个指令被当做V 指令，可以防止这个错误
+                    //      */
+                        
+                    // }
                     DequantAndAccu(mUbLoopIdx == mloop - 1 ? tailM : ubCalcM_, CurAicN, kidx, mUbLoopIdx);
                     if (mUbLoopIdx == mloop - 1) {
                         SetFlag<HardEvent::V_MTE2>(eX2Scale_);
                         SetFlag<HardEvent::V_MTE2>(eX2Offset_);
+                        CrossCoreSetFlag<2, PIPE_MTE2>(V2C_PING_FLAG | wsPingFlag_);
                     }
                 }
             } else {
-                CrossCoreWaitFlag<4, PIPE_MTE2>(C2V_PING_FLAG | wsPingFlag_);
-                CrossCoreSetFlag<4, PIPE_V>(V2C_PING_FLAG | wsPingFlag_);
+                CrossCoreWaitFlag(C2V_PING_FLAG | wsPingFlag_);
+                CrossCoreSetFlag<2, PIPE_MTE2>(V2C_PING_FLAG | wsPingFlag_);
             }
         }
         wsPingFlag_ = !wsPingFlag_;
