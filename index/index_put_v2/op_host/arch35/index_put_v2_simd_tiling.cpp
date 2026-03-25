@@ -199,6 +199,16 @@ ge::graphStatus IndexPutV2SimdTiling::GetShapeAttrsInfo()
         indexedStrides_[i] = inputShapes_[i + 1] * indexedStrides_[i + 1];
     }
 
+    // value的n为非索引轴合轴的维度乘积
+    for (int i = 0; i < indexedSizesNum_; i++) {
+        if (indexedSizes_[i] == 0) {
+            nonIndexDims_[nonIndexedDimNum_] = inputShapes_[i];
+            nonIndexedDimNum_++;    // 非索引轴个数
+            nonIndexedLength_ *= inputShapes_[i]; 
+        }
+    }
+    indexedDimNum_ = indexedSizesNum_ - nonIndexedDimNum_;  // 索引轴个数
+
     // the length of index tensor since they shoud be the same for every dim
     OP_LOGD("IndexSimd", "indices number: %d, index length: %lu", indicesNum, indexLength);
     return ge::GRAPH_SUCCESS;
@@ -385,15 +395,6 @@ ge::graphStatus IndexPutV2SimdTiling::DoOpTiling()
     valueTypeSize = ge::GetSizeByDataType(valueType);
     indicesTypeSize = ge::GetSizeByDataType(indicesType);
 
-    // value的n为非索引轴合轴的维度乘积
-    for (int i = 0; i < indexedSizesNum_; i++) {
-        if (indexedSizes_[i] == 0) {
-            nonIndexDims_[nonIndexedDimNum_] = inputShapes_[i];
-            nonIndexedDimNum_++;    // 非索引轴个数
-            nonIndexedLength_ *= inputShapes_[i]; 
-        }
-    }
-    indexedDimNum_ = indexedSizesNum_ - nonIndexedDimNum_;  // 索引轴个数
     // value的m为indices一个tensor的维度乘积（每个tensor维度乘积均相同）
     auto curIndexShape = context_->GetDynamicInputShape(INDICES_IDX, 0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, curIndexShape);
@@ -441,6 +442,6 @@ ge::graphStatus IndexPutV2SimdTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(IndexPutV2, IndexPutV2SimdTiling, 0);
+REGISTER_OPS_TILING_TEMPLATE(IndexPutV2, IndexPutV2SimdTiling, 10);
 
 } // namespace optiling

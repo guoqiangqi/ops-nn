@@ -566,5 +566,5 @@ ge::graphStatus IndexNonContinuousTiling::PostTiling() {
   return ge::GRAPH_SUCCESS;
 }
 REGISTER_OPS_TILING_TEMPLATE(Index, IndexNonContinuousTiling, 0);
-REGISTER_OPS_TILING_TEMPLATE(IndexPutV2, IndexNonContinuousTiling, 10);
+REGISTER_OPS_TILING_TEMPLATE(IndexPutV2, IndexNonContinuousTiling, 0);
 } // namespace optiling

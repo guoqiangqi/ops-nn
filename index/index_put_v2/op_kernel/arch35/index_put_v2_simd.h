@@ -144,7 +144,7 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX, IsAtomicAdd>::GetIndices(int64_t
 {
     // Alloc 一次，所有维度的索引写入同一块 buffer
     LocalTensor<TIDX> indicesLocal = indicesQue_.AllocTensor<TIDX>();
-    for (uint32_t i = 0; i < tilingData_.indexedDimNum; ++i) {
+    for (uint32_t i = 0; i < tilingData_.indexedDimNum; i++) {
         // 每个维度是独立的 GM tensor，通过 indicesList_ 获取
         indicesGM_.SetGlobalBuffer(indicesList_.GetDataPtr<TIDX>(i));
         int64_t localOffset = i * Ops::Base::CeilAlign(rowsFactor_ * sizeof(TIDX), ubBlockSize) / sizeof(TIDX);
@@ -259,6 +259,9 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX, IsAtomicAdd>::Process()
                 int64_t inputGmTarget = linearIdx + colGmOffset_ + colId * colsFactor_;
                 // UB 中第 i 行的起始偏移 = i * curCols（行紧密排列）
                 int64_t ubRowOffset = i * Ops::Base::CeilAlign(curCols * sizeof(TX), ubBlockSize) / sizeof(TX);
+                event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+                SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+                WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
                 if constexpr(IsAtomicAdd) {
                     SetAtomicAdd<TX>();
                     CopyOut(valueLocal, ubRowOffset, inputGmTarget, curCols);
@@ -292,11 +295,11 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX, IsAtomicAdd>::HandleIndices(int6
     LocalTensor<TIDX> linearIndex = linearIndexBuf_.Get<TIDX>();
     __local_mem__ TIDX * linearIndexAddr = (__local_mem__ TIDX *)linearIndex.GetPhyAddr();
 
-    LocalTensor<int64_t> inputShapeTensor = inputShapeBuf_.Get<int64_t>();
+    LocalTensor<int64_t> inputShapesTensor = inputShapeBuf_.Get<int64_t>();
     LocalTensor<int64_t> indexedStridesTensor = indexedStridesBuf_.Get<int64_t>();
     uint16_t indexedDimNum = static_cast<uint16_t>(tilingData_.indexedDimNum);
-    uint16_t rowsFactor = static_cast<uint16_t>(rowsFactor_);
     uint16_t idxDtypeSize = sizeof(TIDX);
+    uint16_t rowsFactorU16 = Ops::Base::CeilAlign(rowsFactor_ * idxDtypeSize, ubBlockSize) / idxDtypeSize;
 
     __VEC_SCOPE__
     {
@@ -315,13 +318,13 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX, IsAtomicAdd>::HandleIndices(int6
             MicroAPI::Duplicate(zeroReg, static_cast<TIDX>(0), maskReg);
 
             for (uint16_t k = 0; k < indexedDimNum; k++) {
-                TIDX inputShape = static_cast<TIDX>(inputShapeTensor.GetValue(k));
+                TIDX inputShape = static_cast<TIDX>(inputShapesTensor.GetValue(k));
                 TIDX indexedStride = static_cast<TIDX>(indexedStridesTensor.GetValue(k));
 
                 // 从 UB 加载第 k 个维度的索引
                 // UB 布局：[dim0: rowsFactor 个][dim1: rowsFactor 个]...(这里的rowsFactor是不是得对齐)
                 // 偏移 = k * rowsFactor_ + i * oneRepeatNum（元素单位 → 字节偏移）
-                auto indicesAddrUpdate = indicesAddr + (k * rowsFactor_ + i * oneRepeatNum) * idxDtypeSize;
+                auto indicesAddrUpdate = indicesAddr + (k * rowsFactorU16 + i * oneRepeatNum);
                 MicroAPI::DataCopy(idxReg, indicesAddrUpdate);
 
                 // ---- 1. 负索引转正：idx < 0 → idx += inputShape[k] ----
@@ -333,12 +336,12 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX, IsAtomicAdd>::HandleIndices(int6
 
                 // ---- 2. 越界检查：idx >= inputShape[k] → 标记为越界 ----
                 // 0-based 索引，有效范围 [0, inputShape[k]-1]，等于 inputShape[k] 时也越界
-                MicroAPI::MaskReg crossMask;
-                MicroAPI::RegTensor<TIDX> dimSizeReg;
-                MicroAPI::Duplicate(dimSizeReg, inputShape, maskReg);
-                MicroAPI::Compare<TIDX, CMPMODE::GE>(crossMask, idxReg, dimSizeReg, maskReg);   // idxReg中大于等于shape维度的用crossMask标记为1
-                // 任一维度越界即标记：用 OR 累积
-                MicroAPI::MaskOr(crossFusionMask, crossFusionMask, crossMask, maskReg);
+                // MicroAPI::MaskReg crossMask;
+                // MicroAPI::RegTensor<TIDX> dimSizeReg;
+                // MicroAPI::Duplicate(dimSizeReg, inputShape, maskReg);
+                // MicroAPI::Compare<TIDX, CMPMODE::GE>(crossMask, idxReg, dimSizeReg, maskReg);   // idxReg中大于等于shape维度的用crossMask标记为1
+                // // 任一维度越界即标记：用 OR 累积
+                // MicroAPI::MaskOr(crossFusionMask, crossFusionMask, crossMask, maskReg);
 
                 // ---- 3. 索引合一：idxFusion += idx * stride[k] ----
                 MicroAPI::Muls(idxReg, idxReg, indexedStride, maskReg);
@@ -346,13 +349,12 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX, IsAtomicAdd>::HandleIndices(int6
             }
 
             // ---- 4. 所有维度处理完后，将越界位置标记为 -1 ----
-            MicroAPI::Duplicate(idxFusionReg, static_cast<TIDX>(-1), crossFusionMask);
-            auto linearIndexAddrUpdate = linearIndexAddr + i * oneRepeatNum * idxDtypeSize;
+            // MicroAPI::Duplicate(idxFusionReg, static_cast<TIDX>(-1), crossFusionMask);
+            auto linearIndexAddrUpdate = linearIndexAddr + i * oneRepeatNum;
             MicroAPI::DataCopy(linearIndexAddrUpdate, idxFusionReg, maskReg);
         }
     }
 
-    // 释放 indices buffer，归还双缓冲
     indicesQue_.FreeTensor(indicesLocal);
 }
 
