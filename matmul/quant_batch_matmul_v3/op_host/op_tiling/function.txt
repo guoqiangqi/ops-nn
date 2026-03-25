@@ -1,13 +1,18 @@
-Function: TilingParseForQuantBatchMatmulV3 x
-run case fanhua x
-Function: QuantBatchMatmulV3TilingFunc x
-Base Function: QuantBatchMatmulV3TilingBase x
-Function: QuantBatchMatmulV3Tiling x
-Function: Reset x
-Basic Function: GetShapeAttrsInfo x
-Base Function: Reset x
-Function: GetShapeAttrsInfo # 从 AnalyzeAttrs 配置
-Base Function: GetShapeAttrsInfo x
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+Global Environment SetpUp.
+[----------] 1 test from QUANTMM910B/TestQuantBatchMatmulV3Tiling
+[ RUN      ] QUANTMM910B/TestQuantBatchMatmulV3Tiling.generalTest/0
+Function: TilingParseForQuantBatchMatmulV3
+run case fanhua
+Function: QuantBatchMatmulV3TilingFunc
+Base Function: QuantBatchMatmulV3TilingBase
+Function: QuantBatchMatmulV3Tiling
+Function: Reset
+Basic Function: GetShapeAttrsInfo
+Base Function: Reset
+Function: GetShapeAttrsInfo
+Base Function: GetShapeAttrsInfo
 Base Function: SetPlatformInfoForTiling
 Base Function: CheckContext
 Base Function: GetX1Idx
@@ -44,7 +49,6 @@ Base Function: GetPertokenIdx
 Base Function: GetPertokenShape
 Base Function: GetBiasIdx
 Base Function: GetBiasShape
-Base Function: GetBatchSize
 Base Function: CheckShapeInRangeForMandtoryInputs
 Base Function: AnalyzeGroupInfo
 Base Function: GetBatchSize
@@ -55,7 +59,6 @@ Base Function: SetQuantMode
 Function: CheckShape
 Function: CheckShapeInRangeForOptionalInputs
 Function: CheckDimValue
-Function: BiasShapeCheck
 Function: CheckShapeInBoundary
 Function: CheckShapeInBoundary
 Base Function: CheckOutputShapeAvailable
@@ -72,31 +75,202 @@ Basic Function: CheckNotFullLoadForMutliIterate
 Basic Function: CanProcessNetDecode
 Basic Function: IsNetBNZDecode
 Basic Function: GetTotalSize
-Base Function: QuantBatchMatmulV3TilingBase
-Function: QuantBatchMatmulV3Tiling
-Function: Reset
-Function: GetShapeAttrsInfo
-Base Function: GetShapeAttrsInfo
-Base Function: SetPlatformInfoForTiling
-Function: GetPlatformInfo
-Function: DoOpTiling  # 已选好模板
-Base Function: SetPlatformInfoForTiling
-Function: GetTbeTiling # 从tbe获取的tiling
-Function: ConstructCacheParams
-Function: ModifyCacheParams
-Function: UpdateSmallMTbeTiling
-Function: PrintTbeTiling
-Function: ProcessMSmall
-Function: IsKCNetDecode
-Function: DoLibApiTiling
-Function: SetMatmulTilingFromTbeTiling
-Function: SetBlockDimsAndSingleCore
-Function: GetIteratorOrder
-Function: CalcUsedL1AndUBSize
+Basic Function: CheckMNSmallShape
+Function: InitTilingData
+Function: GetMatmulTilingDtype
+Function: GetMatmulTilingDtype
+Function: GetMatmulTilingDtype
+Basic Function: DoBasicTiling
+Basic Function: ResetBase
+Basic Function: CalcL0Tiling
+Basic Function: IsNetBNZDecode
+Basic Function: SetBase
+Basic Function: GetTotalCnt
+Base Function: GetTotalBaseMCnt
+Base Function: GetTotalMatmulApiMSize
+Basic Function: ModifyBase
+Base Function: GetMatmulApiMSize
+Basic Function: Int4LowerAxisAlign
+Basic Function: InitBasicMetrics
+Base Function: GetTotalBaseMCnt
+Base Function: GetTotalMatmulApiMSize
+Basic Function: CalcClashAndFirstL2Load
+Base Function: GetTotalMatmulApiMSize
+Basic Function: GetCalcOrder
+Basic Function: CalcCoreDistribution
+Basic Function: IsMNSmallForMultiCores
+Base Function: GetMatmulApiMSize
+Basic Function: ModifyBase
+Base Function: GetMatmulApiMSize
+Basic Function: Int4LowerAxisAlign
+Basic Function: CheckBiasAndScale
+Basic Function: CompareBase
+Base Function: GetTotalMatmulApiMSize
+Basic Function: CheckLoadAndCalcSize
+Base Function: GetTotalBaseMCnt
+Base Function: GetTotalMatmulApiMSize
+Basic Function: ModifyBase
+Base Function: GetMatmulApiMSize
+Basic Function: Int4LowerAxisAlign
+Basic Function: CheckBiasAndScale
+Basic Function: CompareBase
+Base Function: GetTotalMatmulApiMSize
+Basic Function: CheckLoadAndCalcSize
+Base Function: GetTotalBaseMCnt
+Base Function: GetTotalMatmulApiMSize
+Basic Function: ModifyBase
+Base Function: GetMatmulApiMSize
+Basic Function: Int4LowerAxisAlign
+Basic Function: CheckBiasAndScale
+Basic Function: CompareBase
+Base Function: GetTotalMatmulApiMSize
+Basic Function: CheckLoadAndCalcSize
+Base Function: GetTotalBaseMCnt
+Base Function: GetTotalMatmulApiMSize
+Basic Function: ModifyBase
+Base Function: GetMatmulApiMSize
+Basic Function: Int4LowerAxisAlign
+Base Function: GetMatmulApiMSize
+Basic Function: ModifyBase
+Base Function: GetMatmulApiMSize
+Basic Function: Int4LowerAxisAlign
+Basic Function: CheckBiasAndScale
+Basic Function: CompareBase
+Base Function: GetTotalMatmulApiMSize
+Basic Function: CheckLoadAndCalcSize
+Base Function: GetTotalBaseMCnt
+Base Function: GetTotalMatmulApiMSize
+Basic Function: ModifyBase
+Base Function: GetMatmulApiMSize
+Basic Function: Int4LowerAxisAlign
+Basic Function: CheckBiasAndScale
+Basic Function: CompareBase
+Base Function: GetTotalMatmulApiMSize
+Basic Function: CheckLoadAndCalcSize
+Base Function: GetTotalBaseMCnt
+Base Function: GetTotalMatmulApiMSize
+Basic Function: ModifyBase
+Base Function: GetMatmulApiMSize
+Basic Function: Int4LowerAxisAlign
+Base Function: GetMatmulApiMSize
+Basic Function: ModifyBase
+Base Function: GetMatmulApiMSize
+Basic Function: Int4LowerAxisAlign
+Basic Function: CheckBiasAndScale
+Basic Function: CompareBase
+Base Function: GetTotalMatmulApiMSize
+Basic Function: CheckLoadAndCalcSize
+Base Function: GetTotalBaseMCnt
+Base Function: GetTotalMatmulApiMSize
+Basic Function: ModifyBase
+Base Function: GetMatmulApiMSize
+Basic Function: Int4LowerAxisAlign
+Basic Function: CheckBiasAndScale
+Basic Function: CompareBase
+Base Function: GetTotalMatmulApiMSize
+Basic Function: CheckLoadAndCalcSize
+Base Function: GetTotalBaseMCnt
+Base Function: GetTotalMatmulApiMSize
+Basic Function: ModifyBase
+Base Function: GetMatmulApiMSize
+Basic Function: Int4LowerAxisAlign
+Base Function: GetMatmulApiMSize
+Basic Function: ModifyBase
+Base Function: GetMatmulApiMSize
+Basic Function: Int4LowerAxisAlign
+Basic Function: CheckBiasAndScale
+Basic Function: CompareBase
+Base Function: GetTotalMatmulApiMSize
+Basic Function: CheckLoadAndCalcSize
+Base Function: GetTotalBaseMCnt
+Base Function: GetTotalMatmulApiMSize
+Basic Function: ModifyBase
+Base Function: GetMatmulApiMSize
+Basic Function: Int4LowerAxisAlign
+Basic Function: CheckBiasAndScale
+Basic Function: CompareBase
+Basic Function: ModifyBase
+Base Function: GetMatmulApiMSize
+Basic Function: Int4LowerAxisAlign
+Base Function: GetMatmulApiMSize
+Basic Function: ModifyBase
+Base Function: GetMatmulApiMSize
+Basic Function: Int4LowerAxisAlign
+Basic Function: CheckBiasAndScale
+Basic Function: CompareBase
+Base Function: GetTotalMatmulApiMSize
+Basic Function: CheckLoadAndCalcSize
+Base Function: GetTotalBaseMCnt
+Base Function: GetTotalMatmulApiMSize
+Basic Function: ModifyBase
+Base Function: GetMatmulApiMSize
+Basic Function: Int4LowerAxisAlign
+Base Function: GetMatmulApiMSize
+Basic Function: ModifyBase
+Base Function: GetMatmulApiMSize
+Basic Function: Int4LowerAxisAlign
+Basic Function: CheckBiasAndScale
+Basic Function: CompareBase
+Base Function: GetTotalMatmulApiMSize
+Basic Function: CheckLoadAndCalcSize
+Base Function: GetTotalBaseMCnt
+Base Function: GetTotalMatmulApiMSize
+Basic Function: CheckTrans
+Basic Function: CheckTrans
+Basic Function: CheckTrans
+Basic Function: GetCalcOrder
+Basic Function: CalcCoreDistribution
+Basic Function: CheckL2Load
+Basic Function: CheckMTE1
+Base Function: GetMatmulApiMSize
+Basic Function: ModifyBase
+Base Function: GetMatmulApiMSize
+Basic Function: Int4LowerAxisAlign
+Base Function: GetMatmulApiMSize
+Basic Function: ModifyBase
+Base Function: GetMatmulApiMSize
+Basic Function: Int4LowerAxisAlign
+Base Function: GetMatmulApiMSize
+Basic Function: ModifyBase
+Base Function: GetMatmulApiMSize
+Basic Function: Int4LowerAxisAlign
+Base Function: GetMatmulApiMSize
+Basic Function: ModifyBase
+Base Function: GetMatmulApiMSize
+Basic Function: Int4LowerAxisAlign
+Basic Function: GetBaseK
+Basic Function: CheckDbL0c
+Basic Function: DetermineCalcOrder
+Base Function: GetTotalBaseMCnt
+Base Function: GetTotalMatmulApiMSize
+Basic Function: CalcCoreDistribution
+Basic Function: CalcCoreDistribution
+Basic Function: DivisibleCoreLayout
+Basic Function: CalcL1Tiling
+Basic Function: CalcL1SizeForBiasAndScale
+Basic Function: GetStepK
+Basic Function: CorrectStepK
+Basic Function: ModifyStepKForKOuter
+Base Function: GetTotalBaseMCnt
+Base Function: GetTotalMatmulApiMSize
+Basic Function: DoL2CacheTiling
+Base Function: GetTotalMatmulApiMSize
+Basic Function: PrintBasicTiling
+Basic Function: DoLibApiTiling
+Basic Function: IsTilingDataInvalid
+Basic Function: SetMatmulTilingFromBasicTiling
+Base Function: GetTotalMatmulApiMSize
 Function: PrintTilingData
-[1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,3,0,0,0,0,0,0,16,256,1024,1024,1024,128,128,1024,64,128,256,8,4,1,1,1,32768,0,0,262656,32768,0,1,1,1,1,4,4,0,0,2,2,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+[1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3,0,0,0,0,0,0,24,1024,768,1536,1536,128,256,1536,128,256,128,12,4,1,1,0,0,0,0,327680,131072,0,1,1,1,1,6,2,0,0,2,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,8,3,2,1,0,0,0,0,0,0]
 Function: GetWorkspaceSize
 Function: PostTiling
 Function: PrintTilingParams
+Basic Function: GetTilingKey
 Function: GetTilingKey
-Function: GetTilingKey
+[       OK ] QUANTMM910B/TestQuantBatchMatmulV3Tiling.generalTest/0 (2 ms)
+[----------] 1 test from QUANTMM910B/TestQuantBatchMatmulV3Tiling (2 ms total)
+
+[----------] Global test environment tear-down
+Global Environment TearDown
+[==========] 1 test from 1 test suite ran. (13 ms total)
+[  PASSED  ] 1 test.
