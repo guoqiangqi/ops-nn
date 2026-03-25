@@ -137,16 +137,6 @@ aclnnStatus aclnnNorm(
       <td>-</td>
     </tr>
     <tr>
-      <td>relType（aclDataType）</td>
-      <td>输入</td>
-      <td>预留参数，暂不支持使用。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的out。</td>
@@ -383,7 +373,7 @@ int main()
     dim = aclCreateIntArray(dimData.data(), 1);
     CHECK_RET(dim != nullptr, return ret);
 
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnNorm第一段接口

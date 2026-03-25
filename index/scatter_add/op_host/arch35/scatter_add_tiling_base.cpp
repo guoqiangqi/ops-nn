@@ -54,9 +54,9 @@ constexpr uint32_t DOUBLE = 2;
 constexpr uint32_t THREE = 3;
 constexpr uint32_t TEN = 10;
 constexpr uint64_t SIMD_RESERVED_SIZE = static_cast<uint64_t>(8) * 1024;
-static constexpr uint64_t BASE_A_SIZE = 512;
-static constexpr uint64_t BASE_BLOCK_SIZE = 1024;
-static constexpr uint64_t COL_LIMIT_SIZE = 1024;
+static constexpr uint64_t BASE_A_SIZE = 4096;
+static constexpr uint64_t BASE_BLOCK_SIZE = 4096;
+static constexpr uint64_t COL_LIMIT_SIZE = 4096;
 static constexpr uint32_t SORT_STAT_PADDING = 64;
 static constexpr uint64_t CASTMODE1 = 1;   // int32 Cast int16
 static constexpr uint64_t CASTMODE2 = 2;   // int64 Cast int32
@@ -123,7 +123,7 @@ uint64_t ScatterAddTiling::GetSortTmpSize(ge::DataType dataType, uint32_t lastAx
 }
 
 ge::graphStatus ScatterAddTiling::getRestAvailableSize(uint64_t sampleNum, uint64_t valueTypeBytes, uint64_t originalSize, uint64_t postAxisSize,
-    ge::DataType idType)
+    ge::DataType idType) const
 {
     uint64_t indicesDtypeSize = ge::GetSizeByDataType(idType);
     OP_CHECK_IF(indicesDtypeSize <= 0, OP_LOGE(opName, "get indicesType size fail."),
@@ -390,7 +390,7 @@ void ScatterAddTiling::DoBlockTiling(uint64_t baseCol)
 /**
  * @brief Find best baseSize in range [baseXoStart, baseXoEnd], use dichotomy algorithm.
  */
-uint64_t ScatterAddTiling::CalBestBaseSize(uint64_t baseXoStart, uint64_t baseXoEnd)
+uint64_t ScatterAddTiling::CalBestBaseSize(uint64_t baseXoStart, uint64_t baseXoEnd) const
 {
     uint64_t indicesSortBufCnt = 2;
     uint64_t baseXoMid;

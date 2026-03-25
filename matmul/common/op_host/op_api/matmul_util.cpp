@@ -119,7 +119,10 @@ static inline bool CheckMMV3NzNzNdSupport(MmOpInfo& mmOpInfo)
         ALIGN_UNIT_MAP.find(mmOpInfo.support_info.self_dtype) == ALIGN_UNIT_MAP.end()) {
         return false;
     }
-    return (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201);
+    auto it = ALIGN_UNIT_MAP.find(mmOpInfo.support_info.self_dtype);
+    uint64_t alignUnit = it->second;
+    return (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) &&
+           (mmOpInfo.shapeInfo.nDim % alignUnit == 0);
 }
 
 static bool CheckDtypeValid(
@@ -436,7 +439,7 @@ static const bool CheckMatmulV3Support(
            (mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ && mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT);
 }
 
-static const bool CheckSupportInfoFormatNzNzNd(MmOpInfo& mmOpInfo)
+static const bool CheckSupportInfoFormatNzNzNd(const MmOpInfo& mmOpInfo)
 {
     return mmOpInfo.support_info.self_format == ge::FORMAT_FRACTAL_NZ &&
            mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ &&
@@ -791,10 +794,10 @@ bool CheckGemmV3WithAlphaBeta(const aclTensor* bias,
         return false;
     }
     // 仅支持fp16、bf16输入
-    if (!(bias->GetDataType() != op::DataType::DT_FLOAT16 && self->GetDataType() != op::DataType::DT_FLOAT16 &&
-          mat2->GetDataType() != op::DataType::DT_FLOAT16) &&
-        !(bias->GetDataType() != op::DataType::DT_BF16 && self->GetDataType() != op::DataType::DT_BF16 &&
-          mat2->GetDataType() != op::DataType::DT_BF16)) {
+    if (!(bias->GetDataType() == op::DataType::DT_FLOAT16 && self->GetDataType() == op::DataType::DT_FLOAT16 &&
+          mat2->GetDataType() == op::DataType::DT_FLOAT16) &&
+        !(bias->GetDataType() == op::DataType::DT_BF16 && self->GetDataType() == op::DataType::DT_BF16 &&
+          mat2->GetDataType() == op::DataType::DT_BF16)) {
         return false;
     }
     OP_LOGI("Check GemmV3WithAlphaBeta success.");
@@ -2252,6 +2255,7 @@ aclnnStatus Dav2201MatMulRule::PromoteDtype(
         mmOpInfo.ori_info.self_dtype = matA->GetDataType();
         mmOpInfo.ori_info.mat2_dtype = matB->GetDataType();
         mmOpInfo.ori_info.output_dtype = out->GetDataType();
+        mmOpInfo.ori_info.bias_dtype = DataType::DT_UNDEFINED;
         if (bias != nullptr){
             mmOpInfo.ori_info.bias_dtype = bias->GetDataType();
         }
@@ -2379,6 +2383,7 @@ aclnnStatus DefaultMatMulRule::PromoteDtype(const aclTensor* matA, const aclTens
         mmOpInfo.ori_info.self_dtype = matA->GetDataType();
         mmOpInfo.ori_info.mat2_dtype = matB->GetDataType();
         mmOpInfo.ori_info.output_dtype = out->GetDataType();
+        mmOpInfo.ori_info.bias_dtype = DataType::DT_UNDEFINED;
         if (bias != nullptr){
             mmOpInfo.ori_info.bias_dtype = bias->GetDataType();
         }
