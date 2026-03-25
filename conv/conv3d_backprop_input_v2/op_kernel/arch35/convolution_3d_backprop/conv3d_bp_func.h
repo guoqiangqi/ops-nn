@@ -318,6 +318,11 @@ __aicore__ inline void InitParams(Intf *self)
     self->ctx.curStepKb_ = self->ctx.tiling_->stepKb;
     InitParamsForSplitDkSplit<Intf>(self);
 
+    self->ctx.kSegment_ = self->ctx.tiling_->kSegment;
+    self->ctx.kSegmentTail_ = self->ctx.tiling_->kSegmentTail;
+    self->ctx.kValueSegment_ = self->ctx.tiling_->kValueSegment;
+    self->ctx.enableSplitK_ = self->ctx.tiling_->enableSplitK;
+
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         InitParamsForKernelSplitHW<Intf>(self);
     } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
@@ -999,14 +1004,41 @@ struct IterateAll {
                 self->ctx.deqScalar_ = self->ctx.scaleGlobal_.GetValue(0);
             }
         }
-        if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
-            while (self->template Iterate<sync>()) {
-                self->template VecPreProcess<sync>(output, enAtomic);
-                self->template GetTensorC<sync>(output, enAtomic);
-                self->template VecPostProcess<sync>(output, enAtomic);
+        // 当前仅切分Cout故直接传入
+        for (uint32_t kIdx = self->ctx.curCoutStartIdx_; kIdx < self->ctx.tiling_->coutG; kIdx += self->ctx.kSegment_) {
+            // todo 当前仅切Cout故直接进行赋值
+            self->ctx.curCoutStartIdx_ = kIdx;
+            // 除首次搬运剩余计算均在GM上累加
+            enAtomic = (kIdx == 0) ? 0 : 1;
+            // 计算剩余的kSegmnetTail
+            if (kIdx + self->ctx.kSegment_ > self->ctx.tiling_->coutG) {
+                self->ctx.singleShapeCout_ = self->ctx.kSegmentTail_;
+                uint64_t tmpSingleCoreK = 0;
+                uint32_t singleShapeCout1 = DivCeilC0<Intf>(self, self->ctx.singleShapeCout_);
+                tmpSingleCoreK = singleShapeCout1 * self->ctx.singleShapeHWk_ * self->ctx.tiling_->c0;
+                self->ctx.kIter_ = DivCeil(tmpSingleCoreK, self->ctx.tiling_->baseK);
+                printf("lrh IterateAll self->ctx.kIter_=%d, tmpSingleCoreK=%d", self->ctx.kIter_, tmpSingleCoreK);
+                self->ctx.tailK_ = tmpSingleCoreK - (self->ctx.kIter_ - 1) * self->ctx.tiling_->baseK;
+                self->ctx.kIterStepKaTail =
+                    (DivCeil(self->ctx.kIter_, self->ctx.curStepKa_) - 1) * self->ctx.curStepKa_;
+                self->ctx.kIterStepKbTail =
+                    (DivCeil(self->ctx.kIter_, self->ctx.curStepKb_) - 1) * self->ctx.curStepKb_;
+                self->ctx.stepKaTail = self->ctx.kIter_ - self->ctx.kIterStepKaTail;
+                self->ctx.stepKbTail = self->ctx.kIter_ - self->ctx.kIterStepKbTail;
             }
-        } else {
-            self->template IterateAllForKernelSplit<sync>(output, enAtomic);
+            printf("lrh self->ctx.curCoutStartIdx_=%d enAtomic=%d", self->ctx.curCoutStartIdx_, enAtomic);
+
+            if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
+                while (self->template Iterate<sync>()) {
+                    self->template VecPreProcess<sync>(output, enAtomic);
+                    self->template GetTensorC<sync>(output, enAtomic);
+                    self->template VecPostProcess<sync>(output, enAtomic);
+                }
+            } else {
+                self->template IterateAllForKernelSplit<sync>(output, enAtomic);
+            }
+
+            self->ctx.isFirstIter_ = true;
         }
 #if (__NPU_ARCH__ == 5102)
         if (self->ctx.tiling_->isBiasFullLoad && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
