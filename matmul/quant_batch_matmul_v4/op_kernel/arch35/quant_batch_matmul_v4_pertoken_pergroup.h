@@ -21,8 +21,7 @@
 namespace AscendC {
 
 template <typename xType, typename wType, typename biasType, typename scaleType, typename yType>
-class QuantBatchMatmulV4Pergroup : public QuantBatchMatmulV4Common
-{
+class QuantBatchMatmulV4Pergroup : public QuantBatchMatmulV4Common {
 public:
     __aicore__ inline QuantBatchMatmulV4Pergroup(){};
     __aicore__ inline void Init(
@@ -57,7 +56,9 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (blockIdx_ >= usedCoreNum_) { return; }
+        if (blockIdx_ >= usedCoreNum_) {
+            return;
+        }
         if ASCEND_IS_AIV {
             SetFlag<HardEvent::MTE3_V>(EVENT_ID7);
             SetFlag<HardEvent::V_MTE2>(eX2Scale_);
@@ -247,8 +248,7 @@ private:
         uint32_t offset = offset_.offsetPertoken + subBlockIdx_ * maxAivM_;
         WaitFlag<HardEvent::V_MTE2>(eX1Scale_);
         DataCopyPad(
-            X1Scale, x1ScaleGlobal_[offset],
-            {/*blk_count*/ 1, /*blk_len*/ uint32_t(curAivM * sizeof(float)), 0, 0, 0},
+            X1Scale, x1ScaleGlobal_[offset], {/*blk_count*/ 1, /*blk_len*/ uint32_t(curAivM * sizeof(float)), 0, 0, 0},
             {false, 0, 0, 0});
         SetFlag<HardEvent::MTE2_V>(eX1Scale_);
     }
@@ -258,10 +258,9 @@ private:
         // X2Scale; // [ubCalcN_] // 32B align
         // x2ScaleGlobal_ [nKgroups_, n]
         uint32_t offset = kidx * block_.matmulTilingData_->N + offset_.offsetScale;
-         WaitFlag<HardEvent::V_MTE2>(eX2Scale_);
+        WaitFlag<HardEvent::V_MTE2>(eX2Scale_);
         DataCopyPad(
-            X2Scale, x2ScaleGlobal_[offset],
-            {/*blk_count*/ 1, /*blk_len*/ uint32_t(curAivN * sizeof(float)), 0, 0, 0},
+            X2Scale, x2ScaleGlobal_[offset], {/*blk_count*/ 1, /*blk_len*/ uint32_t(curAivN * sizeof(float)), 0, 0, 0},
             {false, 0, 0, 0});
         SetFlag<HardEvent::MTE2_V>(eX2Scale_);
     }
@@ -274,12 +273,12 @@ private:
         uint32_t offset = kidx * block_.matmulTilingData_->N + offset_.offsetScale;
         DataCopyPad(
             X2OffsetFP16, x2OffsetGlobal_[offset],
-            {/*blk_count*/ 1, /*blk_len*/ uint32_t(curAivN * sizeof(half)), 0, 0, 0},
-            {false, 0, 0, 0});
+            {/*blk_count*/ 1, /*blk_len*/ uint32_t(curAivN * sizeof(half)), 0, 0, 0}, {false, 0, 0, 0});
         SetFlag<HardEvent::MTE2_V>(eX2Offset_);
     }
 
-    __aicore__ inline void CopyInX1INT8(uint32_t kidx, uint32_t midx, uint32_t curAivM) {
+    __aicore__ inline void CopyInX1INT8(uint32_t kidx, uint32_t midx, uint32_t curAivM)
+    {
         // CopyIn X1
         // [m, k]
         uint32_t X1_offset = offset_.offsetA + kidx * groupSizeK_ +
@@ -323,12 +322,14 @@ private:
             PipeBarrier<PIPE_V>();
         }
         while (resN >= NUM_ELEMENTS_PER_ITER) {
-            Mul<float, false>(X1BCastMulX2Offset[curAivN - resN], X2Offset[curAivN - resN], X1BCast[curAivN - resN], 0UL, curAivM,
+            Mul<float, false>(
+                X1BCastMulX2Offset[curAivN - resN], X2Offset[curAivN - resN], X1BCast[curAivN - resN], 0UL, curAivM,
                 {1, 1, 1, repeatStride, 0, repeatStride});
             resN = resN - NUM_ELEMENTS_PER_ITER;
         }
         if (resN > 0) {
-            Mul<float, true>(X1BCastMulX2Offset[curAivN - resN], X2Offset[curAivN - resN], X1BCast[curAivN - resN], resN, curAivM,
+            Mul<float, true>(
+                X1BCastMulX2Offset[curAivN - resN], X2Offset[curAivN - resN], X1BCast[curAivN - resN], resN, curAivM,
                 {1, 1, 1, repeatStride, 0, repeatStride});
         }
         PipeBarrier<PIPE_V>();
@@ -349,7 +350,9 @@ private:
         int32_t resN = curAivN;
         uint8_t repeatStride = CeilDiv(curAivN, ALIGN_UNIT_8);
 
-        if (midx == 0) { WaitFlag<HardEvent::MTE2_V>(eX2Scale_); }
+        if (midx == 0) {
+            WaitFlag<HardEvent::MTE2_V>(eX2Scale_);
+        }
         for (uint32_t i = 0; i < curAivM; ++i) {
             Mul(mmOutFp32[i * curAivN], X2Scale, mmOutFp32[i * curAivN], curAivN);
             PipeBarrier<PIPE_V>();
@@ -392,7 +395,8 @@ private:
         Cast(dequantOut, dequantAccu, RoundMode::CAST_RINT, curAivM * curAivN);
         SetFlag<HardEvent::V_MTE3>(EVENT_ID7);
         uint64_t stride = DATA_BLOCK / sizeof(yType);
-        DataCopyParams copyParams{uint16_t(curAivM), uint16_t(curAivN / stride), // * sizeof(bfloat16) / 32B
+        DataCopyParams copyParams{
+            uint16_t(curAivM), uint16_t(curAivN / stride), // * sizeof(bfloat16) / 32B
             0, uint16_t((block_.matmulTilingData_->N - curAivN) / stride)};
         uint64_t offset = offset_.offsetC;
         offset += subBlockIdx_ * maxAivM_ * block_.matmulTilingData_->N;
@@ -480,7 +484,9 @@ private:
 
     __aicore__ inline void BasicMMDequantCompute(uint32_t CurAicM, uint32_t CurAicN, uint32_t kidx, int32_t CurAivM)
     {
-        if ASCEND_IS_AIC { CubeProcess(CurAicM, CurAicN, kidx); }
+        if ASCEND_IS_AIC {
+            CubeProcess(CurAicM, CurAicN, kidx);
+        }
         if ASCEND_IS_AIV {
             if (CurAivM > 0) {
                 uint64_t mloop = CeilDiv(CurAivM, ubCalcM_);
@@ -498,7 +504,7 @@ private:
                     //      * 一般来说 cube 比较快，然后cube 往这个地址写，感觉有风险
                     //      * 如果是v 的话，CopyInMMOut 中加了 set wait，这个指令被当做V 指令，可以防止这个错误
                     //      */
-                        
+
                     // }
                     DequantAndAccu(mUbLoopIdx == mloop - 1 ? tailM : ubCalcM_, CurAicN, kidx, mUbLoopIdx);
                     if (mUbLoopIdx == mloop - 1) {
@@ -538,7 +544,7 @@ private:
             if ASCEND_IS_AIV {
                 if (aivM > 0) {
                     WaitFlag<HardEvent::MTE3_V>(EVENT_ID7);
-                    Duplicate(dequantAccu, float(0), aivM * ubCalcN_);
+                    Duplicate(dequantAccu, float(0), aivM* ubCalcN_);
                     PipeBarrier<PIPE_V>();
                     CopyInX1Scale(aivM);
                 }
@@ -554,7 +560,9 @@ private:
             }
             block_.UpdateBlockIndex();
             if ASCEND_IS_AIV {
-                if (aivM > 0) { CastCopyOut(aivM, block_.params_.singleCoreN); }
+                if (aivM > 0) {
+                    CastCopyOut(aivM, block_.params_.singleCoreN);
+                }
             }
         }
     }
