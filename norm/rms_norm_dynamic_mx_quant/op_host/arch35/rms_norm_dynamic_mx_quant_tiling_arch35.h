@@ -47,37 +47,20 @@ enum class RoundModeList
 };
 
 // ============== Constants ==============
-constexpr int64_t MX_BLOCK_SIZE = 32;
-constexpr int64_t Mx_BLOCK_NUM_PROC_ONCE = 8;
- constexpr int64_t NUM_ZERO = 0;	 
- constexpr int64_t NUM_ONE = 1;	 
- constexpr int64_t NUM_TWO = 2;	 
- constexpr int64_t NUM_THREE = 3; 
- constexpr int64_t NUM_FOUR = 4; 
- constexpr int64_t NUM_SIXTY_THREE = 63;
-constexpr int64_t BLOCK_SIZE = 32;
-constexpr int64_t B32_BLOCK_NUM = 8;
-constexpr int64_t DOUBLE_BUFFER = 2;
-constexpr int64_t RESERVED_UB_SIZE = 2048;
-constexpr int64_t FULL_LOAD_THRESHOLD = 4096;
-constexpr size_t MAX_DIM_NUM = 7;
-constexpr int64_t N_ALIGN32 = 32;
-constexpr int64_t N_ALIGN64 = 64;
-constexpr int64_t N_ALIGN128 = 128;
-constexpr int64_t BLOCK_PER_GROUP = 2;
-constexpr int64_t WORKSPACE_ALIGN_SIZE = 512;
-constexpr int64_t BYTES_OF_INPUT_TYPE = 2;
-constexpr int64_t MAX_BYTES_OF_OUTPUT_TYPE = 1;
-constexpr int64_t UINT16_BYTES_SIZE = 2;
-constexpr int64_t UINT8_BYTES_SIZE = 1;
-constexpr int64_t BLOCKALIGNRESERVE = 1024;
-constexpr int64_t ULONG_BIT_LEN = 64;
 constexpr int64_t FP32_BYTES = 4;
 constexpr int64_t FP16_BYTES = 2;
+constexpr int64_t MX_BLOCK_SIZE = 32;
+constexpr int64_t DOUBLE_BUFFER = 2;
+constexpr int64_t RESERVED_UB_SIZE = 1024;
+constexpr size_t MAX_DIM_NUM = 7;
+constexpr int64_t NUM_TWO = 2;
+constexpr int64_t NUM_THREE = 3;
+constexpr int64_t NUM_FOUR = 4;
+constexpr int64_t ULONG_BIT_LEN = 64;
 
 // ============== Attr Default Values ==============
 constexpr float EPSILON_DEFAULT = 1e-6f;
-constexpr int64_t QUANT_ALG_DEFAULT = 0;
+constexpr int64_t SCALE_ALG_DEFAULT = 0;
 constexpr int64_t ROUND_MODE_DEFAULT = static_cast<int64_t>(RoundModeList::MODE_RINT);
 constexpr int64_t DST_TYPE_DEFAULT = 40; // DT_FLOAT4_E2M1
 
@@ -99,8 +82,7 @@ const std::set<ge::DataType> MXSCALE_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E8M0};
 const std::set<ge::DataType> RSTD_SUPPORT_DTYPE_SET = {ge::DT_FLOAT};
 
 // ============== TilingData Definitions ==============
-
-BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantFullLoadGeneralTilingData)
+BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantFullLoadTilingData)
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, mTailCores);
 TILING_DATA_FIELD_DEF(int64_t, numM);
@@ -121,12 +103,10 @@ TILING_DATA_FIELD_DEF(int64_t, hasInputBeta);
 TILING_DATA_FIELD_DEF(int64_t, hasOutputRstd);
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);
-
 END_TILING_DATA_DEF;
 
 // ============== Register TilingData ==============
-REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant, RmsNormDynamicMxQuantFullLoadGeneralTilingData);
-
+REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant, RmsNormDynamicMxQuantFullLoadTilingData);
 
 // ============== CompileInfo ==============
 struct RmsNormDynamicMxQuantCompileInfo {
@@ -135,12 +115,6 @@ struct RmsNormDynamicMxQuantCompileInfo {
 };
 
 // ============== Helper Functions ==============
-template <typename T>
-static inline uint64_t GetRemainder(uint64_t num, T div)
-{
-    return div == 0 ? div : num % div;
-}
-
 template <typename T>
 std::string Shape2String(const T& shape)
 {
@@ -202,8 +176,12 @@ protected:
     RoundModeList GetRoundMode(const std::string& roundMode);
     bool IsOptimizeCondition() const;
 
-    int64_t blockSize_ = {0};	 
-    int64_t vecRegSize_ = {0}; 
+    ge::DataType xDtype_{ge::DT_UNDEFINED};
+    ge::DataType yDtype_{ge::DT_UNDEFINED};
+    ge::DataType gammaDtype_{ge::DT_UNDEFINED};
+    int64_t gammaDtypeSize_ = 0;
+
+    int64_t ubBlockSize_ = {0};
     int64_t vlFp32_ = {0};
     int64_t totalCoreNum_{0};
     int64_t usedCoreNum_{0};
@@ -212,19 +190,16 @@ protected:
 
     int64_t numM_{0};
     int64_t numN_{0};
-    float epsilon_{EPSILON_DEFAULT};
-    float avgFactor_{0};
+
     int64_t dstType_{DST_TYPE_DEFAULT};
-    int64_t scaleAlg_{QUANT_ALG_DEFAULT};
+    int64_t scaleAlg_{SCALE_ALG_DEFAULT};
     int64_t roundMode_{ROUND_MODE_DEFAULT};
+
     int64_t hasOutputRstd_{0};
     int64_t hasInputBeta_{0};
 
-    int64_t gammaDtypeSize_ = 0;
-
-    ge::DataType xDtype_{ge::DT_UNDEFINED};
-    ge::DataType yDtype_{ge::DT_UNDEFINED};
-    ge::DataType gammaDtype_{ge::DT_UNDEFINED};
+    float epsilon_{EPSILON_DEFAULT};
+    float avgFactor_{0};
 };
 
 // ============== FullLoad General Template ==============
@@ -247,7 +222,7 @@ protected:
     ge::graphStatus PostTiling() override;
 
 private:
-    RmsNormDynamicMxQuantFullLoadGeneralTilingData tilingData_;
+    RmsNormDynamicMxQuantFullLoadTilingData tilingData_;
 };
 
 // ============== Entry Functions ==============

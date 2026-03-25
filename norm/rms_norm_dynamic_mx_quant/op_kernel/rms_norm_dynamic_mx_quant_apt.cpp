@@ -44,16 +44,16 @@ extern "C" __global__ __aicore__ void rms_norm_dynamic_mx_quant(
 
     if (TILING_KEY_IS(TILING_KEY_FULL_LOAD_GENERAL)) {
         // if constexpr (std::is_same<DTYPE_Y, fp8_e4m3fn_t>::value || std::is_same<DTYPE_Y, fp8_e5m2_t>::value) {
-        GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantFullLoadGeneralTilingData, tilingDataIn, tiling);
-        const RmsNormDynamicMxQuantFullLoadGeneralTilingData* __restrict tilingData = &tilingDataIn;
+        GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantFullLoadTilingData, tilingDataIn, tiling);
+        const RmsNormDynamicMxQuantFullLoadTilingData* __restrict tilingData = &tilingDataIn;
         TPipe pipe;
         KernelRmsNormDynamicMxQuantFullLoadGeneral<DTYPE_X, DTYPE_GAMMA, DTYPE_Y> op(&pipe);
         op.Init(x, gamma, beta, y, mxscale, rstd, userWS, tilingData);
         op.Process();
         // }
     } else if (TILING_KEY_IS(TILING_KEY_FULL_LOAD_OPTIMIZE)) {
-        GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantFullLoadGeneralTilingData, tilingDataIn, tiling);
-        const RmsNormDynamicMxQuantFullLoadGeneralTilingData* __restrict tilingData = &tilingDataIn;
+        GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantFullLoadTilingData, tilingDataIn, tiling);
+        const RmsNormDynamicMxQuantFullLoadTilingData* __restrict tilingData = &tilingDataIn;
         TPipe pipe;
         KernelRmsNormDynamicMxQuantFullLoadOptimize<DTYPE_X, DTYPE_GAMMA, DTYPE_Y> op(&pipe);
         op.Init(x, gamma, beta, y, mxscale, rstd, userWS, tilingData);

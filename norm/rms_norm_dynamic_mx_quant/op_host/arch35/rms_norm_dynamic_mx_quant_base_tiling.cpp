@@ -56,9 +56,8 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetPlatformInfo()
         workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     }
 
-    blockSize_ = Ops::Base::GetUbBlockSize(context_);
-    vecRegSize_ = Ops::Base::GetVRegSize(context_);
-    vlFp32_ = vecRegSize_ / sizeof(float);
+    ubBlockSize_ = Ops::Base::GetUbBlockSize(context_);
+    vlFp32_ = Ops::Base::GetVRegSize(context_) / sizeof(float);
 
     OP_CHECK_IF(
         totalCoreNum_ <= 0, OP_LOGE(context_->GetNodeName(), "Failed to get core num."), return ge::GRAPH_FAILED);
@@ -183,7 +182,7 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::GetAttr()
     epsilon_ = (epsilonPtr != nullptr) ? *epsilonPtr : EPSILON_DEFAULT;
 
     const int64_t* scaleAlgPtr = attrs->GetAttrPointer<int64_t>(1);
-    scaleAlg_ = (scaleAlgPtr != nullptr) ? static_cast<int64_t>(*scaleAlgPtr) : QUANT_ALG_DEFAULT;
+    scaleAlg_ = (scaleAlgPtr != nullptr) ? static_cast<int64_t>(*scaleAlgPtr) : SCALE_ALG_DEFAULT;
     OP_CHECK_IF(
         scaleAlg_ != 0 && scaleAlg_ != 1,
         OP_LOGE(context_->GetNodeName(), "The scale_alg[%ld] should be 0 or 1, please check.", scaleAlg_),

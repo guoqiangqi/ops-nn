@@ -36,7 +36,7 @@ public:
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mxScale, GM_ADDR rstd, GM_ADDR workspace,
-        const RmsNormDynamicMxQuantFullLoadGeneralTilingData* tilingData)
+        const RmsNormDynamicMxQuantFullLoadTilingData* tilingData)
     {
         tilingData_ = tilingData;
         blockIdx_ = GetBlockIdx();
@@ -1441,7 +1441,7 @@ public:
 
 private:
     TPipe* pipe_;
-    const RmsNormDynamicMxQuantFullLoadGeneralTilingData* tilingData_;
+    const RmsNormDynamicMxQuantFullLoadTilingData* tilingData_;
     GlobalTensor<T_X> xGm_;
     GlobalTensor<T_GAMMA> gammaGm_;
     GlobalTensor<T_GAMMA> betaGm_;

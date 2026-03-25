@@ -29,18 +29,19 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
     OP_LOGD(context_->GetNodeName(), "Enter RmsNormDynamicMxQuantFullLoadGeneralTiling DoOpTiling.");
 
     // mx quant
-    int64_t fp32_bytes = sizeof(float);	 
-     int64_t fp16_bytes = fp32_bytes / NUM_TWO;	 
-     int64_t blockNumB16 = blockSize_ / fp16_bytes;	 
-     int64_t numNUbAligned = (numN_ + blockNumB16 - 1) / blockNumB16 * blockNumB16;	 
-     int64_t colFlodFactor =  1UL << (ULONG_BIT_LEN - 1 - __builtin_clzl(numNUbAligned));	 
-     if(colFlodFactor == numNUbAligned){	 
-         colFlodFactor /= NUM_TWO; 
-     } 
-     int64_t binAddVls = (colFlodFactor + vlFp32_ -1)/ vlFp32_;
-    int64_t binAddTmpLen =(binAddVls + B32_BLOCK_NUM - 1) / B32_BLOCK_NUM * B32_BLOCK_NUM;
+    int64_t ubBlockFp32Num = ubBlockSize_ / FP32_BYTES;
+    int64_t ubBlockB16Num = ubBlockSize_ / FP16_BYTES;
 
-    int64_t mxBlockSize = MX_BLOCK_SIZE; 
+    int64_t numNUbAligned = (numN_ + ubBlockB16Num - 1) / ubBlockB16Num * ubBlockB16Num;
+    int64_t colFlodFactor = 1UL << (ULONG_BIT_LEN - 1 - __builtin_clzl(numNUbAligned));
+    if (colFlodFactor == numNUbAligned) {
+        colFlodFactor /= NUM_TWO;
+    }
+
+    int64_t binAddVls = (colFlodFactor + vlFp32_ - 1) / vlFp32_;
+    int64_t binAddTmpLen = (binAddVls + ubBlockFp32Num - 1) / ubBlockFp32Num * ubBlockFp32Num;
+
+    int64_t mxBlockSize = MX_BLOCK_SIZE;
     int64_t totalNMxBlockAligned = (numN_ + MX_BLOCK_SIZE - 1) / MX_BLOCK_SIZE * MX_BLOCK_SIZE;
     int64_t needPadN = totalNMxBlockAligned == numN_ ? 0 : 1;
     int64_t totalNMxBlockNum = totalNMxBlockAligned / MX_BLOCK_SIZE;
@@ -49,27 +50,27 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
 
     // 分核
     usedCoreNum_ = std::min(numM_, totalCoreNum_);
-    if(usedCoreNum_ == 0){ 
-         return ge::GRAPH_FAILED; 
-     }
+    if (usedCoreNum_ == 0) {
+        return ge::GRAPH_FAILED;
+    }
     int64_t mPerCore = numM_ / usedCoreNum_;
     int64_t mTailCores = numM_ - usedCoreNum_ * mPerCore;
     int64_t mPerTailCore = mTailCores > 0 ? (mPerCore + 1) : mPerCore;
 
     // ub切分
-    int64_t gammaAlignedSize = (numN_ * gammaDtypeSize_ + blockSize_ - 1) / blockSize_ * blockSize_; 
+    int64_t gammaAlignedSize = (numN_ * gammaDtypeSize_ + ubBlockSize_ - 1) / ubBlockSize_ * ubBlockSize_;
     int64_t gammaBetaUbSize = hasInputBeta_ ? gammaAlignedSize * 2 : gammaAlignedSize;
 
-    int64_t blockAlignReserve = 1024;
+    int64_t RESERVED_UB_SIZE = 1024;
     constexpr int64_t FP32_BYTES = 4;
     constexpr int64_t FP16_BYTES = 2;
 
-    int64_t mUbFactorMax = (ubSize_ - gammaBetaUbSize - blockAlignReserve - 3 * totalNMxBlockAligned * DOUBLE_BUFFER) /
+    int64_t mUbFactorMax = (ubSize_ - gammaBetaUbSize - RESERVED_UB_SIZE - 3 * totalNMxBlockAligned * DOUBLE_BUFFER) /
                            (totalNMxBlockAligned * DOUBLE_BUFFER * FP16_BYTES + binAddTmpLen * FP32_BYTES +
                             FP32_BYTES * 3 + totalNMxBlockAligned * FP16_BYTES + totalNMxBlockAligned * DOUBLE_BUFFER +
                             totalNMxBlockNumAlignedTwo * FP16_BYTES * (4 + needPadScale) + totalNMxBlockAligned);
     if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
-        mUbFactorMax = (ubSize_ - gammaBetaUbSize - blockAlignReserve - 3 * totalNMxBlockAligned * DOUBLE_BUFFER) /
+        mUbFactorMax = (ubSize_ - gammaBetaUbSize - RESERVED_UB_SIZE - 3 * totalNMxBlockAligned * DOUBLE_BUFFER) /
                        (totalNMxBlockAligned * DOUBLE_BUFFER * FP16_BYTES + binAddTmpLen * FP32_BYTES + FP32_BYTES * 3 +
                         totalNMxBlockAligned * FP16_BYTES + totalNMxBlockAligned / 2 * DOUBLE_BUFFER +
                         totalNMxBlockNumAlignedTwo * FP16_BYTES * (4 + needPadScale) + totalNMxBlockAligned);
@@ -88,7 +89,7 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::DoOpTiling()
     tilingData_.set_mTailCores(mTailCores);
     tilingData_.set_numM(numM_);
     tilingData_.set_numN(numN_);
-    tilingData_.set_numNUbAligned(numNUbAligned);    
+    tilingData_.set_numNUbAligned(numNUbAligned);
     tilingData_.set_mPerCore(mPerCore);
     tilingData_.set_mUbFactor(mUbFactor);
     tilingData_.set_colFlodFactor(colFlodFactor);
@@ -127,7 +128,7 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadGeneralTiling::PostTiling()
     context_->SetBlockDim(usedCoreNum_);
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = workspaceSize_; //+ Ops::Base::CeilAlign(mxScaleSize_, WORKSPACE_ALIGN_SIZE);
+    workspaces[0] = workspaceSize_;
 
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
