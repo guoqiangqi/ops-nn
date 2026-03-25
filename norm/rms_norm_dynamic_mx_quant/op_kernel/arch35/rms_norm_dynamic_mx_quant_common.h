@@ -35,34 +35,16 @@ constexpr uint32_t VL_B16 = VECTOR_LENGTH / sizeof(half);
 constexpr int64_t UB_BLOCK_SIZE = static_cast<int64_t>(Ops::Base::GetUbBlockSize());
 constexpr int64_t UB_BLOCK_SIZE_FP32 = UB_BLOCK_SIZE/sizeof(float);
 
-// template <typename T1, typename T2>
-// __aicore__ inline T1 CeilAlign(T1 a, T2 b)
-// {
-//     if (b == 0) {
-//         return 0;
-//     }
-//     return (a + b - 1) / b * b;
+// template <typename Tp, Tp v>
+// struct IntegralConstant {
+//     static constexpr Tp value = v;
 // };
-
-// template <typename T1, typename T2>
-// __aicore__ inline T1 CeilDiv(T1 a, T2 b)
-// {
-//     if (b == 0) {
-//         return 0;
-//     }
-//     return (a + b - 1) / b;
-// };
-
-template <typename Tp, Tp v>
-struct IntegralConstant {
-    static constexpr Tp value = v;
-};
-using trueType = IntegralConstant<bool, true>;
-using falseType = IntegralConstant<bool, false>;
-template <typename, typename>
-struct IsSame : public falseType {};
-template <typename Tp>
-struct IsSame<Tp, Tp> : public trueType {};
+// using trueType = IntegralConstant<bool, true>;
+// using falseType = IntegralConstant<bool, false>;
+// template <typename, typename>
+// struct IsSame : public falseType {};
+// template <typename Tp>
+// struct IsSame<Tp, Tp> : public trueType {};
 
 constexpr float RMS_POS_INF = 3.40282366920938E+38;
 constexpr float RMS_ZERO = 0.0f;

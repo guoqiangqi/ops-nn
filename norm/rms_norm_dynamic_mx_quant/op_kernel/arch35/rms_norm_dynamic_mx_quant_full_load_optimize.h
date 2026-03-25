@@ -87,7 +87,7 @@ public:
         // dynamic mx quant
         int64_t mUbFactorAlignedFour = ops::CeilAlign(tilingData_->mUbFactor, DIGIT_FOUR);
         int64_t yOutBufSize;
-        if constexpr (IsSame<T_Y, fp4x2_e2m1_t>::value || IsSame<T_Y, fp4x2_e1m2_t>::value) {
+        if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
             yOutBufSize = ops::CeilAlign(
                 static_cast<int64_t>(mUbFactorAlignedFour * tilingData_->nMxblockAligned / 2 * sizeof(uint8_t)), UB_BLOCK_SIZE);
         } else {
@@ -113,13 +113,13 @@ public:
             pipe_->InitBuffer(yOutTmpBuffer_, yOutTmpBufSize);
         }
 
-        if constexpr (IsSame<T_Y, fp8_e4m3fn_t>::value) {
+        if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value) {
             yDtypeEmax_ = FP8_E4M3_MAX_EXP;
             dtypeMax = FP8_E4M3_MAX;
-        } else if constexpr (IsSame<T_Y, fp8_e5m2_t>::value) {
+        } else if constexpr (IsSameType<T_Y, fp8_e5m2_t>::value) {
             yDtypeEmax_ = FP8_E5M2_MAX_EXP;
             dtypeMax = FP8_E5M2_MAX;
-        } else if constexpr (IsSame<T_Y, fp4x2_e2m1_t>::value) {
+        } else if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value) {
             yDtypeEmax_ = FP4_E2M1_BF16_MAX_EXP;
         } else {
             yDtypeEmax_ = FP4_E1M2_MAX_EXP;
@@ -704,7 +704,7 @@ public:
         LocalTensor<int8_t> outLocal = yOutQueue_.AllocTensor<int8_t>();
         auto outLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(outLocal.GetPhyAddr());
 
-        if constexpr (IsSame<T_Y, fp4x2_e2m1_t>::value || IsSame<T_Y, fp4x2_e1m2_t>::value) {
+        if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
             ComputeMaxExpOCP(srcAddr, maxExpAddr, totalCountInUB, loopNum);
             ComputeScaleOCP(maxExpAddr, padMxScaleLocalAddr, halfScaleLocalAddr, totalScaleInUB, loopNumScale);
         } else {
@@ -728,7 +728,7 @@ public:
         srcAddr = reinterpret_cast<__ubuf__ T_X*>(yLocal.GetPhyAddr());
         halfScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(halfScaleLocal.GetPhyAddr());
 
-        if constexpr (IsSame<T_Y, fp4x2_e2m1_t>::value || IsSame<T_Y, fp4x2_e1m2_t>::value) {
+        if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
             if (tilingData_->needPadN) {
                 LocalTensor<int8_t> outBufferLocal = yOutTmpBuffer_.Get<int8_t>();
                 auto outBufferLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(outBufferLocal.GetPhyAddr());
@@ -768,7 +768,7 @@ public:
         LocalTensor<uint8_t> outLocal = yOutQueue_.DeQue<uint8_t>();
         DataCopyExtParams copyOutParamData = {0, 0, 0, 0, 0};
         copyOutParamData.blockCount = 1;
-        if constexpr (IsSame<T_Y, fp4x2_e2m1_t>::value || IsSame<T_Y, fp4x2_e1m2_t>::value) {
+        if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
             copyOutParamData.blockLen = curM * tilingData_->numN / 2;
         } else {
             copyOutParamData.blockLen = curM * tilingData_->numN;
@@ -777,7 +777,7 @@ public:
         copyOutParamData.srcStride = 0;
         copyOutParamData.dstStride = 0; // tilingData_->numN - copyOutParamData.blockLen;
 
-        if constexpr (IsSame<T_Y, fp4x2_e2m1_t>::value || IsSame<T_Y, fp4x2_e1m2_t>::value) {
+        if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
             DataCopyPad<uint8_t, PaddingMode::Compact>(yGm_[xOffset / 2], outLocal, copyOutParamData);
         } else {
             DataCopyPad<uint8_t, PaddingMode::Compact>(yGm_[xOffset], outLocal, copyOutParamData);
@@ -868,7 +868,7 @@ public:
                     uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
                     AscendC::MicroAPI::LoadDist::DIST_E2B_B16>(
                     halfScaleForMul, halfScaleLocalAddr, elementAfterReduce_);
-                if constexpr (IsSame<T_X, half>::value) {
+                if constexpr (IsSameType<T_X, half>::value) {
                     AscendC::MicroAPI::Cast<float, T_X, castTraitZero>(vdExp0FP32Zero, vdExp0, dataMask1);
                     AscendC::MicroAPI::Cast<float, T_X, castTraitOne>(vdExp0FP32One, vdExp0, dataMask1);
                     AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitZero>(
@@ -957,7 +957,7 @@ public:
                     AscendC::MicroAPI::LoadDist::DIST_E2B_B16>(
                     halfScaleForMul, halfScaleLocalAddr, elementAfterReduce_);
 
-                if constexpr (IsSame<T_X, half>::value) {
+                if constexpr (IsSameType<T_X, half>::value) {
                     if constexpr (roundMode == RoundMode::CAST_RINT) {
                         FP16Convert(vdExp0, vdExp0, dataMask1);
                         FP16Convert(vdExp1, vdExp1, dataMask1);
@@ -1008,7 +1008,7 @@ public:
             AscendC::MicroAPI::MaskReg specialMask;
             AscendC::MicroAPI::MaskReg nonzeroMask;
             uint16_t specialValue = SPECIAL_VALUE_E1M2;
-            if constexpr (IsSame<T_Y, fp4x2_e2m1_t>::value) {
+            if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value) {
                 specialValue = SPECIAL_VALUE_E2M1;
             }
             AscendC::MicroAPI::Duplicate(specialValueTensor, specialValue);
@@ -1059,7 +1059,7 @@ public:
                 AscendC::MicroAPI::DataCopy<
                     T_X, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
                     AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcAddr, VL_B16 * DIGIT_TWO);
-                if constexpr (IsSame<T_X, half>::value) {
+                if constexpr (IsSameType<T_X, half>::value) {
                     AscendC::MicroAPI::And(
                         vdExpSelect0, (AscendC::MicroAPI::RegTensor<uint16_t>&)vdExp0, invalidMaskFP16, scaleMask1);
                     AscendC::MicroAPI::And(
@@ -1301,7 +1301,7 @@ public:
         uint32_t vl_b8 = static_cast<uint32_t>(VECTOR_LENGTH);
         uint32_t nNum = static_cast<uint32_t>(tilingData_->numN);
         uint32_t inStride = static_cast<uint32_t>(tilingData_->nMxblockNum * tilingData_->mxBlockSize);
-        if constexpr (IsSame<T_Y, fp4x2_e2m1_t>::value || IsSame<T_Y, fp4x2_e1m2_t>::value) {
+        if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
             nNum = nNum / 2;
             inStride = inStride / 2;
         }
