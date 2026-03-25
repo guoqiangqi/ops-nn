@@ -22,9 +22,9 @@ namespace optiling {
 using namespace AdaptiveAvgPool3dGradOp;
 
 constexpr uint64_t TRANS_ADDR_LEN = 16;
-constexpr uint64_t BUFFER_NUM = 1;
+constexpr uint64_t BUFFER_NUM = 2;
 
-// 保持原有“outer + 1 反推 inner”的思路，但保证 nextInner 一定严格变小，避免 while 卡死。
+//保证 nextInner 一定严格变小，避免 while 卡死。
 static inline int64_t ShrinkInnerStrict(int64_t total, int64_t curInner)
 {
     if (curInner <= 1) {
@@ -126,30 +126,26 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
 {
-    // InitializationVars();
-    // if (inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
-    //     return false;
-    // }
+    InitializationVars();
+    if (inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
+        return false;
+    }
 
-    // kernelD = Ops::Base::CeilDiv(gradOutputD, gradInputD);
-    // kernelH = Ops::Base::CeilDiv(gradOutputH, gradInputH);
-    // kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
+    kernelD = Ops::Base::CeilDiv(gradOutputD, gradInputD);
+    kernelH = Ops::Base::CeilDiv(gradOutputH, gradInputH);
+    kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
 
-    // if (kernelD * kernelH * kernelW >= 256 || baseData.inputNCSize < 128) {
-    //     return false;
-    // }
+    if (kernelD * kernelH * kernelW >= 256 || baseData.inputNCSize < 128) {
+        return false;
+    }
 
-    // // capability 判断必须和后续 SearchBestTiling 的搜索空间一致：
-    // // 既然 SplitUnalignDHW 已经允许 D/H/W 都继续 shrink 到 1，
-    // // 那这里的“最小 tile”也必须按真实最小值来判断，而不是把 W 停在 beat。
-    // splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
-    // splitData.dOutputInner = 1;
-    // splitData.hOutputInner = 1;
-    // splitData.wOutputInner = 1;
+    splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
+    splitData.dOutputInner = 1;
+    splitData.hOutputInner = 1;
+    splitData.wOutputInner = 1;
 
-    // DoBufferCalculate();
-    // return splitData.totalBufferSize <= baseData.availableUb;
-    return false;
+    DoBufferCalculate();
+    return splitData.totalBufferSize <= baseData.availableUb;
 }
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsMeetTargetCoreNum()
@@ -192,22 +188,13 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DynamicAdjustmentAlignDWH()
         return;
     }
 
-    // while 的退出条件要求 W 最终降到 <= proDataNumInOneBeatT2，
-    // 所以这里必须按同样的目标推进，避免 while 还成立但函数不再修改状态。
-    const int64_t targetW = std::min<int64_t>(gradOutputW, baseData.proDataNumInOneBeatT2);
-    if (splitData.wOutputInner > targetW) {
-        const int64_t nextW = splitData.wOutputInner - kernelW;
-        if (nextW >= targetW && nextW < splitData.wOutputInner) {
-            splitData.wOutputInner = nextW;
-        } else {
-            // 保证至少推进到 targetW，避免出现 beat < w <= kernelW 时卡死
-            splitData.wOutputInner = targetW;
-        }
+    if (splitData.wOutputInner > kernelW) {
+        splitData.wOutputInner -= kernelW;
         return;
     }
 }
 
-// 对齐kernel的长度切，保证规整性
+// 对齐kernel的长度切，不想切太碎
 void AdaptiveAvgPool3dGradTilingBigKernel::SplitAlignDHW()
 {
     splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
@@ -215,11 +202,11 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SplitAlignDHW()
     splitData.hOutputInner = gradOutputH;
     splitData.wOutputInner = gradOutputW;
 
-    // 如果一个 tile 在 D/H 上已经小到和单个 kernel 覆盖量差不多了，
+    // 如果一个 tile 在 D/H/W 上已经小到和单个 kernel 覆盖量差不多了，
     // 再继续按这种规整方式缩，意义就不大了。
     while (splitData.dOutputInner > kernelD ||
            splitData.hOutputInner > kernelH ||
-           splitData.wOutputInner > baseData.proDataNumInOneBeatT2) {
+           splitData.wOutputInner > kernelW) {
         if (!IsMeetTargetCoreNum() || !IsMeetUBSize()) {
             DynamicAdjustmentAlignDWH();
         } else {
@@ -227,8 +214,6 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SplitAlignDHW()
         }
     }
 
-    splitData.wOutputInner =
-        std::min<int64_t>(gradOutputW, baseData.proDataNumInOneBeatT2);
 }
 
 // 不再kernel对齐切，只要当前 tile 不满足要求，就用更细的方式不断缩小，直到找到能工作的方案。

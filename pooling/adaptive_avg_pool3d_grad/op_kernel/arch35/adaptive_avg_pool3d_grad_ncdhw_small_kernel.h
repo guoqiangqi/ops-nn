@@ -27,7 +27,7 @@ namespace AdaptiveAvgPool3dGradOp
 using namespace AscendC;
 using namespace ops;
 
-constexpr uint32_t BUFFER_NUM = 1;
+constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint64_t TRANS_ADDR_LEN = 16;
 constexpr uint64_t TRANS_LEN_B32 = 8;
 
@@ -167,12 +167,10 @@ private:
     int64_t curCoreProcessNum_ = 1;
     int64_t usedCoreNum_ = 1;
 
-    // 逐 queue buffer size
     int64_t inputQueBufferSize_ = 1;
     int64_t transQueBufferSize_ = 1;
     int64_t transOutQueBufferSize_ = 1;
 
-    // float scratch buffer size（仅 half/bfloat16 有效）
     int64_t computeSrcBufferSize_ = 0;
     int64_t computeAccumBufferSize_ = 0;
 
@@ -397,9 +395,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Transpos
     transDataParams.dstHighHalf = false;
     transDataParams.srcHighHalf = false;
 
-    const uint32_t transPoseAlign = BLOCK_SIZE / sizeof(T);
-
-    if (colNum == transPoseAlign) {
+    const uint32_t transPoseAlign = BLOCK_SIZE / sizeof(T); 
+    //列长度为16
+    if (colNum == transPoseAlign) { 
         transDataParams.repeatTimes = rowNum / TRANS_ADDR_LEN;
         transDataParams.dstRepStride = TRANS_ADDR_LEN * sizeof(T) / BLOCK_SIZE;
         transDataParams.srcRepStride = TRANS_ADDR_LEN;
@@ -415,6 +413,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Transpos
         TransDataTo5HD<T>(dstList, srcList, transDataParams);
     } else {
         transDataParams.repeatTimes = colNum / transPoseAlign;
+        //目标跳到下一组行块的block数
         transDataParams.dstRepStride = rowNum;
         transDataParams.srcRepStride = 1;
 
@@ -431,9 +430,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Transpos
 }
 
 template <typename T, typename INDEX>
-template <typename I>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransposeB32(
-    LocalTensor<I> dst, LocalTensor<I> src, uint32_t rowNum, uint32_t colNum)
+    LocalTensor<T> dst, LocalTensor<T> src, uint32_t rowNum, uint32_t colNum)
 {
     uint64_t dstList[TRANS_ADDR_LEN];
     uint64_t srcList[TRANS_ADDR_LEN];
@@ -461,7 +459,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Transpos
             transDataParams.srcRepStride = 0;
             transDataParams.dstRepStride = 0;
         }
-        TransDataTo5HD<I>(dstList, srcList, transDataParams);
+        TransDataTo5HD<T>(dstList, srcList, transDataParams);
     } else {
         transDataParams.repeatTimes = colNum / transPoseAlign;
         transDataParams.dstRepStride = rowNum;
@@ -478,7 +476,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Transpos
                 dstList[i * 2 + 1] =
                     static_cast<uint64_t>(dst[rowLoopIdx * TRANS_ADDR_LEN + i * rowNum + transPoseAlign].GetPhyAddr());
             }
-            TransDataTo5HD<I>(dstList, srcList, transDataParams);
+            TransDataTo5HD<T>(dstList, srcList, transDataParams);
         }
     }
 }
@@ -492,9 +490,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInp
     Duplicate(dstLocal, (T)0, transQueBufferSize_ / sizeof(T));
 
     if constexpr (IsSameType<T, float>::value) {
-        this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
+        TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
     } else {
-        this->TransposeB16(dstLocal, srcLocal, rowNum, colNum);
+        TransposeB16(dstLocal, srcLocal, rowNum, colNum);
     }
 
     PIPE_V_S();
@@ -681,8 +679,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
             dStLeftCornerIdx_ + sdLocal, dOutput_, dGradInput_,
             dAxisIndex_, dOutputInner_, dOutputActual_,
             stD, edD, coverD);
-        //快速判断当前y_grad点在 x_grad 内有没有作出贡献
-        if (edD <= stD || coverD <= 0) {
+        //快速判断当前y_grad点在 x_grad 的当前tile内有没有作出贡献
+        if (edD <= stD) {
             continue;
         }
 
@@ -696,7 +694,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
                 hStLeftCornerIdx_ + shLocal, hOutput_, hGradInput_,
                 hAxisIndex_, hOutputInner_, hOutputActual_,
                 stH, edH, coverH);
-            if (edH <= stH || coverH <= 0) {
+            if (edH <= stH) {
                 continue;
             }
 
@@ -711,15 +709,11 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
                     wStLeftCornerIdx_ + swLocal, wOutput_, wGradInput_,
                     wAxisIndex_, wOutputInner_, wOutputActual_,
                     stW, edW, coverW);
-                if (edW <= stW || coverW <= 0) {
+                if (edW <= stW) {
                     continue;
                 }
 
                 const int64_t kernelSize = dhKernel * coverW;
-                if (kernelSize <= 0) {
-                    continue;
-                }
-
                 const int64_t inBase = (hBase + swLocal) * highAxisAligned_;
                 const T scale = static_cast<T>(1.0f / static_cast<float>(kernelSize));
 
@@ -747,8 +741,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ComputeW
     const uint32_t dstElemCount = static_cast<uint32_t>(outputRowNumAligned_ * highAxisAligned_);
 
     Cast(srcLocal, srcLocalT, RoundMode::CAST_NONE, srcElemCount);
-    PIPE_V_S();
-
     Duplicate(dstLocal, static_cast<COMPUTE_TYPE>(0), dstElemCount);
 
     for (int64_t sdLocal = 0; sdLocal < dGradInputActual_; ++sdLocal) {
@@ -808,8 +800,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ComputeW
         }
     }
 
-    PIPE_V_S();
-
     LocalTensor<T> dstLocalT = transOutQue_.AllocTensor<T>();
     Cast(dstLocalT, dstLocal, RoundMode::CAST_RINT, dstElemCount);
     PIPE_V_S();
@@ -830,9 +820,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransOut
     Duplicate(dstLocal, (T)0, transQueBufferSize_ / sizeof(T));
 
     if constexpr (IsSameType<T, float>::value) {
-        this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
+        TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
     } else {
-        this->TransposeB16(dstLocal, srcLocal, rowNum, colNum);
+        TransposeB16(dstLocal, srcLocal, rowNum, colNum);
     }
 
     PIPE_V_S();
