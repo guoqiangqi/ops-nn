@@ -412,6 +412,9 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(
     tilingData_.conv3DDxKSTiling.kSCoutFullLoad = 0;
     tilingData_.conv3DDxKSTiling.kSUseWorkSpace = 0;
 
+    tilingData_.conv3DDxTiling.enableSplitK = tilingRunInfo_.enableSplitK;
+    tilingData_.conv3DDxTiling.kSegment = tilingRunInfo_.kSegment;
+
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t totalCnt = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g) *
                         Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedx_d), coreParams.singleCoreDin) *

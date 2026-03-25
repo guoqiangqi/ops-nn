@@ -318,6 +318,9 @@ __aicore__ inline void InitParams(Intf *self)
     self->ctx.curStepKb_ = self->ctx.tiling_->stepKb;
     InitParamsForSplitDkSplit<Intf>(self);
 
+    self->ctx.kSegment_ = self->ctx.tiling_->kSegment;
+    self->ctx.enableSplitK_ = self->ctx.tiling_->enableSplitK;
+
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         InitParamsForKernelSplitHW<Intf>(self);
     } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
@@ -999,14 +1002,23 @@ struct IterateAll {
                 self->ctx.deqScalar_ = self->ctx.scaleGlobal_.GetValue(0);
             }
         }
-        if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
-            while (self->template Iterate<sync>()) {
-                self->template VecPreProcess<sync>(output, enAtomic);
-                self->template GetTensorC<sync>(output, enAtomic);
-                self->template VecPostProcess<sync>(output, enAtomic);
+        // 当前仅切分Cout故直接传入
+        for (uint32_t kIdx = 0; kIdx < self->ctx.singleShapeCout_; kIdx += self->ctx.kSegment_) {
+            // todo 当前仅切Cout故直接进行赋值
+            self->ctx.curCoutStartIdx_ = kIdx;
+            // 除首次搬运剩余计算均在GM上累加
+            enAtomic = (kIdx == 0) ? 0 : 1;
+            if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
+                while (self->template Iterate<sync>()) {
+                    self->template VecPreProcess<sync>(output, enAtomic);
+                    self->template GetTensorC<sync>(output, enAtomic);
+                    self->template VecPostProcess<sync>(output, enAtomic);
+                }
+            } else {
+                self->template IterateAllForKernelSplit<sync>(output, enAtomic);
             }
-        } else {
-            self->template IterateAllForKernelSplit<sync>(output, enAtomic);
+
+            self->ctx.isFirstIter_ = true;
         }
 #if (__NPU_ARCH__ == 5102)
         if (self->ctx.tiling_->isBiasFullLoad && Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {

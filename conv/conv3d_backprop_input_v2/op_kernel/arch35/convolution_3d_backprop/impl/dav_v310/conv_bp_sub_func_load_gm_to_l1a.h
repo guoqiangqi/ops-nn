@@ -99,8 +99,15 @@ static __aicore__ inline void CalcCurCoutSizeA1(Intf *self, const uint64_t kIdx,
     } else {
         curCoutSize = DivHkWk<Intf>(self, kaL1Size);
     }
-    curCoutSize = (curCoutSize < self->ctx.singleShapeCout_ - curCoutIdx) ?
-        curCoutSize : (self->ctx.singleShapeCout_ - curCoutIdx);
+    // 当splitK启用时，需要考虑当前段的起始偏移来计算剩余Cout数量
+    uint32_t curCoutIdxForSize = curCoutIdx;
+    uint32_t remainCout = self->ctx.singleShapeCout_;
+    if (self->ctx.kSegment_ < self->ctx.singleShapeCout_) {
+        curCoutIdxForSize += self->ctx.curCoutStartIdx_;
+        remainCout -= self->ctx.curCoutStartIdx_;
+    }
+    curCoutSize = (curCoutSize < remainCout - curCoutIdx) ?
+        curCoutSize : (remainCout - curCoutIdx);
 }
 
 template <class Intf>
@@ -357,6 +364,10 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf *self, LocalTensor<typename Intf::S
     uint32_t curCoutIdx = 0;
     if constexpr (!Intf::conv3dConfig.enableC04Flag) {
         curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
+        // 当splitK启用时(kSegment < singleShapeCout_)，需要加上当前段的Cout起始偏移
+        if (self->ctx.kSegment_ < self->ctx.singleShapeCout_) {
+            curCoutIdx += self->ctx.curCoutStartIdx_;
+        }
     }
     coOffset = curCoutIdx * self->ctx.doHoWo_;
 
@@ -428,6 +439,10 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf *self, LocalTensor<typename Intf::S
         uint32_t curCoutIdx = 0;
         if constexpr (!Intf::conv3dConfig.enableC04Flag) {
             curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
+            // 当splitK启用时(kSegment < singleShapeCout_)，需要加上当前段的Cout起始偏移
+            if (self->ctx.kSegment_ < self->ctx.singleShapeCout_) {
+                curCoutIdx += self->ctx.curCoutStartIdx_;
+            }
         }
         CalcLoadToA1Nd2NzParams<Intf, typename Intf::SrcAT>(self, nd2NzParams, out2A1DstAddrOffset,
             curCoutIdx, kIdx);
