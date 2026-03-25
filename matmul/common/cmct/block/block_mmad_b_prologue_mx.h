@@ -685,7 +685,6 @@ private:
 #include "../tile/copy_scale_l1_to_l0a.h"
 #include "../tile/copy_scale_l1_to_l0b.h"
 #include "../tile/copy_scale_gm_to_l1.h"
-#include "../tile/copy_l0c_to_gm.h"
 
 namespace Cmct::Gemm::Block {
 using AscendC::BLOCK_CUBE;
