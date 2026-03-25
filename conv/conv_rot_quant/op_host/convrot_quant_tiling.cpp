@@ -130,8 +130,13 @@ void ConvRotQuantTilingClass::FillTilingData()
     uint32_t headCoreNum = usedCoreNum - 1;
 
     // 尾核处理的循环次数和行数
-    uint32_t loopPerTailCore = loopM - loopPerHeadCore * headCoreNum;
-    uint32_t rowPerTailCore = M_ - rowPerHeadCore * headCoreNum;
+    uint32_t usedAicCoreNum = CeilDiv<uint32_t>(usedCoreNum, 2);
+    uint32_t usedAivCoreNum = usedAicCoreNum * 2;
+    uint32_t rowPerCubeHeadCore = rowPerHeadCore * 2;
+    uint32_t rowPerCubeTailCore = M_ - (usedAicCoreNum - 1) * rowPerCubeHeadCore;
+    uint32_t rowPerVectorTailCore = CeilDiv<uint32_t>(rowPerCubeTailCore, 2);
+    uint32_t rowPerVectorLastCore = rowPerCubeTailCore - rowPerVectorTailCore;
+    uint32_t offsetEle = (rowPerVectorTailCore == rowPerVectorLastCore) ? 0 : 1;
 
 
 
@@ -140,9 +145,11 @@ void ConvRotQuantTilingClass::FillTilingData()
     tilingData.set_vecloopM(vecloopM);
     tilingData.set_headCoreNum(headCoreNum);
     tilingData.set_rowPerHeadCore(rowPerHeadCore);
-    tilingData.set_rowPerTailCore(rowPerTailCore);
-    tilingData.set_loopPerHeadCore(loopPerHeadCore);
-    tilingData.set_loopPerTailCore(loopPerTailCore);
+    tilingData.set_rowPerVectorTailCore(rowPerVectorTailCore);
+    tilingData.set_rowPerVectorLastCore(rowPerVectorLastCore);
+    tilingData.set_rowPerCubeTailCore(rowPerCubeTailCore);
+    tilingData.set_rowPerCubeHeadCore(rowPerCubeHeadCore);
+    tilingData.set_offsetEle(offsetEle);
     tilingData.set_multiRowNumHeadCore(maxHandleRowsPerUb);
 
     if (compileInfoPtr != nullptr) {
@@ -158,8 +165,8 @@ void ConvRotQuantTilingClass::FillTilingData()
     tilingData.set_BASE_M(BASE_M);
 
     // AIC核参数
-    tilingData.set_aicCoreNum(CeilDiv<uint32_t>(usedCoreNum, 2));
-    tilingData.set_aivCoreNum(usedCoreNum);
+    tilingData.set_aicCoreNum(usedAicCoreNum);
+    tilingData.set_aivCoreNum(usedAivCoreNum);
     tilingData.set_rowsPerCore(BASE_M);
     tilingData.set_numBlocks(numBlocks_);
     tilingData.set_virtualM(virtualM_);
@@ -236,9 +243,6 @@ void ConvRotQuantTilingClass::PrintTilingData()
     OP_LOGD(tilingContext->GetNodeName(), "vecloopM:       [%d]", tilingData.get_vecloopM());
     OP_LOGD(tilingContext->GetNodeName(), "headCoreNum:    [%d]", tilingData.get_headCoreNum());
     OP_LOGD(tilingContext->GetNodeName(), "rowPerHeadCore: [%d]", tilingData.get_rowPerHeadCore());
-    OP_LOGD(tilingContext->GetNodeName(), "rowPerTailCore: [%d]", tilingData.get_rowPerTailCore());
-    OP_LOGD(tilingContext->GetNodeName(), "loopPerHeadCore:[%d]", tilingData.get_loopPerHeadCore());
-    OP_LOGD(tilingContext->GetNodeName(), "loopPerTailCore:[%d]", tilingData.get_loopPerTailCore());
     OP_LOGD(tilingContext->GetNodeName(), "ubSize:         [%d]", tilingData.get_ubSize());
     OP_LOGD(tilingContext->GetNodeName(), "workspace:      [%zu]", workspaceSize_);
     OP_LOGD(tilingContext->GetNodeName(), "=== End Tiling Data ===");
