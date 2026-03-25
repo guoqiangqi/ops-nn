@@ -206,32 +206,15 @@ public:
             initGatherOffset.Init(offsetGmTensor, this->allUbLocal, this->indicesDim1, 32);
             initGatherOffset.SetCoreNums(this->coreNums);
             initGatherOffset.ProcessAggIndices(this->xDim1);
-
-            GlobalTensor<int32_t> offsetGmTensor1;
-            offsetGmTensor1.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + 2048 * sizeof(int32_t)));
-            InitGatherOffset<T, MODE> initGatherOffset1;
-            initGatherOffset1.Init(offsetGmTensor1, this->allUbLocal, this->indicesDim1, 32);
-            initGatherOffset1.SetCoreNums(this->coreNums);
-            initGatherOffset1.ProcessAggUpdates(this->xDim1, this->updatesDim1);
-            SyncAll();
-
-            // debug
-            if (GetBlockIdx() == 0) {
-                PRINTF("AggIndices \n");
-                for (uint32_t i = 0; i < 64; i++) {
-                    for (uint32_t j = 0; j < this->indicesDim1; j++) {
-                        PRINTF("%d ", offsetGmTensor.GetValue(i * this->indicesDim1 + j));
-                    }
-                    PRINTF("\n");
-                }
-                PRINTF("AggUpdates \n");
-                for (uint32_t i = 0; i < 64; i++) {
-                    for (uint32_t j = 0; j < this->indicesDim1; j++) {
-                        PRINTF("%d ", offsetGmTensor1.GetValue(i * this->indicesDim1 + j));
-                    }
-                    PRINTF("\n");
-                }
+            if (this->indicesDim1 != this->updatesDim1) {
+                GlobalTensor<int32_t> offsetGmTensor1;
+                offsetGmTensor1.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + 1024 * sizeof(int32_t)));
+                InitGatherOffset<T, MODE> initGatherOffset1;
+                initGatherOffset1.Init(offsetGmTensor1, this->allUbLocal, this->indicesDim1, 32);
+                initGatherOffset1.SetCoreNums(this->coreNums);
+                initGatherOffset1.ProcessAggUpdates(this->xDim1, this->updatesDim1);
             }
+            SyncAll();
         } 
         this->ProcessScatter(scatterElements, this->xGm, this->indicesGm, this->updatesGm,
                              ScatterParams{this->xDim0, this->xDim1, this->indicesDim0, this->indicesDim1,
@@ -256,7 +239,7 @@ public:
         }
 
         uint32_t dimValueAlign = (dimValue + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
-        uint32_t offsetGmStart = 2048 * 2 * sizeof(int32_t);
+        uint32_t offsetGmStart = 1024 * 2 * sizeof(int32_t);
         offsetGmStart += partSize * this->xDim0 * this->xDim1 * sizeof(T);
         offsetGmStart += partSize * this->indicesDim0 * this->indicesDim1 * sizeof(int32_t);
         if constexpr (!IsScalar) {
@@ -361,7 +344,7 @@ public:
         partSize = static_cast<uint32_t>(totalSize / targetParts);
         extraSize = static_cast<uint32_t>(totalSize % targetParts);
         targetParts--;
-        extraSize += partSize;
+        extraSize += partSize; // todo：可能导致额外内存翻倍！！！
     }
 
     __aicore__ inline void CalcBatchSplitParams(uint64_t batchSize, uint32_t& targetParts, 
@@ -386,7 +369,7 @@ public:
                                                        GlobalTensor<T>& xDstGm,
                                                        GlobalTensor<int32_t>& indicesDstGm,
                                                        GlobalTensor<T>& updatesDstGm) {
-        auto offsetGmStart = 2048 * 2 * sizeof(int32_t);
+        auto offsetGmStart = 1024 * 2 * sizeof(int32_t);
         xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + offsetGmStart));
         indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart + maxBatch * this->xDim1 * this->xDim0 * sizeof(T)));
         updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + offsetGmStart + maxBatch * (this->xDim1 * this->xDim0 * sizeof(T) +
@@ -397,7 +380,7 @@ public:
                                                       GlobalTensor<T>& xDstGm,
                                                       GlobalTensor<int32_t>& indicesDstGm,
                                                       GlobalTensor<T>& updatesDstGm) {
-        auto offsetGmStart = 2048 * 2 * sizeof(int32_t);
+        auto offsetGmStart = 1024 * 2 * sizeof(int32_t);
         xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + offsetGmStart));
         indicesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + offsetGmStart + extraSize * this->xDim0 * sizeof(T)));
         updatesDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + offsetGmStart + extraSize * this->xDim0 * sizeof(T) +
@@ -440,7 +423,7 @@ public:
         uint32_t value = static_cast<uint32_t>(dimValue);
         uint32_t valueAlign = (value + BYTE_ALIGNMENT - 1) / BYTE_ALIGNMENT * BYTE_ALIGNMENT;
         
-        uint32_t offsetGmStart = 2048 * 2 * sizeof(int32_t);
+        uint32_t offsetGmStart = 1024 * 2 * sizeof(int32_t);
         offsetGmStart += extraSize * this->xDim0 * sizeof(T);
         offsetGmStart += extraSize * this->indicesDim0 * sizeof(int32_t);
         if constexpr (!IsScalar) {

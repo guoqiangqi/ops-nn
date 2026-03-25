@@ -41,14 +41,18 @@ public:
     __aicore__ inline ScatterElementsCacheOp() {}
 
     __aicore__ inline void Init(GlobalTensor<T>& x, GlobalTensor<U>& indices,
-                                GlobalTensor<T>& updates, LocalTensor<uint8_t>& allUbLocal) {
+                                GlobalTensor<T>& updates, LocalTensor<uint8_t>& allUbLocal, GM_ADDR workspace) {
         this->xGm = x;
         this->indicesGm = indices;
         this->updatesGm = updates;
+        this->workspace = workspace;
         // ub内存分配
         this->xLocalTensor = allUbLocal.ReinterpretCast<V>();
         this->indicesLocalTensor = allUbLocal[X_LOCAL_LENGTH * sizeof(V)].ReinterpretCast<U>();
         this->updatesLocalTensor = allUbLocal[X_LOCAL_LENGTH * sizeof(V) + INDICES_LOCAL_LENGTH * sizeof(int64_t)].ReinterpretCast<V>();
+        this->aggIndicesOffset = allUbLocal[X_LOCAL_LENGTH * sizeof(V) + INDICES_LOCAL_LENGTH * sizeof(int64_t) + INDICES_LOCAL_LENGTH * sizeof(int32_t)].template ReinterpretCast<int32_t>();
+        this->aggUpdatesOffset = allUbLocal[X_LOCAL_LENGTH * sizeof(V) + INDICES_LOCAL_LENGTH * sizeof(int64_t) + INDICES_LOCAL_LENGTH * sizeof(int32_t) + 1024 * sizeof(int32_t)].template ReinterpretCast<uint32_t>();
+        
     }
 
     __aicore__ inline void SetXInfo(uint64_t xDim0, uint64_t xDim1) {
@@ -71,14 +75,41 @@ public:
     }
 
     __aicore__ inline void Process() {
+        if (this->indicesDim1 <= 32) {
+            this->ReadAggIndicesOffset();
+        }
         if constexpr (IsScalar) {
             this->ReadUpdatesValue();
+        } else {
+            if (this->indicesDim1 <= 32 && this->updatesDim1 != this->indicesDim1) {
+                this->ReadAggUpdatesOffset();
+            } 
         }
         this->GetCoreTasks();
         this->DoRowsScatterElements();
     }
 
 private:
+    __aicore__ inline void ReadAggIndicesOffset() {
+        GlobalTensor<int32_t> offsetGmTensor;
+        offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace));
+
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(1024 * sizeof(int32_t)), 0, 0, 0};
+        DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
+        DataCopyPad(this->aggIndicesOffset, offsetGmTensor, copyParams, padParams);
+        PIPE_MTE2_S();
+    }
+
+    __aicore__ inline void ReadAggUpdatesOffset() {
+        GlobalTensor<uint32_t> offsetGmTensor;
+        offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ uint32_t*>(this->workspace + 1024 * sizeof(int32_t)));
+
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(1024 * sizeof(uint32_t)), 0, 0, 0};
+        DataCopyPadExtParams<uint32_t> padParams{true, 0, 0, 0};
+        DataCopyPad(this->aggUpdatesOffset, offsetGmTensor, copyParams, padParams);
+        PIPE_MTE2_S();
+    }
+
     __aicore__ inline void ReadUpdatesValue() {
         LocalTensor<T> srcLocal = this->xLocalTensor.template ReinterpretCast<T>();
         LocalTensor<V> dstLocal = this->xLocalTensor[BLOCK_SIZE].template ReinterpretCast<V>();
@@ -414,10 +445,13 @@ private:
     LocalTensor<U> indicesLocalTensor;
     LocalTensor<V> updatesLocalTensor;
     LocalTensor<V> xLocalTensor;
+    LocalTensor<int32_t> aggIndicesOffset;
+    LocalTensor<uint32_t> aggUpdatesOffset;
 
     GlobalTensor<U> indicesGm;
     GlobalTensor<T> updatesGm;
     GlobalTensor<T> xGm;
+    GM_ADDR workspace;
 
     int32_t coreNums = 0; // 传入的可用核数
     uint64_t xDim0 = 0; // x.shape[0]
