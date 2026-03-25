@@ -516,7 +516,7 @@ __aicore__ inline void ConvRotQuant<xDtype, yDtype>::AivProcess()
                 srcShape1[0] = ubRows;
                 dstShape1[0] = ubRows;
                 copyInParams.blockLen = ubNums * sizeof(xDtype);
-                offsetEle = (coerIdx == aivCoreNum_ - 1) ? offsetElle_ : 0;
+                offsetEle = (coreIdx_ == aivCoreNum_ - 1) ? offsetEle_ : 0;
             }
             uint64_t offsetLoop = currIdx * singleLoopEle * 2 + vecCoreIdx * ubNums + offsetEle * nN_;
             uint64_t offsetScale = currIdx * 2 + vecCoreIdx + offsetEle;
