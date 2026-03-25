@@ -22,7 +22,7 @@ using namespace AscendC;
 using namespace std;
 
 
-template <typename T>
+template <typename T, const uint32_t MODE=0>
 class InitGatherOffset {
 public:
     __aicore__ inline InitGatherOffset() {}
@@ -48,6 +48,34 @@ public:
                 Duplicate(offsetUbLocal, (int32_t)(xDim1 * i), this->dimValue);
                 PIPE_V_S();
                 DataCopyExtParams dstCopyParams{static_cast<uint16_t>(1), static_cast<uint32_t>(this->dimValue * sizeof(int32_t)), 0, 0, 0};
+                DataCopyPad(this->offsetGmTensor[i * this->dimValue], offsetUbLocal, dstCopyParams);
+                PIPE_MTE3_S();
+            }
+        }
+    }
+    
+    __aicore__ inline void ProcessAggUpdates(uint64_t xDim1, uint64_t updatesDim1) {
+        // T为updates数据类型
+        auto updatesRowLengthUb = updatesDim1;
+        if (this->dimValue != updatesDim1 && this->updatesDim1 > BLOCK_SIZE) {
+            // updates循环搬运，每次搬indicesDim1长, 在ub上是对齐的indicesDim1Aligned
+            uint64_t aligned = BLOCK_SIZE / sizeof(T);
+            updatesRowLengthUb = ((this->indicesDim1 + aligned - 1) / aligned) * aligned;
+        }
+        uint32_t coreId = 0;
+         for (uint32_t i = 0; i < 64; i++) {
+            coreId = this->GetNextCore(coreId);
+            if (GetBlockIdx() == coreId) {
+                auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
+                CreateVecIndex(offsetUbLocal, (int32_t)(i * updatesRowLengthUb), this->dimValue);
+                PipeBarrier<PIPE_V>();
+                if constexpr ((std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value) && MODE == 1) {
+                    Muls(offsetUbLocal, offsetUbLocal, (int32_t)(sizeof(float)), this->dimValue);
+                } else {
+                    Muls(offsetUbLocal, offsetUbLocal, (int32_t)(sizeof(T)), this->dimValue);
+                }
+                PIPE_V_S();
+                DataCopyExtParams dstCopyParams{static_cast<uint16_t>(1), static_cast<uint32_t>(this->dimValue * sizeof(T)), 0, 0, 0};
                 DataCopyPad(this->offsetGmTensor[i * this->dimValue], offsetUbLocal, dstCopyParams);
                 PIPE_MTE3_S();
             }

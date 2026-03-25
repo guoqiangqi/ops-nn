@@ -206,13 +206,28 @@ public:
             initGatherOffset.Init(offsetGmTensor, this->allUbLocal, this->indicesDim1, 32);
             initGatherOffset.SetCoreNums(this->coreNums);
             initGatherOffset.ProcessAggIndices(this->xDim1);
+
+            GlobalTensor<int32_t> offsetGmTensor1;
+            offsetGmTensor1.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace + 2048 * sizeof(int32_t)));
+            InitGatherOffset<int32_t, MODE> initGatherOffset1;
+            initGatherOffset1.Init(offsetGmTensor1, this->allUbLocal, this->indicesDim1, 32);
+            initGatherOffset1.SetCoreNums(this->coreNums);
+            initGatherOffset1.ProcessAggUpdates(this->xDim1, this->updatesDim1);
             SyncAll();
 
             // debug
             if (GetBlockIdx() == 0) {
+                PRINTF("AggIndices \n");
                 for (uint32_t i = 0; i < 64; i++) {
                     for (uint32_t j = 0; j < this->indicesDim1; j++) {
                         PRINTF("%d ", offsetGmTensor.GetValue(i * this->indicesDim1 + j));
+                    }
+                    PRINTF("\n");
+                }
+                PRINTF("AggUpdates \n");
+                for (uint32_t i = 0; i < 64; i++) {
+                    for (uint32_t j = 0; j < this->indicesDim1; j++) {
+                        PRINTF("%d ", offsetGmTensor1.GetValue(i * this->indicesDim1 + j));
                     }
                     PRINTF("\n");
                 }
