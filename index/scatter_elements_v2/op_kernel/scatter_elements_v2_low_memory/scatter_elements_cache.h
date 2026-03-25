@@ -422,102 +422,67 @@ private:
         }
     }
 
+    __aicore__ inline void AggregateIndices(uint64_t indicesStart, uint64_t aggRowNums) {
+        if constexpr(std::is_same<U, int32_t>::value) {
+            Add(this->indicesLocalTensor[indicesStart], this->indicesLocalTensor[indicesStart], this->aggIndicesOffset, aggRowNums * this->indicesDim1);
+        } else {
+            auto indicesLocalInt32 = this->indicesLocalTensor[indicesStart + 16 * this->indicesDim1].template ReinterpretCast<int32_t>();
+            Cast(indicesLocalInt32, this->indicesLocalTensor[indicesStart], RoundMode::CAST_NONE, aggRowNums * this->indicesDim1);
+            PipeBarrier<PIPE_V>();
+            Add(indicesLocalInt32, indicesLocalInt32, this->aggIndicesOffset, aggRowNums * this->indicesDim1);
+            PipeBarrier<PIPE_V>();
+            Cast(this->indicesLocalTensor[indicesStart], indicesLocalInt32, RoundMode::CAST_NONE, aggRowNums * this->indicesDim1);
+        }
+        PIPE_V_S();
+    }
+
+    __aicore__ inline void ProcessAggRows(uint64_t rowNums, uint64_t xStartRow, uint64_t updatesUbSize) {
+        constexpr uint64_t aggRowNums = 32;
+        uint32_t aggTimes = rowNums / aggRowNums;
+        for (uint32_t i = 0; i < aggTimes; i++) {
+            uint64_t indicesStart = i * aggRowNums * this->indicesDim1;
+            this->AggregateIndices(indicesStart, aggRowNums);
+            
+            if constexpr (!IsScalar) {
+                uint64_t updatesStart = i * aggRowNums * updatesUbSize;
+                if (updatesUbSize != this->indicesDim1 || this->indicesDim1 != this->updatesDim1) {
+                    Gather(this->updatesLocalTensor[updatesStart], this->updatesLocalTensor[updatesStart], this->aggUpdatesOffset, 0, aggRowNums * this->indicesDim1);
+                    PIPE_V_S();
+                }
+            }
+            this->DoScatterElementsOneByOne(indicesStart, aggRowNums * this->indicesDim1,
+                                            i * aggRowNums * updatesUbSize, (xStartRow + i * aggRowNums) * this->xDim1);
+        }
+        
+        uint32_t aggLeft = rowNums % aggRowNums;
+        for (uint64_t i = 0; i < aggLeft; i++) {
+            this->DoScatterElementsOneByOne((aggTimes * aggRowNums + i) * this->indicesDim1, this->indicesDim1,
+                                            (aggTimes * aggRowNums + i) * updatesUbSize, (xStartRow + aggTimes * aggRowNums + i) * this->xDim1);
+        }
+    }
+
+    __aicore__ inline void ProcessSimpleRows(uint64_t rowNums, uint64_t xStartRow, uint64_t updatesUbSize) {
+        for (uint64_t i = 0; i < rowNums; i++) {
+            this->DoScatterElementsOneByOne(i * this->indicesDim1, this->indicesDim1,
+                                            i * updatesUbSize, (xStartRow + i) * this->xDim1);
+        }
+    }
+
     __aicore__ inline void ScatterElementsRowsInUb(uint64_t rowNums, uint64_t rowMteMode, uint64_t xStartRow) {
-        if (rowMteMode == 0 || rowMteMode == MTE_UPDATES_MODE) {
-            if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value ||
-                          std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value) {
-                if (this->indicesDim1 <= 32) {
-                    uint32_t aggTimes = rowNums / 32;
-                    for (uint32_t i = 0; i < aggTimes; i++) {
-                        uint64_t aggRowNums =32;
-                        // 索引聚集成一行
-                        auto indicesStart = i * 32 * this->indicesDim1;
-                        if constexpr(std::is_same<U, int32_t>::value) {
-                            Add(this->indicesLocalTensor[indicesStart], this->indicesLocalTensor[indicesStart], aggIndicesOffset, aggRowNums * this->indicesDim1);
-                        } else {
-                            auto indicesLocalInt32 = this->indicesLocalTensor[indicesStart + 16 * this->indicesDim1].template ReinterpretCast<int32_t>();
-                            Cast(indicesLocalInt32, this->indicesLocalTensor[indicesStart], RoundMode::CAST_NONE, aggRowNums * this->indicesDim1);
-                            PipeBarrier<PIPE_V>();
-                            Add(indicesLocalInt32, indicesLocalInt32, aggIndicesOffset, aggRowNums * this->indicesDim1);
-                            PipeBarrier<PIPE_V>();
-                            Cast(this->indicesLocalTensor[indicesStart], indicesLocalInt32, RoundMode::CAST_NONE, aggRowNums * this->indicesDim1);
-                        }
-                        PIPE_V_S();
-                        // updates gather 成一行
-                        if constexpr (!IsScalar) {
-                            if (this->indicesDim1 != this->updatesDim1) {
-                                uint64_t updatesStart = i * 32 * this->updatesDim1;
-                                Gather(this->updatesLocalTensor[updatesStart], this->updatesLocalTensor[updatesStart], this->aggUpdatesOffset, 0, aggRowNums * this->indicesDim1);
-                                PIPE_V_S();
-                            }
-                        }
-                        // 处理每个索引
-                        this->DoScatterElementsOneByOne(indicesStart, aggRowNums * this->indicesDim1,
-                                                        i * 32 * this->updatesDim1, (xStartRow + i * 32) * this->xDim1);
-                    }
-                    // 处理剩余的索引行
-                    uint32_t aggLeft = rowNums % 32;
-                    for (uint64_t i = 0; i < aggLeft; i++) {
-                        DoScatterElementsOneByOne((aggTimes * 32 + i) * this->indicesDim1, this->indicesDim1,
-                                                  (aggTimes * 32 + i) * this->updatesDim1, (xStartRow + aggTimes * 32 + i) * this->xDim1);
-                    }
-                    return;
-                }
-            }
-            for (uint64_t i = 0; i < rowNums; i++) {
-                DoScatterElementsOneByOne(i * this->indicesDim1, this->indicesDim1,
-                                        i * this->updatesDim1, (xStartRow + i) * this->xDim1);
-            }
-        } else if (rowMteMode == 1) {
-            // updates是循环搬运上来的，中间有气泡
+        uint64_t updatesUbSize = this->indicesDim1;
+        if (rowMteMode == 1) {
             uint64_t aligned = BLOCK_SIZE / sizeof(T);
-            uint64_t updatesUbSize = ((this->indicesDim1 + aligned - 1) / aligned) * aligned;
+            updatesUbSize = ((this->indicesDim1 + aligned - 1) / aligned) * aligned;
+        }
 
-            if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value ||
-                          std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value) {
-                if (this->indicesDim1 <= 32) {
-                    uint32_t aggTimes = rowNums / 32;
-                    for (uint32_t i = 0; i < aggTimes; i++) {
-                        uint64_t aggRowNums =32;
-                        // 索引聚集成一行
-                        auto indicesStart = i * 32 * this->indicesDim1;
-                        if constexpr(std::is_same<U, int32_t>::value) {
-                            Add(this->indicesLocalTensor[indicesStart], this->indicesLocalTensor[indicesStart], aggIndicesOffset, aggRowNums * this->indicesDim1);
-                        } else {
-                            auto indicesLocalInt32 = this->indicesLocalTensor[indicesStart + 16 * this->indicesDim1].template ReinterpretCast<int32_t>();
-                            Cast(indicesLocalInt32, this->indicesLocalTensor[indicesStart], RoundMode::CAST_NONE, aggRowNums * this->indicesDim1);
-                            PipeBarrier<PIPE_V>();
-                            Add(indicesLocalInt32, indicesLocalInt32, aggIndicesOffset, aggRowNums * this->indicesDim1);
-                            PipeBarrier<PIPE_V>();
-                            Cast(this->indicesLocalTensor[indicesStart], indicesLocalInt32, RoundMode::CAST_NONE, aggRowNums * this->indicesDim1);
-                        }
-                        PIPE_V_S();
-                        // updates gather 成一行
-                        if constexpr (!IsScalar) {
-                            PRINTF("==========================\n");
-                            uint64_t updatesStart = i * 32 * updatesUbSize;
-                            Gather(this->updatesLocalTensor[updatesStart], this->updatesLocalTensor[updatesStart], this->aggUpdatesOffset, 0, aggRowNums * this->indicesDim1);
-                            PIPE_V_S();
-                        }
-                        // 处理每个索引
-                        this->DoScatterElementsOneByOne(indicesStart, aggRowNums * this->indicesDim1,
-                                                        i * 32 * updatesUbSize, (xStartRow + i * 32) * this->xDim1);
-                    }
-                    // 处理剩余的索引行
-                    uint32_t aggLeft = rowNums % 32;
-                    for (uint64_t i = 0; i < aggLeft; i++) {
-                        DoScatterElementsOneByOne((aggTimes * 32 + i) * this->indicesDim1, this->indicesDim1,
-                                                  (aggTimes * 32 + i) * updatesUbSize, (xStartRow + aggTimes * 32 + i) * this->xDim1);
-                    }
-                    return;
-                }
-            }
-
-            for (uint64_t i = 0; i < rowNums; i++) {
-                DoScatterElementsOneByOne(i * this->indicesDim1, this->indicesDim1,
-                                          i * updatesUbSize, (xStartRow + i) * this->xDim1);
+        if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value ||
+                      std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value) {
+            if (this->indicesDim1 <= 32) {
+                this->ProcessAggRows(rowNums, xStartRow, updatesUbSize);
+                return;
             }
         }
+        this->ProcessSimpleRows(rowNums, xStartRow, updatesUbSize);
     }
 
 private:
