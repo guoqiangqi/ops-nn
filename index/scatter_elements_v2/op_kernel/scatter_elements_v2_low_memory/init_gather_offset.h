@@ -224,6 +224,39 @@ public:
             }
         }
         SyncAll();
+        if (batchMax > 32) {
+            copyTimes = batchMax / 32;
+            copyLeft = batchMax % 32;
+            for (uint32_t i = 0; i < copyTimes; i++) {
+                if (i == 0) {
+                    continue;
+                }
+                coreId = this->GetNextCore(coreId);
+                if (GetBlockIdx() == coreId) {
+                    auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
+                    DataCopyExtParams copyParams{1, static_cast<uint32_t>(32 * cols * rows * sizeof(int32_t)), 0, 0, 0};
+                    DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
+                    DataCopyPad(offsetUbLocal, this->offsetGmTensor, copyParams, padParams);
+                    PIPE_MTE2_S();
+                    DataCopyPad(this->offsetGmTensor[i * 32 * rows * cols], offsetUbLocal, dstCopyParams);
+                    PIPE_MTE3_S();
+                }
+            }
+
+            if (copyLeft > 0) {
+                coreId = this->GetNextCore(coreId);
+                if (GetBlockIdx() == coreId) {
+                    auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
+                    DataCopyExtParams copyParams{1, static_cast<uint32_t>(copyLeft * cols * rows * sizeof(int32_t)), 0, 0, 0};
+                    DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
+                    DataCopyPad(offsetUbLocal, this->offsetGmTensor, copyParams, padParams);
+                    PIPE_MTE2_S();
+                    DataCopyPad(this->offsetGmTensor[copyTimes * 32 * rows * cols], offsetUbLocal, dstCopyParams);
+                    PIPE_MTE3_S();
+                }
+            }
+        }
+        SyncAll();
     }
 
 private:
