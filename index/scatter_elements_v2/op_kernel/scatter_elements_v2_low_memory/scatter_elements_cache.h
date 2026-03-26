@@ -475,7 +475,7 @@ private:
             if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value ||
                           std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value) {
                 if (this->indicesDim1 <= BLOCK_SIZE) {
-                    this->ProcessAggRows(rowNums, xStartRow, this->updatesDim1);
+                    // this->ProcessAggRows(rowNums, xStartRow, this->updatesDim1);
                     return;
                 }
             }
