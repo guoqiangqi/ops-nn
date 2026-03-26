@@ -737,6 +737,32 @@ public:
         }
     }
 
+    __aicore__ inline void SingleColAdd(LocalTensor<T> updateSumLocal, int64_t colLen) {
+        LocalTensor<T> updatesLocal = this->dataQueue_.DeQue<T>();
+        __local_mem__ selRegType* updatesAddr = (__local_mem__ selRegType*)updatesLocal.GetPhyAddr();
+        __local_mem__ selRegType* updateSumAddr = (__local_mem__ selRegType*)updateSumLocal.GetPhyAddr();
+        uint32_t vfLen = platform::GetVRegSize() / sizeof(selRegType);
+        int32_t loopSize = (colLen + vfLen - 1) / vfLen;
+        int32_t idLocation = 0;
+        int64_t colLenAlignSize = ops::CeilAlign(colLen * sizeof(selRegType), UB_AGLIN_VALUE) / sizeof(selRegType);
+        __VEC_SCOPE__
+        {
+            AscendC::MicroAPI::RegTensor<selRegType> sumReg;
+            AscendC::MicroAPI::RegTensor<selRegType> updateReg;
+            AscendC::MicroAPI::MaskReg maskReg;
+            uint32_t maskLen = static_cast<uint32_t>(colLen);
+            for (uint16_t j = 0; j < static_cast<uint16_t>(loopSize); j++) {
+                //TODO: 补齐需要cast场景
+                maskReg = AscendC::MicroAPI::UpdateMask<selRegType>(maskLen);
+                AscendC::MicroAPI::DataCopy(sumReg, updateSumAddr + j * vfLen);
+                AscendC::MicroAPI::DataCopy(updateReg, updatesAddr + j * vfLen);
+                AscendC::MicroAPI::Add(sumReg, sumReg, updateReg, maskReg)
+                auto updateSumAddrOfst = updateSumAddr + j * vfLen;
+                AscendC::MicroAPI::DataCopy(updateSumAddrOfst, sumReg, maskReg);
+            }
+        }
+    }
+
     __aicore__ inline void CopyInUpdates(int64_t updatesOffset, int64_t rowLen, int64_t colLen) {
         LocalTensor<T> updatesLocal = dataQueue_.AllocTensor<T>();
         DataCopyExtParams copyParams = {
@@ -744,7 +770,7 @@ public:
             static_cast<uint32_t>((afterAxis_ - colLen) * sizeof(T)), static_cast<uint32_t>(0),
             static_cast<uint32_t>(0)};
         DataCopyPadExtParams<T> updatePadParams = {false, 0, 0, 0};
-        DataCopyPad(updatesLocal, updatesGm_[updatesOfset], copyParams, updatePadParams);
+        DataCopyPad(updatesLocal, updatesGm_[updatesOffset], copyParams, updatePadParams);
         dataQueue_.EnQue(updatesLocal);
     }
 

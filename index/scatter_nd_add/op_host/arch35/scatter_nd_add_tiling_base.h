@@ -176,7 +176,7 @@ private:
     int64_t isSimdNonDeterminstic_ = 0;
     int64_t isSort_ = 0;
     int64_t isOpti_ = 0;
-    int64_t singleCol = 0
+    int64_t singleCol_ = 0;
     
     const char* opName = "ScatterNdAdd";
     ScatterNdAddTilingData tilingData;

@@ -39,7 +39,6 @@ public:
     __aicore__ inline void ComputeSortInOutSingleCol(
     int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen);
     __aicore__ inline void CopyOutSingleCol(LocalTensor<T> outLocal, int64_t outOffset, int64_t colLen);
-    __aicore__ inline void SingleColAdd(LocalTensor<T> updateSumLocal, int64_t colLen)
     __aicore__ inline void Process();
 
 private:
@@ -181,33 +180,6 @@ __aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::ProcessSplitInd
 }
 
 template <typename T, typename U, typename CAST_T, uint32_t castType>
-__aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::SingleColAdd(LocalTensor<T> updateSumLocal, int64_t colLen) {
-    LocalTensor<T> updatesLocal = dataQueue_.DeQue<T>();
-    __local_mem__ selRegType* updatesAddr = (__local_mem__ selRegType*)updatesLocal.GetPhyAddr();
-    __local_mem__ selRegType* updateSumAddr = (__local_mem__ selRegType*)updateSumLocal.GetPhyAddr();
-    uint32_t vfLen = platform::GetVRegSize() / sizeof(selRegType);
-    int32_t loopSize = (colLen + vfLen - 1) / vfLen;
-    int32_t idLocation = 0;
-    int64_t colLenAlignSize = ops::CeilAlign(colLen * sizeof(selRegType), UB_AGLIN_VALUE) / sizeof(selRegType);
-    __VEC_SCOPE__
-    {
-        AscendC::MicroAPI::RegTensor<selRegType> sumReg;
-        AscendC::MicroAPI::RegTensor<selRegType> updateReg;
-        uint32_t maskLen = static_cast<uint32_t>(colLen);
-        for (uint16_t j = 0; j < static_cast<uint16_t>(loopSize); j++) {
-            //TODO: 补齐需要cast场景
-            maskReg = AscendC::MicroAPI::UpdateMask<selRegType>(maskLen);
-            AscendC::MicroAPI::Duplicate(sumReg, (selRegType)0, zeroMask);
-            AscendC::MicroAPI::DataCopy(sumReg, updateSumAddr + j * vfLen)
-            AscendC::MicroAPI::DataCopy(updateReg, updatesAddr + j * vfLen)
-            AscendC::MicroAPI::Add(sumReg, sumReg, updateReg, maskReg)
-            auto updateSumAddrOfst = updateSumAddr + j * vfLen;
-            AscendC::MicroAPI::DataCopy(updateSumAddrOfst, sumReg, maskReg);
-        }
-    }
-}
-
-template <typename T, typename U, typename CAST_T, uint32_t castType>
 __aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::CopyOutSingleCol(LocalTensor<T> outLocal, int64_t outOffset, int64_t colLen)
 {
     if constexpr (IsSameType<T, bool>::value) {
@@ -238,14 +210,13 @@ __aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::ComputeSortInOu
     LocalTensor<int32_t> uniqueIdCountLocal = uniqueIdCountQue_.DeQue<int32_t>();
     LocalTensor<uint32_t> updatesOriginIdexLocal = updatesOriginIdexQue_.DeQue<uint32_t>();
     LocalTensor<U> ofstLocal = updateSumIdxQue_.DeQue<U>();
+    int64_t updatesOffset = indicesOffset * tilingData_.afterAxis + colIdx * afterAxisFactor_;
     int32_t idLocation = 0;
     for (int32_t i = 0; i < uniqueIdNum_; i++) {
         LocalTensor<T> updateSumLocal = updateSumQue_.AllocTensor<T>();
-        int64_t updatesOffset = rowOfset + colIdx * afterAxisFactor_;
         AscendC::Duplicate<T>(updateSumLocal, 0, colLen);
         int32_t idRepeatTimes = uniqueIdCountLocal(i);
         for (int32_t k = 0; k < idRepeatTimes; k++) {
-            int64_t rowOffset = indicesOffset * tilingData_.afterAxis;
             // 兼容splitAfter
             int64_t curOffset = updatesOffset + updatesOriginIdexLocal(idLocation) * tilingData_.afterAxis;
             CopyInUpdates(updatesOffset, 1, colLen);
