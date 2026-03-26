@@ -322,7 +322,8 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX2scaleDtype(const gert::CompileTimeTe
             inputParams_.x2ScaleDtype != ge::DT_FLOAT16,
         VECTOR_INNER_ERR_REPORT_TILIING(
             inputParams_.opName,
-            "In per_group quantization mode, the x2 scale dtype supports only DT_BF16, but the actual value is %s.",
+            "In per_group quantization mode, the x2 scale dtype supports DT_BF16 and DT_FLOAT16, but the actual value "
+            "is %s.",
             ge::TypeUtils::DataTypeToSerialString(inputParams_.x2ScaleDtype).c_str()),
         return false);
     OP_TILING_CHECK(
@@ -487,17 +488,6 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeShapeSize(const gert::StorageShape* x1
         OP_TILING_CHECK(inputParams_.kSize != kBSize, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
             "kA[%lu] is not equal kB[%lu]", inputParams_.kSize, kBSize), return false);
     } else if (x2ShapeDimSize == VALID_WEIGHT_NZ_DIM_NUM) {
-        // uint32_t n0Idx = inputParams_.transB ? DIM_INDEX_2 : DIM_INDEX_3;
-        // uint32_t n1Idx = inputParams_.transB ? DIM_INDEX_1 : DIM_INDEX_0;
-        // // (n1, k1, k0, n0) or (k1, n1, n0, k0)
-        // uint64_t n1 = x2Shape->GetStorageShape().GetDim(n1Idx);
-        // uint64_t n0 = x2Shape->GetStorageShape().GetDim(n0Idx);
-        // // 当x2数据类型是float32, 并且最后1维是n0时, 最后一维扩大8倍
-        // OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(X2_INDEX));
-        // if (context_->GetInputDesc(X2_INDEX)->GetDataType() == ge::DT_FLOAT && !inputParams_.transB) {
-        //     n0 *= B4_IN_B32_NUMS;
-        // }
-
         auto x2OriginShape = context_->GetInputShape(X2_INDEX)->GetOriginShape();
         auto x2ShapeDimSize = x2OriginShape.GetDimNum();
         inputParams_.nSize = static_cast<uint64_t>(
