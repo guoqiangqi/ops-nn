@@ -188,9 +188,6 @@ __aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::ProcessSplitInd
     int64_t rowLoopNum = ops::CeilDiv(curCoreIndexCount_, tilingData_.indicesFactor);
     int64_t rowMainDataLen = tilingData_.indicesFactor;
     int64_t rowTailDataLen = curCoreIndexCount_ - tilingData_.indicesFactor * (rowLoopNum - 1);
-    if constexpr (IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value || IsSameType<T, bool>::value) {
-        return;
-    }
 
     for (int64_t rowIdx = 0; rowIdx < rowLoopNum; rowIdx++) {
         int64_t rowDataLen = (rowIdx == rowLoopNum - 1) ? rowTailDataLen : rowMainDataLen;

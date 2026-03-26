@@ -100,6 +100,7 @@ protected:
     void DoOpTilingSplitAfter();
     void DoOpTilingForDeterminsticSplitIndices();
     void DoOpTilingSimdSplitIndices();
+    void DoOpTilingSplitIndicesSingleCol();
     void DoOpTilingForDeterminstic();
     void DoOpTilingForSimdNonDetermin();
     void SelectTiling();

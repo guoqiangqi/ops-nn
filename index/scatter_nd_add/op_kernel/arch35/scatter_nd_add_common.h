@@ -107,6 +107,9 @@ public:
 
     using selRegType = typename std::conditional<IsSameType<T, bool>::value, int8_t, T>::type;
 
+    using COMPUTE_TYPE = typename std::conditional<IsSameType<T, bool>::value, int8_t,
+                        typename std::conditional<IsSameType< T, half>::value || IsSameType< T, bfloat16_t>::value, float32_t, T>::type>::type,
+
     __aicore__ inline void InitBaseBuffer(
         TPipe& pipe, uint32_t indicesNumber, GM_ADDR indices, GM_ADDR updates, GM_ADDR y, int64_t singleCol = 0)
     {
@@ -740,25 +743,32 @@ public:
     __aicore__ inline void SingleColAdd(LocalTensor<T> updateSumLocal, int64_t colLen) {
         LocalTensor<T> updatesLocal = dataQueue_.DeQue<T>();
         __local_mem__ selRegType* updatesAddr = (__local_mem__ selRegType*)updatesLocal.GetPhyAddr();
-        __local_mem__ selRegType* updateSumAddr = (__local_mem__ selRegType*)updateSumLocal.GetPhyAddr();
-        uint32_t vfLen = platform::GetVRegSize() / sizeof(selRegType);
+        __local_mem__ COMPUTE_TYPE* updateSumAddr = (__local_mem__ COMPUTE_TYPE*)updateSumLocal.GetPhyAddr();
+        uint32_t vfLen = platform::GetVRegSize() / sizeof(COMPUTE_TYPE);
         int32_t loopSize = (colLen + vfLen - 1) / vfLen;
         int32_t idLocation = 0;
-        int64_t colLenAlignSize = ops::CeilAlign(colLen * sizeof(selRegType), UB_AGLIN_VALUE) / sizeof(selRegType);
         __VEC_SCOPE__
         {
-            AscendC::MicroAPI::RegTensor<selRegType> sumReg;
-            AscendC::MicroAPI::RegTensor<selRegType> updateReg;
+            AscendC::MicroAPI::RegTensor<COMPUTE_TYPE> sumReg;
+            AscendC::MicroAPI::RegTensor<COMPUTE_TYPE> updateReg;
             AscendC::MicroAPI::MaskReg maskReg;
             uint32_t maskLen = static_cast<uint32_t>(colLen);
             for (uint16_t j = 0; j < static_cast<uint16_t>(loopSize); j++) {
                 //TODO: 补齐需要cast场景
                 maskReg = AscendC::MicroAPI::UpdateMask<selRegType>(maskLen);
-                AscendC::MicroAPI::DataCopy(sumReg, updateSumAddr + j * vfLen);
-                AscendC::MicroAPI::DataCopy(updateReg, updatesAddr + j * vfLen);
-                AscendC::MicroAPI::Add(sumReg, sumReg, updateReg, maskReg);
-                auto updateSumAddrOfst = updateSumAddr + j * vfLen;
-                AscendC::MicroAPI::DataCopy(updateSumAddrOfst, sumReg, maskReg);
+                if constexpr(IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value) {
+                    ops::LoadOneTensorForDtypeT<T>(updatesAddr + j * vfLen, updateReg, maskReg, 0);
+                    AscendC::MicroAPI::DataCopy(sumReg, updateSumAddr + j * vfLen);
+                    AscendC::MicroAPI::Add(sumReg, sumReg, castReg, maskReg);
+                    auto updateSumAddrOfst = i * colLenAlignFp32 + j * vfLen;
+                    ops::StoreOneTensorForDtypeT<float>(updateSumAddr, sumReg, maskReg, updateSumAddrOfst);
+                } else {
+                    AscendC::MicroAPI::DataCopy(sumReg, updateSumAddr + j * vfLen);
+                    AscendC::MicroAPI::DataCopy(updateReg, updatesAddr + j * vfLen);
+                    AscendC::MicroAPI::Add(sumReg, sumReg, updateReg, maskReg);
+                    auto updateSumAddrOfst = updateSumAddr + j * vfLen;
+                    AscendC::MicroAPI::DataCopy(updateSumAddrOfst, sumReg, maskReg);
+                }
             }
         }
         dataQueue_.FreeTensor(updatesLocal);
@@ -807,7 +817,7 @@ public:
         int64_t updatesOffset = indicesOffset * afterAxis_ + colIdx * afterAxisFactor_;
         int32_t idLocation = 0;
         for (int32_t i = 0; i < uniqueIdNum_; i++) {
-            LocalTensor<T> updateSumLocal = updateSumQue_.AllocTensor<T>();
+            LocalTensor<T> updateSumLocal = updateSumQue_.AllocTensor<COMPUTE_TYPE>();
             AscendC::Duplicate<T>(updateSumLocal, 0, colLen);
             int32_t idRepeatTimes = uniqueIdCountLocal(i);
             for (int32_t k = 0; k < idRepeatTimes; k++) {
@@ -816,6 +826,10 @@ public:
                 CopyInUpdates(updatesOffset, 1, colLen);
                 SingleColAdd(updateSumLocal, colLen);
                 idLocation += 1;
+            }
+            if constexpr (IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value) {
+                LocalTensor<T> updateSumLocalOrg = updateSumLocal.template ReinterPretCast<T>();
+                AscendC::Cast(updateSumLocalOrg, updateSumLocal, RoundMode::CAST_RINT, colLen);
             }
             updateSumQue_.EnQue(updateSumLocal);
             int64_t outOffset = ofstLocal(i) * afterAxis_  + colIdx * afterAxisFactor_;
