@@ -31,21 +31,12 @@ namespace ge {
 * @li strides: A required tuple or list of ints,
 * specifying the stride of the sliding window for each dimension of the input tensor.
 * For Ascend 950PR/Ascend 950DT AI Processor: "strides" length is 1, 2 or 4, must be greater than 0. \n
-* @li padding_mode: An optional string, specifying the type of the padding algorithm to use,
-* either "VALID", "SAME" or "CALCULATED". Default "CALCULATED".
+* @li padding: An optional string, specifying the type of the padding algorithm to use,
+* either "VALID", "SAME" or "CALCULATED".
 * With "SAME" means that the outputs will have the same spatial dimensions as its inputs.
 * With "VALID" means no padding.
-* @li pads: An optional list of ints, specifying the pad of the input feature map.
-* Default value {0,0,0,0}.
-* @li global_pooling: An optional bool, whether to use the global pooling. If global_pooling =
-* true, ksize and pads will be ignored. Default False.
-* @li ceil_mode: An optional bool, whether to use the ceil function to calculate output height
-* and width. Default False.
-* @li exclusive: An optional bool, whether to exclude padding points. Default is true.
 * @li data_format: An optional string. Defaults to "NCHW". \n
 * For Ascend 950PR/Ascend 950DT AI Processor: support "NCHW" or "NHWC". \n
-* @li divisor_override: An optional int, the default value is zero.
-* if specified, it will be used as divisor, otherwise size of the pooling region will be used.
 
 * @par Outputs:
 * @li out_grad: A mutable tensor with the same shape and type as "orig_input_shape". \n

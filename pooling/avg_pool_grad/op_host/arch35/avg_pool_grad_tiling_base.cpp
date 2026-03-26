@@ -25,8 +25,6 @@ using namespace ge;
 
 namespace optiling
 {
-static const int32_t INPUT_IDX_X = 0;
-
 static const int32_t KERNEL_POS = 0;
 static const int32_t STRIDE_POS = 1;
 static const int32_t PADDING_POS = 2;
@@ -415,19 +413,6 @@ ge::graphStatus GetAvgPoolGradShapeAttrsInfo(gert::TilingContext *context, AvgPo
                     VECTOR_INNER_ERR_REPORT_TILIING(context, "GetPadInfo fail."),
                     return ge::GRAPH_FAILED);
 
-    if (inputData.globalPooling) {
-        OP_TILING_CHECK((inputData.inputShape[0] != 0 && inputData.gradShape[0] != 1) ||
-                        (inputData.inputShape[1] != 0 && inputData.gradShape[1] != 1),
-                        VECTOR_INNER_ERR_REPORT_TILIING(context,
-        "AvgPoolGrad: when global_pooling is true, the gradshape in h-dim and w-dim must be 1 if the size of corresponding inputshape is not zero"), return ge::GRAPH_FAILED);
-        inputData.pad = {0, 0, 0, 0};
-        inputData.stride = inputData.inputShape;
-        inputData.kernelSize = inputData.inputShape;
-        if (inputData.divisorOverride == 0) {
-            inputData.divisorOverride = inputData.kernelSize[0] * inputData.kernelSize[1];
-        }
-    }
-
     OP_TILING_CHECK(CheckGradShape(context, inputData, commInfo) != ge::GRAPH_SUCCESS,
                     VECTOR_INNER_ERR_REPORT_TILIING(context, "CheckGradShape fail."),
                     return ge::GRAPH_FAILED);
@@ -437,12 +422,7 @@ ge::graphStatus GetAvgPoolGradShapeAttrsInfo(gert::TilingContext *context, AvgPo
     } else {
         inputData.isInt32Meet = ONE;
     }
-
-    if (!inputData.divisorOverride) {
-        inputData.hasDivisor = 0;
-    } else {
-        inputData.hasDivisor = ONE;
-    }
+    inputData.hasDivisor = 0;
 
     return ge::GRAPH_SUCCESS;
 }

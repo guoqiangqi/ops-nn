@@ -39,8 +39,6 @@ static constexpr size_t ATTR_STRIDE_POS = 1;
 static constexpr size_t ATTR_PADDING_POS = 2;
 static constexpr size_t ATTR_FORMAT_POS = 3;
 static constexpr size_t ONE = 1;
-static constexpr int32_t UNKNOWN_SHAPE_DIM = -1;
-static constexpr int64_t UNKNOWN_DIM_VALUE = -1LL;
 
 inline bool IsConstTensor(const gert::Tensor* inputTensor) {
   if (inputTensor != nullptr) {
