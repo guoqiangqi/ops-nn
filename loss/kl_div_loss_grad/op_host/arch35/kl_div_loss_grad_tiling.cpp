@@ -201,17 +201,9 @@ ge::graphStatus KlDivLossGradTiling::DoOpTiling()
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
 
     const bool* getLogtarget = attrs->GetAttrPointer<bool>(LOGTARGET_INDEX);
-    if(getLogtarget == nullptr){
-        OP_LOGD(context_->GetNodeName(), "KlDivLossGradTiling DoOpTiling  attrs->GetAttrPointer<bool> logTarget is null");
-    }
+    this->logTarget_ = (getLogtarget != nullptr) ? *getLogtarget : false;
+    OP_LOGD(context_->GetNodeName(), "logTarget is %d", static_cast<int32_t>(this->logTarget_));
 
-    this->logTarget_ =  *getLogtarget;
-    if (this->logTarget_){
-        OP_LOGD(context_->GetNodeName(), "KlDivLossGradTiling DoOpTiling  logTarget is True.");
-    }else{
-        OP_LOGD(context_->GetNodeName(), "KlDivLossGradTiling DoOpTiling  logTarget is False.");
-    }
-    
     this->reducationCof_ = CalcReductionCof();
 
     if (input0DType == ge::DT_FLOAT16 || input0DType == ge::DT_BF16) {
