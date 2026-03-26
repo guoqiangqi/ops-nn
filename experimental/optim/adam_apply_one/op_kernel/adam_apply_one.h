@@ -24,13 +24,16 @@ namespace NsAdamApplyOne {
 
 using namespace AscendC;
 
-constexpr int32_t BUFFER_NUM = 2;
+constexpr int32_t BUFFER_NUM = 1;
 template <typename T>
 class AdamApplyOne {
 public:
     __aicore__ inline AdamApplyOne(){};
 
-    __aicore__ inline void Init(GM_ADDR grad, GM_ADDR activation, GM_ADDR z, const AdamApplyOneTilingData* tilingData);
+    __aicore__ inline void Init(
+        GM_ADDR input0, GM_ADDR input1, GM_ADDR input2, GM_ADDR input3, GM_ADDR input4, GM_ADDR mul0_x, GM_ADDR mul1_x,
+        GM_ADDR mul2_x, GM_ADDR mul3_x, GM_ADDR add2_y, GM_ADDR output0, GM_ADDR output1, GM_ADDR output2,
+        GM_ADDR workspace, const AdamApplyOneTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -40,14 +43,38 @@ private:
 
 private:
     AscendC::TPipe pipe;
-    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inputQueueY;
-    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inputQueueActivation;
-    AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outputQueueZ;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inputQueueInput0;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inputQueueInput2;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inputQueueInput3;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inputQueueInput4;
+
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inputQueueMul0_x;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inputQueueMul1_x;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inputQueueMul2_x;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inputQueueMul3_x;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inputQueueAdd2_y;
+
+    AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outputQueueOutput0;
+    AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outputQueueOutput1;
+    AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outputQueueOutput2;
     AscendC::TBuf<AscendC::QuePosition::VECCALC> tmp0, tmp1, tmp2;
 
-    AscendC::GlobalTensor<T> inputGMY;
-    AscendC::GlobalTensor<T> inputGMActivation;
-    AscendC::GlobalTensor<T> outputGMZ;
+    AscendC::GlobalTensor<T> inputGMInput0;
+    AscendC::GlobalTensor<T> inputGMInput1;
+    AscendC::GlobalTensor<T> inputGMInput2;
+    AscendC::GlobalTensor<T> inputGMInput3;
+    AscendC::GlobalTensor<T> inputGMInput4;
+
+    AscendC::GlobalTensor<T> inputGMMul0_x;
+    AscendC::GlobalTensor<T> inputGMMul1_x;
+    AscendC::GlobalTensor<T> inputGMMul2_x;
+    AscendC::GlobalTensor<T> inputGMMul3_x;
+
+    AscendC::GlobalTensor<T> inputGMAdd2_y;
+
+    AscendC::GlobalTensor<T> outputGMOutput0;
+    AscendC::GlobalTensor<T> outputGMOutput1;
+    AscendC::GlobalTensor<T> outputGMOutput2;
 
     uint32_t coreDataNum;
     uint32_t tileNum;
@@ -58,7 +85,9 @@ private:
 
 template <typename T>
 __aicore__ inline void AdamApplyOne<T>::Init(
-    GM_ADDR grad, GM_ADDR activation, GM_ADDR z, const AdamApplyOneTilingData* tilingData)
+    GM_ADDR input0, GM_ADDR input1, GM_ADDR input2, GM_ADDR input3, GM_ADDR input4, GM_ADDR mul0_x, GM_ADDR mul1_x,
+    GM_ADDR mul2_x, GM_ADDR mul3_x, GM_ADDR add2_y, GM_ADDR output0, GM_ADDR output1, GM_ADDR output2,
+    GM_ADDR workspace, const AdamApplyOneTilingData* tilingData)
 {
     ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
 
@@ -77,73 +106,182 @@ __aicore__ inline void AdamApplyOne<T>::Init(
                              (AscendC::GetBlockIdx() - tilingData->tailBlockNum);
     }
 
-    inputGMY.SetGlobalBuffer((__gm__ T*)grad + globalBufferIndex, this->coreDataNum);
-    inputGMActivation.SetGlobalBuffer((__gm__ T*)activation + globalBufferIndex, this->coreDataNum);
-    outputGMZ.SetGlobalBuffer((__gm__ T*)z + globalBufferIndex, this->coreDataNum);
+    inputGMInput0.SetGlobalBuffer((__gm__ T*)input0 + globalBufferIndex, this->coreDataNum);
+    inputGMInput1.SetGlobalBuffer((__gm__ T*)input1 + globalBufferIndex, this->coreDataNum);
+    inputGMInput2.SetGlobalBuffer((__gm__ T*)input2 + globalBufferIndex, this->coreDataNum);
+    inputGMInput3.SetGlobalBuffer((__gm__ T*)input3 + globalBufferIndex, this->coreDataNum);
+    inputGMInput4.SetGlobalBuffer((__gm__ T*)input4 + globalBufferIndex, this->coreDataNum);
+    inputGMMul0_x.SetGlobalBuffer((__gm__ T*)mul0_x + globalBufferIndex, this->coreDataNum);
+    inputGMMul1_x.SetGlobalBuffer((__gm__ T*)mul1_x + globalBufferIndex, this->coreDataNum);
+    inputGMMul2_x.SetGlobalBuffer((__gm__ T*)mul2_x + globalBufferIndex, this->coreDataNum);
+    inputGMMul3_x.SetGlobalBuffer((__gm__ T*)mul3_x + globalBufferIndex, this->coreDataNum);
+    inputGMAdd2_y.SetGlobalBuffer((__gm__ T*)add2_y + globalBufferIndex, this->coreDataNum);
+    outputGMOutput0.SetGlobalBuffer((__gm__ T*)output0 + globalBufferIndex, this->coreDataNum);
+    outputGMOutput1.SetGlobalBuffer((__gm__ T*)output1 + globalBufferIndex, this->coreDataNum);
+    outputGMOutput2.SetGlobalBuffer((__gm__ T*)output2 + globalBufferIndex, this->coreDataNum);
 
-    pipe.InitBuffer(inputQueueY, BUFFER_NUM, this->tileDataNum * sizeof(T));
-    pipe.InitBuffer(inputQueueActivation, BUFFER_NUM, this->tileDataNum * sizeof(T));
-    pipe.InitBuffer(outputQueueZ, BUFFER_NUM, this->tileDataNum * sizeof(T));
+    pipe.InitBuffer(inputQueueInput0, BUFFER_NUM, this->tileDataNum * sizeof(T));
+    pipe.InitBuffer(inputQueueInput1, BUFFER_NUM, this->tileDataNum * sizeof(T));
+    pipe.InitBuffer(inputQueueInput2, BUFFER_NUM, this->tileDataNum * sizeof(T));
+    pipe.InitBuffer(inputQueueInput3, BUFFER_NUM, this->tileDataNum * sizeof(T));
+    pipe.InitBuffer(inputQueueInput4, BUFFER_NUM, this->tileDataNum * sizeof(T));
 
-    if constexpr (std::is_same_v<T, half> || std::is_same_v<T, bfloat16_t>) {
-        pipe.InitBuffer(tmp0, this->tileDataNum * sizeof(float));
-        pipe.InitBuffer(tmp1, this->tileDataNum * sizeof(float));
-        pipe.InitBuffer(tmp2, this->tileDataNum * sizeof(float));
-    }
+    pipe.InitBuffer(inputQueueMul0_x, BUFFER_NUM, this->tileDataNum * sizeof(T));
+    pipe.InitBuffer(inputQueueMul1_x, BUFFER_NUM, this->tileDataNum * sizeof(T));
+    pipe.InitBuffer(inputQueueMul2_x, BUFFER_NUM, this->tileDataNum * sizeof(T));
+    pipe.InitBuffer(inputQueueMul3_x, BUFFER_NUM, this->tileDataNum * sizeof(T));
+
+    pipe.InitBuffer(inputQueueAdd2_y, BUFFER_NUM, this->tileDataNum * sizeof(T));
+
+    pipe.InitBuffer(outputQueueOutput0, BUFFER_NUM, this->tileDataNum * sizeof(T));
+    pipe.InitBuffer(outputQueueOutput1, BUFFER_NUM, this->tileDataNum * sizeof(T));
+    pipe.InitBuffer(outputQueueOutput2, BUFFER_NUM, this->tileDataNum * sizeof(T));
+
+    // if constexpr (std::is_same_v<T, half> || std::is_same_v<T, bfloat16_t>) {
+    //     pipe.InitBuffer(tmp0, this->tileDataNum * sizeof(float));
+    //     pipe.InitBuffer(tmp1, this->tileDataNum * sizeof(float));
+    //     pipe.InitBuffer(tmp2, this->tileDataNum * sizeof(float));
+    // }
 }
 
 template <typename T>
 __aicore__ inline void AdamApplyOne<T>::CopyIn(int32_t progress)
 {
-    AscendC::LocalTensor<T> gradLocal = inputQueueY.AllocTensor<T>();
-    AscendC::LocalTensor<T> activationLocal = inputQueueActivation.AllocTensor<T>();
+    AscendC::LocalTensor<T> input0Local = inputQueueInput0.AllocTensor<T>();
+    AscendC::LocalTensor<T> input1Local = inputQueueInput1.AllocTensor<T>();
+    AscendC::LocalTensor<T> input2Local = inputQueueInput2.AllocTensor<T>();
+    AscendC::LocalTensor<T> input3Local = inputQueueInput3.AllocTensor<T>();
+    AscendC::LocalTensor<T> input4Local = inputQueueInput4.AllocTensor<T>();
 
-    AscendC::DataCopy(gradLocal, inputGMY[progress * this->tileDataNum], this->processDataNum);
-    AscendC::DataCopy(activationLocal, inputGMActivation[progress * this->tileDataNum], this->processDataNum);
+    AscendC::LocalTensor<T> mul0_xLocal = inputQueueMul0_x.AllocTensor<T>();
+    AscendC::LocalTensor<T> mul1_xLocal = inputQueueMul1_x.AllocTensor<T>();
+    AscendC::LocalTensor<T> mul2_xLocal = inputQueueMul2_x.AllocTensor<T>();
+    AscendC::LocalTensor<T> mul3_xLocal = inputQueueMul3_x.AllocTensor<T>();
+    AscendC::LocalTensor<T> add2_yLocal = inputQueueAdd2_y.AllocTensor<T>();
 
-    inputQueueY.EnQue(gradLocal);
-    inputQueueActivation.EnQue(activationLocal);
+    AscendC::DataCopy(input0Local, inputGMInput0[progress * this->tileDataNum], this->processDataNum);
+    AscendC::DataCopy(input1Local, inputGMInput1[progress * this->tileDataNum], this->processDataNum);
+    AscendC::DataCopy(input2Local, inputGMInput2[progress * this->tileDataNum], this->processDataNum);
+    AscendC::DataCopy(input3Local, inputGMInput3[progress * this->tileDataNum], this->processDataNum);
+    AscendC::DataCopy(input4Local, inputGMInput4[progress * this->tileDataNum], this->processDataNum);
+
+    AscendC::DataCopy(mul0_xLocal, inputGMMul0_x[progress * this->tileDataNum], this->processDataNum);
+    AscendC::DataCopy(mul1_xLocal, inputGMMul1_x[progress * this->tileDataNum], this->processDataNum);
+    AscendC::DataCopy(mul2_xLocal, inputGMMul2_x[progress * this->tileDataNum], this->processDataNum);
+    AscendC::DataCopy(mul3_xLocal, inputGMMul3_x[progress * this->tileDataNum], this->processDataNum);
+    AscendC::DataCopy(add2_yLocal, inputGMAdd2_y[progress * this->tileDataNum], this->processDataNum);
+
+    inputQueueInput0.EnQue(input0Local);
+    inputQueueInput1.EnQue(input1Local);
+    inputQueueInput2.EnQue(input2Local);
+    inputQueueInput3.EnQue(input3Local);
+    inputQueueInput4.EnQue(input4Local);
+    inputQueueMul0_x.EnQue(mul0_xLocal);
+    inputQueueMul1_x.EnQue(mul1_xLocal);
+    inputQueueMul2_x.EnQue(mul2_xLocal);
+    inputQueueMul3_x.EnQue(mul3_xLocal);
+    inputQueueAdd2_y.EnQue(add2_yLocal);
 }
 
 template <typename T>
 __aicore__ inline void AdamApplyOne<T>::CopyOut(int32_t progress)
 {
-    AscendC::LocalTensor<T> zLocal = outputQueueZ.DeQue<T>();
-    AscendC::DataCopy(outputGMZ[progress * this->tileDataNum], zLocal, this->processDataNum);
-    outputQueueZ.FreeTensor(zLocal);
+    AscendC::LocalTensor<T> output0Local = outputQueueOutput0.DeQue<T>();
+    AscendC::LocalTensor<T> output1Local = outputQueueOutput1.DeQue<T>();
+    AscendC::LocalTensor<T> output2Local = outputQueueOutput2.DeQue<T>();
+
+    AscendC::DataCopy(outputGMOutput0[progress * this->tileDataNum], output0Local, this->processDataNum);
+    AscendC::DataCopy(outputGMOutput1[progress * this->tileDataNum], output1Local, this->processDataNum);
+    AscendC::DataCopy(outputGMOutput2[progress * this->tileDataNum], output2Local, this->processDataNum);
+
+    outputQueueOutput0.FreeTensor(output0Local);
+    outputQueueOutput1.FreeTensor(output1Local);
+    outputQueueOutput2.FreeTensor(output2Local);
 }
 
 template <typename T>
 __aicore__ inline void AdamApplyOne<T>::Compute(int32_t progress)
 {
-    AscendC::LocalTensor<T> gradLocal = inputQueueY.DeQue<T>();
-    AscendC::LocalTensor<T> activationLocal = inputQueueActivation.DeQue<T>();
-    AscendC::LocalTensor<T> zLocal = outputQueueZ.AllocTensor<T>();
+    AscendC::LocalTensor<T> input0Local = inputQueueInput0.DeQue<T>();
+    AscendC::LocalTensor<T> input1Local = inputQueueInput1.DeQue<T>();
+    AscendC::LocalTensor<T> input2Local = inputQueueInput2.DeQue<T>();
+    AscendC::LocalTensor<T> input3Local = inputQueueInput3.DeQue<T>();
+    AscendC::LocalTensor<T> input4Local = inputQueueInput4.DeQue<T>();
+
+    AscendC::LocalTensor<T> mul0_xLocal = inputQueueMul0_x.DeQue<T>();
+    AscendC::LocalTensor<T> mul1_xLocal = inputQueueMul1_x.DeQue<T>();
+    AscendC::LocalTensor<T> mul2_xLocal = inputQueueMul2_x.DeQue<T>();
+    AscendC::LocalTensor<T> mul3_xLocal = inputQueueMul3_x.DeQue<T>();
+    AscendC::LocalTensor<T> add2_yLocal = inputQueueAdd2_y.DeQue<T>();
+
+    AscendC::LocalTensor<T> output0Local = outputQueueOutput0.AllocTensor<T>();
+    AscendC::LocalTensor<T> output1Local = outputQueueOutput1.AllocTensor<T>();
+    AscendC::LocalTensor<T> output2Local = outputQueueOutput2.AllocTensor<T>();
 
     int len = this->processDataNum;
     if constexpr (std::is_same_v<T, half> || std::is_same_v<T, bfloat16_t>) { // fp16 or bf16
-        AscendC::LocalTensor<float> tGradLocal = tmp0.Get<float>();
-        AscendC::LocalTensor<float> tActivationLocal = tmp1.Get<float>();
-        AscendC::LocalTensor<float> tzLocal = tmp2.Get<float>();
+        // AscendC::LocalTensor<float> tGradLocal = tmp0.Get<float>();
+        // AscendC::LocalTensor<float> tActivationLocal = tmp1.Get<float>();
+        // AscendC::LocalTensor<float> tzLocal = tmp2.Get<float>();
 
-        AscendC::Cast(tGradLocal, gradLocal, AscendC::RoundMode::CAST_NONE, len);
-        AscendC::Cast(tActivationLocal, activationLocal, AscendC::RoundMode::CAST_NONE, len);
+        // AscendC::Cast(tGradLocal, gradLocal, AscendC::RoundMode::CAST_NONE, len);
+        // AscendC::Cast(tActivationLocal, activationLocal, AscendC::RoundMode::CAST_NONE, len);
 
-        AscendC::Mins(tActivationLocal, tActivationLocal, 0.f, len);
-        AscendC::Adds(tzLocal, tActivationLocal, 1.f, len);
-        AscendC::Mul(tzLocal, tzLocal, tGradLocal, len);
+        // AscendC::Mins(tActivationLocal, tActivationLocal, 0.f, len);
+        // AscendC::Adds(tzLocal, tActivationLocal, 1.f, len);
+        // AscendC::Mul(tzLocal, tzLocal, tGradLocal, len);
 
-        AscendC::Cast(zLocal, tzLocal, AscendC::RoundMode::CAST_RINT, len);
+        // AscendC::Cast(zLocal, tzLocal, AscendC::RoundMode::CAST_RINT, len);
 
     } else {
-        AscendC::Mins(activationLocal, activationLocal, 0.f, len);
-        AscendC::Adds(zLocal, activationLocal, 1.f, len);
-        AscendC::Mul(zLocal, gradLocal, zLocal, len);
+        /*
+        1. **计算output0**：
+           - tmp0 = input0 × input0（平方）
+           - tmp1 = tmp0 × mul3_x
+           - tmp2 = input1 × mul2_x
+           - output0 = tmp1 + tmp2
+        2. **计算output1**：
+           - tmp3 = input2 × mul0_x
+           - tmp4 = input0 × mul1_x
+           - output1 = tmp3 + tmp4
+        3. **计算output2**：
+           - tmp5 = √output0（开方）
+           - tmp6 = tmp5 + add2_y
+           - tmp7 = output1 ÷ tmp6（除法）
+           - tmp8 = tmp7 × input4
+           - output2 = input3 - tmp8
+           */
+        AscendC::Mul(output0Local, input0Local, input0Local, len);
+        AscendC::Mul(output0Local, mul3_xLocal, output0Local, len);
+        AscendC::Mul(input0Local, input1Local, mul2_xLocal, len); // tmp2
+        AscendC::Add(output0Local, output0Local, input0Local, len);
+
+        AscendC::Mul(input1Local, input0Local, mul1_xLocal, len); // tmp4
+        AscendC::Mul(input0Local, input2Local, mul0_xLocal, len); // tmp3
+        AscendC::Add(output1Local, input0Local, input1Local, len);
+
+        AscendC::Sqrt(input0Local, output0Local, len);             // tmp5
+        AscendC::Add(input0Local, input0Local, add2_yLocal, len);  // tmp6
+        AscendC::Div(input1Local, output1Local, input0Local, len); // tmp7
+        AscendC::Mul(input1Local, input4Local, input4Local, len);  // tmp8
+        AscendC::Sub(output2Local, input3Local, input1Local, len);
     }
 
-    inputQueueY.FreeTensor(gradLocal);
-    inputQueueActivation.FreeTensor(activationLocal);
-    outputQueueZ.EnQue(zLocal);
+    inputQueueInput0.FreeTensor(input0Local);
+    inputQueueInput1.FreeTensor(input1Local);
+    inputQueueInput2.FreeTensor(input2Local);
+    inputQueueInput3.FreeTensor(input3Local);
+    inputQueueInput4.FreeTensor(input4Local);
+
+    inputQueueMul0_x.FreeTensor(mul0_xLocal);
+    inputQueueMul1_x.FreeTensor(mul1_xLocal);
+    inputQueueMul2_x.FreeTensor(mul2_xLocal);
+    inputQueueMul3_x.FreeTensor(mul3_xLocal);
+    inputQueueAdd2_y.FreeTensor(add2_yLocal);
+
+    outputQueueOutput0.EnQue(output0Local);
+    outputQueueOutput1.EnQue(output1Local);
+    outputQueueOutput2.EnQue(output2Local);
 }
 
 template <typename T>
@@ -163,4 +301,3 @@ __aicore__ inline void AdamApplyOne<T>::Process()
 }
 } // namespace NsAdamApplyOne
 #endif // AdamApplyOne_H
-

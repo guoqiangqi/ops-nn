@@ -49,10 +49,26 @@ protected:
 TEST_F(AdamApplyOneTiling, AdamApplyOneTiling_01)
 {
     // input
-    gert::StorageShape x1_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
-    gert::StorageShape x2_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+    gert::StorageShape input0_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+    gert::StorageShape input1_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+    gert::StorageShape input2_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+    gert::StorageShape input3_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+    gert::StorageShape input4_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+
+    // mul0_x, mul1_x, mul2_x, mul3_x
+    gert::StorageShape mul0_x_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+    gert::StorageShape mul1_x_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+    gert::StorageShape mul2_x_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+    gert::StorageShape mul3_x_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+
+    // add2_y
+    gert::StorageShape add2_y_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+
     // output
-    gert::StorageShape y_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+    gert::StorageShape output0_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+    gert::StorageShape output1_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+    gert::StorageShape output2_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+
     string compile_info_string = R"({
             "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
@@ -91,20 +107,32 @@ TEST_F(AdamApplyOneTiling, AdamApplyOneTiling_01)
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(16*1024*1024);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(16 * 1024 * 1024);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
                       .SetOpType("AdamApplyOne")
-                      .NodeIoNum(2, 1)
+                      .NodeIoNum(10, 3)
                       .IrInstanceNum({1, 1})
-                      .InputShapes({&x1_shape, &x2_shape})
-                      .OutputShapes({&y_shape})
+                      .InputShapes(
+                          {&input0_shape, &input1_shape, &input2_shape, &input3_shape, &input4_shape, &mul0_x_shape,
+                           &mul1_x_shape, &mul2_x_shape, &mul3_x_shape, &add2_y_shape})
+                      .OutputShapes({&output0_shape, &output1_shape, &output2_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(7, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(8, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(9, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();

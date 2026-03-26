@@ -29,13 +29,13 @@
 #include "../op_kernel/adam_apply_one_tiling_data.h"
 
 namespace optiling {
-const uint32_t BUFFER_NUM = 2;
+const uint32_t BUFFER_NUM = 1;
 
 const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 const int32_t DIMS_LIMIT = 4;
 
-#define UBDataNumberFloat 6
-#define UBDataNumberFp16Bf16 12
+#define UBDataNumberFloat 14
+#define UBDataNumberFp16Bf16 20
 
 struct AdamApplyOneCompileInfo {};
 
@@ -53,29 +53,49 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
+//check input shape and output shape equal or not
+static ge::graphStatus checkShape(gert::TilingContext* context){
+    // 1st shape
+    auto first = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, first);
+    auto firstShape = first->GetStorageShape();
+
+    // check input shape
+    for(int i = 1; i < context->GetInputNum(); i++){
+        auto input = context->GetInputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, input);
+        OP_CHECK_IF(
+            input->GetStorageShape().GetDimNum() != firstShape.GetDimNum(),
+            OP_LOGE(context, "AdamApplyOne: input shape should equal"), return ge::GRAPH_FAILED);
+    }
+
+    for(int i = 0; i < context->GetOutputNum(); i++){
+        auto output = context->GetOutputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, output);
+        OP_CHECK_IF(
+            output->GetStorageShape().GetDimNum() != firstShape.GetDimNum(),
+            OP_LOGE(context, "AdamApplyOne: output shape should equal"), return ge::GRAPH_FAILED);
+    }
+    
+    return ge::GRAPH_SUCCESS;
+}
+
 // 获取属性，shape信息
 static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalIdx, ge::DataType& dataType)
 {
     // 获取输入shape信息
-    auto inputX = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
+    auto input0 = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, input0);
     // 如果输入shape 是标量 转换为{1}，否则保持原 shape 不变
-    auto inputShapeX = inputX->GetStorageShape();
-    auto inputY = context->GetInputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputY);
-    auto inputShapeY = inputY->GetStorageShape();
-    auto outZ = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outZ);
-    auto outShapeZ = outZ->GetStorageShape();
+    auto input0Shape = input0->GetStorageShape();
 
     // shape校验
     OP_CHECK_IF(
-        inputShapeX.GetDimNum() != inputShapeY.GetDimNum() || inputShapeY.GetDimNum() != outShapeZ.GetDimNum(),
-        OP_LOGE(context, "AdamApplyOne: inputx,inputy,outputz shape should equal"), return ge::GRAPH_FAILED);
+        checkShape(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "checkShape error"), return ge::GRAPH_FAILED);
 
     totalIdx = 1;
-    for (uint32_t i = 0; i < inputShapeX.GetDimNum(); i++) {
-        totalIdx *= inputShapeX.GetDim(i);
+    for (uint32_t i = 0; i < input0Shape.GetDimNum(); i++) {
+        totalIdx *= input0Shape.GetDim(i);
     }
 
     // dtype校验
