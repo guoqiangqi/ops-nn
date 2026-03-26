@@ -398,14 +398,12 @@ void Conv3DDWV2BasicBlockTiling::AdjustBaseNForStreamK()
     }
 
     uint32_t kernelHW = static_cast<uint32_t>(runInfo_.kh * runInfo_.kw);
-    uint32_t maxBlockNum = blockTiling_.singleCoreN / kernelHW / BLOCK_CUBE;
     uint32_t kernelNum = Ops::Base::CeilDiv(baseBlockNum, kernelHW);
 
     kernelNum = kernelNum * kernelHW <= std::max(baseBlockNum, 16U) ?
                 kernelNum : std::max(kernelNum - 1U, 1U);
 
     if (kernelNum * kernelHW <= std::max(baseBlockNum, 16U)) {
-        uint64_t aL0Max = L0A_SIZE / dtypeByte_ / DB_ON;
         uint64_t bL0Max = L0B_SIZE / dtypeByte_ / DB_ON;
         blockTiling_.blockBaseN = kernelNum * kernelHW * BLOCK_CUBE;
         uint32_t maxBaseM = L0C_SIZE / L0C_DTYPE_BYTE / blockTiling_.blockBaseN;
@@ -708,7 +706,6 @@ bool Conv3DDWV2BasicBlockTiling::ShrinkBlockBaseK()
 void Conv3DDWV2BasicBlockTiling::ShrinkBlockBaseMN()
 {
     uint64_t kernelHW = static_cast<uint64_t>(runInfo_.kh * runInfo_.kw);
-    uint64_t fractalSize0 = tilingData_.dwTiling.channelSize;
     // M和N方向减小, 首先让M和N大小平齐
     while (blockTiling_.blockBaseM > BLOCK_CUBE && blockTiling_.blockBaseM > blockTiling_.blockBaseN
             && IsCurBlockL1Invalid()) {
