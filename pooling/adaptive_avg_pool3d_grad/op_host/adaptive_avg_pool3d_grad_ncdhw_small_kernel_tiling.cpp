@@ -42,7 +42,7 @@ static inline int64_t ShrinkInnerStrict(int64_t total, int64_t curInner)
     return std::max<int64_t>(static_cast<int64_t>(1), nextInner);
 }
 
-void AdaptiveAvgPool3dGradTilingBigKernel::InitializationVars()
+void AdaptiveAvgPool3dGradTilingSmallKernel::InitializationVars()
 {
     gradInputN = inputData.nGrad;
     gradInputC = inputData.cGrad;
@@ -68,7 +68,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::InitializationVars()
     baseData.inputNCSize = gradOutputN * gradOutputC;
 }
 
-void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
+void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
 {
     splitData.inputQueBufferSize = 0;
     splitData.transQueBufferSize = 0;
@@ -121,7 +121,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
                       splitData.computeAccumBufferSize);
 }
 
-bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
+bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
 {
     InitializationVars();
     if (inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
@@ -131,7 +131,7 @@ bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
     kernelD = Ops::Base::CeilDiv(gradOutputD, gradInputD);
     kernelH = Ops::Base::CeilDiv(gradOutputH, gradInputH);
     kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
-
+    //魔鬼数字
     if (kernelD * kernelH * kernelW >= 256 || baseData.inputNCSize < 128) {
         return false;
     }
@@ -145,7 +145,7 @@ bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 
-bool AdaptiveAvgPool3dGradTilingBigKernel::IsMeetTargetCoreNum()
+bool AdaptiveAvgPool3dGradTilingSmallKernel::IsMeetTargetCoreNum()
 {
     const int64_t tmpWOutputOuter = Ops::Base::CeilDiv(gradOutputW, splitData.wOutputInner);
     const int64_t tmpHOutputOuter = Ops::Base::CeilDiv(gradOutputH, splitData.hOutputInner);
@@ -157,13 +157,13 @@ bool AdaptiveAvgPool3dGradTilingBigKernel::IsMeetTargetCoreNum()
            baseData.coreUsedForBestPerformance;
 }
 
-bool AdaptiveAvgPool3dGradTilingBigKernel::IsMeetUBSize()
+bool AdaptiveAvgPool3dGradTilingSmallKernel::IsMeetUBSize()
 {
     DoBufferCalculate();
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 
-bool AdaptiveAvgPool3dGradTilingBigKernel::TrySplitNC()
+bool AdaptiveAvgPool3dGradTilingSmallKernel::TrySplitNC()
 {
     // 固定DHW面，只切NC -- NC长度固定64或者128
     splitData.wOutputInner = gradOutputW;
@@ -174,7 +174,7 @@ bool AdaptiveAvgPool3dGradTilingBigKernel::TrySplitNC()
     return IsMeetUBSize() && IsMeetTargetCoreNum();
 }
 
-void AdaptiveAvgPool3dGradTilingBigKernel::DynamicAdjustmentAlignDWH()
+void AdaptiveAvgPool3dGradTilingSmallKernel::DynamicAdjustmentAlignDWH()
 {
     if (splitData.dOutputInner > kernelD) {
         splitData.dOutputInner -= kernelD;
@@ -192,7 +192,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DynamicAdjustmentAlignDWH()
 }
 
 // 对齐kernel的长度切，不想切太碎
-void AdaptiveAvgPool3dGradTilingBigKernel::SplitAlignDHW()
+void AdaptiveAvgPool3dGradTilingSmallKernel::SplitAlignDHW()
 {
     splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
     splitData.dOutputInner = gradOutputD;
@@ -211,7 +211,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SplitAlignDHW()
 
 }
 
-void AdaptiveAvgPool3dGradTilingBigKernel::DynamicAdjustmentDWH()
+void AdaptiveAvgPool3dGradTilingSmallKernel::DynamicAdjustmentDWH()
 {
     if (splitData.dOutputInner > 1) {
         splitData.dOutputInner = ShrinkInnerStrict(gradOutputD, splitData.dOutputInner);
@@ -227,7 +227,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DynamicAdjustmentDWH()
     }
 }
 
-void AdaptiveAvgPool3dGradTilingBigKernel::SplitUnalignDHW()
+void AdaptiveAvgPool3dGradTilingSmallKernel::SplitUnalignDHW()
 {
     splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
     splitData.dOutputInner = gradOutputD;
@@ -249,7 +249,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SplitUnalignDHW()
     }
 }
 
-void AdaptiveAvgPool3dGradTilingBigKernel::SearchBestTiling()
+void AdaptiveAvgPool3dGradTilingSmallKernel::SearchBestTiling()
 {
     if (TrySplitNC()) {
         return;
@@ -263,7 +263,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SearchBestTiling()
     SplitUnalignDHW();
 }
 
-void AdaptiveAvgPool3dGradTilingBigKernel::DoUBTiling()
+void AdaptiveAvgPool3dGradTilingSmallKernel::DoUBTiling()
 {
     SearchBestTiling();
     DoBufferCalculate();
@@ -289,7 +289,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoUBTiling()
                                                                 (baseData.inputNCSize % splitData.highAxisInner);
 }
 
-void AdaptiveAvgPool3dGradTilingBigKernel::DoBlockTiling()
+void AdaptiveAvgPool3dGradTilingSmallKernel::DoBlockTiling()
 {
     splitData.totalBaseBlockNum =
         splitData.highAxisOuter * splitData.hOutputOuter * splitData.wOutputOuter * splitData.dOutputOuter;
@@ -302,7 +302,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBlockTiling()
         splitData.totalBaseBlockNum - splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1);
 }
 
-void AdaptiveAvgPool3dGradTilingBigKernel::SetTilingData()
+void AdaptiveAvgPool3dGradTilingSmallKernel::SetTilingData()
 {
     tilingData->dInput = gradInputD;
     tilingData->hInput = gradInputH;
@@ -337,7 +337,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SetTilingData()
     tilingData->transOutQueBufferSize = splitData.transOutQueBufferSize;
 }
 
-void AdaptiveAvgPool3dGradTilingBigKernel::PrintSplitData() const
+void AdaptiveAvgPool3dGradTilingSmallKernel::PrintSplitData() const
 {
     OP_LOGD("AdaptiveAvgPool3dGradNCDHW", "[AdaptiveAvgPool3dGradNCDHW] PrintSplitData start running");
 
@@ -375,7 +375,7 @@ void AdaptiveAvgPool3dGradTilingBigKernel::PrintSplitData() const
     OP_LOGI("AdaptiveAvgPool3dGradNCDHW", "%s", info.str().c_str());
 }
 
-ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::DoOpTiling()
+ge::graphStatus AdaptiveAvgPool3dGradTilingSmallKernel::DoOpTiling()
 {
     DoUBTiling();
     DoBlockTiling();
@@ -384,7 +384,7 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::GetWorkspaceSize()
+ge::graphStatus AdaptiveAvgPool3dGradTilingSmallKernel::GetWorkspaceSize()
 {
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
@@ -392,7 +392,7 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t AdaptiveAvgPool3dGradTilingBigKernel::GetTilingKey() const
+uint64_t AdaptiveAvgPool3dGradTilingSmallKernel::GetTilingKey() const
 {
     const int64_t outDataCount =
         inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
@@ -400,21 +400,21 @@ uint64_t AdaptiveAvgPool3dGradTilingBigKernel::GetTilingKey() const
         outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
     const uint32_t isSimt = 0;
     const uint32_t isChannelLast = 0;
-    const uint32_t isCheckRange = 0;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange);
+    const uint32_t kernelType = 1;
+    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, kernelType);
 }
 
-ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::PostTiling()
+ge::graphStatus AdaptiveAvgPool3dGradTilingSmallKernel::PostTiling()
 {
     context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(tilingData->usedCoreNum);
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::DoLibApiTiling()
+ge::graphStatus AdaptiveAvgPool3dGradTilingSmallKernel::DoLibApiTiling()
 {
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool3dGrad, AdaptiveAvgPool3dGradTilingBigKernel, 10);
+REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool3dGrad, AdaptiveAvgPool3dGradTilingSmallKernel, 10);
 } // namespace optiling

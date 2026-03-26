@@ -14,8 +14,8 @@
  * ATTENTION: MAKE SURE 'BEGIN_TILING_DATA_DEF' STAY IN THE SAME LINE (27) USING BLANK LINES.
  */
 
-#ifndef ADAPTIVE_AVG_POOL3D_GRAD_BIG_KERNEL_TILING_H_
-#define ADAPTIVE_AVG_POOL3D_GRAD_BIG_KERNEL_TILING_H_
+#ifndef ADAPTIVE_AVG_POOL3D_GRAD_Small_KERNEL_TILING_H_
+#define ADAPTIVE_AVG_POOL3D_GRAD_Small_KERNEL_TILING_H_
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "op_common/op_host/util/platform_util.h"
@@ -91,17 +91,17 @@ struct AdaptiveAvgPool3dGradNCDHWSplitInfo {
 
 };
 
-class AdaptiveAvgPool3dGradTilingBigKernel : public AdaptiveAvgPool3dGradTilingBaseV35 {
+class AdaptiveAvgPool3dGradTilingSmallKernel : public AdaptiveAvgPool3dGradTilingBaseV35 {
 public:
-    explicit AdaptiveAvgPool3dGradTilingBigKernel(gert::TilingContext* context)
+    explicit AdaptiveAvgPool3dGradTilingSmallKernel(gert::TilingContext* context)
         : AdaptiveAvgPool3dGradTilingBaseV35(context)
     {}
 
-    ~AdaptiveAvgPool3dGradTilingBigKernel() override
+    ~AdaptiveAvgPool3dGradTilingSmallKernel() override
     {}
     
-    AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35* tilingData =
-        context_->GetTilingData<AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35>();
+    AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35* tilingData =
+        context_->GetTilingData<AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35>();
 
 protected:
     ge::graphStatus DoOpTiling() override;

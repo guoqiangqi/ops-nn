@@ -60,10 +60,10 @@ public:
 
     __aicore__ inline void Init(
         GM_ADDR gradInput, GM_ADDR y, TPipe& pipeIn,
-        const AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35& tilingData);
+        const AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35& tilingData);
 
     __aicore__ inline void ParseTilingData(
-        const AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35& tilingData);
+        const AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35& tilingData);
 
     __aicore__ inline void Process();
     __aicore__ inline void ProcessPerLoop();
@@ -215,7 +215,7 @@ private:
 
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ParseTilingData(
-    const AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35& tilingData)
+    const AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35& tilingData)
 {
     dGradInput_ = tilingData.dInput;
     hGradInput_ = tilingData.hInput;
@@ -263,7 +263,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ParseTil
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Init(
     GM_ADDR gradInput, GM_ADDR y, TPipe& pipeIn,
-    const AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35& tilingData)
+    const AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35& tilingData)
 {
     ParseTilingData(tilingData);
 
@@ -424,7 +424,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Transpos
         }
     }
 }
-
+//魔鬼数字
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransposeB32(
     LocalTensor<T> dst, LocalTensor<T> src, uint32_t rowNum, uint32_t colNum)
@@ -490,8 +490,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInp
     } else {
         this->TransposeB16(dstLocal, srcLocal, rowNum, colNum);
     }
-
-    PIPE_V_S();
 
     inputQue_.FreeTensor(srcLocal);
     transQue_.EnQue(dstLocal);
@@ -657,7 +655,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Accumula
         processed += curCount;
     }
 }
-
+//采用vector一次性取多值 --
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute()
 {
