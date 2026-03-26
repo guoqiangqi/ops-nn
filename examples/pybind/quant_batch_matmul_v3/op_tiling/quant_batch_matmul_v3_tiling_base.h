@@ -26,6 +26,14 @@
 
 namespace optiling {
 
+struct QbmmAttr
+{
+    int64_t outDtype = 0L;
+    bool transA = false;
+    bool transB = false;
+    uint64_t groupSize = 0;
+};
+
 constexpr uint64_t BASIC_ALIGN_16 = 16;
 
 // QuantBatchMatmulV4 input index
@@ -244,6 +252,9 @@ protected:
     size_t tilingDataSize_ = 0;
 
     gert::Shape outShape;
+
+    QbmmAttr qbmmAttr;
 };
+
 }  // namespace optiling
 #endif  // QUANT_BATCH_MATMUL_V3_TILING_BASE_H

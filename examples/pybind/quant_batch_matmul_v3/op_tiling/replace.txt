@@ -18,3 +18,4 @@ TilingRegistry | 相关的都删掉
 REGISTER_TILING_TEMPLATE | 删掉
 tbe | 删掉
 IsTilingDataInvalid | 删掉
+GetAttrPointer | 替换到struct里获取
