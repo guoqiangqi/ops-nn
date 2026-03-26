@@ -218,8 +218,7 @@ public:
                 DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
                 DataCopyPad(offsetUbLocal, this->offsetGmTensor, copyParams, padParams);
                 PIPE_MTE2_S();
-                DataCopyExtParams dstCopyParams{static_cast<uint16_t>(1), static_cast<uint32_t>(rows * cols * sizeof(int32_t)), 0, 0, 0};
-                DataCopyPad(this->offsetGmTensor[i * rows * cols], offsetUbLocal, dstCopyParams);
+                DataCopyPad(this->offsetGmTensor[i * rows * cols], offsetUbLocal, copyParams);
                 PIPE_MTE3_S();
             }
         }
@@ -238,7 +237,7 @@ public:
                     DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
                     DataCopyPad(offsetUbLocal, this->offsetGmTensor, copyParams, padParams);
                     PIPE_MTE2_S();
-                    DataCopyPad(this->offsetGmTensor[i * 32 * rows * cols], offsetUbLocal, dstCopyParams);
+                    DataCopyPad(this->offsetGmTensor[i * 32 * rows * cols], offsetUbLocal, copyParams);
                     PIPE_MTE3_S();
                 }
             }
@@ -251,7 +250,7 @@ public:
                     DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
                     DataCopyPad(offsetUbLocal, this->offsetGmTensor, copyParams, padParams);
                     PIPE_MTE2_S();
-                    DataCopyPad(this->offsetGmTensor[copyTimes * 32 * rows * cols], offsetUbLocal, dstCopyParams);
+                    DataCopyPad(this->offsetGmTensor[copyTimes * 32 * rows * cols], offsetUbLocal, copyParams);
                     PIPE_MTE3_S();
                 }
             }
