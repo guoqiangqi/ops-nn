@@ -31,10 +31,10 @@ aclnnStatus aclnnAdaptiveAvgPool2dGetWorkspaceSize(
 ```
 ```Cpp
 aclnnStatus aclnnAdaptiveAvgPool2d(
-  void          *workspace,
-  uint64_t       workspaceSize,
-  aclOpExecutor *executor,
-  aclrtStream    stream)
+  void              *workspace,
+  uint64_t          workspaceSize,
+  aclOpExecutor     *executor,
+  const aclrtStream stream)
 ```
 ## aclnnAdaptiveAvgPool2dGetWorkspaceSize
 
@@ -217,6 +217,7 @@ aclnnStatus aclnnAdaptiveAvgPool2d(
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
+#include <cstdio>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
