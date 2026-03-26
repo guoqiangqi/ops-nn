@@ -203,6 +203,27 @@ public:
             }
         }
         SyncAll();
+        // 2. gm上一个batch的转置offset复制多份。（至多复制32份）
+        auto batchMax = BLOCK_SIZE / (rows * cols);
+        auto copyTimes = batchMax < 32 ? batchMax : 32;
+        for (uint32_t i = 0; i < 32; i++) {
+            if (i == 0) {
+                continue; // 第一个batch的offset不需要复制
+            }
+
+            coreId = this->GetNextCore(coreId);
+            if (GetBlockIdx() == coreId) {
+                auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
+                DataCopyExtParams copyParams{1, static_cast<uint32_t>(cols * rows * sizeof(int32_t)), 0, 0, 0};
+                DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
+                DataCopyPad(offsetUbLocal, this->offsetGmTensor, copyParams, padParams);
+                PIPE_MTE2_S();
+                DataCopyExtParams dstCopyParams{static_cast<uint16_t>(1), static_cast<uint32_t>(rows * cols * sizeof(int32_t)), 0, 0, 0};
+                DataCopyPad(this->offsetGmTensor[i * rows * cols], offsetUbLocal, dstCopyParams);
+                PIPE_MTE3_S();
+            }
+        }
+        SyncAll();
     }
 
 private:
