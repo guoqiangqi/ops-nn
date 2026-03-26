@@ -68,7 +68,7 @@ public:
         if (GetBlockIdx() == 0) {
             for (uint32_t i = 0; i < 20; i++) {
                 for (uint32_t j = 0; j < 10; j++) {
-                    PRINTF("%d \n", offsetGmTensor.GetValue(i * 10 + j));
+                    PRINTF("%d ", offsetGmTensor.GetValue(i * 10 + j));
                 }
                 PRINTF("\n");
             }
