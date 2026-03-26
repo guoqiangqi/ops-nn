@@ -190,7 +190,7 @@ static aclnnStatus CheckInputParams(AclnnAddmmTensor& addmmTensor, int8_t cubeMa
 
     // 6. 检查是否满足GemmV3BaseKernel条件。
     CHECK_RET(
-        CheckCubeMathTypeForAddMm(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.self, addmmTensor.out, cubeMathType),
+        CheckCubeMathTypeForAddMm(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.self, cubeMathType),
         ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
