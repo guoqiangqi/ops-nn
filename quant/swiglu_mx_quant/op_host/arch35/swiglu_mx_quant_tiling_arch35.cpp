@@ -323,7 +323,7 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateOutput()
     auto scaleShape = context_->GetOutputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, scaleShape);
     auto yShapeNew = Ops::Base::EnsureNotScalar(yShape->GetStorageShape());
-    auto scaleShapeNew = Ops::Base::EnsureNotScalar(scaleShape->GetStorageShape();
+    auto scaleShapeNew = Ops::Base::EnsureNotScalar(scaleShape->GetStorageShape());
     int64_t yShapeSize = yShapeNew.GetShapeSize();
     int64_t scaleShapeSize = scaleShapeNew.GetShapeSize();
     int64_t yDimNum = static_cast<int64_t>(yShape->GetStorageShape().GetDimNum());
