@@ -20,6 +20,7 @@
 #include "atvoss/util/dfx.h"
 
 using namespace AscendC;
+using namespace Ops::Base;
 
 template <uint64_t schMode, uint64_t dType>
 __global__ __aicore__ void mish(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
@@ -27,15 +28,15 @@ __global__ __aicore__ void mish(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR
     GET_TILING_DATA_PTR_WITH_STRUCT(EleBaseTilingData16B, tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     if constexpr (dType == TPL_FP16) {
-        ElementwiseSch16B<schMode, MishDAG<half>::OpDag> sch(tilingData);
+        ElementwiseSch16B<schMode, MishOp::MishDAG<half>::OpDag> sch(tilingData);
         sch.Init(x, y);
         sch.Process();
     } else if constexpr (dType == TPL_BF16) {
-        ElementwiseSch16B<schMode, MishDAG<bfloat16_t>::OpDag> sch(tilingData);
+        ElementwiseSch16B<schMode, MishOp::MishDAG<bfloat16_t>::OpDag> sch(tilingData);
         sch.Init(x, y);
         sch.Process();
     } else if constexpr (dType == TPL_FP32) {
-        ElementwiseSch16B<schMode, MishDAG<float>::OpDag> sch(tilingData);
+        ElementwiseSch16B<schMode, MishOp::MishDAG<float>::OpDag> sch(tilingData);
         sch.Init(x, y);
         sch.Process();
     }
