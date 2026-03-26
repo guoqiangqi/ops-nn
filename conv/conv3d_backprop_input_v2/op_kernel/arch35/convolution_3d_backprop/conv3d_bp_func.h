@@ -975,7 +975,7 @@ struct IterateAll {
         }
 #endif
         // 当前仅切分Cout故直接传入
-        for (uint32_t kIdx = 0; kIdx < self->ctx.singleShapeCout_; kIdx += self->ctx.kSegment) {
+        for (uint32_t kIdx = 0; kIdx < self->ctx.singleShapeCout_; kIdx += self->ctx.kSegment_) {
             // todo 当前仅切Cout故直接进行赋值
             self->ctx.curCoutStartIdx_ = kIdx;
             // 除首次搬运剩余计算均在GM上累加
