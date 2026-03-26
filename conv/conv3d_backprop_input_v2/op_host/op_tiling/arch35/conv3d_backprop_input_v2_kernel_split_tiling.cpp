@@ -211,7 +211,7 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
     }
     // 12 经验值，wi较小时kernel拆分性能较差
     if (!kSCoutFullLoad_ && (runInfo_.dedx_w < 12 ||
-                              (runInfo_.dedx_w <= BLOCK_CUBE && kernelSplitPara_.splitHiWi <= BASIC_BLOCK_SIZE_256))) {
+                             (runInfo_.dedx_w <= BLOCK_CUBE && kernelSplitPara_.splitHiWi <= BASIC_BLOCK_SIZE_256))) {
         return false; // wi 大于10小于16时，需要M方向足够大, 才能体现kernel拆分的优势
     }
     if (kSCoutFullLoad_ && runInfo_.dedx_w <= TWO_U32) {
