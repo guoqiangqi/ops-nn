@@ -754,7 +754,6 @@ public:
             AscendC::MicroAPI::MaskReg maskReg;
             uint32_t maskLen = static_cast<uint32_t>(colLen);
             for (uint16_t j = 0; j < static_cast<uint16_t>(loopSize); j++) {
-                //TODO: 补齐需要cast场景
                 maskReg = AscendC::MicroAPI::UpdateMask<selRegType>(maskLen);
                 if constexpr(IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value) {
                     ops::LoadOneTensorForDtypeT<T>(updatesAddr + j * vfLen, updateReg, maskReg, 0);
@@ -801,7 +800,7 @@ public:
     __aicore__ inline void ComputeSortInOutSingleCol(
         int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen)
     {
-        //TODO: rowIdx 改为indicesOffset， splitAfter和SplitBefore通用 colIdx 同理
+        // rowIdx 可以改为indicesOffset， splitAfter和SplitBefore通用 colIdx 同理
         int64_t indicesOffset = GetBlockIdx() * eachCoreIndexCount_ + rowIdx * indicesFactor_;
         event_t eventIdMte2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
         SetFlag<HardEvent::MTE2_S>(eventIdMte2ToS);

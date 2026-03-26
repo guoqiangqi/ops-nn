@@ -384,7 +384,7 @@ void ScatterNdAddSimtTiling::DoOpTilingSplitAfter()
                                     Ops::Base::CeilAlign(indicesFactor_ * INT32_BYTES, ubBlock) + 
                                     Ops::Base::CeilAlign(indicesFactor_ * (INT32_BYTES * TWO), ubBlock) +
                                     Ops::Base::CeilAlign(indicesFactor_ * indicesTypeSize_, ubBlock) + 
-                                    indicesFactor_ * Ops::Base::CeilAlign((varTypeSize_) * eachCoreAfterAxisCount_, ubBlock) +  //TODO: 分开indices
+                                    indicesFactor_ * Ops::Base::CeilAlign((varTypeSize_) * eachCoreAfterAxisCount_, ubBlock) +
                                     indicesFactor_ * Ops::Base::CeilAlign((FP32_BYTES) * eachCoreAfterAxisCount_, ubBlock) + 
                                     GetSortTmpSize(sortTmpType, indicesFactor_, false));
             if (indicesFactor_ > indicesAxis_) {
@@ -614,29 +614,6 @@ void ScatterNdAddSimtTiling::DoOpTilingSimdSplitIndices()
         indicesFactor_ = Ops::Base::CeilAlign(indicesSize, ALIGN_SIZE) / indicesAlignSize;
         afterAxisFactor_ = (halfUbSize - indicesFactor_ * indicesAlignSize) / indicesFactor_;
         afterAxisFactor_ = Ops::Base::FloorAlign(afterAxisFactor_, alignNum);
-    } else if (afterAxis_ > 4096) { //TODO: 临时测试，需要做单独切分
-        afterAxisFactor_ = Ops::Base::CeilAlign(afterAxis_, alignNum);
-        indicesFactor_ = (halfUbSize - updateAlignSize) / indicesAlignSize;
-        int64_t restSize = static_cast<int64_t>(-1);
-        while (restSize <= 0) {
-            int64_t occupy = Ops::Base::CeilAlign(indicesFactor_ * rankSize_ * indicesTypeSize_, ubBlock) +
-                            Ops::Base::CeilAlign(indicesFactor_ * indicesTypeSize_, ubBlock) +
-                            Ops::Base::CeilAlign(indicesFactor_ * indicesDtypeCastSize, ubBlock) + 
-                            Ops::Base::CeilAlign(indicesFactor_ * (indicesRealTypeSize + TWO * ALIGN_SIZE), ubBlock) + 
-                            Ops::Base::CeilAlign(indicesFactor_ * INT32_BYTES, ubBlock) + 
-                            Ops::Base::CeilAlign(indicesFactor_ * (INT32_BYTES * TWO), ubBlock) +
-                            Ops::Base::CeilAlign(indicesFactor_ * indicesTypeSize_, ubBlock) + 
-                            Ops::Base::CeilAlign((varTypeSize_) * afterAxisFactor_, ubBlock) +  //TODO: 索引和列数
-                            Ops::Base::CeilAlign((FP32_BYTES) * afterAxisFactor_, ubBlock) + 
-                            GetSortTmpSize(sortTmpType, indicesFactor_, false);
-            restSize = halfUbSize - occupy;
-            if (indicesFactor_ > indicesAxis_) {
-                indicesFactor_ = indicesAxis_;
-                break;
-            }
-            --indicesFactor_;
-        }
-        singleCol_ = 1;
     } else {
         afterAxisFactor_ = Ops::Base::CeilAlign(afterAxis_, alignNum);
         indicesFactor_ = halfUbSize / (updateAlignSize + indicesAlignSize);
@@ -649,7 +626,7 @@ void ScatterNdAddSimtTiling::DoOpTilingSimdSplitIndices()
                             Ops::Base::CeilAlign(indicesFactor_ * INT32_BYTES, ubBlock) + 
                             Ops::Base::CeilAlign(indicesFactor_ * (INT32_BYTES * TWO), ubBlock) +
                             Ops::Base::CeilAlign(indicesFactor_ * indicesTypeSize_, ubBlock) + 
-                            indicesFactor_ * Ops::Base::CeilAlign((varTypeSize_) * afterAxisFactor_, ubBlock) +  //TODO: 索引和列数
+                            indicesFactor_ * Ops::Base::CeilAlign((varTypeSize_) * afterAxisFactor_, ubBlock) +
                             indicesFactor_ * Ops::Base::CeilAlign((FP32_BYTES) * afterAxisFactor_, ubBlock) + 
                             GetSortTmpSize(sortTmpType, indicesFactor_, false);
             restSize = halfUbSize - occupy;
@@ -681,7 +658,9 @@ void ScatterNdAddSimtTiling::DoOpTilingForDeterminstic()
 void ScatterNdAddSimtTiling::DoOpTilingForSimdNonDetermin()
 {
     GetCastType();
-    if (afterAxis_ * varTypeSize_ > SIMD_NONDETERMINSTIC_MIN_HANDLE_SIZE && (indicesAxis_ > (totalCoreNum_ * SPLIT_THRESHOLD))) { //TODO:  列大于4096单行搬入搬出
+    // 列大于4k单行搬入搬出
+    if (afterAxis_ * varTypeSize_ > SIMD_NONDETERMINSTIC_MIN_HANDLE_SIZE &&
+        (indicesAxis_ > (totalCoreNum_ * SPLIT_THRESHOLD))) {
         DoOpTilingSplitIndicesSingleCol();
         return;
     }
@@ -881,7 +860,6 @@ std::string ScatterNdAddSimtTiling::TilingDataToString()
 
 void ScatterNdAddSimtTiling::DumpTilingInfo()
 {
-    printf("tiling data result is :%s\n", TilingDataToString().c_str());
     OP_LOGI(context_->GetNodeName(), "Tiling info is: %s", TilingDataToString().c_str());
 }
 
