@@ -188,10 +188,6 @@ ge::graphStatus AdaptivePool2dBaseTiling::DoLibApiTiling()
 
 ge::graphStatus AdaptivePool2dBaseTiling::GetWorkspaceSize()
 {
-    auto sys_workspace = SYS_WORKSPACE_SIZE;
-    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = static_cast<size_t>(sys_workspace);
     return ge::GRAPH_SUCCESS;
 }
 
