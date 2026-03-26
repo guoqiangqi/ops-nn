@@ -163,7 +163,7 @@ static aclnnStatus CheckParams(const aclTensor *self, const aclTensor *target,
   CheckFormat(self);
 
   // 7. 检查beta
-    CHECK_RET(CheckBeta(beta), ACLNN_ERR_PARAM_INVALID);
+  CHECK_RET(CheckBeta(beta), ACLNN_ERR_PARAM_INVALID);
 
   return ACLNN_SUCCESS;
 }
