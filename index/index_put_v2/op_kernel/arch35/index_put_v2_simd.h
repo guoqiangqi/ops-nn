@@ -138,7 +138,7 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX, IsAtomicAdd>::Init(
 // 索引搬入：将 indexedDimNum 个维度的索引搬入同一块 UB buffer
 template<typename TX, typename TIDX, bool IsAtomicAdd>
 __aicore__ inline void IndexPutV2Simd<TX, TIDX, IsAtomicAdd>::GetIndices(int64_t curRows)
-{er
+{
     LocalTensor<TIDX> indicesLocal = indicesQue_.AllocTensor<TIDX>();
     for (uint32_t i = 0; i < tilingData_.indexedDimNum; i++) {
         indicesGM_.SetGlobalBuffer(indicesList_.GetDataPtr<TIDX>(i));
