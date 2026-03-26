@@ -377,7 +377,7 @@ std::cout << "Basic Function: " << __func__ << std::endl;
         OP_LOGE_IF(!DoBasicTiling(), false, inputParams_.opName, "DoBasicTiling failed.");
     } else {
         OP_LOGD(inputParams_.opName, "basic tiling not support this case.");
-        return ge::GRAPH_PARAM_INVALID;
+        return false;
     }
 
     tilingData_.params.isPerTensor = static_cast<uint32_t>(inputParams_.isPerTensor);
@@ -561,6 +561,7 @@ std::cout << "Basic Function: " << __func__ << std::endl;
 bool QuantBatchMatmulV3BasicTiling::CheckUseBasicTiling()
 {
 std::cout << "Basic Function: " << __func__ << std::endl;
+    // return true;
     QuantBatchMatmulRunParas runParams_;
     SetQuantBatchMatmulRunParas(runParams_, inputParams_);
     if (inputParams_.aFormat == ge::FORMAT_FRACTAL_NZ) {

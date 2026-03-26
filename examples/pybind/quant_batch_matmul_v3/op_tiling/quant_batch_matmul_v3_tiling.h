@@ -36,7 +36,7 @@ namespace optiling {
 
 class QuantBatchMatmulV3Tiling : public QuantBatchMatmulV3TilingBase {
 public:
-    QuantBatchMatmulV3Tiling() = default;
+    QuantBatchMatmulV3Tiling();
     ~QuantBatchMatmulV3Tiling() override = default;
 
 protected:
@@ -75,14 +75,14 @@ protected:
     void ModifyCacheParams(BatchmatmulRunParas &runParams) const;
     bool NeedAtomiClean() const;
 
-    bool BiasShapeCheck(const gert::Shape &biasShape) const;
+    bool BiasShapeCheck(const std::vector<int64_t> &biasShape) const;
     uint64_t GetTotalSize(uint64_t m, uint64_t k, uint64_t n) const;
     
     uint32_t GetABankConflictSize();
     void SetQuantBatchMatmulRunParas(QuantBatchMatmulRunParas& runParams, const optiling::QuantBatchMatmulInfo& inputParams);
     // 新增数据成员请注意：如果是在GetShapeAttrsInfo函数过程中获取的，请放到QuantBatchMatmulInfo结构体中，或者保证在DoOpTiling赋值
     QuantBatchMatmulV3TilingData tilingDataSelf_{};
-    QuantBatchMatmulV3TilingData tilingData_;
+    QuantBatchMatmulV3TilingData tilingData_{};
 };
 }  // namespace optiling
 #endif  // QUANT_BATCH_MATMUL_V3_TILING_H

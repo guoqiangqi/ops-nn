@@ -94,3 +94,9 @@ target_compile_options(qbmmv3_tiling_runner PRIVATE
 set_target_properties(qbmmv3_tiling_runner PROPERTIES
     ASC_SOURCE_PROPERTY "${TILING_SOURCES}"
 )
+
+target_compile_options(qbmmv3_tiling_runner PRIVATE
+    -g              # 调试符号
+    -O0             # 不优化（调试时必需）
+    # 或者 -Og       # 适度优化，保留调试信息（推荐）
+)

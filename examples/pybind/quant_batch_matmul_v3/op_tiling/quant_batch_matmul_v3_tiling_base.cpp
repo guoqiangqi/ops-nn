@@ -14,6 +14,8 @@
  */
 
 #include "quant_batch_matmul_v3_tiling_base.h"
+#include <cstdint>
+#include <vector>
 #include "quant_batch_matmul_info_factory.h"
 #include "error_util.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
@@ -128,7 +130,7 @@ std::cout << "Base Function: " << __func__ << std::endl;
 
     OP_TILING_CHECK(!AnalyzeAttrs() || !AnalyzeDtype() || !AnalyzeInputs(),
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to analyze context info."),
-                    return ge::GRAPH_PARAM_INVALID);
+                    return false);
     auto transA_str = inputParams_.transA ? "true" : "false";
     auto transB_str = inputParams_.transB ? "true" : "false";
     auto hasBias_str = inputParams_.hasBias ? "true" : "false";
@@ -186,15 +188,15 @@ std::cout << "Base Function: " << __func__ << std::endl;
     QuantBatchMatmulV3Trans trans = QuantBatchMatmulV3Trans::NO_TRANS;
     SetTransAttr(trans);
     // qbmmv4 调用时，需要对compileInfo_初始化
-    if (!compileInfo_.supportL0c2Out) {
-        OP_TILING_CHECK(
-            trans != QuantBatchMatmulV3Trans::B_TRANS,
-            CUBE_INNER_ERR_REPORT(
-                inputParams_.opName,
-                "This platform only support output transpose_x1 false and transpose_x2 true, actual [%s, %s].",
-                inputParams_.transA ? "true" : "false", inputParams_.transB ? "true" : "false"),
-            return false);
-    }
+    // if (!compileInfo_.supportL0c2Out) {
+    //     OP_TILING_CHECK(
+    //         trans != QuantBatchMatmulV3Trans::B_TRANS,
+    //         CUBE_INNER_ERR_REPORT(
+    //             inputParams_.opName,
+    //             "This platform only support output transpose_x1 false and transpose_x2 true, actual [%s, %s].",
+    //             inputParams_.transA ? "true" : "false", inputParams_.transB ? "true" : "false"),
+    //         return false);
+    // }
     return true;
 }
 
@@ -216,30 +218,30 @@ std::cout << "Base Function: " << __func__ << std::endl;
     return true;
 }
 
-uint64_t QuantBatchMatmulV3TilingBase::GetBatchSize(const gert::Shape &shape) const
+uint64_t QuantBatchMatmulV3TilingBase::GetBatchSize(const vector<int64_t> &shape) const
 {
 std::cout << "Base Function: " << __func__ << std::endl;
     uint64_t batch = 1;
-    auto shapeLen = shape.GetDimNum();
-    for (size_t i = LAST_BATCH_DIM_INDEX; i <= shape.GetDimNum(); i++) {
-        batch = batch * shape.GetDim(shapeLen - i);
+    auto shapeLen = shape.size();
+    for (size_t i = LAST_BATCH_DIM_INDEX; i <= shape.size(); i++) {
+        batch = batch * shape[shapeLen - i];
     }
     return batch;
 }
 
-bool QuantBatchMatmulV3TilingBase::InferOutBatchDim(const gert::Shape &x1Shape, const gert::Shape &x2Shape)
+bool QuantBatchMatmulV3TilingBase::InferOutBatchDim(const std::vector<int64_t> &x1Shape, const std::vector<int64_t> &x2Shape)
 {
 std::cout << "Base Function: " << __func__ << std::endl;
     inputParams_.batchC = 1U;
-    auto x1DimNum = x1Shape.GetDimNum();
-    auto x2DimNum = x2Shape.GetDimNum();
+    auto x1DimNum = x1Shape.size();
+    auto x2DimNum = x2Shape.size();
     auto outDimNum = std::max(x1DimNum, x2DimNum);
-    const gert::Shape &shapeLong = x1DimNum > x2DimNum ? x1Shape : x2Shape;
-    const gert::Shape &shapeShort = x1DimNum > x2DimNum ? x2Shape : x1Shape;
+    const std::vector<int64_t> &shapeLong = x1DimNum > x2DimNum ? x1Shape : x2Shape;
+    const std::vector<int64_t> &shapeShort = x1DimNum > x2DimNum ? x2Shape : x1Shape;
     size_t validOffset = outDimNum - std::min(x1DimNum, x2DimNum);
     for (size_t i = 0; i < outDimNum - LAST_SECOND_DIM_INDEX; i++) {
-        auto shortDim = i < validOffset ? 1 : shapeShort.GetDim(i - validOffset);
-        auto longDim = shapeLong.GetDim(i);
+        auto shortDim = i < validOffset ? 1 : shapeShort[i - validOffset];
+        auto longDim = shapeLong[i];
         if (shortDim > 1 && longDim > 1 && shortDim != longDim) {
             return false;
         }
@@ -264,7 +266,7 @@ std::cout << "Base Function: " << __func__ << std::endl;
     inputParams_.batchA4 = 1UL;
 }
 
-bool QuantBatchMatmulV3TilingBase::CheckStorageShape4WeightNz(const gert::Shape &x2StorageShape,
+bool QuantBatchMatmulV3TilingBase::CheckStorageShape4WeightNz(const std::vector<int64_t> &x2StorageShape,
                                                               size_t &x2StorageDim) const
 {
 std::cout << "Base Function: " << __func__ << std::endl;
@@ -359,19 +361,19 @@ std::string QuantBatchMatmulV3TilingBase::QuantModeToString(BasicQuantMode quant
 }
 
 bool QuantBatchMatmulV3TilingBase::SetX2QuantMode(BasicQuantMode &x2QuantMode, bool isFp8Hif8Input,
-                                              const gert::Shape& scaleShape)
+                                              const std::vector<int64_t>& scaleShape)
 {
 std::cout << "Base Function: " << __func__ << std::endl;
-    auto scaleShapeLen = scaleShape.GetDimNum();
+    auto scaleShapeLen = scaleShape.size();
     if (IsMicroScaling()) {
         x2QuantMode = BasicQuantMode::MX_PERGROUP_MODE;
     } else if (isFp8Hif8Input && inputParams_.scaleDtype == ge::DT_FLOAT && scaleShapeLen > 1 &&
-               (scaleShapeLen > SCALE_PERGROUP_MIN_DIM_NUM || scaleShape.GetDim(0) != 1 ||
+               (scaleShapeLen > SCALE_PERGROUP_MIN_DIM_NUM || scaleShape[0] != 1 ||
                 inputParams_.groupSizeN > 1)) {
         x2QuantMode = BasicQuantMode::PERBLOCK_MODE;
-    } else if (scaleShape.GetDim(scaleShapeLen - LAST_FIRST_DIM_INDEX) == 1) {
+    } else if (scaleShape[scaleShapeLen - LAST_FIRST_DIM_INDEX] == 1) {
         x2QuantMode = BasicQuantMode::PERTENSOR_MODE;
-    } else if (static_cast<uint64_t>(scaleShape.GetDim(scaleShapeLen - LAST_FIRST_DIM_INDEX)) == inputParams_.nSize) {
+    } else if (static_cast<uint64_t>(scaleShape[scaleShapeLen - LAST_FIRST_DIM_INDEX]) == inputParams_.nSize) {
         x2QuantMode = BasicQuantMode::PERCHANNEL_MODE;
     } else {
         auto x2QuantModeList = X2_QUANT_MODE_MAP.find(inputParams_.bDtype);
@@ -380,22 +382,22 @@ std::cout << "Base Function: " << __func__ << std::endl;
     return true;
 }
 bool QuantBatchMatmulV3TilingBase::SetX1QuantMode(BasicQuantMode &x1QuantMode, bool isFp8Hif8Input,
-                                              const gert::StorageShape *pertokenShape)
+                                              const std::vector<int64_t> *pertokenShape)
 {
 std::cout << "Base Function: " << __func__ << std::endl;
     if (pertokenShape == nullptr) {
         return true;
     }
-    auto &pertoken = pertokenShape->GetStorageShape();
-    auto pertokenLen = pertoken.GetDimNum();
+    auto &pertoken = *pertokenShape;
+    auto pertokenLen = pertoken.size();
     if (IsMicroScaling()) {
         x1QuantMode = BasicQuantMode::MX_PERGROUP_MODE;
     } else if (isFp8Hif8Input && inputParams_.perTokenScaleDtype == ge::DT_FLOAT && pertokenLen > 1) {
         x1QuantMode = BasicQuantMode::PERBLOCK_MODE;
-    } else if (isFp8Hif8Input && pertokenLen == 1 && pertoken.GetDim(pertokenLen - LAST_FIRST_DIM_INDEX) == 1) {
+    } else if (isFp8Hif8Input && pertokenLen == 1 && pertoken[pertokenLen - LAST_FIRST_DIM_INDEX] == 1) {
         x1QuantMode = BasicQuantMode::PERTENSOR_MODE;
     } else if (pertokenLen == 1 &&
-                static_cast<uint64_t>(pertoken.GetDim(pertokenLen - LAST_FIRST_DIM_INDEX)) == inputParams_.mSize) {
+                static_cast<uint64_t>(pertoken[pertokenLen - LAST_FIRST_DIM_INDEX]) == inputParams_.mSize) {
         x1QuantMode = BasicQuantMode::PERTOKEN_MODE;
     } else {
         auto x1QuantModeList = X1_QUANT_MODE_MAP.find(inputParams_.aDtype);
@@ -417,13 +419,17 @@ std::string QuantBatchMatmulV3TilingBase::QuantModeMapToString(const std::vector
     return ss.str();
 }
 
-bool QuantBatchMatmulV3TilingBase::SetQuantMode(const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape)
+bool QuantBatchMatmulV3TilingBase::SetQuantMode(const std::vector<int64_t>& scaleShape, const std::vector<int64_t> *pertokenShape)
 {
 std::cout << "Base Function: " << __func__ << std::endl;
-    if (!compileInfo_.supportL12BtBf16) {
-        inputParams_.isPerTensor = scaleShape.GetDim(0) == 1;
-        return true;
-    }
+std::cout << "Base Function 1" << std::endl;
+//     if (!compileInfo_.supportL12BtBf16) {
+// std::cout << "Base Function 1.1" << std::endl;
+//         inputParams_.isPerTensor = scaleShape[0] == 1;
+// std::cout << "Base Function 1.2" << std::endl;
+//         return true;
+//     }
+std::cout << "Base Function 2" << std::endl;
     BasicQuantMode x1QuantMode = BasicQuantMode::DEFAULT;
     BasicQuantMode x2QuantMode = BasicQuantMode::DEFAULT;
     bool isFp8Input = (inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_FLOAT8_E5M2);
@@ -433,6 +439,7 @@ std::cout << "Base Function: " << __func__ << std::endl;
         CUBE_INNER_ERR_REPORT(inputParams_.opName, "Get quantification of x1/x2 failed.");
         return false;
     }
+std::cout << "Base Function 3" << std::endl;
     inputParams_.isPerChannel = x2QuantMode == BasicQuantMode::PERCHANNEL_MODE;
     inputParams_.isPerTensor = x2QuantMode == BasicQuantMode::PERTENSOR_MODE;
     inputParams_.isDoubleScale = x1QuantMode == BasicQuantMode::PERTENSOR_MODE;
@@ -446,6 +453,7 @@ std::cout << "Base Function: " << __func__ << std::endl;
                               "Unexpected quantification, quantification of x1: %s, quantification of x2: %s",
                               QuantModeToString(x1QuantMode).c_str(), QuantModeToString(x2QuantMode).c_str()),
         return false);
+std::cout << "Base Function 4" << std::endl;
     return true;
 }
 
@@ -453,20 +461,20 @@ std::cout << "Base Function: " << __func__ << std::endl;
 bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
 {
 std::cout << "Base Function: " << __func__ << std::endl;
-    auto x1Shape = GetX1Shape(GetX1Idx());
-    auto x2Shape = GetX2Shape(GetX2Idx());
-    auto scaleShape = GetScaleShape(GetScaleIdx());
-    auto pertokenShape = GetPertokenShape(GetPertokenIdx());
-    inputParams_.isPertoken = pertokenShape != nullptr;
-    auto biasShape = GetBiasShape(GetBiasIdx());
-    inputParams_.hasBias = biasShape != nullptr;
-    inputParams_.batchBias = inputParams_.hasBias ? GetBatchSize(biasShape->GetStorageShape()) : 1;
-    auto x1ShapeLen = x1Shape.GetDimNum();
-    auto x2ShapeLen = x2Shape.GetDimNum();
-    auto x1Inner = x1Shape.GetDim(x1ShapeLen - LAST_FIRST_DIM_INDEX);
-    auto x1Outer = x1Shape.GetDim(x1ShapeLen - LAST_SECOND_DIM_INDEX);
-    auto x2Inner = x2Shape.GetDim(x2ShapeLen - LAST_FIRST_DIM_INDEX);
-    auto x2Outer = x2Shape.GetDim(x2ShapeLen - LAST_SECOND_DIM_INDEX);
+    auto x1Shape = inTensors[GetX1Idx()].tShape;
+    auto x2Shape = inTensors[GetX2Idx()].tShape;
+    auto scaleShape = inTensors[GetScaleIdx()].tShape;
+    auto pertokenShape = inTensors[GetPertokenIdx()].tShape;
+    inputParams_.isPertoken = !inTensors[GetPertokenIdx()].tIsNull;
+    auto biasShape = inTensors[GetBiasIdx()].tShape;
+    inputParams_.hasBias = !inTensors[GetBiasIdx()].tIsNull;
+    inputParams_.batchBias = inputParams_.hasBias ? biasShape.size() : 1;
+    auto x1ShapeLen = x1Shape.size();
+    auto x2ShapeLen = x2Shape.size();
+    auto x1Inner = x1Shape[x1ShapeLen - LAST_FIRST_DIM_INDEX];
+    auto x1Outer = x1Shape[x1ShapeLen - LAST_SECOND_DIM_INDEX];
+    auto x2Inner = x2Shape[x2ShapeLen - LAST_FIRST_DIM_INDEX];
+    auto x2Outer = x2Shape[x2ShapeLen - LAST_SECOND_DIM_INDEX];
     // int4pack输入场景修正为dtype为int4
     if (compileInfo_.supportMmadS8S4 && inputParams_.bDtype == ge::DT_INT32) {
         x2Inner *= 8; // int4类型不支持时，在图模式中用1个int32代表8个int4
@@ -477,16 +485,16 @@ std::cout << "Base Function: " << __func__ << std::endl;
     inputParams_.mSize = static_cast<uint64_t>(inputParams_.transA ? x1Inner : x1Outer);
     inputParams_.kSize = static_cast<uint64_t>(inputParams_.transA ? x1Outer : x1Inner);
     inputParams_.nSize = static_cast<uint64_t>(inputParams_.transB ? x2Outer : x2Inner);
-    const std::vector<gert::Shape *> mandtoryShape = {&x1Shape, &x2Shape, &scaleShape};
-    if (!AnalyzeGroupInfo(scaleShape, pertokenShape)) {
-        return false;
-    }
+    // const std::vector<std::vector<int64_t> *> mandtoryShape = {&x1Shape, &x2Shape, &scaleShape};
+    // if (!AnalyzeGroupInfo(scaleShape, pertokenShape)) {
+    //     return false;
+    // }
     inputParams_.batchA = GetBatchSize(x1Shape);
     inputParams_.batchB = GetBatchSize(x2Shape);
 //     AnalyzeBatchInfo(context_->GetInputShape(0)->GetOriginShape(), context_->GetInputShape(1)->GetOriginShape());
     OP_TILING_CHECK(!InferOutBatchDim(x1Shape, x2Shape),
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Batch dimension can not be broadcasted."), return false);
-    if (!SetQuantMode(scaleShape, pertokenShape)) {
+    if (!SetQuantMode(scaleShape, &pertokenShape)) {
         return false;
     }
     uint64_t fusedDimValue = inputParams_.mSize * inputParams_.batchA;
@@ -497,25 +505,25 @@ std::cout << "Base Function: " << __func__ << std::endl;
     return true;
 }
 
-void QuantBatchMatmulV3TilingBase::AnalyzeBatchInfo(const gert::Shape &oriShapeA, const gert::Shape &oriShapeB)
+void QuantBatchMatmulV3TilingBase::AnalyzeBatchInfo(const std::vector<int64_t> &oriShapeA, const std::vector<int64_t> &oriShapeB)
 {
 std::cout << "Base Function: " << __func__ << std::endl;
-    int32_t numDimA = static_cast<int32_t>(oriShapeA.GetDimNum());
-    int32_t numDimB = static_cast<int32_t>(oriShapeB.GetDimNum());
-    inputParams_.batchA4 = numDimA > IDX_K_LOW ? oriShapeA.GetDim(numDimA - IDX_K_HIGH) : 1;
-    inputParams_.batchA3 = numDimA > IDX_K_HIGH ? oriShapeA.GetDim(numDimA - IDX_N_LOW) : 1;
-    inputParams_.batchA2 = numDimA > IDX_N_LOW ? oriShapeA.GetDim(numDimA - IDX_N_HIGH) : 1;
-    inputParams_.batchA1 = numDimA > IDX_N_HIGH ? oriShapeA.GetDim(numDimA - IDX_B_LOW) : 1;
-    inputParams_.batchB4 = numDimB > IDX_K_LOW ? oriShapeB.GetDim(numDimB - IDX_K_HIGH) : 1;
-    inputParams_.batchB3 = numDimB > IDX_K_HIGH ? oriShapeB.GetDim(numDimB - IDX_N_LOW) : 1;
-    inputParams_.batchB2 = numDimB > IDX_N_LOW ? oriShapeB.GetDim(numDimB - IDX_N_HIGH) : 1;
-    inputParams_.batchB1 = numDimB > IDX_N_HIGH ? oriShapeB.GetDim(numDimB - IDX_B_LOW) : 1;
+    int32_t numDimA = static_cast<int32_t>(oriShapeA.size());
+    int32_t numDimB = static_cast<int32_t>(oriShapeB.size());
+    inputParams_.batchA4 = numDimA > IDX_K_LOW ? oriShapeA[numDimA - IDX_K_HIGH] : 1;
+    inputParams_.batchA3 = numDimA > IDX_K_HIGH ? oriShapeA[numDimA - IDX_N_LOW] : 1;
+    inputParams_.batchA2 = numDimA > IDX_N_LOW ? oriShapeA[numDimA - IDX_N_HIGH] : 1;
+    inputParams_.batchA1 = numDimA > IDX_N_HIGH ? oriShapeA[numDimA - IDX_B_LOW] : 1;
+    inputParams_.batchB4 = numDimB > IDX_K_LOW ? oriShapeB[numDimB - IDX_K_HIGH] : 1;
+    inputParams_.batchB3 = numDimB > IDX_K_HIGH ? oriShapeB[numDimB - IDX_N_LOW] : 1;
+    inputParams_.batchB2 = numDimB > IDX_N_LOW ? oriShapeB[numDimB - IDX_N_HIGH] : 1;
+    inputParams_.batchB1 = numDimB > IDX_N_HIGH ? oriShapeB[numDimB - IDX_B_LOW] : 1;
 //     auto outShape = context_->GetOutputShape(0)->GetStorageShape();
-    int32_t numDimC = static_cast<int32_t>(outShape.GetDimNum());
-    inputParams_.batchC4 = numDimC > IDX_K_LOW ? outShape.GetDim(numDimC - IDX_K_HIGH) : 1UL;
-    inputParams_.batchC3 = numDimC > IDX_K_HIGH ? outShape.GetDim(numDimC - IDX_N_LOW) : 1UL;
-    inputParams_.batchC2 = numDimC > IDX_N_LOW ? outShape.GetDim(numDimC - IDX_N_HIGH) : 1UL;
-    inputParams_.batchC1 = numDimC > IDX_N_HIGH ? outShape.GetDim(numDimC - IDX_B_LOW) : 1UL;
+    int32_t numDimC = static_cast<int32_t>(outShape.size());
+    inputParams_.batchC4 = numDimC > IDX_K_LOW ? outShape[numDimC - IDX_K_HIGH] : 1UL;
+    inputParams_.batchC3 = numDimC > IDX_K_HIGH ? outShape[numDimC - IDX_N_LOW] : 1UL;
+    inputParams_.batchC2 = numDimC > IDX_N_LOW ? outShape[numDimC - IDX_N_HIGH] : 1UL;
+    inputParams_.batchC1 = numDimC > IDX_N_HIGH ? outShape[numDimC - IDX_B_LOW] : 1UL;
 }
 
 bool QuantBatchMatmulV3TilingBase::ReCalcGroupSize(uint64_t &groupSize, uint64_t inputSize,
@@ -544,20 +552,20 @@ by the %s dimension of %s [%lu], the real group_size in %s dimension can not be 
     return true;
 }
 
-bool QuantBatchMatmulV3TilingBase::AnalyzeGroupInfo(const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape)
+bool QuantBatchMatmulV3TilingBase::AnalyzeGroupInfo(const std::vector<int64_t>& scaleShape, const vector<int64_t> *pertokenShape)
 {
 std::cout << "Base Function: " << __func__ << std::endl;
     if (pertokenShape == nullptr) {
         return true;
     }
-    auto &pertoken = pertokenShape->GetStorageShape();
-    auto pertokenShapeLen = pertoken.GetDimNum();
-    auto scaleShapeLen = scaleShape.GetDimNum();
+    auto pertoken = *pertokenShape;
+    auto pertokenShapeLen = pertoken.size();
+    auto scaleShapeLen = scaleShape.size();
     if (pertokenShapeLen < 2 || scaleShapeLen < 2) { // scaleLen < 2 means invalid input, leave it to the checher behind.
         return true;
     }
-    auto pertokenInner = pertoken.GetDim(1);
-    auto pertokenOuter = pertoken.GetDim(0);
+    auto pertokenInner = pertoken[1];
+    auto pertokenOuter = pertoken[0];
     uint64_t pertokenMSize = static_cast<uint64_t>(inputParams_.transA ? pertokenInner : pertokenOuter);
     if (!ReCalcGroupSize(inputParams_.groupSizeM, inputParams_.mSize, pertokenMSize, "m")) {
         return false;
@@ -566,8 +574,8 @@ std::cout << "Base Function: " << __func__ << std::endl;
     if (!ReCalcGroupSize(inputParams_.groupSizeK, inputParams_.kSize, pertokenKSize, "k")) {
         return false;
     }
-    auto scaleInner = scaleShape.GetDim(1);
-    auto scaleOuter = scaleShape.GetDim(0);
+    auto scaleInner = scaleShape[1];
+    auto scaleOuter = scaleShape[0];
     uint64_t scaleNSize = static_cast<uint64_t>(inputParams_.transB ? scaleOuter : scaleInner);
     if (!ReCalcGroupSize(inputParams_.groupSizeN, inputParams_.nSize, scaleNSize, "n")) {
         return false;
@@ -575,41 +583,6 @@ std::cout << "Base Function: " << __func__ << std::endl;
     OP_LOGD(inputParams_.opName, "Infer groupSize success. groupSizeM: %lu, groupSizeN: %lu, groupSizeK: %lu.",
              inputParams_.groupSizeM, inputParams_.groupSizeN, inputParams_.groupSizeK);
     return true;
-}
-
-// Notice: 修改此函数可能会影响mc2功能，使用isTilingOut_变量判断是否为mc2场景
-const gert::Shape &QuantBatchMatmulV3TilingBase::GetScaleShape(const size_t index)
-{
-std::cout << "Base Function: " << __func__ << std::endl;
-    // return context_->GetInputShape(index)->GetOriginShape();
-}
-
-// Notice: 修改此函数可能会影响mc2功能，使用isTilingOut_变量判断是否为mc2场景
-const gert::Shape QuantBatchMatmulV3TilingBase::GetX1Shape(const size_t index)
-{
-std::cout << "Base Function: " << __func__ << std::endl;
-    // return context_->GetInputShape(index)->GetOriginShape();
-}
-
-// Notice: 修改此函数可能会影响mc2功能，使用isTilingOut_变量判断是否为mc2场景
-const gert::Shape QuantBatchMatmulV3TilingBase::GetX2Shape(const size_t index)
-{
-std::cout << "Base Function: " << __func__ << std::endl;
-    // return context_->GetInputShape(index)->GetOriginShape();
-}
-
-// Notice: 修改此函数可能会影响mc2功能，使用isTilingOut_变量判断是否为mc2场景
-const gert::StorageShape *QuantBatchMatmulV3TilingBase::GetPertokenShape(const size_t index)
-{
-std::cout << "Base Function: " << __func__ << std::endl;
-    // return context_->GetOptionalInputShape(index);
-}
-
-// Notice: 修改此函数可能会影响mc2功能，使用isTilingOut_变量判断是否为mc2场景
-const gert::StorageShape *QuantBatchMatmulV3TilingBase::GetBiasShape(const size_t index)
-{
-std::cout << "Base Function: " << __func__ << std::endl;
-    // return context_->GetOptionalInputShape(index);
 }
 
 void QuantBatchMatmulV3TilingBase::SetFormat()
@@ -663,6 +636,7 @@ std::cout << "Base Function: " << __func__ << std::endl;
     // std::string platformRes;
     // platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_fix_pipe_l0c2out", platformRes);
     // compileInfo_.supportL0c2Out = !platformRes.empty();
+    compileInfo_.supportL0c2Out = true;
     // platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_data_move_l12bt", platformRes);
     // compileInfo_.supportL12BtBf16 = (platformRes.find("bf16") != std::string::npos);
     // platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_mmad", platformRes);

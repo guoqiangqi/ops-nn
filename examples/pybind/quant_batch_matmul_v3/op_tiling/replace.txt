@@ -19,3 +19,14 @@ REGISTER_TILING_TEMPLATE | 删掉
 tbe | 删掉
 IsTilingDataInvalid | 删掉
 GetAttrPointer | 替换到struct里获取
+GetX1Shape(GetX1Idx()) | inTensors[GetX1Idx()].tShape
+pertokenShape != nullptr | !inTensors[GetPertokenIdx()].tIsNull
+x1Shape.GetDimNum() | x1Shape.size()
+x1Shape.GetDim(x1ShapeLen - LAST_FIRST_DIM_INDEX) | x1Shape[x1ShapeLen - LAST_FIRST_DIM_INDEX]
+AnalyzeGroupInfo | 先注释
+.GetDim\((.*?)\) | [$1]
+->GetStorageShape() | * xxx
+!compileInfo_.supportL0c2Out | 去掉非910b分支，supportL0c2Out代表910b分支
+supportL12BtBf16 | 代表950
+supportL0c2Out | 这个要配置成1
+ge::GRAPH_PARAM_INVALID | false

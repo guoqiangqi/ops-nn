@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <sstream>
 #include <graph/utils/type_utils.h>
 #include "tiling/platform/platform_ascendc.h"
@@ -56,6 +57,12 @@ struct CompileInfoCommon {
     uint32_t rsvd;
 };
 
+struct PureTensor {
+    std::vector<int64_t> tShape;
+    ge::DataType tDataType = ge::DT_MAX;
+    bool tIsNull = false;
+};
+
 class PureTilingBaseClass
 {
 public:
@@ -69,8 +76,28 @@ public:
     //     3、GRAPH_PARAM_INVALID: 本类不支持，需要继续往下执行其他Tiling类的实现
     bool DoTiling()
     {
+        int64_t m = 1024;
+        int64_t k = 1536;
+        int64_t n = 768;
+        PureTensor x1 = {{m, n}, ge::DT_INT8, false};
+        PureTensor x2 = {{k, n}, ge::DT_INT8, false};
+        PureTensor scale = {{n}, ge::DT_UINT64, false};
+        PureTensor offset = {{n}, ge::DT_FLOAT, false};
+        PureTensor bias = {{n}, ge::DT_INT32, false};
+        PureTensor pertoken = {{n}, ge::DT_UINT64, true};
+
+        inTensors.push_back(x1);
+        inTensors.push_back(x2);
+        inTensors.push_back(scale);
+        inTensors.push_back(offset);
+        inTensors.push_back(bias);
+        inTensors.push_back(pertoken);
         bool ret;
         ret = GetPlatformInfo();
+        if (ret != true) {
+            return ret;
+        }
+        ret = GetShapeAttrsInfo();
         if (ret != true) {
             return ret;
         }
@@ -128,6 +155,8 @@ protected:
     uint64_t workspaceSize_{0};
     uint64_t tilingKey_{0};
     AiCoreParams aicoreParams_;
+
+    std::vector<PureTensor> inTensors;
 };
 
 } // namespace PureOptiling

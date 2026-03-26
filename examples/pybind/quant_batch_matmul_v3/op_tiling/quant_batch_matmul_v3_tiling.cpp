@@ -97,28 +97,35 @@ std::cout << "Function: " << __func__ << std::endl;
 }  // namespace
 
 namespace optiling {
+
+QuantBatchMatmulV3Tiling::QuantBatchMatmulV3Tiling()
+{
+std::cout << "Function: " << __func__ << std::endl;
+    InitCompileInfo();
+}
+
 bool QuantBatchMatmulV3Tiling::GetPlatformInfo()
 {
 std::cout << "Function: " << __func__ << std::endl;
     return true;
 }
 
-bool QuantBatchMatmulV3Tiling::BiasShapeCheck(const gert::Shape &biasShape) const
+bool QuantBatchMatmulV3Tiling::BiasShapeCheck(const std::vector<int64_t> &biasShape) const
 {
 std::cout << "Function: " << __func__ << std::endl;
-    auto biasDimNum = biasShape.GetDimNum();
+    auto biasDimNum = biasShape.size();
     if (biasDimNum == 1) {
-        OP_TILING_CHECK(static_cast<uint64_t>(biasShape.GetDim(0)) != inputParams_.nSize,
+        OP_TILING_CHECK(static_cast<uint64_t>(biasShape[0]) != inputParams_.nSize,
                         CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                               "The bias dimension should equal n, but it is %ld while n is %lu.",
-                                              biasShape.GetDim(0), inputParams_.nSize),
+                                              biasShape[0], inputParams_.nSize),
                                               return false);
     }
     // 3 dim bias case
     if (biasDimNum == BIAS_THREE_DIM) {
-        auto biasFirstDim = static_cast<uint64_t>(biasShape.GetDim(0)); // using index 0 to get bias first dim value
-        auto biasSecondDim = static_cast<uint64_t>(biasShape.GetDim(1)); // using index 1 to get bias second dim value
-        auto biasThirdDim = static_cast<uint64_t>(biasShape.GetDim(2)); // using index 2 to get bias third dim value
+        auto biasFirstDim = static_cast<uint64_t>(biasShape[0]); // using index 0 to get bias first dim value
+        auto biasSecondDim = static_cast<uint64_t>(biasShape[1]); // using index 1 to get bias second dim value
+        auto biasThirdDim = static_cast<uint64_t>(biasShape[2]); // using index 2 to get bias third dim value
         OP_TILING_CHECK(biasFirstDim != inputParams_.batchC,
                         CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                               "The bias's 1st dimension size should equal to batchC, but it is %zu.",
@@ -353,6 +360,8 @@ std::cout << "Function: " << __func__ << std::endl;
     OP_TILING_CHECK(!SetMatmulTilingFromTbeTiling(),
                 CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to get tbe tiling!"), return false);
     PrintTilingData();
+// printf("inputParams_ m %ld\n", inputParams_.mSize);
+// printf("inputParams_ n %ld\n", inputParams_.nSize);
     printStructAsInt32(tilingData_);
     return true;
 }
