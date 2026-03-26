@@ -91,6 +91,8 @@ static const uint64_t GROUP_MNK_BIT_SIZE = 0xFFFF;
 static const size_t MX_SCALE_MAX_DIM = 3;
 static const size_t MX_SCALE_DIM_NUM = 3;
 static const int64_t MAX_SHAPE_SIZE_A8W4_INT = 29576;
+static const int64_t PPMATMUL_PRIORITY_M = 1024;
+static const int64_t NO_BATCH_DIM_SUM = 2;
 
 static const std::initializer_list<op::DataType> IN_TYPE_SUPPORT_LIST = {op::DataType::DT_INT4,
                                                                          op::DataType::DT_INT8};
@@ -192,6 +194,42 @@ static inline bool CheckDtypeValidOnOnlyL0c2ub(TupleTensor mandatoryTensors, Tup
     }
     if (!(out->GetDataType() == op::DataType::DT_INT8 || out->GetDataType() == op::DataType::DT_FLOAT16)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Output dtype should be INT8 or FLOAT16, actual dtype is %s",
+                op::ToString(out->GetDataType()).GetString());
+        return false;
+    }
+    return true;
+}
+
+static inline bool CheckDtypeValidOnOnlyL0c2ubPertoken(TupleTensor mandatoryTensors, TupleOptional optionalTensors,
+                                               const aclTensor *out)
+{
+    auto x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
+    auto x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
+    if (x1->GetDataType() != op::DataType::DT_INT8 || x2->GetDataType() != op::DataType::DT_INT8) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input x1 and x2 dtype should be INT8, actual dtype are %s and %s",
+                op::ToString(x1->GetDataType()).GetString(), op::ToString(x2->GetDataType()).GetString());
+        return false;
+    }
+    auto scale = std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
+    if (scale->GetDataType() != op::DataType::DT_FLOAT) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scale dtype should be FLOAT, actual dtype is %s",
+                op::ToString(scale->GetDataType()).GetString());
+        return false;
+    }
+    auto bias = std::get<INDEX_BIAS_IN_OPTIONAL_TUPLE>(optionalTensors);
+    if (bias != nullptr && bias->GetDataType() != op::DataType::DT_INT32) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Bias dtype should be INT32, actual dtype is %s",
+                op::ToString(bias->GetDataType()).GetString());
+        return false;
+    }
+    auto pertokenScaleOptional = std::get<INDEX_PERTOKEN_IN_OPTIONAL_TUPLE>(optionalTensors);
+    if (pertokenScaleOptional->GetDataType() != op::DataType::DT_FLOAT) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "PertokenScaleOptional should be FLOAT, actual dtype is %s",
+                op::ToString(scale->GetDataType()).GetString());
+        return false;
+    }
+    if (out->GetDataType() != op::DataType::DT_FLOAT16) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Output dtype should be FLOAT16, actual dtype is %s",
                 op::ToString(out->GetDataType()).GetString());
         return false;
     }
@@ -385,10 +423,10 @@ static inline bool CheckDtypeValid(TupleTensor mandatoryTensors, TupleOptional o
             return false;
         }
     }
-
     // 区分芯片校验
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P &&
-        !CheckDtypeValidOnOnlyL0c2ub(mandatoryTensors, optionalTensors, out)) {
+    if ((GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) &&
+        ((pertokenScale == nullptr && !CheckDtypeValidOnOnlyL0c2ub(mandatoryTensors, optionalTensors, out)) ||
+         (pertokenScale != nullptr && !CheckDtypeValidOnOnlyL0c2ubPertoken(mandatoryTensors, optionalTensors, out)))) {
         return false;
     } else if ((GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
                 GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B) &&
@@ -419,10 +457,13 @@ static inline bool CheckFormat(TupleTensor mandatoryTensors, TupleOptional optio
     auto offset = std::get<INDEX_OFFSET_IN_OPTIONAL_TUPLE>(optionalTensors);
     auto pertokenScaleOptional = std::get<INDEX_PERTOKEN_IN_OPTIONAL_TUPLE>(optionalTensors);
     auto bias = std::get<INDEX_BIAS_IN_OPTIONAL_TUPLE>(optionalTensors);
+    auto x1StorageFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(x1->GetStorageFormat()));
     auto x2StorageFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(x2->GetStorageFormat()));
-    bool formatValid = x1->GetStorageFormat() == op::Format::FORMAT_ND &&
+    bool formatValid = ((x1StorageFormat == op::Format::FORMAT_ND) ||
+                        (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P &&
+                         pertokenScaleOptional != nullptr && x1StorageFormat == op::Format::FORMAT_FRACTAL_NZ)) &&
                        (x2StorageFormat == op::Format::FORMAT_ND || x2StorageFormat == op::Format::FORMAT_FRACTAL_NZ) &&
-                        scale->GetStorageFormat() == op::Format::FORMAT_ND;
+                       scale->GetStorageFormat() == op::Format::FORMAT_ND;
     if (offset != nullptr) {
         formatValid = formatValid && offset->GetStorageFormat() == op::Format::FORMAT_ND;
     }
@@ -771,7 +812,7 @@ static bool CheckA8W4Dtype(const TupleTensor &mandatoryTensors, const TupleOptio
         }
         if (x2Scale == nullptr || x2Scale->GetDataType() != DataType::DT_BF16) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In A8W4 mode, x2Scale must be bf16.");
-            return false;            
+            return false;
         }
 
         OP_CHECK_DTYPE_NOT_SUPPORT(yScale, Y_SCALE_SUPPORT_LIST, return false);
@@ -961,7 +1002,7 @@ static inline aclnnStatus CheckParamsA8W4Float(const TupleTensor &mandatoryTenso
 static aclnnStatus CheckParamsDAV3510(TupleTensor mandatoryTensors, TupleOptional optionalTensors, TupleAttr boolsTrans,
                                      const aclTensor *out) {
     auto x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
-    auto x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);                                    
+    auto x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
     if (isA8W4Float(x1, x2)) {
         return CheckParamsA8W4Float(mandatoryTensors, optionalTensors, boolsTrans, out);
     }
@@ -1008,7 +1049,7 @@ static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor *x1, const aclTens
 
     if (x1 == nullptr || x2 == nullptr) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1 and x2 can not be null");
-        return ACLNN_ERR_PARAM_INVALID;        
+        return ACLNN_ERR_PARAM_INVALID;
     }
 
     if (isA8W4Float(x1, x2)) {
@@ -1325,7 +1366,7 @@ static inline bool CheckInputAttrExistence(const TupleAttr &boolsTrans, const Tu
     bool isX2Nz = ge::GetPrimaryFormat(x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ;
     if (!isX2Nz) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "A8W4 x2 only support nz format.");
-        return false;       
+        return false;
     }
 
     auto &x1Scale = std::get<INDEX_PERTOKEN_IN_OPTIONAL_TUPLE>(optionalTensors);
@@ -1671,6 +1712,12 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor man
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     bool biasTransposeValue = false;
     CHECK_RET(TensorContiguousProcess(bias, biasTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
+    bool scaleTransposeValue = false;
+ 	CHECK_RET(TensorContiguousProcess(scale, scaleTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
+ 	bool offsetTransposeValue = false;
+ 	CHECK_RET(TensorContiguousProcess(offset, offsetTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
+ 	bool perTokenScaleTransposeValue = false;
+ 	CHECK_RET(TensorContiguousProcess(pertokenScaleOptional, perTokenScaleTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
     auto reformatedX1 = SetTensorToNDFormat(x1);
     const aclTensor* reformatedX2 = x2;
     ret = SetReformtedX2(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
@@ -1690,12 +1737,16 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor man
     GetDtypeAndTranspose(std::tie(reformatedX1, reformatedX2, out), dtype, transposeX1, transposeX2);
     bool isX1TransdataFlag = IsX1Transdata(reformatedX1, reformatedX2, dtype, transposeX1, transposeX2);
     auto inputAShape = reformatedX1->GetViewShape();
-    uint32_t M = inputAShape.GetDimNum() == 2 ? inputAShape[0] : inputAShape[1];
+    uint32_t M = inputAShape.GetDimNum() == NO_BATCH_DIM_SUM ? inputAShape[0] : inputAShape[1];
     auto socLongVersion = GetCurrentPlatformInfo().GetSocLongVersion();
-    bool isPpMatmul = (socLongVersion == "Ascend310P3" && M >= 1024);
+    bool isPpMatmul =
+        ((socLongVersion == "Ascend310P3" && M >= PPMATMUL_PRIORITY_M && bias != nullptr && !transposeX1 &&
+          transposeX2 && dtype != DataType::DT_BF16) ||
+         (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P && 
+         pertokenScaleOptional != nullptr && !pertokenScaleOptional->IsEmpty()));
     ret = TransdataX1Process(isX1TransdataFlag, reformatedX1, executor, isPpMatmul);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    
+
     const aclTensor *matmulRet = nullptr;
     if (isA8W4F || isA8W4I) {
         // 调用l0算子QuantBatchMatmulV4进行计算
@@ -1705,8 +1756,8 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor man
     } else {
         // 调用l0算子QuantBatchMatmulV3进行计算
         matmulRet = l0op::QuantBatchMatmulV3(reformatedX1, reformatedX2, castedScale, offset, reformatedBias,
-                                            reformatedpertokenScaleOptional, dtype, transposeX1, transposeX2,
-                                            groupSize, executor);
+                                             reformatedpertokenScaleOptional, dtype, transposeX1, transposeX2,
+                                             groupSize, executor);
     }
 
     if (isPpMatmul) {
@@ -1902,7 +1953,7 @@ static void UnpackB32ToB4(const aclTensor* tensorB32)
 
 static aclnnStatus modifyScaleStorageShape(const aclTensor *scale) {
     auto scaleShape = scale->GetViewShape();
-    auto scaleStorageShape = scale->GetStorageShape();    
+    auto scaleStorageShape = scale->GetStorageShape();
     int64_t dimNum = scaleStorageShape.GetDimNum();
     // 1维的storage shape需要修正为2维的viewShape，
     if (dimNum == 1) {

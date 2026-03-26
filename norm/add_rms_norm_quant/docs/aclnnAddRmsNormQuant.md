@@ -307,11 +307,6 @@ aclnnStatus aclnnAddRmsNormQuant(
       输入或输出的数据类型不在支持的范围之内。
       </td>
     </tr>
-    <tr>
-      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td>561002</td>
-      <td>输入/输出的shape关系不符合预期。</td>
-    </tr>
   </tbody></table>
 
 ## aclnnAddRmsNormQuant
@@ -360,10 +355,6 @@ aclnnStatus aclnnAddRmsNormQuant(
 ## 约束说明
 
 - <term>Atlas 推理系列产品</term>：x1、x2、y1Out、y2Out、xOut的norm轴长度，以及gamma、scales1、scales2Optional、zeroPoints1Optional、zeroPoints2Optional的长度必须大于等于32Bytes。
-
-- 支持类型说明：
-
-  是否支持空Tensor：支持空进空出。
 
 - 数据格式说明：
   
@@ -560,7 +551,7 @@ int main()
     ret = aclnnAddRmsNormQuantGetWorkspaceSize(
         x1, x2, gamma, scales1, nullptr, zeroPoints1, nullptr, axis, epsilon, divMode, y1, y2, x, &workspaceSize,
         &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRmsNormQuantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAddRmsNormQuantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
