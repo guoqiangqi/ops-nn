@@ -331,7 +331,7 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX2scaleDtype(const gert::CompileTimeTe
             inputParams_.x2ScaleDtype != ge::DT_FLOAT16,
         VECTOR_INNER_ERR_REPORT_TILIING(
             inputParams_.opName,
-            "Unsupported data type [%s] for X2 scale. Only DT_BF16 and DT_FLOAT8_E8M0 is supported.",
+            "Unsupported data type [%s] for X2 scale. Only DT_BF16, DT_FLOAT16 and DT_FLOAT8_E8M0 is supported.",
             ge::TypeUtils::DataTypeToSerialString(inputParams_.x2ScaleDtype).c_str()),
         return false);
     OP_TILING_CHECK(
