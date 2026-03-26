@@ -30,6 +30,7 @@
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 #include "cmct/kernel/kernel_matmul_mix_without_que.h"
 #include "../mat_mul_v3/arch35/mat_mul_pingpong_basic_cmct.h"
+#endif
 
 using namespace Cmct;
 using namespace Gemm;
