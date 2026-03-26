@@ -15,7 +15,6 @@
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "index_put_v2_simd_tiling.h"
-#include "../../op_kernel/arch35/index_put_v2_struct.h"
 
 using namespace AscendC; 
 
