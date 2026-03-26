@@ -434,6 +434,7 @@ private:
                 for (uint64_t j = 0; j < this->indicesDim1; j++) {
                     PRINTF("%d ", this->indicesLocalTensor.GetValue(indicesStart + i * this->indicesDim1 + j));
                 }
+                PRINTF("\n");
             }
 
             auto indicesLocalInt32 = this->indicesLocalTensor[indicesStart + HALF_BYTE_ALIGNMENT * this->indicesDim1].template ReinterpretCast<int32_t>();
@@ -446,6 +447,7 @@ private:
                 for (uint64_t j = 0; j < this->indicesDim1; j++) {
                     PRINTF("%d ", indicesLocalInt32.GetValue(i * this->indicesDim1 + j));
                 }
+                PRINTF("\n");
             }
 
 
@@ -457,6 +459,7 @@ private:
                 for (uint64_t j = 0; j < this->indicesDim1; j++) {
                     PRINTF("%d ", indicesLocalInt32.GetValue(i * this->indicesDim1 + j));
                 }
+                PRINTF("\n");
             }
 
             PipeBarrier<PIPE_V>();
@@ -468,6 +471,7 @@ private:
                 for (uint64_t j = 0; j < this->indicesDim1; j++) {
                     PRINTF("%d ", this->indicesLocalTensor.GetValue(indicesStart + i * this->indicesDim1 + j));
                 }
+                PRINTF("\n");
             }
         }
         PIPE_V_S();
