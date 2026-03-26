@@ -50,8 +50,10 @@ public:
         this->xLocalTensor = allUbLocal.ReinterpretCast<V>();
         this->indicesLocalTensor = allUbLocal[X_LOCAL_LENGTH * sizeof(V)].ReinterpretCast<U>();
         this->updatesLocalTensor = allUbLocal[X_LOCAL_LENGTH * sizeof(V) + INDICES_LOCAL_LENGTH * sizeof(int64_t)].ReinterpretCast<V>();
-        this->aggIndicesOffset = allUbLocal[X_LOCAL_LENGTH * sizeof(V) + INDICES_LOCAL_LENGTH * sizeof(int64_t) + INDICES_LOCAL_LENGTH * sizeof(int32_t)].template ReinterpretCast<int32_t>();
-        this->aggUpdatesOffset = allUbLocal[X_LOCAL_LENGTH * sizeof(V) + INDICES_LOCAL_LENGTH * sizeof(int64_t) + INDICES_LOCAL_LENGTH * sizeof(int32_t) + 1024 * sizeof(int32_t)].template ReinterpretCast<uint32_t>();
+        this->aggIndicesOffset = allUbLocal[X_LOCAL_LENGTH * sizeof(V) + INDICES_LOCAL_LENGTH * sizeof(int64_t) +
+                                            INDICES_LOCAL_LENGTH * sizeof(int32_t)].template ReinterpretCast<int32_t>();
+        this->aggUpdatesOffset = allUbLocal[X_LOCAL_LENGTH * sizeof(V) + INDICES_LOCAL_LENGTH * sizeof(int64_t) + 
+                                            INDICES_LOCAL_LENGTH * sizeof(int32_t) + AGG_INDICES_NUM * sizeof(int32_t)].template ReinterpretCast<uint32_t>();
         
     }
 
@@ -75,13 +77,13 @@ public:
     }
 
     __aicore__ inline void Process() {
-        if (this->indicesDim1 <= 32) {
+        if (this->indicesDim1 <= BLOCK_SIZE) {
             this->ReadAggIndicesOffset();
         }
         if constexpr (IsScalar) {
             this->ReadUpdatesValue();
         } else {
-            if (this->indicesDim1 <= 32 && this->updatesDim1 != this->indicesDim1) { // todo还有一些判断条件
+            if (this->indicesDim1 <= BLOCK_SIZE && this->updatesDim1 != this->indicesDim1) { // todo还有一些判断条件
                 this->ReadAggUpdatesOffset();
             } 
         }
@@ -94,7 +96,7 @@ private:
         GlobalTensor<int32_t> offsetGmTensor;
         offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace));
 
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(1024 * sizeof(int32_t)), 0, 0, 0};
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(AGG_INDICES_NUM * sizeof(int32_t)), 0, 0, 0};
         DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
         DataCopyPad(this->aggIndicesOffset, offsetGmTensor, copyParams, padParams);
         PIPE_MTE2_S();
@@ -102,9 +104,9 @@ private:
 
     __aicore__ inline void ReadAggUpdatesOffset() {
         GlobalTensor<uint32_t> offsetGmTensor;
-        offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ uint32_t*>(this->workspace + 1024 * sizeof(int32_t)));
+        offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ uint32_t*>(this->workspace + AGG_INDICES_NUM * sizeof(int32_t)));
 
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(1024 * sizeof(uint32_t)), 0, 0, 0};
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(AGG_INDICES_NUM * sizeof(uint32_t)), 0, 0, 0};
         DataCopyPadExtParams<uint32_t> padParams{true, 0, 0, 0};
         DataCopyPad(this->aggUpdatesOffset, offsetGmTensor, copyParams, padParams);
         PIPE_MTE2_S();
@@ -426,7 +428,7 @@ private:
         if constexpr(std::is_same<U, int32_t>::value) {
             Add(this->indicesLocalTensor[indicesStart], this->indicesLocalTensor[indicesStart], this->aggIndicesOffset, aggRowNums * this->indicesDim1);
         } else {
-            auto indicesLocalInt32 = this->indicesLocalTensor[indicesStart + 16 * this->indicesDim1].template ReinterpretCast<int32_t>();
+            auto indicesLocalInt32 = this->indicesLocalTensor[indicesStart + HALF_BYTE_ALIGNMENT * this->indicesDim1].template ReinterpretCast<int32_t>();
             Cast(indicesLocalInt32, this->indicesLocalTensor[indicesStart], RoundMode::CAST_NONE, aggRowNums * this->indicesDim1);
             PipeBarrier<PIPE_V>();
             Add(indicesLocalInt32, indicesLocalInt32, this->aggIndicesOffset, aggRowNums * this->indicesDim1);
@@ -437,7 +439,7 @@ private:
     }
 
     __aicore__ inline void ProcessAggRows(uint64_t rowNums, uint64_t xStartRow, uint64_t updatesStride) {
-        constexpr uint64_t aggRowNums = 32;
+        constexpr uint64_t aggRowNums = BLOCK_SIZE;
         uint32_t aggTimes = rowNums / aggRowNums;
         for (uint32_t i = 0; i < aggTimes; i++) {
             uint64_t indicesStart = i * aggRowNums * this->indicesDim1;
@@ -472,7 +474,7 @@ private:
         if (rowMteMode == 0 || rowMteMode == MTE_UPDATES_MODE) {
             if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value ||
                           std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value) {
-                if (this->indicesDim1 <= 32) {
+                if (this->indicesDim1 <= BLOCK_SIZE) {
                     this->ProcessAggRows(rowNums, xStartRow, this->updatesDim1);
                     return;
                 }
@@ -484,7 +486,7 @@ private:
 
             if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value ||
                           std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value) {
-                if (this->indicesDim1 <= 32) {
+                if (this->indicesDim1 <= BLOCK_SIZE) {
                     this->ProcessAggRows(rowNums, xStartRow, updatesUbSize);
                     return;
                 }

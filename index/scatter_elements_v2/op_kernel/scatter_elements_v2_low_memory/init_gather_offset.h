@@ -41,7 +41,7 @@ public:
     __aicore__ inline void ProcessAggIndices(uint64_t xDim1) {
         // 对indices进行聚合，多行索引变成一行
         uint32_t coreId = 0;
-        for (uint32_t i = 0; i < 32; i++) {
+        for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
             coreId = this->GetNextCore(coreId);
             if (GetBlockIdx() == coreId) {
                 auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
@@ -63,7 +63,7 @@ public:
             updatesRowLengthUb = ((this->dimValue + aligned - 1) / aligned) * aligned;
         }
         uint32_t coreId = 0;
-         for (uint32_t i = 0; i < 32; i++) {
+         for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
             coreId = this->GetNextCore(coreId);
             if (GetBlockIdx() == coreId) {
                 auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
