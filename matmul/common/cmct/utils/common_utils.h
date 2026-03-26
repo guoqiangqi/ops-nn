@@ -59,6 +59,9 @@ constexpr static uint64_t OP_TYPE_ADD = 1UL;
 constexpr static uint64_t OP_TYPE_MUL = 2UL;
 constexpr static uint64_t OP_TYPE_RELU = 5UL;
 constexpr uint64_t BLOCK_BYTE_SIZE = 32;
+
+constexpr uint64_t CUBE_OUT_VECTOR_IN = 1;
+constexpr uint64_t ONLY_VECTOR_IN = 2;
 struct MatmulShape {
     int64_t m;
     int64_t n;
