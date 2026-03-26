@@ -83,7 +83,7 @@ public:
         if constexpr (IsScalar) {
             this->ReadUpdatesValue();
         } else {
-            if (this->indicesDim1 <= BLOCK_SIZE && this->updatesDim1 != this->indicesDim1) { // todo还有一些判断条件
+            if (this->indicesDim1 <= BLOCK_SIZE && this->updatesDim1 != this->indicesDim1) {
                 this->ReadAggUpdatesOffset();
             } 
         }

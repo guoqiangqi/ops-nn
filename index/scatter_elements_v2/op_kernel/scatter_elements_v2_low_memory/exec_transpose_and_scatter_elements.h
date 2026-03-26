@@ -185,39 +185,38 @@ public:
 
         SyncAll();
 
-        // for (uint32_t i = 0; i <= targetParts; i++) {
-        //     if (i == targetParts && extraSize == 0) {
-        //         break;
-        //     }
-        //     auto tileSize = (i == targetParts) ? extraSize : partSize;
-        //     GlobalTensor<T> xDstGm, updatesDstGm;
-        //     GlobalTensor<int32_t> indicesDstGm;
-        //     this->SetDstGlobalBuffersForTile(extraSize, xDstGm, indicesDstGm, updatesDstGm);
+        for (uint32_t i = 0; i <= targetParts; i++) {
+            if (i == targetParts && extraSize == 0) {
+                break;
+            }
+            auto tileSize = (i == targetParts) ? extraSize : partSize;
+            GlobalTensor<T> xDstGm, updatesDstGm;
+            GlobalTensor<int32_t> indicesDstGm;
+            this->SetDstGlobalBuffersForTile(extraSize, xDstGm, indicesDstGm, updatesDstGm);
 
-        //     uint32_t coreId = 0;
-        //     // 转置var
-        //     this->ProcessTileTranspose(transposeVarTileForward, this->xGm, xDstGm, coreId, TileTransposeParams{this->xDim0, this->xDim1, i * partSize, tileSize, true});
-        //     // 转置indices
-        //     this->ProcessTileTranspose(transposeIndicesTileForward, this->indicesGm, indicesDstGm, coreId, TileTransposeParams{this->indicesDim0, this->indicesDim1, i * partSize, tileSize, true});
+            uint32_t coreId = 0;
+            // 转置var
+            this->ProcessTileTranspose(transposeVarTileForward, this->xGm, xDstGm, coreId, TileTransposeParams{this->xDim0, this->xDim1, i * partSize, tileSize, true});
+            // 转置indices
+            this->ProcessTileTranspose(transposeIndicesTileForward, this->indicesGm, indicesDstGm, coreId, TileTransposeParams{this->indicesDim0, this->indicesDim1, i * partSize, tileSize, true});
 
-        //     // 转置updates
-        //     if constexpr (!IsScalar) {
-        //         this->ProcessTileTranspose(transposeUpdatesTileForward, this->updatesGm, updatesDstGm, coreId, TileTransposeParams{this->updatesDim0, this->updatesDim1, i * partSize, tileSize, true});
-        //     } else {
-        //         updatesDstGm = this->updatesGm;
-        //     }
-        //     SyncAll();
+            // 转置updates
+            if constexpr (!IsScalar) {
+                this->ProcessTileTranspose(transposeUpdatesTileForward, this->updatesGm, updatesDstGm, coreId, TileTransposeParams{this->updatesDim0, this->updatesDim1, i * partSize, tileSize, true});
+            } else {
+                updatesDstGm = this->updatesGm;
+            }
+            SyncAll();
             
-        //     // 执行scatter
-        //     this->ProcessScatter(scatterElements, xDstGm, indicesDstGm, updatesDstGm, ScatterParams{tileSize, this->xDim0, tileSize, this->indicesDim0, tileSize, this->updatesDim0});
-        //     SyncAll();
+            // 执行scatter
+            this->ProcessScatter(scatterElements, xDstGm, indicesDstGm, updatesDstGm, ScatterParams{tileSize, this->xDim0, tileSize, this->indicesDim0, tileSize, this->updatesDim0});
+            SyncAll();
             
-        //     // 转置回来
-        //     coreId = 0;
-        //     this->ProcessTileTranspose(transposeDataTileBackward, xDstGm, this->xGm, coreId, TileTransposeParams{tileSize, this->xDim0, i * partSize, this->xDim1, false});
-        //     SyncAll();
-        // }
-
+            // 转置回来
+            coreId = 0;
+            this->ProcessTileTranspose(transposeDataTileBackward, xDstGm, this->xGm, coreId, TileTransposeParams{tileSize, this->xDim0, i * partSize, this->xDim1, false});
+            SyncAll();
+        }
     }
 
     __aicore__ inline void ProcessLastDim() {
@@ -351,7 +350,7 @@ public:
         partSize = static_cast<uint32_t>(totalSize / targetParts);
         extraSize = static_cast<uint32_t>(totalSize % targetParts);
         targetParts--;
-        extraSize += partSize; // todo：可能导致额外内存翻倍！！！
+        extraSize += partSize;
     }
 
     __aicore__ inline void CalcBatchSplitParams(uint64_t batchSize, uint32_t& targetParts, 
