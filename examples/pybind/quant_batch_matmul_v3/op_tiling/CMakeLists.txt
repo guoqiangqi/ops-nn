@@ -20,10 +20,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # 源文件配置
 # ======================================================================================
 set(TILING_SOURCES
-    op_tiling/quant_batch_matmul_v3_basic_tiling.asc
-    op_tiling/quant_batch_matmul_v3_tiling_base.asc
-    op_tiling/quant_batch_matmul_v3_tiling_cache.asc
-    op_tiling/quant_batch_matmul_v3_tiling.asc
+    quant_batch_matmul_v3_basic_tiling.cpp
+    quant_batch_matmul_v3_tiling_base.cpp
+    quant_batch_matmul_v3_tiling_cache.cpp
+    quant_batch_matmul_v3_tiling.cpp
 )
 
 # C++ 主程序：手动构造 Context 并调用 tiling
@@ -40,24 +40,47 @@ add_executable(qbmmv3_tiling_runner
 )
 
 target_include_directories(qbmmv3_tiling_runner PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../..
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../
     /home/developer/Ascend/cann/aarch64-linux/pkg_inc/op_common/op_host/
     /home/developer/Ascend/cann/aarch64-linux/pkg_inc/
     /mnt/workspace/gitCode/cann/ops-nn/common/inc/
+    /mnt/workspace/gitCode/cann/ops-nn/
     /home/developer/Ascend/cann/aarch64-linux/pkg_inc/op_common/
     /home/developer/Ascend/cann/aarch64-linux/pkg_inc/base/
     /home/developer/Ascend/cann/opp/built-in/op_impl/ai_core/tbe/impl/ops_transformer/ascendc/3rd/ops_legacy/op_tiling/
+    /home/developer/Ascend/cann/aarch64-linux/asc/include/
+    /home/developer/Ascend/cann/aarch64-linux/include/
+)
+set(CANN_ROOT /home/developer/Ascend/cann/aarch64-linux/)
+target_link_directories(qbmmv3_tiling_runner PRIVATE
+    ${CANN_ROOT}/lib64
 )
 
 # 链接 tiling 相关库
 target_link_libraries(qbmmv3_tiling_runner PRIVATE
+    # tiling_api
+    # register
+    # platform
+    # unified_dlog
+    # dl
+    # m
+    # graph_base
+    # 2. 然后链接静态库（tiling_api 依赖后面的库）
     tiling_api
+
+    # 3. 最后链接共享库（提供符号实现）
+    c_sec           # 提供 memcpy_s 等安全函数
     register
     platform
     unified_dlog
+    graph_base
+    runtime         # 可能也需要
+    
+    # 4. 系统库放最后
     dl
     m
-    graph_base
+    pthread
+    rt
 )
 
 # ======================================================================================
