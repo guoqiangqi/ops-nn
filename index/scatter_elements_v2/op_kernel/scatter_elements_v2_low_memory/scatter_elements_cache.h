@@ -428,12 +428,47 @@ private:
         if constexpr(std::is_same<U, int32_t>::value) {
             Add(this->indicesLocalTensor[indicesStart], this->indicesLocalTensor[indicesStart], this->aggIndicesOffset, aggRowNums * this->indicesDim1);
         } else {
+            PRINTF("aggRowNums %d:\n", aggRowNums);
+            PRINTF("before agg:\n");
+            for (uint64_t i = 0; i < aggRowNums; i++) {
+                for (uint64_t j = 0; j < this->indicesDim1; j++) {
+                    PRINTF("%d ", this->indicesLocalTensor.GetValue(indicesStart + i * this->indicesDim1 + j));
+                }
+            }
+
             auto indicesLocalInt32 = this->indicesLocalTensor[indicesStart + HALF_BYTE_ALIGNMENT * this->indicesDim1].template ReinterpretCast<int32_t>();
             Cast(indicesLocalInt32, this->indicesLocalTensor[indicesStart], RoundMode::CAST_NONE, aggRowNums * this->indicesDim1);
             PipeBarrier<PIPE_V>();
+
+            PIPE_V_S();
+            PRINTF("after cast:\n");
+            for (uint64_t i = 0; i < aggRowNums; i++) {
+                for (uint64_t j = 0; j < this->indicesDim1; j++) {
+                    PRINTF("%d ", indicesLocalInt32.GetValue(i * this->indicesDim1 + j));
+                }
+            }
+
+
             Add(indicesLocalInt32, indicesLocalInt32, this->aggIndicesOffset, aggRowNums * this->indicesDim1);
+
+            PIPE_V_S();
+            PRINTF("after add:\n");
+            for (uint64_t i = 0; i < aggRowNums; i++) {
+                for (uint64_t j = 0; j < this->indicesDim1; j++) {
+                    PRINTF("%d ", indicesLocalInt32.GetValue(i * this->indicesDim1 + j));
+                }
+            }
+
             PipeBarrier<PIPE_V>();
             Cast(this->indicesLocalTensor[indicesStart], indicesLocalInt32, RoundMode::CAST_NONE, aggRowNums * this->indicesDim1);
+
+            PIPE_V_S();
+            PRINTF("after cast:\n");
+            for (uint64_t i = 0; i < aggRowNums; i++) {
+                for (uint64_t j = 0; j < this->indicesDim1; j++) {
+                    PRINTF("%d ", this->indicesLocalTensor.GetValue(indicesStart + i * this->indicesDim1 + j));
+                }
+            }
         }
         PIPE_V_S();
     }
@@ -452,8 +487,8 @@ private:
                     PIPE_V_S();
                 }
             }
-            this->DoScatterElementsOneByOne(indicesStart, aggRowNums * this->indicesDim1,
-                                            i * aggRowNums * updatesStride, (xStartRow + i * aggRowNums) * this->xDim1);
+            // this->DoScatterElementsOneByOne(indicesStart, aggRowNums * this->indicesDim1,
+            //                                 i * aggRowNums * updatesStride, (xStartRow + i * aggRowNums) * this->xDim1);
         }
         
         uint32_t aggLeft = rowNums % aggRowNums;
