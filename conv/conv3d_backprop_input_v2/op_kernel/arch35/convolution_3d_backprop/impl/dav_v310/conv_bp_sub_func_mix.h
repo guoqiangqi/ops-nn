@@ -517,7 +517,7 @@ __aicore__ inline void InterleaveUbOutForKernelSplit(Intf *self, int64_t dataLen
             }
         }
     }else {
-        __VEC_SCOPE__
+        __VEC_SCOPE__ //kernel = 1*1场景下需要对第二个Reg清零
         {
             MicroAPI::MaskReg preg = MicroAPI::CreateMask<ReDstT, MicroAPI::MaskPattern::ALL>();
             MicroAPI::RegTensor<ReDstT> src0;
