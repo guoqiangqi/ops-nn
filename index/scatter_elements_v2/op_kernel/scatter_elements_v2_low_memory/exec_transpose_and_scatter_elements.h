@@ -57,18 +57,21 @@ public:
     }
     
     __aicore__ inline void Process() {
-        auto tensorInt64 = this->allUbLocal.template ReinterpretCast<int64_t>();
-        tensorInt64.SetValue(0, 2147483647);
-        tensorInt64.SetValue(1, -2147483648);
-        tensorInt64.SetValue(2, 2147483648);
-        tensorInt64.SetValue(3, -2147483649);
-
-        PIPE_S_V();
-        PRINTF("tensorInt64: %d, %d, %d, %d\n", tensorInt64.GetValue(0), tensorInt64.GetValue(1), tensorInt64.GetValue(2), tensorInt64.GetValue(3));
-        auto tensorInt32 = tensorInt64.template ReinterpretCast<int32_t>();
-        Cast(tensorInt32, tensorInt32, RoundMode::CAST_NONE, 4);
-        PIPE_V_S();
-        PRINTF("tensorInt32: %d, %d, %d, %d\n", tensorInt32.GetValue(0), tensorInt32.GetValue(1), tensorInt32.GetValue(2), tensorInt32.GetValue(3));
+        offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace));
+        InitGatherOffset<float> initGatherOffset;
+        initGatherOffset.Init(offsetGmTensor, this->allUbLocal, 0, 0);
+        initGatherOffset.SetCoreNums(this->coreNums);
+        initGatherOffset.ProcessBatchTranspose(10, 20);
+        SyncAll();
+        // 打印offsetGmTensor
+        if (GetBlockIdx() == 0) {
+            for (uint32_t i = 0; i < 20; i++) {
+                for (uint32_t j = 0; j < 10; j++) {
+                    PRINTF("%d \n", offsetGmTensor.GetValue(i * 10 + j));
+                }
+                PRINTF("\n");
+            }
+        }
 
         // if (this->dim == 1) {
         //     this->ProcessMiddleDim();

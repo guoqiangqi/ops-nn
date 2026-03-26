@@ -182,20 +182,28 @@ public:
         }
     }
 
-    // __aicore__ inline void ProcessAllBatchTranspose(uint32_t rows, uint32_t cols) {
-    //     // 1. 先在gm上初始化一个batch的转置offset
-    //     uint32_t coreId = 0;
-    //     for (uint32_t i = 0; i < cols; i++) {
-    //         coreId = this->GetNextCore(coreId);
-    //         if (GetBlockIdx() == coreId) {
-    //             auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
-    //             CreateVecIndex(offsetUbLocal, (int32_t)(i * rows), rows);
-    //             PipeBarrier<PIPE_V>();
-    //             Muls(offsetUbLocal, offsetUbLocal, (int32_t)(sizeof(T)), rows);
-    //         }
-    //     }
-        
-    // }
+    __aicore__ inline void ProcessAllBatchTranspose(uint32_t rows, uint32_t cols) {
+        // 1. 先在gm上初始化一个batch的转置offset
+        uint32_t coreId = 0;
+        auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
+        CreateVecIndex(offsetUbLocal, (int32_t)(0), rows);
+        PipeBarrier<PIPE_V>();
+        Muls(offsetUbLocal, offsetUbLocal, (int32_t)(cols), rows);
+        PipeBarrier<PIPE_V>();
+        for (uint32_t i = 0; i < cols; i++) {
+            coreId = this->GetNextCore(coreId);
+            if (GetBlockIdx() == coreId) {
+                Adds(offsetUbLocal, offsetUbLocal, (int32_t)(i), rows);
+                PipeBarrier<PIPE_V>();
+                Muls(offsetUbLocal, offsetUbLocal, (int32_t)(sizeof(T)), rows);
+                PIPE_V_S();
+                DataCopyExtParams dstCopyParams{static_cast<uint16_t>(1), static_cast<uint32_t>(rows * sizeof(int32_t)), 0, 0, 0};
+                DataCopyPad(this->offsetGmTensor[i * rows], offsetUbLocal, dstCopyParams);
+                PIPE_MTE3_S();
+            }
+        }
+        SyncAll();
+    }
 
 private:
     __aicore__ inline void Compute(uint32_t batch, bool isPad) {
