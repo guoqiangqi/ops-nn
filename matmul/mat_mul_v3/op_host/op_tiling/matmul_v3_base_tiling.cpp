@@ -1428,8 +1428,10 @@ void MatmulV3BaseTiling::CalcTailBasicBlock()
 {
     uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, runInfo_.baseM);
     uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, runInfo_.baseN);
-    uint64_t tailCnt = mCnt * nCnt % compileInfo_.aicNum;
-    tailCnt = mCnt * nCnt <= compileInfo_.aicNum ? 0 : tailCnt;
+    uint64_t tailCnt = 0;
+    if (compileInfo_.aicNum > 0 && mCnt * nCnt > compileInfo_.aicNum) {
+        tailCnt = mCnt * nCnt % compileInfo_.aicNum;
+    }
     runInfo_.l2Info.mTile = 1;
     runInfo_.l2Info.nTile = 1;
     if (tailCnt != 0) {
