@@ -99,16 +99,6 @@ public:
         this->Attr("axis").Int();
         this->Attr("reduction").Int();
 
-        OpAICoreConfig aicoreConfig910B;
-        aicoreConfig910B.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(false)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "scatter_elements_with_sorted_arch32");
-        this->AICore().AddConfig("ascend910b", aicoreConfig910B);
-
         OpAICoreConfig aicoreConfig950;
         aicoreConfig950.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
@@ -116,7 +106,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "scatter_elements_with_sorted_arch35");
+            .ExtendCfgInfo("opFile.value", "scatter_elements_with_sorted");
         this->AICore().AddConfig("ascend950", aicoreConfig950);
     }
 };
