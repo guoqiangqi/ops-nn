@@ -67,13 +67,28 @@ namespace ascendc_ops {
 at::Tensor ascendc_qbmmv3(const at::Tensor& x1, const at::Tensor& x2, const at::Tensor& bias, const at::Tensor& scale_uint64)
 {
     optiling::QuantBatchMatmulV3BasicTiling quantBatchMatmulV3Tiling;
-    quantBatchMatmulV3Tiling.DoTiling();
     auto aclStream = c10_npu::getCurrentNPUStream().stream(false);
     std::vector<int64_t> shapeX1 = getTensorShape(x1);
     int64_t m = shapeX1[0];
     int64_t k = shapeX1[1];
     std::vector<int64_t> shapeX2 = getTensorShape(x2);
     int64_t n = shapeX2[1];
+    using Ops::NN::PureOptiling::PureTensor;
+    std::vector<PureTensor> inTensors;
+    PureTensor x1Tensor = {{m, k}, ge::DT_INT8, false};
+    PureTensor x2Tensor = {{k, n}, ge::DT_INT8, false};
+    PureTensor scaleTensor = {{n}, ge::DT_UINT64, false};
+    PureTensor offsetTensor = {{n}, ge::DT_FLOAT, false};
+    PureTensor biasTensor = {{n}, ge::DT_INT32, false};
+    PureTensor pertokenTensor = {{n}, ge::DT_UINT64, true};
+
+    inTensors.push_back(x1Tensor);
+    inTensors.push_back(x2Tensor);
+    inTensors.push_back(scaleTensor);
+    inTensors.push_back(offsetTensor);
+    inTensors.push_back(biasTensor);
+    inTensors.push_back(pertokenTensor);
+    quantBatchMatmulV3Tiling.DoTiling(inTensors);
 
     at::Tensor y = at::empty({m, n}, at::dtype(at::kHalf).device(x1.device()).layout(x1.layout()));
     // uint32_t numBlocks = 20;

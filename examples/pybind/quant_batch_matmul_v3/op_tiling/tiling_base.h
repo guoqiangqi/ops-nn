@@ -74,24 +74,9 @@ public:
     //     1、GRAPH_SUCCESS: 成功，并且不需要继续执行后续Tiling类的实现
     //     2、GRAPH_FAILED: 失败，中止整个Tiling流程
     //     3、GRAPH_PARAM_INVALID: 本类不支持，需要继续往下执行其他Tiling类的实现
-    bool DoTiling()
+    bool DoTiling(std::vector<PureTensor> inTensorsSrc)
     {
-        int64_t m = 1024;
-        int64_t k = 1536;
-        int64_t n = 768;
-        PureTensor x1 = {{m, k}, ge::DT_INT8, false};
-        PureTensor x2 = {{k, n}, ge::DT_INT8, false};
-        PureTensor scale = {{n}, ge::DT_UINT64, false};
-        PureTensor offset = {{n}, ge::DT_FLOAT, false};
-        PureTensor bias = {{n}, ge::DT_INT32, false};
-        PureTensor pertoken = {{n}, ge::DT_UINT64, true};
-
-        inTensors.push_back(x1);
-        inTensors.push_back(x2);
-        inTensors.push_back(scale);
-        inTensors.push_back(offset);
-        inTensors.push_back(bias);
-        inTensors.push_back(pertoken);
+        inTensors = inTensorsSrc;
         bool ret;
         ret = GetPlatformInfo();
         if (ret != true) {
