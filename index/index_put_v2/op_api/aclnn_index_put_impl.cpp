@@ -1113,7 +1113,7 @@ static bool IsIndexPutV2PartialScene(const aclTensor* selfRef, const FVector<int
     for (int64_t i = firstZeroPos; i < selfDimNum; i++) {
         nonIndexedLength *= selfRef->GetViewShape().GetDim(i);
     }
-    int64_t dtypeSize = op::GetSizeByDataType(selfRef->GetDataType());
+    int64_t dtypeSize = GetSizeByDataType(selfRef->GetDataType());
     if (nonIndexedLength * dtypeSize < 256) {
         return false;
     }
