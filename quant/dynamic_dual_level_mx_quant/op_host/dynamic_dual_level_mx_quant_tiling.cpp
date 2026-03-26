@@ -354,7 +354,7 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::AutoTiling()
 }
 
 // 切块
-void DynamicDualLevelMxQuantTiling::SplitCore()
+ge::graphStatus DynamicDualLevelMxQuantTiling::SplitCore()
 {
     // 计算ub能处理多少个基本块
     uint64_t xUbSize = BLOCK_SIZE * BYTES_OF_INPUT_TYPE * N_BUFFER;
@@ -370,6 +370,14 @@ void DynamicDualLevelMxQuantTiling::SplitCore()
     tilingParams.ubFactor =
         (tilingParams.ubSize - RESERVED_UB_SIZE) /
         (xUbSize + yUbSize + tempXUbSize + smoothScaleUbSize + level0ScaleUbSize + level1ScaleUbSize + level1ScaleReciprocalUbSize);
+    OP_CHECK_IF(
+        tilingParams.ubSize <= RESERVED_UB_SIZE || tilingParams.ubFactor <= 0,
+        OP_LOGE(
+            context_->GetNodeName(),
+            "Invalid ubSize/ubFactor for SplitCore: ubSize: %ld, ubFactor: %ld",
+            tilingParams.ubSize, tilingParams.ubFactor),
+        return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus DynamicDualLevelMxQuantTiling::SetTilingParams()
@@ -382,7 +390,9 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::SetTilingParams()
     tilingParams.blockSizeCol = DIGIT_ONE;
     MergeAxis();
     AutoTiling();
-    SplitCore();
+    if (SplitCore() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     // 分核分块后，存在部分核处理的块大小为0，减少核数，再均分
     tilingParams.normalTileRowBlockNum = Ops::Base::CeilDiv(tilingParams.rowBlockNum, tilingParams.rowTileNum);

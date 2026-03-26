@@ -126,7 +126,7 @@ private:
     void SetTilingKey();
     void SetTilingData();
     void PrintTilingData();
-    void SplitCore();
+    ge::graphStatus SplitCore();
 
     RoundModeList GetRoundMode(const std::string& roundMode);
 
