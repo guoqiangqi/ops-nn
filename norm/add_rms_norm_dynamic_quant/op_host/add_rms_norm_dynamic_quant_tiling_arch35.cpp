@@ -117,6 +117,7 @@ bool AddRmsNormDynamicQuantRegbaseTiling::CheckInputShapeDim()
         OP_LOGE(nodeName.c_str(), "Input x1/x2 dim should not bigger than %u.", MAX_DIM_CNT), return false);
     OP_CHECK_IF(!CheckDimBiggerZero(x1Shape, x1DimNum, nodeName, "x1"), , return false);
     OP_CHECK_IF(!CheckDimBiggerZero(x2Shape, x2DimNum, nodeName, "x2"), , return false);
+    OP_CHECK_IF(1 != gammaShape->GetStorageShape().GetDimNum(),  return false);
     return true;
 }
 
