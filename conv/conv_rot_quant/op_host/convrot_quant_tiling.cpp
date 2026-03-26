@@ -132,11 +132,11 @@ void ConvRotQuantTilingClass::FillTilingData()
     // 尾核处理的循环次数和行数
     uint32_t usedAicCoreNum = CeilDiv<uint32_t>(usedCoreNum, 2);
     uint32_t usedAivCoreNum = usedAicCoreNum * 2;
-    uint32_t rowPerCubeHeadCore = rowPerHeadCore * 2;
-    uint32_t rowPerCubeTailCore = M_ - (usedAicCoreNum - 1) * rowPerCubeHeadCore;
+    uint32_t rowPerCubeheadCore = rowPerHeadCore * 2;
+    uint32_t rowPerCubeTailCore = M_ - (usedAicCoreNum - 1) * rowPerCubeheadCore;
     uint32_t rowPerVectorTailCore = CeilDiv<uint32_t>(rowPerCubeTailCore, 2);
     uint32_t rowPerVectorLastCore = rowPerCubeTailCore - rowPerVectorTailCore;
-    uint32_t offsetEle = (rowPerVectorTailCore == rowPerVectorLastCore) ? 0 : 1;
+    uint32_t offsetEle = (rowPerVectorLastCore == rowPerVectorTailCore) ? 0 : 1;
 
 
 
@@ -148,8 +148,7 @@ void ConvRotQuantTilingClass::FillTilingData()
     tilingData.set_rowPerVectorTailCore(rowPerVectorTailCore);
     tilingData.set_rowPerVectorLastCore(rowPerVectorLastCore);
     tilingData.set_rowPerCubeTailCore(rowPerCubeTailCore);
-    tilingData.set_rowPerCubeHeadCore(rowPerCubeHeadCore);
-    tilingData.set_offsetEle(offsetEle);
+    tilingData.set_rowPerCubeheadCore(rowPerCubeheadCore);
     tilingData.set_multiRowNumHeadCore(maxHandleRowsPerUb);
 
     if (compileInfoPtr != nullptr) {
@@ -209,13 +208,13 @@ ge::graphStatus ConvRotQuantTilingClass::DoMatmulTiling()
         return ge::GRAPH_FAILED;
     }
 
-    tilingData.matmulTiling.set_dbL0C(2);
-    // tilingData.matmulTiling.set_dbL0A(1);
-    // tilingData.matmulTiling.set_dbL0B(1);
-    // tilingData.matmulTiling.set_stepKa(1);  // 4: L1中左矩阵单次搬运基于baseK的4倍数据
-    // tilingData.matmulTiling.set_stepKb(1);  // 4: L1中右矩阵单次搬运基于baseK的4倍数据
-    // tilingData.matmulTiling.set_depthA1(1);  // 8: stepKa的两倍，开启double buffer
-    // tilingData.matmulTiling.set_depthB1(1);  // 8: stepKb的两倍，开启double buffer
+    // tilingData.matmulTiling.set_dbL0C(2);
+    tilingData.matmulTiling.set_dbL0A(2);
+    tilingData.matmulTiling.set_dbL0B(2);
+    tilingData.matmulTiling.set_stepKa(8);  // 4: L1中左矩阵单次搬运基于baseK的4倍数据
+    tilingData.matmulTiling.set_stepKb(4);  // 4: L1中右矩阵单次搬运基于baseK的4倍数据
+    tilingData.matmulTiling.set_depthA1(16);  // 8: stepKa的两倍，开启double buffer
+    tilingData.matmulTiling.set_depthB1(8);  // 8: stepKb的两倍，开启double buffer
     // tilingData.matmulTiling.set_stepM(1);
     // tilingData.matmulTiling.set_stepN(1);
 
