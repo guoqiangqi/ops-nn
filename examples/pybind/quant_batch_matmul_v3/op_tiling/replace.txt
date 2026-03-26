@@ -1,7 +1,7 @@
 ge::graphStatus | bool
 ge::GRAPH_SUCCESS | true
 ge::GRAPH_FAILED | false
-GetShapeAttrsInfo | 删掉
+GetShapeAttrsInfo | 这个保留base里的，外面的可以删掉。然后主要保留获取逻辑
 Reset | 删掉
 gert::TilingContext | 入参全删除，context_都注释
 CheckDtypeOnOnlyL0c2outForA4W4 | 删掉

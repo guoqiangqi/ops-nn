@@ -142,6 +142,7 @@ public:
     ~QuantBatchMatmulV3TilingBase() override = default;
 
 protected:
+    bool GetShapeAttrsInfo() override;
     bool IsCapable() override;
     void InitCompileInfo();
 

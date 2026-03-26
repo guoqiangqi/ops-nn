@@ -97,6 +97,8 @@ protected:
     virtual bool IsCapable() = 0;
     // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
     virtual bool GetPlatformInfo() = 0;
+    // 2、获取INPUT/OUTPUT/ATTR信息
+    virtual bool GetShapeAttrsInfo() = 0;
     // 3、计算数据切分TilingData
     virtual bool DoOpTiling() = 0;
     // 4、计算高阶API的TilingData
