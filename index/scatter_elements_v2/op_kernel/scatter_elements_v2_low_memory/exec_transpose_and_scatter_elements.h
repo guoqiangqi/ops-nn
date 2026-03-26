@@ -70,10 +70,9 @@ public:
         // PIPE_V_S();
         // PRINTF("tensorInt32: %d, %d, %d, %d\n", tensorInt32.GetValue(0), tensorInt32.GetValue(1), tensorInt32.GetValue(2), tensorInt32.GetValue(3));
 
-        constexpr int32_t count = 512;    // 参与计算的元素个数
-        if (count == 0) {    // 如果除数为0，则报异常
-            AscendC::Trap();
-        }
+        int assertFlag = 10;
+        // 断言条件
+        assert(assertFlag != 10);
 
         // if (this->dim == 1) {
         //     this->ProcessMiddleDim();
