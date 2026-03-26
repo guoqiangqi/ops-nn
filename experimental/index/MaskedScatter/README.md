@@ -12,7 +12,7 @@ MaskedScatter 算子实现优化：基于 MaskedScatter 算子历史 TBE 版本�
 
 ### 1.3 算子现状分析
 
-#### 1.3.1 TBE 版本支持能力
+#### TBE 版本支持能力
 
 通过对 MaskedScatter 算子 TBE 版本的功能分析，当前支持的能力如下：
 
@@ -22,28 +22,58 @@ MaskedScatter 算子实现优化：基于 MaskedScatter 算子历史 TBE 版本�
   - output：与 input 相同
 
 - **支持的数据格式**：ND（任意维度）
-
 - **支持的张量维度**：1-8 维
 
-#### 1.3.2 算子计算流程
+#### MaskedScatter 算子 TBE 版本整体流程图
 
-MaskedScatter 算子的计算流程如下：
-
+```mermaid
+flowchart TD
+    A[开始] --> B[读取 input 数据]
+    B --> C[读取 mask 数据]
+    C --> D[读取 output 数据]
+    D --> E{遍历每个元素 i}
+    E -->|mask i 为 True| F[output i = input i]
+    E -->|mask i 为 False| G[output i 保持不变]
+    F --> H{是否还有元素}
+    G --> H
+    H -->|是| E
+    H -->|否| I[输出结果]
+    I --> J[结束]
 ```
-输入：input, mask, output
-对于每个索引位置 i：
-  if mask[i] == True:
-    output[i] = input[i]
-  else:
-    output[i] 保持不变
-输出：output
+
+#### 各阶段处理流程
+
+**CopyIn 阶段**：
+```mermaid
+flowchart TD
+    A[Global Memory] --> B[UB Buffer]
+    B --> C[input buffer]
+    B --> D[mask buffer]
+    B --> E[output buffer]
+    C --> F[数据校验]
+    D --> F
+    E --> F
 ```
 
-#### 1.3.3 TBE 版本实现路径
+**Compute 阶段**：
+```mermaid
+flowchart TD
+    A[遍历元素] --> B{判断 mask}
+    B -->|True| C[执行赋值]
+    B -->|False| D[跳过]
+    C --> E{下一元素}
+    D --> E
+    E -->|是| A
+    E -->|否| F[计算完成]
+```
 
-- 算子实现路径：`/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl/dynamic/`
-- 算子原型路径：`/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_proto/inc/`
-- 算子配置路径：`/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/config/ascend910b/`
+**CopyOut 阶段**：
+```mermaid
+flowchart TD
+    A[UB Buffer] --> B[Global Memory]
+    B --> C[同步结果]
+    C --> D[结束]
+```
 
 ---
 
@@ -55,8 +85,7 @@ MaskedScatter 算子的计算流程如下：
 
 ### 2.2 内部适配模块
 
-- 适配 ACLNN 接口调用
-- 适配图模式调用
+适配 Aclnn 接口和图模式调用。
 
 ---
 
@@ -64,18 +93,16 @@ MaskedScatter 算子的计算流程如下：
 
 ### 3.1 算子原型
 
-| 参数名 | 类别 | 数据类型 | 数据格式 | Shape | 说明 |
-|--------|------|----------|----------|-------|------|
-| input | 输入 | int32/int64/float32/float64 | ND | 任意 | 输入张量，提供要散布的数据 |
-| mask | 输入 | bool | ND | 任意 | 布尔掩码，指示哪些位置需要更新 |
-| output | 输出 | 与 input 相同 | ND | 任意 | 散布后的输出张量 |
+| 参数名 | 类别 | dtype | format | shape | 介绍 |
+|--------|------|-------|--------|-------|------|
+| input | 输入 | int32/int64/fp32/fp64 | ND | all | 输入张量，提供要散布的数据 |
+| mask | 输入 | bool | ND | all | 布尔掩码，指示哪些位置需要更新 |
+| output | 输出 | 同 input | ND | 同 input | 散布后的输出张量 |
 
-### 3.2 相关约束
+### 3.2 输出相关约束
 
-- input、mask、output 三个张量的形状必须完全相同
-- mask 张量必须为布尔类型
-- 不支持广播操作
-- 支持的硬件：Atlas A2 训练系列产品、Atlas 800I A2 推理产品
+- Atlas A2 训练系列产品
+- Atlas 800I A2 推理产品
 - 支持的数据类型：int32、int64、float32、float64
 
 ---
@@ -86,12 +113,12 @@ MaskedScatter 算子的计算流程如下：
 
 | 框架 | 是否支持 |
 |------|:--------:|
-| TensorFlow 训练/推理 | - |
-| PyTorch 训练/推理 | - |
-| ATC 推理 | - |
-| ACLNN 直调 | ✓ |
-| OPAT 调优 | - |
-| SGAT 子图切分 | - |
+| TF训练/推理 | - |
+| PyTorch训练/推理 | - |
+| ATC推理 | - |
+| **Aclnn直调** | **√** |
+| OPAT调优 | - |
+| SGAT子图切分 | - |
 
 ### 4.2 需求总体设计
 
@@ -99,54 +126,97 @@ MaskedScatter 算子的计算流程如下：
 
 **Tiling 策略：**
 
-1. **数据规模分析**：
-   - 获取 input、mask、output 的总元素数
-   - 根据元素数量确定最优的 Block Size
+当不需要广播的情况下，算子计算过程不涉及数据的维度信息，故在 host 侧将数据视为一维向量，仅考虑数据个数，不考虑数据维度信息。
 
-2. **任务均分**：
-   - 根据输入长度和块大小动态调整核心数量
-   - 确保每个核心处理的数据块数均匀
+**Host 侧 Tiling 流程图：**
 
-3. **内存优化策略**：
-   - 充分使用 UB 空间
-   - 根据 UB 大小计算单核内切分的大小
-   - 考虑 double buffer 的使用
-
-4. **Tiling 参数计算**：
-   - 计算每个 Tile 块的数据数量
-   - 计算每个 core 需要处理的数据块数量
-   - 计算最后一个 block 的剩余数据量
+```mermaid
+flowchart TD
+    A[获取 input shape] --> B[获取 mask shape]
+    B --> C[获取 output shape]
+    C --> D[计算 total_elements]
+    D --> E[获取 UB 内存大小]
+    E --> F[获取核心数量]
+    F --> G[计算 Block Size]
+    G --> H[计算 Tile Size]
+    H --> I[任务均分]
+    I --> J[设置 Tiling 参数]
+    J --> K[传递参数到 Kernel]
+```
 
 **Tiling Key 规划策略：**
 
-- 根据数据规模选择不同的核函数版本
-- 小数据量（< 1024）：tilingkey = 0（单 Block 处理）
-- 中等数据量（1024-65536）：tilingkey = 1（多 Block 并行）
-- 大数据量（> 65536）：tilingkey = 2（多核并行 + 向量化）
+```mermaid
+flowchart TD
+    A[数据规模判断] --> B{total_elements 小于 1024}
+    A --> C{1024 到 65536 之间}
+    A --> D{total_elements 大于等于 65536}
+    B --> E[tilingkey=0 单Block处理]
+    C --> F[tilingkey=1 多Block并行]
+    D --> G[tilingkey=2 多核并行加向量化]
+```
 
 #### 4.2.2 Kernel 侧设计
 
-**核函数设计流程：**
+进行 Init 和 Process 两个阶段，其中 Process 包括数据搬入（CopyIn）、计算（Compute）、搬出（CopyOut）三个阶段。
 
-1. **Init 阶段**：
-   - 初始化核函数参数
-   - 获取 Tiling 信息
+**Ascend C 的 MaskedScatter 算子整体流程图：**
 
-2. **Process 阶段**：
-   - **CopyIn**：将 input、mask、output 数据从 Global Memory 搬入 UB
-   - **Compute**：执行 MaskedScatter 计算
-   - **CopyOut**：将结果从 UB 搬出到 Global Memory
+```mermaid
+flowchart TD
+    A[Init 阶段] --> B[Process 阶段]
+    B --> C[CopyIn 阶段]
+    C --> D[Compute 阶段]
+    D --> E[CopyOut 阶段]
+    E --> F[结束]
+```
 
-**计算实现：**
+**Kernel 侧 CopyIn 阶段流程：**
 
-- 使用 Ascend C 的向量指令进行批量处理
-- 利用 `Duplicate`、`Select` 等向量操作
-- 支持多核并行计算
+```mermaid
+flowchart TD
+    A[获取 Tiling 信息] --> B[分配 UB 内存]
+    B --> C[搬运 input 到 UB]
+    C --> D[搬运 mask 到 UB]
+    D --> E[搬运 output 到 UB]
+    E --> F[数据校验]
+    F --> G[进入 Compute 阶段]
+```
 
-**支持的数据类型处理：**
+**Kernel 侧 Compute 阶段流程：**
 
-- int32、int64、float32、float64 直接计算
-- 根据硬件能力选择最优的计算方式
+```mermaid
+flowchart TD
+    A[初始化循环变量] --> B{遍历每个元素}
+    B --> C{mask i 为 True}
+    C -->|是| D[output i = input i]
+    C -->|否| E[跳过]
+    D --> F{下一元素}
+    E --> F
+    F -->|还有元素| B
+    F -->|遍历完成| G[计算完成]
+```
+
+**Kernel 侧 CopyOut 阶段流程：**
+
+```mermaid
+flowchart TD
+    A[同步计算完成] --> B[搬运结果到 Global Memory]
+    B --> C[释放 UB 内存]
+    C --> D[返回结果]
+```
+
+**多核并行执行流程：**
+
+```mermaid
+flowchart LR
+    A[Core 0] -->|处理 Block 0| A1[计算]
+    B[Core 1] -->|处理 Block 1| B1[计算]
+    C[Core N] -->|处理 Block N| C1[计算]
+    A1 --> D[结果同步]
+    B1 --> D
+    C1 --> D
+```
 
 ---
 
@@ -154,15 +224,15 @@ MaskedScatter 算子的计算流程如下：
 
 | 芯片版本 | 是否支持 |
 |----------|:--------:|
-| Atlas A2 训练系列产品 | ✓ |
-| Atlas 800I A2 推理产品 | ✓ |
-| A200I A2 Box 异构组件 | ✓ |
+| Atlas A2 训练系列产品 | **√** |
+| Atlas 800I A2 推理产品 | **√** |
+| A200I A2 Box 异构组件 | **√** |
 
 ---
 
 ## 六、算子约束
 
-- 不支持广播操作
+- **不支持广播**
 - input、mask、output 形状必须完全相同
 - mask 必须为布尔类型
 
@@ -176,32 +246,14 @@ MaskedScatter 算子的计算流程如下：
 - 支持多种数据类型和 shape 的测试
 - 提供性能测试工具
 
-### 7.2 精度标准
+### 7.2 精度标准/性能标准
 
-| 数据类型 | 精度标准 |
-|----------|----------|
-| int32/int64 | 完全一致（0 误差） |
-| float32 | 相对误差 ≤ 1e-5 |
-| float64 | 相对误差 ≤ 1e-8 |
+| 验收标准 | 描述 | 标准来源 |
+|----------|------|----------|
+| 精度标准 | 不低于 TBE 版本 | AscendOpTest 默认阈值 |
+| 性能标准 | 不低于 TBE 版本 95% | 任务书要求 |
 
-### 7.3 性能标准
-
-| 数据规模 | 性能要求 |
-|----------|----------|
-| 小（< 1K） | 不低于 TBE 版本 95% |
-| 中（1K-64K） | 不低于 TBE 版本 95% |
-| 大（> 64K） | 不低于 TBE 版本 95% |
-
-### 7.4 验收标准
-
-| 标准项 | 要求 | 说明 |
-|--------|------|------|
-| 功能标准 | 与 TBE 版本完全一致 | 支持所有数据类型和 shape |
-| 精度标准 | 满足上述精度要求 | 通过 AscendOpTest 验证 |
-| 性能标准 | 不低于 TBE 版本 95% | 多场景性能测试 |
-| 测试标准 | 覆盖所有功能场景 | 包括边界情况 |
-
-### 7.5 兼容性分析
+### 7.3 兼容性分析
 
 新算子，不涉及兼容性分析。
 
@@ -218,9 +270,7 @@ MaskedScatter 算子的计算流程如下：
 
 ---
 
-## 九、参考资源
+## 九、代码仓库
 
-- Ascend C 算子开发文档
-- TBE 算子开发文档
-- MaskedScatter TBE 参考实现
-- Atlas A2 训练系列产品规格
+个人仓库地址：
+https://gitcode.com/gcw_3bzf0JPe/ops-nn/tree/feature/masked_scatter_readme
