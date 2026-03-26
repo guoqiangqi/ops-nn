@@ -40,15 +40,24 @@ find_package(pybind11 REQUIRED HINTS ${PYBIND11_CMAKE_PREFIX_PATH})
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+set_source_files_properties(
+    op_tiling/quant_batch_matmul_v3_basic_tiling.cpp
+    op_tiling/quant_batch_matmul_v3_tiling_base.cpp
+    op_tiling/quant_batch_matmul_v3_tiling_cache.cpp
+    op_tiling/quant_batch_matmul_v3_tiling.cpp
+    qbmmv3_custom.cpp
+    PROPERTIES LANGUAGE ASC
+)
+
 pybind11_add_module(ascendc_ops SHARED
     # tiling/quant_batch_matmul_v3_tiling_base.asc
     # tiling/a.asc
     # /mnt/workspace/gitCode/cann/ops-nn/matmul/common/op_host/op_tiling/hash.cpp
-    op_tiling/quant_batch_matmul_v3_basic_tiling.asc
-    op_tiling/quant_batch_matmul_v3_tiling_base.asc
-    op_tiling/quant_batch_matmul_v3_tiling_cache.asc
-    op_tiling/quant_batch_matmul_v3_tiling.asc
-    qbmmv3_custom.asc
+    op_tiling/quant_batch_matmul_v3_basic_tiling.cpp
+    op_tiling/quant_batch_matmul_v3_tiling_base.cpp
+    op_tiling/quant_batch_matmul_v3_tiling_cache.cpp
+    op_tiling/quant_batch_matmul_v3_tiling.cpp
+    qbmmv3_custom.cpp
 )
 
 target_include_directories(ascendc_ops PRIVATE
