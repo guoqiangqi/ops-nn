@@ -27,16 +27,17 @@ def quant_batch_matmul_v3_inputs(x1, x2, scale, offset, bias, pertoken_scale, dt
     testcase_name = kwargs['testcase_name']
 
     # convert scale to uint64
-    if input_deq_scale.dtype == "uint64" and pertoken_scale is None:
+    # import pdb
+    # pdb.set_trace()
+    if input_deq_scale.dtype != "uint64" and pertoken_scale is None:
         deq_scale_shape = scale.shape
-        input_deq_scale = scale_generate(deq_scale_shape, offset, out_dtype, testcase_name)
+        input_deq_scale = scale_generate(scale, deq_scale_shape, offset, out_dtype, testcase_name)
 
     return x1, x2, input_deq_scale, offset, bias, pertoken_scale
 
-def scale_generate(deq_scale_shape, offset, out_dtype, testcase_name):
+def scale_generate(fp32_deq_scale, deq_scale_shape, offset, out_dtype, testcase_name):
     has_offset = offset is not None
 
-    fp32_deq_scale = np.random.uniform(low=-5, high=5, size=deq_scale_shape).astype(np.float32)
     uint32_deq_scale = np.frombuffer(fp32_deq_scale, np.uint32).reshape(deq_scale_shape)
     # 与高19位运算，模拟硬件
     uint32_deq_scale &= 0XFFFFE000
