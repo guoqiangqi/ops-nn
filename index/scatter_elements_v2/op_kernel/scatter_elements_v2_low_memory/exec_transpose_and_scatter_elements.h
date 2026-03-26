@@ -57,22 +57,18 @@ public:
     }
     
     __aicore__ inline void Process() {
-        // auto tensorInt64 = this->allUbLocal.template ReinterpretCast<int64_t>();
-        // tensorInt64.SetValue(0, 2147483647);
-        // tensorInt64.SetValue(1, -2147483648);
-        // tensorInt64.SetValue(2, 2147483648);
-        // tensorInt64.SetValue(3, -2147483649);
+        auto tensorInt64 = this->allUbLocal.template ReinterpretCast<int64_t>();
+        tensorInt64.SetValue(0, 2147483647);
+        tensorInt64.SetValue(1, -2147483648);
+        tensorInt64.SetValue(2, 2147483648);
+        tensorInt64.SetValue(3, -2147483649);
 
-        // PIPE_S_V();
-        // PRINTF("tensorInt64: %d, %d, %d, %d\n", tensorInt64.GetValue(0), tensorInt64.GetValue(1), tensorInt64.GetValue(2), tensorInt64.GetValue(3));
-        // auto tensorInt32 = tensorInt64.template ReinterpretCast<int32_t>();
-        // Cast(tensorInt32, tensorInt64, RoundMode::CAST_NONE, 4);
-        // PIPE_V_S();
-        // PRINTF("tensorInt32: %d, %d, %d, %d\n", tensorInt32.GetValue(0), tensorInt32.GetValue(1), tensorInt32.GetValue(2), tensorInt32.GetValue(3));
-
-        int assertFlag = 11;
-        // 断言条件
-        assert(assertFlag != 10);
+        PIPE_S_V();
+        PRINTF("tensorInt64: %d, %d, %d, %d\n", tensorInt64.GetValue(0), tensorInt64.GetValue(1), tensorInt64.GetValue(2), tensorInt64.GetValue(3));
+        auto tensorInt32 = tensorInt64.template ReinterpretCast<int32_t>();
+        Cast(tensorInt32, tensorInt32, RoundMode::CAST_NONE, 4);
+        PIPE_V_S();
+        PRINTF("tensorInt32: %d, %d, %d, %d\n", tensorInt32.GetValue(0), tensorInt32.GetValue(1), tensorInt32.GetValue(2), tensorInt32.GetValue(3));
 
         // if (this->dim == 1) {
         //     this->ProcessMiddleDim();
