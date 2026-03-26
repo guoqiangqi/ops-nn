@@ -81,8 +81,7 @@
  template <typename wType, typename scaleType>
  __simd_callee__ inline void CastWeightF4ToF16(
      MicroAPI::RegTensor<scaleType>& weightF16Reg0, MicroAPI::RegTensor<scaleType>& weightF16Reg1,
-     const MicroAPI::RegTensor<wType>& weightInReg0, const MicroAPI::RegTensor<wType>& weightInReg1,
-     const MicroAPI::MaskReg& maskRegALL)
+     MicroAPI::RegTensor<wType>& weightInReg0, MicroAPI::RegTensor<wType>& weightInReg1, MicroAPI::MaskReg& maskRegALL)
  {
      if constexpr (AscendC::IsSameType<scaleType, half>::value) {
          MicroAPI::RegTensor<bfloat16_t> weightBF16Reg0, weightBF16Reg1;
