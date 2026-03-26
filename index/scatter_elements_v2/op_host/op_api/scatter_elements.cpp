@@ -48,6 +48,13 @@ static const int64_t NO_TRANSPOSE_DIM_MAX = 256;
 static const uint64_t NO_TRANSPOSE_TASKS_MIN = 48;
 static const uint32_t SPCIAL_TASKS_MIN = 6144;
 
+// 无转置场景性能校验相关常量
+static const uint64_t NO_TRANSPOSE_AXIS_MAX = 40000;              // 尾轴/头轴最大值
+static const uint64_t NO_TRANSPOSE_SINGLE_INDEX_THRESHOLD = 100000; // 单索引场景任务数阈值
+static const uint64_t NO_TRANSPOSE_DATA_SIZE_THRESHOLD = 30000000; // 数据量阈值
+static const uint64_t NO_TRANSPOSE_MID_AXIS_MIN_SIZE = 16384;     // 中间轴dataM*dataN最小值
+static const uint64_t NO_TRANSPOSE_INDEX_RATIO = 256;             // 索引量与data的比例
+
 static map<const op::DataType, const int32_t> DATA_BLOCK_LEN = {
     {op::DataType::DT_INT8, BLOCK_8},   {op::DataType::DT_UINT8, BLOCK_8},  {op::DataType::DT_FLOAT16, BLOCK_16},
     {op::DataType::DT_FLOAT, BLOCK_32}, {op::DataType::DT_INT32, BLOCK_32}, {op::DataType::DT_BF16, BLOCK_16}};
@@ -413,7 +420,7 @@ static DimsInfo CalculateDimsInfo(const aclTensor* data, const aclTensor* indice
 }
 
 static bool CheckLastAxisPerformance(const DimsInfo& dims) {
-    if (!(dims.dataN < 40000 && dims.indicesM >= 48)) { // 任务数多于48，且尾轴不太大（为bool类型拦截的）
+    if (!(dims.dataN < NO_TRANSPOSE_AXIS_MAX && dims.indicesM >= NO_TRANSPOSE_TASKS_MIN)) {
         OP_LOGD("ScatterElementsV2 No Transpose when axis = dataDimNum - 1 only support data.N < 40000 && indices.M >= 48.");
         return false;
     }
@@ -421,12 +428,12 @@ static bool CheckLastAxisPerformance(const DimsInfo& dims) {
 }
 
 static bool CheckFirstAxisPerformance(const DimsInfo& dims) {
-    if (!(dims.dataM < 40000 && dims.indicesN >= 256)) { // 任务数大于256，且头轴不太大
+    if (!(dims.dataM < NO_TRANSPOSE_AXIS_MAX && dims.indicesN >= NO_TRANSPOSE_DIM_MAX)) {
         OP_LOGD("ScatterElementsV2 No Transpose when axis = 0 only support data.M < 40000 && indices.N >= 256.");
         return false;
     }
     uint64_t dataNums = dims.dataM * dims.dataN + dims.indicesM * dims.indicesN * 2;
-    if (!((dims.indicesM == 1 && dims.indicesN >= 100000) || (dataNums > 30000000))) { // 只有一个索引且任务数够多，或者输入大于100M，可通过。
+    if (!((dims.indicesM == 1 && dims.indicesN >= NO_TRANSPOSE_SINGLE_INDEX_THRESHOLD) || (dataNums > NO_TRANSPOSE_DATA_SIZE_THRESHOLD))) {
         OP_LOGD("ScatterElementsV2 No Transpose when axis = 0 only support indices.M == 1 && indices.N >= 100000 || data.N * data.M + indices.N * indices.M * 2 > 30000000.");
         return false;
     }
@@ -435,16 +442,16 @@ static bool CheckFirstAxisPerformance(const DimsInfo& dims) {
 }
 
 static bool CheckMiddleAxisPerformance(const DimsInfo& dims) {
-    if (!(dims.dataM * dims.dataN >= 16384 && dims.indicesN >= 48 && dims.dataM < 40000)) {
+    if (!(dims.dataM * dims.dataN >= NO_TRANSPOSE_MID_AXIS_MIN_SIZE && dims.indicesN >= NO_TRANSPOSE_TASKS_MIN && dims.dataM < NO_TRANSPOSE_AXIS_MAX)) {
         OP_LOGD("ScatterElementsV2 No Transpose when axis in mid only support data.M * data.N >= 16384 && indices.N >= 48 && data.M < 40000.");
         return false;
     }
     uint64_t dataNums = dims.batchSize * dims.dataM * dims.dataN + dims.batchSize * dims.indicesM * dims.indicesN * 2;
-    if (!(dataNums > 30000000)) { // 输入大于100M，可通过。
+    if (!(dataNums > NO_TRANSPOSE_DATA_SIZE_THRESHOLD)) {
         OP_LOGD("ScatterElementsV2 No Transpose when axis in mid only support batchSize * (data.N * data.M + indices.N * indices.M * 2) > 30000000.");
         return false;
     }
-    if (!(dims.indicesM >= dims.dataM / 256)) { // 索引量至少要是data的 1/256。否则是transpose占耗时大头
+    if (!(dims.indicesM >= dims.dataM / NO_TRANSPOSE_INDEX_RATIO)) {
         OP_LOGD("ScatterElementsV2 No Transpose when axis in mid only support indices.M >= data.M / 256.");
         return false;
     }
