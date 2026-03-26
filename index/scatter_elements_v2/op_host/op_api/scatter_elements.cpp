@@ -611,7 +611,7 @@ static bool BaseCheck(const aclTensor* data, const aclTensor* indices, const acl
 
 bool SupportNoTranspose(const aclTensor* data, const aclTensor* indices, const aclTensor* updates,
                         int64_t axis, const std::string& reduction) {
-    return true;
+    return false;
     
     if (!BaseCheck(data, indices, updates, reduction)) {
         return false;
