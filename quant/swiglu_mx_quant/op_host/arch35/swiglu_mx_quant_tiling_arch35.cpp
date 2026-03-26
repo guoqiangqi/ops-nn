@@ -330,7 +330,7 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateOutput()
     int64_t scaleDimNum = static_cast<int64_t>(scaleShape->GetStorageShape().GetDimNum());
     OP_CHECK_IF(yShapeSize <= 0 || scaleShapeSize <= 0 || yDimNum < CONST_TWO || scaleDimNum < CONST_THREE,
         OP_LOGE(context_->GetNodeName(),
-        "out y and out mxScale not support empty tensor, and rank of yShape must >=2, but yDim is %ld, scaleDim is %ld",
+        "out not support empty tensor, rank of yShape must >=2, rank of scale must >=3, but yDim %ld, scaleDim %ld",
         yDimNum, scaleDimNum),
         return ge::GRAPH_FAILED);
     outputInfo_.outputDim2 = yShape->GetStorageShape().GetDim(yDimNum - 1);
