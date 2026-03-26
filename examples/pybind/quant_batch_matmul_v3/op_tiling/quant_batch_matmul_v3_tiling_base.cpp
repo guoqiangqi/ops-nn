@@ -120,12 +120,12 @@ std::cout << "Base Function: " << __func__ << std::endl;
     OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "Set PlatformInfoFortiling fail");
     if (inputParams_.initFlag) {
         OP_LOGD(inputParams_.opName, "No need to get shape and attrs from tiling context again");
-        return ge::GRAPH_SUCCESS;
+        return true;
     }
 
     // inputParams_.opName = context_->GetNodeName();
     // OPS_LOG_D(inputParams_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
-    // OP_TILING_CHECK(CheckContext() != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid context."),
+    // OP_TILING_CHECK(CheckContext() != true, CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid context."),
     //                 return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(!AnalyzeAttrs() || !AnalyzeDtype() || !AnalyzeInputs(),
@@ -139,7 +139,7 @@ std::cout << "Base Function: " << __func__ << std::endl;
     //         transB_str, hasBias_str);
 
     inputParams_.initFlag = true;
-    return ge::GRAPH_SUCCESS;
+    return true;
 }
 
 bool QuantBatchMatmulV3TilingBase::AnalyzeAttrs()
@@ -423,12 +423,12 @@ bool QuantBatchMatmulV3TilingBase::SetQuantMode(const std::vector<int64_t>& scal
 {
 std::cout << "Base Function: " << __func__ << std::endl;
 std::cout << "Base Function 1" << std::endl;
-//     if (!compileInfo_.supportL12BtBf16) {
-// std::cout << "Base Function 1.1" << std::endl;
-//         inputParams_.isPerTensor = scaleShape[0] == 1;
-// std::cout << "Base Function 1.2" << std::endl;
-//         return true;
-//     }
+    if (!compileInfo_.supportL12BtBf16) {
+std::cout << "Base Function 1.1" << std::endl;
+        inputParams_.isPerTensor = scaleShape[0] == 1;
+std::cout << "Base Function 1.2" << std::endl;
+        return true;
+    }
 std::cout << "Base Function 2" << std::endl;
     BasicQuantMode x1QuantMode = BasicQuantMode::DEFAULT;
     BasicQuantMode x2QuantMode = BasicQuantMode::DEFAULT;
@@ -454,7 +454,7 @@ std::cout << "Base Function 3" << std::endl;
                               QuantModeToString(x1QuantMode).c_str(), QuantModeToString(x2QuantMode).c_str()),
         return false);
 std::cout << "Base Function 4" << std::endl;
-    return true;
+    
 }
 
 // Notice: 修改此函数可能会影响mc2功能，使用isTilingOut_变量判断是否为mc2场景

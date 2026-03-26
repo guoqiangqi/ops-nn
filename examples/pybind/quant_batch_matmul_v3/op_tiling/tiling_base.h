@@ -79,7 +79,7 @@ public:
         int64_t m = 1024;
         int64_t k = 1536;
         int64_t n = 768;
-        PureTensor x1 = {{m, n}, ge::DT_INT8, false};
+        PureTensor x1 = {{m, k}, ge::DT_INT8, false};
         PureTensor x2 = {{k, n}, ge::DT_INT8, false};
         PureTensor scale = {{n}, ge::DT_UINT64, false};
         PureTensor offset = {{n}, ge::DT_FLOAT, false};
