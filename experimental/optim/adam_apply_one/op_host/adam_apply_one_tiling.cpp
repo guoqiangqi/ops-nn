@@ -61,7 +61,7 @@ static ge::graphStatus checkShape(gert::TilingContext* context){
     auto firstShape = first->GetStorageShape();
 
     // check input shape
-    for(int i = 1; i < context->GetInputNum(); i++){
+    for(int i = 1; i < 10; i++){
         auto input = context->GetInputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, input);
         OP_CHECK_IF(
@@ -69,7 +69,7 @@ static ge::graphStatus checkShape(gert::TilingContext* context){
             OP_LOGE(context, "AdamApplyOne: input shape should equal"), return ge::GRAPH_FAILED);
     }
 
-    for(int i = 0; i < context->GetOutputNum(); i++){
+    for(int i = 0; i < 4; i++){
         auto output = context->GetOutputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, output);
         OP_CHECK_IF(
