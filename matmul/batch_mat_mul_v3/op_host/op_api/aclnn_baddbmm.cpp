@@ -192,7 +192,7 @@ static aclnnStatus CheckInputParams(
     CHECK_RET(CheckFormat(batch1, batch2, out), ACLNN_ERR_PARAM_INVALID);
 
     // 6. 检查cubeMathType是否支持
- 	CHECK_RET(CheckCubeMathTypeForAddMm(batch1, batch2, self, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+ 	CHECK_RET(CheckCubeMathTypeForAddMm(batch1, batch2, self, cubeMathType), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
