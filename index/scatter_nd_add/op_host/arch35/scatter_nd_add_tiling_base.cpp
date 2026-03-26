@@ -551,7 +551,7 @@ void ScatterNdAddSimtTiling::DoOpTilingSimdSplitIndices()
         afterAxisFactor_ = Ops::Base::FloorAlign(afterAxisFactor_, alignNum);
     } else if (afterAxis_ > 4096) { //TODO: 临时测试，需要做单独切分
         afterAxisFactor_ = Ops::Base::CeilAlign(afterAxis_, alignNum);
-        indicesFactor_ = (halfUbSize - updateAlignSize) + indicesAlignSize;
+        indicesFactor_ = (halfUbSize - updateAlignSize) / indicesAlignSize;
         int64_t restSize = static_cast<int64_t>(-1);
         while (restSize <= 0) {
             int64_t occupy = Ops::Base::CeilAlign(indicesFactor_ * rankSize_ * indicesTypeSize_, ubBlock) +
@@ -819,6 +819,7 @@ std::string ScatterNdAddSimtTiling::TilingDataToString()
 
 void ScatterNdAddSimtTiling::DumpTilingInfo()
 {
+    printf("tiling data result is :%s\n", TilingDataToString().c_str());
     OP_LOGI(context_->GetNodeName(), "Tiling info is: %s", TilingDataToString().c_str());
 }
 

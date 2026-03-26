@@ -738,7 +738,7 @@ public:
     }
 
     __aicore__ inline void SingleColAdd(LocalTensor<T> updateSumLocal, int64_t colLen) {
-        LocalTensor<T> updatesLocal = this->dataQueue_.DeQue<T>();
+        LocalTensor<T> updatesLocal = dataQueue_.DeQue<T>();
         __local_mem__ selRegType* updatesAddr = (__local_mem__ selRegType*)updatesLocal.GetPhyAddr();
         __local_mem__ selRegType* updateSumAddr = (__local_mem__ selRegType*)updateSumLocal.GetPhyAddr();
         uint32_t vfLen = platform::GetVRegSize() / sizeof(selRegType);
@@ -756,10 +756,24 @@ public:
                 maskReg = AscendC::MicroAPI::UpdateMask<selRegType>(maskLen);
                 AscendC::MicroAPI::DataCopy(sumReg, updateSumAddr + j * vfLen);
                 AscendC::MicroAPI::DataCopy(updateReg, updatesAddr + j * vfLen);
-                AscendC::MicroAPI::Add(sumReg, sumReg, updateReg, maskReg)
+                AscendC::MicroAPI::Add(sumReg, sumReg, updateReg, maskReg);
                 auto updateSumAddrOfst = updateSumAddr + j * vfLen;
                 AscendC::MicroAPI::DataCopy(updateSumAddrOfst, sumReg, maskReg);
             }
+        }
+        dataQueue_.FreeTensor(updatesLocal);
+    }
+
+    __aicore__ inline void CopyOutSingleCol(LocalTensor<T> outLocal, int64_t outOffset, int64_t colLen)
+    {
+        if constexpr (IsSameType<T, bool>::value) {
+            SetAtomicMax<int8_t>();
+            CopyOut<bool>(yGm_[outOffset], outLocal, colLen);
+            SetAtomicNone();
+        } else {
+            SetAtomicAdd<T>();
+            CopyOut<T>(yGm_[outOffset], outLocal, colLen);
+            SetAtomicNone();
         }
     }
 
@@ -772,6 +786,59 @@ public:
         DataCopyPadExtParams<T> updatePadParams = {false, 0, 0, 0};
         DataCopyPad(updatesLocal, updatesGm_[updatesOffset], copyParams, updatePadParams);
         dataQueue_.EnQue(updatesLocal);
+    }
+
+    __aicore__ inline void ComputeSortInOutSingleCol(
+        int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen)
+    {
+        //TODO: rowIdx 改为indicesOffset， splitAfter和SplitBefore通用 colIdx 同理
+        int64_t indicesOffset = GetBlockIdx() * eachCoreIndexCount_ + rowIdx * indicesFactor_;
+        event_t eventIdMte2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
+        WaitFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
+
+        event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventIdVToS);
+        WaitFlag<HardEvent::V_S>(eventIdVToS);
+
+        LocalTensor<int32_t> uniqueIdCountLocal = uniqueIdCountQue_.DeQue<int32_t>();
+        LocalTensor<uint32_t> updatesOriginIdexLocal = updatesOriginIdexQue_.DeQue<uint32_t>();
+        LocalTensor<U> ofstLocal = updateSumIdxQue_.DeQue<U>();
+        int64_t updatesOffset = indicesOffset * afterAxis_ + colIdx * afterAxisFactor_;
+        int32_t idLocation = 0;
+        for (int32_t i = 0; i < uniqueIdNum_; i++) {
+            LocalTensor<T> updateSumLocal = updateSumQue_.AllocTensor<T>();
+            AscendC::Duplicate<T>(updateSumLocal, 0, colLen);
+            int32_t idRepeatTimes = uniqueIdCountLocal(i);
+            for (int32_t k = 0; k < idRepeatTimes; k++) {
+                // 兼容splitAfter
+                int64_t curOffset = updatesOffset + updatesOriginIdexLocal(idLocation) * afterAxis_;
+                CopyInUpdates(updatesOffset, 1, colLen);
+                SingleColAdd(updateSumLocal, colLen);
+                idLocation += 1;
+            }
+            updateSumQue_.EnQue(updateSumLocal);
+            int64_t outOffset = ofstLocal(i) * afterAxis_  + colIdx * afterAxisFactor_;
+            LocalTensor<T> outLocal = updateSumQue_.DeQue<T>();
+            CopyOutSingleCol(outLocal, outOffset, colLen);
+            updateSumQue_.FreeTensor(outLocal);
+        }
+        updatesOriginIdexQue_.EnQue(updatesOriginIdexLocal);
+        uniqueIdCountQue_.EnQue(uniqueIdCountLocal);
+        updateSumIdxQue_.EnQue(ofstLocal);
+    }
+
+    __aicore__ inline void CopyInAndOutSingleCol(LocalTensor<U> outOffsetLocal, int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen)
+    {
+        for (int32_t i = 0; i < rowLen; i++) {
+            int64_t indicesOfset = rowIdx * indicesFactor_ + i;
+            int64_t updatesOffset = indicesOfset * afterAxis_ + colIdx * afterAxisFactor_;
+            CopyInUpdates(updatesOffset, 1, colLen);
+            LocalTensor<T> dataLocal = dataQueue_.DeQue<T>();
+            int64_t outOffset = outOffsetLocal(i) * afterAxis_ + colIdx * afterAxisFactor_;
+            CopyOutSingleCol(dataLocal, outOffset, colLen);
+            dataQueue_.FreeTensor(dataLocal);
+        }
     }
 
     __aicore__ inline void CopyUpdatesInSplitIndices(

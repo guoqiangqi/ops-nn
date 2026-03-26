@@ -34,11 +34,6 @@ public:
     __aicore__ inline void ProcessSplitAfter();
     __aicore__ inline void ProcessSplitIndices();
     __aicore__ inline void ProcessSplitIndicesSingleCol();
-    __aicore__ inline void CopyInAndOutSingleCol(
-        LocalTensor<U> outOffsetLocal, int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen);
-    __aicore__ inline void ComputeSortInOutSingleCol(
-    int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen);
-    __aicore__ inline void CopyOutSingleCol(LocalTensor<T> outLocal, int64_t outOffset, int64_t colLen);
     __aicore__ inline void Process();
 
 private:
@@ -179,74 +174,6 @@ __aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::ProcessSplitInd
     }
 }
 
-template <typename T, typename U, typename CAST_T, uint32_t castType>
-__aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::CopyOutSingleCol(LocalTensor<T> outLocal, int64_t outOffset, int64_t colLen)
-{
-    if constexpr (IsSameType<T, bool>::value) {
-        SetAtomicMax<int8_t>();
-        CopyOut<bool>(yGm_[outOfset], outLocal, colLen);
-        SetAtomicNone();
-    } else {
-        SetAtomicAdd<T>();
-        CopyOut<T>(yGm_[outOfset], outLocal, colLen);
-        SetAtomicNone();
-    }
-}
-
-template <typename T, typename U, typename CAST_T, uint32_t castType>
-__aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::ComputeSortInOutSingleCol(
-    int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen)
-{
-    //TODO: rowIdx 改为indicesOffset， splitAfter和SplitBefore通用 colIdx 同理
-    int64_t indicesOffset = GetBlockIdx() * eachCoreIndexCount_ + rowIdx * indicesFactor_;
-    event_t eventIdMte2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-    SetFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
-    WaitFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
-
-    event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-    SetFlag<HardEvent::V_S>(eventIdVToS);
-    WaitFlag<HardEvent::V_S>(eventIdVToS);
-
-    LocalTensor<int32_t> uniqueIdCountLocal = uniqueIdCountQue_.DeQue<int32_t>();
-    LocalTensor<uint32_t> updatesOriginIdexLocal = updatesOriginIdexQue_.DeQue<uint32_t>();
-    LocalTensor<U> ofstLocal = updateSumIdxQue_.DeQue<U>();
-    int64_t updatesOffset = indicesOffset * tilingData_.afterAxis + colIdx * afterAxisFactor_;
-    int32_t idLocation = 0;
-    for (int32_t i = 0; i < uniqueIdNum_; i++) {
-        LocalTensor<T> updateSumLocal = updateSumQue_.AllocTensor<T>();
-        AscendC::Duplicate<T>(updateSumLocal, 0, colLen);
-        int32_t idRepeatTimes = uniqueIdCountLocal(i);
-        for (int32_t k = 0; k < idRepeatTimes; k++) {
-            // 兼容splitAfter
-            int64_t curOffset = updatesOffset + updatesOriginIdexLocal(idLocation) * tilingData_.afterAxis;
-            CopyInUpdates(updatesOffset, 1, colLen);
-            SingleColAdd(updateSumLocal, colLen);
-            idLocation += 1;
-        }
-        updateSumQue_.EnQue(updateSumLocal);
-        int64_t outOffset = ofstLocal(i) * afterAxis_  + colIdx * afterAxisFactor_;
-        LocalTensor<T> outLocal = updateSumQue_.DeQue();
-        CopyOutSingleCol(outLocal, outOffset, colLen);
-        updateSumQue_.FreeTensor(outLocal);
-    }
-    updatesOriginIdexQue_.EnQue(updatesOriginIdexLocal);
-    uniqueIdCountQue_.EnQue(uniqueIdCountLocal);
-    updateSumIdxQue_.EnQue(ofstLocal);
-}
-
-template <typename T, typename U, typename CAST_T, uint32_t castType>
-__aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::CopyInAndOutSingleCol(LocalTensor<U> outOffsetLocal, int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen)
-{
-    for (int32_t i = 0; i < rowLen; i++) {
-        int64_t indicesOfset = rowIdx * indicesFactor_ + i;
-        int64_t updateOffset = indicesOfset * afterAxis_ + colIdx * afterAxisFactor_;
-        CopyInUpdates(updatesOffset, 1, colLen);
-        LocalTensor<T> dataLocal = dataQueue_.Deque();
-        int64_t outOffset = outOffsetLocal(i) * afterAxis_ + colIdx * afterAxisFactor_;
-        CopyOutSingleCol(dataLocal, outOffset, colLen);
-        dataQueue_.FreeTensor(dataLocal);
-    }
-}
 
 template <typename T, typename U, typename CAST_T, uint32_t castType>
 __aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::ProcessSplitIndicesSingleCol()
@@ -261,6 +188,9 @@ __aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::ProcessSplitInd
     int64_t rowLoopNum = ops::CeilDiv(curCoreIndexCount_, tilingData_.indicesFactor);
     int64_t rowMainDataLen = tilingData_.indicesFactor;
     int64_t rowTailDataLen = curCoreIndexCount_ - tilingData_.indicesFactor * (rowLoopNum - 1);
+    if constexpr (IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value || IsSameType<T, bool>::value) {
+        return;
+    }
 
     for (int64_t rowIdx = 0; rowIdx < rowLoopNum; rowIdx++) {
         int64_t rowDataLen = (rowIdx == rowLoopNum - 1) ? rowTailDataLen : rowMainDataLen;
@@ -270,7 +200,7 @@ __aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::ProcessSplitInd
             this->SortIndices(outOfstLocal, rowDataLen);
             for (int64_t colIdx = 0; colIdx < colLoopNum; colIdx++) {
                 int64_t colLen = (colIdx == colLoopNum - 1) ? colTailDataLen : colMainDataLen;
-                ComputeSortInOutSingleCol(rowIdx, colIdx, rowLen, colLen);
+                this->ComputeSortInOutSingleCol(rowIdx, colIdx, rowDataLen, colLen);
             }
             LocalTensor<int32_t> uniqueIdCountLocal = this->uniqueIdCountQue_.template DeQue<int32_t>();
             LocalTensor<uint32_t> updatesOriginIdexLocal = this->updatesOriginIdexQue_.template DeQue<uint32_t>();
@@ -281,7 +211,7 @@ __aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::ProcessSplitInd
         } else {
             for (int64_t colIdx = 0; colIdx < colLoopNum; colIdx++) {
                 int64_t colDataLen = (colIdx == colLoopNum - 1) ? colTailDataLen : colMainDataLen;
-                CopyInAndOutSingleCol(outOfstLocal, rowIdx, colIdx, rowLen, colLen)
+                this->CopyInAndOutSingleCol(outOfstLocal, rowIdx, colIdx, rowDataLen, colDataLen);
             }
         }
     }
