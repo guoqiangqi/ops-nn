@@ -30,13 +30,6 @@ execute_process(
 set(TORCH_NPU_INCLUDE_DIRS ${TORCH_NPU_PATH}/include)
 set(TORCH_NPU_LIBRARIES ${TORCH_NPU_PATH}/lib)
 
-execute_process(
-    COMMAND ${Python3_EXECUTABLE} -c "import pybind11; print(pybind11.get_cmake_dir())"
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    OUTPUT_VARIABLE PYBIND11_CMAKE_PREFIX_PATH
-)
-find_package(pybind11 REQUIRED HINTS ${PYBIND11_CMAKE_PREFIX_PATH})
-
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -49,7 +42,7 @@ set_source_files_properties(
     PROPERTIES LANGUAGE ASC
 )
 
-pybind11_add_module(ascendc_ops SHARED
+add_library(ascendc_ops SHARED
     # tiling/quant_batch_matmul_v3_tiling_base.asc
     # tiling/a.asc
     # /mnt/workspace/gitCode/cann/ops-nn/matmul/common/op_host/op_tiling/hash.cpp
@@ -74,6 +67,7 @@ target_include_directories(ascendc_ops PRIVATE
 
 target_link_libraries(ascendc_ops PRIVATE
     torch_npu
+    Python3::Python
     tiling_api
     register
     platform

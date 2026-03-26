@@ -9,7 +9,6 @@
 */
 
 
-#include <pybind11/pybind11.h>
 #include <torch/extension.h>
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "kernel_operator.h"
@@ -121,8 +120,12 @@ at::Tensor ascendc_qbmmv3(const at::Tensor& x1, const at::Tensor& x2, const at::
 }
 } // namespace ascendc_ops
 
-PYBIND11_MODULE(ascendc_ops, m)
+TORCH_LIBRARY(ascendc_ops, m)
 {
-    m.doc() = "qbmmv3_custom pybind11 interfaces";
-    m.def("ascendc_qbmmv3", &ascendc_ops::ascendc_qbmmv3, "");
+    m.def("ascendc_qbmmv3(Tensor x1, Tensor x2, Tensor bias, Tensor scale_uint64) -> Tensor");
+}
+
+TORCH_LIBRARY_IMPL(ascendc_ops, PrivateUse1, m)
+{
+    m.impl("ascendc_qbmmv3", TORCH_FN(ascendc_ops::ascendc_qbmmv3));
 }

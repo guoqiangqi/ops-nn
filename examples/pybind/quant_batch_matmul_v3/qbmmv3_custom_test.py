@@ -19,8 +19,7 @@ import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from assets.test import golden_ttk
 
-sys.path.append(os.getcwd())
-import ascendc_ops
+torch.ops.load_library("libascendc_ops.so")
 
 def get_quant_pre(scale, offset):
     # convert float32 to uint32
@@ -63,7 +62,7 @@ class TestCustomQbmmv3(TestCase):
 
         for i in range(n):
             scale_uint64[i] = get_quant_pre(scale[i], offset[i])
-        output = ascendc_ops.ascendc_qbmmv3(
+        output = torch.ops.ascendc_ops.ascendc_qbmmv3(
             x1.npu(),
             x2.npu(),
             bias.npu(),
