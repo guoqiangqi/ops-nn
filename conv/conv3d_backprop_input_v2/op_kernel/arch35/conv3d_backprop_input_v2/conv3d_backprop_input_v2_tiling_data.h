@@ -85,6 +85,8 @@ struct TConv3DInputV2Tiling {
     uint64_t singleCoreBatch = 1;
     uint64_t singleCoreM = 1;
     uint64_t enRelu = 0;
+    uint64_t kSegment = 0;
+    bool enableSplitK = false;
 };
 
 struct Conv3DBackpropInputV2Params {
