@@ -283,7 +283,7 @@ public:
             int64_t outOfset = rowOfset + GetBlockIdx() * eachCoreAfterAxisCount_ + colIdx * afterAxisFactor_;
             int64_t indicesValue = outOfstLocal(i);
  	        if (indicesValue >= 0 && indicesValue < varInAxis_) {
- 	            CopyOut<T>(yGm_[outOfset], dataLocal[i * colLenAlignSize], colLen);
+ 	          CopyOut<T>(yGm_[outOfset], dataLocal[i * colLenAlignSize], colLen);
  	        }
         }
         dataQueue_.FreeTensor(dataLocal);
@@ -309,7 +309,7 @@ public:
             outOfset += GetBlockIdx() * eachCoreAfterAxisCount_ + colIdx * afterAxisFactor_;
             int64_t indicesValue = shiftSortLocal(uniqueIdx);
  	        if (indicesValue >= 0 && indicesValue < varInAxis_) {
- 	            CopyOut<T>(yGm_[outOfset], dataLocal[inOfset], colLen);
+ 	          CopyOut<T>(yGm_[outOfset], dataLocal[inOfset], colLen);
  	        }
         }
 

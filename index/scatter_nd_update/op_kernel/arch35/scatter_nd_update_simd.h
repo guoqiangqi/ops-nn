@@ -169,7 +169,7 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U>::CopyOutSplitIndices(
         int64_t outOfset = rowOfset + colIdx * tilingData_.afterAxisFactor;
         int64_t indicesValue = outOfstLocal(i);
  	    if (indicesValue >= 0 && indicesValue < varInAxis) {
- 	        this->template CopyOut<T>(yGm_[outOfset], dataLocal[i * colLenAlignSize], colLen);
+ 	      this->template CopyOut<T>(yGm_[outOfset], dataLocal[i * colLenAlignSize], colLen);
  	    }
     }
     this->dataQueue_.FreeTensor(dataLocal);
