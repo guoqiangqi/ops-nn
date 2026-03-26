@@ -47,8 +47,8 @@ int InitAcl(int32_t deviceId, aclrtStream *stream)
 }
 
 int CreateAclTensor(
-    const void *hostData, size_t dataBytes, const std::vector<int64_t> &shape, aclDataType dataType, void **deviceAddr,
-    aclTensor **tensor)
+    const void *hostData, size_t dataBytes, const std::vector<int64_t> &shape, aclDataType dataType, aclFormat format,
+    void **deviceAddr, aclTensor **tensor)
 {
     auto ret = aclrtMalloc(deviceAddr, dataBytes, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
@@ -62,7 +62,7 @@ int CreateAclTensor(
     }
 
     *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, ACL_FORMAT_ND, shape.data(), shape.size(), *deviceAddr);
+        shape.data(), shape.size(), dataType, strides.data(), 0, format, shape.data(), shape.size(), *deviceAddr);
     CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return ACL_ERROR_FAILURE);
     return ACL_SUCCESS;
 }
@@ -101,12 +101,11 @@ int main()
     auto ret = InitAcl(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("InitAcl failed. ERROR: %d\n", ret); return ret);
 
-    std::vector<int64_t> xShape = {2, 2, 2, 2};
+    // relu_v3 infer-shape requires last dim divisible by 8.
+    std::vector<int64_t> xShape = {1, 1, 1, 8};
     int64_t elemCount = GetShapeSize(xShape);
 
-    std::vector<float> xHost{
-        -1.0f, 2.0f, -3.0f, 4.0f, 5.0f, -6.0f, 7.0f, -8.0f,
-        9.0f, -10.0f, 11.0f, -12.0f, 13.0f, -14.0f, 15.0f, -16.0f};
+    std::vector<float> xHost{-1.0f, 2.0f, -3.0f, 4.0f, 5.0f, -6.0f, 7.0f, -8.0f};
     std::vector<float> yHost(static_cast<size_t>(elemCount), 0.0f);
     size_t maskBytes = static_cast<size_t>((elemCount + 7) / 8);
     std::vector<uint8_t> maskHost(maskBytes, 0);
@@ -119,12 +118,12 @@ int main()
     void *maskDeviceAddr = nullptr;
 
     ret = CreateAclTensor(
-        xHost.data(), xHost.size() * sizeof(float), xShape, ACL_FLOAT, &xDeviceAddr, &x);
+        xHost.data(), xHost.size() * sizeof(float), xShape, ACL_FLOAT, ACL_FORMAT_NC1HWC0, &xDeviceAddr, &x);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(
-        yHost.data(), yHost.size() * sizeof(float), xShape, ACL_FLOAT, &yDeviceAddr, &yOut);
+        yHost.data(), yHost.size() * sizeof(float), xShape, ACL_FLOAT, ACL_FORMAT_NC1HWC0, &yDeviceAddr, &yOut);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(maskHost.data(), maskBytes, xShape, ACL_UINT1, &maskDeviceAddr, &maskOut);
+    ret = CreateAclTensor(maskHost.data(), maskBytes, xShape, ACL_UINT1, ACL_FORMAT_ND, &maskDeviceAddr, &maskOut);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     uint64_t workspaceSize = 0;
