@@ -402,36 +402,50 @@ static DimsInfo CalculateDimsInfo(const aclTensor* data, const aclTensor* indice
     auto dataDimNum = data->GetViewShape().GetDimNum();
     
     if (axis == 0) {
-        CalculateDimsForFirstAxis(data, indices, dims);
+        CalculateDimsForFirstAxis(data, indices, dims); // [M, N]
     } else if (axis == dataDimNum - 1) {
-        CalculateDimsForLastAxis(data, indices, axis, dims);
+        CalculateDimsForLastAxis(data, indices, axis, dims); // [M, N]
     } else {
-        CalculateDimsForMiddleAxis(data, indices, axis, dims);
+        CalculateDimsForMiddleAxis(data, indices, axis, dims); // [batch, M, N]
     }
     
     return dims;
 }
 
 static bool CheckLastAxisPerformance(const DimsInfo& dims) {
-    if (!(dims.dataN < 40000 && dims.indicesM >= 10)) {
-        OP_LOGD("ScatterElementsV2 No Transpose when axis = dataDimNum - 1 not support M > 40000 or N < 10.");
+    if (!(dims.dataN < 40000 && dims.indicesM >= 48)) { // 任务数多于48，且尾轴不太大（为bool类型拦截的）
+        OP_LOGD("ScatterElementsV2 No Transpose when axis = dataDimNum - 1 only support data.N < 40000 && indices.M >= 48.");
         return false;
     }
     return true;
 }
 
 static bool CheckFirstAxisPerformance(const DimsInfo& dims) {
-    if (!(dims.dataM < 40000 && dims.indicesN >= 48 && dims.indicesM >= dims.dataM / 256)) {
-        OP_LOGD("ScatterElementsV2 No Transpose when realDim = 0, only support N > 48.");
+    if (!(dims.dataM < 40000 && dims.indicesN >= 256)) { // 任务数大于256，且头轴不太大
+        OP_LOGD("ScatterElementsV2 No Transpose when axis = 0 only support data.M < 40000 && indices.N >= 256.");
         return false;
     }
+    uint64_t dataNums = dims.dataM * dims.dataN + dims.indicesM * dims.indicesN * 2;
+    if (!((dims.indicesM == 1 && dims.indicesN >= 100000) || (dataNums > 30000000))) { // 只有一个索引且任务数够多，或者输入大于100M，可通过。
+        OP_LOGD("ScatterElementsV2 No Transpose when axis = 0 only support indices.M == 1 && indices.N >= 100000 || data.N * data.M + indices.N * indices.M * 2 > 30000000.");
+        return false;
+    }
+
     return true;
 }
 
 static bool CheckMiddleAxisPerformance(const DimsInfo& dims) {
-    if (!(dims.batchSize <= 5 && dims.dataM * dims.dataN > 32 * 32 && dims.indicesM >= dims.dataM / 2 && dims.indicesN > 48
-          && dims.dataM < 40000)) {
-        OP_LOGD("ScatterElementsV2 No Transpose when axis in mid not support data.M * data.N > 32 * 32 && indices.M > data.M / 2 && indices.N > 48.");
+    if (!(dims.dataM * dims.dataN >= 16384 && dims.indicesN >= 48 && dims.dataM < 40000)) {
+        OP_LOGD("ScatterElementsV2 No Transpose when axis in mid only support data.M * data.N >= 16384 && indices.N >= 48 && data.M < 40000.");
+        return false;
+    }
+    uint64_t dataNums = dims.batchSize * dims.dataM * dims.dataN + dims.batchSize * dims.indicesM * dims.indicesN * 2;
+    if (!(dataNums > 30000000)) { // 输入大于100M，可通过。
+        OP_LOGD("ScatterElementsV2 No Transpose when axis in mid only support batchSize * (data.N * data.M + indices.N * indices.M * 2) > 30000000.");
+        return false;
+    }
+    if (!(dims.indicesM >= dims.dataM / 256)) { // 索引量至少要是data的 1/256。否则是transpose占耗时大头
+        OP_LOGD("ScatterElementsV2 No Transpose when axis in mid only support indices.M >= data.M / 256.");
         return false;
     }
     return true;
@@ -537,9 +551,6 @@ static bool NoTransposeShapeCheck(const aclTensor* data, const aclTensor* indice
     if (updatesShape.GetDimNum() == 0) {
         OP_LOGD("ScatterElementsV2 updates is scalar Tensor.");
         updatesShape = indicesShape;
-        if (data->GetDataType() == op::DataType::DT_BF16) {
-            return false;
-        }
     }
     
     if (dataDimNum > AXIS_LIMIT || (dataDimNum != indicesShape.GetDimNum()) || dataDimNum != updatesShape.GetDimNum()) {
@@ -605,14 +616,11 @@ static bool BaseCheck(const aclTensor* data, const aclTensor* indices, const acl
         OP_LOGD("ScatterElementsV2 No Transpose not support add reduction for int8 uint8 bool.");
         return false;
     }
-
     return true;
 }
 
 bool SupportNoTranspose(const aclTensor* data, const aclTensor* indices, const aclTensor* updates,
                         int64_t axis, const std::string& reduction) {
-    return true;
-    
     if (!BaseCheck(data, indices, updates, reduction)) {
         return false;
     }
