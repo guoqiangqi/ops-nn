@@ -130,7 +130,7 @@ public:
                        ge::DT_FLOAT4_E2M1,   ge::DT_FLOAT4_E2M1,
                        ge::DT_FLOAT4_E2M1,   ge::DT_FLOAT4_E2M1,
                        ge::DT_FLOAT4_E2M1,   ge::DT_FLOAT4_E2M1,
-                       ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E2M1})
+                       ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT4_E2M1, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND,              ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                      ge::FORMAT_ND,              ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND, ge::FORMAT_ND,
                      ge::FORMAT_ND,              ge::FORMAT_ND,
@@ -157,7 +157,7 @@ public:
                      ge::FORMAT_FRACTAL_NZ,      ge::FORMAT_FRACTAL_NZ,
                      ge::FORMAT_FRACTAL_NZ,      ge::FORMAT_FRACTAL_NZ,
                      ge::FORMAT_FRACTAL_NZ_C0_4, ge::FORMAT_FRACTAL_NZ_C0_4, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ,
-                     ge::FORMAT_ND,              ge::FORMAT_FRACTAL_NZ})
+                     ge::FORMAT_ND,              ge::FORMAT_FRACTAL_NZ_C0_4})
             .UnknownShapeFormat({ge::FORMAT_ND,              ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                  ge::FORMAT_ND,              ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                  ge::FORMAT_ND,              ge::FORMAT_ND,
@@ -184,7 +184,7 @@ public:
                                  ge::FORMAT_FRACTAL_NZ,      ge::FORMAT_FRACTAL_NZ,
                                  ge::FORMAT_FRACTAL_NZ,      ge::FORMAT_FRACTAL_NZ,
                                  ge::FORMAT_FRACTAL_NZ_C0_4, ge::FORMAT_FRACTAL_NZ_C0_4, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ,
-                                 ge::FORMAT_ND,              ge::FORMAT_FRACTAL_NZ});
+                                 ge::FORMAT_ND,              ge::FORMAT_FRACTAL_NZ_C0_4});
         this->Input("bias")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
