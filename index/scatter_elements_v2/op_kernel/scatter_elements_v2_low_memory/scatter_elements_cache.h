@@ -442,22 +442,24 @@ private:
         constexpr uint64_t aggRowNums = BLOCK_SIZE;
         uint32_t aggTimes = rowNums / aggRowNums;
         for (uint32_t i = 0; i < aggTimes; i++) {
-            uint64_t indicesStart = i * aggRowNums * this->indicesDim1;
-            this->AggregateIndices(indicesStart, aggRowNums);
+            PRINTF("aggTimes %d:\n", i);
+            // uint64_t indicesStart = i * aggRowNums * this->indicesDim1;
+            // this->AggregateIndices(indicesStart, aggRowNums);
             
-            if constexpr (!IsScalar) {
-                if (this->indicesDim1 != this->updatesDim1) {
-                    uint64_t updatesStart = i * aggRowNums * updatesStride;
-                    Gather(this->updatesLocalTensor[updatesStart], this->updatesLocalTensor[updatesStart], this->aggUpdatesOffset, 0, aggRowNums * this->indicesDim1);
-                    PIPE_V_S();
-                }
-            }
-            this->DoScatterElementsOneByOne(indicesStart, aggRowNums * this->indicesDim1,
-                                            i * aggRowNums * updatesStride, (xStartRow + i * aggRowNums) * this->xDim1);
+            // if constexpr (!IsScalar) {
+            //     if (this->indicesDim1 != this->updatesDim1) {
+            //         uint64_t updatesStart = i * aggRowNums * updatesStride;
+            //         Gather(this->updatesLocalTensor[updatesStart], this->updatesLocalTensor[updatesStart], this->aggUpdatesOffset, 0, aggRowNums * this->indicesDim1);
+            //         PIPE_V_S();
+            //     }
+            // }
+            // this->DoScatterElementsOneByOne(indicesStart, aggRowNums * this->indicesDim1,
+            //                                 i * aggRowNums * updatesStride, (xStartRow + i * aggRowNums) * this->xDim1);
         }
         
         uint32_t aggLeft = rowNums % aggRowNums;
         for (uint64_t i = 0; i < aggLeft; i++) {
+            PRINTF("aggLeft %d:\n", i);
             this->DoScatterElementsOneByOne((aggTimes * aggRowNums + i) * this->indicesDim1, this->indicesDim1,
                                             (aggTimes * aggRowNums + i) * updatesStride, (xStartRow + aggTimes * aggRowNums + i) * this->xDim1);
         }
@@ -475,7 +477,7 @@ private:
             if constexpr (std::is_same<T, float>::value || std::is_same<T, int32_t>::value ||
                           std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value) {
                 if (this->indicesDim1 <= BLOCK_SIZE) {
-                    // this->ProcessAggRows(rowNums, xStartRow, this->updatesDim1);
+                    this->ProcessAggRows(rowNums, xStartRow, this->updatesDim1);
                     return;
                 }
             }
