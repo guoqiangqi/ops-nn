@@ -518,9 +518,7 @@ void ScatterNdAddSimtTiling::DoOpTilingSplitIndicesSingleCol()
 
     int64_t alignNum = ALIGN_SIZE / varTypeSize_;
     int64_t halfUbSize = static_cast<int64_t>((ubSize_ - RESERVE_SIZE) / DB_BUFFER);
-    halfUbSize = halfUbSize - MIN_HANDLE_SIZE * FP32_BYTES;//maxScore
-
-    /* split indices分核 */
+    halfUbSize = halfUbSize - MIN_HANDLE_SIZE * FP32_BYTES;
     eachCoreIndexCount_ = Ops::Base::CeilDiv(indicesAxis_, totalCoreNum_);
     usedCoreNumBefore_ = Ops::Base::CeilDiv(indicesAxis_, eachCoreIndexCount_);
     tailCoreIndexCount_ = indicesAxis_ - eachCoreIndexCount_ * (usedCoreNumBefore_ - 1);
@@ -570,9 +568,9 @@ void ScatterNdAddSimtTiling::DoOpTilingSplitIndicesSingleCol()
             --indicesFactor_;
         }
     }
-    /* 每个核分的update相同 */
     updateLoopSize_ = Ops::Base::CeilDiv(afterAxis_, afterAxisFactor_);
     updateTailNum_ = afterAxis_ - (updateLoopSize_ - 1) * afterAxisFactor_;
+    singleCol_ = 1;
 }
 
 void ScatterNdAddSimtTiling::DoOpTilingSimdSplitIndices()

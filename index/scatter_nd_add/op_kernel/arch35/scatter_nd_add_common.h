@@ -108,7 +108,7 @@ public:
     using selRegType = typename std::conditional<IsSameType<T, bool>::value, int8_t, T>::type;
 
     using COMPUTE_TYPE = typename std::conditional<IsSameType<T, bool>::value, int8_t,
-                        typename std::conditional<IsSameType< T, half>::value || IsSameType< T, bfloat16_t>::value, float32_t, T>::type>::type,
+                        typename std::conditional<IsSameType< T, half>::value || IsSameType< T, bfloat16_t>::value, float32_t, T>::type>::type;
 
     __aicore__ inline void InitBaseBuffer(
         TPipe& pipe, uint32_t indicesNumber, GM_ADDR indices, GM_ADDR updates, GM_ADDR y, int64_t singleCol = 0)
@@ -740,7 +740,7 @@ public:
         }
     }
 
-    __aicore__ inline void SingleColAdd(LocalTensor<T> updateSumLocal, int64_t colLen) {
+    __aicore__ inline void SingleColAdd(LocalTensor<COMPUTE_TYPE> updateSumLocal, int64_t colLen) {
         LocalTensor<T> updatesLocal = dataQueue_.DeQue<T>();
         __local_mem__ selRegType* updatesAddr = (__local_mem__ selRegType*)updatesLocal.GetPhyAddr();
         __local_mem__ COMPUTE_TYPE* updateSumAddr = (__local_mem__ COMPUTE_TYPE*)updateSumLocal.GetPhyAddr();
@@ -758,9 +758,9 @@ public:
                 if constexpr(IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value) {
                     ops::LoadOneTensorForDtypeT<T>(updatesAddr + j * vfLen, updateReg, maskReg, 0);
                     AscendC::MicroAPI::DataCopy(sumReg, updateSumAddr + j * vfLen);
-                    AscendC::MicroAPI::Add(sumReg, sumReg, castReg, maskReg);
-                    auto updateSumAddrOfst = i * colLenAlignFp32 + j * vfLen;
-                    ops::StoreOneTensorForDtypeT<float>(updateSumAddr, sumReg, maskReg, updateSumAddrOfst);
+                    AscendC::MicroAPI::Add(sumReg, sumReg, updateReg, maskReg);
+                    auto updateSumAddrOfst = updateSumAddr + j * vfLen;
+                    AscendC::MicroAPI::DataCopy(updateSumAddrOfst, sumReg, maskReg);
                 } else {
                     AscendC::MicroAPI::DataCopy(sumReg, updateSumAddr + j * vfLen);
                     AscendC::MicroAPI::DataCopy(updateReg, updatesAddr + j * vfLen);
@@ -816,8 +816,8 @@ public:
         int64_t updatesOffset = indicesOffset * afterAxis_ + colIdx * afterAxisFactor_;
         int32_t idLocation = 0;
         for (int32_t i = 0; i < uniqueIdNum_; i++) {
-            LocalTensor<T> updateSumLocal = updateSumQue_.AllocTensor<COMPUTE_TYPE>();
-            AscendC::Duplicate<T>(updateSumLocal, 0, colLen);
+            LocalTensor<COMPUTE_TYPE> updateSumLocal = updateSumQue_.AllocTensor<COMPUTE_TYPE>();
+            AscendC::Duplicate<COMPUTE_TYPE>(updateSumLocal, 0, colLen);
             int32_t idRepeatTimes = uniqueIdCountLocal(i);
             for (int32_t k = 0; k < idRepeatTimes; k++) {
                 // 兼容splitAfter
@@ -827,7 +827,7 @@ public:
                 idLocation += 1;
             }
             if constexpr (IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value) {
-                LocalTensor<T> updateSumLocalOrg = updateSumLocal.template ReinterPretCast<T>();
+                LocalTensor<T> updateSumLocalOrg = updateSumLocal.template ReinterpretCast<T>();
                 AscendC::Cast(updateSumLocalOrg, updateSumLocal, RoundMode::CAST_RINT, colLen);
             }
             updateSumQue_.EnQue(updateSumLocal);
