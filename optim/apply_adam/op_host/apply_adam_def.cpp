@@ -10,72 +10,95 @@
 
 /*!
  * \file apply_adam_def.cpp
- * \brief
+ * \brief ApplyAdam operator definition for ascend950
  */
 #include "register/op_def_registry.h"
 
 namespace ops {
 
-class ApplyAdam : public OpDef
-{
+static const std::vector<ge::DataType> dataType = {
+    ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT
+};
+
+static const std::vector<ge::Format> dataFormat = {
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
+};
+
+static const std::vector<ge::Format> paraFormat = {
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
+};
+
+class ApplyAdam : public OpDef {
 public:
     explicit ApplyAdam(const char* name) : OpDef(name)
     {
         this->Input("var")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType(dataType)
+            .Format(dataFormat)
+            .UnknownShapeFormat(dataFormat);
         this->Input("m")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType(dataType)
+            .Format(dataFormat)
+            .UnknownShapeFormat(dataFormat);
         this->Input("v")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType(dataType)
+            .Format(dataFormat)
+            .UnknownShapeFormat(dataFormat);
         this->Input("beta1_power")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType(dataType)
+            .Format(paraFormat)
+            .UnknownShapeFormat(paraFormat);
         this->Input("beta2_power")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType(dataType)
+            .Format(paraFormat)
+            .UnknownShapeFormat(paraFormat);
         this->Input("lr")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType(dataType)
+            .Format(paraFormat)
+            .UnknownShapeFormat(paraFormat);
         this->Input("beta1")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType(dataType)
+            .Format(paraFormat)
+            .UnknownShapeFormat(paraFormat);
         this->Input("beta2")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType(dataType)
+            .Format(paraFormat)
+            .UnknownShapeFormat(paraFormat);
         this->Input("epsilon")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType(dataType)
+            .Format(paraFormat)
+            .UnknownShapeFormat(paraFormat);
         this->Input("grad")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType(dataType)
+            .Format(dataFormat)
+            .UnknownShapeFormat(dataFormat);
+        // Non-D implementation: only var output, m and v are implicitly updated
         this->Output("var")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Attr("use_nesterov").AttrType(OPTIONAL).Bool(false);
-        this->Attr("use_locking").AttrType(OPTIONAL).Bool(false);
+            .DataType(dataType)
+            .Format(dataFormat)
+            .UnknownShapeFormat(dataFormat);
 
-        OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
+        this->Attr("use_locking").AttrType(OPTIONAL).Bool(false);
+        this->Attr("use_nesterov").AttrType(OPTIONAL).Bool(false);
+
+        OpAICoreConfig aicore_config;
+        aicore_config.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "apply_adam_apt")
-            .ExtendCfgInfo("opInterface.value", "apply_adam");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+            .ExtendCfgInfo("opFile.value", "apply_adam_apt");
+        this->AICore().AddConfig("ascend950", aicore_config);
     }
 };
 
