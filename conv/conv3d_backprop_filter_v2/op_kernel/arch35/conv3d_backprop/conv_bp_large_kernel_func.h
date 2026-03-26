@@ -462,6 +462,10 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
                     if (isBL1PingPong) {
                         b1PingPongFlag = (curNKL1Idx + kbStepIdx + 1) & 1;
                     }
+
+                    SetFlag<HardEvent::M_MTE2>(self->ctx.l0aPingPongFlag_ & 1);
+                    WaitFlag<HardEvent::M_MTE2>(self->ctx.l0aPingPongFlag_ & 1);
+                    
                     LoadToB1SplitKernelHW<Intf, typename Intf::SrcT>(
                         self, b1PingPongFlag,
                         out2L1Params, isLoadB1, kbStepIdx, hkIdx, splitWoIdx * splitWo, skipCurrentHiCompute);
