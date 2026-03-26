@@ -41,11 +41,13 @@ bool QuantBatchMatmulV4RegBase::IsCapable()
 
 bool QuantBatchMatmulV4RegBase::CustomCheck() const
 {
-    OP_CHECK_IF(inputParams_.kSize % K_ALIGN_SIZE > 0,
-             VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                             "Invalid params, kSize only support aligned to 64, but kSize is %lu.", inputParams_.kSize),
-             return false);
-
+    OP_CHECK_IF(
+        inputParams_.kSize % K_ALIGN_SIZE > 0 && inputParams_.kSize <= K_ALIGN_SIZE,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName, "Invalid params, kSize must be aligned to 32 and greater than 32, but got %lu.",
+            inputParams_.kSize),
+        return false);
+    
     OP_CHECK_IF((inputParams_.cDtype != ge::DT_BF16) && (inputParams_.cDtype != ge::DT_FLOAT16),
              VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Invalid params, output only support DT_BF16 or DT_FLOAT16."),
              return false);
