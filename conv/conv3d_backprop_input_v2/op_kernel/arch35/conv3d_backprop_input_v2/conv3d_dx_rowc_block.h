@@ -124,7 +124,6 @@ protected:
         } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
             k = static_cast<uint64_t>(this->tiling_->cout);
         }
-        
         // enlarge场景，cout可能无法被group整除，因此需要计算最后一组实际参与计算的k
         this->coutGroupTail_ = k - (this->tiling_->group - 1) * this->singleShapeK_;
 
