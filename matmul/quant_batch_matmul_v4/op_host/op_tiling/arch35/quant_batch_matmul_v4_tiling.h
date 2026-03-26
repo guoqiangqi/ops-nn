@@ -27,7 +27,7 @@
 #include "quant_batch_matmul_v4_basic_block_tiling.h"
 #include "../../../../weight_quant_batch_matmul_v2/op_host/op_tiling/weight_quant_batch_matmul_v2_tiling_tool.h"
 #include "../quant_batch_matmul_v4_compile_info.h"
-#include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_data.h"
+#include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_data_apt.h"
 
 namespace optiling {
 using matmul_tiling::MatrixTraverse;
@@ -93,13 +93,15 @@ constexpr double FREQUENCY_v100 = 1.6;
 constexpr double HBM_BANDWIDTH_V100 = 1.6;
 constexpr double L2_BANDWIDTH_V100 = 5.4;
 
-enum class QuantType : uint32_t {
+enum class QuantType : uint32_t
+{
     NONE = 0,
     PER_TENSOR = 1,
     PER_CHANNEL = 2,
     PER_GROUP = 3,
     MX = 4,
-    PER_TILE = 5
+    PER_TILE = 5,
+    INT4_ASYMMETRICAL = 6
 };
 
 enum class KernelTemplateType : uint32_t {
@@ -288,3 +290,5 @@ protected:
 };
 }  // namespace optiling
 #endif  // QUANT_BATCH_MATMUL_V4_TILING_H
+
+
