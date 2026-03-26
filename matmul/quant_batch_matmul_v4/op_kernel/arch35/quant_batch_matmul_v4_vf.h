@@ -165,7 +165,7 @@
                  (MicroAPI::RegTensor<uint8_t>&)wLoad1,
                  (__local_mem__  uint8_t*)p.weightInBaseAddr1, addrRegWeight);
 
-            CastWeightF4ToF16(wCvt0, wCvt1, wLoad0, wLoad1, maskRegB4);
+             CastWeightF4ToF16<wType, scaleType>(wCvt0, wCvt1, wLoad0, wLoad1, maskRegB4);
 
              MicroAPI::Mul(wMul0, wCvt0, scaleCompute0, maskRegB16);
              MicroAPI::Mul(wMul1, wCvt1, scaleCompute1, maskRegB16);
@@ -223,7 +223,7 @@
                  MicroAPI::DataCopy<uint8_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
                       (MicroAPI::RegTensor<uint8_t>&)weightInReg1, (__local_mem__  uint8_t*)param.weightInBaseAddr1,
                       weightInAddrReg);
-                CastWeightF4ToF16(weightF16Reg0, weightF16Reg1, weightInReg0, weightInReg1, maskRegALL);
+                 CastWeightF4ToF16<wType, scaleType>(weightF16Reg0, weightF16Reg1, weightInReg0, weightInReg1, maskRegALL);
                  MicroAPI::Mul(weightF16Reg0, weightF16Reg0, scaleRegCompute, maskRegALL);
                  MicroAPI::Mul(weightF16Reg1, weightF16Reg1, scaleRegCompute, maskRegALL);
 
