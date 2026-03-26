@@ -102,10 +102,13 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("InitAcl failed. ERROR: %d\n", ret); return ret);
 
     // relu_v3 infer-shape requires last dim divisible by 8.
-    std::vector<int64_t> xShape = {1, 1, 1, 8};
+    // NC1HWC0 path is safer with 5D shape and C0=16.
+    std::vector<int64_t> xShape = {1, 1, 1, 1, 16};
     int64_t elemCount = GetShapeSize(xShape);
 
-    std::vector<float> xHost{-1.0f, 2.0f, -3.0f, 4.0f, 5.0f, -6.0f, 7.0f, -8.0f};
+    std::vector<float> xHost{
+        -1.0f, 2.0f, -3.0f, 4.0f, 5.0f, -6.0f, 7.0f, -8.0f,
+        9.0f, -10.0f, 11.0f, -12.0f, 13.0f, -14.0f, 15.0f, -16.0f};
     std::vector<float> yHost(static_cast<size_t>(elemCount), 0.0f);
     size_t maskBytes = static_cast<size_t>((elemCount + 7) / 8);
     std::vector<uint8_t> maskHost(maskBytes, 0);
