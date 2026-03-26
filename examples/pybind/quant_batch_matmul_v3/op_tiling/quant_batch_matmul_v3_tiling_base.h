@@ -156,7 +156,6 @@ protected:
 
     virtual bool GetUbDequantExtreSpace();
     virtual bool CalcUbTiling();
-    virtual bool CheckContext();
     virtual bool AnalyzeDtype();
     virtual bool AnalyzeAttrs();
     void SetFormat();
