@@ -204,7 +204,7 @@ public:
         }
         SyncAll();
         // 2. gm上一个batch的转置offset复制多份。（至多复制32份）
-        auto batchMax = BLOCK_SIZE / (rows * cols);
+        auto batchMax = (BASE_TILE_SIZE * BASE_TILE_SIZE) / (rows * cols);
         auto copyTimes = batchMax < 32 ? batchMax : 32;
         for (uint32_t i = 0; i < 32; i++) {
             if (i == 0) {

@@ -66,7 +66,7 @@ public:
         SyncAll();
         // 打印offsetGmTensor
         if (GetBlockIdx() == 0) {
-            auto batchs = BASE_TILE_SIZE / (10 * 20);
+            auto batchs = (BASE_TILE_SIZE * BASE_TILE_SIZE) / (10 * 20);
             for (uint32_t batch = 0; batch < batchs; batch++) {
                 PRINTF("batch %d:\n", batch);
                 for (uint32_t i = 0; i < 20; i++) {
