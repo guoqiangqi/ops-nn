@@ -182,6 +182,21 @@ public:
         }
     }
 
+    // __aicore__ inline void ProcessAllBatchTranspose(uint32_t rows, uint32_t cols) {
+    //     // 1. 先在gm上初始化一个batch的转置offset
+    //     uint32_t coreId = 0;
+    //     for (uint32_t i = 0; i < cols; i++) {
+    //         coreId = this->GetNextCore(coreId);
+    //         if (GetBlockIdx() == coreId) {
+    //             auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
+    //             CreateVecIndex(offsetUbLocal, (int32_t)(i * rows), rows);
+    //             PipeBarrier<PIPE_V>();
+    //             Muls(offsetUbLocal, offsetUbLocal, (int32_t)(sizeof(T)), rows);
+    //         }
+    //     }
+        
+    // }
+
 private:
     __aicore__ inline void Compute(uint32_t batch, bool isPad) {
         auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();

@@ -57,11 +57,24 @@ public:
     }
     
     __aicore__ inline void Process() {
-        if (this->dim == 1) {
-            this->ProcessMiddleDim();
-        } else {
-            this->ProcessLastDim();
-        }
+        auto tensorInt64 = this->allUbLocal.template ReinterpretCast<int64_t>();
+        tensorInt64.SetValue(0, 2100000000);
+        tensorInt64.SetValue(1, -2100000000);
+        tensorInt64.SetValue(2, 2200000000);
+        tensorInt64.SetValue(3, -2200000000);
+
+        PIPE_S_V();
+        PRINTF("tensorInt64: %d, %d, %d, %d\n", tensorInt64.GetValue(0), tensorInt64.GetValue(1), tensorInt64.GetValue(2), tensorInt64.GetValue(3));
+        auto tensorInt32 = tensorInt64.template ReinterpretCast<int32_t>();
+        Cast(tensorInt32, tensorInt64, RoundMode::CAST_NONE, 4);
+        PIPE_V_S();
+        PRINTF("tensorInt32: %d, %d, %d, %d\n", tensorInt32.GetValue(0), tensorInt32.GetValue(1), tensorInt32.GetValue(2), tensorInt32.GetValue(3));
+
+        // if (this->dim == 1) {
+        //     this->ProcessMiddleDim();
+        // } else {
+        //     this->ProcessLastDim();
+        // }
     }
 
     __aicore__ inline void InitAggOffset(uint64_t indicesDim, uint64_t xDim, uint64_t updatesDim) {
