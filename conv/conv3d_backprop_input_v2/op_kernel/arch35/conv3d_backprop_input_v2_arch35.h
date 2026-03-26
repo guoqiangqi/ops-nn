@@ -72,7 +72,7 @@ __global__ __aicore__ void conv3d_backprop_input_v2_arch35(GM_ADDR input_size, G
     } else if constexpr ((isBasicBlockTiling == true) && (loadB1Condition == TPL_VEC_TO_L1_C04)) {
         CONV3D_DX_INPUT_RUN_OP(Conv3dDxOswBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_OUT_BACKPROP,
                                                 FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS,
-                                                loadB2Condition, kernelSplitMode, groupConvMode, false, TPL_GM_TO_L1, true>);
+                                                loadB2Condition, kernelSplitMode, groupConvMode, splitKMode, TPL_GM_TO_L1, true>);
     } else if constexpr ((isBasicBlockTiling == false) && (loadB1Condition == TPL_GM_TO_L1)) {
         CONV3D_DX_INPUT_RUN_OP(Conv3dDx<DTYPE_FILTER, FORMAT_FILTER, DTYPE_OUT_BACKPROP,
                                         FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS,

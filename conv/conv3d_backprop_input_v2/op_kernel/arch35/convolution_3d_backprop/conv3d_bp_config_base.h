@@ -92,6 +92,7 @@ __aicore__ constexpr Conv3dConfig GetDefaultConfig()
         .loadB2Condition = TPL_TRANSPOSE_AND_REVERSE,
         .kernelSplitMode = TPL_NO_SPLIT_KERNEL,
         .groupMode = TPL_GROUP_MODE_ORIGIN,
+        .splitKMode = false,
         .loadB1Condition = TPL_GM_TO_L1,
         .enableC04Flag = false,
     };
