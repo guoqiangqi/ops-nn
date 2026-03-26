@@ -79,7 +79,7 @@ at::Tensor ascendc_qbmmv3(const at::Tensor& x1, const at::Tensor& x2, const at::
     PureTensor x2Tensor = {{k, n}, ge::DT_INT8, false};
     PureTensor scaleTensor = {{n}, ge::DT_UINT64, false};
     PureTensor offsetTensor = {{n}, ge::DT_FLOAT, false};
-    PureTensor biasTensor = {{n}, ge::DT_INT32, false};
+    PureTensor biasTensor = {{n}, ge::DT_INT32, true};
     PureTensor pertokenTensor = {{n}, ge::DT_UINT64, true};
 
     inTensors.push_back(x1Tensor);

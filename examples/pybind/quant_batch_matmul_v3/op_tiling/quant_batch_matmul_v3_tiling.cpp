@@ -241,10 +241,12 @@ std::cout << "Function: " << __func__ << std::endl;
         mm.SetBiasType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, biasDtype);
     }
     mm.SetBufferSpace(compileInfo_.l1Size, compileInfo_.l0cSize, compileInfo_.ubSize);
+    printf("1 tilingData_ shareL1Size %d\n", tilingData_.matmulTiling.shareL1Size);
     if (mm.GetTiling(tilingData_.matmulTiling) == -1) {
         OP_LOGE(inputParams_.opName, "Quant MatmulV3 Get Tiling Failed!");
         return false;
     }
+    printf("2 tilingData_ shareL1Size %d\n", tilingData_.matmulTiling.shareL1Size);
     return true;
 }
 
@@ -612,6 +614,7 @@ std::cout << "Function: " << __func__ << std::endl;
     }
 
     mt.shareL1Size = aL1Size + bL1Size + biasL1Size;
+    printf("aL1Size,  bL1Size,  biasL1Size %d, %d, %d\n", aL1Size, bL1Size, biasL1Size);
     mt.shareUbSize = 0;
     tilingData_.params.ubSize = ubSize;
     return true;
