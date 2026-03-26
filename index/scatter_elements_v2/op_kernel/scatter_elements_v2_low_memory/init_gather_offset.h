@@ -182,8 +182,20 @@ public:
         }
     }
 
+    __aicore__ inline void CopyOffsetBatch(uint32_t& coreId, uint32_t copyCount, uint32_t dstOffset) {
+        coreId = this->GetNextCore(coreId);
+        if (GetBlockIdx() == coreId) {
+            auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
+            DataCopyExtParams copyParams{1, static_cast<uint32_t>(copyCount * sizeof(int32_t)), 0, 0, 0};
+            DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
+            DataCopyPad(offsetUbLocal, this->offsetGmTensor, copyParams, padParams);
+            PIPE_MTE2_S();
+            DataCopyPad(this->offsetGmTensor[dstOffset], offsetUbLocal, copyParams);
+            PIPE_MTE3_S();
+        }
+    }
+
     __aicore__ inline void ProcessAllBatchTranspose(uint32_t rows, uint32_t cols) {
-        // 1. 先在gm上初始化一个batch的转置offset
         uint32_t coreId = 0;
         auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
         CreateVecIndex(offsetUbLocal, (int32_t)(0), rows);
@@ -203,57 +215,20 @@ public:
             }
         }
         SyncAll();
-        // 2. gm上一个batch的转置offset复制多份。（至多复制32份）
         auto batchMax = (BASE_TILE_SIZE * BASE_TILE_SIZE) / (rows * cols);
         auto copyTimes = batchMax < 32 ? batchMax : 32;
-        for (uint32_t i = 0; i < copyTimes; i++) {
-            if (i == 0) {
-                continue; // 第一个batch的offset不需要复制
-            }
-
-            coreId = this->GetNextCore(coreId);
-            if (GetBlockIdx() == coreId) {
-                auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
-                DataCopyExtParams copyParams{1, static_cast<uint32_t>(cols * rows * sizeof(int32_t)), 0, 0, 0};
-                DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
-                DataCopyPad(offsetUbLocal, this->offsetGmTensor, copyParams, padParams);
-                PIPE_MTE2_S();
-                DataCopyPad(this->offsetGmTensor[i * rows * cols], offsetUbLocal, copyParams);
-                PIPE_MTE3_S();
-            }
+        for (uint32_t i = 1; i < copyTimes; i++) {
+            this->CopyOffsetBatch(coreId, cols * rows, i * rows * cols);
         }
         SyncAll();
         if (batchMax > 32) {
-            // 按照32份继续复制
-            auto copyTimes = batchMax / 32;
+            auto batchCopyTimes = batchMax / 32;
             auto copyLeft = batchMax % 32;
-            for (uint32_t i = 0; i < copyTimes; i++) {
-                if (i == 0) {
-                    continue;
-                }
-                coreId = this->GetNextCore(coreId);
-                if (GetBlockIdx() == coreId) {
-                    auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
-                    DataCopyExtParams copyParams{1, static_cast<uint32_t>(32 * cols * rows * sizeof(int32_t)), 0, 0, 0};
-                    DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
-                    DataCopyPad(offsetUbLocal, this->offsetGmTensor, copyParams, padParams);
-                    PIPE_MTE2_S();
-                    DataCopyPad(this->offsetGmTensor[i * 32 * rows * cols], offsetUbLocal, copyParams);
-                    PIPE_MTE3_S();
-                }
+            for (uint32_t i = 1; i < batchCopyTimes; i++) {
+                this->CopyOffsetBatch(coreId, 32 * cols * rows, i * 32 * rows * cols);
             }
-
             if (copyLeft > 0) {
-                coreId = this->GetNextCore(coreId);
-                if (GetBlockIdx() == coreId) {
-                    auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
-                    DataCopyExtParams copyParams{1, static_cast<uint32_t>(copyLeft * cols * rows * sizeof(int32_t)), 0, 0, 0};
-                    DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
-                    DataCopyPad(offsetUbLocal, this->offsetGmTensor, copyParams, padParams);
-                    PIPE_MTE2_S();
-                    DataCopyPad(this->offsetGmTensor[copyTimes * 32 * rows * cols], offsetUbLocal, copyParams);
-                    PIPE_MTE3_S();
-                }
+                this->CopyOffsetBatch(coreId, copyLeft * cols * rows, batchCopyTimes * 32 * rows * cols);
             }
         }
         SyncAll();
