@@ -174,11 +174,37 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
        return false;
     }
 
+    // filter_h=filter_w=1, stride=2, dilation=1, group=1的场景，能走进fullload或small_shape模板的用例性能更好，不走kernel拆分
     if (runInfo_.kernel_h == 1 && runInfo_.kernel_w == 1) {
-        uint64_t mValueForCheck = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;                
-        if (runInfo_.dedx_cin < BASIC_BLOCK_SIZE_512 || runInfo_.dedy_cout < BASIC_BLOCK_SIZE_512 || mValueForCheck < BASIC_BLOCK_SIZE_512) {
-            return false; //shape小时，走small shape或全载模板性能更好
-        }        
+        uint64_t mValueForCheck = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
+        uint64_t nValueForCheck = static_cast<uint64_t>(runInfo_.dedx_cin1_g) * BLOCK_CUBE;
+        uint64_t kValueForCheck = runInfo_.dedy_cout1_g * * tilingRunInfo_.k0;
+        
+        // 判断是否能走进fullload tiling模板
+        bool fullLoadCondition = (runInfo_.kernel_d <= 1) &&
+                                (mValueForCheck > nValueForCheck) &&
+                                (runInfo_.dedx_w <= static_cast<int32_t>(BASIC_BLOCK_SIZE_512));
+        if (fullLoadCondition) {
+            bool isMTE2BoundThreshold = (mValueForCheck * nValueForCheck) < (mValueForCheck + nValueForCheck) * BASIC_BLOCK_SIZE_512;
+            bool isFixpBoundThreshold = kValueForCheck <= BASIC_BLOCK_SIZE_128;
+            if (isMTE2BoundThreshold || isFixpBoundThreshold) {
+                uint64_t bestBaseN = BASIC_BLOCK_SIZE_256;
+                bestBaseN = std::min(bestBaseN, nValueForCheck);
+                if (kValueForCheck * bestBaseN * dtypeByteL0b_ * TWO <= static_cast<uint64_t>(platformInfo_.l1_size)) {
+                    return false; // 能走进fullload tiling模板的用例
+                }
+            }
+        }
+        
+        // 判断是否能走进small_shape tiling模板
+        uint64_t expectedMaxCnt = Ops::Base::CeilDiv(
+                                    nValueForCheck * mValueForCheck * ge::GetSizeByDataType(ge::DT_FLOAT),
+                                    static_cast<uint64_t>(platformInfo_.l0_c_size)) *
+                                runInfo_.batch_n * runInfo_.dedx_d;
+        if (expectedMaxCnt < (static_cast<uint64_t>(coreNum_) * 5U / 2U) &&
+            expectedMaxCnt % static_cast<uint64_t>(coreNum_) != 0U) {
+            return false; // 能走进small_shape tiling模板的用例
+        }
         kSCoutFullLoad_ = false;
     }
     // 12 经验值，wi较小时kernel拆分性能较差
