@@ -30,3 +30,6 @@ AnalyzeGroupInfo | 先注释
 supportL12BtBf16 | 代表950
 supportL0c2Out | 这个要配置成1
 ge::GRAPH_PARAM_INVALID | false
+
+---
+/mnt/workspace/gitCode/cann/ops-nn/docs/pybind_conversion_guide.md 基于这个文档，完成 标准算子到 pybind调用算子。代码生成到 /mnt/workspace/gitCode/cann/ops-nn/examples/quant_batch_matmul_v3 中，需要能调试通过
