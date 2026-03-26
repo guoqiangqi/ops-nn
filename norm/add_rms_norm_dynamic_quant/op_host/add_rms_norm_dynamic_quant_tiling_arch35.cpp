@@ -108,6 +108,7 @@ bool AddRmsNormDynamicQuantRegbaseTiling::CheckInputShapeDim()
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormDynamicQuantRegbaseTiling CheckInputShapeDim.");
     const gert::StorageShape* x1Shape = context_->GetInputShape(X1_INDEX);
     const gert::StorageShape* x2Shape = context_->GetInputShape(X2_INDEX);
+    const gert::StorageShape* gammaShape = context_->GetInputShape(GAMMA_INDEX);
 
     // Not support zero shape.
     size_t x1DimNum = x1Shape->GetStorageShape().GetDimNum();
@@ -117,6 +118,7 @@ bool AddRmsNormDynamicQuantRegbaseTiling::CheckInputShapeDim()
         OP_LOGE(nodeName.c_str(), "Input x1/x2 dim should not bigger than %u.", MAX_DIM_CNT), return false);
     OP_CHECK_IF(!CheckDimBiggerZero(x1Shape, x1DimNum, nodeName, "x1"), , return false);
     OP_CHECK_IF(!CheckDimBiggerZero(x2Shape, x2DimNum, nodeName, "x2"), , return false);
+    OP_CHECK_IF(1 != gammaShape->GetStorageShape().GetDimNum(),  ,return false);
     return true;
 }
 
