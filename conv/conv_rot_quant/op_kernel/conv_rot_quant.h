@@ -519,7 +519,7 @@ __aicore__ inline void ConvRotQuant<xDtype, yDtype>::AivProcess()
                 offsetEle = (coreIdx_ == aivCoreNum_ - 1) ? offsetEle_ : 0;
             }
             uint64_t offsetLoop = currIdx * singleLoopEle * 2 + vecCoreIdx * ubNums + offsetEle * nN_;
-            uint64_t offsetScale = currIdx * 2 + vecCoreIdx + offsetEle;
+            uint64_t offsetScale = currIdx * 2 * singleLoopRows  + vecCoreIdx * ubRows + offsetEle;
             PipeBarrier<PIPE_V>();
             //printf("Ly debug copy in, idx_:%d, coreIdx_:%d, loopM_:%d, ubRows:%d\n", idx, coreIdx_, loopM_, ubRows);
             CopyIn_V0(workspaceGm_[offsetLoop], copyInParams, padParams, ubRows, ubNums);
