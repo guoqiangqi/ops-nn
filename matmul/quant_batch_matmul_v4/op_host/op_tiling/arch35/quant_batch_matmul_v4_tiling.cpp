@@ -488,7 +488,7 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeShapeSize(const gert::StorageShape* x1
         OP_TILING_CHECK(inputParams_.kSize != kBSize, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
             "kA[%lu] is not equal kB[%lu]", inputParams_.kSize, kBSize), return false);
     } else if (x2ShapeDimSize == VALID_WEIGHT_NZ_DIM_NUM) {
-        auto x2OriginShape = context_->GetInputShape(X2_INDEX)->GetOriginShape();
+        auto x2OriginShape = x2Shape->GetOriginShape();
         auto x2ShapeDimSize = x2OriginShape.GetDimNum();
         inputParams_.nSize = static_cast<uint64_t>(
             inputParams_.transB ? x2OriginShape.GetDim(x2ShapeDimSize - MATMUL_SHAPE_DIM_NUM) :
