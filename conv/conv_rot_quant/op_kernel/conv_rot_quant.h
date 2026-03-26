@@ -45,13 +45,13 @@ constexpr static int32_t ALIGN_FACTOR_32 = 32;
 constexpr static int32_t UB_RESERVED_SIZE = 1024;
 constexpr static int32_t STRIDE_8 = 8;
 constexpr static int32_t BLOCK_SIZE_64 = 64;
-constexpr static int32_t STEP_SYN_15 = 90;
 
 // Matmul类型定义
+// static constexpr MatmulConfig MM_CFG = GetMDLConfig(false, false, 2);
 using aType = MatmulType<TPosition::GM, CubeFormat::ND, bfloat16_t>;
 using bType = MatmulType<TPosition::GM, CubeFormat::ND, bfloat16_t>;
 using cType = MatmulType<TPosition::GM, CubeFormat::ND, bfloat16_t>;
-using MatmulImplType = matmul::MatmulImpl<aType, bType, cType>;
+using MatmulImplType = matmul::MatmulImpl<aType, bType, cType, cType, CFG_MDL>;
 
 struct InitParams {
     GM_ADDR x;
@@ -136,11 +136,14 @@ private:
     uint32_t loopM_;
     uint32_t headCoreNum_;
     uint32_t rowPerHeadCore_;
-    uint32_t rowPerCubeHeadCore_;
+    // uint32_t rowPerTailCore_;
     uint32_t rowPerCubeTailCore_;
+    uint32_t rowPerCubeheadCore_;
     uint32_t rowPerVectorTailCore_;
     uint32_t rowPerVectorLastCore_;
     uint32_t offsetEle_;
+    // uint32_t loopPerHeadCore_;
+    // uint32_t loopPerTailCore_;
     uint32_t ubSize_;
     uint32_t nN_;
     uint32_t singleLoopRows = 0; // 每次ub最多载入的行数
@@ -186,11 +189,15 @@ __aicore__ inline void ConvRotQuant<xDtype, yDtype>::ParseTilingData(const ConvR
     vecloopM_ = tilingData_.vecloopM;
     headCoreNum_ = tilingData_.headCoreNum;
     rowPerHeadCore_ = tilingData_.rowPerHeadCore;
-    rowPerCubeHeadCore_= tilingData_.rowPerCubeHeadCore;
-    rowPerCubeTailCore_= tilingData_.rowPerCubeTailCore;
-    rowPerVectorTailCore_= tilingData_.rowPerVectorTailCore;
-    rowPerVectorLastCore_= tilingData_.rowPerVectorLastCore;
+    // rowPerTailCore_ = tilingData_.rowPerTailCore;
+    rowPerCubeheadCore_ = tilingData_.rowPerCubeheadCore;
+    rowPerCubeTailCore_ = tilingData_.rowPerCubeTailCore;
+    rowPerVectorTailCore_ = tilingData_.rowPerVectorTailCore;
+    rowPerVectorLastCore_ = tilingData_.rowPerVectorLastCore;
     offsetEle_ = tilingData_.offsetEle;
+
+    // loopPerHeadCore_ = tilingData_.loopPerHeadCore;
+    // loopPerTailCore_ = tilingData_.loopPerTailCore;
     singleLoopRows = tilingData->multiRowNumHeadCore;
     ubSize_ = tilingData_.ubSize;
 }
@@ -207,11 +214,11 @@ __aicore__ inline void ConvRotQuant<xDtype, yDtype>::Init(const InitParams &para
     nN_ = static_cast<uint32_t>(N_);
 
     if ASCEND_IS_AIC {
-        startRow = coreIdx_ * rowPerCubeHeadCore_;
+        startRow = coreIdx_ * rowPerCubeheadCore_;
         if (coreIdx_ < aicCoreNum_ - 1) {
-            totalRows = rowPerCubeHeadCore_;
+            totalRows = rowPerCubeheadCore_;
         } else {
-            totalRows = rowPerCubeTailCore_; 
+            totalRows = rowPerCubeTailCore_;
         }
         xGm_.SetGlobalBuffer((__gm__ xDtype*)(params.x) + static_cast<int64_t>(startRow) * nN_);
         rotGm_.SetGlobalBuffer((__gm__ xDtype*)(params.rot));
@@ -220,6 +227,7 @@ __aicore__ inline void ConvRotQuant<xDtype, yDtype>::Init(const InitParams &para
         singleLoopRows = singleLoopRows * 2;
         singleLoopEle = singleLoopRows * nN_;
         loopM_ = CeilDiv(totalRows, singleLoopRows);
+        //printf("Ly debug Cube, startRow:%d, coreIdx_:%d, totalRows:%d, aicCoreNum_:%d.\n", startRow, coreIdx_, totalRows, aicCoreNum_);
         // AIC核初始化matmul
         // 注意: TensorA, TensorB, TensorC需要在CubeProcessRows中动态设置
     }
@@ -228,7 +236,7 @@ __aicore__ inline void ConvRotQuant<xDtype, yDtype>::Init(const InitParams &para
         startRow = (coreIdx_ / 2) * rowPerHeadCore_ * 2;
         if (coreIdx_ / 2 < aicCoreNum_ - 1) {
             totalRows = rowPerHeadCore_;
-        } else if (coreIdx_ == aivCoreNum_ - 1){
+        } else if (coreIdx_ == aivCoreNum_ - 1) {
             totalRows = rowPerVectorLastCore_;
         } else {
             totalRows = rowPerVectorTailCore_;
@@ -340,7 +348,7 @@ __aicore__ inline void ConvRotQuant<xDtype, yDtype>::AicProcess()
         return;
     }
     for (int32_t i = 0; i < loopM_; i += stepLoop_) {
-        if ((i % STEP_SYN_15 == stepLoop_)) {
+        if ((i % 90 == stepLoop_)) {
             CrossCoreWaitFlag(SYNC_V2C_0);
         }
         int32_t blockStart = i * singleLoopRows;
@@ -395,8 +403,8 @@ __aicore__ inline void ConvRotQuant<xDtype, yDtype>::CopyIn_V0(GlobalTensor<xDty
     DataCopyPad(inLocal, srcGm, copyInParams, padParams);
     //debug
     // PipeBarrier<PIPE_V>();
-    //printf("coreIdx_:%d,inLocal:\n", coreIdx_);
-    //DumpTensor(inLocal, 2 , 32);
+    // printf("coreIdx_:%d,inLocal:\n", coreIdx_);
+    // DumpTensor(inLocal[12288], 2 , 512);
 
     event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
     SetFlag<HardEvent::MTE2_V>(eventId);
@@ -418,43 +426,29 @@ __aicore__ inline void ConvRotQuant<xDtype, yDtype>::Compute_V0(uint32_t ubRows,
     Abs(absTmp, castTmp, ubNums);
     PipeBarrier<PIPE_V>();
     //debug
-    //printf("coreIdx_:%d,absTmp:\n", coreIdx_);
-    //DumpTensor(absTmp, 2 , 32);
     ComputeReduceMax(ubRows);
     PipeBarrier<PIPE_V>();
     //printf("Ly debug 3.\n");
     //debug
-    //printf("coreIdx_:%d,scaleTmp:\n", coreIdx_);
-    //DumpTensor(scaleTmp, 2 , 32);
 
     Div(quantScaleTmp, constScale, scaleTmp, BLOCK_SIZE_64, CeilDiv(ubRows, BLOCK_SIZE_64),
         {1, 0, 1, STRIDE_8, 0, STRIDE_8});
     PipeBarrier<PIPE_V>();
     //debug
-    //printf("coreIdx_:%d,quantScaleTmp:\n", coreIdx_);
-    //DumpTensor(quantScaleTmp, 2 , 32);
 
     BroadCast<float, DIMENSION_2, 1>(absTmp, quantScaleTmp, dstShape1, srcShape1);
     PipeBarrier<PIPE_V>();
     //debug
-    //printf("coreIdx_:%d,absTmp:\n", coreIdx_);
-    //DumpTensor(absTmp, 2 , 32);
 
     Mul(absTmp, castTmp, absTmp, ubNums);
     PipeBarrier<PIPE_V>();
     //debug
-    //printf("coreIdx_:%d,absTmp:\n", coreIdx_);
-    //DumpTensor(absTmp, 2 , 32);
     Cast(absTmp.ReinterpretCast<int16_t>(), absTmp, RoundMode::CAST_RINT, ubNums);
     PipeBarrier<PIPE_V>();
     //debug
-    //printf("coreIdx_:%d,absTmp:\n", coreIdx_);
-    //DumpTensor(absTmp, 2 , 32);
     Cast(absTmp.ReinterpretCast<half>(), absTmp.ReinterpretCast<int16_t>(), RoundMode::CAST_ROUND, ubNums);
     PipeBarrier<PIPE_V>();
     //debug
-    //printf("coreIdx_:%d,absTmp:\n", coreIdx_);
-    //DumpTensor(absTmp, 2 , 32);
 }
 
 template <typename xDtype, typename yDtype>
@@ -516,7 +510,9 @@ __aicore__ inline void ConvRotQuant<xDtype, yDtype>::AivProcess()
                 srcShape1[0] = ubRows;
                 dstShape1[0] = ubRows;
                 copyInParams.blockLen = ubNums * sizeof(xDtype);
-                offsetEle = (coreIdx_ == aivCoreNum_ - 1) ? offsetEle_ : 0;
+                if (coreIdx_ == aivCoreNum_ - 1) {
+                    offsetEle = offsetEle_;
+                }
             }
             uint64_t offsetLoop = currIdx * singleLoopEle * 2 + vecCoreIdx * ubNums + offsetEle * nN_;
             uint64_t offsetScale = currIdx * 2 * singleLoopRows  + vecCoreIdx * ubRows + offsetEle;
@@ -529,7 +525,7 @@ __aicore__ inline void ConvRotQuant<xDtype, yDtype>::AivProcess()
             CopyOut_V0(currIdx, ubRows, ubNums, event_mte3_v, offsetLoop, offsetScale);
             //printf("Ly debug finish, idx_:%d, coreIdx_:%d, loopM_:%d, ubRows:%d\n", idx, coreIdx_, loopM_, ubRows);
         }
-        if ((idx % STEP_SYN_15 == 0)) {
+        if ((idx % 90 == 0)) {
             CrossCoreSetFlag<SYNC_MODE, PIPE_MTE3>(SYNC_V2C_0);
         }
     }
@@ -567,8 +563,8 @@ __aicore__ inline void ConvRotQuant<xDtype, yDtype>::ComputeReduceMax(uint32_t u
     //printf("coreIdx_:%d,absTmp:\n", coreIdx_);
     //DumpTensor(absTmp, 3 , 512);
     WholeReduceMax(scaleTmp, absTmp, BLOCK_SIZE_64, ubRows, 1, 1, nN_ / STRIDE_8, ReduceOrder::ORDER_ONLY_VALUE);
-    //printf("coreIdx_:%d,scaleTmp:\n", coreIdx_);
-    //DumpTensor(scaleTmp, 3 , 512);
+    // printf("coreIdx_:%d,scaleTmp:\n", coreIdx_);
+    // DumpTensor(scaleTmp, 3 , 512);
 }
 // ==================== 主入口 ====================
 

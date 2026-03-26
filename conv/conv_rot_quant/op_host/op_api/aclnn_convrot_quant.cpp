@@ -65,42 +65,31 @@ static aclnnStatus CheckNotNull(const ConvRotQuantParams& params)
 
 static aclnnStatus CheckDtype(const ConvRotQuantParams& params)
 {
-    OP_LOGD("Ly debug CheckDtype");
     // 检查输入x的数据类型
     OP_CHECK_DTYPE_NOT_SUPPORT(params.x, INPUT_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
-    OP_LOGD("Ly debug CheckDtype1");
 
     // 检查输入rot的数据类型
     OP_CHECK_DTYPE_NOT_SUPPORT(params.rot, INPUT_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
-    OP_LOGD("Ly debug CheckDtype2");
-
     // 检查x和rot数据类型一致
     CHECK_COND(
         params.x->GetDataType() == params.rot->GetDataType(),
         ACLNN_ERR_PARAM_INVALID, "The dtypes of x and rot are not equal.");
-    OP_LOGD("Ly debug CheckDtype3");
 
     // 检查输出y的数据类型
     // OP_CHECK_DTYPE_NOT_SUPPORT(params.y, OUTPUT_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
-    OP_LOGD("Ly debug CheckDtype4");
 
     // 检查输出scale的数据类型
     auto scaleShape = params.scale->GetViewShape();
     int32_t scaleshapen = scaleShape.GetDimNum();
-    OP_LOGD("Ly debug scale shape:%d", scaleshapen);
     OP_CHECK_DTYPE_NOT_MATCH(params.scale, op::DataType::DT_FLOAT, return ACLNN_ERR_PARAM_INVALID);
 
-    OP_LOGD("Ly debug CheckDtype5");
 
     // 检查dstType与y的数据类型一致
-    OP_LOGD("Ly debug CheckDtype5.5%d", params.y);
     auto yDtype = params.y->GetDataType();
-    OP_LOGD("Ly debug CheckDtype6");
     if (static_cast<int64_t>(yDtype) != params.dstType) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
             "dstType (%ld) does not match y dtype (%d).",
             params.dstType, static_cast<int>(yDtype));
-        OP_LOGD("Ly debug CheckDtype6");
         return ACLNN_ERR_PARAM_INVALID;
     }
 
@@ -171,9 +160,7 @@ inline static aclnnStatus CheckParams(ConvRotQuantParams& params)
     CHECK_COND(
         CheckNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR,
         "One of the required inputs is nullptr.");
-    OP_LOGD("Ly debug Test11.");
     CHECK_COND(CheckDtype(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "invalid dtype.");
-    OP_LOGD("Ly debug Test12.");
     CHECK_RET(CheckShape(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
@@ -185,29 +172,20 @@ aclnnStatus aclnnConvRotQuantGetWorkspaceSize(
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     int64_t dstType = 2;
-    OP_LOGD("Ly debug", "aclnnConvRotQuantGetWorkspaceSize");
     L2_DFX_PHASE_1(aclnnConvRotQuant, DFX_IN(x, rot, dstType), DFX_OUT(yOut, scaleOut));
-    OP_LOGD("Ly debug Test1.");
 
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-    OP_LOGD("Ly debug Test2.");
 
     // 参数校验
-    OP_LOGD("Ly debug, dstType:%d", dstType);
-
-    OP_LOGD("Ly debug, yOut:%d", yOut);
     ConvRotQuantParams params{x, rot, dstType, yOut, scaleOut};
     auto outyShape = yOut->GetViewShape();
     int32_t outy_shapen = outyShape.GetDimNum();
-    OP_LOGD("Ly debug scale shape11:%d", outy_shapen);
     auto scaleShape = scaleOut->GetViewShape();
     int32_t scaleshapen = scaleShape.GetDimNum();
-    OP_LOGD("Ly debug scale shape11:%d", scaleshapen);
     aclnnStatus ret = CheckParams(params);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    OP_LOGD("Ly debug Test3.");
 
     // 空Tensor处理
     if (x->IsEmpty() || rot->IsEmpty() || yOut->IsEmpty() || scaleOut->IsEmpty()) {
@@ -215,7 +193,6 @@ aclnnStatus aclnnConvRotQuantGetWorkspaceSize(
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
-    OP_LOGD("Ly debug Test4.");
 
     // 输入contiguous处理
     const aclTensor* xContiguous = l0op::Contiguous(x, uniqueExecutor.get());
@@ -226,7 +203,6 @@ aclnnStatus aclnnConvRotQuantGetWorkspaceSize(
 
     // 根据dstType确定输出数据类型
     op::DataType yDtype = static_cast<op::DataType>(dstType);
-    OP_LOGD("Ly debug Test5.");
 
     // 调用L0算子
     auto result = l0op::ConvRotQuant(xContiguous, rotContiguous, uniqueExecutor.get());
@@ -244,7 +220,6 @@ aclnnStatus aclnnConvRotQuantGetWorkspaceSize(
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
-    OP_LOGD("Ly debug Test7.");
     return ACLNN_SUCCESS;
 }
 

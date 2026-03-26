@@ -34,8 +34,7 @@ std::tuple<aclTensor*, aclTensor*> ConvRotQuant(
     const aclTensor* x, const aclTensor* rot,
     aclOpExecutor* executor)
 {
-    OP_LOGD("Ly debug", "ConvRotQuant L2");
-    L0_DFX(ConvRotQuant, x, rot, dstType);
+    L0_DFX(ConvRotQuant, x, rot);
 
     // 获取输入shape信息
     auto xShape = x->GetViewShape();
@@ -52,7 +51,6 @@ std::tuple<aclTensor*, aclTensor*> ConvRotQuant(
     auto ret = INFER_SHAPE(ConvRotQuant, OP_INPUT(x, rot), OP_OUTPUT(yOut, scaleOut));
     OP_CHECK_INFERSHAPE(ret != ACLNN_SUCCESS, return std::tuple(nullptr, nullptr), "ConvRotQuant InferShape failed.");
 
-    OP_LOGD("Ly debug", "before tiling");
     ret = ADD_TO_LAUNCHER_LIST_AICORE(
         ConvRotQuant, OP_INPUT(x, rot), OP_OUTPUT(yOut, scaleOut));
     if (ret != ACLNN_SUCCESS) {
