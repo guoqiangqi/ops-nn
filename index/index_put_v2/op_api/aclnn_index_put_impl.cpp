@@ -1077,6 +1077,49 @@ static bool IsIndexPutV2Scene()
   return false;
 }
 
+// 判断是否为 SIMD 模板的准入场景：masks 为 [1,1,...,1,0,0,...,0] 且非索引轴长度 >= 256B
+static bool IsIndexPutV2PartialScene(const aclTensor* selfRef, const FVector<int64_t, DIMLIMIT>& masks)
+{
+    int64_t selfDimNum = selfRef->GetViewShape().GetDimNum();
+    int64_t masksSize = static_cast<int64_t>(masks.size());
+
+    // masks 长度不足时，不足部分视为 0（非索引轴），先补齐判断
+    // 找到第一个 0 的位置
+    int64_t firstZeroPos = masksSize;
+    for (int64_t i = 0; i < masksSize; i++) {
+        if (masks[i] == 0) {
+            firstZeroPos = i;
+            break;
+        }
+    }
+    // 必须有索引轴（firstZeroPos > 0）且有非索引轴（firstZeroPos < selfDimNum）
+    if (firstZeroPos == 0 || firstZeroPos >= selfDimNum) {
+        return false;
+    }
+    // 检查 0 之前全为 1
+    for (int64_t i = 0; i < firstZeroPos; i++) {
+        if (masks[i] != 1) {
+            return false;
+        }
+    }
+    // 检查 0 之后全为 0
+    for (int64_t i = firstZeroPos; i < masksSize; i++) {
+        if (masks[i] != 0) {
+            return false;
+        }
+    }
+    // 计算非索引轴长度（元素数 × 数据类型大小）是否 >= 256B
+    int64_t nonIndexedLength = 1;
+    for (int64_t i = firstZeroPos; i < selfDimNum; i++) {
+        nonIndexedLength *= selfRef->GetViewShape().GetDim(i);
+    }
+    int64_t dtypeSize = op::GetSizeByDataType(selfRef->GetDataType());
+    if (nonIndexedLength * dtypeSize < 256) {
+        return false;
+    }
+    return true;
+}
+
 aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
                                               const aclTensorList *indices,
                                               const aclTensor *values,
@@ -1164,8 +1207,9 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
       if (retRts != RT_ERROR_NONE) {
           deterministicValue = 0;
       }
+      bool isPartialScene = IsIndexPutV2PartialScene(selfRef, masks);
       bool disDeterministicHighPrecision =
-          accumulate && deterministicValue == 0 &&
+          !isPartialScene && accumulate && deterministicValue == 0 &&
           (selfRef->GetDataType() == op::DataType::DT_FLOAT16 || selfRef->GetDataType() == op::DataType::DT_BF16 ||
            selfRef->GetDataType() == op::DataType::DT_INT8 || selfRef->GetDataType() == op::DataType::DT_UINT8);
       bool DeterministicHighPrecision =

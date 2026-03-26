@@ -49,8 +49,13 @@ static std::map<ge::DataType, uint64_t> typeMap =  {{ge::DT_INT64, DTYPE_INT64},
 
 bool IndexPutV2SimdTiling::IsCapable()
 {
+    valueType = context_->GetInputDesc(VALUE_IDX)->GetDataType();
+    indicesType = context_->GetInputDesc(INDICES_IDX)->GetDataType();
+    valueTypeSize = ge::GetSizeByDataType(valueType);
+    indicesTypeSize = ge::GetSizeByDataType(indicesType);
+
     bool isContinuous = IsContinuous();   // 为false表明不为[1,1,1,1,0,0]这种场景
-    if (!isContinuous || nonIndexedLength_ < 256) {    // 为[1,1,1,1,0,0]且非索引轴长度小于256B
+    if (!isContinuous || nonIndexedLength_ * valueTypeSize < 256) {    // 为[1,1,1,1,0,0]且非索引轴长度小于256B
         return false;
     }
     if (!CheckInputDtype()) {   // inputDtype类型不在支持的数据类型中
@@ -389,12 +394,6 @@ void IndexPutV2SimdTiling::DoUBTiling()
 // 对value进行切分
 ge::graphStatus IndexPutV2SimdTiling::DoOpTiling()
 {
-    // 提前获取数据类型大小，AutoTilingRowCol 中需要 valueTypeSize 做除法
-    valueType = context_->GetInputDesc(VALUE_IDX)->GetDataType();
-    indicesType = context_->GetInputDesc(INDICES_IDX)->GetDataType();
-    valueTypeSize = ge::GetSizeByDataType(valueType);
-    indicesTypeSize = ge::GetSizeByDataType(indicesType);
-
     // value的m为indices一个tensor的维度乘积（每个tensor维度乘积均相同）
     auto curIndexShape = context_->GetDynamicInputShape(INDICES_IDX, 0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, curIndexShape);
