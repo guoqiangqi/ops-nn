@@ -228,7 +228,7 @@ uint64_t Conv3DDXV2InnerProductSplitKTiling::GetTilingKey() const
     return tilingKey;
 }
 
-REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2InnerProductSplitKTiling, 100);
+REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2InnerProductSplitKTiling, 95);
 
 } // namespace Conv
 } // namespace NN
