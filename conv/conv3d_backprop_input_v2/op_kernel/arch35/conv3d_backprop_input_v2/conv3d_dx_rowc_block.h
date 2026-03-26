@@ -118,12 +118,29 @@ protected:
         this->nCoreTail_ = n - (this->nCnt_ - 1) * this->singleShapeN_;
         this->nGroupCoreTail_ = tailN % this->singleShapeN_;
 
+        // uint64_t k = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->hk * this->tiling_->wk;
+        // if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
+        //     k = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->wk;
+        // } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+        //     k = static_cast<uint64_t>(this->tiling_->cout);
+        // }
         uint64_t k = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->hk * this->tiling_->wk;
-        if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
-            k = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->wk;
-        } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
-            k = static_cast<uint64_t>(this->tiling_->cout);
+        if(unlikely(this->tiling_->group > 1)) {
+            AscendC::PRINTF("******CalBasicBlockCnt 1 , group[%d]\n", this->tiling_->group);
+            if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
+                k = static_cast<uint64_t>(this->tiling_->coutG) * this->tiling_->wk;
+            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+                k = static_cast<uint64_t>(this->tiling_->coutG);
+            }
+        } else {
+            AscendC::PRINTF("******CalBasicBlockCnt 2 , group[%d]\n", this->tiling_->group);
+            if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
+                k = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->wk;
+            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+                k = static_cast<uint64_t>(this->tiling_->cout);
+            }
         }
+        
         // enlarge场景，cout可能无法被group整除，因此需要计算最后一组实际参与计算的k
         this->coutGroupTail_ = k - (this->tiling_->group - 1) * this->singleShapeK_;
 
