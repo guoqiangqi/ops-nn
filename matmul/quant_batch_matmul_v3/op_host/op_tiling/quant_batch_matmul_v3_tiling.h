@@ -22,15 +22,6 @@
 #include "quant_batch_matmul_v3_tiling_base.h"
 #include "../../op_kernel/quant_batch_matmul_v3_kernel_tiling_data.h"
 
-// #include <cstdint>
-// // #include "quant_batch_matmul_v3_tiling_base.h"
-// #include "../../op_kernel/quant_batch_matmul_v3_kernel_tiling_data.h"
-// #include "ge/shape.h"
-// #include "ge/storage_shape.h"
-// #include "ge/ge_error_codes.h"
-// // #include "ge/tiling_context.h"
-// #include "matmul_tiling_base.h"
-
 namespace optiling {
 
 class QuantBatchMatmulV3Tiling : public QuantBatchMatmulV3TilingBase {
