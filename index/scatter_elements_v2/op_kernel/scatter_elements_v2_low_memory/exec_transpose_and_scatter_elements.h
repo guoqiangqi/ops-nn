@@ -62,16 +62,18 @@ public:
         InitGatherOffset<float, 0> initGatherOffset;
         initGatherOffset.Init(offsetGmTensor, this->allUbLocal, 0, 0);
         initGatherOffset.SetCoreNums(this->coreNums);
-        initGatherOffset.ProcessAllBatchTranspose(10, 20);
+        uint32_t rows = 10;
+        uint32_t cols = 20;
+        initGatherOffset.ProcessAllBatchTranspose(rows, cols);
         SyncAll();
         // 打印offsetGmTensor
         if (GetBlockIdx() == 0) {
-            auto batchs = (BASE_TILE_SIZE * BASE_TILE_SIZE) / (10 * 20);
+            auto batchs = (BASE_TILE_SIZE * BASE_TILE_SIZE) / (rows * cols);
             for (uint32_t batch = 0; batch < batchs; batch++) {
                 PRINTF("batch %d:\n", batch);
-                for (uint32_t i = 0; i < 20; i++) {
-                    for (uint32_t j = 0; j < 10; j++) {
-                        PRINTF("%d ", offsetGmTensor.GetValue(batch * 20 * 10 + i * 10 + j));
+                for (uint32_t i = 0; i < cols; i++) {
+                    for (uint32_t j = 0; j < rows; j++) {
+                        PRINTF("%d ", offsetGmTensor.GetValue(batch * cols * rows + i * rows + j));
                     }
                     PRINTF("\n");
                 }
