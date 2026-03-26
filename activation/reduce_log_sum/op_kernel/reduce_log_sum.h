@@ -51,8 +51,8 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueX;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueY;
     
-    TBuf<QuePosition::VECCALC> tmpFloatBuf;
-    TBuf<QuePosition::VECCALC> maskBuf;
+    // TBuf<QuePosition::VECCALC> tmpFloatBuf;
+    // TBuf<QuePosition::VECCALC> maskBuf;
     TBuf<QuePosition::VECCALC> workBuf;
     TBuf<QuePosition::VECCALC> sumBuf;
     
@@ -90,6 +90,7 @@ __aicore__ inline void KernelReduceLogSum<TYPE_X, TYPE_Y>::Init(GM_ADDR x, GM_AD
         this->coreDataNum = tiling.coreDataNum;
         globalBufferIndex -= (coreId - tiling.tailCoreNum);
     }
+    // 加载tiling参数
     this->tileDataNum = tiling.tileDataNum;
     this->tileNum = tiling.tileNum;
     this->tailDataNum = tiling.tailDataNum;
@@ -97,20 +98,23 @@ __aicore__ inline void KernelReduceLogSum<TYPE_X, TYPE_Y>::Init(GM_ADDR x, GM_AD
     this->cycleNum = tiling.cycleNum;
     this->inputNum = tiling.inputNum;
     this->shapeDimNum = tiling.shapeDimNum;
-    this->axesNum = tiling.axesNum;   
+    this->axesNum = tiling.axesNum;
+
     for (int32_t i = 0; i < MAX_DIM_NUM; i++) {
         this->shapeNum[i] = tiling.shapeNum[i];
         this->strides[i] = tiling.strides[i];
         this->reduceMask[i] = tiling.reduceMask[i];
         this->axes[i] = tiling.axes[i];
     }
+
     xGm.SetGlobalBuffer((__gm__ TYPE_X*)x, this->inputNum);
     yGm.SetGlobalBuffer((__gm__ TYPE_Y*)y + globalBufferIndex, this->coreDataNum);
-    pipe.InitBuffer(inQueueX, BUFFER_NUM, MAX_GATHERMASK_NUM * (32 / sizeof(TYPE_X)) * sizeof(TYPE_X));
-    pipe.InitBuffer(outQueueY, BUFFER_NUM, 32);
-    pipe.InitBuffer(tmpFloatBuf, this->tileDataNum * sizeof(float));
-    pipe.InitBuffer(sumBuf, 32);
-    pipe.InitBuffer(maskBuf, 256);
+    // pipe.InitBuffer(inQueueX, BUFFER_NUM, MAX_GATHERMASK_NUM * (32 / sizeof(TYPE_X)) * sizeof(TYPE_X));
+    pipe.InitBuffer(inQueueX, BUFFER_NUM, this->tileDataNum*sizeof(TYPE_X))
+    pipe.InitBuffer(outQueueY, BUFFER_NUM, sizeof(TYPE_Y));
+    // pipe.InitBuffer(tmpFloatBuf, this->tileDataNum * sizeof(float));
+    pipe.InitBuffer(sumBuf, sizeof(float));
+    // pipe.InitBuffer(maskBuf, 256);
     pipe.InitBuffer(workBuf, this->tileDataNum * sizeof(float));
 }
 
@@ -138,30 +142,24 @@ __aicore__ inline void KernelReduceLogSum<TYPE_X, TYPE_Y>::CopyOut(uint32_t Offs
 template <typename TYPE_X, typename TYPE_Y>
 __aicore__ inline void KernelReduceLogSum<TYPE_X, TYPE_Y>::Compute()
 {
-    LocalTensor<TYPE_X> indices = inQueueX.DeQue<TYPE_X>();
+    LocalTensor<TYPE_X> xLocal = inQueueX.DeQue<TYPE_X>();
     LocalTensor<float> work = workBuf.Get<float>();
-    LocalTensor<float> tmpFloat = tmpFloatBuf.Get<float>();
+    LocalTensor<float> xFloat = work;
     uint64_t rsvdCnt = 0;
     if constexpr (std::is_same_v<TYPE_X, half>) {
-        LocalTensor<uint16_t> mask = maskBuf.Get<uint16_t>();
-        Duplicate<uint16_t>(mask, 0x8000u, 128);
-        GatherMaskParams parms = {1, static_cast<uint16_t>(processDataNum), 8, 0};
-        GatherMask(indices, indices, mask, false, 0, parms, rsvdCnt);
-        Cast(tmpFloat, indices, RoundMode::CAST_NONE, processDataNum);
-        Exp(tmpFloat, tmpFloat, processDataNum);
-        ReduceSum(tmpFloat, tmpFloat, work, processDataNum);
-        Add(sum, sum, tmpFloat, 1);
+        // LocalTensor<uint16_t> mask = maskBuf.Get<uint16_t>();
+        // Duplicate<uint16_t>(mask, 0x8000u, 128);
+        // GatherMaskParams parms = {1, static_cast<uint16_t>(processDataNum), 8, 0};
+        // GatherMask(indices, indices, mask, false, 0, parms, rsvdCnt);
+        Cast(xFloat, xLocal, RoundMode::CAST_NONE, processDataNum);
     }
     else {
-        LocalTensor<uint32_t> mask = maskBuf.Get<uint32_t>();
-        Duplicate<uint32_t>(mask, 0x80808080u, 64);
-        GatherMaskParams parms = {1, static_cast<uint16_t>(processDataNum), 8, 0};
-        GatherMask(indices, indices, mask, false, 0, parms, rsvdCnt);
-        Exp(tmpFloat, indices, processDataNum);
-        ReduceSum(tmpFloat, tmpFloat, work, processDataNum);
-        Add(sum, sum, tmpFloat, 1);
+         for (uint32_t i = 0; i < processDataNum; i++) {
+            xFloat[i] = static_cast<float>(xLocal[i]);
+        }
     }
-    inQueueX.FreeTensor(indices);
+    ReduceLogSum(sum, xFloat, work, processDataNum)
+    inQueueX.FreeTensor(xLocal);
 }
 
 template <typename TYPE_X, typename TYPE_Y>
@@ -169,6 +167,7 @@ __aicore__ inline void KernelReduceLogSum<TYPE_X, TYPE_Y>::CalOffset(uint32_t i,
 {
     int32_t shapeIdx[MAX_DIM_NUM] = {0};
     Offset = 0;
+    // 计算输出索引（非规约轴）
     uint32_t tmp = globalBufferIndex + k;
     for (int32_t l = shapeDimNum - 1; l >= 0; l--) {
         if (reduceMask[l]) {
@@ -177,6 +176,7 @@ __aicore__ inline void KernelReduceLogSum<TYPE_X, TYPE_Y>::CalOffset(uint32_t i,
         shapeIdx[l] = tmp % shapeNum[l];
         tmp /= shapeNum[l];
     }
+    // 计算规约轴上的索引
     tmp = i * cycleDataNum + j;
     for (int32_t l = shapeDimNum - 1; l >= 0; l--) {
         if (reduceMask[l]) {
@@ -184,6 +184,7 @@ __aicore__ inline void KernelReduceLogSum<TYPE_X, TYPE_Y>::CalOffset(uint32_t i,
             tmp /= shapeNum[l];
         }
     }
+    // 计算线性偏移
     for (uint32_t l = 0; l < shapeDimNum; l++) {
         Offset += shapeIdx[l] * strides[l];
     }
@@ -196,50 +197,33 @@ __aicore__ inline void KernelReduceLogSum<TYPE_X, TYPE_Y>::Process()
     for (int k = 0; k < coreDataNum; k++) {
         Duplicate(sum, 0.0f, 1);
         uint32_t CopyInOffset = 0;
+        // 遍历规约轴上的分组
         for (uint32_t i = 0; i < cycleNum; i++) {
             // compute
             uint32_t loopCount = tailDataNum > 0 ? this->tileNum - 1 : this->tileNum;
             for (uint32_t j = 0; j < loopCount; j++) {
                 uint32_t tileOffset = j * tileDataNum;
-                uint32_t GatherTimes = tileDataNum / MAX_GATHERMASK_NUM;
-                for (uint32_t g = 0; g < GatherTimes; g++) {
-                    this->processDataNum = MAX_GATHERMASK_NUM;
-                    CalOffset(i, k, tileOffset + g * MAX_GATHERMASK_NUM, CopyInOffset);
-                    CopyIn(CopyInOffset);
-                    Compute();
-                }
-                this->processDataNum = tileDataNum % MAX_GATHERMASK_NUM;
-                if (this->processDataNum != 0) {
-                    CalOffset(i, k, tileOffset + GatherTimes * MAX_GATHERMASK_NUM, CopyInOffset);
-                    CopyIn(CopyInOffset);
-                    Compute();
-                }
+                CalOffset(i, k, tileOffset, CopyInOffset);
+                CopyIn(CopyInOffset);
+                Compute();
             }
             if (tailDataNum) {
                 uint32_t tileOffset = (tileNum - 1) * tileDataNum;
-                uint32_t GatherTimes = tailDataNum / MAX_GATHERMASK_NUM;
-                for (uint32_t g = 0; g < GatherTimes; g++) {
-                    this->processDataNum = MAX_GATHERMASK_NUM;
-                    CalOffset(i, k, tileOffset + g * MAX_GATHERMASK_NUM, CopyInOffset);
-                    CopyIn(CopyInOffset);
-                    Compute();
-                }
-                this->processDataNum = tailDataNum % MAX_GATHERMASK_NUM;
-                if (this->processDataNum != 0) {    
-                    CalOffset(i, k, tileOffset + GatherTimes * MAX_GATHERMASK_NUM, CopyInOffset);
-                    CopyIn(CopyInOffset);
-                    Compute();
-                }
+                this->processDataNum = tailDataNum;
+                CalOffset(i, k, tileOffset, CopyInOffset);
+                CopyIn(CopyInOffset);
+                Compute();
             }
         }
-        LocalTensor<TYPE_Y> outputIndices = outQueueY.AllocTensor<TYPE_Y>();
+        LocalTensor<TYPE_Y> outputLocal = outQueueY.AllocTensor<TYPE_Y>();
         Ln(sum, sum, 1);
         if constexpr (std::is_same_v<TYPE_X, half>) {
-            Cast(outputIndices, sum, RoundMode::CAST_ROUND, 1);
+            Cast(outputLocal, sum, RoundMode::CAST_ROUND, 1);
         } else {
-            Adds(outputIndices, sum, 0.0f, 1);
+            // Adds(outputIndices, sum, 0.0f, 1);
+            outputLocal[0]=sum[0];
         }
-        outQueueY.EnQue(outputIndices);
+        outQueueY.EnQue(outputLocal);
         CopyOut(k);
     }
 }
