@@ -58,10 +58,10 @@ public:
     
     __aicore__ inline void Process() {
         auto tensorInt64 = this->allUbLocal.template ReinterpretCast<int64_t>();
-        tensorInt64.SetValue(0, 2100000000);
-        tensorInt64.SetValue(1, -2100000000);
-        tensorInt64.SetValue(2, 2200000000);
-        tensorInt64.SetValue(3, -2200000000);
+        tensorInt64.SetValue(0, 2147483647);
+        tensorInt64.SetValue(1, -2147483648);
+        tensorInt64.SetValue(2, 2147483648);
+        tensorInt64.SetValue(3, -2147483649);
 
         PIPE_S_V();
         PRINTF("tensorInt64: %d, %d, %d, %d\n", tensorInt64.GetValue(0), tensorInt64.GetValue(1), tensorInt64.GetValue(2), tensorInt64.GetValue(3));
