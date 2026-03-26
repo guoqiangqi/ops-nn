@@ -251,6 +251,11 @@ static aclnnStatus BinaryCrossEntropyWithLogitsBackwardStub(
   CHECK_RET(CheckPromoteType(gradOutput, self, target, weightOptional, posWeightOptional, out, promoteType),
             ACLNN_ERR_PARAM_INVALID);
 
+  // Align with stable implementation: run bf16 cases in float path, then cast to output dtype.
+  if (promoteType == op::DataType::DT_BF16) {
+    promoteType = op::DataType::DT_FLOAT;
+  }
+
   // gradOutput如果非连续，需要转连续
   auto gradOutputContiguous = l0op::Contiguous(gradOutput, executor);
   CHECK_RET(gradOutputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
