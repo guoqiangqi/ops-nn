@@ -18,7 +18,7 @@ namespace MaxPoolGrad {
     constexpr uint32_t DIM_1 = 1;
     constexpr uint32_t DIM_2 = 2;
     constexpr uint32_t DIM_3 = 3;
-    constexpr uint32_t TILING_DATA_NUM = 17;
+    constexpr uint32_t TILING_DATA_NUM = 15;
     constexpr static uint32_t SIMT_PARAMS_NUM = 10;
     constexpr static uint32_t MAGIC_C_IDX = 0;
     constexpr static uint32_t MAGIC_H_IDX = 2;
@@ -314,7 +314,7 @@ __aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T, OFFSET_T>::
 
     auto inputData = (__gm__ VALUE_T*)origx_.GetPhyAddr();
     auto outputData = (__gm__ VALUE_T*)y_.GetPhyAddr();
-    auto indicesData = (__gm__ INDICES_T*)argmax_.GetPhyAddr();
+    auto indicesData = (__gm__ volatile INDICES_T*)argmax_.GetPhyAddr();
     int64_t totalSize = nbatch * inputChannel * outputHeight * outputWidth;
     if constexpr (Format_T == 0 && std::is_same<OFFSET_T, int32_t>::value) {
         uint32_t m_[2] = {1, 1};

@@ -163,6 +163,7 @@ ge::graphStatus MaxPoolGradTilingBase::CheckAttrVal()
                             i, stridesVector[i]),
                     return ge::GRAPH_FAILED);
     }
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus MaxPoolGradTilingBase::CheckAttrShape()
