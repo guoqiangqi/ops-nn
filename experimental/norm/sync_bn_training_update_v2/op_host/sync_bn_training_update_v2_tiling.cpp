@@ -26,7 +26,7 @@
 #include "util/math_util.h"
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "op_host/tiling_templates_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "../op_kernel/sync_bn_training_update_v2_tiling_data.h"
 #include "../op_kernel/sync_bn_training_update_v2_tiling_key.h"
