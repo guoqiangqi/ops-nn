@@ -1,0 +1,1 @@
+add_modules_sources(OPTYPE reduce_log_sum ACLNNTYPE aclnn)
