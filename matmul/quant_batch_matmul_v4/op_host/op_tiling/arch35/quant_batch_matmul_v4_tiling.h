@@ -255,6 +255,7 @@ protected:
     void GetBubTilingA8W4BySize(int64_t &nBubSize, int64_t &kBubSize,
         int64_t &kBl1Size, int64_t &nBl1Size) const;
     bool CustomCheck() const;
+    bool CheckA8W4Params() const;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override
     {

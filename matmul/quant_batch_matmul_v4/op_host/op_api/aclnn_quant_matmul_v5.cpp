@@ -571,7 +571,7 @@ static inline bool CheckOutAndOffsetShape(const TupleQuant& quantTensors, int64_
     return true;
 }
 
-static inline bool CheckX1X2Shape(
+static inline bool CheckKDimAndBasicShape(
     const TupleInput& inputTensors, const TupleQuant& quantTensors, int64_t x1KDim, int64_t x2KDim, int64_t x2NDim)
 {
     auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
@@ -595,7 +595,7 @@ static inline bool CheckX1X2Shape(
         }
     }
     if (x2NDim <= 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the n-dim must be at least 1,, which is %ld", x2NDim);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the n-dim must be at least 1, which is %ld", x2NDim);
         return false;
     }
     if (x1KDim != x2KDim) {
@@ -605,13 +605,14 @@ static inline bool CheckX1X2Shape(
     }
     if (isA8W4INT) {
         size_t kAlign = isPerChannel ? SUPPORTED_K_ALIGN_NUM_INT4 : SUPPORTED_GROUP_SIZE_A8W4_INT;
-        if (x1KDim % kAlign !=0) {
+        if (x1KDim % kAlign != 0) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k dim must be align to %ld, which is %ld", kAlign, x1KDim);
-            return false; 
+            return false;
         }
-    } else if(isA8W4TCG) {
+    } else if (isA8W4TCG) {
         if (x1KDim % SUPPORTED_TCG_K_ALIGN_NUM != 0 || x1KDim <= SUPPORTED_TCG_K_ALIGN_NUM) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k dim must to be aligned to %ld and more than %ld, which is %ld", 
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "the k dim must to be aligned to %ld and more than %ld, which is %ld",
                     SUPPORTED_TCG_K_ALIGN_NUM, SUPPORTED_TCG_K_ALIGN_NUM, x1KDim);
             return false;
         }
@@ -621,7 +622,18 @@ static inline bool CheckX1X2Shape(
             return false;
         }
     }
+    return true;
+}
+
+static inline bool CheckX1X2Shape(
+    const TupleInput& inputTensors, const TupleQuant& quantTensors, int64_t x1KDim, int64_t x2KDim, int64_t x2NDim)
+{
+    if (!CheckKDimAndBasicShape(inputTensors, quantTensors, x1KDim, x2KDim, x2NDim)) {
+        return false;
+    }
+    auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
     bool isX2Nz = ge::GetPrimaryFormat(x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ;
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     if (npuArch == NpuArch::DAV_3510 && isX2Nz) {
         if (x2NDim % SUPPORTED_N_ALIGN_NUM != 0) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "A8W4 NZ the n dim must be align to %ld, which is %ld",
