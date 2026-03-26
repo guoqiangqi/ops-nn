@@ -76,7 +76,6 @@ private:
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER> valueSumQue_;
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, DOUBLE_BUFFER> dataQue_;
     TQue<QuePosition::VECOUT, 1> valueCastQue_;
-    TBuf<TPosition::VECCALC> valueCastBuff_;
 
     constexpr static uint32_t V_REG_SIZE = platform::GetVRegSize();
 
@@ -217,24 +216,24 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
         uint32_t maskLen = static_cast<uint32_t>(colLen);
         for (uint16_t i = 0; i < loopCnt; i++) {
             valueMaskReg = AscendC::MicroAPI::UpdateMask<CAST_TYPE>(maskLen);
-            auto valueAddrOfst = valueAddr + i * vfLen;
+            AscendC::MicroAPI::AddrReg valueAddrOfst = AscendC::MicroAPI::CreateAddrReg<SELF_TYPE>(i, vfLen);
             if constexpr (IS_CAST) {
-                DataCopy<SELF_TYPE, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(valueReg, valueAddrOfst);
-                auto castSumAddrOfst = castSumAddr + i * vfLen;
-                DataCopy(castsumReg, castSumAddrOfst);
+                AscendC::MicroAPI::DataCopy<SELF_TYPE, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(valueReg, valueAddr, valueAddrOfst);
+                AscendC::MicroAPI::AddrReg castSumAddrOfst = AscendC::MicroAPI::CreateAddrReg<CAST_TYPE>(i, vfLen);
+                AscendC::MicroAPI::DataCopy(castsumReg, castSumAddr, castSumAddrOfst);
                 AscendC::MicroAPI::Cast<CAST_TYPE, SELF_TYPE, castTrait16ToFloat>(valueCastReg, valueReg, valueMaskReg);
                 AscendC::MicroAPI::Add(castsumReg, valueCastReg, castsumReg, valueMaskReg);
-                DataCopy(castSumAddrOfst, castsumReg, valueMaskReg);
+                AscendC::MicroAPI::DataCopy(castSumAddr, castsumReg, castSumAddrOfst, valueMaskReg);
             } else {
-                DataCopy(valueReg, valueAddrOfst);
-                auto valueSumAddrOfst = valueSumAddr + i * vfLen;
-                DataCopy(valueSumReg, valueSumAddrOfst);
+                AscendC::MicroAPI::DataCopy(valueReg, valueAddr, valueAddrOfst);
+                AscendC::MicroAPI::AddrReg valueSumAddrOfst = AscendC::MicroAPI::CreateAddrReg<SELF_TYPE>(i, vfLen);
+                AscendC::MicroAPI::DataCopy(valueSumReg, valueSumAddr, valueSumAddrOfst);
                 if constexpr (IsSameType<SELF_TYPE, bool>::value) {
                     AscendC::MicroAPI::Or(valueSumReg, valueReg, valueSumReg, valueMaskReg);
                 } else {
                     AscendC::MicroAPI::Add(valueSumReg, valueReg, valueSumReg, valueMaskReg);
                 }
-                DataCopy(valueSumAddrOfst, valueSumReg, valueMaskReg);             
+                AscendC::MicroAPI::DataCopy(valueSumAddr, valueSumReg, valueSumAddrOfst , valueMaskReg);   
             }
         }
     }
@@ -291,7 +290,8 @@ __aicore__ inline void IndexPutWithSortV2SIMDKernel<SELF_TYPE, IDX_TYPE, ACCUMUL
 int64_t repeatCount, IDX_TYPE curIndex, IDX_TYPE preIndex, IDX_TYPE nextIndex, int64_t colIdx, int64_t colLen, 
 uint32_t vfLen, uint16_t loopCnt)
 {
-    bool isFullUniqueIdx = (repeatCount + lastLoopRepateCount_) == curCoreProcessRowCount_ && curIndex == preIndex && curIndex == nextIndex;
+    bool isFullUniqueIdxFront = (repeatCount + lastLoopRepateCount_) == curCoreProcessRowCount_ && curIndex == preIndex && curIndex != nextIndex;
+    bool isFullUniqueIdxRear = (repeatCount + lastLoopRepateCount_) == curCoreProcessRowCount_ && curIndex == preIndex && curIndex == nextIndex;
     bool isFrontHalf = dupIdxStart_ == 0 && curIndex == preIndex && curIndex != nextIndex;
     bool isRearHalf = isRowLoopEnd && row == rowLen - 1 && curIndex == nextIndex;
     LocalTensor<SELF_TYPE> valueSumLocal = valueSumQue_.DeQue<SELF_TYPE>();
@@ -300,11 +300,11 @@ uint32_t vfLen, uint16_t loopCnt)
         castLocal = valueCastQue_.DeQue<CAST_TYPE>();
     }
 
-    if (isFullUniqueIdx || isFrontHalf || isRearHalf) {  //索引重复等于rowBlockFactor + 前半部分 + 后半部分
+    if (isFullUniqueIdxFront || isFullUniqueIdxRear || isFrontHalf || isRearHalf) {  //索引重复等于rowBlockFactor + 前半部分 + 后半部分
         int64_t sumWsOfset = 0;
         int64_t idxWsOfset = 0;
         auto colOfset = blockCol_ * tilingData_->colBlockFactor + colIdx * colFactor_;
-        if (isFullUniqueIdx || isRearHalf) {
+        if (isFullUniqueIdxRear || isRearHalf) {
             sumWsOfset = (blockRow_ * TWO + ONE) * valueTmpCols_ + colOfset;
             idxWsOfset = (blockRow_ * TWO + ONE) * indexBlockNum_;
         } else {
