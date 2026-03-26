@@ -268,6 +268,12 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBlockTiling()
 
 void AdaptiveAvgPool3dGradTilingBigKernel::SetTilingData()
 {
+    AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35* tilingData =
+        context_->GetTilingData<AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35>();
+    OP_CHECK_IF(
+        tilingData == nullptr, OP_LOGE(context_->GetNodeName(), "get tilingdata ptr failed"),
+        return ge::GRAPH_FAILED);
+
     tilingData->dInput = gradInputD;
     tilingData->hInput = gradInputH;
     tilingData->wInput = gradInputW;
@@ -322,7 +328,7 @@ uint64_t AdaptiveAvgPool3dGradTilingBigKernel::GetTilingKey() const
 ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::PostTiling()
 {
     context_->SetTilingKey(GetTilingKey());
-    context_->SetBlockDim(tilingData->usedCoreNum);
+    context_->SetBlockDim(splitData.usedCoreNum);
     return ge::GRAPH_SUCCESS;
 }
 
