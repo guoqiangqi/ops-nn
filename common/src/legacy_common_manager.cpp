@@ -15,7 +15,7 @@
 #include <limits.h>
 #include "log/log.h"
 
-// 兼容opp整包场景：整包不编译本文件，仅子包编译
+// 兼容opp整包场景：整包不编译本文件，仅子包编译 
 namespace {
 static const std::string OPHOST_BUILTIN_SO_NAME = "libophost_nn.so";
 static const std::string OPHOST_CUSTOM_SO_NAME = "libcust_opmaster_rt2.0.so";
