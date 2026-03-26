@@ -8,17 +8,6 @@ def golden(x1, x2, scale, offset, bias):
     y = ((torch.matmul(x1.to(torch.int32), x2.to(torch.int32))) * scale.to(torch.float32)).to(torch.float16)
     return y
 
-m, k, n = 4, 5, 6
-
-x1 = torch.randint(-10, 10, [m, k], device='cpu', dtype=torch.int8)
-x2 = torch.randint(-10, 10, [k, n], device='cpu', dtype=torch.int8)
-scale = torch.rand([n], device='cpu', dtype=torch.float32)
-# scale *= 0
-# scale += 1
-offset = None
-bias = torch.randint(-10, 10, [n], device='cpu', dtype=torch.int32)
-pertoken_scale = None
-
 def golden_ttk(x1, x2, scale, offset, bias, pertoken_scale):
     x1 = x1.numpy()
     x2 = x2.numpy()
@@ -39,6 +28,16 @@ def golden_ttk(x1, x2, scale, offset, bias, pertoken_scale):
     return out
 
 if __name__ == '__main__':
+    m, k, n = 4, 5, 6
+
+    x1 = torch.randint(-10, 10, [m, k], device='cpu', dtype=torch.int8)
+    x2 = torch.randint(-10, 10, [k, n], device='cpu', dtype=torch.int8)
+    scale = torch.rand([n], device='cpu', dtype=torch.float32)
+    # scale *= 0
+    # scale += 1
+    offset = None
+    bias = torch.randint(-10, 10, [n], device='cpu', dtype=torch.int32)
+    pertoken_scale = None
     g1 = golden(x1, x2, scale, offset, bias).numpy()
     g2 = golden_ttk(x1, x2, scale, offset, bias, pertoken_scale)
     print(g1)
