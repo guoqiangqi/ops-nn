@@ -106,8 +106,8 @@ __aicore__ inline void LpNormV3<T, schMode>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR 
     this->p = tilingData->p;
     this->rows = tilingData->rows;
     this->cols = tilingData->cols;
-    this->isposinf = IsPosInf( tilingData->p);
-    this->isneginf = IsNegInf( tilingData->p);
+    this->isposinf = IsPosInf(tilingData->p);
+    this->isneginf = IsNegInf(tilingData->p);
     if (coreNum < tilingData->tailBlockNum) {
         this->coreDataNum = tilingData->bigCoreDataNum;
         this->tileNum = tilingData->finalBigTileNum;

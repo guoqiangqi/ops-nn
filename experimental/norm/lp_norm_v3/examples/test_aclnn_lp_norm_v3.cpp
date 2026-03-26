@@ -29,7 +29,6 @@
 
 #include "aclnn_lp_norm_v3.h"
 
-// ===================== 算子配置常量 =====================
 constexpr float DEFAULT_P = 2.0f;          // Lp范数默认p值（L2）
 // constexpr float DEFAULT_P = std::numeric_limits<float>::infinity();
 constexpr int64_t DEFAULT_AXIS = 0;       // 默认计算轴（1=按列）
