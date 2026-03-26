@@ -108,12 +108,12 @@ public:
     bool enableL0cPingPong_{false};
 
     struct TileL1L0Param {
-        int64_t curM = 0;
-        int64_t curN = 0;
-        int64_t curGmAKL1 = 0;
-        int64_t curGmBKL1 = 0;
-        int64_t curPadAKL1 = 0; // pad to 64 align
-        int64_t curPadBKL1 = 0; // pad to 64 align
+        uint64_t curM = 0;
+        uint64_t curN = 0;
+        uint64_t curGmAKL1 = 0;
+        uint64_t curGmBKL1 = 0;
+        uint64_t curPadAKL1 = 0; // pad to 64 align
+        uint64_t curPadBKL1 = 0; // pad to 64 align
     };
 
     struct Params {
@@ -280,7 +280,7 @@ public:
             // bias GM->L1
             if (isBias_ && iter0 == 0) {
                 auto layoutBiasL1 =
-                    AscendC::Te::MakeNDLayout<BiasType>(1L, Cmct::Gemm::Align(tileL1L0Param.curN, AscendC::BLOCK_CUBE));
+                    AscendC::Te::MakeNDLayout<BiasType>(1UL, Cmct::Gemm::Align(tileL1L0Param.curN, AscendC::BLOCK_CUBE));
                 tensorBiasL1 = AscendC::Te::MakeTensor(
                     AscendC::Te::MakeL1memPtr<BiasType>(l1BufferBiasOffset_[biasBufId_]), layoutBiasL1);
                 AscendC::Te::Copy(copyGM2L1, tensorBiasL1, gmBias);
@@ -318,7 +318,7 @@ public:
             AscendC::Te::MakeCoord(coordScaleKL1, 0),
             AscendC::Te::MakeShape(Cmct::Gemm::CeilDiv(kL1_, MXFP_DIVISOR_SIZE) * 2, tileL1L0Param.curN));
 
-        int64_t kL0Iter = Cmct::Gemm::CeilDiv(tileL1L0Param.curGmBKL1, static_cast<int64_t>(baseK_));
+        uint64_t kL0Iter = Cmct::Gemm::CeilDiv(tileL1L0Param.curGmBKL1, baseK_);
         for (uint16_t iter1 = 0; iter1 < kL0Iter; ++iter1) {
             auto curKL0 = (iter1 * baseK_ + baseK_ > tileL1L0Param.curPadBKL1) ?
                               (tileL1L0Param.curPadBKL1 - iter1 * baseK_) :
@@ -362,7 +362,7 @@ public:
 
             // bias L1->BT
             auto layoutBt =
-                AscendC::Te::MakeNDLayout<float>(1L, Cmct::Gemm::Align(tileL1L0Param.curN, AscendC::BLOCK_CUBE));
+                AscendC::Te::MakeNDLayout<float>(1UL, Cmct::Gemm::Align(tileL1L0Param.curN, AscendC::BLOCK_CUBE));
             auto tensorBt = AscendC::Te::MakeTensor(
                 AscendC::Te::MakeBiasmemPtr<float>(baseN_ * biasBufId_ * sizeof(float)), layoutBt);
             if (NeedBias(iter0, iter1)) {
@@ -415,21 +415,21 @@ private:
     uint64_t l1BufferScaleAOffset_[2] = {0UL}; // default 2 buffer
     uint64_t l1BufferScaleBOffset_[2] = {0UL}; // default 2 buffer
     uint64_t l1BufferBiasOffset_[2] = {0UL};   // default 2 buffer
-    using TensorAL1 = decltype(AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr<AType>(0), MakeLayoutAL1{}(0L, 0L)));
+    using TensorAL1 = decltype(AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr<AType>(0), MakeLayoutAL1{}(0UL, 0UL)));
     TensorAL1 tensorAL1;
     using TensorScaleAL1 = decltype(AscendC::Te::MakeTensor(
-        AscendC::Te::MakeL1memPtr<fp8_e8m0_t>(0), AscendC::Te::MakeZzLayout<fp8_e8m0_t>(0L, 0L)));
+        AscendC::Te::MakeL1memPtr<fp8_e8m0_t>(0), AscendC::Te::MakeZzLayout<fp8_e8m0_t>(0UL, 0UL)));
     TensorScaleAL1 tensorScaleAL1;
-    using TensorBL1 = decltype(AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr<BType>(0), MakeLayoutBL1{}(0L, 0L)));
+    using TensorBL1 = decltype(AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr<BType>(0), MakeLayoutBL1{}(0UL, 0UL)));
     TensorBL1 tensorBL1;
     using TensorScaleBL1 = decltype(AscendC::Te::MakeTensor(
-        AscendC::Te::MakeL1memPtr<fp8_e8m0_t>(0), AscendC::Te::MakeNnLayout<fp8_e8m0_t>(0L, 0L)));
+        AscendC::Te::MakeL1memPtr<fp8_e8m0_t>(0), AscendC::Te::MakeNnLayout<fp8_e8m0_t>(0UL, 0UL)));
     TensorScaleBL1 tensorScaleBL1;
     using TensorBiasL1 = decltype(AscendC::Te::MakeTensor(
-        AscendC::Te::MakeL1memPtr<BiasType>(0), AscendC::Te::MakeNDLayout<BiasType>(1L, 0L)));
+        AscendC::Te::MakeL1memPtr<BiasType>(0), AscendC::Te::MakeNDLayout<BiasType>(1UL, 0UL)));
     TensorBiasL1 tensorBiasL1;
     using TensorL0C =
-        decltype(AscendC::Te::MakeTensor(AscendC::Te::MakeL0CmemPtr<float>(0), AscendC::Te::MakeL0CLayout(0L, 0L)));
+        decltype(AscendC::Te::MakeTensor(AscendC::Te::MakeL0CmemPtr<float>(0), AscendC::Te::MakeL0CLayout(0UL, 0UL)));
     TensorL0C tensorL0C;
 };
 } // namespace Block
