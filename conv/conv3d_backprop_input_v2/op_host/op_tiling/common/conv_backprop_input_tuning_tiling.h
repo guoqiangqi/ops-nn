@@ -17,55 +17,46 @@
 namespace tuningtiling {
 #pragma pack(push, 1)
 struct Conv3DBackpropInputArgs {
-    // Batch and group related
-    int32_t batch_n;           // Batch size
+    int32_t batch_n;
     int32_t groups;
 
-    // Input dimensions (dedx)
-    int32_t dedx_d;            // Input depth
-    int32_t dedx_cin;         // Input channels
-    int32_t dedx_h;            // Input height
-    int32_t dedx_w;            // Input width
+    int32_t dedx_d;
+    int32_t dedx_cin;
+    int32_t dedx_h;
+    int32_t dedx_w;
 
-    // Output dimensions (dedy)
-    int32_t dedy_d;            // Output depth
-    int32_t dedy_cout;        // Output channels
-    int32_t dedy_h;            // Output height
-    int32_t dedy_w;            // Output width
+    int32_t dedy_d;
+    int32_t dedy_cout;
+    int32_t dedy_h;
+    int32_t dedy_w;
 
-    // Kernel dimensions
-    int32_t kernel_d;          // Kernel depth
-    int32_t kernel_h;          // Kernel height
-    int32_t kernel_w;          // Kernel width
+    int32_t kernel_d;
+    int32_t kernel_h;
+    int32_t kernel_w;
 
-    // Strides
-    int32_t stride_d;          // Stride depth
-    int32_t stride_h;          // Stride height
-    int32_t stride_w;          // Stride width
+    int32_t stride_d;
+    int32_t stride_h;
+    int32_t stride_w;
 
-    // Padding
-    int32_t pad_h;             // Padding height
-    int32_t pad_t;             // Padding top
-    int32_t pad_u;             // Padding up
-    int32_t pad_d;             // Padding down
-    int32_t pad_l;             // Padding left
-    int32_t pad_r;             // Padding right
+    int32_t pad_h;
+    int32_t pad_t;
+    int32_t pad_u;
+    int32_t pad_d;
+    int32_t pad_l;
+    int32_t pad_r;
 
-    // Dilation
-    int32_t dilation_d;        // Dilation depth
-    int32_t dilation_h;        // Dilation height
-    int32_t dilation_w;        // Dilation width
+    int32_t dilation_d;
+    int32_t dilation_h;
+    int32_t dilation_w;
 
-    // Backprop padding
-    int32_t backprop_pad_h;    // Backprop padding height
-    int32_t backprop_pad_t;    // Backprop padding top
-    int32_t backprop_pad_u;    // Backprop padding up
-    int32_t backprop_pad_d;    // Backprop padding down
-    int32_t backprop_pad_l;    // Backprop padding left
-    int32_t backprop_pad_r;    // Backprop padding right
+    int32_t backprop_pad_h;
+    int32_t backprop_pad_t;
+    int32_t backprop_pad_u;
+    int32_t backprop_pad_d;
+    int32_t backprop_pad_l;
+    int32_t backprop_pad_r;
 
-    // Other flags
-    int32_t hf32_flag;         // Flag for FP32 handling
+    int32_t hf32_flag;
     int32_t a_dtype_bytes;
     int32_t b_dtype_bytes;
     int32_t c_dtype_bytes;

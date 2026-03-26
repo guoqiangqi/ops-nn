@@ -518,7 +518,11 @@ bool Conv3DDXV2InnerProductTiling::TranslateTunerTiling(tuningtiling::TuningTili
 
     TranslateRunInfoData();
     TranslateTuningData(tunerTiling);
-
+    if (tilingData_.conv3DDxTiling.enlarge == 1) {
+        groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
+    } else {
+        groupConvMode_ = TILING_GROUP_MODE_ENLARGE;
+    }
     return true;
 }
 
@@ -599,11 +603,6 @@ void Conv3DDXV2InnerProductTiling::TranslateTuningData(std::shared_ptr<tuningtil
     tilingData_.conv3DDxKSTiling.kSUseWorkSpace = tunerTiling->kSUseWorkSpace;
     loadB1Condition_ = tunerTiling->loadB1Condition;
     loadB2Condition_ = tunerTiling->loadB2Condition;
-    if (tilingData_.conv3DDxTiling.enlarge == 1) {
-        groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
-    } else {
-        groupConvMode_ = TILING_GROUP_MODE_ENLARGE;
-    }
 }
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
