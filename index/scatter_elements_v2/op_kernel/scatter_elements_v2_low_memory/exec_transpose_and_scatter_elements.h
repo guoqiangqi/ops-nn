@@ -57,6 +57,7 @@ public:
     }
     
     __aicore__ inline void Process() {
+        GlobalTensor<int32_t> offsetGmTensor;
         offsetGmTensor.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace));
         InitGatherOffset<float, 0> initGatherOffset;
         initGatherOffset.Init(offsetGmTensor, this->allUbLocal, 0, 0);
