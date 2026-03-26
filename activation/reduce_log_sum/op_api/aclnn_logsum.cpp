@@ -9,7 +9,7 @@
 #include <bitset>
 #include <cmath>
 
-#include "reduce_logsum_op.h"
+#include "reduce_logsum.h"
 
 // 基础算子 API
 // #include "../../../reduce_sum/op_host/op_api/reduce_sum.h"
