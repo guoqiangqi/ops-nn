@@ -174,14 +174,21 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
        return false;
     }
 
+    if (runInfo_.kernel_h == 1 && runInfo_.kernel_w == 1) {
+        uint64_t mValueForCheck = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;                
+        if (runInfo_.dedx_cin < BASIC_BLOCK_SIZE_512 || runInfo_.dedy_cout < BASIC_BLOCK_SIZE_512 || mValueForCheck < BASIC_BLOCK_SIZE_512) {
+            return false; //shape小时，走small shape或全载模板性能更好
+        }        
+        kSCoutFullLoad_ = false;
+    }
     // 12 经验值，wi较小时kernel拆分性能较差
     if (!kSCoutFullLoad_ && (runInfo_.dedx_w < 12 ||
-                             (runInfo_.dedx_w <= BLOCK_CUBE && kernelSplitPara_.splitHiWi <= BASIC_BLOCK_SIZE_256))) {
+                              (runInfo_.dedx_w <= BLOCK_CUBE && kernelSplitPara_.splitHiWi <= BASIC_BLOCK_SIZE_256))) {
         return false; // wi 大于10小于16时，需要M方向足够大, 才能体现kernel拆分的优势
     }
     if (kSCoutFullLoad_ && runInfo_.dedx_w <= TWO_U32) {
-        return false; //全载时wi小于等于2性能不佳，且易触发问题
-    } 
+        return false; // 全载时wi小于了等于2性能不佳，且易触发问题
+    }    
     return true;
 }
 
