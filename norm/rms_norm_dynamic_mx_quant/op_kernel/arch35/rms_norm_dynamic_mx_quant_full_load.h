@@ -24,9 +24,9 @@ using namespace AscendC;
 using namespace AscendC::MicroAPI;
 
 template <typename T_X, typename T_GAMMA, typename T_Y, bool isOptimizeMode>
-class KernelRmsNormDynamicMxQuantFullLoad {
+class RmsNormDynamicMxQuantFullLoad {
 public:
-    __aicore__ inline KernelRmsNormDynamicMxQuantFullLoad(TPipe* pipe)
+    __aicore__ inline RmsNormDynamicMxQuantFullLoad(TPipe* pipe)
     {
         pipe_ = pipe;
     }
@@ -76,7 +76,7 @@ public:
         int64_t yOutBufSize;
         if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
             yOutBufSize = ops::CeilAlign(
-                static_cast<int64_t>(mUbFactorAlignedFour * tilingData_->nMxblockAligned / 2 * sizeof(uint8_t)),
+                static_cast<int64_t>(mUbFactorAlignedFour * tilingData_->nMxblockAligned / DIGIT_TWO * sizeof(uint8_t)),
                 UB_BLOCK_SIZE);
         } else {
             yOutBufSize = ops::CeilAlign(
@@ -403,7 +403,7 @@ public:
                     ReduceSum(sumReg, xReg1, pregLast);
                     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceTmpLocalUbAddr + i, sumReg, pregOne);
                 }
-            } else if constexpr (LAST_LOOP_NUMS == 2) {
+            } else if constexpr (LAST_LOOP_NUMS == NUM_TWO) {
                 uint32_t sregSecondReduce = firstVcaddNum - VL_FP32;
                 MaskReg pregLast = UpdateMask<float>(sregSecondReduce);
                 RegTensor<float> shiftLeft;
@@ -701,8 +701,8 @@ public:
         copyOutParamData.dstStride = 0;
         int64_t yOffset = xOffset;
         if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
-            yOffset = yOffset / 2;
-            copyOutParamData.blockLen = copyOutParamData.blockLen / 2;
+            yOffset = yOffset / NUM_TWO;
+            copyOutParamData.blockLen = copyOutParamData.blockLen / NUM_TWO;
         }
         DataCopyPad<uint8_t, PaddingMode::Compact>(yGm_[yOffset], outLocal, copyOutParamData);
         yOutQueue_.FreeTensor(outLocal);

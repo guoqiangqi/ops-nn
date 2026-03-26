@@ -17,8 +17,6 @@
 #define RMS_NORM_DYNAMIC_MX_QUANT_COMMON_H
 
 #include "kernel_operator.h"
-// #include "kernel_tiling/kernel_tiling.h"
-// #include "kernel_utils.h"
 #include "op_kernel/platform_util.h"
 #include "../inc/kernel_utils.h"
 
@@ -183,7 +181,7 @@ __aicore__ inline void StoreTensorForDtypeT(__local_mem__ T* dst, RegTensor<floa
 }
 
 template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode, typename T1, typename T2>
-__aicore__ inline void ComputeData( //
+__aicore__ inline void ComputeData(
     __ubuf__ T1* srcAddr, __ubuf__ uint16_t* halfScaleLocalAddr, __ubuf__ int8_t* outLocalAddr, uint32_t totalCountInUB,
     uint16_t loopNum)
 {
@@ -305,7 +303,7 @@ __aicore__ inline void ComputeData( //
 
 template <typename T>
 
-__aicore__ inline void ComputeMaxExpOCP( //
+__aicore__ inline void ComputeMaxExpOCP(
     __ubuf__ T* srcAddr, __ubuf__ uint16_t* maxExpAddr, uint32_t totalCountInUB, uint16_t loopNum)
 {
     uint16_t elementAfterReduce = VL_BLOCK_NUM;
@@ -376,7 +374,7 @@ __aicore__ inline void ComputeMaxExpOCP( //
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void ComputeScaleOCP( //
+__aicore__ inline void ComputeScaleOCP(
     __ubuf__ uint16_t* maxExpAddr, __ubuf__ uint16_t* mxScaleLocalAddr, __ubuf__ uint16_t* halfScaleLocalAddr,
     uint32_t totalScaleInUB, uint16_t loopNumScale)
 {
@@ -456,7 +454,7 @@ __aicore__ inline void ComputeScaleOCP( //
 }
 
 template <typename T>
-__aicore__ inline void ComputeMaxExpcuBLAS( //
+__aicore__ inline void ComputeMaxExpcuBLAS(
     __ubuf__ T* srcAddr, __ubuf__ uint16_t* maxExpAddr, uint32_t totalCountInUB, uint16_t loopNum)
 {
     uint16_t elementAfterReduce = VL_BLOCK_NUM;
@@ -493,7 +491,7 @@ __aicore__ inline void ComputeMaxExpcuBLAS( //
     return;
 }
 template <typename T1, typename T2>
-__aicore__ inline void ComputeScalecuBLAS( //
+__aicore__ inline void ComputeScalecuBLAS(
     __ubuf__ uint16_t* maxExpAddr, __ubuf__ uint16_t* mxScaleLocalAddr, __ubuf__ uint16_t* halfScaleLocalAddr,
     uint32_t totalScaleInUB, uint16_t loopNumScale4NV)
 {

@@ -36,14 +36,14 @@ extern "C" __global__ __aicore__ void rms_norm_dynamic_mx_quant(
         GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantFullLoadTilingData, tilingDataIn, tiling);
         const RmsNormDynamicMxQuantFullLoadTilingData* __restrict tilingData = &tilingDataIn;
         TPipe pipe;
-        KernelRmsNormDynamicMxQuantFullLoad<DTYPE_X, DTYPE_GAMMA, DTYPE_Y, false> op(&pipe);
+        RmsNormDynamicMxQuantFullLoad<DTYPE_X, DTYPE_GAMMA, DTYPE_Y, false> op(&pipe);
         op.Init(x, gamma, beta, y, mxscale, rstd, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_FULL_LOAD_OPTIMIZE)) {
         GET_TILING_DATA_WITH_STRUCT(RmsNormDynamicMxQuantFullLoadTilingData, tilingDataIn, tiling);
         const RmsNormDynamicMxQuantFullLoadTilingData* __restrict tilingData = &tilingDataIn;
         TPipe pipe;
-        KernelRmsNormDynamicMxQuantFullLoad<DTYPE_X, DTYPE_GAMMA, DTYPE_Y, true> op(&pipe);
+        RmsNormDynamicMxQuantFullLoad<DTYPE_X, DTYPE_GAMMA, DTYPE_Y, true> op(&pipe);
         op.Init(x, gamma, beta, y, mxscale, rstd, tilingData);
         op.Process();
     }
