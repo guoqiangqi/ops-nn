@@ -17,6 +17,7 @@ import os
 import torch
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
+from assets.test import golden_ttk
 
 sys.path.append(os.getcwd())
 import ascendc_ops
@@ -54,6 +55,7 @@ class TestCustomQbmmv3(TestCase):
         offset = torch.rand([n], device='cpu', dtype=torch.float32)
         scale_uint64 = torch.zeros([n], device='cpu', dtype=torch.uint64)
         bias = torch.randint(-10, 10, [n], device='cpu', dtype=torch.int32)
+        pertoken_scale = None
         offset *= 0
         bias *= 0
         # scale *= 0
@@ -67,7 +69,8 @@ class TestCustomQbmmv3(TestCase):
             bias.npu(),
             scale_uint64.npu(),
         ).cpu()
-        cpuout = golden(x1, x2, scale, offset, bias)
+        # cpuout = golden(x1, x2, scale, offset, bias)
+        cpuout = torch.tensor(golden_ttk(x1, x2, scale, offset, bias, pertoken_scale))
         a = output
         b = cpuout
         pass_rate = (torch.abs(a-b)/(torch.maximum(torch.abs(a),torch.abs(b)) + 0.0001) < 0.001).sum() / (m*n)

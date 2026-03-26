@@ -1,7 +1,7 @@
 import torch
 
-from golden import quant_batch_matmul_v3_golden
-from inputs import quant_batch_matmul_v3_inputs
+from .golden import quant_batch_matmul_v3_golden
+from .inputs import quant_batch_matmul_v3_inputs
 
 def golden(x1, x2, scale, offset, bias):
     # y = ((torch.matmul(x1.to(torch.int32), x2.to(torch.int32)) + bias.to(torch.int32)) * scale.to(torch.float32) + offset.to(torch.float32)).to(torch.float16)
@@ -38,7 +38,8 @@ def golden_ttk(x1, x2, scale, offset, bias, pertoken_scale):
         input_dtypes = ['int8', 'int8', 'uint64', 'float32', 'int32'], output_dtypes = ['float16'], testcase_name = 'testcase_name')
     return out
 
-g1 = golden(x1, x2, scale, offset, bias).numpy()
-g2 = golden_ttk(x1, x2, scale, offset, bias, pertoken_scale)
-print(g1)
-print(g2)
+if __name__ == '__main__':
+    g1 = golden(x1, x2, scale, offset, bias).numpy()
+    g2 = golden_ttk(x1, x2, scale, offset, bias, pertoken_scale)
+    print(g1)
+    print(g2)
