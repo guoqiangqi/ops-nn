@@ -953,7 +953,8 @@ static inline bool CheckA8W4X1X2Shape(int64_t x1KDim, int64_t x2KDim, int64_t x2
     }
     if (x1KDim % SUPPORTED_K_ALIGN_NUM != 0 || x1KDim <= SUPPORTED_K_ALIGN_NUM) {
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "the k dim must be align to %ld, and k dim must be greater than %ld, which is %ld",
+            ACLNN_ERR_PARAM_INVALID,
+            "the k dim must to be aligned to %ld, and k dim must be greater than %ld, which is %ld",
             SUPPORTED_K_ALIGN_NUM, SUPPORTED_K_ALIGN_NUM, x1KDim);
         return false;
     }

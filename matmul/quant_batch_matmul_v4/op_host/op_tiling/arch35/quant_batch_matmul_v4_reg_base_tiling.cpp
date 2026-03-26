@@ -42,7 +42,7 @@ bool QuantBatchMatmulV4RegBase::IsCapable()
 bool QuantBatchMatmulV4RegBase::CustomCheck() const
 {
     OP_CHECK_IF(
-        inputParams_.kSize % K_ALIGN_SIZE > 0 && inputParams_.kSize <= K_ALIGN_SIZE,
+        inputParams_.kSize % K_ALIGN_SIZE > 0 || inputParams_.kSize <= K_ALIGN_SIZE,
         VECTOR_INNER_ERR_REPORT_TILIING(
             inputParams_.opName, "Invalid params, kSize must be aligned to 32 and greater than 32, but got %lu.",
             inputParams_.kSize),
