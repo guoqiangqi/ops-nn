@@ -994,8 +994,6 @@ protected:
             }
 
             if ASCEND_IS_AIV {
-                CrossCoreWaitFlag<SYNC_MODE2, PIPE_MTE2>(this->SYNC_AIC_AIV_FLAG);
-
                 if (mCnt == 1) {
                     ReduceStreamKToY<false>(mCoreUse, nCoreUse, tailBlockIdx);
                 } else {
@@ -1066,7 +1064,6 @@ protected:
         totalSize = totalSize * Ceil(mCoreUse, BLOCK_CUBE) *  BLOCK_CUBE * this->channelSize_;
         curOffsetC += offsetBlock * alignedM * this->channelSize_;
         vecOffsetC = offsetBlock * mCoreUse * this->channelSize_;
-
         
         LocalTensor<yType> ubSrc1 = this->tmpBuf_.template Get<yType>();
         LocalTensor<yType> ubSrc2 = ubSrc1[this->dataSize_];
@@ -1079,6 +1076,9 @@ protected:
 
         TEventID eventIdMte3ToMte2 = GetTPipePtr()->FetchEventID<HardEvent::MTE3_MTE2>();
         TEventID eventIdVToMte3 = GetTPipePtr()->FetchEventID<HardEvent::V_MTE3>();
+
+        CrossCoreWaitFlag<SYNC_MODE2, PIPE_MTE2>(this->SYNC_AIC_AIV_FLAG);
+
         while (processed < totalSize) {
             uint64_t curSize = (totalSize - processed) < perDataSize ? (totalSize - processed) : perDataSize;
             DataCopy(ubSrc1, this->workspaceGm_[baseCore * this->streamkWorkspaceSize_ + vecOffsetC + processed], curSize);

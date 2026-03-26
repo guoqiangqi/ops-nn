@@ -393,7 +393,7 @@ void Conv3DDWV2BasicBlockTiling::AdjustBaseNForStreamK()
     uint64_t singleBlockNum = alignedSingleCoreN / BLOCK_CUBE;
     uint32_t baseBlockNum = blockTiling_.blockBaseN / BLOCK_CUBE;
     uint32_t tailBlockNum = singleBlockNum % baseBlockNum;
-    if (tailBlockNum > NUM_HALF || tailBlockNum * NUM_HALF >= baseBlockNum) {
+    if (tailBlockNum == 0 || tailBlockNum > NUM_HALF || tailBlockNum * NUM_HALF >= baseBlockNum) {
         return;
     }
 
