@@ -62,7 +62,7 @@ public:
         InitGatherOffset<float, 0> initGatherOffset;
         initGatherOffset.Init(offsetGmTensor, this->allUbLocal, 0, 0);
         initGatherOffset.SetCoreNums(this->coreNums);
-        uint32_t rows = 10;
+        uint32_t rows = 100;
         uint32_t cols = 20;
         initGatherOffset.ProcessAllBatchTranspose(rows, cols);
         SyncAll();
