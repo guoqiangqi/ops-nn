@@ -224,8 +224,8 @@ public:
         }
         SyncAll();
         if (batchMax > 32) {
-            copyTimes = batchMax / 32;
-            copyLeft = batchMax % 32;
+            auto copyTimes = batchMax / 32;
+            auto copyLeft = batchMax % 32;
             for (uint32_t i = 0; i < copyTimes; i++) {
                 if (i == 0) {
                     continue;
