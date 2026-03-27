@@ -1,6 +1,6 @@
 # aclnnPrelu
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/prelu)
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/p_relu)
 
 ## 产品支持情况
 

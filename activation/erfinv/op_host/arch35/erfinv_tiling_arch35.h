@@ -33,8 +33,8 @@ protected:
     ge::graphStatus SetTilingData();
 
 private:
-    EleBaseTilingDataV2* tiling;
-    gert::TilingContext* tilingContext;
+    EleBaseTilingDataV2* tiling = nullptr;
+    gert::TilingContext* tilingContext = nullptr;
     ge::DataType outputDtype;
     ge::DataType inputDtype;
     uint64_t dType = 0;
