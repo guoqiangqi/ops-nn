@@ -157,7 +157,8 @@ public:
     __aicore__ inline void ProcessMiddleDimBatchSizeOne() {
         uint32_t targetParts, partSize, extraSize;
         this->CalcPartSplitParams(this->indicesDim1, targetParts, partSize, extraSize);
-
+        uint32_t maxSize = partSize > extraSize ? partSize : extraSize;
+        
         using V = typename std::conditional<
                   std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
                   half, T >::type;
@@ -167,21 +168,21 @@ public:
         ScatterElementsV2NS::ScatterElements<T, int32_t, MODE, IsScalar> scatterElements;
 
         uint32_t offsetIndex = 0;
-        this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, extraSize, offsetIndex++, OffsetType::PAD_UNPAD);
-        this->InitTileOffset<int32_t>(transposeIndicesTileForward, this->indicesDim0, extraSize, offsetIndex++, OffsetType::PAD_UNPAD);
+        this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, maxSize, offsetIndex++, OffsetType::PAD_UNPAD);
+        this->InitTileOffset<int32_t>(transposeIndicesTileForward, this->indicesDim0, maxSize, offsetIndex++, OffsetType::PAD_UNPAD);
         if constexpr (!IsScalar) {
-            this->InitTileOffset<V>(transposeUpdatesTileForward, this->updatesDim0, extraSize, offsetIndex++, OffsetType::PAD_UNPAD);
+            this->InitTileOffset<V>(transposeUpdatesTileForward, this->updatesDim0, maxSize, offsetIndex++, OffsetType::PAD_UNPAD);
         }
 
-        this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, extraSize, offsetIndex++, OffsetType::PAD_PAD);
+        this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, maxSize, offsetIndex++, OffsetType::PAD_PAD);
 
-        this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, extraSize, offsetIndex++, OffsetType::TRANSPOSE_FORWARD);
-        this->InitTileOffset<int32_t>(transposeIndicesTileForward, this->indicesDim0, extraSize, offsetIndex++, OffsetType::TRANSPOSE_FORWARD);
+        this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, maxSize, offsetIndex++, OffsetType::TRANSPOSE_FORWARD);
+        this->InitTileOffset<int32_t>(transposeIndicesTileForward, this->indicesDim0, maxSize, offsetIndex++, OffsetType::TRANSPOSE_FORWARD);
         if constexpr (!IsScalar) {
-            this->InitTileOffset<V>(transposeUpdatesTileForward, this->updatesDim0, extraSize, offsetIndex++, OffsetType::TRANSPOSE_FORWARD);
+            this->InitTileOffset<V>(transposeUpdatesTileForward, this->updatesDim0, maxSize, offsetIndex++, OffsetType::TRANSPOSE_FORWARD);
         }
 
-        this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, extraSize, offsetIndex++, OffsetType::TRANSPOSE_BACKWARD);
+        this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, maxSize, offsetIndex++, OffsetType::TRANSPOSE_BACKWARD);
 
         SyncAll();
 
@@ -192,7 +193,7 @@ public:
             auto tileSize = (i == targetParts) ? extraSize : partSize;
             GlobalTensor<T> xDstGm, updatesDstGm;
             GlobalTensor<int32_t> indicesDstGm;
-            this->SetDstGlobalBuffersForTile(extraSize, xDstGm, indicesDstGm, updatesDstGm);
+            this->SetDstGlobalBuffersForTile(maxSize, xDstGm, indicesDstGm, updatesDstGm);
 
             uint32_t coreId = 0;
             // 转置var
@@ -349,8 +350,6 @@ public:
         targetParts = targetParts > MAX_BATCH_PARTS ? MAX_BATCH_PARTS : targetParts;
         partSize = static_cast<uint32_t>(totalSize / targetParts);
         extraSize = static_cast<uint32_t>(totalSize % targetParts);
-        targetParts--;
-        extraSize += partSize;
     }
 
     __aicore__ inline void CalcBatchSplitParams(uint64_t batchSize, uint32_t& targetParts, 

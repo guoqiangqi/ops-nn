@@ -599,22 +599,22 @@ bool ScatterElementsV2Tiling::CacheOpSupport() {
     // x dim轴大于40000不支持
     auto xShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
     if (xShape.GetDim(realDim) > 40000) {
-        OP_LOGD("ScatterElementsV2", "Low memory only support x dim <= 40000.");
+        OP_LOGD("ScatterElementsV2", "new kernel only support x dim <= 40000.");
         return false;
     }
     // x数据类型是bool int8 uint8时只支持替换模式
     if (inputDtype == ge::DT_BOOL || inputDtype == ge::DT_INT8 || inputDtype == ge::DT_UINT8) {
         const char* reduce = attrs->GetAttrPointer<char>(1);
         if (strcmp(reduce, "none") != 0) {
-            OP_LOGD("ScatterElementsV2", "Low memory when dtype is bool/int8/uint8, only support none mode.");
+            OP_LOGD("ScatterElementsV2", "when dtype is bool/int8/uint8, new kernel only support none mode.");
             return false;
         }
     }
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
     auto platfCoreNums = ascendcPlatform.GetCoreNumAiv();
-    if (realDim == inputDimNum - 1 && tasks < platfCoreNums && inputDtype != ge::DT_BOOL) {
-        OP_LOGD("ScatterElementsV2", "Low memory when realDim = -1, only support tasks >= %lu.", platfCoreNums);
+    if (realDim == inputDimNum - 1 && inputDtype != ge::DT_BOOL) {
+        OP_LOGD("ScatterElementsV2", "when realDim = -1, only dtype is bool will use new kernel.");
         return false;
     }
     return true;
@@ -668,12 +668,11 @@ size_t ScatterElementsV2Tiling::CalculateWorkspaceSize() {
         targetParts = targetParts > TILE_SIZE ? TILE_SIZE : targetParts;
         auto partSize = indicesDim1 / targetParts;
         auto extraSize = this->indicesDim1 % targetParts; // 额外的大小
-        targetParts--;
-        extraSize += partSize; //尾块与整块合并
+        auto maxSize = partSize > extraSize ? partSize : extraSize;
 
-        libApiworkspaceSize += extraSize * xDim0 * sizeOfVar;
-        libApiworkspaceSize += extraSize * indicesDim0 * sizeof(int32_t);
-        libApiworkspaceSize += this->updatesIsScalar ? 0 : extraSize * updatesDim0 * sizeOfVar;
+        libApiworkspaceSize += maxSize * xDim0 * sizeOfVar;
+        libApiworkspaceSize += maxSize * indicesDim0 * sizeof(int32_t);
+        libApiworkspaceSize += this->updatesIsScalar ? 0 : maxSize * updatesDim0 * sizeOfVar;
         // 用于转置x indices updates时，及用于x转置回来时，转连续
         libApiworkspaceSize += ALIGN_SIZE * VAR_LIMIT * sizeof(uint32_t) * SIZE_OF_FP32;
         // 用于整块处理时，直接使用gather做转置，无需pad/unpad，也无需TransDataTo5HD。（xForward indicesForward updatesForward xBackward）
