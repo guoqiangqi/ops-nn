@@ -21,11 +21,11 @@ using namespace AscendC;
 namespace optiling {
 
 constexpr size_t VALUE_IDX = 1;
-constexpr size_t INDICES_IDX = 4;   // indices_list是第四个输入，从0开始
+constexpr size_t INDICES_IDX = 4;
 constexpr size_t MAX_DIM = 8;
 constexpr size_t INDEXED_SIZES_IDX = 2;
 static constexpr int64_t BASE_BLOCK_ALIGN = 512;
-static constexpr int64_t SINGLE_CORE_THRESHOLD = 4 * 1024;  // 经验值，暂时设定为4k
+static constexpr int64_t SINGLE_CORE_THRESHOLD = 4 * 1024;
 static constexpr int64_t NUM_FOUR = 4;
 static constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
 
@@ -53,11 +53,11 @@ bool IndexPutV2SimdTiling::IsCapable()
     valueTypeSize = ge::GetSizeByDataType(valueType);
     indicesTypeSize = ge::GetSizeByDataType(indicesType);
 
-    bool isContinuous = IsContinuous();   // 为false表明不为[1,1,1,1,0,0]这种场景
+    bool isContinuous = IsContinuous();
     if (!isContinuous || nonIndexedLength_ * valueTypeSize < 256) {    // 为[1,1,1,1,0,0]且非索引轴长度小于256B
         return false;
     }
-    if (!CheckInputDtype()) {   // inputDtype类型不在支持的数据类型中
+    if (!CheckInputDtype()) {
         return false;
     }
     return true;
@@ -88,7 +88,6 @@ bool IndexPutV2SimdTiling::IsContinuous()
     return true;
 }
 
-// SetAtomicAdd有些数据类型不支持，acc为true时需要检查数据类型(map实现，从iscapable里面进)
 bool IndexPutV2SimdTiling::CheckInputDtype()
 {
     std::set<ge::DataType> supportType = {ge::DT_BOOL, ge::DT_INT8, ge::DT_UINT8, ge::DT_FLOAT16,  
@@ -99,13 +98,13 @@ bool IndexPutV2SimdTiling::CheckInputDtype()
     auto inputDesc = context_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
     auto inputDtype = inputDesc->GetDataType();
-    // accu为true，此时要检查数据类型
+    // accu为true，此时要检查数据类型, 累加场景支持五种数据类型
     if (*accumulateMode) {
-        if (atomicAddSupportType.find(inputDtype) == atomicAddSupportType.end()) {  // 累加场景支持五种数据类型
+        if (atomicAddSupportType.find(inputDtype) == atomicAddSupportType.end()) {
             return false;
         }
     } else {
-        if (supportType.find(inputDtype) == supportType.end()) {    // 替换场景支持八种数据类型
+        if (supportType.find(inputDtype) == supportType.end()) {
             return false;
         }
     }
@@ -123,7 +122,7 @@ ge::graphStatus IndexPutV2SimdTiling::GetPlatformInfo()
         ubSize_ = compileInfoPtr->ubSize;
     } else {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
-        totalCoreNum_ = ascendcPlatform.GetCoreNumAiv();    // 总核数
+        totalCoreNum_ = ascendcPlatform.GetCoreNumAiv();
 
         uint64_t ubSizePlatform;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
@@ -132,7 +131,7 @@ ge::graphStatus IndexPutV2SimdTiling::GetPlatformInfo()
     OP_CHECK_IF(
         (totalCoreNum_ <= 0 || ubSize_ <= 0),
         OP_LOGE(
-            context_, "coreNum and ubSize should not be samller than 0, but got coreNum [%ld] and ubSize [%ld]",
+            context_, "coreNum and ubSize should not be smaller than 0, but got coreNum [%ld] and ubSize [%ld]",
             totalCoreNum_, ubSize_),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -146,11 +145,11 @@ ge::graphStatus IndexPutV2SimdTiling::GetShapeAttrsInfo()
     auto const inputShape = context_->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
     auto const inShapeVal = inputShape->GetStorageShape();
-    inputLength_ = inShapeVal.GetShapeSize();           // size
-    const size_t inputRank = inShapeVal.GetDimNum();    // 维度数
+    inputLength_ = inShapeVal.GetShapeSize();
+    const size_t inputRank = inShapeVal.GetDimNum();
     inputDimNum_ = inputRank;
     for (size_t i = 0; i < inputRank; ++i) {
-        inputShapes_[i] = inShapeVal.GetDim(i);         // 各维度大小
+        inputShapes_[i] = inShapeVal.GetDim(i);
     }
     OP_LOGD("IndexPutV2Simd", "input dim Num: %u", inputDimNum_);
 
@@ -161,20 +160,19 @@ ge::graphStatus IndexPutV2SimdTiling::GetShapeAttrsInfo()
     valueLength_ = valueShapeVal.GetShapeSize();
     OP_LOGD("IndexPutV2Simd", "valueLength_: %lu", valueLength_);
 
-    // 获取输入indexedSizes的shape，其设置为值依赖，可以获取具体值
+    // 获取输入indexedSizes的shape
     auto const indexedSizes = context_->GetInputShape(INDEXED_SIZES_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, indexedSizes);
-    auto const indexedSizesShape = indexedSizes->GetShape();    // 这里获取的应该是viewshape
-    indexedSizesNum_ = indexedSizesShape.GetDim(0);             // indexedSizes就一维，获取该维维度数
+    auto const indexedSizesShape = indexedSizes->GetShape();
+    indexedSizesNum_ = indexedSizesShape.GetDim(0);
     OP_LOGI("IndexPutV2Simd", "input indexed_sizes size: %ld", indexedSizesNum_);
 
     // 获取索引、索引轴大小
     auto paramIndicesIdx = INDICES_IDX;
-    int32_t indicesNum = 0;     // 有效的索引轴数量
+    int32_t indicesNum = 0;
     for (size_t i = 0; i < MAX_DIM; ++i) {
         auto curTensor = context_->GetDynamicInputTensor(paramIndicesIdx, i);
         if (curTensor == nullptr) {
-            // the num of dims that are indexed
             indicesNum = i;
             break;
         }
@@ -196,8 +194,7 @@ ge::graphStatus IndexPutV2SimdTiling::GetShapeAttrsInfo()
         indexedSizes_[i] = mask_arr[i];
     }
 
-    // 计算输入张量各维度步长：stride[k] = inputShape[k+1] * inputShape[k+2] * ... * inputShape[N-1]
-    // 例如 shape=[3,4,5,6]，stride=[120, 30, 6, 1]
+    // 计算输入张量各维度步长
     indexedStrides_[indexedSizesNum_ - 1] = 1;
     for (int64_t i = static_cast<int64_t>(indexedSizesNum_) - 2; i >= 0; i--) {
         indexedStrides_[i] = inputShapes_[i + 1] * indexedStrides_[i + 1];
@@ -207,13 +204,12 @@ ge::graphStatus IndexPutV2SimdTiling::GetShapeAttrsInfo()
     for (int i = 0; i < indexedSizesNum_; i++) {
         if (indexedSizes_[i] == 0) {
             nonIndexDims_[nonIndexedDimNum_] = inputShapes_[i];
-            nonIndexedDimNum_++;    // 非索引轴个数
+            nonIndexedDimNum_++;
             nonIndexedLength_ *= inputShapes_[i]; 
         }
     }
-    indexedDimNum_ = indexedSizesNum_ - nonIndexedDimNum_;  // 索引轴个数
+    indexedDimNum_ = indexedSizesNum_ - nonIndexedDimNum_;
 
-    // the length of index tensor since they shoud be the same for every dim
     OP_LOGD("IndexSimd", "indices number: %d, index length: %lu", indicesNum, indexLength);
     return ge::GRAPH_SUCCESS;
 }
@@ -284,7 +280,6 @@ uint64_t IndexPutV2SimdTiling::GetTilingKey() const {
     return tilingKey_;
 }
 
-// 按核数将行列分别分为多少块
 std::set<int64_t> IndexListFactors(int64_t usedCoreNum)
 {
     std::set<int64_t> result;
@@ -307,7 +302,6 @@ void IndexPutV2SimdTiling::AutoTilingRowCol(int64_t& rowTileNum, int64_t& colTil
     std::set<int64_t> cutSet = IndexListFactors(usedCoreNum);
     std::vector<std::vector<int64_t>> allTiling;
 
-    // 找到最合适的行分块、列分块
     for (int64_t m : cutSet) {
         if (m > rowTotalNum) {
             continue;
@@ -319,12 +313,10 @@ void IndexPutV2SimdTiling::AutoTilingRowCol(int64_t& rowTileNum, int64_t& colTil
             continue;
         }
 
-        // 行按照m分块
         int64_t rowNormalBlock = Ops::Base::CeilDiv(rowTotalNum, m);
         int64_t mReal = Ops::Base::CeilDiv(rowTotalNum, rowNormalBlock);
         int64_t rowTailBlock = rowTotalNum - (mReal - 1) * rowNormalBlock;
 
-        // 列按照n分块
         int64_t colNormalBlock = Ops::Base::CeilDiv(colBlockTotalNum, n);
         int64_t nReal = Ops::Base::CeilDiv(colBlockTotalNum, colNormalBlock);
         int64_t colTailBlock = colBlockTotalNum - (nReal - 1) * colNormalBlock;
@@ -343,11 +335,6 @@ void IndexPutV2SimdTiling::AutoTilingRowCol(int64_t& rowTileNum, int64_t& colTil
         return std::make_pair(a[NIndex], a[DeltaIndex]) < std::make_pair(b[NIndex], b[DeltaIndex]);
     });
 
-    // 如果每个核分到的不足四行，丢弃该方案
-    while (allTiling.size() > 1 && rowTotalNum / allTiling[0][0] < std::min(NUM_FOUR, rowTotalNum)) {
-        allTiling.erase(allTiling.begin());
-    }
-
     rowTileNum = static_cast<uint16_t>(allTiling[0][0]);
     colTileNum = static_cast<uint16_t>(allTiling[0][1]);
 }
@@ -355,13 +342,12 @@ void IndexPutV2SimdTiling::AutoTilingRowCol(int64_t& rowTileNum, int64_t& colTil
 // 核间切UB
 void IndexPutV2SimdTiling::DoUBTiling()
 {
-    int64_t availableUbsize =  ubSize_ - MAX_DIM * MAX_DIM * TWO;   // 为inputShapes和indexedStrides预留大小
-    int64_t minRows = 8;    // 经验值，后面再定，因为需要确保索引的效率
+    int64_t availableUbsize =  ubSize_ - MAX_DIM * MAX_DIM * TWO;
+    int64_t minRows = 8;
     int64_t doubleB = 2;
-    int32_t rankDim = 0;    // indices的维度数(包含几个tensor)
+    int32_t rankDim = 0;
     int64_t oneRowBuffer = 0;
-    uint64_t ubBlockSize = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_)); // 32字节对齐
-    // valueTypeSize / indicesTypeSize 已在 DoOpTiling 中提前赋值
+    uint64_t ubBlockSize = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_));
 
     for (int64_t i = 0; i < indexedSizesNum_; i++) {
         if (indexedSizes_[i] == 1) {
@@ -373,15 +359,12 @@ void IndexPutV2SimdTiling::DoUBTiling()
     tmp_buf = minRows * Ops::Base::CeilAlign(normalCoreColsNum_ * valueTypeSize, ubBlockSize) * doubleB
               + Ops::Base::CeilAlign(minRows * indicesTypeSize, ubBlockSize) * (rankDim * doubleB + 1);     // 处理minRows行value需要用到的UB空间
 
-    // ub一次能够放下minRows行value以及对应的indices，就不需要切分列
     if (tmp_buf < availableUbsize) {
         colsFactor_ = normalCoreColsNum_;
-        // 一行需要的buffer大小(value + indices)，这里加1是为了索引转换完成后存在Linear_index上
         oneRowBuffer = Ops::Base::CeilAlign(normalCoreColsNum_ * valueTypeSize, ubBlockSize) * doubleB
                      + Ops::Base::CeilAlign(indicesTypeSize, ubBlockSize) * (rankDim * doubleB + 1);
-        rowsFactor_ = availableUbsize / oneRowBuffer;       // 一次能够处理rowsFactor_行
+        rowsFactor_ = availableUbsize / oneRowBuffer;
         rowsFactor_ = std::min(rowsFactor_, normalCoreRowsNum_);
-    // 否则对列进行切分，按照128B向下对齐
     } else {
         rowsFactor_ = minRows;
         colsFactor_ = (availableUbsize - Ops::Base::CeilAlign(rowsFactor_ * indicesTypeSize, ubBlockSize) * (rankDim * doubleB + 1)) / rowsFactor_ / doubleB / valueTypeSize;
@@ -390,19 +373,15 @@ void IndexPutV2SimdTiling::DoUBTiling()
     }
 }
 
-// 对value进行切分
 ge::graphStatus IndexPutV2SimdTiling::DoOpTiling()
 {
-    // value的m为indices一个tensor的维度乘积（每个tensor维度乘积均相同）
     auto curIndexShape = context_->GetDynamicInputShape(INDICES_IDX, 0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, curIndexShape);
     auto const indexSizeVal = curIndexShape->GetStorageShape();
     indexedLength_ = indexSizeVal.GetShapeSize();
 
-    // 切分分核
     AutoTilingRowCol(blockNumInRow_, blockNumInCol_, totalCoreNum_, indexedLength_, nonIndexedLength_);
 
-    // 正常核和尾核大小(这里n要是512对齐的话，切分应该也是会出现尾核的吧)
     normalCoreRowsNum_ = Ops::Base::CeilDiv(indexedLength_, blockNumInRow_);
     blockNumInRow_ = Ops::Base::CeilDiv(indexedLength_, normalCoreRowsNum_);
     tailCoreRowsNum_ = indexedLength_ - normalCoreRowsNum_ * (blockNumInRow_ - 1);
