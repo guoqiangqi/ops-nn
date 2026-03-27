@@ -210,7 +210,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
       <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示归一化后的标准差的倒数。对应公式中`Rms(x)`的倒数。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape与入参`x`的shape前几维保持一致，前几维指`x`的维度减去`gamma`的维度，表示不需要norm的维度。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>rstdOut的输出维度和x保持一致。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-7</td>
@@ -455,7 +455,7 @@ int main() {
   // 2. 构造输入与输出，需要根据API的接口自定义构造
   std::vector<int64_t> xShape = {2, 64};
   std::vector<int64_t> gammaShape = {64};
-  std::vector<int64_t> mxscaleShape = {2, 2};  // CeilAlign(CeilDiv(64, 32), 2) = 2
+  std::vector<int64_t> mxscaleShape = {2, 1, 2};  // CeilDiv(CeilDiv(64, 32), 2) = 2
   std::vector<int64_t> rstdShape = {2, 1};
 
   void* xDeviceAddr = nullptr;
