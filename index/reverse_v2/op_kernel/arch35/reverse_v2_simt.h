@@ -103,49 +103,49 @@ private:
     static __simt_vf__ __aicore__ inline void SimtCompute(__gm__ T2* input, __gm__ T2* output, T1 blockIdx,
                                                           __local_mem__ T1* simtParam);
 
-    static __aicore__ inline void ProcDim8(__gm__ T2* input, __gm__ T2* output, T1 &param0, T1 &param1,
+    static __simt_callee__ __aicore__ inline void ProcDim8(__gm__ T2* input, __gm__ T2* output, T1 &param0, T1 &param1,
                                            T1 &param2, T1 &param3,  T1 &param4, T1 &param5, T1 &param6, T1 &dim0, T1 &dim1,
                                            T1 &dim2, T1 &dim3, T1 &dim4, T1 &dim5, T1 &dim6, T1 &dim7, 
                                            const FastDivParam<T1> &fastDivParam, T1 &idx0, T1 &idx1, T1 &idx2,
                                            T1 &idx3, T1 &idx4, T1 &idx5, T1 &idx6, T1 &idx7, T1 &y0, T1 &y1, T1 &y2, T1 &y3,
                                            T1 &y4, T1 &y5, T1 &y6, T1 &idx, T1 &inputIdx);
 
-    static __aicore__ inline void ProcDim7(__gm__ T2* input, __gm__ T2* output, T1 &param0, T1 &param1,
+    static __simt_callee__ __aicore__ inline void ProcDim7(__gm__ T2* input, __gm__ T2* output, T1 &param0, T1 &param1,
                                            T1 &param2, T1 &param3,  T1 &param4, T1 &param5, T1 &param6, 
                                            T1 &dim0, T1 &dim1, T1 &dim2, T1 &dim3, T1 &dim4, T1 &dim5, T1 &dim6,
                                            const FastDivParam<T1> &fastDivParam, T1 &idx0, T1 &idx1, T1 &idx2,
                                            T1 &idx3, T1 &idx4, T1 &idx5, T1 &idx6, T1 &y0, T1 &y1, T1 &y2, T1 &y3,
                                            T1 &y4, T1 &y5, T1 &idx, T1 &inputIdx);
 
-    static __aicore__ inline void ProcDim6(__gm__ T2* input, __gm__ T2* output, T1 &param0, T1 &param1,
+    static __simt_callee__ __aicore__ inline void ProcDim6(__gm__ T2* input, __gm__ T2* output, T1 &param0, T1 &param1,
                                            T1 &param2, T1 &param3,  T1 &param4, T1 &param5,
                                            T1 &dim0, T1 &dim1, T1 &dim2, T1 &dim3, T1 &dim4, T1 &dim5,
                                            const FastDivParam<T1> &fastDivParam, T1 &idx0, T1 &idx1, T1 &idx2,
                                            T1 &idx3, T1 &idx4, T1 &idx5, T1 &y0, T1 &y1, T1 &y2, T1 &y3,
                                            T1 &y4, T1 &idx, T1 &inputIdx);
 
-    static __aicore__ inline void ProcDim5(__gm__ T2* input, __gm__ T2* output, T1 &param0, T1 &param1,
+    static __simt_callee__ __aicore__ inline void ProcDim5(__gm__ T2* input, __gm__ T2* output, T1 &param0, T1 &param1,
                                            T1 &param2, T1 &param3, T1 &param4, T1 &dim0, T1 &dim1, T1 &dim2, 
                                            T1 &dim3, T1 &dim4, const FastDivParam<T1> &fastDivParam, T1 &idx0, 
                                            T1 &idx1, T1 &idx2, T1 &idx3, T1 &idx4, T1 &y0, T1 &y1, 
                                            T1 &y2, T1 &y3, T1 &idx, T1 &inputIdx);
 
-    static __aicore__ inline void ProcDim4(__gm__ T2* input, __gm__ T2* output, T1 &param0, T1 &param1,
+    static __simt_callee__ __aicore__ inline void ProcDim4(__gm__ T2* input, __gm__ T2* output, T1 &param0, T1 &param1,
                                            T1 &param2, T1 &param3, T1 &dim0, T1 &dim1, T1 &dim2, 
                                            T1 &dim3, T1 &dim4, const FastDivParam<T1> &fastDivParam, T1 &idx0, 
                                            T1 &idx1, T1 &idx2, T1 &idx3, T1 &y0, T1 &y1, 
                                            T1 &y2, T1 &y3, T1 &idx, T1 &inputIdx);
 
-    static __aicore__ inline void ProcDim3(__gm__ T2* input, __gm__ T2* output, T1 &param0, T1 &param1,
+    static __simt_callee__ __aicore__ inline void ProcDim3(__gm__ T2* input, __gm__ T2* output, T1 &param0, T1 &param1,
                                            T1 &param2, T1 &dim0, T1 &dim1, T1 &dim2, 
                                            const FastDivParam<T1> &fastDivParam, T1 &idx0, T1 &idx1, T1 &idx2,
                                            T1 &y0, T1 &y1, T1 &idx, T1 &inputIdx);
 
-    static __aicore__ inline void ProcDim2(__gm__ T2* input, __gm__ T2* output, T1 &param0, T1 &param1,
+    static __simt_callee__ __aicore__ inline void ProcDim2(__gm__ T2* input, __gm__ T2* output, T1 &param0, T1 &param1,
                                            T1 &dim0, T1 &dim1, const FastDivParam<T1> &fastDivParam,
                                            T1 &idx0, T1 &idx1, T1 &y0, T1 &idx, T1 &inputIdx);
 
-    static __aicore__ inline void ProcDim1(__gm__ T2* input, __gm__ T2* output, 
+    static __simt_callee__ __aicore__ inline void ProcDim1(__gm__ T2* input, __gm__ T2* output, 
                                            T1 &param0, T1 &idx0,T1 &dim0, T1 &idx, T1 &inputIdx);
 
 private:
@@ -169,7 +169,7 @@ __aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::Init(GM_ADDR x,
 }
 
 template <typename T1, typename T2, const bool isReverse, const uint32_t dimNum>
-__aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim8(__gm__ T2* input, __gm__ T2* output,
+__simt_callee__ __aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim8(__gm__ T2* input, __gm__ T2* output,
     T1 &param0, T1 &param1, T1 &param2, T1 &param3,  T1 &param4, T1 &param5, T1 &param6, T1 &dim0, T1 &dim1,
     T1 &dim2, T1 &dim3, T1 &dim4, T1 &dim5, T1 &dim6, T1 &dim7, const FastDivParam<T1> &fastDivParam, T1 &idx0,
     T1 &idx1, T1 &idx2, T1 &idx3, T1 &idx4, T1 &idx5, T1 &idx6, T1 &idx7, T1 &y0, T1 &y1, T1 &y2, T1 &y3, T1 &y4,
@@ -207,7 +207,7 @@ __aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim8(__gm__
 }
 
 template <typename T1, typename T2, const bool isReverse, const uint32_t dimNum>
-__aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim7(__gm__ T2* input, __gm__ T2* output,
+__simt_callee__ __aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim7(__gm__ T2* input, __gm__ T2* output,
     T1 &param0, T1 &param1, T1 &param2, T1 &param3,  T1 &param4, T1 &param5, T1 &param6, T1 &dim0, T1 &dim1,
     T1 &dim2, T1 &dim3, T1 &dim4, T1 &dim5, T1 &dim6, const FastDivParam<T1> &fastDivParam, T1 &idx0, T1 &idx1,
     T1 &idx2, T1 &idx3, T1 &idx4, T1 &idx5, T1 &idx6, T1 &y0, T1 &y1, T1 &y2, T1 &y3, T1 &y4, T1 &y5, T1 &idx, T1 &inputIdx)
@@ -240,7 +240,7 @@ __aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim7(__gm__
 }
 
 template <typename T1, typename T2, const bool isReverse, const uint32_t dimNum>
-__aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim6(__gm__ T2* input, __gm__ T2* output,
+__simt_callee__ __aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim6(__gm__ T2* input, __gm__ T2* output,
     T1 &param0, T1 &param1, T1 &param2, T1 &param3,  T1 &param4, T1 &param5, T1 &dim0, T1 &dim1, T1 &dim2, T1 &dim3,
     T1 &dim4, T1 &dim5, const FastDivParam<T1> &fastDivParam, T1 &idx0, T1 &idx1, T1 &idx2, T1 &idx3, T1 &idx4,
     T1 &idx5, T1 &y0, T1 &y1, T1 &y2, T1 &y3, T1 &y4, T1 &idx, T1 &inputIdx)
@@ -270,7 +270,7 @@ __aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim6(__gm__
 }
 
 template <typename T1, typename T2, const bool isReverse, const uint32_t dimNum>
-__aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim5(__gm__ T2* input, __gm__ T2* output,
+__simt_callee__ __aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim5(__gm__ T2* input, __gm__ T2* output,
     T1 &param0, T1 &param1, T1 &param2, T1 &param3, T1 &param4, T1 &dim0, T1 &dim1, T1 &dim2, T1 &dim3, T1 &dim4,
     const FastDivParam<T1> &fastDivParam, T1 &idx0, T1 &idx1, T1 &idx2, T1 &idx3, T1 &idx4, T1 &y0, T1 &y1, 
     T1 &y2, T1 &y3, T1 &idx, T1 &inputIdx)
@@ -297,7 +297,7 @@ __aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim5(__gm__
 }
 
 template <typename T1, typename T2, const bool isReverse, const uint32_t dimNum>
-__aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim4(__gm__ T2* input, __gm__ T2* output,
+__simt_callee__ __aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim4(__gm__ T2* input, __gm__ T2* output,
     T1 &param0, T1 &param1, T1 &param2, T1 &param3, T1 &dim0, T1 &dim1, T1 &dim2, T1 &dim3, T1 &dim4,
     const FastDivParam<T1> &fastDivParam, T1 &idx0, T1 &idx1, T1 &idx2, T1 &idx3, T1 &y0, T1 &y1, T1 &y2, 
     T1 &y3, T1 &idx, T1 &inputIdx)
@@ -321,7 +321,7 @@ __aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim4(__gm__
 }
 
 template <typename T1, typename T2, const bool isReverse, const uint32_t dimNum>
-__aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim3(__gm__ T2* input, __gm__ T2* output,
+__simt_callee__ __aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim3(__gm__ T2* input, __gm__ T2* output,
     T1 &param0, T1 &param1, T1 &param2, T1 &dim0, T1 &dim1, T1 &dim2, const FastDivParam<T1> &fastDivParam,
     T1 &idx0, T1 &idx1, T1 &idx2, T1 &y0, T1 &y1, T1 &idx, T1 &inputIdx)
 {
@@ -341,7 +341,7 @@ __aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim3(__gm__
 }
 
 template <typename T1, typename T2, const bool isReverse, const uint32_t dimNum>
-__aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim2(__gm__ T2* input, __gm__ T2* output,
+__simt_callee__ __aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim2(__gm__ T2* input, __gm__ T2* output,
     T1 &param0, T1 &param1, T1 &dim0, T1 &dim1, const FastDivParam<T1> &fastDivParam,
     T1 &idx0, T1 &idx1, T1 &y0, T1 &idx, T1 &inputIdx)
 {
@@ -358,7 +358,7 @@ __aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim2(__gm__
 }
 
 template <typename T1, typename T2, const bool isReverse, const uint32_t dimNum>
-__aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim1(
+__simt_callee__ __aicore__ inline void ReverseV2Simt<T1, T2, isReverse, dimNum>::ProcDim1(
     __gm__ T2* input, __gm__ T2* output, 
     T1 &param0, T1 &idx0,T1 &dim0, T1 &idx, T1 &inputIdx)
 {
