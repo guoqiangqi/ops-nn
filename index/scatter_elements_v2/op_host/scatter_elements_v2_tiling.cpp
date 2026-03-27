@@ -605,6 +605,9 @@ bool ScatterElementsV2Tiling::CacheOpSupport() {
     // x数据类型是bool int8 uint8时只支持替换模式
     if (inputDtype == ge::DT_BOOL || inputDtype == ge::DT_INT8 || inputDtype == ge::DT_UINT8) {
         const char* reduce = attrs->GetAttrPointer<char>(1);
+        if (reduce == nullptr) {
+            return false;
+        }
         if (strcmp(reduce, "none") != 0) {
             OP_LOGD("ScatterElementsV2", "when dtype is bool/int8/uint8, new kernel only support none mode.");
             return false;

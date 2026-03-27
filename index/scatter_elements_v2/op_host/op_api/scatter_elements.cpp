@@ -427,7 +427,7 @@ static bool CheckLastAxisPerformance(const DimsInfo& dims) {
     return true;
 }
 
-static bool CheckFirstAxisPerformance(const DimsInfo& dims) {
+static bool CheckFirstAxisPerformance(const DimsInfo& dims, const aclTensor* data) {
     if (!(dims.dataM < NO_TRANSPOSE_AXIS_MAX && dims.indicesN >= NO_TRANSPOSE_DIM_MAX)) {
         OP_LOGD("ScatterElementsV2 No Transpose when axis = 0 only support data.M < 40000 && indices.N >= 256.");
         return false;
@@ -438,10 +438,19 @@ static bool CheckFirstAxisPerformance(const DimsInfo& dims) {
         return false;
     }
 
+    if (data->GetDataType() == op::DataType::DT_INT8 || data->GetDataType() == op::DataType::DT_UINT8 ||
+        data->GetDataType() == op::DataType::DT_FLOAT16 || data->GetDataType() == op::DataType::DT_BF16) {
+        uint64_t indicesNums = dims.indicesM * dims.indicesN;
+        if (indicesNums < NO_TRANSPOSE_SINGLE_INDEX_THRESHOLD * FLOAT_CAST) {
+            OP_LOGD("ScatterElementsV2 No Transpose when int8 or uint8 or bf16 or fp16 only support has many indices.");
+            return false;
+        }
+    }
+
     return true;
 }
 
-static bool CheckMiddleAxisPerformance(const DimsInfo& dims) {
+static bool CheckMiddleAxisPerformance(const DimsInfo& dims, const aclTensor* data) {
     if (!(dims.dataM * dims.dataN >= NO_TRANSPOSE_MID_AXIS_MIN_SIZE && dims.indicesN >= NO_TRANSPOSE_TASKS_MIN && dims.dataM < NO_TRANSPOSE_AXIS_MAX)) {
         OP_LOGD("ScatterElementsV2 No Transpose when axis in mid only support data.M * data.N >= 16384 && indices.N >= 48 && data.M < 40000.");
         return false;
@@ -454,6 +463,14 @@ static bool CheckMiddleAxisPerformance(const DimsInfo& dims) {
     if (!(dims.indicesM >= dims.dataM / NO_TRANSPOSE_INDEX_RATIO)) {
         OP_LOGD("ScatterElementsV2 No Transpose when axis in mid only support indices.M >= data.M / 256.");
         return false;
+    }
+    if (data->GetDataType() == op::DataType::DT_INT8 || data->GetDataType() == op::DataType::DT_UINT8 ||
+        data->GetDataType() == op::DataType::DT_FLOAT16 || data->GetDataType() == op::DataType::DT_BF16) {
+        uint64_t batchIndicesNums = dims.indicesM * dims.indicesN;
+        if (indicesNums < SPCIAL_TASKS_MIN) {
+            OP_LOGD("ScatterElementsV2 No Transpose when int8 or uint8 or bf16 or fp16 only support has many indices.");
+            return false;
+        }
     }
     return true;
 }
@@ -476,9 +493,9 @@ static bool NoTransposePerformanceCheck(const aclTensor* data, const aclTensor* 
     if (axis == dataDimNum - 1) {
         return CheckLastAxisPerformance(dims);
     } else if (axis == 0) {
-        return CheckFirstAxisPerformance(dims);
+        return CheckFirstAxisPerformance(dims, data);
     } else {
-        return CheckMiddleAxisPerformance(dims);
+        return CheckMiddleAxisPerformance(dims, data);
     }
 }
 
