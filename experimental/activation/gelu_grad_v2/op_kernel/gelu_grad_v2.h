@@ -156,13 +156,19 @@ __aicore__ inline void KernelGeluGradV2<TYPE_DY>::Compute(int32_t progress)
             AscendC::Mul(zLocal, zLocal, tmp0Local, this->processDataNum);
             AscendC::Mul(zLocal, zLocal, tmp1Local, this->processDataNum);
             // py文件逻辑
-            AscendC::Compare(maskLocal, zLocal, zLocal, AscendC::CMPMODE::EQ, this->processDataNum);
-            AscendC::Select(zLocal, maskLocal, zLocal, static_cast<float>(0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
+            //AscendC::Compare(maskLocal, zLocal, zLocal, AscendC::CMPMODE::EQ, this->processDataNum);
+            //AscendC::Select(zLocal, maskLocal, zLocal, static_cast<float>(0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
             // py文件end
             // 对齐tbe指令逻辑 cmpv->movev->sel->const->const->movev->cmpv->sel
-            //AscendC::Compare(maskLocal, zLocal, zLocal, AscendC::CMPMODE::EQ, this->processDataNum);
-            //AscendC::Duplicate(tmp0Local,  static_cast<float>(0.0), this->processDataNum);
-            //AscendC::Select(zLocal, maskLocal, zLocal, tmp0Local, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, this->processDataNum);
+            // tmp1Local dyLocal zLocal 不可被覆盖
+            AscendC::Compare(maskLocal, zLocal, zLocal, AscendC::CMPMODE::EQ, this->processDataNum);
+            AscendC::Duplicate(tmp2Local[0].ReinterpretCast<half>(),  static_cast<half>(1.0), this->processDataNum);
+            AscendC::Select(tmp2Local[0].ReinterpretCast<half>(), maskLocal, tmp2Local[0].ReinterpretCast<half>(), static_cast<half>(0.0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
+            AscendC::Cast(tmp0Local[0].ReinterpretCast<int8_t>(), tmp2Local[0].ReinterpretCast<half>(), AscendC::RoundMode::CAST_NONE, this->processDataNum);
+            AscendC::Cast(tmp2Local[0].ReinterpretCast<half>(), tmp0Local[0].ReinterpretCast<int8_t>(), AscendC::RoundMode::CAST_NONE, this->processDataNum);
+            AscendC::Duplicate(tmp0Local[0].ReinterpretCast<half>(),  static_cast<half>(0.0), this->processDataNum);
+            AscendC::Compare(maskLocal, tmp2Local[0].ReinterpretCast<half>(), tmp0Local[0].ReinterpretCast<half>(), AscendC::CMPMODE::GT, this->processDataNum);
+            AscendC::Select(zLocal, maskLocal, zLocal, static_cast<float>(0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
             // tbe指令异常点结束
             AscendC::Add(zLocal, zLocal, tmp1Local, this->processDataNum);
             AscendC::Mul(zLocal, zLocal, dyLocal, this->processDataNum);
@@ -251,13 +257,19 @@ __aicore__ inline void KernelGeluGradV2<TYPE_DY>::Compute(int32_t progress)
             AscendC::Mul(tmp4Local, tmp4Local, tmp0Local, this->processDataNum);
             AscendC::Mul(tmp4Local, tmp4Local, tmp1Local, this->processDataNum);
             // py文件逻辑
-            AscendC::Compare(maskLocal, tmp4Local, tmp4Local, AscendC::CMPMODE::EQ, this->processDataNum);
-            AscendC::Select(tmp4Local, maskLocal, tmp4Local, static_cast<float>(0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
+            //AscendC::Compare(maskLocal, tmp4Local, tmp4Local, AscendC::CMPMODE::EQ, this->processDataNum);
+            //AscendC::Select(tmp4Local, maskLocal, tmp4Local, static_cast<float>(0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
             // py文件end
             // 对齐tbe指令逻辑 cmpv->movev->sel->const->const->movev->cmpv->sel
-            //AscendC::Compare(maskLocal, zLocal, zLocal, AscendC::CMPMODE::EQ, this->processDataNum);
-            //AscendC::Duplicate(tmp0Local,  static_cast<float>(0.0), this->processDataNum);
-            //AscendC::Select(zLocal, maskLocal, zLocal, tmp0Local, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, this->processDataNum);
+            // dyLocal、tmp4 tmp3 tmp1 不可以碰 xLocal和zLocal可以碰 因为该分支包含half和bf16数据类型，所以为避免编译报错，增加强解释符操作
+            AscendC::Compare(maskLocal, tmp4Local, tmp4Local, AscendC::CMPMODE::EQ, this->processDataNum);
+            AscendC::Duplicate(tmp0Local[0].ReinterpretCast<half>(),  static_cast<half>(1.0), this->processDataNum);
+            AscendC::Select(tmp0Local[0].ReinterpretCast<half>(), maskLocal, tmp0Local[0].ReinterpretCast<half>(), static_cast<half>(0.0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
+            AscendC::Cast(tmp2Local[0].ReinterpretCast<int8_t>(), tmp0Local[0].ReinterpretCast<half>(), AscendC::RoundMode::CAST_NONE, this->processDataNum);
+            AscendC::Cast(tmp0Local[0].ReinterpretCast<half>(), tmp2Local[0].ReinterpretCast<int8_t>(), AscendC::RoundMode::CAST_NONE, this->processDataNum);
+            AscendC::Duplicate(tmp2Local[0].ReinterpretCast<half>(),  static_cast<half>(0.0), this->processDataNum);
+            AscendC::Compare(maskLocal, tmp0Local[0].ReinterpretCast<half>(), tmp2Local[0].ReinterpretCast<half>(), AscendC::CMPMODE::GT, this->processDataNum);
+            AscendC::Select(tmp4Local, maskLocal, tmp4Local, static_cast<float>(0.0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
             // tbe指令异常点结束
             AscendC::Add(tmp4Local, tmp4Local, tmp1Local, this->processDataNum);
             AscendC::Cast(tmp3Local, dyLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
