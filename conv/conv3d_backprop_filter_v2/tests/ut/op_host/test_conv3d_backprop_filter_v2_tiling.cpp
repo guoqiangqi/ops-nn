@@ -281,7 +281,7 @@ Conv3DBpFilterV2TilingTestParam milan_binary_params[] = {
      {1, 4, 1, 32, 32}, {1, 1, 1, 32, 32, 16}, {1152, 4, 1, 2, 2}, {4, 72, 16, 16}, {1, 1152, 1, 16, 16}, {1, 1, 72, 16, 16, 16},
      ge::FORMAT_NCDHW, ge::FORMAT_NDC1HWC0, ge::FORMAT_NCDHW, ge::FORMAT_FRACTAL_Z_3D, ge::FORMAT_NCDHW, ge::FORMAT_NDC1HWC0, ge::DT_FLOAT,
      {1, 1, 1, 2, 2}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", "VALID", 1,
-     true, true, 20, 4, "1 0 1 12 2 1 1 524288 1 4 1152 1 144 1 16 16 1 32 32 1 2 2 1 1 2 2 0 0 0 0 0 0 1 1 1 8 2 2 2 2 2 256 16 64 16 8 16 1 1 7 7 1 7168 0 1 1 256 16 1 0 16 0 1 20 256 64 256 0 2 4 "},
+     true, true, 20, 4, "1 0 1 12 2 1 1 524288 1 4 1152 1 144 1 16 16 1 32 32 1 2 2 1 1 2 2 0 0 0 0 0 0 1 1 1 8 2 2 2 2 2 256 32 32 16 8 16 1 1 7 7 1 7168 0 1 1 256 16 1 0 8 0 1 20 256 32 256 0 2 4 "},
 
     {"Conv3d_bp_filter_no_support_dma_flag", "Ascend910B2", "Ascend910B", R"({"_pattern": "Conv3d_backprop_filter", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "0", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24}, "block_dim": {"CORE_NUM": 24}, "tiling_type": "binary", "max_core_num": 24, "binary_mode": 1})",
     {1, 1, 14, 20, 128}, {1, 1, 8, 14, 20, 16}, {1, 3, 3, 128, 128}, {72, 8, 16, 16}, {1, 1, 1, 18, 128}, {1, 1, 8, 1, 18, 16},
