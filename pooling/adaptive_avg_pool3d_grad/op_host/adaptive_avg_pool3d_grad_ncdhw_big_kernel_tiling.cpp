@@ -320,9 +320,7 @@ uint64_t AdaptiveAvgPool3dGradTilingBigKernel::GetTilingKey() const
     int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
     uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
     uint32_t isChannelLast = 0;
-    uint32_t isSimt = 0;
-    uint32_t isCheckRange = 0;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange);
+    return GET_TPL_TILING_KEY(TPL_BIG_KERNEL, idxDtype, isChannelLast);
 }
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::PostTiling()
