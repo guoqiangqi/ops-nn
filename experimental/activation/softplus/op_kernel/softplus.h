@@ -25,7 +25,7 @@
 namespace NsSoftplus {
 
 using namespace AscendC;
-
+constexpr float MAGIC_NUM = -0.69314718055994530941723212145818f;
 constexpr int32_t SINGLE_BUFFER_NUM = 1;
 constexpr int32_t DOUBLE_BUFFER_NUM = 2;
 
@@ -129,7 +129,7 @@ __aicore__ inline void KernelSoftplus<TYPE_X>::Compute(int32_t progress)
         AscendC::Adds(tmp0Local, tmp0Local, static_cast<float>(1.0), this->processDataNum);
         AscendC::Ln(tmp0Local, tmp0Local, this->processDataNum);
         AscendC::Add(yLocal, yLocal, tmp0Local, this->processDataNum);
-        AscendC::Adds(yLocal, yLocal, static_cast<float>(-0.69314718055994530941723212145818), this->processDataNum);
+        AscendC::Adds(yLocal, yLocal, static_cast<float>(MAGIC_NUM), this->processDataNum);
         outQueueY.EnQue<float>(yLocal);
         inQueueX.FreeTensor(xLocal);
     } else {
@@ -152,7 +152,7 @@ __aicore__ inline void KernelSoftplus<TYPE_X>::Compute(int32_t progress)
         AscendC::Adds(tmp0Local, tmp0Local, static_cast<float>(1.0), this->processDataNum);
         AscendC::Ln(tmp0Local, tmp0Local, this->processDataNum);
         AscendC::Add(tmp2Local, tmp2Local, tmp0Local, this->processDataNum);
-        AscendC::Adds(tmp2Local, tmp2Local, static_cast<float>(-0.69314718055994530941723212145818), this->processDataNum);
+        AscendC::Adds(tmp2Local, tmp2Local, static_cast<float>(MAGIC_NUM), this->processDataNum);
         AscendC::Cast(yLocal, tmp2Local, AscendC::RoundMode::CAST_RINT, this->processDataNum);
         outQueueY.EnQue<TYPE_X>(yLocal);
         inQueueX.FreeTensor(xLocal);
