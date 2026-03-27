@@ -89,25 +89,6 @@
     <td>4TB/s</td>
   </tr>
   <tr>
-    <td rowspan="3">IO规格</td>
-    <td>NvLink/UB-C/G</td>
-    <td>392GB/s</td>
-    <td>2016GB/s</td>
-    <td>2016GB/s</td>
-  </tr>
-  <tr>
-    <td>PCIE</td>
-    <td>128GB/s</td>
-    <td>128GB/s</td>
-    <td>128GB/s</td>
-  </tr>
-  <tr>
-    <td>RoCE/UBoE</td>
-    <td>200Gbps</td>
-    <td>400Gbps</td>
-    <td>400Gbps</td>
-  </tr>
-  <tr>
     <td rowspan="1">TDP功耗</td>
     <td>标称典型功耗</td>
     <td>300~500W</td>
@@ -205,7 +186,175 @@ Ascend 950系列芯片新增了SIMT单元。SIMT在处理非规整离散访问�
 
 实践中需重点关注以下事项：一是线程任务切分要与数据稀疏性匹配，避免线程负载极不均衡；二是减少高频随机访存导致的流水空转，尽量在上游完成索引规整与分桶；三是将边界处理与主路径解耦，避免在热点循环中引入过多分支。建议在迁移后同时对比“纯SIMD实现”和“SIMD+SIMT混合实现”，按数据分布选择最优策略，而非固定单一路径。
 
+**以gather_v2算子为例：SIMD与SIMT实现对比**
+
+gather_v2算子根据合轴后的尾轴为单位进行gather，因此模板选择的依据是：尾轴 ≤ 2048时走SIMT模板，尾轴 > 2048时走SIMD模板。因为尾轴小时，需要离散访问多个不连续的小块地址，simt效率高。以下对比两种实现的核心差异：
+
+**1. 编程模型差异**
+
+SIMD实现采用传统的向量化编程模型，需显式管理UB缓冲区和流水队列：
+```cpp
+// SIMD: 使用队列机制管理数据缓冲
+TQueBind<QuePosition::VECIN, QuePosition::VECOUT, BUFFER_NUM> inQueue_;
+TBuf<QuePosition::VECCALC> indexBuf_;
+
+// SIMD: 逐行处理，显式搬运和同步
+for (int64_t j = 0; j < rows; j++) {
+    INDICES_T index = GetIndex(yIdx, indiceEndIdx);  // 标量读取索引
+    int64_t xIndex = index * tilingData_->innerSize;
+    DataCopyPad(xLocal[j * colsAlign], xGm[offset], dataCoptExtParams, dataCopyPadExtParams); // 批量连续数搬入
+}
+inQueue_.EnQue<int8_t>(xLocal);  // 入队等待输出
+```
+
+SIMT采用线程级并行模型，每个线程独立处理元素：
+```cpp
+// SIMT: 使用线程级并行，无需显式buffer管理
+__simt_vf__ LAUNCH_BOUND(2048) void GatherSimt(...) {
+    for (INDEX_SIZE_T index = Simt::GetThreadIdx(); 
+         index < currentCoreElements;
+         index += Simt::GetThreadNum()) {  // 线程跳跃式并行
+        // 每个线程独立计算单点索引并访问
+        INDEX_SIZE_T gatherI = Simt::UintDiv(yIndex, m0, shift0);
+        INDICES_T indicesValue = indices[gatherI];  // 根据单点索引gatherI直接访问GM
+        y[yIndex] = idxOutOfBound ? 0 : x[xIndex];  // 直接写回GM
+    }
+}
+```
+
+**2. 访存模式差异**
+
+| 特性 | SIMD实现 | SIMT实现 |
+|------|----------|----------|
+| 数据访问 | 通过DataCopyPad显式搬运到UB | 线程直接通过`__gm__`指针访问GM |
+| Buffer管理 | 需AllocTensor/EnQue/DeQue/FreeTensor | 无需显式buffer，硬件自动管理 |
+| 同步机制 | 显式事件同步（HardEvent::MTE2_V等） | 线程间隐式同步 |
+
+**3. 适用场景差异**
+
+SIMD适合连续访问大块地址的场景，通过向量化指令高效处理连续数据；
+
+SIMT适合离散访存，线程并行处理；
+
+
 #### Regbase
+Ascend 950系列芯片引入了Regbase编程范式，相比传统的Membase（Vector API）编程，Regbase更接近底层硬件的寄存器操作，提供更精细的向量化控制能力。
+
+**特点**
+
+- 以`__VEC_SCOPE__`作为向量计算作用域标记
+- 使用`AscendC::MicroAPI`命名空间下的底层API
+- 直接操作寄存器`RegTensor<T>`而非显式管理UB缓冲队列
+- 通过`MaskReg`实现灵活的元素级掩码控制
+
+**与Membase编程模型对比**
+
+| 特性 | Membase（传统Vector API） | Regbase（MicroAPI） |
+|------|---------------------------|---------------------|
+| 数据载体 | `LocalTensor<T>` + Queue机制 | `RegTensor<T>`寄存器 |
+| 内存管理 | 显式Alloc/EnQue/DeQue/Free | 寄存器自动分配 |
+| 掩码控制 | 函数参数控制 | `MaskReg`寄存器控制 |
+| 数据搬运 | `DataCopy`/`DataCopyPad` | `MicroAPI::DataCopy` + 分发模式 |
+
+**代码示例**
+
+```cpp
+// 基本结构：使用__VEC_SCOPE__包裹向量计算
+__VEC_SCOPE__
+{
+    // 声明寄存器张量
+    AscendC::MicroAPI::RegTensor<int32_t> v0;
+    AscendC::MicroAPI::RegTensor<int32_t> v1;
+    AscendC::MicroAPI::RegTensor<int32_t> vd1;
+    
+    // 创建全量掩码
+    AscendC::MicroAPI::MaskReg preg = 
+        AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+    
+    // 标量复制到寄存器
+    AscendC::MicroAPI::Duplicate(v1, colFactor, preg);
+    // 生成序列 [0, 1, 2, ...]
+    AscendC::MicroAPI::Arange(v0, 0);
+    // 向量运算
+    AscendC::MicroAPI::Div(vd1, v0, v1, preg);
+    AscendC::MicroAPI::Mul(vd2, vd1, v1, preg);
+    AscendC::MicroAPI::Sub(vd3, v0, vd2, preg);
+    // 寄存器数据写回UB
+    AscendC::MicroAPI::DataCopy(helpAddr, vd3, preg);
+}
+```
+
+```cpp
+// 动态掩码：处理尾部不完整数据
+__VEC_SCOPE__
+{
+    MicroAPI::RegTensor<int8_t> vregTemp;
+    MicroAPI::MaskReg preg;
+    
+    for (uint16_t r = 0; r < repeatimes; r++) {
+        // 根据剩余元素数更新掩码
+        preg = MicroAPI::UpdateMask<int8_t>(sreg);
+        // 创建地址偏移寄存器
+        MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<int8_t>(r, computeSize);
+        MicroAPI::DataCopy(vregTemp, curXAddr, offset);
+        // 带掩码的数据存储
+        MicroAPI::DataCopy(curYAddr, vregTemp, offset, preg);
+    }
+}
+```
+
+```cpp
+// 数据聚合
+__VEC_SCOPE__
+{
+    MicroAPI::RegTensor<uint32_t> indicesReg;
+    MicroAPI::RegTensor<int32_t> vd0;
+    
+    for (uint16_t indices = 0; indices < indicesLoopNum; indices++) {
+        // 加载索引（E2B分发模式：将标量广播到向量）
+        MicroAPI::DataCopy<uint32_t, MicroAPI::LoadDist::DIST_E2B_B32>(indicesReg, indicesAddr);
+        // 根据索引进行Gather数据聚合
+        MicroAPI::DataCopyGather(vd0, curXAddr, indicesReg, preg);
+        // 数据块拷贝输出
+        MicroAPI::DataCopy<int32_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY>(
+            curYAddr, vd0, blockStride, preg);
+    }
+}
+```
+
+**关键Regbase API说明**
+
+| API分类 | API名称 | 功能说明 |
+|---------|---------|----------|
+| 寄存器类型 | `RegTensor<T>` | 向量寄存器张量类型 |
+| 掩码类型 | `MaskReg` | 掩码寄存器类型 |
+| 掩码创建 | `CreateMask<T, Pattern>()` | 创建掩码（ALL/HALF等模式） |
+| 掩码更新 | `UpdateMask<T>(count)` | 根据剩余元素数动态更新掩码 |
+| 标量操作 | `Duplicate(reg, val, mask)` | 将标量值复制到寄存器所有元素 |
+| 序列生成 | `Arange(reg, start)` | 生成连续序列 |
+| 算术运算 | `Add/Sub/Mul/Div(dst, src1, src2, mask)` | 向量算术运算 |
+| 标量运算 | `Adds/Muls(dst, src, scalar, mask)` | 向量与标量运算 |
+| 类型转换 | `Cast<DT, ST>(dst, src, mask)` | 数据类型转换 |
+| 比较运算 | `Compare<T, CMPMODE>(mask, src1, src2, pred)` | 向量比较生成掩码 |
+| 数据加载 | `DataCopy<T, LoadDist>(reg, addr)` | 从UB加载到寄存器 |
+| 数据存储 | `DataCopy<T>(addr, reg, mask)` | 从寄存器存储到UB |
+| Gather | `DataCopyGather(dst, base, indices, mask)` | 根据索引收集数据 |
+| 地址偏移 | `CreateAddrReg<T>(loop, stride)` | 创建循环地址偏移寄存器 |
+
+**分发模式（LoadDist）说明**
+
+| 模式 | 说明 | 典型用途 |
+|------|------|----------|
+| `DIST_NORM` | 正常连续加载 | 连续数据处理 |
+| `DIST_UNPACK_B16` | 16位解包加载 | FP16/BF16转FP32 |
+| `DIST_BRC_B32/B16` | 广播加载 | 标量scale广播 |
+| `DIST_E2B_B32` | 标量到向量广播 | 索引值广播 |
+
+**迁移建议**
+
+1. 适合Regbase的场景：需要精细控制寄存器分配、复杂掩码逻辑、Gather/Scatter访存模式
+2. 保留Membase的场景：简单的连续数据搬运和计算、双缓冲流水线
+3. 混合使用：可在同一算子中结合两种范式，用Regbase处理核心计算逻辑，用Membase管理数据搬运
 
 ### Cube-Vector融合类算子
 #### MTE数据搬运路径变化
