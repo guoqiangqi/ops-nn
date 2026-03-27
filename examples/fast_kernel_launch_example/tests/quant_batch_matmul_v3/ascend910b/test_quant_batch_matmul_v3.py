@@ -18,8 +18,10 @@ import torch
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from assets.test import golden_ttk
+import ascend_ops
+import pytest
 
-torch.ops.load_library("libascendc_ops.so")
+# torch.ops.load_library("libascendc_ops.so")
 
 def get_quant_pre(scale, offset):
     # convert float32 to uint32
@@ -83,3 +85,39 @@ class TestCustomQbmmv3(TestCase):
 
 if __name__ == "__main__":
     run_tests()
+
+MKNS = [
+    (1024, 1536, 768),
+]
+
+@pytest.mark.skipif(not torch.npu.is_available(), reason="NPU device not found")
+@pytest.mark.parametrize("mkn", MKNS)
+def test_qbmmv3_operator(mkn):
+    m, k, n = mkn
+    x1 = torch.randint(-10, 10, [m, k], device='cpu', dtype=torch.int8)
+    x2 = torch.randint(-10, 10, [k, n], device='cpu', dtype=torch.int8)
+    scale = torch.rand([n], device='cpu', dtype=torch.float32)
+    offset = torch.rand([n], device='cpu', dtype=torch.float32)
+    scale_uint64 = torch.zeros([n], device='cpu', dtype=torch.uint64)
+    bias = torch.randint(-10, 10, [n], device='cpu', dtype=torch.int32)
+    pertoken_scale = None
+    offset *= 0
+    bias *= 0
+    # scale *= 0
+    # scale += 1
+
+    for i in range(n):
+        scale_uint64[i] = get_quant_pre(scale[i], offset[i])
+    output = torch.ops.ascendc_ops.ascendc_qbmmv3(
+        x1.npu(),
+        x2.npu(),
+        bias.npu(),
+        scale_uint64.npu(),
+    ).cpu()
+    # cpuout = golden(x1, x2, scale, offset, bias)
+    cpuout = torch.tensor(golden_ttk(x1, x2, scale, offset, bias, pertoken_scale))
+    a = output
+    b = cpuout
+    pass_rate = (torch.abs(a-b)/(torch.maximum(torch.abs(a),torch.abs(b)) + 0.0001) < 0.001).sum() / (m*n)
+    print('pass_rate:', float(pass_rate))
+

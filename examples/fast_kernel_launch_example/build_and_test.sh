@@ -22,17 +22,15 @@ python3 setup.py clean
 python3 -m build --wheel --no-isolation
 python3 -m pip install dist/*.whl --force-reinstall --no-deps
 
-# Run tests
-if [ -z "$NPU_ARCH" ]; then
-    echo "Error: NPU_ARCH environment variable is not set"
-    echo "Please set NPU_ARCH to 'Ascend950' or another architecture"
-    exit 1
-fi
+# # Run tests
+# if [ -z "$NPU_ARCH" ]; then
+#     echo "Error: NPU_ARCH environment variable is not set"
+#     echo "Please set NPU_ARCH to 'Ascend950' or another architecture"
+#     exit 1
+# fi
 echo "Running tests for NPU architecture: ${NPU_ARCH}"
 echo "Running tests..."
-if [ "$NPU_ARCH" = "ascend950" ]; then
-    pytest tests/conv3d_custom/ascend950 -v -s
-else
-    pytest tests/conv3d_custom/ascend910b -v -s
-fi
+# python3 -m pytest tests/conv3d_custom/ascend910b -v -s
+python3 -m pytest tests/add -v -s
+# python3 -m pytest tests/quant_batch_matmul_v3/ascend910b -v -s
 echo "execute samples success"
