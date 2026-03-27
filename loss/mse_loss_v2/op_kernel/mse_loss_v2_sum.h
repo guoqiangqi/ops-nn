@@ -74,19 +74,6 @@ private:
     }
 
 protected:
-    __aicore__ inline void ReduceSumBisect(
-        const AscendC::LocalTensor<float>& srcLocal, uint64_t tileLength, const float scale)
-    {
-        uint64_t offset;
-        while (tileLength > this->FLOATS_PER_BLOCK) {
-            offset = (tileLength + 15u) >> this->ALIGN_SHIFT << this->OFFSET_SHIFT; // Ceil(Ceil(tileLength, 8), 2) * 8
-            AscendC::Add<float>(srcLocal, srcLocal, srcLocal[offset], tileLength - offset);
-            tileLength = offset;
-        }
-        AscendC::Muls(srcLocal, srcLocal, scale, tileLength);
-        AscendC::Add<float>(this->outLocal, srcLocal, this->outLocal, tileLength);
-    }
-
     __aicore__ inline void CopyOut()
     {
         // MTE3 waits Vector
@@ -126,17 +113,35 @@ protected:
         }
     }
 
-    AscendC::TQue<AscendC::QuePosition::VECOUT, 1> uploadQue;
-    AscendC::TQue<AscendC::QuePosition::VECIN, 1> downloadQue;
+    __aicore__ inline void ReduceSumBisect(
+        const AscendC::LocalTensor<float>& srcLocal, 
+            uint64_t tileLength,
+            const float scale)
+    {
+        uint64_t offset;
+        while (tileLength > this->FLOATS_PER_BLOCK) {
+            offset = (tileLength + 15u) >> this->ALIGN_SHIFT << this->OFFSET_SHIFT; // Ceil(Ceil(tileLength, 8), 2) * 8
+            AscendC::Add<float>(srcLocal, 
+                                srcLocal,
+                                srcLocal[offset],
+                                tileLength - offset);
+            tileLength = offset;
+        }
+        AscendC::Muls(srcLocal, srcLocal, scale, tileLength);
+        AscendC::Add<float>(this->outLocal, srcLocal, this->outLocal, tileLength);
+    }
 
     AscendC::LocalTensor<float> outLocal;
     AscendC::GlobalTensor<float> usrGlobal;
 
+    AscendC::TQue<AscendC::QuePosition::VECOUT, 1> uploadQue;
+    AscendC::TQue<AscendC::QuePosition::VECIN, 1> downloadQue;
+
+    constexpr static uint64_t ALIGN_SHIFT = 4;
+    constexpr static uint64_t OFFSET_SHIFT = 3;
     constexpr static uint64_t FLOATS_PER_BLOCK = 8ULL;
     constexpr static uint64_t HALF_PER_BLOCK = 16ULL;
     constexpr static uint64_t BYTES_PER_BLOCK = 32ULL;
-    constexpr static uint64_t ALIGN_SHIFT = 4;
-    constexpr static uint64_t OFFSET_SHIFT = 3;
 };
 
 template <>
