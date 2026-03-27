@@ -128,7 +128,8 @@ private:
     bool isColTailCore_ = false;
     int64_t coreRowNum_ = 0;
     int64_t coreColNum_ = 0;
-
+    // 目标数据类型的最大值
+    float dstTypeMax_ = 0;
     // 当前所在batch
     int64_t preBatch_ = 0;
     int64_t preSingleBatchBlock_ = 0;
@@ -220,12 +221,17 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::InitGmOffse
 template <typename T, typename U, int64_t RMode>
 __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::InitBuffer() {
     int64_t perBlockSize = 0;
-    if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
-        fp8MaxValue_ = FP8_E5M2_MAX_VALUE;
-    } else if constexpr (IsSameType<U, fp8_e4m3fn_t>::value) {
+    if constexpr (IsSameType<U, fp8_e4m3fn_t>::value) {
         fp8MaxValue_ = FP8_E4M3_MAX_VALUE;
+    } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
+        fp8MaxValue_ = FP8_E5M2_MAX_VALUE;
     } else if constexpr (IsSameType<U, hifloat8_t>::value) {
-        fp8MaxValue_ = HIFP8_MAX_VALUE;
+        if (dstTypeMax_ != 0) {
+            fp8MaxValue_ = dstTypeMax_;
+        }
+        else {
+            fp8MaxValue_ = HIFP8_MAX_VALUE;
+        }
     }
 
     if constexpr (IsSameType<T, half>::value) {
@@ -264,6 +270,7 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ParseTiling
     vfLen_ = tilingData.vfLen;
     blockSizeRow_ = tilingData.blockSizeRow;
     blockSizeCol_ = tilingData.blockSizeCol;
+    dstTypeMax_ = tilingData.dstTypeMax;
     minScale_ = tilingData.minScale;
     roundMode_ = tilingData.roundMode;
     dstType_ = tilingData.dstType;
@@ -414,7 +421,6 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ComputeXTmp
 
         AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<uint16_t>&)vreg2, maxValue_);
         AscendC::MicroAPI::MaskReg preg0;
-        AscendC::MicroAPI::MaskReg preg1;
         AscendC::MicroAPI::MaskReg maskAll = AscendC::MicroAPI::CreateMask<uint16_t, AscendC::MicroAPI::MaskPattern::ALL>();
 
         AscendC::MicroAPI::DataCopy(vLocalTmpMaxReg, xLocalMaxTmp);
@@ -424,8 +430,7 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ComputeXTmp
             AscendC::MicroAPI::DataCopy(vreg1, xLocalAddr + i * VL);
             AscendC::MicroAPI::And((AscendC::MicroAPI::RegTensor<uint16_t>&)vreg3, (AscendC::MicroAPI::RegTensor<uint16_t>&)vreg1,
             (AscendC::MicroAPI::RegTensor<uint16_t>&)vreg2, preg0);
-            AscendC::MicroAPI::CompareScalar<uint16_t, CMPMODE::LT>(preg1, (AscendC::MicroAPI::RegTensor<uint16_t>&)vreg3, infValue_, preg0);
-            AscendC::MicroAPI::Max<T, AscendC::MicroAPI::MaskMergeMode::MERGING>(vLocalTmpMaxReg, vLocalTmpMaxReg, vreg3, preg1);
+            AscendC::MicroAPI::Max<T, AscendC::MicroAPI::MaskMergeMode::MERGING>(vLocalTmpMaxReg, vLocalTmpMaxReg, vreg3, preg0);
         }
         AscendC::MicroAPI::DataCopy(xLocalMaxTmp, vLocalTmpMaxReg, maskAll);
     }
@@ -480,14 +485,11 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ComputeOutV
     {
         AscendC::MicroAPI::RegTensor<T> vreg1;
         AscendC::MicroAPI::RegTensor<float> vreg2;
-        AscendC::MicroAPI::RegTensor<float> vreg3;
         AscendC::MicroAPI::RegTensor<float> vreg4;
         AscendC::MicroAPI::RegTensor<float> vreg5;
-        AscendC::MicroAPI::RegTensor<float> vreg7;
         AscendC::MicroAPI::RegTensor<U> outReg;
 
         AscendC::MicroAPI::MaskReg preg0;
-        AscendC::MicroAPI::MaskReg preg1;
 
         preg0 = AscendC::MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
 
@@ -500,14 +502,10 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ComputeOutV
             AscendC::MicroAPI::Cast<float, T, castTrait0>(vreg4, vreg1, preg0);
             AscendC::MicroAPI::Div<float, &mode>(vreg5, vreg4, vreg2, preg0);
 
-            AscendC::MicroAPI::Muls(vreg3, vreg4, 0.0f, preg0);
-            AscendC::MicroAPI::Compare<float, CMPMODE::NE>(preg1, vreg3, vreg3, preg0);
-            AscendC::MicroAPI::Select(vreg7, vreg4, vreg5, preg1);
-
             if constexpr (IsSameType<U, hifloat8_t>::value) {
-                AscendC::MicroAPI::Cast<U, float, castTrait32toh8>(outReg, vreg7, preg0);
+                AscendC::MicroAPI::Cast<U, float, castTrait32toh8>(outReg, vreg5, preg0);
             } else {
-                AscendC::MicroAPI::Cast<U, float, castTrait32tofp8>(outReg, vreg7, preg0);
+                AscendC::MicroAPI::Cast<U, float, castTrait32tofp8>(outReg, vreg5, preg0);
             }
             MicroAPI::DataCopy<U, MicroAPI::StoreDist::DIST_PACK4_B32>(
                 outLocal + i * VL, outReg, preg0);
