@@ -90,7 +90,11 @@ public:
         this->InitAggOffset(this->indicesDim0, this->xDim0, this->updatesDim0);
 
         if (this->batchSize == 1) {
-            this->ProcessMiddleDimBatchSizeOne();
+            if (this->indicesDim0 == 1 && this->updatesDim0 == 1) {
+                this->ProcessMiddleDimBatchSizeOneSpecial();
+            } else {
+                this->ProcessMiddleDimBatchSizeOneS();
+            }
         } else {
             this->ProcessMiddleDimBatchSizeMore();
         }
@@ -188,7 +192,7 @@ public:
             GlobalTensor<T> xDstGm, updatesDstGm;
             GlobalTensor<U> indicesDstGm;
             this->SetDstGlobalBuffersForTile(maxSize, xDstGm, indicesDstGm, updatesDstGm);
-            
+
             uint32_t coreId = 0;
             // 转置var
             this->ProcessTileTranspose(transposeVarTileForward, this->xGm, xDstGm, coreId, TileTransposeParams{this->xDim0, this->xDim1, i * partSize, tileSize, true});
