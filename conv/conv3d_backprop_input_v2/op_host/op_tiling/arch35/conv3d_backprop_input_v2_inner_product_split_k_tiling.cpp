@@ -68,8 +68,9 @@ void Conv3DDXV2InnerProductSplitKTiling::CalcKSegment()
     uint32_t coutSegmentCount = Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedy_cout1_g), coutThreshold);
 
     // kSegment: 每次循环计算的K大小
-    // 计算公式: kSegment = CoutThreshold * HkWkK0
-    tilingRunInfo_.kSegment = static_cast<uint64_t>(coutThreshold) * hkWkK0;
+    // 实际K的Segment大小: kSegment = CoutThreshold * HkWkK0
+    // 当前kSegment的含义: coutSgement
+    tilingRunInfo_.kSegment = static_cast<uint64_t>(coutThreshold);
 
     // splitKMode = 0: 不分段（当CoutSegmentCount <= 1时）
     // splitKMode = 1: 分段（当CoutSegmentCount > 1时）
