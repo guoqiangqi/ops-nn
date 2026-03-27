@@ -111,9 +111,33 @@ TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);
 END_TILING_DATA_DEF;
 
+BEGIN_TILING_DATA_DEF(RmsNormDynamicMxQuantSplitRTilingData)
+TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
+TILING_DATA_FIELD_DEF(int64_t, mTailCores);
+TILING_DATA_FIELD_DEF(int64_t, numM);
+TILING_DATA_FIELD_DEF(int64_t, numN);
+TILING_DATA_FIELD_DEF(int64_t, nAligned256);
+TILING_DATA_FIELD_DEF(int64_t, mPerCore);
+TILING_DATA_FIELD_DEF(int64_t, mFactor);
+TILING_DATA_FIELD_DEF(int64_t, nFactor);
+TILING_DATA_FIELD_DEF(int64_t, nLoop);
+TILING_DATA_FIELD_DEF(int64_t, mxBlockSize);
+TILING_DATA_FIELD_DEF(int64_t, nMxblockAligned);
+TILING_DATA_FIELD_DEF(int64_t, nMxblockNumAlignedTwo);
+TILING_DATA_FIELD_DEF(int64_t, nMxblockNum);
+TILING_DATA_FIELD_DEF(int64_t, needPadN);
+TILING_DATA_FIELD_DEF(int64_t, needPadScale);
+TILING_DATA_FIELD_DEF(int64_t, scaleAlg);
+TILING_DATA_FIELD_DEF(int64_t, roundMode);
+TILING_DATA_FIELD_DEF(int64_t, hasInputBeta);
+TILING_DATA_FIELD_DEF(int64_t, hasOutputRstd);
+TILING_DATA_FIELD_DEF(float, epsilon);
+TILING_DATA_FIELD_DEF(float, avgFactor);
+END_TILING_DATA_DEF;
+
 // ============== Register TilingData ==============
 REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant, RmsNormDynamicMxQuantFullLoadTilingData);
-
+REGISTER_TILING_DATA_CLASS(RmsNormDynamicMxQuant_2000, RmsNormDynamicMxQuantSplitRTilingData);
 // ============== CompileInfo ==============
 struct RmsNormDynamicMxQuantCompileInfo {
     int64_t coreNum = 0;
@@ -232,6 +256,30 @@ protected:
 
 private:
     RmsNormDynamicMxQuantFullLoadTilingData tilingData_;
+};
+
+// ============== Split R Template ==============
+class RmsNormDynamicMxQuantSplitRTiling : virtual public RmsNormDynamicMxQuantTilingBase {
+public:
+    explicit RmsNormDynamicMxQuantSplitRTiling(gert::TilingContext* context)
+        : TilingBaseClass(context), RmsNormDynamicMxQuantTilingBase(context)
+    {}
+    ~RmsNormDynamicMxQuantSplitRTiling() override = default;
+
+    void Reset(gert::TilingContext* context) override
+    {
+        RmsNormDynamicMxQuantTilingBase::Reset(context);
+    }
+
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus PostTiling() override;
+
+private:
+    int64_t ComputeTotalBufSize(int64_t mFactor, int64_t nFactor);
+    RmsNormDynamicMxQuantSplitRTilingData tilingData_;
 };
 
 // ============== Entry Functions ==============
