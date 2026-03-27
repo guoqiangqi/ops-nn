@@ -22,12 +22,12 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
-#include "opdev/format_utils.h"
-#include "opdev/op_dfx.h"
-#include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
+#include "opdev/format_utils.h"
+#include "opdev/op_dfx.h"
+#include "opdev/op_executor.h"
 #include "opdev/platform.h"
 #include "op_api/level2_base_loss.h"
 
@@ -38,20 +38,30 @@ extern "C" {
 
 constexpr size_t MAX_DIM_LEN = 8;
 
-static const std::string REDUCTION_NONE = "none";
-static const std::string REDUCTION_MEAN = "mean";
-static const std::string REDUCTION_SUM = "sum";
 static const int64_t REDUCTION_NONE_NUM = 0;
 static const int64_t REDUCTION_MEAN_NUM = 1;
 static const int64_t REDUCTION_SUM_NUM = 2;
 
-// 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
-                                                                                 op::DataType::DT_FLOAT16};
+static const std::string REDUCTION_NONE = "none";
+static const std::string REDUCTION_MEAN = "mean";
+static const std::string REDUCTION_SUM = "sum";
 
+// 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
                                                                                   op::DataType::DT_FLOAT16,
                                                                                   op::DataType::DT_BF16};
+
+static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
+                                                                                 op::DataType::DT_FLOAT16};
+
+static void CheckFormat(const aclTensor* x)
+{
+    op::Format format = x->GetStorageFormat();
+    if (format == Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGW("Format of input gets [%s], this format mat lead to precision failure",
+        op::ToString(format).GetString());
+    }
+}
 
 static bool CheckShape(const aclTensor* self, const aclTensor* target, const aclTensor* out,
                        int64_t reduction) {
@@ -69,15 +79,6 @@ static bool CheckShape(const aclTensor* self, const aclTensor* target, const acl
     }
   }
   return true;
-}
-
-static void CheckFormat(const aclTensor* x)
-{
-    op::Format format = x->GetStorageFormat();
-    if (format == Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGW("Format of input gets [%s], this format mat lead to precision failure",
-        op::ToString(format).GetString());
-    }
 }
 
 inline static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* target,
