@@ -14,21 +14,21 @@
  */
 #include "ctc_loss_v3_grad_tiling.h"
 #include "register/op_impl_registry.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "util/math_util.h"
 #include "log/log.h"
-#include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
 
 using namespace ge;
 using namespace std;
 
 namespace optiling {
-constexpr uint64_t RESERVE_SAPCE = 1.5 * 1024;
-constexpr int64_t SELECT_SPACE = 8 * 1024;
-constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
 constexpr int64_t T_DIM = 0;
 constexpr int64_t N_DIM = 1;
 constexpr int64_t C_DIM = 2;
+constexpr uint64_t RESERVE_SAPCE = 1.5 * 1024;
+constexpr int64_t SELECT_SPACE = 8 * 1024;
+constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
 constexpr int64_t BATCH_DIM = 0;
 constexpr int64_t ALPHA_T_DIM = 1;
 constexpr int64_t ALPHA_DIM = 2;

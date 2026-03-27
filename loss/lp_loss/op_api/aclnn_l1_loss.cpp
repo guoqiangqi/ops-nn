@@ -118,6 +118,15 @@ static bool CheckReduction(int64_t reduction)
     return true;
 }
 
+static void CheckFormat(const aclTensor* x)
+{
+    op::Format format = x->GetStorageFormat();
+    if (format == Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGW("Format of input gets [%s], this format mat lead to precision failure",
+        op::ToString(format).GetString());
+    }
+}
+
 // 检查self、target、out的shape是否满足broadcast规则
 static bool CheckShape(const aclTensor* self, const aclTensor* target, const aclTensor* out, int64_t reduction)
 {
@@ -148,15 +157,6 @@ static bool CheckShape(const aclTensor* self, const aclTensor* target, const acl
         }
     }
     return true;
-}
-
-static void CheckFormat(const aclTensor* x)
-{
-    op::Format format = x->GetStorageFormat();
-    if (format == Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGW("Format of input gets [%s], this format mat lead to precision failure",
-        op::ToString(format).GetString());
-    }
 }
 
 static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* target, int64_t reduction, const aclTensor* out)

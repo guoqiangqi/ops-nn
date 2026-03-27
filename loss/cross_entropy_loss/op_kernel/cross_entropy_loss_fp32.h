@@ -151,10 +151,9 @@ __aicore__ inline void CrossEntropyLoss<float>::ProcessFp32()
     for (size_t batchIdx = 0; batchIdx < this->batchNum; ++batchIdx) {
         this->reduceRes.SetValue(0, MIN_FLT);
         GetRowMax(this->inputLocal, offset);
-        rowMax = this->reduceRes(0);
-
         batchTarget = this->targetGm.GetValue(this->startBatchIndex + batchIdx);
         bool isIgnore = batchTarget == this->ignoreIndex;
+        rowMax = this->reduceRes(0);
         if (isIgnore) {
             batchWeight = 0.0;
         } else if (this->defaultWeight == NUM_1) {

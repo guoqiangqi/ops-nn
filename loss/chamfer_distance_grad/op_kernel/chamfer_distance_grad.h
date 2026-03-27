@@ -210,28 +210,28 @@ private:
             float d2 = (y1 - y2) * g2;
             PipeSync<AscendC::HardEvent::S_V>();
             if (sizeof(T) == fp32_type) {
-                d_local.SetValue(doub * ind, d1);
                 d_local.SetValue(doub * ind + 1, d2);
+                d_local.SetValue(doub * ind, d1);
             } else {
                 d_local.SetValue(doub * ind, (half)d1);
                 d_local.SetValue(doub * ind + 1, (half)d2);
             }
             PipeSync<AscendC::HardEvent::V_S>();
-            float neg_d1 = neg * d1;
             float neg_d2 = neg * d2;
+            float neg_d1 = neg * d1;
             PipeSync<AscendC::HardEvent::S_V>();
             if (sizeof(T) == fp32_type) {
-                xy_zero_block_local.SetValue(0, neg_d1);
                 xy_zero_block_local.SetValue(1, neg_d2);
+                xy_zero_block_local.SetValue(0, neg_d1);
             } else {
                 xy_zero_block_local.SetValue(0, (half)neg_d1);
                 xy_zero_block_local.SetValue(1, (half)neg_d2);
             }
             PipeSync<AscendC::HardEvent::V_MTE3>();
             SetAtomicAdd<T>();
-            DataCopyPad(
-                grad_xyz1_gm[cur_batch * this->num * doub + cur_ind * doub], xy_zero_block_local,
-                {1, static_cast<uint32_t>(doub * sizeof(T)), 0, 0, 0});
+            DataCopyPad(grad_xyz1_gm[cur_batch * this->num * doub + cur_ind * doub],
+                        xy_zero_block_local,
+                        {1, static_cast<uint32_t>(doub * sizeof(T)), 0, 0, 0});
             SetAtomicNone();
             PipeSync<AscendC::HardEvent::MTE3_S>();
         }

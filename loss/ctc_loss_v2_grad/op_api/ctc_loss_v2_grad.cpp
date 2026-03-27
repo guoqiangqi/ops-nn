@@ -15,10 +15,10 @@
 #include "ctc_loss_v2_grad.h"
 #include "opdev/aicpu/aicpu_task.h"
 #include "opdev/make_op_executor.h"
-#include "opdev/op_def.h"
-#include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#include "opdev/op_def.h"
+#include "opdev/op_dfx.h"
 #include "opdev/shape_utils.h"
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
@@ -26,24 +26,24 @@
 using namespace op;
 
 namespace {
-constexpr size_t SYMBOL_SET_INDEX = 2;
-constexpr size_t BATCH_INDEX = 1;
 constexpr size_t TIME_INDEX = 0;
+constexpr size_t BATCH_INDEX = 1;
+constexpr size_t SYMBOL_SET_INDEX = 2;
 constexpr size_t LABEL_INDEX = 2;
 constexpr int64_t MAX_SYMBOL_SET_LEN_V3 = 200000;
 constexpr int64_t MAX_LABEL_LEN = 1000;
 constexpr int64_t MAX_BATCH = 10000;
+constexpr int64_t RESERVED_UB_SIZE = 2 * 1024;
+constexpr int64_t C_LOOP_BLOCK = 64;
+constexpr int64_t C_LOOP_SUM_BLOCK = 8;
+constexpr int64_t C_UB_NUM = 5;
+constexpr int64_t BATCH_UB_NUM = 2;
 constexpr int64_t COEF = 2;
 constexpr int64_t FP32_BYTES = 4;
 constexpr int64_t FOUR_BYTE = 4;
 constexpr int64_t EIGHT_BYTE = 8;
 constexpr int64_t SMALL_UB_SIZE = 192 * 1024;
 constexpr int64_t UB_SIZE = 256 * 1024;
-constexpr int64_t RESERVED_UB_SIZE = 2 * 1024;
-constexpr int64_t C_LOOP_BLOCK = 64;
-constexpr int64_t C_LOOP_SUM_BLOCK = 8;
-constexpr int64_t C_UB_NUM = 5;
-constexpr int64_t BATCH_UB_NUM = 2;
 constexpr int64_t TARGETS_UB_NUM = 24;
 constexpr float ONE_FLOAT = 1.0f;
 } // namespace

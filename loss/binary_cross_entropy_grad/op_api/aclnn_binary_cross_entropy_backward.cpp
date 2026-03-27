@@ -72,22 +72,25 @@ static bool CheckDimension(const T &t, const Ts &... args) {
   return true;
 }
 
-static bool CheckPromoteType(const aclTensor *gradOutput, const aclTensor *self,
-    const aclTensor *target, const aclTensor *weightOptional,
-    const aclTensor *out, op::DataType &promoteType) {
+static bool CheckPromoteType(const aclTensor *gradOutput, const aclTensor *self, const aclTensor *target,
+  const aclTensor *weightOptional, const aclTensor *out, op::DataType &promoteType) {
   // 检查self和other能否做数据类型推导
   promoteType = op::PromoteType(self->GetDataType(), target->GetDataType());
   if (promoteType == DataType::DT_UNDEFINED) {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Self dtype %s and target dtype %s can not promote dtype.",
-        op::ToString(self->GetDataType()).GetString(), op::ToString(target->GetDataType()).GetString());
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+      "Self dtype %s and target dtype %s can not promote dtype.",
+      op::ToString(self->GetDataType()).GetString(),
+      op::ToString(target->GetDataType()).GetString());
     return false;
   }
 
   op::DataType savedPromoteType = promoteType;
   promoteType = op::PromoteType(promoteType, gradOutput->GetDataType());
   if (promoteType == DataType::DT_UNDEFINED) {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "GradOutput dtype %s and target dtype %s can not promote dtype.",
-        op::ToString(gradOutput->GetDataType()).GetString(), op::ToString(savedPromoteType).GetString());
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, 
+      "GradOutput dtype %s and target dtype %s can not promote dtype.",
+      op::ToString(gradOutput->GetDataType()).GetString(),
+      op::ToString(savedPromoteType).GetString());
     return false;
   }
 
@@ -95,8 +98,10 @@ static bool CheckPromoteType(const aclTensor *gradOutput, const aclTensor *self,
     savedPromoteType = promoteType;
     promoteType = op::PromoteType(promoteType, weightOptional->GetDataType());
     if (promoteType == DataType::DT_UNDEFINED) {
-      OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Weight dtype %s and target dtype %s can not promote dtype.",
-          op::ToString(weightOptional->GetDataType()).GetString(), op::ToString(savedPromoteType).GetString());
+      OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+        "Weight dtype %s and target dtype %s can not promote dtype.",
+        op::ToString(weightOptional->GetDataType()).GetString(),
+        op::ToString(savedPromoteType).GetString());
       return false;
     }
   }

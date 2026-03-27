@@ -58,8 +58,8 @@ protected:
     uint64_t blockOffset;
     int64_t mOffset;
     int64_t vOffset;
-    int64_t varOffset;
     int64_t sOffset;
+    int64_t varOffset;
     int64_t gradOffset;
 };
 

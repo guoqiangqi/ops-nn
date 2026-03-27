@@ -172,22 +172,13 @@ static bool CheckShape(
 /**
  * param类型检查
  */
-static aclnnStatus CheckParams(
-    const aclTensor* self, const aclTensor* target, const aclTensor* weight, int64_t reduction, const aclTensor* out,
-    const aclTensor* totalWeightOut)
+static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* target, const aclTensor* weight,
+    int64_t reduction, const aclTensor* out, const aclTensor* totalWeightOut)
 {
-    // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(self, target, weight, out, totalWeightOut), ACLNN_ERR_PARAM_NULLPTR);
-
-    // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(self, target, weight, out, totalWeightOut), ACLNN_ERR_PARAM_INVALID);
-
-    // 3. 检查reduction是否符合规则
     CHECK_RET(CheckReduction(reduction), ACLNN_ERR_PARAM_INVALID);
-
-    // 4. 检查输出输出shape
     CHECK_RET(CheckShape(self, target, weight, out, totalWeightOut, reduction), ACLNN_ERR_PARAM_INVALID);
-
     CheckFormat(self);
 
     return ACLNN_SUCCESS;

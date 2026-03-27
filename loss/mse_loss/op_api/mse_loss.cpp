@@ -33,7 +33,8 @@ const aclTensor* MSELossV2(const aclTensor *self, const aclTensor *target, const
   L0_DFX(MSELossV2, self, target)
   op::Shape broadcastShape;
   if (!BroadcastInferShape(self->GetViewShape(), target->GetViewShape(), broadcastShape)) {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Self tensor shape:%s and target tensor shape:%s can't broadcast.",
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, 
+            "Self tensor shape:%s and target tensor shape:%s can't broadcast.",
             ToString(self->GetViewShape()).GetString(), ToString(target->GetViewShape()).GetString());
     return nullptr;
   }
@@ -53,12 +54,12 @@ const aclTensor* MseLossV1(const aclTensor *self, const aclTensor *target, const
                          aclOpExecutor *executor) {
   L0_DFX(MseLossV1, self, target)
   op::Shape broadcastShape;
+  aclTensor *lossOut = nullptr;
   if (!BroadcastInferShape(self->GetViewShape(), target->GetViewShape(), broadcastShape)) {
     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Self tensor shape:%s and target tensor shape:%s can't broadcast.",
-            ToString(self->GetViewShape()).GetString(), ToString(target->GetViewShape()).GetString());
+      ToString(self->GetViewShape()).GetString(), ToString(target->GetViewShape()).GetString());
     return nullptr;
   }
-  aclTensor *lossOut = nullptr;
   if (reduction == REDUCTION_NONE) {
     lossOut = executor->AllocTensor(self->GetViewShape(), self->GetDataType());
   } else {

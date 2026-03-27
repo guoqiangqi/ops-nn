@@ -36,26 +36,14 @@ static const std::string REDUCTION_MEAN = "mean";
 static const std::string REDUCTION_SUM = "sum";
 static const int64_t MAX_REDUCTION = 2;
 
-// 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
-
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-// 根据API定义，需要列出target所能支持的所有dtype
+static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
+
 static const std::initializer_list<op::DataType> TARGET_DTYPE_SUPPORT_LIST = {
     DataType::DT_INT64, DataType::DT_UINT8, DataType::DT_INT32};
-
-static const std::initializer_list<DataType>& GetSelfDtypeSupportList()
-{
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
-        Ops::NN::AclnnUtil::IsRegbase()) {
-        return ASCEND910B_DTYPE_SUPPORT_LIST;
-    }
-    return ASCEND910_DTYPE_SUPPORT_LIST;
-}
 
 static const std::string& GetReductionStr(int64_t reduction)
 {
@@ -66,6 +54,16 @@ static const std::string& GetReductionStr(int64_t reduction)
     } else {
         return REDUCTION_SUM;
     }
+}
+
+static const std::initializer_list<DataType>& GetSelfDtypeSupportList()
+{
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
+        Ops::NN::AclnnUtil::IsRegbase()) {
+        return ASCEND910B_DTYPE_SUPPORT_LIST;
+    }
+    return ASCEND910_DTYPE_SUPPORT_LIST;
 }
 
 static bool CheckNotNull(

@@ -40,12 +40,6 @@ protected:
 
 private:
     TPipe pipe_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inQueue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> outQueue_;
-
-    TBuf<QuePosition::VECCALC> powTempBuf1_;
-    TBuf<QuePosition::VECCALC> powTempBuf2_;
-
     GlobalTensor<T> gmVar_;
     GlobalTensor<T> gmExpAvg_;
     GlobalTensor<T> gmExpAvgSq_;
@@ -53,20 +47,27 @@ private:
     GlobalTensor<T> gmGrad_;
     GlobalTensor<U> gmStep_;
 
+    TQue<QuePosition::VECIN, BUFFER_NUM> inQueue_;
+    TQue<QuePosition::VECOUT, BUFFER_NUM> outQueue_;
+
+    TBuf<QuePosition::VECCALC> powTempBuf1_;
+    TBuf<QuePosition::VECCALC> powTempBuf2_;
+
     float step_ = 0;
 
+    int64_t usedCoreNum_ = 0;
     int64_t numPerLoop_ = 0;
     int64_t loopNumPerCore_ = 0;
     int64_t numLastLoop_ = 0;
     int64_t handleExtraLoopCoreNum_ = 0;
-    int64_t usedCoreNum_ = 0;
+    
     bool amsgrad_ = false;
     float beta1_ = 0;
     float beta2_ = 0;
+    bool maximize_ = false;
     float lr_ = 0;
     float weightDecay_ = 0;
     float eps_ = 0;
-    bool maximize_ = false;
 
     T realWeightDecay_ = 0;
     T stepSize_ = 0;
@@ -134,23 +135,23 @@ __aicore__ inline void ApplyAdamWV2Fp<T, U>::Init(
 template <typename T, typename U>
 __aicore__ inline void ApplyAdamWV2Fp<T, U>::ParseTilingData(const ApplyAdamWV2TilingData* tilingData)
 {
-    numPerLoop_ = tilingData->numPerLoop;
-    loopNumPerCore_ = tilingData->loopNumPerCore;
-    numLastLoop_ = tilingData->numLastLoop;
-    usedCoreNum_ = tilingData->usedCoreNum;
-    handleExtraLoopCoreNum_ = tilingData->handleExtraLoopCoreNum;
     beta1_ = tilingData->beta1;
     beta2_ = tilingData->beta2;
     lr_ = tilingData->lr;
     weightDecay_ = tilingData->weightDecay;
     eps_ = tilingData->eps;
-
-    if (tilingData->amsgrad != 0) {
-        amsgrad_ = true;
-    }
+    numPerLoop_ = tilingData->numPerLoop;
+    loopNumPerCore_ = tilingData->loopNumPerCore;
+    numLastLoop_ = tilingData->numLastLoop;
+    usedCoreNum_ = tilingData->usedCoreNum;
+    handleExtraLoopCoreNum_ = tilingData->handleExtraLoopCoreNum;
 
     if (tilingData->maximize != 0) {
         maximize_ = true;
+    }
+
+    if (tilingData->amsgrad != 0) {
+        amsgrad_ = true;
     }
 }
 

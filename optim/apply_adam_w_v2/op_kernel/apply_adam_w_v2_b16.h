@@ -139,17 +139,6 @@ __aicore__ inline void ApplyAdamWV2B16<T, U>::Init(
 template <typename T, typename U>
 __aicore__ inline void ApplyAdamWV2B16<T, U>::ParseTilingData(const ApplyAdamWV2TilingData* tilingData)
 {
-    numPerLoop_ = tilingData->numPerLoop;
-    loopNumPerCore_ = tilingData->loopNumPerCore;
-    numLastLoop_ = tilingData->numLastLoop;
-    usedCoreNum_ = tilingData->usedCoreNum;
-    handleExtraLoopCoreNum_ = tilingData->handleExtraLoopCoreNum;
-    beta1_ = tilingData->beta1;
-    beta2_ = tilingData->beta2;
-    lr_ = tilingData->lr;
-    weightDecay_ = tilingData->weightDecay;
-    eps_ = tilingData->eps;
-
     if (tilingData->amsgrad != 0) {
         amsgrad_ = true;
     }
@@ -161,6 +150,17 @@ __aicore__ inline void ApplyAdamWV2B16<T, U>::ParseTilingData(const ApplyAdamWV2
     if (tilingData->isBfloat16 != 0) {
         isBfloat16_ = true;
     }
+
+    lr_ = tilingData->lr;
+    weightDecay_ = tilingData->weightDecay;
+    eps_ = tilingData->eps;
+    usedCoreNum_ = tilingData->usedCoreNum;
+    handleExtraLoopCoreNum_ = tilingData->handleExtraLoopCoreNum;
+    beta1_ = tilingData->beta1;
+    beta2_ = tilingData->beta2;
+    numPerLoop_ = tilingData->numPerLoop;
+    loopNumPerCore_ = tilingData->loopNumPerCore;
+    numLastLoop_ = tilingData->numLastLoop;
 }
 
 template <typename T, typename U>
@@ -183,18 +183,19 @@ __aicore__ inline float ApplyAdamWV2B16<T, U>::ScalarPow(float x, float y)
 template <typename T, typename U>
 __aicore__ inline void ApplyAdamWV2B16<T, U>::CopyIn(int64_t index, int64_t dataCount)
 {
-    int64_t offset = usedCoreNum_ * index * numPerLoop_;
     LocalTensor<T> dataLocal = inQueue_.AllocTensor<T>();
+    int64_t offset = usedCoreNum_ * index * numPerLoop_;
 
-    DataCopyExtParams dataCopyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0};
     DataCopyPadExtParams<T> dataCopyPadParams{false, 0, 0, 0};
+    DataCopyExtParams dataCopyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0};
     DataCopyPad(dataLocal[varOffset_], gmVar_[offset], dataCopyParams, dataCopyPadParams);
     DataCopyPad(dataLocal[expAvgOffset_], gmExpAvg_[offset], dataCopyParams, dataCopyPadParams);
     DataCopyPad(dataLocal[expAvgSqOffset_], gmExpAvgSq_[offset], dataCopyParams, dataCopyPadParams);
     DataCopyPad(dataLocal[gradOffset_], gmGrad_[offset], dataCopyParams, dataCopyPadParams);
 
     if (amsgrad_) {
-        DataCopyPad(dataLocal[maxGradNormOffset_], gmMaxGradNorm_[offset], dataCopyParams, dataCopyPadParams);
+        DataCopyPad(dataLocal[maxGradNormOffset_], gmMaxGradNorm_[offset],
+            dataCopyParams, dataCopyPadParams);
     }
     inQueue_.EnQue(dataLocal);
 }
