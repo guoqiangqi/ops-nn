@@ -192,7 +192,7 @@ TEST_F(ScatterElementsWithSortedTiling, ScatterElementsWithSorted_tiling_fp32_in
   paramInfos.indicesDtype = ge::DT_INT32;
   paramInfos.dataShape = {{32, 64, 128}, {32, 64, 128}};
   paramInfos.indicesShape = {{32, 32, 128}, {32, 32, 128}};
-  paramInfos.axis = 1;
+  paramInfos.axis = 1; 
   paramInfos.reduction = 0;
 
   ExecuteTestCase(paramInfos);
