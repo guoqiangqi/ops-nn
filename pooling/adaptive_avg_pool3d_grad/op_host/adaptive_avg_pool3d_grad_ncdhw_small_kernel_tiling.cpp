@@ -135,7 +135,15 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
     if (kernelD * kernelH * kernelW >= 256 || baseData.inputNCSize < 128) {
         return false;
     }
-
+    if(inputData.inputDtype == ge::DT_FLOAT) {
+        if(gradInputW < 8) {
+            return false;
+        }
+    } else {
+        if(gradInputW < 16) {
+            return false;
+        }
+    }
     splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
     splitData.dOutputInner = 1;
     splitData.hOutputInner = 1;
