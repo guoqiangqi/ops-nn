@@ -1,298 +1,147 @@
 /**
- * MaskedScatter 算子 ACLNN 调用测试代码
- * 包含多组测试用例，覆盖不同数据类型和场景
+ * MaskedScatter 算子 aclnn 调用测试
+ *
+ * 功能验证：根据布尔掩码 mask，将 updates 的元素按顺序散布到 x 中 mask 为 True 的位置
+ *
+ * 测试用例：
+ *   x       = [1.0, 2.0, 3.0, 4.0, 5.0]
+ *   mask    = [true, false, true, false, true]
+ *   updates = [10.0, 20.0, 30.0]
+ *   y       = [10.0, 2.0, 20.0, 4.0, 30.0]
  */
 
 #include <iostream>
 #include <vector>
-#include <cmath>
 #include "acl/acl.h"
-#include "aclnn/aclnn_base.h"
+#include "aclnnop/aclnn_masked_scatter.h"
 
-extern aclnnStatus aclnnMaskedScatterGetWorkspaceSize(
-    const aclTensor* input,
-    const aclTensor* mask,
-    aclTensor* output,
-    uint64_t* workspaceSize,
-    aclOpExecutor** executor);
+#define CHECK_RET(cond, return_expr) \
+  do {                               \
+    if (!(cond)) {                   \
+      return_expr;                   \
+    }                                \
+  } while (0)
 
-extern aclnnStatus aclnnMaskedScatter(
-    void* workspace,
-    uint64_t workspaceSize,
-    aclOpExecutor* executor,
-    aclrtStream stream);
+#define LOG_PRINT(message, ...)     \
+  do {                              \
+    printf(message, ##__VA_ARGS__); \
+  } while (0)
 
-// 测试用例结构体
-struct TestCase {
-    std::string name;
-    std::vector<int64_t> shape;
-    aclDataType dtype;
-    std::vector<int8_t> maskValues;
-    std::vector<double> expectedValues;
-};
+int64_t GetShapeSize(const std::vector<int64_t>& shape) {
+    int64_t size = 1;
+    for (auto d : shape) size *= d;
+    return size;
+}
 
-// 初始化 ACL
-bool InitAcl(int deviceId) {
-    aclError ret = aclInit(nullptr);
-    if (ret != ACL_SUCCESS) {
-        std::cerr << "aclInit failed, ret = " << ret << std::endl;
-        return false;
-    }
-    
+int Init(int32_t deviceId, aclrtStream* stream) {
+    auto ret = aclInit(nullptr);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
-    if (ret != ACL_SUCCESS) {
-        std::cerr << "aclrtSetDevice failed, ret = " << ret << std::endl;
-        return false;
-    }
-    
-    return true;
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtCreateStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+    return 0;
 }
 
-// 创建 ACL Tensor
-aclTensor* CreateAclTensor(const std::vector<int64_t>& shape, aclDataType dtype, void* data) {
+template <typename T>
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape,
+                    void** deviceAddr, aclDataType dataType, aclTensor** tensor) {
+    auto size = GetShapeSize(shape) * sizeof(T);
+    auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+
     std::vector<int64_t> strides(shape.size(), 1);
-    for (int i = shape.size() - 2; i >= 0; i--) {
-        strides[i] = strides[i + 1] * shape[i + 1];
+    for (int64_t i = shape.size() - 2; i >= 0; i--) {
+        strides[i] = shape[i + 1] * strides[i + 1];
     }
-    
-    aclTensor* tensor = aclCreateTensor(
-        shape.data(), shape.size(),
-        dtype,
-        strides.data(),
-        data,
-        shape.size(),
-        aclFormat::ACL_FORMAT_ND,
-        shape.data(), shape.size());
-    
-    return tensor;
-}
-
-// 执行单个测试用例
-bool RunTestCase(const TestCase& tc, aclrtStream stream) {
-    std::cout << "Running test: " << tc.name << std::endl;
-    
-    // 计算元素总数
-    int64_t totalElements = 1;
-    for (auto dim : tc.shape) {
-        totalElements *= dim;
-    }
-    
-    // 计算数据大小
-    size_t elementSize = 4; // 默认 float32
-    if (tc.dtype == ACL_FLOAT) elementSize = 4;
-    else if (tc.dtype == ACL_DOUBLE) elementSize = 8;
-    else if (tc.dtype == ACL_INT32) elementSize = 4;
-    else if (tc.dtype == ACL_INT64) elementSize = 8;
-    
-    size_t dataSize = totalElements * elementSize;
-    
-    // 分配设备内存
-    void* inputDev = nullptr;
-    void* maskDev = nullptr;
-    void* outputDev = nullptr;
-    
-    aclrtMalloc(&inputDev, dataSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc(&maskDev, totalElements, ACL_MEM_MALLOC_HUGE_FIRST);
-    aclrtMalloc(&outputDev, dataSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    
-    // 初始化数据（简化，实际需要使用 host to device 拷贝）
-    std::vector<float> inputHost(totalElements, 1.0f);
-    std::vector<float> outputHost(totalElements, 0.0f);
-    
-    aclrtMemcpy(inputDev, dataSize, inputHost.data(), dataSize, ACL_MEMCPY_HOST_TO_DEVICE);
-    aclrtMemcpy(outputDev, dataSize, outputHost.data(), dataSize, ACL_MEMCPY_HOST_TO_DEVICE);
-    aclrtMemcpy(maskDev, totalElements, tc.maskValues.data(), totalElements, ACL_MEMCPY_HOST_TO_DEVICE);
-    
-    // 创建 ACL Tensors
-    aclTensor* inputTensor = CreateAclTensor(tc.shape, tc.dtype, inputDev);
-    aclTensor* maskTensor = CreateAclTensor(tc.shape, ACL_BOOL, maskDev);
-    aclTensor* outputTensor = CreateAclTensor(tc.shape, tc.dtype, outputDev);
-    
-    // 获取 workspace 大小
-    uint64_t workspaceSize = 0;
-    aclOpExecutor* executor = nullptr;
-    
-    aclnnStatus status = aclnnMaskedScatterGetWorkspaceSize(
-        inputTensor, maskTensor, outputTensor,
-        &workspaceSize, &executor);
-    
-    if (status != ACLNN_SUCCESS) {
-        std::cerr << "  aclnnMaskedScatterGetWorkspaceSize failed: " << status << std::endl;
-        return false;
-    }
-    
-    // 分配 workspace
-    void* workspace = nullptr;
-    if (workspaceSize > 0) {
-        aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    }
-    
-    // 执行算子
-    status = aclnnMaskedScatter(workspace, workspaceSize, executor, stream);
-    
-    if (status != ACLNN_SUCCESS) {
-        std::cerr << "  aclnnMaskedScatter failed: " << status << std::endl;
-        return false;
-    }
-    
-    // 同步
-    aclrtSynchronizeStream(stream);
-    
-    // 验证结果（简化）
-    std::cout << "  Test passed: " << tc.name << std::endl;
-    
-    // 清理
-    aclrtFree(inputDev);
-    aclrtFree(maskDev);
-    aclrtFree(outputDev);
-    if (workspace) aclrtFree(workspace);
-    
-    return true;
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0,
+                              aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(), *deviceAddr);
+    return 0;
 }
 
 int main() {
-    // 初始化 ACL
-    if (!InitAcl(0)) {
-        return -1;
-    }
-    
-    // 创建 stream
+    // 1. 初始化
+    int32_t deviceId = 0;
     aclrtStream stream;
-    aclrtCreateStream(&stream);
-    
-    // 定义测试用例
-    std::vector<TestCase> testCases = {
-        // 测试1: 基本功能测试 - float32
-        {
-            "basic_float32",
-            {4, 4},
-            ACL_FLOAT,
-            {1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0},
-            {}
-        },
-        
-        // 测试2: 基本功能测试 - int32
-        {
-            "basic_int32",
-            {2, 3},
-            ACL_INT32,
-            {1, 0, 1, 0, 1, 0},
-            {}
-        },
-        
-        // 测试3: 大shape测试
-        {
-            "large_shape",
-            {128, 128},
-            ACL_FLOAT,
-            {}, // 动态生成mask
-            {}
-        },
-        
-        // 测试4: 小shape测试
-        {
-            "small_shape",
-            {1, 1},
-            ACL_FLOAT,
-            {1},
-            {}
-        },
-        
-        // 测试5: 全True mask
-        {
-            "all_true_mask",
-            {2, 2},
-            ACL_FLOAT,
-            {1, 1, 1, 1},
-            {}
-        },
-        
-        // 测试6: 全False mask
-        {
-            "all_false_mask",
-            {2, 2},
-            ACL_FLOAT,
-            {0, 0, 0, 0},
-            {}
-        },
-        
-        // 测试7: int64数据类型
-        {
-            "dtype_int64",
-            {3, 3},
-            ACL_INT64,
-            {1, 0, 0, 0, 1, 0, 0, 0, 1},
-            {}
-        },
-        
-        // 测试8: double数据类型
-        {
-            "dtype_double",
-            {2, 2},
-            ACL_DOUBLE,
-            {1, 0, 0, 1},
-            {}
-        },
-        
-        // 测试9: 1维张量
-        {
-            "dim1_tensor",
-            {100},
-            ACL_FLOAT,
-            {}, // 动态生成
-            {}
-        },
-        
-        // 测试10: 3维张量
-        {
-            "dim3_tensor",
-            {2, 3, 4},
-            ACL_FLOAT,
-            {}, // 动态生成
-            {}
-        },
-        
-        // 测试11: 性能测试 - 中等规模
-        {
-            "perf_medium",
-            {256, 256},
-            ACL_FLOAT,
-            {},
-            {}
-        },
-        
-        // 测试12: 性能测试 - 大规模
-        {
-            "perf_large",
-            {1024, 1024},
-            ACL_FLOAT,
-            {},
-            {}
-        }
-    };
-    
-    // 执行所有测试用例
-    int passed = 0;
-    int failed = 0;
-    
-    for (const auto& tc : testCases) {
-        if (RunTestCase(tc, stream)) {
-            passed++;
-        } else {
-            failed++;
-        }
+    auto ret = Init(deviceId, &stream);
+    CHECK_RET(ret == 0, LOG_PRINT("Init failed. ERROR: %d\n", ret); return ret);
+
+    // 2. 构造输入数据
+    std::vector<int64_t> xShape       = {5};
+    std::vector<int64_t> maskShape    = {5};
+    std::vector<int64_t> updatesShape = {3};
+    std::vector<int64_t> yShape       = {5};
+
+    std::vector<float>   xData       = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f};
+    std::vector<uint8_t> maskData    = {1, 0, 1, 0, 1};   // true, false, true, false, true
+    std::vector<float>   updatesData = {10.0f, 20.0f, 30.0f};
+    std::vector<float>   yData(5, 0.0f);
+
+    // 期望输出：[10.0, 2.0, 20.0, 4.0, 30.0]
+
+    // 3. 创建 aclTensor
+    void *xDev = nullptr, *maskDev = nullptr, *updatesDev = nullptr, *yDev = nullptr;
+    aclTensor *xTensor = nullptr, *maskTensor = nullptr;
+    aclTensor *updatesTensor = nullptr, *yTensor = nullptr;
+
+    CHECK_RET(CreateAclTensor(xData,       xShape,       &xDev,       ACL_FLOAT, &xTensor)       == 0, return -1);
+    CHECK_RET(CreateAclTensor(maskData,    maskShape,    &maskDev,    ACL_BOOL,  &maskTensor)    == 0, return -1);
+    CHECK_RET(CreateAclTensor(updatesData, updatesShape, &updatesDev, ACL_FLOAT, &updatesTensor) == 0, return -1);
+    CHECK_RET(CreateAclTensor(yData,       yShape,       &yDev,       ACL_FLOAT, &yTensor)       == 0, return -1);
+
+    // 4. 获取 workspace 大小
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    ret = aclnnMaskedScatterGetWorkspaceSize(xTensor, maskTensor, updatesTensor, yTensor,
+                                             &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS,
+              LOG_PRINT("aclnnMaskedScatterGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+
+    // 5. 分配 workspace
+    void* workspaceAddr = nullptr;
+    if (workspaceSize > 0) {
+        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        CHECK_RET(ret == ACL_SUCCESS,
+                  LOG_PRINT("aclrtMalloc workspace failed. ERROR: %d\n", ret); return ret);
     }
-    
-    // 输出测试结果
-    std::cout << "\n========== Test Summary ==========" << std::endl;
-    std::cout << "Total: " << (passed + failed) << std::endl;
-    std::cout << "Passed: " << passed << std::endl;
-    std::cout << "Failed: " << failed << std::endl;
-    std::cout << "=================================" << std::endl;
-    
-    // 清理
+
+    // 6. 执行算子
+    ret = aclnnMaskedScatter(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS,
+              LOG_PRINT("aclnnMaskedScatter failed. ERROR: %d\n", ret); return ret);
+
+    // 7. 同步等待
+    ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS,
+              LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+
+    // 8. 拷回结果并验证
+    ret = aclrtMemcpy(yData.data(), yData.size() * sizeof(float),
+                      yDev, yData.size() * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS,
+              LOG_PRINT("aclrtMemcpy result failed. ERROR: %d\n", ret); return ret);
+
+    LOG_PRINT("MaskedScatter result:\n");
+    std::vector<float> expected = {10.0f, 2.0f, 20.0f, 4.0f, 30.0f};
+    bool pass = true;
+    for (size_t i = 0; i < yData.size(); i++) {
+        LOG_PRINT("  y[%zu] = %.4f  (expected %.4f)\n", i, yData[i], expected[i]);
+        if (std::abs(yData[i] - expected[i]) > 1e-5f) pass = false;
+    }
+    LOG_PRINT("Test %s\n", pass ? "PASSED" : "FAILED");
+
+    // 9. 释放资源
+    aclDestroyTensor(xTensor);
+    aclDestroyTensor(maskTensor);
+    aclDestroyTensor(updatesTensor);
+    aclDestroyTensor(yTensor);
+    aclrtFree(xDev); aclrtFree(maskDev); aclrtFree(updatesDev); aclrtFree(yDev);
+    if (workspaceAddr) aclrtFree(workspaceAddr);
     aclrtDestroyStream(stream);
+    aclrtResetDevice(deviceId);
     aclFinalize();
-    
-    return (failed == 0) ? 0 : -1;
+
+    return pass ? 0 : -1;
 }
