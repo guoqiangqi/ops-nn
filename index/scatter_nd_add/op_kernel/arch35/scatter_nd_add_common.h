@@ -128,8 +128,8 @@ public:
         pipe.InitBuffer(
             updateSumIdxQue_, 1, ops::CeilAlign((indicesFactor_ + 1) * sizeof(U), UB_AGLIN_VALUE));
         if (singleCol) {
-            pipe.InitBuffer(dataQueue_, 1, afterAxisFactor_ * sizeof(T));
-            pipe.InitBuffer(updateSumQue_, 1, afterAxisFactor_ * sizeof(float));
+            pipe.InitBuffer(dataQueue_, DOUBLE_BUFFER, afterAxisFactor_ * sizeof(T));
+            pipe.InitBuffer(updateSumQue_, DOUBLE_BUFFER, afterAxisFactor_ * sizeof(float));
         } else {
             pipe.InitBuffer(dataQueue_, 1, indicesFactor_ * afterAxisFactor_ * sizeof(T));
             pipe.InitBuffer(updateSumQue_, 1, indicesFactor_ * afterAxisFactor_ * sizeof(float));
@@ -822,7 +822,13 @@ public:
             for (int32_t k = 0; k < idRepeatTimes; k++) {
                 // 兼容splitAfter
                 int64_t curOffset = updatesOffset + updatesOriginIdexLocal(idLocation) * afterAxis_;
+                event_t eventIdVToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+                SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
+                WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
                 CopyInUpdates(updatesOffset, 1, colLen);
+                event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+                SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
+                WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
                 SingleColAdd(updateSumLocal, colLen);
                 idLocation += 1;
             }

@@ -535,19 +535,18 @@ void ScatterNdAddSimtTiling::DoOpTilingSplitIndicesSingleCol()
 
     int64_t updateAlignSize = Ops::Base::CeilAlign(varTypeSize_ * afterAxis_, ubBlock) + 
                                 Ops::Base::CeilAlign(FP32_BYTES * afterAxis_, ubBlock) + 
-                                GetSortTmpSize(sortTmpType, 1, false);
+                                GetSortTmpSize(sortTmpType, SPLIT_THRESHOLD, false);
     //每次最少搬入indices数
     int64_t minIndicesFactorSize = indicesAlignSize * SPLIT_THRESHOLD;
 
     if (minIndicesFactorSize + updateAlignSize > halfUbSize) {
-        int64_t indicesSize = std::min(INDICES_MIN_BLOCK_SIZE, indicesAxis_ * indicesAlignSize);
-        /* indicesBuf_ + outOfstBuf_ */
         indicesFactor_ = SPLIT_THRESHOLD;
-        afterAxisFactor_ = (halfUbSize - indicesFactor_ * indicesAlignSize) / (varTypeSize_ + FP32_BYTES);
+        int64_t sortTmpSize = GetSortTmpSize(sortTmpType, SPLIT_THRESHOLD, false);
+        afterAxisFactor_ = (halfUbSize - indicesFactor_ * indicesAlignSize - sortTmpSize) / (varTypeSize_ + FP32_BYTES);
         afterAxisFactor_ = Ops::Base::FloorAlign(afterAxisFactor_, alignNum);
     } else {
         afterAxisFactor_ = Ops::Base::CeilAlign(afterAxis_, alignNum);
-        indicesFactor_ = halfUbSize / (updateAlignSize + indicesAlignSize);
+        indicesFactor_ = (halfUbSize - updateAlignSize) / indicesAlignSize;
         int64_t restSize = static_cast<int64_t>(-1);
         while (restSize <= 0) {
             int64_t occupy = Ops::Base::CeilAlign(indicesFactor_ * rankSize_ * indicesTypeSize_, ubBlock) +
