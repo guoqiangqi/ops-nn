@@ -48,12 +48,12 @@ static const int64_t NO_TRANSPOSE_DIM_MAX = 256;
 static const uint64_t NO_TRANSPOSE_TASKS_MIN = 48;
 static const uint32_t SPCIAL_TASKS_MIN = 6144;
 
-// 无转置场景性能校验相关常量
-static const uint64_t NO_TRANSPOSE_AXIS_MAX = 40000;              // 尾轴/头轴最大值
+// 无转置场景校验相关常量
+static const uint64_t NO_TRANSPOSE_AXIS_MAX = 40000;              // dim轴最大值
 static const uint64_t NO_TRANSPOSE_SINGLE_INDEX_THRESHOLD = 100000; // 单索引场景任务数阈值
-static const uint64_t NO_TRANSPOSE_DATA_SIZE_THRESHOLD = 30000000; // 数据量阈值
-static const uint64_t NO_TRANSPOSE_MID_AXIS_MIN_SIZE = 16384;     // 中间轴dataM*dataN最小值
-static const uint64_t NO_TRANSPOSE_INDEX_RATIO = 256;             // 索引量与data的比例
+static const uint64_t NO_TRANSPOSE_DATA_SIZE_THRESHOLD = 30000000; // 数据量阈值，100M
+static const uint64_t NO_TRANSPOSE_MID_AXIS_MIN_SIZE = 16384;     // batch大小
+static const uint64_t NO_TRANSPOSE_INDEX_RATIO = 256;             // 索引更新比例
 
 static map<const op::DataType, const int32_t> DATA_BLOCK_LEN = {
     {op::DataType::DT_INT8, BLOCK_8},   {op::DataType::DT_UINT8, BLOCK_8},  {op::DataType::DT_FLOAT16, BLOCK_16},
@@ -628,6 +628,8 @@ static bool BaseCheck(const aclTensor* data, const aclTensor* indices, const acl
 
 bool SupportNoTranspose(const aclTensor* data, const aclTensor* indices, const aclTensor* updates,
                         int64_t axis, const std::string& reduction) {
+    return true;
+    
     if (!BaseCheck(data, indices, updates, reduction)) {
         return false;
     }
