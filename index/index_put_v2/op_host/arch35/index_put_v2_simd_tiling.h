@@ -106,7 +106,7 @@ protected:
     ge::graphStatus SetTilingData();
     bool CheckInputDtype();
     void DoUBTiling();
-    bool IsContinuous();
+    bool IsContinuous(int64_t* indexedSizes, int64_t indexedSizesNum);
     void AutoTilingRowCol(int64_t& blockNumInRow, int64_t& blockNumInCol, int64_t usedCoreNum, int64_t rowTotalNum, int64_t colTotalNum);
     void GenIndexSimdTilingKey();
 
@@ -116,31 +116,31 @@ private:
     ge::DataType indicesType;
     uint64_t valueTypeSize = 0;
     uint64_t indicesTypeSize = 0;
-    uint64_t ubSize_ = 0;   // 可用ub
-    uint64_t totalCoreNum_ = 0;  // 平台核数
-    uint64_t needCoreNum_ = 0;  // 所需核数
+    uint64_t ubSize_ = 0;
+    uint64_t totalCoreNum_ = 0;
+    uint64_t needCoreNum_ = 0;
     uint64_t tmp_buf = 0;
-    int64_t inputLength_ = 0;  // 输入shape长度
-    int64_t valueLength_ = 0;  // value长度
-    int64_t inputDimNum_ = 0;  // 输入x的维度数
-    int64_t indexedDimNum_ = 0;    // 索引轴个数
-    int64_t nonIndexedDimNum_ = 0; // 非索引轴个数
-    int64_t indexedSizesNum_ = 0;  // 第三个输入index_size的维度数
-    int64_t accumulateMode_ = 0;   // 累加标志位
-    int64_t indexedLength_ = 1;      // 索引轴所有维度乘积
-    int64_t nonIndexedLength_ = 1; // 非索引轴所有维度乘积
-    int64_t inputShapes_[MAX_DIM_NUM] = {0, 0, 0, 0, 0, 0, 0, 0}; // 输出的每个维度
+    int64_t inputLength_ = 0;
+    int64_t valueLength_ = 0;
+    int64_t inputDimNum_ = 0;
+    int64_t indexedDimNum_ = 0;
+    int64_t nonIndexedDimNum_ = 0;
+    int64_t indexedSizesNum_ = 0;
+    int64_t accumulateMode_ = 0;
+    int64_t indexedLength_ = 1;
+    int64_t nonIndexedLength_ = 1;
+    int64_t inputShapes_[MAX_DIM_NUM] = {0, 0, 0, 0, 0, 0, 0, 0};
     int64_t indexedStrides_[MAX_DIM_NUM] = {0, 0, 0, 0, 0, 0, 0, 0};
-    int64_t indexedSizes_[MAX_DIM_NUM] = {0, 0, 0, 0, 0, 0, 0, 0};    // 获取runtime param
-    int64_t nonIndexDims_[MAX_DIM_NUM] = {0, 0, 0, 0, 0, 0, 0, 0};   // 获取非索引轴的维度
-    int64_t normalCoreRowsNum_ = 0; // 核间切分每个block在行方向需要处理的元素个数
-    int64_t normalCoreColsNum_ = 0; // 核间切分每个block在列方向需要处理的元素个数
-    int64_t tailCoreRowsNum_ = 0;  // 行方向尾块
-    int64_t tailCoreColsNum_ = 0;  // 列方向尾块
-    int64_t blockNumInCol_ = 0;    // 列方向块数
-    int64_t blockNumInRow_ = 0;    // 行方向块
-    int64_t colsFactor_ = 0;     // UB内切分每次处理列方向的元素数量
-    int64_t rowsFactor_ = 0;     // UB内切分每次处理行方向的元素数量
+    int64_t indexedSizes_[MAX_DIM_NUM] = {0, 0, 0, 0, 0, 0, 0, 0};
+    int64_t nonIndexDims_[MAX_DIM_NUM] = {0, 0, 0, 0, 0, 0, 0, 0};
+    int64_t normalCoreRowsNum_ = 0;
+    int64_t normalCoreColsNum_ = 0;
+    int64_t tailCoreRowsNum_ = 0;
+    int64_t tailCoreColsNum_ = 0;
+    int64_t blockNumInCol_ = 0;
+    int64_t blockNumInRow_ = 0;
+    int64_t colsFactor_ = 0;
+    int64_t rowsFactor_ = 0;
     uint32_t tilingkey_ = 0;
 
     IndexPutV2SimdTilingData tilingData_; 

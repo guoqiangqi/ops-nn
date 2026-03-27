@@ -70,8 +70,8 @@ private:
     uint64_t indicesOffsetBase_ = 0; // indicesGM_上面的偏移
     uint64_t rowsFactor_ = 0;
     uint64_t colsFactor_ = 0;
-    int64_t actualRowsNum_ = 0;  // 当前核实际处理的行数（尾核可能更少）
-    int64_t actualColsNum_ = 0;  // 当前核实际处理的列数（尾核可能更少）
+    int64_t actualRowsNum_ = 0;  // 当前核实际处理的行数
+    int64_t actualColsNum_ = 0;  // 当前核实际处理的列数
     int64_t invalidIndex = -1;
     ListTensorDesc indicesList_;
 
@@ -100,15 +100,14 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX, IsAtomicAdd>::Init(
     // value在GM上按 indexedLength x nonIndexedLength 连续排布，行偏移需乘以完整列宽
     blockOffset_ = rowGmOffset_ * tilingData_.nonIndexedLength + colGmOffset_;
 
-    rowsFactor_ = tilingData_.rowsFactor;  // ub一次最多能够处理的行数
-    colsFactor_ = tilingData_.colsFactor;  // ub一次最多能够处理的列数
+    rowsFactor_ = tilingData_.rowsFactor;
+    colsFactor_ = tilingData_.colsFactor;
 
     actualRowsNum_ = (rowCoreIdx_ == tilingData_.blockNumInRow - 1)
         ? tilingData_.tailCoreRowsNum : tilingData_.normalCoreRowsNum;
     actualColsNum_ = (colCoreIdx_ == tilingData_.blockNumInCol - 1)
         ? tilingData_.tailCoreColsNum : tilingData_.normalCoreColsNum;
 
-    // UB循环次数 = 当前核实际行/列数 / UB因子，向上取整
     rowsUbLoop = Ops::Base::CeilDiv(actualRowsNum_, tilingData_.rowsFactor);
     colsUbLoop = Ops::Base::CeilDiv(actualColsNum_, tilingData_.colsFactor);
 
@@ -239,7 +238,7 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX, IsAtomicAdd>::Process()
                 if (linearIdx == invalidIndex) {
                     continue; 
                 }
-                // inputGM 目标偏移 = 线性索引（索引合一结果） + 列偏移， linearIdx 已包含 input 各索引维度的步长贡献
+                // inputGM 目标偏移 = 线性索引（索引合一结果） + 列偏移
                 int64_t inputGmTarget = linearIdx + colGmOffset_ + colId * colsFactor_;
                 int64_t ubRowOffset = i * Ops::Base::CeilAlign(curCols * sizeof(TX), ubBlockSize) / sizeof(TX);
                 PipeBarrier<PIPE_MTE3>();
