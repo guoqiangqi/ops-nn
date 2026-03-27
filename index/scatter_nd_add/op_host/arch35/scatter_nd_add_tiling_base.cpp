@@ -253,6 +253,7 @@ ge::graphStatus ScatterNdAddSimtTiling::UbTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+
 uint32_t ScatterNdAddSimtTiling::GetSortTmpSize(ge::DataType dataType, uint32_t lastAxisNum, bool isDescend)
 {
     std::vector<int64_t> shapeVec = { lastAxisNum };
