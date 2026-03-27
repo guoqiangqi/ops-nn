@@ -13,7 +13,6 @@
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 
-
 ## 功能说明
 
 - 接口功能：对输入张量列表的每个张量与张量scalar执行相乘运算。本接口相较于[aclnnForeachMulScalar](aclnnForeachMulScalar.md)，修改入参scalar的结构类型aclTensor为aclScalar，请根据实际情况选择合适的接口。
@@ -49,7 +48,6 @@ aclnnStatus aclnnForeachMulScalarV2(
   aclOpExecutor *executor,
   aclrtStream    stream)
 ```
-
 
 ## aclnnForeachMulScalarV2GetWorkspaceSize
 

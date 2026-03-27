@@ -273,6 +273,7 @@ aclnnStatus aclnnRmsNormQuant(
     | --------- | ------------- | ------------- | ------------- | -------------- | --------- |--------- |
     | FLOAT16   | FLOAT16       | FLOAT16       | FLOAT16       | INT8           | DOUBLE      |INT8      |
     | FLOAT16   | FLOAT16       | FLOAT16       | FLOAT16       | INT8           | DOUBLE      |INT4      |
+
   - <term>Ascend 950PR/Ascend 950DT</term>：
 
     | x数据类型 | gamma数据类型 | beta数据类型 | scale数据类型 | offset数据类型 | epsilon数据类型 | y数据类型 |
@@ -289,6 +290,7 @@ aclnnStatus aclnnRmsNormQuant(
 
 - 确定性计算：
   - aclnnRmsNormQuant默认确定性实现。
+  
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。

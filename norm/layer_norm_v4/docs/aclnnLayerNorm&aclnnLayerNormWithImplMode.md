@@ -13,7 +13,6 @@
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     √    |
 
-
 ## 功能说明
 
 - 接口功能：对指定层进行均值为0、标准差为1的归一化计算。aclnnLayerNormWithImplMode接口相比aclnnLayerNorm接口，可以通过配置impl_mode参数选择不同的归一化实现策略，以适应不同的应用场景和性能需求。
@@ -266,11 +265,9 @@ aclnnStatus aclnnLayerNormWithImplMode(
     </tr>
   </tbody></table>
 
-
 ## aclnnLayerNorm
 
 - **参数说明：**
-
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
@@ -988,4 +985,7 @@ aclnnStatus aclnnLayerNormWithImplMode(
       return 0;
   }
   ```
+<<<<<<< HEAD
   
+=======
+>>>>>>> ce6bdcb5f (modified md files)

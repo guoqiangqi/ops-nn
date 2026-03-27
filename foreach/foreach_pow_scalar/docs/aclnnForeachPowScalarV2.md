@@ -13,7 +13,6 @@
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 
-
 ## 功能说明
 
 - 接口功能：对输入张量列表的每个张量进行n次方运算。本接口相较于[aclnnForeachPowScalar](aclnnForeachPowScalar.md)，修改入参scalar的结构类型aclTensor为aclScalar，请根据实际情况选择合适的接口。
@@ -169,7 +168,6 @@ aclnnStatus aclnnForeachPowScalarV2(
       <td>x或out中的Tensor维度超过8维。</td>
     </tr>
   </tbody></table>
-
 
 ## aclnnForeachPowScalarV2
 

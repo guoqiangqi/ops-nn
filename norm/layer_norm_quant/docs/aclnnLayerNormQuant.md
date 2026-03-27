@@ -13,7 +13,6 @@
 | <term>Atlas 推理系列产品</term>                             |    ×     |
 | <term>Atlas 训练系列产品</term>                              |    ×     |
 
-
 ## 功能说明
 
 - 接口功能 ：LayerNorm算子是大模型常用的归一化操作。LayerNormQuant算子将LayerNorm归一化输出和下游的量化算子融合起来，减少搬入搬出操作。
@@ -314,7 +313,6 @@ aclnnStatus aclnnLayerNormQuant(
 
 - 确定性计算：
   - aclnnLayerNormQuant默认确定性实现。
-
 
 ## 调用示例
 

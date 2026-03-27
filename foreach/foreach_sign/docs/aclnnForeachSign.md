@@ -13,7 +13,6 @@
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 
-
 ## 功能说明
 
 - 接口功能：计算输入张量列表中每个张量的符号值。
@@ -160,7 +159,8 @@ aclnnStatus aclnnForeachSign(
     <tr>
       <td>x或out中的Tensor的数据类型不一致。</td></tr>
     <tr>
-      <td>x或out中的Tensor维度超过8维。</td></tr>
+      <td>x或out中的Tensor维度超过8维。</td>
+    </tr>
   </tbody></table>
 
 ## aclnnForeachSign

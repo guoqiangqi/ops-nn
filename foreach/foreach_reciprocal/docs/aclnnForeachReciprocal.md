@@ -13,7 +13,6 @@
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 
-
 ## 功能说明
 
 - 接口功能：对输入张量列表的每个张量进行倒数运算。
@@ -116,7 +115,6 @@ aclnnStatus aclnnForeachReciprocal(
     </tr>
   </tbody>
   </table>
-
 
 - **返回值**：
 

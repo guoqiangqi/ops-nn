@@ -13,7 +13,6 @@
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 
-
 ## 功能说明
 
 - 接口功能：对输入张量列表的每个张量进行双曲正弦函数运算。
@@ -156,7 +155,8 @@ aclnnStatus aclnnForeachSinh(
     <tr>
       <td>x或out中的Tensor的数据类型不一致。</td></tr>
     <tr>
-      <td>x或out中的Tensor维度超过8维。</td></tr>
+      <td>x或out中的Tensor维度超过8维。</td>
+    </tr>
   </tbody></table>
 
 ## aclnnForeachSinh
