@@ -154,6 +154,63 @@ public:
         }
     }
 
+    __aicore__ inline void ProcessMiddleDimBatchSizeOneSpecial() {
+        uint32_t targetParts, partSize, extraSize;
+        this->CalcPartSplitParams(this->indicesDim1, targetParts, partSize, extraSize);
+        uint32_t maxSize = partSize > extraSize ? partSize : extraSize;
+        
+        using V = typename std::conditional<
+                  std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value || std::is_same<T, bool>::value,
+                  half, T >::type;
+        ScatterElementsV2NS::TransposeTileForward<T, V, T> transposeVarTileForward;
+        ScatterElementsV2NS::TransposeTileBackward<T, V, T> transposeDataTileBackward;
+        ScatterElementsV2NS::ScatterElements<T, U, MODE, IsScalar> scatterElements;
+
+        uint32_t offsetIndex = 0;
+        this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, maxSize, offsetIndex++, OffsetType::PAD_UNPAD);
+        offsetIndex++;
+        if constexpr (!IsScalar) {
+            offsetIndex++;
+        }
+        this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, maxSize, offsetIndex++, OffsetType::PAD_PAD);
+        this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, maxSize, offsetIndex++, OffsetType::TRANSPOSE_FORWARD);
+        offsetIndex++;
+        if constexpr (!IsScalar) {
+            offsetIndex++;
+        }
+        this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, maxSize, offsetIndex++, OffsetType::TRANSPOSE_BACKWARD);
+        SyncAll();
+        for (uint32_t i = 0; i <= targetParts; i++) {
+            if (i == targetParts && extraSize == 0) {
+                break;
+            }
+            auto tileSize = (i == targetParts) ? extraSize : partSize;
+            GlobalTensor<T> xDstGm, updatesDstGm;
+            GlobalTensor<U> indicesDstGm;
+            this->SetDstGlobalBuffersForTile(maxSize, xDstGm, indicesDstGm, updatesDstGm);
+            
+            uint32_t coreId = 0;
+            // 转置var
+            this->ProcessTileTranspose(transposeVarTileForward, this->xGm, xDstGm, coreId, TileTransposeParams{this->xDim0, this->xDim1, i * partSize, tileSize, true});
+            // 转置indices
+            indicesDstGm = this->indicesGm[i * partSize];
+            // 转置updates
+            if constexpr (!IsScalar) {
+                updatesDstGm = this->updatesGm[i * partSize];
+            } else {
+                updatesDstGm = this->updatesGm;
+            }
+            SyncAll();
+            // 执行scatter
+            this->ProcessScatter(scatterElements, xDstGm, indicesDstGm, updatesDstGm, ScatterParams{tileSize, this->xDim0, tileSize, this->indicesDim0, tileSize, this->updatesDim0});
+            SyncAll();
+            // 转置回来
+            coreId = 0;
+            this->ProcessTileTranspose(transposeDataTileBackward, xDstGm, this->xGm, coreId, TileTransposeParams{tileSize, this->xDim0, i * partSize, this->xDim1, false});
+            SyncAll();
+        }
+    }
+
     __aicore__ inline void ProcessMiddleDimBatchSizeOne() {
         uint32_t targetParts, partSize, extraSize;
         this->CalcPartSplitParams(this->indicesDim1, targetParts, partSize, extraSize);
