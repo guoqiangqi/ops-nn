@@ -610,7 +610,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
     OP_LOGD(opName_, "Enable inneProduct tiling");
 
     if (Conv3DDXV2InnerProductTiling::GetTilingFromRepo()) {
-        OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: get tiling from knowledge_tiling success.");
+        OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: InnerProduct get tiling from knowledge_tiling success.");
         PrintTilingData();
         return ge::GRAPH_SUCCESS;
     }

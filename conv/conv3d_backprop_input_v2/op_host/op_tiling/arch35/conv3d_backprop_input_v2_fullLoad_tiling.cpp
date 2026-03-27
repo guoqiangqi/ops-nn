@@ -81,7 +81,7 @@ ge::graphStatus Conv3DDXV2FullLoadTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable full load tiling");
     if (Conv3DDXV2InnerProductTiling::GetTilingFromRepo()) {
-        OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: get tiling from knowledge_tiling.");
+        OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: FullLoad get tiling from knowledge_tiling.");
         PrintTilingData();
         return ge::GRAPH_SUCCESS;
     }
