@@ -1044,7 +1044,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoAllGradI
             AscendC::MicroAPI::DataCopy(kernelSize, gmKernelSizeAddr);
 
             AscendC::MicroAPI::Cast<COMPUTE_TYPE, INDEX, castTraitI32TF32>(
-                kernelSizeF32, kernelSize, allMaskU);
+                kernelSizeF32, kernelSize, allMaskU32);
             AscendC::MicroAPI::Div(gradInputUbValue, gradInputUbValue, kernelSizeF32, allMaskU32);
             AscendC::MicroAPI::DataCopy(gmGradInputF32Addr, gradInputUbValue, allMaskU32);
         }
