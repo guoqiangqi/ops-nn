@@ -131,6 +131,10 @@ __aicore__ inline void MaskedScatter<T>::CopyIn(uint32_t offset, uint32_t dataNu
 
 // ---------------------------------------------------------------
 // Compute：UB 内核心计算（掩码匹配与元素赋值）
+// 数据类型处理说明：
+//   - float16：直接计算，无需转 float32（纯赋值操作，无精度损失）
+//   - int8/uint8：直接计算
+//   - float/int32/bfloat16：直接计算
 // ---------------------------------------------------------------
 template <typename T>
 __aicore__ inline void MaskedScatter<T>::Compute(uint32_t offset, uint32_t dataNum)
@@ -144,6 +148,7 @@ __aicore__ inline void MaskedScatter<T>::Compute(uint32_t offset, uint32_t dataN
 
     // 核心算子逻辑：向量化掩码匹配与元素赋值
     // 先将 x 复制到 y（y = x.clone()）
+    // 注：对于 MaskedScatter 的纯赋值操作，float16 无需转 float32
     for (uint32_t i = 0; i < dataNum; i++) {
         T xVal = xLocal.GetValue(i);
         yLocal.SetValue(i, xVal);

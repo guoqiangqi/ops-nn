@@ -204,11 +204,10 @@ flowchart TD
 **Compute 阶段**：
 1. DeQueue 从输入队列取出待计算数据
 2. AllocTensor 分配输出张量的 UB 内存
-3. 数据类型预处理：float16 转 float32 进行高精度计算，int8/uint8 直接计算
+3. 数据类型处理：对于 MaskedScatter 的纯赋值操作（y = x; y[mask] = updates），不涉及精度敏感计算，float16/int8/uint8/float/int32/bfloat16 均直接计算
 4. 核心算子逻辑：向量化掩码匹配与元素赋值
-5. 输出数据类型转换：计算完成后转回原输入数据类型
-6. EnQueue 将计算结果压入输出流水队列
-7. FreeTensor 释放输入张量的 UB 内存
+5. EnQueue 将计算结果压入输出流水队列
+6. FreeTensor 释放输入张量的 UB 内存
 
 **CopyOut 阶段**：
 1. DeQueue 从输出队列取出计算结果
