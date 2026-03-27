@@ -191,7 +191,8 @@ public:
             auto tileSize = (i == targetParts) ? extraSize : partSize;
             GlobalTensor<T> xDstGm, updatesDstGm;
             GlobalTensor<U> indicesDstGm;
-            this->SetDstGlobalBuffersForTile(maxSize, xDstGm, indicesDstGm, updatesDstGm);
+            auto offsetGmStart = AGG_INDICES_NUM * 2 * sizeof(int32_t); // 每个core需要2个offset
+            xDstGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(this->workspace + offsetGmStart));
 
             uint32_t coreId = 0;
             // 转置var
