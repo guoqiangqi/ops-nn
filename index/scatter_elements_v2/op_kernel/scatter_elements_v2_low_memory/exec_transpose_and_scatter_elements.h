@@ -93,7 +93,7 @@ public:
             if (this->indicesDim0 == 1 && this->updatesDim0 == 1) {
                 this->ProcessMiddleDimBatchSizeOneSpecial();
             } else {
-                this->ProcessMiddleDimBatchSizeOneS();
+                this->ProcessMiddleDimBatchSizeOne();
             }
         } else {
             this->ProcessMiddleDimBatchSizeMore();
