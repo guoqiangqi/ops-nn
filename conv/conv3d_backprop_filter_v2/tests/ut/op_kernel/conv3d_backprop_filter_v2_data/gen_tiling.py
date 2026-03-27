@@ -54,9 +54,7 @@ def main():
     if len(params_list) == 62:
         params_list = params_list + [0, 0, 0, 0, 0, 0, 0, 0]
     elif len(params_list) == 68:
-        head = params_list[:-6]
-        tail = params_list[-6:]
-        params_list = head + [tail[0], tail[1], 0, 0] + tail[2:]
+        params_list = params_list + [0, 0]
 
     base_params = np.array(params_list[:], dtype=np.int32)
 
