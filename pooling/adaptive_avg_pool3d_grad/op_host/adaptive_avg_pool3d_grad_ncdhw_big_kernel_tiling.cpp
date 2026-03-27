@@ -266,13 +266,11 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBlockTiling()
         splitData.totalBaseBlockNum - splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1); 
 }
 
-void AdaptiveAvgPool3dGradTilingBigKernel::SetTilingData()
+ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::SetTilingData()
 {
     AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35* tilingData =
         context_->GetTilingData<AdaptiveAvgPool3dGradOp::AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35>();
-    OP_CHECK_IF(
-        tilingData == nullptr, OP_LOGE(context_->GetNodeName(), "get tilingdata ptr failed"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData);
 
     tilingData->dInput = gradInputD;
     tilingData->hInput = gradInputH;
@@ -297,14 +295,15 @@ void AdaptiveAvgPool3dGradTilingBigKernel::SetTilingData()
     tilingData->usedCoreNum = splitData.usedCoreNum;
     tilingData->outputBufferSize = splitData.outputBufferSize;
     tilingData->gradInputBufferSize = splitData.gradInputBufferSize;
+
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::DoOpTiling()
 {
     DoUBTiling();
     DoBlockTiling();
-    SetTilingData();
-    return ge::GRAPH_SUCCESS;
+    return SetTilingData();
 }
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingBigKernel::GetWorkspaceSize()

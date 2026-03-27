@@ -118,7 +118,7 @@ protected:
     void SplitAlignDHW();
     void DynamicAdjustmentAlignDWH();
     void DoBlockTiling();
-    void SetTilingData();
+    ge::graphStatus SetTilingData();
 
 public:
 
