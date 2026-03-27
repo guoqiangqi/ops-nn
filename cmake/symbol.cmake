@@ -148,6 +148,17 @@ function(gen_opgraph_symbol)
             unified_dlog
             ascendalog
   )
+
+  # Keep fixpipe as an independent .so but make opgraph auto-load it.
+  if(TARGET ${FIXPIPE_PLUGIN_NAME})
+    target_link_libraries(
+      ${OPGRAPH_NAME}
+      PRIVATE
+              -Wl,--no-as-needed
+              ${FIXPIPE_PLUGIN_NAME}
+              -Wl,--as-needed
+    )
+  endif()
   target_link_directories(${OPGRAPH_NAME} PRIVATE 
     ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64
     ${CMAKE_BINARY_DIR}/es_packages/lib64
@@ -427,8 +438,40 @@ function(gen_onnx_plugin_symbol)
 
 endfunction()
 
+function(gen_fixpipe_util)
+  if(TARGET ${FIXPIPE_PLUGIN_NAME})
+    return()
+  endif()
+
+  add_library(
+    ${FIXPIPE_PLUGIN_NAME} SHARED
+    $<$<TARGET_EXISTS:${FIXPIPE_PLUGIN_NAME}_obj>:$<TARGET_OBJECTS:${FIXPIPE_PLUGIN_NAME}_obj>>
+  )
+
+  target_link_libraries(
+    ${FIXPIPE_PLUGIN_NAME}
+    PRIVATE $<BUILD_INTERFACE:intf_pub_cxx14>
+            c_sec
+            -Wl,--no-as-needed
+            register
+            -Wl,--as-needed
+            -Wl,--whole-archive
+            rt2_registry_static
+            -Wl,--no-whole-archive
+    )
+
+  install(
+    TARGETS ${FIXPIPE_PLUGIN_NAME}
+    LIBRARY DESTINATION ${ONNX_PLUGIN_LIB_INSTALL_DIR}
+    )
+
+endfunction()
+
 function(gen_norm_symbol)
   gen_ophost_symbol()
+
+  # Build fixpipe util first so opgraph can link to it.
+  gen_fixpipe_util()
 
   gen_opgraph_symbol()
 
