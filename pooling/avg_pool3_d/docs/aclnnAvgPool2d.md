@@ -4,7 +4,7 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    ×     |
+| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
@@ -151,7 +151,7 @@ aclnnStatus aclnnAvgPool2d(
     </tr>
     <tr>
       <td>cubeMathType</td>
-      <td>out</td>
+      <td>输入</td>
       <td>指定Cube单元的计算逻辑</td>
       <td>-</td>
       <td>INT8</td>
@@ -298,6 +298,7 @@ aclnnStatus aclnnAvgPool2d(
 ## 调用示例
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 ```Cpp
+#include <cstdio>
 #include <iostream>
 #include <memory>
 #include <vector>

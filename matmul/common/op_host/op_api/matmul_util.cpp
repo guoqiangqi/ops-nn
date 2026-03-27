@@ -119,7 +119,10 @@ static inline bool CheckMMV3NzNzNdSupport(MmOpInfo& mmOpInfo)
         ALIGN_UNIT_MAP.find(mmOpInfo.support_info.self_dtype) == ALIGN_UNIT_MAP.end()) {
         return false;
     }
-    return (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201);
+    auto it = ALIGN_UNIT_MAP.find(mmOpInfo.support_info.self_dtype);
+    uint64_t alignUnit = it->second;
+    return (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) &&
+           (mmOpInfo.shapeInfo.nDim % alignUnit == 0);
 }
 
 static bool CheckDtypeValid(
@@ -351,7 +354,8 @@ static MmOpInfo GetMatmulOpInfoWithTrans(
     // 如果允许降精度处理， 则开启HF32模式（0x40），否则采用默认模式; 后续此字段配置需要按照字段表进行配置
     mmOpInfo.enableHf32 = (cubeMathType == ALLOW_FP32_DOWN_PRECISION) || (cubeMathType == USE_HF32);
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    mmOpInfo.enableForceGrpAccForFp32 = cubeMathType == FORCE_GRP_ACC_FOR_FP32 && (npuArch == NpuArch::DAV_2201);
+    mmOpInfo.enableForceGrpAccForFp32 =
+        cubeMathType == FORCE_GRP_ACC_FOR_FP32 && (npuArch == NpuArch::DAV_2201 || npuArch == NpuArch::DAV_3510);
     mmOpInfo.opImplModeEnum = mmOpInfo.enableHf32 ? 0x40 : (mmOpInfo.enableForceGrpAccForFp32 ? 0x4 : 0x1);
     OP_LOGD(
         "opImplModeEnum=%ld, enableHf32=%d, enableForceGrpAccForFp32=%d cubeMathType=%d", mmOpInfo.opImplModeEnum,
@@ -436,7 +440,7 @@ static const bool CheckMatmulV3Support(
            (mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ && mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT);
 }
 
-static const bool CheckSupportInfoFormatNzNzNd(MmOpInfo& mmOpInfo)
+static const bool CheckSupportInfoFormatNzNzNd(const MmOpInfo& mmOpInfo)
 {
     return mmOpInfo.support_info.self_format == ge::FORMAT_FRACTAL_NZ &&
            mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ &&
@@ -791,10 +795,10 @@ bool CheckGemmV3WithAlphaBeta(const aclTensor* bias,
         return false;
     }
     // 仅支持fp16、bf16输入
-    if (!(bias->GetDataType() != op::DataType::DT_FLOAT16 && self->GetDataType() != op::DataType::DT_FLOAT16 &&
-          mat2->GetDataType() != op::DataType::DT_FLOAT16) &&
-        !(bias->GetDataType() != op::DataType::DT_BF16 && self->GetDataType() != op::DataType::DT_BF16 &&
-          mat2->GetDataType() != op::DataType::DT_BF16)) {
+    if (!(bias->GetDataType() == op::DataType::DT_FLOAT16 && self->GetDataType() == op::DataType::DT_FLOAT16 &&
+          mat2->GetDataType() == op::DataType::DT_FLOAT16) &&
+        !(bias->GetDataType() == op::DataType::DT_BF16 && self->GetDataType() == op::DataType::DT_BF16 &&
+          mat2->GetDataType() == op::DataType::DT_BF16)) {
         return false;
     }
     OP_LOGI("Check GemmV3WithAlphaBeta success.");
@@ -1004,7 +1008,8 @@ MmOpInfo GetMatmulOpInfo(const aclTensor* self, const aclTensor* mat2, int8_t cu
     // 如果允许降精度处理， 则开启HF32模式（0x40），否则采用默认模式; 后续此字段配置需要按照字段表进行配置
     mmOpInfo.enableHf32 = (cubeMathType == ALLOW_FP32_DOWN_PRECISION) || (cubeMathType == USE_HF32);
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    mmOpInfo.enableForceGrpAccForFp32 = cubeMathType == FORCE_GRP_ACC_FOR_FP32 && (npuArch == NpuArch::DAV_2201);
+    mmOpInfo.enableForceGrpAccForFp32 =
+        cubeMathType == FORCE_GRP_ACC_FOR_FP32 && (npuArch == NpuArch::DAV_2201 || npuArch == NpuArch::DAV_3510);
     mmOpInfo.opImplModeEnum = mmOpInfo.enableHf32 ? 0x40 : (mmOpInfo.enableForceGrpAccForFp32 ? 0x4 : 0x1);
     OP_LOGD(
         "opImplModeEnum=%ld, enableHf32=%d, enableForceGrpAccForFp32=%d cubeMathType=%d, inputFp32Flag= %d", mmOpInfo.opImplModeEnum,
@@ -1063,8 +1068,9 @@ aclnnStatus CreateMatmulOpInfo(
                          mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT;
     // 如果允许降精度处理， 则开启HF32模式（0x40），否则采用默认模式; 后续此字段配置需要按照字段表进行配置
     mmOpInfo.enableHf32 = (cubeMathType == ALLOW_FP32_DOWN_PRECISION) || (cubeMathType == USE_HF32);
-    mmOpInfo.enableForceGrpAccForFp32 = (cubeMathType == FORCE_GRP_ACC_FOR_FP32) &&
-                                        (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201);
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    mmOpInfo.enableForceGrpAccForFp32 =
+        cubeMathType == FORCE_GRP_ACC_FOR_FP32 && (npuArch == NpuArch::DAV_2201 || npuArch == NpuArch::DAV_3510);
     mmOpInfo.opImplModeEnum = mmOpInfo.enableHf32 ? 0x40 : (mmOpInfo.enableForceGrpAccForFp32 ? 0x4 : 0x1);
     OP_LOGD(
         "opImplModeEnum=%ld, enableHf32=%d, enableForceGrpAccForFp32=%d cubeMathType=%d, inputFp32Flag= %d", mmOpInfo.opImplModeEnum,
@@ -2252,6 +2258,7 @@ aclnnStatus Dav2201MatMulRule::PromoteDtype(
         mmOpInfo.ori_info.self_dtype = matA->GetDataType();
         mmOpInfo.ori_info.mat2_dtype = matB->GetDataType();
         mmOpInfo.ori_info.output_dtype = out->GetDataType();
+        mmOpInfo.ori_info.bias_dtype = DataType::DT_UNDEFINED;
         if (bias != nullptr){
             mmOpInfo.ori_info.bias_dtype = bias->GetDataType();
         }
@@ -2317,14 +2324,14 @@ NpuArchMatMulRuleBase::PromoteResult Dav2201MatMulRule::GetUpperDtypeByLookUpTab
             }
         }
 
-        static constexpr NpuArchMatMulRuleBase::PromoteResult promoteResultTable[][6] = {
-            /* cubeMathType:   KEEP_DTYPE,            ALLOW_FP32_DOWN_P,    USE_FP16,              USE_HF32,            FORCE_GRP_ACC_FOR_FP32,  USE_HIGH_PREC_MODE */
-            /*0: FP32+FP32*/ {{FP32, false, ""},     {FP32, false, ""},    {FP16, false, ""},     {FP32, false, ""},    {FP32, false, ""},       {FP32, false, ""}},
-            /*1: FP32+FP16*/ {{FP32, false, ""},     {FP32, false, ""},    {FP16, false, ""},     {FP32, false, ""},    {FP32, false, ""},       {FP32, false, ""}},
-            /*2: FP16+FP16*/ {{FP16, false, ""},     {FP16, false, ""},    {FP16, false, ""},     {FP16, false, WARN0}, {FP16, false, ""},       {FP16, false, ""}},
-            /*3: FP32+BF16*/ {{FP32, false, ""},     {FP32, false, ""},    {FP16, false, WARN6},  {FP32, false, ""},    {FP32, false, ""},       {FP32, false, ""}},
-            /*4: FP16+BF16*/ {{FP32, false, WARN1},  {FP32, false, WARN5}, {FP16, false, WARN3},  {FP32, false, WARN4}, {FP32, false, ""},       {FP32, false, ""}},
-            /*5: BF16+BF16*/ {{BF16, false, ""},     {BF16, false, ""},    {BF16, false, WARN2},  {BF16, false, WARN0}, {BF16, false, ""},       {BF16, false, ""}}
+        static constexpr NpuArchMatMulRuleBase::PromoteResult promoteResultTable[][7] = {
+            /* cubeMathType:   KEEP_DTYPE,            ALLOW_FP32_DOWN_P,    USE_FP16,              USE_HF32,            FORCE_GRP_ACC_FOR_FP32,   USE_FP32_ADDMM,       USE_HIGH_PREC_MODE */
+            /*0: FP32+FP32*/ {{FP32, false, ""},     {FP32, false, ""},    {FP16, false, ""},     {FP32, false, ""},    {FP32, false, ""},       {FP32, false, ""},     {FP32, false, ""}},
+            /*1: FP32+FP16*/ {{FP32, false, ""},     {FP32, false, ""},    {FP16, false, ""},     {FP32, false, ""},    {FP32, false, ""},       {FP32, false, ""},     {FP32, false, ""}},
+            /*2: FP16+FP16*/ {{FP16, false, ""},     {FP16, false, ""},    {FP16, false, ""},     {FP16, false, WARN0}, {FP16, false, ""},       {FP16, false, ""},     {FP16, false, ""}},
+            /*3: FP32+BF16*/ {{FP32, false, ""},     {FP32, false, ""},    {FP16, false, WARN6},  {FP32, false, ""},    {FP32, false, ""},       {FP32, false, ""},     {FP32, false, ""}},
+            /*4: FP16+BF16*/ {{FP32, false, WARN1},  {FP32, false, WARN5}, {FP16, false, WARN3},  {FP32, false, WARN4}, {FP32, false, ""},       {FP32, false, ""},     {FP32, false, ""}},
+            /*5: BF16+BF16*/ {{BF16, false, ""},     {BF16, false, ""},    {BF16, false, WARN2},  {BF16, false, WARN0}, {BF16, false, ""},       {BF16, false, ""},     {BF16, false, ""}}
         };
 
         return promoteResultTable[inputCase][cubeMathType];
@@ -2379,6 +2386,7 @@ aclnnStatus DefaultMatMulRule::PromoteDtype(const aclTensor* matA, const aclTens
         mmOpInfo.ori_info.self_dtype = matA->GetDataType();
         mmOpInfo.ori_info.mat2_dtype = matB->GetDataType();
         mmOpInfo.ori_info.output_dtype = out->GetDataType();
+        mmOpInfo.ori_info.bias_dtype = DataType::DT_UNDEFINED;
         if (bias != nullptr){
             mmOpInfo.ori_info.bias_dtype = bias->GetDataType();
         }
