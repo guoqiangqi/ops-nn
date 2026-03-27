@@ -253,6 +253,7 @@ protected:
                     }
 
                     if (this->isFirstToWriteGm) {
+                        this->isFirstToWriteGm = false;
                         CrossCoreWaitFlag(9);
                     }
                     this->CubeNotifyVector();
