@@ -73,7 +73,7 @@
                     "format_match_mode": "FormatAgnostic"
                 },
                 {
-                    "name": "y_value",
+                    "name": "y_values",
                     "index": 1,
                     "dtype": "float32",
                     "format": "ND",

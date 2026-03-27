@@ -218,7 +218,7 @@ protected:
 
     int64_t xShapeSize_{0};
     int64_t xShapeSize2_{0};
-    vector<int64_t> xShape_;
+    std::vector<int64_t> xShape_;
 
     int64_t a1_{DIM_NUM_ONE};
     int64_t r_{DIM_NUM_ONE};
