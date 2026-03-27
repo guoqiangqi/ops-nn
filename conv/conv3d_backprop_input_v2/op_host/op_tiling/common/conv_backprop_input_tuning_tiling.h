@@ -30,6 +30,13 @@ struct Conv3DBackpropInputArgs {
     int32_t dedy_h;
     int32_t dedy_w;
 
+    int32_t pad_h;
+    int32_t pad_t;
+    int32_t pad_l;
+    int32_t pad_r;
+    int32_t pad_u;
+    int32_t pad_d;
+
     int32_t kernel_d;
     int32_t kernel_h;
     int32_t kernel_w;
@@ -38,31 +45,24 @@ struct Conv3DBackpropInputArgs {
     int32_t stride_h;
     int32_t stride_w;
 
-    int32_t pad_h;
-    int32_t pad_t;
-    int32_t pad_u;
-    int32_t pad_d;
-    int32_t pad_l;
-    int32_t pad_r;
-
     int32_t dilation_d;
     int32_t dilation_h;
     int32_t dilation_w;
 
     int32_t backprop_pad_h;
     int32_t backprop_pad_t;
-    int32_t backprop_pad_u;
-    int32_t backprop_pad_d;
     int32_t backprop_pad_l;
     int32_t backprop_pad_r;
+    int32_t backprop_pad_u;
+    int32_t backprop_pad_d;
 
     int32_t hf32_flag;
     int32_t a_dtype_bytes;
     int32_t b_dtype_bytes;
     int32_t c_dtype_bytes;
 
-    ge::Format outBackpropFormat;
     ge::Format filterFormat;
+    ge::Format outBackpropFormat;
     ge::Format yFormat;
 };
 #pragma pack(pop)
