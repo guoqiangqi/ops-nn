@@ -83,7 +83,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
   <col style="width: 190px">
   <col style="width: 145px">
   </colgroup>
-  <table><thead>
+  <thead>
   <tr>
     <th>参数名</th>
     <th>输入/输出</th>
