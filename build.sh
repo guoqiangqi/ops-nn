@@ -630,6 +630,7 @@ checkopts() {
   ENABLE_JIT=FALSE
   ENABLE_TEST=FALSE
   ENABLE_EXPERIMENTAL=FALSE
+  ENABLE_TORCH_EXTENSION=FALSE
   NO_FORCE=FALSE
   AICPU_ONLY=FALSE
   NO_AICPU=FALSE
@@ -822,7 +823,7 @@ checkopts() {
         run_example) ENABLE_RUN_EXAMPLE=TRUE
           set_example_opt "$@"
           ;;
-        experimental) ENABLE_EXPERIMENTAL=TRUE ;;
+        experimental) ENABLE_EXPERIMENTAL=TRUE; ENABLE_TORCH_EXTENSION=TRUE ;;
         make_clean_all) make_clean_all
                         exit 0 ;;
         make_clean) make_clean
@@ -1569,6 +1570,10 @@ main() {
     build_pkg
     if [[ "$ENABLE_STATIC" == "TRUE" ]]; then
       package_static
+    fi
+    if [[ "$ENABLE_TORCH_EXTENSION" == "TRUE" ]]; then
+      echo "=== Build torch extension ==="
+      bash "${BASE_PATH}/scripts/torch_extension/build_experimental.sh" --ops="${COMPILED_OPS}"
     fi
   fi
 }
