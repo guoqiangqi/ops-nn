@@ -93,7 +93,7 @@ bool MaxPoolGradTilingBase::CheckInputShape()
     uint64_t xCDim = x1Shape->GetStorageShape().GetDim(cPosIdx);
     uint64_t gradCDim = x2Shape->GetStorageShape().GetDim(cPosIdx);
     OP_CHECK_IF((xNDim != gradNDim) || (xCDim != gradCDim),
-                OP_LOGE(context_->GetNodeName(), "Input N,C dim check invalid, grad(%lu,%lu), x(%lu,%lu), not equal.",
+                OP_LOGE(context_->GetNodeName(), "Input N,C dim check invalid, grad(%lu,%lu), x1(%lu,%lu), not equal.",
                         gradNDim, gradCDim, xNDim, xCDim),
                 return false);
 
