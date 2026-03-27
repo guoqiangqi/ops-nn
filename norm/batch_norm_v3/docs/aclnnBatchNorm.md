@@ -13,7 +13,6 @@
 |  <term>Atlas 推理系列产品</term>    |     √    |
 |  <term>Atlas 训练系列产品</term>    |     √    |
 
-
 ## 功能说明
 
 - 接口功能：对一个批次的数据做批量归一化处理，正则化之后生成的数据的统计结果为0均值、1标准差。
@@ -129,7 +128,6 @@ aclnnStatus aclnnBatchNorm(
       <td>ND</td>
       <td>1</td>
       <td>√</td>
-    </tr>
     </tr>
     <tr>
       <td>training（bool）</td>

@@ -13,7 +13,6 @@
 | <term>Atlas 推理系列产品</term>                             |    √     |
 | <term>Atlas 训练系列产品</term>                              |    √     |
 
-
 ## 功能说明
 
 - 接口功能：计算输入self的组归一化结果out，均值meanOut，标准差的倒数rstdOut。
@@ -127,7 +126,6 @@ aclnnStatus aclnnGroupNorm(
       <td>-</td>
       <td>-</td>
     </tr>
-    </tr>
     <tr>
       <td>C（int64_t）</td>
       <td>输入</td>
@@ -147,7 +145,6 @@ aclnnStatus aclnnGroupNorm(
       <td>-</td>
       <td>-</td>
       <td>-</td>
-    </tr>
     </tr>
     <tr>
       <td>group（int64_t）</td>
@@ -225,7 +222,6 @@ aclnnStatus aclnnGroupNorm(
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
   
     参数`self`、`gamma`、`beta`、`out`、`meanOut`、`rstdOut`的数据类型不支持BFLOAT16。
-
 
 - **返回值：**
 
@@ -338,7 +334,6 @@ aclnnStatus aclnnGroupNorm(
     </tr>
   </tbody>
   </table>
-
 
 - **返回值：**
 

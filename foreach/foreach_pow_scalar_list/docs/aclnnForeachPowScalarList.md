@@ -13,7 +13,6 @@
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 
-
 ## 功能说明
 
 - 接口功能：对输入张量列表的每个张量进行n次方运算。
@@ -129,7 +128,6 @@ aclnnStatus aclnnForeachPowScalarList(
     </tr>
   </tbody>
   </table>
-
 
 - **返回值**：
 
@@ -399,4 +397,3 @@ int main() {
   return 0;
 }
 ```
-

@@ -13,7 +13,6 @@
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 
-
 ## 功能说明
 
 - 接口功能：将指定的标量值加到张量列表中的每个张量中。本接口相较于[aclnnForeachAddScalar](aclnnForeachAddScalar.md)，修改入参scalar的结构类型aclTensor为aclScalar，请根据实际情况选择合适的接口。
@@ -175,15 +174,15 @@ aclnnStatus aclnnForeachAddScalarV2(
       <td>x、scalar和out的数据类型不在支持的范围之内。</td>  
     </tr>
     <tr>
-      <td>x和out的数据类型不一致。
+      <td>x和out的数据类型不一致。</td>
     </tr>
     <tr>
-      <td>x与out的shape不满足约束。
+      <td>x与out的shape不满足约束。</td>
     <tr>
-      <td>x或out中的Tensor的数据类型不一致。
+      <td>x或out中的Tensor的数据类型不一致。</td>
     </tr> 
     <tr>
-      <td>x或out中的Tensor维度超过8维。
+      <td>x或out中的Tensor维度超过8维。</td>
     </tr>
     </tr>
   </tbody></table>
