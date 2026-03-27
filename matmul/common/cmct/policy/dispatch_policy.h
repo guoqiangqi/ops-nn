@@ -31,6 +31,7 @@ struct KernelIterBatch {};         // Multi-tile pipelined transfer with batch c
 struct KernelMergeBatch {};         // Multi-tile pipelined transfer with batch caching
 struct KernelMmadWithScale {};     // Multi-block with scale
 struct KernelMultiBlockStreamK {}; // Multi-tile transfer with K-axis spliting and caching
+struct KernelMultiBlockStreamKDemo {}; // Multi-tile transfer with K-axis spliting and caching
 struct KernelBatchMatMulToMul {};  // BatchMatmul to mul
 struct KernelMixWithWeightPrologue {};
 struct KernelMatMulToMul {}; 
@@ -164,6 +165,25 @@ template <MatMulL0C2Out FixpOpti = MatMulL0C2Out::ON_THE_FLY, uint64_t FUSED_OP_
     class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
 struct MatmulMultiBlockWithStreamK {
     using ScheduleType = KernelMultiBlockStreamK;
+    using SingleShape = SingleCoreShape;
+    constexpr static bool enableInputDataLenCheck = false;
+    constexpr static bool enableRelu = (FUSED_OP_TYPE_ == OP_TYPE_RELU);
+    constexpr static bool enableAdd = (FUSED_OP_TYPE_ == OP_TYPE_ADD);
+    constexpr static bool enableMul = (FUSED_OP_TYPE_ == OP_TYPE_MUL);
+    constexpr static MatMulL0C2Out fixpOpti_ = FixpOpti;
+};
+
+/**
+ * @struct MatmulMultiBlockWithStreamKDemo
+ * @brief Matrix multiplication split k axis processing structure, no quant, no bias, implemented base on layout
+ * @param [in] FixpOpti: enum, judge if enabling fixp align optimize, default is ON_THE_FLY
+ * @param [in] ENABLE_RELU: execute relu after mmad , default is false
+ * @param [in] SingleCoreShape: the shape of a single core, default is AscendC::Shape<_0, _0, _0, _0>
+ */
+template <MatMulL0C2Out FixpOpti = MatMulL0C2Out::ON_THE_FLY, uint64_t FUSED_OP_TYPE_ = 0,
+    class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
+struct MatmulMultiBlockWithStreamKDemo {
+    using ScheduleType = KernelMultiBlockStreamKDemo;
     using SingleShape = SingleCoreShape;
     constexpr static bool enableInputDataLenCheck = false;
     constexpr static bool enableRelu = (FUSED_OP_TYPE_ == OP_TYPE_RELU);
