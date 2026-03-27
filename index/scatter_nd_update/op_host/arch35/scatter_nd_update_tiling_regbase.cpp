@@ -957,6 +957,13 @@ void ScatterNdUpdateTiling::DumpTilingInfo()
     info << "tailCoreIndexCount: " << tailCoreIndexCount_ << std::endl;
     info << "sliceSize: " << sliceSize << std::endl;
     info << "rankSize: " << rankSize_ << std::endl;
+    info << "isMask: " << isMask_ << std::endl;
+    info << "isSimtWithSort: " << isSimtWithSort_ << std::endl;
+    info << "isSimdNonDeterminstic: " << isSimdNonDeterminstic_ << std::endl;
+    info << "isSplitAfterAxis: " << isSplitAfterAxis_ << std::endl;
+    info << "isSplitOneLine: " << isSplitOneLine_ << std::endl;
+    info << "ubRowFactor: " << ubRowFactor_ << std::endl;
+    info << "ubQuantaIndxFactor: " << ubQuantaIndxFactor_ << std::endl;
     OP_LOGI(opName, "Tiling info is: %s", info.str().c_str());
 }
 
