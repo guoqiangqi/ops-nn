@@ -39,7 +39,7 @@ bool AdaptiveMaxPool3dBigKernelTiling::IsCapable()
 
 uint64_t AdaptiveMaxPool3dBigKernelTiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(TPL_MODE_1, TPL_DYTPE_0, TPL_MULTI_MODE_0, TPL_DATA_FORMAT_MODE_0);
+    return GET_TPL_TILING_KEY(TPL_MODE_1, TPL_DTYPE_0, TPL_MULTI_MODE_0, TPL_DATA_FORMAT_MODE_0);
 }
 
 void AdaptiveMaxPool3dBigKernelTiling::DoBlockTiling()
@@ -57,7 +57,7 @@ void AdaptiveMaxPool3dBigKernelTiling::DoBlockTiling()
     int64_t vRegSize = Ops::Base::GetVRegSize(context_);
     auto idxDtypeSize = ge::GetSizeByDataType(input_.indicesDtype);
     auto xDtypeSize = input_.xDtype == ge::DT_FLOAT ? FLOAT32_BYTPES : FLOAT16_BYTPES;
-    int64_t ubAvailable = input_.ubSize - (xDtypeSize + idxDtypeSize) * UB_MAX_INDICES_USE_COUNT;
+    int64_t ubAvailable = input_.ubSize - (xDtypeSize + idxDtypeSize) * UB_MAX_INDICES_USE_COUNT; 
     int64_t defaultMaxSize = Ops::Base::FloorAlign(ubAvailable / BUFFER_NUM, vRegSize);
     bigKernelInfo.maxCount = input_.xDtype == ge::DT_FLOAT16 ? std::min(defaultMaxSize / FLOAT16_BYTPES, BIG_KERNEL_B2_MAX_COUNT) : 
                                 defaultMaxSize / FLOAT32_BYTPES;
