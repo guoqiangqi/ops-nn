@@ -48,8 +48,11 @@ examples/torch_library/{operator}/
 ```
 
 类泛化关系为：
+
 QuantBatchMatmulV3BasicTiling -> QuantBatchMatmulV3Tiling -> QuantBatchMatmulV3TilingBase -> Ops::NN::Optiling::TilingBaseClass
+
 ↓
+
 源头的 TilingBaseClass 就有 gert::TilingContext *context，所以要构造 PureTilingBaseClass 从源头取消依赖 context。并删除所有代码中与context_相关的内容
 
 ### 1.2 文件处理方式
