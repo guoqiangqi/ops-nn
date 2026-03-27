@@ -410,7 +410,8 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(Intf *self, const GlobalTensor<
             static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM; // hi&wi offset
     }
     if constexpr(std::is_same<typename Intf::DstT, bfloat16_t>::value) {
-        fixPipeParams.quantPre = self->ctx.enableSplitDk_ ? QuantMode_t::NoQuant : QuantMode_t::F322BF16;
+//        fixPipeParams.quantPre = self->ctx.enableSplitDk_ ? QuantMode_t::NoQuant : QuantMode_t::F322BF16;
+        fixPipeParams.quantPre = QuantMode_t::NoQuant;
     } else if constexpr(std::is_same<typename Intf::DstT, half>::value) {
         fixPipeParams.quantPre = self->ctx.enableSplitDk_ ? QuantMode_t::NoQuant : QuantMode_t::F322F16;
     } else if constexpr(std::is_same<typename Intf::DstT, hifloat8_t>::value) {
@@ -424,7 +425,7 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(Intf *self, const GlobalTensor<
         Fixpipe<float, float, CFG_COLUMN_MAJOR>(self->ctx.l0cOutGm_[dstOffset],
             useC1Buf, fixPipeParams);
     } else {
-        Fixpipe<float, float, CFG_COLUMN_MAJOR>(output[dstOffset],
+        Fixpipe<float, float, CFG_COLUMN_MAJOR>(output.template ReinterpretCast<float>()[dstOffset],
             useC1Buf, fixPipeParams);
     }
 }
