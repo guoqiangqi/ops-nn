@@ -432,6 +432,9 @@ void Conv3DDWV2BasicBlockTiling::AdjustBaseNForStreamK()
 
 void Conv3DDWV2BasicBlockTiling::CheckDbL0C()
 {
+    if (blockTiling_.coreBindDirection != SPLIT_M_N_STREAMK) {
+        return;
+    }
     if (blockTiling_.blockBaseM * blockTiling_.blockBaseN * DB_ON * L0C_DTYPE_BYTE <= L0C_SIZE) {
         blockTiling_.dbL0C = DB_ON;
     } else {
