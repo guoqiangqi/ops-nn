@@ -825,7 +825,7 @@ public:
                 event_t eventIdVToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
                 SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
                 WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
-                CopyInUpdates(updatesOffset, 1, colLen);
+                CopyInUpdates(curOffset, 1, colLen);
                 event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
                 SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
                 WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
@@ -837,7 +837,7 @@ public:
                 AscendC::Cast(updateSumLocalOrg, updateSumLocal, RoundMode::CAST_RINT, colLen);
             }
             updateSumQue_.EnQue(updateSumLocal);
-            int64_t outOffset = ofstLocal(i) * afterAxis_  + colIdx * afterAxisFactor_;
+            int64_t outOffset = ofstLocal(i) * afterAxis_ + colIdx * afterAxisFactor_;
             LocalTensor<T> outLocal = updateSumQue_.DeQue<T>();
             CopyOutSingleCol(outLocal, outOffset, colLen);
             updateSumQue_.FreeTensor(outLocal);
