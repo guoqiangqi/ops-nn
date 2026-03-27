@@ -62,7 +62,7 @@ private:
     const std::string op_type_;
 };
 
-// --------------------------------Interfacce with npu arch --------------------------------
+// --------------------------------Interface with npu arch --------------------------------
 class TilingRegistryArch {
 public:
     TilingRegistryArch() = default;
@@ -179,7 +179,7 @@ private:
     const std::string opType_;
 };
 
-// --------------------------------Interfacce with soc version --------------------------------
+// --------------------------------Interface with soc version --------------------------------
 class TilingRegistryNew
 {
 public:

@@ -161,7 +161,7 @@ void Conv3DDXV2KernelSplitFullLoadTiling::CalStepK(L1TilingParams& l1Params, con
     Conv3DDXV2InnerProductTiling::LadderMatchStepKWithFullLoad(l1Params, l0Params);
 }
 
-REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2KernelSplitFullLoadTiling, 97);
+//REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2KernelSplitFullLoadTiling, 97);
 
 } // namespace Conv
 } // namespace NN

@@ -1117,7 +1117,7 @@ void Conv3DBackpropInputV2TilingArch35::PrintTilingData()
     PrintInputsAttrs(tiling);
 }
 
-REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DBackpropInputV2TilingArch35, 102);
+//REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DBackpropInputV2TilingArch35, 102);
 
 } // namespace Conv
 } // namespace NN
