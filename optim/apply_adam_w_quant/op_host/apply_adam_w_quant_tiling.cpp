@@ -164,13 +164,13 @@ static ge::graphStatus CheckInputShape(const gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShapePtr);
     auto gradShape = gradShapePtr->GetStorageShape();
 
-    auto mShapePtr = context->GetInputShape(INDEX_IN_M);
-    OP_CHECK_NULL_WITH_CONTEXT(context, mShapePtr);
-    auto mShape = mShapePtr->GetStorageShape();
-
     auto vShapePtr = context->GetInputShape(INDEX_IN_V);
     OP_CHECK_NULL_WITH_CONTEXT(context, vShapePtr);
     auto vShape = vShapePtr->GetStorageShape();
+
+    auto mShapePtr = context->GetInputShape(INDEX_IN_M);
+    OP_CHECK_NULL_WITH_CONTEXT(context, mShapePtr);
+    auto mShape = mShapePtr->GetStorageShape();
 
     auto qmapMShapePtr = context->GetInputShape(INDEX_IN_QMAP_M);
     OP_CHECK_NULL_WITH_CONTEXT(context, qmapMShapePtr);

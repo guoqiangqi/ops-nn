@@ -18,11 +18,11 @@
 #include "op_api/aclnn_util.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
-#include "opdev/format_utils.h"
-#include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
+#include "opdev/format_utils.h"
+#include "opdev/op_dfx.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 
@@ -31,12 +31,13 @@ using namespace op;
 extern "C" {
 #endif
 
-static const std::string REDUCTION_NONE = "none";
-static const std::string REDUCTION_MEAN = "mean";
-static const std::string REDUCTION_SUM = "sum";
 static const int64_t REDUCTION_NONE_NUM = 0;
 static const int64_t REDUCTION_SUM_NUM = 2;
 static const int64_t MAX_SELF_DIM_NUM = 2;
+
+static const std::string REDUCTION_NONE = "none";
+static const std::string REDUCTION_MEAN = "mean";
+static const std::string REDUCTION_SUM = "sum";
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {

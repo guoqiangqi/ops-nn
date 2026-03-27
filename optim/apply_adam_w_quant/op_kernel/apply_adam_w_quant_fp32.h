@@ -327,17 +327,15 @@ private:
             gatherOffset[singleSize >> 1].template ReinterpretCast<half>(), qState, AscendC::RoundMode::CAST_NONE,
             singleSize);
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Cast<int32_t, half>(
-            gatherOffset, gatherOffset[singleSize >> 1].template ReinterpretCast<half>(), AscendC::RoundMode::CAST_RINT,
-            singleSize);
+        AscendC::Cast<int32_t, half>(gatherOffset, gatherOffset[singleSize >> 1].template ReinterpretCast<half>(),
+            AscendC::RoundMode::CAST_RINT, singleSize);
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::Muls<int32_t>(gatherOffset, gatherOffset, sizeof(T), singleSize);
         AscendC::PipeBarrier<PIPE_V>();
 #ifdef ASCENDC_CPU_DEBUG
         for (int i = 0; i < singleSize / Q_MAP_SIZE; i++) {
-            AscendC::Gather<T>(
-                dqState[i * Q_MAP_SIZE], qMap, gatherOffset.template ReinterpretCast<uint32_t>()[i * Q_MAP_SIZE], 0,
-                Q_MAP_SIZE);
+            AscendC::Gather<T>(dqState[i * Q_MAP_SIZE], qMap,
+                gatherOffset.template ReinterpretCast<uint32_t>()[i * Q_MAP_SIZE], 0, Q_MAP_SIZE);
         }
 #else
         AscendC::Gather<T>(dqState, qMap, gatherOffset.template ReinterpretCast<uint32_t>(), 0, singleSize);

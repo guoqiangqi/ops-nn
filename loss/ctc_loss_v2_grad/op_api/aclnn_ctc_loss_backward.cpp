@@ -21,14 +21,14 @@
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/shape_utils.h"
-#include "opdev/format_utils.h"
-#include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
+#include "opdev/format_utils.h"
+#include "opdev/op_dfx.h"
 #include "opdev/platform.h"
-#include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/aclnn_util.h"
+#include "aclnn_kernels/common/op_error_check.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -368,9 +368,10 @@ aclnnStatus aclnnCtcLossBackwardGetWorkspaceSize(
 
     // 如果targetsContiguous为Bool,float,float16类型，则转成int64
     auto targetsContiguousCasted = targetsContiguous;
-    if (targetsContiguous->GetDataType() != op::DataType::DT_INT32 &&
-        targetsContiguous->GetDataType() != op::DataType::DT_INT64) {
-        targetsContiguousCasted = l0op::Cast(targetsContiguous, op::DataType::DT_INT64, uniqueExecutor.get());
+    if (targetsContiguous->GetDataType() != op::DataType::DT_INT64 &&
+        targetsContiguous->GetDataType() != op::DataType::DT_INT32) {
+        targetsContiguousCasted = l0op::Cast(targetsContiguous,
+            op::DataType::DT_INT64, uniqueExecutor.get());
         CHECK_RET(targetsContiguousCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 

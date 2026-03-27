@@ -33,17 +33,22 @@ public:
         AscendC::LocalTensor<float> cast1Local = this->castBuf1.template Get<float>();
 
         for (uint64_t i = 0u; i < this->epochs; i++) {
-            MSELossV2Base<T>::CopyIn(cast0Local, cast1Local, i * this->tileLength, this->tileLength);
+            MSELossV2Base<T>::CopyIn(cast0Local, 
+                                     cast1Local,
+                                     i * this->tileLength,
+                                     this->tileLength);
             this->Compute(cast0Local, cast1Local, this->tileLength);
         }
 
         if (this->isLastCore && this->tailElems) {
-            MSELossV2Base<T>::CopyIn(
-                cast0Local, cast1Local, this->epochs * this->tileLength,
+            MSELossV2Base<T>::CopyIn(cast0Local, cast1Local, this->epochs * this->tileLength,
                 this->tailTileLength + MSELossV2Base<T>::FLOAT_COUNT_PER_BLOCK);
-            this->Compute(cast0Local, cast1Local, this->tailTileLength + this->tailElems);
+            this->Compute(cast0Local,
+                          cast1Local,
+                          this->tailTileLength + this->tailElems);
         } else if (this->tailTileLength) {
-            MSELossV2Base<T>::CopyIn(cast0Local, cast1Local, this->epochs * this->tileLength, this->tailTileLength);
+            MSELossV2Base<T>::CopyIn(cast0Local, cast1Local,
+                this->epochs * this->tileLength, this->tailTileLength);
             this->Compute(cast0Local, cast1Local, this->tailTileLength);
         }
 
@@ -52,7 +57,8 @@ public:
 
 private:
     __aicore__ inline void Compute(
-        const AscendC::LocalTensor<float>& cast0, const AscendC::LocalTensor<float>& cast1, uint64_t tileLength)
+        const AscendC::LocalTensor<float>& cast0,
+            const AscendC::LocalTensor<float>& cast1, uint64_t tileLength)
     {
         AscendC::Sub<float>(cast0, cast0, cast1, tileLength);
         AscendC::Mul<float>(cast1, cast0, cast0, tileLength);
@@ -74,16 +80,18 @@ public:
     __aicore__ inline void Process()
     {
         for (uint64_t i = 0u; i < this->epochs; i++) {
-            MSELossV2Base<float>::CopyIn(i * this->tileLength, this->tileLength);
+            MSELossV2Base<float>::CopyIn(i * this->tileLength,
+                                         this->tileLength);
             this->Compute(this->tileLength);
         }
 
         if (this->isLastCore && this->tailElems) {
-            MSELossV2Base<float>::CopyIn(
-                this->epochs * this->tileLength, this->tailTileLength + MSELossV2Base<float>::FLOAT_COUNT_PER_BLOCK);
+            MSELossV2Base<float>::CopyIn(this->epochs * this->tileLength,
+                                         this->tailTileLength + MSELossV2Base<float>::FLOAT_COUNT_PER_BLOCK);
             this->Compute(this->tailTileLength + this->tailElems);
         } else if (this->tailTileLength) {
-            MSELossV2Base<float>::CopyIn(this->epochs * this->tileLength, this->tailTileLength);
+            MSELossV2Base<float>::CopyIn(this->epochs * this->tileLength,
+                                         this->tailTileLength);
             this->Compute(this->tailTileLength);
         }
 

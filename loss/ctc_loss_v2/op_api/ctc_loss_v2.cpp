@@ -122,17 +122,17 @@ static bool IsV3AiCoreSupport(const aclTensor* logProbs, const aclTensor* logAlp
     if (maxLabel > MAX_LABEL_LEN) {
         return false;
     }
-    auto logProbsShape = logProbs->GetViewShape();
-    int64_t maxSymbol = logProbsShape.GetDim(SYMBOL_SET_INDEX);
-    if (maxSymbol > MAX_SYMBOL_SET_LEN_V3) {
+    auto targetsDtype = targets->GetDataType();
+    if ((targetsDtype != op::DataType::DT_INT32) && (targetsDtype != op::DataType::DT_INT64)) {
         return false;
     }
     int64_t batchSize = logProbsShape.GetDim(BATCH_INDEX);
     if (batchSize > MAX_BATCH) {
         return false;
     }
-    auto targetsDtype = targets->GetDataType();
-    if ((targetsDtype != op::DataType::DT_INT32) && (targetsDtype != op::DataType::DT_INT64)) {
+    auto logProbsShape = logProbs->GetViewShape();
+    int64_t maxSymbol = logProbsShape.GetDim(SYMBOL_SET_INDEX);
+    if (maxSymbol > MAX_SYMBOL_SET_LEN_V3) {
         return false;
     }
     auto SocVersion = GetCurrentPlatformInfo().GetSocVersion();

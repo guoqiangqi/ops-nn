@@ -52,18 +52,6 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST =
 static const std::initializer_list<op::DataType> TARGET_DTYPE_SUPPORT_LIST = {
     DataType::DT_INT64, DataType::DT_UINT8, DataType::DT_INT32};
 
-static bool CheckNotNull(
-    const aclTensor* self, const aclTensor* target, const aclTensor* weight, const aclTensor* out,
-    const aclTensor* totalWeightOut)
-{
-    OP_CHECK_NULL(self, return false);
-    OP_CHECK_NULL(target, return false);
-    OP_CHECK_NULL(weight, return false);
-    OP_CHECK_NULL(out, return false);
-    OP_CHECK_NULL(totalWeightOut, return false);
-    return true;
-}
-
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportListBySocVersion()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
@@ -79,6 +67,18 @@ static inline const std::initializer_list<op::DataType>& GetDtypeSupportListBySo
             return ASCEND910_DTYPE_SUPPORT_LIST;
         }
     }
+}
+
+static bool CheckNotNull(
+    const aclTensor* self, const aclTensor* target, const aclTensor* weight, const aclTensor* out,
+    const aclTensor* totalWeightOut)
+{
+    OP_CHECK_NULL(self, return false);
+    OP_CHECK_NULL(target, return false);
+    OP_CHECK_NULL(weight, return false);
+    OP_CHECK_NULL(out, return false);
+    OP_CHECK_NULL(totalWeightOut, return false);
+    return true;
 }
 
 static bool CheckDtypeValid(
@@ -200,17 +200,6 @@ static aclnnStatus CheckParams(
     return ACLNN_SUCCESS;
 }
 
-static const std::string& GetReductionStr(int64_t reduction)
-{
-    if (reduction == 0) {
-        return REDUCTION_NONE;
-    } else if (reduction == 1) {
-        return REDUCTION_MEAN;
-    } else {
-        return REDUCTION_SUM;
-    }
-}
-
 static aclnnStatus FillScalar(aclTensor* out, float val, aclOpExecutor* executor)
 {
     FVector<float> valVector = {val};
@@ -227,14 +216,25 @@ static aclnnStatus FillScalar(aclTensor* out, float val, aclOpExecutor* executor
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus NLLLossEmptyTensorCompute(
-    int64_t reduction, aclTensor* out, aclTensor* totalWeightOut, aclOpExecutor* executor)
+static const std::string& GetReductionStr(int64_t reduction)
+{
+    if (reduction == 0) {
+        return REDUCTION_NONE;
+    } else if (reduction == 1) {
+        return REDUCTION_MEAN;
+    } else {
+        return REDUCTION_SUM;
+    }
+}
+
+static aclnnStatus NLLLossEmptyTensorCompute(int64_t reduction, aclTensor* out,
+    aclTensor* totalWeightOut, aclOpExecutor* executor)
 {
     aclnnStatus ret;
-    if (reduction == 0) {
-        return ACLNN_SUCCESS;
-    } else if (reduction == 1) {
+    if (reduction == 1) {
         ret = FillScalar(out, NAN, executor);
+    } else if (reduction == 0) {
+        return ACLNN_SUCCESS; 
     } else {
         ret = FillScalar(out, 0, executor);
     }

@@ -29,13 +29,13 @@ public:
         GM_ADDR predict, GM_ADDR label, GM_ADDR dout, GM_ADDR y, float cof, uint64_t totalLength, uint64_t tileNum,
         uint64_t blockLength, uint64_t padLength, uint64_t usedDb)
     {
+        uint32_t blockNum = GetBlockNum();
+        this->bufferNum = 1;
         this->cof = cof;
         this->totalLength = static_cast<int32_t>(totalLength);
         this->blockLength = blockLength;
-        uint32_t blockNum = GetBlockNum();
         this->gmSize = blockLength;
         this->tileNum = tileNum;
-        this->bufferNum = 1;
         if (static_cast<int32_t>(usedDb) == 1) {
             // 2 means using double buffer
             this->bufferNum = 2;

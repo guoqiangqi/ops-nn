@@ -60,15 +60,20 @@ __aicore__ inline void FusedEmaAdamF16<T>::Init(
     GM_ADDR grad, GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_ADDR s, GM_ADDR step, GM_ADDR var_ref, GM_ADDR m_ref,
     GM_ADDR v_ref, GM_ADDR s_ref, const ApplyFusedEmaAdamTilingData& tiling, TPipe* pipe)
 {
-    this->InitData(tiling);
     blockIdx = GetBlockIdx();
+    this->InitData(tiling);
 
     if (blockIdx < this->frontCoreNum) {
         blockOffset = this->coreCalcNum * blockIdx;
     } else if (this->coreCalcNum - 1 != 0) {
-        blockOffset =
-            this->coreCalcNum * this->frontCoreNum + (blockIdx - this->frontCoreNum) * (this->coreCalcNum - 1);
+        blockOffset = this->coreCalcNum * this->frontCoreNum +
+            (blockIdx - this->frontCoreNum) * (this->coreCalcNum - 1);
     }
+
+    gmVarRef.SetGlobalBuffer((__gm__ T*)var_ref + blockOffset);
+    gmMRef.SetGlobalBuffer((__gm__ T*)m_ref + blockOffset);
+    gmVRef.SetGlobalBuffer((__gm__ T*)v_ref + blockOffset);
+    gmSRef.SetGlobalBuffer((__gm__ T*)s_ref + blockOffset);
 
     gmGrad.SetGlobalBuffer((__gm__ T*)grad + blockOffset);
     gmVar.SetGlobalBuffer((__gm__ T*)var + blockOffset);
@@ -76,19 +81,15 @@ __aicore__ inline void FusedEmaAdamF16<T>::Init(
     gmV.SetGlobalBuffer((__gm__ T*)v + blockOffset);
     gmS.SetGlobalBuffer((__gm__ T*)s + blockOffset);
 
-    gmVarRef.SetGlobalBuffer((__gm__ T*)var_ref + blockOffset);
-    gmMRef.SetGlobalBuffer((__gm__ T*)m_ref + blockOffset);
-    gmVRef.SetGlobalBuffer((__gm__ T*)v_ref + blockOffset);
-    gmSRef.SetGlobalBuffer((__gm__ T*)s_ref + blockOffset);
-
     if (this->mode == 1) {
         INPUT_NUM -= 1;
     }
-    pipe->InitBuffer(inQue, BUFFER_NUM, this->coreCalcMax * sizeof(T) * INPUT_NUM);
-    pipe->InitBuffer(outQue, BUFFER_NUM, this->coreCalcMax * sizeof(T) * OUTPUT_NUM);
 
     pipe->InitBuffer(inCastBuf, this->coreCalcMax * sizeof(float) * INPUT_NUM);
     pipe->InitBuffer(outCastBuf, this->coreCalcMax * sizeof(float) * OUTPUT_NUM);
+
+    pipe->InitBuffer(inQue, BUFFER_NUM, this->coreCalcMax * sizeof(T) * INPUT_NUM);
+    pipe->InitBuffer(outQue, BUFFER_NUM, this->coreCalcMax * sizeof(T) * OUTPUT_NUM);
 
     varOffset = this->coreCalcMax * INDEX_VAR;
     mOffset = this->coreCalcMax * INDEX_M;
