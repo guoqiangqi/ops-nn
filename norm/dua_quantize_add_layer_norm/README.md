@@ -122,7 +122,7 @@
     <tr>
       <td>dtype</td>
       <td>必选属性</td>
-      <ul><li>指定量化后的输出张量y的数据类型。</li><li>没有默认值。</li></ul></td>
+      <td><ul><li>指定量化后的输出张量y的数据类型。</li><li>没有默认值。</li></ul></td>
       <td>INT</td>
       <td>-</td>
     </tr>

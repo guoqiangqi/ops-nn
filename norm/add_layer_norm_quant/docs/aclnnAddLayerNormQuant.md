@@ -394,7 +394,7 @@ aclnnStatus aclnnAddLayerNormQuant(
       <ol>
       <li>gamma的维度和x1的维度的后几维不一致。</li>
       <li>当量化模式为动态，即输入quantMode的值为"dynamic"时，x1的维度小于2，或gamma的维度不为1。</li>
-      <li>当量化模式为动态，即输入quantMode的值为"dynamic"时，outScales1Out的shape不为输入x1的shape剔除掉最后一维。</td>
+      <li>当量化模式为动态，即输入quantMode的值为"dynamic"时，outScales1Out的shape不为输入x1的shape剔除掉最后一维。</li></ol></td>
     </tr>
     <tr>
       <td>全部输入tensor的shape满足以下等量关系：

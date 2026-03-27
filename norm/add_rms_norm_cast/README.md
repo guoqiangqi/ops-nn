@@ -77,13 +77,14 @@
       <td>FLOAT32</td>
       <td>-</td>
     </tr>
+    <tr>
       <td>y1</td>
       <td>输出</td>
       <td>归一化后经过类型转换的输出数据，公式中的输出`y1`。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
-    </tr>
+    <tr>
       <td>y2</td>
       <td>输出</td>
       <td>归一化后的输出数据，公式中的输出`y2`。</td>

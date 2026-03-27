@@ -61,6 +61,7 @@
       <td>模型输入的量化后的数据，对应公式中的`x`。</td>
       <td>INT8、UINT8、INT32</td>
       <td>NCHW</td>
+    </tr>
     <tr>
       <td>mean</td>
       <td>输入</td>

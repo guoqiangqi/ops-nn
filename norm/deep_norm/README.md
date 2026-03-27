@@ -49,7 +49,7 @@
       <td>x</td>
       <td>输入</td>
       <td>输入数据，通常为神经网络的中间层输出，公式中的输入`x`。</td>
-      <ul><li>输入数据，通常为神经网络的中间层输出，公式中的输入`x`。</li><li>shape支持2-8维度。</li></ul></td>
+      <td><ul><li>输入数据，通常为神经网络的中间层输出，公式中的输入`x`。</li><li>shape支持2-8维度。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>

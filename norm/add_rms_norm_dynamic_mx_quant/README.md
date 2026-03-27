@@ -87,28 +87,28 @@
     <tr>
       <td>x1</td>
       <td>输入</td>
-      <td><ul><li>表示标准化过程中的源数据张量，对应公式中的x1。</td></li></ul>
+      <td>表示标准化过程中的源数据张量，对应公式中的x1。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x2</td>
       <td>输入</td>
-      <td><ul><li>表示标准化过程中的源数据张量，对应公式中的x2。shape和数据类型需要与x1一致。</td></li></ul>
+      <td>表示标准化过程中的源数据张量，对应公式中的x2。shape和数据类型需要与x1一致。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>gamma</td>
       <td>输入</td>
-      <td><ul><li>表示标准化过程中的权重张量，对应公式中的gamma。shape需要与x1最后一维一致。</td></li></ul>
+      <td>表示标准化过程中的权重张量，对应公式中的gamma。shape需要与x1最后一维一致。</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>beta</td>
       <td>可选输入</td>
-      <td><ul><li>表示标准化过程中的偏置项，对应公式中的beta。shape必须与gamma一致。</td></li></ul>
+      <td>表示标准化过程中的偏置项，对应公式中的beta。shape必须与gamma一致。</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
