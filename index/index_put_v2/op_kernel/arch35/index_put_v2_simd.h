@@ -242,6 +242,7 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX, IsAtomicAdd>::Process()
                 // inputGM 目标偏移 = 线性索引（索引合一结果） + 列偏移， linearIdx 已包含 input 各索引维度的步长贡献
                 int64_t inputGmTarget = linearIdx + colGmOffset_ + colId * colsFactor_;
                 int64_t ubRowOffset = i * Ops::Base::CeilAlign(curCols * sizeof(TX), ubBlockSize) / sizeof(TX);
+                PipeBarrier<PIPE_MTE3>();
                 event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
                 SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
                 WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
