@@ -132,7 +132,7 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
     kernelH = Ops::Base::CeilDiv(gradOutputH, gradInputH);
     kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
     //魔鬼数字
-    if (kernelD * kernelH * kernelW >= 256 || baseData.inputNCSize < 128) {
+    if (kernelD * kernelH * kernelW >= 256 || baseData.inputNCSize < 128  || gradInputW * gradInputH * gradInputD < 16) {
         return false;
     }
     if(inputData.inputDtype == ge::DT_FLOAT) {
