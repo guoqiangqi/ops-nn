@@ -39,13 +39,18 @@ examples/torch_library/{operator}/
 │   └── ascendc_ops::{operator} 调用入口
 └── op_tiling/                        # 精简的 Tiling 代码
     ├── tiling_base.h                 # [新建] PureTilingBaseClass 基类
-    ├── *_tiling_base.h/cpp           # [修改] 移除 context 依赖
+    ├── *_tiling_base.h/cpp           # [修改] 移除 context 依赖，去掉一些CheckShape*、CheckDtype*的单纯校验
     ├── *_basic_tiling.h/cpp          # [修改] 简化构造函数
-    ├── *_tiling.h/cpp                # [修改] 返回值改为 bool
+    ├── *_tiling.h/cpp                # [修改] 去掉一些CheckShape*、CheckDtype*的单纯校验
     ├── *_tiling_cache.h/cpp          # [修改] 命名空间变更
     ├── *_compile_info.h              # [保持]
     └── platform_util.h/cpp           # [保持]
 ```
+
+类泛化关系为：
+QuantBatchMatmulV3BasicTiling -> QuantBatchMatmulV3Tiling -> QuantBatchMatmulV3TilingBase -> Ops::NN::Optiling::TilingBaseClass
+↓
+源头的 TilingBaseClass 就有 gert::TilingContext *context，所以要构造 PureTilingBaseClass 从源头取消依赖 context。并删除所有代码中与context_相关的内容
 
 ### 1.2 文件处理方式
 
@@ -652,10 +657,10 @@ add_library(ascendc_ops SHARED
 target_include_directories(ascendc_ops PRIVATE
     ${TORCH_INCLUDE_DIRS}
     ${TORCH_NPU_INCLUDE_DIRS}
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../..           # 指向 ops-nn 根目录（关键！）
-    /home/developer/Ascend/cann/aarch64-linux/pkg_inc/op_common/op_host/
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../           # 指向 ops-nn 根目录（关键！）
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../common/inc/
+    /home/developer/Ascend/cann/aarch64-linux/pkg_inc/op_common/op_host/ # ${ASCEND_HOME_PATH} 等价于 /home/developer/Ascend/cann/
     /home/developer/Ascend/cann/aarch64-linux/pkg_inc/
-    /mnt/workspace/gitCode/cann/ops-nn/common/inc/
     /home/developer/Ascend/cann/aarch64-linux/pkg_inc/op_common/
     /home/developer/Ascend/cann/aarch64-linux/pkg_inc/base/
     /home/developer/Ascend/cann/opp/built-in/op_impl/ai_core/tbe/impl/ops_transformer/ascendc/3rd/ops_legacy/op_tiling/
@@ -678,7 +683,7 @@ target_link_libraries(ascendc_ops PRIVATE
 target_compile_options(ascendc_ops PRIVATE
     ${TORCH_CXX_FLAGS}
     $<$<COMPILE_LANGUAGE:ASC>:--npu-arch=dav-2201>   # 910B
-    # $<$<COMPILE_LANGUAGE:ASC>:--npu-arch=dav-3510> # 910C
+    # $<$<COMPILE_LANGUAGE:ASC>:--npu-arch=dav-3510> # 950
 )
 ```
 
@@ -687,7 +692,7 @@ target_compile_options(ascendc_ops PRIVATE
 | 硬件 | `--npu-arch` 值 |
 |------|-----------------|
 | Atlas A2 训练/推理 (910B) | `dav-2201` |
-| Atlas A3 训练/推理 (910C) | `dav-3510` |
+| Atlas A5 训练/推理 (950) | `dav-3510` |
 
 ---
 
