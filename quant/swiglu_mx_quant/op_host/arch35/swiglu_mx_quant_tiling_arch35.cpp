@@ -19,7 +19,7 @@
 #include <cmath>
 #include <sstream>
 #include "platform/platform_info.h"
-#include "atvoss/broadcast/broadcast_tiling.h"
+#include "op_host/tiling_util.h"
 #include "util/math_util.h"
 
 using namespace std;
@@ -323,8 +323,8 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateOutput()
     OP_CHECK_NULL_WITH_CONTEXT(context_, yShape);
     auto scaleShape = context_->GetOutputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, scaleShape);
-    auto yShapeNew = Ops::Base::EnsureNotScalar(yShape->GetStorageShape());
-    auto scaleShapeNew = Ops::Base::EnsureNotScalar(scaleShape->GetStorageShape());
+    auto yShapeNew = Ops::NN::OpTiling::EnsureNotScalar(yShape->GetStorageShape());
+    auto scaleShapeNew = Ops::NN::OpTiling::EnsureNotScalar(scaleShape->GetStorageShape());
     int64_t yShapeSize = yShapeNew.GetShapeSize();
     int64_t scaleShapeSize = scaleShapeNew.GetShapeSize();
     int64_t yDimNum = static_cast<int64_t>(yShape->GetStorageShape().GetDimNum());
