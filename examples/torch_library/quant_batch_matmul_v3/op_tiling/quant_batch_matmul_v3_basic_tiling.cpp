@@ -597,7 +597,7 @@ std::cout << "Basic Function: " << __func__ << std::endl;
     }
 
     // 基本块模板收益点来源于大shape
-    return !CheckMNSmallShape(inputParams_.mSize, inputParams_.nSize);
+    return true; // !CheckMNSmallShape(inputParams_.mSize, inputParams_.nSize);
 }
 
 uint64_t QuantBatchMatmulV3BasicTiling::GetTotalCnt(uint64_t baseM, uint64_t baseN) const

@@ -45,8 +45,8 @@ class TestCustomQbmmv3(TestCase):
     def test_qbmmv3_custom_ops(self):
         # m, k, n = 5, 2, 3
         # m, k, n = 64, 64, 64
-        # m, k, n = 256, 1024, 1024 # kernel 加载失败
-        m, k, n = 1024, 1536, 768 # pass
+        m, k, n = 256, 1024, 1024 # tiling强制走basic后通过
+        # m, k, n = 1024, 1536, 768 # pass
         # m, k, n = 1024, 1536, 1536 # pass
         x1 = torch.randint(-10, 10, [m, k], device='cpu', dtype=torch.int8)
         x2 = torch.randint(-10, 10, [k, n], device='cpu', dtype=torch.int8)
