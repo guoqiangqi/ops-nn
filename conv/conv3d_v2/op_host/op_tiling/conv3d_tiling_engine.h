@@ -88,6 +88,7 @@ public:
     optiling::Conv3dOpsTiling::NumBlocksConstParas numBlocksConst_;
     std::vector<uint32_t> numBlocksInit_;
     optiling::Conv3dOpsTiling::NumBlocksRes numBlocksRes_;
+    optiling::Conv3dOpsTiling::NumBlocksRes numBlocksResOpt_;
 
     Conv3dApiTiling::Conv3dTiling conv3dApiTiling_;
 
@@ -128,7 +129,9 @@ public:
     void GetNumBlocksInit();
     void NumBlocksDecision();
     void CoreNumBlocksDecision();
-    void NumBlocksDecisionBackTrack(const std::vector<std::vector<uint32_t>> &inputRanges,
+    void InitNumBlocksRes(optiling::Conv3dOpsTiling::NumBlocksRes &numBlocksRes);
+    void NumBlocksDecisionBackTrack(optiling::Conv3dOpsTiling::NumBlocksRes &numBlocksResTmp,
+                                   const std::vector<std::vector<uint32_t>> &inputRanges,
                                    uint32_t rangeIdx,
                                    std::vector<uint32_t> &record);
     uint64_t CalcTotalCost(uint32_t batchDim, uint32_t mDim, uint32_t nDim,
