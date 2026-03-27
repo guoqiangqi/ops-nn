@@ -349,9 +349,6 @@ __aicore__ inline void GroupedDynamicBlockQuantSmallBlock<T, U, RMode>::ComputeA
             for (uint16_t step128 = 0; step128 < static_cast<uint16_t>(normalStep128); step128++) {
                 dataLenMask16 = AscendC::MicroAPI::UpdateMask<uint16_t>(pnum16);
                 AscendC::MicroAPI::LoadAlign(xRegTensor, xAddr + stepBlock * blockDataNumOffset + step128 * vfLen);
-                AscendC::MicroAPI::Mul(xRegTensorZero, xRegTensor, zeroRegTensor16, dataLenMask16);
-                AscendC::MicroAPI::Compare<T, CMPMODE::NE>(p1, xRegTensorZero, xRegTensorZero, dataLenMask16);
-                AscendC::MicroAPI::Select(xRegTensor, zeroRegTensor16, xRegTensor, p1);
                 AscendC::MicroAPI::And(
                     xAbsRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor, absMaskRegTensor,
                     dataLenMask16);
@@ -382,19 +379,11 @@ __aicore__ inline void GroupedDynamicBlockQuantSmallBlock<T, U, RMode>::ComputeA
                 AscendC::MicroAPI::LoadAlign<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                     xRegTensor, xAddr + stepBlock * blockDataNumOffset + step64 * vfNum);
                 AscendC::MicroAPI::Cast<float, T, castTraitT2Float>(
-                    (AscendC::MicroAPI::RegTensor<float>&)xRegTensorFp32, xRegTensor, dataLenMask32);
-                AscendC::MicroAPI::Muls(
-                    (AscendC::MicroAPI::RegTensor<float>&)y, (AscendC::MicroAPI::RegTensor<float>&)xRegTensorFp32, 0.0f,
-                    dataLenMask32);
-                AscendC::MicroAPI::Compare<float, CMPMODE::NE>(
-                    p2, (AscendC::MicroAPI::RegTensor<float>&)y, (AscendC::MicroAPI::RegTensor<float>&)y,
-                    dataLenMask32);
-                AscendC::MicroAPI::Select(yRegTensorFp32, zeroRegTensor32, xRegTensorFp32, p2);
+                    (AscendC::MicroAPI::RegTensor<float>&)yRegTensorFp32, xRegTensor, dataLenMask32);
                 AscendC::MicroAPI::Div(
                     (AscendC::MicroAPI::RegTensor<float>&)yRegTensorFp32,
                     (AscendC::MicroAPI::RegTensor<float>&)yRegTensorFp32,
                     (AscendC::MicroAPI::RegTensor<float>&)scaleRegTensor, dataLenMask32);
-                AscendC::MicroAPI::Select(yRegTensorFp32, xRegTensorFp32, yRegTensorFp32, p2);
                 AscendC::MicroAPI::Cast<U, float, castTrait32to8>(
                     yRegTensorFp8, (AscendC::MicroAPI::RegTensor<float>&)yRegTensorFp32, dataLenMask32);
                 AscendC::MicroAPI::StoreAlign<U, MicroAPI::StoreDist::DIST_PACK4_B32>(
@@ -408,9 +397,6 @@ __aicore__ inline void GroupedDynamicBlockQuantSmallBlock<T, U, RMode>::ComputeA
         for (uint16_t step128 = 0; step128 < static_cast<uint16_t>(tailStep128); step128++) {
             dataLenMask16 = AscendC::MicroAPI::UpdateMask<uint16_t>(pnum16);
             AscendC::MicroAPI::LoadAlign(xRegTensor, xAddr + tailBlockIdx * blockDataNumOffset + step128 * vfLen);
-            AscendC::MicroAPI::Mul(xRegTensorZero, xRegTensor, zeroRegTensor16, dataLenMask16);
-            AscendC::MicroAPI::Compare<T, CMPMODE::NE>(p1, xRegTensorZero, xRegTensorZero, dataLenMask16);
-            AscendC::MicroAPI::Select(xRegTensor, zeroRegTensor16, xRegTensor, p1);
             AscendC::MicroAPI::And(
                 xAbsRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor, absMaskRegTensor, dataLenMask16);
             AscendC::MicroAPI::Max<uint16_t, AscendC::MicroAPI::MaskMergeMode::MERGING>(
@@ -439,18 +425,11 @@ __aicore__ inline void GroupedDynamicBlockQuantSmallBlock<T, U, RMode>::ComputeA
             AscendC::MicroAPI::LoadAlign<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                 xRegTensor, xAddr + tailBlockIdx * blockDataNumOffset + step64 * vfNum);
             AscendC::MicroAPI::Cast<float, T, castTraitT2Float>(
-                (AscendC::MicroAPI::RegTensor<float>&)xRegTensorFp32, xRegTensor, dataLenMask32);
-            AscendC::MicroAPI::Muls(
-                (AscendC::MicroAPI::RegTensor<float>&)y, (AscendC::MicroAPI::RegTensor<float>&)xRegTensorFp32, 0.0f,
-                dataLenMask32);
-            AscendC::MicroAPI::Compare<float, CMPMODE::NE>(
-                p2, (AscendC::MicroAPI::RegTensor<float>&)y, (AscendC::MicroAPI::RegTensor<float>&)y, dataLenMask32);
-            AscendC::MicroAPI::Select(yRegTensorFp32, zeroRegTensor32, xRegTensorFp32, p2);
+                (AscendC::MicroAPI::RegTensor<float>&)yRegTensorFp32, xRegTensor, dataLenMask32);
             AscendC::MicroAPI::Div(
                 (AscendC::MicroAPI::RegTensor<float>&)yRegTensorFp32,
                 (AscendC::MicroAPI::RegTensor<float>&)yRegTensorFp32,
                 (AscendC::MicroAPI::RegTensor<float>&)scaleRegTensor, dataLenMask32);
-            AscendC::MicroAPI::Select(yRegTensorFp32, xRegTensorFp32, yRegTensorFp32, p2);
             AscendC::MicroAPI::Cast<U, float, castTrait32to8>(
                 yRegTensorFp8, (AscendC::MicroAPI::RegTensor<float>&)yRegTensorFp32, dataLenMask32);
             AscendC::MicroAPI::StoreAlign<U, MicroAPI::StoreDist::DIST_PACK4_B32>(
