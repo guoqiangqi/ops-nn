@@ -212,7 +212,6 @@
 - Kirin X90/Kirin 9030 处理器系列产品: 
  	- 输入`x`：数据类型不支持BFLOAT16。
  	- 输入`biasOptional`：数据类型不支持BFLOAT16。
- 	- 输入`quantScaleOptional`：数据类型不支持FLOAT16。
  	- 输出`y`：数据类型仅支持INT8
 ## 约束说明
 
