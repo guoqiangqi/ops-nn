@@ -265,16 +265,28 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
 }
 ```
 
+### 2.4 删除无关目录
+
+和910b无关的如arch35目录（代表950的代码）需要删除，其他tiling里相关
+
 **关键变更对照表**:
 
-| 原始代码 | 改造后代码 |
-|----------|-----------|
-| `context_->GetInputShape(idx)->GetOriginShape()` | `inTensors[idx].tShape` |
-| `context_->GetOptionalInputShape(idx) == nullptr` | `inTensors[idx].tIsNull` |
-| `context_->GetInputDesc(idx)->GetDataType()` | `inTensors[idx].tDataType` |
-| `context_->GetAttrs()->GetAttrPointer<T>(idx)` | `qbmmAttr.xxx` |
-| `shape.GetDim(i)` | `shape[i]` (vector 直接索引) |
-| `shape.GetDimNum()` | `shape.size()` |
+| 原始代码 | 改造后代码 | 说明 |
+|----------|-----------|------|
+| `context_->GetInputShape(idx)->GetOriginShape()` | `inTensors[idx].tShape` | 获取输入形状 |
+| `context_->GetOptionalInputShape(idx) == nullptr` | `inTensors[idx].tIsNull` | 检查可选输入 |
+| `context_->GetInputDesc(idx)->GetDataType()` | `inTensors[idx].tDataType` | 获取数据类型 |
+| `context_->GetAttrs()->GetAttrPointer<T>(idx)` | `qbmmAttr.xxx` | 获取属性值 |
+| `shape.GetDim(i)` | `shape[i]` | vector 直接索引 |
+| `shape.GetDimNum()` | `shape.size()` | 获取维度数 |
+| `context_->GetPlatformInfo()` | `PlatformAscendCManager::GetInstance()` | 获取平台信息 |
+| `context_->GetCompileInfo()` | `InitCompileInfo()` | 获取编译信息 |
+| `context_->SetTilingKey(key)` | 函数返回值 `tilingKey` | 设置 TilingKey |
+| `context_->SetBlockDim(dim)` | 函数返回值 `blockDim` | 设置 BlockDim |
+| `context_->GetWorkspaceSizes()` | 函数返回值 `workspaceSize` | 获取 Workspace |
+| `ge::graphStatus` | `bool` | 返回值类型 |
+| `explicit(gert::TilingContext *ctx)` | `() = default` | 构造函数 ||
+| `context_->GetOptionalInputDesc(idx)` | `inTensors[idx].tIsNull` | 检查可选输入 |
 
 #### 2.3.3 `AnalyzeAttrs()` 函数修改
 
@@ -722,3 +734,155 @@ y = ascendc_ops.ascendc_qbmmv3(x1, x2, bias, scale)
 print('Output shape:', y.shape)
 "
 ```
+
+---
+
+## 三、完整改造检查清单
+
+### 3.1 改造前检查（5 项）
+
+- [ ] **确认原始算子目录结构**：`matmul/{operator}/op_host/op_tiling/` 存在
+- [ ] **确认算子规格**：了解算子的输入输出类型、属性、TilingKey 分支
+- [ ] **确认目标平台**：确定 NPU 架构（910B/950/其他）
+- [ ] **确认依赖关系**：检查算子是否依赖其他算子或特殊库
+- [ ] **备份原始代码**：确保有原始代码的备份
+
+### 3.2 改造中检查（15 项）
+
+#### Tiling 侧改造检查
+
+- [ ] **创建 `tiling_base.h`**：定义 `PureTilingBaseClass` 基类
+- [ ] **修改 `*_tiling_base.h`**：
+  - [ ] 修改继承关系：`TilingBaseClass` → `PureTilingBaseClass`
+  - [ ] 修改构造函数：移除 `gert::TilingContext *context` 参数
+  - [ ] 添加 `QbmmAttr` 结构体（如果需要传递属性）
+  - [ ] 修改虚函数签名：`ge::graphStatus` → `bool`
+  - [ ] 移除 context 相关的方法
+  - [ ] 修改成员变量：`inputParams_` 从引用改为值类型
+- [ ] **修改 `*_tiling_base.cpp`**：
+  - [ ] 修改 `GetShapeAttrsInfo()` 函数：移除 context 调用
+  - [ ] 修改 `AnalyzeInputs()` 函数：使用 `inTensors[idx].tShape`
+  - [ ] 修改 `AnalyzeAttrs()` 函数：使用 `qbmmAttr.xxx`
+  - [ ] 修改 `AnalyzeDtype()` 函数：使用默认值或从 inTensors 获取
+  - [ ] 修改 `InitCompileInfo()` 函数：使用 `PlatformAscendCManager::GetInstance()`
+  - [ ] 修改 `SetPlatformInfoForTiling()` 函数：移除 context 调用
+- [ ] **修改 `*_basic_tiling.h`**：
+  - [ ] 简化构造函数：`() = default`
+  - [ ] 移除 `gert::TilingContext *context` 成员
+  - [ ] 修改虚函数签名：`ge::graphStatus` → `bool`
+- [ ] **修改 `*_tiling.h`**：
+  - [ ] 简化构造函数：`() = default`
+  - [ ] 修改虚函数签名：`ge::graphStatus` → `bool`
+  - [ ] 移除 context 相关的方法
+- [ ] **修改 `*_tiling.cpp`**：
+  - [ ] 修改构造函数实现
+  - [ ] 修改虚函数实现：返回 `bool`
+  - [ ] 移除 context 相关调用
+- [ ] **修改 `*_tiling_cache.h/cpp`**：
+  - [ ] 修改命名空间（如果需要）
+
+#### Host 侧改造检查
+
+- [ ] **创建 `{operator}_custom.cpp`**：
+  - [ ] 添加头文件引用（引用原始 op_kernel 和本地 op_tiling）
+  - [ ] 定义宏（数据类型、格式、转置等）
+  - [ ] 定义 `__global__ __aicore__` 核函数
+  - [ ] 实现调用入口 `ascendc_ops::{operator}()`
+  - [ ] 使用 `TORCH_LIBRARY` 注册（替代 `PYBIND11_MODULE`）
+
+#### 编译配置检查
+
+- [ ] **创建 `CMakeLists.txt`**：
+  - [ ] 配置 PyTorch/torch_npu 依赖
+  - [ ] 设置 ASC 语言属性
+  - [ ] 创建共享库 `ascendc_ops`
+  - [ ] 配置包含路径（指向 ops-nn 根目录）
+  - [ ] 链接必要的库
+  - [ ] 配置 NPU 架构
+
+### 3.3 改造后验证（8 项）
+
+- [ ] **编译验证**：`cmake .. && make -j 15` 成功
+- [ ] **加载验证**：`python3 -c "import ascendc_ops"` 成功
+- [ ] **功能验证**：运行测试脚本，输出 shape 正确
+- [ ] **精度验证**：与原始算子对比，精度误差在允许范围内
+- [ ] **性能验证**：性能不低于原始算子
+- [ ] **内存验证**：无内存泄漏
+- [ ] **边界测试**：测试各种边界条件（空输入、大 shape 等）
+- [ ] **文档更新**：更新 README.md 和相关文档
+
+---
+
+## 四、常见问题与解决方案
+
+### 4.1 编译错误
+
+#### 问题 1：找不到头文件
+```
+fatal error: matmul/quant_batch_matmul_v3/op_kernel/quant_batch_matmul_v3.h: No such file or directory
+```
+
+**解决方案**：
+- 检查 `CMakeLists.txt` 中的包含路径是否正确
+- 确保 `target_include_directories` 包含 `${CMAKE_CURRENT_SOURCE_DIR}/../../../`
+
+#### 问题 2：链接错误
+```
+undefined reference to `PlatformAscendCManager::GetInstance()'
+```
+
+**解决方案**：
+- 检查 `target_link_libraries` 是否包含 `platform`
+- 确保链接了 `tiling_api`、`register`、`platform`、`unified_dlog` 等库
+
+
+#### 问题 3：精度异常
+```
+shape（如 [1024, 1024]）输出不正确
+```
+
+**解决方案**：
+- 检查 TilingData 中的核数计算是否正确
+- 检查 Workspace 大小是否足够
+- 检查是否使用了正确的 TilingKey 分支
+
+---
+
+## 五、参考资源
+
+### 5.1 官方文档
+
+- [Ascend C 算子开发指南](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/800alpha003/softwaredevguide/devg/AscendCop/AscendCop_910B_dev_1011.html)
+- [torch.library 使用指南](https://pytorch.org/docs/stable/library.html)
+- [torch.library注册自定义算子直调样例](https://gitcode.com/cann/asc-devkit/tree/master/examples/01_simd_cpp_api/02_features/02_framework/00_pytorch/torch_library)
+
+### 5.2 示例代码
+
+- `examples/torch_library/quant_batch_matmul_v3/` - 本算子改造示例
+- `examples/torch_library/` - 其他算子改造示例
+
+### 5.3 相关文档
+
+- `docs/Ascend C 算子 Host Device 混编改造指南.md`
+- `docs/Ascend C 算子从分离架构迁移到 torch.library 框架指南.md`
+- `docs/MoeDistributeDispatch和CombineV2算子改造kernel直调指南.md`
+
+---
+
+## 六、总结
+
+### 关键改动点
+
+1. **新增 `tiling_base.h`**：创建不依赖 GE 的纯 C++ 基类
+2. **修改继承关系**：`TilingBaseClass` → `PureTilingBaseClass`
+3. **修改 API 调用**：`context_->` → `inTensors[idx].tShape` / `qbmmAttr.xxx`
+4. **修改返回值**：`ge::graphStatus` → `bool`
+5. **新增 `QbmmAttr`**：用于传递算子属性
+6. **修改注册方式**：`PYBIND11_MODULE` → `TORCH_LIBRARY`
+
+### 改造收益
+
+1. **去除 GE 依赖**：可在非 GE 环境下直接调用
+2. **简化调用链路**：直接 `<<<` 调用，无需 aclnn API
+3. **提升开发效率**：支持本地调试和测试
+4. **保持兼容性**：不破坏原始算子的功能
