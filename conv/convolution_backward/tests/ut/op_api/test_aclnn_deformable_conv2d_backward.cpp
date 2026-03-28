@@ -14,6 +14,7 @@
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
+#include "opdev/platform.h"
 
 using namespace std;
 namespace {
@@ -50,6 +51,7 @@ protected:
 
 TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_FP16)
 {
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t N = 1, inC = 64, inH = 128, inW = 128;
     int64_t outC = 64, K_H = 3, K_W = 3;
     int64_t groups = 1, deformableGroups = 1;
@@ -58,8 +60,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_FP16)
     auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
     auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
 
-    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
-    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t outH = CalculateOutputSize(inH, padding_desc.Get()[0], padding_desc.Get()[1], K_H, dilation_desc.Get()[2], stride_desc.Get()[2]);
+    int64_t outW = CalculateOutputSize(inW, padding_desc.Get()[2], padding_desc.Get()[3], K_W, dilation_desc.Get()[3], stride_desc.Get()[3]);
     int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
     int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
     int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
@@ -91,6 +93,7 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_FP16)
 
 TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_FP32)
 {
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t N = 2, inC = 32, inH = 64, inW = 64;
     int64_t outC = 64, K_H = 3, K_W = 3;
     int64_t groups = 1, deformableGroups = 1;
@@ -99,8 +102,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_FP32)
     auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
     auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
 
-    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
-    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t outH = CalculateOutputSize(inH, padding_desc.Get()[0], padding_desc.Get()[1], K_H, dilation_desc.Get()[2], stride_desc.Get()[2]);
+    int64_t outW = CalculateOutputSize(inW, padding_desc.Get()[2], padding_desc.Get()[3], K_W, dilation_desc.Get()[3], stride_desc.Get()[3]);
     int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
     int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
     int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
@@ -130,8 +133,9 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_FP32)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(deformable_conv2d_backward_test, ascend910B2_test_DeformableConv2dBackward_BF16)
+TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_BF16)
 {
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t N = 1, inC = 64, inH = 64, inW = 64;
     int64_t outC = 64, K_H = 3, K_W = 3;
     int64_t groups = 1, deformableGroups = 1;
@@ -140,8 +144,8 @@ TEST_F(deformable_conv2d_backward_test, ascend910B2_test_DeformableConv2dBackwar
     auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
     auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
 
-    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
-    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t outH = CalculateOutputSize(inH, padding_desc.Get()[0], padding_desc.Get()[1], K_H, dilation_desc.Get()[2], stride_desc.Get()[2]);
+    int64_t outW = CalculateOutputSize(inW, padding_desc.Get()[2], padding_desc.Get()[3], K_W, dilation_desc.Get()[3], stride_desc.Get()[3]);
     int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
     int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
     int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
@@ -173,6 +177,7 @@ TEST_F(deformable_conv2d_backward_test, ascend910B2_test_DeformableConv2dBackwar
 
 TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_groups)
 {
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t N = 1, inC = 64, inH = 32, inW = 32;
     int64_t outC = 64, K_H = 3, K_W = 3;
     int64_t groups = 4, deformableGroups = 1;
@@ -181,8 +186,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_groups)
     auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
     auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
 
-    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
-    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t outH = CalculateOutputSize(inH, padding_desc.Get()[0], padding_desc.Get()[1], K_H, dilation_desc.Get()[2], stride_desc.Get()[2]);
+    int64_t outW = CalculateOutputSize(inW, padding_desc.Get()[2], padding_desc.Get()[3], K_W, dilation_desc.Get()[3], stride_desc.Get()[3]);
     int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
     int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
     int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
@@ -214,6 +219,7 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_groups)
 
 TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_deformable_groups)
 {
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t N = 1, inC = 32, inH = 32, inW = 32;
     int64_t outC = 64, K_H = 3, K_W = 3;
     int64_t groups = 1, deformableGroups = 3;
@@ -222,8 +228,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_deformable
     auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
     auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
 
-    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
-    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t outH = CalculateOutputSize(inH, padding_desc.Get()[0], padding_desc.Get()[1], K_H, dilation_desc.Get()[2], stride_desc.Get()[2]);
+    int64_t outW = CalculateOutputSize(inW, padding_desc.Get()[2], padding_desc.Get()[3], K_W, dilation_desc.Get()[3], stride_desc.Get()[3]);
     int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
     int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
     int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
@@ -255,6 +261,7 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_deformable
 
 TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_stride2)
 {
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t N = 1, inC = 32, inH = 64, inW = 64;
     int64_t outC = 64, K_H = 3, K_W = 3;
     int64_t groups = 1, deformableGroups = 1;
@@ -263,8 +270,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_stride2)
     auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
     auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
 
-    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
-    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t outH = CalculateOutputSize(inH, padding_desc.Get()[0], padding_desc.Get()[1], K_H, dilation_desc.Get()[2], stride_desc.Get()[2]);
+    int64_t outW = CalculateOutputSize(inW, padding_desc.Get()[2], padding_desc.Get()[3], K_W, dilation_desc.Get()[3], stride_desc.Get()[3]);
     int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
     int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
     int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
@@ -296,6 +303,7 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_stride2)
 
 TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_dilation2)
 {
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t N = 1, inC = 32, inH = 64, inW = 64;
     int64_t outC = 64, K_H = 3, K_W = 3;
     int64_t groups = 1, deformableGroups = 1;
@@ -304,8 +312,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_dilation2)
     auto padding_desc = IntArrayDesc(vector<int64_t>{2, 2, 2, 2});
     auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 2, 2});
 
-    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
-    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t outH = CalculateOutputSize(inH, padding_desc.Get()[0], padding_desc.Get()[1], K_H, dilation_desc.Get()[2], stride_desc.Get()[2]);
+    int64_t outW = CalculateOutputSize(inW, padding_desc.Get()[2], padding_desc.Get()[3], K_W, dilation_desc.Get()[3], stride_desc.Get()[3]);
     int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
     int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
     int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
@@ -337,6 +345,7 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_dilation2)
 
 TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_kernel5x5)
 {
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t N = 1, inC = 32, inH = 32, inW = 32;
     int64_t outC = 64, K_H = 5, K_W = 5;
     int64_t groups = 1, deformableGroups = 1;
@@ -345,8 +354,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_kernel5x5)
     auto padding_desc = IntArrayDesc(vector<int64_t>{2, 2, 2, 2});
     auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
 
-    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
-    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t outH = CalculateOutputSize(inH, padding_desc.Get()[0], padding_desc.Get()[1], K_H, dilation_desc.Get()[2], stride_desc.Get()[2]);
+    int64_t outW = CalculateOutputSize(inW, padding_desc.Get()[2], padding_desc.Get()[3], K_W, dilation_desc.Get()[3], stride_desc.Get()[3]);
     int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
     int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
     int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
@@ -378,6 +387,7 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_kernel5x5)
 
 TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_kernel7x7)
 {
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t N = 1, inC = 32, inH = 32, inW = 32;
     int64_t outC = 64, K_H = 7, K_W = 7;
     int64_t groups = 1, deformableGroups = 1;
@@ -386,8 +396,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_kernel7x7)
     auto padding_desc = IntArrayDesc(vector<int64_t>{3, 3, 3, 3});
     auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
 
-    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
-    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t outH = CalculateOutputSize(inH, padding_desc.Get()[0], padding_desc.Get()[1], K_H, dilation_desc.Get()[2], stride_desc.Get()[2]);
+    int64_t outW = CalculateOutputSize(inW, padding_desc.Get()[2], padding_desc.Get()[3], K_W, dilation_desc.Get()[3], stride_desc.Get()[3]);
     int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
     int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
     int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
@@ -419,6 +429,7 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_kernel7x7)
 
 TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_stride4)
 {
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t N = 1, inC = 32, inH = 64, inW = 64;
     int64_t outC = 64, K_H = 3, K_W = 3;
     int64_t groups = 1, deformableGroups = 1;
@@ -427,8 +438,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_stride4)
     auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
     auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
 
-    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
-    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t outH = CalculateOutputSize(inH, padding_desc.Get()[0], padding_desc.Get()[1], K_H, dilation_desc.Get()[2], stride_desc.Get()[2]);
+    int64_t outW = CalculateOutputSize(inW, padding_desc.Get()[2], padding_desc.Get()[3], K_W, dilation_desc.Get()[3], stride_desc.Get()[3]);
     int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
     int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
     int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
@@ -460,6 +471,7 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_stride4)
 
 TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_dilation3)
 {
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t N = 1, inC = 32, inH = 64, inW = 64;
     int64_t outC = 64, K_H = 3, K_W = 3;
     int64_t groups = 1, deformableGroups = 1;
@@ -468,8 +480,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_dilation3)
     auto padding_desc = IntArrayDesc(vector<int64_t>{3, 3, 3, 3});
     auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 3, 3});
 
-    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
-    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t outH = CalculateOutputSize(inH, padding_desc.Get()[0], padding_desc.Get()[1], K_H, dilation_desc.Get()[2], stride_desc.Get()[2]);
+    int64_t outW = CalculateOutputSize(inW, padding_desc.Get()[2], padding_desc.Get()[3], K_W, dilation_desc.Get()[3], stride_desc.Get()[3]);
     int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
     int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
     int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
@@ -501,6 +513,7 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_dilation3)
 
 TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_invalid_offsetOut_shape)
 {
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t N = 1, inC = 64, inH = 128, inW = 128;
     int64_t outC = 64, K_H = 3, K_W = 3;
     int64_t groups = 1, deformableGroups = 1;
@@ -509,8 +522,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_invalid_of
     auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
     auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
 
-    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
-    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t outH = CalculateOutputSize(inH, padding_desc.Get()[0], padding_desc.Get()[1], K_H, dilation_desc.Get()[2], stride_desc.Get()[2]);
+    int64_t outW = CalculateOutputSize(inW, padding_desc.Get()[2], padding_desc.Get()[3], K_W, dilation_desc.Get()[3], stride_desc.Get()[3]);
     int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
     int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
     int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
@@ -542,6 +555,7 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_invalid_of
 
 TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_invalid_offset_shape)
 {
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t N = 1, inC = 64, inH = 128, inW = 128;
     int64_t outC = 64, K_H = 3, K_W = 3;
     int64_t groups = 1, deformableGroups = 1;
@@ -550,8 +564,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_invalid_of
     auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
     auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
 
-    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
-    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t outH = CalculateOutputSize(inH, padding_desc.Get()[0], padding_desc.Get()[1], K_H, dilation_desc.Get()[2], stride_desc.Get()[2]);
+    int64_t outW = CalculateOutputSize(inW, padding_desc.Get()[2], padding_desc.Get()[3], K_W, dilation_desc.Get()[3], stride_desc.Get()[3]);
     int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
     int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
     int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
@@ -583,6 +597,7 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_invalid_of
 
 TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_invalid_gradBias_shape)
 {
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t N = 1, inC = 64, inH = 128, inW = 128;
     int64_t outC = 64, K_H = 3, K_W = 3;
     int64_t groups = 1, deformableGroups = 1;
@@ -591,8 +606,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_invalid_gr
     auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
     auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
 
-    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
-    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t outH = CalculateOutputSize(inH, padding_desc.Get()[0], padding_desc.Get()[1], K_H, dilation_desc.Get()[2], stride_desc.Get()[2]);
+    int64_t outW = CalculateOutputSize(inW, padding_desc.Get()[2], padding_desc.Get()[3], K_W, dilation_desc.Get()[3], stride_desc.Get()[3]);
     int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
     int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
     int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
@@ -624,6 +639,7 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_invalid_gr
 
 TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_invalid_weight_shape)
 {
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t N = 1, inC = 32, inH = 64, inW = 64;
     int64_t outC = 64, K_H = 3, K_W = 3;
     int64_t groups = 1, deformableGroups = 1;
@@ -632,8 +648,8 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_invalid_we
     auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
     auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
 
-    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
-    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t outH = CalculateOutputSize(inH, padding_desc.Get()[0], padding_desc.Get()[1], K_H, dilation_desc.Get()[2], stride_desc.Get()[2]);
+    int64_t outW = CalculateOutputSize(inW, padding_desc.Get()[2], padding_desc.Get()[3], K_W, dilation_desc.Get()[3], stride_desc.Get()[3]);
     int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
     int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
     int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);

@@ -97,13 +97,13 @@ ACLNN_API aclnnStatus aclnnConvTbcBackwardGetWorkspaceSize(const aclTensor* self
  * @domain aclnn_ops_train
  *
  * @param [in] input: npu，可变形卷积输入。
- * device侧的aclTensor，要求和grad_output、weight满足卷积输入输出shape的推导关系。
+ * device侧的aclTensor，要求和gradOutput、weight满足卷积输入输出shape的推导关系。
  * @param [in] gradOutput: npu，可变形卷积输出梯度。
  * device侧的aclTensor，要求和input、weight满足卷积输入输出shape的推导关系。
  * @param [in] offsetOut: npu，可变形卷积offset输出。
  * device侧的aclTensor，要求满足可变形卷积输入输出shape的推导关系。
  * @param [in] weight: npu，可变形卷积权重。
- * device侧的aclTensor，要求和input、grad_output满足卷积输入输出shape的推导关系。
+ * device侧的aclTensor，要求和input、gradOutput满足卷积输入输出shape的推导关系。
  * @param [in] offset: npu，可变形卷积offset偏移量。
  * device侧的aclTensor，要求满足可变形卷积输入输出shape的推导关系。
  * @param [in] groups: 反向传播过程中输入通道的分组数。
@@ -115,11 +115,11 @@ ACLNN_API aclnnStatus aclnnConvTbcBackwardGetWorkspaceSize(const aclTensor* self
  * @param [in] kernelSize: 卷积核大小。
  * aclIntArray，数组长度为2。
  * @param [in] stride: 反向传播过程中卷积核在输入上移动的步长。
- * aclIntArray，数组长度为2，数值必须大于0。
+ * aclIntArray，数组长度为4，数值必须大于0。
  * @param [in] padding: 反向传播过程中对于输入填充。
- * aclIntArray，数组长度为2，数值必须大于等于0。
+ * aclIntArray，数组长度为4，数值必须大于等于0。
  * @param [in] dilation: 反向传播过程中的膨胀参数。
- * aclIntArray，数组长度为2，数值必须大于0。
+ * aclIntArray，数组长度为4，数值必须大于0。
  * @param [out] gradInput: 可变形卷积输入梯度在npu device侧的aclTensor。
  * @param [out] gradWeight: 可变形卷积权重梯度在npu device侧的aclTensor。
  * @param [out] gradBias: 可变形卷积偏置梯度在npu device侧的aclTensor。
