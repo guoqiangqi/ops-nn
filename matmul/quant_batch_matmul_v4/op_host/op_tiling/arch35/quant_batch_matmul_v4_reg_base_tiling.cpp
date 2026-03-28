@@ -18,7 +18,7 @@
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
-#include "quant_batch_matmul_v4_reg_base_tiling.h"
+#include "quant_batch_matmul_v4_tiling.h"
 #include "matmul/common/op_host/math_util.h"
 #include "error_util.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_key.h"
