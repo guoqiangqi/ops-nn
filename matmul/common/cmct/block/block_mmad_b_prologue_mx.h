@@ -319,7 +319,7 @@ private:
             CopyScaleB2L1(tensorBlockScaleB);
         }
         if (kL1Len_ % K_ALIGN_SIZE != 0) {
-            LocalTensor<ElementB> bL1Tensor;
+            LocalTensor<ElementA> bL1Tensor;
             if (l1BufIdx_ == IDX_0) {
                 bL1Tensor = bL1LocalBuf0_;
             } else if (l1BufIdx_ == IDX_1) {
