@@ -33,6 +33,9 @@ namespace Conv3dTilingEngineApi {
 constexpr uint8_t ATTRS_D_DIM_IDX_NCDHW = 0;
 constexpr uint8_t ATTRS_H_DIM_IDX_NCDHW = 1;
 constexpr uint8_t ATTRS_W_DIM_IDX_NCDHW = 2;
+// Threshold for doDim to determine whether to use filtered block dimensions
+// When doDim > 6, filtered result helps avoid idle cores; otherwise use original result
+constexpr uint32_t DO_DIM_FILTER_THRESHOLD = 6;
 
 using ::Conv3dCommon::MAX_64_BIT_NUM;
 constexpr uint8_t CONV_ATTRS_DIM = 3;

@@ -1379,8 +1379,13 @@ void Conv3dTilingEngine::CoreNumBlocksDecision()
     // filter the d-axis aicore partitioning range to avoid unused idle-core scenarios in its candidate values
     InitNumBlocksRes(numBlocksResTmp);
     NumBlocksRangesFilter(shapeInfo_.dOut, numBlocksRanges_.doRange);
+    allRanges[NUMBLOCKS_DO_IDX] = numBlocksRanges_.doRange;
     NumBlocksDecisionBackTrack(numBlocksResTmp, allRanges, NUMBLOCKS_BATCH_IDX, dimsRecord);
-    numBlocksResOpt_ = numBlocksRes_.doDim > 6 ? numBlocksRes_ : numBlocksResTmp;
+    if (numBlocksRes_.doDim > DO_DIM_FILTER_THRESHOLD) {
+        numBlocksResOpt_ = numBlocksRes_;
+    } else {
+        numBlocksResOpt_ = numBlocksResTmp;
+    }
 }
 
 void Conv3dTilingEngine::InitNumBlocksRes(optiling::Conv3dOpsTiling::NumBlocksRes &numBlocksRes)
