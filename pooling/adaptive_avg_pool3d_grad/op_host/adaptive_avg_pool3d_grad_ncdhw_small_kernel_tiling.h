@@ -121,8 +121,6 @@ protected:
     void SearchBestTiling();
     void DoUBTiling();
     void DynamicAdjustmentDWH();
-    void SplitAlignDHW();
-    void DynamicAdjustmentAlignDWH();
     void DoBlockTiling();
     void SetTilingData();
     void PrintSplitData() const;
