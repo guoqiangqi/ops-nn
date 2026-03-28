@@ -126,7 +126,7 @@ protected:
     static constexpr uint64_t DOUBLE_BUFFER = 2;
     uint32_t deterAddCoreNum_ = 0;
     bool isSplitKernelHW_ = false;
-
+    bool isFirstToWriteGm = true;
     __aicore__ inline void InitSplitTilingData(const conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData* tilingData)
     {
         this->singleShapeM_ = tilingData->basicBlockTiling.singleCoreM;
@@ -236,9 +236,10 @@ protected:
             for (uint64_t j = 0; j < maxNIter; j++) {
                 bool isCurIter = (i < this->dw_.ctx.mIter_) && (j < this->dw_.ctx.nIter_);
                 if ASCEND_IS_AIC {
-                    this->CubeWaitVector();
+                    //this->CubeWaitVector();
                     if (isCompute && isCurIter) {
-                        CalcIterateCube(batchDoutIdx, batchdoutCurrentCore, groupIdx, dkIdx, kCnt);
+                        bool isFirstWaitClearWorkspace = true;
+                        CalcIterateCube(batchDoutIdx, batchdoutCurrentCore, groupIdx, dkIdx, kCnt, isFirstWaitClearWorkspace);
                     } else if (this->dw_.ctx.tiling_->cl0Pbuffer > 1) {
                         this->dw_.ctx.l0cPingPongFlag_ = !this->dw_.ctx.l0cPingPongFlag_;
                     }
@@ -251,6 +252,10 @@ protected:
                         barrierTriggerCnt = 0;
                     }
 
+                    if (this->isFirstToWriteGm) {
+                        this->isFirstToWriteGm = false;
+                        CrossCoreWaitFlag(9);
+                    }
                     this->CubeNotifyVector();
                 }
                 if ASCEND_IS_AIV {
@@ -270,7 +275,7 @@ protected:
     }
 
     __aicore__ inline void CalcIterateCube(uint64_t batchDoutIdx, uint64_t batchdoutCurrentCore, uint32_t groupIdx,
-                                           uint32_t dkIdx, uint64_t kCnt) {
+                                           uint32_t dkIdx, uint64_t kCnt, bool& isFirstWaitClearWorkspace) {
         uint64_t kCoreTail = this->k_ - (kCnt - 1) * this->singleShapeK_;
         uint64_t kCoreUse = this->kCoreIndx_ == (kCnt - 1) ? kCoreTail : this->singleShapeK_;
         uint64_t hoCoreUse = kCoreUse / this->wo_;
@@ -324,6 +329,10 @@ protected:
                 }
                 if (isComputeInner) {
                     this->dw_.Compute(out2L1Params);
+                    if (isFirstWaitClearWorkspace) {
+                        isFirstWaitClearWorkspace = false;
+                        this->CubeWaitVector();
+                    }
                     // 1: enable atomic add; true: enable sequential write
                     this->dw_.GetTensorC(this->workspaceGm_[this->offsetCubeWorkSpaceC_], 1, true);
                 }
@@ -411,6 +420,7 @@ protected:
                 this->dw_.SetStartIdx(batchDoutIdx, hoIdx, dkIdx);
                 this->dw_.SetFmap(this->xGm_[this->offsetB_]);
                 this->dw_.IterateAll(this->yGm_[this->offsetC_], 1);
+                this->isFirstToWriteGm = false;
             }
         }
     }
