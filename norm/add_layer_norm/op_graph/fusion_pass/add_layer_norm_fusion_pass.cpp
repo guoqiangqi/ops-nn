@@ -67,6 +67,9 @@ PatternUniqPtr MakePatternForLayernorm(bool make_cast1_as_output, bool make_add2
     return pattern;
 }
 
+    GetInputsInfo 拿到的是按index次序来的，v3中按照idx为：x2, bias ,x1,  gamma, beta
+
+
 PatternUniqPtr MakePatternForLayernormV3(bool make_cast1_as_output, bool make_add2_as_output, bool bias_first, bool add_first)
 {
     std::string pattern_name = make_cast1_as_output ? kPassName + "V3Cast1" : kPassName + "V3";
@@ -310,19 +313,6 @@ GraphUniqPtr AddLayerNormFusionPass::Replacement(const std::unique_ptr<MatchResu
 
     AscendString graph_name;
     match_result->GetPatternGraph().GetName(graph_name);
-    OPS_LOG_D(kPassName.c_str(), " Pattern Graph Name in AddLayerNormFusionPass Replacement: %s", graph_name.GetString());
-    OPS_LOG_D(kPassName.c_str(),"input_dtpyes and input_formats idx 0 is : %d, %d", input_dtpyes[0], input_formats[0]);
-    OPS_LOG_D(kPassName.c_str(),"input_shapes size of input idx 0 is : %d", input_shapes[0].GetDims().size());
-
-    OPS_LOG_D(kPassName.c_str(),"input_dtpyes and input_formats idx 1 is : %d, %d", input_dtpyes[1], input_formats[1]);
-    OPS_LOG_D(kPassName.c_str(),"input_shapes size of input idx 1 is : %d", input_shapes[1].GetDims().size());
-
-    OPS_LOG_D(kPassName.c_str(),"input_dtpyes and input_formats idx 2 is : %d, %d", input_dtpyes[2], input_formats[2]);
-    OPS_LOG_D(kPassName.c_str(),"input_shapes size of input idx 2 is : %d", input_shapes[2].GetDims().size());
-
-    OPS_LOG_D(kPassName.c_str(),"input_dtpyes and input_formats idx 3 is : %d, %d", input_dtpyes[3], input_formats[3]);
-    OPS_LOG_D(kPassName.c_str(),"input_shapes size of input idx 3 is : %d", input_shapes[3].GetDims().size());
-
 
     auto replace_graph_builder = es::EsGraphBuilder("replacement");
     auto r_x1 = replace_graph_builder.CreateInput(
