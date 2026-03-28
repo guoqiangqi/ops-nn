@@ -187,12 +187,12 @@ def process_formats_a5(x, filter, input_formats):
     input_data_format, input_filter_format = input_formats[0], input_formats[1]
     
     if input_data_format == "NDHWC":
-        x_np = x.transpose(0, 4, 1, 2, 3)
+        x = x.transpose(0, 4, 1, 2, 3)
     
     if input_filter_format == "DHWCN":
-        filter_np = filter.transpose(4, 3, 0, 1, 2)
+        filter = filter.transpose(4, 3, 0, 1, 2)
     
-    return x_np, filter_np
+    return x, filter
 
 
 def process_output_format_a2_a3(out, output_format, input_format, output_ori_shapes):

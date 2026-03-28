@@ -274,7 +274,7 @@ def extend_conv2d_golden(x, filter, bias=None, offset_w=None,
         weight_torch,
         bias_torch,
         stride=(stride_h, stride_w),
-        padding=(sym_pad_h, sym_pad_w),
+        padding=0,
         dilation=(dilation_h, dilation_w),
         groups=groups,
     )
