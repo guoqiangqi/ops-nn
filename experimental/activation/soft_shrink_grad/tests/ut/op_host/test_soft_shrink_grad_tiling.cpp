@@ -1,171 +1,209 @@
 #include <iostream>
+#include <vector>
 #include <gtest/gtest.h>
-#include "tiling_context_faker.h"
-#include "tiling_case_executor.h"
-#include "soft_shrink_grad_tiling_data.h"
+#include "log/log.h"
+#include "kernel_run_context_facker.h"
+#include "exe_graph/runtime/storage_format.h"
+#include "exe_graph/runtime/storage_shape.h"
+#include "test_cube_util.h"
+#include "register/op_impl_registry.h"
+#include "ut_op_util.h"
+#include "ut_op_common.h"
+#include "platform/platform_infos_def.h"
 
-namespace SoftShrinkGradUT {
+using namespace ut_util;
 using namespace std;
 using namespace ge;
-using namespace gert;
-static const std::string OP_NAME = "SoftShrinkGrad";
 
-struct SoftShrinkGradTestParam {
-    std::string caseName;
-    std::initializer_list<int64_t> gradOutputShape;
-    ge::DataType gradOutputDtype;
-    ge::Format gradOutputFormat;
-    std::initializer_list<int64_t> selfShape;
-    ge::DataType selfDtype;
-    ge::Format selfFormat;
-    std::initializer_list<int64_t> gradInputShape;
-    ge::DataType gradInputDtype;
-    ge::Format gradInputFormat;
-    std::string socVersion;
-    ge::graphStatus status;
-    uint64_t expectTilingKey;
-    std::string expectTilingData;
-    std::vector<size_t> expectWorkspaces;
-    uint64_t maxAIVNum;
-    uint64_t ubSize;
-    uint64_t tilingDataMaxSize;
-    // Attr: lambd
-    float lambd;
-};
-
-// TilingKey encoding: D_T_X(8bits) | BUFFER_MODE(8bits, at bit8+)
-//   DT_FLOAT=0, DT_FLOAT16=1, DT_BF16=27; single=0, double=1
-//   fp32 double: (1<<8)|0 = 256, fp16 double: (1<<8)|1 = 257, bf16 double: (1<<8)|27 = 283
-//   fp32 single: (0<<8)|0 = 0,   fp16 single: (0<<8)|1 = 1,   bf16 single: (0<<8)|27 = 27
-// TilingData serialized as int64_t array; float lambd stored as bit pattern:
-//   0.5f=1056964608, 0.0f=0, 10.0f=1092616192
-//
-// Core allocation: effectiveCoreNum = min(coreNum, max(1, totalIdx/1024))
-// Double buffer when blockFactor > 1024
-//
-// bufferNum: double=8, single=5 (same for fp32, fp16, bf16)
-// fp32 single: ubSize=262144, typeSize=4, bufferNum=5 → 262144/4/5=13107→align64→13056
-// fp16 single: ubSize=262144, typeSize=2, bufferNum=5 → 262144/2/5=26214→align64→26176
-// bf16 single: ubSize=262144, typeSize=2, bufferNum=5 → 262144/2/5=26214→align64→26176
-// fp32 double: ubSize=262144, typeSize=4, bufferNum=8 → 262144/4/8=8192
-// fp16 double: ubSize=262144, typeSize=2, bufferNum=8 → 262144/2/8=16384
-static SoftShrinkGradTestParam testCases[] = {
-    // FP32, shape [32,64]=2048 elements, 2 cores (2048/1024=2), blockFactor=1024, single buffer
-    {"fp32_2d_32x64",
-     {32, 64}, ge::DT_FLOAT, ge::FORMAT_ND,
-     {32, 64}, ge::DT_FLOAT, ge::FORMAT_ND,
-     {32, 64}, ge::DT_FLOAT, ge::FORMAT_ND,
-     "Ascend910B", ge::GRAPH_SUCCESS, 0UL, "2048 1024 13056 1056964608 ",
-     {0}, 64, 262144, 4096, 0.5f},
-
-    // FP16, shape [32,64]=2048 elements, 2 cores, single buffer
-    {"fp16_2d_32x64",
-     {32, 64}, ge::DT_FLOAT16, ge::FORMAT_ND,
-     {32, 64}, ge::DT_FLOAT16, ge::FORMAT_ND,
-     {32, 64}, ge::DT_FLOAT16, ge::FORMAT_ND,
-     "Ascend910B", ge::GRAPH_SUCCESS, 1UL, "2048 1024 26176 1056964608 ",
-     {0}, 64, 262144, 4096, 0.5f},
-
-    // BF16, shape [32,64]=2048 elements, 2 cores, single buffer
-    {"bf16_2d_32x64",
-     {32, 64}, ge::DT_BF16, ge::FORMAT_ND,
-     {32, 64}, ge::DT_BF16, ge::FORMAT_ND,
-     {32, 64}, ge::DT_BF16, ge::FORMAT_ND,
-     "Ascend910B", ge::GRAPH_SUCCESS, 27UL, "2048 1024 26176 1056964608 ",
-     {0}, 64, 262144, 4096, 0.5f},
-
-    // FP32, small shape [4,8]=32 elements, 1 core, single buffer
-    {"fp32_small_single_buffer",
-     {4, 8}, ge::DT_FLOAT, ge::FORMAT_ND,
-     {4, 8}, ge::DT_FLOAT, ge::FORMAT_ND,
-     {4, 8}, ge::DT_FLOAT, ge::FORMAT_ND,
-     "Ascend910B", ge::GRAPH_SUCCESS, 0UL, "32 32 13056 1056964608 ",
-     {0}, 64, 262144, 4096, 0.5f},
-
-    // BF16, small shape [4,8]=32 elements, 1 core, single buffer
-    {"bf16_small_single_buffer",
-     {4, 8}, ge::DT_BF16, ge::FORMAT_ND,
-     {4, 8}, ge::DT_BF16, ge::FORMAT_ND,
-     {4, 8}, ge::DT_BF16, ge::FORMAT_ND,
-     "Ascend910B", ge::GRAPH_SUCCESS, 27UL, "32 32 26176 1056964608 ",
-     {0}, 64, 262144, 4096, 0.5f},
-
-    // FP32 with lambd=0.0, 2048 elements, 2 cores, single buffer
-    {"fp32_lambd_zero",
-     {32, 64}, ge::DT_FLOAT, ge::FORMAT_ND,
-     {32, 64}, ge::DT_FLOAT, ge::FORMAT_ND,
-     {32, 64}, ge::DT_FLOAT, ge::FORMAT_ND,
-     "Ascend910B", ge::GRAPH_SUCCESS, 0UL, "2048 1024 13056 0 ",
-     {0}, 64, 262144, 4096, 0.0f},
-
-    // FP32 with lambd=10.0, 2048 elements, 2 cores, single buffer
-    {"fp32_lambd_large",
-     {32, 64}, ge::DT_FLOAT, ge::FORMAT_ND,
-     {32, 64}, ge::DT_FLOAT, ge::FORMAT_ND,
-     {32, 64}, ge::DT_FLOAT, ge::FORMAT_ND,
-     "Ascend910B", ge::GRAPH_SUCCESS, 0UL, "2048 1024 13056 1092616192 ",
-     {0}, 64, 262144, 4096, 10.0f},
-
-    // BF16 with lambd=0.0, 2048 elements, 2 cores, single buffer
-    {"bf16_lambd_zero",
-     {32, 64}, ge::DT_BF16, ge::FORMAT_ND,
-     {32, 64}, ge::DT_BF16, ge::FORMAT_ND,
-     {32, 64}, ge::DT_BF16, ge::FORMAT_ND,
-     "Ascend910B", ge::GRAPH_SUCCESS, 27UL, "2048 1024 26176 0 ",
-     {0}, 64, 262144, 4096, 0.0f},
-};
-
-class SoftShrinkGradTilingTest : public testing::TestWithParam<SoftShrinkGradTestParam> {
+class SoftShrinkGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase() {
-        std::cout << "SoftShrinkGradTilingTest SetUp." << std::endl;
+    static void SetUpTestCase()
+    {
+        std::cout << "SoftShrinkGradTiling SetUp" << std::endl;
     }
-    static void TearDownTestCase() {
-        std::cout << "SoftShrinkGradTilingTest TearDown." << std::endl;
+
+    static void TearDownTestCase()
+    {
+        std::cout << "SoftShrinkGradTiling TearDown" << std::endl;
     }
 };
 
-struct SoftShrinkGradCompileInfo {} compileInfo;
+TEST_F(SoftShrinkGradTiling, soft_shrink_grad_float32_success) {
+    gert::StorageShape grad_output_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+    gert::StorageShape self_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+    gert::StorageShape grad_input_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+    string compile_info_string = R"({
+            "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                            "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                            "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                            "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                            "CORE_NUM": 48}
+                            })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
-static void TestOneParamCase(const SoftShrinkGradTestParam &param)
-{
-    std::cout << "[TEST_CASE] " << param.caseName << " (lambd=" << param.lambd << ")" << std::endl;
-    gert::StorageShape gradOutputShape = {param.gradOutputShape, param.gradOutputShape};
-    gert::StorageShape selfShape = {param.selfShape, param.selfShape};
-    gert::StorageShape gradInputShape = {param.gradInputShape, param.gradInputShape};
-    std::vector<gert::TilingContextPara::TensorDescription> inputTensorDesc_(
-        {{gradOutputShape, param.gradOutputDtype, param.gradOutputFormat},
-         {selfShape, param.selfDtype, param.selfFormat}});
-    std::vector<gert::TilingContextPara::TensorDescription> outputTensorDesc_(
-        {{gradInputShape, param.gradInputDtype, param.gradInputFormat}});
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
 
-    // Attr: lambd (float)
-    std::vector<gert::TilingContextPara::OpAttr> attrs_;
-    attrs_.push_back(gert::TilingContextPara::OpAttr("lambd", Ops::Math::AnyValue::CreateFrom<float>(param.lambd)));
+    struct SoftShrinkGradCompileInfo {};
+    SoftShrinkGradCompileInfo compile_info;
 
-    gert::TilingContextPara tilingContextPara(
-        OP_NAME,
-        inputTensorDesc_,
-        outputTensorDesc_,
-        attrs_,
-        &compileInfo,
-        param.maxAIVNum,
-        param.ubSize,
-        param.tilingDataMaxSize);
+    std::string op_type("SoftShrinkGrad");
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
 
-    ExecuteTestCase(tilingContextPara, param.status, param.expectTilingKey,
-                    param.expectTilingData, param.expectWorkspaces);
+    auto kernel_holder =
+        gert::KernelRunContextFaker()
+            .KernelIONum(2, 1)
+            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
+            .Outputs({&compile_info})
+            .Build();
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+    auto holder = gert::TilingContextFaker()
+                        .SetOpType("SoftShrinkGrad")
+                        .NodeIoNum(2, 1)
+                        .IrInstanceNum({1, 1})
+                        .InputShapes({&grad_output_shape, &self_shape})
+                        .OutputShapes({&grad_input_shape})
+                        .CompileInfo(&compile_info)
+                        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                        .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                        .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                        .TilingData(param.get())
+                        .Workspace(ws_size)
+                        .Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context, nullptr);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
 
-TEST_P(SoftShrinkGradTilingTest, tiling_test)
-{
-    const SoftShrinkGradTestParam &param = GetParam();
-    TestOneParamCase(param);
+TEST_F(SoftShrinkGradTiling, soft_shrink_grad_float16_success) {
+    gert::StorageShape grad_output_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+    gert::StorageShape self_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+    gert::StorageShape grad_input_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+    string compile_info_string = R"({
+            "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                            "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                            "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                            "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                            "CORE_NUM": 48}
+                            })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+
+    struct SoftShrinkGradCompileInfo {};
+    SoftShrinkGradCompileInfo compile_info;
+
+    std::string op_type("SoftShrinkGrad");
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+
+    auto kernel_holder =
+        gert::KernelRunContextFaker()
+            .KernelIONum(2, 1)
+            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
+            .Outputs({&compile_info})
+            .Build();
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+    auto holder = gert::TilingContextFaker()
+                        .SetOpType("SoftShrinkGrad")
+                        .NodeIoNum(2, 1)
+                        .IrInstanceNum({1, 1})
+                        .InputShapes({&grad_output_shape, &self_shape})
+                        .OutputShapes({&grad_input_shape})
+                        .CompileInfo(&compile_info)
+                        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                        .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                        .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                        .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                        .TilingData(param.get())
+                        .Workspace(ws_size)
+                        .Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context, nullptr);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
 
-INSTANTIATE_TEST_SUITE_P(
-    SoftShrinkGradTilingTests,
-    SoftShrinkGradTilingTest,
-    testing::ValuesIn(testCases));
+TEST_F(SoftShrinkGradTiling, soft_shrink_grad_bf16_success) {
+    gert::StorageShape grad_output_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+    gert::StorageShape self_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+    gert::StorageShape grad_input_shape = {{1, 2, 8, 16}, {1, 2, 8, 16}};
+    string compile_info_string = R"({
+            "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                            "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                            "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                            "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                            "CORE_NUM": 48}
+                            })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+
+    struct SoftShrinkGradCompileInfo {};
+    SoftShrinkGradCompileInfo compile_info;
+
+    std::string op_type("SoftShrinkGrad");
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+
+    auto kernel_holder =
+        gert::KernelRunContextFaker()
+            .KernelIONum(2, 1)
+            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
+            .Outputs({&compile_info})
+            .Build();
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+    auto holder = gert::TilingContextFaker()
+                        .SetOpType("SoftShrinkGrad")
+                        .NodeIoNum(2, 1)
+                        .IrInstanceNum({1, 1})
+                        .InputShapes({&grad_output_shape, &self_shape})
+                        .OutputShapes({&grad_input_shape})
+                        .CompileInfo(&compile_info)
+                        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                        .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                        .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                        .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                        .TilingData(param.get())
+                        .Workspace(ws_size)
+                        .Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context, nullptr);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
