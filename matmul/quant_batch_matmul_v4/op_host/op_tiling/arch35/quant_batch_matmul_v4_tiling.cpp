@@ -31,7 +31,7 @@
 #include "matmul/common/op_host/math_util.h"
 #include "platform/platform_infos_def.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
-#include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_data.h"
+#include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_data_apt.h"
 
 using AscendC::BLOCK_CUBE;
 using namespace Ops::NN;
@@ -48,7 +48,9 @@ inline bool IsNotEmptyShape(const gert::StorageShape* storageShape)
 
 inline bool IsFormatNZ(ge::Format format)
 {
-    return format == ge::FORMAT_FRACTAL_NZ || format == ge::FORMAT_FRACTAL_NZ_C0_4;
+    return format == ge::FORMAT_FRACTAL_NZ || 
+           format == ge::FORMAT_FRACTAL_NZ_C0_4 ||
+           format == ge::FORMAT_FRACTAL_NZ_C0_32;
 
 }
 
