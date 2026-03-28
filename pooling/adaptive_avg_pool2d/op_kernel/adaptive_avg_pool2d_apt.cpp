@@ -13,8 +13,8 @@
  * \brief
  */
 
-#include "arch35/adaptive_avg_pool2d_simt.h"
 #include "arch35/adaptive_avg_pool2d_big_kernel.h"
+#include "arch35/adaptive_avg_pool2d_simt.h"
 #include "arch35/adaptive_avg_pool2d_struct.h"
 
 using namespace AdaptiveAvgPool2dOp;
