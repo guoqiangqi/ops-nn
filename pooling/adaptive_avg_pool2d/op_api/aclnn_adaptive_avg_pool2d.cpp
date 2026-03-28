@@ -402,7 +402,8 @@ aclnnStatus aclnnAdaptiveAvgPool2dGetWorkspaceSize(
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
-
+    
+    ret = DoFusionAdapativeAvgPool2D(self, outputSize, out, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 固定写法，获取计算过程中需要使用的workspace大小
