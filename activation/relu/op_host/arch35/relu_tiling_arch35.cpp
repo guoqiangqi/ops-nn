@@ -60,8 +60,8 @@ ge::graphStatus ReluTiling::RunTiling()
         res = elewiseBaseTiling.DoTiling<GraphRelu<half, half>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_FLOAT) {
         res = elewiseBaseTiling.DoTiling<GraphRelu<float, float>::OpDag>(*tiling);
-    } else if (this->outputDtype == ge::DT_BF16) {
-        res = elewiseBaseTiling.DoTiling<GraphRelu<half, float>::OpDag>(*tiling);
+    //} else if (this->outputDtype == ge::DT_BF16) {
+    //    res = elewiseBaseTiling.DoTiling<GraphRelu<half, float>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_INT8) {
         res = elewiseBaseTiling.DoTiling<GraphRelu<int8_t, half>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_INT32) {

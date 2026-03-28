@@ -30,10 +30,10 @@ extern "C" __global__ __aicore__ void relu(GM_ADDR x, GM_ADDR y, GM_ADDR workspa
         ElementwiseSch16B<0UL, GraphRelu<half, half>::OpDag> sch(tilingData);
         sch.Init(x, y);
         sch.Process();
-    } else if (TILING_KEY_IS(102UL)) {
-        ElementwiseSch16B<0UL, GraphRelu<bfloat16_t, float>::OpDag> sch(tilingData);
-        sch.Init(x, y);
-        sch.Process();
+    //} else if (TILING_KEY_IS(102UL)) {
+    //    ElementwiseSch16B<0UL, GraphRelu<bfloat16_t, float>::OpDag> sch(tilingData);
+    //    sch.Init(x, y);
+    //    sch.Process();
     } else if (TILING_KEY_IS(103UL)) {
         ElementwiseSch16B<0UL, GraphRelu<float, float>::OpDag> sch(tilingData);
         sch.Init(x, y);
