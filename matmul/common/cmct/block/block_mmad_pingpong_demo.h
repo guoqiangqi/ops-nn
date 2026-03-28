@@ -285,8 +285,10 @@ public:
         }
 
         // 数据搬出到GM
+        AscendC::Te::FixpipeParams fixpParams;
+        fixpParams.unitFlag = enableL0cPingPong_ ? 0 : FINAL_ACCUMULATION;
         auto copyL0C2GM = AscendC::Te::MakeCopy(AscendC::Te::CopyL0C2GM{});
-        AscendC::Te::Copy(copyL0C2GM, gmC, tensorL0C);
+        AscendC::Te::Copy(copyL0C2GM, gmC, tensorL0C, fixpParams);
 
         if (enableL0cPingPong_) {
             AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cPingPong_ & 0x1);
