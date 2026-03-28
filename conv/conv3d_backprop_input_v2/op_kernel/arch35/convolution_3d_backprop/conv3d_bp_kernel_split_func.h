@@ -397,7 +397,7 @@ struct IterateAllForKernelSplit {
             if (unlikely(self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1 && self->ctx.rearrangeHIndex_ != 0)) {
                 continue;
             }
-            if ASCEND_IS_AIC_SCALAR {   
+            if ASCEND_IS_AIC_SCALAR {
                 if (self->ctx.rearrangeWIndex_ == 0) {
                     CrossCoreCWaitVForKS<Intf>(self);
                 }
