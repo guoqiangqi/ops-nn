@@ -37,7 +37,7 @@ Sig组将指派Committer对您提交的Issue进行评审并反馈修改意见。
 
 生态最简算子交付件如下：
 
-```
+```bash
 ${op_class}                                          # 算子分类
 ├── ${op_name}                                       # 算子名
 │   ├── ${op_name}.cpp                               # 算子Kernel实现文件
@@ -46,6 +46,7 @@ ${op_class}                                          # 算子分类
 │   ├── CMakeLists.txt                               # 算子编译配置文件
 │   ├── README.md                                    # 算子README文档
 ```
+
 PR上库要求：
 
 - 代码交付件：需提供算子Kernel实现、算子测试文件，开发过程参考[fast_kernel_launch_example](examples/fast_kernel_launch_example/README.md)。
@@ -106,7 +107,7 @@ Committer检视通过后，标注 `/lgtm`标签。Maintainer将在1天内进行�
 
 项目标准算子交付件如下：
 
-```
+```bash
 ${op_class}                                          # 算子分类
 ├── ${op_name}                                       # 算子名
 │   ├── op_host                                      # 算子定义、Tiling相关实现

@@ -13,7 +13,6 @@
 |  <term>Kirin X90 处理器系列产品</term> | √ |
 |  <term>Kirin 9030 处理器系列产品</term> | √ |
 
-
 ## 功能说明
 
 - 算子功能：
@@ -120,6 +119,7 @@
   - 所有输入、输出的数据类型不支持BFLOAT16。
   - normalized_shape的数据类型不支持INT64。
   - mean和rstd的数据类型不支持FLOAT16、BFLOAT16。
+
 ## 约束说明
 
 无
