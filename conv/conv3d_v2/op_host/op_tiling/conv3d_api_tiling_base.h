@@ -171,8 +171,8 @@ public:
     void SetSingleWeightShape(int64_t singleCi, int64_t singleKd, int64_t singleKh, int64_t singleKw);
     void SetSingleOutputShape(int64_t singleCo, int64_t singleDo, int64_t singleM);
     void SetSingleOutputShape(int64_t singleCo, int64_t singleDo, int64_t singleHo, int64_t singleWo);
-    void SetSingleOutputShapeOpt(int64_t singleCo, int64_t singleDo, int64_t singleM);
-    void SetSingleOutputShapeOpt(int64_t singleCo, int64_t singleDo, int64_t singleHo, int64_t singleWo);
+    void SetSingleOutputShapeOpt(int64_t singleCo, int64_t singleDo, int64_t singleM, int64_t singleCoreGroupOpt);
+    void SetSingleOutputShapeOpt(int64_t singleCo, int64_t singleDo, int64_t singleHo, int64_t singleWo, int64_t singleCoreGroupOpt);
     void SetOutputOrder(int8_t outputOrder);
     void SetWeightType(TPosition pos, ConvFormat format, ConvDtype dtype);
     void SetFmapType(TPosition pos, ConvFormat format, ConvDtype dtype);
