@@ -35,7 +35,7 @@ constexpr int32_t BASE = 999;
 const static std::map<NpuArch, std::vector<int32_t>> MatMulV3PrioritiesMap = {
     {NpuArch::DAV_3510,
      {strategy::MATMUL_INPUT_K_EQUAL_ZERO, strategy::TO_MUL, strategy::BASIC_STREAM_K, strategy::BASIC_ASWT}},
-    {NpuArch::DAV_RESV, {strategy::BASIC_ASWT}, // supportMmadS8S4平台
+    {NpuArch::DAV_RESV, {strategy::BASIC_ASWT}}, // supportMmadS8S4平台
 };
 
 inline std::vector<int32_t> GetMatMulV3Priorities(NpuArch npuArch)
