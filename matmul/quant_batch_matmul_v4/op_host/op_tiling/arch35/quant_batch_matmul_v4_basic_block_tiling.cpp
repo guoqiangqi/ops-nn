@@ -383,7 +383,7 @@ bool QuantBatchMatmulV4BasicBlockTiling::CheckL1TilingInvalid(int64_t stepKa, in
     }
     if (weightNzFlag_) {
         int64_t kBl1Size =
-            min(CeilAlign(basicBlockParam_.singleK, 64), basicBlockParam_.l1Param.stepKb * basicBlockParam_.basicBlock.baseK);
+            min(CeilAlign(basicBlockParam_.singleK, MX_K_ALIGN_SIZE), basicBlockParam_.l1Param.stepKb * basicBlockParam_.basicBlock.baseK);
         int64_t nBl1Size =
             min(basicBlockParam_.singleN, basicBlockParam_.l1Param.stepN * basicBlockParam_.basicBlock.baseN);
         invalidFlag =
