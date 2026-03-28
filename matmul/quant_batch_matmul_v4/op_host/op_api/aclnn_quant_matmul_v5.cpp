@@ -31,6 +31,8 @@
 using namespace op;
 using Ops::NN::SwapLastTwoDimValue;
 using Ops::NN::IsTransposeLastTwoDims;
+using Ops::Base::CeilDiv;
+
 namespace {
 static const size_t MAX_SCALE_DIM = 2;
 static const size_t MIN_SCALE_DIM = 1;
@@ -493,12 +495,12 @@ static inline bool CheckScaleX1Shape(const TupleQuant& quantTensors, int64_t x1M
     } else if (IsMicroScaling(x1Scale, x2Scale)) {
         // MX_SCALE_LAST_DIM_SIZE: x1Scale (m, k / GroupSize / MX_SCALE_LAST_DIM_SIZE, MX_SCALE_LAST_DIM_SIZE)
         if (x1Scale->GetViewShape().GetDim(0) != x1MDim ||
-            x1Scale->GetViewShape().GetDim(1) != (groupDim / MX_SCALE_LAST_DIM_SIZE) ||
+            x1Scale->GetViewShape().GetDim(1) != CeilDiv(groupDim, MX_SCALE_LAST_DIM_SIZE) ||
             x1Scale->GetViewShape().GetDim(2) != MX_SCALE_LAST_DIM_SIZE) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID,
                 "The x1Scale shape must be [%ld, %ld, %zu] for MxA8W4, which are [%ld, %ld, %ld]", x1MDim,
-                (groupDim / MX_SCALE_LAST_DIM_SIZE), MX_SCALE_LAST_DIM_SIZE, x1Scale->GetViewShape().GetDim(0),
+                CeilDiv(groupDim, MX_SCALE_LAST_DIM_SIZE), MX_SCALE_LAST_DIM_SIZE, x1Scale->GetViewShape().GetDim(0),
                 x1Scale->GetViewShape().GetDim(1), x1Scale->GetViewShape().GetDim(2));
             return false;
         }
@@ -530,11 +532,11 @@ static inline bool CheckScaleX2Shape(const TupleQuant& quantTensors, int64_t x2N
         }
     } else if (IsMicroScaling(x1Scale, x2Scale)) {
         // MX_SCALE_LAST_DIM_SIZE:x2Scale Shape: (n, groupDim / MX_SCALE_LAST_DIM_SIZE, MX_SCALE_LAST_DIM_SIZE)
-        if (x2ScaleNDim != x2NDim || x2ScaleGroupDim != groupDim / MX_SCALE_LAST_DIM_SIZE ||
+        if (x2ScaleNDim != x2NDim || x2ScaleGroupDim != CeilDiv(groupDim, MX_SCALE_LAST_DIM_SIZE) ||
             x2Scale->GetViewShape().GetDim(2) != MX_SCALE_LAST_DIM_SIZE) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                     "The x2scale shape must be [%ld, %ld, %zu], which are [%ld, %ld, %ld]", x2NDim,
-                    groupDim / MX_SCALE_LAST_DIM_SIZE, MX_SCALE_LAST_DIM_SIZE, x2ScaleNDim, x2ScaleGroupDim,
+                    CeilDiv(groupDim, MX_SCALE_LAST_DIM_SIZE), MX_SCALE_LAST_DIM_SIZE, x2ScaleNDim, x2ScaleGroupDim,
                     x2Scale->GetViewShape().GetDim(2));
             return false;
         }
