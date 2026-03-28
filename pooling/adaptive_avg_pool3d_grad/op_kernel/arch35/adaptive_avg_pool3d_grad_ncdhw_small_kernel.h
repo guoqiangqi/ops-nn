@@ -348,18 +348,13 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CopyIn()
 {
     LocalTensor<T> gradInputLocal = inputQue_.AllocTensor<T>();
     Duplicate(gradInputLocal, (T)0, inputQueBufferSize_ / sizeof(T));
-    //当前tile的起始偏移
     const int64_t gradInputGmOffset =
         highAxisGradInputOffset_ + dAxisGradInputOffset_ + hAxisGradInputOffset_ + wAxisGradInputOffset_;
 
     DataCopyExtParams paramsIn = {
-        //blockCount
         static_cast<uint16_t>(hGradInputActual_),
-        //blockLen
         static_cast<uint32_t>(wGradInputActual_ * sizeof(T)),
-        //srcStride
         static_cast<uint32_t>((wGradInput_ - wGradInputActual_) * sizeof(T)),
-        //dstStride
         static_cast<uint32_t>(0),
         static_cast<uint32_t>(0)
     };
@@ -392,7 +387,6 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Transpos
     transDataParams.srcHighHalf = false;
 
     const uint32_t transPoseAlign = BLOCK_SIZE / sizeof(T); 
-    //列长度为16
     if (colNum == transPoseAlign) { 
         transDataParams.repeatTimes = rowNum / TRANS_ADDR_LEN;
         transDataParams.dstRepStride = TRANS_ADDR_LEN * sizeof(T) / BLOCK_SIZE;
@@ -424,7 +418,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Transpos
         }
     }
 }
-//魔鬼数字
+
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransposeB32(
     LocalTensor<T> dst, LocalTensor<T> src, uint32_t rowNum, uint32_t colNum)
@@ -655,7 +649,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Accumula
         processed += curCount;
     }
 }
-//采用vector一次性取多值 --
+
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute()
 {
@@ -672,13 +666,13 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Compute(
             dStLeftCornerIdx_ + sdLocal, dOutput_, dGradInput_,
             dAxisIndex_, dOutputInner_, dOutputActual_,
             stD, edD, coverD);
-        //快速判断当前y_grad点在 x_grad 的当前tile内有没有作出贡献
+
         if (edD <= stD) {
             continue;
         }
 
         const int64_t dBase = sdLocal * hGradInputActual_ * wGradInputAligned_;
-        //对于每一个y_grad，计算它会回传到当前x_grad中的哪些位置
+
         for (int64_t shLocal = 0; shLocal < hGradInputActual_; ++shLocal) {
             int64_t stH = 0;
             int64_t edH = 0;

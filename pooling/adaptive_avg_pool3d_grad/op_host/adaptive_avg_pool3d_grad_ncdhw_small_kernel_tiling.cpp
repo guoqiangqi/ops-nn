@@ -23,12 +23,18 @@ using namespace AdaptiveAvgPool3dGradOp;
 
 constexpr uint64_t TRANS_ADDR_LEN = 16;
 constexpr uint64_t BUFFER_NUM = 2;
+constexpr uint64_t KERNEL_SIZE_MAX = 256;
+constexpr uint64_t HIGH_THRESHOLD = 128;
+constexpr uint64_t WINSIZE_THRESHOLD = 16;
+constexpr uint64_t INPUTW_FLOAT_THRESHOLD = 8;
+constexpr uint64_t INPUTW_BFLOAT_THRESHOLD = 16;
+constexpr uint64_t LIMIT = 1;
 
 //保证 nextInner 一定严格变小，避免 while 卡死。
 static inline int64_t ShrinkInnerStrict(int64_t total, int64_t curInner)
 {
-    if (curInner <= 1) {
-        return 1;
+    if (curInner <= LIMIT) {
+        return LIMIT;
     }
 
     const int64_t curOuter = Ops::Base::CeilDiv(total, curInner);
@@ -39,7 +45,7 @@ static inline int64_t ShrinkInnerStrict(int64_t total, int64_t curInner)
         nextInner = curInner - 1;
     }
 
-    return std::max<int64_t>(static_cast<int64_t>(1), nextInner);
+    return std::max<int64_t>(static_cast<int64_t>(LIMIT), nextInner);
 }
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::InitializationVars()
@@ -132,15 +138,15 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
     kernelH = Ops::Base::CeilDiv(gradOutputH, gradInputH);
     kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
     //魔鬼数字
-    if (kernelD * kernelH * kernelW >= 256 || baseData.inputNCSize < 128  || gradInputW * gradInputH * gradInputD < 16) {
+    if (kernelD * kernelH * kernelW >= KERNEL_SIZE_MAX || baseData.inputNCSize < HIGH_THRESHOLD  || gradInputW * gradInputH * gradInputD < WINSIZE_THRESHOLD) {
         return false;
     }
     if(inputData.inputDtype == ge::DT_FLOAT) {
-        if(gradInputW < 8) {
+        if(gradInputW < INPUTW_FLOAT_THRESHOLD) {
             return false;
         }
     } else {
-        if(gradInputW < 16) {
+        if(gradInputW < INPUTW_BFLOAT_THRESHOLD) {
             return false;
         }
     }
@@ -221,15 +227,15 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::SplitAlignDHW()
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::DynamicAdjustmentDWH()
 {
-    if (splitData.dOutputInner > 1) {
+    if (splitData.dOutputInner > LIMIT) {
         splitData.dOutputInner = ShrinkInnerStrict(gradOutputD, splitData.dOutputInner);
         return;
     }
-    if (splitData.hOutputInner > 1) {
+    if (splitData.hOutputInner > LIMIT) {
         splitData.hOutputInner = ShrinkInnerStrict(gradOutputH, splitData.hOutputInner);
         return;
     }
-    if (splitData.wOutputInner > 1) {
+    if (splitData.wOutputInner > LIMIT) {
         splitData.wOutputInner = ShrinkInnerStrict(gradOutputW, splitData.wOutputInner);
         return;
     }
