@@ -19,28 +19,12 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnUniqueGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnUnique”接口执行计算。
 
-```cpp
-aclnnStatus aclnnUniqueGetWorkspaceSize(
-  const aclTensor* self, 
-  bool             sorted, 
-  bool             returnInverse, 
-  aclTensor*       valueOut, 
-  aclTensor*       inverseOut, 
-  uint64_t*        workspaceSize, 
-  aclOpExecutor**  executor)
-```
-
-```cpp
-aclnnStatus aclnnUnique(
-  void*          workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor* executor, 
-  aclrtStream    stream)
-```
+- `aclnnStatus aclnnUniqueGetWorkspaceSize(const aclTensor* self, bool sorted, bool returnInverse, aclTensor* valueOut, aclTensor* inverseOut, uint64_t* workspaceSize, aclOpExecutor** executor)`
+- `aclnnStatus aclnnUnique(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
 
 ## aclnnUniqueGetWorkspaceSize
 
-* **参数说明**
+* **参数说明**：
   - self（aclTensor*，计算输入）：Device侧的aclTensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，维度不大于8。
     - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BOOL、FLOAT、FLOAT16、DOUBLE、UINT8、INT8、UINT16、INT16、INT32、UINT32、UINT64、INT64、BFLOAT16。
   
