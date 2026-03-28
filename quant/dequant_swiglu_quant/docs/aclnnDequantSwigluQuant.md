@@ -106,6 +106,7 @@ aclnnStatus aclnnDequantSwigluQuant(
       <td>ND</td>
       <td>1或2</td>
       <td>x</td>
+     </tr>
     <tr>
       <td>activationScaleOptional（aclTensor*）</td>
       <td>输入</td>
