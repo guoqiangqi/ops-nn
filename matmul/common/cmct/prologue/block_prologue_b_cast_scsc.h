@@ -144,7 +144,7 @@ public:
         if (likely(l1BufNum_ == QUADRUPLE_BUFFER)) {
             if constexpr (weightNz) {
                 vecWeightInLen_ = (l1BufNum_ * nUbSize_ * kUbSize_) >> INT4_DTYPE_PARAM;
-                vecWeightOutLen_ = l1BufNum_ * CeilAlign(nUbSize_, BLOCK_CUBE) * CeilAlign(kUbSize_, K_ALIGN_SIZE);
+                vecWeightOutLen_ = l1BufNum_ * CeilAlign(nUbSize_, BLOCK_CUBE) * CeilAlign(kUbSize_, static_cast<int32_t>(K_ALIGN_SIZE));
             } else {
                 vecWeightInLen_ = (l1BufNum_ * (nUbSize_ * CeilAlign(kUbSize_, OFFSET_64))) >> INT4_DTYPE_PARAM;
                 vecWeightOutLen_ = l1BufNum_ * (CeilAlign(nUbSize_, BLOCK_CUBE) + 1) *
@@ -153,7 +153,7 @@ public:
         } else {
             if constexpr (weightNz) {
                 vecWeightInLen_ = (nUbSize_ * kUbSize_) >> INT4_DTYPE_PARAM;
-                vecWeightOutLen_ = CeilAlign(nUbSize_, BLOCK_CUBE) * CeilAlign(kUbSize_, K_ALIGN_SIZE);
+                vecWeightOutLen_ = CeilAlign(nUbSize_, BLOCK_CUBE) * CeilAlign(kUbSize_, static_cast<int32_t>(K_ALIGN_SIZE));
             } else {
                 vecBufNum_ = Min(l1BufNum_, DOUBLE_BUFFER);
                 vecWeightInLen_ = (vecBufNum_ * (nUbSize_ * CeilAlign(kUbSize_, OFFSET_64))) >> INT4_DTYPE_PARAM;
@@ -522,7 +522,7 @@ private:
                 MicroAPI::MaskReg MaskRegB8Tail0 = MicroAPI::UpdateMask<uint8_t>(maskWeight0Tmp);
                 MicroAPI::MaskReg MaskRegB8Tail1 = MicroAPI::UpdateMask<uint8_t>(maskWeight1Tmp);
                 MicroAPI::AddrReg aregWeightB8 =
-                    MicroAPI::CreateAddrReg<uint8_t>(outIdx, CeilAlign(kUbLen_, 64U) >> 1, repeatIdx, VEC_MAX_ELEM_B8);
+                    MicroAPI::CreateAddrReg<uint8_t>(outIdx, CeilAlign(kUbLen_, static_cast<int32_t>(K_ALIGN_SIZE)) >> 1, repeatIdx, VEC_MAX_ELEM_B8);
                 MicroAPI::LoadAlign(wLoad0, (__ubuf__ uint8_t*&)wParams.weightInUbBaseAddr, aregWeightB8);
                 // 提取E/M
                 MicroAPI::ShiftRight(wShr, wLoad0, wdup0, preg); // vr1
