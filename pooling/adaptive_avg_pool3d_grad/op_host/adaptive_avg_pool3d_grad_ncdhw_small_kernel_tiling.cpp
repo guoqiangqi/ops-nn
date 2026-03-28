@@ -23,6 +23,11 @@ using namespace AdaptiveAvgPool3dGradOp;
 
 constexpr uint64_t TRANS_ADDR_LEN = 16;
 constexpr uint64_t BUFFER_NUM = 1;
+constexpr uint64_t KERNEL_SIZE_MAX = 256;
+constexpr uint64_t HIGH_THRESHOLD = 128;
+constexpr uint64_t WINSIZE_THRESHOLD = 16;
+constexpr uint64_t INPUTW_FLOAT_THRESHOLD = 8;
+constexpr uint64_t INPUTW_BFLOAT_THRESHOLD = 16;
 
 // 保持原有“outer + 1 反推 inner”的思路，但保证 nextInner 一定严格变小，避免 while 卡死。
 static inline int64_t ShrinkInnerStrict(int64_t total, int64_t curInner)
@@ -126,30 +131,41 @@ void AdaptiveAvgPool3dGradTilingBigKernel::DoBufferCalculate()
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsCapable()
 {
-    // InitializationVars();
-    // if (inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
-    //     return false;
-    // }
+    InitializationVars();
+    if (inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
+        return false;
+    }
 
-    // kernelD = Ops::Base::CeilDiv(gradOutputD, gradInputD);
-    // kernelH = Ops::Base::CeilDiv(gradOutputH, gradInputH);
-    // kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
+    kernelD = Ops::Base::CeilDiv(gradOutputD, gradInputD);
+    kernelH = Ops::Base::CeilDiv(gradOutputH, gradInputH);
+    kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
 
-    // if (kernelD * kernelH * kernelW >= 256 || baseData.inputNCSize < 128) {
-    //     return false;
-    // }
+    if (kernelD * kernelH * kernelW >= KERNEL_SIZE_MAX ||
+        baseData.inputNCSize < HIGH_THRESHOLD ||
+        gradInputW * gradInputH * gradInputD < WINSIZE_THRESHOLD) {
+        return false;
+    }
 
-    // // capability 判断必须和后续 SearchBestTiling 的搜索空间一致：
-    // // 既然 SplitUnalignDHW 已经允许 D/H/W 都继续 shrink 到 1，
-    // // 那这里的“最小 tile”也必须按真实最小值来判断，而不是把 W 停在 beat。
-    // splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
-    // splitData.dOutputInner = 1;
-    // splitData.hOutputInner = 1;
-    // splitData.wOutputInner = 1;
+    if (inputData.inputDtype == ge::DT_FLOAT) {
+        if (gradInputW < INPUTW_FLOAT_THRESHOLD) {
+            return false;
+        }
+    } else {
+        if (gradInputW < INPUTW_BFLOAT_THRESHOLD) {
+            return false;
+        }
+    }
+    // capability 判断必须和后续 SearchBestTiling 的搜索空间一致：
+    // 既然 SplitUnalignDHW 已经允许 D/H/W 都继续 shrink 到 1，
+    // 那这里的“最小 tile”也必须按真实最小值来判断，而不是把 W 停在 beat。
+    splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
+    splitData.dOutputInner = 1;
+    splitData.hOutputInner = 1;
+    splitData.wOutputInner = 1;
 
-    // DoBufferCalculate();
-    // return splitData.totalBufferSize <= baseData.availableUb;
-    return false;
+    DoBufferCalculate();
+    return splitData.totalBufferSize <= baseData.availableUb;
+
 }
 
 bool AdaptiveAvgPool3dGradTilingBigKernel::IsMeetTargetCoreNum()
