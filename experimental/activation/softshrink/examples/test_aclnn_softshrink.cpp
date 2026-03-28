@@ -68,7 +68,8 @@ int main() {
   aclTensor* outputY = nullptr;
   std::vector<float> inputHostData = {-1.0, -0.3, 0.0, 0.3, 1.0, 2.0};
   std::vector<float> outputHostData(6, 0);
-  float lambd = 0.5f;
+  float lambdValue = 0.5f;
+  aclScalar* lambd = aclCreateScalar(&lambdValue, aclDataType::ACL_FLOAT);
 
   ret = CreateAclTensor(inputHostData, inputShape, &inputDeviceAddr, aclDataType::ACL_FLOAT, &inputX);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -108,6 +109,7 @@ int main() {
   // 6. 释放资源
   aclDestroyTensor(inputX);
   aclDestroyTensor(outputY);
+  aclDestroyScalar(lambd);
   aclrtFree(inputDeviceAddr);
   aclrtFree(outputDeviceAddr);
   if (workspaceSize > 0) {

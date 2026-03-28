@@ -70,7 +70,8 @@ int main() {
   std::vector<float> gradOutputHostData = {1, 1, 1, 1, 1, 1};
   std::vector<float> selfHostData = {-1.0, -0.3, 0.0, 0.3, 1.0, 2.0};
   std::vector<float> gradInputHostData(6, 0);
-  float lambd = 0.5f;
+  float lambdValue = 0.5f;
+  aclScalar* lambd = aclCreateScalar(&lambdValue, aclDataType::ACL_FLOAT);
 
   ret = CreateAclTensor(gradOutputHostData, shape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -115,6 +116,7 @@ int main() {
   aclDestroyTensor(gradOutput);
   aclDestroyTensor(self);
   aclDestroyTensor(gradInput);
+  aclDestroyScalar(lambd);
   aclrtFree(gradOutputDeviceAddr);
   aclrtFree(selfDeviceAddr);
   aclrtFree(gradInputDeviceAddr);
