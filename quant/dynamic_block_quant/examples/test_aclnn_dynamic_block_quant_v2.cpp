@@ -11,7 +11,7 @@
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_dynamic_block_quant.h"
+#include "aclnnop/aclnn_dynamic_block_quant_v2.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
@@ -127,10 +127,10 @@ int main()
 
     const char* roundMode = "rint";
 
-    // 调用aclnnDynamicBlockQuant第一段接口
-    ret = aclnnDynamicBlockQuantGetWorkspaceSize(
-        x, 0, (char*)roundMode, aclDataType::ACL_INT8, 1, 128, y, scale, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicBlockQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
+    // 调用aclnnDynamicBlockQuantV2第一段接口
+    ret = aclnnDynamicBlockQuantV2GetWorkspaceSize(
+        x, 0, (char*)roundMode, aclDataType::ACL_INT8, 1, 128, 0, y, scale, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicBlockQuantV2GetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
 
     // 根据第一段接口计算出的workspaceSize申请device内存
@@ -140,9 +140,9 @@ int main()
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
 
-    // 调用aclnnDynamicBlockQuant第二段接口
-    ret = aclnnDynamicBlockQuant(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicBlockQuant failed. ERROR: %d\n", ret); return ret);
+    // 调用aclnnDynamicBlockQuantV2第二段接口
+    ret = aclnnDynamicBlockQuantV2(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicBlockQuantV2 failed. ERROR: %d\n", ret); return ret);
 
     // 4. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
