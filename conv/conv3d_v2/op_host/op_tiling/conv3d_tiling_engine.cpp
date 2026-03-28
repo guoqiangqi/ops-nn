@@ -1375,15 +1375,19 @@ void Conv3dTilingEngine::CoreNumBlocksDecision()
     NumBlocksDecisionBackTrack(numBlocksResTmp, allRanges, NUMBLOCKS_BATCH_IDX, dimsRecord);
     numBlocksRes_ = numBlocksResTmp;
 
-    // 这里实现一个优化的分核逻辑，并增加可能劣化约束，且保存数据，在别处更新对应的分核数据
+    // TODO:这里实现一个优化的分核逻辑，并增加可能劣化约束，且保存数据，在别处更新对应的分核数据
     // filter the d-axis aicore partitioning range to avoid unused idle-core scenarios in its candidate values
     InitNumBlocksRes(numBlocksResTmp);
     NumBlocksRangesFilter(shapeInfo_.dOut, numBlocksRanges_.doRange);
     allRanges[NUMBLOCKS_DO_IDX] = numBlocksRanges_.doRange;
     NumBlocksDecisionBackTrack(numBlocksResTmp, allRanges, NUMBLOCKS_BATCH_IDX, dimsRecord);
     if (numBlocksRes_.doDim > DO_DIM_FILTER_THRESHOLD) {
+        OP_LOGD(logTag_.c_str(), "Using original block dimensions: doDim (%u) > threshold (%u), keeping original block dimensions", 
+                numBlocksRes_.doDim, DO_DIM_FILTER_THRESHOLD);
         numBlocksResOpt_ = numBlocksRes_;
     } else {
+        OP_LOGD(logTag_.c_str(), "Entering block dimension optimization logic: original doDim (%u) <= threshold (%u), using filtered optimized doDim (%u)", 
+                numBlocksRes_.doDim, DO_DIM_FILTER_THRESHOLD, numBlocksResTmp.doDim);
         numBlocksResOpt_ = numBlocksResTmp;
     }
 }
@@ -1567,6 +1571,24 @@ void Conv3dTilingEngine::SetSingleOutputShapeByMode()
     }
 }
 
+void Conv3dTilingEngine::SetSingleOutputShapeByModeOpt()
+{
+    OP_LOGD(logTag_.c_str(), "Update single output shape by mode");
+    int64_t singleCoreGroupOpt = static_cast<int64_t>(CeilDiv(attrInfo_.groupOpt, numBlocksResOpt_.groupDim));
+
+    int32_t singleCoreCo = numBlocksResOpt_.nDim == 1 ? shapeInfo_.coutOpt :
+        AlignUp(shapeInfo_.coutOpt, g_cubeMknMap.GetMKN(descInfo_.fMapDtype, MKN_N_IDX)) / numBlocksResOpt_.nDim;
+    int32_t singleCoreDo = CeilDiv(static_cast<uint32_t>(shapeInfo_.dOut), numBlocksResOpt_.doDim);
+
+    if (outputOrder_ == Conv3dApiTiling::M_Mode) {
+        int64_t singleCoreMo = CeilDiv(static_cast<uint64_t>(shapeInfo_.ho * shapeInfo_.wo), static_cast<uint64_t>(numBlocksResOpt_.mDim));
+        conv3dApiTiling_.SetSingleOutputShapeOpt(singleCoreCo, singleCoreDo, singleCoreMo, singleCoreGroupOpt);
+    } else {
+        int64_t singleCoreHo = CeilDiv(static_cast<uint64_t>(shapeInfo_.ho), static_cast<uint64_t>(numBlocksResOpt_.mDim));
+        conv3dApiTiling_.SetSingleOutputShapeOpt(singleCoreCo, singleCoreDo, singleCoreHo, shapeInfo_.wo, singleCoreGroupOpt);
+    }
+}
+
 void Conv3dTilingEngine::GetConv3dApiTilingPartSetAttrAndShape()
 {
     OP_LOGD(logTag_.c_str(), "Setting API tiling attributes and shapes");
@@ -1598,6 +1620,8 @@ void Conv3dTilingEngine::GetConv3dApiTilingSetGroupsInfo()
     conv3dApiTiling_.SetOptGroupInfo(static_cast<int64_t>(attrInfo_.groupOpt), singleCoreGroupOpt,
                                      static_cast<int64_t>(shapeInfo_.cinOpt), static_cast<int64_t>(shapeInfo_.coutOpt));
     SetSingleOutputShapeByMode();
+    // It updates the singleCoreXXX values in conv3dApiTiling_ with optimized values
+    SetSingleOutputShapeByModeOpt();
     conv3dApiTiling_.SetOutputOrder(outputOrder_);
 
     conv3dApiTiling_.SetWeightType(Conv3dApiTiling::TPosition::GM, descInfo_.weightFormat,
