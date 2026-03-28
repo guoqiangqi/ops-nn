@@ -67,6 +67,6 @@ set(ASCEND_INCLUDE_DIRS
     ${CMAKE_CURRENT_SOURCE_DIR}/../../conv/conv3d_v2/op_host/op_tiling/arch35
     ${CMAKE_CURRENT_SOURCE_DIR}/../../conv
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common/inc
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../common/inc/host
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../common/inc/op_host
     ${CMAKE_CURRENT_SOURCE_DIR}/build/third_party/json/include
 )

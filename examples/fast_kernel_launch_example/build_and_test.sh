@@ -31,6 +31,6 @@ python3 -m pip install dist/*.whl --force-reinstall --no-deps
 echo "Running tests for NPU architecture: ${NPU_ARCH}"
 echo "Running tests..."
 # python3 -m pytest tests/conv3d_custom/ascend910b -v -s
-python3 -m pytest tests/add -v -s
-# python3 -m pytest tests/quant_batch_matmul_v3/ascend910b -v -s
+# python3 -m pytest tests/add -v -s
+python3 -m pytest tests/quant_batch_matmul_v3/ascend910b -v -s
 echo "execute samples success"
