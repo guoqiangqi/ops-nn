@@ -67,32 +67,32 @@ aclnnStatus aclnnUnique(
     <tr>
       <td>self</td>
       <td>输入</td>
-      <td></td>
-      <td></td>
+      <td>-</td>
+      <td>-</td>
       <td>BOOL、FLOAT、FLOAT16、DOUBLE、UINT8、INT8、UINT16、INT16、INT32、UINT32、UINT64、INT64、BFLOAT16</td>
       <td>ND</td>
       <td>≤8</td>
-      <td></td>
+      <td>-</td>
     </tr>
     <tr>
       <td>sorted</td>
       <td>输入</td>
       <td>表示是否对 valueOut 按升序进行排序。true时排序，false时乱序。</td>
-      <td></td>
-      <td></td>
-      <td></td>
-      <td></td>
-      <td></td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>returnInverse</td>
       <td>输入</td>
       <td>表示是否返回输入数据中各个元素在 valueOut 中的下标。</td>
-      <td></td>
-      <td></td>
-      <td></td>
-      <td></td>
-      <td></td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>valueOut</td>
@@ -231,6 +231,7 @@ aclnnStatus aclnnUnique(
   * <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：在输入self包含0的情况下，算子的输出中会包含正0和负0，而非只输出一个0。
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
