@@ -44,9 +44,7 @@ ge::graphStatus TilingPrepare4CompileInfo(gert::TilingParseContext* context, Lay
         (compileInfo->ubSizePlatForm <= 0),
         OP_LOGE(context, "Get ub size failed, ub size: %u", static_cast<uint32_t>(compileInfo->ubSizePlatForm)),
         return ge::GRAPH_FAILED);
-    compileInfo->isRegBase =
-        (IsRegbaseSocVersion(context) ||
-         npuArch == NpuArch::DAV_5102) ? true : false;
+    compileInfo->isRegBase = false;
     compileInfo->blockSize = Ops::Base::GetUbBlockSize(context);
     compileInfo->vectorLength = Ops::Base::GetVRegSize(context);
     OP_LOGD(context, "TilingPrepare4LayerNormV4 exit.");
