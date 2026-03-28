@@ -402,7 +402,7 @@ struct IterateAllForKernelSplit {
                     CrossCoreCWaitVForKS<Intf>(self);
                 }
                 if (self->ctx.tiling_->wk != 1 || self->ctx.tiling_->hk != 1 || self->ctx.rearrangeWIndex_ == 0) {
-                // kernel = 1*1 跳过判断，只处理第一个子kernel
+                // kernel = 1*1 跳过判断，只处理第一个子kernel的计算
                     self->template GetTensorC<sync>(output, enAtomic);
                 }
                 if (self->ctx.rearrangeWIndex_ == self->ctx.tiling_->strideW - 1) {
