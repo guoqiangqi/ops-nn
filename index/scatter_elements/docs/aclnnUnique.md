@@ -56,82 +56,24 @@ aclnnStatus aclnnUnique(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
+  ```
   第一段接口完成入参校验，出现以下场景时报错：
-
-  <table style="undefined;table-layout: fixed; width: 1015px"><colgroup>
-  <col style="width: 257px">
-  <col style="width: 101px">
-  <col style="width: 657px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>返回值</th>
-      <th>错误码</th>
-      <th>描述</th>
-    </tr></thead>
-  <tbody>
-    <tr>
-      <td>ACLNN_ERR_PARAM_NULLPTR</td>
-      <td>161001</td>
-      <td>传入的 self或valueOut或inverseOut是空指针时。</td>
-    </tr>
-    <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
-      <td>self 或valueOut 的数据类型不在支持的范围之内。</td>
-    </tr>
-    <tr>
-      <td>self为非连续张量。</td>
-    </tr>
-    <tr>
-      <td>returnInverse为True，且inverseOut与self shape不一致。</td>
-    </tr>
-    <tr>
-      <td>returnInverse为True，inverseOut的数据类型不为INT64。</td>
-    </tr>
-  </tbody>
-  </table>
+  返回161001(ACLNN_ERR_PARAM_NULLPTR)：1. 传入的 self或valueOut或inverseOut是空指针时。
+  返回161002(ACLNN_ERR_PARAM_INVALID)：1. self 或valueOut 的数据类型不在支持的范围之内。
+                                      2. self为非连续张量。
+                                      3. returnInverse为True，且inverseOut与self shape不一致。
+                                      4. returnInverse为True，inverseOut的数据类型不为INT64。
+  ```
 
 ## aclnnUnique
 
-* **参数说明**
+* **参数说明**：
+  * workspace（void\*, 入参）：在Device侧申请的workspace内存地址。
+  * workspaceSize（uint64\_t, 入参）：在Device侧申请的workspace大小，由第一段接口aclnnUniqueGetWorkspaceSize获取。
+  * executor（aclOpExecutor\*, 入参）：op执行器，包含了算子计算流程。
+  * stream（aclrtStream, 入参）：指定执行任务的Stream。
 
-  <table style="undefined;table-layout: fixed; width: 950px"><colgroup>
-  <col style="width: 122px">
-  <col style="width: 105px">
-  <col style="width: 723px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>参数名</th>
-      <th>输入/输出</th>
-      <th>描述</th>
-    </tr></thead>
-  <tbody>
-    <tr>
-      <td>workspace</td>
-      <td>输入</td>
-      <td>在Device侧申请的workspace内存地址。</td>
-    </tr>
-    <tr>
-      <td>workspaceSize</td>
-      <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnUniqueGetWorkspaceSize获取。</td>
-    </tr>
-    <tr>
-      <td>executor</td>
-      <td>输入</td>
-      <td>op执行器，包含了算子计算流程。</td>
-    </tr>
-    <tr>
-      <td>stream</td>
-      <td>输入</td>
-      <td>指定执行任务的Stream。</td>
-    </tr>
-  </tbody>
-  </table>
-
-* **返回值**
+* **返回值**：
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
