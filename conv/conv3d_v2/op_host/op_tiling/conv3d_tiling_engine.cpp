@@ -1567,6 +1567,24 @@ void Conv3dTilingEngine::SetSingleOutputShapeByMode()
     }
 }
 
+void Conv3dTilingEngine::SetSingleOutputShapeByModeOpt()
+{
+    OP_LOGD(logTag_.c_str(), "Update single output shape by mode");
+    int64_t singleCoreGroupOpt = static_cast<int64_t>(CeilDiv(attrInfo_.groupOpt, numBlocksResOpt_.groupDim));
+
+    int32_t singleCoreCo = numBlocksResOpt_.nDim == 1 ? shapeInfo_.coutOpt :
+        AlignUp(shapeInfo_.coutOpt, g_cubeMknMap.GetMKN(descInfo_.fMapDtype, MKN_N_IDX)) / numBlocksResOpt_.nDim;
+    int32_t singleCoreDo = CeilDiv(static_cast<uint32_t>(shapeInfo_.dOut), numBlocksResOpt_.doDim);
+
+    if (outputOrder_ == Conv3dApiTiling::M_Mode) {
+        int64_t singleCoreMo = CeilDiv(static_cast<uint64_t>(shapeInfo_.ho * shapeInfo_.wo), static_cast<uint64_t>(numBlocksResOpt_.mDim));
+        conv3dApiTiling_.SetSingleOutputShapeOpt(singleCoreCo, singleCoreDo, singleCoreMo, singleCoreGroupOpt);
+    } else {
+        int64_t singleCoreHo = CeilDiv(static_cast<uint64_t>(shapeInfo_.ho), static_cast<uint64_t>(numBlocksResOpt_.mDim));
+        conv3dApiTiling_.SetSingleOutputShapeOpt(singleCoreCo, singleCoreDo, singleCoreHo, shapeInfo_.wo, singleCoreGroupOpt);
+    }
+}
+
 void Conv3dTilingEngine::GetConv3dApiTilingPartSetAttrAndShape()
 {
     OP_LOGD(logTag_.c_str(), "Setting API tiling attributes and shapes");
@@ -1598,6 +1616,7 @@ void Conv3dTilingEngine::GetConv3dApiTilingSetGroupsInfo()
     conv3dApiTiling_.SetOptGroupInfo(static_cast<int64_t>(attrInfo_.groupOpt), singleCoreGroupOpt,
                                      static_cast<int64_t>(shapeInfo_.cinOpt), static_cast<int64_t>(shapeInfo_.coutOpt));
     SetSingleOutputShapeByMode();
+    SetSingleOutputShapeByModeOpt();
     conv3dApiTiling_.SetOutputOrder(outputOrder_);
 
     conv3dApiTiling_.SetWeightType(Conv3dApiTiling::TPosition::GM, descInfo_.weightFormat,
