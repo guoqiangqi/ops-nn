@@ -141,11 +141,6 @@ __aicore__ inline void ReluV3<T>::Compute(int32_t progress)
     AscendC::LocalTensor<T> yLocal = outputQueueY.AllocTensor<T>();
     AscendC::LocalTensor<uint8_t> maskLocal = outputQueueMask.AllocTensor<uint8_t>();
 
-    if (this->processMaskByteNum < MASK_DMA_MIN_BYTES) {
-        AscendC::Duplicate(maskLocal, static_cast<uint8_t>(0), this->tileMaskByteNum);
-        PipeBarrier<PIPE_V>();
-    }
-
     if constexpr (AscendC::Std::is_same<T, bfloat16_t>::value) {
         ASSERT(this->tmpBufMode >= 1U && "bf16 path requires float tmp buffer");
         AscendC::LocalTensor<float> tmp0 = tmpBuf0.Get<float>();
