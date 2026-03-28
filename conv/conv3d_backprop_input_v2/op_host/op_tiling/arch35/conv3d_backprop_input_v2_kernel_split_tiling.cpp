@@ -174,12 +174,13 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
        return false;
     }
 
-    // 能走进fullload模板的用例性能更好，不走kernel拆分
     if (runInfo_.kernel_h == 1 && runInfo_.kernel_w == 1) {
         uint64_t mValueForCheck = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
         uint64_t nValueForCheck = static_cast<uint64_t>(runInfo_.dedx_cin1_g) * BLOCK_CUBE;
-        uint64_t kValueForCheck = runInfo_.dedy_cout1_g * tilingRunInfo_.k0;
-        
+        uint64_t kValueForCheck = runInfo_.dedy_cout1_g * BASIC_BLOCK_SIZE_32 / dtypeByteL0b_;        
+        if (runInfo_.dedx_cin <= 32 || runInfo_.dedy_cout <= 32) { // 小shape不准入
+            return false;
+        }  
         // 判断是否能走进fullload tiling模板
         bool fullLoadCondition = (runInfo_.kernel_d <= 1) &&
                                 (mValueForCheck > nValueForCheck) &&
@@ -194,7 +195,10 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
                     return false; // 能走进fullload tiling模板的用例
                 }
             }
-        }        
+        }
+        if (runInfo_.dedx_h > runInfo_.dedx_w || runInfo_.dedx_cin > runInfo_.dedy_cout) {
+            return false;  // MTE2 bound性能恶化 经验判断公式
+        }      
         kSCoutFullLoad_ = false;
     }
     // 12 经验值，wi较小时kernel拆分性能较差
