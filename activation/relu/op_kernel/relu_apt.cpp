@@ -15,15 +15,14 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "arch35/relu_dag.h"
-#include "atvoss/elewise/elewise_sch_with_scalar.h"
-#include "atvoss/elewise/elewise_sch_16b.h"
+ #include "atvoss/elewise/elewise_sch_16b.h"
 #include "atvoss/util/dfx.h"
+#include "arch35/relu_tiling_struct.h"
 
 using namespace AscendC;
 
 extern "C" __global__ __aicore__ void relu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
-
-    REGISTER_TILING_DEFAULT(EleBaseTilingData16B);
+    REGISTER_TILING_DEFAULT(EleBaseTilingData16B); 
     GET_TILING_DATA_PTR_WITH_STRUCT(EleBaseTilingData16B, tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     if (TILING_KEY_IS(101UL)) {
