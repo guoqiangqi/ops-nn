@@ -51,7 +51,6 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::InitializationVars()
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
     baseData.maxDataNumInOneBlock = baseData.ubBlockSize / baseData.inputBytes;
     baseData.proDataNumInOneBeatT2 = baseData.vRegSize / baseData.inputBytes;
-
     baseData.inputNCSize = gradOutputN * gradOutputC;
 }
 
