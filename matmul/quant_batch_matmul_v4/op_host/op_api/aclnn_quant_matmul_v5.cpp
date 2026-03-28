@@ -75,7 +75,7 @@ static inline bool isA8W4FloatTCG(const aclTensor* x1, const aclTensor* x2, cons
            x1Scale == nullptr;
 }
 
-static inline bool isA8W4FloatMx(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scal, const aclTensor* x2Scale)
+static inline bool isA8W4FloatMx(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale)
 {
     return x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN && x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1 &&
            x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 && x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
@@ -495,12 +495,12 @@ static inline bool CheckScaleX1Shape(const TupleQuant& quantTensors, int64_t x1M
     } else if (IsMicroScaling(x1Scale, x2Scale)) {
         // MX_SCALE_LAST_DIM_SIZE: x1Scale (m, k / GroupSize / MX_SCALE_LAST_DIM_SIZE, MX_SCALE_LAST_DIM_SIZE)
         if (x1Scale->GetViewShape().GetDim(0) != x1MDim ||
-            x1Scale->GetViewShape().GetDim(1) != CeilDiv(groupDim, MX_SCALE_LAST_DIM_SIZE) ||
+            x1Scale->GetViewShape().GetDim(1) != CeilDiv(groupDim, static_cast<int64_t>(MX_SCALE_LAST_DIM_SIZE)) ||
             x1Scale->GetViewShape().GetDim(2) != MX_SCALE_LAST_DIM_SIZE) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID,
                 "The x1Scale shape must be [%ld, %ld, %zu] for MxA8W4, which are [%ld, %ld, %ld]", x1MDim,
-                CeilDiv(groupDim, MX_SCALE_LAST_DIM_SIZE), MX_SCALE_LAST_DIM_SIZE, x1Scale->GetViewShape().GetDim(0),
+                CeilDiv(groupDim, static_cast<int64_t>(MX_SCALE_LAST_DIM_SIZE)), MX_SCALE_LAST_DIM_SIZE, x1Scale->GetViewShape().GetDim(0),
                 x1Scale->GetViewShape().GetDim(1), x1Scale->GetViewShape().GetDim(2));
             return false;
         }
@@ -532,11 +532,11 @@ static inline bool CheckScaleX2Shape(const TupleQuant& quantTensors, int64_t x2N
         }
     } else if (IsMicroScaling(x1Scale, x2Scale)) {
         // MX_SCALE_LAST_DIM_SIZE:x2Scale Shape: (n, groupDim / MX_SCALE_LAST_DIM_SIZE, MX_SCALE_LAST_DIM_SIZE)
-        if (x2ScaleNDim != x2NDim || x2ScaleGroupDim != CeilDiv(groupDim, MX_SCALE_LAST_DIM_SIZE) ||
+        if (x2ScaleNDim != x2NDim || x2ScaleGroupDim != CeilDiv(groupDim, static_cast<int64_t>(MX_SCALE_LAST_DIM_SIZE)) ||
             x2Scale->GetViewShape().GetDim(2) != MX_SCALE_LAST_DIM_SIZE) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                     "The x2scale shape must be [%ld, %ld, %zu], which are [%ld, %ld, %ld]", x2NDim,
-                    CeilDiv(groupDim, MX_SCALE_LAST_DIM_SIZE), MX_SCALE_LAST_DIM_SIZE, x2ScaleNDim, x2ScaleGroupDim,
+                    CeilDiv(groupDim, static_cast<int64_t>(MX_SCALE_LAST_DIM_SIZE)), MX_SCALE_LAST_DIM_SIZE, x2ScaleNDim, x2ScaleGroupDim,
                     x2Scale->GetViewShape().GetDim(2));
             return false;
         }
