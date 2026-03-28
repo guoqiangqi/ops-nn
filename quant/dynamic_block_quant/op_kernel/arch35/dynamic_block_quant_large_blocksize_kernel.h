@@ -66,7 +66,7 @@ private:
 
     int64_t blockIdx_ = 0;
     float fp8MaxValue_ = 0;
-    uint16_t infValue_;
+    uint32_t infValue_;
     uint16_t maxValue_ = 0x7fff;
 
     int64_t totalCoreNum_ = 0;
@@ -234,11 +234,7 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::InitBuffer(
         }
     }
 
-    if constexpr (IsSameType<T, half>::value) {
-        infValue_ = FP16_INF_VALUE;    
-    } else {
-        infValue_ = BF16_INF_VALUE;
-    }
+    infValue_ = FP32_INF_VALUE;
     // 单个block最大的col列数
     int64_t normalBlockCol = coreColNum_ < blockSizeCol_ ? coreColNum_ : blockSizeCol_;
     int64_t normalBlockRow = coreRowNum_ < blockSizeRow_ ? coreRowNum_ : blockSizeRow_;
@@ -453,6 +449,7 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ComputeScal
         AscendC::MicroAPI::RegTensor<float> vreg6;
 
         AscendC::MicroAPI::MaskReg preg0;
+        AscendC::MicroAPI::MaskReg scaleMaskReg;
 
         preg0 = AscendC::MicroAPI::UpdateMask<T>(scaleNum);
 
@@ -465,9 +462,11 @@ __aicore__ inline void DynamicBlockQuantLargeBlockSize<T, U, RMode>::ComputeScal
         AscendC::MicroAPI::Cast<float, T, castTrait0>(vreg2, vreg1, preg0);
 
         AscendC::MicroAPI::Div<float, &mode>(vreg5, vreg2, vreg3, preg0);
-        AscendC::MicroAPI::Min(vreg6, vreg5, reciprocalScale, preg0);
+        AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(scaleMaskReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)vreg5, infValue_, preg0);
+        // Min(input_max / FP_MAX, 1 / minScale)
+        AscendC::MicroAPI::Min<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vreg5, vreg5, reciprocalScale, scaleMaskReg);
 
-        AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleLocalTmp, vreg6, preg0);
+        AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleLocalTmp, vreg5, preg0);
     }
 }
 

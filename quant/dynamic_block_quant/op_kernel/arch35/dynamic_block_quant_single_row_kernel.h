@@ -71,7 +71,7 @@ private:
 
     int32_t colAlign_ = BLOCK_BYTE_32 / sizeof(OUT_TYPE); // col 32Byte对齐
     uint16_t maxValue_ = 0x7fff;
-    uint16_t infValue_;
+    uint32_t infValue_;
     float fp8MaxValue_ = 0;
 
     static constexpr AscendC::MicroAPI::CastTrait castTrait32toh8Zero = []() {
@@ -100,11 +100,7 @@ __aicore__ inline void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
     #if (__NPU_ARCH__ == 3510)
         AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
     #endif
-    if constexpr (IsSameType<IN_TYPE, half>::value) {
-        infValue_ = FP16_INF_VALUE;    
-    } else {
-        infValue_ = BF16_INF_VALUE;
-    }
+    infValue_ = FP32_INF_VALUE;
     // Compute BlockOffset
     int32_t coreRowIdx = blockIdx_ / tilingData_->colTileNum;
     int32_t coreColIdx = blockIdx_ % tilingData_->colTileNum;
@@ -323,7 +319,7 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
         AscendC::MicroAPI::MaskReg maskReg1;
         AscendC::MicroAPI::MaskReg maskReg2;
         AscendC::MicroAPI::MaskReg maskReg3;
-        AscendC::MicroAPI::MaskReg notZeroMaskReg;
+        AscendC::MicroAPI::MaskReg scaleMaskReg;
         AscendC::MicroAPI::MaskReg defaultMaskReg = AscendC::MicroAPI::CreateMask<IN_TYPE>();
         AscendC::MicroAPI::MaskReg inputMaskReg = AscendC::MicroAPI::CreateMask<IN_TYPE>();
 
@@ -369,9 +365,10 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
                 AscendC::MicroAPI::Cast<float, IN_TYPE, castTraitZero>(vReg5, vReg4, defaultMaskReg);
 
                 // input_max / FP_MAX
-                AscendC::MicroAPI::Div<float, &mode>(vReg7, vReg5, fp8MaxValue, defaultMaskReg);
+                AscendC::MicroAPI::Div<float, &mode>(vReg8, vReg5, fp8MaxValue, defaultMaskReg);
+                AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(scaleMaskReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)vReg8, infValue_, defaultMaskReg);
                 // Min(input_max / FP_MAX, 1 / minScale)
-                AscendC::MicroAPI::Min(vReg8, vReg7, reciprocalScale, defaultMaskReg);
+                AscendC::MicroAPI::Min<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vReg8, vReg8, reciprocalScale, scaleMaskReg);
 
                 // copy out scale
                 MicroAPI::StoreUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
@@ -427,9 +424,10 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
             AscendC::MicroAPI::Cast<float, IN_TYPE, castTraitZero>(vReg5, vReg4, defaultMaskReg);
 
             // input_max / FP_MAX
-            AscendC::MicroAPI::Div<float, &mode>(vReg7, vReg5, fp8MaxValue, defaultMaskReg);
+            AscendC::MicroAPI::Div<float, &mode>(vReg8, vReg5, fp8MaxValue, defaultMaskReg);
+            AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(scaleMaskReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)vReg8, infValue_, defaultMaskReg);
             // Min(input_max / FP_MAX, 1 / minScale)
-            AscendC::MicroAPI::Min(vReg8, vReg7, reciprocalScale, defaultMaskReg);
+            AscendC::MicroAPI::Min<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vReg8, vReg8, reciprocalScale, scaleMaskReg);
 
             // copy out scale
             MicroAPI::StoreUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(

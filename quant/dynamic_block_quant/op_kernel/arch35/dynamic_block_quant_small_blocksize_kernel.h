@@ -54,7 +54,7 @@ private:
 
     int64_t blockIdx_ = 0;
     uint16_t maxValue_ = 0x7fff;
-    uint16_t infValue_ = 0;
+    uint32_t infValue_ = 0;
     float fp8MaxValue_ = 0;
 
     int64_t totalCoreNum_ = 0;
@@ -154,11 +154,7 @@ __aicore__ inline void DynamicBlockQuantSmallBlockSize<T, U, RMode>::Init(
     int64_t scaleGmColOffset = 0;
     int64_t scaleGmOffset = 0;
 
-    if constexpr (IsSameType<T, half>::value) {
-        infValue_ = FP16_INF_VALUE;    
-    } else {
-        infValue_ = BF16_INF_VALUE;
-    }
+    infValue_ = FP32_INF_VALUE;
 
     if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
         fp8MaxValue_ = FP8_E5M2_MAX_VALUE;
@@ -391,7 +387,8 @@ __aicore__ inline void DynamicBlockQuantSmallBlockSize<T, U, RMode>::ComputeVF(i
         AscendC::MicroAPI::Cast<float, T, castTrait0>(scaleRegTensor, (AscendC::MicroAPI::RegTensor<T>&)expMaxRegTensor, maskAll);
 
         AscendC::MicroAPI::Div<float, &mode>(scaleRegTensor, scaleRegTensor, fp8MaxReg, ymaskAll);
-        AscendC::MicroAPI::Min(scaleRegTensor, scaleRegTensor, reciprocalScale, ymaskAll);
+        AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(scaleMaskReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)scaleRegTensor, infValue_, ymaskAll);
+        AscendC::MicroAPI::Min<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(scaleRegTensor, scaleRegTensor, reciprocalScale, scaleMaskReg);
         AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleOutAddr, scaleRegTensor, ymaskAll);
 
         // compute y
