@@ -48,9 +48,6 @@ __aicore__ inline void QbmmMxBasicApiKernel(
 
     // 定义MMAD类型
     using DispatchPolicy = MatmulWithScale<AscendC::Shape<_0, _0, _0, _0>, FULL_LOAD_MODE>;
-    using BlockMmad = Block::BlockMmadMx<
-        DispatchPolicy, L1TileShape, L0TileShape, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType, cLayout,
-        void>;
     using BlockMmad = AscendC::Std::conditional_t<
         FULL_LOAD_MODE == 0,
         Block::BlockMmadMx<
