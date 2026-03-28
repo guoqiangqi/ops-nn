@@ -43,3 +43,4 @@ __global__ __aicore__ void log_sigmoid(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, 
         sch.Process();
     }
 }
+
