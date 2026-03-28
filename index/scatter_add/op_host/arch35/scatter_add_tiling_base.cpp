@@ -187,7 +187,8 @@ ge::graphStatus ScatterAddTiling::GetShapeAttrsInfo()
     auto updateShape = updates->GetStorageShape();
     updatesSize_ = updateShape.GetShapeSize();
     uint64_t updateDims = updateShape.GetDimNum();
-    if (updateDims == 0) {
+    std::cout << "============updateShape1=" << updateShape.GetDim(0) << "updateShape2=" << updateShape.GetDim(1) << ", updateDims=" << updateDims << "updatesSize_=" << updatesSize_ << std::endl;
+    if ((updateDims == 1 && updatesSize_ == 1) || updateDims == 0) {
         isUpdateScalar_ = 1;
     } else {
         OP_CHECK_IF(CheckUpdatesShape(varShape, indiceShape, updateShape) != ge::GRAPH_SUCCESS,
