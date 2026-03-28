@@ -43,15 +43,15 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        OpAICoreConfig aicoreConfig910B;
-        aicoreConfig910B.DynamicCompileStaticFlag(true)
+        OpAICoreConfig aicoreConfig950;
+        aicoreConfig950.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "hard_swish_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig910B);
+        this->AICore().AddConfig("ascend950", aicoreConfig950);
     }
 };
 OP_ADD(HardSwish);
