@@ -1,6 +1,5 @@
 # MaskedScatter
 
-
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
@@ -11,7 +10,6 @@
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
 | <term>Atlas 推理系列产品 </term>                             |    ×     |
 | <term>Atlas 训练系列产品</term>                              |    ×   |
-
 
 ## 功能说明
 
@@ -115,7 +113,6 @@ aclnnStatus aclnnInplaceMaskedScatter(
       </tr>
     </tbody></table>
 
-
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../docs/zh/context/aclnn返回码.md)。
@@ -205,4 +202,3 @@ aclnnStatus aclnnInplaceMaskedScatter(
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口 | [test_aclnn_masked_scatter](./examples/test_aclnn_masked_scatter.cpp) | 通过[aclnnInplaceMaskedScatter](docs/aclnnInplaceMaskedScatter.md)接口方式调用MaskedScatter算子。 |

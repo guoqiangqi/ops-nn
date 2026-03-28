@@ -171,11 +171,11 @@
 
   - <term>Ascend 950PR/Ascend 950DT</term>：可选输入beta不支持配置。
 
-- Kirin X90/Kirin 9030处理器系列产品：
-  - x1、x2、gamma、beta和x的数据类型只支持FLOAT16。
-  - scales1和scales2的数据类型只支持FLOAT32。
-  - zero_points1和zero_points2的数据类型只支持INT32。
-  - y1和y2的数据类型只支持INT8。
+  - Kirin X90/Kirin 9030处理器系列产品：
+    - x1、x2、gamma、beta和x的数据类型只支持FLOAT16。
+    - scales1和scales2的数据类型只支持FLOAT32。
+    - zero_points1和zero_points2的数据类型只支持INT32。
+    - y1和y2的数据类型只支持INT8。
 
 ## 约束说明
 

@@ -20,6 +20,7 @@
 - 计算公式：
 
       $$
+
       gradInput = gradOutput *
       \begin{cases}
       1, \quad x > 0\\
