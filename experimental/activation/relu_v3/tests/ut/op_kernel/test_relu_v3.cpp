@@ -340,6 +340,71 @@ TEST_F(relu_v3_kernel_test, sch_mode_1_multi_tile_correct_split)
 #endif
 }
 
+// ─── small element count: mask DMA padding (< 256 elems → < 32 mask bytes)
+
+TEST_F(relu_v3_kernel_test, sch_mode_1_small_element_count_mask_dma_padding)
+{
+#ifdef __CCE_KT_TEST__
+    const uint32_t n = 48;
+    const size_t xBytes = n * sizeof(float);
+    const size_t yBytes = n * sizeof(float);
+    const size_t maskAllocBytes = 32;
+    const size_t tilingSize = sizeof(ReluV3TilingData);
+
+    vector<float> xHost(n);
+    for (uint32_t i = 0; i < n; ++i) {
+        xHost[i] = (i % 2 == 0) ? -static_cast<float>(i + 1) : static_cast<float>(i + 1);
+    }
+
+    uint8_t* x = static_cast<uint8_t*>(AscendC::GmAlloc(xBytes));
+    uint8_t* y = static_cast<uint8_t*>(AscendC::GmAlloc(yBytes));
+    uint8_t* mask = static_cast<uint8_t*>(AscendC::GmAlloc(maskAllocBytes));
+    uint8_t* workspace = static_cast<uint8_t*>(AscendC::GmAlloc(1024U * 1024U * 16U));
+    uint8_t* tilingBuf = static_cast<uint8_t*>(AscendC::GmAlloc(tilingSize));
+    std::memcpy(x, xHost.data(), xBytes);
+    std::memset(mask, 0, maskAllocBytes);
+
+    auto* tilingData = reinterpret_cast<ReluV3TilingData*>(tilingBuf);
+    tilingData->totalLength = static_cast<int64_t>(n);
+    tilingData->blockLen = 256;
+    tilingData->totalBlocks = 1;
+    tilingData->blockNum = 1;
+    tilingData->loopCount = 1;
+    tilingData->bigCoreCount = 0;
+    tilingData->tailElementCount = static_cast<int64_t>(n);
+    tilingData->tmpBufMode = 0;
+
+    auto kernel = [](GM_ADDR gx, GM_ADDR gy, GM_ADDR gmask, GM_ADDR ws, GM_ADDR gt) {
+        relu_v3<ELEMENTWISE_TPL_SCH_MODE_1>(gx, gy, gmask, ws, gt);
+    };
+
+    ICPU_SET_TILING_KEY(static_cast<uint64_t>(ELEMENTWISE_TPL_SCH_MODE_1));
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(kernel, 1, x, y, mask, workspace, tilingBuf);
+
+    vector<float> yHost(n);
+    std::memcpy(yHost.data(), y, yBytes);
+
+    for (uint32_t i = 0; i < n; ++i) {
+        float want = std::fmax(xHost[i], 0.0f);
+        EXPECT_FLOAT_EQ(yHost[i], want) << "i=" << i;
+        const bool wantMask = xHost[i] > 0.0f;
+        EXPECT_EQ(ReluV3Uint1MaskBit(mask, i), wantMask) << "mask i=" << i;
+    }
+    for (size_t b = (n + 7) / 8; b < maskAllocBytes; ++b) {
+        EXPECT_EQ(mask[b], 0) << "padding byte " << b << " must be zero";
+    }
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(y);
+    AscendC::GmFree(mask);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tilingBuf);
+#else
+    GTEST_SKIP() << "ICPU UT only built with __CCE_KT_TEST__";
+#endif
+}
+
 // ─── all-positive boundary: y==x, mask all true ────────────────────────────
 
 TEST_F(relu_v3_kernel_test, sch_mode_1_all_positive_input_all_pass_through)

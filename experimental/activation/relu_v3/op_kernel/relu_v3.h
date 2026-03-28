@@ -25,6 +25,7 @@ namespace NsReluV3 {
 using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 2;
+constexpr uint32_t MASK_DMA_MIN_BYTES = 32U;
 
 template <typename T>
 class ReluV3 {
@@ -126,7 +127,9 @@ __aicore__ inline void ReluV3<T>::CopyOut(int32_t progress)
     outputQueueY.FreeTensor(yLocal);
 
     AscendC::LocalTensor<uint8_t> maskLocal = outputQueueMask.DeQue<uint8_t>();
-    AscendC::DataCopy(outputGMMask[progress * this->tileMaskByteNum], maskLocal, this->processMaskByteNum);
+    uint32_t maskCopyBytes = this->processMaskByteNum < MASK_DMA_MIN_BYTES
+                                 ? MASK_DMA_MIN_BYTES : this->processMaskByteNum;
+    AscendC::DataCopy(outputGMMask[progress * this->tileMaskByteNum], maskLocal, maskCopyBytes);
     outputQueueMask.FreeTensor(maskLocal);
 }
 
@@ -137,6 +140,11 @@ __aicore__ inline void ReluV3<T>::Compute(int32_t progress)
     AscendC::LocalTensor<T> xLocal = inputQueueX.DeQue<T>();
     AscendC::LocalTensor<T> yLocal = outputQueueY.AllocTensor<T>();
     AscendC::LocalTensor<uint8_t> maskLocal = outputQueueMask.AllocTensor<uint8_t>();
+
+    if (this->processMaskByteNum < MASK_DMA_MIN_BYTES) {
+        AscendC::Duplicate(maskLocal, static_cast<uint8_t>(0), this->tileMaskByteNum);
+        PipeBarrier<PIPE_V>();
+    }
 
     if constexpr (AscendC::Std::is_same<T, bfloat16_t>::value) {
         ASSERT(this->tmpBufMode >= 1U && "bf16 path requires float tmp buffer");
