@@ -158,7 +158,7 @@ public:
                 vecBufNum_ = Min(l1BufNum_, DOUBLE_BUFFER);
                 vecWeightInLen_ = (vecBufNum_ * (nUbSize_ * CeilAlign(kUbSize_, OFFSET_64))) >> INT4_DTYPE_PARAM;
                 vecWeightOutLen_ = vecBufNum_ * (CeilAlign(nUbSize_, BLOCK_CUBE) + 1) *
-                                   CeilAlign(CeilAlign(kUbSize_, static_cast<int32_t>(ONE_BLK_SIZE), static_cast<int32_t>(K_ALIGN_SIZE)));
+                                   CeilAlign(CeilAlign(kUbSize_, static_cast<int32_t>(ONE_BLK_SIZE)), static_cast<int32_t>(K_ALIGN_SIZE));
             }
         }
         weightOutUb_ = AscendC::LocalTensor<ElementOut>(AscendC::TPosition::VECCALC, 0, vecWeightOutLen_);
