@@ -42,20 +42,123 @@ aclnnStatus aclnnUnique2(
 
 ## aclnnUnique2GetWorkspaceSize
 
-* **参数说明**：
-  - self（aclTensor*，计算输入）：表示待去重的目标张量，Device侧的aclTensor，shape支持1~8维度。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，支持空Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND
-    - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BOOL、FLOAT、FLOAT16、DOUBLE、UINT8、INT8、UINT16、INT16、INT32、UINT32、UINT64、INT64、BFLOAT16。
-  - sorted（bool，计算输入）: 表示是否对 valueOut 按升序进行排序。
-  - returnInverse（bool，计算输入）: 表示是否返回输入数据中各个元素在 valueOut 中的下标。
-  - returnCounts（bool，计算输入）: 表示是否返回 valueOut 中每个独特元素在原输入Tensor中的数目。
-  - valueOut（aclTensor*，计算输出）: 第一个输出张量，保存输入张量中的唯一元素，Device侧的aclTensor，shape仅支持1维度，元素个数与self相同。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BOOL、FLOAT、FLOAT16、DOUBLE、UINT8、INT8、UINT16、INT16、INT32、UINT32、UINT64、INT64、BFLOAT16。
-  - inverseOut（aclTensor*，计算输出）: 第二个输出张量，当returnInverse为True或returnCounts为True时有意义，返回self中各元素在valueOut中出现的位置下标，Device侧的aclTensor，shape与self保持一致，数据类型支持INT64，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  - countsOut（aclTensor*，计算输出）: 第三个输出张量，当returnCounts为True时有意义，返回valueOut中各元素在self中出现的次数，Device侧的aclTensor，shape与valueOut保持一致，数据类型支持INT64，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  - workspaceSize（uint64_t*，出参）：返回需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor**，出参）：返回op执行器，包含了算子计算流程。
+* **参数说明**
 
-* **返回值**：
+  <table style="undefined;table-layout: fixed; width: 1403px"><colgroup>
+  <col style="width: 128px">
+  <col style="width: 122px">
+  <col style="width: 299px">
+  <col style="width: 171px">
+  <col style="width: 292px">
+  <col style="width: 106px">
+  <col style="width: 136px">
+  <col style="width: 149px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度（shape）</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>self</td>
+      <td>输入</td>
+      <td>表示待去重的目标张量。</td>
+      <td>-</td>
+      <td>BOOL、FLOAT、FLOAT16、DOUBLE、UINT8、INT8、UINT16、INT16、INT32、UINT32、UINT64、INT64、BFLOAT16</td>
+      <td>ND</td>
+      <td>1~8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>sorted</td>
+      <td>输入</td>
+      <td>表示是否对 valueOut 按升序进行排序。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>returnInverse</td>
+      <td>输入</td>
+      <td>表示是否返回输入数据中各个元素在 valueOut 中的下标。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>returnCounts</td>
+      <td>输入</td>
+      <td>表示是否返回 valueOut 中每个独特元素在原输入Tensor中的数目。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>valueOut</td>
+      <td>输出</td>
+      <td>第一个输出张量，保存输入张量中的唯一元素，shape仅支持1维度，元素个数与self相同。</td>
+      <td>-</td>
+      <td>BOOL、FLOAT、FLOAT16、DOUBLE、UINT8、INT8、UINT16、INT16、INT32、UINT32、UINT64、INT64、BFLOAT16</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>inverseOut</td>
+      <td>输出</td>
+      <td>第二个输出张量，当returnInverse为True或returnCounts为True时有意义，返回self中各元素在valueOut中出现的位置下标，shape与self保持一致。</td>
+      <td>-</td>
+      <td>INT64</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>countsOut</td>
+      <td>输出</td>
+      <td>第三个输出张量，当returnCounts为True时有意义，返回valueOut中各元素在self中出现的次数，shape与valueOut保持一致</td>
+      <td>-</td>
+      <td>INT64</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody></table>
+
+* **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
     第一段接口完成入参校验，出现以下场景时报错：
