@@ -15,8 +15,14 @@
 
 #include "relu_v3.h"
 
+// ICPU UT 会在同一可执行文件内按 DTYPE_X 链入多份本文件；模板形参只有 schMode 时符号会 ODR 冲突，
+// 链接器只保留一份实现。通过宏为各 UT 翻译单元指定不同入口名（默认 relu_v3 与线上 binary 一致）。
+#ifndef RELU_V3_KERNEL_ENTRY
+#define RELU_V3_KERNEL_ENTRY relu_v3
+#endif
+
 template <uint32_t schMode>
-__global__ __aicore__ void relu_v3(GM_ADDR x, GM_ADDR y, GM_ADDR mask, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void RELU_V3_KERNEL_ENTRY(GM_ADDR x, GM_ADDR y, GM_ADDR mask, GM_ADDR workspace, GM_ADDR tiling)
 {
     (void)workspace;
     REGISTER_TILING_DEFAULT(ReluV3TilingData);

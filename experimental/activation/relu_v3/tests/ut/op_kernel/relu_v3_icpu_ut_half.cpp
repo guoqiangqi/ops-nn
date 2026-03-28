@@ -22,7 +22,10 @@
 #endif
 
 #include "relu_v3_icpu_ut_common.h"
+// 与 float 的 relu_v3 内核区分符号，避免链入 nn_op_kernel_ut 时 ODR 合并成单一实现。
+#define RELU_V3_KERNEL_ENTRY relu_v3_icpu_half
 #include "../../../op_kernel/relu_v3.cpp"
+#undef RELU_V3_KERNEL_ENTRY
 #include "../../../op_kernel/relu_v3_tiling_data.h"
 #include "../../../op_kernel/relu_v3_tiling_key.h"
 
@@ -72,7 +75,7 @@ TEST_F(relu_v3_half_icpu_test, sch_mode_1_relu_matches_max_with_zero)
     tilingData->tmpBufMode = 0;
 
     auto kernel = [](GM_ADDR gx, GM_ADDR gy, GM_ADDR gmask, GM_ADDR ws, GM_ADDR gt) {
-        relu_v3<ELEMENTWISE_TPL_SCH_MODE_1>(gx, gy, gmask, ws, gt);
+        relu_v3_icpu_half<ELEMENTWISE_TPL_SCH_MODE_1>(gx, gy, gmask, ws, gt);
     };
 
     ICPU_SET_TILING_KEY(static_cast<uint64_t>(ELEMENTWISE_TPL_SCH_MODE_1));
