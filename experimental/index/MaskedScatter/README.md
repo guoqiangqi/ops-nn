@@ -12,6 +12,14 @@ MaskedScatter 算子是深度学习框架中高频使用的数据操作算子，
 
 基于 MaskedScatter 算子历史 TBE 版本，使用 Ascend C 编程语言进行优化实现，保证算子功能、精度与原 TBE 版本完全对齐，性能满足验收要求，最终合入昇腾算子开源仓。
 
+#### TBE 实现路径
+
+MaskedScatter 算子实现路径为：
+
+- **kernel 实现**：`/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl/dynamic/`
+- **算子原型**：`/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_proto/inc/`
+- **算子信息库**：`/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/config/ascend910b/`
+
 ### 1.3 算子现状分析
 
 #### TBE 版本支持能力
@@ -52,18 +60,17 @@ flowchart TD
     N --> O[Compute 阶段]
     O --> P[从输入队列取数据]
     P --> Q[分配输出 UB 内存]
-    Q --> R[数据类型预处理]
+    Q --> R[数据类型处理]
     R --> S[掩码匹配与赋值计算]
-    S --> T[输出数据类型转换]
-    T --> U[结果压入输出队列]
-    U --> V[释放输入 UB 内存]
-    V --> W[CopyOut 阶段]
-    W --> X[从输出队列取结果]
-    X --> Y[搬运数据 UB→GM]
-    Y --> Z[释放输出 UB 内存]
-    Z --> AA{继续循环}
-    AA -->|是| H
-    AA -->|否| AB[结束]
+    S --> T[结果压入输出队列]
+    T --> U[释放输入 UB 内存]
+    U --> V[CopyOut 阶段]
+    V --> W[从输出队列取结果]
+    W --> X[搬运数据 UB→GM]
+    X --> Y[释放输出 UB 内存]
+    Y --> Z{继续循环}
+    Z -->|是| H
+    Z -->|否| AA[结束]
 ```
 
 #### 各阶段核心逻辑
@@ -101,18 +108,13 @@ flowchart TD
 
 ### 3.2 输出相关约束
 
-**支持硬件**：
-- Atlas A2 训练系列产品
+**支持硬件**：Atlas A2 训练系列产品
 
-**支持的数据类型**：
-- x/updates/y：float、float16、int8、uint8、int16、int32、bfloat16
-- mask：bool
+**支持的数据类型**：x/updates/y：float、float16、int8、uint8、int16、int32、bfloat16；mask：bool
 
 **张量维度约束**：支持 1-8 维 ND 格式张量
 
-**Shape 约束**：
-- x 与 mask 的 shape 必须完全一致
-- 输出 y 与 x 的 shape、dtype 完全一致
+**Shape 约束**：x 与 mask 的 shape 必须完全一致；输出 y 与 x 的 shape、dtype 完全一致
 
 **广播约束**：不支持广播，所有输入张量不进行自动广播处理
 
@@ -137,18 +139,24 @@ flowchart TD
 
 **Tiling 策略**：
 
-MaskedScatter 的 Tiling 分块需要考虑 mask 的分块处理、updates 的元素索引匹配，保证多核任务均分，无数据碎片。核心参数计算包括：
+当不需要广播的情况下，算子计算过程不涉及数据的维度信息，故在 host 侧将数据视为一维向量，仅考虑数据个数，不考虑数据维度信息。
+
+核心参数计算包括：
 
 - **单核心处理数据量**：coreDataNum = totalElements / coreNum
 - **Tile 分块数**：tileNum = ceil(coreDataNum / tileSize)
 - **尾块数据量**：tailDataNum = coreDataNum % tileSize
 - **GM 偏移计算**：gmOffset = blockIdx * coreDataNum + tileIdx * tileSize
 
-**Tiling Key 规划**：
+**任务均分**：coreNum 根据输入长度和块大小动态调整，确保每个核心处理的数据块数均匀。
 
-tilingkey 固定为 0，无需分支，kernel 侧运行时处理所有数据规模，适配泛化输入场景。
+**UB 内存优化**：根据 UB 内存大小和预定义的 BLOCK_SIZE 及 BUFFER_NUM，计算出每个 Tile 块的数据数量。
+
+**Tiling Key 规划**：tilingkey 固定为 0，无需分支，kernel 侧运行时处理所有数据规模，适配泛化输入场景。
 
 #### 4.2.2 Kernel 侧设计
+
+进行 Init 和 Process 两个阶段，其中 Process 包括数据搬入（CopyIn）、计算（Compute）、搬出（CopyOut）三个阶段。
 
 **Init 阶段**：
 1. 获取多核并行参数：blockIdx、blockNum
@@ -161,25 +169,11 @@ tilingkey 固定为 0，无需分支，kernel 侧运行时处理所有数据规�
 
 本算子仅支持 ND（任意维度）格式，处理逻辑如下：
 
-1. **ND 格式特性**：
-   - ND 格式表示张量在内存中按行优先连续存储
-   - 无需格式转换，直接按内存偏移访问元素
-   - 支持 1-8 维张量，维度信息通过 Tiling 参数传递
+1. **ND 格式特性**：ND 格式表示张量在内存中按行优先连续存储，无需格式转换，直接按内存偏移访问元素，支持 1-8 维张量。
 
-2. **多维张量扁平化处理**：
-   - 将 N 维张量视为一维连续内存（按行优先顺序）
-   - Tiling 分块基于元素总数（totalElements）进行，与具体维度无关
-   - Kernel 侧按元素索引处理，无需感知原始维度结构
+2. **多维张量扁平化处理**：将 N 维张量视为一维连续内存（按行优先顺序），Tiling 分块基于元素总数（totalElements）进行。
 
-3. **内存访问方式**：
-   - 输入 x、mask、输出 y：按相同的元素索引访问（shape 必须一致）
-   - updates：按 mask 中 True 的顺序依次取值
-   - 通过 GM 偏移 + Tile 偏移 + 元素索引计算最终内存地址
-
-4. **维度信息处理**：
-   - Host 侧 Tiling 阶段：计算 totalElements，传递给 Kernel
-   - Kernel 侧：无需解析维度，仅按元素索引遍历
-   - 输出 y 的 shape 由 InferShape 保证与 x 一致
+3. **内存访问方式**：输入 x、mask、输出 y 按相同的元素索引访问；updates 按 mask 中 True 的顺序依次取值。
 
 **Process 阶段（核心循环）**：
 
@@ -204,7 +198,7 @@ flowchart TD
 **Compute 阶段**：
 1. DeQueue 从输入队列取出待计算数据
 2. AllocTensor 分配输出张量的 UB 内存
-3. 数据类型处理：对于 MaskedScatter 的纯赋值操作（y = x; y[mask] = updates），不涉及精度敏感计算，float16/int8/uint8/float/int32/bfloat16 均直接计算
+3. 数据类型处理：对于 MaskedScatter 的纯赋值操作，不涉及精度敏感计算，所有类型均直接计算
 4. 核心算子逻辑：向量化掩码匹配与元素赋值
 5. EnQueue 将计算结果压入输出流水队列
 6. FreeTensor 释放输入张量的 UB 内存
@@ -260,7 +254,7 @@ flowchart TD
 | 项目 | 版本 |
 |------|------|
 | 算子版本 | v1.0 |
-| CANN 版本 | 8.0.RC2 及以上 |
+| CANN 版本 | 算子开源仓指定版本 |
 | 目标硬件 | Atlas A2 训练系列产品 |
 | 开发语言 | Ascend C |
 
