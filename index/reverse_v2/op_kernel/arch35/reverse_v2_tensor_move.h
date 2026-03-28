@@ -60,7 +60,6 @@ template <typename T>
 __aicore__ inline void ReverseV2TensorMoveKernel<T>::Init(
     GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const TensorMoveTilingData &tilingData)
 {
-    printf("===========come new tensor move templete========");
     blockIdx_ = GetBlockIdx();
     ParseTilingData(tilingData);
     blockOffset_ = GetBlockIdx() * blockFactor_ * ubFactor_;
