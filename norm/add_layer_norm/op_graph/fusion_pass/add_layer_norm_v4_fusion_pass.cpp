@@ -25,6 +25,7 @@ const int64_t kLayerNormV4CaptureIdx = 0l;
 const int64_t kAdd1CaptureIdx = 1l;
 const int64_t kAdd2CaptureIdx = 2l;
 const int64_t kCast1CaptureIdx = 3l;
+const int64_t kX1CaptureIdx = 4l;
 
 const int64_t kGammaInputIndex = 2;
 const int64_t kBetaInputIndex = 3;
@@ -99,7 +100,8 @@ PatternUniqPtr MakePatternForLayernormV4(const std::array<bool, 6>& param_config
     pattern->CaptureTensor({*mean.GetProducer(), 0})
         .CaptureTensor({*add1.GetProducer(), 0})
         .CaptureTensor({*add2.GetProducer(), 0})
-        .CaptureTensor({*cast1.GetProducer(), 0});
+        .CaptureTensor({*cast1.GetProducer(), 0})
+        .CaptureTensor({*x1.GetProducer(), 0});
     return pattern;
 }
 
@@ -281,6 +283,73 @@ bool IsAllInputShapeDtypeRight(const std::unique_ptr<MatchResult>& match_result)
     return true;
 }
 
+bool NeedCheckNormalizeShape(const AscendString& pattern_graph_name) {
+    std::string pattern_name_str = pattern_graph_name.GetString();
+    if (pattern_name_str.find("Gamma") != std::string::npos ||
+        pattern_name_str.find("Beta") != std::string::npos) {
+        return true;
+        }
+    return false;
+}
+
+template<typename T>
+T GetNormalizeShape(uint8_t *const_data, size_t data_len) {
+    if (const_data == nullptr || data_len !=sizeof(T)) {
+        OP_LOGE(kPassName, "Get wrong normalize shape");
+        return -1;
+    }
+    std::vector<T> result;
+    T *T_buffer = reinterpret_cast<T*>(const_data);
+    result.assign(T_buffer, T_buffer + 1);
+    return result[0];
+}
+
+int64_t GetX1LastDim(const std::unique_ptr<MatchResult>& match_result) {
+    NodeIo x1_output;
+    OP_LOGE_IF(
+        match_result->GetCapturedTensor(kX1CaptureIdx, x1_output) != SUCCESS, false, kPassName,
+        "Failed to get x1 in GetX1LastDim");
+    // tmp
+    AscendString node_name;
+    OP_LOGE_IF(
+        x1_output.node.GetName(node_name) != GRAPH_SUCCESS, false, kPassName,
+        "Failed to x1_output.node.GetName");
+    OPS_LOG_D(kPassName.c_str(), "x1_output.node.GetName: %s", node_name.GetString());
+    // tmp end
+    TensorDesc output_desc;
+    OP_LOGE_IF(
+        x1_output.node.GetOutputDesc(x1_output.index, output_desc) != GRAPH_SUCCESS, false, kPassName,
+        "Failed to get desc of x1");
+    return output_desc.GetShape().GetDims().back();
+}
+
+bool NormalizeShapeEqualXLastDim(const std::unique_ptr<MatchResult>& match_result) {
+    NodeIo layer_norm_output;
+    OP_LOGE_IF(
+        match_result->GetCapturedTensor(kLayerNormV4CaptureIdx, layer_norm_output) != SUCCESS, false, kPassName,
+        "Failed to get layernorm in NormalizeShapeEqualXLastDim");
+    auto layer_norm = layer_norm_output.node;
+    TensorDesc normalize_shape_tensor_desc;
+    OP_LOGE_IF(
+        layer_norm.GetInputDesc(1, normalize_shape_tensor_desc) != GRAPH_SUCCESS, false, kPassName,
+        "Failed to get tensor desc of layer norm");
+    auto data_type = normalize_shape_tensor_desc.GetDataType();
+    OP_LOGE_IF(
+       data_type != DT_INT32 && data_type != DT_INT64, false, kPassName,
+        "Data type of normalize_shape must be int32 or int64");
+    uint8_t *const_data_buffer = nullptr;
+    size_t const_data_len = 0;
+    normalize_shape_tensor_desc.GetConstData(&const_data_buffer, const_data_len);
+    int64_t normalize_shape = -1;
+    if (data_type == DT_INT32) {
+        normalize_shape = GetNormalizeShape<int32_t>(const_data_buffer, const_data_len);
+    }else {
+        normalize_shape = GetNormalizeShape<int64_t>(const_data_buffer, const_data_len);
+    }
+    if (normalize_shape == -1) return false;
+    return GetX1LastDim(match_result) == normalize_shape;
+}
+
 struct OptionalFillInfo {
     int32_t optional_input_index;
     float32_t fill_value;
@@ -337,6 +406,16 @@ bool AddLayerNormV4FusionPass::MeetRequirements(const std::unique_ptr<MatchResul
     if (y_output_nodes.size() != 1) {
         return false;
     }
+    // 判断是否有gamma或beta，如果任一没有，校验normalize shape == x.last_dim
+    AscendString match_pattern_name;
+    auto pattern_graph = match_result->GetPatternGraph();
+    OP_LOGE_IF(
+        pattern_graph.GetName(match_pattern_name) != GRAPH_SUCCESS, false, kPassName,
+        "Failed to get name of pattern");
+    if (NeedCheckNormalizeShape(match_pattern_name) && !NormalizeShapeEqualXLastDim(match_result)) {
+        OPS_LOG_D(kPassName.c_str(), "Only support shapes of gamma/beta/x have same last dims.");
+        return false;
+    }
     return true;
 }
 
@@ -350,22 +429,6 @@ std::unique_ptr<Graph> AddLayerNormV4FusionPass::Replacement(const std::unique_p
     std::vector<DataType> input_dtpyes;
     std::vector<Format> input_formats;
     GetInputsInfo(subgraph_inputs, input_shapes, input_dtpyes, input_formats);
-
-    AscendString graph_name;
-    match_result->GetPatternGraph().GetName(graph_name);
-    OPS_LOG_D(kPassName.c_str(), " Pattern Graph Name in AddLayerNormV4FusionPass Replacement: %s", graph_name.GetString());
-    OPS_LOG_D(kPassName.c_str(),"input_dtpyes and input_formats idx 0 is : %d, %d", input_dtpyes[0], input_formats[0]);
-    OPS_LOG_D(kPassName.c_str(),"input_shapes size of input idx 0 is : %d", input_shapes[0].GetDims().size());
-
-    OPS_LOG_D(kPassName.c_str(),"input_dtpyes and input_formats idx 1 is : %d, %d", input_dtpyes[1], input_formats[1]);
-    OPS_LOG_D(kPassName.c_str(),"input_shapes size of input idx 1 is : %d", input_shapes[1].GetDims().size());
-
-    OPS_LOG_D(kPassName.c_str(),"input_dtpyes and input_formats idx 2 is : %d, %d", input_dtpyes[2], input_formats[2]);
-    OPS_LOG_D(kPassName.c_str(),"input_shapes size of input idx 2 is : %d", input_shapes[2].GetDims().size());
-
-    OPS_LOG_D(kPassName.c_str(),"input_dtpyes and input_formats idx 3 is : %d, %d", input_dtpyes[3], input_formats[3]);
-    OPS_LOG_D(kPassName.c_str(),"input_shapes size of input idx 3 is : %d", input_shapes[3].GetDims().size());
-
 
     auto r_x1 = replace_graph_builder.CreateInput(0, "x1", input_dtpyes[0], input_formats[0], input_shapes[0].GetDims());
     auto r_x2 = replace_graph_builder.CreateInput(1, "x2", input_dtpyes[1], input_formats[1], input_shapes[1].GetDims());

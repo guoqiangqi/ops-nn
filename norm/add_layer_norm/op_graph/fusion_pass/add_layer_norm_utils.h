@@ -31,11 +31,17 @@ static void GetInputsInfo(
         auto match_node = subgraph_input.GetAllInputs().at(0);
         TensorDesc tensor_desc;
         AscendString node_type;
+
         AscendString node_name;
         match_node.node.GetName(node_name);
         OPS_LOG_D(pass_name.c_str(), "GetInputsInfo node_name: %s", node_name.GetString());
+
         match_node.node.GetType(node_type);
         match_node.node.GetInputDesc(match_node.index, tensor_desc);
+
+        OPS_LOG_D(kPassName.c_str(),"input_dtpyes and input_formats : %d and  %d", tensor_desc.GetDataType(), tensor_desc.GetFormat());
+        OPS_LOG_D(kPassName.c_str(),"input_shapes size of is : %d", tensor_desc.GetShape().GetDims().size());
+
         input_shapes.emplace_back(tensor_desc.GetShape());
         input_dtypes.emplace_back(tensor_desc.GetDataType());
         input_formats.emplace_back(tensor_desc.GetFormat());
