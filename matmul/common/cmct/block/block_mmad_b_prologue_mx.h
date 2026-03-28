@@ -593,7 +593,7 @@ private:
     }
 
     template <typename T>
-    __aicore__ inline void FillL1WithZero(LocalTensor& l1Buf, uint64_t blockCount)
+    __aicore__ inline void FillL1WithZero(LocalTensor<T>& l1Buf, uint64_t blockCount)
     {
         InitConstValueParams<T> initParams;
         initParams.repeatTimes = 1;
