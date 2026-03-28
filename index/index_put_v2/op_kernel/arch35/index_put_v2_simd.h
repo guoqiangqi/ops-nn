@@ -57,21 +57,21 @@ private:
 
     IndexPutV2SimdTilingData tilingData_;
 
-    uint32_t needCoreNum_ = 0;  // tiling中按照value切分的实际核数
-    uint32_t blockIdx_ = 0;     // 核号
-    uint32_t rowCoreIdx_ = 0;   // 行核idx
-    uint32_t colCoreIdx_ = 0;   // 列核idx
+    uint32_t needCoreNum_ = 0;
+    uint32_t blockIdx_ = 0;
+    uint32_t rowCoreIdx_ = 0;
+    uint32_t colCoreIdx_ = 0;
 
-    uint64_t rowGmOffset_ = 0; // 当前核处理的数据块在GM行上的偏移
-    uint64_t colGmOffset_ = 0; // 当前核处理的数据块在GM列上的偏移
-    uint64_t blockOffset_ = 0; // 该核对应在GM上的偏移
-    uint64_t rowsUbLoop = 0;   // 处理一个block的行上循环次数
-    uint64_t colsUbLoop = 0;   // 处理一个block的列上循环次数
-    uint64_t indicesOffsetBase_ = 0; // indicesGM_上面的偏移
+    uint64_t rowGmOffset_ = 0;
+    uint64_t colGmOffset_ = 0;
+    uint64_t blockOffset_ = 0;
+    uint64_t rowsUbLoop = 0;
+    uint64_t colsUbLoop = 0;
+    uint64_t indicesOffsetBase_ = 0;
     uint64_t rowsFactor_ = 0;
     uint64_t colsFactor_ = 0;
-    int64_t actualRowsNum_ = 0;  // 当前核实际处理的行数
-    int64_t actualColsNum_ = 0;  // 当前核实际处理的列数
+    int64_t actualRowsNum_ = 0;
+    int64_t actualColsNum_ = 0;
     int64_t invalidIndex = -1;
     ListTensorDesc indicesList_;
 
@@ -97,7 +97,6 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX, IsAtomicAdd>::Init(
     rowGmOffset_ = rowCoreIdx_ * tilingData_.normalCoreRowsNum;
     colGmOffset_ = colCoreIdx_ * tilingData_.normalCoreColsNum;
 
-    // value在GM上按 indexedLength x nonIndexedLength 连续排布，行偏移需乘以完整列宽
     blockOffset_ = rowGmOffset_ * tilingData_.nonIndexedLength + colGmOffset_;
 
     rowsFactor_ = tilingData_.rowsFactor;
@@ -229,7 +228,6 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX, IsAtomicAdd>::Process()
                 + rowId * rowsFactor_ * tilingData_.nonIndexedLength
                 + colId * colsFactor_;
 
-            // 搬入 curRows 行 × curCols 列 的 value 数据
             CopyInValue(curRows, curCols, valueGmOffset);
             LocalTensor<TX> valueLocal = valueQue_.DeQue<TX>();
 
@@ -303,16 +301,16 @@ __aicore__ inline void IndexPutV2Simd<TX, TIDX, IsAtomicAdd>::HandleIndices(int6
 
                 // ---- 1. 负索引转正：idx < 0 → idx += inputShape[k] ----
                 MicroAPI::MaskReg negMask;
-                MicroAPI::Compare<TIDX, CMPMODE::LT>(negMask, idxReg, zeroReg, maskReg);    // idxReg小于0的用negMask标记为1
+                MicroAPI::Compare<TIDX, CMPMODE::LT>(negMask, idxReg, zeroReg, maskReg);
                 MicroAPI::Duplicate(selectReg, inputShape, maskReg);
-                MicroAPI::Select(selectReg, selectReg, zeroReg, negMask);   // negMask为1选selectReg，否则选zeroReg
+                MicroAPI::Select(selectReg, selectReg, zeroReg, negMask);
                 MicroAPI::Add(idxReg, idxReg, selectReg, maskReg);
 
                 // ---- 2. 越界检查：idx >= inputShape[k] → 标记为越界 ----
                 // 0-based 索引，有效范围 [0, inputShape[k]-1]，等于 inputShape[k] 时也越界
                 MicroAPI::MaskReg crossMask;
                 MicroAPI::Duplicate(dimSizeReg, inputShape, maskReg);
-                MicroAPI::Compare<TIDX, CMPMODE::GE>(crossMask, idxReg, dimSizeReg, maskReg);   // idxReg中大于等于shape维度的用crossMask标记为1
+                MicroAPI::Compare<TIDX, CMPMODE::GE>(crossMask, idxReg, dimSizeReg, maskReg);
                 MicroAPI::MaskOr(crossFusionMask, crossFusionMask, crossMask, maskReg);
                 MicroAPI::Compare<TIDX, CMPMODE::LT>(crossMask, idxReg, zeroReg, maskReg);
                 MicroAPI::MaskOr(crossFusionMask, crossFusionMask, crossMask, maskReg);

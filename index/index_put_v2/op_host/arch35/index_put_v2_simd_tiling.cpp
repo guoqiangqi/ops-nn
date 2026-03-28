@@ -267,7 +267,7 @@ void IndexPutV2SimdTiling::GenIndexSimdTilingKey() {
     auto idxInput = context_->GetInputDesc(paramIndicesIdx);
     auto idxDtype = idxInput->GetDataType();
     if (idxDtype == ge::DT_INT64) {
-        simdKey += IDX_TYPE_TILING_KEY_WEIGHT; // +100
+        simdKey += IDX_TYPE_TILING_KEY_WEIGHT;
     }
     if (accumulateMode_) {
         simdKey += ACCU_OFFSET;
