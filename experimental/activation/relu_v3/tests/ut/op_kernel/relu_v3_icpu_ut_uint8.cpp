@@ -100,3 +100,123 @@ TEST_F(relu_v3_uint8_icpu_test, sch_mode_1_relu_identity_and_gt_mask)
     GTEST_SKIP() << "ICPU UT only built with __CCE_KT_TEST__";
 #endif
 }
+
+TEST_F(relu_v3_uint8_icpu_test, sch_mode_1_boundary_zero_and_max)
+{
+#ifdef __CCE_KT_TEST__
+    const uint32_t n = 256;
+    const size_t xBytes = n * sizeof(uint8_t);
+    const size_t yBytes = n * sizeof(uint8_t);
+    const size_t maskBytes = (n + 7) / 8;
+    const size_t tilingSize = sizeof(ReluV3TilingData);
+
+    const uint8_t boundaryVals[] = {0, 1, 127, 128, 255};
+    vector<uint8_t> xHost(n);
+    for (uint32_t i = 0; i < n; ++i) {
+        xHost[i] = boundaryVals[i % 5];
+    }
+
+    uint8_t* x = static_cast<uint8_t*>(AscendC::GmAlloc(xBytes));
+    uint8_t* y = static_cast<uint8_t*>(AscendC::GmAlloc(yBytes));
+    uint8_t* mask = static_cast<uint8_t*>(AscendC::GmAlloc(maskBytes));
+    uint8_t* workspace = static_cast<uint8_t*>(AscendC::GmAlloc(1024U * 1024U * 16U));
+    uint8_t* tilingBuf = static_cast<uint8_t*>(AscendC::GmAlloc(tilingSize));
+    std::memcpy(x, xHost.data(), xBytes);
+
+    auto* tilingData = reinterpret_cast<ReluV3TilingData*>(tilingBuf);
+    tilingData->totalLength = static_cast<int64_t>(n);
+    tilingData->blockLen = static_cast<int64_t>(n);
+    tilingData->totalBlocks = 1;
+    tilingData->blockNum = 1;
+    tilingData->loopCount = 1;
+    tilingData->bigCoreCount = 0;
+    tilingData->tailElementCount = static_cast<int64_t>(n);
+    tilingData->tmpBufMode = 2;
+
+    auto kernel = [](GM_ADDR gx, GM_ADDR gy, GM_ADDR gmask, GM_ADDR ws, GM_ADDR gt) {
+        relu_v3_icpu_uint8<ELEMENTWISE_TPL_SCH_MODE_1>(gx, gy, gmask, ws, gt);
+    };
+
+    ICPU_SET_TILING_KEY(static_cast<uint64_t>(ELEMENTWISE_TPL_SCH_MODE_1));
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(kernel, 1, x, y, mask, workspace, tilingBuf);
+
+    vector<uint8_t> yHost(n);
+    std::memcpy(yHost.data(), y, yBytes);
+
+    for (uint32_t i = 0; i < n; ++i) {
+        uint8_t xi = xHost[i];
+        EXPECT_EQ(yHost[i], xi) << "relu on uint8 is identity, i=" << i;
+        const bool wantMask = xi > 0;
+        EXPECT_EQ(ReluV3IcpuUint1MaskBit(mask, i), wantMask) << "mask i=" << i;
+    }
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(y);
+    AscendC::GmFree(mask);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tilingBuf);
+#else
+    GTEST_SKIP() << "ICPU UT only built with __CCE_KT_TEST__";
+#endif
+}
+
+TEST_F(relu_v3_uint8_icpu_test, sch_mode_1_multi_tile_correct_split)
+{
+#ifdef __CCE_KT_TEST__
+    const uint32_t blockLen = 256;
+    const uint32_t n = 512;
+    const size_t xBytes = n * sizeof(uint8_t);
+    const size_t yBytes = n * sizeof(uint8_t);
+    const size_t maskBytes = (n + 7) / 8;
+    const size_t tilingSize = sizeof(ReluV3TilingData);
+
+    vector<uint8_t> xHost(n);
+    for (uint32_t i = 0; i < n; ++i) {
+        xHost[i] = static_cast<uint8_t>(i % 256);
+    }
+
+    uint8_t* x = static_cast<uint8_t*>(AscendC::GmAlloc(xBytes));
+    uint8_t* y = static_cast<uint8_t*>(AscendC::GmAlloc(yBytes));
+    uint8_t* mask = static_cast<uint8_t*>(AscendC::GmAlloc(maskBytes));
+    uint8_t* workspace = static_cast<uint8_t*>(AscendC::GmAlloc(1024U * 1024U * 16U));
+    uint8_t* tilingBuf = static_cast<uint8_t*>(AscendC::GmAlloc(tilingSize));
+    std::memcpy(x, xHost.data(), xBytes);
+
+    auto* tilingData = reinterpret_cast<ReluV3TilingData*>(tilingBuf);
+    tilingData->totalLength = static_cast<int64_t>(n);
+    tilingData->blockLen = static_cast<int64_t>(blockLen);
+    tilingData->totalBlocks = 2;
+    tilingData->blockNum = 1;
+    tilingData->loopCount = 2;
+    tilingData->bigCoreCount = 0;
+    tilingData->tailElementCount = static_cast<int64_t>(blockLen);
+    tilingData->tmpBufMode = 2;
+
+    auto kernel = [](GM_ADDR gx, GM_ADDR gy, GM_ADDR gmask, GM_ADDR ws, GM_ADDR gt) {
+        relu_v3_icpu_uint8<ELEMENTWISE_TPL_SCH_MODE_1>(gx, gy, gmask, ws, gt);
+    };
+
+    ICPU_SET_TILING_KEY(static_cast<uint64_t>(ELEMENTWISE_TPL_SCH_MODE_1));
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(kernel, 1, x, y, mask, workspace, tilingBuf);
+
+    vector<uint8_t> yHost(n);
+    std::memcpy(yHost.data(), y, yBytes);
+
+    for (uint32_t i = 0; i < n; ++i) {
+        uint8_t xi = xHost[i];
+        EXPECT_EQ(yHost[i], xi) << "relu on uint8 is identity, i=" << i;
+        const bool wantMask = xi > 0;
+        EXPECT_EQ(ReluV3IcpuUint1MaskBit(mask, i), wantMask) << "mask i=" << i;
+    }
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(y);
+    AscendC::GmFree(mask);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tilingBuf);
+#else
+    GTEST_SKIP() << "ICPU UT only built with __CCE_KT_TEST__";
+#endif
+}

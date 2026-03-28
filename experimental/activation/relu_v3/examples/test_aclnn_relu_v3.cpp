@@ -194,6 +194,7 @@ struct TestCase {
     std::vector<int64_t>  shape;
     float                 tolerance;
     int                   repeatCount;
+    int                   dataPattern = 0;
 };
 
 static bool RunTestCase(const TestCase &tc, aclrtStream stream)
@@ -207,13 +208,28 @@ static bool RunTestCase(const TestCase &tc, aclrtStream stream)
 
     // --- generate float test data ---
     std::vector<float> floatInput(static_cast<size_t>(elemCount));
-    for (size_t i = 0; i < floatInput.size(); ++i) {
-        float val = static_cast<float>((i % 127) + 1);
-        floatInput[i] = (i % 2 == 0) ? -val : val;
-    }
-    if (tc.dtype == ACL_UINT8) {
-        for (size_t i = 0; i < floatInput.size(); ++i)
-            floatInput[i] = (i % 3 == 0) ? 0.0f : static_cast<float>((i % 200) + 1);
+    switch (tc.dataPattern) {
+        case 1:
+            std::fill(floatInput.begin(), floatInput.end(), 0.0f);
+            break;
+        case 2:
+            for (size_t i = 0; i < floatInput.size(); ++i)
+                floatInput[i] = static_cast<float>((i % 127) + 1);
+            break;
+        case 3:
+            for (size_t i = 0; i < floatInput.size(); ++i)
+                floatInput[i] = -static_cast<float>((i % 127) + 1);
+            break;
+        default:
+            for (size_t i = 0; i < floatInput.size(); ++i) {
+                float val = static_cast<float>((i % 127) + 1);
+                floatInput[i] = (i % 2 == 0) ? -val : val;
+            }
+            if (tc.dtype == ACL_UINT8) {
+                for (size_t i = 0; i < floatInput.size(); ++i)
+                    floatInput[i] = (i % 3 == 0) ? 0.0f : static_cast<float>((i % 200) + 1);
+            }
+            break;
     }
 
     // --- convert to target dtype, re-read as float for accurate reference ---
@@ -372,6 +388,22 @@ int main()
 
         // ---- performance (float32, 131072 elems, 100 runs) ----
         {"perf_131072",  ACL_FLOAT, {1, 8, 32, 32, 16}, 1e-6f, 100},
+
+        // ---- boundary data patterns ----
+        {"boundary_all_zero",      ACL_FLOAT,   {1, 1, 4, 4, 16}, 1e-6f, 1, 1},
+        {"boundary_all_positive",  ACL_FLOAT,   {1, 1, 4, 4, 16}, 1e-6f, 1, 2},
+        {"boundary_all_negative",  ACL_FLOAT,   {1, 1, 4, 4, 16}, 1e-6f, 1, 3},
+        {"boundary_fp16_all_neg",  ACL_FLOAT16, {1, 1, 4, 4, 16}, 1e-2f, 1, 3},
+        {"boundary_int8_all_neg",  ACL_INT8,    {1, 1, 4, 4, 16}, 0.0f,  1, 3},
+
+        // ---- non-256-aligned element count (tail block in tiling) ----
+        {"shape_nonalign_48",      ACL_FLOAT,   {1, 1, 1, 3, 16}, 1e-6f, 1},
+        {"shape_nonalign_144",     ACL_FLOAT16, {1, 1, 3, 3, 16}, 1e-2f, 1},
+
+        // ---- larger shape cross-dtype coverage ----
+        {"shape_fp16_2048",        ACL_FLOAT16, {1, 2, 8, 8, 16}, 1e-2f, 1},
+        {"shape_int8_2048",        ACL_INT8,    {1, 2, 8, 8, 16}, 0.0f,  1},
+        {"shape_bf16_2048",        ACL_BF16,    {1, 2, 8, 8, 16}, 5e-2f, 1},
     };
 
     int passed = 0, failed = 0;

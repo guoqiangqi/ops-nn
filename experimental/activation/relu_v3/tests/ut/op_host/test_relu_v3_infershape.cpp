@@ -295,3 +295,113 @@ TEST_F(ReluV3InfershapeTest, fail_when_element_count_exceeds_limit)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
+
+TEST_F(ReluV3InfershapeTest, success_5d_shape)
+{
+    auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV3");
+    ASSERT_NE(impl, nullptr);
+    const auto inferShapeFunc = impl->infer_shape;
+
+    gert::StorageShape xShape = {{1, 2, 4, 8, 16}, {1, 2, 4, 8, 16}};
+    gert::StorageShape yShape = {{}, {}};
+    gert::StorageShape maskShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&yShape, &maskShape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_UINT1, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+
+    gert::Shape expect = {1, 2, 4, 8, 16};
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
+        Ops::Base::ToString(expect));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1)),
+        Ops::Base::ToString(expect));
+}
+
+TEST_F(ReluV3InfershapeTest, success_element_count_exactly_at_limit)
+{
+    auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV3");
+    ASSERT_NE(impl, nullptr);
+    const auto inferShapeFunc = impl->infer_shape;
+
+    // 268435456 * 8 = 2147483648 == MAX_ELEMENT_COUNT, should succeed
+    gert::StorageShape xShape = {{268435456, 8}, {268435456, 8}};
+    gert::StorageShape yShape = {{}, {}};
+    gert::StorageShape maskShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&yShape, &maskShape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_UINT1, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+
+    gert::Shape expect = {268435456, 8};
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
+        Ops::Base::ToString(expect));
+}
+
+TEST_F(ReluV3InfershapeTest, success_last_dim_8_minimum_valid)
+{
+    auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV3");
+    ASSERT_NE(impl, nullptr);
+    const auto inferShapeFunc = impl->infer_shape;
+
+    gert::StorageShape xShape = {{1, 8}, {1, 8}};
+    gert::StorageShape yShape = {{}, {}};
+    gert::StorageShape maskShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&yShape, &maskShape})
+                      .NodeInputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_UINT1, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+
+    gert::Shape expect = {1, 8};
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
+        Ops::Base::ToString(expect));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1)),
+        Ops::Base::ToString(expect));
+}
+
+TEST_F(ReluV3InfershapeTest, fail_when_element_count_exceeds_limit_by_one)
+{
+    auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV3");
+    ASSERT_NE(impl, nullptr);
+    const auto inferShapeFunc = impl->infer_shape;
+
+    // 268435457 * 8 = 2147483656 > 2147483648
+    gert::StorageShape xShape = {{268435457, 8}, {268435457, 8}};
+    gert::StorageShape yShape = {{}, {}};
+    gert::StorageShape maskShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&yShape, &maskShape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_UINT1, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
