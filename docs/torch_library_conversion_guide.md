@@ -15,12 +15,6 @@
 matmul/{operator}/
 ├── op_host/
 │   ├── op_tiling/                    # Tiling 代码 (依赖 gert::TilingContext)
-│   │   ├── *_tiling_base.h/cpp
-│   │   ├── *_basic_tiling.h/cpp
-│   │   ├── *_tiling.h/cpp
-│   │   ├── *_tiling_cache.h/cpp
-│   │   ├── *_compile_info.h
-│   │   └── platform_util.h/cpp
 │   └── *_def.cpp                     # 算子定义
 ├── op_kernel/                        # 内核实现
 │   ├── *.h/cpp
@@ -39,15 +33,10 @@ examples/torch_library/{operator}/
 │   └── ascendc_ops::{operator} 调用入口
 └── op_tiling/                        # 精简的 Tiling 代码
     ├── tiling_base.h                 # [新建] PureTilingBaseClass 基类
-    ├── *_tiling_base.h/cpp           # [修改] 移除 context 依赖，去掉一些CheckShape*、CheckDtype*的单纯校验
-    ├── *_basic_tiling.h/cpp          # [修改] 简化构造函数
-    ├── *_tiling.h/cpp                # [修改] 去掉一些CheckShape*、CheckDtype*的单纯校验
-    ├── *_tiling_cache.h/cpp          # [修改] 命名空间变更
-    ├── *_compile_info.h              # [保持]
-    └── platform_util.h/cpp           # [保持]
+    └── *_tiling*.h/cpp               # [修改] 移除 context 依赖，去掉一些CheckShape*、CheckDtype*的单纯校验
 ```
 
-类泛化关系为：
+QuantBatchMatmulV3(qbmmv3)类泛化关系为：
 
 QuantBatchMatmulV3BasicTiling -> QuantBatchMatmulV3Tiling -> QuantBatchMatmulV3TilingBase -> Ops::NN::Optiling::TilingBaseClass
 
@@ -66,14 +55,14 @@ QuantBatchMatmulV3BasicTiling -> QuantBatchMatmulV3Tiling -> QuantBatchMatmulV3T
 | `*_tiling.h/cpp` | `*_tiling.h/cpp` | **复制并修改**: 返回值改为 bool |
 | `*_tiling_cache.h/cpp` | `*_tiling_cache.h/cpp` | **复制并修改**: 命名空间变更 |
 | `*_compile_info.h` | `*_compile_info.h` | **直接复制**: 无需修改 |
-| `platform_util.h/cpp` | `platform_util.h/cpp` | **直接复制**: 无需修改 |
+| `platform_util.h/cpp` | `platform_util.h/cpp` | 去掉依赖 auto ascendcPlatform = platform_ascendc::PlatformAscendCManager::GetInstance(); |
 | 无 | `tiling_base.h` | **新建**: 定义 PureTilingBaseClass 基类 |
 | 无 | `{operator}_custom.cpp` | **新建**: torch.library 包装层 |
 
 ### 1.3 目标目录结构
 
 ```
-examples/torch_library/{operator_name}/
+examples/fast_kernel_launch_example/csrc/{operator_name}/ascend910b/
 ├── CMakeLists.txt              # 编译配置
 ├── {operator}_custom.cpp       # torch.library 注册 + 核函数定义
 ├── op_tiling/                  # 精简的 Tiling 代码
@@ -82,8 +71,7 @@ examples/torch_library/{operator_name}/
 │   ├── {operator}_basic_tiling.h/cpp
 │   ├── {operator}_tiling.h/cpp
 │   ├── {operator}_tiling_cache.h/cpp
-│   ├── {operator}_compile_info.h
-│   └── platform_util.h/cpp
+│   └── {operator}_compile_info.h
 └── build/                      # 编译输出目录
     └── libascendc_ops.so
 ```
@@ -134,11 +122,9 @@ Ops::NN::PureOptiling::AiCoreParams
 ```cpp
 // 原始
 #include "op_host/tiling_base.h"
-#include "op_host/op_cache_tiling.h"
 
 // 改造后
 #include "tiling_base.h"                    // 改为本地路径
-#include "op_host/op_cache_tiling.h"        // 保留，从 CANN 路径引用
 ```
 
 #### 2.2.2 继承关系修改
@@ -332,11 +318,11 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeDtype()
     return true;
 }
 
-// 改造后 - 简化为直接设置默认值或从 inTensors 获取
+// 改造后 - 简化为直接设置默认值或从 inTensors 获取，并去掉CheckDtype这些校验逻辑
 bool QuantBatchMatmulV3TilingBase::AnalyzeDtype()
 {
     // 从 inTensors 获取（如果 PureTensor 包含 tDataType）
-    // inputParams_.aDtype = inTensors[GetX1Idx()].tDataType;
+    inputParams_.aDtype = inTensors[GetX1Idx()].tDataType;
     // 或者使用默认值（根据算子规格）
     SetFormat();
     return true;
@@ -702,6 +688,8 @@ target_compile_options(ascendc_ops PRIVATE
 )
 ```
 
+也可以基于上面的CMakeLists.txt，调整一些相对目录后，做一个op_tiling/目录的单独编译验证（从几分钟->几秒）。加快本地调试速度
+
 **NPU 架构对应表**:
 
 | 硬件 | `--npu-arch` 值 |
@@ -856,17 +844,6 @@ shape（如 [1024, 1024]）输出不正确
 - [torch.library 使用指南](https://pytorch.org/docs/stable/library.html)
 - [torch.library注册自定义算子直调样例](https://gitcode.com/cann/asc-devkit/tree/master/examples/01_simd_cpp_api/02_features/02_framework/00_pytorch/torch_library)
 
-### 5.2 示例代码
-
-- `examples/torch_library/quant_batch_matmul_v3/` - 本算子改造示例
-- `examples/torch_library/` - 其他算子改造示例
-
-### 5.3 相关文档
-
-- `docs/Ascend C 算子 Host Device 混编改造指南.md`
-- `docs/Ascend C 算子从分离架构迁移到 torch.library 框架指南.md`
-- `docs/MoeDistributeDispatch和CombineV2算子改造kernel直调指南.md`
-
 ---
 
 ## 六、总结
@@ -878,7 +855,7 @@ shape（如 [1024, 1024]）输出不正确
 3. **修改 API 调用**：`context_->` → `inTensors[idx].tShape` / `qbmmAttr.xxx`
 4. **修改返回值**：`ge::graphStatus` → `bool`
 5. **新增 `QbmmAttr`**：用于传递算子属性
-6. **修改注册方式**：`PYBIND11_MODULE` → `TORCH_LIBRARY`
+6. **修改注册方式**：`built-in` → `TORCH_LIBRARY`
 
 ### 改造收益
 
