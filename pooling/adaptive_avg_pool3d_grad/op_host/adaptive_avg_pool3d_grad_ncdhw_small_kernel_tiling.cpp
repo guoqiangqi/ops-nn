@@ -29,24 +29,6 @@ constexpr uint64_t WINSIZE_THRESHOLD = 16;
 constexpr uint64_t INPUTW_FLOAT_THRESHOLD = 8;
 constexpr uint64_t INPUTW_BFLOAT_THRESHOLD = 16;
 
-// 保持原有“outer + 1 反推 inner”的思路，但保证 nextInner 一定严格变小，避免 while 卡死。
-static inline int64_t ShrinkInnerStrict(int64_t total, int64_t curInner)
-{
-    if (curInner <= 1) {
-        return 1;
-    }
-
-    const int64_t curOuter = Ops::Base::CeilDiv(total, curInner);
-    int64_t nextInner = Ops::Base::CeilDiv(total, curOuter + 1);
-
-    // 反推结果如果没有变小，就强制减 1，保证循环一定前进
-    if (nextInner >= curInner) {
-        nextInner = curInner - 1;
-    }
-
-    return std::max<int64_t>(static_cast<int64_t>(1), nextInner);
-}
-
 void AdaptiveAvgPool3dGradTilingSmallKernel::InitializationVars()
 {
     gradInputN = inputData.nGrad;
@@ -67,9 +49,7 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::InitializationVars()
     baseData.availableUb = ubSize_ - UB_RESVERVED_SIZE - UB_TEMP_BUFF_SIZE;
     baseData.totalCoreNum = coreNum_;
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
-    // UB对齐粒度
     baseData.maxDataNumInOneBlock = baseData.ubBlockSize / baseData.inputBytes;
-    // 寄存器一拍处理多少元素
     baseData.proDataNumInOneBeatT2 = baseData.vRegSize / baseData.inputBytes;
 
     baseData.inputNCSize = gradOutputN * gradOutputC;
@@ -88,7 +68,6 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
     const int64_t transColAlign = baseData.maxDataNumInOneBlock;
     const bool needFp32Scratch = (inputData.inputDtype != ge::DT_FLOAT);
 
-    // 由当前输出 tile 反推需要覆盖的输入范围
     const int64_t dInputInner =
         Ops::Base::CeilDiv(splitData.dOutputInner * gradInputD, gradOutputD) + 1;
     const int64_t hInputInner =
@@ -103,12 +82,14 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
     const int64_t inputColNum = dInputInner * hInputInner * wInputInnerAligned;
     const int64_t inputBytes = highAxisInner * inputColNum * baseData.inputBytes;
 
-    const int64_t outputRowNum = splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
+    const int64_t outputRowNum =
+        splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
     const int64_t outputRowNumAligned = Ops::Base::CeilAlign(outputRowNum, transRowAlign);
     const int64_t outputBytes = outputRowNumAligned * highAxisInner * baseData.inputBytes;
 
     splitData.inputQueBufferSize = Ops::Base::CeilAlign(inputBytes, baseData.ubBlockSize);
-    splitData.transQueBufferSize = Ops::Base::CeilAlign(std::max(inputBytes, outputBytes), baseData.ubBlockSize);
+    splitData.transQueBufferSize =
+        Ops::Base::CeilAlign(std::max(inputBytes, outputBytes), baseData.ubBlockSize);
     splitData.transOutQueBufferSize = Ops::Base::CeilAlign(outputBytes, baseData.ubBlockSize);
 
     if (needFp32Scratch) {
@@ -124,9 +105,9 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DoBufferCalculate()
     splitData.totalBufferSize =
         BUFFER_NUM * (splitData.inputQueBufferSize +
                       splitData.transQueBufferSize +
-                      splitData.transOutQueBufferSize +
-                      splitData.computeSrcBufferSize +
-                      splitData.computeAccumBufferSize);
+                      splitData.transOutQueBufferSize) +
+        splitData.computeSrcBufferSize +
+        splitData.computeAccumBufferSize;
 }
 
 bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
@@ -155,9 +136,7 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
             return false;
         }
     }
-    // capability 判断必须和后续 SearchBestTiling 的搜索空间一致：
-    // 既然 SplitUnalignDHW 已经允许 D/H/W 都继续 shrink 到 1，
-    // 那这里的“最小 tile”也必须按真实最小值来判断，而不是把 W 停在 beat。
+
     splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
     splitData.dOutputInner = 1;
     splitData.hOutputInner = 1;
@@ -165,7 +144,6 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
 
     DoBufferCalculate();
     return splitData.totalBufferSize <= baseData.availableUb;
-
 }
 
 bool AdaptiveAvgPool3dGradTilingSmallKernel::IsMeetTargetCoreNum()
@@ -188,7 +166,7 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsMeetUBSize()
 
 bool AdaptiveAvgPool3dGradTilingSmallKernel::TrySplitNC()
 {
-    // 固定DHW面，只切NC -- NC长度固定64或者128
+    // small kernel: NC 固定使用一个 beat，通常就是 64 / 128
     splitData.wOutputInner = gradOutputW;
     splitData.hOutputInner = gradOutputH;
     splitData.dOutputInner = gradOutputD;
@@ -207,23 +185,12 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::DynamicAdjustmentAlignDWH()
         splitData.hOutputInner -= kernelH;
         return;
     }
-
-    // while 的退出条件要求 W 最终降到 <= proDataNumInOneBeatT2，
-    // 所以这里必须按同样的目标推进，避免 while 还成立但函数不再修改状态。
-    const int64_t targetW = std::min<int64_t>(gradOutputW, baseData.proDataNumInOneBeatT2);
-    if (splitData.wOutputInner > targetW) {
-        const int64_t nextW = splitData.wOutputInner - kernelW;
-        if (nextW >= targetW && nextW < splitData.wOutputInner) {
-            splitData.wOutputInner = nextW;
-        } else {
-            // 保证至少推进到 targetW，避免出现 beat < w <= kernelW 时卡死
-            splitData.wOutputInner = targetW;
-        }
+    if (splitData.wOutputInner > kernelW) {
+        splitData.wOutputInner -= kernelW;
         return;
     }
 }
 
-// 对齐kernel的长度切，保证规整性
 void AdaptiveAvgPool3dGradTilingSmallKernel::SplitAlignDHW()
 {
     splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
@@ -231,11 +198,9 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::SplitAlignDHW()
     splitData.hOutputInner = gradOutputH;
     splitData.wOutputInner = gradOutputW;
 
-    // 如果一个 tile 在 D/H 上已经小到和单个 kernel 覆盖量差不多了，
-    // 再继续按这种规整方式缩，意义就不大了。
     while (splitData.dOutputInner > kernelD ||
            splitData.hOutputInner > kernelH ||
-           splitData.wOutputInner > baseData.proDataNumInOneBeatT2) {
+           splitData.wOutputInner > kernelW) {
         if (!IsMeetTargetCoreNum() || !IsMeetUBSize()) {
             DynamicAdjustmentAlignDWH();
         } else {
@@ -243,47 +208,7 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::SplitAlignDHW()
         }
     }
 
-    splitData.wOutputInner =
-        std::min<int64_t>(gradOutputW, baseData.proDataNumInOneBeatT2);
-}
-
-// 不再kernel对齐切，只要当前 tile 不满足要求，就用更细的方式不断缩小，直到找到能工作的方案。
-void AdaptiveAvgPool3dGradTilingSmallKernel::DynamicAdjustmentDWH()
-{
-    if (splitData.dOutputInner > 1) {
-        splitData.dOutputInner = ShrinkInnerStrict(gradOutputD, splitData.dOutputInner);
-        return;
-    }
-    if (splitData.hOutputInner > 1) {
-        splitData.hOutputInner = ShrinkInnerStrict(gradOutputH, splitData.hOutputInner);
-        return;
-    }
-    if (splitData.wOutputInner > 1) {
-        splitData.wOutputInner = ShrinkInnerStrict(gradOutputW, splitData.wOutputInner);
-        return;
-    }
-}
-
-void AdaptiveAvgPool3dGradTilingSmallKernel::SplitUnalignDHW()
-{
-    splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
-    splitData.dOutputInner = gradOutputD;
-    splitData.hOutputInner = gradOutputH;
-    splitData.wOutputInner = gradOutputW;
-
-    while (!IsMeetTargetCoreNum() || !IsMeetUBSize()) {
-        const int64_t oldD = splitData.dOutputInner;
-        const int64_t oldH = splitData.hOutputInner;
-        const int64_t oldW = splitData.wOutputInner;
-
-        DynamicAdjustmentDWH();
-
-        if (oldD == splitData.dOutputInner &&
-            oldH == splitData.hOutputInner &&
-            oldW == splitData.wOutputInner) {
-            break;
-        }
-    }
+    return;
 }
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::SearchBestTiling()
@@ -291,13 +216,8 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::SearchBestTiling()
     if (TrySplitNC()) {
         return;
     }
-
     SplitAlignDHW();
-    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-        return;
-    }
-
-    SplitUnalignDHW();
+    return;
 }
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::DoUBTiling()
@@ -437,8 +357,8 @@ uint64_t AdaptiveAvgPool3dGradTilingSmallKernel::GetTilingKey() const
         outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
     const uint32_t isSimt = 0;
     const uint32_t isChannelLast = 0;
-    const uint32_t isCheckRange = 0;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange);
+    const uint32_t kernelType = 1;
+    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, kernelType);
 }
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingSmallKernel::PostTiling()
