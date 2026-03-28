@@ -16,10 +16,9 @@ __input__ = {
 }
 
 import numpy as np
-from en_dtypes import float4_e2m1
 
-def quant_batch_matmul_v4_inputs(x1, x2, bias, x1_scale, x2_scale, y_scale,
-                                 x1_offset, x2_offset, y_offset, x2_table,
+def quant_batch_matmul_v4_inputs(x1, x2, bias = None, x1_scale = None, x2_scale = None, y_scale = None,
+                                 x1_offset = None, x2_offset = None, y_offset = None, x2_table = None,
                                  dtype:int = -1, compute_type:int = -1,
                                  transpose_x1:bool = False, transpose_x2:bool = False,
                                  group_size:int = -1, **kwargs):

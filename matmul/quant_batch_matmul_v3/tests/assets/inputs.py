@@ -17,7 +17,7 @@ __input__ = {
 
 import numpy as np
 
-def quant_batch_matmul_v3_inputs(x1, x2, scale, offset, bias, pertoken_scale, dtype: int = -1,
+def quant_batch_matmul_v3_inputs(x1, x2, scale, offset = None, bias = None, pertoken_scale = None, *, dtype: int,
                                  transpose_x1: bool = False, transpose_x2: bool = False,
                                  group_size:int = 0, **kwargs):
     # 获取数据

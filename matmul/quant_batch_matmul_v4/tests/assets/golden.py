@@ -19,11 +19,9 @@ import numpy as np
 import os
 import torch
 from ml_dtypes import bfloat16
-from ml_dtypes import float8_e4m3fn
-from ml_dtypes import float8_e5m2
 
-def quant_batch_matmul_v4_golden(x1, x2, bias, x1_scale, x2_scale, y_scale,
-                                 x1_offset, x2_offset, y_offset, x2_table,
+def quant_batch_matmul_v4_golden(x1, x2, bias = None, x1_scale = None, x2_scale = None, y_scale = None,
+                                 x1_offset = None, x2_offset = None, y_offset = None, x2_table = None,
                                  dtype:int = -1, compute_type:int = -1,
                                  transpose_x1:bool = False, transpose_x2:bool = False,
                                  group_size:int = -1, **kwargs):
@@ -35,7 +33,7 @@ def quant_batch_matmul_v4_golden(x1, x2, bias, x1_scale, x2_scale, y_scale,
     weight_format = input_formats[1]
     testcase_name = kwargs['testcase_name']
     is_mx = False
-    if (x2_scale is not None) and (input_dtypes[4] == "float8_e8m0"): #mxfp4
+    if (x2_scale is not None) and ("float8_e8m0" in x2_scale.dtype.name): #mxfp4
         is_mx = True
         x2 = x2.astype(np.float32)
     if weight_format == "FRACTAL_NZ":

@@ -15,12 +15,12 @@ __input__ = {
         }
 }
 
-from ml_dtypes import bfloat16
 import numpy as np
 import math
 import struct
 
-def weight_quant_batch_matmul_v2_inputs(x1, x2, antiquant_scale, antiquant_offset, quant_scale, quant_offset, bias, transpose_x: bool = False,
+def weight_quant_batch_matmul_v2_inputs(x1, weight, antiquant_scale, antiquant_offset = None, quant_scale =None, 
+                                        quant_offset = None, bias =None, transpose_x: bool = False, 
                                         transpose_weight: bool = False, antiquant_group_size: int = 0,
                                         dtype: int = -1, inner_precise: int = 0,  **kwargs):
     output_dtypes = kwargs['output_dtypes']
@@ -35,7 +35,7 @@ def weight_quant_batch_matmul_v2_inputs(x1, x2, antiquant_scale, antiquant_offse
     if output_dtypes[0] == "int8":
         quant_scale = weight_quant_bmmv2_uint64_quant_scale_generate(quant_scale.shape, testcase_name)
 
-    return x1, x2, antiquant_scale, antiquant_offset, quant_scale, quant_offset, bias
+    return x1, weight, antiquant_scale, antiquant_offset, quant_scale, quant_offset, bias
     
  # 伪量化算子量化参数dtype虽然是浮点,data_range要求是整型[-128,127]
 def change_antiquant_dtype(antiquant_offset, x_dtype, input_data_range):
@@ -44,7 +44,7 @@ def change_antiquant_dtype(antiquant_offset, x_dtype, input_data_range):
     input_range_right = math.ceil(input_range_right)
     if input_range_right > 127:
         input_range_right = 127
-    elif input_range_left < -128:
+    elif input_range_left < -128: 
         input_range_left = -128
     if input_range_left == input_range_right:
         if x_dtype.name in ('float16', 'bfloat16'):

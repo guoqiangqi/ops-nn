@@ -19,11 +19,8 @@ import torch
 import os
 import numpy as np
 from ml_dtypes import bfloat16
-from typing import Optional
 
-BFP16_NEEDS_FP32_FOR_NPY: Optional[bool] = None
-
-def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dtype: int = -1,
+def quant_batch_matmul_v3_golden(x1, x2, scale, offset = None, bias = None, pertoken_scale = None, * ,dtype: int,
                                  transpose_x1: bool = False, transpose_x2: bool = False,
                                  group_size:int = 0, **kwargs):
 
@@ -35,11 +32,12 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
 
     testcase_name = kwargs['testcase_name']
 
-    input_dtypes = kwargs['input_dtypes']
-    x1_dtype = input_dtypes[0]
-    x2_dtype = input_dtypes[1]
-    deq_scale_dtype = input_dtypes[2]
-    bias_dtype = input_dtypes[4]
+    x1_dtype = x1.dtype.name
+    x2_dtype = x2.dtype.name
+    deq_scale_dtype = deq_scale.dtype.name
+    bias_dtype = None
+    if bias is not None:
+        bias_dtype = bias.dtype.name
 
     output_dtypes = kwargs['output_dtypes']
     out_dtype = output_dtypes[0]
@@ -59,17 +57,17 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
     # int8，pertoken_scale代表pertoken，pertoken不是在fixpipe中运算的，无需高19位与操作
     is_pertoken = pertoken_scale is not None and x1_dtype in ('int8', "float8_e4m3fn", "float8_e5m2", "hifloat8") and not is_two_scale
     is_950_compatible = out_dtype == 'bfloat16' and x1_dtype == 'int8' and deq_scale_dtype != 'uint64' and pertoken_scale is None
-    is_bias_vec = (x1_dtype == 'int8'or x1_dtype == "int4") and bias is not None and bias_dtype in ('bfloat16', "float16", "float32")
+    is_bias_vec = (x1_dtype == 'int8' or x1_dtype == "int4") and bias is not None and bias_dtype in ('bfloat16', "float16", "float32")
     is_perblock = x1_dtype in ("float8_e4m3fn", "float8_e5m2", "hifloat8") and deq_scale_dtype in ("float32",) and len(deq_scale.shape) > 1 and len(pertoken_scale.shape) > 1
 
     # mxFP4
     if is_mxFP:
         deq_scale_mx = deq_scale
         pertoken_scale_mx = pertoken_scale
-        if input_dtypes[0] in ("float8_e4m3fn", "float8_e5m2"):
+        if x1_dtype in ("float8_e4m3fn", "float8_e5m2"):
             x1 = torch.from_numpy(x1.astype(np.float32))
 
-        if input_dtypes[1] in ("float8_e4m3fn", "float8_e5m2"):
+        if x2_dtype in ("float8_e4m3fn", "float8_e5m2"):
             x2 = torch.from_numpy(x2.astype(np.float32))
         # mxFP4单独处理transpose，统一使用(M,K)和(K,N)格式处理mxFP4
         if trans_a:
@@ -195,7 +193,7 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
 
         # batch轴合轴
         batch_all = 1
-        if batch_out != []:
+        if batch_out:
             batch_all = np.prod(batch_out)
             x1 = x1.reshape([batch_all] + list(x1.shape[-2:]))
             x2 = x2.reshape([batch_all] + list(x2.shape[-2:]))
@@ -309,7 +307,7 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset, bias, pertoken_scale, dt
         elif out_dtype == 'int32':
                 out = out.numpy().astype(out_dtype)
         else:
-            print("Please check whether this dtype is supported")
+            print("Please check whether this dtype '{out_dtype}' is supported")
 
     if os.path.exists(testcase_name + "_deq_scale.npy"):
         os.remove(testcase_name + "_deq_scale.npy")
