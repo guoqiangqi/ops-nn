@@ -45,10 +45,15 @@ static const std::initializer_list<op::DataType> REGBASE_DTYPE_SUPPORT_LIST_DYN 
 static inline bool CheckPlatform()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    OP_LOGI("AddLayerNormQuant", "CheckPlatform: curArch = %d, IsRegbase = %d", 
+             static_cast<int>(curArch), Ops::NN::AclnnUtil::IsRegbase(curArch));
+    
     OP_CHECK(
         Ops::NN::AclnnUtil::IsRegbase(curArch),
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Support for npuArch %u is not implemented.", static_cast<uint32_t>(curArch)),
         return false);
+    
+    OP_LOGI("AddLayerNormQuant", "CheckPlatform: platform check passed");
     return true;
 }
 
