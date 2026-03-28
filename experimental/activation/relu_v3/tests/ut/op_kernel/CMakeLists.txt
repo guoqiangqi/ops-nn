@@ -24,8 +24,11 @@ if((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
                 ${CMAKE_CURRENT_SOURCE_DIR}/relu_v3_icpu_ut_${_suffix}.cpp
             )
             add_dependencies(${_relu_icpu_tgt} opkernel_relu_v3)
+            # 与 AddOpTestCase 生成的 relu_v3_tiling_data.h 一致，提供 GET_TILING_DATA_WITH_STRUCT /
+            # REGISTER_TILING_DEFAULT 等 ICPU 宏（否则仅 DTYPE_X 不同时编译 relu_v3.cpp 会报宏未定义）。
             target_compile_options(${_relu_icpu_tgt} PRIVATE
                 -g
+                -include "${CMAKE_CURRENT_BINARY_DIR}/relu_v3_tiling_data.h"
                 "-DDTYPE_X=${_dtype_macro}"
                 -DUT_SOC_VERSION="Ascend910B1"
                 -DKERNELUT=1
