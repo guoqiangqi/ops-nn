@@ -163,9 +163,15 @@ __aicore__ inline void ReluV3<T>::Compute(int32_t progress)
         AscendC::Cast(tmp1, tmp0, AscendC::RoundMode::CAST_NONE, this->processDataNum);
         PipeBarrier<PIPE_V>();
         AscendC::Cast(yLocal, tmp1, AscendC::RoundMode::CAST_RINT, this->processDataNum);
+    } else if constexpr (AscendC::Std::is_same<T, int32_t>::value) {
+        ASSERT(this->tmpBufMode >= 1U && "int32 path requires float tmp buffer for CompareScalar");
+        AscendC::LocalTensor<float> tmp0 = tmpBuf0.Get<float>();
+        AscendC::Cast(tmp0, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+        PipeBarrier<PIPE_V>();
+        AscendC::CompareScalar(maskLocal, tmp0, static_cast<float>(0), AscendC::CMPMODE::GT, this->processDataNum);
+        AscendC::Maxs(yLocal, xLocal, static_cast<int32_t>(0), this->processDataNum);
     } else {
         AscendC::Maxs(yLocal, xLocal, static_cast<T>(0), this->processDataNum);
-        // For native-supported dtypes, compare directly from source tensor.
         AscendC::CompareScalar(maskLocal, xLocal, static_cast<T>(0), AscendC::CMPMODE::GT, this->processDataNum);
     }
 

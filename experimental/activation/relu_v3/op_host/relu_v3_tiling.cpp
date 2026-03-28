@@ -157,7 +157,7 @@ static ge::graphStatus ReluV3TilingFunc(gert::TilingContext* context)
         tiling->totalLength = 0;
         tiling->blockLen = MASK_ALIGN_ELEM;
         tiling->blockNum = 1;
-        if (dataType == ge::DT_BF16) {
+        if (dataType == ge::DT_BF16 || dataType == ge::DT_INT32) {
             tiling->tmpBufMode = TMPBUF_FLOAT_ONLY;
         } else if (dataType == ge::DT_INT8 || dataType == ge::DT_UINT8) {
             tiling->tmpBufMode = TMPBUF_FLOAT_AND_HALF;
@@ -178,7 +178,7 @@ static ge::graphStatus ReluV3TilingFunc(gert::TilingContext* context)
                            static_cast<uint64_t>(BUFFER_NUM); // BUFFER_NUM * (1 bit/elem) from mask
 
     int64_t tmpBufMode = TMPBUF_NONE;
-    if (dataType == ge::DT_BF16) {
+    if (dataType == ge::DT_BF16 || dataType == ge::DT_INT32) {
         tmpBufMode = TMPBUF_FLOAT_ONLY;
     } else if (dataType == ge::DT_INT8 || dataType == ge::DT_UINT8) {
         tmpBufMode = TMPBUF_FLOAT_AND_HALF;
