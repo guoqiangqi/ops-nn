@@ -1375,15 +1375,19 @@ void Conv3dTilingEngine::CoreNumBlocksDecision()
     NumBlocksDecisionBackTrack(numBlocksResTmp, allRanges, NUMBLOCKS_BATCH_IDX, dimsRecord);
     numBlocksRes_ = numBlocksResTmp;
 
-    // 这里实现一个优化的分核逻辑，并增加可能劣化约束，且保存数据，在别处更新对应的分核数据
+    // TODO:这里实现一个优化的分核逻辑，并增加可能劣化约束，且保存数据，在别处更新对应的分核数据
     // filter the d-axis aicore partitioning range to avoid unused idle-core scenarios in its candidate values
     InitNumBlocksRes(numBlocksResTmp);
     NumBlocksRangesFilter(shapeInfo_.dOut, numBlocksRanges_.doRange);
     allRanges[NUMBLOCKS_DO_IDX] = numBlocksRanges_.doRange;
     NumBlocksDecisionBackTrack(numBlocksResTmp, allRanges, NUMBLOCKS_BATCH_IDX, dimsRecord);
     if (numBlocksRes_.doDim > DO_DIM_FILTER_THRESHOLD) {
+        OP_LOGD(logTag_.c_str(), "Using original block dimensions: doDim (%u) > threshold (%u), keeping original block dimensions", 
+                numBlocksRes_.doDim, DO_DIM_FILTER_THRESHOLD);
         numBlocksResOpt_ = numBlocksRes_;
     } else {
+        OP_LOGD(logTag_.c_str(), "Entering block dimension optimization logic: doDim (%u) <= threshold (%u), using filtered optimized block dimensions", 
+                numBlocksRes_.doDim, DO_DIM_FILTER_THRESHOLD);
         numBlocksResOpt_ = numBlocksResTmp;
     }
 }
