@@ -144,9 +144,8 @@ ge::graphStatus InferShape4AvgPoolGrad(gert::InferShapeContext* context)
         OP_LOGE(context->GetNodeName(),"attr padding(%s) only support SAME、 VALID", padding), return GRAPH_FAILED);
 
     ge::graphStatus checkStatus = CheckKernelAndStrides(context, dataFormatStr);
-    if (checkStatus != ge::GRAPH_SUCCESS) {
-        return checkStatus;
-    }
+    OP_CHECK_IF(checkStatus != ge::GRAPH_SUCCESS, OP_LOGD(context->GetNodeName(), "CheckKernelAndStrides failed"),
+        return checkStatus);
 
     const gert::Tensor* inputShape0 = context->GetInputTensor(IDX_ORIGIN_INPUT);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputShape0);

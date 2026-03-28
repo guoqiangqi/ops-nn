@@ -199,7 +199,7 @@ ge::graphStatus GetFormat(gert::TilingContext* context, const gert::RuntimeAttrs
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus CalculateInfo(AvgPoolV2GradInputInfo& inputData, AvgPoolGradCommon& commInfo, const int32_t* shapeValue)
+ge::graphStatus CalculateShapeInfo(AvgPoolV2GradInputInfo& inputData, AvgPoolGradCommon& commInfo, const int32_t* shapeValue)
 {
     auto inputShape0 = context->GetInputShape(0);
     auto shapeDim = inputShape0->GetStorageShape().GetDim(0);
@@ -240,7 +240,7 @@ ge::graphStatus CalculateInfo(AvgPoolV2GradInputInfo& inputData, AvgPoolGradComm
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus CheckDim(gert::TilingContext* context, const int32_t* shapeValue, const AvgPoolGradCommon& commInfo)
+ge::graphStatus CheckDimConsistency(gert::TilingContext* context, const int32_t* shapeValue, const AvgPoolGradCommon& commInfo)
 {
     auto inputShape0 = context->GetInputShape(0);
     auto shapeDim = inputShape0->GetStorageShape().GetDim(0);
@@ -315,35 +315,20 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, const gert
     if (shapeValue == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    std::string inputFormatStr("NHWC");
-    const char* inputFormat = runtimeAttrs->GetAttrPointer<char>(FORMAT_POS);
-    if (inputFormat != nullptr) {
-        inputFormatStr = inputFormat;
-    }
-    if (inputFormatStr == "NCHW") {
-        inputData.inputFormat = ge::Format::FORMAT_NCHW;
-    } else if (inputFormatStr == "NHWC") {
-        inputData.inputFormat = ge::Format::FORMAT_NHWC;
-    } else {
-        VECTOR_INNER_ERR_REPORT_TILIING(context,
-            "AvgPoolGrad: only support NCHW、NHWC, not support format %s",
-            inputFormatStr.c_str());
-        return ge::GRAPH_FAILED;
-    }
+    
     ge::graphStatus ret = GetFormat(context, runtimeAttrs, inputData);
-    if (ret != ge::GRAPH_SUCCESS) {
-        return ret;
-    }
+    OP_TILING_CHECK(ret != ge::GRAPH_SUCCESS,
+        VECTOR_INNER_ERR_REPORT_TILIING(context, "AvgPoolGrad: get format failed"), return ret);
 
-    ret = CalculateInfo(context, inputData, commInfo, shapeValue);
-    if (ret != ge::GRAPH_SUCCESS) {
-        return ret;
-    }
+    ret = CalculateShapeInfo(context, inputData, commInfo, shapeValue);
+    OP_TILING_CHECK(ret != ge::GRAPH_SUCCESS,
+        VECTOR_INNER_ERR_REPORT_TILIING(context, "AvgPoolGrad: calculate shape info failed"), return ret);
+
     inputData.gradShape = {gradShape.GetDim(commInfo.hDim), gradShape.GetDim(commInfo.wDim)};
-    ret = CheckDim(context, shapeValue, commInfo);
-    if (ret != ge::GRAPH_SUCCESS) {
-        return ret;
-    }
+    ret = CheckDimConsistency(context, shapeValue, commInfo);
+    OP_TILING_CHECK(ret != ge::GRAPH_SUCCESS,
+        VECTOR_INNER_ERR_REPORT_TILIING(context, "AvgPoolGrad: check dim consistency failed"), return ret);
+
     inputData.outShape = {outShape.GetDim(commInfo.hDim), outShape.GetDim(commInfo.wDim)};
     return ge::GRAPH_SUCCESS;
 }
