@@ -3053,13 +3053,13 @@ static aclnnStatus OutputTransProcess(const aclTensor*& inputTensor, const strin
 
 static aclnnStatus CalculateDeformableConv2dBackward(
     Ops::NN::Conv::DeformableConv2dBackwardInputTensor& inputTensor,
-    Ops::NN::Conv::ConvolutionBackwardOutput& outputTensor, const aclTensor* offset_ori,
+    Ops::NN::Conv::ConvolutionBackwardOutput& outputTensor, const aclTensor* offset,
     Ops::NN::Conv::DeformableConv2dBackwardParams& params, aclOpExecutor* executor)
 {
     Ops::NN::Conv::ConvolutionBackwardResult resultTensor = {
         outputTensor.gradInput, outputTensor.gradWeight, outputTensor.gradBias, outputTensor.gradOffset};
     OP_LOGD("Enter CalculateConvolutionBackward for CalculateDeformableConv2dBackward.");
-    auto bp_gradInput = executor->AllocTensor(inputTensor.offset_out_ori->GetViewShape(), inputTensor.offset_out_ori->GetDataType());
+    auto bp_gradInput = executor->AllocTensor(inputTensor.offsetOut->GetViewShape(), inputTensor.offsetOut->GetDataType());
     OP_CHECK_NULL(bp_gradInput, return ACLNN_ERR_INNER_NULLPTR);
     //biasSize不会被使用，默认初始化为0
     FVector<int64_t> newbiasSize = {0};
@@ -3085,14 +3085,14 @@ static aclnnStatus CalculateDeformableConv2dBackward(
     ConvolutionBackwardParams bp_params = {bp_biasSizes,     bp_stride, bp_padding,    bp_dilation,    bp_transposed,
                                            bp_outputPadding, bp_groups, bp_outputMask, bp_cubeMathType};
     ConvolutionBackwardInputTensor bp_inputTensor = {
-        inputTensor.gradOutput, inputTensor.offset_out_ori, inputTensor.weight};
+        inputTensor.gradOutput, inputTensor.offsetOut, inputTensor.weight};
     ConvolutionBackwardResult bp_resultTensor = {bp_gradInput, outputTensor.gradWeight, outputTensor.gradBias};
     auto ret = CalculateConv2DBp(bp_inputTensor, bp_resultTensor, bp_params, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // deformableoffset
     OP_LOGD("Enter CalculateDeformableOffsetdGrad for CalculateDeformableConv2dBackward.");
-    auto offsetOriContiguous = l0op::Contiguous(offset_ori, executor);
+    auto offsetOriContiguous = l0op::Contiguous(offset, executor);
     CHECK_RET(InputTransProcess(inputTensor.input, "input", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(InputTransProcess(offsetOriContiguous, "offset", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(
@@ -3100,13 +3100,13 @@ static aclnnStatus CalculateDeformableConv2dBackward(
 
     params.stride = ParamsTranspose(params.stride, executor);
     params.dilation = ParamsTranspose(params.dilation, executor);
-    // todo: params.padding = ParamsTranspose(params.padding, executor);???
+    // todo: params.padding = ParamsTranspose(params.padding, executor); pad只会有两个维度
     OP_CHECK_NULL(params.stride, return ACLNN_ERR_INNER_NULLPTR);
     OP_CHECK_NULL(params.dilation, return ACLNN_ERR_INNER_NULLPTR);
     // bp_outputTensor.gradInput
     auto deformableResult = l0op::DeformableOffsetsGrad(
         bp_resultTensor.gradInput, inputTensor.input, offsetOriContiguous, params.stride, params.padding,
-        params.kernelSize, params.dilation, params.modulated, params.deformable_groups, executor);
+        params.kernelSize, params.dilation, params.modulated, params.deformableGroups, executor);
     const aclTensor* gradInput = std::get<0>(deformableResult);
     const aclTensor* gradOffset = std::get<1>(deformableResult);
     const aclTensor* gradWeight = bp_resultTensor.gradWeight;
@@ -3123,27 +3123,27 @@ static aclnnStatus CalculateDeformableConv2dBackward(
 }
 
 aclnnStatus aclnnDeformableConv2dBackwardGetWorkspaceSize(
-    const aclTensor* input_ori, const aclTensor* grad_output_ori, const aclTensor* offset_out_ori,
-    const aclTensor* weight_ori, const aclTensor* offset_ori, int64_t groups, int64_t deformable_groups, bool modulated,
-    const aclIntArray* kernel_size, const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation,
+    const aclTensor* input, const aclTensor* gradOutput, const aclTensor* offsetOut,
+    const aclTensor* weight, const aclTensor* offset, int64_t groups, int64_t deformableGroups, bool modulated,
+    const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation,
     aclTensor* gradInput, aclTensor* gradWeight, aclTensor* gradBias, aclTensor* gradOffset, uint64_t* workspaceSize,
     aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(
         aclnnDeformableConv2dBackward,
-        DFX_IN(input_ori, groups, grad_output_ori, offset_out_ori, weight_ori, offset_ori,
-           groups, deformable_groups, modulated, kernel_size, stride, padding, dilation),
+        DFX_IN(input, groups, gradOutput, offsetOut, weight, offset,
+           groups, deformableGroups, modulated, kernelSize, stride, padding, dilation),
         DFX_OUT(gradInput, gradWeight, gradBias, gradOffset));
     // OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     Ops::NN::Conv::DeformableConv2dBackwardInputTensor inputTensor = {
-        grad_output_ori, input_ori, weight_ori, offset_ori, offset_out_ori};
+        gradOutput, input, weight, offset, offsetOut};
     Ops::NN::Conv::ConvolutionBackwardOutput outputTensor = {gradInput, gradWeight, gradBias, gradOffset};
-    
-    Ops::NN::Conv::DeformableConv2dBackwardParams params = {kernel_size , stride,    padding, dilation,
-                                                            modulated, groups,  deformable_groups};
+
+    Ops::NN::Conv::DeformableConv2dBackwardParams params = {kernelSize, stride, padding,         dilation,
+                                                            modulated,  groups, deformableGroups};
 
     // 固定写法，参数检查
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
@@ -3152,7 +3152,7 @@ aclnnStatus aclnnDeformableConv2dBackwardGetWorkspaceSize(
     auto retCheck = deformableConv2dBackwardChecker.CheckParams();
     CHECK_RET(retCheck == ACLNN_SUCCESS, retCheck);
     OP_LOGD("Entering CalculateDeformableConv2dBackward");
-    auto ret = CalculateDeformableConv2dBackward(inputTensor, outputTensor, offset_ori, params, uniqueExecutor.get());
+    auto ret = CalculateDeformableConv2dBackward(inputTensor, outputTensor, offset, params, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // workspace

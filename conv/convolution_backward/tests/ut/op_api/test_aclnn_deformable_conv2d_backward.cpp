@@ -17,6 +17,24 @@
 
 using namespace std;
 namespace {
+int64_t CalculateOutputSize(int64_t inSize, int64_t padding0, int64_t padding1,
+                            int64_t kernelSize, int64_t dilation, int64_t stride) {
+    return (inSize + padding0 + padding1 - ((kernelSize - 1) * dilation + 1)) / stride + 1;
+}
+
+int64_t CalculateOffsetOutChannels(int64_t outH, int64_t outW, int64_t K_H, int64_t K_W) {
+    return outH * K_H;
+}
+
+int64_t CalculateOffsetOutWidth(int64_t outW, int64_t K_W) {
+    return outW * K_W;
+}
+
+int64_t CalculateOffsetChannels(bool modulated, int64_t deformableGroups, int64_t K_H, int64_t K_W) {
+    int64_t multiplier = modulated ? 3 : 2;
+    return multiplier * deformableGroups * K_H * K_W;
+}
+
 class deformable_conv2d_backward_test : public testing::Test {
 protected:
     static void SetUpTestCase()
@@ -32,30 +50,38 @@ protected:
 
 TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_FP16)
 {
-    auto input_tensor_desc = TensorDesc({1, 64, 128, 128}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto grad_output_tensor_desc = TensorDesc({1, 64, 128, 128}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto offset_out_tensor_desc = TensorDesc({1, 64, 128, 128}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto weight_tensor_desc = TensorDesc({64, 64, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto offset_tensor_desc = TensorDesc({1, 18, 128, 128}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-
-    auto gradInput = TensorDesc({1, 64, 128, 128}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto gradWeight = TensorDesc({64, 64, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto gradBias = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto gradOffset = TensorDesc({1, 18, 128, 128}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-
-    int64_t groups = 1;
-    int64_t deformable_groups = 1;
+    int64_t N = 1, inC = 64, inH = 128, inW = 128;
+    int64_t outC = 64, K_H = 3, K_W = 3;
+    int64_t groups = 1, deformableGroups = 1;
     bool modulated = true;
-    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{3, 3});
-    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1});
-    auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1});
-    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1});
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+
+    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
+    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
+    int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
+    int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
+
+    auto input_tensor_desc = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({N, outC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_out_tensor_desc = TensorDesc({N, inC, offsetOutC, offsetOutW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto weight_tensor_desc = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_tensor_desc = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto gradInput = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradWeight = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradBias = TensorDesc({outC}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gradOffset = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{K_H, K_W});
 
     auto ut = OP_API_UT(
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformable_groups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
+            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
         OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
 
     uint64_t workspace_size = 0;
@@ -65,30 +91,38 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_FP16)
 
 TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_FP32)
 {
-    auto input_tensor_desc = TensorDesc({2, 32, 64, 64}, ACL_FLOAT, ACL_FORMAT_NCHW);
-    auto grad_output_tensor_desc = TensorDesc({2, 32, 64, 64}, ACL_FLOAT, ACL_FORMAT_NCHW);
-    auto offset_out_tensor_desc = TensorDesc({2, 32, 64, 64}, ACL_FLOAT, ACL_FORMAT_NCHW);
-    auto weight_tensor_desc = TensorDesc({32, 32, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
-    auto offset_tensor_desc = TensorDesc({2, 18, 64, 64}, ACL_FLOAT, ACL_FORMAT_NCHW);
-
-    auto gradInput = TensorDesc({2, 32, 64, 64}, ACL_FLOAT, ACL_FORMAT_NCHW);
-    auto gradWeight = TensorDesc({32, 32, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
-    auto gradBias = TensorDesc({32}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto gradOffset = TensorDesc({2, 18, 64, 64}, ACL_FLOAT, ACL_FORMAT_NCHW);
-
-    int64_t groups = 1;
-    int64_t deformable_groups = 1;
+    int64_t N = 2, inC = 32, inH = 64, inW = 64;
+    int64_t outC = 64, K_H = 3, K_W = 3;
+    int64_t groups = 1, deformableGroups = 1;
     bool modulated = true;
-    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{3, 3});
-    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1});
-    auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1});
-    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1});
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+
+    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
+    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
+    int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
+    int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
+
+    auto input_tensor_desc = TensorDesc({N, inC, inH, inW}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({N, outC, outH, outW}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto offset_out_tensor_desc = TensorDesc({N, inC, offsetOutC, offsetOutW}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto weight_tensor_desc = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto offset_tensor_desc = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT, ACL_FORMAT_NCHW);
+
+    auto gradInput = TensorDesc({N, inC, inH, inW}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto gradWeight = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto gradBias = TensorDesc({outC}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradOffset = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT, ACL_FORMAT_NCHW);
+
+    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{K_H, K_W});
 
     auto ut = OP_API_UT(
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformable_groups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
+            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
         OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
 
     uint64_t workspace_size = 0;
@@ -98,30 +132,38 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_FP32)
 
 TEST_F(deformable_conv2d_backward_test, ascend910B2_test_DeformableConv2dBackward_BF16)
 {
-    auto input_tensor_desc = TensorDesc({1, 64, 64, 64}, ACL_BF16, ACL_FORMAT_NCHW);
-    auto grad_output_tensor_desc = TensorDesc({1, 64, 64, 64}, ACL_BF16, ACL_FORMAT_NCHW);
-    auto offset_out_tensor_desc = TensorDesc({1, 64, 64, 64}, ACL_BF16, ACL_FORMAT_NCHW);
-    auto weight_tensor_desc = TensorDesc({64, 64, 3, 3}, ACL_BF16, ACL_FORMAT_NCHW);
-    auto offset_tensor_desc = TensorDesc({1, 18, 64, 64}, ACL_BF16, ACL_FORMAT_NCHW);
-
-    auto gradInput = TensorDesc({1, 64, 64, 64}, ACL_BF16, ACL_FORMAT_NCHW);
-    auto gradWeight = TensorDesc({64, 64, 3, 3}, ACL_BF16, ACL_FORMAT_NCHW);
-    auto gradBias = TensorDesc({64}, ACL_BF16, ACL_FORMAT_ND);
-    auto gradOffset = TensorDesc({1, 18, 64, 64}, ACL_BF16, ACL_FORMAT_NCHW);
-
-    int64_t groups = 1;
-    int64_t deformable_groups = 1;
+    int64_t N = 1, inC = 64, inH = 64, inW = 64;
+    int64_t outC = 64, K_H = 3, K_W = 3;
+    int64_t groups = 1, deformableGroups = 1;
     bool modulated = true;
-    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{3, 3});
-    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1});
-    auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1});
-    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1});
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+
+    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
+    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
+    int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
+    int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
+
+    auto input_tensor_desc = TensorDesc({N, inC, inH, inW}, ACL_BF16, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({N, outC, outH, outW}, ACL_BF16, ACL_FORMAT_NCHW);
+    auto offset_out_tensor_desc = TensorDesc({N, inC, offsetOutC, offsetOutW}, ACL_BF16, ACL_FORMAT_NCHW);
+    auto weight_tensor_desc = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_BF16, ACL_FORMAT_NCHW);
+    auto offset_tensor_desc = TensorDesc({N, offsetC, outH, outW}, ACL_BF16, ACL_FORMAT_NCHW);
+
+    auto gradInput = TensorDesc({N, inC, inH, inW}, ACL_BF16, ACL_FORMAT_NCHW);
+    auto gradWeight = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_BF16, ACL_FORMAT_NCHW);
+    auto gradBias = TensorDesc({outC}, ACL_BF16, ACL_FORMAT_ND);
+    auto gradOffset = TensorDesc({N, offsetC, outH, outW}, ACL_BF16, ACL_FORMAT_NCHW);
+
+    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{K_H, K_W});
 
     auto ut = OP_API_UT(
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformable_groups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
+            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
         OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
 
     uint64_t workspace_size = 0;
@@ -131,30 +173,38 @@ TEST_F(deformable_conv2d_backward_test, ascend910B2_test_DeformableConv2dBackwar
 
 TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_groups)
 {
-    auto input_tensor_desc = TensorDesc({1, 64, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto grad_output_tensor_desc = TensorDesc({1, 64, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto offset_out_tensor_desc = TensorDesc({1, 64, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto weight_tensor_desc = TensorDesc({64, 16, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto offset_tensor_desc = TensorDesc({1, 18, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-
-    auto gradInput = TensorDesc({1, 64, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto gradWeight = TensorDesc({64, 16, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto gradBias = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto gradOffset = TensorDesc({1, 18, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-
-    int64_t groups = 4;
-    int64_t deformable_groups = 1;
+    int64_t N = 1, inC = 64, inH = 32, inW = 32;
+    int64_t outC = 64, K_H = 3, K_W = 3;
+    int64_t groups = 4, deformableGroups = 1;
     bool modulated = true;
-    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{3, 3});
-    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1});
-    auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1});
-    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1});
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+
+    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
+    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
+    int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
+    int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
+
+    auto input_tensor_desc = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({N, outC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_out_tensor_desc = TensorDesc({N, inC, offsetOutC, offsetOutW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto weight_tensor_desc = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_tensor_desc = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto gradInput = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradWeight = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradBias = TensorDesc({outC}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gradOffset = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{K_H, K_W});
 
     auto ut = OP_API_UT(
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformable_groups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
+            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
         OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
 
     uint64_t workspace_size = 0;
@@ -164,30 +214,38 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_groups)
 
 TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_deformable_groups)
 {
-    auto input_tensor_desc = TensorDesc({1, 32, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto grad_output_tensor_desc = TensorDesc({1, 64, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto offset_out_tensor_desc = TensorDesc({1, 64, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto weight_tensor_desc = TensorDesc({64, 32, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto offset_tensor_desc = TensorDesc({1, 54, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-
-    auto gradInput = TensorDesc({1, 32, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto gradWeight = TensorDesc({64, 32, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto gradBias = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto gradOffset = TensorDesc({1, 54, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-
-    int64_t groups = 1;
-    int64_t deformable_groups = 3;
+    int64_t N = 1, inC = 32, inH = 32, inW = 32;
+    int64_t outC = 64, K_H = 3, K_W = 3;
+    int64_t groups = 1, deformableGroups = 3;
     bool modulated = true;
-    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{3, 3});
-    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1});
-    auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1});
-    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1});
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+
+    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
+    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
+    int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
+    int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
+
+    auto input_tensor_desc = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({N, outC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_out_tensor_desc = TensorDesc({N, inC, offsetOutC, offsetOutW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto weight_tensor_desc = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_tensor_desc = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto gradInput = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradWeight = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradBias = TensorDesc({outC}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gradOffset = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{K_H, K_W});
 
     auto ut = OP_API_UT(
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformable_groups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
+            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
         OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
 
     uint64_t workspace_size = 0;
@@ -197,30 +255,38 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_deformable
 
 TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_stride2)
 {
-    auto input_tensor_desc = TensorDesc({1, 32, 64, 64}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto grad_output_tensor_desc = TensorDesc({1, 64, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto offset_out_tensor_desc = TensorDesc({1, 64, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto weight_tensor_desc = TensorDesc({64, 32, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto offset_tensor_desc = TensorDesc({1, 18, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-
-    auto gradInput = TensorDesc({1, 32, 64, 64}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto gradWeight = TensorDesc({64, 32, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto gradBias = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto gradOffset = TensorDesc({1, 18, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-
-    int64_t groups = 1;
-    int64_t deformable_groups = 1;
+    int64_t N = 1, inC = 32, inH = 64, inW = 64;
+    int64_t outC = 64, K_H = 3, K_W = 3;
+    int64_t groups = 1, deformableGroups = 1;
     bool modulated = true;
-    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{3, 3});
-    auto stride_desc = IntArrayDesc(vector<int64_t>{2, 2});
-    auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1});
-    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1});
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1, 2, 2});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+
+    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
+    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
+    int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
+    int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
+
+    auto input_tensor_desc = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({N, outC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_out_tensor_desc = TensorDesc({N, inC, offsetOutC, offsetOutW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto weight_tensor_desc = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_tensor_desc = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto gradInput = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradWeight = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradBias = TensorDesc({outC}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gradOffset = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{K_H, K_W});
 
     auto ut = OP_API_UT(
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformable_groups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
+            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
         OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
 
     uint64_t workspace_size = 0;
@@ -230,30 +296,38 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_stride2)
 
 TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_dilation2)
 {
-    auto input_tensor_desc = TensorDesc({1, 32, 64, 64}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto grad_output_tensor_desc = TensorDesc({1, 64, 60, 60}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto offset_out_tensor_desc = TensorDesc({1, 64, 60, 60}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto weight_tensor_desc = TensorDesc({64, 32, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto offset_tensor_desc = TensorDesc({1, 18, 60, 60}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-
-    auto gradInput = TensorDesc({1, 32, 64, 64}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto gradWeight = TensorDesc({64, 32, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto gradBias = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto gradOffset = TensorDesc({1, 18, 60, 60}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-
-    int64_t groups = 1;
-    int64_t deformable_groups = 1;
+    int64_t N = 1, inC = 32, inH = 64, inW = 64;
+    int64_t outC = 64, K_H = 3, K_W = 3;
+    int64_t groups = 1, deformableGroups = 1;
     bool modulated = true;
-    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{3, 3});
-    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1});
-    auto padding_desc = IntArrayDesc(vector<int64_t>{2, 2});
-    auto dilation_desc = IntArrayDesc(vector<int64_t>{2, 2});
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{2, 2, 2, 2});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 2, 2});
+
+    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
+    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
+    int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
+    int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
+
+    auto input_tensor_desc = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({N, outC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_out_tensor_desc = TensorDesc({N, inC, offsetOutC, offsetOutW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto weight_tensor_desc = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_tensor_desc = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto gradInput = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradWeight = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradBias = TensorDesc({outC}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gradOffset = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{K_H, K_W});
 
     auto ut = OP_API_UT(
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformable_groups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
+            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
         OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
 
     uint64_t workspace_size = 0;
@@ -261,36 +335,331 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_dilation2)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_modulated_false)
+TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_kernel5x5)
 {
-    auto input_tensor_desc = TensorDesc({1, 32, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto grad_output_tensor_desc = TensorDesc({1, 64, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto offset_out_tensor_desc = TensorDesc({1, 64, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto weight_tensor_desc = TensorDesc({64, 32, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto offset_tensor_desc = TensorDesc({1, 18, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    int64_t N = 1, inC = 32, inH = 32, inW = 32;
+    int64_t outC = 64, K_H = 5, K_W = 5;
+    int64_t groups = 1, deformableGroups = 1;
+    bool modulated = true;
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{2, 2, 2, 2});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
 
-    auto gradInput = TensorDesc({1, 32, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto gradWeight = TensorDesc({64, 32, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCHW);
-    auto gradBias = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto gradOffset = TensorDesc({1, 18, 32, 32}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
+    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
+    int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
+    int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
 
-    int64_t groups = 1;
-    int64_t deformable_groups = 1;
-    bool modulated = false;
-    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{3, 3});
-    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1});
-    auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1});
-    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1});
+    auto input_tensor_desc = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({N, outC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_out_tensor_desc = TensorDesc({N, inC, offsetOutC, offsetOutW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto weight_tensor_desc = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_tensor_desc = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto gradInput = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradWeight = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradBias = TensorDesc({outC}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gradOffset = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{K_H, K_W});
 
     auto ut = OP_API_UT(
         aclnnDeformableConv2dBackward,
         INPUT(
             input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
-            groups, deformable_groups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
+            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
         OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_kernel7x7)
+{
+    int64_t N = 1, inC = 32, inH = 32, inW = 32;
+    int64_t outC = 64, K_H = 7, K_W = 7;
+    int64_t groups = 1, deformableGroups = 1;
+    bool modulated = true;
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{3, 3, 3, 3});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+
+    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
+    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
+    int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
+    int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
+
+    auto input_tensor_desc = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({N, outC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_out_tensor_desc = TensorDesc({N, inC, offsetOutC, offsetOutW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto weight_tensor_desc = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_tensor_desc = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto gradInput = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradWeight = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradBias = TensorDesc({outC}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gradOffset = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{K_H, K_W});
+
+    auto ut = OP_API_UT(
+        aclnnDeformableConv2dBackward,
+        INPUT(
+            input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
+            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
+        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_stride4)
+{
+    int64_t N = 1, inC = 32, inH = 64, inW = 64;
+    int64_t outC = 64, K_H = 3, K_W = 3;
+    int64_t groups = 1, deformableGroups = 1;
+    bool modulated = true;
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1, 4, 4});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+
+    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
+    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
+    int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
+    int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
+
+    auto input_tensor_desc = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({N, outC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_out_tensor_desc = TensorDesc({N, inC, offsetOutC, offsetOutW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto weight_tensor_desc = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_tensor_desc = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto gradInput = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradWeight = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradBias = TensorDesc({outC}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gradOffset = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{K_H, K_W});
+
+    auto ut = OP_API_UT(
+        aclnnDeformableConv2dBackward,
+        INPUT(
+            input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
+            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
+        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_dilation3)
+{
+    int64_t N = 1, inC = 32, inH = 64, inW = 64;
+    int64_t outC = 64, K_H = 3, K_W = 3;
+    int64_t groups = 1, deformableGroups = 1;
+    bool modulated = true;
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{3, 3, 3, 3});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 3, 3});
+
+    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
+    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
+    int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
+    int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
+
+    auto input_tensor_desc = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({N, outC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_out_tensor_desc = TensorDesc({N, inC, offsetOutC, offsetOutW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto weight_tensor_desc = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_tensor_desc = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto gradInput = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradWeight = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradBias = TensorDesc({outC}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gradOffset = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{K_H, K_W});
+
+    auto ut = OP_API_UT(
+        aclnnDeformableConv2dBackward,
+        INPUT(
+            input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
+            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
+        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_invalid_offsetOut_shape)
+{
+    int64_t N = 1, inC = 64, inH = 128, inW = 128;
+    int64_t outC = 64, K_H = 3, K_W = 3;
+    int64_t groups = 1, deformableGroups = 1;
+    bool modulated = true;
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+
+    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
+    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
+    int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
+    int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
+
+    auto input_tensor_desc = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({N, outC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_out_tensor_desc = TensorDesc({N, inC, 128, 128}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto weight_tensor_desc = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_tensor_desc = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto gradInput = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradWeight = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradBias = TensorDesc({outC}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gradOffset = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{K_H, K_W});
+
+    auto ut = OP_API_UT(
+        aclnnDeformableConv2dBackward,
+        INPUT(
+            input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
+            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
+        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_invalid_offset_shape)
+{
+    int64_t N = 1, inC = 64, inH = 128, inW = 128;
+    int64_t outC = 64, K_H = 3, K_W = 3;
+    int64_t groups = 1, deformableGroups = 1;
+    bool modulated = true;
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+
+    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
+    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
+    int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
+    int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
+
+    auto input_tensor_desc = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({N, outC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_out_tensor_desc = TensorDesc({N, inC, offsetOutC, offsetOutW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto weight_tensor_desc = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_tensor_desc = TensorDesc({N, 18, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto gradInput = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradWeight = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradBias = TensorDesc({outC}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gradOffset = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{K_H, K_W});
+
+    auto ut = OP_API_UT(
+        aclnnDeformableConv2dBackward,
+        INPUT(
+            input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
+            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
+        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_invalid_gradBias_shape)
+{
+    int64_t N = 1, inC = 64, inH = 128, inW = 128;
+    int64_t outC = 64, K_H = 3, K_W = 3;
+    int64_t groups = 1, deformableGroups = 1;
+    bool modulated = true;
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+
+    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
+    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
+    int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
+    int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
+
+    auto input_tensor_desc = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({N, outC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_out_tensor_desc = TensorDesc({N, inC, offsetOutC, offsetOutW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto weight_tensor_desc = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_tensor_desc = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto gradInput = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradWeight = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradBias = TensorDesc({32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gradOffset = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{K_H, K_W});
+
+    auto ut = OP_API_UT(
+        aclnnDeformableConv2dBackward,
+        INPUT(
+            input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
+            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
+        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_invalid_weight_shape)
+{
+    int64_t N = 1, inC = 32, inH = 64, inW = 64;
+    int64_t outC = 64, K_H = 3, K_W = 3;
+    int64_t groups = 1, deformableGroups = 1;
+    bool modulated = true;
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
+
+    int64_t outH = CalculateOutputSize(inH, padding_desc.GetValue(0), padding_desc.GetValue(1), K_H, dilation_desc.GetValue(2), stride_desc.GetValue(2));
+    int64_t outW = CalculateOutputSize(inW, padding_desc.GetValue(2), padding_desc.GetValue(3), K_W, dilation_desc.GetValue(3), stride_desc.GetValue(3));
+    int64_t offsetOutC = CalculateOffsetOutChannels(outH, outW, K_H, K_W);
+    int64_t offsetOutW = CalculateOffsetOutWidth(outW, K_W);
+    int64_t offsetC = CalculateOffsetChannels(modulated, deformableGroups, K_H, K_W);
+
+    auto input_tensor_desc = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({N, outC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_out_tensor_desc = TensorDesc({N, inC, offsetOutC, offsetOutW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto weight_tensor_desc = TensorDesc({outC, 64, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto offset_tensor_desc = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto gradInput = TensorDesc({N, inC, inH, inW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradWeight = TensorDesc({outC, inC / groups, K_H, K_W}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradBias = TensorDesc({outC}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gradOffset = TensorDesc({N, offsetC, outH, outW}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto kernel_size_desc = IntArrayDesc(vector<int64_t>{K_H, K_W});
+
+    auto ut = OP_API_UT(
+        aclnnDeformableConv2dBackward,
+        INPUT(
+            input_tensor_desc, grad_output_tensor_desc, offset_out_tensor_desc, weight_tensor_desc, offset_tensor_desc,
+            groups, deformableGroups, modulated, kernel_size_desc, stride_desc, padding_desc, dilation_desc),
+        OUTPUT(gradInput, gradWeight, gradBias, gradOffset));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 } // namespace

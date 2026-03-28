@@ -7,8 +7,8 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     x    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     x    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
@@ -19,37 +19,49 @@
 
 - 计算公式：
   
-  假定前向传播输入（input）的shape是[N, inC, inH, inW]，输出的（out）的shape为[N, outC, outH, outW]，grad_output为输出梯度。
-  
-  前向传播输出计算公式：
+  输入input($N,C_{in},H_{in},W_{in}$)、输出out($N,C_{out},H_{out},W_{out}$)和卷积步长($stride$)、卷积核大小($kernelSize，K_H,K_W$)、膨胀参数($dilation$)、填充($padding$)的关系是：
   
   $$
-  outH = (inH + padding[0] + padding[1] - ((K_H - 1) * dilation[2] + 1)) // stride[2] + 1
+    H_{out}=\lfloor \frac{H_{in}+padding[0]+padding[1]-((K_H - 1) * dilation[2] + 1)}{stride[2]}+1 \rfloor
   $$
   
   $$
-  outW = (inW + padding[2] + padding[3] - ((K_W - 1) * dilation[3] + 1)) // stride[3] + 1
+    W_{out}=\lfloor \frac{W_{in}+padding[2]+padding[3]-((K_W - 1) * dilation[3] + 1)}{stride[3]}+1 \rfloor
   $$
   
-  反向传播计算输入梯度gradInput、权重梯度gradWeight、偏置梯度gradBias和偏移量梯度gradOffset，基于链式法则：
+  可变形卷积反向传播需要计算对卷积正向的输入张量 $x$（对应函数原型中的input）、卷积核权重张量 $w$（对应函数原型中的weight）、偏置 $b$（对应函数原型中的bias）和偏移量 $o$（对应函数原型中的offset）的梯度。
   
-  $$
-  \frac{\partial L}{\partial input} = \frac{\partial L}{\partial out} \cdot \frac{\partial out}{\partial input}
-  $$
+  对于可变形卷积，每个输出位置的采样位置由偏移量动态决定。设输出位置为$(n, c_{out}, i, j)$，对应的偏移量为$\Delta p_{n,c_{out},i,j}$，则实际采样位置为$p_{n,c_{out},i,j} = (i \cdot s_H, j \cdot s_W) + \Delta p_{n,c_{out},i,j}$，其中$s_H$和$s_W$分别为高度和宽度方向的步长。
   
-  $$
-  \frac{\partial L}{\partial weight} = \frac{\partial L}{\partial out} \cdot \frac{\partial out}{\partial weight}
-  $$
+  - 对于 $x$ 的梯度 $\frac{\partial L}{\partial x}$（对应函数原型中的gradInput参数）：
   
-  $$
-  \frac{\partial L}{\partial bias} = \frac{\partial L}{\partial out} \cdot \frac{\partial out}{\partial bias}
-  $$
+    $$
+    \frac{\partial L}{\partial x_{n, c_{in}, h, w}} = \sum_{c_{out}=1}^{C_{out}} \sum_{i=1}^{H_{out}} \sum_{j=1}^{W_{out}} \frac{\partial L}{\partial y_{n, c_{out}, i, j}} \cdot w_{c_{out}, c_{in}, p, q} \cdot \delta(p_{n,c_{out},i,j} = (h, w))
+    $$
   
-  $$
-  \frac{\partial L}{\partial offset} = \frac{\partial L}{\partial out} \cdot \frac{\partial out}{\partial offset}
-  $$
+    其中，$L$ 为损失函数，$\frac{\partial L}{\partial y}$ 为输出张量 $y$ 对 $L$ 的梯度（对应函数原型中的gradOutput参数），$\delta(\cdot)$ 为指示函数，当采样位置与输入位置$(h,w)$重合时为1，否则为0。实际实现中通过双线性插值将梯度分配到邻近的像素位置。
   
-  其中偏移量梯度的计算涉及双线性插值的反向传播。
+  - 对于 $w$ 的梯度 $\frac{\partial L}{\partial w}$（对应函数原型中的gradWeight参数）：
+  
+    $$
+    \frac{\partial L}{\partial w_{c_{out}, c_{in}, p, q}} = \sum_{n=1}^{N} \sum_{i=1}^{H_{out}} \sum_{j=1}^{W_{out}} x_{n, c_{in}, p_{n,c_{out},i,j}.h, p_{n,c_{out},i,j}.w} \cdot \frac{\partial L}{\partial y_{n, c_{out}, i, j}}
+    $$
+  
+    其中，$p_{n,c_{out},i,j}.h$和$p_{n,c_{out},i,j}.w$分别表示采样位置的高度和宽度坐标，通过双线性插值从输入张量$x$中采样得到。
+  
+  - 对于 $b$ 的梯度 $\frac{\partial L}{\partial b}$（对应函数原型中的gradBias参数）：
+  
+    $$
+    \frac{\partial L}{\partial b_{c_{out}}} = \sum_{n=1}^{N} \sum_{i=1}^{H_{out}} \sum_{j=1}^{W_{out}} \frac{\partial L}{\partial y_{n, c_{out}, i, j}}
+    $$
+  
+  - 对于 $o$ 的梯度 $\frac{\partial L}{\partial o}$（对应函数原型中的gradOffset参数）：
+  
+    $$
+    \frac{\partial L}{\partial o_{n, c_{out}, i, j}} = \sum_{c_{in}=1}^{C_{in}} \frac{\partial L}{\partial y_{n, c_{out}, i, j}} \cdot w_{c_{out}, c_{in}, p, q} \cdot \frac{\partial x_{n, c_{in}, p_{n,c_{out},i,j}.h, p_{n,c_{out},i,j}.w}}{\partial o_{n, c_{out}, i, j}}
+    $$
+  
+    其中，偏移量梯度的计算涉及双线性插值的反向传播，需要计算输入值对偏移量的偏导数，该偏导数反映了偏移量变化对采样点位置的影响。
 
 ## 函数原型
 
@@ -57,15 +69,15 @@
 
 ```Cpp
 aclnnStatus aclnnDeformableConv2dBackwardGetWorkspaceSize(
-  const aclTensor*   input_ori,
-  const aclTensor*   grad_output_ori,
-  const aclTensor*   offset_out_ori,
-  const aclTensor*   weight_ori,
-  const aclTensor*   offset_ori,
+  const aclTensor*   input,
+  const aclTensor*   gradOutput,
+  const aclTensor*   offsetOut,
+  const aclTensor*   weight,
+  const aclTensor*   offset,
   int64_t            groups,
-  int64_t            deformable_groups,
+  int64_t            deformableGroups,
   bool               modulated,
-  const aclIntArray* kernel_size,
+  const aclIntArray* kernelSize,
   const aclIntArray* stride,
   const aclIntArray* padding,
   const aclIntArray* dilation,
@@ -112,7 +124,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
     </tr></thead>
   <tbody>
     <tr>
-      <td>input_ori</td>
+      <td>input</td>
       <td>输入</td>
       <td>表示前向传播的输入数据。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape为[N, inC, inH, inW]。</li></ul></td>
@@ -122,40 +134,40 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>√</td>
     </tr>
     <tr>
-      <td>grad_output_ori</td>
+      <td>gradOutput</td>
       <td>输入</td>
       <td>表示前向传播输出的梯度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与入参`input_ori`保持一致。</li><li>shape为[N, outC, outH, outW]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与入参`input`保持一致。</li><li>shape为[N, outC, outH, outW]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND、NCHW</td>
       <td>4</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>offset_out_ori</td>
+      <td>offsetOut</td>
       <td>输入</td>
       <td>表示前向传播可变形卷积的输出采样点。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与入参`input_ori`保持一致。</li><li>shape为[N, inC, outH * K_H, outW * K_W]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与入参`input`保持一致。</li><li>shape为[N, inC, outH * K_H, outW * K_W]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND、NCHW</td>
       <td>4</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>weight_ori</td>
+      <td>weight</td>
       <td>输入</td>
       <td>表示前向传播的卷积核权重。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与入参`input_ori`保持一致。</li><li>shape为[outC, inC/groups, K_H, K_W]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与入参`input`保持一致。</li><li>shape为[outC, inC/groups, K_H, K_W]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND、NCHW</td>
       <td>4</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>offset_ori</td>
+      <td>offset</td>
       <td>输入</td>
       <td>表示前向传播的x-y坐标偏移和掩码。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与入参`input_ori`保持一致。</li><li>当`modulated`为True时，shape为[N, 3 * deformable_groups * K_H * K_W, outH, outW]；当`modulated`为False时，shape为[N, 2 * deformable_groups * K_H * K_W, outH, outW]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与入参`input`保持一致。</li><li>当`modulated`为True时，shape为[N, 3 * deformableGroups * K_H * K_W, outH, outW]；当`modulated`为False时，shape为[N, 2 * deformableGroups * K_H * K_W, outH, outW]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND、NCHW</td>
       <td>4</td>
@@ -172,10 +184,10 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>-</td>
     </tr>
     <tr>
-      <td>deformable_groups</td>
+      <td>deformableGroups</td>
       <td>输入</td>
       <td>表示可变形组分区的数量。</td>
-      <td>inC需可被deformable_groups数整除，deformable_groups数大于零。</td>
+      <td>inC需可被deformableGroups数整除，deformableGroups数大于零。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -192,7 +204,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>-</td>
     </tr>
     <tr>
-      <td>kernel_size</td>
+      <td>kernelSize</td>
       <td>输入</td>
       <td>表示卷积核大小，对应公式中的`K_H`、`K_W`。</td>
       <td>size为2(K_H, K_W)，各元素均大于零，K_H * K_W不能超过2048，K_H * K_W * inC/groups不能超过65535。</td>
@@ -205,7 +217,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>stride</td>
       <td>输入</td>
       <td>表示每个输入维度的滑动窗口步长，对应公式中的`stride`。</td>
-      <td>size为4，各元素均大于零，维度顺序根据`input_ori`的数据格式解释。N维和C维必须设置为1。</td>
+      <td>size为4，各元素均大于零，维度顺序根据`input`的数据格式解释。N维和C维必须设置为1。</td>
       <td>aclIntArray</td>
       <td>-</td>
       <td>-</td>
@@ -225,7 +237,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>dilation</td>
       <td>输入</td>
       <td>表示输入每个维度的膨胀系数，对应公式中的`dilation`。</td>
-      <td>size为4，各元素均大于零，维度顺序根据input_ori的数据格式解释。N维和C维必须设置为1。</td>
+      <td>size为4，各元素均大于零，维度顺序根据input的数据格式解释。N维和C维必须设置为1。</td>
       <td>aclIntArray</td>
       <td>-</td>
       <td>-</td>
@@ -235,7 +247,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>gradInput</td>
       <td>输出</td>
       <td>表示输入数据的梯度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与`input_ori`保持一致。</li><li>shape为[N, inC, inH, inW]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与`input`保持一致。</li><li>shape为[N, inC, inH, inW]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND、NCHW</td>
       <td>4</td>
@@ -245,7 +257,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>gradWeight</td>
       <td>输出</td>
       <td>表示卷积核权重的梯度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与`input_ori`保持一致。</li><li>shape为[outC, inC/groups, K_H, K_W]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与`input`保持一致。</li><li>shape为[outC, inC/groups, K_H, K_W]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND、NCHW</td>
       <td>4</td>
@@ -255,7 +267,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>gradBias</td>
       <td>输出</td>
       <td>表示偏置的梯度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型与`input_ori`保持一致。</li><li>shape为[outC]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与`input`保持一致。</li><li>shape为[outC]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -265,7 +277,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>gradOffset</td>
       <td>输出</td>
       <td>表示偏移量的梯度。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与`input_ori`保持一致。</li><li>当`modulated`为True时，shape为[N, 3 * deformable_groups * K_H * K_W, outH, outW]；当`modulated`为False时，shape为[N, 2 * deformable_groups * K_H * K_W, outH, outW]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与`input`保持一致。</li><li>当`modulated`为True时，shape为[N, 3 * deformableGroups * K_H * K_W, outH, outW]；当`modulated`为False时，shape为[N, 2 * deformableGroups * K_H * K_W, outH, outW]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND、NCHW</td>
       <td>4</td>
@@ -316,24 +328,24 @@ aclnnStatus aclnnDeformableConv2dBackward(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的input_ori、grad_output_ori、offset_out_ori、weight_ori、offset_ori、gradInput、gradWeight、gradBias、gradOffset是空指针。</td>
+      <td>传入的input、gradOutput、offsetOut、weight、offset、gradInput、gradWeight、gradBias、gradOffset是空指针。</td>
     </tr>
     <tr>
       <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="6">161002</td>
-      <td>input_ori、grad_output_ori、offset_out_ori、weight_ori、offset_ori、gradInput、gradWeight、gradBias、gradOffset的数据类型或数据格式不在支持的范围之内。</td>
+      <td>input、gradOutput、offsetOut、weight、offset、gradInput、gradWeight、gradBias、gradOffset的数据类型或数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>input_ori、grad_output_ori、offset_out_ori、weight_ori、offset_ori、gradInput、gradWeight、gradBias、gradOffset的shape与参数说明中不一致。</td>
+      <td>input、gradOutput、offsetOut、weight、offset、gradInput、gradWeight、gradBias、gradOffset的shape与参数说明中不一致。</td>
     </tr>
     <tr>
-      <td>kernel_size、stride、padding、dilation的size与参数说明中不一致。</td>
+      <td>kernelSize、stride、padding、dilation的size与参数说明中不一致。</td>
     </tr>
     <tr>
       <td>K_H*K_W超过2048，或者K_H*K_W*inC/groups超过65535。</td>
     </tr>
     <tr>
-      <td>groups或deformable_groups参数不满足约束条件。</td>
+      <td>groups或deformableGroups参数不满足约束条件。</td>
     </tr>
     <tr>
       <td>modulated参数不等于true。</td>
@@ -386,7 +398,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnDeformableConv2dBackward默认确定性实现。
+  - aclnnDeformableConv2dBackward为非确定性实现。
 
 <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
     <col style="width:150px">
@@ -402,9 +414,9 @@ aclnnStatus aclnnDeformableConv2dBackward(
     </thead>
     <tbody>
     <tr>
-      <th scope="row">input_ori、grad_output_ori、offset_out_ori、weight_ori、offset_ori、gradInput、gradWeight、gradBias、gradOffset</th>
+      <th scope="row">input、gradOutput、offsetOut、weight、offset、gradInput、gradWeight、gradBias、gradOffset</th>
       <td>
-            数据格式支持ND、NCHW。
+            不支持。
       </td>
       <td>
             数据格式仅支持NCHW。
@@ -607,6 +619,38 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+    }
+
+    
+
+    size = GetShapeSize(gradWeightShape);
+    std::vector<float> gradWeightShapeData(size, 0);
+    ret = aclrtMemcpy(
+        gradWeightShapeData.data(), gradWeightShapeData.size() * sizeof(gradWeightShapeData[0]), gradInputDeviceAddr, size * sizeof(float),
+        ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+    for (int64_t i = 0; i < size; i++) {
+        LOG_PRINT("result[%ld] is: %f\n", i, gradWeightShapeData[i]);
+    }
+
+    size = GetShapeSize(gradOffsetShape);
+    std::vector<float> gradOffsetShape(size, 0);
+    ret = aclrtMemcpy(
+        gradOffsetShape.data(), gradOffsetShape.size() * sizeof(gradOffsetShape[0]), gradInputDeviceAddr, size * sizeof(float),
+        ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+    for (int64_t i = 0; i < size; i++) {
+        LOG_PRINT("result[%ld] is: %f\n", i, gradOffsetShape[i]);
+    }
+    
+    size = GetShapeSize(gradBiaShape);
+    std::vector<float> gradBiaShapeData(size, 0);
+    ret = aclrtMemcpy(
+        gradBiaShapeData.data(), gradBiaShapeData.size() * sizeof(gradBiaShapeData[0]), gradInputDeviceAddr, size * sizeof(float),
+        ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+    for (int64_t i = 0; i < size; i++) {
+        LOG_PRINT("result[%ld] is: %f\n", i, gradBiaShapeData[i]);
     }
 
     // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改

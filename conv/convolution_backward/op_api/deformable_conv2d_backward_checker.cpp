@@ -35,8 +35,8 @@ bool DeformableConv2dBackwardChecker::CheckNotNull()
     OP_CHECK_NULL(inputTensor_.gradOutput, return false);
     OP_CHECK_NULL(inputTensor_.input, return false);
     OP_CHECK_NULL(inputTensor_.weight, return false);
-    OP_CHECK_NULL(inputTensor_.offset_out_ori, return false);
-    OP_CHECK_NULL(inputTensor_.offset_ori, return false);
+    OP_CHECK_NULL(inputTensor_.offsetOut, return false);
+    OP_CHECK_NULL(inputTensor_.offset, return false);
 
     OP_CHECK_NULL(outputTensor_.gradInput, return false);
     OP_CHECK_NULL(outputTensor_.gradWeight, return false);
@@ -60,8 +60,8 @@ bool DeformableConv2dBackwardChecker::CheckDtypeValid()
     OP_CHECK_DTYPE_NOT_MATCH(outputTensor_.gradOffset, inputTensor_.input->GetDataType(), return false);
 
     OP_CHECK_DTYPE_NOT_MATCH(inputTensor_.weight, inputTensor_.input->GetDataType(), return false);
-    OP_CHECK_DTYPE_NOT_MATCH(inputTensor_.offset_out_ori, inputTensor_.input->GetDataType(), return false);
-    OP_CHECK_DTYPE_NOT_MATCH(inputTensor_.offset_ori, inputTensor_.input->GetDataType(), return false);
+    OP_CHECK_DTYPE_NOT_MATCH(inputTensor_.offsetOut, inputTensor_.input->GetDataType(), return false);
+    OP_CHECK_DTYPE_NOT_MATCH(inputTensor_.offset, inputTensor_.input->GetDataType(), return false);
     OP_CHECK_DTYPE_NOT_MATCH(inputTensor_.gradOutput, inputTensor_.input->GetDataType(), return false);
     if (outputTensor_.gradBias != nullptr) {
         OP_CHECK_DTYPE_NOT_MATCH(outputTensor_.gradBias, inputTensor_.gradOutput->GetDataType(), return false);
@@ -84,11 +84,11 @@ bool DeformableConv2dBackwardChecker::CheckFormat()
     OP_CHECK(inputTensor_.weight->GetStorageFormat() == inputTensor_.input->GetStorageFormat(),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of weight and input should be equal."), return false);
     
-    OP_CHECK(inputTensor_.offset_out_ori->GetStorageFormat() == inputTensor_.input->GetStorageFormat(),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of offset_out_ori and input should be equal."), return false);
+    OP_CHECK(inputTensor_.offsetOut->GetStorageFormat() == inputTensor_.input->GetStorageFormat(),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of offsetOut and input should be equal."), return false);
     
-    OP_CHECK(inputTensor_.offset_ori->GetStorageFormat() == inputTensor_.input->GetStorageFormat(),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of offset_ori and input should be equal."), return false);
+    OP_CHECK(inputTensor_.offset->GetStorageFormat() == inputTensor_.input->GetStorageFormat(),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of offset and input should be equal."), return false);
     
     OP_CHECK(outputTensor_.gradInput->GetStorageFormat() == inputTensor_.input->GetStorageFormat(),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of gradInput and input should be equal."), return false);
@@ -96,8 +96,8 @@ bool DeformableConv2dBackwardChecker::CheckFormat()
     OP_CHECK(outputTensor_.gradWeight->GetStorageFormat() == inputTensor_.weight->GetStorageFormat(),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of gradWeight and weight should be equal."), return false);
     
-    OP_CHECK(outputTensor_.gradOffset->GetStorageFormat() == inputTensor_.offset_out_ori->GetStorageFormat(),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of gradOffset and offset_out_ori should be equal."), return false);
+    OP_CHECK(outputTensor_.gradOffset->GetStorageFormat() == inputTensor_.offsetOut->GetStorageFormat(),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of gradOffset and offsetOut should be equal."), return false);
     
     if (outputTensor_.gradBias != nullptr) {
         OP_CHECK(outputTensor_.gradBias->GetStorageFormat() == Format::FORMAT_ND,
@@ -136,7 +136,7 @@ bool DeformableConv2dBackwardChecker::CheckAttrs()
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dilation[2]、dilation[3] should greater than 0."), return false);
     
     OP_CHECK(params_.groups > 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "groups should greater than 0."), return false);
-    OP_CHECK(params_.deformable_groups > 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "deformable_groups should greater than 0."),
+    OP_CHECK(params_.deformableGroups > 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "deformableGroups should greater than 0."),
              return false);
     OP_CHECK(params_.modulated == true, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "modulated should be true."), return false);
     
@@ -148,8 +148,8 @@ bool DeformableConv2dBackwardChecker::CheckDimension()
     OP_CHECK_WRONG_DIMENSION(inputTensor_.gradOutput, DIM_FOUR, return false);
     OP_CHECK_WRONG_DIMENSION(inputTensor_.input, DIM_FOUR, return false);
     OP_CHECK_WRONG_DIMENSION(inputTensor_.weight, DIM_FOUR, return false);
-    OP_CHECK_WRONG_DIMENSION(inputTensor_.offset_out_ori, DIM_FOUR, return false);
-    OP_CHECK_WRONG_DIMENSION(inputTensor_.offset_ori, DIM_FOUR, return false);
+    OP_CHECK_WRONG_DIMENSION(inputTensor_.offsetOut, DIM_FOUR, return false);
+    OP_CHECK_WRONG_DIMENSION(inputTensor_.offset, DIM_FOUR, return false);
     OP_CHECK_WRONG_DIMENSION(outputTensor_.gradInput, DIM_FOUR, return false);
     OP_CHECK_WRONG_DIMENSION(outputTensor_.gradWeight, DIM_FOUR, return false);
     OP_CHECK_WRONG_DIMENSION(outputTensor_.gradOffset, DIM_FOUR, return false);
@@ -170,8 +170,8 @@ bool DeformableConv2dBackwardChecker::CheckShape()
     int64_t inSize = inH * inW;
     int64_t outC = inputTensor_.weight->GetViewShape()[INDEX_ZERO];
     
-    OP_CHECK(inC % params_.deformable_groups == 0,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "inC needs to be divisible by deformable_groups."), return false);
+    OP_CHECK(inC % params_.deformableGroups == 0,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "inC needs to be divisible by deformableGroups."), return false);
     OP_CHECK(inC % params_.groups == 0 && outC % params_.groups == 0,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Both inC and outC needs to be divisible by groups."), return false);
     OP_CHECK(inSize <= INT_MAX_VALUE,
@@ -192,17 +192,17 @@ bool DeformableConv2dBackwardChecker::CheckShape()
     int64_t outW = (inW + padLeft + padRight - (kW - 1) * dilationW - 1) / strideW + 1;
     
     op::Shape weightExpectShape = {outC, inC / params_.groups, kH, kW};
-    op::Shape offsetExpectShape = {n, THREE_NUM * params_.deformable_groups * kH * kW, outH, outW};
+    op::Shape offsetExpectShape = {n, THREE_NUM * params_.deformableGroups * kH * kW, outH, outW};
     op::Shape outExpectShape = {n, outC, outH, outW};
     op::Shape deformOutExpectShape = {n, inC, outH * kH, outW * kW};   
     
     OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor_.weight, weightExpectShape, return false);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor_.offset_ori, offsetExpectShape, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor_.offset, offsetExpectShape, return false);
     OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor_.gradOutput, outExpectShape, return false);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor_.offset_out_ori, deformOutExpectShape, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor_.offsetOut, deformOutExpectShape, return false);
     OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputTensor_.gradInput, inputTensor_.input->GetViewShape(), return false);
     OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputTensor_.gradWeight, inputTensor_.weight->GetViewShape(), return false);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputTensor_.gradOffset, inputTensor_.offset_ori->GetViewShape(), return false);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputTensor_.gradOffset, inputTensor_.offset->GetViewShape(), return false);
     
     if (outputTensor_.gradBias != nullptr) {
         op::Shape biasExpectShape = {outC};

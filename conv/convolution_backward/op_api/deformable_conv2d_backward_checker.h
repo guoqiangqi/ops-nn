@@ -39,8 +39,8 @@ struct DeformableConv2dBackwardInputTensor {
     const aclTensor* gradOutput;
     const aclTensor* input;
     const aclTensor* weight;
-    const aclTensor* offset_ori;
-    const aclTensor* offset_out_ori;
+    const aclTensor* offset;
+    const aclTensor* offsetOut;
 };
 
 struct ConvolutionBackwardOutput {
@@ -64,7 +64,7 @@ struct DeformableConv2dBackwardParams {
     const aclIntArray* dilation;
     const bool modulated;
     const int64_t groups;
-    const int64_t deformable_groups;
+    const int64_t deformableGroups;
 };
 
 class DeformableConv2dBackwardChecker {
