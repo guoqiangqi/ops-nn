@@ -164,7 +164,7 @@ __aicore__ inline void ReduceMaxInplace(const LocalTensor<float>& src_local, int
 __aicore__ inline float ReduceSumFP32(const LocalTensor<float>& src_local, int32_t count)
 {
     float value = 0.0;
-#if __CCE_AICORE__ >= 220
+#if __CCE_AICORE__ == 220
     if (g_coreType == AIV) {
         ReduceSum(src_local, src_local, src_local, count);
         event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
