@@ -20,7 +20,6 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
-#include "index_put_with_sort_v2_struct.h"
 
 namespace AscendC
 {
@@ -35,8 +34,9 @@ constexpr int32_t THREAD_NUM_HALF = 512;
 
 template <typename T>
 struct calcParams {
-    T shift_[MAX_DIM_NUM] = {0};
-    T m_[MAX_DIM_NUM] = {0};
+    static constexpr size_t INDEX_PUT_V2_MAX_DIM_NUM = 8;
+    T shift_[INDEX_PUT_V2_MAX_DIM_NUM] = {0};
+    T m_[INDEX_PUT_V2_MAX_DIM_NUM] = {0};
 };
 
 template <typename T>
