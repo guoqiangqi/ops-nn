@@ -187,7 +187,7 @@ ge::graphStatus ScatterAddTiling::GetShapeAttrsInfo()
     auto updateShape = updates->GetStorageShape();
     updatesSize_ = updateShape.GetShapeSize();
     uint64_t updateDims = updateShape.GetDimNum();
-    if (updateDims == 0) {
+    if ((updateDims == 1 && updatesSize_ == 1) || updateDims == 0) {
         isUpdateScalar_ = 1;
     } else {
         OP_CHECK_IF(CheckUpdatesShape(varShape, indiceShape, updateShape) != ge::GRAPH_SUCCESS,
@@ -210,10 +210,11 @@ ge::graphStatus ScatterAddTiling::GetShapeAttrsInfo()
         }
     }
 
-    if (context_->GetDeterministic() == 1 && isUpdateScalar_ == 0 &&
-        scatterAddDeterminsiticType.find(varDtype_) != scatterAddDeterminsiticType.end()) {
-        isDeterminTemplate_ = 1;
-        isSort_ = 0;
+    if (supportAtomicAdd) {
+        isSort_ = indicesNum_ > varShape_[0] * TEN ? 1 : 0;
+        if (varShape_[1] >= VAR_LASTDIM_10W && indicesNum_ > MIN_SIZE_SORT_INDICES_128) {
+            isSort_ = indicesNum_ > varShape_[0] * THREE ? 1 : 0;
+        }
     }
     return ge::GRAPH_SUCCESS;
 }
