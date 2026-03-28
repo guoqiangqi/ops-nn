@@ -19,14 +19,24 @@ __input__ = {
 }
 
 
-def extend_conv2d_input(x, filter, bias, offset_w,  # inputs
-                        scale0, relu_weight0, clip_value0,  # inputs
-                        scale1, relu_weight1, clip_value1,  # inputs
+def extend_conv2d_input(x, filter, bias=None, offset_w=None,
+                        scale0=None, relu_weight0=None, clip_value0=None,
+                        scale1=None, relu_weight1=None, clip_value1=None,
                         *,
-                        strides=None, pads=None, dilations=None, groups=1,  # attributes
-                        pad_mode="SPECIFIC", round_mode="rint",  # optional attributes
-                        offset_x=0, enable_hf32=False,  # optional attributes
-                        enable_relu0=False, enable_relu1=False, dual_output=False,  # optional attributes
+                        strides, 
+                        pads :list=[0, 0, 0, 0], 
+                        dilations: list=[1, 1, 1, 1], 
+                        groups: int=1, 
+                        data_format: str=NCHW_FORMAT,  # attributes
+                        offset_x: int = 0, 
+                        round_mode: str = "rint", 
+                        pad_mode: str = "SPECIFIC",   
+                        enable_hf32: bool = False,  
+                        enable_relu0: bool = False, 
+                        enable_relu1: bool = False,  
+                        dual_output: bool = False, 
+                        dtype0: int = -1, 
+                        dtype1: int = -1, 
                         **kwargs):
     """
     Input function for extend_conv2d.
@@ -48,33 +58,25 @@ def extend_conv2d_input(x, filter, bias, offset_w,  # inputs
             - input_dtypes: List of input data types
             - full_soc_version: Full SoC version (e.g., 'Ascend910B2')
             - short_soc_version: Short SoC version (e.g., 'Ascend910B')
-            - testcase_name: Name of the test case
-            - is_gpu: Boolean indicating if running on GPU
-
     Returns:
         List of processed inputs
     """
-    is_gpu = kwargs.get('is_gpu', False)
-    if is_gpu:
-        return [x, filter, bias, offset_w, scale0, relu_weight0, clip_value0,
-                scale1, relu_weight1, clip_value1]
-    else:
-        x_input = x
-        filter_input = filter
-        bias_input = bias
-        offset_w_input = offset_w
-        scale0_input = scale0
-        relu_weight0_input = relu_weight0
-        clip_value0_input = clip_value0
-        scale1_input = scale1
-        relu_weight1_input = relu_weight1
-        clip_value1_input = clip_value1
+    x_input = x
+    filter_input = filter
+    bias_input = bias
+    offset_w_input = offset_w
+    scale0_input = scale0
+    relu_weight0_input = relu_weight0
+    clip_value0_input = clip_value0
+    scale1_input = scale1
+    relu_weight1_input = relu_weight1
+    clip_value1_input = clip_value1
 
-        if scale0 is not None:
-            scale0_np = scale0 if isinstance(scale0, np.ndarray) else np.array(scale0)
-            scale0_input = np.bitwise_and(scale0_np.astype(np.float32).view(np.uint32), 0xffffe000).view(np.float32)
-            scale0_input = scale0_input.view(np.uint32).astype(np.uint64)
+    if scale0 is not None:
+        scale0_np = scale0 if isinstance(scale0, np.ndarray) else np.array(scale0)
+        scale0_input = np.bitwise_and(scale0_np.astype(np.float32).view(np.uint32), 0xffffe000).view(np.float32)
+        scale0_input = scale0_input.view(np.uint32).astype(np.uint64)
 
-        return [x_input, filter_input, bias_input, offset_w_input, scale0_input,
-                relu_weight0_input, clip_value0_input, scale1_input,
-                relu_weight1_input, clip_value1_input]
+    return [x_input, filter_input, bias_input, offset_w_input, scale0_input,
+            relu_weight0_input, clip_value0_input, scale1_input,
+            relu_weight1_input, clip_value1_input]

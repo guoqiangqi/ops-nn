@@ -59,7 +59,18 @@ def torch_to_numpy_tensor(tensor):
     return tensor.cpu().numpy()
 
 
-def conv3dv2_input(x, filter, bias, scale, offset, offset_w, **kwargs):
+def conv3dv2_input(x, filter, bias=None, scale=None, offset=None, offset_w=None,
+                    *,
+                    strides,
+                    pads: list=[0,0,0,0,0,0],
+                    dilations: list=[1,1,1,1,1,1],
+                    groups: int=1,
+                    data_format:str=NCDHW_FORMAT,
+                    offset_x: int= 0,
+                    pad_mod: str='SPECIFIC',
+                    enable_hf32: bool=False,
+                    **kwargs,
+                    ):
     """
     Input function for conv3dv2.
     All the parameters (names and order) follow @conv3d_v2_def.cpp without outputs.
@@ -76,28 +87,21 @@ def conv3dv2_input(x, filter, bias, scale, offset, offset_w, **kwargs):
             - input_dtypes: List of input data types
             - full_soc_version: Full SoC version (e.g., 'Ascend910B2')
             - short_soc_version: Short SoC version (e.g., 'Ascend910B')
-            - testcase_name: Name of the test case
-            - is_gpu: Boolean indicating if running on GPU
             - enable_hf32: Boolean for HF32 precision mode
 
     Returns:
         List of processed inputs
     """
-    is_gpu = kwargs.get('is_gpu', False)
-    if is_gpu:
-        return [x, filter, bias, scale, offset, offset_w]
-    else:
-        x_input = x
-        filter_input = filter
-        bias_input = bias
-        scale_input = scale
-        offset_input = offset
-        offset_w_input = offset_w
 
-        enable_hf32 = kwargs.get('enable_hf32', False)
-        if x.dtype == np.float32 and enable_hf32:
-            print("========== Hf32 Enable, Input Arrays Change To Hf32 Dtype =========")
-            x_input = torch_to_numpy_tensor(fp32_to_hf32(numpy_to_torch_tensor(x)))
-            filter_input = torch_to_numpy_tensor(fp32_to_hf32(numpy_to_torch_tensor(filter)))
+    x_input = x
+    filter_input = filter
+    bias_input = bias
+    scale_input = scale
+    offset_input = offset
+    offset_w_input = offset_w
 
-        return [x_input, filter_input, bias_input, scale_input, offset_input, offset_w_input]
+    if x.dtype == np.float32 and enable_hf32:
+        x_input = torch_to_numpy_tensor(fp32_to_hf32(numpy_to_torch_tensor(x)))
+        filter_input = torch_to_numpy_tensor(fp32_to_hf32(numpy_to_torch_tensor(filter)))
+
+    return [x_input, filter_input, bias_input, scale_input, offset_input, offset_w_input]

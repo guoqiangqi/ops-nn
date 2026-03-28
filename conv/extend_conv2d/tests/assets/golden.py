@@ -10,6 +10,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+from typing import Optional
 import numpy as np
 
 __golden__ = {
@@ -91,18 +92,15 @@ def process_input_format(x, filter, input_formats):
     - x支持: NCHW, NHWC
     - filter支持: NCHW, HWCN
     """
-    x_np = x.copy()
-    filter_np = filter.copy()
-    
     input_data_format, input_filter_format = input_formats[0], input_formats[1]
     
     if input_data_format == NHWC_FORMAT:
-        x_np = x_np.transpose(0, 3, 1, 2)
+        x = x.transpose(0, 3, 1, 2)
     
     if input_filter_format == "HWCN":
-        filter_np = filter_np.transpose(3, 2, 0, 1)
+        filter = filter.transpose(3, 2, 0, 1)
     
-    return x_np, filter_np
+    return x, filter
 
 
 def process_output_format(out, output_format, input_format):
@@ -119,14 +117,84 @@ def process_output_format(out, output_format, input_format):
     return out
 
 
-def extend_conv2d_golden(x, filter, bias=None, offset_w=None,  # inputs
-                        scale0=None, relu_weight0=None, clip_value0=None,  # inputs
-                        scale1=None, relu_weight1=None, clip_value1=None,  # inputs
+def get_ori_pad_from_pad_mode(x_np, filter_np, pads, pad_mode, stride_h, stride_w, dilation_h, dilation_w):
+    """
+    Calculate original padding values based on pad_mode, corresponding to C++ GetOriPadFromPadMode.
+    
+    Args:
+        x_np: Input feature map numpy array
+        filter_np: Weight filter numpy array
+        pads: Padding value, can be None, scalar, list of 2 [V, V] or list of 4 [top, bottom, left, right]
+        pad_mode: Padding mode, supports "SPECIFIC", "VALID", "SAME", "SAME_UPPER", "SAME_LOWER"
+        stride_h: Stride in H dimension
+        stride_w: Stride in W dimension
+        dilation_h: Dilation in H dimension
+        dilation_w: Dilation in W dimension
+    
+    Returns:
+        Tuple (pad_top, pad_bottom, pad_left, pad_right)
+    """
+    _, _, in_h, in_w = x_np.shape
+    _, _, k_h, k_w = filter_np.shape
+
+    def conv_ceil_div(a, b):
+        """Ceiling division: (a + b - 1) // b"""
+        return (a + b - 1) // b if b != 0 else 0
+
+    pad_mode_upper = pad_mode.upper()
+    if pad_mode_upper == "SPECIFIC":
+        if isinstance(pads, (list, tuple)):
+            if len(pads) == 4:
+                pad_top, pad_bottom, pad_left, pad_right = int(pads[0]), int(pads[1]), int(pads[2]), int(pads[3])
+            elif len(pads) == 2:
+                pad_top, pad_bottom, pad_left, pad_right = int(pads[0]), int(pads[0]), int(pads[1]), int(pads[1])
+            else:
+                pad_val = int(pads[0])
+                pad_top = pad_bottom = pad_left = pad_right = pad_val
+        else:
+            pad_val = int(pads)
+            pad_top = pad_bottom = pad_left = pad_right = pad_val
+    elif pad_mode_upper == "VALID":
+        pad_top = pad_bottom = pad_left = pad_right = 0
+    else:
+        pad_h = (conv_ceil_div(in_h, stride_h) - 1) * stride_h + dilation_h * (k_h - 1) - in_h + 1
+        pad_w = (conv_ceil_div(in_w, stride_w) - 1) * stride_w + dilation_w * (k_w - 1) - in_w + 1
+        if pad_mode_upper == "SAME" or pad_mode_upper == "SAME_UPPER":
+            if pad_mode_upper == "SAME":
+                pad_h = max(0, pad_h)
+                pad_w = max(0, pad_w)
+            pad_bottom = conv_ceil_div(pad_h, 2)
+            pad_top = pad_h - pad_bottom
+            pad_right = conv_ceil_div(pad_w, 2)
+            pad_left = pad_w - pad_right
+        else:
+            # SAME_LOWER
+            pad_top = conv_ceil_div(pad_h, 2)
+            pad_bottom = pad_h - pad_top
+            pad_left = conv_ceil_div(pad_w, 2)
+            pad_right = pad_w - pad_left
+
+    return pad_top, pad_bottom, pad_left, pad_right
+
+
+def extend_conv2d_golden(x, filter, bias=None, offset_w=None,
+                        scale0=None, relu_weight0=None, clip_value0=None,
+                        scale1=None, relu_weight1=None, clip_value1=None,
                         *,
-                        strides=None, pads=None, dilations=None, groups=1,  # attributes
-                        pad_mode="SPECIFIC", round_mode="rint",  # optional attributes
-                        offset_x=0, enable_hf32=False,  data_format=NCHW_FORMAT, # optional attributes
-                        enable_relu0=False, enable_relu1=False, dual_output=False,  # optional attributes
+                        strides, 
+                        pads :list=[0, 0, 0, 0], 
+                        dilations: list=[1, 1, 1, 1], 
+                        groups: int=1, 
+                        data_format: str=NCHW_FORMAT,  # attributes
+                        offset_x: int = 0, 
+                        round_mode: str = "rint", 
+                        pad_mode: str = "SPECIFIC",   
+                        enable_hf32: bool = False,  
+                        enable_relu0: bool = False, 
+                        enable_relu1: bool = False,  
+                        dual_output: bool = False, 
+                        dtype0: int = -1, 
+                        dtype1: int = -1, 
                         **kwargs):
     '''
     Kernel golden for extend_conv2d.
@@ -144,8 +212,7 @@ def extend_conv2d_golden(x, filter, bias=None, offset_w=None,  # inputs
         raise ValueError("extend_conv2d only supports Ascend 950PR/950DT")
     
     input_formats = kwargs.get("input_formats", [NCHW_FORMAT, NCHW_FORMAT])
-    input_dtypes = kwargs.get("input_dtypes", [FP32_STR, FP32_STR])
-    x_dtype_str = input_dtypes[0]
+    x_dtype_str = x.dtype.name 
     
     x_np, filter_np = process_input_format(x, filter, input_formats)
     
@@ -163,20 +230,11 @@ def extend_conv2d_golden(x, filter, bias=None, offset_w=None,  # inputs
         scale0_np = scale0_arr.astype(np.uint32).view(np.float32)
     else:
         scale0_np = None
-    
-    scale1 = kwargs.get("scale1", None)
     if scale1 is not None:
         scale1_arr = scale1 if isinstance(scale1, np.ndarray) else np.array(scale1)
         scale1_np = scale1_arr.astype(np.uint32).view(np.float32)
     else:
         scale1_np = None
-    
-    if strides is None:
-        strides = [1, 1, 1, 1]
-    if dilations is None:
-        dilations = [1, 1, 1, 1]
-    if pads is None:
-        pads = [0, 0, 0, 0]
     
     if isinstance(strides, (list, tuple)):
         if len(strides) == 4:
@@ -198,60 +256,18 @@ def extend_conv2d_golden(x, filter, bias=None, offset_w=None,  # inputs
     else:
         dilation_h = dilation_w = int(dilations)
     
-    if isinstance(pads, (list, tuple)):
-        if len(pads) == 4:
-            pad_top, pad_bottom, pad_left, pad_right = int(pads[0]), int(pads[1]), int(pads[2]), int(pads[3])
-        elif len(pads) == 2:
-            pad_top, pad_bottom, pad_left, pad_right = (int(pads[0]), int(pads[0]), int(pads[1]), int(pads[1]))
-        else:
-            pad_val = pads[0]
-            pad_top = pad_bottom = pad_left = pad_right = pad_val
-    else:
-        pad_val = int(pads)
-        pad_top = pad_bottom = pad_left = pad_right = pad_val
-    
-    if pad_mode.upper() == "VALID":
-        pad_top = pad_bottom = pad_left = pad_right = 0
-    elif pad_mode.upper() == "SAME":
-        if pads is None or all(p == 0 for p in pads):
-            pad_top = pad_bottom = (dilation_h * (filter_np.shape[2] - 1)) // 2
-            pad_left = pad_right = (dilation_w * (filter_np.shape[3] - 1)) // 2
-    elif pad_mode.upper() == "SAME_UPPER":
-        if pads is None or all(p == 0 for p in pads):
-            pad_top = (dilation_h * (filter_np.shape[2] - 1) + 1) // 2
-            pad_bottom = (dilation_h * (filter_np.shape[2] - 1)) // 2
-            pad_left = (dilation_w * (filter_np.shape[3] - 1) + 1) // 2
-            pad_right = (dilation_w * (filter_np.shape[3] - 1)) // 2
-    elif pad_mode.upper() == "SAME_LOWER":
-        if pads is None or all(p == 0 for p in pads):
-            pad_top = (dilation_h * (filter_np.shape[2] - 1)) // 2
-            pad_bottom = (dilation_h * (filter_np.shape[2] - 1) + 1) // 2
-            pad_left = (dilation_w * (filter_np.shape[3] - 1)) // 2
-            pad_right = (dilation_w * (filter_np.shape[3] - 1) + 1) // 2
-    
-    sym_pad_h = min(pad_top, pad_bottom)
-    sym_pad_w = min(pad_left, pad_right)
-    
-    extra_pad_top = max(0, pad_top - pad_bottom)
-    extra_pad_bottom = max(0, pad_bottom - pad_top)
-    extra_pad_left = max(0, pad_left - pad_right)
-    extra_pad_right = max(0, pad_right - pad_left)
-    
-    input_pad = np.pad(
-        x_np,
-        (
-            (0, 0),
-            (0, 0),
-            (extra_pad_top, extra_pad_bottom),
-            (extra_pad_left, extra_pad_right),
-        ),
-        "constant",
-        constant_values=(0, 0),
-    )
-    
-    input_torch = torch.from_numpy(input_pad)
+    pad_top, pad_bottom, pad_left, pad_right = get_ori_pad_from_pad_mode(
+                                                                        x_np, filter_np, pads, pad_mode, 
+                                                                        stride_h, stride_w, dilation_h, dilation_w
+                                                                        )
+    input_torch = torch.from_numpy(x_np)
     weight_torch = torch.from_numpy(filter_np)
     bias_torch = torch.from_numpy(bias_np) if bias_np is not None else None
+
+    torch_pad = (pad_left, pad_right, pad_top, pad_bottom)
+    if any(pad > 0 for pad in (pad_top, pad_bottom, pad_left, pad_right)):
+        pad_value = float(offset_x) if offset_x != 0 else 0.0
+        input_torch = F.pad(input_torch, torch_pad, "constant", pad_value)
     
     out = torch.nn.functional.conv2d(
         input_torch,

@@ -59,17 +59,18 @@ def torch_to_numpy_tensor(tensor):
     return tensor.cpu().numpy()
 
 
-def conv2dv2_input(x, filter, bias, offset_w, 
-    *,
-    strides=None,
-    pads=None,
-    dilations=None,
-    groups=1,
-    data_format = "NCHW",
-    offset_x = 0,
-    pad_mode="SPECIFIC",
-    enable_hf32=False,
-    **kwargs,):
+def conv2dv2_input(x, filter, bias=None, offset_w=None,
+                    *,
+                    strides: list = None,
+                    pads: list = None,
+                    dilations: list = None,
+                    groups: int = 1,
+                    data_format: str = "NCHW",
+                    offset_x: int = 0,
+                    pad_mode: str = "SPECIFIC",
+                    enable_hf32: bool = False,
+                    **kwargs,
+                ):
     """
     Input function for conv2dv2.
     All the parameters (names and order) follow @conv2d_v2_def.cpp without outputs.
@@ -84,32 +85,18 @@ def conv2dv2_input(x, filter, bias, offset_w,
             - input_dtypes: List of input data types
             - full_soc_version: Full SoC version (e.g., 'Ascend910B2')
             - short_soc_version: Short SoC version (e.g., 'Ascend910B')
-            - testcase_name: Name of the test case
-            - is_gpu: Boolean indicating if running on GPU
             - enable_hf32: Boolean for HF32 precision mode
 
     Returns:
         List of processed inputs
     """
-    if strides is None:
-        strides = [1, 1, 1, 1]
-    if pads is None:
-        pads = [0, 0, 0, 0]
-    if dilations is None:
-        dilations = [1, 1, 1, 1]
+    x_input = x
+    filter_input = filter
+    bias_input = bias
+    offset_w_input = offset_w
 
-    is_gpu = kwargs.get('is_gpu', False)
-    if is_gpu:
-        return [x, filter, bias, offset_w]
-    else:
-        x_input = x
-        filter_input = filter
-        bias_input = bias
-        offset_w_input = offset_w
+    if x.dtype == np.float32 and enable_hf32:
+        x_input = torch_to_numpy_tensor(fp32_to_hf32(numpy_to_torch_tensor(x)))
+        filter_input = torch_to_numpy_tensor(fp32_to_hf32(numpy_to_torch_tensor(filter)))
 
-        enable_hf32 = kwargs.get('enable_hf32', False)
-        if x.dtype == np.float32 and enable_hf32:
-            x_input = torch_to_numpy_tensor(fp32_to_hf32(numpy_to_torch_tensor(x)))
-            filter_input = torch_to_numpy_tensor(fp32_to_hf32(numpy_to_torch_tensor(filter)))
-
-        return [x_input, filter_input, bias_input, offset_w_input]
+    return [x_input, filter_input, bias_input, offset_w_input]
