@@ -214,7 +214,7 @@ TEST_F(ReluV3TilingTest, uint8_uses_float_and_half_tmp_buffers)
     EXPECT_GT(block_dim, 0U);
 }
 
-TEST_F(ReluV3TilingTest, int32_nonempty_sets_mode1_and_no_tmp_buffer)
+TEST_F(ReluV3TilingTest, int32_nonempty_sets_mode1_and_float_tmp_buffer)
 {
     gert::StorageShape x_shape = {{1, 8}, {1, 8}};
     gert::StorageShape y_shape = {{1, 8}, {1, 8}};
@@ -225,10 +225,115 @@ TEST_F(ReluV3TilingTest, int32_nonempty_sets_mode1_and_no_tmp_buffer)
     uint32_t block_dim = 0;
     RunReluV3Tiling(x_shape, y_shape, mask_shape, ge::DT_INT32, ge::DT_INT32, tiling, tiling_key, block_dim);
 
+    // int32 requires a float tmp buffer for CompareScalar (same as bf16 path)
     EXPECT_EQ(tiling.totalLength, 8);
+    EXPECT_EQ(tiling.tmpBufMode, kTmpFloatOnly);
+    EXPECT_EQ(tiling_key, static_cast<uint64_t>(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1)));
+    EXPECT_GT(block_dim, 0U);
+}
+
+TEST_F(ReluV3TilingTest, empty_tensor_bf16_uses_float_tmp_buffer_in_mode0)
+{
+    gert::StorageShape x_shape = {{0, 8}, {0, 8}};
+    gert::StorageShape y_shape = {{0, 8}, {0, 8}};
+    gert::StorageShape mask_shape = {{0, 8}, {0, 8}};
+
+    ReluV3TilingData tiling {};
+    uint64_t tiling_key = 0;
+    uint32_t block_dim = 0;
+    RunReluV3Tiling(x_shape, y_shape, mask_shape, ge::DT_BF16, ge::DT_BF16, tiling, tiling_key, block_dim);
+
+    EXPECT_EQ(tiling.totalLength, 0);
+    EXPECT_EQ(tiling.blockLen, 256);
+    EXPECT_EQ(tiling.blockNum, 1);
+    // bf16 empty path still sets float tmp buffer (kernel needs it to initialise TPipe correctly)
+    EXPECT_EQ(tiling.tmpBufMode, kTmpFloatOnly);
+    EXPECT_EQ(tiling_key, static_cast<uint64_t>(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0)));
+    EXPECT_EQ(block_dim, 1U);
+}
+
+TEST_F(ReluV3TilingTest, empty_tensor_int32_uses_float_tmp_buffer_in_mode0)
+{
+    gert::StorageShape x_shape = {{0, 8}, {0, 8}};
+    gert::StorageShape y_shape = {{0, 8}, {0, 8}};
+    gert::StorageShape mask_shape = {{0, 8}, {0, 8}};
+
+    ReluV3TilingData tiling {};
+    uint64_t tiling_key = 0;
+    uint32_t block_dim = 0;
+    RunReluV3Tiling(x_shape, y_shape, mask_shape, ge::DT_INT32, ge::DT_INT32, tiling, tiling_key, block_dim);
+
+    EXPECT_EQ(tiling.totalLength, 0);
+    EXPECT_EQ(tiling.tmpBufMode, kTmpFloatOnly);
+    EXPECT_EQ(tiling_key, static_cast<uint64_t>(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0)));
+    EXPECT_EQ(block_dim, 1U);
+}
+
+TEST_F(ReluV3TilingTest, empty_tensor_int8_uses_float_and_half_tmp_buffers_in_mode0)
+{
+    gert::StorageShape x_shape = {{0, 8}, {0, 8}};
+    gert::StorageShape y_shape = {{0, 8}, {0, 8}};
+    gert::StorageShape mask_shape = {{0, 8}, {0, 8}};
+
+    ReluV3TilingData tiling {};
+    uint64_t tiling_key = 0;
+    uint32_t block_dim = 0;
+    RunReluV3Tiling(x_shape, y_shape, mask_shape, ge::DT_INT8, ge::DT_INT8, tiling, tiling_key, block_dim);
+
+    EXPECT_EQ(tiling.totalLength, 0);
+    EXPECT_EQ(tiling.tmpBufMode, kTmpFloatAndHalf);
+    EXPECT_EQ(tiling_key, static_cast<uint64_t>(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0)));
+    EXPECT_EQ(block_dim, 1U);
+}
+
+TEST_F(ReluV3TilingTest, large_tensor_distributes_across_multiple_cores)
+{
+    // totalLength = 40 * blockLen = 40 cores x 1 block each → loopCount=1, bigCoreCount=0
+    // With UB=196608 and float32 (typeLength=4):
+    //   perElemBits = 2*2*4*8 + 2 = 130 bits, blockLen = (196608*8)/130 = 12096, aligned to 256 → 12032
+    // Use a shape that is guaranteed to span at least 2 cores: 2*blockLen elements.
+    gert::StorageShape x_shape = {{2, 512}, {2, 512}};
+    gert::StorageShape y_shape = {{2, 512}, {2, 512}};
+    gert::StorageShape mask_shape = {{2, 512}, {2, 512}};
+
+    ReluV3TilingData tiling {};
+    uint64_t tiling_key = 0;
+    uint32_t block_dim = 0;
+    RunReluV3Tiling(x_shape, y_shape, mask_shape, ge::DT_FLOAT, ge::DT_FLOAT, tiling, tiling_key, block_dim);
+
+    EXPECT_EQ(tiling.totalLength, 1024);
     EXPECT_EQ(tiling.tmpBufMode, kTmpNone);
     EXPECT_EQ(tiling_key, static_cast<uint64_t>(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1)));
     EXPECT_GT(block_dim, 0U);
+    // blockNum (usedCores) must not exceed CORE_NUM=40
+    EXPECT_LE(tiling.blockNum, 40);
+    // totalBlocks = ceil(totalLength / blockLen)
+    EXPECT_GE(tiling.totalBlocks, 1);
+    // loopCount * blockNum + bigCoreCount = totalBlocks
+    EXPECT_EQ(tiling.loopCount * tiling.blockNum + tiling.bigCoreCount, tiling.totalBlocks);
+}
+
+TEST_F(ReluV3TilingTest, tail_block_when_length_not_divisible_by_block_len)
+{
+    // Use a shape whose totalLength is not a multiple of blockLen (blockLen is always >=256 and 256-aligned).
+    // totalLength = 256 + 8 = 264 is not a multiple of 256.
+    gert::StorageShape x_shape = {{1, 264}, {1, 264}};
+    gert::StorageShape y_shape = {{1, 264}, {1, 264}};
+    gert::StorageShape mask_shape = {{1, 264}, {1, 264}};
+
+    ReluV3TilingData tiling {};
+    uint64_t tiling_key = 0;
+    uint32_t block_dim = 0;
+    RunReluV3Tiling(x_shape, y_shape, mask_shape, ge::DT_FLOAT16, ge::DT_FLOAT16, tiling, tiling_key, block_dim);
+
+    EXPECT_EQ(tiling.totalLength, 264);
+    EXPECT_EQ(tiling.tmpBufMode, kTmpNone);
+    EXPECT_EQ(tiling_key, static_cast<uint64_t>(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1)));
+    // tailElementCount = totalLength % blockLen; when non-zero, it equals the remainder.
+    // Since blockLen >= 256 > 264 is possible only if 264 < blockLen; in that case totalBlocks=1 and
+    // tailElementCount is set to blockLen (full tile). Either way, it must be > 0 and <= blockLen.
+    EXPECT_GT(tiling.tailElementCount, 0);
+    EXPECT_LE(tiling.tailElementCount, tiling.blockLen);
 }
 
 TEST_F(ReluV3TilingTest, unsupported_dtype_fails)

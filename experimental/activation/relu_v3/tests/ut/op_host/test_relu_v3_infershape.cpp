@@ -136,6 +136,142 @@ TEST_F(ReluV3InfershapeTest, fail_when_input_rank_zero)
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
 
+TEST_F(ReluV3InfershapeTest, success_1d_shape)
+{
+    auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV3");
+    ASSERT_NE(impl, nullptr);
+    const auto inferShapeFunc = impl->infer_shape;
+
+    gert::StorageShape xShape = {{256}, {256}};
+    gert::StorageShape yShape = {{}, {}};
+    gert::StorageShape maskShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&yShape, &maskShape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_UINT1, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+
+    gert::Shape expect = {256};
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
+        Ops::Base::ToString(expect));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1)),
+        Ops::Base::ToString(expect));
+}
+
+TEST_F(ReluV3InfershapeTest, success_3d_shape)
+{
+    auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV3");
+    ASSERT_NE(impl, nullptr);
+    const auto inferShapeFunc = impl->infer_shape;
+
+    gert::StorageShape xShape = {{4, 8, 16}, {4, 8, 16}};
+    gert::StorageShape yShape = {{}, {}};
+    gert::StorageShape maskShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&yShape, &maskShape})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_UINT1, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+
+    gert::Shape expect = {4, 8, 16};
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
+        Ops::Base::ToString(expect));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1)),
+        Ops::Base::ToString(expect));
+}
+
+TEST_F(ReluV3InfershapeTest, success_empty_tensor_with_zero_first_dim)
+{
+    auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV3");
+    ASSERT_NE(impl, nullptr);
+    const auto inferShapeFunc = impl->infer_shape;
+
+    // zero first dim, last dim divisible by 8 → empty tensor, should succeed
+    gert::StorageShape xShape = {{0, 8}, {0, 8}};
+    gert::StorageShape yShape = {{}, {}};
+    gert::StorageShape maskShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&yShape, &maskShape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_UINT1, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+
+    gert::Shape expect = {0, 8};
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
+        Ops::Base::ToString(expect));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1)),
+        Ops::Base::ToString(expect));
+}
+
+TEST_F(ReluV3InfershapeTest, fail_when_1d_last_dim_not_multiple_of_8)
+{
+    auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV3");
+    ASSERT_NE(impl, nullptr);
+    const auto inferShapeFunc = impl->infer_shape;
+
+    // 1D shape, last dim = 15, not a multiple of 8
+    gert::StorageShape xShape = {{15}, {15}};
+    gert::StorageShape yShape = {{}, {}};
+    gert::StorageShape maskShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&yShape, &maskShape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_UINT1, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(ReluV3InfershapeTest, fail_when_3d_last_dim_not_multiple_of_8)
+{
+    auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV3");
+    ASSERT_NE(impl, nullptr);
+    const auto inferShapeFunc = impl->infer_shape;
+
+    // 3D shape, last dim = 9, not a multiple of 8
+    gert::StorageShape xShape = {{2, 4, 9}, {2, 4, 9}};
+    gert::StorageShape yShape = {{}, {}};
+    gert::StorageShape maskShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&yShape, &maskShape})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_UINT1, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
 TEST_F(ReluV3InfershapeTest, fail_when_element_count_exceeds_limit)
 {
     auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV3");
