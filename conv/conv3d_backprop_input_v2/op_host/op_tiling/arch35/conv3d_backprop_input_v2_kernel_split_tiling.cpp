@@ -204,7 +204,7 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
     }
 
     if (runInfo_.kernel_h == 1 && runInfo_.kernel_w == 1) {
-        if (!CheckKernelSplitHW11Enable) {
+        if (!CheckKernelSplitHW11Enable()) {
             return false;
         }     
         kSCoutFullLoad_ = false;
