@@ -26,6 +26,13 @@ namespace Cmct {
 namespace Gemm {
 namespace Block {
 
+// 自定义mmadTrait内部的vaule类型
+constexpr AscendC::Te::MmadTrait MMAD_TRAIT{0, false, false, true, AscendC::Te::MmadType::NORMAL}; // disableGemv=true
+struct MmadMmTraitConfig {                                                                         // 自定义Trait类
+    using TraitType = AscendC::Te::MmadTrait;
+    static constexpr const TraitType value = MMAD_TRAIT;
+};
+
 template <
     class DispatchPolicy_, class L1TileShape_, class L0TileShape_, class AType_, class BType_, class CType_,
     class BiasType_, class TileCopy_>
@@ -186,8 +193,10 @@ public:
 
         // LoC搬出
         auto layoutL0C = AscendC::Te::MakeL0CLayout(curM, curN);
-        auto tensorL0C = AscendC::Te::MakeTensor(AscendC::Te::MakeL0CmemPtr<float>(l0cOffset * sizeof(float)), layoutL0C);
+        auto tensorL0C =
+            AscendC::Te::MakeTensor(AscendC::Te::MakeL0CmemPtr<float>(l0cOffset * sizeof(float)), layoutL0C);
 
+        kL1Iter_ = CeilDiv(k_, kL1_); // k_ >= kL1_
         for (uint64_t iter0 = 0; iter0 < kL1Iter_; ++iter0) {
             auto curKL1 = (iter0 + 1 == kL1Iter_) ? (k_ - iter0 * kL1_) : kL1_;
 
@@ -198,12 +207,11 @@ public:
             uint64_t biasBufId = abL1LoopCnt_ & 0x1;
             uint64_t offsetBl1 = bL1Init_ + bL1OneBuffer_ * l1BufId;
 
-            // A,B GM->L1
-            auto layoutAL1 = MakeLayoutAL1{}(static_cast<int64_t>(curM), static_cast<int64_t>(curKL1));
-            // auto layoutAL1 = AscendC::Te::MakeNzLayout<A_T>(curM, curKL1);
             // A GM->L1
+            auto layoutAL1 = MakeLayoutAL1{}(static_cast<int64_t>(curM), static_cast<int64_t>(curKL1));
             auto copyGM2L1 = AscendC::Te::MakeCopy(AscendC::Te::CopyGM2L1{});
-            auto tensorAL1 = AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr<A_T>(offsetAl1 * sizeof(A_T)), layoutAL1);
+            auto tensorAL1 =
+                AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr<A_T>(offsetAl1 * sizeof(A_T)), layoutAL1);
             // 先切片
             auto gmTileA = gmA(AscendC::Te::MakeCoord(0, iter0 * kL1_), AscendC::Te::MakeShape(curM, curKL1));
             // 拷贝AL1
@@ -211,8 +219,8 @@ public:
 
             // B GM->L1
             auto layoutBL1 = MakeLayoutBL1{}(static_cast<int64_t>(curKL1), static_cast<int64_t>(curN));
-            // auto layoutBL1 = AscendC::Te::MakeNzLayout<B_T>(curKL1, curN);
-            auto tensorBL1 = AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr<B_T>(offsetBl1 * sizeof(B_T)), layoutBL1);
+            auto tensorBL1 =
+                AscendC::Te::MakeTensor(AscendC::Te::MakeL1memPtr<B_T>(offsetBl1 * sizeof(B_T)), layoutBL1);
             // 先切片
             auto gmTileB = gmB(AscendC::Te::MakeCoord(iter0 * kL1_, 0), AscendC::Te::MakeShape(curKL1, curN));
             // 拷贝BL1
@@ -232,14 +240,16 @@ public:
                 // A L1->L0
                 auto copyL12L0 = AscendC::Te::MakeCopy(AscendC::Te::CopyL12L0{});
                 auto layoutAL0 = AscendC::Te::MakeNzLayout<A_T>(curM, curK0);
-                auto tensorAL0 = AscendC::Te::MakeTensor(AscendC::Te::MakeL0AmemPtr<A_T>(l0Offset * sizeof(A_T)), layoutAL0);
+                auto tensorAL0 =
+                    AscendC::Te::MakeTensor(AscendC::Te::MakeL0AmemPtr<A_T>(l0Offset * sizeof(A_T)), layoutAL0);
                 auto tensorBlockAL1 =
                     tensorAL1(AscendC::Te::MakeCoord(0, iter1 * baseK_), AscendC::Te::MakeShape(curM, curK0));
                 AscendC::Te::Copy(copyL12L0, tensorAL0, tensorBlockAL1);
 
                 // B L1->L0
                 auto layoutBL0 = AscendC::Te::MakeZnLayout<B_T>(curK0, curN);
-                auto tensorBL0 = AscendC::Te::MakeTensor(AscendC::Te::MakeL0BmemPtr<B_T>(l0Offset * sizeof(B_T)), layoutBL0);
+                auto tensorBL0 =
+                    AscendC::Te::MakeTensor(AscendC::Te::MakeL0BmemPtr<B_T>(l0Offset * sizeof(B_T)), layoutBL0);
                 auto tensorBlockBL1 =
                     tensorBL1(AscendC::Te::MakeCoord(iter1 * baseK_, 0), AscendC::Te::MakeShape(curK0, curN));
                 AscendC::Te::Copy(copyL12L0, tensorBL0, tensorBlockBL1);
@@ -247,20 +257,19 @@ public:
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(static_cast<uint16_t>(mte1Flag));
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(static_cast<uint16_t>(mte1Flag));
 
-                AscendC::MmadParams mmadParams;
+                // 原mmad参数
+                AscendC::Te::MmadParams mmadParams;
                 mmadParams.m = curM;
                 mmadParams.n = curN;
-                mmadParams.disableGemv = true;
                 mmadParams.k = curK0;
                 mmadParams.unitFlag =
                     enableL0cPingPong_ ?
                         0 :
                         ((iter0 + 1 == kL1Iter_ && iter1 + 1 == kL0Iter) ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION);
                 mmadParams.cmatrixInitVal = (iter0 == 0 && iter1 == 0 && !isBias_);
-                mmadParams.cmatrixSource = NeedBias(iter0, iter1);
+                // 传入自定义Trait类型
                 AscendC::Te::Mad(
-                    AscendC::Te::MmadAtom<
-                        AscendC::Te::MmadTraits<AscendC::Te::MmadOperation, AscendC::Te::MmadTraitDefault>>{},
+                    AscendC::Te::MmadAtom<AscendC::Te::MmadTraits<AscendC::Te::MmadOperation, MmadMmTraitConfig>>{},
                     tensorL0C, tensorAL0, tensorBL0, mmadParams);
 
                 AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(static_cast<uint16_t>(mte1Flag));
@@ -274,7 +283,7 @@ public:
             AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 0x1);
             AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 0x1);
         }
-    
+
         // 数据搬出到GM
         auto copyL0C2GM = AscendC::Te::MakeCopy(AscendC::Te::CopyL0C2GM{});
         AscendC::Te::Copy(copyL0C2GM, gmC, tensorL0C);
