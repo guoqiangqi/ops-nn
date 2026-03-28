@@ -55,7 +55,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "soft_margin_loss_grad_arch32");
+            .ExtendCfgInfo("opFile.value", "soft_margin_loss_grad");
         this->AICore().AddConfig("ascend910b", aicoreConfig910B);
     }
 };

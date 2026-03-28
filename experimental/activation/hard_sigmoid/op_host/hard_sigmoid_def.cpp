@@ -46,7 +46,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "hard_sigmoid_arch32");    // 这里指定的值会对应到kernel入口文件名.cpp
+            .ExtendCfgInfo("opFile.value", "hard_sigmoid");    // 这里指定的值会对应到kernel入口文件名.cpp
         this->AICore().AddConfig("ascend910b", aicoreConfig910B);
     }
 };
