@@ -117,10 +117,10 @@ protected:
     bool IsMeetTargetCoreNum();
     bool IsMeetUBSize();
     bool TrySplitNC();
-    void SplitUnalignDHW();
+    void SplitAlignDHW();
     void SearchBestTiling();
     void DoUBTiling();
-    void DynamicAdjustmentDWH();
+    void DynamicAdjustmentAlignDWH();
     void DoBlockTiling();
     void SetTilingData();
     void PrintSplitData() const;

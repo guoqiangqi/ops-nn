@@ -166,6 +166,7 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsMeetUBSize()
 
 bool AdaptiveAvgPool3dGradTilingSmallKernel::TrySplitNC()
 {
+    // small kernel: NC 固定使用一个 beat，通常就是 64 / 128
     splitData.wOutputInner = gradOutputW;
     splitData.hOutputInner = gradOutputH;
     splitData.dOutputInner = gradOutputD;
@@ -174,41 +175,34 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::TrySplitNC()
     return IsMeetUBSize() && IsMeetTargetCoreNum();
 }
 
-void AdaptiveAvgPool3dGradTilingSmallKernel::DynamicAdjustmentDWH()
+void AdaptiveAvgPool3dGradTilingSmallKernel::DynamicAdjustmentAlignDWH()
 {
-    if (splitData.dOutputInner != 1) {
-        splitData.dOutputOuter++;
-        splitData.dOutputInner = Ops::Base::CeilDiv(gradOutputD, splitData.dOutputOuter);
+    if (splitData.dOutputInner > kernelD) {
+        splitData.dOutputInner -= kernelD;
         return;
     }
-    if (splitData.hOutputInner != 1) {
-        splitData.hOutputOuter++;
-        splitData.hOutputInner = Ops::Base::CeilDiv(gradOutputH, splitData.hOutputOuter);
+    if (splitData.hOutputInner > kernelH) {
+        splitData.hOutputInner -= kernelH;
         return;
     }
-    if (splitData.wOutputInner != 1) {
-        splitData.wOutputOuter++;
-        splitData.wOutputInner = Ops::Base::CeilDiv(gradOutputW, splitData.wOutputOuter);
+    if (splitData.wOutputInner > kernelW) {
+        splitData.wOutputInner -= kernelW;
         return;
     }
 }
 
-void AdaptiveAvgPool3dGradTilingSmallKernel::SplitUnalignDHW()
+void AdaptiveAvgPool3dGradTilingSmallKernel::SplitAlignDHW()
 {
     splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
     splitData.dOutputInner = gradOutputD;
     splitData.hOutputInner = gradOutputH;
     splitData.wOutputInner = gradOutputW;
 
-    splitData.dOutputOuter = Ops::Base::CeilDiv(gradOutputD, splitData.dOutputInner);
-    splitData.hOutputOuter = Ops::Base::CeilDiv(gradOutputH, splitData.hOutputInner);
-    splitData.wOutputOuter = Ops::Base::CeilDiv(gradOutputW, splitData.wOutputInner);
-
-    while (splitData.dOutputInner != 1 ||
-           splitData.hOutputInner != 1 ||
-           splitData.wOutputInner != 1) {
+    while (splitData.dOutputInner > kernelD ||
+           splitData.hOutputInner > kernelH ||
+           splitData.wOutputInner > kernelW) {
         if (!IsMeetTargetCoreNum() || !IsMeetUBSize()) {
-            DynamicAdjustmentDWH();
+            DynamicAdjustmentAlignDWH();
         } else {
             return;
         }
@@ -222,7 +216,7 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::SearchBestTiling()
     if (TrySplitNC()) {
         return;
     }
-    SplitUnalignDHW();
+    SplitAlignDHW();
     return;
 }
 
