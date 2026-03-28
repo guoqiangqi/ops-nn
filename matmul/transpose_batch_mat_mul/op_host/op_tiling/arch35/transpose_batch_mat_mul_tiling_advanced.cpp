@@ -82,6 +82,13 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
 
 ge::graphStatus TBMMOpSpecificCheck(MatMulV3Args &args)
 {
+    // format check
+    OP_TILING_CHECK(
+        (args.aFormat == ge::FORMAT_FRACTAL_NZ) || (args.outFormat == ge::FORMAT_FRACTAL_NZ),
+        CUBE_INNER_ERR_REPORT(args.opName, "invalid input/output format"), return ge::GRAPH_FAILED);
+
+    OP_TILING_CHECK(args.hasBias, CUBE_INNER_ERR_REPORT(args.opName, "Not support bias."), return ge::GRAPH_FAILED);
+
     // dtype check
     return IsValidDtype(args);
 }
@@ -241,8 +248,6 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckArgs()
                         CUBE_INNER_ERR_REPORT(args_.opName, "scale condition not satisfied"), return ge::GRAPH_FAILED);
     }
     if (attrs->GetAttrNum() >= HF32_ATTR_NUM) {
-        OPS_CHECK_NULL_WITH_CONTEXT(context_,
-                                    attrs->GetAttrPointer<int32_t>(HF32_ATTR_INDEX - 1)); // 检查倒数第2个属性
         OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<bool>(HF32_ATTR_INDEX));
     }
     if (attrs->GetAttrNum() >= ATTR_NUM) {

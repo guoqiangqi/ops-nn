@@ -150,6 +150,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
       <td>ND</td>
       <td>1-8</td>
       <td>√</td>
+    </tr>
     <tr>
       <td>scales2Optional（aclTensor*）</td>
       <td>输入</td>
@@ -313,11 +314,6 @@ aclnnStatus aclnnAddRmsNormQuantV2(
       <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="1">161002</td>
       <td>输入或输出的数据类型不在支持的范围之内。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td>561002</td>
-      <td>输入/输出的shape关系不符合预期。</td>
     </tr>
   </tbody></table>
 

@@ -890,8 +890,14 @@ static const aclTensor* IndexPutV2Process(const aclTensor* selfCast, const aclTe
     const aclTensor* tmp = selfCast;
     if (isNonContiguous) {
         allIndicesTensorList = executor->AllocTensorList(allDefinedIndices.data(), allDefinedIndices.size());
-        valueBroadcast = executor->CreateView(valuesCast, valuesCast->GetViewShape(), valuesCast->GetStorageShape(), valuesCast->GetViewStrides(),
-                    valuesCast->GetViewOffset());
+        if (valuesCast->GetViewShape().IsScalar()) {
+          bool iscontiguousIdx = CheckIfContiguous(indices, definedIndices, allIndices, executor);
+          valueBroadcast = valuesToBroadcastArch3510(selfCast, definedIndices, valuesCast, masks,
+                                                        iscontiguousIdx, executor);     
+        } else {
+          valueBroadcast = executor->CreateView(valuesCast, valuesCast->GetViewShape(), valuesCast->GetStorageShape(), valuesCast->GetViewStrides(),
+            valuesCast->GetViewOffset());
+        }
         selfCast = executor->CreateView(tmp, tmp->GetViewShape(), tmp->GetStorageShape(), tmp->GetViewStrides(),
                     tmp->GetViewOffset());
     } else {
@@ -906,7 +912,7 @@ static const aclTensor* IndexPutV2Process(const aclTensor* selfCast, const aclTe
                                                       iscontiguousIdx, executor);
         CHECK_RET(valueBroadcast != nullptr, nullptr);
     }
-    
+
     // IndexPutV2
     const aclTensor* indexPutOpOut;
     aclTensor* out = const_cast<aclTensor*>(selfCast);
@@ -1005,6 +1011,48 @@ static const aclTensor* IndexPutProcessArch3510(aclTensor* selfRef, const aclTen
     }
 }
 
+static bool IsStridesAllZero(const aclTensor* tensor)
+{
+    bool isAllZero = true;
+    const auto& viewStrides = tensor->GetViewStrides();
+    int32_t dimNum = tensor->GetViewShape().GetDimNum();
+    for (int32_t i = 0; i < dimNum; i++) {
+        if (viewStrides[i] != 0) {
+          isAllZero = false;
+        }
+    }
+    return isAllZero;
+}
+
+static bool IsTranspose(const aclTensor* tensor)
+{
+    bool isTranspose = false;
+    const auto& viewStrides = tensor->GetViewStrides();
+    int32_t dimNum = tensor->GetViewShape().GetDimNum();
+    for (int32_t j = 1; j < dimNum; j++) {
+        if (viewStrides[j - 1] < viewStrides[j] && viewStrides[j - 1] != 0) {
+          isTranspose = true;
+        }
+    }
+    return isTranspose;
+}
+
+static bool CheckIsContiguous(bool selfContiguous, bool valueContiguous, bool indicesContiguous, bool overLimit,
+                              bool isIndicesTranspose, bool isSelfTranspose, bool isValueTranspose, bool isIndicesStridesAllZero,
+                              bool isSelfStridesAllZero)
+{
+    if ((selfContiguous && valueContiguous && indicesContiguous)) {
+      return false;
+    }
+    if ((!selfContiguous || !valueContiguous || !indicesContiguous) && overLimit) {
+      return false;
+    }
+    if (isIndicesTranspose || isSelfTranspose || isValueTranspose || isIndicesStridesAllZero || isSelfStridesAllZero) {
+      return false;
+    }
+    return true;
+}
+
 static bool IsNonContiguousScene(const aclTensor* self, const aclTensorList* indices, const aclTensor *value, 
                                   FVector<const aclTensor*, DIMLIMIT>& allDefinedIndices, FVector<int64_t, DIMLIMIT>& masks,
                                   int64_t& indicesNum, int64_t& masksNum, const aclTensor*& selfRefContiguous, const aclTensor*& valuesContiguous, 
@@ -1013,10 +1061,15 @@ static bool IsNonContiguousScene(const aclTensor* self, const aclTensorList* ind
     int64_t xDim = self->GetViewShape().GetDimNum();
     int64_t indicesSize = static_cast<int64_t>(indices->Size());
     bool overLimit = false;
+    bool isSelfTranspose = false;
+    bool isValueTranspose = false;
+    bool isIndicesTranspose = false;
+    bool isIndicesStridesAllZero = false;
+    bool isSelfStridesAllZero = false;
     if (xDim > DIM_BOUND_NON_CONTIGUOUS || indicesSize > DIM_BOUND_NON_CONTIGUOUS) {
         overLimit = true;
     }
-    bool indicesContiguous = false;
+    bool indicesContiguous = true;
     for (int32_t i = 0; i < indicesSize; i++) {
       if ((*indices)[i]) {
         const aclTensor* curIndice = (*indices)[i];
@@ -1028,8 +1081,14 @@ static bool IsNonContiguousScene(const aclTensor* self, const aclTensorList* ind
           masks.emplace_back(1);
           indicesNum += 1;
           masksNum += 1;
-          if (IsContiguous(curIndice)) {
-              indicesContiguous = true;
+          if (!IsContiguous(curIndice)) {
+              indicesContiguous = false;
+              if (!isIndicesTranspose) {
+                isIndicesTranspose = IsTranspose(curIndice);
+              }
+              if (!isIndicesStridesAllZero) {
+                isIndicesStridesAllZero = IsStridesAllZero(curIndice);
+              }
           }
         } else {
           masks.emplace_back(0);
@@ -1042,10 +1101,11 @@ static bool IsNonContiguousScene(const aclTensor* self, const aclTensorList* ind
     }
     bool selfContiguous = IsContiguous(self);
     bool valueContiguous = IsContiguous(value);
-    if ((selfContiguous && valueContiguous && indicesContiguous)) {
-      return false;
-    }
-    if ((!selfContiguous || !valueContiguous || !indicesContiguous) && overLimit) {
+    isSelfTranspose = IsTranspose(self);
+    isValueTranspose = IsTranspose(value);
+    isSelfStridesAllZero = IsStridesAllZero(self);
+    if (!CheckIsContiguous(selfContiguous, valueContiguous, indicesContiguous, overLimit, isIndicesTranspose,
+                           isSelfTranspose, isValueTranspose, isIndicesStridesAllZero, isSelfStridesAllZero)) {
       return false;
     }
 
@@ -1114,7 +1174,11 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
   bool isHighPrecision = accumulate && (selfRef->GetDataType() == op::DataType::DT_FLOAT16 || 
                                         selfRef->GetDataType() == op::DataType::DT_BF16 ||selfRef->GetDataType() == op::DataType::DT_INT8 
                                         || selfRef->GetDataType() == op::DataType::DT_UINT8);
-  bool isNonContiguous = isIndexPutV2 && nonContiguous && !isAiCpu && !isHighPrecision;         // 非连续+AiCore+IndexPutV2分支
+  bool isNonContiguous = isIndexPutV2 && nonContiguous && !isAiCpu && !isHighPrecision;    // 非连续+AiCore+IndexPutV2分支
+  OP_LOGI("isIndexPutV2 is %s", isIndexPutV2 ? "true" : "false");
+  OP_LOGI("nonContiguous is %s", nonContiguous ? "true" : "false");
+  OP_LOGI("isAiCpu is %s", isAiCpu ? "true" : "false");
+  OP_LOGI("isHighPrecision is %s", isHighPrecision ? "true" : "false");
   OP_LOGI("isNonContiguous is %s", isNonContiguous ? "true" : "false");
   int64_t indicesSize = static_cast<int64_t>(indices->Size());
   int64_t selfSize = selfCast->GetViewShape().GetDimNum();
