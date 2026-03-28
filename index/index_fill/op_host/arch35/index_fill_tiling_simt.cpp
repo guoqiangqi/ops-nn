@@ -68,7 +68,6 @@ void IndexFillSimtTiling::DoUBTiling()
         inputData.tailBlockSize = tailBlockSize;
         inputData.loopsPerFrontCore = 1;
         inputData.loopsPerTailCore = 1;
-
     } else {
         // 判断numelPerCore是否超过ub大小，进行ub切分
         int64_t oneBlockNum = Ops::Base::GetUbBlockSize(context_) / inputData.dtypeSize;

@@ -242,9 +242,9 @@ aclnnStatus IndexFillAiCore(const aclTensor *self, int64_t dim, const aclIntArra
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnIndexFillTensorGetWorkspaceSize(const aclTensor *self, int64_t dim, const aclIntArray *index,
-                                                 const aclScalar *value, aclTensor *out,
-                                                 uint64_t *workspaceSize, aclOpExecutor **executor) {
+aclnnStatus aclnnIndexFillTensorGetWorkspaceSize(const aclTensor *self, int64_t dim,
+    const aclIntArray *index, const aclScalar *value, aclTensor *out,
+    uint64_t *workspaceSize, aclOpExecutor **executor) {
   OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
   L2_DFX_PHASE_1(aclnnIndexFillTensor, DFX_IN(self, dim, index, value), DFX_OUT(out));

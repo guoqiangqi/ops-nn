@@ -46,7 +46,6 @@ private:
     uint64_t blockTailUbFactorQ_;
     uint64_t blockTailUbTailQ_;
 
-
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus GetWorkspaceSize() override;
