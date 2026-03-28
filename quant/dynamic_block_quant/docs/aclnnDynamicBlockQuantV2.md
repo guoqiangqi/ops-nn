@@ -110,7 +110,7 @@ aclnnStatus aclnnDynamicBlockQuantV2(
       <td>roundModeOptional（char*）</td>
       <td>输入</td>
       <td>可选参数，指定cast到输出的转换方式，支持取值rint、round。</td>
-      <td>默认值为rint。</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>

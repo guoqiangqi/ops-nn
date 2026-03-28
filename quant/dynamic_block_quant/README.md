@@ -118,8 +118,8 @@
     - 参数`x`、`y`、`scale`的shape仅支持2维
     - 参数`round_mode`只支持rint。
     - 参数`dst_type`仅支持取值2，代表ACL_INT8。
-    - 参数`row_block_size`仅支持取值1。
-    - 参数`col_block_size`仅支持取值1或128。
+    - 参数`row_block_size`仅支持取值1或128。
+    - 参数`col_block_size`仅支持取值1。
     - 参数`dst_type_max`仅支持取值0。
     - 参数`y`的数据类型仅支持INT8。
 
