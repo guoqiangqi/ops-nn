@@ -82,7 +82,7 @@ public:
     {
         nL1Len_ = Get<1>(actualBlockShape);
         ComputeBiasUbParams();
-        uint64_t kTileCount = CeilDiv(kSize_, static_cast<uint64_t>(Get<3>(params.tileShapeL1)));
+        uint64_t kTileCount = CeilDiv(kSize_, static_cast<uint64_t>(Get<2>(params.tileShapeL1)));
         for (uint64_t kLoopIdx = 0; kLoopIdx < kTileCount; kLoopIdx++) {
             calcBias_ = hasBias_ && kLoopIdx == 0 && nBiasUbLen_ > 0;
             kGmOffset_ = kLoopIdx * kL1Size_;
@@ -148,7 +148,7 @@ public:
             } else {
                 vecWeightInLen_ = (l1BufNum_ * (nUbSize_ * CeilAlign(kUbSize_, OFFSET_64))) >> INT4_DTYPE_PARAM;
                 vecWeightOutLen_ = l1BufNum_ * (CeilAlign(nUbSize_, BLOCK_CUBE) + 1) *
-                                   CeilAlign(kUbSize_, static_cast<int32_t>(K_ALIGN_SIZE));
+                                   CeilAlign(CeilAlign(kUbSize_, static_cast<int32_t>(ONE_BLK_SIZE)), static_cast<int32_t>(K_ALIGN_SIZE));
             }
         } else {
             if constexpr (weightNz) {
@@ -158,7 +158,7 @@ public:
                 vecBufNum_ = Min(l1BufNum_, DOUBLE_BUFFER);
                 vecWeightInLen_ = (vecBufNum_ * (nUbSize_ * CeilAlign(kUbSize_, OFFSET_64))) >> INT4_DTYPE_PARAM;
                 vecWeightOutLen_ = vecBufNum_ * (CeilAlign(nUbSize_, BLOCK_CUBE) + 1) *
-                                   CeilAlign(kUbSize_, static_cast<int32_t>(K_ALIGN_SIZE));
+                                   CeilAlign(CeilAlign(kUbSize_, static_cast<int32_t>(ONE_BLK_SIZE), static_cast<int32_t>(K_ALIGN_SIZE)));
             }
         }
         weightOutUb_ = AscendC::LocalTensor<ElementOut>(AscendC::TPosition::VECCALC, 0, vecWeightOutLen_);
@@ -387,7 +387,7 @@ private:
         }
         if constexpr (IsSameType<ElementIn, int4b_t>::value || IsSameType<ElementIn, fp4x2_e2m1_t>::value ||
             IsSameType<ElementIn, fp4x2_e1m2_t>::value) {
-            intriParams.blockCount = intriParams.blockCount >> INT4_DTYPE_PARAM;
+            intriParams.blockLen = intriParams.blockLen >> INT4_DTYPE_PARAM;
             intriParams.srcStride = intriParams.srcStride >> INT4_DTYPE_PARAM;
             intriParams.dstStride = intriParams.dstStride >> INT4_DTYPE_PARAM;
         }
