@@ -2395,7 +2395,9 @@ static aclnnStatus CommonPostProcess(
     auto formatOutput = changeFormat ? l0op::TransData(convOut, output->GetStorageFormat(), groups, executor) : convOut;
     CHECK_RET(formatOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // output cast
-    auto castedOutput = l0op::Cast(formatOutput, output->GetDataType(), executor);
+    // 强制输出BF16
+    OP_LOGD("############ CommonPostProcess cast to bf16 #############");
+    auto castedOutput = l0op::Cast(formatOutput, op::DataType::DT_BF16, executor);
     CHECK_RET(castedOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     convOut = castedOutput;
@@ -4951,7 +4953,9 @@ public:
 
         if (!op::IsSupportND()) {
             // output cast
-            convOut = l0op::Cast(convOut, output->GetDataType(), executor);
+            // 强制转换为BF16
+            OP_LOGD("########### from fp32 trans to bf16 ###############");
+            convOut = l0op::Cast(convOut, op::DataType::DT_BF16, executor);
             CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
 
