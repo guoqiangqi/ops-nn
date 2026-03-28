@@ -26,7 +26,6 @@
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
 #include "matmul/quant_batch_matmul_v3/op_kernel/quant_batch_matmul_v3_tiling_key.h"
-#include "platform_util.h"
 
 
 using AscendC::BLOCK_CUBE;    // uint32_t 16
@@ -341,13 +340,13 @@ template<typename T>
 void printStructAsInt32(const T& obj) {
     static_assert(std::is_trivially_copyable_v<T>, "Error: T must be POD/trivially copyable");
     static_assert(sizeof(T) % sizeof(int32_t) == 0, "Error: sizeof(T) must be multiple of 4");
-    
+
     constexpr size_t n = sizeof(T) / sizeof(int32_t);
     int32_t buffer[n];
-    
+
     // 标准兼容：避免 strict aliasing UB
     std::memcpy(buffer, &obj, sizeof(T));
-    
+
     std::cout << "[";
     for (size_t i = 0; i < n; ++i) {
         std::cout << buffer[i];
@@ -785,7 +784,7 @@ std::cout << "Function: " << __func__ << std::endl;
 
         tilingData_.matmulTiling.stepN = tbeTiling_.n_bl1;
     }
-    inputParams_.bf16ExtreWorkSpaceSize = static_cast<uint64_t>(newSingleM) * static_cast<uint64_t>(newSingleN) * 
+    inputParams_.bf16ExtreWorkSpaceSize = static_cast<uint64_t>(newSingleM) * static_cast<uint64_t>(newSingleN) *
                                             sizeof(int32_t) * static_cast<uint64_t>(blockDim);
 }
 
