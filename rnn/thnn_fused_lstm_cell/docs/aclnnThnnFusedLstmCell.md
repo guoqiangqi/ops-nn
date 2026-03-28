@@ -81,7 +81,7 @@ aclnnStatus aclnnThnnFusedLstmCell(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1599px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1599px"colgroup>
   <col style="width: 210px">
   <col style="width: 125px">
   <col style="width: 344px">
@@ -202,7 +202,8 @@ aclnnStatus aclnnThnnFusedLstmCell(
         <td>-</td>
         <td>-</td>
       </tr>
-    </tbody></table>
+    </tbody>
+  </table>
 
 - **返回值：**
 

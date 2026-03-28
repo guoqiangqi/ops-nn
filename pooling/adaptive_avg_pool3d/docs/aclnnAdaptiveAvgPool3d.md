@@ -113,11 +113,13 @@ aclnnStatus aclnnAdaptiveAvgPool3d(
   </tbody></table>
   
   -  <term>Atlas 推理系列产品</term>： 参数`self`、`out`的数据类型不支持BFLOAT16。
--  **返回值：**
+
+-  **返回值**
 
     aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
     第一段接口完成入参校验，出现以下场景时报错：
-    <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
+
+    <table style="undefined;table-layout: fixed; width: 1166px"colgroup>
     <col style="width: 267px">
     <col style="width: 124px">
     <col style="width: 775px">
@@ -157,8 +159,7 @@ aclnnStatus aclnnAdaptiveAvgPool3d(
     <tr>
       <td>out的shape与self的shape和outputSize推导出的shape结果不一致。</td>
     </tr>
-  </tbody>
-  </table>
+  </tbody></table>
 
 ## aclnnAdaptiveAvgPool3d
 
@@ -203,6 +204,7 @@ aclnnStatus aclnnAdaptiveAvgPool3d(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - 确定性计算：
   - aclnnAdaptiveAvgPool3d默认确定性实现。
 
@@ -350,4 +352,3 @@ int main() {
   return 0;
 }
 ```
-
