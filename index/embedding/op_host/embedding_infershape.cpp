@@ -21,6 +21,14 @@ const size_t INPUT_IDX_X = 0;
 const size_t INPUT_IDX_INDICES = 1;
 const int64_t DIM_TWO = 2;
 
+graphStatus InferDataType4Embedding(gert::InferDataTypeContext *context) {
+  OP_LOGD(context->GetNodeName(), "InferDataType4Embedding enter");
+  auto input_x_dtype = context->GetInputDataType(0);
+  context->SetOutputDataType(0, input_x_dtype);
+  OP_LOGD(context->GetNodeName(), "InferDataType4Embedding end");
+  return GRAPH_SUCCESS;
+}
+
 static ge::graphStatus InferShapeForEmbedding(gert::InferShapeContext* context) {
   OP_LOGD(context->GetNodeName(), "infershape is begin");
   auto xShape = context->GetInputShape(INPUT_IDX_X);
@@ -53,5 +61,5 @@ static ge::graphStatus InferShapeForEmbedding(gert::InferShapeContext* context) 
   return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(Embedding).InferShape(InferShapeForEmbedding);
+IMPL_OP_INFERSHAPE(Embedding).InferShape(InferShapeForEmbedding).InferDataType(InferDataType4Embedding);
 }  // namespace ops
