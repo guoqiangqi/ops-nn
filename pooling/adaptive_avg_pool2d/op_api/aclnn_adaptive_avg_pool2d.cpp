@@ -373,7 +373,7 @@ static aclnnStatus DoAdaptiveAvgPool2D(
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
-static aclnnStatus DoFusionAdapativeAvgPool2D(
+static aclnnStatus DoFusionAdaptiveAvgPool2D(
     const aclTensor* self, const aclIntArray* outputSize, aclTensor* out, aclOpExecutor* executor)
 {
     int64_t hValue = (*outputSize)[0];
@@ -403,6 +403,7 @@ aclnnStatus aclnnAdaptiveAvgPool2dGetWorkspaceSize(
         return ACLNN_SUCCESS;
     }
 
+    ret = DoFusionAdaptiveAvgPool2D(self, outputSize, out, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 固定写法，获取计算过程中需要使用的workspace大小
