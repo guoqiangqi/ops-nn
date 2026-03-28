@@ -88,7 +88,7 @@ def weight_quant_batch_matmul_v2_golden(x1, weight, antiquant_scale, antiquant_o
     if (("Ascend910B" in soc_ver) or ("Ascend910_93" in soc_ver)) and (trans_a is False) and (m <= 96) and ((weight_dtype == "int8") or (weight_dtype == "int4")) and (output_dtypes[0] != "int8") and (antiquant_scale.dtype.name != "uint64"):
         # 910B MSD-group性能优化场景(额外加限制 M<= groupsize/8, weight矩阵不转置)
 
-        is_msd = context.other_runtime_params.get("is_msd") 
+        is_msd = kwargs['is_msd'] 
         print("msd group 高性能标志开关 inner_precise: ", inner_precise)
 
         if (antiquant_mode == "antiquant_pergroup"):
@@ -371,7 +371,7 @@ def _weight_quant_batchmatmul_msd_group(x, w, scale, offset, bias, transpose_x, 
     k, n = w.shape
 
     if offset is None:
-        offset = np.zeros((scale.shape[0], scale.shape[1]))  # antiquant_offset为空时全填充0
+        offset = np.zeros((scale.shape[0], scale.shape[1]), dtype = np.float32)  # antiquant_offset为空时全填充0
 
     sumResult = np.zeros((m, k // group_size))
     maxResult = np.zeros((m, k // group_size))
@@ -566,7 +566,7 @@ def process_int4_quant_new_m_16(x, w, group_size, offset, scale, output_info, bi
     m, k = x.shape
     k, n = w.shape
     if offset is None or offset == () or offset.shape == ():
-        offset = np.zeros((k // group_size, n)) #antiquant_offset为空时全填充0
+        offset = np.zeros((k // group_size, n), dtype = np.float32) #antiquant_offset为空时全填充0
     sumResult = np.zeros((m, k // group_size)).astype(np.float32)
     maxResult = np.zeros((m, k // group_size)).astype(np.float32)
     batchScaleMulOffsetResult = []
