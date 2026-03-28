@@ -24,16 +24,5 @@ struct ReluCompileInfo {
     uint64_t coreNum;
     uint64_t ubSize;
 };
-
-class ReluTiling {
-public:
-    explicit ReluTiling(gert::TilingContext *context) : tilingContext(context){};
-    ge::graphStatus RunTiling();
-protected:
-    ge::graphStatus CalcOutputDtype();
-private:
-    gert::TilingContext *tilingContext;
-    ge::DataType outputDtype = ge::DT_UNDEFINED;
-};
-}  // namespace optiling
-#endif  // OPS_BUILD_IN_OP_TILING_RUNTIME_RELU_TILING_H
+} // namespace optiling
+#endif // OPS_BUILD_IN_OP_TILING_RUNTIME_RELU_V2_TILING_H_

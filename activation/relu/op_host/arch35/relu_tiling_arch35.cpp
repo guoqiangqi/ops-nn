@@ -18,7 +18,8 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "register/tilingdata_base.h"
-#include "activation/relu/op_kernel/arch35/relu_dag.h"
+#include "../op_kernel/arch35/relu_dag.h"
+#include "op_host/tiling_util.h"
 #include "atvoss/elewise/elewise_base_struct.h"
 
 namespace optiling {
@@ -32,6 +33,22 @@ constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_FP32 = 103;
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_INT8 = 104;
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_INT32 = 105;
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_INT64 = 106;
+
+class ReluTiling {
+public:
+    explicit ReluTiling(gert::TilingContext* context) : tilingContext(context) {};
+    ge::graphStatus RunTiling();
+    //EleBaseTilingDataT* tiling = nullptr;
+
+protected:
+    ge::graphStatus CalcOutputDtype();
+
+private:
+    gert::TilingContext* tilingContext;
+	ge::DataType outputDtype = ge::DT_UNDEFINED;
+
+};
+
 
 ge::graphStatus ReluTiling::CalcOutputDtype()
 {
@@ -51,7 +68,7 @@ ge::graphStatus ReluTiling::CalcOutputDtype()
 
 ge::graphStatus ReluTiling::RunTiling()
 {
-    auto tiling = tilingContext->GetTilingData<Ops::Base::EleBaseTilingData16B>();
+    auto tiling = tilingContext->GetTilingData<Ops::Base::EleBaseTilingDataT>();
     ElewiseBaseTiling elewiseBaseTiling(tilingContext);
     OP_CHECK_IF(CalcOutputDtype() == ge::GRAPH_FAILED,
                OP_LOGE(tilingContext, "get output dtype failed"),
@@ -59,16 +76,22 @@ ge::graphStatus ReluTiling::RunTiling()
     ge::graphStatus res = ge::GRAPH_FAILED;
     if (this->outputDtype == ge::DT_FLOAT16) {
         res = elewiseBaseTiling.DoTiling<ReluOp::GraphRelu<half, half>::OpDag>(*tiling);
+        tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_FP16);
     } else if (this->outputDtype == ge::DT_FLOAT) {
         res = elewiseBaseTiling.DoTiling<ReluOp::GraphRelu<float, float>::OpDag>(*tiling);
+        tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_FP32);
     } else if (this->outputDtype == ge::DT_BF16) {
         res = elewiseBaseTiling.DoTiling<ReluOp::GraphRelu<half, float>::OpDag>(*tiling);
+        tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_BF16);
     } else if (this->outputDtype == ge::DT_INT8) {
         res = elewiseBaseTiling.DoTiling<ReluOp::GraphRelu<int8_t, half>::OpDag>(*tiling);
+        tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_INT8);
     } else if (this->outputDtype == ge::DT_INT32) {
         res = elewiseBaseTiling.DoTiling<ReluOp::GraphRelu<int32_t, int32_t>::OpDag>(*tiling);
+        tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_INT32);
     } else if (this->outputDtype == ge::DT_INT64) {
         res = elewiseBaseTiling.DoTiling<ReluOp::GraphReluMax<int64_t>::OpDag>(*tiling);
+        tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_INT64);
     } else {
         OP_LOGE(tilingContext, "data type check failed. getype：%d", this->outputDtype);
         return ge::GRAPH_FAILED;
@@ -77,25 +100,11 @@ ge::graphStatus ReluTiling::RunTiling()
     OP_CHECK_IF(res == ge::GRAPH_FAILED,
         OP_LOGE(tilingContext, "DoTiling failed"),
         return ge::GRAPH_FAILED);
-
-    size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
-    currentWorkspace[0] = SYS_WORKSPACE;
-    if (this->outputDtype == ge::DT_FLOAT16) {
-        tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_FP16);
-    } else if (this->outputDtype == ge::DT_BF16) {
-        tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_BF16);
-    } else if (this->outputDtype == ge::DT_FLOAT) {
-        tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_FP32);
-    } else if (this->outputDtype == ge::DT_INT8) {
-        tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_INT8);
-    } else if (this->outputDtype == ge::DT_INT32) {
-        tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_INT32);
-    } else if (this->outputDtype == ge::DT_INT64) {
-        tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_INT64);
-    }
-
-    tilingContext->SetBlockDim(elewiseBaseTiling.GetBlockDim());
-    return ge::GRAPH_SUCCESS;
+        size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
+        currentWorkspace[0] = SYS_WORKSPACE;
+    
+        tilingContext->SetBlockDim(elewiseBaseTiling.GetBlockDim());
+        return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus Tiling4Relu(gert::TilingContext *context)
