@@ -24,10 +24,10 @@ using namespace Ops::Base;
 template <typename U, typename T = float>
 struct GraphRelu {
     using OpCopyIn0 = Bind<Vec::CopyIn<U>, Placeholder::In0<U>>;
-    using OpCopyIn0Cast = Bind<Vec::Cast<T, U, 0>, OpCopyIn0>;
-    using OpResult = Bind<Vec::Relu<T>, OpCopyIn0Cast>;
-    using OpResultCast = Bind<Vec::Cast<U, T, 1>, OpResult>;
-    using OpCopyOut = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, OpResultCast>;
+    //using OpCopyIn0Cast = Bind<Vec::Cast<T, U, 0>, OpCopyIn0>;
+    using OpResult = Bind<Vec::Relu<U>, OpCopyIn0>;
+    //using OpResultCast = Bind<Vec::Cast<U, T, 1>, OpResult>;
+    using OpCopyOut = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, OpResult>;
 
     using Outputs = Elems<OpCopyOut>;
     using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
