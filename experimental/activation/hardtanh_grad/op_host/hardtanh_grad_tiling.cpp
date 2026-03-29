@@ -79,13 +79,29 @@ static ge::graphStatus ComputeWithLargeShape(uint64_t& tilingKey, int64_t& coreN
     // 核间切分
     int64_t needCoreNum = (inputLengthAlgin512 + tileDataNum * BUFFER_NUM - 1) / (tileDataNum * BUFFER_NUM);
     coreNum = ((real_coreNum) < needCoreNum) ? real_coreNum : needCoreNum;
+    if (coreNum == 0) {
+        return ge::GRAPH_FAILED;
+    }
     uint64_t needCoreDataNum = ((inputLengthAlgin512 + coreNum - 1) / coreNum);
     uint64_t needTileDataNum = (needCoreDataNum + BUFFER_NUM - 1) / BUFFER_NUM;
+    if (elemsPerGmBlock == 0) {
+        return ge::GRAPH_FAILED;
+    }    
     needTileDataNum = (needTileDataNum + elemsPerGmBlock - 1) / elemsPerGmBlock * elemsPerGmBlock;
     tileDataNum = (tileDataNum < needTileDataNum) ? tileDataNum : needTileDataNum;
-    uint64_t everyCoreInputBlockNum = inputLengthAlgin512 / elemsPerGmBlock / coreNum;
+    if (elemsPerGmBlock == 0) {
+        return ge::GRAPH_FAILED;
+    }        
+    uint64_t everyCoreInputBlockNum = inputLengthAlgin512 / elemsPerGmBlock;
+    if (coreNum == 0) {
+        return ge::GRAPH_FAILED;
+    }     
+    everyCoreInputBlockNum = everyCoreInputBlockNum / coreNum;
     tailBlockNum = (inputLengthAlgin512 / elemsPerGmBlock) % coreNum;
     smallCoreDataNum = everyCoreInputBlockNum * elemsPerGmBlock;
+    if (tileDataNum == 0) {
+        return ge::GRAPH_FAILED;
+    }     
     finalSmallTileNum = (smallCoreDataNum + tileDataNum - 1) / tileDataNum;
     smallTailDataNum = smallCoreDataNum - (finalSmallTileNum - 1) * tileDataNum;
     bigCoreDataNum = smallCoreDataNum + elemsPerGmBlock;
@@ -93,6 +109,24 @@ static ge::graphStatus ComputeWithLargeShape(uint64_t& tilingKey, int64_t& coreN
     bigTailDataNum = bigCoreDataNum - (finalBigTileNum - 1) * tileDataNum;   
     return ge::GRAPH_SUCCESS;
 }
+
+void SetTilingParam(uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum, uint64_t finalSmallTileNum,
+                    uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum, uint64_t tailBlockNum, uint64_t maskTileDataNum, float min, float max,
+                    HardtanhGradTilingData* tiling)
+{
+    tiling->smallCoreDataNum = smallCoreDataNum;
+    tiling->bigCoreDataNum = bigCoreDataNum;
+    tiling->finalBigTileNum = finalBigTileNum;
+    tiling->finalSmallTileNum = finalSmallTileNum;
+    tiling->tileDataNum = tileDataNum;
+    tiling->smallTailDataNum = smallTailDataNum;
+    tiling->bigTailDataNum = bigTailDataNum;
+    tiling->tailBlockNum = tailBlockNum;
+    tiling->maskTileDataNum = maskTileDataNum;
+    tiling->min = min;
+    tiling->max = max; 
+}
+
 
 static ge::graphStatus ComputeWithSmallShape(uint64_t& tilingKey, int64_t& coreNum, 
                            uint64_t& smallCoreDataNum, uint64_t& bigCoreDataNum, uint64_t& finalBigTileNum, uint64_t& finalSmallTileNum, 
@@ -116,6 +150,9 @@ static ge::graphStatus ComputeWithSmallShape(uint64_t& tilingKey, int64_t& coreN
         return ge::GRAPH_FAILED;
     }        
     tileDataNum = (inputLengthAlgin512 + needCoreNum  - 1) / needCoreNum;
+    if (elemsPerGmBlock == 0) {
+        return ge::GRAPH_FAILED;
+    }     
     tileDataNum = (tileDataNum + elemsPerGmBlock - 1) / elemsPerGmBlock * elemsPerGmBlock;
     if (tileDataNum == 0) {
         return ge::GRAPH_FAILED;
@@ -165,19 +202,10 @@ static ge::graphStatus HardtanhGradTilingFunc(gert::TilingContext* context)
     }
     uint64_t maskTileDataNum = (tileDataNum + BITS_PER_BYTE - 1)/ BITS_PER_BYTE;
     maskTileDataNum = (maskTileDataNum + REPEAT_ALIGN - 1) / REPEAT_ALIGN * REPEAT_ALIGN;
+    SetTilingParam(smallCoreDataNum, bigCoreDataNum, finalBigTileNum, finalSmallTileNum, 
+               tileDataNum, smallTailDataNum, bigTailDataNum, tailBlockNum, maskTileDataNum, min, max, tiling);
     context->SetTilingKey(tilingKey);
-    tiling->smallCoreDataNum = smallCoreDataNum;
-    tiling->bigCoreDataNum = bigCoreDataNum;
-    tiling->finalBigTileNum = finalBigTileNum;
-    tiling->finalSmallTileNum = finalSmallTileNum;
-    tiling->tileDataNum = tileDataNum;
-    tiling->smallTailDataNum = smallTailDataNum;
-    tiling->bigTailDataNum = bigTailDataNum;
-    tiling->tailBlockNum = tailBlockNum;
-    tiling->maskTileDataNum = maskTileDataNum;
-    tiling->min = min;
-    tiling->max = max;
-    context->SetBlockDim(coreNum);
+    context->SetBlockDim(coreNum);   
     OP_CHECK_IF(
         GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
         return ge::GRAPH_FAILED);
