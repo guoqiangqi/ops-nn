@@ -292,7 +292,7 @@ private:
             }
             scaleKAL1Size = CeilAlign(scaleKAL1Size, K_ALIGN_SIZE);
             int64_t scaleKAL1GroupNum = CeilDiv(scaleKAL1Size, GROUP_SIZE_32);
-            int64_t scalekGmGroupNum = CeilDiv(CeilAlign(kSize_, K_ALIGN_SIZE), GROUP_SIZE_32);
+            int64_t scaleKGmGroupNum = CeilDiv(CeilAlign(kSize_, K_ALIGN_SIZE), GROUP_SIZE_32);
             auto tensorBlockScaleA = GetTile(
                 scaleA, MakeCoord(0, kL1Offset_ / GROUP_SIZE_32),
                 MakeShape(mL1Len_, static_cast<uint64_t>(CeilDiv(kL1Len_, GROUP_SIZE_32))));
@@ -303,7 +303,7 @@ private:
                 CeilDiv(kL1Size_ * scaleFactor_, GROUP_SIZE_32),
                 mL1Len_,
                 scaleKAL1GroupNum,
-                scalekGmGroupNum);
+                scaleKGmGroupNum);
         }
         CopyND2NZ(l1BufIdx_, tensorA);
     }
@@ -536,9 +536,13 @@ private:
         scaleKBL1Size = CeilAlign(scaleKBL1Size, K_ALIGN_SIZE);
         int64_t scaleKBL1GroupNum = CeilDiv(scaleKBL1Size, GROUP_SIZE_32);
         int64_t scaleKBGmGroupNum = CeilDiv(CeilAlign(kSize_, K_ALIGN_SIZE), GROUP_SIZE_32);
-        CopyScaleDn2Nz(scaleBBufIdx_ == IDX_0 ? scaleBL1Buf0_ : scaleBL1Buf1_, 
-            scaleB, 0, CeilAlign(kL1Size_ * scaleFactor_, GROUP_SIZE_32), nL1Len_,
-            scaleKBL1GroupNum, scaleKBGmGroupNum);
+        CopyScaleDn2Nz(scaleBBufIdx_ == IDX_0 ? scaleBL1Buf0_ : scaleBL1Buf1_,
+            scaleB,
+            0,
+            CeilDiv(kL1Size_ * scaleFactor_, GROUP_SIZE_32),
+            nL1Len_,
+            scaleKBL1GroupNum,
+            scaleKBGmGroupNum);
     }
 
     template <class TensorScale>
