@@ -317,7 +317,9 @@ __aicore__ inline void KernelHardtanhGrad_NoDB<TYPE_X, TYPE_Y>::Init(
         }
         else  // bfloat16_t
         {
-            Select(yLocal.ReinterpretCast<half>(), maskTmp1, x1Local.ReinterpretCast<half>(), static_cast<half>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
+            LocalTensor<half> yLocal_half = yLocal.ReinterpretCast<half>();
+            LocalTensor<half> x1Local_half = x1Local.ReinterpretCast<half>();
+            Select(yLocal_half, maskTmp1, x1Local_half, static_cast<half>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
         }
         event_t eventId2 = static_cast<event_t>(pipeIn->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(eventId2);
