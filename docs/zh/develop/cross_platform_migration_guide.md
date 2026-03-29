@@ -14,40 +14,35 @@
   <img src="../figures/Ascend 950硬件架构.png" width="900" alt="Ascend 950硬件架构" />
 </div>
 
-### 芯片规格参数对比
+### 代际规格参数对比
 
-芯片产品线通常根据不同的应用场景、工艺或硬件配置划分为多个产品型号，各型号在性能、资源配置等方面可能存在一定差异。为便于说明与直接对比，本节选择代表性配置作为参数展示与差异解析对象，其他相关调整请以实际芯片手册或官方发布为准。
+通常根据不同的应用场景、工艺或硬件配置划分为多个产品型号，各型号在性能、资源配置等方面可能存在一定差异。为便于说明与直接对比，本节选择代表性配置作为参数展示与差异解析对象，其他相关调整请以实际手册或官方发布为准。
 
 <table>
   <tr>
     <th colspan="2" style="width: 25%;">规格项</th>
-    <th style="width:25%;">Atlas A2</th>
-    <th style="width:25%;">Ascend 950PR</th>
-    <th style="width:25%;">Ascend 950DT</th>
+    <th style="width:37.5%;">Atlas A2</th>
+    <th style="width:37.5%;">Ascend 950</th>
   </tr>
   <tr>
     <td rowspan="4">AICore</td>
     <td>核数</td>
     <td>24</td>
     <td>32</td>
-    <td>32</td>
   </tr>
   <tr>
     <td>频率</td>
     <td>1.8</td>
-    <td>1.65</td>
     <td>1.65</td>
   </tr>
   <tr>
     <td>Cube算力规格</td>
     <td>353T/376T @BF16,FP16</td>
     <td>426T@BF16,FP16 757T@FP8,HIFP8,MXFP8,INT8 1514T@MXFP4</td>
-    <td>426T@BF16,FP16 757T@FP8,HIFP8,MXFP8,INT8 1514T@MXFP4</td>
   </tr>
   <tr>
     <td>Vector算力规格(FP16)</td>
     <td>23.5T</td>
-    <td>54T</td>
     <td>54T</td>
   </tr>
   <tr>
@@ -55,24 +50,20 @@
     <td>L2 容量(MB)</td>
     <td>192</td>
     <td>128</td>
-    <td>128</td>
   </tr>
   <tr>
     <td>L2 带宽(read)</td>
     <td>4.4TB/s</td>
-    <td>5.28TB/s</td>
     <td>5.28TB/s</td>
   </tr>
   <tr>
     <td>跨Die带宽(单向有效带宽)</td>
     <td>180GB/s(1981)</td>
     <td>1.44TB/s(2Die)</td>
-    <td>1.6TB/s(2Die)</td>
   </tr>
   <tr>
     <td>AICPU</td>
     <td>Linx910M 2GHz, 8C8T</td>
-    <td>Linx816 1.5GHz, 8C16T</td>
     <td>Linx816 1.5GHz, 8C16T</td>
   </tr>
   <tr>
@@ -80,20 +71,11 @@
     <td>Memory 容量(GB)</td>
     <td>64</td>
     <td>128</td>
-    <td>144</td>
   </tr>
   <tr>
     <td>Memory 带宽</td>
     <td>1.6TB/s</td>
     <td>1.6TB/s</td>
-    <td>4TB/s</td>
-  </tr>
-  <tr>
-    <td rowspan="1">TDP功耗</td>
-    <td>标称典型功耗</td>
-    <td>300~500W</td>
-    <td>650W</td>
-    <td>750W</td>
   </tr>
 </table>
 
@@ -146,7 +128,7 @@
   </tr>
   <tr>
     <td rowspan="2">其他</td>
-    <td>多核同时访问HBM同地址性能优化</td>
+    <td>多核同时访问Global Memory同地址性能优化</td>
     <td>涉及矩阵乘相关算子的模板可优化</td>
   </tr>
   <tr>
@@ -166,7 +148,7 @@
 
 ### Cube矩阵计算类算子
 
-#### HBM同地址访问冲突优化
+#### Global Memory同地址访问冲突优化
 
 Ascend 950硬件新增同地址请求并行处理特性，不需要在各种分核场景额外规避同地址访问冲突。迁移时可将Atlas A2上为“错位规避冲突”设计的分核策略简化为更规则的滑动窗口模板（如行组窗口+列向往返扫描），减少无效偏移与冗余地址变换。实践中建议先以功能等价为目标保留原tile尺寸，再逐步放开分核约束，结合profiling数据观察MAC利用率、MTE2利用率、L2命中率等关键指标，确认模板调整是否带来稳定收益。
 
@@ -180,7 +162,7 @@ Atlas A2上L0C大小为128KB，Ascend 950提升到256KB，意味着单次可承�
 
 ### Vector向量计算类算子
 #### SIMT
-Ascend 950系列芯片新增了SIMT单元。SIMT在处理非规整离散访问方面相比SIMD有较大优势，适合地址不连续、访存跨度变化大、分支路径不一致的场景（如scatter/gather、索引重排、稀疏更新等）。
+Ascend 950系列新增了SIMT单元。SIMT在处理非规整离散访问方面相比SIMD有较大优势，适合地址不连续、访存跨度变化大、分支路径不一致的场景（如scatter/gather、索引重排、稀疏更新等）。
 
 迁移时建议优先识别“访存主导”且“向量化效率低”的算子子流程：若原有SIMD实现存在大量掩码分支、无效lane占比高、或需要复杂地址拼装，可将该部分改写为SIMT路径，通常可降低控制开销并提升有效访存吞吐。
 
@@ -238,7 +220,7 @@ SIMT适合离散访存，线程并行处理；
 
 
 #### Regbase
-Ascend 950系列芯片引入了Regbase编程范式，相比传统的Membase（Vector API）编程，Regbase更接近底层硬件的寄存器操作，提供更精细的向量化控制能力。
+Ascend 950系列引入了Regbase编程范式，相比传统的Membase（Vector API）编程，Regbase更接近底层硬件的寄存器操作，提供更精细的向量化控制能力。
 
 **特点**
 
@@ -291,7 +273,7 @@ __VEC_SCOPE__
     MicroAPI::RegTensor<int8_t> vregTemp;
     MicroAPI::MaskReg preg;
     
-    for (uint16_t r = 0; r < repeatimes; r++) {
+    for (uint16_t r = 0; r < repeatTimes; r++) {
         // 根据剩余元素数更新掩码
         preg = MicroAPI::UpdateMask<int8_t>(sreg);
         // 创建地址偏移寄存器
@@ -358,9 +340,9 @@ __VEC_SCOPE__
 
 ### Cube-Vector融合类算子
 #### MTE数据搬运路径变化
-Ascend 950新架构引入UB2L1 & L0C2UB间的直连通路，实现矩阵计算数据的快速搬移，并通过SSBuf增强Cube与Vector核间的消息协同，旨在简化CV融合算子开发并提升性能。
+Ascend 950新架构引入UB2L1 & L0C2UB间的直连通路，实现矩阵计算数据的快速搬移，旨在简化CV融合算子开发并提升性能。
 <div align="center">
-  <img src="../figures/Ascend950新增CV直连通路.png" width="900" alt="Ascend950新增CV直连通路" />
+  <img src="../figures/Ascend950新增CV直连通路.png" width="700" alt="Ascend950新增CV直连通路" />
 </div>
 
 **矩阵搬入**
@@ -413,7 +395,9 @@ Ascend 950引入集合通信加速器CCU1.0，降低了访存需求，减少了�
 
 **Eager模式**
 
-以[matmul_all_reduce](../../../mc2/matmul_all_reduce/op_api/aclnn_matmul_all_reduce.cpp)算子迁移适配为例：
+在aclnn两段式接口中的第二段接口中，为算子执行器aclOpExecutor指定集合通信类型。
+
+以[MatmulAllReduce](https://gitcode.com/cann/ops-transformer/tree/master/mc2/matmul_all_reduce)算子迁移适配为例：
 设置NnopbaseSetHcclServerType枚举值，A2为NNOPBASE_HCCL_SERVER_AICPU，950为NNOPBASE_HCCL_SERVER_TYPE_CCU。
 ```CPP
 // ...
@@ -433,7 +417,10 @@ aclnnStatus aclnnMatmulAllReduce(
 
 **Graph模式**
 
-静态图GE侧创建通信task的任务类型，A2为aicpu kfc server + kfc_stream；950为ccu server + ccu_stream。涉及代码文件：[matmul_all_reduce_gen_task.cpp](../../../mc2/matmul_all_reduce/op_graph/matmul_all_reduce_gen_task.cpp)
+1. 用于资源计算与申请，涉及附属流相关信息的CalcParamFunc回调接口中，为GE的上下文context区分附属流的集合通信类型。
+2. 用于设置主流/附属流上自定义任务、参数定制的GenerateTask回调接口中，区分两套GE的KernelLaunch接口，分别调用AICPU通信或CCU通信的创建及定制流程。
+
+静态图GE侧创建通信task的任务类型，A2为aicpu kfc server + kfc_stream；950为ccu server + ccu_stream。涉及代码文件：[matmul_all_reduce_gen_task.cpp](https://gitcode.com/cann/ops-transformer/blob/master/mc2/matmul_all_reduce/op_graph/matmul_all_reduce_gen_task.cpp)
 
 ```CPP
 // ...
@@ -449,7 +436,7 @@ ge::Status MatmulAllReduceCalcParamFunc(gert::ExeResGenerationContext *context)
 // ...
 ```
 
-静态图GenTask调用接口有区别，流程有差异。涉及代码文件：[matmul_all_reduce_gen_task.cpp](../../../mc2/matmul_all_reduce/op_graph/matmul_all_reduce_gen_task.cpp)
+静态图GenTask调用接口有区别，流程有差异。涉及代码文件：[matmul_all_reduce_gen_task.cpp](https://gitcode.com/cann/ops-transformer/blob/master/mc2/matmul_all_reduce/op_graph/matmul_all_reduce_gen_task.cpp)
 
 ```CPP
 // ...
