@@ -78,25 +78,17 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context, RenormV2CompileInfoShapeInfo& info)
 {
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
-    
-    // 系统workspace大小
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    
-    // 用户workspace大小（64B 对齐，每个范数一个slot）
     uint32_t workspaceCount = 0;
     if (info.axis == 0) {
         workspaceCount = info.rows;     // 按行规约
     } else if (info.axis == 1) {
         workspaceCount = info.cols;     // 按列规约
     }
-    
     size_t usrSize = workspaceCount * SLOT_STRIDE * sizeof(float); // 用户部分
-    
-    size_t* currentWorkspace = context->GetWorkspaceSizes(
-        1); // 通过框架获取workspace的指针，GetWorkspaceSizes入参为所需workspace的块数。当前限制使用一块。
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1); // 通过框架获取workspace的指针，GetWorkspaceSizes入参为所需workspace的块数。当前限制使用一块。
     currentWorkspace[0] = usrSize + sysWorkspaceSize;
-    
     return ge::GRAPH_SUCCESS;
 }
 
