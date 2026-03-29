@@ -827,8 +827,8 @@ static bool CheckA8W4Dtype(const TupleTensor &mandatoryTensors, const TupleOptio
         OP_CHECK_DTYPE_NOT_SUPPORT(yScale, Y_SCALE_SUPPORT_LIST, return false);
     } else if (IsMicroScaling(x1Scale, x2Scale)) {
         // MxA8W4 mode
-        if (bias != nullptr && bias->GetDataType() != DataType::DT_BF16) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In A8W4 mx quant mode, bias dtype must be bfloat16.");
+        if (bias != nullptr && bias->GetDataType() != DataType::DT_BF16 && bias->GetDataType() != DataType::DT_FLOAT16) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In A8W4 mx quant mode, bias dtype must be bfloat16 or float16.");
             return false;
         }
         if (yScale != nullptr) {
