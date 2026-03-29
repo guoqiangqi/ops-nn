@@ -334,8 +334,8 @@ __aicore__ inline void KernelHardtanhGrad_NoDB<TYPE_X, TYPE_Y>::Init(
         Or(maskTmp1.ReinterpretCast<uint16_t>(), maskTmp1.ReinterpretCast<uint16_t>(), maskTmp2.ReinterpretCast<uint16_t>(), (this->processDataNum / BITS_PER_INT16));
         AscendC::PipeBarrier<PIPE_V>();
         Not(maskTmp1.ReinterpretCast<uint16_t>(), maskTmp1.ReinterpretCast<uint16_t>(), (this->processDataNum / BITS_PER_INT16));
-        CompareScalar(maskTmp3, p1, (float)(this->max), CMPMODE::LE, this->processDataNum);
-        CompareScalar(maskTmp2, p1, (float)(this->min), CMPMODE::GE, this->processDataNum);
+        CompareScalar(maskTmp3, p1, this->max, CMPMODE::LE, this->processDataNum);
+        CompareScalar(maskTmp2, p1, this->min, CMPMODE::GE, this->processDataNum);
         AscendC::PipeBarrier<PIPE_V>();
         And(maskTmp2.ReinterpretCast<uint16_t>(), maskTmp2.ReinterpretCast<uint16_t>(), maskTmp3.ReinterpretCast<uint16_t>(), (this->processDataNum / BITS_PER_INT16));
         AscendC::PipeBarrier<PIPE_V>();
