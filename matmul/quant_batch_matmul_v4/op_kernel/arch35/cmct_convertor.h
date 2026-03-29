@@ -143,8 +143,8 @@ __aicore__ inline void InvokeKernel(
             AscendC::MakeShape(tilingDataIn.mSize, tilingDataIn.nSize),
             AscendC::MakeStride(tilingDataIn.nSize, Cmct::Gemm::_1{})),
         .layoutScale = AscendC::MakeLayout(
-            AscendC::MakeShape(tilingDataIn.nSize, static_cast<uint64_t>(AscendC::CeilDiv(tilingDataIn.kSize, MX_GROUP_SIZE))),
-            AscendC::MakeStride(static_cast<uint64_t>(AscendC::CeilDiv(tilingDataIn.kSize, MX_GROUP_SIZE)), Cmct::Gemm::_1{}))};
+            AscendC::MakeShape(tilingDataIn.nSize, static_cast<uint64_t>(AscendC::CeilDiv(kAlign, MX_GROUP_SIZE))),
+            AscendC::MakeStride(static_cast<uint64_t>(AscendC::CeilDiv(kAlign, MX_GROUP_SIZE)), Cmct::Gemm::_1{}))};
     typename BlockPrologue::Arguments prologue{
         .ptrB = x2,
         .ptrBias = bias,
