@@ -60,8 +60,8 @@ protected:
             input_x2[i] = dist_x2(rng);
             
             // 计算hardtanh_grad标杆数据
-            if (input_x2[i] >= threshold_min && input_x2[i] <= threshold_max) {
-                golden[i] = input_x1[i];  // 在范围内，保留梯度
+            if (input_x1[i] >= threshold_min && input_x1[i] <= threshold_max) {
+                golden[i] = input_x2[i];  // 在范围内，保留梯度
             } else {
                 golden[i] = 0.0f;         // 范围外，梯度为0
             }
