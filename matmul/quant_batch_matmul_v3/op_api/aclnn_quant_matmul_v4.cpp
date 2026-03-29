@@ -896,10 +896,12 @@ static inline bool CheckA8W4ScaleX2Shape(
     int64_t x2ScaleGroupDim = transposeX2 ? x2Scale->GetViewShape().GetDim(1) : x2Scale->GetViewShape().GetDim(0);
     if (IsMicroScaling(x1Scale, x2Scale)) {
         // 2： x2Scale形状：（n, groupDimK / 2, 2）
-        if (x2ScaleNDim != groupDimN || x2ScaleGroupDim != groupDimK / 2 || x2Scale->GetViewShape().GetDim(2) != 2) {
+        if (x2ScaleNDim != groupDimN || x2ScaleGroupDim != CeilDiv(groupDimK, 2) ||
+            x2Scale->GetViewShape().GetDim(2) != 2) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID, "The x2scale shape must be [%ld, %ld, 2], which are [%ld, %ld, %ld]",
-                groupDimN, groupDimK / 2, x2ScaleNDim, x2ScaleGroupDim, x2Scale->GetViewShape().GetDim(2)); // 2：x2Scale形状：（n, GroupDimK / 2, 2）
+                groupDimN, CeilDiv(groupDimK, 2), x2ScaleNDim, x2ScaleGroupDim,
+                x2Scale->GetViewShape().GetDim(2)); // 2：x2Scale形状：（n, GroupDimK / 2, 2）
             return false;
         }
     } else if (x2ScaleNDim != groupDimN || x2ScaleGroupDim != groupDimK) {
