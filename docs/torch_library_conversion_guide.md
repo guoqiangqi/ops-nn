@@ -688,8 +688,6 @@ target_compile_options(ascendc_ops PRIVATE
 )
 ```
 
-也可以基于上面的CMakeLists.txt，调整一些相对目录后，做一个op_tiling/目录的单独编译验证（从几分钟->几秒）。加快本地调试速度
-
 **NPU 架构对应表**:
 
 | 硬件 | `--npu-arch` 值 |
@@ -699,7 +697,206 @@ target_compile_options(ascendc_ops PRIVATE
 
 ---
 
-### 2.8 编译和测试
+### 2.8 Tiling 离线独立调试（秒级编译运行）
+
+> **核心收益**: 将 tiling 从完整的 NPU 编译链（几分钟）中剥离出来，做成纯 host C++ 可执行文件，**秒级编译 + 秒级运行 + 无需 NPU 设备**，极大加速 tiling 逻辑的开发和调试周期。
+
+#### 2.8.1 为什么需要独立调试
+
+| 场景 | 传统方式（NPU 全链路） | 独立 Tiling 调试 |
+|------|----------------------|------------------|
+| 改一行 tiling 代码 | 编译整个 so (3-10分钟) + 需要 NPU | 秒级编译，秒级运行 |
+| 验证一个新 shape | 改 Python → 编译 → 部署 → 运行 | 改 main.cpp 一行 → make → 运行 |
+| 排查 tiling 分支逻辑 | 无法断点，只能 printf | GDB 单步调试 |
+| 对比不同 shape 的 tiling 结果 | 逐个部署测试 | 循环批量测试 |
+| CI/CD 集成 | 需要 NPU 环境 | 纯 host，任何 x86/aarch64 机器 |
+
+#### 2.8.2 目录结构
+
+在算子目录下创建 `op_tiling/` 子目录，放入以下文件：
+
+```
+examples/fast_kernel_launch_example/csrc/{operator}/ascend910b/op_tiling/
+├── CMakeLists.txt                          # 独立 CMake（不依赖 torch/torch_npu）
+├── main.cpp                                # 测试入口，构造 PureTensor 调用 DoTiling
+├── test.sh                                 # 一键编译运行: mkdir build && cmake .. && make && ./runner
+├── tiling_base.h                           # PureTilingBaseClass（同正式版）
+├── {operator}_tiling_base.h/cpp            # tiling 基类（同正式版）
+├── {operator}_basic_tiling.h/cpp           # basic tiling（同正式版）
+├── {operator}_tiling.h/cpp                 # tiling 主类（同正式版）
+├── {operator}_tiling_cache.h/cpp           # 缓存（同正式版）
+└── {operator}_compile_info.h               # 编译信息（同正式版）
+```
+
+#### 2.8.3 CMakeLists.txt 配置要点
+
+与正式编译的关键差异：
+
+```cmake
+# 1. 不需要 find_package(Torch) / torch_npu
+find_package(ASC REQUIRED)
+project(qbmmv3_tiling_runner LANGUAGES ASC CXX)   # 可执行文件，非 so
+
+# 2. 纯 C++ 可执行文件
+add_executable(qbmmv3_tiling_runner ${TILING_SOURCES} main.cpp)
+
+# 3. 只需链接 tiling 相关的 host 库，不需要 kernel 库
+target_link_libraries(qbmmv3_tiling_runner PRIVATE
+    tiling_api          # matmul tiling API
+    c_sec               # memcpy_s 等安全函数
+    register platform unified_dlog
+    graph_base runtime
+    dl m pthread rt
+)
+
+# 4. 调试选项（关键！）
+target_compile_options(qbmmv3_tiling_runner PRIVATE -g -O0)
+```
+
+#### 2.8.4 main.cpp 测试入口模板
+
+```cpp
+#include <iostream>
+#include "{operator}_basic_tiling.h"
+
+using namespace std;
+
+int main(int argc, char** argv) {
+    cout << "=== {Operator} Tiling Test ===" << endl;
+    optiling::{Operator}BasicTiling tiling;
+
+    // 构造输入（修改 m/k/n 即可测试不同 shape）
+    int64_t m = 1024, k = 1536, n = 768;
+    using Ops::NN::PureOptiling::PureTensor;
+    std::vector<PureTensor> inTensors;
+    inTensors.push_back({{m, k}, ge::DT_INT8, false});      // x1
+    inTensors.push_back({{k, n}, ge::DT_INT8, false});      // x2
+    inTensors.push_back({{n}, ge::DT_UINT64, false});       // scale
+    inTensors.push_back({{n}, ge::DT_FLOAT, false});        // offset
+    inTensors.push_back({{n}, ge::DT_INT32, true});         // bias (optional)
+    inTensors.push_back({{n}, ge::DT_UINT64, true});        // pertoken (optional)
+
+    bool ret = tiling.DoTiling(inTensors);
+    cout << "Tiling result: " << (ret ? "SUCCESS" : "FAILED") << endl;
+
+    // 打印关键 tiling 参数
+    auto& td = tiling.tilingData_.matmulTiling;
+    cout << "baseM=" << td.baseM << " baseN=" << td.baseN
+         << " baseK=" << td.baseK << " usedCoreNum=" << td.usedCoreNum << endl;
+    return 0;
+}
+```
+
+#### 2.8.5 五个关键调试技巧
+
+**技巧 1：函数调用追踪 — 在每个函数入口加 `std::cout`**
+
+在 tiling 代码中每个成员函数的第一行加上：
+```cpp
+std::cout << "Function: " << __func__ << std::endl;
+```
+
+效果：运行后能看到完整的 tiling 调用链路，快速定位走到了哪个分支：
+```
+Function: QuantBatchMatmulV3Tiling        ← 构造
+Function: InitCompileInfo                 ← 初始化平台信息
+Function: GetShapeAttrsInfo               ← 解析输入
+Basic Function: DoOpTiling               ← 核心 tiling 入口
+Basic Function: CheckUseBasicTiling      ← 分支判断
+Basic Function: DoBasicTiling            ← 走了 basic tiling 分支
+Basic Function: CalcL0Tiling             ← L0 切分
+Basic Function: CalcL1Tiling             ← L1 切分
+```
+
+**技巧 2：TilingData 二进制转储 — `printStructAsInt32`**
+
+将整个 tilingData 结构体以 int32 数组形式打印，方便与 kernel 侧对比：
+```cpp
+template<typename T>
+void printStructAsInt32(const T& obj) {
+    static_assert(std::is_trivially_copyable_v<T>);
+    static_assert(sizeof(T) % sizeof(int32_t) == 0);
+    constexpr size_t n = sizeof(T) / sizeof(int32_t);
+    int32_t buffer[n];
+    std::memcpy(buffer, &obj, sizeof(T));
+    std::cout << "[";
+    for (size_t i = 0; i < n; ++i) {
+        std::cout << buffer[i];
+        if (i + 1 != n) std::cout << ",";
+    }
+    std::cout << "]\n";
+}
+
+// 使用
+printStructAsInt32(tiling.tilingData_);
+```
+
+**技巧 3：GDB 单步调试**
+
+编译带 `-g -O0`，直接 GDB 调试 tiling 逻辑：
+```bash
+gdb ./build/qbmmv3_tiling_runner
+# 设置断点
+(gdb) break QuantBatchMatmulV3BasicTiling::DoBasicTiling
+(gdb) break QuantBatchMatmulV3BasicTiling::SetBase
+# 运行
+(gdb) run
+# 查看变量
+(gdb) print inputParams_.mSize
+(gdb) print basicTiling_.baseM
+```
+
+**技巧 4：批量 Shape 测试**
+
+在 main.cpp 中批量测试多个 shape，快速覆盖回归：
+```cpp
+struct TestCase { int64_t m, k, n; const char* desc; };
+std::vector<TestCase> cases = {
+    {1024, 1536, 768,  "标准 decode"},
+    {1,    1536, 768,  "极小 M"},
+    {4096, 4096, 4096, "大 shape"},
+    {16,   16384, 4096,"长 K"},
+};
+for (auto& tc : cases) {
+    cout << "\n--- " << tc.desc << " M=" << tc.m << " K=" << tc.k << " N=" << tc.n << " ---" << endl;
+    // 构造 inTensors, 调用 DoTiling...
+}
+```
+
+**技巧 5：一键编译运行 — test.sh**
+
+```bash
+#!/bin/bash
+mkdir build -p; cd build
+cmake ..; make -j
+./qbmmv3_tiling_runner
+```
+
+#### 2.8.6 典型调试流程
+
+```
+改 tiling 代码 → bash test.sh → 看函数调用链 → 检查 tiling 结果 → 循环
+                     ↓
+               结果不对？
+                     ↓
+          GDB 断点单步 → 定位问题 → 修复 → bash test.sh
+```
+
+**对比传统方式**：
+```
+改 tiling 代码 → 编译 so (5min) → 部署到 NPU → Python 调用 → 看日志 → 发现问题 → 循环
+```
+
+#### 2.8.7 注意事项
+
+1. **代码复用**: `op_tiling/` 下的源文件是正式版的拷贝或软链，调试通过的修改可直接同步回正式版
+2. **不含 kernel**: 此方式只验证 tiling 逻辑的正确性，kernel 侧仍需 NPU 端到端验证
+3. **平台信息**: `PlatformAscendCManager::GetInstance()` 仍需 CANN 环境来获取硬件参数，但不需要实际 NPU 设备
+4. **TilingData 对齐**: `printStructAsInt32` 要求结构体是 trivially copyable 且大小是 4 字节的倍数，含 `std::string` 等成员的结构体不适用
+
+---
+
+### 2.9 编译和测试
 
 ```bash
 # 编译
@@ -861,5 +1058,5 @@ shape（如 [1024, 1024]）输出不正确
 
 1. **去除 GE 依赖**：可在非 GE 环境下直接调用
 2. **简化调用链路**：直接 `<<<` 调用，无需 aclnn API
-3. **提升开发效率**：支持本地调试和测试
+3. **秒级 Tiling 调试**：Tiling 独立编译运行（见 [2.8 节](#28-tiling-离线独立调试秒级编译运行)），从分钟级缩短到秒级
 4. **保持兼容性**：不破坏原始算子的功能
