@@ -840,6 +840,7 @@ void Conv3dTilingBase::SetFinalTiling(Ops::NN::Conv3dV2::TConv3DTiling& tiling)
 {
     SetFinalTilingBasicInfo(tiling);
     SetFinalTilingDecisionInfo(tiling);
+    // Reset single core information with optimized values set by SetSingleOutputShapeOpt
     ResetSingleCoreInfo(tiling);
 }
 

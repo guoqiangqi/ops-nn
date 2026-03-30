@@ -1386,8 +1386,8 @@ void Conv3dTilingEngine::CoreNumBlocksDecision()
                 numBlocksRes_.doDim, DO_DIM_FILTER_THRESHOLD);
         numBlocksResOpt_ = numBlocksRes_;
     } else {
-        OP_LOGD(logTag_.c_str(), "Entering block dimension optimization logic: doDim (%u) <= threshold (%u), using filtered optimized block dimensions", 
-                numBlocksRes_.doDim, DO_DIM_FILTER_THRESHOLD);
+        OP_LOGD(logTag_.c_str(), "Entering block dimension optimization logic: original doDim (%u) <= threshold (%u), using filtered optimized doDim (%u)", 
+                numBlocksRes_.doDim, DO_DIM_FILTER_THRESHOLD, numBlocksResTmp.doDim);
         numBlocksResOpt_ = numBlocksResTmp;
     }
 }
@@ -1620,6 +1620,7 @@ void Conv3dTilingEngine::GetConv3dApiTilingSetGroupsInfo()
     conv3dApiTiling_.SetOptGroupInfo(static_cast<int64_t>(attrInfo_.groupOpt), singleCoreGroupOpt,
                                      static_cast<int64_t>(shapeInfo_.cinOpt), static_cast<int64_t>(shapeInfo_.coutOpt));
     SetSingleOutputShapeByMode();
+    // It updates the singleCoreXXX values in conv3dApiTiling_ with optimized values
     SetSingleOutputShapeByModeOpt();
     conv3dApiTiling_.SetOutputOrder(outputOrder_);
 
