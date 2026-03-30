@@ -1326,7 +1326,7 @@ const aclTensor *ConvTranspose2d5HdBf16(const aclTensor *input, const aclTensor 
                                         aclOpExecutor *executor)
 {
     L0_DFX(ConvTranspose2d5HdBf16, input, weight, stride, padding, dilation, groups, outputPadding);
-    OP_LOGD("############ 3d change to float ###########");
+    OP_LOGD("############ 2d change to float ###########");
     auto output =
         executor->AllocTensor(op::DataType::DT_FLOAT, input->GetStorageFormat(), input->GetOriginalFormat());
     OP_CHECK(
