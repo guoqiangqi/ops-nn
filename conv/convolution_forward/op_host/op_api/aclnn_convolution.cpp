@@ -5000,6 +5000,9 @@ public:
         auto res = ProcessConvOut();
         CHECK_RET(res == ACLNN_SUCCESS, res);
 
+        // 强制修改output format
+        OP_LOGD("###########out Change to bf16#############")
+        output->SetDataType(op::DataType::DT_BF16);
         auto result = l0op::ViewCopy(convOut, output, executor);
         CHECK_RET(result != nullptr, ACLNN_ERR_PARAM_NULLPTR);
 
