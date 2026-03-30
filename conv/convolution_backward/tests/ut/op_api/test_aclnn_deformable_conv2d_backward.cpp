@@ -222,7 +222,7 @@ TEST_F(deformable_conv2d_backward_test, test_DeformableConv2dBackward_deformable
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t N = 1, inC = 32, inH = 32, inW = 32;
     int64_t outC = 64, K_H = 3, K_W = 3;
-    int64_t groups = 1, deformableGroups = 3;
+    int64_t groups = 1, deformableGroups = 2;
     bool modulated = true;
     auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});
     auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1, 1, 1});

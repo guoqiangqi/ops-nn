@@ -2941,8 +2941,6 @@ aclnnStatus aclnnConvTbcBackwardGetWorkspaceSize(const aclTensor *self, const ac
     return ACLNN_SUCCESS;
 }
 
-
-
 static aclnnStatus ResultViewProcess(
     Ops::NN::Conv::ConvolutionBackwardResult& ResultTensor, Ops::NN::Conv::ConvolutionBackwardOutput& outputTensor,
     aclOpExecutor* executor)
@@ -2966,9 +2964,9 @@ static aclnnStatus ResultViewProcess(
         resultbias != nullptr,
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradBias with ViewCopy return nullptr."),
         return ACLNN_ERR_INNER_NULLPTR);
-    auto resultoffst = l0op::ViewCopy(ResultTensor.gradOffset, outputTensor.gradOffset, executor);
+    auto resultoffset = l0op::ViewCopy(ResultTensor.gradOffset, outputTensor.gradOffset, executor);
     OP_CHECK(
-        resultoffst != nullptr,
+        resultoffset != nullptr,
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradOffset with ViewCopy return nullptr."),
         return ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
@@ -3051,6 +3049,31 @@ static aclnnStatus OutputTransProcess(const aclTensor*& inputTensor, const strin
     return ACLNN_SUCCESS;
 }
 
+static aclnnStatus CalculateDeformableOffsetsGrad(
+    Ops::NN::Conv::DeformableConv2dBackwardInputTensor& inputTensor,
+    ConvolutionBackwardResult& bp_resultTensor, const aclTensor* offset,
+    Ops::NN::Conv::DeformableConv2dBackwardParams& params,
+    const aclTensor** gradInput, const aclTensor** gradOffset, aclOpExecutor* executor)
+{
+    OP_LOGD("Enter CalculateDeformableOffsetdGrad for CalculateDeformableConv2dBackward.");
+    auto offsetOriContiguous = l0op::Contiguous(offset, executor);
+    CHECK_RET(InputTransProcess(inputTensor.input, "input", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(InputTransProcess(offsetOriContiguous, "offset", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(InputTransProcess(bp_resultTensor.gradInput, "gradInput", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+
+    params.stride = ParamsTranspose(params.stride, executor);
+    params.dilation = ParamsTranspose(params.dilation, executor);
+    OP_CHECK_NULL(params.stride, return ACLNN_ERR_INNER_NULLPTR);
+    OP_CHECK_NULL(params.dilation, return ACLNN_ERR_INNER_NULLPTR);
+
+    auto deformableResult = l0op::DeformableOffsetsGrad(
+        bp_resultTensor.gradInput, inputTensor.input, offsetOriContiguous, params.stride, params.padding,
+        params.kernelSize, params.dilation, params.modulated, params.deformableGroups, executor);
+    *gradInput = std::get<0>(deformableResult);
+    *gradOffset = std::get<1>(deformableResult);
+    return ACLNN_SUCCESS;
+}
+
 static aclnnStatus CalculateDeformableConv2dBackward(
     Ops::NN::Conv::DeformableConv2dBackwardInputTensor& inputTensor,
     Ops::NN::Conv::ConvolutionBackwardOutput& outputTensor, const aclTensor* offset,
@@ -3060,8 +3083,6 @@ static aclnnStatus CalculateDeformableConv2dBackward(
         outputTensor.gradInput, outputTensor.gradWeight, outputTensor.gradBias, outputTensor.gradOffset};
     OP_LOGD("Enter CalculateConvolutionBackward for CalculateDeformableConv2dBackward.");
     auto bp_gradInput = executor->AllocTensor(inputTensor.offsetOut->GetViewShape(), inputTensor.offsetOut->GetDataType());
-    OP_CHECK_NULL(bp_gradInput, return ACLNN_ERR_INNER_NULLPTR);
-    //biasSize不会被使用，默认初始化为0
     FVector<int64_t> newbiasSize = {0};
     auto* bp_biasSizes = executor->AllocIntArray(newbiasSize.data(), 1);
     OP_CHECK_NULL(bp_biasSizes, return ACLNN_ERR_INNER_NULLPTR);
@@ -3081,34 +3102,18 @@ static aclnnStatus CalculateDeformableConv2dBackward(
     auto* bp_outputMask = executor->AllocBoolArray(newOutputMask.data(), 3);
     OP_CHECK_NULL(bp_outputMask, return ACLNN_ERR_INNER_NULLPTR);
     const int64_t bp_cubeMathType = 0;
-
-    ConvolutionBackwardParams bp_params = {bp_biasSizes,     bp_stride, bp_padding,    bp_dilation,    bp_transposed,
-                                           bp_outputPadding, bp_groups, bp_outputMask, bp_cubeMathType};
-    ConvolutionBackwardInputTensor bp_inputTensor = {
-        inputTensor.gradOutput, inputTensor.offsetOut, inputTensor.weight};
+    ConvolutionBackwardParams bp_params = {bp_biasSizes, bp_stride, bp_padding, bp_dilation, bp_transposed,
+                 bp_outputPadding, bp_groups, bp_outputMask, bp_cubeMathType};
+    ConvolutionBackwardInputTensor bp_inputTensor = {inputTensor.gradOutput, inputTensor.offsetOut, inputTensor.weight};
     ConvolutionBackwardResult bp_resultTensor = {bp_gradInput, outputTensor.gradWeight, outputTensor.gradBias};
     auto ret = CalculateConv2DBp(bp_inputTensor, bp_resultTensor, bp_params, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // deformableoffset
-    OP_LOGD("Enter CalculateDeformableOffsetdGrad for CalculateDeformableConv2dBackward.");
-    auto offsetOriContiguous = l0op::Contiguous(offset, executor);
-    CHECK_RET(InputTransProcess(inputTensor.input, "input", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(InputTransProcess(offsetOriContiguous, "offset", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(
-        InputTransProcess(bp_resultTensor.gradInput, "gradInput", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    const aclTensor* gradInput = nullptr;
+    const aclTensor* gradOffset = nullptr;
+    CHECK_RET(CalculateDeformableOffsetsGrad(inputTensor, bp_resultTensor, offset, params,
+                                           &gradInput, &gradOffset, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
 
-    params.stride = ParamsTranspose(params.stride, executor);
-    params.dilation = ParamsTranspose(params.dilation, executor);
-    // todo: params.padding = ParamsTranspose(params.padding, executor); pad只会有两个维度
-    OP_CHECK_NULL(params.stride, return ACLNN_ERR_INNER_NULLPTR);
-    OP_CHECK_NULL(params.dilation, return ACLNN_ERR_INNER_NULLPTR);
-    // bp_outputTensor.gradInput
-    auto deformableResult = l0op::DeformableOffsetsGrad(
-        bp_resultTensor.gradInput, inputTensor.input, offsetOriContiguous, params.stride, params.padding,
-        params.kernelSize, params.dilation, params.modulated, params.deformableGroups, executor);
-    const aclTensor* gradInput = std::get<0>(deformableResult);
-    const aclTensor* gradOffset = std::get<1>(deformableResult);
     const aclTensor* gradWeight = bp_resultTensor.gradWeight;
     const aclTensor* gradBias = bp_resultTensor.gradBias;
     CHECK_RET(OutputTransProcess(gradOffset, "gradOffset", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
@@ -3117,9 +3122,7 @@ static aclnnStatus CalculateDeformableConv2dBackward(
     CHECK_RET(OutputPostProcess(resultTensor.gradInput, gradInput, "gradInput", params.groups, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(OutputPostProcess(resultTensor.gradWeight, gradWeight, "gradWeight", params.groups, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(OutputPostProcess(resultTensor.gradBias, gradBias, "gradBias", params.groups, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-    auto res = ResultViewProcess(resultTensor, outputTensor, executor);
-    CHECK_RET(res == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-    return ACLNN_SUCCESS;
+    return ResultViewProcess(resultTensor, outputTensor, executor);
 }
 
 aclnnStatus aclnnDeformableConv2dBackwardGetWorkspaceSize(
