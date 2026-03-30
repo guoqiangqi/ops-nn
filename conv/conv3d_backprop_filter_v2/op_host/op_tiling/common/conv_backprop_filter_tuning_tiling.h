@@ -86,7 +86,6 @@ TUNING_TILING_DATA_FIELD_DEF(uint32_t, splitWo);
 TUNING_TILING_DATA_FIELD_DEF(uint32_t, isSplitKernelHW);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, singleCoreBatch);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, singleCoreCin);
-TUNING_TILING_DATA_FIELD_DEF(uint32_t, totalL1Size);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, singleCoreBatchDout);
 TUNING_TILING_DATA_FIELD_DEF(uint32_t, streamkType);
 TUNING_TILING_DATA_FIELD_DEF(uint32_t, usedCoreNum);
@@ -126,7 +125,6 @@ DECLARE_SCHEMA(Conv3DBackpropFilterTunerTiling,
   FIELD(Conv3DBackpropFilterTunerTiling, isSplitKernelHW),
   FIELD(Conv3DBackpropFilterTunerTiling, singleCoreBatch),
   FIELD(Conv3DBackpropFilterTunerTiling, singleCoreCin),
-  FIELD(Conv3DBackpropFilterTunerTiling, totalL1Size),
   FIELD(Conv3DBackpropFilterTunerTiling, singleCoreBatchDout),
   FIELD(Conv3DBackpropFilterTunerTiling, streamkType),
   FIELD(Conv3DBackpropFilterTunerTiling, usedCoreNum),
