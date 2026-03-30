@@ -92,6 +92,7 @@ bool MatMulV3AswFullLoadTiling::CheckABL1FullLoad() const
 
 void MatMulV3AswFullLoadTiling::DoABL1FullLoad()
 {
+    OP_LOGI(args_.opName, "test ut!95");
     OP_LOGI(args_.opName, "MatMulV3 tiling enable state is DoABL1FullLoad.");
     MatMulV3TilingHelper::ResetFullLoadLoadBalance(runInfo_);
     runInfo_.singleCoreM = std::min(runInfo_.singleCoreM, args_.mValue);
