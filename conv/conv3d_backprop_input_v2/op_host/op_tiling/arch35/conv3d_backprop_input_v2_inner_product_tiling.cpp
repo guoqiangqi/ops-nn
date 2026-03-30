@@ -36,6 +36,7 @@ constexpr uint8_t ENABLE_C04 = 1;
 constexpr uint8_t ENABLE_TILING_HK = 2;
 constexpr uint8_t ENABLE_TILING_HK_WK = 3;
 constexpr uint32_t MAX_16_BIT_NUM = 65535;
+constexpr uint32_t USE_UB_SIZE = 32 * 1024;
 }
 
 namespace Ops {
@@ -600,7 +601,13 @@ void Conv3DDXV2InnerProductTiling::AdjustBaseMNK(L0TilingParams& l0Params, const
     // N和K方向如果都比较小，M方向优化满足搬运对齐，而且做边界保护
     if (baseN < l0Params.baseN) {
         // 基本块太小时计算无法掩盖scalar, 限制baseM, 避免baseK变成16
-        uint32_t maxBaseM = baseN <= tilingRunInfo_.n0 ? BASIC_BLOCK_SIZE_512 : MAX_BASE_MN;
+        uint32_t maxBaseM = 0;
+        if (IsSocVersionFuse(context_) && tilingRunInfo_.enableSplitKernelFlag) {
+            // 耦合架构下kernel拆分模板，由于需要UB进行数据重排，根据UB大小去放大baseM大小
+            maxBaseM = Ops::Base::CeilDiv(USE_UB_SIZE, baseN);
+        } else {
+            maxBaseM = baseN <= tilingRunInfo_.n0 ? BASIC_BLOCK_SIZE_512 : MAX_BASE_MN;
+        }
         uint32_t mL0cMax = std::max(l0cMaxNum / baseN / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;
         baseM = std::min(maxBaseM, mL0cMax);
         baseM = std::min(static_cast<uint64_t>(baseM), alingedMValue);

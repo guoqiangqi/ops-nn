@@ -48,6 +48,7 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetShapeAttrsInfo()
     }
 
     enableSplitKernel_ = CheckKernelSplitEnable();
+    tilingRunInfo_.enableSplitKernelFlag = enableSplitKernel_;
     if (!enableSplitKernel_) {
         return ge::GRAPH_SUCCESS;
     }
@@ -156,8 +157,14 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
     uint64_t cout1B1 = (platformInfo_.l1_size - cout1A1 * a1Size) / b1Size;
     uint64_t bestBlockCnt =
         static_cast<uint64_t>(kernelSplitPara_.splitHiWi / BASIC_BLOCK_SIZE_512) * runInfo_.dedx_d * runInfo_.batch_n;
-    bool bestBlockEnable = bestBlockCnt >= static_cast<uint64_t>(coreNum_) &&
+    // 适配耦合架构下的全载条件
+    bool bestBlockEnable = false;
+    if (IsSocVersionFuse(context_)) {
+        bestBlockEnable = nValue <= static_cast<uint64_t>(BASIC_BLOCK_SIZE_64) && runInfo_.dedx_cin >= BLOCK_CUBE;
+    } else {
+        bestBlockEnable = bestBlockCnt >= static_cast<uint64_t>(coreNum_) &&
                            nValue <= static_cast<uint64_t>(BASIC_BLOCK_SIZE_128) && runInfo_.dedx_cin >= BLOCK_CUBE;
+    }
     bool aBFullLoad =
         cout1B1 >= cout1 * kernelSplitPara_.strideHW &&
         cout1A1 >= cout1 &&
@@ -190,6 +197,11 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHWEnable(
 {
     // cout=cin=1,kernel_h/w=2的场景，假设使能kernel拆分会拆成1*1的子kernel同时cin/cout极小会造成算力浪费，无明显收益，故暂不支持kernel拆分
     if (runInfo_.dedx_cin == 1 && runInfo_.dedy_cout == 1 && isEnableKernelSplitFlag1) {
+        return false;
+    }
+
+    // 经验值，耦合架构下，K轴小场景kernel拆分没有明显收益，会引入更多scaler
+    if (IsSocVersionFuse(context_) && runInfo_.dedy_cout1 <= 2) {
         return false;
     }
 
