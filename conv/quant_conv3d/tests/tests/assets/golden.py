@@ -387,7 +387,7 @@ def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,
 
     scale_np = scale if isinstance(scale, np.ndarray) else np.array(scale)
     scale_tensor = torch.from_numpy(scale_np.astype(np.uint32).view(np.float32).reshape(1, scale_np.shape[0], 1, 1, 1))
-    out = out * scale_tensor
+    out = torch.multiply(out, scale_tensor)
     out = out.numpy()
     
     out = convert_output_dtype(out, output_dtype)
