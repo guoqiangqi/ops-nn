@@ -138,6 +138,8 @@ TEST_F(IndexPutWithSortV2ImportTiling, index_put_with_sort_v2_tiling_001) {
                     .OutputShapes({&out_shape})
                     .CompileInfo(&compile_info)
                     .PlatformInfo(reinterpret_cast<char *>(&platform_info))
+                    .NodeAttrs(
+                        {{"indexed_size", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1})}})
                     .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
