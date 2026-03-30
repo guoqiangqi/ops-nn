@@ -81,9 +81,9 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
     // basic info
     aicNum = ascendcPlatform.GetCoreNumAic();
     aivNum = aicNum * SIZE_2;
-    BT = (uint64_t)softmaxShape[0];
-    V = (uint64_t)softmaxShape[1];
-    H = (uint64_t)inputShape[1];
+    BT = static_cast<uint64_t>(softmaxShape[0]);
+    V = static_cast<uint64_t>(softmaxShape[1]);
+    H = static_cast<uint64_t>(inputShape[1]);
     BT_16ALIGNED = (BT - 1U) / SIZE_16 * SIZE_16 + SIZE_16;
     
     if (BT >= BT_BOUNDARY) {
@@ -188,7 +188,7 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
         sizePerTask = using32BlockCnt * SIZE_32 / IN_BYTE_SIZE;  // 每个任务块处理的输入元素长度
         quebindSoftmaxByteSize = sizePerTask;
         taskCntPerV = (V - 1U) / sizePerTask + 1U;  // 一行需几块任务
-        sizeLastTask = (uint32_t)(V - (taskCntPerV - 1U) * sizePerTask);  // 尾块任务含有的实际元素数量
+        sizeLastTask = static_cast<uint32_t>(V - (taskCntPerV - 1U) * sizePerTask);  // 尾块任务含有的实际元素数量
         taskCntTotal = taskCntPerV * BT;  // 总任务块数
         epochCnt = (taskCntTotal - 1U) / aivNum + 1U;  // 总轮数
     }
@@ -198,7 +198,7 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
     mm2BasePerVec = (mm2BaseKCnt - 1U) / aivNum + 1U;
     mm2BaseLastVec = mm2BaseKCnt % mm2BasePerVec;
     mm2BaseLastVecId = mm2BaseKCnt / mm2BasePerVec;
-    mm2LastBaseK = (uint64_t)mm2BaseKCnt * (uint64_t)baseK - BT;
+    mm2LastBaseK = static_cast<uint64_t>(mm2BaseKCnt) * baseK - BT;
 
     // workspace info
     wsNum = ((aicNum * SIZE_2 - 1U - 1U) / mm1BaseNCnt + 1U) + 1U;
@@ -216,7 +216,7 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
         OP_LOGE(context->GetNodeName(), "[FusedLinearCrossEntropyLossGrad] bytesize of softmax.size(1) smaller than 512B is not supported.");
         return ge::GRAPH_FAILED;
     };
-    if (V > (uint64_t)((SIZE_256 - 1) * SIZE_256)) {  // VOut512BAlignedByteSize < 65536
+    if (V > static_cast<uint64_t>((SIZE_256 - 1) * SIZE_256)) {  // VOut512BAlignedByteSize < 65536
         OP_LOGE(context->GetNodeName(), "[FusedLinearCrossEntropyLossGrad] softmax.size(1) greater than 65280 is not supported now.");
         return ge::GRAPH_FAILED;
     };
@@ -562,8 +562,8 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
     userWorkspaceByteSize += mm0ResultSizePerEpoch * BUFFER_NUM * IN_BYTE_SIZE;
     userWorkspaceByteSize += mm1ResultSizePerEpoch * BUFFER_NUM * IN_BYTE_SIZE;
     userWorkspaceByteSize += mm2ResultSizePerEpoch * BUFFER_NUM * IN_BYTE_SIZE;
-    userWorkspaceByteSize += (uint64_t)BT * H * IN_BYTE_SIZE;
-    userWorkspaceByteSize += (uint64_t)V * H * IN_BYTE_SIZE;
+    userWorkspaceByteSize += static_cast<uint64_t>(BT) * H * IN_BYTE_SIZE;
+    userWorkspaceByteSize += static_cast<uint64_t>(V) * H * IN_BYTE_SIZE;
     size_t sysWorkspaceByteSize = static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
     size_t *currentWorkspace = context->GetWorkspaceSizes(1);
     currentWorkspace[0] = userWorkspaceByteSize + sysWorkspaceByteSize;
