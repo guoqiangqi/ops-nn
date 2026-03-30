@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file adaptive_avg_pool3d_grad_ncdhw_small_kernel_impl.h
+ * \file adaptive_avg_pool3d_grad_ncdhw_small_kernel.h
  * \brief
  */
 
@@ -39,10 +39,10 @@ public:
         GM_ADDR gradInput,
         GM_ADDR y,
         TPipe& pipeIn,
-        const AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35& tilingData);
+        const AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35& tilingData);
 
     __aicore__ inline void ParseTilingData(
-        const AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35& tilingData);
+        const AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35& tilingData);
 
     __aicore__ inline void Process();
     __aicore__ inline void ProcessPerLoop();
@@ -203,7 +203,7 @@ private:
 
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::ParseTilingData(
-    const AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35& tilingData)
+    const AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35& tilingData)
 {
     dGradInput_ = tilingData.dInput;
     hGradInput_ = tilingData.hInput;
@@ -255,7 +255,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Init(
     GM_ADDR gradInput,
     GM_ADDR y,
     TPipe& pipeIn,
-    const AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35& tilingData)
+    const AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35& tilingData)
 {
     ParseTilingData(tilingData);
 
