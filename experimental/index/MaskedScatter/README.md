@@ -72,15 +72,15 @@ for i in range(total_elements):
 
 ```mermaid
 flowchart TD
-    A[开始] --> B[Init 初始化阶段]
+    A[开始] --> B[Init 初始化阶段<br/>get_shape_size<br/>check_input_type<br/>check_shape_rule]
     B --> C[获取多核并行参数]
     C --> D[计算 Tiling 分块参数]
-    D --> E[初始化全局张量]
+    D --> E[初始化全局张量<br/>tvm.placeholder]
     E --> F[初始化流水队列]
     F --> G[Process 阶段]
     G --> H{Tile 循环}
     H -->|i &lt; tileNum| I[设置当前 Tile 处理数据量]
-    I --> J[CopyIn 阶段]
+    I --> J[CopyIn 阶段<br/>tbe.dsl.vadd<br/>tbe.dsl.broadcast]
     J --> K[计算 GM 内存偏移]
     K --> L[分配 UB 内存]
     L --> M[搬运数据 GM→UB]
@@ -89,9 +89,7 @@ flowchart TD
     O --> P[从输入队列取数据]
     P --> Q[分配输出 UB 内存]
     Q --> R[数据类型处理]
-    R --> S[掩码匹配与赋值计算
-    <br>tvm.if_then_else
-    <br>tvm.sum]
+    R --> S[掩码匹配与赋值计算<br/>tvm.compute<br/>tvm.if_then_else<br/>tvm.reduce_axis<br/>tvm.sum]
     S --> T[结果压入输出队列]
     T --> U[释放输入 UB 内存]
     U --> V[CopyOut 阶段]
@@ -229,18 +227,9 @@ flowchart TD
     A[for i in range tileNum] --> B{i &lt; tileNum}
     B -->|否| C[循环结束]
     B -->|是| D[设置 processDataNum]
-    D --> E[CopyIn 阶段
-    <br>DataCopyPad
-    <br>EnQue]
-    E --> F[Compute 阶段
-    <br>DeQue
-    <br>GetValue/SetValue
-    <br>EnQue
-    <br>FreeTensor]
-    F --> G[CopyOut 阶段
-    <br>DeQue
-    <br>DataCopy
-    <br>FreeTensor]
+    D --> E[CopyIn 阶段<br/>AllocTensor 分配UB内存<br/>DataCopyPad GM→UB<br/>EnQue 压入输入队列]
+    E --> F[Compute 阶段<br/>DeQue 从输入队列取数据<br/>AllocTensor 分配输出UB<br/>GetValue 读取x/mask/updates<br/>SetValue 写入y<br/>FreeTensor 释放输入UB<br/>EnQue 压入输出队列]
+    F --> G[CopyOut 阶段<br/>DeQue 从输出队列取结果<br/>DataCopy UB→GM<br/>FreeTensor 释放输出UB]
     G --> H[循环继续]
     H --> A
 ```
