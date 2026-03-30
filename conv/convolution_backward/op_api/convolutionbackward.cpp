@@ -127,7 +127,117 @@ const vector<vector<int64_t>> CONV2D_BACKPROP_INPUT_V2_WHITE_LIST =
     0, 0,                  // padding
     1, 1,                  // dilation
     1                      // groups
-  }
+  },
+  {
+    DataType::DT_FLOAT,  // input data type
+    1, 16, 8, 19,        // input shape
+    21, 16, 2, 2,        // filter shape
+    1, 21, 1, 23,        // outBackprop shape
+    13, 1,                  // stride
+    8, 8,                  // padding
+    15, 12,                  // dilation
+    1                      // groups
+  },
+  {
+    DataType::DT_FLOAT16,  // input data type
+    251, 1, 1, 17,        // input shape
+    1, 1, 1, 2,        // filter shape
+    257, 1, 1, 2,        // outBackprop shape
+    13, 13,                  // stride
+    4, 4,                  // padding
+    11, 11,                  // dilation
+    1                      // groups
+  },
+  {
+    DataType::DT_FLOAT,  // input data type
+    17, 9, 17, 9,        // input shape
+    17, 9, 5, 2,        // filter shape
+    17, 17, 1, 2,        // outBackprop shape
+    19, 17,                  // stride
+    17, 11,                  // padding
+    8, 8,                  // dilation
+    1                      // groups
+  },
+  {
+    DataType::DT_FLOAT16,  // input data type
+    9, 7, 7, 257,        // input shape
+    256, 7, 1, 12,        // filter shape
+    9, 256, 1, 8,        // outBackprop shape
+    13, 13,                  // stride
+    3, 5,                  // padding
+    15, 15,                  // dilation
+    1                      // groups
+  },
+  {
+    DataType::DT_FLOAT16,  // input data type
+    257, 1, 998, 1,        // input shape
+    9, 1, 7, 1,        // filter shape
+    257, 9, 58, 1,        // outBackprop shape
+    16, 16,                  // stride
+    6, 4,                  // padding
+    14, 14,                  // dilation
+    1                      // groups
+  },
+  {
+    DataType::DT_FLOAT16,  // input data type
+    15, 16, 255, 8,        // input shape
+    7, 16, 6, 3,        // filter shape
+    15, 7, 30, 1,        // outBackprop shape
+    7, 10,                  // stride
+    8, 8,                  // padding
+    13, 7,                  // dilation
+    1                      // groups
+  },
+  {
+    DataType::DT_FLOAT16,  // input data type
+    1, 1, 131073, 1,        // input shape
+    257, 1, 1, 1,        // filter shape
+    1, 257, 131083, 11,        // outBackprop shape
+    1, 1,                  // stride
+    5, 5,                  // padding
+    20, 14,                  // dilation
+    1                      // groups
+  },
+  {
+    DataType::DT_BF16,  // input data type
+    257, 8, 15, 8,        // input shape
+    8, 8, 1, 7,        // filter shape
+    257, 8, 2, 8,        // outBackprop shape
+    11, 2,                  // stride
+    2, 13,                  // padding
+    15, 3,                  // dilation
+    1                      // groups
+  },
+  {
+    DataType::DT_FLOAT16,  // input data type
+    1, 257, 17, 7,        // input shape
+    15, 257, 2, 7,        // filter shape
+    1, 15, 2, 1,        // outBackprop shape
+    19, 19,                  // stride
+    12, 12,                  // padding
+    14, 2,                  // dilation
+    1                      // groups
+  },
+  {
+    DataType::DT_BF16,  // input data type
+    19, 19, 19, 7,        // input shape
+    16, 19, 16, 17,        // filter shape
+    19, 16, 28, 21,        // outBackprop shape
+    1, 1,                  // stride
+    12, 15,                  // padding
+    1, 1,                  // dilation
+    1                      // groups
+  },
+  {
+    DataType::DT_BF16,  // input data type
+    255, 19, 19, 9,        // input shape
+    8, 19, 7, 2,        // filter shape
+    255, 8, 1, 5,        // outBackprop shape
+    9, 9,                  // stride
+    7, 20,                  // padding
+    5, 9,                  // dilation
+    1                      // groups
+  },
 };
 
 const vector<vector<int64_t>> CONV2D_BACKPROP_FILTER_V3_WHITE_LIST =
