@@ -207,6 +207,57 @@ uint32_t tilingkey = (updatesElements == 1) ? 0 : 1;
 
 tilingkey 由 Host 侧根据 updates 的元素数动态决定，适配泛化输入场景。
 
+**Host 侧核心源码（masked_scatter_tiling.cpp）**：
+
+```cpp
+// 1. 获取平台信息（UB 大小、核心数）
+uint64_t ubSize;
+uint32_t coreNum;
+auto plat = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+plat.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+coreNum = plat.GetCoreNum();
+
+// 2. 获取输入 shape，计算总元素数
+auto xShape = context->GetInputShape(0)->GetStorageShape();
+auto updatesShape = context->GetInputShape(2)->GetStorageShape();
+uint32_t totalElements = 1;
+for (int32_t i = 0; i < xShape.GetDimNum(); i++)
+    totalElements *= static_cast<uint32_t>(xShape.GetDim(i));
+uint32_t updatesElements = 1;
+for (int32_t i = 0; i < updatesShape.GetDimNum(); i++)
+    updatesElements *= static_cast<uint32_t>(updatesShape.GetDim(i));
+
+// 3. 获取 dtype 长度，计算对齐单位
+uint32_t typeLength = 0;
+ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
+uint32_t alignNum = 32 / typeLength;
+
+// 4. 确定使用核心数，计算单核处理数据量
+uint32_t usedCoreNum = (totalElements < coreNum) ? totalElements : coreNum;
+uint32_t coreDataNum = (totalElements + usedCoreNum - 1) / usedCoreNum;
+coreDataNum = (coreDataNum + alignNum - 1) / alignNum * alignNum;
+
+// 5. 计算 tileSize（基于 UB 内存大小）
+uint64_t availUb = (ubSize > 2048) ? (ubSize - 2048) : (ubSize / 2);
+uint64_t bytesPerElem = (typeLength * 2 + 1) * BUFFER_NUM;  // x + mask + y
+uint32_t tileSize = static_cast<uint32_t>(availUb / bytesPerElem / alignNum * alignNum);
+
+// 6. 计算 tileNum 和 tailDataNum
+uint32_t tileNum = (coreDataNum + tileSize - 1) / tileSize;
+uint32_t tailDataNum = coreDataNum % tileSize;
+
+// 7. 计算 tilingkey：updates 为标量则 key=0，否则 key=1
+uint32_t tilingKey = (updatesElements == 1) ? TILING_KEY_SCALAR : TILING_KEY_TENSOR;
+
+// 8. 写入 Tiling 参数并设置 blockDim 和 tilingKey
+tiling->totalElements = totalElements;   tiling->updatesElements = updatesElements;
+tiling->coreDataNum   = coreDataNum;     tiling->tileNum         = tileNum;
+tiling->tileSize      = tileSize;        tiling->tailDataNum     = tailDataNum;
+tiling->coreNum       = usedCoreNum;     tiling->tilingKey       = tilingKey;
+context->SetBlockDim(usedCoreNum);
+context->SetTilingKey(tilingKey);
+```
+
 #### 4.2.2 Kernel 侧设计
 
 进行 Init 和 Process 两个阶段，其中 Process 包括数据搬入（CopyIn）、计算（Compute）、搬出（CopyOut）三个阶段。
@@ -285,6 +336,67 @@ flowchart TD
 1. DeQueue 从输出队列取出计算结果
 2. DataCopy 将结果从 UB 搬运到 GM 全局内存
 3. FreeTensor 释放输出张量的 UB 内存
+
+**Kernel 侧核心源码（masked_scatter.h）**：
+
+```cpp
+// ---- Init 阶段 ----
+coreId_ = GetBlockIdx();                          // 获取当前核心编号
+xGm_.SetGlobalBuffer((__gm__ T*)x);               // 绑定 GM 地址
+maskGm_.SetGlobalBuffer((__gm__ uint8_t*)mask);
+updatesGm_.SetGlobalBuffer((__gm__ T*)updates);
+yGm_.SetGlobalBuffer((__gm__ T*)y);
+pipe.InitBuffer(xInQue_,    BUFFER_NUM, xAllocSize);   // 初始化流水队列
+pipe.InitBuffer(maskInQue_, BUFFER_NUM, maskAllocSize);
+pipe.InitBuffer(yOutQue_,   BUFFER_NUM, xAllocSize);
+
+// ---- CopyIn 阶段 ----
+LocalTensor<T>       xLocal    = xInQue_.AllocTensor<T>();      // 分配 UB 内存
+LocalTensor<uint8_t> maskLocal = maskInQue_.AllocTensor<uint8_t>();
+DataCopyPad(xLocal,    xGm_[offset],    xCopyParams,    xPadParams);    // GM→UB
+DataCopyPad(maskLocal, maskGm_[offset], maskCopyParams, maskPadParams);
+xInQue_.EnQue(xLocal);       // 压入输入队列
+maskInQue_.EnQue(maskLocal);
+
+// ---- Compute 阶段（分支0: tilingkey=0, updates 为标量）----
+LocalTensor<T>       xLocal    = xInQue_.DeQue<T>();            // 从队列取数据
+LocalTensor<uint8_t> maskLocal = maskInQue_.DeQue<uint8_t>();
+LocalTensor<T>       yLocal    = yOutQue_.AllocTensor<T>();     // 分配输出 UB
+T scalarVal = updatesGm_.GetValue(0);                           // 读取标量值
+for (uint32_t i = 0; i < dataNum; i++) {
+    if (maskLocal.GetValue(i) != 0)                             // mask==True
+        yLocal.SetValue(i, scalarVal);                          // 填入标量值
+    else
+        yLocal.SetValue(i, xLocal.GetValue(i));                 // 保持 x 值
+}
+xInQue_.FreeTensor(xLocal);   maskInQue_.FreeTensor(maskLocal); // 释放输入 UB
+yOutQue_.EnQue(yLocal);                                         // 压入输出队列
+
+// ---- Compute 阶段（分支1: tilingkey=1, updates 为张量）----
+for (uint32_t i = 0; i < dataNum; i++) {
+    if (maskLocal.GetValue(i) != 0) {                           // mask==True
+        uint32_t updIdx = gmOffset + i;
+        yLocal.SetValue(i, updatesGm_.GetValue(updIdx));        // 按索引取 updates
+    } else {
+        yLocal.SetValue(i, xLocal.GetValue(i));                 // 保持 x 值
+    }
+}
+
+// ---- CopyOut 阶段 ----
+LocalTensor<T> yLocal = yOutQue_.DeQue<T>();                    // 从队列取结果
+DataCopyPad(yGm_[offset], yLocal, yCopyParams);                 // UB→GM
+yOutQue_.FreeTensor(yLocal);                                    // 释放输出 UB
+
+// ---- Process 阶段（tilingkey 分支选择）----
+for (uint32_t i = 0; i < tileNum_; i++) {
+    CopyIn(tileOffset, processDataNum);
+    if (tilingKey_ == TILING_KEY_SCALAR)
+        ComputeScalar(tileOffset, processDataNum);   // 分支0: 标量
+    else
+        ComputeTensor(tileOffset, processDataNum);   // 分支1: 张量
+    CopyOut(tileOffset, processDataNum);
+}
+```
 
 ---
 
