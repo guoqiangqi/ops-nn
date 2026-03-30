@@ -24,8 +24,8 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
-#include "../../op_kernel/arch32/hard_sigmoid_tiling_data.h"
-#include "../../op_kernel/arch32/hard_sigmoid_tiling_key.h"
+#include "../../op_kernel/hard_sigmoid_tiling_data.h"
+#include "../../op_kernel/hard_sigmoid_tiling_key.h"
 
 namespace optiling {
 
