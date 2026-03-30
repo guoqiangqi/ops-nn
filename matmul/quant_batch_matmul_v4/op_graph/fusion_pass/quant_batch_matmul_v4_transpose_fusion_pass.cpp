@@ -91,8 +91,8 @@ static const int X2_SCALE_INDEX = 4;
 
 constexpr int kQuantBmmv4CaptureIdx = 0;
 constexpr int kTransposeCaptureIdx = 1;
-constexpr int kX2ScaleCaptureIdx = 2;
-constexpr int kReshapeCaptureIdx = 3;
+constexpr int kX2ScaleCaptureIdx = 2;      // 指向 reshape 节点（用于判断是否为 Reshape 类型）
+constexpr int kX2ScaleOriginalIdx = 3;     // Pattern3: 指向原始 x2_scale 输入节点
 constexpr int kPackCaptureIdx = 4;
 constexpr int kGatherCaptureIdx = 5;
 
@@ -192,7 +192,67 @@ bool QuantBatchMatmulV4TransposeFusionPass::CheckPackGather(const NodeIo& pack_n
     AscendString pack_type;
     pack_node.node.GetType(pack_type);
 
-    return (shape_type == "Shape" && gather_type == "Gather" && pack_type == "Pack");
+    if (!(shape_type == "Shape" && gather_type == "Gather" && pack_type == "Pack")) {
+        return false;
+    }
+
+    // 获取 gather 的 indices 常量值
+    auto gather_indices_node_pair = gather_node->GetInDataNodesAndPortIndexs(2);  // GatherV2(self, axis, indices)
+    auto gather_indices_node = gather_indices_node_pair.first;
+    if (gather_indices_node == nullptr) {
+        return false;
+    }
+
+    // 获取 indices 常量值
+    TensorDesc indices_desc;
+    if (gather_indices_node->GetOutputDesc(0, indices_desc) != GRAPH_SUCCESS) {
+        return false;
+    }
+
+    // 检查是否是常量
+    if (!indices_desc.IsConstant()) {
+        return false;
+    }
+
+    // 获取常量数据
+    int32_t* indices_data = nullptr;
+    size_t data_size = 0;
+    if (gather_indices_node->GetData((uint8_t**)&indices_data, &data_size) != GRAPH_SUCCESS) {
+        return false;
+    }
+
+    int32_t gather_dim = indices_data[0];  // 0 或 1
+
+    // 获取原始 x2_scale 的形状（从 shape 节点的输入）
+    auto x2_scale_node_pair = shape_node->GetInDataNodesAndPortIndexs(0);
+    auto x2_scale_node = x2_scale_node_pair.first;
+    if (x2_scale_node == nullptr) {
+        return false;
+    }
+
+    TensorDesc x2_scale_desc;
+    if (x2_scale_node->GetOutputDesc(0, x2_scale_desc) != GRAPH_SUCCESS) {
+        return false;
+    }
+
+    Shape x2_scale_shape = x2_scale_desc.GetShape();
+    if (x2_scale_shape.GetDimNum() != 2) {
+        return false;
+    }
+
+    int64_t dim0 = x2_scale_shape.GetDim(0);
+    int64_t dim1 = x2_scale_shape.GetDim(1);
+
+    // 验证：gather_dim 应该提取非 1 的维度
+    // 如果 gather_dim=0，应该是 (n, 1) 形状，即 dim1==1
+    // 如果 gather_dim=1，应该是 (1, n) 形状，即 dim0==1
+    if (gather_dim == 0) {
+        return dim1 == 1 && dim0 > 1;  // (n, 1) -> 提取 dim0
+    } else if (gather_dim == 1) {
+        return dim0 == 1 && dim1 > 1;  // (1, n) -> 提取 dim1
+    }
+
+    return false;
 }
 
 static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs)
@@ -268,33 +328,45 @@ PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern2_TransposeWi
     return pattern;
 }
 
-// PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern3_PackGatherStructure()
-// {
-//     auto graph_builder = es::EsGraphBuilder("QuantBatchMatmulV4Transpose_Pattern3");
-//     auto [x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table] = graph_builder.CreateInputs<10>();
+// Pattern3a: 处理 (n, 1) 形状的 x2_scale，提取第0维
+PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern3_PackGatherStructure(bool isN1Shape)
+{
+    auto graph_builder = es::EsGraphBuilder("QuantBatchMatmulV4Transpose_Pattern3a_N1");
+    auto [x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table] = graph_builder.CreateInputs<10>();
 
-//     auto transpose_x2 = es::Transpose(x2, x2);
+    std::vector<int64_t> perm_shape{2};
+    auto perm_x2_tensor = graph_builder.CreateConst(std::vector<int32_t>({1, 0}), perm_shape, DT_INT32, FORMAT_ND);
+    auto transpose_x2 = es::Transpose(x2, perm_x2_tensor);
 
-//     auto shape_x2_scale = es::Shape(x2_scale);
-//     auto gather_x2_scale = es::GatherV2(shape_x2_scale, 0);
-//     auto pack_x2_scale = es::Pack(gather_x2_scale, 0);
-//     auto reshape_x2_scale = es::Reshape(pack_x2_scale, pack_x2_scale);
+    // 对于 (n, 1) 形状，提取第0维的值 n
+    auto shape_x2_scale = es::Shape(x2_scale);
+    std::vector<int32_t> constShape = std::vector<int32_t>({1});
+    if (isN1Shape) {
+        constShape = std::vector<int32_t>({0});
+    }
+    auto gather_indices = graph_builder.CreateConst(constShape, {1}, DT_INT32, FORMAT_ND);
+    auto gather_x2_scale = es::GatherV2(shape_x2_scale, 0, gather_indices);
+    auto pack_x2_scale = es::Pack(gather_x2_scale, 0);
+    auto reshape_x2_scale = es::Reshape(x2_scale, pack_x2_scale);
 
-//     auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, reshape_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1, false, false);
+    auto quant_bmmv4 = es::QuantBatchMatmulV4(x1, transpose_x2, bias, x1_scale, reshape_x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, DT_BF16, -1, false, false);
 
-//     std::vector<es::EsTensorHolder> outputs = {quant_bmmv4};
-//     auto graph = graph_builder.BuildAndReset(outputs);
-//     auto pattern = std::make_unique<Pattern>(std::move(*graph));
+    std::vector<es::EsTensorHolder> outputs = {quant_bmmv4};
+    auto graph = graph_builder.BuildAndReset(outputs);
+    auto pattern = std::make_unique<Pattern>(std::move(*graph));
 
-//     pattern->CaptureTensor({*quant_bmmv4.GetProducer(), 0})
-//            .CaptureTensor({*transpose_x2.GetProducer(), 0})
-//            .CaptureTensor({*reshape_x2_scale.GetProducer(), 0})
-//            .CaptureTensor({*pack_x2_scale.GetProducer(), 0})
-//            .CaptureTensor({*gather_x2_scale.GetProducer(), 0})
-//            .CaptureTensor({*shape_x2_scale.GetProducer(), 0});
+    // Capture 顺序: quant_bmmv4, transpose_x2, reshape_x2_scale, x2_scale(原始输入), pack, gather, shape
+    // 保持 kX2ScaleCaptureIdx=2 指向 reshape，然后添加原始 x2_scale
+    pattern->CaptureTensor({*quant_bmmv4.GetProducer(), 0})
+           .CaptureTensor({*transpose_x2.GetProducer(), 0})
+           .CaptureTensor({*reshape_x2_scale.GetProducer(), 0})
+           .CaptureTensor({*x2_scale.GetProducer(), 0})
+           .CaptureTensor({*pack_x2_scale.GetProducer(), 0})
+           .CaptureTensor({*gather_x2_scale.GetProducer(), 0})
+           .CaptureTensor({*shape_x2_scale.GetProducer(), 0});
 
-//     return pattern;
-// }
+    return pattern;
+}
 
 std::vector<PatternUniqPtr> QuantBatchMatmulV4TransposeFusionPass::Patterns()
 {
@@ -302,7 +374,8 @@ std::vector<PatternUniqPtr> QuantBatchMatmulV4TransposeFusionPass::Patterns()
 
     pattern_graphs.push_back(CreatePattern1_BasicTranspose());
     pattern_graphs.push_back(CreatePattern2_TransposeWithReshape());
-    // pattern_graphs.push_back(CreatePattern3_PackGatherStructure());
+    pattern_graphs.push_back(CreatePattern3_PackGatherStructure(true));
+    pattern_graphs.push_back(CreatePattern3_PackGatherStructure(false));
 
     return pattern_graphs;
 }

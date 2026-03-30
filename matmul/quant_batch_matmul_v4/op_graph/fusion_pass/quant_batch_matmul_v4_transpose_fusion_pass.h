@@ -38,7 +38,7 @@ private:
 
     PatternUniqPtr CreatePattern2_TransposeWithReshape();
 
-    PatternUniqPtr CreatePattern3_PackGatherStructure();
+    std::vector<PatternUniqPtr> CreatePattern3_PackGatherStructure();
 };
 
 }  // namespace ops
