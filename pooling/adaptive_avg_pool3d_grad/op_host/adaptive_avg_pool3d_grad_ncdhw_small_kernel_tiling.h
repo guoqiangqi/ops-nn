@@ -124,6 +124,8 @@ protected:
     void DoBlockTiling();
     void SetTilingData();
     void PrintSplitData() const;
+    void SplitUnalignDHW();
+    void DynamicAdjustmentDWH();
     
 public:
     int64_t gradInputN;
