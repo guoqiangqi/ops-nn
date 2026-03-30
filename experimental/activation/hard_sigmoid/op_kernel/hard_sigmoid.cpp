@@ -24,7 +24,7 @@
  *   - BUFFER_MODE: 缓冲模式（0=单缓冲, 1=双缓冲），由 ASCENDC_TPL_UINT_DECL 定义
  */
 
-#include "arch32/hard_sigmoid.h"
+#include "hard_sigmoid.h"
 
 template <typename D_T_X, int BUFFER_MODE>
 __global__ __aicore__ void hard_sigmoid(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)

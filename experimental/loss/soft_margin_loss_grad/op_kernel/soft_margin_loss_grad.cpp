@@ -15,7 +15,7 @@
  * technically reviewed for functional accuracy and security
  */ 
 
-#include "arch32/soft_margin_loss_grad.h"
+#include "soft_margin_loss_grad.h"
 
 template <typename D_T_X, int BUFFER_MODE>
 __global__ __aicore__ void soft_margin_loss_grad(GM_ADDR grad_output, GM_ADDR predict, GM_ADDR target,
