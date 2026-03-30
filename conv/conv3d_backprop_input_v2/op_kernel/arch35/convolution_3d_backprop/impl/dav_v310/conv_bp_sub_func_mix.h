@@ -613,7 +613,7 @@ __aicore__ inline void LoadWorkSpaceDataToUbInner(Intf *self, int64_t srcOffset,
                 self->ctx.l0cOutWorkspace_.template ReinterpretCast<uint8_t>()[srcOffset], mte2Param, padParams);
     } else {
         DataCopyPadExtParams<typename Intf::DstT> padParams = {false, 0, 0, 0};
-        DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(
+        DataCopyPad<typename Intf::SrcBT, PaddingMode::Compact>(
             self->ctx.vecOutBuf_[dstOffset], self->ctx.l0cOutWorkspace_[srcOffset], mte2Param, padParams);
     }
 }
