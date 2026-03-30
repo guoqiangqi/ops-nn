@@ -2,7 +2,7 @@
     "op_type": "InplaceAddRmsNorm",
     "op_list": [
       {
-        "bin_filename": "InplaceAddRmsNorm_fp16",
+        "bin_filename": "InplaceAddRmsNorm_1",
         "inputs": [
           {
             "name": "x1",
@@ -76,7 +76,7 @@
         ]
       },
       {
-        "bin_filename": "InplaceAddRmsNorm_fp32",
+        "bin_filename": "InplaceAddRmsNorm_2",
         "inputs": [
           {
             "name": "x1",
@@ -150,7 +150,7 @@
         ]
       },
       {
-        "bin_filename": "InplaceAddRmsNorm_bf16",
+        "bin_filename": "InplaceAddRmsNorm_3",
         "inputs": [
           {
             "name": "x1",
