@@ -60,7 +60,7 @@ __aicore__ inline void CalcGroupOptParamForMMode(Intf *self)
     enlargeTail = enlargeTail == 0 ? self->ctx.convTiling->enlarge : enlargeTail;
     if (enlargeTail != self->ctx.convTiling->enlarge) {
         self->ctx.singleCoreCi = enlargeTail * (self->ctx.convTiling->orgCi / self->ctx.convTiling->groups);
-        if(self->ctx.groupOptIter == self->ctx.singleGroupOpt - 1){
+        if (self->ctx.groupOptIter == self->ctx.singleGroupOpt - 1) {
             self->ctx.singleCoreCo = self->ctx.updateSingleCoOpt;
 
             uint64_t totalKAlignK0 = AlignB(self->ctx.singleCoreCi, Intf::k0) * self->ctx.convTiling->kernelHxkernelW;
