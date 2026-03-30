@@ -121,8 +121,8 @@ static ge::graphStatus SoftMarginLossGradTilingFunc(gert::TilingContext* context
 
     context->SetBlockDim(usedCoreNum);
 
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
+    uint64_t tilingKey = 0;
+    context->SetTilingKey(tilingKey);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -148,10 +148,8 @@ static ge::graphStatus HardSigmoidTilingFunc(gert::TilingContext* context)
     context->SetBlockDim(usedCoreNum);
 
     // 5、设置 TilingKey
-    // 参数顺序与hard_sigmoid_tiling_key.h中 ASCENDC_TPL_ARGS_DECL 定义一致
-    // 参数会映射到hard_sigmoid_arch32.cpp中kernel 入口模板参数：hard_sigmoid<D_T_X, BUFFER_MODE>
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
+    uint64_t tilingKey = 0;
+    context->SetTilingKey(tilingKey);
     return ge::GRAPH_SUCCESS;
 }
 
