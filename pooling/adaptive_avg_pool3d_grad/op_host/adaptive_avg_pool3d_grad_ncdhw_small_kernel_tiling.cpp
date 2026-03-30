@@ -369,5 +369,5 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingSmallKernel::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool3dGrad, AdaptiveAvgPool3dGradTilingSmallKernel, 10);
+REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool3dGrad, AdaptiveAvgPool3dGradTilingSmallKernel, 20);
 } // namespace optiling
