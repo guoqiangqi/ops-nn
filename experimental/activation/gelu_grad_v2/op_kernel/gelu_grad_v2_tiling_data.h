@@ -25,7 +25,6 @@ struct GeluGradV2TilingData {
     uint64_t smallTailDataNum;
     uint64_t bigTailDataNum;
     uint64_t tailBlockNum;
-    uint64_t haveTanh;
     uint64_t bufferOpen;
 };
 #endif

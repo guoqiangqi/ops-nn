@@ -225,11 +225,14 @@ static ge::graphStatus GeluGradV2TilingFunc(gert::TilingContext* context)
     tiling->tailBlockNum = static_cast<uint64_t>(tailBlockNum);
 
     tiling->bufferOpen = static_cast<uint64_t>(bufferOpen);
-    tiling->haveTanh = static_cast<uint64_t>(haveTanh);
+    //tiling->haveTanh = static_cast<uint64_t>(haveTanh);
 
     context->SetBlockDim(coreNum);
     uint64_t tilingKey = 0;
     tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0);
+    if (haveTanh == 1) {
+        tilingKey = 1;
+    }
     context->SetTilingKey(tilingKey);
     return ge::GRAPH_SUCCESS;
 }
