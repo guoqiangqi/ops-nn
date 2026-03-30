@@ -1326,8 +1326,9 @@ const aclTensor *ConvTranspose2d5HdBf16(const aclTensor *input, const aclTensor 
                                         aclOpExecutor *executor)
 {
     L0_DFX(ConvTranspose2d5HdBf16, input, weight, stride, padding, dilation, groups, outputPadding);
+    OP_LOGD("############ 3d change to float ###########");
     auto output =
-        executor->AllocTensor(op::DataType::DT_BF16, input->GetStorageFormat(), input->GetOriginalFormat());
+        executor->AllocTensor(op::DataType::DT_FLOAT, input->GetStorageFormat(), input->GetOriginalFormat());
     OP_CHECK(
         ConvTranspose2dWithFlag(input, weight, bias, stride, padding, dilation, groups, outputPadding, false, output,
                                 executor) == ACLNN_SUCCESS,
@@ -1410,8 +1411,9 @@ const aclTensor *ConvTranspose3d6HdBf16(const aclTensor *input, const aclTensor 
                                         aclOpExecutor *executor)
 {
     L0_DFX(ConvTranspose3d6HdBf16, input, weight, stride, padding, dilation, groups, outputPadding);
+    OP_LOGD("############ 3d change to float ###########");
     auto output =
-        executor->AllocTensor(op::DataType::DT_BF16, input->GetStorageFormat(), input->GetOriginalFormat());
+        executor->AllocTensor(op::DataType::DT_FLOAT, input->GetStorageFormat(), input->GetOriginalFormat());
     OP_CHECK(
         ConvTranspose3dWithFlag(input, weight, bias, stride, padding, dilation, groups, outputPadding, false, output,
                                 executor) == ACLNN_SUCCESS,
