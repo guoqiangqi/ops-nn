@@ -1,4 +1,4 @@
-# Ascend C 算子从分离架构迁移到 torch.library 框架指南
+# Ascend C 算子从 aclnn 调用迁移为 <<<>>> 直调，并支持接入 torch.library 指南
 
 > 本文档从 `matmul/{operator}` (CANN 分离架构) 迁移到 `examples/fast_kernel_launch_example/csrc/{operator}/ascend910b` (torch.library `<<<` 直调) 的完整操作手册（本文档以 matmul/quant_batch_matmul_v3 在 910B 场景的 int8 @ int8 部分数据流为例）。
 
