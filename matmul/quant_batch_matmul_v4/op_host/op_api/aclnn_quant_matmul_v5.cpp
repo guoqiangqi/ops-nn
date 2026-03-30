@@ -625,8 +625,7 @@ static inline bool CheckKDimAndBasicShape(
         }
     } else if (isA8W4TCG || isA8W4Mx) {
         if (x1KDim % SUPPORTED_A8W4_K_ALIGN_NUM != 0 || x1KDim <= SUPPORTED_A8W4_K_ALIGN_NUM) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "the k dim must to be aligned to %ld and more than %ld, which is %ld",
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,"the k dim must to be aligned to %ld and more than %ld, which is %ld",
                     SUPPORTED_A8W4_K_ALIGN_NUM, SUPPORTED_A8W4_K_ALIGN_NUM, x1KDim);
             return false;
         }

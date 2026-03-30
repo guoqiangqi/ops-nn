@@ -398,5 +398,4 @@ void QuantBatchMatmulV4RegBase::PrintCVTilingData(const bool debugLevel) const
     }
     PrintMatMulTiling();
 }
-
 }  // namespace optiling
