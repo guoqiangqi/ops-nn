@@ -175,96 +175,81 @@ bool QuantBatchMatmulV4TransposeFusionPass::CheckPackGather(const NodeIo& pack_n
 {
     // 从传入的节点开始，向上查找真正的 pack 节点
     // 在 Pattern3 中，传入的可能是 reshape 节点，需要通过其 shape 输入找到 pack
-    auto current_node = const_cast<Node*>(&pack_node.node);
+    const Node& current_node = pack_node.node;
     AscendString current_type;
-    current_node->GetType(current_type);
+    OP_LOGE_IF(current_node.GetType(current_type) != GRAPH_SUCCESS, false,
+               kPassName.c_str(), "failed to get node type");
 
     // 如果传入的是 reshape 节点，获取其 shape 输入（索引1）来找到 pack
+    const Node* pack_node_ptr = &current_node;
     if (current_type == "Reshape") {
-        auto pack_node_pair = current_node->GetInDataNodesAndPortIndexs(1);  // Reshape的第二个输入是shape
-        current_node = pack_node_pair.first;
-        if (current_node == nullptr) {
-            // 没有找到 pack 节点，说明这不是 Pattern3 的情况（可能是 Pattern2）
-            // Pattern2 的 shape 输入是常量，不需要检查 pack/gather 结构
-            return true;
-        }
-        current_node->GetType(current_type);
+        auto [shape_input_node, shape_input_idx] = current_node.GetInDataNodesAndPortIndexs(1);
+        OP_LOGE_IF(shape_input_node == nullptr, true, kPassName.c_str(),
+                   "reshape shape input is null, skip pack/gather check (Pattern2)");
+        pack_node_ptr = shape_input_node;
+
+        OP_LOGE_IF(pack_node_ptr->GetType(current_type) != GRAPH_SUCCESS, false,
+                   kPassName.c_str(), "failed to get pack node type");
 
         // 如果 shape 输入不是 pack 节点（比如是常量），说明是 Pattern2，不需要进一步检查
-        if (current_type != "Pack") {
-            return true;
-        }
+        OP_LOGE_IF(current_type != "Pack", true, kPassName.c_str(),
+                   "reshape shape input is not Pack, skip pack/gather check (Pattern2)");
     }
 
     // 现在应该是 pack 节点
-    if (current_type != "Pack") {
-        return false;
-    }
+    OP_LOGE_IF(current_type != "Pack", false, kPassName.c_str(),
+               "current node type is %s, expected Pack", current_type.GetString());
 
-    auto gather_node_pair = current_node->GetInDataNodesAndPortIndexs(0);
-    auto gather_node = gather_node_pair.first;
-    if (gather_node == nullptr) {
-        return false;
-    }
+    auto [gather_node, gather_idx] = pack_node_ptr->GetInDataNodesAndPortIndexs(0);
+    OP_LOGE_IF(gather_node == nullptr, false, kPassName.c_str(), "pack input gather node is null");
 
-    auto shape_node_pair = gather_node->GetInDataNodesAndPortIndexs(0);
-    auto shape_node = shape_node_pair.first;
-    if (shape_node == nullptr) {
-        return false;
-    }
+    auto [shape_node, shape_idx] = gather_node->GetInDataNodesAndPortIndexs(0);
+    OP_LOGE_IF(shape_node == nullptr, false, kPassName.c_str(), "gather input shape node is null");
 
     AscendString shape_type;
-    shape_node->GetType(shape_type);
     AscendString gather_type;
-    gather_node->GetType(gather_type);
+    OP_LOGE_IF(shape_node->GetType(shape_type) != GRAPH_SUCCESS, false,
+               kPassName.c_str(), "failed to get shape node type");
+    OP_LOGE_IF(gather_node->GetType(gather_type) != GRAPH_SUCCESS, false,
+               kPassName.c_str(), "failed to get gather node type");
 
-    if (!(shape_type == "Shape" && gather_type == "Gather")) {
-        return false;
-    }
+    OP_LOGE_IF(!(shape_type == "Shape" && gather_type == "Gather"), false,
+               kPassName.c_str(), "shape_type is %s, gather_type is %s, expected Shape and Gather",
+               shape_type.GetString(), gather_type.GetString());
 
     // 获取 gather 的 indices 常量值
-    auto gather_indices_node_pair = gather_node->GetInDataNodesAndPortIndexs(2);  // GatherV2(self, axis, indices)
-    auto gather_indices_node = gather_indices_node_pair.first;
-    if (gather_indices_node == nullptr) {
-        return false;
-    }
+    auto [gather_indices_node, indices_idx] = gather_node->GetInDataNodesAndPortIndexs(2);
+    OP_LOGE_IF(gather_indices_node == nullptr, false, kPassName.c_str(),
+               "gather indices node is null");
 
     // 获取 indices 常量值
     TensorDesc indices_desc;
-    if (gather_indices_node->GetOutputDesc(0, indices_desc) != GRAPH_SUCCESS) {
-        return false;
-    }
+    OP_LOGE_IF(gather_indices_node->GetOutputDesc(0, indices_desc) != GRAPH_SUCCESS, false,
+               kPassName.c_str(), "failed to get gather indices output desc");
 
     // 检查是否是常量
-    if (!indices_desc.IsConstant()) {
-        return false;
-    }
+    OP_LOGE_IF(!indices_desc.IsConstant(), false, kPassName.c_str(),
+               "gather indices is not constant");
 
     // 获取常量数据
     int32_t* indices_data = nullptr;
     size_t data_size = 0;
-    if (gather_indices_node->GetData((uint8_t**)&indices_data, &data_size) != GRAPH_SUCCESS) {
-        return false;
-    }
+    OP_LOGE_IF(gather_indices_node->GetData((uint8_t**)&indices_data, &data_size) != GRAPH_SUCCESS,
+               false, kPassName.c_str(), "failed to get gather indices data");
 
     int32_t gather_dim = indices_data[0];  // 0 或 1
 
     // 获取原始 x2_scale 的形状（从 shape 节点的输入）
-    auto x2_scale_node_pair = shape_node->GetInDataNodesAndPortIndexs(0);
-    auto x2_scale_node = x2_scale_node_pair.first;
-    if (x2_scale_node == nullptr) {
-        return false;
-    }
+    auto [x2_scale_node, x2_scale_idx] = shape_node->GetInDataNodesAndPortIndexs(0);
+    OP_LOGE_IF(x2_scale_node == nullptr, false, kPassName.c_str(), "x2_scale node is null");
 
     TensorDesc x2_scale_desc;
-    if (x2_scale_node->GetOutputDesc(0, x2_scale_desc) != GRAPH_SUCCESS) {
-        return false;
-    }
+    OP_LOGE_IF(x2_scale_node->GetOutputDesc(0, x2_scale_desc) != GRAPH_SUCCESS, false,
+               kPassName.c_str(), "failed to get x2_scale output desc");
 
     Shape x2_scale_shape = x2_scale_desc.GetShape();
-    if (x2_scale_shape.GetDimNum() != 2) {
-        return false;
-    }
+    OP_LOGE_IF(x2_scale_shape.GetDimNum() != 2, false, kPassName.c_str(),
+               "x2_scale shape dim num is %zu, expected 2", x2_scale_shape.GetDimNum());
 
     int64_t dim0 = x2_scale_shape.GetDim(0);
     int64_t dim1 = x2_scale_shape.GetDim(1);
@@ -272,13 +257,14 @@ bool QuantBatchMatmulV4TransposeFusionPass::CheckPackGather(const NodeIo& pack_n
     // 验证：gather_dim 应该提取非 1 的维度
     // 如果 gather_dim=0，应该是 (n, 1) 形状，即 dim1==1
     // 如果 gather_dim=1，应该是 (1, n) 形状，即 dim0==1
-    if (gather_dim == 0) {
-        return dim1 == 1 && dim0 > 1;  // (n, 1) -> 提取 dim0
-    } else if (gather_dim == 1) {
-        return dim0 == 1 && dim1 > 1;  // (1, n) -> 提取 dim1
-    }
+    OP_LOGE_IF(gather_dim == 0 && !(dim1 == 1 && dim0 > 1), false, kPassName.c_str(),
+               "gather_dim=0 but shape is [%ld, %ld], expected [n, 1]", dim0, dim1);
+    OP_LOGE_IF(gather_dim == 1 && !(dim0 == 1 && dim1 > 1), false, kPassName.c_str(),
+               "gather_dim=1 but shape is [%ld, %ld], expected [1, n]", dim0, dim1);
+    OP_LOGE_IF(gather_dim != 0 && gather_dim != 1, false, kPassName.c_str(),
+               "gather_dim is %d, expected 0 or 1", gather_dim);
 
-    return false;
+    return true;
 }
 
 static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs)
