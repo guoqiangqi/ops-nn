@@ -38,6 +38,10 @@ public:
 
         ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
 
+#if (__NPU_ARCH__ == 3510)
+        oriOverflowMode_ = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+#endif
+
         xGm_.SetGlobalBuffer((__gm__ T_X*)x);
         gammaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)gamma);
         betaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)beta);
@@ -187,7 +191,12 @@ private:
             static_cast<uint8_t>(right), // rightPadding
             static_cast<T_X>(0.0)        // paddingValue
         };
-        // DataCopyImpl<T_X>(xLocal, xGm_[offset], 1, count, 0, 0, padParams);
+        DataCopyExtParams copyParams;
+        copyParams.blockCount = 1;
+        copyParams.blockLen = count * sizeof(T_X);
+        copyParams.srcStride = 0;
+        copyParams.dstStride = 0;
+        DataCopyPad(xLocal, xGm_[offset], copyParams, padParams);
         inQueueX_.EnQue(xLocal);
     }
 
@@ -701,7 +710,14 @@ private:
     __aicore__ inline void CopyOutRstd(uint32_t rstdOffset, uint32_t calRowNum)
     {
         LocalTensor<float> rstdLocal = outQueueRstd_.DeQue<float>();
-        // DataCopyImpl<float>(rstdGm_[rstdOffset], rstdLocal, 1, calRowNum, 0, 0);
+        if (tilingData_->hasOutputRstd) {
+            DataCopyExtParams copyOutParamsRstd;
+            copyOutParamsRstd.blockCount = 1;
+            copyOutParamsRstd.blockLen = calRowNum * sizeof(float);
+            copyOutParamsRstd.srcStride = 0;
+            copyOutParamsRstd.dstStride = 0;
+            DataCopyPad(rstdGm_[rstdOffset], rstdLocal, copyOutParamsRstd);
+        }
         outQueueRstd_.FreeTensor(rstdLocal);
     }
 
