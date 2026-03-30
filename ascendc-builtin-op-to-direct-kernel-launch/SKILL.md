@@ -1,22 +1,22 @@
 ---
-name: ascendc-host-to-torch-library
+name: ascendc-builtin-op-to-direct-kernel-launch
 description: |
-  将 Ascend C 算子从 Host/Device 分离模式迁移到 torch.library 直调模式（<<<>>>语法）。
+  将 Ascend C 算子从 Host/Device 分离模式迁移到 kernel直调模式（<<<>>>语法）。
   
-  触发场景：用户提到"迁移算子"、"Host/Device分离改直调"、"aclnn转torch.library"、"<<<>>>直调"、"GE-free改造"、"算子迁移到csrc"等。
+  触发场景：用户提到"迁移算子"、"Host/Device分离改直调"、"aclnn转kernel直调"、"<<<>>>直调"、"GE-free改造"、"算子迁移到csrc"等。
   
-  当用户需要将 ops-nn 仓库中的 Host/Device 分离算子迁移到统一的 torch.library 框架时使用此 skill。
+  当用户需要将 ops-nn 仓库中的 Host/Device 分离算子迁移到统一的 kernel直调 框架时使用此 skill。
 ---
 
-# Ascend C 算子从 Host/Device 分离迁移到 torch.library 指南
+# Ascend C 算子从 Host/Device 分离迁移到 kernel直调 指南
 
 ## 1. 概述
 
-本指南介绍将 Ascend C 算子从传统 **Host/Device 分离模式** 迁移到 **torch.library 直调模式** 的方法。
+本指南介绍将 Ascend C 算子从传统 **Host/Device 分离模式** 迁移到 **kernel直调模式** 的方法。
 
 ### 1.1 迁移前后对比
 
-| 维度 | 分离模式（原始） | torch.library 框架（迁移后） |
+| 维度 | 分离模式（原始） | kernel直调 框架（迁移后） |
 |------|------------------|------------------------------|
 | 代码组织 | `op_host/` + `op_kernel/` 分离 | 单一 `csrc/{算子名}/{soc}/` 目录 |
 | 注册机制 | aclnn API + REGISTER_OP | `TORCH_LIBRARY_FRAGMENT` + `TORCH_LIBRARY_IMPL` |
@@ -39,7 +39,7 @@ ops-nn/category/op_name/
 └── op_graph/                   # 算子原型（可选）
 ```
 
-**torch.library 框架：**
+**kernel直调框架：**
 ```
 csrc/op_name/ascend910b/
 ├── CMakeLists.txt              # 仅一行：add_sources("--npu-arch=dav-2201")
