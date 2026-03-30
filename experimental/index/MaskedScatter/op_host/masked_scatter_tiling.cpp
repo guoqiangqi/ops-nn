@@ -4,7 +4,8 @@
  * Tiling 策略：
  *   - 将 x/mask 的总元素数均分到各核心
  *   - 每个核心内按 tileSize 分块处理
- *   - tilingkey 固定为 0，适配泛化输入场景
+ *   - tilingkey=0: updates 为标量（元素数为1），直接读取
+ *   - tilingkey=1: updates 为张量，按 mask 中 True 的顺序依次读取
  */
 
 #include "log/log.h"
