@@ -33,6 +33,34 @@ MaskedScatter 算子实现路径为：
 - **支持的数据格式**：ND（任意维度格式）
 - **支持的张量维度**：1-8 维
 
+#### TBE 实现使用的 API
+
+MaskedScatter 算子 TBE 实现中主要使用以下 API：
+
+| API 名称 | 功能说明 | 使用场景 |
+|----------|----------|----------|
+| `tvm.compute` | 定义计算逻辑 | 定义 mask 判断和元素赋值的核心计算 |
+| `tvm.if_then_else` | 条件判断 | 判断 mask 是否为 True，决定使用 updates 还是 x |
+| `tvm.reduce_axis` | 定义归约轴 | 计算 mask 中 True 的累计数量，用于 updates 索引 |
+| `tvm.sum` | 累加计算 | 统计 mask 中 True 的个数，确定 updates 读取位置 |
+| `tbe.dsl.broadcast` | 广播操作 | 处理输入数据的 shape 对齐（本算子不涉及广播） |
+| `tbe.dsl.vadd` | 向量加法 | 用于索引计算的辅助操作 |
+| `tbe.common.utils.get_shape_size` | 获取 shape 大小 | 计算输入张量的元素总数 |
+| `tbe.common.utils.check_input_type` | 输入类型检查 | 验证输入数据类型是否符合要求 |
+| `tbe.common.utils.check_shape_rule` | shape 规则检查 | 验证 x 与 mask shape 是否一致 |
+
+**核心计算逻辑**：
+```python
+# 伪代码表示 TBE 实现的核心逻辑
+for i in range(total_elements):
+    # 使用 tvm.if_then_else 进行条件判断
+    y[i] = tvm.if_then_else(
+        mask[i] == True,           # 条件：mask 为 True
+        updates[cumsum(mask, i)],  # True：从 updates 取元素（按累计True数索引）
+        x[i]                        # False：保持原 x 值
+    )
+```
+
 #### 算子语义约束
 
 - 输入 x 与 mask 的 shape 必须完全一致，不支持广播操作
@@ -61,7 +89,9 @@ flowchart TD
     O --> P[从输入队列取数据]
     P --> Q[分配输出 UB 内存]
     Q --> R[数据类型处理]
-    R --> S[掩码匹配与赋值计算]
+    R --> S[掩码匹配与赋值计算
+    <br>tvm.if_then_else
+    <br>tvm.sum]
     S --> T[结果压入输出队列]
     T --> U[释放输入 UB 内存]
     U --> V[CopyOut 阶段]
@@ -158,6 +188,23 @@ flowchart TD
 
 进行 Init 和 Process 两个阶段，其中 Process 包括数据搬入（CopyIn）、计算（Compute）、搬出（CopyOut）三个阶段。
 
+**Ascend C 实现使用的 API**：
+
+| API 类别 | API 名称 | 功能说明 | 使用场景 |
+|----------|----------|----------|----------|
+| **内存管理** | `AllocTensor` | 分配 UB 片上内存 | CopyIn/Compute 阶段分配输入/输出缓冲区 |
+| | `FreeTensor` | 释放 UB 内存 | Compute/CopyOut 阶段释放已使用的缓冲区 |
+| **数据搬运** | `DataCopy` | GM 与 UB 之间数据搬运 | CopyIn 阶段 GM→UB，CopyOut 阶段 UB→GM |
+| | `DataCopyPad` | 带填充的数据搬运 | 处理非对齐数据，保证 32 字节对齐 |
+| **流水队列** | `EnQue` | 数据入队 | CopyIn 后将数据压入输入队列，Compute 后将结果压入输出队列 |
+| | `DeQue` | 数据出队 | Compute 前从输入队列取数据，CopyOut 前从输出队列取结果 |
+| **队列初始化** | `pipe.InitBuffer` | 初始化流水队列 | Init 阶段配置输入/输出队列的 Buffer 数量和大小 |
+| **张量操作** | `GetValue` | 获取张量元素值 | Compute 阶段读取 x、mask、updates 的元素 |
+| | `SetValue` | 设置张量元素值 | Compute 阶段写入 y 的元素 |
+| | `SetGlobalBuffer` | 设置全局内存缓冲区 | Init 阶段绑定 GM 地址到 GlobalTensor |
+| **并行控制** | `GetBlockIdx` | 获取当前核心编号 | Init 阶段获取多核并行参数 |
+| | `GetBlockNum` | 获取总核心数 | Init 阶段计算任务均分 |
+
 **Init 阶段**：
 1. 获取多核并行参数：blockIdx、blockNum
 2. 计算 Tiling 分块参数：coreDataNum、tileNum、tailDataNum
@@ -182,9 +229,18 @@ flowchart TD
     A[for i in range tileNum] --> B{i &lt; tileNum}
     B -->|否| C[循环结束]
     B -->|是| D[设置 processDataNum]
-    D --> E[CopyIn 阶段]
-    E --> F[Compute 阶段]
-    F --> G[CopyOut 阶段]
+    D --> E[CopyIn 阶段
+    <br>DataCopyPad
+    <br>EnQue]
+    E --> F[Compute 阶段
+    <br>DeQue
+    <br>GetValue/SetValue
+    <br>EnQue
+    <br>FreeTensor]
+    F --> G[CopyOut 阶段
+    <br>DeQue
+    <br>DataCopy
+    <br>FreeTensor]
     G --> H[循环继续]
     H --> A
 ```
