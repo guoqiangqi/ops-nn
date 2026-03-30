@@ -993,8 +993,6 @@ bool Conv3DDWV2BasicBlockTilingArch35::TranslateTunerTiling(tuningtiling::Tuning
     dwt.isSplitKernelHW = tunerTiling->isSplitKernelHW;
     dwt.singleCoreBatch = tunerTiling->singleCoreBatch;
     dwt.singleCoreCin = tunerTiling->singleCoreCin;
-    // params
-    tilingData_.params.totalL1Size = tunerTiling->totalL1Size;
     // basic block tiling
     tilingData_.basicBlockTiling.singleCoreBatchDout = tunerTiling->singleCoreBatchDout;
     tilingData_.basicBlockTiling.streamkType = tunerTiling->streamkType;
