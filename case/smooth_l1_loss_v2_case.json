@@ -1,0 +1,470 @@
+[
+  {
+    "case_name": "float16_none",
+    "op_name": "SmoothL1Loss",
+    "case_path": "",
+    "expect_func": "/root/zwj/case/expect.py:smooth_l1_loss_v2_expect",
+    "input_desc": [
+      {
+        "name": "predict",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [128, 64],
+        "data_path": "",
+        "value_range": [-2, 2]
+      },
+      {
+        "name": "label",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [128, 64],
+        "data_path": "",
+        "value_range": [-2, 2]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "loss",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [128, 64],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [0.001, 0.001, 0.1]
+      }
+    ],
+    "attr_desc": [
+      {
+        "name": "reduction",
+        "param_type": "optional",
+        "type": "int",
+        "value": 0
+      },
+      {
+        "name": "beta",
+        "param_type": "optional",
+        "type": "float",
+        "value": 1.0
+      }
+    ]
+  },
+  {
+    "case_name": "float16_sum",
+    "op_name": "SmoothL1Loss",
+    "case_path": "",
+    "expect_func": "/root/zwj/case/expect.py:smooth_l1_loss_v2_expect",
+    "input_desc": [
+      {
+        "name": "predict",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [128, 32],
+        "data_path": "",
+        "value_range": [-2, 2]
+      },
+      {
+        "name": "label",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [128, 32],
+        "data_path": "",
+        "value_range": [-2, 2]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "loss",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [1],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [0.001, 0.001, 0.1]
+      }
+    ],
+    "attr_desc": [
+      {
+        "name": "reduction",
+        "param_type": "optional",
+        "type": "int",
+        "value": 2
+      },
+      {
+        "name": "beta",
+        "param_type": "optional",
+        "type": "float",
+        "value": 1.0
+      }
+    ]
+  },
+  {
+    "case_name": "float16_mean",
+    "op_name": "SmoothL1Loss",
+    "case_path": "",
+    "expect_func": "/root/zwj/case/expect.py:smooth_l1_loss_v2_expect",
+    "input_desc": [
+      {
+        "name": "predict",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [64, 64],
+        "data_path": "",
+        "value_range": [-2, 2]
+      },
+      {
+        "name": "label",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [64, 64],
+        "data_path": "",
+        "value_range": [-2, 2]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "loss",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [1],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [0.001, 0.001, 0.1]
+      }
+    ],
+    "attr_desc": [
+      {
+        "name": "reduction",
+        "param_type": "optional",
+        "type": "int",
+        "value": 1
+      },
+      {
+        "name": "beta",
+        "param_type": "optional",
+        "type": "float",
+        "value": 1.0
+      }
+    ]
+  },
+  {
+    "case_name": "float32_none",
+    "op_name": "SmoothL1Loss",
+    "case_path": "",
+    "expect_func": "/root/zwj/case/expect.py:smooth_l1_loss_v2_expect",
+    "input_desc": [
+      {
+        "name": "predict",
+        "format": "ND",
+        "data_type": "float",
+        "param_type": "required",
+        "shape": [128, 64],
+        "data_path": "",
+        "value_range": [-2, 2]
+      },
+      {
+        "name": "label",
+        "format": "ND",
+        "data_type": "float",
+        "param_type": "required",
+        "shape": [128, 64],
+        "data_path": "",
+        "value_range": [-2, 2]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "loss",
+        "format": "ND",
+        "data_type": "float",
+        "param_type": "required",
+        "shape": [128, 64],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [0.0001, 0.0001, 0.1]
+      }
+    ],
+    "attr_desc": [
+      {
+        "name": "reduction",
+        "param_type": "optional",
+        "type": "int",
+        "value": 0
+      },
+      {
+        "name": "beta",
+        "param_type": "optional",
+        "type": "float",
+        "value": 1.0
+      }
+    ]
+  },
+  {
+    "case_name": "float32_sum",
+    "op_name": "SmoothL1Loss",
+    "case_path": "",
+    "expect_func": "/root/zwj/case/expect.py:smooth_l1_loss_v2_expect",
+    "input_desc": [
+      {
+        "name": "predict",
+        "format": "ND",
+        "data_type": "float",
+        "param_type": "required",
+        "shape": [128, 32],
+        "data_path": "",
+        "value_range": [-2, 2]
+      },
+      {
+        "name": "label",
+        "format": "ND",
+        "data_type": "float",
+        "param_type": "required",
+        "shape": [128, 32],
+        "data_path": "",
+        "value_range": [-2, 2]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "loss",
+        "format": "ND",
+        "data_type": "float",
+        "param_type": "required",
+        "shape": [1],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [0.0001, 0.0001, 0.1]
+      }
+    ],
+    "attr_desc": [
+      {
+        "name": "reduction",
+        "param_type": "optional",
+        "type": "int",
+        "value": 2
+      },
+      {
+        "name": "beta",
+        "param_type": "optional",
+        "type": "float",
+        "value": 1.0
+      }
+    ]
+  },
+  {
+    "case_name": "float32_mean",
+    "op_name": "SmoothL1Loss",
+    "case_path": "",
+    "expect_func": "/root/zwj/case/expect.py:smooth_l1_loss_v2_expect",
+    "input_desc": [
+      {
+        "name": "predict",
+        "format": "ND",
+        "data_type": "float",
+        "param_type": "required",
+        "shape": [64, 64],
+        "data_path": "",
+        "value_range": [-2, 2]
+      },
+      {
+        "name": "label",
+        "format": "ND",
+        "data_type": "float",
+        "param_type": "required",
+        "shape": [64, 64],
+        "data_path": "",
+        "value_range": [-2, 2]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "loss",
+        "format": "ND",
+        "data_type": "float",
+        "param_type": "required",
+        "shape": [1],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [0.0001, 0.0001, 0.1]
+      }
+    ],
+    "attr_desc": [
+      {
+        "name": "reduction",
+        "param_type": "optional",
+        "type": "int",
+        "value": 1
+      },
+      {
+        "name": "beta",
+        "param_type": "optional",
+        "type": "float",
+        "value": 1.0
+      }
+    ]
+  },
+  {
+    "case_name": "bfloat16_none",
+    "op_name": "SmoothL1Loss",
+    "case_path": "",
+    "expect_func": "/root/zwj/case/expect.py:smooth_l1_loss_v2_expect",
+    "input_desc": [
+      {
+        "name": "predict",
+        "format": "ND",
+        "data_type": "float",
+        "param_type": "required",
+        "shape": [128, 64],
+        "data_path": "",
+        "value_range": [-2, 2]
+      },
+      {
+        "name": "label",
+        "format": "ND",
+        "data_type": "float",
+        "param_type": "required",
+        "shape": [128, 64],
+        "data_path": "",
+        "value_range": [-2, 2]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "loss",
+        "format": "ND",
+        "data_type": "float",
+        "param_type": "required",
+        "shape": [128, 64],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [0.0001, 0.0001, 0.1]
+      }
+    ],
+    "attr_desc": [
+      {
+        "name": "reduction",
+        "param_type": "optional",
+        "type": "int",
+        "value": 0
+      },
+      {
+        "name": "beta",
+        "param_type": "optional",
+        "type": "float",
+        "value": 1.0
+      }
+    ]
+  },
+  {
+    "case_name": "bfloat16_sum",
+    "op_name": "SmoothL1Loss",
+    "case_path": "",
+    "expect_func": "/root/zwj/case/expect.py:smooth_l1_loss_v2_expect",
+    "input_desc": [
+      {
+        "name": "predict",
+        "format": "ND",
+        "data_type": "float",
+        "param_type": "required",
+        "shape": [128, 32],
+        "data_path": "",
+        "value_range": [-2, 2]
+      },
+      {
+        "name": "label",
+        "format": "ND",
+        "data_type": "float",
+        "param_type": "required",
+        "shape": [128, 32],
+        "data_path": "",
+        "value_range": [-2, 2]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "loss",
+        "format": "ND",
+        "data_type": "float",
+        "param_type": "required",
+        "shape": [1],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [0.0001, 0.0001, 0.1]
+      }
+    ],
+    "attr_desc": [
+      {
+        "name": "reduction",
+        "param_type": "optional",
+        "type": "int",
+        "value": 2
+      },
+      {
+        "name": "beta",
+        "param_type": "optional",
+        "type": "float",
+        "value": 1.0
+      }
+    ]
+  },
+  {
+    "case_name": "bfloat16_mean",
+    "op_name": "SmoothL1Loss",
+    "case_path": "",
+    "expect_func": "/root/zwj/case/expect.py:smooth_l1_loss_v2_expect",
+    "input_desc": [
+      {
+        "name": "predict",
+        "format": "ND",
+        "data_type": "float",
+        "param_type": "required",
+        "shape": [64, 64],
+        "data_path": "",
+        "value_range": [-2, 2]
+      },
+      {
+        "name": "label",
+        "format": "ND",
+        "data_type": "float",
+        "param_type": "required",
+        "shape": [64, 64],
+        "data_path": "",
+        "value_range": [-2, 2]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "loss",
+        "format": "ND",
+        "data_type": "float",
+        "param_type": "required",
+        "shape": [1],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [0.0001, 0.0001, 0.1]
+      }
+    ],
+    "attr_desc": [
+      {
+        "name": "reduction",
+        "param_type": "optional",
+        "type": "int",
+        "value": 1
+      },
+      {
+        "name": "beta",
+        "param_type": "optional",
+        "type": "float",
+        "value": 1.0
+      }
+    ]
+  }
+]

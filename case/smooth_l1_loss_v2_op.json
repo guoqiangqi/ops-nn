@@ -1,0 +1,65 @@
+[
+  {
+    "op": "SmoothL1Loss",
+    "input_desc": [
+      {
+        "name": "predict",
+        "param_type": "required",
+        "format": [
+          "ND",
+          "ND",
+          "ND"
+        ],
+        "type": [
+          "float16",
+          "float",
+          "bfloat16"
+        ]
+      },
+      {
+        "name": "label",
+        "param_type": "required",
+        "format": [
+          "ND",
+          "ND",
+          "ND"
+        ],
+        "type": [
+          "float16",
+          "float",
+          "bfloat16"
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "loss",
+        "param_type": "required",
+        "format": [
+          "ND",
+          "ND",
+          "ND"
+        ],
+        "type": [
+          "float16",
+          "float",
+          "bfloat16"
+        ]
+      }
+    ],
+    "attr": [
+      {
+        "name": "reduction",
+        "param_type": "optional",
+        "type": "int",
+        "default_value": 1
+      },
+      {
+        "name": "beta",
+        "param_type": "optional",
+        "type": "float",
+        "default_value": 1.0
+      }
+    ]
+  }
+]
