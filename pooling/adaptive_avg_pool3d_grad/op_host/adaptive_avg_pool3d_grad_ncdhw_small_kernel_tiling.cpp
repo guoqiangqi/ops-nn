@@ -1,15 +1,15 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
- * \file adaptive_avg_pool3d_grad_ncdhw_small_kernel_tiling.cpp
+ * \file adaptive_avg_pool3d_grad_tiling.cpp
  * \brief
  *
  */
@@ -23,11 +23,11 @@ using namespace AdaptiveAvgPool3dGradOp;
 
 constexpr uint64_t TRANS_ADDR_LEN = 16;
 constexpr uint64_t BUFFER_NUM = 1;
-constexpr int64_t KERNEL_SIZE_MAX = 256;
-constexpr int64_t HIGH_THRESHOLD = 128;
-constexpr int64_t WINSIZE_THRESHOLD = 16;
-constexpr int64_t INPUTW_FLOAT_THRESHOLD = 8;
-constexpr int64_t INPUTW_BFLOAT_THRESHOLD = 16;
+constexpr uint64_t KERNEL_SIZE_MAX = 256;
+constexpr uint64_t HIGH_THRESHOLD = 128;
+constexpr uint64_t WINSIZE_THRESHOLD = 16;
+constexpr uint64_t INPUTW_FLOAT_THRESHOLD = 8;
+constexpr uint64_t INPUTW_BFLOAT_THRESHOLD = 16;
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::InitializationVars()
 {
@@ -140,7 +140,7 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
     splitData.dOutputInner = 1;
     splitData.hOutputInner = 1;
     splitData.wOutputInner = 1;
-    std::cout<<"进入到小kernel模板"<<std::endl;
+
     DoBufferCalculate();
     return splitData.totalBufferSize <= baseData.availableUb;
 }
@@ -368,5 +368,5 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingSmallKernel::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool3dGrad, AdaptiveAvgPool3dGradTilingSmallKernel, 20);
+REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool3dGrad, AdaptiveAvgPool3dGradTilingSmallKernel, 10);
 } // namespace optiling
