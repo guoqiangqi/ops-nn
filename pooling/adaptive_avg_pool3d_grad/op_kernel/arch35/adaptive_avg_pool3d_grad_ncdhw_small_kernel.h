@@ -21,6 +21,7 @@
 #include "../inc/platform.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "adaptive_avg_pool3d_grad_struct.h"
+#include "adaptive_avg_pool3d_grad_ncdhw_big_kernel.h"
 
 namespace AdaptiveAvgPool3dGradOp
 {
