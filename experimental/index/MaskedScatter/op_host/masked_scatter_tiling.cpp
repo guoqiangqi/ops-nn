@@ -110,7 +110,12 @@ static ge::graphStatus MaskedScatterTilingFunc(gert::TilingContext* context)
     uint32_t tailDataNum = coreDataNum % tileSize;
     if (tailDataNum == 0 && tileNum > 0) tailDataNum = tileSize;
 
-    // ---------- 10. 写入 Tiling 参数 ----------
+    // ---------- 10. 计算 tilingkey ----------
+    // tilingkey=0: updates 为标量（元素数为1），直接读取
+    // tilingkey=1: updates 为张量，按 mask 中 True 的顺序依次读取
+    uint32_t tilingKey = (updatesElements == 1) ? TILING_KEY_SCALAR : TILING_KEY_TENSOR;
+
+    // ---------- 11. 写入 Tiling 参数 ----------
     tiling->totalElements   = totalElements;
     tiling->updatesElements = updatesElements;
     tiling->coreDataNum     = coreDataNum;
@@ -118,13 +123,15 @@ static ge::graphStatus MaskedScatterTilingFunc(gert::TilingContext* context)
     tiling->tileSize        = tileSize;
     tiling->tailDataNum     = tailDataNum;
     tiling->coreNum         = usedCoreNum;
+    tiling->tilingKey       = tilingKey;
 
-    // ---------- 11. workspace / blockDim ----------
+    // ---------- 12. workspace / blockDim ----------
     OP_CHECK_IF(
         GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetWorkspaceSize error"),
         return ge::GRAPH_FAILED);
     context->SetBlockDim(usedCoreNum);
+    context->SetTilingKey(tilingKey);
 
     return ge::GRAPH_SUCCESS;
 }

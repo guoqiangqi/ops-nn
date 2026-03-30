@@ -1,6 +1,6 @@
 /**
  * MaskedScatter 算子 Tiling 数据结构
- * 
+ *
  * 功能：根据布尔掩码张量 mask，将 updates 张量的元素按顺序散布到输入张量 x 中
  */
 
@@ -17,6 +17,7 @@ struct MaskedScatterTilingData {
     uint32_t tileSize;           // Tile 大小
     uint32_t tailDataNum;        // 尾块数据量
     uint32_t coreNum;            // 核心数量
+    uint32_t tilingKey;          // tilingkey: 0=updates为标量, 1=updates为张量
 };
 
 #endif // MASKED_SCATTER_TILING_DATA_H

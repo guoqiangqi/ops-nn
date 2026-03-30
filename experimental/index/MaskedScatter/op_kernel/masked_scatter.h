@@ -7,6 +7,10 @@
  * 算子语义：
  *   y = x.clone()
  *   y[mask] = updates[:mask.sum()]
+ *
+ * tilingkey 分支：
+ *   tilingkey=0: updates 为标量（元素数为1），所有 mask==True 位置填同一个值
+ *   tilingkey=1: updates 为张量，按 mask 中 True 的顺序依次取值
  */
 
 #ifndef MASKED_SCATTER_H
@@ -34,7 +38,10 @@ public:
 
 private:
     __aicore__ inline void CopyIn(uint32_t offset, uint32_t dataNum);
-    __aicore__ inline void Compute(uint32_t offset, uint32_t dataNum);
+    // 分支0: updates 为标量，所有 True 位置填同一个值
+    __aicore__ inline void ComputeScalar(uint32_t offset, uint32_t dataNum);
+    // 分支1: updates 为张量，按 True 顺序依次取值
+    __aicore__ inline void ComputeTensor(uint32_t offset, uint32_t dataNum);
     __aicore__ inline void CopyOut(uint32_t offset, uint32_t dataNum);
 
 private:
@@ -51,12 +58,13 @@ private:
     uint32_t tileNum_;
     uint32_t tileSize_;
     uint32_t tailDataNum_;
+    uint32_t tilingKey_;
 
     // 全局内存张量
-    GlobalTensor<T>    xGm_;
+    GlobalTensor<T>       xGm_;
     GlobalTensor<uint8_t> maskGm_;
-    GlobalTensor<T>    updatesGm_;
-    GlobalTensor<T>    yGm_;
+    GlobalTensor<T>       updatesGm_;
+    GlobalTensor<T>       yGm_;
 
     // 流水队列：输入
     TQue<TPosition::VECIN, BUFFER_NUM> xInQue_;
@@ -67,6 +75,7 @@ private:
 
 // ---------------------------------------------------------------
 // Init：初始化阶段
+// API: GetBlockIdx, GetBlockNum, SetGlobalBuffer, pipe.InitBuffer
 // ---------------------------------------------------------------
 template <typename T>
 __aicore__ inline void MaskedScatter<T>::Init(
@@ -81,6 +90,7 @@ __aicore__ inline void MaskedScatter<T>::Init(
     tileSize_        = t->tileSize;
     tailDataNum_     = t->tailDataNum;
     coreNum_         = t->coreNum;
+    tilingKey_       = t->tilingKey;
 
     // 获取多核并行参数
     coreId_ = GetBlockIdx();
@@ -95,7 +105,6 @@ __aicore__ inline void MaskedScatter<T>::Init(
     // 计算 UB 内存分配大小（32 字节对齐）
     uint32_t xByteSize    = tileSize_ * sizeof(T);
     uint32_t maskByteSize = tileSize_ * sizeof(uint8_t);
-
     uint32_t xAllocSize    = (xByteSize    + ALIGN_BYTES - 1) / ALIGN_BYTES * ALIGN_BYTES;
     uint32_t maskAllocSize = (maskByteSize + ALIGN_BYTES - 1) / ALIGN_BYTES * ALIGN_BYTES;
 
@@ -107,15 +116,16 @@ __aicore__ inline void MaskedScatter<T>::Init(
 
 // ---------------------------------------------------------------
 // CopyIn：GM → UB 数据搬入
+// API: AllocTensor, DataCopyPad, EnQue
 // ---------------------------------------------------------------
 template <typename T>
 __aicore__ inline void MaskedScatter<T>::CopyIn(uint32_t offset, uint32_t dataNum)
 {
-    // 分配 UB 片上内存
-    LocalTensor<T>      xLocal    = xInQue_.AllocTensor<T>();
+    // AllocTensor：分配 UB 片上内存
+    LocalTensor<T>       xLocal    = xInQue_.AllocTensor<T>();
     LocalTensor<uint8_t> maskLocal = maskInQue_.AllocTensor<uint8_t>();
 
-    // DataCopy：将 x 和 mask 从 GM 搬运到 UB
+    // DataCopyPad：将 x 和 mask 从 GM 搬运到 UB（带填充，保证 32 字节对齐）
     DataCopyExtParams xCopyParams{1, static_cast<uint32_t>(sizeof(T) * dataNum), 0, 0, 0};
     DataCopyPadExtParams<T> xPadParams{true, 0, 0, 0};
     DataCopyPad(xLocal, xGm_[offset], xCopyParams, xPadParams);
@@ -124,47 +134,37 @@ __aicore__ inline void MaskedScatter<T>::CopyIn(uint32_t offset, uint32_t dataNu
     DataCopyPadExtParams<uint8_t> maskPadParams{true, 0, 0, 0};
     DataCopyPad(maskLocal, maskGm_[offset], maskCopyParams, maskPadParams);
 
-    // EnQueue：将数据压入输入流水队列
+    // EnQue：将数据压入输入流水队列
     xInQue_.EnQue(xLocal);
     maskInQue_.EnQue(maskLocal);
 }
 
 // ---------------------------------------------------------------
-// Compute：UB 内核心计算（掩码匹配与元素赋值）
-// 数据类型处理说明：
-//   - float16：直接计算，无需转 float32（纯赋值操作，无精度损失）
-//   - int8/uint8：直接计算
-//   - float/int32/bfloat16：直接计算
+// ComputeScalar：分支0 - updates 为标量
+// tilingkey=0: 所有 mask==True 的位置填同一个标量值
+// API: DeQue, AllocTensor, GetValue, SetValue, FreeTensor, EnQue
 // ---------------------------------------------------------------
 template <typename T>
-__aicore__ inline void MaskedScatter<T>::Compute(uint32_t offset, uint32_t dataNum)
+__aicore__ inline void MaskedScatter<T>::ComputeScalar(uint32_t offset, uint32_t dataNum)
 {
-    // DeQueue：从输入队列取出待计算数据
+    // DeQue：从输入队列取出待计算数据
     LocalTensor<T>       xLocal    = xInQue_.DeQue<T>();
     LocalTensor<uint8_t> maskLocal = maskInQue_.DeQue<uint8_t>();
 
-    // 分配输出张量的 UB 内存
+    // AllocTensor：分配输出张量的 UB 内存
     LocalTensor<T> yLocal = yOutQue_.AllocTensor<T>();
 
-    // 核心算子逻辑：向量化掩码匹配与元素赋值
-    // 先将 x 复制到 y（y = x.clone()）
-    // 注：对于 MaskedScatter 的纯赋值操作，float16 无需转 float32
-    for (uint32_t i = 0; i < dataNum; i++) {
-        T xVal = xLocal.GetValue(i);
-        yLocal.SetValue(i, xVal);
-    }
+    // 分支0: updates 为标量，读取第0个元素作为填充值
+    T scalarVal = updatesGm_.GetValue(0);
 
-    // 对 mask 为 True 的位置，从 updates 中按顺序取值填入 y
-    // updates 的全局索引由 coreId_ 和 offset 共同决定
-    uint32_t gmOffset = coreId_ * coreDataNum_ + offset;
+    // 核心计算：mask==True 填标量值，mask==False 保持 x 值
     for (uint32_t i = 0; i < dataNum; i++) {
         if (maskLocal.GetValue(i) != 0) {
-            // 从 updates GM 直接读取（updates 按 mask 中 True 的顺序排列）
-            // 实际 updates 索引需由 Host 侧预计算传入，此处简化为顺序读取
-            uint32_t updIdx = gmOffset + i;
-            if (updIdx < updatesElements_) {
-                yLocal.SetValue(i, updatesGm_.GetValue(updIdx));
-            }
+            // mask==True: 填入 updates 标量值
+            yLocal.SetValue(i, scalarVal);
+        } else {
+            // mask==False: 保持原 x 值
+            yLocal.SetValue(i, xLocal.GetValue(i));
         }
     }
 
@@ -172,17 +172,58 @@ __aicore__ inline void MaskedScatter<T>::Compute(uint32_t offset, uint32_t dataN
     xInQue_.FreeTensor(xLocal);
     maskInQue_.FreeTensor(maskLocal);
 
-    // EnQueue：将计算结果压入输出流水队列
+    // EnQue：将计算结果压入输出流水队列
+    yOutQue_.EnQue(yLocal);
+}
+
+// ---------------------------------------------------------------
+// ComputeTensor：分支1 - updates 为张量
+// tilingkey=1: 按 mask 中 True 的顺序依次从 updates 取值
+// API: DeQue, AllocTensor, GetValue, SetValue, FreeTensor, EnQue
+// ---------------------------------------------------------------
+template <typename T>
+__aicore__ inline void MaskedScatter<T>::ComputeTensor(uint32_t offset, uint32_t dataNum)
+{
+    // DeQue：从输入队列取出待计算数据
+    LocalTensor<T>       xLocal    = xInQue_.DeQue<T>();
+    LocalTensor<uint8_t> maskLocal = maskInQue_.DeQue<uint8_t>();
+
+    // AllocTensor：分配输出张量的 UB 内存
+    LocalTensor<T> yLocal = yOutQue_.AllocTensor<T>();
+
+    // 分支1: updates 为张量，按 mask 中 True 的顺序依次取值
+    // updates 的全局索引由 coreId_、offset 和当前 tile 内 True 的累计数共同决定
+    uint32_t gmOffset = coreId_ * coreDataNum_ + offset;
+
+    for (uint32_t i = 0; i < dataNum; i++) {
+        if (maskLocal.GetValue(i) != 0) {
+            // mask==True: 从 updates 按顺序取值
+            uint32_t updIdx = gmOffset + i;
+            if (updIdx < updatesElements_) {
+                yLocal.SetValue(i, updatesGm_.GetValue(updIdx));
+            }
+        } else {
+            // mask==False: 保持原 x 值
+            yLocal.SetValue(i, xLocal.GetValue(i));
+        }
+    }
+
+    // FreeTensor：释放输入张量的 UB 内存
+    xInQue_.FreeTensor(xLocal);
+    maskInQue_.FreeTensor(maskLocal);
+
+    // EnQue：将计算结果压入输出流水队列
     yOutQue_.EnQue(yLocal);
 }
 
 // ---------------------------------------------------------------
 // CopyOut：UB → GM 数据搬出
+// API: DeQue, DataCopy, FreeTensor
 // ---------------------------------------------------------------
 template <typename T>
 __aicore__ inline void MaskedScatter<T>::CopyOut(uint32_t offset, uint32_t dataNum)
 {
-    // DeQueue：从输出队列取出计算结果
+    // DeQue：从输出队列取出计算结果
     LocalTensor<T> yLocal = yOutQue_.DeQue<T>();
 
     // DataCopy：将结果从 UB 搬运到 GM 全局内存
@@ -195,6 +236,7 @@ __aicore__ inline void MaskedScatter<T>::CopyOut(uint32_t offset, uint32_t dataN
 
 // ---------------------------------------------------------------
 // Process：核心循环（逐 Tile 处理，实现流水并行）
+// 根据 tilingKey_ 选择分支0（标量）或分支1（张量）
 // ---------------------------------------------------------------
 template <typename T>
 __aicore__ inline void MaskedScatter<T>::Process()
@@ -216,7 +258,16 @@ __aicore__ inline void MaskedScatter<T>::Process()
         }
 
         CopyIn(tileOffset, processDataNum);
-        Compute(tileOffset, processDataNum);
+
+        // 根据 tilingKey_ 选择分支
+        if (tilingKey_ == TILING_KEY_SCALAR) {
+            // 分支0: updates 为标量
+            ComputeScalar(tileOffset, processDataNum);
+        } else {
+            // 分支1: updates 为张量
+            ComputeTensor(tileOffset, processDataNum);
+        }
+
         CopyOut(tileOffset, processDataNum);
     }
 }

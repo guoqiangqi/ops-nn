@@ -75,31 +75,51 @@ flowchart TD
     A[开始] --> B[Init 初始化阶段<br/>get_shape_size<br/>check_input_type<br/>check_shape_rule]
     B --> C[获取多核并行参数]
     C --> D[计算 Tiling 分块参数]
-    D --> E[初始化全局张量<br/>tvm.placeholder]
-    E --> F[初始化流水队列]
-    F --> G[Process 阶段]
-    G --> H{Tile 循环}
-    H -->|i &lt; tileNum| I[设置当前 Tile 处理数据量]
-    I --> J[CopyIn 阶段<br/>tbe.dsl.vadd<br/>tbe.dsl.broadcast]
-    J --> K[计算 GM 内存偏移]
-    K --> L[分配 UB 内存]
-    L --> M[搬运数据 GM→UB]
-    M --> N[数据压入输入队列]
-    N --> O[Compute 阶段]
-    O --> P[从输入队列取数据]
-    P --> Q[分配输出 UB 内存]
-    Q --> R[数据类型处理]
-    R --> S[掩码匹配与赋值计算<br/>tvm.compute<br/>tvm.if_then_else<br/>tvm.reduce_axis<br/>tvm.sum]
-    S --> T[结果压入输出队列]
-    T --> U[释放输入 UB 内存]
-    U --> V[CopyOut 阶段]
-    V --> W[从输出队列取结果]
-    W --> X[搬运数据 UB→GM]
-    X --> Y[释放输出 UB 内存]
-    Y --> Z{继续循环}
-    Z -->|是| H
-    Z -->|否| AA[结束]
+    D --> E[tilingkey 规划<br/>check_value_shape]
+    E --> F{value/updates 是否为标量?}
+    F -->|是: tilingkey=0| G[分支0: 无广播<br/>tvm.compute<br/>无broadcast调用]
+    F -->|否: tilingkey=1| H[分支1: 有广播<br/>tbe.dsl.broadcast<br/>tvm.broadcast_to]
+    G --> I[Process 阶段: 无广播]
+    H --> J[Process 阶段: 有广播]
+    I --> K{Tile 循环}
+    J --> K
+    K -->|i &lt; tileNum| L[CopyIn 阶段<br/>tbe.dsl.vadd<br/>tvm.if_then_else]
+    L --> M[计算 GM 内存偏移]
+    M --> N[分配 UB 内存<br/>tbe.allocate]
+    O[搬运数据 GM→UB<br/>tvm.compute] --> P[数据压入输入队列]
+    P --> Q[Compute 阶段<br/>tvm.compute<br/>tvm.reduce_axis<br/>tvm.sum]
+    Q --> R[结果压入输出队列]
+    R --> S[CopyOut 阶段]
+    S --> T[搬运数据 UB→GM]
+    T --> U{继续循环}
+    U -->|是| K
+    U -->|否| V[结束]
 ```
+
+#### TBE 分支说明
+
+根据 `tilingkey` 的值，TBE 实现分为两个分支：
+
+| 分支 | tilingkey | 条件 | 使用的 API |
+|------|------------|------|-----------|
+| **分支0** | 0 | 无广播场景（x 与 mask shape 完全一致） | `tvm.compute`（无 broadcast） |
+| **分支1** | 1 | 有广播场景（需要广播 updates） | `tbe.dsl.broadcast` / `tvm.broadcast_to` |
+
+**Host 侧 tilingkey 规划逻辑**：
+```cpp
+// 获取 updates 输入的 shape
+auto updatesShape = context->GetInputShape(2)->GetStorageShape();
+uint32_t updatesElements = 1;
+for (int32_t i = 0; i < updatesShape.GetDimNum(); i++) {
+    updatesElements *= updatesShape.GetDim(i);
+}
+
+// 如果 updates 为标量（元素数为1），则 tilingkey=0
+// 否则 tilingkey=1，需要广播处理
+uint32_t tilingkey = (updatesElements == 1) ? 0 : 1;
+```
+
+**本方案实现**：同时支持分支0和分支1，tilingkey 由 Host 侧根据 updates shape 动态决定，适配泛化输入场景。
 
 #### 各阶段核心逻辑
 
@@ -224,14 +244,22 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A[for i in range tileNum] --> B{i &lt; tileNum}
-    B -->|否| C[循环结束]
-    B -->|是| D[设置 processDataNum]
-    D --> E[CopyIn 阶段<br/>AllocTensor 分配UB内存<br/>DataCopyPad GM→UB<br/>EnQue 压入输入队列]
-    E --> F[Compute 阶段<br/>DeQue 从输入队列取数据<br/>AllocTensor 分配输出UB<br/>GetValue 读取x/mask/updates<br/>SetValue 写入y<br/>FreeTensor 释放输入UB<br/>EnQue 压入输出队列]
-    F --> G[CopyOut 阶段<br/>DeQue 从输出队列取结果<br/>DataCopy UB→GM<br/>FreeTensor 释放输出UB]
-    G --> H[循环继续]
-    H --> A
+    A[Init 阶段<br/>GetBlockIdx<br/>GetBlockNum<br/>SetGlobalBuffer<br/>pipe.InitBuffer] --> B{tilingkey 分支}
+    B -->|tilingkey=0<br/>updates为标量| C[分支0: 无广播<br/>updates直接读取]
+    B -->|tilingkey=1<br/>updates为张量| D[分支1: 有广播<br/>updates按索引读取]
+    C --> E{Tile 循环<br/>i &lt; tileNum}
+    D --> E
+    E -->|是| F[CopyIn 阶段<br/>AllocTensor 分配UB内存<br/>DataCopyPad GM→UB<br/>EnQue 压入输入队列]
+    F --> G[Compute 阶段<br/>DeQue 从输入队列取数据<br/>AllocTensor 分配输出UB<br/>GetValue 读取x/mask<br/>SetValue 写入y]
+    G --> H{mask值判断}
+    H -->|mask==True| I[GetValue 读取updates<br/>SetValue 写入y]
+    H -->|mask==False| J[GetValue 读取x<br/>SetValue 写入y]
+    I --> K[FreeTensor 释放输入UB<br/>EnQue 压入输出队列]
+    J --> K
+    K --> L[CopyOut 阶段<br/>DeQue 从输出队列取结果<br/>DataCopy UB→GM<br/>FreeTensor 释放输出UB]
+    L --> M{继续循环}
+    M -->|是| E
+    M -->|否| N[结束]
 ```
 
 **CopyIn 阶段**：
