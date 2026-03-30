@@ -626,7 +626,7 @@ void printStructAsInt32(const T& obj) {
 
 ---
 
-## 六、关键陷阱与注意事项
+## 六、注意事项
 
 ### 6.1 CompileInfo 硬编码影响
 
@@ -670,6 +670,10 @@ tiling.DoTiling(inTensors);
 ### 6.5 删除无关目录
 
 源码中可能包含多架构目录（如 `arch35/` 代表 950），迁移到 910B 时需删除这些目录相关的条件编译代码。
+
+### 6.6 有tbe相关的tiling引用
+
+tbe中有更改好的tiling选择，但这个依赖于canndev中一些历史代码。如果需要完全本地代码实现，可以按都走basic模板来走通，如在 CheckUseBasicTiling 这个函数中直接返回 true。然后删除所有tbe、GenTiling相关的使用
 
 ---
 
