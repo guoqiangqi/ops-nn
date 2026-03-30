@@ -10,7 +10,7 @@
 
 ### 1.1 核心问题
 
-原始 tiling 代码的基类 `TilingBaseClass` (`common/inc/op_host/tiling_base.h`) 持有 `gert::TilingContext *context_`，整个 tiling 链路通过 context 获取输入/属性/平台信息。迁移的核心是构造 `PureTilingBaseClass`，用 `std::vector<PureTensor>` 替代 context，从源头消除 GE 依赖。
+原始 tiling 代码的基类 `TilingBaseClass` (`common/inc/op_host/tiling_base.h`) 持有 `gert::TilingContext *context_`，整个 tiling 链路通过 context 获取输入/属性/平台信息。迁移的核心是构造 `PureTilingBaseClass`，用 `std::vector<PureTensor>` 替代 context。
 
 **类继承关系（以 qbmmv3 为例）**:
 ```
