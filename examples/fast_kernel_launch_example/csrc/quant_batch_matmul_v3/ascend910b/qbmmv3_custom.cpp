@@ -13,9 +13,9 @@
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "kernel_operator.h"
 
-#include "matmul/quant_batch_matmul_v3/op_kernel/quant_batch_matmul_v3.h"
-#include "matmul/quant_batch_matmul_v3/op_kernel/quant_batch_matmul_v3_cube_basic.h"
-#include "matmul/quant_batch_matmul_v3/op_kernel/quant_batch_matmul_v3_kernel_tiling_data.h"
+#include "op_kernel/quant_batch_matmul_v3.h"
+#include "op_kernel/quant_batch_matmul_v3_cube_basic.h"
+#include "op_kernel/quant_batch_matmul_v3_kernel_tiling_data.h"
 
 // #include "tiling/basic_tiling_helper.h"
 // #include "tiling/quant_batch_matmul_v3_tiling_base.h"
