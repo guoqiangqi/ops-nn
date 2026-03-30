@@ -46,8 +46,6 @@ constexpr uint32_t SOFTMAX_GRAD_MAX_TILE  = 1024U;              // 必须与 ker
 constexpr uint64_t UB_SAFE_MARGIN_BYTES   = 1024ULL;            // 给 UB 留安全余量
 constexpr uint64_t UB_ALIGN_PAD_BYTES     = 256ULL;             // 额外预留：给 kernel 32B 对齐切片留余量
 
-struct SoftmaxGradCompileInfo {};
-
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
@@ -371,13 +369,7 @@ static ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext* context)
 
 }
 
-static ge::graphStatus TilingParseForSoftmaxGrad([[maybe_unused]] gert::TilingParseContext* context)
-{
-    return ge::GRAPH_SUCCESS;
-}
-
 IMPL_OP_OPTILING(SoftmaxGrad)
-    .Tiling(SoftmaxGradTilingFunc)
-    .TilingParse<SoftmaxGradCompileInfo>(TilingParseForSoftmaxGrad);
+    .Tiling(SoftmaxGradTilingFunc);
 
 } // namespace optiling

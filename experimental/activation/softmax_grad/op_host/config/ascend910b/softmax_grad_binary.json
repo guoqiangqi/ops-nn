@@ -24,7 +24,7 @@
           }
         ],
         "attrs": [
-          { "name": "axes", "dtype": "listInt", "value": [-1] }
+          { "name": "axes", "dtype": "listInt", "value": null }
         ],
         "outputs": [
           {
@@ -61,7 +61,7 @@
           }
         ],
         "attrs": [
-          { "name": "axes", "dtype": "listInt", "value": [-1] }       
+          { "name": "axes", "dtype": "listInt", "value": null }
         ],
         "outputs": [
           {
@@ -98,7 +98,7 @@
           }
         ],
         "attrs": [
-          { "name": "axes", "dtype": "listInt", "value": [-1] }
+          { "name": "axes", "dtype": "listInt", "value": null }
         ],
         "outputs": [
           {
