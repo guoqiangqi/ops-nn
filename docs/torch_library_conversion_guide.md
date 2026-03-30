@@ -3,6 +3,7 @@
 > 本文档从 `matmul/{operator}` (CANN 分离架构) 迁移到 `examples/fast_kernel_launch_example/csrc/{operator}/ascend910b` (torch.library `<<<` 直调) 的完整操作手册（本文档以 matmul/quant_batch_matmul_v3 在 910B 场景的 int8 @ int8 部分数据流为例）。
 
 **目标**: 在目标目录下生成可通过 `<<<>>>` 直接调用 NPU 核函数的 torch.library 算子，同时附带独立的 tiling 调试环境。
+**背景**: 原始 PyTorch->Aclnn->InferShape->Tiling->Kernel，改为 PyTorch->Tiling->Kernel，减少了调用流程和依赖，适合快速调试。
 
 ---
 
@@ -10,7 +11,7 @@
 
 ### 1.1 核心问题
 
-原始 tiling 代码的基类 `TilingBaseClass` (`common/inc/op_host/tiling_base.h`) 持有 `gert::TilingContext *context_`，整个 tiling 链路通过 context 获取输入/属性/平台信息。迁移的核心是构造 `PureTilingBaseClass`，用 `std::vector<PureTensor>` 替代 context。
+原始 tiling 代码的基类 `TilingBaseClass` (`common/inc/op_host/tiling_base.h`) 持有 `gert::TilingContext *context_`，整个 tiling 链路通过 context 获取输入/属性/平台信息。迁移的核心是构造 `PureTilingBaseClass`（从 `TilingBaseClass` 构造函数去掉 context 入参得到），用 `std::vector<PureTensor>` 来构造算子输入，替代 context。
 
 **类继承关系（以 qbmmv3 为例）**:
 ```
