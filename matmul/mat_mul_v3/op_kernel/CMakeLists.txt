@@ -1,0 +1,66 @@
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
+
+# 该文件主要影响：
+# 1.调用asc_opc 工具 编译二进制kernel时， --simplified_key_mode/--impl_mode 选项中填写的值。
+# 2.调用asc_opc工具 算子名.py 中auto_sync与compile_option中的配置项。
+# 格式如下所示：
+# OPTYPE                        算子名
+# COMPUTE_UNIT                  soc版本
+# SIMPLIFIED_KEY 0/None         默认值为0，若不像设置，则需显示的配置为None
+# AUTO_SYNC false               同步选项，默认为true
+# IMPL_MODE high_performance    高性能模式，默认值为high_performance
+# OPTIONS "xxx"                   其他编译选项
+
+add_kernel_sources(
+    OPTYPE mat_mul_v3
+    COMPUTE_UNIT ascend310p
+    SIMPLIFIED_KEY None
+    AUTO_SYNC false
+    OPTIONS "-mllvm -cce-aicore-jump-expand=true"
+)
+
+add_kernel_sources(
+    OPTYPE mat_mul_v3
+    COMPUTE_UNIT ascend910_93
+    SIMPLIFIED_KEY None
+    AUTO_SYNC false
+)
+
+
+add_kernel_sources(
+    OPTYPE mat_mul_v3
+    COMPUTE_UNIT ascend910b
+    SIMPLIFIED_KEY None
+    AUTO_SYNC false
+)
+
+add_kernel_sources(
+    OPTYPE mat_mul_v3
+    COMPUTE_UNIT ascend950
+    SIMPLIFIED_KEY None
+    AUTO_SYNC false
+    IMPL_MODE high_performance
+    OPTIONS "-mllvm -cce-aicore-dcci-before-kernel-end=false -DENABLE_CV_COMM_VIA_SSBUF=true"
+)
+
+add_kernel_sources(
+    OPTYPE mat_mul_v3
+    COMPUTE_UNIT kirin9030
+    AUTO_SYNC false
+)
+
+
+add_kernel_sources(
+    OPTYPE mat_mul_v3
+    COMPUTE_UNIT kirinx90
+    SIMPLIFIED_KEY None
+    AUTO_SYNC false
+)
