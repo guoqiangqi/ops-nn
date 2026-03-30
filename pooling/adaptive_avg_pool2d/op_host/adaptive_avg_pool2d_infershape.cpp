@@ -18,12 +18,6 @@
  * \file adaptive_avg_pool_2d.cpp
  * \brief
  */
-// #include "op_util.h"
-// #include "op_log.h"
-// #include "op_const.h"
-// #include "graph/utils/type_utils.h"
-// #include "graph/common_error_codes.h"
-// #include "register/op_impl_registry.h"
 
 #include "error_util.h"
 #include "register/op_impl_registry.h"
@@ -40,14 +34,15 @@ static ge::graphStatus InferShape4AdaptiveAvgPool2d(gert::InferShapeContext* con
 {
     OP_LOGD(context->GetNodeName(), "runtime2.0 AdaptiveAvgPool2d infershape running");
     const gert::Shape* in_shape = context->GetInputShape(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, in_shape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
     gert::Shape* y_shape = context->GetOutputShape(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, y_shape);
-    if (Ops::Base::IsUnknownRank(in_shape)) {
-        return Ops::Base::SetUnknownRank(y_shape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, y_shape);
+    if (Ops::Base::IsUnknownRank(*in_shape)) {
+        Ops::Base::SetUnknownRank(*y_shape);
+        return ge::GRAPH_SUCCESS;
     }
     auto attrs = context->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const gert::ContinuousVector* output_size_ptr = attrs->GetAttrPointer<gert::ContinuousVector>(0);
     int64_t output_size_num = output_size_ptr->GetSize();
     OP_CHECK_IF(
