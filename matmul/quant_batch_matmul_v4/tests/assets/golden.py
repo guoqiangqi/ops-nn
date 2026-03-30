@@ -27,7 +27,7 @@ def quant_batch_matmul_v4_golden(x1, x2, bias = None, x1_scale = None, x2_scale 
                                  group_size:int = -1, **kwargs):
     #获取需要的参数
     input_formats = kwargs['input_formats']
-    input_dtypes = kwargs['input_dtypes']
+    x_dtype = x1.dtype.name
     output_dtypes = kwargs['output_dtypes']
     y_dtype = output_dtypes[0]
     weight_format = input_formats[1]
@@ -67,7 +67,7 @@ def quant_batch_matmul_v4_golden(x1, x2, bias = None, x1_scale = None, x2_scale 
         # v120和v130可以直接将bf16数据转成fp8
         x2_np = x2 * x2_scale_np_broadcast
         x2_np = x2_np.astype(bfloat16).astype(np.float32)
-        x2_np = x2_np.astype(eval(input_dtypes[0]))
+        x2_np = x2_np.astype(eval(x_dtype))
 
         x2 = torch.from_numpy(x2_np.astype(np.float32))
         x1 = torch.from_numpy(x1.astype(np.float32))
