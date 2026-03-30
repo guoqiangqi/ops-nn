@@ -54,11 +54,10 @@
     - N与C的维度必须为1。
     - Ascend 950PR/Ascend 950DT：H、W和D维度的取值范围必须在 [1,2147483646] 之间。
     - Atlas A2 训练系列产品/Atlas A2 推理系列产品、Atlas A3 训练系列产品/Atlas A3 推理系列产品：H、W和D维度的取值范围必须在 [1,255] 之间。
-* 由于硬件资源限制，算子在部分参数取值组合场景下会执行失败，请根据日志信息提示分析并排查问题。若无法解决，请单击 [Link](https://www.hiascend.com/support) 获取技术支持。
+* 由于硬件资源限制，算子在部分参数取值组合场景下会执行失败，请根据日志信息提示分析并排查问题。若无法解决，请单击 [link](https://www.hiascend.com/support) 获取技术支持。
 
 ## 调用说明
 
 | 调用方式  | 样例代码  | 说明                 |
 | -----------  | ------------------- | ---------- |
 | aclnn接口   | [test_aclnn_conv3d_backprop_filter_v2](examples/test_aclnn_conv3d_backprop_filter_v2.cpp)  | 通过[aclnnConvolutionBackward](../convolution_backward/docs/aclnnConvolutionBackward.md)接口方式调用Conv3DBackpropFilterV2算子 |
-
