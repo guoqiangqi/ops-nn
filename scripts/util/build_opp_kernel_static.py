@@ -221,7 +221,7 @@ class OpResource:
     """算子资源"""
     # tiling 注册函数
     tiling_register: str = field(default=None)
-    extend_register: list = field(default_factory=list)
+    extend_register: set = field(default_factory=set)
     # InferShape 注册函数
     infer_shape_register: str = field(default=None)
     # 知识库注册
@@ -512,9 +512,9 @@ const OP_BINARY_RES& {op_type}KernelResource() {{
             ):
             op_type = op_type.split("_kernelName_")[0]
             if 'Conv3D' in op_type:
-                self._op_res[op_type].extend_register.extend(conv_3d_cache)
+                self._op_res[op_type].extend_register.update(conv_3d_cache)
             elif 'Conv2D' in op_type:
-                self._op_res[op_type].extend_register.extend(conv_2d_cache)
+                self._op_res[op_type].extend_register.update(conv_2d_cache)
             self._l0op_list.append(op_type)
         self._l0op_list.sort()
     
@@ -553,10 +553,10 @@ const OP_BINARY_RES& {op_type}KernelResource() {{
             ):
             if symbol.startswith("op_impl_register_template_"):
                 last_op = op_type
-            elif not op_type[-1].isnumeric():
-                self._op_res[op_type].extend_register.append(symbol)
+            elif op_type in self._op_res:
+                self._op_res[op_type].extend_register.add(symbol)
             elif last_op:
-                self._op_res[last_op].extend_register.append(symbol)
+                self._op_res[last_op].extend_register.add(symbol)
         # 知识库
         for op_type, symbol in self._extract_op_symbol_pair(
                 ophost_symbol, "BankKeyRegistryInterf", "g_", "BankKeyRegistryInterf"
