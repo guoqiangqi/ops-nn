@@ -40,10 +40,6 @@ __aicore__ inline void MatMulStreamKActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR 
     using LayoutB = B_LAYOUT;
     using LayoutC = C_LAYOUT;
 
-    if (batch > 1) {
-        return;
-    }
-
     // 定义scheduler类型 来自block_scheduler_policy.h
     using BlockScheduler = BuiltInStreamKScheduler;
 
