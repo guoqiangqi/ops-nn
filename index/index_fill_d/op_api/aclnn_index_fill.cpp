@@ -94,8 +94,10 @@ static bool CheckShape(
 
 static bool CheckIndexDtypeValid(const aclTensor* index)
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 || socVersion == SocVersion::ASCEND950) {
+    NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    bool isArch2201 = npuArch == NpuArch::DAV_2201;
+    bool isArch3510 = npuArch == NpuArch::DAV_3510;
+    if (isArch2201 || isArch3510) {
         OP_CHECK_DTYPE_NOT_SUPPORT(index, DTYPE_INDEX_SUPPORT_LIST, return true);
     }
     return true;
@@ -104,10 +106,12 @@ static bool CheckIndexDtypeValid(const aclTensor* index)
 static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
 {
     // 检查self的数据类型是否在算子的支持列表内
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) {
+    NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    bool isArch2201 = npuArch == NpuArch::DAV_2201;
+    bool isArch3510 = npuArch == NpuArch::DAV_3510;
+    if (isArch2201) {
         OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_910B_SUPPORT_LIST, return false);
-    } else if (socVersion == SocVersion::ASCEND950) {
+    } else if (isArch3510) {
         OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_950_SUPPORT_LIST, return false);
     } else {
         OP_CHECK_DTYPE_NOT_SUPPORT(self, NULL_SUPPORT_LIST, return false);
@@ -133,12 +137,6 @@ static aclnnStatus CheckParams(
 
 static bool NeedTranspose(const aclTensor* self, int64_t dim)
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion == SocVersion::ASCEND950) {
-        // 950芯片不需要做转置操作
-        return false;
-    }
-        
     if (self->GetDataType() == op::DataType::DT_INT64 || self->GetDataType() == op::DataType::DT_BOOL) {
         auto selfDimNum = static_cast<int64_t>(self->GetViewShape().GetDimNum());
         dim = dim > 0 ? dim : dim + selfDimNum;
