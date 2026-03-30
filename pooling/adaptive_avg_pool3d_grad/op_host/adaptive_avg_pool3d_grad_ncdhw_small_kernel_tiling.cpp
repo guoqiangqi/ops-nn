@@ -351,14 +351,10 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingSmallKernel::GetWorkspaceSize()
 
 uint64_t AdaptiveAvgPool3dGradTilingSmallKernel::GetTilingKey() const
 {
-    const int64_t outDataCount =
-        inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
-    const uint32_t idxDtype =
-        outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
-    const uint32_t isSimt = 0;
-    const uint32_t isChannelLast = 0;
-    const uint32_t kernelType = 1;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, kernelType);
+    int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
+    uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
+    uint32_t isChannelLast = 0;
+    return GET_TPL_TILING_KEY(TPL_SMALL_KERNEL, idxDtype, isChannelLast);
 }
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingSmallKernel::PostTiling()

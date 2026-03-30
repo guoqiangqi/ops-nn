@@ -125,7 +125,6 @@ protected:
     void SetTilingData();
     void PrintSplitData() const;
 
-    
 public:
     int64_t gradInputN;
     int64_t gradInputC;
