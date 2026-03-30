@@ -1,352 +1,242 @@
 # Ascend C 算子从分离架构迁移到 torch.library 框架指南
 
-> 本文档记录从 `matmul/quant_batch_matmul_v3` (op_host/op_tiling) 转换到 `examples/torch_library/quant_batch_matmul_v3` 的完整流程和规律，可作为后续算子转换的参考模板。
+> 本文档是指导人或 Agent 从 `matmul/{operator}` (CANN 分离架构) 迁移到 `examples/fast_kernel_launch_example/csrc/{operator}/ascend910b` (torch.library `<<<` 直调) 的完整操作手册。
 
-**目标**: 根据原始算子目录 `matmul/{operator}` 生成能通过 `<<<` 调用的 torch.library 算子目录 `examples/torch_library/{operator}`
+**目标**: 在目标目录下生成可通过 `<<<` 三重尖括号直接调用 NPU 核函数的 torch.library 算子，同时附带独立的 tiling 调试环境。
 
 ---
 
-## 一、总体规划
+## 一、迁移原理
 
-### 1.1 转换核心思路
+### 1.1 核心问题
 
+原始 tiling 代码的基类 `TilingBaseClass` (`common/inc/op_host/tiling_base.h`) 持有 `gert::TilingContext *context_`，整个 tiling 链路通过 context 获取输入/属性/平台信息。迁移的核心是构造 `PureTilingBaseClass`，用 `std::vector<PureTensor>` 替代 context，从源头消除 GE 依赖。
+
+**类继承关系（以 qbmmv3 为例）**:
 ```
-原始 CANN 分离架构算子:
-matmul/{operator}/
-├── op_host/
-│   ├── op_tiling/                    # Tiling 代码 (依赖 gert::TilingContext)
-│   └── *_def.cpp                     # 算子定义
-├── op_kernel/                        # 内核实现
-│   ├── *.h/cpp
-│   └── *_kernel_tiling_data.h
-└── op_api/
-    └── aclnn_*.cpp                   # 框架注册
-
-                         ↓ 转换
-
-torch.library 框架算子:
-examples/torch_library/{operator}/
-├── CMakeLists.txt                    # 编译配置
-├── {operator}_custom.cpp             # torch.library 注册 + 核函数定义
-│   ├── TORCH_LIBRARY 注册
-│   ├── __global__ __aicore__ 核函数
-│   └── ascendc_ops::{operator} 调用入口
-└── op_tiling/                        # 精简的 Tiling 代码
-    ├── tiling_base.h                 # [新建] PureTilingBaseClass 基类
-    └── *_tiling*.h/cpp               # [修改] 移除 context 依赖，去掉一些CheckShape*、CheckDtype*的单纯校验
+源: QuantBatchMatmulV3BasicTiling → QuantBatchMatmulV3Tiling → QuantBatchMatmulV3TilingBase → Ops::NN::Optiling::TilingBaseClass (持有 context_)
+                                                                                                                                
+↓ 迁移                                                                                                                          
+                                                                                                                                
+目标: QuantBatchMatmulV3BasicTiling → QuantBatchMatmulV3Tiling → QuantBatchMatmulV3TilingBase → Ops::NN::PureOptiling::PureTilingBaseClass (无 context)
 ```
 
-QuantBatchMatmulV3(qbmmv3)类泛化关系为：
-
-QuantBatchMatmulV3BasicTiling -> QuantBatchMatmulV3Tiling -> QuantBatchMatmulV3TilingBase -> Ops::NN::Optiling::TilingBaseClass
-
-↓
-
-源头的 TilingBaseClass 就有 gert::TilingContext *context，所以要构造 PureTilingBaseClass 从源头取消依赖 context。并删除所有代码中与context_相关的内容
-
-### 1.2 文件处理方式
-
-| 源文件 (matmul/{op}/op_host/op_tiling/) | 目标文件 (examples/torch_library/{op}/op_tiling/) | 处理方式 |
-|----------------------------------------|--------------------------------------------------|----------|
-| `*_kernel_tiling_data.h` | 不复制 | **直接引用**（通过 `#include "matmul/..."`） |
-| `op_kernel/*.h` | 不复制 | **直接引用** |
-| `*_tiling_base.h/cpp` | `*_tiling_base.h/cpp` | **复制并修改**: 移除 context、改继承 |
-| `*_basic_tiling.h/cpp` | `*_basic_tiling.h/cpp` | **复制并修改**: 简化构造 |
-| `*_tiling.h/cpp` | `*_tiling.h/cpp` | **复制并修改**: 返回值改为 bool |
-| `*_tiling_cache.h/cpp` | `*_tiling_cache.h/cpp` | **复制并修改**: 命名空间变更 |
-| `*_compile_info.h` | `*_compile_info.h` | **直接复制**: 无需修改 |
-| `platform_util.h/cpp` | `platform_util.h/cpp` | 去掉依赖 auto ascendcPlatform = platform_ascendc::PlatformAscendCManager::GetInstance(); |
-| 无 | `tiling_base.h` | **新建**: 定义 PureTilingBaseClass 基类 |
-| 无 | `{operator}_custom.cpp` | **新建**: torch.library 包装层 |
-
-### 1.3 目标目录结构
+### 1.2 源目录 vs 目标目录
 
 ```
-examples/fast_kernel_launch_example/csrc/{operator_name}/ascend910b/
-├── CMakeLists.txt              # 编译配置
-├── {operator}_custom.cpp       # torch.library 注册 + 核函数定义
-├── op_tiling/                  # 精简的 Tiling 代码
-│   ├── tiling_base.h           # 基类定义（新建）
-│   ├── {operator}_tiling_base.h/cpp
-│   ├── {operator}_basic_tiling.h/cpp
-│   ├── {operator}_tiling.h/cpp
-│   ├── {operator}_tiling_cache.h/cpp
-│   └── {operator}_compile_info.h
-└── build/                      # 编译输出目录
-    └── libascendc_ops.so
+源: matmul/{operator}/
+├── op_host/op_tiling/           # Tiling 代码 (依赖 gert::TilingContext)
+├── op_kernel/                   # 内核实现 (不修改，直接引用)
+└── op_api/                      # 框架注册 (不迁移)
+
+目标: examples/fast_kernel_launch_example/csrc/{operator}/ascend910b/
+├── CMakeLists.txt               # 根编译配置 (仅 add_sources)
+├── {operator}_custom.cpp        # torch.library 注册 + 核函数
+└── op_tiling/                   # 精简的 Tiling 代码
+    ├── tiling_base.h            # [新建] PureTilingBaseClass
+    ├── *_tiling_base.h/cpp      # [修改] 移除 context 依赖
+    ├── *_basic_tiling.h/cpp     # [修改] 简化构造
+    ├── *_tiling.h/cpp           # [修改] 返回值改 bool
+    ├── *_tiling_cache.h/cpp     # [修改] 命名空间+include 路径
+    ├── *_compile_info.h         # [直接复制]
+    ├── *_info_factory.h         # [直接复制]
+    ├── CMakeLists.txt           # [新建] 独立调试用
+    ├── main.cpp                 # [新建] 调试入口
+    └── test.sh                  # [新建] 一键编译运行
 ```
 
 ---
 
-## 二、逐文件改造详解
+## 二、完整文件映射表
 
-### 2.1 新建 `tiling_base.h` - PureTilingBaseClass 基类
+| 源文件 (`matmul/{op}/op_host/op_tiling/`) | 目标文件 | 处理方式 | 关键改动 |
+|---|---|---|---|
+| `*_tiling_base.h` | `*_tiling_base.h` | 复制并修改 | 改继承、加 Attr 结构体、改签名 |
+| `*_tiling_base.cpp` | `*_tiling_base.cpp` | 复制并修改 | context→inTensors、InitCompileInfo 重写 |
+| `*_basic_tiling.h` | `*_basic_tiling.h` | 复制并修改 | 简化构造、移除 context 成员 |
+| `*_basic_tiling.cpp` | `*_basic_tiling.cpp` | 复制并修改 | 可能需要内联嵌入依赖代码 |
+| `*_tiling.h` | `*_tiling.h` | 复制并修改 | 简化构造、改返回值 |
+| `*_tiling.cpp` | `*_tiling.cpp` | 复制并修改 | 改构造函数、移除 context 调用 |
+| `*_tiling_cache.h` | `*_tiling_cache.h` | 复制并修改 | include 路径、命名空间 |
+| `*_tiling_cache.cpp` | `*_tiling_cache.cpp` | 复制并修改 | 命名空间 |
+| `*_compile_info.h` | `*_compile_info.h` | 直接复制 | 无改动 |
+| `*_info_factory.h` | `*_info_factory.h` | 直接复制 | 无改动 |
+| `platform_util.h/cpp` | 不复制 | 吸收到 InitCompileInfo | 功能由 PlatformAscendCManager 替代 |
+| 无 | `tiling_base.h` | 新建 | PureTilingBaseClass |
+| 无 | `{operator}_custom.cpp` | 新建 | torch.library 包装层 |
+| 无 | `CMakeLists.txt` (op_tiling) | 新建 | 独立调试编译配置 |
+| 无 | `main.cpp` | 新建 | tiling 调试入口 |
+| 无 | `test.sh` | 新建 | 一键编译运行 |
 
-**文件路径**: `op_tiling/tiling_base.h`
+### 直接引用的文件（不复制，通过 include 路径引用）
 
-**核心改动**: 创建不依赖 `gert::TilingContext` 的纯 C++ 基类
-
-**关键结构体**:
-
-| 结构体 | 作用 | 替代对象 |
-|--------|------|----------|
-| `PureTensor` | 简化输入描述 | `gert::StorageShape` + `ge::DataType` |
-| `AiCoreParams` | 平台参数 | 原 `Ops::NN::Optiling::AiCoreParams` |
-| `CompileInfoCommon` | 编译信息通用结构 | 各算子自定义的 CompileInfo |
-
-**命名空间变更**:
-```cpp
-// 原始
-Ops::NN::Optiling::AiCoreParams
-
-// 改造后
-Ops::NN::PureOptiling::AiCoreParams
-```
-
-**PureTilingBaseClass 核心改动**:
-
-| 项目 | 原始 (TilingBaseClass) | 改造后 (PureTilingBaseClass) |
-|------|------------------------|------------------------------|
-| 构造函数 | `TilingBaseClass(gert::TilingContext *context)` | `PureTilingBaseClass() = default` |
-| `DoTiling` 入口 | 通过 context 获取数据 | 直接传入 `std::vector<PureTensor>` |
-| 数据成员 | `gert::TilingContext *context_` | `std::vector<PureTensor> inTensors` |
-| 命名空间 | `Ops::NN::Optiling` | `Ops::NN::PureOptiling` |
+| 文件 | 来源路径 | 说明 |
+|---|---|---|
+| `*_kernel_tiling_data.h` | `matmul/{op}/op_kernel/` | TilingData 结构体定义 |
+| `{op}.h`, `{op}_cube_basic.h` 等 | `matmul/{op}/op_kernel/` | Kernel 实现 |
+| `{op}_tiling_key.h` | `matmul/{op}/op_kernel/` | TilingKey 定义 |
+| `math_util.h`, `hash.h`, `tiling_type.h` | `matmul/common/op_host/op_tiling/` | 公共工具 |
+| `tiling_cache.h` | `matmul/common/op_host/op_tiling/` | Tiling 缓存模板 |
+| `op_cache_tiling.h`, `legacy_common_manager.h` | `common/inc/` | 公共组件 |
 
 ---
 
-### 2.2 修改 `*_tiling_base.h` - Tiling 基类头文件
+## 三、迁移操作步骤
 
-**关键修改点**:
+### 阶段 1: 创建目标目录结构
 
-#### 2.2.1 头文件引用变更
-```cpp
-// 原始
-#include "op_host/tiling_base.h"
-
-// 改造后
-#include "tiling_base.h"                    // 改为本地路径
+```bash
+TARGET=examples/fast_kernel_launch_example/csrc/{operator}/ascend910b
+mkdir -p $TARGET/op_tiling
 ```
 
-#### 2.2.2 继承关系修改
-```cpp
-// 原始 (matmul/quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h:132-135)
-class QuantBatchMatmulV3TilingBase : public Ops::NN::Optiling::TilingBaseClass {
-public:
-    explicit QuantBatchMatmulV3TilingBase(gert::TilingContext *context, bool isTilingOut);
-    ~QuantBatchMatmulV3TilingBase() override = default;
+### 阶段 2: 复制并创建文件
 
-// 改造后 (examples/torch_library/...tiling_base.h:139-142)
-class QuantBatchMatmulV3TilingBase : public Ops::NN::PureOptiling::PureTilingBaseClass {
-public:
-    QuantBatchMatmulV3TilingBase() = default;
-    ~QuantBatchMatmulV3TilingBase() override = default;
+```bash
+SOURCE=matmul/{operator}/op_host/op_tiling
+
+# 直接复制（无需修改）
+cp $SOURCE/*_compile_info.h    $TARGET/op_tiling/
+cp $SOURCE/*_info_factory.h    $TARGET/op_tiling/
+
+# 复制并修改（阶段 3 处理）
+cp $SOURCE/*_tiling_base.h     $TARGET/op_tiling/
+cp $SOURCE/*_tiling_base.cpp   $TARGET/op_tiling/
+cp $SOURCE/*_basic_tiling.h    $TARGET/op_tiling/
+cp $SOURCE/*_basic_tiling.cpp  $TARGET/op_tiling/
+cp $SOURCE/*_tiling.h          $TARGET/op_tiling/
+cp $SOURCE/*_tiling.cpp        $TARGET/op_tiling/
+cp $SOURCE/*_tiling_cache.h    $TARGET/op_tiling/
+cp $SOURCE/*_tiling_cache.cpp  $TARGET/op_tiling/
+
+# 新建（阶段 4 处理）
+touch $TARGET/op_tiling/tiling_base.h
+touch $TARGET/{operator}_custom.cpp
+touch $TARGET/op_tiling/CMakeLists.txt
+touch $TARGET/op_tiling/main.cpp
+touch $TARGET/op_tiling/test.sh
 ```
 
-#### 2.2.3 添加 QbmmAttr 属性结构体
+### 阶段 3: 逐文件修改 tiling 代码
+
+以下按修改顺序排列（先修改被依赖的文件）。
+
+#### 步骤 3.1: 新建 `tiling_base.h`
+
+创建 `Ops::NN::PureOptiling::PureTilingBaseClass`，替代 `Ops::NN::Optiling::TilingBaseClass`。
+
+**关键设计点**:
+- 默认构造函数（无 `gert::TilingContext*`）
+- `DoTiling(vector<PureTensor>)` 替代 `DoTiling()` (从 context 读取)
+- 虚函数返回 `bool` 替代 `ge::graphStatus`
+- 无 `PostTiling()`（原始版用于向 context 写回 tiling data）
+- `DumpTilingInfo()` 简化为 printf
+
+**PureTensor 结构体**:
 ```cpp
-// 新增：用于传递算子属性（原来通过 context_->GetAttrs() 获取）
+struct PureTensor {
+    std::vector<int64_t> tShape;       // 替代 gert::StorageShape
+    ge::DataType tDataType = ge::DT_MAX; // 替代 context_->GetInputDesc()->GetDataType()
+    bool tIsNull = false;               // 替代 context_->GetOptionalInputShape() == nullptr
+};
+```
+
+**DoTiling 执行流程**（对应原始 TilingBaseClass::DoTiling）:
+```cpp
+bool DoTiling(std::vector<PureTensor> inTensorsSrc) {
+    inTensors = inTensorsSrc;
+    // 1. GetPlatformInfo  2. GetShapeAttrsInfo  3. IsCapable
+    // 4. DoOpTiling       5. DoLibApiTiling     6. GetWorkspaceSize
+    // 7. DumpTilingInfo（无 PostTiling）
+}
+```
+
+#### 步骤 3.2: 修改 `*_tiling_base.h`
+
+| 改动项 | 原始 | 修改后 |
+|--------|------|--------|
+| 头文件引用 | `#include "op_host/tiling_base.h"` | `#include "tiling_base.h"` |
+| 继承 | `public Ops::NN::Optiling::TilingBaseClass` | `public Ops::NN::PureOptiling::PureTilingBaseClass` |
+| 构造函数 | `explicit(gert::TilingContext *context, bool isTilingOut)` | `() = default` |
+| 虚函数返回值 | `ge::graphStatus` | `bool` |
+| 成员 `inputParams_` | `QuantBatchMatmulInfo &inputParams_`（引用） | `QuantBatchMatmulInfo inputParams_`（值） |
+
+**新增成员**:
+```cpp
+// 用于传递算子属性（原来通过 context_->GetAttrs() 获取）
 struct QbmmAttr {
     int64_t outDtype = 0L;
     bool transA = false;
     bool transB = false;
     uint64_t groupSize = 0;
 };
+QbmmAttr qbmmAttr;               // 新增
+std::vector<int64_t> outShape;   // 新增
 ```
 
-#### 2.2.4 虚函数签名变更
-```cpp
-// 原始 - 返回 ge::graphStatus
-virtual ge::graphStatus GetShapeAttrsInfo() override;
-virtual bool AnalyzeInputs();
-virtual bool AnalyzeDtype();
-virtual bool AnalyzeAttrs();
+**移除的方法**（依赖 context 或纯校验）:
+- `CheckContext()` — context 校验
+- `GetX1Shape()` / `GetX2Shape()` / `GetScaleShape()` 等 — 从 context 获取 shape
+- `CheckDtype()` / `CheckShape()` — 纯校验逻辑
+- `PostTiling()` — 向 context 写回数据
 
-// 改造后 - 返回 bool
-virtual bool GetShapeAttrsInfo() override;
-virtual bool AnalyzeInputs();
-virtual bool AnalyzeDtype();
-virtual bool AnalyzeAttrs();
-```
+#### 步骤 3.3: 修改 `*_tiling_base.cpp`
 
-#### 2.2.5 移除的方法
-```cpp
-// 以下方法在改造后被移除，因为不再需要 gert::TilingContext
-virtual ge::graphStatus CheckContext();
-virtual const gert::Shape GetX1Shape(const size_t index);
-virtual const gert::Shape GetX2Shape(const size_t index);
-virtual const gert::Shape &GetScaleShape(const size_t index);
-virtual const gert::StorageShape *GetPertokenShape(const size_t index);
-virtual const gert::StorageShape *GetBiasShape(const size_t index);
-virtual bool CheckDtype() const;
-virtual bool CheckShape(...);
-```
+**通用替换规则**:
 
-#### 2.2.6 成员变量变更
-```cpp
-// 原始
-QuantBatchMatmulInfo &inputParams_;  // 引用类型
-
-// 改造后
-QuantBatchMatmulInfo inputParams_;   // 值类型
-std::vector<int64_t> outShape;       // 新增
-QbmmAttr qbmmAttr;                   // 新增
-```
-
----
-
-### 2.3 修改 `*_tiling_base.cpp` - Tiling 基类实现
-
-#### 2.3.1 `GetShapeAttrsInfo()` 函数修改
-
-```cpp
-// 原始 (返回 ge::graphStatus)
-ge::graphStatus QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo()
-{
-    OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, ...);
-    inputParams_.opName = context_->GetNodeName();
-    OP_TILING_CHECK(CheckContext() != ge::GRAPH_SUCCESS, ...);  // 移除
-    OP_TILING_CHECK(!AnalyzeAttrs() || ... , return ge::GRAPH_PARAM_INVALID);
-    return ge::GRAPH_SUCCESS;
-}
-
-// 改造后 (返回 bool)
-bool QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo()
-{
-    OP_LOGE_IF(!SetPlatformInfoForTiling(), false, ...);
-    // 移除: inputParams_.opName = context_->GetNodeName();
-    // 移除: CheckContext() 调用
-    OP_TILING_CHECK(!AnalyzeAttrs() || !AnalyzeDtype() || !AnalyzeInputs(),
-                    ..., return false);
-    return true;
-}
-```
-
-#### 2.3.2 `AnalyzeInputs()` 函数修改
-
-```cpp
-// 原始 - 通过 context 获取输入
-bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
-{
-    auto x1Shape = GetX1Shape(GetX1Idx());           // 虚函数，调用 context
-    auto x2Shape = GetX2Shape(GetX2Idx());
-    auto scaleShape = GetScaleShape(GetScaleIdx());
-    auto pertokenShape = GetPertokenShape(GetPertokenIdx());
-    inputParams_.isPertoken = pertokenShape != nullptr;
-    auto biasShape = GetBiasShape(GetBiasIdx());
-    inputParams_.hasBias = biasShape != nullptr;
-    ...
-}
-
-// 改造后 - 通过 inTensors 数组获取
-bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
-{
-    auto x1Shape = inTensors[GetX1Idx()].tShape;
-    auto x2Shape = inTensors[GetX2Idx()].tShape;
-    auto scaleShape = inTensors[GetScaleIdx()].tShape;
-    auto pertokenShape = inTensors[GetPertokenIdx()].tShape;
-    inputParams_.isPertoken = !inTensors[GetPertokenIdx()].tIsNull;
-    auto biasShape = inTensors[GetBiasIdx()].tShape;
-    inputParams_.hasBias = !inTensors[GetBiasIdx()].tIsNull;
-    ...
-}
-```
-
-### 2.4 删除无关目录
-
-和910b无关的如arch35目录（代表950的代码）需要删除，其他tiling里相关
-
-**关键变更对照表**:
-
-| 原始代码 | 改造后代码 | 说明 |
-|----------|-----------|------|
-| `context_->GetInputShape(idx)->GetOriginShape()` | `inTensors[idx].tShape` | 获取输入形状 |
+| 原始代码 | 替换为 | 说明 |
+|----------|--------|------|
+| `context_->GetInputShape(idx)->GetOriginShape()` | `inTensors[idx].tShape` | 获取 shape |
 | `context_->GetOptionalInputShape(idx) == nullptr` | `inTensors[idx].tIsNull` | 检查可选输入 |
-| `context_->GetInputDesc(idx)->GetDataType()` | `inTensors[idx].tDataType` | 获取数据类型 |
-| `context_->GetAttrs()->GetAttrPointer<T>(idx)` | `qbmmAttr.xxx` | 获取属性值 |
+| `context_->GetInputDesc(idx)->GetDataType()` | `inTensors[idx].tDataType` | 获取 dtype |
+| `context_->GetAttrs()->GetAttrPointer<T>(idx)` | `qbmmAttr.xxx` | 获取属性 |
 | `shape.GetDim(i)` | `shape[i]` | vector 直接索引 |
-| `shape.GetDimNum()` | `shape.size()` | 获取维度数 |
-| `context_->GetPlatformInfo()` | `PlatformAscendCManager::GetInstance()` | 获取平台信息 |
-| `context_->GetCompileInfo()` | `InitCompileInfo()` | 获取编译信息 |
-| `context_->SetTilingKey(key)` | 函数返回值 `tilingKey` | 设置 TilingKey |
-| `context_->SetBlockDim(dim)` | 函数返回值 `blockDim` | 设置 BlockDim |
-| `context_->GetWorkspaceSizes()` | 函数返回值 `workspaceSize` | 获取 Workspace |
-| `ge::graphStatus` | `bool` | 返回值类型 |
-| `explicit(gert::TilingContext *ctx)` | `() = default` | 构造函数 ||
-| `context_->GetOptionalInputDesc(idx)` | `inTensors[idx].tIsNull` | 检查可选输入 |
+| `shape.GetDimNum()` | `shape.size()` | 维度数 |
+| `context_->GetPlatformInfo()` | `PlatformAscendCManager::GetInstance()` | 平台信息 |
+| `context_->GetCompileInfo()` | `InitCompileInfo()` | 编译信息 |
+| `return ge::GRAPH_SUCCESS` | `return true` | |
+| `return ge::GRAPH_FAILED` | `return false` | |
+| `OP_LOGE_IF(!expr, ge::GRAPH_FAILED, ...)` | `OP_LOGE_IF(!expr, false, ...)` | 第二参数改 false |
 
-#### 2.3.3 `AnalyzeAttrs()` 函数修改
+**`AnalyzeInputs()` 修改**:
+```cpp
+// 原始 - 通过 context 获取
+auto x1Shape = GetX1Shape(GetX1Idx());
+inputParams_.isPertoken = GetPertokenShape(GetPertokenIdx()) != nullptr;
 
+// 修改后 - 通过 inTensors 获取
+auto x1Shape = inTensors[GetX1Idx()].tShape;
+inputParams_.isPertoken = !inTensors[GetPertokenIdx()].tIsNull;
+```
+
+**`AnalyzeAttrs()` 修改**:
 ```cpp
 // 原始 - 从 context 获取属性
-bool QuantBatchMatmulV3TilingBase::AnalyzeAttrs()
-{
-    auto attrs = context_->GetAttrs();
-    auto dtypePtr = attrs->GetAttrPointer<int64_t>(0);
-    auto transposeX1Ptr = attrs->GetAttrPointer<bool>(1);
-    auto transposeX2Ptr = attrs->GetAttrPointer<bool>(2);
-    inputParams_.outDtype = *dtypePtr;
-    inputParams_.transA = transposeX1Ptr ? *transposeX1Ptr : false;
-    ...
-}
+auto attrs = context_->GetAttrs();
+inputParams_.transA = attrs->GetAttrPointer<bool>(1) ? *... : false;
 
-// 改造后 - 从 qbmmAttr 成员变量获取
-bool QuantBatchMatmulV3TilingBase::AnalyzeAttrs()
-{
-    inputParams_.outDtype = qbmmAttr.outDtype;
-    inputParams_.transA = qbmmAttr.transA;
-    inputParams_.transB = qbmmAttr.transB;
-    inputParams_.groupSize = qbmmAttr.groupSize;
-    ...
-}
+// 修改后 - 从 qbmmAttr 获取
+inputParams_.outDtype = qbmmAttr.outDtype;
+inputParams_.transA = qbmmAttr.transA;
+inputParams_.transB = qbmmAttr.transB;
 ```
 
-#### 2.3.4 `AnalyzeDtype()` 函数修改
-
+**`AnalyzeDtype()` 修改**:
 ```cpp
-// 原始
-bool QuantBatchMatmulV3TilingBase::CheckDtype() const
-{
-    // 复杂的 dtype 校验逻辑，依赖 context_->GetInputDesc() 等
-    ...
-}
+// 原始 - 从 context 获取 dtype 并做复杂校验
+inputParams_.aDtype = context_->GetInputDesc(GetX1Idx())->GetDataType();
+OP_TILING_CHECK(!CheckDtype(), ...);
 
-bool QuantBatchMatmulV3TilingBase::AnalyzeDtype()
-{
-    inputParams_.aDtype = context_->GetInputDesc(GetX1Idx())->GetDataType();
-    ...
-    OP_TILING_CHECK(!CheckDtype(), ...);
-    return true;
-}
-
-// 改造后 - 简化为直接设置默认值或从 inTensors 获取，并去掉CheckDtype这些校验逻辑
-bool QuantBatchMatmulV3TilingBase::AnalyzeDtype()
-{
-    // 从 inTensors 获取（如果 PureTensor 包含 tDataType）
-    inputParams_.aDtype = inTensors[GetX1Idx()].tDataType;
-    // 或者使用默认值（根据算子规格）
-    SetFormat();
-    return true;
-}
+// 修改后 - 直接设置默认值或从 inTensors 获取，去掉 CheckDtype 校验
+SetFormat();  // 只保留 format 设置逻辑
 ```
 
-#### 2.3.5 `InitCompileInfo()` 函数修改
+**`InitCompileInfo()` 修改** — **最关键的改动**:
+
+原始代码通过 `context_->GetPlatformInfo()` + `context_->GetCompileInfo()` 获取硬件参数和能力标志。修改后使用 `PlatformAscendCManager` 单例获取参数，**能力标志需要硬编码**:
 
 ```cpp
-// 原始 - 通过 context 获取平台信息
-void QuantBatchMatmulV3TilingBase::InitCompileInfo()
-{
-    auto platformInfoPtr = context_->GetPlatformInfo();
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    compileInfo_.aicNum = ascendcPlatform.GetCoreNumAic();
-    platformInfoPtr->GetPlatformRes("version", "Soc_version", compileInfo_.socVersionStr);
-    platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_fix_pipe_l0c2out", platformRes);
-    compileInfo_.supportL0c2Out = !platformRes.empty();
-    ...
-}
-
-// 改造后 - 使用 PlatformAscendCManager 单例
-void QuantBatchMatmulV3TilingBase::InitCompileInfo()
-{
+void InitCompileInfo() {
     auto ascendcPlatform = *platform_ascendc::PlatformAscendCManager::GetInstance();
     compileInfo_.aicNum = ascendcPlatform.GetCoreNumAic();
     compileInfo_.aivNum = ascendcPlatform.GetCoreNumAiv();
@@ -357,465 +247,321 @@ void QuantBatchMatmulV3TilingBase::InitCompileInfo()
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfo_.l0cSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfo_.l0aSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfo_.l0bSize);
-    // 硬编码平台能力（根据实际情况调整）
-    compileInfo_.supportL0c2Out = true;
-    compileInfo_.supportL12BtBf16 = true;
-    compileInfo_.supportMmadS8S4 = true;
+
+    // ⚠️ 关键：以下标志原本通过 GetPlatformRes() 获取，必须根据目标平台硬编码
+    // 910B (dav-2201) 的典型值:
+    compileInfo_.supportL0c2Out = true;    // L0C 直接搬出到 output
+    compileInfo_.supportL12BtBf16 = true;  // L1 转 BT 支持 bf16
+    compileInfo_.supportMmadS8S4 = true;   // mmad 支持 s8s4
     compileInfoInit_ = true;
 }
 ```
 
-#### 2.3.6 `SetPlatformInfoForTiling()` 函数修改
+> **⚠️ `supportL12BtBf16` 严重影响行为**: 在 `SetQuantMode()` 中，`!supportL12BtBtBf16` 会走简化分支（只判断 `isPerTensor`），`supportL12BtBf16 = true` 才会走完整的 quant mode 判断逻辑。如果设置错误，tiling 结果会完全不同。
 
+**`SetPlatformInfoForTiling()` 修改**:
 ```cpp
-// 原始 - 从 context 获取 CompileInfo
-bool QuantBatchMatmulV3TilingBase::SetPlatformInfoForTiling()
-{
-    if (!compileInfoInit_) {
-        auto mmCompileInfo = reinterpret_cast<const QuantBatchMatmulV3CompileInfo*>(context_->GetCompileInfo());
-        compileInfo_ = *mmCompileInfo;
-    }
-    ...
-}
+// 原始 - 从 context 获取
+auto mmCompileInfo = reinterpret_cast<const ...*>(context_->GetCompileInfo());
 
-// 改造后 - 直接使用已初始化的 compileInfo_
-bool QuantBatchMatmulV3TilingBase::SetPlatformInfoForTiling()
-{
-    OP_LOGE_IF(compileInfo_.aicNum <= 0, false, inputParams_.opName, "coreNum <= 0");
-    auto ascendcPlatform = *platform_ascendc::PlatformAscendCManager::GetInstance();
-    aicoreParams_.aicNum = compileInfo_.aicNum;
-    ...
-}
+// 修改后 - 直接使用已初始化的 compileInfo_
+// 移除 context_->GetCompileInfo() 相关代码
 ```
 
----
+#### 步骤 3.4: 修改 `*_basic_tiling.h/cpp`
 
-### 2.4 修改 `*_basic_tiling.h/cpp` - 具体 Tiling 实现
-
-#### 2.4.1 头文件引用修改
 ```cpp
-// 原始
-#include "common/op_host/op_tiling/tiling_type.h"  // 某些算子可能有
+// 原始构造
+explicit QuantBatchMatmulV3BasicTiling(gert::TilingContext *contextIn)
+    : QuantBatchMatmulV3Tiling(contextIn), context(contextIn) { }
 
-// 改造后
-#include "matmul/common/op_host/op_tiling/tiling_type.h"  // 改为从 ops-nn 根目录引用
+// 修改后
+QuantBatchMatmulV3BasicTiling() = default;
+// 移除 gert::TilingContext *context 成员
 ```
 
-#### 2.4.2 构造函数修改
+**可能需要内联嵌入的代码**: 某些 tiling 实现文件（如 `*_basic_tiling.cpp`）可能引用了 `legacy_common_manager.h` 中的类。由于独立编译环境无法链接对应的 `.so`，需要将 `LegacyCommonMgr` 类的实现直接嵌入到 cpp 文件中。这通常包括:
+- `LegacyCommonMgr` 类的构造/析构/dlopen 逻辑（约 200 行）
+- `MurmurHash` 函数（约 30 行）
+
+这些代码位于 `common/src/legacy_common_manager.cpp` 和 `common/inc/legacy_common_manager.h`，需要完整复制到对应的 cpp 文件中。
+
+#### 步骤 3.5: 修改 `*_tiling.h/cpp`
+
 ```cpp
-// 原始 (matmul/quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_basic_tiling.h:50-57)
-class QuantBatchMatmulV3BasicTiling : public QuantBatchMatmulV3Tiling {
-public:
-    explicit QuantBatchMatmulV3BasicTiling(gert::TilingContext *contextIn)
-     : QuantBatchMatmulV3Tiling(contextIn), context(contextIn) { }
-    QuantBatchMatmulV3BasicTiling(gert::TilingContext *contextIn, QuantBatchMatmulV3TilingData *out)
-     : QuantBatchMatmulV3Tiling(contextIn, out), context(contextIn) { }
-
-// 改造后 (examples/torch_library/...basic_tiling.h:50-53)
-class QuantBatchMatmulV3BasicTiling : public QuantBatchMatmulV3Tiling {
-public:
-    QuantBatchMatmulV3BasicTiling() = default;
-    ~QuantBatchMatmulV3BasicTiling() override = default;
-```
-
-#### 2.4.3 移除 context 成员
-```cpp
-// 原始
-private:
-    gert::TilingContext *context;
-
-// 改造后 - 完全移除
-```
-
-#### 2.4.4 虚函数签名变更
-```cpp
-// 原始 - 返回 ge::graphStatus
-ge::graphStatus GetShapeAttrsInfo() override;
-ge::graphStatus DoOpTiling() override;
-ge::graphStatus DoLibApiTiling() override;
-ge::graphStatus CalcUbTiling() override;
-
-// 改造后 - 返回 bool
-bool GetShapeAttrsInfo() override;
-bool DoOpTiling() override;
-bool DoLibApiTiling() override;
-bool CalcUbTiling() override;
-```
-
----
-
-### 2.5 修改 `*_tiling.h/cpp` - Tiling 主类
-
-#### 2.5.1 构造函数修改
-```cpp
-// 原始 (quant_batch_matmul_v3_tiling.h:29-30)
+// 原始构造
 explicit QuantBatchMatmulV3Tiling(gert::TilingContext *context);
-QuantBatchMatmulV3Tiling(gert::TilingContext *context, QuantBatchMatmulV3TilingData *out);
-
-// 改造后 (examples/...tiling.h:39)
-QuantBatchMatmulV3Tiling();
-```
-
-#### 2.5.2 移除的方法
-```cpp
-// 移除以下方法（依赖 context）
-void Reset(gert::TilingContext *context) override;
-void Reset();
-ge::graphStatus PostTiling() override;
-bool CheckDtype() const override;
-bool CheckShape(...) override;
-bool CheckShapeInBoundary(...) const;
-bool CheckDimValue(...) const;
-```
-
-#### 2.5.3 返回值类型变更
-```cpp
-// 原始 - 返回 ge::graphStatus
-ge::graphStatus GetPlatformInfo() override;
-ge::graphStatus GetShapeAttrsInfo() override;
-ge::graphStatus DoOpTiling() override;
-ge::graphStatus DoLibApiTiling() override;
-ge::graphStatus GetWorkspaceSize() override;
-ge::graphStatus InitTilingData(...);
-ge::graphStatus CalcUbTiling() override;
-ge::graphStatus CalcPertokenOptUbTiling();
-
-// 改造后 - 返回 bool
-bool GetPlatformInfo() override;
-bool GetShapeAttrsInfo() override;
-bool DoOpTiling() override;
-bool DoLibApiTiling() override;
-bool GetWorkspaceSize() override;
-bool InitTilingData(...);
-bool CalcUbTiling() override;
-bool CalcPertokenOptUbTiling();
-```
-
-#### 2.5.4 tilingData_ 成员变更
-```cpp
-// 原始 - 两个成员，一个是值，一个是引用
+// 成员
 QuantBatchMatmulV3TilingData tilingDataSelf_{};
-QuantBatchMatmulV3TilingData &tilingData_;
+QuantBatchMatmulV3TilingData &tilingData_;  // 引用，指向 tilingDataSelf_
 
-// 改造后 - 只有一个值类型成员
-QuantBatchMatmulV3TilingData tilingData_{};
-```
-
-#### 2.5.5 构造函数实现修改
-```cpp
-// 原始 (quant_batch_matmul_v3_tiling.cpp:106-108)
-QuantBatchMatmulV3Tiling::QuantBatchMatmulV3Tiling(gert::TilingContext *context)
-    : QuantBatchMatmulV3TilingBase(context, false), tilingData_(tilingDataSelf_) { Reset(); }
-
-// 改造后 (examples/...tiling.cpp:101-105)
-QuantBatchMatmulV3Tiling::QuantBatchMatmulV3Tiling()
-{
-    InitCompileInfo();
+// 修改后
+QuantBatchMatmulV3Tiling();
+// 构造函数实现
+QuantBatchMatmulV3Tiling::QuantBatchMatmulV3Tiling() {
+    InitCompileInfo();  // 替代原始的从 context 初始化
 }
+// 成员
+QuantBatchMatmulV3TilingData tilingData_{};  // 值类型，不再需要引用
 ```
 
----
+**移除的方法**:
+- `Reset(gert::TilingContext *context)` — 重置 context
+- `PostTiling()` — 向 context 写回 tiling data
+- `CheckDtype()` / `CheckShape()` — 纯校验
+- `GetTbeTiling()` — 从 context 获取 tbe tiling（如果存在）
 
-### 2.6 新建 `{operator}_custom.cpp` - torch.library 包装层
+#### 步骤 3.6: 修改 `*_tiling_cache.h/cpp`
 
-**文件路径**: `{operator}_custom.cpp`
+仅两处改动:
 
-**核心组件**:
+```cpp
+// 1. include 路径
+// 原始
+#include "common/op_host/op_tiling/tiling_cache.h"
+// 修改后
+#include "matmul/common/op_host/op_tiling/tiling_cache.h"
 
-| 组件 | 作用 | 关键点 |
-|------|------|--------|
-| 头文件引用 | 引用原始 op_kernel 和本地 op_tiling | 通过 `#include "matmul/..."` 引用原始内核 |
-| 宏定义 | 定义数据类型、格式、转置等编译时常量 | 需与算子规格匹配 |
-| `__global__ __aicore__` 核函数 | 运行在 AI Core 上的内核 | 传入 tilingData |
-| `ascendc_ops::{operator}()` | Python 调用入口 | 构造 PureTensor 数组 + 执行 Tiling |
-| `TORCH_LIBRARY` 注册 | 注册到 PyTorch | 使用 torch.library 框架 |
+// 2. 命名空间
+// 原始
+explicit QuantBatchMatmulV3HashInput(const QuantBatchMatmulInfo &params,
+    const Ops::NN::Optiling::AiCoreParams &aicoreParams);
+// 修改后
+explicit QuantBatchMatmulV3HashInput(const QuantBatchMatmulInfo &params,
+    const Ops::NN::PureOptiling::AiCoreParams &aicoreParams);
+```
 
-#### 2.6.1 头文件引用
+`.cpp` 文件做相同的命名空间修改。
+
+### 阶段 4: 新建 custom.cpp 和 CMakeLists
+
+#### 步骤 4.1: 新建 `{operator}_custom.cpp`
+
+**固定结构**（参照 `qbmmv3_custom.cpp`）:
+
 ```cpp
 #include <torch/extension.h>
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "kernel_operator.h"
 
-// 引用原始算子内核（从 ops-nn 根目录引用）
-#include "matmul/quant_batch_matmul_v3/op_kernel/quant_batch_matmul_v3.h"
-#include "matmul/quant_batch_matmul_v3/op_kernel/quant_batch_matmul_v3_cube_basic.h"
-#include "matmul/quant_batch_matmul_v3/op_kernel/quant_batch_matmul_v3_kernel_tiling_data.h"
+// 引用原始 kernel（从 ops-nn 根目录）
+#include "matmul/{operator}/op_kernel/{operator}.h"
+#include "matmul/{operator}/op_kernel/{operator}_kernel_tiling_data.h"
 
 // 引用本地 tiling
-#include "op_tiling/quant_batch_matmul_v3_basic_tiling.h"
-```
+#include "op_tiling/{operator}_basic_tiling.h"
 
-#### 2.6.2 核函数定义
-```cpp
-__global__ __aicore__ void qbmmv3_basic(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR scale, GM_ADDR y,
-    QuantBatchMatmulV3TilingData tilingData)
+// 1. 宏定义（需与算子规格匹配）
+#define {OP}_DTYPE_X1 int8_t
+#define {OP}_DTYPE_X2 int8_t
+// ...
+
+// 2. 核函数定义
+__global__ __aicore__ void {op}_kernel(
+    GM_ADDR x1, GM_ADDR x2, ..., 
+    {Operator}TilingData tilingData)
 {
-    AscendC::QuantBatchMatmulV3BaseKernel<...> op;
+    AscendC::{Operator}Kernel<...> op;
     AscendC::TPipe tPipe;
     GM_ADDR workSpace;
-    op.Init(x1, x2, scale, bias, y, workSpace, &tilingData, &tPipe);
+    op.Init(x1, x2, ..., workSpace, &tilingData, &tPipe);
     op.Process();
 }
-```
 
-#### 2.6.3 调用入口
-```cpp
+// 3. Python 调用入口
 namespace ascendc_ops {
-at::Tensor ascendc_qbmmv3(const at::Tensor& x1, const at::Tensor& x2, 
-                           const at::Tensor& bias, const at::Tensor& scale_uint64)
-{
-    // 1. 初始化 Tiling 对象
-    optiling::QuantBatchMatmulV3BasicTiling quantBatchMatmulV3Tiling;
+at::Tensor ascendc_{op}(const at::Tensor& x1, const at::Tensor& x2, ...) {
+    // 3a. 初始化 tiling
+    optiling::{Operator}BasicTiling tiling;
     
-    // 2. 获取 NPU Stream
-    auto aclStream = c10_npu::getCurrentNPUStream().stream(false);
-    
-    // 3. 获取 Shape 并构造 PureTensor 数组
+    // 3b. 从 tensor 获取 shape，构造 PureTensor
     using Ops::NN::PureOptiling::PureTensor;
     std::vector<PureTensor> inTensors;
-    inTensors.push_back({{m, k}, ge::DT_INT8, false});      // X1_INDEX = 0
-    inTensors.push_back({{k, n}, ge::DT_INT8, false});      // X2_INDEX = 1
-    inTensors.push_back({{n}, ge::DT_UINT64, false});       // SCALE_INDEX = 2
-    inTensors.push_back({{n}, ge::DT_FLOAT, false});        // OFFSET_INDEX = 3
-    inTensors.push_back({{n}, ge::DT_INT32, true});         // BIAS_INDEX = 4 (optional)
-    inTensors.push_back({{n}, ge::DT_UINT64, true});        // PERTOKEN_INDEX = 5 (optional)
+    // ... push_back 各输入
     
-    // 4. 执行 Tiling
-    quantBatchMatmulV3Tiling.DoTiling(inTensors);
+    // 3c. 执行 tiling
+    tiling.DoTiling(inTensors);
     
-    // 5. 准备输出 Tensor
-    at::Tensor y = at::empty({m, n}, ...);
-    
-    // 6. 调用核函数
-    uint32_t numBlocks = quantBatchMatmulV3Tiling.tilingData_.matmulTiling.usedCoreNum;
-    qbmmv3_basic<<<numBlocks, nullptr, aclStream>>>(...);
+    // 3d. 准备输出 + 调用核函数
+    auto aclStream = c10_npu::getCurrentNPUStream().stream(false);
+    uint32_t numBlocks = tiling.tilingData_.matmulTiling.usedCoreNum;
+    {op}_kernel<<<numBlocks, nullptr, aclStream>>>(..., tiling.tilingData_);
     
     return y;
 }
-} // namespace ascendc_ops
+}
+
+// 4. torch.library 注册
+TORCH_LIBRARY(ascendc_ops, m) {
+    m.def("ascendc_{op}(...) -> Tensor");
+}
+TORCH_LIBRARY_IMPL(ascendc_ops, PrivateUse1, m) {
+    m.impl("ascendc_{op}", TORCH_FN(ascendc_ops::ascendc_{op}));
+}
 ```
 
-#### 2.6.4 torch.library 注册（替代 PYBIND11_MODULE）
-```cpp
-// 原始 - 使用 PYBIND11_MODULE
-PYBIND11_MODULE(ascendc_ops, m) {
-    m.def("ascendc_qbmmv3", &ascendc_ops::ascendc_qbmmv3, "Quantized Batch MatMul V3");
-}
+#### 步骤 4.2: 根 CMakeLists.txt
 
-// 改造后 - 使用 TORCH_LIBRARY
-TORCH_LIBRARY(ascendc_ops, m) {
-    m.def("ascendc_qbmmv3(Tensor x1, Tensor x2, Tensor bias, Tensor scale_uint64) -> Tensor");
-}
+实际的根 CMakeLists.txt 非常简单（由上级构建系统驱动）:
 
-TORCH_LIBRARY_IMPL(ascendc_ops, PrivateUse1, m) {
-    m.impl("ascendc_qbmmv3", TORCH_FN(ascendc_ops::ascendc_qbmmv3));
-}
+```cmake
+add_sources("--npu-arch=dav-2201")
+```
+
+#### 步骤 4.3: op_tiling 独立调试 CMakeLists.txt
+
+详见 [第五节: Tiling 独立调试](#五tiling-离线独立调试)。
+
+---
+
+## 四、Include 路径配置
+
+源码引用了来自不同位置的文件。`target_include_directories` 必须覆盖所有来源:
+
+| 引用路径示例 | 来源 | include 目录 |
+|---|---|---|
+| `"matmul/{op}/op_kernel/*.h"` | ops-nn 仓库 | `${CMAKE_CURRENT_SOURCE_DIR}/../../../../` (指向 ops-nn 根) |
+| `"matmul/common/op_host/op_tiling/*.h"` | ops-nn 仓库 | 同上 |
+| `"common/inc/op_host/*.h"` | ops-nn 仓库 | 同上 + `common/inc/` |
+| `"tiling/platform/platform_ascendc.h"` | CANN SDK | `${ASCEND_HOME}/aarch64-linux/pkg_inc/` |
+| `"register/tilingdata_base.h"` | CANN SDK | 同上 |
+| `"tiling/tiling_api.h"` | CANN SDK | 同上 |
+| `"graph/utils/type_utils.h"` | CANN SDK | `${ASCEND_HOME}/aarch64-linux/include/` |
+| `"log/log.h"` | CANN SDK | `${ASCEND_HOME}/aarch64-linux/asc/include/` |
+| `"platform/soc_spec.h"` | CANN SDK | 同上 |
+| `"kernel_operator.h"` | CANN SDK | 同上 |
+
+**典型 include 目录配置**（以 910B 为例）:
+```cmake
+set(OPS_NN_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../../../)  # 指向 ops-nn 根目录
+set(CANN_ROOT /home/developer/Ascend/cann/aarch64-linux/)
+
+target_include_directories(target PRIVATE
+    ${OPS_NN_ROOT}                                          # matmul/..., common/...
+    ${OPS_NN_ROOT}/common/inc/                               # op_host/tiling_base.h 等
+    ${CANN_ROOT}/pkg_inc/                                    # tiling_api.h 等
+    ${CANN_ROOT}/pkg_inc/op_common/op_host/                  # op_cache_tiling.h 等
+    ${CANN_ROOT}/pkg_inc/op_common/                          # register/ 等
+    ${CANN_ROOT}/pkg_inc/base/                               # 基础类型
+    ${CANN_ROOT}/asc/include/                                # kernel_operator.h
+    ${CANN_ROOT}/include/                                    # graph/...
+    /home/developer/Ascend/cann/opp/built-in/op_impl/ai_core/tbe/impl/ops_transformer/ascendc/3rd/ops_legacy/op_tiling/
+)
+```
+
+**链接库**:
+```cmake
+target_link_libraries(target PRIVATE
+    tiling_api       # matmul tiling API (TCubeTiling 等)
+    c_sec            # memcpy_s 等安全函数
+    register         # 算子注册相关
+    platform         # PlatformAscendCManager
+    unified_dlog     # 日志
+    graph_base       # ge::DataType 等
+    runtime          # 运行时
+    dl m pthread rt  # 系统库
+)
 ```
 
 ---
 
-### 2.7 CMakeLists.txt 配置
+## 五、Tiling 离线独立调试
 
-**关键配置点**:
+> 核心收益: 将 tiling 从 NPU 编译链（几分钟）剥离为纯 host C++ 可执行文件，**秒级编译 + 秒级运行 + 无需 NPU**。
 
+### 5.1 环境搭建
+
+在 `op_tiling/` 下创建三个文件:
+
+**CMakeLists.txt**:
 ```cmake
 cmake_minimum_required(VERSION 3.16)
 find_package(ASC REQUIRED)
-project(kernel_samples LANGUAGES ASC CXX)
-find_package(Python3 COMPONENTS Interpreter Development REQUIRED)
+project({op}_tiling_runner LANGUAGES ASC CXX)
+set(CMAKE_CXX_STANDARD 17)
 
-# ================== 1. 查找 PyTorch/torch_npu ==================
-# 获取 PyTorch cmake 路径
-execute_process(
-    COMMAND ${Python3_EXECUTABLE} -c "import torch; print(torch.utils.cmake_prefix_path)"
-    OUTPUT_VARIABLE TORCH_CMAKE_PREFIX_PATH
+set(TILING_SOURCES
+    {op}_basic_tiling.cpp
+    {op}_tiling_base.cpp
+    {op}_tiling_cache.cpp
+    {op}_tiling.cpp
 )
-find_package(Torch REQUIRED HINTS ${TORCH_CMAKE_PREFIX_PATH})
+add_executable({op}_tiling_runner ${TILING_SOURCES} main.cpp)
 
-# 获取 torch_npu 路径
-execute_process(
-    COMMAND ${Python3_EXECUTABLE} -c "import os, torch_npu; print(os.path.dirname(torch_npu.__file__))"
-    OUTPUT_VARIABLE TORCH_NPU_PATH
-)
-set(TORCH_NPU_INCLUDE_DIRS ${TORCH_NPU_PATH}/include)
-set(TORCH_NPU_LIBRARIES ${TORCH_NPU_PATH}/lib)
-
-# ================== 2. 设置 ASC 语言属性（关键！） ==================
-set_source_files_properties(
-    op_tiling/*.cpp
-    qbmmv3_custom.cpp
-    PROPERTIES LANGUAGE ASC  # 使用 ASC 编译器编译
-)
-
-# ================== 3. 创建共享库 ==================
-add_library(ascendc_ops SHARED
-    op_tiling/*.cpp
-    qbmmv3_custom.cpp
-)
-
-# ================== 4. 包含路径 ==================
-target_include_directories(ascendc_ops PRIVATE
-    ${TORCH_INCLUDE_DIRS}
-    ${TORCH_NPU_INCLUDE_DIRS}
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../           # 指向 ops-nn 根目录（关键！）
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../common/inc/
-    /home/developer/Ascend/cann/aarch64-linux/pkg_inc/op_common/op_host/ # ${ASCEND_HOME_PATH} 等价于 /home/developer/Ascend/cann/
+target_include_directories({op}_tiling PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../     # ops-nn 根
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../common/inc/
+    /home/developer/Ascend/cann/aarch64-linux/pkg_inc/op_common/op_host/
     /home/developer/Ascend/cann/aarch64-linux/pkg_inc/
+    /mnt/workspace/gitCode/cann/ops-nn/common/inc/
+    /mnt/workspace/gitCode/cann/ops-nn/
     /home/developer/Ascend/cann/aarch64-linux/pkg_inc/op_common/
     /home/developer/Ascend/cann/aarch64-linux/pkg_inc/base/
     /home/developer/Ascend/cann/opp/built-in/op_impl/ai_core/tbe/impl/ops_transformer/ascendc/3rd/ops_legacy/op_tiling/
+    /home/developer/Ascend/cann/aarch64-linux/asc/include/
+    /home/developer/Ascend/cann/aarch64-linux/include/
 )
 
-# ================== 5. 链接库 ==================
-target_link_libraries(ascendc_ops PRIVATE
-    torch_npu
-    Python3::Python
-    tiling_api
-    register
-    platform
-    unified_dlog
-    dl
-    m
-    graph_base
+target_link_libraries({op}_tiling_runner PRIVATE
+    tiling_api c_sec register platform unified_dlog
+    graph_base runtime dl m pthread rt
 )
-
-# ================== 6. NPU 架构配置 ==================
-target_compile_options(ascendc_ops PRIVATE
-    ${TORCH_CXX_FLAGS}
-    $<$<COMPILE_LANGUAGE:ASC>:--npu-arch=dav-2201>   # 910B
-    # $<$<COMPILE_LANGUAGE:ASC>:--npu-arch=dav-3510> # 950
+target_compile_options({op}_tiling_runner PRIVATE -g -O0)
+set_target_properties({op}_tiling_runner PROPERTIES
+    ASC_SOURCE_PROPERTY "${TILING_SOURCES}"
 )
 ```
 
-**NPU 架构对应表**:
-
-| 硬件 | `--npu-arch` 值 |
-|------|-----------------|
-| Atlas A2 训练/推理 (910B) | `dav-2201` |
-| Atlas A5 训练/推理 (950) | `dav-3510` |
-
----
-
-### 2.8 Tiling 离线独立调试（秒级编译运行）
-
-> **核心收益**: 将 tiling 从完整的 NPU 编译链（几分钟）中剥离出来，做成纯 host C++ 可执行文件，**秒级编译 + 秒级运行 + 无需 NPU 设备**，极大加速 tiling 逻辑的开发和调试周期。
-
-#### 2.8.1 为什么需要独立调试
-
-| 场景 | 传统方式（NPU 全链路） | 独立 Tiling 调试 |
-|------|----------------------|------------------|
-| 改一行 tiling 代码 | 编译整个 so (3-10分钟) + 需要 NPU | 秒级编译，秒级运行 |
-| 验证一个新 shape | 改 Python → 编译 → 部署 → 运行 | 改 main.cpp 一行 → make → 运行 |
-| 排查 tiling 分支逻辑 | 无法断点，只能 printf | GDB 单步调试 |
-| 对比不同 shape 的 tiling 结果 | 逐个部署测试 | 循环批量测试 |
-| CI/CD 集成 | 需要 NPU 环境 | 纯 host，任何 x86/aarch64 机器 |
-
-#### 2.8.2 目录结构
-
-在算子目录下创建 `op_tiling/` 子目录，放入以下文件：
-
-```
-examples/fast_kernel_launch_example/csrc/{operator}/ascend910b/op_tiling/
-├── CMakeLists.txt                          # 独立 CMake（不依赖 torch/torch_npu）
-├── main.cpp                                # 测试入口，构造 PureTensor 调用 DoTiling
-├── test.sh                                 # 一键编译运行: mkdir build && cmake .. && make && ./runner
-├── tiling_base.h                           # PureTilingBaseClass（同正式版）
-├── {operator}_tiling_base.h/cpp            # tiling 基类（同正式版）
-├── {operator}_basic_tiling.h/cpp           # basic tiling（同正式版）
-├── {operator}_tiling.h/cpp                 # tiling 主类（同正式版）
-├── {operator}_tiling_cache.h/cpp           # 缓存（同正式版）
-└── {operator}_compile_info.h               # 编译信息（同正式版）
-```
-
-#### 2.8.3 CMakeLists.txt 配置要点
-
-与正式编译的关键差异：
-
-```cmake
-# 1. 不需要 find_package(Torch) / torch_npu
-find_package(ASC REQUIRED)
-project(qbmmv3_tiling_runner LANGUAGES ASC CXX)   # 可执行文件，非 so
-
-# 2. 纯 C++ 可执行文件
-add_executable(qbmmv3_tiling_runner ${TILING_SOURCES} main.cpp)
-
-# 3. 只需链接 tiling 相关的 host 库，不需要 kernel 库
-target_link_libraries(qbmmv3_tiling_runner PRIVATE
-    tiling_api          # matmul tiling API
-    c_sec               # memcpy_s 等安全函数
-    register platform unified_dlog
-    graph_base runtime
-    dl m pthread rt
-)
-
-# 4. 调试选项（关键！）
-target_compile_options(qbmmv3_tiling_runner PRIVATE -g -O0)
-```
-
-#### 2.8.4 main.cpp 测试入口模板
-
+**main.cpp**:
 ```cpp
 #include <iostream>
 #include "{operator}_basic_tiling.h"
 
-using namespace std;
-
 int main(int argc, char** argv) {
-    cout << "=== {Operator} Tiling Test ===" << endl;
+    std::cout << "=== {Operator} Tiling Test ===" << std::endl;
     optiling::{Operator}BasicTiling tiling;
 
-    // 构造输入（修改 m/k/n 即可测试不同 shape）
-    int64_t m = 1024, k = 1536, n = 768;
+    int64_t m = 1024, k = 1536, n = 768;  // 修改这里测试不同 shape
     using Ops::NN::PureOptiling::PureTensor;
     std::vector<PureTensor> inTensors;
-    inTensors.push_back({{m, k}, ge::DT_INT8, false});      // x1
-    inTensors.push_back({{k, n}, ge::DT_INT8, false});      // x2
-    inTensors.push_back({{n}, ge::DT_UINT64, false});       // scale
-    inTensors.push_back({{n}, ge::DT_FLOAT, false});        // offset
-    inTensors.push_back({{n}, ge::DT_INT32, true});         // bias (optional)
-    inTensors.push_back({{n}, ge::DT_UINT64, true});        // pertoken (optional)
+    inTensors.push_back({{m, k}, ge::DT_INT8, false});   // x1
+    inTensors.push_back({{k, n}, ge::DT_INT8, false});   // x2
+    inTensors.push_back({{n}, ge::DT_UINT64, false});     // scale
+    inTensors.push_back({{n}, ge::DT_FLOAT, false});      // offset
+    inTensors.push_back({{n}, ge::DT_INT32, true});       // bias (optional)
+    inTensors.push_back({{n}, ge::DT_UINT64, true});      // pertoken (optional)
 
     bool ret = tiling.DoTiling(inTensors);
-    cout << "Tiling result: " << (ret ? "SUCCESS" : "FAILED") << endl;
-
-    // 打印关键 tiling 参数
-    auto& td = tiling.tilingData_.matmulTiling;
-    cout << "baseM=" << td.baseM << " baseN=" << td.baseN
-         << " baseK=" << td.baseK << " usedCoreNum=" << td.usedCoreNum << endl;
-    return 0;
+    std::cout << "Result: " << (ret ? "SUCCESS" : "FAILED") << std::endl;
+    if (ret) {
+        auto& td = tiling.tilingData_.matmulTiling;
+        std::cout << "baseM=" << td.baseM << " baseN=" << td.baseN
+                  << " baseK=" << td.baseK << " usedCoreNum=" << td.usedCoreNum << std::endl;
+    }
+    return ret ? 0 : 1;
 }
 ```
 
-#### 2.8.5 五个关键调试技巧
+**test.sh**:
+```bash
+#!/bin/bash
+mkdir build -p; cd build
+cmake ..; make -j
+./qbmmv3_tiling_runner
+```
 
-**技巧 1：函数调用追踪 — 在每个函数入口加 `std::cout`**
+### 5.2 调试技巧
 
-在 tiling 代码中每个成员函数的第一行加上：
+**函数调用追踪** — 在每个成员函数第一行加:
 ```cpp
 std::cout << "Function: " << __func__ << std::endl;
 ```
 
-效果：运行后能看到完整的 tiling 调用链路，快速定位走到了哪个分支：
-```
-Function: QuantBatchMatmulV3Tiling        ← 构造
-Function: InitCompileInfo                 ← 初始化平台信息
-Function: GetShapeAttrsInfo               ← 解析输入
-Basic Function: DoOpTiling               ← 核心 tiling 入口
-Basic Function: CheckUseBasicTiling      ← 分支判断
-Basic Function: DoBasicTiling            ← 走了 basic tiling 分支
-Basic Function: CalcL0Tiling             ← L0 切分
-Basic Function: CalcL1Tiling             ← L1 切分
-```
-
-**技巧 2：TilingData 二进制转储 — `printStructAsInt32`**
-
-将整个 tilingData 结构体以 int32 数组形式打印，方便与 kernel 侧对比：
+**TilingData 二进制转储**:
 ```cpp
 template<typename T>
 void printStructAsInt32(const T& obj) {
     static_assert(std::is_trivially_copyable_v<T>);
-    static_assert(sizeof(T) % sizeof(int32_t) == 0);
     constexpr size_t n = sizeof(T) / sizeof(int32_t);
     int32_t buffer[n];
     std::memcpy(buffer, &obj, sizeof(T));
@@ -826,237 +572,138 @@ void printStructAsInt32(const T& obj) {
     }
     std::cout << "]\n";
 }
-
-// 使用
-printStructAsInt32(tiling.tilingData_);
 ```
 
-**技巧 3：GDB 单步调试**
+**GDB 调试**: 编译带 `-g -O0`，直接 `gdb ./build/{op}_tiling_runner`。
 
-编译带 `-g -O0`，直接 GDB 调试 tiling 逻辑：
-```bash
-gdb ./build/qbmmv3_tiling_runner
-# 设置断点
-(gdb) break QuantBatchMatmulV3BasicTiling::DoBasicTiling
-(gdb) break QuantBatchMatmulV3BasicTiling::SetBase
-# 运行
-(gdb) run
-# 查看变量
-(gdb) print inputParams_.mSize
-(gdb) print basicTiling_.baseM
+### 5.3 典型流程
+
+```
+改 tiling → bash test.sh → 看调用链 → 检查结果 → 循环
+                          ↓
+                     结果不对 → GDB 断点 → 定位 → 修复
 ```
 
-**技巧 4：批量 Shape 测试**
+---
 
-在 main.cpp 中批量测试多个 shape，快速覆盖回归：
+## 六、关键陷阱与注意事项
+
+### 6.1 CompileInfo 硬编码影响
+
+| 字段 | 硬编码值 | 影响范围 |
+|------|---------|---------|
+| `supportL0c2Out` | `true` | 控制是否走 L0C→Output 路径。影响 `CalcUbTiling`、`CalcUsedL1AndUBSize`、`NeedAtomiClean` 等多个分支 |
+| `supportL12BtBf16` | `true` | **⚠️ 最关键**。`SetQuantMode()` 中 `!supportL12BtBf16` 会走简化分支（仅判断 `isPerTensor`），设为 `true` 才走完整 quant mode 判断 |
+| `supportMmadS8S4` | `true` | 控制 int4 量化路径的 `bDtype` 转换 |
+
+### 6.2 属性传递机制
+
+`qbmmAttr` 是 `QuantBatchMatmulV3TilingBase` 的成员变量，默认值为 `{0, false, false, 0}`（无转置）。`DoTiling(vector<PureTensor>)` 不接受属性参数，因此:
+
+- **默认场景**（无转置）: 直接调用，`qbmmAttr` 默认值即可
+- **非默认场景**（有转置/特殊 outDtype）: 需要在调用 `DoTiling` 之前手动设置 `qbmmAttr`:
 ```cpp
-struct TestCase { int64_t m, k, n; const char* desc; };
-std::vector<TestCase> cases = {
-    {1024, 1536, 768,  "标准 decode"},
-    {1,    1536, 768,  "极小 M"},
-    {4096, 4096, 4096, "大 shape"},
-    {16,   16384, 4096,"长 K"},
-};
-for (auto& tc : cases) {
-    cout << "\n--- " << tc.desc << " M=" << tc.m << " K=" << tc.k << " N=" << tc.n << " ---" << endl;
-    // 构造 inTensors, 调用 DoTiling...
-}
+tiling.qbmmAttr = {1L, true, false, 0};  // outDtype=1, transA=true
+tiling.DoTiling(inTensors);
 ```
 
-**技巧 5：一键编译运行 — test.sh**
+### 6.3 代码内联嵌入
 
-```bash
-#!/bin/bash
-mkdir build -p; cd build
-cmake ..; make -j
-./qbmmv3_tiling_runner
+某些依赖（如 `legacy_common_manager.cpp`、`MurmurHash`）在独立编译环境下无法通过链接获取，需要将实现代码直接嵌入到对应的 `.cpp` 文件中。典型嵌入:
+- `LegacyCommonMgr` 类（dlopen 逻辑，约 200 行）→ 嵌入到 `*_basic_tiling.cpp`
+- `MurmurHash` 函数（约 30 行）→ 嵌入到 `*_basic_tiling.cpp`
+- `BatchmatmulCompileParas` / `BatchmatmulRunParas` / `CacheTilingData` 等结构体 → 来自 `op_host/op_cache_tiling.h`
+
+### 6.4 include 路径变更
+
+源码中的 include 路径基于 CANN 编译系统的目录布局。迁移时需统一修改:
+
+```cpp
+// 源码 include 路径（基于 CANN 编译系统）
+#include "op_host/tiling_base.h"                   // → "tiling_base.h"
+#include "common/op_host/op_tiling/tiling_cache.h" // → "matmul/common/op_host/op_tiling/tiling_cache.h"
+#include "op_host/op_cache_tiling.h"               // → "op_host/op_cache_tiling.h" (common/inc 在 include path)
+#include "../../op_kernel/xxx.h"                   // → "matmul/{op}/op_kernel/xxx.h"
 ```
 
-#### 2.8.6 典型调试流程
+### 6.5 删除无关目录
 
-```
-改 tiling 代码 → bash test.sh → 看函数调用链 → 检查 tiling 结果 → 循环
-                     ↓
-               结果不对？
-                     ↓
-          GDB 断点单步 → 定位问题 → 修复 → bash test.sh
-```
-
-**对比传统方式**：
-```
-改 tiling 代码 → 编译 so (5min) → 部署到 NPU → Python 调用 → 看日志 → 发现问题 → 循环
-```
-
-#### 2.8.7 注意事项
-
-1. **代码复用**: `op_tiling/` 下的源文件是正式版的拷贝或软链，调试通过的修改可直接同步回正式版
-2. **不含 kernel**: 此方式只验证 tiling 逻辑的正确性，kernel 侧仍需 NPU 端到端验证
-3. **平台信息**: `PlatformAscendCManager::GetInstance()` 仍需 CANN 环境来获取硬件参数，但不需要实际 NPU 设备
-4. **TilingData 对齐**: `printStructAsInt32` 要求结构体是 trivially copyable 且大小是 4 字节的倍数，含 `std::string` 等成员的结构体不适用
+源码中可能包含多架构目录（如 `arch35/` 代表 950），迁移到 910B 时需删除这些目录相关的条件编译代码。
 
 ---
 
-### 2.9 编译和测试
+## 七、完整检查清单
 
-```bash
-# 编译
-mkdir -p build && cd build
-cmake .. && make -j 15
+### 7.1 改造前
 
-# 测试
-cd ..
-python3 -c "
-import torch
-import torch_npu
-import sys; sys.path.append('./build')
-import ascendc_ops
+- [ ] 确认源算子目录: `matmul/{operator}/op_host/op_tiling/` 存在
+- [ ] 确认算子规格: 输入输出类型、属性、TilingKey 分支
+- [ ] 确认目标平台: NPU 架构（910B = `dav-2201`）
+- [ ] 确认类继承关系: 画出完整的 tiling 类层次图
+- [ ] 确认 CompileInfo 各字段含义和正确硬编码值
 
-x1 = torch.randint(-10, 10, [1024, 1536], dtype=torch.int8).npu()
-x2 = torch.randint(-10, 10, [1536, 768], dtype=torch.int8).npu()
-bias = torch.randint(-10, 10, [768], dtype=torch.int32).npu()
-scale = torch.randint(-10, 10, [768], dtype=torch.uint64).npu()
-y = ascendc_ops.ascendc_qbmmv3(x1, x2, bias, scale)
-print('Output shape:', y.shape)
-"
-```
+### 7.2 改造中 — Tiling 侧
 
----
+- [ ] 创建 `tiling_base.h`: PureTilingBaseClass + PureTensor + AiCoreParams
+- [ ] 修改 `*_tiling_base.h`: 继承、构造函数、成员变量、签名
+- [ ] 修改 `*_tiling_base.cpp`: 6 个核心函数（GetShapeAttrsInfo/AnalyzeInputs/AnalyzeAttrs/AnalyzeDtype/InitCompileInfo/SetPlatformInfoForTiling）
+- [ ] 修改 `*_basic_tiling.h/cpp`: 简化构造、嵌入依赖代码
+- [ ] 修改 `*_tiling.h/cpp`: 简化构造、改返回值、移除 context 调用
+- [ ] 修改 `*_tiling_cache.h/cpp`: include 路径 + 命名空间
+- [ ] 复制 `*_compile_info.h`: 无需修改
+- [ ] 复制 `*_info_factory.h`: 无需修改
+- [ ] 验证所有 `context_->` 引用已移除
 
-## 三、完整改造检查清单
+### 7.3 改造中 — Host 侧
 
-### 3.1 改造前检查（5 项）
+- [ ] 创建 `{operator}_custom.cpp`: 宏定义、核函数、调用入口、TORCH_LIBRARY
+- [ ] 核函数模板参数与 kernel 头文件匹配
+- [ ] PureTensor 构造与算子输入 index 匹配
+- [ ] `<<<>>>` 调用参数正确
 
-- [ ] **确认原始算子目录结构**：`matmul/{operator}/op_host/op_tiling/` 存在
-- [ ] **确认算子规格**：了解算子的输入输出类型、属性、TilingKey 分支
-- [ ] **确认目标平台**：确定 NPU 架构（910B/950/其他）
-- [ ] **确认依赖关系**：检查算子是否依赖其他算子或特殊库
-- [ ] **备份原始代码**：确保有原始代码的备份
+### 7.4 改造中 — 编译
 
-### 3.2 改造中检查（15 项）
+- [ ] 根 CMakeLists.txt: `add_sources("--npu-arch=dav-2201")`
+- [ ] include 路径覆盖所有依赖
+- [ ] 链接库完整
 
-#### Tiling 侧改造检查
+### 7.5 改造后验证
 
-- [ ] **创建 `tiling_base.h`**：定义 `PureTilingBaseClass` 基类
-- [ ] **修改 `*_tiling_base.h`**：
-  - [ ] 修改继承关系：`TilingBaseClass` → `PureTilingBaseClass`
-  - [ ] 修改构造函数：移除 `gert::TilingContext *context` 参数
-  - [ ] 添加 `QbmmAttr` 结构体（如果需要传递属性）
-  - [ ] 修改虚函数签名：`ge::graphStatus` → `bool`
-  - [ ] 移除 context 相关的方法
-  - [ ] 修改成员变量：`inputParams_` 从引用改为值类型
-- [ ] **修改 `*_tiling_base.cpp`**：
-  - [ ] 修改 `GetShapeAttrsInfo()` 函数：移除 context 调用
-  - [ ] 修改 `AnalyzeInputs()` 函数：使用 `inTensors[idx].tShape`
-  - [ ] 修改 `AnalyzeAttrs()` 函数：使用 `qbmmAttr.xxx`
-  - [ ] 修改 `AnalyzeDtype()` 函数：使用默认值或从 inTensors 获取
-  - [ ] 修改 `InitCompileInfo()` 函数：使用 `PlatformAscendCManager::GetInstance()`
-  - [ ] 修改 `SetPlatformInfoForTiling()` 函数：移除 context 调用
-- [ ] **修改 `*_basic_tiling.h`**：
-  - [ ] 简化构造函数：`() = default`
-  - [ ] 移除 `gert::TilingContext *context` 成员
-  - [ ] 修改虚函数签名：`ge::graphStatus` → `bool`
-- [ ] **修改 `*_tiling.h`**：
-  - [ ] 简化构造函数：`() = default`
-  - [ ] 修改虚函数签名：`ge::graphStatus` → `bool`
-  - [ ] 移除 context 相关的方法
-- [ ] **修改 `*_tiling.cpp`**：
-  - [ ] 修改构造函数实现
-  - [ ] 修改虚函数实现：返回 `bool`
-  - [ ] 移除 context 相关调用
-- [ ] **修改 `*_tiling_cache.h/cpp`**：
-  - [ ] 修改命名空间（如果需要）
-
-#### Host 侧改造检查
-
-- [ ] **创建 `{operator}_custom.cpp`**：
-  - [ ] 添加头文件引用（引用原始 op_kernel 和本地 op_tiling）
-  - [ ] 定义宏（数据类型、格式、转置等）
-  - [ ] 定义 `__global__ __aicore__` 核函数
-  - [ ] 实现调用入口 `ascendc_ops::{operator}()`
-  - [ ] 使用 `TORCH_LIBRARY` 注册（替代 `PYBIND11_MODULE`）
-
-#### 编译配置检查
-
-- [ ] **创建 `CMakeLists.txt`**：
-  - [ ] 配置 PyTorch/torch_npu 依赖
-  - [ ] 设置 ASC 语言属性
-  - [ ] 创建共享库 `ascendc_ops`
-  - [ ] 配置包含路径（指向 ops-nn 根目录）
-  - [ ] 链接必要的库
-  - [ ] 配置 NPU 架构
-
-### 3.3 改造后验证（8 项）
-
-- [ ] **编译验证**：`cmake .. && make -j 15` 成功
-- [ ] **加载验证**：`python3 -c "import ascendc_ops"` 成功
-- [ ] **功能验证**：运行测试脚本，输出 shape 正确
-- [ ] **精度验证**：与原始算子对比，精度误差在允许范围内
-- [ ] **性能验证**：性能不低于原始算子
-- [ ] **内存验证**：无内存泄漏
-- [ ] **边界测试**：测试各种边界条件（空输入、大 shape 等）
-- [ ] **文档更新**：更新 README.md 和相关文档
+- [ ] Tiling 独立调试通过: `cd op_tiling && bash test.sh`
+- [ ] 全链路编译通过: `cmake .. && make`
+- [ ] Python 加载验证: `import ascendc_ops`
+- [ ] 功能验证: 输出 shape 正确
+- [ ] 精度验证: 与原始算子对比
 
 ---
 
-## 四、常见问题与解决方案
+## 八、常见问题
 
-### 4.1 编译错误
-
-#### 问题 1：找不到头文件
+### Q1: 编译报找不到头文件
 ```
-fatal error: matmul/quant_batch_matmul_v3/op_kernel/quant_batch_matmul_v3.h: No such file or directory
+fatal error: matmul/{op}/op_kernel/xxx.h: No such file or directory
 ```
+→ 检查 `target_include_directories` 是否包含 ops-nn 根目录。
 
-**解决方案**：
-- 检查 `CMakeLists.txt` 中的包含路径是否正确
-- 确保 `target_include_directories` 包含 `${CMAKE_CURRENT_SOURCE_DIR}/../../../`
-
-#### 问题 2：链接错误
+### Q2: 链接报 undefined reference
 ```
 undefined reference to `PlatformAscendCManager::GetInstance()'
 ```
+→ 检查 `target_link_libraries` 是否包含 `platform`。
 
-**解决方案**：
-- 检查 `target_link_libraries` 是否包含 `platform`
-- 确保链接了 `tiling_api`、`register`、`platform`、`unified_dlog` 等库
+### Q3: tiling 结果与预期不符
+→ 检查 `CompileInfo` 硬编码值，特别是 `supportL12BtBf16` 和 `supportL0c2Out`。
 
+### Q4: `OP_LOGE_IF` 第二参数报错
+→ 将 `ge::GRAPH_FAILED` 改为 `false`，将 `ge::GRAPH_SUCCESS` 改为 `true`。
 
-#### 问题 3：精度异常
-```
-shape（如 [1024, 1024]）输出不正确
-```
-
-**解决方案**：
-- 检查 TilingData 中的核数计算是否正确
-- 检查 Workspace 大小是否足够
-- 检查是否使用了正确的 TilingKey 分支
+### Q5: 编译报 `LegacyCommonMgr` 相关链接错误
+→ 将 `common/src/legacy_common_manager.cpp` 中的实现代码嵌入到对应 cpp 文件中。
 
 ---
 
-## 五、参考资源
-
-### 5.1 官方文档
+## 九、参考资源
 
 - [Ascend C 算子开发指南](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/800alpha003/softwaredevguide/devg/AscendCop/AscendCop_910B_dev_1011.html)
 - [torch.library 使用指南](https://pytorch.org/docs/stable/library.html)
-- [torch.library注册自定义算子直调样例](https://gitcode.com/cann/asc-devkit/tree/master/examples/01_simd_cpp_api/02_features/02_framework/00_pytorch/torch_library)
-
----
-
-## 六、总结
-
-### 关键改动点
-
-1. **新增 `tiling_base.h`**：创建不依赖 GE 的纯 C++ 基类
-2. **修改继承关系**：`TilingBaseClass` → `PureTilingBaseClass`
-3. **修改 API 调用**：`context_->` → `inTensors[idx].tShape` / `qbmmAttr.xxx`
-4. **修改返回值**：`ge::graphStatus` → `bool`
-5. **新增 `QbmmAttr`**：用于传递算子属性
-6. **修改注册方式**：`built-in` → `TORCH_LIBRARY`
-
-### 改造收益
-
-1. **去除 GE 依赖**：可在非 GE 环境下直接调用
-2. **简化调用链路**：直接 `<<<` 调用，无需 aclnn API
-3. **秒级 Tiling 调试**：Tiling 独立编译运行（见 [2.8 节](#28-tiling-离线独立调试秒级编译运行)），从分钟级缩短到秒级
-4. **保持兼容性**：不破坏原始算子的功能
+- [torch.library 注册自定义算子直调样例](https://gitcode.com/cann/asc-devkit/tree/master/examples/01_simd_cpp_api/02_features/02_framework/00_pytorch/torch_library)
