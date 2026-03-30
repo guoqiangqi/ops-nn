@@ -20,7 +20,9 @@
 #include "util/math_util.h"
 #include "index_tiling.h"
 #include "index_tiling_full_load.h"
+#include "../../op_kernel/arch35/index_tiling_key.h"
 
+using namespace Index;
 namespace optiling {
 static constexpr size_t X_INPUT_IDX = 0;
 static constexpr size_t MASK_INPUT_IDX = 1;
@@ -51,6 +53,13 @@ inline static bool IsSupportDtype(const std::set<ge::DataType>& supportDtype, co
 }
 ge::graphStatus IndexFullLoadTiling::GetShapeAttrsInfo()
 {
+    // 获取 tiling 数据
+    tilingData_ = context_->GetTilingData<IndexFullLoadTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData_);
+    OP_CHECK_IF(
+        memset_s(tilingData_, sizeof(IndexFullLoadTilingData), 0, sizeof(IndexFullLoadTilingData)) != EOK,
+        OP_LOGE(context_->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
+
     auto xInputShape = context_->GetInputShape(X_INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xInputShape);
     inputShape_ = Ops::Base::EnsureNotScalar(xInputShape->GetStorageShape());
@@ -187,37 +196,36 @@ ge::graphStatus IndexFullLoadTiling::DoOpTiling()
     int64_t tailCoreLoop = Ops::Base::CeilDiv(tailCoreSize, ubIndices_);
     int64_t tailCoreTail = tailCoreSize - (tailCoreLoop - 1) * ubIndices_;
     usedCoreNum_ = usedCoreNum;
-    tilingData_.set_eachCoreSize(eachCoreSize);
-    tilingData_.set_normalCoreLoop(normalCoreLoop);
-    tilingData_.set_normalCoreTail(normalCoreTail);
-    tilingData_.set_tailCoreLoop(tailCoreLoop);
-    tilingData_.set_tailCoreTail(tailCoreTail);
-    tilingData_.set_indicesNum(indicesTensorNum_);
-    tilingData_.set_usedCoreNum(usedCoreNum_);
-    tilingData_.set_ubIndices(ubIndices_);
-    tilingData_.set_lastDimSize(lastAxisSize_);
-    tilingData_.set_inputShapeSize(inputShape_.GetShapeSize());
+
+    // tilingData_ 已经在 GetShapeAttrsInfo 中初始化
+    tilingData_->eachCoreSize = eachCoreSize;
+    tilingData_->normalCoreLoop = normalCoreLoop;
+    tilingData_->normalCoreTail = normalCoreTail;
+    tilingData_->tailCoreLoop = tailCoreLoop;
+    tilingData_->tailCoreTail = tailCoreTail;
+    tilingData_->indicesNum = indicesTensorNum_;
+    tilingData_->usedCoreNum = usedCoreNum_;
+    tilingData_->ubIndices = ubIndices_;
+    tilingData_->lastDimSize = lastAxisSize_;
+    tilingData_->inputShapeSize = inputShape_.GetShapeSize();
     std::vector<uint32_t> inputShapeVector(MAX_DIM_NUM, 0);
     int64_t baseOffset = MAX_DIM_NUM - inputShape_.GetDimNum();
     for (size_t i = 0; i < inputShape_.GetDimNum(); i++) {
         inputShapeVector[baseOffset + i] = inputShape_.GetDim(i);
     }
-    uint32_t tmpArray[MAX_DIM_NUM] = {0};
-    std::copy(inputShapeVector.begin(), inputShapeVector.end(), tmpArray);
-    tilingData_.set_inputShape(tmpArray);
-    uint32_t tmpArray1[MAX_DIM_NUM] = {0};
+    for (size_t i = 0; i < MAX_DIM_NUM; i++) {
+        tilingData_->inputShape[i] = inputShapeVector[i];
+    }
     std::vector<uint32_t> inputStrideVector(MAX_DIM_NUM, 0);
     uint32_t stride = 1;
     size_t inputDimNum = inputShape_.GetDimNum();
     for (int64_t i = inputDimNum - 1; i >= 0; --i) {
-        tmpArray1[i] = stride;
+        inputStrideVector[i] = stride;
         stride *= inputShape_.GetDim(i);
     }
-    for (size_t i = 0; i < inputDimNum; i++) {
-        inputStrideVector[MAX_DIM_NUM - inputDimNum + i] = tmpArray1[i];
+    for (size_t i = 0; i < MAX_DIM_NUM; i++) {
+        tilingData_->inputStride[i] = inputStrideVector[i];
     }
-    std::copy(inputStrideVector.begin(), inputStrideVector.end(), tmpArray);
-    tilingData_.set_inputStride(tmpArray);
     int64_t inputOutputDtypeSize = ge::GetSizeByDataType(inputDtype_);
     int64_t inputQueueSize = Ops::Base::CeilAlign(inputShape_.GetShapeSize() * inputOutputDtypeSize, blockSize_);
     int64_t indicesDtypeSize = ge::GetSizeByDataType(indicesDtype_);
@@ -228,9 +236,9 @@ ge::graphStatus IndexFullLoadTiling::DoOpTiling()
         indicesQueueSize = Ops::Base::CeilAlign(ubIndices_ * indicesDtypeSize, blockSize_) * indicesTensorNum_;
     }
     int64_t outputQueueSize = Ops::Base::CeilAlign(ubIndices_ * lastAxisSize_ * inputOutputDtypeSize, blockSize_);
-    tilingData_.set_inputQueSize(inputQueueSize);
-    tilingData_.set_indicesQueSize(indicesQueueSize);
-    tilingData_.set_outputQueSize(outputQueueSize);
+    tilingData_->inputQueSize = inputQueueSize;
+    tilingData_->indicesQueSize = indicesQueueSize;
+    tilingData_->outputQueSize = outputQueueSize;
     return ge::GRAPH_SUCCESS;
 }
 ge::graphStatus IndexFullLoadTiling::DoLibApiTiling()
@@ -272,7 +280,17 @@ ge::graphStatus IndexFullLoadTiling::SetMaskMode()
 uint64_t IndexFullLoadTiling::GetTilingKey() const
 {
     // base + dim_num * 10 + maskMode
-    return TILING_KEY_FULL_LOAD_BASE + inputShape_.GetDimNum() * TILING_KEY_MIDDLE_RATE + maskMode_;
+    uint32_t fullLoadMode = 0;
+    if (inputShape_.GetDimNum() == 1) {
+        fullLoadMode = FULL_LOAD_1D;
+    } else if (inputShape_.GetDimNum() == 2 && maskMode_ == MASK_MODE_0) {
+        fullLoadMode = FULL_LOAD_2D_MASK_0;
+    } else if (inputShape_.GetDimNum() == 2 && maskMode_ == MASK_MODE_1) {
+        fullLoadMode = FULL_LOAD_2D_MASK_1;
+    }
+    // return GET_TPL_TILING_KEY(1, fullLoadMode, 0, 1, 0, 0, 0);
+    return GET_TPL_TILING_KEY(1, fullLoadMode, 0, 1, 0, 0);
+        
 }
 
 ge::graphStatus IndexFullLoadTiling::GetWorkspaceSize()
@@ -286,11 +304,11 @@ ge::graphStatus IndexFullLoadTiling::PostTiling()
 {
     context_->SetBlockDim(usedCoreNum_);
     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
-    if (tilingData_.GetDataSize() > context_->GetRawTilingData()->GetCapacity()) {
-        return ge::GRAPH_FAILED;
-    }
-    tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
+    // if (tilingData_.GetDataSize() > context_->GetRawTilingData()->GetCapacity()) {
+    //     return ge::GRAPH_FAILED;
+    // }
+    // tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
+    // context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     return ge::GRAPH_SUCCESS;
 }
 REGISTER_OPS_TILING_TEMPLATE(Index, IndexFullLoadTiling, 10);
