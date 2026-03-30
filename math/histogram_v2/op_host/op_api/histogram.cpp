@@ -51,13 +51,27 @@ static bool IsAiCoreSupport(const aclTensor* self, const aclTensor* out)
     return checkSelfType;
 }
 
+static bool IsRegbaseFp32OutputSupported(const aclTensor* self, const aclTensor* out)
+{
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    if (!IsRegBase(npuArch)) {
+        return false;
+    }
+    if (out->GetDataType() != op::DataType::DT_FLOAT) {
+        return false;
+    }
+    return self->GetDataType() == op::DataType::DT_FLOAT || self->GetDataType() == op::DataType::DT_FLOAT16;
+}
+
 // AiCore的执行逻辑
 inline const aclTensor* HistogramAiCore(
     const aclTensor* self, const aclTensor* min, const aclTensor* max, const aclTensor* out, int64_t bins,
     aclOpExecutor* executor)
 {
     L0_DFX(HistogramAiCore, self, min, max, out, bins);
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(HistogramV2, OP_INPUT(self, min, max), OP_OUTPUT(out), OP_ATTR(bins));
+    bool isOutDtypeInt32 = !IsRegbaseFp32OutputSupported(self, out);
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
+        HistogramV2, OP_INPUT(self, min, max), OP_OUTPUT(out), OP_ATTR(bins, isOutDtypeInt32));
     OP_CHECK(
         ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "HistogramAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
         return nullptr);
@@ -87,7 +101,8 @@ const aclTensor* Histogram(
     float minValue, float maxValue, aclOpExecutor* executor)
 {
     if (IsAiCoreSupport(self, out)) {
-        auto outAiCore = executor->AllocTensor(out->GetViewShape(), op::DataType::DT_INT32);
+        auto outDtype = IsRegbaseFp32OutputSupported(self, out) ? out->GetDataType() : op::DataType::DT_INT32;
+        auto outAiCore = executor->AllocTensor(out->GetViewShape(), outDtype);
         return HistogramAiCore(self, min, max, outAiCore, bins, executor);
     } else {
         return HistogramAiCPU(self, out, bins, minValue, maxValue, executor);

@@ -24,8 +24,26 @@ static ge::graphStatus HistogramV2InferDataTypeFunc(gert::InferDataTypeContext* 
 
     auto inputDtype = context->GetInputDataType(0);
     OP_LOGD(context, "x dtype: %s", Ops::Base::ToString(inputDtype).c_str());
+
+    // Default to int32 output; only ascend950 with is_out_dtype_int32=false and fp16/fp32 input uses float32 output.
+    // The graph infer cannot query the target SoC, so we respect the attr value directly.
+    // If is_out_dtype_int32 is false and input is fp16/fp32, output is float32; otherwise int32.
+    auto attrs = context->GetAttrs();
+    bool isOutInt32 = true;
+    if (attrs != nullptr) {
+        const bool* ptr = attrs->GetAttrPointer<bool>(1); // index 1: is_out_dtype_int32
+        if (ptr != nullptr) {
+            isOutInt32 = *ptr;
+        }
+    }
+
+    ge::DataType outDtype = ge::DT_INT32;
+    if (!isOutInt32 && (inputDtype == ge::DT_FLOAT || inputDtype == ge::DT_FLOAT16)) {
+        outDtype = ge::DT_FLOAT;
+    }
+
     OP_LOGD(context, "befer set y dtype: %s", Ops::Base::ToString(context->GetOutputDataType(0)).c_str());
-    context->SetOutputDataType(0, ge::DT_INT32);
+    context->SetOutputDataType(0, outDtype);
     OP_LOGD(context, "after set y dtype: %s", Ops::Base::ToString(context->GetOutputDataType(0)).c_str());
     OP_LOGD(context, "End to do HistogramV2InferDataTypeFunc end");
     return ge::GRAPH_SUCCESS;

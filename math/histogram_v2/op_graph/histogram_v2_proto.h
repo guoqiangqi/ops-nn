@@ -40,8 +40,9 @@ REG_OP(HistogramV2)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT64, DT_INT32, DT_INT16, DT_INT8, DT_UINT8}))
     .INPUT(min, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT64, DT_INT32, DT_INT16, DT_INT8, DT_UINT8}))
     .INPUT(max, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT64, DT_INT32, DT_INT16, DT_INT8, DT_UINT8}))
-    .OUTPUT(y, TensorType({DT_INT32}))
+    .OUTPUT(y, TensorType({DT_INT32, DT_FLOAT}))
     .ATTR(bins, Int, 100)
+    .ATTR(is_out_dtype_int32, Bool, true)
     .OP_END_FACTORY_REG(HistogramV2);
 
 }  // namespace ge

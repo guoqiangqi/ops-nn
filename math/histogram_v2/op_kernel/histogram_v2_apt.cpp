@@ -16,7 +16,9 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "arch35/histogram_v2_simt_full_load.h"
+#include "arch35/histogram_v2_simt_full_load_det_fp32out.h"
 #include "arch35/histogram_v2_simt_not_full_load.h"
+#include "arch35/histogram_v2_simt_not_full_load_det_fp32out.h"
 #include "arch35/histogram_v2_simt_not_full_load_simt.h"
 
 using namespace HistogramV2SIMT;
@@ -29,6 +31,11 @@ using namespace HistogramV2SIMT;
 #define TILING_KEY_UB_FULL_INT64 106
 #define TILING_KEY_UB_FULL_FP16 107
 
+#define TILING_KEY_UB_FULL_FP32_OUT_FP32 1001
+#define TILING_KEY_UB_FULL_FP16_OUT_FP32 1007
+#define TILING_KEY_UB_FULL_DET_FP32_OUT_FP32 3901
+#define TILING_KEY_UB_FULL_DET_FP16_OUT_FP32 3907
+
 #define TILING_KEY_UB_NOT_FULL_FP32 201
 #define TILING_KEY_UB_NOT_FULL_INT32 202
 #define TILING_KEY_UB_NOT_FULL_INT8 203
@@ -37,6 +44,11 @@ using namespace HistogramV2SIMT;
 #define TILING_KEY_UB_NOT_FULL_INT64 206
 #define TILING_KEY_UB_NOT_FULL_FP16 207
 
+#define TILING_KEY_UB_NOT_FULL_FP32_OUT_FP32 2001
+#define TILING_KEY_UB_NOT_FULL_FP16_OUT_FP32 2007
+#define TILING_KEY_UB_NOT_FULL_DET_FP32_OUT_FP32 4901
+#define TILING_KEY_UB_NOT_FULL_DET_FP16_OUT_FP32 4907
+
 #define TILING_KEY_UB_NOT_FULL_SIMT_FP32 301
 #define TILING_KEY_UB_NOT_FULL_SIMT_INT32 302
 #define TILING_KEY_UB_NOT_FULL_SIMT_INT8 303
@@ -44,6 +56,11 @@ using namespace HistogramV2SIMT;
 #define TILING_KEY_UB_NOT_FULL_SIMT_INT16 305
 #define TILING_KEY_UB_NOT_FULL_SIMT_INT64 306
 #define TILING_KEY_UB_NOT_FULL_SIMT_FP16 307
+
+#define TILING_KEY_UB_NOT_FULL_SIMT_FP32_OUT_FP32 3001
+#define TILING_KEY_UB_NOT_FULL_SIMT_FP16_OUT_FP32 3007
+#define TILING_KEY_UB_NOT_FULL_SIMT_DET_FP32_OUT_FP32 5901
+#define TILING_KEY_UB_NOT_FULL_SIMT_DET_FP16_OUT_FP32 5907
 
 extern "C" __global__ __aicore__ void histogram_v2(
     GM_ADDR x, GM_ADDR min, GM_ADDR max, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
@@ -58,6 +75,18 @@ extern "C" __global__ __aicore__ void histogram_v2(
         GET_TILING_DATA_WITH_STRUCT(HistogramV2SimtTilingData, tilingDataIn, tiling);
         const HistogramV2SimtTilingData* __restrict tilingData = &tilingDataIn;
         HistogramV2SIMT::HistogramV2SimtFullLoad<float, float> op;
+        op.Init(x, min, max, y, tilingData, &tpipe);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_UB_FULL_FP32_OUT_FP32)) {
+        GET_TILING_DATA_WITH_STRUCT(HistogramV2SimtTilingData, tilingDataIn, tiling);
+        const HistogramV2SimtTilingData* __restrict tilingData = &tilingDataIn;
+        HistogramV2SIMT::HistogramV2SimtFullLoad<float, float, float> op;
+        op.Init(x, min, max, y, tilingData, &tpipe);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_UB_FULL_DET_FP32_OUT_FP32)) {
+        GET_TILING_DATA_WITH_STRUCT(HistogramV2SimtTilingData, tilingDataIn, tiling);
+        const HistogramV2SimtTilingData* __restrict tilingData = &tilingDataIn;
+        HistogramV2SIMT::HistogramV2SimtFullLoadDetFp32Out<float, float> op;
         op.Init(x, min, max, y, tilingData, &tpipe);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_UB_FULL_INT32)) {
@@ -96,10 +125,34 @@ extern "C" __global__ __aicore__ void histogram_v2(
         HistogramV2SIMT::HistogramV2SimtFullLoad<half, float> op;
         op.Init(x, min, max, y, tilingData, &tpipe);
         op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_UB_FULL_FP16_OUT_FP32)) {
+        GET_TILING_DATA_WITH_STRUCT(HistogramV2SimtTilingData, tilingDataIn, tiling);
+        const HistogramV2SimtTilingData* __restrict tilingData = &tilingDataIn;
+        HistogramV2SIMT::HistogramV2SimtFullLoad<half, float, float> op;
+        op.Init(x, min, max, y, tilingData, &tpipe);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_UB_FULL_DET_FP16_OUT_FP32)) {
+        GET_TILING_DATA_WITH_STRUCT(HistogramV2SimtTilingData, tilingDataIn, tiling);
+        const HistogramV2SimtTilingData* __restrict tilingData = &tilingDataIn;
+        HistogramV2SIMT::HistogramV2SimtFullLoadDetFp32Out<half, float> op;
+        op.Init(x, min, max, y, tilingData, &tpipe);
+        op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_UB_NOT_FULL_FP32)) {
         GET_TILING_DATA_WITH_STRUCT(HistogramV2SimtTilingData, tilingDataIn, tiling);
         const HistogramV2SimtTilingData* __restrict tilingData = &tilingDataIn;
         HistogramV2SIMT::HistogramV2SimtNotFullLoad<float, float> op;
+        op.Init(x, min, max, y, tilingData, &tpipe);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_UB_NOT_FULL_FP32_OUT_FP32)) {
+        GET_TILING_DATA_WITH_STRUCT(HistogramV2SimtTilingData, tilingDataIn, tiling);
+        const HistogramV2SimtTilingData* __restrict tilingData = &tilingDataIn;
+        HistogramV2SIMT::HistogramV2SimtNotFullLoad<float, float, float> op;
+        op.Init(x, min, max, y, tilingData, &tpipe);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_UB_NOT_FULL_DET_FP32_OUT_FP32)) {
+        GET_TILING_DATA_WITH_STRUCT(HistogramV2SimtTilingData, tilingDataIn, tiling);
+        const HistogramV2SimtTilingData* __restrict tilingData = &tilingDataIn;
+        HistogramV2SIMT::HistogramV2SimtNotFullLoadDetFp32Out<float, float> op;
         op.Init(x, min, max, y, tilingData, &tpipe);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_UB_NOT_FULL_INT32)) {
@@ -138,10 +191,34 @@ extern "C" __global__ __aicore__ void histogram_v2(
         HistogramV2SIMT::HistogramV2SimtNotFullLoad<half, float> op;
         op.Init(x, min, max, y, tilingData, &tpipe);
         op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_UB_NOT_FULL_FP16_OUT_FP32)) {
+        GET_TILING_DATA_WITH_STRUCT(HistogramV2SimtTilingData, tilingDataIn, tiling);
+        const HistogramV2SimtTilingData* __restrict tilingData = &tilingDataIn;
+        HistogramV2SIMT::HistogramV2SimtNotFullLoad<half, float, float> op;
+        op.Init(x, min, max, y, tilingData, &tpipe);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_UB_NOT_FULL_DET_FP16_OUT_FP32)) {
+        GET_TILING_DATA_WITH_STRUCT(HistogramV2SimtTilingData, tilingDataIn, tiling);
+        const HistogramV2SimtTilingData* __restrict tilingData = &tilingDataIn;
+        HistogramV2SIMT::HistogramV2SimtNotFullLoadDetFp32Out<half, float> op;
+        op.Init(x, min, max, y, tilingData, &tpipe);
+        op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_UB_NOT_FULL_SIMT_FP32)) {
         GET_TILING_DATA_WITH_STRUCT(HistogramV2SimtTilingData, tilingDataIn, tiling);
         const HistogramV2SimtTilingData* __restrict tilingData = &tilingDataIn;
         HistogramV2SIMT::HistogramV2SimtNotFullLoadGmAtomicAdd<float, float> op;
+        op.Init(x, min, max, y, tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_UB_NOT_FULL_SIMT_FP32_OUT_FP32)) {
+        GET_TILING_DATA_WITH_STRUCT(HistogramV2SimtTilingData, tilingDataIn, tiling);
+        const HistogramV2SimtTilingData* __restrict tilingData = &tilingDataIn;
+        HistogramV2SIMT::HistogramV2SimtNotFullLoadGmAtomicAdd<float, float, float> op;
+        op.Init(x, min, max, y, tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_UB_NOT_FULL_SIMT_DET_FP32_OUT_FP32)) {
+        GET_TILING_DATA_WITH_STRUCT(HistogramV2SimtTilingData, tilingDataIn, tiling);
+        const HistogramV2SimtTilingData* __restrict tilingData = &tilingDataIn;
+        HistogramV2SIMT::HistogramV2SimtNotFullLoadGmAtomicAdd<float, float, float> op;
         op.Init(x, min, max, y, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_UB_NOT_FULL_SIMT_INT32)) {
@@ -178,6 +255,18 @@ extern "C" __global__ __aicore__ void histogram_v2(
         GET_TILING_DATA_WITH_STRUCT(HistogramV2SimtTilingData, tilingDataIn, tiling);
         const HistogramV2SimtTilingData* __restrict tilingData = &tilingDataIn;
         HistogramV2SIMT::HistogramV2SimtNotFullLoadGmAtomicAdd<half, float> op;
+        op.Init(x, min, max, y, tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_UB_NOT_FULL_SIMT_FP16_OUT_FP32)) {
+        GET_TILING_DATA_WITH_STRUCT(HistogramV2SimtTilingData, tilingDataIn, tiling);
+        const HistogramV2SimtTilingData* __restrict tilingData = &tilingDataIn;
+        HistogramV2SIMT::HistogramV2SimtNotFullLoadGmAtomicAdd<half, float, float> op;
+        op.Init(x, min, max, y, tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_UB_NOT_FULL_SIMT_DET_FP16_OUT_FP32)) {
+        GET_TILING_DATA_WITH_STRUCT(HistogramV2SimtTilingData, tilingDataIn, tiling);
+        const HistogramV2SimtTilingData* __restrict tilingData = &tilingDataIn;
+        HistogramV2SIMT::HistogramV2SimtNotFullLoadGmAtomicAdd<half, float, float> op;
         op.Init(x, min, max, y, tilingData);
         op.Process();
     }

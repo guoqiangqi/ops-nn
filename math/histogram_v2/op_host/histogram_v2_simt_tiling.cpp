@@ -27,11 +27,17 @@ constexpr int64_t INPUT_IDX_X = 0;
 constexpr int64_t OUTPUT_IDX = 0;
 constexpr int64_t BINS_IDX = 0;
 constexpr int64_t SIZE_OF_INT32 = 4;
+constexpr int64_t SIZE_OF_FLOAT32 = 4;
 constexpr int64_t GM_ATOMIC_ADD_FACTOR = 100;
 constexpr int64_t DEFAULT_BINS = 100;
 constexpr int64_t TILING_KEY_UB_FULL = 100;
 constexpr int64_t TILING_KEY_UB_NOT_FULL = 200;
 constexpr int64_t TILING_KEY_UB_NOT_FULL_SIMT = 300;
+// fp32 output key offset: add 900 to the base (1000/2000/3000 instead of 100/200/300)
+constexpr int64_t OUTPUT_FP32_KEY_OFFSET = 900;
+// deterministic key offset: add 3000 to the base (3900+/4900+/5900+ for deterministic variants)
+// Note: 3000 avoids conflict with non-det fp32-out keys at 3001/3007 (UB_NOT_FULL_SIMT fp32-out)
+constexpr int64_t DETERM_OFFSET = 3000;
 constexpr uint64_t SIMT_DCACHE_SIZE = 32 * 1024;
 
 class HistogramV2SimtTiling : public HistogramV2BaseClass
@@ -73,6 +79,8 @@ private:
     int64_t needCoreNum_ = 0;
     int64_t totalLength_ = 0; // the length of input
     int64_t tailNum_ = 0;
+    bool isOutDtypeInt32_ = true;
+    int64_t isDeterministic_ = 0;
 
 private:
     // kernel needed.
@@ -162,10 +170,32 @@ ge::graphStatus HistogramV2SimtTiling::GetShapeAttrsInfo()
     auto outputDesc = context_->GetOutputDesc(OUTPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputDesc);
     auto outputDType = outputDesc->GetDataType();
-    OP_CHECK_IF(
-        outputDType != ge::DataType::DT_INT32,
-        OP_LOGE(context_, "output dtype = %s not supported, please check.", Ops::Base::ToString(outputDType).c_str()),
-        return ge::GRAPH_FAILED);
+
+    // Parse is_out_dtype_int32 attr (index 1, after bins at index 0)
+    const bool* isOutInt32Ptr = attrs->GetAttrPointer<bool>(1);
+    isOutDtypeInt32_ = (isOutInt32Ptr == nullptr) ? true : *isOutInt32Ptr;
+
+    // Parse deterministic flag from context
+    isDeterministic_ = (context_->GetDeterministic() == 1) ? 1 : 0;
+
+    if (!isOutDtypeInt32_) {
+        // fp32 output only allowed for fp16 or fp32 input on ascend950
+        if (inputDtypeVal_ != 1 && inputDtypeVal_ != 7) { // 1=fp32, 7=fp16
+            OP_LOGE(context_, "fp32 output (is_out_dtype_int32=false) only supported for fp16/fp32 input, got %s.",
+                Ops::Base::ToString(dType).c_str());
+            return ge::GRAPH_FAILED;
+        }
+        if (outputDType != ge::DataType::DT_FLOAT) {
+            OP_LOGE(context_, "When is_out_dtype_int32=false, output dtype must be float32, got %s.",
+                Ops::Base::ToString(outputDType).c_str());
+            return ge::GRAPH_FAILED;
+        }
+    } else {
+        if (outputDType != ge::DataType::DT_INT32) {
+            OP_LOGE(context_, "output dtype = %s not supported, please check.", Ops::Base::ToString(outputDType).c_str());
+            return ge::GRAPH_FAILED;
+        }
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -181,7 +211,12 @@ ge::graphStatus HistogramV2SimtTiling::Init()
     size_t* currentWorkSpace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkSpace);
     currentWorkSpace[0] = sysWorkspaceSize;
-    ubNumCanUse_ = aicoreParams_.ubSize / SIZE_OF_INT32;
+    int64_t outElemSize = isOutDtypeInt32_ ? SIZE_OF_INT32 : SIZE_OF_FLOAT32;
+    int64_t ubElemSize = outElemSize;
+    if (!isOutDtypeInt32_ && isDeterministic_ == 1) {
+        ubElemSize = SIZE_OF_INT32 + SIZE_OF_FLOAT32;
+    }
+    ubNumCanUse_ = aicoreParams_.ubSize / ubElemSize;
     ubLoopNum_ = Ops::Base::CeilDiv(bins_, ubNumCanUse_);
     SetTilingKeyMode(inputDtypeVal_);
     TilingDataForCore();
@@ -191,14 +226,16 @@ ge::graphStatus HistogramV2SimtTiling::Init()
 
 inline void HistogramV2SimtTiling::SetTilingKeyMode(int64_t inputDtypeVal) const
 {
+    int64_t outputOffset = isOutDtypeInt32_ ? 0 : OUTPUT_FP32_KEY_OFFSET;
+    int64_t determOffset = isDeterministic_ * DETERM_OFFSET;
     if (bins_ < ubNumCanUse_) {
         context_->SetLocalMemorySize(aicoreParams_.ubSize);
-        context_->SetTilingKey(TILING_KEY_UB_FULL + inputDtypeVal);
+        context_->SetTilingKey(TILING_KEY_UB_FULL + outputOffset + determOffset + inputDtypeVal);
     } else if (totalLength_ > bins_ / GM_ATOMIC_ADD_FACTOR) {
         context_->SetLocalMemorySize(aicoreParams_.ubSize);
-        context_->SetTilingKey(TILING_KEY_UB_NOT_FULL + inputDtypeVal);
+        context_->SetTilingKey(TILING_KEY_UB_NOT_FULL + outputOffset + determOffset + inputDtypeVal);
     } else {
-        context_->SetTilingKey(TILING_KEY_UB_NOT_FULL_SIMT + inputDtypeVal);
+        context_->SetTilingKey(TILING_KEY_UB_NOT_FULL_SIMT + outputOffset + determOffset + inputDtypeVal);
     }
 }
 
@@ -233,6 +270,8 @@ ge::graphStatus HistogramV2SimtTiling::SetKernelTiling()
     tilingData.set_clearYCoreNum(clearYCoreNum_);
     tilingData.set_clearYFactor(clearYFactor_);
     tilingData.set_clearYTail(clearYTail_);
+    tilingData.set_isOutDtypeInt32(isOutDtypeInt32_ ? 1 : 0);
+    tilingData.set_isDeterministic(isDeterministic_);
 
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());

@@ -52,6 +52,11 @@
                 "name": "bins",
                 "dtype": "int",
                 "value": 100
+            },
+            {
+                "name": "is_out_dtype_int32",
+                "dtype": "bool",
+                "value": true
             }
         ]
       },
@@ -106,6 +111,11 @@
                 "name": "bins",
                 "dtype": "int",
                 "value": 100
+            },
+            {
+                "name": "is_out_dtype_int32",
+                "dtype": "bool",
+                "value": true
             }
         ]
       },
@@ -160,6 +170,11 @@
                 "name": "bins",
                 "dtype": "int",
                 "value": 100
+            },
+            {
+                "name": "is_out_dtype_int32",
+                "dtype": "bool",
+                "value": true
             }
         ]
       },
@@ -214,6 +229,11 @@
                 "name": "bins",
                 "dtype": "int",
                 "value": 100
+            },
+            {
+                "name": "is_out_dtype_int32",
+                "dtype": "bool",
+                "value": true
             }
         ]
       },
@@ -268,6 +288,11 @@
                 "name": "bins",
                 "dtype": "int",
                 "value": 100
+            },
+            {
+                "name": "is_out_dtype_int32",
+                "dtype": "bool",
+                "value": true
             }
         ]
       },
@@ -322,6 +347,11 @@
                 "name": "bins",
                 "dtype": "int",
                 "value": 100
+            },
+            {
+                "name": "is_out_dtype_int32",
+                "dtype": "bool",
+                "value": true
             }
         ]
       },
@@ -376,6 +406,129 @@
                 "name": "bins",
                 "dtype": "int",
                 "value": 100
+            },
+            {
+                "name": "is_out_dtype_int32",
+                "dtype": "bool",
+                "value": true
+            }
+        ]
+      },
+      {
+        "bin_filename": "HistogramV2_fp32in_fp32out_ba64f6ac73b9d4f1",
+        "inputs": [
+          {
+            "name": "x",
+            "index": 0,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ]
+          },
+          {
+            "name": "min",
+            "index": 1,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ]
+          },
+          {
+            "name": "max",
+            "index": 2,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ]
+          }
+        ],
+        "attrs": [
+            {
+                "name": "bins",
+                "dtype": "int",
+                "value": 100
+            },
+            {
+                "name": "is_out_dtype_int32",
+                "dtype": "bool",
+                "value": true
+            }
+        ]
+      },
+      {
+        "bin_filename": "HistogramV2_fp16in_fp32out_ba64f6ac73b9d4f1",
+        "inputs": [
+          {
+            "name": "x",
+            "index": 0,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ]
+          },
+          {
+            "name": "min",
+            "index": 1,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ]
+          },
+          {
+            "name": "max",
+            "index": 2,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ]
+          }
+        ],
+        "attrs": [
+            {
+                "name": "bins",
+                "dtype": "int",
+                "value": 100
+            },
+            {
+                "name": "is_out_dtype_int32",
+                "dtype": "bool",
+                "value": true
             }
         ]
       }
