@@ -133,6 +133,12 @@ static aclnnStatus CheckParams(
 
 static bool NeedTranspose(const aclTensor* self, int64_t dim)
 {
+    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    if (socVersion == SocVersion::ASCEND950) {
+        // 950芯片不需要做转置操作
+        return false;
+    }
+        
     if (self->GetDataType() == op::DataType::DT_INT64 || self->GetDataType() == op::DataType::DT_BOOL) {
         auto selfDimNum = static_cast<int64_t>(self->GetViewShape().GetDimNum());
         dim = dim > 0 ? dim : dim + selfDimNum;
