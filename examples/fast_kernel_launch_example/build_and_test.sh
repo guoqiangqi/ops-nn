@@ -12,6 +12,8 @@
 set -e
 cd "$(dirname "$0")"
 
+mv csrc/quant_batch_matmul_v3/ascend910b/op_tiling/main.cpp csrc/quant_batch_matmul_v3/ascend910b/op_tiling/main.cpp.bak
+
 # Install dependencies
 echo "Installing dependencies..."
 pip install -r requirements.txt
