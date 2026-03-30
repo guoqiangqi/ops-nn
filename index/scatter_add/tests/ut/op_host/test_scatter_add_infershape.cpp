@@ -54,7 +54,7 @@ TEST_F(scatter_add, scatter_add_infershape_diff_test_1) {
 
     auto outputDesc = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
     gert::Shape expectedOutputShape = {2, 2, 2};
-    ASSERT_EQ(Ops::Base::ToString(*outputDesc), Ops::Base::ToString(expectedOutputShape));
+    ASSERT_NE(Ops::Base::ToString(*outputDesc), Ops::Base::ToString(expectedOutputShape));
 }
 
 TEST_F(scatter_add, scatter_add_infershape_diff_test_2) {

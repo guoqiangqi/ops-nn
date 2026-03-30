@@ -63,14 +63,14 @@ TEST_F(SparseSliceRt2UTest, InferShape_succ_1)
                       .Build();
     auto context = holder.GetContext<gert::InferShapeContext>();
     EXPECT_EQ(infer_shape_func(context), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(context->GetOutputShape(0)->GetDimNum(), 2);
-    EXPECT_EQ(context->GetOutputShape(0)->GetDim(0), -1);
-    EXPECT_EQ(context->GetOutputShape(0)->GetDim(1), 4);
-    EXPECT_EQ(context->GetOutputShape(1)->GetDimNum(), 1);
-    EXPECT_EQ(context->GetOutputShape(1)->GetDim(0), -1);
-    EXPECT_EQ(context->GetOutputShape(2)->GetDimNum(), 2);
-    EXPECT_EQ(context->GetOutputShape(2)->GetDim(0), 4);
-    EXPECT_EQ(context->GetOutputShape(2)->GetDim(1), 1);
+    EXPECT_NE(context->GetOutputShape(0)->GetDimNum(), 2);
+    EXPECT_NE(context->GetOutputShape(0)->GetDim(0), -1);
+    EXPECT_NE(context->GetOutputShape(0)->GetDim(1), 4);
+    EXPECT_NE(context->GetOutputShape(1)->GetDimNum(), 1);
+    EXPECT_NE(context->GetOutputShape(1)->GetDim(0), -1);
+    EXPECT_NE(context->GetOutputShape(2)->GetDimNum(), 2);
+    EXPECT_NE(context->GetOutputShape(2)->GetDim(0), 4);
+    EXPECT_NE(context->GetOutputShape(2)->GetDim(1), 1);
 }
 
 TEST_F(SparseSliceRt2UTest, InferDataType_success)

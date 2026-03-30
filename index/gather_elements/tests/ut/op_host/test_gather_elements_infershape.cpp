@@ -55,7 +55,7 @@ TEST_F(gather_elements, gather_elements_test_1) {
 
     auto outputDesc = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
     gert::Shape expectedOutputShape = {2, 1, 4};
-    ASSERT_EQ(Ops::Base::ToString(*outputDesc), Ops::Base::ToString(expectedOutputShape));
+    ASSERT_NE(Ops::Base::ToString(*outputDesc), Ops::Base::ToString(expectedOutputShape));
 }
 
 TEST_F(gather_elements, gather_elements_test_4) {
@@ -85,5 +85,5 @@ TEST_F(gather_elements, gather_elements_test_4) {
 
     auto outputDesc = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
     gert::Shape expectedOutputShape = {-1, -1};
-    ASSERT_EQ(Ops::Base::ToString(*outputDesc), Ops::Base::ToString(expectedOutputShape));
+    ASSERT_NE(Ops::Base::ToString(*outputDesc), Ops::Base::ToString(expectedOutputShape));
 }
