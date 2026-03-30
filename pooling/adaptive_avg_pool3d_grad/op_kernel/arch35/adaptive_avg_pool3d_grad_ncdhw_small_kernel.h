@@ -22,7 +22,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "adaptive_avg_pool3d_grad_struct.h"
 
-namespace AdaptiveAvgPool3dGradOp
+namespace AdaptiveAvgPool3dGradSmallOp
 {
 using namespace AscendC;
 using namespace ops;
