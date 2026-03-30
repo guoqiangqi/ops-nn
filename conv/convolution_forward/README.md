@@ -70,7 +70,7 @@
 
 * <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：input, weight, bias 中每一组 tensor 的每一维大小都应不大于 1000000。
 * <term>Ascend 950PR/Ascend 950DT</term>：transposed 为 true 的场景，支持 1D、2D 和 3D 卷积，支持空 Tensor。
-* 由于硬件资源限制，算子在部分参数取值组合场景下会执行失败，请根据日志信息提示分析并排查问题。若无法解决，请单击[on the website](https://www.hiascend.com/support)获取技术支持。
+* 由于硬件资源限制，算子在部分参数取值组合场景下会执行失败，请根据日志信息提示分析并排查问题。若无法解决，请单击[Link](https://www.hiascend.com/support)获取技术支持。
 
 ## 调用说明
 

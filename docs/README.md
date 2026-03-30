@@ -4,7 +4,7 @@
 
 关键目录结构如下：
 
-```bash
+```
 ├── context                            # 公共文档，如术语、基础概念等
 │   ├── dir_structure.md
 │   ├── build.md
