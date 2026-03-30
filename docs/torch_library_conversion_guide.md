@@ -326,6 +326,47 @@ explicit QuantBatchMatmulV3HashInput(const QuantBatchMatmulInfo &params,
 
 #### 步骤 4.1: 新建 `{operator}_custom.cpp`
 
+##### 4.1.1 核函数抽取
+
+`{operator}_custom.cpp` 中的核函数（`__global__ __aicore__`）来源于 `matmul/{operator}/op_kernel/{operator}.cpp`，通过以下步骤抽取：
+
+**源文件特征**: 原始 `.cpp` 是一个高度泛化的调度入口，通过模板参数 + 条件编译 + `if constexpr` 覆盖所有平台/类型/转置组合。以 qbmmv3 为例，源函数签名为:
+```cpp
+template <int TRANS, int KERNEL_TEMPLATE_TYPE, int PERTOKEN, int OPTIONATTR>
+__global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, ..., GM_ADDR tiling)
+```
+
+**抽取规则**:
+
+1. **选定场景分支** — 根据目标平台和数据类型，在源文件的 `if constexpr` / `#if` 分支中定位对应的 `INVOKE_*` 宏调用。例如 910B + int8 + 无转置 + BASIC 模板对应 `INVOKE_QUANT_BATCH_MATMUL_V3_CUBE_IMPL(false, false)`
+
+2. **展开宏** — 将 `INVOKE_*` 宏展开为实际代码。宏内部的模式统一为:
+   ```cpp
+   {KernelClass}<模板参数> op;
+   op.Init(x1, x2, ..., workSpace, tilingData, &tPipe);
+   op.Process();
+   ```
+
+3. **固化模板参数** — 源文件的编译期类型（`DTYPE_X1`、`FORMAT_X1` 等）由 CANN 编译系统注入，迁移后改为显式 `#define`:
+   ```cpp
+   // 源: 由编译系统传入 -DORIG_DTYPE_X1=DT_INT8 等
+   // 目标: 直接定义
+   #define QBMMV3_DTYPE_X1 int8_t
+   #define QBMMV3_FORMAT_X1 2    // 2=ND
+   ```
+
+4. **简化 TilingData 传递** — 源文件从 `GM_ADDR tiling` 反序列化（`GET_TILING_DATA(tilingData, tiling)`），迁移后改为核函数参数直传:
+   ```cpp
+   // 源: __global__ void kernel(..., GM_ADDR tiling) { GET_TILING_DATA(td, tiling); ... }
+   // 目标: __global__ void kernel(..., TilingData tilingData) { /* 直接使用 */ }
+   ```
+
+5. **移除多余逻辑** — 源文件中的 workspace 空指针检查、`REGISTER_TILING_DEFAULT`、其他平台分支等均可删除
+
+**kernel 类本身不修改**，仍通过 `#include` 引用原始头文件（如 `quant_batch_matmul_v3_cube_basic.h`、`quant_batch_matmul_v3.h`）。
+
+##### 4.1.2 文件结构
+
 **固定结构**（参照 `qbmmv3_custom.cpp`）:
 
 ```cpp
