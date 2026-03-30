@@ -124,7 +124,7 @@ def weight_quant_batch_matmul_v2_golden(x1, weight, antiquant_scale, antiquant_o
     x1 = torch.from_numpy(x1.astype(np.float32))
     is_f8_input =  'float8' in weight_dtype # ["hifloat8", "float8_e5m2", "float8_e4m3fn"]
 
-    is_mxfp4 = "float4" in str(weight_dtype) and str(weight_dtype) == "float8_e8m0"
+    is_mxfp4 = "float4" in str(weight_dtype) and str(antiquant_scale_dtype) == "float8_e8m0"
     is_fp4 = "float4" in str(weight_dtype)
 
     if is_fp4:

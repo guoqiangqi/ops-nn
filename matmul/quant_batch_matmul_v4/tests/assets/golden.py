@@ -27,7 +27,7 @@ def quant_batch_matmul_v4_golden(x1, x2, bias = None, x1_scale = None, x2_scale 
                                  group_size:int = -1, **kwargs):
     #获取需要的参数
     input_formats = kwargs['input_formats']
-    x_dtype = x1.dtype.name
+    x_dtype = x1.dtype
     output_dtypes = kwargs['output_dtypes']
     y_dtype = output_dtypes[0]
     weight_format = input_formats[1]
@@ -63,11 +63,10 @@ def quant_batch_matmul_v4_golden(x1, x2, bias = None, x1_scale = None, x2_scale 
         # Group场景，当前只处理GroupSize=32,此处需要把一个K广播为32个数据
         x2_scale_np_broadcast = np.repeat(x2_scale, group_size, axis=-2).astype(np.float32)
         # 模拟vcvt 输出是fp8:
-        # v100是x2和x2_scale mul之后先降精度为bf16，再升精度为fp32，最后cast成fp8。原因为v100缺少bf16->fp8的指令
-        # v120和v130可以直接将bf16数据转成fp8
+        # Ascend950PR_9589是x2和x2_scale mul之后先降精度为bf16，再升精度为fp32，最后cast成fp8。原因为缺少bf16->fp8的指令
         x2_np = x2 * x2_scale_np_broadcast
         x2_np = x2_np.astype(bfloat16).astype(np.float32)
-        x2_np = x2_np.astype(eval(x_dtype))
+        x2_np = x2_np.astype(x_dtype)
 
         x2 = torch.from_numpy(x2_np.astype(np.float32))
         x1 = torch.from_numpy(x1.astype(np.float32))
