@@ -227,6 +227,12 @@ protected:
 
     uint64_t GetBaseK(uint64_t baseM, uint64_t baseN);
 
+    bool GetTilingFromRepo();
+ 	bool GetTilingFilterArgs(std::shared_ptr<void>& filterArgs, std::size_t& filterArgsSize);
+ 	bool TranslateTunerTiling(tuningtiling::TuningTilingDefPtr &tuningTiling);
+ 	void TranslateRunInfoData();
+ 	void TranslateTuningData(std::shared_ptr<tuningtiling::Conv3DBackpropFilterTunerTiling> tunerTiling);
+
     BasicBlockTilingParamsArch35 blockTiling_;
     MatMulInfoArch35 mmInfo_;
     PlatformCompileInfo platformInfo_;
