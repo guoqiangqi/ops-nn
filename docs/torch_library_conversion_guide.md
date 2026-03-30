@@ -251,8 +251,8 @@ void InitCompileInfo() {
     // ⚠️ 关键：以下标志原本通过 GetPlatformRes() 获取，必须根据目标平台硬编码
     // 910B (dav-2201) 的典型值:
     compileInfo_.supportL0c2Out = true;    // L0C 直接搬出到 output
-    compileInfo_.supportL12BtBf16 = true;  // L1 转 BT 支持 bf16
-    compileInfo_.supportMmadS8S4 = true;   // mmad 支持 s8s4
+    compileInfo_.supportL12BtBf16 = false;  // L1 转 BT 支持 bf16
+    compileInfo_.supportMmadS8S4 = false;   // mmad 支持 s8s4
     compileInfoInit_ = true;
 }
 ```
