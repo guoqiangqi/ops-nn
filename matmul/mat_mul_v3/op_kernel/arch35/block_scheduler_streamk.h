@@ -110,7 +110,7 @@ public:
 
     __aicore__ inline Shape<int64_t, int64_t, int64_t, int64_t> GetMNKTileNum()
     {
-        return {mTileNum_, nTileNum_, skKTileNum_, 1};
+        return {mTileNum_, nTileNum_, skKTileNum_, batch_};
     }
 
     __aicore__ inline int64_t GetCurKSingleCore(int64_t tileIdx)
@@ -149,7 +149,11 @@ public:
     __aicore__ inline BlockCoord GetSingleCoreCoord(int64_t tileIdx)
     {
         UpdateMNTileIdx(tileIdx);
-        return {mTileIdx_, nTileIdx_, kTileIdx_, 0};
+        int64_t batchIdx = 0;
+        if (batch_ > 1) {
+            batchIdx = tileIdx / tileNum_;
+        }
+        return {mTileIdx_, nTileIdx_, kTileIdx_, batchIdx};
     }
 
     __aicore__ inline bool CheckIsSkScene(int64_t tileIdx)
@@ -163,6 +167,7 @@ public:
         curKTileNum_ = CheckIsSkScene(tileIdx) ? skKTileNum_ : 1;
         int64_t mnIdxInCurLoop = 0;
         if (CheckIsSkScene(tileIdx)) { // SK scene
+            tileIdx = tileIdx % tileNum_;
             kTileIdx_ = (tileIdx % usedCoreNum_) % curKTileNum_;
             mnIdxInCurLoop = (tileIdx % usedCoreNum_) / curKTileNum_ + totalMNTileNumInDP_;
         } else { // DP scene
