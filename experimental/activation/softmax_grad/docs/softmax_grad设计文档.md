@@ -3,7 +3,9 @@
 ## 提交位置
 
 - 仓库：`ops-nn`（示例，实际以本 PR 所在仓库为准）。
-- TBE 源码：`/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl/softmax_grad.py`（参考 `softmax_grad` 的 TBE Python 实现）。
+- TBE 参考源码：
+  - 静态图实现：`/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl/softmax_grad.py`；
+  - 动态实现：`/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl/ops_legacy/dynamic/softmax_grad.py`。
 - （本任务不改动）acLNN 接口：`ops-nn/experimental/activation/softmax_grad/op_host/op_api/aclnn_softmax_backward.cpp`。
 - （本任务不改动）L0 OP：`ops-nn/experimental/activation/softmax_grad/op_host/op_api/softmax_grad.cpp`。
 - Ascend C 内核：`ops-nn/experimental/activation/softmax_grad/op_kernel/softmax_grad.cpp` / `ops-nn/experimental/activation/softmax_grad/op_kernel/softmax_grad.h`。
@@ -16,12 +18,12 @@
 
 ### 1.1 需求来源
 
-Softmax 反向算子在分类网络、注意力机制、语言模型等训练场景中被高频调用，对性能与数值稳定性都比较敏感。现网图模式中已存在 TBE 版本 `softmax_grad`，但现有实现主要基于 TBE Python 实现，为进一步提升 AI Core 端性能并扩展对多种 format 的支持，需要补充 Ascend C 内核实现。
+Softmax 反向算子在分类网络、注意力机制、语言模型等训练场景中被高频调用，对性能与数值稳定性都比较敏感。现网图模式中已存在 TBE 版本 `softmax_grad`，但现有实现主要基于 TBE Python 实现。为进一步提升 AI Core 端性能，并在 L0 路径中落地与动态实现一致的核心计算流程，需要补充 Ascend C 内核实现。
 
 本次算子开发来自社区任务需求，目标是：
 
 - 复用并对齐 **TBE `softmax_grad` 源码** 的数值实现，保证 Ascend C 内核与现有 TBE 行为一致；
-- 在 Ascend C 侧实现支持 `FRACTAL_NZ`、`NC1HWC0`、`ND`、`NDC1HWC0` 四种 format 的 softmax_grad 核心计算；
+- 在 Ascend C 侧落地 `softmax_grad` 的核心数值计算，并基于 `AutoContiguous/Contiguous` 将输入规整为 ND 连续视图后执行；
 - 形成面向 Ascend C 内核的设计文档，便于后续社区同学在此基础上维护与优化性能。
 
 ### 1.2 背景介绍
@@ -40,30 +42,19 @@ Softmax 反向算子在分类网络、注意力机制、语言模型等训练场
 
 ##### 1.2.2.1 TBE 算子支持的数据类型和数据格式
 
-结合 TBE 源码 `softmax_grad`，其能力范围如下：
+结合静态脚本 `impl/softmax_grad.py` 与动态脚本 `impl/ops_legacy/dynamic/softmax_grad.py`，`softmax_grad` 的公共计算主干如下：
 
 - **数据类型（dtype）**
-  - 支持：`float16`、`float32`；
-  - 在计算过程中可将 `float16` 提升为 `float32` 做乘加与归约，再根据需要 cast 回 `float16`。
-
-- **数据格式（format）**
-  - 支持：`ND`、`NC1HWC0`、`NDC1HWC0`、`FRACTAL_NZ` 等多种格式；
-  - 对于非 `ND` 格式，通过内部 shape 转换与广播逻辑，将输入统一映射到逻辑上的 ND 视图进行计算。
+  - 动态实现的主计算链围绕 `vmul / sum / broadcast / vsub / vmul` 展开；
+  - 静态脚本会在该主链外补充精度提升、cast 与实现模式分支，但这些分支不影响核心数学公式。
 
 - **形状与 axis 能力**
-  - `softmax` 与 `grad_softmax` 的 shape 可不一致，TBE 通过 `shape_util.broadcast_shapes` 进行广播，计算逻辑在广播后的 `shape_max` 上完成；
-  - `axis` 支持单轴或多轴（`int` 或 `list[int]`），可为负轴，内部通过规范化将负轴转换为正轴；
-  - 广播与多轴归约提升了算子适配能力，但也增加了实现复杂度。
+  - `softmax` 与 `grad_softmax` 支持按广播语义对齐，动态实现会先得到公共 shape，再在该 shape 上完成计算；
+  - `axes` 支持单轴或多轴（`int` 或 `list[int]`），可为负轴，内部会先做规范化；
+  - 动态实现主流程中的归约始终保持 `keepdims=True`，以便后续结果能够直接参与广播减法。
 
-
-（与源码对齐补充）
-
-- `op_select_format` 显式给出 **FRACTAL_NZ / NC1HWC0 / ND / NDC1HWC0** 的组合，以及 `float16/float32/bfloat16` 的成对支持；当输入为 *unknown shape* 时退化为 ND 三路组合；当 `ori_shape == [4096,4096]` 的 2D 特例时也退化走 ND 路径（便于选择最优实现）。
-- 计算实现 `softmax_grad_compute` 中：
-  - **BF16** 输入会首先 **cast→FP32** 计算，输出阶段 `tbe.round(..., "bfloat16")` 再转换回 BF16；
-  - `impl_mode == "high_performance"` 且 FP16 时，归约在 FP32 计算、`data_sum` 临时回写为 FP16 再做差与乘；否则统一在 FP32 计算，最后按需 cast 回；
-  - 当 `axes` 为 **两个维度** 且 `format ∈ {NC1HWC0, NDC1HWC0, FRACTAL_NZ}` 时，源码对 **C 维 padding** 做了边界屏蔽（`tbe.set_value(...)=0`），避免对填充通道做无效累加。
-- `NC1HWC0` 的 **2/3 维 ori_shape** 会在脚本侧重写为 4 维，并相应平移 `axes`（例如 2D -> `[1,C,W,1]`，3D -> `[1,C,H,W]`），保证逻辑 ND 轴与物理块格式的映射正确。
+- 本文的 **TBE 流程图** 以动态实现 `ops_legacy/dynamic/softmax_grad.py` 为准，只保留与动态脚本一致的公共计算主干；
+- 静态脚本 `impl/softmax_grad.py` 中关于 format 选择、padding 屏蔽、`impl_mode` 和特定 dtype cast 的扩展分支，保留为文字说明，不再放入主流程图中，以免与动态实现产生偏差。
 
 ##### 1.2.2.2 TBE 算子实现描述
 
@@ -86,99 +77,53 @@ $$
 
 其中，$\sum_{\mathrm{axes}}$ 表示沿 `axes` 指定的维度，对 $\mathrm{grad\_output} \cdot \mathrm{output}$ 进行求和。
 
-其实现流程概括如下：
+参照动态实现 `ops_legacy/dynamic/softmax_grad.py`，其主流程可概括如下：
 
-1. **输入检查与广播**
-   - 校验 `softmax` 与 `grad_softmax` 的 dtype、format 和 shape；
-   - 若两者 shape 不一致，通过 `shape_util.broadcast_shapes` 得到公共 shape，并将两者广播到该 shape 上。
+1. **输入检查与 shape 对齐**
+   - 校验 `softmax`、`grad_softmax` 与 `axes` 的合法性；
+   - 若两者 shape 不一致，则按广播语义得到公共 `shape_max`，后续计算都在该公共 shape 上展开。
 
-2. **精度提升与类型处理**
-   - 当输入为 `float16` 时，在计算阶段统一提升为 `float32`，减少乘加与归约的舍入误差；
-   - 若输出需要保持 `float16`，会在结果阶段再 cast 回去。
+2. **axes 规范化**
+   - 将 `axes` 统一转为内部可处理的轴列表；
+   - 对负轴做规范化，并保持 `reduce_sum(..., keepdims=True)` 所需的归约维语义。
 
 3. **逐元素乘法与归约**
    - 计算 `data_vmul = softmax * grad_softmax`；
-   - 沿 `axis` 做 `reduce_sum(data_vmul, keepdims=True)` 得到 `data_sum`，形状在 `axis` 上保持维度 1，便于后续广播。
+   - 沿 `axes` 做 `reduce_sum(data_vmul, keepdims=True)` 得到 `data_sum`。
 
 4. **广播与差分计算**
-   - 若发生过 shape 广播，则将 `data_sum` 再次广播到 `shape_max`；
+   - 若 `data_sum` 与当前计算 shape 不一致，则将 `data_sum` 广播回 `shape_max`；
    - 计算 `data_sub = grad_softmax - data_sum_tmp`，得到与 `grad_softmax` 同形状的中间结果。
 
 5. **最终输出**
    - 计算 `res = softmax * data_sub`；
-   - 视需求 cast 为输出 dtype，得到最终 `grad_input`。
+   - 返回最终 `grad_input`。
 
-整体实现逻辑与上述公式完全一致，重点在于对广播、多轴归约和精度提升的处理。
+整体实现逻辑与上述公式完全一致。动态脚本的关键特征是：主链路始终围绕“广播对齐 + keepdims 归约 + 差分 + 逐元素乘法”展开。
 
 ##### 1.2.2.3 TBE 算子实现流程图
 
-下图基于 TBE Python 源码整理了 `softmax_grad` 的实现流程，用于后续与 Ascend C 内核进行对比：
+下图基于动态 TBE 实现 `ops_legacy/dynamic/softmax_grad.py` 整理了 `softmax_grad` 的主流程，用于后续与 Ascend C 内核进行对比：
 
 ```mermaid
 flowchart TD
-    A0["输入：softmax, grad_softmax, axes, attrs(format, dtype, impl_mode)"]
-    A0 --> A1["校验 dtype / format / shape / axes"]
+    A0["输入：softmax, grad_softmax, axes"]
+    A0 --> A1["校验输入与 axes 合法性"]
     A1 --> A2{"shape 是否一致？"}
-    A2 -- 否 --> A3["shape_util.broadcast_shapes<br/>得到 shape_max"]
+    A2 -- 否 --> A3["按广播语义求 shape_max"]
     A2 -- 是 --> A4["shape_max = 原始 shape"]
-    A3 --> F0
-    A4 --> F0
-
-    subgraph F["format / axis 处理"]
-        F0["按 ND 语义规范化 axes<br/>支持负轴 / 多轴"]
-        F0 --> F1{"format 类型"}
-        F1 -- ND --> F2["直接使用逻辑 ND shape 与 axes"]
-        F1 -- NC1HWC0 --> F3["若 ori_shape 为 2D/3D<br/>先补齐为 4D 并平移 axes"]
-        F3 --> F4["将逻辑轴映射到 C1/C0 物理维"]
-        F1 -- NDC1HWC0 --> F5["将逻辑轴映射到 D/C1/H/W/C0 物理维"]
-        F1 -- FRACTAL_NZ --> F6["将逻辑轴映射到 NZ 矩阵物理维"]
-        F2 --> F7
-        F4 --> F7
-        F5 --> F7
-        F6 --> F7
-        F7{"非 ND 且 axes 为两个维度？"}
-        F7 -- 是 --> F8["对 C padding 区域做 mask / set_value = 0<br/>避免无效累加"]
-        F7 -- 否 --> F9["无需额外 padding 屏蔽"]
-    end
-
-    F8 --> B0
-    F9 --> B0
-
-    subgraph P["高精度 / 高性能分支"]
-        B0{"dtype / impl_mode"}
-        B0 -- BF16 --> B1["softmax, grad_softmax 先 cast 到 FP32"]
-        B0 -- "FP16 + high_precision<br/>或默认模式" --> B2["全流程使用 FP32 计算"]
-        B0 -- "FP16 + high_performance" --> B3["乘法与 reduce_sum 使用 FP32<br/>data_sum 临时 cast 回 FP16"]
-        B0 -- FP32 --> B4["保持 FP32 计算"]
-    end
-
-    B1 --> C0
-    B2 --> C0
-    B4 --> C0
-    B3 --> C1
-
-    C0["data_vmul = softmax * grad_softmax"] --> C2["data_sum = reduce_sum(data_vmul, axes, keepdims = True)"]
-    C2 --> C3["data_sum_tmp = broadcast(data_sum, shape_max)"]
-    C3 --> C4["data_sub = grad_softmax - data_sum_tmp"]
-    C4 --> C5["res = softmax * data_sub"]
-
-    C1["data_vmul_fp32 = softmax_fp32 * grad_softmax_fp32"] --> C6["data_sum_fp32 = reduce_sum(data_vmul_fp32, axes, keepdims = True)"]
-    C6 --> C7["data_sum_fp16 = cast(data_sum_fp32, float16)"]
-    C7 --> C8["data_sum_tmp = broadcast(data_sum_fp16, shape_max)"]
-    C8 --> C9["data_sub_fp16 = grad_softmax_fp16 - data_sum_tmp"]
-    C9 --> C10["res_fp16 = softmax_fp16 * data_sub_fp16"]
-
-    C5 --> D0
-    C10 --> D0
-
-    D0{"输出 dtype"}
-    D0 -- BF16 --> D1["round / cast 到 bfloat16"]
-    D0 -- FP16 --> D2["cast 到 float16"]
-    D0 -- FP32 --> D3["保持 float32"]
-
-    D1 --> E0["返回 grad_input"]
-    D2 --> E0
-    D3 --> E0
+    A3 --> A5["将输入对齐到统一计算 shape"]
+    A4 --> A5
+    A5 --> A6["规范化 axes<br/>支持负轴 / 单轴 / 多轴"]
+    A6 --> A7["data_vmul = vmul(softmax, grad_softmax)"]
+    A7 --> A8["data_sum = reduce_sum(data_vmul, axes, keepdims=True)"]
+    A8 --> A9{"data_sum shape == shape_max ?"}
+    A9 -- 否 --> A10["data_sum_tmp = broadcast(data_sum, shape_max)"]
+    A9 -- 是 --> A11["data_sum_tmp = data_sum"]
+    A10 --> A12["data_sub = vsub(grad_softmax, data_sum_tmp)"]
+    A11 --> A12
+    A12 --> A13["grad_input = vmul(softmax, data_sub)"]
+    A13 --> A14["返回结果"]
 ```
 
 
@@ -197,11 +142,12 @@ flowchart TD
 
 ### 2.2 内部适配模块
 
-由于本任务不涉及 acLNN 与 L0 OP 改动，Ascend C 内核只需与已有 TBE softmax_grad 的形状、dtype 与 format 约束保持一致。内部适配模块主要包括：
+由于本任务不涉及 acLNN 与 L0 OP 改动，Ascend C 内核只需与当前 experimental `softmax_grad` 的形状、dtype 与轴语义保持一致。内部适配模块主要包括：
 
-- **shape/axis 适配**：由 TBE 脚本完成，将不同物理 format（`FRACTAL_NZ`、`NC1HWC0`、`ND`、`NDC1HWC0`）统一映射为逻辑 ND 视图，并根据 axis 属性计算出对应的 reduce 维度；
-- **tiling 数据生成**：由 tiling 组件填充 `SoftmaxGradTilingData`（`batchSize`、`lastDimSize`、`needCoreNum`、`tileSize`），Ascend C 内核按该结构组织并行计算；
-- **kernel 调度**：由运行时根据 `SoftmaxGradTilingData` 中的 `needCoreNum` 将任务分发到多核执行。
+- **连续化与 ND 视图规整**：`OpDef` 侧通过 `AutoContiguous`，aclnn 路径通过 `l0op::Contiguous` 将输入规整为连续内存，内核只处理 ND 连续视图；
+- **shape/axis 适配**：Host 侧读取 `axes`/`dim` 属性，对负轴做规范化、排序去重；若为多轴，则要求这些轴在排序后连续；
+- **tiling 数据生成**：由 tiling 组件计算 `outer`、`axisSize`、`inner`、`needCoreNum`、`tileSize` 并填充 `SoftmaxGradTilingData`；
+- **kernel 调度**：由运行时根据 `needCoreNum` 将任务分发到多核执行，kernel 内部按 `rows = outer * inner` 做行级切分。
 
 本设计文档后续章节主要围绕 Ascend C 内核本身的输入输出约束与运算流程进行展开。
 
@@ -211,14 +157,14 @@ flowchart TD
 
 > 以下定义与算子信息库 SoftmaxGrad 条目保持一致，其中属性名为 **axes**，类型为 listInt，默认值为 -1。:contentReference[oaicite:2]{index=2}
 
-| 名称         | 类别 | dtype              | format                            | shape | 介绍                                                         |
-| ------------ | ---- | ------------------ | --------------------------------- | ----- | ------------------------------------------------------------ |
-| softmax      | 输入 | fp16 / fp32 / bf16 | FRACTAL_NZ, NC1HWC0, ND, NDC1HWC0 | all   | 输入，Softmax 前向输出，作为反向计算的基础概率分布           |
-| grad_softmax | 输入 | fp16 / fp32 / bf16 | FRACTAL_NZ, NC1HWC0, ND, NDC1HWC0 | all   | 输入，来自上游损失对 Softmax 输出的梯度，运行时要求与 softmax 形状一致 |
-| axes         | 属性 | listInt            | /                                 | /     | 可选属性，类型为 listInt，默认值为 [-1]，取值范围为 all 维度索引；用于指定 Softmax 计算的维度轴（支持单轴或多轴），缺省表示在最后一维上计算 |
-| grad_x       | 输出 | fp16 / fp32 / bf16 | FRACTAL_NZ, NC1HWC0, ND, NDC1HWC0 | all   | 输出，损失对 Softmax 输入的梯度，shape 为 all，运行时与 softmax/grad_softmax 保持一致 |
+| 名称         | 类别 | dtype              | format | shape | 介绍                                                         |
+| ------------ | ---- | ------------------ | ------ | ----- | ------------------------------------------------------------ |
+| softmax      | 输入 | fp16 / fp32 / bf16 | ND     | all   | 输入，Softmax 正向输出，作为反向计算的基础概率分布           |
+| grad_softmax | 输入 | fp16 / fp32 / bf16 | ND     | all   | 输入，来自上游损失对 Softmax 输出的梯度，运行时要求与 softmax 形状一致 |
+| axes         | 属性 | listInt            | /      | /     | 可选属性，类型为 listInt，默认值为 `[-1]`；内部支持负轴，若传入多轴则在规范化后要求连续 |
+| grad_x       | 输出 | fp16 / fp32 / bf16 | ND     | all   | 输出，损失对 Softmax 输入的梯度，shape 为 all，运行时与 softmax/grad_softmax 保持一致 |
 
-> 根据算子信息库定义，SoftmaxGrad 仅包含一个可选属性 **axes**（listInt，默认 -1），支持动态 shape / 动态 rank / 动态 format，输入输出 `softmax`、`grad_softmax`、`grad_x` 的 shape 均标记为 `all`。
+> 根据当前 `experimental/activation/softmax_grad/op_host/softmax_grad_def.cpp` 的定义，SoftmaxGrad 支持动态 shape / 动态 rank，输入输出格式固定为 ND；连续化由 `AutoContiguous/Contiguous` 在框架侧完成。
 
 #### 2.3.2 AscendC 算子原型
 
@@ -232,7 +178,7 @@ __aicore__ inline void softmax_grad(
     GM_ADDR    workspace_gm,
     GM_ADDR    tiling_data_gm)
 {
-    // 1. 从 tiling_data_gm 读取 SoftmaxGradTilingData（batchSize、lastDimSize、needCoreNum、tileSize）
+    // 1. 从 tiling_data_gm 读取 SoftmaxGradTilingData（outer、axisSize、inner、needCoreNum、tileSize）
     // 2. 根据输入 dtype 选择对应的模板实例 SoftmaxGradND<half/float/bfloat16_t>
     // 3. 完成两遍扫描：第一次计算每行 s_row，第二次计算最终 grad_input 并写回
 }
@@ -245,16 +191,15 @@ __aicore__ inline void softmax_grad(
 Ascend C 内核在设计上有以下关键约束：
 
 - **维度约束**
-  - 通过 `OP_CHECK_MAX_DIM` 将 Tensor 维度数限制在不超过 8 维；:contentReference[oaicite:6]{index=6}  
-  - Host 侧在广播后的 `shapeMax` 与映射后的 `axes`（允许多个，要求在存储维上连续）上调用 `ComputeNAndDFromShapeAndAxes`，将 ND 视图折叠为逻辑二维 `[batchSize, lastDimSize]`：`lastDimSize` 为 **所有归约维度的乘积**，`batchSize` 为其余维度的乘积。Ascend C 内核只在 `lastDimSize` 方向做归约运算，而不直接依赖“最后一维”的位置。
+  - aclnn 路径通过 `OP_CHECK_MAX_DIM` 将 Tensor 维度数限制在不超过 8 维；
+  - Host 侧通过 `ComputeOuterAxisInner` 将输入 shape 与 `axes` 映射为 `outer`、`axisSize`、`inner` 三元组，其中 `axisSize` 为归约轴尺寸乘积，`outer` / `inner` 分别为归约轴前后维度乘积。
 
 - **形状约束**
-  - 要求 `gradOutput`、`output` 与 `out` 三者的 shape 完全一致，不再支持 TBE 中的广播场景；
-  - 不支持多轴归约，`dim` 为单轴。
+  - 要求 `gradOutput`、`output` 与 `out` 三者的 shape 完全一致，不支持当前实现中的广播场景。
 
 - **axis / dim 约束**
   - `dim` 取值范围为 `[-rank, rank-1]`，支持负轴；
-  - 内部在 Host 侧统一将 `dim` 规范化为非负整型。
+  - Host 侧优先读取 `axes(listInt)`，兼容读取标量 `dim(int)`；若为多轴，则在排序去重后要求各轴连续。
 
 - **dtype 约束**
   - 内核支持 `float16`、`float32`、`bfloat16` 三种数据类型；
@@ -268,15 +213,15 @@ Ascend C 内核在设计上有以下关键约束：
 
 SoftmaxGrad Ascend C 内核由 C++ tiling + Runtime 调度链路统一调用：
 
-- Host 侧 C++ tiling（`softmax_grad_tiling.cpp`）根据算子原型、输入 `format`、`axes` 属性以及算子信息库，在 **originShape（ND 语义）** 上先调用 `NormalizeAxes` 规范化 `axes`（处理负轴、排序、去重），再结合存储格式 `NC1HWC0/ND/NDC1HWC0/FRACTAL_NZ` 通过 `MapAxesByFormat` 将 ND 语义轴映射到存储维度；随后使用 `GetBroadcastShape` 和 `ComputeNAndDFromShapeAndAxes` 计算广播后的 `shapeMax`，并折叠为逻辑二维视图 `[batchSize, lastDimSize]`。  
-- C++ tiling 根据上一步得到的 `[batchSize, lastDimSize]` 和平台信息（UB 大小、核数等）填充 `SoftmaxGradTilingData`（`batchSize`、`lastDimSize`、`needCoreNum`、`tileSize`），并通过模板参数 `schMode` 选择 FP16 / FP32 / BF16 三条 kernel 分支。  
-- 运行时根据 tiling 信息在多核上调度 `softmax_grad` Ascend C 内核执行，内核始终只看到展平后的连续视图 `[batchSize, lastDimSize]`。
+- Host 侧 C++ tiling（`softmax_grad_tiling.cpp`）基于 `originShape` 读取 `axes`/`dim` 属性，完成负轴规范化、排序去重；当传入多轴时，要求这些轴在排序后连续。
+- 随后通过 `ComputeOuterAxisInner` 计算 `outer`、`axisSize`、`inner`，并结合平台信息（UB 大小、核数等）填充 `SoftmaxGradTilingData`（`outer`、`axisSize`、`inner`、`needCoreNum`、`tileSize`）；同时依据 dtype 设置 FP16 / FP32 / BF16 三条 kernel 分支对应的 `tilingKey`。
+- `OpDef` 的 `AutoContiguous` 以及 aclnn 路径中的 `l0op::Contiguous` 会提前将输入规整为 ND 连续内存；运行时根据 tiling 信息在多核上调度 `softmax_grad` Ascend C 内核执行。
 
 当前设计仅涉及 Ascend C kernel 及其 C++ tiling，本任务不改动 acLNN 接口。
 
 ### 3.2 需求总体设计
 
-本任务仅涉及 **Ascend C 内核** 实现，所有格式解析、轴映射等操作均由 **Ascend C 内核** 处理，不涉及脚本侧的实现。Host 侧通过 C++ tiling 完成 `axes` 规范化、格式映射等工作，内核直接接收展平后的 `[batchSize, lastDimSize]` 视图进行计算。相关的内存管理、格式转换、归约逻辑都在内核层实现。
+本任务仅涉及 **Ascend C 内核** 实现。框架侧负责输入连续化与基本参数检查，Host 侧通过 C++ tiling 完成 `axes` 规范化以及 `outer/axisSize/inner` 计算，内核直接对连续 ND 视图执行两遍扫描。相关的并行切分、tile 规划与写回逻辑均在 Host + Kernel 协同下完成。
 
 #### 3.2.1 host 侧设计
 
@@ -284,12 +229,13 @@ SoftmaxGrad Ascend C 内核由 C++ tiling + Runtime 调度链路统一调用：
 
 核数策略由 tiling 模块统一规划，Host 侧不显式指定每个核的行数，而是：
 
-- 在编译 / Tiling 阶段，根据张量规模等因素填充 `SoftmaxGradTilingData`（`batchSize`、`lastDimSize`、`needCoreNum`、`tileSize`）：
-  - 逻辑视图为 `[batchSize, lastDimSize]`，其中 `lastDimSize` 为所有归约维度的尺寸乘积，`batchSize` 为其余维度的乘积。具体的 `lastDimSize` 是通过 `axes` 属性处理后，折叠所有归约维度得到的；而 `batchSize` 则为剩余维度的乘积。该逻辑视图由 C++ tiling 计算得出，而不是直接通过展平 `[N, D]` 得到。
+- 在编译 / Tiling 阶段，根据张量规模等因素填充 `SoftmaxGradTilingData`（`outer`、`axisSize`、`inner`、`needCoreNum`、`tileSize`）：
+  - tiling 数据实际为 `outer`、`axisSize`、`inner`、`needCoreNum`、`tileSize`；
+  - kernel 侧将 `rows = outer * inner` 作为总行数，把 `axisSize` 作为每一行需要归约的长度；
   - 根据参与计算的 AICore 数量设置 `needCoreNum`；
   - 同时预估合适的 `tileSize`，保证单核在 UB 和 LocalMemory 约束下有足够的并行度。
 
-Host 侧仅负责将 `tiling_data` 传递给 Ascend C 内核，AICore 在 `SoftmaxGradND<T>::Process` 中根据 `batchSize` 和 `needCoreNum` 动态计算每个核的 `rowStart/rowEnd`，实现负载均衡。
+Host 侧仅负责将 `tiling_data` 传递给 Ascend C 内核，AICore 在 `SoftmaxGradND<T>::Process` 中根据 `rows = outer * inner` 和 `needCoreNum` 动态计算每个核的 `rowStart/rowEnd`，实现负载均衡。
 
 ##### 3.2.1.2 数据分块和内存优化策略
 
@@ -320,33 +266,34 @@ Host 侧与 LocalMemory 相关的优化主要体现在：
 
 该派发与模板实例化配合使用，避免在内核内部做分支判断，保持执行路径简洁高效。
 
-- ##### 3.2.1.4 axes 处理逻辑（含非最后一维场景）
+##### 3.2.1.4 axes 处理逻辑（含非最后一维场景）
 
-  - Host 侧通过 `GetAxesAttr` 读取 `axes` 属性，如果用户未显式指定则默认为 `[-1]`。随后调用 `NormalizeAxes` 在 originShape（ND 语义）上规范化 `axes`：将负轴转换为非负索引、再排序去重，保证所有轴落在 `[0, rank)` 范围内。  
-  - 对于 `NC1HWC0/NDC1HWC0/FRACTAL_NZ` 等非 ND 格式，`MapAxesByFormat` 会结合 `originFormat` 字符串（如 `"NCHW"`、`"NDHWC"`）把 ND 语义下的轴映射到存储维度。例如在 `NC1HWC0` 下，如果用户在 `C` 维上做 softmax，则内部会自动把 `C` 映射为 `[C1, C0]` 两个连续存储轴；在 `NDC1HWC0` 下还会考虑 `D` 维偏移。  
-  - 映射完成后要求 `axes` 在存储维度上形成一个连续区间 `[k, k+1, ..., k+m-1]`。`ComputeNAndDFromShapeAndAxes` 在此基础上，把该区间内所有维度的尺寸乘积作为 `lastDimSize`，其余维度的乘积作为 `batchSize`，并在 ND 场景下同时给出一个额外的步长维 `stepSize`，用于描述“被归约轴之后仍然存在的尾部维度”。  
-    - 当 `axes` 只包含最后一维时，`stepSize = 1`，此时逻辑上可以直接视为二维 `[batchSize, lastDimSize]`，每一行在内存中是连续的；  
-    - 当 `axes` 不包含最后一维（例如 ND 下的 `axis = -2`）或包含多个维度时，`stepSize` 为 **所有在 `axes` 最大下标之后的维度乘积**，逻辑视图变为三维 `[batchSize, lastDimSize, stepSize]`，此时每一行在 `lastDimSize` 方向上的访问不再是简单的连续内存，而是带步长的访问。
-    - **示例（ND 场景，`axes = -2`）**  
-      - 假设 ND 语义下的 `originShape = [N, C, H, W]`，`axes = [-2]`。规范化后得到 `axes = [2]`，表示在 `H` 这一维上做 softmax 反向：  
-        - 归约维为 `H`，其大小记为 `lastDimSize = H`；  
-        - 归约维之前的所有维度乘积为 `batchSize = N * C`；  
-        - 归约维之后仍然存在 `W` 这一维，因此有 `stepSize = W`。  
-        逻辑上可将张量视为 `[batchSize, lastDimSize, stepSize] = [N*C, H, W]`。  
-      - 在 Ascend C 内核中，会对每个 `(batchIdx, stepIdx)` 组合（即每个 `(n, c, w)`）单独在 `lastDimSize` 方向做两遍扫描：  
-        - 第一遍计算  
-          \[
-            s\_\text{row}(n,c,w) = \sum\nolimits\_{h=0}^{H-1} 
-            \text{grad\_softmax}[n,c,h,w] \cdot \text{softmax}[n,c,h,w]
-          \]
-        - 第二遍对同一 `(n,c,w)` 上的所有 `h` 计算  
-          \[
-            \text{grad\_x}[n,c,h,w] = \text{softmax}[n,c,h,w] \cdot 
-            \big(\text{grad\_softmax}[n,c,h,w] - s\_\text{row}(n,c,w)\big)
-          \]
-      - 由于存在 `stepSize = W`，在物理内存上的访问是“按固定步长跨越”的三维访问模式，而不是把整个 `[batchSize, lastDimSize]` 行当成一段完全连续的内存区域简单一次性读入；C++ tiling 会将 `batchSize`、`lastDimSize` 和 `stepSize` 一并编码到 tiling 数据中，供内核在循环展开和地址计算时使用。
-  
-    - 因此，Ascend C 内核本身不关心 `axes` 是否为最后一维，而是依赖 C++ tiling 通过 `ComputeNAndDFromShapeAndAxes` 等函数将 ND 形状和 `axes` 映射为 `[batchSize, lastDimSize, stepSize]`（或退化为二维 `[batchSize, lastDimSize]`），从而既能覆盖 `axes = -1` 的常见场景，也能在 `axes = -2` 等非最后一维时通过带步长的方式正确访问数据。
+- Host 侧通过 `GetAxesAttr` 读取属性：优先读取 `axes(listInt)`，若不存在则兼容读取标量 `dim(int)`，两者都未设置时默认使用最后一维。
+- 规范化逻辑与 `softmax_grad_tiling.cpp` 一致：
+  - 负轴会先转换为非负索引；
+  - 多轴场景会先排序、去重；
+  - 若去重后轴数大于 1，则要求这些轴在排序后连续，否则直接报错 `only contiguous axes supported`。
+- 规范化后的轴列表会交给 `ComputeOuterAxisInner` 计算：
+  - `outer = ∏ shape[0:firstAxis)`；
+  - `axisSize = ∏ shape[firstAxis:lastAxis+1]`；
+  - `inner = ∏ shape[lastAxis+1:rank)`。
+- kernel 侧不直接保存原始 `axes` 列表，而是按 `rows = outer * inner` 逐行处理；对某一行 `rowIndex`，地址计算公式为 `idx = (o * axisSize + a) * inner + in`，其中 `o = rowIndex / inner`，`in = rowIndex % inner`。这意味着即使归约轴不是最后一维，也能通过 `inner` 这一跨步维正确访问数据。
+
+**示例 1：单轴、非最后一维**
+
+- 设 `originShape = [N, C, H, W]`，`axes = [-2]`，规范化后为 `[2]`。
+- 此时 `outer = N * C`，`axisSize = H`，`inner = W`。
+- kernel 会把总行数视为 `rows = outer * inner = N * C * W`，每一行沿 `H` 方向完成两遍扫描：
+  第一遍先计算 `s_row(n,c,w)`，含义是对固定的 `(n,c,w)`，沿 `h = 0..H-1` 累加
+  `grad_softmax[n,c,h,w] * softmax[n,c,h,w]`。
+  第二遍再对同一 `(n,c,w)` 上的每个 `h` 计算
+  `grad_x[n,c,h,w] = softmax[n,c,h,w] * (grad_softmax[n,c,h,w] - s_row(n,c,w))`。
+
+**示例 2：多轴、连续归约**
+
+- 设 `originShape = [N, C, H, W]`，`axes = [1, 2]`。
+- 规范化后轴列表保持 `[1, 2]`，满足“连续多轴”约束。
+- 此时 `outer = N`，`axisSize = C * H`，`inner = W`；kernel 会把 `C` 与 `H` 两个归约轴折叠为一段长度为 `C * H` 的连续逻辑归约区间，再沿 `W` 做跨步访问。
 
 #### 3.2.2 kernel 侧设计
 
@@ -355,23 +302,19 @@ Host 侧与 LocalMemory 相关的优化主要体现在：
 （关键实现要点与源码对齐）
 
 - **入口派发**：`GET_TILING_DATA` 解析 tiling；`TILING_KEY_IS(1/2/3)` 选择 `SoftmaxGradND<T>` 模板实例。
-- **逻辑视图**：脚本层已将不同物理 `format` 还原到逻辑 ND，并展平为 `[N,D]`（`N=∏非归约维, D=∏归约维`）。
+- **逻辑视图**：输入已由框架侧规整为 ND 连续内存；Host 侧通过 `outer / axisSize / inner` 描述归约结构，kernel 将其视为 `rows = outer * inner` 行、每行长度为 `axisSize` 的扫描问题。
 - **两遍扫描**：第一遍计算 `s = Σ(dy * y)`（FP32），第二遍计算 `dx = y * (dy - s)`（FP32，回写前按需 cast）。
 - **UB ping-pong**：单核 UB 划分为两半，每半包含 `dy(T)/y(T)/dyFp32/yFp32` 四段；以事件 `EVENT_ID0/1` 进行 `MTE3↔MTE2` 与 `VEC` 的流水重叠。
 - **按块处理**：`tileSize` 控制每次处理的元素数，上限 `PP_ELEMENT_NUM=1024`，尾块使用掩码/循环保证不越界。
 
-Ascend C 内核的核心目标是在逻辑二维视图 `[batchSize, lastDimSize]` 上实现如下公式。该二维视图并不是简单的“ND 展开成 `[N, D]`”，而是由 **算子内部的 C++ tiling** 根据输入的 `originShape`、`storageShape`、`format（FRACTAL_NZ/NC1HWC0/ND/NDC1HWC0）` 以及 `axes` 属性计算得到：先在 ND 语义下规范化 `axes`，再通过 `MapAxesByFormat` 将其映射到存储维度，并要求这些轴在存储维上形成一段连续区间；随后 `ComputeNAndDFromShapeAndAxes` 将该连续轴区间的尺寸乘积记为 `lastDimSize`，其余维度的乘积记为 `batchSize`。  
+Ascend C 内核的核心目标是在“逐行归约”的逻辑视图上实现 softmax 反向公式。若记 `N = outer * inner`，`D = axisSize`，则每一行都执行一次长度为 `D` 的归约与回写：
 
-以下公式中的 `N`、`D` 分别对应 `batchSize` 和 `lastDimSize`：
+- 对于当前行 `i`，先计算
+  `sum_i = sum_{k=0..D-1}(grad_output[i,k] * output[i,k])`
+- 再对该行每个位置 `j` 计算
+  `grad_input[i,j] = output[i,j] * (grad_output[i,j] - sum_i)`
 
-\[
-  \mathrm{grad\_input}[i,j] =
-  \mathrm{output}[i,j] \cdot
-  \left(\mathrm{grad\_output}[i,j] -
-  \sum\nolimits_{k=0}^{D-1}(\mathrm{grad\_output}[i,k] \cdot \mathrm{output}[i,k])\right)
-\]
-
-其中 `i ∈ [0, N)` 表示行索引，`j ∈ [0, D)` 表示列索引。实现分为两遍扫描：
+其中 `i ∈ [0, N)` 表示行索引，`j ∈ [0, D)` 表示该行上的归约位置。实现分为两遍扫描：
 
 1. **第一遍：计算每行标量 s_row**
    - 对于每个 AICore：
@@ -396,7 +339,7 @@ Ascend C 内核的核心目标是在逻辑二维视图 `[batchSize, lastDimSize]
 
 ```mermaid
 flowchart TD
-    K0["读取 SoftmaxGradTilingData<br/>(batchSize,lastDimSize,needCoreNum,tileSize)"] --> K1["计算当前核负责的<br/>rowStart,rowEnd"]
+    K0["读取 SoftmaxGradTilingData<br/>(outer,axisSize,inner,needCoreNum,tileSize)"] --> K1["计算当前核负责的<br/>rowStart,rowEnd"]
     K1 --> K2{"遍历每一行 row∈[rowStart,rowEnd)"}
     K2 --> K3["初始化 s_row = 0 (FP32)"]
     K3 --> K4{"第一遍: col = 0..D-1<br/>步长 tileSize"}
@@ -417,27 +360,27 @@ flowchart TD
 
 ##### 3.2.2.3 AscendC 实现流程图与 TBE 流程图存在的差异点总结
 
-与 1.2.2.3 中的 TBE 流程图相比，Ascend C 实现存在以下差异：
+与 1.2.2.3 中基于动态 TBE 实现整理的流程图相比，当前 Ascend C 实现存在以下差异：
 
 1. **广播能力**
-   - TBE 支持 `softmax` 与 `grad_softmax` 之间的 shape 广播；
+   - 动态 TBE 实现支持 `softmax` 与 `grad_softmax` 之间的 shape 广播；
    - Ascend C 内核要求三路 Tensor shape 完全一致，不再支持广播逻辑；
    - 这样可以简化 kernel 实现，避免在 AICore 中处理复杂的广播索引。
 
-2. **多轴归约**
-   - TBE 允许 `axes` 为任意组合（不要求在存储维上连续），并直接在该列表上做 `reduce_sum`。
-   - Ascend C 实现同样支持 `axes` 为任意组合。Host 侧在 C++ tiling 中完成 `axes` 的规范化、format 映射以及逻辑归约域构造；对于物理上非连续的多轴组合，会额外生成地址映射或步长描述，内核据此完成统一归约计算。
-   - 因此，Ascend C 与 TBE 在 `axes` 能力边界上保持一致，差异主要体现在实现方式上：TBE 在表达式层直接描述多轴归约，而 Ascend C 通过 tiling + kernel 的方式完成等价语义的多轴归约。 
+2. **axes 能力边界**
+   - 动态 TBE 主流程直接在 `axes` 列表上做 `reduce_sum(..., keepdims=True)`；
+   - Ascend C Host 侧也支持读取 `axes(listInt)`，但若传入多轴，则要求排序去重后连续；aclnn 当前调用路径实际传入的是单轴 `dim`。
+   - 因此，两者在“支持负轴、支持多轴表达”这一点上方向一致，但 Ascend C 对多轴输入增加了“连续区间”约束，以便映射到 `outer/axisSize/inner` 三元组。
 
-3. **dtype 支持范围**
-   - TBE 仅支持 FP16/FP32；
-   - Ascend C 内核在此基础上新增 BF16 支持（限 Ascend 910B~910E），通过模板类 `SoftmaxGradND<T>` 对 `half/float/bfloat16_t` 分别实例化完成派发，而不再依赖 `tilingKey` 字段。
+3. **数据布局处理**
+   - 动态 TBE 流程图聚焦的是表达式层的广播、归约与逐元素运算主链；
+   - 当前 experimental Ascend C 实现的 `OpDef` 只注册了 ND 格式，并通过 `AutoContiguous/Contiguous` 将输入规整为连续内存；kernel 不再直接处理多种物理 format。
 
-4. **数据布局处理**
-   - TBE 版本在 Python 脚本中直接处理多种 format（包括 5HD / FRACTAL_NZ）的 shape 转换、广播和轴映射。:contentReference[oaicite:15]{index=15}  
-   - L0 版本则在 C++ tiling（`softmax_grad_tiling.cpp`）中通过 `MapAxesByFormat`、`GetBroadcastShape` 等函数完成同样的 format / axes 映射，并在必要时配合 `AutoContiguous` 将输入规整为连续存储；Ascend C 内核看到的始终是按 `[batchSize, lastDimSize]` 展平后的连续内存，不再直接感知具体 format。
+4. **执行组织方式**
+   - 动态 TBE 以张量表达式方式描述整个算子主链；
+   - Ascend C 版本则将计算拆分为“第一遍求每行 `s = Σ(dy * y)`、第二遍求 `dx = y * (dy - s)`”两次显式扫描，并在 UB 中按 `tileSize` 分块执行。
 
-整体而言，Ascend C 实现以 **对齐数值公式** 为前提，适当收缩了 TBE 的广播与多轴能力，以换取更简单的内核逻辑和更好的性能。
+整体而言，Ascend C 实现以 **对齐动态 TBE 的核心数学公式** 为前提，收缩了广播和部分多轴自由度，并把表达式层主链改写为面向 AICore 的两遍扫描实现。
 
 ### 3.3 支持硬件
 
@@ -454,10 +397,11 @@ SoftmaxGrad L0 算子计划支持如下 Ascend 硬件平台（以算子任务书
 SoftmaxGrad L0 算子具有如下约束：
 
 - 输入 `gradOutput`、`output` 与输出 `out` 的 shape 必须完全一致；
-- 不支持广播与多轴归约，`dim` 为单轴，范围为 `[-rank, rank-1]`；
+- 不支持广播；
+- aclnn 当前调用路径使用单轴 `dim`，范围为 `[-rank, rank-1]`；若直接从 L0 层传入 `axes(listInt)`，则多轴需在规范化后连续；
 - Tensor 维度数不超过 8 维；
 - 支持 dtype：FP16 / FP32 / BF16，其中 BF16 仅在 Ascend 910B~910E 等平台开启；
-- 输入 Tensor 需满足 L0 框架的基本对齐与连续性要求，若不满足则通过 `Contiguous` 规整后再参与计算。
+- 输入 Tensor 需满足 L0 框架的基本对齐与连续性要求，若不满足则通过 `AutoContiguous/Contiguous` 规整后再参与计算。
 
 ---
 
