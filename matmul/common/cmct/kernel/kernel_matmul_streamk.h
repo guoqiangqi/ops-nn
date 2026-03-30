@@ -114,6 +114,7 @@ public:
     AscendC::GlobalTensor<float> workspaceGlobal_;
 
     // basic args
+    int64_t b_ = 0;
     int64_t m_ = 0;
     int64_t n_ = 0;
     int64_t k_ = 0;
@@ -159,6 +160,7 @@ public:
         m_ = Get<MNK_M>(problemShape_);
         n_ = Get<MNK_N>(problemShape_);
         k_ = Get<MNK_K>(problemShape_);
+        b_ = Get<MNK_B>(problemShape_);
         usedCoreNum_ = params.schParams.tilingData->usedCoreNum;
         // Init GlobalTensor
         aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType*>(blockMmadParams_.aGmAddr));
