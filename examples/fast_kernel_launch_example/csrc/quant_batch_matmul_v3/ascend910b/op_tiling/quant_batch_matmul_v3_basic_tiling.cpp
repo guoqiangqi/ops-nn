@@ -561,7 +561,7 @@ std::cout << "Basic Function: " << __func__ << std::endl;
 bool QuantBatchMatmulV3BasicTiling::CheckUseBasicTiling()
 {
 std::cout << "Basic Function: " << __func__ << std::endl;
-    // return true;
+    return true;
     QuantBatchMatmulRunParas runParams_;
     SetQuantBatchMatmulRunParas(runParams_, inputParams_);
     if (inputParams_.aFormat == ge::FORMAT_FRACTAL_NZ) {

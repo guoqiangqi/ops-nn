@@ -43,50 +43,9 @@ def golden(x1, x2, scale, offset, bias):
     y = ((torch.matmul(x1.to(torch.int32), x2.to(torch.int32)) + bias.to(torch.int32)) * scale.to(torch.float32) + offset.to(torch.float32)).to(torch.float16)
     return y
 
-class TestCustomQbmmv3(TestCase):
-    def test_qbmmv3_custom_ops(self):
-        # m, k, n = 5, 2, 3
-        # m, k, n = 64, 64, 64
-        # m, k, n = 256, 1024, 1024 # kernel 加载失败
-        m, k, n = 1024, 1536, 768 # pass
-        # m, k, n = 1024, 1536, 1536 # pass
-        x1 = torch.randint(-10, 10, [m, k], device='cpu', dtype=torch.int8)
-        x2 = torch.randint(-10, 10, [k, n], device='cpu', dtype=torch.int8)
-        scale = torch.rand([n], device='cpu', dtype=torch.float32)
-        offset = torch.rand([n], device='cpu', dtype=torch.float32)
-        scale_uint64 = torch.zeros([n], device='cpu', dtype=torch.uint64)
-        bias = torch.randint(-10, 10, [n], device='cpu', dtype=torch.int32)
-        pertoken_scale = None
-        offset *= 0
-        bias *= 0
-        # scale *= 0
-        # scale += 1
-
-        for i in range(n):
-            scale_uint64[i] = get_quant_pre(scale[i], offset[i])
-        output = torch.ops.ascendc_ops.ascendc_qbmmv3(
-            x1.npu(),
-            x2.npu(),
-            bias.npu(),
-            scale_uint64.npu(),
-        ).cpu()
-        # cpuout = golden(x1, x2, scale, offset, bias)
-        cpuout = torch.tensor(golden_ttk(x1, x2, scale, offset, bias, pertoken_scale))
-        a = output
-        b = cpuout
-        pass_rate = (torch.abs(a-b)/(torch.maximum(torch.abs(a),torch.abs(b)) + 0.0001) < 0.001).sum() / (m*n)
-        print('pass_rate:', float(pass_rate))
-        # [print(a[i]) for i in range(64)]
-        # [print(b[i]) for i in range(64)]
-        # import pdb
-        # pdb.set_trace()
-        # self.assertRtolEqual(output, cpuout)
-
-
-if __name__ == "__main__":
-    run_tests()
-
 MKNS = [
+    (256, 1536, 768),
+    (4, 5, 6),
     (1024, 1536, 768),
 ]
 
@@ -120,4 +79,4 @@ def test_qbmmv3_operator(mkn):
     b = cpuout
     pass_rate = (torch.abs(a-b)/(torch.maximum(torch.abs(a),torch.abs(b)) + 0.0001) < 0.001).sum() / (m*n)
     print('pass_rate:', float(pass_rate))
-
+    assert (float(pass_rate) >= 0.999) # 精度需要满足双千分之一（误差小于千分之一，有误差的数量少于千分之一）
