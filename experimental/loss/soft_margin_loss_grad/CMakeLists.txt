@@ -14,68 +14,12 @@
 # NOTE: Portions of this code were AI-generated and have been
 # technically reviewed for functional accuracy and security
 
-cmake_minimum_required(VERSION 3.14)
-project(SoftMarginLossGrad)
-
-set(CMAKE_CXX_STANDARD 17)
-
-if(NOT DEFINED ENV{ASCEND_TOOLKIT_PATH})
-    if(EXISTS "/home/developer/Ascend/cann-8.5.0")
-        set(ASCEND_TOOLKIT_PATH /home/developer/Ascend/cann-8.5.0)
-    else()
-        set(ASCEND_TOOLKIT_PATH /usr/local/Ascend/ascend-toolkit/latest)
-    endif()
-else()
-    set(ASCEND_TOOLKIT_PATH $ENV{ASCEND_TOOLKIT_PATH})
+file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
+if(NOT ENABLE_TEST)
+ 	list(REMOVE_ITEM CURRENT_DIRS tests)
 endif()
-
-message(STATUS "Using ASCEND_TOOLKIT_PATH: ${ASCEND_TOOLKIT_PATH}")
-
-include_directories(
-    ${ASCEND_TOOLKIT_PATH}/include
-    ${ASCEND_TOOLKIT_PATH}/aarch64-linux/include
-    ${ASCEND_TOOLKIT_PATH}/aarch64-linux/ascendc/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/op_kernel
-    ${CMAKE_CURRENT_SOURCE_DIR}/op_host
-)
-
-link_directories(
-    ${ASCEND_TOOLKIT_PATH}/lib64
-    ${ASCEND_TOOLKIT_PATH}/aarch64-linux/lib64
-)
-
-set(KERNEL_SOURCES
-    op_kernel/soft_margin_loss_grad_arch32.cpp
-)
-
-add_library(soft_margin_loss_grad_kernel SHARED ${KERNEL_SOURCES})
-target_compile_options(soft_margin_loss_grad_kernel PRIVATE -fPIC)
-
-set(HOST_SOURCES
-    op_host/soft_margin_loss_grad_def.cpp
-    op_host/soft_margin_loss_grad_infershape.cpp
-    op_host/arch32/soft_margin_loss_grad_tiling.cpp
-    op_host/aclnn_soft_margin_loss_grad.cpp
-)
-
-add_library(soft_margin_loss_grad_host SHARED ${HOST_SOURCES})
-target_link_libraries(soft_margin_loss_grad_host
-    ascendcl
-    acl_op_compiler
-    register
-)
-
-add_executable(test_soft_margin_loss_grad tests/st/test_aclnn_soft_margin_loss_grad.cpp)
-target_link_libraries(test_soft_margin_loss_grad
-    soft_margin_loss_grad_host
-    ascendcl
-    acl_op_compiler
-)
-
-install(TARGETS soft_margin_loss_grad_kernel soft_margin_loss_grad_host
-    LIBRARY DESTINATION lib
-)
-
-install(FILES op_host/aclnn_soft_margin_loss_grad.h
-    DESTINATION include
-)
+foreach(SUB_DIR ${CURRENT_DIRS})
+ 	if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${SUB_DIR}/CMakeLists.txt")
+ 	    add_subdirectory(${SUB_DIR})
+ 	endif()
+endforeach()
