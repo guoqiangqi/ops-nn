@@ -436,7 +436,6 @@ target_include_directories(target PRIVATE
     ${CANN_ROOT}/pkg_inc/base/                               # 基础类型
     ${CANN_ROOT}/asc/include/                                # kernel_operator.h
     ${CANN_ROOT}/include/                                    # graph/...
-    /home/developer/Ascend/cann/opp/built-in/op_impl/ai_core/tbe/impl/ops_transformer/ascendc/3rd/ops_legacy/op_tiling/
 )
 ```
 
@@ -558,8 +557,8 @@ target_compile_options(qbmmv3_tiling_runner PRIVATE
 #include "quant_batch_matmul_v3_basic_tiling.h"
 
 int main(int argc, char** argv) {
-    std::cout << "=== {Operator} Tiling Test ===" << std::endl;
-    optiling::{Operator}BasicTiling tiling;
+    std::cout << "=== QBMMV3 Tiling Test ===" << std::endl;
+    optiling::QuantBatchMatmulV3BasicTiling tiling;
 
     int64_t m = 1024, k = 1536, n = 768;  // 修改这里测试不同 shape
     using Ops::NN::PureOptiling::PureTensor;
