@@ -23,11 +23,11 @@ using namespace AdaptiveAvgPool3dGradOp;
 
 constexpr uint64_t TRANS_ADDR_LEN = 16;
 constexpr uint64_t BUFFER_NUM = 1;
-constexpr uint64_t KERNEL_SIZE_MAX = 256;
-constexpr uint64_t HIGH_THRESHOLD = 128;
-constexpr uint64_t WINSIZE_THRESHOLD = 16;
-constexpr uint64_t INPUTW_FLOAT_THRESHOLD = 8;
-constexpr uint64_t INPUTW_BFLOAT_THRESHOLD = 16;
+constexpr int64_t KERNEL_SIZE_MAX = 256;
+constexpr int64_t HIGH_THRESHOLD = 128;
+constexpr int64_t WINSIZE_THRESHOLD = 16;
+constexpr int64_t INPUTW_FLOAT_THRESHOLD = 8;
+constexpr int64_t INPUTW_BFLOAT_THRESHOLD = 16;
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::InitializationVars()
 {

@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file adaptive_avg_pool3d_grad_ncdhw_small_kernel_impl.h
+ * \file adaptive_avg_pool3d_grad_ncdhw_small_kernel.h
  * \brief
  */
 
