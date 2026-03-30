@@ -280,8 +280,8 @@ public:
                     AscendC::Te::MakeCoord(0L, Get<MNK_N>(singleCoreCoord)),
                     AscendC::Te::MakeShape(1L, Get<MNK_N>(singleCoreShape)));
                 auto gmBlockWorkspace = gmWorkSpace(
-                    AscendC::Te::MakeCoord(Get<MNK_M>(singleCoreCoord), Get<MNK_N>(singleCoreCoord)),
-                    AscendC::Te::MakeShape(Get<MNK_M>(singleCoreShape), Get<MNK_N>(singleCoreShape)));
+                    AscendC::Te::MakeCoord(((tmpTileIdx % usedCoreNum_) / skKTileNum) * skKTileNum, Get<MNK_K>(singleCoreCoord)),
+                    AscendC::Te::MakeShape(BLOCK_BASE_M, BLOCK_BASE_N));
                 blockMmadOp(
                     gmBlockC, gmBlockA, gmBlockB, gmBlockBias, gmBlockWorkspace, singleCoreShape,
                     Get<MNK_K>(singleCoreCoord), bs.CheckIsSkScene(tmpTileIdx),
