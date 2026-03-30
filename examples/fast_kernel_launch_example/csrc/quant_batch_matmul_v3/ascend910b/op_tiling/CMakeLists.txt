@@ -40,7 +40,6 @@ add_executable(qbmmv3_tiling_runner
 )
 
 target_include_directories(qbmmv3_tiling_runner PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../
     /mnt/workspace/gitCode/cann/ops-nn/
     /mnt/workspace/gitCode/cann/ops-nn/common/inc/
     /mnt/workspace/gitCode/cann/ops-nn/common/inc/op_host/
@@ -68,7 +67,7 @@ target_link_libraries(qbmmv3_tiling_runner PRIVATE
     unified_dlog
     graph_base
     runtime         # 可能也需要
-    
+
     # 3. 系统库放最后
     dl
     m
@@ -91,5 +90,4 @@ set_target_properties(qbmmv3_tiling_runner PROPERTIES
 target_compile_options(qbmmv3_tiling_runner PRIVATE
     -g              # 调试符号
     -O0             # 不优化（调试时必需）
-    # 或者 -Og       # 适度优化，保留调试信息（推荐）
 )

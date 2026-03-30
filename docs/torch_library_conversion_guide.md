@@ -15,9 +15,9 @@
 **类继承关系（以 qbmmv3 为例）**:
 ```
 源: QuantBatchMatmulV3BasicTiling → QuantBatchMatmulV3Tiling → QuantBatchMatmulV3TilingBase → Ops::NN::Optiling::TilingBaseClass (持有 context_)
-                                                                                                                                
-↓ 迁移                                                                                                                          
-                                                                                                                                
+
+↓ 迁移
+
 目标: QuantBatchMatmulV3BasicTiling → QuantBatchMatmulV3Tiling → QuantBatchMatmulV3TilingBase → Ops::NN::PureOptiling::PureTilingBaseClass (无 context)
 ```
 
@@ -49,7 +49,7 @@
 
 ## 二、完整文件映射表
 
-| 源文件 (`matmul/{op}/op_host/op_tiling/`) | 目标文件 | 处理方式 | 关键改动 |
+| 源文件 (`matmul/{operator}/op_host/op_tiling/`) | 目标文件 | 处理方式 | 关键改动 |
 |---|---|---|---|
 | `*_tiling_base.h` | `*_tiling_base.h` | 复制并修改 | 改继承、加 Attr 结构体、改签名 |
 | `*_tiling_base.cpp` | `*_tiling_base.cpp` | 复制并修改 | context→inTensors、InitCompileInfo 重写 |
@@ -72,9 +72,9 @@
 
 | 文件 | 来源路径 | 说明 |
 |---|---|---|
-| `*_kernel_tiling_data.h` | `matmul/{op}/op_kernel/` | TilingData 结构体定义 |
-| `{op}.h`, `{op}_cube_basic.h` 等 | `matmul/{op}/op_kernel/` | Kernel 实现 |
-| `{op}_tiling_key.h` | `matmul/{op}/op_kernel/` | TilingKey 定义 |
+| `*_kernel_tiling_data.h` | `matmul/{operator}/op_kernel/` | TilingData 结构体定义 |
+| `{operator}.h`, `{operator}_cube_basic.h` 等 | `matmul/{operator}/op_kernel/` | Kernel 实现 |
+| `{operator}_tiling_key.h` | `matmul/{operator}/op_kernel/` | TilingKey 定义 |
 | `math_util.h`, `hash.h`, `tiling_type.h` | `matmul/common/op_host/op_tiling/` | 公共工具 |
 | `tiling_cache.h` | `matmul/common/op_host/op_tiling/` | Tiling 缓存模板 |
 | `op_cache_tiling.h`, `legacy_common_manager.h` | `common/inc/` | 公共组件 |
@@ -362,20 +362,20 @@ namespace ascendc_ops {
 at::Tensor ascendc_{op}(const at::Tensor& x1, const at::Tensor& x2, ...) {
     // 3a. 初始化 tiling
     optiling::{Operator}BasicTiling tiling;
-    
+
     // 3b. 从 tensor 获取 shape，构造 PureTensor
     using Ops::NN::PureOptiling::PureTensor;
     std::vector<PureTensor> inTensors;
     // ... push_back 各输入
-    
+
     // 3c. 执行 tiling
     tiling.DoTiling(inTensors);
-    
+
     // 3d. 准备输出 + 调用核函数
     auto aclStream = c10_npu::getCurrentNPUStream().stream(false);
     uint32_t numBlocks = tiling.tilingData_.matmulTiling.usedCoreNum;
     {op}_kernel<<<numBlocks, nullptr, aclStream>>>(..., tiling.tilingData_);
-    
+
     return y;
 }
 }
@@ -411,21 +411,21 @@ add_sources("--npu-arch=dav-2201")
 
 | 引用路径示例 | 来源 | include 目录 |
 |---|---|---|
-| `"matmul/{op}/op_kernel/*.h"` | ops-nn 仓库 | `${CMAKE_CURRENT_SOURCE_DIR}/../../../../` (指向 ops-nn 根) |
+| `"matmul/{operator}/op_kernel/*.h"` | ops-nn 仓库 | `${CMAKE_CURRENT_SOURCE_DIR}/../../../../` (指向 ops-nn 根) |
 | `"matmul/common/op_host/op_tiling/*.h"` | ops-nn 仓库 | 同上 |
 | `"common/inc/op_host/*.h"` | ops-nn 仓库 | 同上 + `common/inc/` |
-| `"tiling/platform/platform_ascendc.h"` | CANN SDK | `${ASCEND_HOME}/aarch64-linux/pkg_inc/` |
+| `"tiling/platform/platform_ascendc.h"` | CANN SDK | `${ASCEND_HOME_PATH}/aarch64-linux/pkg_inc/` |
 | `"register/tilingdata_base.h"` | CANN SDK | 同上 |
 | `"tiling/tiling_api.h"` | CANN SDK | 同上 |
-| `"graph/utils/type_utils.h"` | CANN SDK | `${ASCEND_HOME}/aarch64-linux/include/` |
-| `"log/log.h"` | CANN SDK | `${ASCEND_HOME}/aarch64-linux/asc/include/` |
+| `"graph/utils/type_utils.h"` | CANN SDK | `${ASCEND_HOME_PATH}/aarch64-linux/include/` |
+| `"log/log.h"` | CANN SDK | `${ASCEND_HOME_PATH}/aarch64-linux/asc/include/` |
 | `"platform/soc_spec.h"` | CANN SDK | 同上 |
 | `"kernel_operator.h"` | CANN SDK | 同上 |
 
 **典型 include 目录配置**（以 910B 为例）:
 ```cmake
 set(OPS_NN_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../../../)  # 指向 ops-nn 根目录
-set(CANN_ROOT /home/developer/Ascend/cann/aarch64-linux/)
+set(CANN_ROOT ${ASCEND_HOME_PATH}/aarch64-linux/)
 
 target_include_directories(target PRIVATE
     ${OPS_NN_ROOT}                                          # matmul/..., common/...
@@ -497,7 +497,6 @@ add_executable(qbmmv3_tiling_runner
 )
 
 target_include_directories(qbmmv3_tiling_runner PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../
     /mnt/workspace/gitCode/cann/ops-nn/
     /mnt/workspace/gitCode/cann/ops-nn/common/inc/
     /mnt/workspace/gitCode/cann/ops-nn/common/inc/op_host/
@@ -525,7 +524,7 @@ target_link_libraries(qbmmv3_tiling_runner PRIVATE
     unified_dlog
     graph_base
     runtime         # 可能也需要
-    
+
     # 3. 系统库放最后
     dl
     m
@@ -589,6 +588,8 @@ cmake ..; make -j
 ./qbmmv3_tiling_runner
 ```
 
+运行前需要先source环境变量（在gitcode空间中如 source /home/developer/Ascend/cann/set_env.sh）
+
 ### 5.2 调试技巧
 
 **函数调用追踪** — 在每个成员函数第一行加:
@@ -613,7 +614,7 @@ void printStructAsInt32(const T& obj) {
 }
 ```
 
-**GDB 调试**: 编译带 `-g -O0`，直接 `gdb ./build/{op}_tiling_runner`。
+**GDB 调试**: 编译带 `-g -O0`，直接 `gdb ./build/{operator}_tiling_runner`。
 
 ### 5.3 典型流程
 
@@ -641,7 +642,7 @@ void printStructAsInt32(const T& obj) {
 - **默认场景**（无转置）: 直接调用，`qbmmAttr` 默认值即可
 - **非默认场景**（有转置/特殊 outDtype）: 需要在调用 `DoTiling` 之前手动设置 `qbmmAttr`:
 ```cpp
-tiling.qbmmAttr = {1L, false, false, 0};  // outDtype=1, transA=true
+tiling.qbmmAttr = {1L, false, false, 0};  // outDtype=1, transA=false, transB=false
 tiling.DoTiling(inTensors);
 ```
 
@@ -661,10 +662,10 @@ tiling.DoTiling(inTensors);
 #include "op_host/tiling_base.h"                   // → "tiling_base.h"
 #include "common/op_host/op_tiling/tiling_cache.h" // → "matmul/common/op_host/op_tiling/tiling_cache.h"
 #include "op_host/op_cache_tiling.h"               // → "op_host/op_cache_tiling.h" (common/inc 在 include path)
-#include "../../op_kernel/xxx.h"                   // → "matmul/{op}/op_kernel/xxx.h"
+#include "../../op_kernel/xxx.h"                   // → "matmul/{operator}/op_kernel/xxx.h"
 ```
 
-其他找不到的也同理，在ops-nn路径下寻找（如gitcode空间中的 /mnt/workspace/gitCode/cann/ops-nn/），或者在 CANN 安装目录寻找（如gitcode空间中的 /home/developer/Ascend/cann/）
+其他找不到的也同理，在ops-nn路径下寻找（如gitcode空间中的 `$OPS_NN_ROOT` /mnt/workspace/gitCode/cann/ops-nn/），或者在 CANN 安装目录寻找（如gitcode空间中的 `$ASCEND_HOME_PATH` /home/developer/Ascend/cann/）
 
 ### 6.5 删除无关目录
 
@@ -721,7 +722,7 @@ tiling.DoTiling(inTensors);
 
 ### Q1: 编译报找不到头文件
 ```
-fatal error: matmul/{op}/op_kernel/xxx.h: No such file or directory
+fatal error: matmul/{operator}/op_kernel/xxx.h: No such file or directory
 ```
 → 检查 `target_include_directories` 是否包含 ops-nn 根目录。
 
@@ -744,7 +745,7 @@ undefined reference to `PlatformAscendCManager::GetInstance()'
 
 ## 九、参考资源
 
-- [Ascend C 算子开发指南](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/800alpha003/softwaredevguide/devg/AscendCop/AscendCop_910B_dev_1011.html)
-- [torch.library 使用指南](https://pytorch.org/docs/stable/library.html)
 - [torch.library 注册自定义算子直调样例](https://gitcode.com/cann/asc-devkit/tree/master/examples/01_simd_cpp_api/02_features/02_framework/00_pytorch/torch_library)
 - [cann-samples MXFP4量化矩阵乘算子](https://gitcode.com/cann/cann-samples/tree/master/Samples/2_Performance/matmul_story/matmul_recipes/examples/quant_matmul_mxfp4)
+- [Ascend C 算子开发指南](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/800alpha003/softwaredevguide/devg/AscendCop/AscendCop_910B_dev_1011.html)
+- [torch.library 使用指南](https://pytorch.org/docs/stable/library.html)
