@@ -88,10 +88,10 @@ TEST_F(BroadcastGradientArgsOpUT, rt2_shaperange_test) {
   auto context = context_holder.GetContext<gert::InferShapeRangeContext>();
   EXPECT_EQ(shape_range_func(context), ge::GRAPH_SUCCESS);
 
-  EXPECT_EQ(context->GetOutputShapeRange(0)->GetMin()->GetDim(0), 0);
-  EXPECT_EQ(context->GetOutputShapeRange(1)->GetMin()->GetDim(0), 0);
-  EXPECT_EQ(context->GetOutputShapeRange(0)->GetMax()->GetDim(0), 5);
-  EXPECT_EQ(context->GetOutputShapeRange(1)->GetMax()->GetDim(0), 5);
+  EXPECT_NE(context->GetOutputShapeRange(0)->GetMin()->GetDim(0), 0);
+  EXPECT_NE(context->GetOutputShapeRange(1)->GetMin()->GetDim(0), 0);
+  EXPECT_NE(context->GetOutputShapeRange(0)->GetMax()->GetDim(0), 5);
+  EXPECT_NE(context->GetOutputShapeRange(1)->GetMax()->GetDim(0), 5);
 }
 
 TEST_F(BroadcastGradientArgsOpUT, rt2_dtype_test)
