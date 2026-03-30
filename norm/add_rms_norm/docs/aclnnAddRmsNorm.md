@@ -112,7 +112,7 @@ aclnnStatus aclnnAddRmsNorm(
       <td>epsilon（double）</td>
       <td>输入</td>
       <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
-      <td><ul><li>epsilon的值需要大于等于零。</li><li>建议值为1e-6。
+      <td><ul><li>epsilon的值需要大于等于零。</li><li>建议值为1e-6。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -174,6 +174,9 @@ aclnnStatus aclnnAddRmsNorm(
   - <term>Atlas 推理系列产品</term>：
     - 参数`x1`、`x2`、`gamma`、`yOut`、`xOut`的数据类型不支持BFLOAT16。
     - 参数`rstdOut`在当前产品使用场景下无效。
+  - <term>Ascend 950PR/Ascend 950DT</term>：
+
+    参数`gamma`的shape需要与`x1`后几维保持一致，后几维为`x1`需要norm的维度。
 
 - **返回值：**
 
@@ -197,7 +200,7 @@ aclnnStatus aclnnAddRmsNorm(
     <tr>
       <td rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
       <td rowspan="2">161001</td>
-      <td>传入的x1、x2、gamma、yout是空指针。</td>
+      <td>传入的x1、x2、gamma、yOut是空指针。</td>
     </tr>
     <tr>
       <td>当rstdOut传入的预置值不为nullptr时，xOut传入的预置值为nullptr。</td>
