@@ -673,7 +673,7 @@ tiling.DoTiling(inTensors);
 
 ### 6.6 有tbe相关的tiling引用
 
-tbe中有更改好的tiling选择，但这个依赖于canndev中一些历史代码。如果需要完全本地代码实现，可以按都走basic模板来走通，如在 CheckUseBasicTiling 这个函数中直接返回 true。然后删除所有tbe、GenTiling相关的使用
+tbe中有更改好的tiling选择，但这个依赖于tbe中一些历史代码。如果需要完全AscendC本地代码实现，可以按都走basic模板来走通，如在 CheckUseBasicTiling 这个函数中直接返回 true。然后删除所有tbe、GenTiling相关的使用
 
 ---
 
