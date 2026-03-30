@@ -23,9 +23,12 @@
 #include "op_common/op_host/util/const_util.h"
 #include "util/math_util.h"
 #include "index_tiling.h"
+#include "../../op_kernel/arch35/index_tiling_key.h"
 #include <string_view>
 
+
 using namespace AscendC;
+using namespace Index;
 
 namespace optiling
 {
@@ -57,16 +60,19 @@ static constexpr int64_t INDEXPUT_VALUE_IDX = 1;
 static constexpr int64_t INDEXPUT_INDEXSIZE_IDX = 2;
 static constexpr int64_t INDEXPUT_INDEX_IDX = 4;
 
-constexpr uint64_t DTYPE_BOOL = 11;
+
+constexpr uint64_t DTYPE_UINT8 = 0;
 constexpr uint64_t DTYPE_INT8 = 1;
-constexpr uint64_t DTYPE_F16 = 2;
+constexpr uint64_t DTYPE_FP16 = 2;
 constexpr uint64_t DTYPE_BF16 = 3;
 constexpr uint64_t DTYPE_INT32 = 4;
-constexpr uint64_t DTYPE_F32 = 5;
+constexpr uint64_t DTYPE_FP32 = 5;
 constexpr uint64_t DTYPE_INT64 = 8;
-constexpr uint64_t DTYPE_UINT8 = 0;
+constexpr uint64_t DTYPE_BOOL = 11;
+
+
 std::map<ge::DataType, uint64_t> typeMap =  {{ge::DT_INT64, DTYPE_INT64}, {ge::DT_INT32, DTYPE_INT32}, 
-                                            {ge::DT_FLOAT, DTYPE_F32}, {ge::DT_FLOAT16, DTYPE_F16}, 
+                                            {ge::DT_FLOAT, DTYPE_FP32}, {ge::DT_FLOAT16, DTYPE_FP16}, 
                                             {ge::DT_BF16, DTYPE_BF16}, {ge::DT_INT8, DTYPE_INT8},
                                             {ge::DT_BOOL, DTYPE_BOOL}, {ge::DT_UINT8, DTYPE_UINT8}};
 
@@ -335,41 +341,51 @@ void IndexNonContinuousTiling::SetTilingData()
         valueStride[i] = valueStride_[i]; 
         valueShape[i] = valueShape_[i]; 
     }
-    
-    m_tilingData_.set_xShape(xShape);
-    m_tilingData_.set_indexShape(indexShape);
-    m_tilingData_.set_valueShape(valueShape);
-    m_tilingData_.set_xStride(xStride);
-    m_tilingData_.set_indexStride1(indexStride1);
-    m_tilingData_.set_indexStride2(indexStride2);
-    m_tilingData_.set_indexStride3(indexStride3);
-    m_tilingData_.set_indexStride4(indexStride4);
-    m_tilingData_.set_valueStride(valueStride);
-    m_tilingData_.set_yStride(yStride);
 
-    m_tilingData_.set_indexSize(tensorNum_);
-    m_tilingData_.set_indexedDimNum(indexedDimNum_);
-    m_tilingData_.set_indexedSizesNum(indexedSizesNum_);
-    m_tilingData_.set_inputDimNum(inputDimNum_);
-    m_tilingData_.set_inputLength(inputLength_);
-    m_tilingData_.set_outputLength(outputLength_);
-    m_tilingData_.set_valueDimNum(valueDimNum_);
+    // m_tilingData_ 已经在 GetShapeAttrsInfo 中初始化
+    
+    for (int i = 0; i < 4; i++) {
+        m_tilingData_->xShape[i] = xShape[i];
+        m_tilingData_->indexShape[i] = indexShape[i];
+        m_tilingData_->xStride[i] = xStride[i];
+        m_tilingData_->indexStride1[i] = indexStride1[i];
+        m_tilingData_->indexStride2[i] = indexStride2[i];
+        m_tilingData_->indexStride3[i] = indexStride3[i];
+        m_tilingData_->indexStride4[i] = indexStride4[i];
+        m_tilingData_->yStride[i] = yStride[i];
+    }
+    for (int i = 0; i < 8; i++) {
+        m_tilingData_->valueShape[i] = valueShape[i];
+        m_tilingData_->valueStride[i] = valueStride[i];
+    }
+
+    m_tilingData_->indexSize = tensorNum_;
+    m_tilingData_->indexedDimNum = indexedDimNum_;
+    m_tilingData_->indexedSizesNum = indexedSizesNum_;
+    m_tilingData_->inputDimNum = inputDimNum_;
+    m_tilingData_->inputLength = inputLength_;
+    m_tilingData_->outputLength = outputLength_;
+    m_tilingData_->valueDimNum = valueDimNum_;
+    m_tilingData_->accumulateMode = isAccumulate ? 1 : 0;
 }
 
 void IndexNonContinuousTiling::PrintTilingData()
 {
+    // m_tilingData_ 已经在 GetShapeAttrsInfo 中初始化
+    // OP_CHECK_NULL_WITH_CONTEXT(context_, m_tilingData_);
+
     OP_LOGI(opName_, 
         "indexSize = %ld, indexedDimNum = %ld, indexedSizesNum = %ld, "
         "inputDimNum = %ld, inputLength = %ld, outputLength = %ld, "
         "accumulateMode = %ld, valueDimNum=%ld",
-        m_tilingData_.get_indexSize(),
-        m_tilingData_.get_indexedDimNum(),
-        m_tilingData_.get_indexedSizesNum(),
-        m_tilingData_.get_inputDimNum(),
-        m_tilingData_.get_inputLength(),
-        m_tilingData_.get_outputLength(),
-        m_tilingData_.get_accumulateMode(),
-        m_tilingData_.get_valueDimNum());
+        m_tilingData_->indexSize,
+        m_tilingData_->indexedDimNum,
+        m_tilingData_->indexedSizesNum,
+        m_tilingData_->inputDimNum,
+        m_tilingData_->inputLength,
+        m_tilingData_->outputLength,
+        m_tilingData_->accumulateMode,
+        m_tilingData_->valueDimNum);
 
     for (int64_t i = 0; i < ARRAY_LEN_FOUR; i++) {
         OP_LOGI(opName_, 
@@ -377,16 +393,16 @@ void IndexNonContinuousTiling::PrintTilingData()
             "indexStride1[%ld] = %ld, indexStride2[%ld] = %ld, indexStride3[%ld] = %ld, "
             "indexStride4[%ld] = %ld, valueStride[%ld] = %ld, yStride[%ld] = %ld",
             i,
-            i, m_tilingData_.get_xShape()[i],
-            i, m_tilingData_.get_indexShape()[i],
-            i, m_tilingData_.get_valueShape()[i],
-            i, m_tilingData_.get_xStride()[i],
-            i, m_tilingData_.get_indexStride1()[i],
-            i, m_tilingData_.get_indexStride2()[i],
-            i, m_tilingData_.get_indexStride3()[i],
-            i, m_tilingData_.get_indexStride4()[i],
-            i, m_tilingData_.get_valueStride()[i],
-            i, m_tilingData_.get_yStride()[i]);
+            i, m_tilingData_->xShape[i],
+            i, m_tilingData_->indexShape[i],
+            i, m_tilingData_->valueShape[i],
+            i, m_tilingData_->xStride[i],
+            i, m_tilingData_->indexStride1[i],
+            i, m_tilingData_->indexStride2[i],
+            i, m_tilingData_->indexStride3[i],
+            i, m_tilingData_->indexStride4[i],
+            i, m_tilingData_->valueStride[i],
+            i, m_tilingData_->yStride[i]);
     }
 }
 
@@ -395,6 +411,13 @@ ge::graphStatus IndexNonContinuousTiling::GetShapeAttrsInfo() {
     OP_CHECK_NULL_WITH_CONTEXT(context_, op_type);
     OP_LOGD("IndexNonContinuousTiling", "tiling for %s", op_type);
     isIndexPut_ = std::string_view(op_type) == "IndexPutV2";
+    // 获取 tiling 数据
+    m_tilingData_ = context_->GetTilingData<IndexNonContinuousTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, m_tilingData_);
+    OP_CHECK_IF(
+        memset_s(m_tilingData_, sizeof(IndexNonContinuousTilingData), 0, sizeof(IndexNonContinuousTilingData)) != EOK,
+        OP_LOGE(context_->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
+
     paramIndexedSizesIdx_ = isIndexPut_ ? INDEXPUT_INDEXSIZE_IDX : IN_INDEXSIZE_IDX;
     paramIndicesIdx_ = isIndexPut_ ? INDEXPUT_INDEX_IDX : IN_INDEX_IDX;
     auto xDesc = context_->GetRequiredInputDesc(IN_X_IDX);
@@ -453,8 +476,8 @@ ge::graphStatus IndexNonContinuousTiling::GetShapeAttrsInfo() {
     indexstrideList.push_back(indexStride4_);
 
     if (isIndexPut_ == false) {
-        accumulateMode_ = false;
-        m_tilingData_.set_accumulateMode(0);
+        isAccumulate = 0;
+        m_tilingData_->accumulateMode = 0;
         GetTensorInfo(yShape_, yStride_, OUT_Y_IDX, true);
         auto yDimNum = yShape_.GetDimNum();
         OP_LOGI("IndexNonContinuous", "y dim Num: %u", yDimNum);
@@ -467,12 +490,12 @@ ge::graphStatus IndexNonContinuousTiling::GetShapeAttrsInfo() {
         auto const attrs = context_->GetAttrs();
         auto* accumuMode = attrs->GetAttrPointer<bool>(0);
         if (*accumuMode) {
-            m_tilingData_.set_accumulateMode(1);
-            accumulateMode_ = true;
+            m_tilingData_->accumulateMode = 1;
+            isAccumulate = 1;
             OP_LOGD("IndexPutV2", "accumulate mode enabled.");
         } else {
-            accumulateMode_ = false;
-            m_tilingData_.set_accumulateMode(0);
+            isAccumulate = 1;
+            m_tilingData_->accumulateMode = 0;
             OP_LOGD("IndexPutV2", "accumulate mode disable.");
         }
         GetTensorInfo(valueShape_, valueStride_, INDEXPUT_VALUE_IDX, false);
@@ -500,55 +523,55 @@ ge::graphStatus IndexNonContinuousTiling::DoLibApiTiling() {
 }
 
 void IndexNonContinuousTiling::GenIndexTilingKey() {
-    uint64_t contigKey = 0;
-    auto firstInput = context_->GetInputDesc(0);
-    auto paramsDtype = firstInput->GetDataType();
-    int32_t dtypeSize = ge::GetSizeByDataType(paramsDtype);
-    contigKey = static_cast<uint64_t>(dtypeSize);
+    // uint64_t contigKey = 0;
+    // auto firstInput = context_->GetInputDesc(0);
+    // auto paramsDtype = firstInput->GetDataType();
+    // int32_t dtypeSize = ge::GetSizeByDataType(paramsDtype);
+    // xDType = static_cast<uint64_t>(dtypeSize);
 
-    auto idxInput = context_->GetInputDesc(paramIndicesIdx_);
-    auto idxDtype = idxInput->GetDataType();
-    if (idxDtype == ge::DT_INT64) {
-        contigKey += IDX_TYPE_TILING_KEY_WEIGHT; // +100
-    }
+    // auto idxInput = context_->GetInputDesc(paramIndicesIdx_);
+    // auto idxDtype = idxInput->GetDataType();
+    // if (idxDtype == ge::DT_INT64) {
+    //     isIndexInt64 = 1;
+    // }
 
-    if (inputLength_ > INT32_MAX || outputLength_ > INT32_MAX) {
-        contigKey += INDEX_SUPPORT_INT64_TILING_KEY; // +10000
-    }
-
+    // if (inputLength_ > INT32_MAX || outputLength_ > INT32_MAX) {
+    //     isOverlength = 1;
+    // }
     if (inputDimNum_ == tensorNum_ && inputDimNum_ != 1) {
-        contigKey += IS_PERF_TILING_KEY; // +1000
+        isPerf = 1;
     }
-
-    tilingKey_ = contigKey + NON_CONTIG_OFFSET; // 生成非连续Key（原生Key + 20000偏移）
-    OP_LOGI("IndexNonContinuous", "Non-Continuous tiling key: %lu", tilingKey_);   
+    xDType = 1;
+    isNoCon = 1;
+    // tilingKey_ = contigKey + NON_CONTIG_OFFSET; // 生成非连续Key（原生Key + 20000偏移）
+    // OP_LOGI("IndexNonContinuous", "Non-Continuous tiling key: %lu", tilingKey_);
 }
 
 void IndexNonContinuousTiling::GenNonContinuousTilingKey() {
+    isNoCon = 1;
     if (isIndexPut_ == false) {
         return GenIndexTilingKey();
     }
-    auto firstInput = context_->GetInputDesc(0);
-    auto paramsDtype = firstInput->GetDataType();
-    uint64_t tilingKey;
+    // auto firstInput = context_->GetInputDesc(0);
+    // auto paramsDtype = firstInput->GetDataType();
+    // // uint64_t tilingKey;
 
-    if (typeMap.find(paramsDtype) != typeMap.end()) {
-        tilingKey = typeMap[paramsDtype];
-    } else {
-        OP_LOGE("IndexPutV2Simt", "input x dtype error!");
-    }
+    // if (typeMap.find(paramsDtype) != typeMap.end()) {
+    //     xDType = typeMap[paramsDtype];
+    // } else {
+    //     OP_LOGE("IndexPutV2Simt", "input x dtype error!");
+    // }
 
-    auto idxInput = context_->GetInputDesc(paramIndicesIdx_);
-    auto idxDtype = idxInput->GetDataType();
-    if (idxDtype == ge::DT_INT64) {
-        tilingKey += IDX_TYPE_TILING_KEY_WEIGHT;
-    }
-    tilingKey_ = tilingKey + NON_CONTIG_OFFSET;
-    OP_LOGI("IndexPutV2NonContinuous", "Non-Continuous tiling key: %lu", tilingKey_);
+    // auto idxInput = context_->GetInputDesc(paramIndicesIdx_);
+    // auto idxDtype = idxInput->GetDataType();
+    // if (idxDtype == ge::DT_INT64) {
+    //     isIndexInt64 = 1;
+    // }
 }
 
 uint64_t IndexNonContinuousTiling::GetTilingKey() const {
-    return tilingKey_;
+    // return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isOverlength, isIndexInt64);
+    return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate);
 }
 
 ge::graphStatus IndexNonContinuousTiling::GetWorkspaceSize() {
@@ -559,8 +582,8 @@ ge::graphStatus IndexNonContinuousTiling::GetWorkspaceSize() {
 
 ge::graphStatus IndexNonContinuousTiling::PostTiling() {
   uint64_t usedThread = tensorNum_ >= MAX_SUPPORT_DIM_NUM ? LIMIT_THREAD : MAX_THREAD;  
-  m_tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-  context_->GetRawTilingData()->SetDataSize(m_tilingData_.GetDataSize());
+//   m_tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
+//   context_->GetRawTilingData()->SetDataSize(m_tilingData_.GetDataSize());
   context_->SetBlockDim(std::min(Ops::Base::CeilDiv(outputLength_, usedThread), coreNum_));
   context_->SetLocalMemorySize(DCACHE_SIZE);
   return ge::GRAPH_SUCCESS;

@@ -19,54 +19,55 @@
 #include "index_tiling_common.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
+#include "../../op_kernel/arch35/index_tiling_data.h"
 
 namespace optiling {
 
 /////////////////////////////////////
 // tilingdata define
 /////////////////////////////////////
-BEGIN_TILING_DATA_DEF(IndexDefaultTilingData)
-TILING_DATA_FIELD_DEF(uint64_t, inputLength);
-END_TILING_DATA_DEF;
+// BEGIN_TILING_DATA_DEF(IndexDefaultTilingData)
+// TILING_DATA_FIELD_DEF(uint64_t, inputLength);
+// END_TILING_DATA_DEF;
 
-BEGIN_TILING_DATA_DEF(IndexSimtTilingData)
-TILING_DATA_FIELD_DEF(uint64_t, inputLength);
-TILING_DATA_FIELD_DEF(uint64_t, outputLength);
-TILING_DATA_FIELD_DEF(uint64_t, indexSize);
-TILING_DATA_FIELD_DEF(uint32_t, inputDimNum);
-TILING_DATA_FIELD_DEF(uint32_t, indexedDimNum);
-TILING_DATA_FIELD_DEF(uint32_t, indexedSizesNum);
-TILING_DATA_FIELD_DEF(uint32_t, accumulateMode);
-TILING_DATA_FIELD_DEF_ARR(uint64_t, 8, inputShape);
-END_TILING_DATA_DEF;
+// BEGIN_TILING_DATA_DEF(IndexSimtTilingData)
+// TILING_DATA_FIELD_DEF(uint64_t, inputLength);
+// TILING_DATA_FIELD_DEF(uint64_t, outputLength);
+// TILING_DATA_FIELD_DEF(uint64_t, indexSize);
+// TILING_DATA_FIELD_DEF(uint32_t, inputDimNum);
+// TILING_DATA_FIELD_DEF(uint32_t, indexedDimNum);
+// TILING_DATA_FIELD_DEF(uint32_t, indexedSizesNum);
+// TILING_DATA_FIELD_DEF(uint32_t, accumulateMode);
+// TILING_DATA_FIELD_DEF_ARR(uint64_t, 8, inputShape);
+// END_TILING_DATA_DEF;
 
-BEGIN_TILING_DATA_DEF(IndexPerfSimtTilingData)
-TILING_DATA_FIELD_DEF(uint64_t, outputLength);
-TILING_DATA_FIELD_DEF(uint64_t, inputShape0);
-TILING_DATA_FIELD_DEF(uint64_t, inputShape1);
-END_TILING_DATA_DEF;
+// BEGIN_TILING_DATA_DEF(IndexPerfSimtTilingData)
+// TILING_DATA_FIELD_DEF(uint64_t, outputLength);
+// TILING_DATA_FIELD_DEF(uint64_t, inputShape0);
+// TILING_DATA_FIELD_DEF(uint64_t, inputShape1);
+// END_TILING_DATA_DEF;
 
-// simt template ascendc tools
-REGISTER_TILING_DATA_CLASS(Index, IndexDefaultTilingData);
-REGISTER_TILING_DATA_CLASS(Index_1001, IndexPerfSimtTilingData);
-REGISTER_TILING_DATA_CLASS(Index_1002, IndexPerfSimtTilingData);
-REGISTER_TILING_DATA_CLASS(Index_1004, IndexPerfSimtTilingData);
-REGISTER_TILING_DATA_CLASS(Index_1008, IndexPerfSimtTilingData);
-REGISTER_TILING_DATA_CLASS(Index_11001, IndexPerfSimtTilingData);
-REGISTER_TILING_DATA_CLASS(Index_11002, IndexPerfSimtTilingData);
-REGISTER_TILING_DATA_CLASS(Index_11004, IndexPerfSimtTilingData);
-REGISTER_TILING_DATA_CLASS(Index_11008, IndexPerfSimtTilingData);
-REGISTER_TILING_DATA_CLASS(Index_1, IndexSimtTilingData);
-REGISTER_TILING_DATA_CLASS(Index_2, IndexSimtTilingData);
-REGISTER_TILING_DATA_CLASS(Index_4, IndexSimtTilingData);
-REGISTER_TILING_DATA_CLASS(Index_8, IndexSimtTilingData);
-REGISTER_TILING_DATA_CLASS(Index_16, IndexSimtTilingData);
-REGISTER_TILING_DATA_CLASS(Index_10001, IndexSimtTilingData);
-REGISTER_TILING_DATA_CLASS(Index_10002, IndexSimtTilingData);
-REGISTER_TILING_DATA_CLASS(Index_10004, IndexSimtTilingData);
-REGISTER_TILING_DATA_CLASS(Index_10008, IndexSimtTilingData);
-REGISTER_TILING_DATA_CLASS(Index_10016, IndexSimtTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2, IndexSimtTilingData);
+// // simt template ascendc tools
+// REGISTER_TILING_DATA_CLASS(Index, IndexDefaultTilingData);
+// REGISTER_TILING_DATA_CLASS(Index_1001, IndexPerfSimtTilingData);
+// REGISTER_TILING_DATA_CLASS(Index_1002, IndexPerfSimtTilingData);
+// REGISTER_TILING_DATA_CLASS(Index_1004, IndexPerfSimtTilingData);
+// REGISTER_TILING_DATA_CLASS(Index_1008, IndexPerfSimtTilingData);
+// REGISTER_TILING_DATA_CLASS(Index_11001, IndexPerfSimtTilingData);
+// REGISTER_TILING_DATA_CLASS(Index_11002, IndexPerfSimtTilingData);
+// REGISTER_TILING_DATA_CLASS(Index_11004, IndexPerfSimtTilingData);
+// REGISTER_TILING_DATA_CLASS(Index_11008, IndexPerfSimtTilingData);
+// REGISTER_TILING_DATA_CLASS(Index_1, IndexSimtTilingData);
+// REGISTER_TILING_DATA_CLASS(Index_2, IndexSimtTilingData);
+// REGISTER_TILING_DATA_CLASS(Index_4, IndexSimtTilingData);
+// REGISTER_TILING_DATA_CLASS(Index_8, IndexSimtTilingData);
+// REGISTER_TILING_DATA_CLASS(Index_16, IndexSimtTilingData);
+// REGISTER_TILING_DATA_CLASS(Index_10001, IndexSimtTilingData);
+// REGISTER_TILING_DATA_CLASS(Index_10002, IndexSimtTilingData);
+// REGISTER_TILING_DATA_CLASS(Index_10004, IndexSimtTilingData);
+// REGISTER_TILING_DATA_CLASS(Index_10008, IndexSimtTilingData);
+// REGISTER_TILING_DATA_CLASS(Index_10016, IndexSimtTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2, IndexSimtTilingData);
 
 class IndexSimtTiling : public IndexTilingCommon {
 public:
@@ -85,6 +86,7 @@ protected:
     uint64_t GetTilingKey() const override;
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
+    
 
     // customized functions
     ge::graphStatus GetParamsShapeInfo();
@@ -92,6 +94,7 @@ protected:
     uint64_t UpdateTilingData();
     ge::graphStatus GenerateTilingKey();
     ge::graphStatus GenIndexTilingKey();
+    ge::graphStatus GenXDtype();
 
 private:
     bool accumulateMode_ = false;
@@ -103,8 +106,16 @@ private:
     uint32_t indexedDimNum_ = 0;
     uint32_t tilingKey_ = 0;
     bool isPerfTemplate_{false};
-    IndexSimtTilingData tilingData_;
-    IndexPerfSimtTilingData PerfTilingData_;
+    IndexSimtTilingData* tilingData_;
+    IndexPerfSimtTilingData* perfTilingData_;
+    uint32_t xDType = 1;
+    uint32_t fullLoadMode = 0;
+    uint32_t isPerf = 0;
+    uint32_t isSimd = 0;
+    uint32_t isNoCon = 0;
+    uint32_t isAccumulate = 0;
+    // uint32_t isOverlength = 0;
+    // uint32_t isIndexInt64 = 0;
 };
 
 } // namespace optiling

@@ -27,6 +27,9 @@
 #include "util/platform_util.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
+#include "../../op_kernel/arch35/index_put_v2_tiling_data.h"
+#include "register/op_def_registry.h"
+#include "op_common/op_host/util/const_util.h"
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
@@ -37,55 +40,55 @@ struct IndexPutV2SimdCompileInfo {
     uint64_t ubSize;
 };
 
-BEGIN_TILING_DATA_DEF(IndexPutV2SimdTilingData)
-TILING_DATA_FIELD_DEF(int64_t, inputLength);
-TILING_DATA_FIELD_DEF(int64_t, valueLength);
-TILING_DATA_FIELD_DEF(int64_t, inputDimNum);
-TILING_DATA_FIELD_DEF(int64_t, indexedSizesNum);
-TILING_DATA_FIELD_DEF(int64_t, indexedDimNum);
-TILING_DATA_FIELD_DEF(int64_t, nonIndexedDimNum);
-TILING_DATA_FIELD_DEF(int64_t, accumulateMode);
-TILING_DATA_FIELD_DEF(int64_t, indexedLength);
-TILING_DATA_FIELD_DEF(int64_t, nonIndexedLength);
-TILING_DATA_FIELD_DEF(int64_t, normalCoreRowsNum);
-TILING_DATA_FIELD_DEF(int64_t, normalCoreColsNum);
-TILING_DATA_FIELD_DEF(int64_t, tailCoreRowsNum);
-TILING_DATA_FIELD_DEF(int64_t, tailCoreColsNum);
-TILING_DATA_FIELD_DEF(int64_t, blockNumInRow);
-TILING_DATA_FIELD_DEF(int64_t, blockNumInCol);
-TILING_DATA_FIELD_DEF(int64_t, rowsFactor);
-TILING_DATA_FIELD_DEF(int64_t, colsFactor);
-TILING_DATA_FIELD_DEF(int64_t, coreNum);
-TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_DIM_NUM, inputShapes);
-TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_DIM_NUM, indexedStrides);
-END_TILING_DATA_DEF;
+// BEGIN_TILING_DATA_DEF(IndexPutV2SimdTilingData)
+// TILING_DATA_FIELD_DEF(int64_t, inputLength);
+// TILING_DATA_FIELD_DEF(int64_t, valueLength);
+// TILING_DATA_FIELD_DEF(int64_t, inputDimNum);
+// TILING_DATA_FIELD_DEF(int64_t, indexedSizesNum);
+// TILING_DATA_FIELD_DEF(int64_t, indexedDimNum);
+// TILING_DATA_FIELD_DEF(int64_t, nonIndexedDimNum);
+// TILING_DATA_FIELD_DEF(int64_t, accumulateMode);
+// TILING_DATA_FIELD_DEF(int64_t, indexedLength);
+// TILING_DATA_FIELD_DEF(int64_t, nonIndexedLength);
+// TILING_DATA_FIELD_DEF(int64_t, normalCoreRowsNum);
+// TILING_DATA_FIELD_DEF(int64_t, normalCoreColsNum);
+// TILING_DATA_FIELD_DEF(int64_t, tailCoreRowsNum);
+// TILING_DATA_FIELD_DEF(int64_t, tailCoreColsNum);
+// TILING_DATA_FIELD_DEF(int64_t, blockNumInRow);
+// TILING_DATA_FIELD_DEF(int64_t, blockNumInCol);
+// TILING_DATA_FIELD_DEF(int64_t, rowsFactor);
+// TILING_DATA_FIELD_DEF(int64_t, colsFactor);
+// TILING_DATA_FIELD_DEF(int64_t, coreNum);
+// TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_DIM_NUM, inputShapes);
+// TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_DIM_NUM, indexedStrides);
+// END_TILING_DATA_DEF;
 
-REGISTER_TILING_DATA_CLASS(IndexPutV2_3000, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_3001, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_3002, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_3003, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_3004, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_3005, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_3006, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_3007, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_3100, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_3101, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_3102, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_3103, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_3104, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_3105, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_3106, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_3107, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_4001, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_4002, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_4003, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_4004, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_4005, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_4101, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_4102, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_4103, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_4104, IndexPutV2SimdTilingData);
-REGISTER_TILING_DATA_CLASS(IndexPutV2_4105, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_3000, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_3001, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_3002, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_3003, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_3004, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_3005, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_3006, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_3007, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_3100, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_3101, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_3102, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_3103, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_3104, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_3105, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_3106, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_3107, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_4001, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_4002, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_4003, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_4004, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_4005, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_4101, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_4102, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_4103, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_4104, IndexPutV2SimdTilingData);
+// REGISTER_TILING_DATA_CLASS(IndexPutV2_4105, IndexPutV2SimdTilingData);
 
 class IndexPutV2SimdTiling : public TilingBaseClass {
 public:
@@ -141,9 +144,15 @@ private:
     int64_t blockNumInRow_ = 0;
     int64_t colsFactor_ = 0;
     int64_t rowsFactor_ = 0;
-    uint32_t tilingkey_ = 0;
+    // uint32_t tilingkey_ = 0;
+    uint32_t xDType = 1;
+    uint32_t fullLoadMode = 0;
+    uint32_t isPerf = 0;
+    uint32_t isSimd = 0;
+    uint32_t isNoCon = 0;
+    uint32_t isAccumulate = 0;
 
-    IndexPutV2SimdTilingData tilingData_; 
+    IndexPutV2SimdTilingData* tilingData_; 
 };
 } // namespace optiling
 #endif // OPS_BUILD_IN_OP_TILING_RUNTIME_INDEX_PUT_V2_SIMD_TILING_H
