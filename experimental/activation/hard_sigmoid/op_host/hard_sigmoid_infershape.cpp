@@ -19,25 +19,31 @@
  * \file hard_sigmoid_infershape.cpp
  * \brief HardSigmoid 算子 infershape 实现
  */
-#include "register/op_def_registry.h"
+#include "register/op_impl_registry.h"
+#include "log/log.h"
+
+using namespace ge;
 
 namespace ops {
+static constexpr int64_t IDX_0 = 0;
 
-static ge::graphStatus InferShapeAndTypeHardSigmoid(gert::InferShapeContext* context)
+static ge::graphStatus InferShapeHardSigmoid(gert::InferShapeContext* context)
 {
-    const gert::Shape* x_shape = context->GetInputShape(0);
-    gert::Shape* y_shape = context->GetOutputShape(0);
-    *y_shape = *x_shape;
+    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeHardSigmoid");
 
-    const auto* x_desc = context->GetInputDesc(0);
-    auto* y_desc = context->GetOutputDesc(0);
-    y_desc->SetDataType(x_desc->GetDataType());
-    y_desc->SetFormat(x_desc->GetFormat());
-    y_desc->SetShape(*y_shape);
+    // get input shapes
+    const gert::Shape* xShape = context->GetInputShape(IDX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
 
-    return ge::GRAPH_SUCCESS;
+    // get output shapes
+    gert::Shape* yShape = context->GetOutputShape(IDX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
+
+    *yShape = *xShape;
+
+    OP_LOGD(context->GetNodeName(), "End to do InferShapeHardSigmoid");
+    return GRAPH_SUCCESS;
 }
 
-IMPL_INFERSHAPE_FUNC(HardSigmoid, InferShapeAndTypeHardSigmoid);
-
+IMPL_OP_INFERSHAPE(HardSigmoid).InferShape(InferShapeHardSigmoid);
 } // namespace ops

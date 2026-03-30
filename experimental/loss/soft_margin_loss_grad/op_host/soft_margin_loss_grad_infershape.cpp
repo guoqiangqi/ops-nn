@@ -13,27 +13,34 @@
  *
  * NOTE: Portions of this code were AI-generated and have been
  * technically reviewed for functional accuracy and security
- */ 
+ */
 
-#include "register/op_def_registry.h"
+#include "register/op_impl_registry.h"
+#include "log/log.h"
+
+using namespace ge;
 
 namespace ops {
+static constexpr int64_t IDX_0 = 0;
+static constexpr int64_t IDX_1 = 1;
 
-static ge::graphStatus InferShapeAndTypeSoftMarginLossGrad(gert::InferShapeContext* context)
+static ge::graphStatus InferShapeSoftMarginLossGrad(gert::InferShapeContext* context)
 {
-    const gert::Shape* predict_shape = context->GetInputShape(1);
-    gert::Shape* grad_input_shape = context->GetOutputShape(0);
-    *grad_input_shape = *predict_shape;
+    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeSoftMarginLossGrad");
 
-    const auto* predict_desc = context->GetInputDesc(1);
-    auto* grad_input_desc = context->GetOutputDesc(0);
-    grad_input_desc->SetDataType(predict_desc->GetDataType());
-    grad_input_desc->SetFormat(predict_desc->GetFormat());
-    grad_input_desc->SetShape(*grad_input_shape);
+    // get input shapes (predict is at index 1)
+    const gert::Shape* predictShape = context->GetInputShape(IDX_1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, predictShape);
 
-    return ge::GRAPH_SUCCESS;
+    // get output shapes
+    gert::Shape* gradInputShape = context->GetOutputShape(IDX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradInputShape);
+
+    *gradInputShape = *predictShape;
+
+    OP_LOGD(context->GetNodeName(), "End to do InferShapeSoftMarginLossGrad");
+    return GRAPH_SUCCESS;
 }
 
-IMPL_INFERSHAPE_FUNC(SoftMarginLossGrad, InferShapeAndTypeSoftMarginLossGrad);
-
+IMPL_OP_INFERSHAPE(SoftMarginLossGrad).InferShape(InferShapeSoftMarginLossGrad);
 } // namespace ops
