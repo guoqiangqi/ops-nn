@@ -135,6 +135,6 @@ ge::graphStatus RmsNormDynamicMxQuantFullLoadTiling::PostTiling()
 }
 
 REGISTER_OPS_TILING_TEMPLATE(
-    RmsNormDynamicMxQuant, RmsNormDynamicMxQuantFullLoadTiling, TEMPLATE_FULL_LOAD_GENERAL_PRIORITY);
+    RmsNormDynamicMxQuant, RmsNormDynamicMxQuantFullLoadTiling, TEMPLATE_FULL_LOAD_PRIORITY);
 
 } // namespace optiling

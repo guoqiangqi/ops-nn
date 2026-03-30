@@ -25,25 +25,23 @@ bool RmsNormDynamicMxQuantSplitRTiling::IsCapable()
     return true;
 }
 
-
 int64_t RmsNormDynamicMxQuantSplitRTiling::ComputeTotalBufSize(int64_t mFactor, int64_t nFactor)
 {
-    uint32_t bufferNum = computeTotalBufSizeParam.bufferNum;
-    ge::DataType dtype = computeTotalBufSizeParam.dtype;
-    uint32_t dtypeSizeX = computeTotalBufSizeParam.dtypeSizeX;
-    uint32_t dtypeSizeGamma = computeTotalBufSizeParam.dtypeSizeGamma;
-    uint32_t length = computeTotalBufSizeParam.length;
-    bool split = computeTotalBufSizeParam.split;
+    // uint32_t bufferNum = computeTotalBufSizeParam.bufferNum;
+    // ge::DataType dtype = computeTotalBufSizeParam.dtype;
+    // uint32_t dtypeSizeX = computeTotalBufSizeParam.dtypeSizeX;
+    // uint32_t dtypeSizeGamma = computeTotalBufSizeParam.dtypeSizeGamma;
+    // uint32_t length = computeTotalBufSizeParam.length;
+    // bool split = computeTotalBufSizeParam.split;
 
-    // queBuferSize: 计算搬运需要空间大小
-    uint32_t queBufSize = bufferNum * length * dtypeSizeX * MULTI_FACTOR_2 + bufferNum * length * dtypeSizeGamma +
-                          FLOAT_PER_REAPEAT * bufferNum * FLOAT_BYTE_SIZE;
-    uint32_t tmpBufSzie = 0; // tmpBufSzie: UB内需要临时空间大小
+    // // queBuferSize: 计算搬运需要空间大小
+    // uint32_t queBufSize = bufferNum * length * dtypeSizeX * MULTI_FACTOR_2 + bufferNum * length * dtypeSizeGamma +
+    //                       FLOAT_PER_REAPEAT * bufferNum * FLOAT_BYTE_SIZE;
+    // uint32_t tmpBufSize = 0; // tmpBufSize: UB内需要临时空间大小
 
-        tmpBufSzie = length * FLOAT_BYTE_SIZE;
-        return queBufSize + tmpBufSzie + RETAINED_SIZE;
-
-
+    // tmpBufSize = length * FLOAT_BYTE_SIZE;
+    // return queBufSize + tmpBufSize + RETAINED_SIZE;
+    return 0;
 }
 
 ge::graphStatus RmsNormDynamicMxQuantSplitRTiling::DoOpTiling()
@@ -59,7 +57,7 @@ ge::graphStatus RmsNormDynamicMxQuantSplitRTiling::DoOpTiling()
     // ub
     constexpr int64_t mFactorDefault = 64;
     constexpr int64_t nFactorDefault = 256; // mx aligned  ub aligned
-    int64_t mFactor = mFactorDefault < mPerTailCore ? mFactorDefault: mPerTailCore;
+    int64_t mFactor = mFactorDefault < mPerTailCore ? mFactorDefault : mPerTailCore;
 
     int64_t nAligned256 = (numN_ + nFactorDefault - 1) / nFactorDefault * nFactorDefault;
 
@@ -69,9 +67,9 @@ ge::graphStatus RmsNormDynamicMxQuantSplitRTiling::DoOpTiling()
     // }
     int64_t nFactor = 256;
 
-    int64_t nTail = numN_ %nFactor;
+    int64_t nTail = numN_ % nFactor;
 
-    int64_t nTailMxblockAligned = (nTail + 31)/32*32;
+    int64_t nTailMxblockAligned = (nTail + 31) / 32 * 32;
 
     int64_t nLoop = 1UL;
     while (nLoop * 2 * nFactor <= numN_) {
@@ -93,14 +91,13 @@ ge::graphStatus RmsNormDynamicMxQuantSplitRTiling::DoOpTiling()
     tilingData_.set_mPerCore(mPerCore);
     tilingData_.set_mFactor(mFactor);
     tilingData_.set_nFactor(nFactor);
-    tilingData_.set_nFactor(nLoop);
+    tilingData_.set_nLoop(nLoop);
     tilingData_.set_nTailMxblockAligned(nTailMxblockAligned);
-    
 
-    tilingData_.set_nAligned256(nAligned256); 
-    
-    tilingData_.set_numNUbAligned(numNUbAligned); 
-    tilingData_.set_colFlodFactor(colFlodFactor);
+    tilingData_.set_nAligned256(nAligned256);
+    tilingData_.set_nMxblockAligned(nMxblockAligned);
+    tilingData_.set_nMxblockNum(nMxblockNum);
+    tilingData_.set_nMxblockNumAlignedTwo(nMxblockNumAlignedTwo);
     tilingData_.set_mxBlockSize(mxBlockSize);
     // tilingData_.set_totalNMxBlockAligned(totalNMxBlockAligned);
     // tilingData_.set_nMxblockNumAlignedTwo(nMxblockNumAlignedTwo);
@@ -117,9 +114,9 @@ ge::graphStatus RmsNormDynamicMxQuantSplitRTiling::DoOpTiling()
 
     OP_LOGI(
         context_->GetNodeName(),
-        "FullLoadGeneral Tiling: usedCoreNum: %ld, numM: %ld, numN: %ld, "
-        "mPerCore: %ld, mTailCores: %ld, needPadN: %ld, mUbFactor: %ld, mUbFactorMax: %ld",
-        usedCoreNum_, numM_, numN_, mPerCore, mTailCores, needPadN, mUbFactor, mUbFactorMax);
+        "SplitR Tiling: usedCoreNum: %ld, numM: %ld, numN: %ld, "
+        "mPerCore: %ld, mTailCores: %ld, needPadN: %ld, mFactor: %ld, nFactor: %ld, nLoop: %ld",
+        usedCoreNum_, numM_, numN_, mPerCore, mTailCores, needPadN, mFactor, nFactor, nLoop);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -145,7 +142,6 @@ ge::graphStatus RmsNormDynamicMxQuantSplitRTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(
-    RmsNormDynamicMxQuant, RmsNormDynamicMxQuantSplitRTiling, TEMPLATE_SPLIT_R_PRIORITY);
+REGISTER_OPS_TILING_TEMPLATE(RmsNormDynamicMxQuant, RmsNormDynamicMxQuantSplitRTiling, TEMPLATE_SPLIT_R_PRIORITY);
 
 } // namespace optiling

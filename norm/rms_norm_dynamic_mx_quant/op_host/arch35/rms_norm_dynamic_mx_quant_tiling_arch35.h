@@ -71,11 +71,14 @@ constexpr int64_t ROUND_MODE_DEFAULT = static_cast<int64_t>(RoundModeList::MODE_
 constexpr int64_t DST_TYPE_DEFAULT = 40; // DT_FLOAT4_E2M1
 
 // ============== Priority ==============
-constexpr int32_t TEMPLATE_FULL_LOAD_GENERAL_PRIORITY = 100;
+constexpr int32_t TEMPLATE_FULL_LOAD_PRIORITY = 100;
+constexpr int32_t TEMPLATE_SPLIT_R_PRIORITY = 200;
 
 // ============== TilingKey ==============
 constexpr int64_t TILINGKEY_FULL_LOAD_GENERAL = 1000;
 constexpr int64_t TILING_KEY_FULL_LOAD_OPTIMIZE = 10000;
+constexpr int64_t TILING_KEY_SPLIT_R_GENERAL = 2000;
+constexpr int64_t TILING_KEY_SPLIT_R_OPTIMIZE = 20000;
 
 // ============== Dtype Support ==============
 const std::set<ge::DataType> X_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16};
@@ -123,6 +126,7 @@ TILING_DATA_FIELD_DEF(int64_t, nFactor);
 TILING_DATA_FIELD_DEF(int64_t, nLoop);
 TILING_DATA_FIELD_DEF(int64_t, mxBlockSize);
 TILING_DATA_FIELD_DEF(int64_t, nMxblockAligned);
+TILING_DATA_FIELD_DEF(int64_t, nTailMxblockAligned);
 TILING_DATA_FIELD_DEF(int64_t, nMxblockNumAlignedTwo);
 TILING_DATA_FIELD_DEF(int64_t, nMxblockNum);
 TILING_DATA_FIELD_DEF(int64_t, needPadN);

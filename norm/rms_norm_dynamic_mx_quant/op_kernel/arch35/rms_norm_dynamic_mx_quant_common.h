@@ -19,6 +19,8 @@
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
 #include "../inc/kernel_utils.h"
+#include "../../norm_common/reduce_common_regbase.h"
+
 
 namespace RmsNormDynamicMxQuantNs {
 
@@ -33,6 +35,12 @@ constexpr uint32_t VL_B16 = VECTOR_LENGTH / sizeof(half);
 constexpr int64_t UB_BLOCK_SIZE = static_cast<int64_t>(Ops::Base::GetUbBlockSize());
 constexpr int64_t UB_BLOCK_SIZE_FP32 = UB_BLOCK_SIZE / sizeof(float);
 constexpr uint16_t VL_BLOCK_NUM = VECTOR_LENGTH / UB_BLOCK_SIZE;
+
+constexpr uint32_t ONCE_VECTOR_SIZE = 256;
+constexpr uint64_t ALIGN_512_FACTOR = 512;
+constexpr uint64_t ALIGN_32_FACTOR = 32;
+constexpr int32_t CONST_FACTOR_2 = 2;
+constexpr uint32_t SUM_COUNT = 2;
 
 constexpr int64_t DOUBLE_BUFFER = 2;
 
