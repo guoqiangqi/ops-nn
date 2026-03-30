@@ -21,7 +21,6 @@
 
 #include "quant_batch_matmul_v3_tiling_base.h"
 // #include "../../op_kernel/quant_batch_matmul_v3_kernel_tiling_data.h"
-#include "matmul/quant_batch_matmul_v3/op_kernel/quant_batch_matmul_v3_kernel_tiling_data.h"
 
 // #include <cstdint>
 // // #include "quant_batch_matmul_v3_tiling_base.h"
@@ -38,7 +37,6 @@ class QuantBatchMatmulV3Tiling : public QuantBatchMatmulV3TilingBase {
 public:
     QuantBatchMatmulV3Tiling();
     ~QuantBatchMatmulV3Tiling() override = default;
-    QuantBatchMatmulV3TilingData tilingData_{};
 
 protected:
     // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小

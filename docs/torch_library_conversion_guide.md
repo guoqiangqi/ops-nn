@@ -1,8 +1,8 @@
 # Ascend C 算子从分离架构迁移到 torch.library 框架指南
 
-> 本文档是指导人或 Agent 从 `matmul/{operator}` (CANN 分离架构) 迁移到 `examples/fast_kernel_launch_example/csrc/{operator}/ascend910b` (torch.library `<<<` 直调) 的完整操作手册。
+> 本文档从 `matmul/{operator}` (CANN 分离架构) 迁移到 `examples/fast_kernel_launch_example/csrc/{operator}/ascend910b` (torch.library `<<<` 直调) 的完整操作手册（本文档以 matmul/quant_batch_matmul_v3 在 910B 场景的 int8 @ int8 部分数据流为例）。
 
-**目标**: 在目标目录下生成可通过 `<<<` 三重尖括号直接调用 NPU 核函数的 torch.library 算子，同时附带独立的 tiling 调试环境。
+**目标**: 在目标目录下生成可通过 `<<<>>>` 直接调用 NPU 核函数的 torch.library 算子，同时附带独立的 tiling 调试环境。
 
 ---
 
@@ -257,17 +257,6 @@ void InitCompileInfo() {
 }
 ```
 
-> **⚠️ `supportL12BtBf16` 严重影响行为**: 在 `SetQuantMode()` 中，`!supportL12BtBtBf16` 会走简化分支（只判断 `isPerTensor`），`supportL12BtBf16 = true` 才会走完整的 quant mode 判断逻辑。如果设置错误，tiling 结果会完全不同。
-
-**`SetPlatformInfoForTiling()` 修改**:
-```cpp
-// 原始 - 从 context 获取
-auto mmCompileInfo = reinterpret_cast<const ...*>(context_->GetCompileInfo());
-
-// 修改后 - 直接使用已初始化的 compileInfo_
-// 移除 context_->GetCompileInfo() 相关代码
-```
-
 #### 步骤 3.4: 修改 `*_basic_tiling.h/cpp`
 
 ```cpp
@@ -408,6 +397,8 @@ TORCH_LIBRARY_IMPL(ascendc_ops, PrivateUse1, m) {
 add_sources("--npu-arch=dav-2201")
 ```
 
+2201 代表 ascend910b, 3510 代表 ascend950
+
 #### 步骤 4.3: op_tiling 独立调试 CMakeLists.txt
 
 详见 [第五节: Tiling 独立调试](#五tiling-离线独立调试)。
@@ -477,45 +468,94 @@ target_link_libraries(target PRIVATE
 ```cmake
 cmake_minimum_required(VERSION 3.16)
 find_package(ASC REQUIRED)
-project({op}_tiling_runner LANGUAGES ASC CXX)
+
+project(qbmmv3_tiling_runner LANGUAGES ASC CXX)
+
 set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# ======================================================================================
+# 源文件配置
+# ======================================================================================
 set(TILING_SOURCES
-    {op}_basic_tiling.cpp
-    {op}_tiling_base.cpp
-    {op}_tiling_cache.cpp
-    {op}_tiling.cpp
+    quant_batch_matmul_v3_basic_tiling.cpp
+    quant_batch_matmul_v3_tiling_base.cpp
+    quant_batch_matmul_v3_tiling_cache.cpp
+    quant_batch_matmul_v3_tiling.cpp
 )
-add_executable({op}_tiling_runner ${TILING_SOURCES} main.cpp)
 
-target_include_directories({op}_tiling PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../     # ops-nn 根
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../common/inc/
-    /home/developer/Ascend/cann/aarch64-linux/pkg_inc/op_common/op_host/
-    /home/developer/Ascend/cann/aarch64-linux/pkg_inc/
-    /mnt/workspace/gitCode/cann/ops-nn/common/inc/
+# C++ 主程序：手动构造 Context 并调用 tiling
+set(MAIN_CPP
+    main.cpp  # 你需要创建这个文件，见下方示例
+)
+
+# ======================================================================================
+# 可执行文件（纯 C++，无 Python）
+# ======================================================================================
+add_executable(qbmmv3_tiling_runner 
+    ${TILING_SOURCES}
+    ${MAIN_CPP}
+)
+
+target_include_directories(qbmmv3_tiling_runner PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../
     /mnt/workspace/gitCode/cann/ops-nn/
+    /mnt/workspace/gitCode/cann/ops-nn/common/inc/
+    /mnt/workspace/gitCode/cann/ops-nn/common/inc/op_host/
+    /home/developer/Ascend/cann/aarch64-linux/pkg_inc/
     /home/developer/Ascend/cann/aarch64-linux/pkg_inc/op_common/
+    /home/developer/Ascend/cann/aarch64-linux/pkg_inc/op_common/op_host/
     /home/developer/Ascend/cann/aarch64-linux/pkg_inc/base/
-    /home/developer/Ascend/cann/opp/built-in/op_impl/ai_core/tbe/impl/ops_transformer/ascendc/3rd/ops_legacy/op_tiling/
-    /home/developer/Ascend/cann/aarch64-linux/asc/include/
     /home/developer/Ascend/cann/aarch64-linux/include/
+    /home/developer/Ascend/cann/aarch64-linux/asc/include/
+)
+set(CANN_ROOT /home/developer/Ascend/cann/aarch64-linux/)
+target_link_directories(qbmmv3_tiling_runner PRIVATE
+    ${CANN_ROOT}/lib64
 )
 
-target_link_libraries({op}_tiling_runner PRIVATE
-    tiling_api c_sec register platform unified_dlog
-    graph_base runtime dl m pthread rt
+# 链接 tiling 相关库
+target_link_libraries(qbmmv3_tiling_runner PRIVATE
+    # 1. 链接静态库（tiling_api 依赖后面的库）
+    tiling_api
+
+    # 2. 链接共享库（提供符号实现）
+    c_sec           # 提供 memcpy_s 等安全函数
+    register
+    platform
+    unified_dlog
+    graph_base
+    runtime         # 可能也需要
+    
+    # 3. 系统库放最后
+    dl
+    m
+    pthread
+    rt
 )
-target_compile_options({op}_tiling_runner PRIVATE -g -O0)
-set_target_properties({op}_tiling_runner PROPERTIES
+
+# ======================================================================================
+# NPU 编译选项配置
+# ======================================================================================
+target_compile_options(qbmmv3_tiling_runner PRIVATE
+    $<$<COMPILE_LANGUAGE:ASC>:--npu-arch=dav-2201>
+)
+
+# 如果是 ASC 语言，需要特殊处理链接（通常 tiling 代码是 host 侧，可能不需要特殊链接）
+set_target_properties(qbmmv3_tiling_runner PROPERTIES
     ASC_SOURCE_PROPERTY "${TILING_SOURCES}"
+)
+
+target_compile_options(qbmmv3_tiling_runner PRIVATE
+    -g              # 调试符号
+    -O0             # 不优化（调试时必需）
 )
 ```
 
 **main.cpp**:
 ```cpp
 #include <iostream>
-#include "{operator}_basic_tiling.h"
+#include "quant_batch_matmul_v3_basic_tiling.h"
 
 int main(int argc, char** argv) {
     std::cout << "=== {Operator} Tiling Test ===" << std::endl;
@@ -592,9 +632,8 @@ void printStructAsInt32(const T& obj) {
 
 | 字段 | 硬编码值 | 影响范围 |
 |------|---------|---------|
-| `supportL0c2Out` | `true` | 控制是否走 L0C→Output 路径。影响 `CalcUbTiling`、`CalcUsedL1AndUBSize`、`NeedAtomiClean` 等多个分支 |
-| `supportL12BtBf16` | `true` | **⚠️ 最关键**。`SetQuantMode()` 中 `!supportL12BtBf16` 会走简化分支（仅判断 `isPerTensor`），设为 `true` 才走完整 quant mode 判断 |
-| `supportMmadS8S4` | `true` | 控制 int4 量化路径的 `bDtype` 转换 |
+| `supportL0c2Out` | `true` | 代表910b。控制是否走 L0C→Output 路径。影响 `CalcUbTiling`、`CalcUsedL1AndUBSize`、`NeedAtomiClean` 等多个分支 |
+| `supportL12BtBf16` | `true` | 代表950。`SetQuantMode()` 中 `!supportL12BtBf16` 会走简化分支（仅判断 `isPerTensor`），设为 `true` 才走完整 quant mode 判断 |
 
 ### 6.2 属性传递机制
 
@@ -603,7 +642,7 @@ void printStructAsInt32(const T& obj) {
 - **默认场景**（无转置）: 直接调用，`qbmmAttr` 默认值即可
 - **非默认场景**（有转置/特殊 outDtype）: 需要在调用 `DoTiling` 之前手动设置 `qbmmAttr`:
 ```cpp
-tiling.qbmmAttr = {1L, true, false, 0};  // outDtype=1, transA=true
+tiling.qbmmAttr = {1L, false, false, 0};  // outDtype=1, transA=true
 tiling.DoTiling(inTensors);
 ```
 
@@ -625,6 +664,8 @@ tiling.DoTiling(inTensors);
 #include "op_host/op_cache_tiling.h"               // → "op_host/op_cache_tiling.h" (common/inc 在 include path)
 #include "../../op_kernel/xxx.h"                   // → "matmul/{op}/op_kernel/xxx.h"
 ```
+
+其他找不到的也同理，在ops-nn路径下寻找（如gitcode空间中的 /mnt/workspace/gitCode/cann/ops-nn/），或者在 CANN 安装目录寻找（如gitcode空间中的 /home/developer/Ascend/cann/）
 
 ### 6.5 删除无关目录
 
@@ -707,3 +748,4 @@ undefined reference to `PlatformAscendCManager::GetInstance()'
 - [Ascend C 算子开发指南](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/800alpha003/softwaredevguide/devg/AscendCop/AscendCop_910B_dev_1011.html)
 - [torch.library 使用指南](https://pytorch.org/docs/stable/library.html)
 - [torch.library 注册自定义算子直调样例](https://gitcode.com/cann/asc-devkit/tree/master/examples/01_simd_cpp_api/02_features/02_framework/00_pytorch/torch_library)
+- [cann-samples MXFP4量化矩阵乘算子](https://gitcode.com/cann/cann-samples/tree/master/Samples/2_Performance/matmul_story/matmul_recipes/examples/quant_matmul_mxfp4)

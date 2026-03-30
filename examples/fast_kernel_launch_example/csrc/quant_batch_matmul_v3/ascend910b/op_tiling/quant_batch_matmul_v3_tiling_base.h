@@ -23,6 +23,7 @@
 #include "tiling_base.h"
 #include "op_host/op_cache_tiling.h"
 #include "matmul/common/op_host/math_util.h"
+#include "matmul/quant_batch_matmul_v3/op_kernel/quant_batch_matmul_v3_kernel_tiling_data.h"
 
 namespace optiling {
 
@@ -140,6 +141,8 @@ class QuantBatchMatmulV3TilingBase : public Ops::NN::PureOptiling::PureTilingBas
 public:
     QuantBatchMatmulV3TilingBase() = default;
     ~QuantBatchMatmulV3TilingBase() override = default;
+    QbmmAttr qbmmAttr;
+    QuantBatchMatmulV3TilingData tilingData_{};
 
 protected:
     bool GetShapeAttrsInfo() override;
@@ -248,7 +251,6 @@ protected:
     size_t tilingDataSize_ = 0;
 
     std::vector<int64_t> outShape;
-    QbmmAttr qbmmAttr;
 };
 
 }  // namespace optiling
