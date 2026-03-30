@@ -173,7 +173,35 @@ bool QuantBatchMatmulV4TransposeFusionPass::CheckReshapeTranspose(const NodeIo& 
 
 bool QuantBatchMatmulV4TransposeFusionPass::CheckPackGather(const NodeIo& pack_node) const
 {
-    auto gather_node_pair = pack_node.node.GetInDataNodesAndPortIndexs(0);
+    // 从传入的节点开始，向上查找真正的 pack 节点
+    // 在 Pattern3 中，传入的可能是 reshape 节点，需要通过其 shape 输入找到 pack
+    auto current_node = const_cast<Node*>(&pack_node.node);
+    AscendString current_type;
+    current_node->GetType(current_type);
+
+    // 如果传入的是 reshape 节点，获取其 shape 输入（索引1）来找到 pack
+    if (current_type == "Reshape") {
+        auto pack_node_pair = current_node->GetInDataNodesAndPortIndexs(1);  // Reshape的第二个输入是shape
+        current_node = pack_node_pair.first;
+        if (current_node == nullptr) {
+            // 没有找到 pack 节点，说明这不是 Pattern3 的情况（可能是 Pattern2）
+            // Pattern2 的 shape 输入是常量，不需要检查 pack/gather 结构
+            return true;
+        }
+        current_node->GetType(current_type);
+
+        // 如果 shape 输入不是 pack 节点（比如是常量），说明是 Pattern2，不需要进一步检查
+        if (current_type != "Pack") {
+            return true;
+        }
+    }
+
+    // 现在应该是 pack 节点
+    if (current_type != "Pack") {
+        return false;
+    }
+
+    auto gather_node_pair = current_node->GetInDataNodesAndPortIndexs(0);
     auto gather_node = gather_node_pair.first;
     if (gather_node == nullptr) {
         return false;
@@ -189,10 +217,8 @@ bool QuantBatchMatmulV4TransposeFusionPass::CheckPackGather(const NodeIo& pack_n
     shape_node->GetType(shape_type);
     AscendString gather_type;
     gather_node->GetType(gather_type);
-    AscendString pack_type;
-    pack_node.node.GetType(pack_type);
 
-    if (!(shape_type == "Shape" && gather_type == "Gather" && pack_type == "Pack")) {
+    if (!(shape_type == "Shape" && gather_type == "Gather")) {
         return false;
     }
 
@@ -328,7 +354,6 @@ PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern2_TransposeWi
     return pattern;
 }
 
-// Pattern3a: 处理 (n, 1) 形状的 x2_scale，提取第0维
 PatternUniqPtr QuantBatchMatmulV4TransposeFusionPass::CreatePattern3_PackGatherStructure(bool isN1Shape)
 {
     auto graph_builder = es::EsGraphBuilder("QuantBatchMatmulV4Transpose_Pattern3a_N1");
@@ -419,12 +444,11 @@ bool QuantBatchMatmulV4TransposeFusionPass::MeetRequirements(const std::unique_p
             return false;
         }
 
-        NodeIo pack_node;
-        if (match_result->GetCapturedTensor(kPackCaptureIdx, pack_node) == SUCCESS) {
-            if (!CheckPackGather(pack_node)) {
-                OPS_LOG_D(kPassName.c_str(), "pack/gather structure can not support fusion");
-                return false;
-            }
+        // 对于 Pattern3，传入 reshape 节点来检查其后的 pack/gather/shape 结构
+        // CheckPackGather 会从 reshape 的 shape 输入向上遍历
+        if (!CheckPackGather(x2_scale_node)) {
+            OPS_LOG_D(kPassName.c_str(), "pack/gather structure can not support fusion");
+            return false;
         }
     }
 
