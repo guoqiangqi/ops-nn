@@ -1,15 +1,14 @@
 /**
  * \file scatter_elements_with_sorted.cpp
- * \brief ScatterElementsWithSorted kernel entry (arch35 architecture)
+ * \brief ScatterElementsWithSorted kernel entry (arch32 architecture)
  *
  * Template dispatch based on schMode (data type):
  *   0=float, 1=half, 2=int32, 3=int64, 4=bfloat16, 5=int16, 6=int8, 7=uint8
  *
- * Core algorithm logic is shared with arch32 via the same class template.
- * arch35 benefits from larger UB (256KB vs 192KB), reducing batch iterations.
+ * For ascend910b (supported SoC), uses arch32 implementation.
  */
 
-#include "arch35/scatter_elements_with_sorted.h"
+#include "arch32/scatter_elements_with_sorted.h"
 
 enum class ScatterTilingKey : uint32_t
 {

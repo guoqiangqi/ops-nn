@@ -193,7 +193,7 @@ private:
     __aicore__ inline int32_t ReadIndexStrided(int64_t i, int64_t innerIdx);
 
 private:
-    TPipe pipe_;
+TPipe pipe_;
     TQue<QuePosition::VECIN, 2> dataInQueue_;
     TQue<QuePosition::VECIN, 1> indicesInQueue_;
     TQue<QuePosition::VECIN, 1> updatesInQueue_;
@@ -203,6 +203,11 @@ private:
     GlobalTensor<uint8_t> indicesGm_;
     GlobalTensor<T> updatesGm_;
     GlobalTensor<T> outputGm_;
+    
+    __gm__ T* dataGmAddr_;
+    __gm__ int32_t* indicesGmAddr_;
+    __gm__ T* updatesGmAddr_;
+    __gm__ T* outputGmAddr_;
 
     // Cached tiling data
     int64_t outerSize_;
@@ -242,6 +247,7 @@ __aicore__ inline void ScatterElementsWithSorted<T>::Init(
     dataTypeSize_ = tilingData->dataTypeSize;
     indicesTypeSize_ = tilingData->indicesTypeSize;
 
+
     // Compute this core's outer range using block index
     int64_t blockIdx = AscendC::GetBlockIdx();
     coreOuterStart_ = blockIdx * coreOuterLen_;
@@ -252,8 +258,9 @@ __aicore__ inline void ScatterElementsWithSorted<T>::Init(
         coreOuterLen_ = outerSize_ - coreOuterStart_;
     }
 
+
     // Set up GM tensors
-    int64_t totalDataElems = outerSize_ * axisDataSize_ * innerSize_;
+int64_t totalDataElems = outerSize_ * axisDataSize_ * innerSize_;
     int64_t totalIdxBytes = outerSize_ * axisIdxSize_ * innerSize_ * indicesTypeSize_;
     int64_t totalUpdatesElems = outerSize_ * axisIdxSize_ * innerSize_;
 
@@ -261,6 +268,11 @@ __aicore__ inline void ScatterElementsWithSorted<T>::Init(
     indicesGm_.SetGlobalBuffer((__gm__ uint8_t*)sortedIndices, totalIdxBytes);
     updatesGm_.SetGlobalBuffer((__gm__ T*)sortedUpdates, totalUpdatesElems);
     outputGm_.SetGlobalBuffer((__gm__ T*)output, totalDataElems);
+
+    dataGmAddr_ = (__gm__ T*)data;
+    indicesGmAddr_ = (__gm__ int32_t*)sortedIndices;
+    updatesGmAddr_ = (__gm__ T*)sortedUpdates;
+    outputGmAddr_ = (__gm__ T*)output;
 
     // Calculate UB buffer sizes (aligned to 32 bytes)
     int64_t dataBytes, indicesBytes, updatesBytes;
@@ -284,84 +296,30 @@ __aicore__ inline void ScatterElementsWithSorted<T>::Init(
         updatesBytes = AlignUp32(idxElems * innerSize_ * dataTypeSize_);
     }
 
+
     // Initialize pipe buffers (data queues use depth=2 for double buffering)
     pipe_.InitBuffer(dataInQueue_, 2, dataBytes);
     pipe_.InitBuffer(indicesInQueue_, 1, indicesBytes);
     pipe_.InitBuffer(updatesInQueue_, 1, updatesBytes);
     pipe_.InitBuffer(dataOutQueue_, 2, dataBytes);
+
 }
 
 template <typename T>
 __aicore__ inline void ScatterElementsWithSorted<T>::Process()
 {
-    // Empty tensor guard: nothing to do if dimensions are zero
     if (coreOuterLen_ <= 0 || axisDataSize_ <= 0 || innerSize_ <= 0) {
-        return;
+            return;
     }
 
-    // For non-batched simple/strided paths, use double-buffer pipeline:
-    //   CopyIn(row N+1) overlaps with CopyOut(row N)
-    // Batched and segmented paths fall back to sequential processing
-    // because they reuse data queues multiple times within a single row.
-    bool useSimplePipeline = (dataSegSize_ <= 0) && (innerSize_ == 1) && (idxBatchSize_ <= 0);
-    bool useStridedPipeline = (dataSegSize_ <= 0) && (innerSize_ > 1) && (idxBatchSize_ <= 0);
 
-    if (useSimplePipeline) {
-        // Double-buffer pipeline for non-batched simple path
-        // Stage 0: Prefetch first row
-        int64_t outerIdx0 = coreOuterStart_;
-        CopyDataInSimple(outerIdx0);
-        CopyIndicesInSimple(outerIdx0);
-        CopyUpdatesInSimple(outerIdx0);
-
-        for (int64_t o = 0; o < coreOuterLen_; o++) {
-            int64_t outerIdx = coreOuterStart_ + o;
-            // Compute current row (data already in queue from prefetch or previous iteration)
-            ScatterComputeSimple();
-
-            // Pipeline: start CopyIn for next row before CopyOut of current row
-            if (o + 1 < coreOuterLen_) {
-                int64_t nextOuterIdx = coreOuterStart_ + o + 1;
-                CopyDataInSimple(nextOuterIdx);
-                CopyIndicesInSimple(nextOuterIdx);
-                CopyUpdatesInSimple(nextOuterIdx);
-            }
-
-            // CopyOut current row (overlaps with next row's CopyIn DMA)
-            CopyDataOutSimple(outerIdx);
-        }
-    } else if (useStridedPipeline) {
-        // Double-buffer pipeline for non-batched strided path
-        int64_t outerIdx0 = coreOuterStart_;
-        CopyDataBlockIn(outerIdx0);
-        CopyIndicesBlockIn(outerIdx0);
-        CopyUpdatesBlockIn(outerIdx0);
-
-        for (int64_t o = 0; o < coreOuterLen_; o++) {
-            int64_t outerIdx = coreOuterStart_ + o;
-            ScatterComputeStrided();
-
-            if (o + 1 < coreOuterLen_) {
-                int64_t nextOuterIdx = coreOuterStart_ + o + 1;
-                CopyDataBlockIn(nextOuterIdx);
-                CopyIndicesBlockIn(nextOuterIdx);
-                CopyUpdatesBlockIn(nextOuterIdx);
-            }
-
-            CopyDataBlockOut(outerIdx);
-        }
-    } else {
-        // Sequential processing for batched and segmented paths
-        for (int64_t o = 0; o < coreOuterLen_; o++) {
-            int64_t outerIdx = coreOuterStart_ + o;
-            if (dataSegSize_ > 0) {
-                ProcessOneRowSegmented(outerIdx);
-            } else if (innerSize_ == 1) {
-                ProcessOneRowSimple(outerIdx);
-            } else {
-                ProcessOuterWithInner(outerIdx);
-            }
-        }
+    for (int64_t o = 0; o < coreOuterLen_; o++) {
+        int64_t outerIdx = coreOuterStart_ + o;
+            CopyDataInSimple(outerIdx);
+        CopyIndicesInSimple(outerIdx);
+        CopyUpdatesInSimple(outerIdx);
+        ScatterComputeSimple();
+        CopyDataOutSimple(outerIdx);
     }
 }
 
@@ -387,9 +345,10 @@ __aicore__ inline void ScatterElementsWithSorted<T>::ProcessOneRowSimple(int64_t
         using CT = ComputeType<T>;
         CopyDataInSimple(outerIdx);
         dataLocal_ = dataInQueue_.DeQue<T>();
-        LocalTensor<T> dataOutLocal = dataOutQueue_.AllocTensor<T>();
+LocalTensor<T> dataOutLocal = dataOutQueue_.AllocTensor<T>();
         int64_t dataAlignCount = AlignUp32(axisDataSize_ * dataTypeSize_) / dataTypeSize_;
         AscendC::DataCopy(dataOutLocal, dataLocal_, dataAlignCount);
+        AscendC::PipeBarrier<PIPE_V>();
         dataInQueue_.FreeTensor(dataLocal_);
 
         // State for carrying partial group reductions across batch boundaries
@@ -554,9 +513,10 @@ __aicore__ inline void ScatterElementsWithSorted<T>::CopyDataInSimple(int64_t ou
         copyParams.blockLen = static_cast<uint32_t>(chunkBytes);
         copyParams.srcStride = 0;
         copyParams.dstStride = 0;
-        AscendC::DataCopyPad(dataLocal[elemOffset], dataGm_[gmOffset + elemOffset], copyParams, {false, 0, 0, 0});
+    AscendC::DataCopyPad(dataLocal[elemOffset], dataGm_[gmOffset + elemOffset], copyParams, {false, 0, 0, 0});
         byteOffset += chunkBytes;
     }
+    AscendC::PipeBarrier<PIPE_MTE2>();
     dataInQueue_.EnQue(dataLocal);
 }
 
@@ -577,9 +537,16 @@ __aicore__ inline void ScatterElementsWithSorted<T>::CopyIndicesInSimple(int64_t
         copyParams.blockLen = static_cast<uint32_t>(chunkBytes);
         copyParams.srcStride = 0;
         copyParams.dstStride = 0;
-        AscendC::DataCopyPad(indicesLocal[byteOffset], indicesGm_[gmByteOffset + byteOffset], copyParams, {false, 0, 0, 0});
+    AscendC::DataCopyPad(indicesLocal[byteOffset], indicesGm_[gmByteOffset + byteOffset], copyParams, {false, 0, 0, 0});
         byteOffset += chunkBytes;
     }
+    AscendC::PipeBarrier<PIPE_MTE2>();
+
+    // Verify first few indices
+    if (indicesTypeSize_ == 4) {
+        LocalTensor<int32_t> indicesAsInt32 = indicesLocal.ReinterpretCast<int32_t>();
+        int32_t idx0 = indicesAsInt32.GetValue(0);
+        }
     indicesInQueue_.EnQue(indicesLocal);
 }
 
@@ -601,9 +568,10 @@ __aicore__ inline void ScatterElementsWithSorted<T>::CopyUpdatesInSimple(int64_t
         copyParams.blockLen = static_cast<uint32_t>(chunkBytes);
         copyParams.srcStride = 0;
         copyParams.dstStride = 0;
-        AscendC::DataCopyPad(updatesLocal[elemOffset], updatesGm_[gmOffset + elemOffset], copyParams, {false, 0, 0, 0});
+            AscendC::DataCopyPad(updatesLocal[elemOffset], updatesGm_[gmOffset + elemOffset], copyParams, {false, 0, 0, 0});
         byteOffset += chunkBytes;
     }
+    AscendC::PipeBarrier<PIPE_MTE2>();
     updatesInQueue_.EnQue(updatesLocal);
 }
 
@@ -627,14 +595,14 @@ __aicore__ inline void ScatterElementsWithSorted<T>::ScatterComputeSimple()
     indicesLocal_ = indicesInQueue_.DeQue<uint8_t>();
     updatesLocal_ = updatesInQueue_.DeQue<T>();
 
-    LocalTensor<T> dataOutLocal = dataOutQueue_.AllocTensor<T>();
-    // Copy data to output using vectorized DataCopy
-    int64_t dataAlignCount = AlignUp32(axisDataSize_ * dataTypeSize_) / dataTypeSize_;
-    AscendC::DataCopy(dataOutLocal, dataLocal_, dataAlignCount);
+    AscendC::PipeBarrier<PIPE_ALL>();
 
-    // Traverse sorted indices, group and reduce.
-    // Compute entirely in ComputeType to avoid intermediate rounding
-    // (critical for mul/max/min with float16/bfloat16).
+    LocalTensor<T> dataOutLocal = dataOutQueue_.AllocTensor<T>();
+    for (int64_t k = 0; k < axisDataSize_; k++) {
+        dataOutLocal.SetValue(k, dataLocal_.GetValue(k));
+    }
+
+
     int64_t i = 0;
     while (i < axisIdxSize_) {
         int32_t currentIdx = ReadIndex(i);
@@ -646,7 +614,6 @@ __aicore__ inline void ScatterElementsWithSorted<T>::ScatterComputeSimple()
         }
         int64_t groupLen = i - groupStart;
 
-        // Group reduction in ComputeType (no truncation to T)
         CT groupResult = ToCompute<T>(updatesLocal_.GetValue(groupStart));
         if (reductionMode_ == 0) {
             groupResult = ToCompute<T>(updatesLocal_.GetValue(groupStart + groupLen - 1));
@@ -665,11 +632,10 @@ __aicore__ inline void ScatterElementsWithSorted<T>::ScatterComputeSimple()
             }
         }
 
-        // Apply reduction with orig in ComputeType, then convert to T
         T origVal = dataOutLocal.GetValue(currentIdx);
-        dataOutLocal.SetValue(currentIdx,
-            FromCompute<T>(ApplyReductionCT(ToCompute<T>(origVal), groupResult)));
-    }
+        T newVal = FromCompute<T>(ApplyReductionCT(ToCompute<T>(origVal), groupResult));
+        dataOutLocal.SetValue(currentIdx, newVal);
+        }
 
     dataOutQueue_.EnQue(dataOutLocal);
     dataInQueue_.FreeTensor(dataLocal_);
@@ -681,6 +647,7 @@ template <typename T>
 __aicore__ inline void ScatterElementsWithSorted<T>::CopyDataOutSimple(int64_t outerIdx)
 {
     LocalTensor<T> dataOutLocal = dataOutQueue_.DeQue<T>();
+
     int64_t gmOffset = outerIdx * axisDataSize_;
     int64_t totalBytes = axisDataSize_ * dataTypeSize_;
 
@@ -695,9 +662,10 @@ __aicore__ inline void ScatterElementsWithSorted<T>::CopyDataOutSimple(int64_t o
         copyParams.blockLen = static_cast<uint32_t>(chunkBytes);
         copyParams.srcStride = 0;
         copyParams.dstStride = 0;
-        AscendC::DataCopyPad(outputGm_[gmOffset + elemOffset], dataOutLocal[elemOffset], copyParams);
+            AscendC::DataCopy(outputGm_[gmOffset + elemOffset], dataOutLocal[elemOffset], copyParams);
         byteOffset += chunkBytes;
     }
+    AscendC::PipeBarrier<PIPE_MTE3>();
     dataOutQueue_.FreeTensor(dataOutLocal);
 }
 
@@ -756,13 +724,14 @@ __aicore__ inline void ScatterElementsWithSorted<T>::ProcessOuterWithInner(int64
         // Cross-batch group continuity is handled per inner position; since innerSize
         // can be large and kernel cannot dynamically allocate, we process each inner
         // independently through all batches to carry pending group state.
-        using CT = ComputeType<T>;
+using CT = ComputeType<T>;
         CopyDataBlockIn(outerIdx);
         dataLocal_ = dataInQueue_.DeQue<T>();
         LocalTensor<T> dataOutLocal = dataOutQueue_.AllocTensor<T>();
         int64_t totalDataElems = axisDataSize_ * innerSize_;
         int64_t dataAlignCount = AlignUp32(totalDataElems * dataTypeSize_) / dataTypeSize_;
         AscendC::DataCopy(dataOutLocal, dataLocal_, dataAlignCount);
+        AscendC::PipeBarrier<PIPE_V>();
         dataInQueue_.FreeTensor(dataLocal_);
 
         for (int64_t inner = 0; inner < innerSize_; inner++) {
@@ -1142,9 +1111,10 @@ __aicore__ inline void ScatterElementsWithSorted<T>::CopyDataBlockOut(int64_t ou
         copyParams.blockLen = static_cast<uint32_t>(chunkBytes);
         copyParams.srcStride = 0;
         copyParams.dstStride = 0;
-        AscendC::DataCopyPad(outputGm_[gmOffset + elemOffset], dataOutLocal[elemOffset], copyParams);
+        AscendC::DataCopy(outputGm_[gmOffset + elemOffset], dataOutLocal[elemOffset], copyParams);
         byteOffset += chunkBytes;
     }
+    AscendC::PipeBarrier<PIPE_MTE3>();
     dataOutQueue_.FreeTensor(dataOutLocal);
 }
 
@@ -1193,7 +1163,8 @@ __aicore__ inline void ScatterElementsWithSorted<T>::ProcessOneRowSegmented(int6
         cpOut.blockLen = static_cast<uint32_t>(segLen * dataTypeSize_);
         cpOut.srcStride = 0;
         cpOut.dstStride = 0;
-        AscendC::DataCopyPad(outputGm_[gmDataBase + segOffset], segOutDeq, cpOut);
+        AscendC::DataCopy(outputGm_[gmDataBase + segOffset], segOutDeq, cpOut);
+        AscendC::PipeBarrier<PIPE_MTE3>();
         dataOutQueue_.FreeTensor(segOutDeq);
 
         segOffset += segLen;
@@ -1404,7 +1375,8 @@ __aicore__ inline void ScatterElementsWithSorted<T>::ProcessOneRowSegmented(int6
         dataOutQueue_.EnQue(segOut);
 
         LocalTensor<T> segOutDeq = dataOutQueue_.DeQue<T>();
-        AscendC::DataCopyPad(outputGm_[gmDataBase + segOffset], segOutDeq, segCp);
+        AscendC::DataCopy(outputGm_[gmDataBase + segOffset], segOutDeq, segCp);
+        AscendC::PipeBarrier<PIPE_MTE3>();
         dataOutQueue_.FreeTensor(segOutDeq);
 
         segOffset += segLen;

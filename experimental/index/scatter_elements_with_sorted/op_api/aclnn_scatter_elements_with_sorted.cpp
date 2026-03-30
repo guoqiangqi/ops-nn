@@ -1,3 +1,4 @@
+
 /**
  * @file aclnn_scatter_elements_with_sorted.cpp
  * @brief ScatterElementsWithSorted ACLNN two-stage API implementation
@@ -98,9 +99,9 @@ enum NnopbaseAttrDtype {
     kNnopbaseAttrEnd
 };
 
-// SoC support list: Ascend910B only
-uint32_t socSupportList[] = {SOC_VERSION_ASCEND910B};
-uint32_t socSupportListLen = 1;
+// SoC support list: Ascend910B and Ascend910_93
+uint32_t socSupportList[] = {SOC_VERSION_ASCEND910B, SOC_VERSION_ASCEND910_93};
+uint32_t socSupportListLen = 2;
 
 // ============================================================================
 // Dtype support descriptors: 16 combinations (8 data types x 2 indices types)

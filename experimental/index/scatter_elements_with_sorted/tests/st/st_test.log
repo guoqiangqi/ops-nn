@@ -1,0 +1,1242 @@
+========================================
+ScatterElementsWithSorted ST Test
+========================================
+Mode: Mock (CPU golden)
+
+-- The C compiler identification is GNU 9.4.0
+-- The CXX compiler identification is GNU 9.4.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Building with MOCK aclnn + CPU golden - full test validation without NPU
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /mnt/workspace/gitCode/cann/ops-nn/experimental/index/scatter_elements_with_sorted/tests/st/build
+[ 50%] Building CXX object CMakeFiles/test_aclnn_scatter_elements_with_sorted.dir/test_aclnn_scatter_elements_with_sorted.cpp.o
+[100%] Linking CXX executable test_aclnn_scatter_elements_with_sorted
+[100%] Built target test_aclnn_scatter_elements_with_sorted
+Build succeeded
+
+========================================
+Running tests...
+========================================
+========================================
+ScatterElementsWithSorted ST Test
+200 Parameterized Test Cases
+========================================
+Generated 200 test cases
+
+--- Case 1 / 200 ---
+
+[Mock] Test: A0_f32_idx32_none
+  dtype=float32 idx=int32 reduction=none axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 2 / 200 ---
+
+[Mock] Test: A1_f32_idx32_add
+  dtype=float32 idx=int32 reduction=add axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 3 / 200 ---
+
+[Mock] Test: A2_f32_idx32_mul
+  dtype=float32 idx=int32 reduction=mul axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 4 / 200 ---
+
+[Mock] Test: A3_f32_idx32_min
+  dtype=float32 idx=int32 reduction=min axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 5 / 200 ---
+
+[Mock] Test: A4_f32_idx32_max
+  dtype=float32 idx=int32 reduction=max axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 6 / 200 ---
+
+[Mock] Test: A5_f32_idx64_none
+  dtype=float32 idx=int64 reduction=none axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 7 / 200 ---
+
+[Mock] Test: A6_f32_idx64_add
+  dtype=float32 idx=int64 reduction=add axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 8 / 200 ---
+
+[Mock] Test: A7_f32_idx64_mul
+  dtype=float32 idx=int64 reduction=mul axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 9 / 200 ---
+
+[Mock] Test: A8_f32_idx64_min
+  dtype=float32 idx=int64 reduction=min axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 10 / 200 ---
+
+[Mock] Test: A9_f32_idx64_max
+  dtype=float32 idx=int64 reduction=max axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 11 / 200 ---
+
+[Mock] Test: A10_f16_idx32_none
+  dtype=float16 idx=int32 reduction=none axis=0
+  [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
+
+--- Case 12 / 200 ---
+
+[Mock] Test: A11_f16_idx32_add
+  dtype=float16 idx=int32 reduction=add axis=0
+  [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
+
+--- Case 13 / 200 ---
+
+[Mock] Test: A12_f16_idx32_mul
+  dtype=float16 idx=int32 reduction=mul axis=0
+  [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
+
+--- Case 14 / 200 ---
+
+[Mock] Test: A13_f16_idx32_min
+  dtype=float16 idx=int32 reduction=min axis=0
+  [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
+
+--- Case 15 / 200 ---
+
+[Mock] Test: A14_f16_idx32_max
+  dtype=float16 idx=int32 reduction=max axis=0
+  [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
+
+--- Case 16 / 200 ---
+
+[Mock] Test: A15_f16_idx64_none
+  dtype=float16 idx=int64 reduction=none axis=0
+  [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
+
+--- Case 17 / 200 ---
+
+[Mock] Test: A16_f16_idx64_add
+  dtype=float16 idx=int64 reduction=add axis=0
+  [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
+
+--- Case 18 / 200 ---
+
+[Mock] Test: A17_f16_idx64_mul
+  dtype=float16 idx=int64 reduction=mul axis=0
+  [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
+
+--- Case 19 / 200 ---
+
+[Mock] Test: A18_f16_idx64_min
+  dtype=float16 idx=int64 reduction=min axis=0
+  [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
+
+--- Case 20 / 200 ---
+
+[Mock] Test: A19_f16_idx64_max
+  dtype=float16 idx=int64 reduction=max axis=0
+  [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
+
+--- Case 21 / 200 ---
+
+[Mock] Test: A20_i32_idx32_none
+  dtype=int32 idx=int32 reduction=none axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 22 / 200 ---
+
+[Mock] Test: A21_i32_idx32_add
+  dtype=int32 idx=int32 reduction=add axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 23 / 200 ---
+
+[Mock] Test: A22_i32_idx32_mul
+  dtype=int32 idx=int32 reduction=mul axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 24 / 200 ---
+
+[Mock] Test: A23_i32_idx32_min
+  dtype=int32 idx=int32 reduction=min axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 25 / 200 ---
+
+[Mock] Test: A24_i32_idx32_max
+  dtype=int32 idx=int32 reduction=max axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 26 / 200 ---
+
+[Mock] Test: A25_i32_idx64_none
+  dtype=int32 idx=int64 reduction=none axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 27 / 200 ---
+
+[Mock] Test: A26_i32_idx64_add
+  dtype=int32 idx=int64 reduction=add axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 28 / 200 ---
+
+[Mock] Test: A27_i32_idx64_mul
+  dtype=int32 idx=int64 reduction=mul axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 29 / 200 ---
+
+[Mock] Test: A28_i32_idx64_min
+  dtype=int32 idx=int64 reduction=min axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 30 / 200 ---
+
+[Mock] Test: A29_i32_idx64_max
+  dtype=int32 idx=int64 reduction=max axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 31 / 200 ---
+
+[Mock] Test: A30_i64_idx32_none
+  dtype=int64 idx=int32 reduction=none axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 32 / 200 ---
+
+[Mock] Test: A31_i64_idx32_add
+  dtype=int64 idx=int32 reduction=add axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 33 / 200 ---
+
+[Mock] Test: A32_i64_idx32_mul
+  dtype=int64 idx=int32 reduction=mul axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 34 / 200 ---
+
+[Mock] Test: A33_i64_idx32_min
+  dtype=int64 idx=int32 reduction=min axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 35 / 200 ---
+
+[Mock] Test: A34_i64_idx32_max
+  dtype=int64 idx=int32 reduction=max axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 36 / 200 ---
+
+[Mock] Test: A35_i64_idx64_none
+  dtype=int64 idx=int64 reduction=none axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 37 / 200 ---
+
+[Mock] Test: A36_i64_idx64_add
+  dtype=int64 idx=int64 reduction=add axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 38 / 200 ---
+
+[Mock] Test: A37_i64_idx64_mul
+  dtype=int64 idx=int64 reduction=mul axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 39 / 200 ---
+
+[Mock] Test: A38_i64_idx64_min
+  dtype=int64 idx=int64 reduction=min axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 40 / 200 ---
+
+[Mock] Test: A39_i64_idx64_max
+  dtype=int64 idx=int64 reduction=max axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 41 / 200 ---
+
+[Mock] Test: A40_bf16_idx32_none
+  dtype=bfloat16 idx=int32 reduction=none axis=0
+  [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
+
+--- Case 42 / 200 ---
+
+[Mock] Test: A41_bf16_idx32_add
+  dtype=bfloat16 idx=int32 reduction=add axis=0
+  [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
+
+--- Case 43 / 200 ---
+
+[Mock] Test: A42_bf16_idx32_mul
+  dtype=bfloat16 idx=int32 reduction=mul axis=0
+  [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
+
+--- Case 44 / 200 ---
+
+[Mock] Test: A43_bf16_idx32_min
+  dtype=bfloat16 idx=int32 reduction=min axis=0
+  [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
+
+--- Case 45 / 200 ---
+
+[Mock] Test: A44_bf16_idx32_max
+  dtype=bfloat16 idx=int32 reduction=max axis=0
+  [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
+
+--- Case 46 / 200 ---
+
+[Mock] Test: A45_bf16_idx64_none
+  dtype=bfloat16 idx=int64 reduction=none axis=0
+  [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
+
+--- Case 47 / 200 ---
+
+[Mock] Test: A46_bf16_idx64_add
+  dtype=bfloat16 idx=int64 reduction=add axis=0
+  [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
+
+--- Case 48 / 200 ---
+
+[Mock] Test: A47_bf16_idx64_mul
+  dtype=bfloat16 idx=int64 reduction=mul axis=0
+  [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
+
+--- Case 49 / 200 ---
+
+[Mock] Test: A48_bf16_idx64_min
+  dtype=bfloat16 idx=int64 reduction=min axis=0
+  [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
+
+--- Case 50 / 200 ---
+
+[Mock] Test: A49_bf16_idx64_max
+  dtype=bfloat16 idx=int64 reduction=max axis=0
+  [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
+
+--- Case 51 / 200 ---
+
+[Mock] Test: A50_i16_idx32_none
+  dtype=int16 idx=int32 reduction=none axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 52 / 200 ---
+
+[Mock] Test: A51_i16_idx32_add
+  dtype=int16 idx=int32 reduction=add axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 53 / 200 ---
+
+[Mock] Test: A52_i16_idx32_mul
+  dtype=int16 idx=int32 reduction=mul axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 54 / 200 ---
+
+[Mock] Test: A53_i16_idx32_min
+  dtype=int16 idx=int32 reduction=min axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 55 / 200 ---
+
+[Mock] Test: A54_i16_idx32_max
+  dtype=int16 idx=int32 reduction=max axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 56 / 200 ---
+
+[Mock] Test: A55_i16_idx64_none
+  dtype=int16 idx=int64 reduction=none axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 57 / 200 ---
+
+[Mock] Test: A56_i16_idx64_add
+  dtype=int16 idx=int64 reduction=add axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 58 / 200 ---
+
+[Mock] Test: A57_i16_idx64_mul
+  dtype=int16 idx=int64 reduction=mul axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 59 / 200 ---
+
+[Mock] Test: A58_i16_idx64_min
+  dtype=int16 idx=int64 reduction=min axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 60 / 200 ---
+
+[Mock] Test: A59_i16_idx64_max
+  dtype=int16 idx=int64 reduction=max axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 61 / 200 ---
+
+[Mock] Test: A60_i8_idx32_none
+  dtype=int8 idx=int32 reduction=none axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 62 / 200 ---
+
+[Mock] Test: A61_i8_idx32_add
+  dtype=int8 idx=int32 reduction=add axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 63 / 200 ---
+
+[Mock] Test: A62_i8_idx32_mul
+  dtype=int8 idx=int32 reduction=mul axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 64 / 200 ---
+
+[Mock] Test: A63_i8_idx32_min
+  dtype=int8 idx=int32 reduction=min axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 65 / 200 ---
+
+[Mock] Test: A64_i8_idx32_max
+  dtype=int8 idx=int32 reduction=max axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 66 / 200 ---
+
+[Mock] Test: A65_i8_idx64_none
+  dtype=int8 idx=int64 reduction=none axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 67 / 200 ---
+
+[Mock] Test: A66_i8_idx64_add
+  dtype=int8 idx=int64 reduction=add axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 68 / 200 ---
+
+[Mock] Test: A67_i8_idx64_mul
+  dtype=int8 idx=int64 reduction=mul axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 69 / 200 ---
+
+[Mock] Test: A68_i8_idx64_min
+  dtype=int8 idx=int64 reduction=min axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 70 / 200 ---
+
+[Mock] Test: A69_i8_idx64_max
+  dtype=int8 idx=int64 reduction=max axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 71 / 200 ---
+
+[Mock] Test: A70_u8_idx32_none
+  dtype=uint8 idx=int32 reduction=none axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 72 / 200 ---
+
+[Mock] Test: A71_u8_idx32_add
+  dtype=uint8 idx=int32 reduction=add axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 73 / 200 ---
+
+[Mock] Test: A72_u8_idx32_mul
+  dtype=uint8 idx=int32 reduction=mul axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 74 / 200 ---
+
+[Mock] Test: A73_u8_idx32_min
+  dtype=uint8 idx=int32 reduction=min axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 75 / 200 ---
+
+[Mock] Test: A74_u8_idx32_max
+  dtype=uint8 idx=int32 reduction=max axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 76 / 200 ---
+
+[Mock] Test: A75_u8_idx64_none
+  dtype=uint8 idx=int64 reduction=none axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 77 / 200 ---
+
+[Mock] Test: A76_u8_idx64_add
+  dtype=uint8 idx=int64 reduction=add axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 78 / 200 ---
+
+[Mock] Test: A77_u8_idx64_mul
+  dtype=uint8 idx=int64 reduction=mul axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 79 / 200 ---
+
+[Mock] Test: A78_u8_idx64_min
+  dtype=uint8 idx=int64 reduction=min axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 80 / 200 ---
+
+[Mock] Test: A79_u8_idx64_max
+  dtype=uint8 idx=int64 reduction=max axis=0
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 81 / 200 ---
+
+[Mock] Test: B0_shape_axis0_add
+  dtype=float32 idx=int32 reduction=add axis=0
+  [PASS] All 16 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 82 / 200 ---
+
+[Mock] Test: B1_shape_axis0_mul
+  dtype=float32 idx=int32 reduction=mul axis=0
+  [PASS] All 32 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 83 / 200 ---
+
+[Mock] Test: B2_shape_axis0_min
+  dtype=float32 idx=int32 reduction=min axis=0
+  [PASS] All 64 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 84 / 200 ---
+
+[Mock] Test: B3_shape_axis0_max
+  dtype=float32 idx=int32 reduction=max axis=0
+  [PASS] All 128 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 85 / 200 ---
+
+[Mock] Test: B4_shape_axis0_none
+  dtype=float32 idx=int32 reduction=none axis=0
+  [PASS] All 256 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 86 / 200 ---
+
+[Mock] Test: B5_shape_axis0_add
+  dtype=float32 idx=int32 reduction=add axis=0
+  [PASS] All 32 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 87 / 200 ---
+
+[Mock] Test: B6_shape_axis1_mul
+  dtype=float32 idx=int32 reduction=mul axis=1
+  [PASS] All 32 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 88 / 200 ---
+
+[Mock] Test: B7_shape_axis0_min
+  dtype=float32 idx=int32 reduction=min axis=0
+  [PASS] All 128 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 89 / 200 ---
+
+[Mock] Test: B8_shape_axis1_max
+  dtype=float32 idx=int32 reduction=max axis=1
+  [PASS] All 128 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 90 / 200 ---
+
+[Mock] Test: B9_shape_axis-1_none
+  dtype=float32 idx=int32 reduction=none axis=-1
+  [PASS] All 512 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 91 / 200 ---
+
+[Mock] Test: B10_shape_axis0_add
+  dtype=float32 idx=int32 reduction=add axis=0
+  [PASS] All 64 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 92 / 200 ---
+
+[Mock] Test: B11_shape_axis1_mul
+  dtype=float32 idx=int32 reduction=mul axis=1
+  [PASS] All 64 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 93 / 200 ---
+
+[Mock] Test: B12_shape_axis2_min
+  dtype=float32 idx=int32 reduction=min axis=2
+  [PASS] All 64 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 94 / 200 ---
+
+[Mock] Test: B13_shape_axis0_max
+  dtype=float32 idx=int32 reduction=max axis=0
+  [PASS] All 512 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 95 / 200 ---
+
+[Mock] Test: B14_shape_axis1_none
+  dtype=float32 idx=int32 reduction=none axis=1
+  [PASS] All 512 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 96 / 200 ---
+
+[Mock] Test: B15_shape_axis2_add
+  dtype=float32 idx=int32 reduction=add axis=2
+  [PASS] All 512 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 97 / 200 ---
+
+[Mock] Test: B16_shape_axis0_mul
+  dtype=float32 idx=int32 reduction=mul axis=0
+  [PASS] All 128 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 98 / 200 ---
+
+[Mock] Test: B17_shape_axis1_min
+  dtype=float32 idx=int32 reduction=min axis=1
+  [PASS] All 128 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 99 / 200 ---
+
+[Mock] Test: B18_shape_axis2_max
+  dtype=float32 idx=int32 reduction=max axis=2
+  [PASS] All 128 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 100 / 200 ---
+
+[Mock] Test: B19_shape_axis3_none
+  dtype=float32 idx=int32 reduction=none axis=3
+  [PASS] All 128 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 101 / 200 ---
+
+[Mock] Test: B20_shape_axis-1_add
+  dtype=float32 idx=int32 reduction=add axis=-1
+  [PASS] All 32 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 102 / 200 ---
+
+[Mock] Test: B21_shape_axis-2_mul
+  dtype=float32 idx=int32 reduction=mul axis=-2
+  [PASS] All 32 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 103 / 200 ---
+
+[Mock] Test: B22_shape_axis-1_min
+  dtype=float32 idx=int32 reduction=min axis=-1
+  [PASS] All 64 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 104 / 200 ---
+
+[Mock] Test: B23_shape_axis-2_max
+  dtype=float32 idx=int32 reduction=max axis=-2
+  [PASS] All 64 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 105 / 200 ---
+
+[Mock] Test: B24_shape_axis-3_none
+  dtype=float32 idx=int32 reduction=none axis=-3
+  [PASS] All 64 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 106 / 200 ---
+
+[Mock] Test: B25_shape_axis1_add
+  dtype=float32 idx=int32 reduction=add axis=1
+  [PASS] All 15 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 107 / 200 ---
+
+[Mock] Test: B26_shape_axis1_mul
+  dtype=float32 idx=int32 reduction=mul axis=1
+  [PASS] All 15 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 108 / 200 ---
+
+[Mock] Test: B27_shape_axis0_min
+  dtype=float32 idx=int32 reduction=min axis=0
+  [PASS] All 24 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 109 / 200 ---
+
+[Mock] Test: B28_shape_axis1_max
+  dtype=float32 idx=int32 reduction=max axis=1
+  [PASS] All 24 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 110 / 200 ---
+
+[Mock] Test: B29_shape_axis2_none
+  dtype=float32 idx=int32 reduction=none axis=2
+  [PASS] All 24 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 111 / 200 ---
+
+[Mock] Test: B30_shape_axis1_add
+  dtype=float32 idx=int32 reduction=add axis=1
+  [PASS] All 30 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 112 / 200 ---
+
+[Mock] Test: B31_shape_axis0_mul
+  dtype=float32 idx=int32 reduction=mul axis=0
+  [PASS] All 30 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 113 / 200 ---
+
+[Mock] Test: B32_shape_axis1_min
+  dtype=float32 idx=int32 reduction=min axis=1
+  [PASS] All 100 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 114 / 200 ---
+
+[Mock] Test: B33_shape_axis0_max
+  dtype=float32 idx=int32 reduction=max axis=0
+  [PASS] All 50 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 115 / 200 ---
+
+[Mock] Test: B34_shape_axis3_add
+  dtype=float32 idx=int32 reduction=add axis=3
+  [PASS] All 120 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 116 / 200 ---
+
+[Mock] Test: B35_shape_axis2_mul
+  dtype=float32 idx=int32 reduction=mul axis=2
+  [PASS] All 120 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 117 / 200 ---
+
+[Mock] Test: B36_shape_axis1_min
+  dtype=float32 idx=int32 reduction=min axis=1
+  [PASS] All 120 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 118 / 200 ---
+
+[Mock] Test: B37_shape_axis0_max
+  dtype=float32 idx=int32 reduction=max axis=0
+  [PASS] All 120 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 119 / 200 ---
+
+[Mock] Test: B38_shape_axis-1_none
+  dtype=float32 idx=int32 reduction=none axis=-1
+  [PASS] All 63 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 120 / 200 ---
+
+[Mock] Test: B39_shape_axis-1_add
+  dtype=float32 idx=int32 reduction=add axis=-1
+  [PASS] All 105 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 121 / 200 ---
+
+[Mock] Test: C0_large_f32_add
+  dtype=float32 idx=int32 reduction=add axis=1
+  [PASS] All 50000 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 122 / 200 ---
+
+[Mock] Test: C1_large_f32_mul
+  dtype=float32 idx=int32 reduction=mul axis=1
+  [PASS] All 80000 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 123 / 200 ---
+
+[Mock] Test: C2_large_f32_min
+  dtype=float32 idx=int32 reduction=min axis=1
+  [PASS] All 60000 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 124 / 200 ---
+
+[Mock] Test: C3_large_f16_add
+  dtype=float16 idx=int32 reduction=add axis=1
+  [PASS] All 80000 elements match (rtol=1.0e-03, atol=1.0e-03)
+
+--- Case 125 / 200 ---
+
+[Mock] Test: C4_large_f16_max
+  dtype=float16 idx=int32 reduction=max axis=1
+  [PASS] All 100000 elements match (rtol=1.0e-03, atol=1.0e-03)
+
+--- Case 126 / 200 ---
+
+[Mock] Test: C5_large_i32_none
+  dtype=int32 idx=int32 reduction=none axis=1
+  [PASS] All 40000 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 127 / 200 ---
+
+[Mock] Test: C6_large_i32_add
+  dtype=int32 idx=int32 reduction=add axis=1
+  [PASS] All 60000 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 128 / 200 ---
+
+[Mock] Test: C7_large_i64_mul
+  dtype=int64 idx=int32 reduction=mul axis=1
+  [PASS] All 20000 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 129 / 200 ---
+
+[Mock] Test: C8_large_i64_min
+  dtype=int64 idx=int32 reduction=min axis=1
+  [PASS] All 25000 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 130 / 200 ---
+
+[Mock] Test: C9_large_i8_max
+  dtype=int8 idx=int32 reduction=max axis=1
+  [PASS] All 100000 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 131 / 200 ---
+
+[Mock] Test: C10_large_i8_none
+  dtype=int8 idx=int32 reduction=none axis=1
+  [PASS] All 150000 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 132 / 200 ---
+
+[Mock] Test: C11_large_bf16_add
+  dtype=bfloat16 idx=int32 reduction=add axis=1
+  [PASS] All 60000 elements match (rtol=1.0e-02, atol=1.0e-02)
+
+--- Case 133 / 200 ---
+
+[Mock] Test: C12_large_f32_add
+  dtype=float32 idx=int32 reduction=add axis=1
+  [PASS] All 200000 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 134 / 200 ---
+
+[Mock] Test: C13_large_i64_mul
+  dtype=int64 idx=int32 reduction=mul axis=1
+  [PASS] All 100000 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 135 / 200 ---
+
+[Mock] Test: C14_large_f32_add
+  dtype=float32 idx=int32 reduction=add axis=1
+  [PASS] All 16384 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 136 / 200 ---
+
+[Mock] Test: C15_large_f32_mul
+  dtype=float32 idx=int32 reduction=mul axis=1
+  [PASS] All 16384 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 137 / 200 ---
+
+[Mock] Test: C16_large_f32_min
+  dtype=float32 idx=int32 reduction=min axis=1
+  [PASS] All 16384 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 138 / 200 ---
+
+[Mock] Test: C17_large_i16_max
+  dtype=int16 idx=int32 reduction=max axis=1
+  [PASS] All 50000 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 139 / 200 ---
+
+[Mock] Test: C18_large_u8_none
+  dtype=uint8 idx=int32 reduction=none axis=1
+  [PASS] All 80000 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 140 / 200 ---
+
+[Mock] Test: C19_large_f32_add
+  dtype=float32 idx=int32 reduction=add axis=1
+  [PASS] All 80000 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 141 / 200 ---
+
+[Mock] Test: C20_large_f16_mul
+  dtype=float16 idx=int32 reduction=mul axis=1
+  [PASS] All 80000 elements match (rtol=1.0e-03, atol=1.0e-03)
+
+--- Case 142 / 200 ---
+
+[Mock] Test: C21_large_i8_min
+  dtype=int8 idx=int32 reduction=min axis=1
+  [PASS] All 120000 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 143 / 200 ---
+
+[Mock] Test: C22_large_bf16_max
+  dtype=bfloat16 idx=int32 reduction=max axis=1
+  [PASS] All 100000 elements match (rtol=1.0e-02, atol=1.0e-02)
+
+--- Case 144 / 200 ---
+
+[Mock] Test: C23_large_i32_none
+  dtype=int32 idx=int32 reduction=none axis=1
+  [PASS] All 160000 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 145 / 200 ---
+
+[Mock] Test: C24_large_f16_add
+  dtype=float16 idx=int32 reduction=add axis=1
+  [PASS] All 70000 elements match (rtol=1.0e-03, atol=1.0e-03)
+
+--- Case 146 / 200 ---
+
+[Mock] Test: C25_large_f32_mul
+  dtype=float32 idx=int32 reduction=mul axis=1
+  [PASS] All 128000 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 147 / 200 ---
+
+[Mock] Test: C26_large_f32_min
+  dtype=float32 idx=int32 reduction=min axis=1
+  [PASS] All 128000 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 148 / 200 ---
+
+[Mock] Test: C27_large_f32_max
+  dtype=float32 idx=int32 reduction=max axis=1
+  [PASS] All 128000 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 149 / 200 ---
+
+[Mock] Test: C28_large_i16_none
+  dtype=int16 idx=int32 reduction=none axis=1
+  [PASS] All 90000 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 150 / 200 ---
+
+[Mock] Test: C29_large_i64_add
+  dtype=int64 idx=int32 reduction=add axis=1
+  [PASS] All 120000 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 151 / 200 ---
+
+[Mock] Test: D0_single_elem_none
+  dtype=float32 idx=int32 reduction=none axis=0
+  [PASS] All 1 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 152 / 200 ---
+
+[Mock] Test: D1_single_elem_add
+  dtype=float32 idx=int32 reduction=add axis=0
+  [PASS] All 1 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 153 / 200 ---
+
+[Mock] Test: D2_single_elem_mul
+  dtype=float32 idx=int32 reduction=mul axis=0
+  [PASS] All 1 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 154 / 200 ---
+
+[Mock] Test: D3_single_elem_min
+  dtype=float32 idx=int32 reduction=min axis=0
+  [PASS] All 1 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 155 / 200 ---
+
+[Mock] Test: D4_single_elem_max
+  dtype=float32 idx=int32 reduction=max axis=0
+  [PASS] All 1 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 156 / 200 ---
+
+[Mock] Test: D5_single_idx_none
+  dtype=float32 idx=int32 reduction=none axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 157 / 200 ---
+
+[Mock] Test: D6_single_idx_add
+  dtype=float32 idx=int32 reduction=add axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 158 / 200 ---
+
+[Mock] Test: D7_single_idx_mul
+  dtype=float32 idx=int32 reduction=mul axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 159 / 200 ---
+
+[Mock] Test: D8_single_idx_min
+  dtype=float32 idx=int32 reduction=min axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 160 / 200 ---
+
+[Mock] Test: D9_single_idx_max
+  dtype=float32 idx=int32 reduction=max axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 161 / 200 ---
+
+[Mock] Test: D10_full_idx_none
+  dtype=float32 idx=int32 reduction=none axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 162 / 200 ---
+
+[Mock] Test: D11_full_idx_add
+  dtype=float32 idx=int32 reduction=add axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 163 / 200 ---
+
+[Mock] Test: D12_full_idx_mul
+  dtype=float32 idx=int32 reduction=mul axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 164 / 200 ---
+
+[Mock] Test: D13_full_idx_min
+  dtype=float32 idx=int32 reduction=min axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 165 / 200 ---
+
+[Mock] Test: D14_full_idx_max
+  dtype=float32 idx=int32 reduction=max axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 166 / 200 ---
+
+[Mock] Test: D15_allsame_idx_none
+  dtype=float32 idx=int32 reduction=none axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 167 / 200 ---
+
+[Mock] Test: D16_allsame_idx_add
+  dtype=float32 idx=int32 reduction=add axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 168 / 200 ---
+
+[Mock] Test: D17_allsame_idx_mul
+  dtype=float32 idx=int32 reduction=mul axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 169 / 200 ---
+
+[Mock] Test: D18_allsame_idx_min
+  dtype=float32 idx=int32 reduction=min axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 170 / 200 ---
+
+[Mock] Test: D19_allsame_idx_max
+  dtype=float32 idx=int32 reduction=max axis=0
+  [PASS] All 8 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 171 / 200 ---
+
+[Mock] Test: D20_alldiff_i32
+  dtype=int32 idx=int32 reduction=add axis=0
+  [PASS] All 16 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 172 / 200 ---
+
+[Mock] Test: D21_alldiff_i64
+  dtype=int64 idx=int32 reduction=add axis=0
+  [PASS] All 16 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 173 / 200 ---
+
+[Mock] Test: D22_alldiff_i8
+  dtype=int8 idx=int32 reduction=add axis=0
+  [PASS] All 16 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 174 / 200 ---
+
+[Mock] Test: D23_alldiff_u8
+  dtype=uint8 idx=int32 reduction=add axis=0
+  [PASS] All 16 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 175 / 200 ---
+
+[Mock] Test: D24_alldiff_i16
+  dtype=int16 idx=int32 reduction=add axis=0
+  [PASS] All 16 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 176 / 200 ---
+
+[Mock] Test: D25_innerSize1
+  dtype=float32 idx=int32 reduction=add axis=1
+  [PASS] All 32 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 177 / 200 ---
+
+[Mock] Test: D26_innerSizeN
+  dtype=float32 idx=int32 reduction=add axis=0
+  [PASS] All 32 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 178 / 200 ---
+
+[Mock] Test: D27_idx64_single
+  dtype=float32 idx=int64 reduction=none axis=0
+  [PASS] All 1 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 179 / 200 ---
+
+[Mock] Test: D28_idx64_allsame
+  dtype=float32 idx=int64 reduction=add axis=0
+  [PASS] All 16 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 180 / 200 ---
+
+[Mock] Test: D29_idx64_alldiff
+  dtype=int64 idx=int64 reduction=mul axis=0
+  [PASS] All 16 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 181 / 200 ---
+
+[Mock] Test: E0_f16_accum_1000
+  dtype=float16 idx=int32 reduction=add axis=1
+  [PASS] All 8 elements match (rtol=1.0e-03, atol=1.0e-03)
+
+--- Case 182 / 200 ---
+
+[Mock] Test: E1_f16_accum_500
+  dtype=float16 idx=int32 reduction=add axis=1
+  [PASS] All 4 elements match (rtol=1.0e-03, atol=1.0e-03)
+
+--- Case 183 / 200 ---
+
+[Mock] Test: E2_f16_accum_200
+  dtype=float16 idx=int32 reduction=add axis=1
+  [PASS] All 4 elements match (rtol=1.0e-03, atol=1.0e-03)
+
+--- Case 184 / 200 ---
+
+[Mock] Test: E3_f16_accum_100
+  dtype=float16 idx=int64 reduction=add axis=1
+  [PASS] All 4 elements match (rtol=1.0e-03, atol=1.0e-03)
+
+--- Case 185 / 200 ---
+
+[Mock] Test: E4_bf16_add
+  dtype=bfloat16 idx=int32 reduction=add axis=1
+  [PASS] All 8 elements match (rtol=1.0e-02, atol=1.0e-02)
+
+--- Case 186 / 200 ---
+
+[Mock] Test: E5_bf16_mul
+  dtype=bfloat16 idx=int32 reduction=mul axis=1
+  [PASS] All 4 elements match (rtol=1.0e-02, atol=1.0e-02)
+
+--- Case 187 / 200 ---
+
+[Mock] Test: E6_bf16_min
+  dtype=bfloat16 idx=int32 reduction=min axis=1
+  [PASS] All 4 elements match (rtol=1.0e-02, atol=1.0e-02)
+
+--- Case 188 / 200 ---
+
+[Mock] Test: E7_bf16_max
+  dtype=bfloat16 idx=int32 reduction=max axis=1
+  [PASS] All 4 elements match (rtol=1.0e-02, atol=1.0e-02)
+
+--- Case 189 / 200 ---
+
+[Mock] Test: E8_i8_add_pos
+  dtype=int8 idx=int32 reduction=add axis=1
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 190 / 200 ---
+
+[Mock] Test: E9_i8_add_neg
+  dtype=int8 idx=int32 reduction=add axis=1
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 191 / 200 ---
+
+[Mock] Test: E10_i8_mul_group
+  dtype=int8 idx=int32 reduction=mul axis=1
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 192 / 200 ---
+
+[Mock] Test: E11_i8_mul_large
+  dtype=int8 idx=int32 reduction=mul axis=1
+  [PASS] All 16 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 193 / 200 ---
+
+[Mock] Test: E12_u8_add
+  dtype=uint8 idx=int32 reduction=add axis=1
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 194 / 200 ---
+
+[Mock] Test: E13_u8_mul
+  dtype=uint8 idx=int32 reduction=mul axis=1
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 195 / 200 ---
+
+[Mock] Test: E14_u8_max
+  dtype=uint8 idx=int32 reduction=max axis=1
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 196 / 200 ---
+
+[Mock] Test: E15_i16_mul_large
+  dtype=int16 idx=int32 reduction=mul axis=1
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 197 / 200 ---
+
+[Mock] Test: E16_i16_add_accum
+  dtype=int16 idx=int32 reduction=add axis=1
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 198 / 200 ---
+
+[Mock] Test: E17_i16_mul_neg
+  dtype=int16 idx=int32 reduction=mul axis=1
+  [PASS] All 8 elements match (rtol=0.0e+00, atol=0.0e+00)
+
+--- Case 199 / 200 ---
+
+[Mock] Test: E18_f32_mul_chain
+  dtype=float32 idx=int32 reduction=mul axis=1
+  [PASS] All 4 elements match (rtol=1.0e-05, atol=1.0e-06)
+
+--- Case 200 / 200 ---
+
+[Mock] Test: E19_f16_min_neg
+  dtype=float16 idx=int32 reduction=min axis=1
+  [PASS] All 4 elements match (rtol=1.0e-03, atol=1.0e-03)
+
+========================================
+Test Summary: 200 passed, 0 failed, 0 errors (total 200)
+========================================
+
+========================================
+Result: PASS
+========================================
