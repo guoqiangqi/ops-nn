@@ -200,7 +200,12 @@ uint32_t tilingkey = (updatesElements == 1) ? 0 : 1;
 
 **UB 内存优化**：根据 UB 内存大小和预定义的 BLOCK_SIZE 及 BUFFER_NUM，计算出每个 Tile 块的数据数量。
 
-**Tiling Key 规划**：tilingkey 固定为 0，无需分支，kernel 侧运行时处理所有数据规模，适配泛化输入场景。
+**Tiling Key 规划**：
+
+- **tilingkey=0**：updates 为标量（元素数为1），所有 mask==True 位置填同一个值，无需广播
+- **tilingkey=1**：updates 为张量（元素数>1），按 mask 中 True 的顺序依次取值
+
+tilingkey 由 Host 侧根据 updates 的元素数动态决定，适配泛化输入场景。
 
 #### 4.2.2 Kernel 侧设计
 
