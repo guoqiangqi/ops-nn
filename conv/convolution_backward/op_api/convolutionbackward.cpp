@@ -237,7 +237,7 @@ const vector<vector<int64_t>> CONV2D_BACKPROP_INPUT_V2_WHITE_LIST =
     7, 20,                  // padding
     5, 9,                  // dilation
     1                      // groups
-  },
+  }
 };
 
 const vector<vector<int64_t>> CONV2D_BACKPROP_FILTER_V3_WHITE_LIST =
