@@ -34,7 +34,7 @@ template <typename T, typename INDEX>
 class AdaptiveAvgPool3dGradNCDHWSmallKernel
 {
 public:
-    __aicore__ inline AdaptiveACvgPool3dGradNCDHWSmallKernel() {}
+    __aicore__ inline AdaptiveAvgPool3dGradNCDHWSmallKernel() {}
 
     __aicore__ inline void Init(
         GM_ADDR gradInput, GM_ADDR y, TPipe& pipeIn,
