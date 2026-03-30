@@ -50,7 +50,7 @@ const int64_t DEFAULT_COPY_FACTOR_FP16 = 6;
 const int64_t HIDDEN_UB_NUM_WITH_SEQ = 20;
 const int64_t HIDDEN_UB_NUM_WITHOUT_SEQ = 19;
 const int64_t MM_GATE_KEY_FACTOR = 1000;
-const int64_t MM_WEIGHT_KEY_FACTOR = 100;
+const int64_t MM_WEIGHT_KEY_FACTOR = 10;
 const int64_t SMALL_FLAG_MULTIPLIER = 1000;
 const int64_t SMALL_FLAG_MULTIPLIER_CONCAT = 100;
 const int64_t INPUT_X_INDEX = 0;
@@ -409,24 +409,24 @@ ge::graphStatus SingleLayerLstmGradTiling::GetMMTilingData()
 
 void SingleLayerLstmGradTiling::VectorBlockCalculate()
 {
-    int64_t hiddenUbNum = rnnParams_.isSeqLength ? HIDDEN_UB_NUM_WITH_SEQ : HIDDEN_UB_NUM_WITHOUT_SEQ;
+    int64_t hiddenUbNum = rnnParams_.isSeqLength ? HIDDEN_UB_NUM_WITH_SEQ : HIDDEN_UB_NUM_WITHOUT_SEQ; 20
     int64_t sizeLimit = (rnnParams_.ubSize - DEFAULT_UB_RESERVE_SIZE) / hiddenUbNum / FP32_BYTES / alignedPara_ *
         alignedPara_;
     //cut M
-    rnnParams_.singleCoreM = Ops::Base::CeilDiv(rnnParams_.batch, rnnParams_.sysAivCoreNum);
-    rnnParams_.mCnt = Ops::Base::CeilDiv(rnnParams_.batch, rnnParams_.singleCoreM);
-    rnnParams_.singleCoreMTail = rnnParams_.batch - (rnnParams_.mCnt - 1)  * rnnParams_.singleCoreM;
+    rnnParams_.singleCoreM = Ops::Base::CeilDiv(rnnParams_.batch, rnnParams_.sysAivCoreNum);  1 
+    rnnParams_.mCnt = Ops::Base::CeilDiv(rnnParams_.batch, rnnParams_.singleCoreM); 1 
+    rnnParams_.singleCoreMTail = rnnParams_.batch - (rnnParams_.mCnt - 1)  * rnnParams_.singleCoreM; 1
     rnnParams_.nCnt = rnnParams_.batch < rnnParams_.sysAivCoreNum ?
-        Ops::Base::CeilDiv(rnnParams_.sysAivCoreNum, rnnParams_.mCnt) : 1;
+        Ops::Base::CeilDiv(rnnParams_.sysAivCoreNum, rnnParams_.mCnt) : 1; 20 
     //cut N
-    rnnParams_.singleCoreN = Ops::Base::CeilDiv(rnnParams_.hiddenSize, rnnParams_.nCnt);
+    rnnParams_.singleCoreN = Ops::Base::CeilDiv(rnnParams_.hiddenSize, rnnParams_.nCnt); 2 
     rnnParams_.singleCoreN = rnnParams_.singleCoreN < (BLOCK_BYTES / inputDSize_) ? BLOCK_BYTES / inputDSize_ :
-                             rnnParams_.singleCoreN;
-    rnnParams_.nCnt = Ops::Base::CeilDiv(rnnParams_.hiddenSize, rnnParams_.singleCoreN);
-    rnnParams_.singleCoreNTail = rnnParams_.hiddenSize - (rnnParams_.nCnt - 1) * rnnParams_.singleCoreN;
+                             rnnParams_.singleCoreN; 8
+    rnnParams_.nCnt = Ops::Base::CeilDiv(rnnParams_.hiddenSize, rnnParams_.singleCoreN); 4 
+    rnnParams_.singleCoreNTail = rnnParams_.hiddenSize - (rnnParams_.nCnt - 1) * rnnParams_.singleCoreN; 8
     rnnParams_.baseN = rnnParams_.singleCoreN < sizeLimit ? Ops::Base::CeilDiv(rnnParams_.singleCoreN, alignedPara_) *
-                       alignedPara_ : sizeLimit;
-    rnnParams_.baseM = sizeLimit / rnnParams_.baseN;
+                       alignedPara_ : sizeLimit; 8
+    rnnParams_.baseM = sizeLimit / rnnParams_.baseN; 321
 }
 
 CutBatchTilingParam SingleLayerLstmGradTiling::CalculateCutBatchTilingParam(int64_t ubParaNum, int64_t alignedSize,
