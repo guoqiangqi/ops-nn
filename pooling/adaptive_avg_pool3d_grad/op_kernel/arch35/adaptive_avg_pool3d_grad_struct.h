@@ -1,16 +1,15 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * the CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* !
+/*!
  * \file adaptive_avg_pool3d_grad_struct.h
- * \brief adaptive_avg_pool3d_grad_struct
+ * \brief adaptive_avg_pool3d_grad tiling struct
  */
 #ifndef ADAPTIVE_AVG_POOL3D_GRAD_STRUCT_H_
 #define ADAPTIVE_AVG_POOL3D_GRAD_STRUCT_H_
@@ -51,7 +50,8 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_TILING_STRUCT_SEL(AdaptiveAvgPool3dGradTilingDataV35)
     )
 );
-// //simt tilingdata
+
+// 公共基础 tiling data
 struct AdaptiveAvgPool3dGradTilingDataV35 {
     int64_t nDim = 0;
     int64_t cDim = 0;
@@ -62,7 +62,9 @@ struct AdaptiveAvgPool3dGradTilingDataV35 {
     int64_t hOutDim = 0;
     int64_t wOutDim = 0;
 };
-struct AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35 {
+
+// 小 kernel tiling data
+struct AdaptiveAvgPool3dNCDHWGradSmallKernelTilingDataV35 {
     int64_t dInput = 0;
     int64_t hInput = 0;
     int64_t wInput = 0;
@@ -86,6 +88,12 @@ struct AdaptiveAvgPool3dNCDHWGradBigKernelTilingDataV35 {
     int64_t usedCoreNum = 0;
     int64_t outputBufferSize = 0;
     int64_t gradInputBufferSize = 0;
+    int64_t inputQueBufferSize = 0;
+    int64_t transQueBufferSize = 0;
+    int64_t transOutQueBufferSize = 0;
 };
-} // namespace AdaptiveAvgPool3dGradOp
-#endif  // MAX_POOL3D_GRAD_WITH_ARGMAX_STRUCT_H_
+
+
+}  // namespace AdaptiveAvgPool3dGradOp
+
+#endif  // ADAPTIVE_AVG_POOL3D_GRAD_STRUCT_H_

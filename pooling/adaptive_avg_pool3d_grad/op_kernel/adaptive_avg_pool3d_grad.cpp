@@ -16,6 +16,7 @@
 #include "arch35/adaptive_avg_pool3d_grad_simt.h"
 #include "arch35/adaptive_avg_pool3d_grad_ncdhw_big_kernel.h"
 #include "arch35/adaptive_avg_pool3d_grad_struct.h"
+#include "arch35/adaptive_avg_pool3d_grad_ncdhw_small_kernel.h"
 #else
 #include "adaptive_avg_pool3d_grad_float.h"
 #include "adaptive_avg_pool3d_grad_cast.h"
