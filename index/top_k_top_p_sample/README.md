@@ -17,6 +17,7 @@
 
   算子包含三个可单独使能，但上下游处理关系保持不变的采样算法（从原始输入到最终输出）：TopK采样、TopP采样、指数采样（本文档中Sample所指）。它们可以构成八种计算场景。如下表所示：
   | 计算场景 | TopK采样 | TopP采样 | 指数分布采样 |备注|
+
   | :-------:| :------:|:-------:|:-------:|:-------:|
   |Softmax-Argmax采样|×|×|×|对输入logits按每个batch，取SoftMax后取最大结果|
   |topK采样|√|×|×|对输入logits按每个batch，取前topK[batch]个最大结果|
@@ -244,8 +245,8 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
       </tr>
     </tbody></table>
 
-
 ## 约束说明
+
   * 输入值域限制：
     * 对于所有参数，它们的尺寸必须满足，batch>0，0<vocSize<=2^20。
   * 输入shape限制：

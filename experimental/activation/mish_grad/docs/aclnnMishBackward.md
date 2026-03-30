@@ -112,8 +112,6 @@ aclnnStatus aclnnMishBackward(
   </tbody>
   </table>
   
-
-
 - **返回值**：
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../../docs/zh/context/aclnn返回码.md)。
@@ -148,7 +146,6 @@ aclnnStatus aclnnMishBackward(
       <td>gradOutput或self的shape dim大于8。</td>
     </tr>
   </tbody></table>  
-
 
 ## aclnnMishBackward
 
@@ -194,6 +191,7 @@ aclnnStatus aclnnMishBackward(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 无。
 
 ## 调用示例
