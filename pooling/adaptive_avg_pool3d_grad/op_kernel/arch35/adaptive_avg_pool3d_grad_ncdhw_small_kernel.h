@@ -463,7 +463,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInp
     } else {
         this->TransposeB16(dstLocal, srcLocal, rowNum, colNum);
     }
-
+    PIPE_V_S();
     inputQue_.FreeTensor(srcLocal);
     transQue_.EnQue(dstLocal);
 }
