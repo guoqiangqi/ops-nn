@@ -22,35 +22,14 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "adaptive_avg_pool3d_grad_struct.h"
 
-namespace AdaptiveAvgPool3dGradSmallOp
+namespace AdaptiveAvgPool3dGradOp
 {
 using namespace AscendC;
 using namespace ops;
 
-constexpr uint32_t BUFFER_NUM = 1;
+BUFFER_NUM = 1;
 constexpr uint64_t TRANS_ADDR_LEN = 16;
 constexpr uint64_t TRANS_LEN_B32 = 8;
-
-using COMPUTE_TYPE = float;
-
-template<typename T>
-__aicore__ inline T GetStartFromOutputInputSize(T idx, T sizeA, T sizeB)
-{
-    return (idx * sizeA) / sizeB;
-}
-
-template<typename T>
-__aicore__ inline T GetEndFromOutputInputSize(T idx, T sizeA, T sizeB)
-{
-    return ((idx + 1) * sizeA + sizeB - 1) / sizeB;
-}
-
-__aicore__ inline void PIPE_V_S()
-{
-    event_t eventIDVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-    SetFlag<HardEvent::V_S>(eventIDVToS);
-    WaitFlag<HardEvent::V_S>(eventIDVToS);
-}
 
 template <typename T, typename INDEX>
 class AdaptiveAvgPool3dGradNCDHWSmallKernel
