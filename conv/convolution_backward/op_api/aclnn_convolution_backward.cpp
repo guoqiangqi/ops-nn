@@ -2983,7 +2983,7 @@ static aclIntArray* ParamsTranspose(const aclIntArray* inputArray, aclOpExecutor
     return newArray;
 }
 
-static aclnnStatus InputTransProcess(const aclTensor*& inputTensor, const string& tensorName, aclOpExecutor* executor)
+static aclnnStatus TransProcess(const aclTensor*& inputTensor, const string& tensorName, aclOpExecutor* executor, bool isInput)
 {
     // API l0 InputTensor -> l0op::Contiguous -> l0op::Transpose -> inputTensor
     inputTensor = l0op::Contiguous(inputTensor, executor);
@@ -2996,8 +2996,13 @@ static aclnnStatus InputTransProcess(const aclTensor*& inputTensor, const string
 
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (curArch != NpuArch::DAV_3510 || tensorName != "weight") {
-        int64_t valuePerm[4] = {0, 2, 3, 1};
-        auto perm = executor->AllocIntArray(valuePerm, 4);
+        std::vector<int64_t> valuePerm;
+        if (isInput) {
+            valuePerm = {0, 2, 3, 1};
+        } else {
+            valuePerm = {0, 3, 1, 2};
+        }
+        auto perm = executor->AllocIntArray(valuePerm.data(), 4);
         CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
         inputTensor = l0op::Transpose(inputTensor, perm, executor);
         OP_CHECK(
@@ -3009,42 +3014,15 @@ static aclnnStatus InputTransProcess(const aclTensor*& inputTensor, const string
     }
 
     if (curArch == NpuArch::DAV_3510 && tensorName != "weight") {
-        const_cast<aclTensor*>(inputTensor)->SetStorageFormat(Format::FORMAT_NHWC);
-        const_cast<aclTensor*>(inputTensor)->SetOriginalFormat(Format::FORMAT_NHWC);
-        const_cast<aclTensor*>(inputTensor)->SetViewFormat(Format::FORMAT_NHWC);
-    }
-    return ACLNN_SUCCESS;
-}
-
-static aclnnStatus OutputTransProcess(const aclTensor*& inputTensor, const string& tensorName, aclOpExecutor* executor)
-{
-    // API l0 InputTensor -> l0op::Contiguous -> l0op::Transpose -> inputTensor
-    inputTensor = l0op::Contiguous(inputTensor, executor);
-    OP_CHECK(
-        inputTensor != nullptr,
-        OP_LOGE(
-            ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Contiguous return nullptr.",
-            tensorName.c_str()),
-        return ACLNN_ERR_INNER_NULLPTR);
-
-    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch != NpuArch::DAV_3510 || tensorName != "weight") {
-        int64_t valuePerm[4] = {0, 3, 1, 2};
-        auto perm = executor->AllocIntArray(valuePerm, 4);
-        CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        inputTensor = l0op::Transpose(inputTensor, perm, executor);
-        OP_CHECK(
-            inputTensor != nullptr,
-            OP_LOGE(
-                ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Transpose return nullptr.",
-                tensorName.c_str()),
-            return ACLNN_ERR_INNER_NULLPTR);
-    }
-
-    if (curArch == NpuArch::DAV_3510 && tensorName != "weight") {
-        const_cast<aclTensor*>(inputTensor)->SetStorageFormat(Format::FORMAT_NCHW);
-        const_cast<aclTensor*>(inputTensor)->SetOriginalFormat(Format::FORMAT_NCHW);
-        const_cast<aclTensor*>(inputTensor)->SetViewFormat(Format::FORMAT_NCHW);
+        if (isInput) {
+            const_cast<aclTensor*>(inputTensor)->SetStorageFormat(Format::FORMAT_NHWC);
+            const_cast<aclTensor*>(inputTensor)->SetOriginalFormat(Format::FORMAT_NHWC);
+            const_cast<aclTensor*>(inputTensor)->SetViewFormat(Format::FORMAT_NHWC);
+        } else {
+            const_cast<aclTensor*>(inputTensor)->SetStorageFormat(Format::FORMAT_NCHW);
+            const_cast<aclTensor*>(inputTensor)->SetOriginalFormat(Format::FORMAT_NCHW);
+            const_cast<aclTensor*>(inputTensor)->SetViewFormat(Format::FORMAT_NCHW);
+        }
     }
     return ACLNN_SUCCESS;
 }
@@ -3057,9 +3035,10 @@ static aclnnStatus CalculateDeformableOffsetsGrad(
 {
     OP_LOGD("Enter CalculateDeformableOffsetdGrad for CalculateDeformableConv2dBackward.");
     auto offsetOriContiguous = l0op::Contiguous(offset, executor);
-    CHECK_RET(InputTransProcess(inputTensor.input, "input", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(InputTransProcess(offsetOriContiguous, "offset", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(InputTransProcess(bp_resultTensor.gradInput, "gradInput", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(TransProcess(inputTensor.input, "input", executor, true) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(TransProcess(offsetOriContiguous, "offset", executor, true) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(
+        TransProcess(bp_resultTensor.gradInput, "gradInput", executor, true) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
 
     params.stride = ParamsTranspose(params.stride, executor);
     params.dilation = ParamsTranspose(params.dilation, executor);
@@ -3116,8 +3095,8 @@ static aclnnStatus CalculateDeformableConv2dBackward(
 
     const aclTensor* gradWeight = bp_resultTensor.gradWeight;
     const aclTensor* gradBias = bp_resultTensor.gradBias;
-    CHECK_RET(OutputTransProcess(gradOffset, "gradOffset", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(OutputTransProcess(gradInput, "gradInput", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(TransProcess(gradOffset, "gradOffset", executor, false) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(TransProcess(gradInput, "gradInput", executor, false) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(OutputPostProcess(resultTensor.gradOffset, gradOffset, "gradOffset", params.groups, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(OutputPostProcess(resultTensor.gradInput, gradInput, "gradInput", params.groups, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(OutputPostProcess(resultTensor.gradWeight, gradWeight, "gradWeight", params.groups, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
