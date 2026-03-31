@@ -155,11 +155,16 @@ int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorD
     uint32_t byteSizeFloat32 = 4;
     uint32_t data_len = size * byteSizeFloat32;
     float* pData = new (std::nothrow) float[size];
-
+    
+    if (pData == nullptr) {
+        printf("ERROR: Failed to allocate memory for float data\n");
+        return FAILED;
+    }
+    
     for (size_t i = 0; i < size; ++i) {
         *(pData + i) = value;
     }
-    input_tensor = Tensor(input_tensor_desc, (uint8_t*)pData, data_len);
+    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
     return SUCCESS;
 }
 
@@ -172,19 +177,36 @@ int32_t GenOnesData(
         size *= shapes[i];
     }
     uint32_t data_len = size * GetDataTypeSize(data_type);
-    int32_t* pData = new (std::nothrow) int32_t[data_len];
-    for (uint32_t i = 0; i < size; ++i) {
-        *(pData + i) = value;
+    
+    if (data_type == ge::DT_FLOAT || data_type == ge::DT_FLOAT16 || data_type == ge::DT_DOUBLE) {
+        float* pData = new (std::nothrow) float[size];
+        for (uint32_t i = 0; i < size; ++i) {
+            *(pData + i) = static_cast<float>(value);
+        }
+        input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
+    } else {
+        int32_t* pData = new (std::nothrow) int32_t[size];
+        for (uint32_t i = 0; i < size; ++i) {
+            *(pData + i) = value;
+        }
+        input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
     }
-    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
     return SUCCESS;
 }
 
 int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
 {
-    FILE* fp = fopen(bin_file.c_str(), "w");
-    fwrite(inputData, sizeof(uint8_t), data_size, fp);
+    FILE* fp = fopen(bin_file.c_str(), "wb");
+    if (fp == nullptr) {
+        printf("ERROR: Failed to open file %s for writing\n", bin_file.c_str());
+        return FAILED;
+    }
+    size_t written = fwrite(inputData, sizeof(uint8_t), data_size, fp);
     fclose(fp);
+    
+    if (written != data_size) {
+        printf("WARNING: Only wrote %zu of %zu bytes to %s\n", written, data_size, bin_file.c_str());
+    }
     return SUCCESS;
 }
 
@@ -337,6 +359,8 @@ int FinalizeRes() {
 
 int main(int argc, char* argv[])
 {
+    printf("=== SpatialTransformer GEIR Test Start ===\n");
+    
     // 初始化环境
     if (!InitEnv()) {
         return FAILED;
@@ -346,30 +370,50 @@ int main(int argc, char* argv[])
     const char* graph_name = "tc_ge_irrun_test";
     Graph graph(graph_name);
     std::vector<ge::Tensor> input;
+    
+    printf("Start to create and configure graph\n");
     if (!CreateAndConfigGraph(graph, input)) {
+        printf("ERROR: CreateAndConfigGraph failed\n");
         return FAILED;
     }
+    printf("CreateAndConfigGraph success\n");
 
     // 创建会话并添加图
     std::map<AscendString, AscendString> build_options = {
     };
     printf("%s - INFO - [XIR]: Start to create ir session using build options\n", GetTime().c_str());
     ge::Session* session = new Session(build_options);
-
-    uint32_t graph_id = 0;
-    if (!AddGraphToSession(session, graph, graph_id)) {
+    
+    if (session == nullptr) {
+        printf("ERROR: Failed to create session\n");
+        ge::GEFinalize();
         return FAILED;
     }
+
+    uint32_t graph_id = 0;
+    printf("Start to add graph to session\n");
+    if (!AddGraphToSession(session, graph, graph_id)) {
+        printf("ERROR: AddGraphToSession failed\n");
+        return FAILED;
+    }
+    printf("AddGraphToSession success\n");
 
     // 执行图
     std::vector<ge::Tensor> output;
+    printf("Start to run graph\n");
     if (!DumpAndRunGraph(session, graph, input, output, graph_id)) {
+        printf("ERROR: DumpAndRunGraph failed\n");
         return FAILED;
     }
+    printf("DumpAndRunGraph success\n");
+    
     // 处理输入输出数据
+    printf("Start to process input data\n");
     ProcessInputData(input);
+    printf("Start to process output data\n");
     ProcessOutputData(output);
 
     // 清理资源
+    printf("=== Test completed successfully ===\n");
     return FinalizeRes();
 }
