@@ -86,6 +86,8 @@ public:
     uint64_t ratio_ = 0;
     ge::DataType dataType_ = ge::DT_UNDEFINED;
     ge::DataType idType_ = ge::DT_UNDEFINED;
+    uint64_t indicesCastDtypeSize_ = 0;
+    uint64_t indicesCastMode_ = 0;  // 0: 不Cast；1：int32 Cast int16；2：int64 Cast int32；3：int64 Cast int16
 
     uint64_t usrWorkspaceSize_ = 0;
 };
