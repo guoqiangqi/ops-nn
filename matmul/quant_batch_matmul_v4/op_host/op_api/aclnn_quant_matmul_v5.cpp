@@ -10,6 +10,7 @@
 
 #include <cmath>
 #include <dlfcn.h>
+#include "acl/acl.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "matmul/quant_batch_matmul_v3/op_api/quant_matmul_checker.h"
 #include "securec.h"
