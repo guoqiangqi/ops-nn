@@ -66,372 +66,41 @@ for i in range(total_elements):
 - 输出 y 与输入 x 的 shape、dtype 完全一致
 - 实现算子泛化功能，满足各类合法输入场景的计算需求，适配泛化数据验收要求
 
-#### TBE 版本整体执行流程
+#### TBE 版本整体执行流程（源码融入流程图）
 
 ```mermaid
 flowchart TD
-    A[开始] --> B[Init 初始化阶段<br/>get_shape_size<br/>check_input_type<br/>check_shape_rule]
-    B --> C[获取多核并行参数]
-    C --> D[计算 Tiling 分块参数]
-    D --> E[tilingkey 规划<br/>check_value_shape]
-    E --> F{value/updates 是否为标量?}
-    F -->|是: tilingkey=0| G[分支0: 无广播<br/>tvm.compute<br/>无broadcast调用]
-    F -->|否: tilingkey=1| H[分支1: 有广播<br/>tbe.dsl.broadcast<br/>tvm.broadcast_to]
-    G --> I[Process 阶段: 无广播]
-    H --> J[Process 阶段: 有广播]
-    I --> K{Tile 循环}
-    J --> K
-    K -->|i &lt; tileNum| L[CopyIn 阶段<br/>tbe.allocate<br/>tvm.compute]
-    L --> M[计算 GM 内存偏移]
-    M --> N[分配 UB 内存<br/>tbe.allocate]
-    O[搬运数据 GM→UB<br/>tvm.compute] --> P[数据压入输入队列]
-    P --> Q[Compute 阶段<br/>tvm.compute<br/>tvm.reduce_axis<br/>tvm.sum]
-    Q --> R[结果压入输出队列]
-    R --> S[CopyOut 阶段]
-    S --> T[搬运数据 UB→GM]
-    T --> U{继续循环}
-    U -->|是| K
-    U -->|否| V[结束]
+    A[开始] --> B[Init 初始化阶段<br/>x_shape = get_input_shape(0)<br/>mask_shape = get_input_shape(1)<br/>updates_shape = get_input_shape(2)<br/>x_dtype = get_input_dtype(0)]
+    B --> C[验证输入约束<br/>check_input_type(x_dtype, [...])<br/>check_shape_rule(x_shape, mask_shape)]
+    C --> D[计算元素数<br/>total_elements = get_shape_size(x_shape)<br/>updates_elements = get_shape_size(updates_shape)]
+    D --> E[定义输入张量<br/>x_tensor = tvm.placeholder(...)<br/>mask_tensor = tvm.placeholder(...)<br/>updates_tensor = tvm.placeholder(...)]
+    E --> F{tilingkey 规划<br/>updates_elements == 1?}
+    F -->|是: tilingkey=0| G[分支0: updates为标量<br/>scalar_val = updates[0]<br/>y[i] = tvm.if_then_else(<br/>  mask[i]==True,<br/>  scalar_val,<br/>  x[i])]
+    F -->|否: tilingkey=1| H[分支1: updates为张量<br/>cumsum = tvm.sum(<br/>  mask[k]==True?1:0)<br/>y[i] = tvm.if_then_else(<br/>  mask[i]==True,<br/>  updates[cumsum],<br/>  x[i])]
+    G --> I[构建计算图<br/>schedule = tvm.create_schedule(y.op)]
+    H --> I
+    I --> J{Tile 循环<br/>for tile_idx in range(tile_num)}
+    J -->|是| K[CopyIn 阶段<br/>x_ub = tbe.allocate(...)<br/>mask_ub = tbe.allocate(...)<br/>x_ub_load = tvm.compute(<br/>  load_x(i))<br/>mask_ub_load = tvm.compute(<br/>  load_mask(i))]
+    K --> L[Compute 阶段<br/>根据 tilingkey 选择分支<br/>分支0: compute_scalar_branch()<br/>分支1: compute_tensor_branch()]
+    L --> M[CopyOut 阶段<br/>y_gm_store = tvm.compute(<br/>  store_y(i))]
+    M --> J
+    J -->|否| N[结束]
 ```
 
 #### TBE 分支说明
 
 根据 `tilingkey` 的值，TBE 实现分为两个分支：
 
-| 分支 | tilingkey | 条件 | 使用的 API |
-|------|------------|------|-----------|
-| **分支0** | 0 | 无广播场景（x 与 mask shape 完全一致） | `tvm.compute`（无 broadcast） |
-| **分支1** | 1 | 有广播场景（需要广播 updates） | `tbe.dsl.broadcast` / `tvm.broadcast_to` |
+| 分支 | tilingkey | 条件 | 核心计算逻辑 |
+|------|------------|------|-------------|
+| **分支0** | 0 | updates 为标量（元素数=1） | `y[i] = mask[i]==True ? updates[0] : x[i]` |
+| **分支1** | 1 | updates 为张量（元素数>1） | `y[i] = mask[i]==True ? updates[cumsum] : x[i]` |
 
-**Host 侧 tilingkey 规划逻辑**：
-```cpp
-// 获取 updates 输入的 shape
-auto updatesShape = context->GetInputShape(2)->GetStorageShape();
-uint32_t updatesElements = 1;
-for (int32_t i = 0; i < updatesShape.GetDimNum(); i++) {
-    updatesElements *= updatesShape.GetDim(i);
-}
-
-// 如果 updates 为标量（元素数为1），则 tilingkey=0
-// 否则 tilingkey=1，需要广播处理
-uint32_t tilingkey = (updatesElements == 1) ? 0 : 1;
-```
+**Host 侧 tilingkey 规划**：`tilingkey = (updates_elements == 1) ? 0 : 1`
 
 **本方案实现**：同时支持分支0和分支1，tilingkey 由 Host 侧根据 updates shape 动态决定，适配泛化输入场景。
 
-#### TBE 初始化阶段源码
-
-TBE 初始化阶段主要完成输入张量定义、Tiling 参数计算、分支选择等工作：
-
-```python
-# TBE 初始化阶段伪代码（Python）
-
-# 1. 获取输入 shape 和数据类型
-x_shape = get_input_shape(0)           # 输入张量 x
-mask_shape = get_input_shape(1)        # 布尔掩码 mask
-updates_shape = get_input_shape(2)     # 更新张量 updates
-x_dtype = get_input_dtype(0)           # 数据类型
-
-# 2. 验证输入约束
-check_input_type(x_dtype, [float16, float32, int8, uint8, int16, int32, bfloat16])
-check_shape_rule(x_shape, mask_shape)  # x 与 mask shape 必须一致
-
-# 3. 计算总元素数
-total_elements = get_shape_size(x_shape)
-updates_elements = get_shape_size(updates_shape)
-
-# 4. 定义输入张量（tvm.placeholder）
-x_tensor = tvm.placeholder(x_shape, name='x', dtype=x_dtype)
-mask_tensor = tvm.placeholder(mask_shape, name='mask', dtype='bool')
-updates_tensor = tvm.placeholder(updates_shape, name='updates', dtype=x_dtype)
-
-# 5. 计算 tilingkey（Host 侧）
-if updates_elements == 1:
-    tilingkey = 0  # 分支0: updates 为标量
-else:
-    tilingkey = 1  # 分支1: updates 为张量
-
-# 6. 根据 tilingkey 选择计算分支
-if tilingkey == 0:
-    # 分支0: 无广播，所有 True 位置填同一个标量值
-    compute_func = compute_scalar_branch
-else:
-    # 分支1: 有广播，按 True 顺序依次取值
-    compute_func = compute_tensor_branch
-
-# 7. 定义输出张量
-y_tensor = compute_func(x_tensor, mask_tensor, updates_tensor)
-
-# 8. 构建计算图
-schedule = tvm.create_schedule(y_tensor.op)
-```
-
-**分支0（tilingkey=0）核心计算逻辑**：
-```python
-# 分支0: updates 为标量，所有 mask==True 位置填同一个值
-def compute_scalar_branch(x, mask, updates):
-    # 获取标量值
-    scalar_val = updates[0]
-    
-    # 定义计算：mask==True 填标量，mask==False 保持 x
-    def compute_y(i):
-        return tvm.if_then_else(
-            mask[i] == True,
-            scalar_val,           # mask==True: 填标量值
-            x[i]                  # mask==False: 保持原 x 值
-        )
-    
-    # 创建输出张量
-    y = tvm.compute(x.shape, compute_y, name='y')
-    return y
-```
-
-**分支1（tilingkey=1）核心计算逻辑**：
-```python
-# 分支1: updates 为张量，按 mask 中 True 的顺序依次取值
-def compute_tensor_branch(x, mask, updates):
-    # 计算 mask 中 True 的累计数量（用于 updates 索引）
-    # 定义归约轴计算累计和
-    reduce_axis = tvm.reduce_axis((0, x.shape[0]), name='k')
-    
-    # 定义计算：mask==True 按索引取 updates，mask==False 保持 x
-    def compute_y(i):
-        # 计算当前位置之前有多少个 True（用于 updates 索引）
-        cumsum_mask = tvm.sum(
-            tvm.if_then_else(mask[reduce_axis] == True, 1, 0),
-            axis=reduce_axis
-        )
-        
-        return tvm.if_then_else(
-            mask[i] == True,
-            updates[cumsum_mask],  # mask==True: 按累计数索引取 updates
-            x[i]                   # mask==False: 保持原 x 值
-        )
-    
-    # 创建输出张量
-    y = tvm.compute(x.shape, compute_y, name='y')
-    return y
-```
-
 #### 各阶段核心逻辑
-
-**CopyIn 阶段源码**（TBE Python）：
-
-```python
-# CopyIn 阶段：GM → UB 数据搬入
-# 计算 GM 内存偏移、分配 UB 内存、搬运数据
-
-def copyin_stage(x_tensor, mask_tensor, updates_tensor, offset, data_num):
-    """
-    CopyIn 阶段：将数据从 GM 搬运到 UB
-    
-    参数：
-        x_tensor: 输入张量 x
-        mask_tensor: 布尔掩码 mask
-        updates_tensor: 更新张量 updates
-        offset: 当前 Tile 的 GM 偏移
-        data_num: 当前 Tile 处理的数据量
-    """
-    
-    # 1. 计算 GM 内存偏移
-    # gmOffset = blockIdx * coreDataNum + tileIdx * tileSize
-    gm_offset = offset
-    
-    # 2. 分配 UB 内存（tbe.allocate）
-    # UB 内存大小需要 32 字节对齐
-    x_ub = tbe.allocate(
-        shape=(data_num,),
-        dtype=x_tensor.dtype,
-        name='x_ub',
-        scope='local.UB'
-    )
-    mask_ub = tbe.allocate(
-        shape=(data_num,),
-        dtype='uint8',
-        name='mask_ub',
-        scope='local.UB'
-    )
-    
-    # 3. 搬运数据 GM→UB（tvm.compute）
-    # 使用 tvm.compute 定义数据搬运操作
-    def load_x(i):
-        return x_tensor[gm_offset + i]
-    
-    def load_mask(i):
-        return tvm.cast(mask_tensor[gm_offset + i], 'uint8')
-    
-    x_ub_load = tvm.compute(
-        (data_num,),
-        load_x,
-        name='x_ub_load'
-    )
-    mask_ub_load = tvm.compute(
-        (data_num,),
-        load_mask,
-        name='mask_ub_load'
-    )
-    
-    # 4. 数据压入输入队列（逻辑上的队列操作）
-    return x_ub_load, mask_ub_load
-```
-
-**Compute 阶段源码**（TBE Python，分支0 + 分支1）：
-
-```python
-# Compute 阶段：UB 内核心计算（掩码匹配与元素赋值）
-
-def compute_stage_scalar(x_ub, mask_ub, updates_tensor, data_num):
-    """
-    分支0: updates 为标量
-    所有 mask==True 位置填同一个标量值
-    """
-    scalar_val = updates_tensor[0]
-    
-    def compute_y(i):
-        return tvm.if_then_else(
-            mask_ub[i] != 0,       # mask==True
-            scalar_val,            # 填标量值
-            x_ub[i]                # 保持 x 值
-        )
-    
-    y_ub = tvm.compute(
-        (data_num,),
-        compute_y,
-        name='y_ub_scalar'
-    )
-    return y_ub
-
-
-def compute_stage_tensor(x_ub, mask_ub, updates_tensor, data_num, gm_offset):
-    """
-    分支1: updates 为张量
-    按 mask 中 True 的顺序依次从 updates 取值
-    """
-    
-    # 计算 mask 中 True 的累计数量（用于 updates 索引）
-    reduce_axis = tvm.reduce_axis((0, data_num), name='k')
-    
-    def compute_y(i):
-        # 计算当前位置之前有多少个 True
-        cumsum_before = tvm.sum(
-            tvm.if_then_else(mask_ub[reduce_axis] != 0, 1, 0),
-            axis=reduce_axis
-        )
-        
-        # 当前位置的 updates 索引 = gm_offset + cumsum_before
-        updates_idx = gm_offset + cumsum_before
-        
-        return tvm.if_then_else(
-            mask_ub[i] != 0,                    # mask==True
-            updates_tensor[updates_idx],        # 按索引取 updates
-            x_ub[i]                             # 保持 x 值
-        )
-    
-    y_ub = tvm.compute(
-        (data_num,),
-        compute_y,
-        name='y_ub_tensor'
-    )
-    return y_ub
-```
-
-**CopyOut 阶段源码**（TBE Python）：
-
-```python
-# CopyOut 阶段：UB → GM 数据搬出
-
-def copyout_stage(y_ub, y_tensor, offset, data_num):
-    """
-    CopyOut 阶段：将计算结果从 UB 搬运到 GM
-    
-    参数：
-        y_ub: UB 中的输出张量
-        y_tensor: GM 中的输出张量
-        offset: 当前 Tile 的 GM 偏移
-        data_num: 当前 Tile 处理的数据量
-    """
-    
-    # 1. 从输出队列取出计算结果（逻辑上的队列操作）
-    # y_ub 已从 Compute 阶段获得
-    
-    # 2. 搬运数据 UB→GM（tvm.compute）
-    def store_y(i):
-        return y_ub[i]
-    
-    y_gm_store = tvm.compute(
-        (data_num,),
-        store_y,
-        name='y_gm_store'
-    )
-    
-    # 3. 释放输出 UB 内存（隐式释放）
-    # TVM 会自动管理 UB 内存生命周期
-    
-    return y_gm_store
-```
-
-**Process 阶段（Tile 循环）源码**（TBE Python）：
-
-```python
-# Process 阶段：核心循环（逐 Tile 处理，实现流水并行）
-
-def process_stage(x_tensor, mask_tensor, updates_tensor, y_tensor, 
-                  tilingkey, total_elements, core_data_num, tile_num, tile_size):
-    """
-    Process 阶段：逐 Tile 循环处理
-    
-    参数：
-        tilingkey: 0=标量, 1=张量
-        total_elements: 总元素数
-        core_data_num: 单核处理数据量
-        tile_num: Tile 分块数
-        tile_size: 每个 Tile 的大小
-    """
-    
-    # 多核任务均分：每个核心处理 core_data_num 个元素
-    core_offset = get_block_idx() * core_data_num
-    
-    # 逐 Tile 循环处理
-    for tile_idx in range(tile_num):
-        # 设置当前 Tile 处理数据量
-        if tile_idx == tile_num - 1:
-            process_data_num = core_data_num % tile_size
-            if process_data_num == 0:
-                process_data_num = tile_size
-        else:
-            process_data_num = tile_size
-        
-        tile_offset = core_offset + tile_idx * tile_size
-        
-        # 边界检查
-        if tile_offset >= total_elements:
-            break
-        if tile_offset + process_data_num > total_elements:
-            process_data_num = total_elements - tile_offset
-        
-        # CopyIn 阶段：GM → UB
-        x_ub, mask_ub = copyin_stage(
-            x_tensor, mask_tensor, updates_tensor,
-            tile_offset, process_data_num
-        )
-        
-        # Compute 阶段：根据 tilingkey 选择分支
-        if tilingkey == 0:
-            # 分支0: updates 为标量
-            y_ub = compute_stage_scalar(
-                x_ub, mask_ub, updates_tensor, process_data_num
-            )
-        else:
-            # 分支1: updates 为张量
-            y_ub = compute_stage_tensor(
-                x_ub, mask_ub, updates_tensor, process_data_num, tile_offset
-            )
-        
-        # CopyOut 阶段：UB → GM
-        y_gm = copyout_stage(
-            y_ub, y_tensor, tile_offset, process_data_num
-        )
-```
 
 **CopyIn 阶段**：负责将全局内存 GM 中的输入张量（x、mask、updates），按当前 Tile 的分块偏移，搬运到片上 UB 内存中，并压入流水队列，为 Compute 阶段提供数据。
 
@@ -517,56 +186,13 @@ def process_stage(x_tensor, mask_tensor, updates_tensor, y_tensor,
 
 tilingkey 由 Host 侧根据 updates 的元素数动态决定，适配泛化输入场景。
 
-**Host 侧核心源码（masked_scatter_tiling.cpp）**：
+**Host 侧核心逻辑**：
 
-```cpp
-// 1. 获取平台信息（UB 大小、核心数）
-uint64_t ubSize;
-uint32_t coreNum;
-auto plat = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-plat.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-coreNum = plat.GetCoreNum();
-
-// 2. 获取输入 shape，计算总元素数
-auto xShape = context->GetInputShape(0)->GetStorageShape();
-auto updatesShape = context->GetInputShape(2)->GetStorageShape();
-uint32_t totalElements = 1;
-for (int32_t i = 0; i < xShape.GetDimNum(); i++)
-    totalElements *= static_cast<uint32_t>(xShape.GetDim(i));
-uint32_t updatesElements = 1;
-for (int32_t i = 0; i < updatesShape.GetDimNum(); i++)
-    updatesElements *= static_cast<uint32_t>(updatesShape.GetDim(i));
-
-// 3. 获取 dtype 长度，计算对齐单位
-uint32_t typeLength = 0;
-ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
-uint32_t alignNum = 32 / typeLength;
-
-// 4. 确定使用核心数，计算单核处理数据量
-uint32_t usedCoreNum = (totalElements < coreNum) ? totalElements : coreNum;
-uint32_t coreDataNum = (totalElements + usedCoreNum - 1) / usedCoreNum;
-coreDataNum = (coreDataNum + alignNum - 1) / alignNum * alignNum;
-
-// 5. 计算 tileSize（基于 UB 内存大小）
-uint64_t availUb = (ubSize > 2048) ? (ubSize - 2048) : (ubSize / 2);
-uint64_t bytesPerElem = (typeLength * 2 + 1) * BUFFER_NUM;  // x + mask + y
-uint32_t tileSize = static_cast<uint32_t>(availUb / bytesPerElem / alignNum * alignNum);
-
-// 6. 计算 tileNum 和 tailDataNum
-uint32_t tileNum = (coreDataNum + tileSize - 1) / tileSize;
-uint32_t tailDataNum = coreDataNum % tileSize;
-
-// 7. 计算 tilingkey：updates 为标量则 key=0，否则 key=1
-uint32_t tilingKey = (updatesElements == 1) ? TILING_KEY_SCALAR : TILING_KEY_TENSOR;
-
-// 8. 写入 Tiling 参数并设置 blockDim 和 tilingKey
-tiling->totalElements = totalElements;   tiling->updatesElements = updatesElements;
-tiling->coreDataNum   = coreDataNum;     tiling->tileNum         = tileNum;
-tiling->tileSize      = tileSize;        tiling->tailDataNum     = tailDataNum;
-tiling->coreNum       = usedCoreNum;     tiling->tilingKey       = tilingKey;
-context->SetBlockDim(usedCoreNum);
-context->SetTilingKey(tilingKey);
-```
+- 获取平台信息：`GetCoreMemSize` / `GetCoreNum`
+- 计算总元素数、updates 元素数
+- 计算 tileSize、tileNum、tailDataNum
+- **tilingkey 判断**：`updatesElements == 1 ? SCALAR : TENSOR`
+- 设置参数：`SetBlockDim` / `SetTilingKey`
 
 #### 4.2.2 Kernel 侧设计
 
@@ -610,22 +236,16 @@ context->SetTilingKey(tilingKey);
 
 ```mermaid
 flowchart TD
-    A[Init 阶段<br/>GetBlockIdx<br/>GetBlockNum<br/>SetGlobalBuffer<br/>pipe.InitBuffer] --> B{tilingkey 分支}
-    B -->|tilingkey=0<br/>updates为标量| C[分支0: 无广播<br/>updates直接读取]
-    B -->|tilingkey=1<br/>updates为张量| D[分支1: 有广播<br/>updates按索引读取]
-    C --> E{Tile 循环<br/>i &lt; tileNum}
+    A[Init 阶段<br/>coreId_ = GetBlockIdx()<br/>xGm_.SetGlobalBuffer(x)<br/>maskGm_.SetGlobalBuffer(mask)<br/>updatesGm_.SetGlobalBuffer(updates)<br/>yGm_.SetGlobalBuffer(y)<br/>pipe.InitBuffer(xInQue_, ...)<br/>pipe.InitBuffer(maskInQue_, ...)<br/>pipe.InitBuffer(yOutQue_, ...)] --> B{tilingkey 分支<br/>tilingKey_ == 0?}
+    B -->|是: tilingkey=0<br/>updates为标量| C[分支0: ComputeScalar<br/>scalarVal = updatesGm_.GetValue(0)<br/>for i in dataNum:<br/>  if mask[i]: y[i]=scalarVal<br/>  else: y[i]=x[i]]
+    B -->|否: tilingkey=1<br/>updates为张量| D[分支1: ComputeTensor<br/>gmOffset = coreId_*coreDataNum<br/>for i in dataNum:<br/>  if mask[i]: y[i]=updates[gmOffset+i]<br/>  else: y[i]=x[i]]
+    C --> E{Tile 循环<br/>for i in range(tileNum_)}
     D --> E
-    E -->|是| F[CopyIn 阶段<br/>AllocTensor 分配UB内存<br/>DataCopyPad GM→UB<br/>EnQue 压入输入队列]
-    F --> G[Compute 阶段<br/>DeQue 从输入队列取数据<br/>AllocTensor 分配输出UB<br/>GetValue 读取x/mask<br/>SetValue 写入y]
-    G --> H{mask值判断}
-    H -->|mask==True| I[GetValue 读取updates<br/>SetValue 写入y]
-    H -->|mask==False| J[GetValue 读取x<br/>SetValue 写入y]
-    I --> K[FreeTensor 释放输入UB<br/>EnQue 压入输出队列]
-    J --> K
-    K --> L[CopyOut 阶段<br/>DeQue 从输出队列取结果<br/>DataCopy UB→GM<br/>FreeTensor 释放输出UB]
-    L --> M{继续循环}
-    M -->|是| E
-    M -->|否| N[结束]
+    E -->|是| F[CopyIn 阶段<br/>xLocal = xInQue_.AllocTensor()<br/>maskLocal = maskInQue_.AllocTensor()<br/>DataCopyPad(xLocal, xGm_[offset])<br/>DataCopyPad(maskLocal, maskGm_[offset])<br/>xInQue_.EnQue(xLocal)<br/>maskInQue_.EnQue(maskLocal)]
+    F --> G[Compute 阶段<br/>xLocal = xInQue_.DeQue()<br/>maskLocal = maskInQue_.DeQue()<br/>yLocal = yOutQue_.AllocTensor()<br/>// 根据分支计算y<br/>xInQue_.FreeTensor(xLocal)<br/>maskInQue_.FreeTensor(maskLocal)<br/>yOutQue_.EnQue(yLocal)]
+    G --> H[CopyOut 阶段<br/>yLocal = yOutQue_.DeQue()<br/>DataCopyPad(yGm_[offset], yLocal)<br/>yOutQue_.FreeTensor(yLocal)]
+    H --> E
+    E -->|否| I[结束]
 ```
 
 **CopyIn 阶段**：
@@ -647,66 +267,14 @@ flowchart TD
 2. DataCopy 将结果从 UB 搬运到 GM 全局内存
 3. FreeTensor 释放输出张量的 UB 内存
 
-**Kernel 侧核心源码（masked_scatter.h）**：
+**Kernel 侧核心逻辑**：
 
-```cpp
-// ---- Init 阶段 ----
-coreId_ = GetBlockIdx();                          // 获取当前核心编号
-xGm_.SetGlobalBuffer((__gm__ T*)x);               // 绑定 GM 地址
-maskGm_.SetGlobalBuffer((__gm__ uint8_t*)mask);
-updatesGm_.SetGlobalBuffer((__gm__ T*)updates);
-yGm_.SetGlobalBuffer((__gm__ T*)y);
-pipe.InitBuffer(xInQue_,    BUFFER_NUM, xAllocSize);   // 初始化流水队列
-pipe.InitBuffer(maskInQue_, BUFFER_NUM, maskAllocSize);
-pipe.InitBuffer(yOutQue_,   BUFFER_NUM, xAllocSize);
-
-// ---- CopyIn 阶段 ----
-LocalTensor<T>       xLocal    = xInQue_.AllocTensor<T>();      // 分配 UB 内存
-LocalTensor<uint8_t> maskLocal = maskInQue_.AllocTensor<uint8_t>();
-DataCopyPad(xLocal,    xGm_[offset],    xCopyParams,    xPadParams);    // GM→UB
-DataCopyPad(maskLocal, maskGm_[offset], maskCopyParams, maskPadParams);
-xInQue_.EnQue(xLocal);       // 压入输入队列
-maskInQue_.EnQue(maskLocal);
-
-// ---- Compute 阶段（分支0: tilingkey=0, updates 为标量）----
-LocalTensor<T>       xLocal    = xInQue_.DeQue<T>();            // 从队列取数据
-LocalTensor<uint8_t> maskLocal = maskInQue_.DeQue<uint8_t>();
-LocalTensor<T>       yLocal    = yOutQue_.AllocTensor<T>();     // 分配输出 UB
-T scalarVal = updatesGm_.GetValue(0);                           // 读取标量值
-for (uint32_t i = 0; i < dataNum; i++) {
-    if (maskLocal.GetValue(i) != 0)                             // mask==True
-        yLocal.SetValue(i, scalarVal);                          // 填入标量值
-    else
-        yLocal.SetValue(i, xLocal.GetValue(i));                 // 保持 x 值
-}
-xInQue_.FreeTensor(xLocal);   maskInQue_.FreeTensor(maskLocal); // 释放输入 UB
-yOutQue_.EnQue(yLocal);                                         // 压入输出队列
-
-// ---- Compute 阶段（分支1: tilingkey=1, updates 为张量）----
-for (uint32_t i = 0; i < dataNum; i++) {
-    if (maskLocal.GetValue(i) != 0) {                           // mask==True
-        uint32_t updIdx = gmOffset + i;
-        yLocal.SetValue(i, updatesGm_.GetValue(updIdx));        // 按索引取 updates
-    } else {
-        yLocal.SetValue(i, xLocal.GetValue(i));                 // 保持 x 值
-    }
-}
-
-// ---- CopyOut 阶段 ----
-LocalTensor<T> yLocal = yOutQue_.DeQue<T>();                    // 从队列取结果
-DataCopyPad(yGm_[offset], yLocal, yCopyParams);                 // UB→GM
-yOutQue_.FreeTensor(yLocal);                                    // 释放输出 UB
-
-// ---- Process 阶段（tilingkey 分支选择）----
-for (uint32_t i = 0; i < tileNum_; i++) {
-    CopyIn(tileOffset, processDataNum);
-    if (tilingKey_ == TILING_KEY_SCALAR)
-        ComputeScalar(tileOffset, processDataNum);   // 分支0: 标量
-    else
-        ComputeTensor(tileOffset, processDataNum);   // 分支1: 张量
-    CopyOut(tileOffset, processDataNum);
-}
-```
+- **Init 阶段**：`GetBlockIdx` 获取核心编号，`SetGlobalBuffer` 绑定 GM 地址，`pipe.InitBuffer` 初始化流水队列
+- **分支0 (tilingkey=0)**：`ComputeScalar`，所有 mask==True 位置填同一个标量值
+- **分支1 (tilingkey=1)**：`ComputeTensor`，按 mask 中 True 的顺序依次从 updates 取值
+- **CopyIn 阶段**：`AllocTensor` 分配 UB，`DataCopyPad` GM→UB，`EnQue` 压入队列
+- **Compute 阶段**：`DeQue` 取数据，计算 y，`FreeTensor` 释放输入，`EnQue` 压入输出
+- **CopyOut 阶段**：`DeQue` 取结果，`DataCopyPad` UB→GM，`FreeTensor` 释放输出
 
 ---
 
