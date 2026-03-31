@@ -526,8 +526,10 @@ static bool UpdateDtypeParams(const gert::TilingContext *context, Conv3dBpInputV
       (otherParams.c_dtype == ge::DT_INT8 || otherParams.c_dtype == ge::DT_FLOAT16);
     bool isFp16Int8Flag = otherParams.a_dtype == ge::DT_FLOAT16 && otherParams.b_dtype == ge::DT_INT8 &&
       (otherParams.c_dtype == ge::DT_INT8 || otherParams.c_dtype == ge::DT_FLOAT16);
-    dtypeSupportFlag = isFp16Flag || isInt8Flag || isFp16Int8Flag;
-    dtypeCheckLog = "fp16 and int8";
+    bool isFp16Fp32Flag = otherParams.a_dtype == ge::DT_FLOAT16 &&
+      otherParams.b_dtype == ge::DT_FLOAT16 && otherParams.c_dtype == ge::DT_FLOAT;
+    dtypeSupportFlag = isFp16Flag || isInt8Flag || isFp16Int8Flag || isFp16Fp32Flag;
+    dtypeCheckLog = "fp16 and int8, <fp16 in fp32 out>";
   }
   OP_CHECK_IF(
     !dtypeSupportFlag,
